@@ -920,45 +920,51 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
         </div>
 
         <div className="editor-actions-row">
-          {docStorage === 'local' && canRevealLocal && (
-            <button className="btn btn-sm" onClick={() => onRevealDoc(doc)} title="打开本地路径">
-              <FolderOpen size={13} />
-            </button>
-          )}
-          {onSyncDocStorage && (
-            <button
-              className="btn btn-sm"
-              onClick={() => onSyncDocStorage(doc, docStorage === 'cloud' ? 'local' : 'cloud')}
-              title={docStorage === 'cloud' ? '保存到本地' : '上传云端'}
-            >
-              {docStorage === 'cloud' ? '存本地' : '存云端'}
-            </button>
-          )}
-          <button className={`btn btn-sm ${viewMode === 'edit' ? 'btn-primary' : ''}`} onClick={() => setViewMode('edit')} title="编辑">
-            <Edit size={13} />
-          </button>
-          <button className={`btn btn-sm ${viewMode === 'split' ? 'btn-primary' : ''}`} onClick={() => setViewMode('split')} title="双栏">
-            <Columns size={13} />
-          </button>
-          <button className={`btn btn-sm ${viewMode === 'preview' ? 'btn-primary' : ''}`} onClick={() => setViewMode('preview')} title="预览">
-            <Eye size={13} />
-          </button>
+          <div className="editor-action-group">
+            {docStorage === 'local' && canRevealLocal && (
+              <button className="btn btn-sm" onClick={() => onRevealDoc(doc)} title="打开本地路径">
+                <FolderOpen size={13} />
+              </button>
+            )}
+            {onSyncDocStorage && (
+              <button
+                className="btn btn-sm"
+                onClick={() => onSyncDocStorage(doc, docStorage === 'cloud' ? 'local' : 'cloud')}
+                title={docStorage === 'cloud' ? '保存到本地' : '上传云端'}
+              >
+                {docStorage === 'cloud' ? '存本地' : '存云端'}
+              </button>
+            )}
+            <div className="editor-view-switch">
+              <button className={`btn btn-sm ${viewMode === 'edit' ? 'btn-primary' : ''}`} onClick={() => setViewMode('edit')} title="编辑">
+                <Edit size={13} />
+              </button>
+              <button className={`btn btn-sm ${viewMode === 'split' ? 'btn-primary' : ''}`} onClick={() => setViewMode('split')} title="双栏">
+                <Columns size={13} />
+              </button>
+              <button className={`btn btn-sm ${viewMode === 'preview' ? 'btn-primary' : ''}`} onClick={() => setViewMode('preview')} title="预览">
+                <Eye size={13} />
+              </button>
+            </div>
+          </div>
 
-          <button className="btn btn-sm" onClick={() => onReferenceInChat(doc)} title="引用到对话">
-            <AtSign size={13} /> 引用
-          </button>
-          <button className="btn btn-sm" disabled={exporting} onClick={handleExportPDF} title="导出 PDF">
-            <FileDown size={13} /> {exporting ? '导出中' : '导出 PDF'}
-          </button>
-          <button className="btn btn-sm" onClick={loadVersions} title="版本历史">
-            <History size={13} />
-          </button>
-          <button className={`btn btn-sm ${dirty ? 'btn-primary' : ''}`} disabled={!dirty || saving} onClick={handleSave}>
-            <Save size={13} /> {saving ? '保存中' : dirty ? '保存' : '已保存'}
-          </button>
-          <button className="btn btn-sm btn-danger" onClick={askDeleteDoc} title="删除文档">
-            <Trash2 size={13} />
-          </button>
+          <div className="editor-action-group">
+            <button className="btn btn-sm" onClick={() => onReferenceInChat(doc)} title="引用到对话">
+              <AtSign size={13} /> 引用
+            </button>
+            <button className="btn btn-sm" disabled={exporting} onClick={handleExportPDF} title="导出 PDF">
+              <FileDown size={13} /> {exporting ? '导出中' : '导出 PDF'}
+            </button>
+            <button className="btn btn-sm" onClick={loadVersions} title="版本历史">
+              <History size={13} />
+            </button>
+            <button className={`btn btn-sm ${dirty ? 'btn-primary' : ''}`} disabled={!dirty || saving} onClick={handleSave}>
+              <Save size={13} /> {saving ? '保存中' : dirty ? '保存' : '已保存'}
+            </button>
+            <button className="btn btn-sm btn-danger" onClick={askDeleteDoc} title="删除文档">
+              <Trash2 size={13} />
+            </button>
+          </div>
         </div>
       </div>
 

@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -449,4 +450,422 @@ func (s *Service) CheckQuota(uid string, addBytes int64) error {
 		return fmt.Errorf("%w（已用 %.2f MB / %.0f MB）", ErrQuotaExceeded, float64(used)/(1024*1024), float64(quota)/(1024*1024))
 	}
 	return nil
+}
+
+type QuotaBreakdown struct {
+	DocsBytes      int64 `json:"docs_bytes"`
+	DocCount       int   `json:"doc_count"`
+	VersionsBytes  int64 `json:"versions_bytes"`
+	VersionCount   int   `json:"version_count"`
+	BooksBytes     int64 `json:"books_bytes"`
+	BookCount      int   `json:"book_count"`
+	UploadsBytes   int64 `json:"uploads_bytes"`
+	UploadCount    int   `json:"upload_count"`
+	ArtifactsBytes int64 `json:"artifacts_bytes"`
+	ArtifactCount  int   `json:"artifact_count"`
+	TotalBytes     int64 `json:"total_bytes"`
+	QuotaBytes     int64 `json:"quota_bytes"`
+}
+
+type StorageBookItem struct {
+	ID         string `json:"id"`
+	Title      string `json:"title"`
+	Author     string `json:"author"`
+	DocCount   int    `json:"doc_count"`
+	TotalBytes int64  `json:"total_bytes"`
+	UpdatedAt  string `json:"updated_at"`
+}
+
+type StorageDocItem struct {
+	ID            string `json:"id"`
+	BookID        string `json:"book_id"`
+	GroupName     string `json:"group_name"`
+	Title         string `json:"title"`
+	Path          string `json:"path"`
+	WordCount     int    `json:"word_count"`
+	SizeBytes     int64  `json:"size_bytes"`
+	VersionCount  int    `json:"version_count"`
+	VersionsBytes int64  `json:"versions_bytes"`
+	UpdatedAt     string `json:"updated_at"`
+}
+
+type StorageFileItem struct {
+	Scope       string `json:"scope"` // "uploads" | "artifacts"
+	RelPath     string `json:"rel_path"`
+	Name        string `json:"name"`
+	Dir         string `json:"dir"`
+	IsDir       bool   `json:"is_dir"`
+	SizeBytes   int64  `json:"size_bytes"`
+	ModifiedAt  string `json:"modified_at"`
+	DownloadURL string `json:"download_url,omitempty"`
+}
+
+type StorageOverview struct {
+	User      *User             `json:"user"`
+	Breakdown QuotaBreakdown    `json:"breakdown"`
+	Books     []StorageBookItem `json:"books"`
+	Docs      []StorageDocItem  `json:"docs"`
+	Files     []StorageFileItem `json:"files"`
+}
+
+func (s *Service) resolveUserRelPath(uid, scope, rel string, allowRoot bool) (absRoot, absTarget, cleanRel string, err error) {
+	if strings.TrimSpace(uid) == "" {
+		return "", "", "", ErrUnauthorized
+	}
+	_, upDir, artDir := s.cfg.UserDirs(uid)
+	switch strings.ToLower(strings.TrimSpace(scope)) {
+	case "uploads":
+		absRoot = filepath.Clean(upDir)
+	case "artifacts":
+		absRoot = filepath.Clean(artDir)
+	default:
+		return "", "", "", fmt.Errorf("存储域必须为 uploads 或 artifacts")
+	}
+
+	norm := strings.ReplaceAll(strings.TrimSpace(rel), "\\", "/")
+	for _, seg := range strings.Split(norm, "/") {
+		if seg == ".." || seg == "." {
+			return "", "", "", fmt.Errorf("路径包含非法段")
+		}
+	}
+	norm = strings.Trim(norm, "/")
+	if norm == "" {
+		if !allowRoot {
+			return "", "", "", fmt.Errorf("路径不能为空")
+		}
+		return absRoot, absRoot, "", nil
+	}
+	absTarget = filepath.Clean(filepath.Join(absRoot, filepath.FromSlash(norm)))
+	if absTarget != absRoot && !strings.HasPrefix(absTarget, absRoot+string(filepath.Separator)) {
+		return "", "", "", fmt.Errorf("禁止越界访问路径")
+	}
+	return absRoot, absTarget, norm, nil
+}
+
+func (s *Service) GetStorageOverview(uid string) (*StorageOverview, error) {
+	user, err := s.GetUser(uid)
+	if err != nil {
+		return nil, err
+	}
+
+	bookBytesMap := map[string]int64{}
+	books := make([]StorageBookItem, 0)
+	bRows, err := s.store.DB.Query(`
+		SELECT id, title, author, updated_at,
+		       LENGTH(CAST(title AS BLOB)) + LENGTH(CAST(description AS BLOB))
+		FROM books WHERE owner_id = ? ORDER BY updated_at DESC
+	`, uid)
+	if err == nil {
+		defer bRows.Close()
+		for bRows.Next() {
+			var it StorageBookItem
+			var metaBytes int64
+			if err := bRows.Scan(&it.ID, &it.Title, &it.Author, &it.UpdatedAt, &metaBytes); err == nil {
+				it.TotalBytes = metaBytes
+				bookBytesMap[it.ID] = metaBytes
+				books = append(books, it)
+			}
+		}
+	}
+
+	var docsBytes, versionsBytes, booksBytes int64
+	var versionTotal int
+	for _, v := range bookBytesMap {
+		booksBytes += v
+	}
+
+	bookDocCount := map[string]int{}
+	bookDocSum := map[string]int64{}
+	docs := make([]StorageDocItem, 0)
+	dRows, err := s.store.DB.Query(`
+		SELECT d.id, d.book_id, d.group_name, d.title, d.path, d.word_count, d.updated_at,
+		       LENGTH(CAST(d.title AS BLOB)) + LENGTH(CAST(d.path AS BLOB)) + LENGTH(CAST(d.content AS BLOB)),
+		       COALESCE((SELECT COUNT(*) FROM document_versions v WHERE v.doc_id = d.id), 0),
+		       COALESCE((SELECT SUM(LENGTH(CAST(v.content AS BLOB))) FROM document_versions v WHERE v.doc_id = d.id), 0)
+		FROM documents d
+		WHERE d.owner_id = ?
+		ORDER BY d.updated_at DESC
+	`, uid)
+	if err == nil {
+		defer dRows.Close()
+		for dRows.Next() {
+			var it StorageDocItem
+			if err := dRows.Scan(
+				&it.ID, &it.BookID, &it.GroupName, &it.Title, &it.Path,
+				&it.WordCount, &it.UpdatedAt, &it.SizeBytes, &it.VersionCount, &it.VersionsBytes,
+			); err == nil {
+				docsBytes += it.SizeBytes
+				versionsBytes += it.VersionsBytes
+				versionTotal += it.VersionCount
+				if it.BookID != "" {
+					bookDocCount[it.BookID]++
+					bookDocSum[it.BookID] += it.SizeBytes + it.VersionsBytes
+				}
+				docs = append(docs, it)
+			}
+		}
+	}
+
+	for i := range books {
+		books[i].DocCount = bookDocCount[books[i].ID]
+		books[i].TotalBytes += bookDocSum[books[i].ID]
+	}
+
+	_, upDir, artDir := s.cfg.UserDirs(uid)
+	files := make([]StorageFileItem, 0)
+	var upBytes, artBytes int64
+	var upCount, artCount int
+
+	walkScope := func(scope, root string) {
+		_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, wErr error) error {
+			if wErr != nil || p == root {
+				return nil
+			}
+			rel, rErr := filepath.Rel(root, p)
+			if rErr != nil {
+				return nil
+			}
+			relSlash := filepath.ToSlash(rel)
+			info, iErr := d.Info()
+			if iErr != nil {
+				return nil
+			}
+			dirPart := ""
+			if idx := strings.LastIndex(relSlash, "/"); idx > 0 {
+				dirPart = relSlash[:idx]
+			}
+			item := StorageFileItem{
+				Scope:      scope,
+				RelPath:    relSlash,
+				Name:       d.Name(),
+				Dir:        dirPart,
+				IsDir:      d.IsDir(),
+				ModifiedAt: info.ModTime().UTC().Format(time.RFC3339),
+			}
+			if !d.IsDir() {
+				item.SizeBytes = info.Size()
+				if scope == "uploads" {
+					upBytes += info.Size()
+					upCount++
+				} else {
+					artBytes += info.Size()
+					artCount++
+					item.DownloadURL = "/artifacts/" + uid + "/" + relSlash
+				}
+			}
+			files = append(files, item)
+			return nil
+		})
+	}
+	walkScope("uploads", upDir)
+	walkScope("artifacts", artDir)
+
+	sort.Slice(files, func(i, j int) bool {
+		if files[i].Scope != files[j].Scope {
+			return files[i].Scope < files[j].Scope
+		}
+		if files[i].IsDir != files[j].IsDir {
+			return files[i].IsDir && !files[j].IsDir
+		}
+		return files[i].RelPath < files[j].RelPath
+	})
+
+	total := docsBytes + versionsBytes + booksBytes + upBytes + artBytes
+	user.UsedBytes = total
+	return &StorageOverview{
+		User: user,
+		Breakdown: QuotaBreakdown{
+			DocsBytes:      docsBytes,
+			DocCount:       len(docs),
+			VersionsBytes:  versionsBytes,
+			VersionCount:   versionTotal,
+			BooksBytes:     booksBytes,
+			BookCount:      len(books),
+			UploadsBytes:   upBytes,
+			UploadCount:    upCount,
+			ArtifactsBytes: artBytes,
+			ArtifactCount:  artCount,
+			TotalBytes:     total,
+			QuotaBytes:     user.QuotaBytes,
+		},
+		Books: books,
+		Docs:  docs,
+		Files: files,
+	}, nil
+}
+
+func (s *Service) CreateUserDir(uid, scope, relDir string) error {
+	_, absTarget, _, err := s.resolveUserRelPath(uid, scope, relDir, false)
+	if err != nil {
+		return err
+	}
+	return os.MkdirAll(absTarget, 0o755)
+}
+
+func (s *Service) ResolveUserFilePath(uid, scope, relPath string) (string, string, error) {
+	_, absTarget, cleanRel, err := s.resolveUserRelPath(uid, scope, relPath, false)
+	if err != nil {
+		return "", "", err
+	}
+	st, err := os.Stat(absTarget)
+	if err != nil {
+		return "", "", fmt.Errorf("文件不存在")
+	}
+	if st.IsDir() {
+		return "", "", fmt.Errorf("不能直接下载文件夹")
+	}
+	return absTarget, filepath.Base(cleanRel), nil
+}
+
+func (s *Service) RenameOrMoveUserFile(uid, scope, oldRel, newScope, newRel string) error {
+	if strings.TrimSpace(newScope) == "" {
+		newScope = scope
+	}
+	_, srcAbs, srcClean, err := s.resolveUserRelPath(uid, scope, oldRel, false)
+	if err != nil {
+		return err
+	}
+	_, dstAbs, dstClean, err := s.resolveUserRelPath(uid, newScope, newRel, false)
+	if err != nil {
+		return err
+	}
+	if srcAbs == dstAbs {
+		return nil
+	}
+	srcInfo, err := os.Stat(srcAbs)
+	if err != nil {
+		return fmt.Errorf("源文件或目录不存在")
+	}
+	if srcInfo.IsDir() && scope == newScope && strings.HasPrefix(dstClean+"/", srcClean+"/") {
+		return fmt.Errorf("不能将文件夹移动到自身子目录下")
+	}
+	if _, err := os.Stat(dstAbs); err == nil {
+		return fmt.Errorf("目标路径已存在同名文件或目录")
+	}
+	if err := os.MkdirAll(filepath.Dir(dstAbs), 0o755); err != nil {
+		return err
+	}
+	if err := os.Rename(srcAbs, dstAbs); err != nil {
+		return err
+	}
+	if srcInfo.IsDir() {
+		oldPrefix := srcAbs + string(filepath.Separator)
+		rows, qErr := s.store.DB.Query(`SELECT id, file_path FROM session_attachments WHERE owner_id = ?`, uid)
+		if qErr == nil {
+			type upd struct {
+				id   string
+				path string
+			}
+			var upds []upd
+			for rows.Next() {
+				var id, fp string
+				if rows.Scan(&id, &fp) == nil && strings.HasPrefix(fp, oldPrefix) {
+					upds = append(upds, upd{id: id, path: dstAbs + string(filepath.Separator) + strings.TrimPrefix(fp, oldPrefix)})
+				}
+			}
+			rows.Close()
+			for _, u := range upds {
+				_, _ = s.store.DB.Exec(`UPDATE session_attachments SET file_path = ? WHERE id = ?`, u.path, u.id)
+			}
+		}
+	} else {
+		_, _ = s.store.DB.Exec(
+			`UPDATE session_attachments SET filename = ?, file_path = ? WHERE owner_id = ? AND file_path = ?`,
+			filepath.Base(dstAbs), dstAbs, uid, srcAbs,
+		)
+	}
+	return nil
+}
+
+func (s *Service) DeleteUserFile(uid, scope, relPath string) error {
+	_, absTarget, _, err := s.resolveUserRelPath(uid, scope, relPath, false)
+	if err != nil {
+		return err
+	}
+	info, err := os.Stat(absTarget)
+	if err != nil {
+		return fmt.Errorf("目标文件或目录不存在")
+	}
+	if info.IsDir() {
+		prefix := absTarget + string(filepath.Separator)
+		rows, qErr := s.store.DB.Query(`SELECT id, file_path FROM session_attachments WHERE owner_id = ?`, uid)
+		if qErr == nil {
+			var delIDs []string
+			for rows.Next() {
+				var id, fp string
+				if rows.Scan(&id, &fp) == nil && (fp == absTarget || strings.HasPrefix(fp, prefix)) {
+					delIDs = append(delIDs, id)
+				}
+			}
+			rows.Close()
+			for _, id := range delIDs {
+				_, _ = s.store.DB.Exec(`DELETE FROM session_attachments WHERE id = ?`, id)
+			}
+		}
+		return os.RemoveAll(absTarget)
+	}
+	_, _ = s.store.DB.Exec(`DELETE FROM session_attachments WHERE owner_id = ? AND file_path = ?`, uid, absTarget)
+	return os.Remove(absTarget)
+}
+
+func (s *Service) SaveUserUploadedFile(uid, scope, dirRel, filename string, data []byte) (string, error) {
+	if err := s.CheckQuota(uid, int64(len(data))); err != nil {
+		return "", err
+	}
+	cleanName := filepath.Base(strings.TrimSpace(filename))
+	if cleanName == "" || cleanName == "." || cleanName == ".." {
+		return "", fmt.Errorf("无效文件名")
+	}
+	targetRel := cleanName
+	if strings.Trim(strings.ReplaceAll(strings.TrimSpace(dirRel), "\\", "/"), "/") != "" {
+		targetRel = strings.Trim(strings.ReplaceAll(strings.TrimSpace(dirRel), "\\", "/"), "/") + "/" + cleanName
+	}
+	_, absTarget, cleanRel, err := s.resolveUserRelPath(uid, scope, targetRel, false)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(filepath.Dir(absTarget), 0o755); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(absTarget, data, 0o644); err != nil {
+		return "", err
+	}
+	return cleanRel, nil
+}
+
+func (s *Service) PruneUserVersions(uid, docID string) (int64, int64, error) {
+	if strings.TrimSpace(uid) == "" {
+		return 0, 0, ErrUnauthorized
+	}
+	docID = strings.TrimSpace(docID)
+	var count int64
+	var bytesFreed int64
+	if docID != "" {
+		_ = s.store.DB.QueryRow(`
+			SELECT COUNT(*), COALESCE(SUM(LENGTH(CAST(v.content AS BLOB))), 0)
+			FROM document_versions v
+			JOIN documents d ON d.id = v.doc_id
+			WHERE d.owner_id = ? AND d.id = ?
+		`, uid, docID).Scan(&count, &bytesFreed)
+		if _, err := s.store.DB.Exec(`
+			DELETE FROM document_versions
+			WHERE doc_id IN (SELECT id FROM documents WHERE owner_id = ? AND id = ?)
+		`, uid, docID); err != nil {
+			return 0, 0, err
+		}
+		return count, bytesFreed, nil
+	}
+	_ = s.store.DB.QueryRow(`
+		SELECT COUNT(*), COALESCE(SUM(LENGTH(CAST(v.content AS BLOB))), 0)
+		FROM document_versions v
+		JOIN documents d ON d.id = v.doc_id
+		WHERE d.owner_id = ?
+	`, uid).Scan(&count, &bytesFreed)
+	if _, err := s.store.DB.Exec(`
+		DELETE FROM document_versions
+		WHERE doc_id IN (SELECT id FROM documents WHERE owner_id = ?)
+	`, uid); err != nil {
+		return 0, 0, err
+	}
+	return count, bytesFreed, nil
 }

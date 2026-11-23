@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -110,6 +111,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/auth/register", s.handleRegister)
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
 	mux.HandleFunc("GET /api/auth/me", s.handleMe)
+	mux.HandleFunc("GET /api/auth/storage", s.handleGetStorage)
+	mux.HandleFunc("POST /api/auth/storage/mkdir", s.handleStorageMkdir)
+	mux.HandleFunc("POST /api/auth/storage/upload", s.handleStorageUpload)
+	mux.HandleFunc("PATCH /api/auth/storage/files", s.handleStorageMove)
+	mux.HandleFunc("DELETE /api/auth/storage/files", s.handleStorageDelete)
+	mux.HandleFunc("GET /api/auth/storage/download", s.handleStorageDownload)
+	mux.HandleFunc("POST /api/auth/storage/prune-versions", s.handleStoragePruneVersions)
 
 	// System & Settings
 	mux.HandleFunc("GET /api/system/status", s.handleStatus)
@@ -333,6 +341,202 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "user": user})
+}
+
+func (s *Server) handleGetStorage(w http.ResponseWriter, r *http.Request) {
+	uid := auth.UserIDFromContext(r.Context())
+	if uid == "" {
+		writeErr(w, 401, auth.ErrUnauthorized.Error())
+		return
+	}
+	ov, err := s.authSvc.GetStorageOverview(uid)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "storage": ov})
+}
+
+func (s *Server) handleStorageMkdir(w http.ResponseWriter, r *http.Request) {
+	uid := auth.UserIDFromContext(r.Context())
+	if uid == "" {
+		writeErr(w, 401, auth.ErrUnauthorized.Error())
+		return
+	}
+	var body struct {
+		Scope string `json:"scope"`
+		Path  string `json:"path"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	if err := s.authSvc.CreateUserDir(uid, body.Scope, body.Path); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	ov, err := s.authSvc.GetStorageOverview(uid)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "storage": ov})
+}
+
+func (s *Server) handleStorageUpload(w http.ResponseWriter, r *http.Request) {
+	uid := auth.UserIDFromContext(r.Context())
+	if uid == "" {
+		writeErr(w, 401, auth.ErrUnauthorized.Error())
+		return
+	}
+	if err := r.ParseMultipartForm(64 << 20); err != nil {
+		writeErr(w, 400, "文件解析失败: "+err.Error())
+		return
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		writeErr(w, 400, "缺少 file 字段: "+err.Error())
+		return
+	}
+	defer file.Close()
+
+	if err := s.authSvc.CheckQuota(uid, header.Size); err != nil {
+		writeKBError(w, 413, err)
+		return
+	}
+	raw, err := io.ReadAll(io.LimitReader(file, (64<<20)+1))
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	if int64(len(raw)) > (64 << 20) {
+		writeKBError(w, 413, auth.ErrQuotaExceeded)
+		return
+	}
+	scope := strings.TrimSpace(r.FormValue("scope"))
+	if scope == "" {
+		scope = "uploads"
+	}
+	dir := strings.TrimSpace(r.FormValue("dir"))
+	relPath, err := s.authSvc.SaveUserUploadedFile(uid, scope, dir, header.Filename, raw)
+	if err != nil {
+		writeKBError(w, 400, err)
+		return
+	}
+	ov, err := s.authSvc.GetStorageOverview(uid)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "rel_path": relPath, "storage": ov})
+}
+
+func (s *Server) handleStorageMove(w http.ResponseWriter, r *http.Request) {
+	uid := auth.UserIDFromContext(r.Context())
+	if uid == "" {
+		writeErr(w, 401, auth.ErrUnauthorized.Error())
+		return
+	}
+	var body struct {
+		Scope    string `json:"scope"`
+		Path     string `json:"path"`
+		NewScope string `json:"new_scope"`
+		NewPath  string `json:"new_path"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	if err := s.authSvc.RenameOrMoveUserFile(uid, body.Scope, body.Path, body.NewScope, body.NewPath); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	ov, err := s.authSvc.GetStorageOverview(uid)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "storage": ov})
+}
+
+func (s *Server) handleStorageDelete(w http.ResponseWriter, r *http.Request) {
+	uid := auth.UserIDFromContext(r.Context())
+	if uid == "" {
+		writeErr(w, 401, auth.ErrUnauthorized.Error())
+		return
+	}
+	scope := r.URL.Query().Get("scope")
+	rel := r.URL.Query().Get("path")
+	if scope == "" || rel == "" {
+		var body struct {
+			Scope string `json:"scope"`
+			Path  string `json:"path"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if scope == "" {
+			scope = body.Scope
+		}
+		if rel == "" {
+			rel = body.Path
+		}
+	}
+	if err := s.authSvc.DeleteUserFile(uid, scope, rel); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	ov, err := s.authSvc.GetStorageOverview(uid)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "storage": ov})
+}
+
+func (s *Server) handleStorageDownload(w http.ResponseWriter, r *http.Request) {
+	uid := auth.UserIDFromContext(r.Context())
+	if uid == "" {
+		writeErr(w, 401, auth.ErrUnauthorized.Error())
+		return
+	}
+	scope := r.URL.Query().Get("scope")
+	rel := r.URL.Query().Get("path")
+	absPath, fname, err := s.authSvc.ResolveUserFilePath(uid, scope, rel)
+	if err != nil {
+		writeErr(w, 404, err.Error())
+		return
+	}
+	if r.URL.Query().Get("download") == "1" {
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename*=UTF-8''%s", url.PathEscape(fname)))
+	}
+	http.ServeFile(w, r, absPath)
+}
+
+func (s *Server) handleStoragePruneVersions(w http.ResponseWriter, r *http.Request) {
+	uid := auth.UserIDFromContext(r.Context())
+	if uid == "" {
+		writeErr(w, 401, auth.ErrUnauthorized.Error())
+		return
+	}
+	var body struct {
+		DocID string `json:"doc_id"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	removed, freed, err := s.authSvc.PruneUserVersions(uid, body.DocID)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	ov, err := s.authSvc.GetStorageOverview(uid)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{
+		"ok":            true,
+		"removed_count": removed,
+		"freed_bytes":   freed,
+		"storage":       ov,
+	})
 }
 
 // --- System Endpoints ---

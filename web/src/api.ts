@@ -3,6 +3,7 @@ import {
   ChatMessage,
   ChatSession,
   CloudUser,
+  CloudStorageOverview,
   DocSummary,
   Document,
   DocVersion,
@@ -228,6 +229,62 @@ export const api = {
   async cloudMe(): Promise<CloudUser> {
     const res = await req<{ user: CloudUser }>('/api/auth/me');
     return res.user;
+  },
+  async getCloudStorage(): Promise<CloudStorageOverview> {
+    const res = await req<{ storage: CloudStorageOverview }>('/api/auth/storage');
+    return res.storage;
+  },
+  async createCloudStorageDir(scope: 'uploads' | 'artifacts', path: string): Promise<CloudStorageOverview> {
+    const res = await req<{ storage: CloudStorageOverview }>('/api/auth/storage/mkdir', {
+      method: 'POST',
+      body: JSON.stringify({ scope, path }),
+    });
+    return res.storage;
+  },
+  async uploadCloudStorageFile(file: File, scope: 'uploads' | 'artifacts', dir = ''): Promise<CloudStorageOverview> {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('scope', scope);
+    if (dir) {
+      form.append('dir', dir);
+    }
+    const res = await req<{ storage: CloudStorageOverview }>('/api/auth/storage/upload', {
+      method: 'POST',
+      body: form,
+    });
+    return res.storage;
+  },
+  async moveCloudStorageFile(
+    scope: 'uploads' | 'artifacts',
+    path: string,
+    newPath: string,
+    newScope?: 'uploads' | 'artifacts',
+  ): Promise<CloudStorageOverview> {
+    const res = await req<{ storage: CloudStorageOverview }>('/api/auth/storage/files', {
+      method: 'PATCH',
+      body: JSON.stringify({ scope, path, new_scope: newScope || scope, new_path: newPath }),
+    });
+    return res.storage;
+  },
+  async deleteCloudStorageFile(scope: 'uploads' | 'artifacts', path: string): Promise<CloudStorageOverview> {
+    const q = new URLSearchParams({ scope, path }).toString();
+    const res = await req<{ storage: CloudStorageOverview }>(`/api/auth/storage/files?${q}`, {
+      method: 'DELETE',
+    });
+    return res.storage;
+  },
+  getCloudStorageDownloadUrl(scope: 'uploads' | 'artifacts', path: string, download = false): string {
+    const q = new URLSearchParams({ scope, path });
+    if (download) q.set('download', '1');
+    const tok = getAuthToken();
+    if (tok) q.set('token', tok);
+    return `${getDefaultServerUrl()}/api/auth/storage/download?${q.toString()}`;
+  },
+  async pruneCloudVersions(docId = ''): Promise<{ removed_count: number; freed_bytes: number; storage: CloudStorageOverview }> {
+    return req('/api/auth/storage/prune-versions', {
+      method: 'POST',
+      body: JSON.stringify({ doc_id: docId }),
+    });
   },
 
   // Cloud Books & Docs (64MB remote vault)

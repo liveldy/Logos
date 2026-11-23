@@ -226,4 +226,60 @@ export interface SystemStatus {
   port: number;
 }
 
+export interface CloudQuotaBreakdown {
+  docs_bytes: number;
+  doc_count: number;
+  versions_bytes: number;
+  version_count: number;
+  books_bytes: number;
+  book_count: number;
+  uploads_bytes: number;
+  upload_count: number;
+  artifacts_bytes: number;
+  artifact_count: number;
+  total_bytes: number;
+  quota_bytes: number;
+}
+
+export interface CloudStorageBook {
+  id: string;
+  title: string;
+  author: string;
+  doc_count: number;
+  total_bytes: number;
+  updated_at: string;
+}
+
+export interface CloudStorageDoc {
+  id: string;
+  book_id: string;
+  group_name: string;
+  title: string;
+  path: string;
+  word_count: number;
+  size_bytes: number;
+  version_count: number;
+  versions_bytes: number;
+  updated_at: string;
+}
+
+export interface CloudStorageFile {
+  scope: 'uploads' | 'artifacts';
+  rel_path: string;
+  name: string;
+  dir: string;
+  is_dir: boolean;
+  size_bytes: number;
+  modified_at: string;
+  download_url?: string;
+}
+
+export interface CloudStorageOverview {
+  user: CloudUser;
+  breakdown: CloudQuotaBreakdown;
+  books: CloudStorageBook[];
+  docs: CloudStorageDoc[];
+  files: CloudStorageFile[];
+}
+
 export type ToolWorkbenchTab = 'doc_convert' | 'meta_search' | 'diagram_render' | 'quiz' | 'history';

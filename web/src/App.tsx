@@ -886,6 +886,14 @@ export const App: React.FC = () => {
             void refreshDocs('', !!u);
             void refreshProposals();
           }}
+          onStorageChanged={(u) => {
+            if (u) setCloudUser(u);
+            void refreshBooks(true);
+            void refreshDocs('', true);
+          }}
+          onOpenDoc={(docId) => {
+            void selectDoc(docId, 'cloud');
+          }}
         />
       )}
     </div>

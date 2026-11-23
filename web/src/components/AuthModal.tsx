@@ -1,16 +1,52 @@
-import React, { useState } from 'react';
-import { Cloud, LogOut, Mail, ShieldCheck, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  BookOpen,
+  Cloud,
+  Download,
+  Edit3,
+  ExternalLink,
+  FileText,
+  Folder,
+  FolderPlus,
+  History,
+  LogOut,
+  Mail,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import { api, setAuthToken } from '../api';
-import { CloudUser } from '../types';
+import { CloudStorageDoc, CloudStorageFile, CloudStorageOverview, CloudUser } from '../types';
+import { useDialog } from './DialogContext';
 
 interface Props {
   user: CloudUser | null;
   onClose: () => void;
   onAuthenticated: (u: CloudUser | null) => void;
+  onStorageChanged?: (u?: CloudUser) => void;
+  onOpenDoc?: (docId: string) => void;
 }
 
-export const AuthModal: React.FC<Props> = ({ user, onClose, onAuthenticated }) => {
-  // #8 Registration only supports email+code+password; Login accepts account(username) OR email + password
+function formatBytes(bytes: number): string {
+  if (!bytes || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export const AuthModal: React.FC<Props> = ({
+  user,
+  onClose,
+  onAuthenticated,
+  onStorageChanged,
+  onOpenDoc,
+}) => {
+  const dialog = useDialog();
+
+  // Login / Register state (#8: Register email+code+password only)
   const [tab, setTab] = useState<'login' | 'register'>('login');
   const [account, setAccount] = useState('');
   const [username, setUsername] = useState('');
@@ -22,7 +58,53 @@ export const AuthModal: React.FC<Props> = ({ user, onClose, onAuthenticated }) =
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 
+  // Cloud storage explorer state
+  const [overview, setOverview] = useState<CloudStorageOverview | null>(null);
+  const [loadingStorage, setLoadingStorage] = useState(false);
+  const [storageErr, setStorageErr] = useState('');
+  const [storageTab, setStorageTab] = useState<'kb' | 'files'>('kb');
+  const [kbFilter, setKbFilter] = useState('');
+  const [editingDoc, setEditingDoc] = useState<CloudStorageDoc | null>(null);
+  const [editBookId, setEditBookId] = useState('');
+  const [editGroup, setEditGroup] = useState('');
+  const [editTitle, setEditTitle] = useState('');
+  const [editPath, setEditPath] = useState('');
+  const [savingDoc, setSavingDoc] = useState(false);
+
+  // Disk file manager state (uploads | artifacts)
+  const [fileScope, setFileScope] = useState<'uploads' | 'artifacts'>('uploads');
+  const [currentDir, setCurrentDir] = useState('');
+  const uploadInputRef = useRef<HTMLInputElement>(null);
+
   const formatMB = (b: number) => (b / (1024 * 1024)).toFixed(2);
+
+  const loadStorage = useCallback(async () => {
+    if (!user) return;
+    setLoadingStorage(true);
+    setStorageErr('');
+    try {
+      const ov = await api.getCloudStorage();
+      setOverview(ov);
+      onStorageChanged?.(ov.user);
+    } catch (e: any) {
+      setStorageErr(e.message || '加载云端存储信息失败');
+    } finally {
+      setLoadingStorage(false);
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (user) {
+      void loadStorage();
+    } else {
+      setOverview(null);
+    }
+  }, [user?.id, loadStorage]);
+
+  const applyStorageOverview = (ov: CloudStorageOverview) => {
+    setOverview(ov);
+    onStorageChanged?.(ov.user);
+  };
 
   const sendCode = async () => {
     setErr('');
@@ -76,51 +158,615 @@ export const AuthModal: React.FC<Props> = ({ user, onClose, onAuthenticated }) =
     onClose();
   };
 
-  const quotaPct = user ? Math.min(100, Math.round((user.used_bytes / Math.max(1, user.quota_bytes)) * 100)) : 0;
+  const startEditDoc = (d: CloudStorageDoc) => {
+    setEditingDoc(d);
+    setEditBookId(d.book_id || '');
+    setEditGroup(d.group_name || '');
+    setEditTitle(d.title);
+    setEditPath(d.path);
+  };
+
+  const saveEditedDoc = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingDoc) return;
+    setSavingDoc(true);
+    try {
+      const full = await api.getCloudDoc(editingDoc.id);
+      await api.updateCloudDoc(editingDoc.id, {
+        book_id: editBookId,
+        group_name: editBookId ? editGroup.trim() : '',
+        title: editTitle.trim() || full.title,
+        path: editPath.trim() || full.path,
+        content: full.content,
+        tags: full.tags,
+      });
+      setEditingDoc(null);
+      dialog.toast('云端文档目录信息已更新', 'success');
+      await loadStorage();
+    } catch (errAny: any) {
+      dialog.toast('更新失败：' + (errAny.message || '未知错误'), 'error');
+    } finally {
+      setSavingDoc(false);
+    }
+  };
+
+  const handleDeleteDoc = async (d: CloudStorageDoc) => {
+    const ok = await dialog.confirm({
+      title: '删除云端文档',
+      message: `确认从云端删除《${d.title}》(${formatBytes(d.size_bytes + d.versions_bytes)})？此操作不可撤销。`,
+      confirmText: '删除',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.deleteCloudDoc(d.id);
+      if (editingDoc?.id === d.id) setEditingDoc(null);
+      dialog.toast('已删除云端文档', 'success');
+      await loadStorage();
+    } catch (e: any) {
+      dialog.toast(e.message || '删除失败', 'error');
+    }
+  };
+
+  const handlePruneVersions = async (docId = '', title = '') => {
+    const ok = await dialog.confirm({
+      title: '清理历史版本快照',
+      message: docId
+        ? `确认清空《${title}》的所有历史版本快照以释放云端配额？（当前正文不受影响）`
+        : '确认清空云端所有文档的历史版本快照以释放空间？（所有文档当前正文不受影响）',
+      confirmText: '确认清理',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      const res = await api.pruneCloudVersions(docId);
+      applyStorageOverview(res.storage);
+      dialog.toast(`已清理 ${res.removed_count} 条快照，释放 ${formatBytes(res.freed_bytes)}`, 'success');
+    } catch (e: any) {
+      dialog.toast(e.message || '清理快照失败', 'error');
+    }
+  };
+
+  const handleRenameBookGroup = async (bookId: string, oldGroup: string) => {
+    const next = await dialog.prompt({
+      title: '重命名目录分组',
+      message: `请输入原分组「${oldGroup}」的新名称（留空可取消分组）：`,
+      defaultValue: oldGroup,
+    });
+    if (next === null || next.trim() === oldGroup) return;
+    try {
+      await api.renameCloudBookGroup(bookId, oldGroup, next.trim());
+      dialog.toast('分组已更新', 'success');
+      await loadStorage();
+    } catch (e: any) {
+      dialog.toast(e.message || '重命名分组失败', 'error');
+    }
+  };
+
+  const handleDeleteBook = async (bookId: string, title: string, docCount: number) => {
+    const ok = await dialog.confirm({
+      title: '删除云端书籍',
+      message: docCount > 0
+        ? `书籍《${title}》内含 ${docCount} 篇云端文档。确认删除书籍并一并删除内部文档？`
+        : `确认删除空书籍《${title}》？`,
+      confirmText: '确认删除',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.deleteCloudBook(bookId, docCount > 0);
+      dialog.toast('书籍已删除', 'success');
+      await loadStorage();
+    } catch (e: any) {
+      dialog.toast(e.message || '删除书籍失败', 'error');
+    }
+  };
+
+  const handleCreateDir = async () => {
+    const name = await dialog.prompt({
+      title: `在 ${fileScope}/${currentDir || '根目录'} 新建文件夹`,
+      message: '请输入新文件夹名称：',
+      placeholder: '例如: notes',
+    });
+    if (!name || !name.trim()) return;
+    const target = currentDir ? `${currentDir}/${name.trim()}` : name.trim();
+    try {
+      const ov = await api.createCloudStorageDir(fileScope, target);
+      applyStorageOverview(ov);
+      dialog.toast('文件夹已创建', 'success');
+    } catch (e: any) {
+      dialog.toast(e.message || '创建文件夹失败', 'error');
+    }
+  };
+
+  const handleUploadToDir = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    for (const f of Array.from(files)) {
+      try {
+        const ov = await api.uploadCloudStorageFile(f, fileScope, currentDir);
+        applyStorageOverview(ov);
+        dialog.toast(`已上传 ${f.name}`, 'success');
+      } catch (e: any) {
+        dialog.toast(`上传 ${f.name} 失败：${e.message || '超出配额或网络异常'}`, 'error');
+      }
+    }
+    if (uploadInputRef.current) uploadInputRef.current.value = '';
+  };
+
+  const handleMoveOrRenameFile = async (item: CloudStorageFile) => {
+    const next = await dialog.prompt({
+      title: item.is_dir ? '重命名/移动文件夹' : '重命名/移动文件',
+      message: `当前路径：${item.scope}/${item.rel_path}\n可修改文件名或相对路径（如 subdir/newname）：`,
+      defaultValue: item.rel_path,
+    });
+    if (!next || !next.trim() || next.trim() === item.rel_path) return;
+    try {
+      const ov = await api.moveCloudStorageFile(item.scope, item.rel_path, next.trim(), item.scope);
+      applyStorageOverview(ov);
+      dialog.toast('路径已更新', 'success');
+    } catch (e: any) {
+      dialog.toast(e.message || '移动或重命名失败', 'error');
+    }
+  };
+
+  const handleDeleteFile = async (item: CloudStorageFile) => {
+    const ok = await dialog.confirm({
+      title: item.is_dir ? '删除文件夹' : '删除云端文件',
+      message: item.is_dir
+        ? `确认删除文件夹「${item.scope}/${item.rel_path}」及其内部全部内容？`
+        : `确认删除文件「${item.name}」(${formatBytes(item.size_bytes)})？`,
+      confirmText: '删除',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      const ov = await api.deleteCloudStorageFile(item.scope, item.rel_path);
+      applyStorageOverview(ov);
+      dialog.toast('已删除并释放云端空间', 'success');
+    } catch (e: any) {
+      dialog.toast(e.message || '删除失败', 'error');
+    }
+  };
+
+  const effectiveUser = overview?.user || user;
+  const bd = overview?.breakdown;
+  const usedBytes = bd ? bd.total_bytes : effectiveUser?.used_bytes || 0;
+  const quotaBytes = bd ? bd.quota_bytes : effectiveUser?.quota_bytes || 64 * 1024 * 1024;
+  const quotaPct = effectiveUser ? Math.min(100, Math.round((usedBytes / Math.max(1, quotaBytes)) * 100)) : 0;
+
+  const filteredDocs = useMemo(() => {
+    const list = overview?.docs || [];
+    const q = kbFilter.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(
+      (d) =>
+        d.title.toLowerCase().includes(q) ||
+        d.path.toLowerCase().includes(q) ||
+        (d.group_name || '').toLowerCase().includes(q),
+    );
+  }, [overview?.docs, kbFilter]);
+
+  const scopeFiles = useMemo(() => {
+    const all = overview?.files || [];
+    return all.filter((f) => f.scope === fileScope && (f.dir || '') === currentDir);
+  }, [overview?.files, fileScope, currentDir]);
+
+  const breadcrumbs = currentDir ? currentDir.split('/').filter(Boolean) : [];
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+      <div
+        className="modal-card cloud-storage-modal"
+        style={{ maxWidth: user ? 780 : 440, maxHeight: '90dvh', display: 'flex', flexDirection: 'column' }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexShrink: 0 }}>
           <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Cloud size={18} color="var(--accent)" /> 云端账户
+            <Cloud size={18} color="var(--accent)" /> {user ? '云端账户与存储空间' : '云端账户'}
           </h3>
-          <button className="btn btn-icon" onClick={onClose}>
-            <X size={16} />
-          </button>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            {user && (
+              <button className="btn btn-icon" title="刷新空间详情" disabled={loadingStorage} onClick={() => void loadStorage()}>
+                <RefreshCw size={15} className={loadingStorage ? 'spin' : ''} />
+              </button>
+            )}
+            <button className="btn btn-icon" onClick={onClose} title="关闭">
+              <X size={16} />
+            </button>
+          </div>
         </div>
 
         {user ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="cloud-storage-body">
+            {/* Account + 64MB Quota Overview */}
             <div className="msg-bubble" style={{ alignSelf: 'stretch' }}>
-              <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 4 }}>
-                {user.username || user.email}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 15 }}>
+                    {effectiveUser?.username || effectiveUser?.email}
+                  </div>
+                  {effectiveUser?.email && (
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>邮箱：{effectiveUser.email}</div>
+                  )}
+                </div>
+                <button className="btn btn-sm btn-danger" onClick={handleLogout}>
+                  <LogOut size={13} /> 退出登录
+                </button>
               </div>
-              {user.email && <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>邮箱：{user.email}</div>}
 
-              <div style={{ marginTop: 14 }}>
+              <div style={{ marginTop: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 5 }}>
-                  <span>存储配额</span>
+                  <span>总配额占用</span>
                   <strong>
-                    {formatMB(user.used_bytes)} MB / {formatMB(user.quota_bytes)} MB ({quotaPct}%)
+                    {formatMB(usedBytes)} MB / {formatMB(quotaBytes)} MB ({quotaPct}%)
                   </strong>
                 </div>
-                <div style={{ height: 8, background: 'var(--bg-input)', borderRadius: 99, overflow: 'hidden', border: '1px solid var(--border)' }}>
-                  <div
-                    style={{
-                      width: `${quotaPct}%`,
-                      height: '100%',
-                      background: quotaPct > 85 ? 'var(--danger)' : 'var(--accent)',
-                      transition: 'width 0.25s',
-                    }}
-                  />
+                <div className="quota-bar-track">
+                  {bd ? (
+                    <>
+                      <div className="quota-seg docs" style={{ width: `${(bd.docs_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={`文档正文: ${formatBytes(bd.docs_bytes)}`} />
+                      <div className="quota-seg versions" style={{ width: `${(bd.versions_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={`历史快照: ${formatBytes(bd.versions_bytes)}`} />
+                      <div className="quota-seg uploads" style={{ width: `${(bd.uploads_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={`上传附件: ${formatBytes(bd.uploads_bytes)}`} />
+                      <div className="quota-seg artifacts" style={{ width: `${(bd.artifacts_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={`导出产物: ${formatBytes(bd.artifacts_bytes)}`} />
+                      <div className="quota-seg books" style={{ width: `${(bd.books_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={`书籍信息: ${formatBytes(bd.books_bytes)}`} />
+                    </>
+                  ) : (
+                    <div
+                      style={{
+                        width: `${quotaPct}%`,
+                        height: '100%',
+                        background: quotaPct > 85 ? 'var(--danger)' : 'var(--accent)',
+                      }}
+                    />
+                  )}
                 </div>
+
+                {bd && (
+                  <div className="quota-breakdown-grid">
+                    <span className="quota-pill"><i className="dot docs" />文档正文 {bd.doc_count} 篇 ({formatBytes(bd.docs_bytes)})</span>
+                    <span className="quota-pill"><i className="dot versions" />历史快照 {bd.version_count} 份 ({formatBytes(bd.versions_bytes)})</span>
+                    <span className="quota-pill"><i className="dot uploads" />上传目录 {bd.upload_count} 项 ({formatBytes(bd.uploads_bytes)})</span>
+                    <span className="quota-pill"><i className="dot artifacts" />产物目录 {bd.artifact_count} 项 ({formatBytes(bd.artifacts_bytes)})</span>
+                  </div>
+                )}
               </div>
             </div>
 
-            <button className="btn btn-danger" onClick={handleLogout}>
-              <LogOut size={14} /> 退出登录
-            </button>
+            {storageErr && <div style={{ color: 'var(--danger)', fontSize: 12.5 }}>{storageErr}</div>}
+
+            {/* Explorer Tabs */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  className={`btn btn-sm ${storageTab === 'kb' ? 'btn-primary' : ''}`}
+                  onClick={() => setStorageTab('kb')}
+                >
+                  <BookOpen size={13} /> 知识库目录 ({overview?.docs.length ?? 0})
+                </button>
+                <button
+                  className={`btn btn-sm ${storageTab === 'files' ? 'btn-primary' : ''}`}
+                  onClick={() => setStorageTab('files')}
+                >
+                  <Folder size={13} /> 云端文件目录 ({overview?.files.filter((f) => !f.is_dir).length ?? 0})
+                </button>
+              </div>
+              {bd && bd.version_count > 0 && (
+                <button className="btn btn-sm" onClick={() => void handlePruneVersions()} title="清空所有文档历史快照以释放空间">
+                  <History size={13} /> 清理全部快照 ({formatBytes(bd.versions_bytes)})
+                </button>
+              )}
+            </div>
+
+            {/* Tab 1: Knowledge Base Directory Tree */}
+            {storageTab === 'kb' && (
+              <div className="storage-explorer-box">
+                <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+                  <input
+                    className="input"
+                    value={kbFilter}
+                    onChange={(e) => setKbFilter(e.target.value)}
+                    placeholder="按书名、分组、标题或路径过滤..."
+                  />
+                </div>
+
+                {editingDoc && (
+                  <form onSubmit={saveEditedDoc} className="storage-edit-drawer">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                      <strong style={{ fontSize: 12.5 }}>编辑云端文档目录与路径</strong>
+                      <button type="button" className="btn btn-sm" onClick={() => setEditingDoc(null)}>取消</button>
+                    </div>
+                    <div className="form-grid-2">
+                      <div>
+                        <label className="storage-label">所属书籍</label>
+                        <select
+                          className="select"
+                          value={editBookId}
+                          onChange={(e) => {
+                            setEditBookId(e.target.value);
+                            if (!e.target.value) setEditGroup('');
+                          }}
+                        >
+                          <option value="">无所属书籍</option>
+                          {(overview?.books || []).map((b) => (
+                            <option key={b.id} value={b.id}>{b.title}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="storage-label">分组目录</label>
+                        <input
+                          className="input"
+                          value={editGroup}
+                          disabled={!editBookId}
+                          onChange={(e) => setEditGroup(e.target.value)}
+                          placeholder={editBookId ? '输入或清空分组名' : '需先选择书籍'}
+                        />
+                      </div>
+                      <div>
+                        <label className="storage-label">文档标题</label>
+                        <input className="input" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} required />
+                      </div>
+                      <div>
+                        <label className="storage-label">逻辑文件路径</label>
+                        <input className="input mono" value={editPath} onChange={(e) => setEditPath(e.target.value)} required />
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+                      <button type="submit" className="btn btn-sm btn-primary" disabled={savingDoc}>
+                        {savingDoc ? '保存中...' : '保存变更'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                <div className="storage-list-scroll">
+                  {(overview?.books || []).map((b) => {
+                    const bDocs = filteredDocs.filter((d) => d.book_id === b.id);
+                    if (kbFilter.trim() && bDocs.length === 0 && !b.title.toLowerCase().includes(kbFilter.trim().toLowerCase())) {
+                      return null;
+                    }
+                    const groupNames = Array.from(new Set(bDocs.map((d) => d.group_name || '')));
+                    return (
+                      <div key={b.id} className="storage-book-section">
+                        <div className="storage-book-head">
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                            <BookOpen size={14} color="var(--accent)" />
+                            <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.title}</strong>
+                            <span className="badge mono" style={{ fontSize: 10.5 }}>{b.doc_count} 篇 · {formatBytes(b.total_bytes)}</span>
+                          </div>
+                          <button
+                            className="btn btn-sm btn-danger"
+                            onClick={() => void handleDeleteBook(b.id, b.title, b.doc_count)}
+                            title="删除书籍"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+
+                        {bDocs.length === 0 ? (
+                          <div className="storage-empty-row">此书籍下暂无匹配文档</div>
+                        ) : (
+                          groupNames.map((gName) => {
+                            const gDocs = bDocs.filter((d) => (d.group_name || '') === gName);
+                            return (
+                              <div key={gName || '__ungrouped__'} className="storage-group-block">
+                                {gName && (
+                                  <div className="storage-group-row">
+                                    <span><Folder size={12} /> {gName}</span>
+                                    <button className="btn btn-sm" onClick={() => void handleRenameBookGroup(b.id, gName)}>
+                                      <Edit3 size={11} /> 改组名
+                                    </button>
+                                  </div>
+                                )}
+                                {gDocs.map((d) => (
+                                  <div key={d.id} className="storage-item-row">
+                                    <div style={{ minWidth: 0, flex: 1 }}>
+                                      <div className="storage-item-title">
+                                        <FileText size={13} /> {d.title}
+                                      </div>
+                                      <div className="storage-item-meta mono">
+                                        {d.path} · 正文 {formatBytes(d.size_bytes)}
+                                        {d.version_count > 0 ? ` · 快照 ${d.version_count} (${formatBytes(d.versions_bytes)})` : ''}
+                                      </div>
+                                    </div>
+                                    <div className="storage-row-actions">
+                                      {onOpenDoc && (
+                                        <button
+                                          className="btn btn-sm"
+                                          title="在编辑器中打开"
+                                          onClick={() => {
+                                            onOpenDoc(d.id);
+                                            onClose();
+                                          }}
+                                        >
+                                          <ExternalLink size={12} />
+                                        </button>
+                                      )}
+                                      <button className="btn btn-sm" title="编辑路径与分组" onClick={() => startEditDoc(d)}>
+                                        <Edit3 size={12} />
+                                      </button>
+                                      {d.version_count > 0 && (
+                                        <button
+                                          className="btn btn-sm"
+                                          title="清理历史快照"
+                                          onClick={() => void handlePruneVersions(d.id, d.title)}
+                                        >
+                                          <History size={12} />
+                                        </button>
+                                      )}
+                                      <button className="btn btn-sm btn-danger" title="删除文档" onClick={() => void handleDeleteDoc(d)}>
+                                        <Trash2 size={12} />
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {filteredDocs.some((d) => !d.book_id) && (
+                    <div className="storage-book-section">
+                      <div className="storage-book-head">
+                        <strong>未归属书籍文档</strong>
+                      </div>
+                      {filteredDocs
+                        .filter((d) => !d.book_id)
+                        .map((d) => (
+                          <div key={d.id} className="storage-item-row">
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                              <div className="storage-item-title">
+                                <FileText size={13} /> {d.title}
+                              </div>
+                              <div className="storage-item-meta mono">
+                                {d.path} · {formatBytes(d.size_bytes + d.versions_bytes)}
+                              </div>
+                            </div>
+                            <div className="storage-row-actions">
+                              {onOpenDoc && (
+                                <button
+                                  className="btn btn-sm"
+                                  title="打开编辑"
+                                  onClick={() => {
+                                    onOpenDoc(d.id);
+                                    onClose();
+                                  }}
+                                >
+                                  <ExternalLink size={12} />
+                                </button>
+                              )}
+                              <button className="btn btn-sm" title="归类或改路径" onClick={() => startEditDoc(d)}>
+                                <Edit3 size={12} />
+                              </button>
+                              <button className="btn btn-sm btn-danger" title="删除" onClick={() => void handleDeleteDoc(d)}>
+                                <Trash2 size={12} />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+
+                  {!loadingStorage && (overview?.docs.length ?? 0) === 0 && (overview?.books.length ?? 0) === 0 && (
+                    <div className="storage-empty-row">云端知识库暂无书籍与文档</div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Tab 2: Cloud Disk File & Directory Manager */}
+            {storageTab === 'files' && (
+              <div className="storage-explorer-box">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      className={`btn btn-sm ${fileScope === 'uploads' ? 'btn-primary' : ''}`}
+                      onClick={() => { setFileScope('uploads'); setCurrentDir(''); }}
+                    >
+                      uploads (上传目录)
+                    </button>
+                    <button
+                      className={`btn btn-sm ${fileScope === 'artifacts' ? 'btn-primary' : ''}`}
+                      onClick={() => { setFileScope('artifacts'); setCurrentDir(''); }}
+                    >
+                      artifacts (产物目录)
+                    </button>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button className="btn btn-sm" onClick={() => void handleCreateDir()}>
+                      <FolderPlus size={13} /> 新建文件夹
+                    </button>
+                    <button className="btn btn-sm btn-primary" onClick={() => uploadInputRef.current?.click()}>
+                      <Upload size={13} /> 上传文件
+                    </button>
+                    <input
+                      ref={uploadInputRef}
+                      type="file"
+                      multiple
+                      style={{ display: 'none' }}
+                      onChange={(e) => void handleUploadToDir(e.target.files)}
+                    />
+                  </div>
+                </div>
+
+                {/* Directory breadcrumbs */}
+                <div className="storage-breadcrumb">
+                  {currentDir && (
+                    <button
+                      className="btn btn-sm"
+                      onClick={() => {
+                        const parts = currentDir.split('/').filter(Boolean);
+                        parts.pop();
+                        setCurrentDir(parts.join('/'));
+                      }}
+                    >
+                      <ArrowLeft size={12} /> 上级
+                    </button>
+                  )}
+                  <button className="crumb-btn mono" onClick={() => setCurrentDir('')}>
+                    /{fileScope}
+                  </button>
+                  {breadcrumbs.map((seg, idx) => {
+                    const target = breadcrumbs.slice(0, idx + 1).join('/');
+                    return (
+                      <React.Fragment key={target}>
+                        <span>/</span>
+                        <button className="crumb-btn mono" onClick={() => setCurrentDir(target)}>
+                          {seg}
+                        </button>
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
+
+                <div className="storage-list-scroll">
+                  {scopeFiles.length === 0 ? (
+                    <div className="storage-empty-row">当前目录为空</div>
+                  ) : (
+                    scopeFiles.map((item) => (
+                      <div key={`${item.scope}:${item.rel_path}`} className="storage-item-row">
+                        <div
+                          style={{ minWidth: 0, flex: 1, cursor: item.is_dir ? 'pointer' : 'default' }}
+                          onClick={() => {
+                            if (item.is_dir) setCurrentDir(item.rel_path);
+                          }}
+                        >
+                          <div className="storage-item-title">
+                            {item.is_dir ? <Folder size={14} color="var(--accent)" /> : <FileText size={14} />}
+                            <span>{item.name}</span>
+                          </div>
+                          <div className="storage-item-meta mono">
+                            {item.is_dir ? '文件夹' : formatBytes(item.size_bytes)} · {new Date(item.modified_at).toLocaleString()}
+                          </div>
+                        </div>
+                        <div className="storage-row-actions">
+                          {!item.is_dir && (
+                            <a
+                              className="btn btn-sm"
+                              href={api.getCloudStorageDownloadUrl(item.scope, item.rel_path, true)}
+                              target="_blank"
+                              rel="noreferrer"
+                              title="下载文件"
+                            >
+                              <Download size={12} />
+                            </a>
+                          )}
+                          <button className="btn btn-sm" title="重命名/移动" onClick={() => void handleMoveOrRenameFile(item)}>
+                            <Edit3 size={12} />
+                          </button>
+                          <button className="btn btn-sm btn-danger" title="删除" onClick={() => void handleDeleteFile(item)}>
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>

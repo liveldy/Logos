@@ -806,6 +806,71 @@ body,
   background: var(--bg-panel);
   flex-wrap: wrap;
 }
+.pane-head.editor-head-bar {
+  height: auto;
+  min-height: 0;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 8px 12px;
+  flex-shrink: 0;
+}
+.editor-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.editor-book-select {
+  width: auto;
+  min-width: 96px;
+  max-width: 168px;
+  flex: 0 1 auto;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+.editor-group-input {
+  width: 96px;
+  min-width: 72px;
+  flex: 0 1 112px;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+.editor-title-input {
+  width: auto;
+  min-width: 120px;
+  flex: 1 1 140px;
+  padding: 5px 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.editor-path-input {
+  width: auto;
+  min-width: 115px;
+  flex: 1 1 135px;
+  padding: 5px 8px;
+  font-size: 11.5px;
+}
+.editor-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.editor-action-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.editor-view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
 
 /* Chat & Tool Cards */
 .chat-messages {
@@ -952,6 +1017,177 @@ body,
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+/* Cloud Storage & Quota Manager (#2) */
+.cloud-storage-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.quota-bar-track {
+  height: 10px;
+  background: var(--bg-input);
+  border-radius: 99px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  display: flex;
+}
+.quota-seg {
+  height: 100%;
+  transition: width 0.25s;
+}
+.quota-seg.docs, .quota-pill .dot.docs { background: var(--accent); }
+.quota-seg.versions, .quota-pill .dot.versions { background: #60a5fa; }
+.quota-seg.uploads, .quota-pill .dot.uploads { background: #34d399; }
+.quota-seg.artifacts, .quota-pill .dot.artifacts { background: #a78bfa; }
+.quota-seg.books, .quota-pill .dot.books { background: #94a3b8; }
+
+.quota-breakdown-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 8px;
+}
+.quota-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.quota-pill .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.storage-explorer-box {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-panel);
+  padding: 10px;
+}
+.storage-list-scroll {
+  max-height: 310px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.storage-edit-drawer {
+  padding: 10px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+}
+.storage-label {
+  display: block;
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-bottom: 3px;
+}
+.storage-book-section {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  overflow: hidden;
+}
+.storage-book-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+}
+.storage-group-block {
+  border-bottom: 1px solid var(--border);
+}
+.storage-group-block:last-child {
+  border-bottom: none;
+}
+.storage-group-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent);
+  background: rgba(128, 128, 128, 0.06);
+}
+.storage-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-top: 1px solid var(--border);
+}
+.storage-item-row:first-child {
+  border-top: none;
+}
+.storage-item-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.storage-item-meta {
+  font-size: 11px;
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 2px;
+}
+.storage-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.storage-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  border-radius: 7px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+.crumb-btn {
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+.crumb-btn:hover {
+  background: var(--accent-dim);
+}
+.storage-empty-row {
+  padding: 16px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-faint);
 }
 
 /* Model Picker Dropdown (#15) */
@@ -1148,6 +1384,20 @@ body,
   .editor-meta-strip {
     padding: 8px 10px;
     gap: 6px;
+  }
+  .pane-head.editor-head-bar {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .editor-book-select,
+  .editor-group-input,
+  .editor-title-input,
+  .editor-path-input {
+    min-width: 0;
+    flex: 1 1 120px;
+  }
+  .editor-actions-row {
+    justify-content: flex-start;
   }
   .tool-tabs {
     padding: 8px 10px;
