@@ -1,0 +1,176 @@
+package db
+
+import (
+	"database/sql"
+	"fmt"
+	"path/filepath"
+
+	_ "modernc.org/sqlite"
+)
+
+type Store struct {
+	DB *sql.DB
+}
+
+func Open(dataDir string) (*Store, error) {
+	dbPath := filepath.Join(dataDir, "logos.db")
+	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(8000)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(ON)", dbPath)
+	sqlDB, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	// Serialize SQLite writes safely under high concurrent HTTP traffic while allowing WAL reads
+	sqlDB.SetMaxOpenConns(1)
+
+	if err := migrate(sqlDB); err != nil {
+		_ = sqlDB.Close()
+		return nil, err
+	}
+	return &Store{DB: sqlDB}, nil
+}
+
+func (s *Store) Close() error {
+	if s != nil && s.DB != nil {
+		return s.DB.Close()
+	}
+	return nil
+}
+
+func migrate(db *sql.DB) error {
+	stmts := []string{
+		`CREATE TABLE IF NOT EXISTS users (
+			id TEXT PRIMARY KEY,
+			username TEXT UNIQUE,
+			email TEXT UNIQUE,
+			password_hash TEXT NOT NULL,
+			quota_bytes INTEGER NOT NULL DEFAULT 67108864,
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL
+		);`,
+		`CREATE TABLE IF NOT EXISTS email_codes (
+			id TEXT PRIMARY KEY,
+			email TEXT NOT NULL,
+			code TEXT NOT NULL,
+			purpose TEXT NOT NULL DEFAULT 'register',
+			expires_at DATETIME NOT NULL,
+			used INTEGER NOT NULL DEFAULT 0,
+			created_at DATETIME NOT NULL
+		);`,
+		`CREATE TABLE IF NOT EXISTS books (
+			id TEXT PRIMARY KEY,
+			owner_id TEXT NOT NULL DEFAULT '',
+			slug TEXT NOT NULL,
+			title TEXT NOT NULL,
+			author TEXT NOT NULL DEFAULT '',
+			cover TEXT NOT NULL DEFAULT 'obsidian-gold',
+			description TEXT NOT NULL DEFAULT '',
+			tags_json TEXT NOT NULL DEFAULT '[]',
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL,
+			UNIQUE(owner_id, slug)
+		);`,
+		`CREATE TABLE IF NOT EXISTS documents (
+			id TEXT PRIMARY KEY,
+			owner_id TEXT NOT NULL DEFAULT '',
+			book_id TEXT NOT NULL DEFAULT '',
+			path TEXT NOT NULL,
+			title TEXT NOT NULL,
+			content TEXT NOT NULL,
+			tags_json TEXT NOT NULL DEFAULT '[]',
+			word_count INTEGER NOT NULL DEFAULT 0,
+			updated_by TEXT NOT NULL DEFAULT 'user',
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL,
+			UNIQUE(owner_id, path)
+		);`,
+		`CREATE VIRTUAL TABLE IF NOT EXISTS docs_fts USING fts5(
+			id UNINDEXED,
+			path,
+			title,
+			content,
+			tokenize='unicode61'
+		);`,
+		`CREATE TABLE IF NOT EXISTS document_versions (
+			id TEXT PRIMARY KEY,
+			doc_id TEXT NOT NULL,
+			content TEXT NOT NULL,
+			author TEXT NOT NULL,
+			summary TEXT NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL,
+			FOREIGN KEY(doc_id) REFERENCES documents(id) ON DELETE CASCADE
+		);`,
+		`CREATE TABLE IF NOT EXISTS chat_sessions (
+			id TEXT PRIMARY KEY,
+			owner_id TEXT NOT NULL DEFAULT '',
+			title TEXT NOT NULL,
+			permission_policy TEXT NOT NULL DEFAULT 'ask_always',
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL
+		);`,
+		`CREATE TABLE IF NOT EXISTS chat_messages (
+			id TEXT PRIMARY KEY,
+			session_id TEXT NOT NULL,
+			role TEXT NOT NULL,
+			content TEXT NOT NULL,
+			reasoning TEXT NOT NULL DEFAULT '',
+			tool_calls_json TEXT NOT NULL DEFAULT '[]',
+			tool_call_id TEXT NOT NULL DEFAULT '',
+			metadata_json TEXT NOT NULL DEFAULT '{}',
+			created_at DATETIME NOT NULL,
+			FOREIGN KEY(session_id) REFERENCES chat_sessions(id) ON DELETE CASCADE
+		);`,
+		`CREATE TABLE IF NOT EXISTS kb_proposals (
+			id TEXT PRIMARY KEY,
+			owner_id TEXT NOT NULL DEFAULT '',
+			session_id TEXT NOT NULL DEFAULT '',
+			message_id TEXT NOT NULL DEFAULT '',
+			action TEXT NOT NULL,
+			doc_id TEXT NOT NULL DEFAULT '',
+			path TEXT NOT NULL,
+			title TEXT NOT NULL,
+			reason TEXT NOT NULL DEFAULT '',
+			old_content TEXT NOT NULL DEFAULT '',
+			new_content TEXT NOT NULL DEFAULT '',
+			status TEXT NOT NULL DEFAULT 'pending',
+			reviewer_note TEXT NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL,
+			resolved_at DATETIME
+		);`,
+		`CREATE TABLE IF NOT EXISTS tool_executions (
+			id TEXT PRIMARY KEY,
+			owner_id TEXT NOT NULL DEFAULT '',
+			caller TEXT NOT NULL,
+			session_id TEXT NOT NULL DEFAULT '',
+			tool_id TEXT NOT NULL,
+			input_json TEXT NOT NULL,
+			output_json TEXT NOT NULL,
+			status TEXT NOT NULL,
+			duration_ms INTEGER NOT NULL DEFAULT 0,
+			created_at DATETIME NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_versions_doc ON document_versions(doc_id, created_at DESC);`,
+		`CREATE INDEX IF NOT EXISTS idx_messages_session ON chat_messages(session_id, created_at ASC);`,
+		`CREATE INDEX IF NOT EXISTS idx_proposals_status ON kb_proposals(status, created_at DESC);`,
+		`CREATE INDEX IF NOT EXISTS idx_tools_history ON tool_executions(created_at DESC);`,
+		`CREATE INDEX IF NOT EXISTS idx_email_codes ON email_codes(email, purpose, created_at DESC);`,
+	}
+	for _, stmt := range stmts {
+		if _, err := db.Exec(stmt); err != nil {
+			return fmt.Errorf("migration failed: %w", err)
+		}
+	}
+	// Backfill missing columns on pre-existing local databases safely
+	for _, alt := range []string{
+		`ALTER TABLE documents ADD COLUMN book_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE books ADD COLUMN owner_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE documents ADD COLUMN owner_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE chat_sessions ADD COLUMN owner_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE kb_proposals ADD COLUMN owner_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE tool_executions ADD COLUMN owner_id TEXT NOT NULL DEFAULT ''`,
+	} {
+		_, _ = db.Exec(alt)
+	}
+	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_books_owner ON books(owner_id, updated_at DESC)`)
+	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_docs_owner ON documents(owner_id, updated_at DESC)`)
+	return nil
+}

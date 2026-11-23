@@ -1,0 +1,35 @@
+.build-cache/
+data/
+dist/
+*.db
+*.db-wal
+*.db-shm
+*.env
+.env*
+logos.config.json
+.auth_secret
+
+# Node / Web
+web/node_modules/
+web/dist/
+
+# Python
+worker/.venv/
+worker/__pycache__/
+**/__pycache__/
+*.pyc
+
+# Go Desktop generated resources & copied web assets
+desktop/assets/
+desktop/rsrc/
+desktop/LogosDesktop.exe
+
+# Android generated assets & gradle caches
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/web/
+android/local.properties
+
+# Tools
+tools/bin/

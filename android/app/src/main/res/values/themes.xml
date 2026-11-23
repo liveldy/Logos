@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Logos" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:statusBarColor">@color/logos_dark</item>
+        <item name="android:navigationBarColor">@color/logos_dark</item>
+        <item name="android:windowBackground">@color/logos_dark</item>
+    </style>
+</resources>

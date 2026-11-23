@@ -1,0 +1,949 @@
+package tools
+
+import (
+	"fmt"
+	"html"
+	"math"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// RenderEngineeringSVG renders textbook-grade control signal flow graphs (sfg),
+// control engineering block diagrams (block), and mechanical / electromechanical
+// hybrid diagrams (mechanics) directly to crisp standalone SVG in pure Go.
+func RenderEngineeringSVG(engine, code, theme string) (string, error) {
+	switch engine {
+	case "sfg":
+		return renderSignalFlowSVG(code, theme)
+	case "block":
+		return renderControlBlockSVG(code, theme)
+	case "mechanics", "circuit":
+		return renderMechanicsSVG(code, theme)
+	case "geometry":
+		return renderGeometrySVG(code, theme)
+	case "plot3d", "vectorfield", "mathplot_py":
+		return renderMathFieldSVG(engine, code, theme)
+	default:
+		return "", fmt.Errorf("unknown engineering engine: %s", engine)
+	}
+}
+
+type engPalette struct {
+	bg     string
+	ink    string
+	accent string
+	muted  string
+	boxBg  string
+}
+
+func getEngPalette(theme string) engPalette {
+	// Technical control/mechanics figures read crisply on paper white or deep slate
+	if theme == "dark" {
+		return engPalette{
+			bg:     "#0b1e29",
+			ink:    "#edf2f5",
+			accent: "#e7c873",
+			muted:  "#93aab8",
+			boxBg:  "#102a38",
+		}
+	}
+	return engPalette{
+		bg:     "#ffffff",
+		ink:    "#111827",
+		accent: "#9b7421",
+		muted:  "#4b5563",
+		boxBg:  "#faf8f2",
+	}
+}
+
+// formatMathSVG formats simple subscripts/superscripts like G_1, H_2, x_1 into SVG <tspan>.
+func formatMathSVG(raw string) string {
+	raw = strings.TrimSpace(raw)
+	reSub := regexp.MustCompile(`([A-Za-z0-9\)]+)_(\{[^}]+\}|[A-Za-z0-9]+)`)
+	var out strings.Builder
+	last := 0
+	for _, loc := range reSub.FindAllStringSubmatchIndex(raw, -1) {
+		out.WriteString(html.EscapeString(raw[last:loc[0]]))
+		base := html.EscapeString(raw[loc[2]:loc[3]])
+		sub := strings.Trim(raw[loc[4]:loc[5]], "{}")
+		out.WriteString(base)
+		out.WriteString(`<tspan baseline-shift="sub" font-size="72%">`)
+		out.WriteString(html.EscapeString(sub))
+		out.WriteString(`</tspan>`)
+		last = loc[1]
+	}
+	out.WriteString(html.EscapeString(raw[last:]))
+	return out.String()
+}
+
+// --- 1. Signal Flow Graph (Mason's Gain Formula) ---
+
+type sfgEdge struct {
+	from  string
+	to    string
+	label string
+	side  string // auto | top | bottom
+}
+
+func renderSignalFlowSVG(code, theme string) (string, error) {
+	pal := getEngPalette(theme)
+	var title string
+	var nodes []string
+	nodeSet := map[string]bool{}
+	var edges []sfgEdge
+
+	addNode := func(n string) {
+		n = strings.TrimSpace(n)
+		if n != "" && !nodeSet[n] {
+			nodeSet[n] = true
+			nodes = append(nodes, n)
+		}
+	}
+
+	for _, rawLine := range strings.Split(code, "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "//") {
+			continue
+		}
+		if strings.HasPrefix(strings.ToLower(line), "title:") {
+			title = strings.TrimSpace(line[6:])
+			continue
+		}
+		if strings.HasPrefix(strings.ToLower(line), "nodes:") {
+			for _, n := range strings.Split(line[6:], ",") {
+				addNode(n)
+			}
+			continue
+		}
+		if idx := strings.Index(line, "->"); idx > 0 {
+			from := strings.TrimSpace(line[:idx])
+			rest := strings.TrimSpace(line[idx+2:])
+			to := rest
+			label := "1"
+			side := "auto"
+			if cIdx := strings.Index(rest, ":"); cIdx >= 0 {
+				to = strings.TrimSpace(rest[:cIdx])
+				after := strings.TrimSpace(rest[cIdx+1:])
+				if pIdx := strings.Index(after, "|"); pIdx >= 0 {
+					label = strings.TrimSpace(after[:pIdx])
+					side = strings.ToLower(strings.TrimSpace(after[pIdx+1:]))
+				} else {
+					label = after
+				}
+			}
+			addNode(from)
+			addNode(to)
+			edges = append(edges, sfgEdge{from: from, to: to, label: label, side: side})
+		}
+	}
+
+	if len(nodes) < 2 {
+		return "", fmt.Errorf("信号流图至少需要 2 个节点（例如: R(s) -> x1: G_1）")
+	}
+
+	nodeIdx := map[string]int{}
+	for i, n := range nodes {
+		nodeIdx[n] = i
+	}
+
+	step := 96.0
+	marginX := 58.0
+	maxTopSpan := 1
+	maxBotSpan := 1
+	for _, e := range edges {
+		i1, i2 := nodeIdx[e.from], nodeIdx[e.to]
+		span := int(math.Abs(float64(i2 - i1)))
+		side := e.side
+		if side == "auto" {
+			if i2 < i1 {
+				side = "bottom"
+			} else if span > 1 {
+				side = "top"
+			}
+		}
+		if side == "top" && span > maxTopSpan {
+			maxTopSpan = span
+		}
+		if side == "bottom" && span > maxBotSpan {
+			maxBotSpan = span
+		}
+	}
+
+	topSpace := 54.0 + float64(maxTopSpan)*22.0
+	if title != "" {
+		topSpace += 24.0
+	}
+	botSpace := 54.0 + float64(maxBotSpan)*22.0
+	baseY := topSpace
+	w := marginX*2 + float64(len(nodes)-1)*step
+	h := baseY + botSpace
+
+	var svg strings.Builder
+	svg.WriteString(fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %.0f %.0f" width="%.0f" height="%.0f" font-family="Times New Roman, Noto Serif SC, serif">`, w, h, w, h))
+	svg.WriteString(fmt.Sprintf(`<rect width="100%%" height="100%%" fill="%s" rx="8"/>`, pal.bg))
+	if title != "" {
+		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="26" text-anchor="middle" fill="%s" font-size="15" font-weight="bold">%s</text>`, w/2, pal.ink, html.EscapeString(title)))
+	}
+
+	// Draw edges
+	for _, e := range edges {
+		i1, i2 := nodeIdx[e.from], nodeIdx[e.to]
+		x1 := marginX + float64(i1)*step
+		x2 := marginX + float64(i2)*step
+		span := int(math.Abs(float64(i2 - i1)))
+		side := e.side
+		if side == "auto" {
+			if i2 < i1 {
+				side = "bottom"
+			} else if span > 1 {
+				side = "top"
+			} else {
+				side = "line"
+			}
+		}
+
+		if side == "line" && span == 1 {
+			svg.WriteString(fmt.Sprintf(`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.6"/>`, x1, baseY, x2, baseY, pal.ink))
+			midX := (x1 + x2) / 2
+			dir := 1.0
+			if x2 < x1 {
+				dir = -1.0
+			}
+			svg.WriteString(svgArrowHead(midX, baseY, dir, 0, pal.ink))
+			svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, midX, baseY-10, pal.ink, formatMathSVG(e.label)))
+		} else {
+			if side == "line" {
+				side = "top"
+			}
+			arcH := 34.0 + float64(span)*24.0
+			if span == 0 {
+				// Self-loop
+				arcH = 44.0
+				ctrlY := baseY - arcH
+				if side == "bottom" {
+					ctrlY = baseY + arcH
+				}
+				svg.WriteString(fmt.Sprintf(`<path d="M %.1f %.1f C %.1f %.1f, %.1f %.1f, %.1f %.1f" fill="none" stroke="%s" stroke-width="1.6"/>`,
+					x1, baseY, x1-28, ctrlY, x1+28, ctrlY, x1, baseY, pal.ink))
+				labelY := baseY - arcH*0.85
+				if side == "bottom" {
+					labelY = baseY + arcH*0.95
+				}
+				svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="13.5" font-style="italic">%s</text>`, x1, labelY, pal.ink, formatMathSVG(e.label)))
+				continue
+			}
+
+			sign := -1.0
+			if side == "bottom" {
+				sign = 1.0
+			}
+			midX := (x1 + x2) / 2
+			ctrlY := baseY + sign*arcH
+			svg.WriteString(fmt.Sprintf(`<path d="M %.1f %.1f Q %.1f %.1f %.1f %.1f" fill="none" stroke="%s" stroke-width="1.6"/>`,
+				x1, baseY, midX, ctrlY, x2, baseY, pal.ink))
+
+			// Quadratic Bezier midpoint at t=0.5: y = 0.5*baseY + 0.5*ctrlY
+			peakY := 0.5*baseY + 0.5*ctrlY
+			dir := 1.0
+			if x2 < x1 {
+				dir = -1.0
+			}
+			svg.WriteString(svgArrowHead(midX, peakY, dir, 0, pal.ink))
+			lblY := peakY - 9
+			if sign > 0 {
+				lblY = peakY + 17
+			}
+			svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, midX, lblY, pal.ink, formatMathSVG(e.label)))
+		}
+	}
+
+	// Draw nodes on top of edges
+	for i, n := range nodes {
+		x := marginX + float64(i)*step
+		svg.WriteString(fmt.Sprintf(`<circle cx="%.1f" cy="%.1f" r="4.5" fill="%s" stroke="%s" stroke-width="1.8"/>`, x, baseY, pal.bg, pal.ink))
+		// Label endpoint R(s)/Y(s) cleanly above node, internal nodes x_i subtly below/above
+		lblY := baseY - 14
+		if i > 0 && i < len(nodes)-1 {
+			lblY = baseY + 18
+		}
+		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="13" font-style="italic">%s</text>`, x, lblY, pal.muted, formatMathSVG(n)))
+	}
+
+	svg.WriteString(`</svg>`)
+	return svg.String(), nil
+}
+
+// --- 2. Control Engineering Block Diagram ---
+
+type blkNode struct {
+	id    string
+	kind  string // io | sum | box | dot
+	label string
+	col   float64
+	row   float64
+}
+
+type blkConn struct {
+	from  string
+	to    string
+	label string
+	sign  string // + | -
+}
+
+func renderControlBlockSVG(code, theme string) (string, error) {
+	pal := getEngPalette(theme)
+	var title string
+	nodes := map[string]*blkNode{}
+	var order []string
+	var conns []blkConn
+
+	ensureNode := func(id, kind, label string, col, row float64) {
+		if _, ok := nodes[id]; !ok {
+			nodes[id] = &blkNode{id: id, kind: kind, label: label, col: col, row: row}
+			order = append(order, id)
+		}
+	}
+
+	autoCol := 0.0
+	for _, rawLine := range strings.Split(code, "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "//") {
+			continue
+		}
+		if strings.HasPrefix(strings.ToLower(line), "title:") {
+			title = strings.TrimSpace(line[6:])
+			continue
+		}
+		// Node declaration: id: kind [label] @(col,row)
+		if !strings.Contains(line, "->") && strings.Contains(line, ":") {
+			idx := strings.Index(line, ":")
+			id := strings.TrimSpace(line[:idx])
+			spec := strings.TrimSpace(line[idx+1:])
+			col, row := autoCol, 0.0
+			if atIdx := strings.Index(spec, "@("); atIdx >= 0 {
+				coordStr := strings.TrimSuffix(strings.TrimSpace(spec[atIdx+2:]), ")")
+				parts := strings.Split(coordStr, ",")
+				if len(parts) == 2 {
+					if c, err := strconv.ParseFloat(strings.TrimSpace(parts[0]), 64); err == nil {
+						col = c
+					}
+					if r, err := strconv.ParseFloat(strings.TrimSpace(parts[1]), 64); err == nil {
+						row = r
+					}
+				}
+				spec = strings.TrimSpace(spec[:atIdx])
+			} else {
+				autoCol += 1
+			}
+			kind := "box"
+			label := id
+			fields := strings.SplitN(spec, " ", 2)
+			k := strings.ToLower(fields[0])
+			if k == "sum" || k == "io" || k == "dot" || k == "box" {
+				kind = k
+				if len(fields) == 2 {
+					label = strings.TrimSpace(fields[1])
+				} else if k == "sum" || k == "dot" {
+					label = ""
+				}
+			} else {
+				label = spec
+			}
+			ensureNode(id, kind, label, col, row)
+			continue
+		}
+
+		// Connection: A -> B [: label] [| + / -]
+		if idx := strings.Index(line, "->"); idx > 0 {
+			from := strings.TrimSpace(line[:idx])
+			rest := strings.TrimSpace(line[idx+2:])
+			to := rest
+			label := ""
+			sign := ""
+			if pIdx := strings.Index(rest, "|"); pIdx >= 0 {
+				sign = strings.TrimSpace(rest[pIdx+1:])
+				rest = strings.TrimSpace(rest[:pIdx])
+			}
+			if cIdx := strings.Index(rest, ":"); cIdx >= 0 {
+				to = strings.TrimSpace(rest[:cIdx])
+				label = strings.TrimSpace(rest[cIdx+1:])
+			} else {
+				to = rest
+			}
+			if _, ok := nodes[from]; !ok {
+				ensureNode(from, "box", from, autoCol, 0)
+				autoCol += 1
+			}
+			if _, ok := nodes[to]; !ok {
+				ensureNode(to, "box", to, autoCol, 0)
+				autoCol += 1
+			}
+			conns = append(conns, blkConn{from: from, to: to, label: label, sign: sign})
+		}
+	}
+
+	if len(nodes) == 0 {
+		return "", fmt.Errorf("方框图为空")
+	}
+
+	minCol, maxCol := 1e9, -1e9
+	minRow, maxRow := 1e9, -1e9
+	for _, n := range nodes {
+		if n.col < minCol {
+			minCol = n.col
+		}
+		if n.col > maxCol {
+			maxCol = n.col
+		}
+		if n.row < minRow {
+			minRow = n.row
+		}
+		if n.row > maxRow {
+			maxRow = n.row
+		}
+	}
+
+	cellW := 102.0
+	cellH := 74.0
+	padX := 58.0
+	padY := 48.0
+	if title != "" {
+		padY += 20.0
+	}
+
+	posOf := func(n *blkNode) (float64, float64) {
+		return padX + (n.col-minCol)*cellW, padY + (n.row-minRow)*cellH
+	}
+
+	w := padX*2 + (maxCol-minCol)*cellW
+	h := padY + 46 + (maxRow-minRow)*cellH
+
+	var svg strings.Builder
+	svg.WriteString(fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %.0f %.0f" width="%.0f" height="%.0f" font-family="Times New Roman, Noto Serif SC, sans-serif">`, w, h, w, h))
+	svg.WriteString(fmt.Sprintf(`<rect width="100%%" height="100%%" fill="%s" rx="8"/>`, pal.bg))
+	if title != "" {
+		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="25" text-anchor="middle" fill="%s" font-size="15" font-weight="bold">%s</text>`, w/2, pal.ink, html.EscapeString(title)))
+	}
+
+	portRadius := func(n *blkNode) (rx, ry float64) {
+		switch n.kind {
+		case "sum":
+			return 13, 13
+		case "dot":
+			return 3, 3
+		case "io":
+			return 10, 10
+		default:
+			return 28, 17
+		}
+	}
+
+	// Draw orthogonal connectors
+	for _, c := range conns {
+		a, b := nodes[c.from], nodes[c.to]
+		if a == nil || b == nil {
+			continue
+		}
+		ax, ay := posOf(a)
+		bx, by := posOf(b)
+		arx, ary := portRadius(a)
+		brx, bry := portRadius(b)
+
+		var sx, sy, ex, ey, dirX, dirY float64
+		if math.Abs(ay-by) < 1e-3 {
+			// Same row
+			if bx >= ax {
+				sx, sy = ax+arx, ay
+				ex, ey = bx-brx, by
+				dirX, dirY = 1, 0
+			} else {
+				sx, sy = ax-arx, ay
+				ex, ey = bx+brx, by
+				dirX, dirY = -1, 0
+			}
+			svg.WriteString(fmt.Sprintf(`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.6"/>`, sx, sy, ex, ey, pal.ink))
+		} else if math.Abs(ax-bx) < 1e-3 {
+			// Same column
+			if by >= ay {
+				sx, sy = ax, ay+ary
+				ex, ey = bx, by-bry
+				dirX, dirY = 0, 1
+			} else {
+				sx, sy = ax, ay-ary
+				ex, ey = bx, by+bry
+				dirX, dirY = 0, -1
+			}
+			svg.WriteString(fmt.Sprintf(`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.6"/>`, sx, sy, ex, ey, pal.ink))
+		} else if a.kind == "dot" {
+			// Branch off vertically from take-off dot then horizontally to target block
+			sx, sy = ax, ay
+			if bx >= ax {
+				ex, ey = bx-brx, by
+				dirX, dirY = 1, 0
+			} else {
+				ex, ey = bx+brx, by
+				dirX, dirY = -1, 0
+			}
+			svg.WriteString(fmt.Sprintf(`<polyline points="%.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="none" stroke="%s" stroke-width="1.6"/>`, sx, sy, sx, ey, ex, ey, pal.ink))
+		} else {
+			// Leave horizontally from source, enter vertically into summing junction/target
+			if bx >= ax {
+				sx, sy = ax+arx, ay
+			} else {
+				sx, sy = ax-arx, ay
+			}
+			if by >= ay {
+				ex, ey = bx, by-bry
+				dirX, dirY = 0, 1
+			} else {
+				ex, ey = bx, by+bry
+				dirX, dirY = 0, -1
+			}
+			svg.WriteString(fmt.Sprintf(`<polyline points="%.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="none" stroke="%s" stroke-width="1.6"/>`, sx, sy, ex, sy, ex, ey, pal.ink))
+		}
+
+		svg.WriteString(svgArrowHead(ex, ey, dirX, dirY, pal.ink))
+		if c.sign != "" {
+			lx := ex - dirX*12 + dirY*11
+			ly := ey - dirY*10 - dirX*11 + 4
+			if dirX != 0 {
+				ly = ey - 9
+			}
+			svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="13" font-weight="bold">%s</text>`, lx, ly, pal.ink, html.EscapeString(c.sign)))
+		}
+		if c.label != "" {
+			mx, my := (sx+ex)/2, (sy+ey)/2-7
+			svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, mx, my, pal.muted, formatMathSVG(c.label)))
+		}
+	}
+
+	// Draw nodes
+	for _, id := range order {
+		n := nodes[id]
+		x, y := posOf(n)
+		switch n.kind {
+		case "box":
+			svg.WriteString(fmt.Sprintf(`<rect x="%.1f" y="%.1f" width="56" height="34" rx="2" fill="%s" stroke="%s" stroke-width="1.8"/>`, x-28, y-17, pal.boxBg, pal.ink))
+			svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, x, y+5, pal.ink, formatMathSVG(n.label)))
+		case "sum":
+			svg.WriteString(fmt.Sprintf(`<circle cx="%.1f" cy="%.1f" r="13" fill="%s" stroke="%s" stroke-width="1.8"/>`, x, y, pal.boxBg, pal.ink))
+			r := 9.2
+			svg.WriteString(fmt.Sprintf(`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.3"/>`, x-r, y-r, x+r, y+r, pal.ink))
+			svg.WriteString(fmt.Sprintf(`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.3"/>`, x-r, y+r, x+r, y-r, pal.ink))
+		case "dot":
+			svg.WriteString(fmt.Sprintf(`<circle cx="%.1f" cy="%.1f" r="3.2" fill="%s"/>`, x, y, pal.ink))
+		case "io":
+			svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14.5" font-style="italic" font-weight="bold">%s</text>`, x, y+5, pal.ink, formatMathSVG(n.label)))
+		}
+	}
+
+	svg.WriteString(`</svg>`)
+	return svg.String(), nil
+}
+
+// --- 3. Mechanical & Electromechanical Hybrid Systems ---
+
+func renderMechanicsSVG(code, theme string) (string, error) {
+	pal := getEngPalette(theme)
+	var title string
+	var elems []string
+	minX, maxX := 0.0, 320.0
+	minY, maxY := 0.0, 300.0
+
+	expandBounds := func(x, y float64) {
+		if x-40 < minX {
+			minX = x - 40
+		}
+		if x+40 > maxX {
+			maxX = x + 40
+		}
+		if y-40 < minY {
+			minY = y - 40
+		}
+		if y+40 > maxY {
+			maxY = y + 40
+		}
+	}
+
+	parsePair := func(s string) (float64, float64, bool) {
+		parts := strings.Split(strings.Trim(s, "() "), ",")
+		if len(parts) != 2 {
+			return 0, 0, false
+		}
+		x, e1 := strconv.ParseFloat(strings.TrimSpace(parts[0]), 64)
+		y, e2 := strconv.ParseFloat(strings.TrimSpace(parts[1]), 64)
+		return x, y, e1 == nil && e2 == nil
+	}
+
+	for _, rawLine := range strings.Split(code, "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "//") {
+			continue
+		}
+		if strings.HasPrefix(strings.ToLower(line), "title:") {
+			title = strings.TrimSpace(line[6:])
+			continue
+		}
+		parts := strings.Fields(line)
+		if len(parts) < 2 {
+			continue
+		}
+		cmd := strings.ToLower(parts[0])
+		rest := strings.TrimSpace(line[len(parts[0]):])
+		label := ""
+		if cIdx := strings.Index(rest, ":"); cIdx >= 0 {
+			label = strings.TrimSpace(rest[cIdx+1:])
+			rest = strings.TrimSpace(rest[:cIdx])
+		}
+
+		switch cmd {
+		case "ceiling", "ground":
+			pts := strings.Split(rest, "->")
+			if len(pts) == 2 {
+				x1, y1, ok1 := parsePair(pts[0])
+				x2, y2, ok2 := parsePair(pts[1])
+				if ok1 && ok2 {
+					expandBounds(x1, y1)
+					expandBounds(x2, y2)
+					elems = append(elems, fmt.Sprintf(`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2.2"/>`, x1, y1, x2, y2, pal.ink))
+					// Hatch ticks
+					tickDir := -8.0
+					if cmd == "ground" {
+						tickDir = 8.0
+					}
+					for hx := math.Min(x1, x2) + 4; hx <= math.Max(x1, x2)-4; hx += 10 {
+						elems = append(elems, fmt.Sprintf(`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.3"/>`, hx, y1, hx-6, y1+tickDir, pal.ink))
+					}
+				}
+			}
+		case "spring", "resistor":
+			pts := strings.Split(rest, "->")
+			if len(pts) == 2 {
+				x1, y1, ok1 := parsePair(pts[0])
+				x2, y2, ok2 := parsePair(pts[1])
+				if ok1 && ok2 {
+					expandBounds(x1, y1)
+					expandBounds(x2, y2)
+					elems = append(elems, drawZigzag(x1, y1, x2, y2, 7, 10, pal.ink))
+					if label != "" {
+						mx, my := (x1+x2)/2, (y1+y2)/2
+						if math.Abs(x2-x1) < math.Abs(y2-y1) {
+							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" fill="%s" font-size="14" font-style="italic">%s</text>`, mx+16, my+5, pal.ink, formatMathSVG(label)))
+						} else {
+							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, mx, my-15, pal.ink, formatMathSVG(label)))
+						}
+					}
+				}
+			}
+		case "inductor":
+			pts := strings.Split(rest, "->")
+			if len(pts) == 2 {
+				x1, y1, ok1 := parsePair(pts[0])
+				x2, y2, ok2 := parsePair(pts[1])
+				if ok1 && ok2 {
+					expandBounds(x1, y1)
+					expandBounds(x2, y2)
+					elems = append(elems, drawCoils(x1, y1, x2, y2, 4, 8, pal.ink))
+					if label != "" {
+						elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, (x1+x2)/2, (y1+y2)/2-14, pal.ink, formatMathSVG(label)))
+					}
+				}
+			}
+		case "capacitor":
+			pts := strings.Split(rest, "->")
+			if len(pts) == 2 {
+				x1, y1, ok1 := parsePair(pts[0])
+				x2, y2, ok2 := parsePair(pts[1])
+				if ok1 && ok2 {
+					expandBounds(x1, y1)
+					expandBounds(x2, y2)
+					elems = append(elems, drawCapacitor(x1, y1, x2, y2, pal.ink))
+					if label != "" {
+						elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" fill="%s" font-size="14" font-style="italic">%s</text>`, (x1+x2)/2+16, (y1+y2)/2+5, pal.ink, formatMathSVG(label)))
+					}
+				}
+			}
+		case "damper":
+			pts := strings.Split(rest, "->")
+			if len(pts) == 2 {
+				x1, y1, ok1 := parsePair(pts[0])
+				x2, y2, ok2 := parsePair(pts[1])
+				if ok1 && ok2 {
+					expandBounds(x1, y1)
+					expandBounds(x2, y2)
+					elems = append(elems, drawDamper(x1, y1, x2, y2, pal.ink))
+					if label != "" {
+						mx, my := (x1+x2)/2, (y1+y2)/2
+						elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="end" fill="%s" font-size="14" font-style="italic">%s</text>`, mx-24, my+5, pal.ink, formatMathSVG(label)))
+					}
+				}
+			}
+		case "mass":
+			// mass (cx,cy) w h : label
+			openP := strings.Index(rest, "(")
+			closeP := strings.Index(rest, ")")
+			if openP >= 0 && closeP > openP {
+				cx, cy, ok := parsePair(rest[openP : closeP+1])
+				dims := strings.Fields(rest[closeP+1:])
+				mw, mh := 76.0, 40.0
+				if len(dims) >= 2 {
+					if v, err := strconv.ParseFloat(dims[0], 64); err == nil {
+						mw = v
+					}
+					if v, err := strconv.ParseFloat(dims[1], 64); err == nil {
+						mh = v
+					}
+				}
+				if ok {
+					expandBounds(cx-mw/2, cy-mh/2)
+					expandBounds(cx+mw/2, cy+mh/2)
+					elems = append(elems, fmt.Sprintf(`<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s" stroke="%s" stroke-width="2"/>`, cx-mw/2, cy-mh/2, mw, mh, pal.boxBg, pal.ink))
+					if label != "" {
+						elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="15" font-style="italic">%s</text>`, cx, cy+5, pal.ink, formatMathSVG(label)))
+					}
+				}
+			}
+		case "wire", "line":
+			pts := strings.Split(rest, "->")
+			if len(pts) == 2 {
+				x1, y1, ok1 := parsePair(pts[0])
+				x2, y2, ok2 := parsePair(pts[1])
+				if ok1 && ok2 {
+					expandBounds(x1, y1)
+					expandBounds(x2, y2)
+					elems = append(elems, fmt.Sprintf(`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.8"/>`, x1, y1, x2, y2, pal.ink))
+				}
+			}
+		case "arrow", "force", "disp":
+			pts := strings.Split(rest, "->")
+			if len(pts) == 2 {
+				x1, y1, ok1 := parsePair(pts[0])
+				x2, y2, ok2 := parsePair(pts[1])
+				if ok1 && ok2 {
+					expandBounds(x1, y1)
+					expandBounds(x2, y2)
+					if cmd == "disp" {
+						// Datum T-bar at start
+						elems = append(elems, fmt.Sprintf(`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.6"/>`, x1-10, y1, x1+10, y1, pal.ink))
+					}
+					elems = append(elems, fmt.Sprintf(`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.6"/>`, x1, y1, x2, y2, pal.ink))
+					dx, dy := x2-x1, y2-y1
+					dist := math.Hypot(dx, dy)
+					if dist > 0 {
+						elems = append(elems, svgArrowHead(x2, y2, dx/dist, dy/dist, pal.ink))
+					}
+					if label != "" {
+						mx, my := (x1+x2)/2, (y1+y2)/2
+						offset := 12.0
+						if x1 < 140 {
+							offset = -12.0
+						}
+						anchor := "start"
+						if offset < 0 {
+							anchor = "end"
+						}
+						elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="%s" fill="%s" font-size="14" font-style="italic">%s</text>`, mx+offset, my+5, anchor, pal.ink, formatMathSVG(label)))
+					}
+				}
+			}
+		case "voltage", "ac_source":
+			if cx, cy, ok := parsePair(rest); ok {
+				expandBounds(cx-24, cy-16)
+				expandBounds(cx+24, cy+16)
+				elems = append(elems, fmt.Sprintf(`<circle cx="%.1f" cy="%.1f" r="15" fill="%s" stroke="%s" stroke-width="1.8"/>`, cx, cy, pal.boxBg, pal.ink))
+				if cmd == "ac_source" {
+					elems = append(elems, fmt.Sprintf(`<path d="M %.1f %.1f Q %.1f %.1f %.1f %.1f T %.1f %.1f" fill="none" stroke="%s" stroke-width="1.5"/>`, cx-8, cy, cx-4, cy-7, cx, cy, cx+8, cy, pal.ink))
+				} else {
+					elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="12" font-weight="bold">+</text>`, cx, cy-4, pal.ink))
+					elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="13" font-weight="bold">−</text>`, cx, cy+11, pal.ink))
+				}
+				if label != "" {
+					elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="end" fill="%s" font-size="14" font-style="italic">%s</text>`, cx-22, cy+5, pal.ink, formatMathSVG(label)))
+				}
+			}
+		case "opamp":
+			if cx, cy, ok := parsePair(rest); ok {
+				expandBounds(cx-35, cy-30)
+				expandBounds(cx+35, cy+30)
+				elems = append(elems, fmt.Sprintf(`<polygon points="%.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="%s" stroke="%s" stroke-width="2"/>`,
+					cx-28, cy-28, cx-28, cy+28, cx+28, cy, pal.boxBg, pal.ink))
+				elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" fill="%s" font-size="13" font-weight="bold">−</text>`, cx-22, cy-9, pal.ink))
+				elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" fill="%s" font-size="13" font-weight="bold">+</text>`, cx-22, cy+16, pal.ink))
+				if label != "" {
+					elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="13">%s</text>`, cx-4, cy+4, pal.ink, formatMathSVG(label)))
+				}
+			}
+		case "earth":
+			if cx, cy, ok := parsePair(rest); ok {
+				expandBounds(cx-16, cy)
+				expandBounds(cx+16, cy+18)
+				elems = append(elems, fmt.Sprintf(`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.8"/>`, cx, cy, cx, cy+8, pal.ink))
+				elems = append(elems, fmt.Sprintf(`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2"/>`, cx-13, cy+8, cx+13, cy+8, pal.ink))
+				elems = append(elems, fmt.Sprintf(`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.8"/>`, cx-8, cy+13, cx+8, cy+13, pal.ink))
+				elems = append(elems, fmt.Sprintf(`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.6"/>`, cx-3.5, cy+18, cx+3.5, cy+18, pal.ink))
+			}
+		case "node":
+			if cx, cy, ok := parsePair(rest); ok {
+				expandBounds(cx, cy)
+				elems = append(elems, fmt.Sprintf(`<circle cx="%.1f" cy="%.1f" r="3.6" fill="%s"/>`, cx, cy, pal.accent))
+				if label != "" {
+					elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" fill="%s" font-size="13.5" font-style="italic">%s</text>`, cx+8, cy-6, pal.ink, formatMathSVG(label)))
+				}
+			}
+		case "label":
+			openP := strings.Index(rest, "(")
+			closeP := strings.Index(rest, ")")
+			if openP >= 0 && closeP > openP {
+				if x, y, ok := parsePair(rest[openP : closeP+1]); ok {
+					expandBounds(x, y)
+					elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, x, y, pal.ink, formatMathSVG(label)))
+				}
+			}
+		}
+	}
+
+	if len(elems) == 0 {
+		return "", fmt.Errorf("未识别到有效的力学/机电绘图语句")
+	}
+
+	if title != "" && minY > -20 {
+		minY -= 26
+	}
+	vw := maxX - minX
+	vh := maxY - minY
+	var svg strings.Builder
+	svg.WriteString(fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="%.0f %.0f %.0f %.0f" width="%.0f" height="%.0f" font-family="Times New Roman, Noto Serif SC, serif">`, minX, minY, vw, vh, vw, vh))
+	svg.WriteString(fmt.Sprintf(`<rect x="%.0f" y="%.0f" width="%.0f" height="%.0f" fill="%s" rx="8"/>`, minX, minY, vw, vh, pal.bg))
+	if title != "" {
+		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="15" font-weight="bold">%s</text>`, (minX+maxX)/2, minY+22, pal.ink, html.EscapeString(title)))
+	}
+	for _, el := range elems {
+		svg.WriteString(el)
+	}
+	svg.WriteString(`</svg>`)
+	return svg.String(), nil
+}
+
+func svgArrowHead(x, y, ux, uy float64, color string) string {
+	// Unit direction (ux, uy)
+	size := 7.5
+	halfW := 3.4
+	bx := x - ux*size
+	by := y - uy*size
+	px := -uy * halfW
+	py := ux * halfW
+	return fmt.Sprintf(`<polygon points="%.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="%s"/>`,
+		x, y, bx+px, by+py, bx-px, by-py, color)
+}
+
+func drawZigzag(x1, y1, x2, y2 float64, peaks int, amp float64, color string) string {
+	dx, dy := x2-x1, y2-y1
+	L := math.Hypot(dx, dy)
+	if L < 10 {
+		return ""
+	}
+	ux, uy := dx/L, dy/L
+	px, py := -uy, ux
+	lead := L * 0.2
+	body := L * 0.6
+	var pts []string
+	pts = append(pts, fmt.Sprintf("%.1f,%.1f", x1, y1))
+	pts = append(pts, fmt.Sprintf("%.1f,%.1f", x1+ux*lead, y1+uy*lead))
+	steps := peaks * 2
+	for i := 1; i < steps; i++ {
+		t := lead + body*float64(i)/float64(steps)
+		sign := 1.0
+		if i%2 == 0 {
+			sign = -1.0
+		}
+		pts = append(pts, fmt.Sprintf("%.1f,%.1f", x1+ux*t+px*amp*sign, y1+uy*t+py*amp*sign))
+	}
+	pts = append(pts, fmt.Sprintf("%.1f,%.1f", x2-ux*lead, y2-uy*lead))
+	pts = append(pts, fmt.Sprintf("%.1f,%.1f", x2, y2))
+	return fmt.Sprintf(`<polyline points="%s" fill="none" stroke="%s" stroke-width="1.8" stroke-linejoin="round"/>`, strings.Join(pts, " "), color)
+}
+
+func drawCoils(x1, y1, x2, y2 float64, turns int, r float64, color string) string {
+	dx, dy := x2-x1, y2-y1
+	L := math.Hypot(dx, dy)
+	if L < 10 {
+		return ""
+	}
+	ux, uy := dx/L, dy/L
+	lead := L * 0.22
+	body := L * 0.56
+	step := body / float64(turns)
+	sx, sy := x1+ux*lead, y1+uy*lead
+	ex, ey := x2-ux*lead, y2-uy*lead
+	var d strings.Builder
+	d.WriteString(fmt.Sprintf("M %.1f %.1f L %.1f %.1f ", x1, y1, sx, sy))
+	for i := 0; i < turns; i++ {
+		nx := sx + ux*step*float64(i+1)
+		ny := sy + uy*step*float64(i+1)
+		cx := sx + ux*step*(float64(i)+0.5) - uy*r*1.8
+		cy := sy + uy*step*(float64(i)+0.5) + ux*r*1.8
+		d.WriteString(fmt.Sprintf("Q %.1f %.1f %.1f %.1f ", cx, cy, nx, ny))
+	}
+	d.WriteString(fmt.Sprintf("L %.1f %.1f L %.1f %.1f", ex, ey, x2, y2))
+	return fmt.Sprintf(`<path d="%s" fill="none" stroke="%s" stroke-width="1.8"/>`, d.String(), color)
+}
+
+func drawCapacitor(x1, y1, x2, y2 float64, color string) string {
+	dx, dy := x2-x1, y2-y1
+	L := math.Hypot(dx, dy)
+	if L < 10 {
+		return ""
+	}
+	ux, uy := dx/L, dy/L
+	px, py := -uy*13, ux*13
+	mx, my := (x1+x2)/2, (y1+y2)/2
+	gap := 4.5
+	p1x, p1y := mx-ux*gap, my-uy*gap
+	p2x, p2y := mx+ux*gap, my+uy*gap
+	return fmt.Sprintf(
+		`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.8"/>`+
+			`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2.2"/>`+
+			`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2.2"/>`+
+			`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.8"/>`,
+		x1, y1, p1x, p1y, color,
+		p1x-px, p1y-py, p1x+px, p1y+py, color,
+		p2x-px, p2y-py, p2x+px, p2y+py, color,
+		p2x, p2y, x2, y2, color,
+	)
+}
+
+func drawDamper(x1, y1, x2, y2 float64, color string) string {
+	dx, dy := x2-x1, y2-y1
+	L := math.Hypot(dx, dy)
+	if L < 10 {
+		return ""
+	}
+	ux, uy := dx/L, dy/L
+	px, py := -uy, ux
+	mx, my := (x1+x2)/2, (y1+y2)/2
+	// Piston stem from point 1 to mid, dashpot cylinder around mid to point 2
+	halfW := 16.0
+	cylH := 20.0
+	// Piston plate
+	piston := fmt.Sprintf(
+		`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.8"/>`+
+			`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2.2"/>`,
+		x1, y1, mx, my, color,
+		mx-px*10, my-py*10, mx+px*10, my+py*10, color,
+	)
+	// Cylinder U-cup opening toward point 1
+	cTopX, cTopY := mx-ux*cylH*0.45, my-uy*cylH*0.45
+	cBotX, cBotY := mx+ux*cylH*0.75, my+uy*cylH*0.75
+	cup := fmt.Sprintf(
+		`<polyline points="%.1f,%.1f %.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="none" stroke="%s" stroke-width="2"/>`+
+			`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.8"/>`,
+		cTopX-px*halfW, cTopY-py*halfW,
+		cBotX-px*halfW, cBotY-py*halfW,
+		cBotX+px*halfW, cBotY+py*halfW,
+		cTopX+px*halfW, cTopY+py*halfW,
+		color,
+		cBotX, cBotY, x2, y2, color,
+	)
+	return piston + cup
+}

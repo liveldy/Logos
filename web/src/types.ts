@@ -1,0 +1,202 @@
+export interface Book {
+  id: string;
+  slug: string;
+  title: string;
+  author: string;
+  cover: string;
+  description: string;
+  tags: string[];
+  doc_count: number;
+  storage?: 'local' | 'cloud';
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DocSummary {
+  id: string;
+  book_id: string;
+  path: string;
+  title: string;
+  tags: string[];
+  word_count: number;
+  snippet?: string;
+  updated_by: string;
+  updated_at: string;
+  storage?: 'local' | 'cloud';
+}
+
+export interface Document extends DocSummary {
+  content: string;
+  created_at: string;
+}
+
+export interface CloudUser {
+  id: string;
+  username: string;
+  email: string;
+  quota_bytes: number;
+  used_bytes: number;
+  created_at: string;
+}
+
+export interface QuizQuestion {
+  id: string;
+  index: number;
+  type: 'single' | 'multiple' | 'judge' | 'blank' | 'essay';
+  type_label: string;
+  prompt: string;
+  options?: { key: string; text: string }[];
+  answer: string;
+  explanation: string;
+  points: number;
+}
+
+export interface QuizGradeItem {
+  id: string;
+  index: number;
+  type: string;
+  user_answer: string;
+  ref_answer: string;
+  explanation: string;
+  score: number;
+  max_score: number;
+  verdict: 'correct' | 'partial' | 'wrong';
+  ai_feedback?: string;
+}
+
+export interface DocVersion {
+  id: string;
+  doc_id: string;
+  content: string;
+  author: string;
+  summary: string;
+  created_at: string;
+}
+
+export interface Proposal {
+  id: string;
+  session_id: string;
+  message_id: string;
+  action: 'create' | 'update' | 'delete' | 'book_create' | 'book_update' | 'book_delete';
+  doc_id: string;
+  path: string;
+  title: string;
+  reason: string;
+  old_content: string;
+  new_content: string;
+  diff_preview: string;
+  status: 'pending' | 'approved' | 'rejected';
+  reviewer_note: string;
+  created_at: string;
+  resolved_at?: string;
+}
+
+export interface Artifact {
+  type: 'svg' | 'markdown' | 'png' | 'url';
+  title?: string;
+  url?: string;
+  mime_type?: string;
+  content?: string;
+}
+
+export interface ToolResult {
+  ok: boolean;
+  tool_id: string;
+  summary: string;
+  markdown_snippet?: string;
+  artifacts?: Artifact[];
+  data?: Record<string, any>;
+  duration_ms: number;
+}
+
+export interface ToolExecutionRecord {
+  id: string;
+  caller: 'user' | 'assistant';
+  session_id: string;
+  tool_id: string;
+  input: Record<string, any>;
+  output: ToolResult;
+  status: string;
+  duration_ms: number;
+  created_at: string;
+}
+
+export interface ToolCallRecord {
+  id: string;
+  name: string;
+  arguments: string;
+  result?: ToolResult;
+  error?: string;
+  extra?: Record<string, any>;
+}
+
+export interface ChatSession {
+  id: string;
+  title: string;
+  permission_policy: 'ask_always' | 'ask_modify' | 'session_auto';
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  session_id: string;
+  role: 'user' | 'assistant' | 'tool';
+  content: string;
+  reasoning?: string;
+  tool_calls?: ToolCallRecord[];
+  tool_call_id?: string;
+  metadata?: Record<string, any>;
+  created_at: string;
+}
+
+export interface SystemConfig {
+  host: string;
+  port: number;
+  searxng_url: string;
+  default_policy: string;
+  llm_provider: string;
+  llm_base_url: string;
+  llm_api_key_set: boolean;
+  llm_api_key_masked: string;
+  llm_model: string;
+  temperature: number;
+  has_python_worker: boolean;
+  has_typst: boolean;
+  has_latex: boolean;
+  lan_urls: string[];
+  max_concurrent_ocr: number;
+  max_concurrent_search: number;
+  max_concurrent_ai: number;
+}
+
+export interface SystemStatus {
+  ok: boolean;
+  app: string;
+  version: string;
+  cloud_mode?: boolean;
+  smtp_configured?: boolean;
+  goroutines: number;
+  python_worker_up: boolean;
+  doc_count: number;
+  book_count: number;
+  pending_proposals: number;
+  vault_dir?: string;
+  capabilities: {
+    d2: boolean;
+    sfg: boolean;
+    block: boolean;
+    mechanics: boolean;
+    circuit?: boolean;
+    geometry?: boolean;
+    plot3d?: boolean;
+    vectorfield?: boolean;
+    quiz?: boolean;
+    ocr: boolean;
+    metasearch: boolean;
+  };
+  lan_urls: string[];
+  port: number;
+}
+
+export type ToolWorkbenchTab = 'doc_convert' | 'meta_search' | 'diagram_render' | 'quiz' | 'history';

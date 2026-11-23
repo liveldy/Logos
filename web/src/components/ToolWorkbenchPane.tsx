@@ -1,0 +1,941 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Camera,
+  ClipboardCheck,
+  Download,
+  FileDown,
+  FileText,
+  FileUp,
+  FolderOpen,
+  Globe,
+  History,
+  MessageSquarePlus,
+  PenTool,
+  Play,
+  PlusCircle,
+  Search,
+  Sparkles,
+} from 'lucide-react';
+import { api, handlePDFExportDelivery } from '../api';
+import { ToolExecutionRecord, ToolResult, ToolWorkbenchTab } from '../types';
+import { MarkdownLatexView } from './MarkdownLatexView';
+import { QuizWorkbenchPanel } from './QuizWorkbenchPanel';
+
+interface DiagramPreset {
+  label: string;
+  engine: string;
+  code: string;
+}
+
+const DIAGRAM_PRESETS: DiagramPreset[] = [
+  {
+    label: '控制信号流图 (SFG)',
+    engine: 'sfg',
+    code: `title: 梅森公式多回路信号流图
+nodes: R(s), x1, x2, x3, x4, x5, x6, x7, Y(s)
+R(s) -> x1: G_1
+x1 -> x2: G_2
+x2 -> x3: G_3
+x3 -> x4: G_4
+x4 -> x5: G_5
+x5 -> x6: G_6
+x6 -> x7: 1
+x7 -> Y(s): 1
+x1 -> x3: G_7 | top
+x2 -> x6: G_8 | top
+x4 -> x5: G_9 | top
+x4 -> x3: -H_1 | bottom
+x6 -> x5: -H_2 | bottom
+x7 -> x1: -H_3 | bottom`,
+  },
+  {
+    label: '控制工程方框图',
+    engine: 'block',
+    code: `title: 多回路反馈控制方框图
+r: io R(s) @(0,1)
+sum1: sum @(1,1)
+d1: dot @(1.6,1)
+g2: box G_2 @(2.3,1)
+d2: dot @(2.9,1)
+g3: box G_3 @(3.6,1)
+g7: box G_7 @(2.6,0)
+sum2: sum @(4.4,1)
+g4: box G_4 @(5.2,1)
+d3: dot @(5.8,1)
+g5: box G_5 @(6.5,1)
+g9: box G_9 @(6.5,0)
+sum3: sum @(7.3,1)
+g6: box G_6 @(8.1,1)
+d4: dot @(8.7,1)
+sum4: sum @(9.4,1)
+y: io Y(s) @(10.2,1)
+h1: box H_1 @(4.4,2)
+h2: box H_2 @(7.3,2)
+g8: box G_8 @(6.0,3)
+h3: box H_3 @(4.4,4)
+
+r -> sum1 | +
+sum1 -> d1
+d1 -> g2
+d1 -> g7
+g7 -> sum2 | +
+g2 -> d2
+d2 -> g3
+g3 -> sum2 | +
+sum2 -> g4
+g4 -> d3
+d3 -> g5
+d3 -> g9
+g9 -> sum3 | +
+g5 -> sum3 | +
+sum3 -> g6
+g6 -> d4
+d4 -> sum4 | +
+sum4 -> y
+d3 -> h1
+h1 -> sum2 | -
+d4 -> h2
+h2 -> sum3 | -
+d2 -> g8
+g8 -> sum4 | +
+d4 -> h3
+h3 -> sum1 | -`,
+  },
+  {
+    label: '力学结构图 (弹簧阻尼)',
+    engine: 'mechanics',
+    code: `title: 弹簧-质量-阻尼受迫振动系统
+ceiling (80,40) -> (240,40)
+spring (160,40) -> (160,115) : k
+arrow (106,58) -> (106,105) : F(t)
+mass (160,138) 84 44 : m
+damper (160,160) -> (160,248) : f
+disp (228,148) -> (228,205) : y(t)
+ground (80,248) -> (240,248)`,
+  },
+  {
+    label: '电路-力学混合图',
+    engine: 'mechanics',
+    code: `title: 机电耦合混合系统 (电枢回路 + 机械负载)
+voltage (70,135) : U_a(t)
+wire (70,120) -> (70,65)
+resistor (70,65) -> (160,65) : R_a
+inductor (160,65) -> (245,65) : L_a
+wire (245,65) -> (245,115)
+mass (245,138) 70 44 : M / J
+wire (245,160) -> (245,210)
+wire (70,150) -> (70,210)
+wire (70,210) -> (245,210)
+wire (280,138) -> (330,138)
+spring (330,138) -> (415,138) : k
+damper (330,185) -> (415,185) : c
+wire (330,138) -> (330,185)
+wire (415,120) -> (415,205)
+ground (395,205) -> (435,205)
+arrow (255,96) -> (325,96) : F_em = Bli`,
+  },
+  {
+    label: '函数图像 (2D 交互)',
+    engine: 'mathplot',
+    code: JSON.stringify(
+      {
+        title: '正弦阻尼与包络线',
+        xDomain: [-1, 10],
+        yDomain: [-1.2, 1.2],
+        data: [
+          { fn: 'exp(-0.25*x) * cos(4*x)', color: '#d49b27' },
+          { fn: 'exp(-0.25*x)', color: '#0284c7' },
+          { fn: '-exp(-0.25*x)', color: '#0284c7' },
+        ],
+      },
+      null,
+      2,
+    ),
+  },
+  {
+    label: '3D 曲面 (即时矢量)',
+    engine: 'plot3d',
+    code: JSON.stringify(
+      {
+        kind: '3d',
+        title: 'z = sin(sqrt(x^2 + y^2))',
+        expr: 'sin(sqrt(x**2 + y**2))',
+        xlim: [-6, 6],
+        ylim: [-6, 6],
+      },
+      null,
+      2,
+    ),
+  },
+  {
+    label: '电磁向量场 (即时矢量)',
+    engine: 'vectorfield',
+    code: JSON.stringify(
+      {
+        kind: 'vector_field',
+        title: '旋转场 F = (-y, x)',
+        u: '-y',
+        v: 'x',
+        xlim: [-3, 3],
+        ylim: [-3, 3],
+      },
+      null,
+      2,
+    ),
+  },
+  {
+    label: '欧氏几何作图 (Geometry)',
+    engine: 'geometry',
+    code: `title: 几何高线与角度作图
+grid 320 240
+point A (50,200) : A
+point B (270,200) : B
+point C (130,65) : C
+point H (130,200) : H
+triangle A B C
+segment C -> H : h | dashed
+circle (150,150) 42 : O
+angle B A C : \\theta`,
+  },
+  {
+    label: 'RLC 电路图 (Circuit)',
+    engine: 'circuit',
+    code: `title: RLC 二阶串联谐振电路
+ac_source (60,120) : V_s
+wire (60,105) -> (60,60)
+resistor (60,60) -> (150,60) : R = 100Ω
+inductor (150,60) -> (245,60) : L = 10mH
+capacitor (245,60) -> (245,180) : C = 10μF
+wire (60,135) -> (60,180)
+wire (60,180) -> (245,180)
+node (150,180)
+earth (150,180)`,
+  },
+  {
+    label: '模拟运放电路 (Circuit)',
+    engine: 'circuit',
+    code: `title: 反相比例放大器电路
+node (45,92) : V_in
+resistor (45,92) -> (135,92) : R_1
+node (135,92)
+wire (135,92) -> (165,92)
+wire (135,92) -> (135,42)
+resistor (135,42) -> (240,42) : R_f
+wire (240,42) -> (240,105)
+opamp (193,105)
+wire (145,120) -> (145,165)
+earth (145,165)
+wire (221,105) -> (275,105)
+node (275,105) : V_out`,
+  },
+  {
+    label: '系统架构 (D2 Go)',
+    engine: 'd2',
+    code: `direction: right
+r: 参考输入
+pid: PID 控制器
+plant: 被控对象 G(s)
+y: 输出响应
+r -> pid -> plant -> y
+y -> pid: 负反馈`,
+  },
+  {
+    label: '系统流程图 (Mermaid)',
+    engine: 'mermaid',
+    code: `flowchart TD
+    A["原始文档 / 公式截图"] --> B{"文档转换器"}
+    B -->|"图像 / PDF"| C["Pix2Text OCR + LaTeX"]
+    B -->|"DOCX"| D["OMML 转 LaTeX"]
+    C --> E["Markdown + LaTeX 知识库"]
+    D --> E`,
+  },
+  {
+    label: '数字总线时序 (WaveDrom)',
+    engine: 'wavedrom',
+    code: JSON.stringify(
+      {
+        signal: [
+          { name: 'CLK', wave: 'p......' },
+          { name: 'CS_N', wave: '10...1.' },
+          { name: 'MOSI', wave: 'x.345.x', data: ['CMD', 'ADDR', 'DATA'] },
+        ],
+      },
+      null,
+      2,
+    ),
+  },
+];
+
+interface Props {
+  activeTab: ToolWorkbenchTab;
+  onTabChange: (t: ToolWorkbenchTab) => void;
+  theme: 'dark' | 'light';
+  prefillTool?: { toolId: string; input: Record<string, any>; output?: ToolResult } | null;
+  hasActiveDoc: boolean;
+  activeDocContent?: string;
+  activeDocTitle?: string;
+  onInsertToDoc: (markdown: string) => void;
+  onCreateDocFromTool: (title: string, markdown: string) => void;
+  onSendToAssistant: (prompt: string) => void;
+}
+
+export const ToolWorkbenchPane: React.FC<Props> = ({
+  activeTab,
+  onTabChange,
+  theme,
+  prefillTool,
+  hasActiveDoc,
+  activeDocContent,
+  activeDocTitle,
+  onInsertToDoc,
+  onCreateDocFromTool,
+  onSendToAssistant,
+}) => {
+  // 1. Document Converter (Import & PDF Export)
+  const [convDir, setConvDir] = useState<'import' | 'export_pdf'>('import');
+  const [convFile, setConvFile] = useState<{ filename: string; file_path: string } | null>(null);
+  const [convMode, setConvMode] = useState('auto');
+  const [convBusy, setConvBusy] = useState(false);
+  const [convRes, setConvRes] = useState<ToolResult | null>(null);
+  const [convErr, setConvErr] = useState('');
+  const [pdfTitle, setPdfTitle] = useState('Logos 导出文档');
+  const [pdfAuthor, setPdfAuthor] = useState('Logos');
+  const [pdfMarkdown, setPdfMarkdown] = useState('# 导出 PDF 示例\n\n高斯积分：$$\\int_{-\\infty}^{\\infty} e^{-x^2}\\,\\mathrm{d}x = \\sqrt{\\pi}$$\n');
+
+  // 2. MetaSearch state
+  const [searchQ, setSearchQ] = useState('');
+  const [searchPreset, setSearchPreset] = useState('all');
+  const [searchBusy, setSearchBusy] = useState(false);
+  const [searchRes, setSearchRes] = useState<ToolResult | null>(null);
+  const [searchErr, setSearchErr] = useState('');
+
+  // 3. Diagram state (instant live rendering, no compilation step)
+  const [diagEngine, setDiagEngine] = useState('sfg');
+  const [diagCode, setDiagCode] = useState(DIAGRAM_PRESETS[0].code);
+  const [diagTitle, setDiagTitle] = useState(DIAGRAM_PRESETS[0].label);
+  const [diagErr, setDiagErr] = useState('');
+  const diagPreviewRef = useRef<HTMLDivElement>(null);
+
+  // 4. Quiz state
+  const [quizImportMd, setQuizImportMd] = useState<string | undefined>(undefined);
+
+  // 5. Unified History
+  const [history, setHistory] = useState<ToolExecutionRecord[]>([]);
+
+  useEffect(() => {
+    if (!prefillTool) return;
+    const { toolId, input, output } = prefillTool;
+    if (toolId === 'doc_convert') {
+      onTabChange('doc_convert');
+      if (input.mode === 'export_pdf') {
+        setConvDir('export_pdf');
+        if (input.markdown_content) setPdfMarkdown(input.markdown_content);
+        if (input.title) setPdfTitle(input.title);
+      } else {
+        setConvDir('import');
+        if (input.mode) setConvMode(input.mode);
+        if (input.file_path) setConvFile({ filename: input.file_path.split(/[\\/]/).pop() || 'file', file_path: input.file_path });
+      }
+      if (output) setConvRes(output);
+    } else if (toolId === 'meta_search') {
+      onTabChange('meta_search');
+      if (input.query) setSearchQ(input.query);
+      if (input.preset) setSearchPreset(input.preset);
+      if (output) setSearchRes(output);
+    } else if (toolId === 'diagram_render') {
+      onTabChange('diagram_render');
+      if (input.engine) setDiagEngine(input.engine);
+      if (input.code) setDiagCode(input.code);
+      if (input.title) setDiagTitle(input.title);
+    } else if (toolId === 'quiz_engine') {
+      onTabChange('quiz');
+      if (input.markdown_content) setQuizImportMd(input.markdown_content);
+    }
+  }, [prefillTool]);
+
+  const loadHistory = async () => {
+    try {
+      const list = await api.toolHistory();
+      setHistory(list);
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'history') {
+      loadHistory();
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    const handler = async (ev: Event) => {
+      const detail = (ev as CustomEvent<{ filename: string; base64: string }>).detail;
+      if (!detail?.base64) return;
+      onTabChange('doc_convert');
+      setConvDir('import');
+      setConvErr('');
+      setConvBusy(true);
+      try {
+        const res = await api.executeTool('doc_convert', {
+          file_base64: detail.base64,
+          filename: detail.filename || 'camera.jpg',
+          mode: convMode,
+        });
+        setConvRes(res);
+      } catch (e: any) {
+        setConvErr(e.message || '拍照识别失败');
+      } finally {
+        setConvBusy(false);
+      }
+    };
+    window.addEventListener('logos-android-file', handler);
+    return () => window.removeEventListener('logos-android-file', handler);
+  }, [convMode]);
+
+  const handleFileUpload = async (file: File) => {
+    setConvErr('');
+    setConvBusy(true);
+    try {
+      const uploaded = await api.uploadFile(file);
+      setConvFile({ filename: uploaded.filename, file_path: uploaded.file_path });
+      const res = await api.executeTool('doc_convert', {
+        file_path: uploaded.file_path,
+        mode: convMode,
+      });
+      setConvRes(res);
+    } catch (e: any) {
+      setConvErr(e.message || '转换失败');
+    } finally {
+      setConvBusy(false);
+    }
+  };
+
+  const runConvert = async () => {
+    if (!convFile) return;
+    setConvErr('');
+    setConvBusy(true);
+    try {
+      const res = await api.executeTool('doc_convert', {
+        file_path: convFile.file_path,
+        mode: convMode,
+      });
+      setConvRes(res);
+    } catch (e: any) {
+      setConvErr(e.message || '转换失败');
+    } finally {
+      setConvBusy(false);
+    }
+  };
+
+  const runExportPDF = async () => {
+    if (!pdfMarkdown.trim()) return;
+    setConvErr('');
+    setConvBusy(true);
+    try {
+      const res = await api.executeTool('doc_convert', {
+        mode: 'export_pdf',
+        title: pdfTitle,
+        author: pdfAuthor,
+        markdown_content: pdfMarkdown,
+      });
+      setConvRes(res);
+      if (res.data?.pdf_url) {
+        await handlePDFExportDelivery({
+          pdf_url: res.data.pdf_url,
+          pdf_path: res.data.pdf_path,
+          filename: `${pdfTitle || 'logos_export'}.pdf`,
+        });
+      }
+    } catch (e: any) {
+      setConvErr(e.message || 'PDF 导出失败');
+    } finally {
+      setConvBusy(false);
+    }
+  };
+
+  const runSearch = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!searchQ.trim()) return;
+    setSearchErr('');
+    setSearchBusy(true);
+    try {
+      const res = await api.executeTool('meta_search', {
+        query: searchQ.trim(),
+        preset: searchPreset,
+        limit: 14,
+      });
+      setSearchRes(res);
+    } catch (err: any) {
+      setSearchErr(err.message || '搜索失败');
+    } finally {
+      setSearchBusy(false);
+    }
+  };
+
+  const downloadSVG = () => {
+    const svgEl = diagPreviewRef.current?.querySelector('svg');
+    if (!svgEl) return;
+    const xml = new XMLSerializer().serializeToString(svgEl);
+    const blob = new Blob([xml], { type: 'image/svg+xml' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${diagTitle || diagEngine}.svg`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="tool-workbench">
+      <div className="tool-tabs">
+        <button
+          className={`btn btn-sm ${activeTab === 'doc_convert' ? 'btn-primary' : ''}`}
+          onClick={() => onTabChange('doc_convert')}
+        >
+          <FileText size={14} /> 文档转换器
+        </button>
+        <button
+          className={`btn btn-sm ${activeTab === 'meta_search' ? 'btn-primary' : ''}`}
+          onClick={() => onTabChange('meta_search')}
+        >
+          <Globe size={14} /> 聚合搜索引擎
+        </button>
+        <button
+          className={`btn btn-sm ${activeTab === 'diagram_render' ? 'btn-primary' : ''}`}
+          onClick={() => onTabChange('diagram_render')}
+        >
+          <PenTool size={14} /> 科学工程绘图
+        </button>
+        <button
+          className={`btn btn-sm ${activeTab === 'quiz' ? 'btn-primary' : ''}`}
+          onClick={() => onTabChange('quiz')}
+        >
+          <ClipboardCheck size={14} /> 测验工具
+        </button>
+        <button
+          className={`btn btn-sm ${activeTab === 'history' ? 'btn-primary' : ''}`}
+          onClick={() => onTabChange('history')}
+        >
+          <History size={14} /> 共享调用记录
+        </button>
+      </div>
+
+      <div className="tool-body">
+        {activeTab === 'doc_convert' && (
+          <>
+            <div className="msg-bubble" style={{ alignSelf: 'stretch' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    className={`btn btn-sm ${convDir === 'import' ? 'btn-primary' : ''}`}
+                    onClick={() => { setConvDir('import'); setConvRes(null); setConvErr(''); }}
+                  >
+                    <FileUp size={13} /> 导入转换 (图/PDF/Word → MD+LaTeX)
+                  </button>
+                  <button
+                    className={`btn btn-sm ${convDir === 'export_pdf' ? 'btn-primary' : ''}`}
+                    onClick={() => { setConvDir('export_pdf'); setConvRes(null); setConvErr(''); }}
+                  >
+                    <FileDown size={13} /> 导出 PDF (MD+LaTeX → PDF)
+                  </button>
+                </div>
+
+                {convDir === 'import' && (
+                  <select className="select" style={{ width: 'auto', minWidth: 210 }} value={convMode} onChange={(e) => setConvMode(e.target.value)}>
+                    <option value="auto">智能混合 (推荐：文字+公式识别)</option>
+                    <option value="formula">纯公式截图 → LaTeX (RapidLaTeXOCR)</option>
+                    <option value="fast_ocr">高速纯文字 OCR (RapidOCR)</option>
+                    <option value="fast">PDF 快速原生文本提取</option>
+                    <option value="ocr_all">PDF 全页深度公式 OCR</option>
+                  </select>
+                )}
+              </div>
+
+              {convDir === 'import' ? (
+                <div style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <label className="btn btn-primary" style={{ cursor: 'pointer' }}>
+                    <FileUp size={15} /> 选择图像 / PDF / Word
+                    <input
+                      type="file"
+                      hidden
+                      accept=".png,.jpg,.jpeg,.webp,.bmp,.pdf,.doc,.docx"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) handleFileUpload(f);
+                      }}
+                    />
+                  </label>
+
+                  {window.LogosAndroidBridge?.takePhoto && (
+                    <button className="btn" onClick={() => window.LogosAndroidBridge?.takePhoto?.()}>
+                      <Camera size={15} /> 拍照识题
+                    </button>
+                  )}
+
+                  {convFile && (
+                    <button className="btn" disabled={convBusy} onClick={runConvert}>
+                      <Play size={14} /> {convBusy ? '识别转换中...' : `重新转换: ${convFile.filename}`}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <input
+                      className="input"
+                      style={{ flex: 1, minWidth: 160 }}
+                      value={pdfTitle}
+                      onChange={(e) => setPdfTitle(e.target.value)}
+                      placeholder="PDF 文档标题"
+                    />
+                    <input
+                      className="input"
+                      style={{ width: 140 }}
+                      value={pdfAuthor}
+                      onChange={(e) => setPdfAuthor(e.target.value)}
+                      placeholder="作者"
+                    />
+                    {hasActiveDoc && activeDocContent && (
+                      <button
+                        className="btn btn-sm"
+                        onClick={() => {
+                          setPdfTitle(activeDocTitle || 'Logos 文档');
+                          setPdfMarkdown(activeDocContent);
+                        }}
+                      >
+                        载入当前知识库文档
+                      </button>
+                    )}
+                    <button className="btn btn-primary" disabled={convBusy} onClick={runExportPDF}>
+                      <FileDown size={14} /> {convBusy ? '正在排版生成 PDF...' : '导出为 PDF'}
+                    </button>
+                  </div>
+                  <textarea
+                    className="textarea mono"
+                    rows={8}
+                    value={pdfMarkdown}
+                    onChange={(e) => setPdfMarkdown(e.target.value)}
+                    placeholder="输入 Markdown + LaTeX + 图形代码块内容，一键导出 A4 排版 PDF..."
+                  />
+                </div>
+              )}
+
+              {convErr && <div style={{ color: 'var(--danger)', marginTop: 10, fontSize: 13 }}>{convErr}</div>}
+            </div>
+
+            {convBusy && (
+              <div className="msg-bubble" style={{ alignSelf: 'stretch', color: 'var(--accent)' }}>
+                正在处理中，请稍候...
+              </div>
+            )}
+
+            {convRes && (
+              <div className="diagram-card" style={{ margin: 0 }}>
+                <div className="diagram-card-head" style={{ flexWrap: 'wrap', gap: 8 }}>
+                  <span>
+                    {convRes.summary} · {convRes.duration_ms}ms
+                  </span>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {convRes.data?.pdf_url ? (
+                      <button
+                        className="btn btn-sm btn-primary"
+                        onClick={() =>
+                          handlePDFExportDelivery({
+                            pdf_url: convRes.data!.pdf_url,
+                            pdf_path: convRes.data!.pdf_path,
+                            filename: `${pdfTitle || 'logos_export'}.pdf`,
+                          })
+                        }
+                      >
+                        <FolderOpen size={13} /> 打开 PDF 所在位置 / 保存
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          className="btn btn-sm btn-primary"
+                          onClick={() =>
+                            onCreateDocFromTool(
+                              (convFile?.filename || '转换文档').replace(/\.[^.]+$/, ''),
+                              convRes.markdown_snippet || '',
+                            )
+                          }
+                        >
+                          <PlusCircle size={13} /> 存为知识库文档
+                        </button>
+                        {hasActiveDoc && (
+                          <button
+                            className="btn btn-sm"
+                            onClick={() => onInsertToDoc('\n\n' + (convRes.markdown_snippet || ''))}
+                          >
+                            插入当前文档
+                          </button>
+                        )}
+                        <button
+                          className="btn btn-sm"
+                          onClick={() =>
+                            onSendToAssistant(
+                              `请帮我校验并整理以下通过文档转换器提取的 Markdown+LaTeX 内容：\n\n${convRes.markdown_snippet || ''}`,
+                            )
+                          }
+                        >
+                          <MessageSquarePlus size={13} /> 发给助手整理
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+                {!convRes.data?.pdf_url && (
+                  <div style={{ padding: 16 }}>
+                    <MarkdownLatexView content={convRes.markdown_snippet || ''} theme={theme} />
+                  </div>
+                )}
+              </div>
+            )}
+          </>
+        )}
+
+        {activeTab === 'meta_search' && (
+          <>
+            <form onSubmit={runSearch} className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <input
+                  className="input"
+                  style={{ flex: 1, minWidth: 220 }}
+                  placeholder="输入搜索问题（并发聚合 SearXNG / Bing / 百度 / 维基百科 / GitHub / OpenAlex）"
+                  value={searchQ}
+                  onChange={(e) => setSearchQ(e.target.value)}
+                />
+                <select className="select" style={{ width: 150 }} value={searchPreset} onChange={(e) => setSearchPreset(e.target.value)}>
+                  <option value="all">全引擎聚合</option>
+                  <option value="web">通用网页</option>
+                  <option value="academic">学术论文 & 百科</option>
+                  <option value="code">GitHub & 技术</option>
+                </select>
+                <button className="btn btn-primary" type="submit" disabled={searchBusy}>
+                  <Search size={15} /> {searchBusy ? '检索中...' : '聚合搜索'}
+                </button>
+              </div>
+              {searchErr && <div style={{ color: 'var(--danger)', fontSize: 13 }}>{searchErr}</div>}
+            </form>
+
+            {searchRes && (
+              <>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                  {(searchRes.data?.engines || []).map((st: any) => (
+                    <span
+                      key={st.engine}
+                      className={`badge ${st.error ? 'badge-warn' : 'badge-ok'}`}
+                      title={st.error || `${st.count} 条 · ${st.duration_ms}ms`}
+                    >
+                      {st.engine}: {st.error ? '跳过' : `${st.count}条 (${st.duration_ms}ms)`}
+                    </span>
+                  ))}
+                  <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+                    {hasActiveDoc && (
+                      <button
+                        className="btn btn-sm"
+                        onClick={() => onInsertToDoc('\n\n' + (searchRes.markdown_snippet || ''))}
+                      >
+                        插入引用至笔记
+                      </button>
+                    )}
+                    <button
+                      className="btn btn-sm btn-primary"
+                      onClick={() =>
+                        onSendToAssistant(
+                          `请基于以下聚合搜索引擎结果，给出结构化总结与参考来源：\n\n${searchRes.markdown_snippet || ''}`,
+                        )
+                      }
+                    >
+                      <Sparkles size={13} /> 让助手深度总结
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {(searchRes.data?.results || []).map((r: any, idx: number) => (
+                    <div key={idx} className="msg-bubble" style={{ alignSelf: 'stretch' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                        <a href={r.url} target="_blank" rel="noreferrer" style={{ fontWeight: 600, fontSize: 14, color: 'var(--accent)' }}>
+                          {idx + 1}. {r.title}
+                        </a>
+                        <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                          {(r.engines || []).map((eng: string) => (
+                            <span key={eng} className="badge">{eng}</span>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="mono" style={{ fontSize: 11, color: 'var(--text-faint)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {r.url}
+                      </div>
+                      {r.snippet && (
+                        <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 6, lineHeight: 1.55 }}>
+                          {r.snippet}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </>
+        )}
+
+        {activeTab === 'diagram_render' && (
+          <>
+            <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <select
+                  className="select"
+                  style={{ width: 250 }}
+                  value={diagEngine}
+                  onChange={(e) => {
+                    setDiagEngine(e.target.value);
+                    setDiagErr('');
+                  }}
+                >
+                  <option value="sfg">控制信号流图 (SFG 梅森公式)</option>
+                  <option value="block">控制工程方框图 (Block)</option>
+                  <option value="mechanics">力学结构 / 机电混合图 (Mechanics)</option>
+                  <option value="circuit">电子电路原理图 (Circuit)</option>
+                  <option value="geometry">欧氏几何作图 / 向量 (Geometry)</option>
+                  <option value="plot3d">3D 数学曲面 (即时矢量)</option>
+                  <option value="vectorfield">电磁/速度向量场 (即时矢量)</option>
+                  <option value="mathplot">MathPlot (2D 交互函数图像)</option>
+                  <option value="d2">D2 (方框图/系统架构)</option>
+                  <option value="mermaid">Mermaid (流程图/时序/状态机)</option>
+                  <option value="wavedrom">WaveDrom (数字逻辑与总线时序)</option>
+                  <option value="vega-lite">Vega-Lite (科学统计图表)</option>
+                </select>
+                <input
+                  className="input"
+                  style={{ flex: 1, minWidth: 160 }}
+                  value={diagTitle}
+                  onChange={(e) => setDiagTitle(e.target.value)}
+                  placeholder="图像标题"
+                />
+                <span className="badge badge-ok">⚡ 即时实时生成</span>
+              </div>
+
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {DIAGRAM_PRESETS.map((p) => (
+                  <button
+                    key={p.label}
+                    className={`btn btn-sm ${diagTitle === p.label && diagEngine === p.engine ? 'btn-primary' : ''}`}
+                    onClick={() => {
+                      setDiagErr('');
+                      setDiagEngine(p.engine);
+                      setDiagCode(p.code);
+                      setDiagTitle(p.label);
+                    }}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                className="textarea mono"
+                rows={8}
+                value={diagCode}
+                onChange={(e) => {
+                  setDiagCode(e.target.value);
+                }}
+                placeholder="输入对应标记语言代码，下方预览区将实时即时渲染..."
+              />
+              {diagErr && <div style={{ color: 'var(--danger)', fontSize: 13 }}>{diagErr}</div>}
+            </div>
+
+            <div className="diagram-card" style={{ margin: 0 }}>
+              <div className="diagram-card-head" style={{ flexWrap: 'wrap', gap: 6 }}>
+                <span>即时预览 ({diagEngine.toUpperCase()})</span>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button className="btn btn-sm" onClick={downloadSVG}>
+                    <Download size={13} /> 导出 SVG
+                  </button>
+                  {hasActiveDoc && (
+                    <button
+                      className="btn btn-sm btn-primary"
+                      onClick={() => onInsertToDoc(`\n\n\`\`\`${diagEngine}\n${diagCode}\n\`\`\`\n`)}
+                    >
+                      <PlusCircle size={13} /> 插入当前文档
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div ref={diagPreviewRef} style={{ padding: 14 }}>
+                <MarkdownLatexView content={`\`\`\`${diagEngine}\n${diagCode}\n\`\`\``} theme={theme} />
+              </div>
+            </div>
+          </>
+        )}
+
+        {activeTab === 'quiz' && (
+          <QuizWorkbenchPanel
+            theme={theme}
+            initialMarkdown={quizImportMd}
+            hasActiveDoc={hasActiveDoc}
+            activeDocContent={activeDocContent}
+            activeDocTitle={activeDocTitle}
+            onCreateDocFromTool={onCreateDocFromTool}
+            onSendToAssistant={onSendToAssistant}
+          />
+        )}
+
+        {activeTab === 'history' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                同一套工具引擎同时服务于用户工作台与 AI 助手（所有调用共享记录与能力）
+              </span>
+              <button className="btn btn-sm" onClick={loadHistory}>刷新</button>
+            </div>
+            {history.length === 0 ? (
+              <div style={{ padding: 30, textAlign: 'center', color: 'var(--text-muted)' }}>暂无调用记录</div>
+            ) : (
+              history.map((h) => (
+                <div key={h.id} className="msg-bubble" style={{ alignSelf: 'stretch' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span className={`badge ${h.caller === 'assistant' ? 'badge-warn' : 'badge-ok'}`}>
+                        {h.caller === 'assistant' ? '🤖 助手调用' : '👤 用户调用'}
+                      </span>
+                      <strong>{h.tool_id}</strong>
+                      <span style={{ fontSize: 12, color: 'var(--text-faint)' }}>{h.duration_ms}ms</span>
+                    </div>
+                    <button
+                      className="btn btn-sm"
+                      onClick={() => {
+                        if (h.tool_id === 'doc_convert') onTabChange('doc_convert');
+                        if (h.tool_id === 'meta_search') {
+                          setSearchQ(h.input?.query || '');
+                          setSearchRes(h.output);
+                          onTabChange('meta_search');
+                        }
+                        if (h.tool_id === 'diagram_render') {
+                          setDiagEngine(h.input?.engine || 'sfg');
+                          setDiagCode(h.input?.code || '');
+                          onTabChange('diagram_render');
+                        }
+                        if (h.tool_id === 'quiz_engine') {
+                          setQuizImportMd(h.input?.markdown_content || '');
+                          onTabChange('quiz');
+                        }
+                      }}
+                    >
+                      在工具台打开
+                    </button>
+                  </div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 6 }}>
+                    {h.output?.summary || h.status}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

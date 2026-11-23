@@ -1,0 +1,17 @@
+# Document Converter (GitHub Open-Source Stack: Pix2Text, RapidOCR, RapidLaTeXOCR, PyMuPDF4LLM, MarkItDown, python-docx)
+pix2text>=1.1.2
+rapidocr>=3.9.1,<3.10.0
+pymupdf>=1.24.0
+pymupdf4llm>=0.0.17
+markitdown>=0.1.0
+python-docx>=1.1.0
+lxml>=5.0.0
+rapidocr-onnxruntime>=1.3.0
+rapid-latex-ocr>=0.0.9
+pillow>=10.0.0
+
+# Scientific Diagram Worker (Circuits & 2D/3D Math Plotting)
+schemdraw>=0.19
+matplotlib>=3.8.0
+sympy>=1.13.0
+numpy>=1.26.0

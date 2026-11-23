@@ -1,0 +1,30 @@
+use_default_settings: true
+
+server:
+  secret_key: "logos-local-searxng-dev-secret"
+  limiter: false
+  image_proxy: true
+
+search:
+  safe_search: 0
+  autocomplete: "bing"
+  default_lang: "zh-CN"
+  formats:
+    - html
+    - json
+
+engines:
+  - name: bing
+    disabled: false
+  - name: baidu
+    disabled: false
+  - name: duckduckgo
+    disabled: false
+  - name: wikipedia
+    disabled: false
+  - name: arxiv
+    disabled: false
+  - name: github
+    disabled: false
+  - name: google scholar
+    disabled: false

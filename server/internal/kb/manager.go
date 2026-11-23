@@ -1,0 +1,1478 @@
+package kb
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+
+	"logos-server/internal/config"
+	"logos-server/internal/db"
+)
+
+var ErrNotFound = errors.New("document not found")
+
+type Book struct {
+	ID          string   `json:"id"`
+	Slug        string   `json:"slug"`
+	Title       string   `json:"title"`
+	Author      string   `json:"author"`
+	Cover       string   `json:"cover"` // preset motif or image URL
+	Description string   `json:"description"`
+	Tags        []string `json:"tags"`
+	DocCount    int      `json:"doc_count"`
+	CreatedAt   string   `json:"created_at"`
+	UpdatedAt   string   `json:"updated_at"`
+}
+
+type Document struct {
+	ID        string   `json:"id"`
+	BookID    string   `json:"book_id"`
+	Path      string   `json:"path"`
+	Title     string   `json:"title"`
+	Content   string   `json:"content"`
+	Tags      []string `json:"tags"`
+	WordCount int      `json:"word_count"`
+	UpdatedBy string   `json:"updated_by"`
+	CreatedAt string   `json:"created_at"`
+	UpdatedAt string   `json:"updated_at"`
+}
+
+type DocSummary struct {
+	ID        string   `json:"id"`
+	BookID    string   `json:"book_id"`
+	Path      string   `json:"path"`
+	Title     string   `json:"title"`
+	Tags      []string `json:"tags"`
+	WordCount int      `json:"word_count"`
+	Snippet   string   `json:"snippet,omitempty"`
+	UpdatedBy string   `json:"updated_by"`
+	UpdatedAt string   `json:"updated_at"`
+}
+
+type DocVersion struct {
+	ID        string `json:"id"`
+	DocID     string `json:"doc_id"`
+	Content   string `json:"content"`
+	Author    string `json:"author"`
+	Summary   string `json:"summary"`
+	CreatedAt string `json:"created_at"`
+}
+
+type Proposal struct {
+	ID           string `json:"id"`
+	SessionID    string `json:"session_id"`
+	MessageID    string `json:"message_id"`
+	Action       string `json:"action"` // create | update | delete | book_create | book_update | book_delete
+	DocID        string `json:"doc_id"` // also stores book_id for book_* actions
+	Path         string `json:"path"`   // book_id/path or book slug
+	Title        string `json:"title"`
+	Reason       string `json:"reason"`
+	OldContent   string `json:"old_content"`
+	NewContent   string `json:"new_content"`
+	DiffPreview  string `json:"diff_preview"`
+	Status       string `json:"status"` // pending | approved | rejected
+	ReviewerNote string `json:"reviewer_note"`
+	CreatedAt    string `json:"created_at"`
+	ResolvedAt   string `json:"resolved_at,omitempty"`
+}
+
+type BookProposalPayload struct {
+	BookID      string   `json:"book_id,omitempty"`
+	Title       string   `json:"title"`
+	Author      string   `json:"author"`
+	Cover       string   `json:"cover"`
+	Description string   `json:"description"`
+	Tags        []string `json:"tags,omitempty"`
+}
+
+type Manager struct {
+	mu      sync.RWMutex
+	store   *db.Store
+	cfg     *config.Config
+	onEvt   func(eventType string, data any)
+	quotaFn func(ownerID string, addBytes int64) error
+}
+
+func NewManager(store *db.Store, cfg *config.Config, onEvt func(string, any)) (*Manager, error) {
+	m := &Manager{
+		store: store,
+		cfg:   cfg,
+		onEvt: onEvt,
+	}
+	if !cfg.Snapshot().CloudMode {
+		if err := m.syncFromVaultOrSeed(); err != nil {
+			return nil, err
+		}
+	}
+	return m, nil
+}
+
+func (m *Manager) SetQuotaChecker(fn func(ownerID string, addBytes int64) error) {
+	m.mu.Lock()
+	m.quotaFn = fn
+	m.mu.Unlock()
+}
+
+func (m *Manager) vaultFor(ownerID string) string {
+	v, _, _ := m.cfg.UserDirs(ownerID)
+	return v
+}
+
+func (m *Manager) checkQuota(ownerID string, addBytes int64) error {
+	if ownerID == "" || addBytes <= 0 || m.quotaFn == nil {
+		return nil
+	}
+	return m.quotaFn(ownerID, addBytes)
+}
+
+func (m *Manager) sanitizeSlug(name string) string {
+	s := strings.TrimSpace(strings.ReplaceAll(name, "\\", "/"))
+	s = strings.ReplaceAll(s, "/", "_")
+	s = regexp.MustCompile(`[<>:"|?*]+`).ReplaceAllString(s, "_")
+	s = strings.Trim(s, ". ")
+	if s == "" {
+		s = "book_" + uuid.NewString()[:6]
+	}
+	return s
+}
+
+func (m *Manager) sanitizePath(p string) string {
+	p = strings.TrimSpace(strings.ReplaceAll(p, "\\", "/"))
+	p = strings.TrimLeft(p, "/")
+	if p == "" {
+		p = "未命名笔记.md"
+	}
+	parts := strings.Split(p, "/")
+	clean := make([]string, 0, len(parts))
+	for _, seg := range parts {
+		seg = strings.TrimSpace(seg)
+		if seg == "" || seg == "." || seg == ".." {
+			continue
+		}
+		seg = regexp.MustCompile(`[<>:"|?*]`).ReplaceAllString(seg, "_")
+		clean = append(clean, seg)
+	}
+	if len(clean) == 0 {
+		return "未命名笔记.md"
+	}
+	joined := strings.Join(clean, "/")
+	if !strings.HasSuffix(strings.ToLower(joined), ".md") {
+		joined += ".md"
+	}
+	return joined
+}
+
+func inferTitle(path, content string) string {
+	for _, line := range strings.Split(content, "\n") {
+		trim := strings.TrimSpace(line)
+		if strings.HasPrefix(trim, "# ") {
+			return strings.TrimSpace(strings.TrimPrefix(trim, "# "))
+		}
+	}
+	base := filepath.Base(path)
+	return strings.TrimSuffix(base, filepath.Ext(base))
+}
+
+func extractTags(content string) []string {
+	seen := map[string]bool{}
+	var tags []string
+	re := regexp.MustCompile(`(?m)^tags:\s*\[([^\]]+)\]`)
+	if m := re.FindStringSubmatch(content); len(m) == 2 {
+		for _, t := range strings.Split(m[1], ",") {
+			t = strings.Trim(strings.TrimSpace(t), `"'`)
+			if t != "" && !seen[t] {
+				seen[t] = true
+				tags = append(tags, t)
+			}
+		}
+	}
+	tagRe := regexp.MustCompile(`(?:^|\s)#([\p{Han}\w-]{2,24})`)
+	for _, match := range tagRe.FindAllStringSubmatch(content, 12) {
+		t := match[1]
+		if !seen[t] {
+			seen[t] = true
+			tags = append(tags, t)
+		}
+	}
+	return tags
+}
+
+func (m *Manager) syncFromVaultOrSeed() error {
+	var count int
+	if err := m.store.DB.QueryRow(`SELECT COUNT(*) FROM documents WHERE owner_id = ''`).Scan(&count); err != nil {
+		return err
+	}
+
+	vault := m.cfg.Snapshot().VaultDir
+	var mdFiles []string
+	_ = filepath.WalkDir(vault, func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(strings.ToLower(d.Name()), ".md") {
+			if rel, rErr := filepath.Rel(vault, p); rErr == nil {
+				mdFiles = append(mdFiles, filepath.ToSlash(rel))
+			}
+		}
+		return nil
+	})
+
+	if count == 0 && len(mdFiles) == 0 {
+		return m.seedDefaults()
+	}
+
+	for _, rel := range mdFiles {
+		var existing string
+		err := m.store.DB.QueryRow(`SELECT id FROM documents WHERE owner_id = '' AND path = ?`, rel).Scan(&existing)
+		if err == sql.ErrNoRows {
+			raw, rErr := os.ReadFile(filepath.Join(vault, filepath.FromSlash(rel)))
+			if rErr == nil {
+				content := string(raw)
+				_, _ = m.Create("", rel, inferTitle(rel, content), content, nil, "vault_sync")
+			}
+		}
+	}
+	return nil
+}
+
+func (m *Manager) SeedCloudUserIfEmpty(ownerID string) {
+	if ownerID == "" {
+		return
+	}
+	var cnt int
+	if err := m.store.DB.QueryRow(`SELECT COUNT(*) FROM documents WHERE owner_id = ?`, ownerID).Scan(&cnt); err == nil && cnt == 0 {
+		b, err := m.CreateBookFor(ownerID, "我的云端笔记本", "Logos Cloud", "obsidian-gold", "64MB 个人云端 Markdown + LaTeX 书籍空间", []string{"云端"})
+		if err == nil {
+			_, _ = m.CreateFor(ownerID, b.ID, b.Slug+"/欢迎使用云端书库.md", "欢迎使用云端书库", "# 欢迎使用云端书库\n\n您可以在此创建云端书籍与 Markdown + LaTeX 文档（每账户享有 64MB 云端存储空间）。\n\n$$\nE = mc^2, \\qquad \\mathcal{F}(\\omega) = \\int_{-\\infty}^{\\infty} f(t)e^{-i\\omega t}\\,\\mathrm{d}t\n$$\n", []string{"云端", "LaTeX"}, "system")
+		}
+	}
+}
+
+func (m *Manager) seedDefaults() error {
+	bMath, err := m.CreateBook("数学与物理笔记", "Logos Studio", "obsidian-gold", "收录微积分、傅里叶分析、电磁场与数学物理推导笔记", []string{"数学", "物理"})
+	if err != nil {
+		return err
+	}
+	bEng, err := m.CreateBook("控制与电路工程", "Logos Studio", "astral-cobalt", "经典控制理论方框图、信号流图、力学系统与电路分析", []string{"控制工程", "电路", "力学"})
+	if err != nil {
+		return err
+	}
+
+	seeds := []struct {
+		bookID  string
+		path    string
+		title   string
+		tags    []string
+		content string
+	}{
+		{
+			bookID: "",
+			path:   "欢迎使用 Logos.md",
+			title:  "欢迎使用 Logos",
+			tags:   []string{"指南", "LaTeX", "工具一体化"},
+			content: `# 欢迎使用 Logos
+
+**Logos** 是一款将 **知识库（书籍 + Markdown + LaTeX）— AI 助手 — 共享工具引擎** 三位一体深度融合的智能工作台，支持 Windows 桌面端与 Android 移动端。
+
+## 核心特点
+
+1. **书籍化知识库与人机共权写入（Human-in-the-Loop）**：
+   - 支持**书籍（Book）**归档管理（含书名、封面、作者、简介），章节采用 Markdown + LaTeX：
+   $$
+   \mathcal{F}(\omega) = \int_{-\infty}^{\infty} f(t)\, e^{-i\omega t}\,\mathrm{d}t
+   $$
+   - 当 AI 助手提议**创建、修改或删除书籍或文档**时，默认需经过您的 **Diff 审阅与显式允许** 才会写入本地 Vault。
+
+2. **人机同具统一工具箱（Shared Dual-Mode Tools）**：
+   - **文档转换器**：支持图像、PDF、DOC/DOCX 免费本地转译为 Markdown + LaTeX，并支持**一键导出为排版 PDF**。
+   - **聚合搜索引擎**：并发聚合 SearXNG、Bing、百度、Wikipedia、GitHub 与 OpenAlex 学术库。
+   - **科学图像绘制**：支持即时生成控制信号流图（` + "`sfg`" + `）、控制方框图（` + "`block`" + `）、力学与机电混合图（` + "`mechanics`" + `）、电路原理图（` + "`circuit`" + `）、几何作图（` + "`geometry`" + `）、3D曲面与向量场（` + "`plot3d`" + `/` + "`vectorfield`" + `）、` + "`d2`" + `、` + "`mathplot`" + `、` + "`mermaid`" + `、` + "`wavedrom`" + `、` + "`vega-lite`" + `。
+
+` + "```" + `d2
+direction: right
+kb: 书籍知识库 (MD + LaTeX) {
+  shape: cylinder
+}
+ai: Logos AI 助手
+tools: 统一工具内核 (转换 / 搜索 / 绘图)
+user: 用户
+
+user -> kb: 管理书籍与章节 / 审批提案
+user -> tools: 工具台直接调用
+ai -> kb: 提交增删改提案 (需许可)
+ai -> tools: Function Calling 调用
+tools -> kb: 一键保存/导出 PDF
+` + "```" + `
+`,
+		},
+		{
+			bookID: bMath.ID,
+			path:   bMath.Slug + "/微积分与傅里叶分析.md",
+			title:  "微积分与傅里叶分析",
+			tags:   []string{"数学", "物理", "函数绘图"},
+			content: `# 微积分与傅里叶分析
+
+## 高斯积分与正态分布
+
+经典高斯积分与概率密度函数满足：
+
+$$
+\int_{-\infty}^{\infty} e^{-a x^2}\,\mathrm{d}x = \sqrt{\frac{\pi}{a}}, \qquad \varphi(x) = \frac{1}{\sqrt{2\pi}} e^{-\frac{x^2}{2}}
+$$
+
+## 交互式函数图像（MathPlot）
+
+` + "```" + `mathplot
+{
+  "title": "阻尼振荡与包络线",
+  "xDomain": [-1, 10],
+  "yDomain": [-1.2, 1.2],
+  "data": [
+    { "fn": "exp(-0.25*x) * cos(4*x)", "color": "#d49b27" },
+    { "fn": "exp(-0.25*x)", "color": "#0284c7" },
+    { "fn": "-exp(-0.25*x)", "color": "#0284c7" }
+  ]
+}
+` + "```" + `
+`,
+		},
+		{
+			bookID: bEng.ID,
+			path:   bEng.Slug + "/控制工程与力学系统示例.md",
+			title:  "控制工程与力学系统示例",
+			tags:   []string{"控制工程", "信号流图", "力学结构图"},
+			content: `# 控制工程与力学系统示例
+
+## 1. 控制工程信号流图（SFG）
+
+` + "```" + `sfg
+title: 多回路反馈系统信号流图
+nodes: R(s), x1, x2, x3, x4, x5, x6, x7, Y(s)
+R(s) -> x1: G_1
+x1 -> x2: G_2
+x2 -> x3: G_3
+x3 -> x4: G_4
+x4 -> x5: G_5
+x5 -> x6: G_6
+x6 -> x7: 1
+x7 -> Y(s): 1
+x1 -> x3: G_7 | top
+x2 -> x6: G_8 | top
+x4 -> x5: G_9 | top
+x4 -> x3: -H_1 | bottom
+x6 -> x5: -H_2 | bottom
+x7 -> x1: -H_3 | bottom
+` + "```" + `
+
+## 2. 弹簧-质量-阻尼力学结构图（Mechanics）
+
+` + "```" + `mechanics
+title: 单自由度受迫振动系统
+ceiling (90,40) -> (230,40)
+spring (160,40) -> (160,115) : k
+arrow (110,60) -> (110,105) : F(t)
+mass (160,138) 84 44 : m
+damper (160,160) -> (160,245) : f
+disp (225,148) -> (225,205) : y(t)
+ground (90,245) -> (230,245)
+` + "```" + `
+
+## 3. 控制链路流程图（Mermaid）
+
+` + "```" + `mermaid
+flowchart LR
+    A["输入信号 x(t)"] --> B["PID 控制器"]
+    B --> C["执行机构 G(s)"]
+    C --> D["输出响应 y(t)"]
+    D -->|负反馈| A
+` + "```" + `
+
+## 4. 数字总线时序图（WaveDrom）
+
+` + "```" + `wavedrom
+{
+  "signal": [
+    { "name": "CLK",  "wave": "p......" },
+    { "name": "REQ",  "wave": "01..0.." },
+    { "name": "DATA", "wave": "x.34.5x", "data": ["HEAD", "BODY", "CRC"] },
+    { "name": "ACK",  "wave": "0...10." }
+  ]
+}
+` + "```" + `
+`,
+		},
+	}
+
+	for _, s := range seeds {
+		if _, err := m.Create(s.bookID, s.path, s.title, s.content, s.tags, "system"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// --- Books CRUD ---
+
+func (m *Manager) writeBookMetaFile(ownerID string, b *Book) {
+	dir := filepath.Join(m.vaultFor(ownerID), b.Slug)
+	_ = os.MkdirAll(dir, 0o755)
+	raw, _ := json.MarshalIndent(b, "", "  ")
+	_ = os.WriteFile(filepath.Join(dir, ".logos-book.json"), raw, 0o644)
+}
+
+func (m *Manager) ListBooks() ([]Book, error) {
+	return m.ListBooksFor("")
+}
+
+func (m *Manager) ListBooksFor(ownerID string) ([]Book, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	rows, err := m.store.DB.Query(`
+		SELECT b.id, b.slug, b.title, b.author, b.cover, b.description, b.tags_json, b.created_at, b.updated_at,
+		       (SELECT COUNT(*) FROM documents d WHERE d.book_id = b.id AND d.owner_id = b.owner_id) AS doc_count
+		FROM books b
+		WHERE b.owner_id = ?
+		ORDER BY b.updated_at DESC
+	`, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []Book
+	for rows.Next() {
+		var b Book
+		var tagsRaw string
+		if err := rows.Scan(&b.ID, &b.Slug, &b.Title, &b.Author, &b.Cover, &b.Description, &tagsRaw, &b.CreatedAt, &b.UpdatedAt, &b.DocCount); err != nil {
+			return nil, err
+		}
+		_ = json.Unmarshal([]byte(tagsRaw), &b.Tags)
+		if b.Tags == nil {
+			b.Tags = []string{}
+		}
+		out = append(out, b)
+	}
+	if out == nil {
+		out = []Book{}
+	}
+	return out, nil
+}
+
+func (m *Manager) GetBook(idOrTitle string) (*Book, error) {
+	return m.GetBookFor("", idOrTitle)
+}
+
+func (m *Manager) GetBookFor(ownerID, idOrTitle string) (*Book, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.getBookLocked(ownerID, idOrTitle)
+}
+
+func (m *Manager) getBookLocked(ownerID, idOrTitle string) (*Book, error) {
+	var b Book
+	var tagsRaw string
+	err := m.store.DB.QueryRow(`
+		SELECT b.id, b.slug, b.title, b.author, b.cover, b.description, b.tags_json, b.created_at, b.updated_at,
+		       (SELECT COUNT(*) FROM documents d WHERE d.book_id = b.id AND d.owner_id = b.owner_id) AS doc_count
+		FROM books b
+		WHERE b.owner_id = ? AND (b.id = ? OR b.slug = ? OR b.title = ?)
+		LIMIT 1
+	`, ownerID, idOrTitle, idOrTitle, idOrTitle).Scan(
+		&b.ID, &b.Slug, &b.Title, &b.Author, &b.Cover, &b.Description, &tagsRaw, &b.CreatedAt, &b.UpdatedAt, &b.DocCount,
+	)
+	if err == sql.ErrNoRows {
+		return nil, fmt.Errorf("book not found")
+	}
+	if err != nil {
+		return nil, err
+	}
+	_ = json.Unmarshal([]byte(tagsRaw), &b.Tags)
+	if b.Tags == nil {
+		b.Tags = []string{}
+	}
+	return &b, nil
+}
+
+func (m *Manager) CreateBook(title, author, cover, description string, tags []string) (*Book, error) {
+	return m.CreateBookFor("", title, author, cover, description, tags)
+}
+
+func (m *Manager) CreateBookFor(ownerID, title, author, cover, description string, tags []string) (*Book, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.createBookLocked(ownerID, title, author, cover, description, tags)
+}
+
+func (m *Manager) createBookLocked(ownerID, title, author, cover, description string, tags []string) (*Book, error) {
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return nil, fmt.Errorf("书名不能为空")
+	}
+	if cover == "" {
+		cover = "obsidian-gold"
+	}
+	if tags == nil {
+		tags = []string{}
+	}
+	if err := m.checkQuota(ownerID, int64(len(title)+len(description)+256)); err != nil {
+		return nil, err
+	}
+	slug := m.sanitizeSlug(title)
+	if _, err := m.getBookLocked(ownerID, slug); err == nil {
+		slug = slug + "_" + uuid.NewString()[:4]
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339)
+	b := &Book{
+		ID:          uuid.NewString(),
+		Slug:        slug,
+		Title:       title,
+		Author:      strings.TrimSpace(author),
+		Cover:       cover,
+		Description: strings.TrimSpace(description),
+		Tags:        tags,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}
+	tagsBytes, _ := json.Marshal(b.Tags)
+	_, err := m.store.DB.Exec(`
+		INSERT INTO books (id, owner_id, slug, title, author, cover, description, tags_json, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, b.ID, ownerID, b.Slug, b.Title, b.Author, b.Cover, b.Description, string(tagsBytes), b.CreatedAt, b.UpdatedAt)
+	if err != nil {
+		return nil, err
+	}
+	m.writeBookMetaFile(ownerID, b)
+	m.emit("kb_updated", map[string]any{"action": "book_create", "book": b, "owner_id": ownerID})
+	return b, nil
+}
+
+func (m *Manager) UpdateBook(id, title, author, cover, description string, tags []string) (*Book, error) {
+	return m.UpdateBookFor("", id, title, author, cover, description, tags)
+}
+
+func (m *Manager) UpdateBookFor(ownerID, id, title, author, cover, description string, tags []string) (*Book, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.updateBookLocked(ownerID, id, title, author, cover, description, tags)
+}
+
+func (m *Manager) updateBookLocked(ownerID, id, title, author, cover, description string, tags []string) (*Book, error) {
+	old, err := m.getBookLocked(ownerID, id)
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(title) != "" {
+		old.Title = strings.TrimSpace(title)
+	}
+	if author != "" {
+		old.Author = strings.TrimSpace(author)
+	}
+	if cover != "" {
+		old.Cover = cover
+	}
+	if description != "" {
+		old.Description = strings.TrimSpace(description)
+	}
+	if tags != nil {
+		old.Tags = tags
+	}
+	old.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	tagsBytes, _ := json.Marshal(old.Tags)
+
+	_, err = m.store.DB.Exec(`
+		UPDATE books SET title = ?, author = ?, cover = ?, description = ?, tags_json = ?, updated_at = ?
+		WHERE id = ? AND owner_id = ?
+	`, old.Title, old.Author, old.Cover, old.Description, string(tagsBytes), old.UpdatedAt, old.ID, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	m.writeBookMetaFile(ownerID, old)
+	m.emit("kb_updated", map[string]any{"action": "book_update", "book": old, "owner_id": ownerID})
+	return old, nil
+}
+
+func (m *Manager) DeleteBook(id string, deleteDocs bool) error {
+	return m.DeleteBookFor("", id, deleteDocs)
+}
+
+func (m *Manager) DeleteBookFor(ownerID, id string, deleteDocs bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.deleteBookLocked(ownerID, id, deleteDocs)
+}
+
+func (m *Manager) deleteBookLocked(ownerID, id string, deleteDocs bool) error {
+	b, err := m.getBookLocked(ownerID, id)
+	if err != nil {
+		return err
+	}
+	if deleteDocs {
+		rows, qErr := m.store.DB.Query(`SELECT id FROM documents WHERE book_id = ? AND owner_id = ?`, b.ID, ownerID)
+		if qErr == nil {
+			var docIDs []string
+			for rows.Next() {
+				var did string
+				if rows.Scan(&did) == nil {
+					docIDs = append(docIDs, did)
+				}
+			}
+			rows.Close()
+			for _, did := range docIDs {
+				_ = m.deleteLocked(ownerID, did)
+			}
+		}
+		_ = os.RemoveAll(filepath.Join(m.vaultFor(ownerID), b.Slug))
+	} else {
+		_, _ = m.store.DB.Exec(`UPDATE documents SET book_id = '' WHERE book_id = ? AND owner_id = ?`, b.ID, ownerID)
+	}
+	if _, err := m.store.DB.Exec(`DELETE FROM books WHERE id = ? AND owner_id = ?`, b.ID, ownerID); err != nil {
+		return err
+	}
+	m.emit("kb_updated", map[string]any{"action": "book_delete", "book_id": b.ID, "owner_id": ownerID})
+	return nil
+}
+
+// --- Documents CRUD ---
+
+func (m *Manager) writeVaultFile(ownerID, relPath, content string) error {
+	full := filepath.Join(m.vaultFor(ownerID), filepath.FromSlash(relPath))
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(full, []byte(content), 0o644)
+}
+
+func (m *Manager) removeVaultFile(ownerID, relPath string) {
+	full := filepath.Join(m.vaultFor(ownerID), filepath.FromSlash(relPath))
+	_ = os.Remove(full)
+}
+
+func (m *Manager) List() ([]DocSummary, error) {
+	return m.ListFor("")
+}
+
+func (m *Manager) ListFor(ownerID string) ([]DocSummary, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	rows, err := m.store.DB.Query(`
+		SELECT id, book_id, path, title, tags_json, word_count, updated_by, updated_at
+		FROM documents
+		WHERE owner_id = ?
+		ORDER BY updated_at DESC
+	`, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var list []DocSummary
+	for rows.Next() {
+		var d DocSummary
+		var tagsRaw string
+		if err := rows.Scan(&d.ID, &d.BookID, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.UpdatedAt); err != nil {
+			return nil, err
+		}
+		_ = json.Unmarshal([]byte(tagsRaw), &d.Tags)
+		if d.Tags == nil {
+			d.Tags = []string{}
+		}
+		list = append(list, d)
+	}
+	if list == nil {
+		list = []DocSummary{}
+	}
+	return list, nil
+}
+
+func (m *Manager) Search(query string, limit int) ([]DocSummary, error) {
+	return m.SearchFor("", query, limit)
+}
+
+func (m *Manager) SearchFor(ownerID, query string, limit int) ([]DocSummary, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	q := strings.TrimSpace(query)
+	if q == "" {
+		return m.ListFor(ownerID)
+	}
+	if limit <= 0 {
+		limit = 20
+	}
+
+	seen := map[string]bool{}
+	var results []DocSummary
+
+	ftsQuery := buildFTSQuery(q)
+	if ftsQuery != "" {
+		rows, err := m.store.DB.Query(`
+			SELECT d.id, d.book_id, d.path, d.title, d.tags_json, d.word_count,
+			       snippet(docs_fts, 3, '【', '】', '…', 24) as snip,
+			       d.updated_by, d.updated_at
+			FROM docs_fts
+			JOIN documents d ON d.id = docs_fts.id
+			WHERE d.owner_id = ? AND docs_fts MATCH ?
+			ORDER BY bm25(docs_fts)
+			LIMIT ?
+		`, ownerID, ftsQuery, limit)
+		if err == nil {
+			for rows.Next() {
+				var d DocSummary
+				var tagsRaw string
+				if sErr := rows.Scan(&d.ID, &d.BookID, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &d.Snippet, &d.UpdatedBy, &d.UpdatedAt); sErr == nil {
+					_ = json.Unmarshal([]byte(tagsRaw), &d.Tags)
+					seen[d.ID] = true
+					results = append(results, d)
+				}
+			}
+			rows.Close()
+		}
+	}
+
+	if len(results) < limit {
+		like := "%" + q + "%"
+		rows, err := m.store.DB.Query(`
+			SELECT id, book_id, path, title, tags_json, word_count, content, updated_by, updated_at
+			FROM documents
+			WHERE owner_id = ? AND (title LIKE ? OR path LIKE ? OR content LIKE ?)
+			ORDER BY updated_at DESC
+			LIMIT ?
+		`, ownerID, like, like, like, limit)
+		if err == nil {
+			for rows.Next() {
+				var d DocSummary
+				var tagsRaw, content string
+				if sErr := rows.Scan(&d.ID, &d.BookID, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &content, &d.UpdatedBy, &d.UpdatedAt); sErr == nil {
+					if seen[d.ID] {
+						continue
+					}
+					_ = json.Unmarshal([]byte(tagsRaw), &d.Tags)
+					d.Snippet = extractSnippet(content, q)
+					seen[d.ID] = true
+					results = append(results, d)
+				}
+			}
+			rows.Close()
+		}
+	}
+
+	if results == nil {
+		results = []DocSummary{}
+	}
+	return results, nil
+}
+
+func buildFTSQuery(q string) string {
+	fields := strings.Fields(q)
+	var terms []string
+	for _, f := range fields {
+		clean := regexp.MustCompile(`[^\p{L}\p{N}_]`).ReplaceAllString(f, "")
+		if clean != "" {
+			terms = append(terms, `"`+clean+`"*`)
+		}
+	}
+	return strings.Join(terms, " OR ")
+}
+
+func extractSnippet(content, q string) string {
+	lowerC := strings.ToLower(content)
+	lowerQ := strings.ToLower(q)
+	idx := strings.Index(lowerC, lowerQ)
+	if idx < 0 {
+		runes := []rune(content)
+		if len(runes) > 120 {
+			return string(runes[:120]) + "…"
+		}
+		return content
+	}
+	start := idx - 60
+	if start < 0 {
+		start = 0
+	}
+	end := idx + len(q) + 80
+	if end > len(content) {
+		end = len(content)
+	}
+	for start > 0 && !utf8.RuneStart(content[start]) {
+		start--
+	}
+	for end < len(content) && !utf8.RuneStart(content[end]) {
+		end++
+	}
+	return strings.TrimSpace(content[start:end])
+}
+
+func (m *Manager) Get(idOrPath string) (*Document, error) {
+	return m.GetFor("", idOrPath)
+}
+
+func (m *Manager) GetFor(ownerID, idOrPath string) (*Document, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.getLocked(ownerID, idOrPath)
+}
+
+func (m *Manager) getLocked(ownerID, idOrPath string) (*Document, error) {
+	var d Document
+	var tagsRaw string
+	err := m.store.DB.QueryRow(`
+		SELECT id, book_id, path, title, content, tags_json, word_count, updated_by, created_at, updated_at
+		FROM documents
+		WHERE owner_id = ? AND (id = ? OR path = ?)
+		LIMIT 1
+	`, ownerID, idOrPath, strings.TrimLeft(strings.ReplaceAll(idOrPath, "\\", "/"), "/")).Scan(
+		&d.ID, &d.BookID, &d.Path, &d.Title, &d.Content, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.CreatedAt, &d.UpdatedAt,
+	)
+	if err == sql.ErrNoRows {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	_ = json.Unmarshal([]byte(tagsRaw), &d.Tags)
+	if d.Tags == nil {
+		d.Tags = []string{}
+	}
+	return &d, nil
+}
+
+func (m *Manager) Create(bookID, path, title, content string, tags []string, author string) (*Document, error) {
+	return m.CreateFor("", bookID, path, title, content, tags, author)
+}
+
+func (m *Manager) CreateFor(ownerID, bookID, path, title, content string, tags []string, author string) (*Document, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.createLocked(ownerID, bookID, path, title, content, tags, author)
+}
+
+func (m *Manager) createLocked(ownerID, bookID, path, title, content string, tags []string, author string) (*Document, error) {
+	if bookID != "" {
+		if b, err := m.getBookLocked(ownerID, bookID); err == nil {
+			bookID = b.ID
+			if !strings.Contains(path, "/") && !strings.HasPrefix(path, b.Slug+"/") {
+				path = b.Slug + "/" + path
+			}
+		} else {
+			bookID = ""
+		}
+	}
+
+	cleanPath := m.sanitizePath(path)
+	if existing, err := m.getLocked(ownerID, cleanPath); err == nil && existing != nil {
+		ext := filepath.Ext(cleanPath)
+		stem := strings.TrimSuffix(cleanPath, ext)
+		cleanPath = fmt.Sprintf("%s-%s%s", stem, uuid.NewString()[:4], ext)
+	}
+
+	if strings.TrimSpace(title) == "" {
+		title = inferTitle(cleanPath, content)
+	}
+	// Check 64MB cloud quota for non-empty owner
+	if err := m.checkQuota(ownerID, int64(len(content)+len(title)+len(cleanPath)+len(content))); err != nil {
+		return nil, err
+	}
+
+	if len(tags) == 0 {
+		tags = extractTags(content)
+	}
+	if tags == nil {
+		tags = []string{}
+	}
+	tagsBytes, _ := json.Marshal(tags)
+	wc := utf8.RuneCountInString(content)
+	now := time.Now().UTC().Format(time.RFC3339)
+	id := uuid.NewString()
+
+	tx, err := m.store.DB.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.Exec(`
+		INSERT INTO documents (id, owner_id, book_id, path, title, content, tags_json, word_count, updated_by, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, id, ownerID, bookID, cleanPath, title, content, string(tagsBytes), wc, author, now, now); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(`INSERT INTO docs_fts (id, path, title, content) VALUES (?, ?, ?, ?)`, id, cleanPath, title, content); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(`
+		INSERT INTO document_versions (id, doc_id, content, author, summary, created_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+	`, uuid.NewString(), id, content, author, "创建文档", now); err != nil {
+		return nil, err
+	}
+
+	if err := m.writeVaultFile(ownerID, cleanPath, content); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+
+	doc := &Document{
+		ID:        id,
+		BookID:    bookID,
+		Path:      cleanPath,
+		Title:     title,
+		Content:   content,
+		Tags:      tags,
+		WordCount: wc,
+		UpdatedBy: author,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	m.emit("kb_updated", map[string]any{"action": "create", "doc": doc, "owner_id": ownerID})
+	return doc, nil
+}
+
+func (m *Manager) Update(idOrPath, bookID, newPath, title, content string, tags []string, author, summary string) (*Document, error) {
+	return m.UpdateFor("", idOrPath, bookID, newPath, title, content, tags, author, summary)
+}
+
+func (m *Manager) UpdateFor(ownerID, idOrPath, bookID, newPath, title, content string, tags []string, author, summary string) (*Document, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.updateLocked(ownerID, idOrPath, bookID, newPath, title, content, tags, author, summary)
+}
+
+func (m *Manager) updateLocked(ownerID, idOrPath, bookID, newPath, title, content string, tags []string, author, summary string) (*Document, error) {
+	oldDoc, err := m.getLocked(ownerID, idOrPath)
+	if err != nil {
+		return nil, err
+	}
+
+	targetBookID := oldDoc.BookID
+	if bookID != "__KEEP__" {
+		targetBookID = bookID
+	}
+
+	targetPath := oldDoc.Path
+	if strings.TrimSpace(newPath) != "" {
+		targetPath = m.sanitizePath(newPath)
+	}
+	if strings.TrimSpace(title) == "" {
+		title = inferTitle(targetPath, content)
+	}
+
+	// Count new version + content delta against cloud user's 64MB quota
+	delta := int64(len(content)) + int64(len(content)-len(oldDoc.Content))
+	if delta > 0 {
+		if err := m.checkQuota(ownerID, delta); err != nil {
+			return nil, err
+		}
+	}
+
+	if tags == nil {
+		tags = extractTags(content)
+		if len(tags) == 0 {
+			tags = oldDoc.Tags
+		}
+	}
+	if tags == nil {
+		tags = []string{}
+	}
+	tagsBytes, _ := json.Marshal(tags)
+	wc := utf8.RuneCountInString(content)
+	now := time.Now().UTC().Format(time.RFC3339)
+	if summary == "" {
+		summary = "更新文档"
+	}
+
+	tx, err := m.store.DB.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.Exec(`
+		UPDATE documents SET book_id = ?, path = ?, title = ?, content = ?, tags_json = ?, word_count = ?, updated_by = ?, updated_at = ?
+		WHERE id = ? AND owner_id = ?
+	`, targetBookID, targetPath, title, content, string(tagsBytes), wc, author, now, oldDoc.ID, ownerID); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(`DELETE FROM docs_fts WHERE id = ?`, oldDoc.ID); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(`INSERT INTO docs_fts (id, path, title, content) VALUES (?, ?, ?, ?)`, oldDoc.ID, targetPath, title, content); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(`
+		INSERT INTO document_versions (id, doc_id, content, author, summary, created_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+	`, uuid.NewString(), oldDoc.ID, content, author, summary, now); err != nil {
+		return nil, err
+	}
+
+	if targetPath != oldDoc.Path {
+		m.removeVaultFile(ownerID, oldDoc.Path)
+	}
+	if err := m.writeVaultFile(ownerID, targetPath, content); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+
+	doc := &Document{
+		ID:        oldDoc.ID,
+		BookID:    targetBookID,
+		Path:      targetPath,
+		Title:     title,
+		Content:   content,
+		Tags:      tags,
+		WordCount: wc,
+		UpdatedBy: author,
+		CreatedAt: oldDoc.CreatedAt,
+		UpdatedAt: now,
+	}
+	m.emit("kb_updated", map[string]any{"action": "update", "doc": doc, "owner_id": ownerID})
+	return doc, nil
+}
+
+func (m *Manager) Delete(idOrPath string) error {
+	return m.DeleteFor("", idOrPath)
+}
+
+func (m *Manager) DeleteFor(ownerID, idOrPath string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.deleteLocked(ownerID, idOrPath)
+}
+
+func (m *Manager) deleteLocked(ownerID, idOrPath string) error {
+	doc, err := m.getLocked(ownerID, idOrPath)
+	if err != nil {
+		return err
+	}
+
+	tx, err := m.store.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.Exec(`DELETE FROM docs_fts WHERE id = ?`, doc.ID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM documents WHERE id = ? AND owner_id = ?`, doc.ID, ownerID); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	m.removeVaultFile(ownerID, doc.Path)
+	m.emit("kb_updated", map[string]any{"action": "delete", "doc_id": doc.ID, "path": doc.Path, "owner_id": ownerID})
+	return nil
+}
+
+func (m *Manager) ListVersions(docID string) ([]DocVersion, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	rows, err := m.store.DB.Query(`
+		SELECT id, doc_id, content, author, summary, created_at
+		FROM document_versions
+		WHERE doc_id = ?
+		ORDER BY created_at DESC
+		LIMIT 30
+	`, docID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var list []DocVersion
+	for rows.Next() {
+		var v DocVersion
+		if err := rows.Scan(&v.ID, &v.DocID, &v.Content, &v.Author, &v.Summary, &v.CreatedAt); err != nil {
+			return nil, err
+		}
+		list = append(list, v)
+	}
+	if list == nil {
+		list = []DocVersion{}
+	}
+	return list, nil
+}
+
+// CreateProposal queues an AI-initiated Knowledge Base or Book mutation for explicit user approval.
+func (m *Manager) CreateProposal(sessionID, messageID, action, idOrPath, title, reason, newContent string) (*Proposal, error) {
+	return m.CreateProposalFor("", sessionID, messageID, action, idOrPath, title, reason, newContent)
+}
+
+func (m *Manager) CreateProposalFor(ownerID, sessionID, messageID, action, idOrPath, title, reason, newContent string) (*Proposal, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	var docID, oldContent, resolvedPath, resolvedTitle string
+	switch action {
+	case "create":
+		// idOrPath may carry JSON {"book_id":"...","path":"..."} or plain path
+		if strings.HasPrefix(strings.TrimSpace(idOrPath), "{") {
+			var meta struct {
+				BookID string `json:"book_id"`
+				Path   string `json:"path"`
+			}
+			if json.Unmarshal([]byte(idOrPath), &meta) == nil {
+				docID = meta.BookID
+				resolvedPath = m.sanitizePath(meta.Path)
+			}
+		}
+		if resolvedPath == "" {
+			resolvedPath = m.sanitizePath(idOrPath)
+		}
+		resolvedTitle = strings.TrimSpace(title)
+		if resolvedTitle == "" {
+			resolvedTitle = inferTitle(resolvedPath, newContent)
+		}
+	case "update", "delete":
+		doc, err := m.getLocked(ownerID, idOrPath)
+		if err != nil {
+			return nil, err
+		}
+		docID = doc.ID
+		resolvedPath = doc.Path
+		resolvedTitle = doc.Title
+		if strings.TrimSpace(title) != "" {
+			resolvedTitle = title
+		}
+		oldContent = doc.Content
+		if action == "delete" {
+			newContent = ""
+		}
+	case "book_create":
+		var bp BookProposalPayload
+		if err := json.Unmarshal([]byte(newContent), &bp); err != nil {
+			return nil, err
+		}
+		resolvedTitle = bp.Title
+		resolvedPath = "书籍/" + m.sanitizeSlug(bp.Title)
+		pretty, _ := json.MarshalIndent(bp, "", "  ")
+		newContent = string(pretty)
+	case "book_update", "book_delete":
+		b, err := m.getBookLocked(ownerID, idOrPath)
+		if err != nil {
+			return nil, err
+		}
+		docID = b.ID
+		resolvedPath = "书籍/" + b.Slug
+		resolvedTitle = b.Title
+		oldBytes, _ := json.MarshalIndent(b, "", "  ")
+		oldContent = string(oldBytes)
+		if action == "book_delete" {
+			newContent = ""
+		} else {
+			var bp BookProposalPayload
+			if err := json.Unmarshal([]byte(newContent), &bp); err == nil {
+				if bp.Title != "" {
+					resolvedTitle = bp.Title
+				}
+				pretty, _ := json.MarshalIndent(bp, "", "  ")
+				newContent = string(pretty)
+			}
+		}
+	default:
+		return nil, fmt.Errorf("invalid proposal action: %s", action)
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339)
+	p := &Proposal{
+		ID:          uuid.NewString(),
+		SessionID:   sessionID,
+		MessageID:   messageID,
+		Action:      action,
+		DocID:       docID,
+		Path:        resolvedPath,
+		Title:       resolvedTitle,
+		Reason:      reason,
+		OldContent:  oldContent,
+		NewContent:  newContent,
+		DiffPreview: buildLineDiff(oldContent, newContent),
+		Status:      "pending",
+		CreatedAt:   now,
+	}
+
+	_, err := m.store.DB.Exec(`
+		INSERT INTO kb_proposals (id, owner_id, session_id, message_id, action, doc_id, path, title, reason, old_content, new_content, status, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, p.ID, ownerID, p.SessionID, p.MessageID, p.Action, p.DocID, p.Path, p.Title, p.Reason, p.OldContent, p.NewContent, p.Status, p.CreatedAt)
+	if err != nil {
+		return nil, err
+	}
+
+	m.emit("proposal_created", p)
+	return p, nil
+}
+
+func (m *Manager) ListProposals(status string) ([]Proposal, error) {
+	return m.ListProposalsFor("", status)
+}
+
+func (m *Manager) ListProposalsFor(ownerID, status string) ([]Proposal, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	var rows *sql.Rows
+	var err error
+	if status != "" && status != "all" {
+		rows, err = m.store.DB.Query(`
+			SELECT id, session_id, message_id, action, doc_id, path, title, reason, old_content, new_content, status, reviewer_note, created_at, COALESCE(resolved_at, '')
+			FROM kb_proposals
+			WHERE owner_id = ? AND status = ?
+			ORDER BY created_at DESC
+			LIMIT 100
+		`, ownerID, status)
+	} else {
+		rows, err = m.store.DB.Query(`
+			SELECT id, session_id, message_id, action, doc_id, path, title, reason, old_content, new_content, status, reviewer_note, created_at, COALESCE(resolved_at, '')
+			FROM kb_proposals
+			WHERE owner_id = ?
+			ORDER BY CASE WHEN status='pending' THEN 0 ELSE 1 END, created_at DESC
+			LIMIT 100
+		`, ownerID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []Proposal
+	for rows.Next() {
+		var p Proposal
+		if err := rows.Scan(&p.ID, &p.SessionID, &p.MessageID, &p.Action, &p.DocID, &p.Path, &p.Title, &p.Reason, &p.OldContent, &p.NewContent, &p.Status, &p.ReviewerNote, &p.CreatedAt, &p.ResolvedAt); err != nil {
+			return nil, err
+		}
+		p.DiffPreview = buildLineDiff(p.OldContent, p.NewContent)
+		out = append(out, p)
+	}
+	if out == nil {
+		out = []Proposal{}
+	}
+	return out, nil
+}
+
+func (m *Manager) ApproveProposal(id string, editedContent *string, note string) (*Proposal, *Document, error) {
+	return m.ApproveProposalFor("", id, editedContent, note)
+}
+
+func (m *Manager) ApproveProposalFor(ownerID, id string, editedContent *string, note string) (*Proposal, *Document, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	p, err := m.getProposalLocked(ownerID, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	if p.Status != "pending" {
+		return p, nil, fmt.Errorf("proposal already %s", p.Status)
+	}
+
+	finalContent := p.NewContent
+	if editedContent != nil {
+		finalContent = *editedContent
+		p.NewContent = finalContent
+	}
+
+	var doc *Document
+	switch p.Action {
+	case "create":
+		doc, err = m.createLocked(ownerID, p.DocID, p.Path, p.Title, finalContent, nil, "assistant(approved)")
+	case "update":
+		target := p.DocID
+		if target == "" {
+			target = p.Path
+		}
+		doc, err = m.updateLocked(ownerID, target, "__KEEP__", p.Path, p.Title, finalContent, nil, "assistant(approved)", "AI 提案获批: "+p.Reason)
+	case "delete":
+		target := p.DocID
+		if target == "" {
+			target = p.Path
+		}
+		err = m.deleteLocked(ownerID, target)
+	case "book_create":
+		var bp BookProposalPayload
+		if jErr := json.Unmarshal([]byte(finalContent), &bp); jErr != nil {
+			err = jErr
+		} else {
+			var b *Book
+			b, err = m.createBookLocked(ownerID, bp.Title, bp.Author, bp.Cover, bp.Description, bp.Tags)
+			if b != nil {
+				p.DocID = b.ID
+			}
+		}
+	case "book_update":
+		var bp BookProposalPayload
+		if jErr := json.Unmarshal([]byte(finalContent), &bp); jErr != nil {
+			err = jErr
+		} else {
+			_, err = m.updateBookLocked(ownerID, p.DocID, bp.Title, bp.Author, bp.Cover, bp.Description, bp.Tags)
+		}
+	case "book_delete":
+		err = m.deleteBookLocked(ownerID, p.DocID, false)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339)
+	p.Status = "approved"
+	p.ReviewerNote = note
+	p.ResolvedAt = now
+	if doc != nil {
+		p.DocID = doc.ID
+	}
+
+	_, err = m.store.DB.Exec(`
+		UPDATE kb_proposals SET status = 'approved', new_content = ?, doc_id = ?, reviewer_note = ?, resolved_at = ?
+		WHERE id = ? AND owner_id = ?
+	`, p.NewContent, p.DocID, p.ReviewerNote, now, p.ID, ownerID)
+	if err != nil {
+		return nil, doc, err
+	}
+	p.DiffPreview = buildLineDiff(p.OldContent, p.NewContent)
+	m.emit("proposal_resolved", p)
+	return p, doc, nil
+}
+
+func (m *Manager) RejectProposal(id, note string) (*Proposal, error) {
+	return m.RejectProposalFor("", id, note)
+}
+
+func (m *Manager) RejectProposalFor(ownerID, id, note string) (*Proposal, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	p, err := m.getProposalLocked(ownerID, id)
+	if err != nil {
+		return nil, err
+	}
+	if p.Status != "pending" {
+		return p, fmt.Errorf("proposal already %s", p.Status)
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339)
+	p.Status = "rejected"
+	p.ReviewerNote = note
+	p.ResolvedAt = now
+
+	_, err = m.store.DB.Exec(`
+		UPDATE kb_proposals SET status = 'rejected', reviewer_note = ?, resolved_at = ?
+		WHERE id = ? AND owner_id = ?
+	`, note, now, id, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	m.emit("proposal_resolved", p)
+	return p, nil
+}
+
+func (m *Manager) getProposalLocked(ownerID, id string) (*Proposal, error) {
+	var p Proposal
+	err := m.store.DB.QueryRow(`
+		SELECT id, session_id, message_id, action, doc_id, path, title, reason, old_content, new_content, status, reviewer_note, created_at, COALESCE(resolved_at, '')
+		FROM kb_proposals WHERE id = ? AND owner_id = ?
+	`, id, ownerID).Scan(&p.ID, &p.SessionID, &p.MessageID, &p.Action, &p.DocID, &p.Path, &p.Title, &p.Reason, &p.OldContent, &p.NewContent, &p.Status, &p.ReviewerNote, &p.CreatedAt, &p.ResolvedAt)
+	if err == sql.ErrNoRows {
+		return nil, errors.New("proposal not found")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+func (m *Manager) emit(evt string, payload any) {
+	if m.onEvt != nil {
+		m.onEvt(evt, payload)
+	}
+}
+
+func buildLineDiff(oldText, newText string) string {
+	oldLines := strings.Split(strings.ReplaceAll(oldText, "\r\n", "\n"), "\n")
+	newLines := strings.Split(strings.ReplaceAll(newText, "\r\n", "\n"), "\n")
+	if oldText == "" {
+		var b strings.Builder
+		for _, l := range newLines {
+			b.WriteString("+ ")
+			b.WriteString(l)
+			b.WriteByte('\n')
+		}
+		return strings.TrimRight(b.String(), "\n")
+	}
+	if newText == "" {
+		var b strings.Builder
+		for _, l := range oldLines {
+			b.WriteString("- ")
+			b.WriteString(l)
+			b.WriteByte('\n')
+		}
+		return strings.TrimRight(b.String(), "\n")
+	}
+
+	n, m := len(oldLines), len(newLines)
+	if n*m > 250000 {
+		return fmt.Sprintf("--- old (%d lines)\n+++ new (%d lines)", n, m)
+	}
+	dp := make([][]int, n+1)
+	for i := range dp {
+		dp[i] = make([]int, m+1)
+	}
+	for i := n - 1; i >= 0; i-- {
+		for j := m - 1; j >= 0; j-- {
+			if oldLines[i] == newLines[j] {
+				dp[i][j] = dp[i+1][j+1] + 1
+			} else if dp[i+1][j] >= dp[i][j+1] {
+				dp[i][j] = dp[i+1][j]
+			} else {
+				dp[i][j] = dp[i][j+1]
+			}
+		}
+	}
+
+	var b strings.Builder
+	i, j := 0, 0
+	for i < n && j < m {
+		if oldLines[i] == newLines[j] {
+			b.WriteString("  ")
+			b.WriteString(oldLines[i])
+			b.WriteByte('\n')
+			i++
+			j++
+		} else if dp[i+1][j] >= dp[i][j+1] {
+			b.WriteString("- ")
+			b.WriteString(oldLines[i])
+			b.WriteByte('\n')
+			i++
+		} else {
+			b.WriteString("+ ")
+			b.WriteString(newLines[j])
+			b.WriteByte('\n')
+			j++
+		}
+	}
+	for ; i < n; i++ {
+		b.WriteString("- ")
+		b.WriteString(oldLines[i])
+		b.WriteByte('\n')
+	}
+	for ; j < m; j++ {
+		b.WriteString("+ ")
+		b.WriteString(newLines[j])
+		b.WriteByte('\n')
+	}
+	return strings.TrimRight(b.String(), "\n")
+}

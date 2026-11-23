@@ -1,0 +1,108 @@
+"""
+Local Python Worker Daemon & CLI for 知明 Logos.
+Runs on 127.0.0.1:<port> as a multi-threaded HTTP microservice managed by the Go backend,
+keeping Pix2Text / RapidOCR / RapidLaTeXOCR ONNX models warm in memory for high concurrency.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from diagram_worker import render_mathplot_py, render_schemdraw
+from doc_converter import convert_document
+
+
+class WorkerHandler(BaseHTTPRequestHandler):
+    def log_message(self, format: str, *args):
+        # Quiet concise logs
+        sys.stderr.write(f"[logos-worker] {format % args}\n")
+
+    def _send_json(self, code: int, payload: dict):
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _read_json(self) -> dict:
+        length = int(self.headers.get("Content-Length", "0"))
+        raw = self.rfile.read(length) if length > 0 else b"{}"
+        return json.loads(raw.decode("utf-8"))
+
+    def do_GET(self):
+        if self.path == "/health":
+            self._send_json(200, {"status": "ok", "service": "logos-python-worker"})
+            return
+        self._send_json(404, {"error": "not found"})
+
+    def do_POST(self):
+        try:
+            data = self._read_json()
+            if self.path == "/convert":
+                file_path = data.get("file_path", "")
+                mode = data.get("mode", "auto")
+                max_pages = int(data.get("max_pages", 30))
+                res = convert_document(file_path, mode=mode, max_pages=max_pages)
+                self._send_json(200, {"ok": True, **res})
+                return
+
+            if self.path == "/diagram":
+                engine = data.get("engine", "schemdraw")
+                code = data.get("code", "")
+                theme = data.get("theme", "light")
+                if engine == "schemdraw":
+                    svg = render_schemdraw(code, theme=theme)
+                elif engine in ("mathplot_py", "sympy", "matplotlib"):
+                    svg = render_mathplot_py(code, theme=theme)
+                else:
+                    raise ValueError(f"Unsupported python diagram engine: {engine}")
+                self._send_json(200, {"ok": True, "svg": svg, "engine": engine})
+                return
+
+            self._send_json(404, {"error": "unknown endpoint"})
+        except Exception as exc:
+            self._send_json(400, {"ok": False, "error": str(exc)})
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Logos Python Open-Source Worker")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_srv = sub.add_parser("serve", help="Run persistent HTTP worker")
+    p_srv.add_argument("--host", default="127.0.0.1")
+    p_srv.add_argument("--port", type=int, default=8781)
+
+    p_conv = sub.add_parser("convert", help="Convert document once")
+    p_conv.add_argument("--file", required=True)
+    p_conv.add_argument("--mode", default="auto")
+    p_conv.add_argument("--max-pages", type=int, default=30)
+
+    p_diag = sub.add_parser("diagram", help="Render diagram once")
+    p_diag.add_argument("--engine", required=True)
+    p_diag.add_argument("--code-file", required=True)
+    p_diag.add_argument("--theme", default="light")
+
+    args = parser.parse_args()
+    if args.cmd == "serve":
+        srv = ThreadingHTTPServer((args.host, args.port), WorkerHandler)
+        sys.stderr.write(f"[logos-worker] listening on http://{args.host}:{args.port}\n")
+        srv.serve_forever()
+    elif args.cmd == "convert":
+        res = convert_document(args.file, mode=args.mode, max_pages=args.max_pages)
+        print(json.dumps({"ok": True, **res}, ensure_ascii=False))
+    elif args.cmd == "diagram":
+        code = Path(args.code_file).read_text(encoding="utf-8")
+        if args.engine == "schemdraw":
+            svg = render_schemdraw(code, theme=args.theme)
+        else:
+            svg = render_mathplot_py(code, theme=args.theme)
+        print(json.dumps({"ok": True, "svg": svg}, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

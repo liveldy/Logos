@@ -1,0 +1,195 @@
+package tools
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/google/uuid"
+	"oss.terrastruct.com/d2/d2graph"
+	"oss.terrastruct.com/d2/d2layouts/d2dagrelayout"
+	"oss.terrastruct.com/d2/d2lib"
+	"oss.terrastruct.com/d2/d2renderers/d2svg"
+	"oss.terrastruct.com/d2/d2themes/d2themescatalog"
+	d2log "oss.terrastruct.com/d2/lib/log"
+	"oss.terrastruct.com/d2/lib/textmeasure"
+
+	"logos-server/internal/auth"
+	"logos-server/internal/config"
+)
+
+type DiagramTool struct {
+	cfg    *config.Config
+	worker *PyWorker
+}
+
+func NewDiagramTool(cfg *config.Config, worker *PyWorker) *DiagramTool {
+	return &DiagramTool{cfg: cfg, worker: worker}
+}
+
+func (t *DiagramTool) ID() string   { return "diagram_render" }
+func (t *DiagramTool) Name() string { return "Instant Scientific & Engineering Diagram Engine" }
+func (t *DiagramTool) ZhName() string {
+	return "即时科学图像引擎 (数学/物理/控制/电路/流程图)"
+}
+func (t *DiagramTool) Category() string { return "diagram" }
+func (t *DiagramTool) Description() string {
+	return "无需外部编译，即时生成各类数学、物理、控制工程、电子电路与几何图像（信号流图 sfg、控制方框图 block、力学与机电混合图 mechanics、电路原理图 circuit、几何作图 geometry、3D曲面 plot3d、向量场 vectorfield、D2、Mermaid、MathPlot、WaveDrom、Vega-Lite）。"
+}
+
+func (t *DiagramTool) ParametersSchema() map[string]any {
+	return map[string]any{
+		"type":     "object",
+		"required": []string{"engine", "code"},
+		"properties": map[string]any{
+			"engine": map[string]any{
+				"type": "string",
+				"enum": []string{
+					"sfg", "block", "mechanics", "circuit", "geometry",
+					"plot3d", "vectorfield", "d2",
+					"mermaid", "mathplot", "wavedrom", "vega-lite",
+				},
+				"description": "即时绘图引擎：sfg(控制信号流图), block(控制方框图), mechanics(力学/机电混合图), circuit(RLC/运放电路图), geometry(几何作图/向量), plot3d(3D曲面), vectorfield(电磁/速度向量场), d2(架构/流程图), mermaid(流程图/时序/状态机), mathplot(2D交互函数图像), wavedrom(数字时序), vega-lite(统计图表)",
+			},
+			"code": map[string]any{
+				"type":        "string",
+				"description": "绘图标记源码（DSL / JSON / Mermaid / D2）",
+			},
+			"title": map[string]any{
+				"type":        "string",
+				"description": "图像标题",
+			},
+			"theme": map[string]any{
+				"type":        "string",
+				"enum":        []string{"light", "dark"},
+				"default":     "light",
+				"description": "配色主题（light / dark）",
+			},
+		},
+	}
+}
+
+type diagramParams struct {
+	Engine string `json:"engine"`
+	Code   string `json:"code"`
+	Title  string `json:"title"`
+	Theme  string `json:"theme"`
+}
+
+func (t *DiagramTool) Execute(ctx context.Context, caller string, raw json.RawMessage) (*Result, error) {
+	var p diagramParams
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return nil, fmt.Errorf("invalid diagram params: %w", err)
+	}
+	engine := strings.ToLower(strings.TrimSpace(p.Engine))
+	code := strings.TrimSpace(p.Code)
+	if engine == "" || code == "" {
+		return nil, fmt.Errorf("engine 与 code 不能为空")
+	}
+	if p.Theme == "" {
+		p.Theme = "light"
+	}
+
+	var svg string
+	var err error
+	var clientRendered bool
+
+	switch engine {
+	case "sfg", "block", "mechanics", "circuit", "geometry", "plot3d", "vectorfield", "mathplot_py":
+		svg, err = RenderEngineeringSVG(engine, code, p.Theme)
+	case "d2":
+		svg, err = t.renderD2(ctx, code, p.Theme)
+	case "mermaid", "mathplot", "wavedrom", "vega-lite":
+		clientRendered = true
+		if engine == "wavedrom" || engine == "vega-lite" {
+			var dummy any
+			if jErr := json.Unmarshal([]byte(code), &dummy); jErr != nil {
+				return nil, fmt.Errorf("%s 需要合法的 JSON 语法: %w", engine, jErr)
+			}
+		}
+	default:
+		return nil, fmt.Errorf("不支持或已移除的外部编译引擎: %s（请改用 sfg / block / mechanics / circuit / geometry / plot3d / vectorfield / mathplot / d2 / mermaid / wavedrom）", engine)
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	ownerID := auth.UserIDFromContext(ctx)
+	_, _, artDir := t.cfg.UserDirs(ownerID)
+
+	var artifacts []Artifact
+	var artifactURL string
+	if svg != "" {
+		fileID := uuid.NewString()[:12] + ".svg"
+		outPath := filepath.Join(artDir, fileID)
+		if wErr := os.WriteFile(outPath, []byte(svg), 0o644); wErr == nil {
+			if ownerID != "" {
+				artifactURL = "/artifacts/" + ownerID + "/" + fileID
+			} else {
+				artifactURL = "/artifacts/" + fileID
+			}
+		}
+		artifacts = append(artifacts, Artifact{
+			Type:     "svg",
+			Title:    p.Title,
+			URL:      artifactURL,
+			MimeType: "image/svg+xml",
+			Content:  svg,
+		})
+	}
+
+	snippet := fmt.Sprintf("```%s\n%s\n```", engine, code)
+	return &Result{
+		OK:              true,
+		Summary:         fmt.Sprintf("已通过 %s 引擎即时生成矢量图形", engine),
+		MarkdownSnippet: snippet,
+		Artifacts:       artifacts,
+		Data: map[string]any{
+			"engine":          engine,
+			"svg":             svg,
+			"artifact_url":    artifactURL,
+			"client_rendered": clientRendered,
+			"code":            code,
+		},
+	}, nil
+}
+
+func (t *DiagramTool) renderD2(ctx context.Context, code, theme string) (string, error) {
+	ctx = d2log.With(ctx, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ruler, err := textmeasure.NewRuler()
+	if err != nil {
+		return "", err
+	}
+	themeID := d2themescatalog.NeutralDefault.ID
+	if theme == "dark" {
+		themeID = d2themescatalog.DarkMauve.ID
+	}
+	pad := int64(24)
+	compileOpts := &d2lib.CompileOptions{
+		Ruler: ruler,
+		LayoutResolver: func(engine string) (d2graph.LayoutGraph, error) {
+			return func(c context.Context, g *d2graph.Graph) error {
+				return d2dagrelayout.Layout(c, g, nil)
+			}, nil
+		},
+	}
+	renderOpts := &d2svg.RenderOpts{
+		ThemeID: &themeID,
+		Pad:     &pad,
+	}
+	diagram, _, err := d2lib.Compile(ctx, code, compileOpts, renderOpts)
+	if err != nil {
+		return "", fmt.Errorf("D2 语法错误: %w", err)
+	}
+	svgBytes, err := d2svg.Render(diagram, renderOpts)
+	if err != nil {
+		return "", fmt.Errorf("D2 SVG 渲染错误: %w", err)
+	}
+	return string(svgBytes), nil
+}

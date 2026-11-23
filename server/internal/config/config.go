@@ -1,0 +1,426 @@
+package config
+
+import (
+	"encoding/json"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+)
+
+// PermissionPolicy controls how AI assistant knowledge-base mutations are gated.
+type PermissionPolicy string
+
+const (
+	// PolicyAskAlways requires explicit user approval for every create, update, and delete.
+	PolicyAskAlways PermissionPolicy = "ask_always"
+	// PolicyAskModify requires user approval for update/delete, allowing new docs with notice.
+	PolicyAskModify PermissionPolicy = "ask_modify"
+	// PolicySessionAuto lets the user explicitly trust a specific session.
+	PolicySessionAuto PermissionPolicy = "session_auto"
+)
+
+type Config struct {
+	mu sync.RWMutex
+
+	Host           string `json:"host"`
+	Port           int    `json:"port"`
+	DataDir        string `json:"data_dir"`
+	VaultDir       string `json:"vault_dir"`
+	UploadsDir     string `json:"uploads_dir"`
+	ArtifactsDir   string `json:"artifacts_dir"`
+	WorkerPort     int    `json:"worker_port"`
+	PythonExe      string `json:"python_exe"`
+	WorkerScript   string `json:"worker_script"`
+	TypstExe       string `json:"typst_exe"`
+	LatexBinDir    string `json:"latex_bin_dir"`
+	SearXNGURL     string `json:"searxng_url"`
+	DefaultPolicy  string `json:"default_policy"`
+	CloudMode      bool   `json:"cloud_mode"`
+	SMTPAddr       string `json:"smtp_addr"`
+	SMTPFrom       string `json:"smtp_from"`
+	DownloadsDir   string `json:"downloads_dir"`
+
+	// LLM configuration (OpenAI-compatible: DeepSeek, OpenAI, Gemini Compat, Ollama, Qwen, etc.)
+	LLMProvider string  `json:"llm_provider"`
+	LLMBaseURL  string  `json:"llm_base_url"`
+	LLMAPIKey   string  `json:"llm_api_key"`
+	LLMModel    string  `json:"llm_model"`
+	Temperature float64 `json:"temperature"`
+
+	// Concurrency limits
+	MaxConcurrentOCR    int `json:"max_concurrent_ocr"`
+	MaxConcurrentSearch int `json:"max_concurrent_search"`
+	MaxConcurrentAI     int `json:"max_concurrent_ai"`
+
+	configFile string
+}
+
+func Load(baseDir string) (*Config, error) {
+	if baseDir == "" {
+		if cwd, err := os.Getwd(); err == nil {
+			baseDir = cwd
+		}
+	}
+
+	dataDir := envOr("LOGOS_DATA_DIR", filepath.Join(baseDir, "data"))
+	cfgFile := filepath.Join(dataDir, "logos.config.json")
+
+	cfg := &Config{
+		Host:                envOr("LOGOS_HOST", "0.0.0.0"),
+		Port:                envInt("LOGOS_PORT", 8780),
+		DataDir:             dataDir,
+		VaultDir:            filepath.Join(dataDir, "vault"),
+		UploadsDir:          filepath.Join(dataDir, "uploads"),
+		ArtifactsDir:        filepath.Join(dataDir, "artifacts"),
+		WorkerPort:          envInt("LOGOS_WORKER_PORT", 8781),
+		SearXNGURL:          envOr("LOGOS_SEARXNG_URL", "http://127.0.0.1:8888"),
+		DefaultPolicy:       string(PolicyAskAlways),
+		CloudMode:           envBool("LOGOS_CLOUD_MODE", false),
+		SMTPAddr:            envOr("LOGOS_SMTP_ADDR", ""),
+		SMTPFrom:            envOr("LOGOS_SMTP_FROM", ""),
+		DownloadsDir:        envOr("LOGOS_DOWNLOADS_DIR", filepath.Join(baseDir, "dist")),
+		LLMProvider:         envOr("LOGOS_LLM_PROVIDER", "deepseek"),
+		LLMBaseURL:          envOr("LOGOS_OPENAI_BASE_URL", "https://api.deepseek.com/v1"),
+		LLMAPIKey:           envOr("LOGOS_OPENAI_API_KEY", ""),
+		LLMModel:            envOr("LOGOS_MODEL", "deepseek-chat"),
+		Temperature:         0.3,
+		MaxConcurrentOCR:    4,
+		MaxConcurrentSearch: 16,
+		MaxConcurrentAI:     16,
+		configFile:          cfgFile,
+	}
+
+	if raw, err := os.ReadFile(cfgFile); err == nil {
+		_ = json.Unmarshal(raw, cfg)
+	}
+
+	// Always ensure directories exist
+	for _, d := range []string{cfg.DataDir, cfg.VaultDir, cfg.UploadsDir, cfg.ArtifactsDir} {
+		_ = os.MkdirAll(d, 0o755)
+	}
+
+	cfg.detectTools(baseDir)
+	_ = cfg.Save()
+	return cfg, nil
+}
+
+func (c *Config) detectTools(baseDir string) {
+	exeDir := ""
+	if exe, err := os.Executable(); err == nil {
+		exeDir = filepath.Dir(exe)
+	}
+
+	roots := []string{baseDir, filepath.Dir(baseDir), exeDir, filepath.Dir(exeDir)}
+
+	if c.PythonExe == "" || !fileExists(c.PythonExe) {
+		for _, r := range roots {
+			if r == "" {
+				continue
+			}
+			for _, rel := range []string{
+				filepath.Join("worker", ".venv", "Scripts", "python.exe"),
+				filepath.Join("worker", ".venv", "bin", "python"),
+			} {
+				cand := filepath.Join(r, rel)
+				if fileExists(cand) {
+					c.PythonExe = cand
+					break
+				}
+			}
+			if c.PythonExe != "" {
+				break
+			}
+		}
+		if c.PythonExe == "" {
+			if p, err := exec.LookPath("python"); err == nil {
+				c.PythonExe = p
+			}
+		}
+	}
+
+	if c.WorkerScript == "" || !fileExists(c.WorkerScript) {
+		for _, r := range roots {
+			if r == "" {
+				continue
+			}
+			cand := filepath.Join(r, "worker", "worker_app.py")
+			if fileExists(cand) {
+				c.WorkerScript = cand
+				break
+			}
+		}
+	}
+
+	if c.TypstExe == "" || !fileExists(c.TypstExe) {
+		for _, r := range roots {
+			if r == "" {
+				continue
+			}
+			cand := filepath.Join(r, "tools", "bin", "typst.exe")
+			if fileExists(cand) {
+				c.TypstExe = cand
+				break
+			}
+		}
+		if c.TypstExe == "" {
+			if p, err := exec.LookPath("typst"); err == nil {
+				c.TypstExe = p
+			}
+		}
+	}
+
+	if c.LatexBinDir == "" || !fileExists(filepath.Join(c.LatexBinDir, "dvisvgm.exe")) {
+		if p, err := exec.LookPath("dvisvgm"); err == nil {
+			c.LatexBinDir = filepath.Dir(p)
+		} else {
+			for _, cand := range []string{
+				`D:\texlive\2025\bin\windows`,
+				`D:\texlive\2024\bin\windows`,
+				`C:\texlive\2025\bin\windows`,
+				`C:\texlive\2024\bin\windows`,
+			} {
+				if fileExists(filepath.Join(cand, "dvisvgm.exe")) {
+					c.LatexBinDir = cand
+					break
+				}
+			}
+		}
+	}
+}
+
+func (c *Config) Save() error {
+	c.mu.RLock()
+	data, err := json.MarshalIndent(c, "", "  ")
+	target := c.configFile
+	c.mu.RUnlock()
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(target, data, 0o600)
+}
+
+type PublicView struct {
+	Host                string   `json:"host"`
+	Port                int      `json:"port"`
+	SearXNGURL          string   `json:"searxng_url"`
+	DefaultPolicy       string   `json:"default_policy"`
+	LLMProvider         string   `json:"llm_provider"`
+	LLMBaseURL          string   `json:"llm_base_url"`
+	LLMAPIKeySet        bool     `json:"llm_api_key_set"`
+	LLMAPIKeyMasked     string   `json:"llm_api_key_masked"`
+	LLMModel            string   `json:"llm_model"`
+	Temperature         float64  `json:"temperature"`
+	HasPythonWorker     bool     `json:"has_python_worker"`
+	HasTypst            bool     `json:"has_typst"`
+	HasLatex            bool     `json:"has_latex"`
+	LANURLs             []string `json:"lan_urls"`
+	MaxConcurrentOCR    int      `json:"max_concurrent_ocr"`
+	MaxConcurrentSearch int      `json:"max_concurrent_search"`
+	MaxConcurrentAI     int      `json:"max_concurrent_ai"`
+	CloudMode           bool     `json:"cloud_mode"`
+	SMTPConfigured      bool     `json:"smtp_configured"`
+}
+
+func (c *Config) Public() PublicView {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	masked := ""
+	if len(c.LLMAPIKey) > 8 {
+		masked = c.LLMAPIKey[:4] + "****" + c.LLMAPIKey[len(c.LLMAPIKey)-4:]
+	} else if c.LLMAPIKey != "" {
+		masked = "****"
+	}
+	return PublicView{
+		Host:                c.Host,
+		Port:                c.Port,
+		SearXNGURL:          c.SearXNGURL,
+		DefaultPolicy:       c.DefaultPolicy,
+		LLMProvider:         c.LLMProvider,
+		LLMBaseURL:          c.LLMBaseURL,
+		LLMAPIKeySet:        c.LLMAPIKey != "",
+		LLMAPIKeyMasked:     masked,
+		LLMModel:            c.LLMModel,
+		Temperature:         c.Temperature,
+		HasPythonWorker:     fileExists(c.PythonExe) && fileExists(c.WorkerScript),
+		HasTypst:            false,
+		HasLatex:            false,
+		LANURLs:             LocalLANURLs(c.Port),
+		MaxConcurrentOCR:    c.MaxConcurrentOCR,
+		MaxConcurrentSearch: c.MaxConcurrentSearch,
+		MaxConcurrentAI:     c.MaxConcurrentAI,
+		CloudMode:           c.CloudMode,
+		SMTPConfigured:      c.SMTPAddr != "",
+	}
+}
+
+type UpdatePayload struct {
+	SearXNGURL    *string  `json:"searxng_url"`
+	DefaultPolicy *string  `json:"default_policy"`
+	LLMProvider   *string  `json:"llm_provider"`
+	LLMBaseURL    *string  `json:"llm_base_url"`
+	LLMAPIKey     *string  `json:"llm_api_key"`
+	LLMModel      *string  `json:"llm_model"`
+	Temperature   *float64 `json:"temperature"`
+}
+
+func (c *Config) Update(u UpdatePayload) error {
+	c.mu.Lock()
+	if u.SearXNGURL != nil {
+		c.SearXNGURL = strings.TrimRight(strings.TrimSpace(*u.SearXNGURL), "/")
+	}
+	if u.DefaultPolicy != nil {
+		c.DefaultPolicy = *u.DefaultPolicy
+	}
+	if u.LLMProvider != nil {
+		c.LLMProvider = strings.TrimSpace(*u.LLMProvider)
+	}
+	if u.LLMBaseURL != nil {
+		c.LLMBaseURL = strings.TrimRight(strings.TrimSpace(*u.LLMBaseURL), "/")
+	}
+	if u.LLMAPIKey != nil && !strings.Contains(*u.LLMAPIKey, "****") {
+		c.LLMAPIKey = strings.TrimSpace(*u.LLMAPIKey)
+	}
+	if u.LLMModel != nil {
+		c.LLMModel = strings.TrimSpace(*u.LLMModel)
+	}
+	if u.Temperature != nil {
+		c.Temperature = *u.Temperature
+	}
+	c.mu.Unlock()
+	return c.Save()
+}
+
+func (c *Config) Snapshot() Config {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return Config{
+		Host:                c.Host,
+		Port:                c.Port,
+		DataDir:             c.DataDir,
+		VaultDir:            c.VaultDir,
+		UploadsDir:          c.UploadsDir,
+		ArtifactsDir:        c.ArtifactsDir,
+		WorkerPort:          c.WorkerPort,
+		PythonExe:           c.PythonExe,
+		WorkerScript:        c.WorkerScript,
+		TypstExe:            c.TypstExe,
+		LatexBinDir:         c.LatexBinDir,
+		SearXNGURL:          c.SearXNGURL,
+		DefaultPolicy:       c.DefaultPolicy,
+		LLMProvider:         c.LLMProvider,
+		LLMBaseURL:          c.LLMBaseURL,
+		LLMAPIKey:           c.LLMAPIKey,
+		LLMModel:            c.LLMModel,
+		Temperature:         c.Temperature,
+		MaxConcurrentOCR:    c.MaxConcurrentOCR,
+		MaxConcurrentSearch: c.MaxConcurrentSearch,
+		MaxConcurrentAI:     c.MaxConcurrentAI,
+		CloudMode:           c.CloudMode,
+		SMTPAddr:            c.SMTPAddr,
+		SMTPFrom:            c.SMTPFrom,
+		DownloadsDir:        c.DownloadsDir,
+	}
+}
+
+// UserDirs returns per-user Vault/Uploads/Artifacts directories when ownerID is non-empty.
+func (c *Config) UserDirs(ownerID string) (vaultDir, uploadsDir, artifactsDir string) {
+	snap := c.Snapshot()
+	if strings.TrimSpace(ownerID) == "" {
+		return snap.VaultDir, snap.UploadsDir, snap.ArtifactsDir
+	}
+	base := filepath.Join(snap.DataDir, "users", ownerID)
+	vaultDir = filepath.Join(base, "vault")
+	uploadsDir = filepath.Join(base, "uploads")
+	artifactsDir = filepath.Join(base, "artifacts")
+	for _, d := range []string{vaultDir, uploadsDir, artifactsDir} {
+		_ = os.MkdirAll(d, 0o755)
+	}
+	return vaultDir, uploadsDir, artifactsDir
+}
+
+func LocalLANURLs(port int) []string {
+	var urls []string
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return urls
+	}
+	for _, iface := range ifaces {
+		if (iface.Flags&net.FlagUp) == 0 || (iface.Flags&net.FlagLoopback) != 0 {
+			continue
+		}
+		addrs, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, addr := range addrs {
+			ipNet, ok := addr.(*net.IPNet)
+			if !ok {
+				continue
+			}
+			ip4 := ipNet.IP.To4()
+			if ip4 == nil || ip4.IsLoopback() || ip4.IsLinkLocalUnicast() {
+				continue
+			}
+			urls = append(urls, "http://"+ip4.String()+":"+itoa(port))
+		}
+	}
+	return urls
+}
+
+func fileExists(p string) bool {
+	if p == "" {
+		return false
+	}
+	st, err := os.Stat(p)
+	return err == nil && !st.IsDir()
+}
+
+func envOr(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
+}
+
+func envBool(k string, def bool) bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv(k)))
+	if v == "" {
+		return def
+	}
+	return v == "1" || v == "true" || v == "yes"
+}
+
+func envInt(k string, def int) int {
+	v := os.Getenv(k)
+	if v == "" {
+		return def
+	}
+	n := 0
+	for _, ch := range v {
+		if ch < '0' || ch > '9' {
+			return def
+		}
+		n = n*10 + int(ch-'0')
+	}
+	if n == 0 {
+		return def
+	}
+	return n
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	buf := [16]byte{}
+	i := len(buf)
+	for n > 0 {
+		i--
+		buf[i] = byte('0' + n%10)
+		n /= 10
+	}
+	return string(buf[i:])
+}

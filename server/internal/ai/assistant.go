@@ -1,0 +1,1020 @@
+package ai
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"logos-server/internal/auth"
+	"logos-server/internal/config"
+	"logos-server/internal/db"
+	"logos-server/internal/kb"
+	"logos-server/internal/tools"
+)
+
+type Session struct {
+	ID               string `json:"id"`
+	Title            string `json:"title"`
+	PermissionPolicy string `json:"permission_policy"`
+	CreatedAt        string `json:"created_at"`
+	UpdatedAt        string `json:"updated_at"`
+}
+
+type Message struct {
+	ID         string           `json:"id"`
+	SessionID  string           `json:"session_id"`
+	Role       string           `json:"role"` // user | assistant | tool
+	Content    string           `json:"content"`
+	Reasoning  string           `json:"reasoning,omitempty"`
+	ToolCalls  []ToolCallRecord `json:"tool_calls,omitempty"`
+	ToolCallID string           `json:"tool_call_id,omitempty"`
+	Metadata   map[string]any   `json:"metadata,omitempty"`
+	CreatedAt  string           `json:"created_at"`
+}
+
+type ToolCallRecord struct {
+	ID     string         `json:"id"`
+	Name   string         `json:"name"`
+	Args   string         `json:"arguments"`
+	Result *tools.Result  `json:"result,omitempty"`
+	Error  string         `json:"error,omitempty"`
+	Extra  map[string]any `json:"extra,omitempty"`
+}
+
+type StreamEvent struct {
+	Type string `json:"type"` // session | delta | reasoning | tool_start | tool_result | proposal | done | error
+	Data any    `json:"data"`
+}
+
+type Assistant struct {
+	cfg      *config.Config
+	store    *db.Store
+	kbMgr    *kb.Manager
+	registry *tools.Registry
+	client   *http.Client
+	sem      chan struct{}
+}
+
+func NewAssistant(cfg *config.Config, store *db.Store, kbMgr *kb.Manager, reg *tools.Registry) *Assistant {
+	maxAI := cfg.Snapshot().MaxConcurrentAI
+	if maxAI <= 0 {
+		maxAI = 16
+	}
+	transport := &http.Transport{
+		DialContext: (&net.Dialer{
+			Timeout:   15 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		TLSHandshakeTimeout:   15 * time.Second,
+		ResponseHeaderTimeout: 60 * time.Second,
+		IdleConnTimeout:       90 * time.Second,
+	}
+	return &Assistant{
+		cfg:      cfg,
+		store:    store,
+		kbMgr:    kbMgr,
+		registry: reg,
+		// Keep Timeout = 0 so long streaming responses are governed cleanly by ctx rather than cut off mid-generation.
+		client: &http.Client{Transport: transport},
+		sem:    make(chan struct{}, maxAI),
+	}
+}
+
+func (a *Assistant) ListSessions() ([]Session, error) {
+	return a.ListSessionsFor("")
+}
+
+func (a *Assistant) ListSessionsFor(ownerID string) ([]Session, error) {
+	rows, err := a.store.DB.Query(`
+		SELECT id, title, permission_policy, created_at, updated_at
+		FROM chat_sessions
+		WHERE owner_id = ?
+		ORDER BY updated_at DESC
+		LIMIT 50
+	`, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []Session
+	for rows.Next() {
+		var s Session
+		if err := rows.Scan(&s.ID, &s.Title, &s.PermissionPolicy, &s.CreatedAt, &s.UpdatedAt); err != nil {
+			return nil, err
+		}
+		list = append(list, s)
+	}
+	if list == nil {
+		list = []Session{}
+	}
+	return list, nil
+}
+
+func (a *Assistant) CreateSession(title, policy string) (*Session, error) {
+	return a.CreateSessionFor("", title, policy)
+}
+
+func (a *Assistant) CreateSessionFor(ownerID, title, policy string) (*Session, error) {
+	if strings.TrimSpace(title) == "" {
+		title = "新对话"
+	}
+	if policy == "" {
+		policy = a.cfg.Snapshot().DefaultPolicy
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	s := &Session{
+		ID:               uuid.NewString(),
+		Title:            title,
+		PermissionPolicy: policy,
+		CreatedAt:        now,
+		UpdatedAt:        now,
+	}
+	_, err := a.store.DB.Exec(`
+		INSERT INTO chat_sessions (id, owner_id, title, permission_policy, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+	`, s.ID, ownerID, s.Title, s.PermissionPolicy, s.CreatedAt, s.UpdatedAt)
+	return s, err
+}
+
+func (a *Assistant) RenameSessionFor(ownerID, sessionID, title string) (*Session, error) {
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return nil, fmt.Errorf("对话名称不能为空")
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	res, err := a.store.DB.Exec(`UPDATE chat_sessions SET title = ?, updated_at = ? WHERE id = ? AND owner_id = ?`,
+		title, now, sessionID, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil, fmt.Errorf("session not found")
+	}
+	return a.GetSessionFor(ownerID, sessionID)
+}
+
+func (a *Assistant) UpdateSessionPolicy(sessionID, policy string) error {
+	return a.UpdateSessionPolicyFor("", sessionID, policy)
+}
+
+func (a *Assistant) UpdateSessionPolicyFor(ownerID, sessionID, policy string) error {
+	_, err := a.store.DB.Exec(`UPDATE chat_sessions SET permission_policy = ?, updated_at = ? WHERE id = ? AND owner_id = ?`,
+		policy, time.Now().UTC().Format(time.RFC3339), sessionID, ownerID)
+	return err
+}
+
+func (a *Assistant) DeleteSession(sessionID string) error {
+	return a.DeleteSessionFor("", sessionID)
+}
+
+func (a *Assistant) DeleteSessionFor(ownerID, sessionID string) error {
+	_, err := a.store.DB.Exec(`DELETE FROM chat_sessions WHERE id = ? AND owner_id = ?`, sessionID, ownerID)
+	return err
+}
+
+func (a *Assistant) GetSession(sessionID string) (*Session, error) {
+	return a.GetSessionFor("", sessionID)
+}
+
+func (a *Assistant) GetSessionFor(ownerID, sessionID string) (*Session, error) {
+	var s Session
+	err := a.store.DB.QueryRow(`
+		SELECT id, title, permission_policy, created_at, updated_at
+		FROM chat_sessions WHERE id = ? AND owner_id = ?
+	`, sessionID, ownerID).Scan(&s.ID, &s.Title, &s.PermissionPolicy, &s.CreatedAt, &s.UpdatedAt)
+	if err == sql.ErrNoRows {
+		return nil, fmt.Errorf("session not found")
+	}
+	return &s, err
+}
+
+func (a *Assistant) GetMessages(sessionID string) ([]Message, error) {
+	rows, err := a.store.DB.Query(`
+		SELECT id, session_id, role, content, reasoning, tool_calls_json, tool_call_id, metadata_json, created_at
+		FROM chat_messages
+		WHERE session_id = ?
+		ORDER BY created_at ASC
+	`, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var list []Message
+	for rows.Next() {
+		var m Message
+		var tcRaw, metaRaw string
+		if err := rows.Scan(&m.ID, &m.SessionID, &m.Role, &m.Content, &m.Reasoning, &tcRaw, &m.ToolCallID, &metaRaw, &m.CreatedAt); err != nil {
+			return nil, err
+		}
+		_ = json.Unmarshal([]byte(tcRaw), &m.ToolCalls)
+		_ = json.Unmarshal([]byte(metaRaw), &m.Metadata)
+		list = append(list, m)
+	}
+	if list == nil {
+		list = []Message{}
+	}
+	return list, nil
+}
+
+func (a *Assistant) saveMessage(m *Message) error {
+	if m.ID == "" {
+		m.ID = uuid.NewString()
+	}
+	if m.CreatedAt == "" {
+		m.CreatedAt = time.Now().UTC().Format(time.RFC3339Nano)
+	}
+	tcRaw, _ := json.Marshal(m.ToolCalls)
+	metaRaw, _ := json.Marshal(m.Metadata)
+	_, err := a.store.DB.Exec(`
+		INSERT INTO chat_messages (id, session_id, role, content, reasoning, tool_calls_json, tool_call_id, metadata_json, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, m.ID, m.SessionID, m.Role, m.Content, m.Reasoning, string(tcRaw), m.ToolCallID, string(metaRaw), m.CreatedAt)
+	_, _ = a.store.DB.Exec(`UPDATE chat_sessions SET updated_at = ? WHERE id = ?`, time.Now().UTC().Format(time.RFC3339), m.SessionID)
+	return err
+}
+
+type LLMOverride struct {
+	BaseURL string `json:"base_url,omitempty"`
+	APIKey  string `json:"api_key,omitempty"`
+	Model   string `json:"model,omitempty"`
+}
+
+type ChatRequest struct {
+	SessionID   string       `json:"session_id"`
+	Message     string       `json:"message"`
+	DocRefs     []string     `json:"doc_refs"`
+	Attachments []string     `json:"attachments"` // Uploaded file paths in uploads/
+	LLM         *LLMOverride `json:"llm,omitempty"`
+}
+
+func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(StreamEvent)) error {
+	select {
+	case a.sem <- struct{}{}:
+		defer func() { <-a.sem }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+
+	ownerID := auth.UserIDFromContext(ctx)
+
+	var sess *Session
+	var err error
+	if req.SessionID == "" {
+		title := req.Message
+		if r := []rune(title); len(r) > 22 {
+			title = string(r[:22]) + "…"
+		}
+		sess, err = a.CreateSessionFor(ownerID, title, "")
+	} else {
+		sess, err = a.GetSessionFor(ownerID, req.SessionID)
+		if err != nil {
+			sess, err = a.CreateSessionFor(ownerID, "新对话", "")
+		} else if sess.Title == "新对话" && strings.TrimSpace(req.Message) != "" {
+			autoTitle := strings.TrimSpace(req.Message)
+			if r := []rune(autoTitle); len(r) > 22 {
+				autoTitle = string(r[:22]) + "…"
+			}
+			if renamed, rErr := a.RenameSessionFor(ownerID, sess.ID, autoTitle); rErr == nil {
+				sess = renamed
+			}
+		}
+	}
+	if err != nil {
+		return err
+	}
+	emit(StreamEvent{Type: "session", Data: sess})
+
+	// Build user message with optional referenced docs & attachments metadata
+	userMeta := map[string]any{}
+	if len(req.DocRefs) > 0 {
+		userMeta["doc_refs"] = req.DocRefs
+	}
+	if len(req.Attachments) > 0 {
+		userMeta["attachments"] = req.Attachments
+	}
+
+	userMsg := &Message{
+		SessionID: sess.ID,
+		Role:      "user",
+		Content:   req.Message,
+		Metadata:  userMeta,
+	}
+	if err := a.saveMessage(userMsg); err != nil {
+		return err
+	}
+
+	// Support direct slash commands even without an external LLM key
+	if strings.HasPrefix(strings.TrimSpace(req.Message), "/") {
+		if handled, err := a.trySlashCommand(ctx, sess, req, emit); handled {
+			return err
+		}
+	}
+
+	snap := a.cfg.Snapshot()
+	if req.LLM != nil {
+		if u := strings.TrimRight(strings.TrimSpace(req.LLM.BaseURL), "/"); u != "" {
+			snap.LLMBaseURL = u
+		}
+		if k := strings.TrimSpace(req.LLM.APIKey); k != "" && !strings.Contains(k, "****") {
+			snap.LLMAPIKey = k
+		}
+		if m := strings.TrimSpace(req.LLM.Model); m != "" {
+			snap.LLMModel = m
+		}
+	}
+
+	if snap.LLMAPIKey == "" && !strings.Contains(strings.ToLower(snap.LLMBaseURL), "127.0.0.1") && !strings.Contains(strings.ToLower(snap.LLMBaseURL), "localhost") {
+		reply := "当前尚未配置 AI 模型 API Key（支持 TokenDance、DeepSeek、OpenAI、Gemini 兼容接口或本地 Ollama `http://127.0.0.1:11434/v1`）。\n\n" +
+			"您可以：\n" +
+			"1. 点击右上角 **设置** 填写 API Key 或切换为本地 Ollama；\n" +
+			"2. 或直接输入斜杠命令调用共享工具，例如：\n" +
+			"   - `/search 麦克斯韦方程组`\n" +
+			"   - `/diagram mathplot y=sin(x)*exp(-0.2*x)`\n" +
+			"   - `/kb 微积分`\n" +
+			"3. 在左侧 **工具台** 直接使用全部三款内置工具。"
+		asstMsg := &Message{SessionID: sess.ID, Role: "assistant", Content: reply}
+		_ = a.saveMessage(asstMsg)
+		emit(StreamEvent{Type: "delta", Data: reply})
+		emit(StreamEvent{Type: "done", Data: asstMsg})
+		return nil
+	}
+
+	// Build LLM conversation history
+	history, _ := a.GetMessages(sess.ID)
+	oaiMsgs := a.buildOpenAIMessages(ownerID, history, req.DocRefs, req.Attachments)
+	toolsDef := a.allAssistantTools()
+
+	// Multi-round agentic tool loop (max 8 rounds)
+	var allToolCalls []ToolCallRecord
+	var fullText strings.Builder
+	var fullReasoning strings.Builder
+	var loopErr error
+
+	for round := 0; round < 8; round++ {
+		deltaText, deltaReason, roundCalls, err := a.streamOneTurn(ctx, &snap, oaiMsgs, toolsDef, emit)
+		if deltaReason != "" {
+			fullReasoning.WriteString(deltaReason)
+		}
+		if deltaText != "" {
+			fullText.WriteString(deltaText)
+		}
+		if err != nil {
+			loopErr = err
+			break
+		}
+
+		if len(roundCalls) == 0 {
+			break
+		}
+
+		// Append assistant tool_calls turn to OpenAI context
+		rawCalls := make([]map[string]any, 0, len(roundCalls))
+		for _, tc := range roundCalls {
+			rawCalls = append(rawCalls, map[string]any{
+				"id":   tc.ID,
+				"type": "function",
+				"function": map[string]any{
+					"name":      tc.Name,
+					"arguments": tc.Args,
+				},
+			})
+		}
+		asstTurn := map[string]any{
+			"role":       "assistant",
+			"tool_calls": rawCalls,
+		}
+		if deltaText != "" {
+			asstTurn["content"] = deltaText
+		}
+		oaiMsgs = append(oaiMsgs, asstTurn)
+
+		// Execute each tool call & feed result back
+		for idx := range roundCalls {
+			tc := &roundCalls[idx]
+			emit(StreamEvent{Type: "tool_start", Data: tc})
+			toolOutStr, res, extra, execErr := a.executeAssistantTool(ctx, ownerID, sess, tc.Name, tc.Args, emit)
+			if execErr != nil {
+				tc.Error = execErr.Error()
+				toolOutStr = fmt.Sprintf(`{"ok":false,"error":%q}`, execErr.Error())
+			} else {
+				tc.Result = res
+				tc.Extra = extra
+			}
+			emit(StreamEvent{Type: "tool_result", Data: tc})
+			allToolCalls = append(allToolCalls, *tc)
+
+			oaiMsgs = append(oaiMsgs, map[string]any{
+				"role":         "tool",
+				"tool_call_id": tc.ID,
+				"content":      toolOutStr,
+			})
+		}
+	}
+
+	if loopErr != nil {
+		errNote := fmt.Sprintf("\n\n> ⚠️ 对话中断提示：%s", loopErr.Error())
+		if fullText.Len() == 0 {
+			fullText.WriteString(strings.TrimSpace(errNote))
+		} else {
+			fullText.WriteString(errNote)
+		}
+	}
+
+	asstMsg := &Message{
+		SessionID: sess.ID,
+		Role:      "assistant",
+		Content:   fullText.String(),
+		Reasoning: fullReasoning.String(),
+		ToolCalls: allToolCalls,
+	}
+	if err := a.saveMessage(asstMsg); err != nil {
+		return err
+	}
+	emit(StreamEvent{Type: "done", Data: asstMsg})
+	return nil
+}
+
+func (a *Assistant) trySlashCommand(ctx context.Context, sess *Session, req ChatRequest, emit func(StreamEvent)) (bool, error) {
+	trimmed := strings.TrimSpace(req.Message)
+	parts := strings.SplitN(trimmed, " ", 2)
+	cmd := strings.ToLower(parts[0])
+	arg := ""
+	if len(parts) == 2 {
+		arg = strings.TrimSpace(parts[1])
+	}
+
+	switch cmd {
+	case "/search":
+		if arg == "" {
+			return false, nil
+		}
+		tc := ToolCallRecord{
+			ID:   "slash_" + uuid.NewString()[:8],
+			Name: "meta_search",
+			Args: fmt.Sprintf(`{"query":%q,"preset":"all"}`, arg),
+		}
+		emit(StreamEvent{Type: "tool_start", Data: tc})
+		res, err := a.registry.Execute(ctx, "assistant", sess.ID, "meta_search", json.RawMessage(tc.Args))
+		if err != nil {
+			tc.Error = err.Error()
+			emit(StreamEvent{Type: "tool_result", Data: tc})
+			return true, err
+		}
+		tc.Result = res
+		emit(StreamEvent{Type: "tool_result", Data: tc})
+		out := res.MarkdownSnippet
+		emit(StreamEvent{Type: "delta", Data: out})
+		asstMsg := &Message{SessionID: sess.ID, Role: "assistant", Content: out, ToolCalls: []ToolCallRecord{tc}}
+		_ = a.saveMessage(asstMsg)
+		emit(StreamEvent{Type: "done", Data: asstMsg})
+		return true, nil
+
+	case "/kb":
+		docs, err := a.kbMgr.SearchFor(auth.UserIDFromContext(ctx), arg, 10)
+		if err != nil {
+			return true, err
+		}
+		var b strings.Builder
+		b.WriteString(fmt.Sprintf("### 知识库检索 `%s`（命中 %d 篇）\n\n", arg, len(docs)))
+		for _, d := range docs {
+			b.WriteString(fmt.Sprintf("- **%s** (`%s`) — %s\n", d.Title, d.Path, d.Snippet))
+		}
+		out := b.String()
+		emit(StreamEvent{Type: "delta", Data: out})
+		asstMsg := &Message{SessionID: sess.ID, Role: "assistant", Content: out}
+		_ = a.saveMessage(asstMsg)
+		emit(StreamEvent{Type: "done", Data: asstMsg})
+		return true, nil
+
+	case "/diagram":
+		if arg == "" {
+			return false, nil
+		}
+		sub := strings.SplitN(arg, " ", 2)
+		engine := "mermaid"
+		code := arg
+		if len(sub) == 2 {
+			engine = sub[0]
+			code = sub[1]
+		}
+		if engine == "mathplot" && !strings.HasPrefix(strings.TrimSpace(code), "{") {
+			fn := strings.TrimPrefix(strings.TrimSpace(code), "y=")
+			code = fmt.Sprintf(`{"title":"%s","xDomain":[-6,6],"yDomain":[-4,4],"data":[{"fn":%q}]}`, fn, fn)
+		}
+		argsBytes, _ := json.Marshal(map[string]any{"engine": engine, "code": code, "title": "快捷绘图"})
+		tc := ToolCallRecord{ID: "slash_" + uuid.NewString()[:8], Name: "diagram_render", Args: string(argsBytes)}
+		emit(StreamEvent{Type: "tool_start", Data: tc})
+		res, err := a.registry.Execute(ctx, "assistant", sess.ID, "diagram_render", argsBytes)
+		if err != nil {
+			tc.Error = err.Error()
+			emit(StreamEvent{Type: "tool_result", Data: tc})
+			return true, err
+		}
+		tc.Result = res
+		emit(StreamEvent{Type: "tool_result", Data: tc})
+		out := res.Summary + "\n\n" + res.MarkdownSnippet
+		emit(StreamEvent{Type: "delta", Data: out})
+		asstMsg := &Message{SessionID: sess.ID, Role: "assistant", Content: out, ToolCalls: []ToolCallRecord{tc}}
+		_ = a.saveMessage(asstMsg)
+		emit(StreamEvent{Type: "done", Data: asstMsg})
+		return true, nil
+	}
+
+	return false, nil
+}
+
+func (a *Assistant) buildOpenAIMessages(ownerID string, history []Message, docRefs []string, attachments []string) []map[string]any {
+	sysPrompt := `你是「Logos」AI 助手，核心特色是「知识库（书籍 + Markdown + LaTeX）— 助手（AI）— 统一工具引擎」三位一体协同。
+
+遵守以下核心规范：
+1. 【重要：你本身没有直接识图/视觉能力】当你看到用户随附了图片（.png/.jpg/.webp/.bmp）、PDF 或 Word（.doc/.docx）文件路径时，你看不到图片像素，必须立即调用 doc_convert(file_path=..., mode="auto")（或公式图用 mode="formula"）工具来解析提取图片/文档中的文字、表格与 LaTeX 公式，再基于工具返回的 Markdown+LaTeX 内容进行理解与回答。
+2. 知识库支持「书籍（Book，包含书名、封面、作者、简介元信息）」和文档章节（Markdown + LaTeX，行内公式 $...$，块级公式 $$...$$），且书籍与文档支持本地和云端存储。当需要创建、修改或删除文档或书籍时，必须调用 kb_propose_create / kb_propose_update / kb_propose_delete / kb_propose_book_create / kb_propose_book_update / kb_propose_book_delete 提交提案。系统默认会征求用户许可，若提案处于 pending_user_approval 状态，请明确告诉用户「已提交变更提案，请在页面确认允许后生效」，绝不要假装已经直接写入。
+3. 你和用户共享同一套内置工具（结果完全一致，用户可在工具台复现）：
+   - doc_convert: 文档转换器（图/PDF/DOC/DOCX -> MD+LaTeX，以及 mode="export_pdf" 导出排版 PDF）
+   - meta_search: 聚合 SearXNG/Bing/百度/搜狗/Wikipedia/GitHub/OpenAlex/arXiv 搜索
+   - diagram_render: 即时科学绘图引擎（无需外部编译，零延迟渲染 SVG）：
+     * sfg: 控制工程信号流图（nodes: R(s), x1, ... + A -> B: G_1 | top/bottom）
+     * block: 控制工程方框图（id: sum / box G_1 / dot / io R(s) @(col,row) 与 A -> B | + / -）
+     * mechanics: 力学与机电混合结构图（ceiling/ground, spring, damper, mass, resistor, inductor, capacitor, voltage, arrow, disp）
+     * circuit: 电子电路原理图（voltage, ac_source, resistor, inductor, capacitor, opamp, earth, node, wire）
+     * geometry: 欧氏几何作图与向量（grid, point, segment, vector, triangle, circle, angle）
+     * plot3d / vectorfield / mathplot / d2 / mermaid（Mermaid 含括号节点务必加双引号如 A["输入 x(t)"]）/ wavedrom / vega-lite
+   - quiz_engine: Markdown 测验工具（支持解析与批改 [单选] / [多选] / [填空] / [论述] 题，以及针对论述题对照解析实时 AI 评分点评）。出题时可按标准 ` + "`## 1. [单选] 题干\\n- A. ...\\n> 答案: A\\n> 解析: ...`" + ` Markdown 格式输出或保存到知识库。
+4. 回答精准、结构清晰，优先引用工具实测结果与公式推导步骤。`
+
+	msgs := []map[string]any{
+		{"role": "system", "content": sysPrompt},
+	}
+
+	for i, m := range history {
+		if m.Role == "user" || m.Role == "assistant" {
+			content := m.Content
+			if m.Role == "assistant" && strings.TrimSpace(content) == "" {
+				continue
+			}
+			if i == len(history)-1 && m.Role == "user" {
+				var ctxExtra strings.Builder
+				for _, ref := range docRefs {
+					if d, err := a.kbMgr.GetFor(ownerID, ref); err == nil {
+						ctxExtra.WriteString(fmt.Sprintf("\n\n[引用知识库文档: %s (%s)]\n```markdown\n%s\n```", d.Title, d.Path, d.Content))
+					}
+				}
+				if len(attachments) > 0 {
+					ctxExtra.WriteString("\n\n[用户随附上传文件 — 你没有原生识图能力，请调用 doc_convert(file_path=...) 解析这些文件后回答]: " + strings.Join(attachments, ", "))
+				}
+				if ctxExtra.Len() > 0 {
+					content += ctxExtra.String()
+				}
+			}
+			msgs = append(msgs, map[string]any{
+				"role":    m.Role,
+				"content": content,
+			})
+		}
+	}
+	return msgs
+}
+
+func (a *Assistant) allAssistantTools() []map[string]any {
+	list := a.registry.OpenAITools()
+	kbTools := []map[string]any{
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "kb_list_books",
+				"description": "列出知识库中的所有书籍（书名、作者、封面、简介、章节数量）",
+				"parameters":  map[string]any{"type": "object", "properties": map[string]any{}},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "kb_propose_book_create",
+				"description": "向用户申请在知识库中创建一本新书籍（相当于文件夹，带书名/封面/作者/简介，需用户允许）",
+				"parameters": map[string]any{
+					"type":     "object",
+					"required": []string{"title", "reason"},
+					"properties": map[string]any{
+						"title":       map[string]any{"type": "string", "description": "书名"},
+						"author":      map[string]any{"type": "string", "description": "作者"},
+						"cover":       map[string]any{"type": "string", "description": "封面主题（obsidian-gold / astral-cobalt / forest-emerald / crimson-ink / amber-parchment）或图片URL"},
+						"description": map[string]any{"type": "string", "description": "书籍简介"},
+						"tags":        map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+						"reason":      map[string]any{"type": "string", "description": "创建原因"},
+					},
+				},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "kb_propose_book_update",
+				"description": "向用户申请修改已有书籍的元信息（书名/作者/封面/简介，需用户允许）",
+				"parameters": map[string]any{
+					"type":     "object",
+					"required": []string{"book_id", "reason"},
+					"properties": map[string]any{
+						"book_id":     map[string]any{"type": "string", "description": "书籍 ID 或书名"},
+						"title":       map[string]any{"type": "string"},
+						"author":      map[string]any{"type": "string"},
+						"cover":       map[string]any{"type": "string"},
+						"description": map[string]any{"type": "string"},
+						"reason":      map[string]any{"type": "string"},
+					},
+				},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "kb_propose_book_delete",
+				"description": "向用户申请删除指定书籍（需用户显式允许）",
+				"parameters": map[string]any{
+					"type":     "object",
+					"required": []string{"book_id", "reason"},
+					"properties": map[string]any{
+						"book_id": map[string]any{"type": "string", "description": "书籍 ID 或书名"},
+						"reason":  map[string]any{"type": "string"},
+					},
+				},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "kb_list",
+				"description": "列出当前知识库中所有 Markdown+LaTeX 文档的 ID、所属 book_id、路径、标题与标签",
+				"parameters":  map[string]any{"type": "object", "properties": map[string]any{}},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "kb_search",
+				"description": "按关键词全文检索知识库文档",
+				"parameters": map[string]any{
+					"type":     "object",
+					"required": []string{"query"},
+					"properties": map[string]any{
+						"query": map[string]any{"type": "string", "description": "检索关键词"},
+					},
+				},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "kb_read",
+				"description": "读取指定文档 ID 或路径的完整 Markdown+LaTeX 内容",
+				"parameters": map[string]any{
+					"type":     "object",
+					"required": []string{"target"},
+					"properties": map[string]any{
+						"target": map[string]any{"type": "string", "description": "文档 ID 或相对路径"},
+					},
+				},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "kb_propose_create",
+				"description": "向用户申请在知识库（或指定书籍内）创建新的 Markdown+LaTeX 文档（需用户允许后执行）",
+				"parameters": map[string]any{
+					"type":     "object",
+					"required": []string{"path", "title", "content", "reason"},
+					"properties": map[string]any{
+						"book_id": map[string]any{"type": "string", "description": "可选：所属书籍 ID 或书名"},
+						"path":    map[string]any{"type": "string", "description": "建议文档路径，如 电磁学笔记.md"},
+						"title":   map[string]any{"type": "string", "description": "文档标题"},
+						"content": map[string]any{"type": "string", "description": "完整 Markdown + LaTeX 内容"},
+						"reason":  map[string]any{"type": "string", "description": "向用户说明创建原因"},
+					},
+				},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "kb_propose_update",
+				"description": "向用户申请修改知识库中已有文档（需用户审阅 Diff 并允许后执行）",
+				"parameters": map[string]any{
+					"type":     "object",
+					"required": []string{"target", "content", "reason"},
+					"properties": map[string]any{
+						"target":  map[string]any{"type": "string", "description": "已有文档 ID 或路径"},
+						"title":   map[string]any{"type": "string", "description": "可选更新后的标题"},
+						"content": map[string]any{"type": "string", "description": "修改后的完整 Markdown + LaTeX 内容"},
+						"reason":  map[string]any{"type": "string", "description": "向用户说明修改内容与原因"},
+					},
+				},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "kb_propose_delete",
+				"description": "向用户申请删除知识库中的指定文档（需用户显式允许后执行）",
+				"parameters": map[string]any{
+					"type":     "object",
+					"required": []string{"target", "reason"},
+					"properties": map[string]any{
+						"target": map[string]any{"type": "string", "description": "文档 ID 或路径"},
+						"reason": map[string]any{"type": "string", "description": "向用户说明删除原因"},
+					},
+				},
+			},
+		},
+	}
+	return append(list, kbTools...)
+}
+
+func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, sess *Session, name, argsJSON string, emit func(StreamEvent)) (string, *tools.Result, map[string]any, error) {
+	switch name {
+	case "kb_list_books":
+		books, err := a.kbMgr.ListBooksFor(ownerID)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		b, _ := json.Marshal(map[string]any{"ok": true, "books": books})
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("列出 %d 本知识库书籍", len(books))}, nil, nil
+
+	case "kb_propose_book_create", "kb_propose_book_update", "kb_propose_book_delete":
+		var p struct {
+			BookID      string   `json:"book_id"`
+			Title       string   `json:"title"`
+			Author      string   `json:"author"`
+			Cover       string   `json:"cover"`
+			Description string   `json:"description"`
+			Tags        []string `json:"tags"`
+			Reason      string   `json:"reason"`
+		}
+		if err := json.Unmarshal([]byte(argsJSON), &p); err != nil {
+			return "", nil, nil, err
+		}
+		action := strings.TrimPrefix(name, "kb_propose_")
+		payloadJSON, _ := json.Marshal(kb.BookProposalPayload{
+			BookID:      p.BookID,
+			Title:       p.Title,
+			Author:      p.Author,
+			Cover:       p.Cover,
+			Description: p.Description,
+			Tags:        p.Tags,
+		})
+		target := p.BookID
+		if action == "book_create" {
+			target = p.Title
+		}
+		prop, err := a.kbMgr.CreateProposalFor(ownerID, sess.ID, "", action, target, p.Title, p.Reason, string(payloadJSON))
+		if err != nil {
+			return "", nil, nil, err
+		}
+		policy := sess.PermissionPolicy
+		if policy == string(config.PolicySessionAuto) {
+			approved, _, aErr := a.kbMgr.ApproveProposalFor(ownerID, prop.ID, nil, "会话权限策略自动允许")
+			if aErr == nil {
+				prop = approved
+				emit(StreamEvent{Type: "proposal", Data: prop})
+				b, _ := json.Marshal(map[string]any{"ok": true, "status": "approved", "proposal_id": prop.ID})
+				return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已自动执行：%s (%s)", action, prop.Title)}, map[string]any{"proposal": prop}, nil
+			}
+		}
+		emit(StreamEvent{Type: "proposal", Data: prop})
+		b, _ := json.Marshal(map[string]any{"ok": true, "status": "pending_user_approval", "proposal_id": prop.ID, "title": prop.Title, "message": "书籍操作已提交审批队列，等待用户允许后生效。"})
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("等待用户许可：%s《%s》", action, prop.Title)}, map[string]any{"proposal": prop}, nil
+
+	case "kb_list":
+		docs, err := a.kbMgr.ListFor(ownerID)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		b, _ := json.Marshal(map[string]any{"ok": true, "documents": docs})
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("列出 %d 篇知识库文档", len(docs))}, nil, nil
+
+	case "kb_search":
+		var p struct {
+			Query string `json:"query"`
+		}
+		_ = json.Unmarshal([]byte(argsJSON), &p)
+		docs, err := a.kbMgr.SearchFor(ownerID, p.Query, 12)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		b, _ := json.Marshal(map[string]any{"ok": true, "results": docs})
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("检索 `%s` 命中 %d 篇文档", p.Query, len(docs))}, nil, nil
+
+	case "kb_read":
+		var p struct {
+			Target string `json:"target"`
+		}
+		_ = json.Unmarshal([]byte(argsJSON), &p)
+		doc, err := a.kbMgr.GetFor(ownerID, p.Target)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		b, _ := json.Marshal(map[string]any{"ok": true, "document": doc})
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已读取《%s》", doc.Title)}, nil, nil
+
+	case "kb_propose_create", "kb_propose_update", "kb_propose_delete":
+		var p struct {
+			BookID  string `json:"book_id"`
+			Path    string `json:"path"`
+			Target  string `json:"target"`
+			Title   string `json:"title"`
+			Content string `json:"content"`
+			Reason  string `json:"reason"`
+		}
+		if err := json.Unmarshal([]byte(argsJSON), &p); err != nil {
+			return "", nil, nil, err
+		}
+		action := strings.TrimPrefix(name, "kb_propose_")
+		target := p.Target
+		if action == "create" {
+			if p.BookID != "" {
+				metaBytes, _ := json.Marshal(map[string]string{"book_id": p.BookID, "path": p.Path})
+				target = string(metaBytes)
+			} else {
+				target = p.Path
+			}
+		}
+		prop, err := a.kbMgr.CreateProposalFor(ownerID, sess.ID, "", action, target, p.Title, p.Reason, p.Content)
+		if err != nil {
+			return "", nil, nil, err
+		}
+
+		policy := sess.PermissionPolicy
+		if (policy == string(config.PolicySessionAuto)) || (policy == string(config.PolicyAskModify) && action == "create") {
+			approved, doc, aErr := a.kbMgr.ApproveProposalFor(ownerID, prop.ID, nil, "会话权限策略自动允许")
+			if aErr == nil {
+				prop = approved
+				emit(StreamEvent{Type: "proposal", Data: prop})
+				b, _ := json.Marshal(map[string]any{"ok": true, "status": "approved", "proposal_id": prop.ID, "doc": doc})
+				return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已按策略自动执行：%s (%s)", action, prop.Path)}, map[string]any{"proposal": prop}, nil
+			}
+		}
+
+		emit(StreamEvent{Type: "proposal", Data: prop})
+		b, _ := json.Marshal(map[string]any{
+			"ok":          true,
+			"status":      "pending_user_approval",
+			"proposal_id": prop.ID,
+			"path":        prop.Path,
+			"message":     "操作已提交至审批队列，等待用户点击允许后生效。",
+		})
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("等待用户许可：%s《%s》", action, prop.Path)}, map[string]any{"proposal": prop}, nil
+
+	default:
+		res, err := a.registry.Execute(ctx, "assistant", sess.ID, name, json.RawMessage(argsJSON))
+		if err != nil {
+			return "", res, nil, err
+		}
+		b, _ := json.Marshal(res)
+		return string(b), res, nil, nil
+	}
+}
+
+func (a *Assistant) streamOneTurn(
+	ctx context.Context,
+	snap *config.Config,
+	messages []map[string]any,
+	toolsDef []map[string]any,
+	emit func(StreamEvent),
+) (string, string, []ToolCallRecord, error) {
+	endpoint := strings.TrimRight(snap.LLMBaseURL, "/") + "/chat/completions"
+	reqBody := map[string]any{
+		"model":       snap.LLMModel,
+		"messages":    messages,
+		"tools":       toolsDef,
+		"temperature": snap.Temperature,
+		"stream":      true,
+	}
+	rawReq, _ := json.Marshal(reqBody)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(rawReq))
+	if err != nil {
+		return "", "", nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "text/event-stream")
+	if snap.LLMAPIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+snap.LLMAPIKey)
+	}
+
+	resp, err := a.client.Do(req)
+	if err != nil {
+		return "", "", nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 400 {
+		errBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
+		return "", "", nil, fmt.Errorf("LLM API HTTP %d: %s", resp.StatusCode, string(errBytes))
+	}
+
+	var textOut strings.Builder
+	var reasonOut strings.Builder
+	type tcAccum struct {
+		ID   string
+		Name string
+		Args strings.Builder
+	}
+	tcMap := map[int]*tcAccum{}
+	var tcOrder []int
+
+	scanner := bufio.NewScanner(resp.Body)
+	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	for scanner.Scan() {
+		line := strings.TrimSpace(strings.TrimRight(scanner.Text(), "\r"))
+		if line == "" || !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if payload == "[DONE]" {
+			break
+		}
+
+		var chunk struct {
+			Error *struct {
+				Message string `json:"message"`
+			} `json:"error"`
+			Choices []struct {
+				Delta struct {
+					Content          string `json:"content"`
+					ReasoningContent string `json:"reasoning_content"`
+					ToolCalls        []struct {
+						Index    int    `json:"index"`
+						ID       string `json:"id"`
+						Function struct {
+							Name      string `json:"name"`
+							Arguments string `json:"arguments"`
+						} `json:"function"`
+					} `json:"tool_calls"`
+				} `json:"delta"`
+			} `json:"choices"`
+		}
+		if err := json.Unmarshal([]byte(payload), &chunk); err != nil {
+			continue
+		}
+		if chunk.Error != nil && chunk.Error.Message != "" {
+			return textOut.String(), reasonOut.String(), nil, fmt.Errorf("LLM 流错误: %s", chunk.Error.Message)
+		}
+		if len(chunk.Choices) == 0 {
+			continue
+		}
+		d := chunk.Choices[0].Delta
+		if d.ReasoningContent != "" {
+			reasonOut.WriteString(d.ReasoningContent)
+			emit(StreamEvent{Type: "reasoning", Data: d.ReasoningContent})
+		}
+		if d.Content != "" {
+			textOut.WriteString(d.Content)
+			emit(StreamEvent{Type: "delta", Data: d.Content})
+		}
+		for _, tc := range d.ToolCalls {
+			acc, ok := tcMap[tc.Index]
+			if !ok {
+				acc = &tcAccum{}
+				tcMap[tc.Index] = acc
+				tcOrder = append(tcOrder, tc.Index)
+			}
+			if tc.ID != "" {
+				acc.ID = tc.ID
+			}
+			if tc.Function.Name != "" {
+				acc.Name += tc.Function.Name
+			}
+			if tc.Function.Arguments != "" {
+				acc.Args.WriteString(tc.Function.Arguments)
+			}
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return textOut.String(), reasonOut.String(), nil, err
+	}
+
+	calls := make([]ToolCallRecord, 0, len(tcOrder))
+	for _, idx := range tcOrder {
+		acc := tcMap[idx]
+		id := acc.ID
+		if id == "" {
+			id = "call_" + uuid.NewString()[:8]
+		}
+		calls = append(calls, ToolCallRecord{
+			ID:   id,
+			Name: acc.Name,
+			Args: acc.Args.String(),
+		})
+	}
+	return textOut.String(), reasonOut.String(), calls, nil
+}
