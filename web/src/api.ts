@@ -55,7 +55,7 @@ const STORAGE_USER_LLM_KEY = 'logos_user_llm_cfg';
 const STORAGE_CLIENT_ID_KEY = 'logos_client_id_v1';
 const CACHE_DOCS_KEY = 'logos_offline_docs_v1';
 
-export const UNIFIED_SERVER_URL = 'http://110.42.63.153:7788';
+export const UNIFIED_SERVER_URL = 'https://logos.lmliheng.work';
 export const CLIENT_APP_VERSION = '1.1.0';
 
 export function getClientId(): string {
@@ -72,7 +72,7 @@ export function getDefaultServerUrl(): string {
     return window.__LOGOS_TEST_API__.replace(/\/+$/, '');
   }
   const { protocol, hostname, port } = window.location;
-  // When loaded directly from deployed Web Portal/Server (e.g. 110.42.63.153:7789 or 127.0.0.1:8780)
+  // When loaded directly from deployed Web Portal/Server (e.g. https://logos.lmliheng.work, 64.83.0.75:7789, or 127.0.0.1:8780)
   if ((protocol === 'http:' || protocol === 'https:') && hostname && !hostname.includes('wails') && hostname !== 'logos.local' && port !== '5173') {
     return window.location.origin;
   }

@@ -21,7 +21,7 @@ import (
 	"unicode/utf8"
 )
 
-const unifiedCloudServerURL = "http://110.42.63.153:7788"
+const unifiedCloudServerURL = "https://logos.lmliheng.work"
 
 type LocalBook struct {
 	ID          string   `json:"id"`

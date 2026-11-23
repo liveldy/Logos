@@ -188,7 +188,7 @@ class MainActivity : AppCompatActivity() {
     inner class LogosBridge {
         @JavascriptInterface
         fun getServerUrl(): String {
-            return "http://110.42.63.153:7788"
+            return "https://logos.lmliheng.work"
         }
 
         @JavascriptInterface

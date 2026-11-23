@@ -820,7 +820,7 @@ func findLatestAsset(downloadsDir, prefix, ext string) *releaseAssetInfo {
 		cand := &releaseAssetInfo{
 			Version:   ver,
 			Filename:  n,
-			URL:       "http://110.42.63.153:7788/downloads/" + n,
+			URL:       "https://logos.lmliheng.work/downloads/" + n,
 			SizeBytes: info.Size(),
 			UpdatedAt: info.ModTime().UTC().Format(time.RFC3339),
 		}
