@@ -1,7 +1,8 @@
-import { Book, DocSummary, Document } from '../types';
+import { Book, DocSummary, Document, DocVersion } from '../types';
 
 const LOCAL_BOOKS_KEY = 'logos_local_books_v1';
 const LOCAL_DOCS_KEY = 'logos_local_docs_v1';
+const LOCAL_SEEDED_KEY = 'logos_local_seeded_v1';
 
 function readBooks(): Book[] {
   try {
@@ -29,9 +30,20 @@ function writeDocs(docs: Document[]) {
   localStorage.setItem(LOCAL_DOCS_KEY, JSON.stringify(docs));
 }
 
+function getWailsApp() {
+  return window.go?.main?.App;
+}
+
+export const hasDesktopNativeVault = (): boolean => !!getWailsApp()?.LocalListBooks;
+
 export const browserLocalStore = {
   seedIfEmpty() {
-    if (readDocs().length > 0) return;
+    // #2 Seed strictly once so deleting all starter notes never regenerates them
+    if (localStorage.getItem(LOCAL_SEEDED_KEY) === '1') return;
+    if (readDocs().length > 0 || readBooks().length > 0) {
+      localStorage.setItem(LOCAL_SEEDED_KEY, '1');
+      return;
+    }
     const now = new Date().toISOString();
     const book: Book = {
       id: 'local_book_default',
@@ -39,8 +51,9 @@ export const browserLocalStore = {
       title: '本地随手笔记',
       author: '本地用户',
       cover: 'obsidian-gold',
-      description: '离线保存在当前浏览器本地的书籍与 Markdown + LaTeX 笔记',
+      description: '本地书籍与 Markdown + LaTeX 笔记',
       tags: ['本地'],
+      sort_mode: 'manual',
       doc_count: 1,
       storage: 'local',
       created_at: now,
@@ -49,11 +62,13 @@ export const browserLocalStore = {
     const doc: Document = {
       id: 'local_doc_welcome',
       book_id: book.id,
+      group_name: '入门',
+      sort_order: 1,
       path: '本地随手笔记/快速草稿.md',
-      title: '本地快速草稿',
-      content: `# 本地快速草稿
+      title: '快速草稿',
+      content: `# 快速草稿
 
-这篇文档保存于 **本地空间**（不占用云端 64MB 配额）；登录后可自由切换或上传至云端书库。
+这篇文档保存于本地知识库；支持 Markdown、LaTeX 公式与工程绘图：
 
 $$
 \\int_{-\\infty}^{\\infty} e^{-x^2}\\,\\mathrm{d}x = \\sqrt{\\pi}
@@ -68,22 +83,34 @@ $$
     };
     writeBooks([book]);
     writeDocs([doc]);
+    localStorage.setItem(LOCAL_SEEDED_KEY, '1');
   },
 
-  listBooks(): Book[] {
+  async listBooks(): Promise<Book[]> {
+    const native = getWailsApp();
+    if (native?.LocalListBooks) {
+      const list = await native.LocalListBooks();
+      return list.map((b) => ({ ...b, storage: 'local' as const }));
+    }
     this.seedIfEmpty();
     const docs = readDocs();
     return readBooks().map((b) => ({
       ...b,
+      sort_mode: b.sort_mode || 'manual',
       storage: 'local' as const,
       doc_count: docs.filter((d) => d.book_id === b.id).length,
     }));
   },
 
-  createBook(payload: { title: string; author?: string; cover?: string; description?: string; tags?: string[] }): Book {
+  async createBook(payload: { title: string; author?: string; cover?: string; description?: string; tags?: string[] }): Promise<Book> {
+    const native = getWailsApp();
+    if (native?.LocalCreateBook) {
+      const b = await native.LocalCreateBook(payload.title, payload.author || '', payload.cover || 'obsidian-gold', payload.description || '');
+      return { ...b, storage: 'local' };
+    }
     const now = new Date().toISOString();
     const books = readBooks();
-    const title = (payload.title || '').trim() || '未命名本地书籍';
+    const title = (payload.title || '').trim() || '未命名书籍';
     const b: Book = {
       id: 'local_book_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       slug: title.replace(/[<>:"/\\|?*]+/g, '_'),
@@ -92,16 +119,23 @@ $$
       cover: payload.cover || 'obsidian-gold',
       description: (payload.description || '').trim(),
       tags: payload.tags || [],
+      sort_mode: 'manual',
       doc_count: 0,
       storage: 'local',
       created_at: now,
       updated_at: now,
     };
     writeBooks([b, ...books]);
+    localStorage.setItem(LOCAL_SEEDED_KEY, '1');
     return b;
   },
 
-  updateBook(id: string, payload: { title?: string; author?: string; cover?: string; description?: string }): Book {
+  async updateBook(id: string, payload: { title?: string; author?: string; cover?: string; description?: string }): Promise<Book> {
+    const native = getWailsApp();
+    if (native?.LocalUpdateBook) {
+      const b = await native.LocalUpdateBook(id, payload.title || '', payload.author || '', payload.cover || '', payload.description || '');
+      return { ...b, storage: 'local' };
+    }
     const books = readBooks();
     const idx = books.findIndex((b) => b.id === id);
     if (idx < 0) throw new Error('本地书籍不存在');
@@ -119,31 +153,101 @@ $$
     return updated;
   },
 
-  deleteBook(id: string, deleteDocs: boolean) {
+  async deleteBook(id: string, deleteDocs: boolean): Promise<void> {
+    const native = getWailsApp();
+    if (native?.LocalDeleteBook) {
+      await native.LocalDeleteBook(id, deleteDocs);
+      return;
+    }
     writeBooks(readBooks().filter((b) => b.id !== id));
     const docs = readDocs();
     if (deleteDocs) {
       writeDocs(docs.filter((d) => d.book_id !== id));
     } else {
-      writeDocs(docs.map((d) => (d.book_id === id ? { ...d, book_id: '' } : d)));
+      writeDocs(docs.map((d) => (d.book_id === id ? { ...d, book_id: '', group_name: '', sort_order: 0 } : d)));
     }
   },
 
-  listDocs(q = ''): DocSummary[] {
+  async reorderBookDocs(bookId: string, docIds: string[], sortMode: 'manual' | 'name' | 'date'): Promise<void> {
+    const native = getWailsApp();
+    if (native?.LocalReorderBookDocs) {
+      await native.LocalReorderBookDocs(bookId, docIds, sortMode);
+      return;
+    }
+    const now = new Date().toISOString();
+    const books = readBooks().map((b) => (b.id === bookId ? { ...b, sort_mode: sortMode, updated_at: now } : b));
+    writeBooks(books);
+    const ordMap = new Map<string, number>();
+    docIds.forEach((did, idx) => ordMap.set(did, idx + 1));
+    const docs = readDocs().map((d) =>
+      d.book_id === bookId && ordMap.has(d.id) ? { ...d, sort_order: ordMap.get(d.id)! } : d,
+    );
+    writeDocs(docs);
+  },
+
+  async renameBookGroup(bookId: string, oldGroup: string, newGroup: string): Promise<void> {
+    const native = getWailsApp();
+    if (native?.LocalRenameBookGroup) {
+      await native.LocalRenameBookGroup(bookId, oldGroup, newGroup);
+      return;
+    }
+    const cleanNew = newGroup.trim();
+    writeDocs(
+      readDocs().map((d) => (d.book_id === bookId && (d.group_name || '') === oldGroup ? { ...d, group_name: cleanNew } : d)),
+    );
+  },
+
+  async listDocs(q = ''): Promise<DocSummary[]> {
+    const native = getWailsApp();
+    if (native?.LocalListDocs) {
+      const list = await native.LocalListDocs(q);
+      return list.map((d) => ({ ...d, storage: 'local' as const }));
+    }
     this.seedIfEmpty();
     const low = q.trim().toLowerCase();
     return readDocs()
-      .filter((d) => !low || d.title.toLowerCase().includes(low) || d.content.toLowerCase().includes(low) || d.path.toLowerCase().includes(low))
+      .filter(
+        (d) =>
+          !low ||
+          d.title.toLowerCase().includes(low) ||
+          d.content.toLowerCase().includes(low) ||
+          d.path.toLowerCase().includes(low),
+      )
+      .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0))
       .map((d) => ({ ...d, storage: 'local' as const }));
   },
 
-  getDoc(id: string): Document {
+  async getDoc(id: string): Promise<Document> {
+    const native = getWailsApp();
+    if (native?.LocalGetDoc) {
+      const d = await native.LocalGetDoc(id);
+      return { ...d, storage: 'local' };
+    }
     const found = readDocs().find((d) => d.id === id);
     if (!found) throw new Error('本地文档不存在');
     return { ...found, storage: 'local' };
   },
 
-  createDoc(payload: { book_id?: string; path: string; title?: string; content: string; tags?: string[] }): Document {
+  async createDoc(payload: {
+    book_id?: string;
+    group_name?: string;
+    path: string;
+    title?: string;
+    content: string;
+    tags?: string[];
+  }): Promise<Document> {
+    const native = getWailsApp();
+    if (native?.LocalCreateDoc) {
+      const d = await native.LocalCreateDoc(
+        payload.book_id || '',
+        payload.group_name || '',
+        payload.path,
+        payload.title || '',
+        payload.content || '',
+        payload.tags || [],
+      );
+      return { ...d, storage: 'local' };
+    }
     const now = new Date().toISOString();
     const docs = readDocs();
     const books = readBooks();
@@ -151,9 +255,12 @@ $$
     let cleanPath = (payload.path || '未命名笔记.md').trim();
     if (bk && !cleanPath.includes('/')) cleanPath = `${bk.slug}/${cleanPath}`;
     if (!cleanPath.endsWith('.md')) cleanPath += '.md';
+    const maxOrd = docs.reduce((mx, d) => (d.book_id === (payload.book_id || '') ? Math.max(mx, d.sort_order || 0) : mx), 0);
     const d: Document = {
       id: 'local_doc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-      book_id: payload.book_id || '',
+      book_id: bk ? bk.id : '',
+      group_name: bk ? (payload.group_name || '').trim() : '',
+      sort_order: maxOrd + 1,
       path: cleanPath,
       title: (payload.title || cleanPath.replace(/\.md$/i, '')).trim(),
       content: payload.content || '',
@@ -165,16 +272,37 @@ $$
       updated_at: now,
     };
     writeDocs([d, ...docs]);
+    localStorage.setItem(LOCAL_SEEDED_KEY, '1');
     return d;
   },
 
-  updateDoc(id: string, payload: { book_id?: string; path?: string; title?: string; content: string; tags?: string[] }): Document {
+  async updateDoc(
+    id: string,
+    payload: { book_id?: string; group_name?: string; path?: string; title?: string; content: string; tags?: string[]; summary?: string },
+  ): Promise<Document> {
+    const native = getWailsApp();
+    if (native?.LocalUpdateDoc) {
+      const d = await native.LocalUpdateDoc(
+        id,
+        payload.book_id !== undefined ? payload.book_id : '__KEEP__',
+        payload.group_name !== undefined ? payload.group_name : '__KEEP__',
+        payload.path || '',
+        payload.title || '',
+        payload.content,
+        payload.tags || [],
+        payload.summary || '更新文档',
+      );
+      return { ...d, storage: 'local' };
+    }
     const docs = readDocs();
     const idx = docs.findIndex((d) => d.id === id);
     if (idx < 0) throw new Error('本地文档不存在');
+    const nextBookId = payload.book_id !== undefined ? payload.book_id : docs[idx].book_id;
+    const nextGroup = nextBookId ? (payload.group_name !== undefined ? payload.group_name.trim() : docs[idx].group_name || '') : '';
     const updated: Document = {
       ...docs[idx],
-      book_id: payload.book_id !== undefined ? payload.book_id : docs[idx].book_id,
+      book_id: nextBookId,
+      group_name: nextGroup,
       path: payload.path || docs[idx].path,
       title: payload.title || docs[idx].title,
       content: payload.content,
@@ -188,7 +316,35 @@ $$
     return updated;
   },
 
-  deleteDoc(id: string) {
+  async deleteDoc(id: string): Promise<void> {
+    const native = getWailsApp();
+    if (native?.LocalDeleteDoc) {
+      await native.LocalDeleteDoc(id);
+      return;
+    }
     writeDocs(readDocs().filter((d) => d.id !== id));
+  },
+
+  async listVersions(id: string): Promise<DocVersion[]> {
+    const native = getWailsApp();
+    if (native?.LocalListVersions) {
+      return native.LocalListVersions(id);
+    }
+    return [];
+  },
+
+  async restoreSnapshot(docsSnap: Document[]): Promise<void> {
+    const native = getWailsApp();
+    if (native?.LocalUpdateDoc && native?.LocalCreateDoc) {
+      const cur = await this.listDocs('');
+      const curIds = new Set(cur.map((d) => d.id));
+      for (const s of docsSnap) {
+        if (curIds.has(s.id)) {
+          await native.LocalUpdateDoc(s.id, s.book_id || '', s.group_name || '', s.path, s.title, s.content, s.tags || [], '中断自动回退');
+        }
+      }
+      return;
+    }
+    writeDocs(docsSnap);
   },
 };

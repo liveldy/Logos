@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -62,7 +65,11 @@ func (t *DiagramTool) ParametersSchema() map[string]any {
 			},
 			"title": map[string]any{
 				"type":        "string",
-				"description": "图像标题",
+				"description": "可选：图像顶部标题",
+			},
+			"caption": map[string]any{
+				"type":        "string",
+				"description": "可选：图像底部说明标题",
 			},
 			"theme": map[string]any{
 				"type":        "string",
@@ -75,10 +82,90 @@ func (t *DiagramTool) ParametersSchema() map[string]any {
 }
 
 type diagramParams struct {
-	Engine string `json:"engine"`
-	Code   string `json:"code"`
-	Title  string `json:"title"`
-	Theme  string `json:"theme"`
+	Engine  string `json:"engine"`
+	Code    string `json:"code"`
+	Title   string `json:"title"`
+	Caption string `json:"caption"`
+	Theme   string `json:"theme"`
+}
+
+var reSVGViewBox = regexp.MustCompile(`viewBox="([-0-9.]+)\s+([-0-9.]+)\s+([-0-9.]+)\s+([-0-9.]+)"`)
+
+func stripMetaAndExtractTitleCaption(code, fallbackTitle, fallbackCaption string) (cleaned, title, caption string) {
+	title = strings.TrimSpace(fallbackTitle)
+	caption = strings.TrimSpace(fallbackCaption)
+	var out []string
+	for _, raw := range strings.Split(code, "\n") {
+		trim := strings.TrimSpace(raw)
+		low := strings.ToLower(trim)
+		if strings.HasPrefix(low, "# title:") {
+			title = strings.TrimSpace(trim[8:])
+			continue
+		}
+		if strings.HasPrefix(low, "# caption:") {
+			caption = strings.TrimSpace(trim[10:])
+			continue
+		}
+		if strings.HasPrefix(low, "# footer:") {
+			caption = strings.TrimSpace(trim[9:])
+			continue
+		}
+		if strings.HasPrefix(low, "caption:") {
+			caption = strings.TrimSpace(trim[8:])
+			continue
+		}
+		if strings.HasPrefix(low, "footer:") {
+			caption = strings.TrimSpace(trim[7:])
+			continue
+		}
+		out = append(out, raw)
+	}
+	return strings.Join(out, "\n"), title, caption
+}
+
+func wrapSVGWithTitleCaption(innerSVG, title, caption, theme string) string {
+	if title == "" && caption == "" {
+		return innerSVG
+	}
+	m := reSVGViewBox.FindStringSubmatch(innerSVG)
+	if len(m) != 5 {
+		return innerSVG
+	}
+	vx, e1 := strconv.ParseFloat(m[1], 64)
+	vy, e2 := strconv.ParseFloat(m[2], 64)
+	vw, e3 := strconv.ParseFloat(m[3], 64)
+	vh, e4 := strconv.ParseFloat(m[4], 64)
+	if e1 != nil || e2 != nil || e3 != nil || e4 != nil || vw <= 0 || vh <= 0 {
+		return innerSVG
+	}
+	topPad := 0.0
+	botPad := 0.0
+	if title != "" {
+		topPad = 32
+	}
+	if caption != "" {
+		botPad = 26
+	}
+	pal := getEngPalette(theme)
+	totalH := vh + topPad + botPad
+	innerClean := regexp.MustCompile(`^<\?xml[^>]*\?>\s*`).ReplaceAllString(strings.TrimSpace(innerSVG), "")
+	innerClean = regexp.MustCompile(`<svg\b`).ReplaceAllString(innerClean, fmt.Sprintf(`<svg x="0" y="%.1f" width="%.1f" height="%.1f"`, topPad, vw, vh))
+	// Avoid unused vy variable
+	_ = vx
+	_ = vy
+
+	var sb strings.Builder
+	sb.WriteString(fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %.1f %.1f" width="%.1f" height="%.1f" font-family="Noto Sans SC, Microsoft YaHei, sans-serif">`, vw, totalH, vw, totalH))
+	sb.WriteString(fmt.Sprintf(`<rect x="0" y="0" width="%.1f" height="%.1f" fill="%s" rx="8"/>`, vw, totalH, pal.bg))
+	if title != "" {
+		sb.WriteString(fmt.Sprintf(`<text x="%.1f" y="22" text-anchor="middle" fill="%s" font-size="15" font-weight="bold">%s</text>`, vw/2, pal.ink, html.EscapeString(title)))
+	}
+	sb.WriteString(innerClean)
+	if caption != "" {
+		sb.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, vw/2, totalH-8, pal.muted, html.EscapeString(caption)))
+	}
+	sb.WriteString(`</svg>`)
+	return sb.String()
 }
 
 func (t *DiagramTool) Execute(ctx context.Context, caller string, raw json.RawMessage) (*Result, error) {
@@ -103,7 +190,11 @@ func (t *DiagramTool) Execute(ctx context.Context, caller string, raw json.RawMe
 	case "sfg", "block", "mechanics", "circuit", "geometry", "plot3d", "vectorfield", "mathplot_py":
 		svg, err = RenderEngineeringSVG(engine, code, p.Theme)
 	case "d2":
-		svg, err = t.renderD2(ctx, code, p.Theme)
+		cleanedD2, ttl, capTxt := stripMetaAndExtractTitleCaption(code, p.Title, p.Caption)
+		svg, err = t.renderD2(ctx, cleanedD2, p.Theme)
+		if err == nil && (ttl != "" || capTxt != "") {
+			svg = wrapSVGWithTitleCaption(svg, ttl, capTxt, p.Theme)
+		}
 	case "mermaid", "mathplot", "wavedrom", "vega-lite":
 		clientRendered = true
 		if engine == "wavedrom" || engine == "vega-lite" {

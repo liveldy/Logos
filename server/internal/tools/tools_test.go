@@ -72,6 +72,12 @@ func TestDiagramEnginesAndUnifiedRegistry(t *testing.T) {
 		}
 	}
 
+	// Test title & caption rendering on engineering diagrams (#4)
+	svgWithCap, err := RenderEngineeringSVG("sfg", "title: 闭环控制\ncaption: 图1 信号流图示例\nnodes: R(s), Y(s)\nR(s) -> Y(s): G_1", "light")
+	if err != nil || !strings.Contains(svgWithCap, "闭环控制") || !strings.Contains(svgWithCap, "图1 信号流图示例") {
+		t.Fatalf("expected title and caption in SVG, got err=%v", err)
+	}
+
 	// Markdown Quiz tool test
 	quiz := NewQuizTool(cfg)
 	reg.Register(quiz, 4)
@@ -108,5 +114,8 @@ func TestDiagramEnginesAndUnifiedRegistry(t *testing.T) {
 	}
 	if total, ok := qRes.Data["total_score"].(float64); !ok || total != 30 {
 		t.Fatalf("expected full score 30, got %+v", qRes.Data["total_score"])
+	}
+	if evalStr, ok := qRes.Data["overall_evaluation"].(string); !ok || strings.TrimSpace(evalStr) == "" {
+		t.Fatalf("expected non-empty overall_evaluation in quiz grade result")
 	}
 }

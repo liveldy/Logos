@@ -208,7 +208,7 @@ func parseCoordPair(s string) (float64, float64, bool) {
 // renderGeometrySVG renders crisp Euclidean geometry, coordinates, vectors, circles, triangles, and angles.
 func renderGeometrySVG(code, theme string) (string, error) {
 	pal := getEngPalette(theme)
-	var title string
+	var title, caption string
 	var elems []string
 	points := map[string][2]float64{}
 
@@ -244,6 +244,14 @@ func renderGeometrySVG(code, theme string) (string, error) {
 		}
 		if strings.HasPrefix(strings.ToLower(line), "title:") {
 			title = strings.TrimSpace(line[6:])
+			continue
+		}
+		if strings.HasPrefix(strings.ToLower(line), "caption:") {
+			caption = strings.TrimSpace(line[8:])
+			continue
+		}
+		if strings.HasPrefix(strings.ToLower(line), "footer:") {
+			caption = strings.TrimSpace(line[7:])
 			continue
 		}
 
@@ -417,6 +425,9 @@ func renderGeometrySVG(code, theme string) (string, error) {
 	if title != "" {
 		minY -= 24
 	}
+	if caption != "" {
+		maxY += 26
+	}
 	vw := maxX - minX
 	vh := maxY - minY
 	var svg strings.Builder
@@ -428,18 +439,23 @@ func renderGeometrySVG(code, theme string) (string, error) {
 	for _, el := range elems {
 		svg.WriteString(el)
 	}
+	if caption != "" {
+		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, (minX+maxX)/2, maxY-10, pal.muted, html.EscapeString(caption)))
+	}
 	svg.WriteString(`</svg>`)
 	return svg.String(), nil
 }
 
 type mathSpecJSON struct {
-	Kind  string    `json:"kind"`
-	Title string    `json:"title"`
-	Expr  string    `json:"expr"`
-	U     string    `json:"u"`
-	V     string    `json:"v"`
-	XLim  []float64 `json:"xlim"`
-	YLim  []float64 `json:"ylim"`
+	Kind    string    `json:"kind"`
+	Title   string    `json:"title"`
+	Caption string    `json:"caption"`
+	Footer  string    `json:"footer"`
+	Expr    string    `json:"expr"`
+	U       string    `json:"u"`
+	V       string    `json:"v"`
+	XLim    []float64 `json:"xlim"`
+	YLim    []float64 `json:"ylim"`
 }
 
 // renderMathFieldSVG renders instant pure-Go 3D surface wireframes and 2D vector fields.
@@ -497,9 +513,17 @@ func renderMathFieldSVG(engine, code, theme string) (string, error) {
 				grid[i][j] = pt2{sx: sx, sy: sy, z: (rawZ[i][j] - zMin) / (zMax - zMin)}
 			}
 		}
+		cap3d := strings.TrimSpace(spec.Caption)
+		if cap3d == "" {
+			cap3d = strings.TrimSpace(spec.Footer)
+		}
+		h3d := 400
+		if cap3d != "" {
+			h3d = 424
+		}
 		var svg strings.Builder
-		svg.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 400" width="520" height="400" font-family="Noto Sans SC, sans-serif">`)
-		svg.WriteString(fmt.Sprintf(`<rect x="0" y="0" width="520" height="400" fill="%s" rx="8"/>`, pal.bg))
+		svg.WriteString(fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 %d" width="520" height="%d" font-family="Noto Sans SC, sans-serif">`, h3d, h3d))
+		svg.WriteString(fmt.Sprintf(`<rect x="0" y="0" width="520" height="%d" fill="%s" rx="8"/>`, h3d, pal.bg))
 		ttl := spec.Title
 		if ttl == "" {
 			ttl = "z = " + expr
@@ -516,6 +540,9 @@ func renderMathFieldSVG(engine, code, theme string) (string, error) {
 				svg.WriteString(fmt.Sprintf(`<polygon points="%.1f,%.1f %.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="%s" fill-opacity="0.72" stroke="%s" stroke-width="0.6" stroke-opacity="0.6"/>`,
 					p1.sx, p1.sy, p2.sx, p2.sy, p3.sx, p3.sy, p4.sx, p4.sy, fillCol, pal.ink))
 			}
+		}
+		if cap3d != "" {
+			svg.WriteString(fmt.Sprintf(`<text x="260" y="414" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, pal.muted, html.EscapeString(cap3d)))
 		}
 		svg.WriteString(`</svg>`)
 		return svg.String(), nil
@@ -538,9 +565,17 @@ func renderMathFieldSVG(engine, code, theme string) (string, error) {
 	if len(spec.YLim) == 2 {
 		ymin, ymax = spec.YLim[0], spec.YLim[1]
 	}
+	capVF := strings.TrimSpace(spec.Caption)
+	if capVF == "" {
+		capVF = strings.TrimSpace(spec.Footer)
+	}
+	hVF := 400
+	if capVF != "" {
+		hVF = 424
+	}
 	var svg strings.Builder
-	svg.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 400" width="460" height="400" font-family="Noto Sans SC, sans-serif">`)
-	svg.WriteString(fmt.Sprintf(`<rect x="0" y="0" width="460" height="400" fill="%s" rx="8"/>`, pal.bg))
+	svg.WriteString(fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 %d" width="460" height="%d" font-family="Noto Sans SC, sans-serif">`, hVF, hVF))
+	svg.WriteString(fmt.Sprintf(`<rect x="0" y="0" width="460" height="%d" fill="%s" rx="8"/>`, hVF, pal.bg))
 	ttl := spec.Title
 	if ttl == "" {
 		ttl = fmt.Sprintf("F = (%s, %s)", uExpr, vExpr)
@@ -569,6 +604,9 @@ func renderMathFieldSVG(engine, code, theme string) (string, error) {
 			svg.WriteString(fmt.Sprintf(`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.6"/>`, sx, sy, ex, ey, pal.accent))
 			svg.WriteString(svgArrowHead(ex, ey, ux, uy, pal.accent))
 		}
+	}
+	if capVF != "" {
+		svg.WriteString(fmt.Sprintf(`<text x="230" y="414" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, pal.muted, html.EscapeString(capVF)))
 	}
 	svg.WriteString(`</svg>`)
 	return svg.String(), nil

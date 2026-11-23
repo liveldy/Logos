@@ -88,7 +88,7 @@ type sfgEdge struct {
 
 func renderSignalFlowSVG(code, theme string) (string, error) {
 	pal := getEngPalette(theme)
-	var title string
+	var title, caption string
 	var nodes []string
 	nodeSet := map[string]bool{}
 	var edges []sfgEdge
@@ -108,6 +108,14 @@ func renderSignalFlowSVG(code, theme string) (string, error) {
 		}
 		if strings.HasPrefix(strings.ToLower(line), "title:") {
 			title = strings.TrimSpace(line[6:])
+			continue
+		}
+		if strings.HasPrefix(strings.ToLower(line), "caption:") {
+			caption = strings.TrimSpace(line[8:])
+			continue
+		}
+		if strings.HasPrefix(strings.ToLower(line), "footer:") {
+			caption = strings.TrimSpace(line[7:])
 			continue
 		}
 		if strings.HasPrefix(strings.ToLower(line), "nodes:") {
@@ -175,6 +183,9 @@ func renderSignalFlowSVG(code, theme string) (string, error) {
 		topSpace += 24.0
 	}
 	botSpace := 54.0 + float64(maxBotSpan)*22.0
+	if caption != "" {
+		botSpace += 24.0
+	}
 	baseY := topSpace
 	w := marginX*2 + float64(len(nodes)-1)*step
 	h := baseY + botSpace
@@ -269,6 +280,9 @@ func renderSignalFlowSVG(code, theme string) (string, error) {
 		}
 		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="13" font-style="italic">%s</text>`, x, lblY, pal.muted, formatMathSVG(n)))
 	}
+	if caption != "" {
+		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, w/2, h-10, pal.muted, html.EscapeString(caption)))
+	}
 
 	svg.WriteString(`</svg>`)
 	return svg.String(), nil
@@ -293,7 +307,7 @@ type blkConn struct {
 
 func renderControlBlockSVG(code, theme string) (string, error) {
 	pal := getEngPalette(theme)
-	var title string
+	var title, caption string
 	nodes := map[string]*blkNode{}
 	var order []string
 	var conns []blkConn
@@ -313,6 +327,14 @@ func renderControlBlockSVG(code, theme string) (string, error) {
 		}
 		if strings.HasPrefix(strings.ToLower(line), "title:") {
 			title = strings.TrimSpace(line[6:])
+			continue
+		}
+		if strings.HasPrefix(strings.ToLower(line), "caption:") {
+			caption = strings.TrimSpace(line[8:])
+			continue
+		}
+		if strings.HasPrefix(strings.ToLower(line), "footer:") {
+			caption = strings.TrimSpace(line[7:])
 			continue
 		}
 		// Node declaration: id: kind [label] @(col,row)
@@ -418,6 +440,9 @@ func renderControlBlockSVG(code, theme string) (string, error) {
 
 	w := padX*2 + (maxCol-minCol)*cellW
 	h := padY + 46 + (maxRow-minRow)*cellH
+	if caption != "" {
+		h += 24
+	}
 
 	var svg strings.Builder
 	svg.WriteString(fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %.0f %.0f" width="%.0f" height="%.0f" font-family="Times New Roman, Noto Serif SC, sans-serif">`, w, h, w, h))
@@ -537,6 +562,9 @@ func renderControlBlockSVG(code, theme string) (string, error) {
 			svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14.5" font-style="italic" font-weight="bold">%s</text>`, x, y+5, pal.ink, formatMathSVG(n.label)))
 		}
 	}
+	if caption != "" {
+		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, w/2, h-10, pal.muted, html.EscapeString(caption)))
+	}
 
 	svg.WriteString(`</svg>`)
 	return svg.String(), nil
@@ -546,7 +574,7 @@ func renderControlBlockSVG(code, theme string) (string, error) {
 
 func renderMechanicsSVG(code, theme string) (string, error) {
 	pal := getEngPalette(theme)
-	var title string
+	var title, caption string
 	var elems []string
 	minX, maxX := 0.0, 320.0
 	minY, maxY := 0.0, 300.0
@@ -583,6 +611,14 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 		}
 		if strings.HasPrefix(strings.ToLower(line), "title:") {
 			title = strings.TrimSpace(line[6:])
+			continue
+		}
+		if strings.HasPrefix(strings.ToLower(line), "caption:") {
+			caption = strings.TrimSpace(line[8:])
+			continue
+		}
+		if strings.HasPrefix(strings.ToLower(line), "footer:") {
+			caption = strings.TrimSpace(line[7:])
 			continue
 		}
 		parts := strings.Fields(line)
@@ -810,6 +846,9 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 	if title != "" && minY > -20 {
 		minY -= 26
 	}
+	if caption != "" {
+		maxY += 26
+	}
 	vw := maxX - minX
 	vh := maxY - minY
 	var svg strings.Builder
@@ -820,6 +859,9 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 	}
 	for _, el := range elems {
 		svg.WriteString(el)
+	}
+	if caption != "" {
+		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, (minX+maxX)/2, maxY-10, pal.muted, html.EscapeString(caption)))
 	}
 	svg.WriteString(`</svg>`)
 	return svg.String(), nil

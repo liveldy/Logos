@@ -215,7 +215,7 @@ func (s *Service) SendEmailCode(email string) error {
 
 	snap := s.cfg.Snapshot()
 	if snap.SMTPAddr == "" || snap.SMTPFrom == "" {
-		return fmt.Errorf("当前服务端未启用 SMTP 发信服务（可使用账密注册，或在服务端配置 LOGOS_SMTP_ADDR / LOGOS_SMTP_FROM）")
+		return fmt.Errorf("当前服务端未启用 SMTP 发信服务，请在服务端配置 LOGOS_SMTP_ADDR / LOGOS_SMTP_FROM")
 	}
 	return sendSMTPMail(snap.SMTPAddr, snap.SMTPFrom, email, code)
 }
@@ -261,7 +261,7 @@ func sendSMTPMail(smtpAddr, fromAddr, toAddr, code string) error {
 }
 
 type RegisterInput struct {
-	Mode     string `json:"mode"` // username | email
+	Mode     string `json:"mode"` // email only (kept for backward JSON compatibility)
 	Username string `json:"username"`
 	Email    string `json:"email"`
 	Code     string `json:"code"`
@@ -278,36 +278,18 @@ func (s *Service) Register(in RegisterInput) (*User, string, error) {
 	}
 
 	mode := strings.ToLower(strings.TrimSpace(in.Mode))
-	if mode == "" {
-		if in.Email != "" && in.Username == "" {
-			mode = "email"
-		} else {
-			mode = "username"
-		}
+	if mode != "" && mode != "email" {
+		return nil, "", fmt.Errorf("注册仅支持邮箱验证码+密码方式")
 	}
-
-	if mode == "email" {
-		if _, err := mail.ParseAddress(in.Email); err != nil || !strings.Contains(in.Email, "@") {
-			return nil, "", fmt.Errorf("请输入有效邮箱地址")
-		}
-		if s.cfg.Snapshot().SMTPAddr != "" {
-			if err := s.verifyEmailCode(in.Email, in.Code); err != nil {
-				return nil, "", err
-			}
-		}
-	} else {
-		if !reUsername.MatchString(in.Username) {
-			return nil, "", fmt.Errorf("用户名需为 3~32 位字母、数字、中文或 _ . -")
-		}
-		if in.Email != "" {
-			if _, err := mail.ParseAddress(in.Email); err != nil {
-				return nil, "", fmt.Errorf("邮箱格式不正确")
-			}
-			if s.cfg.Snapshot().SMTPAddr != "" && in.Code != "" {
-				if err := s.verifyEmailCode(in.Email, in.Code); err != nil {
-					return nil, "", err
-				}
-			}
+	if _, err := mail.ParseAddress(in.Email); err != nil || !strings.Contains(in.Email, "@") {
+		return nil, "", fmt.Errorf("注册仅支持有效邮箱地址，请填写邮箱")
+	}
+	if in.Username != "" && !reUsername.MatchString(in.Username) {
+		return nil, "", fmt.Errorf("用户名需为 3~32 位字母、数字、中文或 _ . -")
+	}
+	if s.cfg.Snapshot().SMTPAddr != "" {
+		if err := s.verifyEmailCode(in.Email, in.Code); err != nil {
+			return nil, "", err
 		}
 	}
 

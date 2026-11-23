@@ -6,6 +6,7 @@ export interface Book {
   cover: string;
   description: string;
   tags: string[];
+  sort_mode?: 'manual' | 'name' | 'date';
   doc_count: number;
   storage?: 'local' | 'cloud';
   created_at: string;
@@ -15,6 +16,8 @@ export interface Book {
 export interface DocSummary {
   id: string;
   book_id: string;
+  group_name?: string;
+  sort_order?: number;
   path: string;
   title: string;
   tags: string[];
@@ -28,6 +31,30 @@ export interface DocSummary {
 export interface Document extends DocSummary {
   content: string;
   created_at: string;
+}
+
+export interface LLMModelInfo {
+  id: string;
+  owned_by?: string;
+  capabilities: ('文字处理' | '推理' | '理科' | string)[];
+}
+
+export interface UpdateAssetInfo {
+  version: string;
+  filename: string;
+  url: string;
+  size_bytes: number;
+  updated_at: string;
+}
+
+export interface UpdateManifest {
+  ok: boolean;
+  latest_version: string;
+  server_version?: string;
+  changelog: string;
+  windows?: UpdateAssetInfo | null;
+  android?: UpdateAssetInfo | null;
+  github_releases_url: string;
 }
 
 export interface CloudUser {

@@ -10,7 +10,10 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -57,12 +60,14 @@ type StreamEvent struct {
 }
 
 type Assistant struct {
-	cfg      *config.Config
-	store    *db.Store
-	kbMgr    *kb.Manager
-	registry *tools.Registry
-	client   *http.Client
-	sem      chan struct{}
+	cfg        *config.Config
+	store      *db.Store
+	kbMgr      *kb.Manager
+	registry   *tools.Registry
+	client     *http.Client
+	sem        chan struct{}
+	runsMu     sync.Mutex
+	activeRuns map[string]context.CancelFunc
 }
 
 func NewAssistant(cfg *config.Config, store *db.Store, kbMgr *kb.Manager, reg *tools.Registry) *Assistant {
@@ -85,8 +90,9 @@ func NewAssistant(cfg *config.Config, store *db.Store, kbMgr *kb.Manager, reg *t
 		kbMgr:    kbMgr,
 		registry: reg,
 		// Keep Timeout = 0 so long streaming responses are governed cleanly by ctx rather than cut off mid-generation.
-		client: &http.Client{Transport: transport},
-		sem:    make(chan struct{}, maxAI),
+		client:     &http.Client{Transport: transport},
+		sem:        make(chan struct{}, maxAI),
+		activeRuns: make(map[string]context.CancelFunc),
 	}
 }
 
@@ -178,8 +184,92 @@ func (a *Assistant) DeleteSession(sessionID string) error {
 }
 
 func (a *Assistant) DeleteSessionFor(ownerID, sessionID string) error {
-	_, err := a.store.DB.Exec(`DELETE FROM chat_sessions WHERE id = ? AND owner_id = ?`, sessionID, ownerID)
+	// #16 Remove temporary uploaded attachments tied to this conversation ONLY when the conversation is deleted
+	paths := map[string]bool{}
+	rows, err := a.store.DB.Query(`SELECT file_path FROM session_attachments WHERE session_id = ? AND owner_id = ?`, sessionID, ownerID)
+	if err == nil {
+		for rows.Next() {
+			var fp string
+			if rows.Scan(&fp) == nil && fp != "" {
+				paths[fp] = true
+			}
+		}
+		rows.Close()
+	}
+	msgRows, err := a.store.DB.Query(`SELECT metadata_json FROM chat_messages WHERE session_id = ?`, sessionID)
+	if err == nil {
+		for msgRows.Next() {
+			var raw string
+			if msgRows.Scan(&raw) == nil && raw != "" {
+				var meta struct {
+					Attachments []string `json:"attachments"`
+				}
+				if json.Unmarshal([]byte(raw), &meta) == nil {
+					for _, ap := range meta.Attachments {
+						if ap != "" {
+							paths[ap] = true
+						}
+					}
+				}
+			}
+		}
+		msgRows.Close()
+	}
+
+	_, uploadsDir, _ := a.cfg.UserDirs(ownerID)
+	absUp, _ := filepath.Abs(uploadsDir)
+	for fp := range paths {
+		if absFp, aErr := filepath.Abs(fp); aErr == nil && strings.HasPrefix(strings.ToLower(absFp), strings.ToLower(absUp)) {
+			_ = os.Remove(absFp)
+		}
+	}
+	_, _ = a.store.DB.Exec(`DELETE FROM session_attachments WHERE session_id = ? AND owner_id = ?`, sessionID, ownerID)
+	_, err = a.store.DB.Exec(`DELETE FROM chat_sessions WHERE id = ? AND owner_id = ?`, sessionID, ownerID)
 	return err
+}
+
+func (a *Assistant) RecordSessionAttachment(ownerID, sessionID, filename, filePath string, sizeBytes int64) {
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, _ = a.store.DB.Exec(`
+		INSERT INTO session_attachments (id, owner_id, session_id, filename, file_path, size_bytes, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+	`, uuid.NewString(), ownerID, sessionID, filename, filePath, sizeBytes, now)
+}
+
+func (a *Assistant) bindAttachmentsToSession(ownerID, sessionID string, paths []string) {
+	if sessionID == "" || len(paths) == 0 {
+		return
+	}
+	for _, fp := range paths {
+		if fp == "" {
+			continue
+		}
+		res, err := a.store.DB.Exec(`UPDATE session_attachments SET session_id = ? WHERE owner_id = ? AND file_path = ?`, sessionID, ownerID, fp)
+		if err == nil {
+			if n, _ := res.RowsAffected(); n == 0 {
+				var sz int64
+				if st, sErr := os.Stat(fp); sErr == nil {
+					sz = st.Size()
+				}
+				a.RecordSessionAttachment(ownerID, sessionID, filepath.Base(fp), fp, sz)
+			}
+		}
+	}
+}
+
+func (a *Assistant) AbortSession(ownerID, sessionID string) bool {
+	if sessionID == "" {
+		return false
+	}
+	key := ownerID + ":" + sessionID
+	a.runsMu.Lock()
+	cancel, ok := a.activeRuns[key]
+	a.runsMu.Unlock()
+	if ok && cancel != nil {
+		cancel()
+		return true
+	}
+	return false
 }
 
 func (a *Assistant) GetSession(sessionID string) (*Session, error) {
@@ -250,15 +340,60 @@ type LLMOverride struct {
 	Model   string `json:"model,omitempty"`
 }
 
+type LocalDocRef struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Path    string `json:"path"`
+	Content string `json:"content"`
+}
+
 type ChatRequest struct {
-	SessionID   string       `json:"session_id"`
-	Message     string       `json:"message"`
-	DocRefs     []string     `json:"doc_refs"`
-	Attachments []string     `json:"attachments"` // Uploaded file paths in uploads/
-	LLM         *LLMOverride `json:"llm,omitempty"`
+	SessionID    string        `json:"session_id"`
+	Message      string        `json:"message"`
+	DocRefs      []string      `json:"doc_refs"`
+	LocalDocRefs []LocalDocRef `json:"local_doc_refs,omitempty"`
+	Attachments  []string      `json:"attachments"` // Uploaded file paths in uploads/
+	LLM          *LLMOverride  `json:"llm,omitempty"`
+}
+
+type turnTracker struct {
+	createdDocIDs      []string
+	restorableDocs     map[string]kb.Document
+	createdProposalIDs []string
+}
+
+func newTurnTracker() *turnTracker {
+	return &turnTracker{
+		restorableDocs: make(map[string]kb.Document),
+	}
+}
+
+func (tr *turnTracker) rollback(mgr *kb.Manager, ownerID string) int {
+	if tr == nil || mgr == nil {
+		return 0
+	}
+	count := 0
+	for _, snap := range tr.restorableDocs {
+		if _, err := mgr.RestoreDocSnapshotFor(ownerID, snap); err == nil {
+			count++
+		}
+	}
+	for _, id := range tr.createdDocIDs {
+		if err := mgr.DeleteFor(ownerID, id); err == nil {
+			count++
+		}
+	}
+	for _, pid := range tr.createdProposalIDs {
+		mgr.CancelProposalFor(ownerID, pid, "对话已中断，自动回退该提案")
+		count++
+	}
+	return count
 }
 
 func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(StreamEvent)) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
 	select {
 	case a.sem <- struct{}{}:
 		defer func() { <-a.sem }()
@@ -293,6 +428,17 @@ func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(S
 	if err != nil {
 		return err
 	}
+	runKey := ownerID + ":" + sess.ID
+	a.runsMu.Lock()
+	a.activeRuns[runKey] = cancel
+	a.runsMu.Unlock()
+	defer func() {
+		a.runsMu.Lock()
+		delete(a.activeRuns, runKey)
+		a.runsMu.Unlock()
+	}()
+
+	a.bindAttachmentsToSession(ownerID, sess.ID, req.Attachments)
 	emit(StreamEvent{Type: "session", Data: sess})
 
 	// Build user message with optional referenced docs & attachments metadata
@@ -352,8 +498,9 @@ func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(S
 
 	// Build LLM conversation history
 	history, _ := a.GetMessages(sess.ID)
-	oaiMsgs := a.buildOpenAIMessages(ownerID, history, req.DocRefs, req.Attachments)
+	oaiMsgs := a.buildOpenAIMessages(ownerID, history, req.DocRefs, req.LocalDocRefs, req.Attachments)
 	toolsDef := a.allAssistantTools()
+	tracker := newTurnTracker()
 
 	// Multi-round agentic tool loop (max 8 rounds)
 	var allToolCalls []ToolCallRecord
@@ -362,6 +509,10 @@ func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(S
 	var loopErr error
 
 	for round := 0; round < 8; round++ {
+		if ctx.Err() != nil {
+			loopErr = ctx.Err()
+			break
+		}
 		deltaText, deltaReason, roundCalls, err := a.streamOneTurn(ctx, &snap, oaiMsgs, toolsDef, emit)
 		if deltaReason != "" {
 			fullReasoning.WriteString(deltaReason)
@@ -401,9 +552,13 @@ func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(S
 
 		// Execute each tool call & feed result back
 		for idx := range roundCalls {
+			if ctx.Err() != nil {
+				loopErr = ctx.Err()
+				break
+			}
 			tc := &roundCalls[idx]
 			emit(StreamEvent{Type: "tool_start", Data: tc})
-			toolOutStr, res, extra, execErr := a.executeAssistantTool(ctx, ownerID, sess, tc.Name, tc.Args, emit)
+			toolOutStr, res, extra, execErr := a.executeAssistantTool(ctx, ownerID, sess, tc.Name, tc.Args, emit, tracker)
 			if execErr != nil {
 				tc.Error = execErr.Error()
 				toolOutStr = fmt.Sprintf(`{"ok":false,"error":%q}`, execErr.Error())
@@ -420,10 +575,28 @@ func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(S
 				"content":      toolOutStr,
 			})
 		}
+		if loopErr != nil {
+			break
+		}
 	}
 
-	if loopErr != nil {
-		errNote := fmt.Sprintf("\n\n> ⚠️ 对话中断提示：%s", loopErr.Error())
+	if ctx.Err() != nil || loopErr != nil {
+		// #10 Roll back any files modified or proposals created during an interrupted turn
+		rolledBack := 0
+		if ctx.Err() != nil {
+			rolledBack = tracker.rollback(a.kbMgr, ownerID)
+			if rolledBack > 0 {
+				emit(StreamEvent{Type: "rollback", Data: map[string]any{"count": rolledBack}})
+			}
+		}
+		errMsg := "对话已手动中断"
+		if loopErr != nil && ctx.Err() == nil {
+			errMsg = loopErr.Error()
+		}
+		if rolledBack > 0 {
+			errMsg += fmt.Sprintf("，已将本轮编辑中的 %d 项文档变更回退至编辑前状态", rolledBack)
+		}
+		errNote := fmt.Sprintf("\n\n> ⚠️ %s", errMsg)
 		if fullText.Len() == 0 {
 			fullText.WriteString(strings.TrimSpace(errNote))
 		} else {
@@ -534,27 +707,32 @@ func (a *Assistant) trySlashCommand(ctx context.Context, sess *Session, req Chat
 	return false, nil
 }
 
-func (a *Assistant) buildOpenAIMessages(ownerID string, history []Message, docRefs []string, attachments []string) []map[string]any {
-	sysPrompt := `你是「Logos」AI 助手，核心特色是「知识库（书籍 + Markdown + LaTeX）— 助手（AI）— 统一工具引擎」三位一体协同。
+func (a *Assistant) buildOpenAIMessages(ownerID string, history []Message, docRefs []string, localDocRefs []LocalDocRef, attachments []string) []map[string]any {
+	sysPrompt := `你是「Logos」AI 助手，核心特色是「知识库（书籍 + 分组 + Markdown + LaTeX）— 助手（AI）— 统一工具引擎」三位一体协同。
 
 遵守以下核心规范：
-1. 【重要：你本身没有直接识图/视觉能力】当你看到用户随附了图片（.png/.jpg/.webp/.bmp）、PDF 或 Word（.doc/.docx）文件路径时，你看不到图片像素，必须立即调用 doc_convert(file_path=..., mode="auto")（或公式图用 mode="formula"）工具来解析提取图片/文档中的文字、表格与 LaTeX 公式，再基于工具返回的 Markdown+LaTeX 内容进行理解与回答。
-2. 知识库支持「书籍（Book，包含书名、封面、作者、简介元信息）」和文档章节（Markdown + LaTeX，行内公式 $...$，块级公式 $$...$$），且书籍与文档支持本地和云端存储。当需要创建、修改或删除文档或书籍时，必须调用 kb_propose_create / kb_propose_update / kb_propose_delete / kb_propose_book_create / kb_propose_book_update / kb_propose_book_delete 提交提案。系统默认会征求用户许可，若提案处于 pending_user_approval 状态，请明确告诉用户「已提交变更提案，请在页面确认允许后生效」，绝不要假装已经直接写入。
+1. 【重要：你本身没有直接识图/视觉能力】当你看到用户随附了图片（.png/.jpg/.webp/.bmp）、PDF 或 Word（.doc/.docx）文件路径时，你看不到图片像素，必须立即调用 doc_convert(file_path=..., mode="auto")（或公式图用 mode="formula"，PDF 指定页码用 page_range="1-5"）工具来解析提取图片/文档中的文字、表格、LaTeX 公式及内嵌图形代码块，再基于工具返回的 Markdown+LaTeX 内容进行理解与回答。
+2. 知识库支持「书籍（Book，包含书名、封面、作者、简介元信息）」、「书籍内分组（group_name）」和文档章节（Markdown + LaTeX，行内公式 $...$，块级公式 $$...$$）。当需要创建、修改或删除文档或书籍时，必须调用 kb_propose_create / kb_propose_update / kb_propose_delete / kb_propose_book_create / kb_propose_book_update / kb_propose_book_delete 提交提案。系统默认会征求用户许可，若提案处于 pending_user_approval 状态，请明确告诉用户「已提交变更提案，请在页面确认允许后生效」，绝不要假装已经直接写入。
 3. 你和用户共享同一套内置工具（结果完全一致，用户可在工具台复现）：
-   - doc_convert: 文档转换器（图/PDF/DOC/DOCX -> MD+LaTeX，以及 mode="export_pdf" 导出排版 PDF）
+   - doc_convert: 文档转换器（图/PDF/DOC/DOCX -> MD+LaTeX，支持 page_range 指定页面区间并自动联动绘图工具转换文档内嵌图像，以及 mode="export_pdf" 导出排版 PDF）
    - meta_search: 聚合 SearXNG/Bing/百度/搜狗/Wikipedia/GitHub/OpenAlex/arXiv 搜索
-   - diagram_render: 即时科学绘图引擎（无需外部编译，零延迟渲染 SVG）：
-     * sfg: 控制工程信号流图（nodes: R(s), x1, ... + A -> B: G_1 | top/bottom）
-     * block: 控制工程方框图（id: sum / box G_1 / dot / io R(s) @(col,row) 与 A -> B | + / -）
-     * mechanics: 力学与机电混合结构图（ceiling/ground, spring, damper, mass, resistor, inductor, capacitor, voltage, arrow, disp）
-     * circuit: 电子电路原理图（voltage, ac_source, resistor, inductor, capacitor, opamp, earth, node, wire）
-     * geometry: 欧氏几何作图与向量（grid, point, segment, vector, triangle, circle, angle）
-     * plot3d / vectorfield / mathplot / d2 / mermaid（Mermaid 含括号节点务必加双引号如 A["输入 x(t)"]）/ wavedrom / vega-lite
-   - quiz_engine: Markdown 测验工具（支持解析与批改 [单选] / [多选] / [填空] / [论述] 题，以及针对论述题对照解析实时 AI 评分点评）。出题时可按标准 ` + "`## 1. [单选] 题干\\n- A. ...\\n> 答案: A\\n> 解析: ...`" + ` Markdown 格式输出或保存到知识库。
+   - diagram_render: 即时科学绘图引擎（支持顶部 title: 与底部 caption: 标题标注，无需外部编译零延迟渲染 SVG）：
+     * sfg / block / mechanics / circuit / geometry / plot3d / vectorfield / mathplot / d2 / mermaid（Mermaid 含括号节点务必加双引号如 A["输入 x(t)"]）/ wavedrom / vega-lite
+   - quiz_engine: Markdown 测验工具（支持解析与批改 [单选] / [多选] / [填空] / [论述] 题，对照解析 AI 评分并给出综合评价）。出题时可按标准 ` + "`## 1. [单选] 题干\\n- A. ...\\n> 答案: A\\n> 解析: ...`" + ` Markdown 格式生成并保存到知识库。
 4. 回答精准、结构清晰，优先引用工具实测结果与公式推导步骤。`
 
 	msgs := []map[string]any{
 		{"role": "system", "content": sysPrompt},
+	}
+
+	localMap := map[string]LocalDocRef{}
+	for _, ld := range localDocRefs {
+		if ld.ID != "" {
+			localMap[ld.ID] = ld
+		}
+		if ld.Path != "" {
+			localMap[ld.Path] = ld
+		}
 	}
 
 	for i, m := range history {
@@ -568,6 +746,8 @@ func (a *Assistant) buildOpenAIMessages(ownerID string, history []Message, docRe
 				for _, ref := range docRefs {
 					if d, err := a.kbMgr.GetFor(ownerID, ref); err == nil {
 						ctxExtra.WriteString(fmt.Sprintf("\n\n[引用知识库文档: %s (%s)]\n```markdown\n%s\n```", d.Title, d.Path, d.Content))
+					} else if ld, ok := localMap[ref]; ok {
+						ctxExtra.WriteString(fmt.Sprintf("\n\n[引用本地知识库文档: %s (%s)]\n```markdown\n%s\n```", ld.Title, ld.Path, ld.Content))
 					}
 				}
 				if len(attachments) > 0 {
@@ -695,8 +875,9 @@ func (a *Assistant) allAssistantTools() []map[string]any {
 					"type":     "object",
 					"required": []string{"path", "title", "content", "reason"},
 					"properties": map[string]any{
-						"book_id": map[string]any{"type": "string", "description": "可选：所属书籍 ID 或书名"},
-						"path":    map[string]any{"type": "string", "description": "建议文档路径，如 电磁学笔记.md"},
+						"book_id":    map[string]any{"type": "string", "description": "可选：所属书籍 ID 或书名"},
+						"group_name": map[string]any{"type": "string", "description": "可选：书籍内的分组/子目录名称"},
+						"path":       map[string]any{"type": "string", "description": "建议文档路径，如 电磁学笔记.md"},
 						"title":   map[string]any{"type": "string", "description": "文档标题"},
 						"content": map[string]any{"type": "string", "description": "完整 Markdown + LaTeX 内容"},
 						"reason":  map[string]any{"type": "string", "description": "向用户说明创建原因"},
@@ -740,7 +921,7 @@ func (a *Assistant) allAssistantTools() []map[string]any {
 	return append(list, kbTools...)
 }
 
-func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, sess *Session, name, argsJSON string, emit func(StreamEvent)) (string, *tools.Result, map[string]any, error) {
+func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, sess *Session, name, argsJSON string, emit func(StreamEvent), tracker *turnTracker) (string, *tools.Result, map[string]any, error) {
 	switch name {
 	case "kb_list_books":
 		books, err := a.kbMgr.ListBooksFor(ownerID)
@@ -828,12 +1009,13 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 
 	case "kb_propose_create", "kb_propose_update", "kb_propose_delete":
 		var p struct {
-			BookID  string `json:"book_id"`
-			Path    string `json:"path"`
-			Target  string `json:"target"`
-			Title   string `json:"title"`
-			Content string `json:"content"`
-			Reason  string `json:"reason"`
+			BookID    string `json:"book_id"`
+			GroupName string `json:"group_name"`
+			Path      string `json:"path"`
+			Target    string `json:"target"`
+			Title     string `json:"title"`
+			Content   string `json:"content"`
+			Reason    string `json:"reason"`
 		}
 		if err := json.Unmarshal([]byte(argsJSON), &p); err != nil {
 			return "", nil, nil, err
@@ -841,11 +1023,21 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		action := strings.TrimPrefix(name, "kb_propose_")
 		target := p.Target
 		if action == "create" {
-			if p.BookID != "" {
-				metaBytes, _ := json.Marshal(map[string]string{"book_id": p.BookID, "path": p.Path})
+			if p.BookID != "" || p.GroupName != "" {
+				metaBytes, _ := json.Marshal(map[string]string{
+					"book_id":    p.BookID,
+					"group_name": p.GroupName,
+					"path":       p.Path,
+				})
 				target = string(metaBytes)
 			} else {
 				target = p.Path
+			}
+		} else if tracker != nil && p.Target != "" {
+			if prev, gErr := a.kbMgr.GetFor(ownerID, p.Target); gErr == nil && prev != nil {
+				if _, exists := tracker.restorableDocs[prev.ID]; !exists {
+					tracker.restorableDocs[prev.ID] = *prev
+				}
 			}
 		}
 		prop, err := a.kbMgr.CreateProposalFor(ownerID, sess.ID, "", action, target, p.Title, p.Reason, p.Content)
@@ -858,12 +1050,18 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 			approved, doc, aErr := a.kbMgr.ApproveProposalFor(ownerID, prop.ID, nil, "会话权限策略自动允许")
 			if aErr == nil {
 				prop = approved
+				if tracker != nil && action == "create" && doc != nil {
+					tracker.createdDocIDs = append(tracker.createdDocIDs, doc.ID)
+				}
 				emit(StreamEvent{Type: "proposal", Data: prop})
 				b, _ := json.Marshal(map[string]any{"ok": true, "status": "approved", "proposal_id": prop.ID, "doc": doc})
 				return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已按策略自动执行：%s (%s)", action, prop.Path)}, map[string]any{"proposal": prop}, nil
 			}
 		}
 
+		if tracker != nil {
+			tracker.createdProposalIDs = append(tracker.createdProposalIDs, prop.ID)
+		}
 		emit(StreamEvent{Type: "proposal", Data: prop})
 		b, _ := json.Marshal(map[string]any{
 			"ok":          true,

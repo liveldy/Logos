@@ -47,8 +47,33 @@ class WorkerHandler(BaseHTTPRequestHandler):
                 file_path = data.get("file_path", "")
                 mode = data.get("mode", "auto")
                 max_pages = int(data.get("max_pages", 30))
-                res = convert_document(file_path, mode=mode, max_pages=max_pages)
+                page_range = str(data.get("page_range", "") or "")
+                assets_dir = data.get("assets_dir") or None
+                assets_url_prefix = str(data.get("assets_url_prefix", "/artifacts/") or "/artifacts/")
+                res = convert_document(
+                    file_path,
+                    mode=mode,
+                    max_pages=max_pages,
+                    page_range=page_range,
+                    assets_dir=assets_dir,
+                    assets_url_prefix=assets_url_prefix,
+                )
                 self._send_json(200, {"ok": True, **res})
+                return
+
+            if self.path == "/pdf_toc_pages":
+                import pymupdf as fitz
+
+                pdf_path = str(data.get("pdf_path", ""))
+                markers = data.get("markers") or []
+                doc = fitz.open(pdf_path)
+                found: dict[str, int] = {}
+                for page_idx in range(len(doc)):
+                    text = doc[page_idx].get_text("text") or ""
+                    for mk in markers:
+                        if mk not in found and mk in text:
+                            found[mk] = page_idx + 1
+                self._send_json(200, {"ok": True, "pages": found, "total_pages": len(doc)})
                 return
 
             if self.path == "/diagram":
@@ -81,6 +106,7 @@ def main():
     p_conv.add_argument("--file", required=True)
     p_conv.add_argument("--mode", default="auto")
     p_conv.add_argument("--max-pages", type=int, default=30)
+    p_conv.add_argument("--page-range", default="")
 
     p_diag = sub.add_parser("diagram", help="Render diagram once")
     p_diag.add_argument("--engine", required=True)
@@ -93,7 +119,7 @@ def main():
         sys.stderr.write(f"[logos-worker] listening on http://{args.host}:{args.port}\n")
         srv.serve_forever()
     elif args.cmd == "convert":
-        res = convert_document(args.file, mode=args.mode, max_pages=args.max_pages)
+        res = convert_document(args.file, mode=args.mode, max_pages=args.max_pages, page_range=args.page_range)
         print(json.dumps({"ok": True, **res}, ensure_ascii=False))
     elif args.cmd == "diagram":
         code = Path(args.code_file).read_text(encoding="utf-8")

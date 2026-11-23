@@ -95,3 +95,77 @@ func TestKBHumanInTheLoopProposals(t *testing.T) {
 		t.Fatalf("expected ErrNotFound after delete approval, got %v", err)
 	}
 }
+
+func TestGroupsSortingOneTimeSeedAndRollback(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("LOGOS_DATA_DIR", tmpDir)
+
+	cfg, err := config.Load(tmpDir)
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	store, err := db.Open(tmpDir)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer store.Close()
+
+	mgr, err := NewManager(store, cfg, nil)
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+
+	// Delete all seeded books and docs, then recreate NewManager -> deleted notes must NEVER respawn (#2)
+	seededDocs, _ := mgr.List()
+	for _, d := range seededDocs {
+		if err := mgr.Delete(d.ID); err != nil {
+			t.Fatalf("Delete seeded doc: %v", err)
+		}
+	}
+	seededBooks, _ := mgr.ListBooks()
+	for _, b := range seededBooks {
+		_ = mgr.DeleteBook(b.ID, true)
+	}
+	mgr2, err := NewManager(store, cfg, nil)
+	if err != nil {
+		t.Fatalf("re-open NewManager: %v", err)
+	}
+	afterDocs, _ := mgr2.List()
+	if len(afterDocs) != 0 {
+		t.Fatalf("expected 0 docs after deleting starter notes and restarting, got %d", len(afterDocs))
+	}
+
+	// Create book + docs in groups + test reorder (#1 & #18)
+	b, err := mgr2.CreateBook("信号与系统", "Logos", "obsidian-gold", "教材笔记", nil)
+	if err != nil {
+		t.Fatalf("CreateBook: %v", err)
+	}
+	d1, err := mgr2.CreateDocFor("", b.ID, "第一章", "ch1.md", "A 卷积定理", "原文内容", nil, "user")
+	if err != nil {
+		t.Fatalf("CreateDocFor d1: %v", err)
+	}
+	d2, err := mgr2.CreateDocFor("", b.ID, "第二章", "ch2.md", "B 拉普拉斯", "内容二", nil, "user")
+	if err != nil {
+		t.Fatalf("CreateDocFor d2: %v", err)
+	}
+	if d1.GroupName != "第一章" {
+		t.Fatalf("expected group 第一章, got %q", d1.GroupName)
+	}
+	if err := mgr2.ReorderBookDocsFor("", b.ID, []string{d2.ID, d1.ID}, "manual"); err != nil {
+		t.Fatalf("ReorderBookDocsFor: %v", err)
+	}
+	_, ordered, err := mgr2.ListBookDocsOrdered("", b.ID)
+	if err != nil || len(ordered) != 2 || ordered[0].ID != d2.ID {
+		t.Fatalf("expected manual order d2 first, got %+v err=%v", ordered, err)
+	}
+
+	// Mutate d1 then roll back to snapshot (#10)
+	snap := *d1
+	if _, err := mgr2.Update(d1.ID, b.ID, d1.Path, d1.Title, "被中断修改的半截内容", nil, "assistant", "partial"); err != nil {
+		t.Fatalf("Update d1: %v", err)
+	}
+	restored, err := mgr2.RestoreDocSnapshotFor("", snap)
+	if err != nil || restored.Content != "原文内容" {
+		t.Fatalf("RestoreDocSnapshotFor failed: err=%v restored=%+v", err, restored)
+	}
+}

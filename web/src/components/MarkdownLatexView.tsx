@@ -64,6 +64,48 @@ const DARK_NATIVE_LANGS = new Set([
 
 const svgCache = new Map<string, string>();
 
+// Extract optional top title & bottom caption/footer for engines that do not natively lay out captions (#4)
+function extractDiagramMeta(lang: string, code: string): { cleanCode: string; title: string; caption: string } {
+  if (INSTANT_VECTOR_LANGS.has(lang) || lang === 'd2') {
+    // Handled natively inside SVGs
+    return { cleanCode: code, title: '', caption: '' };
+  }
+  if (lang === 'mermaid') {
+    let title = '';
+    let caption = '';
+    const kept: string[] = [];
+    for (const raw of code.split('\n')) {
+      const tr = raw.trim();
+      const low = tr.toLowerCase();
+      if (low.startsWith('%% title:')) {
+        title = tr.slice(9).trim();
+        continue;
+      }
+      if (low.startsWith('%% caption:')) {
+        caption = tr.slice(11).trim();
+        continue;
+      }
+      if (low.startsWith('%% footer:')) {
+        caption = tr.slice(10).trim();
+        continue;
+      }
+      kept.push(raw);
+    }
+    return { cleanCode: kept.join('\n'), title, caption };
+  }
+  if (lang === 'mathplot' || lang === 'wavedrom' || lang === 'vega-lite') {
+    try {
+      const spec = JSON.parse(code);
+      const caption = String(spec.caption || spec.footer || '').trim();
+      const title = lang === 'wavedrom' ? String(spec.title || '').trim() : '';
+      return { cleanCode: code, title, caption };
+    } catch {
+      return { cleanCode: code, title: '', caption: '' };
+    }
+  }
+  return { cleanCode: code, title: '', caption: '' };
+}
+
 // Quote unquoted Mermaid square/round node labels containing parentheses like A[输入信号 x(t)] -> A["输入信号 x(t)"]
 function sanitizeMermaidCode(raw: string): string {
   return raw
@@ -98,14 +140,13 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
   const [svgHtml, setSvgHtml] = useState<string>('');
   const [err, setErr] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
-  const [showSrc, setShowSrc] = useState(false);
+
+  const meta = useMemo(() => extractDiagramMeta(lang, code), [lang, code]);
 
   useEffect(() => {
-    if (showSrc) return;
     let cancelled = false;
     const key = `${lang}::${theme}::${code}`;
 
-    // Always clear stale state immediately so previous engine's output never hides new canvas
     setErr('');
     setSvgHtml('');
     if (containerRef.current) {
@@ -151,7 +192,7 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
 
       if (lang === 'mermaid') {
         const id = 'mermaid_' + Math.random().toString(36).slice(2, 10);
-        const fixed = sanitizeMermaidCode(code);
+        const fixed = sanitizeMermaidCode(meta.cleanCode);
         const sandbox = document.createElement('div');
         sandbox.style.position = 'fixed';
         sandbox.style.left = '-99999px';
@@ -178,7 +219,7 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
 
       if (lang === 'wavedrom') {
         try {
-          const obj = JSON.parse(code);
+          const obj = JSON.parse(meta.cleanCode);
           const skin = WaveDrom.waveSkin || {};
           const jsonml = WaveDrom.renderAny(0, obj, skin);
           const html = WaveDrom.onml.stringify(jsonml);
@@ -190,19 +231,18 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
       }
 
       if (lang === 'mathplot') {
-        // Wait one animation frame so container layout width is settled after tab/source toggle
         requestAnimationFrame(() => {
           if (cancelled || !containerRef.current) return;
           try {
             containerRef.current.innerHTML = '';
             let spec: any;
             try {
-              spec = JSON.parse(code);
+              spec = JSON.parse(meta.cleanCode);
             } catch {
-              spec = { data: [{ fn: code.replace(/^y\s*=\s*/i, '') }] };
+              spec = { data: [{ fn: meta.cleanCode.replace(/^y\s*=\s*/i, '') }] };
             }
             const measured = containerRef.current.clientWidth;
-            const w = measured > 120 ? Math.min(580, measured - 28) : 480;
+            const w = measured > 120 ? Math.min(580, measured - 20) : 480;
             functionPlot({
               target: containerRef.current,
               width: w,
@@ -222,8 +262,8 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
           if (cancelled || !containerRef.current) return;
           try {
             containerRef.current.innerHTML = '';
-            const spec = JSON.parse(code);
-            await embed(containerRef.current, spec, { actions: false });
+            const spec = JSON.parse(meta.cleanCode);
+            await embed(containerRef.current, { ...spec, background: 'transparent' }, { actions: false });
           } catch (e: any) {
             if (!cancelled) setErr(e?.message || 'Vega-Lite 语法错误');
           }
@@ -235,44 +275,28 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
     return () => {
       cancelled = true;
     };
-  }, [lang, code, theme, showSrc]);
+  }, [lang, code, theme, meta.cleanCode]);
 
+  // #4 Directly embed the pure diagram graphic with no border box or "图形引擎:" header banner
   return (
-    <div className="diagram-card">
-      <div className="diagram-card-head">
-        <span>图形引擎: {lang.toUpperCase()}</span>
-        <button className="btn btn-sm" onClick={() => setShowSrc((s) => !s)}>
-          {showSrc ? '查看图像' : '查看源码'}
-        </button>
-      </div>
-      {showSrc ? (
-        <pre style={{ margin: 0, border: 'none', borderRadius: 0 }}>
-          <code>{code}</code>
-        </pre>
-      ) : err ? (
-        <div style={{ padding: 12, color: 'var(--danger)', fontSize: 12.5 }}>
+    <figure className={`diagram-inline ${lang === 'mathplot' ? 'diagram-mathplot' : ''} ${DARK_NATIVE_LANGS.has(lang) ? 'dark-native' : ''}`}>
+      {meta.title && <figcaption className="diagram-inline-title">{meta.title}</figcaption>}
+      {err ? (
+        <div style={{ padding: '8px 0', color: 'var(--danger)', fontSize: 12.5 }}>
           渲染失败: {err}
-          <pre style={{ marginTop: 8 }}>
+          <pre style={{ marginTop: 6 }}>
             <code>{code}</code>
           </pre>
         </div>
       ) : loading ? (
-        <div className="diagram-card-body" style={{ minHeight: 120, color: '#6b7280', fontSize: 12.5 }}>
-          正在生成矢量图像 ({lang.toUpperCase()})...
-        </div>
+        <div className="diagram-inline-loading">正在渲染图像...</div>
       ) : svgHtml ? (
-        <div
-          className={`diagram-card-body ${DARK_NATIVE_LANGS.has(lang) ? 'dark-native' : ''}`}
-          dangerouslySetInnerHTML={{ __html: svgHtml }}
-        />
+        <div className="diagram-inline-svg" dangerouslySetInnerHTML={{ __html: svgHtml }} />
       ) : (
-        <div
-          ref={containerRef}
-          className="diagram-card-body"
-          style={{ minHeight: 180 }}
-        />
+        <div ref={containerRef} className="diagram-inline-canvas" />
       )}
-    </div>
+      {meta.caption && <figcaption className="diagram-inline-caption">{meta.caption}</figcaption>}
+    </figure>
   );
 };
 
@@ -287,7 +311,6 @@ function renderMarkdownWithMath(raw: string, isStreaming = false): Segment[] {
   const mathTokens: string[] = [];
   const diagramTokens: { lang: string; code: string }[] = [];
 
-  // During streaming, auto-close trailing unclosed code fence as plain code so partial diagrams don't trigger errors
   let source = raw;
   if (isStreaming) {
     const fenceCount = (source.match(/```/g) || []).length;
@@ -296,10 +319,8 @@ function renderMarkdownWithMath(raw: string, isStreaming = false): Segment[] {
     }
   }
 
-  // 1. Protect closed fenced code blocks
   let text = source.replace(/```([\w-]+)?\r?\n([\s\S]*?)```/g, (full, langRaw, body) => {
     const lang = (langRaw || '').trim().toLowerCase();
-    // If streaming and this is the synthetic auto-closed block at the very end, show raw code until AI closes it
     if (isStreaming && source !== raw && raw.endsWith(full.slice(0, -4))) {
       const idx = mathTokens.length;
       const escaped = body.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -317,7 +338,6 @@ function renderMarkdownWithMath(raw: string, isStreaming = false): Segment[] {
     return `\n\n@@LOGOS_CODE_${idx}@@\n\n`;
   });
 
-  // 2. Protect inline `...` code spans before math scan
   text = text.replace(/`([^`\n]+)`/g, (_full, inner) => {
     const idx = mathTokens.length;
     const escaped = inner.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -325,7 +345,6 @@ function renderMarkdownWithMath(raw: string, isStreaming = false): Segment[] {
     return `@@LOGOS_CODE_${idx}@@`;
   });
 
-  // 3. Protect display math $$...$$ and \[...\]
   const pushMath = (tex: string, displayMode: boolean) => {
     const idx = mathTokens.length;
     try {
@@ -341,12 +360,10 @@ function renderMarkdownWithMath(raw: string, isStreaming = false): Segment[] {
   text = text.replace(/\\\((.+?)\\\)/g, (_m, tex) => pushMath(tex, false));
   text = text.replace(/(?<!\\)\$([^\n$]+?)(?<!\\)\$/g, (_m, tex) => pushMath(tex, false));
 
-  // 4. WikiLinks [[Title]]
   text = text.replace(/\[\[([^\]]+)\]\]/g, (_m, target) => {
     return `<a href="#wiki:${encodeURIComponent(target.trim())}" class="wiki-link">${target.trim()}</a>`;
   });
 
-  // 5. Render Markdown
   let html = marked.parse(text, { breaks: true, gfm: true }) as string;
 
   html = html.replace(/<img([^>]+)src="(\/artifacts\/[^"]+)"/g, (_m, pre, src) => {

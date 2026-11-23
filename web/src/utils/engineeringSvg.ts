@@ -145,6 +145,7 @@ function drawDamper(x1: number, y1: number, x2: number, y2: number, color: strin
 function renderSFG(code: string, theme: 'dark' | 'light'): string {
   const pal = getPalette(theme);
   let title = '';
+  let caption = '';
   const nodes: string[] = [];
   const nodeSet = new Set<string>();
   const edges: { from: string; to: string; label: string; side: string }[] = [];
@@ -160,6 +161,14 @@ function renderSFG(code: string, theme: 'dark' | 'light'): string {
     if (!line || line.startsWith('#') || line.startsWith('//')) continue;
     if (line.toLowerCase().startsWith('title:')) {
       title = line.slice(6).trim();
+      continue;
+    }
+    if (line.toLowerCase().startsWith('caption:')) {
+      caption = line.slice(8).trim();
+      continue;
+    }
+    if (line.toLowerCase().startsWith('footer:')) {
+      caption = line.slice(7).trim();
       continue;
     }
     if (line.toLowerCase().startsWith('nodes:')) {
@@ -209,7 +218,8 @@ function renderSFG(code: string, theme: 'dark' | 'light'): string {
 
   let topSpace = 54 + maxTopSpan * 22;
   if (title) topSpace += 24;
-  const botSpace = 54 + maxBotSpan * 22;
+  let botSpace = 54 + maxBotSpan * 22;
+  if (caption) botSpace += 24;
   const baseY = topSpace;
   const w = marginX * 2 + (nodes.length - 1) * step;
   const h = baseY + botSpace;
@@ -259,6 +269,7 @@ function renderSFG(code: string, theme: 'dark' | 'light'): string {
     out.push(`<text x="${x}" y="${ly}" text-anchor="middle" fill="${pal.muted}" font-size="13" font-style="italic">${formatMathSVG(n)}</text>`);
   });
 
+  if (caption) out.push(`<text x="${w / 2}" y="${h - 10}" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${esc(caption)}</text>`);
   out.push('</svg>');
   return out.join('');
 }
@@ -266,6 +277,7 @@ function renderSFG(code: string, theme: 'dark' | 'light'): string {
 function renderBlock(code: string, theme: 'dark' | 'light'): string {
   const pal = getPalette(theme);
   let title = '';
+  let caption = '';
   const nodes = new Map<string, { id: string; kind: string; label: string; col: number; row: number }>();
   const order: string[] = [];
   const conns: { from: string; to: string; label: string; sign: string }[] = [];
@@ -283,6 +295,14 @@ function renderBlock(code: string, theme: 'dark' | 'light'): string {
     if (!line || line.startsWith('#') || line.startsWith('//')) continue;
     if (line.toLowerCase().startsWith('title:')) {
       title = line.slice(6).trim();
+      continue;
+    }
+    if (line.toLowerCase().startsWith('caption:')) {
+      caption = line.slice(8).trim();
+      continue;
+    }
+    if (line.toLowerCase().startsWith('footer:')) {
+      caption = line.slice(7).trim();
       continue;
     }
     if (!line.includes('->') && line.includes(':')) {
@@ -348,7 +368,7 @@ function renderBlock(code: string, theme: 'dark' | 'light'): string {
   const padY = title ? 68 : 48;
   const pos = (n: { col: number; row: number }): [number, number] => [padX + (n.col - minC) * cellW, padY + (n.row - minR) * cellH];
   const w = padX * 2 + (maxC - minC) * cellW;
-  const h = padY + 46 + (maxR - minR) * cellH;
+  const h = padY + 46 + (maxR - minR) * cellH + (caption ? 24 : 0);
   const port = (kind: string): [number, number] => (kind === 'sum' ? [13, 13] : kind === 'dot' ? [3, 3] : kind === 'io' ? [10, 10] : [28, 17]);
 
   const out: string[] = [
@@ -417,6 +437,7 @@ function renderBlock(code: string, theme: 'dark' | 'light'): string {
     }
   }
 
+  if (caption) out.push(`<text x="${w / 2}" y="${h - 10}" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${esc(caption)}</text>`);
   out.push('</svg>');
   return out.join('');
 }
@@ -424,6 +445,7 @@ function renderBlock(code: string, theme: 'dark' | 'light'): string {
 function renderMechanicsCircuit(code: string, theme: 'dark' | 'light'): string {
   const pal = getPalette(theme);
   let title = '';
+  let caption = '';
   const elems: string[] = [];
   let minX = 0, maxX = 320, minY = 0, maxY = 280;
   const expand = (x: number, y: number) => {
@@ -437,6 +459,8 @@ function renderMechanicsCircuit(code: string, theme: 'dark' | 'light'): string {
     const line = raw.trim();
     if (!line || line.startsWith('#') || line.startsWith('//')) continue;
     if (line.toLowerCase().startsWith('title:')) { title = line.slice(6).trim(); continue; }
+    if (line.toLowerCase().startsWith('caption:')) { caption = line.slice(8).trim(); continue; }
+    if (line.toLowerCase().startsWith('footer:')) { caption = line.slice(7).trim(); continue; }
     const sp = line.indexOf(' ');
     if (sp < 0) continue;
     const cmd = line.slice(0, sp).toLowerCase();
@@ -566,13 +590,15 @@ function renderMechanicsCircuit(code: string, theme: 'dark' | 'light'): string {
   }
   if (elems.length === 0) throw new Error('未识别到有效力学/电路绘图语句');
   if (title && minY > -20) minY -= 26;
+  if (caption) maxY += 26;
   const vw = maxX - minX, vh = maxY - minY;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${vw} ${vh}" width="${vw}" height="${vh}" font-family="Times New Roman, Noto Serif SC, serif"><rect x="${minX}" y="${minY}" width="${vw}" height="${vh}" fill="${pal.bg}" rx="8"/>${title ? `<text x="${(minX + maxX) / 2}" y="${minY + 22}" text-anchor="middle" fill="${pal.ink}" font-size="15" font-weight="bold">${esc(title)}</text>` : ''}${elems.join('')}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${vw} ${vh}" width="${vw}" height="${vh}" font-family="Times New Roman, Noto Serif SC, serif"><rect x="${minX}" y="${minY}" width="${vw}" height="${vh}" fill="${pal.bg}" rx="8"/>${title ? `<text x="${(minX + maxX) / 2}" y="${minY + 22}" text-anchor="middle" fill="${pal.ink}" font-size="15" font-weight="bold">${esc(title)}</text>` : ''}${elems.join('')}${caption ? `<text x="${(minX + maxX) / 2}" y="${maxY - 10}" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${esc(caption)}</text>` : ''}</svg>`;
 }
 
 function renderGeometry(code: string, theme: 'dark' | 'light'): string {
   const pal = getPalette(theme);
   let title = '';
+  let caption = '';
   const elems: string[] = [];
   const points = new Map<string, [number, number]>();
   let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
@@ -586,6 +612,8 @@ function renderGeometry(code: string, theme: 'dark' | 'light'): string {
     let line = raw.trim();
     if (!line || line.startsWith('#') || line.startsWith('//')) continue;
     if (line.toLowerCase().startsWith('title:')) { title = line.slice(6).trim(); continue; }
+    if (line.toLowerCase().startsWith('caption:')) { caption = line.slice(8).trim(); continue; }
+    if (line.toLowerCase().startsWith('footer:')) { caption = line.slice(7).trim(); continue; }
     let dashed = false, label = '';
     const pipe = line.indexOf('|');
     if (pipe >= 0) {
@@ -668,8 +696,9 @@ function renderGeometry(code: string, theme: 'dark' | 'light'): string {
   }
   if (elems.length === 0) throw new Error('未识别到有效几何作图语句');
   if (title) minY -= 24;
+  if (caption) maxY += 26;
   const vw = maxX - minX, vh = maxY - minY;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${vw} ${vh}" width="${vw}" height="${vh}" font-family="Times New Roman, Noto Serif SC, serif"><rect x="${minX}" y="${minY}" width="${vw}" height="${vh}" fill="${pal.bg}" rx="8"/>${title ? `<text x="${(minX + maxX) / 2}" y="${minY + 22}" text-anchor="middle" fill="${pal.ink}" font-size="15" font-weight="bold">${esc(title)}</text>` : ''}${elems.join('')}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${vw} ${vh}" width="${vw}" height="${vh}" font-family="Times New Roman, Noto Serif SC, serif"><rect x="${minX}" y="${minY}" width="${vw}" height="${vh}" fill="${pal.bg}" rx="8"/>${title ? `<text x="${(minX + maxX) / 2}" y="${minY + 22}" text-anchor="middle" fill="${pal.ink}" font-size="15" font-weight="bold">${esc(title)}</text>` : ''}${elems.join('')}${caption ? `<text x="${(minX + maxX) / 2}" y="${maxY - 10}" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${esc(caption)}</text>` : ''}</svg>`;
 }
 
 function safeEvalMath(expr: string, x: number, y: number): number {
@@ -728,7 +757,9 @@ function renderMathField(engine: string, code: string, theme: 'dark' | 'light'):
         quads.push(`<polygon points="${p1.sx.toFixed(1)},${p1.sy.toFixed(1)} ${p2.sx.toFixed(1)},${p2.sy.toFixed(1)} ${p3.sx.toFixed(1)},${p3.sy.toFixed(1)} ${p4.sx.toFixed(1)},${p4.sy.toFixed(1)}" fill="${fill}" fill-opacity="0.72" stroke="${pal.ink}" stroke-width="0.6" stroke-opacity="0.6"/>`);
       }
     }
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 400" width="520" height="400" font-family="Noto Sans SC, sans-serif"><rect width="520" height="400" fill="${pal.bg}" rx="8"/><text x="260" y="28" text-anchor="middle" fill="${pal.ink}" font-size="15" font-weight="bold">${esc(spec.title || `z = ${expr}`)}</text>${quads.join('')}</svg>`;
+    const cap3d = (spec.caption || spec.footer || '').trim();
+    const h3d = cap3d ? 424 : 400;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 ${h3d}" width="520" height="${h3d}" font-family="Noto Sans SC, sans-serif"><rect width="520" height="${h3d}" fill="${pal.bg}" rx="8"/><text x="260" y="28" text-anchor="middle" fill="${pal.ink}" font-size="15" font-weight="bold">${esc(spec.title || `z = ${expr}`)}</text>${quads.join('')}${cap3d ? `<text x="260" y="414" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${esc(cap3d)}</text>` : ''}</svg>`;
   }
 
   const uExpr = spec.u || '-y';
@@ -753,7 +784,9 @@ function renderMathField(engine: string, code: string, theme: 'dark' | 'light'):
       arrows.push(`<line x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="${pal.accent}" stroke-width="1.6"/>${arrowHead(ex, ey, ux, uy, pal.accent)}`);
     }
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 400" width="460" height="400" font-family="Noto Sans SC, sans-serif"><rect width="460" height="400" fill="${pal.bg}" rx="8"/><text x="230" y="26" text-anchor="middle" fill="${pal.ink}" font-size="14" font-weight="bold">${esc(spec.title || `F = (${uExpr}, ${vExpr})`)}</text><line x1="50" y1="215" x2="410" y2="215" stroke="${pal.muted}" stroke-opacity="0.35" stroke-width="1.2"/><line x1="230" y1="50" x2="230" y2="380" stroke="${pal.muted}" stroke-opacity="0.35" stroke-width="1.2"/>${arrows.join('')}</svg>`;
+  const capVF = (spec.caption || spec.footer || '').trim();
+  const hVF = capVF ? 424 : 400;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 ${hVF}" width="460" height="${hVF}" font-family="Noto Sans SC, sans-serif"><rect width="460" height="${hVF}" fill="${pal.bg}" rx="8"/><text x="230" y="26" text-anchor="middle" fill="${pal.ink}" font-size="14" font-weight="bold">${esc(spec.title || `F = (${uExpr}, ${vExpr})`)}</text><line x1="50" y1="215" x2="410" y2="215" stroke="${pal.muted}" stroke-opacity="0.35" stroke-width="1.2"/><line x1="230" y1="50" x2="230" y2="380" stroke="${pal.muted}" stroke-opacity="0.35" stroke-width="1.2"/>${arrows.join('')}${capVF ? `<text x="230" y="414" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${esc(capVF)}</text>` : ''}</svg>`;
 }
 
 export function renderInstantVectorSVG(lang: string, code: string, theme: 'dark' | 'light'): string {

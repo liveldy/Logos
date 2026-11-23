@@ -6,18 +6,21 @@ import {
   DocSummary,
   Document,
   DocVersion,
+  LLMModelInfo,
   Proposal,
   SystemConfig,
   SystemStatus,
   ToolExecutionRecord,
   ToolResult,
+  UpdateManifest,
 } from './types';
 
 declare global {
   interface Window {
+    __LOGOS_TEST_API__?: string;
     LogosAndroidBridge?: {
       getServerUrl?: () => string;
-      setServerUrl?: (url: string) => void;
+      openExternalUrl?: (url: string) => void;
       pickFile?: (accept: string) => void;
       takePhoto?: () => void;
     };
@@ -25,67 +28,58 @@ declare global {
       main?: {
         App?: {
           GetServerURL?: () => Promise<string>;
-          SetServerURL?: (url: string) => Promise<void>;
-          PickFilePath?: () => Promise<string>;
-          GetLocalIPs?: () => Promise<string[]>;
           SaveAndRevealPDF?: (filename: string, b64Data: string) => Promise<string>;
+          DownloadAndOpenUpdate?: (url: string, filename: string) => Promise<string>;
+          LocalListBooks?: () => Promise<Book[]>;
+          LocalCreateBook?: (title: string, author: string, cover: string, description: string) => Promise<Book>;
+          LocalUpdateBook?: (id: string, title: string, author: string, cover: string, description: string) => Promise<Book>;
+          LocalDeleteBook?: (id: string, deleteDocs: boolean) => Promise<void>;
+          LocalReorderBookDocs?: (bookId: string, docIds: string[], sortMode: string) => Promise<void>;
+          LocalRenameBookGroup?: (bookId: string, oldGroup: string, newGroup: string) => Promise<void>;
+          LocalListDocs?: (query: string) => Promise<Document[]>;
+          LocalGetDoc?: (id: string) => Promise<Document>;
+          LocalCreateDoc?: (bookId: string, groupName: string, docPath: string, title: string, content: string, tags: string[]) => Promise<Document>;
+          LocalUpdateDoc?: (id: string, bookId: string, groupName: string, docPath: string, title: string, content: string, tags: string[], summary: string) => Promise<Document>;
+          LocalDeleteDoc?: (id: string) => Promise<void>;
+          LocalListVersions?: (docId: string) => Promise<DocVersion[]>;
+          LocalRevealPath?: (kind: string, id: string) => Promise<string>;
         };
       };
     };
   }
 }
 
-const STORAGE_SERVER_KEY = 'logos_server_url';
-const STORAGE_CLOUD_URL_KEY = 'logos_cloud_url';
 const STORAGE_TOKEN_KEY = 'logos_cloud_token';
 const STORAGE_USER_LLM_KEY = 'logos_user_llm_cfg';
+const STORAGE_CLIENT_ID_KEY = 'logos_client_id_v1';
 const CACHE_DOCS_KEY = 'logos_offline_docs_v1';
 
-export const DEFAULT_PUBLIC_CLOUD_URL = 'http://110.42.63.153:7788';
+export const UNIFIED_SERVER_URL = 'http://110.42.63.153:7788';
+export const CLIENT_APP_VERSION = '1.1.0';
+
+export function getClientId(): string {
+  let cid = localStorage.getItem(STORAGE_CLIENT_ID_KEY) || '';
+  if (!cid) {
+    cid = 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    localStorage.setItem(STORAGE_CLIENT_ID_KEY, cid);
+  }
+  return cid;
+}
 
 export function getDefaultServerUrl(): string {
-  const saved = localStorage.getItem(STORAGE_SERVER_KEY);
-  if (saved) return saved.replace(/\/+$/, '');
+  if (typeof window !== 'undefined' && window.__LOGOS_TEST_API__) {
+    return window.__LOGOS_TEST_API__.replace(/\/+$/, '');
+  }
+  const { protocol, hostname, port } = window.location;
+  // When loaded directly from deployed Web Portal/Server (e.g. 110.42.63.153:7789 or 127.0.0.1:8780)
+  if ((protocol === 'http:' || protocol === 'https:') && hostname && !hostname.includes('wails') && hostname !== 'logos.local' && port !== '5173') {
+    return window.location.origin;
+  }
   if (window.LogosAndroidBridge?.getServerUrl) {
     const bridged = window.LogosAndroidBridge.getServerUrl();
     if (bridged) return bridged.replace(/\/+$/, '');
   }
-  const { protocol, hostname, port } = window.location;
-  if ((protocol === 'http:' || protocol === 'https:') && hostname && !hostname.includes('wails') && port !== '5173') {
-    return window.location.origin;
-  }
-  if (window.LogosAndroidBridge) {
-    return 'http://10.0.2.2:8780';
-  }
-  return 'http://127.0.0.1:8780';
-}
-
-export function setServerUrl(url: string) {
-  const clean = url.trim().replace(/\/+$/, '');
-  if (clean) localStorage.setItem(STORAGE_SERVER_KEY, clean);
-  else localStorage.removeItem(STORAGE_SERVER_KEY);
-  if (window.LogosAndroidBridge?.setServerUrl) {
-    window.LogosAndroidBridge.setServerUrl(clean);
-  }
-  if (window.go?.main?.App?.SetServerURL) {
-    window.go.main.App.SetServerURL(clean).catch(() => {});
-  }
-}
-
-export function getCloudServerUrl(): string {
-  const saved = localStorage.getItem(STORAGE_CLOUD_URL_KEY);
-  if (saved) return saved.replace(/\/+$/, '');
-  const { protocol, hostname, port } = window.location;
-  if ((protocol === 'http:' || protocol === 'https:') && hostname && !hostname.includes('wails') && hostname !== '127.0.0.1' && hostname !== 'localhost' && port !== '5173') {
-    return window.location.origin;
-  }
-  return DEFAULT_PUBLIC_CLOUD_URL;
-}
-
-export function setCloudServerUrl(url: string) {
-  const clean = url.trim().replace(/\/+$/, '');
-  if (clean) localStorage.setItem(STORAGE_CLOUD_URL_KEY, clean);
-  else localStorage.removeItem(STORAGE_CLOUD_URL_KEY);
+  return UNIFIED_SERVER_URL;
 }
 
 export function getAuthToken(): string {
@@ -117,15 +111,6 @@ export function saveUserLLM(cfg: LocalLLMConfig) {
   localStorage.setItem(STORAGE_USER_LLM_KEY, JSON.stringify(cfg));
 }
 
-export function isLocalServerUrl(base = getDefaultServerUrl()): boolean {
-  try {
-    const u = new URL(base);
-    return u.hostname === '127.0.0.1' || u.hostname === 'localhost' || u.hostname.startsWith('192.168.') || u.hostname.startsWith('10.');
-  } catch {
-    return base.includes('127.0.0.1') || base.includes('localhost');
-  }
-}
-
 export function resolveArtifactUrl(relOrAbs: string, base = getDefaultServerUrl()): string {
   if (!relOrAbs) return '';
   if (/^https?:\/\//i.test(relOrAbs)) return relOrAbs;
@@ -136,6 +121,7 @@ async function reqWithBase<T>(base: string, path: string, init?: RequestInit): P
   const tok = getAuthToken();
   const headers: Record<string, string> = {
     ...(init?.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+    'X-Client-ID': getClientId(),
     ...(init?.headers as Record<string, string> | undefined),
   };
   if (tok && !headers['Authorization']) {
@@ -156,23 +142,10 @@ function req<T>(path: string, init?: RequestInit): Promise<T> {
   return reqWithBase<T>(getDefaultServerUrl(), path, init);
 }
 
-function cloudReq<T>(path: string, init?: RequestInit): Promise<T> {
-  return reqWithBase<T>(getCloudServerUrl(), path, init);
-}
-
 export async function handlePDFExportDelivery(res: { pdf_url: string; pdf_path?: string; filename?: string }): Promise<string> {
   const filename = res.filename || 'logos_export.pdf';
-  const base = getDefaultServerUrl();
-  // On local Windows backend, open Windows File Explorer directly at the exported PDF (no preview window)
-  if (res.pdf_path && isLocalServerUrl(base)) {
-    try {
-      await api.revealPath({ kind: 'path', path: res.pdf_path });
-      return `已导出 PDF 并打开所在位置：${res.pdf_path}`;
-    } catch {
-      // fall through to Wails/browser download if server is non-Windows
-    }
-  }
-  const fullUrl = resolveArtifactUrl(res.pdf_url, base);
+  const fullUrl = resolveArtifactUrl(res.pdf_url);
+
   if (window.go?.main?.App?.SaveAndRevealPDF) {
     const resp = await fetch(fullUrl);
     const buf = await resp.arrayBuffer();
@@ -184,21 +157,33 @@ export async function handlePDFExportDelivery(res: { pdf_url: string; pdf_path?:
     const localOut = await window.go.main.App.SaveAndRevealPDF(filename, btoa(binary));
     return `已导出 PDF 并打开所在位置：${localOut}`;
   }
-  // Remote browser download (does not pop preview tab)
+
+  if (window.LogosAndroidBridge?.openExternalUrl) {
+    window.LogosAndroidBridge.openExternalUrl(fullUrl);
+    return `正在下载 PDF：${filename}`;
+  }
+
   const a = document.createElement('a');
   a.href = fullUrl;
   a.download = filename;
   document.body.appendChild(a);
   a.click();
   a.remove();
-  return `已下载导出 PDF：${filename}`;
+  return `已下载 PDF：${filename}`;
 }
 
 export const api = {
   async status(): Promise<SystemStatus> {
     return req<SystemStatus>('/api/system/status');
   },
+  async checkUpdate(): Promise<UpdateManifest> {
+    return req<UpdateManifest>('/api/system/update');
+  },
   async revealPath(payload: { kind: 'book' | 'doc' | 'path'; id?: string; path?: string }): Promise<{ revealed_path: string }> {
+    if (window.go?.main?.App?.LocalRevealPath && (payload.kind === 'book' || payload.kind === 'doc') && payload.id) {
+      const rp = await window.go.main.App.LocalRevealPath(payload.kind, payload.id);
+      return { revealed_path: rp };
+    }
     return req('/api/system/reveal', { method: 'POST', body: JSON.stringify(payload) });
   },
   async getConfig(): Promise<SystemConfig> {
@@ -212,13 +197,20 @@ export const api = {
     });
     return res.config;
   },
-
-  // Cloud Auth & 64MB Space Quota
-  async sendEmailCode(email: string): Promise<{ message: string }> {
-    return cloudReq('/api/auth/send-code', { method: 'POST', body: JSON.stringify({ email }) });
+  async fetchModels(baseUrl: string, apiKey: string): Promise<LLMModelInfo[]> {
+    const res = await req<{ models: LLMModelInfo[] }>('/api/llm/models', {
+      method: 'POST',
+      body: JSON.stringify({ base_url: baseUrl, api_key: apiKey }),
+    });
+    return res.models || [];
   },
-  async registerCloud(payload: { mode: 'username' | 'email'; username?: string; email?: string; code?: string; password: string }): Promise<{ token: string; user: CloudUser }> {
-    const res = await cloudReq<{ token: string; user: CloudUser }>('/api/auth/register', {
+
+  // Cloud Auth (#8: Email+Code+Password Register only; Username/Email Login)
+  async sendEmailCode(email: string): Promise<{ message: string }> {
+    return req('/api/auth/send-code', { method: 'POST', body: JSON.stringify({ email }) });
+  },
+  async registerCloud(payload: { mode: 'email'; email: string; code: string; username?: string; password: string }): Promise<{ token: string; user: CloudUser }> {
+    const res = await req<{ token: string; user: CloudUser }>('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
@@ -226,7 +218,7 @@ export const api = {
     return res;
   },
   async loginCloud(account: string, password: string): Promise<{ token: string; user: CloudUser }> {
-    const res = await cloudReq<{ token: string; user: CloudUser }>('/api/auth/login', {
+    const res = await req<{ token: string; user: CloudUser }>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ account, password }),
     });
@@ -234,104 +226,83 @@ export const api = {
     return res;
   },
   async cloudMe(): Promise<CloudUser> {
-    const res = await cloudReq<{ user: CloudUser }>('/api/auth/me');
+    const res = await req<{ user: CloudUser }>('/api/auth/me');
     return res.user;
   },
 
-  // Local/Active Server Books & Docs
-  async listBooks(): Promise<Book[]> {
+  // Cloud Books & Docs (64MB remote vault)
+  async listCloudBooks(): Promise<Book[]> {
     const res = await req<{ books: Book[] }>('/api/kb/books');
-    return res.books;
+    return res.books.map((b) => ({ ...b, storage: 'cloud' as const }));
   },
-  async createBook(payload: { title: string; author?: string; cover?: string; description?: string; tags?: string[] }): Promise<Book> {
+  async createCloudBook(payload: { title: string; author?: string; cover?: string; description?: string; tags?: string[] }): Promise<Book> {
     const res = await req<{ book: Book }>('/api/kb/books', { method: 'POST', body: JSON.stringify(payload) });
-    return res.book;
+    return { ...res.book, storage: 'cloud' };
   },
-  async updateBook(id: string, payload: { title?: string; author?: string; cover?: string; description?: string; tags?: string[] }): Promise<Book> {
+  async updateCloudBook(id: string, payload: { title?: string; author?: string; cover?: string; description?: string; tags?: string[] }): Promise<Book> {
     const res = await req<{ book: Book }>(`/api/kb/books/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) });
-    return res.book;
+    return { ...res.book, storage: 'cloud' };
   },
-  async deleteBook(id: string, deleteDocs = false): Promise<void> {
+  async deleteCloudBook(id: string, deleteDocs = false): Promise<void> {
     await req(`/api/kb/books/${encodeURIComponent(id)}?delete_docs=${deleteDocs}`, { method: 'DELETE' });
   },
-
-  async listDocs(q = ''): Promise<DocSummary[]> {
+  async reorderCloudBookDocs(bookId: string, docIds: string[], sortMode: 'manual' | 'name' | 'date'): Promise<void> {
+    await req(`/api/kb/books/${encodeURIComponent(bookId)}/reorder`, {
+      method: 'POST',
+      body: JSON.stringify({ doc_ids: docIds, sort_mode: sortMode }),
+    });
+  },
+  async renameCloudBookGroup(bookId: string, oldGroup: string, newGroup: string): Promise<void> {
+    await req(`/api/kb/books/${encodeURIComponent(bookId)}/groups/rename`, {
+      method: 'POST',
+      body: JSON.stringify({ old_group: oldGroup, new_group: newGroup }),
+    });
+  },
+  async listCloudDocs(q = ''): Promise<DocSummary[]> {
     try {
       const qs = q ? `?q=${encodeURIComponent(q)}` : '';
       const res = await req<{ docs: DocSummary[] }>(`/api/kb/docs${qs}`);
-      if (!q) localStorage.setItem(CACHE_DOCS_KEY + '_list', JSON.stringify(res.docs));
-      return res.docs;
+      if (!q) localStorage.setItem(CACHE_DOCS_KEY + '_cloud', JSON.stringify(res.docs));
+      return res.docs.map((d) => ({ ...d, storage: 'cloud' as const }));
     } catch (e) {
       if (!q) {
-        const cached = localStorage.getItem(CACHE_DOCS_KEY + '_list');
+        const cached = localStorage.getItem(CACHE_DOCS_KEY + '_cloud');
         if (cached) return JSON.parse(cached);
       }
       throw e;
     }
   },
-  async getDoc(id: string): Promise<Document> {
-    const res = await req<{ doc: Document }>(`/api/kb/docs/${encodeURIComponent(id)}`);
-    return res.doc;
-  },
-  async createDoc(payload: { book_id?: string; path: string; title?: string; content: string; tags?: string[] }): Promise<Document> {
-    const res = await req<{ doc: Document }>('/api/kb/docs', { method: 'POST', body: JSON.stringify(payload) });
-    return res.doc;
-  },
-  async updateDoc(id: string, payload: { book_id?: string; path?: string; title?: string; content: string; tags?: string[]; summary?: string }): Promise<Document> {
-    const res = await req<{ doc: Document }>(`/api/kb/docs/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) });
-    return res.doc;
-  },
-  async deleteDoc(id: string): Promise<void> {
-    await req(`/api/kb/docs/${encodeURIComponent(id)}`, { method: 'DELETE' });
-  },
-  async listVersions(id: string): Promise<DocVersion[]> {
-    const res = await req<{ versions: DocVersion[] }>(`/api/kb/docs/${encodeURIComponent(id)}/versions`);
-    return res.versions;
-  },
-
-  // Explicit Cloud Space Books & Docs (64MB remote vault)
-  async listCloudBooks(): Promise<Book[]> {
-    const res = await cloudReq<{ books: Book[] }>('/api/kb/books');
-    return res.books.map((b) => ({ ...b, storage: 'cloud' as const }));
-  },
-  async createCloudBook(payload: { title: string; author?: string; cover?: string; description?: string; tags?: string[] }): Promise<Book> {
-    const res = await cloudReq<{ book: Book }>('/api/kb/books', { method: 'POST', body: JSON.stringify(payload) });
-    return { ...res.book, storage: 'cloud' };
-  },
-  async updateCloudBook(id: string, payload: { title?: string; author?: string; cover?: string; description?: string; tags?: string[] }): Promise<Book> {
-    const res = await cloudReq<{ book: Book }>(`/api/kb/books/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) });
-    return { ...res.book, storage: 'cloud' };
-  },
-  async deleteCloudBook(id: string, deleteDocs = false): Promise<void> {
-    await cloudReq(`/api/kb/books/${encodeURIComponent(id)}?delete_docs=${deleteDocs}`, { method: 'DELETE' });
-  },
-  async listCloudDocs(q = ''): Promise<DocSummary[]> {
-    const qs = q ? `?q=${encodeURIComponent(q)}` : '';
-    const res = await cloudReq<{ docs: DocSummary[] }>(`/api/kb/docs${qs}`);
-    return res.docs.map((d) => ({ ...d, storage: 'cloud' as const }));
-  },
   async getCloudDoc(id: string): Promise<Document> {
-    const res = await cloudReq<{ doc: Document }>(`/api/kb/docs/${encodeURIComponent(id)}`);
+    const res = await req<{ doc: Document }>(`/api/kb/docs/${encodeURIComponent(id)}`);
     return { ...res.doc, storage: 'cloud' };
   },
-  async createCloudDoc(payload: { book_id?: string; path: string; title?: string; content: string; tags?: string[] }): Promise<Document> {
-    const res = await cloudReq<{ doc: Document }>('/api/kb/docs', { method: 'POST', body: JSON.stringify(payload) });
+  async createCloudDoc(payload: { book_id?: string; group_name?: string; path: string; title?: string; content: string; tags?: string[] }): Promise<Document> {
+    const res = await req<{ doc: Document }>('/api/kb/docs', { method: 'POST', body: JSON.stringify(payload) });
     return { ...res.doc, storage: 'cloud' };
   },
-  async updateCloudDoc(id: string, payload: { book_id?: string; path?: string; title?: string; content: string; tags?: string[]; summary?: string }): Promise<Document> {
-    const res = await cloudReq<{ doc: Document }>(`/api/kb/docs/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) });
+  async updateCloudDoc(id: string, payload: { book_id?: string; group_name?: string; path?: string; title?: string; content: string; tags?: string[]; summary?: string }): Promise<Document> {
+    const res = await req<{ doc: Document }>(`/api/kb/docs/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) });
     return { ...res.doc, storage: 'cloud' };
   },
   async deleteCloudDoc(id: string): Promise<void> {
-    await cloudReq(`/api/kb/docs/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    await req(`/api/kb/docs/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
   async listCloudVersions(id: string): Promise<DocVersion[]> {
-    const res = await cloudReq<{ versions: DocVersion[] }>(`/api/kb/docs/${encodeURIComponent(id)}/versions`);
+    const res = await req<{ versions: DocVersion[] }>(`/api/kb/docs/${encodeURIComponent(id)}/versions`);
     return res.versions;
   },
 
   async exportPDF(payload: { doc_id?: string; title?: string; author?: string; markdown?: string }): Promise<{ pdf_url: string; pdf_path?: string; filename: string }> {
     return req('/api/export/pdf', { method: 'POST', body: JSON.stringify(payload) });
+  },
+  async exportBookPDF(payload: {
+    book_id?: string;
+    title?: string;
+    author?: string;
+    description?: string;
+    docs?: { title: string; group_name?: string; markdown: string }[];
+  }): Promise<{ pdf_url: string; pdf_path?: string; filename: string }> {
+    return req('/api/export/book-pdf', { method: 'POST', body: JSON.stringify(payload) });
   },
 
   // Proposals
@@ -362,9 +333,12 @@ export const api = {
     const res = await req<{ history: ToolExecutionRecord[] }>('/api/tools/history');
     return res.history;
   },
-  async uploadFile(file: File): Promise<{ filename: string; file_path: string; size: number }> {
+  async uploadFile(file: File, sessionId?: string): Promise<{ filename: string; file_path: string; size: number }> {
     const form = new FormData();
     form.append('file', file);
+    if (sessionId) {
+      form.append('session_id', sessionId);
+    }
     return req('/api/upload', { method: 'POST', body: form });
   },
 
@@ -394,8 +368,17 @@ export const api = {
     const res = await req<{ messages: ChatMessage[] }>(`/api/sessions/${encodeURIComponent(sessionId)}/messages`);
     return res.messages;
   },
+  async abortChat(sessionId: string): Promise<void> {
+    await req('/api/chat/abort', { method: 'POST', body: JSON.stringify({ session_id: sessionId }) });
+  },
   async streamChat(
-    payload: { session_id?: string; message: string; doc_refs?: string[]; attachments?: string[] },
+    payload: {
+      session_id?: string;
+      message: string;
+      doc_refs?: string[];
+      local_doc_refs?: { id: string; title: string; path: string; content: string }[];
+      attachments?: string[];
+    },
     onEvent: (evt: { type: string; data: any }) => void,
     signal?: AbortSignal,
   ): Promise<void> {
@@ -403,7 +386,10 @@ export const api = {
     const tok = getAuthToken();
     const userLLM = getSavedUserLLM();
     const body = userLLM?.api_key ? { ...payload, llm: userLLM } : payload;
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'X-Client-ID': getClientId(),
+    };
     if (tok) headers['Authorization'] = `Bearer ${tok}`;
 
     const res = await fetch(`${base}/api/chat/stream`, {
@@ -413,7 +399,7 @@ export const api = {
       signal,
     });
     if (!res.ok || !res.body) {
-      let errMsg = `对话连接失败: HTTP ${res.status}`;
+      let errMsg = `连接失败: HTTP ${res.status}`;
       try {
         const j = await res.json();
         if (j?.error) errMsg = j.error;

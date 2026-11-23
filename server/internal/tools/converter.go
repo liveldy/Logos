@@ -17,10 +17,11 @@ type DocConverterTool struct {
 	cfg      *config.Config
 	worker   *PyWorker
 	exporter *PDFExporter
+	diag     *DiagramTool
 }
 
-func NewDocConverterTool(cfg *config.Config, worker *PyWorker, exporter *PDFExporter) *DocConverterTool {
-	return &DocConverterTool{cfg: cfg, worker: worker, exporter: exporter}
+func NewDocConverterTool(cfg *config.Config, worker *PyWorker, exporter *PDFExporter, diag *DiagramTool) *DocConverterTool {
+	return &DocConverterTool{cfg: cfg, worker: worker, exporter: exporter, diag: diag}
 }
 
 func (t *DocConverterTool) ID() string   { return "doc_convert" }
@@ -72,6 +73,15 @@ func (t *DocConverterTool) ParametersSchema() map[string]any {
 				"default":     30,
 				"description": "PDF 最大转换页数",
 			},
+			"page_range": map[string]any{
+				"type":        "string",
+				"description": "可选：PDF 转换页面区间，如 \"1-5,8\" 或 \"3-\"",
+			},
+			"convert_diagrams": map[string]any{
+				"type":        "boolean",
+				"default":     true,
+				"description": "是否自动识别文档内嵌图像并与科学绘图引擎联动转为矢量代码块",
+			},
 		},
 	}
 }
@@ -85,6 +95,8 @@ type convertParams struct {
 	Author          string `json:"author"`
 	Mode            string `json:"mode"`
 	MaxPages        int    `json:"max_pages"`
+	PageRange       string `json:"page_range"`
+	ConvertDiagrams *bool  `json:"convert_diagrams"`
 }
 
 func (t *DocConverterTool) Execute(ctx context.Context, caller string, raw json.RawMessage) (*Result, error) {
@@ -133,7 +145,11 @@ func (t *DocConverterTool) Execute(ctx context.Context, caller string, raw json.
 	}
 
 	ownerID := auth.UserIDFromContext(ctx)
-	_, uploadsDir, _ := t.cfg.UserDirs(ownerID)
+	_, uploadsDir, artifactsDir := t.cfg.UserDirs(ownerID)
+	artPrefix := "/artifacts/"
+	if ownerID != "" {
+		artPrefix = "/artifacts/" + ownerID + "/"
+	}
 
 	targetPath := strings.TrimSpace(p.FilePath)
 	if targetPath == "" && p.FileBase64 != "" {
@@ -168,9 +184,12 @@ func (t *DocConverterTool) Execute(ctx context.Context, caller string, raw json.
 	}
 
 	out, err := t.worker.PostJSON(ctx, "/convert", map[string]any{
-		"file_path": targetPath,
-		"mode":      p.Mode,
-		"max_pages": p.MaxPages,
+		"file_path":         targetPath,
+		"mode":              p.Mode,
+		"max_pages":         p.MaxPages,
+		"page_range":        strings.TrimSpace(p.PageRange),
+		"assets_dir":        artifactsDir,
+		"assets_url_prefix": artPrefix,
 	})
 	if err != nil {
 		return nil, err
@@ -183,7 +202,48 @@ func (t *DocConverterTool) Execute(ctx context.Context, caller string, raw json.
 		eqCount = len(eqs)
 	}
 
-	summary := fmt.Sprintf("转换完成（引擎：%s，提取公式 %d 处，输出 %d 字符）", engineUsed, eqCount, len([]rune(md)))
+	// #17 Link converted embedded images with diagram_render when vector DSL is extracted
+	convertDiags := p.ConvertDiagrams == nil || *p.ConvertDiagrams
+	diagCount := 0
+	figCount := 0
+	if rawFigs, ok := out["extracted_figures"].([]any); ok && len(rawFigs) > 0 {
+		for _, rf := range rawFigs {
+			fm, ok := rf.(map[string]any)
+			if !ok {
+				continue
+			}
+			figCount++
+			ph, _ := fm["placeholder"].(string)
+			imgURL, _ := fm["image_url"].(string)
+			sugEngine, _ := fm["suggested_engine"].(string)
+			draftDSL, _ := fm["draft_dsl"].(string)
+			isDiag, _ := fm["is_diagram"].(bool)
+
+			replacement := ""
+			if convertDiags && isDiag && sugEngine != "" && draftDSL != "" && t.diag != nil {
+				rawDiagParams, _ := json.Marshal(map[string]any{
+					"engine": sugEngine,
+					"code":   draftDSL,
+					"theme":  "light",
+				})
+				if dRes, dErr := t.diag.Execute(ctx, caller, rawDiagParams); dErr == nil && dRes != nil && dRes.OK {
+					replacement = fmt.Sprintf("```%s\n%s\n```", sugEngine, draftDSL)
+					diagCount++
+				}
+			}
+			if replacement == "" && imgURL != "" {
+				replacement = fmt.Sprintf("![提取图像](%s)", imgURL)
+			}
+			if ph != "" {
+				md = strings.ReplaceAll(md, ph, replacement)
+			}
+		}
+	}
+
+	summary := fmt.Sprintf("转换完成（引擎：%s，提取公式 %d 处，图像 %d 处 / 转绘图 %d 处，输出 %d 字符）", engineUsed, eqCount, figCount, diagCount, len([]rune(md)))
+	out["markdown"] = md
+	out["diagram_converted_count"] = diagCount
+	out["figure_count"] = figCount
 	return &Result{
 		OK:              true,
 		Summary:         summary,

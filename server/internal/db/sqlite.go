@@ -65,6 +65,7 @@ func migrate(db *sql.DB) error {
 			cover TEXT NOT NULL DEFAULT 'obsidian-gold',
 			description TEXT NOT NULL DEFAULT '',
 			tags_json TEXT NOT NULL DEFAULT '[]',
+			sort_mode TEXT NOT NULL DEFAULT 'manual',
 			created_at DATETIME NOT NULL,
 			updated_at DATETIME NOT NULL,
 			UNIQUE(owner_id, slug)
@@ -73,6 +74,8 @@ func migrate(db *sql.DB) error {
 			id TEXT PRIMARY KEY,
 			owner_id TEXT NOT NULL DEFAULT '',
 			book_id TEXT NOT NULL DEFAULT '',
+			group_name TEXT NOT NULL DEFAULT '',
+			sort_order INTEGER NOT NULL DEFAULT 0,
 			path TEXT NOT NULL,
 			title TEXT NOT NULL,
 			content TEXT NOT NULL,
@@ -129,6 +132,7 @@ func migrate(db *sql.DB) error {
 			path TEXT NOT NULL,
 			title TEXT NOT NULL,
 			reason TEXT NOT NULL DEFAULT '',
+			group_name TEXT NOT NULL DEFAULT '',
 			old_content TEXT NOT NULL DEFAULT '',
 			new_content TEXT NOT NULL DEFAULT '',
 			status TEXT NOT NULL DEFAULT 'pending',
@@ -148,11 +152,25 @@ func migrate(db *sql.DB) error {
 			duration_ms INTEGER NOT NULL DEFAULT 0,
 			created_at DATETIME NOT NULL
 		);`,
+		`CREATE TABLE IF NOT EXISTS meta (
+			key TEXT PRIMARY KEY,
+			value TEXT NOT NULL DEFAULT ''
+		);`,
+		`CREATE TABLE IF NOT EXISTS session_attachments (
+			id TEXT PRIMARY KEY,
+			owner_id TEXT NOT NULL DEFAULT '',
+			session_id TEXT NOT NULL DEFAULT '',
+			filename TEXT NOT NULL,
+			file_path TEXT NOT NULL,
+			size_bytes INTEGER NOT NULL DEFAULT 0,
+			created_at DATETIME NOT NULL
+		);`,
 		`CREATE INDEX IF NOT EXISTS idx_versions_doc ON document_versions(doc_id, created_at DESC);`,
 		`CREATE INDEX IF NOT EXISTS idx_messages_session ON chat_messages(session_id, created_at ASC);`,
 		`CREATE INDEX IF NOT EXISTS idx_proposals_status ON kb_proposals(status, created_at DESC);`,
 		`CREATE INDEX IF NOT EXISTS idx_tools_history ON tool_executions(created_at DESC);`,
 		`CREATE INDEX IF NOT EXISTS idx_email_codes ON email_codes(email, purpose, created_at DESC);`,
+		`CREATE INDEX IF NOT EXISTS idx_session_att ON session_attachments(session_id, owner_id);`,
 	}
 	for _, stmt := range stmts {
 		if _, err := db.Exec(stmt); err != nil {
@@ -162,10 +180,14 @@ func migrate(db *sql.DB) error {
 	// Backfill missing columns on pre-existing local databases safely
 	for _, alt := range []string{
 		`ALTER TABLE documents ADD COLUMN book_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE documents ADD COLUMN group_name TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE documents ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE books ADD COLUMN owner_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE books ADD COLUMN sort_mode TEXT NOT NULL DEFAULT 'manual'`,
 		`ALTER TABLE documents ADD COLUMN owner_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE chat_sessions ADD COLUMN owner_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE kb_proposals ADD COLUMN owner_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE kb_proposals ADD COLUMN group_name TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE tool_executions ADD COLUMN owner_id TEXT NOT NULL DEFAULT ''`,
 	} {
 		_, _ = db.Exec(alt)

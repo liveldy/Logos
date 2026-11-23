@@ -1,0 +1,268 @@
+import React, { createContext, useCallback, useContext, useState } from 'react';
+import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
+
+export interface ToastItem {
+  id: string;
+  message: string;
+  tone: 'info' | 'success' | 'warn' | 'error';
+}
+
+export interface ConfirmOptions {
+  title: string;
+  message: string;
+  confirmText?: string;
+  cancelText?: string;
+  danger?: boolean;
+}
+
+export interface ChoiceOption {
+  label: string;
+  value: string;
+  variant?: 'primary' | 'danger' | 'default';
+}
+
+export interface ChoiceOptions {
+  title: string;
+  message: string;
+  options: ChoiceOption[];
+}
+
+export interface PromptOptions {
+  title: string;
+  message?: string;
+  defaultValue?: string;
+  placeholder?: string;
+  confirmText?: string;
+}
+
+interface DialogContextValue {
+  toast: (message: string, tone?: ToastItem['tone']) => void;
+  alert: (title: string, message: string) => Promise<void>;
+  confirm: (opts: ConfirmOptions) => Promise<boolean>;
+  choice: (opts: ChoiceOptions) => Promise<string | null>;
+  prompt: (opts: PromptOptions) => Promise<string | null>;
+}
+
+const DialogContext = createContext<DialogContextValue | null>(null);
+
+export const useDialog = (): DialogContextValue => {
+  const ctx = useContext(DialogContext);
+  if (!ctx) {
+    throw new Error('useDialog must be used inside DialogProvider');
+  }
+  return ctx;
+};
+
+type ActiveModal =
+  | { kind: 'alert'; title: string; message: string; resolve: () => void }
+  | { kind: 'confirm'; opts: ConfirmOptions; resolve: (v: boolean) => void }
+  | { kind: 'choice'; opts: ChoiceOptions; resolve: (v: string | null) => void }
+  | { kind: 'prompt'; opts: PromptOptions; resolve: (v: string | null) => void };
+
+export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [modal, setModal] = useState<ActiveModal | null>(null);
+  const [promptVal, setPromptVal] = useState('');
+
+  const toast = useCallback((message: string, tone: ToastItem['tone'] = 'info') => {
+    const id = 't_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    setToasts((prev) => [...prev, { id, message, tone }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((x) => x.id !== id));
+    }, 3400);
+  }, []);
+
+  const alert = useCallback((title: string, message: string) => {
+    return new Promise<void>((resolve) => {
+      setModal({ kind: 'alert', title, message, resolve });
+    });
+  }, []);
+
+  const confirm = useCallback((opts: ConfirmOptions) => {
+    return new Promise<boolean>((resolve) => {
+      setModal({ kind: 'confirm', opts, resolve });
+    });
+  }, []);
+
+  const choice = useCallback((opts: ChoiceOptions) => {
+    return new Promise<string | null>((resolve) => {
+      setModal({ kind: 'choice', opts, resolve });
+    });
+  }, []);
+
+  const prompt = useCallback((opts: PromptOptions) => {
+    setPromptVal(opts.defaultValue || '');
+    return new Promise<string | null>((resolve) => {
+      setModal({ kind: 'prompt', opts, resolve });
+    });
+  }, []);
+
+  const dismissModal = () => {
+    if (!modal) return;
+    if (modal.kind === 'alert') modal.resolve();
+    else if (modal.kind === 'confirm') modal.resolve(false);
+    else modal.resolve(null);
+    setModal(null);
+  };
+
+  return (
+    <DialogContext.Provider value={{ toast, alert, confirm, choice, prompt }}>
+      {children}
+
+      {toasts.length > 0 && (
+        <div className="toast-stack" role="status" aria-live="polite">
+          {toasts.map((t) => (
+            <div key={t.id} className={`toast-item toast-${t.tone}`}>
+              {t.tone === 'success' ? (
+                <CheckCircle2 size={15} />
+              ) : t.tone === 'error' || t.tone === 'warn' ? (
+                <AlertCircle size={15} />
+              ) : (
+                <Info size={15} />
+              )}
+              <span style={{ flex: 1 }}>{t.message}</span>
+              <button
+                type="button"
+                className="btn btn-icon"
+                style={{ width: 22, height: 22, padding: 2, border: 'none', background: 'transparent' }}
+                onClick={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))}
+              >
+                <X size={13} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {modal && (
+        <div className="modal-backdrop" style={{ zIndex: 90 }} onClick={dismissModal}>
+          <div className="modal-card dialog-card" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <h3 style={{ margin: 0, fontSize: 15 }}>
+                {modal.kind === 'alert' ? modal.title : modal.opts.title}
+              </h3>
+              <button className="btn btn-icon" onClick={dismissModal}>
+                <X size={15} />
+              </button>
+            </div>
+
+            {modal.kind === 'alert' && (
+              <>
+                <p style={{ margin: '0 0 16px', fontSize: 13.5, color: 'var(--text-muted)', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
+                  {modal.message}
+                </p>
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <button
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      modal.resolve();
+                      setModal(null);
+                    }}
+                  >
+                    确定
+                  </button>
+                </div>
+              </>
+            )}
+
+            {modal.kind === 'confirm' && (
+              <>
+                <p style={{ margin: '0 0 16px', fontSize: 13.5, color: 'var(--text-muted)', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
+                  {modal.opts.message}
+                </p>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                  <button
+                    className="btn btn-sm"
+                    onClick={() => {
+                      modal.resolve(false);
+                      setModal(null);
+                    }}
+                  >
+                    {modal.opts.cancelText || '取消'}
+                  </button>
+                  <button
+                    className={`btn btn-sm ${modal.opts.danger ? 'btn-danger' : 'btn-primary'}`}
+                    onClick={() => {
+                      modal.resolve(true);
+                      setModal(null);
+                    }}
+                  >
+                    {modal.opts.confirmText || '确认'}
+                  </button>
+                </div>
+              </>
+            )}
+
+            {modal.kind === 'choice' && (
+              <>
+                <p style={{ margin: '0 0 14px', fontSize: 13.5, color: 'var(--text-muted)', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
+                  {modal.opts.message}
+                </p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {modal.opts.options.map((opt) => (
+                    <button
+                      key={opt.value}
+                      className={`btn ${opt.variant === 'danger' ? 'btn-danger' : opt.variant === 'primary' ? 'btn-primary' : ''}`}
+                      onClick={() => {
+                        modal.resolve(opt.value);
+                        setModal(null);
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                  <button
+                    className="btn"
+                    onClick={() => {
+                      modal.resolve(null);
+                      setModal(null);
+                    }}
+                  >
+                    取消
+                  </button>
+                </div>
+              </>
+            )}
+
+            {modal.kind === 'prompt' && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  modal.resolve(promptVal);
+                  setModal(null);
+                }}
+              >
+                {modal.opts.message && (
+                  <p style={{ margin: '0 0 10px', fontSize: 13, color: 'var(--text-muted)' }}>{modal.opts.message}</p>
+                )}
+                <input
+                  className="input"
+                  autoFocus
+                  value={promptVal}
+                  onChange={(e) => setPromptVal(e.target.value)}
+                  placeholder={modal.opts.placeholder || ''}
+                  style={{ marginBottom: 14 }}
+                />
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      modal.resolve(null);
+                      setModal(null);
+                    }}
+                  >
+                    取消
+                  </button>
+                  <button type="submit" className="btn btn-primary btn-sm">
+                    {modal.opts.confirmText || '确定'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+    </DialogContext.Provider>
+  );
+};

@@ -115,7 +115,8 @@ func (c *Config) detectTools(baseDir string) {
 
 	roots := []string{baseDir, filepath.Dir(baseDir), exeDir, filepath.Dir(exeDir)}
 
-	if c.PythonExe == "" || !fileExists(c.PythonExe) {
+	if c.PythonExe == "" || !fileExists(c.PythonExe) || !strings.Contains(filepath.ToSlash(c.PythonExe), "/.venv/") {
+		venvPython := ""
 		for _, r := range roots {
 			if r == "" {
 				continue
@@ -126,15 +127,17 @@ func (c *Config) detectTools(baseDir string) {
 			} {
 				cand := filepath.Join(r, rel)
 				if fileExists(cand) {
-					c.PythonExe = cand
+					venvPython = cand
 					break
 				}
 			}
-			if c.PythonExe != "" {
+			if venvPython != "" {
 				break
 			}
 		}
-		if c.PythonExe == "" {
+		if venvPython != "" {
+			c.PythonExe = venvPython
+		} else if c.PythonExe == "" || !fileExists(c.PythonExe) {
 			if p, err := exec.LookPath("python"); err == nil {
 				c.PythonExe = p
 			}

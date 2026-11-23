@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   Cloud,
@@ -12,8 +12,8 @@ import {
   Wrench,
 } from 'lucide-react';
 import logosIcon from './assets/logos.png';
-import { api, getAuthToken, getDefaultServerUrl, isLocalServerUrl, setAuthToken } from './api';
-import { browserLocalStore } from './services/localStore';
+import { api, getAuthToken, getDefaultServerUrl, handlePDFExportDelivery, setAuthToken } from './api';
+import { browserLocalStore, hasDesktopNativeVault } from './services/localStore';
 import {
   Book,
   CloudUser,
@@ -29,8 +29,11 @@ import { ChatAssistantPane } from './components/ChatAssistantPane';
 import { ApprovalQueueModal } from './components/ApprovalQueuePanel';
 import { SettingsModal } from './components/SettingsModal';
 import { AuthModal } from './components/AuthModal';
+import { useDialog } from './components/DialogContext';
+import { QuizSourceMeta } from './components/QuizWorkbenchPanel';
 
 export const App: React.FC = () => {
+  const dialog = useDialog();
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     return (localStorage.getItem('logos_theme') as 'dark' | 'light') || 'dark';
   });
@@ -52,7 +55,6 @@ export const App: React.FC = () => {
   const [showSettings, setShowSettings] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
   const [cloudUser, setCloudUser] = useState<CloudUser | null>(null);
-  const [serverCloudOnly, setServerCloudOnly] = useState(false);
 
   const [prefillTool, setPrefillTool] = useState<{
     toolId: string;
@@ -61,6 +63,10 @@ export const App: React.FC = () => {
   } | null>(null);
   const [externalPrompt, setExternalPrompt] = useState<string | null>(null);
   const [connError, setConnError] = useState('');
+
+  const localSnapRef = useRef<Document[] | null>(null);
+  const activeDocRef = useRef<Document | null>(null);
+  activeDocRef.current = activeDoc;
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -83,65 +89,41 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  const refreshBooks = useCallback(async (isCloudOnly = serverCloudOnly, hasUser = !!cloudUser) => {
-    try {
-      let localBooks: Book[] = [];
-      if (isCloudOnly) {
-        localBooks = browserLocalStore.listBooks();
-      } else {
-        localBooks = (await api.listBooks()).map((b) => ({ ...b, storage: 'local' as const }));
+  const refreshBooks = useCallback(async (hasUser = !!cloudUser) => {
+    const localBooks = await browserLocalStore.listBooks();
+    let cloudBooks: Book[] = [];
+    if (hasUser && getAuthToken()) {
+      try {
+        cloudBooks = await api.listCloudBooks();
+      } catch {
+        cloudBooks = [];
       }
-      let cloudBooks: Book[] = [];
-      if (hasUser && getAuthToken()) {
-        try {
-          cloudBooks = await api.listCloudBooks();
-        } catch {
-          cloudBooks = [];
-        }
-      }
-      const merged = [...cloudBooks, ...localBooks];
-      setBooks(merged);
-      return merged;
-    } catch {
-      const fallback = browserLocalStore.listBooks();
-      setBooks(fallback);
-      return fallback;
     }
-  }, [serverCloudOnly, cloudUser]);
+    const merged = [...cloudBooks, ...localBooks];
+    setBooks(merged);
+    return merged;
+  }, [cloudUser]);
 
   const refreshDocs = useCallback(
-    async (q = searchQuery, isCloudOnly = serverCloudOnly, hasUser = !!cloudUser) => {
-      try {
-        let localDocs: DocSummary[] = [];
-        if (isCloudOnly) {
-          localDocs = browserLocalStore.listDocs(q);
-        } else {
-          localDocs = (await api.listDocs(q)).map((d) => ({ ...d, storage: 'local' as const }));
+    async (q = searchQuery, hasUser = !!cloudUser) => {
+      const localDocs = await browserLocalStore.listDocs(q);
+      let cloudDocs: DocSummary[] = [];
+      if (hasUser && getAuthToken()) {
+        try {
+          cloudDocs = await api.listCloudDocs(q);
+        } catch {
+          cloudDocs = [];
         }
-        let cloudDocs: DocSummary[] = [];
-        if (hasUser && getAuthToken()) {
-          try {
-            cloudDocs = await api.listCloudDocs(q);
-          } catch {
-            cloudDocs = [];
-          }
-        }
-        const merged = [...cloudDocs, ...localDocs];
-        setDocs(merged);
-        setConnError('');
-        return merged;
-      } catch (e: any) {
-        setConnError(e.message || '连接服务端失败');
-        const fallback = browserLocalStore.listDocs(q);
-        setDocs(fallback);
-        return fallback;
       }
+      const merged = [...cloudDocs, ...localDocs];
+      setDocs(merged);
+      return merged;
     },
-    [searchQuery, serverCloudOnly, cloudUser],
+    [searchQuery, cloudUser],
   );
 
-  const refreshProposals = useCallback(async (isCloudOnly = serverCloudOnly, hasUser = !!cloudUser) => {
-    if (isCloudOnly && !hasUser) {
+  const refreshProposals = useCallback(async () => {
+    if (!getAuthToken()) {
       setProposals([]);
       return;
     }
@@ -149,61 +131,58 @@ export const App: React.FC = () => {
       const list = await api.listProposals('all');
       setProposals(list);
     } catch {
-      // ignore
-    }
-  }, [serverCloudOnly, cloudUser]);
-
-  const selectDoc = useCallback(async (id: string, storage: 'local' | 'cloud' = 'local') => {
-    try {
-      let doc: Document;
-      if (storage === 'cloud') {
-        doc = await api.getCloudDoc(id);
-      } else if (serverCloudOnly) {
-        doc = browserLocalStore.getDoc(id);
-      } else {
-        doc = { ...(await api.getDoc(id)), storage: 'local' };
-      }
-      setActiveDoc(doc);
-      setCenterMode('kb');
-      setMobilePane('center');
-    } catch {
-      // ignore
-    }
-  }, [serverCloudOnly]);
-
-  const initialLoad = useCallback(async () => {
-    let isCloudOnly = false;
-    try {
-      const st = await api.status();
-      isCloudOnly = !!st.cloud_mode;
-      setServerCloudOnly(isCloudOnly);
-      setConnError('');
-    } catch (e: any) {
-      setConnError(e?.message || '离线模式');
-      isCloudOnly = true;
-      setServerCloudOnly(true);
-    }
-    const u = await refreshAccount();
-    await refreshBooks(isCloudOnly, !!u);
-    const list = await refreshDocs('', isCloudOnly, !!u);
-    await refreshProposals(isCloudOnly, !!u);
-    if (list.length > 0 && !activeDoc) {
-      await selectDoc(list[0].id, list[0].storage || 'local');
+      // ignore if offline
     }
   }, []);
 
+  const loadDocContent = useCallback(async (summary: Pick<DocSummary, 'id' | 'storage'>): Promise<Document | null> => {
+    try {
+      if (summary.storage === 'cloud') {
+        return await api.getCloudDoc(summary.id);
+      }
+      return await browserLocalStore.getDoc(summary.id);
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const selectDoc = useCallback(async (id: string, storage: 'local' | 'cloud' = 'local') => {
+    const doc = await loadDocContent({ id, storage });
+    if (doc) {
+      setActiveDoc(doc);
+      setCenterMode('kb');
+      setMobilePane('center');
+    }
+  }, [loadDocContent]);
+
+  const initialLoad = useCallback(async () => {
+    try {
+      await api.status();
+      setConnError('');
+    } catch (e: any) {
+      setConnError(e?.message || '离线模式');
+    }
+    const u = await refreshAccount();
+    await refreshBooks(!!u);
+    const list = await refreshDocs('', !!u);
+    await refreshProposals();
+    if (list.length > 0 && !activeDocRef.current) {
+      await selectDoc(list[0].id, list[0].storage || 'local');
+    }
+  }, [refreshAccount, refreshBooks, refreshDocs, refreshProposals, selectDoc]);
+
   useEffect(() => {
-    initialLoad();
+    void initialLoad();
   }, []);
 
   useEffect(() => {
     const t = setTimeout(() => {
-      refreshDocs(searchQuery);
+      void refreshDocs(searchQuery);
     }, 180);
     return () => clearTimeout(t);
   }, [searchQuery]);
 
-  // Real-time SSE sync across Desktop & Android clients
+  // Real-time SSE sync
   useEffect(() => {
     let es: EventSource | null = null;
     try {
@@ -214,16 +193,16 @@ export const App: React.FC = () => {
         try {
           const parsed = JSON.parse(ev.data);
           if (parsed.type === 'kb_updated') {
-            refreshBooks();
-            refreshDocs();
+            void refreshBooks();
+            void refreshDocs();
             const updatedDoc = parsed.data?.doc as Document | undefined;
-            if (updatedDoc && activeDoc?.id === updatedDoc.id) {
-              setActiveDoc({ ...updatedDoc, storage: activeDoc.storage || 'local' });
+            if (updatedDoc && activeDocRef.current?.id === updatedDoc.id) {
+              setActiveDoc({ ...updatedDoc, storage: activeDocRef.current.storage || 'cloud' });
             }
           } else if (parsed.type === 'proposal_created' || parsed.type === 'proposal_resolved') {
-            refreshProposals();
-            refreshBooks();
-            refreshDocs();
+            void refreshProposals();
+            void refreshBooks();
+            void refreshDocs();
           }
         } catch {
           // ignore
@@ -233,7 +212,7 @@ export const App: React.FC = () => {
       // ignore
     }
     return () => es?.close();
-  }, [activeDoc?.id, refreshBooks, refreshDocs, refreshProposals]);
+  }, [refreshBooks, refreshDocs, refreshProposals]);
 
   const startResizeLeft = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -269,7 +248,7 @@ export const App: React.FC = () => {
     window.addEventListener('mouseup', onUp);
   };
 
-  const handleNewDoc = async (bookId?: string, storage: 'local' | 'cloud' = 'local') => {
+  const handleNewDoc = async (bookId?: string, storage: 'local' | 'cloud' = 'local', groupName = '') => {
     if (storage === 'cloud' && !cloudUser) {
       setShowAuth(true);
       return;
@@ -277,19 +256,18 @@ export const App: React.FC = () => {
     const stamp = new Date().toLocaleTimeString('zh-CN', { hour12: false }).replace(/:/g, '');
     const payload = {
       book_id: bookId || '',
+      group_name: groupName || '',
       path: `新建笔记_${stamp}.md`,
       title: '未命名笔记',
       content: '# 未命名笔记\n\n在这里输入 Markdown 与公式 $E = mc^2$。\n',
     };
-    let created: Document;
     try {
+      let created: Document;
       if (storage === 'cloud') {
         created = await api.createCloudDoc(payload);
         await refreshAccount();
-      } else if (serverCloudOnly) {
-        created = browserLocalStore.createDoc(payload);
       } else {
-        created = { ...(await api.createDoc(payload)), storage: 'local' };
+        created = await browserLocalStore.createDoc(payload);
       }
       await refreshBooks();
       await refreshDocs('');
@@ -297,81 +275,202 @@ export const App: React.FC = () => {
       setCenterMode('kb');
       setMobilePane('center');
     } catch (e: any) {
-      window.alert(e.message || '新建文档失败');
+      dialog.toast(e.message || '新建文档失败', 'error');
     }
   };
 
-  const handleSaveDoc = async (id: string, bookId: string, title: string, path: string, content: string, storage: 'local' | 'cloud' = 'local') => {
+  const handleSaveDoc = async (
+    id: string,
+    bookId: string,
+    groupName: string,
+    title: string,
+    path: string,
+    content: string,
+    storage: 'local' | 'cloud' = 'local',
+  ) => {
     try {
       let updated: Document;
       if (storage === 'cloud') {
-        updated = await api.updateCloudDoc(id, { book_id: bookId, title, path, content, summary: '用户保存编辑' });
+        updated = await api.updateCloudDoc(id, {
+          book_id: bookId,
+          group_name: groupName,
+          title,
+          path,
+          content,
+          summary: '用户保存编辑',
+        });
         await refreshAccount();
-      } else if (serverCloudOnly) {
-        updated = browserLocalStore.updateDoc(id, { book_id: bookId, title, path, content });
       } else {
-        updated = { ...(await api.updateDoc(id, { book_id: bookId, title, path, content, summary: '用户保存编辑' })), storage: 'local' };
+        updated = await browserLocalStore.updateDoc(id, {
+          book_id: bookId,
+          group_name: groupName,
+          title,
+          path,
+          content,
+          summary: '用户保存编辑',
+        });
       }
       setActiveDoc(updated);
       await refreshBooks();
       await refreshDocs();
+      dialog.toast('文档已保存', 'success');
     } catch (e: any) {
-      window.alert(e.message || '保存失败');
+      dialog.toast(e.message || '保存失败', 'error');
     }
   };
 
   const handleDeleteDoc = async (id: string, storage: 'local' | 'cloud' = 'local') => {
-    if (storage === 'cloud') {
-      await api.deleteCloudDoc(id);
-      await refreshAccount();
-    } else if (serverCloudOnly) {
-      browserLocalStore.deleteDoc(id);
-    } else {
-      await api.deleteDoc(id);
-    }
-    await refreshBooks();
-    const list = await refreshDocs();
-    if (activeDoc?.id === id) {
-      if (list.length > 0) await selectDoc(list[0].id, list[0].storage || 'local');
-      else setActiveDoc(null);
+    try {
+      if (storage === 'cloud') {
+        await api.deleteCloudDoc(id);
+        await refreshAccount();
+      } else {
+        await browserLocalStore.deleteDoc(id);
+      }
+      await refreshBooks();
+      const list = await refreshDocs();
+      if (activeDoc?.id === id) {
+        if (list.length > 0) await selectDoc(list[0].id, list[0].storage || 'local');
+        else setActiveDoc(null);
+      }
+      dialog.toast('文档已删除', 'info');
+    } catch (e: any) {
+      dialog.toast(e.message || '删除失败', 'error');
     }
   };
 
-  const handleCreateBook = async (payload: { title: string; author: string; cover: string; description: string; storage: 'local' | 'cloud' }) => {
-    if (payload.storage === 'cloud') {
-      await api.createCloudBook(payload);
-      await refreshAccount();
-    } else if (serverCloudOnly) {
-      browserLocalStore.createBook(payload);
-    } else {
-      await api.createBook(payload);
+  const handleCreateBook = async (payload: {
+    title: string;
+    author: string;
+    cover: string;
+    description: string;
+    storage: 'local' | 'cloud';
+  }) => {
+    try {
+      if (payload.storage === 'cloud') {
+        await api.createCloudBook(payload);
+        await refreshAccount();
+      } else {
+        await browserLocalStore.createBook(payload);
+      }
+      await refreshBooks();
+    } catch (e: any) {
+      dialog.toast(e.message || '创建书籍失败', 'error');
+      throw e;
     }
-    await refreshBooks();
   };
 
-  const handleUpdateBook = async (id: string, payload: { title: string; author: string; cover: string; description: string }, storage: 'local' | 'cloud' = 'local') => {
-    if (storage === 'cloud') {
-      await api.updateCloudBook(id, payload);
-      await refreshAccount();
-    } else if (serverCloudOnly) {
-      browserLocalStore.updateBook(id, payload);
-    } else {
-      await api.updateBook(id, payload);
+  const handleUpdateBook = async (
+    id: string,
+    payload: { title: string; author: string; cover: string; description: string },
+    storage: 'local' | 'cloud' = 'local',
+  ) => {
+    try {
+      if (storage === 'cloud') {
+        await api.updateCloudBook(id, payload);
+        await refreshAccount();
+      } else {
+        await browserLocalStore.updateBook(id, payload);
+      }
+      await refreshBooks();
+    } catch (e: any) {
+      dialog.toast(e.message || '更新书籍失败', 'error');
+      throw e;
     }
-    await refreshBooks();
   };
 
   const handleDeleteBook = async (id: string, deleteDocs: boolean, storage: 'local' | 'cloud' = 'local') => {
-    if (storage === 'cloud') {
-      await api.deleteCloudBook(id, deleteDocs);
-      await refreshAccount();
-    } else if (serverCloudOnly) {
-      browserLocalStore.deleteBook(id, deleteDocs);
-    } else {
-      await api.deleteBook(id, deleteDocs);
+    try {
+      if (storage === 'cloud') {
+        await api.deleteCloudBook(id, deleteDocs);
+        await refreshAccount();
+      } else {
+        await browserLocalStore.deleteBook(id, deleteDocs);
+      }
+      await refreshBooks();
+      const list = await refreshDocs();
+      if (activeDoc && activeDoc.book_id === id && deleteDocs) {
+        if (list.length > 0) await selectDoc(list[0].id, list[0].storage || 'local');
+        else setActiveDoc(null);
+      } else if (activeDoc && activeDoc.book_id === id && !deleteDocs) {
+        const refreshed = await loadDocContent({ id: activeDoc.id, storage });
+        if (refreshed) setActiveDoc(refreshed);
+      }
+    } catch (e: any) {
+      dialog.toast(e.message || '删除书籍失败', 'error');
+      throw e;
     }
-    await refreshBooks();
-    await refreshDocs();
+  };
+
+  const handleReorderBookDocs = async (
+    bookId: string,
+    docIds: string[],
+    sortMode: 'manual' | 'name' | 'date',
+    storage: 'local' | 'cloud' = 'local',
+  ) => {
+    try {
+      if (storage === 'cloud') {
+        await api.reorderCloudBookDocs(bookId, docIds, sortMode);
+      } else {
+        await browserLocalStore.reorderBookDocs(bookId, docIds, sortMode);
+      }
+      await refreshBooks();
+      await refreshDocs();
+    } catch (e: any) {
+      dialog.toast(e.message || '排序保存失败', 'error');
+    }
+  };
+
+  const handleRenameBookGroup = async (
+    bookId: string,
+    oldGroup: string,
+    newGroup: string,
+    storage: 'local' | 'cloud' = 'local',
+  ) => {
+    try {
+      if (storage === 'cloud') {
+        await api.renameCloudBookGroup(bookId, oldGroup, newGroup);
+      } else {
+        await browserLocalStore.renameBookGroup(bookId, oldGroup, newGroup);
+      }
+      await refreshDocs();
+      if (activeDoc && activeDoc.book_id === bookId && (activeDoc.group_name || '') === oldGroup) {
+        setActiveDoc({ ...activeDoc, group_name: newGroup });
+      }
+    } catch (e: any) {
+      dialog.toast(e.message || '重命名分组失败', 'error');
+    }
+  };
+
+  const handleExportBookPDF = async (book: Book, orderedDocs: DocSummary[]) => {
+    try {
+      const chapters: { title: string; group_name?: string; markdown: string }[] = [];
+      for (const item of orderedDocs) {
+        const full = await loadDocContent(item);
+        if (full) {
+          chapters.push({
+            title: full.title,
+            group_name: full.group_name,
+            markdown: full.content,
+          });
+        }
+      }
+      if (chapters.length === 0) {
+        dialog.toast('书籍内暂无文档可导出', 'warn');
+        return;
+      }
+      const res = await api.exportBookPDF({
+        book_id: book.storage === 'cloud' ? book.id : undefined,
+        title: book.title,
+        author: book.author || 'Logos',
+        description: book.description,
+        docs: chapters,
+      });
+      const note = await handlePDFExportDelivery(res);
+      dialog.toast(note, 'success');
+    } catch (e: any) {
+      dialog.toast('导出书籍 PDF 失败: ' + (e.message || '未知错误'), 'error');
+    }
   };
 
   const handleSyncDocStorage = async (doc: Document, target: 'local' | 'cloud') => {
@@ -385,16 +484,15 @@ export const App: React.FC = () => {
       if (target === 'cloud') {
         created = await api.createCloudDoc(payload);
         await refreshAccount();
-      } else if (serverCloudOnly) {
-        created = browserLocalStore.createDoc(payload);
       } else {
-        created = { ...(await api.createDoc(payload)), storage: 'local' };
+        created = await browserLocalStore.createDoc(payload);
       }
       await refreshBooks();
       await refreshDocs();
       setActiveDoc(created);
+      dialog.toast(target === 'cloud' ? '已同步备份到云端' : '已下载保存到本地', 'success');
     } catch (e: any) {
-      window.alert(e.message || '同步失败');
+      dialog.toast(e.message || '同步失败', 'error');
     }
   };
 
@@ -402,7 +500,7 @@ export const App: React.FC = () => {
     try {
       await api.revealPath({ kind: 'book', id: b.id });
     } catch (e: any) {
-      window.alert(e.message || '无法打开本地目录');
+      dialog.toast(e.message || '无法打开本地目录', 'error');
     }
   };
 
@@ -410,7 +508,7 @@ export const App: React.FC = () => {
     try {
       await api.revealPath({ kind: 'doc', id: d.id });
     } catch (e: any) {
-      window.alert(e.message || '无法打开本地文件路径');
+      dialog.toast(e.message || '无法打开本地文件路径', 'error');
     }
   };
 
@@ -419,8 +517,9 @@ export const App: React.FC = () => {
     await refreshProposals();
     await refreshBooks();
     await refreshDocs();
+    await refreshAccount();
     if (res.doc) {
-      setActiveDoc(res.doc);
+      setActiveDoc({ ...res.doc, storage: 'cloud' });
     }
   };
 
@@ -432,7 +531,15 @@ export const App: React.FC = () => {
   const handleInsertToActiveDoc = async (snippet: string) => {
     if (!activeDoc) return;
     const nextContent = activeDoc.content.trimEnd() + '\n' + snippet;
-    await handleSaveDoc(activeDoc.id, activeDoc.book_id, activeDoc.title, activeDoc.path, nextContent, activeDoc.storage || 'local');
+    await handleSaveDoc(
+      activeDoc.id,
+      activeDoc.book_id,
+      activeDoc.group_name || '',
+      activeDoc.title,
+      activeDoc.path,
+      nextContent,
+      activeDoc.storage || 'local',
+    );
     setCenterMode('kb');
     setMobilePane('center');
   };
@@ -444,18 +551,42 @@ export const App: React.FC = () => {
       content: markdown,
     };
     let created: Document;
-    if (serverCloudOnly && cloudUser) {
+    if (cloudUser) {
       created = await api.createCloudDoc(payload);
       await refreshAccount();
-    } else if (serverCloudOnly) {
-      created = browserLocalStore.createDoc(payload);
     } else {
-      created = { ...(await api.createDoc(payload)), storage: 'local' };
+      created = await browserLocalStore.createDoc(payload);
     }
     await refreshDocs('');
     setActiveDoc(created);
     setCenterMode('kb');
     setMobilePane('center');
+  };
+
+  const handleSaveQuizResultDoc = async (source: QuizSourceMeta, resultTitle: string, markdown: string) => {
+    const normPath = (source.path || '').replace(/\\/g, '/');
+    const parts = normPath.split('/');
+    const dir = parts.length > 1 ? parts.slice(0, -1).join('/') : '';
+    const safeFile = resultTitle.replace(/[<>:"/\\|?*]+/g, '_') + '.md';
+    const nextPath = dir ? `${dir}/${safeFile}` : safeFile;
+
+    const payload = {
+      book_id: source.book_id || '',
+      group_name: source.group_name || '',
+      path: nextPath,
+      title: resultTitle,
+      content: markdown,
+      tags: ['测验结果'],
+    };
+
+    if (source.storage === 'cloud' && cloudUser) {
+      await api.createCloudDoc(payload);
+      await refreshAccount();
+    } else {
+      await browserLocalStore.createDoc(payload);
+    }
+    await refreshBooks();
+    await refreshDocs();
   };
 
   const handleOpenWikiLink = async (target: string) => {
@@ -464,31 +595,71 @@ export const App: React.FC = () => {
       await selectDoc(match.id, match.storage || 'local');
     } else {
       const payload = { path: `${target}.md`, title: target, content: `# ${target}\n\n` };
-      const created = serverCloudOnly && !cloudUser
-        ? browserLocalStore.createDoc(payload)
-        : serverCloudOnly && cloudUser
-          ? await api.createCloudDoc(payload)
-          : { ...(await api.createDoc(payload)), storage: 'local' as const };
+      const created = cloudUser
+        ? await api.createCloudDoc(payload)
+        : await browserLocalStore.createDoc(payload);
       await refreshDocs('');
       setActiveDoc(created);
     }
   };
 
+  // Pre-turn snapshot & abort rollback (#10)
+  const handleBeforeTurnStart = useCallback(async () => {
+    try {
+      const list = await browserLocalStore.listDocs('');
+      const fullDocs: Document[] = [];
+      for (const s of list) {
+        fullDocs.push(await browserLocalStore.getDoc(s.id));
+      }
+      localSnapRef.current = fullDocs;
+    } catch {
+      localSnapRef.current = null;
+    }
+  }, []);
+
+  const handleTurnRollback = useCallback(async () => {
+    if (localSnapRef.current) {
+      try {
+        await browserLocalStore.restoreSnapshot(localSnapRef.current);
+      } catch {
+        // ignore
+      }
+      localSnapRef.current = null;
+    }
+    await refreshProposals();
+    await refreshBooks();
+    await refreshDocs();
+    await refreshAccount();
+    if (activeDocRef.current) {
+      const reloaded = await loadDocContent(activeDocRef.current);
+      if (reloaded) setActiveDoc(reloaded);
+    }
+  }, [loadDocContent, refreshAccount, refreshBooks, refreshDocs, refreshProposals]);
+
+  const handleTurnFinished = useCallback(async () => {
+    localSnapRef.current = null;
+    await refreshProposals();
+    await refreshBooks();
+    await refreshDocs();
+    await refreshAccount();
+    if (activeDocRef.current) {
+      const reloaded = await loadDocContent(activeDocRef.current);
+      if (reloaded) setActiveDoc(reloaded);
+    }
+  }, [loadDocContent, refreshAccount, refreshBooks, refreshDocs, refreshProposals]);
+
   const pendingCount = proposals.filter((p) => p.status === 'pending').length;
-  const canRevealLocal = !serverCloudOnly && isLocalServerUrl();
+  const canRevealLocal = hasDesktopNativeVault();
 
   return (
     <div className="logos-shell">
       <header className="topbar">
         <div className="brand">
           <img src={logosIcon} alt="Logos" />
-          <div>
-            <div className="brand-title">Logos</div>
-            <div className="brand-sub">文档 · 助手 · 工具一体化</div>
-          </div>
+          <div className="brand-title">Logos</div>
           {connError && (
-            <span className="badge badge-danger" style={{ marginLeft: 8 }}>
-              离线 ({connError})
+            <span className="badge badge-danger" style={{ marginLeft: 4 }}>
+              离线
             </span>
           )}
         </div>
@@ -498,13 +669,13 @@ export const App: React.FC = () => {
             className={`mode-tab ${centerMode === 'kb' ? 'active' : ''}`}
             onClick={() => setCenterMode('kb')}
           >
-            <BookOpen size={14} /> 知识库 (书籍 · MD+LaTeX)
+            <BookOpen size={14} /> 知识库
           </button>
           <button
             className={`mode-tab ${centerMode === 'tools' ? 'active' : ''}`}
             onClick={() => setCenterMode('tools')}
           >
-            <Wrench size={14} /> 共享工具台
+            <Wrench size={14} /> 工具台
           </button>
         </div>
 
@@ -512,10 +683,10 @@ export const App: React.FC = () => {
           <button
             className={`btn btn-sm ${cloudUser ? 'badge-ok' : ''}`}
             onClick={() => setShowAuth(true)}
-            title="账密 / 邮密注册登录与 64MB 云端空间配额"
+            title="云端账号与 64MB 空间配额"
           >
             {cloudUser ? <UserCheck size={14} /> : <Cloud size={14} />}
-            <span>
+            <span className="hide-xs-text">
               {cloudUser
                 ? `${cloudUser.username || cloudUser.email} (${(cloudUser.used_bytes / (1024 * 1024)).toFixed(1)}/64MB)`
                 : '登录云端'}
@@ -524,27 +695,26 @@ export const App: React.FC = () => {
           <button
             className={`btn btn-sm ${pendingCount > 0 ? 'btn-primary' : ''}`}
             onClick={() => setShowApprovals(true)}
-            title="审阅 AI 助手提交的书籍与知识库写入请求"
+            title="审批队列"
           >
             <ShieldAlert size={14} />
-            <span>审批</span>
+            <span className="hide-xs-text">审批</span>
             {pendingCount > 0 && <span className="badge badge-danger">{pendingCount}</span>}
           </button>
           <button
             className="btn btn-icon"
             onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-            title="切换深/浅阅读主题"
+            title="切换深/浅主题"
           >
             {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
           </button>
-          <button className="btn btn-icon" onClick={() => setShowSettings(true)} title="设置与多端连接">
+          <button className="btn btn-icon" onClick={() => setShowSettings(true)} title="设置">
             <Settings size={16} />
           </button>
         </div>
       </header>
 
       <main className="workspace">
-        {/* Left: Bookshelf & Knowledge Base Tree */}
         <aside
           className={`pane pane-sidebar ${mobilePane === 'sidebar' ? 'mobile-active' : ''}`}
           style={{ width: leftWidth }}
@@ -558,34 +728,37 @@ export const App: React.FC = () => {
             canRevealLocal={canRevealLocal}
             onRequireAuth={() => setShowAuth(true)}
             onSearchChange={setSearchQuery}
-            onSelectDoc={selectDoc}
-            onNewDoc={handleNewDoc}
+            onSelectDoc={(id, storage) => void selectDoc(id, storage)}
+            onNewDoc={(bookId, storage, groupName) => void handleNewDoc(bookId, storage, groupName)}
             onCreateBook={handleCreateBook}
             onUpdateBook={handleUpdateBook}
             onDeleteBook={handleDeleteBook}
-            onRevealBook={handleRevealBook}
+            onReorderBookDocs={handleReorderBookDocs}
+            onRenameBookGroup={handleRenameBookGroup}
+            onExportBookPDF={handleExportBookPDF}
+            onRevealBook={(b) => void handleRevealBook(b)}
           />
         </aside>
 
         <div className="resizer-v" onMouseDown={startResizeLeft} title="拖动调整左侧栏宽度" />
 
-        {/* Center: Knowledge Editor/Preview OR Shared Tool Workbench */}
         <section className={`pane center-pane ${mobilePane === 'center' ? 'mobile-active' : ''}`}>
           {centerMode === 'kb' ? (
             <KnowledgeEditorPane
               doc={activeDoc}
               books={books}
+              allDocs={docs}
               theme={theme}
               canRevealLocal={canRevealLocal}
               onSave={handleSaveDoc}
               onDelete={handleDeleteDoc}
-              onRevealDoc={handleRevealDoc}
+              onRevealDoc={(d) => void handleRevealDoc(d)}
               onSyncDocStorage={handleSyncDocStorage}
               onReferenceInChat={(doc) => {
                 setDocRefs((prev) => (prev.some((x) => x.id === doc.id) ? prev : [...prev, doc]));
                 setMobilePane('chat');
               }}
-              onOpenWikiLink={handleOpenWikiLink}
+              onOpenWikiLink={(target) => void handleOpenWikiLink(target)}
             />
           ) : (
             <ToolWorkbenchPane
@@ -594,10 +767,15 @@ export const App: React.FC = () => {
               theme={theme}
               prefillTool={prefillTool}
               hasActiveDoc={!!activeDoc}
+              activeDoc={activeDoc}
               activeDocContent={activeDoc?.content}
               activeDocTitle={activeDoc?.title}
-              onInsertToDoc={handleInsertToActiveDoc}
-              onCreateDocFromTool={handleCreateDocFromTool}
+              docs={docs}
+              books={books}
+              onLoadDocContent={loadDocContent}
+              onSaveQuizResultDoc={handleSaveQuizResultDoc}
+              onInsertToDoc={(snip) => void handleInsertToActiveDoc(snip)}
+              onCreateDocFromTool={(title, md) => void handleCreateDocFromTool(title, md)}
               onSendToAssistant={(prompt) => {
                 setExternalPrompt(prompt);
                 setMobilePane('chat');
@@ -606,9 +784,8 @@ export const App: React.FC = () => {
           )}
         </section>
 
-        <div className="resizer-v" onMouseDown={startResizeRight} title="拖动调整右侧助手栏宽度" />
+        <div className="resizer-v" onMouseDown={startResizeRight} title="拖动调整右侧栏宽度" />
 
-        {/* Right: Conversational AI Assistant */}
         <aside
           className={`pane pane-chat ${mobilePane === 'chat' ? 'mobile-active' : ''}`}
           style={{ width: rightWidth }}
@@ -618,6 +795,7 @@ export const App: React.FC = () => {
             docRefs={docRefs}
             onRemoveDocRef={(id) => setDocRefs((prev) => prev.filter((d) => d.id !== id))}
             onAddDocRef={(doc) => setDocRefs((prev) => (prev.some((x) => x.id === doc.id) ? prev : [...prev, doc]))}
+            onLoadDocContent={loadDocContent}
             proposals={proposals}
             onApproveProposal={handleApproveProposal}
             onRejectProposal={handleRejectProposal}
@@ -626,6 +804,9 @@ export const App: React.FC = () => {
               setCenterMode('tools');
               setMobilePane('center');
             }}
+            onBeforeTurnStart={handleBeforeTurnStart}
+            onTurnRollback={handleTurnRollback}
+            onTurnFinished={handleTurnFinished}
             externalPrompt={externalPrompt}
             onConsumeExternalPrompt={() => setExternalPrompt(null)}
             theme={theme}
@@ -633,14 +814,13 @@ export const App: React.FC = () => {
         </aside>
       </main>
 
-      {/* Mobile Android Bottom Navigation */}
       <nav className="mobile-nav">
         <button
           className={`mobile-nav-btn ${mobilePane === 'sidebar' ? 'active' : ''}`}
           onClick={() => setMobilePane('sidebar')}
         >
           <Columns size={18} />
-          <span>书籍目录</span>
+          <span>目录</span>
         </button>
         <button
           className={`mobile-nav-btn ${mobilePane === 'center' && centerMode === 'kb' ? 'active' : ''}`}
@@ -692,7 +872,7 @@ export const App: React.FC = () => {
       {showSettings && (
         <SettingsModal
           onClose={() => setShowSettings(false)}
-          onReconnected={initialLoad}
+          onReconnected={() => void initialLoad()}
         />
       )}
 
@@ -702,9 +882,9 @@ export const App: React.FC = () => {
           onClose={() => setShowAuth(false)}
           onAuthenticated={(u) => {
             setCloudUser(u);
-            refreshBooks(serverCloudOnly, !!u);
-            refreshDocs('', serverCloudOnly, !!u);
-            refreshProposals(serverCloudOnly, !!u);
+            void refreshBooks(!!u);
+            void refreshDocs('', !!u);
+            void refreshProposals();
           }}
         />
       )}

@@ -19,6 +19,7 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
+import uuid
 
 # Ensure HuggingFace models download reliably when Pix2Text initializes
 if not os.environ.get("HF_ENDPOINT"):
@@ -101,9 +102,246 @@ def _normalize_latex_markdown(text: str) -> str:
     return text.strip()
 
 
-def convert_image(file_path: Path, mode: str = "auto") -> dict[str, Any]:
+def _parse_page_range(page_range: str | None, total_pages: int, max_pages: int = 30) -> list[int]:
+    """Parse 1-based page range string like '1-5,8,10-' into 0-based page indices."""
+    if total_pages <= 0:
+        return []
+    raw = (page_range or "").strip()
+    if not raw:
+        limit = min(total_pages, max_pages) if max_pages > 0 else total_pages
+        return list(range(limit))
+
+    cap = max(max_pages, 50) if max_pages > 0 else total_pages
+    selected: list[int] = []
+    seen: set[int] = set()
+    for part in re.split(r"[,，\s;]+", raw):
+        part = part.strip()
+        if not part:
+            continue
+        m_range = re.match(r"^(\d*)\s*[-~到至]\s*(\d*)$", part)
+        if m_range:
+            s_str, e_str = m_range.group(1), m_range.group(2)
+            start_p = int(s_str) if s_str else 1
+            end_p = int(e_str) if e_str else total_pages
+            if end_p < start_p:
+                start_p, end_p = end_p, start_p
+            for p in range(max(1, start_p), min(total_pages, end_p) + 1):
+                idx = p - 1
+                if idx not in seen:
+                    seen.add(idx)
+                    selected.append(idx)
+                    if len(selected) >= cap:
+                        return selected
+            continue
+        if part.isdigit():
+            p = int(part)
+            if 1 <= p <= total_pages:
+                idx = p - 1
+                if idx not in seen:
+                    seen.add(idx)
+                    selected.append(idx)
+                    if len(selected) >= cap:
+                        return selected
+    if not selected:
+        limit = min(total_pages, max_pages) if max_pages > 0 else total_pages
+        return list(range(limit))
+    return selected
+
+
+def _analyze_figure_to_diagram(img_path: Path) -> dict[str, Any]:
+    """
+    Analyze an extracted figure using PIL + RapidOCR to decide whether it depicts
+    a scientific/engineering diagram (block, sfg, circuit, mechanics, mermaid, mathplot)
+    and synthesize draft DSL compatible with Logos's diagram_render engine (#17).
+    """
+    info: dict[str, Any] = {
+        "ocr_text": "",
+        "is_diagram": False,
+        "suggested_engine": "",
+        "draft_dsl": "",
+    }
+    try:
+        from PIL import Image
+        import numpy as np
+
+        with Image.open(img_path) as im:
+            rgb = im.convert("RGB")
+            w, h = rgb.size
+            if w < 70 or h < 70:
+                return info
+            arr = np.asarray(rgb)
+            # Check background uniformity (diagrams usually have clean uniform canvas > 55%)
+            lum = arr.mean(axis=2)
+            bright_frac = float((lum > 228).mean())
+            dark_frac = float((lum < 45).mean())
+            is_canvas = max(bright_frac, dark_frac) >= 0.52
+            if not is_canvas:
+                return info
+    except Exception:
+        return info
+
+    boxes: list[tuple[float, float, str]] = []
+    try:
+        ocr = _get_rapid_ocr()
+        result, _ = ocr(str(img_path))
+        for item in result or []:
+            if len(item) >= 2 and isinstance(item[0], (list, tuple)):
+                pts = item[0]
+                cx = sum(p[0] for p in pts) / max(1, len(pts))
+                cy = sum(p[1] for p in pts) / max(1, len(pts))
+                txt = str(item[1]).strip()
+                if txt:
+                    boxes.append((float(cx), float(cy), txt))
+    except Exception:
+        pass
+
+    info["ocr_text"] = " ".join(b[2] for b in boxes)
+    if len(boxes) == 0:
+        return info
+
+    joined = info["ocr_text"]
+    low = joined.lower()
+
+    # Classify diagram type from recognized tokens + layout
+    has_sfg_or_ctrl = bool(re.search(r"([RXYCU]\(s\)|[GH]_\d|G\d|H\d|PID|控制器|传递函数|负反馈|反馈|执行机构|被控对象)", joined))
+    has_circuit = bool(re.search(r"(\b[RLC]\d?\b|Ω|μF|mH|kΩ|V_in|V_out|Vin|Vout|V_s|GND|运放|电压|电流)", joined))
+    has_mech = bool(re.search(r"(F\(t\)|y\(t\)|x\(t\)|阻尼|弹簧|质量块|\bm\b.*\bk\b|\bf\b.*\bk\b)", joined))
+    has_math_axes = bool(re.search(r"(y\s*=|f\(x\)|sin|cos|exp)", low)) and len([b for b in boxes if re.match(r"^-?\d+(\.\d+)?$", b[2])]) >= 3
+
+    if has_sfg_or_ctrl and len(boxes) >= 2:
+        info["is_diagram"] = True
+        if "->" in joined or len(boxes) <= 8:
+            # Sort left-to-right to produce a clean control block / flowchart representation
+            boxes_sorted = sorted(boxes, key=lambda it: (round(it[1] / 60), it[0]))
+            lines = ["flowchart LR"]
+            prev_id = ""
+            for idx, (_, _, label) in enumerate(boxes_sorted[:10]):
+                nid = f"N{idx+1}"
+                clean_lbl = label.replace('"', "'")
+                lines.append(f'    {nid}["{clean_lbl}"]')
+                if prev_id:
+                    lines.append(f"    {prev_id} --> {nid}")
+                prev_id = nid
+            info["suggested_engine"] = "mermaid"
+            info["draft_dsl"] = "\n".join(lines)
+            return info
+
+    if has_math_axes:
+        info["is_diagram"] = True
+        fn_match = re.search(r"(?:y|f\(x\))\s*=\s*([^\n,;]+)", joined, re.I)
+        fn = fn_match.group(1).strip() if fn_match else "sin(x)"
+        import json as _json
+        info["suggested_engine"] = "mathplot"
+        info["draft_dsl"] = _json.dumps(
+            {"title": f"y = {fn}", "xDomain": [-6, 6], "yDomain": [-4, 4], "data": [{"fn": fn}]},
+            ensure_ascii=False,
+        )
+        return info
+
+    if has_circuit and len(boxes) >= 2:
+        info["is_diagram"] = True
+        labels = [b[2] for b in sorted(boxes, key=lambda it: it[0])[:6]]
+        lines = [
+            f"title: 提取电路示意图 ({' / '.join(labels[:3])})",
+            f"ac_source (60,120) : {labels[0] if len(labels) > 0 else 'V_s'}",
+            "wire (60,105) -> (60,60)",
+            f"resistor (60,60) -> (160,60) : {labels[1] if len(labels) > 1 else 'R'}",
+            f"capacitor (160,60) -> (260,60) : {labels[2] if len(labels) > 2 else 'C'}",
+            "wire (260,60) -> (260,180)",
+            "wire (60,135) -> (60,180)",
+            "wire (60,180) -> (260,180)",
+            "earth (160,180)",
+        ]
+        info["suggested_engine"] = "circuit"
+        info["draft_dsl"] = "\n".join(lines)
+        return info
+
+    if has_mech and len(boxes) >= 2:
+        info["is_diagram"] = True
+        lines = [
+            "title: 提取力学结构示意图",
+            "ceiling (80,40) -> (240,40)",
+            "spring (160,40) -> (160,115) : k",
+            "mass (160,138) 84 44 : m",
+            "damper (160,160) -> (160,248) : f",
+            "ground (80,248) -> (240,248)",
+        ]
+        info["suggested_engine"] = "mechanics"
+        info["draft_dsl"] = "\n".join(lines)
+        return info
+
+    # Generic clean multi-node diagram -> Mermaid flowchart
+    if 2 <= len(boxes) <= 10 and all(len(b[2]) <= 24 for b in boxes):
+        boxes_sorted = sorted(boxes, key=lambda it: (round(it[1] / 60), it[0]))
+        lines = ["flowchart TD"]
+        prev_id = ""
+        for idx, (_, _, label) in enumerate(boxes_sorted):
+            nid = f"B{idx+1}"
+            clean_lbl = label.replace('"', "'")
+            lines.append(f'    {nid}["{clean_lbl}"]')
+            if prev_id:
+                lines.append(f"    {prev_id} --> {nid}")
+            prev_id = nid
+        info["is_diagram"] = True
+        info["suggested_engine"] = "mermaid"
+        info["draft_dsl"] = "\n".join(lines)
+    return info
+
+
+def _save_and_record_figure(
+    raw_bytes: bytes,
+    ext: str,
+    assets_dir: Path | None,
+    assets_url_prefix: str,
+) -> dict[str, Any] | None:
+    if not raw_bytes or len(raw_bytes) < 600:
+        return None
+    ext = (ext or "png").lower().lstrip(".")
+    if ext not in {"png", "jpg", "jpeg", "webp", "bmp"}:
+        ext = "png"
+    fig_id = uuid.uuid4().hex[:10]
+    fname = f"fig_{fig_id}.{ext}"
+
+    target_dir = assets_dir
+    if target_dir is None:
+        target_dir = Path(tempfile.gettempdir()) / "logos_figures"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    img_path = target_dir / fname
+
+    try:
+        from PIL import Image
+        import io as _io
+
+        with Image.open(_io.BytesIO(raw_bytes)) as im:
+            w, h = im.size
+            if w < 70 or h < 70:
+                return None
+            if im.mode not in {"RGB", "RGBA"}:
+                im = im.convert("RGB")
+            im.save(img_path)
+    except Exception:
+        img_path.write_bytes(raw_bytes)
+
+    analysis = _analyze_figure_to_diagram(img_path)
+    url = assets_url_prefix.rstrip("/") + "/" + fname if assets_dir else ""
+    return {
+        "id": fig_id,
+        "placeholder": f"<!--LOGOS_FIG:{fig_id}-->",
+        "image_path": str(img_path),
+        "image_url": url,
+        **analysis,
+    }
+
+
+def convert_image(
+    file_path: Path,
+    mode: str = "auto",
+    assets_dir: Path | None = None,
+    assets_url_prefix: str = "/artifacts/",
+) -> dict[str, Any]:
     start = time.perf_counter()
     mode = (mode or "auto").lower()
+    extracted_figures: list[dict[str, Any]] = []
 
     if mode == "formula":
         try:
@@ -132,14 +370,26 @@ def convert_image(file_path: Path, mode: str = "auto") -> dict[str, Any]:
             }
 
     if mode == "fast_ocr":
-        ocr = _get_rapid_ocr()
-        result, _ = ocr(str(file_path))
-        lines = [item[1] for item in (result or []) if len(item) >= 2]
-        md = "\n\n".join(lines)
+        try:
+            ocr = _get_rapid_ocr()
+            result, _ = ocr(str(file_path))
+            lines = [item[1] for item in (result or []) if len(item) >= 2]
+            md = "\n\n".join(lines)
+            engine_fast = "RapidOCR (ONNX)"
+        except Exception:
+            tess = shutil.which("tesseract")
+            md = ""
+            engine_fast = "Tesseract Fallback"
+            if tess:
+                try:
+                    md = (subprocess.run([tess, str(file_path), "stdout", "-l", "chi_sim+eng"], capture_output=True, text=True, timeout=20).stdout or "").strip()
+                except Exception:
+                    md = ""
         return {
             "markdown": md,
             "equations": [],
-            "engine_used": "RapidOCR (ONNX)",
+            "extracted_figures": [],
+            "engine_used": engine_fast,
             "pages": 1,
             "elapsed_ms": int((time.perf_counter() - start) * 1000),
         }
@@ -162,16 +412,46 @@ def convert_image(file_path: Path, mode: str = "auto") -> dict[str, Any]:
             md = str(out)
             engine = "Pix2Text (Text+Formula)"
     except Exception:
-        ocr = _get_rapid_ocr()
-        result, _ = ocr(str(file_path))
-        lines = [item[1] for item in (result or []) if len(item) >= 2]
-        md = "\n\n".join(lines)
-        engine = "RapidOCR (ONNX Fallback)"
+        try:
+            ocr = _get_rapid_ocr()
+            result, _ = ocr(str(file_path))
+            lines = [item[1] for item in (result or []) if len(item) >= 2]
+            md = "\n\n".join(lines)
+            engine = "RapidOCR (ONNX Fallback)"
+        except Exception:
+            if mode == "fast_ocr":
+                md = ""
+                engine = "OCR Fallback"
+            else:
+                # Try tesseract CLI if installed on Linux/Windows, else rely cleanly on diagram extraction
+                tess = shutil.which("tesseract")
+                if tess:
+                    try:
+                        out_t = subprocess.run([tess, str(file_path), "stdout", "-l", "chi_sim+eng"], capture_output=True, text=True, timeout=20)
+                        md = (out_t.stdout or "").strip()
+                        engine = "Tesseract OCR Fallback"
+                    except Exception:
+                        md = ""
+                        engine = "Figure Analyzer"
+                else:
+                    md = ""
+                    engine = "Figure Analyzer"
 
     md = _normalize_latex_markdown(str(md))
+    # Also inspect if the uploaded image itself is primarily a diagram so Go doc_convert can link diagram_render
+    if mode in ("auto", "diagram"):
+        try:
+            fig = _save_and_record_figure(file_path.read_bytes(), file_path.suffix, assets_dir, assets_url_prefix)
+            if fig and fig.get("is_diagram") and fig.get("draft_dsl"):
+                extracted_figures.append(fig)
+                if len(md.strip()) < 160 or mode == "diagram":
+                    md = (md + "\n\n" + fig["placeholder"]).strip()
+        except Exception:
+            pass
     return {
         "markdown": md,
         "equations": _extract_equations(md),
+        "extracted_figures": extracted_figures,
         "engine_used": engine,
         "pages": 1,
         "elapsed_ms": int((time.perf_counter() - start) * 1000),
@@ -192,33 +472,87 @@ def _page_needs_ocr(page) -> bool:
     return False
 
 
-def convert_pdf(file_path: Path, mode: str = "auto", max_pages: int = 30) -> dict[str, Any]:
+def _pdf_pages_fallback_md(doc, page_indices: list[int]) -> str:
+    chunks: list[str] = []
+    for idx in page_indices:
+        if 0 <= idx < len(doc):
+            txt = (doc[idx].get_text("text") or "").strip()
+            if txt:
+                chunks.append(txt)
+    return "\n\n".join(chunks)
+
+
+def convert_pdf(
+    file_path: Path,
+    mode: str = "auto",
+    max_pages: int = 30,
+    page_range: str = "",
+    assets_dir: Path | None = None,
+    assets_url_prefix: str = "/artifacts/",
+) -> dict[str, Any]:
     start = time.perf_counter()
     mode = (mode or "auto").lower()
     import pymupdf as fitz
-    import pymupdf4llm
+    try:
+        import pymupdf4llm
+    except Exception:
+        pymupdf4llm = None
 
     doc = fitz.open(str(file_path))
     total_pages = len(doc)
-    limit = min(total_pages, max_pages) if max_pages > 0 else total_pages
+    selected_indices = _parse_page_range(page_range, total_pages, max_pages=max_pages)
 
     if mode == "fast":
-        md = pymupdf4llm.to_markdown(str(file_path), pages=list(range(limit)))
+        if pymupdf4llm is not None:
+            md = pymupdf4llm.to_markdown(str(file_path), pages=selected_indices)
+            engine_name = "PyMuPDF4LLM (Fast Text)"
+        else:
+            md = _pdf_pages_fallback_md(doc, selected_indices)
+            engine_name = "PyMuPDF (Fast Text Fallback)"
         md = _normalize_latex_markdown(md)
+        extracted_figures: list[dict[str, Any]] = []
+        seen_xrefs: set[int] = set()
+        for idx in selected_indices:
+            page = doc[idx]
+            page_figs: list[str] = []
+            for img_info in page.get_images(full=True):
+                xref = img_info[0]
+                if xref in seen_xrefs:
+                    continue
+                seen_xrefs.add(xref)
+                try:
+                    extracted = doc.extract_image(xref)
+                    fig = _save_and_record_figure(
+                        extracted.get("image", b""),
+                        extracted.get("ext", "png"),
+                        assets_dir,
+                        assets_url_prefix,
+                    )
+                    if fig:
+                        extracted_figures.append(fig)
+                        page_figs.append(fig["placeholder"])
+                except Exception:
+                    pass
+            if page_figs:
+                md += "\n\n" + "\n\n".join(page_figs)
         return {
             "markdown": md,
             "equations": _extract_equations(md),
-            "engine_used": "PyMuPDF4LLM (Fast Text)",
+            "extracted_figures": extracted_figures,
+            "engine_used": engine_name,
             "pages": total_pages,
+            "selected_pages": [i + 1 for i in selected_indices],
             "elapsed_ms": int((time.perf_counter() - start) * 1000),
         }
 
     p2t = None
     sections: list[str] = []
     ocr_pages = 0
+    extracted_figures = []
+    seen_xrefs = set()
 
     with tempfile.TemporaryDirectory() as tmpd:
-        for idx in range(limit):
+        for idx in selected_indices:
             page = doc[idx]
             use_ocr = mode == "ocr_all" or _page_needs_ocr(page)
             if use_ocr:
@@ -227,11 +561,36 @@ def convert_pdf(file_path: Path, mode: str = "auto", max_pages: int = 30) -> dic
                 pix = page.get_pixmap(dpi=200)
                 img_path = Path(tmpd) / f"page_{idx + 1}.png"
                 pix.save(str(img_path))
-                res = convert_image(img_path, mode="auto")
+                res = convert_image(img_path, mode="auto", assets_dir=assets_dir, assets_url_prefix=assets_url_prefix)
                 page_md = res["markdown"]
+                extracted_figures.extend(res.get("extracted_figures") or [])
                 ocr_pages += 1
             else:
-                page_md = pymupdf4llm.to_markdown(str(file_path), pages=[idx])
+                if pymupdf4llm is not None:
+                    page_md = pymupdf4llm.to_markdown(str(file_path), pages=[idx])
+                else:
+                    page_md = _pdf_pages_fallback_md(doc, [idx])
+                page_figs: list[str] = []
+                for img_info in page.get_images(full=True):
+                    xref = img_info[0]
+                    if xref in seen_xrefs:
+                        continue
+                    seen_xrefs.add(xref)
+                    try:
+                        extracted = doc.extract_image(xref)
+                        fig = _save_and_record_figure(
+                            extracted.get("image", b""),
+                            extracted.get("ext", "png"),
+                            assets_dir,
+                            assets_url_prefix,
+                        )
+                        if fig:
+                            extracted_figures.append(fig)
+                            page_figs.append(fig["placeholder"])
+                    except Exception:
+                        pass
+                if page_figs:
+                    page_md = (page_md + "\n\n" + "\n\n".join(page_figs)).strip()
             page_md = _normalize_latex_markdown(page_md)
             if total_pages > 1:
                 sections.append(f"<!-- Page {idx + 1} -->\n{page_md}")
@@ -239,14 +598,15 @@ def convert_pdf(file_path: Path, mode: str = "auto", max_pages: int = 30) -> dic
                 sections.append(page_md)
 
     combined = "\n\n---\n\n".join(s for s in sections if s.strip())
-    if limit < total_pages:
-        combined += f"\n\n> *[已截取前 {limit} / {total_pages} 页进行转换]*"
+    if len(selected_indices) < total_pages and not page_range.strip():
+        combined += f"\n\n> *[已截取前 {len(selected_indices)} / {total_pages} 页进行转换]*"
 
+    sel_cnt = len(selected_indices)
     engine_desc = (
-        f"Pix2Text OCR ({ocr_pages}/{limit} pages)"
-        if ocr_pages == limit
+        f"Pix2Text OCR ({ocr_pages}/{sel_cnt} pages)"
+        if ocr_pages == sel_cnt and sel_cnt > 0
         else (
-            f"PyMuPDF4LLM + Pix2Text Hybrid ({ocr_pages}/{limit} OCR pages)"
+            f"PyMuPDF4LLM + Pix2Text Hybrid ({ocr_pages}/{sel_cnt} OCR pages)"
             if ocr_pages > 0
             else "PyMuPDF4LLM"
         )
@@ -254,13 +614,58 @@ def convert_pdf(file_path: Path, mode: str = "auto", max_pages: int = 30) -> dic
     return {
         "markdown": combined,
         "equations": _extract_equations(combined),
+        "extracted_figures": extracted_figures,
         "engine_used": engine_desc,
         "pages": total_pages,
+        "selected_pages": [i + 1 for i in selected_indices],
         "elapsed_ms": int((time.perf_counter() - start) * 1000),
     }
 
 
-def _para_to_markdown(p_el: ET.Element, p_style: str) -> str:
+A_NS = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+R_NS = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+V_NS = "{urn:schemas-microsoft-com:vml}"
+
+
+def _extract_docx_run_images(
+    run_el: ET.Element,
+    doc,
+    assets_dir: Path | None,
+    assets_url_prefix: str,
+    extracted_figures: list[dict[str, Any]],
+) -> list[str]:
+    placeholders: list[str] = []
+    rids: list[str] = []
+    for blip in run_el.findall(f".//{A_NS}blip"):
+        rid = blip.attrib.get(f"{R_NS}embed")
+        if rid:
+            rids.append(rid)
+    for vim in run_el.findall(f".//{V_NS}imagedata"):
+        rid = vim.attrib.get(f"{R_NS}id")
+        if rid:
+            rids.append(rid)
+    for rid in rids:
+        part = doc.part.related_parts.get(rid)
+        if part is None:
+            continue
+        blob = getattr(part, "blob", b"")
+        partname = str(getattr(part, "partname", "img.png"))
+        ext = Path(partname).suffix or ".png"
+        fig = _save_and_record_figure(blob, ext, assets_dir, assets_url_prefix)
+        if fig:
+            extracted_figures.append(fig)
+            placeholders.append(fig["placeholder"])
+    return placeholders
+
+
+def _para_to_markdown(
+    p_el: ET.Element,
+    p_style: str,
+    doc=None,
+    assets_dir: Path | None = None,
+    assets_url_prefix: str = "/artifacts/",
+    extracted_figures: list[dict[str, Any]] | None = None,
+) -> str:
     parts: list[str] = []
     for child in p_el:
         tag = child.tag
@@ -286,6 +691,10 @@ def _para_to_markdown(p_el: ET.Element, p_style: str) -> str:
                 elif is_italic:
                     txt = f"*{txt}*"
                 parts.append(txt)
+            if doc is not None and extracted_figures is not None:
+                phs = _extract_docx_run_images(child, doc, assets_dir, assets_url_prefix, extracted_figures)
+                for ph in phs:
+                    parts.append(f"\n\n{ph}\n\n")
         elif tag == f"{W_NS}hyperlink":
             link_texts = [t.text or "" for t in child.findall(f".//{W_NS}t")]
             parts.append("".join(link_texts))
@@ -312,12 +721,18 @@ def _para_to_markdown(p_el: ET.Element, p_style: str) -> str:
     return line
 
 
-def convert_docx(file_path: Path, mode: str = "auto") -> dict[str, Any]:
+def convert_docx(
+    file_path: Path,
+    mode: str = "auto",
+    assets_dir: Path | None = None,
+    assets_url_prefix: str = "/artifacts/",
+) -> dict[str, Any]:
     start = time.perf_counter()
     from docx import Document
 
     doc = Document(str(file_path))
     blocks: list[str] = []
+    extracted_figures: list[dict[str, Any]] = []
 
     # Map paragraph XML elements to styles
     para_styles = {p._element: (p.style.name if p.style else "") for p in doc.paragraphs}
@@ -326,7 +741,14 @@ def convert_docx(file_path: Path, mode: str = "auto") -> dict[str, Any]:
     for child in body:
         if child.tag == f"{W_NS}p":
             style = para_styles.get(child, "")
-            md_line = _para_to_markdown(child, style)
+            md_line = _para_to_markdown(
+                child,
+                style,
+                doc=doc,
+                assets_dir=assets_dir,
+                assets_url_prefix=assets_url_prefix,
+                extracted_figures=extracted_figures,
+            )
             if md_line:
                 blocks.append(md_line)
         elif child.tag == f"{M_NS}oMathPara":
@@ -344,7 +766,14 @@ def convert_docx(file_path: Path, mode: str = "auto") -> dict[str, Any]:
                 for tc in tr.findall(f"{W_NS}tc"):
                     cell_parts = []
                     for p in tc.findall(f"{W_NS}p"):
-                        pm = _para_to_markdown(p, "")
+                        pm = _para_to_markdown(
+                            p,
+                            "",
+                            doc=doc,
+                            assets_dir=assets_dir,
+                            assets_url_prefix=assets_url_prefix,
+                            extracted_figures=extracted_figures,
+                        )
                         if pm:
                             cell_parts.append(pm.replace("\n", " "))
                     row_cells.append(" ".join(cell_parts).replace("|", r"\|"))
@@ -375,13 +804,19 @@ def convert_docx(file_path: Path, mode: str = "auto") -> dict[str, Any]:
     return {
         "markdown": md,
         "equations": _extract_equations(md),
+        "extracted_figures": extracted_figures,
         "engine_used": engine,
         "pages": 1,
         "elapsed_ms": int((time.perf_counter() - start) * 1000),
     }
 
 
-def convert_doc_legacy(file_path: Path, mode: str = "auto") -> dict[str, Any]:
+def convert_doc_legacy(
+    file_path: Path,
+    mode: str = "auto",
+    assets_dir: Path | None = None,
+    assets_url_prefix: str = "/artifacts/",
+) -> dict[str, Any]:
     """Convert legacy .doc -> .docx via LibreOffice or Windows Word/WPS COM, then parse."""
     with tempfile.TemporaryDirectory() as tmpd:
         tmp_out = Path(tmpd)
@@ -427,7 +862,7 @@ foreach ($prog in @('Word.Application', 'KWPS.Application', 'WPS.Application')) 
             )
 
         if docx_path.exists():
-            res = convert_docx(docx_path, mode=mode)
+            res = convert_docx(docx_path, mode=mode, assets_dir=assets_dir, assets_url_prefix=assets_url_prefix)
             res["engine_used"] = "COM/SOffice -> " + res["engine_used"]
             return res
 
@@ -450,20 +885,35 @@ foreach ($prog in @('Word.Application', 'KWPS.Application', 'WPS.Application')) 
         ) from exc
 
 
-def convert_document(file_path: str | Path, mode: str = "auto", max_pages: int = 30) -> dict[str, Any]:
+def convert_document(
+    file_path: str | Path,
+    mode: str = "auto",
+    max_pages: int = 30,
+    page_range: str = "",
+    assets_dir: str | Path | None = None,
+    assets_url_prefix: str = "/artifacts/",
+) -> dict[str, Any]:
     path = Path(file_path)
     if not path.exists():
         raise FileNotFoundError(f"File not found: {path}")
 
+    adir = Path(assets_dir) if assets_dir else None
     ext = path.suffix.lower()
     if ext in IMAGE_EXTS:
-        return convert_image(path, mode=mode)
+        return convert_image(path, mode=mode, assets_dir=adir, assets_url_prefix=assets_url_prefix)
     if ext == ".pdf":
-        return convert_pdf(path, mode=mode, max_pages=max_pages)
+        return convert_pdf(
+            path,
+            mode=mode,
+            max_pages=max_pages,
+            page_range=page_range,
+            assets_dir=adir,
+            assets_url_prefix=assets_url_prefix,
+        )
     if ext == ".docx":
-        return convert_docx(path, mode=mode)
+        return convert_docx(path, mode=mode, assets_dir=adir, assets_url_prefix=assets_url_prefix)
     if ext == ".doc":
-        return convert_doc_legacy(path, mode=mode)
+        return convert_doc_legacy(path, mode=mode, assets_dir=adir, assets_url_prefix=assets_url_prefix)
     if ext in {".md", ".markdown", ".txt", ".tex"}:
         text = path.read_text(encoding="utf-8", errors="replace")
         md = _normalize_latex_markdown(text)

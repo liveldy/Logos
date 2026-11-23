@@ -20,13 +20,7 @@ Set-Location (Join-Path $Root "web")
 npm run build
 Assert-Ok "web build"
 
-Write-Host "=== [3/6] 构建高并发 Go 服务端 (LogosServer.exe) ==="
-Set-Location (Join-Path $Root "server")
-$env:CGO_ENABLED = "0"
-go build -ldflags="-s -w" -o (Join-Path $Dist "LogosServer.exe") ./cmd/server
-Assert-Ok "server build"
-
-Write-Host "=== [4/6] 构建 Windows 原生桌面客户端 (LogosDesktop.exe) ==="
+Write-Host "=== [3/5] 构建 Windows 原生桌面客户端 (LogosDesktop.exe) ==="
 $DesktopAssets = Join-Path $Root "desktop\assets"
 if (Test-Path $DesktopAssets) { Remove-Item -Recurse -Force $DesktopAssets }
 Copy-Item -Recurse -Force (Join-Path $Root "web\dist") $DesktopAssets
@@ -37,7 +31,7 @@ Assert-Ok "go-winres"
 go build -tags desktop,production -ldflags="-H windowsgui -s -w" -o (Join-Path $Dist "LogosDesktop.exe") .
 Assert-Ok "desktop build"
 
-Write-Host "=== [5/6] 打包 Windows 安装包 (NSIS: 可选桌面/开始菜单图标 + 程序图标) ==="
+Write-Host "=== [4/5] 打包 Windows 安装包 (NSIS: 可选桌面/开始菜单图标 + 程序图标) ==="
 $makensis = (Get-ChildItem (Join-Path $Root ".build-cache") -Recurse -Filter "makensis.exe" | Select-Object -First 1).FullName
 if ($makensis) {
     Set-Location (Join-Path $Root "desktop\installer")
@@ -47,7 +41,7 @@ if ($makensis) {
     Write-Warning "未找到 makensis.exe，跳过 NSIS 安装包构建。"
 }
 
-Write-Host "=== [6/6] 构建 Android 移动端 APK ==="
+Write-Host "=== [5/5] 构建 Android 移动端 APK ==="
 $AndroidWeb = Join-Path $Root "android\app\src\main\assets\web"
 if (Test-Path $AndroidWeb) { Remove-Item -Recurse -Force $AndroidWeb }
 New-Item -ItemType Directory -Force $AndroidWeb | Out-Null
@@ -60,7 +54,7 @@ if (Test-Path $gradle) {
     Assert-Ok "android gradle"
     $apk = Join-Path $Root "android\app\build\outputs\apk\debug\app-debug.apk"
     if (Test-Path $apk) {
-        Copy-Item $apk (Join-Path $Dist "Logos-v1.0.0.apk") -Force
+        Copy-Item $apk (Join-Path $Dist "Logos-v1.1.0.apk") -Force
     }
 }
 

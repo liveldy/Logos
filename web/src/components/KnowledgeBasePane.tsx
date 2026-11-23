@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   AtSign,
   BookOpen,
   BookPlus,
@@ -12,7 +14,10 @@ import {
   Eye,
   FileDown,
   FilePlus,
+  Folder,
   FolderOpen,
+  FolderPlus,
+  GripVertical,
   HardDrive,
   History,
   Save,
@@ -22,6 +27,8 @@ import {
 } from 'lucide-react';
 import { api, handlePDFExportDelivery } from '../api';
 import { Book, CloudUser, DocSummary, Document, DocVersion } from '../types';
+import { browserLocalStore } from '../services/localStore';
+import { useDialog } from './DialogContext';
 import { MarkdownLatexView } from './MarkdownLatexView';
 
 const COVER_PRESETS = [
@@ -31,6 +38,47 @@ const COVER_PRESETS = [
   { id: 'crimson-ink', label: '朱砂绛红' },
   { id: 'amber-parchment', label: '琥珀典籍' },
 ];
+
+export function sortDocsList(docs: DocSummary[], mode: 'manual' | 'name' | 'date'): DocSummary[] {
+  const copy = [...docs];
+  if (mode === 'name') {
+    copy.sort((a, b) => a.title.localeCompare(b.title, 'zh-CN'));
+  } else if (mode === 'date') {
+    copy.sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
+  } else {
+    copy.sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+  }
+  return copy;
+}
+
+export function groupAndOrderBookDocs(book: Book, bookDocs: DocSummary[]): {
+  groups: { name: string; docs: DocSummary[] }[];
+  orderedAll: DocSummary[];
+} {
+  const mode = book.sort_mode || 'manual';
+  const sorted = sortDocsList(bookDocs, mode);
+  const groupOrder: string[] = [];
+  const map = new Map<string, DocSummary[]>();
+  for (const d of sorted) {
+    const g = (d.group_name || '').trim();
+    if (!map.has(g)) {
+      map.set(g, []);
+      groupOrder.push(g);
+    }
+    map.get(g)!.push(d);
+  }
+  // Keep ungrouped ('') before named groups unless named group docs appear earlier manually
+  if (mode !== 'manual') {
+    groupOrder.sort((a, b) => {
+      if (a === '' && b !== '') return -1;
+      if (b === '' && a !== '') return 1;
+      return a.localeCompare(b, 'zh-CN');
+    });
+  }
+  const groups = groupOrder.map((name) => ({ name, docs: map.get(name) || [] }));
+  const orderedAll = groups.flatMap((g) => g.docs);
+  return { groups, orderedAll };
+}
 
 interface BookModalProps {
   book?: Book | null;
@@ -51,6 +99,7 @@ const BookModal: React.FC<BookModalProps> = ({
   onSave,
   onDelete,
 }) => {
+  const dialog = useDialog();
   const [title, setTitle] = useState(book?.title || '');
   const [author, setAuthor] = useState(book?.author || 'Logos');
   const [cover, setCover] = useState(book?.cover || 'obsidian-gold');
@@ -74,11 +123,30 @@ const BookModal: React.FC<BookModalProps> = ({
     }
   };
 
+  const askDeleteBook = async () => {
+    if (!book || !onDelete) return;
+    const picked = await dialog.choice({
+      title: '删除书籍',
+      message: `删除《${book.title}》时，如何处理书籍内的文档？`,
+      options: [
+        { label: '仅删除书籍，保留内部文档', value: 'keep' },
+        { label: '递归删除书籍及所有内部文档', value: 'recursive', variant: 'danger' },
+      ],
+    });
+    if (picked === 'keep') {
+      await onDelete(false);
+      onClose();
+    } else if (picked === 'recursive') {
+      await onDelete(true);
+      onClose();
+    }
+  };
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <h3 style={{ margin: 0 }}>{book ? '编辑书籍元信息' : '新建书籍'}</h3>
+          <h3 style={{ margin: 0 }}>{book ? '书籍属性' : '新建书籍'}</h3>
           <button className="btn btn-icon" onClick={onClose}>
             <X size={16} />
           </button>
@@ -95,7 +163,7 @@ const BookModal: React.FC<BookModalProps> = ({
                   style={{ flex: 1 }}
                   onClick={() => setStorage('local')}
                 >
-                  <HardDrive size={13} /> 本地存储
+                  <HardDrive size={13} /> 本地
                 </button>
                 <button
                   type="button"
@@ -106,21 +174,21 @@ const BookModal: React.FC<BookModalProps> = ({
                     setStorage('cloud');
                   }}
                 >
-                  <Cloud size={13} /> 云端空间 {cloudUser ? `(${cloudUser.username || cloudUser.email})` : '(需登录)'}
+                  <Cloud size={13} /> 云端 {cloudUser ? `(${cloudUser.username || cloudUser.email})` : ''}
                 </button>
               </div>
             </div>
           )}
           <div>
-            <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>书名 *</label>
-            <input className="input" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="如：自动控制原理与工程实践" />
+            <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>书名</label>
+            <input className="input" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="书籍名称" />
           </div>
           <div>
             <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>作者</label>
-            <input className="input" value={author} onChange={(e) => setAuthor(e.target.value)} placeholder="作者署名" />
+            <input className="input" value={author} onChange={(e) => setAuthor(e.target.value)} placeholder="作者名称" />
           </div>
           <div>
-            <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>封面样式或图片 URL</label>
+            <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>封面</label>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4, marginBottom: 6 }}>
               {COVER_PRESETS.map((c) => (
                 <button
@@ -133,25 +201,16 @@ const BookModal: React.FC<BookModalProps> = ({
                 </button>
               ))}
             </div>
-            <input className="input mono" value={cover} onChange={(e) => setCover(e.target.value)} placeholder="preset 或 https://..." />
+            <input className="input mono" value={cover} onChange={(e) => setCover(e.target.value)} placeholder="主题名或图片链接" />
           </div>
           <div>
-            <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>书籍简介</label>
-            <textarea className="textarea" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="描述本书主题与目录方向..." />
+            <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>简介</label>
+            <textarea className="textarea" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="书籍简介" />
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
             {book && onDelete ? (
-              <button
-                type="button"
-                className="btn btn-sm btn-danger"
-                onClick={async () => {
-                  if (window.confirm(`确认删除书籍《${book.title}》？（章节保留为散篇笔记）`)) {
-                    await onDelete(false);
-                    onClose();
-                  }
-                }}
-              >
+              <button type="button" className="btn btn-sm btn-danger" onClick={askDeleteBook}>
                 <Trash2 size={13} /> 删除书籍
               </button>
             ) : (
@@ -177,10 +236,13 @@ interface SidebarProps {
   onRequireAuth: () => void;
   onSearchChange: (q: string) => void;
   onSelectDoc: (id: string, storage?: 'local' | 'cloud') => void;
-  onNewDoc: (bookId?: string, storage?: 'local' | 'cloud') => void;
+  onNewDoc: (bookId?: string, storage?: 'local' | 'cloud', groupName?: string) => void;
   onCreateBook: (p: { title: string; author: string; cover: string; description: string; storage: 'local' | 'cloud' }) => Promise<void>;
   onUpdateBook: (id: string, p: { title: string; author: string; cover: string; description: string }, storage?: 'local' | 'cloud') => Promise<void>;
   onDeleteBook: (id: string, deleteDocs: boolean, storage?: 'local' | 'cloud') => Promise<void>;
+  onReorderBookDocs: (bookId: string, docIds: string[], sortMode: 'manual' | 'name' | 'date', storage?: 'local' | 'cloud') => Promise<void>;
+  onRenameBookGroup: (bookId: string, oldGroup: string, newGroup: string, storage?: 'local' | 'cloud') => Promise<void>;
+  onExportBookPDF: (book: Book, orderedDocs: DocSummary[]) => Promise<void>;
   onRevealBook: (book: Book) => void;
 }
 
@@ -198,12 +260,20 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   onCreateBook,
   onUpdateBook,
   onDeleteBook,
+  onReorderBookDocs,
+  onRenameBookGroup,
+  onExportBookPDF,
   onRevealBook,
 }) => {
+  const dialog = useDialog();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [groupCollapsed, setGroupCollapsed] = useState<Record<string, boolean>>({});
   const [scope, setScope] = useState<'all' | 'local' | 'cloud'>('all');
   const [showNewBook, setShowNewBook] = useState(false);
   const [editingBook, setEditingBook] = useState<Book | null>(null);
+  const [dragDoc, setDragDoc] = useState<{ bookId: string; docId: string } | null>(null);
+  const [dragOverId, setDragOverId] = useState<string>('');
+  const [exportingBookId, setExportingBookId] = useState<string>('');
 
   const isExpanded = (bookId: string) => expanded[bookId] !== false;
   const toggleBook = (bookId: string) => setExpanded((p) => ({ ...p, [bookId]: !isExpanded(bookId) }));
@@ -223,6 +293,53 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
     }
   }
 
+  const handleDropReorder = async (book: Book, orderedAll: DocSummary[], targetDocId: string) => {
+    setDragOverId('');
+    if (!dragDoc || dragDoc.bookId !== book.id || dragDoc.docId === targetDocId) {
+      setDragDoc(null);
+      return;
+    }
+    const ids = orderedAll.map((d) => d.id);
+    const fromIdx = ids.indexOf(dragDoc.docId);
+    const toIdx = ids.indexOf(targetDocId);
+    setDragDoc(null);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const [moved] = ids.splice(fromIdx, 1);
+    ids.splice(toIdx, 0, moved);
+    await onReorderBookDocs(book.id, ids, 'manual', book.storage || 'local');
+  };
+
+  const handleStepMove = async (book: Book, orderedAll: DocSummary[], docId: string, dir: -1 | 1) => {
+    const ids = orderedAll.map((d) => d.id);
+    const idx = ids.indexOf(docId);
+    const nextIdx = idx + dir;
+    if (idx < 0 || nextIdx < 0 || nextIdx >= ids.length) return;
+    const [moved] = ids.splice(idx, 1);
+    ids.splice(nextIdx, 0, moved);
+    await onReorderBookDocs(book.id, ids, 'manual', book.storage || 'local');
+  };
+
+  const handleCreateGroupInBook = async (b: Book) => {
+    const g = await dialog.prompt({
+      title: '新建文档分组',
+      placeholder: '输入分组名称，如：第一章 绪论',
+      confirmText: '新建分组并创建文档',
+    });
+    if (g && g.trim()) {
+      onNewDoc(b.id, b.storage || 'local', g.trim());
+    }
+  };
+
+  const handleRenameGroup = async (b: Book, oldName: string) => {
+    const next = await dialog.prompt({
+      title: '重命名分组',
+      defaultValue: oldName,
+      placeholder: '留空则取消分组归为散篇章节',
+    });
+    if (next === null) return;
+    await onRenameBookGroup(b.id, oldName, next.trim(), b.storage || 'local');
+  };
+
   const renderCover = (book: Book) => {
     const isUrl = /^https?:\/\//i.test(book.cover) || book.cover.startsWith('/');
     if (isUrl) {
@@ -239,35 +356,88 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
     );
   };
 
-  const renderDocBtn = (d: DocSummary) => (
-    <button
-      key={`${d.storage || 'local'}:${d.id}`}
-      className={`doc-item ${d.id === activeId ? 'active' : ''}`}
-      onClick={() => onSelectDoc(d.id, d.storage || 'local')}
-    >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
-        <div className="doc-item-title">{d.title}</div>
-        <span style={{ fontSize: 10, color: d.storage === 'cloud' ? 'var(--accent)' : 'var(--text-faint)' }}>
-          {d.storage === 'cloud' ? '☁️' : '💻'}
-        </span>
+  const renderDocBtn = (d: DocSummary, bookCtx?: { book: Book; orderedAll: DocSummary[]; idx: number }) => {
+    const isManual = bookCtx && (bookCtx.book.sort_mode || 'manual') === 'manual';
+    return (
+      <div
+        key={`${d.storage || 'local'}:${d.id}`}
+        draggable={!!bookCtx}
+        onDragStart={(e) => {
+          if (!bookCtx) return;
+          e.dataTransfer.effectAllowed = 'move';
+          setDragDoc({ bookId: bookCtx.book.id, docId: d.id });
+        }}
+        onDragOver={(e) => {
+          if (!bookCtx || !dragDoc || dragDoc.bookId !== bookCtx.book.id) return;
+          e.preventDefault();
+          setDragOverId(d.id);
+        }}
+        onDragLeave={() => {
+          if (dragOverId === d.id) setDragOverId('');
+        }}
+        onDrop={(e) => {
+          if (!bookCtx) return;
+          e.preventDefault();
+          handleDropReorder(bookCtx.book, bookCtx.orderedAll, d.id);
+        }}
+        onDragEnd={() => {
+          setDragDoc(null);
+          setDragOverId('');
+        }}
+        className={`doc-row-wrap ${dragOverId === d.id ? 'drag-over' : ''}`}
+      >
+        <button
+          className={`doc-item ${d.id === activeId ? 'active' : ''}`}
+          onClick={() => onSelectDoc(d.id, d.storage || 'local')}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0, flex: 1 }}>
+              {bookCtx && <GripVertical size={12} className="drag-grip" />}
+              <div className="doc-item-title">{d.title}</div>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 3, flexShrink: 0 }}>
+              {isManual && bookCtx && (
+                <>
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    className="mini-order-btn"
+                    title="上移"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleStepMove(bookCtx.book, bookCtx.orderedAll, d.id, -1);
+                    }}
+                  >
+                    <ArrowUp size={10} />
+                  </span>
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    className="mini-order-btn"
+                    title="下移"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleStepMove(bookCtx.book, bookCtx.orderedAll, d.id, 1);
+                    }}
+                  >
+                    <ArrowDown size={10} />
+                  </span>
+                </>
+              )}
+              <span style={{ fontSize: 10, color: d.storage === 'cloud' ? 'var(--accent)' : 'var(--text-faint)' }}>
+                {d.storage === 'cloud' ? '☁️' : '💻'}
+              </span>
+            </div>
+          </div>
+          {d.snippet && (
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 3, lineHeight: 1.4 }}>
+              {d.snippet}
+            </div>
+          )}
+        </button>
       </div>
-      <div className="doc-item-path mono">{d.path}</div>
-      {d.snippet && (
-        <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 4, lineHeight: 1.4 }}>
-          {d.snippet}
-        </div>
-      )}
-      {d.tags && d.tags.length > 0 && (
-        <div className="doc-item-tags">
-          {d.tags.slice(0, 3).map((t) => (
-            <span key={t} className="badge" style={{ fontSize: 10 }}>
-              #{t}
-            </span>
-          ))}
-        </div>
-      )}
-    </button>
-  );
+    );
+  };
 
   const targetStorage: 'local' | 'cloud' = scope === 'cloud' ? 'cloud' : 'local';
 
@@ -276,10 +446,10 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
       <div className="pane-head">
         <div className="pane-title">
           <BookOpen size={15} color="var(--accent)" />
-          <span>知识库 ({filteredBooks.length} 书 / {filteredDocs.length} 篇)</span>
+          <span>知识库</span>
         </div>
         <div style={{ display: 'flex', gap: 5 }}>
-          <button className="btn btn-sm" onClick={() => setShowNewBook(true)} title="新建书籍（支持云端/本地）">
+          <button className="btn btn-sm" onClick={() => setShowNewBook(true)} title="新建书籍">
             <BookPlus size={14} /> 书籍
           </button>
           <button
@@ -291,9 +461,9 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
               }
               onNewDoc('', targetStorage);
             }}
-            title={`新建${targetStorage === 'cloud' ? '云端' : '本地'}文档`}
+            title="新建文档"
           >
-            <FilePlus size={14} /> 新建
+            <FilePlus size={14} /> 文档
           </button>
         </div>
       </div>
@@ -307,7 +477,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
           <input
             className="input"
             style={{ paddingLeft: 29 }}
-            placeholder="全文检索书籍、标题、公式..."
+            placeholder="搜索..."
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
           />
@@ -317,17 +487,19 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             全部
           </button>
           <button className={`btn btn-sm ${scope === 'local' ? 'btn-primary' : ''}`} style={{ flex: 1, padding: '3px 6px', fontSize: 11.5 }} onClick={() => setScope('local')}>
-            💻 本地
+            本地
           </button>
           <button className={`btn btn-sm ${scope === 'cloud' ? 'btn-primary' : ''}`} style={{ flex: 1, padding: '3px 6px', fontSize: 11.5 }} onClick={() => setScope('cloud')}>
-            ☁️ 云端
+            云端
           </button>
         </div>
       </div>
 
       <div className="doc-list">
         {filteredBooks.map((b) => {
-          const list = docsByBook.get(b.id) || [];
+          const rawList = docsByBook.get(b.id) || [];
+          const { groups, orderedAll } = groupAndOrderBookDocs(b, rawList);
+          const sortMode = b.sort_mode || 'manual';
           const open = isExpanded(b.id) || !!searchQuery.trim();
           const bStorage = b.storage || 'local';
           return (
@@ -345,14 +517,14 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                     </span>
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--text-faint)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {b.author ? `${b.author} · ` : ''}{list.length} 篇
+                    {b.author ? `${b.author} · ` : ''}{orderedAll.length} 篇
                   </div>
                 </div>
                 {bStorage === 'local' && canRevealLocal && (
                   <button
                     className="btn btn-icon"
                     style={{ width: 24, height: 24, padding: 3 }}
-                    title="打开书籍本地目录"
+                    title="打开目录"
                     onClick={(e) => {
                       e.stopPropagation();
                       onRevealBook(b);
@@ -364,7 +536,18 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 <button
                   className="btn btn-icon"
                   style={{ width: 24, height: 24, padding: 3 }}
-                  title="在该书籍内新建章节"
+                  title="新建分组"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleCreateGroupInBook(b);
+                  }}
+                >
+                  <FolderPlus size={12.5} />
+                </button>
+                <button
+                  className="btn btn-icon"
+                  style={{ width: 24, height: 24, padding: 3 }}
+                  title="新建章节"
                   onClick={(e) => {
                     e.stopPropagation();
                     onNewDoc(b.id, bStorage);
@@ -375,7 +558,24 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 <button
                   className="btn btn-icon"
                   style={{ width: 24, height: 24, padding: 3 }}
-                  title="编辑书籍元信息"
+                  title="导出书籍 PDF"
+                  disabled={exportingBookId === b.id || orderedAll.length === 0}
+                  onClick={async (e) => {
+                    e.stopPropagation();
+                    setExportingBookId(b.id);
+                    try {
+                      await onExportBookPDF(b, orderedAll);
+                    } finally {
+                      setExportingBookId('');
+                    }
+                  }}
+                >
+                  <FileDown size={12.5} />
+                </button>
+                <button
+                  className="btn btn-icon"
+                  style={{ width: 24, height: 24, padding: 3 }}
+                  title="编辑书籍"
                   onClick={(e) => {
                     e.stopPropagation();
                     setEditingBook(b);
@@ -384,19 +584,83 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   <Edit3 size={12.5} />
                 </button>
               </div>
-              {b.description && open && (
-                <div style={{ padding: '0 10px 6px 10px', fontSize: 11, color: 'var(--text-muted)' }}>
-                  {b.description}
-                </div>
-              )}
+
               {open && (
-                <div className="book-docs">
-                  {list.length === 0 ? (
-                    <div style={{ padding: '6px 8px', fontSize: 11.5, color: 'var(--text-faint)' }}>暂无章节</div>
-                  ) : (
-                    list.map(renderDocBtn)
-                  )}
-                </div>
+                <>
+                  {/* Book sort bar (#18) */}
+                  <div className="book-sort-bar">
+                    <span style={{ fontSize: 10.5, color: 'var(--text-faint)' }}>排序:</span>
+                    {(['manual', 'name', 'date'] as const).map((m) => (
+                      <button
+                        key={m}
+                        className={`sort-pill ${sortMode === m ? 'active' : ''}`}
+                        onClick={() =>
+                          onReorderBookDocs(
+                            b.id,
+                            sortDocsList(rawList, m).map((x) => x.id),
+                            m,
+                            bStorage,
+                          )
+                        }
+                      >
+                        {m === 'manual' ? '手动' : m === 'name' ? '名称' : '日期'}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="book-docs">
+                    {orderedAll.length === 0 ? (
+                      <div style={{ padding: '6px 8px', fontSize: 11.5, color: 'var(--text-faint)' }}>暂无文档</div>
+                    ) : (
+                      groups.map((grp) => {
+                        const gKey = `${b.id}::${grp.name}`;
+                        const gClosed = !!groupCollapsed[gKey] && !searchQuery.trim();
+                        if (!grp.name) {
+                          return grp.docs.map((d, idx) => renderDocBtn(d, { book: b, orderedAll, idx }));
+                        }
+                        return (
+                          <div key={grp.name} className="doc-group">
+                            <div
+                              className="doc-group-head"
+                              onClick={() => setGroupCollapsed((p) => ({ ...p, [gKey]: !gClosed }))}
+                            >
+                              {gClosed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+                              <Folder size={12} color="var(--accent)" />
+                              <span style={{ flex: 1, fontSize: 11.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {grp.name}
+                              </span>
+                              <button
+                                className="mini-order-btn"
+                                title="重命名分组"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleRenameGroup(b, grp.name);
+                                }}
+                              >
+                                <Edit3 size={10} />
+                              </button>
+                              <button
+                                className="mini-order-btn"
+                                title="在该分组新建文档"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onNewDoc(b.id, bStorage, grp.name);
+                                }}
+                              >
+                                <FilePlus size={10} />
+                              </button>
+                            </div>
+                            {!gClosed && (
+                              <div className="doc-group-items">
+                                {grp.docs.map((d, idx) => renderDocBtn(d, { book: b, orderedAll, idx }))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </>
               )}
             </div>
           );
@@ -404,8 +668,8 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
 
         {standaloneDocs.length > 0 && (
           <div style={{ marginTop: 4 }}>
-            <div style={{ fontSize: 11, color: 'var(--text-faint)', padding: '4px 8px' }}>散篇文档</div>
-            {standaloneDocs.map(renderDocBtn)}
+            <div style={{ fontSize: 11, color: 'var(--text-faint)', padding: '4px 8px' }}>未归属文档</div>
+            {standaloneDocs.map((d) => renderDocBtn(d))}
           </div>
         )}
 
@@ -413,10 +677,10 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
           <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-muted)', fontSize: 12.5 }}>
             {scope === 'cloud' && !cloudUser ? (
               <button className="btn btn-sm btn-primary" onClick={onRequireAuth}>
-                登录开启 64MB 云端书库
+                登录开启云端书库
               </button>
             ) : (
-              '暂无匹配书籍或文档'
+              '暂无文档'
             )}
           </div>
         )}
@@ -447,9 +711,10 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
 interface EditorProps {
   doc: Document | null;
   books: Book[];
+  allDocs: DocSummary[];
   theme: 'dark' | 'light';
   canRevealLocal: boolean;
-  onSave: (id: string, bookId: string, title: string, path: string, content: string, storage: 'local' | 'cloud') => Promise<void>;
+  onSave: (id: string, bookId: string, groupName: string, title: string, path: string, content: string, storage: 'local' | 'cloud') => Promise<void>;
   onDelete: (id: string, storage: 'local' | 'cloud') => Promise<void>;
   onRevealDoc: (doc: Document) => void;
   onSyncDocStorage?: (doc: Document, target: 'local' | 'cloud') => Promise<void>;
@@ -460,6 +725,7 @@ interface EditorProps {
 export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   doc,
   books,
+  allDocs,
   theme,
   canRevealLocal,
   onSave,
@@ -469,15 +735,16 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   onReferenceInChat,
   onOpenWikiLink,
 }) => {
+  const dialog = useDialog();
   const [viewMode, setViewMode] = useState<'split' | 'edit' | 'preview'>('split');
   const [bookId, setBookId] = useState('');
+  const [groupName, setGroupName] = useState('');
   const [title, setTitle] = useState('');
   const [path, setPath] = useState('');
   const [content, setContent] = useState('');
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [pdfMsg, setPdfMsg] = useState('');
   const [showVersions, setShowVersions] = useState(false);
   const [versions, setVersions] = useState<DocVersion[]>([]);
   const [splitPct, setSplitPct] = useState<number>(() => Number(localStorage.getItem('logos_editor_split') || 50));
@@ -486,30 +753,37 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   useEffect(() => {
     if (doc) {
       setBookId(doc.book_id || '');
+      setGroupName(doc.group_name || '');
       setTitle(doc.title);
       setPath(doc.path);
       setContent(doc.content);
       setDirty(false);
       setShowVersions(false);
-      setPdfMsg('');
     }
-  }, [doc?.id, doc?.updated_at]);
+  }, [doc?.id, doc?.updated_at, doc?.content]);
 
   if (!doc) {
     return (
-      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
-        请在左侧选择或新建书籍与 Markdown + LaTeX 文档
+      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', padding: 20, textAlign: 'center' }}>
+        选择或新建文档开始编辑
       </div>
     );
   }
 
   const docStorage: 'local' | 'cloud' = doc.storage || 'local';
   const sameStorageBooks = books.filter((b) => (b.storage || 'local') === docStorage);
+  const existingGroups = Array.from(
+    new Set(
+      allDocs
+        .filter((x) => x.book_id === bookId && (x.storage || 'local') === docStorage && (x.group_name || '').trim() !== '')
+        .map((x) => (x.group_name || '').trim()),
+    ),
+  );
 
   const handleSave = async () => {
     setSaving(true);
     try {
-      await onSave(doc.id, bookId, title, path, content, docStorage);
+      await onSave(doc.id, bookId, bookId ? groupName.trim() : '', title, path, content, docStorage);
       setDirty(false);
     } finally {
       setSaving(false);
@@ -518,7 +792,6 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
 
   const handleExportPDF = async () => {
     setExporting(true);
-    setPdfMsg('');
     try {
       const book = books.find((b) => b.id === bookId);
       const res = await api.exportPDF({
@@ -527,9 +800,9 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
         markdown: content,
       });
       const note = await handlePDFExportDelivery(res);
-      setPdfMsg(note);
+      dialog.toast(note, 'success');
     } catch (e: any) {
-      window.alert('导出 PDF 失败: ' + (e.message || '未知错误'));
+      dialog.toast('导出 PDF 失败: ' + (e.message || '未知错误'), 'error');
     } finally {
       setExporting(false);
     }
@@ -540,7 +813,10 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     setShowVersions(next);
     if (next) {
       try {
-        const list = docStorage === 'cloud' ? await api.listCloudVersions(doc.id) : await api.listVersions(doc.id);
+        const list =
+          docStorage === 'cloud'
+            ? await api.listCloudVersions(doc.id)
+            : await browserLocalStore.listVersions(doc.id);
         setVersions(list);
       } catch {
         setVersions([]);
@@ -567,136 +843,124 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     window.addEventListener('mouseup', onUp);
   };
 
+  const askDeleteDoc = async () => {
+    const ok = await dialog.confirm({
+      title: '删除文档',
+      message: `确认删除《${doc.title}》？此操作不可撤销。`,
+      confirmText: '删除',
+      danger: true,
+    });
+    if (ok) {
+      await onDelete(doc.id, docStorage);
+    }
+  };
+
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-      <div className="pane-head" style={{ gap: 8, flexWrap: 'wrap', height: 'auto', padding: '7px 12px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 200, flexWrap: 'wrap' }}>
+      <div className="pane-head editor-head-bar">
+        <div className="editor-meta-row">
           <span className={`badge ${docStorage === 'cloud' ? 'badge-ok' : ''}`} style={{ fontSize: 11 }}>
-            {docStorage === 'cloud' ? '☁️ 云端' : '💻 本地'}
+            {docStorage === 'cloud' ? '云端' : '本地'}
           </span>
           <select
-            className="select"
-            style={{ width: 'auto', maxWidth: 150, padding: '5px 7px', fontSize: 12 }}
+            className="select editor-book-select"
             value={bookId}
             onChange={(e) => {
-              setBookId(e.target.value);
+              const nextB = e.target.value;
+              setBookId(nextB);
+              if (!nextB) setGroupName('');
               setDirty(true);
             }}
             title="所属书籍"
           >
-            <option value="">(散篇文档)</option>
+            <option value="">无所属书籍</option>
             {sameStorageBooks.map((b) => (
               <option key={b.id} value={b.id}>
-                📚 {b.title}
+                {b.title}
               </option>
             ))}
           </select>
+          {bookId && (
+            <>
+              <input
+                className="input editor-group-input"
+                list="logos-book-groups"
+                value={groupName}
+                onChange={(e) => {
+                  setGroupName(e.target.value);
+                  setDirty(true);
+                }}
+                placeholder="分组"
+              />
+              <datalist id="logos-book-groups">
+                {existingGroups.map((g) => (
+                  <option key={g} value={g} />
+                ))}
+              </datalist>
+            </>
+          )}
           <input
-            className="input"
-            style={{ fontWeight: 600, maxWidth: 190, padding: '5px 8px' }}
+            className="input editor-title-input"
             value={title}
             onChange={(e) => {
               setTitle(e.target.value);
               setDirty(true);
             }}
-            placeholder="文档标题"
+            placeholder="标题"
           />
           <input
-            className="input mono"
-            style={{ fontSize: 12, maxWidth: 185, padding: '5px 8px', color: 'var(--text-muted)' }}
+            className="input mono editor-path-input"
             value={path}
             onChange={(e) => {
               setPath(e.target.value);
               setDirty(true);
             }}
-            placeholder="路径.md"
+            placeholder="路径"
           />
+        </div>
+
+        <div className="editor-actions-row">
           {docStorage === 'local' && canRevealLocal && (
-            <button
-              className="btn btn-sm"
-              onClick={() => onRevealDoc(doc)}
-              title={`在文件资源管理器中打开本地路径: ${path}`}
-            >
-              <FolderOpen size={13} /> 打开本地路径
+            <button className="btn btn-sm" onClick={() => onRevealDoc(doc)} title="打开本地路径">
+              <FolderOpen size={13} />
             </button>
           )}
           {onSyncDocStorage && (
             <button
               className="btn btn-sm"
               onClick={() => onSyncDocStorage(doc, docStorage === 'cloud' ? 'local' : 'cloud')}
-              title={docStorage === 'cloud' ? '保存副本到本地' : '上传备份到 64MB 云端'}
+              title={docStorage === 'cloud' ? '保存到本地' : '上传云端'}
             >
-              {docStorage === 'cloud' ? '保存到本地' : '上传云端'}
+              {docStorage === 'cloud' ? '存本地' : '存云端'}
             </button>
           )}
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-          <button
-            className={`btn btn-sm ${viewMode === 'edit' ? 'btn-primary' : ''}`}
-            onClick={() => setViewMode('edit')}
-            title="仅编辑源码"
-          >
+          <button className={`btn btn-sm ${viewMode === 'edit' ? 'btn-primary' : ''}`} onClick={() => setViewMode('edit')} title="编辑">
             <Edit size={13} />
           </button>
-          <button
-            className={`btn btn-sm ${viewMode === 'split' ? 'btn-primary' : ''}`}
-            onClick={() => setViewMode('split')}
-            title="分栏实时预览（可拖动中间线）"
-          >
+          <button className={`btn btn-sm ${viewMode === 'split' ? 'btn-primary' : ''}`} onClick={() => setViewMode('split')} title="双栏">
             <Columns size={13} />
           </button>
-          <button
-            className={`btn btn-sm ${viewMode === 'preview' ? 'btn-primary' : ''}`}
-            onClick={() => setViewMode('preview')}
-            title="阅读模式"
-          >
+          <button className={`btn btn-sm ${viewMode === 'preview' ? 'btn-primary' : ''}`} onClick={() => setViewMode('preview')} title="预览">
             <Eye size={13} />
           </button>
 
-          <button className="btn btn-sm" onClick={() => onReferenceInChat(doc)} title="在 AI 对话中引用此文档">
+          <button className="btn btn-sm" onClick={() => onReferenceInChat(doc)} title="引用到对话">
             <AtSign size={13} /> 引用
           </button>
-          <button className="btn btn-sm" disabled={exporting} onClick={handleExportPDF} title="将当前 MD+LaTeX 文档导出为 PDF">
+          <button className="btn btn-sm" disabled={exporting} onClick={handleExportPDF} title="导出 PDF">
             <FileDown size={13} /> {exporting ? '导出中' : '导出 PDF'}
           </button>
-          <button className="btn btn-sm" onClick={loadVersions} title="查看版本历史">
+          <button className="btn btn-sm" onClick={loadVersions} title="版本历史">
             <History size={13} />
           </button>
-          <button
-            className={`btn btn-sm ${dirty ? 'btn-primary' : ''}`}
-            disabled={!dirty || saving}
-            onClick={handleSave}
-          >
-            <Save size={13} /> {saving ? '保存中' : dirty ? '保存*' : '已保存'}
+          <button className={`btn btn-sm ${dirty ? 'btn-primary' : ''}`} disabled={!dirty || saving} onClick={handleSave}>
+            <Save size={13} /> {saving ? '保存中' : dirty ? '保存' : '已保存'}
           </button>
-          <button
-            className="btn btn-sm btn-danger"
-            onClick={() => {
-              if (window.confirm(`确认删除文档《${doc.title}》？`)) {
-                onDelete(doc.id, docStorage);
-              }
-            }}
-            title="删除文档"
-          >
+          <button className="btn btn-sm btn-danger" onClick={askDeleteDoc} title="删除文档">
             <Trash2 size={13} />
           </button>
         </div>
       </div>
-
-      {pdfMsg && (
-        <div
-          style={{
-            padding: '6px 14px',
-            background: 'rgba(231, 200, 115, 0.08)',
-            borderBottom: '1px solid var(--border)',
-            fontSize: 12,
-            color: 'var(--accent)',
-          }}
-        >
-          {pdfMsg}
-        </div>
-      )}
 
       {showVersions && (
         <div
@@ -708,29 +972,30 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             overflowY: 'auto',
           }}
         >
-          <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>版本历史快照（点击恢复到编辑区）</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-            {versions.map((v) => (
-              <div
-                key={v.id}
-                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}
-              >
-                <span>
-                  <span className="badge" style={{ marginRight: 6 }}>{v.author}</span>
-                  {v.summary} · <span style={{ color: 'var(--text-faint)' }}>{new Date(v.created_at).toLocaleString()}</span>
-                </span>
-                <button
-                  className="btn btn-sm"
-                  onClick={() => {
-                    setContent(v.content);
-                    setDirty(true);
-                  }}
-                >
-                  恢复此版
-                </button>
-              </div>
-            ))}
-          </div>
+          <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>版本历史</div>
+          {versions.length === 0 ? (
+            <div style={{ fontSize: 12, color: 'var(--text-faint)' }}>暂无历史快照</div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+              {versions.map((v) => (
+                <div key={v.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
+                  <span>
+                    <span className="badge" style={{ marginRight: 6 }}>{v.author}</span>
+                    {v.summary} · <span style={{ color: 'var(--text-faint)' }}>{new Date(v.created_at).toLocaleString()}</span>
+                  </span>
+                  <button
+                    className="btn btn-sm"
+                    onClick={() => {
+                      setContent(v.content);
+                      setDirty(true);
+                    }}
+                  >
+                    恢复
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -744,12 +1009,12 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 setContent(e.target.value);
                 setDirty(true);
               }}
-              placeholder="编写 Markdown + LaTeX（行内 $...$ / 块级 $$...$$）以及 sfg / block / mechanics / d2 / mermaid / mathplot / tikz / circuitikz / schemdraw 代码块..."
+              placeholder="输入 Markdown 与 LaTeX 公式..."
             />
           </div>
         )}
         {viewMode === 'split' && (
-          <div className="resizer-v" onMouseDown={startSplitDrag} title="拖动调整编辑区与预览区宽度" />
+          <div className="resizer-v" onMouseDown={startSplitDrag} />
         )}
         {viewMode !== 'edit' && (
           <div className="preview-col">

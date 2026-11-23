@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Cloud, LogOut, Mail, ShieldCheck, User, X } from 'lucide-react';
-import { api, getCloudServerUrl, setAuthToken, setCloudServerUrl } from '../api';
+import { Cloud, LogOut, Mail, ShieldCheck, X } from 'lucide-react';
+import { api, setAuthToken } from '../api';
 import { CloudUser } from '../types';
 
 interface Props {
@@ -10,8 +10,8 @@ interface Props {
 }
 
 export const AuthModal: React.FC<Props> = ({ user, onClose, onAuthenticated }) => {
-  const [tab, setTab] = useState<'login' | 'reg_user' | 'reg_email'>('login');
-  const [cloudUrl, setCloudUrlInput] = useState(getCloudServerUrl());
+  // #8 Registration only supports email+code+password; Login accepts account(username) OR email + password
+  const [tab, setTab] = useState<'login' | 'register'>('login');
   const [account, setAccount] = useState('');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -31,7 +31,6 @@ export const AuthModal: React.FC<Props> = ({ user, onClose, onAuthenticated }) =
       setErr('请先输入邮箱地址');
       return;
     }
-    setCloudServerUrl(cloudUrl);
     setCodeBusy(true);
     try {
       const res = await api.sendEmailCode(email.trim());
@@ -47,19 +46,20 @@ export const AuthModal: React.FC<Props> = ({ user, onClose, onAuthenticated }) =
     e.preventDefault();
     setErr('');
     setMsg('');
-    setCloudServerUrl(cloudUrl);
     setBusy(true);
     try {
       if (tab === 'login') {
         const res = await api.loginCloud(account.trim(), password);
         onAuthenticated(res.user);
         onClose();
-      } else if (tab === 'reg_user') {
-        const res = await api.registerCloud({ mode: 'username', username: username.trim(), password });
-        onAuthenticated(res.user);
-        onClose();
       } else {
-        const res = await api.registerCloud({ mode: 'email', email: email.trim(), code: code.trim(), username: username.trim() || undefined, password });
+        const res = await api.registerCloud({
+          mode: 'email',
+          email: email.trim(),
+          code: code.trim(),
+          username: username.trim() || undefined,
+          password,
+        });
         onAuthenticated(res.user);
         onClose();
       }
@@ -80,10 +80,10 @@ export const AuthModal: React.FC<Props> = ({ user, onClose, onAuthenticated }) =
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+      <div className="modal-card" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
           <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Cloud size={18} color="var(--accent)" /> Logos 云端账户 (64MB 配额)
+            <Cloud size={18} color="var(--accent)" /> 云端账户
           </h3>
           <button className="btn btn-icon" onClick={onClose}>
             <X size={16} />
@@ -97,11 +97,10 @@ export const AuthModal: React.FC<Props> = ({ user, onClose, onAuthenticated }) =
                 {user.username || user.email}
               </div>
               {user.email && <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>邮箱：{user.email}</div>}
-              <div style={{ fontSize: 12, color: 'var(--text-faint)', marginTop: 4 }}>云端地址：{getCloudServerUrl()}</div>
 
               <div style={{ marginTop: 14 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 5 }}>
-                  <span>云端空间用量</span>
+                  <span>存储配额</span>
                   <strong>
                     {formatMB(user.used_bytes)} MB / {formatMB(user.quota_bytes)} MB ({quotaPct}%)
                   </strong>
@@ -120,7 +119,7 @@ export const AuthModal: React.FC<Props> = ({ user, onClose, onAuthenticated }) =
             </div>
 
             <button className="btn btn-danger" onClick={handleLogout}>
-              <LogOut size={14} /> 退出云端登录（保留本地书库）
+              <LogOut size={14} /> 退出登录
             </button>
           </div>
         ) : (
@@ -132,82 +131,68 @@ export const AuthModal: React.FC<Props> = ({ user, onClose, onAuthenticated }) =
                 style={{ flex: 1 }}
                 onClick={() => { setTab('login'); setErr(''); setMsg(''); }}
               >
-                <ShieldCheck size={13} /> 登录 (账密/邮密)
+                <ShieldCheck size={13} /> 登录
               </button>
               <button
                 type="button"
-                className={`btn btn-sm ${tab === 'reg_user' ? 'btn-primary' : ''}`}
+                className={`btn btn-sm ${tab === 'register' ? 'btn-primary' : ''}`}
                 style={{ flex: 1 }}
-                onClick={() => { setTab('reg_user'); setErr(''); setMsg(''); }}
+                onClick={() => { setTab('register'); setErr(''); setMsg(''); }}
               >
-                <User size={13} /> 账密注册
-              </button>
-              <button
-                type="button"
-                className={`btn btn-sm ${tab === 'reg_email' ? 'btn-primary' : ''}`}
-                style={{ flex: 1 }}
-                onClick={() => { setTab('reg_email'); setErr(''); setMsg(''); }}
-              >
-                <Mail size={13} /> 邮密注册
+                <Mail size={13} /> 邮箱注册
               </button>
             </div>
 
-            <div>
-              <label style={{ fontSize: 11.5, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>云端服务器地址</label>
-              <input
-                className="input mono"
-                value={cloudUrl}
-                onChange={(e) => setCloudUrlInput(e.target.value)}
-                placeholder="http://110.42.63.153:7788"
-              />
-            </div>
-
-            {tab === 'login' && (
+            {tab === 'login' ? (
               <div>
                 <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>用户名或邮箱</label>
-                <input className="input" value={account} onChange={(e) => setAccount(e.target.value)} placeholder="输入用户名或绑定邮箱" required />
+                <input
+                  className="input"
+                  value={account}
+                  onChange={(e) => setAccount(e.target.value)}
+                  placeholder="输入用户名或邮箱"
+                  required
+                />
               </div>
-            )}
-
-            {tab === 'reg_user' && (
-              <div>
-                <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>用户名（3~32 位）</label>
-                <input className="input" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="例如: logos_user" required />
-              </div>
-            )}
-
-            {tab === 'reg_email' && (
+            ) : (
               <>
                 <div>
-                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>邮箱地址</label>
+                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>邮箱</label>
                   <div style={{ display: 'flex', gap: 6 }}>
-                    <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" required />
+                    <input
+                      className="input"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="name@example.com"
+                      required
+                    />
                     <button type="button" className="btn btn-sm" disabled={codeBusy} onClick={sendCode} style={{ whiteSpace: 'nowrap' }}>
                       {codeBusy ? '发送中...' : '发送验证码'}
                     </button>
                   </div>
                 </div>
                 <div>
-                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>邮箱验证码（通过 SMTP 7781 发送）</label>
-                  <input className="input mono" value={code} onChange={(e) => setCode(e.target.value)} placeholder="6 位数字验证码" />
+                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>验证码</label>
+                  <input className="input mono" value={code} onChange={(e) => setCode(e.target.value)} placeholder="6 位邮箱验证码" required />
                 </div>
                 <div>
-                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>可选用户名（便于账密双登录）</label>
-                  <input className="input" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="留空则仅使用邮箱登录" />
+                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>用户名（可选，便于账密登录）</label>
+                  <input className="input" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="3~32 位用户名" />
                 </div>
               </>
             )}
 
             <div>
-              <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>密码（至少 6 位）</label>
-              <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••" required />
+              <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>密码</label>
+              <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="至少 6 位密码" required />
             </div>
 
             {err && <div style={{ color: 'var(--danger)', fontSize: 12.5 }}>{err}</div>}
             {msg && <div style={{ color: 'var(--ok)', fontSize: 12.5 }}>{msg}</div>}
 
             <button className="btn btn-primary" type="submit" disabled={busy}>
-              {busy ? '处理中...' : tab === 'login' ? '立即登录云端' : '注册并领取 64MB 云端空间'}
+              {busy ? '处理中...' : tab === 'login' ? '登录' : '注册'}
             </button>
           </form>
         )}

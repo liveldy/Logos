@@ -154,15 +154,12 @@ export const ApprovalQueueModal: React.FC<ModalProps> = ({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <ShieldAlert size={18} color="var(--accent)" />
-            <h3 style={{ margin: 0 }}>知识库写入权限审批队列</h3>
+            <h3 style={{ margin: 0 }}>变更审批</h3>
           </div>
           <button className="btn btn-icon" onClick={onClose}>
             <X size={16} />
           </button>
         </div>
-        <p style={{ marginTop: 0, fontSize: 12.5, color: 'var(--text-muted)' }}>
-          Logos 默认开启「人机共权保护」：AI 助手发起的新建、修改、删除书籍或知识库文档操作必须由您审阅 Diff 并点击允许后才会写入本地 Vault。
-        </p>
         {proposals.length === 0 ? (
           <div style={{ padding: 28, textAlign: 'center', color: 'var(--text-muted)' }}>暂无变更提案记录</div>
         ) : (

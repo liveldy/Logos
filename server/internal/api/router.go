@@ -97,10 +97,15 @@ func NewServer(
 	}
 }
 
+const CurrentAppVersion = "1.1.0"
+
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	if snap := s.cfg.Snapshot(); snap.DownloadsDir != "" {
+		PruneOldDownloads(snap.DownloadsDir)
+	}
 
-	// Auth (username+password & email+code+password + 64MB cloud space)
+	// Auth (email+code+password register; username/email+password login + 64MB cloud space)
 	mux.HandleFunc("POST /api/auth/send-code", s.handleSendCode)
 	mux.HandleFunc("POST /api/auth/register", s.handleRegister)
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
@@ -108,7 +113,9 @@ func (s *Server) Handler() http.Handler {
 
 	// System & Settings
 	mux.HandleFunc("GET /api/system/status", s.handleStatus)
+	mux.HandleFunc("GET /api/system/update", s.handleSystemUpdate)
 	mux.HandleFunc("POST /api/system/reveal", s.handleRevealPath)
+	mux.HandleFunc("POST /api/llm/models", s.handleFetchModels)
 	mux.HandleFunc("GET /api/config", s.handleGetConfig)
 	mux.HandleFunc("PUT /api/config", s.handleUpdateConfig)
 	mux.HandleFunc("GET /api/events", s.handleGlobalEvents)
@@ -117,6 +124,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/kb/books", s.handleListBooks)
 	mux.HandleFunc("POST /api/kb/books", s.handleCreateBook)
 	mux.HandleFunc("PUT /api/kb/books/{id}", s.handleUpdateBook)
+	mux.HandleFunc("POST /api/kb/books/{id}/reorder", s.handleReorderBookDocs)
+	mux.HandleFunc("POST /api/kb/books/{id}/groups/rename", s.handleRenameBookGroup)
 	mux.HandleFunc("DELETE /api/kb/books/{id}", s.handleDeleteBook)
 	mux.HandleFunc("GET /api/kb/docs", s.handleKBList)
 	mux.HandleFunc("POST /api/kb/docs", s.handleKBCreate)
@@ -125,6 +134,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/kb/docs/{id}", s.handleKBDelete)
 	mux.HandleFunc("GET /api/kb/docs/{id}/versions", s.handleKBVersions)
 	mux.HandleFunc("POST /api/export/pdf", s.handleExportPDF)
+	mux.HandleFunc("POST /api/export/book-pdf", s.handleExportBookPDF)
 
 	// Human-in-the-loop AI KB Proposals
 	mux.HandleFunc("GET /api/proposals", s.handleListProposals)
@@ -145,6 +155,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/sessions/{id}", s.handleDeleteSession)
 	mux.HandleFunc("GET /api/sessions/{id}/messages", s.handleGetMessages)
 	mux.HandleFunc("POST /api/chat/stream", s.handleChatStream)
+	mux.HandleFunc("POST /api/chat/abort", s.handleChatAbort)
 
 	// Artifacts (root local & multi-tenant cloud) + Downloads (installer / APK)
 	mux.HandleFunc("GET /artifacts/", s.handleArtifactFile)
@@ -165,13 +176,30 @@ func corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Caller")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Caller, X-Client-ID")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func sanitizeClientHeaderID(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	var out strings.Builder
+	for _, r := range raw {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
+			out.WriteRune(r)
+			if out.Len() >= 48 {
+				break
+			}
+		}
+	}
+	return out.String()
 }
 
 func (s *Server) authMiddleware(next http.Handler) http.Handler {
@@ -191,6 +219,29 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// workspaceOwner returns the authenticated cloud user ID if present, otherwise a client-scoped workspace ID
+// so unauthenticated Desktop/Android/Web users can chat, convert, search, and render via the unified server.
+func (s *Server) workspaceOwner(r *http.Request) string {
+	if uid := auth.UserIDFromContext(r.Context()); uid != "" {
+		return uid
+	}
+	if cid := sanitizeClientHeaderID(r.Header.Get("X-Client-ID")); cid != "" {
+		return "client_" + cid
+	}
+	if cid := sanitizeClientHeaderID(r.URL.Query().Get("client_id")); cid != "" {
+		return "client_" + cid
+	}
+	return ""
+}
+
+func (s *Server) withWorkspaceOwner(r *http.Request) (*http.Request, string) {
+	eff := s.workspaceOwner(r)
+	if eff != "" && auth.UserIDFromContext(r.Context()) == "" {
+		r = r.WithContext(auth.WithUserID(r.Context(), eff))
+	}
+	return r, eff
 }
 
 func (s *Server) requireCloudUser(w http.ResponseWriter, r *http.Request) (string, bool) {
@@ -296,7 +347,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{
 		"ok":                true,
 		"app":               "Logos",
-		"version":           "1.0.0",
+		"version":           CurrentAppVersion,
 		"cloud_mode":        snap.CloudMode,
 		"smtp_configured":   snap.SMTPAddr != "",
 		"goroutines":        runtime.NumGoroutine(),
@@ -424,7 +475,7 @@ func (s *Server) handleGlobalEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 
-	uid := auth.UserIDFromContext(r.Context())
+	uid := s.workspaceOwner(r)
 	cloud := s.cfg.Snapshot().CloudMode
 
 	ch := s.bus.Subscribe()
@@ -458,6 +509,275 @@ func (s *Server) handleGlobalEvents(w http.ResponseWriter, r *http.Request) {
 			flusher.Flush()
 		}
 	}
+}
+
+// --- Updates (#13) & Models Discovery (#15) ---
+
+type releaseAssetInfo struct {
+	Version   string `json:"version"`
+	Filename  string `json:"filename"`
+	URL       string `json:"url"`
+	SizeBytes int64  `json:"size_bytes"`
+	UpdatedAt string `json:"updated_at"`
+}
+
+func compareSemver(a, b string) int {
+	pa := strings.Split(strings.TrimPrefix(strings.ToLower(a), "v"), ".")
+	pb := strings.Split(strings.TrimPrefix(strings.ToLower(b), "v"), ".")
+	for i := 0; i < 3; i++ {
+		var va, vb int
+		if i < len(pa) {
+			_, _ = fmt.Sscanf(pa[i], "%d", &va)
+		}
+		if i < len(pb) {
+			_, _ = fmt.Sscanf(pb[i], "%d", &vb)
+		}
+		if va != vb {
+			if va > vb {
+				return 1
+			}
+			return -1
+		}
+	}
+	return 0
+}
+
+// PruneOldDownloads keeps strictly ONLY the single latest Windows installer and Android APK in downloadsDir (#13).
+func PruneOldDownloads(downloadsDir string) {
+	if downloadsDir == "" {
+		return
+	}
+	entries, err := os.ReadDir(downloadsDir)
+	if err != nil {
+		return
+	}
+	type item struct {
+		name  string
+		ver   string
+		mtime time.Time
+	}
+	var wins, apks []item
+	for _, ent := range entries {
+		if ent.IsDir() {
+			continue
+		}
+		n := ent.Name()
+		info, iErr := ent.Info()
+		if iErr != nil {
+			continue
+		}
+		if strings.HasPrefix(n, "Logos-Setup-") && strings.HasSuffix(strings.ToLower(n), ".exe") {
+			ver := strings.TrimSuffix(strings.TrimPrefix(n, "Logos-Setup-"), ".exe")
+			wins = append(wins, item{name: n, ver: ver, mtime: info.ModTime()})
+		} else if strings.HasPrefix(n, "Logos-v") && strings.HasSuffix(strings.ToLower(n), ".apk") {
+			ver := strings.TrimSuffix(strings.TrimPrefix(n, "Logos-v"), ".apk")
+			apks = append(apks, item{name: n, ver: ver, mtime: info.ModTime()})
+		}
+	}
+	pruneList := func(list []item) {
+		if len(list) <= 1 {
+			return
+		}
+		for i := 0; i < len(list); i++ {
+			for j := i + 1; j < len(list); j++ {
+				cmp := compareSemver(list[j].ver, list[i].ver)
+				if cmp > 0 || (cmp == 0 && list[j].mtime.After(list[i].mtime)) {
+					list[i], list[j] = list[j], list[i]
+				}
+			}
+		}
+		for _, old := range list[1:] {
+			_ = os.Remove(filepath.Join(downloadsDir, old.name))
+		}
+	}
+	pruneList(wins)
+	pruneList(apks)
+}
+
+func findLatestAsset(downloadsDir, prefix, ext string) *releaseAssetInfo {
+	entries, err := os.ReadDir(downloadsDir)
+	if err != nil {
+		return nil
+	}
+	var best *releaseAssetInfo
+	for _, ent := range entries {
+		if ent.IsDir() {
+			continue
+		}
+		n := ent.Name()
+		if !strings.HasPrefix(n, prefix) || !strings.HasSuffix(strings.ToLower(n), ext) {
+			continue
+		}
+		info, iErr := ent.Info()
+		if iErr != nil {
+			continue
+		}
+		ver := strings.TrimSuffix(strings.TrimPrefix(n, prefix), ext)
+		cand := &releaseAssetInfo{
+			Version:   ver,
+			Filename:  n,
+			URL:       "http://110.42.63.153:7788/downloads/" + n,
+			SizeBytes: info.Size(),
+			UpdatedAt: info.ModTime().UTC().Format(time.RFC3339),
+		}
+		if best == nil || compareSemver(cand.Version, best.Version) > 0 {
+			best = cand
+		}
+	}
+	return best
+}
+
+func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
+	dlDir := s.cfg.Snapshot().DownloadsDir
+	PruneOldDownloads(dlDir)
+	win := findLatestAsset(dlDir, "Logos-Setup-", ".exe")
+	apk := findLatestAsset(dlDir, "Logos-v", ".apk")
+	latestVer := CurrentAppVersion
+	if win != nil && compareSemver(win.Version, latestVer) > 0 {
+		latestVer = win.Version
+	}
+	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
+		latestVer = apk.Version
+	}
+	writeJSON(w, 200, map[string]any{
+		"ok":                  true,
+		"latest_version":      latestVer,
+		"server_version":      CurrentAppVersion,
+		"changelog":           "1. 书籍分组、排序拖拽与书库 PDF 封面/目录导出\n2. 文档转换指定页码区间并与科学绘图联动\n3. 测验工具支持知识库导入、AI 评价及同目录结果保存\n4. 对话中断与文档编辑自动回退、模型列表与能力标注、移动端全面适配",
+		"windows":             win,
+		"android":             apk,
+		"github_releases_url": "https://github.com/liveldy/Logos/releases",
+	})
+}
+
+func classifyModelCapabilities(id string) []string {
+	low := strings.ToLower(id)
+	var tags []string
+	add := func(t string) {
+		for _, ex := range tags {
+			if ex == t {
+				return
+			}
+		}
+		tags = append(tags, t)
+	}
+
+	if strings.Contains(low, "reason") || strings.Contains(low, "r1") || strings.Contains(low, "qwq") ||
+		strings.Contains(low, "thinking") || strings.Contains(low, "o1") || strings.Contains(low, "o3") ||
+		strings.Contains(low, "o4") || strings.Contains(low, "z1") || strings.Contains(low, "opus") ||
+		strings.Contains(low, "pro") || strings.Contains(low, "v4") || strings.Contains(low, "gpt-5") ||
+		strings.Contains(low, "deepseek-v3.2") || strings.Contains(low, "sonnet") {
+		add("推理")
+	}
+	if strings.Contains(low, "math") || strings.Contains(low, "coder") || strings.Contains(low, "code") ||
+		strings.Contains(low, "reason") || strings.Contains(low, "r1") || strings.Contains(low, "o1") ||
+		strings.Contains(low, "o3") || strings.Contains(low, "o4") || strings.Contains(low, "gpt-4") ||
+		strings.Contains(low, "gpt-5") || strings.Contains(low, "gemini-2.5") || strings.Contains(low, "gemini-3") ||
+		strings.Contains(low, "claude") || strings.Contains(low, "deepseek") || strings.Contains(low, "qwen") {
+		add("理科")
+	}
+	if strings.Contains(low, "chat") || strings.Contains(low, "flash") || strings.Contains(low, "gpt-4o") ||
+		strings.Contains(low, "gpt-4.1") || strings.Contains(low, "sonnet") || strings.Contains(low, "opus") ||
+		strings.Contains(low, "qwen") || strings.Contains(low, "kimi") || strings.Contains(low, "moonshot") ||
+		strings.Contains(low, "glm") || strings.Contains(low, "gemini") || strings.Contains(low, "deepseek") ||
+		strings.Contains(low, "doubao") || strings.Contains(low, "ernie") {
+		add("文字处理")
+	}
+	if len(tags) == 0 {
+		add("文字处理")
+	}
+	return tags
+}
+
+func (s *Server) handleFetchModels(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		BaseURL string `json:"base_url"`
+		APIKey  string `json:"api_key"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	snap := s.cfg.Snapshot()
+	baseURL := strings.TrimRight(strings.TrimSpace(body.BaseURL), "/")
+	if baseURL == "" {
+		baseURL = strings.TrimRight(snap.LLMBaseURL, "/")
+	}
+	apiKey := strings.TrimSpace(body.APIKey)
+	if apiKey == "" || strings.Contains(apiKey, "****") {
+		apiKey = snap.LLMAPIKey
+	}
+	if baseURL == "" {
+		writeErr(w, 400, "请先填写模型 Base URL")
+		return
+	}
+
+	c := &http.Client{Timeout: 12 * time.Second}
+	type modelInfo struct {
+		ID           string   `json:"id"`
+		OwnedBy      string   `json:"owned_by,omitempty"`
+		Capabilities []string `json:"capabilities"`
+	}
+	var models []modelInfo
+
+	tryFetch := func(endpoint string, isOllama bool) error {
+		req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, endpoint, nil)
+		if err != nil {
+			return err
+		}
+		if apiKey != "" {
+			req.Header.Set("Authorization", "Bearer "+apiKey)
+		}
+		resp, err := c.Do(req)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+		if resp.StatusCode >= 400 {
+			return fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(raw))
+		}
+		if isOllama {
+			var ol struct {
+				Models []struct {
+					Name string `json:"name"`
+				} `json:"models"`
+			}
+			if json.Unmarshal(raw, &ol) == nil {
+				for _, m := range ol.Models {
+					if m.Name != "" {
+						models = append(models, modelInfo{ID: m.Name, OwnedBy: "ollama", Capabilities: classifyModelCapabilities(m.Name)})
+					}
+				}
+			}
+			return nil
+		}
+		var oai struct {
+			Data []struct {
+				ID      string `json:"id"`
+				OwnedBy string `json:"owned_by"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(raw, &oai); err != nil {
+			return err
+		}
+		for _, m := range oai.Data {
+			if m.ID != "" {
+				models = append(models, modelInfo{ID: m.ID, OwnedBy: m.OwnedBy, Capabilities: classifyModelCapabilities(m.ID)})
+			}
+		}
+		return nil
+	}
+
+	fetchErr := tryFetch(baseURL+"/models", false)
+	if (fetchErr != nil || len(models) == 0) && (strings.Contains(baseURL, "11434") || strings.Contains(strings.ToLower(baseURL), "ollama")) {
+		rootURL := strings.TrimSuffix(baseURL, "/v1")
+		if oErr := tryFetch(rootURL+"/api/tags", true); oErr == nil && len(models) > 0 {
+			fetchErr = nil
+		}
+	}
+	if fetchErr != nil && len(models) == 0 {
+		writeErr(w, 400, "获取模型列表失败: "+fetchErr.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "models": models})
 }
 
 // --- Books Endpoints ---
@@ -538,7 +858,113 @@ func (s *Server) handleDeleteBook(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
+func (s *Server) handleReorderBookDocs(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireCloudUser(w, r)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	var body struct {
+		DocIDs   []string `json:"doc_ids"`
+		SortMode string   `json:"sort_mode"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	if err := s.kbMgr.ReorderBookDocsFor(uid, id, body.DocIDs, body.SortMode); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (s *Server) handleRenameBookGroup(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireCloudUser(w, r)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	var body struct {
+		OldGroup string `json:"old_group"`
+		NewGroup string `json:"new_group"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	if err := s.kbMgr.RenameBookGroupFor(uid, id, body.OldGroup, body.NewGroup); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
 // --- PDF & Documents Endpoints ---
+
+func runJSONWithKeepalive(w http.ResponseWriter, r *http.Request, work func() (map[string]any, error)) {
+	flusher, canFlush := w.(http.Flusher)
+	if !canFlush {
+		res, err := work()
+		if err != nil {
+			out := map[string]any{"ok": false, "error": err.Error()}
+			for k, v := range res {
+				out[k] = v
+			}
+			writeJSON(w, 400, out)
+			return
+		}
+		writeJSON(w, 200, res)
+		return
+	}
+
+	// Send response header + initial whitespace immediately so NAT/proxy gateways do not close idle >3s sockets.
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(" "))
+	flusher.Flush()
+
+	type outcome struct {
+		payload map[string]any
+		err     error
+	}
+	ch := make(chan outcome, 1)
+	go func() {
+		defer func() {
+			if rec := recover(); rec != nil {
+				ch <- outcome{err: fmt.Errorf("internal error: %v", rec)}
+			}
+		}()
+		p, err := work()
+		ch <- outcome{payload: p, err: err}
+	}()
+
+	ticker := time.NewTicker(1200 * time.Millisecond)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case res := <-ch:
+			if res.err != nil {
+				out := map[string]any{"ok": false, "error": res.err.Error()}
+				for k, v := range res.payload {
+					out[k] = v
+				}
+				_ = json.NewEncoder(w).Encode(out)
+			} else {
+				_ = json.NewEncoder(w).Encode(res.payload)
+			}
+			flusher.Flush()
+			return
+		case <-ticker.C:
+			_, _ = w.Write([]byte(" "))
+			flusher.Flush()
+		case <-r.Context().Done():
+			return
+		}
+	}
+}
 
 func (s *Server) handleExportPDF(w http.ResponseWriter, r *http.Request) {
 	var body struct {
@@ -551,44 +977,105 @@ func (s *Server) handleExportPDF(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	uid := auth.UserIDFromContext(r.Context())
+	r, uid := s.withWorkspaceOwner(r)
 	md := body.Markdown
 	title := body.Title
 	author := body.Author
-	if body.DocID != "" {
-		doc, err := s.kbMgr.GetFor(uid, body.DocID)
-		if err != nil {
+	if body.DocID != "" && !strings.HasPrefix(uid, "client_") {
+		if doc, err := s.kbMgr.GetFor(uid, body.DocID); err == nil {
+			if md == "" {
+				md = doc.Content
+			}
+			if title == "" {
+				title = doc.Title
+			}
+			if author == "" && doc.BookID != "" {
+				if bk, bErr := s.kbMgr.GetBookFor(uid, doc.BookID); bErr == nil {
+					author = bk.Author
+				}
+			}
+		} else if md == "" {
 			writeErr(w, 404, err.Error())
 			return
 		}
-		if md == "" {
-			md = doc.Content
-		}
-		if title == "" {
-			title = doc.Title
-		}
-		if author == "" && doc.BookID != "" {
-			if bk, bErr := s.kbMgr.GetBookFor(uid, doc.BookID); bErr == nil {
-				author = bk.Author
-			}
-		}
 	}
-	if uid != "" {
+	if uid != "" && !strings.HasPrefix(uid, "client_") {
 		if qErr := s.authSvc.CheckQuota(uid, int64(len(md)+65536)); qErr != nil {
 			writeKBError(w, 413, qErr)
 			return
 		}
 	}
-	outPath, pdfURL, err := s.pdfExporter.Export(r.Context(), title, author, md)
-	if err != nil {
-		writeErr(w, 500, err.Error())
+	runJSONWithKeepalive(w, r, func() (map[string]any, error) {
+		outPath, pdfURL, err := s.pdfExporter.Export(r.Context(), title, author, md)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{
+			"ok":       true,
+			"pdf_url":  pdfURL,
+			"pdf_path": outPath,
+			"filename": filepath.Base(outPath),
+		}, nil
+	})
+}
+
+func (s *Server) handleExportBookPDF(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		BookID      string                `json:"book_id"`
+		Title       string                `json:"title"`
+		Author      string                `json:"author"`
+		Description string                `json:"description"`
+		Docs        []tools.BookExportDoc `json:"docs"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{
-		"ok":       true,
-		"pdf_url":  pdfURL,
-		"pdf_path": outPath,
-		"filename": filepath.Base(outPath),
+	r, uid := s.withWorkspaceOwner(r)
+	in := tools.BookExportInput{
+		Title:       body.Title,
+		Author:      body.Author,
+		Description: body.Description,
+		Docs:        body.Docs,
+	}
+	if len(in.Docs) == 0 && body.BookID != "" && !strings.HasPrefix(uid, "client_") {
+		b, docs, err := s.kbMgr.ListBookDocsOrdered(uid, body.BookID)
+		if err != nil {
+			writeErr(w, 404, err.Error())
+			return
+		}
+		if in.Title == "" {
+			in.Title = b.Title
+		}
+		if in.Author == "" {
+			in.Author = b.Author
+		}
+		if in.Description == "" {
+			in.Description = b.Description
+		}
+		for _, d := range docs {
+			in.Docs = append(in.Docs, tools.BookExportDoc{
+				Title:     d.Title,
+				GroupName: d.GroupName,
+				Markdown:  d.Content,
+			})
+		}
+	}
+	if len(in.Docs) == 0 {
+		writeErr(w, 400, "该书籍内暂无文档可导出")
+		return
+	}
+	runJSONWithKeepalive(w, r, func() (map[string]any, error) {
+		outPath, pdfURL, err := s.pdfExporter.ExportBook(r.Context(), in)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{
+			"ok":       true,
+			"pdf_url":  pdfURL,
+			"pdf_path": outPath,
+			"filename": filepath.Base(outPath),
+		}, nil
 	})
 }
 
@@ -620,17 +1107,18 @@ func (s *Server) handleKBCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		BookID  string   `json:"book_id"`
-		Path    string   `json:"path"`
-		Title   string   `json:"title"`
-		Content string   `json:"content"`
-		Tags    []string `json:"tags"`
+		BookID    string   `json:"book_id"`
+		GroupName string   `json:"group_name"`
+		Path      string   `json:"path"`
+		Title     string   `json:"title"`
+		Content   string   `json:"content"`
+		Tags      []string `json:"tags"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	doc, err := s.kbMgr.CreateFor(uid, body.BookID, body.Path, body.Title, body.Content, body.Tags, "user")
+	doc, err := s.kbMgr.CreateDocFor(uid, body.BookID, body.GroupName, body.Path, body.Title, body.Content, body.Tags, "user")
 	if err != nil {
 		writeKBError(w, 500, err)
 		return
@@ -663,22 +1151,27 @@ func (s *Server) handleKBUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	var body struct {
-		BookID  string   `json:"book_id"`
-		Path    string   `json:"path"`
-		Title   string   `json:"title"`
-		Content string   `json:"content"`
-		Tags    []string `json:"tags"`
-		Summary string   `json:"summary"`
+		BookID    *string  `json:"book_id"`
+		GroupName *string  `json:"group_name"`
+		Path      string   `json:"path"`
+		Title     string   `json:"title"`
+		Content   string   `json:"content"`
+		Tags      []string `json:"tags"`
+		Summary   string   `json:"summary"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	bookID := body.BookID
-	if bookID == "" {
-		bookID = "__KEEP__"
+	bookID := "__KEEP__"
+	if body.BookID != nil {
+		bookID = *body.BookID
 	}
-	doc, err := s.kbMgr.UpdateFor(uid, id, bookID, body.Path, body.Title, body.Content, body.Tags, "user", body.Summary)
+	groupName := "__KEEP__"
+	if body.GroupName != nil {
+		groupName = *body.GroupName
+	}
+	doc, err := s.kbMgr.UpdateDocFor(uid, id, bookID, groupName, body.Path, body.Title, body.Content, body.Tags, "user", body.Summary)
 	if err != nil {
 		writeKBError(w, 500, err)
 		return
@@ -720,8 +1213,9 @@ func (s *Server) handleKBVersions(w http.ResponseWriter, r *http.Request) {
 // --- Proposals Endpoints ---
 
 func (s *Server) handleListProposals(w http.ResponseWriter, r *http.Request) {
-	uid, ok := s.requireCloudUser(w, r)
-	if !ok {
+	_, uid := s.withWorkspaceOwner(r)
+	if s.cfg.Snapshot().CloudMode && uid == "" {
+		writeJSON(w, 200, map[string]any{"ok": true, "proposals": []any{}})
 		return
 	}
 	status := r.URL.Query().Get("status")
@@ -734,8 +1228,9 @@ func (s *Server) handleListProposals(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleApproveProposal(w http.ResponseWriter, r *http.Request) {
-	uid, ok := s.requireCloudUser(w, r)
-	if !ok {
+	_, uid := s.withWorkspaceOwner(r)
+	if s.cfg.Snapshot().CloudMode && uid == "" {
+		writeErr(w, 401, auth.ErrUnauthorized.Error())
 		return
 	}
 	id := r.PathValue("id")
@@ -753,8 +1248,9 @@ func (s *Server) handleApproveProposal(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRejectProposal(w http.ResponseWriter, r *http.Request) {
-	uid, ok := s.requireCloudUser(w, r)
-	if !ok {
+	_, uid := s.withWorkspaceOwner(r)
+	if s.cfg.Snapshot().CloudMode && uid == "" {
+		writeErr(w, 401, auth.ErrUnauthorized.Error())
 		return
 	}
 	id := r.PathValue("id")
@@ -777,7 +1273,7 @@ func (s *Server) handleToolsList(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleToolsHistory(w http.ResponseWriter, r *http.Request) {
-	uid := auth.UserIDFromContext(r.Context())
+	_, uid := s.withWorkspaceOwner(r)
 	list, err := s.registry.HistoryFor(uid, 50)
 	if err != nil {
 		writeErr(w, 500, err.Error())
@@ -787,6 +1283,7 @@ func (s *Server) handleToolsHistory(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleToolExecute(w http.ResponseWriter, r *http.Request) {
+	r, _ = s.withWorkspaceOwner(r)
 	toolID := r.PathValue("toolId")
 	raw, err := io.ReadAll(io.LimitReader(r.Body, 25<<20))
 	if err != nil {
@@ -797,19 +1294,17 @@ func (s *Server) handleToolExecute(w http.ResponseWriter, r *http.Request) {
 	if caller == "" {
 		caller = "user"
 	}
-	res, err := s.registry.Execute(r.Context(), caller, "", toolID, json.RawMessage(raw))
-	if err != nil {
-		writeJSON(w, 400, map[string]any{"ok": false, "error": err.Error(), "result": res})
-		return
-	}
-	writeJSON(w, 200, map[string]any{"ok": true, "result": res})
+	runJSONWithKeepalive(w, r, func() (map[string]any, error) {
+		res, execErr := s.registry.Execute(r.Context(), caller, "", toolID, json.RawMessage(raw))
+		if execErr != nil {
+			return map[string]any{"ok": false, "error": execErr.Error(), "result": res}, execErr
+		}
+		return map[string]any{"ok": true, "result": res}, nil
+	})
 }
 
 func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
-	uid, ok := s.requireCloudUser(w, r)
-	if !ok {
-		return
-	}
+	r, uid := s.withWorkspaceOwner(r)
 	if err := r.ParseMultipartForm(100 << 20); err != nil {
 		writeErr(w, 400, "文件解析失败: "+err.Error())
 		return
@@ -821,7 +1316,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 
-	if uid != "" {
+	if uid != "" && !strings.HasPrefix(uid, "client_") {
 		if qErr := s.authSvc.CheckQuota(uid, header.Size); qErr != nil {
 			writeKBError(w, 413, qErr)
 			return
@@ -843,6 +1338,9 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
+	if sessID := strings.TrimSpace(r.FormValue("session_id")); sessID != "" {
+		s.assistant.RecordSessionAttachment(uid, sessID, cleanName, dest, n)
+	}
 	writeJSON(w, 200, map[string]any{
 		"ok":        true,
 		"filename":  cleanName,
@@ -854,10 +1352,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 // --- Chat Sessions & Streaming ---
 
 func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
-	uid, ok := s.requireCloudUser(w, r)
-	if !ok {
-		return
-	}
+	_, uid := s.withWorkspaceOwner(r)
 	list, err := s.assistant.ListSessionsFor(uid)
 	if err != nil {
 		writeErr(w, 500, err.Error())
@@ -867,10 +1362,7 @@ func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
-	uid, ok := s.requireCloudUser(w, r)
-	if !ok {
-		return
-	}
+	_, uid := s.withWorkspaceOwner(r)
 	var body struct {
 		Title  string `json:"title"`
 		Policy string `json:"policy"`
@@ -885,10 +1377,7 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRenameSession(w http.ResponseWriter, r *http.Request) {
-	uid, ok := s.requireCloudUser(w, r)
-	if !ok {
-		return
-	}
+	_, uid := s.withWorkspaceOwner(r)
 	id := r.PathValue("id")
 	var body struct {
 		Title string `json:"title"`
@@ -906,10 +1395,7 @@ func (s *Server) handleRenameSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleUpdateSessionPolicy(w http.ResponseWriter, r *http.Request) {
-	uid, ok := s.requireCloudUser(w, r)
-	if !ok {
-		return
-	}
+	_, uid := s.withWorkspaceOwner(r)
 	id := r.PathValue("id")
 	var body struct {
 		Policy string `json:"policy"`
@@ -926,10 +1412,7 @@ func (s *Server) handleUpdateSessionPolicy(w http.ResponseWriter, r *http.Reques
 }
 
 func (s *Server) handleDeleteSession(w http.ResponseWriter, r *http.Request) {
-	uid, ok := s.requireCloudUser(w, r)
-	if !ok {
-		return
-	}
+	_, uid := s.withWorkspaceOwner(r)
 	id := r.PathValue("id")
 	if err := s.assistant.DeleteSessionFor(uid, id); err != nil {
 		writeErr(w, 500, err.Error())
@@ -939,10 +1422,7 @@ func (s *Server) handleDeleteSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleGetMessages(w http.ResponseWriter, r *http.Request) {
-	uid, ok := s.requireCloudUser(w, r)
-	if !ok {
-		return
-	}
+	_, uid := s.withWorkspaceOwner(r)
 	id := r.PathValue("id")
 	if _, err := s.assistant.GetSessionFor(uid, id); err != nil {
 		writeErr(w, 404, err.Error())
@@ -956,10 +1436,18 @@ func (s *Server) handleGetMessages(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "messages": msgs})
 }
 
-func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireCloudUser(w, r); !ok {
-		return
+func (s *Server) handleChatAbort(w http.ResponseWriter, r *http.Request) {
+	_, uid := s.withWorkspaceOwner(r)
+	var body struct {
+		SessionID string `json:"session_id"`
 	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	aborted := s.assistant.AbortSession(uid, body.SessionID)
+	writeJSON(w, 200, map[string]any{"ok": true, "aborted": aborted})
+}
+
+func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
+	r, _ = s.withWorkspaceOwner(r)
 	var req ai.ChatRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeErr(w, 400, err.Error())
@@ -976,6 +1464,30 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Connection", "keep-alive")
 
 	var mu sync.Mutex
+	mu.Lock()
+	_, _ = w.Write([]byte(": connected\n\n"))
+	flusher.Flush()
+	mu.Unlock()
+
+	donePing := make(chan struct{})
+	go func() {
+		tk := time.NewTicker(1200 * time.Millisecond)
+		defer tk.Stop()
+		for {
+			select {
+			case <-donePing:
+				return
+			case <-r.Context().Done():
+				return
+			case <-tk.C:
+				mu.Lock()
+				_, _ = w.Write([]byte(": keepalive\n\n"))
+				flusher.Flush()
+				mu.Unlock()
+			}
+		}
+	}()
+
 	emit := func(evt ai.StreamEvent) {
 		raw, err := json.Marshal(evt)
 		if err != nil {
@@ -990,6 +1502,7 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 	if err := s.assistant.ChatStream(r.Context(), req, emit); err != nil {
 		emit(ai.StreamEvent{Type: "error", Data: err.Error()})
 	}
+	close(donePing)
 }
 
 func (s *Server) handleArtifactFile(w http.ResponseWriter, r *http.Request) {

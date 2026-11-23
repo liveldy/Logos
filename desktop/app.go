@@ -2,73 +2,729 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
-	"net"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
+	"unicode/utf8"
 )
 
+const unifiedCloudServerURL = "http://110.42.63.153:7788"
+
+type LocalBook struct {
+	ID          string   `json:"id"`
+	Slug        string   `json:"slug"`
+	Title       string   `json:"title"`
+	Author      string   `json:"author"`
+	Cover       string   `json:"cover"`
+	Description string   `json:"description"`
+	Tags        []string `json:"tags"`
+	SortMode    string   `json:"sort_mode"`
+	DocCount    int      `json:"doc_count"`
+	Storage     string   `json:"storage"`
+	CreatedAt   string   `json:"created_at"`
+	UpdatedAt   string   `json:"updated_at"`
+}
+
+type LocalDoc struct {
+	ID        string   `json:"id"`
+	BookID    string   `json:"book_id"`
+	GroupName string   `json:"group_name"`
+	SortOrder int      `json:"sort_order"`
+	Path      string   `json:"path"`
+	Title     string   `json:"title"`
+	Content   string   `json:"content"`
+	Tags      []string `json:"tags"`
+	WordCount int      `json:"word_count"`
+	UpdatedBy string   `json:"updated_by"`
+	Storage   string   `json:"storage"`
+	CreatedAt string   `json:"created_at"`
+	UpdatedAt string   `json:"updated_at"`
+}
+
+type LocalDocVersion struct {
+	ID        string `json:"id"`
+	DocID     string `json:"doc_id"`
+	Content   string `json:"content"`
+	Author    string `json:"author"`
+	Summary   string `json:"summary"`
+	CreatedAt string `json:"created_at"`
+}
+
+type vaultState struct {
+	Seeded   bool                        `json:"seeded"`
+	Books    []LocalBook                 `json:"books"`
+	Docs     []LocalDoc                  `json:"docs"`
+	Versions map[string][]LocalDocVersion `json:"versions"`
+}
+
 type App struct {
-	ctx       context.Context
-	mu        sync.Mutex
-	serverURL string
-	serverCmd *exec.Cmd
+	ctx      context.Context
+	mu       sync.Mutex
+	vaultDir string
+	metaPath string
 }
 
 func NewApp() *App {
-	return &App{
-		serverURL: "http://127.0.0.1:8780",
-	}
+	return &App{}
 }
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
-	a.ensureLocalServer()
+	a.initVault()
 }
 
-func (a *App) shutdown(ctx context.Context) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.serverCmd != nil && a.serverCmd.Process != nil {
-		_ = a.serverCmd.Process.Kill()
-		_, _ = a.serverCmd.Process.Wait()
-		a.serverCmd = nil
-	}
-}
+func (a *App) shutdown(_ context.Context) {}
 
 func (a *App) GetServerURL() string {
+	return unifiedCloudServerURL
+}
+
+func newShortID(prefix string) string {
+	var b [6]byte
+	_, _ = rand.Read(b[:])
+	return prefix + hex.EncodeToString(b[:])
+}
+
+func sanitizeVaultName(name, fallback string) string {
+	s := strings.TrimSpace(strings.ReplaceAll(name, "\\", "/"))
+	s = strings.ReplaceAll(s, "/", "_")
+	s = regexp.MustCompile(`[<>:"|?*]+`).ReplaceAllString(s, "_")
+	s = strings.Trim(s, ". ")
+	if s == "" {
+		return fallback
+	}
+	return s
+}
+
+func sanitizeVaultPath(p string) string {
+	p = strings.TrimSpace(strings.ReplaceAll(p, "\\", "/"))
+	p = strings.TrimLeft(p, "/")
+	if p == "" {
+		return "未命名笔记.md"
+	}
+	parts := strings.Split(p, "/")
+	clean := make([]string, 0, len(parts))
+	for _, seg := range parts {
+		seg = strings.TrimSpace(seg)
+		if seg == "" || seg == "." || seg == ".." {
+			continue
+		}
+		seg = regexp.MustCompile(`[<>:"|?*]`).ReplaceAllString(seg, "_")
+		clean = append(clean, seg)
+	}
+	if len(clean) == 0 {
+		return "未命名笔记.md"
+	}
+	joined := strings.Join(clean, "/")
+	if !strings.HasSuffix(strings.ToLower(joined), ".md") {
+		joined += ".md"
+	}
+	return joined
+}
+
+func (a *App) ensureVaultDirs() {
+	if a.vaultDir != "" {
+		return
+	}
+	base, err := os.UserConfigDir()
+	if err != nil || base == "" {
+		if home, hErr := os.UserHomeDir(); hErr == nil {
+			base = filepath.Join(home, "AppData", "Roaming")
+		} else {
+			base = os.TempDir()
+		}
+	}
+	a.vaultDir = filepath.Join(base, "Logos", "vault")
+	_ = os.MkdirAll(a.vaultDir, 0o755)
+	a.metaPath = filepath.Join(a.vaultDir, ".logos-vault.json")
+}
+
+func (a *App) loadStateLocked() *vaultState {
+	a.ensureVaultDirs()
+	st := &vaultState{
+		Versions: make(map[string][]LocalDocVersion),
+	}
+	if raw, err := os.ReadFile(a.metaPath); err == nil {
+		_ = json.Unmarshal(raw, st)
+	}
+	if st.Versions == nil {
+		st.Versions = make(map[string][]LocalDocVersion)
+	}
+	// Sync markdown files into memory safely in case user edited directly on disk
+	for i := range st.Docs {
+		fp := filepath.Join(a.vaultDir, filepath.FromSlash(st.Docs[i].Path))
+		if raw, err := os.ReadFile(fp); err == nil {
+			st.Docs[i].Content = string(raw)
+			st.Docs[i].WordCount = utf8.RuneCountInString(st.Docs[i].Content)
+		}
+	}
+	return st
+}
+
+func (a *App) saveStateLocked(st *vaultState) error {
+	a.ensureVaultDirs()
+	raw, err := json.MarshalIndent(st, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(a.metaPath, raw, 0o644)
+}
+
+func (a *App) writeDocDiskLocked(relPath, content string) error {
+	full := filepath.Join(a.vaultDir, filepath.FromSlash(relPath))
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(full, []byte(content), 0o644)
+}
+
+func (a *App) initVault() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.serverURL
+	st := a.loadStateLocked()
+	seedMarker := filepath.Join(a.vaultDir, ".logos-seeded")
+	if st.Seeded || len(st.Books) > 0 || len(st.Docs) > 0 {
+		if !st.Seeded {
+			st.Seeded = true
+			_ = a.saveStateLocked(st)
+		}
+		_ = os.WriteFile(seedMarker, []byte("1"), 0o644)
+		return
+	}
+	if _, err := os.Stat(seedMarker); err == nil {
+		st.Seeded = true
+		_ = a.saveStateLocked(st)
+		return
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339)
+	bookID := "local_book_welcome"
+	b := LocalBook{
+		ID:          bookID,
+		Slug:        "控制与科学笔记",
+		Title:       "控制与科学笔记",
+		Author:      "本地用户",
+		Cover:       "obsidian-gold",
+		Description: "Logos 本地知识库",
+		Tags:        []string{"本地"},
+		SortMode:    "manual",
+		DocCount:    1,
+		Storage:     "local",
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}
+	docContent := "# 欢迎使用 Logos\n\n您的本地文档保存于电脑磁盘目录，支持 Markdown、LaTeX 公式与各类工程矢量图形：\n\n$$\n\\mathcal{F}(\\omega) = \\int_{-\\infty}^{\\infty} f(t)\\, e^{-i\\omega t}\\,\\mathrm{d}t\n$$\n\n```sfg\ntitle: 闭环控制信号流图\ncaption: 梅森增益公式示例\nnodes: R(s), x1, x2, Y(s)\nR(s) -> x1: G_1\nx1 -> x2: G_2\nx2 -> Y(s): 1\nx2 -> x1: -H_1 | bottom\n```\n"
+	docID := "local_doc_welcome"
+	docPath := "控制与科学笔记/欢迎使用 Logos.md"
+	d := LocalDoc{
+		ID:        docID,
+		BookID:    bookID,
+		GroupName: "入门",
+		SortOrder: 1,
+		Path:      docPath,
+		Title:     "欢迎使用 Logos",
+		Content:   docContent,
+		Tags:      []string{"指南", "LaTeX"},
+		WordCount: utf8.RuneCountInString(docContent),
+		UpdatedBy: "local",
+		Storage:   "local",
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	_ = a.writeDocDiskLocked(docPath, docContent)
+	bookMeta, _ := json.MarshalIndent(b, "", "  ")
+	_ = os.MkdirAll(filepath.Join(a.vaultDir, b.Slug), 0o755)
+	_ = os.WriteFile(filepath.Join(a.vaultDir, b.Slug, ".logos-book.json"), bookMeta, 0o644)
+
+	st.Seeded = true
+	st.Books = []LocalBook{b}
+	st.Docs = []LocalDoc{d}
+	st.Versions[docID] = []LocalDocVersion{{
+		ID:        newShortID("v_"),
+		DocID:     docID,
+		Content:   docContent,
+		Author:    "system",
+		Summary:   "初始笔记",
+		CreatedAt: now,
+	}}
+	_ = a.saveStateLocked(st)
+	_ = os.WriteFile(seedMarker, []byte("1"), 0o644)
 }
 
-func (a *App) SetServerURL(url string) {
+func (a *App) LocalListBooks() ([]LocalBook, error) {
 	a.mu.Lock()
-	a.serverURL = url
-	a.mu.Unlock()
+	defer a.mu.Unlock()
+	st := a.loadStateLocked()
+	counts := make(map[string]int)
+	for _, d := range st.Docs {
+		if d.BookID != "" {
+			counts[d.BookID]++
+		}
+	}
+	out := make([]LocalBook, len(st.Books))
+	for i, b := range st.Books {
+		b.Storage = "local"
+		b.DocCount = counts[b.ID]
+		if b.SortMode == "" {
+			b.SortMode = "manual"
+		}
+		out[i] = b
+	}
+	return out, nil
 }
 
-// SaveAndRevealPDF writes base64 PDF bytes into the user's Downloads\Logos folder and reveals it in Windows Explorer.
+func (a *App) LocalCreateBook(title, author, cover, description string) (*LocalBook, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return nil, fmt.Errorf("书名不能为空")
+	}
+	if cover == "" {
+		cover = "obsidian-gold"
+	}
+	st := a.loadStateLocked()
+	slug := sanitizeVaultName(title, newShortID("book_"))
+	for _, ex := range st.Books {
+		if ex.Slug == slug {
+			slug = slug + "_" + newShortID("")[:4]
+			break
+		}
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	b := LocalBook{
+		ID:          newShortID("lb_"),
+		Slug:        slug,
+		Title:       title,
+		Author:      strings.TrimSpace(author),
+		Cover:       cover,
+		Description: strings.TrimSpace(description),
+		Tags:        []string{},
+		SortMode:    "manual",
+		DocCount:    0,
+		Storage:     "local",
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}
+	dir := filepath.Join(a.vaultDir, b.Slug)
+	_ = os.MkdirAll(dir, 0o755)
+	if meta, err := json.MarshalIndent(b, "", "  "); err == nil {
+		_ = os.WriteFile(filepath.Join(dir, ".logos-book.json"), meta, 0o644)
+	}
+	st.Books = append([]LocalBook{b}, st.Books...)
+	if err := a.saveStateLocked(st); err != nil {
+		return nil, err
+	}
+	return &b, nil
+}
+
+func (a *App) LocalUpdateBook(id, title, author, cover, description string) (*LocalBook, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	st := a.loadStateLocked()
+	for i := range st.Books {
+		if st.Books[i].ID == id {
+			if strings.TrimSpace(title) != "" {
+				st.Books[i].Title = strings.TrimSpace(title)
+			}
+			st.Books[i].Author = strings.TrimSpace(author)
+			if cover != "" {
+				st.Books[i].Cover = cover
+			}
+			st.Books[i].Description = strings.TrimSpace(description)
+			st.Books[i].UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+			st.Books[i].Storage = "local"
+			dir := filepath.Join(a.vaultDir, st.Books[i].Slug)
+			_ = os.MkdirAll(dir, 0o755)
+			if meta, err := json.MarshalIndent(st.Books[i], "", "  "); err == nil {
+				_ = os.WriteFile(filepath.Join(dir, ".logos-book.json"), meta, 0o644)
+			}
+			if err := a.saveStateLocked(st); err != nil {
+				return nil, err
+			}
+			b := st.Books[i]
+			return &b, nil
+		}
+	}
+	return nil, fmt.Errorf("本地书籍不存在")
+}
+
+func (a *App) LocalDeleteBook(id string, deleteDocs bool) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	st := a.loadStateLocked()
+	var targetSlug string
+	keptBooks := make([]LocalBook, 0, len(st.Books))
+	for _, b := range st.Books {
+		if b.ID == id {
+			targetSlug = b.Slug
+			continue
+		}
+		keptBooks = append(keptBooks, b)
+	}
+	if targetSlug == "" && len(keptBooks) == len(st.Books) {
+		return fmt.Errorf("本地书籍不存在")
+	}
+	st.Books = keptBooks
+	if deleteDocs {
+		keptDocs := make([]LocalDoc, 0, len(st.Docs))
+		for _, d := range st.Docs {
+			if d.BookID == id {
+				_ = os.Remove(filepath.Join(a.vaultDir, filepath.FromSlash(d.Path)))
+				delete(st.Versions, d.ID)
+				continue
+			}
+			keptDocs = append(keptDocs, d)
+		}
+		st.Docs = keptDocs
+		if targetSlug != "" {
+			_ = os.RemoveAll(filepath.Join(a.vaultDir, targetSlug))
+		}
+	} else {
+		for i := range st.Docs {
+			if st.Docs[i].BookID == id {
+				st.Docs[i].BookID = ""
+				st.Docs[i].GroupName = ""
+				st.Docs[i].SortOrder = 0
+			}
+		}
+		if targetSlug != "" {
+			_ = os.Remove(filepath.Join(a.vaultDir, targetSlug, ".logos-book.json"))
+		}
+	}
+	return a.saveStateLocked(st)
+}
+
+func (a *App) LocalReorderBookDocs(bookID string, docIDs []string, sortMode string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	st := a.loadStateLocked()
+	now := time.Now().UTC().Format(time.RFC3339)
+	if sortMode == "manual" || sortMode == "name" || sortMode == "date" {
+		for i := range st.Books {
+			if st.Books[i].ID == bookID {
+				st.Books[i].SortMode = sortMode
+				st.Books[i].UpdatedAt = now
+			}
+		}
+	}
+	orderMap := make(map[string]int, len(docIDs))
+	for idx, did := range docIDs {
+		orderMap[did] = idx + 1
+	}
+	for i := range st.Docs {
+		if st.Docs[i].BookID == bookID {
+			if ord, ok := orderMap[st.Docs[i].ID]; ok {
+				st.Docs[i].SortOrder = ord
+			}
+		}
+	}
+	return a.saveStateLocked(st)
+}
+
+func (a *App) LocalRenameBookGroup(bookID, oldGroup, newGroup string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	st := a.loadStateLocked()
+	newGroup = strings.TrimSpace(newGroup)
+	for i := range st.Docs {
+		if st.Docs[i].BookID == bookID && st.Docs[i].GroupName == oldGroup {
+			st.Docs[i].GroupName = newGroup
+		}
+	}
+	return a.saveStateLocked(st)
+}
+
+func (a *App) LocalListDocs(query string) ([]LocalDoc, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	st := a.loadStateLocked()
+	q := strings.ToLower(strings.TrimSpace(query))
+	out := make([]LocalDoc, 0, len(st.Docs))
+	for _, d := range st.Docs {
+		if q != "" &&
+			!strings.Contains(strings.ToLower(d.Title), q) &&
+			!strings.Contains(strings.ToLower(d.Path), q) &&
+			!strings.Contains(strings.ToLower(d.Content), q) {
+			continue
+		}
+		d.Storage = "local"
+		out = append(out, d)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].SortOrder != out[j].SortOrder {
+			return out[i].SortOrder < out[j].SortOrder
+		}
+		return out[i].UpdatedAt > out[j].UpdatedAt
+	})
+	return out, nil
+}
+
+func (a *App) LocalGetDoc(id string) (*LocalDoc, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	st := a.loadStateLocked()
+	for _, d := range st.Docs {
+		if d.ID == id || d.Path == id {
+			d.Storage = "local"
+			return &d, nil
+		}
+	}
+	return nil, fmt.Errorf("本地文档不存在")
+}
+
+func (a *App) LocalCreateDoc(bookID, groupName, docPath, title, content string, tags []string) (*LocalDoc, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	st := a.loadStateLocked()
+	groupName = strings.TrimSpace(groupName)
+	var bookSlug string
+	for _, b := range st.Books {
+		if b.ID == bookID {
+			bookSlug = b.Slug
+			break
+		}
+	}
+	if bookSlug == "" {
+		bookID = ""
+		groupName = ""
+	} else if !strings.Contains(docPath, "/") && !strings.HasPrefix(docPath, bookSlug+"/") {
+		docPath = bookSlug + "/" + docPath
+	}
+	cleanPath := sanitizeVaultPath(docPath)
+	for _, ex := range st.Docs {
+		if ex.Path == cleanPath {
+			ext := filepath.Ext(cleanPath)
+			cleanPath = strings.TrimSuffix(cleanPath, ext) + "-" + newShortID("")[:4] + ext
+			break
+		}
+	}
+	if strings.TrimSpace(title) == "" {
+		title = strings.TrimSuffix(filepath.Base(cleanPath), filepath.Ext(cleanPath))
+	}
+	maxOrder := 0
+	for _, ex := range st.Docs {
+		if ex.BookID == bookID && ex.SortOrder > maxOrder {
+			maxOrder = ex.SortOrder
+		}
+	}
+	if tags == nil {
+		tags = []string{}
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	d := LocalDoc{
+		ID:        newShortID("ld_"),
+		BookID:    bookID,
+		GroupName: groupName,
+		SortOrder: maxOrder + 1,
+		Path:      cleanPath,
+		Title:     strings.TrimSpace(title),
+		Content:   content,
+		Tags:      tags,
+		WordCount: utf8.RuneCountInString(content),
+		UpdatedBy: "user",
+		Storage:   "local",
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := a.writeDocDiskLocked(cleanPath, content); err != nil {
+		return nil, err
+	}
+	st.Docs = append(st.Docs, d)
+	st.Versions[d.ID] = []LocalDocVersion{{
+		ID:        newShortID("v_"),
+		DocID:     d.ID,
+		Content:   content,
+		Author:    "user",
+		Summary:   "创建文档",
+		CreatedAt: now,
+	}}
+	if err := a.saveStateLocked(st); err != nil {
+		return nil, err
+	}
+	return &d, nil
+}
+
+func (a *App) LocalUpdateDoc(id, bookID, groupName, docPath, title, content string, tags []string, summary string) (*LocalDoc, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	st := a.loadStateLocked()
+	idx := -1
+	for i := range st.Docs {
+		if st.Docs[i].ID == id {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return nil, fmt.Errorf("本地文档不存在")
+	}
+	old := st.Docs[idx]
+	targetBookID := old.BookID
+	if bookID != "__KEEP__" {
+		targetBookID = bookID
+	}
+	targetGroup := old.GroupName
+	if groupName != "__KEEP__" {
+		targetGroup = strings.TrimSpace(groupName)
+	}
+	if targetBookID == "" {
+		targetGroup = ""
+	}
+	targetPath := old.Path
+	if strings.TrimSpace(docPath) != "" {
+		targetPath = sanitizeVaultPath(docPath)
+	}
+	if strings.TrimSpace(title) == "" {
+		title = strings.TrimSuffix(filepath.Base(targetPath), filepath.Ext(targetPath))
+	}
+	if tags == nil {
+		tags = old.Tags
+	}
+	if tags == nil {
+		tags = []string{}
+	}
+	if summary == "" {
+		summary = "更新文档"
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+
+	if targetPath != old.Path {
+		_ = os.Remove(filepath.Join(a.vaultDir, filepath.FromSlash(old.Path)))
+	}
+	if err := a.writeDocDiskLocked(targetPath, content); err != nil {
+		return nil, err
+	}
+	updated := LocalDoc{
+		ID:        old.ID,
+		BookID:    targetBookID,
+		GroupName: targetGroup,
+		SortOrder: old.SortOrder,
+		Path:      targetPath,
+		Title:     strings.TrimSpace(title),
+		Content:   content,
+		Tags:      tags,
+		WordCount: utf8.RuneCountInString(content),
+		UpdatedBy: "user",
+		Storage:   "local",
+		CreatedAt: old.CreatedAt,
+		UpdatedAt: now,
+	}
+	st.Docs[idx] = updated
+	vers := append([]LocalDocVersion{{
+		ID:        newShortID("v_"),
+		DocID:     old.ID,
+		Content:   content,
+		Author:    "user",
+		Summary:   summary,
+		CreatedAt: now,
+	}}, st.Versions[old.ID]...)
+	if len(vers) > 30 {
+		vers = vers[:30]
+	}
+	st.Versions[old.ID] = vers
+	if err := a.saveStateLocked(st); err != nil {
+		return nil, err
+	}
+	return &updated, nil
+}
+
+func (a *App) LocalDeleteDoc(id string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	st := a.loadStateLocked()
+	kept := make([]LocalDoc, 0, len(st.Docs))
+	found := false
+	for _, d := range st.Docs {
+		if d.ID == id {
+			found = true
+			_ = os.Remove(filepath.Join(a.vaultDir, filepath.FromSlash(d.Path)))
+			delete(st.Versions, id)
+			continue
+		}
+		kept = append(kept, d)
+	}
+	if !found {
+		return fmt.Errorf("本地文档不存在")
+	}
+	st.Docs = kept
+	return a.saveStateLocked(st)
+}
+
+func (a *App) LocalListVersions(docID string) ([]LocalDocVersion, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	st := a.loadStateLocked()
+	list := st.Versions[docID]
+	if list == nil {
+		return []LocalDocVersion{}, nil
+	}
+	return list, nil
+}
+
+func (a *App) LocalRevealPath(kind, id string) (string, error) {
+	a.mu.Lock()
+	st := a.loadStateLocked()
+	a.mu.Unlock()
+
+	var target string
+	isDir := false
+	switch kind {
+	case "book":
+		for _, b := range st.Books {
+			if b.ID == id {
+				target = filepath.Join(a.vaultDir, b.Slug)
+				isDir = true
+				break
+			}
+		}
+	case "doc":
+		for _, d := range st.Docs {
+			if d.ID == id {
+				target = filepath.Join(a.vaultDir, filepath.FromSlash(d.Path))
+				break
+			}
+		}
+	}
+	if target == "" {
+		target = a.vaultDir
+		isDir = true
+	}
+	if stInfo, err := os.Stat(target); err == nil && stInfo.IsDir() {
+		isDir = true
+	} else if err != nil && !isDir {
+		target = filepath.Dir(target)
+		isDir = true
+	}
+	var cmd *exec.Cmd
+	if isDir {
+		cmd = exec.Command("explorer.exe", target)
+	} else {
+		cmd = exec.Command("explorer.exe", "/select,", target)
+	}
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	if err := cmd.Start(); err != nil {
+		return "", err
+	}
+	return target, nil
+}
+
+// SaveAndRevealPDF writes base64 PDF data into the user's Downloads/Logos folder and reveals it in Explorer.
 func (a *App) SaveAndRevealPDF(filename string, b64Data string) (string, error) {
-	clean := filepath.Base(strings.TrimSpace(filename))
-	if clean == "" || clean == "." {
-		clean = "logos_export.pdf"
-	}
-	if !strings.HasSuffix(strings.ToLower(clean), ".pdf") {
-		clean += ".pdf"
-	}
-	raw := b64Data
-	if idx := strings.Index(raw, ","); idx >= 0 {
-		raw = raw[idx+1:]
-	}
-	data, err := base64.StdEncoding.DecodeString(raw)
+	raw, err := base64.StdEncoding.DecodeString(b64Data)
 	if err != nil {
 		return "", err
 	}
@@ -76,101 +732,68 @@ func (a *App) SaveAndRevealPDF(filename string, b64Data string) (string, error) 
 	if err != nil {
 		home = os.TempDir()
 	}
-	dir := filepath.Join(home, "Downloads", "Logos")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	dlDir := filepath.Join(home, "Downloads", "Logos")
+	_ = os.MkdirAll(dlDir, 0o755)
+	clean := filepath.Base(strings.TrimSpace(filename))
+	if clean == "" || clean == "." {
+		clean = "logos_export.pdf"
+	}
+	if !strings.HasSuffix(strings.ToLower(clean), ".pdf") {
+		clean += ".pdf"
+	}
+	outPath := filepath.Join(dlDir, clean)
+	if err := os.WriteFile(outPath, raw, 0o644); err != nil {
 		return "", err
 	}
-	outPath := filepath.Join(dir, clean)
-	if err := os.WriteFile(outPath, data, 0o644); err != nil {
-		return "", err
-	}
-	cmd := exec.Command("explorer.exe", "/select,"+outPath)
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000}
+	cmd := exec.Command("explorer.exe", "/select,", outPath)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	_ = cmd.Start()
 	return outPath, nil
 }
 
-func (a *App) GetLocalIPs() []string {
-	var ips []string
-	ifaces, err := net.Interfaces()
+// DownloadAndOpenUpdate downloads the latest desktop installer from the unified server or GitHub Releases and launches/reveals it (#13).
+func (a *App) DownloadAndOpenUpdate(url, filename string) (string, error) {
+	if !strings.HasPrefix(url, unifiedCloudServerURL+"/downloads/") && !strings.HasPrefix(url, "https://github.com/liveldy/Logos/") {
+		return "", fmt.Errorf("不受信任的更新下载地址")
+	}
+	home, err := os.UserHomeDir()
 	if err != nil {
-		return ips
+		home = os.TempDir()
 	}
-	for _, iface := range ifaces {
-		if (iface.Flags&net.FlagUp) == 0 || (iface.Flags&net.FlagLoopback) != 0 {
-			continue
-		}
-		addrs, _ := iface.Addrs()
-		for _, addr := range addrs {
-			if ipNet, ok := addr.(*net.IPNet); ok {
-				if ip4 := ipNet.IP.To4(); ip4 != nil && !ip4.IsLoopback() {
-					ips = append(ips, fmt.Sprintf("http://%s:8780", ip4.String()))
-				}
-			}
-		}
+	dlDir := filepath.Join(home, "Downloads", "Logos")
+	_ = os.MkdirAll(dlDir, 0o755)
+	clean := filepath.Base(strings.TrimSpace(filename))
+	if clean == "" || clean == "." {
+		clean = "Logos-Setup-latest.exe"
 	}
-	return ips
-}
+	outPath := filepath.Join(dlDir, clean)
 
-func (a *App) ensureLocalServer() {
-	if isServerUp(a.serverURL) {
-		return
-	}
-
-	exePath, err := os.Executable()
+	c := &http.Client{Timeout: 5 * time.Minute}
+	resp, err := c.Get(url)
 	if err != nil {
-		return
+		return "", err
 	}
-	exeDir := filepath.Dir(exePath)
-	candidates := []string{
-		filepath.Join(exeDir, "LogosServer.exe"),
-		filepath.Join(filepath.Dir(exeDir), "LogosServer.exe"),
-		filepath.Join(filepath.Dir(exeDir), "dist", "LogosServer.exe"),
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return "", fmt.Errorf("下载更新失败: HTTP %d", resp.StatusCode)
 	}
-
-	var serverExe string
-	for _, c := range candidates {
-		if st, sErr := os.Stat(c); sErr == nil && !st.IsDir() {
-			serverExe = c
-			break
-		}
-	}
-	if serverExe == "" {
-		return
-	}
-
-	baseDir := filepath.Dir(serverExe)
-	if filepath.Base(baseDir) == "dist" {
-		baseDir = filepath.Dir(baseDir)
-	}
-
-	cmd := exec.Command(serverExe, "--base-dir", baseDir)
-	cmd.Dir = baseDir
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		CreationFlags: 0x08000000, // CREATE_NO_WINDOW
-	}
-	if err := cmd.Start(); err != nil {
-		return
-	}
-	a.mu.Lock()
-	a.serverCmd = cmd
-	a.mu.Unlock()
-
-	deadline := time.Now().Add(6 * time.Second)
-	for time.Now().Before(deadline) {
-		if isServerUp(a.serverURL) {
-			return
-		}
-		time.Sleep(150 * time.Millisecond)
-	}
-}
-
-func isServerUp(baseURL string) bool {
-	c := &http.Client{Timeout: 800 * time.Millisecond}
-	resp, err := c.Get(baseURL + "/api/system/status")
+	out, err := os.Create(outPath)
 	if err != nil {
-		return false
+		return "", err
 	}
-	resp.Body.Close()
-	return resp.StatusCode == http.StatusOK
+	if _, err := io.Copy(out, resp.Body); err != nil {
+		_ = out.Close()
+		return "", err
+	}
+	_ = out.Close()
+
+	if strings.HasSuffix(strings.ToLower(outPath), ".exe") {
+		launch := exec.Command(outPath)
+		_ = launch.Start()
+	} else {
+		rev := exec.Command("explorer.exe", "/select,", outPath)
+		rev.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+		_ = rev.Start()
+	}
+	return outPath, nil
 }

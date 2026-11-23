@@ -29,6 +29,7 @@ type Book struct {
 	Cover       string   `json:"cover"` // preset motif or image URL
 	Description string   `json:"description"`
 	Tags        []string `json:"tags"`
+	SortMode    string   `json:"sort_mode"` // manual | name | date
 	DocCount    int      `json:"doc_count"`
 	CreatedAt   string   `json:"created_at"`
 	UpdatedAt   string   `json:"updated_at"`
@@ -37,6 +38,8 @@ type Book struct {
 type Document struct {
 	ID        string   `json:"id"`
 	BookID    string   `json:"book_id"`
+	GroupName string   `json:"group_name"`
+	SortOrder int      `json:"sort_order"`
 	Path      string   `json:"path"`
 	Title     string   `json:"title"`
 	Content   string   `json:"content"`
@@ -50,6 +53,8 @@ type Document struct {
 type DocSummary struct {
 	ID        string   `json:"id"`
 	BookID    string   `json:"book_id"`
+	GroupName string   `json:"group_name"`
+	SortOrder int      `json:"sort_order"`
 	Path      string   `json:"path"`
 	Title     string   `json:"title"`
 	Tags      []string `json:"tags"`
@@ -75,6 +80,7 @@ type Proposal struct {
 	Action       string `json:"action"` // create | update | delete | book_create | book_update | book_delete
 	DocID        string `json:"doc_id"` // also stores book_id for book_* actions
 	Path         string `json:"path"`   // book_id/path or book slug
+	GroupName    string `json:"group_name,omitempty"`
 	Title        string `json:"title"`
 	Reason       string `json:"reason"`
 	OldContent   string `json:"old_content"`
@@ -207,6 +213,16 @@ func extractTags(content string) []string {
 	return tags
 }
 
+func (m *Manager) getMeta(key string) string {
+	var val string
+	_ = m.store.DB.QueryRow(`SELECT value FROM meta WHERE key = ?`, key).Scan(&val)
+	return val
+}
+
+func (m *Manager) setMeta(key, val string) {
+	_, _ = m.store.DB.Exec(`INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, val)
+}
+
 func (m *Manager) syncFromVaultOrSeed() error {
 	var count int
 	if err := m.store.DB.QueryRow(`SELECT COUNT(*) FROM documents WHERE owner_id = ''`).Scan(&count); err != nil {
@@ -224,8 +240,12 @@ func (m *Manager) syncFromVaultOrSeed() error {
 		return nil
 	})
 
-	if count == 0 && len(mdFiles) == 0 {
+	if count == 0 && len(mdFiles) == 0 && m.getMeta("local_seeded") != "1" {
+		m.setMeta("local_seeded", "1")
 		return m.seedDefaults()
+	}
+	if count > 0 || len(mdFiles) > 0 {
+		m.setMeta("local_seeded", "1")
 	}
 
 	for _, rel := range mdFiles {
@@ -243,12 +263,13 @@ func (m *Manager) syncFromVaultOrSeed() error {
 }
 
 func (m *Manager) SeedCloudUserIfEmpty(ownerID string) {
-	if ownerID == "" {
+	if ownerID == "" || m.getMeta("user_seeded:"+ownerID) == "1" {
 		return
 	}
+	m.setMeta("user_seeded:"+ownerID, "1")
 	var cnt int
 	if err := m.store.DB.QueryRow(`SELECT COUNT(*) FROM documents WHERE owner_id = ?`, ownerID).Scan(&cnt); err == nil && cnt == 0 {
-		b, err := m.CreateBookFor(ownerID, "我的云端笔记本", "Logos Cloud", "obsidian-gold", "64MB 个人云端 Markdown + LaTeX 书籍空间", []string{"云端"})
+		b, err := m.CreateBookFor(ownerID, "我的云端笔记本", "Logos", "obsidian-gold", "64MB 云端书籍空间", []string{"云端"})
 		if err == nil {
 			_, _ = m.CreateFor(ownerID, b.ID, b.Slug+"/欢迎使用云端书库.md", "欢迎使用云端书库", "# 欢迎使用云端书库\n\n您可以在此创建云端书籍与 Markdown + LaTeX 文档（每账户享有 64MB 云端存储空间）。\n\n$$\nE = mc^2, \\qquad \\mathcal{F}(\\omega) = \\int_{-\\infty}^{\\infty} f(t)e^{-i\\omega t}\\,\\mathrm{d}t\n$$\n", []string{"云端", "LaTeX"}, "system")
 		}
@@ -436,7 +457,7 @@ func (m *Manager) ListBooksFor(ownerID string) ([]Book, error) {
 	defer m.mu.RUnlock()
 
 	rows, err := m.store.DB.Query(`
-		SELECT b.id, b.slug, b.title, b.author, b.cover, b.description, b.tags_json, b.created_at, b.updated_at,
+		SELECT b.id, b.slug, b.title, b.author, b.cover, b.description, b.tags_json, COALESCE(b.sort_mode, 'manual'), b.created_at, b.updated_at,
 		       (SELECT COUNT(*) FROM documents d WHERE d.book_id = b.id AND d.owner_id = b.owner_id) AS doc_count
 		FROM books b
 		WHERE b.owner_id = ?
@@ -451,8 +472,11 @@ func (m *Manager) ListBooksFor(ownerID string) ([]Book, error) {
 	for rows.Next() {
 		var b Book
 		var tagsRaw string
-		if err := rows.Scan(&b.ID, &b.Slug, &b.Title, &b.Author, &b.Cover, &b.Description, &tagsRaw, &b.CreatedAt, &b.UpdatedAt, &b.DocCount); err != nil {
+		if err := rows.Scan(&b.ID, &b.Slug, &b.Title, &b.Author, &b.Cover, &b.Description, &tagsRaw, &b.SortMode, &b.CreatedAt, &b.UpdatedAt, &b.DocCount); err != nil {
 			return nil, err
+		}
+		if b.SortMode == "" {
+			b.SortMode = "manual"
 		}
 		_ = json.Unmarshal([]byte(tagsRaw), &b.Tags)
 		if b.Tags == nil {
@@ -480,19 +504,22 @@ func (m *Manager) getBookLocked(ownerID, idOrTitle string) (*Book, error) {
 	var b Book
 	var tagsRaw string
 	err := m.store.DB.QueryRow(`
-		SELECT b.id, b.slug, b.title, b.author, b.cover, b.description, b.tags_json, b.created_at, b.updated_at,
+		SELECT b.id, b.slug, b.title, b.author, b.cover, b.description, b.tags_json, COALESCE(b.sort_mode, 'manual'), b.created_at, b.updated_at,
 		       (SELECT COUNT(*) FROM documents d WHERE d.book_id = b.id AND d.owner_id = b.owner_id) AS doc_count
 		FROM books b
 		WHERE b.owner_id = ? AND (b.id = ? OR b.slug = ? OR b.title = ?)
 		LIMIT 1
 	`, ownerID, idOrTitle, idOrTitle, idOrTitle).Scan(
-		&b.ID, &b.Slug, &b.Title, &b.Author, &b.Cover, &b.Description, &tagsRaw, &b.CreatedAt, &b.UpdatedAt, &b.DocCount,
+		&b.ID, &b.Slug, &b.Title, &b.Author, &b.Cover, &b.Description, &tagsRaw, &b.SortMode, &b.CreatedAt, &b.UpdatedAt, &b.DocCount,
 	)
 	if err == sql.ErrNoRows {
 		return nil, fmt.Errorf("book not found")
 	}
 	if err != nil {
 		return nil, err
+	}
+	if b.SortMode == "" {
+		b.SortMode = "manual"
 	}
 	_ = json.Unmarshal([]byte(tagsRaw), &b.Tags)
 	if b.Tags == nil {
@@ -539,14 +566,15 @@ func (m *Manager) createBookLocked(ownerID, title, author, cover, description st
 		Cover:       cover,
 		Description: strings.TrimSpace(description),
 		Tags:        tags,
+		SortMode:    "manual",
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
 	tagsBytes, _ := json.Marshal(b.Tags)
 	_, err := m.store.DB.Exec(`
-		INSERT INTO books (id, owner_id, slug, title, author, cover, description, tags_json, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, b.ID, ownerID, b.Slug, b.Title, b.Author, b.Cover, b.Description, string(tagsBytes), b.CreatedAt, b.UpdatedAt)
+		INSERT INTO books (id, owner_id, slug, title, author, cover, description, tags_json, sort_mode, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, b.ID, ownerID, b.Slug, b.Title, b.Author, b.Cover, b.Description, string(tagsBytes), b.SortMode, b.CreatedAt, b.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -632,13 +660,80 @@ func (m *Manager) deleteBookLocked(ownerID, id string, deleteDocs bool) error {
 		}
 		_ = os.RemoveAll(filepath.Join(m.vaultFor(ownerID), b.Slug))
 	} else {
-		_, _ = m.store.DB.Exec(`UPDATE documents SET book_id = '' WHERE book_id = ? AND owner_id = ?`, b.ID, ownerID)
+		_, _ = m.store.DB.Exec(`UPDATE documents SET book_id = '', group_name = '', sort_order = 0 WHERE book_id = ? AND owner_id = ?`, b.ID, ownerID)
 	}
 	if _, err := m.store.DB.Exec(`DELETE FROM books WHERE id = ? AND owner_id = ?`, b.ID, ownerID); err != nil {
 		return err
 	}
 	m.emit("kb_updated", map[string]any{"action": "book_delete", "book_id": b.ID, "owner_id": ownerID})
 	return nil
+}
+
+func (m *Manager) ReorderBookDocsFor(ownerID, bookID string, docIDs []string, sortMode string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	now := time.Now().UTC().Format(time.RFC3339)
+	if sortMode == "manual" || sortMode == "name" || sortMode == "date" {
+		_, _ = m.store.DB.Exec(`UPDATE books SET sort_mode = ?, updated_at = ? WHERE id = ? AND owner_id = ?`, sortMode, now, bookID, ownerID)
+	}
+	for i, id := range docIDs {
+		_, _ = m.store.DB.Exec(`UPDATE documents SET sort_order = ? WHERE id = ? AND owner_id = ? AND book_id = ?`, i+1, id, ownerID, bookID)
+	}
+	m.emit("kb_updated", map[string]any{"action": "reorder", "book_id": bookID, "owner_id": ownerID})
+	return nil
+}
+
+func (m *Manager) RenameBookGroupFor(ownerID, bookID, oldGroup, newGroup string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	newGroup = strings.TrimSpace(newGroup)
+	if _, err := m.store.DB.Exec(`UPDATE documents SET group_name = ? WHERE owner_id = ? AND book_id = ? AND group_name = ?`, newGroup, ownerID, bookID, oldGroup); err != nil {
+		return err
+	}
+	m.emit("kb_updated", map[string]any{"action": "group_rename", "book_id": bookID, "owner_id": ownerID})
+	return nil
+}
+
+func (m *Manager) ListBookDocsOrdered(ownerID, bookID string) (*Book, []Document, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	b, err := m.getBookLocked(ownerID, bookID)
+	if err != nil {
+		return nil, nil, err
+	}
+	orderSQL := `COALESCE(sort_order, 0) ASC, created_at ASC`
+	switch b.SortMode {
+	case "name":
+		orderSQL = `title COLLATE NOCASE ASC, created_at ASC`
+	case "date":
+		orderSQL = `updated_at DESC`
+	}
+	rows, err := m.store.DB.Query(`
+		SELECT id, book_id, COALESCE(group_name, ''), COALESCE(sort_order, 0), path, title, content, tags_json, word_count, updated_by, created_at, updated_at
+		FROM documents
+		WHERE owner_id = ? AND book_id = ?
+		ORDER BY `+orderSQL, ownerID, b.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+
+	var docs []Document
+	for rows.Next() {
+		var d Document
+		var tagsRaw string
+		if err := rows.Scan(&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &d.Content, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.CreatedAt, &d.UpdatedAt); err != nil {
+			return nil, nil, err
+		}
+		_ = json.Unmarshal([]byte(tagsRaw), &d.Tags)
+		if d.Tags == nil {
+			d.Tags = []string{}
+		}
+		docs = append(docs, d)
+	}
+	return b, docs, nil
 }
 
 // --- Documents CRUD ---
@@ -665,10 +760,10 @@ func (m *Manager) ListFor(ownerID string) ([]DocSummary, error) {
 	defer m.mu.RUnlock()
 
 	rows, err := m.store.DB.Query(`
-		SELECT id, book_id, path, title, tags_json, word_count, updated_by, updated_at
+		SELECT id, book_id, COALESCE(group_name, ''), COALESCE(sort_order, 0), path, title, tags_json, word_count, updated_by, updated_at
 		FROM documents
 		WHERE owner_id = ?
-		ORDER BY updated_at DESC
+		ORDER BY COALESCE(sort_order, 0) ASC, updated_at DESC
 	`, ownerID)
 	if err != nil {
 		return nil, err
@@ -679,7 +774,7 @@ func (m *Manager) ListFor(ownerID string) ([]DocSummary, error) {
 	for rows.Next() {
 		var d DocSummary
 		var tagsRaw string
-		if err := rows.Scan(&d.ID, &d.BookID, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.UpdatedAt); err != nil {
+		if err := rows.Scan(&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.UpdatedAt); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(tagsRaw), &d.Tags)
@@ -716,7 +811,7 @@ func (m *Manager) SearchFor(ownerID, query string, limit int) ([]DocSummary, err
 	ftsQuery := buildFTSQuery(q)
 	if ftsQuery != "" {
 		rows, err := m.store.DB.Query(`
-			SELECT d.id, d.book_id, d.path, d.title, d.tags_json, d.word_count,
+			SELECT d.id, d.book_id, COALESCE(d.group_name, ''), COALESCE(d.sort_order, 0), d.path, d.title, d.tags_json, d.word_count,
 			       snippet(docs_fts, 3, '【', '】', '…', 24) as snip,
 			       d.updated_by, d.updated_at
 			FROM docs_fts
@@ -729,7 +824,7 @@ func (m *Manager) SearchFor(ownerID, query string, limit int) ([]DocSummary, err
 			for rows.Next() {
 				var d DocSummary
 				var tagsRaw string
-				if sErr := rows.Scan(&d.ID, &d.BookID, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &d.Snippet, &d.UpdatedBy, &d.UpdatedAt); sErr == nil {
+				if sErr := rows.Scan(&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &d.Snippet, &d.UpdatedBy, &d.UpdatedAt); sErr == nil {
 					_ = json.Unmarshal([]byte(tagsRaw), &d.Tags)
 					seen[d.ID] = true
 					results = append(results, d)
@@ -742,7 +837,7 @@ func (m *Manager) SearchFor(ownerID, query string, limit int) ([]DocSummary, err
 	if len(results) < limit {
 		like := "%" + q + "%"
 		rows, err := m.store.DB.Query(`
-			SELECT id, book_id, path, title, tags_json, word_count, content, updated_by, updated_at
+			SELECT id, book_id, COALESCE(group_name, ''), COALESCE(sort_order, 0), path, title, tags_json, word_count, content, updated_by, updated_at
 			FROM documents
 			WHERE owner_id = ? AND (title LIKE ? OR path LIKE ? OR content LIKE ?)
 			ORDER BY updated_at DESC
@@ -752,7 +847,7 @@ func (m *Manager) SearchFor(ownerID, query string, limit int) ([]DocSummary, err
 			for rows.Next() {
 				var d DocSummary
 				var tagsRaw, content string
-				if sErr := rows.Scan(&d.ID, &d.BookID, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &content, &d.UpdatedBy, &d.UpdatedAt); sErr == nil {
+				if sErr := rows.Scan(&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &content, &d.UpdatedBy, &d.UpdatedAt); sErr == nil {
 					if seen[d.ID] {
 						continue
 					}
@@ -826,12 +921,12 @@ func (m *Manager) getLocked(ownerID, idOrPath string) (*Document, error) {
 	var d Document
 	var tagsRaw string
 	err := m.store.DB.QueryRow(`
-		SELECT id, book_id, path, title, content, tags_json, word_count, updated_by, created_at, updated_at
+		SELECT id, book_id, COALESCE(group_name, ''), COALESCE(sort_order, 0), path, title, content, tags_json, word_count, updated_by, created_at, updated_at
 		FROM documents
 		WHERE owner_id = ? AND (id = ? OR path = ?)
 		LIMIT 1
 	`, ownerID, idOrPath, strings.TrimLeft(strings.ReplaceAll(idOrPath, "\\", "/"), "/")).Scan(
-		&d.ID, &d.BookID, &d.Path, &d.Title, &d.Content, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.CreatedAt, &d.UpdatedAt,
+		&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &d.Content, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.CreatedAt, &d.UpdatedAt,
 	)
 	if err == sql.ErrNoRows {
 		return nil, ErrNotFound
@@ -851,12 +946,17 @@ func (m *Manager) Create(bookID, path, title, content string, tags []string, aut
 }
 
 func (m *Manager) CreateFor(ownerID, bookID, path, title, content string, tags []string, author string) (*Document, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.createLocked(ownerID, bookID, path, title, content, tags, author)
+	return m.CreateDocFor(ownerID, bookID, "", path, title, content, tags, author)
 }
 
-func (m *Manager) createLocked(ownerID, bookID, path, title, content string, tags []string, author string) (*Document, error) {
+func (m *Manager) CreateDocFor(ownerID, bookID, groupName, path, title, content string, tags []string, author string) (*Document, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.createLocked(ownerID, bookID, groupName, path, title, content, tags, author)
+}
+
+func (m *Manager) createLocked(ownerID, bookID, groupName, path, title, content string, tags []string, author string) (*Document, error) {
+	groupName = strings.TrimSpace(groupName)
 	if bookID != "" {
 		if b, err := m.getBookLocked(ownerID, bookID); err == nil {
 			bookID = b.ID
@@ -865,7 +965,10 @@ func (m *Manager) createLocked(ownerID, bookID, path, title, content string, tag
 			}
 		} else {
 			bookID = ""
+			groupName = ""
 		}
+	} else {
+		groupName = ""
 	}
 
 	cleanPath := m.sanitizePath(path)
@@ -894,6 +997,10 @@ func (m *Manager) createLocked(ownerID, bookID, path, title, content string, tag
 	now := time.Now().UTC().Format(time.RFC3339)
 	id := uuid.NewString()
 
+	var maxOrder int
+	_ = m.store.DB.QueryRow(`SELECT COALESCE(MAX(sort_order), 0) FROM documents WHERE owner_id = ? AND book_id = ?`, ownerID, bookID).Scan(&maxOrder)
+	sortOrder := maxOrder + 1
+
 	tx, err := m.store.DB.Begin()
 	if err != nil {
 		return nil, err
@@ -901,9 +1008,9 @@ func (m *Manager) createLocked(ownerID, bookID, path, title, content string, tag
 	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.Exec(`
-		INSERT INTO documents (id, owner_id, book_id, path, title, content, tags_json, word_count, updated_by, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, id, ownerID, bookID, cleanPath, title, content, string(tagsBytes), wc, author, now, now); err != nil {
+		INSERT INTO documents (id, owner_id, book_id, group_name, sort_order, path, title, content, tags_json, word_count, updated_by, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, id, ownerID, bookID, groupName, sortOrder, cleanPath, title, content, string(tagsBytes), wc, author, now, now); err != nil {
 		return nil, err
 	}
 	if _, err := tx.Exec(`INSERT INTO docs_fts (id, path, title, content) VALUES (?, ?, ?, ?)`, id, cleanPath, title, content); err != nil {
@@ -926,6 +1033,8 @@ func (m *Manager) createLocked(ownerID, bookID, path, title, content string, tag
 	doc := &Document{
 		ID:        id,
 		BookID:    bookID,
+		GroupName: groupName,
+		SortOrder: sortOrder,
 		Path:      cleanPath,
 		Title:     title,
 		Content:   content,
@@ -944,12 +1053,16 @@ func (m *Manager) Update(idOrPath, bookID, newPath, title, content string, tags 
 }
 
 func (m *Manager) UpdateFor(ownerID, idOrPath, bookID, newPath, title, content string, tags []string, author, summary string) (*Document, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.updateLocked(ownerID, idOrPath, bookID, newPath, title, content, tags, author, summary)
+	return m.UpdateDocFor(ownerID, idOrPath, bookID, "__KEEP__", newPath, title, content, tags, author, summary)
 }
 
-func (m *Manager) updateLocked(ownerID, idOrPath, bookID, newPath, title, content string, tags []string, author, summary string) (*Document, error) {
+func (m *Manager) UpdateDocFor(ownerID, idOrPath, bookID, groupName, newPath, title, content string, tags []string, author, summary string) (*Document, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.updateLocked(ownerID, idOrPath, bookID, groupName, newPath, title, content, tags, author, summary)
+}
+
+func (m *Manager) updateLocked(ownerID, idOrPath, bookID, groupName, newPath, title, content string, tags []string, author, summary string) (*Document, error) {
 	oldDoc, err := m.getLocked(ownerID, idOrPath)
 	if err != nil {
 		return nil, err
@@ -958,6 +1071,13 @@ func (m *Manager) updateLocked(ownerID, idOrPath, bookID, newPath, title, conten
 	targetBookID := oldDoc.BookID
 	if bookID != "__KEEP__" {
 		targetBookID = bookID
+	}
+	targetGroup := oldDoc.GroupName
+	if groupName != "__KEEP__" {
+		targetGroup = strings.TrimSpace(groupName)
+	}
+	if targetBookID == "" {
+		targetGroup = ""
 	}
 
 	targetPath := oldDoc.Path
@@ -999,9 +1119,9 @@ func (m *Manager) updateLocked(ownerID, idOrPath, bookID, newPath, title, conten
 	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.Exec(`
-		UPDATE documents SET book_id = ?, path = ?, title = ?, content = ?, tags_json = ?, word_count = ?, updated_by = ?, updated_at = ?
+		UPDATE documents SET book_id = ?, group_name = ?, path = ?, title = ?, content = ?, tags_json = ?, word_count = ?, updated_by = ?, updated_at = ?
 		WHERE id = ? AND owner_id = ?
-	`, targetBookID, targetPath, title, content, string(tagsBytes), wc, author, now, oldDoc.ID, ownerID); err != nil {
+	`, targetBookID, targetGroup, targetPath, title, content, string(tagsBytes), wc, author, now, oldDoc.ID, ownerID); err != nil {
 		return nil, err
 	}
 	if _, err := tx.Exec(`DELETE FROM docs_fts WHERE id = ?`, oldDoc.ID); err != nil {
@@ -1030,6 +1150,8 @@ func (m *Manager) updateLocked(ownerID, idOrPath, bookID, newPath, title, conten
 	doc := &Document{
 		ID:        oldDoc.ID,
 		BookID:    targetBookID,
+		GroupName: targetGroup,
+		SortOrder: oldDoc.SortOrder,
 		Path:      targetPath,
 		Title:     title,
 		Content:   content,
@@ -1118,17 +1240,19 @@ func (m *Manager) CreateProposalFor(ownerID, sessionID, messageID, action, idOrP
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	var docID, oldContent, resolvedPath, resolvedTitle string
+	var docID, oldContent, resolvedPath, resolvedGroup, resolvedTitle string
 	switch action {
 	case "create":
-		// idOrPath may carry JSON {"book_id":"...","path":"..."} or plain path
+		// idOrPath may carry JSON {"book_id":"...","group_name":"...","path":"..."} or plain path
 		if strings.HasPrefix(strings.TrimSpace(idOrPath), "{") {
 			var meta struct {
-				BookID string `json:"book_id"`
-				Path   string `json:"path"`
+				BookID    string `json:"book_id"`
+				GroupName string `json:"group_name"`
+				Path      string `json:"path"`
 			}
 			if json.Unmarshal([]byte(idOrPath), &meta) == nil {
 				docID = meta.BookID
+				resolvedGroup = strings.TrimSpace(meta.GroupName)
 				resolvedPath = m.sanitizePath(meta.Path)
 			}
 		}
@@ -1197,6 +1321,7 @@ func (m *Manager) CreateProposalFor(ownerID, sessionID, messageID, action, idOrP
 		Action:      action,
 		DocID:       docID,
 		Path:        resolvedPath,
+		GroupName:   resolvedGroup,
 		Title:       resolvedTitle,
 		Reason:      reason,
 		OldContent:  oldContent,
@@ -1207,9 +1332,9 @@ func (m *Manager) CreateProposalFor(ownerID, sessionID, messageID, action, idOrP
 	}
 
 	_, err := m.store.DB.Exec(`
-		INSERT INTO kb_proposals (id, owner_id, session_id, message_id, action, doc_id, path, title, reason, old_content, new_content, status, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, p.ID, ownerID, p.SessionID, p.MessageID, p.Action, p.DocID, p.Path, p.Title, p.Reason, p.OldContent, p.NewContent, p.Status, p.CreatedAt)
+		INSERT INTO kb_proposals (id, owner_id, session_id, message_id, action, doc_id, path, group_name, title, reason, old_content, new_content, status, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, p.ID, ownerID, p.SessionID, p.MessageID, p.Action, p.DocID, p.Path, p.GroupName, p.Title, p.Reason, p.OldContent, p.NewContent, p.Status, p.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -1230,7 +1355,7 @@ func (m *Manager) ListProposalsFor(ownerID, status string) ([]Proposal, error) {
 	var err error
 	if status != "" && status != "all" {
 		rows, err = m.store.DB.Query(`
-			SELECT id, session_id, message_id, action, doc_id, path, title, reason, old_content, new_content, status, reviewer_note, created_at, COALESCE(resolved_at, '')
+			SELECT id, session_id, message_id, action, doc_id, path, COALESCE(group_name, ''), title, reason, old_content, new_content, status, reviewer_note, created_at, COALESCE(resolved_at, '')
 			FROM kb_proposals
 			WHERE owner_id = ? AND status = ?
 			ORDER BY created_at DESC
@@ -1238,7 +1363,7 @@ func (m *Manager) ListProposalsFor(ownerID, status string) ([]Proposal, error) {
 		`, ownerID, status)
 	} else {
 		rows, err = m.store.DB.Query(`
-			SELECT id, session_id, message_id, action, doc_id, path, title, reason, old_content, new_content, status, reviewer_note, created_at, COALESCE(resolved_at, '')
+			SELECT id, session_id, message_id, action, doc_id, path, COALESCE(group_name, ''), title, reason, old_content, new_content, status, reviewer_note, created_at, COALESCE(resolved_at, '')
 			FROM kb_proposals
 			WHERE owner_id = ?
 			ORDER BY CASE WHEN status='pending' THEN 0 ELSE 1 END, created_at DESC
@@ -1253,7 +1378,7 @@ func (m *Manager) ListProposalsFor(ownerID, status string) ([]Proposal, error) {
 	var out []Proposal
 	for rows.Next() {
 		var p Proposal
-		if err := rows.Scan(&p.ID, &p.SessionID, &p.MessageID, &p.Action, &p.DocID, &p.Path, &p.Title, &p.Reason, &p.OldContent, &p.NewContent, &p.Status, &p.ReviewerNote, &p.CreatedAt, &p.ResolvedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.SessionID, &p.MessageID, &p.Action, &p.DocID, &p.Path, &p.GroupName, &p.Title, &p.Reason, &p.OldContent, &p.NewContent, &p.Status, &p.ReviewerNote, &p.CreatedAt, &p.ResolvedAt); err != nil {
 			return nil, err
 		}
 		p.DiffPreview = buildLineDiff(p.OldContent, p.NewContent)
@@ -1290,13 +1415,13 @@ func (m *Manager) ApproveProposalFor(ownerID, id string, editedContent *string, 
 	var doc *Document
 	switch p.Action {
 	case "create":
-		doc, err = m.createLocked(ownerID, p.DocID, p.Path, p.Title, finalContent, nil, "assistant(approved)")
+		doc, err = m.createLocked(ownerID, p.DocID, p.GroupName, p.Path, p.Title, finalContent, nil, "assistant(approved)")
 	case "update":
 		target := p.DocID
 		if target == "" {
 			target = p.Path
 		}
-		doc, err = m.updateLocked(ownerID, target, "__KEEP__", p.Path, p.Title, finalContent, nil, "assistant(approved)", "AI 提案获批: "+p.Reason)
+		doc, err = m.updateLocked(ownerID, target, "__KEEP__", "__KEEP__", p.Path, p.Title, finalContent, nil, "assistant(approved)", "AI 提案获批: "+p.Reason)
 	case "delete":
 		target := p.DocID
 		if target == "" {
@@ -1383,9 +1508,9 @@ func (m *Manager) RejectProposalFor(ownerID, id, note string) (*Proposal, error)
 func (m *Manager) getProposalLocked(ownerID, id string) (*Proposal, error) {
 	var p Proposal
 	err := m.store.DB.QueryRow(`
-		SELECT id, session_id, message_id, action, doc_id, path, title, reason, old_content, new_content, status, reviewer_note, created_at, COALESCE(resolved_at, '')
+		SELECT id, session_id, message_id, action, doc_id, path, COALESCE(group_name, ''), title, reason, old_content, new_content, status, reviewer_note, created_at, COALESCE(resolved_at, '')
 		FROM kb_proposals WHERE id = ? AND owner_id = ?
-	`, id, ownerID).Scan(&p.ID, &p.SessionID, &p.MessageID, &p.Action, &p.DocID, &p.Path, &p.Title, &p.Reason, &p.OldContent, &p.NewContent, &p.Status, &p.ReviewerNote, &p.CreatedAt, &p.ResolvedAt)
+	`, id, ownerID).Scan(&p.ID, &p.SessionID, &p.MessageID, &p.Action, &p.DocID, &p.Path, &p.GroupName, &p.Title, &p.Reason, &p.OldContent, &p.NewContent, &p.Status, &p.ReviewerNote, &p.CreatedAt, &p.ResolvedAt)
 	if err == sql.ErrNoRows {
 		return nil, errors.New("proposal not found")
 	}
@@ -1393,6 +1518,61 @@ func (m *Manager) getProposalLocked(ownerID, id string) (*Proposal, error) {
 		return nil, err
 	}
 	return &p, nil
+}
+
+// RestoreDocSnapshotFor reverts a mutated or deleted document to a captured pre-turn snapshot (#10 abort rollback).
+func (m *Manager) RestoreDocSnapshotFor(ownerID string, snap Document) (*Document, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	_, err := m.getLocked(ownerID, snap.ID)
+	if err == ErrNotFound {
+		// Document was deleted during the interrupted turn -> recreate with original ID and metadata
+		tagsBytes, _ := json.Marshal(snap.Tags)
+		wc := utf8.RuneCountInString(snap.Content)
+		tx, tErr := m.store.DB.Begin()
+		if tErr != nil {
+			return nil, tErr
+		}
+		defer func() { _ = tx.Rollback() }()
+		if _, err := tx.Exec(`
+			INSERT INTO documents (id, owner_id, book_id, group_name, sort_order, path, title, content, tags_json, word_count, updated_by, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`, snap.ID, ownerID, snap.BookID, snap.GroupName, snap.SortOrder, snap.Path, snap.Title, snap.Content, string(tagsBytes), wc, "rollback", snap.CreatedAt, snap.UpdatedAt); err != nil {
+			return nil, err
+		}
+		_, _ = tx.Exec(`INSERT INTO docs_fts (id, path, title, content) VALUES (?, ?, ?, ?)`, snap.ID, snap.Path, snap.Title, snap.Content)
+		if err := m.writeVaultFile(ownerID, snap.Path, snap.Content); err != nil {
+			return nil, err
+		}
+		if err := tx.Commit(); err != nil {
+			return nil, err
+		}
+		restored := snap
+		m.emit("kb_updated", map[string]any{"action": "rollback", "doc": &restored, "owner_id": ownerID})
+		return &restored, nil
+	}
+
+	doc, err := m.updateLocked(ownerID, snap.ID, snap.BookID, snap.GroupName, snap.Path, snap.Title, snap.Content, snap.Tags, "rollback", "对话中断自动回退至编辑前状态")
+	if err != nil {
+		return nil, err
+	}
+	_, _ = m.store.DB.Exec(`UPDATE documents SET sort_order = ? WHERE id = ? AND owner_id = ?`, snap.SortOrder, snap.ID, ownerID)
+	m.emit("kb_updated", map[string]any{"action": "rollback", "doc": doc, "owner_id": ownerID})
+	return doc, nil
+}
+
+func (m *Manager) CancelProposalFor(ownerID, id, note string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, _ = m.store.DB.Exec(`
+		UPDATE kb_proposals SET status = 'rejected', reviewer_note = ?, resolved_at = ?
+		WHERE id = ? AND owner_id = ? AND status = 'pending'
+	`, note, now, id, ownerID)
+	if p, err := m.getProposalLocked(ownerID, id); err == nil {
+		m.emit("proposal_resolved", p)
+	}
 }
 
 func (m *Manager) emit(evt string, payload any) {

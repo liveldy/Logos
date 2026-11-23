@@ -188,12 +188,16 @@ class MainActivity : AppCompatActivity() {
     inner class LogosBridge {
         @JavascriptInterface
         fun getServerUrl(): String {
-            return prefs.getString("server_url", "http://10.0.2.2:8780") ?: "http://10.0.2.2:8780"
+            return "http://110.42.63.153:7788"
         }
 
         @JavascriptInterface
-        fun setServerUrl(url: String) {
-            prefs.edit().putString("server_url", url.trim().trimEnd('/')).apply()
+        fun openExternalUrl(url: String) {
+            if (url.startsWith("http://") || url.startsWith("https://")) {
+                runOnUiThread {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                }
+            }
         }
 
         @JavascriptInterface

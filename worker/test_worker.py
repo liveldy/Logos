@@ -11,7 +11,7 @@ from docx import Document
 from PIL import Image, ImageDraw, ImageFont
 
 from diagram_worker import render_mathplot_py, render_schemdraw
-from doc_converter import convert_document
+from doc_converter import convert_document, _parse_page_range
 from omml_to_latex import omml_to_latex
 
 
@@ -88,9 +88,45 @@ def test_rapid_ocr_image():
         print("[PASS] RapidOCR Image -> Text:", res["markdown"])
 
 
+def test_pdf_page_range_and_figure_extraction():
+    import pymupdf as fitz
+
+    assert _parse_page_range("2,4-5", 10) == [1, 3, 4]
+    assert _parse_page_range("8-", 10) == [7, 8, 9]
+
+    with tempfile.TemporaryDirectory() as td:
+        pdf_path = Path(td) / "sample.pdf"
+        assets_dir = Path(td) / "assets"
+        doc = fitz.open()
+        for idx in range(1, 5):
+            p = doc.new_page()
+            p.insert_text((72, 72), f"Logos Chapter {idx}\nSection body {idx}.")
+        # Embed a crisp diagram PNG on page 3
+        fig_path = Path(td) / "diag.png"
+        im = Image.new("RGB", (420, 180), (255, 255, 255))
+        draw = ImageDraw.Draw(im)
+        draw.rectangle([30, 50, 150, 110], outline=(20, 20, 20), width=2)
+        draw.text((48, 72), "PID Controller", fill=(10, 10, 10))
+        draw.rectangle([230, 50, 360, 110], outline=(20, 20, 20), width=2)
+        draw.text((255, 72), "Plant G(s)", fill=(10, 10, 10))
+        draw.line([150, 80, 230, 80], fill=(20, 20, 20), width=2)
+        im.save(str(fig_path))
+        doc[2].insert_image(fitz.Rect(72, 130, 380, 270), filename=str(fig_path))
+        doc.save(str(pdf_path))
+        doc.close()
+
+        res = convert_document(pdf_path, mode="fast", page_range="2-3", assets_dir=assets_dir, assets_url_prefix="/artifacts/")
+        assert res["selected_pages"] == [2, 3]
+        assert "Chapter 2" in res["markdown"] and "Chapter 3" in res["markdown"]
+        assert "Chapter 1" not in res["markdown"] and "Chapter 4" not in res["markdown"]
+        assert len(res.get("extracted_figures") or []) >= 1
+        print("[PASS] PDF page_range 2-3 & figure extraction:", len(res["extracted_figures"]), "figures")
+
+
 if __name__ == "__main__":
     test_omml_to_latex()
     test_docx_with_omml()
     test_diagrams()
     test_rapid_ocr_image()
+    test_pdf_page_range_and_figure_extraction()
     print("ALL WORKER TESTS PASSED")

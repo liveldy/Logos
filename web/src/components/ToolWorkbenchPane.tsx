@@ -17,9 +17,9 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { api, handlePDFExportDelivery } from '../api';
-import { ToolExecutionRecord, ToolResult, ToolWorkbenchTab } from '../types';
+import { Book, DocSummary, Document, ToolExecutionRecord, ToolResult, ToolWorkbenchTab } from '../types';
 import { MarkdownLatexView } from './MarkdownLatexView';
-import { QuizWorkbenchPanel } from './QuizWorkbenchPanel';
+import { QuizSourceMeta, QuizWorkbenchPanel } from './QuizWorkbenchPanel';
 
 interface DiagramPreset {
   label: string;
@@ -272,8 +272,13 @@ interface Props {
   theme: 'dark' | 'light';
   prefillTool?: { toolId: string; input: Record<string, any>; output?: ToolResult } | null;
   hasActiveDoc: boolean;
+  activeDoc: Document | null;
   activeDocContent?: string;
   activeDocTitle?: string;
+  docs: DocSummary[];
+  books: Book[];
+  onLoadDocContent: (doc: DocSummary) => Promise<Document | null>;
+  onSaveQuizResultDoc: (source: QuizSourceMeta, resultTitle: string, markdown: string) => Promise<void>;
   onInsertToDoc: (markdown: string) => void;
   onCreateDocFromTool: (title: string, markdown: string) => void;
   onSendToAssistant: (prompt: string) => void;
@@ -285,8 +290,13 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   theme,
   prefillTool,
   hasActiveDoc,
+  activeDoc,
   activeDocContent,
   activeDocTitle,
+  docs,
+  books,
+  onLoadDocContent,
+  onSaveQuizResultDoc,
   onInsertToDoc,
   onCreateDocFromTool,
   onSendToAssistant,
@@ -295,6 +305,8 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   const [convDir, setConvDir] = useState<'import' | 'export_pdf'>('import');
   const [convFile, setConvFile] = useState<{ filename: string; file_path: string } | null>(null);
   const [convMode, setConvMode] = useState('auto');
+  const [pageRange, setPageRange] = useState('');
+  const [convDragOver, setConvDragOver] = useState(false);
   const [convBusy, setConvBusy] = useState(false);
   const [convRes, setConvRes] = useState<ToolResult | null>(null);
   const [convErr, setConvErr] = useState('');
@@ -334,6 +346,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
       } else {
         setConvDir('import');
         if (input.mode) setConvMode(input.mode);
+        if (typeof input.page_range === 'string') setPageRange(input.page_range);
         if (input.file_path) setConvFile({ filename: input.file_path.split(/[\\/]/).pop() || 'file', file_path: input.file_path });
       }
       if (output) setConvRes(output);
@@ -381,6 +394,8 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           file_base64: detail.base64,
           filename: detail.filename || 'camera.jpg',
           mode: convMode,
+          page_range: pageRange.trim(),
+          convert_diagrams: true,
         });
         setConvRes(res);
       } catch (e: any) {
@@ -402,6 +417,8 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
       const res = await api.executeTool('doc_convert', {
         file_path: uploaded.file_path,
         mode: convMode,
+        page_range: pageRange.trim(),
+        convert_diagrams: true,
       });
       setConvRes(res);
     } catch (e: any) {
@@ -419,6 +436,8 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
       const res = await api.executeTool('doc_convert', {
         file_path: convFile.file_path,
         mode: convMode,
+        page_range: pageRange.trim(),
+        convert_diagrams: true,
       });
       setConvRes(res);
     } catch (e: any) {
@@ -499,56 +518,91 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           className={`btn btn-sm ${activeTab === 'meta_search' ? 'btn-primary' : ''}`}
           onClick={() => onTabChange('meta_search')}
         >
-          <Globe size={14} /> 聚合搜索引擎
+          <Globe size={14} /> 聚合搜索
         </button>
         <button
           className={`btn btn-sm ${activeTab === 'diagram_render' ? 'btn-primary' : ''}`}
           onClick={() => onTabChange('diagram_render')}
         >
-          <PenTool size={14} /> 科学工程绘图
+          <PenTool size={14} /> 科学绘图
         </button>
         <button
           className={`btn btn-sm ${activeTab === 'quiz' ? 'btn-primary' : ''}`}
           onClick={() => onTabChange('quiz')}
         >
-          <ClipboardCheck size={14} /> 测验工具
+          <ClipboardCheck size={14} /> 测验
         </button>
         <button
           className={`btn btn-sm ${activeTab === 'history' ? 'btn-primary' : ''}`}
           onClick={() => onTabChange('history')}
         >
-          <History size={14} /> 共享调用记录
+          <History size={14} /> 调用记录
         </button>
       </div>
 
       <div className="tool-body">
         {activeTab === 'doc_convert' && (
           <>
-            <div className="msg-bubble" style={{ alignSelf: 'stretch' }}>
+            <div
+              className="msg-bubble"
+              style={{
+                alignSelf: 'stretch',
+                borderColor: convDragOver ? 'var(--accent)' : undefined,
+              }}
+              onDragOver={(e) => {
+                if (convDir !== 'import') return;
+                if (Array.from(e.dataTransfer.types).includes('Files')) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setConvDragOver(true);
+                }
+              }}
+              onDragLeave={() => setConvDragOver(false)}
+              onDrop={(e) => {
+                if (convDir !== 'import') return;
+                const file = e.dataTransfer.files?.[0];
+                if (file) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setConvDragOver(false);
+                  void handleFileUpload(file);
+                }
+              }}
+            >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button
                     className={`btn btn-sm ${convDir === 'import' ? 'btn-primary' : ''}`}
                     onClick={() => { setConvDir('import'); setConvRes(null); setConvErr(''); }}
                   >
-                    <FileUp size={13} /> 导入转换 (图/PDF/Word → MD+LaTeX)
+                    <FileUp size={13} /> 导入转换
                   </button>
                   <button
                     className={`btn btn-sm ${convDir === 'export_pdf' ? 'btn-primary' : ''}`}
                     onClick={() => { setConvDir('export_pdf'); setConvRes(null); setConvErr(''); }}
                   >
-                    <FileDown size={13} /> 导出 PDF (MD+LaTeX → PDF)
+                    <FileDown size={13} /> 导出 PDF
                   </button>
                 </div>
 
                 {convDir === 'import' && (
-                  <select className="select" style={{ width: 'auto', minWidth: 210 }} value={convMode} onChange={(e) => setConvMode(e.target.value)}>
-                    <option value="auto">智能混合 (推荐：文字+公式识别)</option>
-                    <option value="formula">纯公式截图 → LaTeX (RapidLaTeXOCR)</option>
-                    <option value="fast_ocr">高速纯文字 OCR (RapidOCR)</option>
-                    <option value="fast">PDF 快速原生文本提取</option>
-                    <option value="ocr_all">PDF 全页深度公式 OCR</option>
-                  </select>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <select className="select" style={{ width: 'auto', minWidth: 148 }} value={convMode} onChange={(e) => setConvMode(e.target.value)}>
+                      <option value="auto">智能混合</option>
+                      <option value="formula">纯公式识别</option>
+                      <option value="fast_ocr">纯文字 OCR</option>
+                      <option value="fast">PDF 原生提取</option>
+                      <option value="ocr_all">PDF 深度 OCR</option>
+                    </select>
+                    <input
+                      className="input"
+                      style={{ width: 150 }}
+                      value={pageRange}
+                      onChange={(e) => setPageRange(e.target.value)}
+                      placeholder="页码区间 如 1-5,8"
+                      title="仅 PDF 生效，支持如 1-3,5 或 4-"
+                    />
+                  </div>
                 )}
               </div>
 
@@ -635,6 +689,9 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                 <div className="diagram-card-head" style={{ flexWrap: 'wrap', gap: 8 }}>
                   <span>
                     {convRes.summary} · {convRes.duration_ms}ms
+                    {Array.isArray(convRes.data?.extracted_figures) && convRes.data.extracted_figures.length > 0
+                      ? ` · 已识别转换 ${convRes.data.extracted_figures.length} 张内嵌插图`
+                      : ''}
                   </span>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     {convRes.data?.pdf_url ? (
@@ -702,7 +759,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                 <input
                   className="input"
                   style={{ flex: 1, minWidth: 220 }}
-                  placeholder="输入搜索问题（并发聚合 SearXNG / Bing / 百度 / 维基百科 / GitHub / OpenAlex）"
+                  placeholder="输入关键词进行多引擎检索..."
                   value={searchQ}
                   onChange={(e) => setSearchQ(e.target.value)}
                 />
@@ -815,7 +872,6 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                   onChange={(e) => setDiagTitle(e.target.value)}
                   placeholder="图像标题"
                 />
-                <span className="badge badge-ok">⚡ 即时实时生成</span>
               </div>
 
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -849,7 +905,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
 
             <div className="diagram-card" style={{ margin: 0 }}>
               <div className="diagram-card-head" style={{ flexWrap: 'wrap', gap: 6 }}>
-                <span>即时预览 ({diagEngine.toUpperCase()})</span>
+                <span>即时预览 · {diagEngine.toUpperCase()}</span>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button className="btn btn-sm" onClick={downloadSVG}>
                     <Download size={13} /> 导出 SVG
@@ -864,7 +920,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                   )}
                 </div>
               </div>
-              <div ref={diagPreviewRef} style={{ padding: 14 }}>
+              <div ref={diagPreviewRef} className="diagram-workbench-scroll">
                 <MarkdownLatexView content={`\`\`\`${diagEngine}\n${diagCode}\n\`\`\``} theme={theme} />
               </div>
             </div>
@@ -875,10 +931,11 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           <QuizWorkbenchPanel
             theme={theme}
             initialMarkdown={quizImportMd}
-            hasActiveDoc={hasActiveDoc}
-            activeDocContent={activeDocContent}
-            activeDocTitle={activeDocTitle}
-            onCreateDocFromTool={onCreateDocFromTool}
+            docs={docs}
+            books={books}
+            activeDoc={activeDoc}
+            onLoadDocContent={onLoadDocContent}
+            onSaveQuizResultDoc={onSaveQuizResultDoc}
             onSendToAssistant={onSendToAssistant}
           />
         )}
@@ -886,9 +943,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
         {activeTab === 'history' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                同一套工具引擎同时服务于用户工作台与 AI 助手（所有调用共享记录与能力）
-              </span>
+              <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>工具调用历史</span>
               <button className="btn btn-sm" onClick={loadHistory}>刷新</button>
             </div>
             {history.length === 0 ? (

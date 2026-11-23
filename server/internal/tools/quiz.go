@@ -212,14 +212,17 @@ func (t *QuizTool) Execute(ctx context.Context, caller string, raw json.RawMessa
 		results = append(results, item)
 	}
 
+	overallEval := t.generateOverallEvaluation(ctx, &snap, title, totalScore, maxScore, results)
+
 	return &Result{
 		OK:      true,
 		Summary: fmt.Sprintf("批改完成：得分 %.1f / %.1f（共 %d 题）", totalScore, maxScore, len(results)),
 		Data: map[string]any{
-			"title":       title,
-			"total_score": totalScore,
-			"max_score":   maxScore,
-			"items":       results,
+			"title":              title,
+			"total_score":        totalScore,
+			"max_score":          maxScore,
+			"items":              results,
+			"overall_evaluation": overallEval,
 		},
 	}, nil
 }
@@ -599,4 +602,77 @@ func (t *QuizTool) gradeEssayWithAI(ctx context.Context, snap *config.Config, q 
 		verdict = "wrong"
 	}
 	return score, verdict, fmt.Sprintf("（离线关键词对照：命中约 %d/%d 个要点，配置 AI 模型 Key 后可启用实时逐句对比解析批改）", hits, total)
+}
+
+func (t *QuizTool) generateOverallEvaluation(ctx context.Context, snap *config.Config, title string, totalScore, maxScore float64, items []QuizGradeItem) string {
+	pct := 0.0
+	if maxScore > 0 {
+		pct = (totalScore / maxScore) * 100
+	}
+	canCallAI := snap.LLMAPIKey != "" || strings.Contains(snap.LLMBaseURL, "127.0.0.1") || strings.Contains(snap.LLMBaseURL, "localhost")
+	if canCallAI && snap.LLMBaseURL != "" {
+		var sb strings.Builder
+		sb.WriteString(fmt.Sprintf("试卷：《%s》，总分：%.1f / %.1f（%.1f%%）。\n逐题结果：\n", title, totalScore, maxScore, pct))
+		for _, it := range items {
+			sb.WriteString(fmt.Sprintf("- 第%d题 [%s] 得分 %.1f/%.1f (%s) | 学生作答：%s | 参考答案：%s\n",
+				it.Index, it.Type, it.Score, it.MaxScore, it.Verdict, it.UserAnswer, it.RefAnswer))
+		}
+		prompt := "请作为教学导师，根据以下测验成绩与逐题作答情况，给出一段结构清晰、客观鼓励且具有针对性的中文【综合学习评价与后续复习建议】（约 120~240 字，不要输出 JSON，直接输出 Markdown 段落或要点）：\n\n" + sb.String()
+		body, _ := json.Marshal(map[string]any{
+			"model":       snap.LLMModel,
+			"temperature": 0.3,
+			"messages": []map[string]string{
+				{"role": "user", "content": prompt},
+			},
+		})
+		endpoint := strings.TrimRight(snap.LLMBaseURL, "/") + "/chat/completions"
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+		if err == nil {
+			req.Header.Set("Content-Type", "application/json")
+			if snap.LLMAPIKey != "" {
+				req.Header.Set("Authorization", "Bearer "+snap.LLMAPIKey)
+			}
+			if resp, rErr := t.client.Do(req); rErr == nil {
+				defer resp.Body.Close()
+				if resp.StatusCode < 400 {
+					rawResp, _ := io.ReadAll(io.LimitReader(resp.Body, 65536))
+					var oai struct {
+						Choices []struct {
+							Message struct {
+								Content string `json:"content"`
+							} `json:"message"`
+						} `json:"choices"`
+					}
+					if json.Unmarshal(rawResp, &oai) == nil && len(oai.Choices) > 0 {
+						if txt := strings.TrimSpace(oai.Choices[0].Message.Content); txt != "" {
+							return txt
+						}
+					}
+				}
+			}
+		}
+	}
+
+	correctCnt, partialCnt, wrongCnt := 0, 0, 0
+	var weakNums []string
+	for _, it := range items {
+		switch it.Verdict {
+		case "correct":
+			correctCnt++
+		case "partial":
+			partialCnt++
+			weakNums = append(weakNums, fmt.Sprintf("第%d题", it.Index))
+		default:
+			wrongCnt++
+			weakNums = append(weakNums, fmt.Sprintf("第%d题", it.Index))
+		}
+	}
+	eval := fmt.Sprintf("本次测验共 %d 题，综合得分 **%.1f / %.1f**（正确率 **%.1f%%**；全对 %d 题，部分得分 %d 题，待巩固 %d 题）。",
+		len(items), totalScore, maxScore, pct, correctCnt, partialCnt, wrongCnt)
+	if len(weakNums) > 0 {
+		eval += fmt.Sprintf("建议重点复盘 **%s** 的公式推导与核心概念解析。", strings.Join(weakNums, "、"))
+	} else {
+		eval += "全部题目表现优秀，知识掌握扎实，可进一步拓展综合应用题。"
+	}
+	return eval
 }
