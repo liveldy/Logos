@@ -223,8 +223,11 @@ type PublicView struct {
 	MaxConcurrentOCR    int      `json:"max_concurrent_ocr"`
 	MaxConcurrentSearch int      `json:"max_concurrent_search"`
 	MaxConcurrentAI     int      `json:"max_concurrent_ai"`
-	CloudMode           bool     `json:"cloud_mode"`
-	SMTPConfigured      bool     `json:"smtp_configured"`
+	CloudMode           bool           `json:"cloud_mode"`
+	SMTPConfigured      bool           `json:"smtp_configured"`
+	UserSynced          bool           `json:"user_synced,omitempty"`
+	Theme               string         `json:"theme,omitempty"`
+	Prefs               map[string]any `json:"prefs,omitempty"`
 }
 
 func (c *Config) Public() PublicView {

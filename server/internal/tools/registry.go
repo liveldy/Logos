@@ -173,6 +173,30 @@ func (r *Registry) Execute(ctx context.Context, caller, sessionID, toolID string
 	return res, err
 }
 
+func sanitizeToolInput(rawIn json.RawMessage) string {
+	if len(rawIn) == 0 {
+		return "{}"
+	}
+	var obj map[string]any
+	if err := json.Unmarshal(rawIn, &obj); err != nil {
+		return string(rawIn)
+	}
+	if llm, ok := obj["llm"].(map[string]any); ok {
+		if key, has := llm["api_key"].(string); has && key != "" {
+			if len(key) > 8 {
+				llm["api_key"] = key[:4] + "****" + key[len(key)-4:]
+			} else {
+				llm["api_key"] = "****"
+			}
+		}
+	}
+	cleaned, err := json.Marshal(obj)
+	if err != nil {
+		return string(rawIn)
+	}
+	return string(cleaned)
+}
+
 func (r *Registry) recordExecution(ownerID, caller, sessionID, toolID string, rawIn json.RawMessage, res *Result, status string, durationMs int64) {
 	if r.store == nil {
 		return
@@ -181,7 +205,7 @@ func (r *Registry) recordExecution(ownerID, caller, sessionID, toolID string, ra
 	_, _ = r.store.DB.Exec(`
 		INSERT INTO tool_executions (id, owner_id, caller, session_id, tool_id, input_json, output_json, status, duration_ms, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, uuid.NewString(), ownerID, caller, sessionID, toolID, string(rawIn), string(outBytes), status, durationMs, time.Now().UTC().Format(time.RFC3339))
+	`, uuid.NewString(), ownerID, caller, sessionID, toolID, sanitizeToolInput(rawIn), string(outBytes), status, durationMs, time.Now().UTC().Format(time.RFC3339))
 }
 
 func (r *Registry) History(limit int) ([]ExecutionRecord, error) {

@@ -12,11 +12,12 @@ import {
   Wrench,
 } from 'lucide-react';
 import logosIcon from './assets/logos.png';
-import { api, getAuthToken, getDefaultServerUrl, handlePDFExportDelivery, setAuthToken } from './api';
+import { api, getAuthToken, getDefaultServerUrl, handlePDFExportDelivery, saveUserLLM, setActiveAccountId, setAuthToken } from './api';
 import { browserLocalStore, hasDesktopNativeVault } from './services/localStore';
 import {
   Book,
   CloudUser,
+  CloudUserSettings,
   DocSummary,
   Document,
   Proposal,
@@ -55,6 +56,7 @@ export const App: React.FC = () => {
   const [showSettings, setShowSettings] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
   const [cloudUser, setCloudUser] = useState<CloudUser | null>(null);
+  const [syncedSplitPct, setSyncedSplitPct] = useState<number | undefined>(undefined);
 
   const [prefillTool, setPrefillTool] = useState<{
     toolId: string;
@@ -67,27 +69,83 @@ export const App: React.FC = () => {
   const localSnapRef = useRef<Document[] | null>(null);
   const activeDocRef = useRef<Document | null>(null);
   activeDocRef.current = activeDoc;
+  const lastOwnerRef = useRef<string>('guest');
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('logos_theme', theme);
   }, [theme]);
 
+  const applyAccountSettings = useCallback((u: CloudUser, us: CloudUserSettings) => {
+    saveUserLLM(
+      {
+        provider: us.llm_provider,
+        base_url: us.llm_base_url,
+        model: us.llm_model,
+        api_key_set: us.llm_api_key_set,
+        api_key_masked: us.llm_api_key_masked,
+        default_policy: us.default_policy,
+      },
+      u.id,
+    );
+    if (us.theme === 'dark' || us.theme === 'light') {
+      setTheme(us.theme);
+    }
+    const lw = Number(us.prefs?.left_width);
+    if (lw >= 200 && lw <= 480) {
+      setLeftWidth(lw);
+      localStorage.setItem('logos_left_w', String(Math.round(lw)));
+    }
+    const rw = Number(us.prefs?.right_width);
+    if (rw >= 280 && rw <= 620) {
+      setRightWidth(rw);
+      localStorage.setItem('logos_right_w', String(Math.round(rw)));
+    }
+    const sp = Number(us.prefs?.editor_split_pct);
+    if (sp >= 22 && sp <= 78) {
+      setSyncedSplitPct(sp);
+      localStorage.setItem('logos_editor_split', String(Math.round(sp)));
+    }
+  }, []);
+
+  const syncAccountPrefs = useCallback(
+    async (patch: { theme?: 'dark' | 'light'; prefs?: Record<string, any> }) => {
+      if (!cloudUser || !getAuthToken()) return;
+      try {
+        await api.updateUserSettings(patch);
+      } catch {
+        // ignore transient network errors during UI pref sync
+      }
+    },
+    [cloudUser],
+  );
+
   const refreshAccount = useCallback(async () => {
     if (!getAuthToken()) {
+      lastOwnerRef.current = 'guest';
+      setActiveAccountId('');
       setCloudUser(null);
       return null;
     }
     try {
       const u = await api.cloudMe();
+      lastOwnerRef.current = u.id;
+      setActiveAccountId(u.id);
       setCloudUser(u);
+      try {
+        const us = await api.getUserSettings();
+        applyAccountSettings(u, us);
+      } catch {
+        // ignore settings fetch error if offline
+      }
       return u;
     } catch {
+      lastOwnerRef.current = 'guest';
       setAuthToken('');
       setCloudUser(null);
       return null;
     }
-  }, []);
+  }, [applyAccountSettings]);
 
   const refreshBooks = useCallback(async (hasUser = !!cloudUser) => {
     const localBooks = await browserLocalStore.listBooks();
@@ -218,14 +276,17 @@ export const App: React.FC = () => {
     e.preventDefault();
     const startX = e.clientX;
     const startW = leftWidth;
+    let latestW = startW;
     const onMove = (mv: MouseEvent) => {
       const w = Math.min(480, Math.max(200, startW + (mv.clientX - startX)));
+      latestW = Math.round(w);
       setLeftWidth(w);
-      localStorage.setItem('logos_left_w', String(Math.round(w)));
+      localStorage.setItem('logos_left_w', String(latestW));
     };
     const onUp = () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      void syncAccountPrefs({ prefs: { left_width: latestW } });
     };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
@@ -235,14 +296,17 @@ export const App: React.FC = () => {
     e.preventDefault();
     const startX = e.clientX;
     const startW = rightWidth;
+    let latestW = startW;
     const onMove = (mv: MouseEvent) => {
       const w = Math.min(620, Math.max(280, startW - (mv.clientX - startX)));
+      latestW = Math.round(w);
       setRightWidth(w);
-      localStorage.setItem('logos_right_w', String(Math.round(w)));
+      localStorage.setItem('logos_right_w', String(latestW));
     };
     const onUp = () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      void syncAccountPrefs({ prefs: { right_width: latestW } });
     };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
@@ -703,7 +767,11 @@ export const App: React.FC = () => {
           </button>
           <button
             className="btn btn-icon"
-            onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+            onClick={() => {
+              const nextTheme = theme === 'dark' ? 'light' : 'dark';
+              setTheme(nextTheme);
+              void syncAccountPrefs({ theme: nextTheme });
+            }}
             title="切换深/浅主题"
           >
             {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
@@ -750,6 +818,8 @@ export const App: React.FC = () => {
               allDocs={docs}
               theme={theme}
               canRevealLocal={canRevealLocal}
+              syncedSplitPct={syncedSplitPct}
+              onSplitCommit={(pct) => void syncAccountPrefs({ prefs: { editor_split_pct: pct } })}
               onSave={handleSaveDoc}
               onDelete={handleDeleteDoc}
               onRevealDoc={(d) => void handleRevealDoc(d)}
@@ -762,6 +832,7 @@ export const App: React.FC = () => {
             />
           ) : (
             <ToolWorkbenchPane
+              ownerKey={cloudUser?.id || 'guest'}
               activeTab={toolTab}
               onTabChange={setToolTab}
               theme={theme}
@@ -791,6 +862,7 @@ export const App: React.FC = () => {
           style={{ width: rightWidth }}
         >
           <ChatAssistantPane
+            ownerKey={cloudUser?.id || 'guest'}
             docs={docs}
             docRefs={docRefs}
             onRemoveDocRef={(id) => setDocRefs((prev) => prev.filter((d) => d.id !== id))}
@@ -871,8 +943,12 @@ export const App: React.FC = () => {
 
       {showSettings && (
         <SettingsModal
+          cloudUser={cloudUser}
           onClose={() => setShowSettings(false)}
           onReconnected={() => void initialLoad()}
+          onSettingsSynced={(us) => {
+            if (cloudUser) applyAccountSettings(cloudUser, us);
+          }}
         />
       )}
 
@@ -881,10 +957,30 @@ export const App: React.FC = () => {
           user={cloudUser}
           onClose={() => setShowAuth(false)}
           onAuthenticated={(u) => {
+            const nextKey = u?.id || 'guest';
+            const switched = lastOwnerRef.current !== nextKey;
+            lastOwnerRef.current = nextKey;
+            setActiveAccountId(u?.id || '');
             setCloudUser(u);
-            void refreshBooks(!!u);
-            void refreshDocs('', !!u);
-            void refreshProposals();
+            if (switched && activeDocRef.current?.storage === 'cloud') {
+              setActiveDoc(null);
+            }
+            if (!u) {
+              setProposals([]);
+            } else {
+              void api
+                .getUserSettings()
+                .then((us) => applyAccountSettings(u, us))
+                .catch(() => {});
+              void refreshProposals();
+            }
+            void (async () => {
+              await refreshBooks(!!u);
+              const list = await refreshDocs('', !!u);
+              if ((!activeDocRef.current || (switched && activeDocRef.current.storage === 'cloud')) && list.length > 0) {
+                await selectDoc(list[0].id, list[0].storage || 'local');
+              }
+            })();
           }}
           onStorageChanged={(u) => {
             if (u) setCloudUser(u);

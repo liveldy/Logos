@@ -714,6 +714,8 @@ interface EditorProps {
   allDocs: DocSummary[];
   theme: 'dark' | 'light';
   canRevealLocal: boolean;
+  syncedSplitPct?: number;
+  onSplitCommit?: (pct: number) => void;
   onSave: (id: string, bookId: string, groupName: string, title: string, path: string, content: string, storage: 'local' | 'cloud') => Promise<void>;
   onDelete: (id: string, storage: 'local' | 'cloud') => Promise<void>;
   onRevealDoc: (doc: Document) => void;
@@ -728,6 +730,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   allDocs,
   theme,
   canRevealLocal,
+  syncedSplitPct,
+  onSplitCommit,
   onSave,
   onDelete,
   onRevealDoc,
@@ -749,6 +753,12 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   const [versions, setVersions] = useState<DocVersion[]>([]);
   const [splitPct, setSplitPct] = useState<number>(() => Number(localStorage.getItem('logos_editor_split') || 50));
   const splitRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (typeof syncedSplitPct === 'number' && syncedSplitPct >= 22 && syncedSplitPct <= 78) {
+      setSplitPct(syncedSplitPct);
+    }
+  }, [syncedSplitPct]);
 
   useEffect(() => {
     if (doc) {
@@ -828,16 +838,19 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     e.preventDefault();
     const box = splitRef.current;
     if (!box) return;
+    let latestPct = splitPct;
     const onMove = (mv: MouseEvent) => {
       const rect = box.getBoundingClientRect();
       if (rect.width <= 0) return;
       const pct = Math.min(78, Math.max(22, ((mv.clientX - rect.left) / rect.width) * 100));
+      latestPct = Math.round(pct);
       setSplitPct(pct);
-      localStorage.setItem('logos_editor_split', String(Math.round(pct)));
+      localStorage.setItem('logos_editor_split', String(latestPct));
     };
     const onUp = () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      onSplitCommit?.(latestPct);
     };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);

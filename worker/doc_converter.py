@@ -150,9 +150,8 @@ def _parse_page_range(page_range: str | None, total_pages: int, max_pages: int =
 
 def _analyze_figure_to_diagram(img_path: Path) -> dict[str, Any]:
     """
-    Analyze an extracted figure using PIL + RapidOCR to decide whether it depicts
-    a scientific/engineering diagram (block, sfg, circuit, mechanics, mermaid, mathplot)
-    and synthesize draft DSL compatible with Logos's diagram_render engine (#17).
+    Analyze an extracted figure via the shared OpenCV + RapidOCR image-to-diagram engine
+    to decide whether it depicts a scientific/engineering diagram and synthesize draft DSL.
     """
     info: dict[str, Any] = {
         "ocr_text": "",
@@ -162,129 +161,21 @@ def _analyze_figure_to_diagram(img_path: Path) -> dict[str, Any]:
     }
     try:
         from PIL import Image
-        import numpy as np
+        from image_diagram import convert_image_to_diagram
 
         with Image.open(img_path) as im:
-            rgb = im.convert("RGB")
-            w, h = rgb.size
+            w, h = im.size
             if w < 70 or h < 70:
                 return info
-            arr = np.asarray(rgb)
-            # Check background uniformity (diagrams usually have clean uniform canvas > 55%)
-            lum = arr.mean(axis=2)
-            bright_frac = float((lum > 228).mean())
-            dark_frac = float((lum < 45).mean())
-            is_canvas = max(bright_frac, dark_frac) >= 0.52
-            if not is_canvas:
-                return info
-    except Exception:
-        return info
 
-    boxes: list[tuple[float, float, str]] = []
-    try:
-        ocr = _get_rapid_ocr()
-        result, _ = ocr(str(img_path))
-        for item in result or []:
-            if len(item) >= 2 and isinstance(item[0], (list, tuple)):
-                pts = item[0]
-                cx = sum(p[0] for p in pts) / max(1, len(pts))
-                cy = sum(p[1] for p in pts) / max(1, len(pts))
-                txt = str(item[1]).strip()
-                if txt:
-                    boxes.append((float(cx), float(cy), txt))
+        conv = convert_image_to_diagram(img_path, target_engine="auto")
+        info["ocr_text"] = conv.get("ocr_text", "")
+        info["is_diagram"] = bool(conv.get("is_diagram"))
+        if info["is_diagram"] and conv.get("code"):
+            info["suggested_engine"] = str(conv.get("engine", ""))
+            info["draft_dsl"] = str(conv.get("code", ""))
     except Exception:
         pass
-
-    info["ocr_text"] = " ".join(b[2] for b in boxes)
-    if len(boxes) == 0:
-        return info
-
-    joined = info["ocr_text"]
-    low = joined.lower()
-
-    # Classify diagram type from recognized tokens + layout
-    has_sfg_or_ctrl = bool(re.search(r"([RXYCU]\(s\)|[GH]_\d|G\d|H\d|PID|控制器|传递函数|负反馈|反馈|执行机构|被控对象)", joined))
-    has_circuit = bool(re.search(r"(\b[RLC]\d?\b|Ω|μF|mH|kΩ|V_in|V_out|Vin|Vout|V_s|GND|运放|电压|电流)", joined))
-    has_mech = bool(re.search(r"(F\(t\)|y\(t\)|x\(t\)|阻尼|弹簧|质量块|\bm\b.*\bk\b|\bf\b.*\bk\b)", joined))
-    has_math_axes = bool(re.search(r"(y\s*=|f\(x\)|sin|cos|exp)", low)) and len([b for b in boxes if re.match(r"^-?\d+(\.\d+)?$", b[2])]) >= 3
-
-    if has_sfg_or_ctrl and len(boxes) >= 2:
-        info["is_diagram"] = True
-        if "->" in joined or len(boxes) <= 8:
-            # Sort left-to-right to produce a clean control block / flowchart representation
-            boxes_sorted = sorted(boxes, key=lambda it: (round(it[1] / 60), it[0]))
-            lines = ["flowchart LR"]
-            prev_id = ""
-            for idx, (_, _, label) in enumerate(boxes_sorted[:10]):
-                nid = f"N{idx+1}"
-                clean_lbl = label.replace('"', "'")
-                lines.append(f'    {nid}["{clean_lbl}"]')
-                if prev_id:
-                    lines.append(f"    {prev_id} --> {nid}")
-                prev_id = nid
-            info["suggested_engine"] = "mermaid"
-            info["draft_dsl"] = "\n".join(lines)
-            return info
-
-    if has_math_axes:
-        info["is_diagram"] = True
-        fn_match = re.search(r"(?:y|f\(x\))\s*=\s*([^\n,;]+)", joined, re.I)
-        fn = fn_match.group(1).strip() if fn_match else "sin(x)"
-        import json as _json
-        info["suggested_engine"] = "mathplot"
-        info["draft_dsl"] = _json.dumps(
-            {"title": f"y = {fn}", "xDomain": [-6, 6], "yDomain": [-4, 4], "data": [{"fn": fn}]},
-            ensure_ascii=False,
-        )
-        return info
-
-    if has_circuit and len(boxes) >= 2:
-        info["is_diagram"] = True
-        labels = [b[2] for b in sorted(boxes, key=lambda it: it[0])[:6]]
-        lines = [
-            f"title: 提取电路示意图 ({' / '.join(labels[:3])})",
-            f"ac_source (60,120) : {labels[0] if len(labels) > 0 else 'V_s'}",
-            "wire (60,105) -> (60,60)",
-            f"resistor (60,60) -> (160,60) : {labels[1] if len(labels) > 1 else 'R'}",
-            f"capacitor (160,60) -> (260,60) : {labels[2] if len(labels) > 2 else 'C'}",
-            "wire (260,60) -> (260,180)",
-            "wire (60,135) -> (60,180)",
-            "wire (60,180) -> (260,180)",
-            "earth (160,180)",
-        ]
-        info["suggested_engine"] = "circuit"
-        info["draft_dsl"] = "\n".join(lines)
-        return info
-
-    if has_mech and len(boxes) >= 2:
-        info["is_diagram"] = True
-        lines = [
-            "title: 提取力学结构示意图",
-            "ceiling (80,40) -> (240,40)",
-            "spring (160,40) -> (160,115) : k",
-            "mass (160,138) 84 44 : m",
-            "damper (160,160) -> (160,248) : f",
-            "ground (80,248) -> (240,248)",
-        ]
-        info["suggested_engine"] = "mechanics"
-        info["draft_dsl"] = "\n".join(lines)
-        return info
-
-    # Generic clean multi-node diagram -> Mermaid flowchart
-    if 2 <= len(boxes) <= 10 and all(len(b[2]) <= 24 for b in boxes):
-        boxes_sorted = sorted(boxes, key=lambda it: (round(it[1] / 60), it[0]))
-        lines = ["flowchart TD"]
-        prev_id = ""
-        for idx, (_, _, label) in enumerate(boxes_sorted):
-            nid = f"B{idx+1}"
-            clean_lbl = label.replace('"', "'")
-            lines.append(f'    {nid}["{clean_lbl}"]')
-            if prev_id:
-                lines.append(f"    {prev_id} --> {nid}")
-            prev_id = nid
-        info["is_diagram"] = True
-        info["suggested_engine"] = "mermaid"
-        info["draft_dsl"] = "\n".join(lines)
     return info
 
 

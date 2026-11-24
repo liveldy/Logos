@@ -123,10 +123,41 @@ def test_pdf_page_range_and_figure_extraction():
         print("[PASS] PDF page_range 2-3 & figure extraction:", len(res["extracted_figures"]), "figures")
 
 
+def test_image_to_diagram():
+    from image_diagram import convert_image_to_diagram
+
+    with tempfile.TemporaryDirectory() as td:
+        img_path = Path(td) / "ctrl_block.png"
+        im = Image.new("RGB", (520, 220), (255, 255, 255))
+        draw = ImageDraw.Draw(im)
+        draw.text((20, 90), "R(s)", fill=(10, 10, 10))
+        draw.ellipse([85, 82, 118, 115], outline=(10, 10, 10), width=2)
+        draw.rectangle([165, 70, 275, 130], outline=(10, 10, 10), width=2)
+        draw.text((195, 92), "G_1", fill=(10, 10, 10))
+        draw.rectangle([320, 70, 425, 130], outline=(10, 10, 10), width=2)
+        draw.text((345, 92), "G_2", fill=(10, 10, 10))
+        draw.text((460, 90), "Y(s)", fill=(10, 10, 10))
+        draw.line([55, 98, 85, 98], fill=(10, 10, 10), width=2)
+        draw.line([118, 98, 165, 98], fill=(10, 10, 10), width=2)
+        draw.line([275, 98, 320, 98], fill=(10, 10, 10), width=2)
+        draw.line([425, 98, 455, 98], fill=(10, 10, 10), width=2)
+        im.save(str(img_path))
+
+        res_auto = convert_image_to_diagram(img_path, target_engine="auto")
+        assert res_auto["engine"] in ("block", "sfg", "mermaid"), res_auto
+        assert res_auto["shape_summary"]["rect_count"] >= 2, res_auto["shape_summary"]
+        assert "->" in res_auto["code"]
+
+        res_sfg = convert_image_to_diagram(img_path, target_engine="sfg", hints="梅森信号流图")
+        assert res_sfg["engine"] == "sfg" and "nodes:" in res_sfg["code"], res_sfg
+        print("[PASS] Image -> Diagram DSL:", res_auto["engine"], "rects=", res_auto["shape_summary"]["rect_count"])
+
+
 if __name__ == "__main__":
     test_omml_to_latex()
     test_docx_with_omml()
     test_diagrams()
     test_rapid_ocr_image()
     test_pdf_page_range_and_figure_extraction()
+    test_image_to_diagram()
     print("ALL WORKER TESTS PASSED")

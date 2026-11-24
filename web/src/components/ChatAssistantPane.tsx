@@ -34,6 +34,7 @@ interface PendingAttachment {
 }
 
 interface Props {
+  ownerKey?: string;
   docs: DocSummary[];
   docRefs: DocSummary[];
   onRemoveDocRef: (id: string) => void;
@@ -52,6 +53,7 @@ interface Props {
 }
 
 export const ChatAssistantPane: React.FC<Props> = ({
+  ownerKey = 'guest',
   docs,
   docRefs,
   onRemoveDocRef,
@@ -93,20 +95,30 @@ export const ChatAssistantPane: React.FC<Props> = ({
   const attachments = attachmentsBySess[sessKey] || [];
 
   useEffect(() => {
+    let cancelled = false;
+    setSessions([]);
+    setActiveSession(null);
+    setMessages([]);
+    setAttachmentsBySess({});
+    setRenaming(false);
     (async () => {
       try {
         const list = await api.listSessions();
+        if (cancelled) return;
         setSessions(list);
         if (list.length > 0) {
           setActiveSession(list[0]);
           const msgs = await api.getMessages(list[0].id);
-          setMessages(msgs);
+          if (!cancelled) setMessages(msgs);
         }
       } catch {
         // ignore until connected
       }
     })();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [ownerKey]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });

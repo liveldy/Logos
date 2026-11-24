@@ -3,6 +3,7 @@ import {
   ChatMessage,
   ChatSession,
   CloudUser,
+  CloudUserSettings,
   CloudStorageOverview,
   DocSummary,
   Document,
@@ -55,8 +56,18 @@ const STORAGE_USER_LLM_KEY = 'logos_user_llm_cfg';
 const STORAGE_CLIENT_ID_KEY = 'logos_client_id_v1';
 const CACHE_DOCS_KEY = 'logos_offline_docs_v1';
 
+let activeAccountId = '';
+
+export function setActiveAccountId(uid: string) {
+  activeAccountId = (uid || '').trim();
+}
+
+export function getActiveAccountId(): string {
+  return activeAccountId;
+}
+
 export const UNIFIED_SERVER_URL = 'https://logos.lmliheng.work';
-export const CLIENT_APP_VERSION = '1.1.0';
+export const CLIENT_APP_VERSION = '1.2.0';
 
 export function getClientId(): string {
   let cid = localStorage.getItem(STORAGE_CLIENT_ID_KEY) || '';
@@ -89,27 +100,58 @@ export function getAuthToken(): string {
 
 export function setAuthToken(tok: string) {
   if (tok) localStorage.setItem(STORAGE_TOKEN_KEY, tok);
-  else localStorage.removeItem(STORAGE_TOKEN_KEY);
+  else {
+    localStorage.removeItem(STORAGE_TOKEN_KEY);
+    setActiveAccountId('');
+  }
 }
 
 export interface LocalLLMConfig {
   provider?: string;
   base_url?: string;
   api_key?: string;
+  api_key_set?: boolean;
+  api_key_masked?: string;
   model?: string;
+  default_policy?: string;
 }
 
-export function getSavedUserLLM(): LocalLLMConfig | null {
+function scopedLLMStorageKey(uid = activeAccountId): string {
+  return uid ? `${STORAGE_USER_LLM_KEY}_u_${uid}` : `${STORAGE_USER_LLM_KEY}_guest`;
+}
+
+export function getLegacyGuestLLM(): LocalLLMConfig | null {
   try {
-    const raw = localStorage.getItem(STORAGE_USER_LLM_KEY);
+    const raw = localStorage.getItem(`${STORAGE_USER_LLM_KEY}_guest`) || localStorage.getItem(STORAGE_USER_LLM_KEY);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
 }
 
-export function saveUserLLM(cfg: LocalLLMConfig) {
-  localStorage.setItem(STORAGE_USER_LLM_KEY, JSON.stringify(cfg));
+export function getSavedUserLLM(uid = activeAccountId): LocalLLMConfig | null {
+  try {
+    const key = scopedLLMStorageKey(uid);
+    const raw = localStorage.getItem(key);
+    if (raw) return JSON.parse(raw);
+    if (!uid) {
+      const legacy = localStorage.getItem(STORAGE_USER_LLM_KEY);
+      return legacy ? JSON.parse(legacy) : null;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveUserLLM(cfg: LocalLLMConfig, uid = activeAccountId) {
+  const key = scopedLLMStorageKey(uid);
+  // Do not persist plaintext secret API keys for cloud-synced accounts in shared browser storage
+  const toStore = uid ? { ...cfg, api_key: undefined } : cfg;
+  localStorage.setItem(key, JSON.stringify(toStore));
+  if (!uid) {
+    localStorage.setItem(STORAGE_USER_LLM_KEY, JSON.stringify(cfg));
+  }
 }
 
 export function resolveArtifactUrl(relOrAbs: string, base = getDefaultServerUrl()): string {
@@ -216,6 +258,7 @@ export const api = {
       body: JSON.stringify(payload),
     });
     setAuthToken(res.token);
+    setActiveAccountId(res.user?.id || '');
     return res;
   },
   async loginCloud(account: string, password: string): Promise<{ token: string; user: CloudUser }> {
@@ -224,11 +267,33 @@ export const api = {
       body: JSON.stringify({ account, password }),
     });
     setAuthToken(res.token);
+    setActiveAccountId(res.user?.id || '');
     return res;
   },
   async cloudMe(): Promise<CloudUser> {
     const res = await req<{ user: CloudUser }>('/api/auth/me');
+    setActiveAccountId(res.user?.id || '');
     return res.user;
+  },
+  async getUserSettings(): Promise<CloudUserSettings> {
+    const res = await req<{ settings: CloudUserSettings }>('/api/auth/settings');
+    return res.settings;
+  },
+  async updateUserSettings(payload: {
+    llm_provider?: string;
+    llm_base_url?: string;
+    llm_api_key?: string;
+    clear_api_key?: boolean;
+    llm_model?: string;
+    temperature?: number;
+    default_policy?: string;
+    theme?: 'dark' | 'light';
+    prefs?: Record<string, any>;
+  }): Promise<{ settings: CloudUserSettings; config: SystemConfig }> {
+    return req('/api/auth/settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
   },
   async getCloudStorage(): Promise<CloudStorageOverview> {
     const res = await req<{ storage: CloudStorageOverview }>('/api/auth/storage');
@@ -316,14 +381,15 @@ export const api = {
     });
   },
   async listCloudDocs(q = ''): Promise<DocSummary[]> {
+    const cacheKey = `${CACHE_DOCS_KEY}_cloud_${activeAccountId || 'anon'}`;
     try {
       const qs = q ? `?q=${encodeURIComponent(q)}` : '';
       const res = await req<{ docs: DocSummary[] }>(`/api/kb/docs${qs}`);
-      if (!q) localStorage.setItem(CACHE_DOCS_KEY + '_cloud', JSON.stringify(res.docs));
+      if (!q && activeAccountId) localStorage.setItem(cacheKey, JSON.stringify(res.docs));
       return res.docs.map((d) => ({ ...d, storage: 'cloud' as const }));
     } catch (e) {
-      if (!q) {
-        const cached = localStorage.getItem(CACHE_DOCS_KEY + '_cloud');
+      if (!q && activeAccountId) {
+        const cached = localStorage.getItem(cacheKey);
         if (cached) return JSON.parse(cached);
       }
       throw e;
@@ -378,7 +444,9 @@ export const api = {
   // Unified Tools
   async executeTool(toolId: string, params: Record<string, any>, caller: 'user' | 'assistant' = 'user'): Promise<ToolResult> {
     const userLLM = getSavedUserLLM();
-    const bodyParams = toolId === 'quiz_engine' && userLLM?.api_key && !params.llm ? { ...params, llm: userLLM } : params;
+    const needsLLM = toolId === 'quiz_engine' || toolId === 'image_to_diagram' || (toolId === 'diagram_render' && (params.mode === 'from_image' || params.file_path || params.image_path));
+    const hasCustomLLM = userLLM && (userLLM.api_key || userLLM.base_url || userLLM.model);
+    const bodyParams = needsLLM && hasCustomLLM && !params.llm ? { ...params, llm: userLLM } : params;
     const res = await req<{ result: ToolResult }>(`/api/tools/${encodeURIComponent(toolId)}/execute`, {
       method: 'POST',
       headers: { 'X-Caller': caller },
@@ -442,7 +510,9 @@ export const api = {
     const base = getDefaultServerUrl();
     const tok = getAuthToken();
     const userLLM = getSavedUserLLM();
-    const body = userLLM?.api_key ? { ...payload, llm: userLLM } : payload;
+    const body = userLLM && (userLLM.api_key || userLLM.base_url || userLLM.model)
+      ? { ...payload, llm: userLLM, default_policy: userLLM.default_policy }
+      : payload;
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       'X-Client-ID': getClientId(),

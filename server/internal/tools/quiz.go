@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"logos-server/internal/auth"
 	"logos-server/internal/config"
 )
 
@@ -140,6 +141,17 @@ func (t *QuizTool) Execute(ctx context.Context, caller string, raw json.RawMessa
 
 	// Grade all questions
 	snap := t.cfg.Snapshot()
+	if ctxLLM, ok := auth.ResolvedLLMFromContext(ctx); ok {
+		if ctxLLM.BaseURL != "" {
+			snap.LLMBaseURL = ctxLLM.BaseURL
+		}
+		if ctxLLM.APIKey != "" {
+			snap.LLMAPIKey = ctxLLM.APIKey
+		}
+		if ctxLLM.Model != "" {
+			snap.LLMModel = ctxLLM.Model
+		}
+	}
 	if p.LLM != nil {
 		if u := strings.TrimRight(strings.TrimSpace(p.LLM.BaseURL), "/"); u != "" {
 			snap.LLMBaseURL = u

@@ -98,7 +98,7 @@ func NewServer(
 	}
 }
 
-const CurrentAppVersion = "1.1.0"
+const CurrentAppVersion = "1.2.0"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -111,6 +111,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/auth/register", s.handleRegister)
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
 	mux.HandleFunc("GET /api/auth/me", s.handleMe)
+	mux.HandleFunc("GET /api/auth/settings", s.handleGetUserSettings)
+	mux.HandleFunc("PUT /api/auth/settings", s.handleUpdateUserSettings)
 	mux.HandleFunc("GET /api/auth/storage", s.handleGetStorage)
 	mux.HandleFunc("POST /api/auth/storage/mkdir", s.handleStorageMkdir)
 	mux.HandleFunc("POST /api/auth/storage/upload", s.handleStorageUpload)
@@ -646,24 +648,88 @@ func (s *Server) handleRevealPath(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "revealed_path": target})
 }
 
+func (s *Server) handleGetUserSettings(w http.ResponseWriter, r *http.Request) {
+	uid := auth.UserIDFromContext(r.Context())
+	if uid == "" || strings.HasPrefix(uid, "client_") {
+		writeErr(w, 401, auth.ErrUnauthorized.Error())
+		return
+	}
+	us, err := s.authSvc.GetUserSettings(uid)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "settings": us})
+}
+
+func (s *Server) handleUpdateUserSettings(w http.ResponseWriter, r *http.Request) {
+	uid := auth.UserIDFromContext(r.Context())
+	if uid == "" || strings.HasPrefix(uid, "client_") {
+		writeErr(w, 401, auth.ErrUnauthorized.Error())
+		return
+	}
+	var in auth.UserSettingsUpdate
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	us, err := s.authSvc.UpdateUserSettings(uid, in)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "settings": us, "config": s.authSvc.GetEffectivePublicConfig(uid)})
+}
+
 func (s *Server) handleGetConfig(w http.ResponseWriter, r *http.Request) {
+	uid := auth.UserIDFromContext(r.Context())
+	if uid != "" && !strings.HasPrefix(uid, "client_") {
+		writeJSON(w, 200, map[string]any{"ok": true, "config": s.authSvc.GetEffectivePublicConfig(uid)})
+		return
+	}
 	writeJSON(w, 200, map[string]any{"ok": true, "config": s.cfg.Public()})
 }
 
 func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
+	uid := auth.UserIDFromContext(r.Context())
 	if s.cfg.Snapshot().CloudMode {
-		// Multi-tenant cloud instances do not allow anonymous overwriting global server API keys;
-		// per-user LLM overrides are saved locally on the client and sent in each request.
-		writeJSON(w, 200, map[string]any{"ok": true, "config": s.cfg.Public()})
+		// Multi-tenant cloud instances save per-account settings in encrypted SQLite user_settings.
+		if uid == "" || strings.HasPrefix(uid, "client_") {
+			writeJSON(w, 200, map[string]any{"ok": true, "config": s.cfg.Public()})
+			return
+		}
+		var in auth.UserSettingsUpdate
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			writeErr(w, 400, err.Error())
+			return
+		}
+		if _, err := s.authSvc.UpdateUserSettings(uid, in); err != nil {
+			writeErr(w, 400, err.Error())
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "config": s.authSvc.GetEffectivePublicConfig(uid)})
+		return
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		writeErr(w, 400, err.Error())
 		return
 	}
 	var payload config.UpdatePayload
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+	if err := json.Unmarshal(raw, &payload); err != nil {
 		writeErr(w, 400, err.Error())
 		return
 	}
 	if err := s.cfg.Update(payload); err != nil {
 		writeErr(w, 500, err.Error())
+		return
+	}
+	if uid != "" && !strings.HasPrefix(uid, "client_") {
+		var in auth.UserSettingsUpdate
+		if json.Unmarshal(raw, &in) == nil {
+			_, _ = s.authSvc.UpdateUserSettings(uid, in)
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "config": s.authSvc.GetEffectivePublicConfig(uid)})
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "config": s.cfg.Public()})
@@ -847,7 +913,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 书籍分组、排序拖拽与书库 PDF 封面/目录导出\n2. 文档转换指定页码区间并与科学绘图联动\n3. 测验工具支持知识库导入、AI 评价及同目录结果保存\n4. 对话中断与文档编辑自动回退、模型列表与能力标注、移动端全面适配",
+		"changelog":           "1. 科学绘图新增「导入图片转绘图编码」模式，并向 AI 助手开放 image_to_diagram 工具接口\n2. 用户 AI 模型配置（API Key 加密托管）、审批策略与界面偏好全量随账号跨端同步，账号切换自动隔离刷新会话与历史\n3. 优化文档转换器图文结构重建、编辑器顶栏自适应及云端存储配额可视化管理",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",
@@ -899,14 +965,16 @@ func (s *Server) handleFetchModels(w http.ResponseWriter, r *http.Request) {
 		APIKey  string `json:"api_key"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
-	snap := s.cfg.Snapshot()
+	regUID := auth.UserIDFromContext(r.Context())
+	saved := s.authSvc.ResolveEffectiveLLM(regUID, "", "", "", "")
+
 	baseURL := strings.TrimRight(strings.TrimSpace(body.BaseURL), "/")
 	if baseURL == "" {
-		baseURL = strings.TrimRight(snap.LLMBaseURL, "/")
+		baseURL = saved.BaseURL
 	}
 	apiKey := strings.TrimSpace(body.APIKey)
-	if apiKey == "" || strings.Contains(apiKey, "****") {
-		apiKey = snap.LLMAPIKey
+	if strings.Contains(apiKey, "****") || (apiKey == "" && (strings.TrimSpace(body.BaseURL) == "" || strings.EqualFold(baseURL, saved.BaseURL))) {
+		apiKey = saved.APIKey
 	}
 	if baseURL == "" {
 		writeErr(w, 400, "请先填写模型 Base URL")
@@ -1487,6 +1555,7 @@ func (s *Server) handleToolsHistory(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleToolExecute(w http.ResponseWriter, r *http.Request) {
+	regUID := auth.UserIDFromContext(r.Context())
 	r, _ = s.withWorkspaceOwner(r)
 	toolID := r.PathValue("toolId")
 	raw, err := io.ReadAll(io.LimitReader(r.Body, 25<<20))
@@ -1498,8 +1567,27 @@ func (s *Server) handleToolExecute(w http.ResponseWriter, r *http.Request) {
 	if caller == "" {
 		caller = "user"
 	}
+	var reqLLM struct {
+		LLM *struct {
+			Provider string `json:"provider"`
+			BaseURL  string `json:"base_url"`
+			APIKey   string `json:"api_key"`
+			Model    string `json:"model"`
+		} `json:"llm"`
+	}
+	_ = json.Unmarshal(raw, &reqLLM)
+	var ovP, ovB, ovK, ovM string
+	if reqLLM.LLM != nil {
+		ovP = reqLLM.LLM.Provider
+		ovB = reqLLM.LLM.BaseURL
+		ovK = reqLLM.LLM.APIKey
+		ovM = reqLLM.LLM.Model
+	}
+	effLLM := s.authSvc.ResolveEffectiveLLM(regUID, ovP, ovB, ovK, ovM)
+	execCtx := auth.WithResolvedLLM(r.Context(), effLLM)
+
 	runJSONWithKeepalive(w, r, func() (map[string]any, error) {
-		res, execErr := s.registry.Execute(r.Context(), caller, "", toolID, json.RawMessage(raw))
+		res, execErr := s.registry.Execute(execCtx, caller, "", toolID, json.RawMessage(raw))
 		if execErr != nil {
 			return map[string]any{"ok": false, "error": execErr.Error(), "result": res}, execErr
 		}
@@ -1566,12 +1654,16 @@ func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
+	regUID := auth.UserIDFromContext(r.Context())
 	_, uid := s.withWorkspaceOwner(r)
 	var body struct {
 		Title  string `json:"title"`
 		Policy string `json:"policy"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
+	if strings.TrimSpace(body.Policy) == "" && regUID != "" && !strings.HasPrefix(regUID, "client_") {
+		body.Policy = s.authSvc.ResolveEffectiveLLM(regUID, "", "", "", "").DefaultPolicy
+	}
 	sess, err := s.assistant.CreateSessionFor(uid, body.Title, body.Policy)
 	if err != nil {
 		writeErr(w, 500, err.Error())
@@ -1651,11 +1743,38 @@ func (s *Server) handleChatAbort(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
+	regUID := auth.UserIDFromContext(r.Context())
 	r, _ = s.withWorkspaceOwner(r)
 	var req ai.ChatRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeErr(w, 400, err.Error())
 		return
+	}
+	var ovB, ovK, ovM string
+	if req.LLM != nil {
+		ovB = req.LLM.BaseURL
+		ovK = req.LLM.APIKey
+		ovM = req.LLM.Model
+	}
+	eff := s.authSvc.ResolveEffectiveLLM(regUID, "", ovB, ovK, ovM)
+	if req.DefaultPolicy == "" {
+		req.DefaultPolicy = eff.DefaultPolicy
+	}
+	if req.LLM == nil {
+		req.LLM = &ai.LLMOverride{}
+	}
+	if req.LLM.BaseURL == "" {
+		req.LLM.BaseURL = eff.BaseURL
+	}
+	if req.LLM.APIKey == "" || strings.Contains(req.LLM.APIKey, "****") {
+		req.LLM.APIKey = eff.APIKey
+	}
+	if req.LLM.Model == "" {
+		req.LLM.Model = eff.Model
+	}
+	if req.LLM.Temperature == nil && eff.Temperature > 0 {
+		tVal := eff.Temperature
+		req.LLM.Temperature = &tVal
 	}
 	flusher, ok := w.(http.Flusher)
 	if !ok {

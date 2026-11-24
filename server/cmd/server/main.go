@@ -87,10 +87,13 @@ func main() {
 	reg := tools.NewRegistry(store)
 	snap := cfg.Snapshot()
 	diagTool := tools.NewDiagramTool(cfg, pyWorker)
+	imgDiagTool := tools.NewImageToDiagramTool(cfg, pyWorker, diagTool)
+	diagTool.SetImageConverter(imgDiagTool)
 	pdfExporter := tools.NewPDFExporter(cfg, diagTool, pyWorker)
 	reg.Register(tools.NewDocConverterTool(cfg, pyWorker, pdfExporter, diagTool), snap.MaxConcurrentOCR)
 	reg.Register(tools.NewMetaSearchTool(cfg), snap.MaxConcurrentSearch)
 	reg.Register(diagTool, snap.MaxConcurrentOCR)
+	reg.Register(imgDiagTool, snap.MaxConcurrentOCR)
 	reg.Register(tools.NewQuizTool(cfg), snap.MaxConcurrentAI)
 
 	asst := ai.NewAssistant(cfg, store, kbMgr, reg)

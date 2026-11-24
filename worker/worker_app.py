@@ -14,6 +14,7 @@ from pathlib import Path
 
 from diagram_worker import render_mathplot_py, render_schemdraw
 from doc_converter import convert_document
+from image_diagram import convert_image_to_diagram
 
 
 class WorkerHandler(BaseHTTPRequestHandler):
@@ -87,6 +88,14 @@ class WorkerHandler(BaseHTTPRequestHandler):
                 else:
                     raise ValueError(f"Unsupported python diagram engine: {engine}")
                 self._send_json(200, {"ok": True, "svg": svg, "engine": engine})
+                return
+
+            if self.path == "/image_to_diagram":
+                file_path = str(data.get("file_path", "") or "")
+                target_engine = str(data.get("target_engine", "auto") or "auto")
+                hints = str(data.get("hints", "") or "")
+                res = convert_image_to_diagram(file_path, target_engine=target_engine, hints=hints)
+                self._send_json(200, {"ok": True, **res})
                 return
 
             self._send_json(404, {"error": "unknown endpoint"})

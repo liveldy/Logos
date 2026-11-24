@@ -195,6 +195,24 @@ export interface SystemConfig {
   max_concurrent_ocr: number;
   max_concurrent_search: number;
   max_concurrent_ai: number;
+  cloud_mode?: boolean;
+  user_synced?: boolean;
+  theme?: 'dark' | 'light';
+  prefs?: Record<string, any>;
+}
+
+export interface CloudUserSettings {
+  user_id: string;
+  llm_provider: string;
+  llm_base_url: string;
+  llm_api_key_set: boolean;
+  llm_api_key_masked: string;
+  llm_model: string;
+  temperature: number;
+  default_policy: string;
+  theme: 'dark' | 'light' | '';
+  prefs?: Record<string, any>;
+  updated_at?: string;
 }
 
 export interface SystemStatus {

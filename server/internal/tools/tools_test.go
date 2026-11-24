@@ -2,7 +2,10 @@ package tools
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -117,5 +120,101 @@ func TestDiagramEnginesAndUnifiedRegistry(t *testing.T) {
 	}
 	if evalStr, ok := qRes.Data["overall_evaluation"].(string); !ok || strings.TrimSpace(evalStr) == "" {
 		t.Fatalf("expected non-empty overall_evaluation in quiz grade result")
+	}
+}
+
+func TestImageToDiagramAndSanitization(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("LOGOS_DATA_DIR", tmpDir)
+
+	cfg, err := config.Load(tmpDir)
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	store, err := db.Open(tmpDir)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer store.Close()
+
+	mockWorker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/health":
+			w.WriteHeader(200)
+			_, _ = w.Write([]byte(`{"status":"ok"}`))
+		case "/image_to_diagram":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"ok": true,
+				"engine": "sfg",
+				"code": "title: 控制流图\nnodes: R(s), x1, Y(s)\nR(s) -> x1: G_1\nx1 -> Y(s): G_2\nY(s) -> x1: -H_1 | bottom",
+				"title": "控制流图",
+				"ocr_text": "R(s) G_1 G_2 -H_1 Y(s)",
+				"ocr_boxes": [{"text":"R(s)","cx":20,"cy":90}],
+				"shape_summary": {"width":320,"height":180,"rect_count":0,"circle_count":3},
+				"confidence": 0.86
+			}`))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer mockWorker.Close()
+
+	reg := NewRegistry(store)
+	pyWorker := NewPyWorker(cfg)
+	pyWorker.baseURL = mockWorker.URL
+
+	diag := NewDiagramTool(cfg, pyWorker)
+	imgDiag := NewImageToDiagramTool(cfg, pyWorker, diag)
+	diag.SetImageConverter(imgDiag)
+	reg.Register(diag, 4)
+	reg.Register(imgDiag, 4)
+
+	// 1x1 PNG base64
+	pngB64 := base64.StdEncoding.EncodeToString([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"))
+	rawParams, _ := json.Marshal(map[string]any{
+		"file_base64":   pngB64,
+		"filename":      "test.png",
+		"target_engine": "auto",
+		"use_llm":       false,
+		"llm": map[string]any{
+			"api_key": "sk-testsecretkey123456",
+		},
+	})
+
+	res, err := reg.Execute(context.Background(), "assistant", "s_img", "image_to_diagram", rawParams)
+	if err != nil {
+		t.Fatalf("image_to_diagram execute failed: %v", err)
+	}
+	if !res.OK || res.Data["engine"] != "sfg" || !strings.Contains(res.MarkdownSnippet, "```sfg") {
+		t.Fatalf("unexpected image_to_diagram result: %+v", res)
+	}
+	if len(res.Artifacts) == 0 || !strings.Contains(res.Artifacts[0].Content, "<svg") {
+		t.Fatalf("expected rendered SVG artifact from image_to_diagram")
+	}
+
+	// Verify diagram_render accepts from_image mode too
+	viaDiagRaw, _ := json.Marshal(map[string]any{
+		"mode":        "from_image",
+		"file_base64": pngB64,
+		"filename":    "test2.png",
+		"use_llm":     false,
+	})
+	res2, err := reg.Execute(context.Background(), "user", "", "diagram_render", viaDiagRaw)
+	if err != nil || !res2.OK || res2.Data["engine"] != "sfg" {
+		t.Fatalf("diagram_render from_image delegation failed: %v %+v", err, res2)
+	}
+
+	// Ensure recorded execution input redacted API key
+	hist, err := reg.History(10)
+	if err != nil || len(hist) != 2 {
+		t.Fatalf("expected 2 history items, got %d err=%v", len(hist), err)
+	}
+	for _, h := range hist {
+		if llm, ok := h.Input["llm"].(map[string]any); ok {
+			if ak, _ := llm["api_key"].(string); strings.Contains(ak, "secretkey") {
+				t.Fatalf("api_key was not redacted in tool_executions: %v", ak)
+			}
+		}
 	}
 }

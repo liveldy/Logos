@@ -1,0 +1,340 @@
+package auth
+
+import (
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"strings"
+	"time"
+
+	"logos-server/internal/config"
+)
+
+const resolvedLLMKey ctxKey = "logos_resolved_llm"
+
+func WithResolvedLLM(ctx context.Context, llm ResolvedLLM) context.Context {
+	return context.WithValue(ctx, resolvedLLMKey, llm)
+}
+
+func ResolvedLLMFromContext(ctx context.Context) (ResolvedLLM, bool) {
+	if ctx == nil {
+		return ResolvedLLM{}, false
+	}
+	v, ok := ctx.Value(resolvedLLMKey).(ResolvedLLM)
+	return v, ok
+}
+
+type UserSettings struct {
+	UserID          string         `json:"user_id"`
+	LLMProvider     string         `json:"llm_provider"`
+	LLMBaseURL      string         `json:"llm_base_url"`
+	LLMAPIKeySet    bool           `json:"llm_api_key_set"`
+	LLMAPIKeyMasked string         `json:"llm_api_key_masked"`
+	LLMModel        string         `json:"llm_model"`
+	Temperature     float64        `json:"temperature"`
+	DefaultPolicy   string         `json:"default_policy"`
+	Theme           string         `json:"theme"`
+	Prefs           map[string]any `json:"prefs,omitempty"`
+	UpdatedAt       string         `json:"updated_at,omitempty"`
+}
+
+type UserSettingsUpdate struct {
+	LLMProvider   *string        `json:"llm_provider"`
+	LLMBaseURL    *string        `json:"llm_base_url"`
+	LLMAPIKey     *string        `json:"llm_api_key"`
+	ClearAPIKey   bool           `json:"clear_api_key"`
+	LLMModel      *string        `json:"llm_model"`
+	Temperature   *float64       `json:"temperature"`
+	DefaultPolicy *string        `json:"default_policy"`
+	Theme         *string        `json:"theme"`
+	Prefs         map[string]any `json:"prefs"`
+}
+
+type ResolvedLLM struct {
+	Provider      string
+	BaseURL       string
+	APIKey        string
+	Model         string
+	DefaultPolicy string
+	Temperature   float64
+}
+
+func MaskAPIKey(key string) string {
+	key = strings.TrimSpace(key)
+	if len(key) > 8 {
+		return key[:4] + "****" + key[len(key)-4:]
+	}
+	if key != "" {
+		return "****"
+	}
+	return ""
+}
+
+func (s *Service) aesKey() []byte {
+	sum := sha256.Sum256(s.secret)
+	return sum[:]
+}
+
+func (s *Service) encryptSecret(plain string) (string, error) {
+	plain = strings.TrimSpace(plain)
+	if plain == "" {
+		return "", nil
+	}
+	block, err := aes.NewCipher(s.aesKey())
+	if err != nil {
+		return "", err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
+		return "", err
+	}
+	sealed := gcm.Seal(nonce, nonce, []byte(plain), nil)
+	return base64.StdEncoding.EncodeToString(sealed), nil
+}
+
+func (s *Service) decryptSecret(enc string) string {
+	enc = strings.TrimSpace(enc)
+	if enc == "" {
+		return ""
+	}
+	raw, err := base64.StdEncoding.DecodeString(enc)
+	if err != nil {
+		return ""
+	}
+	block, err := aes.NewCipher(s.aesKey())
+	if err != nil {
+		return ""
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil || len(raw) <= gcm.NonceSize() {
+		return ""
+	}
+	plain, err := gcm.Open(nil, raw[:gcm.NonceSize()], raw[gcm.NonceSize():], nil)
+	if err != nil {
+		return ""
+	}
+	return string(plain)
+}
+
+func isRegisteredUserID(uid string) bool {
+	uid = strings.TrimSpace(uid)
+	return uid != "" && !strings.HasPrefix(uid, "client_")
+}
+
+func (s *Service) loadRawUserSettings(uid string) (*UserSettings, string, bool, error) {
+	if !isRegisteredUserID(uid) {
+		return nil, "", false, ErrUnauthorized
+	}
+	var us UserSettings
+	var encKey, prefsRaw string
+	err := s.store.DB.QueryRow(`
+		SELECT user_id, llm_provider, llm_base_url, llm_api_key_enc, llm_model, temperature, default_policy, theme, prefs_json, updated_at
+		FROM user_settings WHERE user_id = ?
+	`, uid).Scan(
+		&us.UserID, &us.LLMProvider, &us.LLMBaseURL, &encKey, &us.LLMModel,
+		&us.Temperature, &us.DefaultPolicy, &us.Theme, &prefsRaw, &us.UpdatedAt,
+	)
+	if err == sql.ErrNoRows {
+		return &UserSettings{
+			UserID: uid,
+			Prefs:  map[string]any{},
+		}, "", false, nil
+	}
+	if err != nil {
+		return nil, "", false, err
+	}
+	us.Prefs = map[string]any{}
+	if prefsRaw != "" {
+		_ = json.Unmarshal([]byte(prefsRaw), &us.Prefs)
+	}
+	decKey := s.decryptSecret(encKey)
+	us.LLMAPIKeySet = decKey != ""
+	us.LLMAPIKeyMasked = MaskAPIKey(decKey)
+	return &us, decKey, true, nil
+}
+
+func (s *Service) GetUserSettings(uid string) (*UserSettings, error) {
+	us, _, _, err := s.loadRawUserSettings(uid)
+	if err != nil {
+		return nil, err
+	}
+	return us, nil
+}
+
+func (s *Service) UpdateUserSettings(uid string, in UserSettingsUpdate) (*UserSettings, error) {
+	cur, curKey, _, err := s.loadRawUserSettings(uid)
+	if err != nil {
+		return nil, err
+	}
+	if in.LLMProvider != nil {
+		cur.LLMProvider = strings.TrimSpace(*in.LLMProvider)
+	}
+	if in.LLMBaseURL != nil {
+		cur.LLMBaseURL = strings.TrimRight(strings.TrimSpace(*in.LLMBaseURL), "/")
+	}
+	if in.LLMModel != nil {
+		cur.LLMModel = strings.TrimSpace(*in.LLMModel)
+	}
+	if in.Temperature != nil && *in.Temperature >= 0 && *in.Temperature <= 2 {
+		cur.Temperature = *in.Temperature
+	}
+	if in.DefaultPolicy != nil {
+		cur.DefaultPolicy = strings.TrimSpace(*in.DefaultPolicy)
+	}
+	if in.Theme != nil {
+		th := strings.ToLower(strings.TrimSpace(*in.Theme))
+		if th == "dark" || th == "light" {
+			cur.Theme = th
+		}
+	}
+	if in.Prefs != nil {
+		if cur.Prefs == nil {
+			cur.Prefs = map[string]any{}
+		}
+		for k, v := range in.Prefs {
+			if v == nil {
+				delete(cur.Prefs, k)
+			} else {
+				cur.Prefs[k] = v
+			}
+		}
+	}
+
+	nextKey := curKey
+	if in.ClearAPIKey {
+		nextKey = ""
+	} else if in.LLMAPIKey != nil {
+		k := strings.TrimSpace(*in.LLMAPIKey)
+		if k == "" {
+			nextKey = ""
+		} else if !strings.Contains(k, "****") {
+			nextKey = k
+		}
+	}
+
+	encKey, err := s.encryptSecret(nextKey)
+	if err != nil {
+		return nil, err
+	}
+	prefsBytes, _ := json.Marshal(cur.Prefs)
+	if len(prefsBytes) == 0 {
+		prefsBytes = []byte("{}")
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+
+	_, err = s.store.DB.Exec(`
+		INSERT INTO user_settings (user_id, llm_provider, llm_base_url, llm_api_key_enc, llm_model, temperature, default_policy, theme, prefs_json, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(user_id) DO UPDATE SET
+			llm_provider = excluded.llm_provider,
+			llm_base_url = excluded.llm_base_url,
+			llm_api_key_enc = excluded.llm_api_key_enc,
+			llm_model = excluded.llm_model,
+			temperature = excluded.temperature,
+			default_policy = excluded.default_policy,
+			theme = excluded.theme,
+			prefs_json = excluded.prefs_json,
+			updated_at = excluded.updated_at
+	`, uid, cur.LLMProvider, cur.LLMBaseURL, encKey, cur.LLMModel, cur.Temperature, cur.DefaultPolicy, cur.Theme, string(prefsBytes), now)
+	if err != nil {
+		return nil, err
+	}
+	return s.GetUserSettings(uid)
+}
+
+func (s *Service) ResolveEffectiveLLM(uid, ovProvider, ovBaseURL, ovAPIKey, ovModel string) ResolvedLLM {
+	snap := s.cfg.Snapshot()
+	res := ResolvedLLM{
+		Provider:      snap.LLMProvider,
+		BaseURL:       strings.TrimRight(strings.TrimSpace(snap.LLMBaseURL), "/"),
+		APIKey:        strings.TrimSpace(snap.LLMAPIKey),
+		Model:         strings.TrimSpace(snap.LLMModel),
+		DefaultPolicy: snap.DefaultPolicy,
+		Temperature:   snap.Temperature,
+	}
+
+	if isRegisteredUserID(uid) {
+		if us, decKey, ok, err := s.loadRawUserSettings(uid); err == nil && ok {
+			if us.LLMProvider != "" {
+				res.Provider = us.LLMProvider
+			}
+			if us.LLMBaseURL != "" {
+				res.BaseURL = us.LLMBaseURL
+			}
+			if decKey != "" {
+				res.APIKey = decKey
+			}
+			if us.LLMModel != "" {
+				res.Model = us.LLMModel
+			}
+			if us.DefaultPolicy != "" {
+				res.DefaultPolicy = us.DefaultPolicy
+			}
+			if us.Temperature > 0 {
+				res.Temperature = us.Temperature
+			}
+		}
+	}
+
+	if p := strings.TrimSpace(ovProvider); p != "" {
+		res.Provider = p
+	}
+	if u := strings.TrimRight(strings.TrimSpace(ovBaseURL), "/"); u != "" {
+		res.BaseURL = u
+	}
+	if k := strings.TrimSpace(ovAPIKey); k != "" && !strings.Contains(k, "****") {
+		res.APIKey = k
+	}
+	if m := strings.TrimSpace(ovModel); m != "" {
+		res.Model = m
+	}
+	return res
+}
+
+func (s *Service) GetEffectivePublicConfig(uid string) config.PublicView {
+	pub := s.cfg.Public()
+	if !isRegisteredUserID(uid) {
+		return pub
+	}
+	us, decKey, exists, err := s.loadRawUserSettings(uid)
+	if err != nil || !exists {
+		return pub
+	}
+	pub.UserSynced = true
+	if us.LLMProvider != "" {
+		pub.LLMProvider = us.LLMProvider
+	}
+	if us.LLMBaseURL != "" {
+		pub.LLMBaseURL = us.LLMBaseURL
+	}
+	if decKey != "" {
+		pub.LLMAPIKeySet = true
+		pub.LLMAPIKeyMasked = MaskAPIKey(decKey)
+	}
+	if us.LLMModel != "" {
+		pub.LLMModel = us.LLMModel
+	}
+	if us.Temperature > 0 {
+		pub.Temperature = us.Temperature
+	}
+	if us.DefaultPolicy != "" {
+		pub.DefaultPolicy = us.DefaultPolicy
+	}
+	if us.Theme != "" {
+		pub.Theme = us.Theme
+	}
+	if len(us.Prefs) > 0 {
+		pub.Prefs = us.Prefs
+	}
+	return pub
+}

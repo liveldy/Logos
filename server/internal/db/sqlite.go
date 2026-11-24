@@ -47,6 +47,19 @@ func migrate(db *sql.DB) error {
 			created_at DATETIME NOT NULL,
 			updated_at DATETIME NOT NULL
 		);`,
+		`CREATE TABLE IF NOT EXISTS user_settings (
+			user_id TEXT PRIMARY KEY,
+			llm_provider TEXT NOT NULL DEFAULT '',
+			llm_base_url TEXT NOT NULL DEFAULT '',
+			llm_api_key_enc TEXT NOT NULL DEFAULT '',
+			llm_model TEXT NOT NULL DEFAULT '',
+			temperature REAL NOT NULL DEFAULT 0.3,
+			default_policy TEXT NOT NULL DEFAULT '',
+			theme TEXT NOT NULL DEFAULT '',
+			prefs_json TEXT NOT NULL DEFAULT '{}',
+			updated_at DATETIME NOT NULL,
+			FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+		);`,
 		`CREATE TABLE IF NOT EXISTS email_codes (
 			id TEXT PRIMARY KEY,
 			email TEXT NOT NULL,

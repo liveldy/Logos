@@ -1,17 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { Check, ChevronDown, Download, RefreshCw, Sparkles, X } from 'lucide-react';
+import { Check, ChevronDown, Cloud, Download, RefreshCw, Sparkles, X } from 'lucide-react';
 import {
   api,
   CLIENT_APP_VERSION,
+  getLegacyGuestLLM,
   getSavedUserLLM,
   saveUserLLM,
 } from '../api';
-import { LLMModelInfo, SystemStatus, UpdateManifest } from '../types';
+import { CloudUser, CloudUserSettings, LLMModelInfo, SystemStatus, UpdateManifest } from '../types';
 import { useDialog } from './DialogContext';
 
 interface Props {
+  cloudUser: CloudUser | null;
   onClose: () => void;
   onReconnected: () => void;
+  onSettingsSynced?: (s: CloudUserSettings) => void;
 }
 
 const LLM_PRESETS = [
@@ -40,14 +43,18 @@ function compareSemver(a: string, b: string): number {
   return 0;
 }
 
-export const SettingsModal: React.FC<Props> = ({ onClose, onReconnected }) => {
+export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnected, onSettingsSynced }) => {
   const dialog = useDialog();
-  const savedUserLLM = getSavedUserLLM();
+  const uid = cloudUser?.id || '';
+  const savedUserLLM = getSavedUserLLM(uid);
+  const guestFallback = uid ? getLegacyGuestLLM() : null;
   const [status, setStatus] = useState<SystemStatus | null>(null);
   const [provider, setProvider] = useState(savedUserLLM?.provider || 'deepseek');
   const [baseUrl, setBaseUrl] = useState(savedUserLLM?.base_url || 'https://api.deepseek.com/v1');
-  const [apiKey, setApiKey] = useState(savedUserLLM?.api_key || '');
+  const [apiKey, setApiKey] = useState(savedUserLLM?.api_key || savedUserLLM?.api_key_masked || '');
+  const [hadAccountKey, setHadAccountKey] = useState(!!savedUserLLM?.api_key_set);
   const [model, setModel] = useState(savedUserLLM?.model || 'deepseek-chat');
+  const [defaultPolicy, setDefaultPolicy] = useState(savedUserLLM?.default_policy || 'ask_always');
 
   const [modelsList, setModelsList] = useState<LLMModelInfo[]>([]);
   const [fetchingModels, setFetchingModels] = useState(false);
@@ -66,25 +73,51 @@ export const SettingsModal: React.FC<Props> = ({ onClose, onReconnected }) => {
       try {
         const [c, st] = await Promise.all([api.getConfig(), api.status()]);
         setStatus(st);
-        const localOverride = getSavedUserLLM();
+        if (uid) {
+          try {
+            const us = await api.getUserSettings();
+            setProvider(us.llm_provider || c.llm_provider || 'deepseek');
+            setBaseUrl(us.llm_base_url || c.llm_base_url || 'https://api.deepseek.com/v1');
+            setModel(us.llm_model || c.llm_model || 'deepseek-chat');
+            setApiKey(us.llm_api_key_masked || '');
+            setHadAccountKey(!!us.llm_api_key_set);
+            setDefaultPolicy(us.default_policy || c.default_policy || 'ask_always');
+            saveUserLLM(
+              {
+                provider: us.llm_provider || c.llm_provider,
+                base_url: us.llm_base_url || c.llm_base_url,
+                model: us.llm_model || c.llm_model,
+                api_key_set: us.llm_api_key_set,
+                api_key_masked: us.llm_api_key_masked,
+                default_policy: us.default_policy || c.default_policy,
+              },
+              uid,
+            );
+            return;
+          } catch {
+            // Fall back cleanly if offline
+          }
+        }
+        const localOverride = getSavedUserLLM(uid);
         if (!localOverride) {
           setProvider(c.llm_provider);
           setBaseUrl(c.llm_base_url);
           setModel(c.llm_model);
           setApiKey(c.llm_api_key_masked || '');
+          setDefaultPolicy(c.default_policy || 'ask_always');
         }
       } catch {
         // Offline or network hiccup
       }
     })();
-  }, []);
+  }, [uid]);
 
   const fetchModelsList = async () => {
     setErr('');
     setMsg('');
     setFetchingModels(true);
     try {
-      const effectiveKey = apiKey && !apiKey.includes('****') ? apiKey : savedUserLLM?.api_key || '';
+      const effectiveKey = apiKey && !apiKey.includes('****') ? apiKey : savedUserLLM?.api_key || apiKey;
       const list = await api.fetchModels(baseUrl, effectiveKey);
       setModelsList(list);
       setShowModelMenu(true);
@@ -150,26 +183,58 @@ export const SettingsModal: React.FC<Props> = ({ onClose, onReconnected }) => {
     setMsg('');
     setErr('');
     try {
-      saveUserLLM({
-        provider,
-        base_url: baseUrl.trim(),
-        api_key: apiKey && !apiKey.includes('****') ? apiKey.trim() : savedUserLLM?.api_key,
-        model: model.trim(),
-      });
-      if (status && !status.cloud_mode) {
-        const payload: Record<string, any> = {
+      const trimmedKey = apiKey.trim();
+      const clearKey = hadAccountKey && trimmedKey === '';
+      if (uid) {
+        const res = await api.updateUserSettings({
           llm_provider: provider,
           llm_base_url: baseUrl.trim(),
           llm_model: model.trim(),
-        };
-        if (apiKey && !apiKey.includes('****')) {
-          payload.llm_api_key = apiKey.trim();
+          default_policy: defaultPolicy,
+          clear_api_key: clearKey,
+          ...(trimmedKey && !trimmedKey.includes('****') ? { llm_api_key: trimmedKey } : {}),
+        });
+        setHadAccountKey(!!res.settings.llm_api_key_set);
+        setApiKey(res.settings.llm_api_key_masked || '');
+        saveUserLLM(
+          {
+            provider: res.settings.llm_provider,
+            base_url: res.settings.llm_base_url,
+            model: res.settings.llm_model,
+            api_key_set: res.settings.llm_api_key_set,
+            api_key_masked: res.settings.llm_api_key_masked,
+            default_policy: res.settings.default_policy,
+          },
+          uid,
+        );
+        onSettingsSynced?.(res.settings);
+      } else {
+        saveUserLLM(
+          {
+            provider,
+            base_url: baseUrl.trim(),
+            api_key: trimmedKey && !trimmedKey.includes('****') ? trimmedKey : savedUserLLM?.api_key,
+            model: model.trim(),
+            default_policy: defaultPolicy,
+          },
+          '',
+        );
+        if (status && !status.cloud_mode) {
+          const payload: Record<string, any> = {
+            llm_provider: provider,
+            llm_base_url: baseUrl.trim(),
+            llm_model: model.trim(),
+            default_policy: defaultPolicy,
+          };
+          if (trimmedKey && !trimmedKey.includes('****')) {
+            payload.llm_api_key = trimmedKey;
+          }
+          await api.updateConfig(payload);
         }
-        await api.updateConfig(payload);
       }
-      setMsg('已保存');
+      setMsg(uid ? '已保存并同步至云端账号' : '已保存（本地模式）');
       onReconnected();
-      dialog.toast('模型设置已保存', 'success');
+      dialog.toast(uid ? '模型设置已保存并同步至账号' : '模型设置已保存在本地', 'success');
     } catch (e: any) {
       setErr(e.message || '保存失败');
     } finally {
@@ -196,7 +261,16 @@ export const SettingsModal: React.FC<Props> = ({ onClose, onReconnected }) => {
         {/* AI Model Config (#15) */}
         <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <strong>模型配置</strong>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <strong>模型配置</strong>
+              {cloudUser ? (
+                <span className="badge badge-ok" style={{ fontSize: 11 }}>
+                  <Cloud size={11} /> 随账号同步（{cloudUser.username || cloudUser.email}）
+                </span>
+              ) : (
+                <span className="badge" style={{ fontSize: 11 }}>仅保存在当前设备（登录后可跨端同步）</span>
+              )}
+            </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               {LLM_PRESETS.map((p) => (
                 <button
@@ -292,16 +366,45 @@ export const SettingsModal: React.FC<Props> = ({ onClose, onReconnected }) => {
             </div>
           </div>
 
-          <div>
-            <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>API Key</label>
-            <input
-              className="input mono"
-              type="password"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder="sk-..."
-            />
+          <div className="form-grid-2">
+            <div>
+              <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>API Key</label>
+              <input
+                className="input mono"
+                type="password"
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                placeholder={hadAccountKey ? '已安全加密存储（留空保存可清除）' : 'sk-...'}
+              />
+            </div>
+            <div>
+              <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>新对话默认写入策略</label>
+              <select className="select" value={defaultPolicy} onChange={(e) => setDefaultPolicy(e.target.value)}>
+                <option value="ask_always">每次确认</option>
+                <option value="ask_modify">仅新建自动允许</option>
+                <option value="session_auto">会话自动允许</option>
+              </select>
+            </div>
           </div>
+
+          {cloudUser && !hadAccountKey && guestFallback?.api_key && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '6px 10px', borderRadius: 8, background: 'var(--bg-elevated)', border: '1px solid var(--border)', fontSize: 12 }}>
+              <span style={{ color: 'var(--text-muted)' }}>检测到当前设备存在本地访客 API 配置，可直接载入并同步至账号</span>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  if (guestFallback.provider) setProvider(guestFallback.provider);
+                  if (guestFallback.base_url) setBaseUrl(guestFallback.base_url);
+                  if (guestFallback.model) setModel(guestFallback.model);
+                  if (guestFallback.api_key) setApiKey(guestFallback.api_key);
+                  dialog.toast('已载入本机配置，请点击「保存」完成云端同步', 'info');
+                }}
+              >
+                载入本地配置
+              </button>
+            </div>
+          )}
 
           {err && <div style={{ color: 'var(--danger)', fontSize: 12.5 }}>{err}</div>}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>

@@ -27,12 +27,17 @@ import (
 )
 
 type DiagramTool struct {
-	cfg    *config.Config
-	worker *PyWorker
+	cfg       *config.Config
+	worker    *PyWorker
+	imageConv *ImageToDiagramTool
 }
 
 func NewDiagramTool(cfg *config.Config, worker *PyWorker) *DiagramTool {
 	return &DiagramTool{cfg: cfg, worker: worker}
+}
+
+func (t *DiagramTool) SetImageConverter(conv *ImageToDiagramTool) {
+	t.imageConv = conv
 }
 
 func (t *DiagramTool) ID() string   { return "diagram_render" }
@@ -82,11 +87,17 @@ func (t *DiagramTool) ParametersSchema() map[string]any {
 }
 
 type diagramParams struct {
-	Engine  string `json:"engine"`
-	Code    string `json:"code"`
-	Title   string `json:"title"`
-	Caption string `json:"caption"`
-	Theme   string `json:"theme"`
+	Mode         string `json:"mode"`
+	Engine       string `json:"engine"`
+	TargetEngine string `json:"target_engine"`
+	Code         string `json:"code"`
+	Title        string `json:"title"`
+	Caption      string `json:"caption"`
+	Theme        string `json:"theme"`
+	FilePath     string `json:"file_path"`
+	ImagePath    string `json:"image_path"`
+	FileBase64   string `json:"file_base64"`
+	ImageBase64  string `json:"image_base64"`
 }
 
 var reSVGViewBox = regexp.MustCompile(`viewBox="([-0-9.]+)\s+([-0-9.]+)\s+([-0-9.]+)\s+([-0-9.]+)"`)
@@ -172,6 +183,18 @@ func (t *DiagramTool) Execute(ctx context.Context, caller string, raw json.RawMe
 	var p diagramParams
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return nil, fmt.Errorf("invalid diagram params: %w", err)
+	}
+	if strings.EqualFold(strings.TrimSpace(p.Mode), "from_image") || p.ImagePath != "" || p.FilePath != "" || p.ImageBase64 != "" || p.FileBase64 != "" {
+		if t.imageConv != nil {
+			var m map[string]any
+			if json.Unmarshal(raw, &m) == nil {
+				if _, ok := m["target_engine"]; !ok && p.Engine != "" {
+					m["target_engine"] = p.Engine
+				}
+				raw, _ = json.Marshal(m)
+			}
+			return t.imageConv.Execute(ctx, caller, raw)
+		}
 	}
 	engine := strings.ToLower(strings.TrimSpace(p.Engine))
 	code := strings.TrimSpace(p.Code)

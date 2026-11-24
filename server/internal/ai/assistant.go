@@ -335,9 +335,10 @@ func (a *Assistant) saveMessage(m *Message) error {
 }
 
 type LLMOverride struct {
-	BaseURL string `json:"base_url,omitempty"`
-	APIKey  string `json:"api_key,omitempty"`
-	Model   string `json:"model,omitempty"`
+	BaseURL     string   `json:"base_url,omitempty"`
+	APIKey      string   `json:"api_key,omitempty"`
+	Model       string   `json:"model,omitempty"`
+	Temperature *float64 `json:"temperature,omitempty"`
 }
 
 type LocalDocRef struct {
@@ -348,12 +349,13 @@ type LocalDocRef struct {
 }
 
 type ChatRequest struct {
-	SessionID    string        `json:"session_id"`
-	Message      string        `json:"message"`
-	DocRefs      []string      `json:"doc_refs"`
-	LocalDocRefs []LocalDocRef `json:"local_doc_refs,omitempty"`
-	Attachments  []string      `json:"attachments"` // Uploaded file paths in uploads/
-	LLM          *LLMOverride  `json:"llm,omitempty"`
+	SessionID     string        `json:"session_id"`
+	Message       string        `json:"message"`
+	DocRefs       []string      `json:"doc_refs"`
+	LocalDocRefs  []LocalDocRef `json:"local_doc_refs,omitempty"`
+	Attachments   []string      `json:"attachments"` // Uploaded file paths in uploads/
+	DefaultPolicy string        `json:"default_policy,omitempty"`
+	LLM           *LLMOverride  `json:"llm,omitempty"`
 }
 
 type turnTracker struct {
@@ -410,11 +412,11 @@ func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(S
 		if r := []rune(title); len(r) > 22 {
 			title = string(r[:22]) + "…"
 		}
-		sess, err = a.CreateSessionFor(ownerID, title, "")
+		sess, err = a.CreateSessionFor(ownerID, title, req.DefaultPolicy)
 	} else {
 		sess, err = a.GetSessionFor(ownerID, req.SessionID)
 		if err != nil {
-			sess, err = a.CreateSessionFor(ownerID, "新对话", "")
+			sess, err = a.CreateSessionFor(ownerID, "新对话", req.DefaultPolicy)
 		} else if sess.Title == "新对话" && strings.TrimSpace(req.Message) != "" {
 			autoTitle := strings.TrimSpace(req.Message)
 			if r := []rune(autoTitle); len(r) > 22 {
@@ -478,6 +480,9 @@ func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(S
 		if m := strings.TrimSpace(req.LLM.Model); m != "" {
 			snap.LLMModel = m
 		}
+		if req.LLM.Temperature != nil && *req.LLM.Temperature >= 0 && *req.LLM.Temperature <= 2 {
+			snap.Temperature = *req.LLM.Temperature
+		}
 	}
 
 	if snap.LLMAPIKey == "" && !strings.Contains(strings.ToLower(snap.LLMBaseURL), "127.0.0.1") && !strings.Contains(strings.ToLower(snap.LLMBaseURL), "localhost") {
@@ -503,6 +508,14 @@ func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(S
 	tracker := newTurnTracker()
 
 	// Multi-round agentic tool loop (max 8 rounds)
+	loopCtx := auth.WithResolvedLLM(ctx, auth.ResolvedLLM{
+		Provider:      snap.LLMProvider,
+		BaseURL:       snap.LLMBaseURL,
+		APIKey:        snap.LLMAPIKey,
+		Model:         snap.LLMModel,
+		DefaultPolicy: snap.DefaultPolicy,
+		Temperature:   snap.Temperature,
+	})
 	var allToolCalls []ToolCallRecord
 	var fullText strings.Builder
 	var fullReasoning strings.Builder
@@ -513,7 +526,7 @@ func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(S
 			loopErr = ctx.Err()
 			break
 		}
-		deltaText, deltaReason, roundCalls, err := a.streamOneTurn(ctx, &snap, oaiMsgs, toolsDef, emit)
+		deltaText, deltaReason, roundCalls, err := a.streamOneTurn(loopCtx, &snap, oaiMsgs, toolsDef, emit)
 		if deltaReason != "" {
 			fullReasoning.WriteString(deltaReason)
 		}
@@ -558,7 +571,7 @@ func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(S
 			}
 			tc := &roundCalls[idx]
 			emit(StreamEvent{Type: "tool_start", Data: tc})
-			toolOutStr, res, extra, execErr := a.executeAssistantTool(ctx, ownerID, sess, tc.Name, tc.Args, emit, tracker)
+			toolOutStr, res, extra, execErr := a.executeAssistantTool(loopCtx, ownerID, sess, tc.Name, tc.Args, emit, tracker)
 			if execErr != nil {
 				tc.Error = execErr.Error()
 				toolOutStr = fmt.Sprintf(`{"ok":false,"error":%q}`, execErr.Error())
@@ -711,13 +724,16 @@ func (a *Assistant) buildOpenAIMessages(ownerID string, history []Message, docRe
 	sysPrompt := `你是「Logos」AI 助手，核心特色是「知识库（书籍 + 分组 + Markdown + LaTeX）— 助手（AI）— 统一工具引擎」三位一体协同。
 
 遵守以下核心规范：
-1. 【重要：你本身没有直接识图/视觉能力】当你看到用户随附了图片（.png/.jpg/.webp/.bmp）、PDF 或 Word（.doc/.docx）文件路径时，你看不到图片像素，必须立即调用 doc_convert(file_path=..., mode="auto")（或公式图用 mode="formula"，PDF 指定页码用 page_range="1-5"）工具来解析提取图片/文档中的文字、表格、LaTeX 公式及内嵌图形代码块，再基于工具返回的 Markdown+LaTeX 内容进行理解与回答。
+1. 【重要：你本身没有直接识图/视觉能力】当你看到用户随附了图片（.png/.jpg/.webp/.bmp）、PDF 或 Word（.doc/.docx）文件路径时，你看不到图片像素：
+   - 若图片是信号流图、控制方框图、电路图、力学图、几何作图、函数图或流程图且需要转为可编辑绘图编码/重绘矢量图，请优先调用 image_to_diagram(file_path=..., target_engine="auto", hints=...)；它会返回识别到的 OCR 坐标框、OpenCV 几何拓扑、转换后的绘图源码（code）与矢量 SVG，如有细节偏差可结合返回坐标再调用 diagram_render 精修出图；
+   - 若需要提取完整文档/公式/表格为 Markdown+LaTeX，或解析 PDF/DOCX，请调用 doc_convert(file_path=..., mode="auto")（纯公式图用 mode="formula"，PDF 指定页码用 page_range="1-5"）。
 2. 知识库支持「书籍（Book，包含书名、封面、作者、简介元信息）」、「书籍内分组（group_name）」和文档章节（Markdown + LaTeX，行内公式 $...$，块级公式 $$...$$）。当需要创建、修改或删除文档或书籍时，必须调用 kb_propose_create / kb_propose_update / kb_propose_delete / kb_propose_book_create / kb_propose_book_update / kb_propose_book_delete 提交提案。系统默认会征求用户许可，若提案处于 pending_user_approval 状态，请明确告诉用户「已提交变更提案，请在页面确认允许后生效」，绝不要假装已经直接写入。
 3. 你和用户共享同一套内置工具（结果完全一致，用户可在工具台复现）：
    - doc_convert: 文档转换器（图/PDF/DOC/DOCX -> MD+LaTeX，支持 page_range 指定页面区间并自动联动绘图工具转换文档内嵌图像，以及 mode="export_pdf" 导出排版 PDF）
    - meta_search: 聚合 SearXNG/Bing/百度/搜狗/Wikipedia/GitHub/OpenAlex/arXiv 搜索
-   - diagram_render: 即时科学绘图引擎（支持顶部 title: 与底部 caption: 标题标注，无需外部编译零延迟渲染 SVG）：
+   - diagram_render: 即时科学绘图引擎（支持顶部 title: 与底部 caption: 标题标注，无需外部编译零延迟渲染 SVG，也支持传 image_path 转图）：
      * sfg / block / mechanics / circuit / geometry / plot3d / vectorfield / mathplot / d2 / mermaid（Mermaid 含括号节点务必加双引号如 A["输入 x(t)"]）/ wavedrom / vega-lite
+   - image_to_diagram: 科学图像转绘图源码工具（导入图片通过 OpenCV + RapidOCR 识别图元与文字并生成可编辑绘图编码，同时输出结构化坐标供精修）
    - quiz_engine: Markdown 测验工具（支持解析与批改 [单选] / [多选] / [填空] / [论述] 题，对照解析 AI 评分并给出综合评价）。出题时可按标准 ` + "`## 1. [单选] 题干\\n- A. ...\\n> 答案: A\\n> 解析: ...`" + ` Markdown 格式生成并保存到知识库。
 4. 回答精准、结构清晰，优先引用工具实测结果与公式推导步骤。`
 

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Camera,
   ClipboardCheck,
+  Code2,
   Download,
   FileDown,
   FileText,
@@ -9,6 +10,7 @@ import {
   FolderOpen,
   Globe,
   History,
+  Image as ImageIcon,
   MessageSquarePlus,
   PenTool,
   Play,
@@ -267,6 +269,7 @@ y -> pid: 负反馈`,
 ];
 
 interface Props {
+  ownerKey?: string;
   activeTab: ToolWorkbenchTab;
   onTabChange: (t: ToolWorkbenchTab) => void;
   theme: 'dark' | 'light';
@@ -285,6 +288,7 @@ interface Props {
 }
 
 export const ToolWorkbenchPane: React.FC<Props> = ({
+  ownerKey = 'guest',
   activeTab,
   onTabChange,
   theme,
@@ -321,11 +325,19 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   const [searchRes, setSearchRes] = useState<ToolResult | null>(null);
   const [searchErr, setSearchErr] = useState('');
 
-  // 3. Diagram state (instant live rendering, no compilation step)
+  // 3. Diagram state (instant live rendering + image-to-code mode)
+  const [diagMode, setDiagMode] = useState<'code' | 'from_image'>('code');
   const [diagEngine, setDiagEngine] = useState('sfg');
   const [diagCode, setDiagCode] = useState(DIAGRAM_PRESETS[0].code);
   const [diagTitle, setDiagTitle] = useState(DIAGRAM_PRESETS[0].label);
   const [diagErr, setDiagErr] = useState('');
+  const [diagImgFile, setDiagImgFile] = useState<{ filename: string; file_path: string; previewUrl?: string } | null>(null);
+  const [diagImgTarget, setDiagImgTarget] = useState('auto');
+  const [diagImgHints, setDiagImgHints] = useState('');
+  const [diagImgUseLLM, setDiagImgUseLLM] = useState(true);
+  const [diagImgBusy, setDiagImgBusy] = useState(false);
+  const [diagImgSummary, setDiagImgSummary] = useState('');
+  const [diagDragOver, setDiagDragOver] = useState(false);
   const diagPreviewRef = useRef<HTMLDivElement>(null);
 
   // 4. Quiz state
@@ -355,11 +367,19 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
       if (input.query) setSearchQ(input.query);
       if (input.preset) setSearchPreset(input.preset);
       if (output) setSearchRes(output);
-    } else if (toolId === 'diagram_render') {
+    } else if (toolId === 'diagram_render' || toolId === 'image_to_diagram') {
       onTabChange('diagram_render');
-      if (input.engine) setDiagEngine(input.engine);
-      if (input.code) setDiagCode(input.code);
+      const resEngine = output?.data?.engine || input.engine;
+      const resCode = output?.data?.code || input.code;
+      if (resEngine) setDiagEngine(resEngine);
+      if (resCode) setDiagCode(resCode);
       if (input.title) setDiagTitle(input.title);
+      if (toolId === 'image_to_diagram') {
+        setDiagMode('from_image');
+        if (input.target_engine) setDiagImgTarget(input.target_engine);
+        if (input.hints) setDiagImgHints(input.hints);
+        if (output?.summary) setDiagImgSummary(output.summary);
+      }
     } else if (toolId === 'quiz_engine') {
       onTabChange('quiz');
       if (input.markdown_content) setQuizImportMd(input.markdown_content);
@@ -376,15 +396,87 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   };
 
   useEffect(() => {
+    setHistory([]);
     if (activeTab === 'history') {
-      loadHistory();
+      void loadHistory();
     }
-  }, [activeTab]);
+  }, [activeTab, ownerKey]);
+
+  const convertUploadedImageToDiagram = async (uploaded: { filename: string; file_path: string }, previewUrl?: string) => {
+    setDiagErr('');
+    setDiagImgSummary('');
+    setDiagImgFile((prev) => {
+      if (prev?.previewUrl && prev.previewUrl.startsWith('blob:') && prev.previewUrl !== previewUrl) {
+        URL.revokeObjectURL(prev.previewUrl);
+      }
+      return { filename: uploaded.filename, file_path: uploaded.file_path, previewUrl };
+    });
+    setDiagImgBusy(true);
+    try {
+      const res = await api.executeTool('image_to_diagram', {
+        file_path: uploaded.file_path,
+        target_engine: diagImgTarget,
+        hints: diagImgHints.trim(),
+        theme,
+        use_llm: diagImgUseLLM,
+      });
+      if (res.data?.engine) setDiagEngine(res.data.engine);
+      if (res.data?.code) setDiagCode(res.data.code);
+      setDiagTitle(res.data?.engine ? `图像转 ${String(res.data.engine).toUpperCase()}` : uploaded.filename);
+      setDiagImgSummary(res.summary || '图像转绘图编码完成');
+    } catch (e: any) {
+      setDiagErr(e.message || '图像识别转换失败');
+    } finally {
+      setDiagImgBusy(false);
+    }
+  };
+
+  const handleDiagImageUpload = async (file: File) => {
+    setDiagErr('');
+    const previewUrl = URL.createObjectURL(file);
+    setDiagImgBusy(true);
+    try {
+      const uploaded = await api.uploadFile(file);
+      await convertUploadedImageToDiagram(uploaded, previewUrl);
+    } catch (e: any) {
+      URL.revokeObjectURL(previewUrl);
+      setDiagErr(e.message || '图片上传失败');
+      setDiagImgBusy(false);
+    }
+  };
+
+  const rerunDiagImage = async () => {
+    if (!diagImgFile) return;
+    await convertUploadedImageToDiagram(diagImgFile, diagImgFile.previewUrl);
+  };
 
   useEffect(() => {
     const handler = async (ev: Event) => {
       const detail = (ev as CustomEvent<{ filename: string; base64: string }>).detail;
       if (!detail?.base64) return;
+      if (activeTab === 'diagram_render') {
+        setDiagMode('from_image');
+        setDiagErr('');
+        setDiagImgBusy(true);
+        try {
+          const res = await api.executeTool('image_to_diagram', {
+            file_base64: detail.base64,
+            filename: detail.filename || 'diagram.jpg',
+            target_engine: diagImgTarget,
+            hints: diagImgHints.trim(),
+            theme,
+            use_llm: diagImgUseLLM,
+          });
+          if (res.data?.engine) setDiagEngine(res.data.engine);
+          if (res.data?.code) setDiagCode(res.data.code);
+          setDiagImgSummary(res.summary || '拍照转绘图编码完成');
+        } catch (e: any) {
+          setDiagErr(e.message || '拍照识别失败');
+        } finally {
+          setDiagImgBusy(false);
+        }
+        return;
+      }
       onTabChange('doc_convert');
       setConvDir('import');
       setConvErr('');
@@ -406,7 +498,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     };
     window.addEventListener('logos-android-file', handler);
     return () => window.removeEventListener('logos-android-file', handler);
-  }, [convMode]);
+  }, [activeTab, convMode, diagImgTarget, diagImgHints, diagImgUseLLM, pageRange, theme]);
 
   const handleFileUpload = async (file: File) => {
     setConvErr('');
@@ -841,7 +933,137 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
 
         {activeTab === 'diagram_render' && (
           <>
-            <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div
+              className="msg-bubble"
+              style={{
+                alignSelf: 'stretch',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+                borderColor: diagDragOver ? 'var(--accent)' : undefined,
+              }}
+              onDragOver={(e) => {
+                if (diagMode !== 'from_image') return;
+                if (Array.from(e.dataTransfer.types).includes('Files')) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setDiagDragOver(true);
+                }
+              }}
+              onDragLeave={() => setDiagDragOver(false)}
+              onDrop={(e) => {
+                if (diagMode !== 'from_image') return;
+                const file = e.dataTransfer.files?.[0];
+                if (file) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setDiagDragOver(false);
+                  void handleDiagImageUpload(file);
+                }
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    className={`btn btn-sm ${diagMode === 'code' ? 'btn-primary' : ''}`}
+                    onClick={() => setDiagMode('code')}
+                  >
+                    <Code2 size={13} /> 源码编辑
+                  </button>
+                  <button
+                    className={`btn btn-sm ${diagMode === 'from_image' ? 'btn-primary' : ''}`}
+                    onClick={() => setDiagMode('from_image')}
+                  >
+                    <ImageIcon size={13} /> 导入图片转编码
+                  </button>
+                </div>
+
+                {diagMode === 'from_image' && diagImgSummary && (
+                  <span className="badge badge-ok" style={{ fontSize: 11 }}>{diagImgSummary}</span>
+                )}
+              </div>
+
+              {diagMode === 'from_image' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10, borderRadius: 8, background: 'var(--bg-elevated)', border: '1px dashed var(--border)' }}>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <label className="btn btn-primary btn-sm" style={{ cursor: 'pointer' }}>
+                      <FileUp size={13} /> 导入科研/工程图片
+                      <input
+                        type="file"
+                        hidden
+                        accept=".png,.jpg,.jpeg,.webp,.bmp"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) void handleDiagImageUpload(f);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    {window.LogosAndroidBridge?.takePhoto && (
+                      <button className="btn btn-sm" onClick={() => window.LogosAndroidBridge?.takePhoto?.()}>
+                        <Camera size={13} /> 拍照导入
+                      </button>
+                    )}
+                    <select
+                      className="select"
+                      style={{ width: 'auto', minWidth: 168 }}
+                      value={diagImgTarget}
+                      onChange={(e) => setDiagImgTarget(e.target.value)}
+                    >
+                      <option value="auto">自动识别图形类型</option>
+                      <option value="sfg">指定：控制信号流图 (SFG)</option>
+                      <option value="block">指定：控制方框图 (Block)</option>
+                      <option value="circuit">指定：电路原理图 (Circuit)</option>
+                      <option value="mechanics">指定：力学/机电图 (Mechanics)</option>
+                      <option value="geometry">指定：几何作图 (Geometry)</option>
+                      <option value="mathplot">指定：2D 函数图像 (MathPlot)</option>
+                      <option value="mermaid">指定：流程图 (Mermaid)</option>
+                      <option value="d2">指定：架构图 (D2)</option>
+                    </select>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: 'var(--text-muted)', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={diagImgUseLLM}
+                        onChange={(e) => setDiagImgUseLLM(e.target.checked)}
+                      />
+                      结合已配置 AI 优化编码
+                    </label>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <input
+                      className="input"
+                      style={{ flex: 1, minWidth: 180 }}
+                      value={diagImgHints}
+                      onChange={(e) => setDiagImgHints(e.target.value)}
+                      placeholder="可选补充说明（如：左侧 R(s) 输入，底部负反馈 -H_1，也可直接拖入图片至此）"
+                    />
+                    {diagImgFile && (
+                      <button className="btn btn-sm btn-primary" disabled={diagImgBusy} onClick={() => void rerunDiagImage()}>
+                        <Play size={13} /> {diagImgBusy ? '识别编码中...' : `重新转码: ${diagImgFile.filename}`}
+                      </button>
+                    )}
+                  </div>
+
+                  {diagImgBusy && (
+                    <div style={{ fontSize: 12, color: 'var(--accent)' }}>正在进行 OpenCV 几何识别与 OCR 文字定位...</div>
+                  )}
+
+                  {diagImgFile?.previewUrl && (
+                    <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <img
+                        src={diagImgFile.previewUrl}
+                        alt={diagImgFile.filename}
+                        style={{ maxHeight: 110, maxWidth: '100%', borderRadius: 6, border: '1px solid var(--border)', background: '#fff' }}
+                      />
+                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                        已提取编码至下方源码框，可继续手动微调并实时预览。
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 <select
                   className="select"
@@ -968,9 +1190,12 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                           setSearchRes(h.output);
                           onTabChange('meta_search');
                         }
-                        if (h.tool_id === 'diagram_render') {
-                          setDiagEngine(h.input?.engine || 'sfg');
-                          setDiagCode(h.input?.code || '');
+                        if (h.tool_id === 'diagram_render' || h.tool_id === 'image_to_diagram') {
+                          setDiagEngine(h.output?.data?.engine || h.input?.engine || 'sfg');
+                          setDiagCode(h.output?.data?.code || h.input?.code || '');
+                          if (h.tool_id === 'image_to_diagram') {
+                            setDiagMode('from_image');
+                          }
                           onTabChange('diagram_render');
                         }
                         if (h.tool_id === 'quiz_engine') {
