@@ -124,6 +124,17 @@ def main():
 
     args = parser.parse_args()
     if args.cmd == "serve":
+        import threading
+
+        def _prewarm_ocr():
+            try:
+                from doc_converter import _get_rapid_ocr
+
+                _get_rapid_ocr()
+            except Exception:
+                pass
+
+        threading.Thread(target=_prewarm_ocr, daemon=True).start()
         srv = ThreadingHTTPServer((args.host, args.port), WorkerHandler)
         sys.stderr.write(f"[logos-worker] listening on http://{args.host}:{args.port}\n")
         srv.serve_forever()

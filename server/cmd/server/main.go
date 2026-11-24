@@ -119,6 +119,13 @@ func main() {
 		}
 	}()
 
+	// Pre-warm Python Worker asynchronously so first OCR / image-to-diagram request responds with minimal latency.
+	go func() {
+		wCtx, wCancel := context.WithTimeout(ctx, 30*time.Second)
+		defer wCancel()
+		_ = pyWorker.EnsureStarted(wCtx)
+	}()
+
 	<-ctx.Done()
 	log.Println("[Logos] 正在优雅关闭服务端...")
 	shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

@@ -1056,8 +1056,14 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                         alt={diagImgFile.filename}
                         style={{ maxHeight: 110, maxWidth: '100%', borderRadius: 6, border: '1px solid var(--border)', background: '#fff' }}
                       />
-                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                        已提取编码至下方源码框，可继续手动微调并实时预览。
+                      <span style={{ fontSize: 12, color: diagErr ? 'var(--danger)' : 'var(--text-muted)' }}>
+                        {diagImgBusy
+                          ? '正在分析图像结构并生成源码...'
+                          : diagErr
+                            ? `转换出错：${diagErr}`
+                            : diagImgSummary
+                              ? '已提取编码至下方源码框，可继续手动微调并实时预览。'
+                              : '已选择图片，点击「重新转码」开始生成。'}
                       </span>
                     </div>
                   )}
