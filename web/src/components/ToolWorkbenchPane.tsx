@@ -365,7 +365,46 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   // 3. Diagram state (interactive visual editor + source code + image-to-code mode)
   const [diagMode, setDiagMode] = useState<'visual' | 'code' | 'from_image'>('visual');
   const [diagEngine, setDiagEngine] = useState('sfg');
-  const [diagCode, setDiagCode] = useState(DIAGRAM_PRESETS[0].code);
+  const [diagCode, setRawDiagCode] = useState(DIAGRAM_PRESETS[0].code);
+  const diagHistRef = useRef<{ stack: { engine: string; code: string }[]; idx: number }>({
+    stack: [{ engine: 'sfg', code: DIAGRAM_PRESETS[0].code }],
+    idx: 0,
+  });
+  const [, setDiagHistTick] = useState(0);
+  const setDiagCode = (nextCode: string, nextEng?: string) => {
+    const targetEng = nextEng || diagEngine;
+    const h = diagHistRef.current;
+    const cur = h.stack[h.idx];
+    if (!cur || cur.code !== nextCode || cur.engine !== targetEng) {
+      const sliced = h.stack.slice(0, h.idx + 1);
+      sliced.push({ engine: targetEng, code: nextCode });
+      if (sliced.length > 60) sliced.shift();
+      diagHistRef.current = { stack: sliced, idx: sliced.length - 1 };
+      setDiagHistTick((t) => t + 1);
+    }
+    if (nextEng) setDiagEngine(nextEng);
+    setRawDiagCode(nextCode);
+  };
+  const canUndoDiag = diagHistRef.current.idx > 0;
+  const canRedoDiag = diagHistRef.current.idx < diagHistRef.current.stack.length - 1;
+  const undoDiag = () => {
+    const h = diagHistRef.current;
+    if (h.idx <= 0) return;
+    h.idx -= 1;
+    setDiagHistTick((t) => t + 1);
+    const snap = h.stack[h.idx];
+    setDiagEngine(snap.engine);
+    setRawDiagCode(snap.code);
+  };
+  const redoDiag = () => {
+    const h = diagHistRef.current;
+    if (h.idx >= h.stack.length - 1) return;
+    h.idx += 1;
+    setDiagHistTick((t) => t + 1);
+    const snap = h.stack[h.idx];
+    setDiagEngine(snap.engine);
+    setRawDiagCode(snap.code);
+  };
   const [diagTitle, setDiagTitle] = useState(DIAGRAM_PRESETS[0].label);
   const [diagErr, setDiagErr] = useState('');
   const [diagImgFile, setDiagImgFile] = useState<{ filename: string; file_path: string; previewUrl?: string } | null>(null);
@@ -457,8 +496,8 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
         theme,
         use_llm: diagImgUseLLM,
       });
-      if (res.data?.engine) setDiagEngine(res.data.engine);
-      if (res.data?.code) setDiagCode(res.data.code);
+      if (res.data?.code) setDiagCode(res.data.code, res.data?.engine || diagEngine);
+      else if (res.data?.engine) setDiagEngine(res.data.engine);
       setDiagTitle(res.data?.engine ? `图像转 ${String(res.data.engine).toUpperCase()}` : uploaded.filename);
       setDiagImgSummary(res.summary || '图像转绘图编码完成');
     } catch (e: any) {
@@ -1257,12 +1296,13 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                   value={diagEngine}
                   onChange={(e) => {
                     const nextEng = e.target.value;
-                    setDiagEngine(nextEng);
                     setDiagErr('');
                     const firstPreset = DIAGRAM_PRESETS.find((p) => p.engine === nextEng);
                     if (firstPreset && diagMode === 'visual') {
-                      setDiagCode(firstPreset.code);
+                      setDiagCode(firstPreset.code, nextEng);
                       setDiagTitle(firstPreset.label);
+                    } else {
+                      setDiagEngine(nextEng);
                     }
                   }}
                 >
@@ -1288,15 +1328,15 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                 />
               </div>
 
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                 {DIAGRAM_PRESETS.map((p) => (
                   <button
                     key={p.label}
                     className={`btn btn-sm ${diagTitle === p.label && diagEngine === p.engine ? 'btn-primary' : ''}`}
+                    style={{ padding: '3px 8px', fontSize: 11.5 }}
                     onClick={() => {
                       setDiagErr('');
-                      setDiagEngine(p.engine);
-                      setDiagCode(p.code);
+                      setDiagCode(p.code, p.engine);
                       setDiagTitle(p.label);
                     }}
                   >
@@ -1311,6 +1351,10 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                   code={diagCode}
                   theme={theme}
                   onChangeCode={(nextCode) => setDiagCode(nextCode)}
+                  canUndo={canUndoDiag}
+                  canRedo={canRedoDiag}
+                  onUndo={undoDiag}
+                  onRedo={redoDiag}
                 />
               ) : (
                 <textarea

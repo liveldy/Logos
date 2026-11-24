@@ -78,20 +78,34 @@ interface Props {
   code: string;
   theme: 'dark' | 'light';
   onChangeCode: (nextCode: string) => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
 }
 
 const MATH_LABEL_CHIPS = ['R', 'L', 'C', 'U_s', 'i_R', 'u_R', 'G_1', '-H_1', 'F(t)', 'k', 'm', 'x(t)', '\\theta'];
 const BASE_W = 640;
 const BASE_H = 380;
 
-export const ScientificDiagramEditor: React.FC<Props> = ({ engine, code, theme, onChangeCode }) => {
+export const ScientificDiagramEditor: React.FC<Props> = ({
+  engine,
+  code,
+  theme,
+  onChangeCode,
+  canUndo: extCanUndo,
+  canRedo: extCanRedo,
+  onUndo: extOnUndo,
+  onRedo: extOnRedo,
+}) => {
   const pal = useMemo(() => getDiagramPalette(theme), [theme]);
 
-  // Undo / Redo snapshot history
+  // Fallback internal history when external undo/redo handlers are not passed
   const histRef = useRef<{ stack: string[]; idx: number }>({ stack: [code], idx: 0 });
   const [, setHistTick] = useState(0);
 
   useEffect(() => {
+    if (extOnUndo) return;
     const h = histRef.current;
     if (h.stack[h.idx] !== code) {
       const next = h.stack.slice(0, h.idx + 1);
@@ -100,40 +114,50 @@ export const ScientificDiagramEditor: React.FC<Props> = ({ engine, code, theme, 
       histRef.current = { stack: next, idx: next.length - 1 };
       setHistTick((t) => t + 1);
     }
-  }, [code]);
+  }, [code, extOnUndo]);
 
-  const canUndo = histRef.current.idx > 0;
-  const canRedo = histRef.current.idx < histRef.current.stack.length - 1;
+  const canUndo = extOnUndo ? Boolean(extCanUndo) : histRef.current.idx > 0;
+  const canRedo = extOnRedo ? Boolean(extCanRedo) : histRef.current.idx < histRef.current.stack.length - 1;
 
   const commitCode = useCallback(
     (nextCode: string) => {
       if (nextCode === code) return;
-      const h = histRef.current;
-      const next = h.stack.slice(0, h.idx + 1);
-      next.push(nextCode);
-      if (next.length > 60) next.shift();
-      histRef.current = { stack: next, idx: next.length - 1 };
-      setHistTick((t) => t + 1);
+      if (!extOnUndo) {
+        const h = histRef.current;
+        const next = h.stack.slice(0, h.idx + 1);
+        next.push(nextCode);
+        if (next.length > 60) next.shift();
+        histRef.current = { stack: next, idx: next.length - 1 };
+        setHistTick((t) => t + 1);
+      }
       onChangeCode(nextCode);
     },
-    [code, onChangeCode],
+    [code, onChangeCode, extOnUndo],
   );
 
   const undo = useCallback(() => {
+    if (extOnUndo) {
+      extOnUndo();
+      return;
+    }
     const h = histRef.current;
     if (h.idx <= 0) return;
     h.idx -= 1;
     setHistTick((t) => t + 1);
     onChangeCode(h.stack[h.idx]);
-  }, [onChangeCode]);
+  }, [extOnUndo, onChangeCode]);
 
   const redo = useCallback(() => {
+    if (extOnRedo) {
+      extOnRedo();
+      return;
+    }
     const h = histRef.current;
     if (h.idx >= h.stack.length - 1) return;
     h.idx += 1;
     setHistTick((t) => t + 1);
     onChangeCode(h.stack[h.idx]);
-  }, [onChangeCode]);
+  }, [extOnRedo, onChangeCode]);
 
   // Structured non-canvas builders
   if (engine === 'mathplot' || engine === 'mathplot_py') {
