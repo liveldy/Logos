@@ -144,7 +144,7 @@ def _detect_primitives(rgb_arr) -> dict[str, Any]:
             continue
 
         if 3 <= len(approx) <= 6 and area >= 500.0:
-            pts = [(round(float(p[0][0]), 1), round(float(p[0][1]), 1)) for p in approx]
+            pts = [(round(float(p[0]), 1), round(float(p[1]), 1)) for p in np.asarray(approx).reshape(-1, 2)]
             polygons.append(pts)
 
     # HoughCircles pass captures crisp thin-stroke summing junctions & SFG nodes
@@ -160,7 +160,7 @@ def _detect_primitives(rgb_arr) -> dict[str, Any]:
         maxRadius=max(18, int(min_dim * 0.25)),
     )
     if h_circles is not None:
-        for det in h_circles[0]:
+        for det in np.asarray(h_circles).reshape(-1, 3):
             cx, cy, rad = float(det[0]), float(det[1]), float(det[2])
             if not any(_dist((cx, cy), (c["cx"], c["cy"])) < max(14.0, rad * 0.7) for c in circle_cands):
                 circle_cands.append({"cx": round(cx, 1), "cy": round(cy, 1), "r": round(rad, 1)})
@@ -179,8 +179,8 @@ def _detect_primitives(rgb_arr) -> dict[str, Any]:
     horiz_axes = 0
     vert_axes = 0
     if raw_lines is not None:
-        for seg in raw_lines[:160]:
-            x1, y1, x2, y2 = [float(v) for v in seg[0]]
+        for seg in np.asarray(raw_lines).reshape(-1, 4)[:160]:
+            x1, y1, x2, y2 = float(seg[0]), float(seg[1]), float(seg[2]), float(seg[3])
             length = math.hypot(x2 - x1, y2 - y1)
             dx, dy = abs(x2 - x1), abs(y2 - y1)
             if length >= w * 0.42 and dy <= 6.0:
