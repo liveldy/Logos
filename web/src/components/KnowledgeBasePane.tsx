@@ -11,6 +11,7 @@ import {
   Clipboard,
   ClipboardCheck,
   Cloud,
+  CloudUpload,
   Code,
   Columns,
   Copy,
@@ -24,9 +25,11 @@ import {
   FolderPlus,
   GripVertical,
   HardDrive,
+  HardDriveDownload,
   Heading2,
   History,
   Italic,
+  Loader2,
   Lock,
   PenTool,
   Quote,
@@ -841,10 +844,14 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     selStart: number;
     selEnd: number;
   } | null>(null);
+  const [insertSubMenuPos, setInsertSubMenuPos] = useState<{ x: number; y: number } | null>(null);
   const splitRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const previewScrollRef = useRef<HTMLDivElement>(null);
   const ctxMenuRef = useRef<HTMLDivElement>(null);
+  const ctxSubMenuRef = useRef<HTMLDivElement>(null);
+  const insertAnchorRef = useRef<HTMLDivElement>(null);
+  const subCloseTimerRef = useRef<number | null>(null);
   const anchorsRef = useRef<ScrollAnchor[]>([]);
   const anchorMetaRef = useRef<{ w: number; sh: number; ph: number; contentLen: number }>({ w: 0, sh: 0, ph: 0, contentLen: -1 });
   const syncBlockRef = useRef<'editor' | 'preview' | null>(null);
@@ -866,6 +873,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       setDirty(false);
       setShowVersions(false);
       setCtxMenu(null);
+      setInsertSubMenuPos(null);
     }
   }, [doc?.id, doc?.updated_at, doc?.content]);
 
@@ -1053,15 +1061,26 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
 
   // Close document context menu on outside click, Escape, or window blur
   useEffect(() => {
-    if (!ctxMenu) return;
+    if (!ctxMenu) {
+      setInsertSubMenuPos(null);
+      return;
+    }
     const onDown = (ev: MouseEvent) => {
-      if (ctxMenuRef.current && ctxMenuRef.current.contains(ev.target as Node)) return;
+      const tgt = ev.target as Node;
+      if (ctxMenuRef.current?.contains(tgt) || ctxSubMenuRef.current?.contains(tgt)) return;
       setCtxMenu(null);
+      setInsertSubMenuPos(null);
     };
     const onKey = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') setCtxMenu(null);
+      if (ev.key === 'Escape') {
+        setCtxMenu(null);
+        setInsertSubMenuPos(null);
+      }
     };
-    const onBlur = () => setCtxMenu(null);
+    const onBlur = () => {
+      setCtxMenu(null);
+      setInsertSubMenuPos(null);
+    };
     window.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey);
     window.addEventListener('blur', onBlur);
@@ -1071,6 +1090,38 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       window.removeEventListener('blur', onBlur);
     };
   }, [ctxMenu]);
+
+  const clearSubCloseTimer = () => {
+    if (subCloseTimerRef.current !== null) {
+      window.clearTimeout(subCloseTimerRef.current);
+      subCloseTimerRef.current = null;
+    }
+  };
+
+  const openInsertSubmenu = () => {
+    clearSubCloseTimer();
+    const anchorEl = insertAnchorRef.current;
+    const menuEl = ctxMenuRef.current;
+    if (!anchorEl || !menuEl) return;
+    const aRect = anchorEl.getBoundingClientRect();
+    const mRect = menuEl.getBoundingClientRect();
+    const subW = 216;
+    const subH = 228;
+    let x = mRect.right + 4;
+    if (x + subW > window.innerWidth - 8) {
+      const leftAlt = mRect.left - subW - 4;
+      x = leftAlt >= 8 ? leftAlt : Math.max(8, window.innerWidth - subW - 8);
+    }
+    const y = Math.max(8, Math.min(aRect.top, window.innerHeight - subH - 8));
+    setInsertSubMenuPos({ x, y });
+  };
+
+  const scheduleCloseInsertSubmenu = () => {
+    clearSubCloseTimer();
+    subCloseTimerRef.current = window.setTimeout(() => {
+      setInsertSubMenuPos(null);
+    }, 150);
+  };
 
   useLayoutEffect(() => {
     if (!ctxMenu || !ctxMenuRef.current) return;
@@ -1380,34 +1431,59 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
         <div className="editor-actions-row">
           <div className="editor-action-group">
             {docStorage === 'local' && canRevealLocal && (
-              <button className="btn btn-sm" onClick={() => onRevealDoc(doc)} title="打开本地路径">
+              <button
+                className="btn btn-sm btn-icon-only icon-tip-btn"
+                data-tip="打开所在目录"
+                data-tip-align="left"
+                aria-label="打开所在目录"
+                onClick={() => onRevealDoc(doc)}
+              >
                 <FolderOpen size={13} />
               </button>
             )}
             {onSyncDocStorage && (
               <button
-                className="btn btn-sm"
+                className="btn btn-sm btn-icon-only icon-tip-btn"
+                data-tip={docStorage === 'cloud' ? '存本地' : '存云端'}
+                data-tip-align="left"
+                aria-label={docStorage === 'cloud' ? '存本地' : '存云端'}
                 onClick={() => onSyncDocStorage(doc, docStorage === 'cloud' ? 'local' : 'cloud')}
-                title={docStorage === 'cloud' ? '保存到本地' : '上传云端'}
               >
-                {docStorage === 'cloud' ? '存本地' : '存云端'}
+                {docStorage === 'cloud' ? <HardDriveDownload size={13} /> : <CloudUpload size={13} />}
               </button>
             )}
             <div className="editor-view-switch">
-              <button className={`btn btn-sm ${viewMode === 'edit' ? 'btn-primary' : ''}`} onClick={() => setViewMode('edit')} title="编辑">
+              <button
+                className={`btn btn-sm btn-icon-only icon-tip-btn ${viewMode === 'edit' ? 'btn-primary' : ''}`}
+                data-tip="编辑"
+                data-tip-align="left"
+                aria-label="编辑"
+                onClick={() => setViewMode('edit')}
+              >
                 <Edit size={13} />
               </button>
-              <button className={`btn btn-sm ${viewMode === 'split' ? 'btn-primary' : ''}`} onClick={() => setViewMode('split')} title="双栏">
+              <button
+                className={`btn btn-sm btn-icon-only icon-tip-btn ${viewMode === 'split' ? 'btn-primary' : ''}`}
+                data-tip="双栏"
+                aria-label="双栏"
+                onClick={() => setViewMode('split')}
+              >
                 <Columns size={13} />
               </button>
-              <button className={`btn btn-sm ${viewMode === 'preview' ? 'btn-primary' : ''}`} onClick={() => setViewMode('preview')} title="预览">
+              <button
+                className={`btn btn-sm btn-icon-only icon-tip-btn ${viewMode === 'preview' ? 'btn-primary' : ''}`}
+                data-tip="预览"
+                aria-label="预览"
+                onClick={() => setViewMode('preview')}
+              >
                 <Eye size={13} />
               </button>
               <button
-                className={`btn btn-sm ${syncScrollLocked ? 'btn-primary' : ''}`}
+                className={`btn btn-sm btn-icon-only icon-tip-btn ${syncScrollLocked ? 'btn-primary' : ''}`}
                 data-testid="sync-scroll-lock"
+                data-tip={syncScrollLocked ? '已锁定双栏同频（在 H1–H6 自动校准，点击解锁）' : '已解锁独立滚动（点击锁定同频移动）'}
+                aria-label={syncScrollLocked ? '锁定同频移动' : '解锁同频移动'}
                 onClick={toggleSyncScrollLock}
-                title={syncScrollLocked ? '已锁定双栏同频移动（在 H1–H6 标题自动校准，点击解锁）' : '已解锁双栏独立移动（点击锁定同频移动）'}
               >
                 {syncScrollLocked ? <Lock size={13} /> : <Unlock size={13} />}
               </button>
@@ -1415,19 +1491,54 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
           </div>
 
           <div className="editor-action-group">
-            <button className="btn btn-sm" onClick={() => onReferenceInChat(doc)} title="引用到对话">
-              <AtSign size={13} /> 引用
+            <button
+              className="btn btn-sm btn-icon-only icon-tip-btn"
+              data-tip="引用"
+              aria-label="引用"
+              onClick={() => onReferenceInChat(doc)}
+            >
+              <AtSign size={13} />
             </button>
-            <button className="btn btn-sm" disabled={exporting} onClick={handleExportPDF} title="导出 PDF">
-              <FileDown size={13} /> {exporting ? '导出中' : '导出 PDF'}
+            <button
+              className={`btn btn-sm btn-icon-only icon-tip-btn ${exporting ? 'is-muted' : ''}`}
+              data-tip={exporting ? '正在导出 PDF...' : '导出 PDF'}
+              data-tip-align="right"
+              aria-label="导出 PDF"
+              aria-disabled={exporting}
+              onClick={() => {
+                if (!exporting) void handleExportPDF();
+              }}
+            >
+              {exporting ? <Loader2 size={13} className="spin" /> : <FileDown size={13} />}
             </button>
-            <button className="btn btn-sm" onClick={loadVersions} title="版本历史">
+            <button
+              className={`btn btn-sm btn-icon-only icon-tip-btn ${showVersions ? 'btn-primary' : ''}`}
+              data-tip="版本历史"
+              data-tip-align="right"
+              aria-label="版本历史"
+              onClick={loadVersions}
+            >
               <History size={13} />
             </button>
-            <button className={`btn btn-sm ${dirty ? 'btn-primary' : ''}`} disabled={!dirty || saving} onClick={handleSave}>
-              <Save size={13} /> {saving ? '保存中' : dirty ? '保存' : '已保存'}
+            <button
+              className={`btn btn-sm btn-icon-only icon-tip-btn ${dirty ? 'btn-primary' : 'is-muted'}`}
+              data-tip={saving ? '保存中...' : dirty ? '保存 (Ctrl+S)' : '已保存 (Ctrl+S)'}
+              data-tip-align="right"
+              aria-label={saving ? '保存中' : dirty ? '保存' : '已保存'}
+              aria-disabled={!dirty || saving}
+              onClick={() => {
+                if (dirty && !saving) void handleSave();
+              }}
+            >
+              {saving ? <Loader2 size={13} className="spin" /> : <Save size={13} />}
             </button>
-            <button className="btn btn-sm btn-danger" onClick={askDeleteDoc} title="删除文档">
+            <button
+              className="btn btn-sm btn-danger btn-icon-only icon-tip-btn"
+              data-tip="删除"
+              data-tip-align="right"
+              aria-label="删除"
+              onClick={askDeleteDoc}
+            >
               <Trash2 size={13} />
             </button>
           </div>
@@ -1518,107 +1629,102 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       </div>
 
       {ctxMenu && (
-        <div
-          ref={ctxMenuRef}
-          className="doc-ctx-menu"
-          style={{ left: ctxMenu.x, top: ctxMenu.y }}
-          onContextMenu={(e) => e.preventDefault()}
-        >
-          <div className="doc-ctx-head-pills">
-            <button
-              className={`doc-ctx-pill ${viewMode === 'edit' ? 'active' : ''}`}
-              onClick={() => { setViewMode('edit'); setCtxMenu(null); }}
-            >
-              <Edit size={11} /> 编辑
-            </button>
-            <button
-              className={`doc-ctx-pill ${viewMode === 'split' ? 'active' : ''}`}
-              onClick={() => { setViewMode('split'); setCtxMenu(null); }}
-            >
-              <Columns size={11} /> 双栏
-            </button>
-            <button
-              className={`doc-ctx-pill ${viewMode === 'preview' ? 'active' : ''}`}
-              onClick={() => { setViewMode('preview'); setCtxMenu(null); }}
-            >
-              <Eye size={11} /> 预览
-            </button>
-            {viewMode === 'split' && (
-              <button
-                className={`doc-ctx-pill ${syncScrollLocked ? 'active' : ''}`}
-                title={syncScrollLocked ? '已锁定同频滚动' : '已解锁独立滚动'}
-                onClick={() => { toggleSyncScrollLock(); setCtxMenu(null); }}
-              >
-                {syncScrollLocked ? <Lock size={11} /> : <Unlock size={11} />}
-              </button>
-            )}
-          </div>
-
-          {ctxMenu.source === 'editor' && (
-            <button
-              className="doc-ctx-item"
-              disabled={!ctxMenu.selectedText}
-              onClick={() => void handleCtxCut()}
-            >
-              <span className="doc-ctx-item-left"><Scissors size={13} /> 剪切</span>
-              <span className="doc-ctx-shortcut">Ctrl+X</span>
-            </button>
-          )}
-          <button className="doc-ctx-item" onClick={() => void handleCtxCopy()}>
-            <span className="doc-ctx-item-left"><Copy size={13} /> {ctxMenu.selectedText ? '复制选中内容' : '复制全文 Markdown'}</span>
-            <span className="doc-ctx-shortcut">Ctrl+C</span>
-          </button>
-          {ctxMenu.source === 'editor' && (
-            <button className="doc-ctx-item" onClick={() => void handleCtxPaste()}>
-              <span className="doc-ctx-item-left"><Clipboard size={13} /> 粘贴</span>
-              <span className="doc-ctx-shortcut">Ctrl+V</span>
-            </button>
-          )}
-          <button className="doc-ctx-item" onClick={handleCtxSelectAll}>
-            <span className="doc-ctx-item-left"><Edit3 size={13} /> 全选</span>
-            <span className="doc-ctx-shortcut">Ctrl+A</span>
-          </button>
-
-          {ctxMenu.source === 'editor' && (
-            <>
-              <div className="doc-ctx-sep" />
-              <button className="doc-ctx-item" onClick={() => applyEditorSnippet('**', '**', '加粗文本')}>
-                <span className="doc-ctx-item-left"><Bold size={13} /> 加粗</span>
-                <span className="doc-ctx-shortcut">**...**</span>
-              </button>
-              <button className="doc-ctx-item" onClick={() => applyEditorSnippet('*', '*', '斜体文本')}>
-                <span className="doc-ctx-item-left"><Italic size={13} /> 斜体</span>
-                <span className="doc-ctx-shortcut">*...*</span>
-              </button>
-              <button className="doc-ctx-item" onClick={() => applyEditorSnippet('$', '$', 'E = mc^2')}>
-                <span className="doc-ctx-item-left"><Sigma size={13} /> 插入行内公式</span>
-                <span className="doc-ctx-shortcut">$...$</span>
-              </button>
-              <button className="doc-ctx-item" onClick={() => applyEditorSnippet('\n$$\n', '\n$$\n', '\\int_{a}^{b} f(x)\\,\\mathrm{d}x')}>
-                <span className="doc-ctx-item-left"><Sigma size={13} /> 插入块级公式</span>
-                <span className="doc-ctx-shortcut">$$...$$</span>
-              </button>
-              <button className="doc-ctx-item" onClick={() => applyEditorSnippet('## ', '', '二级标题', true)}>
-                <span className="doc-ctx-item-left"><Heading2 size={13} /> 插入二级标题</span>
-                <span className="doc-ctx-shortcut">##</span>
-              </button>
-              <button className="doc-ctx-item" onClick={() => applyEditorSnippet('> ', '', '引用说明内容', true)}>
-                <span className="doc-ctx-item-left"><Quote size={13} /> 插入引用块</span>
-                <span className="doc-ctx-shortcut">&gt;</span>
-              </button>
+        <>
+          <div
+            ref={ctxMenuRef}
+            className="doc-ctx-menu"
+            style={{ left: ctxMenu.x, top: ctxMenu.y }}
+            onContextMenu={(e) => e.preventDefault()}
+            onMouseOver={(e) => {
+              if (insertAnchorRef.current && !insertAnchorRef.current.contains(e.target as Node)) {
+                scheduleCloseInsertSubmenu();
+              }
+            }}
+          >
+            {ctxMenu.source === 'editor' && (
               <button
                 className="doc-ctx-item"
-                onClick={() => applyEditorSnippet('\n```circuit\ntitle: 电路图\n', '\n```\n', 'terminal (60,70)\nrbox (64,70) -> (240,70) : R\nterminal (244,70)')}
+                disabled={!ctxMenu.selectedText}
+                onMouseEnter={() => setInsertSubMenuPos(null)}
+                onClick={() => void handleCtxCut()}
               >
-                <span className="doc-ctx-item-left"><PenTool size={13} /> 插入科学绘图块</span>
-                <span className="doc-ctx-shortcut">```</span>
+                <span className="doc-ctx-item-left"><Scissors size={13} /> 剪切</span>
+                <span className="doc-ctx-shortcut">Ctrl+X</span>
               </button>
-              <button className="doc-ctx-item" onClick={() => applyEditorSnippet('\n```\n', '\n```\n', '// 代码片段')}>
-                <span className="doc-ctx-item-left"><Code size={13} /> 插入代码块</span>
-                <span className="doc-ctx-shortcut">```</span>
+            )}
+            <button
+              className="doc-ctx-item"
+              onMouseEnter={() => setInsertSubMenuPos(null)}
+              onClick={() => void handleCtxCopy()}
+            >
+              <span className="doc-ctx-item-left"><Copy size={13} /> {ctxMenu.selectedText ? '复制选中内容' : '复制全文 Markdown'}</span>
+              <span className="doc-ctx-shortcut">Ctrl+C</span>
+            </button>
+            {ctxMenu.source === 'editor' && (
+              <button
+                className="doc-ctx-item"
+                onMouseEnter={() => setInsertSubMenuPos(null)}
+                onClick={() => void handleCtxPaste()}
+              >
+                <span className="doc-ctx-item-left"><Clipboard size={13} /> 粘贴</span>
+                <span className="doc-ctx-shortcut">Ctrl+V</span>
               </button>
-            </>
-          )}
+            )}
+            <button
+              className="doc-ctx-item"
+              onMouseEnter={() => setInsertSubMenuPos(null)}
+              onClick={handleCtxSelectAll}
+            >
+              <span className="doc-ctx-item-left"><Edit3 size={13} /> 全选</span>
+              <span className="doc-ctx-shortcut">Ctrl+A</span>
+            </button>
+
+            {ctxMenu.source === 'editor' && (
+              <>
+                <div className="doc-ctx-sep" />
+                <button
+                  className="doc-ctx-item"
+                  onMouseEnter={() => setInsertSubMenuPos(null)}
+                  onClick={() => applyEditorSnippet('**', '**', '加粗文本')}
+                >
+                  <span className="doc-ctx-item-left"><Bold size={13} /> 加粗</span>
+                  <span className="doc-ctx-shortcut">**...**</span>
+                </button>
+                <button
+                  className="doc-ctx-item"
+                  onMouseEnter={() => setInsertSubMenuPos(null)}
+                  onClick={() => applyEditorSnippet('*', '*', '斜体文本')}
+                >
+                  <span className="doc-ctx-item-left"><Italic size={13} /> 斜体</span>
+                  <span className="doc-ctx-shortcut">*...*</span>
+                </button>
+                <div
+                  ref={insertAnchorRef}
+                  onMouseEnter={openInsertSubmenu}
+                  onMouseLeave={scheduleCloseInsertSubmenu}
+                >
+                  <button
+                    type="button"
+                    className={`doc-ctx-item ${insertSubMenuPos ? 'submenu-open' : ''}`}
+                    aria-haspopup="menu"
+                    aria-expanded={Boolean(insertSubMenuPos)}
+                    onFocus={openInsertSubmenu}
+                    onClick={() => openInsertSubmenu()}
+                    onKeyDown={(e) => {
+                      if (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        openInsertSubmenu();
+                      } else if (e.key === 'ArrowLeft') {
+                        setInsertSubMenuPos(null);
+                      }
+                    }}
+                  >
+                    <span className="doc-ctx-item-left"><Sigma size={13} /> 插入公式与模块</span>
+                    <ChevronRight size={13} style={{ color: 'var(--text-faint)' }} />
+                  </button>
+                </div>
+              </>
+            )}
 
           <div className="doc-ctx-sep" />
           <button
@@ -1718,6 +1824,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
           <div className="doc-ctx-sep" />
           <button
             className="doc-ctx-item danger"
+            onMouseEnter={() => setInsertSubMenuPos(null)}
             onClick={() => {
               setCtxMenu(null);
               void askDeleteDoc();
@@ -1726,6 +1833,50 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             <span className="doc-ctx-item-left"><Trash2 size={13} /> 删除文档</span>
           </button>
         </div>
+
+        {ctxMenu.source === 'editor' && insertSubMenuPos && (
+          <div
+            ref={ctxSubMenuRef}
+            className="doc-ctx-menu doc-ctx-submenu"
+            role="menu"
+            style={{ left: insertSubMenuPos.x, top: insertSubMenuPos.y }}
+            onMouseEnter={clearSubCloseTimer}
+            onMouseLeave={scheduleCloseInsertSubmenu}
+            onContextMenu={(e) => e.preventDefault()}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft') setInsertSubMenuPos(null);
+            }}
+          >
+            <button className="doc-ctx-item" onClick={() => { setInsertSubMenuPos(null); applyEditorSnippet('$', '$', 'E = mc^2'); }}>
+              <span className="doc-ctx-item-left"><Sigma size={13} /> 插入行内公式</span>
+              <span className="doc-ctx-shortcut">$...$</span>
+            </button>
+            <button className="doc-ctx-item" onClick={() => { setInsertSubMenuPos(null); applyEditorSnippet('\n$$\n', '\n$$\n', '\\int_{a}^{b} f(x)\\,\\mathrm{d}x'); }}>
+              <span className="doc-ctx-item-left"><Sigma size={13} /> 插入块级公式</span>
+              <span className="doc-ctx-shortcut">$$...$$</span>
+            </button>
+            <button className="doc-ctx-item" onClick={() => { setInsertSubMenuPos(null); applyEditorSnippet('## ', '', '二级标题', true); }}>
+              <span className="doc-ctx-item-left"><Heading2 size={13} /> 插入二级标题</span>
+              <span className="doc-ctx-shortcut">##</span>
+            </button>
+            <button className="doc-ctx-item" onClick={() => { setInsertSubMenuPos(null); applyEditorSnippet('> ', '', '引用说明内容', true); }}>
+              <span className="doc-ctx-item-left"><Quote size={13} /> 插入引用块</span>
+              <span className="doc-ctx-shortcut">&gt;</span>
+            </button>
+            <button
+              className="doc-ctx-item"
+              onClick={() => { setInsertSubMenuPos(null); applyEditorSnippet('\n```circuit\ntitle: 电路图\n', '\n```\n', 'terminal (60,70)\nrbox (64,70) -> (240,70) : R\nterminal (244,70)'); }}
+            >
+              <span className="doc-ctx-item-left"><PenTool size={13} /> 插入科学绘图块</span>
+              <span className="doc-ctx-shortcut">```</span>
+            </button>
+            <button className="doc-ctx-item" onClick={() => { setInsertSubMenuPos(null); applyEditorSnippet('\n```\n', '\n```\n', '// 代码片段'); }}>
+              <span className="doc-ctx-item-left"><Code size={13} /> 插入代码块</span>
+              <span className="doc-ctx-shortcut">```</span>
+            </button>
+          </div>
+        )}
+        </>
       )}
     </div>
   );

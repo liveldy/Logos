@@ -98,7 +98,7 @@ func NewServer(
 	}
 }
 
-const CurrentAppVersion = "1.1.3"
+const CurrentAppVersion = "1.2.0"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -946,7 +946,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 文档双栏支持同频联动滚动，并在一至六级标题（H1–H6）节点自动重定向对齐；顶部工具栏新增锁状按钮切换锁定/解锁\n2. 文档编辑与预览区新增自定义右键菜单，集成视图切换、常用剪贴与快捷 Markdown/LaTeX 插入、AI 助手及保存导出操作\n3. 科学绘图工具支持直接粘贴剪贴板图片（Ctrl+V 或工具按钮）转为电路/科学拓扑绘图编码\n4. 延续 v1.1.2（D2 引擎输出、自由电路/拓扑绘图、云端目录一键清空及本地目录定位）",
+		"changelog":           "1. 科学绘图工具全面升级，新增全功能可视化编辑器（支持电路/力学、几何作图、控制方框图、信号流图、D2/Mermaid 交互画布拖拽与属性检查，以及 2D 函数、3D 曲面、向量场、WaveDrom 时序网格与 Vega-Lite 数据表可视化配置，支持 PNG/SVG 双格式导出）\n2. 文档顶部工具栏（存本地/云端、编辑、双栏、预览、锁定、引用、导出 PDF、版本历史、保存、删除等）全面改用纯图标并在悬停/聚焦时提示文本\n3. 文档右键菜单精简布局，移除顶部视图栏并将「插入行内公式」至「插入代码块」合并为悬浮/聚焦弹出式级联子菜单\n4. 延续 v1.1.3（H1–H6 标题锚点同频联动滚动、科学绘图剪贴板图片直转编码）",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",

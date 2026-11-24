@@ -1,6 +1,7 @@
-// Instant zero-dependency browser SVG generator for science, engineering, circuit, geometry & 3D math diagrams.
+// Instant zero-dependency browser SVG generator & shared visual primitive engine
+// for science, engineering, circuit, geometry & 3D math diagrams.
 
-interface Palette {
+export interface DiagramThemePalette {
   bg: string;
   ink: string;
   accent: string;
@@ -8,25 +9,25 @@ interface Palette {
   boxBg: string;
 }
 
-function getPalette(theme: 'dark' | 'light'): Palette {
+export function getDiagramPalette(theme: 'dark' | 'light'): DiagramThemePalette {
   if (theme === 'dark') {
     return { bg: '#0b1e29', ink: '#edf2f5', accent: '#e7c873', muted: '#93aab8', boxBg: '#102a38' };
   }
   return { bg: '#ffffff', ink: '#111827', accent: '#9b7421', muted: '#4b5563', boxBg: '#faf8f2' };
 }
 
-function esc(s: string): string {
+export function escSvg(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function formatMathSVG(raw: string): string {
-  return esc(raw.trim()).replace(/([A-Za-z0-9)]+)_(\{[^}]+\}|[A-Za-z0-9]+)/g, (_m, base, sub) => {
+export function formatMathSVG(raw: string): string {
+  return escSvg(raw.trim()).replace(/([A-Za-z0-9)]+)_(\{[^}]+\}|[A-Za-z0-9]+)/g, (_m, base, sub) => {
     const cleanSub = sub.replace(/^\{|\}$/g, '');
     return `${base}<tspan baseline-shift="sub" font-size="72%">${cleanSub}</tspan>`;
   });
 }
 
-function arrowHead(x: number, y: number, ux: number, uy: number, color: string): string {
+export function arrowHead(x: number, y: number, ux: number, uy: number, color: string): string {
   const size = 7.5;
   const halfW = 3.4;
   const bx = x - ux * size;
@@ -36,7 +37,7 @@ function arrowHead(x: number, y: number, ux: number, uy: number, color: string):
   return `<polygon points="${x.toFixed(1)},${y.toFixed(1)} ${(bx + px).toFixed(1)},${(by + py).toFixed(1)} ${(bx - px).toFixed(1)},${(by - py).toFixed(1)}" fill="${color}"/>`;
 }
 
-function parsePair(s: string): [number, number] | null {
+export function parsePair(s: string): [number, number] | null {
   const clean = s.trim().replace(/^[(\s]+|[)\s]+$/g, '');
   const parts = clean.split(',');
   if (parts.length !== 2) return null;
@@ -215,13 +216,29 @@ function drawSwitch(x1: number, y1: number, x2: number, y2: number, bg: string, 
   );
 }
 
-function renderSFG(code: string, theme: 'dark' | 'light'): string {
-  const pal = getPalette(theme);
+// ---------- SFG ----------
+
+export interface SFGEdgeItem {
+  id: string;
+  from: string;
+  to: string;
+  label: string;
+  side: 'auto' | 'line' | 'top' | 'bottom';
+}
+
+export interface SFGDocModel {
+  title: string;
+  caption: string;
+  nodes: string[];
+  edges: SFGEdgeItem[];
+}
+
+export function parseSFG(code: string): SFGDocModel {
   let title = '';
   let caption = '';
   const nodes: string[] = [];
   const nodeSet = new Set<string>();
-  const edges: { from: string; to: string; label: string; side: string }[] = [];
+  const edges: SFGEdgeItem[] = [];
   const addNode = (n: string) => {
     const t = n.trim();
     if (t && !nodeSet.has(t)) {
@@ -229,6 +246,7 @@ function renderSFG(code: string, theme: 'dark' | 'light'): string {
       nodes.push(t);
     }
   };
+  let eid = 1;
   for (const raw of code.split('\n')) {
     const line = raw.trim();
     if (!line || line.startsWith('#') || line.startsWith('//')) continue;
@@ -254,7 +272,7 @@ function renderSFG(code: string, theme: 'dark' | 'light'): string {
       const rest = line.slice(idx + 2).trim();
       let to = rest;
       let label = '1';
-      let side = 'auto';
+      let side: SFGEdgeItem['side'] = 'auto';
       const cIdx = rest.indexOf(':');
       if (cIdx >= 0) {
         to = rest.slice(0, cIdx).trim();
@@ -262,122 +280,182 @@ function renderSFG(code: string, theme: 'dark' | 'light'): string {
         const pIdx = after.indexOf('|');
         if (pIdx >= 0) {
           label = after.slice(0, pIdx).trim();
-          side = after.slice(pIdx + 1).trim().toLowerCase();
+          const s = after.slice(pIdx + 1).trim().toLowerCase();
+          if (s === 'line' || s === 'top' || s === 'bottom' || s === 'auto') side = s;
         } else {
           label = after;
         }
       }
       addNode(from);
       addNode(to);
-      edges.push({ from, to, label, side });
+      edges.push({ id: `sfg_e_${eid++}`, from, to, label, side });
     }
   }
-  if (nodes.length < 2) throw new Error('信号流图至少需要 2 个节点');
+  return { title, caption, nodes, edges };
+}
 
-  const nodeIdx = new Map(nodes.map((n, i) => [n, i]));
+export function computeSFGLayout(model: SFGDocModel) {
+  const nodeIdx = new Map(model.nodes.map((n, i) => [n, i]));
   const step = 96;
   const marginX = 58;
   let maxTopSpan = 1;
   let maxBotSpan = 1;
-  for (const e of edges) {
-    const i1 = nodeIdx.get(e.from)!;
-    const i2 = nodeIdx.get(e.to)!;
+  for (const e of model.edges) {
+    const i1 = nodeIdx.get(e.from);
+    const i2 = nodeIdx.get(e.to);
+    if (i1 === undefined || i2 === undefined) continue;
     const span = Math.abs(i2 - i1);
     let side = e.side;
     if (side === 'auto') side = i2 < i1 ? 'bottom' : span > 1 ? 'top' : 'line';
     if (side === 'top' && span > maxTopSpan) maxTopSpan = span;
     if (side === 'bottom' && span > maxBotSpan) maxBotSpan = span;
   }
-
   let topSpace = 54 + maxTopSpan * 22;
-  if (title) topSpace += 24;
+  if (model.title) topSpace += 24;
   let botSpace = 54 + maxBotSpan * 22;
-  if (caption) botSpace += 24;
+  if (model.caption) botSpace += 24;
   const baseY = topSpace;
-  const w = marginX * 2 + (nodes.length - 1) * step;
+  const w = Math.max(220, marginX * 2 + Math.max(1, model.nodes.length - 1) * step);
   const h = baseY + botSpace;
+  return { nodeIdx, step, marginX, baseY, w, h };
+}
+
+export function drawSFGEdgeSVG(
+  e: SFGEdgeItem,
+  nodeIdx: Map<string, number>,
+  marginX: number,
+  step: number,
+  baseY: number,
+  pal: DiagramThemePalette,
+): string {
+  const i1 = nodeIdx.get(e.from);
+  const i2 = nodeIdx.get(e.to);
+  if (i1 === undefined || i2 === undefined) return '';
+  const x1 = marginX + i1 * step;
+  const x2 = marginX + i2 * step;
+  const span = Math.abs(i2 - i1);
+  let side = e.side;
+  if (side === 'auto') side = i2 < i1 ? 'bottom' : span > 1 ? 'top' : 'line';
+
+  if (side === 'line' && span === 1) {
+    const midX = (x1 + x2) / 2;
+    return (
+      `<line x1="${x1}" y1="${baseY}" x2="${x2}" y2="${baseY}" stroke="${pal.ink}" stroke-width="1.6"/>` +
+      arrowHead(midX, baseY, x2 < x1 ? -1 : 1, 0, pal.ink) +
+      `<text x="${midX}" y="${baseY - 10}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(e.label)}</text>`
+    );
+  }
+  if (span === 0) {
+    const arcH = 44;
+    const ctrlY = side === 'bottom' ? baseY + arcH : baseY - arcH;
+    const ly = side === 'bottom' ? baseY + arcH * 0.95 : baseY - arcH * 0.85;
+    return (
+      `<path d="M ${x1} ${baseY} C ${x1 - 28} ${ctrlY}, ${x1 + 28} ${ctrlY}, ${x1} ${baseY}" fill="none" stroke="${pal.ink}" stroke-width="1.6"/>` +
+      `<text x="${x1}" y="${ly}" text-anchor="middle" fill="${pal.ink}" font-size="13.5" font-style="italic">${formatMathSVG(e.label)}</text>`
+    );
+  }
+  const sign = side === 'bottom' ? 1 : -1;
+  const arcH = 34 + span * 24;
+  const midX = (x1 + x2) / 2;
+  const ctrlY = baseY + sign * arcH;
+  const peakY = 0.5 * baseY + 0.5 * ctrlY;
+  return (
+    `<path d="M ${x1} ${baseY} Q ${midX} ${ctrlY} ${x2} ${baseY}" fill="none" stroke="${pal.ink}" stroke-width="1.6"/>` +
+    arrowHead(midX, peakY, x2 < x1 ? -1 : 1, 0, pal.ink) +
+    `<text x="${midX}" y="${sign > 0 ? peakY + 17 : peakY - 9}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(e.label)}</text>`
+  );
+}
+
+export function drawSFGNodeSVG(
+  label: string,
+  index: number,
+  total: number,
+  marginX: number,
+  step: number,
+  baseY: number,
+  pal: DiagramThemePalette,
+): string {
+  const x = marginX + index * step;
+  const ly = index > 0 && index < total - 1 ? baseY + 18 : baseY - 14;
+  return (
+    `<circle cx="${x}" cy="${baseY}" r="4.5" fill="${pal.bg}" stroke="${pal.ink}" stroke-width="1.8"/>` +
+    `<text x="${x}" y="${ly}" text-anchor="middle" fill="${pal.muted}" font-size="13" font-style="italic">${formatMathSVG(label)}</text>`
+  );
+}
+
+function renderSFG(code: string, theme: 'dark' | 'light'): string {
+  const pal = getDiagramPalette(theme);
+  const model = parseSFG(code);
+  if (model.nodes.length < 2) throw new Error('信号流图至少需要 2 个节点');
+  const { nodeIdx, step, marginX, baseY, w, h } = computeSFGLayout(model);
 
   const out: string[] = [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="Times New Roman, Noto Serif SC, serif">`,
     `<rect width="100%" height="100%" fill="${pal.bg}" rx="8"/>`,
   ];
-  if (title) out.push(`<text x="${w / 2}" y="26" text-anchor="middle" fill="${pal.ink}" font-size="15" font-weight="bold">${esc(title)}</text>`);
-
-  for (const e of edges) {
-    const i1 = nodeIdx.get(e.from)!;
-    const i2 = nodeIdx.get(e.to)!;
-    const x1 = marginX + i1 * step;
-    const x2 = marginX + i2 * step;
-    const span = Math.abs(i2 - i1);
-    let side = e.side;
-    if (side === 'auto') side = i2 < i1 ? 'bottom' : span > 1 ? 'top' : 'line';
-
-    if (side === 'line' && span === 1) {
-      out.push(`<line x1="${x1}" y1="${baseY}" x2="${x2}" y2="${baseY}" stroke="${pal.ink}" stroke-width="1.6"/>`);
-      const midX = (x1 + x2) / 2;
-      out.push(arrowHead(midX, baseY, x2 < x1 ? -1 : 1, 0, pal.ink));
-      out.push(`<text x="${midX}" y="${baseY - 10}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(e.label)}</text>`);
-    } else if (span === 0) {
-      const arcH = 44;
-      const ctrlY = side === 'bottom' ? baseY + arcH : baseY - arcH;
-      out.push(`<path d="M ${x1} ${baseY} C ${x1 - 28} ${ctrlY}, ${x1 + 28} ${ctrlY}, ${x1} ${baseY}" fill="none" stroke="${pal.ink}" stroke-width="1.6"/>`);
-      const ly = side === 'bottom' ? baseY + arcH * 0.95 : baseY - arcH * 0.85;
-      out.push(`<text x="${x1}" y="${ly}" text-anchor="middle" fill="${pal.ink}" font-size="13.5" font-style="italic">${formatMathSVG(e.label)}</text>`);
-    } else {
-      const sign = side === 'bottom' ? 1 : -1;
-      const arcH = 34 + span * 24;
-      const midX = (x1 + x2) / 2;
-      const ctrlY = baseY + sign * arcH;
-      out.push(`<path d="M ${x1} ${baseY} Q ${midX} ${ctrlY} ${x2} ${baseY}" fill="none" stroke="${pal.ink}" stroke-width="1.6"/>`);
-      const peakY = 0.5 * baseY + 0.5 * ctrlY;
-      out.push(arrowHead(midX, peakY, x2 < x1 ? -1 : 1, 0, pal.ink));
-      out.push(`<text x="${midX}" y="${sign > 0 ? peakY + 17 : peakY - 9}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(e.label)}</text>`);
-    }
+  if (model.title) out.push(`<text x="${w / 2}" y="26" text-anchor="middle" fill="${pal.ink}" font-size="15" font-weight="bold">${escSvg(model.title)}</text>`);
+  for (const e of model.edges) {
+    out.push(drawSFGEdgeSVG(e, nodeIdx, marginX, step, baseY, pal));
   }
-
-  nodes.forEach((n, i) => {
-    const x = marginX + i * step;
-    out.push(`<circle cx="${x}" cy="${baseY}" r="4.5" fill="${pal.bg}" stroke="${pal.ink}" stroke-width="1.8"/>`);
-    const ly = i > 0 && i < nodes.length - 1 ? baseY + 18 : baseY - 14;
-    out.push(`<text x="${x}" y="${ly}" text-anchor="middle" fill="${pal.muted}" font-size="13" font-style="italic">${formatMathSVG(n)}</text>`);
+  model.nodes.forEach((n, i) => {
+    out.push(drawSFGNodeSVG(n, i, model.nodes.length, marginX, step, baseY, pal));
   });
-
-  if (caption) out.push(`<text x="${w / 2}" y="${h - 10}" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${esc(caption)}</text>`);
+  if (model.caption) out.push(`<text x="${w / 2}" y="${h - 10}" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${escSvg(model.caption)}</text>`);
   out.push('</svg>');
   return out.join('');
 }
 
-function renderBlock(code: string, theme: 'dark' | 'light'): string {
-  const pal = getPalette(theme);
+// ---------- Block Diagram ----------
+
+export interface BlockNodeItem {
+  id: string;
+  kind: 'box' | 'sum' | 'io' | 'dot';
+  label: string;
+  col: number;
+  row: number;
+}
+
+export interface BlockConnItem {
+  id: string;
+  from: string;
+  to: string;
+  label: string;
+  sign: string;
+}
+
+export interface BlockDocModel {
+  title: string;
+  caption: string;
+  nodes: BlockNodeItem[];
+  conns: BlockConnItem[];
+}
+
+export const BLOCK_CELL_W = 102;
+export const BLOCK_CELL_H = 74;
+
+export function parseBlock(code: string): BlockDocModel {
   let title = '';
   let caption = '';
-  const nodes = new Map<string, { id: string; kind: string; label: string; col: number; row: number }>();
-  const order: string[] = [];
-  const conns: { from: string; to: string; label: string; sign: string }[] = [];
+  const nodeMap = new Map<string, BlockNodeItem>();
+  const nodes: BlockNodeItem[] = [];
+  const conns: BlockConnItem[] = [];
   let autoCol = 0;
 
-  const ensure = (id: string, kind: string, label: string, col: number, row: number) => {
-    if (!nodes.has(id)) {
-      nodes.set(id, { id, kind, label, col, row });
-      order.push(id);
+  const ensure = (id: string, kind: BlockNodeItem['kind'], label: string, col: number, row: number) => {
+    if (!nodeMap.has(id)) {
+      const n: BlockNodeItem = { id, kind, label, col, row };
+      nodeMap.set(id, n);
+      nodes.push(n);
     }
   };
 
+  let cid = 1;
   for (const raw of code.split('\n')) {
     const line = raw.trim();
     if (!line || line.startsWith('#') || line.startsWith('//')) continue;
-    if (line.toLowerCase().startsWith('title:')) {
-      title = line.slice(6).trim();
-      continue;
-    }
-    if (line.toLowerCase().startsWith('caption:')) {
-      caption = line.slice(8).trim();
-      continue;
-    }
-    if (line.toLowerCase().startsWith('footer:')) {
-      caption = line.slice(7).trim();
-      continue;
-    }
+    if (line.toLowerCase().startsWith('title:')) { title = line.slice(6).trim(); continue; }
+    if (line.toLowerCase().startsWith('caption:')) { caption = line.slice(8).trim(); continue; }
+    if (line.toLowerCase().startsWith('footer:')) { caption = line.slice(7).trim(); continue; }
     if (!line.includes('->') && line.includes(':')) {
       const idx = line.indexOf(':');
       const id = line.slice(0, idx).trim();
@@ -397,9 +475,9 @@ function renderBlock(code: string, theme: 'dark' | 'light'): string {
       }
       const spIdx = spec.indexOf(' ');
       const first = (spIdx >= 0 ? spec.slice(0, spIdx) : spec).toLowerCase();
-      let kind = 'box';
+      let kind: BlockNodeItem['kind'] = 'box';
       let label = spec || id;
-      if (['sum', 'io', 'dot', 'box'].includes(first)) {
+      if (first === 'sum' || first === 'io' || first === 'dot' || first === 'box') {
         kind = first;
         label = spIdx >= 0 ? spec.slice(spIdx + 1).trim() : first === 'sum' || first === 'dot' ? '' : id;
       }
@@ -423,119 +501,153 @@ function renderBlock(code: string, theme: 'dark' | 'light'): string {
         to = rest.slice(0, cIdx).trim();
         label = rest.slice(cIdx + 1).trim();
       }
-      if (!nodes.has(from)) { ensure(from, 'box', from, autoCol, 0); autoCol += 1; }
-      if (!nodes.has(to)) { ensure(to, 'box', to, autoCol, 0); autoCol += 1; }
-      conns.push({ from, to, label, sign });
+      if (!nodeMap.has(from)) { ensure(from, 'box', from, autoCol, 0); autoCol += 1; }
+      if (!nodeMap.has(to)) { ensure(to, 'box', to, autoCol, 0); autoCol += 1; }
+      conns.push({ id: `blk_c_${cid++}`, from, to, label, sign });
     }
   }
-  if (nodes.size === 0) throw new Error('方框图为空');
+  return { title, caption, nodes, conns };
+}
 
+export function blockPortRadius(kind: BlockNodeItem['kind']): [number, number] {
+  return kind === 'sum' ? [13, 13] : kind === 'dot' ? [3, 3] : kind === 'io' ? [10, 10] : [28, 17];
+}
+
+export function drawBlockConnSVG(
+  c: BlockConnItem,
+  a: BlockNodeItem,
+  b: BlockNodeItem,
+  pos: (n: BlockNodeItem) => [number, number],
+  pal: DiagramThemePalette,
+): string {
+  const [ax, ay] = pos(a);
+  const [bx, by] = pos(b);
+  const [arx, ary] = blockPortRadius(a.kind);
+  const [brx, bry] = blockPortRadius(b.kind);
+  let sx = ax, sy = ay, ex = bx, ey = by, dx = 1, dy = 0;
+  const chunks: string[] = [];
+
+  if (Math.abs(ay - by) < 1e-3) {
+    dx = bx >= ax ? 1 : -1;
+    sx = ax + dx * arx;
+    ex = bx - dx * brx;
+    chunks.push(`<line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" stroke="${pal.ink}" stroke-width="1.6"/>`);
+  } else if (Math.abs(ax - bx) < 1e-3) {
+    dx = 0;
+    dy = by >= ay ? 1 : -1;
+    sy = ay + dy * ary;
+    ey = by - dy * bry;
+    chunks.push(`<line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" stroke="${pal.ink}" stroke-width="1.6"/>`);
+  } else if (a.kind === 'dot') {
+    dx = bx >= ax ? 1 : -1;
+    ex = bx - dx * brx;
+    chunks.push(`<polyline points="${sx},${sy} ${sx},${ey} ${ex},${ey}" fill="none" stroke="${pal.ink}" stroke-width="1.6"/>`);
+  } else {
+    sx = ax + (bx >= ax ? arx : -arx);
+    dx = 0;
+    dy = by >= ay ? 1 : -1;
+    ey = by - dy * bry;
+    chunks.push(`<polyline points="${sx},${sy} ${ex},${sy} ${ex},${ey}" fill="none" stroke="${pal.ink}" stroke-width="1.6"/>`);
+  }
+  chunks.push(arrowHead(ex, ey, dx, dy, pal.ink));
+  if (c.sign) {
+    const lx = ex - dx * 12 + dy * 11;
+    const ly = dx !== 0 ? ey - 9 : ey - dy * 10 - dx * 11 + 4;
+    chunks.push(`<text x="${lx}" y="${ly}" text-anchor="middle" fill="${pal.ink}" font-size="13" font-weight="bold">${escSvg(c.sign)}</text>`);
+  }
+  if (c.label) {
+    chunks.push(`<text x="${(sx + ex) / 2}" y="${(sy + ey) / 2 - 7}" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${formatMathSVG(c.label)}</text>`);
+  }
+  return chunks.join('');
+}
+
+export function drawBlockNodeSVG(n: BlockNodeItem, x: number, y: number, pal: DiagramThemePalette): string {
+  if (n.kind === 'box') {
+    return (
+      `<rect x="${x - 28}" y="${y - 17}" width="56" height="34" rx="2" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="1.8"/>` +
+      `<text x="${x}" y="${y + 5}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(n.label)}</text>`
+    );
+  }
+  if (n.kind === 'sum') {
+    const r = 9.2;
+    return (
+      `<circle cx="${x}" cy="${y}" r="13" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="1.8"/>` +
+      `<line x1="${x - r}" y1="${y - r}" x2="${x + r}" y2="${y + r}" stroke="${pal.ink}" stroke-width="1.3"/>` +
+      `<line x1="${x - r}" y1="${y + r}" x2="${x + r}" y2="${y - r}" stroke="${pal.ink}" stroke-width="1.3"/>`
+    );
+  }
+  if (n.kind === 'dot') {
+    return `<circle cx="${x}" cy="${y}" r="3.2" fill="${pal.ink}"/>`;
+  }
+  return `<text x="${x}" y="${y + 5}" text-anchor="middle" fill="${pal.ink}" font-size="14.5" font-style="italic" font-weight="bold">${formatMathSVG(n.label)}</text>`;
+}
+
+function renderBlock(code: string, theme: 'dark' | 'light'): string {
+  const pal = getDiagramPalette(theme);
+  const model = parseBlock(code);
+  if (model.nodes.length === 0) throw new Error('方框图为空');
+
+  const nodeMap = new Map(model.nodes.map((n) => [n.id, n]));
   let minC = Infinity, maxC = -Infinity, minR = Infinity, maxR = -Infinity;
-  for (const n of nodes.values()) {
+  for (const n of model.nodes) {
     minC = Math.min(minC, n.col);
     maxC = Math.max(maxC, n.col);
     minR = Math.min(minR, n.row);
     maxR = Math.max(maxR, n.row);
   }
-  const cellW = 102, cellH = 74, padX = 58;
-  const padY = title ? 68 : 48;
-  const pos = (n: { col: number; row: number }): [number, number] => [padX + (n.col - minC) * cellW, padY + (n.row - minR) * cellH];
-  const w = padX * 2 + (maxC - minC) * cellW;
-  const h = padY + 46 + (maxR - minR) * cellH + (caption ? 24 : 0);
-  const port = (kind: string): [number, number] => (kind === 'sum' ? [13, 13] : kind === 'dot' ? [3, 3] : kind === 'io' ? [10, 10] : [28, 17]);
+  const padX = 58;
+  const padY = model.title ? 68 : 48;
+  const pos = (n: { col: number; row: number }): [number, number] => [padX + (n.col - minC) * BLOCK_CELL_W, padY + (n.row - minR) * BLOCK_CELL_H];
+  const w = padX * 2 + (maxC - minC) * BLOCK_CELL_W;
+  const h = padY + 46 + (maxR - minR) * BLOCK_CELL_H + (model.caption ? 24 : 0);
 
   const out: string[] = [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="Times New Roman, Noto Serif SC, sans-serif">`,
     `<rect width="100%" height="100%" fill="${pal.bg}" rx="8"/>`,
   ];
-  if (title) out.push(`<text x="${w / 2}" y="25" text-anchor="middle" fill="${pal.ink}" font-size="15" font-weight="bold">${esc(title)}</text>`);
-
-  for (const c of conns) {
-    const a = nodes.get(c.from)!;
-    const b = nodes.get(c.to)!;
-    const [ax, ay] = pos(a);
-    const [bx, by] = pos(b);
-    const [arx, ary] = port(a.kind);
-    const [brx, bry] = port(b.kind);
-    let sx = ax, sy = ay, ex = bx, ey = by, dx = 1, dy = 0;
-
-    if (Math.abs(ay - by) < 1e-3) {
-      dx = bx >= ax ? 1 : -1;
-      sx = ax + dx * arx;
-      ex = bx - dx * brx;
-      out.push(`<line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" stroke="${pal.ink}" stroke-width="1.6"/>`);
-    } else if (Math.abs(ax - bx) < 1e-3) {
-      dx = 0;
-      dy = by >= ay ? 1 : -1;
-      sy = ay + dy * ary;
-      ey = by - dy * bry;
-      out.push(`<line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" stroke="${pal.ink}" stroke-width="1.6"/>`);
-    } else if (a.kind === 'dot') {
-      dx = bx >= ax ? 1 : -1;
-      ex = bx - dx * brx;
-      out.push(`<polyline points="${sx},${sy} ${sx},${ey} ${ex},${ey}" fill="none" stroke="${pal.ink}" stroke-width="1.6"/>`);
-    } else {
-      sx = ax + (bx >= ax ? arx : -arx);
-      dx = 0;
-      dy = by >= ay ? 1 : -1;
-      ey = by - dy * bry;
-      out.push(`<polyline points="${sx},${sy} ${ex},${sy} ${ex},${ey}" fill="none" stroke="${pal.ink}" stroke-width="1.6"/>`);
-    }
-    out.push(arrowHead(ex, ey, dx, dy, pal.ink));
-    if (c.sign) {
-      const lx = ex - dx * 12 + dy * 11;
-      const ly = dx !== 0 ? ey - 9 : ey - dy * 10 - dx * 11 + 4;
-      out.push(`<text x="${lx}" y="${ly}" text-anchor="middle" fill="${pal.ink}" font-size="13" font-weight="bold">${esc(c.sign)}</text>`);
-    }
-    if (c.label) {
-      out.push(`<text x="${(sx + ex) / 2}" y="${(sy + ey) / 2 - 7}" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${formatMathSVG(c.label)}</text>`);
-    }
+  if (model.title) out.push(`<text x="${w / 2}" y="25" text-anchor="middle" fill="${pal.ink}" font-size="15" font-weight="bold">${escSvg(model.title)}</text>`);
+  for (const c of model.conns) {
+    const a = nodeMap.get(c.from);
+    const b = nodeMap.get(c.to);
+    if (a && b) out.push(drawBlockConnSVG(c, a, b, pos, pal));
   }
-
-  for (const id of order) {
-    const n = nodes.get(id)!;
+  for (const n of model.nodes) {
     const [x, y] = pos(n);
-    if (n.kind === 'box') {
-      out.push(`<rect x="${x - 28}" y="${y - 17}" width="56" height="34" rx="2" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="1.8"/>`);
-      out.push(`<text x="${x}" y="${y + 5}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(n.label)}</text>`);
-    } else if (n.kind === 'sum') {
-      out.push(`<circle cx="${x}" cy="${y}" r="13" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="1.8"/>`);
-      const r = 9.2;
-      out.push(`<line x1="${x - r}" y1="${y - r}" x2="${x + r}" y2="${y + r}" stroke="${pal.ink}" stroke-width="1.3"/>`);
-      out.push(`<line x1="${x - r}" y1="${y + r}" x2="${x + r}" y2="${y - r}" stroke="${pal.ink}" stroke-width="1.3"/>`);
-    } else if (n.kind === 'dot') {
-      out.push(`<circle cx="${x}" cy="${y}" r="3.2" fill="${pal.ink}"/>`);
-    } else if (n.kind === 'io') {
-      out.push(`<text x="${x}" y="${y + 5}" text-anchor="middle" fill="${pal.ink}" font-size="14.5" font-style="italic" font-weight="bold">${formatMathSVG(n.label)}</text>`);
-    }
+    out.push(drawBlockNodeSVG(n, x, y, pal));
   }
-
-  if (caption) out.push(`<text x="${w / 2}" y="${h - 10}" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${esc(caption)}</text>`);
+  if (model.caption) out.push(`<text x="${w / 2}" y="${h - 10}" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${escSvg(model.caption)}</text>`);
   out.push('</svg>');
   return out.join('');
 }
 
-function renderMechanicsCircuit(code: string, theme: 'dark' | 'light'): string {
-  const pal = getPalette(theme);
+// ---------- Mechanics & Circuit ----------
+
+export interface MechCircuitItem {
+  id: string;
+  cmd: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  w: number;
+  h: number;
+  r: number;
+  points?: [number, number][];
+  label: string;
+  flags: string[];
+}
+
+export interface MechCircuitDocModel {
+  title: string;
+  caption: string;
+  items: MechCircuitItem[];
+}
+
+export function parseMechanicsCircuit(code: string): MechCircuitDocModel {
   let title = '';
   let caption = '';
-  const elems: string[] = [];
-  let hasBounds = false;
-  let minX = 0, maxX = 240, minY = 0, maxY = 140;
-  const expand = (x: number, y: number) => {
-    if (!hasBounds) {
-      minX = x - 48;
-      maxX = x + 48;
-      minY = y - 42;
-      maxY = y + 42;
-      hasBounds = true;
-      return;
-    }
-    minX = Math.min(minX, x - 48);
-    maxX = Math.max(maxX, x + 48);
-    minY = Math.min(minY, y - 42);
-    maxY = Math.max(maxY, y + 42);
-  };
+  const items: MechCircuitItem[] = [];
+  let seq = 1;
 
   for (const raw of code.split('\n')) {
     const line = raw.trim();
@@ -548,325 +660,351 @@ function renderMechanicsCircuit(code: string, theme: 'dark' | 'light'): string {
     const cmd = m[1].toLowerCase();
     let rest = m[2].trim();
     let label = '';
-    const flags = new Set<string>();
+    const flags: string[] = [];
     const cIdx = rest.indexOf(':');
     if (cIdx >= 0) {
       const right = rest.slice(cIdx + 1).trim();
       rest = rest.slice(0, cIdx).trim();
       const segs = right.split('|');
       label = segs[0].trim();
-      segs.slice(1).forEach((s) => { const f = s.trim().toLowerCase(); if (f) flags.add(f); });
+      segs.slice(1).forEach((s) => {
+        const f = s.trim().toLowerCase();
+        if (f && !flags.includes(f)) flags.push(f);
+      });
     } else if (rest.includes('|')) {
       const pIdx = rest.indexOf('|');
       const segs = rest.slice(pIdx + 1).split('|');
       rest = rest.slice(0, pIdx).trim();
-      segs.forEach((s) => { const f = s.trim().toLowerCase(); if (f) flags.add(f); });
+      segs.forEach((s) => {
+        const f = s.trim().toLowerCase();
+        if (f && !flags.includes(f)) flags.push(f);
+      });
     }
 
-    if (cmd === 'ceiling' || cmd === 'ground') {
-      const pts = rest.split('->').map(parsePair);
-      if (pts[0] && pts[1]) {
-        const [[x1, y1], [x2, y2]] = [pts[0], pts[1]];
-        expand(x1, y1); expand(x2, y2);
-        elems.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${pal.ink}" stroke-width="2.2"/>`);
-        const td = cmd === 'ground' ? 8 : -8;
-        for (let hx = Math.min(x1, x2) + 4; hx <= Math.max(x1, x2) - 4; hx += 10) {
-          elems.push(`<line x1="${hx}" y1="${y1}" x2="${hx - 6}" y2="${y1 + td}" stroke="${pal.ink}" stroke-width="1.3"/>`);
-        }
-      }
-    } else if (cmd === 'spring' || cmd === 'resistor' || cmd === 'rbox' || cmd === 'resistor_box') {
-      const pts = rest.split('->').map(parsePair);
-      if (pts[0] && pts[1]) {
-        const [[x1, y1], [x2, y2]] = [pts[0], pts[1]];
-        expand(x1, y1); expand(x2, y2);
-        const useBox = cmd === 'rbox' || cmd === 'resistor_box' || flags.has('box') || flags.has('rect');
-        elems.push(useBox ? drawResistorBox(x1, y1, x2, y2, pal.boxBg, pal.ink) : drawZigzag(x1, y1, x2, y2, 7, 10, pal.ink));
-        if (label) {
-          const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-          elems.push(Math.abs(x2 - x1) < Math.abs(y2 - y1)
-            ? `<text x="${mx + 16}" y="${my + 5}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`
-            : `<text x="${mx}" y="${my - 16}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
-        }
-      }
-    } else if (cmd === 'inductor') {
-      const pts = rest.split('->').map(parsePair);
-      if (pts[0] && pts[1]) {
-        const [[x1, y1], [x2, y2]] = [pts[0], pts[1]];
-        expand(x1, y1); expand(x2, y2);
-        elems.push(drawCoils(x1, y1, x2, y2, 4, 8, pal.ink));
-        if (label) {
-          const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-          elems.push(Math.abs(x2 - x1) < Math.abs(y2 - y1)
-            ? `<text x="${mx + 16}" y="${my + 5}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`
-            : `<text x="${mx}" y="${my - 14}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
-        }
-      }
-    } else if (cmd === 'capacitor') {
-      const pts = rest.split('->').map(parsePair);
-      if (pts[0] && pts[1]) {
-        const [[x1, y1], [x2, y2]] = [pts[0], pts[1]];
-        expand(x1, y1); expand(x2, y2);
-        elems.push(drawCapacitor(x1, y1, x2, y2, pal.ink));
-        if (label) {
-          const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-          elems.push(Math.abs(x2 - x1) < Math.abs(y2 - y1)
-            ? `<text x="${mx + 16}" y="${my + 5}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`
-            : `<text x="${mx}" y="${my - 18}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
-        }
-      }
-    } else if (cmd === 'diode') {
-      const pts = rest.split('->').map(parsePair);
-      if (pts[0] && pts[1]) {
-        const [[x1, y1], [x2, y2]] = [pts[0], pts[1]];
-        expand(x1, y1); expand(x2, y2);
-        elems.push(drawDiode(x1, y1, x2, y2, pal.boxBg, pal.ink));
-        if (label) {
-          const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-          elems.push(Math.abs(x2 - x1) < Math.abs(y2 - y1)
-            ? `<text x="${mx + 16}" y="${my + 5}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`
-            : `<text x="${mx}" y="${my - 16}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
-        }
-      }
-    } else if (cmd === 'switch') {
-      const pts = rest.split('->').map(parsePair);
-      if (pts[0] && pts[1]) {
-        const [[x1, y1], [x2, y2]] = [pts[0], pts[1]];
-        expand(x1, y1); expand(x2, y2);
-        elems.push(drawSwitch(x1, y1, x2, y2, pal.bg, pal.ink, flags.has('closed')));
-        if (label) elems.push(`<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 16}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
-      }
-    } else if (cmd === 'damper') {
-      const pts = rest.split('->').map(parsePair);
-      if (pts[0] && pts[1]) {
-        const [[x1, y1], [x2, y2]] = [pts[0], pts[1]];
-        expand(x1, y1); expand(x2, y2);
-        elems.push(drawDamper(x1, y1, x2, y2, pal.ink));
-        if (label) elems.push(`<text x="${(x1 + x2) / 2 - 24}" y="${(y1 + y2) / 2 + 5}" text-anchor="end" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
-      }
-    } else if (cmd === 'mass' || cmd === 'network' || cmd === 'box' || cmd === 'rect') {
+    const base: MechCircuitItem = {
+      id: `mc_${seq++}`,
+      cmd,
+      x1: 0,
+      y1: 0,
+      x2: 0,
+      y2: 0,
+      w: 76,
+      h: 40,
+      r: 18,
+      label,
+      flags,
+    };
+
+    if (cmd === 'mass' || cmd === 'network' || cmd === 'box' || cmd === 'rect') {
       const op = rest.indexOf('('), cp = rest.indexOf(')');
       if (op >= 0 && cp > op) {
         const c = parsePair(rest.slice(op, cp + 1));
         const dims = rest.slice(cp + 1).trim().split(/\s+/);
-        const mw = Number(dims[0]) || 76, mh = Number(dims[1]) || 40;
         if (c) {
-          expand(c[0] - mw / 2, c[1] - mh / 2); expand(c[0] + mw / 2, c[1] + mh / 2);
-          const rx = flags.has('round') ? '8' : '2';
-          const dash = flags.has('dashed') ? ' stroke-dasharray="5,4"' : '';
-          elems.push(`<rect x="${c[0] - mw / 2}" y="${c[1] - mh / 2}" width="${mw}" height="${mh}" rx="${rx}" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="2"${dash}/>`);
-          if (label) elems.push(`<text x="${c[0]}" y="${c[1] + 5}" text-anchor="middle" fill="${pal.ink}" font-size="15" font-style="italic">${formatMathSVG(label)}</text>`);
+          base.x1 = c[0];
+          base.y1 = c[1];
+          base.w = Number(dims[0]) || 76;
+          base.h = Number(dims[1]) || 40;
+          items.push(base);
         }
       }
     } else if (cmd === 'circle') {
       const op = rest.indexOf('('), cp = rest.indexOf(')');
       if (op >= 0 && cp > op) {
         const c = parsePair(rest.slice(op, cp + 1));
-        const rad = Number(rest.slice(cp + 1).trim().split(/\s+/)[0]) || 18;
         if (c) {
-          expand(c[0] - rad, c[1] - rad); expand(c[0] + rad, c[1] + rad);
-          const fillCol = flags.has('fill') ? pal.boxBg : 'none';
-          const dash = flags.has('dashed') ? ' stroke-dasharray="5,4"' : '';
-          elems.push(`<circle cx="${c[0]}" cy="${c[1]}" r="${rad}" fill="${fillCol}" stroke="${pal.ink}" stroke-width="1.8"${dash}/>`);
-          if (label) elems.push(`<text x="${c[0]}" y="${c[1] + 5}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+          base.x1 = c[0];
+          base.y1 = c[1];
+          base.r = Number(rest.slice(cp + 1).trim().split(/\s+/)[0]) || 18;
+          items.push(base);
         }
-      }
-    } else if (cmd === 'wire' || cmd === 'line') {
-      const pts = rest.split('->').map(parsePair);
-      if (pts[0] && pts[1]) {
-        const [[x1, y1], [x2, y2]] = [pts[0], pts[1]];
-        expand(x1, y1); expand(x2, y2);
-        const sw = flags.has('thick') ? 2.6 : 1.8;
-        const dash = flags.has('dashed') ? ' stroke-dasharray="5,4"' : '';
-        elems.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${pal.ink}" stroke-width="${sw}"${dash}/>`);
-        if (label) elems.push(`<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 7}" text-anchor="middle" fill="${pal.ink}" font-size="13.5" font-style="italic">${formatMathSVG(label)}</text>`);
       }
     } else if (cmd === 'polyline') {
       const pts = rest.split('->').map(parsePair).filter((p): p is [number, number] => !!p);
       if (pts.length >= 2) {
-        pts.forEach(([x, y]) => expand(x, y));
-        const dash = flags.has('dashed') ? ' stroke-dasharray="5,4"' : '';
-        elems.push(`<polyline points="${pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')}" fill="none" stroke="${pal.ink}" stroke-width="1.8" stroke-linejoin="round"${dash}/>`);
-        const last = pts[pts.length - 1];
-        const prev = pts[pts.length - 2];
-        if (flags.has('arrow')) {
-          const dist = Math.hypot(last[0] - prev[0], last[1] - prev[1]);
-          if (dist > 0) elems.push(arrowHead(last[0], last[1], (last[0] - prev[0]) / dist, (last[1] - prev[1]) / dist, pal.ink));
-        }
-        if (label) elems.push(`<text x="${last[0] + 10}" y="${last[1] - 8}" text-anchor="middle" fill="${pal.ink}" font-size="13.5" font-style="italic">${formatMathSVG(label)}</text>`);
+        base.points = pts;
+        base.x1 = pts[0][0];
+        base.y1 = pts[0][1];
+        base.x2 = pts[pts.length - 1][0];
+        base.y2 = pts[pts.length - 1][1];
+        items.push(base);
       }
-    } else if (cmd === 'arrow' || cmd === 'force' || cmd === 'disp') {
+    } else if (
+      ['voltage', 'ac_source', 'current', 'csource', 'dep_source', 'controlled', 'meter', 'opamp', 'earth', 'terminal', 'port', 'open_node', 'node', 'label'].includes(cmd)
+    ) {
+      const c = parsePair(rest);
+      if (c) {
+        base.x1 = c[0];
+        base.y1 = c[1];
+        items.push(base);
+      }
+    } else {
       const pts = rest.split('->').map(parsePair);
       if (pts[0] && pts[1]) {
-        const [[x1, y1], [x2, y2]] = [pts[0], pts[1]];
-        expand(x1, y1); expand(x2, y2);
-        if (cmd === 'disp') elems.push(`<line x1="${x1 - 10}" y1="${y1}" x2="${x1 + 10}" y2="${y1}" stroke="${pal.ink}" stroke-width="1.6"/>`);
-        const dash = flags.has('dashed') ? ' stroke-dasharray="5,4"' : '';
-        elems.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${pal.ink}" stroke-width="1.6"${dash}/>`);
-        const dx = x2 - x1, dy = y2 - y1;
-        const dist = Math.hypot(dx, dy);
-        if (dist > 0) {
-          elems.push(arrowHead(x2, y2, dx / dist, dy / dist, pal.ink));
-          if (flags.has('both')) elems.push(arrowHead(x1, y1, -dx / dist, -dy / dist, pal.ink));
-        }
-        if (label) {
-          const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-          if (Math.abs(dx) >= Math.abs(dy)) {
-            elems.push(`<text x="${mx}" y="${my - 8}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
-          } else if (flags.has('left') || x1 < 130) {
-            elems.push(`<text x="${mx - 12}" y="${my + 5}" text-anchor="end" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
-          } else {
-            elems.push(`<text x="${mx + 12}" y="${my + 5}" text-anchor="start" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
-          }
-        }
-      }
-    } else if (cmd === 'iarrow' || cmd === 'current_arrow') {
-      const pts = rest.split('->').map(parsePair);
-      if (pts[0] && pts[1]) {
-        const [[x1, y1], [x2, y2]] = [pts[0], pts[1]];
-        expand(x1, y1); expand(x2, y2);
-        elems.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${pal.ink}" stroke-width="1.6"/>`);
-        const dx = x2 - x1, dy = y2 - y1;
-        const dist = Math.hypot(dx, dy);
-        if (dist > 0) elems.push(arrowHead(x2, y2, dx / dist, dy / dist, pal.ink));
-        if (label) {
-          if (flags.has('top')) {
-            elems.push(`<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 7}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
-          } else if (flags.has('bottom')) {
-            elems.push(`<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 + 17}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
-          } else if (Math.abs(dx) >= Math.abs(dy)) {
-            const anchor = dx < 0 ? 'end' : 'start';
-            const lx = dx < 0 ? x2 - 7 : x2 + 7;
-            expand(lx, y2);
-            elems.push(`<text x="${lx}" y="${y2 + 4}" text-anchor="${anchor}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
-          } else {
-            elems.push(`<text x="${x2 + 10}" y="${(y1 + y2) / 2 + 4}" text-anchor="start" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
-          }
-        }
-      }
-    } else if (cmd === 'vbar' || cmd === 'uarrow' || cmd === 'dimarrow') {
-      const pts = rest.split('->').map(parsePair);
-      if (pts[0] && pts[1]) {
-        const [[x1, y1], [x2, y2]] = [pts[0], pts[1]];
-        expand(x1, y1); expand(x2, y2);
-        const dx = x2 - x1, dy = y2 - y1;
-        const dist = Math.hypot(dx, dy);
-        if (dist > 0) {
-          const ux = dx / dist, uy = dy / dist;
-          const px = -uy * 10, py = ux * 10;
-          elems.push(`<line x1="${x1 - px}" y1="${y1 - py}" x2="${x1 + px}" y2="${y1 + py}" stroke="${pal.ink}" stroke-width="1.4"/>`);
-          elems.push(`<line x1="${x2 - px}" y1="${y2 - py}" x2="${x2 + px}" y2="${y2 + py}" stroke="${pal.ink}" stroke-width="1.4"/>`);
-          elems.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${pal.ink}" stroke-width="1.5"/>`);
-          elems.push(arrowHead(x1, y1, -ux, -uy, pal.ink));
-          elems.push(arrowHead(x2, y2, ux, uy, pal.ink));
-        }
-        if (label) {
-          const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-          elems.push(Math.abs(dx) >= Math.abs(dy)
-            ? `<text x="${mx}" y="${my - 6}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`
-            : `<text x="${mx + 8}" y="${my + 4}" text-anchor="start" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
-        }
-      }
-    } else if (cmd === 'polarity') {
-      const pts = rest.split('->').map(parsePair);
-      if (pts[0] && pts[1]) {
-        const [[x1, y1], [x2, y2]] = [pts[0], pts[1]];
-        expand(x1, y1); expand(x2, y2);
-        elems.push(`<text x="${x1}" y="${y1 + 4}" text-anchor="middle" fill="${pal.ink}" font-size="13" font-weight="bold">+</text>`);
-        elems.push(`<text x="${x2}" y="${y2 + 4}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-weight="bold">−</text>`);
-        if (label) elems.push(`<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 + 4}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
-      }
-    } else if (cmd === 'voltage' || cmd === 'ac_source') {
-      const c = parsePair(rest);
-      if (c) {
-        const [cx, cy] = c;
-        expand(cx - 24, cy - 16); expand(cx + 24, cy + 16);
-        elems.push(`<circle cx="${cx}" cy="${cy}" r="15" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="1.8"/>`);
-        elems.push(cmd === 'ac_source'
-          ? `<path d="M ${cx - 8} ${cy} Q ${cx - 4} ${cy - 7} ${cx} ${cy} T ${cx + 8} ${cy}" fill="none" stroke="${pal.ink}" stroke-width="1.5"/>`
-          : `<text x="${cx}" y="${cy - 4}" text-anchor="middle" fill="${pal.ink}" font-size="12" font-weight="bold">+</text><text x="${cx}" y="${cy + 11}" text-anchor="middle" fill="${pal.ink}" font-size="13" font-weight="bold">−</text>`);
-        if (label) elems.push(`<text x="${cx - 22}" y="${cy + 5}" text-anchor="end" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
-      }
-    } else if (cmd === 'current' || cmd === 'csource') {
-      const c = parsePair(rest);
-      if (c) {
-        const [cx, cy] = c;
-        expand(cx - 24, cy - 16); expand(cx + 24, cy + 16);
-        elems.push(`<circle cx="${cx}" cy="${cy}" r="15" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="1.8"/>`);
-        if (flags.has('down')) {
-          elems.push(`<line x1="${cx}" y1="${cy - 8}" x2="${cx}" y2="${cy + 8}" stroke="${pal.ink}" stroke-width="1.6"/>`);
-          elems.push(arrowHead(cx, cy + 9, 0, 1, pal.ink));
-        } else if (flags.has('left')) {
-          elems.push(`<line x1="${cx + 8}" y1="${cy}" x2="${cx - 8}" y2="${cy}" stroke="${pal.ink}" stroke-width="1.6"/>`);
-          elems.push(arrowHead(cx - 9, cy, -1, 0, pal.ink));
-        } else if (flags.has('right')) {
-          elems.push(`<line x1="${cx - 8}" y1="${cy}" x2="${cx + 8}" y2="${cy}" stroke="${pal.ink}" stroke-width="1.6"/>`);
-          elems.push(arrowHead(cx + 9, cy, 1, 0, pal.ink));
-        } else {
-          elems.push(`<line x1="${cx}" y1="${cy + 8}" x2="${cx}" y2="${cy - 8}" stroke="${pal.ink}" stroke-width="1.6"/>`);
-          elems.push(arrowHead(cx, cy - 9, 0, -1, pal.ink));
-        }
-        if (label) elems.push(`<text x="${cx - 22}" y="${cy + 5}" text-anchor="end" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
-      }
-    } else if (cmd === 'dep_source' || cmd === 'controlled') {
-      const c = parsePair(rest);
-      if (c) {
-        const [cx, cy] = c;
-        expand(cx - 24, cy - 18); expand(cx + 24, cy + 18);
-        elems.push(`<polygon points="${cx},${cy - 17} ${cx + 17},${cy} ${cx},${cy + 17} ${cx - 17},${cy}" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="1.8"/>`);
-        if (flags.has('current')) {
-          elems.push(`<line x1="${cx}" y1="${cy + 7}" x2="${cx}" y2="${cy - 7}" stroke="${pal.ink}" stroke-width="1.5"/>`);
-          elems.push(arrowHead(cx, cy - 8, 0, -1, pal.ink));
-        } else {
-          elems.push(`<text x="${cx}" y="${cy - 4}" text-anchor="middle" fill="${pal.ink}" font-size="11" font-weight="bold">+</text><text x="${cx}" y="${cy + 10}" text-anchor="middle" fill="${pal.ink}" font-size="12" font-weight="bold">−</text>`);
-        }
-        if (label) elems.push(`<text x="${cx + 21}" y="${cy + 5}" text-anchor="start" fill="${pal.ink}" font-size="13.5" font-style="italic">${formatMathSVG(label)}</text>`);
-      }
-    } else if (cmd === 'meter') {
-      const c = parsePair(rest);
-      if (c) {
-        const [cx, cy] = c;
-        expand(cx - 20, cy - 16); expand(cx + 20, cy + 16);
-        elems.push(`<circle cx="${cx}" cy="${cy}" r="15" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="1.8"/>`);
-        elems.push(`<text x="${cx}" y="${cy + 5}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-weight="bold">${formatMathSVG(label || 'V')}</text>`);
-      }
-    } else if (cmd === 'opamp') {
-      const c = parsePair(rest);
-      if (c) {
-        const [cx, cy] = c;
-        expand(cx - 35, cy - 30); expand(cx + 35, cy + 30);
-        elems.push(`<polygon points="${cx - 28},${cy - 28} ${cx - 28},${cy + 28} ${cx + 28},${cy}" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="2"/>`);
-        elems.push(`<text x="${cx - 22}" y="${cy - 9}" fill="${pal.ink}" font-size="13" font-weight="bold">−</text><text x="${cx - 22}" y="${cy + 16}" fill="${pal.ink}" font-size="13" font-weight="bold">+</text>`);
-        if (label) elems.push(`<text x="${cx - 4}" y="${cy + 4}" text-anchor="middle" fill="${pal.ink}" font-size="13">${formatMathSVG(label)}</text>`);
-      }
-    } else if (cmd === 'earth') {
-      const c = parsePair(rest);
-      if (c) {
-        const [cx, cy] = c;
-        expand(cx - 16, cy); expand(cx + 16, cy + 18);
-        elems.push(`<line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy + 8}" stroke="${pal.ink}" stroke-width="1.8"/><line x1="${cx - 13}" y1="${cy + 8}" x2="${cx + 13}" y2="${cy + 8}" stroke="${pal.ink}" stroke-width="2"/><line x1="${cx - 8}" y1="${cy + 13}" x2="${cx + 8}" y2="${cy + 13}" stroke="${pal.ink}" stroke-width="1.8"/><line x1="${cx - 3.5}" y1="${cy + 18}" x2="${cx + 3.5}" y2="${cy + 18}" stroke="${pal.ink}" stroke-width="1.6"/>`);
-      }
-    } else if (cmd === 'terminal' || cmd === 'port' || cmd === 'open_node') {
-      const c = parsePair(rest);
-      if (c) {
-        const [cx, cy] = c;
-        expand(cx, cy);
-        elems.push(`<circle cx="${cx}" cy="${cy}" r="4.2" fill="${pal.bg}" stroke="${pal.ink}" stroke-width="1.8"/>`);
-        if (label) {
-          let tx = cx + 9, ty = cy - 6, anchor = 'start';
-          if (flags.has('left')) { tx = cx - 9; ty = cy + 4; anchor = 'end'; }
-          else if (flags.has('right')) { tx = cx + 9; ty = cy + 4; anchor = 'start'; }
-          else if (flags.has('bottom')) { tx = cx; ty = cy + 17; anchor = 'middle'; }
-          elems.push(`<text x="${tx}" y="${ty}" text-anchor="${anchor}" fill="${pal.ink}" font-size="13.5" font-style="italic">${formatMathSVG(label)}</text>`);
-        }
-      }
-    } else if (cmd === 'node' || cmd === 'label') {
-      const c = parsePair(rest);
-      if (c) {
-        expand(c[0], c[1]);
-        if (cmd === 'node') elems.push(`<circle cx="${c[0]}" cy="${c[1]}" r="3.6" fill="${pal.accent}"/>`);
-        if (label) elems.push(`<text x="${c[0] + (cmd === 'node' ? 8 : 0)}" y="${c[1] + (cmd === 'node' ? -6 : 4)}" text-anchor="${cmd === 'node' ? 'start' : 'middle'}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+        base.x1 = pts[0][0];
+        base.y1 = pts[0][1];
+        base.x2 = pts[1][0];
+        base.y2 = pts[1][1];
+        items.push(base);
       }
     }
+  }
+  return { title, caption, items };
+}
+
+export function drawMechanicsCircuitItem(
+  item: MechCircuitItem,
+  pal: DiagramThemePalette,
+): { svg: string; bounds: [number, number, number, number] } {
+  const { cmd, x1, y1, x2, y2, w, h, r, label } = item;
+  const flags = new Set(item.flags);
+  const chunks: string[] = [];
+  let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+  const ex = (x: number, y: number) => {
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  };
+
+  if (cmd === 'ceiling' || cmd === 'ground') {
+    ex(x1, y1); ex(x2, y2);
+    chunks.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${pal.ink}" stroke-width="2.2"/>`);
+    const td = cmd === 'ground' ? 8 : -8;
+    for (let hx = Math.min(x1, x2) + 4; hx <= Math.max(x1, x2) - 4; hx += 10) {
+      chunks.push(`<line x1="${hx}" y1="${y1}" x2="${hx - 6}" y2="${y1 + td}" stroke="${pal.ink}" stroke-width="1.3"/>`);
+    }
+  } else if (cmd === 'spring' || cmd === 'resistor' || cmd === 'rbox' || cmd === 'resistor_box') {
+    ex(x1, y1); ex(x2, y2);
+    const useBox = cmd === 'rbox' || cmd === 'resistor_box' || flags.has('box') || flags.has('rect');
+    chunks.push(useBox ? drawResistorBox(x1, y1, x2, y2, pal.boxBg, pal.ink) : drawZigzag(x1, y1, x2, y2, 7, 10, pal.ink));
+    if (label) {
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      chunks.push(Math.abs(x2 - x1) < Math.abs(y2 - y1)
+        ? `<text x="${mx + 16}" y="${my + 5}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`
+        : `<text x="${mx}" y="${my - 16}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+    }
+  } else if (cmd === 'inductor') {
+    ex(x1, y1); ex(x2, y2);
+    chunks.push(drawCoils(x1, y1, x2, y2, 4, 8, pal.ink));
+    if (label) {
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      chunks.push(Math.abs(x2 - x1) < Math.abs(y2 - y1)
+        ? `<text x="${mx + 16}" y="${my + 5}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`
+        : `<text x="${mx}" y="${my - 14}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+    }
+  } else if (cmd === 'capacitor') {
+    ex(x1, y1); ex(x2, y2);
+    chunks.push(drawCapacitor(x1, y1, x2, y2, pal.ink));
+    if (label) {
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      chunks.push(Math.abs(x2 - x1) < Math.abs(y2 - y1)
+        ? `<text x="${mx + 16}" y="${my + 5}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`
+        : `<text x="${mx}" y="${my - 18}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+    }
+  } else if (cmd === 'diode') {
+    ex(x1, y1); ex(x2, y2);
+    chunks.push(drawDiode(x1, y1, x2, y2, pal.boxBg, pal.ink));
+    if (label) {
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      chunks.push(Math.abs(x2 - x1) < Math.abs(y2 - y1)
+        ? `<text x="${mx + 16}" y="${my + 5}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`
+        : `<text x="${mx}" y="${my - 16}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+    }
+  } else if (cmd === 'switch') {
+    ex(x1, y1); ex(x2, y2);
+    chunks.push(drawSwitch(x1, y1, x2, y2, pal.bg, pal.ink, flags.has('closed')));
+    if (label) chunks.push(`<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 16}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+  } else if (cmd === 'damper') {
+    ex(x1, y1); ex(x2, y2);
+    chunks.push(drawDamper(x1, y1, x2, y2, pal.ink));
+    if (label) chunks.push(`<text x="${(x1 + x2) / 2 - 24}" y="${(y1 + y2) / 2 + 5}" text-anchor="end" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+  } else if (cmd === 'mass' || cmd === 'network' || cmd === 'box' || cmd === 'rect') {
+    ex(x1 - w / 2, y1 - h / 2); ex(x1 + w / 2, y1 + h / 2);
+    const rx = flags.has('round') ? '8' : '2';
+    const dash = flags.has('dashed') ? ' stroke-dasharray="5,4"' : '';
+    chunks.push(`<rect x="${x1 - w / 2}" y="${y1 - h / 2}" width="${w}" height="${h}" rx="${rx}" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="2"${dash}/>`);
+    if (label) chunks.push(`<text x="${x1}" y="${y1 + 5}" text-anchor="middle" fill="${pal.ink}" font-size="15" font-style="italic">${formatMathSVG(label)}</text>`);
+  } else if (cmd === 'circle') {
+    ex(x1 - r, y1 - r); ex(x1 + r, y1 + r);
+    const fillCol = flags.has('fill') ? pal.boxBg : 'none';
+    const dash = flags.has('dashed') ? ' stroke-dasharray="5,4"' : '';
+    chunks.push(`<circle cx="${x1}" cy="${y1}" r="${r}" fill="${fillCol}" stroke="${pal.ink}" stroke-width="1.8"${dash}/>`);
+    if (label) chunks.push(`<text x="${x1}" y="${y1 + 5}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+  } else if (cmd === 'wire' || cmd === 'line') {
+    ex(x1, y1); ex(x2, y2);
+    const sw = flags.has('thick') ? 2.6 : 1.8;
+    const dash = flags.has('dashed') ? ' stroke-dasharray="5,4"' : '';
+    chunks.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${pal.ink}" stroke-width="${sw}"${dash}/>`);
+    if (label) chunks.push(`<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 7}" text-anchor="middle" fill="${pal.ink}" font-size="13.5" font-style="italic">${formatMathSVG(label)}</text>`);
+  } else if (cmd === 'polyline' && item.points && item.points.length >= 2) {
+    item.points.forEach(([px, py]) => ex(px, py));
+    const dash = flags.has('dashed') ? ' stroke-dasharray="5,4"' : '';
+    chunks.push(`<polyline points="${item.points.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(' ')}" fill="none" stroke="${pal.ink}" stroke-width="1.8" stroke-linejoin="round"${dash}/>`);
+    const last = item.points[item.points.length - 1];
+    const prev = item.points[item.points.length - 2];
+    if (flags.has('arrow')) {
+      const dist = Math.hypot(last[0] - prev[0], last[1] - prev[1]);
+      if (dist > 0) chunks.push(arrowHead(last[0], last[1], (last[0] - prev[0]) / dist, (last[1] - prev[1]) / dist, pal.ink));
+    }
+    if (label) chunks.push(`<text x="${last[0] + 10}" y="${last[1] - 8}" text-anchor="middle" fill="${pal.ink}" font-size="13.5" font-style="italic">${formatMathSVG(label)}</text>`);
+  } else if (cmd === 'arrow' || cmd === 'force' || cmd === 'disp') {
+    ex(x1, y1); ex(x2, y2);
+    if (cmd === 'disp') chunks.push(`<line x1="${x1 - 10}" y1="${y1}" x2="${x1 + 10}" y2="${y1}" stroke="${pal.ink}" stroke-width="1.6"/>`);
+    const dash = flags.has('dashed') ? ' stroke-dasharray="5,4"' : '';
+    chunks.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${pal.ink}" stroke-width="1.6"${dash}/>`);
+    const dx = x2 - x1, dy = y2 - y1;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 0) {
+      chunks.push(arrowHead(x2, y2, dx / dist, dy / dist, pal.ink));
+      if (flags.has('both')) chunks.push(arrowHead(x1, y1, -dx / dist, -dy / dist, pal.ink));
+    }
+    if (label) {
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        chunks.push(`<text x="${mx}" y="${my - 8}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+      } else if (flags.has('left') || x1 < 130) {
+        chunks.push(`<text x="${mx - 12}" y="${my + 5}" text-anchor="end" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+      } else {
+        chunks.push(`<text x="${mx + 12}" y="${my + 5}" text-anchor="start" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+      }
+    }
+  } else if (cmd === 'iarrow' || cmd === 'current_arrow') {
+    ex(x1, y1); ex(x2, y2);
+    chunks.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${pal.ink}" stroke-width="1.6"/>`);
+    const dx = x2 - x1, dy = y2 - y1;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 0) chunks.push(arrowHead(x2, y2, dx / dist, dy / dist, pal.ink));
+    if (label) {
+      if (flags.has('top')) {
+        chunks.push(`<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 7}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+      } else if (flags.has('bottom')) {
+        chunks.push(`<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 + 17}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+      } else if (Math.abs(dx) >= Math.abs(dy)) {
+        const anchor = dx < 0 ? 'end' : 'start';
+        const lx = dx < 0 ? x2 - 7 : x2 + 7;
+        ex(lx, y2);
+        chunks.push(`<text x="${lx}" y="${y2 + 4}" text-anchor="${anchor}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+      } else {
+        chunks.push(`<text x="${x2 + 10}" y="${(y1 + y2) / 2 + 4}" text-anchor="start" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+      }
+    }
+  } else if (cmd === 'vbar' || cmd === 'uarrow' || cmd === 'dimarrow') {
+    ex(x1, y1); ex(x2, y2);
+    const dx = x2 - x1, dy = y2 - y1;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 0) {
+      const ux = dx / dist, uy = dy / dist;
+      const px = -uy * 10, py = ux * 10;
+      chunks.push(`<line x1="${x1 - px}" y1="${y1 - py}" x2="${x1 + px}" y2="${y1 + py}" stroke="${pal.ink}" stroke-width="1.4"/>`);
+      chunks.push(`<line x1="${x2 - px}" y1="${y2 - py}" x2="${x2 + px}" y2="${y2 + py}" stroke="${pal.ink}" stroke-width="1.4"/>`);
+      chunks.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${pal.ink}" stroke-width="1.5"/>`);
+      chunks.push(arrowHead(x1, y1, -ux, -uy, pal.ink));
+      chunks.push(arrowHead(x2, y2, ux, uy, pal.ink));
+    }
+    if (label) {
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      chunks.push(Math.abs(dx) >= Math.abs(dy)
+        ? `<text x="${mx}" y="${my - 6}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`
+        : `<text x="${mx + 8}" y="${my + 4}" text-anchor="start" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+    }
+  } else if (cmd === 'polarity') {
+    ex(x1, y1); ex(x2, y2);
+    chunks.push(`<text x="${x1}" y="${y1 + 4}" text-anchor="middle" fill="${pal.ink}" font-size="13" font-weight="bold">+</text>`);
+    chunks.push(`<text x="${x2}" y="${y2 + 4}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-weight="bold">−</text>`);
+    if (label) chunks.push(`<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 + 4}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+  } else if (cmd === 'voltage' || cmd === 'ac_source') {
+    ex(x1 - 24, y1 - 16); ex(x1 + 24, y1 + 16);
+    chunks.push(`<circle cx="${x1}" cy="${y1}" r="15" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="1.8"/>`);
+    chunks.push(cmd === 'ac_source'
+      ? `<path d="M ${x1 - 8} ${y1} Q ${x1 - 4} ${y1 - 7} ${x1} ${y1} T ${x1 + 8} ${y1}" fill="none" stroke="${pal.ink}" stroke-width="1.5"/>`
+      : `<text x="${x1}" y="${y1 - 4}" text-anchor="middle" fill="${pal.ink}" font-size="12" font-weight="bold">+</text><text x="${x1}" y="${y1 + 11}" text-anchor="middle" fill="${pal.ink}" font-size="13" font-weight="bold">−</text>`);
+    if (label) chunks.push(`<text x="${x1 - 22}" y="${y1 + 5}" text-anchor="end" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+  } else if (cmd === 'current' || cmd === 'csource') {
+    ex(x1 - 24, y1 - 16); ex(x1 + 24, y1 + 16);
+    chunks.push(`<circle cx="${x1}" cy="${y1}" r="15" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="1.8"/>`);
+    if (flags.has('down')) {
+      chunks.push(`<line x1="${x1}" y1="${y1 - 8}" x2="${x1}" y2="${y1 + 8}" stroke="${pal.ink}" stroke-width="1.6"/>`);
+      chunks.push(arrowHead(x1, y1 + 9, 0, 1, pal.ink));
+    } else if (flags.has('left')) {
+      chunks.push(`<line x1="${x1 + 8}" y1="${y1}" x2="${x1 - 8}" y2="${y1}" stroke="${pal.ink}" stroke-width="1.6"/>`);
+      chunks.push(arrowHead(x1 - 9, y1, -1, 0, pal.ink));
+    } else if (flags.has('right')) {
+      chunks.push(`<line x1="${x1 - 8}" y1="${y1}" x2="${x1 + 8}" y2="${y1}" stroke="${pal.ink}" stroke-width="1.6"/>`);
+      chunks.push(arrowHead(x1 + 9, y1, 1, 0, pal.ink));
+    } else {
+      chunks.push(`<line x1="${x1}" y1="${y1 + 8}" x2="${x1}" y2="${y1 - 8}" stroke="${pal.ink}" stroke-width="1.6"/>`);
+      chunks.push(arrowHead(x1, y1 - 9, 0, -1, pal.ink));
+    }
+    if (label) chunks.push(`<text x="${x1 - 22}" y="${y1 + 5}" text-anchor="end" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+  } else if (cmd === 'dep_source' || cmd === 'controlled') {
+    ex(x1 - 24, y1 - 18); ex(x1 + 24, y1 + 18);
+    chunks.push(`<polygon points="${x1},${y1 - 17} ${x1 + 17},${y1} ${x1},${y1 + 17} ${x1 - 17},${y1}" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="1.8"/>`);
+    if (flags.has('current')) {
+      chunks.push(`<line x1="${x1}" y1="${y1 + 7}" x2="${x1}" y2="${y1 - 7}" stroke="${pal.ink}" stroke-width="1.5"/>`);
+      chunks.push(arrowHead(x1, y1 - 8, 0, -1, pal.ink));
+    } else {
+      chunks.push(`<text x="${x1}" y="${y1 - 4}" text-anchor="middle" fill="${pal.ink}" font-size="11" font-weight="bold">+</text><text x="${x1}" y="${y1 + 10}" text-anchor="middle" fill="${pal.ink}" font-size="12" font-weight="bold">−</text>`);
+    }
+    if (label) chunks.push(`<text x="${x1 + 21}" y="${y1 + 5}" text-anchor="start" fill="${pal.ink}" font-size="13.5" font-style="italic">${formatMathSVG(label)}</text>`);
+  } else if (cmd === 'meter') {
+    ex(x1 - 20, y1 - 16); ex(x1 + 20, y1 + 16);
+    chunks.push(`<circle cx="${x1}" cy="${y1}" r="15" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="1.8"/>`);
+    chunks.push(`<text x="${x1}" y="${y1 + 5}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-weight="bold">${formatMathSVG(label || 'V')}</text>`);
+  } else if (cmd === 'opamp') {
+    ex(x1 - 35, y1 - 30); ex(x1 + 35, y1 + 30);
+    chunks.push(`<polygon points="${x1 - 28},${y1 - 28} ${x1 - 28},${y1 + 28} ${x1 + 28},${y1}" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="2"/>`);
+    chunks.push(`<text x="${x1 - 22}" y="${y1 - 9}" fill="${pal.ink}" font-size="13" font-weight="bold">−</text><text x="${x1 - 22}" y="${y1 + 16}" fill="${pal.ink}" font-size="13" font-weight="bold">+</text>`);
+    if (label) chunks.push(`<text x="${x1 - 4}" y="${y1 + 4}" text-anchor="middle" fill="${pal.ink}" font-size="13">${formatMathSVG(label)}</text>`);
+  } else if (cmd === 'earth') {
+    ex(x1 - 16, y1); ex(x1 + 16, y1 + 18);
+    chunks.push(`<line x1="${x1}" y1="${y1}" x2="${x1}" y2="${y1 + 8}" stroke="${pal.ink}" stroke-width="1.8"/><line x1="${x1 - 13}" y1="${y1 + 8}" x2="${x1 + 13}" y2="${y1 + 8}" stroke="${pal.ink}" stroke-width="2"/><line x1="${x1 - 8}" y1="${y1 + 13}" x2="${x1 + 8}" y2="${y1 + 13}" stroke="${pal.ink}" stroke-width="1.8"/><line x1="${x1 - 3.5}" y1="${y1 + 18}" x2="${x1 + 3.5}" y2="${y1 + 18}" stroke="${pal.ink}" stroke-width="1.6"/>`);
+  } else if (cmd === 'terminal' || cmd === 'port' || cmd === 'open_node') {
+    ex(x1 - 8, y1 - 8); ex(x1 + 8, y1 + 8);
+    chunks.push(`<circle cx="${x1}" cy="${y1}" r="4.2" fill="${pal.bg}" stroke="${pal.ink}" stroke-width="1.8"/>`);
+    if (label) {
+      let tx = x1 + 9, ty = y1 - 6, anchor = 'start';
+      if (flags.has('left')) { tx = x1 - 9; ty = y1 + 4; anchor = 'end'; }
+      else if (flags.has('right')) { tx = x1 + 9; ty = y1 + 4; anchor = 'start'; }
+      else if (flags.has('bottom')) { tx = x1; ty = y1 + 17; anchor = 'middle'; }
+      chunks.push(`<text x="${tx}" y="${ty}" text-anchor="${anchor}" fill="${pal.ink}" font-size="13.5" font-style="italic">${formatMathSVG(label)}</text>`);
+    }
+  } else if (cmd === 'node' || cmd === 'label') {
+    ex(x1 - 14, y1 - 10); ex(x1 + 14, y1 + 10);
+    if (cmd === 'node') chunks.push(`<circle cx="${x1}" cy="${y1}" r="3.6" fill="${pal.accent}"/>`);
+    if (label) chunks.push(`<text x="${x1 + (cmd === 'node' ? 8 : 0)}" y="${y1 + (cmd === 'node' ? -6 : 4)}" text-anchor="${cmd === 'node' ? 'start' : 'middle'}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+  }
+
+  if (minX > maxX) return { svg: '', bounds: [0, 0, 0, 0] };
+  return { svg: chunks.join(''), bounds: [minX, minY, maxX, maxY] };
+}
+
+function renderMechanicsCircuit(code: string, theme: 'dark' | 'light'): string {
+  const pal = getDiagramPalette(theme);
+  const model = parseMechanicsCircuit(code);
+  const elems: string[] = [];
+  let hasBounds = false;
+  let minX = 0, maxX = 240, minY = 0, maxY = 140;
+  const expand = (bx1: number, by1: number, bx2: number, by2: number) => {
+    if (!hasBounds) {
+      minX = bx1 - 48;
+      maxX = bx2 + 48;
+      minY = by1 - 42;
+      maxY = by2 + 42;
+      hasBounds = true;
+      return;
+    }
+    minX = Math.min(minX, bx1 - 48);
+    maxX = Math.max(maxX, bx2 + 48);
+    minY = Math.min(minY, by1 - 42);
+    maxY = Math.max(maxY, by2 + 42);
+  };
+
+  for (const item of model.items) {
+    const { svg, bounds } = drawMechanicsCircuitItem(item, pal);
+    if (!svg) continue;
+    elems.push(svg);
+    expand(bounds[0], bounds[1], bounds[2], bounds[3]);
   }
   if (elems.length === 0) throw new Error('未识别到有效力学/电路绘图语句');
   if (maxX - minX < 200) {
@@ -877,24 +1015,39 @@ function renderMechanicsCircuit(code: string, theme: 'dark' | 'light'): string {
     const pad = (110 - (maxY - minY)) / 2;
     minY -= pad; maxY += pad;
   }
-  if (title) minY -= 26;
-  if (caption) maxY += 26;
+  if (model.title) minY -= 26;
+  if (model.caption) maxY += 26;
   const vw = maxX - minX, vh = maxY - minY;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${vw} ${vh}" width="${vw}" height="${vh}" font-family="Times New Roman, Noto Serif SC, serif"><rect x="${minX}" y="${minY}" width="${vw}" height="${vh}" fill="${pal.bg}" rx="8"/>${title ? `<text x="${(minX + maxX) / 2}" y="${minY + 22}" text-anchor="middle" fill="${pal.ink}" font-size="15" font-weight="bold">${esc(title)}</text>` : ''}${elems.join('')}${caption ? `<text x="${(minX + maxX) / 2}" y="${maxY - 10}" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${esc(caption)}</text>` : ''}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${vw} ${vh}" width="${vw}" height="${vh}" font-family="Times New Roman, Noto Serif SC, serif"><rect x="${minX}" y="${minY}" width="${vw}" height="${vh}" fill="${pal.bg}" rx="8"/>${model.title ? `<text x="${(minX + maxX) / 2}" y="${minY + 22}" text-anchor="middle" fill="${pal.ink}" font-size="15" font-weight="bold">${escSvg(model.title)}</text>` : ''}${elems.join('')}${model.caption ? `<text x="${(minX + maxX) / 2}" y="${maxY - 10}" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${escSvg(model.caption)}</text>` : ''}</svg>`;
 }
 
-function renderGeometry(code: string, theme: 'dark' | 'light'): string {
-  const pal = getPalette(theme);
+// ---------- Geometry ----------
+
+export interface GeometryItem {
+  id: string;
+  cmd: 'grid' | 'axes' | 'point' | 'segment' | 'line' | 'vector' | 'triangle' | 'polygon' | 'circle' | 'angle';
+  name?: string;
+  x1: number;
+  y1: number;
+  w: number;
+  h: number;
+  r: number;
+  refs: string[];
+  label: string;
+  dashed: boolean;
+}
+
+export interface GeometryDocModel {
+  title: string;
+  caption: string;
+  items: GeometryItem[];
+}
+
+export function parseGeometry(code: string): GeometryDocModel {
   let title = '';
   let caption = '';
-  const elems: string[] = [];
-  const points = new Map<string, [number, number]>();
-  let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
-  const expand = (x: number, y: number) => {
-    minX = Math.min(minX, x - 40); maxX = Math.max(maxX, x + 40);
-    minY = Math.min(minY, y - 40); maxY = Math.max(maxY, y + 40);
-  };
-  const resolve = (tk: string): [number, number] | null => points.get(tk.trim()) || parsePair(tk);
+  const items: GeometryItem[] = [];
+  let seq = 1;
 
   for (const raw of code.split('\n')) {
     let line = raw.trim();
@@ -914,86 +1067,186 @@ function renderGeometry(code: string, theme: 'dark' | 'light'): string {
       line = line.slice(0, colon).trim();
     }
     const fields = line.split(/\s+/);
-    const cmd = fields[0].toLowerCase();
+    const cmd = fields[0].toLowerCase() as GeometryItem['cmd'];
     const rest = line.slice(fields[0].length).trim();
 
     if (cmd === 'axes' || cmd === 'grid') {
-      const gw = Number(fields[1]) || 360, gh = Number(fields[2]) || 260;
-      expand(0, 0); expand(gw, gh);
-      for (let x = 0; x <= gw; x += 40) elems.push(`<line x1="${x}" y1="0" x2="${x}" y2="${gh}" stroke="${pal.muted}" stroke-opacity="0.2" stroke-width="1"/>`);
-      for (let y = 0; y <= gh; y += 40) elems.push(`<line x1="0" y1="${y}" x2="${gw}" y2="${y}" stroke="${pal.muted}" stroke-opacity="0.2" stroke-width="1"/>`);
+      items.push({
+        id: `geo_${seq++}`,
+        cmd,
+        x1: 0,
+        y1: 0,
+        w: Number(fields[1]) || 360,
+        h: Number(fields[2]) || 260,
+        r: 0,
+        refs: [],
+        label,
+        dashed,
+      });
     } else if (cmd === 'point') {
       const op = rest.indexOf('('), cp = rest.indexOf(')');
       if (op > 0 && cp > op) {
         const name = rest.slice(0, op).trim();
         const pt = parsePair(rest.slice(op, cp + 1));
         if (pt) {
-          if (name) points.set(name, pt);
-          expand(pt[0], pt[1]);
-          elems.push(`<circle cx="${pt[0]}" cy="${pt[1]}" r="4" fill="${pal.accent}"/>`);
-          const lbl = label || name;
-          if (lbl) elems.push(`<text x="${pt[0] + 8}" y="${pt[1] - 8}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(lbl)}</text>`);
+          items.push({
+            id: `geo_${seq++}`,
+            cmd: 'point',
+            name,
+            x1: pt[0],
+            y1: pt[1],
+            w: 0,
+            h: 0,
+            r: 4,
+            refs: [],
+            label,
+            dashed,
+          });
         }
       }
     } else if (cmd === 'segment' || cmd === 'line' || cmd === 'vector') {
       const parts = rest.includes('->') ? rest.split('->') : rest.split('--');
       if (parts.length === 2) {
-        const p1 = resolve(parts[0]), p2 = resolve(parts[1]);
-        if (p1 && p2) {
-          expand(p1[0], p1[1]); expand(p2[0], p2[1]);
-          const col = cmd === 'vector' ? pal.accent : pal.ink;
-          elems.push(`<line x1="${p1[0]}" y1="${p1[1]}" x2="${p2[0]}" y2="${p2[1]}" stroke="${col}" stroke-width="2"${dashed ? ' stroke-dasharray="6,4"' : ''}/>`);
-          if (cmd === 'vector') {
-            const dist = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
-            if (dist > 0) elems.push(arrowHead(p2[0], p2[1], (p2[0] - p1[0]) / dist, (p2[1] - p1[1]) / dist, col));
-          }
-          if (label) elems.push(`<text x="${(p1[0] + p2[0]) / 2}" y="${(p1[1] + p2[1]) / 2 - 10}" text-anchor="middle" fill="${pal.ink}" font-size="13.5" font-style="italic">${formatMathSVG(label)}</text>`);
-        }
+        items.push({
+          id: `geo_${seq++}`,
+          cmd,
+          x1: 0,
+          y1: 0,
+          w: 0,
+          h: 0,
+          r: 0,
+          refs: [parts[0].trim(), parts[1].trim()],
+          label,
+          dashed,
+        });
       }
     } else if (cmd === 'triangle' || cmd === 'polygon') {
-      const pts = rest.split(/\s+/).map(resolve).filter((x): x is [number, number] => !!x);
-      pts.forEach(([x, y]) => expand(x, y));
-      if (pts.length >= 3) elems.push(`<polygon points="${pts.map(([x, y]) => `${x},${y}`).join(' ')}" fill="${pal.accent}" fill-opacity="0.18" stroke="${pal.ink}" stroke-width="2"/>`);
+      const refs = rest.split(/\s+/).map((x) => x.trim()).filter(Boolean);
+      if (refs.length >= 3) {
+        items.push({ id: `geo_${seq++}`, cmd, x1: 0, y1: 0, w: 0, h: 0, r: 0, refs, label, dashed });
+      }
     } else if (cmd === 'circle') {
       const op = rest.indexOf('('), cp = rest.indexOf(')');
       if (op >= 0 && cp > op) {
         const c = parsePair(rest.slice(op, cp + 1));
-        const r = Number(rest.slice(cp + 1).trim()) || 50;
+        const rad = Number(rest.slice(cp + 1).trim()) || 50;
         if (c) {
-          expand(c[0] - r, c[1] - r); expand(c[0] + r, c[1] + r);
-          elems.push(`<circle cx="${c[0]}" cy="${c[1]}" r="${r}" fill="none" stroke="${pal.ink}" stroke-width="2"/>`);
-          if (label) elems.push(`<text x="${c[0]}" y="${c[1] - r - 8}" text-anchor="middle" fill="${pal.ink}" font-size="13">${formatMathSVG(label)}</text>`);
+          items.push({ id: `geo_${seq++}`, cmd: 'circle', x1: c[0], y1: c[1], w: 0, h: 0, r: rad, refs: [], label, dashed });
         }
       }
     } else if (cmd === 'angle') {
-      const toks = rest.split(/\s+/);
+      const toks = rest.split(/\s+/).map((x) => x.trim()).filter(Boolean);
       if (toks.length >= 3) {
-        const p1 = resolve(toks[0]), v = resolve(toks[1]), p2 = resolve(toks[2]);
-        if (p1 && v && p2) {
-          const a1 = Math.atan2(p1[1] - v[1], p1[0] - v[0]);
-          const a2 = Math.atan2(p2[1] - v[1], p2[0] - v[0]);
-          const rad = 24;
-          let diff = a2 - a1;
-          while (diff > Math.PI) diff -= 2 * Math.PI;
-          while (diff < -Math.PI) diff += 2 * Math.PI;
-          elems.push(`<path d="M ${(v[0] + rad * Math.cos(a1)).toFixed(1)} ${(v[1] + rad * Math.sin(a1)).toFixed(1)} A ${rad} ${rad} 0 0 ${diff < 0 ? 0 : 1} ${(v[0] + rad * Math.cos(a2)).toFixed(1)} ${(v[1] + rad * Math.sin(a2)).toFixed(1)}" fill="none" stroke="${pal.accent}" stroke-width="1.8"/>`);
-          if (label) elems.push(`<text x="${(v[0] + 36 * Math.cos(a1 + diff / 2)).toFixed(1)}" y="${(v[1] + 36 * Math.sin(a1 + diff / 2) + 4).toFixed(1)}" text-anchor="middle" fill="${pal.accent}" font-size="13" font-style="italic">${formatMathSVG(label)}</text>`);
-        }
+        items.push({ id: `geo_${seq++}`, cmd: 'angle', x1: 0, y1: 0, w: 0, h: 0, r: 24, refs: toks.slice(0, 3), label, dashed });
       }
     }
   }
+  return { title, caption, items };
+}
+
+export function buildGeometryPointMap(items: GeometryItem[]): Map<string, [number, number]> {
+  const map = new Map<string, [number, number]>();
+  for (const it of items) {
+    if (it.cmd === 'point' && it.name) {
+      map.set(it.name, [it.x1, it.y1]);
+    }
+  }
+  return map;
+}
+
+export function drawGeometryItem(
+  it: GeometryItem,
+  points: Map<string, [number, number]>,
+  pal: DiagramThemePalette,
+): { svg: string; bounds: [number, number, number, number] } {
+  const resolve = (tk: string): [number, number] | null => points.get(tk.trim()) || parsePair(tk);
+  const chunks: string[] = [];
+  let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+  const ex = (x: number, y: number) => {
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  };
+
+  if (it.cmd === 'axes' || it.cmd === 'grid') {
+    ex(0, 0); ex(it.w, it.h);
+    for (let x = 0; x <= it.w; x += 40) chunks.push(`<line x1="${x}" y1="0" x2="${x}" y2="${it.h}" stroke="${pal.muted}" stroke-opacity="0.2" stroke-width="1"/>`);
+    for (let y = 0; y <= it.h; y += 40) chunks.push(`<line x1="0" y1="${y}" x2="${it.w}" y2="${y}" stroke="${pal.muted}" stroke-opacity="0.2" stroke-width="1"/>`);
+  } else if (it.cmd === 'point') {
+    ex(it.x1 - 8, it.y1 - 8); ex(it.x1 + 8, it.y1 + 8);
+    chunks.push(`<circle cx="${it.x1}" cy="${it.y1}" r="4" fill="${pal.accent}"/>`);
+    const lbl = it.label || it.name || '';
+    if (lbl) chunks.push(`<text x="${it.x1 + 8}" y="${it.y1 - 8}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(lbl)}</text>`);
+  } else if (it.cmd === 'segment' || it.cmd === 'line' || it.cmd === 'vector') {
+    if (it.refs.length >= 2) {
+      const p1 = resolve(it.refs[0]), p2 = resolve(it.refs[1]);
+      if (p1 && p2) {
+        ex(p1[0], p1[1]); ex(p2[0], p2[1]);
+        const col = it.cmd === 'vector' ? pal.accent : pal.ink;
+        chunks.push(`<line x1="${p1[0]}" y1="${p1[1]}" x2="${p2[0]}" y2="${p2[1]}" stroke="${col}" stroke-width="2"${it.dashed ? ' stroke-dasharray="6,4"' : ''}/>`);
+        if (it.cmd === 'vector') {
+          const dist = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+          if (dist > 0) chunks.push(arrowHead(p2[0], p2[1], (p2[0] - p1[0]) / dist, (p2[1] - p1[1]) / dist, col));
+        }
+        if (it.label) chunks.push(`<text x="${(p1[0] + p2[0]) / 2}" y="${(p1[1] + p2[1]) / 2 - 10}" text-anchor="middle" fill="${pal.ink}" font-size="13.5" font-style="italic">${formatMathSVG(it.label)}</text>`);
+      }
+    }
+  } else if (it.cmd === 'triangle' || it.cmd === 'polygon') {
+    const pts = it.refs.map(resolve).filter((x): x is [number, number] => !!x);
+    pts.forEach(([x, y]) => ex(x, y));
+    if (pts.length >= 3) chunks.push(`<polygon points="${pts.map(([x, y]) => `${x},${y}`).join(' ')}" fill="${pal.accent}" fill-opacity="0.18" stroke="${pal.ink}" stroke-width="2"/>`);
+  } else if (it.cmd === 'circle') {
+    ex(it.x1 - it.r, it.y1 - it.r); ex(it.x1 + it.r, it.y1 + it.r);
+    chunks.push(`<circle cx="${it.x1}" cy="${it.y1}" r="${it.r}" fill="none" stroke="${pal.ink}" stroke-width="2"${it.dashed ? ' stroke-dasharray="6,4"' : ''}/>`);
+    if (it.label) chunks.push(`<text x="${it.x1}" y="${it.y1 - it.r - 8}" text-anchor="middle" fill="${pal.ink}" font-size="13">${formatMathSVG(it.label)}</text>`);
+  } else if (it.cmd === 'angle' && it.refs.length >= 3) {
+    const p1 = resolve(it.refs[0]), v = resolve(it.refs[1]), p2 = resolve(it.refs[2]);
+    if (p1 && v && p2) {
+      const a1 = Math.atan2(p1[1] - v[1], p1[0] - v[0]);
+      const a2 = Math.atan2(p2[1] - v[1], p2[0] - v[0]);
+      const rad = 24;
+      ex(v[0] - rad, v[1] - rad); ex(v[0] + rad, v[1] + rad);
+      let diff = a2 - a1;
+      while (diff > Math.PI) diff -= 2 * Math.PI;
+      while (diff < -Math.PI) diff += 2 * Math.PI;
+      chunks.push(`<path d="M ${(v[0] + rad * Math.cos(a1)).toFixed(1)} ${(v[1] + rad * Math.sin(a1)).toFixed(1)} A ${rad} ${rad} 0 0 ${diff < 0 ? 0 : 1} ${(v[0] + rad * Math.cos(a2)).toFixed(1)} ${(v[1] + rad * Math.sin(a2)).toFixed(1)}" fill="none" stroke="${pal.accent}" stroke-width="1.8"/>`);
+      if (it.label) chunks.push(`<text x="${(v[0] + 36 * Math.cos(a1 + diff / 2)).toFixed(1)}" y="${(v[1] + 36 * Math.sin(a1 + diff / 2) + 4).toFixed(1)}" text-anchor="middle" fill="${pal.accent}" font-size="13" font-style="italic">${formatMathSVG(it.label)}</text>`);
+    }
+  }
+
+  if (minX > maxX) return { svg: '', bounds: [0, 0, 0, 0] };
+  return { svg: chunks.join(''), bounds: [minX, minY, maxX, maxY] };
+}
+
+function renderGeometry(code: string, theme: 'dark' | 'light'): string {
+  const pal = getDiagramPalette(theme);
+  const model = parseGeometry(code);
+  const points = buildGeometryPointMap(model.items);
+  const elems: string[] = [];
+  let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+
+  for (const it of model.items) {
+    const { svg, bounds } = drawGeometryItem(it, points, pal);
+    if (!svg) continue;
+    elems.push(svg);
+    minX = Math.min(minX, bounds[0] - 40);
+    maxX = Math.max(maxX, bounds[2] + 40);
+    minY = Math.min(minY, bounds[1] - 40);
+    maxY = Math.max(maxY, bounds[3] + 40);
+  }
   if (elems.length === 0) throw new Error('未识别到有效几何作图语句');
-  if (title) minY -= 24;
-  if (caption) maxY += 26;
+  if (model.title) minY -= 24;
+  if (model.caption) maxY += 26;
   const vw = maxX - minX, vh = maxY - minY;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${vw} ${vh}" width="${vw}" height="${vh}" font-family="Times New Roman, Noto Serif SC, serif"><rect x="${minX}" y="${minY}" width="${vw}" height="${vh}" fill="${pal.bg}" rx="8"/>${title ? `<text x="${(minX + maxX) / 2}" y="${minY + 22}" text-anchor="middle" fill="${pal.ink}" font-size="15" font-weight="bold">${esc(title)}</text>` : ''}${elems.join('')}${caption ? `<text x="${(minX + maxX) / 2}" y="${maxY - 10}" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${esc(caption)}</text>` : ''}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${vw} ${vh}" width="${vw}" height="${vh}" font-family="Times New Roman, Noto Serif SC, serif"><rect x="${minX}" y="${minY}" width="${vw}" height="${vh}" fill="${pal.bg}" rx="8"/>${model.title ? `<text x="${(minX + maxX) / 2}" y="${minY + 22}" text-anchor="middle" fill="${pal.ink}" font-size="15" font-weight="bold">${escSvg(model.title)}</text>` : ''}${elems.join('')}${model.caption ? `<text x="${(minX + maxX) / 2}" y="${maxY - 10}" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${escSvg(model.caption)}</text>` : ''}</svg>`;
 }
 
 function safeEvalMath(expr: string, x: number, y: number): number {
   const clean = expr
     .replace(/\*\*/g, '^')
     .replace(/\bpi\b/gi, String(Math.PI))
-    .replace(/\be\b/g, String(Math.E));
+    .replace(/\be\b/gi, String(Math.E));
   try {
     const jsExpr = clean
       .replace(/\^/g, '**')
@@ -1006,7 +1259,7 @@ function safeEvalMath(expr: string, x: number, y: number): number {
 }
 
 function renderMathField(engine: string, code: string, theme: 'dark' | 'light'): string {
-  const pal = getPalette(theme);
+  const pal = getDiagramPalette(theme);
   const spec = JSON.parse(code || '{}');
   if (engine === 'plot3d' || spec.kind === '3d') {
     const expr = spec.expr || 'sin(sqrt(x^2 + y^2))';
@@ -1047,7 +1300,7 @@ function renderMathField(engine: string, code: string, theme: 'dark' | 'light'):
     }
     const cap3d = (spec.caption || spec.footer || '').trim();
     const h3d = cap3d ? 424 : 400;
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 ${h3d}" width="520" height="${h3d}" font-family="Noto Sans SC, sans-serif"><rect width="520" height="${h3d}" fill="${pal.bg}" rx="8"/><text x="260" y="28" text-anchor="middle" fill="${pal.ink}" font-size="15" font-weight="bold">${esc(spec.title || `z = ${expr}`)}</text>${quads.join('')}${cap3d ? `<text x="260" y="414" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${esc(cap3d)}</text>` : ''}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 ${h3d}" width="520" height="${h3d}" font-family="Noto Sans SC, sans-serif"><rect width="520" height="${h3d}" fill="${pal.bg}" rx="8"/><text x="260" y="28" text-anchor="middle" fill="${pal.ink}" font-size="15" font-weight="bold">${escSvg(spec.title || `z = ${expr}`)}</text>${quads.join('')}${cap3d ? `<text x="260" y="414" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${escSvg(cap3d)}</text>` : ''}</svg>`;
   }
 
   const uExpr = spec.u || '-y';
@@ -1074,7 +1327,7 @@ function renderMathField(engine: string, code: string, theme: 'dark' | 'light'):
   }
   const capVF = (spec.caption || spec.footer || '').trim();
   const hVF = capVF ? 424 : 400;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 ${hVF}" width="460" height="${hVF}" font-family="Noto Sans SC, sans-serif"><rect width="460" height="${hVF}" fill="${pal.bg}" rx="8"/><text x="230" y="26" text-anchor="middle" fill="${pal.ink}" font-size="14" font-weight="bold">${esc(spec.title || `F = (${uExpr}, ${vExpr})`)}</text><line x1="50" y1="215" x2="410" y2="215" stroke="${pal.muted}" stroke-opacity="0.35" stroke-width="1.2"/><line x1="230" y1="50" x2="230" y2="380" stroke="${pal.muted}" stroke-opacity="0.35" stroke-width="1.2"/>${arrows.join('')}${capVF ? `<text x="230" y="414" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${esc(capVF)}</text>` : ''}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 ${hVF}" width="460" height="${hVF}" font-family="Noto Sans SC, sans-serif"><rect width="460" height="${hVF}" fill="${pal.bg}" rx="8"/><text x="230" y="26" text-anchor="middle" fill="${pal.ink}" font-size="14" font-weight="bold">${escSvg(spec.title || `F = (${uExpr}, ${vExpr})`)}</text><line x1="50" y1="215" x2="410" y2="215" stroke="${pal.muted}" stroke-opacity="0.35" stroke-width="1.2"/><line x1="230" y1="50" x2="230" y2="380" stroke="${pal.muted}" stroke-opacity="0.35" stroke-width="1.2"/>${arrows.join('')}${capVF ? `<text x="230" y="414" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${escSvg(capVF)}</text>` : ''}</svg>`;
 }
 
 export function renderInstantVectorSVG(lang: string, code: string, theme: 'dark' | 'light'): string {

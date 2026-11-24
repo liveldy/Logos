@@ -23,6 +23,7 @@ import { api, handlePDFExportDelivery } from '../api';
 import { Book, DocSummary, Document, ToolExecutionRecord, ToolResult, ToolWorkbenchTab } from '../types';
 import { MarkdownLatexView } from './MarkdownLatexView';
 import { QuizSourceMeta, QuizWorkbenchPanel } from './QuizWorkbenchPanel';
+import { ScientificDiagramEditor } from './ScientificDiagramEditor';
 
 interface DiagramPreset {
   label: string;
@@ -277,6 +278,31 @@ y -> pid: 负反馈`,
       2,
     ),
   },
+  {
+    label: '科学统计图表 (Vega-Lite)',
+    engine: 'vega-lite',
+    code: JSON.stringify(
+      {
+        title: '实验对比数据柱状图',
+        data: {
+          values: [
+            { group: 'PID', score: 78 },
+            { group: 'LQR', score: 91 },
+            { group: 'MPC', score: 96 },
+            { group: 'Fuzzy', score: 85 },
+          ],
+        },
+        mark: { type: 'bar', tooltip: true },
+        encoding: {
+          x: { field: 'group', type: 'nominal' },
+          y: { field: 'score', type: 'quantitative' },
+          color: { field: 'group', type: 'nominal' },
+        },
+      },
+      null,
+      2,
+    ),
+  },
 ];
 
 interface Props {
@@ -336,8 +362,8 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   const [searchRes, setSearchRes] = useState<ToolResult | null>(null);
   const [searchErr, setSearchErr] = useState('');
 
-  // 3. Diagram state (instant live rendering + image-to-code mode)
-  const [diagMode, setDiagMode] = useState<'code' | 'from_image'>('code');
+  // 3. Diagram state (interactive visual editor + source code + image-to-code mode)
+  const [diagMode, setDiagMode] = useState<'visual' | 'code' | 'from_image'>('visual');
   const [diagEngine, setDiagEngine] = useState('sfg');
   const [diagCode, setDiagCode] = useState(DIAGRAM_PRESETS[0].code);
   const [diagTitle, setDiagTitle] = useState(DIAGRAM_PRESETS[0].label);
@@ -691,6 +717,42 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     a.download = `${diagTitle || diagEngine}.svg`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const downloadPNG = () => {
+    const svgEl = diagPreviewRef.current?.querySelector('svg');
+    if (!svgEl) return;
+    const rect = svgEl.getBoundingClientRect();
+    const w = Math.max(200, Math.round(svgEl.viewBox?.baseVal?.width || rect.width || 640));
+    const h = Math.max(120, Math.round(svgEl.viewBox?.baseVal?.height || rect.height || 400));
+    const xml = new XMLSerializer().serializeToString(svgEl);
+    const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      const scale = 2;
+      const canvas = document.createElement('canvas');
+      canvas.width = w * scale;
+      canvas.height = h * scale;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.scale(scale, scale);
+        ctx.drawImage(img, 0, 0, w, h);
+        canvas.toBlob((pngBlob) => {
+          if (pngBlob) {
+            const pUrl = URL.createObjectURL(pngBlob);
+            const a = document.createElement('a');
+            a.href = pUrl;
+            a.download = `${diagTitle || diagEngine}.png`;
+            a.click();
+            URL.revokeObjectURL(pUrl);
+          }
+        }, 'image/png');
+      }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => URL.revokeObjectURL(url);
+    img.src = url;
   };
 
   return (
@@ -1059,7 +1121,13 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                <div style={{ display: 'flex', gap: 6 }}>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button
+                    className={`btn btn-sm ${diagMode === 'visual' ? 'btn-primary' : ''}`}
+                    onClick={() => setDiagMode('visual')}
+                  >
+                    <PenTool size={13} /> 可视化编辑
+                  </button>
                   <button
                     className={`btn btn-sm ${diagMode === 'code' ? 'btn-primary' : ''}`}
                     onClick={() => setDiagMode('code')}
@@ -1166,9 +1234,17 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                           : diagErr
                             ? `转换出错：${diagErr}`
                             : diagImgSummary
-                              ? '已提取编码至下方源码框，可继续手动微调并实时预览。'
+                              ? '已提取编码，可直接进入「可视化编辑」拖拽精修或查看源码。'
                               : '已选择图片，点击「重新转码」开始生成。'}
                       </span>
+                      {diagImgSummary && !diagImgBusy && (
+                        <button
+                          className="btn btn-sm btn-primary"
+                          onClick={() => setDiagMode('visual')}
+                        >
+                          <PenTool size={13} /> 进入可视化精修
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1180,8 +1256,14 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                   style={{ width: 250 }}
                   value={diagEngine}
                   onChange={(e) => {
-                    setDiagEngine(e.target.value);
+                    const nextEng = e.target.value;
+                    setDiagEngine(nextEng);
                     setDiagErr('');
+                    const firstPreset = DIAGRAM_PRESETS.find((p) => p.engine === nextEng);
+                    if (firstPreset && diagMode === 'visual') {
+                      setDiagCode(firstPreset.code);
+                      setDiagTitle(firstPreset.label);
+                    }
                   }}
                 >
                   <option value="sfg">控制信号流图 (SFG 梅森公式)</option>
@@ -1223,24 +1305,36 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                 ))}
               </div>
 
-              <textarea
-                className="textarea mono"
-                rows={8}
-                value={diagCode}
-                onChange={(e) => {
-                  setDiagCode(e.target.value);
-                }}
-                placeholder="输入对应标记语言代码，下方预览区将实时即时渲染..."
-              />
+              {diagMode === 'visual' ? (
+                <ScientificDiagramEditor
+                  engine={diagEngine}
+                  code={diagCode}
+                  theme={theme}
+                  onChangeCode={(nextCode) => setDiagCode(nextCode)}
+                />
+              ) : (
+                <textarea
+                  className="textarea mono"
+                  rows={8}
+                  value={diagCode}
+                  onChange={(e) => {
+                    setDiagCode(e.target.value);
+                  }}
+                  placeholder="输入对应标记语言代码，下方预览区将实时即时渲染..."
+                />
+              )}
               {diagErr && <div style={{ color: 'var(--danger)', fontSize: 13 }}>{diagErr}</div>}
             </div>
 
             <div className="diagram-card" style={{ margin: 0 }}>
               <div className="diagram-card-head" style={{ flexWrap: 'wrap', gap: 6 }}>
                 <span>即时预览 · {diagEngine.toUpperCase()}</span>
-                <div style={{ display: 'flex', gap: 6 }}>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   <button className="btn btn-sm" onClick={downloadSVG}>
                     <Download size={13} /> 导出 SVG
+                  </button>
+                  <button className="btn btn-sm" onClick={downloadPNG}>
+                    <ImageIcon size={13} /> 导出 PNG
                   </button>
                   {hasActiveDoc && (
                     <button
