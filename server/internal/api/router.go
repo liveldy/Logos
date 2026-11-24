@@ -98,7 +98,7 @@ func NewServer(
 	}
 }
 
-const CurrentAppVersion = "1.2.2"
+const CurrentAppVersion = "1.2.3"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()

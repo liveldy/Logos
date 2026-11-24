@@ -286,6 +286,10 @@ inductor (260,120) -> (420,120) : L_2`, "light")
 	if !strings.Contains(richSVG, `x="143.0" y="94.0"`) {
 		t.Fatalf("expected shifted rbox label at (143.0, 94.0), got: %s", richSVG)
 	}
+	// Default label distance (15px) on leaded element without ldist flag: y = 120 - 15 = 105.0
+	if !strings.Contains(richSVG, `x="340.0" y="105.0"`) {
+		t.Fatalf("expected default 15px label distance on inductor (340.0, 105.0), got: %s", richSVG)
+	}
 
 	// 2. Direct multimodal Vision image_to_diagram test (image_url content sent directly without invoking worker)
 	tmpDir := t.TempDir()

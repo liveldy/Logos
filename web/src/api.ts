@@ -68,7 +68,7 @@ export function getActiveAccountId(): string {
 }
 
 export const UNIFIED_SERVER_URL = 'https://logos.lmliheng.work';
-export const CLIENT_APP_VERSION = '1.2.2';
+export const CLIENT_APP_VERSION = '1.2.3';
 
 export function getClientId(): string {
   let cid = localStorage.getItem(STORAGE_CLIENT_ID_KEY) || '';

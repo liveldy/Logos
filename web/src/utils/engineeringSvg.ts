@@ -422,7 +422,7 @@ function terminalLabelPos(
   flags: Set<string>,
   ldist?: number,
 ): { tx: number; ty: number; anchor: string } {
-  const d = ldist !== undefined && ldist > 0 ? ldist : 14;
+  const d = ldist !== undefined && ldist > 0 ? ldist : 15;
   if (flags.has('top')) return { tx: x1, ty: y1 - d, anchor: 'middle' };
   if (flags.has('left')) return { tx: x1 - d, ty: y1 + 4.5, anchor: 'end' };
   if (flags.has('right')) return { tx: x1 + d, ty: y1 + 4.5, anchor: 'start' };
@@ -1004,7 +1004,7 @@ export function drawMechanicsCircuitItem(
     chunks.push(res.svg);
     if (label) {
       const vertical = Math.abs(x2 - x1) < Math.abs(y2 - y1);
-      const off = dOr(vertical ? 20 : 22);
+      const off = dOr(15);
       chunks.push(vertical
         ? `<text x="${res.mx + off}" y="${res.my + 5}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`
         : `<text x="${res.mx}" y="${res.my - off}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
@@ -1015,7 +1015,7 @@ export function drawMechanicsCircuitItem(
     chunks.push(res.svg);
     if (label) {
       const vertical = Math.abs(x2 - x1) < Math.abs(y2 - y1);
-      const off = dOr(vertical ? 21 : 23);
+      const off = dOr(15);
       chunks.push(vertical
         ? `<text x="${res.mx + off}" y="${res.my + 5}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`
         : `<text x="${res.mx}" y="${res.my - off}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
@@ -1026,7 +1026,7 @@ export function drawMechanicsCircuitItem(
     chunks.push(res.svg);
     if (label) {
       const vertical = Math.abs(x2 - x1) < Math.abs(y2 - y1);
-      const off = dOr(vertical ? 21 : 23);
+      const off = dOr(15);
       chunks.push(vertical
         ? `<text x="${res.mx + off}" y="${res.my + 5}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`
         : `<text x="${res.mx}" y="${res.my - off}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
@@ -1037,7 +1037,7 @@ export function drawMechanicsCircuitItem(
     chunks.push(res.svg);
     if (label) {
       const vertical = Math.abs(x2 - x1) < Math.abs(y2 - y1);
-      const off = dOr(vertical ? 20 : 22);
+      const off = dOr(15);
       chunks.push(vertical
         ? `<text x="${res.mx + off}" y="${res.my + 5}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`
         : `<text x="${res.mx}" y="${res.my - off}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
@@ -1046,12 +1046,12 @@ export function drawMechanicsCircuitItem(
     ex(x1, y1); ex(x2, y2);
     const res = drawSwitch(x1, y1, x2, y2, pal.bg, pal.ink, flags.has('closed'), customBody, customPos);
     chunks.push(res.svg);
-    if (label) chunks.push(`<text x="${res.mx}" y="${res.my - dOr(22)}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+    if (label) chunks.push(`<text x="${res.mx}" y="${res.my - dOr(15)}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
   } else if (cmd === 'damper') {
     ex(x1, y1); ex(x2, y2);
     const res = drawDamper(x1, y1, x2, y2, pal.ink, customBody, customPos);
     chunks.push(res.svg);
-    if (label) chunks.push(`<text x="${res.mx - dOr(26)}" y="${res.my + 5}" text-anchor="end" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+    if (label) chunks.push(`<text x="${res.mx - (dOr(15) + 8)}" y="${res.my + 5}" text-anchor="end" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
   } else if (cmd === 'mass' || cmd === 'network' || cmd === 'box' || cmd === 'rect') {
     ex(x1 - w / 2, y1 - h / 2); ex(x1 + w / 2, y1 + h / 2);
     const rx = flags.has('round') ? '8' : '2';
@@ -1071,7 +1071,7 @@ export function drawMechanicsCircuitItem(
     const sw = flags.has('thick') ? 2.6 : 1.8;
     const dash = flags.has('dashed') ? ' stroke-dasharray="5,4"' : '';
     chunks.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${pal.ink}" stroke-width="${sw}"${dash}/>`);
-    if (label) chunks.push(`<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - dOr(11)}" text-anchor="middle" fill="${pal.ink}" font-size="13.5" font-style="italic">${formatMathSVG(label)}</text>`);
+    if (label) chunks.push(`<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - dOr(15)}" text-anchor="middle" fill="${pal.ink}" font-size="13.5" font-style="italic">${formatMathSVG(label)}</text>`);
   } else if (cmd === 'polyline' && item.points && item.points.length >= 2) {
     item.points.forEach(([px, py]) => ex(px, py));
     const dash = flags.has('dashed') ? ' stroke-dasharray="5,4"' : '';
@@ -1082,7 +1082,7 @@ export function drawMechanicsCircuitItem(
       const dist = Math.hypot(last[0] - prev[0], last[1] - prev[1]);
       if (dist > 0) chunks.push(arrowHead(last[0], last[1], (last[0] - prev[0]) / dist, (last[1] - prev[1]) / dist, pal.ink));
     }
-    if (label) chunks.push(`<text x="${last[0] + 10}" y="${last[1] - dOr(10)}" text-anchor="middle" fill="${pal.ink}" font-size="13.5" font-style="italic">${formatMathSVG(label)}</text>`);
+    if (label) chunks.push(`<text x="${last[0] + 10}" y="${last[1] - dOr(15)}" text-anchor="middle" fill="${pal.ink}" font-size="13.5" font-style="italic">${formatMathSVG(label)}</text>`);
   } else if (cmd === 'arrow' || cmd === 'force' || cmd === 'disp') {
     ex(x1, y1); ex(x2, y2);
     if (cmd === 'disp') chunks.push(`<line x1="${x1 - 10}" y1="${y1}" x2="${x1 + 10}" y2="${y1}" stroke="${pal.ink}" stroke-width="1.6"/>`);
@@ -1097,11 +1097,11 @@ export function drawMechanicsCircuitItem(
     if (label) {
       const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
       if (Math.abs(dx) >= Math.abs(dy)) {
-        chunks.push(`<text x="${mx}" y="${my - dOr(11)}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+        chunks.push(`<text x="${mx}" y="${my - dOr(15)}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
       } else if (flags.has('left') || x1 < 130) {
-        chunks.push(`<text x="${mx - dOr(14)}" y="${my + 5}" text-anchor="end" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+        chunks.push(`<text x="${mx - dOr(15)}" y="${my + 5}" text-anchor="end" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
       } else {
-        chunks.push(`<text x="${mx + dOr(14)}" y="${my + 5}" text-anchor="start" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+        chunks.push(`<text x="${mx + dOr(15)}" y="${my + 5}" text-anchor="start" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
       }
     }
   } else if (cmd === 'iarrow' || cmd === 'current_arrow') {
@@ -1112,16 +1112,16 @@ export function drawMechanicsCircuitItem(
     if (dist > 0) chunks.push(arrowHead(x2, y2, dx / dist, dy / dist, pal.ink));
     if (label) {
       if (flags.has('top')) {
-        chunks.push(`<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - dOr(11)}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+        chunks.push(`<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - dOr(15)}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
       } else if (flags.has('bottom')) {
-        chunks.push(`<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 + dOr(19)}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+        chunks.push(`<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 + dOr(15) + 4}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
       } else if (Math.abs(dx) >= Math.abs(dy)) {
         const anchor = dx < 0 ? 'end' : 'start';
-        const lx = dx < 0 ? x2 - dOr(9) : x2 + dOr(9);
+        const lx = dx < 0 ? x2 - dOr(15) : x2 + dOr(15);
         ex(lx, y2);
         chunks.push(`<text x="${lx}" y="${y2 + 4}" text-anchor="${anchor}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
       } else {
-        chunks.push(`<text x="${x2 + dOr(12)}" y="${(y1 + y2) / 2 + 4}" text-anchor="start" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+        chunks.push(`<text x="${x2 + dOr(15)}" y="${(y1 + y2) / 2 + 4}" text-anchor="start" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
       }
     }
   } else if (cmd === 'vbar' || cmd === 'uarrow' || cmd === 'dimarrow') {
@@ -1140,8 +1140,8 @@ export function drawMechanicsCircuitItem(
     if (label) {
       const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
       chunks.push(Math.abs(dx) >= Math.abs(dy)
-        ? `<text x="${mx}" y="${my - dOr(10)}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`
-        : `<text x="${mx + dOr(12)}" y="${my + 4}" text-anchor="start" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+        ? `<text x="${mx}" y="${my - dOr(15)}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`
+        : `<text x="${mx + dOr(15)}" y="${my + 4}" text-anchor="start" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
     }
   } else if (cmd === 'polarity') {
     ex(x1, y1); ex(x2, y2);
@@ -1154,7 +1154,7 @@ export function drawMechanicsCircuitItem(
     chunks.push(cmd === 'ac_source'
       ? `<path d="M ${x1 - 8} ${y1} Q ${x1 - 4} ${y1 - 7} ${x1} ${y1} T ${x1 + 8} ${y1}" fill="none" stroke="${pal.ink}" stroke-width="1.5"/>`
       : `<text x="${x1}" y="${y1 - 4}" text-anchor="middle" fill="${pal.ink}" font-size="12" font-weight="bold">+</text><text x="${x1}" y="${y1 + 11}" text-anchor="middle" fill="${pal.ink}" font-size="13" font-weight="bold">−</text>`);
-    if (label) chunks.push(`<text x="${x1 - dOr(25)}" y="${y1 + 5}" text-anchor="end" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+    if (label) chunks.push(`<text x="${x1 - (dOr(15) + 8)}" y="${y1 + 5}" text-anchor="end" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
   } else if (cmd === 'current' || cmd === 'csource') {
     ex(x1 - 24, y1 - 16); ex(x1 + 24, y1 + 16);
     chunks.push(`<circle cx="${x1}" cy="${y1}" r="15" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="1.8"/>`);
@@ -1171,7 +1171,7 @@ export function drawMechanicsCircuitItem(
       chunks.push(`<line x1="${x1}" y1="${y1 + 8}" x2="${x1}" y2="${y1 - 8}" stroke="${pal.ink}" stroke-width="1.6"/>`);
       chunks.push(arrowHead(x1, y1 - 9, 0, -1, pal.ink));
     }
-    if (label) chunks.push(`<text x="${x1 - dOr(25)}" y="${y1 + 5}" text-anchor="end" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+    if (label) chunks.push(`<text x="${x1 - (dOr(15) + 8)}" y="${y1 + 5}" text-anchor="end" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
   } else if (cmd === 'dep_source' || cmd === 'controlled') {
     ex(x1 - 24, y1 - 18); ex(x1 + 24, y1 + 18);
     chunks.push(`<polygon points="${x1},${y1 - 17} ${x1 + 17},${y1} ${x1},${y1 + 17} ${x1 - 17},${y1}" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="1.8"/>`);
@@ -1181,7 +1181,7 @@ export function drawMechanicsCircuitItem(
     } else {
       chunks.push(`<text x="${x1}" y="${y1 - 4}" text-anchor="middle" fill="${pal.ink}" font-size="11" font-weight="bold">+</text><text x="${x1}" y="${y1 + 10}" text-anchor="middle" fill="${pal.ink}" font-size="12" font-weight="bold">−</text>`);
     }
-    if (label) chunks.push(`<text x="${x1 + dOr(24)}" y="${y1 + 5}" text-anchor="start" fill="${pal.ink}" font-size="13.5" font-style="italic">${formatMathSVG(label)}</text>`);
+    if (label) chunks.push(`<text x="${x1 + (dOr(15) + 8)}" y="${y1 + 5}" text-anchor="start" fill="${pal.ink}" font-size="13.5" font-style="italic">${formatMathSVG(label)}</text>`);
   } else if (cmd === 'meter') {
     ex(x1 - 20, y1 - 16); ex(x1 + 20, y1 + 16);
     chunks.push(`<circle cx="${x1}" cy="${y1}" r="15" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="1.8"/>`);
@@ -1208,8 +1208,8 @@ export function drawMechanicsCircuitItem(
       chunks.push(`<circle cx="${x1}" cy="${y1}" r="3.8" fill="#000000"${halo}/>`);
     }
     if (label) {
-      const off = dOr(cmd === 'node' ? 10 : 0);
-      chunks.push(`<text x="${x1 + (cmd === 'node' ? off : 0)}" y="${y1 + (cmd === 'node' ? -off * 0.7 : 4)}" text-anchor="${cmd === 'node' ? 'start' : 'middle'}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+      const off = dOr(15);
+      chunks.push(`<text x="${cmd === 'node' ? (x1 + off * 0.74).toFixed(1) : x1}" y="${cmd === 'node' ? (y1 - off * 0.68).toFixed(1) : y1 + 4}" text-anchor="${cmd === 'node' ? 'start' : 'middle'}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
     }
   }
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowDown,
   ArrowLeftRight,
   Camera,
   ChevronDown,
@@ -467,7 +468,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     setDiagEngine(snap.engine);
     setRawDiagCode(snap.code);
   };
-  const [diagTitle, setDiagTitle] = useState(DIAGRAM_PRESETS[0].label);
+  const [diagTitle, setDiagTitle] = useState('梅森公式多回路信号流图');
   const [diagErr, setDiagErr] = useState('');
   const [diagImgFile, setDiagImgFile] = useState<{ filename: string; file_path: string; previewUrl?: string } | null>(null);
   const [diagImgTarget, setDiagImgTarget] = useState('auto');
@@ -479,6 +480,8 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   const [diagDragOver, setDiagDragOver] = useState(false);
   const [engineMenuOpen, setEngineMenuOpen] = useState(false);
   const engineMenuRef = useRef<HTMLDivElement>(null);
+  const diagPreviewRef = useRef<HTMLDivElement>(null);
+  const diagPreviewCardRef = useRef<HTMLDivElement>(null);
   const [diagCtrlNote, setDiagCtrlNote] = useState('');
   const [diagReplaceSource, setDiagReplaceSource] = useState<(DiagramReplaceSource & { sourceContent?: string }) | null>(null);
   const [diagReplaceBusy, setDiagReplaceBusy] = useState(false);
@@ -1307,91 +1310,53 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                     className={`btn btn-sm ${diagMode === 'visual' ? 'btn-primary' : ''}`}
                     onClick={() => setDiagMode('visual')}
                   >
-                    <PenTool size={13} /> 可视化编辑
+                    <PenTool size={13} /> 可视化
                   </button>
                   <button
                     className={`btn btn-sm ${diagMode === 'code' ? 'btn-primary' : ''}`}
                     onClick={() => setDiagMode('code')}
                   >
-                    <Code2 size={13} /> 源码编辑
+                    <Code2 size={13} /> 源码
                   </button>
                   <button
                     className={`btn btn-sm ${diagMode === 'from_image' ? 'btn-primary' : ''}`}
                     onClick={() => setDiagMode('from_image')}
                   >
-                    <ImageIcon size={13} /> 导入图片转编码
+                    <ImageIcon size={13} /> 图片转码
                   </button>
                 </div>
 
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <button className="btn btn-sm" onClick={() => void downloadSVG()}>
-                    <Download size={13} /> 导出 SVG
-                  </button>
-                  <button className="btn btn-sm" onClick={() => void downloadPNG()}>
-                    <ImageIcon size={13} /> 导出 PNG
-                  </button>
-                  {diagReplaceSource && onReplaceInDoc && (
+                {diagReplaceSource && onReplaceInDoc ? (
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <span className="diag-source-pill">
+                      <FileText size={12} />
+                      <span>{diagReplaceSource.docTitle}</span>
+                      <button
+                        type="button"
+                        onClick={() => setDiagReplaceSource(null)}
+                        title="解除原图关联"
+                      >
+                        <X size={11} />
+                      </button>
+                    </span>
                     <button
                       className="btn btn-sm btn-primary"
                       disabled={diagReplaceBusy}
                       onClick={() => void saveReplaceDocDiagram()}
-                      title={`保存并替换文档《${diagReplaceSource.docTitle}》中的原图像`}
                     >
-                      <Save size={13} /> {diagReplaceBusy ? '正在保存...' : '保存替换原图'}
+                      <Save size={13} /> {diagReplaceBusy ? '保存中...' : '保存替换原图'}
                     </button>
-                  )}
-                  {hasActiveDoc && (
-                    <button
-                      className={`btn btn-sm ${diagReplaceSource ? '' : 'btn-primary'}`}
-                      onClick={() => onInsertToDoc(`\n\n\`\`\`${diagEngine}\n${diagCode}\n\`\`\`\n`)}
-                    >
-                      <PlusCircle size={13} /> 插入当前文档
-                    </button>
-                  )}
-                </div>
+                  </div>
+                ) : diagMode === 'from_image' && diagImgSummary ? (
+                  <span className="badge badge-ok" style={{ fontSize: 11 }}>{diagImgSummary}</span>
+                ) : null}
               </div>
 
-              {diagReplaceSource && (
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
-                    padding: '6px 10px',
-                    borderRadius: 6,
-                    fontSize: 12,
-                    background: 'var(--accent-dim)',
-                    border: '1px solid var(--border-strong)',
-                    color: 'var(--text)',
-                  }}
-                >
-                  <span>
-                    正在编辑文档《<strong>{diagReplaceSource.docTitle}</strong>》中的{diagReplaceSource.kind === 'image' ? '图片' : '绘图'}，点击「保存替换原图」将直接更新原位置。
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    style={{ padding: '2px 6px' }}
-                    onClick={() => setDiagReplaceSource(null)}
-                    title="解除与原文档位置的关联"
-                  >
-                    <X size={12} />
-                  </button>
-                </div>
-              )}
-
-              {diagMode === 'from_image' && diagImgSummary && (
-                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                  <span className="badge badge-ok" style={{ fontSize: 11 }}>{diagImgSummary}</span>
-                </div>
-              )}
-
               {diagMode === 'from_image' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10, borderRadius: 8, background: 'var(--bg-elevated)', border: '1px dashed var(--border)' }}>
+                <div className="diag-img-dropzone">
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                     <label className="btn btn-primary btn-sm" style={{ cursor: 'pointer' }}>
-                      <FileUp size={13} /> 导入科研/工程图片
+                      <FileUp size={13} /> 选择图片
                       <input
                         type="file"
                         hidden
@@ -1407,53 +1372,49 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                       className="btn btn-sm"
                       disabled={diagImgBusy}
                       onClick={() => void handleDiagClipboardPaste()}
-                      title="直接转换系统剪贴板中的截图或复制图片（也支持在此页面直接按 Ctrl+V）"
+                      title="粘贴图片 (Ctrl+V)"
                     >
-                      <ClipboardPaste size={13} /> 粘贴剪贴板图片
+                      <ClipboardPaste size={13} /> 粘贴
                     </button>
                     {window.LogosAndroidBridge?.takePhoto && (
                       <button className="btn btn-sm" onClick={() => window.LogosAndroidBridge?.takePhoto?.()}>
-                        <Camera size={13} /> 拍照导入
+                        <Camera size={13} /> 拍照
                       </button>
                     )}
                     <select
                       className="select"
-                      style={{ width: 'auto', minWidth: 168 }}
+                      style={{ width: 'auto', minWidth: 156 }}
                       value={diagImgTarget}
                       onChange={(e) => setDiagImgTarget(e.target.value)}
                     >
-                      <option value="auto">自动识别图形类型</option>
-                      <option value="d2">指定：D2Go · 方框图</option>
-                      <option value="mermaid">指定：Mermaid · 流程图</option>
-                      <option value="mathplot">指定：MathPlot2D · 2D函数图像</option>
-                      <option value="geometry">指定：Geometry · 欧氏几何作图</option>
-                      <option value="mechanics">指定：Mechanics · 电学-力学图</option>
-                      <option value="chemistry">指定：Chemistry · 化学实验装置</option>
-                      <option value="block">指定：Block · 控制学方框图</option>
-                      <option value="sfg">指定：SFG · 信号流图</option>
+                      <option value="auto">自动识别</option>
+                      <option value="d2">D2Go · 方框图</option>
+                      <option value="mermaid">Mermaid · 流程图</option>
+                      <option value="mathplot">MathPlot2D · 2D函数</option>
+                      <option value="geometry">Geometry · 几何作图</option>
+                      <option value="mechanics">Mechanics · 电学-力学图</option>
+                      <option value="chemistry">Chemistry · 化学实验装置</option>
+                      <option value="block">Block · 控制学方框图</option>
+                      <option value="sfg">SFG · 信号流图</option>
                     </select>
-                    <label
-                      style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: 'var(--text-muted)', cursor: 'pointer' }}
-                      title="直接由支持视觉模态的 AI 识别图片像素并按图像引擎语法输出（失败或未配置时自动回退本地识别）"
-                    >
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: 'var(--text-muted)', cursor: 'pointer' }}>
                       <input
                         type="checkbox"
                         checked={diagImgUseLLM}
                         onChange={(e) => setDiagImgUseLLM(e.target.checked)}
                       />
-                      AI 多模态直接识图
+                      AI 识图
                     </label>
                     {diagImgUseLLM && (
                       <input
                         className="input mono"
-                        style={{ width: 210, padding: '4px 8px', fontSize: 11.5 }}
+                        style={{ width: 170, padding: '4px 8px', fontSize: 11.5 }}
                         value={diagImgVisionModel}
                         onChange={(e) => {
                           setDiagImgVisionModel(e.target.value);
                           localStorage.setItem('logos_diag_vision_model', e.target.value);
                         }}
-                        placeholder="视觉模型(可选，如 gpt-4o)"
-                        title="若主对话模型不支持图片输入，可单独填写同一 API 下的识图模型名称；留空则直接使用当前设置的模型"
+                        placeholder="视觉模型（可选）"
                       />
                     )}
                   </div>
@@ -1464,20 +1425,14 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                       style={{ flex: 1, minWidth: 180 }}
                       value={diagImgHints}
                       onChange={(e) => setDiagImgHints(e.target.value)}
-                      placeholder="可选补充说明（如：左侧 R(s) 输入，底部负反馈 -H_1，也可直接拖入图片至此）"
+                      placeholder="补充说明（可选）"
                     />
                     {diagImgFile && (
                       <button className="btn btn-sm btn-primary" disabled={diagImgBusy} onClick={() => void rerunDiagImage()}>
-                        <Play size={13} /> {diagImgBusy ? '识图编码中...' : `重新转码: ${diagImgFile.filename}`}
+                        <Play size={13} /> {diagImgBusy ? '识别中...' : '重新识别'}
                       </button>
                     )}
                   </div>
-
-                  {diagImgBusy && (
-                    <div style={{ fontSize: 12, color: 'var(--accent)' }}>
-                      {diagImgUseLLM ? '正在调用多模态 AI 识图并按引擎语法生成源码...' : '正在进行本地视觉几何识别与 OCR 文字定位...'}
-                    </div>
-                  )}
 
                   {diagImgFile?.previewUrl && (
                     <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -1486,21 +1441,15 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                         alt={diagImgFile.filename}
                         style={{ maxHeight: 110, maxWidth: '100%', borderRadius: 6, border: '1px solid var(--border)', background: '#fff' }}
                       />
-                      <span style={{ fontSize: 12, color: diagErr ? 'var(--danger)' : 'var(--text-muted)' }}>
-                        {diagImgBusy
-                          ? '正在分析图像结构并生成源码...'
-                          : diagErr
-                            ? `转换出错：${diagErr}`
-                            : diagImgSummary
-                              ? '已提取编码，可直接进入「可视化编辑」拖拽精修或查看源码。'
-                              : '已选择图片，点击「重新转码」开始生成。'}
+                      <span className="mono" style={{ fontSize: 12, color: diagErr ? 'var(--danger)' : 'var(--text-muted)' }}>
+                        {diagImgBusy ? '识别中...' : diagErr || diagImgFile.filename}
                       </span>
                       {diagImgSummary && !diagImgBusy && (
                         <button
                           className="btn btn-sm btn-primary"
                           onClick={() => setDiagMode('visual')}
                         >
-                          <PenTool size={13} /> 进入可视化精修
+                          <PenTool size={13} /> 可视化编辑
                         </button>
                       )}
                     </div>
@@ -1540,7 +1489,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                                 const firstPreset = DIAGRAM_PRESETS.find((p) => p.engine === nextEng);
                                 if (firstPreset && (diagMode === 'visual' || nextEng !== diagEngine)) {
                                   setDiagCode(firstPreset.code, nextEng);
-                                  setDiagTitle(firstPreset.label);
+                                  setDiagTitle(firstPreset.label.replace(/\s*\([^)]*\)$/, '').trim());
                                 } else {
                                   setDiagEngine(nextEng);
                                 }
@@ -1559,7 +1508,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                   style={{ flex: 1, minWidth: 160 }}
                   value={diagTitle}
                   onChange={(e) => setDiagTitle(e.target.value)}
-                  placeholder="图像标题"
+                  placeholder="标题"
                 />
                 {(diagEngine === 'block' || diagEngine === 'sfg') && (
                   <>
@@ -1571,11 +1520,11 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                         if (diagEngine === 'block') {
                           const r = convertBlockToSFG(diagCode);
                           setDiagCode(r.code, 'sfg');
-                          setDiagCtrlNote(`已从控制方框图转换为等效信号流图 (${r.model.nodes.length} 节点 / ${r.model.edges.length} 支路)`);
+                          setDiagCtrlNote(`信号流图 · ${r.model.nodes.length} 节点 / ${r.model.edges.length} 支路`);
                         } else {
                           const r = convertSFGToBlock(diagCode);
                           setDiagCode(r.code, 'block');
-                          setDiagCtrlNote(`已从信号流图转换为正交控制方框图 (${r.model.nodes.length} 元素)`);
+                          setDiagCtrlNote(`控制方框图 · ${r.model.nodes.length} 元素`);
                         }
                       }}
                     >
@@ -1589,9 +1538,9 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                         const sr = simplifyControlDiagram(diagEngine as 'block' | 'sfg', diagCode);
                         setDiagCode(sr.simplifiedCode, diagEngine);
                         const fpList = sr.forwardPaths.map((p, i) => `$P_{${i + 1}}=${p.gain}$ ($\\Delta_{${i + 1}}=${p.cofactor}$)`).join('； ') || '无';
-                        const loopList = sr.loops.map((l, i) => `$L_{${i + 1}}=${l.gain}$`).join('； ') || '无（开环）';
+                        const loopList = sr.loops.map((l, i) => `$L_{${i + 1}}=${l.gain}$`).join('； ') || '无';
                         setDiagCtrlNote(
-                          `**梅森公式化简：**\n$$T(s) = ${sr.transferFunction}$$\n- **前向通路 (${sr.forwardPaths.length})：** ${fpList}\n- **特征回路 (${sr.loops.length})：** ${loopList}，特征式 $\\Delta = ${sr.delta}$`,
+                          `$$T(s) = ${sr.transferFunction}$$\n- **前向通路 (${sr.forwardPaths.length})：** ${fpList}\n- **特征回路 (${sr.loops.length})：** ${loopList}，$\\Delta = ${sr.delta}$`,
                         );
                       }}
                     >
@@ -1599,6 +1548,13 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                     </button>
                   </>
                 )}
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => diagPreviewCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })}
+                >
+                  <ArrowDown size={13} /> 即时预览
+                </button>
               </div>
               {diagCtrlNote && (
                 <div
@@ -1608,24 +1564,6 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                   <MarkdownLatexView content={diagCtrlNote} theme={theme} />
                 </div>
               )}
-
-              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                {DIAGRAM_PRESETS.map((p) => (
-                  <button
-                    key={p.label}
-                    className={`btn btn-sm ${diagTitle === p.label && diagEngine === p.engine ? 'btn-primary' : ''}`}
-                    style={{ padding: '3px 8px', fontSize: 11.5 }}
-                    onClick={() => {
-                      setDiagErr('');
-                      setDiagCtrlNote('');
-                      setDiagCode(p.code, p.engine);
-                      setDiagTitle(p.label);
-                    }}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
 
               {diagMode === 'visual' ? (
                 <ScientificDiagramEditor
@@ -1646,15 +1584,48 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
               ) : (
                 <textarea
                   className="textarea mono"
-                  rows={12}
+                  rows={10}
                   value={diagCode}
                   onChange={(e) => {
                     setDiagCode(e.target.value);
                   }}
-                  placeholder="输入对应标记语言代码..."
                 />
               )}
               {diagErr && <div style={{ color: 'var(--danger)', fontSize: 13 }}>{diagErr}</div>}
+            </div>
+
+            <div ref={diagPreviewCardRef} className="diagram-card" style={{ margin: 0 }}>
+              <div className="diagram-card-head" style={{ flexWrap: 'wrap', gap: 6 }}>
+                <span>即时预览 · {diagEngine.toUpperCase()}</span>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button className="btn btn-sm" onClick={() => void downloadSVG()}>
+                    <Download size={13} /> 导出 SVG
+                  </button>
+                  <button className="btn btn-sm" onClick={() => void downloadPNG()}>
+                    <ImageIcon size={13} /> 导出 PNG
+                  </button>
+                  {diagReplaceSource && onReplaceInDoc && (
+                    <button
+                      className="btn btn-sm btn-primary"
+                      disabled={diagReplaceBusy}
+                      onClick={() => void saveReplaceDocDiagram()}
+                    >
+                      <Save size={13} /> {diagReplaceBusy ? '保存中...' : '保存替换原图'}
+                    </button>
+                  )}
+                  {hasActiveDoc && (
+                    <button
+                      className={`btn btn-sm ${diagReplaceSource ? '' : 'btn-primary'}`}
+                      onClick={() => onInsertToDoc(`\n\n\`\`\`${diagEngine}\n${diagCode}\n\`\`\`\n`)}
+                    >
+                      <PlusCircle size={13} /> 插入当前文档
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div ref={diagPreviewRef} className="diagram-workbench-scroll">
+                <MarkdownLatexView content={`\`\`\`${diagEngine}\n${diagCode}\n\`\`\``} theme={theme} />
+              </div>
             </div>
           </>
         )}

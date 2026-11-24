@@ -54,7 +54,7 @@ if (Test-Path $gradle) {
     Assert-Ok "android gradle"
     $apk = Join-Path $Root "android\app\build\outputs\apk\debug\app-debug.apk"
     if (Test-Path $apk) {
-        Copy-Item $apk (Join-Path $Dist "Logos-v1.2.2.apk") -Force
+        Copy-Item $apk (Join-Path $Dist "Logos-v1.2.3.apk") -Force
     }
 }
 
