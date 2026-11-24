@@ -548,8 +548,9 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
         clones.push(copy);
       }
       if (clones.length > 0) {
+        const baseIdx = mcModel.items.length;
         onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: [...mcModel.items, ...clones] }));
-        setSelectedIds(clones.map((c) => c.id));
+        setSelectedIds(clones.map((_, idx) => `mc_${baseIdx + idx + 1}`));
       }
     } else if (isChem && chemModel && selectedIds.length > 0) {
       const clones: ChemItem[] = [];
@@ -568,8 +569,9 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
         clones.push(copy);
       }
       if (clones.length > 0) {
+        const baseIdx = chemModel.items.length;
         onCommitCode(serializeChemistry({ ...chemModel, items: [...chemModel.items, ...clones] }));
-        setSelectedIds(clones.map((c) => c.id));
+        setSelectedIds(clones.map((_, idx) => `ch_${baseIdx + idx + 1}`));
       }
     }
   }, [isMC, mcModel, isChem, chemModel, selectedIds, onCommitCode]);
@@ -660,6 +662,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
       const next = [...chemModel.items];
       [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
       onCommitCode(serializeChemistry({ ...chemModel, items: next }));
+      setSelectedIds([`ch_${targetIdx + 1}`]);
       return;
     }
     if (!isMC || !mcModel) return;
@@ -670,6 +673,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
     const next = [...mcModel.items];
     [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
     onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: next }));
+    setSelectedIds([`mc_${targetIdx + 1}`]);
   };
 
   // Keyboard shortcuts scoped cleanly away from inputs/textareas
@@ -699,8 +703,9 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
           y2: it.y2 !== undefined ? it.y2 + 20 : undefined,
           points: it.points?.map(([px, py]) => [px + 20, py + 20] as [number, number]),
         }));
+        const baseIdx = chemModel.items.length;
         onCommitCode(serializeChemistry({ ...chemModel, items: [...chemModel.items, ...clones] }));
-        setSelectedIds(clones.map((c) => c.id));
+        setSelectedIds(clones.map((_, idx) => `ch_${baseIdx + idx + 1}`));
       } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'c' && isMC && mcModel && selectedIds.length > 0) {
         setClipboardMC(mcModel.items.filter((i) => selectedIds.includes(i.id)));
       } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'v' && isMC && mcModel && clipboardMC.length > 0) {
@@ -714,8 +719,9 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
           y2: it.y2 + 20,
           points: it.points?.map(([px, py]) => [px + 20, py + 20] as [number, number]),
         }));
+        const baseIdx = mcModel.items.length;
         onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: [...mcModel.items, ...clones] }));
-        setSelectedIds(clones.map((c) => c.id));
+        setSelectedIds(clones.map((_, idx) => `mc_${baseIdx + idx + 1}`));
       } else if (ev.key === 'Delete' || ev.key === 'Backspace') {
         if (selectedIds.length > 0) {
           ev.preventDefault();
@@ -736,8 +742,9 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
     const cx = snapCoord(pan.x + BASE_W / (2 * zoom) - 45, snapStep || 10);
     const cy = snapCoord(pan.y + BASE_H / (2 * zoom), snapStep || 10);
     const item = createMechItem(cmd, cx, cy);
+    const nextId = `mc_${mcModel.items.length + 1}`;
     onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: [...mcModel.items, item] }));
-    setSelectedIds([item.id]);
+    setSelectedIds([nextId]);
     setTool('select');
   };
 
@@ -746,8 +753,9 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
     const cx = snapCoord(pan.x + BASE_W / (2 * zoom), snapStep || 10);
     const cy = snapCoord(pan.y + BASE_H / (2 * zoom), snapStep || 10);
     const item = createChemItem(cmd, cx, cy);
+    const nextId = `ch_${chemModel.items.length + 1}`;
     onCommitCode(serializeChemistry({ ...chemModel, items: [...chemModel.items, item] }));
-    setSelectedIds([item.id]);
+    setSelectedIds([nextId]);
     setTool('select');
   };
 
@@ -777,8 +785,9 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
       const meta = getMechElementMeta(tool);
       if (meta.shapeKind === 'point' || meta.shapeKind === 'box' || meta.shapeKind === 'circle' || meta.shapeKind === 'polyline') {
         const item = createMechItem(tool, wx, wy);
+        const nextId = `mc_${mcModel.items.length + 1}`;
         onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: [...mcModel.items, item] }));
-        setSelectedIds([item.id]);
+        setSelectedIds([nextId]);
         setTool('select');
       } else {
         dragRef.current = {
@@ -806,8 +815,9 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
         setGhostLine([wx, wy, wx + 90, wy]);
       } else {
         const item = createChemItem(tool as ChemItemKind, wx, wy);
+        const nextId = `ch_${chemModel.items.length + 1}`;
         onCommitCode(serializeChemistry({ ...chemModel, items: [...chemModel.items, item] }));
-        setSelectedIds([item.id]);
+        setSelectedIds([nextId]);
         setTool('select');
       }
       return;
@@ -1045,8 +1055,9 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
         ey = d.startWorld[1];
       }
       const created = createMechItem(d.createCmd, d.startWorld[0], d.startWorld[1], ex, ey);
+      const nextId = `mc_${mcModel.items.length + 1}`;
       onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: [...mcModel.items, created] }));
-      setSelectedIds([created.id]);
+      setSelectedIds([nextId]);
       setGhostLine(null);
       setTool('select');
       return;
@@ -1065,8 +1076,9 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
         ey = d.createCmd === 'condenser' ? d.startWorld[1] + 45 : d.startWorld[1];
       }
       const created = createChemItem(d.createCmd as ChemItemKind, d.startWorld[0], d.startWorld[1], ex, ey);
+      const nextId = `ch_${chemModel.items.length + 1}`;
       onCommitCode(serializeChemistry({ ...chemModel, items: [...chemModel.items, created] }));
-      setSelectedIds([created.id]);
+      setSelectedIds([nextId]);
       setGhostLine(null);
       setTool('select');
       return;

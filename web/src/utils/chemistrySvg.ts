@@ -283,7 +283,7 @@ export function parseChemistry(code: string): ChemDocModel {
       const pts: [number, number][] = pairs.map((m) => [Number(m[1]), Number(m[2])]);
       if (pts.length >= 2) {
         items.push({
-          id: `ch_${lineIndex}`,
+          id: `ch_${items.length + 1}`,
           lineIndex,
           kind,
           x1: pts[0][0],
@@ -304,7 +304,7 @@ export function parseChemistry(code: string): ChemDocModel {
       const p2 = parsePair(rhs);
       if (p1 && p2) {
         items.push({
-          id: `ch_${lineIndex}`,
+          id: `ch_${items.length + 1}`,
           lineIndex,
           kind,
           x1: p1[0],
@@ -332,7 +332,7 @@ export function parseChemistry(code: string): ChemDocModel {
     const w = tailNums[0] ?? def[0];
     const h = tailNums[1] ?? (tailNums.length === 1 && kind === 'bubble' ? def[1] : tailNums[1] ?? def[1]);
     items.push({
-      id: `ch_${lineIndex}`,
+      id: `ch_${items.length + 1}`,
       lineIndex,
       kind,
       x1,
