@@ -347,6 +347,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
   });
   const [hudNotice, setHudNotice] = useState<string>('');
   const hudTimerRef = useRef<number | null>(null);
+  const labelCommitTimerRef = useRef<number | null>(null);
 
   const showHudNotice = useCallback((msg: string) => {
     setHudNotice(msg);
@@ -2364,14 +2365,27 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                     className="input mono"
                     value={selMC.label}
                     onChange={(e) => {
-                      const nextItems = mcModel.items.map((it) => (it.id === selMC.id ? { ...it, label: e.target.value } : it));
+                      const val = e.target.value;
+                      const nextItems = mcModel.items.map((it) => (it.id === selMC.id ? { ...it, label: val } : it));
                       onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: nextItems }));
+                      if (labelCommitTimerRef.current !== null) window.clearTimeout(labelCommitTimerRef.current);
+                      if (val.trim()) {
+                        labelCommitTimerRef.current = window.setTimeout(() => recordFreqMcLabel(val), 600);
+                      }
                     }}
                     onBlur={(e) => {
+                      if (labelCommitTimerRef.current !== null) {
+                        window.clearTimeout(labelCommitTimerRef.current);
+                        labelCommitTimerRef.current = null;
+                      }
                       recordFreqMcLabel(e.target.value);
                     }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
+                        if (labelCommitTimerRef.current !== null) {
+                          window.clearTimeout(labelCommitTimerRef.current);
+                          labelCommitTimerRef.current = null;
+                        }
                         recordFreqMcLabel((e.currentTarget as HTMLInputElement).value);
                         (e.currentTarget as HTMLInputElement).blur();
                       }

@@ -1027,12 +1027,13 @@ export function applySmartAutoNumbering(
   const nextExisting = existing.map((it) => {
     if (!matchesGroup(it)) return it;
     const lbl = it.label.trim();
-    const numMatch = /(?:_\{?[A-Za-z]*(\d+)\}?|(\d+))$/.exec(lbl);
+    const cleanLbl = lbl.replace(/^[$\s*`]+|[$\s*`]+$/g, '');
+    const numMatch = /(?:_\{?[A-Za-z]*(\d+)\}?|(\d+))$/.exec(cleanLbl);
     if (numMatch) {
       usedNums.add(Number(numMatch[1] || numMatch[2]));
       return it;
     }
-    if (sameKind.length === 1 && (lbl === item.label.trim() || lbl === base || bareIdxPat.test(lbl))) {
+    if (sameKind.length === 1 && (cleanLbl === item.label.trim() || cleanLbl === base || bareIdxPat.test(cleanLbl))) {
       usedNums.add(1);
       updatedExisting = existing; // flag modified below
       return { ...it, label: lbl.includes('_') ? `${lbl}1` : `${lbl}_1` };
