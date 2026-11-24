@@ -1,14 +1,19 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
   AtSign,
+  Bold,
   BookOpen,
   BookPlus,
   ChevronDown,
   ChevronRight,
+  Clipboard,
+  ClipboardCheck,
   Cloud,
+  Code,
   Columns,
+  Copy,
   Edit,
   Edit3,
   Eye,
@@ -19,10 +24,19 @@ import {
   FolderPlus,
   GripVertical,
   HardDrive,
+  Heading2,
   History,
+  Italic,
+  Lock,
+  PenTool,
+  Quote,
   Save,
+  Scissors,
   Search,
+  Sigma,
+  Sparkles,
   Trash2,
+  Unlock,
   X,
 } from 'lucide-react';
 import { api, handlePDFExportDelivery } from '../api';
@@ -708,6 +722,68 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   );
 };
 
+interface HeadingEntry {
+  level: number;
+  charOffset: number;
+  title: string;
+}
+
+interface ScrollAnchor {
+  editorY: number;
+  previewY: number;
+}
+
+export function extractMarkdownHeadings(markdown: string): HeadingEntry[] {
+  const out: HeadingEntry[] = [];
+  const lines = (markdown || '').split('\n');
+  let offset = 0;
+  let inFence = false;
+  let fenceChar = '';
+  for (const raw of lines) {
+    const line = raw.replace(/\r$/, '');
+    const fenceMatch = /^\s*(```|~~~)/.exec(line);
+    if (fenceMatch) {
+      const ch = fenceMatch[1][0];
+      if (!inFence) {
+        inFence = true;
+        fenceChar = ch;
+      } else if (ch === fenceChar) {
+        inFence = false;
+        fenceChar = '';
+      }
+    } else if (!inFence) {
+      const hm = /^(#{1,6})\s+(.+?)\s*#*$/.exec(line);
+      if (hm) {
+        out.push({ level: hm[1].length, charOffset: offset, title: hm[2].trim() });
+      }
+    }
+    offset += raw.length + 1;
+  }
+  return out;
+}
+
+export function mapScrollWithAnchors(srcY: number, anchors: ScrollAnchor[], from: 'editor' | 'preview'): number {
+  if (anchors.length < 2) return srcY;
+  const getSrc = (a: ScrollAnchor) => (from === 'editor' ? a.editorY : a.previewY);
+  const getDst = (a: ScrollAnchor) => (from === 'editor' ? a.previewY : a.editorY);
+  if (srcY <= getSrc(anchors[0])) return getDst(anchors[0]);
+  const last = anchors[anchors.length - 1];
+  if (srcY >= getSrc(last)) return getDst(last);
+  for (let i = 0; i < anchors.length - 1; i++) {
+    const a = anchors[i];
+    const b = anchors[i + 1];
+    const sA = getSrc(a);
+    const sB = getSrc(b);
+    if (srcY >= sA && srcY <= sB) {
+      const span = sB - sA;
+      if (span <= 0.5) return getDst(a);
+      const ratio = (srcY - sA) / span;
+      return getDst(a) + ratio * (getDst(b) - getDst(a));
+    }
+  }
+  return getDst(last);
+}
+
 interface EditorProps {
   doc: Document | null;
   books: Book[];
@@ -721,6 +797,8 @@ interface EditorProps {
   onRevealDoc: (doc: Document) => void;
   onSyncDocStorage?: (doc: Document, target: 'local' | 'cloud') => Promise<void>;
   onReferenceInChat: (doc: Document) => void;
+  onAskAssistant?: (prompt: string, doc?: Document) => void;
+  onOpenToolWithDoc?: (toolId: 'quiz' | 'doc_convert', doc: Document) => void;
   onOpenWikiLink: (target: string) => void;
 }
 
@@ -737,10 +815,13 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   onRevealDoc,
   onSyncDocStorage,
   onReferenceInChat,
+  onAskAssistant,
+  onOpenToolWithDoc,
   onOpenWikiLink,
 }) => {
   const dialog = useDialog();
   const [viewMode, setViewMode] = useState<'split' | 'edit' | 'preview'>('split');
+  const [syncScrollLocked, setSyncScrollLocked] = useState<boolean>(() => localStorage.getItem('logos_editor_sync_lock') !== '0');
   const [bookId, setBookId] = useState('');
   const [groupName, setGroupName] = useState('');
   const [title, setTitle] = useState('');
@@ -752,7 +833,22 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   const [showVersions, setShowVersions] = useState(false);
   const [versions, setVersions] = useState<DocVersion[]>([]);
   const [splitPct, setSplitPct] = useState<number>(() => Number(localStorage.getItem('logos_editor_split') || 50));
+  const [ctxMenu, setCtxMenu] = useState<{
+    x: number;
+    y: number;
+    source: 'editor' | 'preview';
+    selectedText: string;
+    selStart: number;
+    selEnd: number;
+  } | null>(null);
   const splitRef = useRef<HTMLDivElement>(null);
+  const editorRef = useRef<HTMLTextAreaElement>(null);
+  const previewScrollRef = useRef<HTMLDivElement>(null);
+  const ctxMenuRef = useRef<HTMLDivElement>(null);
+  const anchorsRef = useRef<ScrollAnchor[]>([]);
+  const anchorMetaRef = useRef<{ w: number; sh: number; ph: number; contentLen: number }>({ w: 0, sh: 0, ph: 0, contentLen: -1 });
+  const syncBlockRef = useRef<'editor' | 'preview' | null>(null);
+  const syncClearTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (typeof syncedSplitPct === 'number' && syncedSplitPct >= 22 && syncedSplitPct <= 78) {
@@ -769,8 +865,222 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       setContent(doc.content);
       setDirty(false);
       setShowVersions(false);
+      setCtxMenu(null);
     }
   }, [doc?.id, doc?.updated_at, doc?.content]);
+
+  // Rebuild H1..H6 scroll anchors pairing textarea heading offsets and preview DOM heading offsets
+  const refreshAnchors = useCallback((): ScrollAnchor[] => {
+    const ta = editorRef.current;
+    const pv = previewScrollRef.current;
+    if (!ta || !pv || ta.clientWidth <= 0 || pv.clientHeight <= 0) {
+      anchorsRef.current = [];
+      return [];
+    }
+    const edMax = Math.max(0, ta.scrollHeight - ta.clientHeight);
+    const pvMax = Math.max(0, pv.scrollHeight - pv.clientHeight);
+    const mdHeadings = extractMarkdownHeadings(content);
+    const result: ScrollAnchor[] = [{ editorY: 0, previewY: 0 }];
+
+    if (mdHeadings.length > 0 && edMax > 0 && pvMax > 0) {
+      // Measure exact textarea pixel Y of each H1..H6 line via a styled offscreen mirror
+      const cs = window.getComputedStyle(ta);
+      const padTop = parseFloat(cs.paddingTop) || 0;
+      const mirror = document.createElement('div');
+      mirror.style.position = 'fixed';
+      mirror.style.left = '-99999px';
+      mirror.style.top = '0';
+      mirror.style.visibility = 'hidden';
+      mirror.style.pointerEvents = 'none';
+      mirror.style.boxSizing = 'border-box';
+      mirror.style.width = `${ta.clientWidth}px`;
+      mirror.style.fontFamily = cs.fontFamily;
+      mirror.style.fontSize = cs.fontSize;
+      mirror.style.fontWeight = cs.fontWeight;
+      mirror.style.lineHeight = cs.lineHeight;
+      mirror.style.letterSpacing = cs.letterSpacing;
+      mirror.style.paddingTop = cs.paddingTop;
+      mirror.style.paddingRight = cs.paddingRight;
+      mirror.style.paddingBottom = cs.paddingBottom;
+      mirror.style.paddingLeft = cs.paddingLeft;
+      mirror.style.whiteSpace = 'pre-wrap';
+      mirror.style.wordWrap = 'break-word';
+      mirror.style.overflowWrap = 'break-word';
+
+      let prevChar = 0;
+      const spans: HTMLSpanElement[] = [];
+      for (const h of mdHeadings) {
+        if (h.charOffset > prevChar) {
+          mirror.appendChild(document.createTextNode(content.slice(prevChar, h.charOffset)));
+        }
+        const sp = document.createElement('span');
+        sp.textContent = '\u200b';
+        mirror.appendChild(sp);
+        spans.push(sp);
+        prevChar = h.charOffset;
+      }
+      mirror.appendChild(document.createTextNode(content.slice(prevChar)));
+      document.body.appendChild(mirror);
+
+      const editorYs = spans.map((sp) => Math.max(0, Math.min(edMax, sp.offsetTop - padTop)));
+      mirror.remove();
+
+      const domHeadings = Array.from(
+        pv.querySelectorAll('.md-body h1, .md-body h2, .md-body h3, .md-body h4, .md-body h5, .md-body h6'),
+      ).filter((el) => !el.closest('svg')) as HTMLElement[];
+
+      const pvRect = pv.getBoundingClientRect();
+      let domCursor = 0;
+      for (let i = 0; i < mdHeadings.length; i++) {
+        let matchedEl: HTMLElement | undefined;
+        if (domHeadings.length === mdHeadings.length) {
+          matchedEl = domHeadings[i];
+        } else {
+          for (let j = domCursor; j < domHeadings.length; j++) {
+            const lvl = Number(domHeadings[j].tagName.slice(1));
+            if (lvl === mdHeadings[i].level) {
+              matchedEl = domHeadings[j];
+              domCursor = j + 1;
+              break;
+            }
+          }
+        }
+        if (!matchedEl) continue;
+        const pY = Math.max(
+          0,
+          Math.min(pvMax, matchedEl.getBoundingClientRect().top - pvRect.top + pv.scrollTop - 14),
+        );
+        const eY = editorYs[i];
+        const prevAnchor = result[result.length - 1];
+        if (eY > prevAnchor.editorY + 2 && pY > prevAnchor.previewY + 2) {
+          result.push({ editorY: eY, previewY: pY });
+        }
+      }
+    }
+
+    if (edMax > result[result.length - 1].editorY || pvMax > result[result.length - 1].previewY) {
+      result.push({ editorY: edMax, previewY: pvMax });
+    }
+    anchorsRef.current = result;
+    anchorMetaRef.current = {
+      w: ta.clientWidth,
+      sh: ta.scrollHeight,
+      ph: pv.scrollHeight,
+      contentLen: content.length,
+    };
+    return result;
+  }, [content]);
+
+  useEffect(() => {
+    if (viewMode !== 'split') return;
+    const raf = requestAnimationFrame(() => {
+      refreshAnchors();
+    });
+    const ta = editorRef.current;
+    const pv = previewScrollRef.current;
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && (ta || pv)) {
+      ro = new ResizeObserver(() => {
+        refreshAnchors();
+      });
+      if (ta) ro.observe(ta);
+      if (pv) ro.observe(pv);
+    }
+    return () => {
+      cancelAnimationFrame(raf);
+      ro?.disconnect();
+    };
+  }, [viewMode, splitPct, content, doc?.id, refreshAnchors]);
+
+  const syncScrollTo = useCallback(
+    (source: 'editor' | 'preview') => {
+      if (!syncScrollLocked || viewMode !== 'split') return;
+      if (syncBlockRef.current === source) return;
+      const ta = editorRef.current;
+      const pv = previewScrollRef.current;
+      if (!ta || !pv) return;
+
+      const meta = anchorMetaRef.current;
+      if (
+        anchorsRef.current.length < 2 ||
+        meta.w !== ta.clientWidth ||
+        meta.sh !== ta.scrollHeight ||
+        meta.ph !== pv.scrollHeight ||
+        meta.contentLen !== content.length
+      ) {
+        refreshAnchors();
+      }
+      const anchors = anchorsRef.current;
+      const targetSide = source === 'editor' ? 'preview' : 'editor';
+      syncBlockRef.current = targetSide;
+      if (syncClearTimerRef.current !== null) {
+        window.clearTimeout(syncClearTimerRef.current);
+      }
+      if (source === 'editor') {
+        pv.scrollTop = mapScrollWithAnchors(ta.scrollTop, anchors, 'editor');
+      } else {
+        ta.scrollTop = mapScrollWithAnchors(pv.scrollTop, anchors, 'preview');
+      }
+      syncClearTimerRef.current = window.setTimeout(() => {
+        if (syncBlockRef.current === targetSide) {
+          syncBlockRef.current = null;
+        }
+      }, 90);
+    },
+    [syncScrollLocked, viewMode, content.length, refreshAnchors],
+  );
+
+  const toggleSyncScrollLock = () => {
+    const next = !syncScrollLocked;
+    setSyncScrollLocked(next);
+    localStorage.setItem('logos_editor_sync_lock', next ? '1' : '0');
+    if (next && viewMode === 'split') {
+      requestAnimationFrame(() => {
+        refreshAnchors();
+        const ta = editorRef.current;
+        const pv = previewScrollRef.current;
+        if (ta && pv) {
+          syncBlockRef.current = 'preview';
+          pv.scrollTop = mapScrollWithAnchors(ta.scrollTop, anchorsRef.current, 'editor');
+          window.setTimeout(() => {
+            if (syncBlockRef.current === 'preview') syncBlockRef.current = null;
+          }, 90);
+        }
+      });
+    }
+    dialog.toast(next ? '已锁定双栏同频滚动（按 H1–H6 标题自动校准对齐）' : '已解锁双栏滚动（左右栏可独立浏览）', 'info');
+  };
+
+  // Close document context menu on outside click, Escape, or window blur
+  useEffect(() => {
+    if (!ctxMenu) return;
+    const onDown = (ev: MouseEvent) => {
+      if (ctxMenuRef.current && ctxMenuRef.current.contains(ev.target as Node)) return;
+      setCtxMenu(null);
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setCtxMenu(null);
+    };
+    const onBlur = () => setCtxMenu(null);
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [ctxMenu]);
+
+  useLayoutEffect(() => {
+    if (!ctxMenu || !ctxMenuRef.current) return;
+    const rect = ctxMenuRef.current.getBoundingClientRect();
+    const maxX = Math.max(8, window.innerWidth - rect.width - 10);
+    const maxY = Math.max(8, window.innerHeight - rect.height - 10);
+    if (ctxMenu.x > maxX || ctxMenu.y > maxY) {
+      setCtxMenu((prev) => (prev ? { ...prev, x: Math.min(prev.x, maxX), y: Math.min(prev.y, maxY) } : null));
+    }
+  }, [ctxMenu]);
 
   if (!doc) {
     return (
@@ -868,6 +1178,141 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     }
   };
 
+  const openDocContextMenu = (e: React.MouseEvent, source: 'editor' | 'preview') => {
+    e.preventDefault();
+    e.stopPropagation();
+    let selectedText = '';
+    let selStart = 0;
+    let selEnd = 0;
+    if (source === 'editor' && editorRef.current) {
+      selStart = editorRef.current.selectionStart ?? 0;
+      selEnd = editorRef.current.selectionEnd ?? selStart;
+      selectedText = content.slice(selStart, selEnd);
+    } else {
+      selectedText = window.getSelection()?.toString() || '';
+    }
+    setCtxMenu({
+      x: Math.min(e.clientX, Math.max(8, window.innerWidth - 260)),
+      y: Math.min(e.clientY, Math.max(8, window.innerHeight - 420)),
+      source,
+      selectedText,
+      selStart,
+      selEnd,
+    });
+  };
+
+  const writeClipboardText = async (txt: string) => {
+    try {
+      await navigator.clipboard.writeText(txt);
+      return true;
+    } catch {
+      const tmp = document.createElement('textarea');
+      tmp.value = txt;
+      tmp.style.position = 'fixed';
+      tmp.style.left = '-99999px';
+      document.body.appendChild(tmp);
+      tmp.select();
+      const ok = document.execCommand('copy');
+      tmp.remove();
+      return ok;
+    }
+  };
+
+  const applyEditorSnippet = (prefix: string, suffix: string, fallbackText: string, linePrefix = false) => {
+    if (!ctxMenu) return;
+    const { selStart, selEnd } = ctxMenu;
+    setCtxMenu(null);
+    const before = content.slice(0, selStart);
+    const sel = content.slice(selStart, selEnd);
+    const after = content.slice(selEnd);
+    const insertCore = sel || fallbackText;
+    let nextContent = '';
+    let nextCursorStart = selStart;
+    let nextCursorEnd = selStart;
+    if (linePrefix) {
+      const needNL = before.length > 0 && !before.endsWith('\n') ? '\n' : '';
+      nextContent = before + needNL + prefix + insertCore + after;
+      nextCursorStart = before.length + needNL.length + prefix.length;
+      nextCursorEnd = nextCursorStart + insertCore.length;
+    } else {
+      nextContent = before + prefix + insertCore + suffix + after;
+      nextCursorStart = before.length + prefix.length;
+      nextCursorEnd = nextCursorStart + insertCore.length;
+    }
+    setContent(nextContent);
+    setDirty(true);
+    requestAnimationFrame(() => {
+      const ta = editorRef.current;
+      if (ta) {
+        ta.focus();
+        ta.setSelectionRange(nextCursorStart, nextCursorEnd);
+      }
+    });
+  };
+
+  const handleCtxCopy = async () => {
+    if (!ctxMenu) return;
+    const text = ctxMenu.selectedText || content;
+    const label = ctxMenu.selectedText ? '已复制选中内容' : '已复制全文 Markdown';
+    setCtxMenu(null);
+    if (await writeClipboardText(text)) {
+      dialog.toast(label, 'success');
+    } else {
+      dialog.toast('复制失败，请使用快捷键 Ctrl+C', 'error');
+    }
+  };
+
+  const handleCtxCut = async () => {
+    if (!ctxMenu || ctxMenu.source !== 'editor' || ctxMenu.selEnd <= ctxMenu.selStart) return;
+    const { selStart, selEnd, selectedText } = ctxMenu;
+    setCtxMenu(null);
+    await writeClipboardText(selectedText);
+    const nextContent = content.slice(0, selStart) + content.slice(selEnd);
+    setContent(nextContent);
+    setDirty(true);
+    requestAnimationFrame(() => {
+      editorRef.current?.focus();
+      editorRef.current?.setSelectionRange(selStart, selStart);
+    });
+  };
+
+  const handleCtxPaste = async () => {
+    if (!ctxMenu || ctxMenu.source !== 'editor') return;
+    const { selStart, selEnd } = ctxMenu;
+    setCtxMenu(null);
+    try {
+      const clip = await navigator.clipboard.readText();
+      if (clip === undefined || clip === null) return;
+      const nextContent = content.slice(0, selStart) + clip + content.slice(selEnd);
+      const pos = selStart + clip.length;
+      setContent(nextContent);
+      setDirty(true);
+      requestAnimationFrame(() => {
+        editorRef.current?.focus();
+        editorRef.current?.setSelectionRange(pos, pos);
+      });
+    } catch {
+      dialog.toast('请按快捷键 Ctrl+V 粘贴', 'info');
+      editorRef.current?.focus();
+    }
+  };
+
+  const handleCtxSelectAll = () => {
+    if (!ctxMenu) return;
+    const src = ctxMenu.source;
+    setCtxMenu(null);
+    if (src === 'editor' && editorRef.current) {
+      editorRef.current.focus();
+      editorRef.current.setSelectionRange(0, content.length);
+    } else if (previewScrollRef.current) {
+      const range = document.createRange();
+      range.selectNodeContents(previewScrollRef.current);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+    }
+  };
+
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <div className="pane-head editor-head-bar">
@@ -958,6 +1403,14 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               <button className={`btn btn-sm ${viewMode === 'preview' ? 'btn-primary' : ''}`} onClick={() => setViewMode('preview')} title="预览">
                 <Eye size={13} />
               </button>
+              <button
+                className={`btn btn-sm ${syncScrollLocked ? 'btn-primary' : ''}`}
+                data-testid="sync-scroll-lock"
+                onClick={toggleSyncScrollLock}
+                title={syncScrollLocked ? '已锁定双栏同频移动（在 H1–H6 标题自动校准，点击解锁）' : '已解锁双栏独立移动（点击锁定同频移动）'}
+              >
+                {syncScrollLocked ? <Lock size={13} /> : <Unlock size={13} />}
+              </button>
             </div>
           </div>
 
@@ -1022,11 +1475,23 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
         {viewMode !== 'preview' && (
           <div className="editor-col" style={{ width: viewMode === 'split' ? `${splitPct}%` : '100%' }}>
             <textarea
+              ref={editorRef}
               className="editor-area"
               value={content}
               onChange={(e) => {
                 setContent(e.target.value);
                 setDirty(true);
+              }}
+              onScroll={() => {
+                if (ctxMenu) setCtxMenu(null);
+                syncScrollTo('editor');
+              }}
+              onContextMenu={(e) => openDocContextMenu(e, 'editor')}
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+                  e.preventDefault();
+                  if (dirty && !saving) void handleSave();
+                }
               }}
               placeholder="输入 Markdown 与 LaTeX 公式..."
             />
@@ -1037,12 +1502,231 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
         )}
         {viewMode !== 'edit' && (
           <div className="preview-col">
-            <div className="preview-scroll">
+            <div
+              ref={previewScrollRef}
+              className="preview-scroll"
+              onScroll={() => {
+                if (ctxMenu) setCtxMenu(null);
+                syncScrollTo('preview');
+              }}
+              onContextMenu={(e) => openDocContextMenu(e, 'preview')}
+            >
               <MarkdownLatexView content={content} theme={theme} onOpenWikiLink={onOpenWikiLink} />
             </div>
           </div>
         )}
       </div>
+
+      {ctxMenu && (
+        <div
+          ref={ctxMenuRef}
+          className="doc-ctx-menu"
+          style={{ left: ctxMenu.x, top: ctxMenu.y }}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <div className="doc-ctx-head-pills">
+            <button
+              className={`doc-ctx-pill ${viewMode === 'edit' ? 'active' : ''}`}
+              onClick={() => { setViewMode('edit'); setCtxMenu(null); }}
+            >
+              <Edit size={11} /> 编辑
+            </button>
+            <button
+              className={`doc-ctx-pill ${viewMode === 'split' ? 'active' : ''}`}
+              onClick={() => { setViewMode('split'); setCtxMenu(null); }}
+            >
+              <Columns size={11} /> 双栏
+            </button>
+            <button
+              className={`doc-ctx-pill ${viewMode === 'preview' ? 'active' : ''}`}
+              onClick={() => { setViewMode('preview'); setCtxMenu(null); }}
+            >
+              <Eye size={11} /> 预览
+            </button>
+            {viewMode === 'split' && (
+              <button
+                className={`doc-ctx-pill ${syncScrollLocked ? 'active' : ''}`}
+                title={syncScrollLocked ? '已锁定同频滚动' : '已解锁独立滚动'}
+                onClick={() => { toggleSyncScrollLock(); setCtxMenu(null); }}
+              >
+                {syncScrollLocked ? <Lock size={11} /> : <Unlock size={11} />}
+              </button>
+            )}
+          </div>
+
+          {ctxMenu.source === 'editor' && (
+            <button
+              className="doc-ctx-item"
+              disabled={!ctxMenu.selectedText}
+              onClick={() => void handleCtxCut()}
+            >
+              <span className="doc-ctx-item-left"><Scissors size={13} /> 剪切</span>
+              <span className="doc-ctx-shortcut">Ctrl+X</span>
+            </button>
+          )}
+          <button className="doc-ctx-item" onClick={() => void handleCtxCopy()}>
+            <span className="doc-ctx-item-left"><Copy size={13} /> {ctxMenu.selectedText ? '复制选中内容' : '复制全文 Markdown'}</span>
+            <span className="doc-ctx-shortcut">Ctrl+C</span>
+          </button>
+          {ctxMenu.source === 'editor' && (
+            <button className="doc-ctx-item" onClick={() => void handleCtxPaste()}>
+              <span className="doc-ctx-item-left"><Clipboard size={13} /> 粘贴</span>
+              <span className="doc-ctx-shortcut">Ctrl+V</span>
+            </button>
+          )}
+          <button className="doc-ctx-item" onClick={handleCtxSelectAll}>
+            <span className="doc-ctx-item-left"><Edit3 size={13} /> 全选</span>
+            <span className="doc-ctx-shortcut">Ctrl+A</span>
+          </button>
+
+          {ctxMenu.source === 'editor' && (
+            <>
+              <div className="doc-ctx-sep" />
+              <button className="doc-ctx-item" onClick={() => applyEditorSnippet('**', '**', '加粗文本')}>
+                <span className="doc-ctx-item-left"><Bold size={13} /> 加粗</span>
+                <span className="doc-ctx-shortcut">**...**</span>
+              </button>
+              <button className="doc-ctx-item" onClick={() => applyEditorSnippet('*', '*', '斜体文本')}>
+                <span className="doc-ctx-item-left"><Italic size={13} /> 斜体</span>
+                <span className="doc-ctx-shortcut">*...*</span>
+              </button>
+              <button className="doc-ctx-item" onClick={() => applyEditorSnippet('$', '$', 'E = mc^2')}>
+                <span className="doc-ctx-item-left"><Sigma size={13} /> 插入行内公式</span>
+                <span className="doc-ctx-shortcut">$...$</span>
+              </button>
+              <button className="doc-ctx-item" onClick={() => applyEditorSnippet('\n$$\n', '\n$$\n', '\\int_{a}^{b} f(x)\\,\\mathrm{d}x')}>
+                <span className="doc-ctx-item-left"><Sigma size={13} /> 插入块级公式</span>
+                <span className="doc-ctx-shortcut">$$...$$</span>
+              </button>
+              <button className="doc-ctx-item" onClick={() => applyEditorSnippet('## ', '', '二级标题', true)}>
+                <span className="doc-ctx-item-left"><Heading2 size={13} /> 插入二级标题</span>
+                <span className="doc-ctx-shortcut">##</span>
+              </button>
+              <button className="doc-ctx-item" onClick={() => applyEditorSnippet('> ', '', '引用说明内容', true)}>
+                <span className="doc-ctx-item-left"><Quote size={13} /> 插入引用块</span>
+                <span className="doc-ctx-shortcut">&gt;</span>
+              </button>
+              <button
+                className="doc-ctx-item"
+                onClick={() => applyEditorSnippet('\n```circuit\ntitle: 电路图\n', '\n```\n', 'terminal (60,70)\nrbox (64,70) -> (240,70) : R\nterminal (244,70)')}
+              >
+                <span className="doc-ctx-item-left"><PenTool size={13} /> 插入科学绘图块</span>
+                <span className="doc-ctx-shortcut">```</span>
+              </button>
+              <button className="doc-ctx-item" onClick={() => applyEditorSnippet('\n```\n', '\n```\n', '// 代码片段')}>
+                <span className="doc-ctx-item-left"><Code size={13} /> 插入代码块</span>
+                <span className="doc-ctx-shortcut">```</span>
+              </button>
+            </>
+          )}
+
+          <div className="doc-ctx-sep" />
+          <button
+            className="doc-ctx-item"
+            onClick={() => {
+              const sel = ctxMenu.selectedText.trim();
+              setCtxMenu(null);
+              if (onAskAssistant) {
+                const prompt = sel
+                  ? `请结合文档《${title || doc.title}》，解析或优化以下选中内容：\n\n${sel}`
+                  : `请阅读并总结文档《${title || doc.title}》的核心知识点与待完善之处。`;
+                onAskAssistant(prompt, doc);
+              } else {
+                onReferenceInChat(doc);
+              }
+            }}
+          >
+            <span className="doc-ctx-item-left"><Sparkles size={13} /> {ctxMenu.selectedText ? '让 AI 解析/润色选中片段' : '让 AI 总结/审校本文档'}</span>
+          </button>
+          <button
+            className="doc-ctx-item"
+            onClick={() => {
+              setCtxMenu(null);
+              onReferenceInChat(doc);
+            }}
+          >
+            <span className="doc-ctx-item-left"><AtSign size={13} /> 引用到对话</span>
+          </button>
+          {onOpenToolWithDoc && (
+            <button
+              className="doc-ctx-item"
+              onClick={() => {
+                setCtxMenu(null);
+                onOpenToolWithDoc('quiz', { ...doc, title: title || doc.title, content });
+              }}
+            >
+              <span className="doc-ctx-item-left"><ClipboardCheck size={13} /> 导入到测验工具</span>
+            </button>
+          )}
+
+          <div className="doc-ctx-sep" />
+          <button
+            className="doc-ctx-item"
+            disabled={!dirty || saving}
+            onClick={() => {
+              setCtxMenu(null);
+              void handleSave();
+            }}
+          >
+            <span className="doc-ctx-item-left"><Save size={13} /> {dirty ? '保存文档' : '已保存'}</span>
+            <span className="doc-ctx-shortcut">Ctrl+S</span>
+          </button>
+          <button
+            className="doc-ctx-item"
+            disabled={exporting}
+            onClick={() => {
+              setCtxMenu(null);
+              void handleExportPDF();
+            }}
+          >
+            <span className="doc-ctx-item-left"><FileDown size={13} /> 导出 PDF</span>
+          </button>
+          <button
+            className="doc-ctx-item"
+            onClick={() => {
+              setCtxMenu(null);
+              void loadVersions();
+            }}
+          >
+            <span className="doc-ctx-item-left"><History size={13} /> 版本历史</span>
+          </button>
+          {onSyncDocStorage && (
+            <button
+              className="doc-ctx-item"
+              onClick={() => {
+                setCtxMenu(null);
+                void onSyncDocStorage(doc, docStorage === 'cloud' ? 'local' : 'cloud');
+              }}
+            >
+              <span className="doc-ctx-item-left">
+                {docStorage === 'cloud' ? <HardDrive size={13} /> : <Cloud size={13} />}
+                {docStorage === 'cloud' ? '保存到本地' : '上传至云端'}
+              </span>
+            </button>
+          )}
+          {docStorage === 'local' && canRevealLocal && (
+            <button
+              className="doc-ctx-item"
+              onClick={() => {
+                setCtxMenu(null);
+                onRevealDoc(doc);
+              }}
+            >
+              <span className="doc-ctx-item-left"><FolderOpen size={13} /> 打开所在目录</span>
+            </button>
+          )}
+          <div className="doc-ctx-sep" />
+          <button
+            className="doc-ctx-item danger"
+            onClick={() => {
+              setCtxMenu(null);
+              void askDeleteDoc();
+            }}
+          >
+            <span className="doc-ctx-item-left"><Trash2 size={13} /> 删除文档</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 };

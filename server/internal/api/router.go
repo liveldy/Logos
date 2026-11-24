@@ -98,7 +98,7 @@ func NewServer(
 	}
 }
 
-const CurrentAppVersion = "1.1.2"
+const CurrentAppVersion = "1.1.3"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -946,7 +946,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 修复 D2 引擎无图像渲染输出问题，支持自适应容器与完整宽高输出\n2. 扩展电路与科学绘图自由度（支持开路二端/多端网络、terminal 空心端点、rbox 矩形电阻、iarrow/vbar 电流电压参考标识、受控源/二极管/开关等），全面升级图像转编码识别能力\n3. 云端文件管理新增「一键清空」上传目录与产物目录功能\n4. 修复 Windows 桌面端本地文件与目录唤出资源管理器失败问题\n5. 延续 v1.1.1（图像转绘图编码、账户配置加密跨端同步与账号隔离）",
+		"changelog":           "1. 文档双栏支持同频联动滚动，并在一至六级标题（H1–H6）节点自动重定向对齐；顶部工具栏新增锁状按钮切换锁定/解锁\n2. 文档编辑与预览区新增自定义右键菜单，集成视图切换、常用剪贴与快捷 Markdown/LaTeX 插入、AI 助手及保存导出操作\n3. 科学绘图工具支持直接粘贴剪贴板图片（Ctrl+V 或工具按钮）转为电路/科学拓扑绘图编码\n4. 延续 v1.1.2（D2 引擎输出、自由电路/拓扑绘图、云端目录一键清空及本地目录定位）",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",

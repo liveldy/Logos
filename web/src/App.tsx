@@ -834,6 +834,24 @@ export const App: React.FC = () => {
                 setDocRefs((prev) => (prev.some((x) => x.id === doc.id) ? prev : [...prev, doc]));
                 setMobilePane('chat');
               }}
+              onAskAssistant={(prompt, doc) => {
+                if (doc) {
+                  setDocRefs((prev) => (prev.some((x) => x.id === doc.id) ? prev : [...prev, doc]));
+                }
+                setExternalPrompt(prompt);
+                setMobilePane('chat');
+              }}
+              onOpenToolWithDoc={(toolId, doc) => {
+                if (toolId === 'quiz') {
+                  setPrefillTool({ toolId: 'quiz_engine', input: { markdown_content: doc.content, title: doc.title } });
+                  setToolTab('quiz');
+                } else {
+                  setPrefillTool({ toolId: 'doc_convert', input: { mode: 'export_pdf', markdown_content: doc.content, title: doc.title } });
+                  setToolTab('doc_convert');
+                }
+                setCenterMode('tools');
+                setMobilePane('center');
+              }}
               onOpenWikiLink={(target) => void handleOpenWikiLink(target)}
             />
           ) : (

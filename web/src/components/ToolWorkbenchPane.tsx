@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Camera,
   ClipboardCheck,
+  ClipboardPaste,
   Code2,
   Download,
   FileDown,
@@ -459,6 +460,91 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     if (!diagImgFile) return;
     await convertUploadedImageToDiagram(diagImgFile, diagImgFile.previewUrl);
   };
+
+  const handleDiagClipboardImageFile = async (file: File) => {
+    setDiagMode('from_image');
+    await handleDiagImageUpload(file);
+  };
+
+  const handleDiagClipboardPaste = async () => {
+    if (diagImgBusy) return;
+    setDiagErr('');
+    // 1. Desktop Wails Win32 native clipboard reader handles Win+Shift+S / Office / DIB screenshots seamlessly
+    const nativeRead = window.go?.main?.App?.LocalReadClipboardImage;
+    if (nativeRead) {
+      try {
+        const b64 = await nativeRead();
+        if (b64) {
+          const bin = atob(b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const blob = new Blob([bytes], { type: 'image/png' });
+          const file = new File([blob], 'clipboard_diagram.png', { type: 'image/png' });
+          await handleDiagClipboardImageFile(file);
+          return;
+        }
+      } catch (e: any) {
+        setDiagErr(e?.message || '剪贴板中未检测到图片');
+        return;
+      }
+    }
+
+    // 2. Web Clipboard API fallback
+    if (navigator.clipboard?.read) {
+      try {
+        const items = await navigator.clipboard.read();
+        for (const item of items) {
+          const imgMime = item.types.find((t) => t.startsWith('image/'));
+          if (imgMime) {
+            const blob = await item.getType(imgMime);
+            const ext = imgMime.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
+            const file = new File([blob], `clipboard_diagram.${ext}`, { type: imgMime });
+            await handleDiagClipboardImageFile(file);
+            return;
+          }
+        }
+        setDiagErr('剪贴板中未检测到图片，请先截图或复制图片后再点击（或按 Ctrl+V 粘贴）。');
+        return;
+      } catch {
+        setDiagErr('无法直接读取浏览器剪贴板权限，请在本工具页内直接按 Ctrl+V 粘贴图片。');
+        return;
+      }
+    }
+    setDiagErr('当前环境不支持直接读取剪贴板，请按 Ctrl+V 粘贴图片或选择本地文件导入。');
+  };
+
+  useEffect(() => {
+    if (activeTab !== 'diagram_render') return;
+    const onPaste = (ev: ClipboardEvent) => {
+      const cd = ev.clipboardData;
+      if (!cd) return;
+      let imgFile: File | null = null;
+      if (cd.items) {
+        for (const item of Array.from(cd.items)) {
+          if (item.type.startsWith('image/')) {
+            const f = item.getAsFile();
+            if (f) {
+              imgFile = f;
+              break;
+            }
+          }
+        }
+      }
+      if (!imgFile && cd.files) {
+        for (const f of Array.from(cd.files)) {
+          if (f.type.startsWith('image/')) {
+            imgFile = f;
+            break;
+          }
+        }
+      }
+      if (!imgFile) return;
+      ev.preventDefault();
+      void handleDiagClipboardImageFile(imgFile);
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [activeTab, diagImgTarget, diagImgHints, diagImgUseLLM, theme]);
 
   useEffect(() => {
     const handler = async (ev: Event) => {
@@ -1009,6 +1095,14 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                         }}
                       />
                     </label>
+                    <button
+                      className="btn btn-sm"
+                      disabled={diagImgBusy}
+                      onClick={() => void handleDiagClipboardPaste()}
+                      title="直接转换系统剪贴板中的截图或复制图片（也支持在此页面直接按 Ctrl+V）"
+                    >
+                      <ClipboardPaste size={13} /> 粘贴剪贴板图片
+                    </button>
                     {window.LogosAndroidBridge?.takePhoto && (
                       <button className="btn btn-sm" onClick={() => window.LogosAndroidBridge?.takePhoto?.()}>
                         <Camera size={13} /> 拍照导入
