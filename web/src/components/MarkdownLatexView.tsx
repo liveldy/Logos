@@ -279,7 +279,11 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
           try {
             containerRef.current.innerHTML = '';
             const spec = JSON.parse(meta.cleanCode);
-            await embed(containerRef.current, { ...spec, background: 'transparent' }, { actions: false });
+            await embed(
+              containerRef.current,
+              { ...spec, background: 'transparent' },
+              { actions: false, renderer: 'svg', theme: theme === 'dark' ? 'dark' : undefined },
+            );
           } catch (e: any) {
             if (!cancelled) setErr(e?.message || 'Vega-Lite 语法错误');
           }
