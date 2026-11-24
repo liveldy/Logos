@@ -168,7 +168,7 @@ def test_image_to_diagram():
         d2.line([33, 96, 227, 96], fill=(10, 10, 10), width=2)
         im2.save(str(net_path))
         res_net = convert_image_to_diagram(net_path, target_engine="auto")
-        assert res_net["engine"] == "circuit", res_net
+        assert res_net["engine"] == "mechanics", res_net
         assert "terminal " in res_net["code"] and "rbox " in res_net["code"], res_net["code"]
         print("[PASS] Image -> Diagram DSL:", res_auto["engine"], "rects=", res_auto["shape_summary"]["rect_count"], "| open circuit verified")
 

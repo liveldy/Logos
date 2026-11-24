@@ -63,6 +63,7 @@ func TestDiagramEnginesAndUnifiedRegistry(t *testing.T) {
 		{"block", "r: io R(s) @(0,0)\nsum1: sum @(1,0)\ng1: box G_1 @(2,0)\ny: io Y(s) @(3,0)\nr -> sum1 | +\nsum1 -> g1\ng1 -> y\ng1 -> sum1 | -"},
 		{"mechanics", "ceiling (80,40) -> (240,40)\nspring (160,40) -> (160,120) : k\nmass (160,145) 80 44 : m\ndamper (160,168) -> (160,245) : f\nground (80,245) -> (240,245)"},
 		{"circuit", "title: RLC串联电路\nvoltage (60,120) : V_s\nresistor (60,60) -> (150,60) : R\ninductor (150,60) -> (240,60) : L\ncapacitor (240,60) -> (240,180) : C\nwire (60,60) -> (60,105)\nwire (60,135) -> (60,180)\nwire (60,180) -> (240,180)\nearth (150,180)"},
+		{"chemistry", "title: 酸碱中和滴定装置\nstand (95,180) 80 210\nclamp (95,120) -> (145,120)\nburette (145,135) 26 134 : NaOH标准液 | liquid=65,color=clear,drop\nflask (145,265) 68 86 : 酚酞待测液 | liquid=42,color=pink\nchem_eq (275,205) : HCl + NaOH -> NaCl + H2O"},
 		{"geometry", "title: 直角三角形\npoint A (60,200) : A\npoint B (240,200) : B\npoint C (120,70) : C\ntriangle A B C\nsegment C -> (120,200) : h | dashed\nangle B A C : \\theta"},
 		{"plot3d", `{"kind":"3d","title":"z=sin(r)","expr":"sin(sqrt(x^2+y^2))","xlim":[-5,5],"ylim":[-5,5]}`},
 		{"vectorfield", `{"kind":"vector_field","u":"-y","v":"x","xlim":[-3,3],"ylim":[-3,3]}`},
@@ -79,6 +80,26 @@ func TestDiagramEnginesAndUnifiedRegistry(t *testing.T) {
 	svgWithCap, err := RenderEngineeringSVG("sfg", "title: 闭环控制\ncaption: 图1 信号流图示例\nnodes: R(s), Y(s)\nR(s) -> Y(s): G_1", "light")
 	if err != nil || !strings.Contains(svgWithCap, "闭环控制") || !strings.Contains(svgWithCap, "图1 信号流图示例") {
 		t.Fatalf("expected title and caption in SVG, got err=%v", err)
+	}
+
+	// Control Block <-> SFG bidirectional transform & Mason simplification
+	ctrlTool := NewControlTransformTool(cfg)
+	reg.Register(ctrlTool, 4)
+	blkCode := "r: io R(s) @(0,0)\nsum1: sum @(1,0)\ng1: box G_1 @(2,0)\ng2: box G_2 @(3,0)\ny: io Y(s) @(4,0)\nh1: box H_1 @(2,1)\nr -> sum1 | +\nsum1 -> g1\ng1 -> g2\ng2 -> y\ng2 -> h1\nh1 -> sum1 | -"
+	b2sParams, _ := json.Marshal(map[string]any{"mode": "block_to_sfg", "code": blkCode, "theme": "light"})
+	b2sRes, err := reg.Execute(context.Background(), "assistant", "s1", "control_diagram_transform", b2sParams)
+	if err != nil || b2sRes.Data["target_engine"] != "sfg" || !strings.Contains(b2sRes.Data["code"].(string), "G_1") {
+		t.Fatalf("block_to_sfg failed: err=%v data=%v", err, b2sRes)
+	}
+	s2bParams, _ := json.Marshal(map[string]any{"mode": "sfg_to_block", "code": b2sRes.Data["code"].(string), "theme": "light"})
+	s2bRes, err := reg.Execute(context.Background(), "user", "", "control_diagram_transform", s2bParams)
+	if err != nil || s2bRes.Data["target_engine"] != "block" || !strings.Contains(s2bRes.Data["svg"].(string), "<svg") {
+		t.Fatalf("sfg_to_block failed: err=%v", err)
+	}
+	simpParams, _ := json.Marshal(map[string]any{"mode": "simplify_block", "code": blkCode, "theme": "light"})
+	simpRes, err := reg.Execute(context.Background(), "assistant", "s1", "control_diagram_transform", simpParams)
+	if err != nil || !strings.Contains(simpRes.Data["delta"].(string), "G_1 G_2 H_1") {
+		t.Fatalf("simplify_block failed: err=%v delta=%v", err, simpRes.Data["delta"])
 	}
 
 	// Markdown Quiz tool test

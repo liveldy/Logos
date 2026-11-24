@@ -94,6 +94,7 @@ func main() {
 	reg.Register(tools.NewMetaSearchTool(cfg), snap.MaxConcurrentSearch)
 	reg.Register(diagTool, snap.MaxConcurrentOCR)
 	reg.Register(imgDiagTool, snap.MaxConcurrentOCR)
+	reg.Register(tools.NewControlTransformTool(cfg), snap.MaxConcurrentAI)
 	reg.Register(tools.NewQuizTool(cfg), snap.MaxConcurrentAI)
 
 	asst := ai.NewAssistant(cfg, store, kbMgr, reg)

@@ -62,6 +62,7 @@ export const App: React.FC = () => {
     toolId: string;
     input: Record<string, any>;
     output?: ToolResult;
+    nonce?: number;
   } | null>(null);
   const [externalPrompt, setExternalPrompt] = useState<string | null>(null);
   const [connError, setConnError] = useState('');
@@ -843,12 +844,31 @@ export const App: React.FC = () => {
               }}
               onOpenToolWithDoc={(toolId, doc) => {
                 if (toolId === 'quiz') {
-                  setPrefillTool({ toolId: 'quiz_engine', input: { markdown_content: doc.content, title: doc.title } });
+                  setPrefillTool({ toolId: 'quiz_engine', input: { markdown_content: doc.content, title: doc.title }, nonce: Date.now() });
                   setToolTab('quiz');
                 } else {
-                  setPrefillTool({ toolId: 'doc_convert', input: { mode: 'export_pdf', markdown_content: doc.content, title: doc.title } });
+                  setPrefillTool({ toolId: 'doc_convert', input: { mode: 'export_pdf', markdown_content: doc.content, title: doc.title }, nonce: Date.now() });
                   setToolTab('doc_convert');
                 }
+                setCenterMode('tools');
+                setMobilePane('center');
+              }}
+              onEditDiagramInWorkbench={(target) => {
+                if (target.imageSrc) {
+                  setPrefillTool({
+                    toolId: 'image_to_diagram',
+                    input: { image_src: target.imageSrc },
+                    nonce: Date.now(),
+                  });
+                } else {
+                  const normEngine = target.engine === 'circuit' ? 'mechanics' : target.engine || 'mechanics';
+                  setPrefillTool({
+                    toolId: 'diagram_render',
+                    input: { engine: normEngine, code: target.code || '', mode: 'visual' },
+                    nonce: Date.now(),
+                  });
+                }
+                setToolTab('diagram_render');
                 setCenterMode('tools');
                 setMobilePane('center');
               }}

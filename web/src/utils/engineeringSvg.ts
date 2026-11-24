@@ -1,6 +1,10 @@
 // Instant zero-dependency browser SVG generator & shared visual primitive engine
 // for science, engineering, circuit, geometry & 3D math diagrams.
 
+import { renderChemistrySVG } from './chemistrySvg';
+
+export * from './chemistrySvg';
+
 export interface DiagramThemePalette {
   bg: string;
   ink: string;
@@ -971,7 +975,10 @@ export function drawMechanicsCircuitItem(
     }
   } else if (cmd === 'node' || cmd === 'label') {
     ex(x1 - 14, y1 - 10); ex(x1 + 14, y1 + 10);
-    if (cmd === 'node') chunks.push(`<circle cx="${x1}" cy="${y1}" r="3.6" fill="${pal.accent}"/>`);
+    if (cmd === 'node') {
+      const halo = pal.bg === '#0b1e29' ? ` stroke="${pal.ink}" stroke-width="0.9"` : '';
+      chunks.push(`<circle cx="${x1}" cy="${y1}" r="3.8" fill="#000000"${halo}/>`);
+    }
     if (label) chunks.push(`<text x="${x1 + (cmd === 'node' ? 8 : 0)}" y="${y1 + (cmd === 'node' ? -6 : 4)}" text-anchor="${cmd === 'node' ? 'start' : 'middle'}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
   }
 
@@ -1339,6 +1346,8 @@ export function renderInstantVectorSVG(lang: string, code: string, theme: 'dark'
     case 'mechanics':
     case 'circuit':
       return renderMechanicsCircuit(code, theme);
+    case 'chemistry':
+      return renderChemistrySVG(code, theme);
     case 'geometry':
       return renderGeometry(code, theme);
     case 'plot3d':

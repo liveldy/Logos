@@ -98,7 +98,7 @@ func NewServer(
 	}
 }
 
-const CurrentAppVersion = "1.2.0"
+const CurrentAppVersion = "1.2.1"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -946,7 +946,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 科学绘图工具全面升级，新增全功能可视化编辑器（支持电路/力学、几何作图、控制方框图、信号流图、D2/Mermaid 交互画布拖拽与属性检查，以及 2D 函数、3D 曲面、向量场、WaveDrom 时序网格与 Vega-Lite 数据表可视化配置，支持 PNG/SVG 双格式导出）\n2. 文档顶部工具栏（存本地/云端、编辑、双栏、预览、锁定、引用、导出 PDF、版本历史、保存、删除等）全面改用纯图标并在悬停/聚焦时提示文本\n3. 文档右键菜单精简布局，移除顶部视图栏并将「插入行内公式」至「插入代码块」合并为悬浮/聚焦弹出式级联子菜单\n4. 延续 v1.1.3（H1–H6 标题锚点同频联动滚动、科学绘图剪贴板图片直转编码）",
+		"changelog":           "1. 顶部文档工具栏提示文本精简（存本地/云端、编辑、双栏、预览、锁定、引用、导出PDF、版本历史、保存/已保存、删除）\n2. 文档预览界面右键图片/矢量图新增「跳转到工具台编辑」，支持直达可视化工作室编辑或图片转码\n3. 科学绘图引擎列表重排与横线分组，电学与力学合并为 Mechanics · 电学-力学图（接点改纯黑），在 WaveDrom 后新增全功能可视化 Chemistry · 化学实验装置引擎\n4. 支持控制学方框图 (Block) 与信号流图 (SFG) 双向等价转换、梅森增益公式化简求解及 AI 工具接口\n5. 修复科学绘图页底部即时预览滚动问题",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",

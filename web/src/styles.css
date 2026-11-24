@@ -1013,6 +1013,7 @@ body,
   background: var(--bg-panel);
   overflow-x: auto;
   flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 .tool-tabs .btn {
   flex-shrink: 0;
@@ -1025,6 +1026,9 @@ body,
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+.tool-body > * {
+  flex-shrink: 0;
 }
 
 /* Cloud Storage & Quota Manager (#2) */
@@ -1977,4 +1981,72 @@ body,
     border-top: 1px solid var(--border);
     max-height: 260px;
   }
+}
+
+.diag-engine-dropdown {
+  position: relative;
+  min-width: 240px;
+}
+.diag-engine-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+}
+.diag-engine-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 256px;
+  max-height: min(460px, 65vh);
+  z-index: 60;
+}
+.diag-engine-menu .doc-ctx-item.active {
+  background: var(--accent-dim);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.sde-color-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sde-color-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+}
+.sde-color-dot.active {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.sde-mason-drawer {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+.sde-mason-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sde-mason-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--text-muted);
 }

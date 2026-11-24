@@ -62,11 +62,11 @@ func (t *ImageToDiagramTool) ParametersSchema() map[string]any {
 			"target_engine": map[string]any{
 				"type": "string",
 				"enum": []string{
-					"auto", "sfg", "block", "mechanics", "circuit",
+					"auto", "sfg", "block", "mechanics", "circuit", "chemistry",
 					"geometry", "mathplot", "mermaid", "d2", "wavedrom", "vega-lite",
 				},
 				"default":     "auto",
-				"description": "目标绘图引擎（auto=自动识别图像类型；或指定 sfg/block/circuit/mechanics/geometry/mathplot/mermaid/d2）",
+				"description": "目标绘图引擎（auto=自动识别图像类型；或指定 d2/mermaid/mathplot/geometry/mechanics/chemistry/wavedrom/block/sfg，其中 mechanics 已合并电学与力学）",
 			},
 			"hints": map[string]any{
 				"type":        "string",

@@ -335,10 +335,40 @@ def _match_text_to_shapes(ocr_boxes: list[dict[str, Any]], shapes: dict[str, Any
     return free_ocr
 
 
+def _is_circuit_domain(ocr_boxes: list[dict[str, Any]], shapes: dict[str, Any], hints: str) -> bool:
+    hint_low = (hints or "").lower()
+    if any(k in hint_low for k in ("电路", "运放", "rlc", "circuit")):
+        return True
+    if any(k in hint_low for k in ("力学", "弹簧", "阻尼", "机电", "mechanics")):
+        return False
+    joined = " ".join(b["text"] for b in ocr_boxes)
+    min_dim = float(min(shapes["width"], shapes["height"]))
+    small_circles = [c for c in shapes["circles"] if c["r"] <= max(28.0, min_dim * 0.08)]
+    ctrl_tokens = len(re.findall(r"([RXYCUE]\(s\)|[GH]_?\d|PID|反馈|控制器|执行机构|被控对象)", joined))
+    circuit_tokens = len(
+        re.findall(
+            r"(Ω|kΩ|MΩ|μF|uF|pF|mH|μH|mA|kV|V_?(?:in|out|cc|dd|s|o|ab)|[UuIi]_?[RCLE0-9]+|\b[RLCZ]\b|\b[RLCZ]_?\d\b|GND|运放|opamp|电阻|电感|电容|二端网络|端口|电压|电流)",
+            joined,
+        )
+    )
+    mech_tokens = len(re.findall(r"(F\(t\)|y\(t\)|x\(t\)|阻尼|弹簧|质量块|F_em|惯量)", joined))
+    inline_resistors = [r for r in shapes["rects"] if r.get("has_axis_wires")]
+    hollow_terminals = [c for c in small_circles if c.get("inner_ratio", 0.0) < 0.65]
+    if mech_tokens >= 1 and circuit_tokens == 0 and len(inline_resistors) == 0:
+        return False
+    return (
+        circuit_tokens >= 1
+        or (len(inline_resistors) >= 1 and len(hollow_terminals) >= 1 and ctrl_tokens == 0)
+        or (len(hollow_terminals) >= 2 and len(shapes["rects"]) <= 2 and len(shapes["lines"]) >= 2 and ctrl_tokens == 0)
+    )
+
+
 def _classify_engine(ocr_boxes: list[dict[str, Any]], shapes: dict[str, Any], target_engine: str, hints: str) -> str:
     req = (target_engine or "auto").strip().lower()
+    if req == "circuit":
+        req = "mechanics"
     valid_targets = {
-        "sfg", "block", "mechanics", "circuit", "geometry",
+        "sfg", "block", "mechanics", "chemistry", "geometry",
         "mathplot", "mermaid", "d2", "wavedrom", "vega-lite",
     }
     if req in valid_targets:
@@ -349,9 +379,9 @@ def _classify_engine(ocr_boxes: list[dict[str, Any]], shapes: dict[str, Any], ta
         return "sfg"
     if any(k in hint_low for k in ("方框图", "控制框图", "block")):
         return "block"
-    if any(k in hint_low for k in ("电路", "运放", "rlc", "circuit")):
-        return "circuit"
-    if any(k in hint_low for k in ("力学", "弹簧", "阻尼", "机电", "mechanics")):
+    if any(k in hint_low for k in ("化学", "烧杯", "试管", "烧瓶", "滴定", "冷凝", "酒精灯", "chemistry")):
+        return "chemistry"
+    if any(k in hint_low for k in ("电路", "运放", "rlc", "circuit", "力学", "弹簧", "阻尼", "机电", "mechanics")):
         return "mechanics"
     if any(k in hint_low for k in ("几何", "三角形", "geometry")):
         return "geometry"
@@ -375,6 +405,12 @@ def _classify_engine(ocr_boxes: list[dict[str, Any]], shapes: dict[str, Any], ta
     single_pts = sum(1 for b in ocr_boxes if re.match(r"^[A-Z][0-9']*$", b["text"]))
 
     ctrl_tokens = len(re.findall(r"([RXYCUE]\(s\)|[GH]_?\d|PID|反馈|控制器|执行机构|被控对象)", joined))
+    chem_tokens = len(
+        re.findall(
+            r"(H2O|CO2|O2|HCl|NaOH|KMnO4|CaCO3|H2SO4|mL|mol/L|烧杯|试管|烧瓶|滴定|冷凝|酒精灯|铁架台|集气瓶)",
+            joined,
+        )
+    )
     circuit_tokens = len(
         re.findall(
             r"(Ω|kΩ|MΩ|μF|uF|pF|mH|μH|mA|kV|V_?(?:in|out|cc|dd|s|o|ab)|[UuIi]_?[RCLE0-9]+|\b[RLCZ]\b|\b[RLCZ]_?\d\b|GND|运放|opamp|电阻|电感|电容|二端网络|端口|电压|电流)",
@@ -389,15 +425,17 @@ def _classify_engine(ocr_boxes: list[dict[str, Any]], shapes: dict[str, Any], ta
 
     if (axes["horizontal"] and axes["vertical"] and num_ticks >= 3) or (math_tokens and num_ticks >= 3):
         return "mathplot"
+    if chem_tokens >= 2:
+        return "chemistry"
     if ctrl_tokens >= 2:
         # Distinguish Signal Flow Graph (nodes / circles without rectangular transfer boxes) vs Block Diagram
         if len(rects) == 0 or (len(small_circles) >= 3 and len(rects) <= 1):
             return "sfg"
         return "block"
     if circuit_tokens >= 2 or (len(inline_resistors) >= 1 and len(hollow_terminals) >= 1 and ctrl_tokens == 0):
-        return "circuit"
+        return "mechanics"
     if len(hollow_terminals) >= 2 and len(rects) <= 2 and len(shapes["lines"]) >= 2 and ctrl_tokens == 0:
-        return "circuit"
+        return "mechanics"
     if mech_tokens >= 2 or (mech_tokens >= 1 and len(rects) >= 1 and any(b["text"] in ("m", "k", "f", "c", "M", "J") for b in ocr_boxes)):
         return "mechanics"
     if len(small_circles) >= 4 and len(rects) == 0:
@@ -1171,10 +1209,25 @@ def convert_image_to_diagram(
         code = _synthesize_sfg(ocr_boxes, shapes, free_ocr)
     elif engine == "block":
         code = _synthesize_block(ocr_boxes, shapes, free_ocr)
-    elif engine == "circuit":
-        code = _synthesize_circuit(ocr_boxes, shapes)
     elif engine == "mechanics":
-        code = _synthesize_mechanics(ocr_boxes, shapes)
+        req_low = (target_engine or "").strip().lower()
+        if req_low == "circuit" or _is_circuit_domain(ocr_boxes, shapes, hints):
+            code = _synthesize_circuit(ocr_boxes, shapes)
+        else:
+            code = _synthesize_mechanics(ocr_boxes, shapes)
+    elif engine == "chemistry":
+        eq_hint = " + ".join(b["text"] for b in ocr_boxes[:4] if len(b["text"]) <= 18) or "2KMnO4 ==[Δ]== K2MnO4 + MnO2 + O2↑"
+        code = "\n".join([
+            "title: 化学实验装置草图",
+            "stand (95,180) 80 210",
+            "clamp (95,110) -> (145,115)",
+            "test_tube (170,115) 24 92 : 反应物 | tilt=-75,solid",
+            "burner (195,185) 52 62 : 酒精灯 | flame",
+            "tube (128,104), (110,98), (110,160), (265,160), (295,215)",
+            "water_bath (315,210) 140 72 : 水槽 | liquid=70,color=clear",
+            "gas_jar (315,165) 54 84 : 气体 | invert,gas",
+            f"chem_eq (230,275) : {eq_hint}",
+        ])
     elif engine == "geometry":
         code = _synthesize_geometry(ocr_boxes, shapes)
     elif engine == "mathplot":

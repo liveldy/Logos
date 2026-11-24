@@ -3,6 +3,9 @@
 
 import {
   BlockDocModel,
+  ChemDocModel,
+  ChemItem,
+  ChemItemKind,
   GeometryDocModel,
   MechCircuitDocModel,
   MechCircuitItem,
@@ -733,4 +736,196 @@ export function serializeVegaLiteSpec(spec: VegaLiteSpecModel): string {
     },
   };
   return JSON.stringify(out, null, 2);
+}
+
+// ============================================================================
+// Chemistry Experiment Engine Model & Serializer
+// ============================================================================
+
+export type ChemShapeKind = 'box' | 'two_point' | 'polyline' | 'point';
+
+export interface ChemElementMeta {
+  cmd: ChemItemKind;
+  label: string;
+  category: 'vessel' | 'support' | 'reaction';
+  shapeKind: ChemShapeKind;
+  defaultW?: number;
+  defaultH?: number;
+  defaultLabel?: string;
+  supportedFlags: string[];
+}
+
+export const CHEM_CATALOG: ChemElementMeta[] = [
+  // Vessels & Glassware
+  { cmd: 'beaker', label: '烧杯 Beaker', category: 'vessel', shapeKind: 'box', defaultW: 64, defaultH: 78, defaultLabel: '溶液', supportedFlags: ['boil', 'solid', 'stir'] },
+  { cmd: 'flask', label: '锥形瓶 Flask', category: 'vessel', shapeKind: 'box', defaultW: 68, defaultH: 86, defaultLabel: '反应液', supportedFlags: ['boil', 'solid', 'stopper'] },
+  { cmd: 'round_flask', label: '圆底烧瓶 RoundFlask', category: 'vessel', shapeKind: 'box', defaultW: 66, defaultH: 86, defaultLabel: '混合液', supportedFlags: ['boil', 'solid', 'stopper', 'sidearm'] },
+  { cmd: 'grad_cyl', label: '量筒 GradCyl', category: 'vessel', shapeKind: 'box', defaultW: 34, defaultH: 108, defaultLabel: '50 mL', supportedFlags: [] },
+  { cmd: 'test_tube', label: '试管 TestTube', category: 'vessel', shapeKind: 'box', defaultW: 24, defaultH: 92, defaultLabel: '', supportedFlags: ['boil', 'solid', 'stopper'] },
+  { cmd: 'burette', label: '滴定管 Burette', category: 'vessel', shapeKind: 'box', defaultW: 26, defaultH: 134, defaultLabel: '标准液', supportedFlags: ['drop'] },
+  { cmd: 'funnel', label: '漏斗/分液 Funnel', category: 'vessel', shapeKind: 'box', defaultW: 58, defaultH: 84, defaultLabel: '', supportedFlags: ['filter', 'sep'] },
+  { cmd: 'gas_jar', label: '集气瓶 GasJar', category: 'vessel', shapeKind: 'box', defaultW: 56, defaultH: 88, defaultLabel: 'O2', supportedFlags: ['lid', 'invert', 'gas'] },
+  { cmd: 'water_bath', label: '水槽 WaterBath', category: 'vessel', shapeKind: 'box', defaultW: 160, defaultH: 74, defaultLabel: '水槽', supportedFlags: [] },
+  { cmd: 'petri', label: '培养皿 Petri', category: 'vessel', shapeKind: 'box', defaultW: 74, defaultH: 22, defaultLabel: '', supportedFlags: ['solid'] },
+  { cmd: 'crucible', label: '坩埚 Crucible', category: 'vessel', shapeKind: 'box', defaultW: 46, defaultH: 36, defaultLabel: '', supportedFlags: ['lid'] },
+
+  // Support & Heating
+  { cmd: 'burner', label: '酒精灯/本生灯 Burner', category: 'support', shapeKind: 'box', defaultW: 52, defaultH: 62, defaultLabel: '酒精灯', supportedFlags: ['flame', 'bunsen', 'noflame'] },
+  { cmd: 'tripod', label: '三脚架 Tripod', category: 'support', shapeKind: 'box', defaultW: 84, defaultH: 68, defaultLabel: '', supportedFlags: ['gauze'] },
+  { cmd: 'stand', label: '铁架台 Stand', category: 'support', shapeKind: 'box', defaultW: 92, defaultH: 210, defaultLabel: '', supportedFlags: [] },
+  { cmd: 'clamp', label: '铁夹 Clamp', category: 'support', shapeKind: 'two_point', supportedFlags: [] },
+  { cmd: 'condenser', label: '冷凝管 Condenser', category: 'support', shapeKind: 'two_point', defaultLabel: '冷凝管', supportedFlags: [] },
+  { cmd: 'thermometer', label: '温度计 Thermometer', category: 'support', shapeKind: 'box', defaultW: 20, defaultH: 104, defaultLabel: '78°C', supportedFlags: [] },
+  { cmd: 'balance', label: '天平 Balance', category: 'support', shapeKind: 'box', defaultW: 110, defaultH: 62, defaultLabel: '天平', supportedFlags: [] },
+
+  // Tubing & Reaction
+  { cmd: 'tube', label: '导气管 Tube', category: 'reaction', shapeKind: 'polyline', supportedFlags: ['dashed'] },
+  { cmd: 'valve', label: '止水夹 Valve', category: 'reaction', shapeKind: 'point', supportedFlags: ['closed'] },
+  { cmd: 'gas_arrow', label: '气流箭头 GasArrow', category: 'reaction', shapeKind: 'two_point', defaultLabel: '进水', supportedFlags: ['accent'] },
+  { cmd: 'bubble', label: '气泡 Bubble', category: 'reaction', shapeKind: 'point', defaultLabel: 'O2', supportedFlags: [] },
+  { cmd: 'drop', label: '滴液 Drop', category: 'reaction', shapeKind: 'point', supportedFlags: [] },
+  { cmd: 'chem_eq', label: '方程式/标注 ChemEq', category: 'reaction', shapeKind: 'point', defaultLabel: '2H2O -> 2H2↑ + O2↑', supportedFlags: [] },
+];
+
+export const CHEM_FLAG_LABELS: Record<string, string> = {
+  boil: '沸腾气泡',
+  solid: '固体粉末',
+  stir: '玻璃棒',
+  stopper: '塞子',
+  sidearm: '蒸馏支管',
+  drop: '滴液落下',
+  filter: '过滤漏斗',
+  sep: '分液漏斗',
+  lid: '玻璃片/盖',
+  invert: '倒置瓶',
+  gas: '气相填充',
+  flame: '点亮火焰',
+  noflame: '无火焰',
+  bunsen: '本生灯',
+  gauze: '石棉网',
+  closed: '关闭夹紧',
+  dashed: '虚线',
+  accent: '高亮色',
+};
+
+const CHEM_META_MAP = new Map<string, ChemElementMeta>(CHEM_CATALOG.map((m) => [m.cmd, m]));
+
+export function getChemElementMeta(cmd: string): ChemElementMeta {
+  return CHEM_META_MAP.get(cmd) || CHEM_CATALOG[0];
+}
+
+export function getChemShapeKind(cmd: string): ChemShapeKind {
+  return getChemElementMeta(cmd).shapeKind;
+}
+
+export function chemHasTwoPoints(it: ChemItem): boolean {
+  const sk = getChemShapeKind(it.kind);
+  return sk === 'two_point';
+}
+
+export function serializeChemistry(model: ChemDocModel): string {
+  const lines: string[] = [];
+  if (model.title.trim()) lines.push(`title: ${model.title.trim()}`);
+  if (model.caption.trim()) lines.push(`caption: ${model.caption.trim()}`);
+
+  for (const it of model.items) {
+    const sk = getChemShapeKind(it.kind);
+    let body = '';
+    if (sk === 'polyline') {
+      const pts = it.points && it.points.length >= 2 ? it.points : [[it.x1, it.y1], [it.x2 ?? it.x1 + 60, it.y2 ?? it.y1]];
+      body = `${it.kind} ${pts.map((p) => `(${fmtNum(p[0])},${fmtNum(p[1])})`).join(', ')}`;
+    } else if (sk === 'two_point') {
+      body = `${it.kind} (${fmtNum(it.x1)},${fmtNum(it.y1)}) -> (${fmtNum(it.x2 ?? it.x1 + 60)},${fmtNum(it.y2 ?? it.y1)})`;
+    } else if (sk === 'box') {
+      const meta = getChemElementMeta(it.kind);
+      const w = it.w ?? meta.defaultW ?? 56;
+      const h = it.h ?? meta.defaultH ?? 70;
+      body = `${it.kind} (${fmtNum(it.x1)},${fmtNum(it.y1)}) ${fmtNum(w)} ${fmtNum(h)}`;
+    } else {
+      body = `${it.kind} (${fmtNum(it.x1)},${fmtNum(it.y1)})`;
+    }
+    if (it.label.trim()) body += ` : ${it.label.trim()}`;
+    if (it.flags.length > 0) body += ` | ${it.flags.join(',')}`;
+    lines.push(body);
+  }
+  return lines.join('\n');
+}
+
+export function chemItemBounds(it: ChemItem): [number, number, number, number] {
+  const sk = getChemShapeKind(it.kind);
+  if (sk === 'polyline' && it.points && it.points.length >= 2) {
+    const xs = it.points.map((p) => p[0]);
+    const ys = it.points.map((p) => p[1]);
+    return [Math.min(...xs) - 8, Math.min(...ys) - 8, Math.max(...xs) + 8, Math.max(...ys) + 8];
+  }
+  if (sk === 'two_point') {
+    const x2 = it.x2 ?? it.x1 + 60;
+    const y2 = it.y2 ?? it.y1;
+    return [Math.min(it.x1, x2) - 14, Math.min(it.y1, y2) - 14, Math.max(it.x1, x2) + 14, Math.max(it.y1, y2) + 14];
+  }
+  if (sk === 'box') {
+    const meta = getChemElementMeta(it.kind);
+    const w = it.w ?? meta.defaultW ?? 56;
+    const h = it.h ?? meta.defaultH ?? 70;
+    return [it.x1 - w / 2 - 4, it.y1 - h / 2 - 4, it.x1 + w / 2 + 4, it.y1 + h / 2 + 12];
+  }
+  return [it.x1 - 24, it.y1 - 20, it.x1 + 24, it.y1 + 20];
+}
+
+export function createChemItem(cmd: ChemItemKind, x: number, y: number, x2?: number, y2?: number): ChemItem {
+  const meta = getChemElementMeta(cmd);
+  const id = `ch_new_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const flags: string[] = [];
+  if (cmd === 'beaker' || cmd === 'flask' || cmd === 'round_flask' || cmd === 'grad_cyl' || cmd === 'test_tube' || cmd === 'burette') {
+    flags.push('liquid=50', 'color=blue');
+  } else if (cmd === 'water_bath') {
+    flags.push('liquid=72', 'color=clear');
+  } else if (cmd === 'burner') {
+    flags.push('flame');
+  } else if (cmd === 'tripod') {
+    flags.push('gauze');
+  }
+  if (meta.shapeKind === 'polyline') {
+    return {
+      id,
+      lineIndex: -1,
+      kind: cmd,
+      x1: x,
+      y1: y,
+      x2: x + 90,
+      y2: y + 40,
+      points: [
+        [x, y],
+        [x + 45, y],
+        [x + 45, y + 40],
+        [x + 90, y + 40],
+      ],
+      label: '',
+      flags,
+    };
+  }
+  if (meta.shapeKind === 'two_point') {
+    return {
+      id,
+      lineIndex: -1,
+      kind: cmd,
+      x1: x,
+      y1: y,
+      x2: x2 ?? x + 90,
+      y2: y2 ?? (cmd === 'condenser' ? y + 45 : y),
+      label: meta.defaultLabel || '',
+      flags,
+    };
+  }
+  return {
+    id,
+    lineIndex: -1,
+    kind: cmd,
+    x1: x,
+    y1: y,
+    w: meta.defaultW ?? 56,
+    h: meta.defaultH ?? 70,
+    label: meta.defaultLabel || '',
+    flags,
+  };
 }

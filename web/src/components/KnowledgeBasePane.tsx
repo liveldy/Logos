@@ -802,6 +802,7 @@ interface EditorProps {
   onReferenceInChat: (doc: Document) => void;
   onAskAssistant?: (prompt: string, doc?: Document) => void;
   onOpenToolWithDoc?: (toolId: 'quiz' | 'doc_convert', doc: Document) => void;
+  onEditDiagramInWorkbench?: (target: { engine?: string; code?: string; imageSrc?: string }) => void;
   onOpenWikiLink: (target: string) => void;
 }
 
@@ -820,6 +821,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   onReferenceInChat,
   onAskAssistant,
   onOpenToolWithDoc,
+  onEditDiagramInWorkbench,
   onOpenWikiLink,
 }) => {
   const dialog = useDialog();
@@ -843,6 +845,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     selectedText: string;
     selStart: number;
     selEnd: number;
+    diagramTarget?: { engine?: string; code?: string; imageSrc?: string };
   } | null>(null);
   const [insertSubMenuPos, setInsertSubMenuPos] = useState<{ x: number; y: number } | null>(null);
   const splitRef = useRef<HTMLDivElement>(null);
@@ -1235,12 +1238,27 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     let selectedText = '';
     let selStart = 0;
     let selEnd = 0;
+    let diagramTarget: { engine?: string; code?: string; imageSrc?: string } | undefined;
     if (source === 'editor' && editorRef.current) {
       selStart = editorRef.current.selectionStart ?? 0;
       selEnd = editorRef.current.selectionEnd ?? selStart;
       selectedText = content.slice(selStart, selEnd);
     } else {
       selectedText = window.getSelection()?.toString() || '';
+      const hitEl = e.target as HTMLElement | null;
+      const diagFig = hitEl?.closest?.('[data-diagram-lang]') as HTMLElement | null;
+      if (diagFig?.dataset?.diagramLang) {
+        diagramTarget = {
+          engine: diagFig.dataset.diagramLang,
+          code: diagFig.dataset.diagramCode || '',
+        };
+      } else {
+        const imgEl = hitEl?.closest?.('img') as HTMLImageElement | null;
+        const src = imgEl?.currentSrc || imgEl?.getAttribute('src') || '';
+        if (src) {
+          diagramTarget = { imageSrc: src };
+        }
+      }
     }
     setCtxMenu({
       x: Math.min(e.clientX, Math.max(8, window.innerWidth - 260)),
@@ -1249,6 +1267,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       selectedText,
       selStart,
       selEnd,
+      diagramTarget,
     });
   };
 
@@ -1481,8 +1500,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               <button
                 className={`btn btn-sm btn-icon-only icon-tip-btn ${syncScrollLocked ? 'btn-primary' : ''}`}
                 data-testid="sync-scroll-lock"
-                data-tip={syncScrollLocked ? '已锁定双栏同频（在 H1–H6 自动校准，点击解锁）' : '已解锁独立滚动（点击锁定同频移动）'}
-                aria-label={syncScrollLocked ? '锁定同频移动' : '解锁同频移动'}
+                data-tip="锁定"
+                aria-label="锁定"
                 onClick={toggleSyncScrollLock}
               >
                 {syncScrollLocked ? <Lock size={13} /> : <Unlock size={13} />}
@@ -1501,9 +1520,9 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             </button>
             <button
               className={`btn btn-sm btn-icon-only icon-tip-btn ${exporting ? 'is-muted' : ''}`}
-              data-tip={exporting ? '正在导出 PDF...' : '导出 PDF'}
+              data-tip="导出PDF"
               data-tip-align="right"
-              aria-label="导出 PDF"
+              aria-label="导出PDF"
               aria-disabled={exporting}
               onClick={() => {
                 if (!exporting) void handleExportPDF();
@@ -1522,9 +1541,9 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             </button>
             <button
               className={`btn btn-sm btn-icon-only icon-tip-btn ${dirty ? 'btn-primary' : 'is-muted'}`}
-              data-tip={saving ? '保存中...' : dirty ? '保存 (Ctrl+S)' : '已保存 (Ctrl+S)'}
+              data-tip={dirty ? '保存' : '已保存'}
               data-tip-align="right"
-              aria-label={saving ? '保存中' : dirty ? '保存' : '已保存'}
+              aria-label={dirty ? '保存' : '已保存'}
               aria-disabled={!dirty || saving}
               onClick={() => {
                 if (dirty && !saving) void handleSave();
@@ -1726,6 +1745,21 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               </>
             )}
 
+          {ctxMenu.source === 'preview' && ctxMenu.diagramTarget && onEditDiagramInWorkbench && (
+            <>
+              <div className="doc-ctx-sep" />
+              <button
+                className="doc-ctx-item"
+                onClick={() => {
+                  const target = ctxMenu.diagramTarget!;
+                  setCtxMenu(null);
+                  onEditDiagramInWorkbench(target);
+                }}
+              >
+                <span className="doc-ctx-item-left"><PenTool size={13} /> 跳转到工具台编辑</span>
+              </button>
+            </>
+          )}
           <div className="doc-ctx-sep" />
           <button
             className="doc-ctx-item"

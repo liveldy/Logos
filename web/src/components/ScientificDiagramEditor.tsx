@@ -17,6 +17,7 @@ import {
   Plus,
   Redo2,
   RotateCcw,
+  Sparkles,
   Trash2,
   Undo2,
   ZoomIn,
@@ -26,23 +27,32 @@ import {
   BLOCK_CELL_H,
   BLOCK_CELL_W,
   BlockNodeItem,
+  CHEM_COLOR_SWATCHES,
+  ChemItem,
+  ChemItemKind,
   GeometryItem,
   MechCircuitItem,
   buildGeometryPointMap,
   computeSFGLayout,
   drawBlockConnSVG,
   drawBlockNodeSVG,
+  drawChemistryItem,
   drawGeometryItem,
   drawMechanicsCircuitItem,
   drawSFGEdgeSVG,
   drawSFGNodeSVG,
+  getChemNumericFlag,
   getDiagramPalette,
+  hasChemFlag,
   parseBlock,
+  parseChemistry,
   parseGeometry,
   parseMechanicsCircuit,
   parseSFG,
 } from '../utils/engineeringSvg';
 import {
+  CHEM_CATALOG,
+  CHEM_FLAG_LABELS,
   FLAG_LABELS,
   GraphDirection,
   FlowGraphEdge,
@@ -51,13 +61,18 @@ import {
   GraphEdgeStyle,
   GraphShape,
   MECH_CIRCUIT_CATALOG,
+  chemItemBounds,
+  createChemItem,
   createMechItem,
   fmtNum,
+  getChemElementMeta,
+  getChemShapeKind,
   getMechElementMeta,
   getMechShapeKind,
   parseD2Graph,
   parseMermaidFlowchart,
   serializeBlock,
+  serializeChemistry,
   serializeD2Graph,
   serializeGeometry,
   serializeMechanicsCircuit,
@@ -65,6 +80,12 @@ import {
   serializeSFG,
   snapCoord,
 } from '../utils/diagramModel';
+import {
+  ControlSimplificationResult,
+  convertBlockToSFG,
+  convertSFGToBlock,
+  simplifyControlDiagram,
+} from '../utils/controlDiagram';
 import {
   MathPlotBuilder,
   Plot3DBuilder,
@@ -78,6 +99,7 @@ interface Props {
   code: string;
   theme: 'dark' | 'light';
   onChangeCode: (nextCode: string) => void;
+  onSwitchEngineCode?: (nextEngine: string, nextCode: string, nextTitle?: string) => void;
   canUndo?: boolean;
   canRedo?: boolean;
   onUndo?: () => void;
@@ -85,6 +107,7 @@ interface Props {
 }
 
 const MATH_LABEL_CHIPS = ['R', 'L', 'C', 'U_s', 'i_R', 'u_R', 'G_1', '-H_1', 'F(t)', 'k', 'm', 'x(t)', '\\theta'];
+const CHEM_LABEL_CHIPS = ['H_2O', 'O_2↑', 'CO_2↑', 'HCl', 'NaOH', 'KMnO_4', 'CuSO_4', '2H_2O -> 2H_2↑ + O_2↑'];
 const BASE_W = 640;
 const BASE_H = 380;
 
@@ -93,6 +116,7 @@ export const ScientificDiagramEditor: React.FC<Props> = ({
   code,
   theme,
   onChangeCode,
+  onSwitchEngineCode,
   canUndo: extCanUndo,
   canRedo: extCanRedo,
   onUndo: extOnUndo,
@@ -242,6 +266,7 @@ export const ScientificDiagramEditor: React.FC<Props> = ({
       onUndo={undo}
       onRedo={redo}
       onCommitCode={commitCode}
+      onSwitchEngineCode={onSwitchEngineCode}
     />
   );
 };
@@ -256,6 +281,7 @@ interface StudioProps {
   onUndo: () => void;
   onRedo: () => void;
   onCommitCode: (next: string) => void;
+  onSwitchEngineCode?: (nextEngine: string, nextCode: string, nextTitle?: string) => void;
 }
 
 const VectorTopologyStudio: React.FC<StudioProps> = ({
@@ -267,8 +293,10 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
   onUndo,
   onRedo,
   onCommitCode: pushCommitCode,
+  onSwitchEngineCode,
 }) => {
   const isMC = engine === 'circuit' || engine === 'mechanics';
+  const isChem = engine === 'chemistry';
   const isGeo = engine === 'geometry';
   const isBlk = engine === 'block';
   const isSFG = engine === 'sfg';
@@ -284,15 +312,19 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [cursorPt, setCursorPt] = useState<[number, number]>([0, 0]);
   const [catFilter, setCatFilter] = useState<'all' | 'circuit' | 'mechanics' | 'common'>(
-    engine === 'circuit' ? 'circuit' : engine === 'mechanics' ? 'mechanics' : 'all',
+    engine === 'circuit' ? 'circuit' : 'all',
   );
+  const [chemCat, setChemCat] = useState<'all' | 'vessel' | 'support' | 'reaction'>('all');
   const [pendingPick, setPendingPick] = useState<string[]>([]);
   const [clipboardMC, setClipboardMC] = useState<MechCircuitItem[]>([]);
+  const [clipboardChem, setClipboardChem] = useState<ChemItem[]>([]);
+  const [masonRes, setMasonRes] = useState<ControlSimplificationResult | null>(null);
   const [graphPosMap, setGraphPosMap] = useState<Record<string, { x: number; y: number }>>({});
   const [addGraphShape, setAddGraphShape] = useState<GraphShape>('rect');
 
   // Parse models cleanly from current code
   const mcModel = useMemo(() => (isMC ? parseMechanicsCircuit(code) : null), [isMC, code]);
+  const chemModel = useMemo(() => (isChem ? parseChemistry(code) : null), [isChem, code]);
   const geoModel = useMemo(() => (isGeo ? parseGeometry(code) : null), [isGeo, code]);
   const blkModel = useMemo(() => (isBlk ? parseBlock(code) : null), [isBlk, code]);
   const sfgModel = useMemo(() => (isSFG ? parseSFG(code) : null), [isSFG, code]);
@@ -322,9 +354,10 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
     setSelectedIds([]);
     setPendingPick([]);
     setGraphPosMap({});
+    setMasonRes(null);
     if (engine === 'circuit') setCatFilter('circuit');
-    else if (engine === 'mechanics') setCatFilter('mechanics');
     else setCatFilter('all');
+    setChemCat('all');
   }, [engine]);
 
   // Active drag state
@@ -339,6 +372,12 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
       | 'mc_circle_r'
       | 'mc_poly_pt'
       | 'mc_create'
+      | 'chem_move'
+      | 'chem_p1'
+      | 'chem_p2'
+      | 'chem_box_resize'
+      | 'chem_poly_pt'
+      | 'chem_create'
       | 'geo_point'
       | 'geo_circle_move'
       | 'geo_circle_r'
@@ -351,6 +390,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
     itemId?: string;
     ptIndex?: number;
     origMC?: MechCircuitItem[];
+    origChem?: ChemItem[];
     createCmd?: string;
     moved?: boolean;
   } | null>(null);
@@ -391,11 +431,20 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
   const sfgLayout = useMemo(() => (sfgModel ? computeSFGLayout(sfgModel) : null), [sfgModel]);
   const geoPoints = useMemo(() => (geoModel ? buildGeometryPointMap(geoModel.items) : new Map<string, [number, number]>()), [geoModel]);
 
-  // Precompute rendered SVG & hit boxes for circuit/mechanics
+  // Precompute rendered SVG & hit boxes for circuit/mechanics and chemistry
   const mcRendered = useMemo(() => {
     if (!mcModel) return [];
     return mcModel.items.map((it) => ({ item: it, ...drawMechanicsCircuitItem(it, pal) }));
   }, [mcModel, pal]);
+
+  const chemRendered = useMemo(() => {
+    if (!chemModel) return [];
+    return chemModel.items.map((it) => ({
+      item: it,
+      svg: drawChemistryItem(it, pal),
+      bounds: chemItemBounds(it),
+    }));
+  }, [chemModel, pal]);
 
   const geoRendered = useMemo(() => {
     if (!geoModel) return [];
@@ -411,6 +460,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
       maxY = Math.max(maxY, y2);
     };
     if (isMC) mcRendered.forEach((r) => ex(...r.bounds));
+    else if (isChem) chemRendered.forEach((r) => ex(...r.bounds));
     else if (isGeo) geoRendered.forEach((r) => ex(...r.bounds));
     else if (isBlk && blkModel) {
       blkModel.nodes.forEach((n) => {
@@ -436,7 +486,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
       x: Math.round(minX - pad - (BASE_W / nextZoom - cw) / 2),
       y: Math.round(minY - pad - (BASE_H / nextZoom - ch) / 2),
     });
-  }, [isMC, isGeo, isBlk, isSFG, isGraph, mcRendered, geoRendered, blkModel, blkLayout, sfgModel, sfgLayout, graphModel]);
+  }, [isMC, isChem, isGeo, isBlk, isSFG, isGraph, mcRendered, chemRendered, geoRendered, blkModel, blkLayout, sfgModel, sfgLayout, graphModel]);
 
   useEffect(() => {
     if (selfCodeRef.current === code) {
@@ -455,6 +505,8 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
     const delSet = new Set(selectedIds);
     if (isMC && mcModel) {
       onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.filter((i) => !delSet.has(i.id)) }));
+    } else if (isChem && chemModel) {
+      onCommitCode(serializeChemistry({ ...chemModel, items: chemModel.items.filter((i) => !delSet.has(i.id)) }));
     } else if (isGeo && geoModel) {
       onCommitCode(serializeGeometry({ ...geoModel, items: geoModel.items.filter((i) => !delSet.has(i.id)) }));
     } else if (isBlk && blkModel) {
@@ -475,36 +527,94 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
       onCommitCode(engine === 'd2' ? serializeD2Graph(nextModel) : serializeMermaidFlowchart(nextModel));
     }
     setSelectedIds([]);
-  }, [selectedIds, isMC, mcModel, isGeo, geoModel, isBlk, blkModel, isSFG, sfgModel, isGraph, graphModel, engine, onCommitCode]);
+  }, [selectedIds, isMC, mcModel, isChem, chemModel, isGeo, geoModel, isBlk, blkModel, isSFG, sfgModel, isGraph, graphModel, engine, onCommitCode]);
 
   const duplicateSelected = useCallback(() => {
-    if (!isMC || !mcModel || selectedIds.length === 0) return;
     const set = new Set(selectedIds);
-    const clones: MechCircuitItem[] = [];
-    for (const it of mcModel.items) {
-      if (!set.has(it.id)) continue;
-      const copy: MechCircuitItem = {
-        ...it,
-        id: `mc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        x1: it.x1 + 20,
-        y1: it.y1 + 20,
-        x2: it.x2 + 20,
-        y2: it.y2 + 20,
-        points: it.points?.map(([px, py]) => [px + 20, py + 20]),
-        flags: [...it.flags],
-      };
-      clones.push(copy);
+    if (isMC && mcModel && selectedIds.length > 0) {
+      const clones: MechCircuitItem[] = [];
+      for (const it of mcModel.items) {
+        if (!set.has(it.id)) continue;
+        const copy: MechCircuitItem = {
+          ...it,
+          id: `mc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          x1: it.x1 + 20,
+          y1: it.y1 + 20,
+          x2: it.x2 + 20,
+          y2: it.y2 + 20,
+          points: it.points?.map(([px, py]) => [px + 20, py + 20]),
+          flags: [...it.flags],
+        };
+        clones.push(copy);
+      }
+      if (clones.length > 0) {
+        onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: [...mcModel.items, ...clones] }));
+        setSelectedIds(clones.map((c) => c.id));
+      }
+    } else if (isChem && chemModel && selectedIds.length > 0) {
+      const clones: ChemItem[] = [];
+      for (const it of chemModel.items) {
+        if (!set.has(it.id)) continue;
+        const copy: ChemItem = {
+          ...it,
+          id: `ch_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          x1: it.x1 + 20,
+          y1: it.y1 + 20,
+          x2: it.x2 !== undefined ? it.x2 + 20 : undefined,
+          y2: it.y2 !== undefined ? it.y2 + 20 : undefined,
+          points: it.points?.map(([px, py]) => [px + 20, py + 20] as [number, number]),
+          flags: [...it.flags],
+        };
+        clones.push(copy);
+      }
+      if (clones.length > 0) {
+        onCommitCode(serializeChemistry({ ...chemModel, items: [...chemModel.items, ...clones] }));
+        setSelectedIds(clones.map((c) => c.id));
+      }
     }
-    if (clones.length > 0) {
-      onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: [...mcModel.items, ...clones] }));
-      setSelectedIds(clones.map((c) => c.id));
-    }
-  }, [isMC, mcModel, selectedIds, onCommitCode]);
+  }, [isMC, mcModel, isChem, chemModel, selectedIds, onCommitCode]);
 
-  // Alignment for multi-selected MC items
+  // Alignment for multi-selected MC or Chemistry items
   const alignSelected = (mode: 'left' | 'hcenter' | 'right' | 'top' | 'vcenter' | 'bottom') => {
-    if (!isMC || !mcModel || selectedIds.length < 2) return;
+    if (selectedIds.length < 2) return;
     const set = new Set(selectedIds);
+    if (isChem && chemModel) {
+      const targets = chemRendered.filter((r) => set.has(r.item.id));
+      if (targets.length < 2) return;
+      const minX = Math.min(...targets.map((t) => t.bounds[0]));
+      const maxX = Math.max(...targets.map((t) => t.bounds[2]));
+      const minY = Math.min(...targets.map((t) => t.bounds[1]));
+      const maxY = Math.max(...targets.map((t) => t.bounds[3]));
+      const midX = (minX + maxX) / 2;
+      const midY = (minY + maxY) / 2;
+      const dMap = new Map<string, [number, number]>();
+      for (const t of targets) {
+        const [bx1, by1, bx2, by2] = t.bounds;
+        let dx = 0, dy = 0;
+        if (mode === 'left') dx = minX - bx1;
+        else if (mode === 'right') dx = maxX - bx2;
+        else if (mode === 'hcenter') dx = midX - (bx1 + bx2) / 2;
+        else if (mode === 'top') dy = minY - by1;
+        else if (mode === 'bottom') dy = maxY - by2;
+        else if (mode === 'vcenter') dy = midY - (by1 + by2) / 2;
+        dMap.set(t.item.id, [dx, dy]);
+      }
+      const nextItems = chemModel.items.map((it) => {
+        const d = dMap.get(it.id);
+        if (!d) return it;
+        return {
+          ...it,
+          x1: snapCoord(it.x1 + d[0], snapStep || 1),
+          y1: snapCoord(it.y1 + d[1], snapStep || 1),
+          x2: it.x2 !== undefined ? snapCoord(it.x2 + d[0], snapStep || 1) : undefined,
+          y2: it.y2 !== undefined ? snapCoord(it.y2 + d[1], snapStep || 1) : undefined,
+          points: it.points?.map(([px, py]) => [snapCoord(px + d[0], snapStep || 1), snapCoord(py + d[1], snapStep || 1)] as [number, number]),
+        };
+      });
+      onCommitCode(serializeChemistry({ ...chemModel, items: nextItems }));
+      return;
+    }
+    if (!isMC || !mcModel) return;
     const targets = mcRendered.filter((r) => set.has(r.item.id));
     if (targets.length < 2) return;
     const minX = Math.min(...targets.map((t) => t.bounds[0]));
@@ -541,7 +651,18 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
   };
 
   const reorderSelected = (dir: 'up' | 'down') => {
-    if (!isMC || !mcModel || selectedIds.length !== 1) return;
+    if (selectedIds.length !== 1) return;
+    if (isChem && chemModel) {
+      const idx = chemModel.items.findIndex((i) => i.id === selectedIds[0]);
+      if (idx < 0) return;
+      const targetIdx = dir === 'up' ? idx + 1 : idx - 1;
+      if (targetIdx < 0 || targetIdx >= chemModel.items.length) return;
+      const next = [...chemModel.items];
+      [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
+      onCommitCode(serializeChemistry({ ...chemModel, items: next }));
+      return;
+    }
+    if (!isMC || !mcModel) return;
     const idx = mcModel.items.findIndex((i) => i.id === selectedIds[0]);
     if (idx < 0) return;
     const targetIdx = dir === 'up' ? idx + 1 : idx - 1;
@@ -565,6 +686,21 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
       } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'y') {
         ev.preventDefault();
         onRedo();
+      } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'c' && isChem && chemModel && selectedIds.length > 0) {
+        setClipboardChem(chemModel.items.filter((i) => selectedIds.includes(i.id)));
+      } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'v' && isChem && chemModel && clipboardChem.length > 0) {
+        ev.preventDefault();
+        const clones = clipboardChem.map((it) => ({
+          ...it,
+          id: `ch_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          x1: it.x1 + 20,
+          y1: it.y1 + 20,
+          x2: it.x2 !== undefined ? it.x2 + 20 : undefined,
+          y2: it.y2 !== undefined ? it.y2 + 20 : undefined,
+          points: it.points?.map(([px, py]) => [px + 20, py + 20] as [number, number]),
+        }));
+        onCommitCode(serializeChemistry({ ...chemModel, items: [...chemModel.items, ...clones] }));
+        setSelectedIds(clones.map((c) => c.id));
       } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'c' && isMC && mcModel && selectedIds.length > 0) {
         setClipboardMC(mcModel.items.filter((i) => selectedIds.includes(i.id)));
       } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'v' && isMC && mcModel && clipboardMC.length > 0) {
@@ -592,7 +728,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onUndo, onRedo, isMC, mcModel, selectedIds, clipboardMC, deleteSelected, onCommitCode]);
+  }, [onUndo, onRedo, isMC, mcModel, isChem, chemModel, selectedIds, clipboardMC, clipboardChem, deleteSelected, onCommitCode]);
 
   // Quick-insert helper centered in viewport
   const quickInsertMC = (cmd: string) => {
@@ -601,6 +737,16 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
     const cy = snapCoord(pan.y + BASE_H / (2 * zoom), snapStep || 10);
     const item = createMechItem(cmd, cx, cy);
     onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: [...mcModel.items, item] }));
+    setSelectedIds([item.id]);
+    setTool('select');
+  };
+
+  const quickInsertChem = (cmd: ChemItemKind) => {
+    if (!chemModel) return;
+    const cx = snapCoord(pan.x + BASE_W / (2 * zoom), snapStep || 10);
+    const cy = snapCoord(pan.y + BASE_H / (2 * zoom), snapStep || 10);
+    const item = createChemItem(cmd, cx, cy);
+    onCommitCode(serializeChemistry({ ...chemModel, items: [...chemModel.items, item] }));
     setSelectedIds([item.id]);
     setTool('select');
   };
@@ -643,6 +789,26 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
           createCmd: tool,
         };
         setGhostLine([wx, wy, wx + 90, wy]);
+      }
+      return;
+    }
+
+    if (isChem && chemModel && tool !== 'select') {
+      const meta = getChemElementMeta(tool);
+      if (meta.shapeKind === 'two_point') {
+        dragRef.current = {
+          kind: 'chem_create',
+          startWorld: [wx, wy],
+          startClient: [ev.clientX, ev.clientY],
+          startPan: pan,
+          createCmd: tool,
+        };
+        setGhostLine([wx, wy, wx + 90, wy]);
+      } else {
+        const item = createChemItem(tool as ChemItemKind, wx, wy);
+        onCommitCode(serializeChemistry({ ...chemModel, items: [...chemModel.items, item] }));
+        setSelectedIds([item.id]);
+        setTool('select');
       }
       return;
     }
@@ -727,13 +893,61 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
     const dx = snapCoord(world[0] - d.startWorld[0], snapStep);
     const dy = snapCoord(world[1] - d.startWorld[1], snapStep);
 
-    if (d.kind === 'mc_create') {
+    if (d.kind === 'mc_create' || d.kind === 'chem_create') {
       let ex = wx, ey = wy;
       if (ev.shiftKey) {
         if (Math.abs(ex - d.startWorld[0]) >= Math.abs(ey - d.startWorld[1])) ey = d.startWorld[1];
         else ex = d.startWorld[0];
       }
       setGhostLine([d.startWorld[0], d.startWorld[1], ex, ey]);
+      return;
+    }
+
+    if (isChem && chemModel && d.origChem) {
+      d.moved = true;
+      if (d.kind === 'chem_move') {
+        const moveSet = new Set(d.origChem.map((o) => o.id));
+        const origById = new Map(d.origChem.map((o) => [o.id, o]));
+        const nextItems = chemModel.items.map((it) => {
+          if (!moveSet.has(it.id)) return it;
+          const o = origById.get(it.id)!;
+          return {
+            ...it,
+            x1: o.x1 + dx,
+            y1: o.y1 + dy,
+            x2: o.x2 !== undefined ? o.x2 + dx : undefined,
+            y2: o.y2 !== undefined ? o.y2 + dy : undefined,
+            points: o.points?.map(([px, py]) => [px + dx, py + dy] as [number, number]),
+          };
+        });
+        onCommitCode(serializeChemistry({ ...chemModel, items: nextItems }));
+      } else if ((d.kind === 'chem_p1' || d.kind === 'chem_p2') && d.itemId) {
+        const nextItems = chemModel.items.map((it) => {
+          if (it.id !== d.itemId) return it;
+          let tx = wx, ty = wy;
+          if (ev.shiftKey) {
+            const ox = d.kind === 'chem_p1' ? (it.x2 ?? it.x1 + 60) : it.x1;
+            const oy = d.kind === 'chem_p1' ? (it.y2 ?? it.y1) : it.y1;
+            if (Math.abs(tx - ox) >= Math.abs(ty - oy)) ty = oy;
+            else tx = ox;
+          }
+          return d.kind === 'chem_p1' ? { ...it, x1: tx, y1: ty } : { ...it, x2: tx, y2: ty };
+        });
+        onCommitCode(serializeChemistry({ ...chemModel, items: nextItems }));
+      } else if (d.kind === 'chem_box_resize' && d.itemId) {
+        const nextItems = chemModel.items.map((it) => {
+          if (it.id !== d.itemId) return it;
+          return { ...it, w: Math.max(16, Math.round(Math.abs(wx - it.x1) * 2)), h: Math.max(16, Math.round(Math.abs(wy - it.y1) * 2)) };
+        });
+        onCommitCode(serializeChemistry({ ...chemModel, items: nextItems }));
+      } else if (d.kind === 'chem_poly_pt' && d.itemId && d.ptIndex !== undefined) {
+        const nextItems = chemModel.items.map((it) => {
+          if (it.id !== d.itemId || !it.points) return it;
+          const pts = it.points.map(([px, py], idx) => (idx === d.ptIndex ? ([wx, wy] as [number, number]) : ([px, py] as [number, number])));
+          return { ...it, points: pts };
+        });
+        onCommitCode(serializeChemistry({ ...chemModel, items: nextItems }));
+      }
       return;
     }
 
@@ -838,11 +1052,36 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
       return;
     }
 
+    if (d.kind === 'chem_create' && chemModel && d.createCmd) {
+      const world = clientToWorld(ev.clientX, ev.clientY);
+      let ex = snapCoord(world[0], snapStep);
+      let ey = snapCoord(world[1], snapStep);
+      if (ev.shiftKey) {
+        if (Math.abs(ex - d.startWorld[0]) >= Math.abs(ey - d.startWorld[1])) ey = d.startWorld[1];
+        else ex = d.startWorld[0];
+      }
+      if (Math.hypot(ex - d.startWorld[0], ey - d.startWorld[1]) < 12) {
+        ex = d.startWorld[0] + 90;
+        ey = d.createCmd === 'condenser' ? d.startWorld[1] + 45 : d.startWorld[1];
+      }
+      const created = createChemItem(d.createCmd as ChemItemKind, d.startWorld[0], d.startWorld[1], ex, ey);
+      onCommitCode(serializeChemistry({ ...chemModel, items: [...chemModel.items, created] }));
+      setSelectedIds([created.id]);
+      setGhostLine(null);
+      setTool('select');
+      return;
+    }
+
     if (d.kind === 'marquee' && marqueeRect) {
       const [rx, ry, rw, rh] = marqueeRect;
       setMarqueeRect(null);
       if (rw > 6 && rh > 6 && isMC) {
         const hit = mcRendered
+          .filter(({ bounds: [bx1, by1, bx2, by2] }) => bx2 >= rx && bx1 <= rx + rw && by2 >= ry && by1 <= ry + rh)
+          .map((r) => r.item.id);
+        setSelectedIds(hit);
+      } else if (rw > 6 && rh > 6 && isChem) {
+        const hit = chemRendered
           .filter(({ bounds: [bx1, by1, bx2, by2] }) => bx2 >= rx && bx1 <= rx + rw && by2 >= ry && by1 <= ry + rh)
           .map((r) => r.item.id);
         setSelectedIds(hit);
@@ -928,6 +1167,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
   // Single selected item lookup for Inspector
   const singleId = selectedIds.length === 1 ? selectedIds[0] : null;
   const selMC = isMC && mcModel && singleId ? mcModel.items.find((i) => i.id === singleId) || null : null;
+  const selChem = isChem && chemModel && singleId ? chemModel.items.find((i) => i.id === singleId) || null : null;
   const selGeo = isGeo && geoModel && singleId ? geoModel.items.find((i) => i.id === singleId) || null : null;
   const selBlkNode = isBlk && blkModel && singleId ? blkModel.nodes.find((n) => n.id === singleId) || null : null;
   const selBlkConn = isBlk && blkModel && singleId ? blkModel.conns.find((c) => c.id === singleId) || null : null;
@@ -936,11 +1176,12 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
   const selGraphNode = isGraph && graphModel && singleId ? graphModel.nodes.find((n) => n.id === singleId) || null : null;
   const selGraphEdge = isGraph && graphModel && singleId ? graphModel.edges.find((e) => e.id === singleId) || null : null;
 
-  const docTitleVal = mcModel?.title ?? geoModel?.title ?? blkModel?.title ?? sfgModel?.title ?? '';
-  const docCapVal = mcModel?.caption ?? geoModel?.caption ?? blkModel?.caption ?? sfgModel?.caption ?? '';
+  const docTitleVal = mcModel?.title ?? chemModel?.title ?? geoModel?.title ?? blkModel?.title ?? sfgModel?.title ?? '';
+  const docCapVal = mcModel?.caption ?? chemModel?.caption ?? geoModel?.caption ?? blkModel?.caption ?? sfgModel?.caption ?? '';
 
   const updateTitleCaption = (nextTitle: string, nextCaption: string) => {
     if (isMC && mcModel) onCommitCode(serializeMechanicsCircuit({ ...mcModel, title: nextTitle, caption: nextCaption }));
+    else if (isChem && chemModel) onCommitCode(serializeChemistry({ ...chemModel, title: nextTitle, caption: nextCaption }));
     else if (isGeo && geoModel) onCommitCode(serializeGeometry({ ...geoModel, title: nextTitle, caption: nextCaption }));
     else if (isBlk && blkModel) onCommitCode(serializeBlock({ ...blkModel, title: nextTitle, caption: nextCaption }));
     else if (isSFG && sfgModel) onCommitCode(serializeSFG({ ...sfgModel, title: nextTitle, caption: nextCaption }));
@@ -1032,7 +1273,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
         <div className="sde-tool-actions">
           <button type="button" className="btn btn-sm" disabled={!canUndo} onClick={onUndo} title="撤销 (Ctrl+Z)"><Undo2 size={13} /></button>
           <button type="button" className="btn btn-sm" disabled={!canRedo} onClick={onRedo} title="重做 (Ctrl+Y)"><Redo2 size={13} /></button>
-          {isMC && (
+          {(isMC || isChem) && (
             <button type="button" className="btn btn-sm" disabled={selectedIds.length === 0} onClick={duplicateSelected} title="复制选中图元">
               <Copy size={13} />
             </button>
@@ -1041,7 +1282,38 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
             <Trash2 size={13} />
           </button>
 
-          {isMC && selectedIds.length >= 2 && (
+          {(isBlk || isSFG) && (
+            <>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  if (isBlk) {
+                    const res = convertBlockToSFG(code);
+                    if (onSwitchEngineCode) onSwitchEngineCode('sfg', res.code);
+                    else onCommitCode(res.code);
+                  } else {
+                    const res = convertSFGToBlock(code);
+                    if (onSwitchEngineCode) onSwitchEngineCode('block', res.code);
+                    else onCommitCode(res.code);
+                  }
+                }}
+                title={isBlk ? '转换为等效信号流图 (SFG)' : '转换为等效控制方框图 (Block)'}
+              >
+                <ArrowLeftRight size={13} /> {isBlk ? '转为信号流图' : '转为方框图'}
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${masonRes ? 'btn-primary' : ''}`}
+                onClick={() => setMasonRes(simplifyControlDiagram(isBlk ? 'block' : 'sfg', code))}
+                title="应用梅森增益公式化简并求等效闭环传递函数"
+              >
+                <Sparkles size={13} /> 化简·梅森求解
+              </button>
+            </>
+          )}
+
+          {(isMC || isChem) && selectedIds.length >= 2 && (
             <div className="sde-align-group">
               <button type="button" className="btn btn-sm" onClick={() => alignSelected('left')} title="左对齐"><AlignStartVertical size={13} /></button>
               <button type="button" className="btn btn-sm" onClick={() => alignSelected('hcenter')} title="水平居中"><AlignCenterVertical size={13} /></button>
@@ -1052,7 +1324,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
             </div>
           )}
 
-          {isMC && selectedIds.length === 1 && (
+          {(isMC || isChem) && selectedIds.length === 1 && (
             <>
               <button type="button" className="btn btn-sm" onClick={() => reorderSelected('up')} title="上移图层"><ArrowUp size={13} /></button>
               <button type="button" className="btn btn-sm" onClick={() => reorderSelected('down')} title="下移图层"><ArrowDown size={13} /></button>
@@ -1096,6 +1368,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
             onClick={() => {
               setSelectedIds([]);
               if (isMC && mcModel) onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: [] }));
+              else if (isChem && chemModel) onCommitCode(serializeChemistry({ ...chemModel, items: [] }));
               else if (isGeo && geoModel) onCommitCode(serializeGeometry({ ...geoModel, items: [] }));
               else if (isBlk && blkModel) onCommitCode(serializeBlock({ ...blkModel, nodes: [], conns: [] }));
               else if (isSFG && sfgModel) onCommitCode(serializeSFG({ ...sfgModel, nodes: ['R(s)', 'Y(s)'], edges: [] }));
@@ -1110,6 +1383,44 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
           </button>
         </div>
       </div>
+
+      {masonRes && (isBlk || isSFG) && (
+        <div className="sde-mason-drawer">
+          <div className="sde-mason-head">
+            <strong>梅森公式化简与等效传递函数：{masonRes.transferFunction}</strong>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                onClick={() => {
+                  onCommitCode(masonRes.simplifiedCode);
+                  setMasonRes(null);
+                }}
+              >
+                应用化简结果到画布
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  if (onSwitchEngineCode) {
+                    onSwitchEngineCode(isBlk ? 'sfg' : 'block', isBlk ? masonRes.sfgCode : masonRes.blockCode);
+                  }
+                  setMasonRes(null);
+                }}
+              >
+                {isBlk ? '在信号流图打开' : '在方框图打开'}
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => setMasonRes(null)}>收起</button>
+            </div>
+          </div>
+          <div className="sde-mason-meta">
+            <span><strong>前向通路：</strong>{masonRes.forwardPaths.map((p) => `${p.id}=${p.gain} (Δ=${p.cofactor})`).join('； ') || '无'}</span>
+            <span><strong>特征回路：</strong>{masonRes.loops.map((l) => `${l.id}=${l.gain}`).join('； ') || '无（开环）'}</span>
+            <span><strong>Δ = </strong><code>{masonRes.delta}</code></span>
+          </div>
+        </div>
+      )}
 
       {/* Main 3-Pane Visual Studio */}
       <div className="sde-workbench">
@@ -1161,6 +1472,45 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                       type="button"
                       className="sde-pal-quick"
                       onClick={() => quickInsertMC(m.cmd)}
+                      title="直接在画布中央插入"
+                    >
+                      <Plus size={12} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+
+          {isChem && (
+            <>
+              <div className="sde-cat-tabs">
+                {(['all', 'vessel', 'support', 'reaction'] as const).map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    className={`sde-cat-pill ${chemCat === cat ? 'active' : ''}`}
+                    onClick={() => setChemCat(cat)}
+                  >
+                    {cat === 'all' ? '全部' : cat === 'vessel' ? '容器' : cat === 'support' ? '支撑' : '反应'}
+                  </button>
+                ))}
+              </div>
+              <div className="sde-palette-list">
+                {CHEM_CATALOG.filter((m) => chemCat === 'all' || m.category === chemCat).map((m) => (
+                  <div key={m.cmd} className={`sde-pal-row ${tool === m.cmd ? 'active' : ''}`}>
+                    <button
+                      type="button"
+                      className="sde-pal-pick"
+                      onClick={() => setTool(m.cmd)}
+                      title="选中后在画布点击/拖拽放置"
+                    >
+                      {m.label}
+                    </button>
+                    <button
+                      type="button"
+                      className="sde-pal-quick"
+                      onClick={() => quickInsertChem(m.cmd)}
                       title="直接在画布中央插入"
                     >
                       <Plus size={12} />
@@ -1423,6 +1773,138 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                       onMouseDown={(e) => {
                         e.stopPropagation();
                         dragRef.current = { kind: 'mc_poly_pt', itemId: item.id, ptIndex: pIdx, startWorld: [px, py], startClient: [e.clientX, e.clientY], startPan: pan, origMC: [item] };
+                      }}
+                    />
+                  ))}
+                </g>
+              );
+            })}
+
+            {/* CHEMISTRY APPARATUS SVG Elements + Interactive Handles */}
+            {isChem && chemRendered.map(({ item, svg, bounds }) => {
+              const selected = selectedIds.includes(item.id);
+              const hovered = hoverId === item.id;
+              const sk = getChemShapeKind(item.kind);
+              const pad = 6;
+              return (
+                <g key={item.id}>
+                  <g
+                    style={{ cursor: tool === 'select' ? 'move' : 'inherit' }}
+                    dangerouslySetInnerHTML={{ __html: svg }}
+                  />
+                  <rect
+                    x={bounds[0] - pad}
+                    y={bounds[1] - pad}
+                    width={Math.max(20, bounds[2] - bounds[0] + pad * 2)}
+                    height={Math.max(20, bounds[3] - bounds[1] + pad * 2)}
+                    fill="transparent"
+                    stroke={selected ? '#d49b27' : hovered ? pal.accent : 'none'}
+                    strokeOpacity={selected ? 0.95 : 0.45}
+                    strokeWidth={selected ? 1.5 : 1}
+                    strokeDasharray={selected ? '4,3' : undefined}
+                    rx={4}
+                    style={{ cursor: tool === 'select' ? 'move' : 'inherit' }}
+                    onMouseEnter={() => setHoverId(item.id)}
+                    onMouseLeave={() => setHoverId((h) => (h === item.id ? null : h))}
+                    onMouseDown={(e) => {
+                      if (tool !== 'select' || !chemModel) return;
+                      e.stopPropagation();
+                      const nextSel = e.shiftKey
+                        ? (selectedIds.includes(item.id) ? selectedIds : [...selectedIds, item.id])
+                        : (selectedIds.includes(item.id) ? selectedIds : [item.id]);
+                      setSelectedIds(nextSel);
+                      dragRef.current = {
+                        kind: 'chem_move',
+                        startWorld: clientToWorld(e.clientX, e.clientY),
+                        startClient: [e.clientX, e.clientY],
+                        startPan: pan,
+                        origChem: chemModel.items
+                          .filter((i) => nextSel.includes(i.id))
+                          .map((i) => ({ ...i, points: i.points?.map((p) => [...p] as [number, number]), flags: [...i.flags] })),
+                      };
+                    }}
+                  />
+                  {selected && sk === 'two_point' && (
+                    <>
+                      <circle
+                        cx={item.x1}
+                        cy={item.y1}
+                        r={5.2}
+                        fill="#d49b27"
+                        stroke="#0b1e29"
+                        strokeWidth={1.5}
+                        style={{ cursor: 'crosshair' }}
+                        onMouseDown={(e) => {
+                          e.stopPropagation();
+                          dragRef.current = { kind: 'chem_p1', itemId: item.id, startWorld: [item.x1, item.y1], startClient: [e.clientX, e.clientY], startPan: pan, origChem: [item] };
+                        }}
+                      />
+                      <circle
+                        cx={item.x2 ?? item.x1 + 60}
+                        cy={item.y2 ?? item.y1}
+                        r={5.2}
+                        fill="#d49b27"
+                        stroke="#0b1e29"
+                        strokeWidth={1.5}
+                        style={{ cursor: 'crosshair' }}
+                        onMouseDown={(e) => {
+                          e.stopPropagation();
+                          dragRef.current = {
+                            kind: 'chem_p2',
+                            itemId: item.id,
+                            startWorld: [item.x2 ?? item.x1 + 60, item.y2 ?? item.y1],
+                            startClient: [e.clientX, e.clientY],
+                            startPan: pan,
+                            origChem: [item],
+                          };
+                        }}
+                      />
+                    </>
+                  )}
+                  {selected && sk === 'box' && (
+                    <rect
+                      x={item.x1 + (item.w ?? 56) / 2 - 4}
+                      y={item.y1 + (item.h ?? 70) / 2 - 4}
+                      width={8}
+                      height={8}
+                      fill="#d49b27"
+                      stroke="#0b1e29"
+                      strokeWidth={1.2}
+                      style={{ cursor: 'nwse-resize' }}
+                      onMouseDown={(e) => {
+                        e.stopPropagation();
+                        dragRef.current = {
+                          kind: 'chem_box_resize',
+                          itemId: item.id,
+                          startWorld: [item.x1 + (item.w ?? 56) / 2, item.y1 + (item.h ?? 70) / 2],
+                          startClient: [e.clientX, e.clientY],
+                          startPan: pan,
+                          origChem: [item],
+                        };
+                      }}
+                    />
+                  )}
+                  {selected && sk === 'polyline' && item.points?.map(([px, py], pIdx) => (
+                    <circle
+                      key={pIdx}
+                      cx={px}
+                      cy={py}
+                      r={5}
+                      fill="#d49b27"
+                      stroke="#0b1e29"
+                      strokeWidth={1.4}
+                      style={{ cursor: 'crosshair' }}
+                      onMouseDown={(e) => {
+                        e.stopPropagation();
+                        dragRef.current = {
+                          kind: 'chem_poly_pt',
+                          itemId: item.id,
+                          ptIndex: pIdx,
+                          startWorld: [px, py],
+                          startClient: [e.clientX, e.clientY],
+                          startPan: pan,
+                          origChem: [item],
+                        };
                       }}
                     />
                   ))}
@@ -1846,6 +2328,225 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
             </div>
           )}
 
+          {selChem && chemModel && (() => {
+            const cMeta = getChemElementMeta(selChem.kind);
+            const cShape = getChemShapeKind(selChem.kind);
+            const hasLiquidSupport = ['beaker', 'flask', 'round_flask', 'grad_cyl', 'test_tube', 'burette', 'funnel', 'gas_jar', 'water_bath'].includes(selChem.kind);
+            const hasTiltSupport = ['test_tube', 'flask', 'round_flask', 'beaker', 'grad_cyl', 'funnel', 'gas_jar'].includes(selChem.kind);
+            const curLiquid = getChemNumericFlag(selChem.flags, 'liquid', 0);
+            const curTilt = getChemNumericFlag(selChem.flags, 'tilt', 0);
+            const curTemp = getChemNumericFlag(selChem.flags, 'temp', 60);
+            const setPrefixFlag = (prefix: string, val: string | null) => {
+              const filtered = selChem.flags.filter((f) => !f.trim().toLowerCase().startsWith(`${prefix}=`));
+              const nextFlags = val !== null ? [...filtered, `${prefix}=${val}`] : filtered;
+              const nextItems = chemModel.items.map((it) => (it.id === selChem.id ? { ...it, flags: nextFlags } : it));
+              onCommitCode(serializeChemistry({ ...chemModel, items: nextItems }));
+            };
+            const curColorEntry = selChem.flags.find((f) => f.trim().toLowerCase().startsWith('color='));
+            const curColorVal = curColorEntry ? curColorEntry.trim().slice(6).toLowerCase() : '';
+            return (
+              <div className="sde-insp-body">
+                <div className="sde-insp-head">
+                  <strong>{cMeta.label}</strong>
+                  <button type="button" className="btn btn-sm btn-danger" onClick={deleteSelected}><Trash2 size={12} /></button>
+                </div>
+                <label className="sde-field">
+                  <span>化学器件类型</span>
+                  <select
+                    className="select"
+                    value={cMeta.cmd}
+                    onChange={(e) => {
+                      const nextCmd = e.target.value as ChemItemKind;
+                      const nextItems = chemModel.items.map((it) => (it.id === selChem.id ? { ...it, kind: nextCmd } : it));
+                      onCommitCode(serializeChemistry({ ...chemModel, items: nextItems }));
+                    }}
+                  >
+                    {CHEM_CATALOG.filter((m) => m.shapeKind === cShape).map((m) => (
+                      <option key={m.cmd} value={m.cmd}>{m.label}</option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="sde-field">
+                  <span>标签 / 化学式 / 方程式</span>
+                  <input
+                    className="input mono"
+                    value={selChem.label}
+                    onChange={(e) => {
+                      const nextItems = chemModel.items.map((it) => (it.id === selChem.id ? { ...it, label: e.target.value } : it));
+                      onCommitCode(serializeChemistry({ ...chemModel, items: nextItems }));
+                    }}
+                  />
+                </label>
+                <div className="sde-chip-row">
+                  {CHEM_LABEL_CHIPS.map((ch) => (
+                    <button
+                      key={ch}
+                      type="button"
+                      className="sde-chip mono"
+                      onClick={() => {
+                        const nextItems = chemModel.items.map((it) => (it.id === selChem.id ? { ...it, label: ch } : it));
+                        onCommitCode(serializeChemistry({ ...chemModel, items: nextItems }));
+                      }}
+                    >
+                      {ch}
+                    </button>
+                  ))}
+                </div>
+
+                {cShape === 'two_point' ? (
+                  <>
+                    <div className="sde-coord-grid">
+                      <label className="sde-field"><span>X1</span><input type="number" className="input mono" value={selChem.x1} onChange={(e) => onCommitCode(serializeChemistry({ ...chemModel, items: chemModel.items.map((i) => i.id === selChem.id ? { ...i, x1: Number(e.target.value) || 0 } : i) }))} /></label>
+                      <label className="sde-field"><span>Y1</span><input type="number" className="input mono" value={selChem.y1} onChange={(e) => onCommitCode(serializeChemistry({ ...chemModel, items: chemModel.items.map((i) => i.id === selChem.id ? { ...i, y1: Number(e.target.value) || 0 } : i) }))} /></label>
+                      <label className="sde-field"><span>X2</span><input type="number" className="input mono" value={selChem.x2 ?? selChem.x1 + 60} onChange={(e) => onCommitCode(serializeChemistry({ ...chemModel, items: chemModel.items.map((i) => i.id === selChem.id ? { ...i, x2: Number(e.target.value) || 0 } : i) }))} /></label>
+                      <label className="sde-field"><span>Y2</span><input type="number" className="input mono" value={selChem.y2 ?? selChem.y1} onChange={(e) => onCommitCode(serializeChemistry({ ...chemModel, items: chemModel.items.map((i) => i.id === selChem.id ? { ...i, y2: Number(e.target.value) || 0 } : i) }))} /></label>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        const nextItems = chemModel.items.map((it) => (it.id === selChem.id ? { ...it, x1: it.x2 ?? it.x1 + 60, y1: it.y2 ?? it.y1, x2: it.x1, y2: it.y1 } : it));
+                        onCommitCode(serializeChemistry({ ...chemModel, items: nextItems }));
+                      }}
+                    >
+                      <ArrowLeftRight size={12} /> 反转首尾方向
+                    </button>
+                  </>
+                ) : cShape === 'box' ? (
+                  <div className="sde-coord-grid">
+                    <label className="sde-field"><span>CX</span><input type="number" className="input mono" value={selChem.x1} onChange={(e) => onCommitCode(serializeChemistry({ ...chemModel, items: chemModel.items.map((i) => i.id === selChem.id ? { ...i, x1: Number(e.target.value) || 0 } : i) }))} /></label>
+                    <label className="sde-field"><span>CY</span><input type="number" className="input mono" value={selChem.y1} onChange={(e) => onCommitCode(serializeChemistry({ ...chemModel, items: chemModel.items.map((i) => i.id === selChem.id ? { ...i, y1: Number(e.target.value) || 0 } : i) }))} /></label>
+                    <label className="sde-field"><span>宽 W</span><input type="number" className="input mono" value={selChem.w ?? 56} onChange={(e) => onCommitCode(serializeChemistry({ ...chemModel, items: chemModel.items.map((i) => i.id === selChem.id ? { ...i, w: Math.max(16, Number(e.target.value) || 16) } : i) }))} /></label>
+                    <label className="sde-field"><span>高 H</span><input type="number" className="input mono" value={selChem.h ?? 70} onChange={(e) => onCommitCode(serializeChemistry({ ...chemModel, items: chemModel.items.map((i) => i.id === selChem.id ? { ...i, h: Math.max(16, Number(e.target.value) || 16) } : i) }))} /></label>
+                  </div>
+                ) : cShape === 'polyline' && selChem.points ? (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        const last = selChem.points![selChem.points!.length - 1];
+                        const nextItems = chemModel.items.map((i) => i.id === selChem.id ? { ...i, points: [...(i.points || []), [last[0] + 40, last[1]] as [number, number]] } : i);
+                        onCommitCode(serializeChemistry({ ...chemModel, items: nextItems }));
+                      }}
+                    >
+                      + 追加导管拐点
+                    </button>
+                    {selChem.points.length > 2 && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => {
+                          const nextItems = chemModel.items.map((i) => i.id === selChem.id ? { ...i, points: i.points!.slice(0, -1) } : i);
+                          onCommitCode(serializeChemistry({ ...chemModel, items: nextItems }));
+                        }}
+                      >
+                        删除末点
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="sde-coord-grid">
+                    <label className="sde-field"><span>X</span><input type="number" className="input mono" value={selChem.x1} onChange={(e) => onCommitCode(serializeChemistry({ ...chemModel, items: chemModel.items.map((i) => i.id === selChem.id ? { ...i, x1: Number(e.target.value) || 0 } : i) }))} /></label>
+                    <label className="sde-field"><span>Y</span><input type="number" className="input mono" value={selChem.y1} onChange={(e) => onCommitCode(serializeChemistry({ ...chemModel, items: chemModel.items.map((i) => i.id === selChem.id ? { ...i, y1: Number(e.target.value) || 0 } : i) }))} /></label>
+                  </div>
+                )}
+
+                {hasLiquidSupport && (
+                  <div className="sde-flags-box">
+                    <label className="sde-field">
+                      <span>液位高度：{Math.round(curLiquid)}%</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={90}
+                        value={curLiquid}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          setPrefixFlag('liquid', v > 0 ? String(v) : null);
+                        }}
+                      />
+                    </label>
+                    <span style={{ fontSize: 11.5, color: 'var(--text-faint)' }}>试剂液/气体配色</span>
+                    <div className="sde-color-row">
+                      {CHEM_COLOR_SWATCHES.map((sw) => (
+                        <button
+                          key={sw.key}
+                          type="button"
+                          className={`sde-color-dot ${curColorVal === sw.key ? 'active' : ''}`}
+                          style={{ background: sw.fill, borderColor: sw.stroke }}
+                          title={sw.label}
+                          onClick={() => setPrefixFlag('color', sw.key)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {hasTiltSupport && (
+                  <label className="sde-field">
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>倾斜角度：{Math.round(curTilt)}°</span>
+                      {curTilt !== 0 && (
+                        <button type="button" className="sde-chip" onClick={() => setPrefixFlag('tilt', null)}>归零</button>
+                      )}
+                    </div>
+                    <input
+                      type="range"
+                      min={-80}
+                      max={80}
+                      value={curTilt}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        setPrefixFlag('tilt', v === 0 ? null : String(v));
+                      }}
+                    />
+                  </label>
+                )}
+
+                {selChem.kind === 'thermometer' && (
+                  <label className="sde-field">
+                    <span>液柱刻度：{Math.round(curTemp)}%</span>
+                    <input
+                      type="range"
+                      min={10}
+                      max={95}
+                      value={curTemp}
+                      onChange={(e) => setPrefixFlag('temp', e.target.value)}
+                    />
+                  </label>
+                )}
+
+                {cMeta.supportedFlags.length > 0 && (
+                  <div className="sde-flags-box">
+                    <span style={{ fontSize: 11.5, color: 'var(--text-faint)' }}>实验装置状态</span>
+                    {cMeta.supportedFlags.map((fl) => (
+                      <label key={fl} className="sde-flag-chk">
+                        <input
+                          type="checkbox"
+                          checked={hasChemFlag(selChem.flags, fl)}
+                          onChange={(e) => {
+                            let nextFlags = e.target.checked
+                              ? [...selChem.flags.filter((x) => x.toLowerCase() !== fl), fl]
+                              : selChem.flags.filter((x) => x.toLowerCase() !== fl);
+                            if (e.target.checked && fl === 'sep') nextFlags = nextFlags.filter((x) => x !== 'filter');
+                            if (e.target.checked && fl === 'filter') nextFlags = nextFlags.filter((x) => x !== 'sep');
+                            if (e.target.checked && fl === 'flame') nextFlags = nextFlags.filter((x) => x !== 'noflame');
+                            if (e.target.checked && fl === 'noflame') nextFlags = nextFlags.filter((x) => x !== 'flame');
+                            const nextItems = chemModel.items.map((i) => (i.id === selChem.id ? { ...i, flags: nextFlags } : i));
+                            onCommitCode(serializeChemistry({ ...chemModel, items: nextItems }));
+                          }}
+                        />
+                        <span>{CHEM_FLAG_LABELS[fl] || fl}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
           {selGeo && geoModel && (
             <div className="sde-insp-body">
               <div className="sde-insp-head">
@@ -2119,6 +2820,17 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                     onClick={() => setSelectedIds([it.id])}
                   >
                     <span>{it.cmd}</span>
+                    <span className="mono" style={{ color: 'var(--text-faint)' }}>{it.label || `(${fmtNum(it.x1)},${fmtNum(it.y1)})`}</span>
+                  </button>
+                ))}
+                {isChem && chemModel?.items.map((it) => (
+                  <button
+                    key={it.id}
+                    type="button"
+                    className={`sde-outline-item ${selectedIds.includes(it.id) ? 'active' : ''}`}
+                    onClick={() => setSelectedIds([it.id])}
+                  >
+                    <span>{it.kind}</span>
                     <span className="mono" style={{ color: 'var(--text-faint)' }}>{it.label || `(${fmtNum(it.x1)},${fmtNum(it.y1)})`}</span>
                   </button>
                 ))}

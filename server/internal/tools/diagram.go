@@ -58,11 +58,11 @@ func (t *DiagramTool) ParametersSchema() map[string]any {
 			"engine": map[string]any{
 				"type": "string",
 				"enum": []string{
-					"sfg", "block", "mechanics", "circuit", "geometry",
+					"sfg", "block", "mechanics", "circuit", "chemistry", "geometry",
 					"plot3d", "vectorfield", "d2",
 					"mermaid", "mathplot", "wavedrom", "vega-lite",
 				},
-				"description": "即时绘图引擎：sfg(控制信号流图), block(控制方框图), mechanics(力学/机电混合图), circuit(自由电路/二端网络/RLC/运放原理图), geometry(几何作图/向量), plot3d(3D曲面), vectorfield(电磁/速度向量场), d2(架构/流程图), mermaid(流程图/时序/状态机), mathplot(2D交互函数图像), wavedrom(数字时序), vega-lite(统计图表)",
+				"description": "即时绘图引擎：d2(方框图/架构), mermaid(流程图/时序/状态机), mathplot(2D交互函数图像), plot3d(3D函数图像), geometry(欧氏几何作图), vega-lite(统计图表), mechanics(电学-力学混合图，兼容别名 circuit), vectorfield(电磁向量场), wavedrom(数字逻辑时序), chemistry(化学实验装置图，支持烧杯/烧瓶/量筒/试管/滴定管/漏斗/冷凝管/酒精灯/铁架台/导气管/化学方程式等), block(控制学方框图), sfg(信号流图)",
 			},
 			"code": map[string]any{
 				"type":        "string",
@@ -210,7 +210,7 @@ func (t *DiagramTool) Execute(ctx context.Context, caller string, raw json.RawMe
 	var clientRendered bool
 
 	switch engine {
-	case "sfg", "block", "mechanics", "circuit", "geometry", "plot3d", "vectorfield", "mathplot_py":
+	case "sfg", "block", "mechanics", "circuit", "chemistry", "geometry", "plot3d", "vectorfield", "mathplot_py":
 		svg, err = RenderEngineeringSVG(engine, code, p.Theme)
 	case "d2":
 		cleanedD2, ttl, capTxt := stripMetaAndExtractTitleCaption(code, p.Title, p.Caption)
@@ -241,7 +241,7 @@ func (t *DiagramTool) Execute(ctx context.Context, caller string, raw json.RawMe
 			}
 		}
 	default:
-		return nil, fmt.Errorf("不支持或已移除的外部编译引擎: %s（请改用 sfg / block / mechanics / circuit / geometry / plot3d / vectorfield / mathplot / d2 / mermaid / wavedrom）", engine)
+		return nil, fmt.Errorf("不支持或已移除的外部编译引擎: %s（请改用 sfg / block / mechanics / chemistry / geometry / plot3d / vectorfield / mathplot / d2 / mermaid / wavedrom / vega-lite）", engine)
 	}
 
 	if err != nil {

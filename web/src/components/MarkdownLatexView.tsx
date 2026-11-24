@@ -28,6 +28,7 @@ const INSTANT_VECTOR_LANGS = new Set([
   'block',
   'mechanics',
   'circuit',
+  'chemistry',
   'geometry',
   'plot3d',
   'vectorfield',
@@ -40,6 +41,7 @@ const CLIENT_DIAGRAM_LANGS = new Set([
   'block',
   'mechanics',
   'circuit',
+  'chemistry',
   'geometry',
   'plot3d',
   'vectorfield',
@@ -56,6 +58,7 @@ const DARK_NATIVE_LANGS = new Set([
   'block',
   'mechanics',
   'circuit',
+  'chemistry',
   'geometry',
   'plot3d',
   'vectorfield',
@@ -299,7 +302,11 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
 
   // #4 Directly embed the pure diagram graphic with no border box or "图形引擎:" header banner
   return (
-    <figure className={`diagram-inline ${lang === 'mathplot' ? 'diagram-mathplot' : ''} ${DARK_NATIVE_LANGS.has(lang) ? 'dark-native' : ''}`}>
+    <figure
+      className={`diagram-inline ${lang === 'mathplot' ? 'diagram-mathplot' : ''} ${DARK_NATIVE_LANGS.has(lang) ? 'dark-native' : ''}`}
+      data-diagram-lang={lang}
+      data-diagram-code={code}
+    >
       {meta.title && <figcaption className="diagram-inline-title">{meta.title}</figcaption>}
       {err ? (
         <div style={{ padding: '8px 0', color: 'var(--danger)', fontSize: 12.5 }}>

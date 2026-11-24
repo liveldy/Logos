@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowLeftRight,
   Camera,
+  ChevronDown,
   ClipboardCheck,
   ClipboardPaste,
   Code2,
@@ -24,6 +27,32 @@ import { Book, DocSummary, Document, ToolExecutionRecord, ToolResult, ToolWorkbe
 import { MarkdownLatexView } from './MarkdownLatexView';
 import { QuizSourceMeta, QuizWorkbenchPanel } from './QuizWorkbenchPanel';
 import { ScientificDiagramEditor } from './ScientificDiagramEditor';
+import { convertBlockToSFG, convertSFGToBlock, simplifyControlDiagram } from '../utils/controlDiagram';
+
+const DIAGRAM_ENGINE_GROUPS: Array<Array<{ value: string; label: string }>> = [
+  [
+    { value: 'd2', label: 'D2Go · 方框图' },
+    { value: 'mermaid', label: 'Mermaid · 流程图' },
+  ],
+  [
+    { value: 'mathplot', label: 'MathPlot2D · 2D函数图像' },
+    { value: 'plot3d', label: 'MathPlot3D · 3D函数图像' },
+    { value: 'geometry', label: 'Geometry · 欧氏几何作图' },
+    { value: 'vega-lite', label: 'VegaLite · 统计图表' },
+  ],
+  [
+    { value: 'mechanics', label: 'Mechanics · 电学-力学图' },
+    { value: 'vectorfield', label: 'Vectorfield · 电磁向量场' },
+    { value: 'wavedrom', label: 'WaveDrom · 数字逻辑时序' },
+    { value: 'chemistry', label: 'Chemistry · 化学实验装置' },
+    { value: 'block', label: 'Block · 控制学方框图' },
+    { value: 'sfg', label: 'SFG · 信号流图' },
+  ],
+];
+
+const DIAGRAM_ENGINE_LABEL_MAP = new Map<string, string>(
+  DIAGRAM_ENGINE_GROUPS.flat().map((it) => [it.value, it.label]),
+);
 
 interface DiagramPreset {
   label: string;
@@ -202,8 +231,8 @@ circle (150,150) 42 : O
 angle B A C : \\theta`,
   },
   {
-    label: 'RLC 电路图 (Circuit)',
-    engine: 'circuit',
+    label: 'RLC 电路图 (Mechanics)',
+    engine: 'mechanics',
     code: `title: RLC 二阶串联谐振电路
 ac_source (60,120) : V_s
 wire (60,105) -> (60,60)
@@ -216,8 +245,8 @@ node (150,180)
 earth (150,180)`,
   },
   {
-    label: '模拟运放电路 (Circuit)',
-    engine: 'circuit',
+    label: '模拟运放电路 (Mechanics)',
+    engine: 'mechanics',
     code: `title: 反相比例放大器电路
 node (45,92) : V_in
 resistor (45,92) -> (135,92) : R_1
@@ -233,14 +262,40 @@ wire (221,105) -> (275,105)
 node (275,105) : V_out`,
   },
   {
-    label: '开源二端网络 (Circuit)',
-    engine: 'circuit',
+    label: '开源二端网络 (Mechanics)',
+    engine: 'mechanics',
     code: `title: 电阻支路参考方向网络
 terminal (60,70)
 rbox (64,70) -> (296,70) : R
 terminal (300,70)
 iarrow (220,100) -> (270,100) : i_R
 vbar (60,136) -> (300,136) : u_R`,
+  },
+  {
+    label: '制取氧气装置 (Chemistry)',
+    engine: 'chemistry',
+    code: `title: 实验室高锰酸钾制取氧气（排水法）
+stand (90,175) 84 210
+clamp (90,102) -> (145,108)
+test_tube (172,110) 24 92 : KMnO4 | tilt=-74,solid,stopper
+burner (198,186) 52 62 : 酒精灯 | flame
+tube (128,98), (108,92), (108,168), (262,168), (298,215)
+water_bath (318,212) 150 72 : 水槽 | liquid=72,color=clear
+gas_jar (318,162) 56 86 : O2 | invert,gas
+bubble (306,204)
+chem_eq (230,275) : 2KMnO4 ==[\\Delta]== K2MnO4 + MnO2 + O2↑`,
+  },
+  {
+    label: '酸碱中和滴定 (Chemistry)',
+    engine: 'chemistry',
+    code: `title: 酸碱中和滴定实验装置
+stand (92,176) 86 210
+clamp (92,112) -> (146,112)
+burette (146,126) 26 134 : NaOH标准液 | liquid=68,color=clear,drop
+flask (146,256) 68 86 : 酚酞+HCl | liquid=46,color=pink
+grad_cyl (246,244) 34 108 : 量筒 | liquid=55,color=blue
+beaker (316,258) 64 78 : 废液杯 | liquid=35,color=amber
+chem_eq (245,120) : HCl + NaOH -> NaCl + H2O`,
   },
   {
     label: '系统架构 (D2 Go)',
@@ -310,7 +365,7 @@ interface Props {
   activeTab: ToolWorkbenchTab;
   onTabChange: (t: ToolWorkbenchTab) => void;
   theme: 'dark' | 'light';
-  prefillTool?: { toolId: string; input: Record<string, any>; output?: ToolResult } | null;
+  prefillTool?: { toolId: string; input: Record<string, any>; output?: ToolResult; nonce?: number } | null;
   hasActiveDoc: boolean;
   activeDoc: Document | null;
   activeDocContent?: string;
@@ -414,7 +469,29 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   const [diagImgBusy, setDiagImgBusy] = useState(false);
   const [diagImgSummary, setDiagImgSummary] = useState('');
   const [diagDragOver, setDiagDragOver] = useState(false);
+  const [engineMenuOpen, setEngineMenuOpen] = useState(false);
+  const engineMenuRef = useRef<HTMLDivElement>(null);
+  const [diagCtrlNote, setDiagCtrlNote] = useState('');
   const diagPreviewRef = useRef<HTMLDivElement>(null);
+  const diagPreviewCardRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!engineMenuOpen) return;
+    const onDocDown = (ev: MouseEvent) => {
+      if (engineMenuRef.current && !engineMenuRef.current.contains(ev.target as Node)) {
+        setEngineMenuOpen(false);
+      }
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setEngineMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDocDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [engineMenuOpen]);
 
   // 4. Quiz state
   const [quizImportMd, setQuizImportMd] = useState<string | undefined>(undefined);
@@ -445,16 +522,44 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
       if (output) setSearchRes(output);
     } else if (toolId === 'diagram_render' || toolId === 'image_to_diagram') {
       onTabChange('diagram_render');
-      const resEngine = output?.data?.engine || input.engine;
+      setDiagErr('');
+      setDiagCtrlNote('');
+      const rawEng = output?.data?.engine || input.engine;
+      const resEngine = rawEng === 'circuit' ? 'mechanics' : rawEng;
       const resCode = output?.data?.code || input.code;
-      if (resEngine) setDiagEngine(resEngine);
-      if (resCode) setDiagCode(resCode);
+      if (resCode !== undefined && resCode !== '') {
+        setDiagCode(resCode, resEngine || undefined);
+      } else if (resEngine) {
+        setDiagEngine(resEngine);
+      }
       if (input.title) setDiagTitle(input.title);
+      if (input.mode === 'visual' || input.mode === 'code') {
+        setDiagMode(input.mode);
+      }
       if (toolId === 'image_to_diagram') {
         setDiagMode('from_image');
-        if (input.target_engine) setDiagImgTarget(input.target_engine);
+        if (input.target_engine) {
+          setDiagImgTarget(input.target_engine === 'circuit' ? 'mechanics' : input.target_engine);
+        }
         if (input.hints) setDiagImgHints(input.hints);
         if (output?.summary) setDiagImgSummary(output.summary);
+        if (input.image_src) {
+          const srcUrl = String(input.image_src);
+          fetch(srcUrl)
+            .then((r) => {
+              if (!r.ok) throw new Error('无法读取该图像资源');
+              return r.blob();
+            })
+            .then((blob) => {
+              const ext = (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+              const fname = srcUrl.startsWith('data:') ? `preview_diagram.${ext}` : (srcUrl.split('/').pop()?.split('?')[0] || `preview_diagram.${ext}`);
+              const f = new File([blob], fname, { type: blob.type || 'image/png' });
+              void handleDiagClipboardImageFile(f);
+            })
+            .catch((err: any) => {
+              setDiagErr(err?.message || '自动导入预览图片失败，请手动上传或截图粘贴');
+            });
+        }
       }
     } else if (toolId === 'quiz_engine') {
       onTabChange('quiz');
@@ -1222,14 +1327,14 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                       onChange={(e) => setDiagImgTarget(e.target.value)}
                     >
                       <option value="auto">自动识别图形类型</option>
-                      <option value="sfg">指定：控制信号流图 (SFG)</option>
-                      <option value="block">指定：控制方框图 (Block)</option>
-                      <option value="circuit">指定：电路原理图 (Circuit)</option>
-                      <option value="mechanics">指定：力学/机电图 (Mechanics)</option>
-                      <option value="geometry">指定：几何作图 (Geometry)</option>
-                      <option value="mathplot">指定：2D 函数图像 (MathPlot)</option>
-                      <option value="mermaid">指定：流程图 (Mermaid)</option>
-                      <option value="d2">指定：架构图 (D2)</option>
+                      <option value="d2">指定：D2Go · 方框图</option>
+                      <option value="mermaid">指定：Mermaid · 流程图</option>
+                      <option value="mathplot">指定：MathPlot2D · 2D函数图像</option>
+                      <option value="geometry">指定：Geometry · 欧氏几何作图</option>
+                      <option value="mechanics">指定：Mechanics · 电学-力学图</option>
+                      <option value="chemistry">指定：Chemistry · 化学实验装置</option>
+                      <option value="block">指定：Block · 控制学方框图</option>
+                      <option value="sfg">指定：SFG · 信号流图</option>
                     </select>
                     <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: 'var(--text-muted)', cursor: 'pointer' }}>
                       <input
@@ -1290,35 +1395,51 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
               )}
 
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                <select
-                  className="select"
-                  style={{ width: 250 }}
-                  value={diagEngine}
-                  onChange={(e) => {
-                    const nextEng = e.target.value;
-                    setDiagErr('');
-                    const firstPreset = DIAGRAM_PRESETS.find((p) => p.engine === nextEng);
-                    if (firstPreset && diagMode === 'visual') {
-                      setDiagCode(firstPreset.code, nextEng);
-                      setDiagTitle(firstPreset.label);
-                    } else {
-                      setDiagEngine(nextEng);
-                    }
-                  }}
-                >
-                  <option value="sfg">控制信号流图 (SFG 梅森公式)</option>
-                  <option value="block">控制工程方框图 (Block)</option>
-                  <option value="mechanics">力学结构 / 机电混合图 (Mechanics)</option>
-                  <option value="circuit">电子电路原理图 (Circuit)</option>
-                  <option value="geometry">欧氏几何作图 / 向量 (Geometry)</option>
-                  <option value="plot3d">3D 数学曲面 (即时矢量)</option>
-                  <option value="vectorfield">电磁/速度向量场 (即时矢量)</option>
-                  <option value="mathplot">MathPlot (2D 交互函数图像)</option>
-                  <option value="d2">D2 (方框图/系统架构)</option>
-                  <option value="mermaid">Mermaid (流程图/时序/状态机)</option>
-                  <option value="wavedrom">WaveDrom (数字逻辑与总线时序)</option>
-                  <option value="vega-lite">Vega-Lite (科学统计图表)</option>
-                </select>
+                <div className="diag-engine-dropdown" ref={engineMenuRef}>
+                  <button
+                    type="button"
+                    className="select diag-engine-trigger"
+                    aria-haspopup="listbox"
+                    aria-expanded={engineMenuOpen}
+                    onClick={() => setEngineMenuOpen((v) => !v)}
+                  >
+                    <span>{DIAGRAM_ENGINE_LABEL_MAP.get(diagEngine) || diagEngine}</span>
+                    <ChevronDown size={14} style={{ flexShrink: 0, color: 'var(--text-muted)' }} />
+                  </button>
+                  {engineMenuOpen && (
+                    <div className="doc-ctx-menu diag-engine-menu" role="listbox">
+                      {DIAGRAM_ENGINE_GROUPS.map((grp, gIdx) => (
+                        <React.Fragment key={gIdx}>
+                          {gIdx > 0 && <div className="doc-ctx-sep" />}
+                          {grp.map((opt) => (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              role="option"
+                              aria-selected={diagEngine === opt.value}
+                              className={`doc-ctx-item ${diagEngine === opt.value ? 'active' : ''}`}
+                              onClick={() => {
+                                const nextEng = opt.value;
+                                setEngineMenuOpen(false);
+                                setDiagErr('');
+                                setDiagCtrlNote('');
+                                const firstPreset = DIAGRAM_PRESETS.find((p) => p.engine === nextEng);
+                                if (firstPreset && (diagMode === 'visual' || nextEng !== diagEngine)) {
+                                  setDiagCode(firstPreset.code, nextEng);
+                                  setDiagTitle(firstPreset.label);
+                                } else {
+                                  setDiagEngine(nextEng);
+                                }
+                              }}
+                            >
+                              <span className="doc-ctx-item-left">{opt.label}</span>
+                            </button>
+                          ))}
+                        </React.Fragment>
+                      ))}
+                    </div>
+                  )}
+                </div>
                 <input
                   className="input"
                   style={{ flex: 1, minWidth: 160 }}
@@ -1326,7 +1447,54 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                   onChange={(e) => setDiagTitle(e.target.value)}
                   placeholder="图像标题"
                 />
+                {(diagEngine === 'block' || diagEngine === 'sfg') && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        setDiagErr('');
+                        if (diagEngine === 'block') {
+                          const r = convertBlockToSFG(diagCode);
+                          setDiagCode(r.code, 'sfg');
+                          setDiagCtrlNote(`已从控制方框图转换为等效信号流图 (${r.model.nodes.length} 节点 / ${r.model.edges.length} 支路)`);
+                        } else {
+                          const r = convertSFGToBlock(diagCode);
+                          setDiagCode(r.code, 'block');
+                          setDiagCtrlNote(`已从信号流图转换为正交控制方框图 (${r.model.nodes.length} 元素)`);
+                        }
+                      }}
+                    >
+                      <ArrowLeftRight size={13} /> {diagEngine === 'block' ? '转为信号流图' : '转为方框图'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        setDiagErr('');
+                        const sr = simplifyControlDiagram(diagEngine as 'block' | 'sfg', diagCode);
+                        setDiagCode(sr.simplifiedCode, diagEngine);
+                        setDiagCtrlNote(`梅森公式化简：T(s) = ${sr.transferFunction}（Δ = ${sr.delta}，${sr.forwardPaths.length} 条前向通路，${sr.loops.length} 个回路）`);
+                      }}
+                    >
+                      <Sparkles size={13} /> 化简·梅森求解
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => diagPreviewCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })}
+                  title="滚动到底部查看实时预览"
+                >
+                  <ArrowDown size={13} /> 即时预览
+                </button>
               </div>
+              {diagCtrlNote && (
+                <div style={{ fontSize: 12.5, color: 'var(--accent)', padding: '4px 8px', borderRadius: 6, background: 'var(--accent-dim)' }}>
+                  {diagCtrlNote}
+                </div>
+              )}
 
               <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                 {DIAGRAM_PRESETS.map((p) => (
@@ -1336,6 +1504,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                     style={{ padding: '3px 8px', fontSize: 11.5 }}
                     onClick={() => {
                       setDiagErr('');
+                      setDiagCtrlNote('');
                       setDiagCode(p.code, p.engine);
                       setDiagTitle(p.label);
                     }}
@@ -1351,6 +1520,11 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                   code={diagCode}
                   theme={theme}
                   onChangeCode={(nextCode) => setDiagCode(nextCode)}
+                  onSwitchEngineCode={(nextEng, nextCode, nextTitle) => {
+                    setDiagErr('');
+                    setDiagCode(nextCode, nextEng);
+                    if (nextTitle) setDiagTitle(nextTitle);
+                  }}
                   canUndo={canUndoDiag}
                   canRedo={canRedoDiag}
                   onUndo={undoDiag}
@@ -1370,7 +1544,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
               {diagErr && <div style={{ color: 'var(--danger)', fontSize: 13 }}>{diagErr}</div>}
             </div>
 
-            <div className="diagram-card" style={{ margin: 0 }}>
+            <div ref={diagPreviewCardRef} className="diagram-card" style={{ margin: 0 }}>
               <div className="diagram-card-head" style={{ flexWrap: 'wrap', gap: 6 }}>
                 <span>即时预览 · {diagEngine.toUpperCase()}</span>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>

@@ -20,6 +20,8 @@ func RenderEngineeringSVG(engine, code, theme string) (string, error) {
 		return renderControlBlockSVG(code, theme)
 	case "mechanics", "circuit":
 		return renderMechanicsSVG(code, theme)
+	case "chemistry":
+		return renderChemistrySVG(code, theme)
 	case "geometry":
 		return renderGeometrySVG(code, theme)
 	case "plot3d", "vectorfield", "mathplot_py":
@@ -1127,7 +1129,11 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 		case "node":
 			if cx, cy, ok := parsePair(rest); ok {
 				expandBounds(cx, cy)
-				elems = append(elems, fmt.Sprintf(`<circle cx="%.1f" cy="%.1f" r="3.6" fill="%s"/>`, cx, cy, pal.accent))
+				halo := ""
+				if pal.bg == "#0b1e29" {
+					halo = fmt.Sprintf(` stroke="%s" stroke-width="0.9"`, pal.ink)
+				}
+				elems = append(elems, fmt.Sprintf(`<circle cx="%.1f" cy="%.1f" r="3.8" fill="#000000"%s/>`, cx, cy, halo))
 				if label != "" {
 					elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" fill="%s" font-size="13.5" font-style="italic">%s</text>`, cx+8, cy-6, pal.ink, formatMathSVG(label)))
 				}
