@@ -1,6 +1,7 @@
 // Bidirectional parsers, serializers, element catalogs, and layout helpers
 // for Logos interactive Visual Scientific Diagram Editor.
 
+import { DiagramReplaceSource } from '../types';
 import {
   BlockDocModel,
   ChemDocModel,
@@ -30,7 +31,7 @@ export const MECH_CIRCUIT_CATALOG: DiagramElementMeta[] = [
   { cmd: 'wire', label: '导线 Wire', category: 'common', shapeKind: 'two_point', supportedFlags: ['dashed', 'thick'] },
   { cmd: 'polyline', label: '折线 Polyline', category: 'common', shapeKind: 'polyline', supportedFlags: ['dashed', 'arrow'] },
   { cmd: 'node', label: '连接节点 Node', category: 'common', shapeKind: 'point', supportedFlags: [] },
-  { cmd: 'terminal', label: '空心端钮 Terminal', category: 'common', shapeKind: 'point', defaultLabel: 'a', supportedFlags: ['left', 'right', 'bottom'] },
+  { cmd: 'terminal', label: '空心端钮 Terminal', category: 'common', shapeKind: 'point', defaultLabel: 'a', supportedFlags: [] },
   { cmd: 'earth', label: '接地 Earth', category: 'common', shapeKind: 'point', supportedFlags: [] },
   { cmd: 'label', label: '文字标注 Label', category: 'common', shapeKind: 'point', defaultLabel: 'Text', supportedFlags: [] },
 
@@ -74,10 +75,14 @@ export const FLAG_LABELS: Record<string, string> = {
   current: '受控电流源 (current)',
   arrow: '末端箭头 (arrow)',
   fill: '内部填充 (fill)',
-  top: '文字置顶 (top)',
-  bottom: '文字置底 (bottom)',
-  left: '左侧放置 (left)',
-  right: '右侧放置 (right)',
+  top: '正上方 (top)',
+  tr: '右上 (tr)',
+  right: '正右方 (right)',
+  br: '右下 (br)',
+  bottom: '正下方 (bottom)',
+  bl: '左下 (bl)',
+  left: '正左方 (left)',
+  tl: '左上 (tl)',
   down: '朝下 (down)',
 };
 
@@ -928,4 +933,385 @@ export function createChemItem(cmd: ChemItemKind, x: number, y: number, x2?: num
     label: meta.defaultLabel || '',
     flags,
   };
+}
+
+// ---------- v1.2.2 Mechanics / Circuit Intelligence & Doc Replacement ----------
+
+export const TERMINAL_DIR_OPTIONS: Array<{ value: string; label: string; glyph: string }> = [
+  { value: 'tl', label: '左上', glyph: '↖' },
+  { value: 'top', label: '正上', glyph: '↑' },
+  { value: 'tr', label: '右上', glyph: '↗' },
+  { value: 'left', label: '正左', glyph: '←' },
+  { value: 'right', label: '正右', glyph: '→' },
+  { value: 'bl', label: '左下', glyph: '↙' },
+  { value: 'bottom', label: '正下', glyph: '↓' },
+  { value: 'br', label: '右下', glyph: '↘' },
+];
+
+export const LEADED_BODY_CMDS = new Set([
+  'resistor',
+  'rbox',
+  'spring',
+  'inductor',
+  'capacitor',
+  'diode',
+  'switch',
+  'damper',
+]);
+
+// Commands that skip automatic numbering because they are wiring/structural rather than numbered components.
+const NON_NUMBERED_MECH_CMDS = new Set([
+  'wire',
+  'polyline',
+  'node',
+  'terminal',
+  'earth',
+  'ceiling',
+  'ground',
+  'label',
+  'polarity',
+  'rect',
+]);
+
+function normalizeNumberBase(cmd: string, defaultLabel: string): string {
+  const c = cmd.toLowerCase();
+  if (c === 'resistor' || c === 'rbox') return 'R';
+  if (c === 'inductor') return 'L';
+  if (c === 'capacitor') return 'C';
+  if (c === 'diode') return 'D';
+  if (c === 'switch') return 'S';
+  if (c === 'voltage') return 'U';
+  if (c === 'ac_source') return 'V';
+  if (c === 'current') return 'I';
+  if (c === 'spring') return 'k';
+  if (c === 'damper') return 'c';
+  if (c === 'mass') return 'm';
+  if (c === 'arrow') return 'F';
+  if (c === 'iarrow') return 'i';
+  if (c === 'vbar') return 'u';
+  if (c === 'disp') return 'x';
+  if (c === 'circle') return 'J';
+  if (c === 'network') return 'N';
+  if (c === 'meter') return 'V';
+  return (defaultLabel || c[0]?.toUpperCase() || 'X').replace(/_.*$/, '');
+}
+
+/**
+ * When auto-numbering is enabled, sequentially suffixes repeatable component labels
+ * when an item of the same base type already exists on the canvas (e.g. R -> R_1, R_2).
+ */
+export function applySmartAutoNumbering(
+  item: MechCircuitItem,
+  existing: MechCircuitItem[],
+): { item: MechCircuitItem; updatedExisting?: MechCircuitItem[] } {
+  const cmd = item.cmd.toLowerCase();
+  if (NON_NUMBERED_MECH_CMDS.has(cmd) || !item.label.trim()) {
+    return { item };
+  }
+  const base = normalizeNumberBase(cmd, item.label.trim());
+  const matchesGroup = (it: MechCircuitItem): boolean => {
+    const ic = it.cmd.toLowerCase();
+    if (cmd === 'resistor' || cmd === 'rbox') return ic === 'resistor' || ic === 'rbox';
+    return ic === cmd;
+  };
+  const sameKind = existing.filter(matchesGroup);
+  if (sameKind.length === 0) {
+    return { item };
+  }
+
+  // Upgrade an un-numbered single existing label like "R" -> "R_1" (or "U_s" -> "U_{s1}") on second placement
+  const bareIdxPat = new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:_\\{?([A-Za-z]*)(\\d+)\\}?)?$`);
+  let updatedExisting: MechCircuitItem[] | undefined;
+  const usedNums = new Set<number>();
+
+  const nextExisting = existing.map((it) => {
+    if (!matchesGroup(it)) return it;
+    const lbl = it.label.trim();
+    const numMatch = /(?:_\{?[A-Za-z]*(\d+)\}?|(\d+))$/.exec(lbl);
+    if (numMatch) {
+      usedNums.add(Number(numMatch[1] || numMatch[2]));
+      return it;
+    }
+    if (sameKind.length === 1 && (lbl === item.label.trim() || lbl === base || bareIdxPat.test(lbl))) {
+      usedNums.add(1);
+      updatedExisting = existing; // flag modified below
+      return { ...it, label: lbl.includes('_') ? `${lbl}1` : `${lbl}_1` };
+    }
+    return it;
+  });
+
+  let nextNum = 1;
+  while (usedNums.has(nextNum) || (updatedExisting && nextNum === 1)) {
+    nextNum += 1;
+  }
+  if (!updatedExisting && usedNums.size === 0) {
+    nextNum = sameKind.length + 1;
+  }
+
+  const rawLbl = item.label.trim();
+  const nextLabel = rawLbl.includes('_') ? `${rawLbl}${nextNum}` : `${base}_${nextNum}`;
+  return {
+    item: { ...item, label: nextLabel },
+    updatedExisting: updatedExisting ? nextExisting : undefined,
+  };
+}
+
+/**
+ * Finds the nearest geometric crossing / T-junction between distinct wire/lead segments
+ * within `tolerance` world pixels of `(wx, wy)`.
+ */
+export function findMechSegmentIntersection(
+  model: MechCircuitDocModel,
+  wx: number,
+  wy: number,
+  tolerance = 28,
+): [number, number] | null {
+  interface Seg {
+    itemId: string;
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+  }
+  const segs: Seg[] = [];
+  for (const it of model.items) {
+    const sk = getMechShapeKind(it.cmd);
+    if (sk === 'two_point' && (it.x1 !== it.x2 || it.y1 !== it.y2)) {
+      segs.push({ itemId: it.id, x1: it.x1, y1: it.y1, x2: it.x2, y2: it.y2 });
+    } else if (sk === 'polyline' && it.points && it.points.length >= 2) {
+      for (let i = 0; i < it.points.length - 1; i++) {
+        const a = it.points[i];
+        const b = it.points[i + 1];
+        if (a[0] !== b[0] || a[1] !== b[1]) {
+          segs.push({ itemId: it.id, x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
+        }
+      }
+    }
+  }
+
+  let bestDist = tolerance;
+  let bestPt: [number, number] | null = null;
+  const eps = 0.04;
+
+  for (let i = 0; i < segs.length; i++) {
+    const a = segs[i];
+    const dax = a.x2 - a.x1;
+    const day = a.y2 - a.y1;
+    for (let j = i + 1; j < segs.length; j++) {
+      const b = segs[j];
+      if (a.itemId === b.itemId) continue;
+      const dbx = b.x2 - b.x1;
+      const dby = b.y2 - b.y1;
+      const denom = dax * dby - day * dbx;
+      if (Math.abs(denom) < 1e-6) continue;
+      const t = ((b.x1 - a.x1) * dby - (b.y1 - a.y1) * dbx) / denom;
+      const u = ((b.x1 - a.x1) * day - (b.y1 - a.y1) * dax) / denom;
+      if (t >= -eps && t <= 1 + eps && u >= -eps && u <= 1 + eps) {
+        const tc = Math.max(0, Math.min(1, t));
+        const ix = Math.round(a.x1 + tc * dax);
+        const iy = Math.round(a.y1 + tc * day);
+        const d = Math.hypot(ix - wx, iy - wy);
+        if (d < bestDist) {
+          bestDist = d;
+          bestPt = [ix, iy];
+        }
+      }
+    }
+  }
+  return bestPt;
+}
+
+/**
+ * Compacts excess whitespace in a mechanics/circuit diagram while strictly preserving
+ * relative X/Y ordering, orthogonal/collinear alignments, and all connections.
+ */
+export function compactMechanicsLayout(model: MechCircuitDocModel): MechCircuitDocModel {
+  if (model.items.length === 0) return model;
+
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const it of model.items) {
+    const sk = getMechShapeKind(it.cmd);
+    if (sk === 'polyline' && it.points?.length) {
+      it.points.forEach(([px, py]) => {
+        xs.push(px);
+        ys.push(py);
+      });
+    } else if (sk === 'two_point') {
+      xs.push(it.x1, it.x2);
+      ys.push(it.y1, it.y2);
+    } else {
+      xs.push(it.x1);
+      ys.push(it.y1);
+    }
+  }
+
+  const buildCompactAxis = (
+    vals: number[],
+    axis: 'x' | 'y',
+    padStart: number,
+  ): ((v: number) => number) => {
+    const sorted = [...vals].sort((a, b) => a - b);
+    if (sorted.length === 0) return (v) => v;
+    const clusters: number[][] = [];
+    for (const v of sorted) {
+      const last = clusters[clusters.length - 1];
+      if (!last || v - last[last.length - 1] > 14) {
+        clusters.push([v]);
+      } else {
+        last.push(v);
+      }
+    }
+    const means = clusters.map((c) => c.reduce((s, v) => s + v, 0) / c.length);
+    const hasSpannedComponent = (lo: number, hi: number): boolean =>
+      model.items.some((it) => {
+        if (getMechShapeKind(it.cmd) !== 'two_point') return false;
+        const cmd = it.cmd.toLowerCase();
+        if (cmd === 'wire' || cmd === 'ceiling' || cmd === 'ground') return false;
+        const a = axis === 'x' ? Math.min(it.x1, it.x2) : Math.min(it.y1, it.y2);
+        const b = axis === 'x' ? Math.max(it.x1, it.x2) : Math.max(it.y1, it.y2);
+        return a <= lo + 16 && b >= hi - 16 && b - a > 16;
+      });
+
+    const mappedMeans: number[] = [padStart];
+    for (let i = 1; i < means.length; i++) {
+      const gap = means[i] - means[i - 1];
+      let targetGap: number;
+      if (gap <= 28) {
+        targetGap = Math.max(20, Math.round(gap / 5) * 5);
+      } else if (hasSpannedComponent(means[i - 1], means[i])) {
+        targetGap = axis === 'x' ? 90 : 80;
+      } else if (gap > 110) {
+        targetGap = axis === 'x' ? 90 : 80;
+      } else {
+        targetGap = Math.max(50, Math.round((gap * 0.8) / 10) * 10);
+      }
+      mappedMeans.push(mappedMeans[i - 1] + targetGap);
+    }
+
+    return (raw: number) => {
+      let bestIdx = 0;
+      let bestDiff = Infinity;
+      for (let i = 0; i < means.length; i++) {
+        const d = Math.abs(raw - means[i]);
+        if (d < bestDiff) {
+          bestDiff = d;
+          bestIdx = i;
+        }
+      }
+      return mappedMeans[bestIdx];
+    };
+  };
+
+  const mapX = buildCompactAxis(xs, 'x', 60);
+  const mapY = buildCompactAxis(ys, 'y', 55);
+
+  const nextItems = model.items.map((it) => {
+    const sk = getMechShapeKind(it.cmd);
+    if (sk === 'polyline' && it.points) {
+      const pts = it.points.map(([px, py]) => [mapX(px), mapY(py)] as [number, number]);
+      return {
+        ...it,
+        x1: pts[0]?.[0] ?? mapX(it.x1),
+        y1: pts[0]?.[1] ?? mapY(it.y1),
+        points: pts,
+      };
+    }
+    if (sk === 'two_point') {
+      return { ...it, x1: mapX(it.x1), y1: mapY(it.y1), x2: mapX(it.x2), y2: mapY(it.y2) };
+    }
+    return { ...it, x1: mapX(it.x1), y1: mapY(it.y1) };
+  });
+
+  return { ...model, items: nextItems };
+}
+
+const DIAGRAM_REPLACE_LANG_ALIAS: Record<string, string> = {
+  circuit: 'mechanics',
+};
+
+/**
+ * Replaces the matched diagram code fence or image link in `markdown` in-place
+ * with the updated diagram fence.
+ */
+export function replaceDiagramOrImageInMarkdown(
+  markdown: string,
+  src: DiagramReplaceSource,
+  nextEngine: string,
+  nextCode: string,
+): string | null {
+  const newFence = `\`\`\`${nextEngine}\n${nextCode.trim()}\n\`\`\``;
+  const eol = markdown.includes('\r\n') ? '\r\n' : '\n';
+  const normOut = newFence.replace(/\r?\n/g, eol);
+
+  if (src.kind === 'diagram') {
+    const diagLangs = new Set([
+      'sfg', 'block', 'mechanics', 'circuit', 'chemistry', 'geometry',
+      'plot3d', 'vectorfield', 'mathplot_py', 'd2', 'mermaid',
+      'mathplot', 'wavedrom', 'vega-lite',
+    ]);
+    const fenceRe = /```([\w-]+)?\r?\n([\s\S]*?)```/g;
+    const candidates: Array<{ start: number; end: number; lang: string; body: string; diagIdx: number }> = [];
+    let diagIdx = 0;
+    let m: RegExpExecArray | null;
+    while ((m = fenceRe.exec(markdown)) !== null) {
+      const lang = (m[1] || '').trim().toLowerCase();
+      if (diagLangs.has(lang)) {
+        candidates.push({
+          start: m.index,
+          end: m.index + m[0].length,
+          lang,
+          body: m[2].replace(/\r\n/g, '\n').trim(),
+          diagIdx,
+        });
+        diagIdx += 1;
+      }
+    }
+    if (candidates.length === 0) return null;
+
+    const targetLangNorm = DIAGRAM_REPLACE_LANG_ALIAS[src.origLang || ''] || (src.origLang || '');
+    const targetCodeNorm = (src.origCode || '').replace(/\r\n/g, '\n').trim();
+    const occ = src.occurrenceIndex ?? -1;
+
+    // 1. Prefer exact occurrence index if its language matches
+    let chosen = occ >= 0 && occ < candidates.length ? candidates[occ] : null;
+    if (chosen && targetLangNorm) {
+      const chosenNorm = DIAGRAM_REPLACE_LANG_ALIAS[chosen.lang] || chosen.lang;
+      if (chosenNorm !== targetLangNorm && chosen.body !== targetCodeNorm) {
+        chosen = null;
+      }
+    }
+    // 2. Fallback to exact body match
+    if (!chosen && targetCodeNorm) {
+      chosen = candidates.find((c) => c.body === targetCodeNorm) || null;
+    }
+    if (!chosen) return null;
+    return markdown.slice(0, chosen.start) + normOut + markdown.slice(chosen.end);
+  }
+
+  // Replacing a markdown/HTML image reference
+  const rawTarget = (src.origRawImageSrc || '').trim();
+  const imgOcc = src.imgOccurrenceIndex ?? -1;
+  const imgRe = /!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)|<img\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi;
+  const imgs: Array<{ start: number; end: number; url: string; idx: number }> = [];
+  let idx = 0;
+  let im: RegExpExecArray | null;
+  while ((im = imgRe.exec(markdown)) !== null) {
+    imgs.push({ start: im.index, end: im.index + im[0].length, url: (im[1] || im[2] || '').trim(), idx });
+    idx += 1;
+  }
+  if (imgs.length === 0) return null;
+
+  const baseOf = (u: string) => u.split('?')[0].split('/').pop() || '';
+  const targetBase = baseOf(rawTarget);
+  let chosenImg =
+    (imgOcc >= 0 && imgOcc < imgs.length && (rawTarget === '' || imgs[imgOcc].url === rawTarget || baseOf(imgs[imgOcc].url) === targetBase)
+      ? imgs[imgOcc]
+      : null) ||
+    imgs.find((x) => x.url === rawTarget) ||
+    (targetBase ? imgs.find((x) => baseOf(x.url) === targetBase) : undefined) ||
+    null;
+
+  if (!chosenImg) return null;
+  return markdown.slice(0, chosenImg.start) + normOut + markdown.slice(chosenImg.end);
 }

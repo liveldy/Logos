@@ -120,6 +120,15 @@ func formatChemSVGGo(raw string) string {
 	if s == "" {
 		return ""
 	}
+	hasChemArrows := strings.Contains(s, `\ce{`) || strings.Contains(s, `\xrightarrow`) || strings.Contains(s, `\xlongequal`) || strings.Contains(s, `\rightleftharpoons`) || strings.Contains(s, `<=>`) || strings.Contains(s, `->`)
+	if !hasChemArrows && (strings.Contains(s, "**") || strings.Contains(s, "`") || strings.Contains(s, `\frac`) || strings.Contains(s, `\sqrt`)) {
+		return formatMathSVG(s)
+	}
+	reDol := regexp.MustCompile(`\$([^$\n]+)\$|\\\((.+?)\\\)`)
+	s = reDol.ReplaceAllString(s, "$1$2")
+	reText := regexp.MustCompile(`\\(?:text|mathrm)\{([^{}]+)\}`)
+	s = reText.ReplaceAllString(s, "$1")
+	s = regexp.MustCompile(`\*\*([^*\n]+)\*\*`).ReplaceAllString(s, "$1")
 	reCe := regexp.MustCompile(`\\ce\{([^{}]+)\}`)
 	s = reCe.ReplaceAllString(s, "$1")
 	reXeq := regexp.MustCompile(`\\xlongequal\{\\Delta\}|==\s*\[?(?:\\Delta|Δ|加热)\]?\s*==`)
@@ -135,6 +144,15 @@ func formatChemSVGGo(raw string) string {
 		`\to`, "→",
 		"->", "→",
 		`\Delta`, "Δ",
+		`\alpha`, "α",
+		`\beta`, "β",
+		`\gamma`, "γ",
+		`\omega`, "ω",
+		`\cdot`, "·",
+		`\times`, "×",
+		`\,`, " ",
+		`\;`, " ",
+		`\ `, " ",
 	)
 	s = replacer.Replace(s)
 
@@ -397,13 +415,13 @@ func renderChemistrySVG(code, theme string) (string, error) {
 	svg.WriteString(fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="%.0f %.0f %.0f %.0f" width="%.0f" height="%.0f" font-family="Times New Roman, Noto Serif SC, serif">`, minX, minY, vw, vh, vw, vh))
 	svg.WriteString(fmt.Sprintf(`<rect x="%.0f" y="%.0f" width="%.0f" height="%.0f" fill="%s" rx="8"/>`, minX, minY, vw, vh, pal.bg))
 	if title != "" {
-		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="15" font-weight="bold">%s</text>`, (minX+maxX)/2, minY+22, pal.ink, html.EscapeString(title)))
+		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="15" font-weight="bold">%s</text>`, (minX+maxX)/2, minY+22, pal.ink, formatMathSVG(title)))
 	}
 	for _, it := range items {
 		svg.WriteString(drawChemItemGo(it, pal))
 	}
 	if caption != "" {
-		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, (minX+maxX)/2, maxY-10, pal.muted, html.EscapeString(caption)))
+		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, (minX+maxX)/2, maxY-10, pal.muted, formatMathSVG(caption)))
 	}
 	svg.WriteString(`</svg>`)
 	return svg.String(), nil

@@ -712,14 +712,31 @@ export const ChatAssistantPane: React.FC<Props> = ({
           <div style={{ display: 'flex', gap: 6 }}>
             <button
               type="button"
-              className="btn btn-sm"
+              className="btn btn-sm icon-tip-btn"
+              data-tip="引用"
+              data-tip-pos="top"
+              data-tip-align="left"
+              aria-label="引用"
               onClick={() => setShowDocPicker((s) => !s)}
-              title="引用知识库文档"
             >
-              <AtSign size={13} /> 引用文档
+              <AtSign size={14} />
             </button>
-            <label className="btn btn-sm" style={{ cursor: 'pointer' }} title="添加待上传附件">
-              <FileUp size={13} /> 附件
+            <label
+              className="btn btn-sm icon-tip-btn"
+              style={{ cursor: 'pointer' }}
+              data-tip="附件"
+              data-tip-pos="top"
+              data-tip-align="left"
+              aria-label="附件"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  (e.currentTarget.querySelector('input[type="file"]') as HTMLInputElement | null)?.click();
+                }
+              }}
+            >
+              <FileUp size={14} />
               <input
                 type="file"
                 hidden

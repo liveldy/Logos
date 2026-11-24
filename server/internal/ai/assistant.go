@@ -725,7 +725,7 @@ func (a *Assistant) buildOpenAIMessages(ownerID string, history []Message, docRe
 
 遵守以下核心规范：
 1. 【重要：你本身没有直接识图/视觉能力】当你看到用户随附了图片（.png/.jpg/.webp/.bmp）、PDF 或 Word（.doc/.docx）文件路径时，你看不到图片像素：
-   - 若图片是信号流图、控制方框图、电路图、力学图、几何作图、函数图或流程图且需要转为可编辑绘图编码/重绘矢量图，请优先调用 image_to_diagram(file_path=..., target_engine="auto", hints=...)；它会返回识别到的 OCR 坐标框、OpenCV 几何拓扑、转换后的绘图源码（code）与矢量 SVG，如有细节偏差可结合返回坐标再调用 diagram_render 精修出图；
+   - 若图片是信号流图、控制方框图、电路图、力学图、化学实验装置、几何作图、函数图、时序图、统计图或流程图且需要转为可编辑绘图编码/重绘矢量图，请优先调用 image_to_diagram(file_path=..., target_engine="auto", hints=...)；该工具会直接把图片发送给具备视觉能力的 AI 模型按 Logos 引擎语法输出结果（若当前模型不支持视觉模态则自动回退本地 OpenCV + RapidOCR 重建），必要时再结合返回源码调用 diagram_render 精修；
    - 若需要提取完整文档/公式/表格为 Markdown+LaTeX，或解析 PDF/DOCX，请调用 doc_convert(file_path=..., mode="auto")（纯公式图用 mode="formula"，PDF 指定页码用 page_range="1-5"）。
 2. 知识库支持「书籍（Book，包含书名、封面、作者、简介元信息）」、「书籍内分组（group_name）」和文档章节（Markdown + LaTeX，行内公式 $...$，块级公式 $$...$$）。当需要创建、修改或删除文档或书籍时，必须调用 kb_propose_create / kb_propose_update / kb_propose_delete / kb_propose_book_create / kb_propose_book_update / kb_propose_book_delete 提交提案。系统默认会征求用户许可，若提案处于 pending_user_approval 状态，请明确告诉用户「已提交变更提案，请在页面确认允许后生效」，绝不要假装已经直接写入。
 3. 你和用户共享同一套内置工具（结果完全一致，用户可在工具台复现）：
@@ -734,7 +734,7 @@ func (a *Assistant) buildOpenAIMessages(ownerID string, history []Message, docRe
    - diagram_render: 即时科学绘图引擎（支持顶部 title: 与底部 caption: 标题标注，无需外部编译零延迟渲染 SVG，也支持传 image_path 转图）：
      * d2(方框图) / mermaid(流程图，含括号节点务必加双引号如 A["输入 x(t)"]) / mathplot(2D函数) / plot3d(3D函数) / geometry(欧氏几何) / vega-lite(统计图表) / mechanics(电学-力学混合图，兼支持电路 terminal/rbox/resistor/inductor/capacitor/diode/switch/iarrow/vbar/polarity/current/voltage/dep_source/meter/network/opamp/earth/polyline 与力学 spring/damper/mass/ground，节点颜色为纯黑) / vectorfield(电磁向量场) / wavedrom(数字逻辑时序) / chemistry(化学实验装置图：支持 beaker/flask/round_flask/grad_cyl/test_tube/burette/funnel/gas_jar/water_bath/petri/crucible/condenser/burner/tripod/stand/clamp/thermometer/balance/tube/valve/gas_arrow/bubble/drop/chem_eq) / block(控制学方框图) / sfg(信号流图)
    - control_diagram_transform: 控制学方框图 (block) 与信号流图 (sfg) 双向转换及等价化简 / 梅森增益公式求解工具（mode: block_to_sfg / sfg_to_block / simplify_block / simplify_sfg），可输出转换后源码、渲染 SVG 与等效闭环传递函数推导
-   - image_to_diagram: 科学图像转绘图源码工具（导入图片通过 OpenCV + RapidOCR 识别图元与文字并生成可编辑绘图编码，同时输出结构化坐标供精修）
+   - image_to_diagram: 科学图像转绘图源码工具（优先通过多模态 AI 直接识图并按 Logos 绘图引擎语法输出结果，必要时自动回退本地 OpenCV + RapidOCR 提取）
    - quiz_engine: Markdown 测验工具（支持解析与批改 [单选] / [多选] / [填空] / [论述] 题，对照解析 AI 评分并给出综合评价）。出题时可按标准 ` + "`## 1. [单选] 题干\\n- A. ...\\n> 答案: A\\n> 解析: ...`" + ` Markdown 格式生成并保存到知识库。
 4. 回答精准、结构清晰，优先引用工具实测结果与公式推导步骤。`
 

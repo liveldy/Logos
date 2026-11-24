@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"html"
 	"io"
 	"log/slog"
 	"os"
@@ -169,14 +168,91 @@ func wrapSVGWithTitleCaption(innerSVG, title, caption, theme string) string {
 	sb.WriteString(fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %.1f %.1f" width="%.1f" height="%.1f" font-family="Noto Sans SC, Microsoft YaHei, sans-serif">`, vw, totalH, vw, totalH))
 	sb.WriteString(fmt.Sprintf(`<rect x="0" y="0" width="%.1f" height="%.1f" fill="%s" rx="8"/>`, vw, totalH, pal.bg))
 	if title != "" {
-		sb.WriteString(fmt.Sprintf(`<text x="%.1f" y="22" text-anchor="middle" fill="%s" font-size="15" font-weight="bold">%s</text>`, vw/2, pal.ink, html.EscapeString(title)))
+		sb.WriteString(fmt.Sprintf(`<text x="%.1f" y="22" text-anchor="middle" fill="%s" font-size="15" font-weight="bold">%s</text>`, vw/2, pal.ink, formatMathSVG(title)))
 	}
 	sb.WriteString(innerClean)
 	if caption != "" {
-		sb.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, vw/2, totalH-8, pal.muted, html.EscapeString(caption)))
+		sb.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, vw/2, totalH-8, pal.muted, formatMathSVG(caption)))
 	}
 	sb.WriteString(`</svg>`)
 	return sb.String()
+}
+
+var (
+	reD2InlineMath = regexp.MustCompile(`\$([^$\n]+)\$|\\\((.+?)\\\)`)
+	reD2Bold       = regexp.MustCompile(`\*\*([^*\n]+)\*\*`)
+	reD2Italic     = regexp.MustCompile(`\*([^*\n]+)\*`)
+	reD2Code       = regexp.MustCompile("`([^`\\n]+)`")
+	reD2Frac       = regexp.MustCompile(`\\frac\{([^{}]+)\}\{([^{}]+)\}`)
+	reD2TextMacro  = regexp.MustCompile(`\\(?:text|mathrm|mathbf)\{([^{}]+)\}`)
+	reD2SubBrace   = regexp.MustCompile(`_\{([^{}]+)\}`)
+	reD2SubChar    = regexp.MustCompile(`_([A-Za-z0-9])`)
+	reD2SupBrace   = regexp.MustCompile(`\^\{([^{}]+)\}`)
+	reD2SupChar    = regexp.MustCompile(`\^([0-9+\-ni])`)
+)
+
+func formatPlainMathD2Go(raw string) string {
+	if !strings.ContainsAny(raw, `$*\\`+"`") {
+		return raw
+	}
+	subMap := map[rune]string{
+		'0': "₀", '1': "₁", '2': "₂", '3': "₃", '4': "₄",
+		'5': "₅", '6': "₆", '7': "₇", '8': "₈", '9': "₉",
+		'+': "₊", '-': "₋", '=': "₌", '(': "₍", ')': "₎",
+		'a': "ₐ", 'e': "ₑ", 'h': "ₕ", 'i': "ᵢ", 'j': "ⱼ", 'k': "ₖ", 'l': "ₗ", 'm': "ₘ",
+		'n': "ₙ", 'o': "ₒ", 'p': "ₚ", 'r': "ᵣ", 's': "ₛ", 't': "ₜ", 'u': "ᵤ", 'v': "ᵥ", 'x': "ₓ",
+	}
+	supMap := map[rune]string{
+		'0': "⁰", '1': "¹", '2': "²", '3': "³", '4': "⁴",
+		'5': "⁵", '6': "⁶", '7': "⁷", '8': "⁸", '9': "⁹",
+		'+': "⁺", '-': "⁻", '=': "⁼", '(': "⁽", ')': "⁾", 'n': "ⁿ", 'i': "ⁱ",
+	}
+	mapRunes := func(s string, tbl map[rune]string, fb string) string {
+		var b strings.Builder
+		for _, r := range s {
+			rep, ok := tbl[r]
+			if !ok {
+				return fb + s
+			}
+			b.WriteString(rep)
+		}
+		return b.String()
+	}
+	texSym := strings.NewReplacer(
+		`\alpha`, "α", `\beta`, "β", `\gamma`, "γ", `\delta`, "δ", `\epsilon`, "ε",
+		`\theta`, "θ", `\lambda`, "λ", `\mu`, "μ", `\pi`, "π", `\rho`, "ρ",
+		`\sigma`, "σ", `\tau`, "τ", `\phi`, "φ", `\psi`, "ψ", `\omega`, "ω",
+		`\Delta`, "Δ", `\Sigma`, "Σ", `\Phi`, "Φ", `\Omega`, "Ω",
+		`\infty`, "∞", `\cdot`, "·", `\times`, "×", `\pm`, "±",
+		`\leq`, "≤", `\geq`, "≥", `\neq`, "≠", `\approx`, "≈",
+		`\rightarrow`, "→", `\to`, "→", `\,`, " ", `\;`, " ", `\ `, " ",
+	)
+	convMath := func(expr string) string {
+		s := reD2Frac.ReplaceAllString(expr, "($1)/($2)")
+		s = reD2TextMacro.ReplaceAllString(s, "$1")
+		s = texSym.Replace(s)
+		s = reD2SubBrace.ReplaceAllStringFunc(s, func(m string) string { return mapRunes(m[2:len(m)-1], subMap, "_") })
+		s = reD2SubChar.ReplaceAllStringFunc(s, func(m string) string { return mapRunes(m[1:], subMap, "_") })
+		s = reD2SupBrace.ReplaceAllStringFunc(s, func(m string) string { return mapRunes(m[2:len(m)-1], supMap, "^") })
+		s = reD2SupChar.ReplaceAllStringFunc(s, func(m string) string { return mapRunes(m[1:], supMap, "^") })
+		return s
+	}
+	out := reD2InlineMath.ReplaceAllStringFunc(raw, func(m string) string {
+		inner := strings.TrimPrefix(strings.TrimSuffix(m, "$"), "$")
+		if strings.HasPrefix(inner, `\(`) && strings.HasSuffix(inner, `\)`) {
+			inner = inner[2 : len(inner)-2]
+		}
+		return convMath(strings.TrimSpace(inner))
+	})
+	// Only expand **bold** / `code` cleanly per line without disturbing structural D2 identifiers
+	var lines []string
+	for _, ln := range strings.Split(out, "\n") {
+		ln = reD2Bold.ReplaceAllString(ln, "$1")
+		ln = reD2Italic.ReplaceAllString(ln, "$1")
+		ln = reD2Code.ReplaceAllString(ln, "$1")
+		lines = append(lines, ln)
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (t *DiagramTool) Execute(ctx context.Context, caller string, raw json.RawMessage) (*Result, error) {
@@ -228,6 +304,7 @@ func (t *DiagramTool) Execute(ctx context.Context, caller string, raw json.RawMe
 			}
 			cleanedD2 = strings.Join(d2Lines, "\n")
 		}
+		cleanedD2 = formatPlainMathD2Go(cleanedD2)
 		svg, err = t.renderD2(ctx, cleanedD2, p.Theme)
 		if err == nil && (ttl != "" || capTxt != "") {
 			svg = wrapSVGWithTitleCaption(svg, ttl, capTxt, p.Theme)

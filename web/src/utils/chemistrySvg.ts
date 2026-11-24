@@ -133,9 +133,17 @@ export function hasChemFlag(flags: string[], name: string): boolean {
  * `->`, `<=>`, and implicit subscripts such as `H2O`, `KMnO4`, `Ca(OH)2`.
  */
 export function formatChemSVG(raw: string): string {
-  let s = raw.trim();
-  if (!s) return '';
-  s = s
+  const s0 = raw.trim();
+  if (!s0) return '';
+  // Route explicit Markdown (**bold**, `code`) or general LaTeX fractions/macros without chemical arrows through formatMathSVG
+  if (/(\*\*|`[^`\n]+`|\\frac|\\sqrt)/.test(s0) && !/(\\ce\{|\\xrightarrow|\\xlongequal|\\rightleftharpoons|<=>|->)/.test(s0)) {
+    return formatMathSVG(s0);
+  }
+  let s = s0
+    .replace(/\$([^$\n]+)\$/g, '$1')
+    .replace(/\\\((.+?)\\\)/g, '$1')
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '$1')
     .replace(/\\ce\{([^{}]+)\}/g, '$1')
     .replace(/\\xlongequal\{\\Delta\}|==\s*\[?(?:\\Delta|Δ|加热)\]?\s*==/g, ' =^(Δ) ')
     .replace(/\\xrightarrow\{([^{}]+)\}/g, ' →^($1) ')
@@ -143,7 +151,15 @@ export function formatChemSVG(raw: string): string {
     .replace(/\\downarrow/g, '↓')
     .replace(/\\rightleftharpoons|<=>/g, '⇌')
     .replace(/\\rightarrow|\\to|->/g, '→')
-    .replace(/\\Delta/g, 'Δ');
+    .replace(/\\Delta/g, 'Δ')
+    .replace(/\\alpha/g, 'α')
+    .replace(/\\beta/g, 'β')
+    .replace(/\\gamma/g, 'γ')
+    .replace(/\\omega/g, 'ω')
+    .replace(/\\cdot/g, '·')
+    .replace(/\\times/g, '×')
+    .replace(/\\(?:text|mathrm)\{([^{}]+)\}/g, '$1')
+    .replace(/\\[,;: ]/g, ' ');
 
   // If explicit _ or ^ already present in standard math style without chemical tokens,
   // auto-subscript remaining implicit molecular digits (letter or ')' followed by digits) first.
@@ -1028,7 +1044,7 @@ export function renderChemistrySVG(code: string, theme: 'dark' | 'light'): strin
     `<rect x="${minX.toFixed(0)}" y="${minY.toFixed(0)}" width="${vw.toFixed(0)}" height="${vh.toFixed(0)}" fill="${pal.bg}" rx="8"/>`,
   ];
   if (title) {
-    chunks.push(`<text x="${((minX + maxX) / 2).toFixed(1)}" y="${(minY + 22).toFixed(1)}" text-anchor="middle" fill="${pal.ink}" font-size="15" font-weight="bold">${escSvg(title)}</text>`);
+    chunks.push(`<text x="${((minX + maxX) / 2).toFixed(1)}" y="${(minY + 22).toFixed(1)}" text-anchor="middle" fill="${pal.ink}" font-size="15" font-weight="bold">${formatMathSVG(title)}</text>`);
   }
   // Draw stands/tripods/burners before glassware, glassware before clamps/tubes/bubbles
   const orderWeight = (k: ChemItemKind): number => {
@@ -1043,7 +1059,7 @@ export function renderChemistrySVG(code: string, theme: 'dark' | 'light'): strin
     chunks.push(drawChemistryItem(it, pal));
   }
   if (caption) {
-    chunks.push(`<text x="${((minX + maxX) / 2).toFixed(1)}" y="${(maxY - 10).toFixed(1)}" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${escSvg(caption)}</text>`);
+    chunks.push(`<text x="${((minX + maxX) / 2).toFixed(1)}" y="${(maxY - 10).toFixed(1)}" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${formatMathSVG(caption)}</text>`);
   }
   chunks.push('</svg>');
   return chunks.join('');

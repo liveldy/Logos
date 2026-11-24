@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ArrowDown,
   ArrowLeftRight,
   Camera,
   ChevronDown,
@@ -19,12 +18,14 @@ import {
   PenTool,
   Play,
   PlusCircle,
+  Save,
   Search,
   Sparkles,
+  X,
 } from 'lucide-react';
 import { api, handlePDFExportDelivery } from '../api';
-import { Book, DocSummary, Document, ToolExecutionRecord, ToolResult, ToolWorkbenchTab } from '../types';
-import { MarkdownLatexView } from './MarkdownLatexView';
+import { Book, DiagramReplaceSource, DocSummary, Document, ToolExecutionRecord, ToolResult, ToolWorkbenchTab } from '../types';
+import { MarkdownLatexView, renderDiagramToSVGString } from './MarkdownLatexView';
 import { QuizSourceMeta, QuizWorkbenchPanel } from './QuizWorkbenchPanel';
 import { ScientificDiagramEditor } from './ScientificDiagramEditor';
 import { convertBlockToSFG, convertSFGToBlock, simplifyControlDiagram } from '../utils/controlDiagram';
@@ -375,6 +376,11 @@ interface Props {
   onLoadDocContent: (doc: DocSummary) => Promise<Document | null>;
   onSaveQuizResultDoc: (source: QuizSourceMeta, resultTitle: string, markdown: string) => Promise<void>;
   onInsertToDoc: (markdown: string) => void;
+  onReplaceInDoc?: (
+    source: DiagramReplaceSource & { sourceContent?: string },
+    nextEngine: string,
+    nextCode: string,
+  ) => Promise<boolean>;
   onCreateDocFromTool: (title: string, markdown: string) => void;
   onSendToAssistant: (prompt: string) => void;
 }
@@ -394,6 +400,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   onLoadDocContent,
   onSaveQuizResultDoc,
   onInsertToDoc,
+  onReplaceInDoc,
   onCreateDocFromTool,
   onSendToAssistant,
 }) => {
@@ -466,14 +473,15 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   const [diagImgTarget, setDiagImgTarget] = useState('auto');
   const [diagImgHints, setDiagImgHints] = useState('');
   const [diagImgUseLLM, setDiagImgUseLLM] = useState(true);
+  const [diagImgVisionModel, setDiagImgVisionModel] = useState(() => localStorage.getItem('logos_diag_vision_model') || '');
   const [diagImgBusy, setDiagImgBusy] = useState(false);
   const [diagImgSummary, setDiagImgSummary] = useState('');
   const [diagDragOver, setDiagDragOver] = useState(false);
   const [engineMenuOpen, setEngineMenuOpen] = useState(false);
   const engineMenuRef = useRef<HTMLDivElement>(null);
   const [diagCtrlNote, setDiagCtrlNote] = useState('');
-  const diagPreviewRef = useRef<HTMLDivElement>(null);
-  const diagPreviewCardRef = useRef<HTMLDivElement>(null);
+  const [diagReplaceSource, setDiagReplaceSource] = useState<(DiagramReplaceSource & { sourceContent?: string }) | null>(null);
+  const [diagReplaceBusy, setDiagReplaceBusy] = useState(false);
 
   useEffect(() => {
     if (!engineMenuOpen) return;
@@ -524,6 +532,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
       onTabChange('diagram_render');
       setDiagErr('');
       setDiagCtrlNote('');
+      setDiagReplaceSource(input.replaceSource || null);
       const rawEng = output?.data?.engine || input.engine;
       const resEngine = rawEng === 'circuit' ? 'mechanics' : rawEng;
       const resCode = output?.data?.code || input.code;
@@ -594,12 +603,14 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     });
     setDiagImgBusy(true);
     try {
+      const vm = diagImgVisionModel.trim();
       const res = await api.executeTool('image_to_diagram', {
         file_path: uploaded.file_path,
         target_engine: diagImgTarget,
         hints: diagImgHints.trim(),
         theme,
         use_llm: diagImgUseLLM,
+        ...(vm ? { llm: { model: vm } } : {}),
       });
       if (res.data?.code) setDiagCode(res.data.code, res.data?.engine || diagEngine);
       else if (res.data?.engine) setDiagEngine(res.data.engine);
@@ -714,7 +725,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [activeTab, diagImgTarget, diagImgHints, diagImgUseLLM, theme]);
+  }, [activeTab, diagImgTarget, diagImgHints, diagImgUseLLM, diagImgVisionModel, theme]);
 
   useEffect(() => {
     const handler = async (ev: Event) => {
@@ -725,6 +736,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
         setDiagErr('');
         setDiagImgBusy(true);
         try {
+          const vm = diagImgVisionModel.trim();
           const res = await api.executeTool('image_to_diagram', {
             file_base64: detail.base64,
             filename: detail.filename || 'diagram.jpg',
@@ -732,6 +744,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             hints: diagImgHints.trim(),
             theme,
             use_llm: diagImgUseLLM,
+            ...(vm ? { llm: { model: vm } } : {}),
           });
           if (res.data?.engine) setDiagEngine(res.data.engine);
           if (res.data?.code) setDiagCode(res.data.code);
@@ -764,7 +777,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     };
     window.addEventListener('logos-android-file', handler);
     return () => window.removeEventListener('logos-android-file', handler);
-  }, [activeTab, convMode, diagImgTarget, diagImgHints, diagImgUseLLM, pageRange, theme]);
+  }, [activeTab, convMode, diagImgTarget, diagImgHints, diagImgUseLLM, diagImgVisionModel, pageRange, theme]);
 
   const handleFileUpload = async (file: File) => {
     setConvErr('');
@@ -850,53 +863,77 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     }
   };
 
-  const downloadSVG = () => {
-    const svgEl = diagPreviewRef.current?.querySelector('svg');
-    if (!svgEl) return;
-    const xml = new XMLSerializer().serializeToString(svgEl);
-    const blob = new Blob([xml], { type: 'image/svg+xml' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${diagTitle || diagEngine}.svg`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const downloadSVG = async () => {
+    setDiagErr('');
+    try {
+      const xml = await renderDiagramToSVGString(diagEngine, diagCode, theme, diagTitle);
+      const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${diagTitle || diagEngine}.svg`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e: any) {
+      setDiagErr(e?.message || '导出 SVG 失败');
+    }
   };
 
-  const downloadPNG = () => {
-    const svgEl = diagPreviewRef.current?.querySelector('svg');
-    if (!svgEl) return;
-    const rect = svgEl.getBoundingClientRect();
-    const w = Math.max(200, Math.round(svgEl.viewBox?.baseVal?.width || rect.width || 640));
-    const h = Math.max(120, Math.round(svgEl.viewBox?.baseVal?.height || rect.height || 400));
-    const xml = new XMLSerializer().serializeToString(svgEl);
-    const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const img = new Image();
-    img.onload = () => {
-      const scale = 2;
-      const canvas = document.createElement('canvas');
-      canvas.width = w * scale;
-      canvas.height = h * scale;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.scale(scale, scale);
-        ctx.drawImage(img, 0, 0, w, h);
-        canvas.toBlob((pngBlob) => {
-          if (pngBlob) {
-            const pUrl = URL.createObjectURL(pngBlob);
-            const a = document.createElement('a');
-            a.href = pUrl;
-            a.download = `${diagTitle || diagEngine}.png`;
-            a.click();
-            URL.revokeObjectURL(pUrl);
-          }
-        }, 'image/png');
+  const downloadPNG = async () => {
+    setDiagErr('');
+    try {
+      const xml = await renderDiagramToSVGString(diagEngine, diagCode, theme, diagTitle);
+      const doc = new DOMParser().parseFromString(xml, 'image/svg+xml');
+      const svgEl = doc.documentElement;
+      const vb = svgEl.getAttribute('viewBox')?.trim().split(/[\s,]+/).map(Number);
+      const attrW = Number.parseFloat(svgEl.getAttribute('width') || '');
+      const attrH = Number.parseFloat(svgEl.getAttribute('height') || '');
+      const w = Math.max(200, Math.round((vb && vb.length === 4 && vb[2] > 0 ? vb[2] : attrW) || 640));
+      const h = Math.max(120, Math.round((vb && vb.length === 4 && vb[3] > 0 ? vb[3] : attrH) || 400));
+      const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        const scale = 2;
+        const canvas = document.createElement('canvas');
+        canvas.width = w * scale;
+        canvas.height = h * scale;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.scale(scale, scale);
+          ctx.drawImage(img, 0, 0, w, h);
+          canvas.toBlob((pngBlob) => {
+            if (pngBlob) {
+              const pUrl = URL.createObjectURL(pngBlob);
+              const a = document.createElement('a');
+              a.href = pUrl;
+              a.download = `${diagTitle || diagEngine}.png`;
+              a.click();
+              URL.revokeObjectURL(pUrl);
+            }
+          }, 'image/png');
+        }
+        URL.revokeObjectURL(url);
+      };
+      img.onerror = () => URL.revokeObjectURL(url);
+      img.src = url;
+    } catch (e: any) {
+      setDiagErr(e?.message || '导出 PNG 失败');
+    }
+  };
+
+  const saveReplaceDocDiagram = async () => {
+    if (!diagReplaceSource || !onReplaceInDoc || diagReplaceBusy) return;
+    setDiagErr('');
+    setDiagReplaceBusy(true);
+    try {
+      const ok = await onReplaceInDoc(diagReplaceSource, diagEngine, diagCode);
+      if (ok) {
+        setDiagReplaceSource(null);
       }
-      URL.revokeObjectURL(url);
-    };
-    img.onerror = () => URL.revokeObjectURL(url);
-    img.src = url;
+    } finally {
+      setDiagReplaceBusy(false);
+    }
   };
 
   return (
@@ -1286,10 +1323,69 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                   </button>
                 </div>
 
-                {diagMode === 'from_image' && diagImgSummary && (
-                  <span className="badge badge-ok" style={{ fontSize: 11 }}>{diagImgSummary}</span>
-                )}
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <button className="btn btn-sm" onClick={() => void downloadSVG()}>
+                    <Download size={13} /> 导出 SVG
+                  </button>
+                  <button className="btn btn-sm" onClick={() => void downloadPNG()}>
+                    <ImageIcon size={13} /> 导出 PNG
+                  </button>
+                  {diagReplaceSource && onReplaceInDoc && (
+                    <button
+                      className="btn btn-sm btn-primary"
+                      disabled={diagReplaceBusy}
+                      onClick={() => void saveReplaceDocDiagram()}
+                      title={`保存并替换文档《${diagReplaceSource.docTitle}》中的原图像`}
+                    >
+                      <Save size={13} /> {diagReplaceBusy ? '正在保存...' : '保存替换原图'}
+                    </button>
+                  )}
+                  {hasActiveDoc && (
+                    <button
+                      className={`btn btn-sm ${diagReplaceSource ? '' : 'btn-primary'}`}
+                      onClick={() => onInsertToDoc(`\n\n\`\`\`${diagEngine}\n${diagCode}\n\`\`\`\n`)}
+                    >
+                      <PlusCircle size={13} /> 插入当前文档
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {diagReplaceSource && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    padding: '6px 10px',
+                    borderRadius: 6,
+                    fontSize: 12,
+                    background: 'var(--accent-dim)',
+                    border: '1px solid var(--border-strong)',
+                    color: 'var(--text)',
+                  }}
+                >
+                  <span>
+                    正在编辑文档《<strong>{diagReplaceSource.docTitle}</strong>》中的{diagReplaceSource.kind === 'image' ? '图片' : '绘图'}，点击「保存替换原图」将直接更新原位置。
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ padding: '2px 6px' }}
+                    onClick={() => setDiagReplaceSource(null)}
+                    title="解除与原文档位置的关联"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              )}
+
+              {diagMode === 'from_image' && diagImgSummary && (
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <span className="badge badge-ok" style={{ fontSize: 11 }}>{diagImgSummary}</span>
+                </div>
+              )}
 
               {diagMode === 'from_image' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10, borderRadius: 8, background: 'var(--bg-elevated)', border: '1px dashed var(--border)' }}>
@@ -1336,14 +1432,30 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                       <option value="block">指定：Block · 控制学方框图</option>
                       <option value="sfg">指定：SFG · 信号流图</option>
                     </select>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: 'var(--text-muted)', cursor: 'pointer' }}>
+                    <label
+                      style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: 'var(--text-muted)', cursor: 'pointer' }}
+                      title="直接由支持视觉模态的 AI 识别图片像素并按图像引擎语法输出（失败或未配置时自动回退本地识别）"
+                    >
                       <input
                         type="checkbox"
                         checked={diagImgUseLLM}
                         onChange={(e) => setDiagImgUseLLM(e.target.checked)}
                       />
-                      结合已配置 AI 优化编码
+                      AI 多模态直接识图
                     </label>
+                    {diagImgUseLLM && (
+                      <input
+                        className="input mono"
+                        style={{ width: 210, padding: '4px 8px', fontSize: 11.5 }}
+                        value={diagImgVisionModel}
+                        onChange={(e) => {
+                          setDiagImgVisionModel(e.target.value);
+                          localStorage.setItem('logos_diag_vision_model', e.target.value);
+                        }}
+                        placeholder="视觉模型(可选，如 gpt-4o)"
+                        title="若主对话模型不支持图片输入，可单独填写同一 API 下的识图模型名称；留空则直接使用当前设置的模型"
+                      />
+                    )}
                   </div>
 
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -1356,13 +1468,15 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                     />
                     {diagImgFile && (
                       <button className="btn btn-sm btn-primary" disabled={diagImgBusy} onClick={() => void rerunDiagImage()}>
-                        <Play size={13} /> {diagImgBusy ? '识别编码中...' : `重新转码: ${diagImgFile.filename}`}
+                        <Play size={13} /> {diagImgBusy ? '识图编码中...' : `重新转码: ${diagImgFile.filename}`}
                       </button>
                     )}
                   </div>
 
                   {diagImgBusy && (
-                    <div style={{ fontSize: 12, color: 'var(--accent)' }}>正在进行 OpenCV 几何识别与 OCR 文字定位...</div>
+                    <div style={{ fontSize: 12, color: 'var(--accent)' }}>
+                      {diagImgUseLLM ? '正在调用多模态 AI 识图并按引擎语法生成源码...' : '正在进行本地视觉几何识别与 OCR 文字定位...'}
+                    </div>
                   )}
 
                   {diagImgFile?.previewUrl && (
@@ -1474,25 +1588,24 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                         setDiagErr('');
                         const sr = simplifyControlDiagram(diagEngine as 'block' | 'sfg', diagCode);
                         setDiagCode(sr.simplifiedCode, diagEngine);
-                        setDiagCtrlNote(`梅森公式化简：T(s) = ${sr.transferFunction}（Δ = ${sr.delta}，${sr.forwardPaths.length} 条前向通路，${sr.loops.length} 个回路）`);
+                        const fpList = sr.forwardPaths.map((p, i) => `$P_{${i + 1}}=${p.gain}$ ($\\Delta_{${i + 1}}=${p.cofactor}$)`).join('； ') || '无';
+                        const loopList = sr.loops.map((l, i) => `$L_{${i + 1}}=${l.gain}$`).join('； ') || '无（开环）';
+                        setDiagCtrlNote(
+                          `**梅森公式化简：**\n$$T(s) = ${sr.transferFunction}$$\n- **前向通路 (${sr.forwardPaths.length})：** ${fpList}\n- **特征回路 (${sr.loops.length})：** ${loopList}，特征式 $\\Delta = ${sr.delta}$`,
+                        );
                       }}
                     >
                       <Sparkles size={13} /> 化简·梅森求解
                     </button>
                   </>
                 )}
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => diagPreviewCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })}
-                  title="滚动到底部查看实时预览"
-                >
-                  <ArrowDown size={13} /> 即时预览
-                </button>
               </div>
               {diagCtrlNote && (
-                <div style={{ fontSize: 12.5, color: 'var(--accent)', padding: '4px 8px', borderRadius: 6, background: 'var(--accent-dim)' }}>
-                  {diagCtrlNote}
+                <div
+                  className="sde-ctrl-note"
+                  style={{ fontSize: 12.5, padding: '8px 12px', borderRadius: 8, background: 'var(--accent-dim)', border: '1px solid var(--border-strong)' }}
+                >
+                  <MarkdownLatexView content={diagCtrlNote} theme={theme} />
                 </div>
               )}
 
@@ -1533,40 +1646,15 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
               ) : (
                 <textarea
                   className="textarea mono"
-                  rows={8}
+                  rows={12}
                   value={diagCode}
                   onChange={(e) => {
                     setDiagCode(e.target.value);
                   }}
-                  placeholder="输入对应标记语言代码，下方预览区将实时即时渲染..."
+                  placeholder="输入对应标记语言代码..."
                 />
               )}
               {diagErr && <div style={{ color: 'var(--danger)', fontSize: 13 }}>{diagErr}</div>}
-            </div>
-
-            <div ref={diagPreviewCardRef} className="diagram-card" style={{ margin: 0 }}>
-              <div className="diagram-card-head" style={{ flexWrap: 'wrap', gap: 6 }}>
-                <span>即时预览 · {diagEngine.toUpperCase()}</span>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  <button className="btn btn-sm" onClick={downloadSVG}>
-                    <Download size={13} /> 导出 SVG
-                  </button>
-                  <button className="btn btn-sm" onClick={downloadPNG}>
-                    <ImageIcon size={13} /> 导出 PNG
-                  </button>
-                  {hasActiveDoc && (
-                    <button
-                      className="btn btn-sm btn-primary"
-                      onClick={() => onInsertToDoc(`\n\n\`\`\`${diagEngine}\n${diagCode}\n\`\`\`\n`)}
-                    >
-                      <PlusCircle size={13} /> 插入当前文档
-                    </button>
-                  )}
-                </div>
-              </div>
-              <div ref={diagPreviewRef} className="diagram-workbench-scroll">
-                <MarkdownLatexView content={`\`\`\`${diagEngine}\n${diagCode}\n\`\`\``} theme={theme} />
-              </div>
             </div>
           </>
         )}

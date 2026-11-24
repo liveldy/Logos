@@ -264,3 +264,104 @@ func TestImageToDiagramAndSanitization(t *testing.T) {
 		t.Fatalf("d2 SVG missing explicit dimensions or still has xml declaration: %s", d2SVG[:min(240, len(d2SVG))])
 	}
 }
+
+func TestV122RichLabelsTerminalsBodySizingAndVision(t *testing.T) {
+	// 1. Markdown + LaTeX formatting inside SVG labels/titles across engineering engines
+	richSVG, err := RenderEngineeringSVG("mechanics", `title: **RLC** 电路 $\omega_0 = \frac{1}{\sqrt{LC}}$
+caption: 负载电压 $u_R = i_R \cdot R_1$ 与 `+"`PWM_1`"+`
+terminal (60,120) : $a$ | tl,ldist=16
+rbox (80,120) -> (260,120) : $R_1$ | pos=0.35,body=44,ldist=26
+inductor (260,120) -> (420,120) : L_2`, "light")
+	if err != nil {
+		t.Fatalf("RenderEngineeringSVG mechanics failed: %v", err)
+	}
+	if !strings.Contains(richSVG, `font-weight="bold"`) || !strings.Contains(richSVG, "ω") || !strings.Contains(richSVG, `baseline-shift="sub"`) {
+		t.Fatalf("expected rich MD+LaTeX tspans in mechanics SVG, got: %s", richSVG)
+	}
+	// Terminal tl offset places text to the left of x=60 (x < 60, text-anchor="end")
+	if !strings.Contains(richSVG, `text-anchor="end"`) {
+		t.Fatalf("expected terminal tl direction anchor=end in SVG: %s", richSVG)
+	}
+	// Body position shift: rbox center at 80 + (260-80)*0.35 = 143.0, ldist=26 => y = 120-26 = 94.0
+	if !strings.Contains(richSVG, `x="143.0" y="94.0"`) {
+		t.Fatalf("expected shifted rbox label at (143.0, 94.0), got: %s", richSVG)
+	}
+
+	// 2. Direct multimodal Vision image_to_diagram test (image_url content sent directly without invoking worker)
+	tmpDir := t.TempDir()
+	t.Setenv("LOGOS_DATA_DIR", tmpDir)
+	cfg, err := config.Load(tmpDir)
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	store, err := db.Open(tmpDir)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer store.Close()
+
+	var sawImageURL bool
+	mockVisionAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		msgs, _ := body["messages"].([]any)
+		for _, m := range msgs {
+			mm, _ := m.(map[string]any)
+			if arr, ok := mm["content"].([]any); ok {
+				for _, part := range arr {
+					pm, _ := part.(map[string]any)
+					if pm["type"] == "image_url" {
+						sawImageURL = true
+					}
+				}
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"choices": []map[string]any{
+				{
+					"message": map[string]any{
+						"content": `{"engine":"mechanics","title":"识别电路","code":"terminal (60,100) : a | left\nrbox (60,100) -> (240,100) : R_1\nterminal (240,100) : b | right"}`,
+					},
+				},
+			},
+		})
+	}))
+	defer mockVisionAPI.Close()
+
+	mockDeadWorker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Fatalf("worker /image_to_diagram should NOT be called when multimodal vision succeeds!")
+	}))
+	defer mockDeadWorker.Close()
+
+	reg := NewRegistry(store)
+	pyWorker := NewPyWorker(cfg)
+	pyWorker.baseURL = mockDeadWorker.URL
+	diag := NewDiagramTool(cfg, pyWorker)
+	imgDiag := NewImageToDiagramTool(cfg, pyWorker, diag)
+	reg.Register(diag, 4)
+	reg.Register(imgDiag, 4)
+
+	pngB64 := base64.StdEncoding.EncodeToString([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"))
+	rawVisionParams, _ := json.Marshal(map[string]any{
+		"file_base64":   pngB64,
+		"filename":      "vision.png",
+		"target_engine": "auto",
+		"use_llm":       true,
+		"llm": map[string]any{
+			"base_url": mockVisionAPI.URL,
+			"api_key":  "sk-vision-test-1234",
+			"model":    "gpt-4o",
+		},
+	})
+	vRes, err := reg.Execute(context.Background(), "user", "", "image_to_diagram", rawVisionParams)
+	if err != nil {
+		t.Fatalf("direct vision image_to_diagram failed: %v", err)
+	}
+	if !sawImageURL {
+		t.Fatalf("expected direct multimodal image_url payload sent to vision API")
+	}
+	if vRes.Data["vision_direct"] != true || vRes.Data["engine"] != "mechanics" {
+		t.Fatalf("unexpected vision result data: %+v", vRes.Data)
+	}
+}

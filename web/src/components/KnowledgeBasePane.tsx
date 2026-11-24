@@ -43,7 +43,7 @@ import {
   X,
 } from 'lucide-react';
 import { api, handlePDFExportDelivery } from '../api';
-import { Book, CloudUser, DocSummary, Document, DocVersion } from '../types';
+import { Book, CloudUser, DiagramEditTarget, DocSummary, Document, DocVersion } from '../types';
 import { browserLocalStore } from '../services/localStore';
 import { useDialog } from './DialogContext';
 import { MarkdownLatexView } from './MarkdownLatexView';
@@ -802,7 +802,7 @@ interface EditorProps {
   onReferenceInChat: (doc: Document) => void;
   onAskAssistant?: (prompt: string, doc?: Document) => void;
   onOpenToolWithDoc?: (toolId: 'quiz' | 'doc_convert', doc: Document) => void;
-  onEditDiagramInWorkbench?: (target: { engine?: string; code?: string; imageSrc?: string }) => void;
+  onEditDiagramInWorkbench?: (target: DiagramEditTarget) => void;
   onOpenWikiLink: (target: string) => void;
 }
 
@@ -845,7 +845,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     selectedText: string;
     selStart: number;
     selEnd: number;
-    diagramTarget?: { engine?: string; code?: string; imageSrc?: string };
+    diagramTarget?: DiagramEditTarget;
   } | null>(null);
   const [insertSubMenuPos, setInsertSubMenuPos] = useState<{ x: number; y: number } | null>(null);
   const splitRef = useRef<HTMLDivElement>(null);
@@ -1238,7 +1238,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     let selectedText = '';
     let selStart = 0;
     let selEnd = 0;
-    let diagramTarget: { engine?: string; code?: string; imageSrc?: string } | undefined;
+    let diagramTarget: DiagramEditTarget | undefined;
     if (source === 'editor' && editorRef.current) {
       selStart = editorRef.current.selectionStart ?? 0;
       selEnd = editorRef.current.selectionEnd ?? selStart;
@@ -1247,16 +1247,29 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       selectedText = window.getSelection()?.toString() || '';
       const hitEl = e.target as HTMLElement | null;
       const diagFig = hitEl?.closest?.('[data-diagram-lang]') as HTMLElement | null;
+      const pvRoot = previewScrollRef.current;
       if (diagFig?.dataset?.diagramLang) {
+        const allFigs = pvRoot ? Array.from(pvRoot.querySelectorAll('[data-diagram-lang]')) : [];
+        const occurrenceIndex = allFigs.indexOf(diagFig);
         diagramTarget = {
           engine: diagFig.dataset.diagramLang,
           code: diagFig.dataset.diagramCode || '',
+          occurrenceIndex,
+          sourceContent: content,
         };
       } else {
         const imgEl = hitEl?.closest?.('img') as HTMLImageElement | null;
-        const src = imgEl?.currentSrc || imgEl?.getAttribute('src') || '';
+        const rawSrc = imgEl?.getAttribute('src') || '';
+        const src = imgEl?.currentSrc || rawSrc;
         if (src) {
-          diagramTarget = { imageSrc: src };
+          const allImgs = pvRoot ? Array.from(pvRoot.querySelectorAll('img')) : [];
+          const imgOccurrenceIndex = allImgs.indexOf(imgEl!);
+          diagramTarget = {
+            imageSrc: src,
+            rawImageSrc: rawSrc || src,
+            imgOccurrenceIndex,
+            sourceContent: content,
+          };
         }
       }
     }

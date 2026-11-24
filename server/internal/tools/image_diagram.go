@@ -29,18 +29,18 @@ func NewImageToDiagramTool(cfg *config.Config, worker *PyWorker, diag *DiagramTo
 		cfg:    cfg,
 		worker: worker,
 		diag:   diag,
-		client: &http.Client{Timeout: 45 * time.Second},
+		client: &http.Client{Timeout: 90 * time.Second},
 	}
 }
 
 func (t *ImageToDiagramTool) ID() string   { return "image_to_diagram" }
 func (t *ImageToDiagramTool) Name() string { return "Image to Scientific Diagram Code" }
 func (t *ImageToDiagramTool) ZhName() string {
-	return "图像转科学绘图编码 (识别图片生成绘图源码)"
+	return "图像转科学绘图编码 (多模态 AI 识图直出)"
 }
 func (t *ImageToDiagramTool) Category() string { return "diagram" }
 func (t *ImageToDiagramTool) Description() string {
-	return "导入科研/工程图片（信号流图、控制方框图、RLC/运放电路图、力学/机电混合图、欧氏几何、2D函数图像、流程图等），通过 OpenCV 几何拓扑识别 + RapidOCR 文字定位提取结构化图元并转换为可编辑、即时渲染的科学绘图源码（同时支持 AI 助手与用户调用）。"
+	return "导入科研/工程图片（信号流图、控制方框图、RLC/运放电路图、力学/机电混合图、化学实验装置、欧氏几何、2D/3D函数图、统计图表、时序图、流程图等），优先直接发送原图给多模态视觉 AI 按 Logos 绘图引擎语法精准生成源码（若当前模型不支持图像模态则自动回退本地 OpenCV + RapidOCR 重建）。"
 }
 
 func (t *ImageToDiagramTool) ParametersSchema() map[string]any {
@@ -63,10 +63,10 @@ func (t *ImageToDiagramTool) ParametersSchema() map[string]any {
 				"type": "string",
 				"enum": []string{
 					"auto", "sfg", "block", "mechanics", "circuit", "chemistry",
-					"geometry", "mathplot", "mermaid", "d2", "wavedrom", "vega-lite",
+					"geometry", "mathplot", "plot3d", "vectorfield", "mermaid", "d2", "wavedrom", "vega-lite",
 				},
 				"default":     "auto",
-				"description": "目标绘图引擎（auto=自动识别图像类型；或指定 d2/mermaid/mathplot/geometry/mechanics/chemistry/wavedrom/block/sfg，其中 mechanics 已合并电学与力学）",
+				"description": "目标绘图引擎（auto=自动识别图像类型；或指定 d2/mermaid/mathplot/plot3d/geometry/vega-lite/mechanics/vectorfield/wavedrom/chemistry/block/sfg，其中 mechanics 已合并电学与力学）",
 			},
 			"hints": map[string]any{
 				"type":        "string",
@@ -80,7 +80,11 @@ func (t *ImageToDiagramTool) ParametersSchema() map[string]any {
 			},
 			"use_llm": map[string]any{
 				"type":        "boolean",
-				"description": "可选：当已配置文本大模型时是否结合几何+OCR结构自动精修绘图编码",
+				"description": "可选：是否优先使用多模态视觉 AI 直接看图按引擎语法生成源码（默认 true）",
+			},
+			"vision_model": map[string]any{
+				"type":        "string",
+				"description": "可选：临时指定支持视觉识图的模型名（留空则使用当前配置模型）",
 			},
 		},
 	}
@@ -96,6 +100,7 @@ type imageToDiagramParams struct {
 	Hints        string `json:"hints"`
 	Theme        string `json:"theme"`
 	UseLLM       *bool  `json:"use_llm"`
+	VisionModel  string `json:"vision_model"`
 	LLM          *struct {
 		BaseURL string `json:"base_url"`
 		APIKey  string `json:"api_key"`
@@ -156,6 +161,26 @@ func (t *ImageToDiagramTool) Execute(ctx context.Context, caller string, raw jso
 		return nil, fmt.Errorf("请先导入图片或提供 file_path / file_base64")
 	}
 
+	wantLLM := p.UseLLM == nil || *p.UseLLM
+	visionFallbackReason := ""
+	if wantLLM {
+		baseURL, apiKey, model := t.resolveLLM(ctx, p.LLM)
+		if vm := strings.TrimSpace(p.VisionModel); vm != "" {
+			model = vm
+		}
+		if baseURL != "" && model != "" && (apiKey != "" || strings.Contains(strings.ToLower(baseURL), "127.0.0.1") || strings.Contains(strings.ToLower(baseURL), "localhost")) {
+			vEngine, vCode, vTitle, vRes, vErr := t.recognizeDirectWithVisionLLM(ctx, caller, baseURL, apiKey, model, targetPath, targetEngine, p.Hints, theme)
+			if vErr == nil && vCode != "" {
+				return t.buildVisionResult(vEngine, vCode, vTitle, vRes), nil
+			}
+			if vErr != nil {
+				visionFallbackReason = vErr.Error()
+			}
+		} else if p.UseLLM != nil && *p.UseLLM {
+			visionFallbackReason = "未配置可用视觉大模型 API Key 或模型名称"
+		}
+	}
+
 	out, err := t.worker.PostJSON(ctx, "/image_to_diagram", map[string]any{
 		"file_path":     targetPath,
 		"target_engine": targetEngine,
@@ -171,9 +196,7 @@ func (t *ImageToDiagramTool) Execute(ctx context.Context, caller string, raw jso
 	ocrText, _ := out["ocr_text"].(string)
 
 	llmRefined := false
-	// Avoid redundant nested LLM sub-calls when caller == "assistant" unless explicitly requested.
-	wantLLM := (p.UseLLM != nil && *p.UseLLM) || (p.UseLLM == nil && caller != "assistant")
-	if wantLLM {
+	if wantLLM && caller != "assistant" {
 		baseURL, apiKey, model := t.resolveLLM(ctx, p.LLM)
 		if baseURL != "" && (apiKey != "" || strings.Contains(strings.ToLower(baseURL), "127.0.0.1") || strings.Contains(strings.ToLower(baseURL), "localhost")) {
 			if refEngine, refCode, rErr := t.refineWithLLM(ctx, baseURL, apiKey, model, targetEngine, p.Hints, out); rErr == nil && refCode != "" {
@@ -183,7 +206,7 @@ func (t *ImageToDiagramTool) Execute(ctx context.Context, caller string, raw jso
 						engine = refEngine
 						code = refCode
 						llmRefined = true
-						return t.buildResult(engine, code, ocrText, out, vRes, llmRefined), nil
+						return t.buildResult(engine, code, ocrText, out, vRes, llmRefined, visionFallbackReason), nil
 					}
 				} else {
 					engine = refEngine
@@ -201,7 +224,7 @@ func (t *ImageToDiagramTool) Execute(ctx context.Context, caller string, raw jso
 		}
 	}
 
-	return t.buildResult(engine, code, ocrText, out, diagRes, llmRefined), nil
+	return t.buildResult(engine, code, ocrText, out, diagRes, llmRefined, visionFallbackReason), nil
 }
 
 func (t *ImageToDiagramTool) validateDiagram(ctx context.Context, caller, engine, code, title, theme string) (*Result, error) {
@@ -214,11 +237,51 @@ func (t *ImageToDiagramTool) validateDiagram(ctx context.Context, caller, engine
 	return t.diag.Execute(ctx, caller, rawArgs)
 }
 
+func (t *ImageToDiagramTool) buildVisionResult(
+	engine, code, title string,
+	diagRes *Result,
+) *Result {
+	var svg, artifactURL string
+	var clientRendered bool
+	var artifacts []Artifact
+	if diagRes != nil {
+		artifacts = diagRes.Artifacts
+		if v, ok := diagRes.Data["svg"].(string); ok {
+			svg = v
+		}
+		if v, ok := diagRes.Data["artifact_url"].(string); ok {
+			artifactURL = v
+		}
+		if v, ok := diagRes.Data["client_rendered"].(bool); ok {
+			clientRendered = v
+		}
+	}
+	snippet := fmt.Sprintf("```%s\n%s\n```", engine, code)
+	return &Result{
+		OK:              true,
+		Summary:         fmt.Sprintf("已通过多模态 AI 直接识图生成 %s 绘图源码", strings.ToUpper(engine)),
+		MarkdownSnippet: snippet,
+		Artifacts:       artifacts,
+		Data: map[string]any{
+			"engine":           engine,
+			"code":             code,
+			"title":            title,
+			"svg":              svg,
+			"artifact_url":     artifactURL,
+			"client_rendered":  clientRendered,
+			"llm_refined":      true,
+			"vision_direct":    true,
+			"recognition_mode": "multimodal_vision_llm",
+		},
+	}
+}
+
 func (t *ImageToDiagramTool) buildResult(
 	engine, code, ocrText string,
 	workerOut map[string]any,
 	diagRes *Result,
 	llmRefined bool,
+	visionFallbackReason string,
 ) *Result {
 	var svg, artifactURL string
 	var clientRendered bool
@@ -240,21 +303,28 @@ func (t *ImageToDiagramTool) buildResult(
 	if llmRefined {
 		method = "OpenCV + RapidOCR + AI 拓扑精修"
 	}
+	summary := fmt.Sprintf("已通过「%s」生成 %s 绘图源码", method, strings.ToUpper(engine))
+	if visionFallbackReason != "" {
+		summary += fmt.Sprintf("（视觉直识回退：%s）", visionFallbackReason)
+	}
 	data := map[string]any{
-		"engine":          engine,
-		"code":            code,
-		"svg":             svg,
-		"artifact_url":    artifactURL,
-		"client_rendered": clientRendered,
-		"ocr_text":        ocrText,
-		"ocr_boxes":       workerOut["ocr_boxes"],
-		"shape_summary":   workerOut["shape_summary"],
-		"confidence":      workerOut["confidence"],
-		"llm_refined":     llmRefined,
+		"engine":                 engine,
+		"code":                   code,
+		"svg":                    svg,
+		"artifact_url":           artifactURL,
+		"client_rendered":        clientRendered,
+		"ocr_text":               ocrText,
+		"ocr_boxes":              workerOut["ocr_boxes"],
+		"shape_summary":          workerOut["shape_summary"],
+		"confidence":             workerOut["confidence"],
+		"llm_refined":            llmRefined,
+		"vision_direct":          false,
+		"recognition_mode":       "opencv_rapidocr_fallback",
+		"vision_fallback_reason": visionFallbackReason,
 	}
 	return &Result{
 		OK:              true,
-		Summary:         fmt.Sprintf("已通过「%s」生成 %s 绘图源码", method, strings.ToUpper(engine)),
+		Summary:         summary,
 		MarkdownSnippet: snippet,
 		Artifacts:       artifacts,
 		Data:            data,
@@ -410,4 +480,239 @@ circle (150,150) 42 : O
 		return "", "", fmt.Errorf("empty code")
 	}
 	return eng, cd, nil
+}
+
+func encodeImageAsDataURI(filePath string) (string, error) {
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		return "", err
+	}
+	if len(data) == 0 {
+		return "", fmt.Errorf("图片文件为空")
+	}
+	if len(data) > 10*1024*1024 {
+		return "", fmt.Errorf("图片超过 10MB 限制")
+	}
+	mime := ""
+	switch strings.ToLower(filepath.Ext(filePath)) {
+	case ".png":
+		mime = "image/png"
+	case ".jpg", ".jpeg":
+		mime = "image/jpeg"
+	case ".webp":
+		mime = "image/webp"
+	case ".gif":
+		mime = "image/gif"
+	case ".bmp":
+		mime = "image/bmp"
+	}
+	if detected := http.DetectContentType(data); strings.HasPrefix(detected, "image/") {
+		mime = detected
+	}
+	if mime == "" {
+		mime = "image/png"
+	}
+	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data), nil
+}
+
+func buildVisionDiagramSpecPrompt(targetEngine, hints string) string {
+	return fmt.Sprintf(`请直接仔细观察我发送的科学/工程图片像素细节（包含全部文字标注、上下标、数学公式、器件符号、箭号方向、端钮、连接点、坐标比例），然后直接按照 Logos 绘图引擎语法输出**最准确、完整、可直接渲染的源码**。
+
+目标引擎要求：%s（若为 auto，请从下列引擎中选择最贴切的一个：mechanics / sfg / block / chemistry / geometry / mathplot / plot3d / vectorfield / wavedrom / vega-lite / mermaid / d2；注意电路与力学统一使用 mechanics）。
+用户补充提示：%s
+
+【Logos 各绘图引擎完整语法规范】
+1. mechanics（电学 + 力学 + 机电混合图；支持开路/多端网络与自由接线；坐标建议落在 40..580 × 40..320 正交网格，整数且尽量为 10 或 20 的倍数；标签支持 Markdown 与 LaTeX 如 $R_1$, $i_R$, $\omega_0$）：
+   - 可选头部：title: 标题  与  caption: 说明
+   - 导线与连接点：
+     wire (x1,y1) -> (x2,y2) [| dashed,thick]
+     polyline (x1,y1), (x2,y2), (x3,y3) [| dashed,arrow]
+     node (x,y) [: 名称]   （实心黑点连接节点；凡有 T 型/十字导线交汇务必放置 node）
+     terminal (x,y) [: a | left/right/top/bottom/tl/tr/bl/br]  （空心圆端钮）
+     earth (x,y)  （接地）
+     label (x,y) : 文字或$LaTeX$
+   - 电路二端器件（两端均可延伸导线；可用 body=<长> 与 pos=<0..1> 控制器件本体位置/长度，ldist=<像素> 控制文字距器件偏移）：
+     rbox (x1,y1) -> (x2,y2) : R_1      （国标矩形电阻，或 resistor 加 | box）
+     resistor (x1,y1) -> (x2,y2) : R_1  （锯齿电阻）
+     inductor (x1,y1) -> (x2,y2) : L_1
+     capacitor (x1,y1) -> (x2,y2) : C_1
+     diode (x1,y1) -> (x2,y2) : D_1
+     switch (x1,y1) -> (x2,y2) : S [| closed]
+   - 电源/仪表/网络/电流电压标尺：
+     voltage (cx,cy) : U_s   | ac_source (cx,cy) : V_s   | current (cx,cy) : I_s [| down,left,right]
+     dep_source (cx,cy) : \mu U_1 [| current]   | opamp (cx,cy) : A   | meter (cx,cy) : V
+     network (cx,cy) w h : N [| round,dashed]
+     iarrow (x1,y1) -> (x2,y2) : i_R   （支路电流箭头）
+     vbar (x1,y1) -> (x2,y2) : u_R     （两竖线电压标尺箭头）
+     polarity (x1,y1) -> (x2,y2) : u   （+ / - 极性标注）
+   - 力学元件：
+     ceiling (x1,y1) -> (x2,y2)   | ground (x1,y1) -> (x2,y2)
+     spring (x1,y1) -> (x2,y2) : k | damper (x1,y1) -> (x2,y2) : c
+     mass (cx,cy) w h : m [| round] | arrow (x1,y1) -> (x2,y2) : F [| dashed,both] | disp (x1,y1) -> (x2,y2) : x(t) | circle (cx,cy) r : J
+
+2. sfg（信号流图）：
+   title: ...
+   nodes: R(s), x1, x2, Y(s)
+   R(s) -> x1: G_1
+   x2 -> x1: -H_1 | bottom
+
+3. block（控制方框图）：
+   title: ...
+   r: io R(s) @(0,0)
+   sum1: sum @(1,0)
+   g1: box G_1 @(2,0)
+   d1: dot @(3,0)
+   r -> sum1 | +
+   sum1 -> g1
+
+4. chemistry（化学实验装置）：
+   beaker/flask/round_flask/grad_cyl/test_tube/burette/funnel/gas_jar/water_bath/petri/crucible/burner/tripod/stand/thermometer/balance (x,y) [w h] : 标签 | liquid=50,color=blue,tilt=15
+   clamp/gas_arrow/condenser (x1,y1) -> (x2,y2) : 标签
+   tube (x1,y1), (x2,y2), ...
+   valve/bubble/drop/chem_eq (x,y) : $2H_2O \xrightarrow{\text{通电}} 2H_2\uparrow + O_2\uparrow$
+
+5. geometry（欧氏几何）：
+   grid 380 260
+   point A (60,220) : A
+   triangle A B C
+   circle (160,160) 45 : O
+   segment A -> B : c [| dashed]
+
+6. mathplot（2D函数，严格 JSON）：{"title":"...","xDomain":[-6,6],"yDomain":[-4,4],"data":[{"fn":"sin(x)","color":"#d49b27"}]}
+7. plot3d（3D曲面，严格 JSON）：{"kind":"3d","title":"...","expr":"sin(sqrt(x**2+y**2))","xlim":[-5,5],"ylim":[-5,5]}
+8. vectorfield（向量场，严格 JSON）：{"kind":"vector_field","title":"...","u":"-y","v":"x","xlim":[-4,4],"ylim":[-4,4]}
+9. wavedrom（数字时序，严格 JSON WaveJSON）：{"signal":[{"name":"clk","wave":"p....."}],"head":{"text":"..."}}
+10. vega-lite（统计图表，严格 Vega-Lite v5 JSON）：{"title":"...","data":{"values":[...]},"mark":"bar","encoding":{...}}
+11. mermaid（流程图/时序/状态机；含括号节点加双引号 A["输入 x(t)"]，支持 $LaTeX$）
+12. d2（架构图，A -> B: label）
+
+只输出严格单个 JSON 对象，不要 markdown 围栏或多余解释：
+{"engine":"...","title":"...","code":"..."}`, targetEngine, hints)
+}
+
+func (t *ImageToDiagramTool) callVisionJSON(
+	ctx context.Context,
+	baseURL, apiKey, model, sysPrompt, userText, dataURI string,
+) (string, string, string, error) {
+	reqBody, _ := json.Marshal(map[string]any{
+		"model":       model,
+		"temperature": 0.1,
+		"messages": []map[string]any{
+			{"role": "system", "content": sysPrompt},
+			{
+				"role": "user",
+				"content": []map[string]any{
+					{"type": "text", "text": userText},
+					{"type": "image_url", "image_url": map[string]string{"url": dataURI, "detail": "high"}},
+				},
+			},
+		},
+	})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/chat/completions", bytes.NewReader(reqBody))
+	if err != nil {
+		return "", "", "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if apiKey != "" {
+		req.Header.Set("Authorization", "Bearer "+apiKey)
+	}
+	resp, err := t.client.Do(req)
+	if err != nil {
+		return "", "", "", err
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1024*1024))
+	if resp.StatusCode >= 400 {
+		msg := strings.TrimSpace(string(raw))
+		if len(msg) > 140 {
+			msg = msg[:140]
+		}
+		return "", "", "", fmt.Errorf("视觉模型请求失败 HTTP %d: %s", resp.StatusCode, msg)
+	}
+	var oai struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if err := json.Unmarshal(raw, &oai); err != nil || len(oai.Choices) == 0 {
+		return "", "", "", fmt.Errorf("视觉模型返回空内容")
+	}
+	txt := strings.TrimSpace(oai.Choices[0].Message.Content)
+	txt = strings.TrimPrefix(txt, "```json")
+	txt = strings.TrimPrefix(txt, "```")
+	txt = strings.TrimSuffix(txt, "```")
+	txt = strings.TrimSpace(txt)
+	if i := strings.Index(txt, "{"); i >= 0 {
+		if j := strings.LastIndex(txt, "}"); j > i {
+			txt = txt[i : j+1]
+		}
+	}
+	var parsed struct {
+		Engine string `json:"engine"`
+		Title  string `json:"title"`
+		Code   string `json:"code"`
+	}
+	if err := json.Unmarshal([]byte(txt), &parsed); err != nil {
+		return "", "", "", fmt.Errorf("视觉模型输出 JSON 解析失败: %w", err)
+	}
+	eng := strings.ToLower(strings.TrimSpace(parsed.Engine))
+	if eng == "circuit" {
+		eng = "mechanics"
+	}
+	cd := strings.TrimSpace(parsed.Code)
+	if eng == "" || cd == "" {
+		return "", "", "", fmt.Errorf("视觉模型未返回有效 engine 或 code")
+	}
+	return eng, cd, strings.TrimSpace(parsed.Title), nil
+}
+
+func (t *ImageToDiagramTool) recognizeDirectWithVisionLLM(
+	ctx context.Context,
+	caller, baseURL, apiKey, model, filePath, targetEngine, hints, theme string,
+) (string, string, string, *Result, error) {
+	dataURI, err := encodeImageAsDataURI(filePath)
+	if err != nil {
+		return "", "", "", nil, err
+	}
+	sysPrompt := "你是精通科研与工程图像识别的专家。你必须直接阅读图像内容，并严格按 Logos 绘图引擎语法返回单个合法 JSON：{\"engine\":\"...\",\"title\":\"...\",\"code\":\"...\"}。"
+	prompt := buildVisionDiagramSpecPrompt(targetEngine, hints)
+
+	eng, cd, ttl, err := t.callVisionJSON(ctx, baseURL, apiKey, model, sysPrompt, prompt, dataURI)
+	if err != nil {
+		return "", "", "", nil, err
+	}
+	if targetEngine != "" && targetEngine != "auto" {
+		normTarget := targetEngine
+		if normTarget == "circuit" {
+			normTarget = "mechanics"
+		}
+		if eng != normTarget {
+			eng = normTarget
+		}
+	}
+	if t.diag == nil {
+		return eng, cd, ttl, nil, nil
+	}
+	vRes, vErr := t.validateDiagram(ctx, caller, eng, cd, ttl, theme)
+	if vErr == nil && vRes != nil {
+		return eng, cd, ttl, vRes, nil
+	}
+
+	// Single self-repair pass with exact syntax validation error
+	repairText := fmt.Sprintf("刚才输出的 %s 代码未能通过语法校验，错误信息：%s\n\n原草稿：\n%s\n\n请对照原图与语法规范修正并重新输出严格 JSON {\"engine\":\"%s\",\"title\":\"...\",\"code\":\"...\"}。",
+		eng, vErr.Error(), cd, eng)
+	eng2, cd2, ttl2, err2 := t.callVisionJSON(ctx, baseURL, apiKey, model, sysPrompt, repairText, dataURI)
+	if err2 != nil {
+		return "", "", "", nil, vErr
+	}
+	if ttl2 == "" {
+		ttl2 = ttl
+	}
+	vRes2, vErr2 := t.validateDiagram(ctx, caller, eng2, cd2, ttl2, theme)
+	if vErr2 != nil {
+		return "", "", "", nil, vErr2
+	}
+	return eng2, cd2, ttl2, vRes2, nil
 }

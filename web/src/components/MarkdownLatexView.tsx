@@ -68,6 +68,96 @@ const DARK_NATIVE_LANGS = new Set([
 const svgCache = new Map<string, string>();
 
 // Extract optional top title & bottom caption/footer for engines that do not natively lay out captions (#4)
+const SUBSCRIPT_MAP: Record<string, string> = {
+  '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄',
+  '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉',
+  '+': '₊', '-': '₋', '=': '₌', '(': '₍', ')': '₎',
+  a: 'ₐ', e: 'ₑ', h: 'ₕ', i: 'ᵢ', j: 'ⱼ', k: 'ₖ', l: 'ₗ', m: 'ₘ',
+  n: 'ₙ', o: 'ₒ', p: 'ₚ', r: 'ᵣ', s: 'ₛ', t: 'ₜ', u: 'ᵤ', v: 'ᵥ', x: 'ₓ',
+};
+const SUPERSCRIPT_MAP: Record<string, string> = {
+  '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴',
+  '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹',
+  '+': '⁺', '-': '⁻', '=': '⁼', '(': '⁽', ')': '⁾',
+  n: 'ⁿ', i: 'ⁱ',
+};
+const LATEX_UNICODE_MAP: Record<string, string> = {
+  alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε',
+  zeta: 'ζ', eta: 'η', theta: 'θ', vartheta: 'ϑ', iota: 'ι', kappa: 'κ',
+  lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π', rho: 'ρ', sigma: 'σ',
+  tau: 'τ', upsilon: 'υ', phi: 'φ', varphi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω',
+  Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Pi: 'Π',
+  Sigma: 'Σ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω',
+  infty: '∞', cdot: '·', times: '×', pm: '±', mp: '∓', div: '÷',
+  leq: '≤', le: '≤', geq: '≥', ge: '≥', neq: '≠', ne: '≠', approx: '≈',
+  equiv: '≡', propto: '∝', partial: '∂', nabla: '∇', sum: '∑', prod: '∏',
+  int: '∫', sqrt: '√', rightarrow: '→', to: '→', leftarrow: '←',
+  leftrightarrow: '↔', Rightarrow: '⇒', uparrow: '↑', downarrow: '↓',
+  rightleftharpoons: '⇌', degree: '°', circ: '°',
+};
+
+export function formatPlainMathText(raw: string): string {
+  if (!raw || !/[\\$*_`^]/.test(raw)) return raw;
+  const toMap = (s: string, tbl: Record<string, string>, fbPrefix: string) => {
+    const out = Array.from(s).map((c) => tbl[c]);
+    return out.every(Boolean) ? out.join('') : `${fbPrefix}${s}`;
+  };
+  let s = raw
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '$1')
+    .replace(/`([^`\n]+)`/g, '$1');
+  s = s.replace(/\$([^$\n]+)\$/g, '$1').replace(/\\\(([^)]+)\\\)/g, '$1');
+  s = s.replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, '($1)/($2)');
+  s = s.replace(/\\(?:text|mathrm|mathbf|mathit)\{([^{}]+)\}/g, '$1');
+  s = s.replace(/\\([A-Za-z]+)/g, (m, cmd) => LATEX_UNICODE_MAP[cmd] || m);
+  s = s.replace(/_\{([^{}]+)\}/g, (_m, sub) => toMap(sub, SUBSCRIPT_MAP, '_'));
+  s = s.replace(/_([A-Za-z0-9])/g, (_m, sub) => SUBSCRIPT_MAP[sub] || `_${sub}`);
+  s = s.replace(/\^\{([^{}]+)\}/g, (_m, sup) => toMap(sup, SUPERSCRIPT_MAP, '^'));
+  s = s.replace(/\^([0-9+\-ni])/g, (_m, sup) => SUPERSCRIPT_MAP[sup] || `^${sup}`);
+  return s;
+}
+
+function formatSpecStrings(val: any): any {
+  if (typeof val === 'string') return formatPlainMathText(val);
+  if (Array.isArray(val)) return val.map(formatSpecStrings);
+  if (val && typeof val === 'object') {
+    const next: Record<string, any> = {};
+    for (const [k, v] of Object.entries(val)) {
+      if (k === 'fn' || k === 'wave' || k === 'color' || k === 'mark' || k === 'type') {
+        next[k] = v;
+      } else {
+        next[k] = formatSpecStrings(v);
+      }
+    }
+    return next;
+  }
+  return val;
+}
+
+export function renderInlineMarkdownLatexHtml(raw: string): string {
+  const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const tokens: string[] = [];
+  let s = raw.replace(/`([^`\n]+)`/g, (_m, inner) => {
+    const idx = tokens.length;
+    tokens.push(`<code>${esc(inner)}</code>`);
+    return `\u0000T${idx}\u0000`;
+  });
+  s = s.replace(/\$([^$\n]+)\$|\\\((.+?)\\\)/g, (_m, tex1, tex2) => {
+    const idx = tokens.length;
+    const tex = (tex1 || tex2 || '').trim();
+    try {
+      tokens.push(katex.renderToString(tex, { displayMode: false, throwOnError: false, strict: false }));
+    } catch {
+      tokens.push(`<code>${esc(tex)}</code>`);
+    }
+    return `\u0000T${idx}\u0000`;
+  });
+  s = esc(s)
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  return s.replace(/\u0000T(\d+)\u0000/g, (_m, idx) => tokens[Number(idx)] || '');
+}
+
 function extractDiagramMeta(lang: string, code: string): { cleanCode: string; title: string; caption: string } {
   if (INSTANT_VECTOR_LANGS.has(lang) || lang === 'd2') {
     // Handled natively inside SVGs
@@ -109,17 +199,43 @@ function extractDiagramMeta(lang: string, code: string): { cleanCode: string; ti
   return { cleanCode: code, title: '', caption: '' };
 }
 
-// Quote unquoted Mermaid square/round node labels containing parentheses like A[输入信号 x(t)] -> A["输入信号 x(t)"]
+// Quote unquoted Mermaid square/round node labels containing parentheses and format inline MD+LaTeX labels
+function formatMermaidLabelInline(raw: string): string {
+  if (!/[\\$*_`]/.test(raw)) return raw;
+  let s = raw.replace(/\$([^$\n]+)\$/g, (_m, tex) => {
+    try {
+      return katex.renderToString(tex.trim(), { output: 'html', throwOnError: false, strict: false }).replace(/"/g, "'");
+    } catch {
+      return tex;
+    }
+  });
+  s = s
+    .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
+    .replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '<i>$1</i>')
+    .replace(/`([^`\n]+)`/g, '<code>$1</code>');
+  return s;
+}
+
 function sanitizeMermaidCode(raw: string): string {
-  return raw
+  let out = raw
     .replace(/([A-Za-z0-9_]+)\[([^"\[\]\n]+\([^\]\n]*\)[^"\[\]\n]*)\]/g, (_m, id, label) => {
-      const escaped = label.replace(/"/g, "'");
+      const escaped = formatMermaidLabelInline(label).replace(/"/g, "'");
       return `${id}["${escaped}"]`;
     })
     .replace(/([A-Za-z0-9_]+)\{([^"\{\}\n]+\([^\}\n]*\)[^"\{\}\n]*)\}/g, (_m, id, label) => {
-      const escaped = label.replace(/"/g, "'");
+      const escaped = formatMermaidLabelInline(label).replace(/"/g, "'");
       return `${id}{"${escaped}"}`;
     });
+  // Format quoted labels `["..."]` / `{"..."}` / `("...")` and unquoted `[...$...]` containing MD/LaTeX
+  out = out.replace(/(\["|\{"|\(")([^"\n]+?)("\]|"\}|"\))/g, (_m, pre, lbl, suf) => {
+    const formatted = formatMermaidLabelInline(lbl).replace(/"/g, "'");
+    return `${pre}${formatted}${suf}`;
+  });
+  out = out.replace(/([A-Za-z0-9_]+)\[([^"\[\]\n]*[$*_`][^"\[\]\n]*)\]/g, (_m, id, lbl) => {
+    const formatted = formatMermaidLabelInline(lbl).replace(/"/g, "'");
+    return `${id}["${formatted}"]`;
+  });
+  return out;
 }
 
 function cleanupMermaidDom(id: string) {
@@ -238,7 +354,7 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
 
       if (lang === 'wavedrom') {
         try {
-          const obj = JSON.parse(meta.cleanCode);
+          const obj = formatSpecStrings(JSON.parse(meta.cleanCode));
           const skin = WaveDrom.waveSkin || {};
           const jsonml = WaveDrom.renderAny(0, obj, skin);
           const html = WaveDrom.onml.stringify(jsonml);
@@ -256,7 +372,7 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
             containerRef.current.innerHTML = '';
             let spec: any;
             try {
-              spec = JSON.parse(meta.cleanCode);
+              spec = formatSpecStrings(JSON.parse(meta.cleanCode));
             } catch {
               spec = { data: [{ fn: meta.cleanCode.replace(/^y\s*=\s*/i, '') }] };
             }
@@ -281,7 +397,7 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
           if (cancelled || !containerRef.current) return;
           try {
             containerRef.current.innerHTML = '';
-            const spec = JSON.parse(meta.cleanCode);
+            const spec = formatSpecStrings(JSON.parse(meta.cleanCode));
             await embed(
               containerRef.current,
               { ...spec, background: 'transparent' },
@@ -307,7 +423,12 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
       data-diagram-lang={lang}
       data-diagram-code={code}
     >
-      {meta.title && <figcaption className="diagram-inline-title">{meta.title}</figcaption>}
+      {meta.title && (
+        <figcaption
+          className="diagram-inline-title"
+          dangerouslySetInnerHTML={{ __html: renderInlineMarkdownLatexHtml(meta.title) }}
+        />
+      )}
       {err ? (
         <div style={{ padding: '8px 0', color: 'var(--danger)', fontSize: 12.5 }}>
           渲染失败: {err}
@@ -322,10 +443,106 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
       ) : (
         <div ref={containerRef} className="diagram-inline-body diagram-inline-canvas" />
       )}
-      {meta.caption && <figcaption className="diagram-inline-caption">{meta.caption}</figcaption>}
+      {meta.caption && (
+        <figcaption
+          className="diagram-inline-caption"
+          dangerouslySetInnerHTML={{ __html: renderInlineMarkdownLatexHtml(meta.caption) }}
+        />
+      )}
     </figure>
   );
 };
+
+/**
+ * Generates an SVG string directly for any supported Logos diagram engine
+ * without requiring a visible on-screen preview container (used for SVG/PNG export).
+ */
+export async function renderDiagramToSVGString(
+  rawLang: string,
+  code: string,
+  theme: 'dark' | 'light',
+  title?: string,
+): Promise<string> {
+  const lang = rawLang.trim().toLowerCase();
+  const meta = extractDiagramMeta(lang, code);
+
+  if (INSTANT_VECTOR_LANGS.has(lang)) {
+    return normalizeRenderedSVG(renderInstantVectorSVG(lang, code, theme));
+  }
+
+  if (SERVER_DIAGRAM_LANGS.has(lang)) {
+    const res = await api.executeTool('diagram_render', { engine: lang, code, title: title || '', theme }, 'user');
+    const rawSvg = res.artifacts?.[0]?.content || (res.data?.svg as string) || '';
+    if (!rawSvg) throw new Error('未返回 SVG 图形');
+    return normalizeRenderedSVG(rawSvg);
+  }
+
+  if (lang === 'mermaid') {
+    const id = 'mermaid_exp_' + Math.random().toString(36).slice(2, 10);
+    const fixed = sanitizeMermaidCode(meta.cleanCode);
+    const sandbox = document.createElement('div');
+    sandbox.style.position = 'fixed';
+    sandbox.style.left = '-99999px';
+    sandbox.style.top = '-99999px';
+    document.body.appendChild(sandbox);
+    try {
+      mermaid.initialize({
+        startOnLoad: false,
+        theme: theme === 'dark' ? 'dark' : 'default',
+        securityLevel: 'loose',
+        suppressErrorRendering: true,
+      });
+      await mermaid.parse(fixed);
+      const { svg } = await mermaid.render(id, fixed, sandbox);
+      return normalizeRenderedSVG(svg);
+    } finally {
+      sandbox.remove();
+      cleanupMermaidDom(id);
+    }
+  }
+
+  if (lang === 'wavedrom') {
+    const obj = formatSpecStrings(JSON.parse(meta.cleanCode));
+    const skin = WaveDrom.waveSkin || {};
+    const jsonml = WaveDrom.renderAny(0, obj, skin);
+    return normalizeRenderedSVG(WaveDrom.onml.stringify(jsonml));
+  }
+
+  if (lang === 'mathplot' || lang === 'vega-lite') {
+    const offscreen = document.createElement('div');
+    offscreen.style.position = 'fixed';
+    offscreen.style.left = '-99999px';
+    offscreen.style.top = '-99999px';
+    offscreen.style.width = '580px';
+    offscreen.style.visibility = 'hidden';
+    document.body.appendChild(offscreen);
+    try {
+      if (lang === 'mathplot') {
+        let spec: any;
+        try {
+          spec = formatSpecStrings(JSON.parse(meta.cleanCode));
+        } catch {
+          spec = { data: [{ fn: meta.cleanCode.replace(/^y\s*=\s*/i, '') }] };
+        }
+        functionPlot({ target: offscreen, width: 560, height: 340, grid: true, ...spec });
+      } else {
+        const spec = formatSpecStrings(JSON.parse(meta.cleanCode));
+        await embed(
+          offscreen,
+          { ...spec, background: theme === 'dark' ? '#0b1e29' : '#ffffff' },
+          { actions: false, renderer: 'svg', theme: theme === 'dark' ? 'dark' : undefined },
+        );
+      }
+      const svgEl = offscreen.querySelector('svg');
+      if (!svgEl) throw new Error(`未生成 ${lang} SVG`);
+      return normalizeRenderedSVG(new XMLSerializer().serializeToString(svgEl));
+    } finally {
+      offscreen.remove();
+    }
+  }
+
+  throw new Error(`不支持导出 SVG 的绘图引擎: ${lang}`);
+}
 
 interface Segment {
   kind: 'html' | 'diagram';

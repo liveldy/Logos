@@ -12,6 +12,8 @@ import {
   Copy,
   Grid,
   Hand,
+  Hash,
+  LayoutGrid,
   Maximize2,
   MousePointer2,
   Plus,
@@ -43,6 +45,7 @@ import {
   drawSFGNodeSVG,
   getChemNumericFlag,
   getDiagramPalette,
+  getMechNumFlag,
   hasChemFlag,
   parseBlock,
   parseChemistry,
@@ -60,10 +63,15 @@ import {
   FlowGraphNode,
   GraphEdgeStyle,
   GraphShape,
+  LEADED_BODY_CMDS,
   MECH_CIRCUIT_CATALOG,
+  TERMINAL_DIR_OPTIONS,
+  applySmartAutoNumbering,
   chemItemBounds,
+  compactMechanicsLayout,
   createChemItem,
   createMechItem,
+  findMechSegmentIntersection,
   fmtNum,
   getChemElementMeta,
   getChemShapeKind,
@@ -80,6 +88,7 @@ import {
   serializeSFG,
   snapCoord,
 } from '../utils/diagramModel';
+import { MarkdownLatexView } from './MarkdownLatexView';
 import {
   ControlSimplificationResult,
   convertBlockToSFG,
@@ -106,8 +115,9 @@ interface Props {
   onRedo?: () => void;
 }
 
-const MATH_LABEL_CHIPS = ['R', 'L', 'C', 'U_s', 'i_R', 'u_R', 'G_1', '-H_1', 'F(t)', 'k', 'm', 'x(t)', '\\theta'];
 const CHEM_LABEL_CHIPS = ['H_2O', 'O_2↑', 'CO_2↑', 'HCl', 'NaOH', 'KMnO_4', 'CuSO_4', '2H_2O -> 2H_2↑ + O_2↑'];
+const FREQ_MC_LABELS_KEY = 'logos_diag_freq_labels_mc';
+const TERMINAL_DIR_FLAG_SET = new Set(['top', 'tr', 'right', 'br', 'bottom', 'bl', 'left', 'tl', 'top-left', 'top-right', 'bottom-left', 'bottom-right']);
 const BASE_W = 640;
 const BASE_H = 380;
 
@@ -287,6 +297,7 @@ interface StudioProps {
 const VectorTopologyStudio: React.FC<StudioProps> = ({
   engine,
   code,
+  theme,
   pal,
   canUndo,
   canRedo,
@@ -321,6 +332,49 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
   const [masonRes, setMasonRes] = useState<ControlSimplificationResult | null>(null);
   const [graphPosMap, setGraphPosMap] = useState<Record<string, { x: number; y: number }>>({});
   const [addGraphShape, setAddGraphShape] = useState<GraphShape>('rect');
+  const [autoNumber, setAutoNumber] = useState<boolean>(() => localStorage.getItem('logos_diag_auto_num') !== '0');
+  const [freqMcLabels, setFreqMcLabels] = useState<Record<string, number>>(() => {
+    try {
+      const raw = localStorage.getItem(FREQ_MC_LABELS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return {};
+  });
+  const [hudNotice, setHudNotice] = useState<string>('');
+  const hudTimerRef = useRef<number | null>(null);
+
+  const showHudNotice = useCallback((msg: string) => {
+    setHudNotice(msg);
+    if (hudTimerRef.current !== null) window.clearTimeout(hudTimerRef.current);
+    hudTimerRef.current = window.setTimeout(() => setHudNotice(''), 2600);
+  }, []);
+
+  const recordFreqMcLabel = useCallback((rawLabel: string) => {
+    const clean = rawLabel.trim();
+    if (!clean) return;
+    setFreqMcLabels((prev) => {
+      const next = { ...prev, [clean]: (prev[clean] || 0) + 1 };
+      // Prune to top 24 labels so storage stays small
+      const entries = Object.entries(next).sort((a, b) => b[1] - a[1]).slice(0, 24);
+      const compacted = Object.fromEntries(entries);
+      try {
+        localStorage.setItem(FREQ_MC_LABELS_KEY, JSON.stringify(compacted));
+      } catch {
+        // ignore
+      }
+      return compacted;
+    });
+  }, []);
+
+  const topFreqMcChips = useMemo(
+    () => Object.entries(freqMcLabels).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k]) => k),
+    [freqMcLabels],
+  );
 
   // Parse models cleanly from current code
   const mcModel = useMemo(() => (isMC ? parseMechanicsCircuit(code) : null), [isMC, code]);
@@ -736,15 +790,26 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [onUndo, onRedo, isMC, mcModel, isChem, chemModel, selectedIds, clipboardMC, clipboardChem, deleteSelected, onCommitCode]);
 
+  const appendMechItem = (baseItem: MechCircuitItem) => {
+    if (!mcModel) return;
+    let baseList = mcModel.items;
+    let finalItem = baseItem;
+    if (autoNumber) {
+      const res = applySmartAutoNumbering(baseItem, baseList);
+      finalItem = res.item;
+      if (res.updatedExisting) baseList = res.updatedExisting;
+    }
+    const nextId = `mc_${baseList.length + 1}`;
+    onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: [...baseList, finalItem] }));
+    setSelectedIds([nextId]);
+  };
+
   // Quick-insert helper centered in viewport
   const quickInsertMC = (cmd: string) => {
     if (!mcModel) return;
     const cx = snapCoord(pan.x + BASE_W / (2 * zoom) - 45, snapStep || 10);
     const cy = snapCoord(pan.y + BASE_H / (2 * zoom), snapStep || 10);
-    const item = createMechItem(cmd, cx, cy);
-    const nextId = `mc_${mcModel.items.length + 1}`;
-    onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: [...mcModel.items, item] }));
-    setSelectedIds([nextId]);
+    appendMechItem(createMechItem(cmd, cx, cy));
     setTool('select');
   };
 
@@ -784,10 +849,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
     if (isMC && mcModel && tool !== 'select') {
       const meta = getMechElementMeta(tool);
       if (meta.shapeKind === 'point' || meta.shapeKind === 'box' || meta.shapeKind === 'circle' || meta.shapeKind === 'polyline') {
-        const item = createMechItem(tool, wx, wy);
-        const nextId = `mc_${mcModel.items.length + 1}`;
-        onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: [...mcModel.items, item] }));
-        setSelectedIds([nextId]);
+        appendMechItem(createMechItem(tool, wx, wy));
         setTool('select');
       } else {
         dragRef.current = {
@@ -1054,10 +1116,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
         ex = d.startWorld[0] + 90;
         ey = d.startWorld[1];
       }
-      const created = createMechItem(d.createCmd, d.startWorld[0], d.startWorld[1], ex, ey);
-      const nextId = `mc_${mcModel.items.length + 1}`;
-      onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: [...mcModel.items, created] }));
-      setSelectedIds([nextId]);
+      appendMechItem(createMechItem(d.createCmd, d.startWorld[0], d.startWorld[1], ex, ey));
       setGhostLine(null);
       setTool('select');
       return;
@@ -1294,6 +1353,35 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
             <Trash2 size={13} />
           </button>
 
+          {isMC && mcModel && (
+            <>
+              <button
+                type="button"
+                className={`btn btn-sm ${autoNumber ? 'btn-primary' : ''}`}
+                onClick={() => {
+                  const next = !autoNumber;
+                  setAutoNumber(next);
+                  localStorage.setItem('logos_diag_auto_num', next ? '1' : '0');
+                }}
+                title="开启后放置同类重复元件时自动顺次编号（如 R_1, R_2），唯一/结构元件跳过"
+              >
+                <Hash size={13} /> 自动编号{autoNumber ? '：开' : '：关'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  const compacted = compactMechanicsLayout(mcModel);
+                  onCommitCode(serializeMechanicsCircuit(compacted));
+                  showHudNotice('已完成智能紧凑自动排版');
+                }}
+                title="自动压缩多余留白并保持相对位置与导线连接不变"
+              >
+                <LayoutGrid size={13} /> 自动排版
+              </button>
+            </>
+          )}
+
           {(isBlk || isSFG) && (
             <>
               <button
@@ -1396,43 +1484,46 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
         </div>
       </div>
 
-      {masonRes && (isBlk || isSFG) && (
-        <div className="sde-mason-drawer">
-          <div className="sde-mason-head">
-            <strong>梅森公式化简与等效传递函数：{masonRes.transferFunction}</strong>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="btn btn-sm btn-primary"
-                onClick={() => {
-                  onCommitCode(masonRes.simplifiedCode);
-                  setMasonRes(null);
-                }}
-              >
-                应用化简结果到画布
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => {
-                  if (onSwitchEngineCode) {
-                    onSwitchEngineCode(isBlk ? 'sfg' : 'block', isBlk ? masonRes.sfgCode : masonRes.blockCode);
-                  }
-                  setMasonRes(null);
-                }}
-              >
-                {isBlk ? '在信号流图打开' : '在方框图打开'}
-              </button>
-              <button type="button" className="btn btn-sm" onClick={() => setMasonRes(null)}>收起</button>
+      {masonRes && (isBlk || isSFG) && (() => {
+        const fpMd = masonRes.forwardPaths.map((p, idx) => `$P_{${idx + 1}}=${p.gain}$ ($\\Delta_{${idx + 1}}=${p.cofactor}$)`).join('； ') || '无';
+        const loopMd = masonRes.loops.map((l, idx) => `$L_{${idx + 1}}=${l.gain}$`).join('； ') || '无（开环）';
+        const masonMd = `**梅森公式化简结果：**\n$$T(s) = ${masonRes.transferFunction}$$\n\n- **前向通路：** ${fpMd}\n- **特征回路：** ${loopMd}，特征式 $\\Delta = ${masonRes.delta}$`;
+        return (
+          <div className="sde-mason-drawer">
+            <div className="sde-mason-head">
+              <strong>梅森公式化简与等效传递函数</strong>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  onClick={() => {
+                    onCommitCode(masonRes.simplifiedCode);
+                    setMasonRes(null);
+                  }}
+                >
+                  应用化简结果到画布
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    if (onSwitchEngineCode) {
+                      onSwitchEngineCode(isBlk ? 'sfg' : 'block', isBlk ? masonRes.sfgCode : masonRes.blockCode);
+                    }
+                    setMasonRes(null);
+                  }}
+                >
+                  {isBlk ? '在信号流图打开' : '在方框图打开'}
+                </button>
+                <button type="button" className="btn btn-sm" onClick={() => setMasonRes(null)}>收起</button>
+              </div>
+            </div>
+            <div className="sde-mason-md">
+              <MarkdownLatexView content={masonMd} theme={theme} />
             </div>
           </div>
-          <div className="sde-mason-meta">
-            <span><strong>前向通路：</strong>{masonRes.forwardPaths.map((p) => `${p.id}=${p.gain} (Δ=${p.cofactor})`).join('； ') || '无'}</span>
-            <span><strong>特征回路：</strong>{masonRes.loops.map((l) => `${l.id}=${l.gain}`).join('； ') || '无（开环）'}</span>
-            <span><strong>Δ = </strong><code>{masonRes.delta}</code></span>
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Main 3-Pane Visual Studio */}
       <div className="sde-workbench">
@@ -1639,6 +1730,30 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
             onMouseDown={onCanvasMouseDown}
             onMouseMove={onCanvasMouseMove}
             onMouseUp={onCanvasMouseUp}
+            onContextMenu={(e) => {
+              if (!isMC || !mcModel) return;
+              e.preventDefault();
+              e.stopPropagation();
+              const world = clientToWorld(e.clientX, e.clientY);
+              const hit = findMechSegmentIntersection(mcModel, world[0], world[1], 28);
+              if (!hit) {
+                showHudNotice('请右键两条导线或元件引线的交点以自动生成连接节点');
+                return;
+              }
+              const exists = mcModel.items.some(
+                (it) => it.cmd === 'node' && Math.hypot(it.x1 - hit[0], it.y1 - hit[1]) < 6,
+              );
+              if (exists) {
+                showHudNotice(`交点 (${hit[0]}, ${hit[1]}) 已存在连接节点`);
+                return;
+              }
+              const nd = createMechItem('node', hit[0], hit[1]);
+              nd.label = '';
+              const nextId = `mc_${mcModel.items.length + 1}`;
+              onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: [...mcModel.items, nd] }));
+              setSelectedIds([nextId]);
+              showHudNotice(`已在交点 (${hit[0]}, ${hit[1]}) 生成连接节点`);
+            }}
             onWheel={(e) => {
               if (!e.ctrlKey && !e.metaKey) return;
               e.preventDefault();
@@ -2183,162 +2298,308 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
           <div className="sde-canvas-hud">
             <span className="mono">({cursorPt[0]}, {cursorPt[1]})</span>
             <span>· 选中 {selectedIds.length} 项</span>
-            {tool !== 'select' && (
+            {hudNotice ? (
+              <span style={{ color: 'var(--accent)', fontWeight: 600 }}>· {hudNotice}</span>
+            ) : tool !== 'select' ? (
               <span style={{ color: 'var(--accent)', fontWeight: 600 }}>
                 {pendingPick.length > 0 ? `已选起点: ${pendingPick.join(' → ')}（点击下一点）` : `当前工具: ${tool}（Esc 取消）`}
               </span>
+            ) : (
+              <span className="hide-xs-text">· 拖拽移动 / 端钮调长 / Shift 正交{isMC ? ' / 右键交点加节点' : ''}</span>
             )}
-            {tool === 'select' && <span className="hide-xs-text">· 拖拽移动 / 端钮调长 / Shift 正交</span>}
           </div>
         </div>
 
         {/* Right Property Inspector & Layer Outline */}
         <aside className="sde-inspector">
-          {selMC && mcModel && (
-            <div className="sde-insp-body">
-              <div className="sde-insp-head">
-                <strong>{getMechElementMeta(selMC.cmd).label}</strong>
-                <button type="button" className="btn btn-sm btn-danger" onClick={deleteSelected}><Trash2 size={12} /></button>
-              </div>
-              <label className="sde-field">
-                <span>元件类型</span>
-                <select
-                  className="select"
-                  value={getMechElementMeta(selMC.cmd).cmd}
-                  onChange={(e) => {
-                    const nextCmd = e.target.value;
-                    const nextItems = mcModel.items.map((it) => (it.id === selMC.id ? { ...it, cmd: nextCmd } : it));
-                    onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: nextItems }));
-                  }}
-                >
-                  {MECH_CIRCUIT_CATALOG.filter((m) => m.shapeKind === getMechShapeKind(selMC.cmd)).map((m) => (
-                    <option key={m.cmd} value={m.cmd}>{m.label}</option>
-                  ))}
-                </select>
-              </label>
+          {selMC && mcModel && (() => {
+            const selMeta = getMechElementMeta(selMC.cmd);
+            const isTerminal = selMeta.cmd === 'terminal';
+            const isLeaded = LEADED_BODY_CMDS.has(selMeta.cmd);
+            const curLDist = getMechNumFlag(selMC.flags, 'ldist') ?? getMechNumFlag(selMC.flags, 'dist');
+            const curBodyPos = getMechNumFlag(selMC.flags, 'pos') ?? 0.5;
+            const curBodyLen = getMechNumFlag(selMC.flags, 'body');
+            const curTermDir = selMC.flags.find((f) => TERMINAL_DIR_FLAG_SET.has(f.toLowerCase()))?.toLowerCase() || 'tr';
+            const setMCPrefixFlag = (prefix: string, val: string | null) => {
+              const lowP = `${prefix.toLowerCase()}=`;
+              const filtered = selMC.flags.filter((f) => !f.toLowerCase().startsWith(lowP) && !(prefix === 'ldist' && f.toLowerCase().startsWith('dist=')));
+              const nextFlags = val !== null ? [...filtered, `${prefix}=${val}`] : filtered;
+              const nextItems = mcModel.items.map((it) => (it.id === selMC.id ? { ...it, flags: nextFlags } : it));
+              onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: nextItems }));
+            };
+            const setMCTerminalDir = (dir: string) => {
+              const filtered = selMC.flags.filter((f) => !TERMINAL_DIR_FLAG_SET.has(f.toLowerCase()));
+              const nextFlags = [...filtered, dir];
+              const nextItems = mcModel.items.map((it) => (it.id === selMC.id ? { ...it, flags: nextFlags } : it));
+              onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: nextItems }));
+            };
+            const showLDist = selMeta.cmd !== 'ceiling' && selMeta.cmd !== 'ground' && selMeta.cmd !== 'earth';
 
-              <label className="sde-field">
-                <span>标注文字（支持下标如 R_1）</span>
-                <input
-                  className="input mono"
-                  value={selMC.label}
-                  onChange={(e) => {
-                    const nextItems = mcModel.items.map((it) => (it.id === selMC.id ? { ...it, label: e.target.value } : it));
-                    onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: nextItems }));
-                  }}
-                />
-              </label>
-              <div className="sde-chip-row">
-                {MATH_LABEL_CHIPS.slice(0, 8).map((ch) => (
-                  <button
-                    key={ch}
-                    type="button"
-                    className="btn btn-sm"
-                    style={{ padding: '2px 6px', fontSize: 11 }}
-                    onClick={() => {
-                      const nextItems = mcModel.items.map((it) => (it.id === selMC.id ? { ...it, label: ch } : it));
+            return (
+              <div className="sde-insp-body">
+                <div className="sde-insp-head">
+                  <strong>{selMeta.label}</strong>
+                  <button type="button" className="btn btn-sm btn-danger" onClick={deleteSelected}><Trash2 size={12} /></button>
+                </div>
+                <label className="sde-field">
+                  <span>元件类型</span>
+                  <select
+                    className="select"
+                    value={selMeta.cmd}
+                    onChange={(e) => {
+                      const nextCmd = e.target.value;
+                      const nextItems = mcModel.items.map((it) => (it.id === selMC.id ? { ...it, cmd: nextCmd } : it));
                       onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: nextItems }));
                     }}
                   >
-                    {ch}
-                  </button>
-                ))}
-              </div>
+                    {MECH_CIRCUIT_CATALOG.filter((m) => m.shapeKind === getMechShapeKind(selMC.cmd)).map((m) => (
+                      <option key={m.cmd} value={m.cmd}>{m.label}</option>
+                    ))}
+                  </select>
+                </label>
 
-              {getMechShapeKind(selMC.cmd) === 'two_point' && (
-                <>
-                  <div className="sde-coord-grid">
-                    <label className="sde-field"><span>X1</span><input type="number" className="input mono" value={selMC.x1} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, x1: Number(e.target.value) || 0 } : i) }))} /></label>
-                    <label className="sde-field"><span>Y1</span><input type="number" className="input mono" value={selMC.y1} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, y1: Number(e.target.value) || 0 } : i) }))} /></label>
-                    <label className="sde-field"><span>X2</span><input type="number" className="input mono" value={selMC.x2} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, x2: Number(e.target.value) || 0 } : i) }))} /></label>
-                    <label className="sde-field"><span>Y2</span><input type="number" className="input mono" value={selMC.y2} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, y2: Number(e.target.value) || 0 } : i) }))} /></label>
+                <label className="sde-field">
+                  <span>标注文字（支持 MD + $LaTeX$ 如 **$R_1$**）</span>
+                  <input
+                    className="input mono"
+                    value={selMC.label}
+                    onChange={(e) => {
+                      const nextItems = mcModel.items.map((it) => (it.id === selMC.id ? { ...it, label: e.target.value } : it));
+                      onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: nextItems }));
+                    }}
+                    onBlur={(e) => {
+                      recordFreqMcLabel(e.target.value);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        recordFreqMcLabel((e.currentTarget as HTMLInputElement).value);
+                        (e.currentTarget as HTMLInputElement).blur();
+                      }
+                    }}
+                  />
+                </label>
+                <div className="sde-chip-row">
+                  {topFreqMcChips.length === 0 ? (
+                    <span style={{ fontSize: 11, color: 'var(--text-faint)' }}>
+                      暂无高频常用标注（提交标注文字后将自动统计快捷项）
+                    </span>
+                  ) : (
+                    topFreqMcChips.map((ch) => (
+                      <button
+                        key={ch}
+                        type="button"
+                        className="sde-chip mono"
+                        onClick={() => {
+                          recordFreqMcLabel(ch);
+                          const nextItems = mcModel.items.map((it) => (it.id === selMC.id ? { ...it, label: ch } : it));
+                          onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: nextItems }));
+                        }}
+                      >
+                        {ch}
+                      </button>
+                    ))
+                  )}
+                </div>
+
+                {showLDist && (
+                  <label className="sde-field">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span>标签距离：{curLDist !== undefined ? `${Math.round(curLDist)}px` : '默认'}</span>
+                      {curLDist !== undefined && (
+                        <button type="button" className="sde-chip" onClick={() => setMCPrefixFlag('ldist', null)}>默认</button>
+                      )}
+                    </div>
+                    <input
+                      type="range"
+                      min={6}
+                      max={64}
+                      step={1}
+                      value={curLDist ?? 22}
+                      onChange={(e) => setMCPrefixFlag('ldist', e.target.value)}
+                    />
+                  </label>
+                )}
+
+                {isTerminal && (
+                  <div className="sde-field">
+                    <span>端钮标签方位（八方向）</span>
+                    <div className="sde-terminal-compass">
+                      {TERMINAL_DIR_OPTIONS.slice(0, 3).map((d) => (
+                        <button
+                          key={d.value}
+                          type="button"
+                          className={`btn btn-sm ${curTermDir === d.value ? 'btn-primary' : ''}`}
+                          onClick={() => setMCTerminalDir(d.value)}
+                          title={d.label}
+                        >
+                          {d.glyph}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${curTermDir === 'left' ? 'btn-primary' : ''}`}
+                        onClick={() => setMCTerminalDir('left')}
+                        title="正左"
+                      >
+                        ←
+                      </button>
+                      <span className="sde-compass-center" title="端钮中心">○</span>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${curTermDir === 'right' ? 'btn-primary' : ''}`}
+                        onClick={() => setMCTerminalDir('right')}
+                        title="正右"
+                      >
+                        →
+                      </button>
+                      {TERMINAL_DIR_OPTIONS.slice(5).map((d) => (
+                        <button
+                          key={d.value}
+                          type="button"
+                          className={`btn btn-sm ${curTermDir === d.value ? 'btn-primary' : ''}`}
+                          onClick={() => setMCTerminalDir(d.value)}
+                          title={d.label}
+                        >
+                          {d.glyph}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => {
-                      const nextItems = mcModel.items.map((it) => (it.id === selMC.id ? { ...it, x1: it.x2, y1: it.y2, x2: it.x1, y2: it.y1 } : it));
-                      onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: nextItems }));
-                    }}
-                  >
-                    <ArrowLeftRight size={12} /> 反转首尾方向
-                  </button>
-                </>
-              )}
+                )}
 
-              {getMechShapeKind(selMC.cmd) === 'point' && (
-                <div className="sde-coord-grid">
-                  <label className="sde-field"><span>CX</span><input type="number" className="input mono" value={selMC.x1} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, x1: Number(e.target.value) || 0 } : i) }))} /></label>
-                  <label className="sde-field"><span>CY</span><input type="number" className="input mono" value={selMC.y1} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, y1: Number(e.target.value) || 0 } : i) }))} /></label>
-                </div>
-              )}
+                {isLeaded && (
+                  <div className="sde-flags-box">
+                    <span style={{ fontSize: 11.5, color: 'var(--text-faint)' }}>两端引线与本体调节（保持总端点不变）</span>
+                    <label className="sde-field">
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span>本体位置：{Math.round(curBodyPos * 100)}%</span>
+                        {Math.abs(curBodyPos - 0.5) > 0.01 && (
+                          <button type="button" className="sde-chip" onClick={() => setMCPrefixFlag('pos', null)}>居中</button>
+                        )}
+                      </div>
+                      <input
+                        type="range"
+                        min={0.15}
+                        max={0.85}
+                        step={0.05}
+                        value={curBodyPos}
+                        onChange={(e) => setMCPrefixFlag('pos', Number(e.target.value).toFixed(2))}
+                      />
+                    </label>
+                    <label className="sde-field">
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span>本体长度：{curBodyLen !== undefined ? `${Math.round(curBodyLen)}px` : '自适应'}</span>
+                        {curBodyLen !== undefined && (
+                          <button type="button" className="sde-chip" onClick={() => setMCPrefixFlag('body', null)}>默认</button>
+                        )}
+                      </div>
+                      <input
+                        type="range"
+                        min={6}
+                        max={140}
+                        step={2}
+                        value={curBodyLen ?? (selMeta.cmd === 'capacitor' ? 10 : 44)}
+                        onChange={(e) => setMCPrefixFlag('body', e.target.value)}
+                      />
+                    </label>
+                  </div>
+                )}
 
-              {getMechShapeKind(selMC.cmd) === 'box' && (
-                <div className="sde-coord-grid">
-                  <label className="sde-field"><span>CX</span><input type="number" className="input mono" value={selMC.x1} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, x1: Number(e.target.value) || 0 } : i) }))} /></label>
-                  <label className="sde-field"><span>CY</span><input type="number" className="input mono" value={selMC.y1} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, y1: Number(e.target.value) || 0 } : i) }))} /></label>
-                  <label className="sde-field"><span>宽 W</span><input type="number" className="input mono" value={selMC.w} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, w: Math.max(16, Number(e.target.value) || 16) } : i) }))} /></label>
-                  <label className="sde-field"><span>高 H</span><input type="number" className="input mono" value={selMC.h} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, h: Math.max(14, Number(e.target.value) || 14) } : i) }))} /></label>
-                </div>
-              )}
-
-              {getMechShapeKind(selMC.cmd) === 'circle' && (
-                <div className="sde-coord-grid">
-                  <label className="sde-field"><span>CX</span><input type="number" className="input mono" value={selMC.x1} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, x1: Number(e.target.value) || 0 } : i) }))} /></label>
-                  <label className="sde-field"><span>CY</span><input type="number" className="input mono" value={selMC.y1} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, y1: Number(e.target.value) || 0 } : i) }))} /></label>
-                  <label className="sde-field"><span>半径 R</span><input type="number" className="input mono" value={selMC.r} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, r: Math.max(6, Number(e.target.value) || 6) } : i) }))} /></label>
-                </div>
-              )}
-
-              {getMechShapeKind(selMC.cmd) === 'polyline' && selMC.points && (
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => {
-                      const last = selMC.points![selMC.points!.length - 1];
-                      const nextItems = mcModel.items.map((i) => i.id === selMC.id ? { ...i, points: [...(i.points || []), [last[0] + 40, last[1]] as [number, number]] } : i);
-                      onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: nextItems }));
-                    }}
-                  >
-                    + 追加拐点
-                  </button>
-                  {selMC.points.length > 2 && (
+                {getMechShapeKind(selMC.cmd) === 'two_point' && (
+                  <>
+                    <div className="sde-coord-grid">
+                      <label className="sde-field"><span>X1</span><input type="number" className="input mono" value={selMC.x1} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, x1: Number(e.target.value) || 0 } : i) }))} /></label>
+                      <label className="sde-field"><span>Y1</span><input type="number" className="input mono" value={selMC.y1} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, y1: Number(e.target.value) || 0 } : i) }))} /></label>
+                      <label className="sde-field"><span>X2</span><input type="number" className="input mono" value={selMC.x2} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, x2: Number(e.target.value) || 0 } : i) }))} /></label>
+                      <label className="sde-field"><span>Y2</span><input type="number" className="input mono" value={selMC.y2} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, y2: Number(e.target.value) || 0 } : i) }))} /></label>
+                    </div>
                     <button
                       type="button"
                       className="btn btn-sm"
                       onClick={() => {
-                        const nextItems = mcModel.items.map((i) => i.id === selMC.id ? { ...i, points: i.points!.slice(0, -1) } : i);
+                        const nextItems = mcModel.items.map((it) => (it.id === selMC.id ? { ...it, x1: it.x2, y1: it.y2, x2: it.x1, y2: it.y1 } : it));
                         onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: nextItems }));
                       }}
                     >
-                      删除末点
+                      <ArrowLeftRight size={12} /> 反转首尾方向
                     </button>
-                  )}
-                </div>
-              )}
+                  </>
+                )}
 
-              {getMechElementMeta(selMC.cmd).supportedFlags.length > 0 && (
-                <div className="sde-flags-box">
-                  <span style={{ fontSize: 11.5, color: 'var(--text-faint)' }}>外观属性开关</span>
-                  {getMechElementMeta(selMC.cmd).supportedFlags.map((fl) => (
-                    <label key={fl} className="sde-flag-chk">
-                      <input
-                        type="checkbox"
-                        checked={selMC.flags.includes(fl)}
-                        onChange={(e) => {
-                          const nextFlags = e.target.checked ? [...selMC.flags, fl] : selMC.flags.filter((x) => x !== fl);
-                          const nextItems = mcModel.items.map((i) => (i.id === selMC.id ? { ...i, flags: nextFlags } : i));
+                {getMechShapeKind(selMC.cmd) === 'point' && (
+                  <div className="sde-coord-grid">
+                    <label className="sde-field"><span>CX</span><input type="number" className="input mono" value={selMC.x1} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, x1: Number(e.target.value) || 0 } : i) }))} /></label>
+                    <label className="sde-field"><span>CY</span><input type="number" className="input mono" value={selMC.y1} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, y1: Number(e.target.value) || 0 } : i) }))} /></label>
+                  </div>
+                )}
+
+                {getMechShapeKind(selMC.cmd) === 'box' && (
+                  <div className="sde-coord-grid">
+                    <label className="sde-field"><span>CX</span><input type="number" className="input mono" value={selMC.x1} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, x1: Number(e.target.value) || 0 } : i) }))} /></label>
+                    <label className="sde-field"><span>CY</span><input type="number" className="input mono" value={selMC.y1} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, y1: Number(e.target.value) || 0 } : i) }))} /></label>
+                    <label className="sde-field"><span>宽 W</span><input type="number" className="input mono" value={selMC.w} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, w: Math.max(16, Number(e.target.value) || 16) } : i) }))} /></label>
+                    <label className="sde-field"><span>高 H</span><input type="number" className="input mono" value={selMC.h} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, h: Math.max(14, Number(e.target.value) || 14) } : i) }))} /></label>
+                  </div>
+                )}
+
+                {getMechShapeKind(selMC.cmd) === 'circle' && (
+                  <div className="sde-coord-grid">
+                    <label className="sde-field"><span>CX</span><input type="number" className="input mono" value={selMC.x1} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, x1: Number(e.target.value) || 0 } : i) }))} /></label>
+                    <label className="sde-field"><span>CY</span><input type="number" className="input mono" value={selMC.y1} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, y1: Number(e.target.value) || 0 } : i) }))} /></label>
+                    <label className="sde-field"><span>半径 R</span><input type="number" className="input mono" value={selMC.r} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, r: Math.max(6, Number(e.target.value) || 6) } : i) }))} /></label>
+                  </div>
+                )}
+
+                {getMechShapeKind(selMC.cmd) === 'polyline' && selMC.points && (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        const last = selMC.points![selMC.points!.length - 1];
+                        const nextItems = mcModel.items.map((i) => i.id === selMC.id ? { ...i, points: [...(i.points || []), [last[0] + 40, last[1]] as [number, number]] } : i);
+                        onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: nextItems }));
+                      }}
+                    >
+                      + 追加拐点
+                    </button>
+                    {selMC.points.length > 2 && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => {
+                          const nextItems = mcModel.items.map((i) => i.id === selMC.id ? { ...i, points: i.points!.slice(0, -1) } : i);
                           onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: nextItems }));
                         }}
-                      />
-                      <span>{FLAG_LABELS[fl] || fl}</span>
-                    </label>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+                      >
+                        删除末点
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {selMeta.supportedFlags.length > 0 && (
+                  <div className="sde-flags-box">
+                    <span style={{ fontSize: 11.5, color: 'var(--text-faint)' }}>外观属性开关</span>
+                    {selMeta.supportedFlags.map((fl) => (
+                      <label key={fl} className="sde-flag-chk">
+                        <input
+                          type="checkbox"
+                          checked={selMC.flags.includes(fl)}
+                          onChange={(e) => {
+                            const nextFlags = e.target.checked ? [...selMC.flags, fl] : selMC.flags.filter((x) => x !== fl);
+                            const nextItems = mcModel.items.map((i) => (i.id === selMC.id ? { ...i, flags: nextFlags } : i));
+                            onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: nextItems }));
+                          }}
+                        />
+                        <span>{FLAG_LABELS[fl] || fl}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {selChem && chemModel && (() => {
             const cMeta = getChemElementMeta(selChem.kind);

@@ -59,24 +59,201 @@ func getEngPalette(theme string) engPalette {
 	}
 }
 
-// formatMathSVG formats simple subscripts/superscripts like G_1, H_2, x_1 into SVG <tspan>.
-func formatMathSVG(raw string) string {
-	raw = strings.TrimSpace(raw)
-	reSub := regexp.MustCompile(`([A-Za-z0-9\)]+)_(\{[^}]+\}|[A-Za-z0-9]+)`)
-	var out strings.Builder
-	last := 0
-	for _, loc := range reSub.FindAllStringSubmatchIndex(raw, -1) {
-		out.WriteString(html.EscapeString(raw[last:loc[0]]))
-		base := html.EscapeString(raw[loc[2]:loc[3]])
-		sub := strings.Trim(raw[loc[4]:loc[5]], "{}")
-		out.WriteString(base)
-		out.WriteString(`<tspan baseline-shift="sub" font-size="72%">`)
-		out.WriteString(html.EscapeString(sub))
-		out.WriteString(`</tspan>`)
-		last = loc[1]
+var engLatexMacros = map[string]string{
+	"alpha": "α", "beta": "β", "gamma": "γ", "delta": "δ", "epsilon": "ε", "varepsilon": "ε",
+	"zeta": "ζ", "eta": "η", "theta": "θ", "vartheta": "ϑ", "iota": "ι", "kappa": "κ",
+	"lambda": "λ", "mu": "μ", "nu": "ν", "xi": "ξ", "pi": "π", "rho": "ρ", "sigma": "σ",
+	"tau": "τ", "upsilon": "υ", "phi": "φ", "varphi": "φ", "chi": "χ", "psi": "ψ", "omega": "ω",
+	"Gamma": "Γ", "Delta": "Δ", "Theta": "Θ", "Lambda": "Λ", "Xi": "Ξ", "Pi": "Π",
+	"Sigma": "Σ", "Phi": "Φ", "Psi": "Ψ", "Omega": "Ω",
+	"infty": "∞", "cdot": "·", "times": "×", "div": "÷", "pm": "±", "mp": "∓",
+	"leq": "≤", "le": "≤", "geq": "≥", "ge": "≥", "neq": "≠", "ne": "≠", "approx": "≈",
+	"equiv": "≡", "propto": "∝", "partial": "∂", "nabla": "∇", "sum": "∑", "prod": "∏",
+	"int": "∫", "rightarrow": "→", "to": "→", "leftarrow": "←", "leftrightarrow": "↔",
+	"Rightarrow": "⇒", "Leftarrow": "⇐", "uparrow": "↑", "downarrow": "↓",
+	"rightleftharpoons": "⇌", "circ": "°", "degree": "°", "prime": "′", "ell": "ℓ",
+}
+
+func readBraceGroupRunes(r []rune, start int) (string, int, bool) {
+	if start >= len(r) || r[start] != '{' {
+		return "", start, false
 	}
-	out.WriteString(html.EscapeString(raw[last:]))
+	depth := 0
+	for i := start; i < len(r); i++ {
+		if r[i] == '{' {
+			depth++
+		} else if r[i] == '}' {
+			depth--
+			if depth == 0 {
+				return string(r[start+1 : i]), i + 1, true
+			}
+		}
+	}
+	return "", start, false
+}
+
+func renderLatexInlineTokensGo(expr string) string {
+	r := []rune(expr)
+	var out strings.Builder
+	for i := 0; i < len(r); {
+		ch := r[i]
+		if (ch == '_' || ch == '^') && i+1 < len(r) {
+			shift := "sub"
+			if ch == '^' {
+				shift = "super"
+			}
+			if grp, nextIdx, ok := readBraceGroupRunes(r, i+1); ok {
+				out.WriteString(fmt.Sprintf(`<tspan baseline-shift="%s" font-size="72%%">%s</tspan>`, shift, renderLatexInlineTokensGo(grp)))
+				i = nextIdx
+				continue
+			}
+			end := i + 1
+			if r[end] == '\\' {
+				end++
+				for end < len(r) && ((r[end] >= 'A' && r[end] <= 'Z') || (r[end] >= 'a' && r[end] <= 'z')) {
+					end++
+				}
+			} else {
+				for end < len(r) && end-(i+1) < 12 && ((r[end] >= 'A' && r[end] <= 'Z') || (r[end] >= 'a' && r[end] <= 'z') || (r[end] >= '0' && r[end] <= '9') || r[end] == '+' || r[end] == '-') {
+					end++
+				}
+			}
+			if end > i+1 {
+				out.WriteString(fmt.Sprintf(`<tspan baseline-shift="%s" font-size="72%%">%s</tspan>`, shift, renderLatexInlineTokensGo(string(r[i+1:end]))))
+				i = end
+				continue
+			}
+		}
+		if ch == '\\' && i+1 < len(r) {
+			nx := r[i+1]
+			if nx == ',' || nx == ':' || nx == ';' || nx == ' ' {
+				out.WriteByte(' ')
+				i += 2
+				continue
+			}
+			if string(r[i+1:]) == "quad" || (i+5 <= len(r) && string(r[i+1:i+5]) == "quad") {
+				out.WriteString("  ")
+				i += 5
+				continue
+			}
+			endCmd := i + 1
+			for endCmd < len(r) && ((r[endCmd] >= 'A' && r[endCmd] <= 'Z') || (r[endCmd] >= 'a' && r[endCmd] <= 'z')) {
+				endCmd++
+			}
+			if endCmd > i+1 {
+				cmd := string(r[i+1 : endCmd])
+				pos := endCmd
+				for pos < len(r) && r[pos] == ' ' {
+					pos++
+				}
+				if cmd == "frac" || cmd == "dfrac" || cmd == "tfrac" {
+					if g1, p1, ok1 := readBraceGroupRunes(r, pos); ok1 {
+						for p1 < len(r) && r[p1] == ' ' {
+							p1++
+						}
+						if g2, p2, ok2 := readBraceGroupRunes(r, p1); ok2 {
+							out.WriteString(renderLatexInlineTokensGo(g1) + "/" + renderLatexInlineTokensGo(g2))
+							i = p2
+							continue
+						}
+					}
+				}
+				if cmd == "sqrt" {
+					if g1, p1, ok := readBraceGroupRunes(r, pos); ok {
+						out.WriteString("√(" + renderLatexInlineTokensGo(g1) + ")")
+						i = p1
+						continue
+					}
+				}
+				if cmd == "text" || cmd == "mathrm" || cmd == "mathbf" || cmd == "textbf" || cmd == "vec" || cmd == "hat" || cmd == "bar" || cmd == "dot" {
+					if g1, p1, ok := readBraceGroupRunes(r, pos); ok {
+						inner := renderLatexInlineTokensGo(g1)
+						switch cmd {
+						case "mathbf", "textbf":
+							out.WriteString(`<tspan font-weight="bold" font-style="normal">` + inner + `</tspan>`)
+						case "text", "mathrm":
+							out.WriteString(`<tspan font-style="normal">` + inner + `</tspan>`)
+						case "vec":
+							out.WriteString(inner + "&#x20d7;")
+						case "hat":
+							out.WriteString(inner + "&#x0302;")
+						case "bar":
+							out.WriteString(inner + "&#x0304;")
+						default:
+							out.WriteString(inner + "&#x0307;")
+						}
+						i = p1
+						continue
+					}
+				}
+				if sym, ok := engLatexMacros[cmd]; ok {
+					out.WriteString(html.EscapeString(sym))
+					i = endCmd
+					continue
+				}
+			}
+		}
+		if ch == '{' {
+			if grp, nextIdx, ok := readBraceGroupRunes(r, i); ok {
+				out.WriteString(renderLatexInlineTokensGo(grp))
+				i = nextIdx
+				continue
+			}
+		}
+		out.WriteString(html.EscapeString(string(ch)))
+		i++
+	}
 	return out.String()
+}
+
+var (
+	reEngMathDelim = regexp.MustCompile(`\$([^$\n]+)\$|\\\((.+?)\\\)`)
+	reEngInlineCd  = regexp.MustCompile("`([^`\\n]+)`")
+	reEngBoldSpan  = regexp.MustCompile(`\*\*([^*\n]+)\*\*`)
+	reEngItalSpan  = regexp.MustCompile(`\*([^*\n]+)\*`)
+)
+
+// formatMathSVG renders Markdown (**bold**, *italic*, `code`) + LaTeX ($...$, \frac, Greek symbols,
+// sub/superscripts) into SVG <tspan> markup matching the TypeScript renderer.
+func formatMathSVG(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	var tokens []string
+	masked := reEngMathDelim.ReplaceAllStringFunc(s, func(m string) string {
+		inner := strings.TrimPrefix(strings.TrimSuffix(m, "$"), "$")
+		if strings.HasPrefix(inner, `\(`) && strings.HasSuffix(inner, `\)`) {
+			inner = inner[2 : len(inner)-2]
+		}
+		idx := len(tokens)
+		tokens = append(tokens, renderLatexInlineTokensGo(strings.TrimSpace(inner)))
+		return fmt.Sprintf("\x00M%d\x00", idx)
+	})
+	masked = reEngInlineCd.ReplaceAllStringFunc(masked, func(m string) string {
+		inner := m[1 : len(m)-1]
+		idx := len(tokens)
+		tokens = append(tokens, `<tspan font-family="monospace" font-style="normal" font-size="90%">`+html.EscapeString(inner)+`</tspan>`)
+		return fmt.Sprintf("\x00M%d\x00", idx)
+	})
+	masked = reEngBoldSpan.ReplaceAllStringFunc(masked, func(m string) string {
+		inner := m[2 : len(m)-2]
+		idx := len(tokens)
+		tokens = append(tokens, `<tspan font-weight="bold" font-style="normal">`+renderLatexInlineTokensGo(inner)+`</tspan>`)
+		return fmt.Sprintf("\x00M%d\x00", idx)
+	})
+	masked = reEngItalSpan.ReplaceAllStringFunc(masked, func(m string) string {
+		inner := m[1 : len(m)-1]
+		idx := len(tokens)
+		tokens = append(tokens, `<tspan font-style="italic">`+renderLatexInlineTokensGo(inner)+`</tspan>`)
+		return fmt.Sprintf("\x00M%d\x00", idx)
+	})
+
+	rendered := renderLatexInlineTokensGo(masked)
+	for idx, tok := range tokens {
+		rendered = strings.ReplaceAll(rendered, fmt.Sprintf("\x00M%d\x00", idx), tok)
+	}
+	return rendered
 }
 
 // --- 1. Signal Flow Graph (Mason's Gain Formula) ---
@@ -196,7 +373,7 @@ func renderSignalFlowSVG(code, theme string) (string, error) {
 	svg.WriteString(fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %.0f %.0f" width="%.0f" height="%.0f" font-family="Times New Roman, Noto Serif SC, serif">`, w, h, w, h))
 	svg.WriteString(fmt.Sprintf(`<rect width="100%%" height="100%%" fill="%s" rx="8"/>`, pal.bg))
 	if title != "" {
-		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="26" text-anchor="middle" fill="%s" font-size="15" font-weight="bold">%s</text>`, w/2, pal.ink, html.EscapeString(title)))
+		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="26" text-anchor="middle" fill="%s" font-size="15" font-weight="bold">%s</text>`, w/2, pal.ink, formatMathSVG(title)))
 	}
 
 	// Draw edges
@@ -283,7 +460,7 @@ func renderSignalFlowSVG(code, theme string) (string, error) {
 		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="13" font-style="italic">%s</text>`, x, lblY, pal.muted, formatMathSVG(n)))
 	}
 	if caption != "" {
-		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, w/2, h-10, pal.muted, html.EscapeString(caption)))
+		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, w/2, h-10, pal.muted, formatMathSVG(caption)))
 	}
 
 	svg.WriteString(`</svg>`)
@@ -450,7 +627,7 @@ func renderControlBlockSVG(code, theme string) (string, error) {
 	svg.WriteString(fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %.0f %.0f" width="%.0f" height="%.0f" font-family="Times New Roman, Noto Serif SC, sans-serif">`, w, h, w, h))
 	svg.WriteString(fmt.Sprintf(`<rect width="100%%" height="100%%" fill="%s" rx="8"/>`, pal.bg))
 	if title != "" {
-		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="25" text-anchor="middle" fill="%s" font-size="15" font-weight="bold">%s</text>`, w/2, pal.ink, html.EscapeString(title)))
+		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="25" text-anchor="middle" fill="%s" font-size="15" font-weight="bold">%s</text>`, w/2, pal.ink, formatMathSVG(title)))
 	}
 
 	portRadius := func(n *blkNode) (rx, ry float64) {
@@ -565,7 +742,7 @@ func renderControlBlockSVG(code, theme string) (string, error) {
 		}
 	}
 	if caption != "" {
-		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, w/2, h-10, pal.muted, html.EscapeString(caption)))
+		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, w/2, h-10, pal.muted, formatMathSVG(caption)))
 	}
 
 	svg.WriteString(`</svg>`)
@@ -622,6 +799,18 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 		return false
 	}
 
+	numFlag := func(flags []string, key string) (float64, bool) {
+		prefix := strings.ToLower(key) + "="
+		for _, fl := range flags {
+			if strings.HasPrefix(fl, prefix) {
+				if v, err := strconv.ParseFloat(strings.TrimSpace(fl[len(prefix):]), 64); err == nil && !math.IsNaN(v) {
+					return v, true
+				}
+			}
+		}
+		return 0, false
+	}
+
 	for _, rawLine := range strings.Split(code, "\n") {
 		line := strings.TrimSpace(rawLine)
 		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "//") {
@@ -647,25 +836,41 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 		rest := strings.TrimSpace(line[len(parts[0]):])
 		label := ""
 		var flags []string
+		appendFlagChunk := func(chunk string) {
+			for _, sub := range strings.Split(chunk, ",") {
+				if t := strings.ToLower(strings.TrimSpace(sub)); t != "" {
+					flags = append(flags, t)
+				}
+			}
+		}
 		if cIdx := strings.Index(rest, ":"); cIdx >= 0 {
 			right := strings.TrimSpace(rest[cIdx+1:])
 			rest = strings.TrimSpace(rest[:cIdx])
 			rSegs := strings.Split(right, "|")
 			label = strings.TrimSpace(rSegs[0])
 			for _, f := range rSegs[1:] {
-				if t := strings.ToLower(strings.TrimSpace(f)); t != "" {
-					flags = append(flags, t)
-				}
+				appendFlagChunk(f)
 			}
 		} else if pIdx := strings.Index(rest, "|"); pIdx >= 0 {
 			rSegs := strings.Split(rest[pIdx+1:], "|")
 			rest = strings.TrimSpace(rest[:pIdx])
 			for _, f := range rSegs {
-				if t := strings.ToLower(strings.TrimSpace(f)); t != "" {
-					flags = append(flags, t)
-				}
+				appendFlagChunk(f)
 			}
 		}
+
+		ldist, hasLDist := numFlag(flags, "ldist")
+		if !hasLDist {
+			ldist, hasLDist = numFlag(flags, "dist")
+		}
+		dOr := func(def float64) float64 {
+			if hasLDist && ldist > 0 {
+				return ldist
+			}
+			return def
+		}
+		customBody, _ := numFlag(flags, "body")
+		customPos, _ := numFlag(flags, "pos")
 
 		switch cmd {
 		case "ceiling", "ground":
@@ -695,17 +900,20 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 					expandBounds(x1, y1)
 					expandBounds(x2, y2)
 					useBox := cmd == "rbox" || cmd == "resistor_box" || hasFlag(flags, "box") || hasFlag(flags, "rect")
+					var elemSVG string
+					var mx, my float64
 					if useBox {
-						elems = append(elems, drawResistorBox(x1, y1, x2, y2, pal.boxBg, pal.ink))
+						elemSVG, mx, my = drawResistorBox(x1, y1, x2, y2, pal.boxBg, pal.ink, customBody, customPos)
 					} else {
-						elems = append(elems, drawZigzag(x1, y1, x2, y2, 7, 10, pal.ink))
+						elemSVG, mx, my = drawZigzag(x1, y1, x2, y2, 7, 10, pal.ink, customBody, customPos)
 					}
+					elems = append(elems, elemSVG)
 					if label != "" {
-						mx, my := (x1+x2)/2, (y1+y2)/2
-						if math.Abs(x2-x1) < math.Abs(y2-y1) {
-							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" fill="%s" font-size="14" font-style="italic">%s</text>`, mx+16, my+5, pal.ink, formatMathSVG(label)))
+						vertical := math.Abs(x2-x1) < math.Abs(y2-y1)
+						if vertical {
+							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" fill="%s" font-size="14" font-style="italic">%s</text>`, mx+dOr(20), my+5, pal.ink, formatMathSVG(label)))
 						} else {
-							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, mx, my-16, pal.ink, formatMathSVG(label)))
+							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, mx, my-dOr(22), pal.ink, formatMathSVG(label)))
 						}
 					}
 				}
@@ -718,13 +926,13 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 				if ok1 && ok2 {
 					expandBounds(x1, y1)
 					expandBounds(x2, y2)
-					elems = append(elems, drawCoils(x1, y1, x2, y2, 4, 8, pal.ink))
+					elemSVG, mx, my := drawCoils(x1, y1, x2, y2, 4, 8, pal.ink, customBody, customPos)
+					elems = append(elems, elemSVG)
 					if label != "" {
-						mx, my := (x1+x2)/2, (y1+y2)/2
 						if math.Abs(x2-x1) < math.Abs(y2-y1) {
-							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" fill="%s" font-size="14" font-style="italic">%s</text>`, mx+16, my+5, pal.ink, formatMathSVG(label)))
+							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" fill="%s" font-size="14" font-style="italic">%s</text>`, mx+dOr(21), my+5, pal.ink, formatMathSVG(label)))
 						} else {
-							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, mx, my-14, pal.ink, formatMathSVG(label)))
+							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, mx, my-dOr(23), pal.ink, formatMathSVG(label)))
 						}
 					}
 				}
@@ -737,13 +945,13 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 				if ok1 && ok2 {
 					expandBounds(x1, y1)
 					expandBounds(x2, y2)
-					elems = append(elems, drawCapacitor(x1, y1, x2, y2, pal.ink))
+					elemSVG, mx, my := drawCapacitor(x1, y1, x2, y2, pal.ink, customBody, customPos)
+					elems = append(elems, elemSVG)
 					if label != "" {
-						mx, my := (x1+x2)/2, (y1+y2)/2
 						if math.Abs(x2-x1) < math.Abs(y2-y1) {
-							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" fill="%s" font-size="14" font-style="italic">%s</text>`, mx+16, my+5, pal.ink, formatMathSVG(label)))
+							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" fill="%s" font-size="14" font-style="italic">%s</text>`, mx+dOr(21), my+5, pal.ink, formatMathSVG(label)))
 						} else {
-							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, mx, my-18, pal.ink, formatMathSVG(label)))
+							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, mx, my-dOr(23), pal.ink, formatMathSVG(label)))
 						}
 					}
 				}
@@ -756,13 +964,13 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 				if ok1 && ok2 {
 					expandBounds(x1, y1)
 					expandBounds(x2, y2)
-					elems = append(elems, drawDiode(x1, y1, x2, y2, pal.boxBg, pal.ink))
+					elemSVG, mx, my := drawDiode(x1, y1, x2, y2, pal.boxBg, pal.ink, customBody, customPos)
+					elems = append(elems, elemSVG)
 					if label != "" {
-						mx, my := (x1+x2)/2, (y1+y2)/2
 						if math.Abs(x2-x1) < math.Abs(y2-y1) {
-							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" fill="%s" font-size="14" font-style="italic">%s</text>`, mx+16, my+5, pal.ink, formatMathSVG(label)))
+							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" fill="%s" font-size="14" font-style="italic">%s</text>`, mx+dOr(20), my+5, pal.ink, formatMathSVG(label)))
 						} else {
-							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, mx, my-16, pal.ink, formatMathSVG(label)))
+							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, mx, my-dOr(22), pal.ink, formatMathSVG(label)))
 						}
 					}
 				}
@@ -775,10 +983,10 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 				if ok1 && ok2 {
 					expandBounds(x1, y1)
 					expandBounds(x2, y2)
-					elems = append(elems, drawSwitch(x1, y1, x2, y2, pal.bg, pal.ink, hasFlag(flags, "closed")))
+					elemSVG, mx, my := drawSwitch(x1, y1, x2, y2, pal.bg, pal.ink, hasFlag(flags, "closed"), customBody, customPos)
+					elems = append(elems, elemSVG)
 					if label != "" {
-						mx, my := (x1+x2)/2, (y1+y2)/2
-						elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, mx, my-16, pal.ink, formatMathSVG(label)))
+						elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, mx, my-dOr(22), pal.ink, formatMathSVG(label)))
 					}
 				}
 			}
@@ -790,10 +998,10 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 				if ok1 && ok2 {
 					expandBounds(x1, y1)
 					expandBounds(x2, y2)
-					elems = append(elems, drawDamper(x1, y1, x2, y2, pal.ink))
+					elemSVG, mx, my := drawDamper(x1, y1, x2, y2, pal.ink, customBody, customPos)
+					elems = append(elems, elemSVG)
 					if label != "" {
-						mx, my := (x1+x2)/2, (y1+y2)/2
-						elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="end" fill="%s" font-size="14" font-style="italic">%s</text>`, mx-24, my+5, pal.ink, formatMathSVG(label)))
+						elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="end" fill="%s" font-size="14" font-style="italic">%s</text>`, mx-dOr(26), my+5, pal.ink, formatMathSVG(label)))
 					}
 				}
 			}
@@ -826,7 +1034,11 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 					}
 					elems = append(elems, fmt.Sprintf(`<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="%s" fill="%s" stroke="%s" stroke-width="2"%s/>`, cx-mw/2, cy-mh/2, mw, mh, rx, pal.boxBg, pal.ink, dash))
 					if label != "" {
-						elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="15" font-style="italic">%s</text>`, cx, cy+5, pal.ink, formatMathSVG(label)))
+						yShift := 5.0
+						if hasLDist {
+							yShift = -ldist
+						}
+						elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="15" font-style="italic">%s</text>`, cx, cy+yShift, pal.ink, formatMathSVG(label)))
 					}
 				}
 			}
@@ -855,7 +1067,11 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 					}
 					elems = append(elems, fmt.Sprintf(`<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="1.8"%s/>`, cx, cy, rad, fillCol, pal.ink, dash))
 					if label != "" {
-						elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, cx, cy+5, pal.ink, formatMathSVG(label)))
+						yShift := 5.0
+						if hasLDist {
+							yShift = -(rad + ldist*0.45)
+						}
+						elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, cx, cy+yShift, pal.ink, formatMathSVG(label)))
 					}
 				}
 			}
@@ -877,7 +1093,7 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 					}
 					elems = append(elems, fmt.Sprintf(`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="%.1f"%s/>`, x1, y1, x2, y2, pal.ink, sw, dash))
 					if label != "" {
-						elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="13.5" font-style="italic">%s</text>`, (x1+x2)/2, (y1+y2)/2-7, pal.ink, formatMathSVG(label)))
+						elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="13.5" font-style="italic">%s</text>`, (x1+x2)/2, (y1+y2)/2-dOr(11), pal.ink, formatMathSVG(label)))
 					}
 				}
 			}
@@ -908,7 +1124,7 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 					}
 				}
 				if label != "" {
-					elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="13.5" font-style="italic">%s</text>`, lastX+10, lastY-8, pal.ink, formatMathSVG(label)))
+					elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="13.5" font-style="italic">%s</text>`, lastX+10, lastY-dOr(10), pal.ink, formatMathSVG(label)))
 				}
 			}
 		case "arrow", "force", "disp":
@@ -938,11 +1154,11 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 					if label != "" {
 						mx, my := (x1+x2)/2, (y1+y2)/2
 						if math.Abs(dx) >= math.Abs(dy) {
-							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, mx, my-8, pal.ink, formatMathSVG(label)))
+							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, mx, my-dOr(11), pal.ink, formatMathSVG(label)))
 						} else if hasFlag(flags, "left") || x1 < 130 {
-							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="end" fill="%s" font-size="14" font-style="italic">%s</text>`, mx-12, my+5, pal.ink, formatMathSVG(label)))
+							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="end" fill="%s" font-size="14" font-style="italic">%s</text>`, mx-dOr(14), my+5, pal.ink, formatMathSVG(label)))
 						} else {
-							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="start" fill="%s" font-size="14" font-style="italic">%s</text>`, mx+12, my+5, pal.ink, formatMathSVG(label)))
+							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="start" fill="%s" font-size="14" font-style="italic">%s</text>`, mx+dOr(14), my+5, pal.ink, formatMathSVG(label)))
 						}
 					}
 				}
@@ -963,20 +1179,20 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 					}
 					if label != "" {
 						if hasFlag(flags, "top") {
-							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, (x1+x2)/2, (y1+y2)/2-7, pal.ink, formatMathSVG(label)))
+							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, (x1+x2)/2, (y1+y2)/2-dOr(11), pal.ink, formatMathSVG(label)))
 						} else if hasFlag(flags, "bottom") {
-							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, (x1+x2)/2, (y1+y2)/2+17, pal.ink, formatMathSVG(label)))
+							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, (x1+x2)/2, (y1+y2)/2+dOr(19), pal.ink, formatMathSVG(label)))
 						} else if math.Abs(dx) >= math.Abs(dy) {
 							anchor := "start"
-							lx := x2 + 7
+							lx := x2 + dOr(9)
 							if dx < 0 {
 								anchor = "end"
-								lx = x2 - 7
+								lx = x2 - dOr(9)
 							}
 							expandBounds(lx, y2)
 							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="%s" fill="%s" font-size="14" font-style="italic">%s</text>`, lx, y2+4, anchor, pal.ink, formatMathSVG(label)))
 						} else {
-							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="start" fill="%s" font-size="14" font-style="italic">%s</text>`, x2+10, (y1+y2)/2+4, pal.ink, formatMathSVG(label)))
+							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="start" fill="%s" font-size="14" font-style="italic">%s</text>`, x2+dOr(12), (y1+y2)/2+4, pal.ink, formatMathSVG(label)))
 						}
 					}
 				}
@@ -1003,9 +1219,9 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 					if label != "" {
 						mx, my := (x1+x2)/2, (y1+y2)/2
 						if math.Abs(dx) >= math.Abs(dy) {
-							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, mx, my-6, pal.ink, formatMathSVG(label)))
+							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, mx, my-dOr(10), pal.ink, formatMathSVG(label)))
 						} else {
-							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="start" fill="%s" font-size="14" font-style="italic">%s</text>`, mx+8, my+4, pal.ink, formatMathSVG(label)))
+							elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="start" fill="%s" font-size="14" font-style="italic">%s</text>`, mx+dOr(12), my+4, pal.ink, formatMathSVG(label)))
 						}
 					}
 				}
@@ -1021,7 +1237,11 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 					elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="13" font-weight="bold">+</text>`, x1, y1+4, pal.ink))
 					elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-weight="bold">−</text>`, x2, y2+4, pal.ink))
 					if label != "" {
-						elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, (x1+x2)/2, (y1+y2)/2+4, pal.ink, formatMathSVG(label)))
+						yOff := 4.0
+						if hasLDist {
+							yOff = -ldist + 10
+						}
+						elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="14" font-style="italic">%s</text>`, (x1+x2)/2, (y1+y2)/2+yOff, pal.ink, formatMathSVG(label)))
 					}
 				}
 			}
@@ -1037,7 +1257,7 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 					elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="13" font-weight="bold">−</text>`, cx, cy+11, pal.ink))
 				}
 				if label != "" {
-					elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="end" fill="%s" font-size="14" font-style="italic">%s</text>`, cx-22, cy+5, pal.ink, formatMathSVG(label)))
+					elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="end" fill="%s" font-size="14" font-style="italic">%s</text>`, cx-dOr(25), cy+5, pal.ink, formatMathSVG(label)))
 				}
 			}
 		case "current", "csource":
@@ -1059,7 +1279,7 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 					elems = append(elems, svgArrowHead(cx, cy-9, 0, -1, pal.ink))
 				}
 				if label != "" {
-					elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="end" fill="%s" font-size="14" font-style="italic">%s</text>`, cx-22, cy+5, pal.ink, formatMathSVG(label)))
+					elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="end" fill="%s" font-size="14" font-style="italic">%s</text>`, cx-dOr(25), cy+5, pal.ink, formatMathSVG(label)))
 				}
 			}
 		case "dep_source", "controlled":
@@ -1075,7 +1295,7 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 					elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="12" font-weight="bold">−</text>`, cx, cy+10, pal.ink))
 				}
 				if label != "" {
-					elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="start" fill="%s" font-size="13.5" font-style="italic">%s</text>`, cx+21, cy+5, pal.ink, formatMathSVG(label)))
+					elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="start" fill="%s" font-size="13.5" font-style="italic">%s</text>`, cx+dOr(24), cy+5, pal.ink, formatMathSVG(label)))
 				}
 			}
 		case "meter":
@@ -1115,13 +1335,23 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 				expandBounds(cx, cy)
 				elems = append(elems, fmt.Sprintf(`<circle cx="%.1f" cy="%.1f" r="4.2" fill="%s" stroke="%s" stroke-width="1.8"/>`, cx, cy, pal.bg, pal.ink))
 				if label != "" {
-					tx, ty, anchor := cx+9, cy-6, "start"
-					if hasFlag(flags, "left") {
-						tx, ty, anchor = cx-9, cy+4, "end"
-					} else if hasFlag(flags, "right") {
-						tx, ty, anchor = cx+9, cy+4, "start"
-					} else if hasFlag(flags, "bottom") {
-						tx, ty, anchor = cx, cy+17, "middle"
+					d := dOr(14)
+					tx, ty, anchor := cx+d*0.74, cy-d*0.68, "start"
+					switch {
+					case hasFlag(flags, "top"):
+						tx, ty, anchor = cx, cy-d, "middle"
+					case hasFlag(flags, "left"):
+						tx, ty, anchor = cx-d, cy+4.5, "end"
+					case hasFlag(flags, "right"):
+						tx, ty, anchor = cx+d, cy+4.5, "start"
+					case hasFlag(flags, "bottom"):
+						tx, ty, anchor = cx, cy+d+6, "middle"
+					case hasFlag(flags, "tl") || hasFlag(flags, "top-left"):
+						tx, ty, anchor = cx-d*0.74, cy-d*0.68, "end"
+					case hasFlag(flags, "bl") || hasFlag(flags, "bottom-left"):
+						tx, ty, anchor = cx-d*0.74, cy+d*0.85, "end"
+					case hasFlag(flags, "br") || hasFlag(flags, "bottom-right"):
+						tx, ty, anchor = cx+d*0.74, cy+d*0.85, "start"
 					}
 					elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="%s" fill="%s" font-size="13.5" font-style="italic">%s</text>`, tx, ty, anchor, pal.ink, formatMathSVG(label)))
 				}
@@ -1135,7 +1365,8 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 				}
 				elems = append(elems, fmt.Sprintf(`<circle cx="%.1f" cy="%.1f" r="3.8" fill="#000000"%s/>`, cx, cy, halo))
 				if label != "" {
-					elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" fill="%s" font-size="13.5" font-style="italic">%s</text>`, cx+8, cy-6, pal.ink, formatMathSVG(label)))
+					off := dOr(10)
+					elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" fill="%s" font-size="13.5" font-style="italic">%s</text>`, cx+off, cy-off*0.7, pal.ink, formatMathSVG(label)))
 				}
 			}
 		case "label":
@@ -1176,13 +1407,13 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 	svg.WriteString(fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="%.0f %.0f %.0f %.0f" width="%.0f" height="%.0f" font-family="Times New Roman, Noto Serif SC, serif">`, minX, minY, vw, vh, vw, vh))
 	svg.WriteString(fmt.Sprintf(`<rect x="%.0f" y="%.0f" width="%.0f" height="%.0f" fill="%s" rx="8"/>`, minX, minY, vw, vh, pal.bg))
 	if title != "" {
-		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="15" font-weight="bold">%s</text>`, (minX+maxX)/2, minY+22, pal.ink, html.EscapeString(title)))
+		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="15" font-weight="bold">%s</text>`, (minX+maxX)/2, minY+22, pal.ink, formatMathSVG(title)))
 	}
 	for _, el := range elems {
 		svg.WriteString(el)
 	}
 	if caption != "" {
-		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, (minX+maxX)/2, maxY-10, pal.muted, html.EscapeString(caption)))
+		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, (minX+maxX)/2, maxY-10, pal.muted, formatMathSVG(caption)))
 	}
 	svg.WriteString(`</svg>`)
 	return svg.String(), nil
@@ -1200,180 +1431,191 @@ func svgArrowHead(x, y, ux, uy float64, color string) string {
 		x, y, bx+px, by+py, bx-px, by-py, color)
 }
 
-func drawZigzag(x1, y1, x2, y2 float64, peaks int, amp float64, color string) string {
+type leadedSpanGo struct {
+	l, ux, uy, px, py float64
+	startDist         float64
+	endDist           float64
+	bodyLen           float64
+	sx, sy            float64
+	ex, ey            float64
+	mx, my            float64
+}
+
+func computeLeadedSpanGo(x1, y1, x2, y2, defBody, minBody, customBody, customPos float64) (leadedSpanGo, bool) {
 	dx, dy := x2-x1, y2-y1
 	L := math.Hypot(dx, dy)
 	if L < 10 {
-		return ""
+		return leadedSpanGo{mx: (x1 + x2) / 2, my: (y1 + y2) / 2}, false
 	}
 	ux, uy := dx/L, dy/L
 	px, py := -uy, ux
-	lead := L * 0.2
-	body := L * 0.6
+	rawBody := defBody
+	if customBody > 0 {
+		rawBody = customBody
+	}
+	bodyLen := math.Max(math.Min(minBody, L*0.72), math.Min(L-8, rawBody))
+	posFrac := 0.5
+	if customPos > 0 {
+		posFrac = customPos
+	}
+	posFrac = math.Max(0.12, math.Min(0.88, posFrac))
+	halfB := bodyLen / 2
+	centerDist := L * posFrac
+	minCenter := halfB + 4
+	maxCenter := L - halfB - 4
+	if minCenter <= maxCenter {
+		centerDist = math.Max(minCenter, math.Min(maxCenter, centerDist))
+	} else {
+		centerDist = L / 2
+	}
+	sd := centerDist - halfB
+	ed := centerDist + halfB
+	return leadedSpanGo{
+		l: L, ux: ux, uy: uy, px: px, py: py,
+		startDist: sd, endDist: ed, bodyLen: bodyLen,
+		sx: x1 + ux*sd, sy: y1 + uy*sd,
+		ex: x1 + ux*ed, ey: y1 + uy*ed,
+		mx: x1 + ux*centerDist, my: y1 + uy*centerDist,
+	}, true
+}
+
+func drawZigzag(x1, y1, x2, y2 float64, peaks int, amp float64, color string, customBody, customPos float64) (string, float64, float64) {
+	sp, ok := computeLeadedSpanGo(x1, y1, x2, y2, math.Hypot(x2-x1, y2-y1)*0.6, 16, customBody, customPos)
+	if !ok {
+		return "", sp.mx, sp.my
+	}
 	var pts []string
 	pts = append(pts, fmt.Sprintf("%.1f,%.1f", x1, y1))
-	pts = append(pts, fmt.Sprintf("%.1f,%.1f", x1+ux*lead, y1+uy*lead))
+	pts = append(pts, fmt.Sprintf("%.1f,%.1f", sp.sx, sp.sy))
 	steps := peaks * 2
 	for i := 1; i < steps; i++ {
-		t := lead + body*float64(i)/float64(steps)
+		t := sp.startDist + sp.bodyLen*float64(i)/float64(steps)
 		sign := 1.0
 		if i%2 == 0 {
 			sign = -1.0
 		}
-		pts = append(pts, fmt.Sprintf("%.1f,%.1f", x1+ux*t+px*amp*sign, y1+uy*t+py*amp*sign))
+		pts = append(pts, fmt.Sprintf("%.1f,%.1f", x1+sp.ux*t+sp.px*amp*sign, y1+sp.uy*t+sp.py*amp*sign))
 	}
-	pts = append(pts, fmt.Sprintf("%.1f,%.1f", x2-ux*lead, y2-uy*lead))
+	pts = append(pts, fmt.Sprintf("%.1f,%.1f", sp.ex, sp.ey))
 	pts = append(pts, fmt.Sprintf("%.1f,%.1f", x2, y2))
-	return fmt.Sprintf(`<polyline points="%s" fill="none" stroke="%s" stroke-width="1.8" stroke-linejoin="round"/>`, strings.Join(pts, " "), color)
+	return fmt.Sprintf(`<polyline points="%s" fill="none" stroke="%s" stroke-width="1.8" stroke-linejoin="round"/>`, strings.Join(pts, " "), color), sp.mx, sp.my
 }
 
-func drawCoils(x1, y1, x2, y2 float64, turns int, r float64, color string) string {
-	dx, dy := x2-x1, y2-y1
-	L := math.Hypot(dx, dy)
-	if L < 10 {
-		return ""
+func drawCoils(x1, y1, x2, y2 float64, turns int, r float64, color string, customBody, customPos float64) (string, float64, float64) {
+	sp, ok := computeLeadedSpanGo(x1, y1, x2, y2, math.Hypot(x2-x1, y2-y1)*0.56, 16, customBody, customPos)
+	if !ok {
+		return "", sp.mx, sp.my
 	}
-	ux, uy := dx/L, dy/L
-	lead := L * 0.22
-	body := L * 0.56
-	step := body / float64(turns)
-	sx, sy := x1+ux*lead, y1+uy*lead
-	ex, ey := x2-ux*lead, y2-uy*lead
+	step := sp.bodyLen / float64(turns)
 	var d strings.Builder
-	d.WriteString(fmt.Sprintf("M %.1f %.1f L %.1f %.1f ", x1, y1, sx, sy))
+	d.WriteString(fmt.Sprintf("M %.1f %.1f L %.1f %.1f ", x1, y1, sp.sx, sp.sy))
 	for i := 0; i < turns; i++ {
-		nx := sx + ux*step*float64(i+1)
-		ny := sy + uy*step*float64(i+1)
-		cx := sx + ux*step*(float64(i)+0.5) - uy*r*1.8
-		cy := sy + uy*step*(float64(i)+0.5) + ux*r*1.8
+		nx := sp.sx + sp.ux*step*float64(i+1)
+		ny := sp.sy + sp.uy*step*float64(i+1)
+		cx := sp.sx + sp.ux*step*(float64(i)+0.5) - sp.uy*r*1.8
+		cy := sp.sy + sp.uy*step*(float64(i)+0.5) + sp.ux*r*1.8
 		d.WriteString(fmt.Sprintf("Q %.1f %.1f %.1f %.1f ", cx, cy, nx, ny))
 	}
-	d.WriteString(fmt.Sprintf("L %.1f %.1f L %.1f %.1f", ex, ey, x2, y2))
-	return fmt.Sprintf(`<path d="%s" fill="none" stroke="%s" stroke-width="1.8"/>`, d.String(), color)
+	d.WriteString(fmt.Sprintf("L %.1f %.1f L %.1f %.1f", sp.ex, sp.ey, x2, y2))
+	return fmt.Sprintf(`<path d="%s" fill="none" stroke="%s" stroke-width="1.8"/>`, d.String(), color), sp.mx, sp.my
 }
 
-func drawCapacitor(x1, y1, x2, y2 float64, color string) string {
-	dx, dy := x2-x1, y2-y1
-	L := math.Hypot(dx, dy)
-	if L < 10 {
-		return ""
+func drawCapacitor(x1, y1, x2, y2 float64, color string, customBody, customPos float64) (string, float64, float64) {
+	sp, ok := computeLeadedSpanGo(x1, y1, x2, y2, 9.0, 5.0, customBody, customPos)
+	if !ok {
+		return "", sp.mx, sp.my
 	}
-	ux, uy := dx/L, dy/L
-	px, py := -uy*13, ux*13
-	mx, my := (x1+x2)/2, (y1+y2)/2
-	gap := 4.5
-	p1x, p1y := mx-ux*gap, my-uy*gap
-	p2x, p2y := mx+ux*gap, my+uy*gap
+	ppx, ppy := sp.px*13, sp.py*13
 	return fmt.Sprintf(
 		`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.8"/>`+
 			`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2.2"/>`+
 			`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2.2"/>`+
 			`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.8"/>`,
-		x1, y1, p1x, p1y, color,
-		p1x-px, p1y-py, p1x+px, p1y+py, color,
-		p2x-px, p2y-py, p2x+px, p2y+py, color,
-		p2x, p2y, x2, y2, color,
-	)
+		x1, y1, sp.sx, sp.sy, color,
+		sp.sx-ppx, sp.sy-ppy, sp.sx+ppx, sp.sy+ppy, color,
+		sp.ex-ppx, sp.ey-ppy, sp.ex+ppx, sp.ey+ppy, color,
+		sp.ex, sp.ey, x2, y2, color,
+	), sp.mx, sp.my
 }
 
-func drawDamper(x1, y1, x2, y2 float64, color string) string {
-	dx, dy := x2-x1, y2-y1
-	L := math.Hypot(dx, dy)
-	if L < 10 {
-		return ""
+func drawDamper(x1, y1, x2, y2 float64, color string, customBody, customPos float64) (string, float64, float64) {
+	sp, ok := computeLeadedSpanGo(x1, y1, x2, y2, 24.0, 14.0, customBody, customPos)
+	if !ok {
+		return "", sp.mx, sp.my
 	}
-	ux, uy := dx/L, dy/L
-	px, py := -uy, ux
-	mx, my := (x1+x2)/2, (y1+y2)/2
-	// Piston stem from point 1 to mid, dashpot cylinder around mid to point 2
 	halfW := 16.0
-	cylH := 20.0
-	// Piston plate
+	cylH := sp.bodyLen
 	piston := fmt.Sprintf(
 		`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.8"/>`+
 			`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2.2"/>`,
-		x1, y1, mx, my, color,
-		mx-px*10, my-py*10, mx+px*10, my+py*10, color,
+		x1, y1, sp.mx, sp.my, color,
+		sp.mx-sp.px*10, sp.my-sp.py*10, sp.mx+sp.px*10, sp.my+sp.py*10, color,
 	)
-	// Cylinder U-cup opening toward point 1
-	cTopX, cTopY := mx-ux*cylH*0.45, my-uy*cylH*0.45
-	cBotX, cBotY := mx+ux*cylH*0.75, my+uy*cylH*0.75
+	cTopX, cTopY := sp.mx-sp.ux*cylH*0.375, sp.my-sp.uy*cylH*0.375
+	cBotX, cBotY := sp.mx+sp.ux*cylH*0.625, sp.my+sp.uy*cylH*0.625
 	cup := fmt.Sprintf(
 		`<polyline points="%.1f,%.1f %.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="none" stroke="%s" stroke-width="2"/>`+
 			`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.8"/>`,
-		cTopX-px*halfW, cTopY-py*halfW,
-		cBotX-px*halfW, cBotY-py*halfW,
-		cBotX+px*halfW, cBotY+py*halfW,
-		cTopX+px*halfW, cTopY+py*halfW,
+		cTopX-sp.px*halfW, cTopY-sp.py*halfW,
+		cBotX-sp.px*halfW, cBotY-sp.py*halfW,
+		cBotX+sp.px*halfW, cBotY+sp.py*halfW,
+		cTopX+sp.px*halfW, cTopY+sp.py*halfW,
 		color,
 		cBotX, cBotY, x2, y2, color,
 	)
-	return piston + cup
+	return piston + cup, sp.mx, sp.my
 }
 
-func drawResistorBox(x1, y1, x2, y2 float64, boxBg, color string) string {
-	dx, dy := x2-x1, y2-y1
-	L := math.Hypot(dx, dy)
-	if L < 10 {
-		return ""
+func drawResistorBox(x1, y1, x2, y2 float64, boxBg, color string, customBody, customPos float64) (string, float64, float64) {
+	L0 := math.Hypot(x2-x1, y2-y1)
+	defBody := math.Min(54.0, math.Max(26.0, L0*0.44))
+	sp, ok := computeLeadedSpanGo(x1, y1, x2, y2, defBody, 16.0, customBody, customPos)
+	if !ok {
+		return "", sp.mx, sp.my
 	}
-	ux, uy := dx/L, dy/L
-	px, py := -uy*8.5, ux*8.5
-	bodyLen := math.Min(54.0, math.Max(26.0, L*0.44))
-	if bodyLen > L-10 {
-		bodyLen = L * 0.65
-	}
-	lead := (L - bodyLen) / 2.0
-	sx, sy := x1+ux*lead, y1+uy*lead
-	ex, ey := x2-ux*lead, y2-uy*lead
+	ppx, ppy := sp.px*8.5, sp.py*8.5
 	return fmt.Sprintf(
 		`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.8"/>`+
 			`<polygon points="%.1f,%.1f %.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="%s" stroke="%s" stroke-width="2" stroke-linejoin="miter"/>`+
 			`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.8"/>`,
-		x1, y1, sx, sy, color,
-		sx-px, sy-py, ex-px, ey-py, ex+px, ey+py, sx+px, sy+py, boxBg, color,
-		ex, ey, x2, y2, color,
-	)
+		x1, y1, sp.sx, sp.sy, color,
+		sp.sx-ppx, sp.sy-ppy, sp.ex-ppx, sp.ey-ppy, sp.ex+ppx, sp.ey+ppy, sp.sx+ppx, sp.sy+ppy, boxBg, color,
+		sp.ex, sp.ey, x2, y2, color,
+	), sp.mx, sp.my
 }
 
-func drawDiode(x1, y1, x2, y2 float64, boxBg, color string) string {
-	dx, dy := x2-x1, y2-y1
-	L := math.Hypot(dx, dy)
-	if L < 10 {
-		return ""
+func drawDiode(x1, y1, x2, y2 float64, boxBg, color string, customBody, customPos float64) (string, float64, float64) {
+	sp, ok := computeLeadedSpanGo(x1, y1, x2, y2, 18.0, 12.0, customBody, customPos)
+	if !ok {
+		return "", sp.mx, sp.my
 	}
-	ux, uy := dx/L, dy/L
-	px, py := -uy*10, ux*10
-	mx, my := (x1+x2)/2, (y1+y2)/2
-	ax, ay := mx-ux*9, my-uy*9
-	kx, ky := mx+ux*9, my+uy*9
+	ppx, ppy := sp.px*10, sp.py*10
 	return fmt.Sprintf(
 		`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.8"/>`+
 			`<polygon points="%.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="%s" stroke="%s" stroke-width="1.8" stroke-linejoin="round"/>`+
 			`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2.2"/>`+
 			`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.8"/>`,
-		x1, y1, ax, ay, color,
-		ax-px, ay-py, ax+px, ay+py, kx, ky, boxBg, color,
-		kx-px, ky-py, kx+px, ky+py, color,
-		kx, ky, x2, y2, color,
-	)
+		x1, y1, sp.sx, sp.sy, color,
+		sp.sx-ppx, sp.sy-ppy, sp.sx+ppx, sp.sy+ppy, sp.ex, sp.ey, boxBg, color,
+		sp.ex-ppx, sp.ey-ppy, sp.ex+ppx, sp.ey+ppy, color,
+		sp.ex, sp.ey, x2, y2, color,
+	), sp.mx, sp.my
 }
 
-func drawSwitch(x1, y1, x2, y2 float64, bg, color string, closed bool) string {
-	dx, dy := x2-x1, y2-y1
-	L := math.Hypot(dx, dy)
-	if L < 12 {
-		return ""
+func drawSwitch(x1, y1, x2, y2 float64, bg, color string, closed bool, customBody, customPos float64) (string, float64, float64) {
+	L0 := math.Hypot(x2-x1, y2-y1)
+	if L0 < 12 {
+		return "", (x1 + x2) / 2, (y1 + y2) / 2
 	}
-	ux, uy := dx/L, dy/L
-	px, py := -uy, ux
-	gap := math.Min(34.0, L*0.42)
-	sx, sy := (x1+x2)/2-ux*(gap/2), (y1+y2)/2-uy*(gap/2)
-	ex, ey := (x1+x2)/2+ux*(gap/2), (y1+y2)/2+uy*(gap/2)
-	bx, by := ex, ey
+	sp, ok := computeLeadedSpanGo(x1, y1, x2, y2, math.Min(34.0, L0*0.42), 14.0, customBody, customPos)
+	if !ok {
+		return "", sp.mx, sp.my
+	}
+	gap := sp.bodyLen
+	bx, by := sp.ex, sp.ey
 	if !closed {
-		bx = sx + ux*(gap*0.92) - px*(gap*0.45)
-		by = sy + uy*(gap*0.92) - py*(gap*0.45)
+		bx = sp.sx + sp.ux*(gap*0.92) - sp.px*(gap*0.45)
+		by = sp.sy + sp.uy*(gap*0.92) - sp.py*(gap*0.45)
 	}
 	return fmt.Sprintf(
 		`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.8"/>`+
@@ -1381,10 +1623,10 @@ func drawSwitch(x1, y1, x2, y2 float64, bg, color string, closed bool) string {
 			`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2"/>`+
 			`<circle cx="%.1f" cy="%.1f" r="3" fill="%s" stroke="%s" stroke-width="1.6"/>`+
 			`<circle cx="%.1f" cy="%.1f" r="3" fill="%s" stroke="%s" stroke-width="1.6"/>`,
-		x1, y1, sx, sy, color,
-		ex, ey, x2, y2, color,
-		sx, sy, bx, by, color,
-		sx, sy, bg, color,
-		ex, ey, bg, color,
-	)
+		x1, y1, sp.sx, sp.sy, color,
+		sp.ex, sp.ey, x2, y2, color,
+		sp.sx, sp.sy, bx, by, color,
+		sp.sx, sp.sy, bg, color,
+		sp.ex, sp.ey, bg, color,
+	), sp.mx, sp.my
 }

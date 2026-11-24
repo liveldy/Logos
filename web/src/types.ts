@@ -301,3 +301,25 @@ export interface CloudStorageOverview {
 }
 
 export type ToolWorkbenchTab = 'doc_convert' | 'meta_search' | 'diagram_render' | 'quiz' | 'history';
+
+export interface DiagramEditTarget {
+  engine?: string;
+  code?: string;
+  occurrenceIndex?: number;
+  imageSrc?: string;
+  rawImageSrc?: string;
+  imgOccurrenceIndex?: number;
+  sourceContent?: string;
+}
+
+export interface DiagramReplaceSource {
+  docId: string;
+  docTitle: string;
+  storage: 'local' | 'cloud';
+  kind: 'diagram' | 'image';
+  origLang?: string;
+  origCode?: string;
+  occurrenceIndex?: number;
+  origRawImageSrc?: string;
+  imgOccurrenceIndex?: number;
+}

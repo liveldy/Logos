@@ -3,7 +3,6 @@ package tools
 import (
 	"encoding/json"
 	"fmt"
-	"html"
 	"math"
 	"strconv"
 	"strings"
@@ -434,13 +433,13 @@ func renderGeometrySVG(code, theme string) (string, error) {
 	svg.WriteString(fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="%.0f %.0f %.0f %.0f" width="%.0f" height="%.0f" font-family="Times New Roman, Noto Serif SC, serif">`, minX, minY, vw, vh, vw, vh))
 	svg.WriteString(fmt.Sprintf(`<rect x="%.0f" y="%.0f" width="%.0f" height="%.0f" fill="%s" rx="8"/>`, minX, minY, vw, vh, pal.bg))
 	if title != "" {
-		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="15" font-weight="bold">%s</text>`, (minX+maxX)/2, minY+22, pal.ink, html.EscapeString(title)))
+		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="15" font-weight="bold">%s</text>`, (minX+maxX)/2, minY+22, pal.ink, formatMathSVG(title)))
 	}
 	for _, el := range elems {
 		svg.WriteString(el)
 	}
 	if caption != "" {
-		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, (minX+maxX)/2, maxY-10, pal.muted, html.EscapeString(caption)))
+		svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, (minX+maxX)/2, maxY-10, pal.muted, formatMathSVG(caption)))
 	}
 	svg.WriteString(`</svg>`)
 	return svg.String(), nil
@@ -528,7 +527,7 @@ func renderMathFieldSVG(engine, code, theme string) (string, error) {
 		if ttl == "" {
 			ttl = "z = " + expr
 		}
-		svg.WriteString(fmt.Sprintf(`<text x="260" y="28" text-anchor="middle" fill="%s" font-size="15" font-weight="bold">%s</text>`, pal.ink, html.EscapeString(ttl)))
+		svg.WriteString(fmt.Sprintf(`<text x="260" y="28" text-anchor="middle" fill="%s" font-size="15" font-weight="bold">%s</text>`, pal.ink, formatMathSVG(ttl)))
 		for i := 0; i < n-1; i++ {
 			for j := 0; j < n-1; j++ {
 				p1, p2, p3, p4 := grid[i][j], grid[i+1][j], grid[i+1][j+1], grid[i][j+1]
@@ -542,7 +541,7 @@ func renderMathFieldSVG(engine, code, theme string) (string, error) {
 			}
 		}
 		if cap3d != "" {
-			svg.WriteString(fmt.Sprintf(`<text x="260" y="414" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, pal.muted, html.EscapeString(cap3d)))
+			svg.WriteString(fmt.Sprintf(`<text x="260" y="414" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, pal.muted, formatMathSVG(cap3d)))
 		}
 		svg.WriteString(`</svg>`)
 		return svg.String(), nil
@@ -580,7 +579,7 @@ func renderMathFieldSVG(engine, code, theme string) (string, error) {
 	if ttl == "" {
 		ttl = fmt.Sprintf("F = (%s, %s)", uExpr, vExpr)
 	}
-	svg.WriteString(fmt.Sprintf(`<text x="230" y="26" text-anchor="middle" fill="%s" font-size="14" font-weight="bold">%s</text>`, pal.ink, html.EscapeString(ttl)))
+	svg.WriteString(fmt.Sprintf(`<text x="230" y="26" text-anchor="middle" fill="%s" font-size="14" font-weight="bold">%s</text>`, pal.ink, formatMathSVG(ttl)))
 	// Axes
 	svg.WriteString(fmt.Sprintf(`<line x1="50" y1="215" x2="410" y2="215" stroke="%s" stroke-opacity="0.35" stroke-width="1.2"/>`, pal.muted))
 	svg.WriteString(fmt.Sprintf(`<line x1="230" y1="50" x2="230" y2="380" stroke="%s" stroke-opacity="0.35" stroke-width="1.2"/>`, pal.muted))
@@ -606,7 +605,7 @@ func renderMathFieldSVG(engine, code, theme string) (string, error) {
 		}
 	}
 	if capVF != "" {
-		svg.WriteString(fmt.Sprintf(`<text x="230" y="414" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, pal.muted, html.EscapeString(capVF)))
+		svg.WriteString(fmt.Sprintf(`<text x="230" y="414" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, pal.muted, formatMathSVG(capVF)))
 	}
 	svg.WriteString(`</svg>`)
 	return svg.String(), nil

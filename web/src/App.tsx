@@ -18,12 +18,14 @@ import {
   Book,
   CloudUser,
   CloudUserSettings,
+  DiagramReplaceSource,
   DocSummary,
   Document,
   Proposal,
   ToolResult,
   ToolWorkbenchTab,
 } from './types';
+import { replaceDiagramOrImageInMarkdown } from './utils/diagramModel';
 import { KnowledgeEditorPane, KnowledgeSidebar } from './components/KnowledgeBasePane';
 import { ToolWorkbenchPane } from './components/ToolWorkbenchPane';
 import { ChatAssistantPane } from './components/ChatAssistantPane';
@@ -615,6 +617,39 @@ export const App: React.FC = () => {
     setMobilePane('center');
   };
 
+  const handleReplaceDiagramInDoc = async (
+    src: DiagramReplaceSource & { sourceContent?: string },
+    nextEngine: string,
+    nextCode: string,
+  ): Promise<boolean> => {
+    const targetDoc =
+      activeDoc && activeDoc.id === src.docId && (activeDoc.storage || 'local') === src.storage
+        ? { ...activeDoc, content: src.sourceContent ?? activeDoc.content }
+        : await loadDocContent({ id: src.docId, storage: src.storage });
+    if (!targetDoc) {
+      dialog.toast('未能找到原文档，已无法替换原图，可改为插入当前文档。', 'error');
+      return false;
+    }
+    const baseContent = src.sourceContent && targetDoc.id === src.docId ? src.sourceContent : targetDoc.content;
+    const replaced = replaceDiagramOrImageInMarkdown(baseContent, src, nextEngine, nextCode);
+    if (!replaced) {
+      dialog.toast('未定位到文档中的原图块（可能已被手动修改），可点击“插入当前文档”。', 'info');
+      return false;
+    }
+    await handleSaveDoc(
+      targetDoc.id,
+      targetDoc.book_id,
+      targetDoc.group_name || '',
+      targetDoc.title,
+      targetDoc.path,
+      replaced,
+      targetDoc.storage || src.storage,
+    );
+    setCenterMode('kb');
+    setMobilePane('center');
+    return true;
+  };
+
   const handleCreateDocFromTool = async (title: string, markdown: string) => {
     const payload = {
       path: `转换与输出/${title || '新文档'}.md`,
@@ -854,17 +889,31 @@ export const App: React.FC = () => {
                 setMobilePane('center');
               }}
               onEditDiagramInWorkbench={(target) => {
+                const replaceSource = activeDoc
+                  ? {
+                      docId: activeDoc.id,
+                      docTitle: activeDoc.title,
+                      storage: (activeDoc.storage || 'local') as 'local' | 'cloud',
+                      kind: (target.imageSrc ? 'image' : 'diagram') as 'image' | 'diagram',
+                      origLang: target.engine || '',
+                      origCode: target.code || '',
+                      occurrenceIndex: target.occurrenceIndex ?? -1,
+                      origRawImageSrc: target.rawImageSrc || target.imageSrc || '',
+                      imgOccurrenceIndex: target.imgOccurrenceIndex ?? -1,
+                      sourceContent: target.sourceContent,
+                    }
+                  : undefined;
                 if (target.imageSrc) {
                   setPrefillTool({
                     toolId: 'image_to_diagram',
-                    input: { image_src: target.imageSrc },
+                    input: { image_src: target.imageSrc, replaceSource },
                     nonce: Date.now(),
                   });
                 } else {
                   const normEngine = target.engine === 'circuit' ? 'mechanics' : target.engine || 'mechanics';
                   setPrefillTool({
                     toolId: 'diagram_render',
-                    input: { engine: normEngine, code: target.code || '', mode: 'visual' },
+                    input: { engine: normEngine, code: target.code || '', mode: 'visual', replaceSource },
                     nonce: Date.now(),
                   });
                 }
@@ -890,6 +939,7 @@ export const App: React.FC = () => {
               onLoadDocContent={loadDocContent}
               onSaveQuizResultDoc={handleSaveQuizResultDoc}
               onInsertToDoc={(snip) => void handleInsertToActiveDoc(snip)}
+              onReplaceInDoc={handleReplaceDiagramInDoc}
               onCreateDocFromTool={(title, md) => void handleCreateDocFromTool(title, md)}
               onSendToAssistant={(prompt) => {
                 setExternalPrompt(prompt);

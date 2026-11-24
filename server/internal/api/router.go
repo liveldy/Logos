@@ -98,7 +98,7 @@ func NewServer(
 	}
 }
 
-const CurrentAppVersion = "1.2.1"
+const CurrentAppVersion = "1.2.2"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -946,7 +946,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 顶部文档工具栏提示文本精简（存本地/云端、编辑、双栏、预览、锁定、引用、导出PDF、版本历史、保存/已保存、删除）\n2. 文档预览界面右键图片/矢量图新增「跳转到工具台编辑」，支持直达可视化工作室编辑或图片转码\n3. 科学绘图引擎列表重排与横线分组，电学与力学合并为 Mechanics · 电学-力学图（接点改纯黑），在 WaveDrom 后新增全功能可视化 Chemistry · 化学实验装置引擎\n4. 支持控制学方框图 (Block) 与信号流图 (SFG) 双向等价转换、梅森增益公式化简求解及 AI 工具接口\n5. 修复科学绘图页底部即时预览滚动问题",
+		"changelog":           "1. 助手对话底部“引用”“附件”改为纯图标+聚焦提示；文档右键跳工具台支持直接「保存替换原图」\n2. 科学绘图移除顶部预览按钮与底部预览卡，支持直接导出 SVG/PNG 与全引擎 MD+LaTeX 标签\n3. Mechanics 电学-力学工作室新增：智能自动编号开关、空心端钮八方向、标签距离默认防重叠与可调滑块、自学习高频标注、引线与本体位置/长度可分调、右键导线交点自动生成黑节点、智能紧凑自动排版\n4. 方框图-信号流图梅森求解结果全面接入 KaTeX 渲染；识图改由多模态视觉 AI 直接看图按引擎语法直出",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",
