@@ -1957,7 +1957,11 @@ body,
   .sde-flags-box {
     flex-direction: row;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 10px;
+  }
+  .sde-flags-box > .sde-field {
+    flex: 1 1 180px;
+    min-width: 0;
   }
 }
 @container (max-width: 520px) {
@@ -1974,6 +1978,13 @@ body,
   }
   .sde-canvas-svg {
     min-height: 280px;
+  }
+  .sde-wave-meta {
+    justify-content: space-between;
+  }
+  .sde-wave-cells {
+    order: 3;
+    flex: 1 0 100%;
   }
 }
 @media (max-width: 960px) {

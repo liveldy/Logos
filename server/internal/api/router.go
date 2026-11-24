@@ -946,7 +946,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 助手对话底部“引用”“附件”改为纯图标+聚焦提示；文档右键跳工具台支持直接「保存替换原图」\n2. 科学绘图移除顶部预览按钮与底部预览卡，支持直接导出 SVG/PNG 与全引擎 MD+LaTeX 标签\n3. Mechanics 电学-力学工作室新增：智能自动编号开关、空心端钮八方向、标签距离默认防重叠与可调滑块、自学习高频标注、引线与本体位置/长度可分调、右键导线交点自动生成黑节点、智能紧凑自动排版\n4. 方框图-信号流图梅森求解结果全面接入 KaTeX 渲染；识图改由多模态视觉 AI 直接看图按引擎语法直出",
+		"changelog":           "1. 科学绘图移除编辑区顶部预设示例条，完整复原底部「即时预览」卡片与「即时预览」跳转按钮\n2. 电学-力学引擎与属性面板默认标签距离统一调整为 15px\n3. 全域重构科学绘图工作台、可视化画布及各构造器 UI，去除冗余说明文案，由布局结构自然表达交互逻辑",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",
