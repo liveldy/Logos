@@ -11,15 +11,20 @@ import (
 
 func revealInExplorer(absPath string, isDir bool) error {
 	clean := filepath.Clean(absPath)
-	var cmd *exec.Cmd
+	if abs, err := filepath.Abs(clean); err == nil {
+		clean = abs
+	}
+	var cmdLine string
+	explorerExe := "explorer.exe"
 	if isDir {
 		if err := os.MkdirAll(clean, 0o755); err != nil {
 			return err
 		}
-		cmd = exec.Command("explorer.exe", clean)
+		cmdLine = `explorer.exe "` + clean + `"`
 	} else {
-		cmd = exec.Command("explorer.exe", "/select,"+clean)
+		cmdLine = `explorer.exe /select,"` + clean + `"`
 	}
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000}
+	cmd := exec.Command(explorerExe)
+	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: cmdLine}
 	return cmd.Start()
 }

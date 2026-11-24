@@ -173,6 +173,21 @@ func TestCloudStorageOverviewAndMutations(t *testing.T) {
 	if ovAfter.Breakdown.UploadsBytes != 0 || ovAfter.Breakdown.VersionsBytes != 0 || ovAfter.Breakdown.ArtifactsBytes != 7 {
 		t.Fatalf("unexpected breakdown after cleanup: %+v", ovAfter.Breakdown)
 	}
+
+	// Upload again and verify one-click ClearUserScope clears uploads and artifacts completely
+	if _, err := svc.SaveUserUploadedFile(u.ID, "uploads", "batch", "a.txt", []byte("123456")); err != nil {
+		t.Fatalf("SaveUserUploadedFile a.txt: %v", err)
+	}
+	if rmUp, freedUp, err := svc.ClearUserScope(u.ID, "uploads"); err != nil || rmUp == 0 || freedUp != 6 {
+		t.Fatalf("ClearUserScope uploads failed: rm=%d freed=%d err=%v", rmUp, freedUp, err)
+	}
+	if rmArt, freedArt, err := svc.ClearUserScope(u.ID, "artifacts"); err != nil || rmArt == 0 || freedArt != 7 {
+		t.Fatalf("ClearUserScope artifacts failed: rm=%d freed=%d err=%v", rmArt, freedArt, err)
+	}
+	ovCleared, err := svc.GetStorageOverview(u.ID)
+	if err != nil || ovCleared.Breakdown.UploadsBytes != 0 || ovCleared.Breakdown.ArtifactsBytes != 0 || len(ovCleared.Files) != 0 {
+		t.Fatalf("expected uploads and artifacts empty after ClearUserScope: %+v err=%v", ovCleared, err)
+	}
 }
 
 func TestUserSettingsSyncAndEncryption(t *testing.T) {

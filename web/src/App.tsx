@@ -562,7 +562,10 @@ export const App: React.FC = () => {
 
   const handleRevealBook = async (b: Book) => {
     try {
-      await api.revealPath({ kind: 'book', id: b.id });
+      const res = await api.revealPath({ kind: 'book', id: b.id });
+      if (res?.revealed_path) {
+        dialog.toast(`已在资源管理器打开目录：${res.revealed_path}`, 'success');
+      }
     } catch (e: any) {
       dialog.toast(e.message || '无法打开本地目录', 'error');
     }
@@ -570,7 +573,10 @@ export const App: React.FC = () => {
 
   const handleRevealDoc = async (d: Document) => {
     try {
-      await api.revealPath({ kind: 'doc', id: d.id });
+      const res = await api.revealPath({ kind: 'doc', id: d.id });
+      if (res?.revealed_path) {
+        dialog.toast(`已在资源管理器定位文件：${res.revealed_path}`, 'success');
+      }
     } catch (e: any) {
       dialog.toast(e.message || '无法打开本地文件路径', 'error');
     }

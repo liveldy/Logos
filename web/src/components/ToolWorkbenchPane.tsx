@@ -231,6 +231,16 @@ wire (221,105) -> (275,105)
 node (275,105) : V_out`,
   },
   {
+    label: '开源二端网络 (Circuit)',
+    engine: 'circuit',
+    code: `title: 电阻支路参考方向网络
+terminal (60,70)
+rbox (64,70) -> (296,70) : R
+terminal (300,70)
+iarrow (220,100) -> (270,100) : i_R
+vbar (60,136) -> (300,136) : u_R`,
+  },
+  {
     label: '系统架构 (D2 Go)',
     engine: 'd2',
     code: `direction: right

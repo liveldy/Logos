@@ -732,7 +732,7 @@ func (a *Assistant) buildOpenAIMessages(ownerID string, history []Message, docRe
    - doc_convert: 文档转换器（图/PDF/DOC/DOCX -> MD+LaTeX，支持 page_range 指定页面区间并自动联动绘图工具转换文档内嵌图像，以及 mode="export_pdf" 导出排版 PDF）
    - meta_search: 聚合 SearXNG/Bing/百度/搜狗/Wikipedia/GitHub/OpenAlex/arXiv 搜索
    - diagram_render: 即时科学绘图引擎（支持顶部 title: 与底部 caption: 标题标注，无需外部编译零延迟渲染 SVG，也支持传 image_path 转图）：
-     * sfg / block / mechanics / circuit / geometry / plot3d / vectorfield / mathplot / d2 / mermaid（Mermaid 含括号节点务必加双引号如 A["输入 x(t)"]）/ wavedrom / vega-lite
+     * sfg / block / mechanics / circuit（支持任意开路二端/多端电路与自由接线，支持 terminal 空心端钮、rbox 矩形电阻、resistor/inductor/capacitor/diode/switch、iarrow 支路电流箭头、vbar 电压参考双箭头、polarity +/- 极性、current/voltage/dep_source/meter/network/opamp/earth/polyline） / geometry / plot3d / vectorfield / mathplot / d2 / mermaid（Mermaid 含括号节点务必加双引号如 A["输入 x(t)"]）/ wavedrom / vega-lite
    - image_to_diagram: 科学图像转绘图源码工具（导入图片通过 OpenCV + RapidOCR 识别图元与文字并生成可编辑绘图编码，同时输出结构化坐标供精修）
    - quiz_engine: Markdown 测验工具（支持解析与批改 [单选] / [多选] / [填空] / [论述] 题，对照解析 AI 评分并给出综合评价）。出题时可按标准 ` + "`## 1. [单选] 题干\\n- A. ...\\n> 答案: A\\n> 解析: ...`" + ` Markdown 格式生成并保存到知识库。
 4. 回答精准、结构清晰，优先引用工具实测结果与公式推导步骤。`

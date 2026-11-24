@@ -67,7 +67,7 @@ export function getActiveAccountId(): string {
 }
 
 export const UNIFIED_SERVER_URL = 'https://logos.lmliheng.work';
-export const CLIENT_APP_VERSION = '1.2.0';
+export const CLIENT_APP_VERSION = '1.1.2';
 
 export function getClientId(): string {
   let cid = localStorage.getItem(STORAGE_CLIENT_ID_KEY) || '';
@@ -349,6 +349,12 @@ export const api = {
     return req('/api/auth/storage/prune-versions', {
       method: 'POST',
       body: JSON.stringify({ doc_id: docId }),
+    });
+  },
+  async clearCloudStorageScope(scope: 'uploads' | 'artifacts'): Promise<{ removed_count: number; freed_bytes: number; storage: CloudStorageOverview }> {
+    return req('/api/auth/storage/clear', {
+      method: 'POST',
+      body: JSON.stringify({ scope }),
     });
   },
 

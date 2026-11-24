@@ -606,7 +606,9 @@ body,
   color: var(--text);
   text-align: center;
 }
-.diagram-inline-body {
+.diagram-inline-body,
+.diagram-inline-svg,
+.diagram-inline-canvas {
   width: 100%;
   display: flex;
   justify-content: center;
@@ -614,7 +616,8 @@ body,
   overflow-x: auto;
   border-radius: 10px;
 }
-.diagram-inline-body svg {
+.diagram-inline-body > svg,
+.diagram-inline-svg > svg {
   max-width: 100%;
   height: auto;
   display: block;
@@ -685,13 +688,16 @@ body,
 .diagram-workbench-scroll .diagram-inline-caption {
   align-self: center;
 }
-.diagram-workbench-scroll .diagram-inline-body {
+.diagram-workbench-scroll .diagram-inline-body,
+.diagram-workbench-scroll .diagram-inline-svg,
+.diagram-workbench-scroll .diagram-inline-canvas {
   justify-content: flex-start;
   overflow: visible;
   width: max-content;
   min-width: 100%;
 }
-.diagram-workbench-scroll .diagram-inline-body svg {
+.diagram-workbench-scroll .diagram-inline-body > svg,
+.diagram-workbench-scroll .diagram-inline-svg > svg {
   max-width: none;
   flex-shrink: 0;
 }

@@ -869,3 +869,52 @@ func (s *Service) PruneUserVersions(uid, docID string) (int64, int64, error) {
 	}
 	return count, bytesFreed, nil
 }
+
+// ClearUserScope removes all files and subdirectories under uploads or artifacts for uid while preserving the scope root.
+func (s *Service) ClearUserScope(uid, scope string) (int, int64, error) {
+	if strings.TrimSpace(uid) == "" {
+		return 0, 0, ErrUnauthorized
+	}
+	scope = strings.ToLower(strings.TrimSpace(scope))
+	if scope != "uploads" && scope != "artifacts" {
+		return 0, 0, fmt.Errorf("仅支持清空 uploads 或 artifacts 目录")
+	}
+	_, upDir, artDir := s.cfg.UserDirs(uid)
+	rootDir := upDir
+	if scope == "artifacts" {
+		rootDir = artDir
+	}
+	_ = os.MkdirAll(rootDir, 0o755)
+
+	removed := 0
+	var freed int64
+	_ = filepath.WalkDir(rootDir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || path == rootDir || d.IsDir() {
+			return nil
+		}
+		if info, iErr := d.Info(); iErr == nil {
+			freed += info.Size()
+		}
+		removed++
+		return nil
+	})
+
+	entries, err := os.ReadDir(rootDir)
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, ent := range entries {
+		if rmErr := os.RemoveAll(filepath.Join(rootDir, ent.Name())); rmErr != nil {
+			return removed, freed, rmErr
+		}
+		if ent.IsDir() {
+			removed++
+		}
+	}
+
+	if scope == "uploads" {
+		prefix := rootDir + string(filepath.Separator)
+		_, _ = s.store.DB.Exec(`DELETE FROM session_attachments WHERE owner_id = ? AND (file_path = ? OR file_path LIKE ?)`, uid, rootDir, prefix+"%")
+	}
+	return removed, freed, nil
+}

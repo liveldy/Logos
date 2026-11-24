@@ -142,6 +142,79 @@ function drawDamper(x1: number, y1: number, x2: number, y2: number, color: strin
   );
 }
 
+function drawResistorBox(x1: number, y1: number, x2: number, y2: number, boxBg: string, color: string): string {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const L = Math.hypot(dx, dy);
+  if (L < 10) return '';
+  const ux = dx / L;
+  const uy = dy / L;
+  const px = -uy * 8.5;
+  const py = ux * 8.5;
+  let bodyLen = Math.min(54, Math.max(26, L * 0.44));
+  if (bodyLen > L - 10) bodyLen = L * 0.65;
+  const lead = (L - bodyLen) / 2;
+  const sx = x1 + ux * lead;
+  const sy = y1 + uy * lead;
+  const ex = x2 - ux * lead;
+  const ey = y2 - uy * lead;
+  return (
+    `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${sx.toFixed(1)}" y2="${sy.toFixed(1)}" stroke="${color}" stroke-width="1.8"/>` +
+    `<polygon points="${(sx - px).toFixed(1)},${(sy - py).toFixed(1)} ${(ex - px).toFixed(1)},${(ey - py).toFixed(1)} ${(ex + px).toFixed(1)},${(ey + py).toFixed(1)} ${(sx + px).toFixed(1)},${(sy + py).toFixed(1)}" fill="${boxBg}" stroke="${color}" stroke-width="2" stroke-linejoin="miter"/>` +
+    `<line x1="${ex.toFixed(1)}" y1="${ey.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${color}" stroke-width="1.8"/>`
+  );
+}
+
+function drawDiode(x1: number, y1: number, x2: number, y2: number, boxBg: string, color: string): string {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const L = Math.hypot(dx, dy);
+  if (L < 10) return '';
+  const ux = dx / L;
+  const uy = dy / L;
+  const px = -uy * 10;
+  const py = ux * 10;
+  const mx = (x1 + x2) / 2;
+  const my = (y1 + y2) / 2;
+  const ax = mx - ux * 9;
+  const ay = my - uy * 9;
+  const kx = mx + ux * 9;
+  const ky = my + uy * 9;
+  return (
+    `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${ax.toFixed(1)}" y2="${ay.toFixed(1)}" stroke="${color}" stroke-width="1.8"/>` +
+    `<polygon points="${(ax - px).toFixed(1)},${(ay - py).toFixed(1)} ${(ax + px).toFixed(1)},${(ay + py).toFixed(1)} ${kx.toFixed(1)},${ky.toFixed(1)}" fill="${boxBg}" stroke="${color}" stroke-width="1.8" stroke-linejoin="round"/>` +
+    `<line x1="${(kx - px).toFixed(1)}" y1="${(ky - py).toFixed(1)}" x2="${(kx + px).toFixed(1)}" y2="${(ky + py).toFixed(1)}" stroke="${color}" stroke-width="2.2"/>` +
+    `<line x1="${kx.toFixed(1)}" y1="${ky.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${color}" stroke-width="1.8"/>`
+  );
+}
+
+function drawSwitch(x1: number, y1: number, x2: number, y2: number, bg: string, color: string, closed: boolean): string {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const L = Math.hypot(dx, dy);
+  if (L < 12) return '';
+  const ux = dx / L;
+  const uy = dy / L;
+  const px = -uy;
+  const py = ux;
+  const gap = Math.min(34, L * 0.42);
+  const mx = (x1 + x2) / 2;
+  const my = (y1 + y2) / 2;
+  const sx = mx - ux * (gap / 2);
+  const sy = my - uy * (gap / 2);
+  const ex = mx + ux * (gap / 2);
+  const ey = my + uy * (gap / 2);
+  const bx = closed ? ex : sx + ux * (gap * 0.92) - px * (gap * 0.45);
+  const by = closed ? ey : sy + uy * (gap * 0.92) - py * (gap * 0.45);
+  return (
+    `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${sx.toFixed(1)}" y2="${sy.toFixed(1)}" stroke="${color}" stroke-width="1.8"/>` +
+    `<line x1="${ex.toFixed(1)}" y1="${ey.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${color}" stroke-width="1.8"/>` +
+    `<line x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}" stroke="${color}" stroke-width="2"/>` +
+    `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="3" fill="${bg}" stroke="${color}" stroke-width="1.6"/>` +
+    `<circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="3" fill="${bg}" stroke="${color}" stroke-width="1.6"/>`
+  );
+}
+
 function renderSFG(code: string, theme: 'dark' | 'light'): string {
   const pal = getPalette(theme);
   let title = '';
@@ -447,10 +520,19 @@ function renderMechanicsCircuit(code: string, theme: 'dark' | 'light'): string {
   let title = '';
   let caption = '';
   const elems: string[] = [];
-  let minX = 0, maxX = 320, minY = 0, maxY = 280;
+  let hasBounds = false;
+  let minX = 0, maxX = 240, minY = 0, maxY = 140;
   const expand = (x: number, y: number) => {
-    minX = Math.min(minX, x - 42);
-    maxX = Math.max(maxX, x + 42);
+    if (!hasBounds) {
+      minX = x - 48;
+      maxX = x + 48;
+      minY = y - 42;
+      maxY = y + 42;
+      hasBounds = true;
+      return;
+    }
+    minX = Math.min(minX, x - 48);
+    maxX = Math.max(maxX, x + 48);
     minY = Math.min(minY, y - 42);
     maxY = Math.max(maxY, y + 42);
   };
@@ -461,15 +543,24 @@ function renderMechanicsCircuit(code: string, theme: 'dark' | 'light'): string {
     if (line.toLowerCase().startsWith('title:')) { title = line.slice(6).trim(); continue; }
     if (line.toLowerCase().startsWith('caption:')) { caption = line.slice(8).trim(); continue; }
     if (line.toLowerCase().startsWith('footer:')) { caption = line.slice(7).trim(); continue; }
-    const sp = line.indexOf(' ');
-    if (sp < 0) continue;
-    const cmd = line.slice(0, sp).toLowerCase();
-    let rest = line.slice(sp + 1).trim();
+    const m = /^(\S+)\s+([\s\S]+)$/.exec(line);
+    if (!m) continue;
+    const cmd = m[1].toLowerCase();
+    let rest = m[2].trim();
     let label = '';
+    const flags = new Set<string>();
     const cIdx = rest.indexOf(':');
     if (cIdx >= 0) {
-      label = rest.slice(cIdx + 1).trim();
+      const right = rest.slice(cIdx + 1).trim();
       rest = rest.slice(0, cIdx).trim();
+      const segs = right.split('|');
+      label = segs[0].trim();
+      segs.slice(1).forEach((s) => { const f = s.trim().toLowerCase(); if (f) flags.add(f); });
+    } else if (rest.includes('|')) {
+      const pIdx = rest.indexOf('|');
+      const segs = rest.slice(pIdx + 1).split('|');
+      rest = rest.slice(0, pIdx).trim();
+      segs.forEach((s) => { const f = s.trim().toLowerCase(); if (f) flags.add(f); });
     }
 
     if (cmd === 'ceiling' || cmd === 'ground') {
@@ -483,17 +574,18 @@ function renderMechanicsCircuit(code: string, theme: 'dark' | 'light'): string {
           elems.push(`<line x1="${hx}" y1="${y1}" x2="${hx - 6}" y2="${y1 + td}" stroke="${pal.ink}" stroke-width="1.3"/>`);
         }
       }
-    } else if (cmd === 'spring' || cmd === 'resistor') {
+    } else if (cmd === 'spring' || cmd === 'resistor' || cmd === 'rbox' || cmd === 'resistor_box') {
       const pts = rest.split('->').map(parsePair);
       if (pts[0] && pts[1]) {
         const [[x1, y1], [x2, y2]] = [pts[0], pts[1]];
         expand(x1, y1); expand(x2, y2);
-        elems.push(drawZigzag(x1, y1, x2, y2, 7, 10, pal.ink));
+        const useBox = cmd === 'rbox' || cmd === 'resistor_box' || flags.has('box') || flags.has('rect');
+        elems.push(useBox ? drawResistorBox(x1, y1, x2, y2, pal.boxBg, pal.ink) : drawZigzag(x1, y1, x2, y2, 7, 10, pal.ink));
         if (label) {
           const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
           elems.push(Math.abs(x2 - x1) < Math.abs(y2 - y1)
             ? `<text x="${mx + 16}" y="${my + 5}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`
-            : `<text x="${mx}" y="${my - 15}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+            : `<text x="${mx}" y="${my - 16}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
         }
       }
     } else if (cmd === 'inductor') {
@@ -502,7 +594,12 @@ function renderMechanicsCircuit(code: string, theme: 'dark' | 'light'): string {
         const [[x1, y1], [x2, y2]] = [pts[0], pts[1]];
         expand(x1, y1); expand(x2, y2);
         elems.push(drawCoils(x1, y1, x2, y2, 4, 8, pal.ink));
-        if (label) elems.push(`<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 14}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+        if (label) {
+          const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+          elems.push(Math.abs(x2 - x1) < Math.abs(y2 - y1)
+            ? `<text x="${mx + 16}" y="${my + 5}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`
+            : `<text x="${mx}" y="${my - 14}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+        }
       }
     } else if (cmd === 'capacitor') {
       const pts = rest.split('->').map(parsePair);
@@ -510,7 +607,33 @@ function renderMechanicsCircuit(code: string, theme: 'dark' | 'light'): string {
         const [[x1, y1], [x2, y2]] = [pts[0], pts[1]];
         expand(x1, y1); expand(x2, y2);
         elems.push(drawCapacitor(x1, y1, x2, y2, pal.ink));
-        if (label) elems.push(`<text x="${(x1 + x2) / 2 + 16}" y="${(y1 + y2) / 2 + 5}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+        if (label) {
+          const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+          elems.push(Math.abs(x2 - x1) < Math.abs(y2 - y1)
+            ? `<text x="${mx + 16}" y="${my + 5}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`
+            : `<text x="${mx}" y="${my - 18}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+        }
+      }
+    } else if (cmd === 'diode') {
+      const pts = rest.split('->').map(parsePair);
+      if (pts[0] && pts[1]) {
+        const [[x1, y1], [x2, y2]] = [pts[0], pts[1]];
+        expand(x1, y1); expand(x2, y2);
+        elems.push(drawDiode(x1, y1, x2, y2, pal.boxBg, pal.ink));
+        if (label) {
+          const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+          elems.push(Math.abs(x2 - x1) < Math.abs(y2 - y1)
+            ? `<text x="${mx + 16}" y="${my + 5}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`
+            : `<text x="${mx}" y="${my - 16}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+        }
+      }
+    } else if (cmd === 'switch') {
+      const pts = rest.split('->').map(parsePair);
+      if (pts[0] && pts[1]) {
+        const [[x1, y1], [x2, y2]] = [pts[0], pts[1]];
+        expand(x1, y1); expand(x2, y2);
+        elems.push(drawSwitch(x1, y1, x2, y2, pal.bg, pal.ink, flags.has('closed')));
+        if (label) elems.push(`<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 16}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
       }
     } else if (cmd === 'damper') {
       const pts = rest.split('->').map(parsePair);
@@ -520,7 +643,7 @@ function renderMechanicsCircuit(code: string, theme: 'dark' | 'light'): string {
         elems.push(drawDamper(x1, y1, x2, y2, pal.ink));
         if (label) elems.push(`<text x="${(x1 + x2) / 2 - 24}" y="${(y1 + y2) / 2 + 5}" text-anchor="end" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
       }
-    } else if (cmd === 'mass') {
+    } else if (cmd === 'mass' || cmd === 'network' || cmd === 'box' || cmd === 'rect') {
       const op = rest.indexOf('('), cp = rest.indexOf(')');
       if (op >= 0 && cp > op) {
         const c = parsePair(rest.slice(op, cp + 1));
@@ -528,15 +651,48 @@ function renderMechanicsCircuit(code: string, theme: 'dark' | 'light'): string {
         const mw = Number(dims[0]) || 76, mh = Number(dims[1]) || 40;
         if (c) {
           expand(c[0] - mw / 2, c[1] - mh / 2); expand(c[0] + mw / 2, c[1] + mh / 2);
-          elems.push(`<rect x="${c[0] - mw / 2}" y="${c[1] - mh / 2}" width="${mw}" height="${mh}" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="2"/>`);
+          const rx = flags.has('round') ? '8' : '2';
+          const dash = flags.has('dashed') ? ' stroke-dasharray="5,4"' : '';
+          elems.push(`<rect x="${c[0] - mw / 2}" y="${c[1] - mh / 2}" width="${mw}" height="${mh}" rx="${rx}" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="2"${dash}/>`);
           if (label) elems.push(`<text x="${c[0]}" y="${c[1] + 5}" text-anchor="middle" fill="${pal.ink}" font-size="15" font-style="italic">${formatMathSVG(label)}</text>`);
+        }
+      }
+    } else if (cmd === 'circle') {
+      const op = rest.indexOf('('), cp = rest.indexOf(')');
+      if (op >= 0 && cp > op) {
+        const c = parsePair(rest.slice(op, cp + 1));
+        const rad = Number(rest.slice(cp + 1).trim().split(/\s+/)[0]) || 18;
+        if (c) {
+          expand(c[0] - rad, c[1] - rad); expand(c[0] + rad, c[1] + rad);
+          const fillCol = flags.has('fill') ? pal.boxBg : 'none';
+          const dash = flags.has('dashed') ? ' stroke-dasharray="5,4"' : '';
+          elems.push(`<circle cx="${c[0]}" cy="${c[1]}" r="${rad}" fill="${fillCol}" stroke="${pal.ink}" stroke-width="1.8"${dash}/>`);
+          if (label) elems.push(`<text x="${c[0]}" y="${c[1] + 5}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
         }
       }
     } else if (cmd === 'wire' || cmd === 'line') {
       const pts = rest.split('->').map(parsePair);
       if (pts[0] && pts[1]) {
-        expand(pts[0][0], pts[0][1]); expand(pts[1][0], pts[1][1]);
-        elems.push(`<line x1="${pts[0][0]}" y1="${pts[0][1]}" x2="${pts[1][0]}" y2="${pts[1][1]}" stroke="${pal.ink}" stroke-width="1.8"/>`);
+        const [[x1, y1], [x2, y2]] = [pts[0], pts[1]];
+        expand(x1, y1); expand(x2, y2);
+        const sw = flags.has('thick') ? 2.6 : 1.8;
+        const dash = flags.has('dashed') ? ' stroke-dasharray="5,4"' : '';
+        elems.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${pal.ink}" stroke-width="${sw}"${dash}/>`);
+        if (label) elems.push(`<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 7}" text-anchor="middle" fill="${pal.ink}" font-size="13.5" font-style="italic">${formatMathSVG(label)}</text>`);
+      }
+    } else if (cmd === 'polyline') {
+      const pts = rest.split('->').map(parsePair).filter((p): p is [number, number] => !!p);
+      if (pts.length >= 2) {
+        pts.forEach(([x, y]) => expand(x, y));
+        const dash = flags.has('dashed') ? ' stroke-dasharray="5,4"' : '';
+        elems.push(`<polyline points="${pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')}" fill="none" stroke="${pal.ink}" stroke-width="1.8" stroke-linejoin="round"${dash}/>`);
+        const last = pts[pts.length - 1];
+        const prev = pts[pts.length - 2];
+        if (flags.has('arrow')) {
+          const dist = Math.hypot(last[0] - prev[0], last[1] - prev[1]);
+          if (dist > 0) elems.push(arrowHead(last[0], last[1], (last[0] - prev[0]) / dist, (last[1] - prev[1]) / dist, pal.ink));
+        }
+        if (label) elems.push(`<text x="${last[0] + 10}" y="${last[1] - 8}" text-anchor="middle" fill="${pal.ink}" font-size="13.5" font-style="italic">${formatMathSVG(label)}</text>`);
       }
     } else if (cmd === 'arrow' || cmd === 'force' || cmd === 'disp') {
       const pts = rest.split('->').map(parsePair);
@@ -544,13 +700,80 @@ function renderMechanicsCircuit(code: string, theme: 'dark' | 'light'): string {
         const [[x1, y1], [x2, y2]] = [pts[0], pts[1]];
         expand(x1, y1); expand(x2, y2);
         if (cmd === 'disp') elems.push(`<line x1="${x1 - 10}" y1="${y1}" x2="${x1 + 10}" y2="${y1}" stroke="${pal.ink}" stroke-width="1.6"/>`);
-        elems.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${pal.ink}" stroke-width="1.6"/>`);
-        const dist = Math.hypot(x2 - x1, y2 - y1);
-        if (dist > 0) elems.push(arrowHead(x2, y2, (x2 - x1) / dist, (y2 - y1) / dist, pal.ink));
-        if (label) {
-          const offset = x1 < 140 ? -12 : 12;
-          elems.push(`<text x="${(x1 + x2) / 2 + offset}" y="${(y1 + y2) / 2 + 5}" text-anchor="${offset < 0 ? 'end' : 'start'}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+        const dash = flags.has('dashed') ? ' stroke-dasharray="5,4"' : '';
+        elems.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${pal.ink}" stroke-width="1.6"${dash}/>`);
+        const dx = x2 - x1, dy = y2 - y1;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 0) {
+          elems.push(arrowHead(x2, y2, dx / dist, dy / dist, pal.ink));
+          if (flags.has('both')) elems.push(arrowHead(x1, y1, -dx / dist, -dy / dist, pal.ink));
         }
+        if (label) {
+          const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+          if (Math.abs(dx) >= Math.abs(dy)) {
+            elems.push(`<text x="${mx}" y="${my - 8}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+          } else if (flags.has('left') || x1 < 130) {
+            elems.push(`<text x="${mx - 12}" y="${my + 5}" text-anchor="end" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+          } else {
+            elems.push(`<text x="${mx + 12}" y="${my + 5}" text-anchor="start" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+          }
+        }
+      }
+    } else if (cmd === 'iarrow' || cmd === 'current_arrow') {
+      const pts = rest.split('->').map(parsePair);
+      if (pts[0] && pts[1]) {
+        const [[x1, y1], [x2, y2]] = [pts[0], pts[1]];
+        expand(x1, y1); expand(x2, y2);
+        elems.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${pal.ink}" stroke-width="1.6"/>`);
+        const dx = x2 - x1, dy = y2 - y1;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 0) elems.push(arrowHead(x2, y2, dx / dist, dy / dist, pal.ink));
+        if (label) {
+          if (flags.has('top')) {
+            elems.push(`<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 7}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+          } else if (flags.has('bottom')) {
+            elems.push(`<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 + 17}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+          } else if (Math.abs(dx) >= Math.abs(dy)) {
+            const anchor = dx < 0 ? 'end' : 'start';
+            const lx = dx < 0 ? x2 - 7 : x2 + 7;
+            expand(lx, y2);
+            elems.push(`<text x="${lx}" y="${y2 + 4}" text-anchor="${anchor}" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+          } else {
+            elems.push(`<text x="${x2 + 10}" y="${(y1 + y2) / 2 + 4}" text-anchor="start" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+          }
+        }
+      }
+    } else if (cmd === 'vbar' || cmd === 'uarrow' || cmd === 'dimarrow') {
+      const pts = rest.split('->').map(parsePair);
+      if (pts[0] && pts[1]) {
+        const [[x1, y1], [x2, y2]] = [pts[0], pts[1]];
+        expand(x1, y1); expand(x2, y2);
+        const dx = x2 - x1, dy = y2 - y1;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 0) {
+          const ux = dx / dist, uy = dy / dist;
+          const px = -uy * 10, py = ux * 10;
+          elems.push(`<line x1="${x1 - px}" y1="${y1 - py}" x2="${x1 + px}" y2="${y1 + py}" stroke="${pal.ink}" stroke-width="1.4"/>`);
+          elems.push(`<line x1="${x2 - px}" y1="${y2 - py}" x2="${x2 + px}" y2="${y2 + py}" stroke="${pal.ink}" stroke-width="1.4"/>`);
+          elems.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${pal.ink}" stroke-width="1.5"/>`);
+          elems.push(arrowHead(x1, y1, -ux, -uy, pal.ink));
+          elems.push(arrowHead(x2, y2, ux, uy, pal.ink));
+        }
+        if (label) {
+          const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+          elems.push(Math.abs(dx) >= Math.abs(dy)
+            ? `<text x="${mx}" y="${my - 6}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`
+            : `<text x="${mx + 8}" y="${my + 4}" text-anchor="start" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+        }
+      }
+    } else if (cmd === 'polarity') {
+      const pts = rest.split('->').map(parsePair);
+      if (pts[0] && pts[1]) {
+        const [[x1, y1], [x2, y2]] = [pts[0], pts[1]];
+        expand(x1, y1); expand(x2, y2);
+        elems.push(`<text x="${x1}" y="${y1 + 4}" text-anchor="middle" fill="${pal.ink}" font-size="13" font-weight="bold">+</text>`);
+        elems.push(`<text x="${x2}" y="${y2 + 4}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-weight="bold">−</text>`);
+        if (label) elems.push(`<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 + 4}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
       }
     } else if (cmd === 'voltage' || cmd === 'ac_source') {
       const c = parsePair(rest);
@@ -562,6 +785,49 @@ function renderMechanicsCircuit(code: string, theme: 'dark' | 'light'): string {
           ? `<path d="M ${cx - 8} ${cy} Q ${cx - 4} ${cy - 7} ${cx} ${cy} T ${cx + 8} ${cy}" fill="none" stroke="${pal.ink}" stroke-width="1.5"/>`
           : `<text x="${cx}" y="${cy - 4}" text-anchor="middle" fill="${pal.ink}" font-size="12" font-weight="bold">+</text><text x="${cx}" y="${cy + 11}" text-anchor="middle" fill="${pal.ink}" font-size="13" font-weight="bold">−</text>`);
         if (label) elems.push(`<text x="${cx - 22}" y="${cy + 5}" text-anchor="end" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+      }
+    } else if (cmd === 'current' || cmd === 'csource') {
+      const c = parsePair(rest);
+      if (c) {
+        const [cx, cy] = c;
+        expand(cx - 24, cy - 16); expand(cx + 24, cy + 16);
+        elems.push(`<circle cx="${cx}" cy="${cy}" r="15" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="1.8"/>`);
+        if (flags.has('down')) {
+          elems.push(`<line x1="${cx}" y1="${cy - 8}" x2="${cx}" y2="${cy + 8}" stroke="${pal.ink}" stroke-width="1.6"/>`);
+          elems.push(arrowHead(cx, cy + 9, 0, 1, pal.ink));
+        } else if (flags.has('left')) {
+          elems.push(`<line x1="${cx + 8}" y1="${cy}" x2="${cx - 8}" y2="${cy}" stroke="${pal.ink}" stroke-width="1.6"/>`);
+          elems.push(arrowHead(cx - 9, cy, -1, 0, pal.ink));
+        } else if (flags.has('right')) {
+          elems.push(`<line x1="${cx - 8}" y1="${cy}" x2="${cx + 8}" y2="${cy}" stroke="${pal.ink}" stroke-width="1.6"/>`);
+          elems.push(arrowHead(cx + 9, cy, 1, 0, pal.ink));
+        } else {
+          elems.push(`<line x1="${cx}" y1="${cy + 8}" x2="${cx}" y2="${cy - 8}" stroke="${pal.ink}" stroke-width="1.6"/>`);
+          elems.push(arrowHead(cx, cy - 9, 0, -1, pal.ink));
+        }
+        if (label) elems.push(`<text x="${cx - 22}" y="${cy + 5}" text-anchor="end" fill="${pal.ink}" font-size="14" font-style="italic">${formatMathSVG(label)}</text>`);
+      }
+    } else if (cmd === 'dep_source' || cmd === 'controlled') {
+      const c = parsePair(rest);
+      if (c) {
+        const [cx, cy] = c;
+        expand(cx - 24, cy - 18); expand(cx + 24, cy + 18);
+        elems.push(`<polygon points="${cx},${cy - 17} ${cx + 17},${cy} ${cx},${cy + 17} ${cx - 17},${cy}" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="1.8"/>`);
+        if (flags.has('current')) {
+          elems.push(`<line x1="${cx}" y1="${cy + 7}" x2="${cx}" y2="${cy - 7}" stroke="${pal.ink}" stroke-width="1.5"/>`);
+          elems.push(arrowHead(cx, cy - 8, 0, -1, pal.ink));
+        } else {
+          elems.push(`<text x="${cx}" y="${cy - 4}" text-anchor="middle" fill="${pal.ink}" font-size="11" font-weight="bold">+</text><text x="${cx}" y="${cy + 10}" text-anchor="middle" fill="${pal.ink}" font-size="12" font-weight="bold">−</text>`);
+        }
+        if (label) elems.push(`<text x="${cx + 21}" y="${cy + 5}" text-anchor="start" fill="${pal.ink}" font-size="13.5" font-style="italic">${formatMathSVG(label)}</text>`);
+      }
+    } else if (cmd === 'meter') {
+      const c = parsePair(rest);
+      if (c) {
+        const [cx, cy] = c;
+        expand(cx - 20, cy - 16); expand(cx + 20, cy + 16);
+        elems.push(`<circle cx="${cx}" cy="${cy}" r="15" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="1.8"/>`);
+        elems.push(`<text x="${cx}" y="${cy + 5}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-weight="bold">${formatMathSVG(label || 'V')}</text>`);
       }
     } else if (cmd === 'opamp') {
       const c = parsePair(rest);
@@ -579,6 +845,20 @@ function renderMechanicsCircuit(code: string, theme: 'dark' | 'light'): string {
         expand(cx - 16, cy); expand(cx + 16, cy + 18);
         elems.push(`<line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy + 8}" stroke="${pal.ink}" stroke-width="1.8"/><line x1="${cx - 13}" y1="${cy + 8}" x2="${cx + 13}" y2="${cy + 8}" stroke="${pal.ink}" stroke-width="2"/><line x1="${cx - 8}" y1="${cy + 13}" x2="${cx + 8}" y2="${cy + 13}" stroke="${pal.ink}" stroke-width="1.8"/><line x1="${cx - 3.5}" y1="${cy + 18}" x2="${cx + 3.5}" y2="${cy + 18}" stroke="${pal.ink}" stroke-width="1.6"/>`);
       }
+    } else if (cmd === 'terminal' || cmd === 'port' || cmd === 'open_node') {
+      const c = parsePair(rest);
+      if (c) {
+        const [cx, cy] = c;
+        expand(cx, cy);
+        elems.push(`<circle cx="${cx}" cy="${cy}" r="4.2" fill="${pal.bg}" stroke="${pal.ink}" stroke-width="1.8"/>`);
+        if (label) {
+          let tx = cx + 9, ty = cy - 6, anchor = 'start';
+          if (flags.has('left')) { tx = cx - 9; ty = cy + 4; anchor = 'end'; }
+          else if (flags.has('right')) { tx = cx + 9; ty = cy + 4; anchor = 'start'; }
+          else if (flags.has('bottom')) { tx = cx; ty = cy + 17; anchor = 'middle'; }
+          elems.push(`<text x="${tx}" y="${ty}" text-anchor="${anchor}" fill="${pal.ink}" font-size="13.5" font-style="italic">${formatMathSVG(label)}</text>`);
+        }
+      }
     } else if (cmd === 'node' || cmd === 'label') {
       const c = parsePair(rest);
       if (c) {
@@ -589,7 +869,15 @@ function renderMechanicsCircuit(code: string, theme: 'dark' | 'light'): string {
     }
   }
   if (elems.length === 0) throw new Error('未识别到有效力学/电路绘图语句');
-  if (title && minY > -20) minY -= 26;
+  if (maxX - minX < 200) {
+    const pad = (200 - (maxX - minX)) / 2;
+    minX -= pad; maxX += pad;
+  }
+  if (maxY - minY < 110) {
+    const pad = (110 - (maxY - minY)) / 2;
+    minY -= pad; maxY += pad;
+  }
+  if (title) minY -= 26;
   if (caption) maxY += 26;
   const vw = maxX - minX, vh = maxY - minY;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${vw} ${vh}" width="${vw}" height="${vh}" font-family="Times New Roman, Noto Serif SC, serif"><rect x="${minX}" y="${minY}" width="${vw}" height="${vh}" fill="${pal.bg}" rx="8"/>${title ? `<text x="${(minX + maxX) / 2}" y="${minY + 22}" text-anchor="middle" fill="${pal.ink}" font-size="15" font-weight="bold">${esc(title)}</text>` : ''}${elems.join('')}${caption ? `<text x="${(minX + maxX) / 2}" y="${maxY - 10}" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${esc(caption)}</text>` : ''}</svg>`;

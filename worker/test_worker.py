@@ -150,7 +150,27 @@ def test_image_to_diagram():
 
         res_sfg = convert_image_to_diagram(img_path, target_engine="sfg", hints="梅森信号流图")
         assert res_sfg["engine"] == "sfg" and "nodes:" in res_sfg["code"], res_sfg
-        print("[PASS] Image -> Diagram DSL:", res_auto["engine"], "rects=", res_auto["shape_summary"]["rect_count"])
+
+        # Test open-loop two-terminal resistor network recognition (○──[R]──○ + i_R + u)
+        net_path = Path(td) / "open_resistor.png"
+        im2 = Image.new("RGB", (260, 120), (255, 255, 255))
+        d2 = ImageDraw.Draw(im2)
+        d2.ellipse([26, 36, 40, 50], outline=(10, 10, 10), width=2)
+        d2.line([40, 43, 98, 43], fill=(10, 10, 10), width=2)
+        d2.rectangle([98, 34, 162, 52], outline=(10, 10, 10), width=2)
+        d2.text((125, 16), "R", fill=(10, 10, 10))
+        d2.line([162, 43, 220, 43], fill=(10, 10, 10), width=2)
+        d2.ellipse([220, 36, 234, 50], outline=(10, 10, 10), width=2)
+        d2.line([172, 68, 212, 68], fill=(10, 10, 10), width=2)
+        d2.text((216, 62), "iR", fill=(10, 10, 10))
+        d2.line([33, 86, 33, 106], fill=(10, 10, 10), width=2)
+        d2.line([227, 86, 227, 106], fill=(10, 10, 10), width=2)
+        d2.line([33, 96, 227, 96], fill=(10, 10, 10), width=2)
+        im2.save(str(net_path))
+        res_net = convert_image_to_diagram(net_path, target_engine="auto")
+        assert res_net["engine"] == "circuit", res_net
+        assert "terminal " in res_net["code"] and "rbox " in res_net["code"], res_net["code"]
+        print("[PASS] Image -> Diagram DSL:", res_auto["engine"], "rects=", res_auto["shape_summary"]["rect_count"], "| open circuit verified")
 
 
 if __name__ == "__main__":

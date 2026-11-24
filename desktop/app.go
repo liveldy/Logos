@@ -675,51 +675,94 @@ func (a *App) LocalListVersions(docID string) ([]LocalDocVersion, error) {
 	return list, nil
 }
 
+func buildExplorerCommandLine(explorerExe, cleanTarget string, isDir bool) string {
+	if isDir {
+		return fmt.Sprintf(`"%s" "%s"`, explorerExe, cleanTarget)
+	}
+	return fmt.Sprintf(`"%s" /select,"%s"`, explorerExe, cleanTarget)
+}
+
+func revealInWindowsExplorer(target string, isDir bool) (string, error) {
+	clean := filepath.Clean(target)
+	if abs, err := filepath.Abs(clean); err == nil {
+		clean = abs
+	}
+	if isDir {
+		if err := os.MkdirAll(clean, 0o755); err != nil {
+			return "", err
+		}
+	} else {
+		if err := os.MkdirAll(filepath.Dir(clean), 0o755); err != nil {
+			return "", err
+		}
+		if st, err := os.Stat(clean); err == nil && st.IsDir() {
+			isDir = true
+		} else if err != nil {
+			clean = filepath.Dir(clean)
+			isDir = true
+		}
+	}
+
+	explorerExe := "explorer.exe"
+	if winDir := os.Getenv("WINDIR"); winDir != "" {
+		cand := filepath.Join(winDir, "explorer.exe")
+		if _, err := os.Stat(cand); err == nil {
+			explorerExe = cand
+		}
+	}
+	cmd := exec.Command(explorerExe)
+	// Raw CmdLine keeps `/select,"C:\...\file.md"` unspaced and avoids HideWindow SW_HIDE suppression.
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		CmdLine: buildExplorerCommandLine(explorerExe, clean, isDir),
+	}
+	if err := cmd.Start(); err != nil {
+		return "", err
+	}
+	return clean, nil
+}
+
 func (a *App) LocalRevealPath(kind, id string) (string, error) {
 	a.mu.Lock()
 	st := a.loadStateLocked()
-	a.mu.Unlock()
-
+	var matchedDoc *LocalDoc
 	var target string
 	isDir := false
 	switch kind {
 	case "book":
 		for _, b := range st.Books {
 			if b.ID == id {
-				target = filepath.Join(a.vaultDir, b.Slug)
+				target = filepath.Join(a.vaultDir, filepath.FromSlash(b.Slug))
 				isDir = true
 				break
 			}
 		}
 	case "doc":
-		for _, d := range st.Docs {
-			if d.ID == id {
+		for i := range st.Docs {
+			if st.Docs[i].ID == id || st.Docs[i].Path == id {
+				d := st.Docs[i]
+				matchedDoc = &d
 				target = filepath.Join(a.vaultDir, filepath.FromSlash(d.Path))
 				break
 			}
+		}
+	case "path":
+		if strings.TrimSpace(id) != "" {
+			clean := sanitizeVaultPath(id)
+			target = filepath.Join(a.vaultDir, filepath.FromSlash(clean))
+		}
+	}
+	if matchedDoc != nil && target != "" {
+		if _, err := os.Stat(target); err != nil {
+			_ = a.writeDocDiskLocked(matchedDoc.Path, matchedDoc.Content)
 		}
 	}
 	if target == "" {
 		target = a.vaultDir
 		isDir = true
 	}
-	if stInfo, err := os.Stat(target); err == nil && stInfo.IsDir() {
-		isDir = true
-	} else if err != nil && !isDir {
-		target = filepath.Dir(target)
-		isDir = true
-	}
-	var cmd *exec.Cmd
-	if isDir {
-		cmd = exec.Command("explorer.exe", target)
-	} else {
-		cmd = exec.Command("explorer.exe", "/select,", target)
-	}
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	if err := cmd.Start(); err != nil {
-		return "", err
-	}
-	return target, nil
+	a.mu.Unlock()
+
+	return revealInWindowsExplorer(target, isDir)
 }
 
 // SaveAndRevealPDF writes base64 PDF data into the user's Downloads/Logos folder and reveals it in Explorer.
@@ -745,9 +788,7 @@ func (a *App) SaveAndRevealPDF(filename string, b64Data string) (string, error) 
 	if err := os.WriteFile(outPath, raw, 0o644); err != nil {
 		return "", err
 	}
-	cmd := exec.Command("explorer.exe", "/select,", outPath)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	_ = cmd.Start()
+	_, _ = revealInWindowsExplorer(outPath, false)
 	return outPath, nil
 }
 
@@ -791,9 +832,7 @@ func (a *App) DownloadAndOpenUpdate(url, filename string) (string, error) {
 		launch := exec.Command(outPath)
 		_ = launch.Start()
 	} else {
-		rev := exec.Command("explorer.exe", "/select,", outPath)
-		rev.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-		_ = rev.Start()
+		_, _ = revealInWindowsExplorer(outPath, false)
 	}
 	return outPath, nil
 }

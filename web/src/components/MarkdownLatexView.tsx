@@ -131,6 +131,21 @@ function cleanupMermaidDom(id: string) {
   });
 }
 
+function normalizeRenderedSVG(raw: string): string {
+  let out = raw.trim().replace(/^<\?xml[^>]*\?>\s*/i, '');
+  const endTag = out.indexOf('>');
+  if (endTag > 0 && out.slice(0, 4).toLowerCase() === '<svg') {
+    const open = out.slice(0, endTag);
+    if (!/\bwidth\s*=/i.test(open)) {
+      const m = open.match(/viewBox=["']\s*[-0-9.]+\s+[-0-9.]+\s+([0-9.]+)\s+([0-9.]+)\s*["']/i);
+      if (m) {
+        out = `${open} width="${m[1]}" height="${m[2]}"${out.slice(endTag)}`;
+      }
+    }
+  }
+  return out;
+}
+
 const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'light' }> = ({
   lang,
   code,
@@ -173,7 +188,8 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
         setLoading(true);
         try {
           const res = await api.executeTool('diagram_render', { engine: lang, code, theme }, 'user');
-          const svg = res.artifacts?.[0]?.content || (res.data?.svg as string) || '';
+          const rawSvg = res.artifacts?.[0]?.content || (res.data?.svg as string) || '';
+          const svg = rawSvg ? normalizeRenderedSVG(rawSvg) : '';
           if (!cancelled) {
             if (svg) {
               svgCache.set(key, svg);
@@ -291,9 +307,9 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
       ) : loading ? (
         <div className="diagram-inline-loading">正在渲染图像...</div>
       ) : svgHtml ? (
-        <div className="diagram-inline-svg" dangerouslySetInnerHTML={{ __html: svgHtml }} />
+        <div className="diagram-inline-body diagram-inline-svg" dangerouslySetInnerHTML={{ __html: svgHtml }} />
       ) : (
-        <div ref={containerRef} className="diagram-inline-canvas" />
+        <div ref={containerRef} className="diagram-inline-body diagram-inline-canvas" />
       )}
       {meta.caption && <figcaption className="diagram-inline-caption">{meta.caption}</figcaption>}
     </figure>

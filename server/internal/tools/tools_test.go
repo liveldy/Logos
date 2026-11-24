@@ -217,4 +217,29 @@ func TestImageToDiagramAndSanitization(t *testing.T) {
 			}
 		}
 	}
+
+	// Verify open-loop circuit primitives and D2 explicit width/height SVG output
+	openCircuitRaw, _ := json.Marshal(map[string]any{
+		"engine": "circuit",
+		"code":   "title: 开路二端网络\nterminal (60,70)\nrbox (64,70) -> (296,70) : R\nterminal (300,70)\niarrow (220,100) -> (270,100) : i_R\nvbar (60,136) -> (300,136) : u_R",
+		"theme":  "light",
+	})
+	circRes, err := reg.Execute(context.Background(), "user", "", "diagram_render", openCircuitRaw)
+	if err != nil || !circRes.OK || !strings.Contains(circRes.Artifacts[0].Content, "<polygon") {
+		t.Fatalf("open-circuit render failed: err=%v res=%+v", err, circRes)
+	}
+
+	d2Raw, _ := json.Marshal(map[string]any{
+		"engine": "d2",
+		"code":   "direction: right\nr: 参考输入\npid: PID 控制器\nr -> pid",
+		"theme":  "dark",
+	})
+	d2Res, err := reg.Execute(context.Background(), "user", "", "diagram_render", d2Raw)
+	if err != nil || !d2Res.OK {
+		t.Fatalf("d2 render failed: err=%v res=%+v", err, d2Res)
+	}
+	d2SVG := d2Res.Artifacts[0].Content
+	if strings.HasPrefix(d2SVG, "<?xml") || !strings.Contains(d2SVG, `width="`) || !strings.Contains(d2SVG, `height="`) {
+		t.Fatalf("d2 SVG missing explicit dimensions or still has xml declaration: %s", d2SVG[:min(240, len(d2SVG))])
+	}
 }

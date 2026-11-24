@@ -328,6 +328,25 @@ export const AuthModal: React.FC<Props> = ({
     }
   };
 
+  const handleClearScope = async (scope: 'uploads' | 'artifacts') => {
+    const scopeLabel = scope === 'uploads' ? '上传目录 (uploads)' : '产物目录 (artifacts)';
+    const ok = await dialog.confirm({
+      title: `一键清空${scope === 'uploads' ? '上传目录' : '产物目录'}`,
+      message: `确认一键清空云端「${scopeLabel}」内的全部文件与子文件夹以释放空间？此操作不可撤销。`,
+      confirmText: '确认清空',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      const res = await api.clearCloudStorageScope(scope);
+      setCurrentDir('');
+      applyStorageOverview(res.storage);
+      dialog.toast(`已清空 ${scopeLabel}（清理 ${res.removed_count} 项，释放 ${formatBytes(res.freed_bytes)}）`, 'success');
+    } catch (e: any) {
+      dialog.toast(e.message || '清空目录失败', 'error');
+    }
+  };
+
   const effectiveUser = overview?.user || user;
   const bd = overview?.breakdown;
   const usedBytes = bd ? bd.total_bytes : effectiveUser?.used_bytes || 0;
@@ -350,6 +369,10 @@ export const AuthModal: React.FC<Props> = ({
     const all = overview?.files || [];
     return all.filter((f) => f.scope === fileScope && (f.dir || '') === currentDir);
   }, [overview?.files, fileScope, currentDir]);
+
+  const hasCurrentScopeItems = useMemo(() => {
+    return (overview?.files || []).some((f) => f.scope === fileScope);
+  }, [overview?.files, fileScope]);
 
   const breadcrumbs = currentDir ? currentDir.split('/').filter(Boolean) : [];
 
@@ -675,12 +698,20 @@ export const AuthModal: React.FC<Props> = ({
                       artifacts (产物目录)
                     </button>
                   </div>
-                  <div style={{ display: 'flex', gap: 6 }}>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     <button className="btn btn-sm" onClick={() => void handleCreateDir()}>
                       <FolderPlus size={13} /> 新建文件夹
                     </button>
                     <button className="btn btn-sm btn-primary" onClick={() => uploadInputRef.current?.click()}>
                       <Upload size={13} /> 上传文件
+                    </button>
+                    <button
+                      className="btn btn-sm btn-danger"
+                      disabled={!hasCurrentScopeItems}
+                      onClick={() => void handleClearScope(fileScope)}
+                      title={fileScope === 'uploads' ? '一键清空上传目录' : '一键清空产物目录'}
+                    >
+                      <Trash2 size={13} /> 一键清空
                     </button>
                     <input
                       ref={uploadInputRef}

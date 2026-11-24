@@ -98,7 +98,7 @@ func NewServer(
 	}
 }
 
-const CurrentAppVersion = "1.2.0"
+const CurrentAppVersion = "1.1.2"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -118,6 +118,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/auth/storage/upload", s.handleStorageUpload)
 	mux.HandleFunc("PATCH /api/auth/storage/files", s.handleStorageMove)
 	mux.HandleFunc("DELETE /api/auth/storage/files", s.handleStorageDelete)
+	mux.HandleFunc("POST /api/auth/storage/clear", s.handleStorageClear)
 	mux.HandleFunc("GET /api/auth/storage/download", s.handleStorageDownload)
 	mux.HandleFunc("POST /api/auth/storage/prune-versions", s.handleStoragePruneVersions)
 
@@ -492,6 +493,38 @@ func (s *Server) handleStorageDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "storage": ov})
+}
+
+func (s *Server) handleStorageClear(w http.ResponseWriter, r *http.Request) {
+	uid := auth.UserIDFromContext(r.Context())
+	if uid == "" {
+		writeErr(w, 401, auth.ErrUnauthorized.Error())
+		return
+	}
+	scope := r.URL.Query().Get("scope")
+	if scope == "" {
+		var body struct {
+			Scope string `json:"scope"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		scope = body.Scope
+	}
+	removed, freed, err := s.authSvc.ClearUserScope(uid, scope)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	ov, err := s.authSvc.GetStorageOverview(uid)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{
+		"ok":            true,
+		"removed_count": removed,
+		"freed_bytes":   freed,
+		"storage":       ov,
+	})
 }
 
 func (s *Server) handleStorageDownload(w http.ResponseWriter, r *http.Request) {
@@ -913,7 +946,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 科学绘图新增「导入图片转绘图编码」模式，并向 AI 助手开放 image_to_diagram 工具接口\n2. 用户 AI 模型配置（API Key 加密托管）、审批策略与界面偏好全量随账号跨端同步，账号切换自动隔离刷新会话与历史\n3. 优化文档转换器图文结构重建、编辑器顶栏自适应及云端存储配额可视化管理",
+		"changelog":           "1. 修复 D2 引擎无图像渲染输出问题，支持自适应容器与完整宽高输出\n2. 扩展电路与科学绘图自由度（支持开路二端/多端网络、terminal 空心端点、rbox 矩形电阻、iarrow/vbar 电流电压参考标识、受控源/二极管/开关等），全面升级图像转编码识别能力\n3. 云端文件管理新增「一键清空」上传目录与产物目录功能\n4. 修复 Windows 桌面端本地文件与目录唤出资源管理器失败问题\n5. 延续 v1.1.1（图像转绘图编码、账户配置加密跨端同步与账号隔离）",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",

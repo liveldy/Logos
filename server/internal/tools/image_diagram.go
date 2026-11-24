@@ -326,9 +326,9 @@ sum1: sum @(1,0)
 g1: box G_1 @(2,0)
 r -> sum1 | +
 sum1 -> g1
-3. circuit / mechanics:
+3. circuit / mechanics（支持任意开路二端/多端网络与自由接线，不要求闭合回路）:
 title: 标题
-ac_source (60,120) : V_s | resistor (60,60) -> (150,60) : R | inductor (150,60) -> (245,60) : L | capacitor (245,60) -> (245,180) : C | wire (x1,y1) -> (x2,y2) | earth (150,180) | opamp (193,105) | ceiling / ground / spring / damper / mass (x,y) w h : m
+terminal (60,70) : a | rbox (64,70) -> (296,70) : R | resistor (x1,y1) -> (x2,y2) : R | inductor / capacitor / diode / switch | ac_source / voltage / current / dep_source / meter | opamp / earth / node | network (cx,cy) w h : N | wire / polyline (x1,y1)->(x2,y2) [| dashed] | iarrow (x1,y1)->(x2,y2) : i_R | vbar (x1,y1)->(x2,y2) : u_R | polarity (x1,y1)->(x2,y2) : u | ceiling / ground / spring / damper / mass (x,y) w h : m
 4. geometry:
 grid 360 260
 point A (50,200) : A

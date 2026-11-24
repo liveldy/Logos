@@ -95,13 +95,33 @@ def _detect_primitives(rgb_arr) -> dict[str, Any]:
     contours, _ = cv2.findContours(fg, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
     min_dim = float(min(w, h))
 
+    fg_dil = cv2.dilate(fg, np.ones((3, 3), np.uint8))
+
+    def _ring_stats(cx: float, cy: float, rad: float) -> tuple[float, float]:
+        if rad < 3.0:
+            return 0.0, 1.0
+        rim_hits = 0
+        samples = 24
+        for k in range(samples):
+            ang = 2.0 * math.pi * k / samples
+            px = int(round(cx + rad * math.cos(ang)))
+            py = int(round(cy + rad * math.sin(ang)))
+            if 0 <= px < w and 0 <= py < h and fg_dil[py, px] > 0:
+                rim_hits += 1
+        inner_r = max(1, int(rad * 0.34))
+        ix1, ix2 = max(0, int(cx - inner_r)), min(w, int(cx + inner_r + 1))
+        iy1, iy2 = max(0, int(cy - inner_r)), min(h, int(cy + inner_r + 1))
+        patch = fg[iy1:iy2, ix1:ix2]
+        inner_ratio = float((patch > 0).mean()) if patch.size > 0 else 0.0
+        return rim_hits / samples, inner_ratio
+
     rects: list[dict[str, Any]] = []
     circle_cands: list[dict[str, Any]] = []
     polygons: list[list[tuple[float, float]]] = []
 
     for cnt in contours:
         area = float(cv2.contourArea(cnt))
-        if area < 120.0:
+        if area < 90.0:
             continue
         x, y, bw, bh = cv2.boundingRect(cnt)
         # Skip outer border frame covering almost whole canvas
@@ -115,9 +135,9 @@ def _detect_primitives(rgb_arr) -> dict[str, Any]:
         circularity = 4.0 * math.pi * area / (peri * peri)
         aspect = bw / max(1.0, float(bh))
 
-        if len(approx) == 4 and 18 <= bw <= w * 0.65 and 16 <= bh <= h * 0.65:
+        if len(approx) == 4 and 16 <= bw <= w * 0.65 and 12 <= bh <= h * 0.65:
             rect_fill = area / max(1.0, float(bw * bh))
-            if rect_fill >= 0.70 and 0.2 <= aspect <= 8.0:
+            if rect_fill >= 0.68 and 0.18 <= aspect <= 8.0:
                 dup = any(
                     abs(r["cx"] - (x + bw / 2.0)) < 12 and abs(r["cy"] - (y + bh / 2.0)) < 12
                     for r in rects
@@ -131,23 +151,25 @@ def _detect_primitives(rgb_arr) -> dict[str, Any]:
                             "h": int(bh),
                             "cx": round(x + bw / 2.0, 1),
                             "cy": round(y + bh / 2.0, 1),
+                            "aspect": round(aspect, 2),
                         }
                     )
                 continue
 
-        if circularity >= 0.70 and 0.68 <= aspect <= 1.45 and 10 <= bw <= min_dim * 0.8:
+        if circularity >= 0.68 and 0.68 <= aspect <= 1.45 and 8 <= bw <= min_dim * 0.85:
             rad = round((bw + bh) / 4.0, 1)
             cx = round(x + bw / 2.0, 1)
             cy = round(y + bh / 2.0, 1)
-            if not any(_dist((cx, cy), (c["cx"], c["cy"])) < max(12.0, rad * 0.5) for c in circle_cands):
-                circle_cands.append({"cx": cx, "cy": cy, "r": rad})
+            rim_cov, inner_ratio = _ring_stats(cx, cy, rad)
+            if rim_cov >= 0.70 and not any(_dist((cx, cy), (c["cx"], c["cy"])) < max(12.0, rad * 0.5) for c in circle_cands):
+                circle_cands.append({"cx": cx, "cy": cy, "r": rad, "rim_cov": round(rim_cov, 2), "inner_ratio": round(inner_ratio, 2)})
             continue
 
-        if 3 <= len(approx) <= 6 and area >= 500.0:
+        if 3 <= len(approx) <= 6 and area >= 400.0:
             pts = [(round(float(p[0]), 1), round(float(p[1]), 1)) for p in np.asarray(approx).reshape(-1, 2)]
             polygons.append(pts)
 
-    # HoughCircles pass captures crisp thin-stroke summing junctions & SFG nodes
+    # HoughCircles pass captures crisp thin-stroke summing junctions, SFG nodes, & open circuit terminals
     blurred = cv2.GaussianBlur(gray_light, (5, 5), 1.0)
     h_circles = cv2.HoughCircles(
         blurred,
@@ -162,24 +184,41 @@ def _detect_primitives(rgb_arr) -> dict[str, Any]:
     if h_circles is not None:
         for det in np.asarray(h_circles).reshape(-1, 3):
             cx, cy, rad = float(det[0]), float(det[1]), float(det[2])
+            rim_cov, inner_ratio = _ring_stats(cx, cy, rad)
+            if rim_cov < 0.74:
+                continue
             if not any(_dist((cx, cy), (c["cx"], c["cy"])) < max(14.0, rad * 0.7) for c in circle_cands):
-                circle_cands.append({"cx": round(cx, 1), "cy": round(cy, 1), "r": round(rad, 1)})
+                circle_cands.append({"cx": round(cx, 1), "cy": round(cy, 1), "r": round(rad, 1), "rim_cov": round(rim_cov, 2), "inner_ratio": round(inner_ratio, 2)})
 
-    # HoughLinesP detects straight wires, axes, arrows
+    # HoughLinesP detects straight wires, axes, arrows, & ticks
     edges = cv2.Canny(gray_light, 60, 160, apertureSize=3)
     raw_lines = cv2.HoughLinesP(
         edges,
         rho=1,
         theta=math.pi / 180.0,
-        threshold=36,
-        minLineLength=max(18, int(min_dim * 0.06)),
+        threshold=28,
+        minLineLength=max(14, int(min_dim * 0.045)),
         maxLineGap=8,
     )
     lines: list[dict[str, Any]] = []
     horiz_axes = 0
     vert_axes = 0
+
+    def _tip_ink(tx: float, ty: float, ux: float, uy: float) -> float:
+        # Measure perpendicular stroke mass slightly back from endpoint (arrowhead flare)
+        cx, cy = tx - ux * 6.0, ty - uy * 6.0
+        px, py = -uy, ux
+        hits = 0
+        for d in range(-7, 8):
+            if d in (-1, 0, 1):
+                continue
+            sx, sy = int(round(cx + px * d)), int(round(cy + py * d))
+            if 0 <= sx < w and 0 <= sy < h and fg[sy, sx] > 0:
+                hits += 1
+        return float(hits)
+
     if raw_lines is not None:
-        for seg in np.asarray(raw_lines).reshape(-1, 4)[:160]:
+        for seg in np.asarray(raw_lines).reshape(-1, 4)[:180]:
             x1, y1, x2, y2 = float(seg[0]), float(seg[1]), float(seg[2]), float(seg[3])
             length = math.hypot(x2 - x1, y2 - y1)
             dx, dy = abs(x2 - x1), abs(y2 - y1)
@@ -187,6 +226,7 @@ def _detect_primitives(rgb_arr) -> dict[str, Any]:
                 horiz_axes += 1
             if length >= h * 0.42 and dx <= 6.0:
                 vert_axes += 1
+            ux, uy = (x2 - x1) / max(1e-6, length), (y2 - y1) / max(1e-6, length)
             lines.append(
                 {
                     "x1": round(x1, 1),
@@ -194,18 +234,68 @@ def _detect_primitives(rgb_arr) -> dict[str, Any]:
                     "x2": round(x2, 1),
                     "y2": round(y2, 1),
                     "len": round(length, 1),
+                    "tip_start": _tip_ink(x1, y1, -ux, -uy),
+                    "tip_end": _tip_ink(x2, y2, ux, uy),
                 }
             )
+
+    # Annotate rects with collinear axis wire hints (distinguishes inline IEC resistors from boxes)
+    for r in rects:
+        has_h = any(
+            abs(l["y1"] - l["y2"]) <= 6.0
+            and r["y"] - 8 <= (l["y1"] + l["y2"]) / 2.0 <= r["y"] + r["h"] + 8
+            and (max(l["x1"], l["x2"]) <= r["x"] + 18 or min(l["x1"], l["x2"]) >= r["x"] + r["w"] - 18)
+            for l in lines
+        )
+        has_v = any(
+            abs(l["x1"] - l["x2"]) <= 6.0
+            and r["x"] - 8 <= (l["x1"] + l["x2"]) / 2.0 <= r["x"] + r["w"] + 8
+            and (max(l["y1"], l["y2"]) <= r["y"] + 18 or min(l["y1"], l["y2"]) >= r["y"] + r["h"] - 18)
+            for l in lines
+        )
+        r["has_axis_wires"] = "h" if has_h else ("v" if has_v else "")
 
     return {
         "width": w,
         "height": h,
         "rects": rects,
         "circles": circle_cands,
-        "lines": lines[:80],
+        "lines": lines[:120],
         "polygons": polygons[:12],
         "axes": {"horizontal": horiz_axes > 0, "vertical": vert_axes > 0},
     }
+
+
+def _clean_ocr_and_shapes(ocr_boxes: list[dict[str, Any]], shapes: dict[str, Any]) -> list[dict[str, Any]]:
+    rects = shapes["rects"]
+    circles = shapes["circles"]
+    cleaned_ocr: list[dict[str, Any]] = []
+    for ob in ocr_boxes:
+        txt = ob["text"].strip()
+        # Drop single-character glyph artifacts caused by OCR misreading empty resistor rectangles or arrow dashes
+        if txt in ("口", "日", "一", "—", "-", "|", "｜"):
+            in_rect = any(
+                r["x"] - 18 <= ob["cx"] <= r["x"] + r["w"] + 18 and r["y"] - 18 <= ob["cy"] <= r["y"] + r["h"] + 18
+                for r in rects
+            )
+            if in_rect or txt in ("口", "—", "-"):
+                continue
+        cleaned_ocr.append(ob)
+
+    # Remove tiny phantom circles formed inside characters like 'R', 'B', 'P', '8', '0'
+    valid_circles: list[dict[str, Any]] = []
+    for c in circles:
+        inside_text_loop = False
+        for ob in cleaned_ocr:
+            if (ob["x1"] - 4 <= c["cx"] <= ob["x2"] + 4) and (ob["y1"] - 4 <= c["cy"] <= ob["y2"] + 4):
+                ob_h = max(1.0, ob["y2"] - ob["y1"])
+                if c["r"] * 2.0 <= ob_h * 1.15 and len(ob["text"]) <= 3 and not re.match(r"^[VAΩW]$", ob["text"]):
+                    inside_text_loop = True
+                    break
+        if not inside_text_loop:
+            valid_circles.append(c)
+    shapes["circles"] = valid_circles
+    return cleaned_ocr
 
 
 def _match_text_to_shapes(ocr_boxes: list[dict[str, Any]], shapes: dict[str, Any]):
@@ -275,21 +365,31 @@ def _classify_engine(ocr_boxes: list[dict[str, Any]], shapes: dict[str, Any], ta
     single_pts = sum(1 for b in ocr_boxes if re.match(r"^[A-Z][0-9']*$", b["text"]))
 
     ctrl_tokens = len(re.findall(r"([RXYCUE]\(s\)|[GH]_?\d|PID|反馈|控制器|执行机构|被控对象)", joined))
-    circuit_tokens = len(re.findall(r"(Ω|μF|uF|mH|kΩ|V_?(?:in|out|cc|dd|s)|GND|运放|电压|电流|\b[RLC]_?\d\b)", joined, re.I))
+    circuit_tokens = len(
+        re.findall(
+            r"(Ω|kΩ|MΩ|μF|uF|pF|mH|μH|mA|kV|V_?(?:in|out|cc|dd|s|o|ab)|[UuIi]_?[RCLE0-9]+|\b[RLCZ]\b|\b[RLCZ]_?\d\b|GND|运放|opamp|电阻|电感|电容|二端网络|端口|电压|电流)",
+            joined,
+        )
+    )
     mech_tokens = len(re.findall(r"(F\(t\)|y\(t\)|x\(t\)|阻尼|弹簧|质量块|F_em|惯量)", joined))
     math_tokens = bool(re.search(r"(y\s*=|f\(x\)\s*=|sin|cos|tan|exp|log)", low))
 
+    inline_resistors = [r for r in rects if r.get("has_axis_wires")]
+    hollow_terminals = [c for c in small_circles if c.get("inner_ratio", 0.0) < 0.58]
+
     if (axes["horizontal"] and axes["vertical"] and num_ticks >= 3) or (math_tokens and num_ticks >= 3):
         return "mathplot"
-    if circuit_tokens >= 2:
-        return "circuit"
-    if mech_tokens >= 2 or (mech_tokens >= 1 and len(rects) >= 1 and any(b["text"] in ("m", "k", "f", "c", "M", "J") for b in ocr_boxes)):
-        return "mechanics"
     if ctrl_tokens >= 2:
-        # Distinguish Signal Flow Graph (nodes / circles without rectangular transfer boxes) vs Block Diagram (rectangles + summing junctions)
+        # Distinguish Signal Flow Graph (nodes / circles without rectangular transfer boxes) vs Block Diagram
         if len(rects) == 0 or (len(small_circles) >= 3 and len(rects) <= 1):
             return "sfg"
         return "block"
+    if circuit_tokens >= 2 or (len(inline_resistors) >= 1 and len(hollow_terminals) >= 1 and ctrl_tokens == 0):
+        return "circuit"
+    if len(hollow_terminals) >= 2 and len(rects) <= 2 and len(shapes["lines"]) >= 2 and ctrl_tokens == 0:
+        return "circuit"
+    if mech_tokens >= 2 or (mech_tokens >= 1 and len(rects) >= 1 and any(b["text"] in ("m", "k", "f", "c", "M", "J") for b in ocr_boxes)):
+        return "mechanics"
     if len(small_circles) >= 4 and len(rects) == 0:
         return "sfg"
     if len(rects) >= 2 and len(small_circles) >= 1:
@@ -493,10 +593,91 @@ def _synthesize_block(ocr_boxes: list[dict[str, Any]], shapes: dict[str, Any], f
     return "\n".join(lines)
 
 
+def _norm_circuit_label(raw: str, is_current: bool = False) -> str:
+    txt = _clean_label(raw)
+    if not txt:
+        return ""
+    if is_current and re.match(r"^I([A-Z0-9])$", txt):
+        return f"i_{txt[1]}"
+    m = re.match(r"^([iIuUvVRrLCZ])([A-Za-z0-9])$", txt)
+    if m and txt not in ("IC", "DC", "AC"):
+        return f"{m.group(1)}_{m.group(2)}"
+    return txt
+
+
+def _merge_collinear_segments(segs: list[dict[str, Any]], tol: float = 10.0) -> list[dict[str, Any]]:
+    horiz = [s for s in segs if abs(s["y1"] - s["y2"]) <= 6.0]
+    vert = [s for s in segs if abs(s["x1"] - s["x2"]) <= 6.0 and abs(s["y1"] - s["y2"]) > 6.0]
+    diag = [s for s in segs if abs(s["y1"] - s["y2"]) > 6.0 and abs(s["x1"] - s["x2"]) > 6.0]
+    merged: list[dict[str, Any]] = []
+
+    # Merge horizontal bands
+    horiz_norm = []
+    for s in horiz:
+        x1, x2 = min(s["x1"], s["x2"]), max(s["x1"], s["x2"])
+        ts, te = (s.get("tip_start", 0.0), s.get("tip_end", 0.0)) if s["x1"] <= s["x2"] else (s.get("tip_end", 0.0), s.get("tip_start", 0.0))
+        horiz_norm.append({"x1": x1, "x2": x2, "y": (s["y1"] + s["y2"]) / 2.0, "tip_start": ts, "tip_end": te})
+    horiz_norm.sort(key=lambda s: (s["y"], s["x1"]))
+    h_groups: list[dict[str, Any]] = []
+    for s in horiz_norm:
+        matched = False
+        for g in h_groups:
+            if abs(g["y"] - s["y"]) <= tol and s["x1"] <= g["x2"] + 28.0 and s["x2"] >= g["x1"] - 28.0:
+                if s["x1"] < g["x1"]:
+                    g["x1"] = s["x1"]
+                    g["tip_start"] = max(g["tip_start"], s["tip_start"])
+                if s["x2"] > g["x2"]:
+                    g["x2"] = s["x2"]
+                    g["tip_end"] = max(g["tip_end"], s["tip_end"])
+                g["y"] = (g["y"] + s["y"]) / 2.0
+                matched = True
+                break
+        if not matched:
+            h_groups.append(dict(s))
+    for g in h_groups:
+        merged.append({"x1": g["x1"], "y1": g["y"], "x2": g["x2"], "y2": g["y"], "orient": "h", "len": g["x2"] - g["x1"], "tip_start": g["tip_start"], "tip_end": g["tip_end"]})
+
+    # Merge vertical bands
+    vert_norm = []
+    for s in vert:
+        y1, y2 = min(s["y1"], s["y2"]), max(s["y1"], s["y2"])
+        ts, te = (s.get("tip_start", 0.0), s.get("tip_end", 0.0)) if s["y1"] <= s["y2"] else (s.get("tip_end", 0.0), s.get("tip_start", 0.0))
+        vert_norm.append({"x": (s["x1"] + s["x2"]) / 2.0, "y1": y1, "y2": y2, "tip_start": ts, "tip_end": te})
+    vert_norm.sort(key=lambda s: (s["x"], s["y1"]))
+    v_groups: list[dict[str, Any]] = []
+    for s in vert_norm:
+        matched = False
+        for g in v_groups:
+            if abs(g["x"] - s["x"]) <= tol and s["y1"] <= g["y2"] + 28.0 and s["y2"] >= g["y1"] - 28.0:
+                if s["y1"] < g["y1"]:
+                    g["y1"] = s["y1"]
+                    g["tip_start"] = max(g["tip_start"], s["tip_start"])
+                if s["y2"] > g["y2"]:
+                    g["y2"] = s["y2"]
+                    g["tip_end"] = max(g["tip_end"], s["tip_end"])
+                g["x"] = (g["x"] + s["x"]) / 2.0
+                matched = True
+                break
+        if not matched:
+            v_groups.append(dict(s))
+    for g in v_groups:
+        merged.append({"x1": g["x"], "y1": g["y1"], "x2": g["x"], "y2": g["y2"], "orient": "v", "len": g["y2"] - g["y1"], "tip_start": g["tip_start"], "tip_end": g["tip_end"]})
+
+    for s in diag[:20]:
+        merged.append({**s, "orient": "d"})
+    return merged
+
+
 def _synthesize_circuit(ocr_boxes: list[dict[str, Any]], shapes: dict[str, Any]) -> str:
     joined = " ".join(b["text"] for b in ocr_boxes)
     labels = [b["text"] for b in sorted(ocr_boxes, key=lambda b: b["cx"])]
-    is_opamp = bool(re.search(r"(运放|opamp|R_?f\b|V_?out)", joined, re.I))
+    w = max(1.0, float(shapes["width"]))
+    h = max(1.0, float(shapes["height"]))
+
+    # Fast path for explicit Op-Amp schematic
+    is_opamp = bool(re.search(r"(运放|opamp|R_?f\b|V_?out)", joined, re.I)) and (
+        len(shapes["polygons"]) >= 1 or any(re.search(r"(运放|opamp|R_?f)", b["text"], re.I) for b in ocr_boxes)
+    )
     if is_opamp:
         vin = next((l for l in labels if re.search(r"V_?in|U_?i", l, re.I)), "V_in")
         vout = next((l for l in labels if re.search(r"V_?out|U_?o", l, re.I)), "V_out")
@@ -521,33 +702,221 @@ def _synthesize_circuit(ocr_boxes: list[dict[str, Any]], shapes: dict[str, Any])
             ]
         )
 
-    src = next((l for l in labels if re.search(r"V|U|E|电源", l)), "V_s")
-    r_lbl = next((l for l in labels if re.search(r"^R|Ω", l)), "R")
-    l_lbl = next((l for l in labels if re.search(r"^L|mH", l)), "L")
-    c_lbl = next((l for l in labels if re.search(r"^C|μF|uF", l)), "C")
-    has_l = any(re.search(r"^L|mH", l) for l in labels)
-    lines = [
-        "title: 电子电路原理图（图像识别生成）",
-        f"ac_source (60,120) : {src}",
-        "wire (60,105) -> (60,60)",
-        f"resistor (60,60) -> (150,60) : {r_lbl}",
-    ]
-    if has_l:
-        lines.append(f"inductor (150,60) -> (245,60) : {l_lbl}")
-        lines.append(f"capacitor (245,60) -> (245,180) : {c_lbl}")
-        end_x = 245
-    else:
-        lines.append(f"capacitor (150,60) -> (245,60) : {c_lbl}")
-        lines.append("wire (245,60) -> (245,180)")
-        end_x = 245
-    lines.extend(
-        [
-            "wire (60,135) -> (60,180)",
-            f"wire (60,180) -> ({end_x},180)",
-            "earth (150,180)",
-        ]
-    )
-    return "\n".join(lines)
+    # Free-form geometry-driven circuit/network reconstruction (open terminals, two-ports, multi-branch, closed loops)
+    scale = min(400.0 / w, 260.0 / h)
+    if w * scale < 280.0:
+        scale = 340.0 / w
+    ox, oy = 40.0, 44.0
+
+    def tx(x: float) -> float:
+        return round(x * scale + ox, 1)
+
+    def ty(y: float) -> float:
+        return round(y * scale + oy, 1)
+
+    rects = list(shapes["rects"])
+    circles = list(shapes["circles"])
+
+    # Drop Hough line fragments forming the 4 edges of detected rectangles
+    raw_wires: list[dict[str, Any]] = []
+    for l in shapes["lines"]:
+        mx, my = (l["x1"] + l["x2"]) / 2.0, (l["y1"] + l["y2"]) / 2.0
+        on_rect_edge = False
+        for r in rects:
+            in_rx = r["x"] - 10 <= l["x1"] <= r["x"] + r["w"] + 10 and r["x"] - 10 <= l["x2"] <= r["x"] + r["w"] + 10
+            in_ry = r["y"] - 10 <= l["y1"] <= r["y"] + r["h"] + 10 and r["y"] - 10 <= l["y2"] <= r["y"] + r["h"] + 10
+            if in_rx and in_ry and abs(my - r["cy"]) > 4.0:
+                on_rect_edge = True
+                break
+        if not on_rect_edge:
+            raw_wires.append(l)
+
+    wires = _merge_collinear_segments(raw_wires, tol=max(10.0, min(w, h) * 0.05))
+    used_ocr: set[int] = set()
+    used_wire_idx: set[int] = set()
+    out_lines: list[str] = ["title: 电路网络原理图（图像识别生成）"]
+
+    # 1. Process hollow open terminals vs solid junctions vs sources/meters
+    term_pts: list[tuple[float, float]] = []
+    for c in circles:
+        cx, cy, rad = c["cx"], c["cy"], c["r"]
+        if rad <= max(20.0, min(w, h) * 0.095) and c.get("inner_ratio", 0.0) < 0.58:
+            lbl = ""
+            # Only bind short port labels sitting adjacent to terminal (e.g. '1', "1'", 'a', 'b', '+', '-')
+            best_i = min(
+                (i for i, ob in enumerate(ocr_boxes) if i not in used_ocr and _dist((cx, cy), (ob["cx"], ob["cy"])) <= max(24.0, rad * 2.2) and len(ob["text"]) <= 3 and not re.match(r"^[RCLZ]$", ob["text"])),
+                key=lambda i: _dist((cx, cy), (ocr_boxes[i]["cx"], ocr_boxes[i]["cy"])),
+                default=-1,
+            )
+            if best_i >= 0:
+                lbl = _norm_circuit_label(ocr_boxes[best_i]["text"])
+                used_ocr.add(best_i)
+            out_lines.append(f"terminal ({tx(cx)},{ty(cy)})" + (f" : {lbl}" if lbl else ""))
+            term_pts.append((cx, cy))
+        elif rad <= 10.0 and c.get("inner_ratio", 0.0) >= 0.58:
+            out_lines.append(f"node ({tx(cx)},{ty(cy)})")
+            term_pts.append((cx, cy))
+        else:
+            near = [
+                (i, ob) for i, ob in enumerate(ocr_boxes)
+                if i not in used_ocr and _dist((cx, cy), (ob["cx"], ob["cy"])) <= max(36.0, rad * 2.2)
+            ]
+            if not near and rad <= max(24.0, min(w, h) * 0.12):
+                out_lines.append(f"terminal ({tx(cx)},{ty(cy)})")
+                term_pts.append((cx, cy))
+                continue
+            near_txt = " ".join(ob["text"] for _, ob in near)
+            for i, _ in near:
+                used_ocr.add(i)
+            lbl = _norm_circuit_label(near[0][1]["text"]) if near else "V_s"
+            if re.search(r"^I|↑|↓|A", near_txt):
+                cmd = "meter" if near_txt.strip() == "A" else "current"
+                out_lines.append(f"{cmd} ({tx(cx)},{ty(cy)}) : {lbl}")
+            elif re.search(r"~|AC|sin", near_txt, re.I):
+                out_lines.append(f"ac_source ({tx(cx)},{ty(cy)}) : {lbl}")
+            elif near_txt.strip() == "V":
+                out_lines.append(f"meter ({tx(cx)},{ty(cy)}) : V")
+            else:
+                out_lines.append(f"voltage ({tx(cx)},{ty(cy)}) : {lbl}")
+            term_pts.append((cx, cy))
+
+    # 2. Process rectangles -> inline IEC resistor boxes (rbox) or general multi-port network blocks
+    for r in rects:
+        best_i = min(
+            (i for i, ob in enumerate(ocr_boxes) if i not in used_ocr and _dist((r["cx"], r["cy"]), (ob["cx"], ob["cy"])) <= max(46.0, r["w"] * 1.1, r["h"] * 2.5) and len(ob["text"]) <= 14),
+            key=lambda i: _dist((r["cx"], r["cy"]), (ocr_boxes[i]["cx"], ocr_boxes[i]["cy"])),
+            default=-1,
+        )
+        lbl = ""
+        if best_i >= 0:
+            lbl = _norm_circuit_label(ocr_boxes[best_i]["text"])
+            used_ocr.add(best_i)
+        is_res_like = bool(r.get("has_axis_wires")) or bool(re.match(r"^[RZ]|Ω", lbl))
+        if is_res_like:
+            if not lbl:
+                lbl = "R"
+            if r["w"] >= r["h"]:
+                # Collect collinear horizontal wires touching this resistor on the left/right
+                wy = r["cy"]
+                sx, ex = float(r["x"] - 28), float(r["x"] + r["w"] + 28)
+                for wi, ws in enumerate(wires):
+                    if wi in used_wire_idx or ws["orient"] != "h":
+                        continue
+                    if abs(ws["y1"] - wy) <= max(12.0, r["h"] * 0.85):
+                        if ws["x2"] <= r["cx"] + r["w"] * 0.6 and ws["x1"] < sx + 10:
+                            sx = min(sx, ws["x1"])
+                            used_wire_idx.add(wi)
+                        elif ws["x1"] >= r["cx"] - r["w"] * 0.6 and ws["x2"] > ex - 10:
+                            ex = max(ex, ws["x2"])
+                            used_wire_idx.add(wi)
+                # Snap span ends cleanly to nearby terminals
+                for tc_x, tc_y in term_pts:
+                    if abs(tc_y - wy) <= 14.0:
+                        if tc_x < r["cx"] and abs(sx - tc_x) <= 22.0:
+                            sx = tc_x + 4.5 / scale
+                        elif tc_x > r["cx"] and abs(ex - tc_x) <= 22.0:
+                            ex = tc_x - 4.5 / scale
+                out_lines.append(f"rbox ({tx(sx)},{ty(wy)}) -> ({tx(ex)},{ty(wy)}) : {lbl}")
+            else:
+                wx = r["cx"]
+                sy, ey = float(r["y"] - 28), float(r["y"] + r["h"] + 28)
+                for wi, ws in enumerate(wires):
+                    if wi in used_wire_idx or ws["orient"] != "v":
+                        continue
+                    if abs(ws["x1"] - wx) <= max(12.0, r["w"] * 0.85):
+                        if ws["y2"] <= r["cy"] + r["h"] * 0.6:
+                            sy = min(sy, ws["y1"])
+                            used_wire_idx.add(wi)
+                        elif ws["y1"] >= r["cy"] - r["h"] * 0.6:
+                            ey = max(ey, ws["y2"])
+                            used_wire_idx.add(wi)
+                out_lines.append(f"rbox ({tx(wx)},{ty(sy)}) -> ({tx(wx)},{ty(ey)}) : {lbl}")
+        else:
+            mw = max(56.0, round(r["w"] * scale, 1))
+            mh = max(34.0, round(r["h"] * scale, 1))
+            out_lines.append(f"network ({tx(r['cx'])},{ty(r['cy'])}) {mw:.0f} {mh:.0f}" + (f" : {lbl or 'N'}"))
+
+    # 3. Classify remaining straight lines into voltage reference bars (vbar), current arrows (iarrow), or plain wires
+    for wi, ws in enumerate(wires):
+        if wi in used_wire_idx:
+            continue
+        x1, y1, x2, y2 = ws["x1"], ws["y1"], ws["x2"], ws["y2"]
+        mx, my = (x1 + x2) / 2.0, (y1 + y2) / 2.0
+
+        # Check if vertical end ticks flank this horizontal bar (voltage reference bar |<-- u -->| )
+        flank_ticks: list[int] = []
+        tick_tol = max(44.0, w * 0.11)
+        if ws["orient"] == "h" and ws["len"] >= w * 0.22:
+            for ti, ts in enumerate(wires):
+                if ti == wi or ti in used_wire_idx or ts["orient"] != "v":
+                    continue
+                if ts["y1"] - 12 <= my <= ts["y2"] + 12 and ts["len"] <= h * 0.45:
+                    if abs(ts["x1"] - x1) <= tick_tol or abs(ts["x1"] - x2) <= tick_tol:
+                        flank_ticks.append(ti)
+
+        # Find nearest unused OCR label to this line segment
+        near_i = min(
+            (
+                i for i, ob in enumerate(ocr_boxes)
+                if i not in used_ocr and (
+                    (x1 - 50 <= ob["cx"] <= x2 + 50 and abs(ob["cy"] - my) <= max(30.0, h * 0.20))
+                    or _dist((x2, y2), (ob["cx"], ob["cy"])) <= max(40.0, w * 0.16)
+                )
+            ),
+            key=lambda i: min(_dist((mx, my), (ocr_boxes[i]["cx"], ocr_boxes[i]["cy"])), _dist((x2, y2), (ocr_boxes[i]["cx"], ocr_boxes[i]["cy"]))),
+            default=-1,
+        )
+        near_txt = ocr_boxes[near_i]["text"] if near_i >= 0 else ""
+
+        if len(flank_ticks) >= 2 or (near_i >= 0 and re.match(r"^[uUvV](_?[A-Za-z0-9]+)?$", near_txt)):
+            used_wire_idx.add(wi)
+            for ti in flank_ticks:
+                used_wire_idx.add(ti)
+            if flank_ticks:
+                txs = [wires[ti]["x1"] for ti in flank_ticks]
+                x1, x2 = min(txs), max(txs)
+            v_lbl = _norm_circuit_label(near_txt) if near_i >= 0 else "u"
+            if near_i >= 0:
+                used_ocr.add(near_i)
+            out_lines.append(f"vbar ({tx(x1)},{ty(y1)}) -> ({tx(x2)},{ty(y2)}) : {v_lbl}")
+            continue
+
+        # Isolated branch current arrow near current OCR OR unconnected short horizontal segment
+        touches_term = any(_dist((x1, y1), tp) <= 20.0 or _dist((x2, y2), tp) <= 20.0 for tp in term_pts)
+        is_curr_ocr = near_i >= 0 and bool(re.match(r"^[iI](_?[A-Za-z0-9]+)?$", near_txt))
+        if is_curr_ocr or (not touches_term and ws["orient"] == "h" and ws["len"] <= w * 0.35 and abs(ws.get("tip_end", 0) - ws.get("tip_start", 0)) >= 1):
+            used_wire_idx.add(wi)
+            if near_i >= 0:
+                used_ocr.add(near_i)
+            i_lbl = _norm_circuit_label(near_txt, is_current=True) if near_i >= 0 else "i"
+            # Orient arrow direction using detected arrowhead ink asymmetry or OCR text side
+            ax1, ay1, ax2, ay2 = x1, y1, x2, y2
+            if ws.get("tip_start", 0) > ws.get("tip_end", 0) + 1.5:
+                ax1, ay1, ax2, ay2 = x2, y2, x1, y1
+            elif near_i >= 0 and ocr_boxes[near_i]["cx"] < x1 - 4:
+                ax1, ay1, ax2, ay2 = x2, y2, x1, y1
+            out_lines.append(f"iarrow ({tx(ax1)},{ty(ay1)}) -> ({tx(ax2)},{ty(ay2)}) : {i_lbl}")
+            continue
+
+        used_wire_idx.add(wi)
+        out_lines.append(f"wire ({tx(x1)},{ty(y1)}) -> ({tx(x2)},{ty(y2)})")
+
+    # 4. Place any remaining OCR labels at their exact spatial locations
+    for i, ob in enumerate(ocr_boxes):
+        if i in used_ocr or len(ob["text"]) > 20:
+            continue
+        out_lines.append(f"label ({tx(ob['cx'])},{ty(ob['cy'])}) : {_norm_circuit_label(ob['text'])}")
+
+    if len(out_lines) <= 1:
+        return "\n".join(
+            [
+                "title: 电子电路原理图（图像识别生成）",
+                "terminal (60,80)",
+                "rbox (65,80) -> (275,80) : R",
+                "terminal (280,80)",
+            ]
+        )
+    return "\n".join(out_lines)
 
 
 def _synthesize_mechanics(ocr_boxes: list[dict[str, Any]], shapes: dict[str, Any]) -> str:
@@ -734,7 +1103,7 @@ def convert_image_to_diagram(
     Analyze a scientific/engineering figure and return synthesized Logos DSL code
     alongside detected OCR boxes and geometric primitives.
     """
-    from PIL import Image
+    from PIL import Image, ImageOps
     import numpy as np
     import tempfile
 
@@ -746,20 +1115,20 @@ def convert_image_to_diagram(
         rgb = im.convert("RGB")
         orig_w, orig_h = rgb.size
         scale = 1.0
-        ocr_input = src_path
-        tmp_up: Path | None = None
-        if min(orig_w, orig_h) < 420:
-            scale = 2.0
-            up = rgb.resize((int(orig_w * scale), int(orig_h * scale)), Image.Resampling.BICUBIC)
-            tf = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
-            tmp_up = Path(tf.name)
-            tf.close()
-            up.save(tmp_up)
-            ocr_input = tmp_up
-        rgb_arr = np.asarray(rgb)
+        pad = 20
+        work_img = rgb
+        if max(orig_w, orig_h) < 420 or min(orig_w, orig_h) < 220:
+            scale = min(4.0, max(2.0, 440.0 / max(1, max(orig_w, orig_h))))
+            work_img = rgb.resize((int(orig_w * scale), int(orig_h * scale)), Image.Resampling.BICUBIC)
+        work_img = ImageOps.expand(work_img, border=pad, fill=(255, 255, 255))
+        tf = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
+        tmp_up = Path(tf.name)
+        tf.close()
+        work_img.save(tmp_up)
+        rgb_arr = np.asarray(work_img)
 
     try:
-        ocr_boxes = _extract_ocr_boxes(ocr_input, scale_back=scale)
+        ocr_boxes = _extract_ocr_boxes(tmp_up, scale_back=1.0)
     finally:
         if tmp_up and tmp_up.exists():
             try:
@@ -768,6 +1137,7 @@ def convert_image_to_diagram(
                 pass
 
     shapes = _detect_primitives(rgb_arr)
+    ocr_boxes = _clean_ocr_and_shapes(ocr_boxes, shapes)
     free_ocr = _match_text_to_shapes(ocr_boxes, shapes)
     engine = _classify_engine(ocr_boxes, shapes, target_engine, hints)
 

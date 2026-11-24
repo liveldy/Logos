@@ -62,7 +62,7 @@ func (t *DiagramTool) ParametersSchema() map[string]any {
 					"plot3d", "vectorfield", "d2",
 					"mermaid", "mathplot", "wavedrom", "vega-lite",
 				},
-				"description": "即时绘图引擎：sfg(控制信号流图), block(控制方框图), mechanics(力学/机电混合图), circuit(RLC/运放电路图), geometry(几何作图/向量), plot3d(3D曲面), vectorfield(电磁/速度向量场), d2(架构/流程图), mermaid(流程图/时序/状态机), mathplot(2D交互函数图像), wavedrom(数字时序), vega-lite(统计图表)",
+				"description": "即时绘图引擎：sfg(控制信号流图), block(控制方框图), mechanics(力学/机电混合图), circuit(自由电路/二端网络/RLC/运放原理图), geometry(几何作图/向量), plot3d(3D曲面), vectorfield(电磁/速度向量场), d2(架构/流程图), mermaid(流程图/时序/状态机), mathplot(2D交互函数图像), wavedrom(数字时序), vega-lite(统计图表)",
 			},
 			"code": map[string]any{
 				"type":        "string",
@@ -214,6 +214,20 @@ func (t *DiagramTool) Execute(ctx context.Context, caller string, raw json.RawMe
 		svg, err = RenderEngineeringSVG(engine, code, p.Theme)
 	case "d2":
 		cleanedD2, ttl, capTxt := stripMetaAndExtractTitleCaption(code, p.Title, p.Caption)
+		// Strip standalone `title: ...` metadata in D2 when `title` is not used as a graph node edge endpoint.
+		if ttl == "" {
+			var d2Lines []string
+			hasTitleEdge := strings.Contains(cleanedD2, "title ->") || strings.Contains(cleanedD2, "-> title") || strings.Contains(cleanedD2, "title.")
+			for _, rawLn := range strings.Split(cleanedD2, "\n") {
+				tr := strings.TrimSpace(rawLn)
+				if !hasTitleEdge && strings.HasPrefix(strings.ToLower(tr), "title:") {
+					ttl = strings.TrimSpace(tr[6:])
+					continue
+				}
+				d2Lines = append(d2Lines, rawLn)
+			}
+			cleanedD2 = strings.Join(d2Lines, "\n")
+		}
 		svg, err = t.renderD2(ctx, cleanedD2, p.Theme)
 		if err == nil && (ttl != "" || capTxt != "") {
 			svg = wrapSVGWithTitleCaption(svg, ttl, capTxt, p.Theme)
@@ -305,5 +319,17 @@ func (t *DiagramTool) renderD2(ctx context.Context, code, theme string) (string,
 	if err != nil {
 		return "", fmt.Errorf("D2 SVG 渲染错误: %w", err)
 	}
-	return string(svgBytes), nil
+	out := strings.TrimSpace(string(svgBytes))
+	out = regexp.MustCompile(`^<\?xml[^>]*\?>\s*`).ReplaceAllString(out, "")
+	// D2 v0.7 outer wrapper <svg> only emits viewBox without width/height attributes,
+	// which causes flex containers to collapse to 0x0 in HTML5 DOM. Inject explicit dimensions.
+	if idx := strings.Index(out, ">"); idx > 0 {
+		openTag := out[:idx]
+		if !strings.Contains(openTag, " width=") {
+			if m := reSVGViewBox.FindStringSubmatch(openTag); len(m) == 5 {
+				out = openTag + fmt.Sprintf(` width="%s" height="%s"`, m[3], m[4]) + out[idx:]
+			}
+		}
+	}
+	return out, nil
 }
