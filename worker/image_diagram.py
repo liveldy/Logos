@@ -205,16 +205,17 @@ def _detect_primitives(rgb_arr) -> dict[str, Any]:
     vert_axes = 0
 
     def _tip_ink(tx: float, ty: float, ux: float, uy: float) -> float:
-        # Measure perpendicular stroke mass slightly back from endpoint (arrowhead flare)
-        cx, cy = tx - ux * 6.0, ty - uy * 6.0
+        # Measure perpendicular stroke flare slightly back from endpoint (excluding shaft radius |d|<=2)
         px, py = -uy, ux
         hits = 0
-        for d in range(-7, 8):
-            if d in (-1, 0, 1):
-                continue
-            sx, sy = int(round(cx + px * d)), int(round(cy + py * d))
-            if 0 <= sx < w and 0 <= sy < h and fg[sy, sx] > 0:
-                hits += 1
+        for back in (6.0, 9.0, 12.0):
+            cx, cy = tx - ux * back, ty - uy * back
+            for d in range(-8, 9):
+                if abs(d) <= 2:
+                    continue
+                sx, sy = int(round(cx + px * d)), int(round(cy + py * d))
+                if 0 <= sx < w and 0 <= sy < h and fg[sy, sx] > 0:
+                    hits += 1
         return float(hits)
 
     if raw_lines is not None:
@@ -298,6 +299,15 @@ def _clean_ocr_and_shapes(ocr_boxes: list[dict[str, Any]], shapes: dict[str, Any
     return cleaned_ocr
 
 
+def _point_to_seg_dist(px: float, py: float, x1: float, y1: float, x2: float, y2: float) -> float:
+    dx, dy = x2 - x1, y2 - y1
+    len2 = dx * dx + dy * dy
+    if len2 <= 1e-6:
+        return math.hypot(px - x1, py - y1)
+    t = max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / len2))
+    return math.hypot(px - (x1 + t * dx), py - (y1 + t * dy))
+
+
 def _match_text_to_shapes(ocr_boxes: list[dict[str, Any]], shapes: dict[str, Any]):
     rects = shapes["rects"]
     circles = shapes["circles"]
@@ -375,7 +385,7 @@ def _classify_engine(ocr_boxes: list[dict[str, Any]], shapes: dict[str, Any], ta
     math_tokens = bool(re.search(r"(y\s*=|f\(x\)\s*=|sin|cos|tan|exp|log)", low))
 
     inline_resistors = [r for r in rects if r.get("has_axis_wires")]
-    hollow_terminals = [c for c in small_circles if c.get("inner_ratio", 0.0) < 0.58]
+    hollow_terminals = [c for c in small_circles if c.get("inner_ratio", 0.0) < 0.65]
 
     if (axes["horizontal"] and axes["vertical"] and num_ticks >= 3) or (math_tokens and num_ticks >= 3):
         return "mathplot"
@@ -740,7 +750,19 @@ def _synthesize_circuit(ocr_boxes: list[dict[str, Any]], shapes: dict[str, Any])
     term_pts: list[tuple[float, float]] = []
     for c in circles:
         cx, cy, rad = c["cx"], c["cy"], c["r"]
-        if rad <= max(20.0, min(w, h) * 0.095) and c.get("inner_ratio", 0.0) < 0.58:
+        # Drop floating tiny circles (such as letter loops in 'R'/'P'/'O') disconnected from all wires/rects
+        if raw_wires or rects:
+            min_wire_d = min(
+                (_point_to_seg_dist(cx, cy, l["x1"], l["y1"], l["x2"], l["y2"]) for l in raw_wires),
+                default=9999.0,
+            )
+            min_rect_d = min(
+                (max(0.0, r["x"] - cx, cx - (r["x"] + r["w"]), r["y"] - cy, cy - (r["y"] + r["h"])) for r in rects),
+                default=9999.0,
+            )
+            if rad <= 16.0 and min(min_wire_d, min_rect_d) > max(20.0, rad * 1.9):
+                continue
+        if rad <= max(20.0, min(w, h) * 0.095) and c.get("inner_ratio", 0.0) < 0.65:
             lbl = ""
             # Only bind short port labels sitting adjacent to terminal (e.g. '1', "1'", 'a', 'b', '+', '-')
             best_i = min(
@@ -882,9 +904,13 @@ def _synthesize_circuit(ocr_boxes: list[dict[str, Any]], shapes: dict[str, Any])
             continue
 
         # Isolated branch current arrow near current OCR OR unconnected short horizontal segment
-        touches_term = any(_dist((x1, y1), tp) <= 20.0 or _dist((x2, y2), tp) <= 20.0 for tp in term_pts)
+        touches_term = any(_dist((x1, y1), tp) <= 22.0 or _dist((x2, y2), tp) <= 22.0 for tp in term_pts)
+        touches_rect = any(
+            r["x"] - 22.0 <= x <= r["x"] + r["w"] + 22.0 and r["y"] - 22.0 <= y <= r["y"] + r["h"] + 22.0
+            for r in rects for (x, y) in ((x1, y1), (x2, y2))
+        )
         is_curr_ocr = near_i >= 0 and bool(re.match(r"^[iI](_?[A-Za-z0-9]+)?$", near_txt))
-        if is_curr_ocr or (not touches_term and ws["orient"] == "h" and ws["len"] <= w * 0.35 and abs(ws.get("tip_end", 0) - ws.get("tip_start", 0)) >= 1):
+        if is_curr_ocr or (not touches_term and not touches_rect and ws["orient"] == "h" and ws["len"] <= w * 0.35):
             used_wire_idx.add(wi)
             if near_i >= 0:
                 used_ocr.add(near_i)
