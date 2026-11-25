@@ -33,6 +33,13 @@ type Session struct {
 	UpdatedAt        string `json:"updated_at"`
 }
 
+type ChatSegment struct {
+	Type    string          `json:"type"`              // thinking | tool | text
+	Content string          `json:"content,omitempty"` // thinking or text content
+	Tool    *ToolCallRecord `json:"tool,omitempty"`    // tool call snapshot
+	Done    bool            `json:"done,omitempty"`    // true when segment finished
+}
+
 type Message struct {
 	ID         string           `json:"id"`
 	SessionID  string           `json:"session_id"`
@@ -40,6 +47,7 @@ type Message struct {
 	Content    string           `json:"content"`
 	Reasoning  string           `json:"reasoning,omitempty"`
 	ToolCalls  []ToolCallRecord `json:"tool_calls,omitempty"`
+	Segments   []ChatSegment    `json:"segments,omitempty"`
 	ToolCallID string           `json:"tool_call_id,omitempty"`
 	Metadata   map[string]any   `json:"metadata,omitempty"`
 	CreatedAt  string           `json:"created_at"`
@@ -309,6 +317,14 @@ func (a *Assistant) GetMessages(sessionID string) ([]Message, error) {
 		}
 		_ = json.Unmarshal([]byte(tcRaw), &m.ToolCalls)
 		_ = json.Unmarshal([]byte(metaRaw), &m.Metadata)
+		if rawSegs, ok := m.Metadata["segments"]; ok && rawSegs != nil {
+			if segBytes, mErr := json.Marshal(rawSegs); mErr == nil {
+				var segs []ChatSegment
+				if json.Unmarshal(segBytes, &segs) == nil && len(segs) > 0 {
+					m.Segments = segs
+				}
+			}
+		}
 		list = append(list, m)
 	}
 	if list == nil {
@@ -501,9 +517,10 @@ func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(S
 		return nil
 	}
 
-	// Build LLM conversation history
+	// Build LLM conversation history (use native multimodal vision when configured model supports it)
+	hasVision := tools.ModelSupportsVision(snap.LLMModel)
 	history, _ := a.GetMessages(sess.ID)
-	oaiMsgs := a.buildOpenAIMessages(ownerID, history, req.DocRefs, req.LocalDocRefs, req.Attachments)
+	oaiMsgs, usedNativeVision := a.buildOpenAIMessages(ownerID, history, req.DocRefs, req.LocalDocRefs, req.Attachments, hasVision)
 	toolsDef := a.allAssistantTools()
 	tracker := newTurnTracker()
 
@@ -519,14 +536,90 @@ func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(S
 	var allToolCalls []ToolCallRecord
 	var fullText strings.Builder
 	var fullReasoning strings.Builder
+	var segments []ChatSegment
 	var loopErr error
+
+	closeActiveThinking := func() {
+		if n := len(segments); n > 0 && segments[n-1].Type == "thinking" {
+			segments[n-1].Done = true
+		}
+	}
+	segEmit := func(evt StreamEvent) {
+		switch evt.Type {
+		case "reasoning":
+			chunk := ""
+			if s, ok := evt.Data.(string); ok {
+				chunk = s
+			}
+			if chunk != "" {
+				if n := len(segments); n > 0 && segments[n-1].Type == "thinking" && !segments[n-1].Done {
+					segments[n-1].Content += chunk
+				} else {
+					segments = append(segments, ChatSegment{Type: "thinking", Content: chunk})
+				}
+			}
+		case "delta":
+			chunk := ""
+			if s, ok := evt.Data.(string); ok {
+				chunk = s
+			}
+			if chunk != "" {
+				closeActiveThinking()
+				if n := len(segments); n > 0 && segments[n-1].Type == "text" {
+					segments[n-1].Content += chunk
+				} else {
+					segments = append(segments, ChatSegment{Type: "text", Content: chunk, Done: true})
+				}
+			}
+		case "tool_start":
+			closeActiveThinking()
+			if tc, ok := evt.Data.(*ToolCallRecord); ok && tc != nil {
+				cp := *tc
+				segments = append(segments, ChatSegment{Type: "tool", Tool: &cp})
+			} else if tc, ok := evt.Data.(ToolCallRecord); ok {
+				cp := tc
+				segments = append(segments, ChatSegment{Type: "tool", Tool: &cp})
+			}
+		case "tool_result":
+			var tc *ToolCallRecord
+			if ptr, ok := evt.Data.(*ToolCallRecord); ok && ptr != nil {
+				cp := *ptr
+				tc = &cp
+			} else if val, ok := evt.Data.(ToolCallRecord); ok {
+				cp := val
+				tc = &cp
+			}
+			if tc != nil {
+				updated := false
+				for i := len(segments) - 1; i >= 0; i-- {
+					if segments[i].Type == "tool" && segments[i].Tool != nil && segments[i].Tool.ID == tc.ID {
+						segments[i].Tool = tc
+						segments[i].Done = true
+						updated = true
+						break
+					}
+				}
+				if !updated {
+					segments = append(segments, ChatSegment{Type: "tool", Tool: tc, Done: true})
+				}
+			}
+		}
+		emit(evt)
+	}
 
 	for round := 0; round < 8; round++ {
 		if ctx.Err() != nil {
 			loopErr = ctx.Err()
 			break
 		}
-		deltaText, deltaReason, roundCalls, err := a.streamOneTurn(loopCtx, &snap, oaiMsgs, toolsDef, emit)
+		deltaText, deltaReason, roundCalls, err := a.streamOneTurn(loopCtx, &snap, oaiMsgs, toolsDef, segEmit)
+		if err != nil && usedNativeVision && round == 0 && deltaText == "" && deltaReason == "" && len(roundCalls) == 0 && strings.Contains(err.Error(), "LLM API HTTP 400") {
+			// Upstream endpoint/model rejected native image_url; fall back to text + diagram/doc tools seamlessly.
+			usedNativeVision = false
+			oaiMsgs, _ = a.buildOpenAIMessages(ownerID, history, req.DocRefs, req.LocalDocRefs, req.Attachments, false)
+			deltaText, deltaReason, roundCalls, err = a.streamOneTurn(loopCtx, &snap, oaiMsgs, toolsDef, segEmit)
+		}
+		closeActiveThinking()
 		if deltaReason != "" {
 			fullReasoning.WriteString(deltaReason)
 		}
@@ -570,8 +663,8 @@ func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(S
 				break
 			}
 			tc := &roundCalls[idx]
-			emit(StreamEvent{Type: "tool_start", Data: tc})
-			toolOutStr, res, extra, execErr := a.executeAssistantTool(loopCtx, ownerID, sess, tc.Name, tc.Args, emit, tracker)
+			segEmit(StreamEvent{Type: "tool_start", Data: tc})
+			toolOutStr, res, extra, execErr := a.executeAssistantTool(loopCtx, ownerID, sess, tc.Name, tc.Args, segEmit, tracker)
 			if execErr != nil {
 				tc.Error = execErr.Error()
 				toolOutStr = fmt.Sprintf(`{"ok":false,"error":%q}`, execErr.Error())
@@ -579,7 +672,7 @@ func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(S
 				tc.Result = res
 				tc.Extra = extra
 			}
-			emit(StreamEvent{Type: "tool_result", Data: tc})
+			segEmit(StreamEvent{Type: "tool_result", Data: tc})
 			allToolCalls = append(allToolCalls, *tc)
 
 			oaiMsgs = append(oaiMsgs, map[string]any{
@@ -610,6 +703,12 @@ func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(S
 			errMsg += fmt.Sprintf("，已将本轮编辑中的 %d 项文档变更回退至编辑前状态", rolledBack)
 		}
 		errNote := fmt.Sprintf("\n\n> ⚠️ %s", errMsg)
+		closeActiveThinking()
+		if n := len(segments); n > 0 && segments[n-1].Type == "text" {
+			segments[n-1].Content += errNote
+		} else {
+			segments = append(segments, ChatSegment{Type: "text", Content: strings.TrimSpace(errNote), Done: true})
+		}
 		if fullText.Len() == 0 {
 			fullText.WriteString(strings.TrimSpace(errNote))
 		} else {
@@ -617,12 +716,21 @@ func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(S
 		}
 	}
 
+	for i := range segments {
+		segments[i].Done = true
+	}
+	var msgMeta map[string]any
+	if len(segments) > 0 {
+		msgMeta = map[string]any{"segments": segments}
+	}
 	asstMsg := &Message{
 		SessionID: sess.ID,
 		Role:      "assistant",
 		Content:   fullText.String(),
 		Reasoning: fullReasoning.String(),
 		ToolCalls: allToolCalls,
+		Segments:  segments,
+		Metadata:  msgMeta,
 	}
 	if err := a.saveMessage(asstMsg); err != nil {
 		return err
@@ -720,23 +828,63 @@ func (a *Assistant) trySlashCommand(ctx context.Context, sess *Session, req Chat
 	return false, nil
 }
 
-func (a *Assistant) buildOpenAIMessages(ownerID string, history []Message, docRefs []string, localDocRefs []LocalDocRef, attachments []string) []map[string]any {
-	sysPrompt := `你是「Logos」AI 助手，核心特色是「知识库（书籍 + 分组 + Markdown + LaTeX）— 助手（AI）— 统一工具引擎」三位一体协同。
+func isImageAttachmentPath(p string) bool {
+	switch strings.ToLower(filepath.Ext(strings.TrimSpace(p))) {
+	case ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp":
+		return true
+	default:
+		return false
+	}
+}
+
+func (a *Assistant) resolveAttachmentPath(ownerID, raw string) string {
+	clean := strings.TrimSpace(raw)
+	if clean == "" {
+		return ""
+	}
+	vaultDir, uploadsDir, artifactsDir := a.cfg.UserDirs(ownerID)
+	if filepath.IsAbs(clean) {
+		absClean := filepath.Clean(clean)
+		for _, root := range []string{uploadsDir, vaultDir, artifactsDir} {
+			rootClean := filepath.Clean(root)
+			if absClean == rootClean || strings.HasPrefix(strings.ToLower(absClean), strings.ToLower(rootClean+string(filepath.Separator))) {
+				if _, err := os.Stat(absClean); err == nil {
+					return absClean
+				}
+			}
+		}
+	}
+	cand := filepath.Join(uploadsDir, filepath.Base(clean))
+	if _, err := os.Stat(cand); err == nil {
+		return cand
+	}
+	return ""
+}
+
+func (a *Assistant) buildOpenAIMessages(ownerID string, history []Message, docRefs []string, localDocRefs []LocalDocRef, attachments []string, hasVision bool) ([]map[string]any, bool) {
+	visionDirective := `1. 【重要：你当前使用的文本模型没有直接识图/视觉能力】当你看到用户随附了图片（.png/.jpg/.webp/.bmp）、PDF 或 Word（.doc/.docx）文件路径时，你看不到图片像素：
+   - 若图片是信号流图、控制方框图、电路图、力学图、化学实验装置、几何作图、函数图、时序图、统计图或流程图且需要转为可编辑绘图编码/重绘矢量图，请优先调用 image_to_diagram(file_path=..., target_engine="auto", hints=...)；该工具会调用多模态模型或本地 OpenCV + RapidOCR 提取结构，必要时再结合返回源码调用 diagram_render 精修；
+   - 若需要提取完整文档/公式/表格为 Markdown+LaTeX，或解析 PDF/DOCX，请调用 doc_convert(file_path=..., mode="auto")（纯公式图用 mode="formula"，PDF 指定页码用 page_range="1-5"）。`
+	if hasVision {
+		visionDirective = `1. 【原生视觉模态优先】你当前配置的模型具备原生多模态识图能力：当用户随附图片时，图片已直接附在消息中，你能直接看到图片像素与文字公式：
+   - 对用户上传的图片（题图、电路图、结构图、截图、手写笔记等），请**优先直接运用你自己的视觉理解**进行阅读分析、解答或直接写出 Logos 绘图语法并调用 diagram_render 渲染，**不要**先重复调用 image_to_diagram 或 doc_convert 对图片再识别一遍；
+   - 仅当（a）附件是 PDF/Word（.doc/.docx）等非图片文档，（b）用户明确要求使用图像转换工作台/OCR 工具，或（c）大图细节密集、自身视觉看图仍不确定需要补充 OCR/结构化转换时，才调用 image_to_diagram 或 doc_convert。`
+	}
+
+	sysPrompt := fmt.Sprintf(`你是「Logos」AI 助手，核心特色是「知识库（书籍 + 分组 + Markdown + LaTeX）— 助手（AI）— 统一工具引擎」三位一体协同。
 
 遵守以下核心规范：
-1. 【重要：你本身没有直接识图/视觉能力】当你看到用户随附了图片（.png/.jpg/.webp/.bmp）、PDF 或 Word（.doc/.docx）文件路径时，你看不到图片像素：
-   - 若图片是信号流图、控制方框图、电路图、力学图、化学实验装置、几何作图、函数图、时序图、统计图或流程图且需要转为可编辑绘图编码/重绘矢量图，请优先调用 image_to_diagram(file_path=..., target_engine="auto", hints=...)；该工具会直接把图片发送给具备视觉能力的 AI 模型按 Logos 引擎语法输出结果（若当前模型不支持视觉模态则自动回退本地 OpenCV + RapidOCR 重建），必要时再结合返回源码调用 diagram_render 精修；
-   - 若需要提取完整文档/公式/表格为 Markdown+LaTeX，或解析 PDF/DOCX，请调用 doc_convert(file_path=..., mode="auto")（纯公式图用 mode="formula"，PDF 指定页码用 page_range="1-5"）。
+%s
 2. 知识库支持「书籍（Book，包含书名、封面、作者、简介元信息）」、「书籍内分组（group_name）」和文档章节（Markdown + LaTeX，行内公式 $...$，块级公式 $$...$$）。当需要创建、修改或删除文档或书籍时，必须调用 kb_propose_create / kb_propose_update / kb_propose_delete / kb_propose_book_create / kb_propose_book_update / kb_propose_book_delete 提交提案。系统默认会征求用户许可，若提案处于 pending_user_approval 状态，请明确告诉用户「已提交变更提案，请在页面确认允许后生效」，绝不要假装已经直接写入。
 3. 你和用户共享同一套内置工具（结果完全一致，用户可在工具台复现）：
    - doc_convert: 文档转换器（图/PDF/DOC/DOCX -> MD+LaTeX，支持 page_range 指定页面区间并自动联动绘图工具转换文档内嵌图像，以及 mode="export_pdf" 导出排版 PDF）
    - meta_search: 聚合 SearXNG/Bing/百度/搜狗/Wikipedia/GitHub/OpenAlex/arXiv 搜索
    - diagram_render: 即时科学绘图引擎（支持顶部 title: 与底部 caption: 标题标注，无需外部编译零延迟渲染 SVG，也支持传 image_path 转图）：
-     * d2(方框图) / mermaid(流程图，含括号节点务必加双引号如 A["输入 x(t)"]) / mathplot(2D函数) / plot3d(3D函数) / geometry(欧氏几何) / vega-lite(统计图表) / mechanics(电学-力学混合图，兼支持电路 terminal/rbox/resistor/inductor/capacitor/diode/switch/iarrow/vbar/polarity/current/voltage/dep_source/meter/network/opamp/earth/polyline 与力学 spring/damper/mass/ground，节点颜色为纯黑) / vectorfield(电磁向量场) / wavedrom(数字逻辑时序) / chemistry(化学实验装置图：支持 beaker/flask/round_flask/grad_cyl/test_tube/burette/funnel/gas_jar/water_bath/petri/crucible/condenser/burner/tripod/stand/clamp/thermometer/balance/tube/valve/gas_arrow/bubble/drop/chem_eq) / block(控制学方框图) / sfg(信号流图)
+     * d2(方框图) / mermaid(流程图，含括号节点务必加双引号如 A["输入 x(t)"]) / mathplot(2D函数) / plot3d(3D函数) / geometry(欧氏几何) / vega-lite(统计图表) / mechanics(电学-力学混合图，兼支持电路 terminal/rbox/resistor/inductor/capacitor/diode/switch/iarrow/vbar/polarity/current/voltage/dep_source/meter/network/opamp(56x60国标矩形)/earth/polyline 与力学 spring/damper/mass/ground，节点颜色为纯黑) / vectorfield(电磁向量场) / wavedrom(数字逻辑时序) / chemistry(化学实验装置图：支持 beaker/flask/round_flask/grad_cyl/test_tube/burette/funnel/gas_jar/water_bath/petri/crucible/condenser/burner/tripod/stand/clamp/thermometer/balance/tube/valve/gas_arrow/bubble/drop/chem_eq) / block(控制学方框图) / sfg(信号流图)
    - control_diagram_transform: 控制学方框图 (block) 与信号流图 (sfg) 双向转换及等价化简 / 梅森增益公式求解工具（mode: block_to_sfg / sfg_to_block / simplify_block / simplify_sfg），可输出转换后源码、渲染 SVG 与等效闭环传递函数推导
-   - image_to_diagram: 科学图像转绘图源码工具（优先通过多模态 AI 直接识图并按 Logos 绘图引擎语法输出结果，必要时自动回退本地 OpenCV + RapidOCR 提取）
-   - quiz_engine: Markdown 测验工具（支持解析与批改 [单选] / [多选] / [填空] / [论述] 题，对照解析 AI 评分并给出综合评价）。出题时可按标准 ` + "`## 1. [单选] 题干\\n- A. ...\\n> 答案: A\\n> 解析: ...`" + ` Markdown 格式生成并保存到知识库。
-4. 回答精准、结构清晰，优先引用工具实测结果与公式推导步骤。`
+   - image_to_diagram: 科学图像转绘图源码工具（辅助不具备视觉模态的模型，或调用多模态/OpenCV+RapidOCR 将图片转为 Logos 引擎语法）
+   - quiz_engine: Markdown 测验工具（支持解析与批改 [单选] / [多选] / [填空] / [论述] 题，对照解析 AI 评分并给出综合评价）。出题时可按标准 %s Markdown 格式生成并保存到知识库。
+4. 回答精准、结构清晰，优先引用工具实测结果与公式推导步骤。`, visionDirective, "`## 1. [单选] 题干\\n- A. ...\\n> 答案: A\\n> 解析: ...`")
 
 	msgs := []map[string]any{
 		{"role": "system", "content": sysPrompt},
@@ -752,12 +900,14 @@ func (a *Assistant) buildOpenAIMessages(ownerID string, history []Message, docRe
 		}
 	}
 
+	usedNativeVision := false
 	for i, m := range history {
 		if m.Role == "user" || m.Role == "assistant" {
 			content := m.Content
 			if m.Role == "assistant" && strings.TrimSpace(content) == "" {
 				continue
 			}
+			var imgParts []map[string]any
 			if i == len(history)-1 && m.Role == "user" {
 				var ctxExtra strings.Builder
 				for _, ref := range docRefs {
@@ -768,19 +918,52 @@ func (a *Assistant) buildOpenAIMessages(ownerID string, history []Message, docRe
 					}
 				}
 				if len(attachments) > 0 {
-					ctxExtra.WriteString("\n\n[用户随附上传文件 — 你没有原生识图能力，请调用 doc_convert(file_path=...) 解析这些文件后回答]: " + strings.Join(attachments, ", "))
+					var nonVisionFiles []string
+					var visionPaths []string
+					for _, rawAtt := range attachments {
+						if hasVision && isImageAttachmentPath(rawAtt) {
+							if resolved := a.resolveAttachmentPath(ownerID, rawAtt); resolved != "" {
+								if dataURI, err := tools.EncodeImageAsDataURI(resolved); err == nil && dataURI != "" {
+									imgParts = append(imgParts, map[string]any{
+										"type":      "image_url",
+										"image_url": map[string]string{"url": dataURI, "detail": "high"},
+									})
+									visionPaths = append(visionPaths, rawAtt)
+									continue
+								}
+							}
+						}
+						nonVisionFiles = append(nonVisionFiles, rawAtt)
+					}
+					if len(visionPaths) > 0 {
+						ctxExtra.WriteString(fmt.Sprintf("\n\n[已随附 %d 张图像供你直接用原生视觉读取，优先直接识图分析；对应文件路径: %s]", len(visionPaths), strings.Join(visionPaths, ", ")))
+					}
+					if len(nonVisionFiles) > 0 {
+						ctxExtra.WriteString("\n\n[用户随附上传文件 — 请按需调用 image_to_diagram 或 doc_convert 解析后回答]: " + strings.Join(nonVisionFiles, ", "))
+					}
 				}
 				if ctxExtra.Len() > 0 {
 					content += ctxExtra.String()
 				}
 			}
-			msgs = append(msgs, map[string]any{
-				"role":    m.Role,
-				"content": content,
-			})
+			if len(imgParts) > 0 {
+				usedNativeVision = true
+				parts := make([]map[string]any, 0, 1+len(imgParts))
+				parts = append(parts, map[string]any{"type": "text", "text": content})
+				parts = append(parts, imgParts...)
+				msgs = append(msgs, map[string]any{
+					"role":    m.Role,
+					"content": parts,
+				})
+			} else {
+				msgs = append(msgs, map[string]any{
+					"role":    m.Role,
+					"content": content,
+				})
+			}
 		}
 	}
-	return msgs
+	return msgs, usedNativeVision
 }
 
 func (a *Assistant) allAssistantTools() []map[string]any {

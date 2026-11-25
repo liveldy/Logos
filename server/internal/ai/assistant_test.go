@@ -1,0 +1,205 @@
+package ai
+
+import (
+	"context"
+	"encoding/base64"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"logos-server/internal/config"
+	"logos-server/internal/db"
+	"logos-server/internal/kb"
+	"logos-server/internal/tools"
+)
+
+func TestVisionFirstAndHTTP400Fallback(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("LOGOS_DATA_DIR", tmpDir)
+
+	cfg, err := config.Load(tmpDir)
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	store, err := db.Open(tmpDir)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer store.Close()
+
+	kbMgr, err := kb.NewManager(store, cfg, nil)
+	if err != nil {
+		t.Fatalf("kb.NewManager: %v", err)
+	}
+	reg := tools.NewRegistry(store)
+	asst := NewAssistant(cfg, store, kbMgr, reg)
+
+	_, uploadsDir, _ := cfg.UserDirs("")
+	pngBytes, _ := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO7+8k8AAAAASUVORK5CYII=")
+	imgPath := filepath.Join(uploadsDir, "test_circuit.png")
+	if err := os.WriteFile(imgPath, pngBytes, 0o644); err != nil {
+		t.Fatalf("write test image: %v", err)
+	}
+
+	history := []Message{{Role: "user", Content: "请分析附图电路"}}
+
+	// Vision-capable model -> includes native image_url + vision-first system directive
+	msgsVision, usedVision := asst.buildOpenAIMessages("", history, nil, nil, []string{imgPath}, true)
+	if !usedVision {
+		t.Fatalf("expected usedNativeVision=true for vision-capable model with PNG attachment")
+	}
+	sysContent, _ := msgsVision[0]["content"].(string)
+	if !strings.Contains(sysContent, "原生视觉模态优先") {
+		t.Fatalf("expected vision-first system instruction, got: %s", sysContent)
+	}
+	userParts, ok := msgsVision[1]["content"].([]map[string]any)
+	if !ok || len(userParts) < 2 || userParts[1]["type"] != "image_url" {
+		t.Fatalf("expected multimodal user content array with image_url, got: %#v", msgsVision[1]["content"])
+	}
+
+	// Text-only model -> no image_url, tells assistant to call diagram/doc tools
+	msgsText, usedVisionText := asst.buildOpenAIMessages("", history, nil, nil, []string{imgPath}, false)
+	if usedVisionText {
+		t.Fatalf("expected usedNativeVision=false for non-vision model")
+	}
+	if _, isStr := msgsText[1]["content"].(string); !isStr {
+		t.Fatalf("expected plain text content for non-vision model")
+	}
+
+	// End-to-end HTTP 400 fallback when upstream rejects image_url despite vision model name
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := calls.Add(1)
+		if n == 1 {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"image_url unsupported on this route"}}`))
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher, _ := w.(http.Flusher)
+		_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"回退成功\"}}]}\n\n")
+		_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+		if flusher != nil {
+			flusher.Flush()
+		}
+	}))
+	defer srv.Close()
+
+	var finalContent string
+	err = asst.ChatStream(context.Background(), ChatRequest{
+		Message:     "识别这张图片",
+		Attachments: []string{imgPath},
+		LLM: &LLMOverride{
+			BaseURL: srv.URL,
+			APIKey:  "sk-test-key",
+			Model:   "gpt-4o",
+		},
+	}, func(evt StreamEvent) {
+		if evt.Type == "delta" {
+			if s, ok := evt.Data.(string); ok {
+				finalContent += s
+			}
+		}
+	})
+	if err != nil {
+		t.Fatalf("ChatStream expected graceful fallback on HTTP 400, got error: %v", err)
+	}
+	if calls.Load() != 2 || finalContent != "回退成功" {
+		t.Fatalf("expected 2 requests (vision 400 -> text fallback) and '回退成功', calls=%d content=%q", calls.Load(), finalContent)
+	}
+}
+
+func TestChatStreamInterleavedSegmentsPersistence(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("LOGOS_DATA_DIR", tmpDir)
+
+	cfg, err := config.Load(tmpDir)
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	store, err := db.Open(tmpDir)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer store.Close()
+
+	kbMgr, err := kb.NewManager(store, cfg, nil)
+	if err != nil {
+		t.Fatalf("kb.NewManager: %v", err)
+	}
+	reg := tools.NewRegistry(store)
+	asst := NewAssistant(cfg, store, kbMgr, reg)
+
+	var round atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := round.Add(1)
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher, _ := w.(http.Flusher)
+		if n == 1 {
+			// Round 1: reasoning + tool_call (kb_list)
+			_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"第一段思考\"}}]}\n\n")
+			_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"function\":{\"name\":\"kb_list\",\"arguments\":\"{}\"}}]}}]}\n\n")
+		} else {
+			// Round 2: second reasoning segment + final answer
+			_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"第二段思考\"}}]}\n\n")
+			_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"最终结论\"}}]}\n\n")
+		}
+		_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+		if flusher != nil {
+			flusher.Flush()
+		}
+	}))
+	defer srv.Close()
+
+	var sessID string
+	var doneMsg *Message
+	err = asst.ChatStream(context.Background(), ChatRequest{
+		Message: "列出知识库并总结",
+		LLM: &LLMOverride{
+			BaseURL: srv.URL,
+			APIKey:  "sk-test-key",
+			Model:   "deepseek-reasoner",
+		},
+	}, func(evt StreamEvent) {
+		switch evt.Type {
+		case "session":
+			if s, ok := evt.Data.(*Session); ok {
+				sessID = s.ID
+			}
+		case "done":
+			if m, ok := evt.Data.(*Message); ok {
+				doneMsg = m
+			}
+		}
+	})
+	if err != nil {
+		t.Fatalf("ChatStream failed: %v", err)
+	}
+	if doneMsg == nil || len(doneMsg.Segments) != 4 {
+		t.Fatalf("expected 4 interleaved segments [thinking, tool, thinking, text], got: %#v", doneMsg)
+	}
+	wantTypes := []string{"thinking", "tool", "thinking", "text"}
+	for i, wt := range wantTypes {
+		if doneMsg.Segments[i].Type != wt || !doneMsg.Segments[i].Done {
+			t.Fatalf("segment %d expected type=%s done=true, got %#v", i, wt, doneMsg.Segments[i])
+		}
+	}
+	if doneMsg.Segments[0].Content != "第一段思考" || doneMsg.Segments[2].Content != "第二段思考" || doneMsg.Segments[3].Content != "最终结论" {
+		t.Fatalf("unexpected segment contents: %#v", doneMsg.Segments)
+	}
+
+	// Verify segments hydrate from SQLite metadata_json across reload
+	loaded, err := asst.GetMessages(sessID)
+	if err != nil || len(loaded) < 2 {
+		t.Fatalf("GetMessages failed: len=%d err=%v", len(loaded), err)
+	}
+	reloadedAsst := loaded[len(loaded)-1]
+	if len(reloadedAsst.Segments) != 4 || reloadedAsst.Segments[2].Content != "第二段思考" {
+		t.Fatalf("expected persisted segments after reload, got: %#v", reloadedAsst.Segments)
+	}
+}

@@ -1187,10 +1187,12 @@ export function drawMechanicsCircuitItem(
     chunks.push(`<circle cx="${x1}" cy="${y1}" r="15" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="1.8"/>`);
     chunks.push(`<text x="${x1}" y="${y1 + 5}" text-anchor="middle" fill="${pal.ink}" font-size="14" font-weight="bold">${formatMathSVG(label || 'V')}</text>`);
   } else if (cmd === 'opamp') {
-    ex(x1 - 35, y1 - 30); ex(x1 + 35, y1 + 30);
-    chunks.push(`<polygon points="${x1 - 28},${y1 - 28} ${x1 - 28},${y1 + 28} ${x1 + 28},${y1}" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="2"/>`);
-    chunks.push(`<text x="${x1 - 22}" y="${y1 - 9}" fill="${pal.ink}" font-size="13" font-weight="bold">−</text><text x="${x1 - 22}" y="${y1 + 16}" fill="${pal.ink}" font-size="13" font-weight="bold">+</text>`);
-    if (label) chunks.push(`<text x="${x1 - 4}" y="${y1 + 4}" text-anchor="middle" fill="${pal.ink}" font-size="13">${formatMathSVG(label)}</text>`);
+    ex(x1 - 35, y1 - 32); ex(x1 + 35, y1 + 32);
+    chunks.push(`<rect x="${x1 - 28}" y="${y1 - 30}" width="56" height="60" fill="${pal.boxBg}" stroke="${pal.ink}" stroke-width="2"/>`);
+    chunks.push(`<text x="${x1 - 22}" y="${y1 - 8.5}" fill="${pal.ink}" font-size="14" font-weight="bold">−</text><text x="${x1 - 22}" y="${y1 + 19.5}" fill="${pal.ink}" font-size="14" font-weight="bold">+</text>`);
+    chunks.push(`<polygon points="${x1 - 5},${y1 - 22} ${x1 - 5},${y1 - 10} ${x1 + 6},${y1 - 16}" fill="none" stroke="${pal.ink}" stroke-width="1.5" stroke-linejoin="round"/>`);
+    chunks.push(`<text x="${x1 + 10}" y="${y1 - 11.5}" fill="${pal.ink}" font-size="14">∞</text>`);
+    if (label) chunks.push(`<text x="${x1 + 2}" y="${y1 + 17}" text-anchor="middle" fill="${pal.ink}" font-size="12">${formatMathSVG(label)}</text>`);
   } else if (cmd === 'earth') {
     ex(x1 - 16, y1); ex(x1 + 16, y1 + 18);
     chunks.push(`<line x1="${x1}" y1="${y1}" x2="${x1}" y2="${y1 + 8}" stroke="${pal.ink}" stroke-width="1.8"/><line x1="${x1 - 13}" y1="${y1 + 8}" x2="${x1 + 13}" y2="${y1 + 8}" stroke="${pal.ink}" stroke-width="2"/><line x1="${x1 - 8}" y1="${y1 + 13}" x2="${x1 + 8}" y2="${y1 + 13}" stroke="${pal.ink}" stroke-width="1.8"/><line x1="${x1 - 3.5}" y1="${y1 + 18}" x2="${x1 + 3.5}" y2="${y1 + 18}" stroke="${pal.ink}" stroke-width="1.6"/>`);

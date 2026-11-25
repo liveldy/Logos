@@ -258,6 +258,7 @@ wire (135,92) -> (135,42)
 resistor (135,42) -> (240,42) : R_f
 wire (240,42) -> (240,105)
 opamp (193,105)
+wire (165,120) -> (145,120)
 wire (145,120) -> (145,165)
 earth (145,165)
 wire (221,105) -> (275,105)
@@ -531,12 +532,12 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
       if (input.query) setSearchQ(input.query);
       if (input.preset) setSearchPreset(input.preset);
       if (output) setSearchRes(output);
-    } else if (toolId === 'diagram_render' || toolId === 'image_to_diagram') {
+    } else if (toolId === 'diagram_render' || toolId === 'image_to_diagram' || toolId === 'control_diagram_transform') {
       onTabChange('diagram_render');
       setDiagErr('');
       setDiagCtrlNote('');
       setDiagReplaceSource(input.replaceSource || null);
-      const rawEng = output?.data?.engine || input.engine;
+      const rawEng = output?.data?.engine || input.engine || (toolId === 'control_diagram_transform' ? (String(input.mode || '').includes('sfg') ? 'sfg' : 'block') : '');
       const resEngine = rawEng === 'circuit' ? 'mechanics' : rawEng;
       const resCode = output?.data?.code || input.code;
       if (resCode !== undefined && resCode !== '') {
@@ -1580,6 +1581,10 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                   canRedo={canRedoDiag}
                   onUndo={undoDiag}
                   onRedo={redoDiag}
+                  onClearAll={() => {
+                    setDiagTitle('');
+                    setDiagCtrlNote('');
+                  }}
                 />
               ) : (
                 <textarea

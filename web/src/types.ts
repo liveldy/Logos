@@ -165,6 +165,13 @@ export interface ChatSession {
   updated_at: string;
 }
 
+export interface ChatSegment {
+  type: 'thinking' | 'tool' | 'text';
+  content?: string;
+  tool?: ToolCallRecord;
+  done?: boolean;
+}
+
 export interface ChatMessage {
   id: string;
   session_id: string;
@@ -172,6 +179,7 @@ export interface ChatMessage {
   content: string;
   reasoning?: string;
   tool_calls?: ToolCallRecord[];
+  segments?: ChatSegment[];
   tool_call_id?: string;
   metadata?: Record<string, any>;
   created_at: string;

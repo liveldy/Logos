@@ -168,7 +168,7 @@ func (t *ImageToDiagramTool) Execute(ctx context.Context, caller string, raw jso
 		if vm := strings.TrimSpace(p.VisionModel); vm != "" {
 			model = vm
 		}
-		if baseURL != "" && model != "" && (apiKey != "" || strings.Contains(strings.ToLower(baseURL), "127.0.0.1") || strings.Contains(strings.ToLower(baseURL), "localhost")) {
+		if baseURL != "" && model != "" && (ModelSupportsVision(model) || strings.TrimSpace(p.VisionModel) != "") && (apiKey != "" || strings.Contains(strings.ToLower(baseURL), "127.0.0.1") || strings.Contains(strings.ToLower(baseURL), "localhost")) {
 			vEngine, vCode, vTitle, vRes, vErr := t.recognizeDirectWithVisionLLM(ctx, caller, baseURL, apiKey, model, targetPath, targetEngine, p.Hints, theme)
 			if vErr == nil && vCode != "" {
 				return t.buildVisionResult(vEngine, vCode, vTitle, vRes), nil
@@ -482,7 +482,40 @@ circle (150,150) 42 : O
 	return eng, cd, nil
 }
 
-func encodeImageAsDataURI(filePath string) (string, error) {
+// ModelSupportsVision reports whether a model ID natively accepts multimodal image inputs.
+func ModelSupportsVision(model string) bool {
+	low := strings.ToLower(strings.TrimSpace(model))
+	if low == "" {
+		return false
+	}
+	visionTokens := []string{
+		"-vl", "_vl", "vl-", "-vision", "_vision", "vision", "multimodal",
+		"pixtral", "llava", "minicpm-v", "internvl",
+		"qwen-vl", "qwen2-vl", "qwen2.5-vl", "qwen3-vl",
+		"glm-4v", "glm-4.1v", "glm-4.5v", "glm-4.6v",
+		"kimi-k2.5", "kimi-latest", "deepseek-vl",
+		"grok-2-vision", "grok-4",
+		"gpt-4o", "chatgpt-4o", "gpt-4.1", "gpt-4.5", "gpt-5", "gpt-4-turbo",
+		"o3", "o4",
+		"claude-3", "claude-4", "claude-sonnet-4", "claude-opus-4", "claude-haiku-4",
+		"gemini-1.5", "gemini-2", "gemini-3",
+	}
+	for _, tok := range visionTokens {
+		if strings.Contains(low, tok) {
+			return true
+		}
+	}
+	if strings.Contains(low, "o1") && !strings.Contains(low, "o1-mini") && !strings.Contains(low, "o1-preview") {
+		return true
+	}
+	if strings.Contains(low, "doubao") && (strings.Contains(low, "vision") || strings.Contains(low, "seed-1.6")) {
+		return true
+	}
+	return false
+}
+
+// EncodeImageAsDataURI reads an image file (<= 10MB) and returns an RFC 2397 data URI.
+func EncodeImageAsDataURI(filePath string) (string, error) {
 	data, err := os.ReadFile(filePath)
 	if err != nil {
 		return "", err
@@ -540,7 +573,7 @@ func buildVisionDiagramSpecPrompt(targetEngine, hints string) string {
      switch (x1,y1) -> (x2,y2) : S [| closed]
    - 电源/仪表/网络/电流电压标尺：
      voltage (cx,cy) : U_s   | ac_source (cx,cy) : V_s   | current (cx,cy) : I_s [| down,left,right]
-     dep_source (cx,cy) : \mu U_1 [| current]   | opamp (cx,cy) : A   | meter (cx,cy) : V
+     dep_source (cx,cy) : \mu U_1 [| current]   | opamp (cx,cy) : A (56x60国标矩形，−(cx-28,cy-13)、+(cx-28,cy+15)、输出(cx+28,cy))   | meter (cx,cy) : V
      network (cx,cy) w h : N [| round,dashed]
      iarrow (x1,y1) -> (x2,y2) : i_R   （支路电流箭头）
      vbar (x1,y1) -> (x2,y2) : u_R     （两竖线电压标尺箭头）
@@ -672,7 +705,7 @@ func (t *ImageToDiagramTool) recognizeDirectWithVisionLLM(
 	ctx context.Context,
 	caller, baseURL, apiKey, model, filePath, targetEngine, hints, theme string,
 ) (string, string, string, *Result, error) {
-	dataURI, err := encodeImageAsDataURI(filePath)
+	dataURI, err := EncodeImageAsDataURI(filePath)
 	if err != nil {
 		return "", "", "", nil, err
 	}

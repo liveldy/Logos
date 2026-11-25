@@ -114,6 +114,7 @@ interface Props {
   canRedo?: boolean;
   onUndo?: () => void;
   onRedo?: () => void;
+  onClearAll?: () => void;
 }
 
 const CHEM_LABEL_CHIPS = ['H_2O', 'O_2↑', 'CO_2↑', 'HCl', 'NaOH', 'KMnO_4', 'CuSO_4', '2H_2O -> 2H_2↑ + O_2↑'];
@@ -132,6 +133,7 @@ export const ScientificDiagramEditor: React.FC<Props> = ({
   canRedo: extCanRedo,
   onUndo: extOnUndo,
   onRedo: extOnRedo,
+  onClearAll,
 }) => {
   const pal = useMemo(() => getDiagramPalette(theme), [theme]);
 
@@ -243,6 +245,7 @@ export const ScientificDiagramEditor: React.FC<Props> = ({
       onRedo={redo}
       onCommitCode={commitCode}
       onSwitchEngineCode={onSwitchEngineCode}
+      onClearAll={onClearAll}
     />
   );
 };
@@ -258,6 +261,7 @@ interface StudioProps {
   onRedo: () => void;
   onCommitCode: (next: string) => void;
   onSwitchEngineCode?: (nextEngine: string, nextCode: string, nextTitle?: string) => void;
+  onClearAll?: () => void;
 }
 
 const VectorTopologyStudio: React.FC<StudioProps> = ({
@@ -271,6 +275,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
   onRedo,
   onCommitCode: pushCommitCode,
   onSwitchEngineCode,
+  onClearAll,
 }) => {
   const isMC = engine === 'circuit' || engine === 'mechanics';
   const isChem = engine === 'chemistry';
@@ -1431,15 +1436,16 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
             className="btn btn-sm btn-danger"
             onClick={() => {
               setSelectedIds([]);
-              if (isMC && mcModel) onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: [] }));
-              else if (isChem && chemModel) onCommitCode(serializeChemistry({ ...chemModel, items: [] }));
-              else if (isGeo && geoModel) onCommitCode(serializeGeometry({ ...geoModel, items: [] }));
-              else if (isBlk && blkModel) onCommitCode(serializeBlock({ ...blkModel, nodes: [], conns: [] }));
-              else if (isSFG && sfgModel) onCommitCode(serializeSFG({ ...sfgModel, nodes: ['R(s)', 'Y(s)'], edges: [] }));
+              if (isMC && mcModel) onCommitCode(serializeMechanicsCircuit({ ...mcModel, title: '', caption: '', items: [] }));
+              else if (isChem && chemModel) onCommitCode(serializeChemistry({ ...chemModel, title: '', caption: '', items: [] }));
+              else if (isGeo && geoModel) onCommitCode(serializeGeometry({ ...geoModel, title: '', caption: '', items: [] }));
+              else if (isBlk && blkModel) onCommitCode(serializeBlock({ ...blkModel, title: '', caption: '', nodes: [], conns: [] }));
+              else if (isSFG && sfgModel) onCommitCode(serializeSFG({ ...sfgModel, title: '', caption: '', nodes: ['R(s)', 'Y(s)'], edges: [] }));
               else if (isGraph && graphModel) {
                 setGraphPosMap({});
                 onCommitCode(engine === 'd2' ? serializeD2Graph({ ...graphModel, nodes: [], edges: [] }) : serializeMermaidFlowchart({ ...graphModel, nodes: [], edges: [] }));
               }
+              onClearAll?.();
             }}
           >
             清空

@@ -98,7 +98,7 @@ func NewServer(
 	}
 }
 
-const CurrentAppVersion = "1.2.3"
+const CurrentAppVersion = "1.2.4"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -946,7 +946,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 科学绘图移除编辑区顶部预设示例条，完整复原底部「即时预览」卡片与「即时预览」跳转按钮\n2. 电学-力学引擎与属性面板默认标签距离统一调整为 15px\n3. 全域重构科学绘图工作台、可视化画布及各构造器 UI，去除冗余说明文案，由布局结构自然表达交互逻辑",
+		"changelog":           "1. 科学绘图工作台点击「清空」时同步重置标题与注脚\n2. AI 助手配置多模态模型时优先使用自身原生视觉能力识图，无视觉模态时自动调用图像/文档工具\n3. 科学绘图运算放大器更新为国标矩形符号（− / + / ▷∞）\n4. 助手回复升级为多段思考与工具调用交替时间线，并在进行中的思考/工具标题右侧显示加载动画",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",
@@ -985,6 +985,9 @@ func classifyModelCapabilities(id string) []string {
 		strings.Contains(low, "glm") || strings.Contains(low, "gemini") || strings.Contains(low, "deepseek") ||
 		strings.Contains(low, "doubao") || strings.Contains(low, "ernie") {
 		add("文字处理")
+	}
+	if tools.ModelSupportsVision(id) {
+		add("视觉")
 	}
 	if len(tags) == 0 {
 		add("文字处理")

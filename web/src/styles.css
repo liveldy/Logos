@@ -924,6 +924,33 @@ body,
   font-size: 12px;
   color: var(--text-muted);
 }
+.reasoning-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+  user-select: none;
+}
+.reasoning-summary::-webkit-details-marker {
+  display: none;
+}
+.reasoning-chevron {
+  transition: transform 0.16s ease;
+  flex-shrink: 0;
+}
+.reasoning-box[open] .reasoning-chevron {
+  transform: rotate(90deg);
+}
+@keyframes logosSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.logos-spin {
+  animation: logosSpin 0.9s linear infinite;
+}
 
 .tool-card {
   margin: 8px 0;

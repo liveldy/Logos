@@ -3,8 +3,10 @@ import {
   AtSign,
   Bot,
   Check,
+  ChevronRight,
   Edit3,
   FileUp,
+  Loader2,
   Plus,
   Send,
   ShieldCheck,
@@ -17,6 +19,7 @@ import {
 import { api } from '../api';
 import {
   ChatMessage,
+  ChatSegment,
   ChatSession,
   DocSummary,
   Document,
@@ -76,9 +79,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState(false);
-  const [streamText, setStreamText] = useState('');
-  const [streamReason, setStreamReason] = useState('');
-  const [streamTools, setStreamTools] = useState<ToolCallRecord[]>([]);
+  const [streamSegments, setStreamSegments] = useState<ChatSegment[]>([]);
   const [attachmentsBySess, setAttachmentsBySess] = useState<Record<string, PendingAttachment[]>>({});
   const [showDocPicker, setShowDocPicker] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -122,7 +123,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, streamText, streamTools]);
+  }, [messages, streamSegments]);
 
   useEffect(() => {
     if (externalPrompt) {
@@ -254,9 +255,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
 
     setInput('');
     setStreaming(true);
-    setStreamText('');
-    setStreamReason('');
-    setStreamTools([]);
+    setStreamSegments([]);
     abortedRef.current = false;
 
     const controller = new AbortController();
@@ -294,7 +293,27 @@ export const ChatAssistantPane: React.FC<Props> = ({
     let accText = '';
     let accReason = '';
     let accTools: ToolCallRecord[] = [];
+    let accSegments: ChatSegment[] = [];
     let gotDone = false;
+
+    const closeOpenThinking = (segs: ChatSegment[]): ChatSegment[] => {
+      if (segs.length === 0) return segs;
+      const last = segs[segs.length - 1];
+      if (last.type === 'thinking' && !last.done) {
+        return [...segs.slice(0, -1), { ...last, done: true }];
+      }
+      return segs;
+    };
+
+    const appendTextSegment = (segs: ChatSegment[], chunk: string): ChatSegment[] => {
+      if (!chunk) return segs;
+      const closed = closeOpenThinking(segs);
+      const last = closed[closed.length - 1];
+      if (last && last.type === 'text') {
+        return [...closed.slice(0, -1), { ...last, content: (last.content || '') + chunk, done: true }];
+      }
+      return [...closed, { type: 'text', content: chunk, done: true }];
+    };
 
     try {
       await api.streamChat(
@@ -316,43 +335,76 @@ export const ChatAssistantPane: React.FC<Props> = ({
             });
           } else if (evt.type === 'reasoning') {
             const chunk = typeof evt.data === 'string' ? evt.data : evt.data?.content || '';
-            accReason += chunk;
-            setStreamReason(accReason);
+            if (chunk) {
+              accReason += chunk;
+              const last = accSegments[accSegments.length - 1];
+              if (last && last.type === 'thinking' && !last.done) {
+                accSegments = [...accSegments.slice(0, -1), { ...last, content: (last.content || '') + chunk }];
+              } else {
+                accSegments = [...accSegments, { type: 'thinking', content: chunk, done: false }];
+              }
+              setStreamSegments(accSegments);
+            }
           } else if (evt.type === 'delta') {
             const chunk = typeof evt.data === 'string' ? evt.data : evt.data?.content || '';
-            accText += chunk;
-            setStreamText(accText);
+            if (chunk) {
+              accText += chunk;
+              accSegments = appendTextSegment(accSegments, chunk);
+              setStreamSegments(accSegments);
+            }
           } else if (evt.type === 'tool_start') {
             const tc = evt.data as ToolCallRecord;
             accTools = [...accTools, tc];
-            setStreamTools(accTools);
+            accSegments = [...closeOpenThinking(accSegments), { type: 'tool', tool: tc, done: false }];
+            setStreamSegments(accSegments);
           } else if (evt.type === 'tool_result') {
             const tc = evt.data as ToolCallRecord;
             accTools = accTools.map((item) => (item.id === tc.id ? tc : item));
-            setStreamTools(accTools);
+            let matched = false;
+            accSegments = accSegments.map((seg) => {
+              if (seg.type === 'tool' && seg.tool?.id === tc.id) {
+                matched = true;
+                return { ...seg, tool: tc, done: true };
+              }
+              return seg;
+            });
+            if (!matched) {
+              accSegments = [...accSegments, { type: 'tool', tool: tc, done: true }];
+            }
+            setStreamSegments(accSegments);
           } else if (evt.type === 'rollback') {
             void onTurnRollback?.();
-            accText += `\n\n> ↩️ 已回退编辑前文档状态。`;
-            setStreamText(accText);
+            const note = `\n\n> ↩️ 已回退编辑前文档状态。`;
+            accText += note;
+            accSegments = appendTextSegment(accSegments, note);
+            setStreamSegments(accSegments);
           } else if (evt.type === 'done') {
             gotDone = true;
             const finalMsg = evt.data as ChatMessage;
+            const metaSegs = Array.isArray(finalMsg.metadata?.segments) ? (finalMsg.metadata!.segments as ChatSegment[]) : [];
+            const resolvedSegs = (finalMsg.segments && finalMsg.segments.length > 0)
+              ? finalMsg.segments
+              : metaSegs.length > 0
+                ? metaSegs
+                : accSegments.map((s) => ({ ...s, done: true }));
             const merged: ChatMessage = {
               ...finalMsg,
               content: finalMsg.content || accText,
               reasoning: finalMsg.reasoning || accReason,
               tool_calls: finalMsg.tool_calls && finalMsg.tool_calls.length > 0 ? finalMsg.tool_calls : accTools,
+              segments: resolvedSegs,
             };
             setMessages((prev) => [...prev, merged]);
             accText = '';
             accReason = '';
             accTools = [];
-            setStreamText('');
-            setStreamReason('');
-            setStreamTools([]);
+            accSegments = [];
+            setStreamSegments([]);
           } else if (evt.type === 'error') {
-            accText += `\n\n> ⚠️ 错误: ${evt.data}`;
-            setStreamText(accText);
+            const errChunk = `\n\n> ⚠️ 错误: ${evt.data}`;
+            accText += errChunk;
+            accSegments = appendTextSegment(accSegments, errChunk);
+            setStreamSegments(accSegments);
           }
         },
         controller.signal,
@@ -361,14 +413,14 @@ export const ChatAssistantPane: React.FC<Props> = ({
         await onTurnFinished?.();
       }
     } catch (err: any) {
-      if (abortedRef.current || err?.name === 'AbortError') {
-        accText += `${accText ? '\n\n' : ''}> ⏹️ 已中断输出，涉及修改中的文件已回退至编辑前状态。`;
-      } else {
-        accText += `${accText ? '\n\n' : ''}> ⚠️ 请求中断: ${err.message}`;
-      }
+      const note = (abortedRef.current || err?.name === 'AbortError')
+        ? `${accText ? '\n\n' : ''}> ⏹️ 已中断输出，涉及修改中的文件已回退至编辑前状态。`
+        : `${accText ? '\n\n' : ''}> ⚠️ 请求中断: ${err.message}`;
+      accText += note;
+      accSegments = appendTextSegment(accSegments, note);
     } finally {
       abortCtrlRef.current = null;
-      if (!gotDone && (accText.trim() || accReason.trim() || accTools.length > 0)) {
+      if (!gotDone && (accText.trim() || accReason.trim() || accTools.length > 0 || accSegments.length > 0)) {
         setMessages((prev) => [
           ...prev,
           {
@@ -378,18 +430,30 @@ export const ChatAssistantPane: React.FC<Props> = ({
             content: accText || '（已保存部分生成内容）',
             reasoning: accReason,
             tool_calls: accTools,
+            segments: accSegments.map((s) => ({ ...s, done: true })),
             created_at: new Date().toISOString(),
           },
         ]);
       }
-      setStreamText('');
-      setStreamReason('');
-      setStreamTools([]);
+      setStreamSegments([]);
       setStreaming(false);
     }
   };
 
-  const renderToolCallCard = (tc: ToolCallRecord) => {
+  const getMessageSegments = (m: ChatMessage): ChatSegment[] => {
+    if (m.segments && m.segments.length > 0) return m.segments;
+    const metaSegs = m.metadata?.segments;
+    if (Array.isArray(metaSegs) && metaSegs.length > 0) return metaSegs as ChatSegment[];
+    const list: ChatSegment[] = [];
+    if (m.reasoning) list.push({ type: 'thinking', content: m.reasoning, done: true });
+    if (m.tool_calls && m.tool_calls.length > 0) {
+      for (const tc of m.tool_calls) list.push({ type: 'tool', tool: tc, done: true });
+    }
+    if (m.content) list.push({ type: 'text', content: m.content, done: true });
+    return list;
+  };
+
+  const renderToolCallCard = (tc: ToolCallRecord, isLive = false, keyPrefix = '') => {
     let parsedIn: Record<string, any> = {};
     try {
       parsedIn = JSON.parse(tc.arguments || '{}');
@@ -398,10 +462,11 @@ export const ChatAssistantPane: React.FC<Props> = ({
     }
     const prop = tc.extra?.proposal as Proposal | undefined;
     const matchedProp = prop ? proposals.find((p) => p.id === prop.id) || prop : undefined;
-    const isSharedTool = ['doc_convert', 'meta_search', 'diagram_render', 'quiz_engine'].includes(tc.name);
+    const isSharedTool = ['doc_convert', 'meta_search', 'diagram_render', 'quiz_engine', 'control_diagram_transform', 'image_to_diagram'].includes(tc.name);
+    const isRunning = isLive && !tc.error && !tc.result;
 
     return (
-      <div key={tc.id} className="tool-card">
+      <div key={`${keyPrefix}${tc.id}`} className="tool-card">
         <div className="tool-card-head">
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <Wrench size={13} color="var(--accent)" />
@@ -411,7 +476,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
             )}
           </div>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            {isSharedTool && (
+            {isSharedTool && !isRunning && (
               <button
                 className="btn btn-sm"
                 onClick={() => onOpenInToolWorkbench(tc.name, parsedIn, tc.result)}
@@ -423,6 +488,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
             <span className={`badge ${tc.error ? 'badge-danger' : tc.result ? 'badge-ok' : 'badge-warn'}`}>
               {tc.error ? '失败' : tc.result ? '完成' : '执行中'}
             </span>
+            {isRunning && <Loader2 size={13} className="logos-spin" style={{ color: 'var(--accent)', flexShrink: 0 }} />}
           </div>
         </div>
         <div style={{ padding: '8px 11px', fontSize: 12.5, color: 'var(--text-muted)' }}>
@@ -440,6 +506,38 @@ export const ChatAssistantPane: React.FC<Props> = ({
         )}
       </div>
     );
+  };
+
+  const renderSegments = (segs: ChatSegment[], isLive = false, keyPrefix = 'seg') => {
+    const thinkTotal = segs.filter((s) => s.type === 'thinking').length;
+    let thinkIdx = 0;
+    return segs.map((seg, i) => {
+      if (seg.type === 'thinking') {
+        thinkIdx += 1;
+        const isActiveThink = isLive && !seg.done;
+        const title = thinkTotal > 1 ? `思考过程 · 第 ${thinkIdx} 段` : '思考过程';
+        return (
+          <details key={`${keyPrefix}-t-${i}`} className="reasoning-box">
+            <summary className="reasoning-summary">
+              <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                <ChevronRight size={13} className="reasoning-chevron" />
+                <span>{title}</span>
+              </span>
+              {isActiveThink && <Loader2 size={13} className="logos-spin" style={{ color: 'var(--accent)', flexShrink: 0 }} />}
+            </summary>
+            <div style={{ marginTop: 6, whiteSpace: 'pre-wrap' }}>{seg.content}</div>
+          </details>
+        );
+      }
+      if (seg.type === 'tool' && seg.tool) {
+        return renderToolCallCard(seg.tool, isLive, `${keyPrefix}-${i}-`);
+      }
+      if (seg.type === 'text' && seg.content) {
+        const isLastLive = isLive && i === segs.length - 1;
+        return <MarkdownLatexView key={`${keyPrefix}-x-${i}`} content={seg.content} theme={theme} isStreaming={isLastLive} />;
+      }
+      return null;
+    });
   };
 
   return (
@@ -594,16 +692,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
               <span>{m.role === 'user' ? '你' : 'Logos'}</span>
               <span>{new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
             </div>
-            {m.reasoning && (
-              <details className="reasoning-box">
-                <summary style={{ cursor: 'pointer', fontWeight: 600 }}>思考过程</summary>
-                <div style={{ marginTop: 6, whiteSpace: 'pre-wrap' }}>{m.reasoning}</div>
-              </details>
-            )}
-            {m.tool_calls && m.tool_calls.length > 0 && (
-              <div style={{ marginBottom: 8 }}>{m.tool_calls.map(renderToolCallCard)}</div>
-            )}
-            {m.content && <MarkdownLatexView content={m.content} theme={theme} />}
+            {renderSegments(getMessageSegments(m), false, m.id)}
           </div>
         ))}
 
@@ -611,15 +700,11 @@ export const ChatAssistantPane: React.FC<Props> = ({
           <div className="msg-bubble assistant">
             <div className="msg-role">
               <span>Logos · 生成中</span>
+              {streamSegments.length === 0 && (
+                <Loader2 size={13} className="logos-spin" style={{ color: 'var(--accent)' }} />
+              )}
             </div>
-            {streamReason && (
-              <details className="reasoning-box">
-                <summary style={{ cursor: 'pointer', fontWeight: 600 }}>思考过程（点击展开）</summary>
-                <div style={{ marginTop: 6, whiteSpace: 'pre-wrap' }}>{streamReason}</div>
-              </details>
-            )}
-            {streamTools.map(renderToolCallCard)}
-            {streamText && <MarkdownLatexView content={streamText} theme={theme} isStreaming={true} />}
+            {renderSegments(streamSegments, true, 'live')}
           </div>
         )}
         <div ref={bottomRef} />

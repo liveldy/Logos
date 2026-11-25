@@ -27,6 +27,7 @@ const LLM_PRESETS = [
 ];
 
 const CAP_STYLE: Record<string, string> = {
+  视觉: 'badge-ok',
   文字处理: 'badge-ok',
   推理: 'badge-warn',
   理科: '',

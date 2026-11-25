@@ -1311,14 +1311,17 @@ func renderMechanicsSVG(code, theme string) (string, error) {
 			}
 		case "opamp":
 			if cx, cy, ok := parsePair(rest); ok {
-				expandBounds(cx-35, cy-30)
-				expandBounds(cx+35, cy+30)
-				elems = append(elems, fmt.Sprintf(`<polygon points="%.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="%s" stroke="%s" stroke-width="2"/>`,
-					cx-28, cy-28, cx-28, cy+28, cx+28, cy, pal.boxBg, pal.ink))
-				elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" fill="%s" font-size="13" font-weight="bold">−</text>`, cx-22, cy-9, pal.ink))
-				elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" fill="%s" font-size="13" font-weight="bold">+</text>`, cx-22, cy+16, pal.ink))
+				expandBounds(cx-35, cy-32)
+				expandBounds(cx+35, cy+32)
+				elems = append(elems, fmt.Sprintf(`<rect x="%.1f" y="%.1f" width="56" height="60" fill="%s" stroke="%s" stroke-width="2"/>`,
+					cx-28, cy-30, pal.boxBg, pal.ink))
+				elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" fill="%s" font-size="14" font-weight="bold">−</text>`, cx-22, cy-8.5, pal.ink))
+				elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" fill="%s" font-size="14" font-weight="bold">+</text>`, cx-22, cy+19.5, pal.ink))
+				elems = append(elems, fmt.Sprintf(`<polygon points="%.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="none" stroke="%s" stroke-width="1.5" stroke-linejoin="round"/>`,
+					cx-5, cy-22, cx-5, cy-10, cx+6, cy-16, pal.ink))
+				elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" fill="%s" font-size="14">∞</text>`, cx+10, cy-11.5, pal.ink))
 				if label != "" {
-					elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="13">%s</text>`, cx-4, cy+4, pal.ink, formatMathSVG(label)))
+					elems = append(elems, fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" fill="%s" font-size="12">%s</text>`, cx+2, cy+17, pal.ink, formatMathSVG(label)))
 				}
 			}
 		case "earth":

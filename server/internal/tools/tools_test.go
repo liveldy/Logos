@@ -369,3 +369,41 @@ inductor (260,120) -> (420,120) : L_2`, "light")
 		t.Fatalf("unexpected vision result data: %+v", vRes.Data)
 	}
 }
+
+func TestModelSupportsVisionAndOpampGBRect(t *testing.T) {
+	if !ModelSupportsVision("gpt-4o") || !ModelSupportsVision("gemini-2.5-flash") ||
+		!ModelSupportsVision("claude-sonnet-4-6") || !ModelSupportsVision("Qwen/Qwen2.5-VL-72B-Instruct") ||
+		!ModelSupportsVision("glm-4.5v") {
+		t.Fatalf("expected multimodal vision models to be detected")
+	}
+	if ModelSupportsVision("deepseek-chat") || ModelSupportsVision("deepseek-reasoner") ||
+		ModelSupportsVision("o1-mini") || ModelSupportsVision("qwen2.5:7b") {
+		t.Fatalf("expected text-only models to return false for ModelSupportsVision")
+	}
+
+	tmpDir := t.TempDir()
+	t.Setenv("LOGOS_DATA_DIR", tmpDir)
+	cfg, err := config.Load(tmpDir)
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	store, err := db.Open(tmpDir)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer store.Close()
+
+	reg := NewRegistry(store)
+	pyWorker := NewPyWorker(cfg)
+	diag := NewDiagramTool(cfg, pyWorker)
+	reg.Register(diag, 2)
+
+	res, err := reg.Execute(context.Background(), "user", "", "diagram_render", json.RawMessage(`{"engine":"mechanics","code":"opamp (193,105)"}`))
+	if err != nil {
+		t.Fatalf("opamp render failed: %v", err)
+	}
+	svg := res.Artifacts[0].Content
+	if !strings.Contains(svg, `<rect `) || !strings.Contains(svg, `width="56" height="60"`) || !strings.Contains(svg, "∞") || !strings.Contains(svg, "−") {
+		t.Fatalf("expected GB rectangular opamp with infinity/triangle/polarity, got:\n%s", svg)
+	}
+}
