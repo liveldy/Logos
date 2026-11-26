@@ -7,8 +7,9 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': 'http://127.0.0.1:8780',
-      '/artifacts': 'http://127.0.0.1:8780',
+      '/api': 'http://127.0.0.1:4006',
+      '/artifacts': 'http://127.0.0.1:4006',
+      '/downloads': 'http://127.0.0.1:4006',
     },
   },
   build: {

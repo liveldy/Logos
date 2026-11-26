@@ -19,6 +19,7 @@ import (
 	"logos-server/internal/config"
 	"logos-server/internal/db"
 	"logos-server/internal/kb"
+	"logos-server/internal/monitor"
 	"logos-server/internal/tools"
 )
 
@@ -126,6 +127,17 @@ func main() {
 		defer wCancel()
 		_ = pyWorker.EnsureStarted(wCtx)
 	}()
+
+	// Report live telemetry & OAuth redirect URI binding to Holos Ecosystem Monitor if configured.
+	monitor.StartHolosReporter(ctx, cfg, store, api.CurrentAppVersion, func(mCtx context.Context) monitor.MetricsSnapshot {
+		snap := monitor.MetricsSnapshot{
+			PythonWorkerUp: pyWorker.Healthy(mCtx),
+		}
+		_ = store.DB.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&snap.UsersCount)
+		_ = store.DB.QueryRow(`SELECT COUNT(*) FROM books`).Scan(&snap.BooksCount)
+		_ = store.DB.QueryRow(`SELECT COUNT(*) FROM documents`).Scan(&snap.DocsCount)
+		return snap
+	})
 
 	<-ctx.Done()
 	log.Println("[Logos] 正在优雅关闭服务端...")

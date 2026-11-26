@@ -266,7 +266,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               <strong>模型配置</strong>
               {cloudUser ? (
                 <span className="badge badge-ok" style={{ fontSize: 11 }}>
-                  <Cloud size={11} /> 随账号同步（{cloudUser.username || cloudUser.email}）
+                  <Cloud size={11} /> 随账号同步（{cloudUser.display_name || cloudUser.username || cloudUser.email}）
                 </span>
               ) : (
                 <span className="badge" style={{ fontSize: 11 }}>仅保存在当前设备（登录后可跨端同步）</span>

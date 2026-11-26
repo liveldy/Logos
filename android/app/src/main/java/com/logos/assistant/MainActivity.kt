@@ -29,6 +29,8 @@ import java.io.File
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private var pageLoaded = false
+    private var pendingOAuthPayload: String? = null
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var cameraOutputUri: Uri? = null
     private var cameraTempFile: File? = null
@@ -121,11 +123,17 @@ class MainActivity : AppCompatActivity() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val url = request?.url?.toString() ?: return false
                 if (url.startsWith("https://logos.local")) return false
-                if (url.startsWith("http://") || url.startsWith("https://")) {
+                if (url.startsWith("holos://") || url.startsWith("http://") || url.startsWith("https://")) {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     return true
                 }
                 return false
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                pageLoaded = true
+                flushPendingOAuthCallback()
             }
         }
 
@@ -157,7 +165,43 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
+        handleOAuthIntent(intent)
         webView.loadUrl("https://logos.local/index.html")
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleOAuthIntent(intent)
+    }
+
+    private fun handleOAuthIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme == "logos" && data.host == "oauth") {
+            val payload = JSONObject().apply {
+                qPut(this, "code", data.getQueryParameter("code"))
+                qPut(this, "state", data.getQueryParameter("state"))
+                qPut(this, "error", data.getQueryParameter("error"))
+                qPut(this, "error_description", data.getQueryParameter("error_description"))
+            }.toString()
+            pendingOAuthPayload = payload
+            flushPendingOAuthCallback()
+        }
+    }
+
+    private fun qPut(obj: JSONObject, key: String, value: String?) {
+        if (!value.isNullOrEmpty()) obj.put(key, value)
+    }
+
+    private fun flushPendingOAuthCallback() {
+        val payload = pendingOAuthPayload ?: return
+        if (!pageLoaded) return
+        runOnUiThread {
+            webView.evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('logos-holos-callback', { detail: $payload }));",
+                null
+            )
+        }
     }
 
     private fun launchCameraInternal() {
@@ -197,6 +241,37 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                 }
+            }
+        }
+
+        @JavascriptInterface
+        fun consumePendingOAuthCallback(): String {
+            val out = pendingOAuthPayload ?: ""
+            pendingOAuthPayload = null
+            return out
+        }
+
+        @JavascriptInterface
+        fun launchHolosAuth(holosBaseUrl: String, query: String): String {
+            var openedApp = false
+            runOnUiThread {
+                try {
+                    packageManager.getPackageInfo("com.holos.identity", 0)
+                    val appIntent = Intent(Intent.ACTION_VIEW, Uri.parse("holos://authorize?$query")).apply {
+                        setPackage("com.holos.identity")
+                    }
+                    startActivity(appIntent)
+                    openedApp = true
+                } catch (_: Exception) {
+                    val webUri = Uri.parse("${holosBaseUrl.trimEnd('/')}/oauth2/authorize?$query")
+                    startActivity(Intent(Intent.ACTION_VIEW, webUri))
+                }
+            }
+            return try {
+                packageManager.getPackageInfo("com.holos.identity", 0)
+                "holos_app"
+            } catch (_: Exception) {
+                "browser"
             }
         }
 

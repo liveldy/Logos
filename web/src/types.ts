@@ -59,11 +59,21 @@ export interface UpdateManifest {
 
 export interface CloudUser {
   id: string;
+  holos_sub?: string;
   username: string;
+  display_name?: string;
+  avatar_url?: string;
   email: string;
   quota_bytes: number;
   used_bytes: number;
   created_at: string;
+}
+
+export interface HolosPublicConfig {
+  enabled: boolean;
+  holos_base_url: string;
+  client_id: string;
+  scopes: string;
 }
 
 export interface QuizQuestion {

@@ -1,19 +1,66 @@
 package auth
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"logos-server/internal/config"
 	"logos-server/internal/db"
 )
 
-func TestAuthAnd64MBQuota(t *testing.T) {
+func TestHolosSSOExchangeAndSessionValidation(t *testing.T) {
+	var activeFlag atomic.Bool
+	activeFlag.Store(true)
+
+	mockHolos := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/oauth2/token":
+			if err := r.ParseForm(); err != nil || r.FormValue("client_id") != "hls_test_logos" || r.FormValue("client_secret") != "sec_test" {
+				w.WriteHeader(http.StatusBadRequest)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": "invalid_client"})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"access_token":  "hls_at_demo_123",
+				"token_type":    "Bearer",
+				"expires_in":    3600,
+				"refresh_token": "hls_rt_demo_456",
+				"scope":         "openid profile email",
+			})
+		case "/oauth2/userinfo":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"sub":          "holos-user-uuid-001",
+				"username":     "alice_math",
+				"display_name": "Alice Math",
+				"avatar_url":   "https://holos.lmliheng.work/uploads/avatars/a.png",
+				"email":        "Alice@Example.com",
+			})
+		case "/oauth2/introspect":
+			_ = json.NewEncoder(w).Encode(map[string]any{"active": activeFlag.Load()})
+		case "/oauth2/revoke":
+			activeFlag.Store(false)
+			w.WriteHeader(http.StatusOK)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer mockHolos.Close()
+
 	tmp := t.TempDir()
 	t.Setenv("LOGOS_DATA_DIR", tmp)
+	t.Setenv("HOLOS_BASE_URL", mockHolos.URL)
+	t.Setenv("HOLOS_CLIENT_ID", "hls_test_logos")
+	t.Setenv("HOLOS_CLIENT_SECRET", "sec_test")
+
 	cfg, err := config.Load(tmp)
 	if err != nil {
 		t.Fatalf("config.Load: %v", err)
@@ -29,42 +76,37 @@ func TestAuthAnd64MBQuota(t *testing.T) {
 		t.Fatalf("NewService: %v", err)
 	}
 
-	// 1. Username-only registration MUST be rejected (#8: email registration only)
-	if _, _, err := svc.Register(RegisterInput{Mode: "username", Username: "alice_math", Password: "password123"}); err == nil {
-		t.Fatalf("expected username-only registration rejection")
+	u1, tok1, isNew, err := svc.ExchangeHolosCode(context.Background(), HolosExchangeInput{
+		Code:         "hls_code_abc",
+		RedirectURI:  "https://logos.lmliheng.work/app/oauth/callback",
+		CodeVerifier: "verifier_123",
+	})
+	if err != nil || !isNew || tok1 == "" || u1.ID != "holos-user-uuid-001" || u1.DisplayName != "Alice Math" || u1.Email != "alice@example.com" {
+		t.Fatalf("ExchangeHolosCode new user failed: u=%+v isNew=%v err=%v", u1, isNew, err)
 	}
 
-	// 2. Register via email + password (+ optional username for dual login)
-	u1, tok1, err := svc.Register(RegisterInput{Mode: "email", Username: "alice_math", Email: "alice@example.com", Password: "password123"})
-	if err != nil || tok1 == "" || u1.QuotaBytes != DefaultQuotaBytes {
-		t.Fatalf("Register email+username failed: err=%v user=%+v", err, u1)
-	}
 	uidParsed, err := svc.ParseToken(tok1)
 	if err != nil || uidParsed != u1.ID {
 		t.Fatalf("ParseToken mismatch: %v %s", err, uidParsed)
 	}
 
-	// 3. Register via email-only + password
-	u2, tok2, err := svc.Register(RegisterInput{Mode: "email", Email: "bob@example.com", Password: "password123"})
-	if err != nil || tok2 == "" {
-		t.Fatalf("Register email failed: err=%v", err)
+	// Subsequent login with same Holos account links existing row cleanly
+	_, tok2, isNew2, err := svc.ExchangeHolosCode(context.Background(), HolosExchangeInput{
+		Code:        "hls_code_def",
+		RedirectURI: "https://logos.lmliheng.work/app/oauth/callback",
+	})
+	if err != nil || isNew2 || tok2 == "" {
+		t.Fatalf("ExchangeHolosCode repeat user failed: isNew2=%v err=%v", isNew2, err)
 	}
 
-	// 4. Login with BOTH username+password AND email+password
-	if _, _, err := svc.Login("alice_math", "password123"); err != nil {
-		t.Fatalf("Login username failed: %v", err)
-	}
-	if _, _, err := svc.Login("ALICE@EXAMPLE.COM", "password123"); err != nil {
-		t.Fatalf("Login alice email failed: %v", err)
-	}
-	if _, _, err := svc.Login("BOB@EXAMPLE.COM", "password123"); err != nil {
-		t.Fatalf("Login email failed: %v", err)
-	}
-	if _, _, err := svc.Login("alice_math", "wrong"); err == nil {
-		t.Fatalf("expected wrong password rejection")
+	if err := svc.ValidateHolosSession(context.Background(), u1.ID); err != nil {
+		t.Fatalf("expected active Holos session, got: %v", err)
 	}
 
-	// 5. Verify 64MB cloud quota limit check
+	// Logout revokes Holos tokens -> ValidateHolosSession returns nil after local clear, and revoked introspect fails
+	svc.LogoutHolosSession(context.Background(), u1.ID)
+
+	// Re-login then test 64MB quota check
 	if err := svc.CheckQuota(u1.ID, 1024*1024); err != nil {
 		t.Fatalf("expected 1MB within 64MB quota, got: %v", err)
 	}
@@ -72,7 +114,6 @@ func TestAuthAnd64MBQuota(t *testing.T) {
 	if err == nil || (!errors.Is(err, ErrQuotaExceeded) && !strings.Contains(err.Error(), "64 MB")) {
 		t.Fatalf("expected ErrQuotaExceeded over 64MB, got: %v", err)
 	}
-	_ = u2
 }
 
 func TestCloudStorageOverviewAndMutations(t *testing.T) {
@@ -92,12 +133,16 @@ func TestCloudStorageOverviewAndMutations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewService: %v", err)
 	}
-	u, _, err := svc.Register(RegisterInput{Mode: "email", Email: "store@example.com", Password: "password123"})
+	u, _, err := svc.UpsertHolosUser(HolosUserProfile{
+		Sub:         "holos-store-user",
+		Username:    "store_user",
+		DisplayName: "Store User",
+		Email:       "store@example.com",
+	}, "", "", "")
 	if err != nil {
-		t.Fatalf("Register: %v", err)
+		t.Fatalf("UpsertHolosUser: %v", err)
 	}
 
-	// Seed book + doc + version rows
 	_, err = store.DB.Exec(`
 		INSERT INTO books (id, owner_id, slug, title, author, cover, description, created_at, updated_at)
 		VALUES ('b1', ?, 'b1', 'TestBook', 'Author', 'obsidian-gold', 'Desc', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')
@@ -120,7 +165,6 @@ func TestCloudStorageOverviewAndMutations(t *testing.T) {
 		t.Fatalf("insert version: %v", err)
 	}
 
-	// Path traversal & invalid scope rejection
 	if err := svc.CreateUserDir(u.ID, "vault", "sub"); err == nil {
 		t.Fatalf("expected invalid scope rejection")
 	}
@@ -151,7 +195,6 @@ func TestCloudStorageOverviewAndMutations(t *testing.T) {
 		t.Fatalf("total mismatch: overview=%d calc=%d", ov.Breakdown.TotalBytes, svc.CalcUsedBytes(u.ID))
 	}
 
-	// Self-nesting guard on dir move + valid rename/move
 	if err := svc.RenameOrMoveUserFile(u.ID, "uploads", "papers", "uploads", "papers/sub"); err == nil {
 		t.Fatalf("expected self-nesting error")
 	}
@@ -174,7 +217,6 @@ func TestCloudStorageOverviewAndMutations(t *testing.T) {
 		t.Fatalf("unexpected breakdown after cleanup: %+v", ovAfter.Breakdown)
 	}
 
-	// Upload again and verify one-click ClearUserScope clears uploads and artifacts completely
 	if _, err := svc.SaveUserUploadedFile(u.ID, "uploads", "batch", "a.txt", []byte("123456")); err != nil {
 		t.Fatalf("SaveUserUploadedFile a.txt: %v", err)
 	}
@@ -208,13 +250,13 @@ func TestUserSettingsSyncAndEncryption(t *testing.T) {
 		t.Fatalf("NewService: %v", err)
 	}
 
-	uA, _, err := svc.Register(RegisterInput{Mode: "email", Email: "userA@example.com", Password: "password123"})
+	uA, _, err := svc.UpsertHolosUser(HolosUserProfile{Sub: "holos-u-a", Username: "userA", Email: "userA@example.com"}, "", "", "")
 	if err != nil {
-		t.Fatalf("Register A: %v", err)
+		t.Fatalf("UpsertHolosUser A: %v", err)
 	}
-	uB, _, err := svc.Register(RegisterInput{Mode: "email", Email: "userB@example.com", Password: "password123"})
+	uB, _, err := svc.UpsertHolosUser(HolosUserProfile{Sub: "holos-u-b", Username: "userB", Email: "userB@example.com"}, "", "", "")
 	if err != nil {
-		t.Fatalf("Register B: %v", err)
+		t.Fatalf("UpsertHolosUser B: %v", err)
 	}
 
 	prov := "tokendance"
@@ -240,7 +282,6 @@ func TestUserSettingsSyncAndEncryption(t *testing.T) {
 		t.Fatalf("expected masked key for A, got set=%v masked=%q", savedA.LLMAPIKeySet, savedA.LLMAPIKeyMasked)
 	}
 
-	// Ensure raw API key is NOT stored in plaintext in SQLite
 	var rawEnc string
 	if err := store.DB.QueryRow(`SELECT llm_api_key_enc FROM user_settings WHERE user_id = ?`, uA.ID).Scan(&rawEnc); err != nil {
 		t.Fatalf("select enc key: %v", err)
@@ -249,7 +290,6 @@ func TestUserSettingsSyncAndEncryption(t *testing.T) {
 		t.Fatalf("expected encrypted api key in DB, got plaintext!")
 	}
 
-	// Masked save preserves existing encrypted key + merges Prefs cleanly
 	maskedIn := savedA.LLMAPIKeyMasked
 	updatedA, err := svc.UpdateUserSettings(uA.ID, UserSettingsUpdate{
 		LLMAPIKey: &maskedIn,
@@ -259,7 +299,6 @@ func TestUserSettingsSyncAndEncryption(t *testing.T) {
 		t.Fatalf("UpdateUserSettings masked preserve failed: %+v err=%v", updatedA, err)
 	}
 
-	// ResolveEffectiveLLM decrypts A's key when client passes empty/masked; B remains completely isolated
 	effA := svc.ResolveEffectiveLLM(uA.ID, "", "", maskedIn, "")
 	if effA.APIKey != key || effA.BaseURL != burl || effA.Model != mdl || effA.DefaultPolicy != pol {
 		t.Fatalf("ResolveEffectiveLLM A mismatch: %+v", effA)
@@ -269,7 +308,6 @@ func TestUserSettingsSyncAndEncryption(t *testing.T) {
 		t.Fatalf("user B leaked user A settings: %+v", effB)
 	}
 
-	// Clear API key explicitly
 	emptyStr := ""
 	clearedA, err := svc.UpdateUserSettings(uA.ID, UserSettingsUpdate{LLMAPIKey: &emptyStr})
 	if err != nil || clearedA.LLMAPIKeySet || clearedA.LLMAPIKeyMasked != "" {

@@ -57,12 +57,15 @@ func UserIDFromContext(ctx context.Context) string {
 }
 
 type User struct {
-	ID         string `json:"id"`
-	Username   string `json:"username"`
-	Email      string `json:"email"`
-	QuotaBytes int64  `json:"quota_bytes"`
-	UsedBytes  int64  `json:"used_bytes"`
-	CreatedAt  string `json:"created_at"`
+	ID          string `json:"id"`
+	HolosSub    string `json:"holos_sub,omitempty"`
+	Username    string `json:"username"`
+	DisplayName string `json:"display_name,omitempty"`
+	AvatarURL   string `json:"avatar_url,omitempty"`
+	Email       string `json:"email"`
+	QuotaBytes  int64  `json:"quota_bytes"`
+	UsedBytes   int64  `json:"used_bytes"`
+	CreatedAt   string `json:"created_at"`
 }
 
 type Service struct {
@@ -392,19 +395,25 @@ func (s *Service) GetUser(uid string) (*User, error) {
 		return nil, ErrUnauthorized
 	}
 	var u User
-	var uNull, eNull sql.NullString
+	var subNull, uNull, dnNull, avNull, eNull sql.NullString
 	err := s.store.DB.QueryRow(`
-		SELECT id, username, email, quota_bytes, created_at
+		SELECT id, holos_sub, username, display_name, avatar_url, email, quota_bytes, created_at
 		FROM users WHERE id = ?
-	`, uid).Scan(&u.ID, &uNull, &eNull, &u.QuotaBytes, &u.CreatedAt)
+	`, uid).Scan(&u.ID, &subNull, &uNull, &dnNull, &avNull, &eNull, &u.QuotaBytes, &u.CreatedAt)
 	if err == sql.ErrNoRows {
 		return nil, ErrUnauthorized
 	}
 	if err != nil {
 		return nil, err
 	}
+	u.HolosSub = subNull.String
 	u.Username = uNull.String
+	u.DisplayName = dnNull.String
+	u.AvatarURL = avNull.String
 	u.Email = eNull.String
+	if u.DisplayName == "" {
+		u.DisplayName = u.Username
+	}
 	u.UsedBytes = s.CalcUsedBytes(u.ID)
 	return &u, nil
 }

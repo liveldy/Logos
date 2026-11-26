@@ -98,7 +98,7 @@ func NewServer(
 	}
 }
 
-const CurrentAppVersion = "1.2.4"
+const CurrentAppVersion = "1.2.5"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -106,10 +106,13 @@ func (s *Server) Handler() http.Handler {
 		PruneOldDownloads(snap.DownloadsDir)
 	}
 
-	// Auth (email+code+password register; username/email+password login + 64MB cloud space)
-	mux.HandleFunc("POST /api/auth/send-code", s.handleSendCode)
-	mux.HandleFunc("POST /api/auth/register", s.handleRegister)
-	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
+	// Auth (Holos Unified OAuth2/OIDC SSO + 64MB cloud space)
+	mux.HandleFunc("GET /api/auth/holos/config", s.handleHolosConfig)
+	mux.HandleFunc("POST /api/auth/holos/exchange", s.handleHolosExchange)
+	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
+	mux.HandleFunc("POST /api/auth/send-code", s.handleDeprecatedLocalAuth)
+	mux.HandleFunc("POST /api/auth/register", s.handleDeprecatedLocalAuth)
+	mux.HandleFunc("POST /api/auth/login", s.handleDeprecatedLocalAuth)
 	mux.HandleFunc("GET /api/auth/me", s.handleMe)
 	mux.HandleFunc("GET /api/auth/settings", s.handleGetUserSettings)
 	mux.HandleFunc("PUT /api/auth/settings", s.handleUpdateUserSettings)
@@ -282,60 +285,54 @@ func writeKBError(w http.ResponseWriter, fallbackStatus int, err error) {
 	writeErr(w, fallbackStatus, err.Error())
 }
 
-// --- Auth Endpoints ---
+// --- Auth Endpoints (Holos Unified SSO) ---
 
-func (s *Server) handleSendCode(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Email string `json:"email"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	if err := s.authSvc.SendEmailCode(body.Email); err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	writeJSON(w, 200, map[string]any{"ok": true, "message": "验证码已发送至您的邮箱，10分钟内有效"})
+func (s *Server) handleHolosConfig(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, map[string]any{
+		"ok":     true,
+		"config": s.authSvc.HolosConfig(),
+	})
 }
 
-func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
-	var in auth.RegisterInput
+func (s *Server) handleHolosExchange(w http.ResponseWriter, r *http.Request) {
+	var in auth.HolosExchangeInput
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	user, token, err := s.authSvc.Register(in)
-	if err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	s.kbMgr.SeedCloudUserIfEmpty(user.ID)
-	user.UsedBytes = s.authSvc.CalcUsedBytes(user.ID)
-	writeJSON(w, 201, map[string]any{"ok": true, "token": token, "user": user})
-}
-
-func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Account  string `json:"account"`
-		Password string `json:"password"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	user, token, err := s.authSvc.Login(body.Account, body.Password)
+	user, token, isNew, err := s.authSvc.ExchangeHolosCode(r.Context(), in)
 	if err != nil {
 		writeErr(w, 401, err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{"ok": true, "token": token, "user": user})
+	s.kbMgr.SeedCloudUserIfEmpty(user.ID)
+	user.UsedBytes = s.authSvc.CalcUsedBytes(user.ID)
+	status := 200
+	if isNew {
+		status = 201
+	}
+	writeJSON(w, status, map[string]any{"ok": true, "token": token, "user": user})
+}
+
+func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if uid := auth.UserIDFromContext(r.Context()); uid != "" {
+		s.authSvc.LogoutHolosSession(r.Context(), uid)
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (s *Server) handleDeprecatedLocalAuth(w http.ResponseWriter, r *http.Request) {
+	writeErr(w, http.StatusGone, "本地邮箱登录与注册已下线，请更新客户端或点击「通过 Holos 统一登录」")
 }
 
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	uid := auth.UserIDFromContext(r.Context())
 	if uid == "" {
 		writeErr(w, 401, auth.ErrUnauthorized.Error())
+		return
+	}
+	if err := s.authSvc.ValidateHolosSession(r.Context(), uid); err != nil {
+		writeErr(w, 401, err.Error())
 		return
 	}
 	user, err := s.authSvc.GetUser(uid)
@@ -946,7 +943,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 科学绘图工作台点击「清空」时同步重置标题与注脚\n2. AI 助手配置多模态模型时优先使用自身原生视觉能力识图，无视觉模态时自动调用图像/文档工具\n3. 科学绘图运算放大器更新为国标矩形符号（− / + / ▷∞）\n4. 助手回复升级为多段思考与工具调用交替时间线，并在进行中的思考/工具标题右侧显示加载动画",
+		"changelog":           "1. 接入 Holos 统一账号平台 SSO（支持网页、Windows 桌面端、Android 三端统一授权与实时监视）\n2. 服务端迁移至独立端口 4006，门户站点与在线网页端统一部署于端口 4005\n3. 云端原有用户账户与知识库/模型配置完整映射至 Holos 账号",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",

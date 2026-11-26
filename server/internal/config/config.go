@@ -38,10 +38,16 @@ type Config struct {
 	LatexBinDir    string `json:"latex_bin_dir"`
 	SearXNGURL     string `json:"searxng_url"`
 	DefaultPolicy  string `json:"default_policy"`
-	CloudMode      bool   `json:"cloud_mode"`
-	SMTPAddr       string `json:"smtp_addr"`
-	SMTPFrom       string `json:"smtp_from"`
-	DownloadsDir   string `json:"downloads_dir"`
+	CloudMode         bool   `json:"cloud_mode"`
+	SMTPAddr          string `json:"smtp_addr"`
+	SMTPFrom          string `json:"smtp_from"`
+	DownloadsDir      string `json:"downloads_dir"`
+	PublicURL         string `json:"public_url,omitempty"`
+	HolosBaseURL      string `json:"holos_base_url,omitempty"`
+	HolosClientID     string `json:"holos_client_id,omitempty"`
+	HolosClientSecret string `json:"-"`
+	HolosMonitorHost  string `json:"holos_monitor_host,omitempty"`
+	HolosMonitorPort  int    `json:"holos_monitor_port,omitempty"`
 
 	// LLM configuration (OpenAI-compatible: DeepSeek, OpenAI, Gemini Compat, Ollama, Qwen, etc.)
 	LLMProvider string  `json:"llm_provider"`
@@ -70,7 +76,7 @@ func Load(baseDir string) (*Config, error) {
 
 	cfg := &Config{
 		Host:                envOr("LOGOS_HOST", "0.0.0.0"),
-		Port:                envInt("LOGOS_PORT", 8780),
+		Port:                envInt("LOGOS_PORT", 4006),
 		DataDir:             dataDir,
 		VaultDir:            filepath.Join(dataDir, "vault"),
 		UploadsDir:          filepath.Join(dataDir, "uploads"),
@@ -82,6 +88,12 @@ func Load(baseDir string) (*Config, error) {
 		SMTPAddr:            envOr("LOGOS_SMTP_ADDR", ""),
 		SMTPFrom:            envOr("LOGOS_SMTP_FROM", ""),
 		DownloadsDir:        envOr("LOGOS_DOWNLOADS_DIR", filepath.Join(baseDir, "dist")),
+		PublicURL:           envOr("LOGOS_PUBLIC_URL", "https://logos.lmliheng.work"),
+		HolosBaseURL:        strings.TrimRight(envOr("HOLOS_BASE_URL", "https://holos.lmliheng.work"), "/"),
+		HolosClientID:       envOr("HOLOS_CLIENT_ID", ""),
+		HolosClientSecret:   envOr("HOLOS_CLIENT_SECRET", ""),
+		HolosMonitorHost:    envOr("HOLOS_MONITOR_HOST", "127.0.0.1"),
+		HolosMonitorPort:    envInt("HOLOS_MONITOR_PORT", 0),
 		LLMProvider:         envOr("LOGOS_LLM_PROVIDER", "deepseek"),
 		LLMBaseURL:          envOr("LOGOS_OPENAI_BASE_URL", "https://api.deepseek.com/v1"),
 		LLMAPIKey:           envOr("LOGOS_OPENAI_API_KEY", ""),
@@ -95,6 +107,47 @@ func Load(baseDir string) (*Config, error) {
 
 	if raw, err := os.ReadFile(cfgFile); err == nil {
 		_ = json.Unmarshal(raw, cfg)
+	}
+
+	// Explicit environment variables always take precedence over persisted logos.config.json
+	if v := os.Getenv("LOGOS_HOST"); v != "" {
+		cfg.Host = v
+	}
+	if os.Getenv("LOGOS_PORT") != "" {
+		cfg.Port = envInt("LOGOS_PORT", cfg.Port)
+	}
+	if os.Getenv("LOGOS_CLOUD_MODE") != "" {
+		cfg.CloudMode = envBool("LOGOS_CLOUD_MODE", cfg.CloudMode)
+	}
+	if v := os.Getenv("LOGOS_DOWNLOADS_DIR"); v != "" {
+		cfg.DownloadsDir = v
+	}
+	if v := os.Getenv("LOGOS_PUBLIC_URL"); v != "" {
+		cfg.PublicURL = strings.TrimRight(strings.TrimSpace(v), "/")
+	}
+	if cfg.PublicURL == "" {
+		cfg.PublicURL = "https://logos.lmliheng.work"
+	}
+	if v := os.Getenv("HOLOS_BASE_URL"); v != "" {
+		cfg.HolosBaseURL = strings.TrimRight(strings.TrimSpace(v), "/")
+	}
+	if cfg.HolosBaseURL == "" {
+		cfg.HolosBaseURL = "https://holos.lmliheng.work"
+	}
+	if v := os.Getenv("HOLOS_CLIENT_ID"); v != "" {
+		cfg.HolosClientID = strings.TrimSpace(v)
+	}
+	if v := os.Getenv("HOLOS_CLIENT_SECRET"); v != "" {
+		cfg.HolosClientSecret = strings.TrimSpace(v)
+	}
+	if v := os.Getenv("HOLOS_MONITOR_HOST"); v != "" {
+		cfg.HolosMonitorHost = strings.TrimSpace(v)
+	}
+	if cfg.HolosMonitorHost == "" {
+		cfg.HolosMonitorHost = "127.0.0.1"
+	}
+	if os.Getenv("HOLOS_MONITOR_PORT") != "" {
+		cfg.HolosMonitorPort = envInt("HOLOS_MONITOR_PORT", cfg.Port)
 	}
 
 	// Always ensure directories exist
@@ -328,6 +381,12 @@ func (c *Config) Snapshot() Config {
 		SMTPAddr:            c.SMTPAddr,
 		SMTPFrom:            c.SMTPFrom,
 		DownloadsDir:        c.DownloadsDir,
+		PublicURL:           c.PublicURL,
+		HolosBaseURL:        c.HolosBaseURL,
+		HolosClientID:       c.HolosClientID,
+		HolosClientSecret:   c.HolosClientSecret,
+		HolosMonitorHost:    c.HolosMonitorHost,
+		HolosMonitorPort:    c.HolosMonitorPort,
 	}
 }
 

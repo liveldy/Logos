@@ -11,14 +11,20 @@ import {
   FolderPlus,
   History,
   LogOut,
-  Mail,
   RefreshCw,
   ShieldCheck,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
-import { api, setAuthToken } from '../api';
+import {
+  api,
+  clearHolosOAuthTx,
+  createHolosPKCE,
+  peekHolosOAuthTx,
+  resolveWebOAuthRedirectUri,
+  saveHolosOAuthTx,
+} from '../api';
 import { CloudStorageDoc, CloudStorageFile, CloudStorageOverview, CloudUser } from '../types';
 import { useDialog } from './DialogContext';
 
@@ -46,15 +52,9 @@ export const AuthModal: React.FC<Props> = ({
 }) => {
   const dialog = useDialog();
 
-  // Login / Register state (#8: Register email+code+password only)
-  const [tab, setTab] = useState<'login' | 'register'>('login');
-  const [account, setAccount] = useState('');
-  const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
-  const [password, setPassword] = useState('');
+  // Holos Unified SSO state
+  const [holosBaseUrl, setHolosBaseUrl] = useState('https://holos.lmliheng.work');
   const [busy, setBusy] = useState(false);
-  const [codeBusy, setCodeBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 
@@ -106,54 +106,168 @@ export const AuthModal: React.FC<Props> = ({
     onStorageChanged?.(ov.user);
   };
 
-  const sendCode = async () => {
-    setErr('');
-    setMsg('');
-    if (!email.trim()) {
-      setErr('请先输入邮箱地址');
-      return;
+  useEffect(() => {
+    if (!user) {
+      api
+        .holosConfig()
+        .then((cfg) => {
+          if (cfg?.holos_base_url) setHolosBaseUrl(cfg.holos_base_url);
+        })
+        .catch(() => {});
     }
-    setCodeBusy(true);
-    try {
-      const res = await api.sendEmailCode(email.trim());
-      setMsg(res.message || '验证码已发送，请查收邮件');
-    } catch (e: any) {
-      setErr(e.message || '发送验证码失败');
-    } finally {
-      setCodeBusy(false);
-    }
-  };
+  }, [user]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleHolosLogin = async () => {
     setErr('');
     setMsg('');
     setBusy(true);
     try {
-      if (tab === 'login') {
-        const res = await api.loginCloud(account.trim(), password);
-        onAuthenticated(res.user);
-        onClose();
-      } else {
-        const res = await api.registerCloud({
-          mode: 'email',
-          email: email.trim(),
-          code: code.trim(),
-          username: username.trim() || undefined,
-          password,
+      const cfg = await api.holosConfig();
+      if (!cfg?.enabled || !cfg.client_id) {
+        throw new Error('服务端尚未配置 Holos 统一登录应用凭证');
+      }
+      const baseUrl = (cfg.holos_base_url || 'https://holos.lmliheng.work').replace(/\/+$/, '');
+      setHolosBaseUrl(baseUrl);
+      const { state, verifier, challenge } = await createHolosPKCE();
+
+      // 1. Windows Desktop (Wails): loopback callback + HKCU\Software\Classes\holos detection
+      if (window.go?.main?.App?.HolosDesktopLogin) {
+        setMsg('正在拉起 Holos 授权页，请在弹出窗口或浏览器中确认登录...');
+        const cb = await window.go.main.App.HolosDesktopLogin(baseUrl, cfg.client_id, challenge, state);
+        if (!cb?.code) {
+          throw new Error('未获取到 Holos 授权码');
+        }
+        const res = await api.exchangeHolosCode({
+          code: cb.code,
+          redirect_uri: cb.redirect_uri,
+          code_verifier: verifier,
+          client_type: 'desktop',
         });
         onAuthenticated(res.user);
         onClose();
+        return;
       }
+
+      // 2. Android App: launch Holos identity app (or system browser fallback), deep-link returns logos://oauth/callback
+      if (window.LogosAndroidBridge?.launchHolosAuth) {
+        const redirectUri = 'logos://oauth/callback';
+        saveHolosOAuthTx({ state, verifier, redirectUri, createdAt: Date.now() });
+        const params = new URLSearchParams({
+          client_id: cfg.client_id,
+          redirect_uri: redirectUri,
+          response_type: 'code',
+          scope: cfg.scopes || 'openid profile email',
+          state,
+          code_challenge: challenge,
+          code_challenge_method: 'S256',
+          client_type: 'android',
+        });
+        const mode = window.LogosAndroidBridge.launchHolosAuth(baseUrl, params.toString());
+        setMsg(mode === 'holos_app' ? '已调起 Holos 客户端，等待授权返回...' : '正在前往浏览器完成 Holos 授权...');
+        return;
+      }
+
+      // 3. Web Browser: web_message popup with automatic full-page redirect fallback
+      const redirectUri = resolveWebOAuthRedirectUri();
+      saveHolosOAuthTx({ state, verifier, redirectUri, createdAt: Date.now() });
+
+      const popupParams = new URLSearchParams({
+        client_id: cfg.client_id,
+        redirect_uri: redirectUri,
+        response_type: 'code',
+        response_mode: 'web_message',
+        scope: cfg.scopes || 'openid profile email',
+        state,
+        code_challenge: challenge,
+        code_challenge_method: 'S256',
+        client_type: 'web',
+      });
+      const w = 500;
+      const h = 680;
+      const left = Math.max(0, Math.round((window.screen.width - w) / 2));
+      const top = Math.max(0, Math.round((window.screen.height - h) / 2));
+      const popup = window.open(
+        `${baseUrl}/oauth2/authorize?${popupParams.toString()}`,
+        'holos_sso_login',
+        `width=${w},height=${h},left=${left},top=${top},resizable=yes,scrollbars=yes`,
+      );
+
+      if (!popup || popup.closed) {
+        const redirectParams = new URLSearchParams({
+          client_id: cfg.client_id,
+          redirect_uri: redirectUri,
+          response_type: 'code',
+          scope: cfg.scopes || 'openid profile email',
+          state,
+          code_challenge: challenge,
+          code_challenge_method: 'S256',
+          client_type: 'web',
+        });
+        window.location.href = `${baseUrl}/oauth2/authorize?${redirectParams.toString()}`;
+        return;
+      }
+
+      setMsg('请在新打开的 Holos 授权窗口中确认登录...');
+      const expectedOrigin = new URL(baseUrl).origin;
+      await new Promise<void>((resolve, reject) => {
+        let settled = false;
+        const cleanup = () => {
+          window.removeEventListener('message', onMessage);
+          clearInterval(pollTimer);
+        };
+        const finishError = (message: string) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          clearHolosOAuthTx();
+          reject(new Error(message));
+        };
+        const onMessage = async (ev: MessageEvent) => {
+          if (ev.origin !== expectedOrigin) return;
+          const payload = ev.data;
+          if (!payload || payload.type !== 'holos_oauth_result') return;
+          const tx = peekHolosOAuthTx();
+          if (payload.error) {
+            finishError(payload.error_description || payload.error || 'Holos 授权被取消');
+            return;
+          }
+          if (!payload.code || !tx || payload.state !== tx.state) {
+            finishError('Holos 授权状态校验失败，请重试');
+            return;
+          }
+          settled = true;
+          cleanup();
+          clearHolosOAuthTx();
+          try {
+            const res = await api.exchangeHolosCode({
+              code: payload.code,
+              redirect_uri: tx.redirectUri,
+              code_verifier: tx.verifier,
+              client_type: 'web',
+            });
+            onAuthenticated(res.user);
+            onClose();
+            resolve();
+          } catch (ex: any) {
+            reject(ex);
+          }
+        };
+        const pollTimer = window.setInterval(() => {
+          if (popup.closed && !settled) {
+            finishError('授权窗口已关闭');
+          }
+        }, 400);
+        window.addEventListener('message', onMessage);
+      });
     } catch (e: any) {
-      setErr(e.message || '操作失败');
+      setErr(e?.message || 'Holos 统一登录失败');
     } finally {
       setBusy(false);
     }
   };
 
-  const handleLogout = () => {
-    setAuthToken('');
+  const handleLogout = async () => {
+    await api.logoutCloud();
     onAuthenticated(null);
     onClose();
   };
@@ -404,17 +518,58 @@ export const AuthModal: React.FC<Props> = ({
             {/* Account + 64MB Quota Overview */}
             <div className="msg-bubble" style={{ alignSelf: 'stretch' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: 15 }}>
-                    {effectiveUser?.username || effectiveUser?.email}
-                  </div>
-                  {effectiveUser?.email && (
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>邮箱：{effectiveUser.email}</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  {effectiveUser?.avatar_url ? (
+                    <img
+                      src={effectiveUser.avatar_url}
+                      alt={effectiveUser.display_name || effectiveUser.username || '头像'}
+                      style={{ width: 38, height: 38, borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--border)' }}
+                    />
+                  ) : (
+                    <div
+                      style={{
+                        width: 38,
+                        height: 38,
+                        borderRadius: '50%',
+                        background: 'var(--accent)',
+                        color: '#051118',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontWeight: 700,
+                        fontSize: 15,
+                      }}
+                    >
+                      {(effectiveUser?.display_name || effectiveUser?.username || 'U').slice(0, 1).toUpperCase()}
+                    </div>
                   )}
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 15, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <span>{effectiveUser?.display_name || effectiveUser?.username || effectiveUser?.email}</span>
+                      {effectiveUser?.username && effectiveUser?.display_name && effectiveUser.display_name !== effectiveUser.username && (
+                        <span className="badge mono" style={{ fontSize: 10.5 }}>@{effectiveUser.username}</span>
+                      )}
+                      <span className="badge badge-ok" style={{ fontSize: 10.5 }}>Holos 统一账号</span>
+                    </div>
+                    {effectiveUser?.email && (
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>邮箱：{effectiveUser.email}</div>
+                    )}
+                  </div>
                 </div>
-                <button className="btn btn-sm btn-danger" onClick={handleLogout}>
-                  <LogOut size={13} /> 退出登录
-                </button>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <a
+                    className="btn btn-sm"
+                    href={holosBaseUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    title="打开 Holos 统一账号管理台"
+                  >
+                    <ExternalLink size={13} /> 管理账号
+                  </a>
+                  <button className="btn btn-sm btn-danger" onClick={() => void handleLogout()}>
+                    <LogOut size={13} /> 退出登录
+                  </button>
+                </div>
               </div>
 
               <div style={{ marginTop: 12 }}>
@@ -800,78 +955,42 @@ export const AuthModal: React.FC<Props> = ({
             )}
           </div>
         ) : (
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', gap: 6 }}>
-              <button
-                type="button"
-                className={`btn btn-sm ${tab === 'login' ? 'btn-primary' : ''}`}
-                style={{ flex: 1 }}
-                onClick={() => { setTab('login'); setErr(''); setMsg(''); }}
-              >
-                <ShieldCheck size={13} /> 登录
-              </button>
-              <button
-                type="button"
-                className={`btn btn-sm ${tab === 'register' ? 'btn-primary' : ''}`}
-                style={{ flex: 1 }}
-                onClick={() => { setTab('register'); setErr(''); setMsg(''); }}
-              >
-                <Mail size={13} /> 邮箱注册
-              </button>
-            </div>
-
-            {tab === 'login' ? (
-              <div>
-                <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>用户名或邮箱</label>
-                <input
-                  className="input"
-                  value={account}
-                  onChange={(e) => setAccount(e.target.value)}
-                  placeholder="输入用户名或邮箱"
-                  required
-                />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 4 }}>
+            <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 14 }}>
+                <ShieldCheck size={17} color="var(--accent)" />
+                <span>Holos 统一身份认证（三端通行）</span>
               </div>
-            ) : (
-              <>
-                <div>
-                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>邮箱</label>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <input
-                      className="input"
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@example.com"
-                      required
-                    />
-                    <button type="button" className="btn btn-sm" disabled={codeBusy} onClick={sendCode} style={{ whiteSpace: 'nowrap' }}>
-                      {codeBusy ? '发送中...' : '发送验证码'}
-                    </button>
-                  </div>
-                </div>
-                <div>
-                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>验证码</label>
-                  <input className="input mono" value={code} onChange={(e) => setCode(e.target.value)} placeholder="6 位邮箱验证码" required />
-                </div>
-                <div>
-                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>用户名（可选，便于账密登录）</label>
-                  <input className="input" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="3~32 位用户名" />
-                </div>
-              </>
-            )}
-
-            <div>
-              <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>密码</label>
-              <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="至少 6 位密码" required />
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.6 }}>
+                使用月印万川 Holos 账号一键登录 Logos，自动关联您在云端的 64 MB 知识库书籍、文档版本与个人加密模型配置。
+              </div>
             </div>
 
             {err && <div style={{ color: 'var(--danger)', fontSize: 12.5 }}>{err}</div>}
             {msg && <div style={{ color: 'var(--ok)', fontSize: 12.5 }}>{msg}</div>}
 
-            <button className="btn btn-primary" type="submit" disabled={busy}>
-              {busy ? '处理中...' : tab === 'login' ? '登录' : '注册'}
+            <button
+              className="btn btn-primary"
+              type="button"
+              disabled={busy}
+              onClick={() => void handleHolosLogin()}
+              style={{ justifyContent: 'center', padding: '10px 16px', fontSize: 14 }}
+            >
+              {busy ? <RefreshCw size={15} className="spin" /> : <ShieldCheck size={15} />}
+              <span>{busy ? '正在连接 Holos 认证...' : '通过 Holos 统一登录 / 注册'}</span>
             </button>
-          </form>
+
+            <div style={{ display: 'flex', justifyContent: 'center' }}>
+              <a
+                href={`${holosBaseUrl}/#/register`}
+                target="_blank"
+                rel="noreferrer"
+                style={{ fontSize: 12, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+              >
+                还没有 Holos 账号？前往 Holos 注册 <ExternalLink size={11} />
+              </a>
+            </div>
+          </div>
         )}
       </div>
     </div>

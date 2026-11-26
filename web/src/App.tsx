@@ -12,7 +12,17 @@ import {
   Wrench,
 } from 'lucide-react';
 import logosIcon from './assets/logos.png';
-import { api, getAuthToken, getDefaultServerUrl, handlePDFExportDelivery, saveUserLLM, setActiveAccountId, setAuthToken } from './api';
+import {
+  api,
+  clearHolosOAuthTx,
+  getAuthToken,
+  getDefaultServerUrl,
+  handlePDFExportDelivery,
+  peekHolosOAuthTx,
+  saveUserLLM,
+  setActiveAccountId,
+  setAuthToken,
+} from './api';
 import { browserLocalStore, hasDesktopNativeVault } from './services/localStore';
 import {
   Book,
@@ -235,6 +245,109 @@ export const App: React.FC = () => {
   useEffect(() => {
     void initialLoad();
   }, []);
+
+  const applyAuthenticatedSession = useCallback(
+    (u: CloudUser | null) => {
+      const nextKey = u?.id || 'guest';
+      const switched = lastOwnerRef.current !== nextKey;
+      lastOwnerRef.current = nextKey;
+      setActiveAccountId(u?.id || '');
+      setCloudUser(u);
+      if (switched && activeDocRef.current?.storage === 'cloud') {
+        setActiveDoc(null);
+      }
+      if (!u) {
+        setProposals([]);
+      } else {
+        void api
+          .getUserSettings()
+          .then((us) => applyAccountSettings(u, us))
+          .catch(() => {});
+        void refreshProposals();
+      }
+      void (async () => {
+        await refreshBooks(!!u);
+        const list = await refreshDocs('', !!u);
+        if ((!activeDocRef.current || (switched && activeDocRef.current.storage === 'cloud')) && list.length > 0) {
+          await selectDoc(list[0].id, list[0].storage || 'local');
+        }
+      })();
+    },
+    [applyAccountSettings, refreshBooks, refreshDocs, refreshProposals, selectDoc],
+  );
+
+  // Handle Web redirect fallback (?code=...&state=...) & Android deep-link callback (logos://oauth/callback)
+  useEffect(() => {
+    const completeHolosCallback = async (
+      params: { code?: string; state?: string; error?: string; error_description?: string },
+      clientType: 'web' | 'android',
+      fromUrlBar: boolean,
+    ) => {
+      if (params.error) {
+        clearHolosOAuthTx();
+        if (fromUrlBar) {
+          window.history.replaceState({}, '', '/');
+        }
+        dialog.toast(params.error_description || params.error || 'Holos 授权失败', 'error');
+        return;
+      }
+      if (!params.code) return;
+      const tx = peekHolosOAuthTx();
+      if (!tx || (params.state && tx.state !== params.state)) {
+        return;
+      }
+      clearHolosOAuthTx();
+      if (fromUrlBar) {
+        window.history.replaceState({}, '', '/');
+      }
+      try {
+        const res = await api.exchangeHolosCode({
+          code: params.code,
+          redirect_uri: tx.redirectUri,
+          code_verifier: tx.verifier,
+          client_type: clientType,
+        });
+        setShowAuth(false);
+        applyAuthenticatedSession(res.user);
+        dialog.toast(`已通过 Holos 登录：${res.user.display_name || res.user.username}`, 'success');
+      } catch (e: any) {
+        dialog.toast(e?.message || 'Holos 授权换取令牌失败', 'error');
+      }
+    };
+
+    const qs = new URLSearchParams(window.location.search);
+    if (qs.get('code') || qs.get('error')) {
+      void completeHolosCallback(
+        {
+          code: qs.get('code') || undefined,
+          state: qs.get('state') || undefined,
+          error: qs.get('error') || undefined,
+          error_description: qs.get('error_description') || undefined,
+        },
+        'web',
+        true,
+      );
+    }
+
+    const pendingAndroidRaw = window.LogosAndroidBridge?.consumePendingOAuthCallback?.();
+    if (pendingAndroidRaw) {
+      try {
+        const parsed = JSON.parse(pendingAndroidRaw);
+        void completeHolosCallback(parsed, 'android', false);
+      } catch {
+        // ignore invalid payload
+      }
+    }
+
+    const onAndroidOAuth = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      if (detail) {
+        void completeHolosCallback(detail, 'android', false);
+      }
+    };
+    window.addEventListener('logos-holos-callback', onAndroidOAuth);
+    return () => window.removeEventListener('logos-holos-callback', onAndroidOAuth);
+  }, [applyAuthenticatedSession, dialog]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -789,13 +902,23 @@ export const App: React.FC = () => {
           <button
             className={`btn btn-sm ${cloudUser ? 'badge-ok' : ''}`}
             onClick={() => setShowAuth(true)}
-            title="云端账号与 64MB 空间配额"
+            title="Holos 统一账号与 64MB 云端空间配额"
           >
-            {cloudUser ? <UserCheck size={14} /> : <Cloud size={14} />}
+            {cloudUser?.avatar_url ? (
+              <img
+                src={cloudUser.avatar_url}
+                alt=""
+                style={{ width: 15, height: 15, borderRadius: '50%', objectFit: 'cover' }}
+              />
+            ) : cloudUser ? (
+              <UserCheck size={14} />
+            ) : (
+              <Cloud size={14} />
+            )}
             <span className="hide-xs-text">
               {cloudUser
-                ? `${cloudUser.username || cloudUser.email} (${(cloudUser.used_bytes / (1024 * 1024)).toFixed(1)}/64MB)`
-                : '登录云端'}
+                ? `${cloudUser.display_name || cloudUser.username || cloudUser.email} (${(cloudUser.used_bytes / (1024 * 1024)).toFixed(1)}/64MB)`
+                : 'Holos 登录'}
             </span>
           </button>
           <button
@@ -1050,32 +1173,7 @@ export const App: React.FC = () => {
         <AuthModal
           user={cloudUser}
           onClose={() => setShowAuth(false)}
-          onAuthenticated={(u) => {
-            const nextKey = u?.id || 'guest';
-            const switched = lastOwnerRef.current !== nextKey;
-            lastOwnerRef.current = nextKey;
-            setActiveAccountId(u?.id || '');
-            setCloudUser(u);
-            if (switched && activeDocRef.current?.storage === 'cloud') {
-              setActiveDoc(null);
-            }
-            if (!u) {
-              setProposals([]);
-            } else {
-              void api
-                .getUserSettings()
-                .then((us) => applyAccountSettings(u, us))
-                .catch(() => {});
-              void refreshProposals();
-            }
-            void (async () => {
-              await refreshBooks(!!u);
-              const list = await refreshDocs('', !!u);
-              if ((!activeDocRef.current || (switched && activeDocRef.current.storage === 'cloud')) && list.length > 0) {
-                await selectDoc(list[0].id, list[0].storage || 'local');
-              }
-            })();
-          }}
+          onAuthenticated={(u) => applyAuthenticatedSession(u)}
           onStorageChanged={(u) => {
             if (u) setCloudUser(u);
             void refreshBooks(true);
