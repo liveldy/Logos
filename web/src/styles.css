@@ -1002,7 +1002,8 @@ body,
   flex-direction: column;
   gap: 8px;
 }
-.chat-drop-overlay {
+.chat-drop-overlay,
+.kb-drop-overlay {
   position: absolute;
   inset: 8px;
   z-index: 30;
@@ -1019,7 +1020,8 @@ body,
   text-align: center;
   padding: 20px;
 }
-[data-theme='light'] .chat-drop-overlay {
+[data-theme='light'] .chat-drop-overlay,
+[data-theme='light'] .kb-drop-overlay {
   background: rgba(250, 248, 242, 0.92);
 }
 

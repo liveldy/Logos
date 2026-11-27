@@ -22,6 +22,10 @@ func RenderEngineeringSVG(engine, code, theme string) (string, error) {
 		return renderMechanicsSVG(code, theme)
 	case "chemistry":
 		return renderChemistrySVG(code, theme)
+	case "geology":
+		return renderGeologySVG(code, theme)
+	case "draw":
+		return renderDrawSVG(code, theme)
 	case "geometry":
 		return renderGeometrySVG(code, theme)
 	case "plot3d", "vectorfield", "mathplot_py":

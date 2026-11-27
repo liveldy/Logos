@@ -445,16 +445,25 @@ func renderGeometrySVG(code, theme string) (string, error) {
 	return svg.String(), nil
 }
 
+type mathPoint3DJSON struct {
+	X     float64  `json:"x"`
+	Y     float64  `json:"y"`
+	Z     *float64 `json:"z"`
+	Label string   `json:"label"`
+	Color string   `json:"color"`
+}
+
 type mathSpecJSON struct {
-	Kind    string    `json:"kind"`
-	Title   string    `json:"title"`
-	Caption string    `json:"caption"`
-	Footer  string    `json:"footer"`
-	Expr    string    `json:"expr"`
-	U       string    `json:"u"`
-	V       string    `json:"v"`
-	XLim    []float64 `json:"xlim"`
-	YLim    []float64 `json:"ylim"`
+	Kind    string            `json:"kind"`
+	Title   string            `json:"title"`
+	Caption string            `json:"caption"`
+	Footer  string            `json:"footer"`
+	Expr    string            `json:"expr"`
+	U       string            `json:"u"`
+	V       string            `json:"v"`
+	XLim    []float64         `json:"xlim"`
+	YLim    []float64         `json:"ylim"`
+	Points  []mathPoint3DJSON `json:"points"`
 }
 
 // renderMathFieldSVG renders instant pure-Go 3D surface wireframes and 2D vector fields.
@@ -494,6 +503,16 @@ func renderMathFieldSVG(engine, code, theme string) (string, error) {
 				}
 				if z > zMax {
 					zMax = z
+				}
+			}
+		}
+		for _, pt := range spec.Points {
+			if pt.Z != nil && !math.IsNaN(*pt.Z) && !math.IsInf(*pt.Z, 0) {
+				if *pt.Z < zMin {
+					zMin = *pt.Z
+				}
+				if *pt.Z > zMax {
+					zMax = *pt.Z
 				}
 			}
 		}
@@ -539,6 +558,42 @@ func renderMathFieldSVG(engine, code, theme string) (string, error) {
 				svg.WriteString(fmt.Sprintf(`<polygon points="%.1f,%.1f %.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="%s" fill-opacity="0.72" stroke="%s" stroke-width="0.6" stroke-opacity="0.6"/>`,
 					p1.sx, p1.sy, p2.sx, p2.sy, p3.sx, p3.sy, p4.sx, p4.sy, fillCol, pal.ink))
 			}
+		}
+		proj3d := func(x, y, z float64) (float64, float64) {
+			nx := 0.0
+			if math.Abs(xmax-xmin) >= 1e-6 {
+				nx = -1.0 + 2.0*(x-xmin)/(xmax-xmin)
+			}
+			ny := 0.0
+			if math.Abs(ymax-ymin) >= 1e-6 {
+				ny = -1.0 + 2.0*(y-ymin)/(ymax-ymin)
+			}
+			nz := ((z-zMin)/(zMax-zMin) - 0.5) * 1.4
+			return 260 + (nx-ny)*135, 230 + (nx+ny)*65 - nz*115
+		}
+		for _, pt := range spec.Points {
+			surfZ := evalMathExpr(expr, pt.X, pt.Y)
+			zUse := surfZ
+			if pt.Z != nil && !math.IsNaN(*pt.Z) && !math.IsInf(*pt.Z, 0) {
+				zUse = *pt.Z
+			}
+			sx, sy := proj3d(pt.X, pt.Y, zUse)
+			col := strings.TrimSpace(pt.Color)
+			if col == "" {
+				col = "#ef4444"
+			}
+			if math.Abs(zUse-surfZ) > 1e-4 {
+				ssx, ssy := proj3d(pt.X, pt.Y, surfZ)
+				svg.WriteString(fmt.Sprintf(`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.5" stroke-dasharray="3,2"/>`, ssx, ssy, sx, sy, col))
+				svg.WriteString(fmt.Sprintf(`<circle cx="%.1f" cy="%.1f" r="2.5" fill="none" stroke="%s" stroke-width="1.2"/>`, ssx, ssy, col))
+			}
+			svg.WriteString(fmt.Sprintf(`<circle cx="%.1f" cy="%.1f" r="5.5" fill="%s" fill-opacity="0.88"/>`, sx, sy, pal.bg))
+			svg.WriteString(fmt.Sprintf(`<circle cx="%.1f" cy="%.1f" r="3.8" fill="%s" stroke="%s" stroke-width="1"/>`, sx, sy, col, pal.ink))
+			lbl := strings.TrimSpace(pt.Label)
+			if lbl == "" {
+				lbl = fmt.Sprintf("(%.2g, %.2g, %.2g)", pt.X, pt.Y, zUse)
+			}
+			svg.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" fill="%s" stroke="%s" stroke-width="3" paint-order="stroke" font-size="12" font-weight="bold">%s</text>`, sx+7, sy-7, col, pal.bg, formatMathSVG(lbl)))
 		}
 		if cap3d != "" {
 			svg.WriteString(fmt.Sprintf(`<text x="260" y="414" text-anchor="middle" fill="%s" font-size="12.5">%s</text>`, pal.muted, formatMathSVG(cap3d)))

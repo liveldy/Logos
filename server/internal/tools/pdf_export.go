@@ -57,7 +57,7 @@ func (e *PDFExporter) preprocessMarkdown(ctx context.Context, ownerID, markdown 
 		lang := strings.ToLower(strings.TrimSpace(m[1]))
 		code := strings.TrimSpace(m[2])
 		switch lang {
-		case "sfg", "block", "mechanics", "circuit", "geometry", "plot3d", "vectorfield", "d2", "mathplot_py":
+		case "sfg", "block", "mechanics", "circuit", "chemistry", "geology", "geometry", "plot3d", "vectorfield", "d2", "mathplot_py", "draw":
 			if e.diag != nil {
 				rawParams, _ := json.Marshal(map[string]any{"engine": lang, "code": code, "theme": "light"})
 				if res, err := e.diag.Execute(ctx, "user", rawParams); err == nil && len(res.Artifacts) > 0 && res.Artifacts[0].Content != "" {

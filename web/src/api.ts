@@ -72,7 +72,7 @@ export function getActiveAccountId(): string {
 }
 
 export const UNIFIED_SERVER_URL = 'https://logos.lmliheng.work';
-export const CLIENT_APP_VERSION = '1.2.5';
+export const CLIENT_APP_VERSION = '1.2.6';
 
 const STORAGE_HOLOS_TX_KEY = 'logos_holos_oauth_tx';
 

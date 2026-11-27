@@ -407,3 +407,65 @@ func TestModelSupportsVisionAndOpampGBRect(t *testing.T) {
 		t.Fatalf("expected GB rectangular opamp with infinity/triangle/polarity, got:\n%s", svg)
 	}
 }
+
+func TestV126PointsGeologyAndDraw(t *testing.T) {
+	// 1. 3D plot with annotated points (both explicit z and surface-evaluated z)
+	svg3d, err := RenderEngineeringSVG("plot3d", `{
+		"kind":"3d",
+		"title":"3D Points Test",
+		"expr":"sin(sqrt(x**2 + y**2))",
+		"xlim":[-5,5],
+		"ylim":[-5,5],
+		"points":[{"x":0,"y":0,"label":"Origin"},{"x":1.5,"y":0,"z":1.2,"label":"Peak"}]
+	}`, "light")
+	if err != nil {
+		t.Fatalf("plot3d render failed: %v", err)
+	}
+	if !strings.Contains(svg3d, "Origin") || !strings.Contains(svg3d, "Peak") {
+		t.Fatalf("expected annotated points Origin and Peak in plot3d SVG, got: %s", svg3d)
+	}
+
+	// 2. Geology engine: basemap, lithology strata, faults, markers, legend, custom map image
+	geoSVG, err := RenderEngineeringSVG("geology", `title: 地质构造图测试
+canvas 680 420
+map_base china_tectonic (40,30) 400 280 : 华北板块 | lon0=100,span_lon=25,lat0=30,span_lat=15
+strata_rect (60,330) 140 50 : 砂岩层 | litho=sandstone,color=#fde68a
+map_poly (220,330), (360,330), (350,380), (210,380) : 灰岩 | litho=limestone
+geoline normal_fault (110,120), (300,190) : F1 正断层 | side=right
+geoline thrust (140,210), (290,250) : F2 逆冲
+geoline unconformity (80,90), (260,90) : 不整合
+map_marker strike_dip (200,145) : 产状 | strike=45,dip=30
+map_marker beachball (250,145) : M6.5 | strike=30
+map_marker volcano (310,140) : 火山
+compass (420,60) 20 : N
+scalebar (40,315) 100 : 100 km
+legend (480,40) 160 140 : 图例 | items=砂岩:sandstone:#fde68a;正断层:normal_fault:#dc2626`, "light")
+	if err != nil {
+		t.Fatalf("geology render failed: %v", err)
+	}
+	for _, want := range []string{`<pattern `, `clipPath`, `F1 正断层`, `图例`, `100 km`} {
+		if !strings.Contains(geoSVG, want) {
+			t.Fatalf("expected %q in geology SVG", want)
+		}
+	}
+
+	// 3. Draw (Windows Paint style) engine: freehand pen, line, arrow, shapes, text
+	drawSVG, err := RenderEngineeringSVG("draw", `title: Paint Sketch
+canvas 640 400
+pen (20,20), (60,40), (110,30) | stroke=#ef4444,sw=3
+rect (40,80) 140 80 : Box | stroke=#0284c7,fill=#e0f2fe,sw=2,round=8
+ellipse (280,120) 50 35 | fill=#fef3c7,stroke=#d97706
+arrow (180,120) -> (230,120) | stroke=#111827,both
+triangle (40,210) 90 70 | fill=#ede9fe,stroke=#7c3aed
+diamond (180,210) 90 70 | fill=#dcfce7,stroke=#16a34a
+star (360,245) 36 | fill=#fde047,stroke=#ca8a04
+text (40,330) : $a^2 + b^2 = c^2$ | color=#111827,fs=16,bold`, "light")
+	if err != nil {
+		t.Fatalf("draw render failed: %v", err)
+	}
+	for _, want := range []string{`<path `, `<rect `, `<ellipse `, `<polygon `, `Box`} {
+		if !strings.Contains(drawSVG, want) {
+			t.Fatalf("expected %q in draw SVG", want)
+		}
+	}
+}

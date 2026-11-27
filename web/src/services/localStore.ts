@@ -36,8 +36,11 @@ function getWailsApp() {
 
 export const hasDesktopNativeVault = (): boolean => !!getWailsApp()?.LocalListBooks;
 
+export const isWebCloudOnlyClient = (): boolean => !hasDesktopNativeVault() && !window.LogosAndroidBridge;
+
 export const browserLocalStore = {
   seedIfEmpty() {
+    if (isWebCloudOnlyClient()) return;
     // #2 Seed strictly once so deleting all starter notes never regenerates them
     if (localStorage.getItem(LOCAL_SEEDED_KEY) === '1') return;
     if (readDocs().length > 0 || readBooks().length > 0) {
@@ -92,6 +95,7 @@ $$
       const list = await native.LocalListBooks();
       return list.map((b) => ({ ...b, storage: 'local' as const }));
     }
+    if (isWebCloudOnlyClient()) return [];
     this.seedIfEmpty();
     const docs = readDocs();
     return readBooks().map((b) => ({
@@ -203,6 +207,7 @@ $$
       const list = await native.LocalListDocs(q);
       return list.map((d) => ({ ...d, storage: 'local' as const }));
     }
+    if (isWebCloudOnlyClient()) return [];
     this.seedIfEmpty();
     const low = q.trim().toLowerCase();
     return readDocs()

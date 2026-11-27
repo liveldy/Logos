@@ -546,12 +546,28 @@ export interface MathPlotCurve {
   color: string;
 }
 
+export interface MathPlotPoint {
+  x: number;
+  y: number;
+  label?: string;
+  color?: string;
+}
+
 export interface MathPlotSpec {
   title: string;
   caption: string;
   xDomain: [number, number];
   yDomain: [number, number];
   data: MathPlotCurve[];
+  points: MathPlotPoint[];
+}
+
+export interface Plot3DPoint {
+  x: number;
+  y: number;
+  z?: number;
+  label?: string;
+  color?: string;
 }
 
 export interface Plot3DSpec {
@@ -561,6 +577,7 @@ export interface Plot3DSpec {
   expr: string;
   xlim: [number, number];
   ylim: [number, number];
+  points: Plot3DPoint[];
 }
 
 export interface VectorFieldSpec {
@@ -609,11 +626,38 @@ export function safeJsonObj(code: string): Record<string, any> | null {
 export function parseMathPlotSpec(code: string): MathPlotSpec {
   const obj = safeJsonObj(code) || {};
   const data = Array.isArray(obj.data)
-    ? obj.data.map((d: any, idx: number) => ({
-        fn: String(d?.fn || 'sin(x)'),
-        color: String(d?.color || ['#d49b27', '#0284c7', '#10b981', '#ec4899'][idx % 4]),
-      }))
+    ? obj.data
+        .filter((d: any) => d?.fn || (!d?.fnType && !d?.points && !d?.location))
+        .map((d: any, idx: number) => ({
+          fn: String(d?.fn || 'sin(x)'),
+          color: String(d?.color || ['#d49b27', '#0284c7', '#10b981', '#ec4899'][idx % 4]),
+        }))
     : [{ fn: 'sin(x)', color: '#d49b27' }];
+  if (data.length === 0) data.push({ fn: 'sin(x)', color: '#d49b27' });
+  const rawPts = Array.isArray(obj.points) ? obj.points : [];
+  const points: MathPlotPoint[] = rawPts
+    .map((p: any): MathPlotPoint | null => {
+      if (Array.isArray(p) && p.length >= 2) {
+        return {
+          x: Number(p[0]) || 0,
+          y: Number(p[1]) || 0,
+          label: p[2] !== undefined ? String(p[2]) : '',
+          color: '#ef4444',
+        };
+      }
+      if (p && typeof p === 'object') {
+        const cx = Array.isArray(p.coords) ? Number(p.coords[0]) : Number(p.x);
+        const cy = Array.isArray(p.coords) ? Number(p.coords[1]) : Number(p.y);
+        return {
+          x: Number.isFinite(cx) ? cx : 0,
+          y: Number.isFinite(cy) ? cy : 0,
+          label: p.label !== undefined ? String(p.label) : '',
+          color: String(p.color || '#ef4444'),
+        };
+      }
+      return null;
+    })
+    .filter((p: MathPlotPoint | null): p is MathPlotPoint => p !== null);
   const xd = Array.isArray(obj.xDomain) && obj.xDomain.length === 2 ? [Number(obj.xDomain[0]) || -5, Number(obj.xDomain[1]) || 5] : [-5, 5];
   const yd = Array.isArray(obj.yDomain) && obj.yDomain.length === 2 ? [Number(obj.yDomain[0]) || -2, Number(obj.yDomain[1]) || 2] : [-2, 2];
   return {
@@ -622,6 +666,7 @@ export function parseMathPlotSpec(code: string): MathPlotSpec {
     xDomain: xd as [number, number],
     yDomain: yd as [number, number],
     data,
+    points,
   };
 }
 
@@ -632,6 +677,16 @@ export function serializeMathPlotSpec(spec: MathPlotSpec): string {
     xDomain: spec.xDomain,
     yDomain: spec.yDomain,
     data: spec.data.map((d) => ({ fn: d.fn, color: d.color })),
+    ...(spec.points.length > 0
+      ? {
+          points: spec.points.map((pt) => ({
+            x: Number(pt.x) || 0,
+            y: Number(pt.y) || 0,
+            ...(pt.label?.trim() ? { label: pt.label.trim() } : {}),
+            ...(pt.color ? { color: pt.color } : {}),
+          })),
+        }
+      : {}),
   };
   return JSON.stringify(out, null, 2);
 }
@@ -640,6 +695,32 @@ export function parsePlot3DSpec(code: string): Plot3DSpec {
   const obj = safeJsonObj(code) || {};
   const xl = Array.isArray(obj.xlim) && obj.xlim.length === 2 ? [Number(obj.xlim[0]), Number(obj.xlim[1])] : [-5, 5];
   const yl = Array.isArray(obj.ylim) && obj.ylim.length === 2 ? [Number(obj.ylim[0]), Number(obj.ylim[1])] : [-5, 5];
+  const rawPts = Array.isArray(obj.points) ? obj.points : [];
+  const points: Plot3DPoint[] = rawPts
+    .map((p: any): Plot3DPoint | null => {
+      if (Array.isArray(p) && p.length >= 2) {
+        const zVal = p.length >= 3 && p[2] !== null && p[2] !== undefined && p[2] !== '' ? Number(p[2]) : undefined;
+        return {
+          x: Number(p[0]) || 0,
+          y: Number(p[1]) || 0,
+          z: zVal !== undefined && Number.isFinite(zVal) ? zVal : undefined,
+          label: p[3] !== undefined ? String(p[3]) : '',
+          color: '#ef4444',
+        };
+      }
+      if (p && typeof p === 'object') {
+        const zVal = p.z !== null && p.z !== undefined && p.z !== '' ? Number(p.z) : undefined;
+        return {
+          x: Number(p.x) || 0,
+          y: Number(p.y) || 0,
+          z: zVal !== undefined && Number.isFinite(zVal) ? zVal : undefined,
+          label: p.label !== undefined ? String(p.label) : '',
+          color: String(p.color || '#ef4444'),
+        };
+      }
+      return null;
+    })
+    .filter((p: Plot3DPoint | null): p is Plot3DPoint => p !== null);
   return {
     kind: '3d',
     title: String(obj.title || ''),
@@ -647,6 +728,7 @@ export function parsePlot3DSpec(code: string): Plot3DSpec {
     expr: String(obj.expr || 'sin(sqrt(x**2 + y**2))'),
     xlim: [Number.isFinite(xl[0]) ? xl[0] : -5, Number.isFinite(xl[1]) ? xl[1] : 5],
     ylim: [Number.isFinite(yl[0]) ? yl[0] : -5, Number.isFinite(yl[1]) ? yl[1] : 5],
+    points,
   };
 }
 
@@ -1247,9 +1329,9 @@ export function replaceDiagramOrImageInMarkdown(
 
   if (src.kind === 'diagram') {
     const diagLangs = new Set([
-      'sfg', 'block', 'mechanics', 'circuit', 'chemistry', 'geometry',
+      'sfg', 'block', 'mechanics', 'circuit', 'chemistry', 'geology', 'geometry',
       'plot3d', 'vectorfield', 'mathplot_py', 'd2', 'mermaid',
-      'mathplot', 'wavedrom', 'vega-lite',
+      'mathplot', 'wavedrom', 'vega-lite', 'draw',
     ]);
     const fenceRe = /```([\w-]+)?\r?\n([\s\S]*?)```/g;
     const candidates: Array<{ start: number; end: number; lang: string; body: string; diagIdx: number }> = [];

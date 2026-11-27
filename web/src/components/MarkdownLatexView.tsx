@@ -29,10 +29,12 @@ const INSTANT_VECTOR_LANGS = new Set([
   'mechanics',
   'circuit',
   'chemistry',
+  'geology',
   'geometry',
   'plot3d',
   'vectorfield',
   'mathplot_py',
+  'draw',
 ]);
 const SERVER_DIAGRAM_LANGS = new Set(['d2']);
 
@@ -42,10 +44,12 @@ const CLIENT_DIAGRAM_LANGS = new Set([
   'mechanics',
   'circuit',
   'chemistry',
+  'geology',
   'geometry',
   'plot3d',
   'vectorfield',
   'mathplot_py',
+  'draw',
   'mermaid',
   'mathplot',
   'wavedrom',
@@ -59,10 +63,12 @@ const DARK_NATIVE_LANGS = new Set([
   'mechanics',
   'circuit',
   'chemistry',
+  'geology',
   'geometry',
   'plot3d',
   'vectorfield',
   'mathplot_py',
+  'draw',
 ]);
 
 const svgCache = new Map<string, string>();
@@ -265,6 +271,52 @@ function normalizeRenderedSVG(raw: string): string {
   return out;
 }
 
+function buildFunctionPlotOptions(cleanCode: string, target: HTMLElement, width: number, height: number): any {
+  let spec: any;
+  try {
+    spec = formatSpecStrings(JSON.parse(cleanCode));
+  } catch {
+    spec = { data: [{ fn: cleanCode.replace(/^y\s*=\s*/i, '') }] };
+  }
+  const { points: rawPoints, caption: _cap, footer: _ftr, ...restSpec } = spec || {};
+  const baseData: any[] = Array.isArray(restSpec.data) ? [...restSpec.data] : [];
+  if (Array.isArray(rawPoints)) {
+    for (const pt of rawPoints) {
+      const px = Array.isArray(pt) ? Number(pt[0]) : Number(pt?.x);
+      const py = Array.isArray(pt) ? Number(pt[1]) : Number(pt?.y);
+      if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
+      const col = (!Array.isArray(pt) && pt?.color) || '#ef4444';
+      const lbl = Array.isArray(pt) ? (pt[2] ? String(pt[2]) : '') : pt?.label ? String(pt.label) : '';
+      baseData.push({
+        fnType: 'points',
+        graphType: 'scatter',
+        points: [[px, py]],
+        color: col,
+        skipTip: true,
+        attr: { r: 4.5, fill: col, stroke: col, 'stroke-width': 1.8, opacity: 1 },
+      });
+      if (lbl) {
+        baseData.push({
+          fnType: 'text',
+          graphType: 'text',
+          location: [px, py],
+          text: lbl,
+          color: col,
+          attr: { dx: 8, dy: -8, 'font-size': 12.5, 'font-weight': 600, fill: col },
+        });
+      }
+    }
+  }
+  return {
+    target,
+    width,
+    height,
+    grid: true,
+    ...restSpec,
+    data: baseData,
+  };
+}
+
 const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'light' }> = ({
   lang,
   code,
@@ -370,21 +422,9 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
           if (cancelled || !containerRef.current) return;
           try {
             containerRef.current.innerHTML = '';
-            let spec: any;
-            try {
-              spec = formatSpecStrings(JSON.parse(meta.cleanCode));
-            } catch {
-              spec = { data: [{ fn: meta.cleanCode.replace(/^y\s*=\s*/i, '') }] };
-            }
             const measured = containerRef.current.clientWidth;
             const w = measured > 120 ? Math.min(580, measured - 20) : 480;
-            functionPlot({
-              target: containerRef.current,
-              width: w,
-              height: 320,
-              grid: true,
-              ...spec,
-            });
+            functionPlot(buildFunctionPlotOptions(meta.cleanCode, containerRef.current, w, 320));
           } catch (e: any) {
             if (!cancelled) setErr(e?.message || 'MathPlot 语法错误');
           }
@@ -518,13 +558,7 @@ export async function renderDiagramToSVGString(
     document.body.appendChild(offscreen);
     try {
       if (lang === 'mathplot') {
-        let spec: any;
-        try {
-          spec = formatSpecStrings(JSON.parse(meta.cleanCode));
-        } catch {
-          spec = { data: [{ fn: meta.cleanCode.replace(/^y\s*=\s*/i, '') }] };
-        }
-        functionPlot({ target: offscreen, width: 560, height: 340, grid: true, ...spec });
+        functionPlot(buildFunctionPlotOptions(meta.cleanCode, offscreen, 560, 340));
       } else {
         const spec = formatSpecStrings(JSON.parse(meta.cleanCode));
         await embed(

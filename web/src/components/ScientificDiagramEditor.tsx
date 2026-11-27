@@ -103,6 +103,8 @@ import {
   VegaLiteBuilder,
   WaveDromBuilder,
 } from './ScientificBuilders';
+import { GeologyDiagramEditor } from './GeologyDiagramEditor';
+import { DrawDiagramEditor } from './DrawDiagramEditor';
 
 interface Props {
   engine: string;
@@ -230,6 +232,35 @@ export const ScientificDiagramEditor: React.FC<Props> = ({
       <div className="sde-shell">
         <VegaLiteBuilder code={code} onChangeCode={commitCode} canUndo={canUndo} canRedo={canRedo} onUndo={undo} onRedo={redo} />
       </div>
+    );
+  }
+
+  if (engine === 'geology') {
+    return (
+      <GeologyDiagramEditor
+        code={code}
+        theme={theme}
+        onChangeCode={commitCode}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        onUndo={undo}
+        onRedo={redo}
+        onClearAll={onClearAll}
+      />
+    );
+  }
+  if (engine === 'draw') {
+    return (
+      <DrawDiagramEditor
+        code={code}
+        theme={theme}
+        onChangeCode={commitCode}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        onUndo={undo}
+        onRedo={redo}
+        onClearAll={onClearAll}
+      />
     );
   }
 

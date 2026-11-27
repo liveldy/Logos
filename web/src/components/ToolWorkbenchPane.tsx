@@ -47,8 +47,12 @@ const DIAGRAM_ENGINE_GROUPS: Array<Array<{ value: string; label: string }>> = [
     { value: 'vectorfield', label: 'Vectorfield · 电磁向量场' },
     { value: 'wavedrom', label: 'WaveDrom · 数字逻辑时序' },
     { value: 'chemistry', label: 'Chemistry · 化学实验装置' },
+    { value: 'geology', label: 'Geology · 地质学绘图' },
     { value: 'block', label: 'Block · 控制学方框图' },
     { value: 'sfg', label: 'SFG · 信号流图' },
+  ],
+  [
+    { value: 'draw', label: 'Draw · 自定义绘图' },
   ],
 ];
 
@@ -182,6 +186,10 @@ arrow (255,96) -> (325,96) : F_em = Bli`,
           { fn: 'exp(-0.25*x)', color: '#0284c7' },
           { fn: '-exp(-0.25*x)', color: '#0284c7' },
         ],
+        points: [
+          { x: 0, y: 1, label: 'P0(0, 1)', color: '#ef4444' },
+          { x: 1.57, y: 0.675, label: '极值点', color: '#10b981' },
+        ],
       },
       null,
       2,
@@ -197,6 +205,10 @@ arrow (255,96) -> (325,96) : F_em = Bli`,
         expr: 'sin(sqrt(x**2 + y**2))',
         xlim: [-6, 6],
         ylim: [-6, 6],
+        points: [
+          { x: 0, y: 0, z: 0, label: 'O(0,0,0)', color: '#f59e0b' },
+          { x: 1.57, y: 0, label: '波峰 M1', color: '#ef4444' },
+        ],
       },
       null,
       2,
@@ -361,6 +373,50 @@ y -> pid: 负反馈`,
       2,
     ),
   },
+  {
+    label: '地质构造与板块略图 (Geology)',
+    engine: 'geology',
+    code: `title: 区域地质构造与板块活动示意
+canvas 680 420
+map_base china_tectonic (55,30) 410 290 : 中国主要板块与构造带 | lon0=70,span_lon=65,lat0=15,span_lat=40
+geoline thrust (115,215), (165,240), (225,248) : 喜马拉雅逆冲带 | stroke=#b91c1c,sw=2.2
+geoline strike_slip (320,235), (345,165), (375,105) : 郯庐断裂带 | stroke=#ea580c,sense=left
+map_marker earthquake (185,220) : 震中 M7.2 | color=#dc2626
+map_marker volcano (392,118) : 长白山 | color=#dc2626
+map_marker strike_dip (245,180) : J_2 | strike=42,dip=35
+compass (430,72) 20 : N
+scalebar (65,355) 110 : 500 km
+legend (490,45) 165 160 : 地质图例 | items=逆冲断层:thrust:#b91c1c;走滑断裂:strike_slip:#ea580c;火山口:volcano:#dc2626;地震台站:earthquake:#dc2626;岩层产状:strike_dip:#111827`,
+  },
+  {
+    label: '地层剖面柱与不整合 (Geology)',
+    engine: 'geology',
+    code: `title: 沉积盆地地层柱状剖面图
+canvas 640 400
+strata_rect (120,40) 200 62 : Q 第四系黄土冲积 | litho=loess,color=#fef08a
+geoline unconformity (105,102), (335,102) : 不整合面 | stroke=#b45309
+strata_rect (120,102) 200 66 : K_1 早白垩砂岩 | litho=sandstone,color=#fde68a
+strata_rect (120,168) 200 58 : J_2 泥页岩含煤 | litho=shale,color=#cbd5e1
+strata_rect (120,226) 200 68 : C-P 海相灰岩 | litho=limestone,color=#bae6fd
+strata_rect (120,294) 200 66 : \\gamma_5 花岗岩基底 | litho=granite,color=#fecaca
+geoline normal_fault (210,108), (245,356) : F_1 正断层 | stroke=#dc2626,side=right
+map_marker oil_well (285,36) : 钻孔 ZK1 | color=#16a34a
+legend (370,60) 195 165 : 地层图例 | items=黄土:loess:#fef08a;砂岩:sandstone:#fde68a;页岩:shale:#cbd5e1;灰岩:limestone:#bae6fd;花岗岩:granite:#fecaca`,
+  },
+  {
+    label: '自由手绘与几何草图 (Draw)',
+    engine: 'draw',
+    code: `title: 自由手绘与几何标注画板
+canvas 640 400
+rect (55,55) 170 95 : 输入模块 | stroke=#0284c7,fill=#e0f2fe,sw=2,round=10
+diamond (275,55) 115 95 : 条件判断 | stroke=#d97706,fill=#fef3c7,sw=2
+ellipse (505,102) 72 45 : 输出结论 | stroke=#059669,fill=#d1fae5,sw=2
+arrow (225,102) -> (275,102) | stroke=#334155,sw=2.2
+arrow (390,102) -> (433,102) | stroke=#334155,sw=2.2
+triangle (85,220) 110 90 : \\Delta ABC | stroke=#7c3aed,fill=#ede9fe,sw=2
+pen (270,275), (305,235), (355,290), (410,245), (465,270) | stroke=#dc2626,sw=3
+text (270,320) : 自由画笔与公式标注 $y = f(x)$ | color=#dc2626,fs=14,bold`,
+  },
 ];
 
 interface Props {
@@ -427,11 +483,12 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   const [searchErr, setSearchErr] = useState('');
 
   // 3. Diagram state (interactive visual editor + source code + image-to-code mode)
+  const defaultDiagramPreset = DIAGRAM_PRESETS.find((p) => p.engine === 'mathplot') || DIAGRAM_PRESETS[0];
   const [diagMode, setDiagMode] = useState<'visual' | 'code' | 'from_image'>('visual');
-  const [diagEngine, setDiagEngine] = useState('sfg');
-  const [diagCode, setRawDiagCode] = useState(DIAGRAM_PRESETS[0].code);
+  const [diagEngine, setDiagEngine] = useState(defaultDiagramPreset.engine);
+  const [diagCode, setRawDiagCode] = useState(defaultDiagramPreset.code);
   const diagHistRef = useRef<{ stack: { engine: string; code: string }[]; idx: number }>({
-    stack: [{ engine: 'sfg', code: DIAGRAM_PRESETS[0].code }],
+    stack: [{ engine: defaultDiagramPreset.engine, code: defaultDiagramPreset.code }],
     idx: 0,
   });
   const [, setDiagHistTick] = useState(0);
@@ -469,7 +526,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     setDiagEngine(snap.engine);
     setRawDiagCode(snap.code);
   };
-  const [diagTitle, setDiagTitle] = useState('梅森公式多回路信号流图');
+  const [diagTitle, setDiagTitle] = useState('正弦阻尼与包络线');
   const [diagErr, setDiagErr] = useState('');
   const [diagImgFile, setDiagImgFile] = useState<{ filename: string; file_path: string; previewUrl?: string } | null>(null);
   const [diagImgTarget, setDiagImgTarget] = useState('auto');
@@ -1395,8 +1452,10 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                       <option value="geometry">Geometry · 几何作图</option>
                       <option value="mechanics">Mechanics · 电学-力学图</option>
                       <option value="chemistry">Chemistry · 化学实验装置</option>
+                      <option value="geology">Geology · 地质学绘图</option>
                       <option value="block">Block · 控制学方框图</option>
                       <option value="sfg">SFG · 信号流图</option>
+                      <option value="draw">Draw · 自定义绘图</option>
                     </select>
                     <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: 'var(--text-muted)', cursor: 'pointer' }}>
                       <input

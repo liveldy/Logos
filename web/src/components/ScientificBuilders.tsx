@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { ArrowDown, ArrowUp, Copy, Plus, Redo2, Trash2, Undo2 } from 'lucide-react';
 import {
+  MathPlotPoint,
   MathPlotSpec,
+  Plot3DPoint,
   Plot3DSpec,
   VectorFieldSpec,
   VegaLiteSpecModel,
@@ -15,6 +17,98 @@ import {
   serializeVegaLiteSpec,
   serializeWaveDromSpec,
 } from '../utils/diagramModel';
+
+interface PlotPointsEditorProps {
+  title: string;
+  points: Array<MathPlotPoint | Plot3DPoint>;
+  allowZ?: boolean;
+  defaultPrefix: string;
+  onChange: (next: any[]) => void;
+}
+
+const PlotPointsEditor: React.FC<PlotPointsEditorProps> = ({ title, points, allowZ, defaultPrefix, onChange }) => (
+  <>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+      <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>{title}</span>
+      <button
+        type="button"
+        className="btn btn-sm"
+        onClick={() =>
+          onChange([
+            ...points,
+            { x: 0, y: 0, label: `${defaultPrefix}${points.length + 1}`, color: '#ef4444' },
+          ])
+        }
+      >
+        <Plus size={12} /> 添加标注点
+      </button>
+    </div>
+    {points.length > 0 && (
+      <div className="sde-list-stack">
+        {points.map((pt, idx) => (
+          <div key={idx} className="sde-curve-row">
+            <input
+              type="color"
+              value={pt.color && pt.color.startsWith('#') ? pt.color : '#ef4444'}
+              onChange={(e) => onChange(points.map((p, i) => (i === idx ? { ...p, color: e.target.value } : p)))}
+              style={{ width: 26, height: 26, padding: 1, borderRadius: 6, border: '1px solid var(--border)', background: 'transparent', cursor: 'pointer' }}
+            />
+            <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-faint)' }}>x</span>
+            <input
+              type="number"
+              step="any"
+              className="input mono"
+              style={{ width: allowZ ? 66 : 76 }}
+              value={pt.x}
+              onChange={(e) => onChange(points.map((p, i) => (i === idx ? { ...p, x: Number(e.target.value) || 0 } : p)))}
+            />
+            <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-faint)' }}>y</span>
+            <input
+              type="number"
+              step="any"
+              className="input mono"
+              style={{ width: allowZ ? 66 : 76 }}
+              value={pt.y}
+              onChange={(e) => onChange(points.map((p, i) => (i === idx ? { ...p, y: Number(e.target.value) || 0 } : p)))}
+            />
+            {allowZ && (
+              <>
+                <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-faint)' }}>z</span>
+                <input
+                  type="number"
+                  step="any"
+                  className="input mono"
+                  style={{ width: 68 }}
+                  value={(pt as Plot3DPoint).z ?? ''}
+                  placeholder="自动"
+                  onChange={(e) => {
+                    const raw = e.target.value.trim();
+                    const zVal = raw === '' ? undefined : Number(raw);
+                    onChange(points.map((p, i) => (i === idx ? { ...p, z: zVal !== undefined && Number.isFinite(zVal) ? zVal : undefined } : p)));
+                  }}
+                />
+              </>
+            )}
+            <input
+              className="input"
+              style={{ flex: 1 }}
+              value={pt.label || ''}
+              placeholder="标注文字"
+              onChange={(e) => onChange(points.map((p, i) => (i === idx ? { ...p, label: e.target.value } : p)))}
+            />
+            <button
+              type="button"
+              className="btn btn-sm btn-danger"
+              onClick={() => onChange(points.filter((_, i) => i !== idx))}
+            >
+              <Trash2 size={12} />
+            </button>
+          </div>
+        ))}
+      </div>
+    )}
+  </>
+);
 
 interface BuilderProps {
   code: string;
@@ -191,6 +285,13 @@ export const MathPlotBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, ca
           </div>
         ))}
       </div>
+
+      <PlotPointsEditor
+        title="标注点 (x, y)"
+        points={spec.points}
+        defaultPrefix="P"
+        onChange={(points) => commit({ ...spec, points })}
+      />
     </div>
   );
 };
@@ -214,6 +315,17 @@ export const Plot3DBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, canU
           expr: next.expr,
           xlim: next.xlim,
           ylim: next.ylim,
+          ...(next.points.length > 0
+            ? {
+                points: next.points.map((pt) => ({
+                  x: Number(pt.x) || 0,
+                  y: Number(pt.y) || 0,
+                  ...(pt.z !== undefined && Number.isFinite(pt.z) ? { z: pt.z } : {}),
+                  ...(pt.label?.trim() ? { label: pt.label.trim() } : {}),
+                  ...(pt.color ? { color: pt.color } : {}),
+                })),
+              }
+            : {}),
         },
         null,
         2,
@@ -267,6 +379,14 @@ export const Plot3DBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, canU
           </div>
         </div>
       </div>
+
+      <PlotPointsEditor
+        title="标注点 (x, y, z)（z 留空自动落在曲面上）"
+        points={spec.points}
+        allowZ
+        defaultPrefix="M"
+        onChange={(points) => commit({ ...spec, points })}
+      />
     </div>
   );
 };

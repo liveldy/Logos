@@ -2,8 +2,12 @@
 // for science, engineering, circuit, geometry & 3D math diagrams.
 
 import { renderChemistrySVG } from './chemistrySvg';
+import { renderGeologySVG } from './geologySvg';
+import { renderDrawSVG } from './drawSvg';
 
 export * from './chemistrySvg';
+export * from './geologySvg';
+export * from './drawSvg';
 
 export interface DiagramThemePalette {
   bg: string;
@@ -1519,6 +1523,26 @@ function renderMathField(engine: string, code: string, theme: 'dark' | 'light'):
         zMax = Math.max(zMax, z);
       }
     }
+    const rawPts: any[] = Array.isArray(spec.points) ? spec.points : [];
+    const parsedPts = rawPts
+      .map((p: any) => {
+        if (Array.isArray(p) && p.length >= 2) {
+          const zRaw = p.length >= 3 && p[2] !== null && p[2] !== undefined && p[2] !== '' ? Number(p[2]) : undefined;
+          return { x: Number(p[0]) || 0, y: Number(p[1]) || 0, z: zRaw, label: p[3] ? String(p[3]) : '', color: '#ef4444' };
+        }
+        if (p && typeof p === 'object') {
+          const zRaw = p.z !== null && p.z !== undefined && p.z !== '' ? Number(p.z) : undefined;
+          return { x: Number(p.x) || 0, y: Number(p.y) || 0, z: zRaw, label: p.label ? String(p.label) : '', color: String(p.color || '#ef4444') };
+        }
+        return null;
+      })
+      .filter((p): p is { x: number; y: number; z: number | undefined; label: string; color: string } => !!p);
+    for (const pt of parsedPts) {
+      if (pt.z !== undefined && Number.isFinite(pt.z)) {
+        zMin = Math.min(zMin, pt.z);
+        zMax = Math.max(zMax, pt.z);
+      }
+    }
     if (Math.abs(zMax - zMin) < 1e-6) zMax = zMin + 1;
     const grid = rawZ.map((row, i) =>
       row.map((val, j) => {
@@ -1538,9 +1562,30 @@ function renderMathField(engine: string, code: string, theme: 'dark' | 'light'):
         quads.push(`<polygon points="${p1.sx.toFixed(1)},${p1.sy.toFixed(1)} ${p2.sx.toFixed(1)},${p2.sy.toFixed(1)} ${p3.sx.toFixed(1)},${p3.sy.toFixed(1)} ${p4.sx.toFixed(1)},${p4.sy.toFixed(1)}" fill="${fill}" fill-opacity="0.72" stroke="${pal.ink}" stroke-width="0.6" stroke-opacity="0.6"/>`);
       }
     }
+    const projPoint3d = (x: number, y: number, z: number) => {
+      const nx = Math.abs(xmax - xmin) < 1e-6 ? 0 : -1 + (2 * (x - xmin)) / (xmax - xmin);
+      const ny = Math.abs(ymax - ymin) < 1e-6 ? 0 : -1 + (2 * (y - ymin)) / (ymax - ymin);
+      const nz = ((z - zMin) / (zMax - zMin) - 0.5) * 1.4;
+      return { sx: 260 + (nx - ny) * 135, sy: 230 + (nx + ny) * 65 - nz * 115 };
+    };
+    const ptMarks: string[] = [];
+    for (const pt of parsedPts) {
+      const surfZ = safeEvalMath(expr, pt.x, pt.y);
+      const zUse = pt.z !== undefined && Number.isFinite(pt.z) ? pt.z : surfZ;
+      const pTop = projPoint3d(pt.x, pt.y, zUse);
+      if (Math.abs(zUse - surfZ) > 1e-4) {
+        const pSurf = projPoint3d(pt.x, pt.y, surfZ);
+        ptMarks.push(`<line x1="${pSurf.sx.toFixed(1)}" y1="${pSurf.sy.toFixed(1)}" x2="${pTop.sx.toFixed(1)}" y2="${pTop.sy.toFixed(1)}" stroke="${pt.color}" stroke-width="1.5" stroke-dasharray="3,2"/>`);
+        ptMarks.push(`<circle cx="${pSurf.sx.toFixed(1)}" cy="${pSurf.sy.toFixed(1)}" r="2.5" fill="none" stroke="${pt.color}" stroke-width="1.2"/>`);
+      }
+      ptMarks.push(`<circle cx="${pTop.sx.toFixed(1)}" cy="${pTop.sy.toFixed(1)}" r="5.5" fill="${pal.bg}" fill-opacity="0.88"/>`);
+      ptMarks.push(`<circle cx="${pTop.sx.toFixed(1)}" cy="${pTop.sy.toFixed(1)}" r="3.8" fill="${pt.color}" stroke="${pal.ink}" stroke-width="1"/>`);
+      const lbl = pt.label?.trim() || `(${pt.x}, ${pt.y}, ${Number(zUse.toFixed(2))})`;
+      ptMarks.push(`<text x="${(pTop.sx + 7).toFixed(1)}" y="${(pTop.sy - 7).toFixed(1)}" fill="${pt.color}" stroke="${pal.bg}" stroke-width="3" paint-order="stroke" font-size="12" font-weight="bold">${formatMathSVG(lbl)}</text>`);
+    }
     const cap3d = (spec.caption || spec.footer || '').trim();
     const h3d = cap3d ? 424 : 400;
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 ${h3d}" width="520" height="${h3d}" font-family="Noto Sans SC, sans-serif"><rect width="520" height="${h3d}" fill="${pal.bg}" rx="8"/><text x="260" y="28" text-anchor="middle" fill="${pal.ink}" font-size="15" font-weight="bold">${formatMathSVG(spec.title || `z = ${expr}`)}</text>${quads.join('')}${cap3d ? `<text x="260" y="414" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${formatMathSVG(cap3d)}</text>` : ''}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 ${h3d}" width="520" height="${h3d}" font-family="Noto Sans SC, sans-serif"><rect width="520" height="${h3d}" fill="${pal.bg}" rx="8"/><text x="260" y="28" text-anchor="middle" fill="${pal.ink}" font-size="15" font-weight="bold">${formatMathSVG(spec.title || `z = ${expr}`)}</text>${quads.join('')}${ptMarks.join('')}${cap3d ? `<text x="260" y="414" text-anchor="middle" fill="${pal.muted}" font-size="12.5">${formatMathSVG(cap3d)}</text>` : ''}</svg>`;
   }
 
   const uExpr = spec.u || '-y';
@@ -1581,6 +1626,10 @@ export function renderInstantVectorSVG(lang: string, code: string, theme: 'dark'
       return renderMechanicsCircuit(code, theme);
     case 'chemistry':
       return renderChemistrySVG(code, theme);
+    case 'geology':
+      return renderGeologySVG(code, theme);
+    case 'draw':
+      return renderDrawSVG(code, theme);
     case 'geometry':
       return renderGeometry(code, theme);
     case 'plot3d':

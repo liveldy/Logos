@@ -23,6 +23,7 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
+  FileText,
   GripVertical,
   HardDrive,
   HardDriveDownload,
@@ -97,10 +98,149 @@ export function groupAndOrderBookDocs(book: Book, bookDocs: DocSummary[]): {
   return { groups, orderedAll };
 }
 
+export function downloadMarkdownFile(title: string, docPath: string, content: string): string {
+  const pathBase = (docPath || '').replace(/\\/g, '/').split('/').pop() || '';
+  const rawName = (pathBase || title || '未命名笔记').trim();
+  const safeBase = rawName.replace(/[<>:"/\\|?*]+/g, '_');
+  const filename = /\.(md|markdown)$/i.test(safeBase) ? safeBase : `${safeBase}.md`;
+  const blob = new Blob([content || ''], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return filename;
+}
+
+export interface DroppedMarkdownFile {
+  name: string;
+  title: string;
+  content: string;
+}
+
+interface MdDropImportModalProps {
+  files: DroppedMarkdownFile[];
+  activeDocTitle?: string;
+  hasActiveDoc: boolean;
+  webCloudOnly?: boolean;
+  cloudUser?: CloudUser | null;
+  busy?: boolean;
+  onClose: () => void;
+  onChoose: (action: 'append' | 'replace' | 'new') => void;
+}
+
+export const MdDropImportModal: React.FC<MdDropImportModalProps> = ({
+  files,
+  activeDocTitle,
+  hasActiveDoc,
+  webCloudOnly,
+  cloudUser,
+  busy,
+  onClose,
+  onChoose,
+}) => {
+  const first = files[0];
+  const mergedPreview = files.map((f) => f.content).join('\n\n').slice(0, 260);
+  return (
+    <div className="modal-backdrop" onClick={() => !busy && onClose()}>
+      <div className="modal-card" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <FileText size={17} color="var(--accent)" />
+            <h3 style={{ margin: 0, fontSize: 15 }}>导入 Markdown 文档</h3>
+          </div>
+          <button className="btn btn-icon" disabled={busy} onClick={onClose}>
+            <X size={16} />
+          </button>
+        </div>
+
+        <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 10 }}>
+          {files.length === 1 ? (
+            <>
+              已识别文件：<strong style={{ color: 'var(--text-primary)' }}>{first.name}</strong>（{first.content.length} 字符）
+            </>
+          ) : (
+            <>
+              已识别 <strong>{files.length}</strong> 个 Markdown 文件：{files.map((f) => f.name).join('、')}
+            </>
+          )}
+        </div>
+
+        <pre
+          className="mono"
+          style={{
+            margin: '0 0 14px',
+            padding: '8px 10px',
+            borderRadius: 8,
+            border: '1px solid var(--border)',
+            background: 'var(--bg-elevated)',
+            fontSize: 11.5,
+            maxHeight: 110,
+            overflow: 'hidden',
+            whiteSpace: 'pre-wrap',
+            color: 'var(--text-muted)',
+          }}
+        >
+          {mergedPreview || '（空文档）'}
+          {files.map((f) => f.content).join('\n\n').length > 260 ? '…' : ''}
+        </pre>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <button
+            className="btn"
+            style={{ justifyContent: 'flex-start', padding: '10px 12px', textAlign: 'left', flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}
+            disabled={!hasActiveDoc || busy}
+            onClick={() => onChoose('append')}
+          >
+            <span style={{ fontWeight: 600, fontSize: 13 }}>补充到当前文档末尾</span>
+            <span style={{ fontSize: 11.5, color: 'var(--text-faint)' }}>
+              {hasActiveDoc ? `追加到《${activeDocTitle || '当前文档'}》正文末尾` : '当前未打开任何文档，不可用'}
+            </span>
+          </button>
+
+          <button
+            className="btn"
+            style={{ justifyContent: 'flex-start', padding: '10px 12px', textAlign: 'left', flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}
+            disabled={!hasActiveDoc || busy}
+            onClick={() => onChoose('replace')}
+          >
+            <span style={{ fontWeight: 600, fontSize: 13 }}>替换当前文档的内容</span>
+            <span style={{ fontSize: 11.5, color: 'var(--text-faint)' }}>
+              {hasActiveDoc ? `覆盖《${activeDocTitle || '当前文档'}》的正文内容` : '当前未打开任何文档，不可用'}
+            </span>
+          </button>
+
+          <button
+            className="btn btn-primary"
+            style={{ justifyContent: 'flex-start', padding: '10px 12px', textAlign: 'left', flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}
+            disabled={busy}
+            onClick={() => onChoose('new')}
+          >
+            <span style={{ fontWeight: 600, fontSize: 13 }}>保存为新建文档</span>
+            <span style={{ fontSize: 11.5, opacity: 0.9 }}>
+              {webCloudOnly
+                ? cloudUser
+                  ? '保存至你的云端知识库并打开编辑'
+                  : '需要先登录 Holos 账号才可保存至云端'
+                : cloudUser
+                  ? '保存至云端知识库并打开编辑'
+                  : '保存为本地新建文档并打开编辑'}
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 interface BookModalProps {
   book?: Book | null;
   cloudUser?: CloudUser | null;
   defaultStorage?: 'local' | 'cloud';
+  webCloudOnly?: boolean;
   onRequireAuth?: () => void;
   onClose: () => void;
   onSave: (payload: { title: string; author: string; cover: string; description: string; storage: 'local' | 'cloud' }) => Promise<void>;
@@ -111,6 +251,7 @@ const BookModal: React.FC<BookModalProps> = ({
   book,
   cloudUser,
   defaultStorage = 'local',
+  webCloudOnly,
   onRequireAuth,
   onClose,
   onSave,
@@ -121,19 +262,20 @@ const BookModal: React.FC<BookModalProps> = ({
   const [author, setAuthor] = useState(book?.author || 'Logos');
   const [cover, setCover] = useState(book?.cover || 'obsidian-gold');
   const [description, setDescription] = useState(book?.description || '');
-  const [storage, setStorage] = useState<'local' | 'cloud'>(book?.storage || defaultStorage);
+  const [storage, setStorage] = useState<'local' | 'cloud'>(webCloudOnly ? 'cloud' : book?.storage || defaultStorage);
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    if (!book && storage === 'cloud' && !cloudUser) {
+    if ((webCloudOnly || (!book && storage === 'cloud')) && !cloudUser) {
+      dialog.toast('网页端游客无法保存，请先登录 Holos 账号', 'warn');
       onRequireAuth?.();
       return;
     }
     setBusy(true);
     try {
-      await onSave({ title: title.trim(), author: author.trim(), cover, description: description.trim(), storage });
+      await onSave({ title: title.trim(), author: author.trim(), cover, description: description.trim(), storage: webCloudOnly ? 'cloud' : storage });
       onClose();
     } finally {
       setBusy(false);
@@ -170,7 +312,7 @@ const BookModal: React.FC<BookModalProps> = ({
         </div>
 
         <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
-          {!book && (
+          {!book && !webCloudOnly && (
             <div>
               <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>存储位置</label>
               <div style={{ display: 'flex', gap: 8 }}>
@@ -250,6 +392,7 @@ interface SidebarProps {
   searchQuery: string;
   cloudUser: CloudUser | null;
   canRevealLocal: boolean;
+  webCloudOnly?: boolean;
   onRequireAuth: () => void;
   onSearchChange: (q: string) => void;
   onSelectDoc: (id: string, storage?: 'local' | 'cloud') => void;
@@ -270,6 +413,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   searchQuery,
   cloudUser,
   canRevealLocal,
+  webCloudOnly,
   onRequireAuth,
   onSearchChange,
   onSelectDoc,
@@ -285,7 +429,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   const dialog = useDialog();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [groupCollapsed, setGroupCollapsed] = useState<Record<string, boolean>>({});
-  const [scope, setScope] = useState<'all' | 'local' | 'cloud'>('all');
+  const [scope, setScope] = useState<'all' | 'local' | 'cloud'>(webCloudOnly ? 'cloud' : 'all');
   const [showNewBook, setShowNewBook] = useState(false);
   const [editingBook, setEditingBook] = useState<Book | null>(null);
   const [dragDoc, setDragDoc] = useState<{ bookId: string; docId: string } | null>(null);
@@ -295,8 +439,8 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   const isExpanded = (bookId: string) => expanded[bookId] !== false;
   const toggleBook = (bookId: string) => setExpanded((p) => ({ ...p, [bookId]: !isExpanded(bookId) }));
 
-  const filteredBooks = books.filter((b) => scope === 'all' || (b.storage || 'local') === scope);
-  const filteredDocs = docs.filter((d) => scope === 'all' || (d.storage || 'local') === scope);
+  const filteredBooks = webCloudOnly ? books : books.filter((b) => scope === 'all' || (b.storage || 'local') === scope);
+  const filteredDocs = webCloudOnly ? docs : docs.filter((d) => scope === 'all' || (d.storage || 'local') === scope);
 
   const docsByBook = new Map<string, DocSummary[]>();
   const standaloneDocs: DocSummary[] = [];
@@ -456,7 +600,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
     );
   };
 
-  const targetStorage: 'local' | 'cloud' = scope === 'cloud' ? 'cloud' : 'local';
+  const targetStorage: 'local' | 'cloud' = webCloudOnly ? 'cloud' : scope === 'cloud' ? 'cloud' : 'local';
 
   return (
     <>
@@ -466,13 +610,25 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
           <span>知识库</span>
         </div>
         <div style={{ display: 'flex', gap: 5 }}>
-          <button className="btn btn-sm" onClick={() => setShowNewBook(true)} title="新建书籍">
+          <button
+            className="btn btn-sm"
+            onClick={() => {
+              if (webCloudOnly && !cloudUser) {
+                dialog.toast('网页端游客无法新建书籍，请先登录 Holos 账号', 'warn');
+                onRequireAuth();
+                return;
+              }
+              setShowNewBook(true);
+            }}
+            title="新建书籍"
+          >
             <BookPlus size={14} /> 书籍
           </button>
           <button
             className="btn btn-sm btn-primary"
             onClick={() => {
-              if (targetStorage === 'cloud' && !cloudUser) {
+              if ((webCloudOnly || targetStorage === 'cloud') && !cloudUser) {
+                if (webCloudOnly) dialog.toast('网页端游客无法新建或保存文档，请先登录 Holos 账号', 'warn');
                 onRequireAuth();
                 return;
               }
@@ -499,17 +655,19 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             onChange={(e) => onSearchChange(e.target.value)}
           />
         </div>
-        <div style={{ display: 'flex', gap: 4 }}>
-          <button className={`btn btn-sm ${scope === 'all' ? 'btn-primary' : ''}`} style={{ flex: 1, padding: '3px 6px', fontSize: 11.5 }} onClick={() => setScope('all')}>
-            全部
-          </button>
-          <button className={`btn btn-sm ${scope === 'local' ? 'btn-primary' : ''}`} style={{ flex: 1, padding: '3px 6px', fontSize: 11.5 }} onClick={() => setScope('local')}>
-            本地
-          </button>
-          <button className={`btn btn-sm ${scope === 'cloud' ? 'btn-primary' : ''}`} style={{ flex: 1, padding: '3px 6px', fontSize: 11.5 }} onClick={() => setScope('cloud')}>
-            云端
-          </button>
-        </div>
+        {!webCloudOnly && (
+          <div style={{ display: 'flex', gap: 4 }}>
+            <button className={`btn btn-sm ${scope === 'all' ? 'btn-primary' : ''}`} style={{ flex: 1, padding: '3px 6px', fontSize: 11.5 }} onClick={() => setScope('all')}>
+              全部
+            </button>
+            <button className={`btn btn-sm ${scope === 'local' ? 'btn-primary' : ''}`} style={{ flex: 1, padding: '3px 6px', fontSize: 11.5 }} onClick={() => setScope('local')}>
+              本地
+            </button>
+            <button className={`btn btn-sm ${scope === 'cloud' ? 'btn-primary' : ''}`} style={{ flex: 1, padding: '3px 6px', fontSize: 11.5 }} onClick={() => setScope('cloud')}>
+              云端
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="doc-list">
@@ -692,10 +850,13 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
 
         {filteredBooks.length === 0 && filteredDocs.length === 0 && (
           <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-muted)', fontSize: 12.5 }}>
-            {scope === 'cloud' && !cloudUser ? (
-              <button className="btn btn-sm btn-primary" onClick={onRequireAuth}>
-                登录开启云端书库
-              </button>
+            {(webCloudOnly || scope === 'cloud') && !cloudUser ? (
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+                <span>{webCloudOnly ? '网页端仅支持云端知识库，游客无法保存' : '未登录云端账号'}</span>
+                <button className="btn btn-sm btn-primary" onClick={onRequireAuth}>
+                  登录开启云端书库
+                </button>
+              </div>
             ) : (
               '暂无文档'
             )}
@@ -707,6 +868,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
         <BookModal
           cloudUser={cloudUser}
           defaultStorage={targetStorage}
+          webCloudOnly={webCloudOnly}
           onRequireAuth={onRequireAuth}
           onClose={() => setShowNewBook(false)}
           onSave={onCreateBook}
@@ -716,6 +878,8 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
         <BookModal
           book={editingBook}
           cloudUser={cloudUser}
+          webCloudOnly={webCloudOnly}
+          onRequireAuth={onRequireAuth}
           onClose={() => setEditingBook(null)}
           onSave={(p) => onUpdateBook(editingBook.id, p, editingBook.storage || 'local')}
           onDelete={(delDocs) => onDeleteBook(editingBook.id, delDocs, editingBook.storage || 'local')}
@@ -793,9 +957,10 @@ interface EditorProps {
   allDocs: DocSummary[];
   theme: 'dark' | 'light';
   canRevealLocal: boolean;
+  webCloudOnly?: boolean;
   syncedSplitPct?: number;
   onSplitCommit?: (pct: number) => void;
-  onSave: (id: string, bookId: string, groupName: string, title: string, path: string, content: string, storage: 'local' | 'cloud') => Promise<void>;
+  onSave: (id: string, bookId: string, groupName: string, title: string, path: string, content: string, storage: 'local' | 'cloud') => Promise<boolean | void>;
   onDelete: (id: string, storage: 'local' | 'cloud') => Promise<void>;
   onRevealDoc: (doc: Document) => void;
   onSyncDocStorage?: (doc: Document, target: 'local' | 'cloud') => Promise<void>;
@@ -812,6 +977,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   allDocs,
   theme,
   canRevealLocal,
+  webCloudOnly,
   syncedSplitPct,
   onSplitCommit,
   onSave,
@@ -1138,8 +1304,13 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
 
   if (!doc) {
     return (
-      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', padding: 20, textAlign: 'center' }}>
-        选择或新建文档开始编辑
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', padding: 20, textAlign: 'center', gap: 6 }}>
+        <div>{webCloudOnly ? '选择或新建云端文档开始编辑' : '选择或新建文档开始编辑'}</div>
+        <div style={{ fontSize: 12, color: 'var(--text-faint)' }}>
+          {webCloudOnly
+            ? '网页端仅支持账户云端文档（游客不可保存）；支持直接拖入 .md 文件导入'
+            : '支持直接将本地 .md 文档拖入左侧目录或当前文档区域'}
+        </div>
       </div>
     );
   }
@@ -1157,11 +1328,16 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   const handleSave = async () => {
     setSaving(true);
     try {
-      await onSave(doc.id, bookId, bookId ? groupName.trim() : '', title, path, content, docStorage);
-      setDirty(false);
+      const ok = await onSave(doc.id, bookId, bookId ? groupName.trim() : '', title, path, content, docStorage);
+      if (ok !== false) setDirty(false);
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleDownloadLocalFile = () => {
+    const fname = downloadMarkdownFile(title || doc.title, path || doc.path, content);
+    dialog.toast(`已下载 ${fname}`, 'success');
   };
 
   const handleExportPDF = async () => {
@@ -1473,15 +1649,21 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 <FolderOpen size={13} />
               </button>
             )}
-            {onSyncDocStorage && (
+            {(webCloudOnly || onSyncDocStorage) && (
               <button
                 className="btn btn-sm btn-icon-only icon-tip-btn"
-                data-tip={docStorage === 'cloud' ? '存本地' : '存云端'}
+                data-tip={webCloudOnly ? '存本地（下载 .md）' : docStorage === 'cloud' ? '存本地' : '存云端'}
                 data-tip-align="left"
-                aria-label={docStorage === 'cloud' ? '存本地' : '存云端'}
-                onClick={() => onSyncDocStorage(doc, docStorage === 'cloud' ? 'local' : 'cloud')}
+                aria-label={webCloudOnly ? '存本地' : docStorage === 'cloud' ? '存本地' : '存云端'}
+                onClick={() => {
+                  if (webCloudOnly) {
+                    handleDownloadLocalFile();
+                  } else if (onSyncDocStorage) {
+                    void onSyncDocStorage(doc, docStorage === 'cloud' ? 'local' : 'cloud');
+                  }
+                }}
               >
-                {docStorage === 'cloud' ? <HardDriveDownload size={13} /> : <CloudUpload size={13} />}
+                {webCloudOnly || docStorage === 'cloud' ? <HardDriveDownload size={13} /> : <CloudUpload size={13} />}
               </button>
             )}
             <div className="editor-view-switch">
@@ -1843,17 +2025,21 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
           >
             <span className="doc-ctx-item-left"><History size={13} /> 版本历史</span>
           </button>
-          {onSyncDocStorage && (
+          {(webCloudOnly || onSyncDocStorage) && (
             <button
               className="doc-ctx-item"
               onClick={() => {
                 setCtxMenu(null);
-                void onSyncDocStorage(doc, docStorage === 'cloud' ? 'local' : 'cloud');
+                if (webCloudOnly) {
+                  handleDownloadLocalFile();
+                } else if (onSyncDocStorage) {
+                  void onSyncDocStorage(doc, docStorage === 'cloud' ? 'local' : 'cloud');
+                }
               }}
             >
               <span className="doc-ctx-item-left">
-                {docStorage === 'cloud' ? <HardDrive size={13} /> : <Cloud size={13} />}
-                {docStorage === 'cloud' ? '保存到本地' : '上传至云端'}
+                {webCloudOnly || docStorage === 'cloud' ? <HardDrive size={13} /> : <Cloud size={13} />}
+                {webCloudOnly ? '存本地（下载 Markdown）' : docStorage === 'cloud' ? '保存到本地' : '上传至云端'}
               </span>
             </button>
           )}
