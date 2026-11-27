@@ -37,7 +37,7 @@ func main() {
 		AssetServer: &assetserver.Options{
 			Assets: subFS,
 		},
-		BackgroundColour: &options.RGBA{R: 5, G: 17, B: 24, A: 255},
+		BackgroundColour: &options.RGBA{R: 7, G: 12, B: 20, A: 255},
 		OnStartup:        app.startup,
 		OnShutdown:       app.shutdown,
 		Bind: []interface{}{

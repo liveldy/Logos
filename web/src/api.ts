@@ -11,6 +11,9 @@ import {
   HolosPublicConfig,
   LLMModelInfo,
   Proposal,
+  ShareChapter,
+  ShareItem,
+  ShareKind,
   SystemConfig,
   SystemStatus,
   ToolExecutionRecord,
@@ -28,6 +31,9 @@ declare global {
       takePhoto?: () => void;
       launchHolosAuth?: (holosBaseUrl: string, query: string) => string;
       consumePendingOAuthCallback?: () => string;
+      downloadBase64File?: (filename: string, mimeType: string, b64Data: string) => string;
+      shareText?: (title: string, text: string) => void;
+      setThemeMode?: (isDark: boolean) => void;
     };
     go?: {
       main?: {
@@ -35,6 +41,7 @@ declare global {
           GetServerURL?: () => Promise<string>;
           HolosDesktopLogin?: (holosBaseUrl: string, clientId: string, codeChallenge: string, state: string) => Promise<Record<string, string>>;
           SaveAndRevealPDF?: (filename: string, b64Data: string) => Promise<string>;
+          SaveFileAndReveal?: (filename: string, b64Data: string) => Promise<string>;
           DownloadAndOpenUpdate?: (url: string, filename: string) => Promise<string>;
           LocalListBooks?: () => Promise<Book[]>;
           LocalCreateBook?: (title: string, author: string, cover: string, description: string) => Promise<Book>;
@@ -72,7 +79,29 @@ export function getActiveAccountId(): string {
 }
 
 export const UNIFIED_SERVER_URL = 'https://logos.lmliheng.work';
-export const CLIENT_APP_VERSION = '1.2.6';
+export const CLIENT_APP_VERSION = '1.3.0';
+export const MAX_SHARE_BYTES = 32 * 1024 * 1024;
+
+export function resolvePublicShareUrl(shareId: string): string {
+  const id = encodeURIComponent(shareId);
+  const base = getDefaultServerUrl();
+  try {
+    const u = new URL(base);
+    if (
+      u.hostname &&
+      u.hostname !== '127.0.0.1' &&
+      u.hostname !== 'localhost' &&
+      u.hostname !== 'logos.local' &&
+      !u.hostname.endsWith('.localhost') &&
+      u.protocol.startsWith('http')
+    ) {
+      return `${u.origin}/?share=${id}`;
+    }
+  } catch {
+    // fallback to canonical server URL
+  }
+  return `${UNIFIED_SERVER_URL}/?share=${id}`;
+}
 
 const STORAGE_HOLOS_TX_KEY = 'logos_holos_oauth_tx';
 
@@ -702,4 +731,142 @@ export const api = {
       for (const line of buffer.split('\n')) emitLine(line);
     }
   },
+
+  // --- Shared Zone (Public & Holos-Moderated <= 32MB) ---
+  async listShareItems(params?: {
+    kind?: ShareKind | 'all';
+    q?: string;
+    mine?: boolean;
+    status?: string;
+    limit?: number;
+  }): Promise<{ items: ShareItem[]; max_share_bytes: number }> {
+    const sp = new URLSearchParams();
+    if (params?.kind && params.kind !== 'all') sp.set('kind', params.kind);
+    if (params?.q) sp.set('q', params.q);
+    if (params?.mine) sp.set('mine', '1');
+    if (params?.status) sp.set('status', params.status);
+    if (params?.limit) sp.set('limit', String(params.limit));
+    const qs = sp.toString();
+    return req<{ items: ShareItem[]; max_share_bytes: number }>(`/api/share/items${qs ? `?${qs}` : ''}`);
+  },
+
+  async getShareItem(id: string): Promise<ShareItem> {
+    const res = await req<{ item: ShareItem }>(`/api/share/items/${encodeURIComponent(id)}`);
+    return res.item;
+  },
+
+  async createDocShare(payload: {
+    source_doc_id?: string;
+    title: string;
+    description?: string;
+    tags?: string[];
+    content: string;
+  }): Promise<ShareItem> {
+    const res = await req<{ item: ShareItem }>('/api/share/items', {
+      method: 'POST',
+      body: JSON.stringify({ kind: 'doc', ...payload }),
+    });
+    return res.item;
+  },
+
+  async createBookShare(payload: {
+    source_book_id?: string;
+    title: string;
+    author?: string;
+    cover?: string;
+    description?: string;
+    tags?: string[];
+    chapters?: ShareChapter[];
+  }): Promise<ShareItem> {
+    const res = await req<{ item: ShareItem }>('/api/share/items', {
+      method: 'POST',
+      body: JSON.stringify({ kind: 'book', ...payload }),
+    });
+    return res.item;
+  },
+
+  async createImageShare(formData: FormData): Promise<ShareItem> {
+    const res = await req<{ item: ShareItem }>('/api/share/items', {
+      method: 'POST',
+      body: formData,
+    });
+    return res.item;
+  },
+
+  async deleteShareItem(id: string): Promise<void> {
+    await req(`/api/share/items/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
+  async importShareItem(id: string): Promise<Record<string, any>> {
+    return req<Record<string, any>>(`/api/share/items/${encodeURIComponent(id)}/import`, { method: 'POST' });
+  },
+
+  getShareFileUrl(id: string): string {
+    const tok = getAuthToken();
+    const base = getDefaultServerUrl().replace(/\/+$/, '');
+    return `${base}/api/share/items/${encodeURIComponent(id)}/file${tok ? `?token=${encodeURIComponent(tok)}` : ''}`;
+  },
+
+  getShareDownloadUrl(id: string): string {
+    const tok = getAuthToken();
+    const base = getDefaultServerUrl().replace(/\/+$/, '');
+    return `${base}/api/share/items/${encodeURIComponent(id)}/download${tok ? `?token=${encodeURIComponent(tok)}` : ''}`;
+  },
 };
+
+export async function downloadSharedItemFile(itemId: string, fallbackFilename: string): Promise<{ savedPath?: string; filename: string }> {
+  const base = getDefaultServerUrl().replace(/\/+$/, '');
+  const tok = getAuthToken();
+  const headers: Record<string, string> = { 'X-Client-ID': getClientId() };
+  if (tok) headers['Authorization'] = `Bearer ${tok}`;
+
+  const res = await fetch(`${base}/api/share/items/${encodeURIComponent(itemId)}/download`, { headers });
+  if (!res.ok) {
+    let errMsg = `下载失败 (${res.status})`;
+    try {
+      const j = await res.json();
+      if (j?.error) errMsg = j.error;
+    } catch {}
+    throw new Error(errMsg);
+  }
+  const cd = res.headers.get('Content-Disposition') || '';
+  let filename = fallbackFilename;
+  const m = /filename\*=UTF-8''([^;]+)/i.exec(cd);
+  if (m && m[1]) {
+    try {
+      filename = decodeURIComponent(m[1]);
+    } catch {}
+  }
+  const blob = await res.blob();
+  const mimeType = blob.type || 'application/octet-stream';
+
+  const arrayBufToBase64 = (buf: ArrayBuffer): string => {
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  };
+
+  if (window.go?.main?.App?.SaveFileAndReveal) {
+    const b64 = arrayBufToBase64(await blob.arrayBuffer());
+    const savedPath = await window.go.main.App.SaveFileAndReveal(filename, b64);
+    return { savedPath, filename };
+  }
+  if (window.LogosAndroidBridge?.downloadBase64File) {
+    const b64 = arrayBufToBase64(await blob.arrayBuffer());
+    const savedPath = window.LogosAndroidBridge.downloadBase64File(filename, mimeType, b64);
+    return { savedPath, filename };
+  }
+  const blobUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = blobUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+  return { filename };
+}

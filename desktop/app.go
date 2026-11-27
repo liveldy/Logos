@@ -765,8 +765,7 @@ func (a *App) LocalRevealPath(kind, id string) (string, error) {
 	return revealInWindowsExplorer(target, isDir)
 }
 
-// SaveAndRevealPDF writes base64 PDF data into the user's Downloads/Logos folder and reveals it in Explorer.
-func (a *App) SaveAndRevealPDF(filename string, b64Data string) (string, error) {
+func (a *App) saveDownloadFile(filename, defaultName string, requirePDFExt bool, b64Data string) (string, error) {
 	raw, err := base64.StdEncoding.DecodeString(b64Data)
 	if err != nil {
 		return "", err
@@ -779,9 +778,9 @@ func (a *App) SaveAndRevealPDF(filename string, b64Data string) (string, error) 
 	_ = os.MkdirAll(dlDir, 0o755)
 	clean := filepath.Base(strings.TrimSpace(filename))
 	if clean == "" || clean == "." {
-		clean = "logos_export.pdf"
+		clean = defaultName
 	}
-	if !strings.HasSuffix(strings.ToLower(clean), ".pdf") {
+	if requirePDFExt && !strings.HasSuffix(strings.ToLower(clean), ".pdf") {
 		clean += ".pdf"
 	}
 	outPath := filepath.Join(dlDir, clean)
@@ -790,6 +789,16 @@ func (a *App) SaveAndRevealPDF(filename string, b64Data string) (string, error) 
 	}
 	_, _ = revealInWindowsExplorer(outPath, false)
 	return outPath, nil
+}
+
+// SaveAndRevealPDF writes base64 PDF data into the user's Downloads/Logos folder and reveals it in Explorer.
+func (a *App) SaveAndRevealPDF(filename string, b64Data string) (string, error) {
+	return a.saveDownloadFile(filename, "logos_export.pdf", true, b64Data)
+}
+
+// SaveFileAndReveal writes base64 shared asset/archive data into Downloads/Logos and reveals it in Explorer.
+func (a *App) SaveFileAndReveal(filename string, b64Data string) (string, error) {
+	return a.saveDownloadFile(filename, "logos_share.bin", false, b64Data)
 }
 
 // DownloadAndOpenUpdate downloads the latest desktop installer from the unified server or GitHub Releases and launches/reveals it (#13).

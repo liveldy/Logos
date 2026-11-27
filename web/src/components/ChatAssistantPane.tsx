@@ -52,6 +52,7 @@ interface Props {
   onTurnFinished?: () => Promise<void> | void;
   externalPrompt?: string | null;
   onConsumeExternalPrompt?: () => void;
+  onMobileBack?: () => void;
   theme: 'dark' | 'light';
 }
 
@@ -71,6 +72,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
   onTurnFinished,
   externalPrompt,
   onConsumeExternalPrompt,
+  onMobileBack,
   theme,
 }) => {
   const dialog = useDialog();
@@ -643,6 +645,15 @@ export const ChatAssistantPane: React.FC<Props> = ({
               <button className="btn btn-sm" onClick={() => void newSession()} title="新对话">
                 <Plus size={14} />
               </button>
+              {onMobileBack && (
+                <button
+                  className="btn btn-sm mobile-only-btn"
+                  onClick={onMobileBack}
+                  title="返回工作区"
+                >
+                  <X size={14} />
+                </button>
+              )}
             </>
           )}
         </div>
@@ -657,7 +668,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
           justifyContent: 'space-between',
           gap: 8,
           fontSize: 11.5,
-          background: 'rgba(231, 200, 115, 0.04)',
+          background: 'var(--bg-elevated)',
         }}
       >
         <span style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--text-muted)' }}>

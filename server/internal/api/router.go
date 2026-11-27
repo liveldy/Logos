@@ -20,6 +20,8 @@ import (
 	"logos-server/internal/auth"
 	"logos-server/internal/config"
 	"logos-server/internal/kb"
+	"logos-server/internal/monitor"
+	"logos-server/internal/share"
 	"logos-server/internal/tools"
 )
 
@@ -66,6 +68,8 @@ type Server struct {
 	cfg         *config.Config
 	authSvc     *auth.Service
 	kbMgr       *kb.Manager
+	shareMgr    *share.Manager
+	holosCtrl   *monitor.Controller
 	registry    *tools.Registry
 	assistant   *ai.Assistant
 	pyWorker    *tools.PyWorker
@@ -78,6 +82,8 @@ func NewServer(
 	cfg *config.Config,
 	authSvc *auth.Service,
 	kbMgr *kb.Manager,
+	shareMgr *share.Manager,
+	holosCtrl *monitor.Controller,
 	reg *tools.Registry,
 	asst *ai.Assistant,
 	pyWorker *tools.PyWorker,
@@ -89,6 +95,8 @@ func NewServer(
 		cfg:         cfg,
 		authSvc:     authSvc,
 		kbMgr:       kbMgr,
+		shareMgr:    shareMgr,
+		holosCtrl:   holosCtrl,
 		registry:    reg,
 		assistant:   asst,
 		pyWorker:    pyWorker,
@@ -98,7 +106,7 @@ func NewServer(
 	}
 }
 
-const CurrentAppVersion = "1.2.6"
+const CurrentAppVersion = "1.3.0"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -171,6 +179,17 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/chat/stream", s.handleChatStream)
 	mux.HandleFunc("POST /api/chat/abort", s.handleChatAbort)
 
+	// Shared Zone (Public & Authenticated Sharing <= 32MB) + Holos Moderation Callback
+	mux.HandleFunc("GET /api/share/items", s.handleListShares)
+	mux.HandleFunc("POST /api/share/items", s.handleCreateShare)
+	mux.HandleFunc("GET /api/share/items/{id}", s.handleGetShare)
+	mux.HandleFunc("DELETE /api/share/items/{id}", s.handleDeleteShare)
+	mux.HandleFunc("GET /api/share/items/{id}/file", s.handleShareFile)
+	mux.HandleFunc("GET /api/share/items/{id}/download", s.handleShareDownload)
+	mux.HandleFunc("GET /api/share/items/{id}/assets/{filename}", s.handleShareAsset)
+	mux.HandleFunc("POST /api/share/items/{id}/import", s.handleImportShare)
+	mux.HandleFunc("POST /api/holos/actions", s.handleHolosAction)
+
 	// Artifacts (root local & multi-tenant cloud) + Downloads (installer / APK)
 	mux.HandleFunc("GET /artifacts/", s.handleArtifactFile)
 	dlDir := s.cfg.Snapshot().DownloadsDir
@@ -190,7 +209,7 @@ func corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Caller, X-Client-ID")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Caller, X-Client-ID, X-Holos-Callback-Token, X-Holos-Actor-Id, X-Holos-Actor-Name")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -797,12 +816,20 @@ func (s *Server) handleGlobalEvents(w http.ResponseWriter, r *http.Request) {
 		case msg := <-ch:
 			if cloud || uid != "" {
 				var env struct {
+					Type string `json:"type"`
 					Data struct {
 						OwnerID string `json:"owner_id"`
+						Public  bool   `json:"public"`
 					} `json:"data"`
 				}
-				if json.Unmarshal(msg, &env) == nil && env.Data.OwnerID != uid {
-					continue
+				if json.Unmarshal(msg, &env) == nil {
+					if env.Type == "share_updated" {
+						if !env.Data.Public && env.Data.OwnerID != "" && env.Data.OwnerID != uid {
+							continue
+						}
+					} else if env.Data.OwnerID != uid {
+						continue
+					}
 				}
 			}
 			_, _ = fmt.Fprintf(w, "data: %s\n\n", string(msg))
@@ -943,7 +970,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 接入 Holos 统一账号平台 SSO（支持网页、Windows 桌面端、Android 三端统一授权与实时监视）\n2. 服务端迁移至独立端口 4006，门户站点与在线网页端统一部署于端口 4005\n3. 云端原有用户账户与知识库/模型配置完整映射至 Holos 账号",
+		"changelog":           "1. 新增顶部「共享区」工作区：支持 32MB 内书籍、文档与图像共享、二维码/浏览链接分享、游客访问及一键移入知识库\n2. 共享内容接入 Holos 管理回调统一审核，支持实时待审推送与通过/驳回处理\n3. 全新「冰川钴蓝 / 极地石板」大气简约配色体系，全面重构独立移动端布局与多端体验",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",
@@ -1894,11 +1921,22 @@ func (s *Server) handleWebSPA(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	clean := filepath.Clean(strings.TrimPrefix(r.URL.Path, "/"))
-	if clean == "." || clean == "" {
+	rel := strings.TrimPrefix(filepath.ToSlash(filepath.Clean("/"+r.URL.Path)), "/")
+	if (strings.HasPrefix(rel, "oauth/") || strings.HasPrefix(rel, "share/")) && strings.Contains(rel, "assets/") {
+		idx := strings.Index(rel, "assets/")
+		rel = rel[idx:]
+	}
+	if strings.HasPrefix(rel, "oauth/") || strings.HasPrefix(rel, "share/") {
+		base := filepath.Base(rel)
+		if base == "logos.png" || strings.HasSuffix(base, ".svg") || strings.HasSuffix(base, ".ico") {
+			rel = base
+		}
+	}
+	clean := filepath.Clean(rel)
+	if clean == "." || clean == "" || strings.HasPrefix(clean, "..") || strings.HasPrefix(rel, "oauth/callback") {
 		clean = "index.html"
 	}
-	target := filepath.Join(s.webDir, clean)
+	target := filepath.Join(s.webDir, filepath.FromSlash(clean))
 	if st, err := os.Stat(target); err == nil && !st.IsDir() {
 		http.ServeFile(w, r, target)
 		return

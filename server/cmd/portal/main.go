@@ -96,10 +96,16 @@ func serveWebApp(w http.ResponseWriter, r *http.Request, appDir string) {
 	}
 	rel := strings.TrimPrefix(filepath.ToSlash(filepath.Clean("/"+r.URL.Path)), "/")
 
-	// Handle relative Vite assets resolved under nested /oauth/* callback paths (base: './')
-	if strings.HasPrefix(rel, "oauth/") && strings.Contains(rel, "assets/") {
+	// Handle relative Vite assets resolved under nested /oauth/* or /share/* paths (base: './')
+	if (strings.HasPrefix(rel, "oauth/") || strings.HasPrefix(rel, "share/")) && strings.Contains(rel, "assets/") {
 		idx := strings.Index(rel, "assets/")
 		rel = rel[idx:]
+	}
+	if strings.HasPrefix(rel, "oauth/") || strings.HasPrefix(rel, "share/") {
+		base := filepath.Base(rel)
+		if base == "logos.png" || strings.HasSuffix(base, ".svg") || strings.HasSuffix(base, ".ico") {
+			rel = base
+		}
 	}
 
 	if rel == "" || rel == "." || strings.HasPrefix(rel, "oauth/callback") {

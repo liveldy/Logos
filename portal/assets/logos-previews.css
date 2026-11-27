@@ -1,12 +1,24 @@
-/* Logos bespoke preview animations CSS */
+/* Logos Glacier Cobalt & Arctic Slate preview UI styles */
 .lp-shell {
-  background: #051118;
-  color: #edf2f5;
-  border: 1px solid rgba(231, 200, 115, 0.24);
+  width: 100%;
+  background: #070c14;
+  color: #f1f5f9;
+  border: 1px solid rgba(56, 189, 248, 0.22);
   border-radius: 14px;
   overflow: hidden;
   font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.lp-shell button.ui-pause {
+  background: #0c1320;
+  color: #f8fafc;
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.lp-shell button.ui-pause:focus-visible {
+  outline: 2px solid #38bdf8 !important;
+  outline-offset: 2px;
 }
 
 .lp-topbar {
@@ -16,8 +28,8 @@
   flex-wrap: wrap;
   gap: 8px 10px;
   padding: 10px 14px;
-  background: #081923;
-  border-bottom: 1px solid rgba(231, 200, 115, 0.16);
+  background: #0c1320;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.16);
   font-size: 12px;
 }
 
@@ -45,24 +57,24 @@
 .lp-pill {
   padding: 4px 10px;
   border-radius: 99px;
-  border: 1px solid rgba(231, 200, 115, 0.2);
+  border: 1px solid rgba(148, 163, 184, 0.24);
   background: transparent;
-  color: #93aab8;
+  color: #94a3b8;
   font-size: 11px;
-  cursor: pointer;
-  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
 }
 
 .lp-pill.is-active {
-  background: rgba(231, 200, 115, 0.16);
-  color: #e7c873;
-  border-color: rgba(231, 200, 115, 0.45);
+  background: rgba(56, 189, 248, 0.16);
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.45);
 }
 
 .lp-studio-grid {
   display: grid;
   grid-template-columns: 230px minmax(0, 1fr) 290px;
-  min-height: 410px;
+  min-height: 386px;
 }
 
 .lp-col {
@@ -74,7 +86,7 @@
 }
 
 .lp-col + .lp-col {
-  border-left: 1px solid rgba(231, 200, 115, 0.14);
+  border-left: 1px solid rgba(148, 163, 184, 0.15);
 }
 
 .lp-col-head {
@@ -83,7 +95,7 @@
   justify-content: space-between;
   font-size: 11.5px;
   font-weight: 600;
-  color: #93aab8;
+  color: #94a3b8;
 }
 
 .lp-sort-row {
@@ -95,18 +107,19 @@
   font-size: 10px;
   padding: 2px 6px;
   border-radius: 4px;
-  border: 1px solid rgba(231, 200, 115, 0.18);
-  color: #93aab8;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  color: #94a3b8;
 }
 
 .lp-mini-chip.on {
-  background: rgba(231, 200, 115, 0.16);
-  color: #e7c873;
+  background: rgba(56, 189, 248, 0.16);
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.35);
 }
 
 .lp-tree-book {
-  background: #081923;
-  border: 1px solid rgba(231, 200, 115, 0.15);
+  background: #0c1320;
+  border: 1px solid rgba(148, 163, 184, 0.15);
   border-radius: 9px;
   padding: 8px;
 }
@@ -114,7 +127,7 @@
 .lp-book-title {
   font-size: 12px;
   font-weight: 600;
-  color: #edf2f5;
+  color: #f1f5f9;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -123,9 +136,9 @@
 
 .lp-group-label {
   font-size: 10.5px;
-  color: #93aab8;
+  color: #94a3b8;
   padding: 3px 6px;
-  border-left: 2px dashed rgba(231, 200, 115, 0.25);
+  border-left: 2px dashed rgba(56, 189, 248, 0.32);
   margin: 4px 0 3px 4px;
 }
 
@@ -143,30 +156,30 @@
 }
 
 .lp-doc-row.is-active {
-  background: rgba(231, 200, 115, 0.16);
-  color: #f6e2a8;
-  border: 1px solid rgba(231, 200, 115, 0.35);
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.36);
 }
 
 .lp-tag-ok {
   font-size: 10px;
-  padding: 1px 5px;
+  padding: 1px 6px;
   border-radius: 99px;
-  background: rgba(52, 211, 153, 0.15);
+  background: rgba(16, 185, 129, 0.16);
   color: #34d399;
 }
 
-.lp-tag-gold {
+.lp-tag-accent {
   font-size: 10px;
-  padding: 1px 5px;
+  padding: 1px 6px;
   border-radius: 99px;
-  background: rgba(231, 200, 115, 0.16);
-  color: #e7c873;
+  background: rgba(56, 189, 248, 0.16);
+  color: #38bdf8;
 }
 
 .lp-center-card {
-  background: #081923;
-  border: 1px solid rgba(231, 200, 115, 0.16);
+  background: #0c1320;
+  border: 1px solid rgba(148, 163, 184, 0.16);
   border-radius: 10px;
   padding: 12px;
   display: flex;
@@ -176,13 +189,13 @@
 }
 
 .lp-code-strip {
-  background: #040d13;
-  border: 1px solid rgba(231, 200, 115, 0.14);
+  background: #050a12;
+  border: 1px solid rgba(148, 163, 184, 0.14);
   border-radius: 8px;
   padding: 8px 10px;
   font-family: var(--font-mono, monospace);
   font-size: 11px;
-  color: #93c5fd;
+  color: #7dd3fc;
   line-height: 1.5;
   overflow: hidden;
 }
@@ -191,14 +204,14 @@
   text-align: center;
   padding: 8px 10px;
   border-radius: 8px;
-  background: rgba(231, 200, 115, 0.06);
-  color: #f6e2a8;
+  background: rgba(56, 189, 248, 0.08);
+  color: #e0f2fe;
   font-size: 13px;
   font-family: Cambria, 'Times New Roman', serif;
 }
 
 .lp-svg-stage {
-  background: #0a1c26;
+  background: #09101b;
   border-radius: 8px;
   padding: 10px;
   display: flex;
@@ -225,8 +238,8 @@
 }
 
 .lp-chat-card {
-  background: #0d2431;
-  border: 1px solid rgba(231, 200, 115, 0.16);
+  background: #111c2e;
+  border: 1px solid rgba(148, 163, 184, 0.16);
   border-radius: 9px;
   padding: 8px 10px;
   font-size: 11.5px;
@@ -235,22 +248,22 @@
 }
 
 .lp-chat-card.is-user {
-  background: rgba(231, 200, 115, 0.12);
-  border-color: rgba(231, 200, 115, 0.34);
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.34);
 }
 
 .lp-fold {
-  border: 1px dashed rgba(231, 200, 115, 0.22);
+  border: 1px dashed rgba(148, 163, 184, 0.24);
   border-radius: 6px;
   padding: 4px 8px;
   font-size: 10.5px;
-  color: #93aab8;
-  background: #040d13;
+  color: #94a3b8;
+  background: #050a12;
 }
 
 .lp-diff-box {
-  border: 1px solid rgba(52, 211, 153, 0.35);
-  background: #040d13;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  background: #050a12;
   border-radius: 8px;
   padding: 8px;
   font-size: 11px;
@@ -274,20 +287,20 @@
   padding: 3px 8px;
   border-radius: 6px;
   font-size: 10.5px;
-  border: 1px solid rgba(231, 200, 115, 0.25);
-  background: rgba(231, 200, 115, 0.12);
-  color: #f6e2a8;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
 }
 
 .lp-btn-xs.ok {
-  background: rgba(52, 211, 153, 0.2);
-  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(16, 185, 129, 0.42);
   color: #34d399;
 }
 
 .lp-btn-xs.warn {
-  background: rgba(251, 113, 133, 0.16);
-  border-color: rgba(251, 113, 133, 0.4);
+  background: rgba(244, 63, 94, 0.16);
+  border-color: rgba(244, 63, 94, 0.4);
   color: #fb7185;
 }
 
@@ -301,7 +314,7 @@
   flex-direction: column;
   justify-content: center;
   gap: 10px;
-  color: #edf2f5;
+  color: #f1f5f9;
   font-family: 'Noto Sans SC', system-ui, sans-serif;
 }
 
@@ -313,8 +326,8 @@
 }
 
 .lt-mini-pane {
-  background: rgba(5, 17, 24, 0.9);
-  border: 1px solid rgba(231, 200, 115, 0.22);
+  background: rgba(7, 12, 20, 0.9);
+  border: 1px solid rgba(56, 189, 248, 0.22);
   border-radius: 10px;
   padding: 9px 10px;
   font-size: 11px;
@@ -327,8 +340,8 @@
   left: 0;
   right: 0;
   height: 2px;
-  background: linear-gradient(90deg, transparent, #e7c873, transparent);
-  box-shadow: 0 0 10px #e7c873;
+  background: linear-gradient(90deg, transparent, #38bdf8, transparent);
+  box-shadow: 0 0 10px #38bdf8;
   top: 12%;
   transition: top 0.45s ease;
 }
@@ -343,21 +356,21 @@
   font-size: 10px;
   padding: 2px 6px;
   border-radius: 99px;
-  background: rgba(13, 36, 49, 0.92);
-  border: 1px solid rgba(147, 170, 184, 0.25);
-  color: #93aab8;
+  background: rgba(17, 28, 46, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: #94a3b8;
   transition: all 0.25s ease;
 }
 
 .lt-eng.hit {
-  border-color: rgba(52, 211, 153, 0.55);
-  background: rgba(52, 211, 153, 0.16);
+  border-color: rgba(16, 185, 129, 0.55);
+  background: rgba(16, 185, 129, 0.16);
   color: #34d399;
 }
 
 .lt-search-box {
-  background: rgba(5, 17, 24, 0.92);
-  border: 1px solid rgba(231, 200, 115, 0.3);
+  background: rgba(7, 12, 20, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.3);
   border-radius: 9px;
   padding: 7px 10px;
   font-size: 12px;
@@ -367,8 +380,8 @@
 }
 
 .lt-res-row {
-  background: rgba(8, 25, 35, 0.9);
-  border: 1px solid rgba(231, 200, 115, 0.14);
+  background: rgba(12, 19, 32, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.16);
   border-radius: 7px;
   padding: 5px 8px;
   font-size: 11px;
@@ -379,13 +392,13 @@
 }
 
 .lt-res-row.active {
-  border-color: rgba(231, 200, 115, 0.5);
+  border-color: rgba(56, 189, 248, 0.52);
   transform: translateX(3px);
 }
 
 .lt-diag-viewport {
-  background: #06151e;
-  border: 1px solid rgba(231, 200, 115, 0.24);
+  background: #09101b;
+  border: 1px solid rgba(56, 189, 248, 0.24);
   border-radius: 10px;
   padding: 8px 10px;
   overflow: hidden;
@@ -396,13 +409,13 @@
   justify-content: space-between;
   align-items: center;
   font-size: 10.5px;
-  color: #e7c873;
+  color: #38bdf8;
   margin-bottom: 4px;
 }
 
 .lt-quiz-card {
-  background: rgba(5, 17, 24, 0.92);
-  border: 1px solid rgba(231, 200, 115, 0.24);
+  background: rgba(7, 12, 20, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.24);
   border-radius: 10px;
   padding: 10px 12px;
   font-size: 11px;
@@ -411,16 +424,52 @@
   gap: 6px;
 }
 
+/* Captured Real UI Showcase Grid */
+.lp-shot-card {
+  background: #0c1320;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+.lp-shot-head {
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+.lp-shot-img {
+  width: 100%;
+  height: 386px;
+  display: block;
+  object-fit: cover;
+  object-position: top center;
+}
+.lp-shot-card--mobile .lp-shot-img {
+  object-fit: contain;
+  background: #070c14;
+  padding: 10px;
+}
+
 @media (max-width: 1023px) {
   .lp-studio-grid {
     grid-template-columns: 1fr;
+  }
+  .lp-shot-img {
+    height: auto;
+    max-height: 420px;
   }
   .lp-col--sidebar {
     display: none;
   }
   .lp-col + .lp-col {
     border-left: 0;
-    border-top: 1px solid rgba(231, 200, 115, 0.14);
+    border-top: 1px solid rgba(148, 163, 184, 0.15);
   }
 }
 

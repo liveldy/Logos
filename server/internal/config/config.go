@@ -28,16 +28,17 @@ type Config struct {
 	Host           string `json:"host"`
 	Port           int    `json:"port"`
 	DataDir        string `json:"data_dir"`
-	VaultDir       string `json:"vault_dir"`
-	UploadsDir     string `json:"uploads_dir"`
-	ArtifactsDir   string `json:"artifacts_dir"`
-	WorkerPort     int    `json:"worker_port"`
-	PythonExe      string `json:"python_exe"`
-	WorkerScript   string `json:"worker_script"`
-	TypstExe       string `json:"typst_exe"`
-	LatexBinDir    string `json:"latex_bin_dir"`
-	SearXNGURL     string `json:"searxng_url"`
-	DefaultPolicy  string `json:"default_policy"`
+	VaultDir          string `json:"vault_dir"`
+	UploadsDir        string `json:"uploads_dir"`
+	ArtifactsDir      string `json:"artifacts_dir"`
+	SharesDir         string `json:"shares_dir"`
+	WorkerPort        int    `json:"worker_port"`
+	PythonExe         string `json:"python_exe"`
+	WorkerScript      string `json:"worker_script"`
+	TypstExe          string `json:"typst_exe"`
+	LatexBinDir       string `json:"latex_bin_dir"`
+	SearXNGURL        string `json:"searxng_url"`
+	DefaultPolicy     string `json:"default_policy"`
 	CloudMode         bool   `json:"cloud_mode"`
 	SMTPAddr          string `json:"smtp_addr"`
 	SMTPFrom          string `json:"smtp_from"`
@@ -48,6 +49,8 @@ type Config struct {
 	HolosClientSecret string `json:"-"`
 	HolosMonitorHost  string `json:"holos_monitor_host,omitempty"`
 	HolosMonitorPort  int    `json:"holos_monitor_port,omitempty"`
+	HolosCallbackURL  string `json:"holos_callback_url,omitempty"`
+	HolosCallbackTok  string `json:"-"`
 
 	// LLM configuration (OpenAI-compatible: DeepSeek, OpenAI, Gemini Compat, Ollama, Qwen, etc.)
 	LLMProvider string  `json:"llm_provider"`
@@ -81,6 +84,7 @@ func Load(baseDir string) (*Config, error) {
 		VaultDir:            filepath.Join(dataDir, "vault"),
 		UploadsDir:          filepath.Join(dataDir, "uploads"),
 		ArtifactsDir:        filepath.Join(dataDir, "artifacts"),
+		SharesDir:           filepath.Join(dataDir, "shares"),
 		WorkerPort:          envInt("LOGOS_WORKER_PORT", 8781),
 		SearXNGURL:          envOr("LOGOS_SEARXNG_URL", "http://127.0.0.1:8888"),
 		DefaultPolicy:       string(PolicyAskAlways),
@@ -94,6 +98,8 @@ func Load(baseDir string) (*Config, error) {
 		HolosClientSecret:   envOr("HOLOS_CLIENT_SECRET", ""),
 		HolosMonitorHost:    envOr("HOLOS_MONITOR_HOST", "127.0.0.1"),
 		HolosMonitorPort:    envInt("HOLOS_MONITOR_PORT", 0),
+		HolosCallbackURL:    strings.TrimRight(envOr("HOLOS_CALLBACK_URL", ""), "/"),
+		HolosCallbackTok:    strings.TrimSpace(envOr("HOLOS_CALLBACK_TOKEN", "")),
 		LLMProvider:         envOr("LOGOS_LLM_PROVIDER", "deepseek"),
 		LLMBaseURL:          envOr("LOGOS_OPENAI_BASE_URL", "https://api.deepseek.com/v1"),
 		LLMAPIKey:           envOr("LOGOS_OPENAI_API_KEY", ""),
@@ -149,9 +155,18 @@ func Load(baseDir string) (*Config, error) {
 	if os.Getenv("HOLOS_MONITOR_PORT") != "" {
 		cfg.HolosMonitorPort = envInt("HOLOS_MONITOR_PORT", cfg.Port)
 	}
+	if v := os.Getenv("HOLOS_CALLBACK_URL"); v != "" {
+		cfg.HolosCallbackURL = strings.TrimRight(strings.TrimSpace(v), "/")
+	}
+	if v := os.Getenv("HOLOS_CALLBACK_TOKEN"); v != "" {
+		cfg.HolosCallbackTok = strings.TrimSpace(v)
+	}
+	if cfg.SharesDir == "" {
+		cfg.SharesDir = filepath.Join(cfg.DataDir, "shares")
+	}
 
 	// Always ensure directories exist
-	for _, d := range []string{cfg.DataDir, cfg.VaultDir, cfg.UploadsDir, cfg.ArtifactsDir} {
+	for _, d := range []string{cfg.DataDir, cfg.VaultDir, cfg.UploadsDir, cfg.ArtifactsDir, cfg.SharesDir} {
 		_ = os.MkdirAll(d, 0o755)
 	}
 
@@ -362,6 +377,7 @@ func (c *Config) Snapshot() Config {
 		VaultDir:            c.VaultDir,
 		UploadsDir:          c.UploadsDir,
 		ArtifactsDir:        c.ArtifactsDir,
+		SharesDir:           c.SharesDir,
 		WorkerPort:          c.WorkerPort,
 		PythonExe:           c.PythonExe,
 		WorkerScript:        c.WorkerScript,
@@ -387,6 +403,8 @@ func (c *Config) Snapshot() Config {
 		HolosClientSecret:   c.HolosClientSecret,
 		HolosMonitorHost:    c.HolosMonitorHost,
 		HolosMonitorPort:    c.HolosMonitorPort,
+		HolosCallbackURL:    c.HolosCallbackURL,
+		HolosCallbackTok:    c.HolosCallbackTok,
 	}
 }
 

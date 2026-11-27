@@ -54,7 +54,7 @@ def make_android_icons(img: Image.Image):
 
 def make_installer_bmp(img: Image.Image):
     # NSIS Modern UI header bitmap (150x57) and welcome/finish sidebar bitmap (164x314)
-    bg_color = (8, 25, 35)
+    bg_color = (12, 19, 32)
     header = Image.new("RGB", (150, 57), bg_color)
     icon_h = img.resize((45, 45), Image.Resampling.LANCZOS)
     header.paste(icon_h, (98, 6), icon_h)

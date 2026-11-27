@@ -71,7 +71,7 @@ func (a *App) HolosDesktopLogin(holosBaseURL, clientID, codeChallenge, state str
 				desc = eMsg
 			}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_, _ = fmt.Fprintf(w, `<!doctype html><html><meta charset="utf-8"><body style="font-family:sans-serif;background:#071a26;color:#f4f3ed;display:flex;align-items:center;justify-content:center;height:100vh;margin:0"><div style="text-align:center"><h2>授权未完成</h2><p>%s</p><p>可关闭此页面并返回 Logos</p></div></body></html>`, desc)
+			_, _ = fmt.Fprintf(w, `<!doctype html><html><meta charset="utf-8"><body style="font-family:sans-serif;background:#070c14;color:#f1f5f9;display:flex;align-items:center;justify-content:center;height:100vh;margin:0"><div style="text-align:center"><h2>授权未完成</h2><p>%s</p><p style="color:#94a3b8">可关闭此页面并返回 Logos</p></div></body></html>`, desc)
 			select {
 			case resCh <- cbResult{err: fmt.Errorf("%s", desc)}:
 			default:
@@ -83,7 +83,7 @@ func (a *App) HolosDesktopLogin(holosBaseURL, clientID, codeChallenge, state str
 		cbState := q.Get("state")
 		if cbCode == "" || (state != "" && cbState != state) {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_, _ = w.Write([]byte(`<!doctype html><html><meta charset="utf-8"><body style="font-family:sans-serif;background:#071a26;color:#f4f3ed;display:flex;align-items:center;justify-content:center;height:100vh;margin:0"><div style="text-align:center"><h2>状态校验失败</h2><p>请返回 Logos 重试登录</p></div></body></html>`))
+			_, _ = w.Write([]byte(`<!doctype html><html><meta charset="utf-8"><body style="font-family:sans-serif;background:#070c14;color:#f1f5f9;display:flex;align-items:center;justify-content:center;height:100vh;margin:0"><div style="text-align:center"><h2>状态校验失败</h2><p style="color:#94a3b8">请返回 Logos 重试登录</p></div></body></html>`))
 			select {
 			case resCh <- cbResult{err: fmt.Errorf("Holos 回调状态校验失败")}:
 			default:
@@ -92,7 +92,7 @@ func (a *App) HolosDesktopLogin(holosBaseURL, clientID, codeChallenge, state str
 		}
 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write([]byte(`<!doctype html><html><meta charset="utf-8"><body style="font-family:sans-serif;background:#071a26;color:#f4f3ed;display:flex;align-items:center;justify-content:center;height:100vh;margin:0"><div style="text-align:center"><h2 style="color:#dafa9c">Holos 登录授权成功</h2><p>正在同步账户并返回 Logos 桌面端，可关闭此标签页...</p></div><script>setTimeout(function(){try{window.close();}catch(e){}},450);</script></body></html>`))
+		_, _ = w.Write([]byte(`<!doctype html><html><meta charset="utf-8"><body style="font-family:sans-serif;background:#070c14;color:#f1f5f9;display:flex;align-items:center;justify-content:center;height:100vh;margin:0"><div style="text-align:center"><h2 style="color:#38bdf8">Holos 登录授权成功</h2><p style="color:#94a3b8">正在同步账户并返回 Logos 桌面端，可关闭此标签页...</p></div><script>setTimeout(function(){try{window.close();}catch(e){}},450);</script></body></html>`))
 		select {
 		case resCh <- cbResult{data: map[string]string{
 			"code":         cbCode,

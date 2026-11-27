@@ -341,3 +341,48 @@ export interface DiagramReplaceSource {
   origRawImageSrc?: string;
   imgOccurrenceIndex?: number;
 }
+
+export type ShareKind = 'book' | 'doc' | 'image';
+export type ShareStatus = 'pending' | 'approved' | 'rejected';
+
+export interface ShareChapter {
+  title: string;
+  group_name?: string;
+  path?: string;
+  content: string;
+  tags?: string[];
+  word_count?: number;
+}
+
+export interface ShareBookMeta {
+  cover?: string;
+  author?: string;
+  tags?: string[];
+  chapters: ShareChapter[];
+}
+
+export interface ShareItem {
+  id: string;
+  kind: ShareKind;
+  title: string;
+  description: string;
+  tags: string[];
+  author_id: string;
+  author_name: string;
+  status: ShareStatus;
+  review_note: string;
+  reviewed_by: string;
+  reviewed_at: string;
+  size_bytes: number;
+  mime_type: string;
+  file_ext: string;
+  chapter_count: number;
+  cover: string;
+  source_book_id?: string;
+  source_doc_id?: string;
+  downloads: number;
+  created_at: string;
+  updated_at: string;
+  content?: string;
+  book_meta?: ShareBookMeta;
+}

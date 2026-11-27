@@ -2,11 +2,16 @@ package com.logos.assistant
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
 import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
@@ -22,9 +27,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.FileOutputStream
 
 class MainActivity : AppCompatActivity() {
 
@@ -166,13 +173,42 @@ class MainActivity : AppCompatActivity() {
         })
 
         handleOAuthIntent(intent)
-        webView.loadUrl("https://logos.local/index.html")
+        val initialShare = extractShareId(intent)
+        val startUrl = if (initialShare != null) {
+            "https://logos.local/index.html?share=${Uri.encode(initialShare)}"
+        } else {
+            "https://logos.local/index.html"
+        }
+        webView.setDownloadListener { url, _, _, _, _ ->
+            if (url.startsWith("http://") || url.startsWith("https://")) {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            }
+        }
+        webView.loadUrl(startUrl)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         handleOAuthIntent(intent)
+        val shareId = extractShareId(intent)
+        if (shareId != null) {
+            webView.loadUrl("https://logos.local/index.html?share=${Uri.encode(shareId)}")
+        }
+    }
+
+    private fun extractShareId(intent: Intent?): String? {
+        val data = intent?.data ?: return null
+        if (data.scheme == "logos" && data.host == "share") {
+            return data.path?.trim('/')?.ifEmpty { null } ?: data.getQueryParameter("id")
+        }
+        if (data.scheme == "https" && data.host == "logos.lmliheng.work") {
+            val q = data.getQueryParameter("share")
+            if (!q.isNullOrBlank()) return q
+            val p = data.path ?: ""
+            if (p.startsWith("/share/")) return p.removePrefix("/share/").trim('/')
+        }
+        return null
     }
 
     private fun handleOAuthIntent(intent: Intent?) {
@@ -253,7 +289,6 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun launchHolosAuth(holosBaseUrl: String, query: String): String {
-            var openedApp = false
             runOnUiThread {
                 try {
                     packageManager.getPackageInfo("com.holos.identity", 0)
@@ -261,7 +296,6 @@ class MainActivity : AppCompatActivity() {
                         setPackage("com.holos.identity")
                     }
                     startActivity(appIntent)
-                    openedApp = true
                 } catch (_: Exception) {
                     val webUri = Uri.parse("${holosBaseUrl.trimEnd('/')}/oauth2/authorize?$query")
                     startActivity(Intent(Intent.ACTION_VIEW, webUri))
@@ -272,6 +306,59 @@ class MainActivity : AppCompatActivity() {
                 "holos_app"
             } catch (_: Exception) {
                 "browser"
+            }
+        }
+
+        @JavascriptInterface
+        fun setThemeMode(isDark: Boolean) {
+            runOnUiThread {
+                val bg = Color.parseColor(if (isDark) "#070C14" else "#FFFFFF")
+                window.statusBarColor = bg
+                window.navigationBarColor = bg
+                WindowInsetsControllerCompat(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !isDark
+                    isAppearanceLightNavigationBars = !isDark
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun shareText(title: String, text: String) {
+            runOnUiThread {
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, title)
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }
+                startActivity(Intent.createChooser(sendIntent, "分享到"))
+            }
+        }
+
+        @JavascriptInterface
+        fun downloadBase64File(filename: String, mimeType: String, b64Data: String): String {
+            val raw = Base64.decode(b64Data, Base64.DEFAULT)
+            val safeName = filename.replace(Regex("[^a-zA-Z0-9.\\u4e00-\\u9fa5_-]+"), "_").ifBlank { "logos_file.bin" }
+            val resolvedMime = mimeType.ifBlank { "application/octet-stream" }
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val cv = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                    put(MediaStore.Downloads.MIME_TYPE, resolvedMime)
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Logos")
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)
+                    ?: throw IllegalStateException("无法创建下载文件")
+                contentResolver.openOutputStream(uri)?.use { it.write(raw) }
+                cv.clear()
+                cv.put(MediaStore.Downloads.IS_PENDING, 0)
+                contentResolver.update(uri, cv, null, null)
+                "Downloads/Logos/$safeName"
+            } else {
+                val dir = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Logos")
+                dir.mkdirs()
+                val out = File(dir, safeName)
+                FileOutputStream(out).use { it.write(raw) }
+                out.absolutePath
             }
         }
 

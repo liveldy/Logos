@@ -20,6 +20,7 @@ import (
 	"logos-server/internal/db"
 	"logos-server/internal/kb"
 	"logos-server/internal/monitor"
+	"logos-server/internal/share"
 	"logos-server/internal/tools"
 )
 
@@ -99,7 +100,59 @@ func main() {
 	reg.Register(tools.NewQuizTool(cfg), snap.MaxConcurrentAI)
 
 	asst := ai.NewAssistant(cfg, store, kbMgr, reg)
-	srv := api.NewServer(cfg, authSvc, kbMgr, reg, asst, pyWorker, pdfExporter, bus, webDir)
+	shareMgr := share.NewManager(store, cfg, kbMgr, authSvc, bus.Publish)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// Report live telemetry, OAuth redirects & Shared Zone moderation panels to Holos Monitor.
+	holosCtrl := monitor.StartHolosReporter(ctx, cfg, store, api.CurrentAppVersion, func(mCtx context.Context) monitor.MetricsSnapshot {
+		ms := monitor.MetricsSnapshot{
+			PythonWorkerUp: pyWorker.Healthy(mCtx),
+		}
+		_ = store.DB.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&ms.UsersCount)
+		_ = store.DB.QueryRow(`SELECT COUNT(*) FROM books`).Scan(&ms.BooksCount)
+		_ = store.DB.QueryRow(`SELECT COUNT(*) FROM documents`).Scan(&ms.DocsCount)
+		rawPanels, shareStats := shareMgr.BuildHolosPanels()
+		ms.SharesTotal = shareStats.Total
+		ms.SharesPending = shareStats.Pending
+		ms.SharesApproved = shareStats.Approved
+		panels := make([]monitor.Panel, 0, len(rawPanels))
+		for _, p := range rawPanels {
+			items := make([]monitor.PanelItem, 0, len(p.Items))
+			for _, it := range p.Items {
+				items = append(items, monitor.PanelItem{
+					ID:       it.ID,
+					Title:    it.Title,
+					Subtitle: it.Subtitle,
+					Status:   it.Status,
+				})
+			}
+			acts := make([]monitor.PanelAction, 0, len(p.Actions))
+			for _, a := range p.Actions {
+				acts = append(acts, monitor.PanelAction{
+					ID:          a.ID,
+					Label:       a.Label,
+					Style:       a.Style,
+					Scope:       a.Scope,
+					Confirm:     a.Confirm,
+					InputPrompt: a.InputPrompt,
+				})
+			}
+			panels = append(panels, monitor.Panel{
+				ID:          p.ID,
+				Title:       p.Title,
+				Description: p.Description,
+				Items:       items,
+				Actions:     acts,
+			})
+		}
+		ms.HolosPanels = panels
+		return ms
+	})
+	shareMgr.SetOnChange(holosCtrl.SyncNow)
+
+	srv := api.NewServer(cfg, authSvc, kbMgr, shareMgr, holosCtrl, reg, asst, pyWorker, pdfExporter, bus, webDir)
 
 	addr := fmt.Sprintf("%s:%d", snap.Host, snap.Port)
 	httpServer := &http.Server{
@@ -107,9 +160,6 @@ func main() {
 		Handler:           srv.Handler(),
 		ReadHeaderTimeout: 15 * time.Second,
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	go func() {
 		log.Printf("[Logos] 服务端已启动 -> http://127.0.0.1:%d (cloud_mode=%v)", snap.Port, snap.CloudMode)
@@ -127,17 +177,6 @@ func main() {
 		defer wCancel()
 		_ = pyWorker.EnsureStarted(wCtx)
 	}()
-
-	// Report live telemetry & OAuth redirect URI binding to Holos Ecosystem Monitor if configured.
-	monitor.StartHolosReporter(ctx, cfg, store, api.CurrentAppVersion, func(mCtx context.Context) monitor.MetricsSnapshot {
-		snap := monitor.MetricsSnapshot{
-			PythonWorkerUp: pyWorker.Healthy(mCtx),
-		}
-		_ = store.DB.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&snap.UsersCount)
-		_ = store.DB.QueryRow(`SELECT COUNT(*) FROM books`).Scan(&snap.BooksCount)
-		_ = store.DB.QueryRow(`SELECT COUNT(*) FROM documents`).Scan(&snap.DocsCount)
-		return snap
-	})
 
 	<-ctx.Done()
 	log.Println("[Logos] 正在优雅关闭服务端...")

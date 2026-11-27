@@ -203,16 +203,16 @@ const pdfCommonCSS = `
     padding-top: 8pt;
     text-align: right;
   }
-  h1 { font-size: 19pt; margin: 0 0 10pt; border-bottom: 1.5px solid #d4af37; padding-bottom: 4pt; }
+  h1 { font-size: 19pt; margin: 0 0 10pt; border-bottom: 1.5px solid #1d4ed8; padding-bottom: 4pt; }
   h2 { font-size: 14.5pt; margin: 16pt 0 6pt; }
   h3 { font-size: 12pt; margin: 12pt 0 4pt; }
   p { margin: 6pt 0; }
   blockquote {
     margin: 8pt 0;
     padding: 6pt 12pt;
-    border-left: 3pt solid #9b7421;
-    background: #faf8f2;
-    color: #374151;
+    border-left: 3pt solid #1d4ed8;
+    background: #f4f7fb;
+    color: #334155;
   }
   code {
     font-family: "Cascadia Code", Consolas, monospace;
@@ -267,7 +267,7 @@ func (e *PDFExporter) Export(ctx context.Context, title, author, markdown string
 	if authorLabel == "" {
 		authorLabel = "Logos"
 	}
-	metaFooter := fmt.Sprintf(`<div class="doc-meta-end">作者：%s · Logos·知明</div>`, html.EscapeString(authorLabel))
+	metaFooter := fmt.Sprintf(`<div class="doc-meta-end">作者：%s · 知明Logos</div>`, html.EscapeString(authorLabel))
 
 	htmlDoc := fmt.Sprintf(`<!doctype html>
 <html lang="zh-CN">
@@ -415,14 +415,14 @@ func (e *PDFExporter) ExportBook(ctx context.Context, book BookExportInput) (str
     justify-content: space-between;
     padding: 26mm 18mm;
     box-sizing: border-box;
-    border: 1.5pt solid #e5dfd1;
-    background: linear-gradient(165deg, #ffffff 60%, #faf6ec 100%);
+    border: 1.5pt solid #dbe3ee;
+    background: linear-gradient(165deg, #ffffff 60%, #f4f7fb 100%);
     page-break-after: always;
   }
   .cover-top-tag {
     font-size: 10pt;
     letter-spacing: 0.22em;
-    color: #9b7421;
+    color: #1d4ed8;
     font-weight: 600;
   }
   .cover-main {
@@ -431,7 +431,7 @@ func (e *PDFExporter) ExportBook(ctx context.Context, book BookExportInput) (str
   .cover-rule {
     width: 64pt;
     height: 3pt;
-    background: #9b7421;
+    background: #1d4ed8;
     margin-bottom: 18pt;
   }
   .cover-title {
@@ -446,25 +446,25 @@ func (e *PDFExporter) ExportBook(ctx context.Context, book BookExportInput) (str
   .cover-desc {
     font-size: 11.5pt;
     line-height: 1.7;
-    color: #4b5563;
+    color: #475569;
     max-width: 90%;
   }
   .cover-footer {
-    border-top: 1px solid #dfd6c2;
+    border-top: 1px solid #cbd5e1;
     padding-top: 14pt;
     display: flex;
     justify-content: space-between;
     align-items: baseline;
     font-size: 11pt;
-    color: #374151;
+    color: #334155;
   }
   .cover-author {
     font-weight: 600;
-    color: #111827;
+    color: #0f172a;
   }
   .cover-brand {
     font-weight: 700;
-    color: #9b7421;
+    color: #1d4ed8;
     letter-spacing: 0.08em;
   }
   .book-toc {
@@ -474,14 +474,14 @@ func (e *PDFExporter) ExportBook(ctx context.Context, book BookExportInput) (str
   .toc-heading {
     font-size: 19pt;
     font-weight: 700;
-    border-bottom: 2px solid #9b7421;
+    border-bottom: 2px solid #1d4ed8;
     padding-bottom: 6pt;
     margin-bottom: 14pt;
   }
   .toc-group {
     font-size: 9.5pt;
     font-weight: 700;
-    color: #9b7421;
+    color: #1d4ed8;
     margin: 10pt 0 4pt;
     letter-spacing: 0.06em;
   }
@@ -495,12 +495,12 @@ func (e *PDFExporter) ExportBook(ctx context.Context, book BookExportInput) (str
   .toc-num {
     font-family: "Cascadia Code", monospace;
     font-size: 9pt;
-    color: #9b7421;
+    color: #1d4ed8;
     min-width: 20pt;
   }
   .toc-title {
     font-weight: 500;
-    color: #111827;
+    color: #0f172a;
   }
   .toc-dots {
     flex: 1;
@@ -517,7 +517,7 @@ func (e *PDFExporter) ExportBook(ctx context.Context, book BookExportInput) (str
   }
   .chapter-group {
     font-size: 9.5pt;
-    color: #9b7421;
+    color: #1d4ed8;
     font-weight: 600;
     margin-bottom: 4pt;
     letter-spacing: 0.05em;
@@ -547,7 +547,7 @@ func (e *PDFExporter) ExportBook(ctx context.Context, book BookExportInput) (str
 </head>
 <body>
   <div class="book-cover">
-    <div class="cover-top-tag">LOGOS · 知明 知识库汇编</div>
+    <div class="cover-top-tag">LOGOS · 知明Logos 知识库汇编</div>
     <div class="cover-main">
       <div class="cover-rule"></div>
       <h1 class="cover-title">%s</h1>
@@ -555,7 +555,7 @@ func (e *PDFExporter) ExportBook(ctx context.Context, book BookExportInput) (str
     </div>
     <div class="cover-footer">
       <span class="cover-author">作者：%s</span>
-      <span class="cover-brand">Logos·知明</span>
+      <span class="cover-brand">知明Logos</span>
     </div>
   </div>
 

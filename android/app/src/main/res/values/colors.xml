@@ -1,5 +1,6 @@
 <resources>
-    <color name="ic_launcher_background">#081923</color>
-    <color name="logos_dark">#051118</color>
-    <color name="logos_gold">#E7C873</color>
+    <color name="ic_launcher_background">#0C1320</color>
+    <color name="logos_dark">#070C14</color>
+    <color name="logos_light">#F4F7FB</color>
+    <color name="logos_accent">#38BDF8</color>
 </resources>

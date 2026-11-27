@@ -615,7 +615,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                           padding: '6px 10px',
                           borderRadius: 8,
                           border: `1px solid ${val === opt.key ? 'var(--accent)' : 'var(--border)'}`,
-                          background: val === opt.key ? 'rgba(231, 200, 115, 0.08)' : 'transparent',
+                          background: val === opt.key ? 'var(--accent-dim)' : 'transparent',
                           cursor: 'pointer',
                         }}
                       >
@@ -648,7 +648,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                             padding: '6px 10px',
                             borderRadius: 8,
                             border: `1px solid ${checked ? 'var(--accent)' : 'var(--border)'}`,
-                            background: checked ? 'rgba(231, 200, 115, 0.08)' : 'transparent',
+                            background: checked ? 'var(--accent-dim)' : 'transparent',
                             cursor: 'pointer',
                           }}
                         >

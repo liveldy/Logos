@@ -3,6 +3,7 @@ import {
   BookOpen,
   Cloud,
   Columns,
+  Globe,
   MessageSquare,
   Moon,
   Settings,
@@ -42,6 +43,7 @@ import {
   KnowledgeSidebar,
   MdDropImportModal,
 } from './components/KnowledgeBasePane';
+import { SharedZonePane, SharePrefill, SharePublishModal } from './components/SharedZonePane';
 import { ToolWorkbenchPane } from './components/ToolWorkbenchPane';
 import { ChatAssistantPane } from './components/ChatAssistantPane';
 import { ApprovalQueueModal } from './components/ApprovalQueuePanel';
@@ -50,15 +52,45 @@ import { AuthModal } from './components/AuthModal';
 import { useDialog } from './components/DialogContext';
 import { QuizSourceMeta } from './components/QuizWorkbenchPanel';
 
+function parseInitialShareId(): string {
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    const q = sp.get('share')?.trim();
+    if (q) return q;
+    const m = /^\/share\/([a-zA-Z0-9_-]+)/.exec(window.location.pathname);
+    if (m && m[1]) return m[1];
+  } catch {
+    // ignore malformed location
+  }
+  return '';
+}
+
+function parseInitialTab(): 'kb' | 'tools' | 'share' {
+  if (parseInitialShareId()) return 'share';
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    const tab = sp.get('tab')?.trim().toLowerCase();
+    if (tab === 'share' || tab === 'tools' || tab === 'kb') return tab;
+  } catch {
+    // ignore
+  }
+  return 'kb';
+}
+
 export const App: React.FC = () => {
   const dialog = useDialog();
   const webCloudOnly = isWebCloudOnlyClient();
+  const [initialShareId] = useState<string>(() => parseInitialShareId());
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     return (localStorage.getItem('logos_theme') as 'dark' | 'light') || 'light';
   });
-  const [centerMode, setCenterMode] = useState<'kb' | 'tools'>('kb');
+  const [centerMode, setCenterMode] = useState<'kb' | 'tools' | 'share'>(() => parseInitialTab());
   const [toolTab, setToolTab] = useState<ToolWorkbenchTab>('doc_convert');
-  const [mobilePane, setMobilePane] = useState<'sidebar' | 'center' | 'chat'>('center');
+  const [mobilePane, setMobilePane] = useState<'sidebar' | 'center' | 'chat'>(() =>
+    parseInitialTab() !== 'kb' ? 'center' : 'sidebar',
+  );
+  const [shareRefreshSignal, setShareRefreshSignal] = useState(0);
+  const [quickSharePrefill, setQuickSharePrefill] = useState<SharePrefill | null>(null);
 
   const [leftWidth, setLeftWidth] = useState<number>(() => Number(localStorage.getItem('logos_left_w') || 275));
   const [rightWidth, setRightWidth] = useState<number>(() => Number(localStorage.getItem('logos_right_w') || 390));
@@ -97,7 +129,14 @@ export const App: React.FC = () => {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('logos_theme', theme);
+    window.LogosAndroidBridge?.setThemeMode?.(theme === 'dark');
   }, [theme]);
+
+  useEffect(() => {
+    if (centerMode !== 'kb' && mobilePane === 'sidebar') {
+      setMobilePane('center');
+    }
+  }, [centerMode, mobilePane]);
 
   const applyAccountSettings = useCallback((u: CloudUser, us: CloudUserSettings) => {
     saveUserLLM(
@@ -387,6 +426,8 @@ export const App: React.FC = () => {
             void refreshProposals();
             void refreshBooks();
             void refreshDocs();
+          } else if (parsed.type === 'share_updated') {
+            setShareRefreshSignal((n) => n + 1);
           }
         } catch {
           // ignore
@@ -1071,15 +1112,30 @@ export const App: React.FC = () => {
         <div className="topbar-center">
           <button
             className={`mode-tab ${centerMode === 'kb' ? 'active' : ''}`}
-            onClick={() => setCenterMode('kb')}
+            onClick={() => {
+              setCenterMode('kb');
+              if (mobilePane === 'chat') setMobilePane('center');
+            }}
           >
             <BookOpen size={14} /> 知识库
           </button>
           <button
             className={`mode-tab ${centerMode === 'tools' ? 'active' : ''}`}
-            onClick={() => setCenterMode('tools')}
+            onClick={() => {
+              setCenterMode('tools');
+              setMobilePane('center');
+            }}
           >
-            <Wrench size={14} /> 工具台
+            <Wrench size={14} /> 工作台
+          </button>
+          <button
+            className={`mode-tab ${centerMode === 'share' ? 'active' : ''}`}
+            onClick={() => {
+              setCenterMode('share');
+              setMobilePane('center');
+            }}
+          >
+            <Globe size={14} /> 共享区
           </button>
         </div>
 
@@ -1106,15 +1162,17 @@ export const App: React.FC = () => {
                 : 'Holos 登录'}
             </span>
           </button>
-          <button
-            className={`btn btn-sm ${pendingCount > 0 ? 'btn-primary' : ''}`}
-            onClick={() => setShowApprovals(true)}
-            title="审批队列"
-          >
-            <ShieldAlert size={14} />
-            <span className="hide-xs-text">审批</span>
-            {pendingCount > 0 && <span className="badge badge-danger">{pendingCount}</span>}
-          </button>
+          {pendingCount > 0 && (
+            <button
+              className="btn btn-sm btn-primary"
+              onClick={() => setShowApprovals(true)}
+              title="待审批 AI 变更"
+            >
+              <ShieldAlert size={14} />
+              <span className="hide-xs-text">审批</span>
+              <span className="badge badge-danger">{pendingCount}</span>
+            </button>
+          )}
           <button
             className="btn btn-icon"
             onClick={() => {
@@ -1133,40 +1191,84 @@ export const App: React.FC = () => {
       </header>
 
       <main className="workspace">
-        <aside
-          className={`pane pane-sidebar ${mobilePane === 'sidebar' ? 'mobile-active' : ''}`}
-          style={{ width: leftWidth, position: 'relative' }}
-          {...bindMdDropZone('sidebar', true)}
-        >
-          {dropZoneHover === 'sidebar' && (
-            <div className="kb-drop-overlay">
-              <strong style={{ fontSize: 13.5, color: 'var(--accent)' }}>释放以导入 .md 文档</strong>
-              <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>可选追加、替换当前文档或新建文档</span>
-            </div>
-          )}
-          <KnowledgeSidebar
-            books={books}
-            docs={docs}
-            activeId={activeDoc?.id || ''}
-            searchQuery={searchQuery}
-            cloudUser={cloudUser}
-            canRevealLocal={canRevealLocal}
-            webCloudOnly={webCloudOnly}
-            onRequireAuth={() => setShowAuth(true)}
-            onSearchChange={setSearchQuery}
-            onSelectDoc={(id, storage) => void selectDoc(id, storage)}
-            onNewDoc={(bookId, storage, groupName) => void handleNewDoc(bookId, storage, groupName)}
-            onCreateBook={handleCreateBook}
-            onUpdateBook={handleUpdateBook}
-            onDeleteBook={handleDeleteBook}
-            onReorderBookDocs={handleReorderBookDocs}
-            onRenameBookGroup={handleRenameBookGroup}
-            onExportBookPDF={handleExportBookPDF}
-            onRevealBook={(b) => void handleRevealBook(b)}
-          />
-        </aside>
+        {centerMode !== 'share' && (
+          <>
+            <aside
+              className={`pane pane-sidebar ${centerMode === 'kb' && mobilePane === 'sidebar' ? 'mobile-active' : ''}`}
+              style={{ width: leftWidth, position: 'relative' }}
+              {...bindMdDropZone('sidebar', true)}
+            >
+              {dropZoneHover === 'sidebar' && (
+                <div className="kb-drop-overlay">
+                  <strong style={{ fontSize: 13.5, color: 'var(--accent)' }}>释放以导入 .md 文档</strong>
+                  <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>可选追加、替换当前文档或新建文档</span>
+                </div>
+              )}
+              <KnowledgeSidebar
+                books={books}
+                docs={docs}
+                activeId={activeDoc?.id || ''}
+                searchQuery={searchQuery}
+                cloudUser={cloudUser}
+                canRevealLocal={canRevealLocal}
+                webCloudOnly={webCloudOnly}
+                onRequireAuth={() => setShowAuth(true)}
+                onSearchChange={setSearchQuery}
+                onSelectDoc={(id, storage) => {
+                  setCenterMode('kb');
+                  void selectDoc(id, storage);
+                }}
+                onNewDoc={(bookId, storage, groupName) => {
+                  setCenterMode('kb');
+                  void handleNewDoc(bookId, storage, groupName);
+                }}
+                onCreateBook={handleCreateBook}
+                onUpdateBook={handleUpdateBook}
+                onDeleteBook={handleDeleteBook}
+                onReorderBookDocs={handleReorderBookDocs}
+                onRenameBookGroup={handleRenameBookGroup}
+                onExportBookPDF={handleExportBookPDF}
+                onShareBook={async (b, orderedDocs) => {
+                  if (!cloudUser) {
+                    dialog.toast('请先登录 Holos 账号后再发布书籍到共享区', 'warn');
+                    setShowAuth(true);
+                    return;
+                  }
+                  const bStorage = b.storage || 'local';
+                  const chapters = await Promise.all(
+                    orderedDocs.map(async (ds) => {
+                      const full =
+                        bStorage === 'local'
+                          ? await browserLocalStore.getDoc(ds.id)
+                          : await api.getCloudDoc(ds.id);
+                      return {
+                        title: full.title,
+                        group_name: full.group_name,
+                        path: full.path,
+                        content: full.content,
+                        tags: full.tags,
+                        word_count: full.word_count,
+                      };
+                    }),
+                  );
+                  setQuickSharePrefill({
+                    kind: 'book',
+                    sourceBookId: bStorage === 'cloud' ? b.id : undefined,
+                    title: b.title,
+                    author: b.author || cloudUser.display_name || cloudUser.username,
+                    cover: b.cover || 'slate-cobalt',
+                    description: b.description || '',
+                    tags: b.tags || [],
+                    chapters,
+                  });
+                }}
+                onRevealBook={(b) => void handleRevealBook(b)}
+              />
+            </aside>
 
-        <div className="resizer-v" onMouseDown={startResizeLeft} title="拖动调整左侧栏宽度" />
+            <div className="resizer-v" onMouseDown={startResizeLeft} title="拖动调整左侧栏宽度" />
+          </>
+        )}
 
         <section
           className={`pane center-pane ${mobilePane === 'center' ? 'mobile-active' : ''}`}
@@ -1188,11 +1290,27 @@ export const App: React.FC = () => {
               canRevealLocal={canRevealLocal}
               webCloudOnly={webCloudOnly}
               syncedSplitPct={syncedSplitPct}
+              mobileShowBack
+              onMobileBack={() => setMobilePane('sidebar')}
               onSplitCommit={(pct) => void syncAccountPrefs({ prefs: { editor_split_pct: pct } })}
               onSave={handleSaveDoc}
               onDelete={handleDeleteDoc}
               onRevealDoc={(d) => void handleRevealDoc(d)}
               onSyncDocStorage={webCloudOnly ? undefined : handleSyncDocStorage}
+              onShareDoc={(d) => {
+                if (!cloudUser) {
+                  dialog.toast('请先登录 Holos 账号后再发布文档到共享区', 'warn');
+                  setShowAuth(true);
+                  return;
+                }
+                setQuickSharePrefill({
+                  kind: 'doc',
+                  sourceDocId: (d.storage || 'local') === 'cloud' ? d.id : undefined,
+                  title: d.title,
+                  tags: d.tags || [],
+                  content: d.content,
+                });
+              }}
               onReferenceInChat={(doc) => {
                 setDocRefs((prev) => (prev.some((x) => x.id === doc.id) ? prev : [...prev, doc]));
                 setMobilePane('chat');
@@ -1250,7 +1368,7 @@ export const App: React.FC = () => {
               }}
               onOpenWikiLink={(target) => void handleOpenWikiLink(target)}
             />
-          ) : (
+          ) : centerMode === 'tools' ? (
             <ToolWorkbenchPane
               ownerKey={cloudUser?.id || 'guest'}
               activeTab={toolTab}
@@ -1271,6 +1389,38 @@ export const App: React.FC = () => {
               onSendToAssistant={(prompt) => {
                 setExternalPrompt(prompt);
                 setMobilePane('chat');
+              }}
+              onShareImageBlob={(file, previewUrl, imgTitle) => {
+                if (!cloudUser) {
+                  dialog.toast('请先登录 Holos 账号后再发布图像到共享区', 'warn');
+                  setShowAuth(true);
+                  return;
+                }
+                setQuickSharePrefill({
+                  kind: 'image',
+                  title: imgTitle,
+                  imageFile: file,
+                  imagePreviewUrl: previewUrl,
+                });
+              }}
+            />
+          ) : (
+            <SharedZonePane
+              theme={theme}
+              cloudUser={cloudUser}
+              webCloudOnly={webCloudOnly}
+              books={books}
+              docs={docs}
+              initialShareId={initialShareId}
+              refreshSignal={shareRefreshSignal}
+              onRequireAuth={() => setShowAuth(true)}
+              onKBUpdated={(target) => {
+                void refreshBooks(!!cloudUser);
+                void refreshDocs('', !!cloudUser);
+                if (target?.docId) {
+                  void selectDoc(target.docId, target.storage);
+                  setCenterMode('kb');
+                }
               }}
             />
           )}
@@ -1302,55 +1452,63 @@ export const App: React.FC = () => {
             onTurnFinished={handleTurnFinished}
             externalPrompt={externalPrompt}
             onConsumeExternalPrompt={() => setExternalPrompt(null)}
+            onMobileBack={() => setMobilePane('center')}
             theme={theme}
           />
         </aside>
       </main>
 
       <nav className="mobile-nav">
+        {centerMode === 'kb' && (
+          <button
+            className={`mobile-nav-btn ${mobilePane === 'sidebar' ? 'active' : ''}`}
+            onClick={() => setMobilePane('sidebar')}
+          >
+            <Columns size={18} />
+            <span>目录</span>
+          </button>
+        )}
         <button
-          className={`mobile-nav-btn ${mobilePane === 'sidebar' ? 'active' : ''}`}
-          onClick={() => setMobilePane('sidebar')}
+          className={`mobile-nav-btn ${mobilePane === 'center' ? 'active' : ''}`}
+          onClick={() => setMobilePane('center')}
         >
-          <Columns size={18} />
-          <span>目录</span>
-        </button>
-        <button
-          className={`mobile-nav-btn ${mobilePane === 'center' && centerMode === 'kb' ? 'active' : ''}`}
-          onClick={() => {
-            setCenterMode('kb');
-            setMobilePane('center');
-          }}
-        >
-          <BookOpen size={18} />
-          <span>知识库</span>
-        </button>
-        <button
-          className={`mobile-nav-btn ${mobilePane === 'center' && centerMode === 'tools' ? 'active' : ''}`}
-          onClick={() => {
-            setCenterMode('tools');
-            setMobilePane('center');
-          }}
-        >
-          <Wrench size={18} />
-          <span>工具台</span>
+          {centerMode === 'kb' ? <BookOpen size={18} /> : centerMode === 'tools' ? <Wrench size={18} /> : <Globe size={18} />}
+          <span>{centerMode === 'kb' ? '正文' : centerMode === 'tools' ? '工作台' : '共享区'}</span>
         </button>
         <button
           className={`mobile-nav-btn ${mobilePane === 'chat' ? 'active' : ''}`}
           onClick={() => setMobilePane('chat')}
         >
           <MessageSquare size={18} />
-          <span>助手</span>
+          <span>AI 助手</span>
           {pendingCount > 0 && (
             <span
               className="badge badge-danger"
-              style={{ position: 'absolute', top: 4, right: 12, padding: '1px 5px', fontSize: 10 }}
+              style={{ position: 'absolute', top: 4, right: 16, padding: '1px 5px', fontSize: 10 }}
             >
               {pendingCount}
             </span>
           )}
         </button>
       </nav>
+
+      {quickSharePrefill && (
+        <SharePublishModal
+          books={books}
+          docs={docs}
+          cloudUser={cloudUser}
+          webCloudOnly={webCloudOnly}
+          prefill={quickSharePrefill}
+          onRequireAuth={() => setShowAuth(true)}
+          onClose={() => setQuickSharePrefill(null)}
+          onPublished={() => {
+            setQuickSharePrefill(null);
+            setShareRefreshSignal((n) => n + 1);
+            setCenterMode('share');
+            setMobilePane('center');
+          }}
+        />
+      )}
 
       {showApprovals && (
         <ApprovalQueueModal

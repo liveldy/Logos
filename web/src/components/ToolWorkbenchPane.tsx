@@ -21,6 +21,7 @@ import {
   PlusCircle,
   Save,
   Search,
+  Share2,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -206,7 +207,7 @@ arrow (255,96) -> (325,96) : F_em = Bli`,
         xlim: [-6, 6],
         ylim: [-6, 6],
         points: [
-          { x: 0, y: 0, z: 0, label: 'O(0,0,0)', color: '#f59e0b' },
+          { x: 0, y: 0, z: 0, label: 'O(0,0,0)', color: '#0284c7' },
           { x: 1.57, y: 0, label: '波峰 M1', color: '#ef4444' },
         ],
       },
@@ -409,11 +410,11 @@ legend (370,60) 195 165 : 地层图例 | items=黄土:loess:#fef08a;砂岩:sands
     code: `title: 自由手绘与几何标注画板
 canvas 640 400
 rect (55,55) 170 95 : 输入模块 | stroke=#0284c7,fill=#e0f2fe,sw=2,round=10
-diamond (275,55) 115 95 : 条件判断 | stroke=#d97706,fill=#fef3c7,sw=2
+diamond (275,55) 115 95 : 条件判断 | stroke=#0f766e,fill=#ccfbf1,sw=2
 ellipse (505,102) 72 45 : 输出结论 | stroke=#059669,fill=#d1fae5,sw=2
 arrow (225,102) -> (275,102) | stroke=#334155,sw=2.2
 arrow (390,102) -> (433,102) | stroke=#334155,sw=2.2
-triangle (85,220) 110 90 : \\Delta ABC | stroke=#7c3aed,fill=#ede9fe,sw=2
+triangle (85,220) 110 90 : \\Delta ABC | stroke=#1d4ed8,fill=#dbeafe,sw=2
 pen (270,275), (305,235), (355,290), (410,245), (465,270) | stroke=#dc2626,sw=3
 text (270,320) : 自由画笔与公式标注 $y = f(x)$ | color=#dc2626,fs=14,bold`,
   },
@@ -441,6 +442,7 @@ interface Props {
   ) => Promise<boolean>;
   onCreateDocFromTool: (title: string, markdown: string) => void;
   onSendToAssistant: (prompt: string) => void;
+  onShareImageBlob?: (file: File, previewUrl: string, title: string) => void;
 }
 
 export const ToolWorkbenchPane: React.FC<Props> = ({
@@ -461,6 +463,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   onReplaceInDoc,
   onCreateDocFromTool,
   onSendToAssistant,
+  onShareImageBlob,
 }) => {
   // 1. Document Converter (Import & PDF Export)
   const [convDir, setConvDir] = useState<'import' | 'export_pdf'>('import');
@@ -940,19 +943,18 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     }
   };
 
-  const downloadPNG = async () => {
-    setDiagErr('');
-    try {
-      const xml = await renderDiagramToSVGString(diagEngine, diagCode, theme, diagTitle);
-      const doc = new DOMParser().parseFromString(xml, 'image/svg+xml');
-      const svgEl = doc.documentElement;
-      const vb = svgEl.getAttribute('viewBox')?.trim().split(/[\s,]+/).map(Number);
-      const attrW = Number.parseFloat(svgEl.getAttribute('width') || '');
-      const attrH = Number.parseFloat(svgEl.getAttribute('height') || '');
-      const w = Math.max(200, Math.round((vb && vb.length === 4 && vb[2] > 0 ? vb[2] : attrW) || 640));
-      const h = Math.max(120, Math.round((vb && vb.length === 4 && vb[3] > 0 ? vb[3] : attrH) || 400));
-      const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
+  const renderDiagramPNGBlob = async (): Promise<Blob | null> => {
+    const xml = await renderDiagramToSVGString(diagEngine, diagCode, theme, diagTitle);
+    const doc = new DOMParser().parseFromString(xml, 'image/svg+xml');
+    const svgEl = doc.documentElement;
+    const vb = svgEl.getAttribute('viewBox')?.trim().split(/[\s,]+/).map(Number);
+    const attrW = Number.parseFloat(svgEl.getAttribute('width') || '');
+    const attrH = Number.parseFloat(svgEl.getAttribute('height') || '');
+    const w = Math.max(200, Math.round((vb && vb.length === 4 && vb[2] > 0 ? vb[2] : attrW) || 640));
+    const h = Math.max(120, Math.round((vb && vb.length === 4 && vb[3] > 0 ? vb[3] : attrH) || 400));
+    const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    return new Promise((resolve) => {
       const img = new Image();
       img.onload = () => {
         const scale = 2;
@@ -960,26 +962,54 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
         canvas.width = w * scale;
         canvas.height = h * scale;
         const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.scale(scale, scale);
-          ctx.drawImage(img, 0, 0, w, h);
-          canvas.toBlob((pngBlob) => {
-            if (pngBlob) {
-              const pUrl = URL.createObjectURL(pngBlob);
-              const a = document.createElement('a');
-              a.href = pUrl;
-              a.download = `${diagTitle || diagEngine}.png`;
-              a.click();
-              URL.revokeObjectURL(pUrl);
-            }
-          }, 'image/png');
+        if (!ctx) {
+          URL.revokeObjectURL(url);
+          resolve(null);
+          return;
         }
-        URL.revokeObjectURL(url);
+        ctx.scale(scale, scale);
+        ctx.drawImage(img, 0, 0, w, h);
+        canvas.toBlob((pngBlob) => {
+          URL.revokeObjectURL(url);
+          resolve(pngBlob);
+        }, 'image/png');
       };
-      img.onerror = () => URL.revokeObjectURL(url);
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(null);
+      };
       img.src = url;
+    });
+  };
+
+  const downloadPNG = async () => {
+    setDiagErr('');
+    try {
+      const pngBlob = await renderDiagramPNGBlob();
+      if (!pngBlob) return;
+      const pUrl = URL.createObjectURL(pngBlob);
+      const a = document.createElement('a');
+      a.href = pUrl;
+      a.download = `${diagTitle || diagEngine}.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(pUrl), 1200);
     } catch (e: any) {
       setDiagErr(e?.message || '导出 PNG 失败');
+    }
+  };
+
+  const sharePNGToZone = async () => {
+    if (!onShareImageBlob) return;
+    setDiagErr('');
+    try {
+      const pngBlob = await renderDiagramPNGBlob();
+      if (!pngBlob) return;
+      const title = (diagTitle || diagEngine || '图解作品').trim();
+      const file = new File([pngBlob], `${title}.png`, { type: 'image/png' });
+      const previewUrl = URL.createObjectURL(pngBlob);
+      onShareImageBlob(file, previewUrl, title);
+    } catch (e: any) {
+      setDiagErr(e?.message || '准备共享图像失败');
     }
   };
 
@@ -1668,6 +1698,15 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                   <button className="btn btn-sm" onClick={() => void downloadPNG()}>
                     <ImageIcon size={13} /> 导出 PNG
                   </button>
+                  {onShareImageBlob && (
+                    <button
+                      className="btn btn-sm"
+                      onClick={() => void sharePNGToZone()}
+                      title="发布该图像到共享区"
+                    >
+                      <Share2 size={13} /> 共享图像
+                    </button>
+                  )}
                   {diagReplaceSource && onReplaceInDoc && (
                     <button
                       className="btn btn-sm btn-primary"

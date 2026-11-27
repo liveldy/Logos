@@ -532,7 +532,7 @@ export const AuthModal: React.FC<Props> = ({
                         height: 38,
                         borderRadius: '50%',
                         background: 'var(--accent)',
-                        color: '#051118',
+                        color: 'var(--accent-ink)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',

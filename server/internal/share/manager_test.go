@@ -1,0 +1,253 @@
+package share_test
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"logos-server/internal/ai"
+	"logos-server/internal/api"
+	"logos-server/internal/auth"
+	"logos-server/internal/config"
+	"logos-server/internal/db"
+	"logos-server/internal/kb"
+	"logos-server/internal/monitor"
+	"logos-server/internal/share"
+	"logos-server/internal/tools"
+)
+
+func setupShareTestEnv(t *testing.T) (*config.Config, *db.Store, *auth.Service, *kb.Manager, *share.Manager) {
+	t.Helper()
+	tmp := t.TempDir()
+	t.Setenv("LOGOS_DATA_DIR", filepath.Join(tmp, "data"))
+	t.Setenv("LOGOS_VAULT_DIR", filepath.Join(tmp, "vault"))
+	t.Setenv("LOGOS_UPLOADS_DIR", filepath.Join(tmp, "uploads"))
+	t.Setenv("LOGOS_ARTIFACTS_DIR", filepath.Join(tmp, "artifacts"))
+	t.Setenv("LOGOS_SHARES_DIR", filepath.Join(tmp, "shares"))
+	t.Setenv("LOGOS_DOWNLOADS_DIR", filepath.Join(tmp, "downloads"))
+	t.Setenv("HOLOS_CALLBACK_TOKEN", "test_holos_cb_secret")
+
+	cfg, err := config.Load(tmp)
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	store, err := db.Open(cfg.Snapshot().DataDir)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	authSvc, err := auth.NewService(cfg, store)
+	if err != nil {
+		t.Fatalf("auth.NewService: %v", err)
+	}
+	kbMgr, err := kb.NewManager(store, cfg, nil)
+	if err != nil {
+		t.Fatalf("kb.NewManager: %v", err)
+	}
+	kbMgr.SetQuotaChecker(authSvc.CheckQuota)
+	shareMgr := share.NewManager(store, cfg, kbMgr, authSvc, nil)
+	return cfg, store, authSvc, kbMgr, shareMgr
+}
+
+func seedTestUser(t *testing.T, store *db.Store, id, name string, quota int64) {
+	t.Helper()
+	_, err := store.DB.Exec(`
+		INSERT INTO users (id, holos_sub, username, display_name, email, password_hash, quota_bytes, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, 'test_hash', ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')
+	`, id, "sub_"+id, name, name, id+"@example.com", quota)
+	if err != nil {
+		t.Fatalf("seedTestUser(%s): %v", id, err)
+	}
+}
+
+func TestShare32MBSizeLimitAndAssetSnapshot(t *testing.T) {
+	cfg, store, _, _, mgr := setupShareTestEnv(t)
+	seedTestUser(t, store, "u1", "Alice", auth.DefaultQuotaBytes)
+
+	// Image exceeding 32MB must fail with ErrTooLarge
+	tooBig := make([]byte, share.MaxShareBytes+1)
+	if _, err := mgr.CreateImage("u1", "Alice", "Big", "", nil, "big.png", "image/png", tooBig); err != share.ErrTooLarge {
+		t.Fatalf("expected ErrTooLarge for >32MB image, got %v", err)
+	}
+
+	// Markdown exceeding 32MB must fail
+	hugeMD := strings.Repeat("a", int(share.MaxShareBytes)+10)
+	if _, err := mgr.CreateDoc("u1", "Alice", share.CreateDocInput{Title: "Huge", Content: hugeMD}); err != share.ErrTooLarge {
+		t.Fatalf("expected ErrTooLarge for >32MB doc, got %v", err)
+	}
+
+	// Valid document referencing user artifact must snapshot asset and rewrite URL
+	_, _, artDir := cfg.UserDirs("u1")
+	_ = os.MkdirAll(artDir, 0o755)
+	_ = os.WriteFile(filepath.Join(artDir, "chart.svg"), []byte(`<svg xmlns="http://www.w3.org/2000/svg"><circle r="5"/></svg>`), 0o644)
+
+	item, err := mgr.CreateDoc("u1", "Alice", share.CreateDocInput{
+		Title:       "向量分析",
+		Description: "含矢量插图",
+		Tags:        []string{"数学", "几何"},
+		Content:     "# 向量分析\n\n![chart](/artifacts/u1/chart.svg)\n",
+	})
+	if err != nil {
+		t.Fatalf("CreateDoc failed: %v", err)
+	}
+	if !strings.Contains(item.Content, "/api/share/items/"+item.ID+"/assets/chart.svg") {
+		t.Fatalf("expected snapshotted share asset URL in content, got: %s", item.Content)
+	}
+	if _, err := mgr.ResolveAsset(item.ID, "u1", "chart.svg"); err != nil {
+		t.Fatalf("ResolveAsset failed: %v", err)
+	}
+}
+
+func TestShareGuestVisibilityModerationAndZip(t *testing.T) {
+	_, store, _, kbMgr, mgr := setupShareTestEnv(t)
+	seedTestUser(t, store, "u1", "Alice", auth.DefaultQuotaBytes)
+
+	book, err := kbMgr.CreateBookFor("u1", "微积分讲义", "Alice", "cobalt", "核心讲义", []string{"微积分"})
+	if err != nil {
+		t.Fatalf("CreateBookFor: %v", err)
+	}
+	if _, err := kbMgr.CreateDocFor("u1", book.ID, "第一章", "01.md", "极限定义", "# 极限\n\n$\\lim_{x\\to 0}\\frac{\\sin x}{x}=1$", nil, "Alice"); err != nil {
+		t.Fatalf("CreateDocFor: %v", err)
+	}
+
+	sharedBook, err := mgr.CreateBook("u1", "Alice", share.CreateBookInput{SourceBookID: book.ID})
+	if err != nil {
+		t.Fatalf("CreateBook share: %v", err)
+	}
+	if sharedBook.Status != share.StatusPending {
+		t.Fatalf("expected initial status pending, got %s", sharedBook.Status)
+	}
+
+	// Guest cannot list or get pending item
+	guestList, err := mgr.ListItems(share.ListFilter{ViewerID: ""})
+	if err != nil {
+		t.Fatalf("ListItems guest: %v", err)
+	}
+	if len(guestList) != 0 {
+		t.Fatalf("expected 0 items visible to guest while pending, got %d", len(guestList))
+	}
+	if _, err := mgr.GetItem(sharedBook.ID, "", true); err != share.ErrForbidden {
+		t.Fatalf("expected ErrForbidden for guest accessing pending share, got %v", err)
+	}
+
+	// Author sees it in MineOnly
+	mineList, err := mgr.ListItems(share.ListFilter{ViewerID: "u1", MineOnly: true})
+	if err != nil || len(mineList) != 1 {
+		t.Fatalf("expected author MineOnly count=1, got %d (err=%v)", len(mineList), err)
+	}
+
+	// Holos panels reflect pending queue
+	panels, stats := mgr.BuildHolosPanels()
+	if stats.Pending != 1 || len(panels) != 2 || len(panels[0].Items) != 1 {
+		t.Fatalf("unexpected Holos panel state: stats=%+v panels=%+v", stats, panels)
+	}
+
+	// Moderate -> approve
+	msg, err := mgr.ApplyHolosAction("share_pending", "approve_share", sharedBook.ID, "", "adm1", "HolosAdmin")
+	if err != nil || !strings.Contains(msg, "已通过") {
+		t.Fatalf("approve_share failed: msg=%q err=%v", msg, err)
+	}
+
+	// Now guest can browse & download zip
+	guestList, err = mgr.ListItems(share.ListFilter{ViewerID: ""})
+	if err != nil || len(guestList) != 1 {
+		t.Fatalf("expected 1 approved item for guest, got %d (err=%v)", len(guestList), err)
+	}
+	zipRaw, fname, mime, _, err := mgr.BuildDownloadPayload(sharedBook.ID, "")
+	if err != nil || !strings.HasSuffix(fname, ".zip") || mime != "application/zip" {
+		t.Fatalf("BuildDownloadPayload book zip failed: fname=%s mime=%s err=%v", fname, mime, err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(zipRaw), int64(len(zipRaw)))
+	if err != nil || len(zr.File) < 2 {
+		t.Fatalf("invalid exported book zip: files=%d err=%v", len(zr.File), err)
+	}
+
+	// Reject / takedown via Holos hides it again
+	if _, err := mgr.ApplyHolosAction("share_published", "reject_share", sharedBook.ID, "需要补充参考资料", "adm1", "HolosAdmin"); err != nil {
+		t.Fatalf("reject_share failed: %v", err)
+	}
+	itemAfter, err := mgr.GetItem(sharedBook.ID, "u1", false)
+	if err != nil || itemAfter.Status != share.StatusRejected || itemAfter.ReviewNote != "需要补充参考资料" {
+		t.Fatalf("unexpected rejected item state: %+v err=%v", itemAfter, err)
+	}
+	if _, err := mgr.GetItem(sharedBook.ID, "", false); err != share.ErrForbidden {
+		t.Fatalf("expected guest blocked after rejection, got %v", err)
+	}
+}
+
+func TestImportShareToCloudKBAndHolosHTTP(t *testing.T) {
+	cfg, store, authSvc, kbMgr, mgr := setupShareTestEnv(t)
+	seedTestUser(t, store, "u1", "Alice", auth.DefaultQuotaBytes)
+	seedTestUser(t, store, "u2", "Bob", auth.DefaultQuotaBytes)
+	seedTestUser(t, store, "u3_tight", "Tiny", 8) // only 8 bytes quota
+
+	_, _, artDir := cfg.UserDirs("u1")
+	_ = os.MkdirAll(artDir, 0o755)
+	_ = os.WriteFile(filepath.Join(artDir, "diagram.png"), []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x01, 0x02}, 0o644)
+
+	docShare, err := mgr.CreateDoc("u1", "Alice", share.CreateDocInput{
+		Title:   "信号框图笔记",
+		Content: "# 信号框图\n\n![diagram](/artifacts/u1/diagram.png)\n",
+	})
+	if err != nil {
+		t.Fatalf("CreateDoc: %v", err)
+	}
+
+	// Exercise HTTP POST /api/holos/actions with callback token verification
+	reg := tools.NewRegistry(store)
+	asst := ai.NewAssistant(cfg, store, kbMgr, reg)
+	pyWorker := tools.NewPyWorker(cfg)
+	pdfExp := tools.NewPDFExporter(cfg, nil, pyWorker)
+	bus := api.NewBroadcaster()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ctrl := monitor.StartHolosReporter(ctx, cfg, store, api.CurrentAppVersion, nil)
+	srv := api.NewServer(cfg, authSvc, kbMgr, mgr, ctrl, reg, asst, pyWorker, pdfExp, bus, "")
+	handler := srv.Handler()
+
+	// Unauthorized callback must fail 401
+	bodyBad, _ := json.Marshal(map[string]any{"panel_id": "share_pending", "action_id": "approve_share", "item_id": docShare.ID})
+	reqBad := httptest.NewRequest(http.MethodPost, "/api/holos/actions", bytes.NewReader(bodyBad))
+	reqBad.Header.Set("Content-Type", "application/json")
+	reqBad.Header.Set("X-Holos-Callback-Token", "wrong_token")
+	rrBad := httptest.NewRecorder()
+	handler.ServeHTTP(rrBad, reqBad)
+	if rrBad.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for wrong callback token, got %d", rrBad.Code)
+	}
+
+	// Valid callback approves item
+	reqOK := httptest.NewRequest(http.MethodPost, "/api/holos/actions", bytes.NewReader(bodyBad))
+	reqOK.Header.Set("Content-Type", "application/json")
+	reqOK.Header.Set("X-Holos-Callback-Token", "test_holos_cb_secret")
+	reqOK.Header.Set("X-Holos-Actor-Id", "admin_1")
+	reqOK.Header.Set("X-Holos-Actor-Name", "系统管理员")
+	rrOK := httptest.NewRecorder()
+	handler.ServeHTTP(rrOK, reqOK)
+	if rrOK.Code != http.StatusOK {
+		t.Fatalf("expected 200 for valid callback token, got %d (%s)", rrOK.Code, rrOK.Body.String())
+	}
+
+	// Tight-quota user cannot import
+	if _, err := mgr.ImportToCloudKB(docShare.ID, "u3_tight"); err == nil {
+		t.Fatalf("expected quota rejection for u3_tight")
+	}
+
+	// Bob imports approved doc cleanly with remapped /artifacts/u2/...
+	res, err := mgr.ImportToCloudKB(docShare.ID, "u2")
+	if err != nil {
+		t.Fatalf("ImportToCloudKB for u2 failed: %v", err)
+	}
+	importedDoc, ok := res["doc"].(*kb.Document)
+	if !ok || !strings.Contains(importedDoc.Content, "/artifacts/u2/share_") {
+		t.Fatalf("expected remapped artifact URL for u2, got: %+v", res["doc"])
+	}
+}

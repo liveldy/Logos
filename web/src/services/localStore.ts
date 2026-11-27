@@ -109,7 +109,7 @@ $$
   async createBook(payload: { title: string; author?: string; cover?: string; description?: string; tags?: string[] }): Promise<Book> {
     const native = getWailsApp();
     if (native?.LocalCreateBook) {
-      const b = await native.LocalCreateBook(payload.title, payload.author || '', payload.cover || 'obsidian-gold', payload.description || '');
+      const b = await native.LocalCreateBook(payload.title, payload.author || '', payload.cover || 'slate-cobalt', payload.description || '');
       return { ...b, storage: 'local' };
     }
     const now = new Date().toISOString();
@@ -120,7 +120,7 @@ $$
       slug: title.replace(/[<>:"/\\|?*]+/g, '_'),
       title,
       author: (payload.author || '本地用户').trim(),
-      cover: payload.cover || 'obsidian-gold',
+      cover: payload.cover || 'slate-cobalt',
       description: (payload.description || '').trim(),
       tags: payload.tags || [],
       sort_mode: 'manual',

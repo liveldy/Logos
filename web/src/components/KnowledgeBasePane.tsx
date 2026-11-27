@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
+  ArrowLeft,
   ArrowUp,
   AtSign,
   Bold,
@@ -30,6 +31,7 @@ import {
   Heading2,
   History,
   Italic,
+  Laptop,
   Loader2,
   Lock,
   PenTool,
@@ -37,7 +39,9 @@ import {
   Save,
   Scissors,
   Search,
+  Share2,
   Sigma,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Unlock,
@@ -50,11 +54,11 @@ import { useDialog } from './DialogContext';
 import { MarkdownLatexView } from './MarkdownLatexView';
 
 const COVER_PRESETS = [
-  { id: 'obsidian-gold', label: '曜石鎏金' },
-  { id: 'astral-cobalt', label: '星辰钴蓝' },
-  { id: 'forest-emerald', label: '深林翠玉' },
-  { id: 'crimson-ink', label: '朱砂绛红' },
-  { id: 'amber-parchment', label: '琥珀典籍' },
+  { id: 'slate-cobalt', label: '深海钴蓝' },
+  { id: 'astral-cobalt', label: '冰川蔚蓝' },
+  { id: 'arctic-cyan', label: '极地青岚' },
+  { id: 'forest-emerald', label: '松林翠玉' },
+  { id: 'crimson-ink', label: '丹砂绛红' },
 ];
 
 export function sortDocsList(docs: DocSummary[], mode: 'manual' | 'name' | 'date'): DocSummary[] {
@@ -403,6 +407,7 @@ interface SidebarProps {
   onReorderBookDocs: (bookId: string, docIds: string[], sortMode: 'manual' | 'name' | 'date', storage?: 'local' | 'cloud') => Promise<void>;
   onRenameBookGroup: (bookId: string, oldGroup: string, newGroup: string, storage?: 'local' | 'cloud') => Promise<void>;
   onExportBookPDF: (book: Book, orderedDocs: DocSummary[]) => Promise<void>;
+  onShareBook?: (book: Book, orderedDocs: DocSummary[]) => void;
   onRevealBook: (book: Book) => void;
 }
 
@@ -424,6 +429,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   onReorderBookDocs,
   onRenameBookGroup,
   onExportBookPDF,
+  onShareBook,
   onRevealBook,
 }) => {
   const dialog = useDialog();
@@ -585,9 +591,11 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   </span>
                 </>
               )}
-              <span style={{ fontSize: 10, color: d.storage === 'cloud' ? 'var(--accent)' : 'var(--text-faint)' }}>
-                {d.storage === 'cloud' ? '☁️' : '💻'}
-              </span>
+              {!webCloudOnly && (
+                <span style={{ fontSize: 10, color: d.storage === 'cloud' ? 'var(--accent)' : 'var(--text-faint)', display: 'inline-flex', alignItems: 'center' }}>
+                  {d.storage === 'cloud' ? <Cloud size={11} /> : <Laptop size={11} />}
+                </span>
+              )}
             </div>
           </div>
           {d.snippet && (
@@ -687,9 +695,11 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                     <span style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {b.title}
                     </span>
-                    <span style={{ fontSize: 10, color: bStorage === 'cloud' ? 'var(--accent)' : 'var(--text-faint)' }}>
-                      {bStorage === 'cloud' ? '☁️' : '💻'}
-                    </span>
+                    {!webCloudOnly && (
+                      <span style={{ fontSize: 10, color: bStorage === 'cloud' ? 'var(--accent)' : 'var(--text-faint)', display: 'inline-flex', alignItems: 'center' }}>
+                        {bStorage === 'cloud' ? <Cloud size={11} /> : <Laptop size={11} />}
+                      </span>
+                    )}
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--text-faint)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {b.author ? `${b.author} · ` : ''}{orderedAll.length} 篇
@@ -730,6 +740,19 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 >
                   <FilePlus size={12.5} />
                 </button>
+                {onShareBook && orderedAll.length > 0 && (
+                  <button
+                    className="btn btn-icon"
+                    style={{ width: 24, height: 24, padding: 3 }}
+                    title="发布书籍到共享区"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onShareBook(b, orderedAll);
+                    }}
+                  >
+                    <Share2 size={12.5} />
+                  </button>
+                )}
                 <button
                   className="btn btn-icon"
                   style={{ width: 24, height: 24, padding: 3 }}
@@ -968,6 +991,9 @@ interface EditorProps {
   onAskAssistant?: (prompt: string, doc?: Document) => void;
   onOpenToolWithDoc?: (toolId: 'quiz' | 'doc_convert', doc: Document) => void;
   onEditDiagramInWorkbench?: (target: DiagramEditTarget) => void;
+  onShareDoc?: (doc: Document) => void;
+  mobileShowBack?: boolean;
+  onMobileBack?: () => void;
   onOpenWikiLink: (target: string) => void;
 }
 
@@ -988,10 +1014,16 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   onAskAssistant,
   onOpenToolWithDoc,
   onEditDiagramInWorkbench,
+  onShareDoc,
+  mobileShowBack,
+  onMobileBack,
   onOpenWikiLink,
 }) => {
   const dialog = useDialog();
-  const [viewMode, setViewMode] = useState<'split' | 'edit' | 'preview'>('split');
+  const [viewMode, setViewMode] = useState<'split' | 'edit' | 'preview'>(() =>
+    typeof window !== 'undefined' && window.innerWidth <= 900 ? 'preview' : 'split',
+  );
+  const [mobileMetaOpen, setMobileMetaOpen] = useState(false);
   const [syncScrollLocked, setSyncScrollLocked] = useState<boolean>(() => localStorage.getItem('logos_editor_sync_lock') !== '0');
   const [bookId, setBookId] = useState('');
   const [groupName, setGroupName] = useState('');
@@ -1304,13 +1336,14 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
 
   if (!doc) {
     return (
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', padding: 20, textAlign: 'center', gap: 6 }}>
-        <div>{webCloudOnly ? '选择或新建云端文档开始编辑' : '选择或新建文档开始编辑'}</div>
-        <div style={{ fontSize: 12, color: 'var(--text-faint)' }}>
-          {webCloudOnly
-            ? '网页端仅支持账户云端文档（游客不可保存）；支持直接拖入 .md 文件导入'
-            : '支持直接将本地 .md 文档拖入左侧目录或当前文档区域'}
-        </div>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', padding: 20, textAlign: 'center', gap: 10 }}>
+        <BookOpen size={30} color="var(--accent)" strokeWidth={1.6} />
+        <div style={{ fontWeight: 600 }}>{webCloudOnly ? '选择或新建云端文档开始编辑' : '选择或新建文档开始编辑'}</div>
+        {mobileShowBack && onMobileBack && (
+          <button type="button" className="btn btn-primary btn-sm mobile-only-btn" onClick={onMobileBack}>
+            <ArrowLeft size={14} /> 打开文档目录
+          </button>
+        )}
       </div>
     );
   }
@@ -1576,45 +1609,16 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <div className="pane-head editor-head-bar">
         <div className="editor-meta-row">
-          <span className={`badge ${docStorage === 'cloud' ? 'badge-ok' : ''}`} style={{ fontSize: 11 }}>
-            {docStorage === 'cloud' ? '云端' : '本地'}
-          </span>
-          <select
-            className="select editor-book-select"
-            value={bookId}
-            onChange={(e) => {
-              const nextB = e.target.value;
-              setBookId(nextB);
-              if (!nextB) setGroupName('');
-              setDirty(true);
-            }}
-            title="所属书籍"
-          >
-            <option value="">无所属书籍</option>
-            {sameStorageBooks.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.title}
-              </option>
-            ))}
-          </select>
-          {bookId && (
-            <>
-              <input
-                className="input editor-group-input"
-                list="logos-book-groups"
-                value={groupName}
-                onChange={(e) => {
-                  setGroupName(e.target.value);
-                  setDirty(true);
-                }}
-                placeholder="分组"
-              />
-              <datalist id="logos-book-groups">
-                {existingGroups.map((g) => (
-                  <option key={g} value={g} />
-                ))}
-              </datalist>
-            </>
+          {mobileShowBack && onMobileBack && (
+            <button
+              type="button"
+              className="btn btn-sm mobile-only-btn"
+              onClick={onMobileBack}
+              aria-label="返回目录"
+              title="返回目录"
+            >
+              <ArrowLeft size={14} />
+            </button>
           )}
           <input
             className="input editor-title-input"
@@ -1625,15 +1629,68 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             }}
             placeholder="标题"
           />
-          <input
-            className="input mono editor-path-input"
-            value={path}
-            onChange={(e) => {
-              setPath(e.target.value);
-              setDirty(true);
-            }}
-            placeholder="路径"
-          />
+          <button
+            type="button"
+            className={`btn btn-sm mobile-only-btn ${mobileMetaOpen ? 'btn-primary' : ''}`}
+            onClick={() => setMobileMetaOpen((v) => !v)}
+            aria-label="文档属性"
+            title="书籍、分组与路径"
+          >
+            <SlidersHorizontal size={13} />
+          </button>
+          <div className={`editor-meta-extra ${mobileMetaOpen ? 'mobile-open' : ''}`}>
+            {!webCloudOnly && (
+              <span className={`badge ${docStorage === 'cloud' ? 'badge-ok' : ''}`} style={{ fontSize: 11 }}>
+                {docStorage === 'cloud' ? '云端' : '本地'}
+              </span>
+            )}
+            <select
+              className="select editor-book-select"
+              value={bookId}
+              onChange={(e) => {
+                const nextB = e.target.value;
+                setBookId(nextB);
+                if (!nextB) setGroupName('');
+                setDirty(true);
+              }}
+              title="所属书籍"
+            >
+              <option value="">无所属书籍</option>
+              {sameStorageBooks.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.title}
+                </option>
+              ))}
+            </select>
+            {bookId && (
+              <>
+                <input
+                  className="input editor-group-input"
+                  list="logos-book-groups"
+                  value={groupName}
+                  onChange={(e) => {
+                    setGroupName(e.target.value);
+                    setDirty(true);
+                  }}
+                  placeholder="分组"
+                />
+                <datalist id="logos-book-groups">
+                  {existingGroups.map((g) => (
+                    <option key={g} value={g} />
+                  ))}
+                </datalist>
+              </>
+            )}
+            <input
+              className="input mono editor-path-input"
+              value={path}
+              onChange={(e) => {
+                setPath(e.target.value);
+                setDirty(true);
+              }}
+              placeholder="路径"
+            />
+          </div>
         </div>
 
         <div className="editor-actions-row">
@@ -1677,7 +1734,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 <Edit size={13} />
               </button>
               <button
-                className={`btn btn-sm btn-icon-only icon-tip-btn ${viewMode === 'split' ? 'btn-primary' : ''}`}
+                className={`btn btn-sm btn-icon-only icon-tip-btn desktop-only-control ${viewMode === 'split' ? 'btn-primary' : ''}`}
                 data-tip="双栏"
                 aria-label="双栏"
                 onClick={() => setViewMode('split')}
@@ -1693,7 +1750,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 <Eye size={13} />
               </button>
               <button
-                className={`btn btn-sm btn-icon-only icon-tip-btn ${syncScrollLocked ? 'btn-primary' : ''}`}
+                className={`btn btn-sm btn-icon-only icon-tip-btn desktop-only-control ${syncScrollLocked ? 'btn-primary' : ''}`}
                 data-testid="sync-scroll-lock"
                 data-tip="锁定"
                 aria-label="锁定"
@@ -1705,6 +1762,25 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
           </div>
 
           <div className="editor-action-group">
+            {onShareDoc && (
+              <button
+                className="btn btn-sm btn-icon-only icon-tip-btn"
+                data-tip="发布共享"
+                aria-label="发布共享"
+                onClick={() =>
+                  onShareDoc({
+                    ...doc,
+                    book_id: bookId,
+                    group_name: groupName,
+                    title,
+                    path,
+                    content,
+                  })
+                }
+              >
+                <Share2 size={13} />
+              </button>
+            )}
             <button
               className="btn btn-sm btn-icon-only icon-tip-btn"
               data-tip="引用"
