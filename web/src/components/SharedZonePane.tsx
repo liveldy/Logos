@@ -3,6 +3,8 @@ import { QRCodeSVG } from 'qrcode.react';
 import {
   BookOpen,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Copy,
   Download,
@@ -33,9 +35,17 @@ import {
   resolvePublicShareUrl,
 } from '../api';
 import { browserLocalStore } from '../services/localStore';
-import { Book, CloudUser, DocSummary, ShareChapter, ShareItem, ShareKind } from '../types';
+import { Book, CloudUser, DocSummary, Document, ShareChapter, ShareItem, ShareKind } from '../types';
+import { SHARE_TOC_PAGE_SIZE, groupAndOrderBookDocs } from '../utils/bookUtils';
+import {
+  findLinkedPublishedShare,
+  hasRemoteShareUpdate,
+  rememberPublishedShareLink,
+  syncShareToLocalBook,
+  syncShareToLocalDoc,
+} from '../utils/shareSync';
+import { BookCoverPicker, BookCoverThumb } from './BookCoverPicker';
 import { useDialog } from './DialogContext';
-import { groupAndOrderBookDocs } from './KnowledgeBasePane';
 import { MarkdownLatexView } from './MarkdownLatexView';
 
 export interface SharePrefill {
@@ -47,6 +57,7 @@ export interface SharePrefill {
   tags?: string[];
   sourceBookId?: string;
   sourceDocId?: string;
+  sourceStorage?: 'local' | 'cloud';
   content?: string;
   chapters?: ShareChapter[];
   imageFile?: File | null;
@@ -58,6 +69,7 @@ interface SharePublishModalProps {
   docs: DocSummary[];
   cloudUser: CloudUser | null;
   webCloudOnly: boolean;
+  myShares?: ShareItem[];
   prefill?: SharePrefill | null;
   onRequireAuth: () => void;
   onClose: () => void;
@@ -75,6 +87,7 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
   docs,
   cloudUser,
   webCloudOnly,
+  myShares = [],
   prefill,
   onRequireAuth,
   onClose,
@@ -90,11 +103,12 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
   const [description, setDescription] = useState(prefill?.description || '');
   const [tagsRaw, setTagsRaw] = useState((prefill?.tags || []).join(', '));
 
+  const defaultSourceStorage: 'local' | 'cloud' = prefill?.sourceStorage || (cloudUser ? 'cloud' : 'local');
   const [selectedBookKey, setSelectedBookKey] = useState(
-    prefill?.sourceBookId ? `${cloudUser ? 'cloud' : 'local'}:${prefill.sourceBookId}` : '',
+    prefill?.sourceBookId ? `${defaultSourceStorage}:${prefill.sourceBookId}` : '',
   );
   const [selectedDocKey, setSelectedDocKey] = useState(
-    prefill?.sourceDocId ? `${cloudUser ? 'cloud' : 'local'}:${prefill.sourceDocId}` : '',
+    prefill?.sourceDocId ? `${defaultSourceStorage}:${prefill.sourceDocId}` : '',
   );
   const [docContent, setDocContent] = useState(prefill?.content || '');
   const [customChapters, setCustomChapters] = useState<ShareChapter[]>(prefill?.chapters || []);
@@ -104,7 +118,20 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [loadingSource, setLoadingSource] = useState(false);
   const [estBytes, setEstBytes] = useState(0);
+  const [updateExisting, setUpdateExisting] = useState(true);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [srcStorage, srcEntityId] = useMemo(() => {
+    const rawKey = kind === 'book' ? selectedBookKey : kind === 'doc' ? selectedDocKey : '';
+    if (!rawKey) return ['cloud' as const, ''];
+    const [st, id] = rawKey.split(':');
+    return [(st === 'local' ? 'local' : 'cloud') as 'local' | 'cloud', id || ''];
+  }, [kind, selectedBookKey, selectedDocKey]);
+
+  const linkedExistingShare = useMemo(() => {
+    if (kind === 'image' || !srcEntityId) return undefined;
+    return findLinkedPublishedShare(myShares, srcStorage, kind, srcEntityId);
+  }, [myShares, kind, srcStorage, srcEntityId]);
 
   useEffect(() => {
     const enc = new TextEncoder();
@@ -241,6 +268,7 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
         fd.append('description', description.trim());
         fd.append('tags', parsedTags.join(','));
         created = await api.createImageShare(fd);
+        dialog.toast('已提交至 Holos 审核队列，审核通过后将在共享区公开展示', 'success');
       } else if (kind === 'doc') {
         if (!docContent.trim()) {
           dialog.toast('请输入或选择文档内容', 'warn');
@@ -248,13 +276,30 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
           return;
         }
         const [dStorage, dId] = selectedDocKey ? selectedDocKey.split(':') : ['', ''];
-        created = await api.createDocShare({
-          source_doc_id: dStorage === 'cloud' ? dId : undefined,
-          title: title.trim(),
-          description: description.trim(),
-          tags: parsedTags,
-          content: docContent,
-        });
+        if (linkedExistingShare && updateExisting) {
+          created = await api.updateShareItem(linkedExistingShare.id, {
+            title: title.trim(),
+            description: description.trim(),
+            tags: parsedTags,
+            content: docContent,
+          });
+          if (dId) {
+            rememberPublishedShareLink(dStorage === 'local' ? 'local' : 'cloud', 'doc', dId, created.id);
+          }
+          dialog.toast('已在原共享位置同步更新文档（链接与二维码保持不变）', 'success');
+        } else {
+          created = await api.createDocShare({
+            source_doc_id: dId || undefined,
+            title: title.trim(),
+            description: description.trim(),
+            tags: parsedTags,
+            content: docContent,
+          });
+          if (dId) {
+            rememberPublishedShareLink(dStorage === 'local' ? 'local' : 'cloud', 'doc', dId, created.id);
+          }
+          dialog.toast('已提交至 Holos 审核队列，审核通过后将在共享区公开展示', 'success');
+        }
       } else {
         const [bStorage, bId] = selectedBookKey ? selectedBookKey.split(':') : ['', ''];
         if (!title.trim()) {
@@ -267,17 +312,35 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
           setSubmitting(false);
           return;
         }
-        created = await api.createBookShare({
-          source_book_id: bStorage === 'cloud' ? bId : undefined,
-          title: title.trim(),
-          author: author.trim(),
-          cover: cover.trim(),
-          description: description.trim(),
-          tags: parsedTags,
-          chapters: customChapters,
-        });
+        if (linkedExistingShare && updateExisting) {
+          created = await api.updateShareItem(linkedExistingShare.id, {
+            title: title.trim(),
+            author: author.trim(),
+            cover: cover.trim(),
+            description: description.trim(),
+            tags: parsedTags,
+            chapters: customChapters,
+          });
+          if (bId) {
+            rememberPublishedShareLink(bStorage === 'local' ? 'local' : 'cloud', 'book', bId, created.id);
+          }
+          dialog.toast('已在原共享位置同步更新书籍（链接与二维码保持不变）', 'success');
+        } else {
+          created = await api.createBookShare({
+            source_book_id: bId || undefined,
+            title: title.trim(),
+            author: author.trim(),
+            cover: cover.trim(),
+            description: description.trim(),
+            tags: parsedTags,
+            chapters: customChapters,
+          });
+          if (bId) {
+            rememberPublishedShareLink(bStorage === 'local' ? 'local' : 'cloud', 'book', bId, created.id);
+          }
+          dialog.toast('已提交至 Holos 审核队列，审核通过后将在共享区公开展示', 'success');
+        }
       }
-      dialog.toast('已提交至 Holos 审核队列，审核通过后将在共享区公开展示', 'success');
       onPublished(created);
       onClose();
     } catch (err: any) {
@@ -320,27 +383,59 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
           </div>
 
           {kind === 'book' && (
-            <div className="share-field">
-              <label>从知识库选取书籍（可选）</label>
-              <select
-                className="select"
-                value={selectedBookKey}
-                onChange={(e) => void handlePickKBBook(e.target.value)}
-              >
-                <option value="">{customChapters.length > 0 && !selectedBookKey ? `已载入书籍（${customChapters.length} 章）` : '-- 请选择知识库书籍 --'}</option>
-                {books.map((b) => {
-                  const st = b.storage || 'local';
-                  return (
-                    <option key={`${st}:${b.id}`} value={`${st}:${b.id}`}>
-                      {b.title} ({st === 'cloud' ? '云端' : '本地'})
-                    </option>
-                  );
-                })}
-              </select>
-              {loadingSource && <div className="share-inline-hint"><Loader2 size={13} className="spin" /> 正在读取书籍章节...</div>}
-              {!loadingSource && customChapters.length > 0 && (
-                <div className="share-inline-hint">已就绪 {customChapters.length} 个章节</div>
-              )}
+            <>
+              <div className="share-field">
+                <label>从知识库选取书籍（可选）</label>
+                <select
+                  className="select"
+                  value={selectedBookKey}
+                  onChange={(e) => void handlePickKBBook(e.target.value)}
+                >
+                  <option value="">{customChapters.length > 0 && !selectedBookKey ? `已载入书籍（${customChapters.length} 章）` : '-- 请选择知识库书籍 --'}</option>
+                  {books.map((b) => {
+                    const st = b.storage || 'local';
+                    return (
+                      <option key={`${st}:${b.id}`} value={`${st}:${b.id}`}>
+                        {b.title} ({st === 'cloud' ? '云端' : '本地'})
+                      </option>
+                    );
+                  })}
+                </select>
+                {loadingSource && <div className="share-inline-hint"><Loader2 size={13} className="spin" /> 正在读取书籍章节...</div>}
+                {!loadingSource && customChapters.length > 0 && (
+                  <div className="share-inline-hint">已就绪 {customChapters.length} 个章节</div>
+                )}
+              </div>
+              <div className="share-field">
+                <label>书籍封面（主题或自定义图片）</label>
+                <BookCoverPicker cover={cover} title={title || '书籍'} onChange={setCover} />
+              </div>
+            </>
+          )}
+
+          {linkedExistingShare && kind !== 'image' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '8px 10px', borderRadius: 9, border: '1px solid var(--border-strong)', background: 'var(--accent-dim)' }}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--accent)' }}>
+                检测到该{kind === 'book' ? '书籍' : '文档'}已有共享记录：《{linkedExistingShare.title}》
+              </div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${updateExisting ? 'btn-primary' : ''}`}
+                  style={{ flex: 1 }}
+                  onClick={() => setUpdateExisting(true)}
+                >
+                  更新原共享（保留原链接和二维码）
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${!updateExisting ? 'btn-primary' : ''}`}
+                  style={{ flex: 1 }}
+                  onClick={() => setUpdateExisting(false)}
+                >
+                  发布为新共享
+                </button>
+              </div>
             </div>
           )}
 
@@ -456,7 +551,7 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
               disabled={submitting || loadingSource || overLimit}
             >
               {submitting ? <Loader2 size={14} className="spin" /> : <Share2 size={14} />}
-              {submitting ? '提交中...' : '提交审核并发布'}
+              {submitting ? '提交中...' : linkedExistingShare && updateExisting ? '同步更新原共享' : '提交审核并发布'}
             </button>
           </div>
         </form>
@@ -594,6 +689,7 @@ interface SharedZonePaneProps {
   webCloudOnly: boolean;
   books: Book[];
   docs: DocSummary[];
+  myShares?: ShareItem[];
   initialShareId?: string;
   externalPublishPrefill?: SharePrefill | null;
   onConsumeExternalPublish?: () => void;
@@ -608,6 +704,7 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
   webCloudOnly,
   books,
   docs,
+  myShares = [],
   initialShareId,
   externalPublishPrefill,
   onConsumeExternalPublish,
@@ -625,11 +722,14 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
   const [selectedItem, setSelectedItem] = useState<ShareItem | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [chapterIdx, setChapterIdx] = useState(0);
+  const [tocPage, setTocPage] = useState(0);
+  const [tocShowAll, setTocShowAll] = useState(false);
 
   const [publishOpen, setPublishOpen] = useState(false);
   const [publishPrefill, setPublishPrefill] = useState<SharePrefill | null>(null);
   const [qrItem, setQrItem] = useState<ShareItem | null>(null);
   const [importingId, setImportingId] = useState('');
+  const [syncingToShare, setSyncingToShare] = useState(false);
   const [downloadingId, setDownloadingId] = useState('');
 
   const loadList = useCallback(async () => {
@@ -706,9 +806,15 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
     }
   };
 
-  const handleImportToLocalKB = async (full: ShareItem) => {
+  const handleImportToLocalKB = async (full: ShareItem, existingTarget?: { book?: Book; doc?: DocSummary }) => {
     if (full.kind === 'doc') {
-      const doc = await browserLocalStore.createDoc({
+      if (existingTarget?.doc) {
+        const updated = await syncShareToLocalDoc(existingTarget.doc, full);
+        dialog.toast(`已在本地知识库更新文档《${updated.title}》`, 'success');
+        onKBUpdated({ kind: 'doc', docId: updated.id, storage: 'local' });
+        return;
+      }
+      const created = await browserLocalStore.createDoc({
         book_id: '',
         group_name: '共享区收藏',
         path: `${full.title}.md`,
@@ -716,11 +822,18 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
         content: full.content || '',
         tags: full.tags || [],
       });
-      dialog.toast(`文档《${doc.title}》已移入本地知识库`, 'success');
-      onKBUpdated({ kind: 'doc', docId: doc.id, storage: 'local' });
+      await browserLocalStore.linkDocShare(created.id, full.id, full.updated_at);
+      dialog.toast(`文档《${created.title}》已移入本地知识库`, 'success');
+      onKBUpdated({ kind: 'doc', docId: created.id, storage: 'local' });
       return;
     }
     if (full.kind === 'book') {
+      if (existingTarget?.book) {
+        const res = await syncShareToLocalBook(existingTarget.book, full);
+        dialog.toast(`已在本地知识库更新书籍《${res.book.title}》`, 'success');
+        onKBUpdated({ kind: 'book', bookId: res.book.id, docId: res.firstDocId, storage: 'local' });
+        return;
+      }
       const book = await browserLocalStore.createBook({
         title: full.title,
         author: full.book_meta?.author || full.author_name,
@@ -728,6 +841,7 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
         description: full.description || '',
         tags: full.tags || [],
       });
+      await browserLocalStore.linkBookShare(book.id, full.id, full.updated_at);
       let firstDocId = '';
       for (const ch of full.book_meta?.chapters || []) {
         const d = await browserLocalStore.createDoc({
@@ -738,6 +852,7 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
           content: ch.content || '',
           tags: ch.tags || [],
         });
+        await browserLocalStore.linkDocShare(d.id, full.id, full.updated_at);
         if (!firstDocId) firstDocId = d.id;
       }
       dialog.toast(`书籍《${book.title}》已移入本地知识库`, 'success');
@@ -745,6 +860,12 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
       return;
     }
     if (full.kind === 'image') {
+      if (existingTarget?.doc) {
+        const updated = await syncShareToLocalDoc(existingTarget.doc, full);
+        dialog.toast(`已在本地知识库更新图像笔记《${updated.title}》`, 'success');
+        onKBUpdated({ kind: 'doc', docId: updated.id, storage: 'local' });
+        return;
+      }
       const fileUrl = `${getDefaultServerUrl().replace(/\/+$/, '')}/api/share/items/${encodeURIComponent(full.id)}/file`;
       const md = `# ${full.title}\n\n![${full.title}](${fileUrl})\n\n${full.description ? `${full.description}\n\n` : ''}> 移入自共享区 · 作者：${full.author_name}\n`;
       const doc = await browserLocalStore.createDoc({
@@ -755,28 +876,44 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
         content: md,
         tags: full.tags || [],
       });
+      await browserLocalStore.linkDocShare(doc.id, full.id, full.updated_at);
       dialog.toast(`图像笔记《${doc.title}》已移入本地知识库`, 'success');
       onKBUpdated({ kind: 'doc', docId: doc.id, storage: 'local' });
     }
   };
 
-  const handleImportToKB = async (item: ShareItem) => {
+  const handleImportToKB = async (item: ShareItem, existingTarget?: { book?: Book; doc?: DocSummary }) => {
     setImportingId(item.id);
     try {
-      if (cloudUser) {
-        const res = await api.importShareItem(item.id);
-        dialog.toast(`已成功将《${item.title}》移入云端知识库`, 'success');
+      const targetStorage: 'local' | 'cloud' | undefined = existingTarget?.book
+        ? existingTarget.book.storage || 'local'
+        : existingTarget?.doc
+          ? existingTarget.doc.storage || 'local'
+          : undefined;
+      if (targetStorage === 'cloud' || (!targetStorage && cloudUser)) {
+        const res = await api.importShareItem(
+          item.id,
+          existingTarget?.book
+            ? { target_book_id: existingTarget.book.id }
+            : existingTarget?.doc
+              ? { target_doc_id: existingTarget.doc.id }
+              : undefined,
+        );
+        dialog.toast(
+          existingTarget ? `已同步更新知识库副本《${item.title}》` : `已成功将《${item.title}》移入云端知识库`,
+          'success',
+        );
         onKBUpdated({
           kind: item.kind === 'book' ? 'book' : 'doc',
-          bookId: res.book?.id,
-          docId: res.doc?.id,
+          bookId: res.imported?.book?.id || existingTarget?.book?.id,
+          docId: res.imported?.doc?.id || existingTarget?.doc?.id,
           storage: 'cloud',
         });
         return;
       }
       if (!webCloudOnly) {
         const full = item.content || item.book_meta ? item : await api.getShareItem(item.id);
-        await handleImportToLocalKB(full);
+        await handleImportToLocalKB(full, existingTarget);
         return;
       }
       dialog.toast('请先登录 Holos 账号以移入您的云端知识库（游客可直接下载保存）', 'warn');
@@ -785,6 +922,58 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
       dialog.toast(e?.message || '移入知识库失败', 'error');
     } finally {
       setImportingId('');
+    }
+  };
+
+  const handleSyncFromKBToShare = async (item: ShareItem, sourceBook?: Book, sourceDoc?: DocSummary) => {
+    setSyncingToShare(true);
+    try {
+      let updated: ShareItem;
+      if (item.kind === 'book' && sourceBook) {
+        const st = sourceBook.storage || 'local';
+        const bookDocs = docs.filter((d) => d.book_id === sourceBook.id && (d.storage || 'local') === st);
+        const { orderedAll } = groupAndOrderBookDocs(sourceBook, bookDocs);
+        const chapters: ShareChapter[] = await Promise.all(
+          orderedAll.map(async (ds) => {
+            const full: Document =
+              st === 'local' ? await browserLocalStore.getDoc(ds.id) : await api.getCloudDoc(ds.id);
+            return {
+              title: full.title,
+              group_name: full.group_name,
+              path: full.path,
+              content: full.content,
+              tags: full.tags,
+              word_count: full.word_count,
+            };
+          }),
+        );
+        updated = await api.updateShareItem(item.id, {
+          title: sourceBook.title,
+          author: sourceBook.author || item.author_name,
+          cover: sourceBook.cover || item.cover,
+          description: sourceBook.description || '',
+          tags: sourceBook.tags || item.tags,
+          chapters,
+        });
+      } else if (item.kind === 'doc' && sourceDoc) {
+        const st = sourceDoc.storage || 'local';
+        const full: Document =
+          st === 'local' ? await browserLocalStore.getDoc(sourceDoc.id) : await api.getCloudDoc(sourceDoc.id);
+        updated = await api.updateShareItem(item.id, {
+          title: full.title,
+          tags: full.tags,
+          content: full.content,
+        });
+      } else {
+        return;
+      }
+      setSelectedItem(updated);
+      setItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
+      dialog.toast('已从知识库同步更新至原共享位置（链接与二维码保持不变）', 'success');
+    } catch (e: any) {
+      dialog.toast(e?.message || '从知识库同步更新失败', 'error');
+    } finally {
+      setSyncingToShare(false);
     }
   };
 
@@ -898,38 +1087,98 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
               >
                 ← 返回共享列表
               </button>
-              {selectedItem && (
-                <div className="share-viewer-actions">
-                  <button className="btn btn-sm" onClick={() => setQrItem(selectedItem)}>
-                    <QrCode size={14} /> 链接 / 二维码
-                  </button>
-                  <button
-                    className="btn btn-sm"
-                    disabled={downloadingId === selectedItem.id}
-                    onClick={() => void handleDownload(selectedItem)}
-                  >
-                    {downloadingId === selectedItem.id ? <Loader2 size={14} className="spin" /> : <Download size={14} />}
-                    <span>下载{selectedItem.kind === 'book' ? ' ZIP' : selectedItem.kind === 'doc' ? ' MD' : ''}</span>
-                  </button>
-                  <button
-                    className="btn btn-sm btn-primary"
-                    disabled={importingId === selectedItem.id}
-                    onClick={() => void handleImportToKB(selectedItem)}
-                  >
-                    {importingId === selectedItem.id ? <Loader2 size={14} className="spin" /> : <FolderInput size={14} />}
-                    <span>移入知识库</span>
-                  </button>
-                  {cloudUser && cloudUser.id === selectedItem.author_id && (
-                    <button
-                      className="btn btn-sm btn-danger"
-                      onClick={() => void handleDelete(selectedItem)}
-                      title="删除我的共享"
-                    >
-                      <Trash2 size={14} />
+              {selectedItem && (() => {
+                const importedBook = selectedItem.kind === 'book' ? books.find((b) => b.source_share_id === selectedItem.id) : undefined;
+                const importedDoc = selectedItem.kind !== 'book' ? docs.find((d) => d.source_share_id === selectedItem.id) : undefined;
+                const existingCopy = importedBook || importedDoc ? { book: importedBook, doc: importedDoc } : undefined;
+                const copyOutdated = importedBook
+                  ? hasRemoteShareUpdate(importedBook.source_share_updated_at, selectedItem.updated_at)
+                  : importedDoc
+                    ? hasRemoteShareUpdate(importedDoc.source_share_updated_at, selectedItem.updated_at)
+                    : false;
+
+                const isOwner = !!cloudUser && cloudUser.id === selectedItem.author_id;
+                const linkedKBBook = isOwner && selectedItem.kind === 'book'
+                  ? books.find((b) =>
+                    selectedItem.source_book_id
+                      ? b.id === selectedItem.source_book_id
+                      : findLinkedPublishedShare(myShares, b.storage || 'local', 'book', b.id)?.id === selectedItem.id,
+                  )
+                  : undefined;
+                const linkedKBDoc = isOwner && selectedItem.kind === 'doc'
+                  ? docs.find((d) =>
+                    selectedItem.source_doc_id
+                      ? d.id === selectedItem.source_doc_id
+                      : findLinkedPublishedShare(myShares, d.storage || 'local', 'doc', d.id)?.id === selectedItem.id,
+                  )
+                  : undefined;
+
+                return (
+                  <div className="share-viewer-actions">
+                    <button className="btn btn-sm" onClick={() => setQrItem(selectedItem)}>
+                      <QrCode size={14} /> 链接 / 二维码
                     </button>
-                  )}
-                </div>
-              )}
+                    <button
+                      className="btn btn-sm"
+                      disabled={downloadingId === selectedItem.id}
+                      onClick={() => void handleDownload(selectedItem)}
+                    >
+                      {downloadingId === selectedItem.id ? <Loader2 size={14} className="spin" /> : <Download size={14} />}
+                      <span>下载{selectedItem.kind === 'book' ? ' ZIP' : selectedItem.kind === 'doc' ? ' MD' : ''}</span>
+                    </button>
+                    {(linkedKBBook || linkedKBDoc) && (
+                      <button
+                        className="btn btn-sm"
+                        disabled={syncingToShare}
+                        onClick={() => void handleSyncFromKBToShare(selectedItem, linkedKBBook, linkedKBDoc)}
+                        title="从知识库推送最新改动覆盖当前共享内容（保留原链接和二维码）"
+                      >
+                        {syncingToShare ? <Loader2 size={14} className="spin" /> : <Upload size={14} />}
+                        <span>同步知识库改动</span>
+                      </button>
+                    )}
+                    {existingCopy ? (
+                      <>
+                        <button
+                          className="btn btn-sm btn-primary"
+                          disabled={importingId === selectedItem.id}
+                          onClick={() => void handleImportToKB(selectedItem, existingCopy)}
+                          title="按当前共享最新版本更新知识库中已导入的副本"
+                        >
+                          {importingId === selectedItem.id ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />}
+                          <span>{copyOutdated ? '同步更新知识库副本' : '覆盖更新知识库副本'}</span>
+                        </button>
+                        <button
+                          className="btn btn-sm"
+                          disabled={importingId === selectedItem.id}
+                          onClick={() => void handleImportToKB(selectedItem)}
+                          title="在知识库另存一份新副本"
+                        >
+                          <FolderInput size={14} /> 另存新副本
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        className="btn btn-sm btn-primary"
+                        disabled={importingId === selectedItem.id}
+                        onClick={() => void handleImportToKB(selectedItem)}
+                      >
+                        {importingId === selectedItem.id ? <Loader2 size={14} className="spin" /> : <FolderInput size={14} />}
+                        <span>移入知识库</span>
+                      </button>
+                    )}
+                    {isOwner && (
+                      <button
+                        className="btn btn-sm btn-danger"
+                        onClick={() => void handleDelete(selectedItem)}
+                        title="删除我的共享"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             {loadingDetail || !selectedItem ? (
@@ -940,10 +1189,15 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
             ) : (
               <div className="share-viewer-content">
                 <div className="share-detail-meta">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span className="badge">{selectedItem.kind === 'book' ? '书籍' : selectedItem.kind === 'doc' ? '文档' : '图像'}</span>
-                    {renderStatusPill(selectedItem)}
-                    <h2 className="share-detail-title">{selectedItem.title}</h2>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    {selectedItem.kind === 'book' && (
+                      <BookCoverThumb cover={selectedItem.cover} title={selectedItem.title} className="share-detail-cover" />
+                    )}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0, flex: 1 }}>
+                      <span className="badge">{selectedItem.kind === 'book' ? '书籍' : selectedItem.kind === 'doc' ? '文档' : '图像'}</span>
+                      {renderStatusPill(selectedItem)}
+                      <h2 className="share-detail-title">{selectedItem.title}</h2>
+                    </div>
                   </div>
                   <div className="share-detail-sub">
                     <span>{selectedItem.author_name}</span>
@@ -985,46 +1239,91 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
 
                 {selectedItem.kind === 'book' && (
                   <div className="share-book-reader">
-                    {selectedItem.book_meta?.chapters?.length ? (
-                      <>
-                        <aside className="share-book-toc">
-                          <div className="share-toc-title">目录</div>
-                          <div className="share-toc-list">
-                            {selectedItem.book_meta.chapters.map((ch, idx) => (
-                              <button
-                                key={`${idx}_${ch.title}`}
-                                className={`share-toc-item ${idx === chapterIdx ? 'active' : ''}`}
-                                onClick={() => setChapterIdx(idx)}
-                              >
-                                <span className="share-toc-num">{idx + 1}.</span>
-                                <span className="share-toc-name">
-                                  {ch.group_name ? `${ch.group_name} / ` : ''}
-                                  {ch.title}
-                                </span>
-                              </button>
-                            ))}
+                    {selectedItem.book_meta?.chapters?.length ? (() => {
+                      const allChapters = selectedItem.book_meta!.chapters;
+                      const useTocPaging = !tocShowAll && allChapters.length > SHARE_TOC_PAGE_SIZE;
+                      const totalTocPages = useTocPaging ? Math.max(1, Math.ceil(allChapters.length / SHARE_TOC_PAGE_SIZE)) : 1;
+                      const safeTocPage = Math.max(0, Math.min(tocPage, totalTocPages - 1));
+                      const startIdx = useTocPaging ? safeTocPage * SHARE_TOC_PAGE_SIZE : 0;
+                      const visibleChapters = useTocPaging ? allChapters.slice(startIdx, startIdx + SHARE_TOC_PAGE_SIZE) : allChapters;
+                      return (
+                        <>
+                          <aside className="share-book-toc">
+                            <div className="share-toc-title">目录 ({allChapters.length})</div>
+                            <div className="share-toc-list">
+                              {visibleChapters.map((ch, localIdx) => {
+                                const realIdx = startIdx + localIdx;
+                                return (
+                                  <button
+                                    key={`${realIdx}_${ch.title}`}
+                                    className={`share-toc-item ${realIdx === chapterIdx ? 'active' : ''}`}
+                                    onClick={() => setChapterIdx(realIdx)}
+                                  >
+                                    <span className="share-toc-num">{realIdx + 1}.</span>
+                                    <span className="share-toc-name">
+                                      {ch.group_name ? `${ch.group_name} / ` : ''}
+                                      {ch.title}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            {allChapters.length > SHARE_TOC_PAGE_SIZE && (
+                              <div className="book-page-bar" style={{ padding: '6px 0 0', background: 'transparent', marginTop: 6 }}>
+                                <span>{tocShowAll ? '全部' : `${safeTocPage + 1}/${totalTocPages}`}</span>
+                                <div className="kb-page-nav">
+                                  {!tocShowAll && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        className="kb-page-btn"
+                                        disabled={safeTocPage <= 0}
+                                        onClick={() => setTocPage((p) => Math.max(0, p - 1))}
+                                      >
+                                        <ChevronLeft size={12} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="kb-page-btn"
+                                        disabled={safeTocPage >= totalTocPages - 1}
+                                        onClick={() => setTocPage((p) => Math.min(totalTocPages - 1, p + 1))}
+                                      >
+                                        <ChevronRight size={12} />
+                                      </button>
+                                    </>
+                                  )}
+                                  <button
+                                    type="button"
+                                    className={`kb-page-btn ${tocShowAll ? 'active' : ''}`}
+                                    onClick={() => setTocShowAll((v) => !v)}
+                                  >
+                                    {tocShowAll ? '分页' : '全部'}
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </aside>
+                          <div className="share-book-chapter-select-mobile">
+                            <select
+                              className="select"
+                              value={chapterIdx}
+                              onChange={(e) => setChapterIdx(Number(e.target.value))}
+                            >
+                              {allChapters.map((ch, idx) => (
+                                <option key={`${idx}_${ch.title}`} value={idx}>
+                                  {idx + 1}. {ch.group_name ? `[${ch.group_name}] ` : ''}{ch.title}
+                                </option>
+                              ))}
+                            </select>
                           </div>
-                        </aside>
-                        <div className="share-book-chapter-select-mobile">
-                          <select
-                            className="select"
-                            value={chapterIdx}
-                            onChange={(e) => setChapterIdx(Number(e.target.value))}
-                          >
-                            {selectedItem.book_meta.chapters.map((ch, idx) => (
-                              <option key={`${idx}_${ch.title}`} value={idx}>
-                                {idx + 1}. {ch.group_name ? `[${ch.group_name}] ` : ''}{ch.title}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div className="share-book-article">
-                          {currentChapter && (
-                            <MarkdownLatexView content={currentChapter.content || ''} theme={theme} />
-                          )}
-                        </div>
-                      </>
-                    ) : (
+                          <div className="share-book-article">
+                            {currentChapter && (
+                              <MarkdownLatexView content={currentChapter.content || ''} theme={theme} />
+                            )}
+                          </div>
+                        </>
+                      );
+                    })() : (
                       <div className="share-empty-state">本书暂无可读章节</div>
                     )}
                   </div>
@@ -1054,9 +1353,7 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
                       loading="lazy"
                     />
                   ) : item.kind === 'book' ? (
-                    <div className={`share-book-cover book-cover cover-${item.cover || 'slate-cobalt'}`}>
-                      <span>{item.title.slice(0, 1).toUpperCase()}</span>
-                    </div>
+                    <BookCoverThumb cover={item.cover} title={item.title} className="share-book-cover" />
                   ) : (
                     <div className="share-doc-glyph">
                       <FileText size={26} color="var(--accent)" />

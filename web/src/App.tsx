@@ -33,10 +33,17 @@ import {
   DocSummary,
   Document,
   Proposal,
+  ShareItem,
   ToolResult,
   ToolWorkbenchTab,
 } from './types';
+import { groupAndOrderBookDocs } from './utils/bookUtils';
 import { replaceDiagramOrImageInMarkdown } from './utils/diagramModel';
+import {
+  rememberPublishedShareLink,
+  syncShareToLocalBook,
+  syncShareToLocalDoc,
+} from './utils/shareSync';
 import {
   DroppedMarkdownFile,
   KnowledgeEditorPane,
@@ -91,6 +98,10 @@ export const App: React.FC = () => {
   );
   const [shareRefreshSignal, setShareRefreshSignal] = useState(0);
   const [quickSharePrefill, setQuickSharePrefill] = useState<SharePrefill | null>(null);
+  const [myShares, setMyShares] = useState<ShareItem[]>([]);
+  const [shareItemsById, setShareItemsById] = useState<Map<string, ShareItem>>(() => new Map());
+  const [syncingBookId, setSyncingBookId] = useState('');
+  const [syncingDocShare, setSyncingDocShare] = useState(false);
 
   const [leftWidth, setLeftWidth] = useState<number>(() => Number(localStorage.getItem('logos_left_w') || 275));
   const [rightWidth, setRightWidth] = useState<number>(() => Number(localStorage.getItem('logos_right_w') || 390));
@@ -404,6 +415,159 @@ export const App: React.FC = () => {
     }, 180);
     return () => clearTimeout(t);
   }, [searchQuery]);
+
+  const refreshShareMetadata = useCallback(async (hasUser = !!cloudUser) => {
+    try {
+      const pubRes = await api.listShareItems({ limit: 200 });
+      const nextMap = new Map<string, ShareItem>();
+      for (const it of pubRes.items || []) {
+        nextMap.set(it.id, it);
+      }
+      if (hasUser && getAuthToken()) {
+        try {
+          const mineRes = await api.listShareItems({ mine: true, limit: 200 });
+          setMyShares(mineRes.items || []);
+          for (const it of mineRes.items || []) {
+            nextMap.set(it.id, it);
+          }
+        } catch {
+          setMyShares([]);
+        }
+      } else {
+        setMyShares([]);
+      }
+      setShareItemsById(nextMap);
+    } catch {
+      // ignore offline transient share fetch errors
+    }
+  }, [cloudUser]);
+
+  useEffect(() => {
+    void refreshShareMetadata(!!cloudUser);
+  }, [cloudUser, shareRefreshSignal, refreshShareMetadata]);
+
+  const handlePullBookShareUpdate = async (book: Book) => {
+    if (!book.source_share_id) return;
+    setSyncingBookId(book.id);
+    try {
+      const st = book.storage || 'local';
+      if (st === 'cloud') {
+        await api.syncKBBookFromShare(book.id);
+        await refreshAccount();
+      } else {
+        const full = await api.getShareItem(book.source_share_id);
+        await syncShareToLocalBook(book, full);
+      }
+      const nextDocs = await refreshDocs();
+      await refreshBooks();
+      if (activeDoc && activeDoc.book_id === book.id) {
+        const refreshed = nextDocs.find((d) => d.id === activeDoc.id);
+        if (refreshed) {
+          await selectDoc(refreshed.id, st);
+        }
+      }
+      dialog.toast(`已同步更新《${book.title}》的共享区最新版本`, 'success');
+    } catch (e: any) {
+      dialog.toast(e?.message || '同步共享书籍更新失败', 'error');
+    } finally {
+      setSyncingBookId('');
+    }
+  };
+
+  const handlePullDocShareUpdate = async (doc: Document) => {
+    if (!doc.source_share_id) return;
+    setSyncingDocShare(true);
+    try {
+      const st = doc.storage || 'local';
+      let updated: Document;
+      if (st === 'cloud') {
+        const res = await api.syncKBDocFromShare(doc.id);
+        updated = res.imported?.doc ? { ...res.imported.doc, storage: 'cloud' } : await api.getCloudDoc(doc.id);
+        await refreshAccount();
+      } else {
+        const full = await api.getShareItem(doc.source_share_id);
+        updated = await syncShareToLocalDoc(doc, full);
+      }
+      await refreshDocs();
+      setActiveDoc(updated);
+      dialog.toast(`已将《${updated.title}》更新至共享区最新版本`, 'success');
+    } catch (e: any) {
+      dialog.toast(e?.message || '同步共享文档更新失败', 'error');
+    } finally {
+      setSyncingDocShare(false);
+    }
+  };
+
+  const handlePushBookShareUpdate = async (book: Book, orderedDocs: DocSummary[], linkedShare: ShareItem) => {
+    if (!cloudUser) {
+      dialog.toast('请先登录 Holos 账号后再同步更新共享内容', 'warn');
+      setShowAuth(true);
+      return;
+    }
+    setSyncingBookId(book.id);
+    try {
+      const bStorage = book.storage || 'local';
+      const chapters = await Promise.all(
+        orderedDocs.map(async (ds) => {
+          const full =
+            bStorage === 'local'
+              ? await browserLocalStore.getDoc(ds.id)
+              : await api.getCloudDoc(ds.id);
+          return {
+            title: full.title,
+            group_name: full.group_name,
+            path: full.path,
+            content: full.content,
+            tags: full.tags,
+            word_count: full.word_count,
+          };
+        }),
+      );
+      const updated = await api.updateShareItem(linkedShare.id, {
+        title: book.title,
+        author: book.author || cloudUser.display_name || cloudUser.username,
+        cover: book.cover || 'slate-cobalt',
+        description: book.description || '',
+        tags: book.tags || [],
+        chapters,
+      });
+      rememberPublishedShareLink(bStorage, 'book', book.id, updated.id);
+      setShareRefreshSignal((n) => n + 1);
+      dialog.toast(`已在共享区原位置同步更新《${book.title}》（链接与二维码保持不变）`, 'success');
+    } catch (e: any) {
+      dialog.toast(e?.message || '同步更新已发布共享书籍失败', 'error');
+    } finally {
+      setSyncingBookId('');
+    }
+  };
+
+  const handlePushDocShareUpdate = async (doc: Document, linkedShare: ShareItem) => {
+    if (!cloudUser) {
+      dialog.toast('请先登录 Holos 账号后再同步更新共享内容', 'warn');
+      setShowAuth(true);
+      return;
+    }
+    setSyncingDocShare(true);
+    try {
+      const dStorage = doc.storage || 'local';
+      const saved = await handleSaveDoc(doc.id, doc.book_id || '', doc.group_name || '', doc.title, doc.path, doc.content, dStorage);
+      if (saved === false) {
+        return;
+      }
+      const updated = await api.updateShareItem(linkedShare.id, {
+        title: doc.title,
+        tags: doc.tags || [],
+        content: doc.content,
+      });
+      rememberPublishedShareLink(dStorage, 'doc', doc.id, updated.id);
+      setShareRefreshSignal((n) => n + 1);
+      dialog.toast(`已在共享区原位置同步更新《${doc.title}》（链接与二维码保持不变）`, 'success');
+    } catch (e: any) {
+      dialog.toast(e?.message || '同步更新已发布共享文档失败', 'error');
+    } finally {
+      setSyncingDocShare(false);
+    }
+  };
 
   // Real-time SSE sync
   useEffect(() => {
@@ -738,6 +902,7 @@ export const App: React.FC = () => {
         book_id: book.storage === 'cloud' ? book.id : undefined,
         title: book.title,
         author: book.author || 'Logos',
+        cover: book.cover,
         description: book.description,
         docs: chapters,
       });
@@ -1212,6 +1377,9 @@ export const App: React.FC = () => {
                 cloudUser={cloudUser}
                 canRevealLocal={canRevealLocal}
                 webCloudOnly={webCloudOnly}
+                myShares={myShares}
+                shareItemsById={shareItemsById}
+                syncingBookId={syncingBookId}
                 onRequireAuth={() => setShowAuth(true)}
                 onSearchChange={setSearchQuery}
                 onSelectDoc={(id, storage) => {
@@ -1228,6 +1396,8 @@ export const App: React.FC = () => {
                 onReorderBookDocs={handleReorderBookDocs}
                 onRenameBookGroup={handleRenameBookGroup}
                 onExportBookPDF={handleExportBookPDF}
+                onPullBookShareUpdate={handlePullBookShareUpdate}
+                onPushBookShareUpdate={handlePushBookShareUpdate}
                 onShareBook={async (b, orderedDocs) => {
                   if (!cloudUser) {
                     dialog.toast('请先登录 Holos 账号后再发布书籍到共享区', 'warn');
@@ -1253,7 +1423,8 @@ export const App: React.FC = () => {
                   );
                   setQuickSharePrefill({
                     kind: 'book',
-                    sourceBookId: bStorage === 'cloud' ? b.id : undefined,
+                    sourceBookId: b.id,
+                    sourceStorage: bStorage,
                     title: b.title,
                     author: b.author || cloudUser.display_name || cloudUser.username,
                     cover: b.cover || 'slate-cobalt',
@@ -1297,6 +1468,11 @@ export const App: React.FC = () => {
               onDelete={handleDeleteDoc}
               onRevealDoc={(d) => void handleRevealDoc(d)}
               onSyncDocStorage={webCloudOnly ? undefined : handleSyncDocStorage}
+              myShares={myShares}
+              shareItemsById={shareItemsById}
+              syncingDocShare={syncingDocShare}
+              onSyncDocFromShare={handlePullDocShareUpdate}
+              onPushDocShareUpdate={handlePushDocShareUpdate}
               onShareDoc={(d) => {
                 if (!cloudUser) {
                   dialog.toast('请先登录 Holos 账号后再发布文档到共享区', 'warn');
@@ -1305,7 +1481,8 @@ export const App: React.FC = () => {
                 }
                 setQuickSharePrefill({
                   kind: 'doc',
-                  sourceDocId: (d.storage || 'local') === 'cloud' ? d.id : undefined,
+                  sourceDocId: d.id,
+                  sourceStorage: d.storage || 'local',
                   title: d.title,
                   tags: d.tags || [],
                   content: d.content,
@@ -1411,6 +1588,7 @@ export const App: React.FC = () => {
               webCloudOnly={webCloudOnly}
               books={books}
               docs={docs}
+              myShares={myShares}
               initialShareId={initialShareId}
               refreshSignal={shareRefreshSignal}
               onRequireAuth={() => setShowAuth(true)}
@@ -1498,6 +1676,7 @@ export const App: React.FC = () => {
           docs={docs}
           cloudUser={cloudUser}
           webCloudOnly={webCloudOnly}
+          myShares={myShares}
           prefill={quickSharePrefill}
           onRequireAuth={() => setShowAuth(true)}
           onClose={() => setQuickSharePrefill(null)}

@@ -49,10 +49,12 @@ declare global {
           LocalDeleteBook?: (id: string, deleteDocs: boolean) => Promise<void>;
           LocalReorderBookDocs?: (bookId: string, docIds: string[], sortMode: string) => Promise<void>;
           LocalRenameBookGroup?: (bookId: string, oldGroup: string, newGroup: string) => Promise<void>;
+          LocalLinkBookShare?: (bookId: string, shareId: string, shareUpdatedAt: string) => Promise<Book>;
           LocalListDocs?: (query: string) => Promise<Document[]>;
           LocalGetDoc?: (id: string) => Promise<Document>;
           LocalCreateDoc?: (bookId: string, groupName: string, docPath: string, title: string, content: string, tags: string[]) => Promise<Document>;
           LocalUpdateDoc?: (id: string, bookId: string, groupName: string, docPath: string, title: string, content: string, tags: string[], summary: string) => Promise<Document>;
+          LocalLinkDocShare?: (docId: string, shareId: string, shareUpdatedAt: string) => Promise<Document>;
           LocalDeleteDoc?: (id: string) => Promise<void>;
           LocalListVersions?: (docId: string) => Promise<DocVersion[]>;
           LocalRevealPath?: (kind: string, id: string) => Promise<string>;
@@ -79,7 +81,7 @@ export function getActiveAccountId(): string {
 }
 
 export const UNIFIED_SERVER_URL = 'https://logos.lmliheng.work';
-export const CLIENT_APP_VERSION = '1.3.1';
+export const CLIENT_APP_VERSION = '1.3.2';
 export const MAX_SHARE_BYTES = 32 * 1024 * 1024;
 
 export function resolvePublicShareUrl(shareId: string): string {
@@ -591,6 +593,7 @@ export const api = {
     book_id?: string;
     title?: string;
     author?: string;
+    cover?: string;
     description?: string;
     docs?: { title: string; group_name?: string; markdown: string }[];
   }): Promise<{ pdf_url: string; pdf_path?: string; filename: string }> {
@@ -793,12 +796,49 @@ export const api = {
     return res.item;
   },
 
+  async updateShareItem(
+    id: string,
+    payload: {
+      title?: string;
+      author?: string;
+      cover?: string;
+      description?: string;
+      tags?: string[];
+      content?: string;
+      chapters?: ShareChapter[];
+    },
+  ): Promise<ShareItem> {
+    const res = await req<{ item: ShareItem }>(`/api/share/items/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    return res.item;
+  },
+
   async deleteShareItem(id: string): Promise<void> {
     await req(`/api/share/items/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 
-  async importShareItem(id: string): Promise<Record<string, any>> {
-    return req<Record<string, any>>(`/api/share/items/${encodeURIComponent(id)}/import`, { method: 'POST' });
+  async importShareItem(
+    id: string,
+    target?: { target_book_id?: string; target_doc_id?: string },
+  ): Promise<Record<string, any>> {
+    return req<Record<string, any>>(`/api/share/items/${encodeURIComponent(id)}/import`, {
+      method: 'POST',
+      body: target ? JSON.stringify(target) : undefined,
+    });
+  },
+
+  async syncKBBookFromShare(bookId: string): Promise<Record<string, any>> {
+    return req<Record<string, any>>(`/api/kb/books/${encodeURIComponent(bookId)}/sync-share`, {
+      method: 'POST',
+    });
+  },
+
+  async syncKBDocFromShare(docId: string): Promise<Record<string, any>> {
+    return req<Record<string, any>>(`/api/kb/docs/${encodeURIComponent(docId)}/sync-share`, {
+      method: 'POST',
+    });
   },
 
   getShareFileUrl(id: string): string {

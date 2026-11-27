@@ -168,4 +168,14 @@ func TestGroupsSortingOneTimeSeedAndRollback(t *testing.T) {
 	if err != nil || restored.Content != "原文内容" {
 		t.Fatalf("RestoreDocSnapshotFor failed: err=%v restored=%+v", err, restored)
 	}
+
+	// Verify custom image cover validation (raster data URI allowed, SVG/JS rejected)
+	tinyJPEG := "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/"
+	coverBook, err := mgr2.CreateBook("地震波传播", "Logos", tinyJPEG, "带图像封面", nil)
+	if err != nil || coverBook.Cover != tinyJPEG {
+		t.Fatalf("CreateBook with custom image cover failed: err=%v book=%+v", err, coverBook)
+	}
+	if _, err := mgr2.UpdateBook(coverBook.ID, "地震波传播", "Logos", "javascript:alert(1)", "", nil); err == nil {
+		t.Fatalf("expected UpdateBook to reject unsafe javascript: cover")
+	}
 }

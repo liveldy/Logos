@@ -106,7 +106,7 @@ func NewServer(
 	}
 }
 
-const CurrentAppVersion = "1.3.1"
+const CurrentAppVersion = "1.3.2"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -148,11 +148,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/kb/books/{id}", s.handleUpdateBook)
 	mux.HandleFunc("POST /api/kb/books/{id}/reorder", s.handleReorderBookDocs)
 	mux.HandleFunc("POST /api/kb/books/{id}/groups/rename", s.handleRenameBookGroup)
+	mux.HandleFunc("POST /api/kb/books/{id}/sync-share", s.handleSyncKBBookShare)
 	mux.HandleFunc("DELETE /api/kb/books/{id}", s.handleDeleteBook)
 	mux.HandleFunc("GET /api/kb/docs", s.handleKBList)
 	mux.HandleFunc("POST /api/kb/docs", s.handleKBCreate)
 	mux.HandleFunc("GET /api/kb/docs/{id}", s.handleKBGet)
 	mux.HandleFunc("PUT /api/kb/docs/{id}", s.handleKBUpdate)
+	mux.HandleFunc("POST /api/kb/docs/{id}/sync-share", s.handleSyncKBDocShare)
 	mux.HandleFunc("DELETE /api/kb/docs/{id}", s.handleKBDelete)
 	mux.HandleFunc("GET /api/kb/docs/{id}/versions", s.handleKBVersions)
 	mux.HandleFunc("POST /api/export/pdf", s.handleExportPDF)
@@ -184,6 +186,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/share/items", s.handleCreateShare)
 	mux.HandleFunc("POST /api/share/upload", s.handleAPIUploadShare)
 	mux.HandleFunc("GET /api/share/items/{id}", s.handleGetShare)
+	mux.HandleFunc("PUT /api/share/items/{id}", s.handleUpdateShare)
 	mux.HandleFunc("DELETE /api/share/items/{id}", s.handleDeleteShare)
 	mux.HandleFunc("GET /api/share/items/{id}/file", s.handleShareFile)
 	mux.HandleFunc("GET /api/share/items/{id}/download", s.handleShareDownload)
@@ -974,7 +977,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 地质学绘图移除内置轮廓/构造底图，改为仅支持用户自行导入图片底图，并新增显著画布清空操作\n2. 共享区新增 API 上传免审接口（POST /api/share/upload），支持直接发布书籍、文档与图像\n3. 增强 Holos 全局监视回调协议（POST /api/holos/actions 及 /api/holos/shares/*），支持远程读取并编辑共享区文档与元信息",
+		"changelog":           "1. 修复左侧知识库目录与书籍内章节过多时挤压错位的问题，新增内部平滑滚动与紧凑分页控件（同步适配共享区长书籍目录）\n2. 支持为书籍设置自定义图像封面（本地图片上传压缩、剪贴板粘贴或图片链接），并在目录列表、共享区与 PDF 导出封面同步呈现\n3. 支持共享内容与知识库的双向原地同步更新（作者修改后可直接更新原共享链接，已移入知识库的副本也可一键同步共享区最新版本）",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",
@@ -1360,6 +1363,7 @@ func (s *Server) handleExportBookPDF(w http.ResponseWriter, r *http.Request) {
 		BookID      string                `json:"book_id"`
 		Title       string                `json:"title"`
 		Author      string                `json:"author"`
+		Cover       string                `json:"cover"`
 		Description string                `json:"description"`
 		Docs        []tools.BookExportDoc `json:"docs"`
 	}
@@ -1371,6 +1375,7 @@ func (s *Server) handleExportBookPDF(w http.ResponseWriter, r *http.Request) {
 	in := tools.BookExportInput{
 		Title:       body.Title,
 		Author:      body.Author,
+		Cover:       body.Cover,
 		Description: body.Description,
 		Docs:        body.Docs,
 	}
@@ -1385,6 +1390,9 @@ func (s *Server) handleExportBookPDF(w http.ResponseWriter, r *http.Request) {
 		}
 		if in.Author == "" {
 			in.Author = b.Author
+		}
+		if in.Cover == "" {
+			in.Cover = b.Cover
 		}
 		if in.Description == "" {
 			in.Description = b.Description

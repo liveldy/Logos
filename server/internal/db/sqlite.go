@@ -238,6 +238,10 @@ func migrate(db *sql.DB) error {
 		`ALTER TABLE share_items ADD COLUMN chapter_count INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE share_items ADD COLUMN source_book_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE share_items ADD COLUMN source_doc_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE books ADD COLUMN source_share_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE books ADD COLUMN source_share_updated_at TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE documents ADD COLUMN source_share_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE documents ADD COLUMN source_share_updated_at TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE users ADD COLUMN holos_sub TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE users ADD COLUMN display_name TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE users ADD COLUMN avatar_url TEXT NOT NULL DEFAULT ''`,
@@ -250,5 +254,7 @@ func migrate(db *sql.DB) error {
 	_, _ = db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_holos_sub ON users(holos_sub) WHERE holos_sub <> ''`)
 	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_books_owner ON books(owner_id, updated_at DESC)`)
 	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_docs_owner ON documents(owner_id, updated_at DESC)`)
+	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_books_source_share ON books(owner_id, source_share_id) WHERE source_share_id <> ''`)
+	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_docs_source_share ON documents(owner_id, source_share_id) WHERE source_share_id <> ''`)
 	return nil
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -393,4 +394,103 @@ func TestImportShareToCloudKBAndHolosHTTP(t *testing.T) {
 	if !mgr.VerifyShareAPIToken(cfg.ShareAPIToken) {
 		t.Fatalf("expected VerifyShareAPIToken to accept configured token")
 	}
+
+	// 8. Bidirectional in-place sync updates:
+	//    (a) Original publisher updates an already-published shared doc in place
+	//    (b) Subscriber pulls update in place into their imported doc copy (preserving doc ID & history)
+	if _, err := mgr.UpdateOwnedItem(docShare.ID, "u2", share.UpdateOwnedShareInput{Title: strPtr("越权修改")}); !errors.Is(err, share.ErrForbidden) {
+		t.Fatalf("expected ErrForbidden for non-owner share update, got: %v", err)
+	}
+	if importedDoc.SourceShareID != docShare.ID || importedDoc.SourceShareUpdatedAt == "" {
+		t.Fatalf("expected SourceShareID & SourceShareUpdatedAt stamped on imported doc, got: %+v", importedDoc)
+	}
+	newTitle := "信号框图（第二版）"
+	newDocContent := "# 信号框图 v2\n\n新增梅森增益公式推导。"
+	updDocShare, err := mgr.UpdateOwnedItem(docShare.ID, "u1", share.UpdateOwnedShareInput{
+		Title:   &newTitle,
+		Content: &newDocContent,
+	})
+	if err != nil {
+		t.Fatalf("UpdateOwnedItem doc failed: %v", err)
+	}
+	if updDocShare.ID != docShare.ID || updDocShare.Status != share.StatusApproved {
+		t.Fatalf("expected in-place update keeping ID & approved status, got: %+v", updDocShare)
+	}
+	syncDocRes, err := mgr.SyncDocFromShare("u2", importedDoc.ID)
+	if err != nil {
+		t.Fatalf("SyncDocFromShare failed: %v", err)
+	}
+	syncedDoc, ok := syncDocRes["doc"].(*kb.Document)
+	if !ok || syncedDoc.ID != importedDoc.ID || !strings.Contains(syncedDoc.Content, "梅森增益公式") {
+		t.Fatalf("expected synced doc updated in place, got: %+v", syncDocRes["doc"])
+	}
+	vers, _ := kbMgr.ListVersions(importedDoc.ID)
+	if len(vers) < 2 {
+		t.Fatalf("expected version snapshot saved when syncing doc update, got %d versions", len(vers))
+	}
+
+	//    (c) Book custom image cover + owner update + in-place KB book sync preserving personal notes
+	imgCover := "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/"
+	bkShare, err := mgr.CreateBookWithOptions("u1", "作者甲", share.CreateBookInput{
+		Title:       "地震学基础",
+		Cover:       imgCover,
+		Description: "第一版讲义",
+		Chapters: []share.ShareChapter{
+			{Title: "第一章 绪论", Content: "# 第一章\n\n初始章节。"},
+		},
+	}, share.CreateOptions{AutoApprove: true, ReviewerName: "自动"})
+	if err != nil || bkShare.Cover != imgCover {
+		t.Fatalf("CreateBookWithOptions with custom cover failed: err=%v item=%+v", err, bkShare)
+	}
+	impBkRes, err := mgr.ImportToCloudKB(bkShare.ID, "u2")
+	if err != nil {
+		t.Fatalf("ImportToCloudKB book failed: %v", err)
+	}
+	impBk := impBkRes["book"].(*kb.Book)
+	if impBk.Cover != imgCover || impBk.SourceShareID != bkShare.ID {
+		t.Fatalf("expected imported book to carry custom cover & share provenance, got: %+v", impBk)
+	}
+	// Subscriber adds their own personal note inside the imported book
+	personalNote, err := kbMgr.CreateDocFor("u2", impBk.ID, "我的笔记", "my_note.md", "学习心得", "不能被同步删除的个人笔记", nil, "u2")
+	if err != nil {
+		t.Fatalf("CreateDocFor personalNote: %v", err)
+	}
+	// Publisher pushes chapter 1 edit + new chapter 2
+	updBkTitle := "地震学基础（修订版）"
+	if _, err := mgr.UpdateOwnedItem(bkShare.ID, "u1", share.UpdateOwnedShareInput{
+		Title: &updBkTitle,
+		Chapters: []share.ShareChapter{
+			{Title: "第一章 绪论", Path: "ch1.md", Content: "# 第一章\n\n修订后内容。"},
+			{Title: "第二章 波动方程", Path: "ch2.md", Content: "# 第二章\n\n新增波动方程。"},
+		},
+	}); err != nil {
+		t.Fatalf("UpdateOwnedItem book failed: %v", err)
+	}
+	syncBkRes, err := mgr.SyncBookFromShare("u2", impBk.ID)
+	if err != nil {
+		t.Fatalf("SyncBookFromShare failed: %v", err)
+	}
+	syncedBk := syncBkRes["book"].(*kb.Book)
+	if syncedBk.ID != impBk.ID || syncedBk.Title != updBkTitle {
+		t.Fatalf("expected synced book updated in place, got: %+v", syncedBk)
+	}
+	_, syncedDocs, err := kbMgr.ListBookDocsOrdered("u2", impBk.ID)
+	if err != nil || len(syncedDocs) != 3 {
+		t.Fatalf("expected 2 synced chapters + 1 personal note = 3 docs, got len=%d err=%v", len(syncedDocs), err)
+	}
+	keptPersonal := false
+	hasWaveEq := false
+	for _, sd := range syncedDocs {
+		if sd.ID == personalNote.ID && strings.Contains(sd.Content, "个人笔记") {
+			keptPersonal = true
+		}
+		if strings.Contains(sd.Content, "新增波动方程") {
+			hasWaveEq = true
+		}
+	}
+	if !keptPersonal || !hasWaveEq {
+		t.Fatalf("expected personal note preserved (%v) and new chapter synced (%v)", keptPersonal, hasWaveEq)
+	}
 }
+
+func strPtr(s string) *string { return &s }

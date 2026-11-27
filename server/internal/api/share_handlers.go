@@ -190,6 +190,54 @@ func (s *Server) handleGetShare(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "item": item})
 }
 
+func (s *Server) handleUpdateShare(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireCloudUser(w, r)
+	if !ok {
+		return
+	}
+	if uid == "" {
+		uid = s.workspaceOwner(r)
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, share.MaxShareBytes+(2<<20))
+	var payload struct {
+		Title       *string              `json:"title"`
+		Author      *string              `json:"author"`
+		Cover       *string              `json:"cover"`
+		Description *string              `json:"description"`
+		Tags        []string             `json:"tags"`
+		Content     *string              `json:"content"`
+		Chapters    []share.ShareChapter `json:"chapters"`
+	}
+	rawBody, err := io.ReadAll(r.Body)
+	if err != nil {
+		writeErr(w, http.StatusRequestEntityTooLarge, "更新内容超过 32MB 大小限制")
+		return
+	}
+	if err := json.Unmarshal(rawBody, &payload); err != nil {
+		writeErr(w, http.StatusBadRequest, "无效的共享更新请求体")
+		return
+	}
+	var rawMap map[string]any
+	_ = json.Unmarshal(rawBody, &rawMap)
+	_, hasTags := rawMap["tags"]
+
+	item, err := s.shareMgr.UpdateOwnedItem(r.PathValue("id"), uid, share.UpdateOwnedShareInput{
+		Title:       payload.Title,
+		Author:      payload.Author,
+		Cover:       payload.Cover,
+		Description: payload.Description,
+		Tags:        payload.Tags,
+		HasTags:     hasTags,
+		Content:     payload.Content,
+		Chapters:    payload.Chapters,
+	})
+	if err != nil {
+		writeShareErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "item": item})
+}
+
 func (s *Server) handleDeleteShare(w http.ResponseWriter, r *http.Request) {
 	uid, ok := s.requireCloudUser(w, r)
 	if !ok {
@@ -255,7 +303,38 @@ func (s *Server) handleImportShare(w http.ResponseWriter, r *http.Request) {
 	if uid == "" {
 		uid = s.workspaceOwner(r)
 	}
-	res, err := s.shareMgr.ImportToCloudKB(r.PathValue("id"), uid)
+	var body struct {
+		TargetBookID string `json:"target_book_id"`
+		TargetDocID  string `json:"target_doc_id"`
+	}
+	_ = json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body)
+	res, err := s.shareMgr.ImportToCloudKBWithTarget(r.PathValue("id"), uid, strings.TrimSpace(body.TargetBookID), strings.TrimSpace(body.TargetDocID))
+	if err != nil {
+		writeShareErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "imported": res})
+}
+
+func (s *Server) handleSyncKBBookShare(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireCloudUser(w, r)
+	if !ok {
+		return
+	}
+	res, err := s.shareMgr.SyncBookFromShare(uid, r.PathValue("id"))
+	if err != nil {
+		writeShareErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "imported": res})
+}
+
+func (s *Server) handleSyncKBDocShare(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireCloudUser(w, r)
+	if !ok {
+		return
+	}
+	res, err := s.shareMgr.SyncDocFromShare(uid, r.PathValue("id"))
 	if err != nil {
 		writeShareErr(w, err)
 		return

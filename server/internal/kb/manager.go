@@ -22,46 +22,52 @@ import (
 var ErrNotFound = errors.New("document not found")
 
 type Book struct {
-	ID          string   `json:"id"`
-	Slug        string   `json:"slug"`
-	Title       string   `json:"title"`
-	Author      string   `json:"author"`
-	Cover       string   `json:"cover"` // preset motif or image URL
-	Description string   `json:"description"`
-	Tags        []string `json:"tags"`
-	SortMode    string   `json:"sort_mode"` // manual | name | date
-	DocCount    int      `json:"doc_count"`
-	CreatedAt   string   `json:"created_at"`
-	UpdatedAt   string   `json:"updated_at"`
+	ID                   string   `json:"id"`
+	Slug                 string   `json:"slug"`
+	Title                string   `json:"title"`
+	Author               string   `json:"author"`
+	Cover                string   `json:"cover"` // preset motif, image URL, or raster data URI
+	Description          string   `json:"description"`
+	Tags                 []string `json:"tags"`
+	SortMode             string   `json:"sort_mode"` // manual | name | date
+	DocCount             int      `json:"doc_count"`
+	SourceShareID        string   `json:"source_share_id,omitempty"`
+	SourceShareUpdatedAt string   `json:"source_share_updated_at,omitempty"`
+	CreatedAt            string   `json:"created_at"`
+	UpdatedAt            string   `json:"updated_at"`
 }
 
 type Document struct {
-	ID        string   `json:"id"`
-	BookID    string   `json:"book_id"`
-	GroupName string   `json:"group_name"`
-	SortOrder int      `json:"sort_order"`
-	Path      string   `json:"path"`
-	Title     string   `json:"title"`
-	Content   string   `json:"content"`
-	Tags      []string `json:"tags"`
-	WordCount int      `json:"word_count"`
-	UpdatedBy string   `json:"updated_by"`
-	CreatedAt string   `json:"created_at"`
-	UpdatedAt string   `json:"updated_at"`
+	ID                   string   `json:"id"`
+	BookID               string   `json:"book_id"`
+	GroupName            string   `json:"group_name"`
+	SortOrder            int      `json:"sort_order"`
+	Path                 string   `json:"path"`
+	Title                string   `json:"title"`
+	Content              string   `json:"content"`
+	Tags                 []string `json:"tags"`
+	WordCount            int      `json:"word_count"`
+	UpdatedBy            string   `json:"updated_by"`
+	SourceShareID        string   `json:"source_share_id,omitempty"`
+	SourceShareUpdatedAt string   `json:"source_share_updated_at,omitempty"`
+	CreatedAt            string   `json:"created_at"`
+	UpdatedAt            string   `json:"updated_at"`
 }
 
 type DocSummary struct {
-	ID        string   `json:"id"`
-	BookID    string   `json:"book_id"`
-	GroupName string   `json:"group_name"`
-	SortOrder int      `json:"sort_order"`
-	Path      string   `json:"path"`
-	Title     string   `json:"title"`
-	Tags      []string `json:"tags"`
-	WordCount int      `json:"word_count"`
-	Snippet   string   `json:"snippet,omitempty"`
-	UpdatedBy string   `json:"updated_by"`
-	UpdatedAt string   `json:"updated_at"`
+	ID                   string   `json:"id"`
+	BookID               string   `json:"book_id"`
+	GroupName            string   `json:"group_name"`
+	SortOrder            int      `json:"sort_order"`
+	Path                 string   `json:"path"`
+	Title                string   `json:"title"`
+	Tags                 []string `json:"tags"`
+	WordCount            int      `json:"word_count"`
+	Snippet              string   `json:"snippet,omitempty"`
+	UpdatedBy            string   `json:"updated_by"`
+	SourceShareID        string   `json:"source_share_id,omitempty"`
+	SourceShareUpdatedAt string   `json:"source_share_updated_at,omitempty"`
+	UpdatedAt            string   `json:"updated_at"`
 }
 
 type DocVersion struct {
@@ -452,12 +458,49 @@ func (m *Manager) ListBooks() ([]Book, error) {
 	return m.ListBooksFor("")
 }
 
+var (
+	presetCoverRe = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
+	dataCoverRe   = regexp.MustCompile(`^data:image/(png|jpe?g|webp|gif|avif);base64,[A-Za-z0-9+/=]+$`)
+)
+
+const MaxBookCoverBytes = 1 << 20 // 1 MB max cover value
+
+// SanitizeCoverValue validates preset motif IDs, safe HTTP(S)/root-relative image URLs,
+// and raster image data URIs (excluding SVG to prevent script injection).
+func SanitizeCoverValue(raw, fallback string) (string, error) {
+	v := strings.TrimSpace(raw)
+	if v == "" {
+		return fallback, nil
+	}
+	if len(v) > MaxBookCoverBytes {
+		return "", fmt.Errorf("书籍封面图片大小超出 1MB 限制")
+	}
+	low := strings.ToLower(v)
+	if strings.HasPrefix(low, "http://") || strings.HasPrefix(low, "https://") {
+		return v, nil
+	}
+	if strings.HasPrefix(v, "/") && !strings.HasPrefix(v, "//") {
+		return v, nil
+	}
+	if strings.HasPrefix(low, "data:") {
+		if !dataCoverRe.MatchString(v) {
+			return "", fmt.Errorf("不支持的封面图片格式（仅支持 PNG/JPG/WebP/GIF）")
+		}
+		return v, nil
+	}
+	if !presetCoverRe.MatchString(v) {
+		return "", fmt.Errorf("无效的封面主题名或图片链接")
+	}
+	return v, nil
+}
+
 func (m *Manager) ListBooksFor(ownerID string) ([]Book, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
 	rows, err := m.store.DB.Query(`
-		SELECT b.id, b.slug, b.title, b.author, b.cover, b.description, b.tags_json, COALESCE(b.sort_mode, 'manual'), b.created_at, b.updated_at,
+		SELECT b.id, b.slug, b.title, b.author, b.cover, b.description, b.tags_json, COALESCE(b.sort_mode, 'manual'),
+		       COALESCE(b.source_share_id, ''), COALESCE(b.source_share_updated_at, ''), b.created_at, b.updated_at,
 		       (SELECT COUNT(*) FROM documents d WHERE d.book_id = b.id AND d.owner_id = b.owner_id) AS doc_count
 		FROM books b
 		WHERE b.owner_id = ?
@@ -472,7 +515,7 @@ func (m *Manager) ListBooksFor(ownerID string) ([]Book, error) {
 	for rows.Next() {
 		var b Book
 		var tagsRaw string
-		if err := rows.Scan(&b.ID, &b.Slug, &b.Title, &b.Author, &b.Cover, &b.Description, &tagsRaw, &b.SortMode, &b.CreatedAt, &b.UpdatedAt, &b.DocCount); err != nil {
+		if err := rows.Scan(&b.ID, &b.Slug, &b.Title, &b.Author, &b.Cover, &b.Description, &tagsRaw, &b.SortMode, &b.SourceShareID, &b.SourceShareUpdatedAt, &b.CreatedAt, &b.UpdatedAt, &b.DocCount); err != nil {
 			return nil, err
 		}
 		if b.SortMode == "" {
@@ -504,13 +547,14 @@ func (m *Manager) getBookLocked(ownerID, idOrTitle string) (*Book, error) {
 	var b Book
 	var tagsRaw string
 	err := m.store.DB.QueryRow(`
-		SELECT b.id, b.slug, b.title, b.author, b.cover, b.description, b.tags_json, COALESCE(b.sort_mode, 'manual'), b.created_at, b.updated_at,
+		SELECT b.id, b.slug, b.title, b.author, b.cover, b.description, b.tags_json, COALESCE(b.sort_mode, 'manual'),
+		       COALESCE(b.source_share_id, ''), COALESCE(b.source_share_updated_at, ''), b.created_at, b.updated_at,
 		       (SELECT COUNT(*) FROM documents d WHERE d.book_id = b.id AND d.owner_id = b.owner_id) AS doc_count
 		FROM books b
 		WHERE b.owner_id = ? AND (b.id = ? OR b.slug = ? OR b.title = ?)
 		LIMIT 1
 	`, ownerID, idOrTitle, idOrTitle, idOrTitle).Scan(
-		&b.ID, &b.Slug, &b.Title, &b.Author, &b.Cover, &b.Description, &tagsRaw, &b.SortMode, &b.CreatedAt, &b.UpdatedAt, &b.DocCount,
+		&b.ID, &b.Slug, &b.Title, &b.Author, &b.Cover, &b.Description, &tagsRaw, &b.SortMode, &b.SourceShareID, &b.SourceShareUpdatedAt, &b.CreatedAt, &b.UpdatedAt, &b.DocCount,
 	)
 	if err == sql.ErrNoRows {
 		return nil, fmt.Errorf("book not found")
@@ -543,13 +587,15 @@ func (m *Manager) createBookLocked(ownerID, title, author, cover, description st
 	if title == "" {
 		return nil, fmt.Errorf("书名不能为空")
 	}
-	if cover == "" {
-		cover = "obsidian-gold"
+	cleanCover, cErr := SanitizeCoverValue(cover, "obsidian-gold")
+	if cErr != nil {
+		return nil, cErr
 	}
+	cover = cleanCover
 	if tags == nil {
 		tags = []string{}
 	}
-	if err := m.checkQuota(ownerID, int64(len(title)+len(description)+256)); err != nil {
+	if err := m.checkQuota(ownerID, int64(len(title)+len(description)+len(cover)+256)); err != nil {
 		return nil, err
 	}
 	slug := m.sanitizeSlug(title)
@@ -604,8 +650,17 @@ func (m *Manager) updateBookLocked(ownerID, id, title, author, cover, descriptio
 	if author != "" {
 		old.Author = strings.TrimSpace(author)
 	}
-	if cover != "" {
-		old.Cover = cover
+	if strings.TrimSpace(cover) != "" {
+		cleanCover, cErr := SanitizeCoverValue(cover, old.Cover)
+		if cErr != nil {
+			return nil, cErr
+		}
+		if delta := int64(len(cleanCover) - len(old.Cover)); delta > 0 {
+			if err := m.checkQuota(ownerID, delta); err != nil {
+				return nil, err
+			}
+		}
+		old.Cover = cleanCover
 	}
 	if description != "" {
 		old.Description = strings.TrimSpace(description)
@@ -626,6 +681,31 @@ func (m *Manager) updateBookLocked(ownerID, id, title, author, cover, descriptio
 	m.writeBookMetaFile(ownerID, old)
 	m.emit("kb_updated", map[string]any{"action": "book_update", "book": old, "owner_id": ownerID})
 	return old, nil
+}
+
+func (m *Manager) SetBookShareSourceFor(ownerID, bookID, shareID, shareUpdatedAt string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, err := m.store.DB.Exec(`
+		UPDATE books SET source_share_id = ?, source_share_updated_at = ?
+		WHERE id = ? AND owner_id = ?
+	`, strings.TrimSpace(shareID), strings.TrimSpace(shareUpdatedAt), bookID, ownerID); err != nil {
+		return err
+	}
+	if b, err := m.getBookLocked(ownerID, bookID); err == nil {
+		m.writeBookMetaFile(ownerID, b)
+	}
+	return nil
+}
+
+func (m *Manager) SetDocShareSourceFor(ownerID, docID, shareID, shareUpdatedAt string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, err := m.store.DB.Exec(`
+		UPDATE documents SET source_share_id = ?, source_share_updated_at = ?
+		WHERE id = ? AND owner_id = ?
+	`, strings.TrimSpace(shareID), strings.TrimSpace(shareUpdatedAt), docID, ownerID)
+	return err
 }
 
 func (m *Manager) DeleteBook(id string, deleteDocs bool) error {
@@ -711,7 +791,8 @@ func (m *Manager) ListBookDocsOrdered(ownerID, bookID string) (*Book, []Document
 		orderSQL = `updated_at DESC`
 	}
 	rows, err := m.store.DB.Query(`
-		SELECT id, book_id, COALESCE(group_name, ''), COALESCE(sort_order, 0), path, title, content, tags_json, word_count, updated_by, created_at, updated_at
+		SELECT id, book_id, COALESCE(group_name, ''), COALESCE(sort_order, 0), path, title, content, tags_json, word_count, updated_by,
+		       COALESCE(source_share_id, ''), COALESCE(source_share_updated_at, ''), created_at, updated_at
 		FROM documents
 		WHERE owner_id = ? AND book_id = ?
 		ORDER BY `+orderSQL, ownerID, b.ID)
@@ -724,7 +805,7 @@ func (m *Manager) ListBookDocsOrdered(ownerID, bookID string) (*Book, []Document
 	for rows.Next() {
 		var d Document
 		var tagsRaw string
-		if err := rows.Scan(&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &d.Content, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.CreatedAt, &d.UpdatedAt); err != nil {
+		if err := rows.Scan(&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &d.Content, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &d.CreatedAt, &d.UpdatedAt); err != nil {
 			return nil, nil, err
 		}
 		_ = json.Unmarshal([]byte(tagsRaw), &d.Tags)
@@ -760,7 +841,8 @@ func (m *Manager) ListFor(ownerID string) ([]DocSummary, error) {
 	defer m.mu.RUnlock()
 
 	rows, err := m.store.DB.Query(`
-		SELECT id, book_id, COALESCE(group_name, ''), COALESCE(sort_order, 0), path, title, tags_json, word_count, updated_by, updated_at
+		SELECT id, book_id, COALESCE(group_name, ''), COALESCE(sort_order, 0), path, title, tags_json, word_count, updated_by,
+		       COALESCE(source_share_id, ''), COALESCE(source_share_updated_at, ''), updated_at
 		FROM documents
 		WHERE owner_id = ?
 		ORDER BY COALESCE(sort_order, 0) ASC, updated_at DESC
@@ -774,7 +856,7 @@ func (m *Manager) ListFor(ownerID string) ([]DocSummary, error) {
 	for rows.Next() {
 		var d DocSummary
 		var tagsRaw string
-		if err := rows.Scan(&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.UpdatedAt); err != nil {
+		if err := rows.Scan(&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &d.UpdatedAt); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(tagsRaw), &d.Tags)
@@ -813,7 +895,7 @@ func (m *Manager) SearchFor(ownerID, query string, limit int) ([]DocSummary, err
 		rows, err := m.store.DB.Query(`
 			SELECT d.id, d.book_id, COALESCE(d.group_name, ''), COALESCE(d.sort_order, 0), d.path, d.title, d.tags_json, d.word_count,
 			       snippet(docs_fts, 3, '【', '】', '…', 24) as snip,
-			       d.updated_by, d.updated_at
+			       d.updated_by, COALESCE(d.source_share_id, ''), COALESCE(d.source_share_updated_at, ''), d.updated_at
 			FROM docs_fts
 			JOIN documents d ON d.id = docs_fts.id
 			WHERE d.owner_id = ? AND docs_fts MATCH ?
@@ -824,7 +906,7 @@ func (m *Manager) SearchFor(ownerID, query string, limit int) ([]DocSummary, err
 			for rows.Next() {
 				var d DocSummary
 				var tagsRaw string
-				if sErr := rows.Scan(&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &d.Snippet, &d.UpdatedBy, &d.UpdatedAt); sErr == nil {
+				if sErr := rows.Scan(&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &d.Snippet, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &d.UpdatedAt); sErr == nil {
 					_ = json.Unmarshal([]byte(tagsRaw), &d.Tags)
 					seen[d.ID] = true
 					results = append(results, d)
@@ -837,7 +919,8 @@ func (m *Manager) SearchFor(ownerID, query string, limit int) ([]DocSummary, err
 	if len(results) < limit {
 		like := "%" + q + "%"
 		rows, err := m.store.DB.Query(`
-			SELECT id, book_id, COALESCE(group_name, ''), COALESCE(sort_order, 0), path, title, tags_json, word_count, content, updated_by, updated_at
+			SELECT id, book_id, COALESCE(group_name, ''), COALESCE(sort_order, 0), path, title, tags_json, word_count, content, updated_by,
+			       COALESCE(source_share_id, ''), COALESCE(source_share_updated_at, ''), updated_at
 			FROM documents
 			WHERE owner_id = ? AND (title LIKE ? OR path LIKE ? OR content LIKE ?)
 			ORDER BY updated_at DESC
@@ -847,7 +930,7 @@ func (m *Manager) SearchFor(ownerID, query string, limit int) ([]DocSummary, err
 			for rows.Next() {
 				var d DocSummary
 				var tagsRaw, content string
-				if sErr := rows.Scan(&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &content, &d.UpdatedBy, &d.UpdatedAt); sErr == nil {
+				if sErr := rows.Scan(&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &content, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &d.UpdatedAt); sErr == nil {
 					if seen[d.ID] {
 						continue
 					}
@@ -921,12 +1004,13 @@ func (m *Manager) getLocked(ownerID, idOrPath string) (*Document, error) {
 	var d Document
 	var tagsRaw string
 	err := m.store.DB.QueryRow(`
-		SELECT id, book_id, COALESCE(group_name, ''), COALESCE(sort_order, 0), path, title, content, tags_json, word_count, updated_by, created_at, updated_at
+		SELECT id, book_id, COALESCE(group_name, ''), COALESCE(sort_order, 0), path, title, content, tags_json, word_count, updated_by,
+		       COALESCE(source_share_id, ''), COALESCE(source_share_updated_at, ''), created_at, updated_at
 		FROM documents
 		WHERE owner_id = ? AND (id = ? OR path = ?)
 		LIMIT 1
 	`, ownerID, idOrPath, strings.TrimLeft(strings.ReplaceAll(idOrPath, "\\", "/"), "/")).Scan(
-		&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &d.Content, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.CreatedAt, &d.UpdatedAt,
+		&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &d.Content, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &d.CreatedAt, &d.UpdatedAt,
 	)
 	if err == sql.ErrNoRows {
 		return nil, ErrNotFound
@@ -1148,18 +1232,20 @@ func (m *Manager) updateLocked(ownerID, idOrPath, bookID, groupName, newPath, ti
 	}
 
 	doc := &Document{
-		ID:        oldDoc.ID,
-		BookID:    targetBookID,
-		GroupName: targetGroup,
-		SortOrder: oldDoc.SortOrder,
-		Path:      targetPath,
-		Title:     title,
-		Content:   content,
-		Tags:      tags,
-		WordCount: wc,
-		UpdatedBy: author,
-		CreatedAt: oldDoc.CreatedAt,
-		UpdatedAt: now,
+		ID:                   oldDoc.ID,
+		BookID:               targetBookID,
+		GroupName:            targetGroup,
+		SortOrder:            oldDoc.SortOrder,
+		Path:                 targetPath,
+		Title:                title,
+		Content:              content,
+		Tags:                 tags,
+		WordCount:            wc,
+		UpdatedBy:            author,
+		SourceShareID:        oldDoc.SourceShareID,
+		SourceShareUpdatedAt: oldDoc.SourceShareUpdatedAt,
+		CreatedAt:            oldDoc.CreatedAt,
+		UpdatedAt:            now,
 	}
 	m.emit("kb_updated", map[string]any{"action": "update", "doc": doc, "owner_id": ownerID})
 	return doc, nil

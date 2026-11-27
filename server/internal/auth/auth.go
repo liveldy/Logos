@@ -427,7 +427,7 @@ func (s *Service) CalcUsedBytes(uid string) int64 {
 		SELECT
 		  COALESCE((SELECT SUM(LENGTH(CAST(title AS BLOB)) + LENGTH(CAST(path AS BLOB)) + LENGTH(CAST(content AS BLOB))) FROM documents WHERE owner_id = ?), 0) +
 		  COALESCE((SELECT SUM(LENGTH(CAST(v.content AS BLOB))) FROM document_versions v JOIN documents d ON d.id = v.doc_id WHERE d.owner_id = ?), 0) +
-		  COALESCE((SELECT SUM(LENGTH(CAST(title AS BLOB)) + LENGTH(CAST(description AS BLOB))) FROM books WHERE owner_id = ?), 0)
+		  COALESCE((SELECT SUM(LENGTH(CAST(title AS BLOB)) + LENGTH(CAST(description AS BLOB)) + LENGTH(CAST(cover AS BLOB))) FROM books WHERE owner_id = ?), 0)
 	`, uid, uid, uid).Scan(&dbBytes)
 
 	var fileBytes int64
@@ -561,7 +561,7 @@ func (s *Service) GetStorageOverview(uid string) (*StorageOverview, error) {
 	books := make([]StorageBookItem, 0)
 	bRows, err := s.store.DB.Query(`
 		SELECT id, title, author, updated_at,
-		       LENGTH(CAST(title AS BLOB)) + LENGTH(CAST(description AS BLOB))
+		       LENGTH(CAST(title AS BLOB)) + LENGTH(CAST(description AS BLOB)) + LENGTH(CAST(cover AS BLOB))
 		FROM books WHERE owner_id = ? ORDER BY updated_at DESC
 	`, uid)
 	if err == nil {

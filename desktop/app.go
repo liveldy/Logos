@@ -24,34 +24,38 @@ import (
 const unifiedCloudServerURL = "https://logos.lmliheng.work"
 
 type LocalBook struct {
-	ID          string   `json:"id"`
-	Slug        string   `json:"slug"`
-	Title       string   `json:"title"`
-	Author      string   `json:"author"`
-	Cover       string   `json:"cover"`
-	Description string   `json:"description"`
-	Tags        []string `json:"tags"`
-	SortMode    string   `json:"sort_mode"`
-	DocCount    int      `json:"doc_count"`
-	Storage     string   `json:"storage"`
-	CreatedAt   string   `json:"created_at"`
-	UpdatedAt   string   `json:"updated_at"`
+	ID                   string   `json:"id"`
+	Slug                 string   `json:"slug"`
+	Title                string   `json:"title"`
+	Author               string   `json:"author"`
+	Cover                string   `json:"cover"`
+	Description          string   `json:"description"`
+	Tags                 []string `json:"tags"`
+	SortMode             string   `json:"sort_mode"`
+	DocCount             int      `json:"doc_count"`
+	Storage              string   `json:"storage"`
+	SourceShareID        string   `json:"source_share_id,omitempty"`
+	SourceShareUpdatedAt string   `json:"source_share_updated_at,omitempty"`
+	CreatedAt            string   `json:"created_at"`
+	UpdatedAt            string   `json:"updated_at"`
 }
 
 type LocalDoc struct {
-	ID        string   `json:"id"`
-	BookID    string   `json:"book_id"`
-	GroupName string   `json:"group_name"`
-	SortOrder int      `json:"sort_order"`
-	Path      string   `json:"path"`
-	Title     string   `json:"title"`
-	Content   string   `json:"content"`
-	Tags      []string `json:"tags"`
-	WordCount int      `json:"word_count"`
-	UpdatedBy string   `json:"updated_by"`
-	Storage   string   `json:"storage"`
-	CreatedAt string   `json:"created_at"`
-	UpdatedAt string   `json:"updated_at"`
+	ID                   string   `json:"id"`
+	BookID               string   `json:"book_id"`
+	GroupName            string   `json:"group_name"`
+	SortOrder            int      `json:"sort_order"`
+	Path                 string   `json:"path"`
+	Title                string   `json:"title"`
+	Content              string   `json:"content"`
+	Tags                 []string `json:"tags"`
+	WordCount            int      `json:"word_count"`
+	UpdatedBy            string   `json:"updated_by"`
+	Storage              string   `json:"storage"`
+	SourceShareID        string   `json:"source_share_id,omitempty"`
+	SourceShareUpdatedAt string   `json:"source_share_updated_at,omitempty"`
+	CreatedAt            string   `json:"created_at"`
+	UpdatedAt            string   `json:"updated_at"`
 }
 
 type LocalDocVersion struct {
@@ -286,6 +290,38 @@ func (a *App) LocalListBooks() ([]LocalBook, error) {
 	return out, nil
 }
 
+var (
+	localPresetCoverRe = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
+	localDataCoverRe   = regexp.MustCompile(`^data:image/(png|jpe?g|webp|gif|avif);base64,[A-Za-z0-9+/=]+$`)
+)
+
+func sanitizeLocalCover(raw, fallback string) (string, error) {
+	v := strings.TrimSpace(raw)
+	if v == "" {
+		return fallback, nil
+	}
+	if len(v) > (2 << 20) {
+		return "", fmt.Errorf("书籍封面图片大小超出 2MB 上限")
+	}
+	low := strings.ToLower(v)
+	if strings.HasPrefix(low, "http://") || strings.HasPrefix(low, "https://") {
+		return v, nil
+	}
+	if strings.HasPrefix(v, "/") && !strings.HasPrefix(v, "//") {
+		return v, nil
+	}
+	if strings.HasPrefix(low, "data:") {
+		if !localDataCoverRe.MatchString(v) {
+			return "", fmt.Errorf("不支持的封面图片格式（仅支持 PNG/JPG/WebP/GIF）")
+		}
+		return v, nil
+	}
+	if !localPresetCoverRe.MatchString(v) {
+		return "", fmt.Errorf("无效的封面主题名称或图片地址")
+	}
+	return v, nil
+}
+
 func (a *App) LocalCreateBook(title, author, cover, description string) (*LocalBook, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -293,9 +329,11 @@ func (a *App) LocalCreateBook(title, author, cover, description string) (*LocalB
 	if title == "" {
 		return nil, fmt.Errorf("书名不能为空")
 	}
-	if cover == "" {
-		cover = "obsidian-gold"
+	cleanCover, err := sanitizeLocalCover(cover, "obsidian-gold")
+	if err != nil {
+		return nil, err
 	}
+	cover = cleanCover
 	st := a.loadStateLocked()
 	slug := sanitizeVaultName(title, newShortID("book_"))
 	for _, ex := range st.Books {
@@ -341,8 +379,12 @@ func (a *App) LocalUpdateBook(id, title, author, cover, description string) (*Lo
 				st.Books[i].Title = strings.TrimSpace(title)
 			}
 			st.Books[i].Author = strings.TrimSpace(author)
-			if cover != "" {
-				st.Books[i].Cover = cover
+			if strings.TrimSpace(cover) != "" {
+				cleanCover, cErr := sanitizeLocalCover(cover, st.Books[i].Cover)
+				if cErr != nil {
+					return nil, cErr
+				}
+				st.Books[i].Cover = cleanCover
 			}
 			st.Books[i].Description = strings.TrimSpace(description)
 			st.Books[i].UpdatedAt = time.Now().UTC().Format(time.RFC3339)
@@ -609,19 +651,21 @@ func (a *App) LocalUpdateDoc(id, bookID, groupName, docPath, title, content stri
 		return nil, err
 	}
 	updated := LocalDoc{
-		ID:        old.ID,
-		BookID:    targetBookID,
-		GroupName: targetGroup,
-		SortOrder: old.SortOrder,
-		Path:      targetPath,
-		Title:     strings.TrimSpace(title),
-		Content:   content,
-		Tags:      tags,
-		WordCount: utf8.RuneCountInString(content),
-		UpdatedBy: "user",
-		Storage:   "local",
-		CreatedAt: old.CreatedAt,
-		UpdatedAt: now,
+		ID:                   old.ID,
+		BookID:               targetBookID,
+		GroupName:            targetGroup,
+		SortOrder:            old.SortOrder,
+		Path:                 targetPath,
+		Title:                strings.TrimSpace(title),
+		Content:              content,
+		Tags:                 tags,
+		WordCount:            utf8.RuneCountInString(content),
+		UpdatedBy:            "user",
+		Storage:              "local",
+		SourceShareID:        old.SourceShareID,
+		SourceShareUpdatedAt: old.SourceShareUpdatedAt,
+		CreatedAt:            old.CreatedAt,
+		UpdatedAt:            now,
 	}
 	st.Docs[idx] = updated
 	vers := append([]LocalDocVersion{{
@@ -640,6 +684,49 @@ func (a *App) LocalUpdateDoc(id, bookID, groupName, docPath, title, content stri
 		return nil, err
 	}
 	return &updated, nil
+}
+
+func (a *App) LocalLinkBookShare(bookID, shareID, shareUpdatedAt string) (*LocalBook, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	st := a.loadStateLocked()
+	for i := range st.Books {
+		if st.Books[i].ID == bookID {
+			st.Books[i].SourceShareID = strings.TrimSpace(shareID)
+			st.Books[i].SourceShareUpdatedAt = strings.TrimSpace(shareUpdatedAt)
+			st.Books[i].Storage = "local"
+			dir := filepath.Join(a.vaultDir, st.Books[i].Slug)
+			_ = os.MkdirAll(dir, 0o755)
+			if meta, err := json.MarshalIndent(st.Books[i], "", "  "); err == nil {
+				_ = os.WriteFile(filepath.Join(dir, ".logos-book.json"), meta, 0o644)
+			}
+			if err := a.saveStateLocked(st); err != nil {
+				return nil, err
+			}
+			b := st.Books[i]
+			return &b, nil
+		}
+	}
+	return nil, fmt.Errorf("本地书籍不存在")
+}
+
+func (a *App) LocalLinkDocShare(docID, shareID, shareUpdatedAt string) (*LocalDoc, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	st := a.loadStateLocked()
+	for i := range st.Docs {
+		if st.Docs[i].ID == docID {
+			st.Docs[i].SourceShareID = strings.TrimSpace(shareID)
+			st.Docs[i].SourceShareUpdatedAt = strings.TrimSpace(shareUpdatedAt)
+			st.Docs[i].Storage = "local"
+			if err := a.saveStateLocked(st); err != nil {
+				return nil, err
+			}
+			d := st.Docs[i]
+			return &d, nil
+		}
+	}
+	return nil, fmt.Errorf("本地文档不存在")
 }
 
 func (a *App) LocalDeleteDoc(id string) error {

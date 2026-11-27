@@ -9,6 +9,8 @@ export interface Book {
   sort_mode?: 'manual' | 'name' | 'date';
   doc_count: number;
   storage?: 'local' | 'cloud';
+  source_share_id?: string;
+  source_share_updated_at?: string;
   created_at: string;
   updated_at: string;
 }
@@ -26,6 +28,8 @@ export interface DocSummary {
   updated_by: string;
   updated_at: string;
   storage?: 'local' | 'cloud';
+  source_share_id?: string;
+  source_share_updated_at?: string;
 }
 
 export interface Document extends DocSummary {

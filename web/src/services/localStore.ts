@@ -330,6 +330,46 @@ $$
     writeDocs(readDocs().filter((d) => d.id !== id));
   },
 
+  async linkBookShare(bookId: string, shareId: string, shareUpdatedAt: string): Promise<Book> {
+    const native = getWailsApp();
+    if (native?.LocalLinkBookShare) {
+      const b = await native.LocalLinkBookShare(bookId, shareId, shareUpdatedAt);
+      return { ...b, storage: 'local' };
+    }
+    const books = readBooks();
+    const idx = books.findIndex((b) => b.id === bookId);
+    if (idx < 0) throw new Error('本地书籍不存在');
+    const updated: Book = {
+      ...books[idx],
+      source_share_id: shareId,
+      source_share_updated_at: shareUpdatedAt,
+      storage: 'local',
+    };
+    books[idx] = updated;
+    writeBooks(books);
+    return updated;
+  },
+
+  async linkDocShare(docId: string, shareId: string, shareUpdatedAt: string): Promise<Document> {
+    const native = getWailsApp();
+    if (native?.LocalLinkDocShare) {
+      const d = await native.LocalLinkDocShare(docId, shareId, shareUpdatedAt);
+      return { ...d, storage: 'local' };
+    }
+    const docs = readDocs();
+    const idx = docs.findIndex((d) => d.id === docId);
+    if (idx < 0) throw new Error('本地文档不存在');
+    const updated: Document = {
+      ...docs[idx],
+      source_share_id: shareId,
+      source_share_updated_at: shareUpdatedAt,
+      storage: 'local',
+    };
+    docs[idx] = updated;
+    writeDocs(docs);
+    return updated;
+  },
+
   async listVersions(id: string): Promise<DocVersion[]> {
     const native = getWailsApp();
     if (native?.LocalListVersions) {

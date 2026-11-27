@@ -37,6 +37,24 @@ func TestBuildExplorerCommandLineAndLocalFiles(t *testing.T) {
 	if _, err := os.Stat(diskPath); err != nil {
 		t.Fatalf("expected local doc materialized on disk at %s: %v", diskPath, err)
 	}
+
+	// Verify custom image cover sanitization and share-source provenance linkage
+	sampleDataCover := "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+	updBk, err := app.LocalUpdateBook(bk.ID, bk.Title, bk.Author, sampleDataCover, "含自定义封面的书籍")
+	if err != nil || updBk.Cover != sampleDataCover {
+		t.Fatalf("LocalUpdateBook custom image cover failed: err=%v upd=%+v", err, updBk)
+	}
+	if _, err := app.LocalUpdateBook(bk.ID, bk.Title, bk.Author, "data:image/svg+xml;base64,PHN2Zz4=", ""); err == nil {
+		t.Fatalf("expected SVG data URI rejection for local book cover")
+	}
+	linkedBk, err := app.LocalLinkBookShare(bk.ID, "shr_test123", "2026-11-27T10:00:00Z")
+	if err != nil || linkedBk.SourceShareID != "shr_test123" {
+		t.Fatalf("LocalLinkBookShare failed: err=%v bk=%+v", err, linkedBk)
+	}
+	linkedDoc, err := app.LocalLinkDocShare(doc.ID, "shr_testdoc1", "2026-11-27T10:00:00Z")
+	if err != nil || linkedDoc.SourceShareID != "shr_testdoc1" {
+		t.Fatalf("LocalLinkDocShare failed: err=%v doc=%+v", err, linkedDoc)
+	}
 }
 
 func TestDibToPNG(t *testing.T) {

@@ -153,6 +153,17 @@ type HolosShareEditInput struct {
 	Chapters    []ShareChapter `json:"chapters,omitempty"`
 }
 
+type UpdateOwnedShareInput struct {
+	Title       *string        `json:"title,omitempty"`
+	Author      *string        `json:"author,omitempty"`
+	Cover       *string        `json:"cover,omitempty"`
+	Description *string        `json:"description,omitempty"`
+	Tags        []string       `json:"tags,omitempty"`
+	HasTags     bool           `json:"-"`
+	Content     *string        `json:"content,omitempty"`
+	Chapters    []ShareChapter `json:"chapters,omitempty"`
+}
+
 type HolosPanel struct {
 	ID          string             `json:"id"`
 	Title       string             `json:"title"`
@@ -635,6 +646,11 @@ func (m *Manager) CreateBookWithOptions(authorID, authorName string, in CreateBo
 	if bookAuthor == "" {
 		bookAuthor = normalizeAuthor(authorName)
 	}
+	cleanCover, cErr := kb.SanitizeCoverValue(cover, "slate-cobalt")
+	if cErr != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalid, cErr)
+	}
+	cover = cleanCover
 
 	id := "shr_" + strings.ReplaceAll(uuid.NewString(), "-", "")[:16]
 	dir := m.itemDir(id)
@@ -906,6 +922,156 @@ func (m *Manager) ListAllItemsForHolos(kind, status, q string, limit int) ([]Sha
 	return out, rows.Err()
 }
 
+func (m *Manager) applySharePatchAndSave(item *ShareItem, snapshotOwnerID string, in HolosShareEditInput, dbReviewerID string, snapshotAssets bool) error {
+	now := time.Now().Format(time.RFC3339)
+
+	if in.Title != nil {
+		t := strings.TrimSpace(*in.Title)
+		if t == "" {
+			return fmt.Errorf("%w: 标题不能为空", ErrInvalid)
+		}
+		item.Title = t
+	}
+	if in.Description != nil {
+		item.Description = strings.TrimSpace(*in.Description)
+	}
+	if in.HasTags {
+		item.Tags = normalizeTags(in.Tags)
+	}
+	if in.AuthorName != nil {
+		a := strings.TrimSpace(*in.AuthorName)
+		if a != "" {
+			item.AuthorName = a
+		}
+	}
+	if in.Cover != nil {
+		rawCover := strings.TrimSpace(*in.Cover)
+		if rawCover != "" {
+			cleanCover, cErr := kb.SanitizeCoverValue(rawCover, item.Cover)
+			if cErr != nil {
+				return fmt.Errorf("%w: %v", ErrInvalid, cErr)
+			}
+			item.Cover = cleanCover
+		}
+	}
+	if in.ReviewNote != nil {
+		item.ReviewNote = strings.TrimSpace(*in.ReviewNote)
+	}
+
+	assetsDir := filepath.Join(m.itemDir(item.ID), "assets")
+	assetsBytes := sumDirBytes(assetsDir)
+	if item.Kind == KindDoc && in.Content != nil {
+		nextContent := *in.Content
+		if strings.TrimSpace(nextContent) == "" {
+			return fmt.Errorf("%w: 文档内容不能为空", ErrInvalid)
+		}
+		if snapshotAssets && snapshotOwnerID != "" {
+			runningBytes := int64(len(nextContent)) + assetsBytes
+			if runningBytes > MaxShareBytes {
+				return ErrTooLarge
+			}
+			copied := map[string]string{}
+			var err error
+			nextContent, err = m.snapshotArtifacts(item.ID, snapshotOwnerID, nextContent, copied, &runningBytes)
+			if err != nil {
+				return err
+			}
+			assetsBytes = sumDirBytes(assetsDir)
+		}
+		totalBytes := int64(len(nextContent)) + assetsBytes
+		if totalBytes > MaxShareBytes {
+			return ErrTooLarge
+		}
+		if err := os.MkdirAll(m.itemDir(item.ID), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(m.itemDir(item.ID), "content.md"), []byte(nextContent), 0o644); err != nil {
+			return err
+		}
+		item.Content = nextContent
+		item.SizeBytes = totalBytes
+	} else if item.Kind == KindBook && len(in.Chapters) > 0 {
+		outCh := make([]ShareChapter, 0, len(in.Chapters))
+		copied := map[string]string{}
+		runningBytes := assetsBytes
+		for idx, ch := range in.Chapters {
+			chTitle := strings.TrimSpace(ch.Title)
+			if chTitle == "" {
+				chTitle = inferMarkdownTitle(ch.Content, fmt.Sprintf("第 %d 章", idx+1))
+			}
+			md := ch.Content
+			runningBytes += int64(len(md))
+			if runningBytes > MaxShareBytes {
+				return ErrTooLarge
+			}
+			if snapshotAssets && snapshotOwnerID != "" {
+				var err error
+				md, err = m.snapshotArtifacts(item.ID, snapshotOwnerID, md, copied, &runningBytes)
+				if err != nil {
+					return err
+				}
+			}
+			wc := utf8.RuneCountInString(md)
+			if ch.WordCount > 0 && !snapshotAssets {
+				wc = ch.WordCount
+			}
+			outCh = append(outCh, ShareChapter{
+				Title:     chTitle,
+				GroupName: strings.TrimSpace(ch.GroupName),
+				Path:      strings.TrimSpace(ch.Path),
+				Content:   md,
+				Tags:      normalizeTags(ch.Tags),
+				WordCount: wc,
+			})
+		}
+		meta := ShareBookMeta{
+			Cover:    item.Cover,
+			Author:   item.AuthorName,
+			Tags:     item.Tags,
+			Chapters: outCh,
+		}
+		metaJSON, err := json.Marshal(meta)
+		if err != nil {
+			return err
+		}
+		totalBytes := int64(len(metaJSON)) + sumDirBytes(assetsDir)
+		if totalBytes > MaxShareBytes {
+			return ErrTooLarge
+		}
+		if err := os.MkdirAll(m.itemDir(item.ID), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(m.itemDir(item.ID), "book.json"), metaJSON, 0o644); err != nil {
+			return err
+		}
+		item.BookMeta = &meta
+		item.ChapterCount = len(outCh)
+		item.SizeBytes = totalBytes
+	} else if item.Kind == KindBook && item.BookMeta != nil && (in.Cover != nil || in.AuthorName != nil || in.HasTags) {
+		item.BookMeta.Cover = item.Cover
+		item.BookMeta.Author = item.AuthorName
+		item.BookMeta.Tags = item.Tags
+		if metaJSON, err := json.Marshal(item.BookMeta); err == nil {
+			_ = os.WriteFile(filepath.Join(m.itemDir(item.ID), "book.json"), metaJSON, 0o644)
+			item.SizeBytes = int64(len(metaJSON)) + assetsBytes
+		}
+	}
+
+	item.UpdatedAt = now
+	tagsJSON, _ := json.Marshal(item.Tags)
+	_, err := m.store.DB.Exec(`
+		UPDATE share_items
+		SET title = ?, description = ?, tags_json = ?, author_name = ?, cover = ?,
+		    status = ?, reject_reason = ?, reviewer_id = ?, reviewer_name = ?, reviewed_at = ?,
+		    size_bytes = ?, chapter_count = ?, updated_at = ?
+		WHERE id = ?`,
+		item.Title, item.Description, string(tagsJSON), item.AuthorName, item.Cover,
+		item.Status, item.ReviewNote, dbReviewerID, item.ReviewedBy, item.ReviewedAt,
+		item.SizeBytes, item.ChapterCount, item.UpdatedAt, item.ID,
+	)
+	return err
+}
+
 func (m *Manager) UpdateItemFromHolos(itemID string, in HolosShareEditInput, actorID, actorName string) (*ShareItem, error) {
 	item, err := m.getRaw(itemID)
 	if err != nil {
@@ -923,31 +1089,6 @@ func (m *Manager) UpdateItemFromHolos(itemID string, in HolosShareEditInput, act
 	}
 	now := time.Now().Format(time.RFC3339)
 
-	if in.Title != nil {
-		t := strings.TrimSpace(*in.Title)
-		if t == "" {
-			return nil, fmt.Errorf("%w: 标题不能为空", ErrInvalid)
-		}
-		item.Title = t
-	}
-	if in.Description != nil {
-		item.Description = strings.TrimSpace(*in.Description)
-	}
-	if in.HasTags {
-		item.Tags = normalizeTags(in.Tags)
-	}
-	if in.AuthorName != nil {
-		a := strings.TrimSpace(*in.AuthorName)
-		if a != "" {
-			item.AuthorName = a
-		}
-	}
-	if in.Cover != nil {
-		item.Cover = strings.TrimSpace(*in.Cover)
-	}
-	if in.ReviewNote != nil {
-		item.ReviewNote = strings.TrimSpace(*in.ReviewNote)
-	}
 	if in.Status != nil {
 		st := strings.ToLower(strings.TrimSpace(*in.Status))
 		if st != "" {
@@ -963,89 +1104,42 @@ func (m *Manager) UpdateItemFromHolos(itemID string, in HolosShareEditInput, act
 		}
 	}
 
-	assetsBytes := sumDirBytes(filepath.Join(m.itemDir(item.ID), "assets"))
-	if item.Kind == KindDoc && in.Content != nil {
-		nextContent := *in.Content
-		if strings.TrimSpace(nextContent) == "" {
-			return nil, fmt.Errorf("%w: 文档内容不能为空", ErrInvalid)
-		}
-		totalBytes := int64(len(nextContent)) + assetsBytes
-		if totalBytes > MaxShareBytes {
-			return nil, ErrTooLarge
-		}
-		if err := os.MkdirAll(m.itemDir(item.ID), 0o755); err != nil {
-			return nil, err
-		}
-		if err := os.WriteFile(filepath.Join(m.itemDir(item.ID), "content.md"), []byte(nextContent), 0o644); err != nil {
-			return nil, err
-		}
-		item.Content = nextContent
-		item.SizeBytes = totalBytes
-	} else if item.Kind == KindBook && len(in.Chapters) > 0 {
-		outCh := make([]ShareChapter, 0, len(in.Chapters))
-		for idx, ch := range in.Chapters {
-			chTitle := strings.TrimSpace(ch.Title)
-			if chTitle == "" {
-				chTitle = inferMarkdownTitle(ch.Content, fmt.Sprintf("第 %d 章", idx+1))
-			}
-			wc := ch.WordCount
-			if wc <= 0 {
-				wc = utf8.RuneCountInString(ch.Content)
-			}
-			outCh = append(outCh, ShareChapter{
-				Title:     chTitle,
-				GroupName: strings.TrimSpace(ch.GroupName),
-				Path:      strings.TrimSpace(ch.Path),
-				Content:   ch.Content,
-				Tags:      normalizeTags(ch.Tags),
-				WordCount: wc,
-			})
-		}
-		meta := ShareBookMeta{
-			Cover:    item.Cover,
-			Author:   item.AuthorName,
-			Tags:     item.Tags,
-			Chapters: outCh,
-		}
-		metaJSON, err := json.Marshal(meta)
-		if err != nil {
-			return nil, err
-		}
-		totalBytes := int64(len(metaJSON)) + assetsBytes
-		if totalBytes > MaxShareBytes {
-			return nil, ErrTooLarge
-		}
-		if err := os.MkdirAll(m.itemDir(item.ID), 0o755); err != nil {
-			return nil, err
-		}
-		if err := os.WriteFile(filepath.Join(m.itemDir(item.ID), "book.json"), metaJSON, 0o644); err != nil {
-			return nil, err
-		}
-		item.BookMeta = &meta
-		item.ChapterCount = len(outCh)
-		item.SizeBytes = totalBytes
-	} else if item.Kind == KindBook && item.BookMeta != nil && (in.Cover != nil || in.AuthorName != nil || in.HasTags) {
-		item.BookMeta.Cover = item.Cover
-		item.BookMeta.Author = item.AuthorName
-		item.BookMeta.Tags = item.Tags
-		if metaJSON, err := json.Marshal(item.BookMeta); err == nil {
-			_ = os.WriteFile(filepath.Join(m.itemDir(item.ID), "book.json"), metaJSON, 0o644)
-			item.SizeBytes = int64(len(metaJSON)) + assetsBytes
-		}
+	if err := m.applySharePatchAndSave(item, "", in, actorID, false); err != nil {
+		return nil, err
+	}
+	m.notifyChanged("update", item.ID, item.AuthorID, item.Status, wasApproved || item.Status == StatusApproved)
+	return item, nil
+}
+
+// UpdateOwnedItem lets the original publisher push KB revisions to an existing shared item in place,
+// preserving the share ID, external link, and QR code.
+func (m *Manager) UpdateOwnedItem(itemID, actorID string, in UpdateOwnedShareInput) (*ShareItem, error) {
+	item, err := m.getRaw(itemID)
+	if err != nil {
+		return nil, err
+	}
+	if actorID == "" || item.AuthorID != actorID {
+		return nil, ErrForbidden
+	}
+	m.loadItemPayload(item)
+
+	wasApproved := item.Status == StatusApproved
+	if item.Status == StatusRejected {
+		item.Status = StatusPending
+		item.ReviewNote = ""
 	}
 
-	item.UpdatedAt = now
-	tagsJSON, _ := json.Marshal(item.Tags)
-	if _, err := m.store.DB.Exec(`
-		UPDATE share_items
-		SET title = ?, description = ?, tags_json = ?, author_name = ?, cover = ?,
-		    status = ?, reject_reason = ?, reviewer_id = ?, reviewer_name = ?, reviewed_at = ?,
-		    size_bytes = ?, chapter_count = ?, updated_at = ?
-		WHERE id = ?`,
-		item.Title, item.Description, string(tagsJSON), item.AuthorName, item.Cover,
-		item.Status, item.ReviewNote, actorID, item.ReviewedBy, item.ReviewedAt,
-		item.SizeBytes, item.ChapterCount, item.UpdatedAt, item.ID,
-	); err != nil {
+	patch := HolosShareEditInput{
+		Title:       in.Title,
+		AuthorName:  in.Author,
+		Cover:       in.Cover,
+		Description: in.Description,
+		Tags:        in.Tags,
+		HasTags:     in.HasTags,
+		Content:     in.Content,
+		Chapters:    in.Chapters,
+	}
+	if err := m.applySharePatchAndSave(item, actorID, patch, "", true); err != nil {
 		return nil, err
 	}
 	m.notifyChanged("update", item.ID, item.AuthorID, item.Status, wasApproved || item.Status == StatusApproved)
@@ -1239,6 +1333,11 @@ func (m *Manager) DeleteItem(id, actorID string, isAdmin bool) error {
 // ImportToCloudKB copies a visible shared item (image, doc, or book) into the user's Cloud KB,
 // verifying the user's 64MB cloud quota and remapping shared assets into the user's artifacts directory.
 func (m *Manager) ImportToCloudKB(id, targetUserID string) (map[string]any, error) {
+	return m.ImportToCloudKBWithTarget(id, targetUserID, "", "")
+}
+
+// ImportToCloudKBWithTarget either imports as a new KB entry or updates targetBookID/targetDocID in place.
+func (m *Manager) ImportToCloudKBWithTarget(id, targetUserID, targetBookID, targetDocID string) (map[string]any, error) {
 	if targetUserID == "" {
 		return nil, ErrForbidden
 	}
@@ -1314,33 +1413,59 @@ func (m *Manager) ImportToCloudKB(id, targetUserID string) (map[string]any, erro
 			return nil, err
 		}
 		artURL := fmt.Sprintf("/artifacts/%s/%s", targetUserID, url.PathEscape(dstName))
-		book, err := findOrCreateCollectionBook()
-		if err != nil {
-			return nil, err
-		}
 		md := fmt.Sprintf("# %s\n\n![%s](%s)\n", item.Title, item.Title, artURL)
 		if item.Description != "" {
 			md += "\n" + item.Description + "\n"
 		}
 		md += fmt.Sprintf("\n> 作者：%s · 移入自共享区\n", item.AuthorName)
+		if targetDocID != "" {
+			updatedDoc, err := m.kbMgr.UpdateDocFor(targetUserID, targetDocID, "__KEEP__", "__KEEP__", "", item.Title, md, item.Tags, "共享区同步", "从共享区更新图像")
+			if err != nil {
+				return nil, err
+			}
+			_ = m.kbMgr.SetDocShareSourceFor(targetUserID, updatedDoc.ID, item.ID, item.UpdatedAt)
+			updatedDoc.SourceShareID = item.ID
+			updatedDoc.SourceShareUpdatedAt = item.UpdatedAt
+			return map[string]any{"kind": KindImage, "doc": updatedDoc, "artifact_url": artURL, "updated": true}, nil
+		}
+		book, err := findOrCreateCollectionBook()
+		if err != nil {
+			return nil, err
+		}
 		docPath := sanitizeFilename(item.Title) + "-" + uuid.NewString()[:6] + ".md"
 		doc, err := m.kbMgr.CreateDocFor(targetUserID, book.ID, "共享图像", docPath, item.Title, md, item.Tags, "共享区导入")
 		if err != nil {
 			return nil, err
 		}
+		_ = m.kbMgr.SetDocShareSourceFor(targetUserID, doc.ID, item.ID, item.UpdatedAt)
+		doc.SourceShareID = item.ID
+		doc.SourceShareUpdatedAt = item.UpdatedAt
 		return map[string]any{"kind": KindImage, "book": book, "doc": doc, "artifact_url": artURL}, nil
 
 	case KindDoc:
+		md := remapAssets(item.Content)
+		if targetDocID != "" {
+			updatedDoc, err := m.kbMgr.UpdateDocFor(targetUserID, targetDocID, "__KEEP__", "__KEEP__", "", item.Title, md, item.Tags, "共享区同步", "从共享区同步更新")
+			if err != nil {
+				return nil, err
+			}
+			_ = m.kbMgr.SetDocShareSourceFor(targetUserID, updatedDoc.ID, item.ID, item.UpdatedAt)
+			updatedDoc.SourceShareID = item.ID
+			updatedDoc.SourceShareUpdatedAt = item.UpdatedAt
+			return map[string]any{"kind": KindDoc, "doc": updatedDoc, "updated": true}, nil
+		}
 		book, err := findOrCreateCollectionBook()
 		if err != nil {
 			return nil, err
 		}
-		md := remapAssets(item.Content)
 		docPath := sanitizeFilename(item.Title) + "-" + uuid.NewString()[:6] + ".md"
 		doc, err := m.kbMgr.CreateDocFor(targetUserID, book.ID, "共享文档", docPath, item.Title, md, item.Tags, "共享区导入")
 		if err != nil {
 			return nil, err
 		}
+		_ = m.kbMgr.SetDocShareSourceFor(targetUserID, doc.ID, item.ID, item.UpdatedAt)
+		doc.SourceShareID = item.ID
+		doc.SourceShareUpdatedAt = item.UpdatedAt
 		return map[string]any{"kind": KindDoc, "book": book, "doc": doc}, nil
 
 	case KindBook:
@@ -1352,6 +1477,94 @@ func (m *Manager) ImportToCloudKB(id, targetUserID string) (map[string]any, erro
 		if item.BookMeta != nil && item.BookMeta.Author != "" {
 			bookAuthor = item.BookMeta.Author
 		}
+		if targetBookID != "" {
+			updBook, err := m.kbMgr.UpdateBookFor(targetUserID, targetBookID, item.Title, bookAuthor, cover, item.Description, item.Tags)
+			if err != nil {
+				return nil, err
+			}
+			_, existingDocs, err := m.kbMgr.ListBookDocsOrdered(targetUserID, updBook.ID)
+			if err != nil {
+				return nil, err
+			}
+			byPath := map[string]kb.Document{}
+			var orderedExisting []kb.Document
+			hasTrackedChapters := false
+			for _, ed := range existingDocs {
+				if ed.SourceShareID == item.ID {
+					hasTrackedChapters = true
+					byPath[filepath.Base(ed.Path)] = ed
+					byPath[ed.Path] = ed
+					orderedExisting = append(orderedExisting, ed)
+				}
+			}
+			// Fallback for legacy pre-1.3.2 imports explicitly targeted: match by exact path only, never blind-overwrite personal notes
+			if !hasTrackedChapters {
+				for _, ed := range existingDocs {
+					if ed.SourceShareID == "" {
+						byPath[filepath.Base(ed.Path)] = ed
+						byPath[ed.Path] = ed
+					}
+				}
+			}
+			usedExisting := map[string]bool{}
+			orderedIDs := make([]string, 0)
+			syncedDocs := 0
+			if item.BookMeta != nil {
+				for idx, ch := range item.BookMeta.Chapters {
+					md := remapAssets(ch.Content)
+					p := strings.TrimSpace(ch.Path)
+					if p == "" {
+						p = fmt.Sprintf("chapter-%02d-%s.md", idx+1, sanitizeFilename(ch.Title))
+					}
+					var matched *kb.Document
+					if d, ok := byPath[p]; ok && !usedExisting[d.ID] {
+						dCopy := d
+						matched = &dCopy
+					} else if d, ok := byPath[filepath.Base(p)]; ok && !usedExisting[d.ID] {
+						dCopy := d
+						matched = &dCopy
+					} else if idx < len(orderedExisting) && !usedExisting[orderedExisting[idx].ID] {
+						dCopy := orderedExisting[idx]
+						matched = &dCopy
+					}
+					if matched != nil {
+						usedExisting[matched.ID] = true
+						uDoc, uErr := m.kbMgr.UpdateDocFor(targetUserID, matched.ID, updBook.ID, ch.GroupName, "", ch.Title, md, ch.Tags, "共享区同步", "从共享区同步更新章节")
+						if uErr == nil {
+							_ = m.kbMgr.SetDocShareSourceFor(targetUserID, uDoc.ID, item.ID, item.UpdatedAt)
+							orderedIDs = append(orderedIDs, uDoc.ID)
+							syncedDocs++
+						}
+					} else {
+						cDoc, cErr := m.kbMgr.CreateDocFor(targetUserID, updBook.ID, ch.GroupName, p, ch.Title, md, ch.Tags, "共享区同步")
+						if cErr == nil {
+							_ = m.kbMgr.SetDocShareSourceFor(targetUserID, cDoc.ID, item.ID, item.UpdatedAt)
+							orderedIDs = append(orderedIDs, cDoc.ID)
+							syncedDocs++
+						}
+					}
+				}
+			}
+			// Remove chapters that originated from this share and are no longer in the updated book,
+			// while keeping any extra personal notes added by the user.
+			for _, ed := range existingDocs {
+				if ed.SourceShareID == item.ID && !usedExisting[ed.ID] {
+					_ = m.kbMgr.DeleteFor(targetUserID, ed.ID)
+				}
+			}
+			// Keep remaining personal docs appended cleanly after synced chapters
+			for _, ed := range existingDocs {
+				if ed.SourceShareID != item.ID && !usedExisting[ed.ID] {
+					orderedIDs = append(orderedIDs, ed.ID)
+				}
+			}
+			_ = m.kbMgr.ReorderBookDocsFor(targetUserID, updBook.ID, orderedIDs, "manual")
+			_ = m.kbMgr.SetBookShareSourceFor(targetUserID, updBook.ID, item.ID, item.UpdatedAt)
+			updBook.SourceShareID = item.ID
+			updBook.SourceShareUpdatedAt = item.UpdatedAt
+			return map[string]any{"kind": KindBook, "book": updBook, "chapters_imported": syncedDocs, "updated": true}, nil
+		}
+
 		newBook, err := m.kbMgr.CreateBookFor(targetUserID, item.Title, bookAuthor, cover, item.Description, item.Tags)
 		if err != nil {
 			return nil, err
@@ -1364,16 +1577,42 @@ func (m *Manager) ImportToCloudKB(id, targetUserID string) (map[string]any, erro
 				if strings.TrimSpace(p) == "" {
 					p = fmt.Sprintf("chapter-%02d-%s.md", idx+1, sanitizeFilename(ch.Title))
 				}
-				if _, err := m.kbMgr.CreateDocFor(targetUserID, newBook.ID, ch.GroupName, p, ch.Title, md, ch.Tags, "共享区导入"); err == nil {
+				if createdDoc, err := m.kbMgr.CreateDocFor(targetUserID, newBook.ID, ch.GroupName, p, ch.Title, md, ch.Tags, "共享区导入"); err == nil {
+					_ = m.kbMgr.SetDocShareSourceFor(targetUserID, createdDoc.ID, item.ID, item.UpdatedAt)
 					createdDocs++
 				}
 			}
 		}
+		_ = m.kbMgr.SetBookShareSourceFor(targetUserID, newBook.ID, item.ID, item.UpdatedAt)
+		newBook.SourceShareID = item.ID
+		newBook.SourceShareUpdatedAt = item.UpdatedAt
 		return map[string]any{"kind": KindBook, "book": newBook, "chapters_imported": createdDocs}, nil
 
 	default:
 		return nil, ErrInvalid
 	}
+}
+
+func (m *Manager) SyncBookFromShare(ownerID, bookID string) (map[string]any, error) {
+	b, err := m.kbMgr.GetBookFor(ownerID, bookID)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	if strings.TrimSpace(b.SourceShareID) == "" {
+		return nil, fmt.Errorf("%w: 该书籍未关联共享区来源", ErrInvalid)
+	}
+	return m.ImportToCloudKBWithTarget(b.SourceShareID, ownerID, b.ID, "")
+}
+
+func (m *Manager) SyncDocFromShare(ownerID, docID string) (map[string]any, error) {
+	d, err := m.kbMgr.GetFor(ownerID, docID)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	if strings.TrimSpace(d.SourceShareID) == "" {
+		return nil, fmt.Errorf("%w: 该文档未关联共享区来源", ErrInvalid)
+	}
+	return m.ImportToCloudKBWithTarget(d.SourceShareID, ownerID, "", d.ID)
 }
 
 func (m *Manager) ApplyHolosAction(panelID, actionID, itemID, inputValue, actorID, actorName string) (string, error) {

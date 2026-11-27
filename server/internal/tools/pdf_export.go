@@ -38,6 +38,7 @@ type BookExportDoc struct {
 type BookExportInput struct {
 	Title       string          `json:"title"`
 	Author      string          `json:"author"`
+	Cover       string          `json:"cover"`
 	Description string          `json:"description"`
 	Docs        []BookExportDoc `json:"docs"`
 }
@@ -428,6 +429,19 @@ func (e *PDFExporter) ExportBook(ctx context.Context, book BookExportInput) (str
   .cover-main {
     margin: auto 0;
   }
+  .cover-artwork {
+    margin-bottom: 18pt;
+    max-width: 110mm;
+  }
+  .cover-artwork img {
+    display: block;
+    max-width: 100%;
+    max-height: 92mm;
+    border-radius: 6pt;
+    border: 1pt solid #dbe3ee;
+    box-shadow: 0 8pt 20pt rgba(15, 23, 42, 0.14);
+    object-fit: cover;
+  }
   .cover-rule {
     width: 64pt;
     height: 3pt;
@@ -535,6 +549,10 @@ func (e *PDFExporter) ExportBook(ctx context.Context, book BookExportInput) (str
 		if strings.TrimSpace(book.Description) != "" {
 			descHTML = fmt.Sprintf(`<p class="cover-desc">%s</p>`, html.EscapeString(book.Description))
 		}
+		artHTML := ""
+		if cov := strings.TrimSpace(book.Cover); isSafePDFImageCover(cov) {
+			artHTML = fmt.Sprintf(`<div class="cover-artwork"><img src="%s" alt="封面" /></div>`, html.EscapeString(cov))
+		}
 		return fmt.Sprintf(`<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -549,6 +567,7 @@ func (e *PDFExporter) ExportBook(ctx context.Context, book BookExportInput) (str
   <div class="book-cover">
     <div class="cover-top-tag">LOGOS · 知明Logos 知识库汇编</div>
     <div class="cover-main">
+      %s
       <div class="cover-rule"></div>
       <h1 class="cover-title">%s</h1>
       %s
@@ -576,7 +595,7 @@ func (e *PDFExporter) ExportBook(ctx context.Context, book BookExportInput) (str
 </body>
 </html>`,
 			html.EscapeString(title), bookCSS,
-			html.EscapeString(title), descHTML, html.EscapeString(author),
+			artHTML, html.EscapeString(title), descHTML, html.EscapeString(author),
 			tocRows.String(), chaptersHTML.String(), pdfMarkdownHelperJS, string(chDataJSON),
 		)
 	}
@@ -621,6 +640,21 @@ func (e *PDFExporter) ExportBook(ctx context.Context, book BookExportInput) (str
 		return outPath, "/artifacts/" + ownerID + "/" + outName, nil
 	}
 	return outPath, "/artifacts/" + outName, nil
+}
+
+func isSafePDFImageCover(raw string) bool {
+	if raw == "" || len(raw) > (2<<20) {
+		return false
+	}
+	low := strings.ToLower(raw)
+	if strings.HasPrefix(low, "http://") || strings.HasPrefix(low, "https://") {
+		return true
+	}
+	return strings.HasPrefix(low, "data:image/png;base64,") ||
+		strings.HasPrefix(low, "data:image/jpeg;base64,") ||
+		strings.HasPrefix(low, "data:image/jpg;base64,") ||
+		strings.HasPrefix(low, "data:image/webp;base64,") ||
+		strings.HasPrefix(low, "data:image/gif;base64,")
 }
 
 func sanitizeExportFilename(name, fallback string) string {
