@@ -18,7 +18,6 @@ import {
 } from 'lucide-react';
 import { getDiagramPalette } from '../utils/engineeringSvg';
 import {
-  GEO_BASEMAP_PRESETS,
   GEO_LINE_OPTIONS,
   GEO_LITHO_OPTIONS,
   GEO_MARKER_OPTIONS,
@@ -160,27 +159,6 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
     itemsRaw: '',
   });
 
-  const insertBasemap = (presetId: string) => {
-    const preset = GEO_BASEMAP_PRESETS.find((p) => p.value === presetId) || GEO_BASEMAP_PRESETS[0];
-    const it: GeoItem = {
-      ...makeItemBase('map_base'),
-      kind: preset.value,
-      x: 45,
-      y: 30,
-      w: Math.max(260, doc.canvasW - 90),
-      h: Math.max(180, doc.canvasH - 65),
-      label: preset.label,
-      lon0: preset.lon0,
-      spanLon: preset.spanLon,
-      lat0: preset.lat0,
-      spanLat: preset.spanLat,
-    };
-    const nextItems = [it, ...doc.items];
-    commitDoc({ ...doc, items: nextItems });
-    setSelectedId(it.id);
-    setTool('select');
-  };
-
   const handleUploadMapImage = async (file: File) => {
     const dataUri = await fileToCompressedDataUrl(file);
     const it: GeoItem = {
@@ -195,6 +173,23 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
     commitDoc({ ...doc, items: [it, ...doc.items] });
     setSelectedId(it.id);
     setTool('select');
+  };
+
+  const clearAllCanvas = () => {
+    setDraftPts([]);
+    setDraftRect(null);
+    setSelectedId('');
+    dragRef.current = null;
+    onChangeCode(`canvas ${doc.canvasW || 680} ${doc.canvasH || 420}`);
+    onClearAll?.();
+  };
+
+  const removeImportedBasemaps = () => {
+    const nextItems = doc.items.filter((x) => x.cmd !== 'map_image' && x.cmd !== 'map_base');
+    if (selected && (selected.cmd === 'map_image' || selected.cmd === 'map_base')) {
+      setSelectedId('');
+    }
+    commitDoc({ ...doc, items: nextItems });
   };
 
   const insertLegendAuto = () => {
@@ -454,31 +449,22 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
           <button
             type="button"
             className="btn btn-sm btn-danger"
-            onClick={() => {
-              onChangeCode(`title: ${doc.title || '地质绘图'}\ncanvas ${doc.canvasW} ${doc.canvasH}`);
-              setSelectedId('');
-              onClearAll?.();
-            }}
-            title="清空画布"
+            onClick={clearAllCanvas}
+            title="清空全部地质绘图与底图"
           >
-            <RotateCcw size={13} />
+            <Trash2 size={13} /> 清空
           </button>
         </div>
       </div>
 
       <div className="sde-workbench">
-        {/* Left Palette: Insert Maps, Geological Lines, Lithology, Symbols */}
+        {/* Left Palette: User Map Import, Geological Lines, Lithology, Symbols */}
         <div className="sde-toolbox">
           <div className="sde-field" style={{ gap: 5 }}>
             <span style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>
-              <MapIcon size={12} /> 插入地图底图
+              <MapIcon size={12} /> 自行导入地图底图
             </span>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-              {GEO_BASEMAP_PRESETS.map((m) => (
-                <button key={m.value} type="button" className="btn btn-sm" style={{ justifyContent: 'flex-start', fontSize: 11.5 }} onClick={() => insertBasemap(m.value)}>
-                  + {m.label}
-                </button>
-              ))}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <label className="btn btn-sm btn-primary" style={{ justifyContent: 'center', cursor: 'pointer', fontSize: 11.5 }}>
                 <ImagePlus size={12} /> 导入图片/卫星底图
                 <input
@@ -492,6 +478,16 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
                   }}
                 />
               </label>
+              {doc.items.some((x) => x.cmd === 'map_image' || x.cmd === 'map_base') && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ justifyContent: 'center', fontSize: 11 }}
+                  onClick={removeImportedBasemaps}
+                >
+                  移除已导入底图
+                </button>
+              )}
             </div>
           </div>
 
@@ -763,14 +759,6 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
 
               {selected.cmd === 'map_base' && (
                 <>
-                  <div className="sde-field">
-                    <span>底图模板</span>
-                    <select className="select" value={selected.kind} onChange={(e) => updateItem(selected.id, { kind: e.target.value })}>
-                      {GEO_BASEMAP_PRESETS.map((p) => (
-                        <option key={p.value} value={p.value}>{p.label}</option>
-                      ))}
-                    </select>
-                  </div>
                   <label className="sde-flag-chk">
                     <input type="checkbox" checked={selected.graticule} onChange={(e) => updateItem(selected.id, { graticule: e.target.checked })} />
                     显示经纬网与分度图框

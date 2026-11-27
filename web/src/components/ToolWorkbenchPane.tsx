@@ -23,6 +23,7 @@ import {
   Search,
   Share2,
   Sparkles,
+  Trash2,
   X,
 } from 'lucide-react';
 import { api, handlePDFExportDelivery } from '../api';
@@ -375,24 +376,9 @@ y -> pid: 负反馈`,
     ),
   },
   {
-    label: '地质构造与板块略图 (Geology)',
+    label: '地层剖面柱与断裂构造 (Geology)',
     engine: 'geology',
-    code: `title: 区域地质构造与板块活动示意
-canvas 680 420
-map_base china_tectonic (55,30) 410 290 : 中国主要板块与构造带 | lon0=70,span_lon=65,lat0=15,span_lat=40
-geoline thrust (115,215), (165,240), (225,248) : 喜马拉雅逆冲带 | stroke=#b91c1c,sw=2.2
-geoline strike_slip (320,235), (345,165), (375,105) : 郯庐断裂带 | stroke=#ea580c,sense=left
-map_marker earthquake (185,220) : 震中 M7.2 | color=#dc2626
-map_marker volcano (392,118) : 长白山 | color=#dc2626
-map_marker strike_dip (245,180) : J_2 | strike=42,dip=35
-compass (430,72) 20 : N
-scalebar (65,355) 110 : 500 km
-legend (490,45) 165 160 : 地质图例 | items=逆冲断层:thrust:#b91c1c;走滑断裂:strike_slip:#ea580c;火山口:volcano:#dc2626;地震台站:earthquake:#dc2626;岩层产状:strike_dip:#111827`,
-  },
-  {
-    label: '地层剖面柱与不整合 (Geology)',
-    engine: 'geology',
-    code: `title: 沉积盆地地层柱状剖面图
+    code: `title: 地层岩性与断层柱状示意
 canvas 640 400
 strata_rect (120,40) 200 62 : Q 第四系黄土冲积 | litho=loess,color=#fef08a
 geoline unconformity (105,102), (335,102) : 不整合面 | stroke=#b45309
@@ -1638,6 +1624,25 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                     </button>
                   </>
                 )}
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  onClick={() => {
+                    setDiagErr('');
+                    setDiagCtrlNote('');
+                    setDiagTitle('');
+                    setDiagImgFile(null);
+                    setDiagImgSummary('');
+                    if (diagEngine === 'geology' || diagEngine === 'draw') {
+                      setDiagCode('canvas 680 420');
+                    } else {
+                      setDiagCode('');
+                    }
+                  }}
+                  title="清空当前绘图源码与画布内容"
+                >
+                  <Trash2 size={13} /> 清空画布
+                </button>
                 <button
                   type="button"
                   className="btn btn-sm"

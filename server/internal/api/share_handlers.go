@@ -1,12 +1,14 @@
 package api
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -261,38 +263,339 @@ func (s *Server) handleImportShare(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "imported": res})
 }
 
+func (s *Server) verifyShareAPIRequest(r *http.Request) bool {
+	if s.verifyHolosCallback(r) {
+		return true
+	}
+	candidates := []string{
+		strings.TrimSpace(r.Header.Get("X-Share-API-Token")),
+		strings.TrimSpace(r.Header.Get("X-API-Key")),
+	}
+	if h := r.Header.Get("Authorization"); strings.HasPrefix(strings.ToLower(h), "bearer ") {
+		candidates = append(candidates, strings.TrimSpace(h[7:]))
+	}
+	for _, tok := range candidates {
+		if tok != "" && s.shareMgr.VerifyShareAPIToken(tok) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) verifyHolosCallback(r *http.Request) bool {
+	if s.holosCtrl == nil {
+		return false
+	}
+	tok := strings.TrimSpace(r.Header.Get("X-Holos-Callback-Token"))
+	return tok != "" && s.holosCtrl.VerifyCallbackToken(tok)
+}
+
+func (s *Server) handleAPIUploadShare(w http.ResponseWriter, r *http.Request) {
+	if !s.verifyShareAPIRequest(r) {
+		writeErr(w, http.StatusUnauthorized, "missing or invalid Share API token")
+		return
+	}
+
+	opts := share.CreateOptions{
+		AutoApprove:  true,
+		ReviewerID:   "api_upload",
+		ReviewerName: "API 直传免审",
+	}
+
+	ct := strings.ToLower(r.Header.Get("Content-Type"))
+	var (
+		item *share.ShareItem
+		err  error
+	)
+
+	if strings.HasPrefix(ct, "multipart/form-data") {
+		r.Body = http.MaxBytesReader(w, r.Body, share.MaxShareBytes+(2<<20))
+		if err := r.ParseMultipartForm(8 << 20); err != nil {
+			writeErr(w, http.StatusRequestEntityTooLarge, "上传内容超过 32MB 大小限制或表单格式无效")
+			return
+		}
+		authorID := strings.TrimSpace(r.FormValue("author_id"))
+		if authorID == "" {
+			authorID = "api_publisher"
+		}
+		authorName := strings.TrimSpace(r.FormValue("author_name"))
+		if authorName == "" {
+			authorName = "API 发布者"
+		}
+		title := strings.TrimSpace(r.FormValue("title"))
+		desc := strings.TrimSpace(r.FormValue("description"))
+		tags := splitTagsField(r.FormValue("tags"))
+		kind := strings.ToLower(strings.TrimSpace(r.FormValue("kind")))
+
+		if kind == share.KindBook || (kind == "" && strings.TrimSpace(r.FormValue("chapters")) != "") {
+			var chapters []share.ShareChapter
+			if chRaw := strings.TrimSpace(r.FormValue("chapters")); chRaw != "" {
+				if jErr := json.Unmarshal([]byte(chRaw), &chapters); jErr != nil {
+					writeErr(w, http.StatusBadRequest, "chapters 必须为合法 JSON 数组")
+					return
+				}
+			}
+			item, err = s.shareMgr.CreateBookWithOptions(authorID, authorName, share.CreateBookInput{
+				Title:       title,
+				Author:      strings.TrimSpace(r.FormValue("author")),
+				Cover:       strings.TrimSpace(r.FormValue("cover")),
+				Description: desc,
+				Tags:        tags,
+				Chapters:    chapters,
+			}, opts)
+		} else if file, hdr, fErr := r.FormFile("file"); fErr == nil {
+			defer file.Close()
+			raw, rErr := io.ReadAll(io.LimitReader(file, share.MaxShareBytes+1))
+			if rErr != nil {
+				writeErr(w, http.StatusBadRequest, "读取上传文件失败")
+				return
+			}
+			if int64(len(raw)) > share.MaxShareBytes {
+				writeErr(w, http.StatusRequestEntityTooLarge, "上传内容超过 32MB 大小限制")
+				return
+			}
+			ext := strings.ToLower(filepath.Ext(strings.TrimSpace(hdr.Filename)))
+			if kind == "" {
+				switch ext {
+				case ".md", ".markdown", ".txt", ".tex", ".rst":
+					kind = share.KindDoc
+				default:
+					kind = share.KindImage
+				}
+			}
+			if kind == share.KindDoc {
+				if title == "" {
+					title = strings.TrimSuffix(filepath.Base(hdr.Filename), ext)
+				}
+				item, err = s.shareMgr.CreateDocWithOptions(authorID, authorName, share.CreateDocInput{
+					Title:       title,
+					Description: desc,
+					Tags:        tags,
+					Content:     string(raw),
+				}, opts)
+			} else {
+				item, err = s.shareMgr.CreateImageWithOptions(authorID, authorName, title, desc, tags, hdr.Filename, hdr.Header.Get("Content-Type"), raw, opts)
+			}
+		} else {
+			content := r.FormValue("content")
+			if strings.TrimSpace(content) == "" {
+				writeErr(w, http.StatusBadRequest, "multipart 请求请提供 file 文件、content 文本或 chapters")
+				return
+			}
+			item, err = s.shareMgr.CreateDocWithOptions(authorID, authorName, share.CreateDocInput{
+				Title:       title,
+				Description: desc,
+				Tags:        tags,
+				Content:     content,
+			}, opts)
+		}
+	} else {
+		r.Body = http.MaxBytesReader(w, r.Body, share.MaxShareBytes+(2<<20))
+		var payload struct {
+			Kind          string               `json:"kind"`
+			Title         string               `json:"title"`
+			AuthorID      string               `json:"author_id"`
+			AuthorName    string               `json:"author_name"`
+			Author        string               `json:"author"`
+			Cover         string               `json:"cover"`
+			Description   string               `json:"description"`
+			Tags          []string             `json:"tags"`
+			Content       string               `json:"content"`
+			ContentBase64 string               `json:"content_base64"`
+			Chapters      []share.ShareChapter `json:"chapters"`
+			Filename      string               `json:"filename"`
+			MimeType      string               `json:"mime_type"`
+			ImageBase64   string               `json:"image_base64"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			if strings.Contains(strings.ToLower(err.Error()), "too large") {
+				writeErr(w, http.StatusRequestEntityTooLarge, "上传内容超过 32MB 大小限制")
+				return
+			}
+			writeErr(w, http.StatusBadRequest, "无效的 JSON 请求体")
+			return
+		}
+		authorID := strings.TrimSpace(payload.AuthorID)
+		if authorID == "" {
+			authorID = "api_publisher"
+		}
+		authorName := strings.TrimSpace(payload.AuthorName)
+		if authorName == "" {
+			authorName = strings.TrimSpace(payload.Author)
+		}
+		if authorName == "" {
+			authorName = "API 发布者"
+		}
+		kind := strings.ToLower(strings.TrimSpace(payload.Kind))
+		if kind == "" {
+			switch {
+			case len(payload.Chapters) > 0:
+				kind = share.KindBook
+			case strings.TrimSpace(payload.ImageBase64) != "":
+				kind = share.KindImage
+			default:
+				kind = share.KindDoc
+			}
+		}
+
+		switch kind {
+		case share.KindDoc:
+			md := payload.Content
+			if md == "" && strings.TrimSpace(payload.ContentBase64) != "" {
+				rawB64 := strings.TrimSpace(payload.ContentBase64)
+				if decoded, decErr := base64.StdEncoding.DecodeString(rawB64); decErr == nil {
+					md = string(decoded)
+				} else if decoded, decErr := base64.RawStdEncoding.DecodeString(rawB64); decErr == nil {
+					md = string(decoded)
+				} else {
+					writeErr(w, http.StatusBadRequest, "content_base64 解码失败")
+					return
+				}
+			}
+			item, err = s.shareMgr.CreateDocWithOptions(authorID, authorName, share.CreateDocInput{
+				Title:       payload.Title,
+				Description: payload.Description,
+				Tags:        payload.Tags,
+				Content:     md,
+			}, opts)
+		case share.KindBook:
+			item, err = s.shareMgr.CreateBookWithOptions(authorID, authorName, share.CreateBookInput{
+				Title:       payload.Title,
+				Author:      payload.Author,
+				Cover:       payload.Cover,
+				Description: payload.Description,
+				Tags:        payload.Tags,
+				Chapters:    payload.Chapters,
+			}, opts)
+		case share.KindImage:
+			rawStr := strings.TrimSpace(payload.ImageBase64)
+			mimeType := strings.TrimSpace(payload.MimeType)
+			if idx := strings.Index(rawStr, ";base64,"); idx > 0 && strings.HasPrefix(strings.ToLower(rawStr), "data:") {
+				if mimeType == "" {
+					mimeType = strings.TrimPrefix(rawStr[:idx], "data:")
+				}
+				rawStr = rawStr[idx+8:]
+			}
+			imgBytes, decErr := base64.StdEncoding.DecodeString(rawStr)
+			if decErr != nil {
+				imgBytes, decErr = base64.RawStdEncoding.DecodeString(rawStr)
+			}
+			if decErr != nil || len(imgBytes) == 0 {
+				writeErr(w, http.StatusBadRequest, "请提供有效的 image_base64 图像数据")
+				return
+			}
+			fname := strings.TrimSpace(payload.Filename)
+			if fname == "" {
+				fname = "api_upload.png"
+			}
+			item, err = s.shareMgr.CreateImageWithOptions(authorID, authorName, payload.Title, payload.Description, payload.Tags, fname, mimeType, imgBytes, opts)
+		default:
+			writeErr(w, http.StatusBadRequest, "kind 必须为 doc、book 或 image")
+			return
+		}
+	}
+
+	if err != nil {
+		writeShareErr(w, err)
+		return
+	}
+	pubBase := strings.TrimRight(strings.TrimSpace(s.cfg.Snapshot().PublicURL), "/")
+	if pubBase == "" {
+		pubBase = "https://logos.lmliheng.work"
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"ok":           true,
+		"auto_approved": true,
+		"item":         item,
+		"share_url":    fmt.Sprintf("%s/?share=%s", pubBase, item.ID),
+		"download_url": fmt.Sprintf("%s/api/share/items/%s/download", pubBase, item.ID),
+	})
+}
+
 func (s *Server) handleHolosAction(w http.ResponseWriter, r *http.Request) {
 	if s.holosCtrl == nil {
 		writeErr(w, http.StatusServiceUnavailable, "Holos monitor controller unavailable")
 		return
 	}
-	tok := strings.TrimSpace(r.Header.Get("X-Holos-Callback-Token"))
-	if !s.holosCtrl.VerifyCallbackToken(tok) {
+	if !s.verifyHolosCallback(r) {
 		writeErr(w, http.StatusUnauthorized, "invalid Holos callback token")
 		return
 	}
 
+	r.Body = http.MaxBytesReader(w, r.Body, share.MaxShareBytes+(2<<20))
 	var req struct {
-		PanelID    string `json:"panel_id"`
-		ActionID   string `json:"action_id"`
-		ItemID     string `json:"item_id"`
-		InputValue string `json:"input_value"`
+		PanelID    string         `json:"panel_id"`
+		ActionID   string         `json:"action_id"`
+		ItemID     string         `json:"item_id"`
+		InputValue string         `json:"input_value"`
+		Extra      map[string]any `json:"extra"`
+		Data       map[string]any `json:"data"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid callback payload")
 		return
 	}
+	extra := req.Extra
+	if len(extra) == 0 && len(req.Data) > 0 {
+		extra = req.Data
+	}
 	actorID := strings.TrimSpace(r.Header.Get("X-Holos-Actor-Id"))
 	actorName := strings.TrimSpace(r.Header.Get("X-Holos-Actor-Name"))
-	msg, err := s.shareMgr.ApplyHolosAction(req.PanelID, req.ActionID, req.ItemID, req.InputValue, actorID, actorName)
+	resp, err := s.shareMgr.ApplyHolosActionWithExtra(req.PanelID, req.ActionID, req.ItemID, req.InputValue, extra, actorID, actorName)
 	if err != nil {
 		writeShareErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":      true,
-		"message": msg,
-	})
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) handleHolosListShares(w http.ResponseWriter, r *http.Request) {
+	if !s.verifyHolosCallback(r) {
+		writeErr(w, http.StatusUnauthorized, "invalid Holos callback token")
+		return
+	}
+	q := r.URL.Query()
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	items, err := s.shareMgr.ListAllItemsForHolos(strings.TrimSpace(q.Get("kind")), strings.TrimSpace(q.Get("status")), strings.TrimSpace(q.Get("q")), limit)
+	if err != nil {
+		writeShareErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "items": items})
+}
+
+func (s *Server) handleHolosGetShare(w http.ResponseWriter, r *http.Request) {
+	if !s.verifyHolosCallback(r) {
+		writeErr(w, http.StatusUnauthorized, "invalid Holos callback token")
+		return
+	}
+	item, err := s.shareMgr.GetHolosItemDetail(r.PathValue("id"))
+	if err != nil {
+		writeShareErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "item": item})
+}
+
+func (s *Server) handleHolosUpdateShare(w http.ResponseWriter, r *http.Request) {
+	if !s.verifyHolosCallback(r) {
+		writeErr(w, http.StatusUnauthorized, "invalid Holos callback token")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, share.MaxShareBytes+(2<<20))
+	var raw map[string]any
+	if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid edit payload")
+		return
+	}
+	actorID := strings.TrimSpace(r.Header.Get("X-Holos-Actor-Id"))
+	actorName := strings.TrimSpace(r.Header.Get("X-Holos-Actor-Name"))
+	resp, err := s.shareMgr.ApplyHolosActionWithExtra("share_published", "edit_share", r.PathValue("id"), "", raw, actorID, actorName)
+	if err != nil {
+		writeShareErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func splitTagsField(raw string) []string {

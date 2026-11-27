@@ -51,6 +51,7 @@ type Config struct {
 	HolosMonitorPort  int    `json:"holos_monitor_port,omitempty"`
 	HolosCallbackURL  string `json:"holos_callback_url,omitempty"`
 	HolosCallbackTok  string `json:"-"`
+	ShareAPIToken     string `json:"-"`
 
 	// LLM configuration (OpenAI-compatible: DeepSeek, OpenAI, Gemini Compat, Ollama, Qwen, etc.)
 	LLMProvider string  `json:"llm_provider"`
@@ -100,6 +101,7 @@ func Load(baseDir string) (*Config, error) {
 		HolosMonitorPort:    envInt("HOLOS_MONITOR_PORT", 0),
 		HolosCallbackURL:    strings.TrimRight(envOr("HOLOS_CALLBACK_URL", ""), "/"),
 		HolosCallbackTok:    strings.TrimSpace(envOr("HOLOS_CALLBACK_TOKEN", "")),
+		ShareAPIToken:       strings.TrimSpace(envOr("LOGOS_SHARE_API_TOKEN", "")),
 		LLMProvider:         envOr("LOGOS_LLM_PROVIDER", "deepseek"),
 		LLMBaseURL:          envOr("LOGOS_OPENAI_BASE_URL", "https://api.deepseek.com/v1"),
 		LLMAPIKey:           envOr("LOGOS_OPENAI_API_KEY", ""),
@@ -160,6 +162,9 @@ func Load(baseDir string) (*Config, error) {
 	}
 	if v := os.Getenv("HOLOS_CALLBACK_TOKEN"); v != "" {
 		cfg.HolosCallbackTok = strings.TrimSpace(v)
+	}
+	if v := os.Getenv("LOGOS_SHARE_API_TOKEN"); v != "" {
+		cfg.ShareAPIToken = strings.TrimSpace(v)
 	}
 	if cfg.SharesDir == "" {
 		cfg.SharesDir = filepath.Join(cfg.DataDir, "shares")
@@ -405,6 +410,7 @@ func (c *Config) Snapshot() Config {
 		HolosMonitorPort:    c.HolosMonitorPort,
 		HolosCallbackURL:    c.HolosCallbackURL,
 		HolosCallbackTok:    c.HolosCallbackTok,
+		ShareAPIToken:       c.ShareAPIToken,
 	}
 }
 

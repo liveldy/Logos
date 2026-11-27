@@ -103,13 +103,7 @@ export const GEO_MARKER_OPTIONS = [
   { value: 'city', label: '测点/城市 ◎' },
 ];
 
-export const GEO_BASEMAP_PRESETS = [
-  { value: 'china_tectonic', label: '中国构造与断裂带略图', lon0: 70, spanLon: 65, lat0: 15, spanLat: 40 },
-  { value: 'world_plates', label: '世界板块边界图', lon0: -180, spanLon: 360, lat0: -75, spanLat: 150 },
-  { value: 'topo_contour', label: '山地等高线地形底图', lon0: 102, spanLon: 4, lat0: 30, spanLat: 3 },
-  { value: 'basin_grid', label: '沉积盆地构造底图', lon0: 105, spanLon: 12, lat0: 28, spanLat: 8 },
-  { value: 'blank_map', label: '标准经纬网地质底图框', lon0: 110, spanLon: 10, lat0: 30, spanLat: 8 },
-];
+export const GEO_BASEMAP_PRESETS: Array<{ value: string; label: string; lon0: number; spanLon: number; lat0: number; spanLat: number }> = [];
 
 const escSvg = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -437,7 +431,7 @@ const starPts = (r: number) => {
 
 function renderBasemapSVG(it: GeoItem, pal: DiagramThemePalette, clipId: string): string {
   const { x, y, w, h } = it;
-  const bg = it.color || (it.kind === 'world_plates' ? '#dbeafe' : pal.boxBg);
+  const bg = it.color || pal.boxBg;
   const sc = it.stroke || pal.ink;
   const inner: string[] = [];
   if (it.graticule) {
@@ -449,56 +443,6 @@ function renderBasemapSVG(it: GeoItem, pal: DiagramThemePalette, clipId: string)
       const gy = y + (h * r) / 3;
       inner.push(`<line x1="${x}" y1="${gy.toFixed(1)}" x2="${x + w}" y2="${gy.toFixed(1)}" stroke="${escSvg(sc)}" stroke-opacity="0.22" stroke-width="0.8" stroke-dasharray="3,3"/>`);
     }
-  }
-  const k = it.kind.toLowerCase();
-  if (k === 'china_tectonic') {
-    const cn: [number, number][] = [[0.10, 0.36], [0.14, 0.28], [0.22, 0.25], [0.28, 0.14], [0.36, 0.16], [0.42, 0.24], [0.54, 0.25], [0.64, 0.16], [0.72, 0.08], [0.82, 0.08], [0.88, 0.15], [0.90, 0.24], [0.81, 0.29], [0.77, 0.37], [0.73, 0.42], [0.79, 0.48], [0.83, 0.59], [0.80, 0.72], [0.72, 0.82], [0.61, 0.87], [0.53, 0.85], [0.46, 0.90], [0.38, 0.86], [0.34, 0.76], [0.23, 0.71], [0.14, 0.62], [0.09, 0.48]];
-    const tw: [number, number][] = [[0.84, 0.73], [0.87, 0.70], [0.86, 0.80], [0.83, 0.79]];
-    const hn: [number, number][] = [[0.58, 0.90], [0.62, 0.90], [0.61, 0.95], [0.57, 0.94]];
-    inner.push(`<path d="${polyD(cn, x, y, w, h)}" fill="#fef3c7" fill-opacity="0.65" stroke="${escSvg(sc)}" stroke-width="1.3"/>`);
-    inner.push(`<path d="${polyD(tw, x, y, w, h)}" fill="#fef3c7" fill-opacity="0.7" stroke="${escSvg(sc)}" stroke-width="1"/>`);
-    inner.push(`<path d="${polyD(hn, x, y, w, h)}" fill="#fef3c7" fill-opacity="0.7" stroke="${escSvg(sc)}" stroke-width="1"/>`);
-    inner.push(`<path d="${polyD([[0.30, 0.56], [0.40, 0.52], [0.48, 0.45], [0.56, 0.44], [0.62, 0.50], [0.74, 0.43]], x, y, w, h, false)}" fill="none" stroke="#0ea5e9" stroke-width="1.1" stroke-opacity="0.7"/>`);
-    inner.push(`<path d="${polyD([[0.24, 0.60], [0.37, 0.68], [0.48, 0.72], [0.60, 0.69], [0.71, 0.64], [0.81, 0.60]], x, y, w, h, false)}" fill="none" stroke="#0ea5e9" stroke-width="1.2" stroke-opacity="0.75"/>`);
-    inner.push(`<path d="${polyD([[0.12, 0.61], [0.22, 0.69], [0.33, 0.73], [0.41, 0.71]], x, y, w, h, false)}" fill="none" stroke="#dc2626" stroke-width="1.4" stroke-dasharray="6,3"/>`);
-    inner.push(`<path d="${polyD([[0.16, 0.48], [0.30, 0.46], [0.42, 0.44]], x, y, w, h, false)}" fill="none" stroke="#dc2626" stroke-width="1.2"/>`);
-    inner.push(`<path d="${polyD([[0.68, 0.68], [0.72, 0.49], [0.76, 0.33], [0.80, 0.21]], x, y, w, h, false)}" fill="none" stroke="#dc2626" stroke-width="1.3"/>`);
-    inner.push(`<text x="${(x + w * 0.21).toFixed(1)}" y="${(y + h * 0.41).toFixed(1)}" font-size="10" fill="${escSvg(sc)}" opacity="0.75">塔里木</text>`);
-    inner.push(`<text x="${(x + w * 0.21).toFixed(1)}" y="${(y + h * 0.60).toFixed(1)}" font-size="10" fill="${escSvg(sc)}" opacity="0.75">青藏块体</text>`);
-    inner.push(`<text x="${(x + w * 0.58).toFixed(1)}" y="${(y + h * 0.39).toFixed(1)}" font-size="10" fill="${escSvg(sc)}" opacity="0.75">华北块体</text>`);
-    inner.push(`<text x="${(x + w * 0.56).toFixed(1)}" y="${(y + h * 0.74).toFixed(1)}" font-size="10" fill="${escSvg(sc)}" opacity="0.75">扬子块体</text>`);
-  } else if (k === 'world_plates') {
-    const polys: [number, number][][] = [
-      [[0.10, 0.20], [0.26, 0.16], [0.32, 0.30], [0.24, 0.44], [0.18, 0.42], [0.14, 0.32]],
-      [[0.25, 0.50], [0.34, 0.55], [0.36, 0.72], [0.29, 0.87], [0.24, 0.72]],
-      [[0.44, 0.17], [0.66, 0.15], [0.86, 0.21], [0.84, 0.42], [0.68, 0.48], [0.52, 0.40], [0.44, 0.33]],
-      [[0.45, 0.42], [0.58, 0.44], [0.62, 0.62], [0.54, 0.78], [0.48, 0.62], [0.43, 0.52]],
-      [[0.77, 0.62], [0.88, 0.61], [0.90, 0.76], [0.79, 0.77]],
-    ];
-    polys.forEach((p) => inner.push(`<path d="${polyD(p, x, y, w, h)}" fill="#fde68a" fill-opacity="0.72" stroke="${escSvg(sc)}" stroke-width="0.95"/>`));
-    inner.push(`<path d="${polyD([[0.38, 0.10], [0.35, 0.35], [0.40, 0.55], [0.38, 0.85]], x, y, w, h, false)}" fill="none" stroke="#ea580c" stroke-width="1.6"/>`);
-    inner.push(`<path d="${polyD([[0.10, 0.26], [0.06, 0.55], [0.16, 0.82]], x, y, w, h, false)}" fill="none" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="5,3"/>`);
-    inner.push(`<path d="${polyD([[0.92, 0.35], [0.82, 0.56], [0.92, 0.78]], x, y, w, h, false)}" fill="none" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="5,3"/>`);
-    inner.push(`<path d="${polyD([[0.42, 0.39], [0.58, 0.43], [0.72, 0.47], [0.80, 0.54]], x, y, w, h, false)}" fill="none" stroke="#b91c1c" stroke-width="1.5"/>`);
-  } else if (k === 'topo_contour') {
-    const cx = x + w * 0.52, cy = y + h * 0.48;
-    [
-      [0.38, 0.34, 800],
-      [0.29, 0.25, 1000],
-      [0.20, 0.17, 1200],
-      [0.11, 0.09, 1400],
-    ].forEach(([rxR, ryR, elev], idx) => {
-      const rx = w * rxR, ry = h * ryR;
-      const d = `M ${(cx - rx).toFixed(1)} ${cy.toFixed(1)} C ${(cx - rx * 0.4).toFixed(1)} ${(cy - ry * 1.1).toFixed(1)}, ${(cx + rx * 0.8).toFixed(1)} ${(cy - ry * 0.95).toFixed(1)}, ${(cx + rx).toFixed(1)} ${(cy + ry * 0.1).toFixed(1)} C ${(cx + rx * 0.6).toFixed(1)} ${(cy + ry * 1.05).toFixed(1)}, ${(cx - rx * 0.7).toFixed(1)} ${(cy + ry * 0.9).toFixed(1)}, ${(cx - rx).toFixed(1)} ${cy.toFixed(1)} Z`;
-      inner.push(`<path d="${d}" fill="none" stroke="#92400e" stroke-opacity="0.72" stroke-width="${idx % 2 === 0 ? 1.4 : 0.9}"/>`);
-      if (idx % 2 === 0) inner.push(`<text x="${(cx + rx * 0.65).toFixed(1)}" y="${(cy - ry * 0.45).toFixed(1)}" font-size="9" fill="#92400e">${elev}</text>`);
-    });
-    inner.push(`<polygon points="${cx},${cy - 4} ${cx - 4},${cy + 3} ${cx + 4},${cy + 3}" fill="#b45309"/>`);
-    inner.push(`<text x="${(cx + 6).toFixed(1)}" y="${(cy + 3).toFixed(1)}" font-size="10" fill="${escSvg(sc)}">1542 m</text>`);
-  } else if (k === 'basin_grid') {
-    inner.push(`<path d="M ${x} ${y + h * 0.35} Q ${x + w * 0.5} ${y + h * 0.88} ${x + w} ${y + h * 0.32} L ${x + w} ${y + h} L ${x} ${y + h} Z" fill="#fef3c7" fill-opacity="0.45"/>`);
-    inner.push(`<path d="M ${x} ${y + h * 0.35} Q ${x + w * 0.5} ${y + h * 0.88} ${x + w} ${y + h * 0.32}" fill="none" stroke="${escSvg(sc)}" stroke-width="1.2" stroke-opacity="0.5"/>`);
-    inner.push(`<path d="M ${x} ${y + h * 0.55} Q ${x + w * 0.5} ${y + h * 0.95} ${x + w} ${y + h * 0.52}" fill="none" stroke="${escSvg(sc)}" stroke-width="1.1" stroke-dasharray="5,3" stroke-opacity="0.45"/>`);
   }
 
   let frame = '';

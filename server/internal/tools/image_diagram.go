@@ -618,7 +618,7 @@ func buildVisionDiagramSpecPrompt(targetEngine, hints string) string {
 10. vega-lite（统计图表，严格 Vega-Lite v5 JSON）：{"title":"...","data":{"values":[...]},"mark":"bar","encoding":{...}}
 11. mermaid（流程图/时序/状态机；含括号节点加双引号 A["输入 x(t)"]，支持 $LaTeX$）
 12. d2（架构图，A -> B: label）
-13. geology（地质学绘图：map_base <china_tectonic|world_plates|topo_contour|basin_grid|blank_map> (x,y) w h; strata_rect (x,y) w h : 岩层 | litho=sandstone|shale|limestone|granite|basalt; geoline <normal_fault|reverse_fault|thrust|strike_slip|anticline|syncline|unconformity|contact|contour> (x1,y1),(x2,y2); map_marker <strike_dip|well|oil_well|volcano|earthquake|beachball|mine> (x,y); compass; scalebar; legend）
+13. geology（地质学绘图：仅支持用户自行导入地图图片 map_image (x,y) w h : <地图路径/DataURI> | opacity=0.9；以及 strata_rect (x,y) w h : 岩层 | litho=sandstone|shale|limestone|granite|basalt; map_poly (x1,y1),(x2,y2),(x3,y3) : 地质区; geoline <normal_fault|reverse_fault|thrust|strike_slip|anticline|syncline|unconformity|contact|contour> (x1,y1),(x2,y2); map_marker <strike_dip|well|oil_well|volcano|earthquake|beachball|mine> (x,y); compass; scalebar; legend）
 14. draw（自由自定义画图：canvas 640 400; pen/polyline/polygon (x1,y1),(x2,y2); line/arrow (x1,y1)->(x2,y2); rect/triangle/diamond (x,y) w h; ellipse (cx,cy) rx ry; circle/star (cx,cy) r; text (x,y) : 文字 | stroke=#...,fill=#...,sw=2）
 
 只输出严格单个 JSON 对象，不要 markdown 围栏或多余解释：

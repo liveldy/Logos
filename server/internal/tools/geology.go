@@ -136,11 +136,7 @@ func renderGeoBasemapGo(it geoItem, pal engPalette, clipId string) string {
 	x, y, w, h := it.x, it.y, it.w, it.h
 	bgCol := it.color
 	if bgCol == "" {
-		if it.kind == "world_plates" {
-			bgCol = "#dbeafe"
-		} else {
-			bgCol = pal.boxBg
-		}
+		bgCol = pal.boxBg
 	}
 	strokeCol := it.stroke
 	if strokeCol == "" {
@@ -162,84 +158,6 @@ func renderGeoBasemapGo(it geoItem, pal engPalette, clipId string) string {
 			gy := y + h*float64(r)/float64(rows)
 			inner.WriteString(fmt.Sprintf(`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-opacity="0.22" stroke-width="0.8" stroke-dasharray="3,3"/>`, x, gy, x+w, gy, html.EscapeString(strokeCol)))
 		}
-	}
-
-	switch strings.ToLower(it.kind) {
-	case "china_tectonic":
-		chinaOutline := [][2]float64{
-			{0.10, 0.36}, {0.14, 0.28}, {0.22, 0.25}, {0.28, 0.14}, {0.36, 0.16}, {0.42, 0.24},
-			{0.54, 0.25}, {0.64, 0.16}, {0.72, 0.08}, {0.82, 0.08}, {0.88, 0.15}, {0.90, 0.24},
-			{0.81, 0.29}, {0.77, 0.37}, {0.73, 0.42}, {0.79, 0.48}, {0.83, 0.59}, {0.80, 0.72},
-			{0.72, 0.82}, {0.61, 0.87}, {0.53, 0.85}, {0.46, 0.90}, {0.38, 0.86}, {0.34, 0.76},
-			{0.23, 0.71}, {0.14, 0.62}, {0.09, 0.48},
-		}
-		taiwan := [][2]float64{{0.84, 0.73}, {0.87, 0.70}, {0.86, 0.80}, {0.83, 0.79}}
-		hainan := [][2]float64{{0.58, 0.90}, {0.62, 0.90}, {0.61, 0.95}, {0.57, 0.94}}
-		inner.WriteString(fmt.Sprintf(`<path d="%s" fill="#fef3c7" fill-opacity="0.65" stroke="%s" stroke-width="1.3"/>`, geoPolyStr(chinaOutline, x, y, w, h, true), html.EscapeString(strokeCol)))
-		inner.WriteString(fmt.Sprintf(`<path d="%s" fill="#fef3c7" fill-opacity="0.7" stroke="%s" stroke-width="1"/>`, geoPolyStr(taiwan, x, y, w, h, true), html.EscapeString(strokeCol)))
-		inner.WriteString(fmt.Sprintf(`<path d="%s" fill="#fef3c7" fill-opacity="0.7" stroke="%s" stroke-width="1"/>`, geoPolyStr(hainan, x, y, w, h, true), html.EscapeString(strokeCol)))
-		// Major rivers
-		huanghe := [][2]float64{{0.30, 0.56}, {0.40, 0.52}, {0.48, 0.45}, {0.56, 0.44}, {0.62, 0.50}, {0.74, 0.43}}
-		changjiang := [][2]float64{{0.24, 0.60}, {0.37, 0.68}, {0.48, 0.72}, {0.60, 0.69}, {0.71, 0.64}, {0.81, 0.60}}
-		inner.WriteString(fmt.Sprintf(`<path d="%s" fill="none" stroke="#0ea5e9" stroke-width="1.1" stroke-opacity="0.7"/>`, geoPolyStr(huanghe, x, y, w, h, false)))
-		inner.WriteString(fmt.Sprintf(`<path d="%s" fill="none" stroke="#0ea5e9" stroke-width="1.2" stroke-opacity="0.75"/>`, geoPolyStr(changjiang, x, y, w, h, false)))
-		// Tectonic fault sutures
-		himalaya := [][2]float64{{0.12, 0.61}, {0.22, 0.69}, {0.33, 0.73}, {0.41, 0.71}}
-		altun := [][2]float64{{0.16, 0.48}, {0.30, 0.46}, {0.42, 0.44}}
-		tanlu := [][2]float64{{0.68, 0.68}, {0.72, 0.49}, {0.76, 0.33}, {0.80, 0.21}}
-		inner.WriteString(fmt.Sprintf(`<path d="%s" fill="none" stroke="#dc2626" stroke-width="1.4" stroke-dasharray="6,3"/>`, geoPolyStr(himalaya, x, y, w, h, false)))
-		inner.WriteString(fmt.Sprintf(`<path d="%s" fill="none" stroke="#dc2626" stroke-width="1.2"/>`, geoPolyStr(altun, x, y, w, h, false)))
-		inner.WriteString(fmt.Sprintf(`<path d="%s" fill="none" stroke="#dc2626" stroke-width="1.3"/>`, geoPolyStr(tanlu, x, y, w, h, false)))
-		inner.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" font-size="10" fill="%s" opacity="0.75">塔里木</text>`, x+w*0.21, y+h*0.41, html.EscapeString(strokeCol)))
-		inner.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" font-size="10" fill="%s" opacity="0.75">青藏块体</text>`, x+w*0.21, y+h*0.60, html.EscapeString(strokeCol)))
-		inner.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" font-size="10" fill="%s" opacity="0.75">华北块体</text>`, x+w*0.58, y+h*0.39, html.EscapeString(strokeCol)))
-		inner.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" font-size="10" fill="%s" opacity="0.75">扬子块体</text>`, x+w*0.56, y+h*0.74, html.EscapeString(strokeCol)))
-
-	case "world_plates":
-		na := [][2]float64{{0.10, 0.20}, {0.26, 0.16}, {0.32, 0.30}, {0.24, 0.44}, {0.18, 0.42}, {0.14, 0.32}}
-		sa := [][2]float64{{0.25, 0.50}, {0.34, 0.55}, {0.36, 0.72}, {0.29, 0.87}, {0.24, 0.72}}
-		ea := [][2]float64{{0.44, 0.17}, {0.66, 0.15}, {0.86, 0.21}, {0.84, 0.42}, {0.68, 0.48}, {0.52, 0.40}, {0.44, 0.33}}
-		af := [][2]float64{{0.45, 0.42}, {0.58, 0.44}, {0.62, 0.62}, {0.54, 0.78}, {0.48, 0.62}, {0.43, 0.52}}
-		au := [][2]float64{{0.77, 0.62}, {0.88, 0.61}, {0.90, 0.76}, {0.79, 0.77}}
-		for _, poly := range [][][2]float64{na, sa, ea, af, au} {
-			inner.WriteString(fmt.Sprintf(`<path d="%s" fill="#fde68a" fill-opacity="0.72" stroke="%s" stroke-width="0.95"/>`, geoPolyStr(poly, x, y, w, h, true), html.EscapeString(strokeCol)))
-		}
-		// Plate boundaries
-		ridge := [][2]float64{{0.38, 0.10}, {0.35, 0.35}, {0.40, 0.55}, {0.38, 0.85}}
-		pac := [][2]float64{{0.10, 0.26}, {0.06, 0.55}, {0.16, 0.82}, {0.92, 0.35}, {0.82, 0.56}, {0.92, 0.78}}
-		alpine := [][2]float64{{0.42, 0.39}, {0.58, 0.43}, {0.72, 0.47}, {0.80, 0.54}}
-		inner.WriteString(fmt.Sprintf(`<path d="%s" fill="none" stroke="#ea580c" stroke-width="1.6"/>`, geoPolyStr(ridge, x, y, w, h, false)))
-		inner.WriteString(fmt.Sprintf(`<path d="%s" fill="none" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="5,3"/>`, geoPolyStr(pac[:3], x, y, w, h, false)))
-		inner.WriteString(fmt.Sprintf(`<path d="%s" fill="none" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="5,3"/>`, geoPolyStr(pac[3:], x, y, w, h, false)))
-		inner.WriteString(fmt.Sprintf(`<path d="%s" fill="none" stroke="#b91c1c" stroke-width="1.5"/>`, geoPolyStr(alpine, x, y, w, h, false)))
-
-	case "topo_contour":
-		cx, cy := x+w*0.52, y+h*0.48
-		radii := [][3]float64{{0.38, 0.34, 800}, {0.29, 0.25, 1000}, {0.20, 0.17, 1200}, {0.11, 0.09, 1400}}
-		for idx, rr := range radii {
-			rx, ry := w*rr[0], h*rr[1]
-			d := fmt.Sprintf("M %.1f %.1f C %.1f %.1f, %.1f %.1f, %.1f %.1f C %.1f %.1f, %.1f %.1f, %.1f %.1f Z",
-				cx-rx, cy, cx-rx*0.4, cy-ry*1.1, cx+rx*0.8, cy-ry*0.95, cx+rx, cy+ry*0.1,
-				cx+rx*0.6, cy+ry*1.05, cx-rx*0.7, cy+ry*0.9, cx-rx, cy)
-			sw := 0.9
-			if idx%2 == 0 {
-				sw = 1.4
-			}
-			inner.WriteString(fmt.Sprintf(`<path d="%s" fill="none" stroke="#92400e" stroke-opacity="0.72" stroke-width="%.1f"/>`, d, sw))
-			if idx%2 == 0 {
-				inner.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" font-size="9" fill="#92400e">%.0f</text>`, cx+rx*0.65, cy-ry*0.45, rr[2]))
-			}
-		}
-		inner.WriteString(fmt.Sprintf(`<polygon points="%.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="#b45309"/>`, cx, cy-4, cx-4, cy+3, cx+4, cy+3))
-		inner.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" font-size="10" fill="%s">1542 m</text>`, cx+6, cy+3, html.EscapeString(strokeCol)))
-
-	case "basin_grid":
-		inner.WriteString(fmt.Sprintf(`<path d="M %.1f %.1f Q %.1f %.1f %.1f %.1f L %.1f %.1f L %.1f %.1f Z" fill="#fef3c7" fill-opacity="0.45" stroke="none"/>`,
-			x, y+h*0.35, x+w*0.5, y+h*0.88, x+w, y+h*0.32, x+w, y+h, x, y+h))
-		inner.WriteString(fmt.Sprintf(`<path d="M %.1f %.1f Q %.1f %.1f %.1f %.1f" fill="none" stroke="%s" stroke-width="1.2" stroke-opacity="0.5"/>`,
-			x, y+h*0.35, x+w*0.5, y+h*0.88, x+w, y+h*0.32, html.EscapeString(strokeCol)))
-		inner.WriteString(fmt.Sprintf(`<path d="M %.1f %.1f Q %.1f %.1f %.1f %.1f" fill="none" stroke="%s" stroke-width="1.1" stroke-dasharray="5,3" stroke-opacity="0.45"/>`,
-			x, y+h*0.55, x+w*0.5, y+h*0.95, x+w, y+h*0.52, html.EscapeString(strokeCol)))
 	}
 
 	sb.WriteString(fmt.Sprintf(`<g clip-path="url(#%s)">%s</g>`, clipId, inner.String()))

@@ -101,6 +101,7 @@ func main() {
 
 	asst := ai.NewAssistant(cfg, store, kbMgr, reg)
 	shareMgr := share.NewManager(store, cfg, kbMgr, authSvc, bus.Publish)
+	_ = shareMgr.EnsureShareAPIToken()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -131,12 +132,13 @@ func main() {
 			acts := make([]monitor.PanelAction, 0, len(p.Actions))
 			for _, a := range p.Actions {
 				acts = append(acts, monitor.PanelAction{
-					ID:          a.ID,
-					Label:       a.Label,
-					Style:       a.Style,
-					Scope:       a.Scope,
-					Confirm:     a.Confirm,
-					InputPrompt: a.InputPrompt,
+					ID:               a.ID,
+					Label:            a.Label,
+					Style:            a.Style,
+					Scope:            a.Scope,
+					Confirm:          a.Confirm,
+					InputPrompt:      a.InputPrompt,
+					ModalFetchAction: a.ModalFetchAction,
 				})
 			}
 			panels = append(panels, monitor.Panel{

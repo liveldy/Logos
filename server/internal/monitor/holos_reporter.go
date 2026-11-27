@@ -28,12 +28,13 @@ type PanelItem struct {
 }
 
 type PanelAction struct {
-	ID          string `json:"id"`
-	Label       string `json:"label"`
-	Style       string `json:"style,omitempty"`
-	Scope       string `json:"scope,omitempty"`
-	Confirm     string `json:"confirm,omitempty"`
-	InputPrompt string `json:"input_prompt,omitempty"`
+	ID               string `json:"id"`
+	Label            string `json:"label"`
+	Style            string `json:"style,omitempty"`
+	Scope            string `json:"scope,omitempty"`
+	Confirm          string `json:"confirm,omitempty"`
+	InputPrompt      string `json:"input_prompt,omitempty"`
+	ModalFetchAction string `json:"modal_fetch_action,omitempty"`
 }
 
 type Panel struct {

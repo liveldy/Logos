@@ -3,7 +3,10 @@ package share
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/rand"
+	"crypto/subtle"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -122,12 +125,32 @@ type HolosPanelItem struct {
 }
 
 type HolosPanelAction struct {
-	ID          string `json:"id"`
-	Label       string `json:"label"`
-	Style       string `json:"style,omitempty"`
-	Scope       string `json:"scope,omitempty"`
-	Confirm     string `json:"confirm,omitempty"`
-	InputPrompt string `json:"input_prompt,omitempty"`
+	ID               string `json:"id"`
+	Label            string `json:"label"`
+	Style            string `json:"style,omitempty"`
+	Scope            string `json:"scope,omitempty"`
+	Confirm          string `json:"confirm,omitempty"`
+	InputPrompt      string `json:"input_prompt,omitempty"`
+	ModalFetchAction string `json:"modal_fetch_action,omitempty"`
+}
+
+type CreateOptions struct {
+	AutoApprove  bool
+	ReviewerID   string
+	ReviewerName string
+}
+
+type HolosShareEditInput struct {
+	Title       *string        `json:"title,omitempty"`
+	Description *string        `json:"description,omitempty"`
+	Tags        []string       `json:"-"`
+	HasTags     bool           `json:"-"`
+	AuthorName  *string        `json:"author_name,omitempty"`
+	Cover       *string        `json:"cover,omitempty"`
+	Status      *string        `json:"status,omitempty"`
+	ReviewNote  *string        `json:"review_note,omitempty"`
+	Content     *string        `json:"content,omitempty"`
+	Chapters    []ShareChapter `json:"chapters,omitempty"`
 }
 
 type HolosPanel struct {
@@ -187,6 +210,46 @@ func (m *Manager) notifyChanged(action, itemID, ownerID, status string, public b
 	if fn != nil {
 		fn()
 	}
+}
+
+func (m *Manager) VerifyShareAPIToken(presented string) bool {
+	presented = strings.TrimSpace(presented)
+	if presented == "" {
+		return false
+	}
+	expected := strings.TrimSpace(m.cfg.Snapshot().ShareAPIToken)
+	if expected == "" && m.store != nil {
+		var saved string
+		_ = m.store.DB.QueryRow(`SELECT value FROM meta WHERE key = 'share_api_token'`).Scan(&saved)
+		expected = strings.TrimSpace(saved)
+	}
+	if expected == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(presented), []byte(expected)) == 1
+}
+
+func (m *Manager) EnsureShareAPIToken() string {
+	tok := strings.TrimSpace(m.cfg.Snapshot().ShareAPIToken)
+	if tok != "" {
+		return tok
+	}
+	if m.store == nil {
+		return ""
+	}
+	var saved string
+	_ = m.store.DB.QueryRow(`SELECT value FROM meta WHERE key = 'share_api_token'`).Scan(&saved)
+	if strings.TrimSpace(saved) != "" {
+		return strings.TrimSpace(saved)
+	}
+	b := make([]byte, 24)
+	_, _ = rand.Read(b)
+	tok = "lgs_api_" + hex.EncodeToString(b)
+	_, _ = m.store.DB.Exec(`
+		INSERT INTO meta (key, value) VALUES ('share_api_token', ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value
+	`, tok)
+	return tok
 }
 
 func (m *Manager) itemDir(id string) string {
@@ -335,6 +398,10 @@ func (m *Manager) insertRow(item *ShareItem) error {
 }
 
 func (m *Manager) CreateImage(authorID, authorName, title, description string, tags []string, filename, mimeType string, raw []byte) (*ShareItem, error) {
+	return m.CreateImageWithOptions(authorID, authorName, title, description, tags, filename, mimeType, raw, CreateOptions{})
+}
+
+func (m *Manager) CreateImageWithOptions(authorID, authorName, title, description string, tags []string, filename, mimeType string, raw []byte, opts CreateOptions) (*ShareItem, error) {
 	if int64(len(raw)) == 0 {
 		return nil, fmt.Errorf("%w: empty image", ErrInvalid)
 	}
@@ -384,6 +451,17 @@ func (m *Manager) CreateImage(authorID, authorName, title, description string, t
 	}
 
 	now := time.Now().Format(time.RFC3339)
+	status := StatusPending
+	reviewedBy := ""
+	reviewedAt := ""
+	if opts.AutoApprove {
+		status = StatusApproved
+		reviewedBy = strings.TrimSpace(opts.ReviewerName)
+		if reviewedBy == "" {
+			reviewedBy = "API 直传免审"
+		}
+		reviewedAt = now
+	}
 	item := &ShareItem{
 		ID:          id,
 		Kind:        KindImage,
@@ -392,7 +470,9 @@ func (m *Manager) CreateImage(authorID, authorName, title, description string, t
 		Tags:        normalizeTags(tags),
 		AuthorID:    authorID,
 		AuthorName:  normalizeAuthor(authorName),
-		Status:      StatusPending,
+		Status:      status,
+		ReviewedBy:  reviewedBy,
+		ReviewedAt:  reviewedAt,
 		SizeBytes:   int64(len(raw)),
 		MimeType:    detectedMime,
 		FileExt:     ext,
@@ -403,11 +483,15 @@ func (m *Manager) CreateImage(authorID, authorName, title, description string, t
 		_ = os.RemoveAll(dir)
 		return nil, err
 	}
-	m.notifyChanged("create", item.ID, item.AuthorID, item.Status, false)
+	m.notifyChanged("create", item.ID, item.AuthorID, item.Status, status == StatusApproved)
 	return item, nil
 }
 
 func (m *Manager) CreateDoc(authorID, authorName string, in CreateDocInput) (*ShareItem, error) {
+	return m.CreateDocWithOptions(authorID, authorName, in, CreateOptions{})
+}
+
+func (m *Manager) CreateDocWithOptions(authorID, authorName string, in CreateDocInput, opts CreateOptions) (*ShareItem, error) {
 	title := strings.TrimSpace(in.Title)
 	content := in.Content
 	tags := normalizeTags(in.Tags)
@@ -460,6 +544,17 @@ func (m *Manager) CreateDoc(authorID, authorName string, in CreateDocInput) (*Sh
 	}
 
 	now := time.Now().Format(time.RFC3339)
+	status := StatusPending
+	reviewedBy := ""
+	reviewedAt := ""
+	if opts.AutoApprove {
+		status = StatusApproved
+		reviewedBy = strings.TrimSpace(opts.ReviewerName)
+		if reviewedBy == "" {
+			reviewedBy = "API 直传免审"
+		}
+		reviewedAt = now
+	}
 	item := &ShareItem{
 		ID:          id,
 		Kind:        KindDoc,
@@ -468,7 +563,9 @@ func (m *Manager) CreateDoc(authorID, authorName string, in CreateDocInput) (*Sh
 		Tags:        tags,
 		AuthorID:    authorID,
 		AuthorName:  normalizeAuthor(authorName),
-		Status:      StatusPending,
+		Status:      status,
+		ReviewedBy:  reviewedBy,
+		ReviewedAt:  reviewedAt,
 		SizeBytes:   totalBytes,
 		MimeType:    "text/markdown; charset=utf-8",
 		FileExt:     ".md",
@@ -481,11 +578,15 @@ func (m *Manager) CreateDoc(authorID, authorName string, in CreateDocInput) (*Sh
 		_ = os.RemoveAll(dir)
 		return nil, err
 	}
-	m.notifyChanged("create", item.ID, item.AuthorID, item.Status, false)
+	m.notifyChanged("create", item.ID, item.AuthorID, item.Status, status == StatusApproved)
 	return item, nil
 }
 
 func (m *Manager) CreateBook(authorID, authorName string, in CreateBookInput) (*ShareItem, error) {
+	return m.CreateBookWithOptions(authorID, authorName, in, CreateOptions{})
+}
+
+func (m *Manager) CreateBookWithOptions(authorID, authorName string, in CreateBookInput, opts CreateOptions) (*ShareItem, error) {
 	title := strings.TrimSpace(in.Title)
 	bookAuthor := strings.TrimSpace(in.Author)
 	cover := strings.TrimSpace(in.Cover)
@@ -596,6 +697,17 @@ func (m *Manager) CreateBook(authorID, authorName string, in CreateBookInput) (*
 	}
 
 	now := time.Now().Format(time.RFC3339)
+	status := StatusPending
+	reviewedBy := ""
+	reviewedAt := ""
+	if opts.AutoApprove {
+		status = StatusApproved
+		reviewedBy = strings.TrimSpace(opts.ReviewerName)
+		if reviewedBy == "" {
+			reviewedBy = "API 直传免审"
+		}
+		reviewedAt = now
+	}
 	item := &ShareItem{
 		ID:           id,
 		Kind:         KindBook,
@@ -604,7 +716,9 @@ func (m *Manager) CreateBook(authorID, authorName string, in CreateBookInput) (*
 		Tags:         tags,
 		AuthorID:     authorID,
 		AuthorName:   normalizeAuthor(bookAuthor),
-		Status:       StatusPending,
+		Status:       status,
+		ReviewedBy:   reviewedBy,
+		ReviewedAt:   reviewedAt,
 		SizeBytes:    totalBytes,
 		MimeType:     "application/zip",
 		FileExt:      ".zip",
@@ -619,7 +733,7 @@ func (m *Manager) CreateBook(authorID, authorName string, in CreateBookInput) (*
 		_ = os.RemoveAll(dir)
 		return nil, err
 	}
-	m.notifyChanged("create", item.ID, item.AuthorID, item.Status, false)
+	m.notifyChanged("create", item.ID, item.AuthorID, item.Status, status == StatusApproved)
 	return item, nil
 }
 
@@ -703,6 +817,27 @@ func (m *Manager) getRaw(id string) (*ShareItem, error) {
 	return item, nil
 }
 
+func (m *Manager) loadItemPayload(item *ShareItem) {
+	if item == nil {
+		return
+	}
+	switch item.Kind {
+	case KindDoc:
+		b, err := os.ReadFile(filepath.Join(m.itemDir(item.ID), "content.md"))
+		if err == nil {
+			item.Content = string(b)
+		}
+	case KindBook:
+		b, err := os.ReadFile(filepath.Join(m.itemDir(item.ID), "book.json"))
+		if err == nil {
+			var meta ShareBookMeta
+			if json.Unmarshal(b, &meta) == nil {
+				item.BookMeta = &meta
+			}
+		}
+	}
+}
+
 func (m *Manager) GetItem(id, viewerID string, includePayload bool) (*ShareItem, error) {
 	item, err := m.getRaw(id)
 	if err != nil {
@@ -712,22 +847,208 @@ func (m *Manager) GetItem(id, viewerID string, includePayload bool) (*ShareItem,
 		return nil, ErrForbidden
 	}
 	if includePayload {
-		switch item.Kind {
-		case KindDoc:
-			b, err := os.ReadFile(filepath.Join(m.itemDir(item.ID), "content.md"))
-			if err == nil {
-				item.Content = string(b)
+		m.loadItemPayload(item)
+	}
+	return item, nil
+}
+
+func (m *Manager) GetHolosItemDetail(id string) (*ShareItem, error) {
+	item, err := m.getRaw(id)
+	if err != nil {
+		return nil, err
+	}
+	m.loadItemPayload(item)
+	return item, nil
+}
+
+func (m *Manager) ListAllItemsForHolos(kind, status, q string, limit int) ([]ShareItem, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 80
+	}
+	conds := []string{"1=1"}
+	args := []any{}
+	if kind != "" && kind != "all" {
+		conds = append(conds, "kind = ?")
+		args = append(args, kind)
+	}
+	if status != "" && status != "all" {
+		conds = append(conds, "status = ?")
+		args = append(args, status)
+	}
+	if s := strings.TrimSpace(q); s != "" {
+		like := "%" + s + "%"
+		conds = append(conds, "(title LIKE ? OR description LIKE ? OR tags_json LIKE ? OR author_name LIKE ?)")
+		args = append(args, like, like, like, like)
+	}
+	args = append(args, limit)
+	sqlQ := fmt.Sprintf(`
+		SELECT id, kind, title, description, tags_json, author_id, author_name,
+		       status, reject_reason, reviewer_name, reviewed_at, size_bytes, mime_type,
+		       file_ext, chapter_count, cover, source_book_id, source_doc_id, download_count,
+		       created_at, updated_at
+		FROM share_items
+		WHERE %s
+		ORDER BY updated_at DESC, created_at DESC
+		LIMIT ?`, strings.Join(conds, " AND "))
+	rows, err := m.store.DB.Query(sqlQ, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]ShareItem, 0, 16)
+	for rows.Next() {
+		item, err := scanShareItem(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *item)
+	}
+	return out, rows.Err()
+}
+
+func (m *Manager) UpdateItemFromHolos(itemID string, in HolosShareEditInput, actorID, actorName string) (*ShareItem, error) {
+	item, err := m.getRaw(itemID)
+	if err != nil {
+		return nil, err
+	}
+	m.loadItemPayload(item)
+
+	wasApproved := item.Status == StatusApproved
+	reviewer := strings.TrimSpace(actorName)
+	if reviewer == "" {
+		reviewer = strings.TrimSpace(actorID)
+	}
+	if reviewer == "" {
+		reviewer = "Holos 管理员"
+	}
+	now := time.Now().Format(time.RFC3339)
+
+	if in.Title != nil {
+		t := strings.TrimSpace(*in.Title)
+		if t == "" {
+			return nil, fmt.Errorf("%w: 标题不能为空", ErrInvalid)
+		}
+		item.Title = t
+	}
+	if in.Description != nil {
+		item.Description = strings.TrimSpace(*in.Description)
+	}
+	if in.HasTags {
+		item.Tags = normalizeTags(in.Tags)
+	}
+	if in.AuthorName != nil {
+		a := strings.TrimSpace(*in.AuthorName)
+		if a != "" {
+			item.AuthorName = a
+		}
+	}
+	if in.Cover != nil {
+		item.Cover = strings.TrimSpace(*in.Cover)
+	}
+	if in.ReviewNote != nil {
+		item.ReviewNote = strings.TrimSpace(*in.ReviewNote)
+	}
+	if in.Status != nil {
+		st := strings.ToLower(strings.TrimSpace(*in.Status))
+		if st != "" {
+			if st != StatusPending && st != StatusApproved && st != StatusRejected {
+				return nil, fmt.Errorf("%w: invalid status %s", ErrInvalid, st)
 			}
-		case KindBook:
-			b, err := os.ReadFile(filepath.Join(m.itemDir(item.ID), "book.json"))
-			if err == nil {
-				var meta ShareBookMeta
-				if json.Unmarshal(b, &meta) == nil {
-					item.BookMeta = &meta
-				}
+			item.Status = st
+			item.ReviewedBy = reviewer
+			item.ReviewedAt = now
+			if st == StatusApproved && in.ReviewNote == nil {
+				item.ReviewNote = ""
 			}
 		}
 	}
+
+	assetsBytes := sumDirBytes(filepath.Join(m.itemDir(item.ID), "assets"))
+	if item.Kind == KindDoc && in.Content != nil {
+		nextContent := *in.Content
+		if strings.TrimSpace(nextContent) == "" {
+			return nil, fmt.Errorf("%w: 文档内容不能为空", ErrInvalid)
+		}
+		totalBytes := int64(len(nextContent)) + assetsBytes
+		if totalBytes > MaxShareBytes {
+			return nil, ErrTooLarge
+		}
+		if err := os.MkdirAll(m.itemDir(item.ID), 0o755); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(filepath.Join(m.itemDir(item.ID), "content.md"), []byte(nextContent), 0o644); err != nil {
+			return nil, err
+		}
+		item.Content = nextContent
+		item.SizeBytes = totalBytes
+	} else if item.Kind == KindBook && len(in.Chapters) > 0 {
+		outCh := make([]ShareChapter, 0, len(in.Chapters))
+		for idx, ch := range in.Chapters {
+			chTitle := strings.TrimSpace(ch.Title)
+			if chTitle == "" {
+				chTitle = inferMarkdownTitle(ch.Content, fmt.Sprintf("第 %d 章", idx+1))
+			}
+			wc := ch.WordCount
+			if wc <= 0 {
+				wc = utf8.RuneCountInString(ch.Content)
+			}
+			outCh = append(outCh, ShareChapter{
+				Title:     chTitle,
+				GroupName: strings.TrimSpace(ch.GroupName),
+				Path:      strings.TrimSpace(ch.Path),
+				Content:   ch.Content,
+				Tags:      normalizeTags(ch.Tags),
+				WordCount: wc,
+			})
+		}
+		meta := ShareBookMeta{
+			Cover:    item.Cover,
+			Author:   item.AuthorName,
+			Tags:     item.Tags,
+			Chapters: outCh,
+		}
+		metaJSON, err := json.Marshal(meta)
+		if err != nil {
+			return nil, err
+		}
+		totalBytes := int64(len(metaJSON)) + assetsBytes
+		if totalBytes > MaxShareBytes {
+			return nil, ErrTooLarge
+		}
+		if err := os.MkdirAll(m.itemDir(item.ID), 0o755); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(filepath.Join(m.itemDir(item.ID), "book.json"), metaJSON, 0o644); err != nil {
+			return nil, err
+		}
+		item.BookMeta = &meta
+		item.ChapterCount = len(outCh)
+		item.SizeBytes = totalBytes
+	} else if item.Kind == KindBook && item.BookMeta != nil && (in.Cover != nil || in.AuthorName != nil || in.HasTags) {
+		item.BookMeta.Cover = item.Cover
+		item.BookMeta.Author = item.AuthorName
+		item.BookMeta.Tags = item.Tags
+		if metaJSON, err := json.Marshal(item.BookMeta); err == nil {
+			_ = os.WriteFile(filepath.Join(m.itemDir(item.ID), "book.json"), metaJSON, 0o644)
+			item.SizeBytes = int64(len(metaJSON)) + assetsBytes
+		}
+	}
+
+	item.UpdatedAt = now
+	tagsJSON, _ := json.Marshal(item.Tags)
+	if _, err := m.store.DB.Exec(`
+		UPDATE share_items
+		SET title = ?, description = ?, tags_json = ?, author_name = ?, cover = ?,
+		    status = ?, reject_reason = ?, reviewer_id = ?, reviewer_name = ?, reviewed_at = ?,
+		    size_bytes = ?, chapter_count = ?, updated_at = ?
+		WHERE id = ?`,
+		item.Title, item.Description, string(tagsJSON), item.AuthorName, item.Cover,
+		item.Status, item.ReviewNote, actorID, item.ReviewedBy, item.ReviewedAt,
+		item.SizeBytes, item.ChapterCount, item.UpdatedAt, item.ID,
+	); err != nil {
+		return nil, err
+	}
+	m.notifyChanged("update", item.ID, item.AuthorID, item.Status, wasApproved || item.Status == StatusApproved)
 	return item, nil
 }
 
@@ -1056,6 +1377,15 @@ func (m *Manager) ImportToCloudKB(id, targetUserID string) (map[string]any, erro
 }
 
 func (m *Manager) ApplyHolosAction(panelID, actionID, itemID, inputValue, actorID, actorName string) (string, error) {
+	res, err := m.ApplyHolosActionWithExtra(panelID, actionID, itemID, inputValue, nil, actorID, actorName)
+	if err != nil {
+		return "", err
+	}
+	msg, _ := res["message"].(string)
+	return msg, nil
+}
+
+func (m *Manager) ApplyHolosActionWithExtra(panelID, actionID, itemID, inputValue string, extra map[string]any, actorID, actorName string) (map[string]any, error) {
 	reviewer := strings.TrimSpace(actorName)
 	if reviewer == "" {
 		reviewer = strings.TrimSpace(actorID)
@@ -1066,6 +1396,38 @@ func (m *Manager) ApplyHolosAction(panelID, actionID, itemID, inputValue, actorI
 	now := time.Now().Format(time.RFC3339)
 
 	switch actionID {
+	case "get_share":
+		detail, err := m.GetHolosItemDetail(itemID)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{
+			"ok":      true,
+			"message": fmt.Sprintf("已加载《%s》", detail.Title),
+			"item":    detail,
+		}, nil
+
+	case "edit_share":
+		if extra == nil && strings.TrimSpace(inputValue) != "" {
+			var parsed map[string]any
+			if json.Unmarshal([]byte(inputValue), &parsed) == nil {
+				extra = parsed
+			}
+		}
+		if extra == nil {
+			return nil, fmt.Errorf("%w: 缺少可更新的编辑字段", ErrInvalid)
+		}
+		patch := parseHolosEditExtra(extra)
+		updated, err := m.UpdateItemFromHolos(itemID, patch, actorID, reviewer)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{
+			"ok":      true,
+			"message": fmt.Sprintf("已保存《%s》的文档与元信息", updated.Title),
+			"item":    updated,
+		}, nil
+
 	case "approve_all":
 		res, err := m.store.DB.Exec(`
 			UPDATE share_items
@@ -1074,16 +1436,16 @@ func (m *Manager) ApplyHolosAction(panelID, actionID, itemID, inputValue, actorI
 			StatusApproved, actorID, reviewer, now, now, StatusPending,
 		)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		n, _ := res.RowsAffected()
 		m.notifyChanged("approve_all", "", "", StatusApproved, true)
-		return fmt.Sprintf("已批量通过 %d 项待审核共享内容", n), nil
+		return map[string]any{"ok": true, "message": fmt.Sprintf("已批量通过 %d 项待审核共享内容", n)}, nil
 
 	case "approve_share":
 		item, err := m.getRaw(itemID)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		if _, err := m.store.DB.Exec(`
 			UPDATE share_items
@@ -1091,15 +1453,15 @@ func (m *Manager) ApplyHolosAction(panelID, actionID, itemID, inputValue, actorI
 			WHERE id = ?`,
 			StatusApproved, actorID, reviewer, now, now, item.ID,
 		); err != nil {
-			return "", err
+			return nil, err
 		}
 		m.notifyChanged("approve", item.ID, item.AuthorID, StatusApproved, true)
-		return fmt.Sprintf("已通过《%s》发布至共享区", item.Title), nil
+		return map[string]any{"ok": true, "message": fmt.Sprintf("已通过《%s》发布至共享区", item.Title)}, nil
 
 	case "reject_share":
 		item, err := m.getRaw(itemID)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		note := strings.TrimSpace(inputValue)
 		if note == "" {
@@ -1112,24 +1474,73 @@ func (m *Manager) ApplyHolosAction(panelID, actionID, itemID, inputValue, actorI
 			WHERE id = ?`,
 			StatusRejected, note, actorID, reviewer, now, now, item.ID,
 		); err != nil {
-			return "", err
+			return nil, err
 		}
 		m.notifyChanged("reject", item.ID, item.AuthorID, StatusRejected, wasApproved)
-		return fmt.Sprintf("已驳回《%s》：%s", item.Title, note), nil
+		return map[string]any{"ok": true, "message": fmt.Sprintf("已驳回《%s》：%s", item.Title, note)}, nil
 
 	case "delete_share":
 		item, err := m.getRaw(itemID)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		if err := m.DeleteItem(item.ID, actorID, true); err != nil {
-			return "", err
+			return nil, err
 		}
-		return fmt.Sprintf("已彻底删除共享项《%s》", item.Title), nil
+		return map[string]any{"ok": true, "message": fmt.Sprintf("已彻底删除共享项《%s》", item.Title)}, nil
 
 	default:
-		return "", fmt.Errorf("%w: unknown action %s", ErrInvalid, actionID)
+		return nil, fmt.Errorf("%w: unknown action %s", ErrInvalid, actionID)
 	}
+}
+
+func parseHolosEditExtra(extra map[string]any) HolosShareEditInput {
+	var in HolosShareEditInput
+	strPtr := func(key string) *string {
+		raw, exists := extra[key]
+		if !exists || raw == nil {
+			return nil
+		}
+		s := fmt.Sprint(raw)
+		return &s
+	}
+	in.Title = strPtr("title")
+	in.Description = strPtr("description")
+	in.AuthorName = strPtr("author_name")
+	in.Cover = strPtr("cover")
+	in.Status = strPtr("status")
+	in.ReviewNote = strPtr("review_note")
+	in.Content = strPtr("content")
+
+	if rawTags, exists := extra["tags"]; exists && rawTags != nil {
+		in.HasTags = true
+		switch v := rawTags.(type) {
+		case string:
+			for _, seg := range strings.Split(v, ",") {
+				if s := strings.TrimSpace(seg); s != "" {
+					in.Tags = append(in.Tags, s)
+				}
+			}
+		case []any:
+			for _, elem := range v {
+				if s := strings.TrimSpace(fmt.Sprint(elem)); s != "" {
+					in.Tags = append(in.Tags, s)
+				}
+			}
+		case []string:
+			in.Tags = append(in.Tags, v...)
+		}
+	}
+
+	if rawCh, exists := extra["chapters"]; exists && rawCh != nil {
+		if b, err := json.Marshal(rawCh); err == nil {
+			var chs []ShareChapter
+			if json.Unmarshal(b, &chs) == nil && len(chs) > 0 {
+				in.Chapters = chs
+			}
+		}
+	}
+	return in
 }
 
 func (m *Manager) BuildHolosPanels() ([]HolosPanel, ShareStats) {
@@ -1144,7 +1555,7 @@ func (m *Manager) BuildHolosPanels() ([]HolosPanel, ShareStats) {
 			SELECT id, kind, title, author_name, size_bytes, chapter_count, download_count, created_at
 			FROM share_items
 			WHERE status = ?
-			ORDER BY created_at DESC
+			ORDER BY updated_at DESC, created_at DESC
 			LIMIT ?`, status, limit)
 		if err != nil {
 			return []HolosPanelItem{}
@@ -1180,12 +1591,21 @@ func (m *Manager) BuildHolosPanels() ([]HolosPanel, ShareStats) {
 
 	pendingItems := queryPanel(StatusPending, 40)
 	publishedItems := queryPanel(StatusApproved, 40)
+	rejectedItems := queryPanel(StatusRejected, 40)
+
+	editAction := HolosPanelAction{
+		ID:               "edit_share",
+		Label:            "编辑文档/元信息",
+		Style:            "outline",
+		Scope:            "item",
+		ModalFetchAction: "get_share",
+	}
 
 	panels := []HolosPanel{
 		{
 			ID:          "share_pending",
 			Title:       fmt.Sprintf("共享区待审核队列 (%d)", stats.Pending),
-			Description: "用户在知明Logos 共享区提交的书籍、文档与图像，审核通过后对全站成员及游客可见。",
+			Description: "用户在知明Logos 共享区提交的书籍、文档与图像，审核通过后对全站成员及游客可见；支持直接编辑正文与元信息。",
 			Items:       pendingItems,
 			Actions: []HolosPanelAction{
 				{
@@ -1201,6 +1621,7 @@ func (m *Manager) BuildHolosPanels() ([]HolosPanel, ShareStats) {
 					Style: "primary",
 					Scope: "item",
 				},
+				editAction,
 				{
 					ID:          "reject_share",
 					Label:       "驳回",
@@ -1220,9 +1641,10 @@ func (m *Manager) BuildHolosPanels() ([]HolosPanel, ShareStats) {
 		{
 			ID:          "share_published",
 			Title:       fmt.Sprintf("共享区已发布内容 (%d)", stats.Approved),
-			Description: "当前在共享区公开展示的资源（含浏览链接与二维码可访内容）。",
+			Description: "当前在共享区公开展示的资源（含 API 免审上传与二维码可访内容），支持随时修改文档正文、标题摘要、标签与状态。",
 			Items:       publishedItems,
 			Actions: []HolosPanelAction{
+				editAction,
 				{
 					ID:          "reject_share",
 					Label:       "下架驳回",
@@ -1236,6 +1658,28 @@ func (m *Manager) BuildHolosPanels() ([]HolosPanel, ShareStats) {
 					Style:   "danger",
 					Scope:   "item",
 					Confirm: "确认从共享区永久删除此项目？外部分享链接将立即失效。",
+				},
+			},
+		},
+		{
+			ID:          "share_rejected",
+			Title:       fmt.Sprintf("共享区已驳回项目 (%d)", stats.Rejected),
+			Description: "已被驳回或下架的共享条目，可在修正内容后重新通过发布或彻底清理。",
+			Items:       rejectedItems,
+			Actions: []HolosPanelAction{
+				editAction,
+				{
+					ID:    "approve_share",
+					Label: "恢复发布",
+					Style: "primary",
+					Scope: "item",
+				},
+				{
+					ID:      "delete_share",
+					Label:   "彻底删除",
+					Style:   "danger",
+					Scope:   "item",
+					Confirm: "确认永久删除此驳回项目及关联文件？",
 				},
 			},
 		},

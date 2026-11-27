@@ -106,7 +106,7 @@ func NewServer(
 	}
 }
 
-const CurrentAppVersion = "1.3.0"
+const CurrentAppVersion = "1.3.1"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -182,6 +182,7 @@ func (s *Server) Handler() http.Handler {
 	// Shared Zone (Public & Authenticated Sharing <= 32MB) + Holos Moderation Callback
 	mux.HandleFunc("GET /api/share/items", s.handleListShares)
 	mux.HandleFunc("POST /api/share/items", s.handleCreateShare)
+	mux.HandleFunc("POST /api/share/upload", s.handleAPIUploadShare)
 	mux.HandleFunc("GET /api/share/items/{id}", s.handleGetShare)
 	mux.HandleFunc("DELETE /api/share/items/{id}", s.handleDeleteShare)
 	mux.HandleFunc("GET /api/share/items/{id}/file", s.handleShareFile)
@@ -189,6 +190,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/share/items/{id}/assets/{filename}", s.handleShareAsset)
 	mux.HandleFunc("POST /api/share/items/{id}/import", s.handleImportShare)
 	mux.HandleFunc("POST /api/holos/actions", s.handleHolosAction)
+	mux.HandleFunc("GET /api/holos/shares", s.handleHolosListShares)
+	mux.HandleFunc("GET /api/holos/shares/{id}", s.handleHolosGetShare)
+	mux.HandleFunc("PUT /api/holos/shares/{id}", s.handleHolosUpdateShare)
 
 	// Artifacts (root local & multi-tenant cloud) + Downloads (installer / APK)
 	mux.HandleFunc("GET /artifacts/", s.handleArtifactFile)
@@ -209,7 +213,7 @@ func corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Caller, X-Client-ID, X-Holos-Callback-Token, X-Holos-Actor-Id, X-Holos-Actor-Name")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Caller, X-Client-ID, X-Share-API-Token, X-API-Key, X-Holos-Callback-Token, X-Holos-Actor-Id, X-Holos-Actor-Name")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -970,7 +974,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 新增顶部「共享区」工作区：支持 32MB 内书籍、文档与图像共享、二维码/浏览链接分享、游客访问及一键移入知识库\n2. 共享内容接入 Holos 管理回调统一审核，支持实时待审推送与通过/驳回处理\n3. 全新「冰川钴蓝 / 极地石板」大气简约配色体系，全面重构独立移动端布局与多端体验",
+		"changelog":           "1. 地质学绘图移除内置轮廓/构造底图，改为仅支持用户自行导入图片底图，并新增显著画布清空操作\n2. 共享区新增 API 上传免审接口（POST /api/share/upload），支持直接发布书籍、文档与图像\n3. 增强 Holos 全局监视回调协议（POST /api/holos/actions 及 /api/holos/shares/*），支持远程读取并编辑共享区文档与元信息",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",

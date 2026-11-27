@@ -4,7 +4,9 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -144,9 +146,9 @@ func TestShareGuestVisibilityModerationAndZip(t *testing.T) {
 		t.Fatalf("expected author MineOnly count=1, got %d (err=%v)", len(mineList), err)
 	}
 
-	// Holos panels reflect pending queue
+	// Holos panels reflect pending queue, published list & rejected list
 	panels, stats := mgr.BuildHolosPanels()
-	if stats.Pending != 1 || len(panels) != 2 || len(panels[0].Items) != 1 {
+	if stats.Pending != 1 || len(panels) != 3 || len(panels[0].Items) != 1 {
 		t.Fatalf("unexpected Holos panel state: stats=%+v panels=%+v", stats, panels)
 	}
 
@@ -249,5 +251,146 @@ func TestImportShareToCloudKBAndHolosHTTP(t *testing.T) {
 	importedDoc, ok := res["doc"].(*kb.Document)
 	if !ok || !strings.Contains(importedDoc.Content, "/artifacts/u2/share_") {
 		t.Fatalf("expected remapped artifact URL for u2, got: %+v", res["doc"])
+	}
+
+	// Test Share API Upload (auto-approved without moderation) & Holos Edit Callbacks
+	apiTok := mgr.EnsureShareAPIToken()
+	if apiTok == "" {
+		t.Fatalf("expected non-empty EnsureShareAPIToken")
+	}
+
+	// 1. Unauthorized upload rejected
+	docJSON, _ := json.Marshal(map[string]any{
+		"kind":        "doc",
+		"title":       "API 免审测试文档",
+		"author_name": "自动化系统",
+		"description": "无需审核直接发布",
+		"tags":        []string{"API", "测试"},
+		"content":     "# 初始内容\n\n$E=mc^2$",
+	})
+	reqUnauth := httptest.NewRequest(http.MethodPost, "/api/share/upload", bytes.NewReader(docJSON))
+	reqUnauth.Header.Set("Content-Type", "application/json")
+	rrUnauth := httptest.NewRecorder()
+	handler.ServeHTTP(rrUnauth, reqUnauth)
+	if rrUnauth.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 without share api token, got %d", rrUnauth.Code)
+	}
+
+	// 2. Authorized JSON doc upload succeeds and is immediately approved
+	reqAPI := httptest.NewRequest(http.MethodPost, "/api/share/upload", bytes.NewReader(docJSON))
+	reqAPI.Header.Set("Content-Type", "application/json")
+	reqAPI.Header.Set("Authorization", "Bearer "+apiTok)
+	rrAPI := httptest.NewRecorder()
+	handler.ServeHTTP(rrAPI, reqAPI)
+	if rrAPI.Code != http.StatusCreated {
+		t.Fatalf("expected 201 for valid API upload, got %d (%s)", rrAPI.Code, rrAPI.Body.String())
+	}
+	var upResp struct {
+		OK           bool            `json:"ok"`
+		AutoApproved bool            `json:"auto_approved"`
+		Item         share.ShareItem `json:"item"`
+	}
+	if err := json.Unmarshal(rrAPI.Body.Bytes(), &upResp); err != nil || !upResp.AutoApproved || upResp.Item.Status != share.StatusApproved {
+		t.Fatalf("expected auto_approved=true and status=approved, got: %s", rrAPI.Body.String())
+	}
+	// Guest immediately sees API-uploaded item
+	if _, err := mgr.GetItem(upResp.Item.ID, "", true); err != nil {
+		t.Fatalf("expected guest visible immediately after API upload: %v", err)
+	}
+
+	// 3. Multipart .md upload via X-Share-API-Token
+	var mpBuf bytes.Buffer
+	mw := multipart.NewWriter(&mpBuf)
+	_ = mw.WriteField("tags", "API,文档")
+	fw, _ := mw.CreateFormFile("file", "guide.md")
+	_, _ = fw.Write([]byte("# Multipart 指南\n\n通过 multipart 上传。"))
+	_ = mw.Close()
+	reqMP := httptest.NewRequest(http.MethodPost, "/api/share/upload", &mpBuf)
+	reqMP.Header.Set("Content-Type", mw.FormDataContentType())
+	reqMP.Header.Set("X-Share-API-Token", apiTok)
+	rrMP := httptest.NewRecorder()
+	handler.ServeHTTP(rrMP, reqMP)
+	if rrMP.Code != http.StatusCreated {
+		t.Fatalf("expected 201 for multipart md upload, got %d (%s)", rrMP.Code, rrMP.Body.String())
+	}
+
+	// 4. API image upload (base64 tiny PNG)
+	tinyPNG := base64.StdEncoding.EncodeToString([]byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00})
+	imgJSON, _ := json.Marshal(map[string]any{"kind": "image", "title": "API 图像", "filename": "tiny.png", "image_base64": tinyPNG})
+	reqImg := httptest.NewRequest(http.MethodPost, "/api/share/upload", bytes.NewReader(imgJSON))
+	reqImg.Header.Set("Content-Type", "application/json")
+	reqImg.Header.Set("X-API-Key", apiTok)
+	rrImg := httptest.NewRecorder()
+	handler.ServeHTTP(rrImg, reqImg)
+	if rrImg.Code != http.StatusCreated {
+		t.Fatalf("expected 201 for base64 image API upload, got %d (%s)", rrImg.Code, rrImg.Body.String())
+	}
+
+	// 5. Holos get_share + edit_share callback edits doc metadata & content
+	getBody, _ := json.Marshal(map[string]any{"panel_id": "share_published", "action_id": "get_share", "item_id": upResp.Item.ID})
+	reqGetH := httptest.NewRequest(http.MethodPost, "/api/holos/actions", bytes.NewReader(getBody))
+	reqGetH.Header.Set("Content-Type", "application/json")
+	reqGetH.Header.Set("X-Holos-Callback-Token", "test_holos_cb_secret")
+	rrGetH := httptest.NewRecorder()
+	handler.ServeHTTP(rrGetH, reqGetH)
+	if rrGetH.Code != http.StatusOK || !strings.Contains(rrGetH.Body.String(), "初始内容") {
+		t.Fatalf("expected get_share content in response, got %d (%s)", rrGetH.Code, rrGetH.Body.String())
+	}
+
+	editBody, _ := json.Marshal(map[string]any{
+		"panel_id":  "share_published",
+		"action_id": "edit_share",
+		"item_id":   upResp.Item.ID,
+		"extra": map[string]any{
+			"title":       "Holos 编辑后标题",
+			"description": "经由全局监视更新的摘要",
+			"author_name": "编辑者",
+			"tags":        "API, 已更新",
+			"content":     "# 已更新正文\n\n通过 Holos 全局监视编辑回调写入。",
+		},
+	})
+	reqEditH := httptest.NewRequest(http.MethodPost, "/api/holos/actions", bytes.NewReader(editBody))
+	reqEditH.Header.Set("Content-Type", "application/json")
+	reqEditH.Header.Set("X-Holos-Callback-Token", "test_holos_cb_secret")
+	reqEditH.Header.Set("X-Holos-Actor-Name", "超级管理员")
+	rrEditH := httptest.NewRecorder()
+	handler.ServeHTTP(rrEditH, reqEditH)
+	if rrEditH.Code != http.StatusOK {
+		t.Fatalf("expected 200 on edit_share callback, got %d (%s)", rrEditH.Code, rrEditH.Body.String())
+	}
+	editedItem, err := mgr.GetItem(upResp.Item.ID, "", true)
+	if err != nil || editedItem.Title != "Holos 编辑后标题" || !strings.Contains(editedItem.Content, "通过 Holos 全局监视编辑回调写入") || len(editedItem.Tags) != 2 {
+		t.Fatalf("unexpected edited item state: %+v err=%v", editedItem, err)
+	}
+
+	// 6. Holos REST GET /api/holos/shares & PUT /api/holos/shares/{id}
+	reqListH := httptest.NewRequest(http.MethodGet, "/api/holos/shares", nil)
+	reqListH.Header.Set("X-Holos-Callback-Token", "test_holos_cb_secret")
+	rrListH := httptest.NewRecorder()
+	handler.ServeHTTP(rrListH, reqListH)
+	if rrListH.Code != http.StatusOK || !strings.Contains(rrListH.Body.String(), "Holos 编辑后标题") {
+		t.Fatalf("expected updated title in GET /api/holos/shares, got %d (%s)", rrListH.Code, rrListH.Body.String())
+	}
+
+	putBody, _ := json.Marshal(map[string]any{"description": "REST 回调二次修订"})
+	reqPutH := httptest.NewRequest(http.MethodPut, "/api/holos/shares/"+upResp.Item.ID, bytes.NewReader(putBody))
+	reqPutH.Header.Set("Content-Type", "application/json")
+	reqPutH.Header.Set("X-Holos-Callback-Token", "test_holos_cb_secret")
+	rrPutH := httptest.NewRecorder()
+	handler.ServeHTTP(rrPutH, reqPutH)
+	if rrPutH.Code != http.StatusOK || !strings.Contains(rrPutH.Body.String(), "REST 回调二次修订") {
+		t.Fatalf("expected PUT /api/holos/shares/{id} update, got %d (%s)", rrPutH.Code, rrPutH.Body.String())
+	}
+
+	// 7. Configured ShareAPIToken must survive cfg.Snapshot() and take precedence
+	cfg.ShareAPIToken = "configured_env_share_api_token_123"
+	if got := cfg.Snapshot().ShareAPIToken; got != cfg.ShareAPIToken {
+		t.Fatalf("expected Snapshot ShareAPIToken %q, got %q", cfg.ShareAPIToken, got)
+	}
+	if got := mgr.EnsureShareAPIToken(); got != cfg.ShareAPIToken {
+		t.Fatalf("expected EnsureShareAPIToken %q, got %q", cfg.ShareAPIToken, got)
+	}
+	if !mgr.VerifyShareAPIToken(cfg.ShareAPIToken) {
+		t.Fatalf("expected VerifyShareAPIToken to accept configured token")
 	}
 }

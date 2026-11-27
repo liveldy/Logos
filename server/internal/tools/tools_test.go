@@ -425,10 +425,9 @@ func TestV126PointsGeologyAndDraw(t *testing.T) {
 		t.Fatalf("expected annotated points Origin and Peak in plot3d SVG, got: %s", svg3d)
 	}
 
-	// 2. Geology engine: basemap, lithology strata, faults, markers, legend, custom map image
+	// 2. Geology engine: lithology strata, faults, markers, legend (user map via map_image)
 	geoSVG, err := RenderEngineeringSVG("geology", `title: 地质构造图测试
 canvas 680 420
-map_base china_tectonic (40,30) 400 280 : 华北板块 | lon0=100,span_lon=25,lat0=30,span_lat=15
 strata_rect (60,330) 140 50 : 砂岩层 | litho=sandstone,color=#fde68a
 map_poly (220,330), (360,330), (350,380), (210,380) : 灰岩 | litho=limestone
 geoline normal_fault (110,120), (300,190) : F1 正断层 | side=right
@@ -443,7 +442,7 @@ legend (480,40) 160 140 : 图例 | items=砂岩:sandstone:#fde68a;正断层:norm
 	if err != nil {
 		t.Fatalf("geology render failed: %v", err)
 	}
-	for _, want := range []string{`<pattern `, `clipPath`, `F1 正断层`, `图例`, `100 km`} {
+	for _, want := range []string{`<pattern `, `F1 正断层`, `图例`, `100 km`} {
 		if !strings.Contains(geoSVG, want) {
 			t.Fatalf("expected %q in geology SVG", want)
 		}
