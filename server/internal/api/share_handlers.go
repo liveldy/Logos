@@ -26,7 +26,7 @@ func writeShareErr(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusRequestEntityTooLarge, "共享内容超过 32MB 大小限制")
 	case errors.Is(err, share.ErrInvalid):
 		writeErr(w, http.StatusBadRequest, err.Error())
-	case strings.Contains(err.Error(), "quota exceeded"):
+	case errors.Is(err, auth.ErrQuotaExceeded) || strings.Contains(err.Error(), "quota exceeded"):
 		writeErr(w, http.StatusRequestEntityTooLarge, "个人云端空间剩余配额不足，无法移入此共享项目")
 	default:
 		writeErr(w, http.StatusInternalServerError, err.Error())
@@ -591,6 +591,220 @@ func (s *Server) handleAPIUploadShare(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) handleHolosListUsers(w http.ResponseWriter, r *http.Request) {
+	if !s.verifyHolosCallback(r) {
+		writeErr(w, http.StatusUnauthorized, "invalid holos callback token")
+		return
+	}
+	users, err := s.authSvc.ListUsersForMonitor()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "users": users})
+}
+
+func (s *Server) handleHolosGetUser(w http.ResponseWriter, r *http.Request) {
+	if !s.verifyHolosCallback(r) {
+		writeErr(w, http.StatusUnauthorized, "invalid holos callback token")
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		writeErr(w, http.StatusBadRequest, "missing user id")
+		return
+	}
+	users, err := s.authSvc.ListUsersForMonitor()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	for _, u := range users {
+		if u.ID == id || u.HolosSub == id || strings.EqualFold(u.Username, id) || strings.EqualFold(u.Email, id) {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "user": u})
+			return
+		}
+	}
+	writeErr(w, http.StatusNotFound, "未找到云端用户")
+}
+
+func (s *Server) handleHolosUpdateUserQuota(w http.ResponseWriter, r *http.Request) {
+	if !s.verifyHolosCallback(r) {
+		writeErr(w, http.StatusUnauthorized, "invalid holos callback token")
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		writeErr(w, http.StatusBadRequest, "missing user id")
+		return
+	}
+	var payload struct {
+		QuotaBytes int64  `json:"quota_bytes"`
+		Quota      string `json:"quota"`
+		QuotaMB    int64  `json:"quota_mb"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid json payload")
+		return
+	}
+	targetBytes := payload.QuotaBytes
+	if targetBytes <= 0 && payload.QuotaMB > 0 {
+		targetBytes = payload.QuotaMB * 1024 * 1024
+	}
+	if targetBytes <= 0 && strings.TrimSpace(payload.Quota) != "" {
+		parsed, err := auth.ParseQuotaBytes(payload.Quota)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		targetBytes = parsed
+	}
+	u, err := s.authSvc.UpdateUserQuota(id, targetBytes)
+	if err != nil {
+		status := http.StatusBadRequest
+		if strings.Contains(err.Error(), "未找到") {
+			status = http.StatusNotFound
+		}
+		writeErr(w, status, err.Error())
+		return
+	}
+	if s.bus != nil {
+		s.bus.Publish("quota_updated", map[string]any{"user_id": u.ID, "quota_bytes": u.QuotaBytes})
+	}
+	if s.holosCtrl != nil {
+		s.holosCtrl.SyncNow()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"message": fmt.Sprintf("已将用户 %s 的云端配额调整为 %s", firstNonEmpty(u.DisplayName, u.Username, u.Email, u.ID), auth.FormatBytes(u.QuotaBytes)),
+		"user":    u,
+	})
+}
+
+func (s *Server) handleHolosUserQuotaAction(actionID, itemID, inputValue string, extra map[string]any, actorID, actorName string) (map[string]any, int, error) {
+	if s.authSvc == nil {
+		return nil, http.StatusServiceUnavailable, fmt.Errorf("auth service unavailable")
+	}
+	resolveSpec := func() (int64, error) {
+		raw := strings.TrimSpace(inputValue)
+		if raw == "" && extra != nil {
+			for _, k := range []string{"quota", "quota_mb", "quota_bytes"} {
+				if v, ok := extra[k]; ok && v != nil {
+					s := strings.TrimSpace(fmt.Sprint(v))
+					if s != "" {
+						if k == "quota_bytes" {
+							if n, err := strconv.ParseInt(s, 10, 64); err == nil {
+								return n, nil
+							}
+						}
+						raw = s
+						break
+					}
+				}
+			}
+		}
+		return auth.ParseQuotaBytes(raw)
+	}
+
+	switch strings.TrimSpace(actionID) {
+	case "set_quota":
+		qBytes, err := resolveSpec()
+		if err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		u, err := s.authSvc.UpdateUserQuota(itemID, qBytes)
+		if err != nil {
+			code := http.StatusBadRequest
+			if strings.Contains(err.Error(), "未找到") {
+				code = http.StatusNotFound
+			}
+			return nil, code, err
+		}
+		if s.bus != nil {
+			s.bus.Publish("quota_updated", map[string]any{"user_id": u.ID, "quota_bytes": u.QuotaBytes, "actor": actorName})
+		}
+		if s.holosCtrl != nil {
+			s.holosCtrl.SyncNow()
+		}
+		label := firstNonEmpty(u.DisplayName, u.Username, u.Email, u.ID)
+		return map[string]any{
+			"ok":      true,
+			"message": fmt.Sprintf("已将用户 %s 的云端配额更新为 %s", label, auth.FormatBytes(u.QuotaBytes)),
+			"user":    u,
+		}, http.StatusOK, nil
+
+	case "set_quota_256mb":
+		const qBytes int64 = 256 * 1024 * 1024
+		u, err := s.authSvc.UpdateUserQuota(itemID, qBytes)
+		if err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		if s.bus != nil {
+			s.bus.Publish("quota_updated", map[string]any{"user_id": u.ID, "quota_bytes": u.QuotaBytes, "actor": actorName})
+		}
+		if s.holosCtrl != nil {
+			s.holosCtrl.SyncNow()
+		}
+		label := firstNonEmpty(u.DisplayName, u.Username, u.Email, u.ID)
+		return map[string]any{
+			"ok":      true,
+			"message": fmt.Sprintf("已将用户 %s 的云端配额扩容至 256 MB", label),
+			"user":    u,
+		}, http.StatusOK, nil
+
+	case "reset_quota":
+		u, err := s.authSvc.UpdateUserQuota(itemID, auth.DefaultQuotaBytes)
+		if err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		if s.bus != nil {
+			s.bus.Publish("quota_updated", map[string]any{"user_id": u.ID, "quota_bytes": u.QuotaBytes, "actor": actorName})
+		}
+		if s.holosCtrl != nil {
+			s.holosCtrl.SyncNow()
+		}
+		label := firstNonEmpty(u.DisplayName, u.Username, u.Email, u.ID)
+		return map[string]any{
+			"ok":      true,
+			"message": fmt.Sprintf("已将用户 %s 的云端配额重置为默认 %s", label, auth.FormatBytes(auth.DefaultQuotaBytes)),
+			"user":    u,
+		}, http.StatusOK, nil
+
+	case "set_all_quota":
+		qBytes, err := resolveSpec()
+		if err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		affected, err := s.authSvc.UpdateAllUsersQuota(qBytes)
+		if err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		if s.bus != nil {
+			s.bus.Publish("quota_updated", map[string]any{"all": true, "quota_bytes": qBytes, "actor": actorName})
+		}
+		if s.holosCtrl != nil {
+			s.holosCtrl.SyncNow()
+		}
+		return map[string]any{
+			"ok":      true,
+			"message": fmt.Sprintf("已将全部 %d 位云端用户的配额统一调整为 %s", affected, auth.FormatBytes(qBytes)),
+		}, http.StatusOK, nil
+
+	default:
+		_ = actorID
+		return nil, http.StatusBadRequest, fmt.Errorf("unknown users_quota action: %s", actionID)
+	}
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if strings.TrimSpace(v) != "" {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}
+
 func (s *Server) handleHolosAction(w http.ResponseWriter, r *http.Request) {
 	if s.holosCtrl == nil {
 		writeErr(w, http.StatusServiceUnavailable, "Holos monitor controller unavailable")
@@ -620,6 +834,15 @@ func (s *Server) handleHolosAction(w http.ResponseWriter, r *http.Request) {
 	}
 	actorID := strings.TrimSpace(r.Header.Get("X-Holos-Actor-Id"))
 	actorName := strings.TrimSpace(r.Header.Get("X-Holos-Actor-Name"))
+	if req.PanelID == "users_quota" {
+		resp, statusCode, hErr := s.handleHolosUserQuotaAction(req.ActionID, req.ItemID, req.InputValue, extra, actorID, actorName)
+		if hErr != nil {
+			writeErr(w, statusCode, hErr.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, resp)
+		return
+	}
 	resp, err := s.shareMgr.ApplyHolosActionWithExtra(req.PanelID, req.ActionID, req.ItemID, req.InputValue, extra, actorID, actorName)
 	if err != nil {
 		writeShareErr(w, err)

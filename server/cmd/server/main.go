@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -28,7 +29,7 @@ func main() {
 	baseDirFlag := flag.String("base-dir", "", "Base working directory (default auto-detect)")
 	portFlag := flag.Int("port", 0, "HTTP listen port override")
 	webDirFlag := flag.String("web-dir", "", "Optional built web frontend directory")
-	cloudFlag := flag.Bool("cloud-mode", false, "Enable multi-tenant cloud authentication and 64MB quota mode")
+	cloudFlag := flag.Bool("cloud-mode", false, "Enable multi-tenant cloud authentication and per-user cloud quota mode")
 	flag.Parse()
 
 	baseDir := *baseDirFlag
@@ -118,7 +119,80 @@ func main() {
 		ms.SharesTotal = shareStats.Total
 		ms.SharesPending = shareStats.Pending
 		ms.SharesApproved = shareStats.Approved
-		panels := make([]monitor.Panel, 0, len(rawPanels))
+		panels := make([]monitor.Panel, 0, len(rawPanels)+1)
+		if userRows, uErr := authSvc.ListUsersForMonitor(); uErr == nil {
+			ms.UsersCount = len(userRows)
+			uItems := make([]monitor.PanelItem, 0, len(userRows))
+			for _, u := range userRows {
+				label := strings.TrimSpace(u.DisplayName)
+				if label == "" {
+					label = strings.TrimSpace(u.Username)
+				}
+				if label == "" {
+					label = strings.TrimSpace(u.Email)
+				}
+				if label == "" {
+					label = u.ID
+				}
+				pct := 0.0
+				if u.QuotaBytes > 0 {
+					pct = float64(u.UsedBytes) * 100 / float64(u.QuotaBytes)
+				}
+				status := auth.FormatBytes(u.QuotaBytes)
+				if u.QuotaBytes > 0 && u.UsedBytes >= u.QuotaBytes {
+					status = "over_quota"
+				}
+				ident := u.Email
+				if ident == "" {
+					ident = u.Username
+				}
+				if ident == "" {
+					ident = u.ID
+				}
+				uItems = append(uItems, monitor.PanelItem{
+					ID:       u.ID,
+					Title:    label,
+					Subtitle: fmt.Sprintf("账号: %s | 已用: %s / 配额: %s (%.1f%%)", ident, auth.FormatBytes(u.UsedBytes), auth.FormatBytes(u.QuotaBytes), pct),
+					Status:   status,
+				})
+			}
+			panels = append(panels, monitor.Panel{
+				ID:          "users_quota",
+				Title:       "云端用户空间配额管理",
+				Description: "查看 Logos 云端用户的空间占用与当前配额，可修改单用户或批量调整全员云端配额。",
+				Items:       uItems,
+				Actions: []monitor.PanelAction{
+					{
+						ID:          "set_quota",
+						Label:       "修改配额",
+						Style:       "primary",
+						Scope:       "item",
+						InputPrompt: "请输入新配额（默认按 MB 计如 128、256，或带单位如 512MB、1GB；输入 default 恢复 64MB）",
+					},
+					{
+						ID:    "set_quota_256mb",
+						Label: "扩容至 256MB",
+						Style: "ghost",
+						Scope: "item",
+					},
+					{
+						ID:      "reset_quota",
+						Label:   "恢复 64MB",
+						Style:   "danger",
+						Scope:   "item",
+						Confirm: "确认将该用户的云端存储配额恢复为默认 64 MB？",
+					},
+					{
+						ID:          "set_all_quota",
+						Label:       "批量调整全员配额",
+						Style:       "ghost",
+						Scope:       "panel",
+						Confirm:     "此操作将统一调整全部已有 Logos 云端用户的配额上限，是否继续？",
+						InputPrompt: "请输入统一配额（默认按 MB 计如 128、512MB、1GB；输入 default 恢复 64MB）",
+					},
+				},
+			})
+		}
 		for _, p := range rawPanels {
 			items := make([]monitor.PanelItem, 0, len(p.Items))
 			for _, it := range p.Items {

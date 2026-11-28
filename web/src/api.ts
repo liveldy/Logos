@@ -81,7 +81,7 @@ export function getActiveAccountId(): string {
 }
 
 export const UNIFIED_SERVER_URL = 'https://logos.lmliheng.work';
-export const CLIENT_APP_VERSION = '1.3.2';
+export const CLIENT_APP_VERSION = '1.3.3';
 export const MAX_SHARE_BYTES = 32 * 1024 * 1024;
 
 export function resolvePublicShareUrl(shareId: string): string {
@@ -192,19 +192,38 @@ export interface HolosOAuthTx {
   verifier: string;
   redirectUri: string;
   createdAt: number;
+  returnTo?: string;
 }
 
 export function saveHolosOAuthTx(tx: HolosOAuthTx) {
-  localStorage.setItem(STORAGE_HOLOS_TX_KEY, JSON.stringify(tx));
+  const normalized: HolosOAuthTx = {
+    ...tx,
+    returnTo:
+      tx.returnTo ??
+      (typeof window !== 'undefined' && !window.location.pathname.startsWith('/oauth/')
+        ? `${window.location.pathname}${window.location.search}${window.location.hash}`
+        : '/'),
+  };
+  const payload = JSON.stringify(normalized);
+  try {
+    localStorage.setItem(STORAGE_HOLOS_TX_KEY, payload);
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    sessionStorage.setItem(STORAGE_HOLOS_TX_KEY, payload);
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export function peekHolosOAuthTx(): HolosOAuthTx | null {
   try {
-    const raw = localStorage.getItem(STORAGE_HOLOS_TX_KEY);
+    const raw = localStorage.getItem(STORAGE_HOLOS_TX_KEY) || sessionStorage.getItem(STORAGE_HOLOS_TX_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as HolosOAuthTx;
     if (!parsed?.state || Date.now() - Number(parsed.createdAt || 0) > 15 * 60 * 1000) {
-      localStorage.removeItem(STORAGE_HOLOS_TX_KEY);
+      clearHolosOAuthTx();
       return null;
     }
     return parsed;
@@ -214,7 +233,16 @@ export function peekHolosOAuthTx(): HolosOAuthTx | null {
 }
 
 export function clearHolosOAuthTx() {
-  localStorage.removeItem(STORAGE_HOLOS_TX_KEY);
+  try {
+    localStorage.removeItem(STORAGE_HOLOS_TX_KEY);
+  } catch {
+    // ignore
+  }
+  try {
+    sessionStorage.removeItem(STORAGE_HOLOS_TX_KEY);
+  } catch {
+    // ignore
+  }
 }
 
 export function resolveWebOAuthRedirectUri(): string {
@@ -523,7 +551,7 @@ export const api = {
     });
   },
 
-  // Cloud Books & Docs (64MB remote vault)
+  // Cloud Books & Docs (per-user Holos quota remote vault)
   async listCloudBooks(): Promise<Book[]> {
     const res = await req<{ books: Book[] }>('/api/kb/books');
     return res.books.map((b) => ({ ...b, storage: 'cloud' as const }));

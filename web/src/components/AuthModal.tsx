@@ -106,20 +106,83 @@ export const AuthModal: React.FC<Props> = ({
     onStorageChanged?.(ov.user);
   };
 
+  const [preparedWebAuth, setPreparedWebAuth] = useState<{
+    baseUrl: string;
+    clientId: string;
+    scopes: string;
+    redirectUri: string;
+    state: string;
+    verifier: string;
+    challenge: string;
+    authorizeUrl: string;
+  } | null>(null);
+
   useEffect(() => {
-    if (!user) {
-      api
-        .holosConfig()
-        .then((cfg) => {
-          if (cfg?.holos_base_url) setHolosBaseUrl(cfg.holos_base_url);
-        })
-        .catch(() => {});
+    if (user) {
+      setPreparedWebAuth(null);
+      return;
     }
+    let cancelled = false;
+    (async () => {
+      try {
+        const cfg = await api.holosConfig();
+        if (cancelled) return;
+        const baseUrl = (cfg?.holos_base_url || 'https://holos.lmliheng.work').replace(/\/+$/, '');
+        setHolosBaseUrl(baseUrl);
+        if (!cfg?.enabled || !cfg.client_id) return;
+        const pkce = await createHolosPKCE();
+        if (cancelled) return;
+        const redirectUri = resolveWebOAuthRedirectUri();
+        const params = new URLSearchParams({
+          client_id: cfg.client_id,
+          redirect_uri: redirectUri,
+          response_type: 'code',
+          scope: cfg.scopes || 'openid profile email',
+          state: pkce.state,
+          code_challenge: pkce.challenge,
+          code_challenge_method: 'S256',
+          client_type: 'web',
+        });
+        setPreparedWebAuth({
+          baseUrl,
+          clientId: cfg.client_id,
+          scopes: cfg.scopes || 'openid profile email',
+          redirectUri,
+          state: pkce.state,
+          verifier: pkce.verifier,
+          challenge: pkce.challenge,
+          authorizeUrl: `${baseUrl}/oauth2/authorize?${params.toString()}`,
+        });
+      } catch {
+        // fallback will retry on explicit click
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [user]);
 
   const handleHolosLogin = async () => {
     setErr('');
     setMsg('');
+
+    // Fast synchronous path on Web Browser when config + PKCE are already prepared:
+    // uses standard full-page OAuth2/PKCE redirect so mobile/desktop browsers never stall on popup blockers.
+    const isDesktop = !!window.go?.main?.App?.HolosDesktopLogin;
+    const isAndroid = !!window.LogosAndroidBridge?.launchHolosAuth;
+    if (!isDesktop && !isAndroid && preparedWebAuth) {
+      setBusy(true);
+      setMsg('正在前往 Holos 统一登录授权页...');
+      saveHolosOAuthTx({
+        state: preparedWebAuth.state,
+        verifier: preparedWebAuth.verifier,
+        redirectUri: preparedWebAuth.redirectUri,
+        createdAt: Date.now(),
+      });
+      window.location.assign(preparedWebAuth.authorizeUrl);
+      return;
+    }
+
     setBusy(true);
     try {
       const cfg = await api.holosConfig();
@@ -167,101 +230,35 @@ export const AuthModal: React.FC<Props> = ({
         return;
       }
 
-      // 3. Web Browser: web_message popup with automatic full-page redirect fallback
+      // 3. Web Browser fallback (when clicked before pre-prepare completed): full-page OAuth2/PKCE redirect
       const redirectUri = resolveWebOAuthRedirectUri();
-      saveHolosOAuthTx({ state, verifier, redirectUri, createdAt: Date.now() });
-
-      const popupParams = new URLSearchParams({
+      const redirectParams = new URLSearchParams({
         client_id: cfg.client_id,
         redirect_uri: redirectUri,
         response_type: 'code',
-        response_mode: 'web_message',
         scope: cfg.scopes || 'openid profile email',
         state,
         code_challenge: challenge,
         code_challenge_method: 'S256',
         client_type: 'web',
       });
-      const w = 500;
-      const h = 680;
-      const left = Math.max(0, Math.round((window.screen.width - w) / 2));
-      const top = Math.max(0, Math.round((window.screen.height - h) / 2));
-      const popup = window.open(
-        `${baseUrl}/oauth2/authorize?${popupParams.toString()}`,
-        'holos_sso_login',
-        `width=${w},height=${h},left=${left},top=${top},resizable=yes,scrollbars=yes`,
-      );
-
-      if (!popup || popup.closed) {
-        const redirectParams = new URLSearchParams({
-          client_id: cfg.client_id,
-          redirect_uri: redirectUri,
-          response_type: 'code',
-          scope: cfg.scopes || 'openid profile email',
-          state,
-          code_challenge: challenge,
-          code_challenge_method: 'S256',
-          client_type: 'web',
-        });
-        window.location.href = `${baseUrl}/oauth2/authorize?${redirectParams.toString()}`;
-        return;
-      }
-
-      setMsg('请在新打开的 Holos 授权窗口中确认登录...');
-      const expectedOrigin = new URL(baseUrl).origin;
-      await new Promise<void>((resolve, reject) => {
-        let settled = false;
-        const cleanup = () => {
-          window.removeEventListener('message', onMessage);
-          clearInterval(pollTimer);
-        };
-        const finishError = (message: string) => {
-          if (settled) return;
-          settled = true;
-          cleanup();
-          clearHolosOAuthTx();
-          reject(new Error(message));
-        };
-        const onMessage = async (ev: MessageEvent) => {
-          if (ev.origin !== expectedOrigin) return;
-          const payload = ev.data;
-          if (!payload || payload.type !== 'holos_oauth_result') return;
-          const tx = peekHolosOAuthTx();
-          if (payload.error) {
-            finishError(payload.error_description || payload.error || 'Holos 授权被取消');
-            return;
-          }
-          if (!payload.code || !tx || payload.state !== tx.state) {
-            finishError('Holos 授权状态校验失败，请重试');
-            return;
-          }
-          settled = true;
-          cleanup();
-          clearHolosOAuthTx();
-          try {
-            const res = await api.exchangeHolosCode({
-              code: payload.code,
-              redirect_uri: tx.redirectUri,
-              code_verifier: tx.verifier,
-              client_type: 'web',
-            });
-            onAuthenticated(res.user);
-            onClose();
-            resolve();
-          } catch (ex: any) {
-            reject(ex);
-          }
-        };
-        const pollTimer = window.setInterval(() => {
-          if (popup.closed && !settled) {
-            finishError('授权窗口已关闭');
-          }
-        }, 400);
-        window.addEventListener('message', onMessage);
+      const authorizeUrl = `${baseUrl}/oauth2/authorize?${redirectParams.toString()}`;
+      setPreparedWebAuth({
+        baseUrl,
+        clientId: cfg.client_id,
+        scopes: cfg.scopes || 'openid profile email',
+        redirectUri,
+        state,
+        verifier,
+        challenge,
+        authorizeUrl,
       });
+      saveHolosOAuthTx({ state, verifier, redirectUri, createdAt: Date.now() });
+      setMsg('正在前往 Holos 统一登录授权页...');
+      window.location.assign(authorizeUrl);
+      return;
     } catch (e: any) {
       setErr(e?.message || 'Holos 统一登录失败');
-    } finally {
       setBusy(false);
     }
   };
@@ -515,7 +512,7 @@ export const AuthModal: React.FC<Props> = ({
 
         {user ? (
           <div className="cloud-storage-body">
-            {/* Account + 64MB Quota Overview */}
+            {/* Account + Quota Overview */}
             <div className="msg-bubble" style={{ alignSelf: 'stretch' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -962,7 +959,7 @@ export const AuthModal: React.FC<Props> = ({
                 <span>Holos 统一身份认证（三端通行）</span>
               </div>
               <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.6 }}>
-                使用月印万川 Holos 账号一键登录 Logos，自动关联您在云端的 64 MB 知识库书籍、文档版本与个人加密模型配置。
+                使用月印万川 Holos 账号一键登录 Logos，自动关联您在云端的个人知识库书籍、文档版本与个人加密模型配置。
               </div>
             </div>
 
@@ -982,7 +979,7 @@ export const AuthModal: React.FC<Props> = ({
 
             <div style={{ display: 'flex', justifyContent: 'center' }}>
               <a
-                href={`${holosBaseUrl}/#/register`}
+                href={`${holosBaseUrl}/app/#/register`}
                 target="_blank"
                 rel="noreferrer"
                 style={{ fontSize: 12, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}

@@ -16,6 +16,7 @@ import logosIcon from './assets/logos.png';
 import {
   api,
   clearHolosOAuthTx,
+  getActiveAccountId,
   getAuthToken,
   getDefaultServerUrl,
   handlePDFExportDelivery,
@@ -336,29 +337,40 @@ export const App: React.FC = () => {
     [applyAccountSettings, refreshBooks, refreshDocs, refreshProposals, selectDoc],
   );
 
-  // Handle Web redirect fallback (?code=...&state=...) & Android deep-link callback (logos://oauth/callback)
+  // Handle Web redirect (?code=...&state=...) & Android deep-link callback (logos://oauth/callback)
   useEffect(() => {
     const completeHolosCallback = async (
       params: { code?: string; state?: string; error?: string; error_description?: string },
       clientType: 'web' | 'android',
       fromUrlBar: boolean,
     ) => {
+      const tx = peekHolosOAuthTx();
+      const returnPath =
+        tx?.returnTo && tx.returnTo.startsWith('/') && !tx.returnTo.startsWith('/oauth/')
+          ? tx.returnTo
+          : '/';
+
       if (params.error) {
         clearHolosOAuthTx();
         if (fromUrlBar) {
-          window.history.replaceState({}, '', '/');
+          window.history.replaceState({}, '', returnPath);
         }
         dialog.toast(params.error_description || params.error || 'Holos 授权失败', 'error');
         return;
       }
       if (!params.code) return;
-      const tx = peekHolosOAuthTx();
       if (!tx || (params.state && tx.state !== params.state)) {
+        clearHolosOAuthTx();
+        if (fromUrlBar) {
+          window.history.replaceState({}, '', '/');
+        }
+        dialog.toast('Holos 登录会话已过期或状态校验失败，请重新点击登录', 'warn');
+        setShowAuth(true);
         return;
       }
       clearHolosOAuthTx();
       if (fromUrlBar) {
-        window.history.replaceState({}, '', '/');
+        window.history.replaceState({}, '', returnPath);
       }
       try {
         const res = await api.exchangeHolosCode({
@@ -372,6 +384,7 @@ export const App: React.FC = () => {
         dialog.toast(`已通过 Holos 登录：${res.user.display_name || res.user.username}`, 'success');
       } catch (e: any) {
         dialog.toast(e?.message || 'Holos 授权换取令牌失败', 'error');
+        setShowAuth(true);
       }
     };
 
@@ -592,6 +605,11 @@ export const App: React.FC = () => {
             void refreshDocs();
           } else if (parsed.type === 'share_updated') {
             setShareRefreshSignal((n) => n + 1);
+          } else if (parsed.type === 'quota_updated') {
+            const targetUserId = parsed.data?.user_id as string | undefined;
+            if (!targetUserId || parsed.data?.all || targetUserId === getActiveAccountId()) {
+              void refreshAccount();
+            }
           }
         } catch {
           // ignore
@@ -1308,7 +1326,11 @@ export const App: React.FC = () => {
           <button
             className={`btn btn-sm ${cloudUser ? 'badge-ok' : ''}`}
             onClick={() => setShowAuth(true)}
-            title="Holos 统一账号与 64MB 云端空间配额"
+            title={
+              cloudUser
+                ? `Holos 统一账号与云端空间配额（${(cloudUser.used_bytes / (1024 * 1024)).toFixed(1)} MB / ${((cloudUser.quota_bytes > 0 ? cloudUser.quota_bytes : 64 * 1024 * 1024) / (1024 * 1024)).toFixed(0)} MB）`
+                : 'Holos 统一账号与云端空间配额'
+            }
           >
             {cloudUser?.avatar_url ? (
               <img
@@ -1323,7 +1345,14 @@ export const App: React.FC = () => {
             )}
             <span className="hide-xs-text">
               {cloudUser
-                ? `${cloudUser.display_name || cloudUser.username || cloudUser.email} (${(cloudUser.used_bytes / (1024 * 1024)).toFixed(1)}/64MB)`
+                ? (() => {
+                    const qBytes = cloudUser.quota_bytes > 0 ? cloudUser.quota_bytes : 64 * 1024 * 1024;
+                    const qLabel =
+                      qBytes >= 1024 * 1024 * 1024
+                        ? `${(qBytes / (1024 * 1024 * 1024)).toFixed(qBytes % (1024 * 1024 * 1024) === 0 ? 0 : 1)}GB`
+                        : `${Math.round(qBytes / (1024 * 1024))}MB`;
+                    return `${cloudUser.display_name || cloudUser.username || cloudUser.email} (${(cloudUser.used_bytes / (1024 * 1024)).toFixed(1)}MB/${qLabel})`;
+                  })()
                 : 'Holos 登录'}
             </span>
           </button>

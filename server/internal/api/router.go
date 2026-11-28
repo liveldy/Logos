@@ -106,7 +106,7 @@ func NewServer(
 	}
 }
 
-const CurrentAppVersion = "1.3.2"
+const CurrentAppVersion = "1.3.3"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -196,6 +196,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/holos/shares", s.handleHolosListShares)
 	mux.HandleFunc("GET /api/holos/shares/{id}", s.handleHolosGetShare)
 	mux.HandleFunc("PUT /api/holos/shares/{id}", s.handleHolosUpdateShare)
+	mux.HandleFunc("GET /api/holos/users", s.handleHolosListUsers)
+	mux.HandleFunc("GET /api/holos/users/{id}", s.handleHolosGetUser)
+	mux.HandleFunc("PUT /api/holos/users/{id}/quota", s.handleHolosUpdateUserQuota)
 
 	// Artifacts (root local & multi-tenant cloud) + Downloads (installer / APK)
 	mux.HandleFunc("GET /artifacts/", s.handleArtifactFile)
@@ -304,7 +307,7 @@ func writeErr(w http.ResponseWriter, status int, msg string) {
 }
 
 func writeKBError(w http.ResponseWriter, fallbackStatus int, err error) {
-	if errors.Is(err, auth.ErrQuotaExceeded) || strings.Contains(err.Error(), "64 MB") {
+	if errors.Is(err, auth.ErrQuotaExceeded) || strings.Contains(err.Error(), "64 MB") || strings.Contains(err.Error(), "配额") || strings.Contains(err.Error(), "quota exceeded") {
 		writeErr(w, http.StatusRequestEntityTooLarge, err.Error())
 		return
 	}
@@ -415,7 +418,7 @@ func (s *Server) handleStorageUpload(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 401, auth.ErrUnauthorized.Error())
 		return
 	}
-	if err := r.ParseMultipartForm(64 << 20); err != nil {
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		writeErr(w, 400, "文件解析失败: "+err.Error())
 		return
 	}
@@ -430,12 +433,16 @@ func (s *Server) handleStorageUpload(w http.ResponseWriter, r *http.Request) {
 		writeKBError(w, 413, err)
 		return
 	}
-	raw, err := io.ReadAll(io.LimitReader(file, (64<<20)+1))
+	maxRead := auth.DefaultQuotaBytes
+	if u, uErr := s.authSvc.GetUser(uid); uErr == nil && u.QuotaBytes > 0 {
+		maxRead = u.QuotaBytes
+	}
+	raw, err := io.ReadAll(io.LimitReader(file, maxRead+1))
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	if int64(len(raw)) > (64 << 20) {
+	if int64(len(raw)) > maxRead {
 		writeKBError(w, 413, auth.ErrQuotaExceeded)
 		return
 	}
@@ -977,7 +984,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 修复左侧知识库目录与书籍内章节过多时挤压错位的问题，新增内部平滑滚动与紧凑分页控件（同步适配共享区长书籍目录）\n2. 支持为书籍设置自定义图像封面（本地图片上传压缩、剪贴板粘贴或图片链接），并在目录列表、共享区与 PDF 导出封面同步呈现\n3. 支持共享内容与知识库的双向原地同步更新（作者修改后可直接更新原共享链接，已移入知识库的副本也可一键同步共享区最新版本）",
+		"changelog":           "1. 修复网页端点击 Holos 登录无法正常拉起授权页面的问题（消除异步点击丢失手势阻塞，全面采用可靠的 OAuth2/PKCE 跳转与回归链接恢复）\n2. 新增 Holos 管理端云端用户空间配额管理面板与回调接口，支持管理员实时查看、调整单用户及全员云端配额并通过 SSE 同步至客户端",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",

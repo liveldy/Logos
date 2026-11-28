@@ -30,11 +30,13 @@ import (
 	"logos-server/internal/db"
 )
 
-const DefaultQuotaBytes int64 = 64 * 1024 * 1024 // 64 MB per cloud user
+const DefaultQuotaBytes int64 = 64 * 1024 * 1024 // Default 64 MB per cloud user
+const MinQuotaBytes int64 = 1 * 1024 * 1024
+const MaxQuotaBytes int64 = 100 * 1024 * 1024 * 1024
 
 var (
 	ErrUnauthorized  = errors.New("未登录或登录状态已失效，请先登录")
-	ErrQuotaExceeded = errors.New("云端存储空间已达到 64 MB 上限")
+	ErrQuotaExceeded = errors.New("云端存储空间已达到配额上限")
 	reUsername       = regexp.MustCompile(`^[\p{L}\p{N}_.-]{3,32}$`)
 )
 
@@ -926,4 +928,207 @@ func (s *Service) ClearUserScope(uid, scope string) (int, int64, error) {
 		_, _ = s.store.DB.Exec(`DELETE FROM session_attachments WHERE owner_id = ? AND (file_path = ? OR file_path LIKE ?)`, uid, rootDir, prefix+"%")
 	}
 	return removed, freed, nil
+}
+
+// HolosUserQuotaInfo describes a cloud user and live storage usage for Holos Global Monitor.
+type HolosUserQuotaInfo struct {
+	ID          string `json:"id"`
+	HolosSub    string `json:"holos_sub"`
+	Username    string `json:"username"`
+	DisplayName string `json:"display_name"`
+	Email       string `json:"email"`
+	QuotaBytes  int64  `json:"quota_bytes"`
+	UsedBytes   int64  `json:"used_bytes"`
+	CreatedAt   string `json:"created_at"`
+	UpdatedAt   string `json:"updated_at"`
+}
+
+// FormatBytes formats a byte count into a human-readable unit string.
+func FormatBytes(b int64) string {
+	switch {
+	case b >= 1024*1024*1024:
+		gb := float64(b) / float64(1024*1024*1024)
+		if b%(1024*1024*1024) == 0 {
+			return fmt.Sprintf("%.0f GB", gb)
+		}
+		return fmt.Sprintf("%.2f GB", gb)
+	case b >= 1024*1024:
+		mb := float64(b) / float64(1024*1024)
+		if b%(1024*1024) == 0 {
+			return fmt.Sprintf("%.0f MB", mb)
+		}
+		return fmt.Sprintf("%.1f MB", mb)
+	case b >= 1024:
+		return fmt.Sprintf("%.1f KB", float64(b)/1024)
+	default:
+		return fmt.Sprintf("%d B", b)
+	}
+}
+
+// ParseQuotaBytes parses an administrator quota specification (e.g. "256", "512MB", "1.5GB", "default").
+func ParseQuotaBytes(raw string) (int64, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return 0, fmt.Errorf("配额不能为空")
+	}
+	low := strings.ToLower(s)
+	if low == "default" || low == "reset" || s == "默认" || s == "重置" || low == "0" {
+		return DefaultQuotaBytes, nil
+	}
+
+	// Split leading decimal number and trailing unit
+	compact := strings.ReplaceAll(strings.ToUpper(s), " ", "")
+	splitIdx := 0
+	for splitIdx < len(compact) {
+		ch := compact[splitIdx]
+		if (ch >= '0' && ch <= '9') || ch == '.' {
+			splitIdx++
+			continue
+		}
+		break
+	}
+	if splitIdx == 0 {
+		return 0, fmt.Errorf("无法识别配额数值 %q，请输入如 128、256MB、1GB 或 default", raw)
+	}
+	numStr := compact[:splitIdx]
+	unit := compact[splitIdx:]
+
+	val, err := strconvParseFloat(numStr)
+	if err != nil || val <= 0 {
+		return 0, fmt.Errorf("配额数值无效 %q", raw)
+	}
+
+	var mult float64
+	switch unit {
+	case "", "M", "MB", "MIB":
+		mult = 1024 * 1024
+	case "G", "GB", "GIB":
+		mult = 1024 * 1024 * 1024
+	case "K", "KB", "KIB":
+		mult = 1024
+	case "B":
+		mult = 1
+	case "T", "TB", "TIB":
+		mult = 1024 * 1024 * 1024 * 1024
+	default:
+		return 0, fmt.Errorf("不支持的容量单位 %q（支持 B / KB / MB / GB）", unit)
+	}
+
+	bytesVal := int64(val*mult + 0.5)
+	if bytesVal < MinQuotaBytes || bytesVal > MaxQuotaBytes {
+		return 0, fmt.Errorf("配额必须在 %s 至 %s 之间", FormatBytes(MinQuotaBytes), FormatBytes(MaxQuotaBytes))
+	}
+	return bytesVal, nil
+}
+
+func strconvParseFloat(s string) (float64, error) {
+	var intPart float64
+	var fracPart float64
+	fracDiv := 1.0
+	seenDot := false
+	seenDigit := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == '.' {
+			if seenDot {
+				return 0, fmt.Errorf("invalid number")
+			}
+			seenDot = true
+			continue
+		}
+		if c < '0' || c > '9' {
+			return 0, fmt.Errorf("invalid number")
+		}
+		seenDigit = true
+		d := float64(c - '0')
+		if !seenDot {
+			intPart = intPart*10 + d
+		} else {
+			fracDiv *= 10
+			fracPart += d / fracDiv
+		}
+	}
+	if !seenDigit {
+		return 0, fmt.Errorf("invalid number")
+	}
+	return intPart + fracPart, nil
+}
+
+// ListUsersForMonitor lists all registered cloud accounts and their live storage consumption.
+func (s *Service) ListUsersForMonitor() ([]HolosUserQuotaInfo, error) {
+	if s == nil || s.store == nil {
+		return []HolosUserQuotaInfo{}, nil
+	}
+	rows, err := s.store.DB.Query(`
+		SELECT id, COALESCE(holos_sub, ''), COALESCE(username, ''), COALESCE(display_name, ''),
+		       COALESCE(email, ''), quota_bytes, created_at, updated_at
+		FROM users
+		ORDER BY updated_at DESC, created_at DESC
+	`)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]HolosUserQuotaInfo, 0)
+	for rows.Next() {
+		var u HolosUserQuotaInfo
+		if err := rows.Scan(&u.ID, &u.HolosSub, &u.Username, &u.DisplayName, &u.Email, &u.QuotaBytes, &u.CreatedAt, &u.UpdatedAt); err != nil {
+			continue
+		}
+		if u.QuotaBytes <= 0 {
+			u.QuotaBytes = DefaultQuotaBytes
+		}
+		out = append(out, u)
+	}
+	_ = rows.Close()
+
+	// Populate UsedBytes after releasing the SQLite connection held by rows
+	for i := range out {
+		out[i].UsedBytes = s.CalcUsedBytes(out[i].ID)
+	}
+	return out, nil
+}
+
+// UpdateUserQuota updates the cloud storage quota for a user identified by id, holos_sub, username, or email.
+func (s *Service) UpdateUserQuota(target string, quotaBytes int64) (*User, error) {
+	if s == nil || s.store == nil {
+		return nil, fmt.Errorf("auth service unavailable")
+	}
+	target = strings.TrimSpace(target)
+	if target == "" {
+		return nil, fmt.Errorf("请指定要调整配额的用户 ID")
+	}
+	if quotaBytes < MinQuotaBytes || quotaBytes > MaxQuotaBytes {
+		return nil, fmt.Errorf("配额必须在 %s 至 %s 之间", FormatBytes(MinQuotaBytes), FormatBytes(MaxQuotaBytes))
+	}
+	var uid string
+	err := s.store.DB.QueryRow(`
+		SELECT id FROM users
+		WHERE id = ? OR holos_sub = ? OR LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)
+		LIMIT 1
+	`, target, target, target, target).Scan(&uid)
+	if err != nil || uid == "" {
+		return nil, fmt.Errorf("未找到云端用户: %s", target)
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	if _, err := s.store.DB.Exec(`UPDATE users SET quota_bytes = ?, updated_at = ? WHERE id = ?`, quotaBytes, now, uid); err != nil {
+		return nil, err
+	}
+	return s.GetUser(uid)
+}
+
+// UpdateAllUsersQuota applies a uniform cloud storage quota across all registered cloud accounts.
+func (s *Service) UpdateAllUsersQuota(quotaBytes int64) (int64, error) {
+	if s == nil || s.store == nil {
+		return 0, fmt.Errorf("auth service unavailable")
+	}
+	if quotaBytes < MinQuotaBytes || quotaBytes > MaxQuotaBytes {
+		return 0, fmt.Errorf("配额必须在 %s 至 %s 之间", FormatBytes(MinQuotaBytes), FormatBytes(MaxQuotaBytes))
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	res, err := s.store.DB.Exec(`UPDATE users SET quota_bytes = ?, updated_at = ?`, quotaBytes, now)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return n, nil
 }

@@ -275,9 +275,9 @@ func (m *Manager) SeedCloudUserIfEmpty(ownerID string) {
 	m.setMeta("user_seeded:"+ownerID, "1")
 	var cnt int
 	if err := m.store.DB.QueryRow(`SELECT COUNT(*) FROM documents WHERE owner_id = ?`, ownerID).Scan(&cnt); err == nil && cnt == 0 {
-		b, err := m.CreateBookFor(ownerID, "我的云端笔记本", "Logos", "obsidian-gold", "64MB 云端书籍空间", []string{"云端"})
+		b, err := m.CreateBookFor(ownerID, "我的云端笔记本", "Logos", "obsidian-gold", "个人云端书籍空间", []string{"云端"})
 		if err == nil {
-			_, _ = m.CreateFor(ownerID, b.ID, b.Slug+"/欢迎使用云端书库.md", "欢迎使用云端书库", "# 欢迎使用云端书库\n\n您可以在此创建云端书籍与 Markdown + LaTeX 文档（每账户享有 64MB 云端存储空间）。\n\n$$\nE = mc^2, \\qquad \\mathcal{F}(\\omega) = \\int_{-\\infty}^{\\infty} f(t)e^{-i\\omega t}\\,\\mathrm{d}t\n$$\n", []string{"云端", "LaTeX"}, "system")
+			_, _ = m.CreateFor(ownerID, b.ID, b.Slug+"/欢迎使用云端书库.md", "欢迎使用云端书库", "# 欢迎使用云端书库\n\n您可以在此创建云端书籍与 Markdown + LaTeX 文档，云端存储空间配额由 Holos 平台统一管理。\n\n$$\nE = mc^2, \\qquad \\mathcal{F}(\\omega) = \\int_{-\\infty}^{\\infty} f(t)e^{-i\\omega t}\\,\\mathrm{d}t\n$$\n", []string{"云端", "LaTeX"}, "system")
 		}
 	}
 }
