@@ -70,8 +70,8 @@ func (t *DocConverterTool) ParametersSchema() map[string]any {
 			},
 			"max_pages": map[string]any{
 				"type":        "integer",
-				"default":     30,
-				"description": "PDF 最大转换页数",
+				"default":     120,
+				"description": "PDF 默认最大转换页数（指定 page_range 时按所选页码区间全量转换）",
 			},
 			"page_range": map[string]any{
 				"type":        "string",
@@ -100,6 +100,15 @@ type convertParams struct {
 }
 
 func (t *DocConverterTool) Execute(ctx context.Context, caller string, raw json.RawMessage) (*Result, error) {
+	return t.ExecuteWithProgress(ctx, caller, raw, nil)
+}
+
+func (t *DocConverterTool) ExecuteWithProgress(
+	ctx context.Context,
+	caller string,
+	raw json.RawMessage,
+	onProgress func(processedPages, totalPages int, stage string),
+) (*Result, error) {
 	var p convertParams
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return nil, fmt.Errorf("invalid parameters: %w", err)
@@ -108,10 +117,13 @@ func (t *DocConverterTool) Execute(ctx context.Context, caller string, raw json.
 		p.Mode = "auto"
 	}
 	if p.MaxPages <= 0 {
-		p.MaxPages = 30
+		p.MaxPages = 120
 	}
 
 	if p.Mode == "export_pdf" {
+		if onProgress != nil {
+			onProgress(0, 1, "正在排版生成 PDF...")
+		}
 		md := strings.TrimSpace(p.MarkdownContent)
 		if md == "" && p.FilePath != "" {
 			if rawBytes, err := os.ReadFile(p.FilePath); err == nil {
@@ -124,6 +136,9 @@ func (t *DocConverterTool) Execute(ctx context.Context, caller string, raw json.
 		outPath, pdfURL, err := t.exporter.Export(ctx, p.Title, p.Author, md)
 		if err != nil {
 			return nil, err
+		}
+		if onProgress != nil {
+			onProgress(1, 1, "PDF 导出完成")
 		}
 		return &Result{
 			OK:              true,
@@ -183,31 +198,159 @@ func (t *DocConverterTool) Execute(ctx context.Context, caller string, raw json.
 		return nil, fmt.Errorf("必须提供 file_path 或上传文件")
 	}
 
-	out, err := t.worker.PostJSON(ctx, "/convert", map[string]any{
-		"file_path":         targetPath,
-		"mode":              p.Mode,
-		"max_pages":         p.MaxPages,
-		"page_range":        strings.TrimSpace(p.PageRange),
-		"assets_dir":        artifactsDir,
-		"assets_url_prefix": artPrefix,
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	md, _ := out["markdown"].(string)
-	engineUsed, _ := out["engine_used"].(string)
-	eqCount := 0
-	if eqs, ok := out["equations"].([]any); ok {
-		eqCount = len(eqs)
-	}
-
-	// #17 Link converted embedded images with diagram_render when vector DSL is extracted
 	convertDiags := p.ConvertDiagrams == nil || *p.ConvertDiagrams
+	ext := strings.ToLower(filepath.Ext(targetPath))
+
+	var (
+		out         map[string]any
+		md          string
+		engineUsed  string
+		eqsAccum    []any
+		allFigures  []any
+		totalPages  int
+		selPages    []any
+	)
+
+	if ext == ".pdf" {
+		if onProgress != nil {
+			onProgress(0, 1, "正在读取 PDF 目录与页数信息...")
+		}
+		info, infoErr := t.worker.PostJSON(ctx, "/pdf_info", map[string]any{
+			"file_path":  targetPath,
+			"max_pages":  p.MaxPages,
+			"page_range": strings.TrimSpace(p.PageRange),
+		})
+		var selectedIdx []int
+		if infoErr == nil && info != nil {
+			if tp, ok := info["total_pages"].(float64); ok {
+				totalPages = int(tp)
+			}
+			if rawIdx, ok := info["selected_indices"].([]any); ok {
+				for _, v := range rawIdx {
+					if fv, ok := v.(float64); ok {
+						selectedIdx = append(selectedIdx, int(fv))
+					}
+				}
+			}
+		}
+
+		// Process multi-page PDFs in bounded batches so neither PyWorker memory nor single-RPC time overflows
+		if len(selectedIdx) > 0 {
+			batchSize := 10
+			if strings.EqualFold(p.Mode, "ocr_all") {
+				batchSize = 4
+			}
+			var mdSections []string
+			var engines []string
+			seenEngine := map[string]bool{}
+			doneCount := 0
+			totalSel := len(selectedIdx)
+
+			for start := 0; start < totalSel; start += batchSize {
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
+				end := start + batchSize
+				if end > totalSel {
+					end = totalSel
+				}
+				batch := selectedIdx[start:end]
+				if onProgress != nil {
+					onProgress(doneCount, totalSel, fmt.Sprintf("正在转换第 %d - %d 页（共 %d 页）...", batch[0]+1, batch[len(batch)-1]+1, totalSel))
+				}
+				batchOut, bErr := t.worker.PostJSON(ctx, "/convert", map[string]any{
+					"file_path":         targetPath,
+					"mode":              p.Mode,
+					"max_pages":         p.MaxPages,
+					"page_range":        strings.TrimSpace(p.PageRange),
+					"page_indices":      batch,
+					"assets_dir":        artifactsDir,
+					"assets_url_prefix": artPrefix,
+				})
+				if bErr != nil {
+					return nil, bErr
+				}
+				bmd, _ := batchOut["markdown"].(string)
+				if strings.TrimSpace(bmd) != "" {
+					mdSections = append(mdSections, bmd)
+				}
+				if eng, _ := batchOut["engine_used"].(string); eng != "" && !seenEngine[eng] {
+					seenEngine[eng] = true
+					engines = append(engines, eng)
+				}
+				if beqs, ok := batchOut["equations"].([]any); ok {
+					eqsAccum = append(eqsAccum, beqs...)
+				}
+				if bfigs, ok := batchOut["extracted_figures"].([]any); ok {
+					allFigures = append(allFigures, bfigs...)
+				}
+				if bsel, ok := batchOut["selected_pages"].([]any); ok {
+					selPages = append(selPages, bsel...)
+				}
+				doneCount = end
+				if onProgress != nil {
+					onProgress(doneCount, totalSel, fmt.Sprintf("已完成 %d / %d 页", doneCount, totalSel))
+				}
+			}
+
+			md = strings.Join(mdSections, "\n\n---\n\n")
+			if totalPages > totalSel && strings.TrimSpace(p.PageRange) == "" {
+				md += fmt.Sprintf("\n\n> *[已默认转换前 %d / %d 页；如需继续转换后续章节，请在页码区间填写如 \"%d-%d\"]*", totalSel, totalPages, totalSel+1, min(totalPages, totalSel+120))
+			}
+			engineUsed = strings.Join(engines, " / ")
+			if engineUsed == "" {
+				engineUsed = "PyMuPDF4LLM Batched"
+			}
+			out = map[string]any{
+				"markdown":          md,
+				"equations":         eqsAccum,
+				"extracted_figures": allFigures,
+				"engine_used":       engineUsed,
+				"pages":             totalPages,
+				"selected_pages":    selPages,
+			}
+		}
+	}
+
+	if out == nil {
+		if onProgress != nil {
+			onProgress(0, 1, "正在解析与转换文档内容...")
+		}
+		var err error
+		out, err = t.worker.PostJSON(ctx, "/convert", map[string]any{
+			"file_path":         targetPath,
+			"mode":              p.Mode,
+			"max_pages":         p.MaxPages,
+			"page_range":        strings.TrimSpace(p.PageRange),
+			"assets_dir":        artifactsDir,
+			"assets_url_prefix": artPrefix,
+		})
+		if err != nil {
+			return nil, err
+		}
+		md, _ = out["markdown"].(string)
+		engineUsed, _ = out["engine_used"].(string)
+		if eqs, ok := out["equations"].([]any); ok {
+			eqsAccum = eqs
+		}
+		if figs, ok := out["extracted_figures"].([]any); ok {
+			allFigures = figs
+		}
+		if tp, ok := out["pages"].(float64); ok {
+			totalPages = int(tp)
+		}
+	}
+
+	eqCount := len(eqsAccum)
+
+	// Link converted embedded images with diagram_render when vector DSL is extracted
 	diagCount := 0
 	figCount := 0
-	if rawFigs, ok := out["extracted_figures"].([]any); ok && len(rawFigs) > 0 {
-		for _, rf := range rawFigs {
+	if len(allFigures) > 0 {
+		if onProgress != nil {
+			onProgress(len(selPages), max(1, len(selPages)), fmt.Sprintf("正在联动还原 %d 处文档插图...", len(allFigures)))
+		}
+		for _, rf := range allFigures {
 			fm, ok := rf.(map[string]any)
 			if !ok {
 				continue
@@ -244,6 +387,10 @@ func (t *DocConverterTool) Execute(ctx context.Context, caller string, raw json.
 	out["markdown"] = md
 	out["diagram_converted_count"] = diagCount
 	out["figure_count"] = figCount
+	if onProgress != nil {
+		pTotal := max(1, len(selPages))
+		onProgress(pTotal, pTotal, "转换完成")
+	}
 	return &Result{
 		OK:              true,
 		Summary:         summary,

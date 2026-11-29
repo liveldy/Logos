@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -17,6 +19,7 @@ import (
 	"github.com/google/uuid"
 
 	"logos-server/internal/ai"
+	"logos-server/internal/audit"
 	"logos-server/internal/auth"
 	"logos-server/internal/config"
 	"logos-server/internal/kb"
@@ -70,6 +73,9 @@ type Server struct {
 	kbMgr       *kb.Manager
 	shareMgr    *share.Manager
 	holosCtrl   *monitor.Controller
+	auditLogger *audit.Logger
+	convJobs    *tools.ConvertJobManager
+	bgCtx       context.Context
 	registry    *tools.Registry
 	assistant   *ai.Assistant
 	pyWorker    *tools.PyWorker
@@ -106,7 +112,80 @@ func NewServer(
 	}
 }
 
-const CurrentAppVersion = "1.3.3"
+func (s *Server) SetAuditLogger(l *audit.Logger) {
+	s.auditLogger = l
+}
+
+func (s *Server) SetConvertJobManager(m *tools.ConvertJobManager) {
+	s.convJobs = m
+}
+
+func (s *Server) SetBackgroundContext(ctx context.Context) {
+	s.bgCtx = ctx
+}
+
+func (s *Server) backgroundContext() context.Context {
+	if s.bgCtx != nil {
+		return s.bgCtx
+	}
+	return context.Background()
+}
+
+func clientIPFromReq(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+		if first, _, _ := strings.Cut(xff, ","); strings.TrimSpace(first) != "" {
+			return strings.TrimSpace(first)
+		}
+	}
+	if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
+		return xri
+	}
+	return strings.TrimSpace(r.RemoteAddr)
+}
+
+func clientTypeFromReq(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	if ct := strings.TrimSpace(r.Header.Get("X-Client-Type")); ct != "" {
+		return ct
+	}
+	ua := strings.ToLower(r.Header.Get("User-Agent"))
+	switch {
+	case strings.Contains(ua, "android"):
+		return "android"
+	case strings.Contains(ua, "wails") || strings.Contains(ua, "logosdesktop"):
+		return "desktop"
+	case ua != "":
+		return "web"
+	default:
+		return "api"
+	}
+}
+
+func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary, detail string) {
+	if s.auditLogger == nil {
+		return
+	}
+	if uid == "" && r != nil {
+		uid = auth.UserIDFromContext(r.Context())
+	}
+	s.auditLogger.Log(audit.Entry{
+		Level:      level,
+		Category:   category,
+		UserID:     uid,
+		ClientType: clientTypeFromReq(r),
+		Action:     action,
+		Summary:    summary,
+		Detail:     detail,
+		RemoteIP:   clientIPFromReq(r),
+	})
+}
+
+const CurrentAppVersion = "1.3.4"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -165,19 +244,26 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/proposals/{id}/approve", s.handleApproveProposal)
 	mux.HandleFunc("POST /api/proposals/{id}/reject", s.handleRejectProposal)
 
-	// Unified Shared Dual-Mode Tools + Upload
+	// Unified Shared Dual-Mode Tools + Upload + Background Conversion Jobs
 	mux.HandleFunc("GET /api/tools", s.handleToolsList)
 	mux.HandleFunc("GET /api/tools/history", s.handleToolsHistory)
 	mux.HandleFunc("POST /api/tools/{toolId}/execute", s.handleToolExecute)
+	mux.HandleFunc("POST /api/tools/doc_convert/jobs", s.handleStartConvertJob)
+	mux.HandleFunc("GET /api/tools/doc_convert/jobs/active", s.handleGetActiveConvertJob)
+	mux.HandleFunc("GET /api/tools/doc_convert/jobs/{id}", s.handleGetConvertJob)
+	mux.HandleFunc("POST /api/tools/doc_convert/jobs/{id}/cancel", s.handleCancelConvertJob)
 	mux.HandleFunc("POST /api/upload", s.handleUpload)
 
-	// AI Assistant Chat Sessions & SSE Streaming
+	// AI Assistant Chat Sessions & Cloud-Persistent SSE Streaming
 	mux.HandleFunc("GET /api/sessions", s.handleListSessions)
 	mux.HandleFunc("POST /api/sessions", s.handleCreateSession)
 	mux.HandleFunc("PATCH /api/sessions/{id}", s.handleRenameSession)
 	mux.HandleFunc("PATCH /api/sessions/{id}/policy", s.handleUpdateSessionPolicy)
 	mux.HandleFunc("DELETE /api/sessions/{id}", s.handleDeleteSession)
 	mux.HandleFunc("GET /api/sessions/{id}/messages", s.handleGetMessages)
+	mux.HandleFunc("GET /api/sessions/{id}/active-run", s.handleGetActiveChatRun)
+	mux.HandleFunc("GET /api/chat/runs/{runId}", s.handleGetChatRun)
+	mux.HandleFunc("GET /api/chat/runs/{runId}/stream", s.handleStreamChatRun)
 	mux.HandleFunc("POST /api/chat/stream", s.handleChatStream)
 	mux.HandleFunc("POST /api/chat/abort", s.handleChatAbort)
 
@@ -199,6 +285,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/holos/users", s.handleHolosListUsers)
 	mux.HandleFunc("GET /api/holos/users/{id}", s.handleHolosGetUser)
 	mux.HandleFunc("PUT /api/holos/users/{id}/quota", s.handleHolosUpdateUserQuota)
+	mux.HandleFunc("GET /api/holos/logs", s.handleHolosListLogs)
+	mux.HandleFunc("GET /api/holos/logs/export", s.handleHolosExportLogs)
 
 	// Artifacts (root local & multi-tenant cloud) + Downloads (installer / APK)
 	mux.HandleFunc("GET /artifacts/", s.handleArtifactFile)
@@ -331,11 +419,13 @@ func (s *Server) handleHolosExchange(w http.ResponseWriter, r *http.Request) {
 	}
 	user, token, isNew, err := s.authSvc.ExchangeHolosCode(r.Context(), in)
 	if err != nil {
+		s.auditLog(r, audit.LevelWarn, "auth", "", "holos_exchange_error", "Holos SSO 授权登录失败", err.Error())
 		writeErr(w, 401, err.Error())
 		return
 	}
 	s.kbMgr.SeedCloudUserIfEmpty(user.ID)
 	user.UsedBytes = s.authSvc.CalcUsedBytes(user.ID)
+	s.auditLog(r, audit.LevelInfo, "auth", user.ID, "holos_login", fmt.Sprintf("用户 %s 通过 Holos SSO 登录 (client=%s, new=%v)", firstNonEmpty(user.DisplayName, user.Username, user.Email, user.ID), in.ClientType, isNew), fmt.Sprintf("email=%s", user.Email))
 	status := 200
 	if isNew {
 		status = 201
@@ -346,6 +436,7 @@ func (s *Server) handleHolosExchange(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if uid := auth.UserIDFromContext(r.Context()); uid != "" {
 		s.authSvc.LogoutHolosSession(r.Context(), uid)
+		s.auditLog(r, audit.LevelInfo, "auth", uid, "logout", "用户退出登录", "")
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
@@ -807,6 +898,7 @@ func (s *Server) handleGlobalEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
 
 	uid := s.workspaceOwner(r)
 	cloud := s.cfg.Snapshot().CloudMode
@@ -833,12 +925,18 @@ func (s *Server) handleGlobalEvents(w http.ResponseWriter, r *http.Request) {
 					Type string `json:"type"`
 					Data struct {
 						OwnerID string `json:"owner_id"`
+						UserID  string `json:"user_id"`
+						All     bool   `json:"all"`
 						Public  bool   `json:"public"`
 					} `json:"data"`
 				}
 				if json.Unmarshal(msg, &env) == nil {
 					if env.Type == "share_updated" {
 						if !env.Data.Public && env.Data.OwnerID != "" && env.Data.OwnerID != uid {
+							continue
+						}
+					} else if env.Type == "quota_updated" {
+						if !env.Data.All && env.Data.UserID != "" && env.Data.UserID != uid && env.Data.OwnerID != uid {
 							continue
 						}
 					} else if env.Data.OwnerID != uid {
@@ -984,7 +1082,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 修复网页端点击 Holos 登录无法正常拉起授权页面的问题（消除异步点击丢失手势阻塞，全面采用可靠的 OAuth2/PKCE 跳转与回归链接恢复）\n2. 新增 Holos 管理端云端用户空间配额管理面板与回调接口，支持管理员实时查看、调整单用户及全员云端配额并通过 SSE 同步至客户端",
+		"changelog":           "1. 网页端点击 Holos 登录改为在新标签页打开授权页面，授权完成后自动回传状态至原工作区并保留编辑现场\n2. AI 助手升级为云端后台持久化执行，刷新页面或退出重开程序均不中断生成进度并自动续接流式输出，同时全面放宽长任务响应超时与大传输缓冲上限\n3. 导入与转换大文件升级为磁盘流式上传 + 后台分批页级转换，消除大型 PDF / 文档转换超时与中断问题",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",
@@ -1162,6 +1260,7 @@ func (s *Server) handleCreateBook(w http.ResponseWriter, r *http.Request) {
 		writeKBError(w, 400, err)
 		return
 	}
+	s.auditLog(r, audit.LevelInfo, "kb", uid, "book_create", fmt.Sprintf("创建书籍《%s》", b.Title), fmt.Sprintf("book_id=%s", b.ID))
 	writeJSON(w, 201, map[string]any{"ok": true, "book": b})
 }
 
@@ -1187,6 +1286,7 @@ func (s *Server) handleUpdateBook(w http.ResponseWriter, r *http.Request) {
 		writeKBError(w, 400, err)
 		return
 	}
+	s.auditLog(r, audit.LevelInfo, "kb", uid, "book_update", fmt.Sprintf("更新书籍《%s》", b.Title), fmt.Sprintf("book_id=%s", b.ID))
 	writeJSON(w, 200, map[string]any{"ok": true, "book": b})
 }
 
@@ -1201,6 +1301,7 @@ func (s *Server) handleDeleteBook(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, err.Error())
 		return
 	}
+	s.auditLog(r, audit.LevelInfo, "kb", uid, "book_delete", fmt.Sprintf("删除书籍 (delete_docs=%v)", deleteDocs), fmt.Sprintf("book_id=%s", id))
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
@@ -1474,6 +1575,7 @@ func (s *Server) handleKBCreate(w http.ResponseWriter, r *http.Request) {
 		writeKBError(w, 500, err)
 		return
 	}
+	s.auditLog(r, audit.LevelInfo, "kb", uid, "doc_create", fmt.Sprintf("创建文档《%s》", doc.Title), fmt.Sprintf("doc_id=%s path=%s words=%d", doc.ID, doc.Path, doc.WordCount))
 	writeJSON(w, 201, map[string]any{"ok": true, "doc": doc})
 }
 
@@ -1527,6 +1629,7 @@ func (s *Server) handleKBUpdate(w http.ResponseWriter, r *http.Request) {
 		writeKBError(w, 500, err)
 		return
 	}
+	s.auditLog(r, audit.LevelInfo, "kb", uid, "doc_update", fmt.Sprintf("更新文档《%s》", doc.Title), fmt.Sprintf("doc_id=%s words=%d summary=%s", doc.ID, doc.WordCount, body.Summary))
 	writeJSON(w, 200, map[string]any{"ok": true, "doc": doc})
 }
 
@@ -1540,6 +1643,7 @@ func (s *Server) handleKBDelete(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, err.Error())
 		return
 	}
+	s.auditLog(r, audit.LevelInfo, "kb", uid, "doc_delete", "删除文档", fmt.Sprintf("doc_id=%s", id))
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
@@ -1635,9 +1739,9 @@ func (s *Server) handleToolsHistory(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleToolExecute(w http.ResponseWriter, r *http.Request) {
 	regUID := auth.UserIDFromContext(r.Context())
-	r, _ = s.withWorkspaceOwner(r)
+	r, wsUID := s.withWorkspaceOwner(r)
 	toolID := r.PathValue("toolId")
-	raw, err := io.ReadAll(io.LimitReader(r.Body, 25<<20))
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 64<<20))
 	if err != nil {
 		writeErr(w, 400, err.Error())
 		return
@@ -1668,55 +1772,172 @@ func (s *Server) handleToolExecute(w http.ResponseWriter, r *http.Request) {
 	runJSONWithKeepalive(w, r, func() (map[string]any, error) {
 		res, execErr := s.registry.Execute(execCtx, caller, "", toolID, json.RawMessage(raw))
 		if execErr != nil {
+			s.auditLog(r, audit.LevelError, "tools", wsUID, "tool_execute_error", fmt.Sprintf("工具 %s 执行失败", toolID), execErr.Error())
 			return map[string]any{"ok": false, "error": execErr.Error(), "result": res}, execErr
 		}
+		sum := fmt.Sprintf("执行工具 %s", toolID)
+		if res != nil && res.Summary != "" {
+			sum = fmt.Sprintf("[%s] %s", toolID, res.Summary)
+		}
+		s.auditLog(r, audit.LevelInfo, "tools", wsUID, "tool_execute", sum, fmt.Sprintf("caller=%s", caller))
 		return map[string]any{"ok": true, "result": res}, nil
 	})
 }
 
+func (s *Server) handleStartConvertJob(w http.ResponseWriter, r *http.Request) {
+	if s.convJobs == nil {
+		writeErr(w, http.StatusServiceUnavailable, "后台文档转换服务尚未就绪")
+		return
+	}
+	r, uid := s.withWorkspaceOwner(r)
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 64<<20))
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	job, err := s.convJobs.StartDocConvertJob(s.backgroundContext(), uid, clientIPFromReq(r), json.RawMessage(raw))
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"ok": true, "job": job})
+}
+
+func (s *Server) handleGetActiveConvertJob(w http.ResponseWriter, r *http.Request) {
+	if s.convJobs == nil {
+		writeJSON(w, 200, map[string]any{"ok": true, "job": nil})
+		return
+	}
+	_, uid := s.withWorkspaceOwner(r)
+	job, err := s.convJobs.GetLatestActiveOrRecentJob(uid)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "job": job})
+}
+
+func (s *Server) handleGetConvertJob(w http.ResponseWriter, r *http.Request) {
+	if s.convJobs == nil {
+		writeErr(w, 404, "未找到转换任务")
+		return
+	}
+	_, uid := s.withWorkspaceOwner(r)
+	job, err := s.convJobs.GetJob(uid, r.PathValue("id"))
+	if err != nil {
+		writeErr(w, 404, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "job": job})
+}
+
+func (s *Server) handleCancelConvertJob(w http.ResponseWriter, r *http.Request) {
+	if s.convJobs == nil {
+		writeJSON(w, 200, map[string]any{"ok": true, "canceled": false})
+		return
+	}
+	_, uid := s.withWorkspaceOwner(r)
+	canceled := s.convJobs.CancelJob(uid, r.PathValue("id"))
+	writeJSON(w, 200, map[string]any{"ok": true, "canceled": canceled})
+}
+
 func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	r, uid := s.withWorkspaceOwner(r)
-	if err := r.ParseMultipartForm(100 << 20); err != nil {
-		writeErr(w, 400, "文件解析失败: "+err.Error())
-		return
-	}
-	file, header, err := r.FormFile("file")
+	mr, err := r.MultipartReader()
 	if err != nil {
-		writeErr(w, 400, "缺少 file 字段: "+err.Error())
+		writeErr(w, 400, "multipart 上传解析失败: "+err.Error())
 		return
 	}
-	defer file.Close()
 
-	if uid != "" && !strings.HasPrefix(uid, "client_") {
-		if qErr := s.authSvc.CheckQuota(uid, header.Size); qErr != nil {
-			writeKBError(w, 413, qErr)
-			return
+	const maxGeneralUpload int64 = 512 << 20 // 512MB streamed directly to disk
+	maxAllowed := maxGeneralUpload
+	if uid != "" && !strings.HasPrefix(uid, "client_") && s.authSvc != nil {
+		if u, uErr := s.authSvc.GetUser(uid); uErr == nil && u.QuotaBytes > 0 {
+			used := s.authSvc.CalcUsedBytes(uid)
+			rem := u.QuotaBytes - used
+			if rem <= 0 {
+				writeKBError(w, 413, auth.ErrQuotaExceeded)
+				return
+			}
+			maxAllowed = rem
 		}
 	}
 
 	_, uploadsDir, _ := s.cfg.UserDirs(uid)
-	cleanName := filepath.Base(header.Filename)
-	storedName := uuid.NewString()[:8] + "_" + cleanName
-	dest := filepath.Join(uploadsDir, storedName)
-	out, err := os.Create(dest)
-	if err != nil {
-		writeErr(w, 500, err.Error())
+	_ = os.MkdirAll(uploadsDir, 0o755)
+
+	var (
+		cleanName string
+		dest      string
+		written   int64
+		sessID    string
+	)
+	for {
+		part, pErr := mr.NextPart()
+		if pErr == io.EOF {
+			break
+		}
+		if pErr != nil {
+			if dest != "" {
+				_ = os.Remove(dest)
+			}
+			writeErr(w, 400, "上传流读取中断: "+pErr.Error())
+			return
+		}
+		switch part.FormName() {
+		case "session_id":
+			valBytes, _ := io.ReadAll(io.LimitReader(part, 1024))
+			sessID = strings.TrimSpace(string(valBytes))
+			_ = part.Close()
+		case "file":
+			cleanName = filepath.Base(part.FileName())
+			if cleanName == "" || cleanName == "." {
+				cleanName = "upload.bin"
+			}
+			storedName := uuid.NewString()[:8] + "_" + cleanName
+			dest = filepath.Join(uploadsDir, storedName)
+			out, cErr := os.Create(dest)
+			if cErr != nil {
+				_ = part.Close()
+				writeErr(w, 500, cErr.Error())
+				return
+			}
+			n, cpErr := io.Copy(out, io.LimitReader(part, maxAllowed+1))
+			_ = out.Close()
+			_ = part.Close()
+			if cpErr != nil {
+				_ = os.Remove(dest)
+				writeErr(w, 500, "写入上传文件失败: "+cpErr.Error())
+				return
+			}
+			if n > maxAllowed {
+				_ = os.Remove(dest)
+				if uid != "" && !strings.HasPrefix(uid, "client_") {
+					writeKBError(w, 413, auth.ErrQuotaExceeded)
+				} else {
+					writeErr(w, http.StatusRequestEntityTooLarge, "上传文件超过 512MB 上限")
+				}
+				return
+			}
+			written = n
+		default:
+			_ = part.Close()
+		}
+	}
+
+	if dest == "" {
+		writeErr(w, 400, "缺少 file 字段")
 		return
 	}
-	n, err := io.Copy(out, file)
-	_ = out.Close()
-	if err != nil {
-		writeErr(w, 500, err.Error())
-		return
+	if sessID != "" {
+		s.assistant.RecordSessionAttachment(uid, sessID, cleanName, dest, written)
 	}
-	if sessID := strings.TrimSpace(r.FormValue("session_id")); sessID != "" {
-		s.assistant.RecordSessionAttachment(uid, sessID, cleanName, dest, n)
-	}
+	s.auditLog(r, audit.LevelInfo, "tools", uid, "upload_file", fmt.Sprintf("上传文件《%s》(%d bytes)", cleanName, written), fmt.Sprintf("session_id=%s", sessID))
 	writeJSON(w, 200, map[string]any{
 		"ok":        true,
 		"filename":  cleanName,
 		"file_path": dest,
-		"size":      n,
+		"size":      written,
 	})
 }
 
@@ -1811,6 +2032,144 @@ func (s *Server) handleGetMessages(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "messages": msgs})
 }
 
+func (s *Server) handleGetActiveChatRun(w http.ResponseWriter, r *http.Request) {
+	_, uid := s.withWorkspaceOwner(r)
+	sid := r.PathValue("id")
+	snap, err := s.assistant.GetActiveSessionRun(uid, sid)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "run": snap})
+}
+
+func (s *Server) handleGetChatRun(w http.ResponseWriter, r *http.Request) {
+	_, uid := s.withWorkspaceOwner(r)
+	runID := r.PathValue("runId")
+	snap, err := s.assistant.GetRunSnapshot(uid, runID)
+	if err != nil {
+		writeErr(w, 404, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "run": snap})
+}
+
+func (s *Server) writeRunSSE(w http.ResponseWriter, r *http.Request, runID string, afterSeq int) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeErr(w, 500, "streaming unsupported")
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+
+	_, _ = w.Write([]byte(": connected\n\n"))
+	flusher.Flush()
+
+	lr, replay, ch, unsub := s.assistant.SubscribeRun(runID, afterSeq)
+	if lr == nil {
+		// Run already cleaned from memory; try fetching persisted DB snapshot
+		_, uid := s.withWorkspaceOwner(r)
+		snap, err := s.assistant.GetRunSnapshot(uid, runID)
+		if err != nil || snap == nil {
+			raw, _ := json.Marshal(ai.StreamEvent{Type: "error", Data: "未找到对话执行状态"})
+			_, _ = fmt.Fprintf(w, "data: %s\n\n", string(raw))
+			flusher.Flush()
+			return
+		}
+		if snap.Status == "completed" {
+			msgs, _ := s.assistant.GetMessages(snap.SessionID)
+			var doneMsg *ai.Message
+			for i := len(msgs) - 1; i >= 0; i-- {
+				if msgs[i].ID == snap.AssistantMsgID || msgs[i].Role == "assistant" {
+					m := msgs[i]
+					doneMsg = &m
+					break
+				}
+			}
+			if doneMsg != nil {
+				raw, _ := json.Marshal(ai.StreamEvent{Type: "done", Data: doneMsg})
+				_, _ = fmt.Fprintf(w, "data: %s\n\n", string(raw))
+			}
+		} else if snap.Error != "" {
+			raw, _ := json.Marshal(ai.StreamEvent{Type: "error", Data: snap.Error})
+			_, _ = fmt.Fprintf(w, "data: %s\n\n", string(raw))
+		}
+		flusher.Flush()
+		return
+	}
+	defer unsub()
+
+	sendSeqEvent := func(se ai.SequencedEvent) bool {
+		raw, err := json.Marshal(se.Event)
+		if err != nil {
+			return false
+		}
+		_, wErr := fmt.Fprintf(w, "id: %d\ndata: %s\n\n", se.Seq, string(raw))
+		if wErr != nil {
+			return false
+		}
+		flusher.Flush()
+		return true
+	}
+
+	lastSent := afterSeq
+	for _, se := range replay {
+		if se.Seq > lastSent {
+			if !sendSeqEvent(se) {
+				return
+			}
+			lastSent = se.Seq
+			if se.Event.Type == "done" {
+				return
+			}
+		}
+	}
+
+	ticker := time.NewTicker(1200 * time.Millisecond)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-r.Context().Done():
+			// Client refreshed / disconnected: unsubscribe cleanly WITHOUT canceling the background AI run!
+			return
+		case <-ticker.C:
+			_, wErr := w.Write([]byte(": keepalive\n\n"))
+			if wErr != nil {
+				return
+			}
+			flusher.Flush()
+		case se, open := <-ch:
+			if !open {
+				return
+			}
+			if se.Seq > lastSent {
+				if !sendSeqEvent(se) {
+					return
+				}
+				lastSent = se.Seq
+				if se.Event.Type == "done" {
+					return
+				}
+			}
+		}
+	}
+}
+
+func (s *Server) handleStreamChatRun(w http.ResponseWriter, r *http.Request) {
+	_, uid := s.withWorkspaceOwner(r)
+	runID := r.PathValue("runId")
+	if _, err := s.assistant.GetRunSnapshot(uid, runID); err != nil {
+		writeErr(w, 404, err.Error())
+		return
+	}
+	afterSeq, _ := strconv.Atoi(r.URL.Query().Get("after"))
+	s.writeRunSSE(w, r, runID, afterSeq)
+}
+
 func (s *Server) handleChatAbort(w http.ResponseWriter, r *http.Request) {
 	_, uid := s.withWorkspaceOwner(r)
 	var body struct {
@@ -1823,9 +2182,9 @@ func (s *Server) handleChatAbort(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 	regUID := auth.UserIDFromContext(r.Context())
-	r, _ = s.withWorkspaceOwner(r)
+	r, wsUID := s.withWorkspaceOwner(r)
 	var req ai.ChatRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<20)).Decode(&req); err != nil {
 		writeErr(w, 400, err.Error())
 		return
 	}
@@ -1855,56 +2214,18 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		tVal := eff.Temperature
 		req.LLM.Temperature = &tVal
 	}
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		writeErr(w, 500, "streaming unsupported")
-		return
-	}
 
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("Connection", "keep-alive")
-
-	var mu sync.Mutex
-	mu.Lock()
-	_, _ = w.Write([]byte(": connected\n\n"))
-	flusher.Flush()
-	mu.Unlock()
-
-	donePing := make(chan struct{})
-	go func() {
-		tk := time.NewTicker(1200 * time.Millisecond)
-		defer tk.Stop()
-		for {
-			select {
-			case <-donePing:
-				return
-			case <-r.Context().Done():
-				return
-			case <-tk.C:
-				mu.Lock()
-				_, _ = w.Write([]byte(": keepalive\n\n"))
-				flusher.Flush()
-				mu.Unlock()
-			}
-		}
-	}()
-
-	emit := func(evt ai.StreamEvent) {
-		raw, err := json.Marshal(evt)
-		if err != nil {
+	lr, _, err := s.assistant.StartBackgroundRun(s.backgroundContext(), wsUID, clientIPFromReq(r), req)
+	if err != nil {
+		if lr != nil && lr.ID != "" {
+			// A run is already active for this session: attach caller cleanly to the active stream
+			s.writeRunSSE(w, r, lr.ID, 0)
 			return
 		}
-		mu.Lock()
-		_, _ = fmt.Fprintf(w, "data: %s\n\n", string(raw))
-		flusher.Flush()
-		mu.Unlock()
+		writeErr(w, 400, err.Error())
+		return
 	}
-
-	if err := s.assistant.ChatStream(r.Context(), req, emit); err != nil {
-		emit(ai.StreamEvent{Type: "error", Data: err.Error()})
-	}
-	close(donePing)
+	s.writeRunSSE(w, r, lr.ID, 0)
 }
 
 func (s *Server) handleArtifactFile(w http.ResponseWriter, r *http.Request) {

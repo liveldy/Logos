@@ -175,8 +175,43 @@ export interface ChatSession {
   id: string;
   title: string;
   permission_policy: 'ask_always' | 'ask_modify' | 'session_auto';
+  active_run_id?: string;
   created_at: string;
   updated_at: string;
+}
+
+export interface ChatRunSnapshot {
+  id: string;
+  session_id: string;
+  user_msg_id?: string;
+  assistant_msg_id?: string;
+  status: 'running' | 'completed' | 'aborted' | 'error';
+  content?: string;
+  reasoning?: string;
+  tool_calls?: ToolCallRecord[];
+  segments?: ChatSegment[];
+  last_seq: number;
+  error?: string;
+  created_at: string;
+  updated_at: string;
+  finished_at?: string;
+}
+
+export interface ToolJob {
+  id: string;
+  tool_id: string;
+  status: 'running' | 'completed' | 'error' | 'canceled';
+  filename: string;
+  mode: string;
+  total_pages: number;
+  processed_pages: number;
+  progress: number;
+  stage: string;
+  result?: ToolResult;
+  error?: string;
+  created_at: string;
+  updated_at: string;
+  finished_at?: string;
 }
 
 export interface ChatSegment {

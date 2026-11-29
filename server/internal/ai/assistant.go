@@ -18,6 +18,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"logos-server/internal/audit"
 	"logos-server/internal/auth"
 	"logos-server/internal/config"
 	"logos-server/internal/db"
@@ -29,6 +30,7 @@ type Session struct {
 	ID               string `json:"id"`
 	Title            string `json:"title"`
 	PermissionPolicy string `json:"permission_policy"`
+	ActiveRunID      string `json:"active_run_id,omitempty"`
 	CreatedAt        string `json:"created_at"`
 	UpdatedAt        string `json:"updated_at"`
 }
@@ -63,19 +65,60 @@ type ToolCallRecord struct {
 }
 
 type StreamEvent struct {
-	Type string `json:"type"` // session | delta | reasoning | tool_start | tool_result | proposal | done | error
+	Type string `json:"type"` // session | run | delta | reasoning | tool_start | tool_result | proposal | rollback | done | error
 	Data any    `json:"data"`
 }
 
+type SequencedEvent struct {
+	Seq   int         `json:"seq"`
+	Event StreamEvent `json:"event"`
+}
+
+type RunSnapshot struct {
+	ID             string           `json:"id"`
+	OwnerID        string           `json:"-"`
+	SessionID      string           `json:"session_id"`
+	UserMsgID      string           `json:"user_msg_id,omitempty"`
+	AssistantMsgID string           `json:"assistant_msg_id,omitempty"`
+	Status         string           `json:"status"` // running | completed | aborted | error
+	Content        string           `json:"content,omitempty"`
+	Reasoning      string           `json:"reasoning,omitempty"`
+	ToolCalls      []ToolCallRecord `json:"tool_calls,omitempty"`
+	Segments       []ChatSegment    `json:"segments,omitempty"`
+	LastSeq        int              `json:"last_seq"`
+	Error          string           `json:"error,omitempty"`
+	CreatedAt      string           `json:"created_at"`
+	UpdatedAt      string           `json:"updated_at"`
+	FinishedAt     string           `json:"finished_at,omitempty"`
+}
+
+type LiveRun struct {
+	ID           string
+	OwnerID      string
+	SessionID    string
+	Cancel       context.CancelFunc
+	mu           sync.Mutex
+	userAborted  bool
+	events       []SequencedEvent
+	subs         map[chan SequencedEvent]struct{}
+	done         bool
+	snapshot     RunSnapshot
+	lastPersist  time.Time
+}
+
 type Assistant struct {
-	cfg        *config.Config
-	store      *db.Store
-	kbMgr      *kb.Manager
-	registry   *tools.Registry
-	client     *http.Client
-	sem        chan struct{}
-	runsMu     sync.Mutex
-	activeRuns map[string]context.CancelFunc
+	cfg         *config.Config
+	store       *db.Store
+	kbMgr       *kb.Manager
+	registry    *tools.Registry
+	audit       *audit.Logger
+	eventHook   func(ownerID, evtType string, payload any)
+	client      *http.Client
+	sem         chan struct{}
+	runsMu      sync.Mutex
+	activeRuns  map[string]context.CancelFunc
+	liveRuns    map[string]*LiveRun
+	sessionLive map[string]string
 }
 
 func NewAssistant(cfg *config.Config, store *db.Store, kbMgr *kb.Manager, reg *tools.Registry) *Assistant {
@@ -85,23 +128,47 @@ func NewAssistant(cfg *config.Config, store *db.Store, kbMgr *kb.Manager, reg *t
 	}
 	transport := &http.Transport{
 		DialContext: (&net.Dialer{
-			Timeout:   15 * time.Second,
+			Timeout:   20 * time.Second,
 			KeepAlive: 30 * time.Second,
 		}).DialContext,
-		TLSHandshakeTimeout:   15 * time.Second,
-		ResponseHeaderTimeout: 60 * time.Second,
-		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   20 * time.Second,
+		ResponseHeaderTimeout: 300 * time.Second,
+		IdleConnTimeout:       120 * time.Second,
 	}
-	return &Assistant{
+	asst := &Assistant{
 		cfg:      cfg,
 		store:    store,
 		kbMgr:    kbMgr,
 		registry: reg,
 		// Keep Timeout = 0 so long streaming responses are governed cleanly by ctx rather than cut off mid-generation.
-		client:     &http.Client{Transport: transport},
-		sem:        make(chan struct{}, maxAI),
-		activeRuns: make(map[string]context.CancelFunc),
+		client:      &http.Client{Transport: transport},
+		sem:         make(chan struct{}, maxAI),
+		activeRuns:  make(map[string]context.CancelFunc),
+		liveRuns:    make(map[string]*LiveRun),
+		sessionLive: make(map[string]string),
 	}
+	asst.markStaleRunsInterrupted()
+	return asst
+}
+
+func (a *Assistant) SetAuditLogger(l *audit.Logger) {
+	a.audit = l
+}
+
+func (a *Assistant) SetEventHook(fn func(ownerID, evtType string, payload any)) {
+	a.eventHook = fn
+}
+
+func (a *Assistant) markStaleRunsInterrupted() {
+	if a.store == nil || a.store.DB == nil {
+		return
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, _ = a.store.DB.Exec(`
+		UPDATE ai_runs
+		SET status = 'error', error_msg = '服务端已重启，上一次后台任务已停止', updated_at = ?, finished_at = ?
+		WHERE status = 'running'
+	`, now, now)
 }
 
 func (a *Assistant) ListSessions() ([]Session, error) {
@@ -126,6 +193,17 @@ func (a *Assistant) ListSessionsFor(ownerID string) ([]Session, error) {
 		if err := rows.Scan(&s.ID, &s.Title, &s.PermissionPolicy, &s.CreatedAt, &s.UpdatedAt); err != nil {
 			return nil, err
 		}
+		a.runsMu.Lock()
+		if rid := a.sessionLive[ownerID+":"+s.ID]; rid != "" {
+			if lr := a.liveRuns[rid]; lr != nil {
+				lr.mu.Lock()
+				if !lr.done {
+					s.ActiveRunID = rid
+				}
+				lr.mu.Unlock()
+			}
+		}
+		a.runsMu.Unlock()
 		list = append(list, s)
 	}
 	if list == nil {
@@ -272,7 +350,17 @@ func (a *Assistant) AbortSession(ownerID, sessionID string) bool {
 	key := ownerID + ":" + sessionID
 	a.runsMu.Lock()
 	cancel, ok := a.activeRuns[key]
+	rid := a.sessionLive[key]
+	var lr *LiveRun
+	if rid != "" {
+		lr = a.liveRuns[rid]
+	}
 	a.runsMu.Unlock()
+	if lr != nil {
+		lr.mu.Lock()
+		lr.userAborted = true
+		lr.mu.Unlock()
+	}
 	if ok && cancel != nil {
 		cancel()
 		return true
@@ -408,41 +496,448 @@ func (tr *turnTracker) rollback(mgr *kb.Manager, ownerID string) int {
 	return count
 }
 
-func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(StreamEvent)) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
-	select {
-	case a.sem <- struct{}{}:
-		defer func() { <-a.sem }()
-	case <-ctx.Done():
-		return ctx.Err()
+// StartBackgroundRun launches an AI turn on a detached background context (parentBgCtx)
+// so client page refreshes, app closes, or network hiccups never interrupt ongoing generation.
+func (a *Assistant) StartBackgroundRun(parentBgCtx context.Context, ownerID, clientIP string, req ChatRequest) (*LiveRun, *Session, error) {
+	if parentBgCtx == nil {
+		parentBgCtx = context.Background()
+	}
+	sess, err := a.resolveOrCreateSession(ownerID, req)
+	if err != nil {
+		return nil, nil, err
 	}
 
-	ownerID := auth.UserIDFromContext(ctx)
+	runKey := ownerID + ":" + sess.ID
+	a.runsMu.Lock()
+	if prevID := a.sessionLive[runKey]; prevID != "" {
+		if prev := a.liveRuns[prevID]; prev != nil {
+			prev.mu.Lock()
+			stillRunning := !prev.done
+			prev.mu.Unlock()
+			if stillRunning {
+				a.runsMu.Unlock()
+				return prev, sess, fmt.Errorf("当前对话已有任务正在后台执行中，请等待完成或先点击停止")
+			}
+		}
+	}
+	a.runsMu.Unlock()
 
-	var sess *Session
-	var err error
+	runID := "run_" + uuid.NewString()[:12]
+	now := time.Now().UTC().Format(time.RFC3339)
+
+	runCtx, cancel := context.WithTimeout(parentBgCtx, 45*time.Minute)
+	runCtx = auth.WithUserID(runCtx, ownerID)
+
+	lr := &LiveRun{
+		ID:        runID,
+		OwnerID:   ownerID,
+		SessionID: sess.ID,
+		Cancel:    cancel,
+		subs:      make(map[chan SequencedEvent]struct{}),
+		snapshot: RunSnapshot{
+			ID:        runID,
+			OwnerID:   ownerID,
+			SessionID: sess.ID,
+			Status:    "running",
+			CreatedAt: now,
+			UpdatedAt: now,
+		},
+	}
+
+	a.runsMu.Lock()
+	a.activeRuns[runKey] = cancel
+	a.liveRuns[runID] = lr
+	a.sessionLive[runKey] = runID
+	a.runsMu.Unlock()
+
+	_, _ = a.store.DB.Exec(`
+		INSERT INTO ai_runs (id, owner_id, session_id, status, created_at, updated_at)
+		VALUES (?, ?, ?, 'running', ?, ?)
+	`, runID, ownerID, sess.ID, now, now)
+
+	if a.audit != nil {
+		modelName := a.cfg.Snapshot().LLMModel
+		if req.LLM != nil && strings.TrimSpace(req.LLM.Model) != "" {
+			modelName = strings.TrimSpace(req.LLM.Model)
+		}
+		a.audit.Log(audit.Entry{
+			Level:    audit.LevelInfo,
+			Category: "chat",
+			UserID:   ownerID,
+			Action:   "chat_run_start",
+			Summary:  fmt.Sprintf("发起 AI 助手云端任务（模型: %s）", modelName),
+			Detail:   fmt.Sprintf("run_id=%s session_id=%s refs=%d attachments=%d", runID, sess.ID, len(req.DocRefs)+len(req.LocalDocRefs), len(req.Attachments)),
+			RemoteIP: clientIP,
+		})
+	}
+	if a.eventHook != nil {
+		a.eventHook(ownerID, "ai_run_updated", map[string]any{"run_id": runID, "session_id": sess.ID, "status": "running"})
+	}
+
+	lr.appendAndBroadcast(StreamEvent{Type: "session", Data: sess})
+	lr.appendAndBroadcast(StreamEvent{Type: "run", Data: map[string]any{"id": runID, "session_id": sess.ID, "status": "running"}})
+
+	go func() {
+		defer cancel()
+		startedAt := time.Now()
+		defer func() {
+			if rec := recover(); rec != nil {
+				lr.fail(fmt.Sprintf("内部异常: %v", rec))
+				a.persistRun(lr, true)
+			}
+			a.runsMu.Lock()
+			if cur, exists := a.activeRuns[runKey]; exists && fmt.Sprintf("%p", cur) == fmt.Sprintf("%p", cancel) {
+				delete(a.activeRuns, runKey)
+			}
+			a.runsMu.Unlock()
+			// Schedule delayed cleanup from in-memory map while SQLite keeps durable snapshot
+			time.AfterFunc(10*time.Minute, func() {
+				a.runsMu.Lock()
+				if a.sessionLive[runKey] == runID {
+					delete(a.sessionLive, runKey)
+				}
+				delete(a.liveRuns, runID)
+				a.runsMu.Unlock()
+			})
+		}()
+
+		asstMsg, execErr := a.executeChatSession(runCtx, req, sess, ownerID, lr, func(evt StreamEvent) {
+			if evt.Type == "session" || evt.Type == "run" {
+				return
+			}
+			lr.applyEvent(evt)
+			if evt.Type == "proposal" && a.eventHook != nil {
+				a.eventHook(ownerID, "proposal_created", evt.Data)
+			}
+			a.persistRun(lr, evt.Type == "tool_start" || evt.Type == "tool_result" || evt.Type == "proposal" || evt.Type == "done" || evt.Type == "error")
+		})
+
+		durMs := time.Since(startedAt).Milliseconds()
+		lr.mu.Lock()
+		wasAborted := lr.userAborted
+		lr.done = true
+		finalStatus := "completed"
+		errStr := ""
+		if wasAborted || runCtx.Err() == context.Canceled {
+			finalStatus = "aborted"
+			errStr = "对话已手动中断"
+		} else if execErr != nil {
+			finalStatus = "error"
+			errStr = execErr.Error()
+		}
+		lr.snapshot.Status = finalStatus
+		lr.snapshot.Error = errStr
+		if asstMsg != nil {
+			lr.snapshot.AssistantMsgID = asstMsg.ID
+		}
+		nowDone := time.Now().UTC().Format(time.RFC3339)
+		lr.snapshot.UpdatedAt = nowDone
+		lr.snapshot.FinishedAt = nowDone
+		subsCopy := make([]chan SequencedEvent, 0, len(lr.subs))
+		for ch := range lr.subs {
+			subsCopy = append(subsCopy, ch)
+		}
+		lr.mu.Unlock()
+
+		if execErr != nil {
+			lr.appendAndBroadcast(StreamEvent{Type: "error", Data: execErr.Error()})
+		}
+		a.persistRun(lr, true)
+
+		for _, ch := range subsCopy {
+			close(ch)
+			lr.mu.Lock()
+			delete(lr.subs, ch)
+			lr.mu.Unlock()
+		}
+
+		if a.audit != nil {
+			lvl := audit.LevelInfo
+			act := "chat_run_done"
+			sum := fmt.Sprintf("AI 助手任务完成（耗时 %dms）", durMs)
+			if finalStatus == "aborted" {
+				lvl = audit.LevelWarn
+				act = "chat_run_abort"
+				sum = "AI 助手任务被用户手动中断"
+			} else if finalStatus == "error" {
+				lvl = audit.LevelError
+				act = "chat_run_error"
+				sum = "AI 助手任务执行异常：" + errStr
+			}
+			a.audit.Log(audit.Entry{
+				Level:    lvl,
+				Category: "chat",
+				UserID:   ownerID,
+				Action:   act,
+				Summary:  sum,
+				Detail:   fmt.Sprintf("run_id=%s session_id=%s duration_ms=%d", runID, sess.ID, durMs),
+				RemoteIP: clientIP,
+			})
+		}
+		if a.eventHook != nil {
+			a.eventHook(ownerID, "ai_run_updated", map[string]any{
+				"run_id":     runID,
+				"session_id": sess.ID,
+				"status":     finalStatus,
+			})
+		}
+	}()
+
+	return lr, sess, nil
+}
+
+func (lr *LiveRun) appendAndBroadcast(evt StreamEvent) {
+	lr.mu.Lock()
+	seq := len(lr.events) + 1
+	se := SequencedEvent{Seq: seq, Event: evt}
+	lr.events = append(lr.events, se)
+	lr.snapshot.LastSeq = seq
+	for ch := range lr.subs {
+		select {
+		case ch <- se:
+		default:
+			// Drop if a slow disconnected subscriber filled buffer; live DB state & replay cover missed events.
+		}
+	}
+	lr.mu.Unlock()
+}
+
+func (lr *LiveRun) fail(msg string) {
+	lr.mu.Lock()
+	lr.done = true
+	lr.snapshot.Status = "error"
+	lr.snapshot.Error = msg
+	lr.snapshot.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	lr.snapshot.FinishedAt = lr.snapshot.UpdatedAt
+	lr.mu.Unlock()
+	lr.appendAndBroadcast(StreamEvent{Type: "error", Data: msg})
+}
+
+func (lr *LiveRun) applyEvent(evt StreamEvent) {
+	lr.mu.Lock()
+	switch evt.Type {
+	case "reasoning":
+		if chunk, ok := evt.Data.(string); ok && chunk != "" {
+			lr.snapshot.Reasoning += chunk
+			segs := lr.snapshot.Segments
+			if n := len(segs); n > 0 && segs[n-1].Type == "thinking" && !segs[n-1].Done {
+				segs[n-1].Content += chunk
+			} else {
+				segs = append(segs, ChatSegment{Type: "thinking", Content: chunk})
+			}
+			lr.snapshot.Segments = segs
+		}
+	case "delta":
+		if chunk, ok := evt.Data.(string); ok && chunk != "" {
+			lr.snapshot.Content += chunk
+			segs := lr.snapshot.Segments
+			if n := len(segs); n > 0 && segs[n-1].Type == "thinking" {
+				segs[n-1].Done = true
+			}
+			if n := len(segs); n > 0 && segs[n-1].Type == "text" {
+				segs[n-1].Content += chunk
+			} else {
+				segs = append(segs, ChatSegment{Type: "text", Content: chunk, Done: true})
+			}
+			lr.snapshot.Segments = segs
+		}
+	case "tool_start":
+		segs := lr.snapshot.Segments
+		if n := len(segs); n > 0 && segs[n-1].Type == "thinking" {
+			segs[n-1].Done = true
+		}
+		if tc, ok := evt.Data.(*ToolCallRecord); ok && tc != nil {
+			cp := *tc
+			segs = append(segs, ChatSegment{Type: "tool", Tool: &cp})
+		} else if tc, ok := evt.Data.(ToolCallRecord); ok {
+			cp := tc
+			segs = append(segs, ChatSegment{Type: "tool", Tool: &cp})
+		}
+		lr.snapshot.Segments = segs
+	case "tool_result":
+		var tc *ToolCallRecord
+		if ptr, ok := evt.Data.(*ToolCallRecord); ok && ptr != nil {
+			cp := *ptr
+			tc = &cp
+		} else if val, ok := evt.Data.(ToolCallRecord); ok {
+			cp := val
+			tc = &cp
+		}
+		if tc != nil {
+			lr.snapshot.ToolCalls = append(lr.snapshot.ToolCalls, *tc)
+			segs := lr.snapshot.Segments
+			updated := false
+			for i := len(segs) - 1; i >= 0; i-- {
+				if segs[i].Type == "tool" && segs[i].Tool != nil && segs[i].Tool.ID == tc.ID {
+					segs[i].Tool = tc
+					segs[i].Done = true
+					updated = true
+					break
+				}
+			}
+			if !updated {
+				segs = append(segs, ChatSegment{Type: "tool", Tool: tc, Done: true})
+			}
+			lr.snapshot.Segments = segs
+		}
+	case "done":
+		if msg, ok := evt.Data.(*Message); ok && msg != nil {
+			lr.snapshot.AssistantMsgID = msg.ID
+			lr.snapshot.Content = msg.Content
+			lr.snapshot.Reasoning = msg.Reasoning
+			lr.snapshot.ToolCalls = msg.ToolCalls
+			lr.snapshot.Segments = msg.Segments
+		}
+	}
+	lr.snapshot.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	lr.mu.Unlock()
+	lr.appendAndBroadcast(evt)
+}
+
+func (a *Assistant) persistRun(lr *LiveRun, force bool) {
+	if a.store == nil || a.store.DB == nil || lr == nil {
+		return
+	}
+	lr.mu.Lock()
+	if !force && !lr.lastPersist.IsZero() && time.Since(lr.lastPersist) < 500*time.Millisecond {
+		lr.mu.Unlock()
+		return
+	}
+	lr.lastPersist = time.Now()
+	snap := lr.snapshot
+	lr.mu.Unlock()
+
+	tcRaw, _ := json.Marshal(snap.ToolCalls)
+	segRaw, _ := json.Marshal(snap.Segments)
+	_, _ = a.store.DB.Exec(`
+		UPDATE ai_runs
+		SET status = ?, assistant_msg_id = ?, content = ?, reasoning = ?, tool_calls_json = ?, segments_json = ?, error_msg = ?, updated_at = ?, finished_at = ?
+		WHERE id = ?
+	`, snap.Status, snap.AssistantMsgID, snap.Content, snap.Reasoning, string(tcRaw), string(segRaw), snap.Error, snap.UpdatedAt, snap.FinishedAt, snap.ID)
+}
+
+// SubscribeRun replays all events strictly after afterSeq and returns a channel for future live events.
+// If the run is already finished, the returned channel is closed right after replay completes.
+func (a *Assistant) SubscribeRun(runID string, afterSeq int) (*LiveRun, []SequencedEvent, <-chan SequencedEvent, func()) {
+	a.runsMu.Lock()
+	lr := a.liveRuns[runID]
+	a.runsMu.Unlock()
+	if lr == nil {
+		return nil, nil, nil, func() {}
+	}
+	lr.mu.Lock()
+	var replay []SequencedEvent
+	for _, ev := range lr.events {
+		if ev.Seq > afterSeq {
+			replay = append(replay, ev)
+		}
+	}
+	if lr.done {
+		lr.mu.Unlock()
+		ch := make(chan SequencedEvent)
+		close(ch)
+		return lr, replay, ch, func() {}
+	}
+	ch := make(chan SequencedEvent, 512)
+	lr.subs[ch] = struct{}{}
+	lr.mu.Unlock()
+	unsub := func() {
+		lr.mu.Lock()
+		if _, ok := lr.subs[ch]; ok {
+			delete(lr.subs, ch)
+			close(ch)
+		}
+		lr.mu.Unlock()
+	}
+	return lr, replay, ch, unsub
+}
+
+func (a *Assistant) GetRunSnapshot(ownerID, runID string) (*RunSnapshot, error) {
+	a.runsMu.Lock()
+	lr := a.liveRuns[runID]
+	a.runsMu.Unlock()
+	if lr != nil && lr.OwnerID == ownerID {
+		lr.mu.Lock()
+		snap := lr.snapshot
+		lr.mu.Unlock()
+		return &snap, nil
+	}
+	var snap RunSnapshot
+	var tcRaw, segRaw string
+	err := a.store.DB.QueryRow(`
+		SELECT id, owner_id, session_id, user_msg_id, assistant_msg_id, status, content, reasoning, tool_calls_json, segments_json, error_msg, created_at, updated_at, finished_at
+		FROM ai_runs WHERE id = ? AND owner_id = ?
+	`, runID, ownerID).Scan(
+		&snap.ID, &snap.OwnerID, &snap.SessionID, &snap.UserMsgID, &snap.AssistantMsgID,
+		&snap.Status, &snap.Content, &snap.Reasoning, &tcRaw, &segRaw, &snap.Error,
+		&snap.CreatedAt, &snap.UpdatedAt, &snap.FinishedAt,
+	)
+	if err == sql.ErrNoRows {
+		return nil, fmt.Errorf("未找到运行记录")
+	}
+	if err != nil {
+		return nil, err
+	}
+	_ = json.Unmarshal([]byte(tcRaw), &snap.ToolCalls)
+	_ = json.Unmarshal([]byte(segRaw), &snap.Segments)
+	return &snap, nil
+}
+
+func (a *Assistant) GetActiveSessionRun(ownerID, sessionID string) (*RunSnapshot, error) {
+	a.runsMu.Lock()
+	rid := a.sessionLive[ownerID+":"+sessionID]
+	lr := a.liveRuns[rid]
+	a.runsMu.Unlock()
+	if lr != nil {
+		lr.mu.Lock()
+		snap := lr.snapshot
+		lr.mu.Unlock()
+		if snap.Status == "running" {
+			return &snap, nil
+		}
+	}
+	var dbID string
+	err := a.store.DB.QueryRow(`
+		SELECT id FROM ai_runs
+		WHERE owner_id = ? AND session_id = ? AND status = 'running'
+		ORDER BY updated_at DESC LIMIT 1
+	`, ownerID, sessionID).Scan(&dbID)
+	if err == nil && dbID != "" {
+		return a.GetRunSnapshot(ownerID, dbID)
+	}
+	return nil, nil
+}
+
+func (a *Assistant) resolveOrCreateSession(ownerID string, req ChatRequest) (*Session, error) {
 	if req.SessionID == "" {
 		title := req.Message
 		if r := []rune(title); len(r) > 22 {
 			title = string(r[:22]) + "…"
 		}
-		sess, err = a.CreateSessionFor(ownerID, title, req.DefaultPolicy)
-	} else {
-		sess, err = a.GetSessionFor(ownerID, req.SessionID)
-		if err != nil {
-			sess, err = a.CreateSessionFor(ownerID, "新对话", req.DefaultPolicy)
-		} else if sess.Title == "新对话" && strings.TrimSpace(req.Message) != "" {
-			autoTitle := strings.TrimSpace(req.Message)
-			if r := []rune(autoTitle); len(r) > 22 {
-				autoTitle = string(r[:22]) + "…"
-			}
-			if renamed, rErr := a.RenameSessionFor(ownerID, sess.ID, autoTitle); rErr == nil {
-				sess = renamed
-			}
+		return a.CreateSessionFor(ownerID, title, req.DefaultPolicy)
+	}
+	sess, err := a.GetSessionFor(ownerID, req.SessionID)
+	if err != nil {
+		return a.CreateSessionFor(ownerID, "新对话", req.DefaultPolicy)
+	}
+	if sess.Title == "新对话" && strings.TrimSpace(req.Message) != "" {
+		autoTitle := strings.TrimSpace(req.Message)
+		if r := []rune(autoTitle); len(r) > 22 {
+			autoTitle = string(r[:22]) + "…"
+		}
+		if renamed, rErr := a.RenameSessionFor(ownerID, sess.ID, autoTitle); rErr == nil {
+			sess = renamed
 		}
 	}
+	return sess, nil
+}
+
+func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(StreamEvent)) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	ownerID := auth.UserIDFromContext(ctx)
+	sess, err := a.resolveOrCreateSession(ownerID, req)
 	if err != nil {
 		return err
 	}
@@ -455,9 +950,27 @@ func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(S
 		delete(a.activeRuns, runKey)
 		a.runsMu.Unlock()
 	}()
+	emit(StreamEvent{Type: "session", Data: sess})
+	_, execErr := a.executeChatSession(ctx, req, sess, ownerID, nil, emit)
+	return execErr
+}
+
+func (a *Assistant) executeChatSession(
+	ctx context.Context,
+	req ChatRequest,
+	sess *Session,
+	ownerID string,
+	lr *LiveRun,
+	emit func(StreamEvent),
+) (*Message, error) {
+	select {
+	case a.sem <- struct{}{}:
+		defer func() { <-a.sem }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 
 	a.bindAttachmentsToSession(ownerID, sess.ID, req.Attachments)
-	emit(StreamEvent{Type: "session", Data: sess})
 
 	// Build user message with optional referenced docs & attachments metadata
 	userMeta := map[string]any{}
@@ -475,13 +988,19 @@ func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(S
 		Metadata:  userMeta,
 	}
 	if err := a.saveMessage(userMsg); err != nil {
-		return err
+		return nil, err
+	}
+	if lr != nil {
+		lr.mu.Lock()
+		lr.snapshot.UserMsgID = userMsg.ID
+		lr.mu.Unlock()
+		_, _ = a.store.DB.Exec(`UPDATE ai_runs SET user_msg_id = ? WHERE id = ?`, userMsg.ID, lr.ID)
 	}
 
 	// Support direct slash commands even without an external LLM key
 	if strings.HasPrefix(strings.TrimSpace(req.Message), "/") {
 		if handled, err := a.trySlashCommand(ctx, sess, req, emit); handled {
-			return err
+			return nil, err
 		}
 	}
 
@@ -514,7 +1033,7 @@ func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(S
 		_ = a.saveMessage(asstMsg)
 		emit(StreamEvent{Type: "delta", Data: reply})
 		emit(StreamEvent{Type: "done", Data: asstMsg})
-		return nil
+		return asstMsg, nil
 	}
 
 	// Build LLM conversation history (use native multimodal vision when configured model supports it)
@@ -524,7 +1043,7 @@ func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(S
 	toolsDef := a.allAssistantTools()
 	tracker := newTurnTracker()
 
-	// Multi-round agentic tool loop (max 8 rounds)
+	// Multi-round agentic tool loop (up to 16 rounds for deep multi-step tasks)
 	loopCtx := auth.WithResolvedLLM(ctx, auth.ResolvedLLM{
 		Provider:      snap.LLMProvider,
 		BaseURL:       snap.LLMBaseURL,
@@ -607,17 +1126,17 @@ func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(S
 		emit(evt)
 	}
 
-	for round := 0; round < 8; round++ {
+	for round := 0; round < 16; round++ {
 		if ctx.Err() != nil {
 			loopErr = ctx.Err()
 			break
 		}
-		deltaText, deltaReason, roundCalls, err := a.streamOneTurn(loopCtx, &snap, oaiMsgs, toolsDef, segEmit)
+		deltaText, deltaReason, roundCalls, err := a.streamOneTurnWithRetry(loopCtx, &snap, oaiMsgs, toolsDef, segEmit)
 		if err != nil && usedNativeVision && round == 0 && deltaText == "" && deltaReason == "" && len(roundCalls) == 0 && strings.Contains(err.Error(), "LLM API HTTP 400") {
 			// Upstream endpoint/model rejected native image_url; fall back to text + diagram/doc tools seamlessly.
 			usedNativeVision = false
 			oaiMsgs, _ = a.buildOpenAIMessages(ownerID, history, req.DocRefs, req.LocalDocRefs, req.Attachments, false)
-			deltaText, deltaReason, roundCalls, err = a.streamOneTurn(loopCtx, &snap, oaiMsgs, toolsDef, segEmit)
+			deltaText, deltaReason, roundCalls, err = a.streamOneTurnWithRetry(loopCtx, &snap, oaiMsgs, toolsDef, segEmit)
 		}
 		closeActiveThinking()
 		if deltaReason != "" {
@@ -687,7 +1206,7 @@ func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(S
 	}
 
 	if ctx.Err() != nil || loopErr != nil {
-		// #10 Roll back any files modified or proposals created during an interrupted turn
+		// Roll back any files modified or proposals created ONLY when user explicitly canceled/aborted
 		rolledBack := 0
 		if ctx.Err() != nil {
 			rolledBack = tracker.rollback(a.kbMgr, ownerID)
@@ -733,10 +1252,37 @@ func (a *Assistant) ChatStream(ctx context.Context, req ChatRequest, emit func(S
 		Metadata:  msgMeta,
 	}
 	if err := a.saveMessage(asstMsg); err != nil {
-		return err
+		return asstMsg, err
 	}
 	emit(StreamEvent{Type: "done", Data: asstMsg})
-	return nil
+	return asstMsg, nil
+}
+
+func (a *Assistant) streamOneTurnWithRetry(
+	ctx context.Context,
+	snap *config.Config,
+	messages []map[string]any,
+	toolsDef []map[string]any,
+	emit func(StreamEvent),
+) (string, string, []ToolCallRecord, error) {
+	var emittedAny bool
+	wrappedEmit := func(evt StreamEvent) {
+		if evt.Type == "delta" || evt.Type == "reasoning" {
+			emittedAny = true
+		}
+		emit(evt)
+	}
+	t, r, calls, err := a.streamOneTurn(ctx, snap, messages, toolsDef, wrappedEmit)
+	if err != nil && !emittedAny && len(calls) == 0 && ctx.Err() == nil && !strings.Contains(err.Error(), "LLM API HTTP 4") {
+		// Transient upstream connection error before any streamed output: retry once briefly
+		select {
+		case <-ctx.Done():
+			return t, r, calls, err
+		case <-time.After(1200 * time.Millisecond):
+		}
+		return a.streamOneTurn(ctx, snap, messages, toolsDef, emit)
+	}
+	return t, r, calls, err
 }
 
 func (a *Assistant) trySlashCommand(ctx context.Context, sess *Session, req ChatRequest, emit func(StreamEvent)) (bool, error) {
@@ -1331,7 +1877,7 @@ func (a *Assistant) streamOneTurn(
 	var tcOrder []int
 
 	scanner := bufio.NewScanner(resp.Body)
-	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 	for scanner.Scan() {
 		line := strings.TrimSpace(strings.TrimRight(scanner.Text(), "\r"))
 		if line == "" || !strings.HasPrefix(line, "data:") {

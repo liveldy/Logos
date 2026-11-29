@@ -13,8 +13,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from diagram_worker import render_mathplot_py, render_schemdraw
-from doc_converter import convert_document
+from doc_converter import convert_document, get_pdf_info
 from image_diagram import convert_image_to_diagram
+
+
+class ReusableThreadingHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+    daemon_threads = True
 
 
 class WorkerHandler(BaseHTTPRequestHandler):
@@ -44,13 +49,22 @@ class WorkerHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             data = self._read_json()
+            if self.path == "/pdf_info":
+                file_path = data.get("file_path", "")
+                max_pages = int(data.get("max_pages", 120))
+                page_range = str(data.get("page_range", "") or "")
+                info = get_pdf_info(file_path, max_pages=max_pages, page_range=page_range)
+                self._send_json(200, {"ok": True, **info})
+                return
+
             if self.path == "/convert":
                 file_path = data.get("file_path", "")
                 mode = data.get("mode", "auto")
-                max_pages = int(data.get("max_pages", 30))
+                max_pages = int(data.get("max_pages", 120))
                 page_range = str(data.get("page_range", "") or "")
                 assets_dir = data.get("assets_dir") or None
                 assets_url_prefix = str(data.get("assets_url_prefix", "/artifacts/") or "/artifacts/")
+                page_indices = data.get("page_indices")
                 res = convert_document(
                     file_path,
                     mode=mode,
@@ -58,6 +72,7 @@ class WorkerHandler(BaseHTTPRequestHandler):
                     page_range=page_range,
                     assets_dir=assets_dir,
                     assets_url_prefix=assets_url_prefix,
+                    page_indices=page_indices,
                 )
                 self._send_json(200, {"ok": True, **res})
                 return
@@ -135,7 +150,7 @@ def main():
                 pass
 
         threading.Thread(target=_prewarm_ocr, daemon=True).start()
-        srv = ThreadingHTTPServer((args.host, args.port), WorkerHandler)
+        srv = ReusableThreadingHTTPServer((args.host, args.port), WorkerHandler)
         sys.stderr.write(f"[logos-worker] listening on http://{args.host}:{args.port}\n")
         srv.serve_forever()
     elif args.cmd == "convert":

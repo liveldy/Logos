@@ -27,7 +27,7 @@ import {
   X,
 } from 'lucide-react';
 import { api, handlePDFExportDelivery } from '../api';
-import { Book, DiagramReplaceSource, DocSummary, Document, ToolExecutionRecord, ToolResult, ToolWorkbenchTab } from '../types';
+import { Book, DiagramReplaceSource, DocSummary, Document, ToolExecutionRecord, ToolJob, ToolResult, ToolWorkbenchTab } from '../types';
 import { MarkdownLatexView, renderDiagramToSVGString } from './MarkdownLatexView';
 import { QuizSourceMeta, QuizWorkbenchPanel } from './QuizWorkbenchPanel';
 import { ScientificDiagramEditor } from './ScientificDiagramEditor';
@@ -458,8 +458,100 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   const [pageRange, setPageRange] = useState('');
   const [convDragOver, setConvDragOver] = useState(false);
   const [convBusy, setConvBusy] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [convJob, setConvJob] = useState<ToolJob | null>(null);
   const [convRes, setConvRes] = useState<ToolResult | null>(null);
   const [convErr, setConvErr] = useState('');
+  const convJobIdRef = useRef<string>('');
+
+  const applyConvertJob = (job: ToolJob | null | undefined, fromRestore = false) => {
+    if (!job) return;
+    if (job.status === 'running') {
+      convJobIdRef.current = job.id;
+      setConvJob(job);
+      setConvBusy(true);
+      setConvErr('');
+      if (job.filename) {
+        setConvFile((prev) => prev || { filename: job.filename, file_path: '' });
+      }
+      return;
+    }
+    if (job.status === 'completed') {
+      if (fromRestore && convRes) return;
+      if (!job.result) {
+        api.getConvertJob(job.id)
+          .then((fullJob) => applyConvertJob(fullJob, fromRestore))
+          .catch(() => {
+            convJobIdRef.current = '';
+            setConvJob(null);
+            setConvBusy(false);
+            setUploadProgress(null);
+          });
+        return;
+      }
+      convJobIdRef.current = '';
+      setConvJob(null);
+      setConvBusy(false);
+      setUploadProgress(null);
+      setConvRes(job.result);
+      if (job.filename) {
+        setConvFile((prev) => prev || { filename: job.filename, file_path: '' });
+      }
+      return;
+    }
+    if (fromRestore) return;
+    convJobIdRef.current = '';
+    setConvJob(null);
+    setConvBusy(false);
+    setUploadProgress(null);
+    if (job.status === 'canceled') {
+      setConvErr('转换任务已取消');
+    } else if (job.status === 'error') {
+      setConvErr(job.error || '转换失败');
+    }
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    api.getActiveConvertJob()
+      .then((job) => {
+        if (!cancelled && job) applyConvertJob(job, true);
+      })
+      .catch(() => {});
+
+    const onSSE = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ type: string; data: ToolJob & { job_id?: string } }>).detail;
+      if (detail?.type !== 'convert_job_updated' || !detail.data) return;
+      const incomingId = detail.data.id || detail.data.job_id || '';
+      if (!incomingId) return;
+      const incoming: ToolJob = { ...detail.data, id: incomingId };
+      if (!convJobIdRef.current || convJobIdRef.current === incoming.id || incoming.status === 'running') {
+        applyConvertJob(incoming, false);
+      }
+    };
+    window.addEventListener('logos-sse-event', onSSE);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('logos-sse-event', onSSE);
+    };
+  }, [ownerKey]);
+
+  useEffect(() => {
+    if (!convJob || convJob.status !== 'running') return;
+    let alive = true;
+    const timer = window.setInterval(async () => {
+      try {
+        const latest = await api.getConvertJob(convJob.id);
+        if (alive) applyConvertJob(latest, false);
+      } catch {
+        // transient polling glitch; keep waiting cleanly
+      }
+    }, 1800);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [convJob?.id, convJob?.status]);
   const [pdfTitle, setPdfTitle] = useState('Logos 导出文档');
   const [pdfAuthor, setPdfAuthor] = useState('Logos');
   const [pdfMarkdown, setPdfMarkdown] = useState('# 导出 PDF 示例\n\n高斯积分：$$\\int_{-\\infty}^{\\infty} e^{-x^2}\\,\\mathrm{d}x = \\sqrt{\\pi}$$\n');
@@ -831,40 +923,68 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
 
   const handleFileUpload = async (file: File) => {
     setConvErr('');
+    setConvRes(null);
+    setConvJob(null);
+    convJobIdRef.current = '';
+    setUploadProgress(0);
     setConvBusy(true);
     try {
-      const uploaded = await api.uploadFile(file);
+      const uploaded = await api.uploadFile(file, undefined, (pct) => setUploadProgress(pct));
+      setUploadProgress(null);
       setConvFile({ filename: uploaded.filename, file_path: uploaded.file_path });
-      const res = await api.executeTool('doc_convert', {
+      const job = await api.startConvertJob({
         file_path: uploaded.file_path,
+        filename: uploaded.filename,
         mode: convMode,
         page_range: pageRange.trim(),
         convert_diagrams: true,
       });
-      setConvRes(res);
+      applyConvertJob(job, false);
     } catch (e: any) {
       setConvErr(e.message || '转换失败');
-    } finally {
+      setUploadProgress(null);
       setConvBusy(false);
     }
   };
 
   const runConvert = async () => {
-    if (!convFile) return;
+    if (!convFile || !convFile.file_path) {
+      setConvErr('请重新选择本地文件后再执行转换');
+      return;
+    }
     setConvErr('');
+    setConvRes(null);
+    setConvJob(null);
+    convJobIdRef.current = '';
+    setUploadProgress(null);
     setConvBusy(true);
     try {
-      const res = await api.executeTool('doc_convert', {
+      const job = await api.startConvertJob({
         file_path: convFile.file_path,
+        filename: convFile.filename,
         mode: convMode,
         page_range: pageRange.trim(),
         convert_diagrams: true,
       });
-      setConvRes(res);
+      applyConvertJob(job, false);
     } catch (e: any) {
       setConvErr(e.message || '转换失败');
-    } finally {
       setConvBusy(false);
+    }
+  };
+
+  const cancelConvert = async () => {
+    const jid = convJob?.id || convJobIdRef.current;
+    if (!jid) return;
+    try {
+      await api.cancelConvertJob(jid);
+      convJobIdRef.current = '';
+      setConvJob(null);
+      setConvBusy(false);
+      setUploadProgress(null);
+      setConvErr('已取消转换任务');
+    } catch (e: any) {
+      setConvErr(e.message || '取消转换失败');
     }
   };
 
@@ -1187,8 +1307,31 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             </div>
 
             {convBusy && (
-              <div className="msg-bubble" style={{ alignSelf: 'stretch', color: 'var(--accent)' }}>
-                正在处理中，请稍候...
+              <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                  <span style={{ color: 'var(--accent)', fontWeight: 600 }}>
+                    {uploadProgress !== null
+                      ? `正在流式上传文件 (${uploadProgress}%)...`
+                      : convJob
+                        ? `${convJob.stage || '正在云端分片解析'}${convJob.total_pages > 0 ? ` · 第 ${convJob.processed_pages}/${convJob.total_pages} 页` : ''} (${convJob.progress}%)`
+                        : '正在处理中，请稍候...'}
+                  </span>
+                  {convJob?.status === 'running' && (
+                    <button type="button" className="btn btn-sm" onClick={() => void cancelConvert()}>
+                      <X size={13} /> 取消任务
+                    </button>
+                  )}
+                </div>
+                <div style={{ width: '100%', height: 6, borderRadius: 999, background: 'var(--border)', overflow: 'hidden' }}>
+                  <div
+                    style={{
+                      width: `${Math.max(4, Math.min(100, uploadProgress !== null ? uploadProgress : (convJob?.progress ?? 12)))}%`,
+                      height: '100%',
+                      background: 'var(--accent)',
+                      transition: 'width 0.25s ease',
+                    }}
+                  />
+                </div>
               </div>
             )}
 

@@ -12,8 +12,10 @@ import (
 	"strconv"
 	"strings"
 
+	"logos-server/internal/audit"
 	"logos-server/internal/auth"
 	"logos-server/internal/share"
+	"time"
 )
 
 func writeShareErr(w http.ResponseWriter, err error) {
@@ -119,6 +121,7 @@ func (s *Server) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 			writeShareErr(w, err)
 			return
 		}
+		s.auditLog(r, audit.LevelInfo, "share", uid, "share_create_image", fmt.Sprintf("发布共享图像《%s》", item.Title), fmt.Sprintf("share_id=%s size=%d", item.ID, item.SizeBytes))
 		writeJSON(w, http.StatusCreated, map[string]any{"ok": true, "item": item})
 		return
 	}
@@ -176,6 +179,7 @@ func (s *Server) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 		writeShareErr(w, err)
 		return
 	}
+	s.auditLog(r, audit.LevelInfo, "share", uid, "share_create", fmt.Sprintf("提交共享 %s《%s》", item.Kind, item.Title), fmt.Sprintf("share_id=%s size=%d", item.ID, item.SizeBytes))
 	writeJSON(w, http.StatusCreated, map[string]any{"ok": true, "item": item})
 }
 
@@ -313,6 +317,7 @@ func (s *Server) handleImportShare(w http.ResponseWriter, r *http.Request) {
 		writeShareErr(w, err)
 		return
 	}
+	s.auditLog(r, audit.LevelInfo, "share", uid, "share_import", "从共享区移入个人知识库", fmt.Sprintf("share_id=%s", r.PathValue("id")))
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "imported": res})
 }
 
@@ -669,8 +674,9 @@ func (s *Server) handleHolosUpdateUserQuota(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if s.bus != nil {
-		s.bus.Publish("quota_updated", map[string]any{"user_id": u.ID, "quota_bytes": u.QuotaBytes})
+		s.bus.Publish("quota_updated", map[string]any{"user_id": u.ID, "owner_id": u.ID, "quota_bytes": u.QuotaBytes})
 	}
+	s.auditLog(r, audit.LevelInfo, "quota", u.ID, "holos_quota_update", fmt.Sprintf("管理员调整用户配额为 %s", auth.FormatBytes(u.QuotaBytes)), fmt.Sprintf("actor=%s", r.Header.Get("X-Holos-Actor-Name")))
 	if s.holosCtrl != nil {
 		s.holosCtrl.SyncNow()
 	}
@@ -834,12 +840,22 @@ func (s *Server) handleHolosAction(w http.ResponseWriter, r *http.Request) {
 	}
 	actorID := strings.TrimSpace(r.Header.Get("X-Holos-Actor-Id"))
 	actorName := strings.TrimSpace(r.Header.Get("X-Holos-Actor-Name"))
+	if req.PanelID == "cloud_logs" || req.ActionID == "view_user_logs" || req.ActionID == "export_user_logs" {
+		resp, statusCode, lErr := s.handleHolosCloudLogsAction(req.ActionID, req.ItemID, req.InputValue, extra, actorID, actorName)
+		if lErr != nil {
+			writeErr(w, statusCode, lErr.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, resp)
+		return
+	}
 	if req.PanelID == "users_quota" {
 		resp, statusCode, hErr := s.handleHolosUserQuotaAction(req.ActionID, req.ItemID, req.InputValue, extra, actorID, actorName)
 		if hErr != nil {
 			writeErr(w, statusCode, hErr.Error())
 			return
 		}
+		s.auditLog(r, audit.LevelInfo, "quota", req.ItemID, "holos_"+req.ActionID, fmt.Sprint(resp["message"]), fmt.Sprintf("actor=%s(%s)", actorName, actorID))
 		writeJSON(w, http.StatusOK, resp)
 		return
 	}
@@ -848,7 +864,181 @@ func (s *Server) handleHolosAction(w http.ResponseWriter, r *http.Request) {
 		writeShareErr(w, err)
 		return
 	}
+	s.auditLog(r, audit.LevelInfo, "share", "", "holos_"+req.ActionID, fmt.Sprint(resp["message"]), fmt.Sprintf("panel=%s item=%s actor=%s", req.PanelID, req.ItemID, actorName))
 	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) handleHolosCloudLogsAction(actionID, itemID, inputValue string, extra map[string]any, actorID, actorName string) (map[string]any, int, error) {
+	if s.auditLogger == nil {
+		return nil, http.StatusServiceUnavailable, fmt.Errorf("cloud audit logger unavailable")
+	}
+	uidFilter := strings.TrimSpace(itemID)
+	if uidFilter == "__all__" || uidFilter == "all" {
+		uidFilter = ""
+	}
+	if uidFilter != "" && strings.HasPrefix(uidFilter, "user:") {
+		uidFilter = strings.TrimPrefix(uidFilter, "user:")
+	}
+
+	rawFilter := strings.TrimSpace(inputValue)
+	if rawFilter == "" && extra != nil {
+		if qv, ok := extra["q"]; ok && qv != nil {
+			rawFilter = strings.TrimSpace(fmt.Sprint(qv))
+		}
+	}
+	_ = actorID
+	_ = actorName
+
+	switch strings.TrimSpace(actionID) {
+	case "view_logs", "view_user_logs", "filter_logs":
+		f := audit.ParseFilterExpression(rawFilter, uidFilter)
+		if extra != nil {
+			if lv, ok := extra["level"]; ok && lv != nil {
+				f.Level = strings.TrimSpace(fmt.Sprint(lv))
+			}
+			if cat, ok := extra["category"]; ok && cat != nil {
+				f.Category = strings.TrimSpace(fmt.Sprint(cat))
+			}
+			if uidExtra, ok := extra["user_id"]; ok && uidExtra != nil && strings.TrimSpace(fmt.Sprint(uidExtra)) != "" {
+				f.UserID = strings.TrimSpace(fmt.Sprint(uidExtra))
+			}
+		}
+		f.Limit = 200
+		logs, total, err := s.auditLogger.Query(f)
+		if err != nil {
+			return nil, http.StatusInternalServerError, err
+		}
+		title := fmt.Sprintf("Logos 全站云端运行日志（共 %d 条，展示最新 %d 条）", total, len(logs))
+		if f.UserID != "" {
+			title = fmt.Sprintf("用户 %s 云端运行日志（共 %d 条）", f.UserID, total)
+		}
+		return map[string]any{
+			"ok":                     true,
+			"message":                fmt.Sprintf("已加载 %d 条云端日志（总计 %d 条）", len(logs), total),
+			"viewer_title":           title,
+			"total":                  total,
+			"logs":                   logs,
+			"filter_query":           rawFilter,
+			"filter_action_id":       "filter_logs",
+			"export_action_id":       "export_logs_csv",
+			"export_json_action_id":  "export_logs_json",
+			"target_item_id":         itemID,
+		}, http.StatusOK, nil
+
+	case "export_logs_csv", "export_user_logs":
+		f := audit.ParseFilterExpression(rawFilter, uidFilter)
+		f.Limit = 5000
+		rawCSV, count, err := s.auditLogger.ExportCSV(f)
+		if err != nil {
+			return nil, http.StatusInternalServerError, err
+		}
+		fname := fmt.Sprintf("logos-cloud-logs-%s.csv", time.Now().UTC().Format("20060102-150405"))
+		if f.UserID != "" {
+			fname = fmt.Sprintf("logos-logs-%s-%s.csv", f.UserID, time.Now().UTC().Format("20060102-150405"))
+		}
+		return map[string]any{
+			"ok":                true,
+			"message":           fmt.Sprintf("已生成 CSV 导出文件（%d 条日志）", count),
+			"download_filename": fname,
+			"download_mime":     "text/csv;charset=utf-8",
+			"download_content":  string(rawCSV),
+		}, http.StatusOK, nil
+
+	case "export_logs_json":
+		f := audit.ParseFilterExpression(rawFilter, uidFilter)
+		f.Limit = 5000
+		rawJSON, count, err := s.auditLogger.ExportJSON(f)
+		if err != nil {
+			return nil, http.StatusInternalServerError, err
+		}
+		fname := fmt.Sprintf("logos-cloud-logs-%s.json", time.Now().UTC().Format("20060102-150405"))
+		if f.UserID != "" {
+			fname = fmt.Sprintf("logos-logs-%s-%s.json", f.UserID, time.Now().UTC().Format("20060102-150405"))
+		}
+		return map[string]any{
+			"ok":                true,
+			"message":           fmt.Sprintf("已生成 JSON 导出文件（%d 条日志）", count),
+			"download_filename": fname,
+			"download_mime":     "application/json;charset=utf-8",
+			"download_content":  string(rawJSON),
+		}, http.StatusOK, nil
+
+	default:
+		return nil, http.StatusBadRequest, fmt.Errorf("unknown cloud_logs action: %s", actionID)
+	}
+}
+
+func (s *Server) handleHolosListLogs(w http.ResponseWriter, r *http.Request) {
+	if !s.verifyHolosCallback(r) {
+		writeErr(w, http.StatusUnauthorized, "invalid Holos callback token")
+		return
+	}
+	if s.auditLogger == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "total": 0, "logs": []any{}})
+		return
+	}
+	q := r.URL.Query()
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	offset, _ := strconv.Atoi(q.Get("offset"))
+	logs, total, err := s.auditLogger.Query(audit.Filter{
+		UserID:   strings.TrimSpace(q.Get("user_id")),
+		Level:    strings.TrimSpace(q.Get("level")),
+		Category: strings.TrimSpace(q.Get("category")),
+		Query:    strings.TrimSpace(q.Get("q")),
+		Limit:    limit,
+		Offset:   offset,
+	})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "total": total, "logs": logs})
+}
+
+func (s *Server) handleHolosExportLogs(w http.ResponseWriter, r *http.Request) {
+	if !s.verifyHolosCallback(r) {
+		writeErr(w, http.StatusUnauthorized, "invalid Holos callback token")
+		return
+	}
+	if s.auditLogger == nil {
+		writeErr(w, http.StatusServiceUnavailable, "cloud audit logger unavailable")
+		return
+	}
+	q := r.URL.Query()
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	if limit <= 0 {
+		limit = 5000
+	}
+	f := audit.Filter{
+		UserID:   strings.TrimSpace(q.Get("user_id")),
+		Level:    strings.TrimSpace(q.Get("level")),
+		Category: strings.TrimSpace(q.Get("category")),
+		Query:    strings.TrimSpace(q.Get("q")),
+		Limit:    limit,
+	}
+	format := strings.ToLower(strings.TrimSpace(q.Get("format")))
+	ts := time.Now().UTC().Format("20060102-150405")
+	if format == "json" {
+		raw, _, err := s.auditLogger.ExportJSON(f)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"logos-cloud-logs-%s.json\"", ts))
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(raw)
+		return
+	}
+	raw, _, err := s.auditLogger.ExportCSV(f)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"logos-cloud-logs-%s.csv\"", ts))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(raw)
 }
 
 func (s *Server) handleHolosListShares(w http.ResponseWriter, r *http.Request) {

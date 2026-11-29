@@ -17,6 +17,7 @@ import (
 
 	"logos-server/internal/ai"
 	"logos-server/internal/api"
+	"logos-server/internal/audit"
 	"logos-server/internal/auth"
 	"logos-server/internal/config"
 	"logos-server/internal/db"
@@ -603,5 +604,108 @@ func TestHolosUserQuotaCallbacks(t *testing.T) {
 	uNormAfter, _ := authSvc.GetUser("u_norm")
 	if uTightAfter.QuotaBytes != auth.DefaultQuotaBytes || uNormAfter.QuotaBytes != auth.DefaultQuotaBytes {
 		t.Fatalf("expected all users reset to 64MB, got %d & %d", uTightAfter.QuotaBytes, uNormAfter.QuotaBytes)
+	}
+}
+
+func TestCloudLogsAdminOnlyCallbackAndExport(t *testing.T) {
+	cfg, store, authSvc, kbMgr, mgr := setupShareTestEnv(t)
+	seedTestUser(t, store, "u_tight", "TightUser", auth.DefaultQuotaBytes)
+	seedTestUser(t, store, "u_norm", "NormUser", auth.DefaultQuotaBytes)
+
+	reg := tools.NewRegistry(store)
+	asst := ai.NewAssistant(cfg, store, kbMgr, reg)
+	pyWorker := tools.NewPyWorker(cfg)
+	pdfExp := tools.NewPDFExporter(cfg, nil, pyWorker)
+	bus := api.NewBroadcaster()
+	logger := audit.NewLogger(store)
+
+	logger.Log(audit.Entry{
+		Level:      audit.LevelError,
+		Category:   "chat",
+		UserID:     "u_tight",
+		UserLabel:  "TightUser",
+		ClientType: "web",
+		Action:     "chat_timeout",
+		Summary:    "AI 超时诊断",
+		Detail:     "key=sk-1234567890abcdef123456",
+		RemoteIP:   "127.0.0.1",
+	})
+	logger.Log(audit.Entry{
+		Level:      audit.LevelInfo,
+		Category:   "tools",
+		UserID:     "u_norm",
+		UserLabel:  "NormUser",
+		ClientType: "desktop",
+		Action:     "convert_done",
+		Summary:    "大文档分片转换完成",
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ctrl := monitor.StartHolosReporter(ctx, cfg, store, api.CurrentAppVersion, nil)
+	srv := api.NewServer(cfg, authSvc, kbMgr, mgr, ctrl, reg, asst, pyWorker, pdfExp, bus, "")
+	srv.SetAuditLogger(logger)
+	handler := srv.Handler()
+
+	// 1. Regular user / unauthenticated caller must NEVER access cloud logs (401 on Holos endpoints, 404 on user /api/logs)
+	for _, path := range []string{"/api/holos/logs", "/api/holos/logs/export?format=csv"} {
+		reqNoTok := httptest.NewRequest(http.MethodGet, path, nil)
+		rrNoTok := httptest.NewRecorder()
+		handler.ServeHTTP(rrNoTok, reqNoTok)
+		if rrNoTok.Code != http.StatusUnauthorized {
+			t.Fatalf("expected 401 without Holos callback token for %s, got %d", path, rrNoTok.Code)
+		}
+	}
+	reqUserLogs := httptest.NewRequest(http.MethodGet, "/api/logs", nil)
+	rrUserLogs := httptest.NewRecorder()
+	handler.ServeHTTP(rrUserLogs, reqUserLogs)
+	if rrUserLogs.Code == http.StatusOK {
+		t.Fatalf("expected no user-accessible /api/logs route, got 200")
+	}
+
+	// 2. Holos admin callback action view_logs & filter_logs returns structured viewer payload + redacts API keys
+	actBody, _ := json.Marshal(map[string]any{
+		"panel_id":    "cloud_logs",
+		"action_id":   "filter_logs",
+		"item_id":     "__all__",
+		"input_value": "level:error user=u_tight",
+	})
+	reqView := httptest.NewRequest(http.MethodPost, "/api/holos/actions", bytes.NewReader(actBody))
+	reqView.Header.Set("Content-Type", "application/json")
+	reqView.Header.Set("X-Holos-Callback-Token", "test_holos_cb_secret")
+	rrView := httptest.NewRecorder()
+	handler.ServeHTTP(rrView, reqView)
+	if rrView.Code != http.StatusOK {
+		t.Fatalf("filter_logs callback failed: %d (%s)", rrView.Code, rrView.Body.String())
+	}
+	bodyStr := rrView.Body.String()
+	if !strings.Contains(bodyStr, "chat_timeout") || strings.Contains(bodyStr, "convert_done") {
+		t.Fatalf("expected only filtered error entry for u_tight, got: %s", bodyStr)
+	}
+	if strings.Contains(bodyStr, "sk-1234567890") {
+		t.Fatalf("expected sensitive API key to be redacted in cloud logs, got: %s", bodyStr)
+	}
+
+	// 3. Holos admin action export_logs_csv & GET /api/holos/logs/export?format=json
+	expBody, _ := json.Marshal(map[string]any{
+		"panel_id":  "cloud_logs",
+		"action_id": "export_logs_csv",
+		"item_id":   "__all__",
+	})
+	reqExp := httptest.NewRequest(http.MethodPost, "/api/holos/actions", bytes.NewReader(expBody))
+	reqExp.Header.Set("Content-Type", "application/json")
+	reqExp.Header.Set("X-Holos-Callback-Token", "test_holos_cb_secret")
+	rrExp := httptest.NewRecorder()
+	handler.ServeHTTP(rrExp, reqExp)
+	if rrExp.Code != http.StatusOK || !strings.Contains(rrExp.Body.String(), "download_content") || !strings.Contains(rrExp.Body.String(), ".csv") {
+		t.Fatalf("export_logs_csv callback unexpected: %d (%s)", rrExp.Code, rrExp.Body.String())
+	}
+
+	reqJSON := httptest.NewRequest(http.MethodGet, "/api/holos/logs/export?format=json&category=tools", nil)
+	reqJSON.Header.Set("X-Holos-Callback-Token", "test_holos_cb_secret")
+	rrJSON := httptest.NewRecorder()
+	handler.ServeHTTP(rrJSON, reqJSON)
+	if rrJSON.Code != http.StatusOK || !strings.Contains(rrJSON.Body.String(), "convert_done") || strings.Contains(rrJSON.Body.String(), "chat_timeout") {
+		t.Fatalf("GET /api/holos/logs/export?format=json unexpected: %d (%s)", rrJSON.Code, rrJSON.Body.String())
 	}
 }

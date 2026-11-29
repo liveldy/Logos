@@ -29,7 +29,7 @@ func NewPyWorker(cfg *config.Config) *PyWorker {
 		cfg:     cfg,
 		baseURL: fmt.Sprintf("http://127.0.0.1:%d", snap.WorkerPort),
 		client: &http.Client{
-			Timeout: 180 * time.Second,
+			Timeout: 600 * time.Second,
 		},
 	}
 }

@@ -337,7 +337,7 @@ export const App: React.FC = () => {
     [applyAccountSettings, refreshBooks, refreshDocs, refreshProposals, selectDoc],
   );
 
-  // Handle Web redirect (?code=...&state=...) & Android deep-link callback (logos://oauth/callback)
+  // Handle Web new-tab/redirect callback (?code=...&state=...) & Android deep-link callback (logos://oauth/callback)
   useEffect(() => {
     const completeHolosCallback = async (
       params: { code?: string; state?: string; error?: string; error_description?: string },
@@ -349,13 +349,32 @@ export const App: React.FC = () => {
         tx?.returnTo && tx.returnTo.startsWith('/') && !tx.returnTo.startsWith('/oauth/')
           ? tx.returnTo
           : '/';
+      const isOpenedTab =
+        fromUrlBar &&
+        clientType === 'web' &&
+        ((typeof window.opener !== 'undefined' && window.opener !== null && window.opener !== window) ||
+          window.location.pathname.startsWith('/oauth/callback'));
 
       if (params.error) {
         clearHolosOAuthTx();
+        const errMsg = params.error_description || params.error || 'Holos 授权失败';
+        if (isOpenedTab) {
+          try {
+            const bc = new BroadcastChannel('logos_holos_auth');
+            bc.postMessage({ type: 'logos:holos:session_error', error: errMsg });
+            bc.close();
+          } catch {}
+          try {
+            localStorage.setItem('logos_holos_auth_done', JSON.stringify({ error: errMsg, ts: Date.now() }));
+          } catch {}
+          try {
+            window.close();
+          } catch {}
+        }
         if (fromUrlBar) {
           window.history.replaceState({}, '', returnPath);
         }
-        dialog.toast(params.error_description || params.error || 'Holos 授权失败', 'error');
+        dialog.toast(errMsg, 'error');
         return;
       }
       if (!params.code) return;
@@ -368,6 +387,7 @@ export const App: React.FC = () => {
         setShowAuth(true);
         return;
       }
+      // Consume tx before exchange so a single-use code is never exchanged concurrently twice
       clearHolosOAuthTx();
       if (fromUrlBar) {
         window.history.replaceState({}, '', returnPath);
@@ -379,11 +399,41 @@ export const App: React.FC = () => {
           code_verifier: tx.verifier,
           client_type: clientType,
         });
+        if (isOpenedTab) {
+          try {
+            const bc = new BroadcastChannel('logos_holos_auth');
+            bc.postMessage({ type: 'logos:holos:session_ready', user: res.user, ts: Date.now() });
+            bc.close();
+          } catch {}
+          try {
+            localStorage.setItem('logos_holos_auth_done', JSON.stringify({ user: res.user, ts: Date.now() }));
+          } catch {}
+          try {
+            if (window.opener && window.opener.origin === window.location.origin) {
+              window.opener.postMessage({ type: 'logos:holos:session_ready', user: res.user }, window.location.origin);
+            }
+          } catch {}
+        }
         setShowAuth(false);
         applyAuthenticatedSession(res.user);
-        dialog.toast(`已通过 Holos 登录：${res.user.display_name || res.user.username}`, 'success');
+        if (isOpenedTab) {
+          try {
+            window.close();
+          } catch {}
+          dialog.toast(`已通过 Holos 登录：${res.user.display_name || res.user.username}（可关闭此标签页并返回原页面）`, 'success');
+        } else {
+          dialog.toast(`已通过 Holos 登录：${res.user.display_name || res.user.username}`, 'success');
+        }
       } catch (e: any) {
-        dialog.toast(e?.message || 'Holos 授权换取令牌失败', 'error');
+        const msg = e?.message || 'Holos 授权换取令牌失败';
+        if (isOpenedTab) {
+          try {
+            const bc = new BroadcastChannel('logos_holos_auth');
+            bc.postMessage({ type: 'logos:holos:session_error', error: msg });
+            bc.close();
+          } catch {}
+        }
+        dialog.toast(msg, 'error');
         setShowAuth(true);
       }
     };
@@ -610,6 +660,8 @@ export const App: React.FC = () => {
             if (!targetUserId || parsed.data?.all || targetUserId === getActiveAccountId()) {
               void refreshAccount();
             }
+          } else if (parsed.type === 'ai_run_updated' || parsed.type === 'convert_job_updated') {
+            window.dispatchEvent(new CustomEvent('logos-sse-event', { detail: parsed }));
           }
         } catch {
           // ignore

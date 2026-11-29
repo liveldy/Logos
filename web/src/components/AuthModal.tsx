@@ -21,6 +21,7 @@ import {
   api,
   clearHolosOAuthTx,
   createHolosPKCE,
+  getAuthToken,
   peekHolosOAuthTx,
   resolveWebOAuthRedirectUri,
   saveHolosOAuthTx,
@@ -114,12 +115,16 @@ export const AuthModal: React.FC<Props> = ({
     state: string;
     verifier: string;
     challenge: string;
-    authorizeUrl: string;
+    tabAuthorizeUrl: string;
+    redirectAuthorizeUrl: string;
   } | null>(null);
+  const [manualTabUrl, setManualTabUrl] = useState('');
+  const [prepNonce, setPrepNonce] = useState(0);
 
   useEffect(() => {
     if (user) {
       setPreparedWebAuth(null);
+      setManualTabUrl('');
       return;
     }
     let cancelled = false;
@@ -133,7 +138,7 @@ export const AuthModal: React.FC<Props> = ({
         const pkce = await createHolosPKCE();
         if (cancelled) return;
         const redirectUri = resolveWebOAuthRedirectUri();
-        const params = new URLSearchParams({
+        const baseQuery = {
           client_id: cfg.client_id,
           redirect_uri: redirectUri,
           response_type: 'code',
@@ -142,7 +147,9 @@ export const AuthModal: React.FC<Props> = ({
           code_challenge: pkce.challenge,
           code_challenge_method: 'S256',
           client_type: 'web',
-        });
+        };
+        const tabParams = new URLSearchParams({ ...baseQuery, response_mode: 'web_message' });
+        const redirectParams = new URLSearchParams(baseQuery);
         setPreparedWebAuth({
           baseUrl,
           clientId: cfg.client_id,
@@ -151,7 +158,8 @@ export const AuthModal: React.FC<Props> = ({
           state: pkce.state,
           verifier: pkce.verifier,
           challenge: pkce.challenge,
-          authorizeUrl: `${baseUrl}/oauth2/authorize?${params.toString()}`,
+          tabAuthorizeUrl: `${baseUrl}/oauth2/authorize?${tabParams.toString()}`,
+          redirectAuthorizeUrl: `${baseUrl}/oauth2/authorize?${redirectParams.toString()}`,
         });
       } catch {
         // fallback will retry on explicit click
@@ -160,26 +168,211 @@ export const AuthModal: React.FC<Props> = ({
     return () => {
       cancelled = true;
     };
-  }, [user]);
+  }, [user, prepNonce]);
+
+  const waitForWebTabCompletion = async (
+    authTab: Window | null,
+    expectedOrigin: string,
+    tabUrl: string,
+  ): Promise<void> => {
+    if (!authTab) {
+      setManualTabUrl(tabUrl);
+      throw new Error('浏览器拦截了新标签页打开，请点击下方链接在新标签页完成 Holos 授权');
+    }
+    setManualTabUrl(tabUrl);
+    setMsg('已在新标签页打开 Holos 授权页面，请在新标签页中确认登录...');
+
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      let bc: BroadcastChannel | null = null;
+      let closeGraceTimer: number | null = null;
+
+      const cleanup = () => {
+        window.removeEventListener('message', onMessage);
+        window.removeEventListener('storage', onStorage);
+        clearInterval(pollTimer);
+        if (closeGraceTimer !== null) clearTimeout(closeGraceTimer);
+        try {
+          bc?.close();
+        } catch {
+          // ignore
+        }
+      };
+      const finishSuccess = (u: CloudUser) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        clearHolosOAuthTx();
+        setManualTabUrl('');
+        try {
+          if (!authTab.closed) authTab.close();
+        } catch {
+          // ignore
+        }
+        onAuthenticated(u);
+        onClose();
+        resolve();
+      };
+      const finishError = (message: string) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        clearHolosOAuthTx();
+        setPrepNonce((n) => n + 1);
+        reject(new Error(message));
+      };
+
+      // Handle /oauth/callback tab finishing & broadcasting ready session
+      const trySyncFromReadyEvent = async (maybeUser?: CloudUser | null) => {
+        if (settled) return;
+        if (maybeUser && maybeUser.id && getAuthToken()) {
+          finishSuccess(maybeUser);
+          return;
+        }
+        if (getAuthToken()) {
+          try {
+            const me = await api.cloudMe();
+            finishSuccess(me);
+          } catch {
+            // ignore until final settle
+          }
+        }
+      };
+
+      if (typeof BroadcastChannel !== 'undefined') {
+        try {
+          bc = new BroadcastChannel('logos_holos_auth');
+          bc.onmessage = (ev) => {
+            if (ev.data?.type === 'logos:holos:session_ready') {
+              void trySyncFromReadyEvent(ev.data.user);
+            } else if (ev.data?.type === 'logos:holos:session_error') {
+              finishError(ev.data.error || 'Holos 授权失败');
+            }
+          };
+        } catch {
+          // ignore
+        }
+      }
+
+      const onStorage = (ev: StorageEvent) => {
+        if (ev.key === 'logos_holos_auth_done' && ev.newValue) {
+          try {
+            const parsed = JSON.parse(ev.newValue);
+            if (parsed?.error) {
+              finishError(parsed.error);
+              return;
+            }
+            void trySyncFromReadyEvent(parsed?.user);
+          } catch {
+            void trySyncFromReadyEvent(null);
+          }
+        } else if (ev.key === 'logos_cloud_token' && ev.newValue) {
+          void trySyncFromReadyEvent(null);
+        }
+      };
+
+      const onMessage = async (ev: MessageEvent) => {
+        const isHolosOrigin = ev.origin === expectedOrigin;
+        const isSameOrigin = ev.origin === window.location.origin;
+        if (!isHolosOrigin && !isSameOrigin) return;
+
+        const payload = ev.data;
+        if (!payload) return;
+        if (payload.type === 'logos:holos:session_ready') {
+          void trySyncFromReadyEvent(payload.user);
+          return;
+        }
+        if (payload.type !== 'holos_oauth_result' && payload.type !== 'holos:oauth:callback') return;
+
+        let errCode = String(payload.error || '');
+        let errDesc = String(payload.error_description || '');
+        let code = String(payload.code || '');
+        let state = String(payload.state || '');
+
+        if ((!code || !errCode) && typeof payload.callback_url === 'string' && payload.callback_url) {
+          try {
+            const cbUrl = new URL(payload.callback_url);
+            if (!code) code = cbUrl.searchParams.get('code') || '';
+            if (!state) state = cbUrl.searchParams.get('state') || '';
+            if (!errCode) errCode = cbUrl.searchParams.get('error') || '';
+            if (!errDesc) errDesc = cbUrl.searchParams.get('error_description') || '';
+          } catch {
+            // ignore malformed callback_url
+          }
+        }
+
+        if (errCode) {
+          finishError(errDesc || errCode || 'Holos 授权已取消');
+          return;
+        }
+        const tx = peekHolosOAuthTx();
+        if (!code || !tx || state !== tx.state) {
+          finishError('Holos 授权状态校验失败，请重试');
+          return;
+        }
+        try {
+          clearHolosOAuthTx();
+          const res = await api.exchangeHolosCode({
+            code,
+            redirect_uri: tx.redirectUri,
+            code_verifier: tx.verifier,
+            client_type: 'web',
+          });
+          try {
+            bc?.postMessage({ type: 'logos:holos:session_ready', user: res.user });
+          } catch {
+            // ignore
+          }
+          finishSuccess(res.user);
+        } catch (ex: any) {
+          finishError(ex?.message || 'Holos 授权换取令牌失败');
+        }
+      };
+
+      const pollTimer = window.setInterval(() => {
+        if (settled) return;
+        if (authTab.closed && closeGraceTimer === null) {
+          // Give callback tab BroadcastChannel / localStorage 900ms to deliver session before declaring cancel
+          closeGraceTimer = window.setTimeout(async () => {
+            if (settled) return;
+            await trySyncFromReadyEvent(null);
+            if (!settled) {
+              finishError('新打开的 Holos 授权标签页已关闭');
+            }
+          }, 900);
+        }
+      }, 400);
+
+      window.addEventListener('message', onMessage);
+      window.addEventListener('storage', onStorage);
+    });
+  };
 
   const handleHolosLogin = async () => {
     setErr('');
     setMsg('');
 
-    // Fast synchronous path on Web Browser when config + PKCE are already prepared:
-    // uses standard full-page OAuth2/PKCE redirect so mobile/desktop browsers never stall on popup blockers.
+    // Synchronous path on Web Browser when config + PKCE are already prepared:
+    // passing no windowFeatures string opens a NEW BROWSER TAB without leaving the current page.
     const isDesktop = !!window.go?.main?.App?.HolosDesktopLogin;
     const isAndroid = !!window.LogosAndroidBridge?.launchHolosAuth;
     if (!isDesktop && !isAndroid && preparedWebAuth) {
       setBusy(true);
-      setMsg('正在前往 Holos 统一登录授权页...');
-      saveHolosOAuthTx({
-        state: preparedWebAuth.state,
-        verifier: preparedWebAuth.verifier,
-        redirectUri: preparedWebAuth.redirectUri,
-        createdAt: Date.now(),
-      });
-      window.location.assign(preparedWebAuth.authorizeUrl);
+      try {
+        saveHolosOAuthTx({
+          state: preparedWebAuth.state,
+          verifier: preparedWebAuth.verifier,
+          redirectUri: preparedWebAuth.redirectUri,
+          createdAt: Date.now(),
+        });
+        const authTab = window.open(preparedWebAuth.tabAuthorizeUrl, '_blank');
+        const expectedOrigin = new URL(preparedWebAuth.baseUrl).origin;
+        await waitForWebTabCompletion(authTab, expectedOrigin, preparedWebAuth.tabAuthorizeUrl);
+      } catch (e: any) {
+        setErr(e?.message || 'Holos 统一登录失败');
+      } finally {
+        setBusy(false);
+      }
       return;
     }
 
@@ -230,9 +423,9 @@ export const AuthModal: React.FC<Props> = ({
         return;
       }
 
-      // 3. Web Browser fallback (when clicked before pre-prepare completed): full-page OAuth2/PKCE redirect
+      // 3. Web Browser (clicked before pre-prepare finished): prepare URL, open new tab (never replace current page!)
       const redirectUri = resolveWebOAuthRedirectUri();
-      const redirectParams = new URLSearchParams({
+      const baseQuery = {
         client_id: cfg.client_id,
         redirect_uri: redirectUri,
         response_type: 'code',
@@ -241,8 +434,11 @@ export const AuthModal: React.FC<Props> = ({
         code_challenge: challenge,
         code_challenge_method: 'S256',
         client_type: 'web',
-      });
-      const authorizeUrl = `${baseUrl}/oauth2/authorize?${redirectParams.toString()}`;
+      };
+      const tabParams = new URLSearchParams({ ...baseQuery, response_mode: 'web_message' });
+      const redirectParams = new URLSearchParams(baseQuery);
+      const tabAuthorizeUrl = `${baseUrl}/oauth2/authorize?${tabParams.toString()}`;
+      const redirectAuthorizeUrl = `${baseUrl}/oauth2/authorize?${redirectParams.toString()}`;
       setPreparedWebAuth({
         baseUrl,
         clientId: cfg.client_id,
@@ -251,14 +447,16 @@ export const AuthModal: React.FC<Props> = ({
         state,
         verifier,
         challenge,
-        authorizeUrl,
+        tabAuthorizeUrl,
+        redirectAuthorizeUrl,
       });
       saveHolosOAuthTx({ state, verifier, redirectUri, createdAt: Date.now() });
-      setMsg('正在前往 Holos 统一登录授权页...');
-      window.location.assign(authorizeUrl);
-      return;
+      const authTab = window.open(tabAuthorizeUrl, '_blank');
+      const expectedOrigin = new URL(baseUrl).origin;
+      await waitForWebTabCompletion(authTab, expectedOrigin, tabAuthorizeUrl);
     } catch (e: any) {
       setErr(e?.message || 'Holos 统一登录失败');
+    } finally {
       setBusy(false);
     }
   };
@@ -974,8 +1172,21 @@ export const AuthModal: React.FC<Props> = ({
               style={{ justifyContent: 'center', padding: '10px 16px', fontSize: 14 }}
             >
               {busy ? <RefreshCw size={15} className="spin" /> : <ShieldCheck size={15} />}
-              <span>{busy ? '正在连接 Holos 认证...' : '通过 Holos 统一登录 / 注册'}</span>
+              <span>{busy ? '正在等待新标签页完成授权...' : '通过 Holos 统一登录 / 注册'}</span>
             </button>
+
+            {manualTabUrl && (
+              <div style={{ display: 'flex', justifyContent: 'center' }}>
+                <a
+                  href={manualTabUrl}
+                  target="_blank"
+                  rel="opener"
+                  style={{ fontSize: 12.5, color: 'var(--accent)', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                >
+                  点此在新标签页打开 Holos 授权页 <ExternalLink size={12} />
+                </a>
+              </div>
+            )}
 
             <div style={{ display: 'flex', justifyContent: 'center' }}>
               <a

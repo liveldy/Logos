@@ -1,6 +1,7 @@
 import {
   Book,
   ChatMessage,
+  ChatRunSnapshot,
   ChatSession,
   CloudUser,
   CloudUserSettings,
@@ -17,6 +18,7 @@ import {
   SystemConfig,
   SystemStatus,
   ToolExecutionRecord,
+  ToolJob,
   ToolResult,
   UpdateManifest,
 } from './types';
@@ -81,7 +83,7 @@ export function getActiveAccountId(): string {
 }
 
 export const UNIFIED_SERVER_URL = 'https://logos.lmliheng.work';
-export const CLIENT_APP_VERSION = '1.3.3';
+export const CLIENT_APP_VERSION = '1.3.4';
 export const MAX_SHARE_BYTES = 32 * 1024 * 1024;
 
 export function resolvePublicShareUrl(shareId: string): string {
@@ -367,6 +369,60 @@ async function reqWithBase<T>(base: string, path: string, init?: RequestInit): P
 
 function req<T>(path: string, init?: RequestInit): Promise<T> {
   return reqWithBase<T>(getDefaultServerUrl(), path, init);
+}
+
+async function consumeChatSSE(
+  res: Response,
+  onEvent: (evt: { type: string; data: any; seq?: number }) => void,
+): Promise<void> {
+  if (!res.ok || !res.body) {
+    let errMsg = `连接失败: HTTP ${res.status}`;
+    try {
+      const j = await res.json();
+      if (j?.error) errMsg = j.error;
+    } catch {}
+    throw new Error(errMsg);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+  let pendingId: number | undefined;
+
+  const emitLine = (line: string) => {
+    const trim = line.replace(/\r$/, '').trim();
+    if (!trim) {
+      pendingId = undefined;
+      return;
+    }
+    if (trim.startsWith('id:')) {
+      const n = Number(trim.slice(3).trim());
+      if (Number.isFinite(n)) pendingId = n;
+      return;
+    }
+    if (!trim.startsWith('data:')) return;
+    const raw = trim.slice(5).trim();
+    if (!raw || raw === '[DONE]') return;
+    try {
+      const parsed = JSON.parse(raw);
+      if (pendingId !== undefined) parsed.seq = pendingId;
+      onEvent(parsed);
+    } catch {
+      // ignore partial JSON line
+    }
+  };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() || '';
+    for (const line of lines) emitLine(line);
+  }
+  buffer += decoder.decode();
+  if (buffer) {
+    for (const line of buffer.split('\n')) emitLine(line);
+  }
 }
 
 export async function handlePDFExportDelivery(res: { pdf_url: string; pdf_path?: string; filename?: string }): Promise<string> {
@@ -658,16 +714,73 @@ export const api = {
     const res = await req<{ history: ToolExecutionRecord[] }>('/api/tools/history');
     return res.history;
   },
-  async uploadFile(file: File, sessionId?: string): Promise<{ filename: string; file_path: string; size: number }> {
+  async uploadFile(
+    file: File,
+    sessionId?: string,
+    onProgress?: (pct: number) => void,
+  ): Promise<{ filename: string; file_path: string; size: number }> {
     const form = new FormData();
     form.append('file', file);
     if (sessionId) {
       form.append('session_id', sessionId);
     }
-    return req('/api/upload', { method: 'POST', body: form });
+    const base = getDefaultServerUrl().replace(/\/+$/, '');
+    const tok = getAuthToken();
+
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${base}/api/upload`, true);
+      xhr.timeout = 0; // Allow arbitrarily large files over slow uplinks without artificial XHR timeouts
+      xhr.setRequestHeader('X-Client-ID', getClientId());
+      if (tok) xhr.setRequestHeader('Authorization', `Bearer ${tok}`);
+
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && ev.total > 0) {
+          onProgress?.(Math.min(99, Math.round((ev.loaded * 100) / ev.total)));
+        }
+      };
+      xhr.onload = () => {
+        try {
+          const data = JSON.parse(xhr.responseText || '{}');
+          if (xhr.status < 200 || xhr.status >= 300 || data.ok === false) {
+            reject(new Error(data.error || `HTTP ${xhr.status}`));
+            return;
+          }
+          onProgress?.(100);
+          resolve(data);
+        } catch {
+          reject(new Error(`上传响应解析失败 (HTTP ${xhr.status})`));
+        }
+      };
+      xhr.onerror = () => reject(new Error('文件上传网络连接中断'));
+      xhr.onabort = () => reject(new Error('文件上传已取消'));
+      xhr.send(form);
+    });
   },
 
-  // Assistant Sessions & Chat Stream
+  async startConvertJob(params: Record<string, any>): Promise<ToolJob> {
+    const res = await req<{ job: ToolJob }>('/api/tools/doc_convert/jobs', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    });
+    return res.job;
+  },
+  async getActiveConvertJob(): Promise<ToolJob | null> {
+    const res = await req<{ job: ToolJob | null }>('/api/tools/doc_convert/jobs/active');
+    return res.job || null;
+  },
+  async getConvertJob(jobId: string): Promise<ToolJob> {
+    const res = await req<{ job: ToolJob }>(`/api/tools/doc_convert/jobs/${encodeURIComponent(jobId)}`);
+    return res.job;
+  },
+  async cancelConvertJob(jobId: string): Promise<boolean> {
+    const res = await req<{ canceled: boolean }>(`/api/tools/doc_convert/jobs/${encodeURIComponent(jobId)}/cancel`, {
+      method: 'POST',
+    });
+    return !!res.canceled;
+  },
+
+  // Assistant Sessions & Cloud-Persistent SSE Stream
   async listSessions(): Promise<ChatSession[]> {
     const res = await req<{ sessions: ChatSession[] }>('/api/sessions');
     return res.sessions;
@@ -693,8 +806,35 @@ export const api = {
     const res = await req<{ messages: ChatMessage[] }>(`/api/sessions/${encodeURIComponent(sessionId)}/messages`);
     return res.messages;
   },
+  async getActiveChatRun(sessionId: string): Promise<ChatRunSnapshot | null> {
+    const res = await req<{ run: ChatRunSnapshot | null }>(`/api/sessions/${encodeURIComponent(sessionId)}/active-run`);
+    return res.run || null;
+  },
+  async getChatRun(runId: string): Promise<ChatRunSnapshot> {
+    const res = await req<{ run: ChatRunSnapshot }>(`/api/chat/runs/${encodeURIComponent(runId)}`);
+    return res.run;
+  },
   async abortChat(sessionId: string): Promise<void> {
     await req('/api/chat/abort', { method: 'POST', body: JSON.stringify({ session_id: sessionId }) });
+  },
+  async attachChatRunStream(
+    runId: string,
+    afterSeq: number,
+    onEvent: (evt: { type: string; data: any; seq?: number }) => void,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const base = getDefaultServerUrl().replace(/\/+$/, '');
+    const tok = getAuthToken();
+    const headers: Record<string, string> = {
+      'X-Client-ID': getClientId(),
+    };
+    if (tok) headers['Authorization'] = `Bearer ${tok}`;
+    const res = await fetch(`${base}/api/chat/runs/${encodeURIComponent(runId)}/stream?after=${afterSeq}`, {
+      method: 'GET',
+      headers,
+      signal,
+    });
+    await consumeChatSSE(res, onEvent);
   },
   async streamChat(
     payload: {
@@ -704,7 +844,7 @@ export const api = {
       local_doc_refs?: { id: string; title: string; path: string; content: string }[];
       attachments?: string[];
     },
-    onEvent: (evt: { type: string; data: any }) => void,
+    onEvent: (evt: { type: string; data: any; seq?: number }) => void,
     signal?: AbortSignal,
   ): Promise<void> {
     const base = getDefaultServerUrl();
@@ -725,42 +865,7 @@ export const api = {
       body: JSON.stringify(body),
       signal,
     });
-    if (!res.ok || !res.body) {
-      let errMsg = `连接失败: HTTP ${res.status}`;
-      try {
-        const j = await res.json();
-        if (j?.error) errMsg = j.error;
-      } catch {}
-      throw new Error(errMsg);
-    }
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder('utf-8');
-    let buffer = '';
-
-    const emitLine = (line: string) => {
-      const trim = line.replace(/\r$/, '').trim();
-      if (!trim.startsWith('data:')) return;
-      const raw = trim.slice(5).trim();
-      if (!raw || raw === '[DONE]') return;
-      try {
-        onEvent(JSON.parse(raw));
-      } catch {
-        // ignore partial JSON line
-      }
-    };
-
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() || '';
-      for (const line of lines) emitLine(line);
-    }
-    buffer += decoder.decode();
-    if (buffer) {
-      for (const line of buffer.split('\n')) emitLine(line);
-    }
+    await consumeChatSSE(res, onEvent);
   },
 
   // --- Shared Zone (Public & Holos-Moderated <= 32MB) ---

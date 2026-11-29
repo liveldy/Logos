@@ -16,6 +16,7 @@ import (
 
 	"logos-server/internal/ai"
 	"logos-server/internal/api"
+	"logos-server/internal/audit"
 	"logos-server/internal/auth"
 	"logos-server/internal/config"
 	"logos-server/internal/db"
@@ -93,14 +94,44 @@ func main() {
 	imgDiagTool := tools.NewImageToDiagramTool(cfg, pyWorker, diagTool)
 	diagTool.SetImageConverter(imgDiagTool)
 	pdfExporter := tools.NewPDFExporter(cfg, diagTool, pyWorker)
-	reg.Register(tools.NewDocConverterTool(cfg, pyWorker, pdfExporter, diagTool), snap.MaxConcurrentOCR)
+	docConvTool := tools.NewDocConverterTool(cfg, pyWorker, pdfExporter, diagTool)
+	reg.Register(docConvTool, snap.MaxConcurrentOCR)
 	reg.Register(tools.NewMetaSearchTool(cfg), snap.MaxConcurrentSearch)
 	reg.Register(diagTool, snap.MaxConcurrentOCR)
 	reg.Register(imgDiagTool, snap.MaxConcurrentOCR)
 	reg.Register(tools.NewControlTransformTool(cfg), snap.MaxConcurrentAI)
 	reg.Register(tools.NewQuizTool(cfg), snap.MaxConcurrentAI)
 
+	auditLogger := audit.NewLogger(store)
+	convJobs := tools.NewConvertJobManager(store, reg, docConvTool, auditLogger)
+
 	asst := ai.NewAssistant(cfg, store, kbMgr, reg)
+	asst.SetAuditLogger(auditLogger)
+	asst.SetEventHook(func(ownerID, evtType string, payload any) {
+		switch m := payload.(type) {
+		case map[string]any:
+			m["owner_id"] = ownerID
+			bus.Publish(evtType, m)
+		default:
+			bus.Publish(evtType, map[string]any{"owner_id": ownerID, "payload": payload})
+		}
+	})
+	convJobs.SetUpdateHook(func(ownerID string, job *tools.ToolJob) {
+		bus.Publish("convert_job_updated", map[string]any{
+			"owner_id":        ownerID,
+			"id":              job.ID,
+			"job_id":          job.ID,
+			"status":          job.Status,
+			"filename":        job.Filename,
+			"mode":            job.Mode,
+			"progress":        job.Progress,
+			"processed_pages": job.ProcessedPages,
+			"total_pages":     job.TotalPages,
+			"stage":           job.Stage,
+			"error":           job.Error,
+		})
+	})
+
 	shareMgr := share.NewManager(store, cfg, kbMgr, authSvc, bus.Publish)
 	_ = shareMgr.EnsureShareAPIToken()
 
@@ -176,6 +207,18 @@ func main() {
 						Scope: "item",
 					},
 					{
+						ID:    "view_user_logs",
+						Label: "查看日志",
+						Style: "ghost",
+						Scope: "item",
+					},
+					{
+						ID:    "export_user_logs",
+						Label: "导出日志",
+						Style: "ghost",
+						Scope: "item",
+					},
+					{
 						ID:      "reset_quota",
 						Label:   "恢复 64MB",
 						Style:   "danger",
@@ -189,6 +232,77 @@ func main() {
 						Scope:       "panel",
 						Confirm:     "此操作将统一调整全部已有 Logos 云端用户的配额上限，是否继续？",
 						InputPrompt: "请输入统一配额（默认按 MB 计如 128、512MB、1GB；输入 default 恢复 64MB）",
+					},
+				},
+			})
+		}
+		if userSums, logTotal, logErrors, lErr := auditLogger.SummarizeByUser(20); lErr == nil {
+			logItems := []monitor.PanelItem{
+				{
+					ID:       "__all__",
+					Title:    "全站云端活动汇总",
+					Subtitle: fmt.Sprintf("累计记录 %d 条 · 异常/错误 %d 条 · 包含认证、AI 助手、转换、知识库与共享区操作", logTotal, logErrors),
+					Status:   fmt.Sprintf("%d 条", logTotal),
+				},
+			}
+			for _, us := range userSums {
+				uidKey := us.UserID
+				if uidKey == "" {
+					uidKey = "all"
+				}
+				st := "正常"
+				if us.ErrorCount > 0 {
+					st = fmt.Sprintf("%d 异常", us.ErrorCount)
+				}
+				logItems = append(logItems, monitor.PanelItem{
+					ID:       "user:" + uidKey,
+					Title:    us.UserLabel,
+					Subtitle: fmt.Sprintf("日志 %d 条 · 异常 %d 条 · 最近活动 %s", us.TotalCount, us.ErrorCount, us.LastAt),
+					Status:   st,
+				})
+			}
+			panels = append(panels, monitor.Panel{
+				ID:          "cloud_logs",
+				Title:       "统一云端运行日志（仅管理员）",
+				Description: "集中审计记录所有云端用户的操作与系统状态，支持按用户或关键词检索查看并导出 CSV / JSON（客户端与游客均不可见）。",
+				Items:       logItems,
+				Actions: []monitor.PanelAction{
+					{
+						ID:    "view_logs",
+						Label: "查看全站日志",
+						Style: "primary",
+						Scope: "panel",
+					},
+					{
+						ID:          "filter_logs",
+						Label:       "检索筛选日志",
+						Style:       "ghost",
+						Scope:       "panel",
+						InputPrompt: "输入筛选条件（支持关键词或 user=用户名/邮箱 level=error|warn|info category=auth|kb|chat|tools|share|quota）：",
+					},
+					{
+						ID:    "export_logs_csv",
+						Label: "导出日志 (CSV)",
+						Style: "ghost",
+						Scope: "panel",
+					},
+					{
+						ID:    "export_logs_json",
+						Label: "导出日志 (JSON)",
+						Style: "ghost",
+						Scope: "panel",
+					},
+					{
+						ID:    "view_user_logs",
+						Label: "查看日志",
+						Style: "primary",
+						Scope: "item",
+					},
+					{
+						ID:    "export_user_logs",
+						Label: "导出 CSV",
+						Style: "ghost",
+						Scope: "item",
 					},
 				},
 			})
@@ -229,12 +343,16 @@ func main() {
 	shareMgr.SetOnChange(holosCtrl.SyncNow)
 
 	srv := api.NewServer(cfg, authSvc, kbMgr, shareMgr, holosCtrl, reg, asst, pyWorker, pdfExporter, bus, webDir)
+	srv.SetAuditLogger(auditLogger)
+	srv.SetConvertJobManager(convJobs)
+	srv.SetBackgroundContext(ctx)
 
 	addr := fmt.Sprintf("%s:%d", snap.Host, snap.Port)
 	httpServer := &http.Server{
 		Addr:              addr,
 		Handler:           srv.Handler(),
 		ReadHeaderTimeout: 15 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 
 	go func() {

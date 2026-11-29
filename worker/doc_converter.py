@@ -102,7 +102,7 @@ def _normalize_latex_markdown(text: str) -> str:
     return text.strip()
 
 
-def _parse_page_range(page_range: str | None, total_pages: int, max_pages: int = 30) -> list[int]:
+def _parse_page_range(page_range: str | None, total_pages: int, max_pages: int = 120) -> list[int]:
     """Parse 1-based page range string like '1-5,8,10-' into 0-based page indices."""
     if total_pages <= 0:
         return []
@@ -111,7 +111,7 @@ def _parse_page_range(page_range: str | None, total_pages: int, max_pages: int =
         limit = min(total_pages, max_pages) if max_pages > 0 else total_pages
         return list(range(limit))
 
-    cap = max(max_pages, 50) if max_pages > 0 else total_pages
+    cap = total_pages
     selected: list[int] = []
     seen: set[int] = set()
     for part in re.split(r"[,，\s;]+", raw):
@@ -146,6 +146,25 @@ def _parse_page_range(page_range: str | None, total_pages: int, max_pages: int =
         limit = min(total_pages, max_pages) if max_pages > 0 else total_pages
         return list(range(limit))
     return selected
+
+
+def get_pdf_info(
+    file_path: str | Path,
+    max_pages: int = 120,
+    page_range: str = "",
+) -> dict[str, Any]:
+    import pymupdf as fitz
+
+    path = Path(file_path)
+    if not path.exists():
+        raise FileNotFoundError(f"File not found: {path}")
+    with fitz.open(str(path)) as doc:
+        total_pages = len(doc)
+    selected_indices = _parse_page_range(page_range, total_pages, max_pages=max_pages)
+    return {
+        "total_pages": total_pages,
+        "selected_indices": selected_indices,
+    }
 
 
 def _analyze_figure_to_diagram(img_path: Path) -> dict[str, Any]:
@@ -376,10 +395,11 @@ def _pdf_pages_fallback_md(doc, page_indices: list[int]) -> str:
 def convert_pdf(
     file_path: Path,
     mode: str = "auto",
-    max_pages: int = 30,
+    max_pages: int = 120,
     page_range: str = "",
     assets_dir: Path | None = None,
     assets_url_prefix: str = "/artifacts/",
+    page_indices: list[int] | None = None,
 ) -> dict[str, Any]:
     start = time.perf_counter()
     mode = (mode or "auto").lower()
@@ -389,78 +409,29 @@ def convert_pdf(
     except Exception:
         pymupdf4llm = None
 
-    doc = fitz.open(str(file_path))
-    total_pages = len(doc)
-    selected_indices = _parse_page_range(page_range, total_pages, max_pages=max_pages)
-
-    if mode == "fast":
-        if pymupdf4llm is not None:
-            md = pymupdf4llm.to_markdown(str(file_path), pages=selected_indices)
-            engine_name = "PyMuPDF4LLM (Fast Text)"
+    with fitz.open(str(file_path)) as doc:
+        total_pages = len(doc)
+        if page_indices is not None:
+            selected_indices = [int(i) for i in page_indices if 0 <= int(i) < total_pages]
         else:
-            md = _pdf_pages_fallback_md(doc, selected_indices)
-            engine_name = "PyMuPDF (Fast Text Fallback)"
-        md = _normalize_latex_markdown(md)
-        extracted_figures: list[dict[str, Any]] = []
-        seen_xrefs: set[int] = set()
-        for idx in selected_indices:
-            page = doc[idx]
-            page_figs: list[str] = []
-            for img_info in page.get_images(full=True):
-                xref = img_info[0]
-                if xref in seen_xrefs:
-                    continue
-                seen_xrefs.add(xref)
+            selected_indices = _parse_page_range(page_range, total_pages, max_pages=max_pages)
+
+        if mode == "fast":
+            if pymupdf4llm is not None:
                 try:
-                    extracted = doc.extract_image(xref)
-                    fig = _save_and_record_figure(
-                        extracted.get("image", b""),
-                        extracted.get("ext", "png"),
-                        assets_dir,
-                        assets_url_prefix,
-                    )
-                    if fig:
-                        extracted_figures.append(fig)
-                        page_figs.append(fig["placeholder"])
+                    md = pymupdf4llm.to_markdown(str(file_path), pages=selected_indices)
+                    engine_name = "PyMuPDF4LLM (Fast Text)"
                 except Exception:
-                    pass
-            if page_figs:
-                md += "\n\n" + "\n\n".join(page_figs)
-        return {
-            "markdown": md,
-            "equations": _extract_equations(md),
-            "extracted_figures": extracted_figures,
-            "engine_used": engine_name,
-            "pages": total_pages,
-            "selected_pages": [i + 1 for i in selected_indices],
-            "elapsed_ms": int((time.perf_counter() - start) * 1000),
-        }
-
-    p2t = None
-    sections: list[str] = []
-    ocr_pages = 0
-    extracted_figures = []
-    seen_xrefs = set()
-
-    with tempfile.TemporaryDirectory() as tmpd:
-        for idx in selected_indices:
-            page = doc[idx]
-            use_ocr = mode == "ocr_all" or _page_needs_ocr(page)
-            if use_ocr:
-                if p2t is None:
-                    p2t = _get_pix2text()
-                pix = page.get_pixmap(dpi=200)
-                img_path = Path(tmpd) / f"page_{idx + 1}.png"
-                pix.save(str(img_path))
-                res = convert_image(img_path, mode="auto", assets_dir=assets_dir, assets_url_prefix=assets_url_prefix)
-                page_md = res["markdown"]
-                extracted_figures.extend(res.get("extracted_figures") or [])
-                ocr_pages += 1
+                    md = _pdf_pages_fallback_md(doc, selected_indices)
+                    engine_name = "PyMuPDF (Fast Text Fallback)"
             else:
-                if pymupdf4llm is not None:
-                    page_md = pymupdf4llm.to_markdown(str(file_path), pages=[idx])
-                else:
-                    page_md = _pdf_pages_fallback_md(doc, [idx])
+                md = _pdf_pages_fallback_md(doc, selected_indices)
+                engine_name = "PyMuPDF (Fast Text Fallback)"
+            md = _normalize_latex_markdown(md)
+            extracted_figures: list[dict[str, Any]] = []
+            seen_xrefs: set[int] = set()
+            for idx in selected_indices:
+                page = doc[idx]
                 page_figs: list[str] = []
                 for img_info in page.get_images(full=True):
                     xref = img_info[0]
@@ -481,15 +452,79 @@ def convert_pdf(
                     except Exception:
                         pass
                 if page_figs:
-                    page_md = (page_md + "\n\n" + "\n\n".join(page_figs)).strip()
-            page_md = _normalize_latex_markdown(page_md)
-            if total_pages > 1:
-                sections.append(f"<!-- Page {idx + 1} -->\n{page_md}")
-            else:
-                sections.append(page_md)
+                    md += "\n\n" + "\n\n".join(page_figs)
+            return {
+                "markdown": md,
+                "equations": _extract_equations(md),
+                "extracted_figures": extracted_figures,
+                "engine_used": engine_name,
+                "pages": total_pages,
+                "selected_pages": [i + 1 for i in selected_indices],
+                "elapsed_ms": int((time.perf_counter() - start) * 1000),
+            }
+
+        p2t = None
+        sections: list[str] = []
+        ocr_pages = 0
+        extracted_figures = []
+        seen_xrefs = set()
+
+        with tempfile.TemporaryDirectory() as tmpd:
+            for idx in selected_indices:
+                page = doc[idx]
+                use_ocr = mode == "ocr_all" or _page_needs_ocr(page)
+                page_md = ""
+                if use_ocr:
+                    try:
+                        if p2t is None:
+                            p2t = _get_pix2text()
+                        pix = page.get_pixmap(dpi=180)
+                        img_path = Path(tmpd) / f"page_{idx + 1}.png"
+                        pix.save(str(img_path))
+                        pix = None
+                        res = convert_image(img_path, mode="auto", assets_dir=assets_dir, assets_url_prefix=assets_url_prefix)
+                        page_md = res["markdown"]
+                        extracted_figures.extend(res.get("extracted_figures") or [])
+                        ocr_pages += 1
+                    except Exception:
+                        page_md = _pdf_pages_fallback_md(doc, [idx])
+                else:
+                    if pymupdf4llm is not None:
+                        try:
+                            page_md = pymupdf4llm.to_markdown(str(file_path), pages=[idx])
+                        except Exception:
+                            page_md = _pdf_pages_fallback_md(doc, [idx])
+                    else:
+                        page_md = _pdf_pages_fallback_md(doc, [idx])
+                    page_figs: list[str] = []
+                    for img_info in page.get_images(full=True):
+                        xref = img_info[0]
+                        if xref in seen_xrefs:
+                            continue
+                        seen_xrefs.add(xref)
+                        try:
+                            extracted = doc.extract_image(xref)
+                            fig = _save_and_record_figure(
+                                extracted.get("image", b""),
+                                extracted.get("ext", "png"),
+                                assets_dir,
+                                assets_url_prefix,
+                            )
+                            if fig:
+                                extracted_figures.append(fig)
+                                page_figs.append(fig["placeholder"])
+                        except Exception:
+                            pass
+                    if page_figs:
+                        page_md = (page_md + "\n\n" + "\n\n".join(page_figs)).strip()
+                page_md = _normalize_latex_markdown(page_md)
+                if total_pages > 1:
+                    sections.append(f"<!-- Page {idx + 1} -->\n{page_md}")
+                else:
+                    sections.append(page_md)
 
     combined = "\n\n---\n\n".join(s for s in sections if s.strip())
-    if len(selected_indices) < total_pages and not page_range.strip():
+    if page_indices is None and len(selected_indices) < total_pages and not page_range.strip():
         combined += f"\n\n> *[已截取前 {len(selected_indices)} / {total_pages} 页进行转换]*"
 
     sel_cnt = len(selected_indices)
@@ -779,10 +814,11 @@ foreach ($prog in @('Word.Application', 'KWPS.Application', 'WPS.Application')) 
 def convert_document(
     file_path: str | Path,
     mode: str = "auto",
-    max_pages: int = 30,
+    max_pages: int = 120,
     page_range: str = "",
     assets_dir: str | Path | None = None,
     assets_url_prefix: str = "/artifacts/",
+    page_indices: list[int] | None = None,
 ) -> dict[str, Any]:
     path = Path(file_path)
     if not path.exists():
@@ -800,6 +836,7 @@ def convert_document(
             page_range=page_range,
             assets_dir=adir,
             assets_url_prefix=assets_url_prefix,
+            page_indices=page_indices,
         )
     if ext == ".docx":
         return convert_docx(path, mode=mode, assets_dir=adir, assets_url_prefix=assets_url_prefix)

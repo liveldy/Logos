@@ -19,6 +19,7 @@ import {
 import { api } from '../api';
 import {
   ChatMessage,
+  ChatRunSnapshot,
   ChatSegment,
   ChatSession,
   DocSummary,
@@ -91,16 +92,70 @@ export const ChatAssistantPane: React.FC<Props> = ({
   const bottomRef = useRef<HTMLDivElement>(null);
   const abortCtrlRef = useRef<AbortController | null>(null);
   const abortedRef = useRef(false);
+  const unmountedRef = useRef(false);
+  const streamingRef = useRef(false);
   const liveSessionIdRef = useRef<string>('');
+  const activeRunIdRef = useRef<string>('');
+  const lastSeqRef = useRef<number>(0);
+  const activeSessionRef = useRef<ChatSession | null>(null);
+  const runEpochRef = useRef(0);
   const dragCounterRef = useRef(0);
 
   const sessKey = activeSession?.id || '__draft__';
   const attachments = attachmentsBySess[sessKey] || [];
 
   useEffect(() => {
+    activeSessionRef.current = activeSession;
+  }, [activeSession]);
+
+  useEffect(() => {
+    streamingRef.current = streaming;
+  }, [streaming]);
+
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      // Unmount / page refresh only closes local HTTP reader; cloud run continues uninterrupted!
+      unmountedRef.current = true;
+      runEpochRef.current += 1;
+      abortCtrlRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    const onSSE = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ type: string; data?: { run_id?: string; session_id?: string; status?: string } }>).detail;
+      if (detail?.type !== 'ai_run_updated' || !detail.data?.session_id) return;
+      const { session_id, status, run_id } = detail.data;
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === session_id ? { ...s, active_run_id: status === 'running' ? (run_id || s.active_run_id || 'running') : '' } : s,
+        ),
+      );
+      if (session_id === activeSessionRef.current?.id && !streamingRef.current && (status === 'completed' || status === 'error')) {
+        void api.getMessages(session_id).then((msgs) => {
+          if (activeSessionRef.current?.id === session_id) setMessages(msgs);
+        }).catch(() => {});
+        void onTurnFinished?.();
+      }
+    };
+    window.addEventListener('logos-sse-event', onSSE);
+    return () => window.removeEventListener('logos-sse-event', onSSE);
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
+    runEpochRef.current += 1;
+    abortCtrlRef.current?.abort();
+    abortCtrlRef.current = null;
+    activeRunIdRef.current = '';
+    lastSeqRef.current = 0;
+    streamingRef.current = false;
+    setStreaming(false);
+    setStreamSegments([]);
     setSessions([]);
     setActiveSession(null);
+    activeSessionRef.current = null;
     setMessages([]);
     setAttachmentsBySess({});
     setRenaming(false);
@@ -111,8 +166,16 @@ export const ChatAssistantPane: React.FC<Props> = ({
         setSessions(list);
         if (list.length > 0) {
           setActiveSession(list[0]);
-          const msgs = await api.getMessages(list[0].id);
-          if (!cancelled) setMessages(msgs);
+          activeSessionRef.current = list[0];
+          const [msgs, activeRun] = await Promise.all([
+            api.getMessages(list[0].id),
+            api.getActiveChatRun(list[0].id).catch(() => null),
+          ]);
+          if (cancelled) return;
+          setMessages(msgs);
+          if (activeRun && activeRun.status === 'running') {
+            void executeCloudRunStream({ mode: 'attach', session: list[0], resumeRun: activeRun });
+          }
         }
       } catch {
         // ignore until connected
@@ -135,12 +198,32 @@ export const ChatAssistantPane: React.FC<Props> = ({
   }, [externalPrompt]);
 
   const selectSession = async (s: ChatSession) => {
+    runEpochRef.current += 1;
+    const myEpoch = runEpochRef.current;
+    abortCtrlRef.current?.abort();
+    abortCtrlRef.current = null;
+    activeRunIdRef.current = '';
+    lastSeqRef.current = 0;
+    streamingRef.current = false;
+    setStreaming(false);
+    setStreamSegments([]);
+
     setActiveSession(s);
+    activeSessionRef.current = s;
     try {
-      const msgs = await api.getMessages(s.id);
+      const [msgs, activeRun] = await Promise.all([
+        api.getMessages(s.id),
+        api.getActiveChatRun(s.id).catch(() => null),
+      ]);
+      if (unmountedRef.current || myEpoch !== runEpochRef.current) return;
       setMessages(msgs);
+      if (activeRun && activeRun.status === 'running') {
+        void executeCloudRunStream({ mode: 'attach', session: s, resumeRun: activeRun });
+      }
     } catch {
-      setMessages([]);
+      if (!unmountedRef.current && myEpoch === runEpochRef.current) {
+        setMessages([]);
+      }
     }
   };
 
@@ -235,17 +318,293 @@ export const ChatAssistantPane: React.FC<Props> = ({
 
   const handleAbort = async () => {
     abortedRef.current = true;
+    runEpochRef.current += 1;
     abortCtrlRef.current?.abort();
-    const sid = liveSessionIdRef.current || activeSession?.id;
+    abortCtrlRef.current = null;
+    const sid = liveSessionIdRef.current || activeSessionRef.current?.id || activeSession?.id;
     if (sid) {
       try {
         await api.abortChat(sid);
       } catch {
-        // stream close already triggers backend context cancellation too
+        // ignore abort endpoint failure after stream cancellation
       }
     }
+    setStreamSegments([]);
+    setStreaming(false);
+    streamingRef.current = false;
+    activeRunIdRef.current = '';
     await onTurnRollback?.();
     dialog.toast('已中断对话，变更中的文件已回退到编辑前状态', 'warn');
+  };
+
+  const closeOpenThinking = (segs: ChatSegment[]): ChatSegment[] => {
+    if (segs.length === 0) return segs;
+    const last = segs[segs.length - 1];
+    if (last.type === 'thinking' && !last.done) {
+      return [...segs.slice(0, -1), { ...last, done: true }];
+    }
+    return segs;
+  };
+
+  const appendTextSegment = (segs: ChatSegment[], chunk: string): ChatSegment[] => {
+    if (!chunk) return segs;
+    const closed = closeOpenThinking(segs);
+    const last = closed[closed.length - 1];
+    if (last && last.type === 'text') {
+      return [...closed.slice(0, -1), { ...last, content: (last.content || '') + chunk, done: true }];
+    }
+    return [...closed, { type: 'text', content: chunk, done: true }];
+  };
+
+  const segmentsFromSnapshot = (snap: ChatRunSnapshot): ChatSegment[] => {
+    if (Array.isArray(snap.segments) && snap.segments.length > 0) return snap.segments;
+    const list: ChatSegment[] = [];
+    if (snap.reasoning) list.push({ type: 'thinking', content: snap.reasoning, done: false });
+    if (Array.isArray(snap.tool_calls) && snap.tool_calls.length > 0) {
+      for (const tc of snap.tool_calls) {
+        list.push({ type: 'tool', tool: tc, done: !!tc.result || !!tc.error });
+      }
+    }
+    if (snap.content) list.push({ type: 'text', content: snap.content, done: true });
+    return list;
+  };
+
+  const executeCloudRunStream = async (opts: {
+    mode: 'start' | 'attach';
+    session?: ChatSession | null;
+    startPayload?: {
+      session_id?: string;
+      message: string;
+      doc_refs?: string[];
+      local_doc_refs?: { id: string; title: string; path: string; content: string }[];
+      attachments?: string[];
+    };
+    resumeRun?: ChatRunSnapshot;
+  }) => {
+    const myEpoch = ++runEpochRef.current;
+    const isDetached = () => unmountedRef.current || myEpoch !== runEpochRef.current;
+
+    abortedRef.current = false;
+    setStreaming(true);
+    streamingRef.current = true;
+
+    let currentSess = opts.session || activeSessionRef.current;
+    liveSessionIdRef.current = currentSess?.id || opts.startPayload?.session_id || '';
+    activeRunIdRef.current = opts.resumeRun?.id || '';
+    lastSeqRef.current = opts.resumeRun?.last_seq || 0;
+
+    let accText = opts.resumeRun?.content || '';
+    let accReason = opts.resumeRun?.reasoning || '';
+    let accTools: ToolCallRecord[] = Array.isArray(opts.resumeRun?.tool_calls) ? [...opts.resumeRun!.tool_calls!] : [];
+    let accSegments: ChatSegment[] = opts.resumeRun ? segmentsFromSnapshot(opts.resumeRun) : [];
+    let gotDone = false;
+
+    setStreamSegments(accSegments);
+
+    const handleEvt = (evt: { type: string; data: any; seq?: number }) => {
+      if (isDetached()) return;
+      if (typeof evt.seq === 'number' && evt.seq > lastSeqRef.current) {
+        lastSeqRef.current = evt.seq;
+      }
+      if (evt.type === 'run') {
+        const rid = evt.data?.id;
+        if (rid) activeRunIdRef.current = String(rid);
+        if (evt.data?.session_id) liveSessionIdRef.current = String(evt.data.session_id);
+      } else if (evt.type === 'session') {
+        currentSess = evt.data as ChatSession;
+        liveSessionIdRef.current = currentSess.id;
+        activeSessionRef.current = currentSess;
+        setActiveSession(currentSess);
+        setSessions((prev) => {
+          const exists = prev.some((x) => x.id === currentSess!.id);
+          return exists ? prev.map((x) => (x.id === currentSess!.id ? currentSess! : x)) : [currentSess!, ...prev];
+        });
+      } else if (evt.type === 'reasoning') {
+        const chunk = typeof evt.data === 'string' ? evt.data : evt.data?.content || '';
+        if (chunk) {
+          accReason += chunk;
+          const last = accSegments[accSegments.length - 1];
+          if (last && last.type === 'thinking' && !last.done) {
+            accSegments = [...accSegments.slice(0, -1), { ...last, content: (last.content || '') + chunk }];
+          } else {
+            accSegments = [...accSegments, { type: 'thinking', content: chunk, done: false }];
+          }
+          setStreamSegments(accSegments);
+        }
+      } else if (evt.type === 'delta') {
+        const chunk = typeof evt.data === 'string' ? evt.data : evt.data?.content || '';
+        if (chunk) {
+          accText += chunk;
+          accSegments = appendTextSegment(accSegments, chunk);
+          setStreamSegments(accSegments);
+        }
+      } else if (evt.type === 'tool_start') {
+        const tc = evt.data as ToolCallRecord;
+        accTools = [...accTools, tc];
+        accSegments = [...closeOpenThinking(accSegments), { type: 'tool', tool: tc, done: false }];
+        setStreamSegments(accSegments);
+      } else if (evt.type === 'tool_result') {
+        const tc = evt.data as ToolCallRecord;
+        accTools = accTools.map((item) => (item.id === tc.id ? tc : item));
+        let matched = false;
+        accSegments = accSegments.map((seg) => {
+          if (seg.type === 'tool' && seg.tool?.id === tc.id) {
+            matched = true;
+            return { ...seg, tool: tc, done: true };
+          }
+          return seg;
+        });
+        if (!matched) {
+          accSegments = [...accSegments, { type: 'tool', tool: tc, done: true }];
+        }
+        setStreamSegments(accSegments);
+      } else if (evt.type === 'rollback') {
+        void onTurnRollback?.();
+        const note = `\n\n> ↩️ 已回退编辑前文档状态。`;
+        accText += note;
+        accSegments = appendTextSegment(accSegments, note);
+        setStreamSegments(accSegments);
+      } else if (evt.type === 'done') {
+        gotDone = true;
+        const finalMsg = evt.data as ChatMessage;
+        const metaSegs = Array.isArray(finalMsg.metadata?.segments) ? (finalMsg.metadata!.segments as ChatSegment[]) : [];
+        const resolvedSegs = (finalMsg.segments && finalMsg.segments.length > 0)
+          ? finalMsg.segments
+          : metaSegs.length > 0
+            ? metaSegs
+            : accSegments.map((s) => ({ ...s, done: true }));
+        const merged: ChatMessage = {
+          ...finalMsg,
+          content: finalMsg.content || accText,
+          reasoning: finalMsg.reasoning || accReason,
+          tool_calls: finalMsg.tool_calls && finalMsg.tool_calls.length > 0 ? finalMsg.tool_calls : accTools,
+          segments: resolvedSegs,
+        };
+        setMessages((prev) => {
+          if (prev.some((m) => m.id === merged.id)) {
+            return prev.map((m) => (m.id === merged.id ? merged : m));
+          }
+          return [...prev, merged];
+        });
+        accText = '';
+        accReason = '';
+        accTools = [];
+        accSegments = [];
+        setStreamSegments([]);
+      } else if (evt.type === 'error') {
+        const errChunk = `\n\n> ⚠️ 错误: ${evt.data}`;
+        accText += errChunk;
+        accSegments = appendTextSegment(accSegments, errChunk);
+        setStreamSegments(accSegments);
+      }
+    };
+
+    try {
+      const controller = new AbortController();
+      abortCtrlRef.current = controller;
+      if (opts.mode === 'start' && opts.startPayload) {
+        await api.streamChat(opts.startPayload, handleEvt, controller.signal);
+      } else if (opts.resumeRun) {
+        await api.attachChatRunStream(opts.resumeRun.id, lastSeqRef.current, handleEvt, controller.signal);
+      }
+    } catch (err: any) {
+      if (abortedRef.current) {
+        const note = `${accText ? '\n\n' : ''}> ⏹️ 已中断输出，涉及修改中的文件已回退至编辑前状态。`;
+        accText += note;
+        accSegments = appendTextSegment(accSegments, note);
+      } else if (!isDetached() && !activeRunIdRef.current && !liveSessionIdRef.current) {
+        const note = `${accText ? '\n\n' : ''}> ⚠️ 请求中断: ${err?.message || '连接断开'}`;
+        accText += note;
+        accSegments = appendTextSegment(accSegments, note);
+      }
+    }
+
+    // If connection dropped without user abort and before `done`, automatically reconnect to background cloud run!
+    if (!gotDone && !abortedRef.current && !isDetached()) {
+      if (!activeRunIdRef.current && liveSessionIdRef.current) {
+        try {
+          const active = await api.getActiveChatRun(liveSessionIdRef.current);
+          if (active?.id) activeRunIdRef.current = active.id;
+        } catch {
+          // ignore lookup failure
+        }
+      }
+      let idleFailures = 0;
+      while (activeRunIdRef.current && !gotDone && !abortedRef.current && !isDetached() && idleFailures < 20) {
+        const prevSeq = lastSeqRef.current;
+        try {
+          const snap = await api.getChatRun(activeRunIdRef.current);
+          if (isDetached() || abortedRef.current) break;
+          if (snap.status === 'completed') {
+            gotDone = true;
+            const sid = liveSessionIdRef.current || snap.session_id;
+            if (sid) {
+              const msgs = await api.getMessages(sid);
+              if (!isDetached()) setMessages(msgs);
+            }
+            accText = '';
+            accReason = '';
+            accTools = [];
+            accSegments = [];
+            setStreamSegments([]);
+            break;
+          }
+          if (snap.status === 'aborted') {
+            abortedRef.current = true;
+            await onTurnRollback?.();
+            const note = `${accText ? '\n\n' : ''}> ⏹️ 已中断输出，涉及修改中的文件已回退至编辑前状态。`;
+            accText += note;
+            accSegments = appendTextSegment(accSegments, note);
+            break;
+          }
+          if (snap.status === 'error') {
+            const note = `${accText ? '\n\n' : ''}> ⚠️ 云端执行中断: ${snap.error || '任务终止'}`;
+            accText += note;
+            accSegments = appendTextSegment(accSegments, note);
+            break;
+          }
+          await new Promise((r) => setTimeout(r, idleFailures === 0 ? 450 : 1200));
+          if (isDetached() || abortedRef.current) break;
+          const retryCtrl = new AbortController();
+          abortCtrlRef.current = retryCtrl;
+          await api.attachChatRunStream(activeRunIdRef.current, lastSeqRef.current, handleEvt, retryCtrl.signal);
+          if (lastSeqRef.current > prevSeq) {
+            idleFailures = 0;
+          } else {
+            idleFailures += 1;
+          }
+        } catch {
+          idleFailures += 1;
+          await new Promise((r) => setTimeout(r, 1200));
+        }
+      }
+    }
+
+    if (!isDetached()) {
+      abortCtrlRef.current = null;
+      activeRunIdRef.current = '';
+      if (!abortedRef.current && gotDone) {
+        await onTurnFinished?.();
+      }
+      if (!gotDone && (accText.trim() || accReason.trim() || accTools.length > 0 || accSegments.length > 0)) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: 'partial_' + Date.now(),
+            session_id: currentSess?.id || activeSessionRef.current?.id || '',
+            role: 'assistant',
+            content: accText || '（已保存部分生成内容）',
+            reasoning: accReason,
+            tool_calls: accTools,
+            segments: accSegments.map((s) => ({ ...s, done: true })),
+            created_at: new Date().toISOString(),
+          },
+        ]);
+      }
+      setStreamSegments([]);
+      setStreaming(false);
+      streamingRef.current = false;
+    }
   };
 
   const sendMessage = async (e?: React.FormEvent) => {
@@ -256,12 +615,6 @@ export const ChatAssistantPane: React.FC<Props> = ({
     await onBeforeTurnStart?.();
 
     setInput('');
-    setStreaming(true);
-    setStreamSegments([]);
-    abortedRef.current = false;
-
-    const controller = new AbortController();
-    abortCtrlRef.current = controller;
 
     const tempUser: ChatMessage = {
       id: 'tmp_' + Date.now(),
@@ -290,156 +643,17 @@ export const ChatAssistantPane: React.FC<Props> = ({
       }
     }
 
-    let currentSess = activeSession;
-    liveSessionIdRef.current = activeSession?.id || '';
-    let accText = '';
-    let accReason = '';
-    let accTools: ToolCallRecord[] = [];
-    let accSegments: ChatSegment[] = [];
-    let gotDone = false;
-
-    const closeOpenThinking = (segs: ChatSegment[]): ChatSegment[] => {
-      if (segs.length === 0) return segs;
-      const last = segs[segs.length - 1];
-      if (last.type === 'thinking' && !last.done) {
-        return [...segs.slice(0, -1), { ...last, done: true }];
-      }
-      return segs;
-    };
-
-    const appendTextSegment = (segs: ChatSegment[], chunk: string): ChatSegment[] => {
-      if (!chunk) return segs;
-      const closed = closeOpenThinking(segs);
-      const last = closed[closed.length - 1];
-      if (last && last.type === 'text') {
-        return [...closed.slice(0, -1), { ...last, content: (last.content || '') + chunk, done: true }];
-      }
-      return [...closed, { type: 'text', content: chunk, done: true }];
-    };
-
-    try {
-      await api.streamChat(
-        {
-          session_id: activeSession?.id,
-          message: text,
-          doc_refs: cloudRefIds,
-          local_doc_refs: localDocPayloads,
-          attachments: curAttachments,
-        },
-        (evt) => {
-          if (evt.type === 'session') {
-            currentSess = evt.data as ChatSession;
-            liveSessionIdRef.current = currentSess.id;
-            setActiveSession(currentSess);
-            setSessions((prev) => {
-              const exists = prev.some((x) => x.id === currentSess!.id);
-              return exists ? prev.map((x) => (x.id === currentSess!.id ? currentSess! : x)) : [currentSess!, ...prev];
-            });
-          } else if (evt.type === 'reasoning') {
-            const chunk = typeof evt.data === 'string' ? evt.data : evt.data?.content || '';
-            if (chunk) {
-              accReason += chunk;
-              const last = accSegments[accSegments.length - 1];
-              if (last && last.type === 'thinking' && !last.done) {
-                accSegments = [...accSegments.slice(0, -1), { ...last, content: (last.content || '') + chunk }];
-              } else {
-                accSegments = [...accSegments, { type: 'thinking', content: chunk, done: false }];
-              }
-              setStreamSegments(accSegments);
-            }
-          } else if (evt.type === 'delta') {
-            const chunk = typeof evt.data === 'string' ? evt.data : evt.data?.content || '';
-            if (chunk) {
-              accText += chunk;
-              accSegments = appendTextSegment(accSegments, chunk);
-              setStreamSegments(accSegments);
-            }
-          } else if (evt.type === 'tool_start') {
-            const tc = evt.data as ToolCallRecord;
-            accTools = [...accTools, tc];
-            accSegments = [...closeOpenThinking(accSegments), { type: 'tool', tool: tc, done: false }];
-            setStreamSegments(accSegments);
-          } else if (evt.type === 'tool_result') {
-            const tc = evt.data as ToolCallRecord;
-            accTools = accTools.map((item) => (item.id === tc.id ? tc : item));
-            let matched = false;
-            accSegments = accSegments.map((seg) => {
-              if (seg.type === 'tool' && seg.tool?.id === tc.id) {
-                matched = true;
-                return { ...seg, tool: tc, done: true };
-              }
-              return seg;
-            });
-            if (!matched) {
-              accSegments = [...accSegments, { type: 'tool', tool: tc, done: true }];
-            }
-            setStreamSegments(accSegments);
-          } else if (evt.type === 'rollback') {
-            void onTurnRollback?.();
-            const note = `\n\n> ↩️ 已回退编辑前文档状态。`;
-            accText += note;
-            accSegments = appendTextSegment(accSegments, note);
-            setStreamSegments(accSegments);
-          } else if (evt.type === 'done') {
-            gotDone = true;
-            const finalMsg = evt.data as ChatMessage;
-            const metaSegs = Array.isArray(finalMsg.metadata?.segments) ? (finalMsg.metadata!.segments as ChatSegment[]) : [];
-            const resolvedSegs = (finalMsg.segments && finalMsg.segments.length > 0)
-              ? finalMsg.segments
-              : metaSegs.length > 0
-                ? metaSegs
-                : accSegments.map((s) => ({ ...s, done: true }));
-            const merged: ChatMessage = {
-              ...finalMsg,
-              content: finalMsg.content || accText,
-              reasoning: finalMsg.reasoning || accReason,
-              tool_calls: finalMsg.tool_calls && finalMsg.tool_calls.length > 0 ? finalMsg.tool_calls : accTools,
-              segments: resolvedSegs,
-            };
-            setMessages((prev) => [...prev, merged]);
-            accText = '';
-            accReason = '';
-            accTools = [];
-            accSegments = [];
-            setStreamSegments([]);
-          } else if (evt.type === 'error') {
-            const errChunk = `\n\n> ⚠️ 错误: ${evt.data}`;
-            accText += errChunk;
-            accSegments = appendTextSegment(accSegments, errChunk);
-            setStreamSegments(accSegments);
-          }
-        },
-        controller.signal,
-      );
-      if (!abortedRef.current) {
-        await onTurnFinished?.();
-      }
-    } catch (err: any) {
-      const note = (abortedRef.current || err?.name === 'AbortError')
-        ? `${accText ? '\n\n' : ''}> ⏹️ 已中断输出，涉及修改中的文件已回退至编辑前状态。`
-        : `${accText ? '\n\n' : ''}> ⚠️ 请求中断: ${err.message}`;
-      accText += note;
-      accSegments = appendTextSegment(accSegments, note);
-    } finally {
-      abortCtrlRef.current = null;
-      if (!gotDone && (accText.trim() || accReason.trim() || accTools.length > 0 || accSegments.length > 0)) {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: 'partial_' + Date.now(),
-            session_id: currentSess?.id || activeSession?.id || '',
-            role: 'assistant',
-            content: accText || '（已保存部分生成内容）',
-            reasoning: accReason,
-            tool_calls: accTools,
-            segments: accSegments.map((s) => ({ ...s, done: true })),
-            created_at: new Date().toISOString(),
-          },
-        ]);
-      }
-      setStreamSegments([]);
-      setStreaming(false);
-    }
+    await executeCloudRunStream({
+      mode: 'start',
+      session: activeSession,
+      startPayload: {
+        session_id: activeSession?.id,
+        message: text,
+        doc_refs: cloudRefIds,
+        local_doc_refs: localDocPayloads,
+        attachments: curAttachments,
+      },
+    });
   };
 
   const getMessageSegments = (m: ChatMessage): ChatSegment[] => {
@@ -621,7 +835,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
                 {sessions.length === 0 && <option value="">新对话</option>}
                 {sessions.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.title}
+                    {s.active_run_id ? `● ${s.title}` : s.title}
                   </option>
                 ))}
               </select>

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"logos-server/internal/config"
 	"logos-server/internal/db"
@@ -201,5 +202,109 @@ func TestChatStreamInterleavedSegmentsPersistence(t *testing.T) {
 	reloadedAsst := loaded[len(loaded)-1]
 	if len(reloadedAsst.Segments) != 4 || reloadedAsst.Segments[2].Content != "第二段思考" {
 		t.Fatalf("expected persisted segments after reload, got: %#v", reloadedAsst.Segments)
+	}
+}
+
+func TestBackgroundRunSurvivesClientDisconnectAndReplaysEvents(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("LOGOS_DATA_DIR", tmpDir)
+
+	cfg, err := config.Load(tmpDir)
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	store, err := db.Open(tmpDir)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer store.Close()
+
+	kbMgr, err := kb.NewManager(store, cfg, nil)
+	if err != nil {
+		t.Fatalf("kb.NewManager: %v", err)
+	}
+	reg := tools.NewRegistry(store)
+	asst := NewAssistant(cfg, store, kbMgr, reg)
+
+	// Slow multi-chunk SSE LLM upstream that only completes after HTTP client disconnects
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher, _ := w.(http.Flusher)
+		_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"第一部分-\"}}]}\n\n")
+		if flusher != nil {
+			flusher.Flush()
+		}
+		time.Sleep(120 * time.Millisecond)
+		_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"断点续传完成\"}}]}\n\n")
+		_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+		if flusher != nil {
+			flusher.Flush()
+		}
+	}))
+	defer srv.Close()
+
+	lr, _, err := asst.StartBackgroundRun(context.Background(), "u_bg", "127.0.0.1", ChatRequest{
+		Message: "请执行长任务",
+		LLM: &LLMOverride{
+			BaseURL: srv.URL,
+			APIKey:  "sk-test-key",
+			Model:   "gpt-4o-mini",
+		},
+	})
+	if err != nil {
+		t.Fatalf("StartBackgroundRun failed: %v", err)
+	}
+
+	// Simulate frontend subscriber connecting briefly then disconnecting immediately
+	_, replayInit, ch, unsub := asst.SubscribeRun(lr.ID, 0)
+	if ch == nil {
+		t.Fatalf("expected live subscription channel")
+	}
+	unsub() // Page refresh / client disconnect MUST NOT cancel background AI run!
+	lastInitSeq := 0
+	for _, se := range replayInit {
+		if se.Seq > lastInitSeq {
+			lastInitSeq = se.Seq
+		}
+	}
+
+	// Wait for background run to finish after client disconnected
+	deadline := time.Now().Add(3 * time.Second)
+	var snap *RunSnapshot
+	for time.Now().Before(deadline) {
+		snap, err = asst.GetRunSnapshot("u_bg", lr.ID)
+		if err == nil && snap != nil && snap.Status == "completed" {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if snap == nil || snap.Status != "completed" {
+		t.Fatalf("expected background run to complete after client disconnect, got %+v err=%v", snap, err)
+	}
+	if !strings.Contains(snap.Content, "第一部分-断点续传完成") {
+		t.Fatalf("unexpected completed content: %q", snap.Content)
+	}
+
+	// Verify replay after earlier seq yields only later events without duplicates
+	_, replayLater, _, unsubLater := asst.SubscribeRun(lr.ID, lastInitSeq)
+	if unsubLater != nil {
+		unsubLater()
+	}
+	foundDone := false
+	for _, se := range replayLater {
+		if se.Seq <= lastInitSeq {
+			t.Fatalf("replay returned seq=%d <= after=%d", se.Seq, lastInitSeq)
+		}
+		if se.Event.Type == "done" {
+			foundDone = true
+		}
+	}
+	if !foundDone {
+		t.Fatalf("expected tail replay to contain done event, got %+v", replayLater)
+	}
+
+	msgs, err := asst.GetMessages(lr.SessionID)
+	if err != nil || len(msgs) < 2 || !strings.Contains(msgs[len(msgs)-1].Content, "断点续传完成") {
+		t.Fatalf("expected persisted assistant message in SQLite, got %+v err=%v", msgs, err)
 	}
 }
