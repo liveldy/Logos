@@ -17,6 +17,7 @@ import {
   Link2,
   Loader2,
   Plus,
+  AtSign,
   QrCode,
   RefreshCw,
   Search,
@@ -36,7 +37,7 @@ import {
 } from '../api';
 import { browserLocalStore } from '../services/localStore';
 import { Book, CloudUser, DocSummary, Document, ShareChapter, ShareItem, ShareKind } from '../types';
-import { SHARE_TOC_PAGE_SIZE, groupAndOrderBookDocs } from '../utils/bookUtils';
+import { isCustomImageCover, groupAndOrderBookDocs, buildSmartGroupedPages, computeSmartRowBudget } from '../utils/bookUtils';
 import {
   findLinkedPublishedShare,
   hasRemoteShareUpdate,
@@ -99,7 +100,7 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
   const [author, setAuthor] = useState(
     prefill?.author || cloudUser?.display_name || cloudUser?.username || '',
   );
-  const [cover, setCover] = useState(prefill?.cover || 'slate-cobalt');
+  const [cover, setCover] = useState(prefill?.cover || '');
   const [description, setDescription] = useState(prefill?.description || '');
   const [tagsRaw, setTagsRaw] = useState((prefill?.tags || []).join(', '));
 
@@ -160,7 +161,7 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
     if (!found) return;
     setTitle(found.title);
     setAuthor(found.author || author);
-    setCover(found.cover || 'slate-cobalt');
+    setCover(found.cover || '');
     setDescription(found.description || '');
     setTagsRaw((found.tags || []).join(', '));
 
@@ -324,7 +325,12 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
           if (bId) {
             rememberPublishedShareLink(bStorage === 'local' ? 'local' : 'cloud', 'book', bId, created.id);
           }
-          dialog.toast('已在原共享位置同步更新书籍（链接与二维码保持不变）', 'success');
+          dialog.toast(
+            created.status === 'pending'
+              ? '已更新共享书籍并提交 Holos 审核，审核通过后对所有人可见（原链接与二维码保持不变）'
+              : '已在原共享位置同步更新书籍（链接与二维码保持不变）',
+            'success',
+          );
         } else {
           created = await api.createBookShare({
             source_book_id: bId || undefined,
@@ -407,7 +413,7 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
                 )}
               </div>
               <div className="share-field">
-                <label>书籍封面（主题或自定义图片）</label>
+                <label>书籍封面（可选，上传自定义图片）</label>
                 <BookCoverPicker cover={cover} title={title || '书籍'} onChange={setCover} />
               </div>
             </>
@@ -684,6 +690,7 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ item, onClose }) => {
 };
 
 interface SharedZonePaneProps {
+  onReferenceInChat?: (item: ShareItem, chapterIdx?: number) => void;
   theme: 'dark' | 'light';
   cloudUser: CloudUser | null;
   webCloudOnly: boolean;
@@ -699,6 +706,7 @@ interface SharedZonePaneProps {
 }
 
 export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
+  onReferenceInChat,
   theme,
   cloudUser,
   webCloudOnly,
@@ -723,7 +731,25 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [chapterIdx, setChapterIdx] = useState(0);
   const [tocPage, setTocPage] = useState(0);
-  const [tocShowAll, setTocShowAll] = useState(false);
+  const [tocGroupCollapsed, setTocGroupCollapsed] = useState<Record<string, boolean>>({});
+  const [tocPageCapacity, setTocPageCapacity] = useState(14);
+  const tocBodyRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = tocBodyRef.current;
+    if (!el) return;
+    const recalc = () => {
+      setTocPageCapacity(computeSmartRowBudget(el.clientHeight || 420));
+    };
+    recalc();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => recalc());
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', recalc);
+    return () => window.removeEventListener('resize', recalc);
+  }, [selectedItem?.id, selectedItem?.kind]);
 
   const [publishOpen, setPublishOpen] = useState(false);
   const [publishPrefill, setPublishPrefill] = useState<SharePrefill | null>(null);
@@ -755,6 +781,8 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
   const openItemDetail = useCallback(async (id: string) => {
     setLoadingDetail(true);
     setChapterIdx(0);
+    setTocPage(0);
+    setTocGroupCollapsed({});
     try {
       const full = await api.getShareItem(id);
       setSelectedItem(full);
@@ -837,7 +865,7 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
       const book = await browserLocalStore.createBook({
         title: full.title,
         author: full.book_meta?.author || full.author_name,
-        cover: full.cover || 'slate-cobalt',
+        cover: full.cover || '',
         description: full.description || '',
         tags: full.tags || [],
       });
@@ -969,7 +997,12 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
       }
       setSelectedItem(updated);
       setItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
-      dialog.toast('已从知识库同步更新至原共享位置（链接与二维码保持不变）', 'success');
+      dialog.toast(
+        updated.status === 'pending'
+          ? '已同步更新并提交 Holos 审核，审核通过后对所有人可见（原链接与二维码保持不变）'
+          : '已从知识库同步更新至原共享位置（链接与二维码保持不变）',
+        'success'
+      );
     } catch (e: any) {
       dialog.toast(e?.message || '从知识库同步更新失败', 'error');
     } finally {
@@ -1115,6 +1148,18 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
 
                 return (
                   <div className="share-viewer-actions">
+                    {onReferenceInChat && (
+                      <button
+                        className="btn btn-sm"
+                        onClick={() => onReferenceInChat(
+                          selectedItem,
+                          selectedItem.kind === 'book' ? chapterIdx : undefined,
+                        )}
+                        title="将当前共享资源引用到 Logos 助手对话中"
+                      >
+                        <AtSign size={14} /> 引用到助手
+                      </button>
+                    )}
                     <button className="btn btn-sm" onClick={() => setQrItem(selectedItem)}>
                       <QrCode size={14} /> 链接 / 二维码
                     </button>
@@ -1241,63 +1286,96 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
                   <div className="share-book-reader">
                     {selectedItem.book_meta?.chapters?.length ? (() => {
                       const allChapters = selectedItem.book_meta!.chapters;
-                      const useTocPaging = !tocShowAll && allChapters.length > SHARE_TOC_PAGE_SIZE;
-                      const totalTocPages = useTocPaging ? Math.max(1, Math.ceil(allChapters.length / SHARE_TOC_PAGE_SIZE)) : 1;
-                      const safeTocPage = Math.max(0, Math.min(tocPage, totalTocPages - 1));
-                      const startIdx = useTocPaging ? safeTocPage * SHARE_TOC_PAGE_SIZE : 0;
-                      const visibleChapters = useTocPaging ? allChapters.slice(startIdx, startIdx + SHARE_TOC_PAGE_SIZE) : allChapters;
+                      const tocGroups: { name: string; items: { idx: number; ch: ShareChapter }[] }[] = [];
+                      const tocGroupIdx = new Map<string, number>();
+                      allChapters.forEach((ch, idx) => {
+                        const name = (ch.group_name || '').trim();
+                        let gi = tocGroupIdx.get(name);
+                        if (gi === undefined) {
+                          gi = tocGroups.length;
+                          tocGroupIdx.set(name, gi);
+                          tocGroups.push({ name, items: [] });
+                        }
+                        tocGroups[gi].items.push({ idx, ch });
+                      });
+                      const smart = buildSmartGroupedPages(
+                        tocGroups,
+                        (groupName) => !!groupName && !!tocGroupCollapsed[groupName],
+                        tocPageCapacity,
+                        tocPage,
+                      );
+                      const totalTocPages = smart.totalPages;
+                      const safeTocPage = smart.page;
+                      const pageSlices = smart.slices;
                       return (
                         <>
-                          <aside className="share-book-toc">
+                          <aside className="share-book-toc" ref={tocBodyRef}>
                             <div className="share-toc-title">目录 ({allChapters.length})</div>
                             <div className="share-toc-list">
-                              {visibleChapters.map((ch, localIdx) => {
-                                const realIdx = startIdx + localIdx;
+                              {pageSlices.map((slice, grpIdx) => {
+                                if (!slice.name) {
+                                  return slice.items.map(({ idx, ch }) => (
+                                    <button
+                                      key={`${idx}_${ch.title}`}
+                                      className={`share-toc-item ${idx === chapterIdx ? 'active' : ''}`}
+                                      onClick={() => setChapterIdx(idx)}
+                                    >
+                                      <span className="share-toc-num">{idx + 1}.</span>
+                                      <span className="share-toc-name">{ch.title}</span>
+                                    </button>
+                                  ));
+                                }
                                 return (
-                                  <button
-                                    key={`${realIdx}_${ch.title}`}
-                                    className={`share-toc-item ${realIdx === chapterIdx ? 'active' : ''}`}
-                                    onClick={() => setChapterIdx(realIdx)}
-                                  >
-                                    <span className="share-toc-num">{realIdx + 1}.</span>
-                                    <span className="share-toc-name">
-                                      {ch.group_name ? `${ch.group_name} / ` : ''}
-                                      {ch.title}
-                                    </span>
-                                  </button>
+                                  <div key={`${slice.name}_${safeTocPage}_${grpIdx}`} className="share-toc-group">
+                                    <button
+                                      type="button"
+                                      className="share-toc-group-head"
+                                      onClick={() => {
+                                        setTocGroupCollapsed((prev) => ({
+                                          ...prev,
+                                          [slice.name]: !prev[slice.name],
+                                        }));
+                                      }}
+                                    >
+                                      <span>
+                                        {slice.collapsed ? '▸' : '▾'} {slice.name}
+                                        {slice.continued ? '（续）' : ''}
+                                      </span>
+                                      <span className="share-toc-num">{slice.totalCount}</span>
+                                    </button>
+                                    {!slice.collapsed && slice.items.map(({ idx, ch }) => (
+                                      <button
+                                        key={`${idx}_${ch.title}`}
+                                        className={`share-toc-item ${idx === chapterIdx ? 'active' : ''}`}
+                                        onClick={() => setChapterIdx(idx)}
+                                      >
+                                        <span className="share-toc-num">{idx + 1}.</span>
+                                        <span className="share-toc-name">{ch.title}</span>
+                                      </button>
+                                    ))}
+                                  </div>
                                 );
                               })}
                             </div>
-                            {allChapters.length > SHARE_TOC_PAGE_SIZE && (
+                            {totalTocPages > 1 && (
                               <div className="book-page-bar" style={{ padding: '6px 0 0', background: 'transparent', marginTop: 6 }}>
-                                <span>{tocShowAll ? '全部' : `${safeTocPage + 1}/${totalTocPages}`}</span>
+                                <span>{safeTocPage + 1}/{totalTocPages}</span>
                                 <div className="kb-page-nav">
-                                  {!tocShowAll && (
-                                    <>
-                                      <button
-                                        type="button"
-                                        className="kb-page-btn"
-                                        disabled={safeTocPage <= 0}
-                                        onClick={() => setTocPage((p) => Math.max(0, p - 1))}
-                                      >
-                                        <ChevronLeft size={12} />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="kb-page-btn"
-                                        disabled={safeTocPage >= totalTocPages - 1}
-                                        onClick={() => setTocPage((p) => Math.min(totalTocPages - 1, p + 1))}
-                                      >
-                                        <ChevronRight size={12} />
-                                      </button>
-                                    </>
-                                  )}
                                   <button
                                     type="button"
-                                    className={`kb-page-btn ${tocShowAll ? 'active' : ''}`}
-                                    onClick={() => setTocShowAll((v) => !v)}
+                                    className="kb-page-btn"
+                                    disabled={safeTocPage <= 0}
+                                    onClick={() => setTocPage((p) => Math.max(0, p - 1))}
                                   >
-                                    {tocShowAll ? '分页' : '全部'}
+                                    <ChevronLeft size={12} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="kb-page-btn"
+                                    disabled={safeTocPage >= totalTocPages - 1}
+                                    onClick={() => setTocPage((p) => Math.min(totalTocPages - 1, p + 1))}
+                                  >
+                                    <ChevronRight size={12} />
                                   </button>
                                 </div>
                               </div>
@@ -1353,7 +1431,13 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
                       loading="lazy"
                     />
                   ) : item.kind === 'book' ? (
-                    <BookCoverThumb cover={item.cover} title={item.title} className="share-book-cover" />
+                    isCustomImageCover(item.cover) ? (
+                      <BookCoverThumb cover={item.cover} title={item.title} className="share-book-cover" />
+                    ) : (
+                      <div className="share-doc-glyph">
+                        <BookOpen size={26} color="var(--accent)" />
+                      </div>
+                    )
                   ) : (
                     <div className="share-doc-glyph">
                       <FileText size={26} color="var(--accent)" />

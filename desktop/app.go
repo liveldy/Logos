@@ -329,7 +329,7 @@ func (a *App) LocalCreateBook(title, author, cover, description string) (*LocalB
 	if title == "" {
 		return nil, fmt.Errorf("书名不能为空")
 	}
-	cleanCover, err := sanitizeLocalCover(cover, "obsidian-gold")
+	cleanCover, err := sanitizeLocalCover(cover, "")
 	if err != nil {
 		return nil, err
 	}
@@ -379,13 +379,11 @@ func (a *App) LocalUpdateBook(id, title, author, cover, description string) (*Lo
 				st.Books[i].Title = strings.TrimSpace(title)
 			}
 			st.Books[i].Author = strings.TrimSpace(author)
-			if strings.TrimSpace(cover) != "" {
-				cleanCover, cErr := sanitizeLocalCover(cover, st.Books[i].Cover)
-				if cErr != nil {
-					return nil, cErr
-				}
-				st.Books[i].Cover = cleanCover
+			cleanCover, cErr := sanitizeLocalCover(cover, "")
+			if cErr != nil {
+				return nil, cErr
 			}
+			st.Books[i].Cover = cleanCover
 			st.Books[i].Description = strings.TrimSpace(description)
 			st.Books[i].UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 			st.Books[i].Storage = "local"
@@ -629,6 +627,15 @@ func (a *App) LocalUpdateDoc(id, bookID, groupName, docPath, title, content stri
 	targetPath := old.Path
 	if strings.TrimSpace(docPath) != "" {
 		targetPath = sanitizeVaultPath(docPath)
+	}
+	if targetPath != old.Path {
+		for _, ex := range st.Docs {
+			if ex.ID != old.ID && ex.Path == targetPath {
+				ext := filepath.Ext(targetPath)
+				targetPath = strings.TrimSuffix(targetPath, ext) + "-" + newShortID("")[:4] + ext
+				break
+			}
+		}
 	}
 	if strings.TrimSpace(title) == "" {
 		title = strings.TrimSuffix(filepath.Base(targetPath), filepath.Ext(targetPath))

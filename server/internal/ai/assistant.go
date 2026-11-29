@@ -110,6 +110,7 @@ type Assistant struct {
 	cfg         *config.Config
 	store       *db.Store
 	kbMgr       *kb.Manager
+	shareMgr    ShareAccessor
 	registry    *tools.Registry
 	audit       *audit.Logger
 	eventHook   func(ownerID, evtType string, payload any)
@@ -117,8 +118,35 @@ type Assistant struct {
 	sem         chan struct{}
 	runsMu      sync.Mutex
 	activeRuns  map[string]context.CancelFunc
+	liveMu      sync.Mutex
 	liveRuns    map[string]*LiveRun
 	sessionLive map[string]string
+}
+
+type ShareRefInput struct {
+	ID           string `json:"id"`
+	ChapterIndex *int   `json:"chapter_index,omitempty"`
+}
+
+type ShareChapterInfo struct {
+	Title     string `json:"title"`
+	GroupName string `json:"group_name,omitempty"`
+	Content   string `json:"content"`
+}
+
+type ShareItemContext struct {
+	ID          string             `json:"id"`
+	Kind        string             `json:"kind"` // book | doc | image
+	Title       string             `json:"title"`
+	AuthorName  string             `json:"author_name"`
+	Description string             `json:"description,omitempty"`
+	Content     string             `json:"content,omitempty"`
+	Chapters    []ShareChapterInfo `json:"chapters,omitempty"`
+	ImagePath   string             `json:"image_path,omitempty"`
+}
+
+type ShareAccessor interface {
+	GetShareContextForAI(id, viewerID string) (*ShareItemContext, error)
 }
 
 func NewAssistant(cfg *config.Config, store *db.Store, kbMgr *kb.Manager, reg *tools.Registry) *Assistant {
@@ -452,14 +480,31 @@ type LocalDocRef struct {
 	Content string `json:"content"`
 }
 
+func (a *Assistant) SetShareManager(sm ShareAccessor) {
+	a.shareMgr = sm
+}
+
+func (a *Assistant) currentSessionPolicy(ownerID, sessionID, fallback string) string {
+	if a != nil && a.store != nil && a.store.DB != nil && sessionID != "" {
+		var pol string
+		if err := a.store.DB.QueryRow(`
+			SELECT permission_policy FROM chat_sessions WHERE id = ? AND owner_id = ?
+		`, sessionID, ownerID).Scan(&pol); err == nil && pol != "" {
+			return pol
+		}
+	}
+	return fallback
+}
+
 type ChatRequest struct {
-	SessionID     string        `json:"session_id"`
-	Message       string        `json:"message"`
-	DocRefs       []string      `json:"doc_refs"`
-	LocalDocRefs  []LocalDocRef `json:"local_doc_refs,omitempty"`
-	Attachments   []string      `json:"attachments"` // Uploaded file paths in uploads/
-	DefaultPolicy string        `json:"default_policy,omitempty"`
-	LLM           *LLMOverride  `json:"llm,omitempty"`
+	SessionID     string          `json:"session_id"`
+	Message       string          `json:"message"`
+	DocRefs       []string        `json:"doc_refs"`
+	LocalDocRefs  []LocalDocRef   `json:"local_doc_refs,omitempty"`
+	ShareRefs     []ShareRefInput `json:"share_refs,omitempty"`
+	Attachments   []string        `json:"attachments"` // Uploaded file paths in uploads/
+	DefaultPolicy string          `json:"default_policy,omitempty"`
+	LLM           *LLMOverride    `json:"llm,omitempty"`
 }
 
 type turnTracker struct {
@@ -1039,7 +1084,7 @@ func (a *Assistant) executeChatSession(
 	// Build LLM conversation history (use native multimodal vision when configured model supports it)
 	hasVision := tools.ModelSupportsVision(snap.LLMModel)
 	history, _ := a.GetMessages(sess.ID)
-	oaiMsgs, usedNativeVision := a.buildOpenAIMessages(ownerID, history, req.DocRefs, req.LocalDocRefs, req.Attachments, hasVision)
+	oaiMsgs, usedNativeVision := a.buildOpenAIMessages(ownerID, history, req.DocRefs, req.LocalDocRefs, req.ShareRefs, req.Attachments, hasVision)
 	toolsDef := a.allAssistantTools()
 	tracker := newTurnTracker()
 
@@ -1135,7 +1180,7 @@ func (a *Assistant) executeChatSession(
 		if err != nil && usedNativeVision && round == 0 && deltaText == "" && deltaReason == "" && len(roundCalls) == 0 && strings.Contains(err.Error(), "LLM API HTTP 400") {
 			// Upstream endpoint/model rejected native image_url; fall back to text + diagram/doc tools seamlessly.
 			usedNativeVision = false
-			oaiMsgs, _ = a.buildOpenAIMessages(ownerID, history, req.DocRefs, req.LocalDocRefs, req.Attachments, false)
+			oaiMsgs, _ = a.buildOpenAIMessages(ownerID, history, req.DocRefs, req.LocalDocRefs, req.ShareRefs, req.Attachments, false)
 			deltaText, deltaReason, roundCalls, err = a.streamOneTurnWithRetry(loopCtx, &snap, oaiMsgs, toolsDef, segEmit)
 		}
 		closeActiveThinking()
@@ -1407,7 +1452,7 @@ func (a *Assistant) resolveAttachmentPath(ownerID, raw string) string {
 	return ""
 }
 
-func (a *Assistant) buildOpenAIMessages(ownerID string, history []Message, docRefs []string, localDocRefs []LocalDocRef, attachments []string, hasVision bool) ([]map[string]any, bool) {
+func (a *Assistant) buildOpenAIMessages(ownerID string, history []Message, docRefs []string, localDocRefs []LocalDocRef, shareRefs []ShareRefInput, attachments []string, hasVision bool) ([]map[string]any, bool) {
 	visionDirective := `1. 【重要：你当前使用的文本模型没有直接识图/视觉能力】当你看到用户随附了图片（.png/.jpg/.webp/.bmp）、PDF 或 Word（.doc/.docx）文件路径时，你看不到图片像素：
    - 若图片是信号流图、控制方框图、电路图、力学图、化学实验装置、几何作图、函数图、时序图、统计图或流程图且需要转为可编辑绘图编码/重绘矢量图，请优先调用 image_to_diagram(file_path=..., target_engine="auto", hints=...)；该工具会调用多模态模型或本地 OpenCV + RapidOCR 提取结构，必要时再结合返回源码调用 diagram_render 精修；
    - 若需要提取完整文档/公式/表格为 Markdown+LaTeX，或解析 PDF/DOCX，请调用 doc_convert(file_path=..., mode="auto")（纯公式图用 mode="formula"，PDF 指定页码用 page_range="1-5"）。`
@@ -1461,6 +1506,65 @@ func (a *Assistant) buildOpenAIMessages(ownerID string, history []Message, docRe
 						ctxExtra.WriteString(fmt.Sprintf("\n\n[引用知识库文档: %s (%s)]\n```markdown\n%s\n```", d.Title, d.Path, d.Content))
 					} else if ld, ok := localMap[ref]; ok {
 						ctxExtra.WriteString(fmt.Sprintf("\n\n[引用本地知识库文档: %s (%s)]\n```markdown\n%s\n```", ld.Title, ld.Path, ld.Content))
+					}
+				}
+				if len(shareRefs) > 0 && a.shareMgr != nil {
+					for _, sr := range shareRefs {
+						itemCtx, err := a.shareMgr.GetShareContextForAI(sr.ID, ownerID)
+						if err != nil || itemCtx == nil {
+							continue
+						}
+						switch itemCtx.Kind {
+						case "doc":
+							contentRunes := []rune(itemCtx.Content)
+							excerpt := itemCtx.Content
+							truncNote := ""
+							if len(contentRunes) > 16000 {
+								excerpt = string(contentRunes[:16000])
+								truncNote = "\n（以上为前 16000 字预览；如需完整全文请告知或调用 share_read 工具。）"
+							}
+							ctxExtra.WriteString(fmt.Sprintf("\n\n[引用共享区文档: %s (share_id=%s, 作者=%s)]\n```markdown\n%s\n```%s", itemCtx.Title, itemCtx.ID, itemCtx.AuthorName, excerpt, truncNote))
+						case "book":
+							var toc strings.Builder
+							for idx, ch := range itemCtx.Chapters {
+								if ch.GroupName != "" {
+									toc.WriteString(fmt.Sprintf("- 第%d章 (index=%d) [%s] %s\n", idx+1, idx, ch.GroupName, ch.Title))
+								} else {
+									toc.WriteString(fmt.Sprintf("- 第%d章 (index=%d) %s\n", idx+1, idx, ch.Title))
+								}
+							}
+							targetIdx := 0
+							if sr.ChapterIndex != nil && *sr.ChapterIndex >= 0 && *sr.ChapterIndex < len(itemCtx.Chapters) {
+								targetIdx = *sr.ChapterIndex
+							}
+							chapterBody := ""
+							if len(itemCtx.Chapters) > 0 {
+								sel := itemCtx.Chapters[targetIdx]
+								rBody := []rune(sel.Content)
+								chExcerpt := sel.Content
+								if len(rBody) > 10000 {
+									chExcerpt = string(rBody[:10000]) + "\n...(章节已截断，完整内容可用 share_read 获取)"
+								}
+								chapterBody = fmt.Sprintf("\n当前选中章节（index=%d：%s）：\n```markdown\n%s\n```", targetIdx, sel.Title, chExcerpt)
+							}
+							ctxExtra.WriteString(fmt.Sprintf("\n\n[引用共享区书籍: %s (share_id=%s, 作者=%s, 共%d章)]\n简介：%s\n目录：\n%s%s\n提示：可使用 share_read(share_id=%q, chapter_index=...) 读取该书籍任意章节完整内容。", itemCtx.Title, itemCtx.ID, itemCtx.AuthorName, len(itemCtx.Chapters), itemCtx.Description, toc.String(), chapterBody, itemCtx.ID))
+						case "image":
+							attachedVision := false
+							if hasVision && itemCtx.ImagePath != "" {
+								if dataURI, dErr := tools.EncodeImageAsDataURI(itemCtx.ImagePath); dErr == nil && dataURI != "" {
+									imgParts = append(imgParts, map[string]any{
+										"type":      "image_url",
+										"image_url": map[string]string{"url": dataURI, "detail": "high"},
+									})
+									attachedVision = true
+								}
+							}
+							if attachedVision {
+								ctxExtra.WriteString(fmt.Sprintf("\n\n[引用共享区图像: %s (share_id=%s, 作者=%s, 图片路径=%s) — 已随附原图供原生视觉读取]", itemCtx.Title, itemCtx.ID, itemCtx.AuthorName, itemCtx.ImagePath))
+							} else {
+								ctxExtra.WriteString(fmt.Sprintf("\n\n[引用共享区图像: %s (share_id=%s, 作者=%s, 本地文件路径=%s) — 可调用 image_to_diagram 或 doc_convert 解析图片]", itemCtx.Title, itemCtx.ID, itemCtx.AuthorName, itemCtx.ImagePath))
+							}
+						}
 					}
 				}
 				if len(attachments) > 0 {
@@ -1615,6 +1719,21 @@ func (a *Assistant) allAssistantTools() []map[string]any {
 		{
 			"type": "function",
 			"function": map[string]any{
+				"name":        "share_read",
+				"description": "读取共享区（Shared Zone）的书籍目录/指定章节、文档全文或图像路径",
+				"parameters": map[string]any{
+					"type":     "object",
+					"required": []string{"share_id"},
+					"properties": map[string]any{
+						"share_id":      map[string]any{"type": "string", "description": "共享项目 ID（如 shr_xxx）"},
+						"chapter_index": map[string]any{"type": "integer", "description": "可选：当共享项为书籍时，读取指定章节索引（从 0 开始）"},
+					},
+				},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
 				"name":        "kb_propose_create",
 				"description": "向用户申请在知识库（或指定书籍内）创建新的 Markdown+LaTeX 文档（需用户允许后执行）",
 				"parameters": map[string]any{
@@ -1707,7 +1826,8 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		if err != nil {
 			return "", nil, nil, err
 		}
-		policy := sess.PermissionPolicy
+		policy := a.currentSessionPolicy(ownerID, sess.ID, sess.PermissionPolicy)
+		sess.PermissionPolicy = policy
 		if policy == string(config.PolicySessionAuto) {
 			approved, _, aErr := a.kbMgr.ApproveProposalFor(ownerID, prop.ID, nil, "会话权限策略自动允许")
 			if aErr == nil {
@@ -1753,6 +1873,54 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		b, _ := json.Marshal(map[string]any{"ok": true, "document": doc})
 		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已读取《%s》", doc.Title)}, nil, nil
 
+	case "share_read":
+		if a.shareMgr == nil {
+			return "", nil, nil, fmt.Errorf("共享区读取服务未就绪")
+		}
+		var p struct {
+			ShareID      string `json:"share_id"`
+			ChapterIndex *int   `json:"chapter_index"`
+		}
+		_ = json.Unmarshal([]byte(argsJSON), &p)
+		ctxItem, err := a.shareMgr.GetShareContextForAI(strings.TrimSpace(p.ShareID), ownerID)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		out := map[string]any{
+			"ok":          true,
+			"id":          ctxItem.ID,
+			"kind":        ctxItem.Kind,
+			"title":       ctxItem.Title,
+			"author_name": ctxItem.AuthorName,
+			"description": ctxItem.Description,
+		}
+		switch ctxItem.Kind {
+		case "doc":
+			out["content"] = ctxItem.Content
+		case "book":
+			toc := make([]map[string]any, 0, len(ctxItem.Chapters))
+			for idx, ch := range ctxItem.Chapters {
+				toc = append(toc, map[string]any{
+					"index":      idx,
+					"title":      ch.Title,
+					"group_name": ch.GroupName,
+				})
+			}
+			out["chapters_toc"] = toc
+			chIdx := 0
+			if p.ChapterIndex != nil && *p.ChapterIndex >= 0 && *p.ChapterIndex < len(ctxItem.Chapters) {
+				chIdx = *p.ChapterIndex
+			}
+			if len(ctxItem.Chapters) > 0 {
+				out["chapter_index"] = chIdx
+				out["chapter"] = ctxItem.Chapters[chIdx]
+			}
+		case "image":
+			out["file_path"] = ctxItem.ImagePath
+		}
+		b, _ := json.Marshal(out)
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已读取共享区《%s》", ctxItem.Title)}, nil, nil
+
 	case "kb_propose_create", "kb_propose_update", "kb_propose_delete":
 		var p struct {
 			BookID    string `json:"book_id"`
@@ -1791,7 +1959,8 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 			return "", nil, nil, err
 		}
 
-		policy := sess.PermissionPolicy
+		policy := a.currentSessionPolicy(ownerID, sess.ID, sess.PermissionPolicy)
+		sess.PermissionPolicy = policy
 		if (policy == string(config.PolicySessionAuto)) || (policy == string(config.PolicyAskModify) && action == "create") {
 			approved, doc, aErr := a.kbMgr.ApproveProposalFor(ownerID, prop.ID, nil, "会话权限策略自动允许")
 			if aErr == nil {

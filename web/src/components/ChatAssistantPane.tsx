@@ -25,6 +25,8 @@ import {
   DocSummary,
   Document,
   Proposal,
+  ShareItem,
+  ShareRefItem,
   ToolCallRecord,
   ToolResult,
 } from '../types';
@@ -43,6 +45,10 @@ interface Props {
   docRefs: DocSummary[];
   onRemoveDocRef: (id: string) => void;
   onAddDocRef: (doc: DocSummary) => void;
+  shareRefs?: ShareRefItem[];
+  onRemoveShareRef?: (id: string) => void;
+  onAddShareRef?: (item: ShareRefItem) => void;
+  shareCatalog?: ShareItem[];
   onLoadDocContent: (doc: DocSummary) => Promise<Document | null>;
   proposals: Proposal[];
   onApproveProposal: (id: string, edited?: string) => Promise<void>;
@@ -63,6 +69,10 @@ export const ChatAssistantPane: React.FC<Props> = ({
   docRefs,
   onRemoveDocRef,
   onAddDocRef,
+  shareRefs = [],
+  onRemoveShareRef,
+  onAddShareRef,
+  shareCatalog = [],
   onLoadDocContent,
   proposals,
   onApproveProposal,
@@ -88,8 +98,11 @@ export const ChatAssistantPane: React.FC<Props> = ({
   const [renaming, setRenaming] = useState(false);
   const [renameVal, setRenameVal] = useState('');
   const [dragOver, setDragOver] = useState(false);
+  const [draftPolicy, setDraftPolicy] = useState<ChatSession['permission_policy']>('ask_always');
+  const [pickerTab, setPickerTab] = useState<'kb' | 'share'>('kb');
 
   const bottomRef = useRef<HTMLDivElement>(null);
+  const pendingPolicyRef = useRef<ChatSession['permission_policy'] | null>(null);
   const abortCtrlRef = useRef<AbortController | null>(null);
   const abortedRef = useRef(false);
   const unmountedRef = useRef(false);
@@ -289,11 +302,26 @@ export const ChatAssistantPane: React.FC<Props> = ({
   };
 
   const changePolicy = async (policy: ChatSession['permission_policy']) => {
-    if (!activeSession) return;
-    await api.updateSessionPolicy(activeSession.id, policy);
-    const updated = { ...activeSession, permission_policy: policy };
+    setDraftPolicy(policy);
+    pendingPolicyRef.current = policy;
+    const targetSess = activeSessionRef.current || activeSession;
+    if (!targetSess) return;
+    const prevPolicy = targetSess.permission_policy;
+    const updated = { ...targetSess, permission_policy: policy };
+    activeSessionRef.current = updated;
     setActiveSession(updated);
     setSessions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+    try {
+      await api.updateSessionPolicy(targetSess.id, policy);
+      pendingPolicyRef.current = null;
+      dialog.toast('写入权限已实时更新', 'info');
+    } catch (e: any) {
+      const reverted = { ...updated, permission_policy: prevPolicy };
+      activeSessionRef.current = reverted;
+      setActiveSession(reverted);
+      setSessions((prev) => prev.map((s) => (s.id === reverted.id ? reverted : s)));
+      dialog.toast(e?.message || '更新写入权限失败', 'error');
+    }
   };
 
   const handleUploadAttachment = async (file: File) => {
@@ -377,6 +405,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
       message: string;
       doc_refs?: string[];
       local_doc_refs?: { id: string; title: string; path: string; content: string }[];
+      share_refs?: { id: string; chapter_index?: number }[];
       attachments?: string[];
     };
     resumeRun?: ChatRunSnapshot;
@@ -412,6 +441,13 @@ export const ChatAssistantPane: React.FC<Props> = ({
         if (evt.data?.session_id) liveSessionIdRef.current = String(evt.data.session_id);
       } else if (evt.type === 'session') {
         currentSess = evt.data as ChatSession;
+        const queuedPolicy = pendingPolicyRef.current;
+        if (queuedPolicy && currentSess.permission_policy !== queuedPolicy) {
+          currentSess = { ...currentSess, permission_policy: queuedPolicy };
+          void api.updateSessionPolicy(currentSess.id, queuedPolicy).then(() => {
+            if (pendingPolicyRef.current === queuedPolicy) pendingPolicyRef.current = null;
+          }).catch(() => {});
+        }
         liveSessionIdRef.current = currentSess.id;
         activeSessionRef.current = currentSess;
         setActiveSession(currentSess);
@@ -651,6 +687,10 @@ export const ChatAssistantPane: React.FC<Props> = ({
         message: text,
         doc_refs: cloudRefIds,
         local_doc_refs: localDocPayloads,
+        share_refs: shareRefs.map((sr) => ({
+          id: sr.id,
+          ...(sr.chapter_idx !== undefined ? { chapter_index: sr.chapter_idx } : {}),
+        })),
         attachments: curAttachments,
       },
     });
@@ -725,24 +765,20 @@ export const ChatAssistantPane: React.FC<Props> = ({
   };
 
   const renderSegments = (segs: ChatSegment[], isLive = false, keyPrefix = 'seg') => {
-    const thinkTotal = segs.filter((s) => s.type === 'thinking').length;
-    let thinkIdx = 0;
     return segs.map((seg, i) => {
       if (seg.type === 'thinking') {
-        thinkIdx += 1;
         const isActiveThink = isLive && !seg.done;
-        const title = thinkTotal > 1 ? `思考过程 · 第 ${thinkIdx} 段` : '思考过程';
         return (
-          <details key={`${keyPrefix}-t-${i}`} className="reasoning-box">
-            <summary className="reasoning-summary">
-              <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                <ChevronRight size={13} className="reasoning-chevron" />
-                <span>{title}</span>
-              </span>
-              {isActiveThink && <Loader2 size={13} className="logos-spin" style={{ color: 'var(--accent)', flexShrink: 0 }} />}
-            </summary>
-            <div style={{ marginTop: 6, whiteSpace: 'pre-wrap' }}>{seg.content}</div>
-          </details>
+          <div key={`${keyPrefix}-t-${i}`} className={`reasoning-pill ${isActiveThink ? 'is-thinking' : 'is-done'}`}>
+            {isActiveThink ? (
+              <>
+                <Loader2 size={13} className="logos-spin" style={{ color: 'var(--accent)', flexShrink: 0 }} />
+                <span>思考中</span>
+              </>
+            ) : (
+              <span>思考完成</span>
+            )}
+          </div>
         );
       }
       if (seg.type === 'tool' && seg.tool) {
@@ -891,7 +927,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
         <select
           className="select"
           style={{ width: 'auto', padding: '3px 7px', fontSize: 11.5 }}
-          value={activeSession?.permission_policy || 'ask_always'}
+          value={activeSession?.permission_policy || draftPolicy}
           onChange={(e) => void changePolicy(e.target.value as ChatSession['permission_policy'])}
         >
           <option value="ask_always">每次确认</option>
@@ -936,12 +972,20 @@ export const ChatAssistantPane: React.FC<Props> = ({
       </div>
 
       <form onSubmit={(e) => void sendMessage(e)} className="chat-composer">
-        {(docRefs.length > 0 || attachments.length > 0) && (
+        {(docRefs.length > 0 || shareRefs.length > 0 || attachments.length > 0) && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
             {docRefs.map((d) => (
               <span key={d.id} className="badge">
                 @{d.title}
                 <X size={11} style={{ cursor: 'pointer' }} onClick={() => onRemoveDocRef(d.id)} />
+              </span>
+            ))}
+            {shareRefs.map((sr) => (
+              <span key={`shr_${sr.id}`} className="badge badge-ok" title={`共享${sr.kind === 'book' ? '书籍' : sr.kind === 'doc' ? '文档' : '图像'}`}>
+                共享 · {sr.title}{sr.chapter_title ? ` / ${sr.chapter_title}` : ''}
+                {onRemoveShareRef && (
+                  <X size={11} style={{ cursor: 'pointer' }} onClick={() => onRemoveShareRef(sr.id)} />
+                )}
               </span>
             ))}
             {attachments.map((a, idx) => (
@@ -965,7 +1009,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
         {showDocPicker && (
           <div
             style={{
-              maxHeight: 140,
+              maxHeight: 170,
               overflowY: 'auto',
               border: '1px solid var(--border)',
               borderRadius: 8,
@@ -973,21 +1017,66 @@ export const ChatAssistantPane: React.FC<Props> = ({
               padding: 6,
             }}
           >
-            {docs.map((d) => (
-              <button
-                type="button"
-                key={d.id}
-                className="doc-item"
-                style={{ padding: '5px 8px' }}
-                onClick={() => {
-                  onAddDocRef(d);
-                  setShowDocPicker(false);
-                }}
-              >
-                <div style={{ fontSize: 12.5 }}>{d.title}</div>
-                <div className="mono" style={{ fontSize: 10.5, color: 'var(--text-faint)' }}>{d.path}</div>
-              </button>
-            ))}
+            {shareCatalog.length > 0 && onAddShareRef && (
+              <div style={{ display: 'flex', gap: 4, marginBottom: 6 }}>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${pickerTab === 'kb' ? 'btn-primary' : ''}`}
+                  style={{ flex: 1, padding: '2px 6px', fontSize: 11.5 }}
+                  onClick={() => setPickerTab('kb')}
+                >
+                  知识库文档 ({docs.length})
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${pickerTab === 'share' ? 'btn-primary' : ''}`}
+                  style={{ flex: 1, padding: '2px 6px', fontSize: 11.5 }}
+                  onClick={() => setPickerTab('share')}
+                >
+                  共享区 ({shareCatalog.length})
+                </button>
+              </div>
+            )}
+            {pickerTab === 'share' && onAddShareRef ? (
+              shareCatalog.map((item) => (
+                <button
+                  type="button"
+                  key={item.id}
+                  className="doc-item"
+                  style={{ padding: '5px 8px' }}
+                  onClick={() => {
+                    onAddShareRef({
+                      id: item.id,
+                      kind: item.kind,
+                      title: item.title,
+                      author_name: item.author_name,
+                    });
+                    setShowDocPicker(false);
+                  }}
+                >
+                  <div style={{ fontSize: 12.5 }}>
+                    [{item.kind === 'book' ? '书籍' : item.kind === 'doc' ? '文档' : '图像'}] {item.title}
+                  </div>
+                  <div style={{ fontSize: 10.5, color: 'var(--text-faint)' }}>{item.author_name}</div>
+                </button>
+              ))
+            ) : (
+              docs.map((d) => (
+                <button
+                  type="button"
+                  key={d.id}
+                  className="doc-item"
+                  style={{ padding: '5px 8px' }}
+                  onClick={() => {
+                    onAddDocRef(d);
+                    setShowDocPicker(false);
+                  }}
+                >
+                  <div style={{ fontSize: 12.5 }}>{d.title}</div>
+                  <div className="mono" style={{ fontSize: 10.5, color: 'var(--text-faint)' }}>{d.path}</div>
+                </button>
+              ))
+            )}
           </div>
         )}
 

@@ -83,7 +83,7 @@ export function getActiveAccountId(): string {
 }
 
 export const UNIFIED_SERVER_URL = 'https://logos.lmliheng.work';
-export const CLIENT_APP_VERSION = '1.3.4';
+export const CLIENT_APP_VERSION = '1.3.5';
 export const MAX_SHARE_BYTES = 32 * 1024 * 1024;
 
 export function resolvePublicShareUrl(shareId: string): string {
@@ -842,6 +842,7 @@ export const api = {
       message: string;
       doc_refs?: string[];
       local_doc_refs?: { id: string; title: string; path: string; content: string }[];
+      share_refs?: { id: string; chapter_index?: number }[];
       attachments?: string[];
     },
     onEvent: (evt: { type: string; data: any; seq?: number }) => void,

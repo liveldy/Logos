@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"logos-server/internal/auth"
 	"logos-server/internal/config"
 	"logos-server/internal/db"
 	"logos-server/internal/kb"
@@ -50,7 +51,7 @@ func TestVisionFirstAndHTTP400Fallback(t *testing.T) {
 	history := []Message{{Role: "user", Content: "请分析附图电路"}}
 
 	// Vision-capable model -> includes native image_url + vision-first system directive
-	msgsVision, usedVision := asst.buildOpenAIMessages("", history, nil, nil, []string{imgPath}, true)
+	msgsVision, usedVision := asst.buildOpenAIMessages("", history, nil, nil, nil, []string{imgPath}, true)
 	if !usedVision {
 		t.Fatalf("expected usedNativeVision=true for vision-capable model with PNG attachment")
 	}
@@ -64,7 +65,7 @@ func TestVisionFirstAndHTTP400Fallback(t *testing.T) {
 	}
 
 	// Text-only model -> no image_url, tells assistant to call diagram/doc tools
-	msgsText, usedVisionText := asst.buildOpenAIMessages("", history, nil, nil, []string{imgPath}, false)
+	msgsText, usedVisionText := asst.buildOpenAIMessages("", history, nil, nil, nil, []string{imgPath}, false)
 	if usedVisionText {
 		t.Fatalf("expected usedNativeVision=false for non-vision model")
 	}
@@ -306,5 +307,119 @@ func TestBackgroundRunSurvivesClientDisconnectAndReplaysEvents(t *testing.T) {
 	msgs, err := asst.GetMessages(lr.SessionID)
 	if err != nil || len(msgs) < 2 || !strings.Contains(msgs[len(msgs)-1].Content, "断点续传完成") {
 		t.Fatalf("expected persisted assistant message in SQLite, got %+v err=%v", msgs, err)
+	}
+}
+
+type fakeShareAccessor struct {
+	item *ShareItemContext
+}
+
+func (f fakeShareAccessor) GetShareContextForAI(id, viewerID string) (*ShareItemContext, error) {
+	if f.item != nil && f.item.ID == id {
+		return f.item, nil
+	}
+	return nil, fmt.Errorf("not found")
+}
+
+func TestMidRunPermissionPolicySwitchAndShareRefs(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("LOGOS_DATA_DIR", tmpDir)
+
+	cfg, err := config.Load(tmpDir)
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	store, err := db.Open(tmpDir)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer store.Close()
+
+	kbMgr, err := kb.NewManager(store, cfg, nil)
+	if err != nil {
+		t.Fatalf("kb.NewManager: %v", err)
+	}
+	reg := tools.NewRegistry(store)
+	asst := NewAssistant(cfg, store, kbMgr, reg)
+	asst.SetShareManager(fakeShareAccessor{
+		item: &ShareItemContext{
+			ID:         "shr_book1",
+			Kind:       "book",
+			Title:      "共享测试书籍",
+			AuthorName: "作者",
+			Chapters: []ShareChapterInfo{
+				{Title: "第一章", GroupName: "基础", Content: "# 第一章\n\n共享章节正文。"},
+			},
+		},
+	})
+
+	sess, err := asst.CreateSessionFor("u_perm", "实时权限切换测试", string(config.PolicyAskAlways))
+	if err != nil {
+		t.Fatalf("CreateSessionFor: %v", err)
+	}
+
+	var round atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := round.Add(1)
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher, _ := w.(http.Flusher)
+		switch n {
+		case 1:
+			// Round 1: read share book & switch policy to session_auto mid-conversation before proposing write
+			_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_s1\",\"function\":{\"name\":\"share_read\",\"arguments\":\"{\\\"share_id\\\":\\\"shr_book1\\\",\\\"chapter_index\\\":0}\"}}]}}]}\n\n")
+		case 2:
+			// Simulate user switching write permission in UI while AI turn is running!
+			if uErr := asst.UpdateSessionPolicyFor("u_perm", sess.ID, string(config.PolicySessionAuto)); uErr != nil {
+				t.Fatalf("UpdateSessionPolicyFor mid-run failed: %v", uErr)
+			}
+			_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_p2\",\"function\":{\"name\":\"kb_propose_create\",\"arguments\":\"{\\\"path\\\":\\\"笔记.md\\\",\\\"title\\\":\\\"整理笔记\\\",\\\"content\\\":\\\"# 整理笔记\\\\n\\\\n内容\\\",\\\"reason\\\":\\\"保存到知识库\\\"}\"}}]}}]}\n\n")
+		default:
+			_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"已完成\"}}]}\n\n")
+		}
+		_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+		if flusher != nil {
+			flusher.Flush()
+		}
+	}))
+	defer srv.Close()
+
+	chZero := 0
+	var sawAutoApproved atomic.Bool
+	var sawShareRead atomic.Bool
+	err = asst.ChatStream(auth.WithUserID(context.Background(), "u_perm"), ChatRequest{
+		SessionID: sess.ID,
+		Message:   "读取共享书籍并整理一篇笔记",
+		ShareRefs: []ShareRefInput{{ID: "shr_book1", ChapterIndex: &chZero}},
+		LLM: &LLMOverride{
+			BaseURL: srv.URL,
+			APIKey:  "sk-test-key",
+			Model:   "gpt-4o-mini",
+		},
+	}, func(evt StreamEvent) {
+		if evt.Type == "tool_result" {
+			if tc, ok := evt.Data.(*ToolCallRecord); ok && tc != nil {
+				if tc.Name == "share_read" && tc.Result != nil && tc.Result.OK {
+					sawShareRead.Store(true)
+				}
+			}
+		}
+		if evt.Type == "proposal" {
+			if prop, ok := evt.Data.(*kb.Proposal); ok && prop != nil && prop.Status == "approved" {
+				sawAutoApproved.Store(true)
+			}
+		}
+	})
+	if err != nil {
+		t.Fatalf("ChatStreamFor failed: %v", err)
+	}
+	if !sawShareRead.Load() {
+		t.Fatalf("expected share_read tool execution to succeed")
+	}
+	if !sawAutoApproved.Load() {
+		t.Fatalf("expected mid-run permission switch to session_auto to auto-approve round-2 kb_propose_create immediately")
+	}
+	docs, _ := kbMgr.ListFor("u_perm")
+	if len(docs) == 0 || docs[0].Title != "整理笔记" {
+		t.Fatalf("expected auto-approved document saved to KB, got %+v", docs)
 	}
 }

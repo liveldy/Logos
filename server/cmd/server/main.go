@@ -134,6 +134,7 @@ func main() {
 
 	shareMgr := share.NewManager(store, cfg, kbMgr, authSvc, bus.Publish)
 	_ = shareMgr.EnsureShareAPIToken()
+	asst.SetShareManager(aiShareAdapter{mgr: shareMgr})
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -377,4 +378,39 @@ func main() {
 	shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = httpServer.Shutdown(shutCtx)
+}
+
+type aiShareAdapter struct {
+	mgr *share.Manager
+}
+
+func (a aiShareAdapter) GetShareContextForAI(id, viewerID string) (*ai.ShareItemContext, error) {
+	item, err := a.mgr.GetItem(id, viewerID, true)
+	if err != nil {
+		return nil, err
+	}
+	ctx := &ai.ShareItemContext{
+		ID:          item.ID,
+		Kind:        item.Kind,
+		Title:       item.Title,
+		AuthorName:  item.AuthorName,
+		Description: item.Description,
+		Content:     item.Content,
+	}
+	if item.BookMeta != nil && len(item.BookMeta.Chapters) > 0 {
+		ctx.Chapters = make([]ai.ShareChapterInfo, 0, len(item.BookMeta.Chapters))
+		for _, ch := range item.BookMeta.Chapters {
+			ctx.Chapters = append(ctx.Chapters, ai.ShareChapterInfo{
+				Title:     ch.Title,
+				GroupName: ch.GroupName,
+				Content:   ch.Content,
+			})
+		}
+	}
+	if item.Kind == share.KindImage {
+		if fp, _, rErr := a.mgr.ResolveImageFile(id, viewerID); rErr == nil {
+			ctx.ImagePath = fp
+		}
+	}
+	return ctx, nil
 }

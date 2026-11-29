@@ -646,7 +646,7 @@ func (m *Manager) CreateBookWithOptions(authorID, authorName string, in CreateBo
 	if bookAuthor == "" {
 		bookAuthor = normalizeAuthor(authorName)
 	}
-	cleanCover, cErr := kb.SanitizeCoverValue(cover, "slate-cobalt")
+	cleanCover, cErr := kb.SanitizeCoverValue(cover, "")
 	if cErr != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, cErr)
 	}
@@ -946,7 +946,9 @@ func (m *Manager) applySharePatchAndSave(item *ShareItem, snapshotOwnerID string
 	}
 	if in.Cover != nil {
 		rawCover := strings.TrimSpace(*in.Cover)
-		if rawCover != "" {
+		if rawCover == "" {
+			item.Cover = ""
+		} else {
 			cleanCover, cErr := kb.SanitizeCoverValue(rawCover, item.Cover)
 			if cErr != nil {
 				return fmt.Errorf("%w: %v", ErrInvalid, cErr)
@@ -1124,9 +1126,12 @@ func (m *Manager) UpdateOwnedItem(itemID, actorID string, in UpdateOwnedShareInp
 	m.loadItemPayload(item)
 
 	wasApproved := item.Status == StatusApproved
-	if item.Status == StatusRejected {
+	// Updating a shared book or resubmitting a rejected item always enters Holos moderation queue.
+	if item.Kind == KindBook || item.Status == StatusRejected {
 		item.Status = StatusPending
 		item.ReviewNote = ""
+		item.ReviewedBy = ""
+		item.ReviewedAt = ""
 	}
 
 	patch := HolosShareEditInput{

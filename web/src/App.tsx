@@ -35,10 +35,11 @@ import {
   Document,
   Proposal,
   ShareItem,
+  ShareRefItem,
   ToolResult,
   ToolWorkbenchTab,
 } from './types';
-import { groupAndOrderBookDocs } from './utils/bookUtils';
+import { deriveUnifiedDocMeta, groupAndOrderBookDocs, nextUntitledDocTitle } from './utils/bookUtils';
 import { replaceDiagramOrImageInMarkdown } from './utils/diagramModel';
 import {
   rememberPublishedShareLink,
@@ -112,6 +113,7 @@ export const App: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeDoc, setActiveDoc] = useState<Document | null>(null);
   const [docRefs, setDocRefs] = useState<DocSummary[]>([]);
+  const [shareRefs, setShareRefs] = useState<ShareRefItem[]>([]);
 
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [showApprovals, setShowApprovals] = useState(false);
@@ -561,6 +563,34 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleAddShareRef = useCallback((item: ShareRefItem) => {
+    setShareRefs((prev) => {
+      if (prev.some((x) => x.id === item.id && x.chapter_idx === item.chapter_idx)) return prev;
+      return [...prev, item];
+    });
+  }, []);
+
+  const handleReferenceShareFromPane = useCallback((item: ShareItem, chapterIdx?: number) => {
+    const chapterTitle =
+      item.kind === 'book' && typeof chapterIdx === 'number'
+        ? item.book_meta?.chapters?.[chapterIdx]?.title
+        : undefined;
+    handleAddShareRef({
+      id: item.id,
+      kind: item.kind,
+      title: item.title,
+      author_name: item.author_name,
+      chapter_idx: chapterIdx,
+      chapter_title: chapterTitle,
+    });
+    setMobilePane('chat');
+    dialog.toast(`已将共享「${item.title}」引用到 Logos 助手`, 'success');
+  }, [handleAddShareRef, dialog]);
+
+  const handleRemoveShareRef = useCallback((id: string) => {
+    setShareRefs((prev) => prev.filter((x) => x.id !== id));
+  }, []);
+
   const handlePushBookShareUpdate = async (book: Book, orderedDocs: DocSummary[], linkedShare: ShareItem) => {
     if (!cloudUser) {
       dialog.toast('请先登录 Holos 账号后再同步更新共享内容', 'warn');
@@ -589,14 +619,19 @@ export const App: React.FC = () => {
       const updated = await api.updateShareItem(linkedShare.id, {
         title: book.title,
         author: book.author || cloudUser.display_name || cloudUser.username,
-        cover: book.cover || 'slate-cobalt',
+        cover: book.cover || '',
         description: book.description || '',
         tags: book.tags || [],
         chapters,
       });
       rememberPublishedShareLink(bStorage, 'book', book.id, updated.id);
       setShareRefreshSignal((n) => n + 1);
-      dialog.toast(`已在共享区原位置同步更新《${book.title}》（链接与二维码保持不变）`, 'success');
+      dialog.toast(
+        updated.status === 'pending'
+          ? `已同步更新《${book.title}》并提交 Holos 审核，审核通过后对所有人可见（链接与二维码保持不变）`
+          : `已在共享区原位置同步更新《${book.title}》（链接与二维码保持不变）`,
+        'success',
+      );
     } catch (e: any) {
       dialog.toast(e?.message || '同步更新已发布共享书籍失败', 'error');
     } finally {
@@ -613,12 +648,13 @@ export const App: React.FC = () => {
     setSyncingDocShare(true);
     try {
       const dStorage = doc.storage || 'local';
-      const saved = await handleSaveDoc(doc.id, doc.book_id || '', doc.group_name || '', doc.title, doc.path, doc.content, dStorage);
+      const unified = deriveUnifiedDocMeta(doc.content, doc.path, doc.title);
+      const saved = await handleSaveDoc(doc.id, doc.book_id || '', doc.group_name || '', unified.title, unified.path, doc.content, dStorage);
       if (saved === false) {
         return;
       }
       const updated = await api.updateShareItem(linkedShare.id, {
-        title: doc.title,
+        title: unified.title,
         tags: doc.tags || [],
         content: doc.content,
       });
@@ -735,13 +771,15 @@ export const App: React.FC = () => {
   const handleNewDoc = async (bookId?: string, storage: 'local' | 'cloud' = 'local', groupName = '') => {
     const effectiveStorage: 'local' | 'cloud' = webCloudOnly ? 'cloud' : storage;
     if (!ensureCloudWriteAllowed(effectiveStorage)) return;
-    const stamp = new Date().toLocaleTimeString('zh-CN', { hour12: false }).replace(/:/g, '');
+    const nextTitle = nextUntitledDocTitle(docs);
+    const content = `# ${nextTitle}\n\n在这里输入 Markdown 与公式 $E = mc^2$。\n`;
+    const unified = deriveUnifiedDocMeta(content, '', nextTitle);
     const payload = {
       book_id: bookId || '',
       group_name: groupName || '',
-      path: `新建笔记_${stamp}.md`,
-      title: '未命名笔记',
-      content: '# 未命名笔记\n\n在这里输入 Markdown 与公式 $E = mc^2$。\n',
+      path: unified.path,
+      title: unified.title,
+      content,
     };
     try {
       let created: Document;
@@ -772,14 +810,15 @@ export const App: React.FC = () => {
   ): Promise<boolean> => {
     const effectiveStorage: 'local' | 'cloud' = webCloudOnly ? 'cloud' : storage;
     if (!ensureCloudWriteAllowed(effectiveStorage)) return false;
+    const unified = deriveUnifiedDocMeta(content, path, title);
     try {
       let updated: Document;
       if (effectiveStorage === 'cloud') {
         updated = await api.updateCloudDoc(id, {
           book_id: bookId,
           group_name: groupName,
-          title,
-          path,
+          title: unified.title,
+          path: unified.path,
           content,
           summary: '用户保存编辑',
         });
@@ -788,8 +827,8 @@ export const App: React.FC = () => {
         updated = await browserLocalStore.updateDoc(id, {
           book_id: bookId,
           group_name: groupName,
-          title,
-          path,
+          title: unified.title,
+          path: unified.path,
           content,
           summary: '用户保存编辑',
         });
@@ -1099,10 +1138,13 @@ export const App: React.FC = () => {
 
   const handleCreateDocFromTool = async (title: string, markdown: string) => {
     if (!ensureCloudWriteAllowed(webCloudOnly ? 'cloud' : cloudUser ? 'cloud' : 'local')) return;
+    const hasH1 = /^\s*#\s+[^\r\n]+/m.test(markdown || '');
+    const normalizedContent = hasH1 ? markdown : `# ${(title || '工具生成文档').trim()}\n\n${markdown || ''}`;
+    const unified = deriveUnifiedDocMeta(normalizedContent, '', title || '工具生成文档');
     const payload = {
-      path: `转换与输出/${title || '新文档'}.md`,
-      title: title || '工具生成文档',
-      content: markdown,
+      path: `转换与输出/${unified.path}`,
+      title: unified.title,
+      content: normalizedContent,
     };
     let created: Document;
     if (webCloudOnly || cloudUser) {
@@ -1123,15 +1165,17 @@ export const App: React.FC = () => {
     const normPath = (source.path || '').replace(/\\/g, '/');
     const parts = normPath.split('/');
     const dir = parts.length > 1 ? parts.slice(0, -1).join('/') : '';
-    const safeFile = resultTitle.replace(/[<>:"/\\|?*]+/g, '_') + '.md';
-    const nextPath = dir ? `${dir}/${safeFile}` : safeFile;
+    const hasH1 = /^\s*#\s+[^\r\n]+/m.test(markdown || '');
+    const normalizedContent = hasH1 ? markdown : `# ${(resultTitle || '测验结果').trim()}\n\n${markdown || ''}`;
+    const unified = deriveUnifiedDocMeta(normalizedContent, '', resultTitle);
+    const nextPath = dir ? `${dir}/${unified.path}` : unified.path;
 
     const payload = {
       book_id: source.book_id || '',
       group_name: source.group_name || '',
       path: nextPath,
-      title: resultTitle,
-      content: markdown,
+      title: unified.title,
+      content: normalizedContent,
       tags: ['测验结果'],
     };
 
@@ -1306,8 +1350,10 @@ export const App: React.FC = () => {
 
       let lastCreated: Document | null = null;
       for (const f of pendingMdDrop) {
-        const safeName = /\.(md|markdown)$/i.test(f.name) ? f.name : `${f.name}.md`;
-        const payload = { path: safeName, title: f.title, content: f.content };
+        const hasH1 = /^\s*#\s+[^\r\n]+/m.test(f.content || '');
+        const normalizedContent = hasH1 ? f.content : `# ${(f.title || '未命名导入文档').trim()}\n\n${f.content || ''}`;
+        const unified = deriveUnifiedDocMeta(normalizedContent, f.name, f.title);
+        const payload = { path: unified.path, title: unified.title, content: normalizedContent };
         if (targetStorage === 'cloud') {
           lastCreated = await api.createCloudDoc(payload);
         } else {
@@ -1508,7 +1554,7 @@ export const App: React.FC = () => {
                     sourceStorage: bStorage,
                     title: b.title,
                     author: b.author || cloudUser.display_name || cloudUser.username,
-                    cover: b.cover || 'slate-cobalt',
+                    cover: b.cover || '',
                     description: b.description || '',
                     tags: b.tags || [],
                     chapters,
@@ -1664,6 +1710,7 @@ export const App: React.FC = () => {
             />
           ) : (
             <SharedZonePane
+            onReferenceInChat={handleReferenceShareFromPane}
               theme={theme}
               cloudUser={cloudUser}
               webCloudOnly={webCloudOnly}
@@ -1692,6 +1739,10 @@ export const App: React.FC = () => {
           style={{ width: rightWidth }}
         >
           <ChatAssistantPane
+            shareRefs={shareRefs}
+            onAddShareRef={handleAddShareRef}
+            onRemoveShareRef={handleRemoveShareRef}
+            shareCatalog={Array.from(shareItemsById.values())}
             ownerKey={cloudUser?.id || 'guest'}
             docs={docs}
             docRefs={docRefs}

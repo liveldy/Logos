@@ -171,6 +171,15 @@ export interface ToolCallRecord {
   extra?: Record<string, any>;
 }
 
+export interface ShareRefItem {
+  id: string;
+  kind: ShareKind;
+  title: string;
+  author_name?: string;
+  chapter_idx?: number;
+  chapter_title?: string;
+}
+
 export interface ChatSession {
   id: string;
   title: string;

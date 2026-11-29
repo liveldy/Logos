@@ -1,4 +1,5 @@
 import { Book, DocSummary, Document, DocVersion } from '../types';
+import { deriveUnifiedDocMeta, sanitizeCoverValue } from '../utils/bookUtils';
 
 const LOCAL_BOOKS_KEY = 'logos_local_books_v1';
 const LOCAL_DOCS_KEY = 'logos_local_docs_v1';
@@ -53,7 +54,7 @@ export const browserLocalStore = {
       slug: '本地随手笔记',
       title: '本地随手笔记',
       author: '本地用户',
-      cover: 'obsidian-gold',
+      cover: '',
       description: '本地书籍与 Markdown + LaTeX 笔记',
       tags: ['本地'],
       sort_mode: 'manual',
@@ -107,9 +108,10 @@ $$
   },
 
   async createBook(payload: { title: string; author?: string; cover?: string; description?: string; tags?: string[] }): Promise<Book> {
+    const cleanCover = sanitizeCoverValue(payload.cover, '');
     const native = getWailsApp();
     if (native?.LocalCreateBook) {
-      const b = await native.LocalCreateBook(payload.title, payload.author || '', payload.cover || 'slate-cobalt', payload.description || '');
+      const b = await native.LocalCreateBook(payload.title, payload.author || '', cleanCover, payload.description || '');
       return { ...b, storage: 'local' };
     }
     const now = new Date().toISOString();
@@ -120,7 +122,7 @@ $$
       slug: title.replace(/[<>:"/\\|?*]+/g, '_'),
       title,
       author: (payload.author || '本地用户').trim(),
-      cover: payload.cover || 'slate-cobalt',
+      cover: cleanCover,
       description: (payload.description || '').trim(),
       tags: payload.tags || [],
       sort_mode: 'manual',
@@ -241,13 +243,17 @@ $$
     content: string;
     tags?: string[];
   }): Promise<Document> {
+    const books = await this.listBooks().catch(() => readBooks());
+    const targetBook = books.find((b) => b.id === payload.book_id);
+    const derived = deriveUnifiedDocMeta(payload.content || '', payload.path || '', targetBook ? targetBook.slug : '', payload.title || '');
+
     const native = getWailsApp();
     if (native?.LocalCreateDoc) {
       const d = await native.LocalCreateDoc(
         payload.book_id || '',
         payload.group_name || '',
-        payload.path,
-        payload.title || '',
+        derived.path,
+        derived.title,
         payload.content || '',
         payload.tags || [],
       );
@@ -255,19 +261,18 @@ $$
     }
     const now = new Date().toISOString();
     const docs = readDocs();
-    const books = readBooks();
-    const bk = books.find((b) => b.id === payload.book_id);
-    let cleanPath = (payload.path || '未命名笔记.md').trim();
-    if (bk && !cleanPath.includes('/')) cleanPath = `${bk.slug}/${cleanPath}`;
-    if (!cleanPath.endsWith('.md')) cleanPath += '.md';
+    let cleanPath = derived.path;
+    if (docs.some((ex) => ex.path === cleanPath)) {
+      cleanPath = cleanPath.replace(/\.md$/i, `-${Date.now().toString(36).slice(-4)}.md`);
+    }
     const maxOrd = docs.reduce((mx, d) => (d.book_id === (payload.book_id || '') ? Math.max(mx, d.sort_order || 0) : mx), 0);
     const d: Document = {
       id: 'local_doc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-      book_id: bk ? bk.id : '',
-      group_name: bk ? (payload.group_name || '').trim() : '',
+      book_id: targetBook ? targetBook.id : '',
+      group_name: targetBook ? (payload.group_name || '').trim() : '',
       sort_order: maxOrd + 1,
       path: cleanPath,
-      title: (payload.title || cleanPath.replace(/\.md$/i, '')).trim(),
+      title: derived.title,
       content: payload.content || '',
       tags: payload.tags || [],
       word_count: (payload.content || '').length,
@@ -285,14 +290,26 @@ $$
     id: string,
     payload: { book_id?: string; group_name?: string; path?: string; title?: string; content: string; tags?: string[]; summary?: string },
   ): Promise<Document> {
+    const existingList = await this.listDocs('').catch(() => []);
+    const existingDoc = existingList.find((d) => d.id === id);
+    const books = await this.listBooks().catch(() => readBooks());
+    const effBookId = payload.book_id !== undefined ? payload.book_id : existingDoc?.book_id || '';
+    const effBook = books.find((b) => b.id === effBookId);
+    const derived = deriveUnifiedDocMeta(
+      payload.content,
+      payload.path || existingDoc?.path || '',
+      effBookId ? (effBook?.slug || undefined) : '',
+      payload.title || existingDoc?.title || '',
+    );
+
     const native = getWailsApp();
     if (native?.LocalUpdateDoc) {
       const d = await native.LocalUpdateDoc(
         id,
         payload.book_id !== undefined ? payload.book_id : '__KEEP__',
         payload.group_name !== undefined ? payload.group_name : '__KEEP__',
-        payload.path || '',
-        payload.title || '',
+        derived.path,
+        derived.title,
         payload.content,
         payload.tags || [],
         payload.summary || '更新文档',
@@ -304,12 +321,16 @@ $$
     if (idx < 0) throw new Error('本地文档不存在');
     const nextBookId = payload.book_id !== undefined ? payload.book_id : docs[idx].book_id;
     const nextGroup = nextBookId ? (payload.group_name !== undefined ? payload.group_name.trim() : docs[idx].group_name || '') : '';
+    let finalPath = derived.path;
+    if (docs.some((ex, i) => i !== idx && ex.path === finalPath)) {
+      finalPath = finalPath.replace(/\.md$/i, `-${docs[idx].id.slice(-4)}.md`);
+    }
     const updated: Document = {
       ...docs[idx],
       book_id: nextBookId,
       group_name: nextGroup,
-      path: payload.path || docs[idx].path,
-      title: payload.title || docs[idx].title,
+      path: finalPath,
+      title: derived.title,
       content: payload.content,
       tags: payload.tags || docs[idx].tags,
       word_count: payload.content.length,

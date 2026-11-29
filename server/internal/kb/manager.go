@@ -587,7 +587,7 @@ func (m *Manager) createBookLocked(ownerID, title, author, cover, description st
 	if title == "" {
 		return nil, fmt.Errorf("书名不能为空")
 	}
-	cleanCover, cErr := SanitizeCoverValue(cover, "obsidian-gold")
+	cleanCover, cErr := SanitizeCoverValue(cover, "")
 	if cErr != nil {
 		return nil, cErr
 	}
@@ -650,7 +650,9 @@ func (m *Manager) updateBookLocked(ownerID, id, title, author, cover, descriptio
 	if author != "" {
 		old.Author = strings.TrimSpace(author)
 	}
-	if strings.TrimSpace(cover) != "" {
+	if cover == "__CLEAR__" {
+		old.Cover = ""
+	} else if strings.TrimSpace(cover) != "" {
 		cleanCover, cErr := SanitizeCoverValue(cover, old.Cover)
 		if cErr != nil {
 			return nil, cErr
@@ -1167,6 +1169,13 @@ func (m *Manager) updateLocked(ownerID, idOrPath, bookID, groupName, newPath, ti
 	targetPath := oldDoc.Path
 	if strings.TrimSpace(newPath) != "" {
 		targetPath = m.sanitizePath(newPath)
+	}
+	if targetPath != oldDoc.Path {
+		if existing, gErr := m.getLocked(ownerID, targetPath); gErr == nil && existing != nil && existing.ID != oldDoc.ID {
+			ext := filepath.Ext(targetPath)
+			stem := strings.TrimSuffix(targetPath, ext)
+			targetPath = fmt.Sprintf("%s-%s%s", stem, oldDoc.ID[:min(4, len(oldDoc.ID))], ext)
+		}
 	}
 	if strings.TrimSpace(title) == "" {
 		title = inferTitle(targetPath, content)

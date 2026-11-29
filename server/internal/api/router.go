@@ -185,7 +185,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.3.4"
+const CurrentAppVersion = "1.3.5"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -1082,7 +1082,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 网页端点击 Holos 登录改为在新标签页打开授权页面，授权完成后自动回传状态至原工作区并保留编辑现场\n2. AI 助手升级为云端后台持久化执行，刷新页面或退出重开程序均不中断生成进度并自动续接流式输出，同时全面放宽长任务响应超时与大传输缓冲上限\n3. 导入与转换大文件升级为磁盘流式上传 + 后台分批页级转换，消除大型 PDF / 文档转换超时与中断问题",
+		"changelog":           "1. 重制知识库与文档界面交互：移除默认颜色封面，将新建章节、新增分组、编辑书籍、排序、发布共享与导出 PDF 归入书籍右键菜单；书籍与共享区目录支持随分组展开/收起实时智能分页\n2. 统一 Markdown 文档命名体系：知识库显示名、文件系统文件名与文档内一级标题三者完全同步，精简顶部编辑栏并将书籍与分组切换移至工具栏中部\n3. 优化 Logos 助手：简化思考状态展示为「思考中 / 思考完成」，支持对话进行中即时切换写入权限并实时生效，支持将共享区书籍/文档/图像直接引用至助手联动处理\n4. 共享区书籍更新同样接入 Holos 审核流程，保障内容合规发布",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",
@@ -1273,7 +1273,7 @@ func (s *Server) handleUpdateBook(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Title       string   `json:"title"`
 		Author      string   `json:"author"`
-		Cover       string   `json:"cover"`
+		Cover       *string  `json:"cover"`
 		Description string   `json:"description"`
 		Tags        []string `json:"tags"`
 	}
@@ -1281,7 +1281,15 @@ func (s *Server) handleUpdateBook(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	b, err := s.kbMgr.UpdateBookFor(uid, id, body.Title, body.Author, body.Cover, body.Description, body.Tags)
+	coverArg := ""
+	if body.Cover != nil {
+		if strings.TrimSpace(*body.Cover) == "" {
+			coverArg = "__CLEAR__"
+		} else {
+			coverArg = *body.Cover
+		}
+	}
+	b, err := s.kbMgr.UpdateBookFor(uid, id, body.Title, body.Author, coverArg, body.Description, body.Tags)
 	if err != nil {
 		writeKBError(w, 400, err)
 		return

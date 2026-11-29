@@ -456,16 +456,26 @@ func TestImportShareToCloudKBAndHolosHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateDocFor personalNote: %v", err)
 	}
-	// Publisher pushes chapter 1 edit + new chapter 2
+	// Publisher pushes chapter 1 edit + new chapter 2 -> shared book revision must re-enter pending review!
 	updBkTitle := "地震学基础（修订版）"
-	if _, err := mgr.UpdateOwnedItem(bkShare.ID, "u1", share.UpdateOwnedShareInput{
+	updBk, err := mgr.UpdateOwnedItem(bkShare.ID, "u1", share.UpdateOwnedShareInput{
 		Title: &updBkTitle,
 		Chapters: []share.ShareChapter{
 			{Title: "第一章 绪论", Path: "ch1.md", Content: "# 第一章\n\n修订后内容。"},
 			{Title: "第二章 波动方程", Path: "ch2.md", Content: "# 第二章\n\n新增波动方程。"},
 		},
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatalf("UpdateOwnedItem book failed: %v", err)
+	}
+	if updBk.Status != share.StatusPending {
+		t.Fatalf("expected updated shared book status=pending for review, got %q", updBk.Status)
+	}
+	if _, err := mgr.SyncBookFromShare("u2", impBk.ID); !errors.Is(err, share.ErrForbidden) {
+		t.Fatalf("expected pending book update to be forbidden before Holos approval, got err=%v", err)
+	}
+	if _, err := mgr.ApplyHolosAction("share_pending", "approve_share", bkShare.ID, "", "admin1", "超管"); err != nil {
+		t.Fatalf("ApplyHolosAction approve_share after book update failed: %v", err)
 	}
 	syncBkRes, err := mgr.SyncBookFromShare("u2", impBk.ID)
 	if err != nil {

@@ -1,11 +1,9 @@
 import React, { useRef, useState } from 'react';
-import { Check, ClipboardPaste, ImagePlus, Loader2, Trash2 } from 'lucide-react';
+import { ClipboardPaste, ImagePlus, Loader2, Trash2 } from 'lucide-react';
 import {
-  COVER_PRESETS,
   blobToBookCoverDataUrl,
   formatDataUrlSize,
   isCustomImageCover,
-  sanitizeCoverValue,
 } from '../utils/bookUtils';
 import { useDialog } from './DialogContext';
 
@@ -16,19 +14,12 @@ interface BookCoverThumbProps {
 }
 
 export const BookCoverThumb: React.FC<BookCoverThumbProps> = ({ cover, title, className = '' }) => {
-  const safeCover = sanitizeCoverValue(cover, 'slate-cobalt');
-  const firstChar = (title || '书').trim().slice(0, 1).toUpperCase() || '书';
-
-  if (isCustomImageCover(safeCover)) {
-    return (
-      <div className={`book-cover has-image ${className}`.trim()}>
-        <img src={safeCover} alt={title || '书籍封面'} loading="lazy" />
-      </div>
-    );
+  if (!isCustomImageCover(cover)) {
+    return null;
   }
   return (
-    <div className={`book-cover cover-${safeCover} ${className}`.trim()}>
-      <span>{firstChar}</span>
+    <div className={`book-cover has-image ${className}`.trim()}>
+      <img src={cover!.trim()} alt={title || '书籍封面'} loading="lazy" />
     </div>
   );
 };
@@ -45,7 +36,7 @@ export const BookCoverPicker: React.FC<BookCoverPickerProps> = ({ cover, title, 
   const [busy, setBusy] = useState(false);
 
   const isImg = isCustomImageCover(cover);
-  const isDataUrl = cover.trim().startsWith('data:image/');
+  const isDataUrl = (cover || '').trim().startsWith('data:image/');
 
   const handleFile = async (file?: File | null) => {
     if (!file) return;
@@ -53,7 +44,7 @@ export const BookCoverPicker: React.FC<BookCoverPickerProps> = ({ cover, title, 
     try {
       const encoded = await blobToBookCoverDataUrl(file);
       onChange(encoded);
-      dialog.toast('已设置自定义封面图片', 'success');
+      dialog.toast('已设置自定义图片封面', 'success');
     } catch (e: any) {
       dialog.toast(e?.message || '处理封面图片失败', 'error');
     } finally {
@@ -115,26 +106,8 @@ export const BookCoverPicker: React.FC<BookCoverPickerProps> = ({ cover, title, 
 
   return (
     <div className="book-cover-editor" onPaste={handlePaste}>
-      <BookCoverThumb cover={cover} title={title} className="book-cover-preview" />
+      {isImg && <BookCoverThumb cover={cover} title={title} className="book-cover-preview" />}
       <div className="book-cover-controls">
-        <div className="cover-preset-row">
-          {COVER_PRESETS.map((p) => {
-            const active = cover === p.id;
-            return (
-              <button
-                key={p.id}
-                type="button"
-                className={`cover-swatch-btn ${active ? 'active' : ''}`}
-                onClick={() => onChange(p.id)}
-              >
-                <span className={`cover-swatch-dot book-cover cover-${p.id}`} style={{ width: 11, height: 11, border: 'none' }} />
-                <span>{p.label}</span>
-                {active && <Check size={11} />}
-              </button>
-            );
-          })}
-        </div>
-
         <div className="cover-upload-row">
           <input
             ref={fileRef}
@@ -169,26 +142,26 @@ export const BookCoverPicker: React.FC<BookCoverPickerProps> = ({ cover, title, 
             <button
               type="button"
               className="btn btn-sm btn-danger"
-              onClick={() => onChange('slate-cobalt')}
-              title="清除自定义图片并恢复默认主题封面"
+              onClick={() => onChange('')}
+              title="移除封面图片"
             >
               <Trash2 size={13} />
-              <span>清除图片</span>
+              <span>移除封面</span>
             </button>
           )}
         </div>
 
         {isDataUrl ? (
           <div style={{ fontSize: 11.5, color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span>已设置本地压缩图像封面 ({formatDataUrlSize(cover)})</span>
+            <span>已设置图像封面 ({formatDataUrlSize(cover)})</span>
           </div>
         ) : (
           <input
             className="input mono"
             style={{ fontSize: 12 }}
-            value={cover}
+            value={isImg ? cover : ''}
             onChange={(e) => onChange(e.target.value)}
-            placeholder="主题标识或图片链接 (https://...)"
+            placeholder="可选：粘贴图片链接 (https://...)，留空则无封面"
           />
         )}
       </div>
