@@ -20,6 +20,7 @@ import {
   getAuthToken,
   getDefaultServerUrl,
   handlePDFExportDelivery,
+  isAbortError,
   peekHolosOAuthTx,
   saveUserLLM,
   setActiveAccountId,
@@ -95,6 +96,19 @@ export const App: React.FC = () => {
     return (localStorage.getItem('logos_theme') as 'dark' | 'light') || 'light';
   });
   const [centerMode, setCenterMode] = useState<'kb' | 'tools' | 'share'>(() => parseInitialTab());
+  const [visitedPanes, setVisitedPanes] = useState<{ kb: boolean; tools: boolean; share: boolean }>(() => {
+    const init = parseInitialTab();
+    return { kb: init === 'kb', tools: init === 'tools', share: init === 'share' };
+  });
+  const switchCenterMode = useCallback((next: 'kb' | 'tools' | 'share') => {
+    setVisitedPanes((prev) => (prev[next] ? prev : { ...prev, [next]: true }));
+    React.startTransition(() => {
+      setCenterMode(next);
+    });
+  }, []);
+  useEffect(() => {
+    setVisitedPanes((prev) => (prev[centerMode] ? prev : { ...prev, [centerMode]: true }));
+  }, [centerMode]);
   const [toolTab, setToolTab] = useState<ToolWorkbenchTab>('doc_convert');
   const [mobilePane, setMobilePane] = useState<'sidebar' | 'center' | 'chat'>(() =>
     parseInitialTab() !== 'kb' ? 'center' : 'sidebar',
@@ -141,6 +155,16 @@ export const App: React.FC = () => {
   const activeDocRef = useRef<Document | null>(null);
   activeDocRef.current = activeDoc;
   const lastOwnerRef = useRef<string>('guest');
+  const docCacheRef = useRef<Map<string, Document>>(new Map());
+  const docSelectSeqRef = useRef(0);
+  const docSelectAbortRef = useRef<AbortController | null>(null);
+  const shareMetaAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (activeDoc) {
+      docCacheRef.current.set(`${activeDoc.storage || 'local'}:${activeDoc.id}`, activeDoc);
+    }
+  }, [activeDoc]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -271,37 +295,67 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  const loadDocContent = useCallback(async (summary: Pick<DocSummary, 'id' | 'storage'>): Promise<Document | null> => {
+  const loadDocContent = useCallback(async (summary: Pick<DocSummary, 'id' | 'storage'>, signal?: AbortSignal): Promise<Document | null> => {
+    const storage = summary.storage || 'local';
+    const cacheKey = `${storage}:${summary.id}`;
     try {
-      if (summary.storage === 'cloud') {
-        return await api.getCloudDoc(summary.id);
+      const doc =
+        storage === 'cloud'
+          ? await api.getCloudDoc(summary.id, signal)
+          : await browserLocalStore.getDoc(summary.id);
+      if (doc) {
+        docCacheRef.current.set(cacheKey, doc);
       }
-      return await browserLocalStore.getDoc(summary.id);
-    } catch {
-      return null;
+      return doc;
+    } catch (e) {
+      if (isAbortError(e)) return null;
+      return docCacheRef.current.get(cacheKey) || null;
     }
   }, []);
 
   const selectDoc = useCallback(async (id: string, storage: 'local' | 'cloud' = 'local') => {
-    const doc = await loadDocContent({ id, storage });
-    if (doc) {
-      setActiveDoc(doc);
-      setCenterMode('kb');
-      setMobilePane('center');
+    const cacheKey = `${storage}:${id}`;
+    docSelectSeqRef.current += 1;
+    const seq = docSelectSeqRef.current;
+    docSelectAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    docSelectAbortRef.current = ctrl;
+
+    switchCenterMode('kb');
+    setMobilePane('center');
+
+    const cached = docCacheRef.current.get(cacheKey);
+    if (cached) {
+      setActiveDoc(cached);
     }
-  }, [loadDocContent]);
+
+    const fresh = await loadDocContent({ id, storage }, ctrl.signal);
+    if (docSelectSeqRef.current !== seq || ctrl.signal.aborted || !fresh) {
+      return;
+    }
+    if (
+      !cached ||
+      cached.updated_at !== fresh.updated_at ||
+      cached.content !== fresh.content ||
+      cached.title !== fresh.title ||
+      cached.group_name !== fresh.group_name
+    ) {
+      setActiveDoc(fresh);
+    }
+  }, [loadDocContent, switchCenterMode]);
 
   const initialLoad = useCallback(async () => {
-    try {
-      await api.status();
-      setConnError('');
-    } catch (e: any) {
-      setConnError(e?.message || '离线模式');
-    }
+    const statusPromise = api
+      .status()
+      .then(() => setConnError(''))
+      .catch((e: any) => setConnError(e?.message || '离线模式'));
     const u = await refreshAccount();
-    await refreshBooks(!!u);
-    const list = await refreshDocs('', !!u);
-    await refreshProposals();
+    const [, list] = await Promise.all([
+      refreshBooks(!!u),
+      refreshDocs('', !!u),
+      refreshProposals(),
+      statusPromise,
+    ]);
     if (list.length > 0 && !activeDocRef.current) {
       await selectDoc(list[0].id, list[0].storage || 'local');
     }
@@ -316,6 +370,11 @@ export const App: React.FC = () => {
       const nextKey = u?.id || 'guest';
       const switched = lastOwnerRef.current !== nextKey;
       lastOwnerRef.current = nextKey;
+      if (switched) {
+        for (const k of Array.from(docCacheRef.current.keys())) {
+          if (k.startsWith('cloud:')) docCacheRef.current.delete(k);
+        }
+      }
       setActiveAccountId(u?.id || '');
       setCloudUser(u);
       if (switched && activeDocRef.current?.storage === 'cloud') {
@@ -331,8 +390,7 @@ export const App: React.FC = () => {
         void refreshProposals();
       }
       void (async () => {
-        await refreshBooks(!!u);
-        const list = await refreshDocs('', !!u);
+        const [, list] = await Promise.all([refreshBooks(!!u), refreshDocs('', !!u)]);
         if ((!activeDocRef.current || (switched && activeDocRef.current.storage === 'cloud')) && list.length > 0) {
           await selectDoc(list[0].id, list[0].storage || 'local');
         }
@@ -484,33 +542,40 @@ export const App: React.FC = () => {
   }, [searchQuery]);
 
   const refreshShareMetadata = useCallback(async (hasUser = !!cloudUser) => {
+    shareMetaAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    shareMetaAbortRef.current = ctrl;
     try {
-      const pubRes = await api.listShareItems({ limit: 200 });
+      const [pubRes, mineRes] = await Promise.all([
+        api.listShareItems({ limit: 200 }, ctrl.signal),
+        hasUser && getAuthToken()
+          ? api.listShareItems({ mine: true, limit: 200 }, ctrl.signal).catch(() => null)
+          : Promise.resolve(null),
+      ]);
+      if (ctrl.signal.aborted) return;
       const nextMap = new Map<string, ShareItem>();
       for (const it of pubRes.items || []) {
         nextMap.set(it.id, it);
       }
-      if (hasUser && getAuthToken()) {
-        try {
-          const mineRes = await api.listShareItems({ mine: true, limit: 200 });
-          setMyShares(mineRes.items || []);
-          for (const it of mineRes.items || []) {
-            nextMap.set(it.id, it);
-          }
-        } catch {
-          setMyShares([]);
+      if (mineRes) {
+        setMyShares(mineRes.items || []);
+        for (const it of mineRes.items || []) {
+          nextMap.set(it.id, it);
         }
       } else {
         setMyShares([]);
       }
       setShareItemsById(nextMap);
     } catch {
-      // ignore offline transient share fetch errors
+      // ignore offline transient / aborted share fetch errors
     }
   }, [cloudUser]);
 
   useEffect(() => {
     void refreshShareMetadata(!!cloudUser);
+    return () => {
+      shareMetaAbortRef.current?.abort();
+    };
   }, [cloudUser, shareRefreshSignal, refreshShareMetadata]);
 
   const handlePullBookShareUpdate = async (book: Book) => {
@@ -1404,7 +1469,7 @@ export const App: React.FC = () => {
           <button
             className={`mode-tab ${centerMode === 'kb' ? 'active' : ''}`}
             onClick={() => {
-              setCenterMode('kb');
+              switchCenterMode('kb');
               if (mobilePane === 'chat') setMobilePane('center');
             }}
           >
@@ -1413,7 +1478,7 @@ export const App: React.FC = () => {
           <button
             className={`mode-tab ${centerMode === 'tools' ? 'active' : ''}`}
             onClick={() => {
-              setCenterMode('tools');
+              switchCenterMode('tools');
               setMobilePane('center');
             }}
           >
@@ -1422,7 +1487,7 @@ export const App: React.FC = () => {
           <button
             className={`mode-tab ${centerMode === 'share' ? 'active' : ''}`}
             onClick={() => {
-              setCenterMode('share');
+              switchCenterMode('share');
               setMobilePane('center');
             }}
           >
@@ -1493,90 +1558,92 @@ export const App: React.FC = () => {
       </header>
 
       <main className="workspace">
-        {centerMode !== 'share' && (
-          <>
-            <aside
-              className={`pane pane-sidebar ${centerMode === 'kb' && mobilePane === 'sidebar' ? 'mobile-active' : ''}`}
-              style={{ width: leftWidth, position: 'relative' }}
-              {...bindMdDropZone('sidebar', true)}
-            >
-              {dropZoneHover === 'sidebar' && (
-                <div className="kb-drop-overlay">
-                  <strong style={{ fontSize: 13.5, color: 'var(--accent)' }}>释放以导入 .md 文档</strong>
-                  <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>可选追加、替换当前文档或新建文档</span>
-                </div>
-              )}
-              <KnowledgeSidebar
-                books={books}
-                docs={docs}
-                activeId={activeDoc?.id || ''}
-                searchQuery={searchQuery}
-                cloudUser={cloudUser}
-                canRevealLocal={canRevealLocal}
-                webCloudOnly={webCloudOnly}
-                myShares={myShares}
-                shareItemsById={shareItemsById}
-                syncingBookId={syncingBookId}
-                onRequireAuth={() => setShowAuth(true)}
-                onSearchChange={setSearchQuery}
-                onSelectDoc={(id, storage) => {
-                  setCenterMode('kb');
-                  void selectDoc(id, storage);
-                }}
-                onNewDoc={(bookId, storage, groupName) => {
-                  setCenterMode('kb');
-                  void handleNewDoc(bookId, storage, groupName);
-                }}
-                onCreateBook={handleCreateBook}
-                onUpdateBook={handleUpdateBook}
-                onDeleteBook={handleDeleteBook}
-                onReorderBookDocs={handleReorderBookDocs}
-                onRenameBookGroup={handleRenameBookGroup}
-                onExportBookPDF={handleExportBookPDF}
-                onPullBookShareUpdate={handlePullBookShareUpdate}
-                onPushBookShareUpdate={handlePushBookShareUpdate}
-                onShareBook={async (b, orderedDocs) => {
-                  if (!cloudUser) {
-                    dialog.toast('请先登录 Holos 账号后再发布书籍到共享区', 'warn');
-                    setShowAuth(true);
-                    return;
-                  }
-                  const bStorage = b.storage || 'local';
-                  const chapters = await Promise.all(
-                    orderedDocs.map(async (ds) => {
-                      const full =
-                        bStorage === 'local'
-                          ? await browserLocalStore.getDoc(ds.id)
-                          : await api.getCloudDoc(ds.id);
-                      return {
-                        title: full.title,
-                        group_name: full.group_name,
-                        path: full.path,
-                        content: full.content,
-                        tags: full.tags,
-                        word_count: full.word_count,
-                      };
-                    }),
-                  );
-                  setQuickSharePrefill({
-                    kind: 'book',
-                    sourceBookId: b.id,
-                    sourceStorage: bStorage,
-                    title: b.title,
-                    author: b.author || cloudUser.display_name || cloudUser.username,
-                    cover: b.cover || '',
-                    description: b.description || '',
-                    tags: b.tags || [],
-                    chapters,
-                  });
-                }}
-                onRevealBook={(b) => void handleRevealBook(b)}
-              />
-            </aside>
+        <aside
+          className={`pane pane-sidebar ${centerMode === 'kb' && mobilePane === 'sidebar' ? 'mobile-active' : ''}`}
+          style={{ width: leftWidth, position: 'relative', display: centerMode === 'share' ? 'none' : undefined }}
+          aria-hidden={centerMode === 'share'}
+          {...bindMdDropZone('sidebar', centerMode !== 'share')}
+        >
+          {dropZoneHover === 'sidebar' && centerMode !== 'share' && (
+            <div className="kb-drop-overlay">
+              <strong style={{ fontSize: 13.5, color: 'var(--accent)' }}>释放以导入 .md 文档</strong>
+              <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>可选追加、替换当前文档或新建文档</span>
+            </div>
+          )}
+          <KnowledgeSidebar
+            books={books}
+            docs={docs}
+            activeId={activeDoc?.id || ''}
+            searchQuery={searchQuery}
+            cloudUser={cloudUser}
+            canRevealLocal={canRevealLocal}
+            webCloudOnly={webCloudOnly}
+            myShares={myShares}
+            shareItemsById={shareItemsById}
+            syncingBookId={syncingBookId}
+            onRequireAuth={() => setShowAuth(true)}
+            onSearchChange={setSearchQuery}
+            onSelectDoc={(id, storage) => {
+              switchCenterMode('kb');
+              void selectDoc(id, storage);
+            }}
+            onNewDoc={(bookId, storage, groupName) => {
+              switchCenterMode('kb');
+              void handleNewDoc(bookId, storage, groupName);
+            }}
+            onCreateBook={handleCreateBook}
+            onUpdateBook={handleUpdateBook}
+            onDeleteBook={handleDeleteBook}
+            onReorderBookDocs={handleReorderBookDocs}
+            onRenameBookGroup={handleRenameBookGroup}
+            onExportBookPDF={handleExportBookPDF}
+            onPullBookShareUpdate={handlePullBookShareUpdate}
+            onPushBookShareUpdate={handlePushBookShareUpdate}
+            onShareBook={async (b, orderedDocs) => {
+              if (!cloudUser) {
+                dialog.toast('请先登录 Holos 账号后再发布书籍到共享区', 'warn');
+                setShowAuth(true);
+                return;
+              }
+              const bStorage = b.storage || 'local';
+              const chapters = await Promise.all(
+                orderedDocs.map(async (ds) => {
+                  const full =
+                    bStorage === 'local'
+                      ? await browserLocalStore.getDoc(ds.id)
+                      : await api.getCloudDoc(ds.id);
+                  return {
+                    title: full.title,
+                    group_name: full.group_name,
+                    path: full.path,
+                    content: full.content,
+                    tags: full.tags,
+                    word_count: full.word_count,
+                  };
+                }),
+              );
+              setQuickSharePrefill({
+                kind: 'book',
+                sourceBookId: b.id,
+                sourceStorage: bStorage,
+                title: b.title,
+                author: b.author || cloudUser.display_name || cloudUser.username,
+                cover: b.cover || '',
+                description: b.description || '',
+                tags: b.tags || [],
+                chapters,
+              });
+            }}
+            onRevealBook={(b) => void handleRevealBook(b)}
+          />
+        </aside>
 
-            <div className="resizer-v" onMouseDown={startResizeLeft} title="拖动调整左侧栏宽度" />
-          </>
-        )}
+        <div
+          className="resizer-v"
+          style={{ display: centerMode === 'share' ? 'none' : undefined }}
+          onMouseDown={startResizeLeft}
+          title="拖动调整左侧栏宽度"
+        />
 
         <section
           className={`pane center-pane ${mobilePane === 'center' ? 'mobile-active' : ''}`}
@@ -1589,157 +1656,165 @@ export const App: React.FC = () => {
               <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>可选择补充到当前文档末尾、替换当前内容或保存为新建文档</span>
             </div>
           )}
-          {centerMode === 'kb' ? (
-            <KnowledgeEditorPane
-              doc={activeDoc}
-              books={books}
-              allDocs={docs}
-              theme={theme}
-              canRevealLocal={canRevealLocal}
-              webCloudOnly={webCloudOnly}
-              syncedSplitPct={syncedSplitPct}
-              mobileShowBack
-              onMobileBack={() => setMobilePane('sidebar')}
-              onSplitCommit={(pct) => void syncAccountPrefs({ prefs: { editor_split_pct: pct } })}
-              onSave={handleSaveDoc}
-              onDelete={handleDeleteDoc}
-              onRevealDoc={(d) => void handleRevealDoc(d)}
-              onSyncDocStorage={webCloudOnly ? undefined : handleSyncDocStorage}
-              myShares={myShares}
-              shareItemsById={shareItemsById}
-              syncingDocShare={syncingDocShare}
-              onSyncDocFromShare={handlePullDocShareUpdate}
-              onPushDocShareUpdate={handlePushDocShareUpdate}
-              onShareDoc={(d) => {
-                if (!cloudUser) {
-                  dialog.toast('请先登录 Holos 账号后再发布文档到共享区', 'warn');
-                  setShowAuth(true);
-                  return;
-                }
-                setQuickSharePrefill({
-                  kind: 'doc',
-                  sourceDocId: d.id,
-                  sourceStorage: d.storage || 'local',
-                  title: d.title,
-                  tags: d.tags || [],
-                  content: d.content,
-                });
-              }}
-              onReferenceInChat={(doc) => {
-                setDocRefs((prev) => (prev.some((x) => x.id === doc.id) ? prev : [...prev, doc]));
-                setMobilePane('chat');
-              }}
-              onAskAssistant={(prompt, doc) => {
-                if (doc) {
+          {visitedPanes.kb && (
+            <div className={`center-pane-slot ${centerMode === 'kb' ? 'is-active' : 'is-hidden'}`} aria-hidden={centerMode !== 'kb'}>
+              <KnowledgeEditorPane
+                doc={activeDoc}
+                books={books}
+                allDocs={docs}
+                theme={theme}
+                canRevealLocal={canRevealLocal}
+                webCloudOnly={webCloudOnly}
+                syncedSplitPct={syncedSplitPct}
+                mobileShowBack
+                onMobileBack={() => setMobilePane('sidebar')}
+                onSplitCommit={(pct) => void syncAccountPrefs({ prefs: { editor_split_pct: pct } })}
+                onSave={handleSaveDoc}
+                onDelete={handleDeleteDoc}
+                onRevealDoc={(d) => void handleRevealDoc(d)}
+                onSyncDocStorage={webCloudOnly ? undefined : handleSyncDocStorage}
+                myShares={myShares}
+                shareItemsById={shareItemsById}
+                syncingDocShare={syncingDocShare}
+                onSyncDocFromShare={handlePullDocShareUpdate}
+                onPushDocShareUpdate={handlePushDocShareUpdate}
+                onShareDoc={(d) => {
+                  if (!cloudUser) {
+                    dialog.toast('请先登录 Holos 账号后再发布文档到共享区', 'warn');
+                    setShowAuth(true);
+                    return;
+                  }
+                  setQuickSharePrefill({
+                    kind: 'doc',
+                    sourceDocId: d.id,
+                    sourceStorage: d.storage || 'local',
+                    title: d.title,
+                    tags: d.tags || [],
+                    content: d.content,
+                  });
+                }}
+                onReferenceInChat={(doc) => {
                   setDocRefs((prev) => (prev.some((x) => x.id === doc.id) ? prev : [...prev, doc]));
-                }
-                setExternalPrompt(prompt);
-                setMobilePane('chat');
-              }}
-              onOpenToolWithDoc={(toolId, doc) => {
-                if (toolId === 'quiz') {
-                  setPrefillTool({ toolId: 'quiz_engine', input: { markdown_content: doc.content, title: doc.title }, nonce: Date.now() });
-                  setToolTab('quiz');
-                } else {
-                  setPrefillTool({ toolId: 'doc_convert', input: { mode: 'export_pdf', markdown_content: doc.content, title: doc.title }, nonce: Date.now() });
-                  setToolTab('doc_convert');
-                }
-                setCenterMode('tools');
-                setMobilePane('center');
-              }}
-              onEditDiagramInWorkbench={(target) => {
-                const replaceSource = activeDoc
-                  ? {
-                      docId: activeDoc.id,
-                      docTitle: activeDoc.title,
-                      storage: (activeDoc.storage || 'local') as 'local' | 'cloud',
-                      kind: (target.imageSrc ? 'image' : 'diagram') as 'image' | 'diagram',
-                      origLang: target.engine || '',
-                      origCode: target.code || '',
-                      occurrenceIndex: target.occurrenceIndex ?? -1,
-                      origRawImageSrc: target.rawImageSrc || target.imageSrc || '',
-                      imgOccurrenceIndex: target.imgOccurrenceIndex ?? -1,
-                      sourceContent: target.sourceContent,
-                    }
-                  : undefined;
-                if (target.imageSrc) {
-                  setPrefillTool({
-                    toolId: 'image_to_diagram',
-                    input: { image_src: target.imageSrc, replaceSource },
-                    nonce: Date.now(),
+                  setMobilePane('chat');
+                }}
+                onAskAssistant={(prompt, doc) => {
+                  if (doc) {
+                    setDocRefs((prev) => (prev.some((x) => x.id === doc.id) ? prev : [...prev, doc]));
+                  }
+                  setExternalPrompt(prompt);
+                  setMobilePane('chat');
+                }}
+                onOpenToolWithDoc={(toolId, doc) => {
+                  if (toolId === 'quiz') {
+                    setPrefillTool({ toolId: 'quiz_engine', input: { markdown_content: doc.content, title: doc.title }, nonce: Date.now() });
+                    setToolTab('quiz');
+                  } else {
+                    setPrefillTool({ toolId: 'doc_convert', input: { mode: 'export_pdf', markdown_content: doc.content, title: doc.title }, nonce: Date.now() });
+                    setToolTab('doc_convert');
+                  }
+                  switchCenterMode('tools');
+                  setMobilePane('center');
+                }}
+                onEditDiagramInWorkbench={(target) => {
+                  const replaceSource = activeDoc
+                    ? {
+                        docId: activeDoc.id,
+                        docTitle: activeDoc.title,
+                        storage: (activeDoc.storage || 'local') as 'local' | 'cloud',
+                        kind: (target.imageSrc ? 'image' : 'diagram') as 'image' | 'diagram',
+                        origLang: target.engine || '',
+                        origCode: target.code || '',
+                        occurrenceIndex: target.occurrenceIndex ?? -1,
+                        origRawImageSrc: target.rawImageSrc || target.imageSrc || '',
+                        imgOccurrenceIndex: target.imgOccurrenceIndex ?? -1,
+                        sourceContent: target.sourceContent,
+                      }
+                    : undefined;
+                  if (target.imageSrc) {
+                    setPrefillTool({
+                      toolId: 'image_to_diagram',
+                      input: { image_src: target.imageSrc, replaceSource },
+                      nonce: Date.now(),
+                    });
+                  } else {
+                    const normEngine = target.engine === 'circuit' ? 'mechanics' : target.engine || 'mechanics';
+                    setPrefillTool({
+                      toolId: 'diagram_render',
+                      input: { engine: normEngine, code: target.code || '', mode: 'visual', replaceSource },
+                      nonce: Date.now(),
+                    });
+                  }
+                  setToolTab('diagram_render');
+                  switchCenterMode('tools');
+                  setMobilePane('center');
+                }}
+                onOpenWikiLink={(target) => void handleOpenWikiLink(target)}
+              />
+            </div>
+          )}
+          {visitedPanes.tools && (
+            <div className={`center-pane-slot ${centerMode === 'tools' ? 'is-active' : 'is-hidden'}`} aria-hidden={centerMode !== 'tools'}>
+              <ToolWorkbenchPane
+                ownerKey={cloudUser?.id || 'guest'}
+                toolsMeta={toolsMeta}
+                activeTab={toolTab}
+                onTabChange={setToolTab}
+                theme={theme}
+                prefillTool={prefillTool}
+                hasActiveDoc={!!activeDoc}
+                activeDoc={activeDoc}
+                activeDocContent={activeDoc?.content}
+                activeDocTitle={activeDoc?.title}
+                docs={docs}
+                books={books}
+                onLoadDocContent={loadDocContent}
+                onSaveQuizResultDoc={handleSaveQuizResultDoc}
+                onInsertToDoc={(snip) => void handleInsertToActiveDoc(snip)}
+                onReplaceInDoc={handleReplaceDiagramInDoc}
+                onCreateDocFromTool={(title, md) => void handleCreateDocFromTool(title, md)}
+                onSendToAssistant={(prompt) => {
+                  setExternalPrompt(prompt);
+                  setMobilePane('chat');
+                }}
+                onShareImageBlob={(file, previewUrl, imgTitle) => {
+                  if (!cloudUser) {
+                    dialog.toast('请先登录 Holos 账号后再发布图像到共享区', 'warn');
+                    setShowAuth(true);
+                    return;
+                  }
+                  setQuickSharePrefill({
+                    kind: 'image',
+                    title: imgTitle,
+                    imageFile: file,
+                    imagePreviewUrl: previewUrl,
                   });
-                } else {
-                  const normEngine = target.engine === 'circuit' ? 'mechanics' : target.engine || 'mechanics';
-                  setPrefillTool({
-                    toolId: 'diagram_render',
-                    input: { engine: normEngine, code: target.code || '', mode: 'visual', replaceSource },
-                    nonce: Date.now(),
-                  });
-                }
-                setToolTab('diagram_render');
-                setCenterMode('tools');
-                setMobilePane('center');
-              }}
-              onOpenWikiLink={(target) => void handleOpenWikiLink(target)}
-            />
-          ) : centerMode === 'tools' ? (
-            <ToolWorkbenchPane
-              ownerKey={cloudUser?.id || 'guest'}
-              toolsMeta={toolsMeta}
-              activeTab={toolTab}
-              onTabChange={setToolTab}
-              theme={theme}
-              prefillTool={prefillTool}
-              hasActiveDoc={!!activeDoc}
-              activeDoc={activeDoc}
-              activeDocContent={activeDoc?.content}
-              activeDocTitle={activeDoc?.title}
-              docs={docs}
-              books={books}
-              onLoadDocContent={loadDocContent}
-              onSaveQuizResultDoc={handleSaveQuizResultDoc}
-              onInsertToDoc={(snip) => void handleInsertToActiveDoc(snip)}
-              onReplaceInDoc={handleReplaceDiagramInDoc}
-              onCreateDocFromTool={(title, md) => void handleCreateDocFromTool(title, md)}
-              onSendToAssistant={(prompt) => {
-                setExternalPrompt(prompt);
-                setMobilePane('chat');
-              }}
-              onShareImageBlob={(file, previewUrl, imgTitle) => {
-                if (!cloudUser) {
-                  dialog.toast('请先登录 Holos 账号后再发布图像到共享区', 'warn');
-                  setShowAuth(true);
-                  return;
-                }
-                setQuickSharePrefill({
-                  kind: 'image',
-                  title: imgTitle,
-                  imageFile: file,
-                  imagePreviewUrl: previewUrl,
-                });
-              }}
-            />
-          ) : (
-            <SharedZonePane
-            onReferenceInChat={handleReferenceShareFromPane}
-              theme={theme}
-              cloudUser={cloudUser}
-              webCloudOnly={webCloudOnly}
-              books={books}
-              docs={docs}
-              myShares={myShares}
-              initialShareId={initialShareId}
-              refreshSignal={shareRefreshSignal}
-              onRequireAuth={() => setShowAuth(true)}
-              onKBUpdated={(target) => {
-                void refreshBooks(!!cloudUser);
-                void refreshDocs('', !!cloudUser);
-                if (target?.docId) {
-                  void selectDoc(target.docId, target.storage);
-                  setCenterMode('kb');
-                }
-              }}
-            />
+                }}
+              />
+            </div>
+          )}
+          {visitedPanes.share && (
+            <div className={`center-pane-slot ${centerMode === 'share' ? 'is-active' : 'is-hidden'}`} aria-hidden={centerMode !== 'share'}>
+              <SharedZonePane
+                onReferenceInChat={handleReferenceShareFromPane}
+                theme={theme}
+                cloudUser={cloudUser}
+                webCloudOnly={webCloudOnly}
+                books={books}
+                docs={docs}
+                myShares={myShares}
+                initialShareId={initialShareId}
+                refreshSignal={shareRefreshSignal}
+                onRequireAuth={() => setShowAuth(true)}
+                onKBUpdated={(target) => {
+                  void refreshBooks(!!cloudUser);
+                  void refreshDocs('', !!cloudUser);
+                  if (target?.docId) {
+                    void selectDoc(target.docId, target.storage);
+                    switchCenterMode('kb');
+                  }
+                }}
+              />
+            </div>
           )}
         </section>
 
@@ -1765,7 +1840,7 @@ export const App: React.FC = () => {
             onRejectProposal={handleRejectProposal}
             onOpenInToolWorkbench={(toolId, input, output) => {
               setPrefillTool({ toolId, input, output });
-              setCenterMode('tools');
+              switchCenterMode('tools');
               setMobilePane('center');
             }}
             onBeforeTurnStart={handleBeforeTurnStart}

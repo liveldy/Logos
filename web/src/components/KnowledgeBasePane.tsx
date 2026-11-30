@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
@@ -798,7 +798,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 onNewDoc(b.id, bStorage);
               }}
             >
-              <FilePlus size={13} /> 新建章节
+              <span className="doc-ctx-item-left"><FilePlus size={13} /> 新建章节</span>
             </button>
             <button
               type="button"
@@ -808,7 +808,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 handleCreateGroupInBook(b);
               }}
             >
-              <FolderPlus size={13} /> 新增分组
+              <span className="doc-ctx-item-left"><FolderPlus size={13} /> 新增分组</span>
             </button>
             <button
               type="button"
@@ -818,7 +818,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 setEditingBook(b);
               }}
             >
-              <Edit3 size={13} /> 编辑书籍
+              <span className="doc-ctx-item-left"><Edit3 size={13} /> 编辑书籍</span>
             </button>
             {orderedAll.length > 0 && (
               <button
@@ -829,7 +829,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   setSortingBookId(b.id);
                 }}
               >
-                <SlidersHorizontal size={13} /> 排序管理
+                <span className="doc-ctx-item-left"><SlidersHorizontal size={13} /> 排序管理</span>
               </button>
             )}
             {orderedAll.length > 0 && (
@@ -847,7 +847,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   }
                 }}
               >
-                <FileDown size={13} /> 导出 PDF
+                <span className="doc-ctx-item-left"><FileDown size={13} /> 导出 PDF</span>
               </button>
             )}
             {onShareBook && orderedAll.length > 0 && (
@@ -859,7 +859,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   onShareBook(b, orderedAll);
                 }}
               >
-                <Share2 size={13} /> {linkedShare ? '发布 / 更新共享' : '发布共享'}
+                <span className="doc-ctx-item-left"><Share2 size={13} /> {linkedShare ? '发布 / 更新共享' : '发布共享'}</span>
               </button>
             )}
             {linkedShare && onPushBookShareUpdate && orderedAll.length > 0 && (
@@ -872,7 +872,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   void onPushBookShareUpdate(b, orderedAll, linkedShare);
                 }}
               >
-                <Upload size={13} /> 同步更新原共享
+                <span className="doc-ctx-item-left"><Upload size={13} /> 同步更新原共享</span>
               </button>
             )}
             {b.source_share_id && onPullBookShareUpdate && (
@@ -885,7 +885,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   void onPullBookShareUpdate(b);
                 }}
               >
-                <RefreshCw size={13} /> 从共享区拉取更新
+                <span className="doc-ctx-item-left"><RefreshCw size={13} /> 从共享区拉取更新</span>
               </button>
             )}
             {bStorage === 'local' && canRevealLocal && (
@@ -897,7 +897,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   onRevealBook(b);
                 }}
               >
-                <FolderOpen size={13} /> 打开所在目录
+                <span className="doc-ctx-item-left"><FolderOpen size={13} /> 打开所在目录</span>
               </button>
             )}
           </div>
@@ -919,7 +919,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
               onNewDoc(target.book.id, target.book.storage || 'local', target.groupName);
             }}
           >
-            <FilePlus size={13} /> 在该分组新建章节
+            <span className="doc-ctx-item-left"><FilePlus size={13} /> 在该分组新建章节</span>
           </button>
           <button
             type="button"
@@ -930,7 +930,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
               handleRenameGroup(target.book, target.groupName);
             }}
           >
-            <Edit3 size={13} /> 重命名分组
+            <span className="doc-ctx-item-left"><Edit3 size={13} /> 重命名分组</span>
           </button>
         </div>
       )}
@@ -1157,6 +1157,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   const [title, setTitle] = useState('');
   const [path, setPath] = useState('');
   const [content, setContent] = useState('');
+  const deferredContent = useDeferredValue(content);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -1209,7 +1210,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   const refreshAnchors = useCallback((): ScrollAnchor[] => {
     const ta = editorRef.current;
     const pv = previewScrollRef.current;
-    if (!ta || !pv || ta.clientWidth <= 0 || pv.clientHeight <= 0) {
+    if (!ta || !pv || !ta.offsetParent || !pv.offsetParent || ta.clientWidth <= 0 || pv.clientHeight <= 0) {
       anchorsRef.current = [];
       return [];
     }
@@ -2055,7 +2056,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               }}
               onContextMenu={(e) => openDocContextMenu(e, 'preview')}
             >
-              <MarkdownLatexView content={content} theme={theme} onOpenWikiLink={onOpenWikiLink} />
+              <MarkdownLatexView content={deferredContent} theme={theme} onOpenWikiLink={onOpenWikiLink} />
             </div>
           </div>
         )}

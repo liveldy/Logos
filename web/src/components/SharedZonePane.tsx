@@ -3,8 +3,6 @@ import { QRCodeSVG } from 'qrcode.react';
 import {
   BookOpen,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   Copy,
   Download,
@@ -32,12 +30,13 @@ import {
   api,
   downloadSharedItemFile,
   getDefaultServerUrl,
+  isAbortError,
   MAX_SHARE_BYTES,
   resolvePublicShareUrl,
 } from '../api';
 import { browserLocalStore } from '../services/localStore';
 import { Book, CloudUser, DocSummary, Document, ShareChapter, ShareItem, ShareKind } from '../types';
-import { isCustomImageCover, groupAndOrderBookDocs, buildSmartGroupedPages, computeSmartRowBudget } from '../utils/bookUtils';
+import { isCustomImageCover, groupAndOrderBookDocs } from '../utils/bookUtils';
 import {
   findLinkedPublishedShare,
   hasRemoteShareUpdate,
@@ -726,30 +725,25 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
   const [kindFilter, setKindFilter] = useState<ShareKind | 'all'>('all');
   const [mineOnly, setMineOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
 
   const [selectedItem, setSelectedItem] = useState<ShareItem | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [chapterIdx, setChapterIdx] = useState(0);
-  const [tocPage, setTocPage] = useState(0);
   const [tocGroupCollapsed, setTocGroupCollapsed] = useState<Record<string, boolean>>({});
-  const [tocPageCapacity, setTocPageCapacity] = useState(14);
-  const tocBodyRef = useRef<HTMLDivElement | null>(null);
+
+  const listCacheRef = useRef<Map<string, ShareItem[]>>(new Map());
+  const detailCacheRef = useRef<Map<string, ShareItem>>(new Map());
+  const listAbortRef = useRef<AbortController | null>(null);
+  const detailAbortRef = useRef<AbortController | null>(null);
+  const lastRefreshSigRef = useRef(refreshSignal);
 
   useEffect(() => {
-    const el = tocBodyRef.current;
-    if (!el) return;
-    const recalc = () => {
-      setTocPageCapacity(computeSmartRowBudget(el.clientHeight || 420));
-    };
-    recalc();
-    if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(() => recalc());
-      ro.observe(el);
-      return () => ro.disconnect();
-    }
-    window.addEventListener('resize', recalc);
-    return () => window.removeEventListener('resize', recalc);
-  }, [selectedItem?.id, selectedItem?.kind]);
+    const t = window.setTimeout(() => {
+      setDebouncedQuery(searchQuery);
+    }, 220);
+    return () => window.clearTimeout(t);
+  }, [searchQuery]);
 
   const [publishOpen, setPublishOpen] = useState(false);
   const [publishPrefill, setPublishPrefill] = useState<SharePrefill | null>(null);
@@ -758,38 +752,81 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
   const [syncingToShare, setSyncingToShare] = useState(false);
   const [downloadingId, setDownloadingId] = useState('');
 
-  const loadList = useCallback(async () => {
-    setLoading(true);
+  const loadList = useCallback(async (forceRefresh = false) => {
+    const qNorm = debouncedQuery.trim();
+    const cacheKey = `${kindFilter}|${mineOnly && !!cloudUser ? cloudUser.id : 'pub'}|${qNorm}`;
+    if (forceRefresh) {
+      listCacheRef.current.clear();
+      detailCacheRef.current.clear();
+    }
+    const cached = listCacheRef.current.get(cacheKey);
+    if (cached) {
+      setItems(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+    listAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    listAbortRef.current = ctrl;
     try {
       const res = await api.listShareItems({
         kind: kindFilter,
-        q: searchQuery.trim() || undefined,
+        q: qNorm || undefined,
         mine: mineOnly && !!cloudUser,
-      });
-      setItems(res.items || []);
+      }, ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      const nextItems = res.items || [];
+      listCacheRef.current.set(cacheKey, nextItems);
+      setItems(nextItems);
     } catch (e: any) {
-      dialog.toast(e?.message || '加载共享区列表失败', 'error');
+      if (isAbortError(e) || ctrl.signal.aborted) return;
+      if (!cached) {
+        dialog.toast(e?.message || '加载共享区列表失败', 'error');
+      }
     } finally {
-      setLoading(false);
+      if (!ctrl.signal.aborted) {
+        setLoading(false);
+      }
     }
-  }, [kindFilter, searchQuery, mineOnly, cloudUser?.id]);
+  }, [kindFilter, debouncedQuery, mineOnly, cloudUser?.id]);
 
   useEffect(() => {
-    void loadList();
+    const forced = lastRefreshSigRef.current !== refreshSignal;
+    lastRefreshSigRef.current = refreshSignal;
+    void loadList(forced);
+    return () => {
+      listAbortRef.current?.abort();
+    };
   }, [loadList, refreshSignal]);
 
   const openItemDetail = useCallback(async (id: string) => {
-    setLoadingDetail(true);
+    detailAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    detailAbortRef.current = ctrl;
     setChapterIdx(0);
-    setTocPage(0);
     setTocGroupCollapsed({});
+    const cached = detailCacheRef.current.get(id);
+    if (cached) {
+      setSelectedItem(cached);
+      setLoadingDetail(false);
+    } else {
+      setLoadingDetail(true);
+    }
     try {
-      const full = await api.getShareItem(id);
+      const full = await api.getShareItem(id, ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      detailCacheRef.current.set(id, full);
       setSelectedItem(full);
     } catch (e: any) {
-      dialog.toast(e?.message || '无法加载共享内容详情', 'error');
+      if (isAbortError(e) || ctrl.signal.aborted) return;
+      if (!cached) {
+        dialog.toast(e?.message || '无法加载共享内容详情', 'error');
+      }
     } finally {
-      setLoadingDetail(false);
+      if (!ctrl.signal.aborted) {
+        setLoadingDetail(false);
+      }
     }
   }, []);
 
@@ -1298,23 +1335,14 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
                         }
                         tocGroups[gi].items.push({ idx, ch });
                       });
-                      const smart = buildSmartGroupedPages(
-                        tocGroups,
-                        (groupName) => !!groupName && !!tocGroupCollapsed[groupName],
-                        tocPageCapacity,
-                        tocPage,
-                      );
-                      const totalTocPages = smart.totalPages;
-                      const safeTocPage = smart.page;
-                      const pageSlices = smart.slices;
                       return (
                         <>
-                          <aside className="share-book-toc" ref={tocBodyRef}>
+                          <aside className="share-book-toc">
                             <div className="share-toc-title">目录 ({allChapters.length})</div>
                             <div className="share-toc-list">
-                              {pageSlices.map((slice, grpIdx) => {
-                                if (!slice.name) {
-                                  return slice.items.map(({ idx, ch }) => (
+                              {tocGroups.map((grp, grpIdx) => {
+                                if (!grp.name) {
+                                  return grp.items.map(({ idx, ch }) => (
                                     <button
                                       key={`${idx}_${ch.title}`}
                                       className={`share-toc-item ${idx === chapterIdx ? 'active' : ''}`}
@@ -1325,25 +1353,25 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
                                     </button>
                                   ));
                                 }
+                                const isCollapsed = !!tocGroupCollapsed[grp.name];
                                 return (
-                                  <div key={`${slice.name}_${safeTocPage}_${grpIdx}`} className="share-toc-group">
+                                  <div key={`${grp.name}_${grpIdx}`} className="share-toc-group">
                                     <button
                                       type="button"
                                       className="share-toc-group-head"
                                       onClick={() => {
                                         setTocGroupCollapsed((prev) => ({
                                           ...prev,
-                                          [slice.name]: !prev[slice.name],
+                                          [grp.name]: !prev[grp.name],
                                         }));
                                       }}
                                     >
                                       <span>
-                                        {slice.collapsed ? '▸' : '▾'} {slice.name}
-                                        {slice.continued ? '（续）' : ''}
+                                        {isCollapsed ? '▸' : '▾'} {grp.name}
                                       </span>
-                                      <span className="share-toc-num">{slice.totalCount}</span>
+                                      <span className="share-toc-num">{grp.items.length}</span>
                                     </button>
-                                    {!slice.collapsed && slice.items.map(({ idx, ch }) => (
+                                    {!isCollapsed && grp.items.map(({ idx, ch }) => (
                                       <button
                                         key={`${idx}_${ch.title}`}
                                         className={`share-toc-item ${idx === chapterIdx ? 'active' : ''}`}
@@ -1357,29 +1385,6 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
                                 );
                               })}
                             </div>
-                            {totalTocPages > 1 && (
-                              <div className="book-page-bar" style={{ padding: '6px 0 0', background: 'transparent', marginTop: 6 }}>
-                                <span>{safeTocPage + 1}/{totalTocPages}</span>
-                                <div className="kb-page-nav">
-                                  <button
-                                    type="button"
-                                    className="kb-page-btn"
-                                    disabled={safeTocPage <= 0}
-                                    onClick={() => setTocPage((p) => Math.max(0, p - 1))}
-                                  >
-                                    <ChevronLeft size={12} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="kb-page-btn"
-                                    disabled={safeTocPage >= totalTocPages - 1}
-                                    onClick={() => setTocPage((p) => Math.min(totalTocPages - 1, p + 1))}
-                                  >
-                                    <ChevronRight size={12} />
-                                  </button>
-                                </div>
-                              </div>
-                            )}
                           </aside>
                           <div className="share-book-chapter-select-mobile">
                             <select
@@ -1506,7 +1511,7 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
           onClose={() => setPublishOpen(false)}
           onPublished={() => {
             setMineOnly(true);
-            void loadList();
+            void loadList(true);
           }}
         />
       )}

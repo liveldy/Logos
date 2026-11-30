@@ -381,7 +381,7 @@ export interface ToolMeta {
   schema?: Record<string, any>;
 }
 
-export type ToolWorkbenchTab = 'doc_convert' | 'web_download' | 'meta_search' | 'diagram_render' | 'quiz' | 'custom' | 'history';
+export type ToolWorkbenchTab = 'doc_convert' | 'meta_search' | 'diagram_render' | 'quiz' | 'custom' | 'history';
 
 export interface DiagramEditTarget {
   engine?: string;

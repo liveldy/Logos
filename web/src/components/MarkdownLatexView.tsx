@@ -684,7 +684,7 @@ class MarkdownErrorBoundary extends React.Component<{ raw: string; children: Rea
   }
 }
 
-export const MarkdownLatexView: React.FC<Props> = ({
+export const MarkdownLatexView: React.FC<Props> = React.memo(({
   content,
   theme = 'dark',
   isStreaming = false,
@@ -716,4 +716,4 @@ export const MarkdownLatexView: React.FC<Props> = ({
       </div>
     </MarkdownErrorBoundary>
   );
-};
+});

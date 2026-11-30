@@ -5,7 +5,6 @@ import {
   Camera,
   ChevronDown,
   ClipboardCheck,
-  CloudDownload,
   ClipboardPaste,
   Code2,
   Download,
@@ -27,7 +26,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { api, handlePDFExportDelivery, resolveArtifactUrl } from '../api';
+import { api, handlePDFExportDelivery, isAbortError } from '../api';
 import { Book, DiagramReplaceSource, DocSummary, Document, ToolExecutionRecord, ToolJob, ToolMeta, ToolResult, ToolWorkbenchTab } from '../types';
 import { MarkdownLatexView, renderDiagramToSVGString } from './MarkdownLatexView';
 import { QuizSourceMeta, QuizWorkbenchPanel } from './QuizWorkbenchPanel';
@@ -649,17 +648,10 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   // 4. Quiz state
   const [quizImportMd, setQuizImportMd] = useState<string | undefined>(undefined);
 
-  // 1b. Web Download Tool
-  const [dlUrl, setDlUrl] = useState('');
-  const [dlFilename, setDlFilename] = useState('');
-  const [dlBusy, setDlBusy] = useState(false);
-  const [dlErr, setDlErr] = useState('');
-  const [dlRes, setDlRes] = useState<ToolResult | null>(null);
-  const [dlProgress, setDlProgress] = useState<{ progress?: number; stage?: string; processed?: number; total?: number } | null>(null);
-  const dlProgressIdRef = useRef<string>('');
-
   // 5. Unified History
   const [history, setHistory] = useState<ToolExecutionRecord[]>([]);
+  const historyAbortRef = useRef<AbortController | null>(null);
+  const prevOwnerRef = useRef<string>(ownerKey);
 
   // 6. Custom Holos-Managed Tools
   const customTools = toolsMeta.filter(
@@ -680,24 +672,6 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   }, [customTools, selectedCustomToolId]);
 
   useEffect(() => {
-    const handler = (ev: Event) => {
-      const detail = (ev as CustomEvent).detail;
-      if (!detail || detail.type !== 'tool_progress') return;
-      const d = detail.data || {};
-      if (dlProgressIdRef.current && d.progress_id === dlProgressIdRef.current) {
-        setDlProgress({
-          progress: typeof d.progress === 'number' ? d.progress : undefined,
-          stage: d.stage,
-          processed: typeof d.processed === 'number' ? d.processed : undefined,
-          total: typeof d.total === 'number' ? d.total : undefined,
-        });
-      }
-    };
-    window.addEventListener('logos-sse-event', handler);
-    return () => window.removeEventListener('logos-sse-event', handler);
-  }, []);
-
-  useEffect(() => {
     if (!prefillTool) return;
     const { toolId, input, output } = prefillTool;
     if (toolId === 'doc_convert') {
@@ -713,11 +687,6 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
         if (input.file_path) setConvFile({ filename: input.file_path.split(/[\\/]/).pop() || 'file', file_path: input.file_path });
       }
       if (output) setConvRes(output);
-    } else if (toolId === 'web_download') {
-      onTabChange('web_download');
-      if (input.url) setDlUrl(String(input.url));
-      if (input.filename) setDlFilename(String(input.filename));
-      if (output) setDlRes(output);
     } else if (toolId === 'meta_search') {
       onTabChange('meta_search');
       if (input.query) setSearchQ(input.query);
@@ -772,19 +741,30 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   }, [prefillTool]);
 
   const loadHistory = async () => {
+    historyAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    historyAbortRef.current = ctrl;
     try {
-      const list = await api.toolHistory();
-      setHistory(list);
-    } catch {
-      // ignore
+      const list = await api.toolHistory(ctrl.signal);
+      if (!ctrl.signal.aborted) {
+        setHistory(list);
+      }
+    } catch (e) {
+      if (isAbortError(e)) return;
     }
   };
 
   useEffect(() => {
-    setHistory([]);
+    if (prevOwnerRef.current !== ownerKey) {
+      prevOwnerRef.current = ownerKey;
+      setHistory([]);
+    }
     if (activeTab === 'history') {
       void loadHistory();
     }
+    return () => {
+      historyAbortRef.current?.abort();
+    };
   }, [activeTab, ownerKey]);
 
   const convertUploadedImageToDiagram = async (uploaded: { filename: string; file_path: string }, previewUrl?: string) => {
@@ -1186,43 +1166,6 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     }
   };
 
-  const formatDlBytes = (n?: number) => {
-    if (!n || n <= 0) return '0 B';
-    if (n < 1024) return `${n} B`;
-    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-    return `${(n / (1024 * 1024)).toFixed(2)} MB`;
-  };
-
-  const runWebDownload = async () => {
-    const u = dlUrl.trim();
-    if (!u) {
-      setDlErr('请输入要下载的 HTTP/HTTPS 链接');
-      return;
-    }
-    const pid = `dl_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    dlProgressIdRef.current = pid;
-    setDlBusy(true);
-    setDlErr('');
-    setDlRes(null);
-    setDlProgress({ progress: 0, stage: '正在建立连接...' });
-    try {
-      const res = await api.executeTool('web_download', {
-        url: u,
-        ...(dlFilename.trim() ? { filename: dlFilename.trim() } : {}),
-        _progress_id: pid,
-      });
-      setDlRes(res);
-      if (!res.ok) {
-        setDlErr(res.summary || '下载失败');
-      }
-    } catch (e: any) {
-      setDlErr(e?.message || '联网下载失败');
-    } finally {
-      setDlBusy(false);
-      dlProgressIdRef.current = '';
-    }
-  };
-
   return (
     <div className="tool-workbench">
       <div className="tool-tabs">
@@ -1231,12 +1174,6 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           onClick={() => onTabChange('doc_convert')}
         >
           <FileText size={14} /> 文档转换器
-        </button>
-        <button
-          className={`btn btn-sm ${activeTab === 'web_download' ? 'btn-primary' : ''}`}
-          onClick={() => onTabChange('web_download')}
-        >
-          <CloudDownload size={14} /> 联网下载
         </button>
         <button
           className={`btn btn-sm ${activeTab === 'meta_search' ? 'btn-primary' : ''}`}
@@ -2017,159 +1954,39 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                       <strong>{h.tool_id}</strong>
                       <span style={{ fontSize: 12, color: 'var(--text-faint)' }}>{h.duration_ms}ms</span>
                     </div>
-                    <button
-                      className="btn btn-sm"
-                      onClick={() => {
-                        if (h.tool_id === 'doc_convert') onTabChange('doc_convert');
-                        if (h.tool_id === 'web_download') {
-                          setDlUrl(h.input?.url || '');
-                          setDlFilename(h.input?.filename || '');
-                          setDlRes(h.output);
-                          onTabChange('web_download');
-                        }
-                        if (h.tool_id === 'meta_search') {
-                          setSearchQ(h.input?.query || '');
-                          setSearchRes(h.output);
-                          onTabChange('meta_search');
-                        }
-                        if (h.tool_id === 'diagram_render' || h.tool_id === 'image_to_diagram') {
-                          setDiagEngine(h.output?.data?.engine || h.input?.engine || 'sfg');
-                          setDiagCode(h.output?.data?.code || h.input?.code || '');
-                          if (h.tool_id === 'image_to_diagram') {
-                            setDiagMode('from_image');
+                    {h.tool_id !== 'web_download' && (
+                      <button
+                        className="btn btn-sm"
+                        onClick={() => {
+                          if (h.tool_id === 'doc_convert') onTabChange('doc_convert');
+                          if (h.tool_id === 'meta_search') {
+                            setSearchQ(h.input?.query || '');
+                            setSearchRes(h.output);
+                            onTabChange('meta_search');
                           }
-                          onTabChange('diagram_render');
-                        }
-                        if (h.tool_id === 'quiz_engine') {
-                          setQuizImportMd(h.input?.markdown_content || '');
-                          onTabChange('quiz');
-                        }
-                      }}
-                    >
-                      在工具台打开
-                    </button>
+                          if (h.tool_id === 'diagram_render' || h.tool_id === 'image_to_diagram') {
+                            setDiagEngine(h.output?.data?.engine || h.input?.engine || 'sfg');
+                            setDiagCode(h.output?.data?.code || h.input?.code || '');
+                            if (h.tool_id === 'image_to_diagram') {
+                              setDiagMode('from_image');
+                            }
+                            onTabChange('diagram_render');
+                          }
+                          if (h.tool_id === 'quiz_engine') {
+                            setQuizImportMd(h.input?.markdown_content || '');
+                            onTabChange('quiz');
+                          }
+                        }}
+                      >
+                        在工具台打开
+                      </button>
+                    )}
                   </div>
                   <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 6 }}>
                     {h.output?.summary || h.status}
                   </div>
                 </div>
               ))
-            )}
-          </div>
-        )}
-
-        {activeTab === 'web_download' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="msg-bubble" style={{ alignSelf: 'stretch' }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 600 }}>联网文件下载（持久化保存在云端工作区）</div>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5 }}>
-                  <span style={{ color: 'var(--text-muted)' }}>目标链接（HTTP/HTTPS）</span>
-                  <input
-                    type="url"
-                    value={dlUrl}
-                    onChange={(e) => setDlUrl(e.target.value)}
-                    placeholder="https://example.com/document.pdf"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !dlBusy) void runWebDownload();
-                    }}
-                  />
-                </label>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-                  <label style={{ flex: 1, minWidth: 180, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5 }}>
-                    <span style={{ color: 'var(--text-muted)' }}>保存文件名（可选）</span>
-                    <input
-                      type="text"
-                      value={dlFilename}
-                      onChange={(e) => setDlFilename(e.target.value)}
-                      placeholder="留空则从响应头或链接自动识别"
-                    />
-                  </label>
-                  <button className="btn btn-primary" disabled={dlBusy} onClick={runWebDownload}>
-                    <CloudDownload size={14} /> {dlBusy ? '下载中...' : '开始下载'}
-                  </button>
-                </div>
-
-                {dlBusy && dlProgress && (
-                  <div className="tool-progress-block">
-                    <div className="tool-progress-meta">
-                      <span>
-                        {(dlProgress.stage || '下载中...')}
-                        {dlProgress.processed ? ` (${formatDlBytes(dlProgress.processed)}${dlProgress.total ? ` / ${formatDlBytes(dlProgress.total)}` : ''})` : ''}
-                      </span>
-                      <span>{typeof dlProgress.progress === 'number' && dlProgress.progress >= 0 ? `${Math.round(dlProgress.progress)}%` : '进行中'}</span>
-                    </div>
-                    <div className="tool-progress-track">
-                      <div
-                        className={`tool-progress-fill${typeof dlProgress.progress !== 'number' || dlProgress.progress < 0 ? ' indeterminate' : ''}`}
-                        style={typeof dlProgress.progress === 'number' && dlProgress.progress >= 0 ? { width: `${Math.max(4, Math.min(100, dlProgress.progress))}%` } : undefined}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {dlErr && (
-                  <div style={{ color: 'var(--danger)', fontSize: 12.5 }}>{dlErr}</div>
-                )}
-              </div>
-            </div>
-
-            {dlRes && dlRes.ok && (
-              <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ fontSize: 13, fontWeight: 600 }}>{dlRes.summary}</div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted)', wordBreak: 'break-all' }}>
-                  工作区路径：<code>{dlRes.data?.file_path || ''}</code>
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  {dlRes.data?.download_url && (
-                    <a
-                      className="btn btn-sm"
-                      href={resolveArtifactUrl(dlRes.data.download_url)}
-                      target="_blank"
-                      rel="noreferrer"
-                      download={dlRes.data?.filename || undefined}
-                    >
-                      下载到本地
-                    </a>
-                  )}
-                  {dlRes.data?.file_path && (
-                    <button
-                      className="btn btn-sm btn-primary"
-                      onClick={() => {
-                        const fp = dlRes.data?.file_path;
-                        if (!fp) return;
-                        setConvDir('import');
-                        setConvFile({
-                          filename: dlRes.data?.filename || 'downloaded',
-                          file_path: fp,
-                        });
-                        onTabChange('doc_convert');
-                      }}
-                    >
-                      在文档转换器打开
-                    </button>
-                  )}
-                  {dlRes.data?.file_path && (
-                    <button
-                      className="btn btn-sm"
-                      onClick={() => {
-                        const fp = dlRes.data?.file_path;
-                        if (!fp) return;
-                        onSendToAssistant(
-                          `我已下载文件 ${dlRes.data?.filename || ''}（工作区路径：${fp}），请帮我分析或转换其中的内容。`,
-                        );
-                      }}
-                    >
-                      让助手处理
-                    </button>
-                  )}
-                </div>
-                {dlRes.data?.text_preview && (
-                  <pre style={{ margin: 0, maxHeight: 240, overflow: 'auto', fontSize: 12, background: 'var(--bg-elevated)', padding: 10, borderRadius: 6 }}>
-                    {dlRes.data.text_preview}
-                  </pre>
-                )}
-              </div>
             )}
           </div>
         )}

@@ -185,7 +185,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.3.6"
+const CurrentAppVersion = "1.3.7"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -1086,7 +1086,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 对话文件全生命周期持久化：会话中上传的原始文件、转换提取的中间图表与输出的 Markdown 文档全部跟随对话保留，支持跨多轮追问（含虚拟路径自动解析），仅在删除对话或个人存储空间清理时回收\n2. 知识库目录与书籍章节升级为一页无限滚动，取消固定分页栏，长目录浏览更连贯\n3. Logos 助手新增「联网文件下载」工具（web_download），支持进度实时推流，且转换、下载等工具调用卡片在对话中实时展示百分比、阶段与产物下载链接\n4. 新增 Holos 工具链管理回调：管理员可在 Holos 控制台统一查看、编辑内置工具参数/描述/超时、停用/启用或增删 HTTP/CLI 扩展工具并实时同步生效",
+		"changelog":           "1. 统一知识库书籍与分组右键菜单样式：修复图标与文字左右分离对齐问题，与文档区右键菜单保持一致左对齐\n2. 联网下载工具调整为 Logos 助手专属工具，移除工作台多余用户界面\n3. 全面优化界面切换与弱网响应：三大主工作区采用保活懒加载切换、请求超时与中断控制、文档与共享区内存缓存及防抖，消除切换卡顿\n4. 移除共享区书籍目录固定分页，改为单一连续滚动目录视图",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",

@@ -157,6 +157,8 @@ export const ChatAssistantPane: React.FC<Props> = ({
     return () => window.removeEventListener('logos-sse-event', onSSE);
   }, []);
 
+  const messagesCacheRef = useRef<Map<string, ChatMessage[]>>(new Map());
+
   useEffect(() => {
     let cancelled = false;
     runEpochRef.current += 1;
@@ -171,6 +173,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
     setActiveSession(null);
     activeSessionRef.current = null;
     setMessages([]);
+    messagesCacheRef.current.clear();
     setAttachmentsBySess({});
     setRenaming(false);
     (async () => {
@@ -186,6 +189,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
             api.getActiveChatRun(list[0].id).catch(() => null),
           ]);
           if (cancelled) return;
+          messagesCacheRef.current.set(list[0].id, msgs);
           setMessages(msgs);
           if (activeRun && activeRun.status === 'running') {
             void executeCloudRunStream({ mode: 'attach', session: list[0], resumeRun: activeRun });
@@ -199,6 +203,13 @@ export const ChatAssistantPane: React.FC<Props> = ({
       cancelled = true;
     };
   }, [ownerKey]);
+
+  useEffect(() => {
+    const sid = activeSessionRef.current?.id;
+    if (sid && messages.length > 0) {
+      messagesCacheRef.current.set(sid, messages);
+    }
+  }, [messages]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -224,18 +235,23 @@ export const ChatAssistantPane: React.FC<Props> = ({
 
     setActiveSession(s);
     activeSessionRef.current = s;
+    const cachedMsgs = messagesCacheRef.current.get(s.id);
+    if (cachedMsgs) {
+      setMessages(cachedMsgs);
+    }
     try {
       const [msgs, activeRun] = await Promise.all([
         api.getMessages(s.id),
         api.getActiveChatRun(s.id).catch(() => null),
       ]);
       if (unmountedRef.current || myEpoch !== runEpochRef.current) return;
+      messagesCacheRef.current.set(s.id, msgs);
       setMessages(msgs);
       if (activeRun && activeRun.status === 'running') {
         void executeCloudRunStream({ mode: 'attach', session: s, resumeRun: activeRun });
       }
     } catch {
-      if (!unmountedRef.current && myEpoch === runEpochRef.current) {
+      if (!cachedMsgs && !unmountedRef.current && myEpoch === runEpochRef.current) {
         setMessages([]);
       }
     }
@@ -283,6 +299,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
     const deletedId = activeSession.id;
     try {
       await api.deleteSession(deletedId);
+      messagesCacheRef.current.delete(deletedId);
       setAttachmentsBySess((prev) => {
         const next = { ...prev };
         delete next[deletedId];
@@ -726,7 +743,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
     }
     const prop = tc.extra?.proposal as Proposal | undefined;
     const matchedProp = prop ? proposals.find((p) => p.id === prop.id) || prop : undefined;
-    const isSharedTool = ['doc_convert', 'web_download', 'meta_search', 'diagram_render', 'quiz_engine', 'control_diagram_transform', 'image_to_diagram'].includes(tc.name);
+    const isSharedTool = ['doc_convert', 'meta_search', 'diagram_render', 'quiz_engine', 'control_diagram_transform', 'image_to_diagram'].includes(tc.name);
     const isRunning = isLive && !tc.error && !tc.result;
     const hasPct = typeof tc.progress === 'number' && tc.progress >= 0;
     const clampedPct = hasPct ? Math.max(0, Math.min(100, Math.round(tc.progress!))) : null;

@@ -71,6 +71,7 @@ const STORAGE_TOKEN_KEY = 'logos_cloud_token';
 const STORAGE_USER_LLM_KEY = 'logos_user_llm_cfg';
 const STORAGE_CLIENT_ID_KEY = 'logos_client_id_v1';
 const CACHE_DOCS_KEY = 'logos_offline_docs_v1';
+const CACHE_BOOKS_KEY = 'logos_offline_books_v1';
 
 let activeAccountId = '';
 
@@ -83,7 +84,7 @@ export function getActiveAccountId(): string {
 }
 
 export const UNIFIED_SERVER_URL = 'https://logos.lmliheng.work';
-export const CLIENT_APP_VERSION = '1.3.6';
+export const CLIENT_APP_VERSION = '1.3.7';
 export const MAX_SHARE_BYTES = 32 * 1024 * 1024;
 
 export function resolvePublicShareUrl(shareId: string): string {
@@ -346,7 +347,15 @@ export function resolveArtifactUrl(relOrAbs: string, base = getDefaultServerUrl(
   return base.replace(/\/+$/, '') + (relOrAbs.startsWith('/') ? '' : '/') + relOrAbs;
 }
 
-async function reqWithBase<T>(base: string, path: string, init?: RequestInit): Promise<T> {
+export function isAbortError(err: unknown): boolean {
+  return !!err && typeof err === 'object' && 'name' in err && (err as { name?: string }).name === 'AbortError';
+}
+
+async function reqWithBase<T>(
+  base: string,
+  path: string,
+  init?: RequestInit & { timeoutMs?: number },
+): Promise<T> {
   const tok = getAuthToken();
   const headers: Record<string, string> = {
     ...(init?.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
@@ -356,18 +365,43 @@ async function reqWithBase<T>(base: string, path: string, init?: RequestInit): P
   if (tok && !headers['Authorization']) {
     headers['Authorization'] = `Bearer ${tok}`;
   }
-  const res = await fetch(`${base.replace(/\/+$/, '')}${path}`, {
-    ...init,
-    headers,
-  });
-  const data = await res.json();
-  if (!res.ok || data.ok === false) {
-    throw new Error(data.error || `HTTP ${res.status}`);
+  const { timeoutMs = 15000, signal: callerSignal, ...fetchInit } = init || {};
+  const ctrl = timeoutMs > 0 ? new AbortController() : null;
+  let timer: number | undefined;
+  let onCallerAbort: (() => void) | undefined;
+
+  let effectiveSignal: AbortSignal | undefined = callerSignal || undefined;
+  if (ctrl) {
+    if (callerSignal) {
+      if (callerSignal.aborted) {
+        ctrl.abort(callerSignal.reason);
+      } else {
+        onCallerAbort = () => ctrl.abort(callerSignal.reason);
+        callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+      }
+    }
+    timer = window.setTimeout(() => ctrl.abort(new DOMException('请求超时，请检查网络连接', 'TimeoutError')), timeoutMs);
+    effectiveSignal = ctrl.signal;
   }
-  return data as T;
+
+  try {
+    const res = await fetch(`${base.replace(/\/+$/, '')}${path}`, {
+      ...fetchInit,
+      signal: effectiveSignal,
+      headers,
+    });
+    const data = await res.json();
+    if (!res.ok || data.ok === false) {
+      throw new Error(data.error || `HTTP ${res.status}`);
+    }
+    return data as T;
+  } finally {
+    if (timer !== undefined) window.clearTimeout(timer);
+    if (callerSignal && onCallerAbort) callerSignal.removeEventListener('abort', onCallerAbort);
+  }
 }
 
-function req<T>(path: string, init?: RequestInit): Promise<T> {
+function req<T>(path: string, init?: RequestInit & { timeoutMs?: number }): Promise<T> {
   return reqWithBase<T>(getDefaultServerUrl(), path, init);
 }
 
@@ -608,9 +642,21 @@ export const api = {
   },
 
   // Cloud Books & Docs (per-user Holos quota remote vault)
-  async listCloudBooks(): Promise<Book[]> {
-    const res = await req<{ books: Book[] }>('/api/kb/books');
-    return res.books.map((b) => ({ ...b, storage: 'cloud' as const }));
+  async listCloudBooks(signal?: AbortSignal): Promise<Book[]> {
+    const cacheKey = `${CACHE_BOOKS_KEY}_cloud_${activeAccountId || 'anon'}`;
+    try {
+      const res = await req<{ books: Book[] }>('/api/kb/books', { signal });
+      if (activeAccountId) localStorage.setItem(cacheKey, JSON.stringify(res.books));
+      return res.books.map((b) => ({ ...b, storage: 'cloud' as const }));
+    } catch (e) {
+      if (!isAbortError(e) && activeAccountId) {
+        const cached = localStorage.getItem(cacheKey);
+        if (cached) {
+          return (JSON.parse(cached) as Book[]).map((b) => ({ ...b, storage: 'cloud' as const }));
+        }
+      }
+      throw e;
+    }
   },
   async createCloudBook(payload: { title: string; author?: string; cover?: string; description?: string; tags?: string[] }): Promise<Book> {
     const res = await req<{ book: Book }>('/api/kb/books', { method: 'POST', body: JSON.stringify(payload) });
@@ -635,23 +681,25 @@ export const api = {
       body: JSON.stringify({ old_group: oldGroup, new_group: newGroup }),
     });
   },
-  async listCloudDocs(q = ''): Promise<DocSummary[]> {
+  async listCloudDocs(q = '', signal?: AbortSignal): Promise<DocSummary[]> {
     const cacheKey = `${CACHE_DOCS_KEY}_cloud_${activeAccountId || 'anon'}`;
     try {
       const qs = q ? `?q=${encodeURIComponent(q)}` : '';
-      const res = await req<{ docs: DocSummary[] }>(`/api/kb/docs${qs}`);
+      const res = await req<{ docs: DocSummary[] }>(`/api/kb/docs${qs}`, { signal });
       if (!q && activeAccountId) localStorage.setItem(cacheKey, JSON.stringify(res.docs));
       return res.docs.map((d) => ({ ...d, storage: 'cloud' as const }));
     } catch (e) {
-      if (!q && activeAccountId) {
+      if (!isAbortError(e) && !q && activeAccountId) {
         const cached = localStorage.getItem(cacheKey);
-        if (cached) return JSON.parse(cached);
+        if (cached) {
+          return (JSON.parse(cached) as DocSummary[]).map((d) => ({ ...d, storage: 'cloud' as const }));
+        }
       }
       throw e;
     }
   },
-  async getCloudDoc(id: string): Promise<Document> {
-    const res = await req<{ doc: Document }>(`/api/kb/docs/${encodeURIComponent(id)}`);
+  async getCloudDoc(id: string, signal?: AbortSignal): Promise<Document> {
+    const res = await req<{ doc: Document }>(`/api/kb/docs/${encodeURIComponent(id)}`, { signal });
     return { ...res.doc, storage: 'cloud' };
   },
   async createCloudDoc(payload: { book_id?: string; group_name?: string; path: string; title?: string; content: string; tags?: string[] }): Promise<Document> {
@@ -671,7 +719,7 @@ export const api = {
   },
 
   async exportPDF(payload: { doc_id?: string; title?: string; author?: string; markdown?: string }): Promise<{ pdf_url: string; pdf_path?: string; filename: string }> {
-    return req('/api/export/pdf', { method: 'POST', body: JSON.stringify(payload) });
+    return req('/api/export/pdf', { method: 'POST', timeoutMs: 0, body: JSON.stringify(payload) });
   },
   async exportBookPDF(payload: {
     book_id?: string;
@@ -681,16 +729,16 @@ export const api = {
     description?: string;
     docs?: { title: string; group_name?: string; markdown: string }[];
   }): Promise<{ pdf_url: string; pdf_path?: string; filename: string }> {
-    return req('/api/export/book-pdf', { method: 'POST', body: JSON.stringify(payload) });
+    return req('/api/export/book-pdf', { method: 'POST', timeoutMs: 0, body: JSON.stringify(payload) });
   },
 
   // Proposals
-  async listProposals(status = 'all'): Promise<Proposal[]> {
-    const res = await req<{ proposals: Proposal[] }>(`/api/proposals?status=${encodeURIComponent(status)}`);
+  async listProposals(status = 'all', signal?: AbortSignal): Promise<Proposal[]> {
+    const res = await req<{ proposals: Proposal[] }>(`/api/proposals?status=${encodeURIComponent(status)}`, { signal });
     return res.proposals;
   },
   async approveProposal(id: string, content?: string, note = ''): Promise<{ proposal: Proposal; doc?: Document }> {
-    return req(`/api/proposals/${encodeURIComponent(id)}/approve`, { method: 'POST', body: JSON.stringify({ content, note }) });
+    return req(`/api/proposals/${encodeURIComponent(id)}/approve`, { method: 'POST', timeoutMs: 0, body: JSON.stringify({ content, note }) });
   },
   async rejectProposal(id: string, note = ''): Promise<Proposal> {
     const res = await req<{ proposal: Proposal }>(`/api/proposals/${encodeURIComponent(id)}/reject`, { method: 'POST', body: JSON.stringify({ note }) });
@@ -709,13 +757,14 @@ export const api = {
     const bodyParams = needsLLM && hasCustomLLM && !params.llm ? { ...params, llm: userLLM } : params;
     const res = await req<{ result: ToolResult }>(`/api/tools/${encodeURIComponent(toolId)}/execute`, {
       method: 'POST',
+      timeoutMs: 0,
       headers: { 'X-Caller': caller },
       body: JSON.stringify(bodyParams),
     });
     return res.result;
   },
-  async toolHistory(): Promise<ToolExecutionRecord[]> {
-    const res = await req<{ history: ToolExecutionRecord[] }>('/api/tools/history');
+  async toolHistory(signal?: AbortSignal): Promise<ToolExecutionRecord[]> {
+    const res = await req<{ history: ToolExecutionRecord[] }>('/api/tools/history', { signal });
     return res.history;
   },
   async uploadFile(
@@ -880,7 +929,7 @@ export const api = {
     mine?: boolean;
     status?: string;
     limit?: number;
-  }): Promise<{ items: ShareItem[]; max_share_bytes: number }> {
+  }, signal?: AbortSignal): Promise<{ items: ShareItem[]; max_share_bytes: number }> {
     const sp = new URLSearchParams();
     if (params?.kind && params.kind !== 'all') sp.set('kind', params.kind);
     if (params?.q) sp.set('q', params.q);
@@ -888,11 +937,11 @@ export const api = {
     if (params?.status) sp.set('status', params.status);
     if (params?.limit) sp.set('limit', String(params.limit));
     const qs = sp.toString();
-    return req<{ items: ShareItem[]; max_share_bytes: number }>(`/api/share/items${qs ? `?${qs}` : ''}`);
+    return req<{ items: ShareItem[]; max_share_bytes: number }>(`/api/share/items${qs ? `?${qs}` : ''}`, { signal });
   },
 
-  async getShareItem(id: string): Promise<ShareItem> {
-    const res = await req<{ item: ShareItem }>(`/api/share/items/${encodeURIComponent(id)}`);
+  async getShareItem(id: string, signal?: AbortSignal): Promise<ShareItem> {
+    const res = await req<{ item: ShareItem }>(`/api/share/items/${encodeURIComponent(id)}`, { signal });
     return res.item;
   },
 
