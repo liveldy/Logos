@@ -83,7 +83,7 @@ export function getActiveAccountId(): string {
 }
 
 export const UNIFIED_SERVER_URL = 'https://logos.lmliheng.work';
-export const CLIENT_APP_VERSION = '1.3.5';
+export const CLIENT_APP_VERSION = '1.3.6';
 export const MAX_SHARE_BYTES = 32 * 1024 * 1024;
 
 export function resolvePublicShareUrl(shareId: string): string {
@@ -698,6 +698,10 @@ export const api = {
   },
 
   // Unified Tools
+  async listTools(): Promise<{ id: string; name: string; zh_name: string; description: string; category: string; kind?: string; enabled?: boolean; schema?: Record<string, any> }[]> {
+    const res = await req<{ tools: any[] }>('/api/tools');
+    return res.tools || [];
+  },
   async executeTool(toolId: string, params: Record<string, any>, caller: 'user' | 'assistant' = 'user'): Promise<ToolResult> {
     const userLLM = getSavedUserLLM();
     const needsLLM = toolId === 'quiz_engine' || toolId === 'image_to_diagram' || (toolId === 'diagram_render' && (params.mode === 'from_image' || params.file_path || params.image_path));

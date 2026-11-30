@@ -185,7 +185,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.3.5"
+const CurrentAppVersion = "1.3.6"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -245,7 +245,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/proposals/{id}/reject", s.handleRejectProposal)
 
 	// Unified Shared Dual-Mode Tools + Upload + Background Conversion Jobs
-	mux.HandleFunc("GET /api/tools", s.handleToolsList)
+	mux.HandleFunc("GET /api/tools", s.handleManagedToolsList)
 	mux.HandleFunc("GET /api/tools/history", s.handleToolsHistory)
 	mux.HandleFunc("POST /api/tools/{toolId}/execute", s.handleToolExecute)
 	mux.HandleFunc("POST /api/tools/doc_convert/jobs", s.handleStartConvertJob)
@@ -287,6 +287,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/holos/users/{id}/quota", s.handleHolosUpdateUserQuota)
 	mux.HandleFunc("GET /api/holos/logs", s.handleHolosListLogs)
 	mux.HandleFunc("GET /api/holos/logs/export", s.handleHolosExportLogs)
+	mux.HandleFunc("GET /api/holos/tools", s.handleHolosListTools)
+	mux.HandleFunc("POST /api/holos/tools", s.handleHolosCreateTool)
+	mux.HandleFunc("PUT /api/holos/tools/{id}", s.handleHolosUpdateTool)
+	mux.HandleFunc("DELETE /api/holos/tools/{id}", s.handleHolosDeleteTool)
 
 	// Artifacts (root local & multi-tenant cloud) + Downloads (installer / APK)
 	mux.HandleFunc("GET /artifacts/", s.handleArtifactFile)
@@ -1082,7 +1086,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 重制知识库与文档界面交互：移除默认颜色封面，将新建章节、新增分组、编辑书籍、排序、发布共享与导出 PDF 归入书籍右键菜单；书籍与共享区目录支持随分组展开/收起实时智能分页\n2. 统一 Markdown 文档命名体系：知识库显示名、文件系统文件名与文档内一级标题三者完全同步，精简顶部编辑栏并将书籍与分组切换移至工具栏中部\n3. 优化 Logos 助手：简化思考状态展示为「思考中 / 思考完成」，支持对话进行中即时切换写入权限并实时生效，支持将共享区书籍/文档/图像直接引用至助手联动处理\n4. 共享区书籍更新同样接入 Holos 审核流程，保障内容合规发布",
+		"changelog":           "1. 对话文件全生命周期持久化：会话中上传的原始文件、转换提取的中间图表与输出的 Markdown 文档全部跟随对话保留，支持跨多轮追问（含虚拟路径自动解析），仅在删除对话或个人存储空间清理时回收\n2. 知识库目录与书籍章节升级为一页无限滚动，取消固定分页栏，长目录浏览更连贯\n3. Logos 助手新增「联网文件下载」工具（web_download），支持进度实时推流，且转换、下载等工具调用卡片在对话中实时展示百分比、阶段与产物下载链接\n4. 新增 Holos 工具链管理回调：管理员可在 Holos 控制台统一查看、编辑内置工具参数/描述/超时、停用/启用或增删 HTTP/CLI 扩展工具并实时同步生效",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",
@@ -1778,7 +1782,28 @@ func (s *Server) handleToolExecute(w http.ResponseWriter, r *http.Request) {
 	execCtx := auth.WithResolvedLLM(r.Context(), effLLM)
 
 	runJSONWithKeepalive(w, r, func() (map[string]any, error) {
-		res, execErr := s.registry.Execute(execCtx, caller, "", toolID, json.RawMessage(raw))
+		var progMeta struct {
+			ProgressID string `json:"_progress_id"`
+		}
+		_ = json.Unmarshal(raw, &progMeta)
+		var res *tools.Result
+		var execErr error
+		if pid := strings.TrimSpace(progMeta.ProgressID); pid != "" {
+			res, execErr = s.registry.ExecuteWithProgress(execCtx, caller, "", toolID, json.RawMessage(raw), func(upd tools.ProgressUpdate) {
+				if s.bus != nil {
+					s.bus.Publish("tool_progress", map[string]any{
+						"progress_id": pid,
+						"tool_id":     toolID,
+						"progress":    upd.Percent,
+						"stage":       upd.Stage,
+						"processed":   upd.Processed,
+						"total":       upd.Total,
+					})
+				}
+			})
+		} else {
+			res, execErr = s.registry.Execute(execCtx, caller, "", toolID, json.RawMessage(raw))
+		}
 		if execErr != nil {
 			s.auditLog(r, audit.LevelError, "tools", wsUID, "tool_execute_error", fmt.Sprintf("工具 %s 执行失败", toolID), execErr.Error())
 			return map[string]any{"ok": false, "error": execErr.Error(), "result": res}, execErr
@@ -1789,6 +1814,13 @@ func (s *Server) handleToolExecute(w http.ResponseWriter, r *http.Request) {
 		}
 		s.auditLog(r, audit.LevelInfo, "tools", wsUID, "tool_execute", sum, fmt.Sprintf("caller=%s", caller))
 		return map[string]any{"ok": true, "result": res}, nil
+	})
+}
+
+func (s *Server) handleManagedToolsList(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":    true,
+		"tools": s.registry.ListEnabledMeta(),
 	})
 }
 

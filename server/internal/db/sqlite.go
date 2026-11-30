@@ -255,6 +255,23 @@ func migrate(db *sql.DB) error {
 			updated_at DATETIME NOT NULL,
 			finished_at TEXT NOT NULL DEFAULT ''
 		);`,
+		`CREATE TABLE IF NOT EXISTS managed_tools (
+			id TEXT PRIMARY KEY,
+			kind TEXT NOT NULL DEFAULT 'http',
+			name TEXT NOT NULL DEFAULT '',
+			zh_name TEXT NOT NULL DEFAULT '',
+			category TEXT NOT NULL DEFAULT 'custom',
+			description TEXT NOT NULL DEFAULT '',
+			parameters_schema_json TEXT NOT NULL DEFAULT '{"type":"object","properties":{}}',
+			config_json TEXT NOT NULL DEFAULT '{}',
+			enabled INTEGER NOT NULL DEFAULT 1,
+			max_concurrency INTEGER NOT NULL DEFAULT 8,
+			timeout_sec INTEGER NOT NULL DEFAULT 60,
+			is_builtin INTEGER NOT NULL DEFAULT 0,
+			updated_by TEXT NOT NULL DEFAULT '',
+			updated_at DATETIME NOT NULL,
+			created_at DATETIME NOT NULL
+		);`,
 		`CREATE INDEX IF NOT EXISTS idx_versions_doc ON document_versions(doc_id, created_at DESC);`,
 		`CREATE INDEX IF NOT EXISTS idx_messages_session ON chat_messages(session_id, created_at ASC);`,
 		`CREATE INDEX IF NOT EXISTS idx_proposals_status ON kb_proposals(status, created_at DESC);`,
@@ -301,9 +318,12 @@ func migrate(db *sql.DB) error {
 		`ALTER TABLE users ADD COLUMN holos_access_token TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE users ADD COLUMN holos_refresh_token TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE users ADD COLUMN holos_expires_at TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE session_attachments ADD COLUMN file_kind TEXT NOT NULL DEFAULT 'upload'`,
+		`ALTER TABLE session_attachments ADD COLUMN download_url TEXT NOT NULL DEFAULT ''`,
 	} {
 		_, _ = db.Exec(alt)
 	}
+	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_session_att_owner_file ON session_attachments(owner_id, file_path)`)
 	_, _ = db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_holos_sub ON users(holos_sub) WHERE holos_sub <> ''`)
 	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_books_owner ON books(owner_id, updated_at DESC)`)
 	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_docs_owner ON documents(owner_id, updated_at DESC)`)

@@ -96,11 +96,15 @@ func main() {
 	pdfExporter := tools.NewPDFExporter(cfg, diagTool, pyWorker)
 	docConvTool := tools.NewDocConverterTool(cfg, pyWorker, pdfExporter, diagTool)
 	reg.Register(docConvTool, snap.MaxConcurrentOCR)
+	reg.Register(tools.NewWebDownloadTool(cfg, authSvc.CheckQuota), snap.MaxConcurrentSearch)
 	reg.Register(tools.NewMetaSearchTool(cfg), snap.MaxConcurrentSearch)
 	reg.Register(diagTool, snap.MaxConcurrentOCR)
 	reg.Register(imgDiagTool, snap.MaxConcurrentOCR)
 	reg.Register(tools.NewControlTransformTool(cfg), snap.MaxConcurrentAI)
 	reg.Register(tools.NewQuizTool(cfg), snap.MaxConcurrentAI)
+	if err := reg.InitManagedTools(); err != nil {
+		log.Printf("[warn] init managed tools failed: %v", err)
+	}
 
 	auditLogger := audit.NewLogger(store)
 	convJobs := tools.NewConvertJobManager(store, reg, docConvTool, auditLogger)
@@ -338,10 +342,15 @@ func main() {
 				Actions:     acts,
 			})
 		}
+		panels = append(panels, reg.BuildHolosPanel())
 		ms.HolosPanels = panels
 		return ms
 	})
 	shareMgr.SetOnChange(holosCtrl.SyncNow)
+	reg.SetOnChange(func() {
+		bus.Publish("tools_updated", map[string]any{"updated": true})
+		holosCtrl.SyncNow()
+	})
 
 	srv := api.NewServer(cfg, authSvc, kbMgr, shareMgr, holosCtrl, reg, asst, pyWorker, pdfExporter, bus, webDir)
 	srv.SetAuditLogger(auditLogger)

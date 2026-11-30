@@ -4,6 +4,7 @@ import {
   Bot,
   Check,
   ChevronRight,
+  Download,
   Edit3,
   FileUp,
   Loader2,
@@ -16,7 +17,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { api } from '../api';
+import { api, resolveArtifactUrl } from '../api';
 import {
   ChatMessage,
   ChatRunSnapshot,
@@ -479,6 +480,13 @@ export const ChatAssistantPane: React.FC<Props> = ({
         accTools = [...accTools, tc];
         accSegments = [...closeOpenThinking(accSegments), { type: 'tool', tool: tc, done: false }];
         setStreamSegments(accSegments);
+      } else if (evt.type === 'tool_progress') {
+        const tc = evt.data as ToolCallRecord;
+        accTools = accTools.map((t) => (t.id === tc.id ? { ...t, ...tc } : t));
+        accSegments = accSegments.map((seg) =>
+          seg.type === 'tool' && seg.tool && seg.tool.id === tc.id ? { ...seg, tool: { ...seg.tool, ...tc } } : seg,
+        );
+        setStreamSegments(accSegments);
       } else if (evt.type === 'tool_result') {
         const tc = evt.data as ToolCallRecord;
         accTools = accTools.map((item) => (item.id === tc.id ? tc : item));
@@ -718,8 +726,26 @@ export const ChatAssistantPane: React.FC<Props> = ({
     }
     const prop = tc.extra?.proposal as Proposal | undefined;
     const matchedProp = prop ? proposals.find((p) => p.id === prop.id) || prop : undefined;
-    const isSharedTool = ['doc_convert', 'meta_search', 'diagram_render', 'quiz_engine', 'control_diagram_transform', 'image_to_diagram'].includes(tc.name);
+    const isSharedTool = ['doc_convert', 'web_download', 'meta_search', 'diagram_render', 'quiz_engine', 'control_diagram_transform', 'image_to_diagram'].includes(tc.name);
     const isRunning = isLive && !tc.error && !tc.result;
+    const hasPct = typeof tc.progress === 'number' && tc.progress >= 0;
+    const clampedPct = hasPct ? Math.max(0, Math.min(100, Math.round(tc.progress!))) : null;
+    const formatCount = (n?: number) => {
+      if (!n || n <= 0) return '0';
+      if (tc.name === 'web_download') {
+        if (n < 1024) return `${n} B`;
+        if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+        return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+      }
+      return String(n);
+    };
+    const progressCounter =
+      typeof tc.processed === 'number' && tc.total && tc.total > 0
+        ? ` (${formatCount(tc.processed)} / ${formatCount(tc.total)})`
+        : typeof tc.processed === 'number' && tc.processed > 0
+          ? ` (${formatCount(tc.processed)})`
+          : '';
+    const urlArtifacts = (tc.result?.artifacts || []).filter((a) => a.type === 'url' && a.url);
 
     return (
       <div key={`${keyPrefix}${tc.id}`} className="tool-card">
@@ -748,7 +774,37 @@ export const ChatAssistantPane: React.FC<Props> = ({
           </div>
         </div>
         <div style={{ padding: '8px 11px', fontSize: 12.5, color: 'var(--text-muted)' }}>
-          {tc.error || tc.result?.summary || '正在执行...'}
+          {tc.error || tc.result?.summary || tc.stage || '正在执行...'}
+          {isRunning && (
+            <div className="tool-progress-block">
+              <div className="tool-progress-meta">
+                <span>{(tc.stage || '处理中...') + progressCounter}</span>
+                <span>{clampedPct !== null ? `${clampedPct}%` : '进行中'}</span>
+              </div>
+              <div className="tool-progress-track">
+                <div
+                  className={`tool-progress-fill${clampedPct === null ? ' indeterminate' : ''}`}
+                  style={clampedPct !== null ? { width: `${Math.max(4, clampedPct)}%` } : undefined}
+                />
+              </div>
+            </div>
+          )}
+          {!isRunning && !tc.error && urlArtifacts.length > 0 && (
+            <div className="tool-artifact-links">
+              {urlArtifacts.map((art, i) => (
+                <a
+                  key={i}
+                  className="tool-artifact-link"
+                  href={resolveArtifactUrl(art.url || '')}
+                  target="_blank"
+                  rel="noreferrer"
+                  download={art.title || undefined}
+                >
+                  <Download size={12} /> {art.title || '下载产物'}
+                </a>
+              ))}
+            </div>
+          )}
         </div>
         {matchedProp && (
           <div style={{ padding: '0 8px 8px 8px' }}>

@@ -56,16 +56,30 @@ type Message struct {
 }
 
 type ToolCallRecord struct {
-	ID     string         `json:"id"`
-	Name   string         `json:"name"`
-	Args   string         `json:"arguments"`
-	Result *tools.Result  `json:"result,omitempty"`
-	Error  string         `json:"error,omitempty"`
-	Extra  map[string]any `json:"extra,omitempty"`
+	ID        string         `json:"id"`
+	Name      string         `json:"name"`
+	Args      string         `json:"arguments"`
+	Progress  *int           `json:"progress,omitempty"`
+	Stage     string         `json:"stage,omitempty"`
+	Processed int64          `json:"processed,omitempty"`
+	Total     int64          `json:"total,omitempty"`
+	Result    *tools.Result  `json:"result,omitempty"`
+	Error     string         `json:"error,omitempty"`
+	Extra     map[string]any `json:"extra,omitempty"`
+}
+
+type SessionFileRecord struct {
+	ID          string `json:"id"`
+	Filename    string `json:"filename"`
+	FilePath    string `json:"file_path"`
+	DownloadURL string `json:"download_url,omitempty"`
+	FileKind    string `json:"file_kind"` // upload | intermediate | output
+	SizeBytes   int64  `json:"size_bytes"`
+	CreatedAt   string `json:"created_at"`
 }
 
 type StreamEvent struct {
-	Type string `json:"type"` // session | run | delta | reasoning | tool_start | tool_result | proposal | rollback | done | error
+	Type string `json:"type"` // session | run | delta | reasoning | tool_start | tool_progress | tool_result | proposal | rollback | done | error
 	Data any    `json:"data"`
 }
 
@@ -298,7 +312,7 @@ func (a *Assistant) DeleteSession(sessionID string) error {
 }
 
 func (a *Assistant) DeleteSessionFor(ownerID, sessionID string) error {
-	// #16 Remove temporary uploaded attachments tied to this conversation ONLY when the conversation is deleted
+	// Remove ALL uploaded, intermediate, and output files bound to this conversation ONLY when the conversation is deleted.
 	paths := map[string]bool{}
 	rows, err := a.store.DB.Query(`SELECT file_path FROM session_attachments WHERE session_id = ? AND owner_id = ?`, sessionID, ownerID)
 	if err == nil {
@@ -310,18 +324,42 @@ func (a *Assistant) DeleteSessionFor(ownerID, sessionID string) error {
 		}
 		rows.Close()
 	}
-	msgRows, err := a.store.DB.Query(`SELECT metadata_json FROM chat_messages WHERE session_id = ?`, sessionID)
+	msgRows, err := a.store.DB.Query(`SELECT metadata_json, tool_calls_json FROM chat_messages WHERE session_id = ?`, sessionID)
 	if err == nil {
 		for msgRows.Next() {
-			var raw string
-			if msgRows.Scan(&raw) == nil && raw != "" {
-				var meta struct {
-					Attachments []string `json:"attachments"`
+			var rawMeta, rawTC string
+			if msgRows.Scan(&rawMeta, &rawTC) == nil {
+				if rawMeta != "" {
+					var meta struct {
+						Attachments []string `json:"attachments"`
+					}
+					if json.Unmarshal([]byte(rawMeta), &meta) == nil {
+						for _, ap := range meta.Attachments {
+							if ap != "" {
+								paths[ap] = true
+							}
+						}
+					}
 				}
-				if json.Unmarshal([]byte(raw), &meta) == nil {
-					for _, ap := range meta.Attachments {
-						if ap != "" {
-							paths[ap] = true
+				if rawTC != "" {
+					var tcs []ToolCallRecord
+					if json.Unmarshal([]byte(rawTC), &tcs) == nil {
+						for _, tc := range tcs {
+							if tc.Result == nil {
+								continue
+							}
+							for _, key := range []string{"file_path", "markdown_path", "pdf_path", "artifact_path", "output_path"} {
+								if fp, ok := tc.Result.Data[key].(string); ok && fp != "" {
+									paths[fp] = true
+								}
+							}
+							if inter, ok := tc.Result.Data["intermediate_paths"].([]any); ok {
+								for _, iv := range inter {
+									if fp, ok := iv.(string); ok && fp != "" {
+										paths[fp] = true
+									}
+								}
+							}
 						}
 					}
 				}
@@ -330,10 +368,21 @@ func (a *Assistant) DeleteSessionFor(ownerID, sessionID string) error {
 		msgRows.Close()
 	}
 
-	_, uploadsDir, _ := a.cfg.UserDirs(ownerID)
+	_, uploadsDir, artifactsDir := a.cfg.UserDirs(ownerID)
 	absUp, _ := filepath.Abs(uploadsDir)
+	absArt, _ := filepath.Abs(artifactsDir)
+	isOwnedSessionDir := func(absFp string) bool {
+		low := strings.ToLower(absFp)
+		if absUp != "" && strings.HasPrefix(low, strings.ToLower(absUp+string(filepath.Separator))) {
+			return true
+		}
+		if absArt != "" && strings.HasPrefix(low, strings.ToLower(absArt+string(filepath.Separator))) {
+			return true
+		}
+		return false
+	}
 	for fp := range paths {
-		if absFp, aErr := filepath.Abs(fp); aErr == nil && strings.HasPrefix(strings.ToLower(absFp), strings.ToLower(absUp)) {
+		if absFp, aErr := filepath.Abs(fp); aErr == nil && isOwnedSessionDir(absFp) {
 			_ = os.Remove(absFp)
 		}
 	}
@@ -343,11 +392,79 @@ func (a *Assistant) DeleteSessionFor(ownerID, sessionID string) error {
 }
 
 func (a *Assistant) RecordSessionAttachment(ownerID, sessionID, filename, filePath string, sizeBytes int64) {
+	a.RecordSessionFile(ownerID, sessionID, filename, filePath, "", "upload", sizeBytes)
+}
+
+func (a *Assistant) RecordSessionFile(ownerID, sessionID, filename, filePath, downloadURL, fileKind string, sizeBytes int64) {
+	if a == nil || a.store == nil || a.store.DB == nil {
+		return
+	}
+	cleanPath := strings.TrimSpace(filePath)
+	if cleanPath == "" {
+		return
+	}
+	if sizeBytes <= 0 {
+		if st, err := os.Stat(cleanPath); err == nil && !st.IsDir() {
+			sizeBytes = st.Size()
+		}
+	}
+	if strings.TrimSpace(filename) == "" {
+		filename = filepath.Base(cleanPath)
+	}
+	fileKind = strings.TrimSpace(fileKind)
+	if fileKind == "" {
+		fileKind = "upload"
+	}
+	res, err := a.store.DB.Exec(`
+		UPDATE session_attachments
+		SET session_id = CASE WHEN ? != '' THEN ? ELSE session_id END,
+		    filename = CASE WHEN ? != '' THEN ? ELSE filename END,
+		    download_url = CASE WHEN ? != '' THEN ? ELSE download_url END,
+		    file_kind = CASE WHEN ? != '' THEN ? ELSE file_kind END,
+		    size_bytes = CASE WHEN ? > 0 THEN ? ELSE size_bytes END
+		WHERE owner_id = ? AND file_path = ?
+	`, sessionID, sessionID, filename, filename, downloadURL, downloadURL, fileKind, fileKind, sizeBytes, sizeBytes, ownerID, cleanPath)
+	if err == nil {
+		if n, _ := res.RowsAffected(); n > 0 {
+			return
+		}
+	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	_, _ = a.store.DB.Exec(`
-		INSERT INTO session_attachments (id, owner_id, session_id, filename, file_path, size_bytes, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
-	`, uuid.NewString(), ownerID, sessionID, filename, filePath, sizeBytes, now)
+		INSERT INTO session_attachments (id, owner_id, session_id, filename, file_path, download_url, file_kind, size_bytes, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, uuid.NewString(), ownerID, sessionID, filename, cleanPath, downloadURL, fileKind, sizeBytes, now)
+}
+
+func (a *Assistant) ListSessionFiles(ownerID, sessionID string) []SessionFileRecord {
+	if a == nil || a.store == nil || a.store.DB == nil || strings.TrimSpace(sessionID) == "" {
+		return nil
+	}
+	rows, err := a.store.DB.Query(`
+		SELECT id, filename, file_path, download_url, file_kind, size_bytes, created_at
+		FROM session_attachments
+		WHERE session_id = ? AND owner_id = ?
+		ORDER BY created_at ASC
+	`, sessionID, ownerID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var list []SessionFileRecord
+	for rows.Next() {
+		var r SessionFileRecord
+		if rows.Scan(&r.ID, &r.Filename, &r.FilePath, &r.DownloadURL, &r.FileKind, &r.SizeBytes, &r.CreatedAt) != nil {
+			continue
+		}
+		if r.FilePath == "" {
+			continue
+		}
+		if st, sErr := os.Stat(r.FilePath); sErr != nil || st.IsDir() {
+			continue
+		}
+		list = append(list, r)
+	}
+	return list
 }
 
 func (a *Assistant) bindAttachmentsToSession(ownerID, sessionID string, paths []string) {
@@ -358,14 +475,76 @@ func (a *Assistant) bindAttachmentsToSession(ownerID, sessionID string, paths []
 		if fp == "" {
 			continue
 		}
-		res, err := a.store.DB.Exec(`UPDATE session_attachments SET session_id = ? WHERE owner_id = ? AND file_path = ?`, sessionID, ownerID, fp)
-		if err == nil {
-			if n, _ := res.RowsAffected(); n == 0 {
-				var sz int64
-				if st, sErr := os.Stat(fp); sErr == nil {
-					sz = st.Size()
+		resolved := a.resolveAttachmentPath(ownerID, fp)
+		if resolved == "" {
+			resolved = fp
+		}
+		var sz int64
+		if st, sErr := os.Stat(resolved); sErr == nil {
+			sz = st.Size()
+		}
+		a.RecordSessionFile(ownerID, sessionID, filepath.Base(resolved), resolved, "", "upload", sz)
+	}
+}
+
+func (a *Assistant) recordToolArtifactsToSession(ownerID, sessionID, toolName string, res *tools.Result) {
+	if sessionID == "" || res == nil || a.store == nil {
+		return
+	}
+	defaultKind := "output"
+	if toolName == "diagram_render" || toolName == "image_to_diagram" {
+		defaultKind = "intermediate"
+	}
+	recordPath := func(fp, dlURL, kind string) {
+		fp = strings.TrimSpace(fp)
+		if fp == "" {
+			return
+		}
+		if st, err := os.Stat(fp); err == nil && !st.IsDir() {
+			a.RecordSessionFile(ownerID, sessionID, filepath.Base(fp), fp, dlURL, kind, st.Size())
+		}
+	}
+	if res.Data != nil {
+		if fp, _ := res.Data["file_path"].(string); fp != "" {
+			dl, _ := res.Data["download_url"].(string)
+			recordPath(fp, dl, "output")
+		}
+		if fp, _ := res.Data["markdown_path"].(string); fp != "" {
+			dl, _ := res.Data["markdown_url"].(string)
+			recordPath(fp, dl, "output")
+		}
+		if fp, _ := res.Data["pdf_path"].(string); fp != "" {
+			dl, _ := res.Data["pdf_url"].(string)
+			recordPath(fp, dl, "output")
+		}
+		if fp, _ := res.Data["artifact_path"].(string); fp != "" {
+			dl, _ := res.Data["artifact_url"].(string)
+			recordPath(fp, dl, defaultKind)
+		}
+		if fp, _ := res.Data["output_path"].(string); fp != "" {
+			recordPath(fp, "", "output")
+		}
+		switch inter := res.Data["intermediate_paths"].(type) {
+		case []string:
+			for _, fp := range inter {
+				recordPath(fp, "", "intermediate")
+			}
+		case []any:
+			for _, iv := range inter {
+				if fp, ok := iv.(string); ok {
+					recordPath(fp, "", "intermediate")
 				}
-				a.RecordSessionAttachment(ownerID, sessionID, filepath.Base(fp), fp, sz)
+			}
+		}
+	}
+	for _, art := range res.Artifacts {
+		if strings.HasPrefix(art.URL, "/artifacts/") {
+			if resolved := tools.ResolveTenantFilePath(a.cfg, a.store, ownerID, sessionID, art.URL); resolved != "" {
+				name := strings.TrimSpace(art.Title)
+				if name == "" {
+					name = filepath.Base(resolved)
+				}
+				a.RecordSessionFile(ownerID, sessionID, name, resolved, art.URL, defaultKind, 0)
 			}
 		}
 	}
@@ -799,6 +978,28 @@ func (lr *LiveRun) applyEvent(evt StreamEvent) {
 			segs = append(segs, ChatSegment{Type: "tool", Tool: &cp})
 		}
 		lr.snapshot.Segments = segs
+	case "tool_progress":
+		if mp, ok := evt.Data.(map[string]any); ok {
+			id, _ := mp["id"].(string)
+			stage, _ := mp["stage"].(string)
+			pct := toInt64(mp["progress"])
+			proc := toInt64(mp["processed"])
+			tot := toInt64(mp["total"])
+			pctVal := int(pct)
+			segs := lr.snapshot.Segments
+			for i := len(segs) - 1; i >= 0; i-- {
+				if segs[i].Type == "tool" && segs[i].Tool != nil && (segs[i].Tool.ID == id || id == "") {
+					cp := *segs[i].Tool
+					cp.Progress = &pctVal
+					cp.Stage = stage
+					cp.Processed = proc
+					cp.Total = tot
+					segs[i].Tool = &cp
+					break
+				}
+			}
+			lr.snapshot.Segments = segs
+		}
 	case "tool_result":
 		var tc *ToolCallRecord
 		if ptr, ok := evt.Data.(*ToolCallRecord); ok && ptr != nil {
@@ -1084,7 +1285,7 @@ func (a *Assistant) executeChatSession(
 	// Build LLM conversation history (use native multimodal vision when configured model supports it)
 	hasVision := tools.ModelSupportsVision(snap.LLMModel)
 	history, _ := a.GetMessages(sess.ID)
-	oaiMsgs, usedNativeVision := a.buildOpenAIMessages(ownerID, history, req.DocRefs, req.LocalDocRefs, req.ShareRefs, req.Attachments, hasVision)
+	oaiMsgs, usedNativeVision := a.buildOpenAIMessagesForSession(ownerID, sess.ID, history, req.DocRefs, req.LocalDocRefs, req.ShareRefs, req.Attachments, hasVision)
 	toolsDef := a.allAssistantTools()
 	tracker := newTurnTracker()
 
@@ -1144,6 +1345,25 @@ func (a *Assistant) executeChatSession(
 				cp := tc
 				segments = append(segments, ChatSegment{Type: "tool", Tool: &cp})
 			}
+		case "tool_progress":
+			if mp, ok := evt.Data.(map[string]any); ok {
+				id, _ := mp["id"].(string)
+				stage, _ := mp["stage"].(string)
+				pctVal := int(toInt64(mp["progress"]))
+				proc := toInt64(mp["processed"])
+				tot := toInt64(mp["total"])
+				for i := len(segments) - 1; i >= 0; i-- {
+					if segments[i].Type == "tool" && segments[i].Tool != nil && (segments[i].Tool.ID == id || id == "") {
+						cp := *segments[i].Tool
+						cp.Progress = &pctVal
+						cp.Stage = stage
+						cp.Processed = proc
+						cp.Total = tot
+						segments[i].Tool = &cp
+						break
+					}
+				}
+			}
 		case "tool_result":
 			var tc *ToolCallRecord
 			if ptr, ok := evt.Data.(*ToolCallRecord); ok && ptr != nil {
@@ -1180,7 +1400,7 @@ func (a *Assistant) executeChatSession(
 		if err != nil && usedNativeVision && round == 0 && deltaText == "" && deltaReason == "" && len(roundCalls) == 0 && strings.Contains(err.Error(), "LLM API HTTP 400") {
 			// Upstream endpoint/model rejected native image_url; fall back to text + diagram/doc tools seamlessly.
 			usedNativeVision = false
-			oaiMsgs, _ = a.buildOpenAIMessages(ownerID, history, req.DocRefs, req.LocalDocRefs, req.ShareRefs, req.Attachments, false)
+			oaiMsgs, _ = a.buildOpenAIMessagesForSession(ownerID, sess.ID, history, req.DocRefs, req.LocalDocRefs, req.ShareRefs, req.Attachments, false)
 			deltaText, deltaReason, roundCalls, err = a.streamOneTurnWithRetry(loopCtx, &snap, oaiMsgs, toolsDef, segEmit)
 		}
 		closeActiveThinking()
@@ -1228,7 +1448,7 @@ func (a *Assistant) executeChatSession(
 			}
 			tc := &roundCalls[idx]
 			segEmit(StreamEvent{Type: "tool_start", Data: tc})
-			toolOutStr, res, extra, execErr := a.executeAssistantTool(loopCtx, ownerID, sess, tc.Name, tc.Args, segEmit, tracker)
+			toolOutStr, res, extra, execErr := a.executeAssistantTool(loopCtx, ownerID, sess, tc.ID, tc.Name, tc.Args, segEmit, tracker)
 			if execErr != nil {
 				tc.Error = execErr.Error()
 				toolOutStr = fmt.Sprintf(`{"ok":false,"error":%q}`, execErr.Error())
@@ -1428,31 +1648,28 @@ func isImageAttachmentPath(p string) bool {
 	}
 }
 
+func toInt64(v any) int64 {
+	switch x := v.(type) {
+	case int:
+		return int64(x)
+	case int64:
+		return x
+	case float64:
+		return int64(x)
+	default:
+		return 0
+	}
+}
+
 func (a *Assistant) resolveAttachmentPath(ownerID, raw string) string {
-	clean := strings.TrimSpace(raw)
-	if clean == "" {
-		return ""
-	}
-	vaultDir, uploadsDir, artifactsDir := a.cfg.UserDirs(ownerID)
-	if filepath.IsAbs(clean) {
-		absClean := filepath.Clean(clean)
-		for _, root := range []string{uploadsDir, vaultDir, artifactsDir} {
-			rootClean := filepath.Clean(root)
-			if absClean == rootClean || strings.HasPrefix(strings.ToLower(absClean), strings.ToLower(rootClean+string(filepath.Separator))) {
-				if _, err := os.Stat(absClean); err == nil {
-					return absClean
-				}
-			}
-		}
-	}
-	cand := filepath.Join(uploadsDir, filepath.Base(clean))
-	if _, err := os.Stat(cand); err == nil {
-		return cand
-	}
-	return ""
+	return tools.ResolveTenantFilePath(a.cfg, a.store, ownerID, "", raw)
 }
 
 func (a *Assistant) buildOpenAIMessages(ownerID string, history []Message, docRefs []string, localDocRefs []LocalDocRef, shareRefs []ShareRefInput, attachments []string, hasVision bool) ([]map[string]any, bool) {
+	return a.buildOpenAIMessagesForSession(ownerID, "", history, docRefs, localDocRefs, shareRefs, attachments, hasVision)
+}
+
+func (a *Assistant) buildOpenAIMessagesForSession(ownerID, sessionID string, history []Message, docRefs []string, localDocRefs []LocalDocRef, shareRefs []ShareRefInput, attachments []string, hasVision bool) ([]map[string]any, bool) {
 	visionDirective := `1. 【重要：你当前使用的文本模型没有直接识图/视觉能力】当你看到用户随附了图片（.png/.jpg/.webp/.bmp）、PDF 或 Word（.doc/.docx）文件路径时，你看不到图片像素：
    - 若图片是信号流图、控制方框图、电路图、力学图、化学实验装置、几何作图、函数图、时序图、统计图或流程图且需要转为可编辑绘图编码/重绘矢量图，请优先调用 image_to_diagram(file_path=..., target_engine="auto", hints=...)；该工具会调用多模态模型或本地 OpenCV + RapidOCR 提取结构，必要时再结合返回源码调用 diagram_render 精修；
    - 若需要提取完整文档/公式/表格为 Markdown+LaTeX，或解析 PDF/DOCX，请调用 doc_convert(file_path=..., mode="auto")（纯公式图用 mode="formula"，PDF 指定页码用 page_range="1-5"）。`
@@ -1469,6 +1686,7 @@ func (a *Assistant) buildOpenAIMessages(ownerID string, history []Message, docRe
 2. 知识库支持「书籍（Book，包含书名、封面、作者、简介元信息）」、「书籍内分组（group_name）」和文档章节（Markdown + LaTeX，行内公式 $...$，块级公式 $$...$$）。当需要创建、修改或删除文档或书籍时，必须调用 kb_propose_create / kb_propose_update / kb_propose_delete / kb_propose_book_create / kb_propose_book_update / kb_propose_book_delete 提交提案。系统默认会征求用户许可，若提案处于 pending_user_approval 状态，请明确告诉用户「已提交变更提案，请在页面确认允许后生效」，绝不要假装已经直接写入。
 3. 你和用户共享同一套内置工具（结果完全一致，用户可在工具台复现）：
    - doc_convert: 文档转换器（图/PDF/DOC/DOCX -> MD+LaTeX，支持 page_range 指定页面区间并自动联动绘图工具转换文档内嵌图像，以及 mode="export_pdf" 导出排版 PDF）
+   - web_download: 联网文件下载工具（支持根据提供的 http/https 链接下载 PDF、论文、图像、Markdown、文档或压缩包至当前对话工作区，下载后可直接使用返回的 file_path 调用 doc_convert 等工具解析）
    - meta_search: 聚合 SearXNG/Bing/百度/搜狗/Wikipedia/GitHub/OpenAlex/arXiv 搜索
    - diagram_render: 即时科学绘图引擎（支持顶部 title: 与底部 caption: 标题标注，无需外部编译零延迟渲染 SVG，也支持传 image_path 转图）：
      * d2(方框图) / mermaid(流程图，含括号节点务必加双引号如 A["输入 x(t)"]) / mathplot(2D函数) / plot3d(3D函数) / geometry(欧氏几何) / vega-lite(统计图表) / mechanics(电学-力学混合图，兼支持电路 terminal/rbox/resistor/inductor/capacitor/diode/switch/iarrow/vbar/polarity/current/voltage/dep_source/meter/network/opamp(56x60国标矩形)/earth/polyline 与力学 spring/damper/mass/ground，节点颜色为纯黑) / vectorfield(电磁向量场) / wavedrom(数字逻辑时序) / chemistry(化学实验装置图：支持 beaker/flask/round_flask/grad_cyl/test_tube/burette/funnel/gas_jar/water_bath/petri/crucible/condenser/burner/tripod/stand/clamp/thermometer/balance/tube/valve/gas_arrow/bubble/drop/chem_eq) / block(控制学方框图) / sfg(信号流图)
@@ -1491,6 +1709,8 @@ func (a *Assistant) buildOpenAIMessages(ownerID string, history []Message, docRe
 		}
 	}
 
+	sessionFiles := a.ListSessionFiles(ownerID, sessionID)
+
 	usedNativeVision := false
 	for i, m := range history {
 		if m.Role == "user" || m.Role == "assistant" {
@@ -1498,9 +1718,42 @@ func (a *Assistant) buildOpenAIMessages(ownerID string, history []Message, docRe
 			if m.Role == "assistant" && strings.TrimSpace(content) == "" {
 				continue
 			}
+			// Preserve uploaded file context across earlier historical turns so follow-ups retain exact file paths.
+			if m.Role == "user" && i < len(history)-1 && m.Metadata != nil {
+				var pastPaths []string
+				switch rawAtts := m.Metadata["attachments"].(type) {
+				case []string:
+					for _, ap := range rawAtts {
+						if r := tools.ResolveTenantFilePath(a.cfg, a.store, ownerID, sessionID, ap); r != "" {
+							pastPaths = append(pastPaths, r)
+						}
+					}
+				case []any:
+					for _, item := range rawAtts {
+						if ap, ok := item.(string); ok {
+							if r := tools.ResolveTenantFilePath(a.cfg, a.store, ownerID, sessionID, ap); r != "" {
+								pastPaths = append(pastPaths, r)
+							}
+						}
+					}
+				}
+				if len(pastPaths) > 0 {
+					content += "\n\n[该轮随附文件真实路径]: " + strings.Join(pastPaths, ", ")
+				}
+			}
 			var imgParts []map[string]any
 			if i == len(history)-1 && m.Role == "user" {
 				var ctxExtra strings.Builder
+				if len(sessionFiles) > 0 {
+					ctxExtra.WriteString("\n\n[当前对话已保留文件清单（全部中间产物与输出文件均已随本对话持久化保存，调用 doc_convert / image_to_diagram 等工具时必须使用下列真实 file_path，切勿使用 /mnt/data/ 等虚构路径）]:")
+					for _, sf := range sessionFiles {
+						line := fmt.Sprintf("\n- [%s] filename=%s | file_path=%s", sf.FileKind, sf.Filename, sf.FilePath)
+						if sf.DownloadURL != "" {
+							line += fmt.Sprintf(" | download_url=%s", sf.DownloadURL)
+						}
+						ctxExtra.WriteString(line)
+					}
+				}
 				for _, ref := range docRefs {
 					if d, err := a.kbMgr.GetFor(ownerID, ref); err == nil {
 						ctxExtra.WriteString(fmt.Sprintf("\n\n[引用知识库文档: %s (%s)]\n```markdown\n%s\n```", d.Title, d.Path, d.Content))
@@ -1786,7 +2039,7 @@ func (a *Assistant) allAssistantTools() []map[string]any {
 	return append(list, kbTools...)
 }
 
-func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, sess *Session, name, argsJSON string, emit func(StreamEvent), tracker *turnTracker) (string, *tools.Result, map[string]any, error) {
+func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, sess *Session, tcID, name, argsJSON string, emit func(StreamEvent), tracker *turnTracker) (string, *tools.Result, map[string]any, error) {
 	switch name {
 	case "kb_list_books":
 		books, err := a.kbMgr.ListBooksFor(ownerID)
@@ -1988,10 +2241,37 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("等待用户许可：%s《%s》", action, prop.Path)}, map[string]any{"proposal": prop}, nil
 
 	default:
-		res, err := a.registry.Execute(ctx, "assistant", sess.ID, name, json.RawMessage(argsJSON))
+		execArgs := json.RawMessage(argsJSON)
+		if name == "doc_convert" || name == "image_to_diagram" {
+			var argObj map[string]any
+			if json.Unmarshal(execArgs, &argObj) == nil && argObj != nil {
+				if fp, _ := argObj["file_path"].(string); strings.TrimSpace(fp) != "" {
+					if resolved := tools.ResolveTenantFilePath(a.cfg, a.store, ownerID, sess.ID, fp); resolved != "" {
+						argObj["file_path"] = resolved
+						if patched, pErr := json.Marshal(argObj); pErr == nil {
+							execArgs = patched
+						}
+					}
+				}
+			}
+		}
+		res, err := a.registry.ExecuteWithProgress(ctx, "assistant", sess.ID, name, execArgs, func(u tools.ProgressUpdate) {
+			emit(StreamEvent{
+				Type: "tool_progress",
+				Data: map[string]any{
+					"id":        tcID,
+					"name":      name,
+					"progress":  u.Percent,
+					"processed": u.Processed,
+					"total":     u.Total,
+					"stage":     u.Stage,
+				},
+			})
+		})
 		if err != nil {
 			return "", res, nil, err
 		}
+		a.recordToolArtifactsToSession(ownerID, sess.ID, name, res)
 		b, _ := json.Marshal(res)
 		return string(b), res, nil, nil
 	}

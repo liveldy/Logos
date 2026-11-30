@@ -330,15 +330,13 @@ func (t *DiagramTool) Execute(ctx context.Context, caller string, raw json.RawMe
 
 	var artifacts []Artifact
 	var artifactURL string
+	var artifactPath string
 	if svg != "" {
 		fileID := uuid.NewString()[:12] + ".svg"
 		outPath := filepath.Join(artDir, fileID)
 		if wErr := os.WriteFile(outPath, []byte(svg), 0o644); wErr == nil {
-			if ownerID != "" {
-				artifactURL = "/artifacts/" + ownerID + "/" + fileID
-			} else {
-				artifactURL = "/artifacts/" + fileID
-			}
+			artifactPath = outPath
+			artifactURL = BuildArtifactURL(ownerID, fileID)
 		}
 		artifacts = append(artifacts, Artifact{
 			Type:     "svg",
@@ -359,6 +357,7 @@ func (t *DiagramTool) Execute(ctx context.Context, caller string, raw json.RawMe
 			"engine":          engine,
 			"svg":             svg,
 			"artifact_url":    artifactURL,
+			"artifact_path":   artifactPath,
 			"client_rendered": clientRendered,
 			"code":            code,
 		},

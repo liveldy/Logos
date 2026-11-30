@@ -38,6 +38,10 @@ func (w *PyWorker) BaseURL() string {
 	return w.baseURL
 }
 
+func (w *PyWorker) SetBaseURL(rawURL string) {
+	w.baseURL = rawURL
+}
+
 func (w *PyWorker) Healthy(ctx context.Context) bool {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, w.baseURL+"/health", nil)
 	if err != nil {

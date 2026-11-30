@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"logos-server/internal/auth"
 	"logos-server/internal/config"
 )
@@ -103,6 +105,35 @@ func (t *DocConverterTool) Execute(ctx context.Context, caller string, raw json.
 	return t.ExecuteWithProgress(ctx, caller, raw, nil)
 }
 
+func (t *DocConverterTool) ExecuteProgress(
+	ctx context.Context,
+	caller string,
+	raw json.RawMessage,
+	onProgress ProgressFunc,
+) (*Result, error) {
+	return t.ExecuteWithProgress(ctx, caller, raw, func(processedPages, totalPages int, stage string) {
+		if onProgress == nil {
+			return
+		}
+		pct := -1
+		if totalPages > 0 {
+			pct = (processedPages * 100) / totalPages
+			if pct > 99 && stage != "转换完成" && stage != "PDF 导出完成" {
+				pct = 99
+			}
+			if pct > 100 {
+				pct = 100
+			}
+		}
+		onProgress(ProgressUpdate{
+			Percent:   pct,
+			Processed: int64(processedPages),
+			Total:     int64(totalPages),
+			Stage:     stage,
+		})
+	})
+}
+
 func (t *DocConverterTool) ExecuteWithProgress(
 	ctx context.Context,
 	caller string,
@@ -126,7 +157,11 @@ func (t *DocConverterTool) ExecuteWithProgress(
 		}
 		md := strings.TrimSpace(p.MarkdownContent)
 		if md == "" && p.FilePath != "" {
-			if rawBytes, err := os.ReadFile(p.FilePath); err == nil {
+			mdPath := ResolveTenantFilePath(t.cfg, nil, auth.UserIDFromContext(ctx), "", p.FilePath)
+			if mdPath == "" {
+				mdPath = p.FilePath
+			}
+			if rawBytes, err := os.ReadFile(mdPath); err == nil {
 				md = string(rawBytes)
 			}
 		}
@@ -186,11 +221,15 @@ func (t *DocConverterTool) ExecuteWithProgress(
 		}
 	}
 
-	// Resolve relative paths inside tenant uploads dir safely
-	if targetPath != "" && !filepath.IsAbs(targetPath) {
-		cand := filepath.Join(uploadsDir, filepath.Base(targetPath))
-		if _, err := os.Stat(cand); err == nil {
-			targetPath = cand
+	// Resolve relative, URL, or session-matched paths inside tenant directories safely
+	if targetPath != "" {
+		if resolved := ResolveTenantFilePath(t.cfg, nil, ownerID, "", targetPath); resolved != "" {
+			targetPath = resolved
+		} else if !filepath.IsAbs(targetPath) {
+			cand := filepath.Join(uploadsDir, filepath.Base(targetPath))
+			if _, err := os.Stat(cand); err == nil {
+				targetPath = cand
+			}
 		}
 	}
 
@@ -387,6 +426,57 @@ func (t *DocConverterTool) ExecuteWithProgress(
 	out["markdown"] = md
 	out["diagram_converted_count"] = diagCount
 	out["figure_count"] = figCount
+	out["source_path"] = targetPath
+
+	// Collect durable intermediate artifact files (e.g., extracted figures) and persist converted Markdown output file.
+	var intermediatePaths []string
+	seenInter := map[string]bool{}
+	for _, rf := range allFigures {
+		fm, ok := rf.(map[string]any)
+		if !ok {
+			continue
+		}
+		if imgURL, _ := fm["image_url"].(string); imgURL != "" {
+			if resolved := ResolveTenantFilePath(t.cfg, nil, ownerID, "", imgURL); resolved != "" && !seenInter[resolved] {
+				seenInter[resolved] = true
+				intermediatePaths = append(intermediatePaths, resolved)
+			}
+		}
+	}
+	if len(intermediatePaths) > 0 {
+		out["intermediate_paths"] = intermediatePaths
+	}
+
+	artifacts := []Artifact{
+		{
+			Type:     "markdown",
+			Title:    filepath.Base(targetPath) + ".md",
+			MimeType: "text/markdown",
+			Content:  md,
+		},
+	}
+
+	if strings.TrimSpace(md) != "" && artifactsDir != "" {
+		_ = os.MkdirAll(artifactsDir, 0o755)
+		baseStem := strings.TrimSuffix(filepath.Base(targetPath), filepath.Ext(targetPath))
+		if baseStem == "" {
+			baseStem = "converted"
+		}
+		outMdName := fmt.Sprintf("%s_%s.md", baseStem, uuid.NewString()[:8])
+		outMdPath := filepath.Join(artifactsDir, outMdName)
+		if wErr := os.WriteFile(outMdPath, []byte(md), 0o644); wErr == nil {
+			outMdURL := BuildArtifactURL(ownerID, outMdName)
+			out["markdown_path"] = outMdPath
+			out["markdown_url"] = outMdURL
+			artifacts = append(artifacts, Artifact{
+				Type:     "url",
+				Title:    outMdName,
+				URL:      outMdURL,
+				MimeType: "text/markdown",
+			})
+		}
+	}
+
 	if onProgress != nil {
 		pTotal := max(1, len(selPages))
 		onProgress(pTotal, pTotal, "转换完成")
@@ -395,14 +485,7 @@ func (t *DocConverterTool) ExecuteWithProgress(
 		OK:              true,
 		Summary:         summary,
 		MarkdownSnippet: md,
-		Artifacts: []Artifact{
-			{
-				Type:     "markdown",
-				Title:    filepath.Base(targetPath) + ".md",
-				MimeType: "text/markdown",
-				Content:  md,
-			},
-		},
-		Data: out,
+		Artifacts:       artifacts,
+		Data:            out,
 	}, nil
 }

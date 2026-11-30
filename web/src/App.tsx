@@ -36,6 +36,7 @@ import {
   Proposal,
   ShareItem,
   ShareRefItem,
+  ToolMeta,
   ToolResult,
   ToolWorkbenchTab,
 } from './types';
@@ -128,6 +129,7 @@ export const App: React.FC = () => {
     output?: ToolResult;
     nonce?: number;
   } | null>(null);
+  const [toolsMeta, setToolsMeta] = useState<ToolMeta[]>([]);
   const [externalPrompt, setExternalPrompt] = useState<string | null>(null);
   const [connError, setConnError] = useState('');
   const [dropZoneHover, setDropZoneHover] = useState<'sidebar' | 'center' | null>(null);
@@ -670,6 +672,7 @@ export const App: React.FC = () => {
 
   // Real-time SSE sync
   useEffect(() => {
+    void api.listTools().then(setToolsMeta).catch(() => {});
     let es: EventSource | null = null;
     try {
       const tok = getAuthToken();
@@ -696,7 +699,14 @@ export const App: React.FC = () => {
             if (!targetUserId || parsed.data?.all || targetUserId === getActiveAccountId()) {
               void refreshAccount();
             }
-          } else if (parsed.type === 'ai_run_updated' || parsed.type === 'convert_job_updated') {
+          } else if (parsed.type === 'tools_updated') {
+            void api.listTools().then(setToolsMeta).catch(() => {});
+            window.dispatchEvent(new CustomEvent('logos-sse-event', { detail: parsed }));
+          } else if (
+            parsed.type === 'ai_run_updated' ||
+            parsed.type === 'convert_job_updated' ||
+            parsed.type === 'tool_progress'
+          ) {
             window.dispatchEvent(new CustomEvent('logos-sse-event', { detail: parsed }));
           }
         } catch {
@@ -1675,6 +1685,7 @@ export const App: React.FC = () => {
           ) : centerMode === 'tools' ? (
             <ToolWorkbenchPane
               ownerKey={cloudUser?.id || 'guest'}
+              toolsMeta={toolsMeta}
               activeTab={toolTab}
               onTabChange={setToolTab}
               theme={theme}

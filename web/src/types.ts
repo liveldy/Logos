@@ -169,6 +169,10 @@ export interface ToolCallRecord {
   result?: ToolResult;
   error?: string;
   extra?: Record<string, any>;
+  progress?: number;
+  stage?: string;
+  processed?: number;
+  total?: number;
 }
 
 export interface ShareRefItem {
@@ -366,7 +370,18 @@ export interface CloudStorageOverview {
   files: CloudStorageFile[];
 }
 
-export type ToolWorkbenchTab = 'doc_convert' | 'meta_search' | 'diagram_render' | 'quiz' | 'history';
+export interface ToolMeta {
+  id: string;
+  name: string;
+  zh_name: string;
+  description: string;
+  category: string;
+  kind?: string;
+  enabled?: boolean;
+  schema?: Record<string, any>;
+}
+
+export type ToolWorkbenchTab = 'doc_convert' | 'web_download' | 'meta_search' | 'diagram_render' | 'quiz' | 'custom' | 'history';
 
 export interface DiagramEditTarget {
   engine?: string;

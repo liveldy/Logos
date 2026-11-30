@@ -24,6 +24,21 @@ type Tool interface {
 	Execute(ctx context.Context, caller string, params json.RawMessage) (*Result, error)
 }
 
+type ProgressUpdate struct {
+	Percent   int    `json:"percent"` // 0..100, or -1 if indeterminate
+	Processed int64  `json:"processed,omitempty"`
+	Total     int64  `json:"total,omitempty"`
+	Stage     string `json:"stage"`
+}
+
+type ProgressFunc func(u ProgressUpdate)
+
+// ProgressTool is an optional extension of Tool that streams live progress stages.
+type ProgressTool interface {
+	Tool
+	ExecuteProgress(ctx context.Context, caller string, params json.RawMessage, onProgress ProgressFunc) (*Result, error)
+}
+
 type Artifact struct {
 	Type     string `json:"type"` // svg | markdown | png | url
 	Title    string `json:"title,omitempty"`
@@ -64,18 +79,23 @@ type ExecutionRecord struct {
 }
 
 type Registry struct {
-	mu      sync.RWMutex
-	tools   map[string]Tool
-	order   []string
-	store   *db.Store
-	sems    map[string]chan struct{}
+	mu       sync.RWMutex
+	tools    map[string]Tool
+	builtins map[string]Tool
+	managed  map[string]*ManagedTool
+	order    []string
+	store    *db.Store
+	sems     map[string]chan struct{}
+	onChange func()
 }
 
 func NewRegistry(store *db.Store) *Registry {
 	return &Registry{
-		tools: make(map[string]Tool),
-		store: store,
-		sems:  make(map[string]chan struct{}),
+		tools:    make(map[string]Tool),
+		builtins: make(map[string]Tool),
+		managed:  make(map[string]*ManagedTool),
+		store:    store,
+		sems:     make(map[string]chan struct{}),
 	}
 }
 
@@ -83,6 +103,10 @@ func (r *Registry) Register(t Tool, maxConcurrency int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	id := t.ID()
+	if r.builtins == nil {
+		r.builtins = make(map[string]Tool)
+	}
+	r.builtins[id] = t
 	if _, exists := r.tools[id]; !exists {
 		r.order = append(r.order, id)
 	}
@@ -129,16 +153,26 @@ func (r *Registry) OpenAITools() []map[string]any {
 }
 
 func (r *Registry) Execute(ctx context.Context, caller, sessionID, toolID string, rawParams json.RawMessage) (*Result, error) {
+	return r.ExecuteWithProgress(ctx, caller, sessionID, toolID, rawParams, nil)
+}
+
+func (r *Registry) ExecuteWithProgress(ctx context.Context, caller, sessionID, toolID string, rawParams json.RawMessage, onProgress ProgressFunc) (*Result, error) {
 	r.mu.RLock()
 	t, ok := r.tools[toolID]
 	sem := r.sems[toolID]
 	r.mu.RUnlock()
 
 	if !ok {
+		if reason := r.disabledReason(toolID); reason != "" {
+			return nil, fmt.Errorf("%s", reason)
+		}
 		return nil, fmt.Errorf("unknown tool: %s", toolID)
 	}
 
 	if sem != nil {
+		if onProgress != nil {
+			onProgress(ProgressUpdate{Percent: -1, Stage: "排队等待执行资源..."})
+		}
 		select {
 		case sem <- struct{}{}:
 			defer func() { <-sem }()
@@ -152,7 +186,18 @@ func (r *Registry) Execute(ctx context.Context, caller, sessionID, toolID string
 	}
 
 	start := time.Now()
-	res, err := t.Execute(ctx, caller, rawParams)
+	var (
+		res *Result
+		err error
+	)
+	if pt, hasProg := t.(ProgressTool); hasProg {
+		res, err = pt.ExecuteProgress(ctx, caller, rawParams, onProgress)
+	} else {
+		if onProgress != nil {
+			onProgress(ProgressUpdate{Percent: -1, Stage: fmt.Sprintf("正在运行 %s...", t.ZhName())})
+		}
+		res, err = t.Execute(ctx, caller, rawParams)
+	}
 	elapsed := time.Since(start).Milliseconds()
 
 	status := "ok"

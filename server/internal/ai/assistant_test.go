@@ -3,7 +3,9 @@ package ai
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -421,5 +423,187 @@ func TestMidRunPermissionPolicySwitchAndShareRefs(t *testing.T) {
 	docs, _ := kbMgr.ListFor("u_perm")
 	if len(docs) == 0 || docs[0].Title != "整理笔记" {
 		t.Fatalf("expected auto-approved document saved to KB, got %+v", docs)
+	}
+}
+
+func TestConversationFilePersistenceAndDeletionLifecycle(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("LOGOS_DATA_DIR", tmpDir)
+
+	cfg, err := config.Load(tmpDir)
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	store, err := db.Open(tmpDir)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer store.Close()
+
+	kbMgr, err := kb.NewManager(store, cfg, nil)
+	if err != nil {
+		t.Fatalf("kb.NewManager: %v", err)
+	}
+	if _, err := kbMgr.CreateDocFor("u_persist", "", "", "已有笔记.md", "已有笔记", "# 已有笔记\n\n永久保留", nil, ""); err != nil {
+		t.Fatalf("CreateDocFor: %v", err)
+	}
+
+	_, upDir, artDir := cfg.UserDirs("u_persist")
+	figPath := filepath.Join(artDir, "extracted_fig_1.png")
+	_ = os.WriteFile(figPath, []byte("pngbytes"), 0o644)
+
+	pySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/health":
+			w.WriteHeader(200)
+			_, _ = w.Write([]byte(`{"status":"ok"}`))
+		case "/convert":
+			var body struct {
+				FilePath string `json:"file_path"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if _, statErr := os.Stat(body.FilePath); statErr != nil {
+				w.WriteHeader(404)
+				_, _ = w.Write([]byte(`{"detail":"File not found: ` + body.FilePath + `"}`))
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			resp, _ := json.Marshal(map[string]any{
+				"ok":            true,
+				"markdown":      "# Bengio 2003\n\nNeural Probabilistic Language Model.",
+				"engine":        "PyMuPDF4LLM",
+				"image_count":   1,
+				"formula_count": 0,
+				"image_paths":   []string{figPath},
+			})
+			_, _ = w.Write(resp)
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer pySrv.Close()
+
+	reg := tools.NewRegistry(store)
+	pyWorker := tools.NewPyWorker(cfg)
+	pyWorker.SetBaseURL(pySrv.URL)
+	diag := tools.NewDiagramTool(cfg, pyWorker)
+	pdfExp := tools.NewPDFExporter(cfg, diag, pyWorker)
+	conv := tools.NewDocConverterTool(cfg, pyWorker, pdfExp, diag)
+	reg.Register(conv, 4)
+	asst := NewAssistant(cfg, store, kbMgr, reg)
+
+	pdfPath := filepath.Join(upDir, "abcd1234_bengio03a.pdf")
+	if err := os.WriteFile(pdfPath, []byte("%PDF-1.4 sample"), 0o644); err != nil {
+		t.Fatalf("write pdf: %v", err)
+	}
+
+	var llmTurn int
+	var turn2SawPreservedManifest bool
+	llmSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		llmTurn++
+		rawReq, _ := io.ReadAll(r.Body)
+		reqText := string(rawReq)
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher, _ := w.(http.Flusher)
+
+		switch llmTurn {
+		case 1:
+			// Turn 1 triggers doc_convert with real upload path
+			args, _ := json.Marshal(map[string]any{"file_path": pdfPath, "mode": "auto"})
+			deltaArgs, _ := json.Marshal(string(args))
+			_, _ = fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"tc_1\",\"function\":{\"name\":\"doc_convert\",\"arguments\":%s}}]}}]}\n\n", deltaArgs)
+		case 2:
+			_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"这是原文，要我转换全部吗？\"}}]}\n\n")
+		case 3:
+			// Follow-up turn ("可以") MUST include preserved files manifest from Turn 1
+			if strings.Contains(reqText, "当前对话已保留文件清单") && strings.Contains(reqText, "bengio03a.pdf") {
+				turn2SawPreservedManifest = true
+			}
+			// Simulate model using hallucinated /mnt/data/bengio03a.pdf like user screenshot
+			_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"tc_2\",\"function\":{\"name\":\"doc_convert\",\"arguments\":\"{\\\"file_path\\\":\\\"/mnt/data/bengio03a.pdf\\\",\\\"mode\\\":\\\"auto\\\"}\"}}]}}]}\n\n")
+		default:
+			_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"已全部转换并保存。\"}}]}\n\n")
+		}
+		_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+		if flusher != nil {
+			flusher.Flush()
+		}
+	}))
+	defer llmSrv.Close()
+
+	var sessID string
+	err = asst.ChatStream(auth.WithUserID(context.Background(), "u_persist"), ChatRequest{
+		Message:     "看看这是原文",
+		Attachments: []string{pdfPath},
+		LLM:         &LLMOverride{BaseURL: llmSrv.URL, APIKey: "sk-test", Model: "gpt-4o-mini"},
+	}, func(evt StreamEvent) {
+		if evt.Type == "session" {
+			if s, ok := evt.Data.(*Session); ok {
+				sessID = s.ID
+			}
+		}
+	})
+	if err != nil {
+		t.Fatalf("Turn 1 failed: %v", err)
+	}
+
+	var sawProgress bool
+	var turn2ToolOK bool
+	err = asst.ChatStream(auth.WithUserID(context.Background(), "u_persist"), ChatRequest{
+		SessionID: sessID,
+		Message:   "可以",
+		LLM:       &LLMOverride{BaseURL: llmSrv.URL, APIKey: "sk-test", Model: "gpt-4o-mini"},
+	}, func(evt StreamEvent) {
+		if evt.Type == "tool_progress" {
+			sawProgress = true
+		}
+		if evt.Type == "tool_result" {
+			if tc, ok := evt.Data.(*ToolCallRecord); ok && tc != nil && tc.Result != nil && tc.Result.OK {
+				turn2ToolOK = true
+			}
+		}
+	})
+	if err != nil {
+		t.Fatalf("Turn 2 failed: %v", err)
+	}
+	if !turn2SawPreservedManifest {
+		t.Fatalf("expected Turn 2 LLM payload to contain preserved file manifest from Turn 1")
+	}
+	if !sawProgress {
+		t.Fatalf("expected tool_progress SSE events during doc_convert")
+	}
+	if !turn2ToolOK {
+		t.Fatalf("expected Turn 2 doc_convert with /mnt/data/bengio03a.pdf to succeed")
+	}
+
+	files := asst.ListSessionFiles("u_persist", sessID)
+	if len(files) < 3 {
+		t.Fatalf("expected persisted upload, intermediate figure, and converted markdown in session_attachments, got %d", len(files))
+	}
+	var mdOutputs []string
+	for _, f := range files {
+		if _, statErr := os.Stat(f.FilePath); statErr != nil {
+			t.Fatalf("expected session file %s (%s) to remain on disk: %v", f.FileKind, f.FilePath, statErr)
+		}
+		if f.FileKind == "output" && strings.HasSuffix(f.FilePath, ".md") {
+			mdOutputs = append(mdOutputs, f.FilePath)
+		}
+	}
+	if len(mdOutputs) == 0 {
+		t.Fatalf("expected converted .md output persisted in session_attachments")
+	}
+
+	// Only when conversation is deleted should its upload/intermediate/output files be deleted; KB vault stays intact.
+	if err := asst.DeleteSessionFor("u_persist", sessID); err != nil {
+		t.Fatalf("DeleteSessionFor failed: %v", err)
+	}
+	for _, f := range files {
+		if _, statErr := os.Stat(f.FilePath); !os.IsNotExist(statErr) {
+			t.Fatalf("expected conversation file %s to be deleted with session, stat err=%v", f.FilePath, statErr)
+		}
+	}
+	kbDocs, _ := kbMgr.ListFor("u_persist")
+	if len(kbDocs) != 1 || kbDocs[0].Title != "已有笔记" {
+		t.Fatalf("expected KB vault doc preserved after conversation delete, got %+v", kbDocs)
 	}
 }

@@ -151,10 +151,14 @@ func (t *ImageToDiagramTool) Execute(ctx context.Context, caller string, raw jso
 		}
 	}
 
-	if targetPath != "" && !filepath.IsAbs(targetPath) {
-		cand := filepath.Join(uploadsDir, filepath.Base(targetPath))
-		if _, err := os.Stat(cand); err == nil {
-			targetPath = cand
+	if targetPath != "" {
+		if resolved := ResolveTenantFilePath(t.cfg, nil, ownerID, "", targetPath); resolved != "" {
+			targetPath = resolved
+		} else if !filepath.IsAbs(targetPath) {
+			cand := filepath.Join(uploadsDir, filepath.Base(targetPath))
+			if _, err := os.Stat(cand); err == nil {
+				targetPath = cand
+			}
 		}
 	}
 	if targetPath == "" {
@@ -241,7 +245,7 @@ func (t *ImageToDiagramTool) buildVisionResult(
 	engine, code, title string,
 	diagRes *Result,
 ) *Result {
-	var svg, artifactURL string
+	var svg, artifactURL, artifactPath string
 	var clientRendered bool
 	var artifacts []Artifact
 	if diagRes != nil {
@@ -251,6 +255,9 @@ func (t *ImageToDiagramTool) buildVisionResult(
 		}
 		if v, ok := diagRes.Data["artifact_url"].(string); ok {
 			artifactURL = v
+		}
+		if v, ok := diagRes.Data["artifact_path"].(string); ok {
+			artifactPath = v
 		}
 		if v, ok := diagRes.Data["client_rendered"].(bool); ok {
 			clientRendered = v
@@ -268,6 +275,7 @@ func (t *ImageToDiagramTool) buildVisionResult(
 			"title":            title,
 			"svg":              svg,
 			"artifact_url":     artifactURL,
+			"artifact_path":    artifactPath,
 			"client_rendered":  clientRendered,
 			"llm_refined":      true,
 			"vision_direct":    true,
@@ -283,7 +291,7 @@ func (t *ImageToDiagramTool) buildResult(
 	llmRefined bool,
 	visionFallbackReason string,
 ) *Result {
-	var svg, artifactURL string
+	var svg, artifactURL, artifactPath string
 	var clientRendered bool
 	var artifacts []Artifact
 	if diagRes != nil {
@@ -293,6 +301,9 @@ func (t *ImageToDiagramTool) buildResult(
 		}
 		if v, ok := diagRes.Data["artifact_url"].(string); ok {
 			artifactURL = v
+		}
+		if v, ok := diagRes.Data["artifact_path"].(string); ok {
+			artifactPath = v
 		}
 		if v, ok := diagRes.Data["client_rendered"].(bool); ok {
 			clientRendered = v
@@ -312,6 +323,7 @@ func (t *ImageToDiagramTool) buildResult(
 		"code":                   code,
 		"svg":                    svg,
 		"artifact_url":           artifactURL,
+		"artifact_path":          artifactPath,
 		"client_rendered":        clientRendered,
 		"ocr_text":               ocrText,
 		"ocr_boxes":              workerOut["ocr_boxes"],

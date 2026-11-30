@@ -6,9 +6,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"logos-server/internal/auth"
 	"logos-server/internal/config"
 	"logos-server/internal/db"
 )
@@ -468,3 +471,272 @@ text (40,330) : $a^2 + b^2 = c^2$ | color=#111827,fs=16,bold`, "light")
 		}
 	}
 }
+
+func TestWebDownloadAndProgress(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("LOGOS_DATA_DIR", tmpDir)
+
+	cfg, err := config.Load(tmpDir)
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	store, err := db.Open(tmpDir)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer store.Close()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="lecture_note.md"`)
+		w.Header().Set("Content-Length", "28")
+		_, _ = w.Write([]byte("# Lecture Note\nContent body."))
+	}))
+	defer srv.Close()
+
+	// Default instance must block loopback SSRF addresses
+	reg := NewRegistry(store)
+	defaultDl := NewWebDownloadTool(cfg, nil)
+	reg.Register(defaultDl, 4)
+	if _, err := reg.Execute(context.Background(), "user", "", "web_download", json.RawMessage(`{"url":"`+srv.URL+`"}`)); err == nil {
+		t.Fatalf("expected SSRF check to block loopback URL by default")
+	}
+
+	// Test instance with allowLoopback verifies end-to-end streaming download & artifact persistence
+	dlTool := NewWebDownloadTool(cfg, nil)
+	dlTool.allowLoopback = true
+	reg.Register(dlTool, 4)
+
+	var progressEvents []ProgressUpdate
+	res, err := reg.ExecuteWithProgress(context.Background(), "assistant", "sess_dl", "web_download", json.RawMessage(`{"url":"`+srv.URL+`"}`), func(u ProgressUpdate) {
+		progressEvents = append(progressEvents, u)
+	})
+	if err != nil {
+		t.Fatalf("web_download failed: %v", err)
+	}
+	if !res.OK || len(progressEvents) == 0 {
+		t.Fatalf("expected OK result and progress events, got ok=%v events=%d", res.OK, len(progressEvents))
+	}
+	fp, _ := res.Data["file_path"].(string)
+	if fp == "" {
+		t.Fatalf("expected file_path in data, got %+v", res.Data)
+	}
+	if _, statErr := os.Stat(fp); statErr != nil {
+		t.Fatalf("expected downloaded file persisted on disk at %s: %v", fp, statErr)
+	}
+	if len(res.Artifacts) == 0 || res.Artifacts[0].Type != "url" || !strings.Contains(res.Artifacts[0].URL, "/artifacts/") {
+		t.Fatalf("expected downloadable artifact URL, got %+v", res.Artifacts)
+	}
+}
+
+func TestDocConvertArtifactsAndPathResolution(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("LOGOS_DATA_DIR", tmpDir)
+
+	cfg, err := config.Load(tmpDir)
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	store, err := db.Open(tmpDir)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer store.Close()
+
+	mockWorker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/health" {
+			w.WriteHeader(200)
+			_, _ = w.Write([]byte(`{"status":"ok"}`))
+			return
+		}
+		if r.URL.Path == "/convert" {
+			var body struct {
+				FilePath string `json:"file_path"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if _, statErr := os.Stat(body.FilePath); statErr != nil {
+				w.WriteHeader(404)
+				_, _ = w.Write([]byte(`{"detail":"missing resolved path"}`))
+				return
+			}
+			_, _, artDir := cfg.UserDirs("u_conv")
+			figPath := filepath.Join(artDir, "fig_extracted.png")
+			_ = os.WriteFile(figPath, []byte("fakepng"), 0o644)
+			resp, _ := json.Marshal(map[string]any{
+				"ok":            true,
+				"markdown":      "# Converted Paper\n\nBody text.",
+				"engine":        "PyMuPDF4LLM",
+				"image_count":   1,
+				"formula_count": 0,
+				"image_paths":   []string{figPath},
+			})
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(resp)
+			return
+		}
+		w.WriteHeader(404)
+	}))
+	defer mockWorker.Close()
+
+	_, upDir, _ := cfg.UserDirs("u_conv")
+	pdfPath := filepath.Join(upDir, "1234abcd_bengio03a.pdf")
+	if err := os.WriteFile(pdfPath, []byte("%PDF-1.4\n"), 0o644); err != nil {
+		t.Fatalf("write pdf: %v", err)
+	}
+	_, _ = store.DB.Exec(`
+		INSERT INTO session_attachments (id, owner_id, session_id, file_name, file_path, file_kind, download_url, mime_type, size_bytes, created_at)
+		VALUES ('att1', 'u_conv', 'sess_conv', 'bengio03a.pdf', ?, 'upload', '', 'application/pdf', 9, '2026-11-30T00:00:00Z')
+	`, pdfPath)
+
+	// Hallucinated /mnt/data/bengio03a.pdf and bare filename must resolve to real path
+	for _, rawInput := range []string{"/mnt/data/bengio03a.pdf", "bengio03a.pdf"} {
+		resolved := ResolveTenantFilePath(cfg, store, "u_conv", "sess_conv", rawInput)
+		if filepath.Clean(resolved) != filepath.Clean(pdfPath) {
+			t.Fatalf("ResolveTenantFilePath(%q) = %q, want %q", rawInput, resolved, pdfPath)
+		}
+	}
+
+	reg := NewRegistry(store)
+	pyWorker := NewPyWorker(cfg)
+	pyWorker.baseURL = mockWorker.URL
+	diag := NewDiagramTool(cfg, pyWorker)
+	pdfExp := NewPDFExporter(cfg, diag, pyWorker)
+	convTool := NewDocConverterTool(cfg, pyWorker, pdfExp, diag)
+	reg.Register(convTool, 4)
+
+	rawParams, _ := json.Marshal(map[string]any{"file_path": "/mnt/data/bengio03a.pdf", "mode": "auto"})
+	var gotProgress bool
+	res, err := reg.ExecuteWithProgress(auth.WithUserID(context.Background(), "u_conv"), "assistant", "sess_conv", "doc_convert", rawParams, func(u ProgressUpdate) {
+		if u.Percent >= 0 {
+			gotProgress = true
+		}
+	})
+	if err != nil || !res.OK {
+		t.Fatalf("doc_convert via resolved path failed: err=%v res=%+v", err, res)
+	}
+	if !gotProgress {
+		t.Fatalf("expected progress callback during doc_convert")
+	}
+	mdPath, _ := res.Data["markdown_path"].(string)
+	if mdPath == "" {
+		t.Fatalf("expected markdown_path in doc_convert result: %+v", res.Data)
+	}
+	if _, statErr := os.Stat(mdPath); statErr != nil {
+		t.Fatalf("expected converted markdown persisted at %s: %v", mdPath, statErr)
+	}
+}
+
+func TestManagedToolchainLifecycle(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("LOGOS_DATA_DIR", tmpDir)
+
+	cfg, err := config.Load(tmpDir)
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	store, err := db.Open(tmpDir)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer store.Close()
+
+	echoSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"echo":   in["query"],
+			"method": r.Method,
+		})
+	}))
+	defer echoSrv.Close()
+
+	reg := NewRegistry(store)
+	pyWorker := NewPyWorker(cfg)
+	diag := NewDiagramTool(cfg, pyWorker)
+	reg.Register(diag, 4)
+	reg.Register(NewMetaSearchTool(cfg), 4)
+	if err := reg.InitManagedTools(); err != nil {
+		t.Fatalf("InitManagedTools failed: %v", err)
+	}
+
+	all, err := reg.ListAllManaged()
+	if err != nil || len(all) != 2 {
+		t.Fatalf("expected 2 seeded builtin tools, got %d err=%v", len(all), err)
+	}
+
+	// Deleting a builtin must be rejected
+	if err := reg.DeleteManagedTool("meta_search"); err == nil {
+		t.Fatalf("expected DeleteManagedTool to reject builtin tool deletion")
+	}
+
+	// Disabling a builtin removes it from ListMeta/OpenAITools & blocks execution
+	disabled := false
+	if _, err := reg.ToggleManagedTool("meta_search", &disabled, "admin"); err != nil {
+		t.Fatalf("ToggleManagedTool disable failed: %v", err)
+	}
+	for _, m := range reg.ListEnabledMeta() {
+		if m.ID == "meta_search" {
+			t.Fatalf("expected disabled meta_search omitted from ListEnabledMeta")
+		}
+	}
+	if _, err := reg.Execute(context.Background(), "assistant", "", "meta_search", json.RawMessage(`{"query":"test"}`)); err == nil || !strings.Contains(err.Error(), "禁用") {
+		t.Fatalf("expected disabled error when executing disabled builtin, got: %v", err)
+	}
+
+	// Add a custom HTTP tool
+	cfgJSON, _ := json.Marshal(HTTPToolConfig{
+		URL:          echoSrv.URL,
+		Method:       "POST",
+		AllowPrivate: true,
+	})
+	created, err := reg.UpsertManagedTool(ManagedTool{
+		ID:                   "custom_echo",
+		Kind:                 "http",
+		Name:                 "Custom Echo",
+		ZhName:               "自定义回声",
+		Category:             "custom",
+		Description:          "Echo input query parameter",
+		ParametersSchemaJSON: `{"type":"object","required":["query"],"properties":{"query":{"type":"string"}}}`,
+		ConfigJSON:           string(cfgJSON),
+		Enabled:              true,
+		MaxConcurrency:       2,
+		TimeoutSec:           15,
+	}, "admin", true)
+	if err != nil || created.Kind != "http" {
+		t.Fatalf("UpsertManagedTool create failed: err=%v created=%+v", err, created)
+	}
+
+	// Execute custom tool through unified registry
+	res, err := reg.Execute(context.Background(), "assistant", "s_custom", "custom_echo", json.RawMessage(`{"query":"logos_v136"}`))
+	if err != nil || !res.OK {
+		t.Fatalf("custom http tool execute failed: err=%v res=%+v", err, res)
+	}
+	if jsonObj, _ := res.Data["json"].(map[string]any); jsonObj["echo"] != "logos_v136" {
+		t.Fatalf("unexpected custom HTTP tool output: %+v", res.Data)
+	}
+
+	// Edit custom tool description & verify reflected in OpenAITools
+	created.Description = "Updated echo tool description"
+	if _, err := reg.UpsertManagedTool(*created, "admin", false); err != nil {
+		t.Fatalf("UpsertManagedTool update failed: %v", err)
+	}
+	foundUpdated := false
+	for _, oai := range reg.OpenAITools() {
+		if fn, _ := oai["function"].(map[string]any); fn["name"] == "custom_echo" && fn["description"] == "Updated echo tool description" {
+			foundUpdated = true
+		}
+	}
+	if !foundUpdated {
+		t.Fatalf("expected updated custom_echo description reflected in OpenAITools")
+	}
+
+	// Delete custom tool cleanly
+	if err := reg.DeleteManagedTool("custom_echo"); err != nil {
+		t.Fatalf("DeleteManagedTool failed: %v", err)
+	}
+	if _, err := reg.GetManagedTool("custom_echo"); err == nil {
+		t.Fatalf("expected deleted custom_echo not found")
+	}
+}
+

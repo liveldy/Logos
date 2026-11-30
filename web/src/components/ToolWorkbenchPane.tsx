@@ -5,6 +5,7 @@ import {
   Camera,
   ChevronDown,
   ClipboardCheck,
+  CloudDownload,
   ClipboardPaste,
   Code2,
   Download,
@@ -26,8 +27,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { api, handlePDFExportDelivery } from '../api';
-import { Book, DiagramReplaceSource, DocSummary, Document, ToolExecutionRecord, ToolJob, ToolResult, ToolWorkbenchTab } from '../types';
+import { api, handlePDFExportDelivery, resolveArtifactUrl } from '../api';
+import { Book, DiagramReplaceSource, DocSummary, Document, ToolExecutionRecord, ToolJob, ToolMeta, ToolResult, ToolWorkbenchTab } from '../types';
 import { MarkdownLatexView, renderDiagramToSVGString } from './MarkdownLatexView';
 import { QuizSourceMeta, QuizWorkbenchPanel } from './QuizWorkbenchPanel';
 import { ScientificDiagramEditor } from './ScientificDiagramEditor';
@@ -408,6 +409,7 @@ text (270,320) : 自由画笔与公式标注 $y = f(x)$ | color=#dc2626,fs=14,bo
 
 interface Props {
   ownerKey?: string;
+  toolsMeta?: ToolMeta[];
   activeTab: ToolWorkbenchTab;
   onTabChange: (t: ToolWorkbenchTab) => void;
   theme: 'dark' | 'light';
@@ -433,6 +435,7 @@ interface Props {
 
 export const ToolWorkbenchPane: React.FC<Props> = ({
   ownerKey = 'guest',
+  toolsMeta = [],
   activeTab,
   onTabChange,
   theme,
@@ -646,8 +649,53 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   // 4. Quiz state
   const [quizImportMd, setQuizImportMd] = useState<string | undefined>(undefined);
 
+  // 1b. Web Download Tool
+  const [dlUrl, setDlUrl] = useState('');
+  const [dlFilename, setDlFilename] = useState('');
+  const [dlBusy, setDlBusy] = useState(false);
+  const [dlErr, setDlErr] = useState('');
+  const [dlRes, setDlRes] = useState<ToolResult | null>(null);
+  const [dlProgress, setDlProgress] = useState<{ progress?: number; stage?: string; processed?: number; total?: number } | null>(null);
+  const dlProgressIdRef = useRef<string>('');
+
   // 5. Unified History
   const [history, setHistory] = useState<ToolExecutionRecord[]>([]);
+
+  // 6. Custom Holos-Managed Tools
+  const customTools = toolsMeta.filter(
+    (t) =>
+      (t.kind && t.kind !== 'builtin') ||
+      !['doc_convert', 'web_download', 'meta_search', 'diagram_render', 'image_to_diagram', 'control_diagram_transform', 'quiz_engine'].includes(t.id),
+  );
+  const [selectedCustomToolId, setSelectedCustomToolId] = useState('');
+  const [customArgsJson, setCustomArgsJson] = useState('{}');
+  const [customBusy, setCustomBusy] = useState(false);
+  const [customErr, setCustomErr] = useState('');
+  const [customRes, setCustomRes] = useState<ToolResult | null>(null);
+
+  useEffect(() => {
+    if (customTools.length > 0 && !customTools.some((t) => t.id === selectedCustomToolId)) {
+      setSelectedCustomToolId(customTools[0].id);
+    }
+  }, [customTools, selectedCustomToolId]);
+
+  useEffect(() => {
+    const handler = (ev: Event) => {
+      const detail = (ev as CustomEvent).detail;
+      if (!detail || detail.type !== 'tool_progress') return;
+      const d = detail.data || {};
+      if (dlProgressIdRef.current && d.progress_id === dlProgressIdRef.current) {
+        setDlProgress({
+          progress: typeof d.progress === 'number' ? d.progress : undefined,
+          stage: d.stage,
+          processed: typeof d.processed === 'number' ? d.processed : undefined,
+          total: typeof d.total === 'number' ? d.total : undefined,
+        });
+      }
+    };
+    window.addEventListener('logos-sse-event', handler);
+    return () => window.removeEventListener('logos-sse-event', handler);
+  }, []);
 
   useEffect(() => {
     if (!prefillTool) return;
@@ -665,6 +713,11 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
         if (input.file_path) setConvFile({ filename: input.file_path.split(/[\\/]/).pop() || 'file', file_path: input.file_path });
       }
       if (output) setConvRes(output);
+    } else if (toolId === 'web_download') {
+      onTabChange('web_download');
+      if (input.url) setDlUrl(String(input.url));
+      if (input.filename) setDlFilename(String(input.filename));
+      if (output) setDlRes(output);
     } else if (toolId === 'meta_search') {
       onTabChange('meta_search');
       if (input.query) setSearchQ(input.query);
@@ -1133,6 +1186,43 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     }
   };
 
+  const formatDlBytes = (n?: number) => {
+    if (!n || n <= 0) return '0 B';
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+  };
+
+  const runWebDownload = async () => {
+    const u = dlUrl.trim();
+    if (!u) {
+      setDlErr('请输入要下载的 HTTP/HTTPS 链接');
+      return;
+    }
+    const pid = `dl_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    dlProgressIdRef.current = pid;
+    setDlBusy(true);
+    setDlErr('');
+    setDlRes(null);
+    setDlProgress({ progress: 0, stage: '正在建立连接...' });
+    try {
+      const res = await api.executeTool('web_download', {
+        url: u,
+        ...(dlFilename.trim() ? { filename: dlFilename.trim() } : {}),
+        _progress_id: pid,
+      });
+      setDlRes(res);
+      if (!res.ok) {
+        setDlErr(res.summary || '下载失败');
+      }
+    } catch (e: any) {
+      setDlErr(e?.message || '联网下载失败');
+    } finally {
+      setDlBusy(false);
+      dlProgressIdRef.current = '';
+    }
+  };
+
   return (
     <div className="tool-workbench">
       <div className="tool-tabs">
@@ -1141,6 +1231,12 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           onClick={() => onTabChange('doc_convert')}
         >
           <FileText size={14} /> 文档转换器
+        </button>
+        <button
+          className={`btn btn-sm ${activeTab === 'web_download' ? 'btn-primary' : ''}`}
+          onClick={() => onTabChange('web_download')}
+        >
+          <CloudDownload size={14} /> 联网下载
         </button>
         <button
           className={`btn btn-sm ${activeTab === 'meta_search' ? 'btn-primary' : ''}`}
@@ -1160,6 +1256,14 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
         >
           <ClipboardCheck size={14} /> 测验
         </button>
+        {customTools.length > 0 && (
+          <button
+            className={`btn btn-sm ${activeTab === 'custom' ? 'btn-primary' : ''}`}
+            onClick={() => onTabChange('custom')}
+          >
+            <Sparkles size={14} /> 扩展工具 ({customTools.length})
+          </button>
+        )}
         <button
           className={`btn btn-sm ${activeTab === 'history' ? 'btn-primary' : ''}`}
           onClick={() => onTabChange('history')}
@@ -1917,6 +2021,12 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                       className="btn btn-sm"
                       onClick={() => {
                         if (h.tool_id === 'doc_convert') onTabChange('doc_convert');
+                        if (h.tool_id === 'web_download') {
+                          setDlUrl(h.input?.url || '');
+                          setDlFilename(h.input?.filename || '');
+                          setDlRes(h.output);
+                          onTabChange('web_download');
+                        }
                         if (h.tool_id === 'meta_search') {
                           setSearchQ(h.input?.query || '');
                           setSearchRes(h.output);
@@ -1944,6 +2054,222 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                   </div>
                 </div>
               ))
+            )}
+          </div>
+        )}
+
+        {activeTab === 'web_download' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="msg-bubble" style={{ alignSelf: 'stretch' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 600 }}>联网文件下载（持久化保存在云端工作区）</div>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5 }}>
+                  <span style={{ color: 'var(--text-muted)' }}>目标链接（HTTP/HTTPS）</span>
+                  <input
+                    type="url"
+                    value={dlUrl}
+                    onChange={(e) => setDlUrl(e.target.value)}
+                    placeholder="https://example.com/document.pdf"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !dlBusy) void runWebDownload();
+                    }}
+                  />
+                </label>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                  <label style={{ flex: 1, minWidth: 180, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5 }}>
+                    <span style={{ color: 'var(--text-muted)' }}>保存文件名（可选）</span>
+                    <input
+                      type="text"
+                      value={dlFilename}
+                      onChange={(e) => setDlFilename(e.target.value)}
+                      placeholder="留空则从响应头或链接自动识别"
+                    />
+                  </label>
+                  <button className="btn btn-primary" disabled={dlBusy} onClick={runWebDownload}>
+                    <CloudDownload size={14} /> {dlBusy ? '下载中...' : '开始下载'}
+                  </button>
+                </div>
+
+                {dlBusy && dlProgress && (
+                  <div className="tool-progress-block">
+                    <div className="tool-progress-meta">
+                      <span>
+                        {(dlProgress.stage || '下载中...')}
+                        {dlProgress.processed ? ` (${formatDlBytes(dlProgress.processed)}${dlProgress.total ? ` / ${formatDlBytes(dlProgress.total)}` : ''})` : ''}
+                      </span>
+                      <span>{typeof dlProgress.progress === 'number' && dlProgress.progress >= 0 ? `${Math.round(dlProgress.progress)}%` : '进行中'}</span>
+                    </div>
+                    <div className="tool-progress-track">
+                      <div
+                        className={`tool-progress-fill${typeof dlProgress.progress !== 'number' || dlProgress.progress < 0 ? ' indeterminate' : ''}`}
+                        style={typeof dlProgress.progress === 'number' && dlProgress.progress >= 0 ? { width: `${Math.max(4, Math.min(100, dlProgress.progress))}%` } : undefined}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {dlErr && (
+                  <div style={{ color: 'var(--danger)', fontSize: 12.5 }}>{dlErr}</div>
+                )}
+              </div>
+            </div>
+
+            {dlRes && dlRes.ok && (
+              <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ fontSize: 13, fontWeight: 600 }}>{dlRes.summary}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', wordBreak: 'break-all' }}>
+                  工作区路径：<code>{dlRes.data?.file_path || ''}</code>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {dlRes.data?.download_url && (
+                    <a
+                      className="btn btn-sm"
+                      href={resolveArtifactUrl(dlRes.data.download_url)}
+                      target="_blank"
+                      rel="noreferrer"
+                      download={dlRes.data?.filename || undefined}
+                    >
+                      下载到本地
+                    </a>
+                  )}
+                  {dlRes.data?.file_path && (
+                    <button
+                      className="btn btn-sm btn-primary"
+                      onClick={() => {
+                        const fp = dlRes.data?.file_path;
+                        if (!fp) return;
+                        setConvDir('import');
+                        setConvFile({
+                          filename: dlRes.data?.filename || 'downloaded',
+                          file_path: fp,
+                        });
+                        onTabChange('doc_convert');
+                      }}
+                    >
+                      在文档转换器打开
+                    </button>
+                  )}
+                  {dlRes.data?.file_path && (
+                    <button
+                      className="btn btn-sm"
+                      onClick={() => {
+                        const fp = dlRes.data?.file_path;
+                        if (!fp) return;
+                        onSendToAssistant(
+                          `我已下载文件 ${dlRes.data?.filename || ''}（工作区路径：${fp}），请帮我分析或转换其中的内容。`,
+                        );
+                      }}
+                    >
+                      让助手处理
+                    </button>
+                  )}
+                </div>
+                {dlRes.data?.text_preview && (
+                  <pre style={{ margin: 0, maxHeight: 240, overflow: 'auto', fontSize: 12, background: 'var(--bg-elevated)', padding: 10, borderRadius: 6 }}>
+                    {dlRes.data.text_preview}
+                  </pre>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'custom' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {customTools.length === 0 ? (
+              <div style={{ padding: 30, textAlign: 'center', color: 'var(--text-muted)' }}>
+                暂无 Holos 扩展自定义工具，管理员可在 Holos 控制台新增工具链。
+              </div>
+            ) : (
+              (() => {
+                const cur = customTools.find((t) => t.id === selectedCustomToolId) || customTools[0];
+                const runCustomTool = async () => {
+                  if (!cur) return;
+                  let parsed: Record<string, any> = {};
+                  try {
+                    const txt = customArgsJson.trim() || '{}';
+                    const v = JSON.parse(txt);
+                    if (!v || typeof v !== 'object' || Array.isArray(v)) {
+                      setCustomErr('参数必须为 JSON 对象');
+                      return;
+                    }
+                    parsed = v;
+                  } catch {
+                    setCustomErr('JSON 参数格式错误');
+                    return;
+                  }
+                  setCustomBusy(true);
+                  setCustomErr('');
+                  setCustomRes(null);
+                  try {
+                    const res = await api.executeTool(cur.id, parsed);
+                    setCustomRes(res);
+                    if (!res.ok) setCustomErr(res.summary || '执行失败');
+                  } catch (e: any) {
+                    setCustomErr(e?.message || '工具执行失败');
+                  } finally {
+                    setCustomBusy(false);
+                  }
+                };
+                return (
+                  <>
+                    <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <select
+                          value={cur.id}
+                          onChange={(e) => {
+                            setSelectedCustomToolId(e.target.value);
+                            setCustomRes(null);
+                            setCustomErr('');
+                          }}
+                          style={{ flex: 1, minWidth: 200 }}
+                        >
+                          {customTools.map((ct) => (
+                            <option key={ct.id} value={ct.id}>
+                              {ct.zh_name || ct.name || ct.id} ({ct.id})
+                            </option>
+                          ))}
+                        </select>
+                        <span className="badge">{cur.kind}</span>
+                      </div>
+                      {cur.description && (
+                        <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>{cur.description}</div>
+                      )}
+                      {cur.schema && (
+                        <div style={{ fontSize: 11.5, color: 'var(--text-faint)' }}>
+                          参数 Schema：<code>{JSON.stringify(cur.schema)}</code>
+                        </div>
+                      )}
+                      <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5 }}>
+                        <span style={{ color: 'var(--text-muted)' }}>调用参数 (JSON)</span>
+                        <textarea
+                          rows={5}
+                          value={customArgsJson}
+                          onChange={(e) => setCustomArgsJson(e.target.value)}
+                          placeholder='{"query": "example"}'
+                          style={{ fontFamily: 'monospace', fontSize: 12 }}
+                        />
+                      </label>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button className="btn btn-primary" disabled={customBusy} onClick={runCustomTool}>
+                          <Play size={14} /> {customBusy ? '执行中...' : '运行工具'}
+                        </button>
+                      </div>
+                      {customErr && <div style={{ color: 'var(--danger)', fontSize: 12.5 }}>{customErr}</div>}
+                    </div>
+                    {customRes && (
+                      <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        <div style={{ fontSize: 13, fontWeight: 600 }}>{customRes.summary}</div>
+                        {customRes.data && (
+                          <pre style={{ margin: 0, maxHeight: 280, overflow: 'auto', fontSize: 12, background: 'var(--bg-elevated)', padding: 10, borderRadius: 6 }}>
+                            {JSON.stringify(customRes.data, null, 2)}
+                          </pre>
+                        )}
+                      </div>
+                    )}
+                  </>
+                );
+              })()
             )}
           </div>
         )}

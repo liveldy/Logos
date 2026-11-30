@@ -8,7 +8,6 @@ import {
   BookOpen,
   BookPlus,
   ChevronDown,
-  ChevronLeft,
   ChevronRight,
   Clipboard,
   ClipboardCheck,
@@ -54,8 +53,6 @@ import { api, handlePDFExportDelivery } from '../api';
 import { Book, CloudUser, DiagramEditTarget, DocSummary, Document, DocVersion, ShareItem } from '../types';
 import { browserLocalStore } from '../services/localStore';
 import {
-  buildSmartGroupedPages,
-  computeSmartRowBudget,
   deriveUnifiedDocMeta,
   groupAndOrderBookDocs,
   isCustomImageCover,
@@ -406,30 +403,11 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   const [dragDoc, setDragDoc] = useState<{ bookId: string; docId: string } | null>(null);
   const [dragOverId, setDragOverId] = useState<string>('');
   const [exportingBookId, setExportingBookId] = useState<string>('');
-  const [sidebarPage, setSidebarPage] = useState(0);
-  const [dirPageCapacity, setDirPageCapacity] = useState(14);
-  const [bookPages, setBookPages] = useState<Record<string, number>>({});
   const [bookCtxMenu, setBookCtxMenu] = useState<{ x: number; y: number; book: Book; orderedAll: DocSummary[] } | null>(null);
   const [groupCtxMenu, setGroupCtxMenu] = useState<{ x: number; y: number; book: Book; groupName: string } | null>(null);
   const [sortingBookId, setSortingBookId] = useState<string>('');
   const docListRef = useRef<HTMLDivElement>(null);
   const bookCtxTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    const el = docListRef.current;
-    if (!el) return;
-    const recalc = () => {
-      setDirPageCapacity(computeSmartRowBudget(el.clientHeight || 520));
-    };
-    recalc();
-    if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(() => recalc());
-      ro.observe(el);
-      return () => ro.disconnect();
-    }
-    window.addEventListener('resize', recalc);
-    return () => window.removeEventListener('resize', recalc);
-  }, []);
 
   useEffect(() => {
     if (!bookCtxMenu && !groupCtxMenu) return;
@@ -451,7 +429,6 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   const isExpanded = (bookId: string) => expanded[bookId] !== false;
   const toggleBook = (bookId: string) => {
     setExpanded((p) => ({ ...p, [bookId]: !isExpanded(bookId) }));
-    setSidebarPage(0);
   };
 
   const filteredBooks = webCloudOnly ? books : books.filter((b) => scope === 'all' || (b.storage || 'local') === scope);
@@ -470,94 +447,6 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   }
 
   const searching = !!searchQuery.trim();
-  const bookPageBudget = Math.max(4, Math.min(dirPageCapacity - 2, 14));
-  const computeBookSmart = useCallback(
-    (b: Book, rawList: DocSummary[], requestedPage = 0) => {
-      const { orderedAll, groups } = groupAndOrderBookDocs(b, rawList);
-      const smart = buildSmartGroupedPages(
-        groups.map((g) => ({ name: g.name, items: g.docs })),
-        (gName) => !searching && !!gName && !!groupCollapsed[`${b.id}::${gName}`],
-        searching ? Math.max(1000, orderedAll.length + groups.length + 10) : bookPageBudget,
-        searching ? 0 : requestedPage,
-      );
-      return { orderedAll, ...smart };
-    },
-    [bookPageBudget, groupCollapsed, searching],
-  );
-
-  type DirEntry = { kind: 'book'; book: Book; rowsWeight: number } | { kind: 'doc'; doc: DocSummary };
-  const directoryEntries: DirEntry[] = [
-    ...filteredBooks.map((book) => {
-      const open = isExpanded(book.id) || searching;
-      if (!open) return { kind: 'book' as const, book, rowsWeight: 1 };
-      const rawList = docsByBook.get(book.id) || [];
-      const smart = computeBookSmart(book, rawList, bookPages[book.id] || 0);
-      let visibleRows = 1;
-      for (const s of smart.slices) {
-        if (s.name) visibleRows += 1;
-        if (!s.collapsed) visibleRows += s.items.length;
-      }
-      if (smart.totalPages > 1) visibleRows += 1;
-      return { kind: 'book' as const, book, rowsWeight: Math.max(2, Math.min(visibleRows + 1, dirPageCapacity)) };
-    }),
-    ...standaloneDocs.map((doc) => ({ kind: 'doc' as const, doc })),
-  ];
-
-  const directoryPages: DirEntry[][] = (() => {
-    if (searching || directoryEntries.length === 0) return [directoryEntries];
-    const pages: DirEntry[][] = [];
-    let current: DirEntry[] = [];
-    let used = 0;
-    for (const entry of directoryEntries) {
-      const weight = entry.kind === 'book' ? entry.rowsWeight : 1;
-      if (current.length > 0 && used + weight > dirPageCapacity) {
-        pages.push(current);
-        current = [entry];
-        used = weight;
-      } else {
-        current.push(entry);
-        used += weight;
-      }
-    }
-    if (current.length > 0) pages.push(current);
-    return pages;
-  })();
-
-  const totalDirectoryEntries = directoryEntries.length;
-  const totalSidebarPages = Math.max(1, directoryPages.length);
-  const safeSidebarPage = Math.max(0, Math.min(sidebarPage, totalSidebarPages - 1));
-  const visibleEntries = directoryPages[safeSidebarPage] || directoryEntries;
-
-  // Auto-follow newly selected active document across smart directory & chapter pages
-  useEffect(() => {
-    if (!activeId || searching) return;
-    const activeDoc = filteredDocs.find((d) => d.id === activeId);
-    if (!activeDoc) return;
-    if (activeDoc.book_id) {
-      const ownerBook = filteredBooks.find(
-        (b) => b.id === activeDoc.book_id && (b.storage || 'local') === (activeDoc.storage || 'local'),
-      );
-      if (ownerBook) {
-        const rawList = docsByBook.get(ownerBook.id) || [];
-        const { pages } = computeBookSmart(ownerBook, rawList, bookPages[ownerBook.id] || 0);
-        const pageIdx = pages.findIndex((slices) =>
-          slices.some((s) => s.items.some((x) => x.id === activeId)),
-        );
-        if (pageIdx >= 0) {
-          setBookPages((prev) => (prev[ownerBook.id] === pageIdx ? prev : { ...prev, [ownerBook.id]: pageIdx }));
-        }
-        const dirPageIdx = directoryPages.findIndex((entries) =>
-          entries.some((e) => e.kind === 'book' && e.book.id === ownerBook.id),
-        );
-        if (dirPageIdx >= 0) setSidebarPage(dirPageIdx);
-        return;
-      }
-    }
-    const dirPageIdx = directoryPages.findIndex((entries) =>
-      entries.some((e) => e.kind === 'doc' && e.doc.id === activeId),
-    );
-    if (dirPageIdx >= 0) setSidebarPage(dirPageIdx);
-  }, [activeId]);
 
   const handleDropReorder = async (book: Book, orderedAll: DocSummary[], targetDocId: string) => {
     setDragOverId('');
@@ -735,178 +624,143 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
       </div>
 
       <div className="doc-list" ref={docListRef}>
-        {(() => {
-          const visibleBooks = visibleEntries.filter((e): e is { kind: 'book'; book: Book; rowsWeight: number } => e.kind === 'book').map((e) => e.book);
-          const visibleStandalone = visibleEntries.filter((e): e is { kind: 'doc'; doc: DocSummary } => e.kind === 'doc').map((e) => e.doc);
+        {filteredBooks.map((b) => {
+          const rawList = docsByBook.get(b.id) || [];
+          const { orderedAll, groups } = groupAndOrderBookDocs(b, rawList);
+          const open = isExpanded(b.id) || searching;
+          const bStorage = b.storage || 'local';
+          const remoteSourceShare = b.source_share_id ? shareItemsById?.get(b.source_share_id) : undefined;
+          const remoteBookHasUpdate =
+            !!b.source_share_id &&
+            !!remoteSourceShare &&
+            hasRemoteShareUpdate(b.source_share_updated_at, remoteSourceShare.updated_at);
+          const openBookMenuAt = (cx: number, cy: number) => {
+            const menuW = 210;
+            const menuH = 300;
+            setGroupCtxMenu(null);
+            setBookCtxMenu({
+              x: Math.min(cx, Math.max(8, window.innerWidth - menuW - 8)),
+              y: Math.min(cy, Math.max(8, window.innerHeight - menuH - 8)),
+              book: b,
+              orderedAll,
+            });
+          };
           return (
-            <>
-              {visibleBooks.map((b) => {
-                const rawList = docsByBook.get(b.id) || [];
-                const { orderedAll, totalPages: totalBookPages, page: safeBookPage, slices: pageSlices } = computeBookSmart(b, rawList, bookPages[b.id] || 0);
-                const open = isExpanded(b.id) || searching;
-                const bStorage = b.storage || 'local';
-                const remoteSourceShare = b.source_share_id ? shareItemsById?.get(b.source_share_id) : undefined;
-                const remoteBookHasUpdate =
-                  !!b.source_share_id &&
-                  !!remoteSourceShare &&
-                  hasRemoteShareUpdate(b.source_share_updated_at, remoteSourceShare.updated_at);
-                const openBookMenuAt = (cx: number, cy: number) => {
-                  const menuW = 210;
-                  const menuH = 300;
-                  setGroupCtxMenu(null);
-                  setBookCtxMenu({
-                    x: Math.min(cx, Math.max(8, window.innerWidth - menuW - 8)),
-                    y: Math.min(cy, Math.max(8, window.innerHeight - menuH - 8)),
-                    book: b,
-                    orderedAll,
-                  });
-                };
-                return (
-                  <div key={`${bStorage}:${b.id}`} className="book-card">
-                    <div
-                      className="book-card-head"
-                      onClick={() => toggleBook(b.id)}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        openBookMenuAt(e.clientX, e.clientY);
-                      }}
-                      onTouchStart={(e) => {
-                        const touch = e.touches[0];
-                        if (!touch) return;
-                        const tx = touch.clientX;
-                        const ty = touch.clientY;
-                        if (bookCtxTimerRef.current) window.clearTimeout(bookCtxTimerRef.current);
-                        bookCtxTimerRef.current = window.setTimeout(() => {
-                          openBookMenuAt(tx, ty);
-                        }, 520);
-                      }}
-                      onTouchEnd={() => {
-                        if (bookCtxTimerRef.current) {
-                          window.clearTimeout(bookCtxTimerRef.current);
-                          bookCtxTimerRef.current = null;
-                        }
-                      }}
-                      onTouchMove={() => {
-                        if (bookCtxTimerRef.current) {
-                          window.clearTimeout(bookCtxTimerRef.current);
-                          bookCtxTimerRef.current = null;
-                        }
-                      }}
-                    >
-                      {open ? <ChevronDown size={14} style={{ flexShrink: 0 }} /> : <ChevronRight size={14} style={{ flexShrink: 0 }} />}
-                      {renderCover(b)}
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                          <span style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {b.title}
-                          </span>
-                          {remoteBookHasUpdate && (
-                            <span
-                              title="共享区有新版本可同步（右键菜单更新）"
-                              style={{ width: 6, height: 6, borderRadius: 99, background: 'var(--accent)', flexShrink: 0 }}
-                            />
-                          )}
-                          {!webCloudOnly && (
-                            <span style={{ fontSize: 10, color: bStorage === 'cloud' ? 'var(--accent)' : 'var(--text-faint)', display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
-                              {bStorage === 'cloud' ? <Cloud size={11} /> : <Laptop size={11} />}
-                            </span>
-                          )}
-                        </div>
-                        <div style={{ fontSize: 11, color: 'var(--text-faint)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {b.author ? `${b.author} · ` : ''}{orderedAll.length} 篇
-                        </div>
-                      </div>
-                    </div>
-
-                    {open && (
-                      <>
-                        <div className="book-docs">
-                          {orderedAll.length === 0 ? (
-                            <div style={{ padding: '6px 8px', fontSize: 11.5, color: 'var(--text-faint)' }}>暂无文档</div>
-                          ) : (
-                            pageSlices.map((slice, grpIdx) => {
-                              const gKey = `${b.id}::${slice.name}`;
-                              if (!slice.name) {
-                                return slice.items.map((d) => renderDocBtn(d, { book: b, orderedAll }));
-                              }
-                              return (
-                                <div key={`${slice.name}_${safeBookPage}_${grpIdx}`} className="doc-group">
-                                  <div
-                                    className="doc-group-head"
-                                    onClick={() => {
-                                      setGroupCollapsed((p) => ({ ...p, [gKey]: !p[gKey] }));
-                                    }}
-                                    onContextMenu={(e) => {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                      setBookCtxMenu(null);
-                                      setGroupCtxMenu({
-                                        x: Math.min(e.clientX, Math.max(8, window.innerWidth - 190)),
-                                        y: Math.min(e.clientY, Math.max(8, window.innerHeight - 160)),
-                                        book: b,
-                                        groupName: slice.name,
-                                      });
-                                    }}
-                                  >
-                                    {slice.collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
-                                    <Folder size={12} color="var(--accent)" />
-                                    <span style={{ flex: 1, fontSize: 11.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                      {slice.name}{slice.continued ? '（续）' : ''}
-                                    </span>
-                                    <span style={{ fontSize: 10.5, color: 'var(--text-faint)' }}>{slice.totalCount}</span>
-                                  </div>
-                                  {!slice.collapsed && (
-                                    <div className="doc-group-items">
-                                      {slice.items.map((d) => renderDocBtn(d, { book: b, orderedAll }))}
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            })
-                          )}
-                        </div>
-
-                        {!searching && totalBookPages > 1 && (
-                          <div className="book-page-bar">
-                            <span>第 {safeBookPage + 1}/{totalBookPages} 页 · {orderedAll.length} 篇</span>
-                            <div className="kb-page-nav">
-                              <button
-                                type="button"
-                                className="kb-page-btn"
-                                title="上一页"
-                                disabled={safeBookPage <= 0}
-                                onClick={() => setBookPages((p) => ({ ...p, [b.id]: Math.max(0, safeBookPage - 1) }))}
-                              >
-                                <ChevronLeft size={12} />
-                              </button>
-                              <button
-                                type="button"
-                                className="kb-page-btn"
-                                title="下一页"
-                                disabled={safeBookPage >= totalBookPages - 1}
-                                onClick={() => setBookPages((p) => ({ ...p, [b.id]: Math.min(totalBookPages - 1, safeBookPage + 1) }))}
-                              >
-                                <ChevronRight size={12} />
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </>
+            <div key={`${bStorage}:${b.id}`} className="book-card">
+              <div
+                className="book-card-head"
+                onClick={() => toggleBook(b.id)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  openBookMenuAt(e.clientX, e.clientY);
+                }}
+                onTouchStart={(e) => {
+                  const touch = e.touches[0];
+                  if (!touch) return;
+                  const tx = touch.clientX;
+                  const ty = touch.clientY;
+                  if (bookCtxTimerRef.current) window.clearTimeout(bookCtxTimerRef.current);
+                  bookCtxTimerRef.current = window.setTimeout(() => {
+                    openBookMenuAt(tx, ty);
+                  }, 520);
+                }}
+                onTouchEnd={() => {
+                  if (bookCtxTimerRef.current) {
+                    window.clearTimeout(bookCtxTimerRef.current);
+                    bookCtxTimerRef.current = null;
+                  }
+                }}
+                onTouchMove={() => {
+                  if (bookCtxTimerRef.current) {
+                    window.clearTimeout(bookCtxTimerRef.current);
+                    bookCtxTimerRef.current = null;
+                  }
+                }}
+              >
+                {open ? <ChevronDown size={14} style={{ flexShrink: 0 }} /> : <ChevronRight size={14} style={{ flexShrink: 0 }} />}
+                {renderCover(b)}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <span style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {b.title}
+                    </span>
+                    {remoteBookHasUpdate && (
+                      <span
+                        title="共享区有新版本可同步（右键菜单更新）"
+                        style={{ width: 6, height: 6, borderRadius: 99, background: 'var(--accent)', flexShrink: 0 }}
+                      />
+                    )}
+                    {!webCloudOnly && (
+                      <span style={{ fontSize: 10, color: bStorage === 'cloud' ? 'var(--accent)' : 'var(--text-faint)', display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
+                        {bStorage === 'cloud' ? <Cloud size={11} /> : <Laptop size={11} />}
+                      </span>
                     )}
                   </div>
-                );
-              })}
+                  <div style={{ fontSize: 11, color: 'var(--text-faint)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {b.author ? `${b.author} · ` : ''}{orderedAll.length} 篇
+                  </div>
+                </div>
+              </div>
 
-              {visibleStandalone.length > 0 && (
-                <div className="kb-standalone-section" style={{ marginTop: 2 }}>
-                  <div style={{ fontSize: 11, color: 'var(--text-faint)', padding: '4px 8px' }}>未归属文档</div>
-                  {visibleStandalone.map((d) => renderDocBtn(d))}
+              {open && (
+                <div className="book-docs">
+                  {orderedAll.length === 0 ? (
+                    <div style={{ padding: '6px 8px', fontSize: 11.5, color: 'var(--text-faint)' }}>暂无文档</div>
+                  ) : (
+                    groups.map((grp, grpIdx) => {
+                      const gKey = `${b.id}::${grp.name}`;
+                      const isCollapsed = !searching && !!grp.name && !!groupCollapsed[gKey];
+                      if (!grp.name) {
+                        return grp.docs.map((d) => renderDocBtn(d, { book: b, orderedAll }));
+                      }
+                      return (
+                        <div key={`${grp.name}_${grpIdx}`} className="doc-group">
+                          <div
+                            className="doc-group-head"
+                            onClick={() => {
+                              setGroupCollapsed((p) => ({ ...p, [gKey]: !p[gKey] }));
+                            }}
+                            onContextMenu={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setBookCtxMenu(null);
+                              setGroupCtxMenu({
+                                x: Math.min(e.clientX, Math.max(8, window.innerWidth - 190)),
+                                y: Math.min(e.clientY, Math.max(8, window.innerHeight - 160)),
+                                book: b,
+                                groupName: grp.name,
+                              });
+                            }}
+                          >
+                            {isCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+                            <Folder size={12} color="var(--accent)" />
+                            <span style={{ flex: 1, fontSize: 11.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {grp.name}
+                            </span>
+                            <span style={{ fontSize: 10.5, color: 'var(--text-faint)' }}>{grp.docs.length}</span>
+                          </div>
+                          {!isCollapsed && (
+                            <div className="doc-group-items">
+                              {grp.docs.map((d) => renderDocBtn(d, { book: b, orderedAll }))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
               )}
-            </>
+            </div>
           );
-        })()}
+        })}
+
+        {standaloneDocs.length > 0 && (
+          <div className="kb-standalone-section" style={{ marginTop: 2 }}>
+            <div style={{ fontSize: 11, color: 'var(--text-faint)', padding: '4px 8px' }}>未归属文档</div>
+            {standaloneDocs.map((d) => renderDocBtn(d))}
+          </div>
+        )}
 
         {filteredBooks.length === 0 && filteredDocs.length === 0 && (
           <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-muted)', fontSize: 12.5 }}>
@@ -923,38 +777,6 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
           </div>
         )}
       </div>
-
-      {!searching && totalSidebarPages > 1 && (
-        <div className="kb-pagination-bar">
-          <span>目录第 {safeSidebarPage + 1}/{totalSidebarPages} 页 · {totalDirectoryEntries} 项</span>
-          <div className="kb-page-nav">
-            <button
-              type="button"
-              className="kb-page-btn"
-              title="上一页"
-              disabled={safeSidebarPage <= 0}
-              onClick={() => {
-                setSidebarPage((p) => Math.max(0, p - 1));
-                docListRef.current?.scrollTo({ top: 0 });
-              }}
-            >
-              <ChevronLeft size={12} />
-            </button>
-            <button
-              type="button"
-              className="kb-page-btn"
-              title="下一页"
-              disabled={safeSidebarPage >= totalSidebarPages - 1}
-              onClick={() => {
-                setSidebarPage((p) => Math.min(totalSidebarPages - 1, p + 1));
-                docListRef.current?.scrollTo({ top: 0 });
-              }}
-            >
-              <ChevronRight size={12} />
-            </button>
-          </div>
-        </div>
-      )}
 
       {bookCtxMenu && (() => {
         const b = bookCtxMenu.book;

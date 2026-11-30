@@ -15,6 +15,7 @@ import (
 	"logos-server/internal/audit"
 	"logos-server/internal/auth"
 	"logos-server/internal/share"
+	"logos-server/internal/tools"
 	"time"
 )
 
@@ -859,6 +860,19 @@ func (s *Server) handleHolosAction(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, resp)
 		return
 	}
+	if req.PanelID == "tools_manage" {
+		resp, status, tErr := s.handleHolosToolsAction(req.ActionID, req.ItemID, req.InputValue, extra, actorID, actorName)
+		if tErr != nil {
+			s.auditLog(r, audit.LevelError, "tools", actorID, "holos_tools_action_error", fmt.Sprintf("Holos 工具链操作 %s 失败", req.ActionID), tErr.Error())
+			writeErr(w, status, tErr.Error())
+			return
+		}
+		if req.ActionID != "get_tool_template" && req.ActionID != "get_tool" {
+			s.auditLog(r, audit.LevelInfo, "tools", actorID, "holos_tools_action", fmt.Sprintf("Holos 工具链操作 %s (%s)", req.ActionID, req.ItemID), fmt.Sprintf("actor=%s", actorName))
+		}
+		writeJSON(w, status, resp)
+		return
+	}
 	resp, err := s.shareMgr.ApplyHolosActionWithExtra(req.PanelID, req.ActionID, req.ItemID, req.InputValue, extra, actorID, actorName)
 	if err != nil {
 		writeShareErr(w, err)
@@ -866,6 +880,315 @@ func (s *Server) handleHolosAction(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditLog(r, audit.LevelInfo, "share", "", "holos_"+req.ActionID, fmt.Sprint(resp["message"]), fmt.Sprintf("panel=%s item=%s actor=%s", req.PanelID, req.ItemID, actorName))
 	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) handleHolosToolsAction(actionID, itemID, inputValue string, extra map[string]any, actorID, actorName string) (map[string]any, int, error) {
+	if s.registry == nil {
+		return nil, http.StatusServiceUnavailable, fmt.Errorf("工具注册表未初始化")
+	}
+	actor := strings.TrimSpace(actorName)
+	if actor == "" {
+		actor = strings.TrimSpace(actorID)
+	}
+	if actor == "" {
+		actor = "holos-admin"
+	}
+
+	switch actionID {
+	case "get_tool_template":
+		tpl := tools.ManagedTool{
+			ID:             "",
+			Kind:           "http",
+			Name:           "",
+			ZhName:         "",
+			Category:       "custom",
+			Description:    "",
+			Enabled:        true,
+			MaxConcurrency: 4,
+			TimeoutSec:     60,
+			IsBuiltin:      false,
+			ParametersSchemaJSON: `{
+  "type": "object",
+  "required": ["query"],
+  "properties": {
+    "query": {
+      "type": "string",
+      "description": "输入参数说明"
+    }
+  }
+}`,
+			ConfigJSON: `{
+  "url": "https://example.com/api/tool",
+  "method": "POST",
+  "headers": {},
+  "body_template": "",
+  "allow_private": false
+}`,
+		}
+		return map[string]any{
+			"ok":          true,
+			"modal_type":  "tool",
+			"modal_mode":  "create",
+			"save_action": "create_tool",
+			"tool":        tpl,
+		}, http.StatusOK, nil
+
+	case "get_tool":
+		mt, err := s.registry.GetManagedTool(itemID)
+		if err != nil {
+			return nil, http.StatusNotFound, err
+		}
+		return map[string]any{
+			"ok":          true,
+			"modal_type":  "tool",
+			"modal_mode":  "edit",
+			"save_action": "edit_tool",
+			"tool":        mt,
+		}, http.StatusOK, nil
+
+	case "create_tool", "add_tool":
+		def := tools.ManagedTool{
+			Kind:           "http",
+			Category:       "custom",
+			Enabled:        true,
+			MaxConcurrency: 4,
+			TimeoutSec:     60,
+		}
+		mt, err := decodeManagedToolPayload(itemID, inputValue, extra, &def)
+		if err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		saved, err := s.registry.UpsertManagedTool(mt, actor, true)
+		if err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		return map[string]any{
+			"ok":      true,
+			"message": fmt.Sprintf("已新增工具 %s (%s)", saved.ZhName, saved.ID),
+			"tool":    saved,
+		}, http.StatusOK, nil
+
+	case "edit_tool", "save_tool":
+		targetID := strings.TrimSpace(itemID)
+		if targetID == "" {
+			if v, ok := extra["id"].(string); ok {
+				targetID = strings.TrimSpace(v)
+			}
+		}
+		if targetID == "" {
+			if tm, ok := extra["tool"].(map[string]any); ok {
+				if v, ok := tm["id"].(string); ok {
+					targetID = strings.TrimSpace(v)
+				}
+			}
+		}
+		existing, err := s.registry.GetManagedTool(targetID)
+		if err != nil {
+			return nil, http.StatusNotFound, err
+		}
+		mt, err := decodeManagedToolPayload(targetID, inputValue, extra, existing)
+		if err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		saved, err := s.registry.UpsertManagedTool(mt, actor, false)
+		if err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		return map[string]any{
+			"ok":      true,
+			"message": fmt.Sprintf("已保存工具 %s (%s) 配置", saved.ZhName, saved.ID),
+			"tool":    saved,
+		}, http.StatusOK, nil
+
+	case "toggle_tool":
+		var setEnabled *bool
+		if v, ok := extra["enabled"].(bool); ok {
+			setEnabled = &v
+		}
+		saved, err := s.registry.ToggleManagedTool(itemID, setEnabled, actor)
+		if err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		stateText := "停用"
+		if saved.Enabled {
+			stateText = "启用"
+		}
+		return map[string]any{
+			"ok":      true,
+			"message": fmt.Sprintf("已%s工具 %s (%s)", stateText, saved.ZhName, saved.ID),
+			"tool":    saved,
+		}, http.StatusOK, nil
+
+	case "delete_tool":
+		if err := s.registry.DeleteManagedTool(itemID); err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		return map[string]any{
+			"ok":      true,
+			"message": fmt.Sprintf("已删除自定义工具 %s", itemID),
+		}, http.StatusOK, nil
+
+	default:
+		return nil, http.StatusBadRequest, fmt.Errorf("未知工具链管理操作: %s", actionID)
+	}
+}
+
+func decodeManagedToolPayload(itemID, inputValue string, extra map[string]any, base *tools.ManagedTool) (tools.ManagedTool, error) {
+	var mt tools.ManagedTool
+	if base != nil {
+		mt = *base
+	}
+	src := extra
+	if tm, ok := extra["tool"].(map[string]any); ok && tm != nil {
+		src = tm
+	}
+	if len(src) > 0 {
+		rawBytes, _ := json.Marshal(src)
+		if err := json.Unmarshal(rawBytes, &mt); err != nil {
+			return mt, fmt.Errorf("工具参数解析失败: %w", err)
+		}
+	}
+	iv := strings.TrimSpace(inputValue)
+	if strings.HasPrefix(iv, "{") {
+		if err := json.Unmarshal([]byte(iv), &mt); err != nil {
+			return mt, fmt.Errorf("输入 JSON 解析失败: %w", err)
+		}
+	} else if iv != "" && mt.ID == "" && strings.TrimSpace(itemID) == "" {
+		mt.ID = iv
+	}
+	if strings.TrimSpace(mt.ID) == "" && strings.TrimSpace(itemID) != "" {
+		mt.ID = strings.TrimSpace(itemID)
+	}
+	return mt, nil
+}
+
+func (s *Server) handleHolosListTools(w http.ResponseWriter, r *http.Request) {
+	if !s.verifyHolosCallback(r) {
+		writeErr(w, http.StatusUnauthorized, "invalid holos callback token")
+		return
+	}
+	if s.registry == nil {
+		writeErr(w, http.StatusServiceUnavailable, "工具注册表未初始化")
+		return
+	}
+	list, err := s.registry.ListAllManaged()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "tools": list})
+}
+
+func (s *Server) handleHolosCreateTool(w http.ResponseWriter, r *http.Request) {
+	if !s.verifyHolosCallback(r) {
+		writeErr(w, http.StatusUnauthorized, "invalid holos callback token")
+		return
+	}
+	if s.registry == nil {
+		writeErr(w, http.StatusServiceUnavailable, "工具注册表未初始化")
+		return
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 2<<20))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		writeErr(w, http.StatusBadRequest, "无效 JSON 请求体")
+		return
+	}
+	def := tools.ManagedTool{
+		Kind:           "http",
+		Category:       "custom",
+		Enabled:        true,
+		MaxConcurrency: 4,
+		TimeoutSec:     60,
+	}
+	mt, err := decodeManagedToolPayload("", "", payload, &def)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	actorID := strings.TrimSpace(r.Header.Get("X-Holos-Actor-Id"))
+	actorName := strings.TrimSpace(r.Header.Get("X-Holos-Actor-Name"))
+	saved, err := s.registry.UpsertManagedTool(mt, firstStr(actorName, actorID, "holos-api"), true)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	s.auditLog(r, audit.LevelInfo, "tools", actorID, "holos_tool_create", fmt.Sprintf("新增工具 %s (%s)", saved.ZhName, saved.ID), saved.Kind)
+	writeJSON(w, http.StatusCreated, map[string]any{"ok": true, "tool": saved})
+}
+
+func (s *Server) handleHolosUpdateTool(w http.ResponseWriter, r *http.Request) {
+	if !s.verifyHolosCallback(r) {
+		writeErr(w, http.StatusUnauthorized, "invalid holos callback token")
+		return
+	}
+	if s.registry == nil {
+		writeErr(w, http.StatusServiceUnavailable, "工具注册表未初始化")
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	existing, err := s.registry.GetManagedTool(id)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, err.Error())
+		return
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 2<<20))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		writeErr(w, http.StatusBadRequest, "无效 JSON 请求体")
+		return
+	}
+	mt, err := decodeManagedToolPayload(id, "", payload, existing)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	mt.ID = id
+	actorID := strings.TrimSpace(r.Header.Get("X-Holos-Actor-Id"))
+	actorName := strings.TrimSpace(r.Header.Get("X-Holos-Actor-Name"))
+	saved, err := s.registry.UpsertManagedTool(mt, firstStr(actorName, actorID, "holos-api"), false)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	s.auditLog(r, audit.LevelInfo, "tools", actorID, "holos_tool_update", fmt.Sprintf("更新工具 %s (%s)", saved.ZhName, saved.ID), saved.Kind)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "tool": saved})
+}
+
+func (s *Server) handleHolosDeleteTool(w http.ResponseWriter, r *http.Request) {
+	if !s.verifyHolosCallback(r) {
+		writeErr(w, http.StatusUnauthorized, "invalid holos callback token")
+		return
+	}
+	if s.registry == nil {
+		writeErr(w, http.StatusServiceUnavailable, "工具注册表未初始化")
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	if err := s.registry.DeleteManagedTool(id); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	actorID := strings.TrimSpace(r.Header.Get("X-Holos-Actor-Id"))
+	s.auditLog(r, audit.LevelInfo, "tools", actorID, "holos_tool_delete", fmt.Sprintf("删除自定义工具 %s", id), "")
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "deleted": id})
+}
+
+func firstStr(vals ...string) string {
+	for _, v := range vals {
+		if strings.TrimSpace(v) != "" {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
 }
 
 func (s *Server) handleHolosCloudLogsAction(actionID, itemID, inputValue string, extra map[string]any, actorID, actorName string) (map[string]any, int, error) {
