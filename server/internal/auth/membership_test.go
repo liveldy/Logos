@@ -67,16 +67,23 @@ func TestMembershipTierProgressionAndLimits(t *testing.T) {
 		t.Fatalf("expected Paideia upgrade to raise limit above 500, got %v", err)
 	}
 
-	// 3. Unlock Dianoia (256MB, 2000/day) via cumulative 1,000,000 edited/saved chars
+	// 3. Char counts alone must NOT unlock Paideia / Dianoia anymore; 7 cumulative login days unlocks Dianoia (256MB, 2000/day)
 	if err := svc.RecordEditedChars(u.ID, 1_000_000); err != nil {
 		t.Fatalf("RecordEditedChars: %v", err)
 	}
+	uAfterChars, err := svc.GetUser(u.ID)
+	if err != nil || uAfterChars.Membership.CurrentTier.ID != TierPaideia {
+		t.Fatalf("expected 1M edited chars NOT to bypass login day rule, got tier=%+v", uAfterChars.Membership.CurrentTier)
+	}
+	for _, day := range []string{"2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28"} {
+		_ = svc.RecordLoginDayAt(u.ID, day)
+	}
 	u3, err := svc.GetUser(u.ID)
 	if err != nil || u3.QuotaBytes != 256*1024*1024 || u3.Membership.CurrentTier.ID != TierDianoia || u3.Membership.CurrentTier.DailyToolLimit != 2000 {
-		t.Fatalf("expected Dianoia 256MB/2000 via 1M chars, got quota=%d mem=%+v", u3.QuotaBytes, u3.Membership)
+		t.Fatalf("expected Dianoia 256MB/2000 via 7 login days, got quota=%d mem=%+v", u3.QuotaBytes, u3.Membership)
 	}
 
-	// 4. Unlock Noesis (512MB, 5000/day) via 3 shared books (or 10 docs / 100k chars)
+	// 4. Unlock Noesis (512MB, 5000/day) via 3 shared books
 	for _, sid := range []string{"shr_b1", "shr_b2", "shr_b3"} {
 		_ = svc.RecordApprovedShare(u.ID, sid, "book", 2000)
 	}
@@ -85,11 +92,16 @@ func TestMembershipTierProgressionAndLimits(t *testing.T) {
 		t.Fatalf("expected Noesis 512MB/5000 via 3 shared books, got quota=%d mem=%+v", u4.QuotaBytes, u4.Membership)
 	}
 
-	// 5. Unlock Ergon (1GB, unlimited=-1) via shared_chars >= 1,000,000
-	_ = svc.RecordApprovedShare(u.ID, "shr_d_big", "doc", 1_000_000)
+	// 5. Large shared char count in fewer docs must NOT unlock Ergon; 5 shared books unlocks Ergon (1GB, unlimited=-1)
+	_ = svc.RecordApprovedShare(u.ID, "shr_b4", "book", 1_000_000)
+	u4b, _ := svc.GetUser(u.ID)
+	if u4b.Membership.CurrentTier.ID != TierNoesis {
+		t.Fatalf("expected 1M shared chars with <5 books and <20 docs to stay Noesis, got %s", u4b.Membership.CurrentTier.ID)
+	}
+	_ = svc.RecordApprovedShare(u.ID, "shr_b5", "book", 500)
 	u5, err := svc.GetUser(u.ID)
 	if err != nil || u5.QuotaBytes != 1024*1024*1024 || u5.Membership.CurrentTier.ID != TierErgon || u5.Membership.CurrentTier.DailyToolLimit != -1 {
-		t.Fatalf("expected Ergon 1GB/unlimited via 1M shared chars, got quota=%d mem=%+v", u5.QuotaBytes, u5.Membership)
+		t.Fatalf("expected Ergon 1GB/unlimited via 5 shared books, got quota=%d mem=%+v", u5.QuotaBytes, u5.Membership)
 	}
 	if err := svc.CheckQuota(u.ID, 900*1024*1024); err != nil {
 		t.Fatalf("expected 900MB allowed under 1GB Ergon quota, got %v", err)
@@ -113,12 +125,12 @@ func TestMembershipAltConditionsAndDiffRunes(t *testing.T) {
 		t.Fatalf("expected 5 added runes, got %d", n)
 	}
 
-	// Alternative condition checks: 100k edited chars -> Paideia; 7 login days -> Dianoia; 10 shared docs -> Noesis; 20 shared docs -> Ergon
+	// Edited chars alone keep Arche; 10 shared docs -> Noesis; 20 shared docs -> Ergon
 	ua, _, _ := svc.UpsertHolosUser(HolosUserProfile{Sub: "alt-a", Username: "alta", Email: "alta@example.com"}, "", "", "")
-	_ = svc.RecordEditedChars(ua.ID, 100_000)
+	_ = svc.RecordEditedChars(ua.ID, 1_500_000)
 	stA, _ := svc.GetMembershipStatus(ua.ID)
-	if stA.CurrentTier.ID != TierPaideia {
-		t.Fatalf("expected Paideia from 100k edited chars, got %s", stA.CurrentTier.ID)
+	if stA.CurrentTier.ID != TierArche {
+		t.Fatalf("expected edited chars alone NOT to unlock higher tier, got %s", stA.CurrentTier.ID)
 	}
 
 	for _, day := range []string{"2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07"} {

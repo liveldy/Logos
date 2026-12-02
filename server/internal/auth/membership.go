@@ -63,7 +63,7 @@ var AllMembershipTiers = []MembershipTierDef{
 		FullName:       "启蒙（Arche）",
 		StorageBytes:   64 * 1024 * 1024,
 		DailyToolLimit: 500,
-		UnlockRule:     "完成账号登录后即刻启用",
+		UnlockRule:     "登录后自动解锁",
 	},
 	{
 		ID:             TierPaideia,
@@ -73,7 +73,7 @@ var AllMembershipTiers = []MembershipTierDef{
 		FullName:       "博学（Paideia）",
 		StorageBytes:   128 * 1024 * 1024,
 		DailyToolLimit: 1000,
-		UnlockRule:     "满足任一条件自动晋升：累计登录满 3 天 / 累计编辑保存满 10 万字",
+		UnlockRule:     "累计登录满 3 天解锁",
 	},
 	{
 		ID:             TierDianoia,
@@ -83,7 +83,7 @@ var AllMembershipTiers = []MembershipTierDef{
 		FullName:       "明辨（Dianoia）",
 		StorageBytes:   256 * 1024 * 1024,
 		DailyToolLimit: 2000,
-		UnlockRule:     "满足任一条件自动晋升：累计登录满 7 天 / 累计编辑保存满 100 万字",
+		UnlockRule:     "累计登录满 7 天解锁",
 	},
 	{
 		ID:             TierNoesis,
@@ -93,7 +93,7 @@ var AllMembershipTiers = []MembershipTierDef{
 		FullName:       "哲思（Noesis）",
 		StorageBytes:   512 * 1024 * 1024,
 		DailyToolLimit: 5000,
-		UnlockRule:     "满足任一条件自动晋升：审核共享满 3 本书籍 / 10 篇文档 / 10 万字",
+		UnlockRule:     "审核共享满 3 本书籍或 10 篇文档解锁",
 	},
 	{
 		ID:             TierErgon,
@@ -103,7 +103,7 @@ var AllMembershipTiers = []MembershipTierDef{
 		FullName:       "笃行（Ergon）",
 		StorageBytes:   1024 * 1024 * 1024,
 		DailyToolLimit: -1,
-		UnlockRule:     "满足任一条件自动晋升：审核共享满 5 本书籍 / 20 篇文档 / 100 万字",
+		UnlockRule:     "审核共享满 5 本书籍或 20 篇文档解锁",
 	},
 }
 
@@ -146,13 +146,13 @@ func DiffAddedRunes(oldText, newText string) int64 {
 func isTierUnlocked(tierID string, st MembershipStats) bool {
 	switch tierID {
 	case TierErgon:
-		return st.SharedBooksTotal >= 5 || st.SharedDocsTotal >= 20 || st.SharedCharsTotal >= 1_000_000
+		return st.SharedBooksTotal >= 5 || st.SharedDocsTotal >= 20
 	case TierNoesis:
-		return st.SharedBooksTotal >= 3 || st.SharedDocsTotal >= 10 || st.SharedCharsTotal >= 100_000
+		return st.SharedBooksTotal >= 3 || st.SharedDocsTotal >= 10
 	case TierDianoia:
-		return st.LoginDays >= 7 || st.EditedCharsTotal >= 1_000_000
+		return st.LoginDays >= 7
 	case TierPaideia:
-		return st.LoginDays >= 3 || st.EditedCharsTotal >= 100_000
+		return st.LoginDays >= 3
 	default:
 		return true
 	}

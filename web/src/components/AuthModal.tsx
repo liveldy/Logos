@@ -839,7 +839,7 @@ export const AuthModal: React.FC<Props> = ({
                             onOpenMembership();
                           }}
                         >
-                          查看会员套餐与权益
+                          查看会员权益
                         </button>
                       )}
                     </div>

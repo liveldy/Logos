@@ -143,6 +143,7 @@ export const App: React.FC = () => {
   const [showSettings, setShowSettings] = useState(false);
   const [showMembership, setShowMembership] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
+  const [appBooting, setAppBooting] = useState(true);
   const [cloudUser, setCloudUser] = useState<CloudUser | null>(null);
   const [syncedSplitPct, setSyncedSplitPct] = useState<number | undefined>(undefined);
 
@@ -361,25 +362,31 @@ export const App: React.FC = () => {
   }, [loadDocContent, switchCenterMode]);
 
   const initialLoad = useCallback(async () => {
-    const statusPromise = api
-      .status()
-      .then(() => setConnError(''))
-      .catch((e: any) => setConnError(e?.message || '离线模式'));
-    const u = await refreshAccount();
-    const [, list] = await Promise.all([
-      refreshBooks(!!u),
-      refreshDocs('', !!u),
-      refreshProposals(),
-      statusPromise,
-    ]);
-    if (list.length > 0 && !activeDocRef.current) {
-      const target = pickInitialDoc(list) || list[0];
-      await selectDoc(target.id, target.storage || 'local');
+    try {
+      const statusPromise = api
+        .status()
+        .then(() => setConnError(''))
+        .catch((e: any) => setConnError(e?.message || '离线模式'));
+      const u = await refreshAccount();
+      const [, list] = await Promise.all([
+        refreshBooks(!!u),
+        refreshDocs('', !!u),
+        refreshProposals(),
+        statusPromise,
+      ]);
+      if (list.length > 0 && !activeDocRef.current) {
+        const target = pickInitialDoc(list) || list[0];
+        await selectDoc(target.id, target.storage || 'local');
+      }
+    } finally {
+      setAppBooting(false);
     }
   }, [refreshAccount, refreshBooks, refreshDocs, refreshProposals, selectDoc]);
 
   useEffect(() => {
+    const safetyTimer = window.setTimeout(() => setAppBooting(false), 12000);
     void initialLoad();
+    return () => window.clearTimeout(safetyTimer);
   }, []);
 
   const applyAuthenticatedSession = useCallback(
@@ -1670,6 +1677,14 @@ export const App: React.FC = () => {
 
   return (
     <div className="logos-shell">
+      <div className={`logos-boot-screen ${appBooting ? '' : 'is-done'}`} role="status" aria-live="polite" aria-label="Logos 正在加载">
+        <div className="logos-boot-emblem">
+          <span className="logos-boot-ring"></span>
+          <span className="logos-boot-ring inner"></span>
+          <img src={logosIcon} alt="Logos" />
+        </div>
+        <div className="logos-boot-label">正在加载 Logos 工作区…</div>
+      </div>
       <header className="topbar">
         <div className="brand">
           <img src={logosIcon} alt="Logos" />
@@ -1770,7 +1785,7 @@ export const App: React.FC = () => {
           <button
             className={`btn btn-icon ${showMembership ? 'btn-primary' : ''}`}
             onClick={() => setShowMembership(true)}
-            title="会员套餐与权益"
+            title="会员权益"
             aria-label="会员套餐与权益"
           >
             <Crown size={16} />

@@ -185,7 +185,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.4.1"
+const CurrentAppVersion = "1.4.2"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -1091,7 +1091,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 知识库全面新增三项状态记忆：书籍/分组折叠记忆、跨文档切换未保存草稿临时自动保留（侧边栏高亮圆点标识）、以及文档翻页/阅读滚动位置记忆\n2. 调整可视化编辑工具栏与顶部编辑器栏堆叠层级，彻底解决「可视化」等按钮悬停提示框被富文本功能条遮挡的问题\n3. 共享卡片弹窗桌面端操作按钮简化为「复制图片」，贴合通用剪贴板图片发送体验\n4. 会员等级独立拆分为卡片式全览界面（入口位于顶部「主题切换」与「设置」之间），提供分段筛选、实时进度条及规范化权益与晋升说明文案",
+		"changelog":           "1. 精简会员权益卡片界面：移除多余后缀「版」字与冗余描述，每档仅保留云端空间与每日工具调用额度两项核心权益\n2. 调整会员升级解锁条件，删除所有字数相关限制，聚焦累计登录天数与已审核共享书籍/文档数量\n3. 优化程序启动与首屏初始化加载体验，进入加载期间全程显示主题自适应加载动画",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",
