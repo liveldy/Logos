@@ -737,27 +737,129 @@ def convert_docx(
     }
 
 
+def _format_legacy_doc_text(raw: str) -> str:
+    """Normalize Word 97-2003 extracted text (table cells, line breaks, control codes) into Markdown."""
+    if not raw:
+        return ""
+    # Strip Word field instruction spans (\x13 ... \x14 display \x15) keeping display text
+    cleaned = re.sub(r"\x13[^\x14\x15]*\x14([^\x15]*)\x15", r"\1", raw)
+    cleaned = re.sub(r"\x13[^\x15]*\x15", "", cleaned)
+    cleaned = cleaned.replace("\r\n", "\n").replace("\r", "\n").replace("\x0b", "\n").replace("\x0c", "\n\n")
+    lines: list[str] = []
+    for line in cleaned.split("\n"):
+        if "\x07" in line:
+            cells = [re.sub(r"[\x00-\x1f]+", " ", c).strip() for c in line.split("\x07")]
+            cells = [c for c in cells if c]
+            if cells:
+                lines.append(" | ".join(cells))
+            continue
+        clean_line = re.sub(r"[\x00-\x08\x0e-\x1f]+", "", line).strip()
+        lines.append(clean_line)
+    # Collapse excessive blank lines while keeping paragraph separation
+    joined = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+    return _normalize_latex_markdown(joined)
+
+
+def _extract_html_or_mht_doc(raw_bytes: bytes) -> str:
+    """Convert HTML or MHTML documents saved with a .doc extension cleanly to Markdown."""
+    head_ascii = raw_bytes[:512].decode("ascii", errors="ignore").lower()
+    html_text = ""
+    if "mime-version:" in head_ascii or "content-type: multipart" in head_ascii:
+        import email
+
+        msg = email.message_from_bytes(raw_bytes)
+        parts = msg.walk() if msg.is_multipart() else [msg]
+        for part in parts:
+            ctype = (part.get_content_type() or "").lower()
+            if ctype in ("text/html", "application/xhtml+xml"):
+                payload = part.get_payload(decode=True) or b""
+                charset = part.get_content_charset() or "utf-8"
+                html_text = payload.decode(charset, errors="replace")
+                break
+    if not html_text:
+        for enc in ("utf-8", "utf-16", "gb18030", "latin1"):
+            try:
+                html_text = raw_bytes.decode(enc)
+                break
+            except Exception:
+                continue
+    if not html_text:
+        return ""
+    try:
+        from bs4 import BeautifulSoup
+        from markdownify import markdownify as md_convert
+
+        soup = BeautifulSoup(html_text, "html.parser")
+        for tag in soup(["script", "style", "xml", "head"]):
+            tag.decompose()
+        body = soup.body or soup
+        md = md_convert(str(body), heading_style="ATX")
+        return _normalize_latex_markdown(md)
+    except Exception:
+        text = re.sub(r"<[^>]+>", " ", html_text)
+        return _normalize_latex_markdown(re.sub(r"\s+", " ", text).strip())
+
+
 def convert_doc_legacy(
     file_path: Path,
     mode: str = "auto",
     assets_dir: Path | None = None,
     assets_url_prefix: str = "/artifacts/",
 ) -> dict[str, Any]:
-    """Convert legacy .doc -> .docx via LibreOffice or Windows Word/WPS COM, then parse."""
+    """Convert legacy .doc -> Markdown+LaTeX via OOXML/HTML sniff, LibreOffice, COM, antiword, or legacy-doc."""
+    start = time.perf_counter()
+    raw_bytes = file_path.read_bytes()
+    head_l = raw_bytes[:512].lstrip()
+    head_ascii = head_l.decode("ascii", errors="ignore").lower()
+
+    # 0a. Misnamed .docx (ZIP magic header) saved with .doc extension
+    if head_l.startswith(b"PK\x03\x04"):
+        res = convert_docx(file_path, mode=mode, assets_dir=assets_dir, assets_url_prefix=assets_url_prefix)
+        res["engine_used"] = "OOXML (.doc extension) -> " + res["engine_used"]
+        return res
+
+    # 0b. HTML / MHTML saved with .doc extension (common in web/WPS exports)
+    if (
+        head_ascii.startswith("<html")
+        or head_ascii.startswith("<!doctype")
+        or "mime-version:" in head_ascii
+        or "xmlns:w=\"urn:schemas-microsoft-com:office:word\"" in head_ascii
+    ):
+        md_html = _extract_html_or_mht_doc(raw_bytes)
+        if md_html.strip():
+            return {
+                "markdown": md_html,
+                "equations": _extract_equations(md_html),
+                "extracted_figures": [],
+                "engine_used": "HTML/MHTML (.doc export)",
+                "pages": max(1, (len(md_html) + 1799) // 1800),
+                "elapsed_ms": int((time.perf_counter() - start) * 1000),
+            }
+
     with tempfile.TemporaryDirectory() as tmpd:
         tmp_out = Path(tmpd)
+        profile_dir = tmp_out / "lo_profile"
         docx_path = tmp_out / (file_path.stem + ".docx")
 
-        # 1. Try LibreOffice headless if available
+        # 1. Try LibreOffice headless with an isolated profile directory (concurrency-safe)
         soffice = shutil.which("soffice") or shutil.which("libreoffice")
         kw = {"creationflags": 0x08000000} if os.name == "nt" else {}
         if soffice:
             subprocess.run(
-                [soffice, "--headless", "--convert-to", "docx", "--outdir", str(tmp_out), str(file_path)],
+                [
+                    soffice,
+                    "--headless",
+                    f"-env:UserInstallation={profile_dir.as_uri()}",
+                    "--convert-to",
+                    "docx",
+                    "--outdir",
+                    str(tmp_out),
+                    str(file_path),
+                ],
                 check=False,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                timeout=45,
+                timeout=60,
                 **kw,
             )
 
@@ -789,26 +891,74 @@ foreach ($prog in @('Word.Application', 'KWPS.Application', 'WPS.Application')) 
 
         if docx_path.exists():
             res = convert_docx(docx_path, mode=mode, assets_dir=assets_dir, assets_url_prefix=assets_url_prefix)
-            res["engine_used"] = "COM/SOffice -> " + res["engine_used"]
+            res["engine_used"] = "LibreOffice/COM -> " + res["engine_used"]
             return res
 
-    # 3. Last resort fallback: MarkItDown / readable strings
+    # 3. Try antiword CLI if installed
+    antiword_bin = shutil.which("antiword")
+    if antiword_bin:
+        try:
+            proc = subprocess.run(
+                [antiword_bin, "-w", "0", str(file_path)],
+                check=False,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                timeout=30,
+                **({"creationflags": 0x08000000} if os.name == "nt" else {}),
+            )
+            if proc.returncode == 0 and proc.stdout:
+                md_anti = _format_legacy_doc_text(proc.stdout.decode("utf-8", errors="replace"))
+                if md_anti.strip():
+                    return {
+                        "markdown": md_anti,
+                        "equations": _extract_equations(md_anti),
+                        "extracted_figures": [],
+                        "engine_used": "antiword (.doc)",
+                        "pages": max(1, (len(md_anti) + 1799) // 1800),
+                        "elapsed_ms": int((time.perf_counter() - start) * 1000),
+                    }
+        except Exception:
+            pass
+
+    # 4. Pure-Python open-source fallback: legacy-doc (Word 97-2003 CFBF PieceTable parser)
+    try:
+        from legacy_doc import extract_text as legacy_extract_text
+
+        ext_res = legacy_extract_text(raw_bytes)
+        md_legacy = _format_legacy_doc_text(ext_res.text or "")
+        if md_legacy.strip():
+            return {
+                "markdown": md_legacy,
+                "equations": _extract_equations(md_legacy),
+                "extracted_figures": [],
+                "engine_used": "legacy-doc (Pure-Python Word 97-2003)",
+                "pages": max(1, (len(md_legacy) + 1799) // 1800),
+                "elapsed_ms": int((time.perf_counter() - start) * 1000),
+            }
+    except Exception:
+        pass
+
+    # 5. Last resort fallback: MarkItDown (e.g. RTF or text-like variants)
     try:
         from markitdown import MarkItDown
 
         res = MarkItDown().convert(str(file_path))
         md = _normalize_latex_markdown(res.text_content or "")
-        return {
-            "markdown": md,
-            "equations": _extract_equations(md),
-            "engine_used": "MarkItDown (.doc fallback)",
-            "pages": 1,
-            "elapsed_ms": 0,
-        }
-    except Exception as exc:
-        raise RuntimeError(
-            "无法转换旧版 .doc 二进制文件：请安装 Microsoft Word / WPS / LibreOffice，或先另存为 .docx。"
-        ) from exc
+        if md.strip():
+            return {
+                "markdown": md,
+                "equations": _extract_equations(md),
+                "extracted_figures": [],
+                "engine_used": "MarkItDown (.doc fallback)",
+                "pages": max(1, (len(md) + 1799) // 1800),
+                "elapsed_ms": int((time.perf_counter() - start) * 1000),
+            }
+    except Exception:
+        pass
+
+    raise RuntimeError(
+        "无法解析该旧版 .doc 文件：请确认文件未损坏、未加密，或先另存为 .docx 后重试。"
+    )
 
 
 def convert_document(

@@ -125,35 +125,55 @@ func TestMembershipAltConditionsAndDiffRunes(t *testing.T) {
 		t.Fatalf("expected 5 added runes, got %d", n)
 	}
 
-	// Edited chars alone keep Arche; 10 shared docs -> Noesis; 20 shared docs -> Ergon
+	// Test strict progressive unlock: meeting shared-doc/book counts early MUST NOT skip locked growth tiers.
 	ua, _, _ := svc.UpsertHolosUser(HolosUserProfile{Sub: "alt-a", Username: "alta", Email: "alta@example.com"}, "", "", "")
 	_ = svc.RecordEditedChars(ua.ID, 1_500_000)
-	stA, _ := svc.GetMembershipStatus(ua.ID)
-	if stA.CurrentTier.ID != TierArche {
-		t.Fatalf("expected edited chars alone NOT to unlock higher tier, got %s", stA.CurrentTier.ID)
+	for i := 1; i <= 20; i++ {
+		_ = svc.RecordApprovedShare(ua.ID, "doc-"+string(rune('a'+i)), "doc", 500)
+	}
+	stEarly, _ := svc.GetMembershipStatus(ua.ID)
+	if stEarly.CurrentTier.ID != TierArche {
+		t.Fatalf("expected Arche while login days < 3 even with 20 shared docs, got %s", stEarly.CurrentTier.ID)
+	}
+	for _, ti := range stEarly.Tiers {
+		if ti.ID != TierArche && ti.Unlocked {
+			t.Fatalf("expected tier %s to stay locked sequentially before Paideia unlocks", ti.ID)
+		}
 	}
 
-	for _, day := range []string{"2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07"} {
+	// Unlocking Paideia (3 login days) advances from Arche -> Paideia, still blocking Dianoia/Noesis/Ergon
+	for _, day := range []string{"2026-11-01", "2026-11-02", "2026-11-03"} {
 		_ = svc.RecordLoginDayAt(ua.ID, day)
 	}
-	stA2, _ := svc.GetMembershipStatus(ua.ID)
-	if stA2.CurrentTier.ID != TierDianoia {
-		t.Fatalf("expected Dianoia from 7 login days, got %s", stA2.CurrentTier.ID)
+	stDay3, _ := svc.GetMembershipStatus(ua.ID)
+	if stDay3.CurrentTier.ID != TierPaideia {
+		t.Fatalf("expected Paideia at 3 login days, got %s", stDay3.CurrentTier.ID)
+	}
+	for _, ti := range stDay3.Tiers {
+		if (ti.ID == TierDianoia || ti.ID == TierNoesis || ti.ID == TierErgon) && ti.Unlocked {
+			t.Fatalf("expected tier %s to stay locked sequentially before Dianoia unlocks", ti.ID)
+		}
 	}
 
-	for i := 1; i <= 10; i++ {
-		_ = svc.RecordApprovedShare(ua.ID, "doc-"+string(rune('a'+i)), "doc", 500)
+	// Reaching 7 login days unlocks Dianoia, allowing already-earned 20 shared docs to sequentially unlock Noesis and Ergon
+	for _, day := range []string{"2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07"} {
+		_ = svc.RecordLoginDayAt(ua.ID, day)
 	}
-	stA3, _ := svc.GetMembershipStatus(ua.ID)
-	if stA3.CurrentTier.ID != TierNoesis {
-		t.Fatalf("expected Noesis from 10 shared docs, got %s", stA3.CurrentTier.ID)
+	stDay7, _ := svc.GetMembershipStatus(ua.ID)
+	if stDay7.CurrentTier.ID != TierErgon {
+		t.Fatalf("expected sequential chain Dianoia -> Noesis -> Ergon once 7 login days + 20 shared docs met, got %s", stDay7.CurrentTier.ID)
 	}
 
-	for i := 11; i <= 20; i++ {
-		_ = svc.RecordApprovedShare(ua.ID, "doc-"+string(rune('a'+i)), "doc", 500)
+	// Verify another user with 7 login days + 3 shared books unlocks Noesis (level 4) but stays blocked from Ergon (level 5)
+	ub, _, _ := svc.UpsertHolosUser(HolosUserProfile{Sub: "alt-b", Username: "altb", Email: "altb@example.com"}, "", "", "")
+	for _, day := range []string{"2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07"} {
+		_ = svc.RecordLoginDayAt(ub.ID, day)
 	}
-	stA4, _ := svc.GetMembershipStatus(ua.ID)
-	if stA4.CurrentTier.ID != TierErgon {
-		t.Fatalf("expected Ergon from 20 shared docs, got %s", stA4.CurrentTier.ID)
+	for _, sid := range []string{"ub-b1", "ub-b2", "ub-b3"} {
+		_ = svc.RecordApprovedShare(ub.ID, sid, "book", 200)
+	}
+	stB, _ := svc.GetMembershipStatus(ub.ID)
+	if stB.CurrentTier.ID != TierNoesis {
+		t.Fatalf("expected Noesis from 7 login days + 3 shared books, got %s", stB.CurrentTier.ID)
 	}
 }

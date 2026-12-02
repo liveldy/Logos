@@ -790,3 +790,78 @@ func TestAssistantMoveToolsAndLongRunMultiRoundAnd429Retry(t *testing.T) {
 		t.Fatalf("expected KB doc moved & renamed cleanly, got %+v", movedDoc)
 	}
 }
+
+func TestChatMessagePersistsAttachmentMetadata(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("LOGOS_DATA_DIR", tmpDir)
+	cfg, err := config.Load(tmpDir)
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	store, err := db.Open(tmpDir)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer store.Close()
+
+	kbMgr, err := kb.NewManager(store, cfg, nil)
+	if err != nil {
+		t.Fatalf("kb.NewManager: %v", err)
+	}
+	asst := NewAssistant(cfg, store, kbMgr, tools.NewRegistry(store))
+
+	_, uploadsDir, _ := cfg.UserDirs("u_att")
+	_ = os.MkdirAll(uploadsDir, 0o755)
+	docPath := filepath.Join(uploadsDir, "1a2b3c4d_2025年团课考试提纲1.doc")
+	imgPath := filepath.Join(uploadsDir, "deadbeef_diagram.png")
+	if err := os.WriteFile(docPath, []byte("legacy doc payload"), 0o644); err != nil {
+		t.Fatalf("write doc: %v", err)
+	}
+	if err := os.WriteFile(imgPath, []byte("png payload"), 0o644); err != nil {
+		t.Fatalf("write img: %v", err)
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"收到附件\"}}]}\n\n")
+		_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	ctx := auth.WithUserID(context.Background(), "u_att")
+	sess, err := asst.CreateSessionFor("u_att", "新对话", "")
+	if err != nil {
+		t.Fatalf("CreateSessionFor: %v", err)
+	}
+	err = asst.ChatStream(ctx, ChatRequest{
+		SessionID:   sess.ID,
+		Attachments: []string{docPath, imgPath},
+		LLM:         &LLMOverride{BaseURL: srv.URL, APIKey: "sk-test", Model: "gpt-4o-mini"},
+	}, func(StreamEvent) {})
+	if err != nil {
+		t.Fatalf("ChatStream: %v", err)
+	}
+
+	msgs, err := asst.GetMessages(sess.ID)
+	if err != nil || len(msgs) < 2 {
+		t.Fatalf("expected persisted user + assistant messages, got err=%v len=%d", err, len(msgs))
+	}
+	userMsg := msgs[0]
+	rawItems, ok := userMsg.Metadata["attachment_items"].([]any)
+	if !ok || len(rawItems) != 2 {
+		t.Fatalf("expected 2 structured attachment_items in metadata, got %#v", userMsg.Metadata)
+	}
+	first := rawItems[0].(map[string]any)
+	second := rawItems[1].(map[string]any)
+	if first["filename"] != "2025年团课考试提纲1.doc" || first["rel_path"] != "1a2b3c4d_2025年团课考试提纲1.doc" || first["is_image"] == true {
+		t.Fatalf("unexpected doc attachment metadata: %#v", first)
+	}
+	if second["filename"] != "diagram.png" || second["is_image"] != true {
+		t.Fatalf("unexpected image attachment metadata: %#v", second)
+	}
+
+	gotSess, _ := asst.GetSessionFor("u_att", sess.ID)
+	if gotSess.Title != "2025年团课考试提纲1.doc" {
+		t.Fatalf("expected session auto-titled from attachment filename, got %q", gotSess.Title)
+	}
+}

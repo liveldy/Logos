@@ -213,7 +213,12 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
     return meta.track === segment;
   });
 
-  const handleCardCTA = (tier: MembershipTierInfo, meta: TierPresentation) => {
+  const prevTierById = new Map<string, MembershipTierInfo>();
+  tiers.forEach((t, idx) => {
+    if (idx > 0) prevTierById.set(t.id, tiers[idx - 1]);
+  });
+
+  const handleCardCTA = (tier: MembershipTierInfo, meta: TierPresentation, prereqName?: string) => {
     if (!liveUser) {
       onClose();
       onRequireAuth();
@@ -222,6 +227,10 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
     if (tier.current) return;
     if (tier.unlocked) {
       dialog.toast(`当前已生效更高等级「${currentTier?.full_name || tier.full_name}」`, 'info');
+      return;
+    }
+    if (prereqName) {
+      dialog.toast(`需按顺序先解锁上一等级「${prereqName}」`, 'info');
       return;
     }
     if (meta.track === 'community') {
@@ -309,6 +318,9 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
           {visibleTiers.map((tier) => {
             const meta = TIER_PRESENTATION[tier.id];
             if (!meta) return null;
+            const prevTier = prevTierById.get(tier.id);
+            const prevMeta = prevTier ? TIER_PRESENTATION[prevTier.id] : undefined;
+            const prereqLocked = !!liveUser && !tier.unlocked && !!prevTier && !prevTier.unlocked;
             const reqRows = meta.requirements(stats);
             const isHighlighted = !!liveUser ? tier.current : !!meta.featured;
 
@@ -316,6 +328,7 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
             if (!liveUser) ctaText = '登录后启用';
             else if (tier.current) ctaText = '当前等级';
             else if (tier.unlocked) ctaText = '已解锁';
+            else if (prereqLocked && prevMeta) ctaText = `需先解锁${prevMeta.zhName}`;
             else if (meta.track === 'community') ctaText = '前往共享区';
             else ctaText = '未解锁';
 
@@ -343,15 +356,15 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
 
                 <button
                   type="button"
-                  disabled={!!liveUser && (tier.current || (meta.track === 'growth' && !tier.unlocked))}
+                  disabled={!!liveUser && (tier.current || prereqLocked || (meta.track === 'growth' && !tier.unlocked))}
                   className={`plan-cta-btn ${
                     tier.current
                       ? 'is-current-btn'
-                      : !tier.unlocked && meta.featured
+                      : !tier.unlocked && !prereqLocked && meta.featured
                         ? 'is-primary-cta'
                         : 'is-outline-cta'
                   }`}
-                  onClick={() => handleCardCTA(tier, meta)}
+                  onClick={() => handleCardCTA(tier, meta, prereqLocked ? prevMeta?.zhName : undefined)}
                 >
                   {tier.current ? (
                     <>
@@ -378,7 +391,11 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
                 <div className="plan-card-footer">
                   <div className="plan-req-head">
                     {!tier.unlocked && liveUser ? <Lock size={12} /> : <Check size={12} />}
-                    <span>{meta.requirementNote}</span>
+                    <span>
+                      {prereqLocked && prevMeta
+                        ? `先解锁「${prevMeta.zhName}」，且${meta.requirementNote}`
+                        : meta.requirementNote}
+                    </span>
                   </div>
                   {reqRows.length > 0 && (
                     <div className="plan-req-bars">

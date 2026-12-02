@@ -173,9 +173,29 @@ def test_image_to_diagram():
         print("[PASS] Image -> Diagram DSL:", res_auto["engine"], "rects=", res_auto["shape_summary"]["rect_count"], "| open circuit verified")
 
 
+def test_legacy_doc_variants():
+    # 1. Misnamed OOXML .docx saved as .doc
+    doc = Document()
+    doc.add_heading("团课考试提纲", level=1)
+    doc.add_paragraph("第一部分：基础知识与历史脉络。")
+    with tempfile.TemporaryDirectory() as td:
+        p_zip = Path(td) / "renamed.doc"
+        doc.save(str(p_zip))
+        res_zip = convert_document(p_zip)
+        assert "团课考试提纲" in res_zip["markdown"], res_zip
+
+        # 2. HTML saved as .doc (common web export)
+        p_html = Path(td) / "web_export.doc"
+        p_html.write_text("<html><body><h1>考试复习提纲</h1><p>核心考点一：青年运动史。</p></body></html>", encoding="utf-8")
+        res_html = convert_document(p_html)
+        assert "考试复习提纲" in res_html["markdown"] and "青年运动史" in res_html["markdown"], res_html
+        print("[PASS] Legacy .doc variants (OOXML/HTML):", res_zip["engine_used"], "|", res_html["engine_used"])
+
+
 if __name__ == "__main__":
     test_omml_to_latex()
     test_docx_with_omml()
+    test_legacy_doc_variants()
     test_diagrams()
     test_rapid_ocr_image()
     test_pdf_page_range_and_figure_extraction()

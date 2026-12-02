@@ -143,7 +143,7 @@ func DiffAddedRunes(oldText, newText string) int64 {
 	return int64(added)
 }
 
-func isTierUnlocked(tierID string, st MembershipStats) bool {
+func tierConditionMet(tierID string, st MembershipStats) bool {
 	switch tierID {
 	case TierErgon:
 		return st.SharedBooksTotal >= 5 || st.SharedDocsTotal >= 20
@@ -161,14 +161,17 @@ func isTierUnlocked(tierID string, st MembershipStats) bool {
 func evaluateMembershipStatus(st MembershipStats) MembershipStatus {
 	tiers := make([]MembershipTierInfo, len(AllMembershipTiers))
 	highestIdx := 0
+	allPrevUnlocked := true
 	for i, def := range AllMembershipTiers {
-		unlocked := isTierUnlocked(def.ID, st)
+		unlocked := allPrevUnlocked && tierConditionMet(def.ID, st)
 		tiers[i] = MembershipTierInfo{
 			MembershipTierDef: def,
 			Unlocked:          unlocked,
 		}
 		if unlocked {
 			highestIdx = i
+		} else {
+			allPrevUnlocked = false
 		}
 	}
 	tiers[highestIdx].Current = true

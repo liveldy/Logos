@@ -86,7 +86,7 @@ export function getActiveAccountId(): string {
 }
 
 export const UNIFIED_SERVER_URL = 'https://logos.lmliheng.work';
-export const CLIENT_APP_VERSION = '1.4.2';
+export const CLIENT_APP_VERSION = '1.4.3';
 export const MAX_SHARE_BYTES = 32 * 1024 * 1024;
 
 export function resolvePublicShareUrl(shareId: string): string {
@@ -628,6 +628,7 @@ export const api = {
     if (download) q.set('download', '1');
     const tok = getAuthToken();
     if (tok) q.set('token', tok);
+    else q.set('client_id', getClientId());
     return `${getDefaultServerUrl()}/api/auth/storage/download?${q.toString()}`;
   },
   async pruneCloudVersions(docId = ''): Promise<{ removed_count: number; freed_bytes: number; storage: CloudStorageOverview }> {
@@ -799,7 +800,7 @@ export const api = {
     file: File,
     sessionId?: string,
     onProgress?: (pct: number) => void,
-  ): Promise<{ filename: string; file_path: string; size: number }> {
+  ): Promise<{ filename: string; file_path: string; rel_path?: string; size: number }> {
     const form = new FormData();
     form.append('file', file);
     if (sessionId) {

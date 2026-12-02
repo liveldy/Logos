@@ -185,7 +185,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.4.2"
+const CurrentAppVersion = "1.4.3"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -658,7 +658,7 @@ func (s *Server) handleStorageClear(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleStorageDownload(w http.ResponseWriter, r *http.Request) {
-	uid := auth.UserIDFromContext(r.Context())
+	r, uid := s.withWorkspaceOwner(r)
 	if uid == "" {
 		writeErr(w, 401, auth.ErrUnauthorized.Error())
 		return
@@ -1091,7 +1091,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 精简会员权益卡片界面：移除多余后缀「版」字与冗余描述，每档仅保留云端空间与每日工具调用额度两项核心权益\n2. 调整会员升级解锁条件，删除所有字数相关限制，聚焦累计登录天数与已审核共享书籍/文档数量\n3. 优化程序启动与首屏初始化加载体验，进入加载期间全程显示主题自适应加载动画",
+		"changelog":           "1. Logos 助手发送带附件对话时，在用户消息气泡内直观展示随附文件与图片缩略图（支持点击预览与下载，历史消息持久保留）\n2. 增高会员权益卡片高度与纵向呼吸空间，提升五档等级对比视觉层次\n3. 会员权益改为严格递进式解锁（需按启蒙→博学→明辨→哲思→笃行顺序逐级解锁，前置等级未解锁时不可跳过提前解锁后续等级）\n4. 新增 .doc 旧版 Word 文档多引擎兼容转换（支持云端无头 LibreOffice / antiword / 纯 Python CFBF piece-table 及 HTML/OOXML 伪装扩展名自动识别）",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",
@@ -2107,6 +2107,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		"ok":        true,
 		"filename":  cleanName,
 		"file_path": dest,
+		"rel_path":  filepath.Base(dest),
 		"size":      written,
 	})
 }

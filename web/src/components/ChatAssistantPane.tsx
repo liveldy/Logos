@@ -8,7 +8,9 @@ import {
   ChevronRight,
   Download,
   Edit3,
+  FileText,
   FileUp,
+  Image as ImageIcon,
   Loader2,
   Plus,
   Send,
@@ -40,6 +42,85 @@ import { MarkdownLatexView } from './MarkdownLatexView';
 interface PendingAttachment {
   filename: string;
   file_path: string;
+  rel_path?: string;
+  size_bytes?: number;
+  is_image?: boolean;
+}
+
+function cleanAttDisplayName(raw: string): string {
+  const base = raw.replace(/\\/g, '/').split('/').pop() || raw;
+  return base.replace(/^[0-9a-f]{8}_(?=.+)/i, '');
+}
+
+function isImageFilename(name: string): boolean {
+  return /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(name.trim());
+}
+
+function formatAttSize(bytes?: number): string {
+  if (!bytes || bytes <= 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function extractMessageAttachments(m: ChatMessage): PendingAttachment[] {
+  const meta = m.metadata;
+  if (!meta) return [];
+  const rawItems = meta.attachment_items;
+  if (Array.isArray(rawItems) && rawItems.length > 0) {
+    return rawItems
+      .map((item: any) => {
+        const fp = String(item?.file_path || '');
+        const fn = String(item?.filename || cleanAttDisplayName(fp));
+        const rel = item?.rel_path ? String(item.rel_path) : fp.replace(/\\/g, '/').split('/').pop() || '';
+        return {
+          filename: fn,
+          file_path: fp,
+          rel_path: rel || undefined,
+          size_bytes: typeof item?.size_bytes === 'number' ? item.size_bytes : undefined,
+          is_image: typeof item?.is_image === 'boolean' ? item.is_image : isImageFilename(fn || fp),
+        };
+      })
+      .filter((x) => x.filename || x.file_path);
+  }
+  const rawPaths = meta.attachments;
+  if (Array.isArray(rawPaths) && rawPaths.length > 0) {
+    return rawPaths
+      .map((p: any) => String(p || '').trim())
+      .filter(Boolean)
+      .map((fp) => {
+        const clean = cleanAttDisplayName(fp);
+        return {
+          filename: clean,
+          file_path: fp,
+          rel_path: fp.replace(/\\/g, '/').split('/').pop() || undefined,
+          is_image: isImageFilename(clean),
+        };
+      });
+  }
+  return [];
+}
+
+function extractMessageRefs(m: ChatMessage): { id: string; title: string; kind?: string }[] {
+  const meta = m.metadata;
+  if (!meta) return [];
+  const out: { id: string; title: string; kind?: string }[] = [];
+  for (const key of ['doc_ref_items', 'local_doc_ref_items']) {
+    const arr = meta[key];
+    if (Array.isArray(arr)) {
+      for (const item of arr) {
+        const title = String(item?.title || '').trim();
+        if (title) out.push({ id: String(item?.id || title), title });
+      }
+    }
+  }
+  if (out.length === 0 && Array.isArray(meta.doc_refs)) {
+    for (const id of meta.doc_refs) {
+      const s = String(id || '').trim();
+      if (s) out.push({ id: s, title: s });
+    }
+  }
+  return out;
 }
 
 interface Props {
@@ -404,11 +485,18 @@ export const ChatAssistantPane: React.FC<Props> = ({
       }
       const key = targetSess.id;
       const up = await api.uploadFile(file, key);
+      const item: PendingAttachment = {
+        filename: up.filename || file.name,
+        file_path: up.file_path,
+        rel_path: up.rel_path || up.file_path.replace(/\\/g, '/').split('/').pop(),
+        size_bytes: up.size || file.size,
+        is_image: file.type.startsWith('image/') || isImageFilename(up.filename || file.name),
+      };
       setAttachmentsBySess((prev) => ({
         ...prev,
-        [key]: [...(prev[key] || []), { filename: up.filename, file_path: up.file_path }],
+        [key]: [...(prev[key] || []), item],
       }));
-      dialog.toast(`已添加附件：${up.filename}`, 'success');
+      dialog.toast(`已添加附件：${item.filename}`, 'success');
     } catch (e: any) {
       dialog.toast(`上传附件失败: ${e?.message || '未知错误'}`, 'error');
     }
@@ -725,7 +813,9 @@ export const ChatAssistantPane: React.FC<Props> = ({
   const sendMessage = async (e?: React.FormEvent) => {
     e?.preventDefault();
     const text = input.trim();
-    if (!text || streaming) return;
+    const curKey = activeSession?.id || '__draft__';
+    const curPending = attachmentsBySess[curKey] || [];
+    if ((!text && curPending.length === 0) || streaming) return;
 
     await onBeforeTurnStart?.();
 
@@ -733,17 +823,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
     setShowScrollBottom(false);
     setInput('');
 
-    const tempUser: ChatMessage = {
-      id: 'tmp_' + Date.now(),
-      session_id: activeSession?.id || '',
-      role: 'user',
-      content: text,
-      created_at: new Date().toISOString(),
-    };
-    setMessages((prev) => [...prev, tempUser]);
-
-    const curKey = activeSession?.id || '__draft__';
-    const curAttachments = (attachmentsBySess[curKey] || []).map((a) => a.file_path);
+    const curAttachments = curPending.map((a) => a.file_path);
     setAttachmentsBySess((prev) => ({ ...prev, [curKey]: [] }));
 
     // Resolve cloud IDs vs inline local doc contents for assistant context
@@ -760,12 +840,28 @@ export const ChatAssistantPane: React.FC<Props> = ({
       }
     }
 
+    const outgoingText = text || '请查看随附附件内容并给予协助';
+    const tempUser: ChatMessage = {
+      id: 'tmp_' + Date.now(),
+      session_id: activeSession?.id || '',
+      role: 'user',
+      content: outgoingText,
+      metadata: {
+        ...(curPending.length > 0 ? { attachments: curAttachments, attachment_items: curPending } : {}),
+        ...(docRefs.length > 0
+          ? { doc_ref_items: docRefs.map((d) => ({ id: d.id, title: d.title })) }
+          : {}),
+      },
+      created_at: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev, tempUser]);
+
     await executeCloudRunStream({
       mode: 'start',
       session: activeSession,
       startPayload: {
         session_id: activeSession?.id,
-        message: text,
+        message: outgoingText,
         doc_refs: cloudRefIds,
         local_doc_refs: localDocPayloads,
         share_refs: shareRefs.map((sr) => ({
@@ -1104,15 +1200,69 @@ export const ChatAssistantPane: React.FC<Props> = ({
             </div>
           )}
 
-          {messages.map((m) => (
-            <div key={m.id} className={`msg-bubble ${m.role}`}>
-              <div className="msg-role">
-                <span>{m.role === 'user' ? '你' : 'Logos'}</span>
-                <span>{new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+          {messages.map((m) => {
+            const msgAtts = m.role === 'user' ? extractMessageAttachments(m) : [];
+            const msgRefs = m.role === 'user' ? extractMessageRefs(m) : [];
+            return (
+              <div key={m.id} className={`msg-bubble ${m.role}`}>
+                <div className="msg-role">
+                  <span>{m.role === 'user' ? '你' : 'Logos'}</span>
+                  <span>{new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                </div>
+                {(msgAtts.length > 0 || msgRefs.length > 0) && (
+                  <div className="msg-attachments">
+                    {msgRefs.map((ref) => (
+                      <span key={`ref-${ref.id}`} className="msg-att-chip is-ref">
+                        <AtSign size={12} />
+                        <span className="msg-att-name">{ref.title}</span>
+                      </span>
+                    ))}
+                    {msgAtts.map((att, idx) => {
+                      const previewUrl = att.rel_path ? api.getCloudStorageDownloadUrl('uploads', att.rel_path, false) : '';
+                      const dlUrl = att.rel_path ? api.getCloudStorageDownloadUrl('uploads', att.rel_path, true) : '';
+                      const sizeStr = formatAttSize(att.size_bytes);
+                      if (att.is_image && previewUrl) {
+                        return (
+                          <a
+                            key={`att-${idx}`}
+                            href={previewUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="msg-att-img-card"
+                            title={att.filename}
+                          >
+                            <img src={previewUrl} alt={att.filename} loading="lazy" />
+                            <span className="msg-att-img-caption">
+                              <ImageIcon size={11} />
+                              <span className="msg-att-name">{att.filename}</span>
+                              {sizeStr && <span className="msg-att-size">{sizeStr}</span>}
+                            </span>
+                          </a>
+                        );
+                      }
+                      return (
+                        <a
+                          key={`att-${idx}`}
+                          href={dlUrl || '#'}
+                          target={dlUrl ? '_blank' : undefined}
+                          rel={dlUrl ? 'noreferrer' : undefined}
+                          onClick={!dlUrl ? (e) => e.preventDefault() : undefined}
+                          className="msg-att-chip"
+                          title={att.filename}
+                        >
+                          {att.is_image ? <ImageIcon size={13} /> : <FileText size={13} />}
+                          <span className="msg-att-name">{att.filename}</span>
+                          {sizeStr && <span className="msg-att-size">{sizeStr}</span>}
+                          {dlUrl && <Download size={11} className="msg-att-dl" />}
+                        </a>
+                      );
+                    })}
+                  </div>
+                )}
+                {renderSegments(getMessageSegments(m), false, m.id)}
               </div>
-              {renderSegments(getMessageSegments(m), false, m.id)}
-            </div>
-          ))}
+            );
+          })}
 
           {streaming && (
             <div className="msg-bubble assistant">
@@ -1322,7 +1472,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
               <Square size={12} /> 中断
             </button>
           ) : (
-            <button className="btn btn-primary btn-sm" type="submit" disabled={!input.trim()}>
+            <button className="btn btn-primary btn-sm" type="submit" disabled={!input.trim() && attachments.length === 0}>
               <Send size={13} /> 发送
             </button>
           )}

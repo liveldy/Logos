@@ -468,6 +468,64 @@ func (a *Assistant) ListSessionFiles(ownerID, sessionID string) []SessionFileRec
 	return list
 }
 
+type AttachmentMeta struct {
+	Filename  string `json:"filename"`
+	FilePath  string `json:"file_path"`
+	RelPath   string `json:"rel_path,omitempty"`
+	SizeBytes int64  `json:"size_bytes,omitempty"`
+	IsImage   bool   `json:"is_image,omitempty"`
+}
+
+func cleanAttachmentDisplayName(base string) string {
+	base = filepath.Base(strings.TrimSpace(base))
+	if len(base) > 9 && base[8] == '_' {
+		hexOK := true
+		for i := 0; i < 8; i++ {
+			c := base[i]
+			if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+				hexOK = false
+				break
+			}
+		}
+		if hexOK && base[9:] != "" {
+			return base[9:]
+		}
+	}
+	return base
+}
+
+func (a *Assistant) buildAttachmentMetas(ownerID string, paths []string) []AttachmentMeta {
+	if len(paths) == 0 {
+		return nil
+	}
+	_, uploadsDir, _ := a.cfg.UserDirs(ownerID)
+	cleanUpDir := filepath.Clean(uploadsDir)
+	out := make([]AttachmentMeta, 0, len(paths))
+	for _, raw := range paths {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			continue
+		}
+		resolved := a.resolveAttachmentPath(ownerID, raw)
+		if resolved == "" {
+			resolved = raw
+		}
+		item := AttachmentMeta{
+			Filename: cleanAttachmentDisplayName(resolved),
+			FilePath: resolved,
+			IsImage:  isImageAttachmentPath(resolved),
+		}
+		if st, err := os.Stat(resolved); err == nil && !st.IsDir() {
+			item.SizeBytes = st.Size()
+		}
+		if rel, err := filepath.Rel(cleanUpDir, filepath.Clean(resolved)); err == nil && rel != "." && !strings.HasPrefix(rel, "..") {
+			item.RelPath = filepath.ToSlash(rel)
+		}
+		out = append(out, item)
+	}
+	return out
+}
+
 func (a *Assistant) bindAttachmentsToSession(ownerID, sessionID string, paths []string) {
 	if sessionID == "" || len(paths) == 0 {
 		return
@@ -1167,13 +1225,18 @@ func (a *Assistant) resolveOrCreateSession(ownerID string, req ChatRequest) (*Se
 	if err != nil {
 		return a.CreateSessionFor(ownerID, "新对话", req.DefaultPolicy)
 	}
-	if sess.Title == "新对话" && strings.TrimSpace(req.Message) != "" {
+	if sess.Title == "新对话" {
 		autoTitle := strings.TrimSpace(req.Message)
-		if r := []rune(autoTitle); len(r) > 22 {
-			autoTitle = string(r[:22]) + "…"
+		if autoTitle == "" && len(req.Attachments) > 0 {
+			autoTitle = cleanAttachmentDisplayName(req.Attachments[0])
 		}
-		if renamed, rErr := a.RenameSessionFor(ownerID, sess.ID, autoTitle); rErr == nil {
-			sess = renamed
+		if autoTitle != "" {
+			if r := []rune(autoTitle); len(r) > 22 {
+				autoTitle = string(r[:22]) + "…"
+			}
+			if renamed, rErr := a.RenameSessionFor(ownerID, sess.ID, autoTitle); rErr == nil {
+				sess = renamed
+			}
 		}
 	}
 	return sess, nil
@@ -1223,9 +1286,32 @@ func (a *Assistant) executeChatSession(
 	userMeta := map[string]any{}
 	if len(req.DocRefs) > 0 {
 		userMeta["doc_refs"] = req.DocRefs
+		var refItems []map[string]string
+		for _, rid := range req.DocRefs {
+			if d, dErr := a.kbMgr.GetFor(ownerID, rid); dErr == nil && d != nil {
+				refItems = append(refItems, map[string]string{"id": d.ID, "title": d.Title})
+			}
+		}
+		if len(refItems) > 0 {
+			userMeta["doc_ref_items"] = refItems
+		}
+	}
+	if len(req.LocalDocRefs) > 0 {
+		var localTitles []map[string]string
+		for _, ld := range req.LocalDocRefs {
+			if ld.Title != "" || ld.ID != "" {
+				localTitles = append(localTitles, map[string]string{"id": ld.ID, "title": ld.Title})
+			}
+		}
+		if len(localTitles) > 0 {
+			userMeta["local_doc_ref_items"] = localTitles
+		}
 	}
 	if len(req.Attachments) > 0 {
 		userMeta["attachments"] = req.Attachments
+		if attMetas := a.buildAttachmentMetas(ownerID, req.Attachments); len(attMetas) > 0 {
+			userMeta["attachment_items"] = attMetas
+		}
 	}
 
 	userMsg := &Message{
