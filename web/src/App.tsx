@@ -3,6 +3,7 @@ import {
   BookOpen,
   Cloud,
   Columns,
+  Crown,
   Globe,
   MessageSquare,
   Moon,
@@ -49,6 +50,12 @@ import {
   syncShareToLocalDoc,
 } from './utils/shareSync';
 import {
+  clearDocDraft,
+  makeDocMemoryKey,
+  pickInitialDoc,
+  saveLastOpenedDoc,
+} from './utils/kbPersistence';
+import {
   DroppedMarkdownFile,
   KnowledgeEditorPane,
   KnowledgeSidebar,
@@ -58,6 +65,7 @@ import { SharedZonePane, SharePrefill, SharePublishModal } from './components/Sh
 import { ToolWorkbenchPane } from './components/ToolWorkbenchPane';
 import { ChatAssistantPane } from './components/ChatAssistantPane';
 import { ApprovalQueueModal } from './components/ApprovalQueuePanel';
+import { MembershipModal } from './components/MembershipModal';
 import { SettingsModal } from './components/SettingsModal';
 import { AuthModal } from './components/AuthModal';
 import { useDialog } from './components/DialogContext';
@@ -133,6 +141,7 @@ export const App: React.FC = () => {
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [showApprovals, setShowApprovals] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showMembership, setShowMembership] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
   const [cloudUser, setCloudUser] = useState<CloudUser | null>(null);
   const [syncedSplitPct, setSyncedSplitPct] = useState<number | undefined>(undefined);
@@ -154,6 +163,9 @@ export const App: React.FC = () => {
   const localSnapRef = useRef<Document[] | null>(null);
   const activeDocRef = useRef<Document | null>(null);
   activeDocRef.current = activeDoc;
+  const cloudUserRef = useRef<CloudUser | null>(null);
+  cloudUserRef.current = cloudUser;
+  const searchMountedRef = useRef(false);
   const lastOwnerRef = useRef<string>('guest');
   const docCacheRef = useRef<Map<string, Document>>(new Map());
   const docSelectSeqRef = useRef(0);
@@ -225,6 +237,7 @@ export const App: React.FC = () => {
   const refreshAccount = useCallback(async () => {
     if (!getAuthToken()) {
       lastOwnerRef.current = 'guest';
+      cloudUserRef.current = null;
       setActiveAccountId('');
       setCloudUser(null);
       return null;
@@ -232,6 +245,7 @@ export const App: React.FC = () => {
     try {
       const u = await api.cloudMe();
       lastOwnerRef.current = u.id;
+      cloudUserRef.current = u;
       setActiveAccountId(u.id);
       setCloudUser(u);
       try {
@@ -243,13 +257,14 @@ export const App: React.FC = () => {
       return u;
     } catch {
       lastOwnerRef.current = 'guest';
+      cloudUserRef.current = null;
       setAuthToken('');
       setCloudUser(null);
       return null;
     }
   }, [applyAccountSettings]);
 
-  const refreshBooks = useCallback(async (hasUser = !!cloudUser) => {
+  const refreshBooks = useCallback(async (hasUser = Boolean(cloudUserRef.current)) => {
     const localBooks = webCloudOnly ? [] : await browserLocalStore.listBooks();
     let cloudBooks: Book[] = [];
     if (hasUser && getAuthToken()) {
@@ -262,10 +277,10 @@ export const App: React.FC = () => {
     const merged = [...cloudBooks, ...localBooks];
     setBooks(merged);
     return merged;
-  }, [cloudUser, webCloudOnly]);
+  }, [webCloudOnly]);
 
   const refreshDocs = useCallback(
-    async (q = searchQuery, hasUser = !!cloudUser) => {
+    async (q = searchQuery, hasUser = Boolean(cloudUserRef.current)) => {
       const localDocs = webCloudOnly ? [] : await browserLocalStore.listDocs(q);
       let cloudDocs: DocSummary[] = [];
       if (hasUser && getAuthToken()) {
@@ -279,7 +294,7 @@ export const App: React.FC = () => {
       setDocs(merged);
       return merged;
     },
-    [searchQuery, cloudUser, webCloudOnly],
+    [searchQuery, webCloudOnly],
   );
 
   const refreshProposals = useCallback(async () => {
@@ -314,6 +329,7 @@ export const App: React.FC = () => {
   }, []);
 
   const selectDoc = useCallback(async (id: string, storage: 'local' | 'cloud' = 'local') => {
+    saveLastOpenedDoc(id, storage);
     const cacheKey = `${storage}:${id}`;
     docSelectSeqRef.current += 1;
     const seq = docSelectSeqRef.current;
@@ -357,7 +373,8 @@ export const App: React.FC = () => {
       statusPromise,
     ]);
     if (list.length > 0 && !activeDocRef.current) {
-      await selectDoc(list[0].id, list[0].storage || 'local');
+      const target = pickInitialDoc(list) || list[0];
+      await selectDoc(target.id, target.storage || 'local');
     }
   }, [refreshAccount, refreshBooks, refreshDocs, refreshProposals, selectDoc]);
 
@@ -370,6 +387,7 @@ export const App: React.FC = () => {
       const nextKey = u?.id || 'guest';
       const switched = lastOwnerRef.current !== nextKey;
       lastOwnerRef.current = nextKey;
+      cloudUserRef.current = u;
       if (switched) {
         for (const k of Array.from(docCacheRef.current.keys())) {
           if (k.startsWith('cloud:')) docCacheRef.current.delete(k);
@@ -392,7 +410,8 @@ export const App: React.FC = () => {
       void (async () => {
         const [, list] = await Promise.all([refreshBooks(!!u), refreshDocs('', !!u)]);
         if ((!activeDocRef.current || (switched && activeDocRef.current.storage === 'cloud')) && list.length > 0) {
-          await selectDoc(list[0].id, list[0].storage || 'local');
+          const target = pickInitialDoc(list) || list[0];
+          await selectDoc(target.id, target.storage || 'local');
         }
       })();
     },
@@ -535,11 +554,15 @@ export const App: React.FC = () => {
   }, [applyAuthenticatedSession, dialog]);
 
   useEffect(() => {
+    if (!searchMountedRef.current) {
+      searchMountedRef.current = true;
+      return;
+    }
     const t = setTimeout(() => {
       void refreshDocs(searchQuery);
     }, 180);
     return () => clearTimeout(t);
-  }, [searchQuery]);
+  }, [searchQuery, refreshDocs]);
 
   const refreshShareMetadata = useCallback(async (hasUser = !!cloudUser) => {
     shareMetaAbortRef.current?.abort();
@@ -929,6 +952,7 @@ export const App: React.FC = () => {
       } else {
         await browserLocalStore.deleteDoc(id);
       }
+      clearDocDraft(makeDocMemoryKey(id, effectiveStorage));
       await refreshBooks();
       const list = await refreshDocs();
       if (activeDoc?.id === id) {
@@ -1101,6 +1125,8 @@ export const App: React.FC = () => {
       if (localIds.length > 0) {
         deleted += await browserLocalStore.batchDeleteDocs(localIds);
       }
+      for (const cid of cloudIds) clearDocDraft(makeDocMemoryKey(cid, 'cloud'));
+      for (const lid of localIds) clearDocDraft(makeDocMemoryKey(lid, 'local'));
       await refreshBooks();
       const list = await refreshDocs();
       if (activeDoc && (cloudIds.includes(activeDoc.id) || localIds.includes(activeDoc.id))) {
@@ -1741,6 +1767,14 @@ export const App: React.FC = () => {
           >
             {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
           </button>
+          <button
+            className={`btn btn-icon ${showMembership ? 'btn-primary' : ''}`}
+            onClick={() => setShowMembership(true)}
+            title="会员套餐与权益"
+            aria-label="会员套餐与权益"
+          >
+            <Crown size={16} />
+          </button>
           <button className="btn btn-icon" onClick={() => setShowSettings(true)} title="设置">
             <Settings size={16} />
           </button>
@@ -1862,6 +1896,7 @@ export const App: React.FC = () => {
                 doc={activeDoc}
                 books={books}
                 allDocs={docs}
+                accountKey={cloudUser?.id || 'guest'}
                 theme={theme}
                 canRevealLocal={canRevealLocal}
                 webCloudOnly={webCloudOnly}
@@ -2128,6 +2163,17 @@ export const App: React.FC = () => {
         />
       )}
 
+      {showMembership && (
+        <MembershipModal
+          user={cloudUser}
+          onClose={() => setShowMembership(false)}
+          onRequireAuth={() => setShowAuth(true)}
+          onJumpToKB={() => switchCenterMode('kb')}
+          onJumpToShare={() => switchCenterMode('share')}
+          onUserUpdated={(u) => setCloudUser(u)}
+        />
+      )}
+
       {showAuth && (
         <AuthModal
           user={cloudUser}
@@ -2141,6 +2187,7 @@ export const App: React.FC = () => {
           onOpenDoc={(docId) => {
             void selectDoc(docId, 'cloud');
           }}
+          onOpenMembership={() => setShowMembership(true)}
         />
       )}
       {pendingMdDrop && (

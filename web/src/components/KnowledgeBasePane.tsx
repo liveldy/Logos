@@ -66,6 +66,24 @@ import { BookCoverPicker, BookCoverThumb } from './BookCoverPicker';
 import { useDialog } from './DialogContext';
 import { MarkdownLatexView } from './MarkdownLatexView';
 import { VisualMarkdownEditor } from './VisualMarkdownEditor';
+import {
+  clearDocDraft,
+  DocDraftRecord,
+  DRAFTS_UPDATED_EVENT,
+  EditorViewMode,
+  getDocDraft,
+  getDocScroll,
+  listDraftFlags,
+  loadCollapsedGroupsMap,
+  loadEditorViewMode,
+  loadExpandedBooksMap,
+  makeDocMemoryKey,
+  saveCollapsedGroupsMap,
+  saveDocDraft,
+  saveDocScroll,
+  saveEditorViewMode,
+  saveExpandedBooksMap,
+} from '../utils/kbPersistence';
 
 export { groupAndOrderBookDocs, sortDocsList } from '../utils/bookUtils';
 
@@ -418,8 +436,10 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   onRevealDoc,
 }) => {
   const dialog = useDialog();
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const [groupCollapsed, setGroupCollapsed] = useState<Record<string, boolean>>({});
+  const accountKey = cloudUser?.id || 'guest';
+  const [expanded, setExpanded] = useState<Record<string, boolean>>(() => loadExpandedBooksMap());
+  const [groupCollapsed, setGroupCollapsed] = useState<Record<string, boolean>>(() => loadCollapsedGroupsMap());
+  const [draftFlags, setDraftFlags] = useState<Record<string, boolean>>(() => listDraftFlags());
   const [scope, setScope] = useState<'all' | 'local' | 'cloud'>(webCloudOnly ? 'cloud' : 'all');
   const [showNewBook, setShowNewBook] = useState(false);
   const [editingBook, setEditingBook] = useState<Book | null>(null);
@@ -468,9 +488,25 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
     };
   }, [bookCtxMenu, groupCtxMenu, docCtxMenu]);
 
+  useEffect(() => {
+    setExpanded(loadExpandedBooksMap());
+    setGroupCollapsed(loadCollapsedGroupsMap());
+    setDraftFlags(listDraftFlags());
+  }, [accountKey]);
+
+  useEffect(() => {
+    const syncDrafts = () => setDraftFlags(listDraftFlags());
+    window.addEventListener(DRAFTS_UPDATED_EVENT, syncDrafts);
+    return () => window.removeEventListener(DRAFTS_UPDATED_EVENT, syncDrafts);
+  }, []);
+
   const isExpanded = (bookId: string) => expanded[bookId] !== false;
   const toggleBook = (bookId: string) => {
-    setExpanded((p) => ({ ...p, [bookId]: !isExpanded(bookId) }));
+    setExpanded((p) => {
+      const next = { ...p, [bookId]: !isExpanded(bookId) };
+      saveExpandedBooksMap(next);
+      return next;
+    });
   };
 
   const filteredBooks = webCloudOnly ? books : books.filter((b) => scope === 'all' || (b.storage || 'local') === scope);
@@ -804,7 +840,10 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   {isChecked && <Check size={11} strokeWidth={3} />}
                 </span>
               )}
-              <div className="doc-item-title">{d.title}</div>
+              <div className="doc-item-title">
+                {d.title}
+                {draftFlags[dKey] && <span className="doc-draft-dot" title="存在未保存内容" />}
+              </div>
             </div>
             {!webCloudOnly && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 3, flexShrink: 0 }}>
@@ -1088,7 +1127,11 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                           <div
                             className="doc-group-head"
                             onClick={() => {
-                              setGroupCollapsed((p) => ({ ...p, [gKey]: !p[gKey] }));
+                              setGroupCollapsed((p) => {
+                                const next = { ...p, [gKey]: !p[gKey] };
+                                saveCollapsedGroupsMap(next);
+                                return next;
+                              });
                             }}
                             onContextMenu={(e) => {
                               e.preventDefault();
@@ -1806,6 +1849,7 @@ interface EditorProps {
   doc: Document | null;
   books: Book[];
   allDocs: DocSummary[];
+  accountKey?: string;
   theme: 'dark' | 'light';
   canRevealLocal: boolean;
   webCloudOnly?: boolean;
@@ -1834,6 +1878,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   doc,
   books,
   allDocs,
+  accountKey = 'guest',
   theme,
   canRevealLocal,
   webCloudOnly,
@@ -1858,9 +1903,23 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   onOpenWikiLink,
 }) => {
   const dialog = useDialog();
-  const [viewMode, setViewMode] = useState<'split' | 'edit' | 'visual' | 'preview'>(() =>
-    typeof window !== 'undefined' && window.innerWidth <= 900 ? 'preview' : 'split',
-  );
+  const resolveDefaultViewMode = (): EditorViewMode => {
+    const saved = loadEditorViewMode();
+    if (saved) return saved;
+    return typeof window !== 'undefined' && window.innerWidth <= 900 ? 'preview' : 'split';
+  };
+  const [viewMode, setViewMode] = useState<EditorViewMode>(resolveDefaultViewMode);
+  const userPickedViewModeRef = useRef(false);
+  const changeViewMode = useCallback((mode: EditorViewMode) => {
+    userPickedViewModeRef.current = true;
+    saveEditorViewMode(mode);
+    setViewMode(mode);
+  }, []);
+  useEffect(() => {
+    if (userPickedViewModeRef.current) return;
+    const saved = loadEditorViewMode();
+    if (saved) setViewMode(saved);
+  }, [accountKey]);
   // mobile meta moved into action toolbar
   const [syncScrollLocked, setSyncScrollLocked] = useState<boolean>(() => localStorage.getItem('logos_editor_sync_lock') !== '0');
   const [bookId, setBookId] = useState('');
@@ -1888,6 +1947,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   const splitRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const previewScrollRef = useRef<HTMLDivElement>(null);
+  const visualScrollRef = useRef<HTMLDivElement>(null);
   const ctxMenuRef = useRef<HTMLDivElement>(null);
   const ctxSubMenuRef = useRef<HTMLDivElement>(null);
   const insertAnchorRef = useRef<HTMLDivElement>(null);
@@ -1896,6 +1956,128 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   const anchorMetaRef = useRef<{ w: number; sh: number; ph: number; contentLen: number }>({ w: 0, sh: 0, ph: 0, contentLen: -1 });
   const syncBlockRef = useRef<'editor' | 'preview' | null>(null);
   const syncClearTimerRef = useRef<number | null>(null);
+  const prevLoadedDocKeyRef = useRef<string>('');
+  const prevBaseUpdatedRef = useRef<string>('');
+  const dirtyRef = useRef<boolean>(dirty);
+  dirtyRef.current = dirty;
+  const pendingDraftRef = useRef<{ docKey: string; rec: DocDraftRecord } | null>(null);
+  const draftFlushTimerRef = useRef<number | null>(null);
+  const scrollSaveTimerRef = useRef<number | null>(null);
+  const restoringScrollRef = useRef<boolean>(false);
+  const ignoreScrollUntilRef = useRef<number>(0);
+  const dirtyScrollModesRef = useRef<Set<'editor' | 'preview' | 'visual'>>(new Set());
+  const reapplyScrollRef = useRef<(() => void) | null>(null);
+  const handleVisualReady = useCallback(() => {
+    reapplyScrollRef.current?.();
+  }, []);
+
+  const activeDocKey = doc ? makeDocMemoryKey(doc.id, doc.storage || 'local') : '';
+  const activeDocKeyRef = useRef<string>(activeDocKey);
+  activeDocKeyRef.current = activeDocKey;
+
+  const flushPendingDraft = useCallback(() => {
+    if (draftFlushTimerRef.current) {
+      window.clearTimeout(draftFlushTimerRef.current);
+      draftFlushTimerRef.current = null;
+    }
+    const pending = pendingDraftRef.current;
+    if (!pending) return;
+    pendingDraftRef.current = null;
+    saveDocDraft(pending.docKey, pending.rec);
+  }, []);
+
+  const scheduleDraftPersistence = useCallback(
+    (nextBook: string, nextGroup: string, nextContent: string) => {
+      if (!doc) return;
+      const docKey = makeDocMemoryKey(doc.id, doc.storage || 'local');
+      const isCleanMatch =
+        nextContent === doc.content &&
+        nextBook === (doc.book_id || '') &&
+        nextGroup === (doc.group_name || '');
+      if (isCleanMatch) {
+        if (draftFlushTimerRef.current) {
+          window.clearTimeout(draftFlushTimerRef.current);
+          draftFlushTimerRef.current = null;
+        }
+        pendingDraftRef.current = null;
+        clearDocDraft(docKey);
+        return;
+      }
+      pendingDraftRef.current = {
+        docKey,
+        rec: {
+          bookId: nextBook,
+          groupName: nextGroup,
+          content: nextContent,
+          baseUpdatedAt: doc.updated_at || '',
+          updatedAtMs: Date.now(),
+        },
+      };
+      if (draftFlushTimerRef.current) {
+        window.clearTimeout(draftFlushTimerRef.current);
+      }
+      draftFlushTimerRef.current = window.setTimeout(() => {
+        draftFlushTimerRef.current = null;
+        const cur = pendingDraftRef.current;
+        if (cur) {
+          pendingDraftRef.current = null;
+          saveDocDraft(cur.docKey, cur.rec);
+        }
+      }, 180);
+    },
+    [doc],
+  );
+
+  const captureDocScrollNow = useCallback((docKey: string, allowAll = false) => {
+    if (!docKey || restoringScrollRef.current) return;
+    const patch: Partial<{ editorTop: number; previewTop: number; visualTop: number; ratio: number }> = {};
+    const dirtySet = dirtyScrollModesRef.current;
+    const ta = editorRef.current;
+    if (ta && ta.offsetParent && ta.scrollHeight > ta.clientHeight + 2 && (allowAll || dirtySet.has('editor'))) {
+      patch.editorTop = ta.scrollTop;
+      const max = Math.max(0, ta.scrollHeight - ta.clientHeight);
+      if (max > 0) patch.ratio = ta.scrollTop / max;
+    }
+    const pv = previewScrollRef.current;
+    if (pv && pv.offsetParent && pv.scrollHeight > pv.clientHeight + 2 && (allowAll || dirtySet.has('preview'))) {
+      patch.previewTop = pv.scrollTop;
+      const max = Math.max(0, pv.scrollHeight - pv.clientHeight);
+      if (max > 0) patch.ratio = pv.scrollTop / max;
+    }
+    const vs = visualScrollRef.current;
+    if (vs && vs.offsetParent && vs.scrollHeight > vs.clientHeight + 2 && (allowAll || dirtySet.has('visual'))) {
+      patch.visualTop = vs.scrollTop;
+      const max = Math.max(0, vs.scrollHeight - vs.clientHeight);
+      if (max > 0) patch.ratio = vs.scrollTop / max;
+    }
+    if (Object.keys(patch).length > 0) {
+      saveDocScroll(docKey, patch);
+    }
+  }, []);
+
+  const scheduleScrollSave = useCallback((kind: 'editor' | 'preview' | 'visual') => {
+    if (restoringScrollRef.current || performance.now() < ignoreScrollUntilRef.current) return;
+    dirtyScrollModesRef.current.add(kind);
+    const key = activeDocKeyRef.current;
+    if (!key) return;
+    if (scrollSaveTimerRef.current) window.clearTimeout(scrollSaveTimerRef.current);
+    scrollSaveTimerRef.current = window.setTimeout(() => {
+      scrollSaveTimerRef.current = null;
+      captureDocScrollNow(key);
+    }, 120);
+  }, [captureDocScrollNow]);
+
+  useEffect(() => {
+    const onBeforeUnload = () => {
+      flushPendingDraft();
+      if (activeDocKeyRef.current) captureDocScrollNow(activeDocKeyRef.current);
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      onBeforeUnload();
+    };
+  }, [flushPendingDraft, captureDocScrollNow]);
 
   useEffect(() => {
     if (typeof syncedSplitPct === 'number' && syncedSplitPct >= 22 && syncedSplitPct <= 78) {
@@ -1904,18 +2086,158 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   }, [syncedSplitPct]);
 
   useEffect(() => {
-    if (doc) {
+    if (!doc) {
+      prevLoadedDocKeyRef.current = '';
+      prevBaseUpdatedRef.current = '';
+      return;
+    }
+    const docKey = makeDocMemoryKey(doc.id, doc.storage || 'local');
+    const isNewDoc = prevLoadedDocKeyRef.current !== docKey;
+    const updatedAt = doc.updated_at || '';
+
+    if (isNewDoc) {
+      flushPendingDraft();
+      prevLoadedDocKeyRef.current = docKey;
+      prevBaseUpdatedRef.current = updatedAt;
+      const draft = getDocDraft(docKey);
+      const hasUsefulDraft =
+        !!draft &&
+        (draft.content !== doc.content ||
+          draft.bookId !== (doc.book_id || '') ||
+          draft.groupName !== (doc.group_name || ''));
+      if (hasUsefulDraft && draft) {
+        const derived = deriveUnifiedDocMeta(draft.content, doc.path, doc.title);
+        setBookId(draft.bookId);
+        setGroupName(draft.groupName);
+        setTitle(derived.title);
+        setPath(doc.path);
+        setContent(draft.content);
+        setDirty(true);
+      } else {
+        setBookId(doc.book_id || '');
+        setGroupName(doc.group_name || '');
+        setTitle(doc.title);
+        setPath(doc.path);
+        setContent(doc.content);
+        setDirty(false);
+      }
+      setShowVersions(false);
+      setCtxMenu(null);
+      setInsertSubMenuPos(null);
+    } else if (updatedAt !== prevBaseUpdatedRef.current && !dirtyRef.current) {
+      prevBaseUpdatedRef.current = updatedAt;
+      clearDocDraft(docKey);
       setBookId(doc.book_id || '');
       setGroupName(doc.group_name || '');
       setTitle(doc.title);
       setPath(doc.path);
       setContent(doc.content);
       setDirty(false);
-      setShowVersions(false);
-      setCtxMenu(null);
-      setInsertSubMenuPos(null);
     }
-  }, [doc?.id, doc?.updated_at, doc?.content]);
+  }, [doc?.id, doc?.storage, doc?.updated_at, doc?.content, flushPendingDraft]);
+
+  // Restore saved scroll position per document & viewMode and save current position before switching away
+  useEffect(() => {
+    if (!activeDocKey) return;
+    dirtyScrollModesRef.current.clear();
+    const saved = getDocScroll(activeDocKey);
+    let cancelled = false;
+    const settleTimers: number[] = [];
+    let unlockTimer: number | null = null;
+    let resizeObs: ResizeObserver | null = null;
+    let raf = 0;
+
+    const applySavedScroll = () => {
+      if (cancelled || !saved) return;
+      restoringScrollRef.current = true;
+      ignoreScrollUntilRef.current = performance.now() + 240;
+      const applyEl = (el: HTMLElement | null, exact?: number) => {
+        if (!el || !el.offsetParent) return;
+        const max = Math.max(0, el.scrollHeight - el.clientHeight);
+        if (max <= 0) return;
+        if (typeof exact === 'number') {
+          el.scrollTop = Math.min(max, exact);
+        } else if (typeof saved.ratio === 'number' && saved.ratio > 0) {
+          el.scrollTop = Math.round(saved.ratio * max);
+        }
+      };
+      syncBlockRef.current = 'preview';
+      applyEl(editorRef.current, saved.editorTop);
+      applyEl(previewScrollRef.current, saved.previewTop);
+      applyEl(visualScrollRef.current, saved.visualTop);
+      if (unlockTimer) window.clearTimeout(unlockTimer);
+      unlockTimer = window.setTimeout(() => {
+        restoringScrollRef.current = false;
+        syncBlockRef.current = null;
+      }, 200);
+    };
+
+    reapplyScrollRef.current = () => {
+      applySavedScroll();
+      if (typeof ResizeObserver !== 'undefined' && resizeObs) {
+        for (const el of [
+          visualScrollRef.current,
+          visualScrollRef.current?.firstElementChild as HTMLElement | null,
+          previewScrollRef.current,
+          previewScrollRef.current?.firstElementChild as HTMLElement | null,
+          editorRef.current,
+        ]) {
+          if (el) {
+            try {
+              resizeObs.observe(el);
+            } catch {}
+          }
+        }
+      }
+    };
+
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObs = new ResizeObserver(() => {
+        if (!cancelled) applySavedScroll();
+      });
+    }
+
+    raf = requestAnimationFrame(() => {
+      reapplyScrollRef.current?.();
+      for (const delay of [60, 160, 320, 520]) {
+        settleTimers.push(window.setTimeout(() => reapplyScrollRef.current?.(), delay));
+      }
+    });
+
+    const cancelOnUserScroll = () => {
+      cancelled = true;
+      restoringScrollRef.current = false;
+      ignoreScrollUntilRef.current = 0;
+      reapplyScrollRef.current = null;
+      if (resizeObs) {
+        resizeObs.disconnect();
+        resizeObs = null;
+      }
+    };
+    const els = [editorRef.current, previewScrollRef.current, visualScrollRef.current, splitRef.current].filter(Boolean) as HTMLElement[];
+    for (const el of els) {
+      el.addEventListener('wheel', cancelOnUserScroll, { passive: true, once: true });
+      el.addEventListener('touchstart', cancelOnUserScroll, { passive: true, once: true });
+    }
+
+    return () => {
+      cancelled = true;
+      reapplyScrollRef.current = null;
+      cancelAnimationFrame(raf);
+      for (const t of settleTimers) window.clearTimeout(t);
+      if (unlockTimer) window.clearTimeout(unlockTimer);
+      if (resizeObs) resizeObs.disconnect();
+      for (const el of els) {
+        el.removeEventListener('wheel', cancelOnUserScroll);
+        el.removeEventListener('touchstart', cancelOnUserScroll);
+      }
+      if (scrollSaveTimerRef.current) {
+        window.clearTimeout(scrollSaveTimerRef.current);
+        scrollSaveTimerRef.current = null;
+      }
+      captureDocScrollNow(activeDocKey);
+    };
+  }, [activeDocKey, viewMode, accountKey, captureDocScrollNow]);
 
   // Rebuild H1..H6 scroll anchors pairing textarea heading offsets and preview DOM heading offsets
   const refreshAnchors = useCallback((): ScrollAnchor[] => {
@@ -2042,6 +2364,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
 
   const syncScrollTo = useCallback(
     (source: 'editor' | 'preview') => {
+      if (restoringScrollRef.current || performance.now() < ignoreScrollUntilRef.current) return;
       if (!syncScrollLocked || viewMode !== 'split') return;
       if (syncBlockRef.current === source) return;
       const ta = editorRef.current;
@@ -2204,7 +2527,15 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       setTitle(unified.title);
       setPath(unified.path);
       const ok = await onSave(doc.id, bookId, bookId ? groupName.trim() : '', unified.title, unified.path, content, docStorage);
-      if (ok !== false) setDirty(false);
+      if (ok !== false) {
+        if (draftFlushTimerRef.current) {
+          window.clearTimeout(draftFlushTimerRef.current);
+          draftFlushTimerRef.current = null;
+        }
+        pendingDraftRef.current = null;
+        clearDocDraft(makeDocMemoryKey(doc.id, docStorage));
+        setDirty(false);
+      }
     } finally {
       setSaving(false);
     }
@@ -2377,6 +2708,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     }
     setContent(nextContent);
     setDirty(true);
+    scheduleDraftPersistence(bookId, groupName, nextContent);
     requestAnimationFrame(() => {
       const ta = editorRef.current;
       if (ta) {
@@ -2406,6 +2738,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     const nextContent = content.slice(0, selStart) + content.slice(selEnd);
     setContent(nextContent);
     setDirty(true);
+    scheduleDraftPersistence(bookId, groupName, nextContent);
     requestAnimationFrame(() => {
       editorRef.current?.focus();
       editorRef.current?.setSelectionRange(selStart, selStart);
@@ -2423,6 +2756,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       const pos = selStart + clip.length;
       setContent(nextContent);
       setDirty(true);
+      scheduleDraftPersistence(bookId, groupName, nextContent);
       requestAnimationFrame(() => {
         editorRef.current?.focus();
         editorRef.current?.setSelectionRange(pos, pos);
@@ -2499,7 +2833,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 data-tip="编辑"
                 data-tip-align="left"
                 aria-label="编辑"
-                onClick={() => setViewMode('edit')}
+                onClick={() => changeViewMode('edit')}
               >
                 <Edit size={13} />
               </button>
@@ -2507,7 +2841,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 className={`btn btn-sm btn-icon-only icon-tip-btn desktop-only-control ${viewMode === 'split' ? 'btn-primary' : ''}`}
                 data-tip="双栏"
                 aria-label="双栏"
-                onClick={() => setViewMode('split')}
+                onClick={() => changeViewMode('split')}
               >
                 <Columns size={13} />
               </button>
@@ -2515,7 +2849,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 className={`btn btn-sm btn-icon-only icon-tip-btn ${viewMode === 'preview' ? 'btn-primary' : ''}`}
                 data-tip="预览"
                 aria-label="预览"
-                onClick={() => setViewMode('preview')}
+                onClick={() => changeViewMode('preview')}
               >
                 <Eye size={13} />
               </button>
@@ -2523,7 +2857,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 className={`btn btn-sm btn-icon-only icon-tip-btn ${viewMode === 'visual' ? 'btn-primary' : ''}`}
                 data-tip="可视化"
                 aria-label="可视化"
-                onClick={() => setViewMode('visual')}
+                onClick={() => changeViewMode('visual')}
               >
                 <PenLine size={13} />
               </button>
@@ -2545,9 +2879,11 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               value={bookId}
               onChange={(e) => {
                 const nextB = e.target.value;
+                const nextG = nextB ? groupName : '';
                 setBookId(nextB);
                 if (!nextB) setGroupName('');
                 setDirty(true);
+                scheduleDraftPersistence(nextB, nextG, content);
               }}
               title="所属书籍"
             >
@@ -2565,8 +2901,10 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                   list="logos-book-groups"
                   value={groupName}
                   onChange={(e) => {
-                    setGroupName(e.target.value);
+                    const nextG = e.target.value;
+                    setGroupName(nextG);
                     setDirty(true);
+                    scheduleDraftPersistence(bookId, nextG, content);
                   }}
                   placeholder="分组"
                 />
@@ -2724,6 +3062,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                     onClick={() => {
                       setContent(v.content);
                       setDirty(true);
+                      scheduleDraftPersistence(bookId, groupName, v.content);
                     }}
                   >
                     恢复
@@ -2742,9 +3081,13 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               <VisualMarkdownEditor
                 docId={doc?.id}
                 value={content}
+                scrollContainerRef={visualScrollRef}
+                onScrollChange={() => scheduleScrollSave('visual')}
+                onReady={handleVisualReady}
                 onChange={(nextMd) => {
                   setContent(nextMd);
                   setDirty(true);
+                  scheduleDraftPersistence(bookId, groupName, nextMd);
                 }}
                 onSaveShortcut={() => {
                   if (dirty && !saving) void handleSave();
@@ -2756,12 +3099,15 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 className="editor-area"
                 value={content}
                 onChange={(e) => {
-                  setContent(e.target.value);
+                  const nextMd = e.target.value;
+                  setContent(nextMd);
                   setDirty(true);
+                  scheduleDraftPersistence(bookId, groupName, nextMd);
                 }}
                 onScroll={() => {
                   if (ctxMenu) setCtxMenu(null);
                   syncScrollTo('editor');
+                  scheduleScrollSave('editor');
                 }}
                 onContextMenu={(e) => openDocContextMenu(e, 'editor')}
                 onKeyDown={(e) => {
@@ -2786,6 +3132,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               onScroll={() => {
                 if (ctxMenu) setCtxMenu(null);
                 syncScrollTo('preview');
+                scheduleScrollSave('preview');
               }}
               onContextMenu={(e) => openDocContextMenu(e, 'preview')}
             >

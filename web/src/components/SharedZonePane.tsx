@@ -1019,7 +1019,7 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ item, onClose }) => {
             <Download size={14} /> 保存分享卡片 PNG
           </button>
           <button type="button" className="btn" onClick={() => void handleNativeShare()}>
-            <ExternalLink size={14} /> {isMobileDevice || window.LogosAndroidBridge ? '系统分享 / 转发' : '复制卡片发微信'}
+            <ExternalLink size={14} /> {isMobileDevice || window.LogosAndroidBridge ? '系统分享 / 转发' : '复制图片'}
           </button>
         </div>
       </div>

@@ -53,6 +53,9 @@ interface VisualMarkdownEditorProps {
   value: string;
   onChange: (nextMd: string) => void;
   onSaveShortcut?: () => void;
+  scrollContainerRef?: React.RefObject<HTMLDivElement>;
+  onScrollChange?: () => void;
+  onReady?: () => void;
 }
 
 const TEXT_COLORS = [
@@ -231,6 +234,9 @@ export const VisualMarkdownEditor: React.FC<VisualMarkdownEditorProps> = ({
   value,
   onChange,
   onSaveShortcut,
+  scrollContainerRef,
+  onScrollChange,
+  onReady,
 }) => {
   const dialog = useDialog();
   const lastEmittedMdRef = useRef<string>(value);
@@ -359,13 +365,21 @@ export const VisualMarkdownEditor: React.FC<VisualMarkdownEditorProps> = ({
       lastDocIdRef.current = docId;
       lastEmittedMdRef.current = value;
       editor.commands.setContent(value || '', { contentType: 'markdown', emitUpdate: false });
-      return;
+      const raf = requestAnimationFrame(() => onReady?.());
+      return () => cancelAnimationFrame(raf);
     }
     if (value !== lastEmittedMdRef.current) {
       lastEmittedMdRef.current = value;
       editor.commands.setContent(value || '', { contentType: 'markdown', emitUpdate: false });
     }
-  }, [editor, docId, value]);
+  }, [editor, docId, value, onReady]);
+
+  // Notify parent when TipTap mounts so initial scroll position can restore reliably
+  useEffect(() => {
+    if (!editor || !onReady) return;
+    const raf = requestAnimationFrame(() => onReady());
+    return () => cancelAnimationFrame(raf);
+  }, [editor, onReady]);
 
   // Close open ribbon dropdowns when clicking outside toolbar
   useEffect(() => {
@@ -1083,7 +1097,9 @@ export const VisualMarkdownEditor: React.FC<VisualMarkdownEditorProps> = ({
 
       {/* Word-style Single Column Page Surface */}
       <div
+        ref={scrollContainerRef}
         className="visual-editor-scroll"
+        onScroll={onScrollChange}
         onClick={(e) => {
           if (e.target === e.currentTarget) {
             editor.commands.focus('end');

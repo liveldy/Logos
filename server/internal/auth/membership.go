@@ -63,7 +63,7 @@ var AllMembershipTiers = []MembershipTierDef{
 		FullName:       "启蒙（Arche）",
 		StorageBytes:   64 * 1024 * 1024,
 		DailyToolLimit: 500,
-		UnlockRule:     "默认版本，注册或登录即享",
+		UnlockRule:     "完成账号登录后即刻启用",
 	},
 	{
 		ID:             TierPaideia,
@@ -73,7 +73,7 @@ var AllMembershipTiers = []MembershipTierDef{
 		FullName:       "博学（Paideia）",
 		StorageBytes:   128 * 1024 * 1024,
 		DailyToolLimit: 1000,
-		UnlockRule:     "累计登录 3 天，或累计保存/编辑 10 万字解锁",
+		UnlockRule:     "满足任一条件自动晋升：累计登录满 3 天 / 累计编辑保存满 10 万字",
 	},
 	{
 		ID:             TierDianoia,
@@ -83,7 +83,7 @@ var AllMembershipTiers = []MembershipTierDef{
 		FullName:       "明辨（Dianoia）",
 		StorageBytes:   256 * 1024 * 1024,
 		DailyToolLimit: 2000,
-		UnlockRule:     "累计登录 7 天，或累计保存/编辑 100 万字解锁",
+		UnlockRule:     "满足任一条件自动晋升：累计登录满 7 天 / 累计编辑保存满 100 万字",
 	},
 	{
 		ID:             TierNoesis,
@@ -93,7 +93,7 @@ var AllMembershipTiers = []MembershipTierDef{
 		FullName:       "哲思（Noesis）",
 		StorageBytes:   512 * 1024 * 1024,
 		DailyToolLimit: 5000,
-		UnlockRule:     "累计共享 3 本书籍、或 10 篇文档、或 10 万字解锁",
+		UnlockRule:     "满足任一条件自动晋升：审核共享满 3 本书籍 / 10 篇文档 / 10 万字",
 	},
 	{
 		ID:             TierErgon,
@@ -103,7 +103,7 @@ var AllMembershipTiers = []MembershipTierDef{
 		FullName:       "笃行（Ergon）",
 		StorageBytes:   1024 * 1024 * 1024,
 		DailyToolLimit: -1,
-		UnlockRule:     "累计共享 5 本书籍、或 20 篇文档、或 100 万字解锁",
+		UnlockRule:     "满足任一条件自动晋升：审核共享满 5 本书籍 / 20 篇文档 / 100 万字",
 	},
 }
 

@@ -185,7 +185,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.4.0"
+const CurrentAppVersion = "1.4.1"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -1091,7 +1091,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 修复系统分享卡片到微信失败问题：桌面端（Windows / 网页端）支持原生一键写入 PNG 剪贴板图片（CF_DIB + PNG），在微信聊天窗口 Ctrl+V 即可直接发送分享卡片\n2. 新增单栏 Word 式可视化编辑模式（按钮位于顶部「预览」与「锁定」之间），支持富文本排版、文字颜色与高亮、表格、待办清单、格式刷及 LaTeX 数学公式所见即所得编辑并无损双向同步 Markdown\n3. 修复云端账户与存储空间弹窗书籍列表垂直折叠/重叠的布局崩坏问题，并支持单本书籍折叠展开\n4. 全新推出五档自动升级会员体系（启蒙 Arche / 博学 Paideia / 明辨 Dianoia / 哲思 Noesis / 笃行 Ergon），依累计登录、编辑保存字数与共享成果自动提升至最高 1GB 云端空间及无限制工具调用次数，同步下线 Holos 人工修改配额入口",
+		"changelog":           "1. 知识库全面新增三项状态记忆：书籍/分组折叠记忆、跨文档切换未保存草稿临时自动保留（侧边栏高亮圆点标识）、以及文档翻页/阅读滚动位置记忆\n2. 调整可视化编辑工具栏与顶部编辑器栏堆叠层级，彻底解决「可视化」等按钮悬停提示框被富文本功能条遮挡的问题\n3. 共享卡片弹窗桌面端操作按钮简化为「复制图片」，贴合通用剪贴板图片发送体验\n4. 会员等级独立拆分为卡片式全览界面（入口位于顶部「主题切换」与「设置」之间），提供分段筛选、实时进度条及规范化权益与晋升说明文案",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",

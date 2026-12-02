@@ -35,6 +35,7 @@ interface Props {
   onAuthenticated: (u: CloudUser | null) => void;
   onStorageChanged?: (u?: CloudUser) => void;
   onOpenDoc?: (docId: string) => void;
+  onOpenMembership?: () => void;
 }
 
 function formatBytes(bytes: number): string {
@@ -50,6 +51,7 @@ export const AuthModal: React.FC<Props> = ({
   onAuthenticated,
   onStorageChanged,
   onOpenDoc,
+  onOpenMembership,
 }) => {
   const dialog = useDialog();
 
@@ -66,7 +68,6 @@ export const AuthModal: React.FC<Props> = ({
   const [storageTab, setStorageTab] = useState<'kb' | 'files'>('kb');
   const [kbFilter, setKbFilter] = useState('');
   const [collapsedBookIds, setCollapsedBookIds] = useState<Record<string, boolean>>({});
-  const [showAllTiers, setShowAllTiers] = useState(false);
   const [editingDoc, setEditingDoc] = useState<CloudStorageDoc | null>(null);
   const [editBookId, setEditBookId] = useState('');
   const [editGroup, setEditGroup] = useState('');
@@ -823,19 +824,24 @@ export const AuthModal: React.FC<Props> = ({
                     <div className="tier-summary-top">
                       <div className="tier-summary-metrics">
                         <span className="tier-stat-chip">
-                          当前会员：<strong>{currentTier.full_name}</strong>
+                          当前方案：<strong>{currentTier.full_name}</strong>
                         </span>
                         <span className="tier-stat-chip">
-                          今日工具调用：<strong>{todayTools}</strong> / {toolLimit < 0 ? '无限制' : `${toolLimit} 次`}
+                          今日工具额度：<strong>{todayTools}</strong> / {toolLimit < 0 ? '不限次数' : `${toolLimit} 次`}
                         </span>
                       </div>
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() => setShowAllTiers((v) => !v)}
-                      >
-                        {showAllTiers ? '收起套餐特权 ▴' : '会员套餐与解锁进度 ▾'}
-                      </button>
+                      {onOpenMembership && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => {
+                            onClose();
+                            onOpenMembership();
+                          }}
+                        >
+                          查看会员套餐与权益
+                        </button>
+                      )}
                     </div>
                     {toolLimit > 0 && (
                       <div className="tier-tool-bar-track">
@@ -846,36 +852,6 @@ export const AuthModal: React.FC<Props> = ({
                             background: toolPct >= 90 ? 'var(--danger)' : 'var(--accent)',
                           }}
                         />
-                      </div>
-                    )}
-                    <div className="tier-progress-strip">
-                      <span>累计登录 <b>{memStats.login_days}</b> 天</span>
-                      <span>累计编辑 <b>{memStats.edited_chars_total.toLocaleString()}</b> 字</span>
-                      <span>已共享书籍 <b>{memStats.shared_books_total}</b> 本 / 文档 <b>{memStats.shared_docs_total}</b> 篇 / <b>{memStats.shared_chars_total.toLocaleString()}</b> 字</span>
-                    </div>
-
-                    {showAllTiers && (
-                      <div className="tier-matrix">
-                        {membership.tiers.map((tier) => (
-                          <div
-                            key={tier.id}
-                            className={`tier-row ${tier.current ? 'is-current' : tier.unlocked ? 'is-unlocked' : 'is-locked'}`}
-                          >
-                            <div className="tier-row-main">
-                              <div className="tier-row-title">
-                                <strong>{tier.full_name}</strong>
-                                <span className={`tier-row-badge ${tier.current ? 'current' : tier.unlocked ? 'unlocked' : ''}`}>
-                                  {tier.current ? '当前生效' : tier.unlocked ? '已解锁' : '未解锁'}
-                                </span>
-                              </div>
-                              <div className="tier-row-rule">{tier.unlock_rule}</div>
-                            </div>
-                            <div className="tier-row-perks mono">
-                              <span>{Math.round(tier.storage_bytes / (1024 * 1024)) >= 1024 ? `${(tier.storage_bytes / (1024 * 1024 * 1024)).toFixed(0)} GB` : `${Math.round(tier.storage_bytes / (1024 * 1024))} MB`} 空间</span>
-                              <span>{tier.daily_tool_limit < 0 ? '日工具调用无限制' : `日工具调用 ${tier.daily_tool_limit} 次`}</span>
-                            </div>
-                          </div>
-                        ))}
                       </div>
                     )}
                   </div>
