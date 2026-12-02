@@ -607,3 +607,186 @@ func TestConversationFilePersistenceAndDeletionLifecycle(t *testing.T) {
 		t.Fatalf("expected KB vault doc preserved after conversation delete, got %+v", kbDocs)
 	}
 }
+
+func TestAssistantMoveToolsAndLongRunMultiRoundAnd429Retry(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("LOGOS_DATA_DIR", tmpDir)
+
+	cfg, err := config.Load(tmpDir)
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	store, err := db.Open(tmpDir)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer store.Close()
+
+	kbMgr, err := kb.NewManager(store, cfg, nil)
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+	targetBook, err := kbMgr.CreateBookFor("u_move", "地球物理", "Logos", "", "", nil)
+	if err != nil {
+		t.Fatalf("CreateBookFor: %v", err)
+	}
+	noteDoc, err := kbMgr.CreateDocFor("u_move", "", "", "临时草稿.md", "临时草稿", "# 临时草稿\n\n测试正文", nil, "user")
+	if err != nil {
+		t.Fatalf("CreateDocFor: %v", err)
+	}
+
+	_, uploadsDir, artifactsDir := cfg.UserDirs("u_move")
+	_ = os.MkdirAll(uploadsDir, 0o755)
+	_ = os.MkdirAll(artifactsDir, 0o755)
+	upFile := filepath.Join(uploadsDir, "report_raw.txt")
+	if err := os.WriteFile(upFile, []byte("hello logos workspace move"), 0o644); err != nil {
+		t.Fatalf("write upload: %v", err)
+	}
+
+	var callSeq int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		step := atomic.AddInt32(&callSeq, 1)
+		// First call triggers upstream 429 rate_limit_exceeded to verify automatic backoff + retry
+		if step == 1 {
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"error":{"message":"达到用户并发上限(10)","type":"error","code":"rate_limit_exceeded"}}`))
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher, _ := w.(http.Flusher)
+		sendSSE := func(payload string) {
+			_, _ = fmt.Fprintf(w, "data: %s\n\n", payload)
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+
+		// Step 2 (round 0): move workspace file + move KB doc
+		if step == 2 {
+			tc1Args, _ := json.Marshal(map[string]any{
+				"source":       "report_raw.txt",
+				"target_scope": "artifacts",
+				"target_path":  "organized/final_report.txt",
+			})
+			tc2Args, _ := json.Marshal(map[string]any{
+				"target":     noteDoc.ID,
+				"book_id":    targetBook.ID,
+				"group_name": "第一章",
+				"title":      "第一章 地球重力场",
+				"reason":     "归档至地球物理书籍第一章",
+			})
+			chunk, _ := json.Marshal(map[string]any{
+				"choices": []map[string]any{{
+					"delta": map[string]any{
+						"reasoning_content": "先将工作区文件整理到 organized/，再将知识库文档移入《地球物理》第一章。",
+						"tool_calls": []map[string]any{
+							{"index": 0, "id": "tc_ws", "function": map[string]any{"name": "workspace_move_file", "arguments": string(tc1Args)}},
+							{"index": 1, "id": "tc_kb", "function": map[string]any{"name": "kb_propose_move", "arguments": string(tc2Args)}},
+						},
+					},
+					"finish_reason": "tool_calls",
+				}},
+			})
+			sendSSE(string(chunk))
+			_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+			return
+		}
+
+		// Steps 3..21 (rounds 1..19 — well beyond previous 16-round limit!) continue calling read tool
+		if step <= 21 {
+			tcArgs, _ := json.Marshal(map[string]any{"scope": "all"})
+			chunk, _ := json.Marshal(map[string]any{
+				"choices": []map[string]any{{
+					"delta": map[string]any{
+						"tool_calls": []map[string]any{
+							{"index": 0, "id": fmt.Sprintf("tc_loop_%d", step), "function": map[string]any{"name": "workspace_list_files", "arguments": string(tcArgs)}},
+						},
+					},
+					"finish_reason": "tool_calls",
+				}},
+			})
+			sendSSE(string(chunk))
+			_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+			return
+		}
+
+		// Step 22 (round 20) delivers final response
+		chunk, _ := json.Marshal(map[string]any{
+			"choices": []map[string]any{{
+				"delta":         map[string]any{"content": "已完成工作区文件迁移与知识库跨书移动，长程多步任务顺畅收官。"},
+				"finish_reason": "stop",
+			}},
+		})
+		sendSSE(string(chunk))
+		_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	reg := tools.NewRegistry(store)
+	asst := NewAssistant(cfg, store, kbMgr, reg)
+
+	sess, err := asst.CreateSessionFor("u_move", "长程移动测试", string(config.PolicySessionAuto))
+	if err != nil {
+		t.Fatalf("CreateSessionFor: %v", err)
+	}
+	asst.RecordSessionFile("u_move", sess.ID, "report_raw.txt", upFile, "", "upload", 26)
+
+	var sawThinking bool
+	var finalMsg *Message
+	err = asst.ChatStream(auth.WithUserID(context.Background(), "u_move"), ChatRequest{
+		SessionID: sess.ID,
+		Message:   "整理工作区文件并将草稿移动到地球物理书籍",
+		LLM: &LLMOverride{
+			BaseURL: srv.URL,
+			APIKey:  "sk-test-longrun",
+			Model:   "deepseek-reasoner",
+		},
+	}, func(evt StreamEvent) {
+		if evt.Type == "reasoning" {
+			sawThinking = true
+		}
+		if evt.Type == "done" {
+			if m, ok := evt.Data.(*Message); ok && m != nil {
+				finalMsg = m
+			} else if mv, ok := evt.Data.(Message); ok {
+				copyM := mv
+				finalMsg = &copyM
+			}
+		}
+	})
+	if err != nil {
+		t.Fatalf("ChatStream failed: %v", err)
+	}
+	if !sawThinking || finalMsg == nil || strings.TrimSpace(finalMsg.Reasoning) == "" {
+		t.Fatalf("expected reasoning_content captured cleanly for expandable thinking UI: saw=%v msg=%+v", sawThinking, finalMsg)
+	}
+	if atomic.LoadInt32(&callSeq) != 22 {
+		t.Fatalf("expected 22 upstream LLM calls (1x 429 retry + 21 rounds > 16), got %d", atomic.LoadInt32(&callSeq))
+	}
+	if !strings.Contains(finalMsg.Content, "长程多步任务顺畅收官") {
+		t.Fatalf("expected final turn completion beyond round 16, got %q", finalMsg.Content)
+	}
+
+	// Verify workspace file moved and session_attachments updated
+	movedDst := filepath.Join(artifactsDir, "organized", "final_report.txt")
+	if _, err := os.Stat(movedDst); err != nil {
+		t.Fatalf("expected moved workspace file at %s: %v", movedDst, err)
+	}
+	if _, err := os.Stat(upFile); !os.IsNotExist(err) {
+		t.Fatalf("expected old upload file removed after move")
+	}
+	sFiles := asst.ListSessionFiles("u_move", sess.ID)
+	if len(sFiles) != 1 || sFiles[0].Filename != "final_report.txt" || !strings.Contains(sFiles[0].DownloadURL, "/artifacts/u_move/organized/final_report.txt") {
+		t.Fatalf("expected updated session_attachments metadata, got %+v", sFiles)
+	}
+
+	// Verify KB doc auto-moved cleanly
+	movedDoc, err := kbMgr.GetFor("u_move", noteDoc.ID)
+	if err != nil {
+		t.Fatalf("GetFor movedDoc failed: %v", err)
+	}
+	if movedDoc.BookID != targetBook.ID || movedDoc.GroupName != "第一章" || movedDoc.Title != "第一章 地球重力场" {
+		t.Fatalf("expected KB doc moved & renamed cleanly, got %+v", movedDoc)
+	}
+}

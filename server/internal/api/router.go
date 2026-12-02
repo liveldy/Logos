@@ -185,7 +185,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.3.7"
+const CurrentAppVersion = "1.3.8"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -228,9 +228,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/kb/books/{id}/reorder", s.handleReorderBookDocs)
 	mux.HandleFunc("POST /api/kb/books/{id}/groups/rename", s.handleRenameBookGroup)
 	mux.HandleFunc("POST /api/kb/books/{id}/sync-share", s.handleSyncKBBookShare)
+	mux.HandleFunc("POST /api/kb/books/batch-rename", s.handleBatchRenameBooks)
+	mux.HandleFunc("POST /api/kb/books/batch-delete", s.handleBatchDeleteBooks)
 	mux.HandleFunc("DELETE /api/kb/books/{id}", s.handleDeleteBook)
 	mux.HandleFunc("GET /api/kb/docs", s.handleKBList)
 	mux.HandleFunc("POST /api/kb/docs", s.handleKBCreate)
+	mux.HandleFunc("POST /api/kb/docs/batch-move", s.handleBatchMoveDocs)
+	mux.HandleFunc("POST /api/kb/docs/batch-rename", s.handleBatchRenameDocs)
+	mux.HandleFunc("POST /api/kb/docs/batch-delete", s.handleBatchDeleteDocs)
 	mux.HandleFunc("GET /api/kb/docs/{id}", s.handleKBGet)
 	mux.HandleFunc("PUT /api/kb/docs/{id}", s.handleKBUpdate)
 	mux.HandleFunc("POST /api/kb/docs/{id}/sync-share", s.handleSyncKBDocShare)
@@ -1086,7 +1091,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 统一知识库书籍与分组右键菜单样式：修复图标与文字左右分离对齐问题，与文档区右键菜单保持一致左对齐\n2. 联网下载工具调整为 Logos 助手专属工具，移除工作台多余用户界面\n3. 全面优化界面切换与弱网响应：三大主工作区采用保活懒加载切换、请求超时与中断控制、文档与共享区内存缓存及防抖，消除切换卡顿\n4. 移除共享区书籍目录固定分页，改为单一连续滚动目录视图",
+		"changelog":           "1. 知识库目录新增书籍与文档多选模式，支持批量移动书籍/分组、批量重命名及批量删除，并为文档新增左对齐右键菜单\n2. Logos AI 助手新增 kb_propose_move 与工作区文件整理移动工具，支持长程多步任务（64 轮/4 小时）与流断点自动续写\n3. 模型配置新增 GPT、Qwen、Muse、Claude、GLM、Grok 与自定义模型预设，服务商与模型切换改用简洁下拉列表\n4. 重制分享二维码为包含 Logos 图标、内容类型与作者元信息的品牌分享卡片并支持高清卡片 PNG 导出\n5. 支持点击「思考中 / 思考完成」展开/收起思考正文，取消思考途中强行滚回底部锁页限制\n6. 新增按凭证隔离的全局并发阀门与 HTTP 429 自适应降并发退避重试，大幅缓解并发上限报错",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",
@@ -1106,23 +1111,28 @@ func classifyModelCapabilities(id string) []string {
 	}
 
 	if strings.Contains(low, "reason") || strings.Contains(low, "r1") || strings.Contains(low, "qwq") ||
-		strings.Contains(low, "thinking") || strings.Contains(low, "o1") || strings.Contains(low, "o3") ||
-		strings.Contains(low, "o4") || strings.Contains(low, "z1") || strings.Contains(low, "opus") ||
-		strings.Contains(low, "pro") || strings.Contains(low, "v4") || strings.Contains(low, "gpt-5") ||
-		strings.Contains(low, "deepseek-v3.2") || strings.Contains(low, "sonnet") {
+		strings.Contains(low, "qvq") || strings.Contains(low, "thinking") || strings.Contains(low, "o1") ||
+		strings.Contains(low, "o3") || strings.Contains(low, "o4") || strings.Contains(low, "z1") ||
+		strings.Contains(low, "opus") || strings.Contains(low, "pro") || strings.Contains(low, "v4") ||
+		strings.Contains(low, "gpt-5") || strings.Contains(low, "deepseek-v3.2") || strings.Contains(low, "sonnet") ||
+		strings.Contains(low, "grok-3-mini") || strings.Contains(low, "grok-4") || strings.Contains(low, "glm-4.5") ||
+		strings.Contains(low, "glm-5") || strings.Contains(low, "muse") {
 		add("推理")
 	}
 	if strings.Contains(low, "math") || strings.Contains(low, "coder") || strings.Contains(low, "code") ||
 		strings.Contains(low, "reason") || strings.Contains(low, "r1") || strings.Contains(low, "o1") ||
 		strings.Contains(low, "o3") || strings.Contains(low, "o4") || strings.Contains(low, "gpt-4") ||
 		strings.Contains(low, "gpt-5") || strings.Contains(low, "gemini-2.5") || strings.Contains(low, "gemini-3") ||
-		strings.Contains(low, "claude") || strings.Contains(low, "deepseek") || strings.Contains(low, "qwen") {
+		strings.Contains(low, "claude") || strings.Contains(low, "deepseek") || strings.Contains(low, "qwen") ||
+		strings.Contains(low, "glm") || strings.Contains(low, "grok") || strings.Contains(low, "muse") {
 		add("理科")
 	}
 	if strings.Contains(low, "chat") || strings.Contains(low, "flash") || strings.Contains(low, "gpt-4o") ||
-		strings.Contains(low, "gpt-4.1") || strings.Contains(low, "sonnet") || strings.Contains(low, "opus") ||
+		strings.Contains(low, "gpt-4.1") || strings.Contains(low, "gpt-5") || strings.Contains(low, "sonnet") ||
+		strings.Contains(low, "opus") || strings.Contains(low, "haiku") || strings.Contains(low, "claude") ||
 		strings.Contains(low, "qwen") || strings.Contains(low, "kimi") || strings.Contains(low, "moonshot") ||
-		strings.Contains(low, "glm") || strings.Contains(low, "gemini") || strings.Contains(low, "deepseek") ||
+		strings.Contains(low, "glm") || strings.Contains(low, "grok") || strings.Contains(low, "muse") ||
+		strings.Contains(low, "gemini") || strings.Contains(low, "deepseek") ||
 		strings.Contains(low, "doubao") || strings.Contains(low, "ernie") {
 		add("文字处理")
 	}
@@ -1657,6 +1667,122 @@ func (s *Server) handleKBDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auditLog(r, audit.LevelInfo, "kb", uid, "doc_delete", "删除文档", fmt.Sprintf("doc_id=%s", id))
 	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (s *Server) handleBatchMoveDocs(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireCloudUser(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		DocIDs    []string `json:"doc_ids"`
+		BookID    *string  `json:"book_id"`
+		GroupName *string  `json:"group_name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	bookID := "__KEEP__"
+	if body.BookID != nil {
+		bookID = *body.BookID
+	}
+	groupName := "__KEEP__"
+	if body.GroupName != nil {
+		groupName = *body.GroupName
+	}
+	docs, err := s.kbMgr.BatchMoveDocsFor(uid, body.DocIDs, bookID, groupName)
+	if err != nil {
+		writeKBError(w, 400, err)
+		return
+	}
+	s.auditLog(r, audit.LevelInfo, "kb", uid, "doc_batch_move", fmt.Sprintf("批量移动 %d 篇文档", len(docs)), fmt.Sprintf("book_id=%s group=%s", bookID, groupName))
+	writeJSON(w, 200, map[string]any{"ok": true, "docs": docs})
+}
+
+func (s *Server) handleBatchRenameDocs(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireCloudUser(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Items []kb.BatchRenameItem `json:"items"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	docs, err := s.kbMgr.BatchRenameDocsFor(uid, body.Items)
+	if err != nil {
+		writeKBError(w, 400, err)
+		return
+	}
+	s.auditLog(r, audit.LevelInfo, "kb", uid, "doc_batch_rename", fmt.Sprintf("批量重命名 %d 篇文档", len(docs)), "")
+	writeJSON(w, 200, map[string]any{"ok": true, "docs": docs})
+}
+
+func (s *Server) handleBatchDeleteDocs(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireCloudUser(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		DocIDs []string `json:"doc_ids"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	count, err := s.kbMgr.BatchDeleteDocsFor(uid, body.DocIDs)
+	if err != nil {
+		writeKBError(w, 400, err)
+		return
+	}
+	s.auditLog(r, audit.LevelInfo, "kb", uid, "doc_batch_delete", fmt.Sprintf("批量删除 %d 篇文档", count), "")
+	writeJSON(w, 200, map[string]any{"ok": true, "deleted": count})
+}
+
+func (s *Server) handleBatchRenameBooks(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireCloudUser(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Items []kb.BatchRenameItem `json:"items"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	books, err := s.kbMgr.BatchRenameBooksFor(uid, body.Items)
+	if err != nil {
+		writeKBError(w, 400, err)
+		return
+	}
+	s.auditLog(r, audit.LevelInfo, "kb", uid, "book_batch_rename", fmt.Sprintf("批量重命名 %d 本书籍", len(books)), "")
+	writeJSON(w, 200, map[string]any{"ok": true, "books": books})
+}
+
+func (s *Server) handleBatchDeleteBooks(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireCloudUser(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		BookIDs    []string `json:"book_ids"`
+		DeleteDocs bool     `json:"delete_docs"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	count, err := s.kbMgr.BatchDeleteBooksFor(uid, body.BookIDs, body.DeleteDocs)
+	if err != nil {
+		writeKBError(w, 400, err)
+		return
+	}
+	s.auditLog(r, audit.LevelInfo, "kb", uid, "book_batch_delete", fmt.Sprintf("批量删除 %d 本书籍 (delete_docs=%v)", count, body.DeleteDocs), "")
+	writeJSON(w, 200, map[string]any{"ok": true, "deleted": count})
 }
 
 func (s *Server) handleKBVersions(w http.ResponseWriter, r *http.Request) {

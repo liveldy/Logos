@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -439,22 +438,22 @@ circle (150,150) 42 : O
 			{"role": "user", "content": prompt},
 		},
 	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/chat/completions", bytes.NewReader(reqBody))
+	statusCode, raw, err := DoLLMJSONWithRetry(ctx, t.client, baseURL, apiKey, 512*1024, func(c context.Context) (*http.Request, error) {
+		r, rErr := http.NewRequestWithContext(c, http.MethodPost, baseURL+"/chat/completions", bytes.NewReader(reqBody))
+		if rErr != nil {
+			return nil, rErr
+		}
+		r.Header.Set("Content-Type", "application/json")
+		if apiKey != "" {
+			r.Header.Set("Authorization", "Bearer "+apiKey)
+		}
+		return r, nil
+	})
 	if err != nil {
+		if statusCode > 0 {
+			return "", "", fmt.Errorf("HTTP %d", statusCode)
+		}
 		return "", "", err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if apiKey != "" {
-		req.Header.Set("Authorization", "Bearer "+apiKey)
-	}
-	resp, err := t.client.Do(req)
-	if err != nil {
-		return "", "", err
-	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
-	if resp.StatusCode >= 400 {
-		return "", "", fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 	var oai struct {
 		Choices []struct {
@@ -503,10 +502,10 @@ func ModelSupportsVision(model string) bool {
 	visionTokens := []string{
 		"-vl", "_vl", "vl-", "-vision", "_vision", "vision", "multimodal",
 		"pixtral", "llava", "minicpm-v", "internvl",
-		"qwen-vl", "qwen2-vl", "qwen2.5-vl", "qwen3-vl",
-		"glm-4v", "glm-4.1v", "glm-4.5v", "glm-4.6v",
+		"qwen-vl", "qwen2-vl", "qwen2.5-vl", "qwen3-vl", "qvq",
+		"glm-4v", "glm-4.1v", "glm-4.5v", "glm-4.6v", "glm-4.5",
 		"kimi-k2.5", "kimi-latest", "deepseek-vl",
-		"grok-2-vision", "grok-4",
+		"grok-2-vision", "grok-3", "grok-4",
 		"gpt-4o", "chatgpt-4o", "gpt-4.1", "gpt-4.5", "gpt-5", "gpt-4-turbo",
 		"o3", "o4",
 		"claude-3", "claude-4", "claude-sonnet-4", "claude-opus-4", "claude-haiku-4",
@@ -655,26 +654,26 @@ func (t *ImageToDiagramTool) callVisionJSON(
 			},
 		},
 	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/chat/completions", bytes.NewReader(reqBody))
-	if err != nil {
-		return "", "", "", err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if apiKey != "" {
-		req.Header.Set("Authorization", "Bearer "+apiKey)
-	}
-	resp, err := t.client.Do(req)
-	if err != nil {
-		return "", "", "", err
-	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1024*1024))
-	if resp.StatusCode >= 400 {
-		msg := strings.TrimSpace(string(raw))
-		if len(msg) > 140 {
-			msg = msg[:140]
+	statusCode, raw, err := DoLLMJSONWithRetry(ctx, t.client, baseURL, apiKey, 1024*1024, func(c context.Context) (*http.Request, error) {
+		r, rErr := http.NewRequestWithContext(c, http.MethodPost, baseURL+"/chat/completions", bytes.NewReader(reqBody))
+		if rErr != nil {
+			return nil, rErr
 		}
-		return "", "", "", fmt.Errorf("视觉模型请求失败 HTTP %d: %s", resp.StatusCode, msg)
+		r.Header.Set("Content-Type", "application/json")
+		if apiKey != "" {
+			r.Header.Set("Authorization", "Bearer "+apiKey)
+		}
+		return r, nil
+	})
+	if err != nil {
+		if statusCode > 0 {
+			msg := strings.TrimSpace(string(raw))
+			if len(msg) > 140 {
+				msg = msg[:140]
+			}
+			return "", "", "", fmt.Errorf("视觉模型请求失败 HTTP %d: %s", statusCode, msg)
+		}
+		return "", "", "", err
 	}
 	var oai struct {
 		Choices []struct {

@@ -166,7 +166,7 @@ type ShareAccessor interface {
 func NewAssistant(cfg *config.Config, store *db.Store, kbMgr *kb.Manager, reg *tools.Registry) *Assistant {
 	maxAI := cfg.Snapshot().MaxConcurrentAI
 	if maxAI <= 0 {
-		maxAI = 16
+		maxAI = 8
 	}
 	transport := &http.Transport{
 		DialContext: (&net.Dialer{
@@ -176,6 +176,7 @@ func NewAssistant(cfg *config.Config, store *db.Store, kbMgr *kb.Manager, reg *t
 		TLSHandshakeTimeout:   20 * time.Second,
 		ResponseHeaderTimeout: 300 * time.Second,
 		IdleConnTimeout:       120 * time.Second,
+		MaxIdleConnsPerHost:   16,
 	}
 	asst := &Assistant{
 		cfg:      cfg,
@@ -749,7 +750,7 @@ func (a *Assistant) StartBackgroundRun(parentBgCtx context.Context, ownerID, cli
 	runID := "run_" + uuid.NewString()[:12]
 	now := time.Now().UTC().Format(time.RFC3339)
 
-	runCtx, cancel := context.WithTimeout(parentBgCtx, 45*time.Minute)
+	runCtx, cancel := context.WithTimeout(parentBgCtx, 4*time.Hour)
 	runCtx = auth.WithUserID(runCtx, ownerID)
 
 	lr := &LiveRun{
@@ -1391,17 +1392,23 @@ func (a *Assistant) executeChatSession(
 		emit(evt)
 	}
 
-	for round := 0; round < 16; round++ {
+	const maxAgentRounds = 64
+	continuations := 0
+	reachedRoundCap := false
+	for round := 0; round < maxAgentRounds; round++ {
 		if ctx.Err() != nil {
 			loopErr = ctx.Err()
 			break
 		}
-		deltaText, deltaReason, roundCalls, err := a.streamOneTurnWithRetry(loopCtx, &snap, oaiMsgs, toolsDef, segEmit)
+		if round >= 4 {
+			oaiMsgs = compactOaiToolHistory(oaiMsgs, 6)
+		}
+		deltaText, deltaReason, roundCalls, finishReason, err := a.streamOneTurnWithRetry(loopCtx, &snap, oaiMsgs, toolsDef, segEmit)
 		if err != nil && usedNativeVision && round == 0 && deltaText == "" && deltaReason == "" && len(roundCalls) == 0 && strings.Contains(err.Error(), "LLM API HTTP 400") {
 			// Upstream endpoint/model rejected native image_url; fall back to text + diagram/doc tools seamlessly.
 			usedNativeVision = false
 			oaiMsgs, _ = a.buildOpenAIMessagesForSession(ownerID, sess.ID, history, req.DocRefs, req.LocalDocRefs, req.ShareRefs, req.Attachments, false)
-			deltaText, deltaReason, roundCalls, err = a.streamOneTurnWithRetry(loopCtx, &snap, oaiMsgs, toolsDef, segEmit)
+			deltaText, deltaReason, roundCalls, finishReason, err = a.streamOneTurnWithRetry(loopCtx, &snap, oaiMsgs, toolsDef, segEmit)
 		}
 		closeActiveThinking()
 		if deltaReason != "" {
@@ -1416,6 +1423,17 @@ func (a *Assistant) executeChatSession(
 		}
 
 		if len(roundCalls) == 0 {
+			if (finishReason == "length" || finishReason == "eof_truncated") && strings.TrimSpace(deltaText) != "" && continuations < 3 {
+				continuations++
+				oaiMsgs = append(oaiMsgs, map[string]any{
+					"role":    "assistant",
+					"content": deltaText,
+				}, map[string]any{
+					"role":    "user",
+					"content": "由于输出长度或流传输分段限制，上段输出尚未完整。请紧接着上一句继续输出剩余内容，不要重复前文。",
+				})
+				continue
+			}
 			break
 		}
 
@@ -1467,6 +1485,28 @@ func (a *Assistant) executeChatSession(
 		}
 		if loopErr != nil {
 			break
+		}
+		if round == maxAgentRounds-1 {
+			reachedRoundCap = true
+		}
+	}
+
+	if reachedRoundCap && loopErr == nil && ctx.Err() == nil {
+		oaiMsgs = compactOaiToolHistory(oaiMsgs, 4)
+		oaiMsgs = append(oaiMsgs, map[string]any{
+			"role":    "user",
+			"content": "已连续执行多步工具调用达到单轮步数上限。请不再调用新工具，清晰汇报目前已完成的内容、产物与下一步建议。",
+		})
+		sumText, sumReason, _, _, sumErr := a.streamOneTurnWithRetry(loopCtx, &snap, oaiMsgs, nil, segEmit)
+		closeActiveThinking()
+		if sumReason != "" {
+			fullReasoning.WriteString(sumReason)
+		}
+		if sumText != "" {
+			fullText.WriteString(sumText)
+		}
+		if sumErr != nil {
+			loopErr = sumErr
 		}
 	}
 
@@ -1523,13 +1563,62 @@ func (a *Assistant) executeChatSession(
 	return asstMsg, nil
 }
 
+func isNonRetryableHTTPClientErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	for _, code := range []string{"LLM API HTTP 400", "LLM API HTTP 401", "LLM API HTTP 403", "LLM API HTTP 404", "LLM API HTTP 422"} {
+		if strings.Contains(msg, code) {
+			return true
+		}
+	}
+	return false
+}
+
+// compactOaiToolHistory trims oversized tool outputs from earlier rounds so long multi-step tasks stay within context limits.
+func compactOaiToolHistory(oaiMsgs []map[string]any, keepRecentToolMsgs int) []map[string]any {
+	var toolIndices []int
+	for i, m := range oaiMsgs {
+		if role, _ := m["role"].(string); role == "tool" {
+			toolIndices = append(toolIndices, i)
+		}
+	}
+	if len(toolIndices) <= keepRecentToolMsgs {
+		return oaiMsgs
+	}
+	cutoffIdx := toolIndices[len(toolIndices)-keepRecentToolMsgs]
+	out := make([]map[string]any, len(oaiMsgs))
+	copy(out, oaiMsgs)
+	for i := 0; i < cutoffIdx; i++ {
+		m := out[i]
+		if role, _ := m["role"].(string); role != "tool" {
+			continue
+		}
+		raw, _ := m["content"].(string)
+		runes := []rune(raw)
+		if len(runes) <= 1200 {
+			continue
+		}
+		cloned := make(map[string]any, len(m))
+		for k, v := range m {
+			cloned[k] = v
+		}
+		head := string(runes[:600])
+		tail := string(runes[len(runes)-300:])
+		cloned["content"] = fmt.Sprintf("%s\n... [历史工具输出已自动精简，原长 %d 字符，如需查看可重新读取] ...\n%s", head, len(runes), tail)
+		out[i] = cloned
+	}
+	return out
+}
+
 func (a *Assistant) streamOneTurnWithRetry(
 	ctx context.Context,
 	snap *config.Config,
 	messages []map[string]any,
 	toolsDef []map[string]any,
 	emit func(StreamEvent),
-) (string, string, []ToolCallRecord, error) {
+) (string, string, []ToolCallRecord, string, error) {
 	var emittedAny bool
 	wrappedEmit := func(evt StreamEvent) {
 		if evt.Type == "delta" || evt.Type == "reasoning" {
@@ -1537,17 +1626,20 @@ func (a *Assistant) streamOneTurnWithRetry(
 		}
 		emit(evt)
 	}
-	t, r, calls, err := a.streamOneTurn(ctx, snap, messages, toolsDef, wrappedEmit)
-	if err != nil && !emittedAny && len(calls) == 0 && ctx.Err() == nil && !strings.Contains(err.Error(), "LLM API HTTP 4") {
-		// Transient upstream connection error before any streamed output: retry once briefly
+	t, r, calls, finishReason, err := a.streamOneTurn(ctx, snap, messages, toolsDef, wrappedEmit)
+	if err != nil && !emittedAny && len(calls) == 0 && ctx.Err() == nil && !isNonRetryableHTTPClientErr(err) {
+		wait := 1500 * time.Millisecond
+		if strings.Contains(err.Error(), "LLM API HTTP 429") {
+			wait = 2800 * time.Millisecond
+		}
 		select {
 		case <-ctx.Done():
-			return t, r, calls, err
-		case <-time.After(1200 * time.Millisecond):
+			return t, r, calls, finishReason, err
+		case <-time.After(wait):
 		}
 		return a.streamOneTurn(ctx, snap, messages, toolsDef, emit)
 	}
-	return t, r, calls, err
+	return t, r, calls, finishReason, err
 }
 
 func (a *Assistant) trySlashCommand(ctx context.Context, sess *Session, req ChatRequest, emit func(StreamEvent)) (bool, error) {
@@ -1683,7 +1775,7 @@ func (a *Assistant) buildOpenAIMessagesForSession(ownerID, sessionID string, his
 
 遵守以下核心规范：
 %s
-2. 知识库支持「书籍（Book，包含书名、封面、作者、简介元信息）」、「书籍内分组（group_name）」和文档章节（Markdown + LaTeX，行内公式 $...$，块级公式 $$...$$）。当需要创建、修改或删除文档或书籍时，必须调用 kb_propose_create / kb_propose_update / kb_propose_delete / kb_propose_book_create / kb_propose_book_update / kb_propose_book_delete 提交提案。系统默认会征求用户许可，若提案处于 pending_user_approval 状态，请明确告诉用户「已提交变更提案，请在页面确认允许后生效」，绝不要假装已经直接写入。
+2. 知识库支持「书籍（Book，包含书名、封面、作者、简介元信息）」、「书籍内分组（group_name）」和文档章节（Markdown + LaTeX，行内公式 $...$，块级公式 $$...$$）。当需要创建、修改、移动/重命名或删除文档或书籍时，必须调用 kb_propose_create / kb_propose_update / kb_propose_move / kb_propose_delete / kb_propose_book_create / kb_propose_book_update / kb_propose_book_delete 提交提案；如需整理或重命名工作区上传文件或生成产物文件（uploads / artifacts），可调用 workspace_list_files 与 workspace_move_file。系统默认会征求用户许可，若提案处于 pending_user_approval 状态，请明确告诉用户「已提交变更提案，请在页面确认允许后生效」，绝不要假装已经直接写入。
 3. 你和用户共享同一套内置工具（结果完全一致，用户可在工具台复现）：
    - doc_convert: 文档转换器（图/PDF/DOC/DOCX -> MD+LaTeX，支持 page_range 指定页面区间并自动联动绘图工具转换文档内嵌图像，以及 mode="export_pdf" 导出排版 PDF）
    - web_download: 联网文件下载工具（支持根据提供的 http/https 链接下载 PDF、论文、图像、Markdown、文档或压缩包至当前对话工作区，下载后可直接使用返回的 file_path 调用 doc_convert 等工具解析）
@@ -2023,6 +2115,40 @@ func (a *Assistant) allAssistantTools() []map[string]any {
 		{
 			"type": "function",
 			"function": map[string]any{
+				"name":        "kb_propose_move",
+				"description": "向用户申请移动或重命名知识库文档（支持单篇或通过 items 批量移动到指定书籍/分组/独立目录、修改标题与路径）",
+				"parameters": map[string]any{
+					"type":     "object",
+					"required": []string{"reason"},
+					"properties": map[string]any{
+						"target":     map[string]any{"type": "string", "description": "单篇操作时必填：文档 ID 或路径"},
+						"book_id":    map[string]any{"type": "string", "description": "可选：目标书籍 ID 或书名（传空字符串 \"\" 表示移出书籍变为独立文档；不传则保持原书籍不变）"},
+						"group_name": map[string]any{"type": "string", "description": "可选：书籍内的目标分组名（传 \"\" 表示移出分组；不传则保持原分组不变）"},
+						"new_path":   map[string]any{"type": "string", "description": "可选：新文档相对路径"},
+						"title":      map[string]any{"type": "string", "description": "可选：新文档标题（同步更新文件名与主标题）"},
+						"items": map[string]any{
+							"type":        "array",
+							"description": "可选：批量移动/重命名多项文档",
+							"items": map[string]any{
+								"type":     "object",
+								"required": []string{"target"},
+								"properties": map[string]any{
+									"target":     map[string]any{"type": "string", "description": "文档 ID 或路径"},
+									"book_id":    map[string]any{"type": "string"},
+									"group_name": map[string]any{"type": "string"},
+									"new_path":   map[string]any{"type": "string"},
+									"title":      map[string]any{"type": "string"},
+								},
+							},
+						},
+						"reason": map[string]any{"type": "string", "description": "向用户说明移动/重命名原因"},
+					},
+				},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
 				"name":        "kb_propose_delete",
 				"description": "向用户申请删除知识库中的指定文档（需用户显式允许后执行）",
 				"parameters": map[string]any{
@@ -2031,6 +2157,47 @@ func (a *Assistant) allAssistantTools() []map[string]any {
 					"properties": map[string]any{
 						"target": map[string]any{"type": "string", "description": "文档 ID 或路径"},
 						"reason": map[string]any{"type": "string", "description": "向用户说明删除原因"},
+					},
+				},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "workspace_list_files",
+				"description": "列出当前用户工作区（uploads 上传目录、artifacts 输出产物目录）中的文件与相对路径，便于查看、引用或整理文件",
+				"parameters": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"scope": map[string]any{"type": "string", "enum": []string{"all", "uploads", "artifacts"}, "description": "筛选目录范围，默认 all"},
+					},
+				},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "workspace_move_file",
+				"description": "移动或重命名工作区文件（支持 uploads/artifacts 目录内或跨目录移动文件并自动同步会话文件索引；支持单文件或 items 批量移动）",
+				"parameters": map[string]any{
+					"type":     "object",
+					"properties": map[string]any{
+						"source":       map[string]any{"type": "string", "description": "源文件路径、文件名或 /artifacts/... 链接"},
+						"target_path":  map[string]any{"type": "string", "description": "目标相对路径（含新文件名，如 organized/chapter1.md）"},
+						"target_scope": map[string]any{"type": "string", "enum": []string{"uploads", "artifacts"}, "description": "可选：目标目录范围，省略则保留在源目录范围"},
+						"items": map[string]any{
+							"type":        "array",
+							"description": "可选：批量移动/重命名多个工作区文件",
+							"items": map[string]any{
+								"type":     "object",
+								"required": []string{"source", "target_path"},
+								"properties": map[string]any{
+									"source":       map[string]any{"type": "string"},
+									"target_path":  map[string]any{"type": "string"},
+									"target_scope": map[string]any{"type": "string", "enum": []string{"uploads", "artifacts"}},
+								},
+							},
+						},
 					},
 				},
 			},
@@ -2174,6 +2341,160 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		b, _ := json.Marshal(out)
 		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已读取共享区《%s》", ctxItem.Title)}, nil, nil
 
+	case "kb_propose_move":
+		type rawMoveItem struct {
+			Target    string  `json:"target"`
+			DocID     string  `json:"doc_id"`
+			BookID    *string `json:"book_id"`
+			GroupName *string `json:"group_name"`
+			NewPath   string  `json:"new_path"`
+			Title     string  `json:"title"`
+		}
+		var p struct {
+			Target    string        `json:"target"`
+			DocID     string        `json:"doc_id"`
+			BookID    *string       `json:"book_id"`
+			GroupName *string       `json:"group_name"`
+			NewPath   string        `json:"new_path"`
+			Title     string        `json:"title"`
+			Items     []rawMoveItem `json:"items"`
+			Reason    string        `json:"reason"`
+		}
+		if err := json.Unmarshal([]byte(argsJSON), &p); err != nil {
+			return "", nil, nil, err
+		}
+		if len(p.Items) == 0 {
+			tgt := strings.TrimSpace(p.Target)
+			if tgt == "" {
+				tgt = strings.TrimSpace(p.DocID)
+			}
+			if tgt == "" {
+				return "", nil, nil, fmt.Errorf("请指定要移动的文档 target 或 items")
+			}
+			p.Items = []rawMoveItem{{
+				Target:    tgt,
+				BookID:    p.BookID,
+				GroupName: p.GroupName,
+				NewPath:   p.NewPath,
+				Title:     p.Title,
+			}}
+		}
+		payload := kb.MoveProposalPayload{Items: make([]kb.MoveDocProposalItem, 0, len(p.Items))}
+		for _, raw := range p.Items {
+			tgt := strings.TrimSpace(raw.Target)
+			if tgt == "" {
+				tgt = strings.TrimSpace(raw.DocID)
+			}
+			if tgt == "" {
+				continue
+			}
+			prev, gErr := a.kbMgr.GetFor(ownerID, tgt)
+			if gErr != nil {
+				return "", nil, nil, gErr
+			}
+			if tracker != nil {
+				if _, exists := tracker.restorableDocs[prev.ID]; !exists {
+					tracker.restorableDocs[prev.ID] = *prev
+				}
+			}
+			bkVal := "__KEEP__"
+			if raw.BookID != nil {
+				bkVal = *raw.BookID
+			} else if p.BookID != nil {
+				bkVal = *p.BookID
+			}
+			grpVal := "__KEEP__"
+			if raw.GroupName != nil {
+				grpVal = *raw.GroupName
+			} else if p.GroupName != nil {
+				grpVal = *p.GroupName
+			}
+			payload.Items = append(payload.Items, kb.MoveDocProposalItem{
+				DocID:     prev.ID,
+				BookID:    bkVal,
+				GroupName: grpVal,
+				NewPath:   strings.TrimSpace(raw.NewPath),
+				Title:     strings.TrimSpace(raw.Title),
+			})
+		}
+		if len(payload.Items) == 0 {
+			return "", nil, nil, fmt.Errorf("未找到可移动的有效文档")
+		}
+		action := "move"
+		if len(payload.Items) > 1 {
+			action = "batch_move"
+		}
+		payloadBytes, _ := json.Marshal(payload)
+		prop, err := a.kbMgr.CreateProposalFor(ownerID, sess.ID, "", action, payload.Items[0].DocID, "", p.Reason, string(payloadBytes))
+		if err != nil {
+			return "", nil, nil, err
+		}
+		policy := a.currentSessionPolicy(ownerID, sess.ID, sess.PermissionPolicy)
+		sess.PermissionPolicy = policy
+		if policy == string(config.PolicySessionAuto) {
+			approved, doc, aErr := a.kbMgr.ApproveProposalFor(ownerID, prop.ID, nil, "会话权限策略自动允许")
+			if aErr == nil {
+				prop = approved
+				emit(StreamEvent{Type: "proposal", Data: prop})
+				b, _ := json.Marshal(map[string]any{"ok": true, "status": "approved", "proposal_id": prop.ID, "moved_count": len(payload.Items), "doc": doc})
+				return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已移动/重命名 %d 篇知识库文档", len(payload.Items))}, map[string]any{"proposal": prop}, nil
+			}
+		}
+		if tracker != nil {
+			tracker.createdProposalIDs = append(tracker.createdProposalIDs, prop.ID)
+		}
+		emit(StreamEvent{Type: "proposal", Data: prop})
+		b, _ := json.Marshal(map[string]any{
+			"ok":          true,
+			"status":      "pending_user_approval",
+			"proposal_id": prop.ID,
+			"path":        prop.Path,
+			"moved_count": len(payload.Items),
+			"message":     "移动/重命名提案已提交审批队列，等待用户允许后生效。",
+		})
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("等待用户许可：移动《%s》", prop.Title)}, map[string]any{"proposal": prop}, nil
+
+	case "workspace_list_files":
+		var p struct {
+			Scope string `json:"scope"`
+		}
+		_ = json.Unmarshal([]byte(argsJSON), &p)
+		files := a.listWorkspaceFilesForOwner(ownerID, p.Scope)
+		b, _ := json.Marshal(map[string]any{"ok": true, "files": files, "count": len(files)})
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("工作区共有 %d 个文件", len(files))}, nil, nil
+
+	case "workspace_move_file":
+		type moveWorkItem struct {
+			Source      string `json:"source"`
+			TargetPath  string `json:"target_path"`
+			TargetScope string `json:"target_scope"`
+		}
+		var p struct {
+			Source      string         `json:"source"`
+			TargetPath  string         `json:"target_path"`
+			TargetScope string         `json:"target_scope"`
+			Items       []moveWorkItem `json:"items"`
+		}
+		if err := json.Unmarshal([]byte(argsJSON), &p); err != nil {
+			return "", nil, nil, err
+		}
+		if len(p.Items) == 0 && strings.TrimSpace(p.Source) != "" {
+			p.Items = []moveWorkItem{{Source: p.Source, TargetPath: p.TargetPath, TargetScope: p.TargetScope}}
+		}
+		if len(p.Items) == 0 {
+			return "", nil, nil, fmt.Errorf("请指定 source 和 target_path，或提供 items 批量列表")
+		}
+		results := make([]map[string]any, 0, len(p.Items))
+		for _, it := range p.Items {
+			info, mErr := a.moveWorkspaceFile(ownerID, sess.ID, it.Source, it.TargetPath, it.TargetScope)
+			if mErr != nil {
+				return "", nil, nil, mErr
+			}
+			results = append(results, info)
+		}
+		b, _ := json.Marshal(map[string]any{"ok": true, "moved": results, "count": len(results)})
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已移动/重命名 %d 个工作区文件", len(results))}, nil, nil
+
 	case "kb_propose_create", "kb_propose_update", "kb_propose_delete":
 		var p struct {
 			BookID    string `json:"book_id"`
@@ -2283,37 +2604,38 @@ func (a *Assistant) streamOneTurn(
 	messages []map[string]any,
 	toolsDef []map[string]any,
 	emit func(StreamEvent),
-) (string, string, []ToolCallRecord, error) {
+) (string, string, []ToolCallRecord, string, error) {
 	endpoint := strings.TrimRight(snap.LLMBaseURL, "/") + "/chat/completions"
 	reqBody := map[string]any{
 		"model":       snap.LLMModel,
 		"messages":    messages,
-		"tools":       toolsDef,
 		"temperature": snap.Temperature,
 		"stream":      true,
 	}
+	if len(toolsDef) > 0 {
+		reqBody["tools"] = toolsDef
+	}
 	rawReq, _ := json.Marshal(reqBody)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(rawReq))
+	resp, releaseSlot, err := tools.DoLLMStreamWithRetry(ctx, a.client, snap.LLMBaseURL, snap.LLMAPIKey, func(c context.Context) (*http.Request, error) {
+		r, rErr := http.NewRequestWithContext(c, http.MethodPost, endpoint, bytes.NewReader(rawReq))
+		if rErr != nil {
+			return nil, rErr
+		}
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Accept", "text/event-stream")
+		if snap.LLMAPIKey != "" {
+			r.Header.Set("Authorization", "Bearer "+snap.LLMAPIKey)
+		}
+		return r, nil
+	})
 	if err != nil {
-		return "", "", nil, err
+		return "", "", nil, "", err
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "text/event-stream")
-	if snap.LLMAPIKey != "" {
-		req.Header.Set("Authorization", "Bearer "+snap.LLMAPIKey)
-	}
-
-	resp, err := a.client.Do(req)
-	if err != nil {
-		return "", "", nil, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode >= 400 {
-		errBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
-		return "", "", nil, fmt.Errorf("LLM API HTTP %d: %s", resp.StatusCode, string(errBytes))
-	}
+	defer func() {
+		_ = resp.Body.Close()
+		releaseSlot()
+	}()
 
 	var textOut strings.Builder
 	var reasonOut strings.Builder
@@ -2324,6 +2646,8 @@ func (a *Assistant) streamOneTurn(
 	}
 	tcMap := map[int]*tcAccum{}
 	var tcOrder []int
+	sawDone := false
+	finishReason := ""
 
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
@@ -2334,6 +2658,7 @@ func (a *Assistant) streamOneTurn(
 		}
 		payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
 		if payload == "[DONE]" {
+			sawDone = true
 			break
 		}
 
@@ -2342,9 +2667,11 @@ func (a *Assistant) streamOneTurn(
 				Message string `json:"message"`
 			} `json:"error"`
 			Choices []struct {
-				Delta struct {
+				FinishReason string `json:"finish_reason"`
+				Delta        struct {
 					Content          string `json:"content"`
 					ReasoningContent string `json:"reasoning_content"`
+					Reasoning        string `json:"reasoning"`
 					ToolCalls        []struct {
 						Index    int    `json:"index"`
 						ID       string `json:"id"`
@@ -2360,15 +2687,22 @@ func (a *Assistant) streamOneTurn(
 			continue
 		}
 		if chunk.Error != nil && chunk.Error.Message != "" {
-			return textOut.String(), reasonOut.String(), nil, fmt.Errorf("LLM 流错误: %s", chunk.Error.Message)
+			return textOut.String(), reasonOut.String(), nil, finishReason, fmt.Errorf("LLM 流错误: %s", chunk.Error.Message)
 		}
 		if len(chunk.Choices) == 0 {
 			continue
 		}
+		if fr := strings.TrimSpace(chunk.Choices[0].FinishReason); fr != "" {
+			finishReason = fr
+		}
 		d := chunk.Choices[0].Delta
-		if d.ReasoningContent != "" {
-			reasonOut.WriteString(d.ReasoningContent)
-			emit(StreamEvent{Type: "reasoning", Data: d.ReasoningContent})
+		rChunk := d.ReasoningContent
+		if rChunk == "" {
+			rChunk = d.Reasoning
+		}
+		if rChunk != "" {
+			reasonOut.WriteString(rChunk)
+			emit(StreamEvent{Type: "reasoning", Data: rChunk})
 		}
 		if d.Content != "" {
 			textOut.WriteString(d.Content)
@@ -2393,7 +2727,7 @@ func (a *Assistant) streamOneTurn(
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return textOut.String(), reasonOut.String(), nil, err
+		return textOut.String(), reasonOut.String(), nil, finishReason, err
 	}
 
 	calls := make([]ToolCallRecord, 0, len(tcOrder))
@@ -2409,5 +2743,162 @@ func (a *Assistant) streamOneTurn(
 			Args: acc.Args.String(),
 		})
 	}
-	return textOut.String(), reasonOut.String(), calls, nil
+	if !sawDone && finishReason == "" && ctx.Err() == nil {
+		if textOut.Len() == 0 && reasonOut.Len() == 0 && len(calls) == 0 {
+			return "", "", nil, "", fmt.Errorf("上游模型连接提前结束且未返回内容")
+		}
+		if len(calls) == 0 {
+			finishReason = "eof_truncated"
+		}
+	}
+	return textOut.String(), reasonOut.String(), calls, finishReason, nil
+}
+
+func sanitizeWorkspaceRelPath(rel string) (string, error) {
+	cleaned := filepath.ToSlash(filepath.Clean(strings.TrimLeft(strings.ReplaceAll(strings.TrimSpace(rel), "\\", "/"), "/")))
+	if cleaned == "" || cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") || strings.Contains(cleaned, "/../") {
+		return "", fmt.Errorf("非法工作区相对路径")
+	}
+	return cleaned, nil
+}
+
+func (a *Assistant) listWorkspaceFilesForOwner(ownerID, scopeFilter string) []map[string]any {
+	if a.cfg == nil {
+		return nil
+	}
+	_, uploadsDir, artifactsDir := a.cfg.UserDirs(ownerID)
+	scopeFilter = strings.ToLower(strings.TrimSpace(scopeFilter))
+	var out []map[string]any
+	scan := func(scope, root string) {
+		if scopeFilter != "" && scopeFilter != "all" && scopeFilter != scope {
+			return
+		}
+		rootClean := filepath.Clean(root)
+		_ = filepath.WalkDir(rootClean, func(p string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return nil
+			}
+			rel, rErr := filepath.Rel(rootClean, p)
+			if rErr != nil {
+				return nil
+			}
+			relSlash := filepath.ToSlash(rel)
+			item := map[string]any{
+				"scope":     scope,
+				"rel_path":  relSlash,
+				"filename":  d.Name(),
+				"file_path": p,
+			}
+			if scope == "artifacts" {
+				item["download_url"] = tools.BuildArtifactURL(ownerID, relSlash)
+			}
+			out = append(out, item)
+			return nil
+		})
+	}
+	scan("uploads", uploadsDir)
+	scan("artifacts", artifactsDir)
+	return out
+}
+
+func (a *Assistant) moveWorkspaceFile(ownerID, sessionID, source, targetRel, targetScope string) (map[string]any, error) {
+	if a.cfg == nil {
+		return nil, fmt.Errorf("工作区配置不可用")
+	}
+	srcAbs := tools.ResolveTenantFilePath(a.cfg, a.store, ownerID, sessionID, source)
+	if srcAbs == "" {
+		return nil, fmt.Errorf("未找到工作区源文件: %s", source)
+	}
+	_, uploadsDir, artifactsDir := a.cfg.UserDirs(ownerID)
+	upClean := filepath.Clean(uploadsDir)
+	artClean := filepath.Clean(artifactsDir)
+
+	var srcScope string
+	if strings.HasPrefix(strings.ToLower(srcAbs), strings.ToLower(upClean+string(filepath.Separator))) {
+		srcScope = "uploads"
+	} else if strings.HasPrefix(strings.ToLower(srcAbs), strings.ToLower(artClean+string(filepath.Separator))) {
+		srcScope = "artifacts"
+	} else {
+		return nil, fmt.Errorf("仅支持移动 uploads 或 artifacts 工作区文件；知识库文档请使用 kb_propose_move")
+	}
+
+	dstScope := strings.ToLower(strings.TrimSpace(targetScope))
+	if dstScope == "" {
+		dstScope = srcScope
+	}
+	var dstRoot string
+	switch dstScope {
+	case "uploads":
+		dstRoot = upClean
+	case "artifacts":
+		dstRoot = artClean
+	default:
+		return nil, fmt.Errorf("target_scope 仅支持 uploads 或 artifacts")
+	}
+
+	cleanRel, err := sanitizeWorkspaceRelPath(targetRel)
+	if err != nil {
+		return nil, err
+	}
+	dstAbs := filepath.Clean(filepath.Join(dstRoot, filepath.FromSlash(cleanRel)))
+	if !strings.HasPrefix(strings.ToLower(dstAbs), strings.ToLower(dstRoot+string(filepath.Separator))) {
+		return nil, fmt.Errorf("目标路径超出用户工作区边界")
+	}
+	if srcAbs == dstAbs {
+		dl := ""
+		if dstScope == "artifacts" {
+			dl = tools.BuildArtifactURL(ownerID, cleanRel)
+		}
+		return map[string]any{"scope": dstScope, "rel_path": cleanRel, "file_path": dstAbs, "download_url": dl}, nil
+	}
+	if _, err := os.Stat(dstAbs); err == nil {
+		return nil, fmt.Errorf("目标路径已存在同名文件: %s", cleanRel)
+	}
+	if err := os.MkdirAll(filepath.Dir(dstAbs), 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.Rename(srcAbs, dstAbs); err != nil {
+		in, oErr := os.Open(srcAbs)
+		if oErr != nil {
+			return nil, err
+		}
+		out, cErr := os.Create(dstAbs)
+		if cErr != nil {
+			_ = in.Close()
+			return nil, cErr
+		}
+		_, cpErr := io.Copy(out, in)
+		_ = in.Close()
+		_ = out.Close()
+		if cpErr != nil {
+			_ = os.Remove(dstAbs)
+			return nil, cpErr
+		}
+		_ = os.Remove(srcAbs)
+	}
+
+	dlURL := ""
+	fileKind := "upload"
+	if dstScope == "artifacts" {
+		dlURL = tools.BuildArtifactURL(ownerID, cleanRel)
+		fileKind = "output"
+	}
+	if a.store != nil && a.store.DB != nil {
+		res, uErr := a.store.DB.Exec(
+			`UPDATE session_attachments SET filename = ?, file_path = ?, download_url = ?, file_kind = ? WHERE owner_id = ? AND file_path = ?`,
+			filepath.Base(dstAbs), dstAbs, dlURL, fileKind, ownerID, srcAbs,
+		)
+		if uErr == nil {
+			if n, _ := res.RowsAffected(); n == 0 && sessionID != "" {
+				a.RecordSessionFile(ownerID, sessionID, filepath.Base(dstAbs), dstAbs, dlURL, fileKind, 0)
+			}
+		}
+	}
+	return map[string]any{
+		"scope":        dstScope,
+		"rel_path":     cleanRel,
+		"filename":     filepath.Base(dstAbs),
+		"file_path":    dstAbs,
+		"download_url": dlURL,
+	}, nil
 }

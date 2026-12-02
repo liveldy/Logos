@@ -108,8 +108,8 @@ func Load(baseDir string) (*Config, error) {
 		LLMModel:            envOr("LOGOS_MODEL", "deepseek-chat"),
 		Temperature:         0.3,
 		MaxConcurrentOCR:    4,
-		MaxConcurrentSearch: 16,
-		MaxConcurrentAI:     16,
+		MaxConcurrentSearch: 8,
+		MaxConcurrentAI:     8,
 		configFile:          cfgFile,
 	}
 

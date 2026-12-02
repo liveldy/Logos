@@ -1,6 +1,34 @@
 import { Book, DocSummary, Document, DocVersion } from '../types';
 import { deriveUnifiedDocMeta, sanitizeCoverValue } from '../utils/bookUtils';
 
+function replacePrimaryH1(content: string, newTitle: string): string {
+  const clean = (newTitle || '').trim();
+  if (!clean) return content;
+  const lines = (content || '').replace(/\r\n/g, '\n').split('\n');
+  let inFence = false;
+  let fenceChar = '';
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    const fm = /^(\s*)(```|~~~)/.exec(lines[i]);
+    if (fm) {
+      const ch = fm[2][0];
+      if (!inFence) {
+        inFence = true;
+        fenceChar = ch;
+      } else if (ch === fenceChar) {
+        inFence = false;
+        fenceChar = '';
+      }
+      continue;
+    }
+    if (!inFence && /^#\s+/.test(trimmed)) {
+      lines[i] = `# ${clean}`;
+      return lines.join('\n');
+    }
+  }
+  return content;
+}
+
 const LOCAL_BOOKS_KEY = 'logos_local_books_v1';
 const LOCAL_DOCS_KEY = 'logos_local_docs_v1';
 const LOCAL_SEEDED_KEY = 'logos_local_seeded_v1';
@@ -349,6 +377,72 @@ $$
       return;
     }
     writeDocs(readDocs().filter((d) => d.id !== id));
+  },
+
+  async batchMoveDocs(docIds: string[], bookId?: string, groupName?: string): Promise<Document[]> {
+    const out: Document[] = [];
+    for (const id of docIds) {
+      const full = await this.getDoc(id);
+      const updated = await this.updateDoc(id, {
+        ...(bookId !== undefined ? { book_id: bookId } : {}),
+        ...(groupName !== undefined ? { group_name: groupName } : {}),
+        title: full.title,
+        content: full.content,
+        tags: full.tags,
+        summary: '批量移动文档',
+      });
+      out.push(updated);
+    }
+    return out;
+  },
+
+  async batchRenameDocs(items: { id: string; title: string }[]): Promise<Document[]> {
+    const out: Document[] = [];
+    for (const it of items) {
+      const cleanTitle = (it.title || '').trim();
+      if (!cleanTitle) continue;
+      const full = await this.getDoc(it.id);
+      const nextContent = replacePrimaryH1(full.content, cleanTitle);
+      const updated = await this.updateDoc(it.id, {
+        book_id: full.book_id,
+        group_name: full.group_name,
+        title: cleanTitle,
+        content: nextContent,
+        tags: full.tags,
+        summary: '批量重命名文档',
+      });
+      out.push(updated);
+    }
+    return out;
+  },
+
+  async batchDeleteDocs(docIds: string[]): Promise<number> {
+    let count = 0;
+    for (const id of docIds) {
+      await this.deleteDoc(id);
+      count++;
+    }
+    return count;
+  },
+
+  async batchRenameBooks(items: { id: string; title: string }[]): Promise<Book[]> {
+    const out: Book[] = [];
+    for (const it of items) {
+      const cleanTitle = (it.title || '').trim();
+      if (!cleanTitle) continue;
+      const updated = await this.updateBook(it.id, { title: cleanTitle });
+      out.push(updated);
+    }
+    return out;
+  },
+
+  async batchDeleteBooks(bookIds: string[], deleteDocs: boolean): Promise<number> {
+    let count = 0;
+    for (const id of bookIds) {
+      await this.deleteBook(id, deleteDocs);
+      count++;
+    }
+    return count;
   },
 
   async linkBookShare(bookId: string, shareId: string, shareUpdatedAt: string): Promise<Book> {

@@ -84,7 +84,7 @@ export function getActiveAccountId(): string {
 }
 
 export const UNIFIED_SERVER_URL = 'https://logos.lmliheng.work';
-export const CLIENT_APP_VERSION = '1.3.7';
+export const CLIENT_APP_VERSION = '1.3.8';
 export const MAX_SHARE_BYTES = 32 * 1024 * 1024;
 
 export function resolvePublicShareUrl(shareId: string): string {
@@ -712,6 +712,32 @@ export const api = {
   },
   async deleteCloudDoc(id: string): Promise<void> {
     await req(`/api/kb/docs/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+  async batchMoveCloudDocs(docIds: string[], bookId?: string, groupName?: string): Promise<Document[]> {
+    const body: Record<string, any> = { doc_ids: docIds };
+    if (bookId !== undefined) body.book_id = bookId;
+    if (groupName !== undefined) body.group_name = groupName;
+    const res = await req<{ docs: Document[] }>('/api/kb/docs/batch-move', { method: 'POST', body: JSON.stringify(body) });
+    return (res.docs || []).map((d) => ({ ...d, storage: 'cloud' as const }));
+  },
+  async batchRenameCloudDocs(items: { id: string; title: string }[]): Promise<Document[]> {
+    const res = await req<{ docs: Document[] }>('/api/kb/docs/batch-rename', { method: 'POST', body: JSON.stringify({ items }) });
+    return (res.docs || []).map((d) => ({ ...d, storage: 'cloud' as const }));
+  },
+  async batchDeleteCloudDocs(docIds: string[]): Promise<number> {
+    const res = await req<{ deleted: number }>('/api/kb/docs/batch-delete', { method: 'POST', body: JSON.stringify({ doc_ids: docIds }) });
+    return res.deleted || 0;
+  },
+  async batchRenameCloudBooks(items: { id: string; title: string }[]): Promise<Book[]> {
+    const res = await req<{ books: Book[] }>('/api/kb/books/batch-rename', { method: 'POST', body: JSON.stringify({ items }) });
+    return (res.books || []).map((b) => ({ ...b, storage: 'cloud' as const }));
+  },
+  async batchDeleteCloudBooks(bookIds: string[], deleteDocs = false): Promise<number> {
+    const res = await req<{ deleted: number }>('/api/kb/books/batch-delete', {
+      method: 'POST',
+      body: JSON.stringify({ book_ids: bookIds, delete_docs: deleteDocs }),
+    });
+    return res.deleted || 0;
   },
   async listCloudVersions(id: string): Promise<DocVersion[]> {
     const res = await req<{ versions: DocVersion[] }>(`/api/kb/docs/${encodeURIComponent(id)}/versions`);

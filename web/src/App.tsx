@@ -1021,6 +1021,196 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleBatchMoveDocs = async (
+    targetDocs: DocSummary[],
+    targetBookId: string | undefined,
+    targetGroupName: string | undefined,
+  ) => {
+    if (targetDocs.length === 0) return;
+    const cloudIds = targetDocs.filter((d) => (d.storage || 'local') === 'cloud' || webCloudOnly).map((d) => d.id);
+    const localIds = webCloudOnly ? [] : targetDocs.filter((d) => (d.storage || 'local') !== 'cloud').map((d) => d.id);
+    if (cloudIds.length > 0 && !ensureCloudWriteAllowed('cloud')) return;
+    try {
+      const movedList: Document[] = [];
+      if (cloudIds.length > 0) {
+        const res = await api.batchMoveCloudDocs(cloudIds, targetBookId, targetGroupName);
+        movedList.push(...res);
+        await refreshAccount();
+      }
+      if (localIds.length > 0) {
+        const res = await browserLocalStore.batchMoveDocs(localIds, targetBookId, targetGroupName);
+        movedList.push(...res);
+      }
+      await refreshBooks();
+      await refreshDocs();
+      if (activeDoc) {
+        const hit = movedList.find((m) => m.id === activeDoc.id);
+        if (hit) setActiveDoc(hit);
+      }
+      dialog.toast(`已移动 ${movedList.length} 篇文档`, 'success');
+    } catch (e: any) {
+      dialog.toast(e?.message || '批量移动失败', 'error');
+    }
+  };
+
+  const handleBatchRenameDocs = async (items: { doc: DocSummary; title: string }[]) => {
+    if (items.length === 0) return;
+    const cloudItems = items
+      .filter((it) => (it.doc.storage || 'local') === 'cloud' || webCloudOnly)
+      .map((it) => ({ id: it.doc.id, title: it.title }));
+    const localItems = webCloudOnly
+      ? []
+      : items
+          .filter((it) => (it.doc.storage || 'local') !== 'cloud')
+          .map((it) => ({ id: it.doc.id, title: it.title }));
+    if (cloudItems.length > 0 && !ensureCloudWriteAllowed('cloud')) return;
+    try {
+      const updatedList: Document[] = [];
+      if (cloudItems.length > 0) {
+        const res = await api.batchRenameCloudDocs(cloudItems);
+        updatedList.push(...res);
+        await refreshAccount();
+      }
+      if (localItems.length > 0) {
+        const res = await browserLocalStore.batchRenameDocs(localItems);
+        updatedList.push(...res);
+      }
+      await refreshBooks();
+      await refreshDocs();
+      if (activeDoc) {
+        const hit = updatedList.find((u) => u.id === activeDoc.id);
+        if (hit) setActiveDoc(hit);
+      }
+      dialog.toast(`已重命名 ${updatedList.length} 篇文档`, 'success');
+    } catch (e: any) {
+      dialog.toast(e?.message || '重命名失败', 'error');
+    }
+  };
+
+  const handleBatchDeleteDocs = async (targetDocs: DocSummary[]) => {
+    if (targetDocs.length === 0) return;
+    const cloudIds = targetDocs.filter((d) => (d.storage || 'local') === 'cloud' || webCloudOnly).map((d) => d.id);
+    const localIds = webCloudOnly ? [] : targetDocs.filter((d) => (d.storage || 'local') !== 'cloud').map((d) => d.id);
+    if (cloudIds.length > 0 && !ensureCloudWriteAllowed('cloud')) return;
+    try {
+      let deleted = 0;
+      if (cloudIds.length > 0) {
+        deleted += await api.batchDeleteCloudDocs(cloudIds);
+        await refreshAccount();
+      }
+      if (localIds.length > 0) {
+        deleted += await browserLocalStore.batchDeleteDocs(localIds);
+      }
+      await refreshBooks();
+      const list = await refreshDocs();
+      if (activeDoc && (cloudIds.includes(activeDoc.id) || localIds.includes(activeDoc.id))) {
+        if (list.length > 0) await selectDoc(list[0].id, list[0].storage || (webCloudOnly ? 'cloud' : 'local'));
+        else setActiveDoc(null);
+      }
+      dialog.toast(`已删除 ${deleted} 篇文档`, 'info');
+    } catch (e: any) {
+      dialog.toast(e?.message || '批量删除文档失败', 'error');
+    }
+  };
+
+  const handleBatchRenameBooks = async (items: { book: Book; title: string }[]) => {
+    if (items.length === 0) return;
+    const cloudItems = items
+      .filter((it) => (it.book.storage || 'local') === 'cloud' || webCloudOnly)
+      .map((it) => ({ id: it.book.id, title: it.title }));
+    const localItems = webCloudOnly
+      ? []
+      : items
+          .filter((it) => (it.book.storage || 'local') !== 'cloud')
+          .map((it) => ({ id: it.book.id, title: it.title }));
+    if (cloudItems.length > 0 && !ensureCloudWriteAllowed('cloud')) return;
+    try {
+      let renamed = 0;
+      if (cloudItems.length > 0) {
+        const res = await api.batchRenameCloudBooks(cloudItems);
+        renamed += res.length;
+        await refreshAccount();
+      }
+      if (localItems.length > 0) {
+        const res = await browserLocalStore.batchRenameBooks(localItems);
+        renamed += res.length;
+      }
+      await refreshBooks();
+      await refreshDocs();
+      dialog.toast(`已重命名 ${renamed} 本书籍`, 'success');
+    } catch (e: any) {
+      dialog.toast(e?.message || '批量重命名书籍失败', 'error');
+    }
+  };
+
+  const handleBatchDeleteBooks = async (targetBooks: Book[], deleteDocs: boolean) => {
+    if (targetBooks.length === 0) return;
+    const cloudIds = targetBooks.filter((b) => (b.storage || 'local') === 'cloud' || webCloudOnly).map((b) => b.id);
+    const localIds = webCloudOnly ? [] : targetBooks.filter((b) => (b.storage || 'local') !== 'cloud').map((b) => b.id);
+    if (cloudIds.length > 0 && !ensureCloudWriteAllowed('cloud')) return;
+    try {
+      let deleted = 0;
+      if (cloudIds.length > 0) {
+        deleted += await api.batchDeleteCloudBooks(cloudIds, deleteDocs);
+        await refreshAccount();
+      }
+      if (localIds.length > 0) {
+        deleted += await browserLocalStore.batchDeleteBooks(localIds, deleteDocs);
+      }
+      await refreshBooks();
+      const list = await refreshDocs();
+      if (activeDoc && activeDoc.book_id && (cloudIds.includes(activeDoc.book_id) || localIds.includes(activeDoc.book_id))) {
+        if (deleteDocs) {
+          if (list.length > 0) await selectDoc(list[0].id, list[0].storage || (webCloudOnly ? 'cloud' : 'local'));
+          else setActiveDoc(null);
+        } else {
+          const refreshed = await loadDocContent({ id: activeDoc.id, storage: activeDoc.storage || 'local' });
+          if (refreshed) setActiveDoc(refreshed);
+        }
+      }
+      dialog.toast(`已删除 ${deleted} 本书籍`, 'info');
+    } catch (e: any) {
+      dialog.toast(e?.message || '批量删除书籍失败', 'error');
+    }
+  };
+
+  const handleShareDocSummary = async (d: DocSummary) => {
+    if (!cloudUser) {
+      dialog.toast('请先登录 Holos 账号后再发布文档到共享区', 'warn');
+      setShowAuth(true);
+      return;
+    }
+    const full = await loadDocContent(d);
+    if (!full) {
+      dialog.toast('读取文档内容失败', 'error');
+      return;
+    }
+    setQuickSharePrefill({
+      kind: 'doc',
+      sourceDocId: full.id,
+      sourceStorage: full.storage || 'local',
+      title: full.title,
+      tags: full.tags || [],
+      content: full.content,
+    });
+  };
+
+  const handlePullDocShareSummary = async (d: DocSummary) => {
+    const full = await loadDocContent(d);
+    if (!full) return;
+    await handlePullDocShareUpdate(full);
+  };
+
+  const handlePushDocShareSummary = async (d: DocSummary, linkedShare: ShareItem) => {
+    const full = await loadDocContent(d);
+    if (!full) return;
+    await handlePushDocShareUpdate(full, linkedShare);
+  };
+
+  const handleRevealDocSummary = async (d: DocSummary) => {
+    await handleRevealDoc({ ...d, content: '', created_at: d.updated_at });
+  };
+
   const handleReorderBookDocs = async (
     bookId: string,
     docIds: string[],
@@ -1599,6 +1789,16 @@ export const App: React.FC = () => {
             onExportBookPDF={handleExportBookPDF}
             onPullBookShareUpdate={handlePullBookShareUpdate}
             onPushBookShareUpdate={handlePushBookShareUpdate}
+            onDeleteDoc={handleDeleteDoc}
+            onBatchMoveDocs={handleBatchMoveDocs}
+            onBatchRenameDocs={handleBatchRenameDocs}
+            onBatchDeleteDocs={handleBatchDeleteDocs}
+            onBatchRenameBooks={handleBatchRenameBooks}
+            onBatchDeleteBooks={handleBatchDeleteBooks}
+            onShareDoc={(d) => void handleShareDocSummary(d)}
+            onPullDocShareUpdate={handlePullDocShareSummary}
+            onPushDocShareUpdate={handlePushDocShareSummary}
+            onRevealDoc={(d) => void handleRevealDocSummary(d)}
             onShareBook={async (b, orderedDocs) => {
               if (!cloudUser) {
                 dialog.toast('请先登录 Holos 账号后再发布书籍到共享区', 'warn');

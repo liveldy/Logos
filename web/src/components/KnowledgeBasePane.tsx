@@ -7,6 +7,8 @@ import {
   Bold,
   BookOpen,
   BookPlus,
+  Check,
+  CheckSquare,
   ChevronDown,
   ChevronRight,
   Clipboard,
@@ -22,6 +24,7 @@ import {
   FileDown,
   FilePlus,
   Folder,
+  FolderInput,
   FolderOpen,
   FolderPlus,
   FileText,
@@ -366,6 +369,16 @@ interface SidebarProps {
   onPullBookShareUpdate?: (book: Book) => Promise<void>;
   onPushBookShareUpdate?: (book: Book, orderedDocs: DocSummary[], share: ShareItem) => Promise<void>;
   onRevealBook: (book: Book) => void;
+  onDeleteDoc?: (id: string, storage?: 'local' | 'cloud') => Promise<void>;
+  onBatchMoveDocs?: (docs: DocSummary[], targetBookId: string | undefined, targetGroupName: string | undefined) => Promise<void>;
+  onBatchRenameDocs?: (items: { doc: DocSummary; title: string }[]) => Promise<void>;
+  onBatchDeleteDocs?: (docs: DocSummary[]) => Promise<void>;
+  onBatchRenameBooks?: (items: { book: Book; title: string }[]) => Promise<void>;
+  onBatchDeleteBooks?: (books: Book[], deleteDocs: boolean) => Promise<void>;
+  onShareDoc?: (doc: DocSummary) => void;
+  onPullDocShareUpdate?: (doc: DocSummary) => Promise<void>;
+  onPushDocShareUpdate?: (doc: DocSummary, linkedShare: ShareItem) => Promise<void>;
+  onRevealDoc?: (doc: DocSummary) => void;
 }
 
 export const KnowledgeSidebar: React.FC<SidebarProps> = ({
@@ -393,6 +406,16 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   onPullBookShareUpdate,
   onPushBookShareUpdate,
   onRevealBook,
+  onDeleteDoc,
+  onBatchMoveDocs,
+  onBatchRenameDocs,
+  onBatchDeleteDocs,
+  onBatchRenameBooks,
+  onBatchDeleteBooks,
+  onShareDoc,
+  onPullDocShareUpdate,
+  onPushDocShareUpdate,
+  onRevealDoc,
 }) => {
   const dialog = useDialog();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -405,15 +428,32 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   const [exportingBookId, setExportingBookId] = useState<string>('');
   const [bookCtxMenu, setBookCtxMenu] = useState<{ x: number; y: number; book: Book; orderedAll: DocSummary[] } | null>(null);
   const [groupCtxMenu, setGroupCtxMenu] = useState<{ x: number; y: number; book: Book; groupName: string } | null>(null);
+  const [docCtxMenu, setDocCtxMenu] = useState<{ x: number; y: number; doc: DocSummary } | null>(null);
   const [sortingBookId, setSortingBookId] = useState<string>('');
+  const [multiSelect, setMultiSelect] = useState(false);
+  const [selectedBookKeys, setSelectedBookKeys] = useState<Record<string, boolean>>({});
+  const [selectedDocKeys, setSelectedDocKeys] = useState<Record<string, boolean>>({});
+  const [moveTargetDocs, setMoveTargetDocs] = useState<DocSummary[] | null>(null);
+  const [moveBookChoice, setMoveBookChoice] = useState<string>('__KEEP__');
+  const [moveGroupName, setMoveGroupName] = useState<string>('');
+  const [batchRenameOpen, setBatchRenameOpen] = useState(false);
+  const [renameFind, setRenameFind] = useState('');
+  const [renameReplace, setRenameReplace] = useState('');
+  const [renamePrefix, setRenamePrefix] = useState('');
+  const [renameSuffix, setRenameSuffix] = useState('');
+  const [renameBookDrafts, setRenameBookDrafts] = useState<Record<string, string>>({});
+  const [renameDocDrafts, setRenameDocDrafts] = useState<Record<string, string>>({});
+  const [batchBusy, setBatchBusy] = useState(false);
   const docListRef = useRef<HTMLDivElement>(null);
   const bookCtxTimerRef = useRef<number | null>(null);
+  const docCtxTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!bookCtxMenu && !groupCtxMenu) return;
+    if (!bookCtxMenu && !groupCtxMenu && !docCtxMenu) return;
     const close = () => {
       setBookCtxMenu(null);
       setGroupCtxMenu(null);
+      setDocCtxMenu(null);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close();
@@ -424,7 +464,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
       window.removeEventListener('click', close);
       window.removeEventListener('keydown', onKey);
     };
-  }, [bookCtxMenu, groupCtxMenu]);
+  }, [bookCtxMenu, groupCtxMenu, docCtxMenu]);
 
   const isExpanded = (bookId: string) => expanded[bookId] !== false;
   const toggleBook = (bookId: string) => {
@@ -433,6 +473,133 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
 
   const filteredBooks = webCloudOnly ? books : books.filter((b) => scope === 'all' || (b.storage || 'local') === scope);
   const filteredDocs = webCloudOnly ? docs : docs.filter((d) => scope === 'all' || (d.storage || 'local') === scope);
+
+  const itemKey = (storage: string | undefined, id: string) => `${storage || 'local'}:${id}`;
+  const selectedBooks = books.filter((b) => selectedBookKeys[itemKey(b.storage, b.id)]);
+  const selectedDocs = docs.filter((d) => selectedDocKeys[itemKey(d.storage, d.id)]);
+  const selectedCount = selectedBooks.length + selectedDocs.length;
+
+  const toggleBookSelection = (b: Book) => {
+    const k = itemKey(b.storage, b.id);
+    setSelectedBookKeys((prev) => ({ ...prev, [k]: !prev[k] }));
+  };
+
+  const toggleDocSelection = (d: DocSummary) => {
+    const k = itemKey(d.storage, d.id);
+    setSelectedDocKeys((prev) => ({ ...prev, [k]: !prev[k] }));
+  };
+
+  const clearSelection = () => {
+    setSelectedBookKeys({});
+    setSelectedDocKeys({});
+  };
+
+  const selectAllVisible = () => {
+    const nextB: Record<string, boolean> = {};
+    const nextD: Record<string, boolean> = {};
+    for (const b of filteredBooks) nextB[itemKey(b.storage, b.id)] = true;
+    for (const d of filteredDocs) nextD[itemKey(d.storage, d.id)] = true;
+    setSelectedBookKeys(nextB);
+    setSelectedDocKeys(nextD);
+  };
+
+  const openMoveDocsModal = (targets: DocSummary[]) => {
+    if (targets.length === 0) return;
+    setMoveTargetDocs(targets);
+    if (targets.length === 1) {
+      setMoveBookChoice(targets[0].book_id || '');
+      setMoveGroupName(targets[0].group_name || '');
+    } else {
+      const sameBook = targets.every((d) => (d.book_id || '') === (targets[0].book_id || ''));
+      setMoveBookChoice(sameBook ? (targets[0].book_id || '') : '__KEEP__');
+      setMoveGroupName('');
+    }
+  };
+
+  const openRenameSelectionModal = (targetsDocs: DocSummary[], targetsBooks: Book[]) => {
+    setRenameFind('');
+    setRenameReplace('');
+    setRenamePrefix('');
+    setRenameSuffix('');
+    const dDrafts: Record<string, string> = {};
+    for (const d of targetsDocs) dDrafts[itemKey(d.storage, d.id)] = d.title;
+    const bDrafts: Record<string, string> = {};
+    for (const b of targetsBooks) bDrafts[itemKey(b.storage, b.id)] = b.title;
+    setRenameDocDrafts(dDrafts);
+    setRenameBookDrafts(bDrafts);
+    setBatchRenameOpen(true);
+  };
+
+  const applyPatternToRenameDrafts = () => {
+    const applyStr = (src: string) => {
+      let s = src;
+      if (renameFind) s = s.split(renameFind).join(renameReplace);
+      return `${renamePrefix}${s}${renameSuffix}`;
+    };
+    setRenameDocDrafts((prev) => {
+      const next: Record<string, string> = {};
+      for (const d of selectedDocs) {
+        const k = itemKey(d.storage, d.id);
+        next[k] = applyStr(prev[k] ?? d.title);
+      }
+      return next;
+    });
+    setRenameBookDrafts((prev) => {
+      const next: Record<string, string> = {};
+      for (const b of selectedBooks) {
+        const k = itemKey(b.storage, b.id);
+        next[k] = applyStr(prev[k] ?? b.title);
+      }
+      return next;
+    });
+  };
+
+  const handleBatchDeleteSelection = async () => {
+    if (selectedCount === 0 || batchBusy) return;
+    if (selectedBooks.length > 0 && onBatchDeleteBooks) {
+      const picked = await dialog.choice({
+        title: '批量删除所选项目',
+        message: `已选择 ${selectedBooks.length} 本书籍、${selectedDocs.length} 篇文档。删除书籍时如何处理书籍内的文档？`,
+        options: [
+          { label: '仅删除书籍并删除单独选中的文档（保留书内其他文档）', value: 'keep' },
+          { label: '删除所选书籍及其全部内部文档', value: 'recursive', variant: 'danger' },
+        ],
+      });
+      if (!picked) return;
+      setBatchBusy(true);
+      try {
+        await onBatchDeleteBooks(selectedBooks, picked === 'recursive');
+        const selBookIds = new Set(selectedBooks.map((b) => itemKey(b.storage, b.id)));
+        const remainingDocs =
+          picked === 'recursive'
+            ? selectedDocs.filter((d) => !d.book_id || !selBookIds.has(itemKey(d.storage, d.book_id)))
+            : selectedDocs;
+        if (remainingDocs.length > 0 && onBatchDeleteDocs) {
+          await onBatchDeleteDocs(remainingDocs);
+        }
+        clearSelection();
+      } finally {
+        setBatchBusy(false);
+      }
+      return;
+    }
+    if (selectedDocs.length > 0 && onBatchDeleteDocs) {
+      const ok = await dialog.confirm({
+        title: '批量删除文档',
+        message: `确认永久删除所选的 ${selectedDocs.length} 篇文档？此操作不可恢复。`,
+        confirmText: '确认删除',
+        danger: true,
+      });
+      if (!ok) return;
+      setBatchBusy(true);
+      try {
+        await onBatchDeleteDocs(selectedDocs);
+        clearSelection();
+      } finally {
+        setBatchBusy(false);
+      }
+    }
+  };
 
   const docsByBook = new Map<string, DocSummary[]>();
   const standaloneDocs: DocSummary[] = [];
@@ -499,12 +666,26 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
     isCustomImageCover(book.cover) ? <BookCoverThumb cover={book.cover} title={book.title} /> : null;
 
   const renderDocBtn = (d: DocSummary, bookCtx?: { book: Book; orderedAll: DocSummary[] }) => {
+    const dStorage = d.storage || 'local';
+    const dKey = itemKey(dStorage, d.id);
+    const isChecked = !!selectedDocKeys[dKey];
+    const openDocMenuAt = (cx: number, cy: number) => {
+      const menuW = 216;
+      const menuH = 310;
+      setBookCtxMenu(null);
+      setGroupCtxMenu(null);
+      setDocCtxMenu({
+        x: Math.min(cx, Math.max(8, window.innerWidth - menuW - 8)),
+        y: Math.min(cy, Math.max(8, window.innerHeight - menuH - 8)),
+        doc: d,
+      });
+    };
     return (
       <div
-        key={`${d.storage || 'local'}:${d.id}`}
-        draggable={!!bookCtx}
+        key={dKey}
+        draggable={!!bookCtx && !multiSelect}
         onDragStart={(e) => {
-          if (!bookCtx) return;
+          if (!bookCtx || multiSelect) return;
           e.dataTransfer.effectAllowed = 'move';
           setDragDoc({ bookId: bookCtx.book.id, docId: d.id });
         }}
@@ -525,14 +706,64 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
           setDragDoc(null);
           setDragOverId('');
         }}
-        className={`doc-row-wrap ${dragOverId === d.id ? 'drag-over' : ''}`}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openDocMenuAt(e.clientX, e.clientY);
+        }}
+        onTouchStart={(e) => {
+          const touch = e.touches[0];
+          if (!touch) return;
+          const tx = touch.clientX;
+          const ty = touch.clientY;
+          if (docCtxTimerRef.current) window.clearTimeout(docCtxTimerRef.current);
+          docCtxTimerRef.current = window.setTimeout(() => {
+            openDocMenuAt(tx, ty);
+          }, 520);
+        }}
+        onTouchEnd={() => {
+          if (docCtxTimerRef.current) {
+            window.clearTimeout(docCtxTimerRef.current);
+            docCtxTimerRef.current = null;
+          }
+        }}
+        onTouchMove={() => {
+          if (docCtxTimerRef.current) {
+            window.clearTimeout(docCtxTimerRef.current);
+            docCtxTimerRef.current = null;
+          }
+        }}
+        className={`doc-row-wrap ${dragOverId === d.id ? 'drag-over' : ''} ${isChecked ? 'kb-doc-row-selected' : ''}`}
       >
         <button
-          className={`doc-item ${d.id === activeId ? 'active' : ''}`}
-          onClick={() => onSelectDoc(d.id, d.storage || 'local')}
+          className={`doc-item ${d.id === activeId && !isChecked ? 'active' : ''}`}
+          onClick={(e) => {
+            if (e.ctrlKey || e.metaKey) {
+              e.preventDefault();
+              if (!multiSelect) setMultiSelect(true);
+              toggleDocSelection(d);
+              return;
+            }
+            if (multiSelect) {
+              toggleDocSelection(d);
+              return;
+            }
+            onSelectDoc(d.id, dStorage);
+          }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0, flex: 1 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 5 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
+              {(multiSelect || isChecked) && (
+                <span
+                  className={`kb-select-check ${isChecked ? 'checked' : ''}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleDocSelection(d);
+                  }}
+                >
+                  {isChecked && <Check size={11} strokeWidth={3} />}
+                </span>
+              )}
               <div className="doc-item-title">{d.title}</div>
             </div>
             {!webCloudOnly && (
@@ -562,7 +793,21 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
           <BookOpen size={15} color="var(--accent)" />
           <span>知识库</span>
         </div>
-        <div style={{ display: 'flex', gap: 5 }}>
+        <div style={{ display: 'flex', gap: 4 }}>
+          <button
+            className={`btn btn-sm ${multiSelect ? 'btn-primary' : ''}`}
+            onClick={() => {
+              if (multiSelect) {
+                setMultiSelect(false);
+                clearSelection();
+              } else {
+                setMultiSelect(true);
+              }
+            }}
+            title="开启/退出多选批量操作（也可按住 Ctrl 点击多选）"
+          >
+            <CheckSquare size={13} /> {multiSelect ? '完成' : '多选'}
+          </button>
           <button
             className="btn btn-sm"
             onClick={() => {
@@ -621,6 +866,64 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             </button>
           </div>
         )}
+        {(multiSelect || selectedCount > 0) && (
+          <div className="kb-batch-bar">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, fontSize: 11.5 }}>
+              <span style={{ fontWeight: 600, color: 'var(--accent)' }}>
+                已选 {selectedBooks.length > 0 ? `${selectedBooks.length} 书 ` : ''}{selectedDocs.length} 篇
+              </span>
+              <div style={{ display: 'flex', gap: 4 }}>
+                <button type="button" className="btn btn-sm" style={{ padding: '2px 6px', fontSize: 11 }} onClick={selectAllVisible}>
+                  全选
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ padding: '2px 6px', fontSize: 11 }}
+                  onClick={() => {
+                    clearSelection();
+                    setMultiSelect(false);
+                  }}
+                >
+                  退出
+                </button>
+              </div>
+            </div>
+            {selectedCount > 0 && (
+              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                {selectedDocs.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={batchBusy}
+                    style={{ flex: 1, fontSize: 11.5, padding: '4px 6px' }}
+                    onClick={() => openMoveDocsModal(selectedDocs)}
+                  >
+                    <FolderInput size={12} /> 移动
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={batchBusy}
+                  style={{ flex: 1, fontSize: 11.5, padding: '4px 6px' }}
+                  onClick={() => openRenameSelectionModal(selectedDocs, selectedBooks)}
+                >
+                  <Edit3 size={12} /> 重命名
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={batchBusy}
+                  style={{ flex: 1, fontSize: 11.5, padding: '4px 6px', color: 'var(--danger)' }}
+                  onClick={() => void handleBatchDeleteSelection()}
+                >
+                  <Trash2 size={12} /> 删除
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="doc-list" ref={docListRef}>
@@ -634,10 +937,13 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             !!b.source_share_id &&
             !!remoteSourceShare &&
             hasRemoteShareUpdate(b.source_share_updated_at, remoteSourceShare.updated_at);
+          const bKey = itemKey(bStorage, b.id);
+          const isBookChecked = !!selectedBookKeys[bKey];
           const openBookMenuAt = (cx: number, cy: number) => {
             const menuW = 210;
             const menuH = 300;
             setGroupCtxMenu(null);
+            setDocCtxMenu(null);
             setBookCtxMenu({
               x: Math.min(cx, Math.max(8, window.innerWidth - menuW - 8)),
               y: Math.min(cy, Math.max(8, window.innerHeight - menuH - 8)),
@@ -646,10 +952,22 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             });
           };
           return (
-            <div key={`${bStorage}:${b.id}`} className="book-card">
+            <div key={bKey} className={`book-card ${isBookChecked ? 'kb-book-selected' : ''}`}>
               <div
                 className="book-card-head"
-                onClick={() => toggleBook(b.id)}
+                onClick={(e) => {
+                  if (e.ctrlKey || e.metaKey) {
+                    e.preventDefault();
+                    if (!multiSelect) setMultiSelect(true);
+                    toggleBookSelection(b);
+                    return;
+                  }
+                  if (multiSelect) {
+                    toggleBookSelection(b);
+                    return;
+                  }
+                  toggleBook(b.id);
+                }}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
@@ -678,6 +996,17 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   }
                 }}
               >
+                {(multiSelect || isBookChecked) && (
+                  <span
+                    className={`kb-select-check ${isBookChecked ? 'checked' : ''}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleBookSelection(b);
+                    }}
+                  >
+                    {isBookChecked && <Check size={11} strokeWidth={3} />}
+                  </span>
+                )}
                 {open ? <ChevronDown size={14} style={{ flexShrink: 0 }} /> : <ChevronRight size={14} style={{ flexShrink: 0 }} />}
                 {renderCover(b)}
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -1024,6 +1353,325 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
           onSave={(p) => onUpdateBook(editingBook.id, p, editingBook.storage || 'local')}
           onDelete={(delDocs) => onDeleteBook(editingBook.id, delDocs, editingBook.storage || 'local')}
         />
+      )}
+
+      {docCtxMenu && (() => {
+        const d = docCtxMenu.doc;
+        const dStorage = d.storage || 'local';
+        const linkedShare = findLinkedPublishedShare(myShares, dStorage, 'doc', d.id);
+        const closeDocMenu = () => setDocCtxMenu(null);
+        return (
+          <div
+            className="doc-ctx-menu"
+            style={{ position: 'fixed', left: docCtxMenu.x, top: docCtxMenu.y, zIndex: 1200 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="doc-ctx-item"
+              onClick={() => {
+                closeDocMenu();
+                onSelectDoc(d.id, dStorage);
+              }}
+            >
+              <span className="doc-ctx-item-left"><FileText size={13} /> 打开文档</span>
+            </button>
+            <button
+              type="button"
+              className="doc-ctx-item"
+              onClick={async () => {
+                closeDocMenu();
+                const next = await dialog.prompt({
+                  title: '重命名文档',
+                  defaultValue: d.title,
+                  placeholder: '输入新文档名称（同步更新一级标题与文件名）',
+                });
+                if (!next || !next.trim() || next.trim() === d.title) return;
+                await onBatchRenameDocs?.([{ doc: d, title: next.trim() }]);
+              }}
+            >
+              <span className="doc-ctx-item-left"><Edit3 size={13} /> 重命名</span>
+            </button>
+            <button
+              type="button"
+              className="doc-ctx-item"
+              onClick={() => {
+                closeDocMenu();
+                openMoveDocsModal([d]);
+              }}
+            >
+              <span className="doc-ctx-item-left"><FolderInput size={13} /> 移动到书籍 / 分组</span>
+            </button>
+            <button
+              type="button"
+              className="doc-ctx-item"
+              onClick={() => {
+                closeDocMenu();
+                setMultiSelect(true);
+                setSelectedDocKeys((prev) => ({ ...prev, [itemKey(dStorage, d.id)]: true }));
+              }}
+            >
+              <span className="doc-ctx-item-left"><CheckSquare size={13} /> 多选此项</span>
+            </button>
+            {onShareDoc && (
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => {
+                  closeDocMenu();
+                  onShareDoc(d);
+                }}
+              >
+                <span className="doc-ctx-item-left"><Share2 size={13} /> {linkedShare ? '发布 / 更新共享' : '发布共享'}</span>
+              </button>
+            )}
+            {linkedShare && onPushDocShareUpdate && (
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => {
+                  closeDocMenu();
+                  void onPushDocShareUpdate(d, linkedShare);
+                }}
+              >
+                <span className="doc-ctx-item-left"><Upload size={13} /> 同步更新原共享</span>
+              </button>
+            )}
+            {d.source_share_id && onPullDocShareUpdate && (
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => {
+                  closeDocMenu();
+                  void onPullDocShareUpdate(d);
+                }}
+              >
+                <span className="doc-ctx-item-left"><RefreshCw size={13} /> 从共享区拉取更新</span>
+              </button>
+            )}
+            {dStorage === 'local' && canRevealLocal && onRevealDoc && (
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => {
+                  closeDocMenu();
+                  onRevealDoc(d);
+                }}
+              >
+                <span className="doc-ctx-item-left"><FolderOpen size={13} /> 打开所在目录</span>
+              </button>
+            )}
+            {onDeleteDoc && (
+              <button
+                type="button"
+                className="doc-ctx-item"
+                style={{ color: 'var(--danger)' }}
+                onClick={async () => {
+                  closeDocMenu();
+                  const ok = await dialog.confirm({
+                    title: '删除文档',
+                    message: `确认删除《${d.title}》？`,
+                    confirmText: '确认删除',
+                    danger: true,
+                  });
+                  if (ok) await onDeleteDoc(d.id, dStorage);
+                }}
+              >
+                <span className="doc-ctx-item-left"><Trash2 size={13} /> 删除文档</span>
+              </button>
+            )}
+          </div>
+        );
+      })()}
+
+      {moveTargetDocs && (() => {
+        const storages = new Set(moveTargetDocs.map((d) => (webCloudOnly ? 'cloud' : d.storage || 'local')));
+        const mixedStorage = storages.size > 1;
+        const singleStorage = storages.size === 1 ? Array.from(storages)[0] : '';
+        const candidateBooks = mixedStorage
+          ? []
+          : books.filter((b) => (webCloudOnly ? 'cloud' : b.storage || 'local') === singleStorage);
+        const selectedTargetBook = candidateBooks.find((b) => b.id === moveBookChoice);
+        const existingGroups = selectedTargetBook
+          ? Array.from(
+              new Set(
+                docs
+                  .filter((d) => d.book_id === selectedTargetBook.id && (d.group_name || '').trim())
+                  .map((d) => (d.group_name || '').trim()),
+              ),
+            )
+          : [];
+        return (
+          <div className="modal-backdrop" onClick={() => !batchBusy && setMoveTargetDocs(null)}>
+            <div className="modal-card" style={{ width: 'min(440px, 92vw)' }} onClick={(e) => e.stopPropagation()}>
+              <div className="modal-head">
+                <span className="modal-title">
+                  {moveTargetDocs.length === 1 ? `移动《${moveTargetDocs[0].title}》` : `批量移动 ${moveTargetDocs.length} 篇文档`}
+                </span>
+                <button className="btn btn-icon" onClick={() => setMoveTargetDocs(null)}><X size={16} /></button>
+              </div>
+              <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {mixedStorage && (
+                  <div className="badge" style={{ alignSelf: 'flex-start', fontSize: 11.5 }}>
+                    所选文档同时包含本地与云端项，仅支持统一移出书籍至未归属，或请按存储范围分开移动
+                  </div>
+                )}
+                <div>
+                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>目标书籍</label>
+                  <select
+                    className="select"
+                    value={moveBookChoice}
+                    onChange={(e) => {
+                      setMoveBookChoice(e.target.value);
+                      if (e.target.value === '') setMoveGroupName('');
+                    }}
+                  >
+                    {moveTargetDocs.length > 1 && <option value="__KEEP__">保持原所属书籍</option>}
+                    <option value="">移出书籍（未归属文档）</option>
+                    {candidateBooks.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {moveBookChoice !== '' && (
+                  <div>
+                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
+                      目标分组（留空表示散篇章节，不填或保留则输入分组名）
+                    </label>
+                    <input
+                      className="input"
+                      list="kb-move-group-list"
+                      placeholder="例如：第一章、核心笔记..."
+                      value={moveGroupName}
+                      onChange={(e) => setMoveGroupName(e.target.value)}
+                    />
+                    <datalist id="kb-move-group-list">
+                      {existingGroups.map((g) => (
+                        <option key={g} value={g} />
+                      ))}
+                    </datalist>
+                  </div>
+                )}
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+                  <button type="button" className="btn" disabled={batchBusy} onClick={() => setMoveTargetDocs(null)}>
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={batchBusy}
+                    onClick={async () => {
+                      if (!onBatchMoveDocs) return;
+                      setBatchBusy(true);
+                      try {
+                        const targetBookArg = moveBookChoice === '__KEEP__' ? undefined : moveBookChoice;
+                        const targetGroupArg = moveBookChoice === '' ? '' : moveGroupName.trim();
+                        await onBatchMoveDocs(moveTargetDocs, targetBookArg, targetGroupArg);
+                        setMoveTargetDocs(null);
+                      } finally {
+                        setBatchBusy(false);
+                      }
+                    }}
+                  >
+                    {batchBusy ? '移动中...' : '确认移动'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {batchRenameOpen && (
+        <div className="modal-backdrop" onClick={() => !batchBusy && setBatchRenameOpen(false)}>
+          <div
+            className="modal-card"
+            style={{ width: 'min(540px, 94vw)', maxHeight: '84vh', display: 'flex', flexDirection: 'column' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-head">
+              <span className="modal-title">
+                批量重命名（{selectedBooks.length > 0 ? `${selectedBooks.length} 本书籍 ` : ''}{selectedDocs.length} 篇文档）
+              </span>
+              <button className="btn btn-icon" onClick={() => setBatchRenameOpen(false)}><X size={16} /></button>
+            </div>
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10, minHeight: 0 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <input className="input" placeholder="查找文本" value={renameFind} onChange={(e) => setRenameFind(e.target.value)} />
+                <input className="input" placeholder="替换为" value={renameReplace} onChange={(e) => setRenameReplace(e.target.value)} />
+                <input className="input" placeholder="统一添加前缀" value={renamePrefix} onChange={(e) => setRenamePrefix(e.target.value)} />
+                <input className="input" placeholder="统一添加后缀" value={renameSuffix} onChange={(e) => setRenameSuffix(e.target.value)} />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <button type="button" className="btn btn-sm" onClick={applyPatternToRenameDrafts}>
+                  应用规则预览到列表
+                </button>
+              </div>
+              <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, border: '1px solid var(--border)', borderRadius: 8, padding: 8 }}>
+                {selectedBooks.map((b) => {
+                  const k = itemKey(b.storage, b.id);
+                  return (
+                    <div key={`rb_${k}`} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span className="badge" style={{ fontSize: 10.5, flexShrink: 0 }}>书籍</span>
+                      <input
+                        className="input"
+                        value={renameBookDrafts[k] ?? b.title}
+                        onChange={(e) => setRenameBookDrafts((p) => ({ ...p, [k]: e.target.value }))}
+                      />
+                    </div>
+                  );
+                })}
+                {selectedDocs.map((d) => {
+                  const k = itemKey(d.storage, d.id);
+                  return (
+                    <div key={`rd_${k}`} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span className="badge badge-ok" style={{ fontSize: 10.5, flexShrink: 0 }}>文档</span>
+                      <input
+                        className="input"
+                        value={renameDocDrafts[k] ?? d.title}
+                        onChange={(e) => setRenameDocDrafts((p) => ({ ...p, [k]: e.target.value }))}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button type="button" className="btn" disabled={batchBusy} onClick={() => setBatchRenameOpen(false)}>
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={batchBusy}
+                  onClick={async () => {
+                    setBatchBusy(true);
+                    try {
+                      const bookChanges = selectedBooks
+                        .map((b) => ({ book: b, title: (renameBookDrafts[itemKey(b.storage, b.id)] ?? b.title).trim() }))
+                        .filter((it) => it.title && it.title !== it.book.title);
+                      const docChanges = selectedDocs
+                        .map((d) => ({ doc: d, title: (renameDocDrafts[itemKey(d.storage, d.id)] ?? d.title).trim() }))
+                        .filter((it) => it.title && it.title !== it.doc.title);
+                      if (bookChanges.length > 0 && onBatchRenameBooks) {
+                        await onBatchRenameBooks(bookChanges);
+                      }
+                      if (docChanges.length > 0 && onBatchRenameDocs) {
+                        await onBatchRenameDocs(docChanges);
+                      }
+                      setBatchRenameOpen(false);
+                    } finally {
+                      setBatchBusy(false);
+                    }
+                  }}
+                >
+                  {batchBusy ? '保存中...' : '确认重命名'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );

@@ -2,6 +2,8 @@ package kb
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"logos-server/internal/config"
@@ -177,5 +179,99 @@ func TestGroupsSortingOneTimeSeedAndRollback(t *testing.T) {
 	}
 	if _, err := mgr2.UpdateBook(coverBook.ID, "地震波传播", "Logos", "javascript:alert(1)", "", nil); err == nil {
 		t.Fatalf("expected UpdateBook to reject unsafe javascript: cover")
+	}
+}
+
+func TestBatchMoveRenameDeleteAndMoveProposal(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("LOGOS_DATA_DIR", tmpDir)
+
+	cfg, err := config.Load(tmpDir)
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	store, err := db.Open(tmpDir)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer store.Close()
+
+	mgr, err := NewManager(store, cfg, nil)
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+
+	bSrc, err := mgr.CreateBookFor("u1", "物理笔记", "Logos", "", "", nil)
+	if err != nil {
+		t.Fatalf("CreateBook bSrc: %v", err)
+	}
+	bDst, err := mgr.CreateBookFor("u1", "高等数学", "Logos", "", "", nil)
+	if err != nil {
+		t.Fatalf("CreateBook bDst: %v", err)
+	}
+
+	d1, err := mgr.CreateDocFor("u1", bSrc.ID, "力学", "物理学/牛顿定律.md", "牛顿定律", "# 牛顿定律\n\n$F=ma$", nil, "user")
+	if err != nil {
+		t.Fatalf("CreateDoc d1: %v", err)
+	}
+	d2, err := mgr.CreateDocFor("u1", bSrc.ID, "力学", "物理学/能量守恒.md", "能量守恒", "# 能量守恒\n\n$E_k + E_p = C$", nil, "user")
+	if err != nil {
+		t.Fatalf("CreateDoc d2: %v", err)
+	}
+
+	// 1. Batch move d1 + d2 to bDst with new group
+	moved, err := mgr.BatchMoveDocsFor("u1", []string{d1.ID, d2.ID}, bDst.ID, "微积分")
+	if err != nil || len(moved) != 2 {
+		t.Fatalf("BatchMoveDocsFor failed: err=%v moved=%d", err, len(moved))
+	}
+	for _, doc := range moved {
+		if doc.BookID != bDst.ID || doc.GroupName != "微积分" {
+			t.Fatalf("unexpected moved metadata: %+v", doc)
+		}
+		if filepath.Dir(filepath.FromSlash(doc.Path)) != bDst.Slug {
+			t.Fatalf("expected vault path under %s, got %s", bDst.Slug, doc.Path)
+		}
+	}
+	vaultDir, _, _ := cfg.UserDirs("u1")
+	if _, statErr := os.Stat(filepath.Join(vaultDir, filepath.FromSlash(d1.Path))); !os.IsNotExist(statErr) {
+		t.Fatalf("expected old disk file %s removed after move", d1.Path)
+	}
+
+	// 2. Batch rename d1 cleanly (syncs H1 + Title + filename)
+	renamed, err := mgr.BatchRenameDocsFor("u1", []BatchRenameItem{{ID: d1.ID, Title: "牛顿第二定律"}})
+	if err != nil || len(renamed) != 1 {
+		t.Fatalf("BatchRenameDocsFor failed: err=%v", err)
+	}
+	if renamed[0].Title != "牛顿第二定律" || filepath.Base(renamed[0].Path) != "牛顿第二定律.md" {
+		t.Fatalf("expected unified title/path rename, got %+v", renamed[0])
+	}
+	if gotH1 := inferTitle(renamed[0].Path, renamed[0].Content); gotH1 != "牛顿第二定律" {
+		t.Fatalf("expected H1 updated to 牛顿第二定律, got %q", gotH1)
+	}
+
+	// 3. Batch move proposal (approve moving d1, d2 out to standalone)
+	mpBytes, _ := json.Marshal(MoveProposalPayload{Items: []MoveDocProposalItem{
+		{DocID: d1.ID, BookID: "", GroupName: ""},
+		{DocID: d2.ID, BookID: "", GroupName: ""},
+	}})
+	prop, err := mgr.CreateProposalFor("u1", "s1", "", "batch_move", d1.ID, "", "整理独立笔记", string(mpBytes))
+	if err != nil {
+		t.Fatalf("CreateProposalFor batch_move failed: %v", err)
+	}
+	if _, _, err := mgr.ApproveProposalFor("u1", prop.ID, nil, "ok"); err != nil {
+		t.Fatalf("ApproveProposalFor batch_move failed: %v", err)
+	}
+	afterD1, _ := mgr.GetFor("u1", d1.ID)
+	afterD2, _ := mgr.GetFor("u1", d2.ID)
+	if afterD1.BookID != "" || afterD2.BookID != "" {
+		t.Fatalf("expected standalone docs after approved batch_move: %+v %+v", afterD1, afterD2)
+	}
+
+	// 4. Batch delete docs & books
+	if n, err := mgr.BatchDeleteDocsFor("u1", []string{d1.ID, d2.ID}); err != nil || n != 2 {
+		t.Fatalf("BatchDeleteDocsFor failed: n=%d err=%v", n, err)
+	}
+	if n, err := mgr.BatchDeleteBooksFor("u1", []string{bSrc.ID, bDst.ID}, false); err != nil || n != 2 {
+		t.Fatalf("BatchDeleteBooksFor failed: n=%d err=%v", n, err)
 	}
 }

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
+import logosIcon from '../assets/logos.png';
 import {
   BookOpen,
   Check,
@@ -576,6 +577,20 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ item, onClose }) => {
   const qrWrapRef = useRef<HTMLDivElement>(null);
   const shareUrl = useMemo(() => resolvePublicShareUrl(item.id), [item.id]);
 
+  const kindLabel = item.kind === 'book' ? '知识库书籍' : item.kind === 'image' ? '科研图像' : '知识库文档';
+  const metaSummary = useMemo(() => {
+    if (item.kind === 'book') {
+      const chCount = item.chapter_count || item.book_meta?.chapters?.length || 0;
+      return chCount > 0 ? `${chCount} 章节` : '书籍合集';
+    }
+    if (item.size_bytes && item.size_bytes > 0) {
+      return item.size_bytes >= 1024 * 1024
+        ? `${(item.size_bytes / 1024 / 1024).toFixed(1)} MB`
+        : `${Math.max(1, Math.round(item.size_bytes / 1024))} KB`;
+    }
+    return item.kind === 'image' ? '高清图像' : 'Markdown + LaTeX';
+  }, [item]);
+
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(shareUrl);
@@ -603,36 +618,214 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ item, onClose }) => {
     await handleCopy();
   };
 
-  const handleDownloadQR = () => {
+  const handleDownloadQR = async () => {
     const svgEl = qrWrapRef.current?.querySelector('svg');
     if (!svgEl) return;
     const xml = new XMLSerializer().serializeToString(svgEl);
     const svgBlob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
     const url = URL.createObjectURL(svgBlob);
-    const img = new Image();
-    img.onload = () => {
-      const size = 600;
+
+    const loadImage = (src: string) =>
+      new Promise<HTMLImageElement>((resolve, reject) => {
+        const image = new Image();
+        image.crossOrigin = 'anonymous';
+        image.onload = () => resolve(image);
+        image.onerror = reject;
+        image.src = src;
+      });
+
+    try {
+      const [qrImg, logoImg] = await Promise.all([
+        loadImage(url),
+        loadImage(logosIcon).catch(() => null),
+      ]);
+
+      const w = 840;
+      const h = 1080;
       const canvas = document.createElement('canvas');
-      canvas.width = size;
-      canvas.height = size;
+      canvas.width = w;
+      canvas.height = h;
       const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, size, size);
-        ctx.drawImage(img, 40, 40, size - 80, size - 80);
-        canvas.toBlob((png) => {
-          if (!png) return;
-          const pu = URL.createObjectURL(png);
-          const a = document.createElement('a');
-          a.href = pu;
-          a.download = `${item.title || 'logos-share'}-qrcode.png`;
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(pu), 1200);
-        }, 'image/png');
+      if (!ctx) return;
+
+      const drawRoundedRect = (x: number, y: number, rw: number, rh: number, r: number) => {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + rw - r, y);
+        ctx.quadraticCurveTo(x + rw, y, x + rw, y + r);
+        ctx.lineTo(x + rw, y + rh - r);
+        ctx.quadraticCurveTo(x + rw, y + rh, x + rw - r, y + rh);
+        ctx.lineTo(x + r, y + rh);
+        ctx.quadraticCurveTo(x, y + rh, x, y + rh - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      };
+
+      const wrapText = (text: string, maxWidth: number, maxLines: number) => {
+        const chars = Array.from(text || '');
+        const lines: string[] = [];
+        let cur = '';
+        for (const ch of chars) {
+          const next = cur + ch;
+          if (ctx.measureText(next).width > maxWidth && cur) {
+            lines.push(cur);
+            cur = ch;
+            if (lines.length >= maxLines) break;
+          } else {
+            cur = next;
+          }
+        }
+        if (cur && lines.length < maxLines) lines.push(cur);
+        if (lines.length === maxLines && chars.join('').length > lines.join('').length) {
+          lines[maxLines - 1] = lines[maxLines - 1].slice(0, -1) + '…';
+        }
+        return lines;
+      };
+
+      // Subtle cool canvas background
+      const bgGrad = ctx.createLinearGradient(0, 0, w, h);
+      bgGrad.addColorStop(0, '#f8fafc');
+      bgGrad.addColorStop(1, '#eff6ff');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Branded white share card
+      const cx = 56;
+      const cy = 56;
+      const cw = w - 112;
+      const ch = h - 112;
+      ctx.save();
+      ctx.shadowColor = 'rgba(37, 99, 235, 0.12)';
+      ctx.shadowBlur = 32;
+      ctx.shadowOffsetY = 12;
+      drawRoundedRect(cx, cy, cw, ch, 32);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.restore();
+
+      drawRoundedRect(cx, cy, cw, ch, 32);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Top cobalt stripe bar
+      ctx.save();
+      drawRoundedRect(cx, cy, cw, 16, 16);
+      ctx.clip();
+      const stripe = ctx.createLinearGradient(cx, cy, cx + cw, cy);
+      stripe.addColorStop(0, '#2563eb');
+      stripe.addColorStop(1, '#3b82f6');
+      ctx.fillStyle = stripe;
+      ctx.fillRect(cx, cy, cw, 18);
+      ctx.restore();
+
+      // Header: Logos icon + brand name + kind pill
+      const headY = cy + 62;
+      if (logoImg) {
+        ctx.save();
+        drawRoundedRect(cx + 48, headY, 64, 64, 16);
+        ctx.clip();
+        ctx.drawImage(logoImg, cx + 48, headY, 64, 64);
+        ctx.restore();
       }
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 30px "Microsoft YaHei", "PingFang SC", sans-serif';
+      ctx.fillText('Logos', cx + 130, headY + 30);
+      ctx.fillStyle = '#64748b';
+      ctx.font = '20px "Microsoft YaHei", "PingFang SC", sans-serif';
+      ctx.fillText('知识共享空间', cx + 130, headY + 58);
+
+      // Kind badge pill
+      ctx.font = 'bold 21px "Microsoft YaHei", "PingFang SC", sans-serif';
+      const badgeTextW = ctx.measureText(kindLabel).width;
+      const badgeW = badgeTextW + 36;
+      const badgeX = cx + cw - 48 - badgeW;
+      drawRoundedRect(badgeX, headY + 12, badgeW, 42, 21);
+      ctx.fillStyle = '#eff6ff';
+      ctx.fill();
+      ctx.strokeStyle = '#bfdbfe';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#2563eb';
+      ctx.fillText(kindLabel, badgeX + 18, headY + 40);
+
+      // Title + Author + Metadata
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 34px "Microsoft YaHei", "PingFang SC", sans-serif';
+      const titleLines = wrapText(item.title || 'Logos 共享内容', cw - 96, 2);
+      let textY = headY + 118;
+      for (const line of titleLines) {
+        ctx.fillText(line, cx + 48, textY);
+        textY += 44;
+      }
+      ctx.fillStyle = '#475569';
+      ctx.font = '22px "Microsoft YaHei", "PingFang SC", sans-serif';
+      const metaLine = `作者：${item.author_name || 'Logos 用户'}   ·   ${metaSummary}`;
+      ctx.fillText(metaLine, cx + 48, textY + 8);
+
+      // QR frame + QR image + center Logos logo overlay
+      const qrBoxSize = 420;
+      const qrBoxX = (w - qrBoxSize) / 2;
+      const qrBoxY = textY + 52;
+      drawRoundedRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 26);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fill();
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      const qrPad = 28;
+      const qrDrawSize = qrBoxSize - qrPad * 2;
+      ctx.drawImage(qrImg, qrBoxX + qrPad, qrBoxY + qrPad, qrDrawSize, qrDrawSize);
+
+      if (logoImg) {
+        const embSize = 78;
+        const embX = qrBoxX + (qrBoxSize - embSize) / 2;
+        const embY = qrBoxY + (qrBoxSize - embSize) / 2;
+        drawRoundedRect(embX - 8, embY - 8, embSize + 16, embSize + 16, 20);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.strokeStyle = '#dbeafe';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.save();
+        drawRoundedRect(embX, embY, embSize, embSize, 14);
+        ctx.clip();
+        ctx.drawImage(logoImg, embX, embY, embSize, embSize);
+        ctx.restore();
+      }
+
+      // Footer
+      const footY = cy + ch - 46;
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx + 48, footY - 42);
+      ctx.lineTo(cx + cw - 48, footY - 42);
+      ctx.stroke();
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = '21px "Microsoft YaHei", "PingFang SC", sans-serif';
+      ctx.fillText('扫码即可在线阅读与导入 · Logos', cx + 48, footY);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '19px monospace';
+      const idStr = `#${item.id.slice(0, 12)}`;
+      const idW = ctx.measureText(idStr).width;
+      ctx.fillText(idStr, cx + cw - 48 - idW, footY);
+
+      canvas.toBlob((png) => {
+        if (!png) return;
+        const pu = URL.createObjectURL(png);
+        const a = document.createElement('a');
+        a.href = pu;
+        a.download = `${item.title || 'logos-share'}-分享卡片.png`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(pu), 1200);
+      }, 'image/png');
+    } finally {
       URL.revokeObjectURL(url);
-    };
-    img.src = url;
+    }
   };
 
   return (
@@ -641,7 +834,7 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ item, onClose }) => {
         <div className="modal-head">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <QrCode size={18} color="var(--accent)" />
-            <span className="modal-title">浏览链接与二维码</span>
+            <span className="modal-title">分享卡片与二维码</span>
           </div>
           <button type="button" className="btn btn-icon" onClick={onClose} aria-label="关闭">
             <X size={16} />
@@ -649,17 +842,54 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ item, onClose }) => {
         </div>
 
         <div className="share-qr-stage" ref={qrWrapRef}>
-          <div className="share-qr-frame">
-            <QRCodeSVG
-              value={shareUrl}
-              size={196}
-              level="M"
-              bgColor="#ffffff"
-              fgColor="#0f172a"
-              includeMargin={false}
-            />
+          <div className="share-qr-card">
+            <div className="share-qr-card-stripe" />
+            <div className="share-qr-card-head">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                <img src={logosIcon} alt="Logos" className="share-qr-brand-icon" />
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: 13.5, color: '#0f172a', lineHeight: 1.15 }}>Logos</div>
+                  <div style={{ fontSize: 11, color: '#64748b' }}>知识共享空间</div>
+                </div>
+              </div>
+              <span className="share-qr-kind-pill">{kindLabel}</span>
+            </div>
+
+            <div className="share-qr-card-info">
+              <div className="share-qr-caption">{item.title}</div>
+              <div className="share-qr-meta">
+                <span>作者：{item.author_name || 'Logos 用户'}</span>
+                <span>·</span>
+                <span>{metaSummary}</span>
+              </div>
+              {item.description && (
+                <div className="share-qr-desc">{item.description}</div>
+              )}
+            </div>
+
+            <div className="share-qr-frame">
+              <QRCodeSVG
+                value={shareUrl}
+                size={196}
+                level="H"
+                bgColor="#ffffff"
+                fgColor="#0f172a"
+                includeMargin={false}
+                imageSettings={{
+                  src: logosIcon,
+                  height: 38,
+                  width: 38,
+                  excavate: true,
+                }}
+              />
+            </div>
+
+            <div className="share-qr-card-foot">
+              <span>扫码直达阅读与导入</span>
+              <span className="mono">#{item.id.slice(0, 10)}</span>
+            </div>
           </div>
-          <div className="share-qr-caption">{item.title}</div>
+
           {item.status !== 'approved' && (
             <div className="share-warn-note">
               当前内容尚未通过 Holos 审核，仅提交者本人可预览，通过后访客扫码即可直接访问。
@@ -676,8 +906,8 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ item, onClose }) => {
         </div>
 
         <div className="share-qr-actions">
-          <button type="button" className="btn" onClick={handleDownloadQR}>
-            <Download size={14} /> 保存二维码 PNG
+          <button type="button" className="btn" onClick={() => void handleDownloadQR()}>
+            <Download size={14} /> 保存分享卡片 PNG
           </button>
           <button type="button" className="btn" onClick={() => void handleNativeShare()}>
             <ExternalLink size={14} /> 系统分享 / 转发

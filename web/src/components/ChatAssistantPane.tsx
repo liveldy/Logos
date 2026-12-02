@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowDown,
   AtSign,
   Bot,
   Check,
+  ChevronDown,
   ChevronRight,
   Download,
   Edit3,
@@ -114,6 +116,11 @@ export const ChatAssistantPane: React.FC<Props> = ({
   const activeSessionRef = useRef<ChatSession | null>(null);
   const runEpochRef = useRef(0);
   const dragCounterRef = useRef(0);
+  const messagesScrollRef = useRef<HTMLDivElement>(null);
+  const stickToBottomRef = useRef(true);
+  const touchStartYRef = useRef<number | null>(null);
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const [expandedThinking, setExpandedThinking] = useState<Record<string, boolean>>({});
 
   const sessKey = activeSession?.id || '__draft__';
   const attachments = attachmentsBySess[sessKey] || [];
@@ -212,8 +219,53 @@ export const ChatAssistantPane: React.FC<Props> = ({
   }, [messages]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (!stickToBottomRef.current) return;
+    const el = messagesScrollRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
   }, [messages, streamSegments]);
+
+  const scrollChatToBottom = () => {
+    stickToBottomRef.current = true;
+    setShowScrollBottom(false);
+    const el = messagesScrollRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  };
+
+  const handleChatScroll = () => {
+    const el = messagesScrollRef.current;
+    if (!el) return;
+    const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (dist > 44) {
+      stickToBottomRef.current = false;
+      setShowScrollBottom(true);
+    } else if (dist <= 16) {
+      stickToBottomRef.current = true;
+      setShowScrollBottom(false);
+    }
+  };
+
+  const handleChatWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (e.deltaY < 0) {
+      stickToBottomRef.current = false;
+      setShowScrollBottom(true);
+    }
+  };
+
+  const handleChatTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    touchStartYRef.current = e.touches[0]?.clientY ?? null;
+  };
+
+  const handleChatTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (touchStartYRef.current === null || !e.touches[0]) return;
+    if (e.touches[0].clientY - touchStartYRef.current > 8) {
+      stickToBottomRef.current = false;
+      setShowScrollBottom(true);
+    }
+  };
 
   useEffect(() => {
     if (externalPrompt) {
@@ -591,8 +643,9 @@ export const ChatAssistantPane: React.FC<Props> = ({
         }
       }
       let idleFailures = 0;
-      while (activeRunIdRef.current && !gotDone && !abortedRef.current && !isDetached() && idleFailures < 20) {
+      while (activeRunIdRef.current && !gotDone && !abortedRef.current && !isDetached() && idleFailures < 360) {
         const prevSeq = lastSeqRef.current;
+        const attemptStart = Date.now();
         try {
           const snap = await api.getChatRun(activeRunIdRef.current);
           if (isDetached() || abortedRef.current) break;
@@ -624,19 +677,20 @@ export const ChatAssistantPane: React.FC<Props> = ({
             accSegments = appendTextSegment(accSegments, note);
             break;
           }
-          await new Promise((r) => setTimeout(r, idleFailures === 0 ? 450 : 1200));
+          const delayMs = idleFailures === 0 ? 450 : Math.min(5000, 900 + idleFailures * 350);
+          await new Promise((r) => setTimeout(r, delayMs));
           if (isDetached() || abortedRef.current) break;
           const retryCtrl = new AbortController();
           abortCtrlRef.current = retryCtrl;
           await api.attachChatRunStream(activeRunIdRef.current, lastSeqRef.current, handleEvt, retryCtrl.signal);
-          if (lastSeqRef.current > prevSeq) {
+          if (lastSeqRef.current > prevSeq || Date.now() - attemptStart > 3000) {
             idleFailures = 0;
           } else {
             idleFailures += 1;
           }
         } catch {
           idleFailures += 1;
-          await new Promise((r) => setTimeout(r, 1200));
+          await new Promise((r) => setTimeout(r, Math.min(5000, 1200 + idleFailures * 300)));
         }
       }
     }
@@ -675,6 +729,8 @@ export const ChatAssistantPane: React.FC<Props> = ({
 
     await onBeforeTurnStart?.();
 
+    stickToBottomRef.current = true;
+    setShowScrollBottom(false);
     setInput('');
 
     const tempUser: ChatMessage = {
@@ -841,15 +897,32 @@ export const ChatAssistantPane: React.FC<Props> = ({
     return segs.map((seg, i) => {
       if (seg.type === 'thinking') {
         const isActiveThink = isLive && !seg.done;
+        const thinkKey = `${keyPrefix}-t-${i}`;
+        const hasContent = !!(seg.content && seg.content.trim());
+        const isOpen = !!expandedThinking[thinkKey];
         return (
-          <div key={`${keyPrefix}-t-${i}`} className={`reasoning-pill ${isActiveThink ? 'is-thinking' : 'is-done'}`}>
-            {isActiveThink ? (
-              <>
-                <Loader2 size={13} className="logos-spin" style={{ color: 'var(--accent)', flexShrink: 0 }} />
-                <span>思考中</span>
-              </>
-            ) : (
-              <span>思考完成</span>
+          <div key={thinkKey} className="reasoning-wrap">
+            <button
+              type="button"
+              className={`reasoning-pill ${isActiveThink ? 'is-thinking' : 'is-done'} ${hasContent ? 'is-clickable' : ''}`}
+              onClick={() => {
+                if (!hasContent) return;
+                setExpandedThinking((prev) => ({ ...prev, [thinkKey]: !prev[thinkKey] }));
+              }}
+              title={hasContent ? (isOpen ? '点击收起思考内容' : '点击展开思考内容') : undefined}
+            >
+              {isActiveThink ? (
+                <>
+                  <Loader2 size={13} className="logos-spin" style={{ color: 'var(--accent)', flexShrink: 0 }} />
+                  <span>思考中</span>
+                </>
+              ) : (
+                <span>思考完成</span>
+              )}
+              {hasContent && (isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />)}
+            </button>
+            {isOpen && hasContent && (
+              <div className="reasoning-body">{seg.content}</div>
             )}
           </div>
         );
@@ -1009,39 +1082,58 @@ export const ChatAssistantPane: React.FC<Props> = ({
         </select>
       </div>
 
-      <div className="chat-messages">
-        {messages.length === 0 && !streaming && (
-          <div style={{ margin: 'auto', textAlign: 'center', padding: 20, maxWidth: 340 }}>
-            <Sparkles size={26} color="var(--accent)" style={{ marginBottom: 8 }} />
-            <div style={{ fontWeight: 600, marginBottom: 6 }}>Logos 协同助手</div>
-            <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.6 }}>
-              支持引用知识库文档，或拖入/粘贴图片、PDF、Word。知识库修改操作受写入权限审批保护。
+      <div className="chat-messages-wrap">
+        <div
+          className="chat-messages"
+          ref={messagesScrollRef}
+          onScroll={handleChatScroll}
+          onWheel={handleChatWheel}
+          onTouchStart={handleChatTouchStart}
+          onTouchMove={handleChatTouchMove}
+        >
+          {messages.length === 0 && !streaming && (
+            <div style={{ margin: 'auto', textAlign: 'center', padding: 20, maxWidth: 340 }}>
+              <Sparkles size={26} color="var(--accent)" style={{ marginBottom: 8 }} />
+              <div style={{ fontWeight: 600, marginBottom: 6 }}>Logos 协同助手</div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.6 }}>
+                支持引用知识库文档，或拖入/粘贴图片、PDF、Word。知识库修改操作受写入权限审批保护。
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {messages.map((m) => (
-          <div key={m.id} className={`msg-bubble ${m.role}`}>
-            <div className="msg-role">
-              <span>{m.role === 'user' ? '你' : 'Logos'}</span>
-              <span>{new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+          {messages.map((m) => (
+            <div key={m.id} className={`msg-bubble ${m.role}`}>
+              <div className="msg-role">
+                <span>{m.role === 'user' ? '你' : 'Logos'}</span>
+                <span>{new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+              </div>
+              {renderSegments(getMessageSegments(m), false, m.id)}
             </div>
-            {renderSegments(getMessageSegments(m), false, m.id)}
-          </div>
-        ))}
+          ))}
 
-        {streaming && (
-          <div className="msg-bubble assistant">
-            <div className="msg-role">
-              <span>Logos · 生成中</span>
-              {streamSegments.length === 0 && (
-                <Loader2 size={13} className="logos-spin" style={{ color: 'var(--accent)' }} />
-              )}
+          {streaming && (
+            <div className="msg-bubble assistant">
+              <div className="msg-role">
+                <span>Logos · 生成中</span>
+                {streamSegments.length === 0 && (
+                  <Loader2 size={13} className="logos-spin" style={{ color: 'var(--accent)' }} />
+                )}
+              </div>
+              {renderSegments(streamSegments, true, 'live')}
             </div>
-            {renderSegments(streamSegments, true, 'live')}
-          </div>
+          )}
+          <div ref={bottomRef} />
+        </div>
+        {showScrollBottom && (
+          <button
+            type="button"
+            className="btn btn-sm chat-scroll-bottom-btn"
+            onClick={scrollChatToBottom}
+            title="回到最新消息底部"
+          >
+            <ArrowDown size={13} /> 回到底部
+          </button>
         )}
-        <div ref={bottomRef} />
       </div>
 
       <form onSubmit={(e) => void sendMessage(e)} className="chat-composer">

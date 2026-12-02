@@ -83,7 +83,7 @@ type Proposal struct {
 	ID           string `json:"id"`
 	SessionID    string `json:"session_id"`
 	MessageID    string `json:"message_id"`
-	Action       string `json:"action"` // create | update | delete | book_create | book_update | book_delete
+	Action       string `json:"action"` // create | update | move | batch_move | delete | book_create | book_update | book_delete
 	DocID        string `json:"doc_id"` // also stores book_id for book_* actions
 	Path         string `json:"path"`   // book_id/path or book slug
 	GroupName    string `json:"group_name,omitempty"`
@@ -96,6 +96,22 @@ type Proposal struct {
 	ReviewerNote string `json:"reviewer_note"`
 	CreatedAt    string `json:"created_at"`
 	ResolvedAt   string `json:"resolved_at,omitempty"`
+}
+
+type MoveDocProposalItem struct {
+	DocID     string `json:"doc_id"`
+	OldPath   string `json:"old_path,omitempty"`
+	OldBookID string `json:"old_book_id,omitempty"`
+	OldGroup  string `json:"old_group,omitempty"`
+	OldTitle  string `json:"old_title,omitempty"`
+	BookID    string `json:"book_id"`              // "__KEEP__", "", or target book ID/title
+	GroupName string `json:"group_name"`           // "__KEEP__", "", or target group name
+	NewPath   string `json:"new_path,omitempty"`   // optional explicit target path
+	Title     string `json:"title,omitempty"`      // optional new title
+}
+
+type MoveProposalPayload struct {
+	Items []MoveDocProposalItem `json:"items"`
 }
 
 type BookProposalPayload struct {
@@ -1155,8 +1171,28 @@ func (m *Manager) updateLocked(ownerID, idOrPath, bookID, groupName, newPath, ti
 	}
 
 	targetBookID := oldDoc.BookID
+	bookChanged := false
+	var targetBookSlug string
 	if bookID != "__KEEP__" {
-		targetBookID = bookID
+		trimmedBook := strings.TrimSpace(bookID)
+		if trimmedBook == "" {
+			if oldDoc.BookID != "" {
+				bookChanged = true
+			}
+			targetBookID = ""
+		} else if b, bErr := m.getBookLocked(ownerID, trimmedBook); bErr == nil && b != nil {
+			if b.ID != oldDoc.BookID {
+				bookChanged = true
+			}
+			targetBookID = b.ID
+			targetBookSlug = b.Slug
+		} else {
+			return nil, fmt.Errorf("目标书籍不存在: %s", trimmedBook)
+		}
+	} else if targetBookID != "" {
+		if b, bErr := m.getBookLocked(ownerID, targetBookID); bErr == nil && b != nil {
+			targetBookSlug = b.Slug
+		}
 	}
 	targetGroup := oldDoc.GroupName
 	if groupName != "__KEEP__" {
@@ -1168,7 +1204,20 @@ func (m *Manager) updateLocked(ownerID, idOrPath, bookID, groupName, newPath, ti
 
 	targetPath := oldDoc.Path
 	if strings.TrimSpace(newPath) != "" {
-		targetPath = m.sanitizePath(newPath)
+		cleaned := m.sanitizePath(newPath)
+		if bookChanged && targetBookID != "" && targetBookSlug != "" && !strings.Contains(cleaned, "/") {
+			cleaned = targetBookSlug + "/" + cleaned
+		} else if bookChanged && targetBookID == "" {
+			cleaned = m.sanitizePath(filepath.Base(cleaned))
+		}
+		targetPath = cleaned
+	} else if bookChanged {
+		baseName := m.sanitizePath(filepath.Base(oldDoc.Path))
+		if targetBookID != "" && targetBookSlug != "" {
+			targetPath = m.sanitizePath(targetBookSlug + "/" + baseName)
+		} else {
+			targetPath = baseName
+		}
 	}
 	if targetPath != oldDoc.Path {
 		if existing, gErr := m.getLocked(ownerID, targetPath); gErr == nil && existing != nil && existing.ID != oldDoc.ID {
@@ -1258,6 +1307,168 @@ func (m *Manager) updateLocked(ownerID, idOrPath, bookID, groupName, newPath, ti
 	}
 	m.emit("kb_updated", map[string]any{"action": "update", "doc": doc, "owner_id": ownerID})
 	return doc, nil
+}
+
+func replacePrimaryH1(content, newTitle string) string {
+	newTitle = strings.TrimSpace(newTitle)
+	if newTitle == "" {
+		return content
+	}
+	lines := strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n")
+	inFence := false
+	fenceChar := byte(0)
+	for i, raw := range lines {
+		trimmed := strings.TrimSpace(raw)
+		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+			ch := trimmed[0]
+			if !inFence {
+				inFence = true
+				fenceChar = ch
+			} else if ch == fenceChar {
+				inFence = false
+				fenceChar = 0
+			}
+			continue
+		}
+		if !inFence && strings.HasPrefix(trimmed, "# ") {
+			lines[i] = "# " + newTitle
+			return strings.Join(lines, "\n")
+		}
+	}
+	return content
+}
+
+func sanitizeDocFilenameStem(title string) string {
+	cleaned := regexp.MustCompile(`[<>:"/\\|?*]+`).ReplaceAllString(strings.TrimSpace(title), "_")
+	cleaned = strings.TrimSpace(regexp.MustCompile(`\s+`).ReplaceAllString(cleaned, " "))
+	if cleaned == "" {
+		return "未命名笔记"
+	}
+	return cleaned
+}
+
+type BatchRenameItem struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
+func (m *Manager) BatchMoveDocsFor(ownerID string, docIDs []string, bookID, groupName string) ([]*Document, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(docIDs) == 0 {
+		return []*Document{}, nil
+	}
+	var moved []*Document
+	seen := map[string]bool{}
+	for _, id := range docIDs {
+		id = strings.TrimSpace(id)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		oldDoc, err := m.getLocked(ownerID, id)
+		if err != nil {
+			return nil, err
+		}
+		doc, err := m.updateLocked(ownerID, oldDoc.ID, bookID, groupName, "", oldDoc.Title, oldDoc.Content, oldDoc.Tags, "user", "批量移动文档")
+		if err != nil {
+			return nil, err
+		}
+		moved = append(moved, doc)
+	}
+	return moved, nil
+}
+
+func (m *Manager) BatchRenameDocsFor(ownerID string, items []BatchRenameItem) ([]*Document, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(items) == 0 {
+		return []*Document{}, nil
+	}
+	var updated []*Document
+	for _, it := range items {
+		newTitle := strings.TrimSpace(it.Title)
+		if strings.TrimSpace(it.ID) == "" || newTitle == "" {
+			continue
+		}
+		oldDoc, err := m.getLocked(ownerID, it.ID)
+		if err != nil {
+			return nil, err
+		}
+		newContent := replacePrimaryH1(oldDoc.Content, newTitle)
+		newPath := sanitizeDocFilenameStem(newTitle) + ".md"
+		if oldDoc.BookID != "" {
+			if bk, bErr := m.getBookLocked(ownerID, oldDoc.BookID); bErr == nil && bk != nil {
+				newPath = bk.Slug + "/" + newPath
+			}
+		}
+		doc, err := m.updateLocked(ownerID, oldDoc.ID, "__KEEP__", "__KEEP__", newPath, newTitle, newContent, oldDoc.Tags, "user", "批量重命名文档")
+		if err != nil {
+			return nil, err
+		}
+		updated = append(updated, doc)
+	}
+	return updated, nil
+}
+
+func (m *Manager) BatchDeleteDocsFor(ownerID string, docIDs []string) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	count := 0
+	seen := map[string]bool{}
+	for _, id := range docIDs {
+		id = strings.TrimSpace(id)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		if err := m.deleteLocked(ownerID, id); err != nil {
+			return count, err
+		}
+		count++
+	}
+	return count, nil
+}
+
+func (m *Manager) BatchRenameBooksFor(ownerID string, items []BatchRenameItem) ([]*Book, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var updated []*Book
+	for _, it := range items {
+		newTitle := strings.TrimSpace(it.Title)
+		if strings.TrimSpace(it.ID) == "" || newTitle == "" {
+			continue
+		}
+		oldBook, err := m.getBookLocked(ownerID, it.ID)
+		if err != nil {
+			return nil, err
+		}
+		b, err := m.updateBookLocked(ownerID, oldBook.ID, newTitle, oldBook.Author, oldBook.Cover, oldBook.Description, oldBook.Tags)
+		if err != nil {
+			return nil, err
+		}
+		updated = append(updated, b)
+	}
+	return updated, nil
+}
+
+func (m *Manager) BatchDeleteBooksFor(ownerID string, bookIDs []string, deleteDocs bool) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	count := 0
+	seen := map[string]bool{}
+	for _, id := range bookIDs {
+		id = strings.TrimSpace(id)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		if err := m.deleteBookLocked(ownerID, id, deleteDocs); err != nil {
+			return count, err
+		}
+		count++
+	}
+	return count, nil
 }
 
 func (m *Manager) Delete(idOrPath string) error {
@@ -1373,6 +1584,75 @@ func (m *Manager) CreateProposalFor(ownerID, sessionID, messageID, action, idOrP
 		if action == "delete" {
 			newContent = ""
 		}
+	case "move", "batch_move":
+		var mp MoveProposalPayload
+		if err := json.Unmarshal([]byte(newContent), &mp); err != nil || len(mp.Items) == 0 {
+			var single MoveDocProposalItem
+			if sErr := json.Unmarshal([]byte(newContent), &single); sErr != nil {
+				return nil, fmt.Errorf("invalid move proposal payload")
+			}
+			if strings.TrimSpace(single.DocID) == "" {
+				single.DocID = idOrPath
+			}
+			mp.Items = []MoveDocProposalItem{single}
+		}
+		oldItems := make([]MoveDocProposalItem, 0, len(mp.Items))
+		var firstDoc *Document
+		for idx := range mp.Items {
+			it := &mp.Items[idx]
+			lookup := strings.TrimSpace(it.DocID)
+			if lookup == "" && len(mp.Items) == 1 {
+				lookup = idOrPath
+			}
+			d, dErr := m.getLocked(ownerID, lookup)
+			if dErr != nil {
+				return nil, dErr
+			}
+			if firstDoc == nil {
+				firstDoc = d
+			}
+			it.DocID = d.ID
+			it.OldPath = d.Path
+			it.OldBookID = d.BookID
+			it.OldGroup = d.GroupName
+			it.OldTitle = d.Title
+			if it.BookID == "" {
+				// Empty explicitly means move out to standalone docs
+			} else if it.BookID != "__KEEP__" {
+				if bk, bErr := m.getBookLocked(ownerID, it.BookID); bErr == nil && bk != nil {
+					it.BookID = bk.ID
+				} else {
+					return nil, fmt.Errorf("目标书籍不存在: %s", it.BookID)
+				}
+			}
+			oldItems = append(oldItems, MoveDocProposalItem{
+				DocID:     d.ID,
+				BookID:    d.BookID,
+				GroupName: d.GroupName,
+				NewPath:   d.Path,
+				Title:     d.Title,
+			})
+		}
+		if firstDoc != nil {
+			docID = firstDoc.ID
+			resolvedPath = firstDoc.Path
+			resolvedTitle = firstDoc.Title
+			if len(mp.Items) > 1 {
+				resolvedTitle = fmt.Sprintf("批量移动/重命名 %d 篇文档", len(mp.Items))
+				resolvedPath = fmt.Sprintf("批量操作 (%d 篇文档)", len(mp.Items))
+			} else {
+				if strings.TrimSpace(mp.Items[0].NewPath) != "" {
+					resolvedPath = m.sanitizePath(mp.Items[0].NewPath)
+				}
+				if strings.TrimSpace(mp.Items[0].Title) != "" {
+					resolvedTitle = strings.TrimSpace(mp.Items[0].Title)
+				}
+			}
+		}
+		oldBytes, _ := json.MarshalIndent(MoveProposalPayload{Items: oldItems}, "", "  ")
+		newBytes, _ := json.MarshalIndent(mp, "", "  ")
+		oldContent = string(oldBytes)
+		newContent = string(newBytes)
 	case "book_create":
 		var bp BookProposalPayload
 		if err := json.Unmarshal([]byte(newContent), &bp); err != nil {
@@ -1523,6 +1803,38 @@ func (m *Manager) ApproveProposalFor(ownerID, id string, editedContent *string, 
 			target = p.Path
 		}
 		err = m.deleteLocked(ownerID, target)
+	case "move", "batch_move":
+		var mp MoveProposalPayload
+		if jErr := json.Unmarshal([]byte(finalContent), &mp); jErr != nil || len(mp.Items) == 0 {
+			err = fmt.Errorf("invalid move proposal payload")
+		} else {
+			for _, it := range mp.Items {
+				oldDoc, gErr := m.getLocked(ownerID, it.DocID)
+				if gErr != nil {
+					err = gErr
+					break
+				}
+				nextTitle := strings.TrimSpace(it.Title)
+				nextContent := oldDoc.Content
+				if nextTitle != "" && nextTitle != oldDoc.Title {
+					nextContent = replacePrimaryH1(oldDoc.Content, nextTitle)
+				} else if nextTitle == "" {
+					nextTitle = oldDoc.Title
+				}
+				nextPath := strings.TrimSpace(it.NewPath)
+				if nextPath == "" && nextTitle != oldDoc.Title {
+					nextPath = sanitizeDocFilenameStem(nextTitle) + ".md"
+				}
+				moved, uErr := m.updateLocked(ownerID, oldDoc.ID, it.BookID, it.GroupName, nextPath, nextTitle, nextContent, oldDoc.Tags, "assistant(approved)", "AI 移动/重命名提案获批: "+p.Reason)
+				if uErr != nil {
+					err = uErr
+					break
+				}
+				if doc == nil {
+					doc = moved
+				}
+			}
+		}
 	case "book_create":
 		var bp BookProposalPayload
 		if jErr := json.Unmarshal([]byte(finalContent), &bp); jErr != nil {

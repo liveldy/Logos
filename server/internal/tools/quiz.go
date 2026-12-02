@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"regexp"
 	"sort"
@@ -536,55 +535,55 @@ func (t *QuizTool) gradeEssayWithAI(ctx context.Context, snap *config.Config, q 
 			},
 		})
 		endpoint := strings.TrimRight(snap.LLMBaseURL, "/") + "/chat/completions"
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
-		if err == nil {
-			req.Header.Set("Content-Type", "application/json")
-			if snap.LLMAPIKey != "" {
-				req.Header.Set("Authorization", "Bearer "+snap.LLMAPIKey)
+		_, rawResp, err := DoLLMJSONWithRetry(ctx, t.client, snap.LLMBaseURL, snap.LLMAPIKey, 65536, func(c context.Context) (*http.Request, error) {
+			r, rErr := http.NewRequestWithContext(c, http.MethodPost, endpoint, bytes.NewReader(body))
+			if rErr != nil {
+				return nil, rErr
 			}
-			if resp, rErr := t.client.Do(req); rErr == nil {
-				defer resp.Body.Close()
-				if resp.StatusCode < 400 {
-					rawResp, _ := io.ReadAll(io.LimitReader(resp.Body, 65536))
-					var oai struct {
-						Choices []struct {
-							Message struct {
-								Content string `json:"content"`
-							} `json:"message"`
-						} `json:"choices"`
+			r.Header.Set("Content-Type", "application/json")
+			if snap.LLMAPIKey != "" {
+				r.Header.Set("Authorization", "Bearer "+snap.LLMAPIKey)
+			}
+			return r, nil
+		})
+		if err == nil && len(rawResp) > 0 {
+			var oai struct {
+				Choices []struct {
+					Message struct {
+						Content string `json:"content"`
+					} `json:"message"`
+				} `json:"choices"`
+			}
+			if json.Unmarshal(rawResp, &oai) == nil && len(oai.Choices) > 0 {
+				txt := strings.TrimSpace(oai.Choices[0].Message.Content)
+				if idx := strings.Index(txt, "{"); idx >= 0 {
+					if end := strings.LastIndex(txt, "}"); end > idx {
+						txt = txt[idx : end+1]
 					}
-					if json.Unmarshal(rawResp, &oai) == nil && len(oai.Choices) > 0 {
-						txt := strings.TrimSpace(oai.Choices[0].Message.Content)
-						if idx := strings.Index(txt, "{"); idx >= 0 {
-							if end := strings.LastIndex(txt, "}"); end > idx {
-								txt = txt[idx : end+1]
-							}
-						}
-						var parsed struct {
-							Score    float64 `json:"score"`
-							Verdict  string  `json:"verdict"`
-							Feedback string  `json:"feedback"`
-						}
-						if json.Unmarshal([]byte(txt), &parsed) == nil && parsed.Feedback != "" {
-							if parsed.Score < 0 {
-								parsed.Score = 0
-							}
-							if parsed.Score > q.Points {
-								parsed.Score = q.Points
-							}
-							v := parsed.Verdict
-							if v != "correct" && v != "partial" && v != "wrong" {
-								if parsed.Score >= q.Points*0.8 {
-									v = "correct"
-								} else if parsed.Score > 0 {
-									v = "partial"
-								} else {
-									v = "wrong"
-								}
-							}
-							return parsed.Score, v, parsed.Feedback
+				}
+				var parsed struct {
+					Score    float64 `json:"score"`
+					Verdict  string  `json:"verdict"`
+					Feedback string  `json:"feedback"`
+				}
+				if json.Unmarshal([]byte(txt), &parsed) == nil && parsed.Feedback != "" {
+					if parsed.Score < 0 {
+						parsed.Score = 0
+					}
+					if parsed.Score > q.Points {
+						parsed.Score = q.Points
+					}
+					v := parsed.Verdict
+					if v != "correct" && v != "partial" && v != "wrong" {
+						if parsed.Score >= q.Points*0.8 {
+							v = "correct"
+						} else if parsed.Score > 0 {
+							v = "partial"
+						} else {
+							v = "wrong"
 						}
 					}
+					return parsed.Score, v, parsed.Feedback
 				}
 			}
 		}
@@ -638,28 +637,28 @@ func (t *QuizTool) generateOverallEvaluation(ctx context.Context, snap *config.C
 			},
 		})
 		endpoint := strings.TrimRight(snap.LLMBaseURL, "/") + "/chat/completions"
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
-		if err == nil {
-			req.Header.Set("Content-Type", "application/json")
-			if snap.LLMAPIKey != "" {
-				req.Header.Set("Authorization", "Bearer "+snap.LLMAPIKey)
+		_, rawResp, err := DoLLMJSONWithRetry(ctx, t.client, snap.LLMBaseURL, snap.LLMAPIKey, 65536, func(c context.Context) (*http.Request, error) {
+			r, rErr := http.NewRequestWithContext(c, http.MethodPost, endpoint, bytes.NewReader(body))
+			if rErr != nil {
+				return nil, rErr
 			}
-			if resp, rErr := t.client.Do(req); rErr == nil {
-				defer resp.Body.Close()
-				if resp.StatusCode < 400 {
-					rawResp, _ := io.ReadAll(io.LimitReader(resp.Body, 65536))
-					var oai struct {
-						Choices []struct {
-							Message struct {
-								Content string `json:"content"`
-							} `json:"message"`
-						} `json:"choices"`
-					}
-					if json.Unmarshal(rawResp, &oai) == nil && len(oai.Choices) > 0 {
-						if txt := strings.TrimSpace(oai.Choices[0].Message.Content); txt != "" {
-							return txt
-						}
-					}
+			r.Header.Set("Content-Type", "application/json")
+			if snap.LLMAPIKey != "" {
+				r.Header.Set("Authorization", "Bearer "+snap.LLMAPIKey)
+			}
+			return r, nil
+		})
+		if err == nil && len(rawResp) > 0 {
+			var oai struct {
+				Choices []struct {
+					Message struct {
+						Content string `json:"content"`
+					} `json:"message"`
+				} `json:"choices"`
+			}
+			if json.Unmarshal(rawResp, &oai) == nil && len(oai.Choices) > 0 {
+				if txt := strings.TrimSpace(oai.Choices[0].Message.Content); txt != "" {
+					return txt
 				}
 			}
 		}
