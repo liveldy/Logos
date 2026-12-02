@@ -22,6 +22,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -59,21 +60,23 @@ func UserIDFromContext(ctx context.Context) string {
 }
 
 type User struct {
-	ID          string `json:"id"`
-	HolosSub    string `json:"holos_sub,omitempty"`
-	Username    string `json:"username"`
-	DisplayName string `json:"display_name,omitempty"`
-	AvatarURL   string `json:"avatar_url,omitempty"`
-	Email       string `json:"email"`
-	QuotaBytes  int64  `json:"quota_bytes"`
-	UsedBytes   int64  `json:"used_bytes"`
-	CreatedAt   string `json:"created_at"`
+	ID          string            `json:"id"`
+	HolosSub    string            `json:"holos_sub,omitempty"`
+	Username    string            `json:"username"`
+	DisplayName string            `json:"display_name,omitempty"`
+	AvatarURL   string            `json:"avatar_url,omitempty"`
+	Email       string            `json:"email"`
+	QuotaBytes  int64             `json:"quota_bytes"`
+	UsedBytes   int64             `json:"used_bytes"`
+	Membership  *MembershipStatus `json:"membership,omitempty"`
+	CreatedAt   string            `json:"created_at"`
 }
 
 type Service struct {
 	cfg    *config.Config
 	store  *db.Store
 	secret []byte
+	memMu  sync.Mutex
 }
 
 func NewService(cfg *config.Config, store *db.Store) (*Service, error) {
@@ -396,6 +399,10 @@ func (s *Service) GetUser(uid string) (*User, error) {
 	if uid == "" {
 		return nil, ErrUnauthorized
 	}
+	memStatus, memErr := s.GetMembershipStatus(uid)
+	if memErr == ErrUnauthorized {
+		return nil, ErrUnauthorized
+	}
 	var u User
 	var subNull, uNull, dnNull, avNull, eNull sql.NullString
 	err := s.store.DB.QueryRow(`
@@ -416,6 +423,7 @@ func (s *Service) GetUser(uid string) (*User, error) {
 	if u.DisplayName == "" {
 		u.DisplayName = u.Username
 	}
+	u.Membership = memStatus
 	u.UsedBytes = s.CalcUsedBytes(u.ID)
 	return &u, nil
 }
@@ -930,17 +938,20 @@ func (s *Service) ClearUserScope(uid, scope string) (int, int64, error) {
 	return removed, freed, nil
 }
 
-// HolosUserQuotaInfo describes a cloud user and live storage usage for Holos Global Monitor.
+// HolosUserQuotaInfo describes a registered user, membership tier, and read-only storage telemetry.
 type HolosUserQuotaInfo struct {
-	ID          string `json:"id"`
-	HolosSub    string `json:"holos_sub"`
-	Username    string `json:"username"`
-	DisplayName string `json:"display_name"`
-	Email       string `json:"email"`
-	QuotaBytes  int64  `json:"quota_bytes"`
-	UsedBytes   int64  `json:"used_bytes"`
-	CreatedAt   string `json:"created_at"`
-	UpdatedAt   string `json:"updated_at"`
+	ID             string `json:"id"`
+	HolosSub       string `json:"holos_sub"`
+	Username       string `json:"username"`
+	DisplayName    string `json:"display_name"`
+	Email          string `json:"email"`
+	MembershipTier string `json:"membership_tier"`
+	QuotaBytes     int64  `json:"quota_bytes"`
+	UsedBytes      int64  `json:"used_bytes"`
+	DailyToolLimit int    `json:"daily_tool_limit"`
+	TodayToolCalls int    `json:"today_tool_calls"`
+	CreatedAt      string `json:"created_at"`
+	UpdatedAt      string `json:"updated_at"`
 }
 
 // FormatBytes formats a byte count into a human-readable unit string.
@@ -965,103 +976,14 @@ func FormatBytes(b int64) string {
 	}
 }
 
-// ParseQuotaBytes parses an administrator quota specification (e.g. "256", "512MB", "1.5GB", "default").
-func ParseQuotaBytes(raw string) (int64, error) {
-	s := strings.TrimSpace(raw)
-	if s == "" {
-		return 0, fmt.Errorf("配额不能为空")
-	}
-	low := strings.ToLower(s)
-	if low == "default" || low == "reset" || s == "默认" || s == "重置" || low == "0" {
-		return DefaultQuotaBytes, nil
-	}
-
-	// Split leading decimal number and trailing unit
-	compact := strings.ReplaceAll(strings.ToUpper(s), " ", "")
-	splitIdx := 0
-	for splitIdx < len(compact) {
-		ch := compact[splitIdx]
-		if (ch >= '0' && ch <= '9') || ch == '.' {
-			splitIdx++
-			continue
-		}
-		break
-	}
-	if splitIdx == 0 {
-		return 0, fmt.Errorf("无法识别配额数值 %q，请输入如 128、256MB、1GB 或 default", raw)
-	}
-	numStr := compact[:splitIdx]
-	unit := compact[splitIdx:]
-
-	val, err := strconvParseFloat(numStr)
-	if err != nil || val <= 0 {
-		return 0, fmt.Errorf("配额数值无效 %q", raw)
-	}
-
-	var mult float64
-	switch unit {
-	case "", "M", "MB", "MIB":
-		mult = 1024 * 1024
-	case "G", "GB", "GIB":
-		mult = 1024 * 1024 * 1024
-	case "K", "KB", "KIB":
-		mult = 1024
-	case "B":
-		mult = 1
-	case "T", "TB", "TIB":
-		mult = 1024 * 1024 * 1024 * 1024
-	default:
-		return 0, fmt.Errorf("不支持的容量单位 %q（支持 B / KB / MB / GB）", unit)
-	}
-
-	bytesVal := int64(val*mult + 0.5)
-	if bytesVal < MinQuotaBytes || bytesVal > MaxQuotaBytes {
-		return 0, fmt.Errorf("配额必须在 %s 至 %s 之间", FormatBytes(MinQuotaBytes), FormatBytes(MaxQuotaBytes))
-	}
-	return bytesVal, nil
-}
-
-func strconvParseFloat(s string) (float64, error) {
-	var intPart float64
-	var fracPart float64
-	fracDiv := 1.0
-	seenDot := false
-	seenDigit := false
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if c == '.' {
-			if seenDot {
-				return 0, fmt.Errorf("invalid number")
-			}
-			seenDot = true
-			continue
-		}
-		if c < '0' || c > '9' {
-			return 0, fmt.Errorf("invalid number")
-		}
-		seenDigit = true
-		d := float64(c - '0')
-		if !seenDot {
-			intPart = intPart*10 + d
-		} else {
-			fracDiv *= 10
-			fracPart += d / fracDiv
-		}
-	}
-	if !seenDigit {
-		return 0, fmt.Errorf("invalid number")
-	}
-	return intPart + fracPart, nil
-}
-
-// ListUsersForMonitor lists all registered cloud accounts and their live storage consumption.
+// ListUsersForMonitor lists all registered cloud accounts and their live storage & membership summary.
 func (s *Service) ListUsersForMonitor() ([]HolosUserQuotaInfo, error) {
 	if s == nil || s.store == nil {
 		return []HolosUserQuotaInfo{}, nil
 	}
 	rows, err := s.store.DB.Query(`
 		SELECT id, COALESCE(holos_sub, ''), COALESCE(username, ''), COALESCE(display_name, ''),
-		       COALESCE(email, ''), quota_bytes, created_at, updated_at
+		       COALESCE(email, ''), COALESCE(membership_tier, 'arche'), quota_bytes, created_at, updated_at
 		FROM users
 		ORDER BY updated_at DESC, created_at DESC
 	`)
@@ -1071,7 +993,7 @@ func (s *Service) ListUsersForMonitor() ([]HolosUserQuotaInfo, error) {
 	out := make([]HolosUserQuotaInfo, 0)
 	for rows.Next() {
 		var u HolosUserQuotaInfo
-		if err := rows.Scan(&u.ID, &u.HolosSub, &u.Username, &u.DisplayName, &u.Email, &u.QuotaBytes, &u.CreatedAt, &u.UpdatedAt); err != nil {
+		if err := rows.Scan(&u.ID, &u.HolosSub, &u.Username, &u.DisplayName, &u.Email, &u.MembershipTier, &u.QuotaBytes, &u.CreatedAt, &u.UpdatedAt); err != nil {
 			continue
 		}
 		if u.QuotaBytes <= 0 {
@@ -1081,54 +1003,14 @@ func (s *Service) ListUsersForMonitor() ([]HolosUserQuotaInfo, error) {
 	}
 	_ = rows.Close()
 
-	// Populate UsedBytes after releasing the SQLite connection held by rows
 	for i := range out {
+		if st, sErr := s.GetMembershipStatus(out[i].ID); sErr == nil && st != nil {
+			out[i].MembershipTier = st.CurrentTier.FullName
+			out[i].DailyToolLimit = st.CurrentTier.DailyToolLimit
+			out[i].TodayToolCalls = st.Stats.TodayToolCalls
+			out[i].QuotaBytes = st.CurrentTier.StorageBytes
+		}
 		out[i].UsedBytes = s.CalcUsedBytes(out[i].ID)
 	}
 	return out, nil
-}
-
-// UpdateUserQuota updates the cloud storage quota for a user identified by id, holos_sub, username, or email.
-func (s *Service) UpdateUserQuota(target string, quotaBytes int64) (*User, error) {
-	if s == nil || s.store == nil {
-		return nil, fmt.Errorf("auth service unavailable")
-	}
-	target = strings.TrimSpace(target)
-	if target == "" {
-		return nil, fmt.Errorf("请指定要调整配额的用户 ID")
-	}
-	if quotaBytes < MinQuotaBytes || quotaBytes > MaxQuotaBytes {
-		return nil, fmt.Errorf("配额必须在 %s 至 %s 之间", FormatBytes(MinQuotaBytes), FormatBytes(MaxQuotaBytes))
-	}
-	var uid string
-	err := s.store.DB.QueryRow(`
-		SELECT id FROM users
-		WHERE id = ? OR holos_sub = ? OR LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)
-		LIMIT 1
-	`, target, target, target, target).Scan(&uid)
-	if err != nil || uid == "" {
-		return nil, fmt.Errorf("未找到云端用户: %s", target)
-	}
-	now := time.Now().UTC().Format(time.RFC3339)
-	if _, err := s.store.DB.Exec(`UPDATE users SET quota_bytes = ?, updated_at = ? WHERE id = ?`, quotaBytes, now, uid); err != nil {
-		return nil, err
-	}
-	return s.GetUser(uid)
-}
-
-// UpdateAllUsersQuota applies a uniform cloud storage quota across all registered cloud accounts.
-func (s *Service) UpdateAllUsersQuota(quotaBytes int64) (int64, error) {
-	if s == nil || s.store == nil {
-		return 0, fmt.Errorf("auth service unavailable")
-	}
-	if quotaBytes < MinQuotaBytes || quotaBytes > MaxQuotaBytes {
-		return 0, fmt.Errorf("配额必须在 %s 至 %s 之间", FormatBytes(MinQuotaBytes), FormatBytes(MaxQuotaBytes))
-	}
-	now := time.Now().UTC().Format(time.RFC3339)
-	res, err := s.store.DB.Exec(`UPDATE users SET quota_bytes = ?, updated_at = ?`, quotaBytes, now)
-	if err != nil {
-		return 0, err
-	}
-	n, _ := res.RowsAffected()
-	return n, nil
 }

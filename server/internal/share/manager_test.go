@@ -506,7 +506,7 @@ func TestImportShareToCloudKBAndHolosHTTP(t *testing.T) {
 
 func strPtr(s string) *string { return &s }
 
-func TestHolosUserQuotaCallbacks(t *testing.T) {
+func TestHolosQuotaControlsRemovedAndReadOnlyUsers(t *testing.T) {
 	cfg, store, authSvc, kbMgr, mgr := setupShareTestEnv(t)
 	seedTestUser(t, store, "u_tight", "TightUser", 256)
 	seedTestUser(t, store, "u_norm", "NormUser", auth.DefaultQuotaBytes)
@@ -516,8 +516,6 @@ func TestHolosUserQuotaCallbacks(t *testing.T) {
 	pyWorker := tools.NewPyWorker(cfg)
 	pdfExp := tools.NewPDFExporter(cfg, nil, pyWorker)
 	bus := api.NewBroadcaster()
-	sseCh := bus.Subscribe()
-	defer bus.Unsubscribe(sseCh)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -533,87 +531,39 @@ func TestHolosUserQuotaCallbacks(t *testing.T) {
 		t.Fatalf("expected 401 without callback token, got %d", rrUnauth.Code)
 	}
 
-	// 2. Authorized GET /api/holos/users returns both seeded users
+	// 2. Authorized GET /api/holos/users returns read-only user list with membership_tier
 	reqList := httptest.NewRequest(http.MethodGet, "/api/holos/users", nil)
 	reqList.Header.Set("X-Holos-Callback-Token", "test_holos_cb_secret")
 	rrList := httptest.NewRecorder()
 	handler.ServeHTTP(rrList, reqList)
-	if rrList.Code != http.StatusOK || !strings.Contains(rrList.Body.String(), "u_tight") || !strings.Contains(rrList.Body.String(), "u_norm") {
+	if rrList.Code != http.StatusOK || !strings.Contains(rrList.Body.String(), "u_tight") || !strings.Contains(rrList.Body.String(), "membership_tier") {
 		t.Fatalf("GET /api/holos/users unexpected: %d (%s)", rrList.Code, rrList.Body.String())
 	}
 
-	// 3. Before expansion u_tight fails 100KB quota check; after Holos action set_quota 256MB it passes
-	if err := authSvc.CheckQuota("u_tight", 100*1024); !errors.Is(err, auth.ErrQuotaExceeded) {
-		t.Fatalf("expected initial 256B quota rejection for u_tight, got: %v", err)
-	}
-
-	setBody, _ := json.Marshal(map[string]any{
-		"panel_id":    "users_quota",
-		"action_id":   "set_quota",
-		"item_id":     "u_tight",
-		"input_value": "512MB",
-	})
-	reqAct := httptest.NewRequest(http.MethodPost, "/api/holos/actions", bytes.NewReader(setBody))
-	reqAct.Header.Set("Content-Type", "application/json")
-	reqAct.Header.Set("X-Holos-Callback-Token", "test_holos_cb_secret")
-	reqAct.Header.Set("X-Holos-Actor-Name", "超管")
-	rrAct := httptest.NewRecorder()
-	handler.ServeHTTP(rrAct, reqAct)
-	if rrAct.Code != http.StatusOK {
-		t.Fatalf("set_quota action failed: %d (%s)", rrAct.Code, rrAct.Body.String())
-	}
-
-	uTight, err := authSvc.GetUser("u_tight")
-	if err != nil || uTight.QuotaBytes != 512*1024*1024 {
-		t.Fatalf("expected u_tight quota 512MB, got %+v err=%v", uTight, err)
-	}
-	if err := authSvc.CheckQuota("u_tight", 100*1024); err != nil {
-		t.Fatalf("expected 100KB allowed after quota increase, got: %v", err)
-	}
-
-	// Expect SSE quota_updated event emitted
-	select {
-	case msg := <-sseCh:
-		if !strings.Contains(string(msg), `"type":"quota_updated"`) || !strings.Contains(string(msg), `"u_tight"`) {
-			t.Fatalf("unexpected SSE payload: %s", string(msg))
-		}
-	default:
-		t.Fatalf("expected SSE quota_updated event published")
-	}
-
-	// 4. PUT /api/holos/users/{id}/quota REST update + GET /api/holos/users/{id}
+	// 3. Old quota mutation endpoints/actions are removed
 	putBody, _ := json.Marshal(map[string]any{"quota": "1.5GB"})
 	reqPut := httptest.NewRequest(http.MethodPut, "/api/holos/users/u_norm/quota", bytes.NewReader(putBody))
 	reqPut.Header.Set("Content-Type", "application/json")
 	reqPut.Header.Set("X-Holos-Callback-Token", "test_holos_cb_secret")
 	rrPut := httptest.NewRecorder()
 	handler.ServeHTTP(rrPut, reqPut)
-	if rrPut.Code != http.StatusOK {
-		t.Fatalf("PUT /api/holos/users/u_norm/quota failed: %d (%s)", rrPut.Code, rrPut.Body.String())
-	}
-	uNorm, _ := authSvc.GetUser("u_norm")
-	if uNorm.QuotaBytes != int64(1.5*1024*1024*1024) {
-		t.Fatalf("expected u_norm quota 1.5GB, got %d", uNorm.QuotaBytes)
+	if rrPut.Code == http.StatusOK {
+		t.Fatalf("expected PUT /api/holos/users/u_norm/quota to be removed, got 200")
 	}
 
-	// 5. Panel-wide reset via set_all_quota ("default")
-	bulkBody, _ := json.Marshal(map[string]any{
+	actBody, _ := json.Marshal(map[string]any{
 		"panel_id":    "users_quota",
-		"action_id":   "set_all_quota",
-		"input_value": "default",
+		"action_id":   "set_quota",
+		"item_id":     "u_tight",
+		"input_value": "512MB",
 	})
-	reqBulk := httptest.NewRequest(http.MethodPost, "/api/holos/actions", bytes.NewReader(bulkBody))
-	reqBulk.Header.Set("Content-Type", "application/json")
-	reqBulk.Header.Set("X-Holos-Callback-Token", "test_holos_cb_secret")
-	rrBulk := httptest.NewRecorder()
-	handler.ServeHTTP(rrBulk, reqBulk)
-	if rrBulk.Code != http.StatusOK {
-		t.Fatalf("set_all_quota failed: %d (%s)", rrBulk.Code, rrBulk.Body.String())
-	}
-	uTightAfter, _ := authSvc.GetUser("u_tight")
-	uNormAfter, _ := authSvc.GetUser("u_norm")
-	if uTightAfter.QuotaBytes != auth.DefaultQuotaBytes || uNormAfter.QuotaBytes != auth.DefaultQuotaBytes {
-		t.Fatalf("expected all users reset to 64MB, got %d & %d", uTightAfter.QuotaBytes, uNormAfter.QuotaBytes)
+	reqAct := httptest.NewRequest(http.MethodPost, "/api/holos/actions", bytes.NewReader(actBody))
+	reqAct.Header.Set("Content-Type", "application/json")
+	reqAct.Header.Set("X-Holos-Callback-Token", "test_holos_cb_secret")
+	rrAct := httptest.NewRecorder()
+	handler.ServeHTTP(rrAct, reqAct)
+	if rrAct.Code == http.StatusOK {
+		t.Fatalf("expected panel_id=users_quota action to be rejected after removal, got 200 (%s)", rrAct.Body.String())
 	}
 }
 

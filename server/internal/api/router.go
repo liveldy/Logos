@@ -185,7 +185,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.3.9"
+const CurrentAppVersion = "1.4.0"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -289,7 +289,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/holos/shares/{id}", s.handleHolosUpdateShare)
 	mux.HandleFunc("GET /api/holos/users", s.handleHolosListUsers)
 	mux.HandleFunc("GET /api/holos/users/{id}", s.handleHolosGetUser)
-	mux.HandleFunc("PUT /api/holos/users/{id}/quota", s.handleHolosUpdateUserQuota)
 	mux.HandleFunc("GET /api/holos/logs", s.handleHolosListLogs)
 	mux.HandleFunc("GET /api/holos/logs/export", s.handleHolosExportLogs)
 	mux.HandleFunc("GET /api/holos/tools", s.handleHolosListTools)
@@ -464,6 +463,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 401, err.Error())
 		return
 	}
+	_ = s.authSvc.RecordLoginDay(uid)
 	user, err := s.authSvc.GetUser(uid)
 	if err != nil {
 		writeErr(w, 401, err.Error())
@@ -1091,7 +1091,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 修复 AI 助手调用移动提案（move / batch_move）触发审批卡片渲染崩溃导致的永久白屏问题，并增加顶层与卡片级错误边界隔离\n2. 知识库章节手动排序弹窗取消上下按钮，全面升级为鼠标整行拖拽与移动端手柄触控拖拽排序\n3. 修复系统分享到微信失败问题：Android 端通过 FileProvider + 显式授权适配直接向微信分享精美卡片 PNG 并同步复制链接，Web 端支持图片卡片优先分享与降级提示",
+		"changelog":           "1. 修复系统分享卡片到微信失败问题：桌面端（Windows / 网页端）支持原生一键写入 PNG 剪贴板图片（CF_DIB + PNG），在微信聊天窗口 Ctrl+V 即可直接发送分享卡片\n2. 新增单栏 Word 式可视化编辑模式（按钮位于顶部「预览」与「锁定」之间），支持富文本排版、文字颜色与高亮、表格、待办清单、格式刷及 LaTeX 数学公式所见即所得编辑并无损双向同步 Markdown\n3. 修复云端账户与存储空间弹窗书籍列表垂直折叠/重叠的布局崩坏问题，并支持单本书籍折叠展开\n4. 全新推出五档自动升级会员体系（启蒙 Arche / 博学 Paideia / 明辨 Dianoia / 哲思 Noesis / 笃行 Ergon），依累计登录、编辑保存字数与共享成果自动提升至最高 1GB 云端空间及无限制工具调用次数，同步下线 Holos 人工修改配额入口",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",
@@ -1963,7 +1963,11 @@ func (s *Server) handleStartConvertJob(w http.ResponseWriter, r *http.Request) {
 	}
 	job, err := s.convJobs.StartDocConvertJob(s.backgroundContext(), uid, clientIPFromReq(r), json.RawMessage(raw))
 	if err != nil {
-		writeErr(w, 400, err.Error())
+		code := http.StatusBadRequest
+		if errors.Is(err, auth.ErrDailyToolLimit) {
+			code = http.StatusTooManyRequests
+		}
+		writeErr(w, code, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusAccepted, map[string]any{"ok": true, "job": job})

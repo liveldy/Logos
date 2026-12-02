@@ -65,6 +65,8 @@ export const AuthModal: React.FC<Props> = ({
   const [storageErr, setStorageErr] = useState('');
   const [storageTab, setStorageTab] = useState<'kb' | 'files'>('kb');
   const [kbFilter, setKbFilter] = useState('');
+  const [collapsedBookIds, setCollapsedBookIds] = useState<Record<string, boolean>>({});
+  const [showAllTiers, setShowAllTiers] = useState(false);
   const [editingDoc, setEditingDoc] = useState<CloudStorageDoc | null>(null);
   const [editBookId, setEditBookId] = useState('');
   const [editGroup, setEditGroup] = useState('');
@@ -661,6 +663,16 @@ export const AuthModal: React.FC<Props> = ({
   const usedBytes = bd ? bd.total_bytes : effectiveUser?.used_bytes || 0;
   const quotaBytes = bd ? bd.quota_bytes : effectiveUser?.quota_bytes || 64 * 1024 * 1024;
   const quotaPct = effectiveUser ? Math.min(100, Math.round((usedBytes / Math.max(1, quotaBytes)) * 100)) : 0;
+  const membership = effectiveUser?.membership;
+  const currentTier = membership?.current_tier;
+  const memStats = membership?.stats;
+  const toolLimit = currentTier?.daily_tool_limit ?? 500;
+  const todayTools = memStats?.today_tool_calls ?? 0;
+  const toolPct = toolLimit > 0 ? Math.min(100, Math.round((todayTools / toolLimit) * 100)) : 100;
+
+  const toggleBookCollapsed = (bookId: string) => {
+    setCollapsedBookIds((prev) => ({ ...prev, [bookId]: !prev[bookId] }));
+  };
 
   const filteredDocs = useMemo(() => {
     const list = overview?.docs || [];
@@ -745,6 +757,9 @@ export const AuthModal: React.FC<Props> = ({
                         <span className="badge mono" style={{ fontSize: 10.5 }}>@{effectiveUser.username}</span>
                       )}
                       <span className="badge badge-ok" style={{ fontSize: 10.5 }}>Holos 统一账号</span>
+                      {currentTier && (
+                        <span className="tier-pill">{currentTier.full_name}</span>
+                      )}
                     </div>
                     {effectiveUser?.email && (
                       <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>邮箱：{effectiveUser.email}</div>
@@ -800,6 +815,69 @@ export const AuthModal: React.FC<Props> = ({
                     <span className="quota-pill"><i className="dot versions" />历史快照 {bd.version_count} 份 ({formatBytes(bd.versions_bytes)})</span>
                     <span className="quota-pill"><i className="dot uploads" />上传目录 {bd.upload_count} 项 ({formatBytes(bd.uploads_bytes)})</span>
                     <span className="quota-pill"><i className="dot artifacts" />产物目录 {bd.artifact_count} 项 ({formatBytes(bd.artifacts_bytes)})</span>
+                  </div>
+                )}
+
+                {membership && currentTier && memStats && (
+                  <div className="tier-summary-box">
+                    <div className="tier-summary-top">
+                      <div className="tier-summary-metrics">
+                        <span className="tier-stat-chip">
+                          当前会员：<strong>{currentTier.full_name}</strong>
+                        </span>
+                        <span className="tier-stat-chip">
+                          今日工具调用：<strong>{todayTools}</strong> / {toolLimit < 0 ? '无限制' : `${toolLimit} 次`}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => setShowAllTiers((v) => !v)}
+                      >
+                        {showAllTiers ? '收起套餐特权 ▴' : '会员套餐与解锁进度 ▾'}
+                      </button>
+                    </div>
+                    {toolLimit > 0 && (
+                      <div className="tier-tool-bar-track">
+                        <div
+                          className="tier-tool-bar-fill"
+                          style={{
+                            width: `${toolPct}%`,
+                            background: toolPct >= 90 ? 'var(--danger)' : 'var(--accent)',
+                          }}
+                        />
+                      </div>
+                    )}
+                    <div className="tier-progress-strip">
+                      <span>累计登录 <b>{memStats.login_days}</b> 天</span>
+                      <span>累计编辑 <b>{memStats.edited_chars_total.toLocaleString()}</b> 字</span>
+                      <span>已共享书籍 <b>{memStats.shared_books_total}</b> 本 / 文档 <b>{memStats.shared_docs_total}</b> 篇 / <b>{memStats.shared_chars_total.toLocaleString()}</b> 字</span>
+                    </div>
+
+                    {showAllTiers && (
+                      <div className="tier-matrix">
+                        {membership.tiers.map((tier) => (
+                          <div
+                            key={tier.id}
+                            className={`tier-row ${tier.current ? 'is-current' : tier.unlocked ? 'is-unlocked' : 'is-locked'}`}
+                          >
+                            <div className="tier-row-main">
+                              <div className="tier-row-title">
+                                <strong>{tier.full_name}</strong>
+                                <span className={`tier-row-badge ${tier.current ? 'current' : tier.unlocked ? 'unlocked' : ''}`}>
+                                  {tier.current ? '当前生效' : tier.unlocked ? '已解锁' : '未解锁'}
+                                </span>
+                              </div>
+                              <div className="tier-row-rule">{tier.unlock_rule}</div>
+                            </div>
+                            <div className="tier-row-perks mono">
+                              <span>{Math.round(tier.storage_bytes / (1024 * 1024)) >= 1024 ? `${(tier.storage_bytes / (1024 * 1024 * 1024)).toFixed(0)} GB` : `${Math.round(tier.storage_bytes / (1024 * 1024))} MB`} 空间</span>
+                              <span>{tier.daily_tool_limit < 0 ? '日工具调用无限制' : `日工具调用 ${tier.daily_tool_limit} 次`}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -899,14 +977,20 @@ export const AuthModal: React.FC<Props> = ({
                       return null;
                     }
                     const groupNames = Array.from(new Set(bDocs.map((d) => d.group_name || '')));
+                    const isCollapsed = !!collapsedBookIds[b.id] && !kbFilter.trim();
                     return (
                       <div key={b.id} className="storage-book-section">
                         <div className="storage-book-head">
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                          <button
+                            type="button"
+                            className="storage-book-toggle"
+                            onClick={() => toggleBookCollapsed(b.id)}
+                          >
+                            <span className="storage-caret">{isCollapsed ? '▸' : '▾'}</span>
                             <BookOpen size={14} color="var(--accent)" />
                             <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.title}</strong>
                             <span className="badge mono" style={{ fontSize: 10.5 }}>{b.doc_count} 篇 · {formatBytes(b.total_bytes)}</span>
-                          </div>
+                          </button>
                           <button
                             className="btn btn-sm btn-danger"
                             onClick={() => void handleDeleteBook(b.id, b.title, b.doc_count)}
@@ -916,66 +1000,68 @@ export const AuthModal: React.FC<Props> = ({
                           </button>
                         </div>
 
-                        {bDocs.length === 0 ? (
-                          <div className="storage-empty-row">此书籍下暂无匹配文档</div>
-                        ) : (
-                          groupNames.map((gName) => {
-                            const gDocs = bDocs.filter((d) => (d.group_name || '') === gName);
-                            return (
-                              <div key={gName || '__ungrouped__'} className="storage-group-block">
-                                {gName && (
-                                  <div className="storage-group-row">
-                                    <span><Folder size={12} /> {gName}</span>
-                                    <button className="btn btn-sm" onClick={() => void handleRenameBookGroup(b.id, gName)}>
-                                      <Edit3 size={11} /> 改组名
-                                    </button>
-                                  </div>
-                                )}
-                                {gDocs.map((d) => (
-                                  <div key={d.id} className="storage-item-row">
-                                    <div style={{ minWidth: 0, flex: 1 }}>
-                                      <div className="storage-item-title">
-                                        <FileText size={13} /> {d.title}
-                                      </div>
-                                      <div className="storage-item-meta mono">
-                                        {d.path} · 正文 {formatBytes(d.size_bytes)}
-                                        {d.version_count > 0 ? ` · 快照 ${d.version_count} (${formatBytes(d.versions_bytes)})` : ''}
-                                      </div>
-                                    </div>
-                                    <div className="storage-row-actions">
-                                      {onOpenDoc && (
-                                        <button
-                                          className="btn btn-sm"
-                                          title="在编辑器中打开"
-                                          onClick={() => {
-                                            onOpenDoc(d.id);
-                                            onClose();
-                                          }}
-                                        >
-                                          <ExternalLink size={12} />
-                                        </button>
-                                      )}
-                                      <button className="btn btn-sm" title="编辑路径与分组" onClick={() => startEditDoc(d)}>
-                                        <Edit3 size={12} />
-                                      </button>
-                                      {d.version_count > 0 && (
-                                        <button
-                                          className="btn btn-sm"
-                                          title="清理历史快照"
-                                          onClick={() => void handlePruneVersions(d.id, d.title)}
-                                        >
-                                          <History size={12} />
-                                        </button>
-                                      )}
-                                      <button className="btn btn-sm btn-danger" title="删除文档" onClick={() => void handleDeleteDoc(d)}>
-                                        <Trash2 size={12} />
+                        {!isCollapsed && (
+                          bDocs.length === 0 ? (
+                            <div className="storage-empty-row">此书籍下暂无匹配文档</div>
+                          ) : (
+                            groupNames.map((gName) => {
+                              const gDocs = bDocs.filter((d) => (d.group_name || '') === gName);
+                              return (
+                                <div key={gName || '__ungrouped__'} className="storage-group-block">
+                                  {gName && (
+                                    <div className="storage-group-row">
+                                      <span><Folder size={12} /> {gName}</span>
+                                      <button className="btn btn-sm" onClick={() => void handleRenameBookGroup(b.id, gName)}>
+                                        <Edit3 size={11} /> 改组名
                                       </button>
                                     </div>
-                                  </div>
-                                ))}
-                              </div>
-                            );
-                          })
+                                  )}
+                                  {gDocs.map((d) => (
+                                    <div key={d.id} className="storage-item-row">
+                                      <div style={{ minWidth: 0, flex: 1 }}>
+                                        <div className="storage-item-title">
+                                          <FileText size={13} /> {d.title}
+                                        </div>
+                                        <div className="storage-item-meta mono">
+                                          {d.path} · 正文 {formatBytes(d.size_bytes)}
+                                          {d.version_count > 0 ? ` · 快照 ${d.version_count} (${formatBytes(d.versions_bytes)})` : ''}
+                                        </div>
+                                      </div>
+                                      <div className="storage-row-actions">
+                                        {onOpenDoc && (
+                                          <button
+                                            className="btn btn-sm"
+                                            title="在编辑器中打开"
+                                            onClick={() => {
+                                              onOpenDoc(d.id);
+                                              onClose();
+                                            }}
+                                          >
+                                            <ExternalLink size={12} />
+                                          </button>
+                                        )}
+                                        <button className="btn btn-sm" title="编辑路径与分组" onClick={() => startEditDoc(d)}>
+                                          <Edit3 size={12} />
+                                        </button>
+                                        {d.version_count > 0 && (
+                                          <button
+                                            className="btn btn-sm"
+                                            title="清理历史快照"
+                                            onClick={() => void handlePruneVersions(d.id, d.title)}
+                                          >
+                                            <History size={12} />
+                                          </button>
+                                        )}
+                                        <button className="btn btn-sm btn-danger" title="删除文档" onClick={() => void handleDeleteDoc(d)}>
+                                          <Trash2 size={12} />
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              );
+                            })
+                          )
                         )}
                       </div>
                     );

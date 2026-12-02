@@ -199,6 +199,65 @@ func NewManager(store *db.Store, cfg *config.Config, kbMgr *kb.Manager, authSvc 
 	}
 }
 
+func countItemChars(item *ShareItem) int64 {
+	if item == nil {
+		return 0
+	}
+	switch item.Kind {
+	case KindDoc:
+		return int64(utf8.RuneCountInString(item.Content))
+	case KindBook:
+		if item.BookMeta == nil {
+			return 0
+		}
+		var total int64
+		for _, ch := range item.BookMeta.Chapters {
+			if n := int64(utf8.RuneCountInString(ch.Content)); n > 0 {
+				total += n
+			} else if ch.WordCount > 0 {
+				total += int64(ch.WordCount)
+			}
+		}
+		return total
+	default:
+		return 0
+	}
+}
+
+func (m *Manager) recordApprovedContribution(item *ShareItem) {
+	if m == nil || m.authSvc == nil || item == nil || item.Status != StatusApproved || item.AuthorID == "" {
+		return
+	}
+	if (item.Kind == KindDoc && item.Content == "") || (item.Kind == KindBook && item.BookMeta == nil) {
+		m.loadItemPayload(item)
+	}
+	_ = m.authSvc.RecordApprovedShare(item.AuthorID, item.ID, item.Kind, countItemChars(item))
+}
+
+// SyncAllApprovedContributions backfills all approved shared items into user membership contribution records.
+func (m *Manager) SyncAllApprovedContributions() {
+	if m == nil || m.authSvc == nil || m.store == nil {
+		return
+	}
+	rows, err := m.store.DB.Query(`SELECT id FROM share_items WHERE status = ?`, StatusApproved)
+	if err != nil {
+		return
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil && id != "" {
+			ids = append(ids, id)
+		}
+	}
+	_ = rows.Close()
+	for _, id := range ids {
+		if item, err := m.getRaw(id); err == nil && item != nil {
+			m.recordApprovedContribution(item)
+		}
+	}
+}
+
 func (m *Manager) SetOnChange(fn func()) {
 	m.mu.Lock()
 	m.onChange = fn
@@ -494,6 +553,7 @@ func (m *Manager) CreateImageWithOptions(authorID, authorName, title, descriptio
 		_ = os.RemoveAll(dir)
 		return nil, err
 	}
+	m.recordApprovedContribution(item)
 	m.notifyChanged("create", item.ID, item.AuthorID, item.Status, status == StatusApproved)
 	return item, nil
 }
@@ -589,6 +649,7 @@ func (m *Manager) CreateDocWithOptions(authorID, authorName string, in CreateDoc
 		_ = os.RemoveAll(dir)
 		return nil, err
 	}
+	m.recordApprovedContribution(item)
 	m.notifyChanged("create", item.ID, item.AuthorID, item.Status, status == StatusApproved)
 	return item, nil
 }
@@ -749,6 +810,7 @@ func (m *Manager) CreateBookWithOptions(authorID, authorName string, in CreateBo
 		_ = os.RemoveAll(dir)
 		return nil, err
 	}
+	m.recordApprovedContribution(item)
 	m.notifyChanged("create", item.ID, item.AuthorID, item.Status, status == StatusApproved)
 	return item, nil
 }
@@ -1109,6 +1171,7 @@ func (m *Manager) UpdateItemFromHolos(itemID string, in HolosShareEditInput, act
 	if err := m.applySharePatchAndSave(item, "", in, actorID, false); err != nil {
 		return nil, err
 	}
+	m.recordApprovedContribution(item)
 	m.notifyChanged("update", item.ID, item.AuthorID, item.Status, wasApproved || item.Status == StatusApproved)
 	return item, nil
 }
@@ -1147,6 +1210,7 @@ func (m *Manager) UpdateOwnedItem(itemID, actorID string, in UpdateOwnedShareInp
 	if err := m.applySharePatchAndSave(item, actorID, patch, "", true); err != nil {
 		return nil, err
 	}
+	m.recordApprovedContribution(item)
 	m.notifyChanged("update", item.ID, item.AuthorID, item.Status, wasApproved || item.Status == StatusApproved)
 	return item, nil
 }
@@ -1683,6 +1747,7 @@ func (m *Manager) ApplyHolosActionWithExtra(panelID, actionID, itemID, inputValu
 			return nil, err
 		}
 		n, _ := res.RowsAffected()
+		m.SyncAllApprovedContributions()
 		m.notifyChanged("approve_all", "", "", StatusApproved, true)
 		return map[string]any{"ok": true, "message": fmt.Sprintf("已批量通过 %d 项待审核共享内容", n)}, nil
 
@@ -1699,6 +1764,8 @@ func (m *Manager) ApplyHolosActionWithExtra(panelID, actionID, itemID, inputValu
 		); err != nil {
 			return nil, err
 		}
+		item.Status = StatusApproved
+		m.recordApprovedContribution(item)
 		m.notifyChanged("approve", item.ID, item.AuthorID, StatusApproved, true)
 		return map[string]any{"ok": true, "message": fmt.Sprintf("已通过《%s》发布至共享区", item.Title)}, nil
 

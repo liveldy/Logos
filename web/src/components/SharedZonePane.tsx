@@ -809,15 +809,20 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ item, onClose }) => {
 
   const cardFilename = `${(item.title || 'logos-share').replace(/[<>:"/\\|?*]+/g, '_')}-分享卡片.png`;
 
+  const isMobileDevice =
+    typeof navigator !== 'undefined' &&
+    /Android|iPhone|iPad|iPod|HarmonyOS/i.test(navigator.userAgent || '') &&
+    !window.go?.main?.App;
+
   const handleNativeShare = async () => {
     const shareTextPayload = `${item.title}\n${shareUrl}`;
-    try {
-      await navigator.clipboard?.writeText(shareTextPayload);
-    } catch {
-      // clipboard optional before native chooser
-    }
 
     if (window.LogosAndroidBridge?.shareImage) {
+      try {
+        await navigator.clipboard?.writeText(shareTextPayload);
+      } catch {
+        // clipboard optional before native chooser
+      }
       try {
         const png = await renderShareCardBlob();
         if (png) {
@@ -836,7 +841,13 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ item, onClose }) => {
       return;
     }
 
-    if (navigator.share) {
+    // Mobile browsers: use OS native Web Share (Android/iOS share sheets handle virtual file streams cleanly).
+    if (isMobileDevice && navigator.share) {
+      try {
+        await navigator.clipboard?.writeText(shareTextPayload);
+      } catch {
+        // optional
+      }
       try {
         const png = await renderShareCardBlob();
         if (png) {
@@ -857,9 +868,51 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ item, onClose }) => {
       }
     }
 
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
-    dialog.toast('已复制分享链接；发送到微信可直接粘贴链接或点击左侧保存分享卡片图片', 'info');
+    // Desktop (Wails Windows / macOS / Desktop Web):
+    // Windows 11 Share Target for Weixin fails on Chromium/WebView2 virtual files ("共享失败").
+    // Copy the PNG share card image directly to the system clipboard so Ctrl+V in WeChat sends it cleanly.
+    const png = await renderShareCardBlob();
+    if (png) {
+      const nativeCopyImg = window.go?.main?.App?.LocalCopyClipboardImage;
+      if (nativeCopyImg) {
+        try {
+          const b64 = await blobToBase64(png);
+          await nativeCopyImg(b64);
+          dialog.toast('已复制分享卡片图片到剪贴板！在微信对话中按 Ctrl+V 即可直接发送', 'success');
+          return;
+        } catch {
+          // fall through to web clipboard / file download
+        }
+      }
+      if (navigator.clipboard && typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard.write === 'function') {
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+          dialog.toast('已复制分享卡片图片到剪贴板！在微信对话中按 Ctrl+V 即可直接发送', 'success');
+          return;
+        } catch {
+          // fall through to PNG save + link copy
+        }
+      }
+    }
+
+    try {
+      await navigator.clipboard?.writeText(shareTextPayload);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // ignore clipboard write restriction
+    }
+    if (png) {
+      const pu = URL.createObjectURL(png);
+      const a = document.createElement('a');
+      a.href = pu;
+      a.download = cardFilename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(pu), 1200);
+      dialog.toast('已保存分享卡片 PNG 并复制链接，可直接在微信发送图片', 'info');
+      return;
+    }
+    dialog.toast('已复制分享链接；可直接在微信粘贴发送', 'info');
   };
 
   const handleDownloadQR = async () => {
@@ -966,7 +1019,7 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ item, onClose }) => {
             <Download size={14} /> 保存分享卡片 PNG
           </button>
           <button type="button" className="btn" onClick={() => void handleNativeShare()}>
-            <ExternalLink size={14} /> 系统分享 / 转发
+            <ExternalLink size={14} /> {isMobileDevice || window.LogosAndroidBridge ? '系统分享 / 转发' : '复制卡片发微信'}
           </button>
         </div>
       </div>

@@ -2207,6 +2207,11 @@ func (a *Assistant) allAssistantTools() []map[string]any {
 }
 
 func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, sess *Session, tcID, name, argsJSON string, emit func(StreamEvent), tracker *turnTracker) (string, *tools.Result, map[string]any, error) {
+	if a.registry != nil && !a.registry.HasTool(name) && ownerID != "" {
+		if err := a.registry.CheckAndConsumeUsage(ownerID, name); err != nil {
+			return "", nil, nil, err
+		}
+	}
 	switch name {
 	case "kb_list_books":
 		books, err := a.kbMgr.ListBooksFor(ownerID)

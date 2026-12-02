@@ -369,9 +369,6 @@ class MainActivity : AppCompatActivity() {
                             type = "image/png"
                             putExtra(Intent.EXTRA_STREAM, uri)
                             putExtra(Intent.EXTRA_SUBJECT, title)
-                            if (linkText.isNotBlank()) {
-                                putExtra(Intent.EXTRA_TEXT, linkText)
-                            }
                             clipData = ClipData.newUri(contentResolver, title.ifBlank { "Logos 分享卡片" }, uri)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }

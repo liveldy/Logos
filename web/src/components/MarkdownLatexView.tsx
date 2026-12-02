@@ -642,6 +642,8 @@ function renderMarkdownWithMath(raw: string, isStreaming = false): Segment[] {
     return `<a href="#wiki:${encodeURIComponent(target.trim())}" class="wiki-link">${target.trim()}</a>`;
   });
 
+  text = text.replace(/==(?!\s)([^=\n]*?[^=\s])==/g, '<mark>$1</mark>');
+
   let html = marked.parse(text, { breaks: true, gfm: true }) as string;
 
   html = html.replace(/<img([^>]+)src="(\/artifacts\/[^"]+)"/g, (_m, pre, src) => {

@@ -61,6 +61,37 @@ export interface UpdateManifest {
   github_releases_url: string;
 }
 
+export interface MembershipTierDef {
+  id: 'arche' | 'paideia' | 'dianoia' | 'noesis' | 'ergon' | string;
+  level: number;
+  name_zh: string;
+  name_en: string;
+  full_name: string;
+  storage_bytes: number;
+  daily_tool_limit: number; // -1 means unlimited
+  unlock_rule: string;
+}
+
+export interface MembershipTierInfo extends MembershipTierDef {
+  unlocked: boolean;
+  current: boolean;
+}
+
+export interface MembershipStats {
+  login_days: number;
+  edited_chars_total: number;
+  shared_books_total: number;
+  shared_docs_total: number;
+  shared_chars_total: number;
+  today_tool_calls: number;
+}
+
+export interface MembershipStatus {
+  current_tier: MembershipTierDef;
+  stats: MembershipStats;
+  tiers: MembershipTierInfo[];
+}
+
 export interface CloudUser {
   id: string;
   holos_sub?: string;
@@ -70,6 +101,7 @@ export interface CloudUser {
   email: string;
   quota_bytes: number;
   used_bytes: number;
+  membership?: MembershipStatus;
   created_at: string;
 }
 

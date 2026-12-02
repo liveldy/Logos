@@ -129,6 +129,7 @@ type Manager struct {
 	cfg     *config.Config
 	onEvt   func(eventType string, data any)
 	quotaFn func(ownerID string, addBytes int64) error
+	editFn  func(ownerID, oldContent, newContent string)
 }
 
 func NewManager(store *db.Store, cfg *config.Config, onEvt func(string, any)) (*Manager, error) {
@@ -149,6 +150,24 @@ func (m *Manager) SetQuotaChecker(fn func(ownerID string, addBytes int64) error)
 	m.mu.Lock()
 	m.quotaFn = fn
 	m.mu.Unlock()
+}
+
+func (m *Manager) SetEditTracker(fn func(ownerID, oldContent, newContent string)) {
+	m.mu.Lock()
+	m.editFn = fn
+	m.mu.Unlock()
+}
+
+func (m *Manager) notifyEditTracked(ownerID, oldContent, newContent string) {
+	if ownerID == "" || oldContent == newContent {
+		return
+	}
+	m.mu.RLock()
+	fn := m.editFn
+	m.mu.RUnlock()
+	if fn != nil {
+		fn(ownerID, oldContent, newContent)
+	}
 }
 
 func (m *Manager) vaultFor(ownerID string) string {
@@ -1053,8 +1072,12 @@ func (m *Manager) CreateFor(ownerID, bookID, path, title, content string, tags [
 
 func (m *Manager) CreateDocFor(ownerID, bookID, groupName, path, title, content string, tags []string, author string) (*Document, error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.createLocked(ownerID, bookID, groupName, path, title, content, tags, author)
+	doc, err := m.createLocked(ownerID, bookID, groupName, path, title, content, tags, author)
+	m.mu.Unlock()
+	if err == nil && doc != nil {
+		m.notifyEditTracked(ownerID, "", doc.Content)
+	}
+	return doc, err
 }
 
 func (m *Manager) createLocked(ownerID, bookID, groupName, path, title, content string, tags []string, author string) (*Document, error) {
@@ -1160,14 +1183,23 @@ func (m *Manager) UpdateFor(ownerID, idOrPath, bookID, newPath, title, content s
 
 func (m *Manager) UpdateDocFor(ownerID, idOrPath, bookID, groupName, newPath, title, content string, tags []string, author, summary string) (*Document, error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.updateLocked(ownerID, idOrPath, bookID, groupName, newPath, title, content, tags, author, summary)
+	doc, oldContent, err := m.updateLockedWithPrev(ownerID, idOrPath, bookID, groupName, newPath, title, content, tags, author, summary)
+	m.mu.Unlock()
+	if err == nil && doc != nil {
+		m.notifyEditTracked(ownerID, oldContent, doc.Content)
+	}
+	return doc, err
 }
 
 func (m *Manager) updateLocked(ownerID, idOrPath, bookID, groupName, newPath, title, content string, tags []string, author, summary string) (*Document, error) {
+	doc, _, err := m.updateLockedWithPrev(ownerID, idOrPath, bookID, groupName, newPath, title, content, tags, author, summary)
+	return doc, err
+}
+
+func (m *Manager) updateLockedWithPrev(ownerID, idOrPath, bookID, groupName, newPath, title, content string, tags []string, author, summary string) (*Document, string, error) {
 	oldDoc, err := m.getLocked(ownerID, idOrPath)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
 	targetBookID := oldDoc.BookID
@@ -1187,7 +1219,7 @@ func (m *Manager) updateLocked(ownerID, idOrPath, bookID, groupName, newPath, ti
 			targetBookID = b.ID
 			targetBookSlug = b.Slug
 		} else {
-			return nil, fmt.Errorf("目标书籍不存在: %s", trimmedBook)
+			return nil, "", fmt.Errorf("目标书籍不存在: %s", trimmedBook)
 		}
 	} else if targetBookID != "" {
 		if b, bErr := m.getBookLocked(ownerID, targetBookID); bErr == nil && b != nil {
@@ -1234,7 +1266,7 @@ func (m *Manager) updateLocked(ownerID, idOrPath, bookID, groupName, newPath, ti
 	delta := int64(len(content)) + int64(len(content)-len(oldDoc.Content))
 	if delta > 0 {
 		if err := m.checkQuota(ownerID, delta); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 	}
 
@@ -1256,7 +1288,7 @@ func (m *Manager) updateLocked(ownerID, idOrPath, bookID, groupName, newPath, ti
 
 	tx, err := m.store.DB.Begin()
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer func() { _ = tx.Rollback() }()
 
@@ -1264,29 +1296,29 @@ func (m *Manager) updateLocked(ownerID, idOrPath, bookID, groupName, newPath, ti
 		UPDATE documents SET book_id = ?, group_name = ?, path = ?, title = ?, content = ?, tags_json = ?, word_count = ?, updated_by = ?, updated_at = ?
 		WHERE id = ? AND owner_id = ?
 	`, targetBookID, targetGroup, targetPath, title, content, string(tagsBytes), wc, author, now, oldDoc.ID, ownerID); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if _, err := tx.Exec(`DELETE FROM docs_fts WHERE id = ?`, oldDoc.ID); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if _, err := tx.Exec(`INSERT INTO docs_fts (id, path, title, content) VALUES (?, ?, ?, ?)`, oldDoc.ID, targetPath, title, content); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if _, err := tx.Exec(`
 		INSERT INTO document_versions (id, doc_id, content, author, summary, created_at)
 		VALUES (?, ?, ?, ?, ?, ?)
 	`, uuid.NewString(), oldDoc.ID, content, author, summary, now); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
 	if targetPath != oldDoc.Path {
 		m.removeVaultFile(ownerID, oldDoc.Path)
 	}
 	if err := m.writeVaultFile(ownerID, targetPath, content); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
 	doc := &Document{
@@ -1306,7 +1338,7 @@ func (m *Manager) updateLocked(ownerID, idOrPath, bookID, groupName, newPath, ti
 		UpdatedAt:            now,
 	}
 	m.emit("kb_updated", map[string]any{"action": "update", "doc": doc, "owner_id": ownerID})
-	return doc, nil
+	return doc, oldDoc.Content, nil
 }
 
 func replacePrimaryH1(content, newTitle string) string {
@@ -1771,7 +1803,14 @@ func (m *Manager) ApproveProposal(id string, editedContent *string, note string)
 
 func (m *Manager) ApproveProposalFor(ownerID, id string, editedContent *string, note string) (*Proposal, *Document, error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	locked := true
+	unlockOnce := func() {
+		if locked {
+			locked = false
+			m.mu.Unlock()
+		}
+	}
+	defer unlockOnce()
 
 	p, err := m.getProposalLocked(ownerID, id)
 	if err != nil {
@@ -1877,6 +1916,14 @@ func (m *Manager) ApproveProposalFor(ownerID, id string, editedContent *string, 
 	}
 	p.DiffPreview = buildLineDiff(p.OldContent, p.NewContent)
 	m.emit("proposal_resolved", p)
+	unlockOnce()
+	if doc != nil && (p.Action == "create" || p.Action == "update") {
+		prev := p.OldContent
+		if p.Action == "create" {
+			prev = ""
+		}
+		m.notifyEditTracked(ownerID, prev, doc.Content)
+	}
 	return p, doc, nil
 }
 

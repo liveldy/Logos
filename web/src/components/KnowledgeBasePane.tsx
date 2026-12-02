@@ -35,6 +35,7 @@ import {
   Laptop,
   Loader2,
   Lock,
+  PenLine,
   PenTool,
   Quote,
   RefreshCw,
@@ -64,6 +65,7 @@ import { findLinkedPublishedShare, hasRemoteShareUpdate } from '../utils/shareSy
 import { BookCoverPicker, BookCoverThumb } from './BookCoverPicker';
 import { useDialog } from './DialogContext';
 import { MarkdownLatexView } from './MarkdownLatexView';
+import { VisualMarkdownEditor } from './VisualMarkdownEditor';
 
 export { groupAndOrderBookDocs, sortDocsList } from '../utils/bookUtils';
 
@@ -1856,7 +1858,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   onOpenWikiLink,
 }) => {
   const dialog = useDialog();
-  const [viewMode, setViewMode] = useState<'split' | 'edit' | 'preview'>(() =>
+  const [viewMode, setViewMode] = useState<'split' | 'edit' | 'visual' | 'preview'>(() =>
     typeof window !== 'undefined' && window.innerWidth <= 900 ? 'preview' : 'split',
   );
   // mobile meta moved into action toolbar
@@ -2518,6 +2520,14 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 <Eye size={13} />
               </button>
               <button
+                className={`btn btn-sm btn-icon-only icon-tip-btn ${viewMode === 'visual' ? 'btn-primary' : ''}`}
+                data-tip="可视化"
+                aria-label="可视化"
+                onClick={() => setViewMode('visual')}
+              >
+                <PenLine size={13} />
+              </button>
+              <button
                 className={`btn btn-sm btn-icon-only icon-tip-btn desktop-only-control ${syncScrollLocked ? 'btn-primary' : ''}`}
                 data-testid="sync-scroll-lock"
                 data-tip="锁定"
@@ -2728,33 +2738,47 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       <div ref={splitRef} className={`editor-split mode-${viewMode}`}>
         {viewMode !== 'preview' && (
           <div className="editor-col" style={{ width: viewMode === 'split' ? `${splitPct}%` : '100%' }}>
-            <textarea
-              ref={editorRef}
-              className="editor-area"
-              value={content}
-              onChange={(e) => {
-                setContent(e.target.value);
-                setDirty(true);
-              }}
-              onScroll={() => {
-                if (ctxMenu) setCtxMenu(null);
-                syncScrollTo('editor');
-              }}
-              onContextMenu={(e) => openDocContextMenu(e, 'editor')}
-              onKeyDown={(e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-                  e.preventDefault();
+            {viewMode === 'visual' ? (
+              <VisualMarkdownEditor
+                docId={doc?.id}
+                value={content}
+                onChange={(nextMd) => {
+                  setContent(nextMd);
+                  setDirty(true);
+                }}
+                onSaveShortcut={() => {
                   if (dirty && !saving) void handleSave();
-                }
-              }}
-              placeholder="输入 Markdown 与 LaTeX 公式..."
-            />
+                }}
+              />
+            ) : (
+              <textarea
+                ref={editorRef}
+                className="editor-area"
+                value={content}
+                onChange={(e) => {
+                  setContent(e.target.value);
+                  setDirty(true);
+                }}
+                onScroll={() => {
+                  if (ctxMenu) setCtxMenu(null);
+                  syncScrollTo('editor');
+                }}
+                onContextMenu={(e) => openDocContextMenu(e, 'editor')}
+                onKeyDown={(e) => {
+                  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+                    e.preventDefault();
+                    if (dirty && !saving) void handleSave();
+                  }
+                }}
+                placeholder="输入 Markdown 与 LaTeX 公式..."
+              />
+            )}
           </div>
         )}
         {viewMode === 'split' && (
           <div className="resizer-v" onMouseDown={startSplitDrag} />
         )}
-        {viewMode !== 'edit' && (
+        {(viewMode === 'split' || viewMode === 'preview') && (
           <div className="preview-col">
             <div
               ref={previewScrollRef}

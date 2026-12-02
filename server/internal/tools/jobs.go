@@ -95,6 +95,11 @@ func (m *ConvertJobManager) StartDocConvertJob(parentBgCtx context.Context, owne
 	if m.conv == nil {
 		return nil, fmt.Errorf("doc_convert tool unavailable")
 	}
+	if m.registry != nil && ownerID != "" {
+		if err := m.registry.CheckAndConsumeUsage(ownerID, "doc_convert"); err != nil {
+			return nil, err
+		}
+	}
 	var p struct {
 		FilePath string `json:"file_path"`
 		Filename string `json:"filename"`

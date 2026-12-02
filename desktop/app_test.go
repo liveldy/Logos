@@ -2,7 +2,10 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/binary"
+	"image"
+	"image/color"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -79,5 +82,47 @@ func TestDibToPNG(t *testing.T) {
 	img, err := png.Decode(bytes.NewReader(pngBytes))
 	if err != nil || img.Bounds().Dx() != 2 || img.Bounds().Dy() != 2 {
 		t.Fatalf("decoded png mismatch: err=%v img=%v", err, img)
+	}
+}
+
+func TestPngToDIBRoundTrip(t *testing.T) {
+	src := image.NewRGBA(image.Rect(0, 0, 3, 2))
+	src.SetRGBA(0, 0, color.RGBA{R: 37, G: 99, B: 235, A: 255})
+	src.SetRGBA(1, 0, color.RGBA{R: 15, G: 23, B: 42, A: 255})
+	src.SetRGBA(2, 0, color.RGBA{R: 255, G: 255, B: 255, A: 0}) // transparent composites over white
+	src.SetRGBA(0, 1, color.RGBA{R: 16, G: 185, B: 129, A: 255})
+	src.SetRGBA(1, 1, color.RGBA{R: 56, G: 189, B: 248, A: 255})
+	src.SetRGBA(2, 1, color.RGBA{R: 226, G: 232, B: 240, A: 255})
+
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, src); err != nil {
+		t.Fatalf("png.Encode failed: %v", err)
+	}
+	b64 := base64.StdEncoding.EncodeToString(buf.Bytes())
+	if _, err := base64.StdEncoding.DecodeString(b64); err != nil {
+		t.Fatalf("b64 check failed: %v", err)
+	}
+	dib, err := pngToDIB(buf.Bytes())
+	if err != nil {
+		t.Fatalf("pngToDIB failed: %v", err)
+	}
+	if len(dib) != 40+3*2*4 {
+		t.Fatalf("unexpected DIB byte length: got %d, want %d", len(dib), 40+3*2*4)
+	}
+	roundPNG, err := dibToPNG(dib)
+	if err != nil {
+		t.Fatalf("dibToPNG round-trip failed: %v", err)
+	}
+	decoded, err := png.Decode(bytes.NewReader(roundPNG))
+	if err != nil || decoded.Bounds().Dx() != 3 || decoded.Bounds().Dy() != 2 {
+		t.Fatalf("decoded round-trip PNG mismatch: err=%v bounds=%v", err, decoded)
+	}
+	r, g, b, _ := decoded.At(0, 0).RGBA()
+	if uint8(r>>8) != 37 || uint8(g>>8) != 99 || uint8(b>>8) != 235 {
+		t.Fatalf("pixel(0,0) color mismatch: got (%d,%d,%d)", r>>8, g>>8, b>>8)
+	}
+	r2, g2, b2, _ := decoded.At(2, 0).RGBA()
+	if uint8(r2>>8) != 255 || uint8(g2>>8) != 255 || uint8(b2>>8) != 255 {
+		t.Fatalf("transparent pixel(2,0) expected white background, got (%d,%d,%d)", r2>>8, g2>>8, b2>>8)
 	}
 }

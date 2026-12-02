@@ -272,6 +272,26 @@ func migrate(db *sql.DB) error {
 			updated_at DATETIME NOT NULL,
 			created_at DATETIME NOT NULL
 		);`,
+		`CREATE TABLE IF NOT EXISTS user_login_days (
+			user_id TEXT NOT NULL,
+			day_date TEXT NOT NULL,
+			created_at DATETIME NOT NULL,
+			PRIMARY KEY (user_id, day_date)
+		);`,
+		`CREATE TABLE IF NOT EXISTS user_share_contributions (
+			user_id TEXT NOT NULL,
+			share_id TEXT NOT NULL,
+			kind TEXT NOT NULL DEFAULT '',
+			chars_count INTEGER NOT NULL DEFAULT 0,
+			recorded_at DATETIME NOT NULL,
+			PRIMARY KEY (user_id, share_id)
+		);`,
+		`CREATE TABLE IF NOT EXISTS user_daily_tool_usage (
+			user_id TEXT NOT NULL,
+			day_date TEXT NOT NULL,
+			calls_count INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (user_id, day_date)
+		);`,
 		`CREATE INDEX IF NOT EXISTS idx_versions_doc ON document_versions(doc_id, created_at DESC);`,
 		`CREATE INDEX IF NOT EXISTS idx_messages_session ON chat_messages(session_id, created_at ASC);`,
 		`CREATE INDEX IF NOT EXISTS idx_proposals_status ON kb_proposals(status, created_at DESC);`,
@@ -320,9 +340,21 @@ func migrate(db *sql.DB) error {
 		`ALTER TABLE users ADD COLUMN holos_expires_at TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE session_attachments ADD COLUMN file_kind TEXT NOT NULL DEFAULT 'upload'`,
 		`ALTER TABLE session_attachments ADD COLUMN download_url TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE users ADD COLUMN membership_tier TEXT NOT NULL DEFAULT 'arche'`,
+		`ALTER TABLE users ADD COLUMN edited_chars_total INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE users ADD COLUMN shared_books_total INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE users ADD COLUMN shared_docs_total INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE users ADD COLUMN shared_chars_total INTEGER NOT NULL DEFAULT 0`,
 	} {
 		_, _ = db.Exec(alt)
 	}
+	_, _ = db.Exec(`
+		UPDATE users
+		SET edited_chars_total = COALESCE((SELECT SUM(word_count) FROM documents WHERE documents.owner_id = users.id), 0)
+		WHERE edited_chars_total = 0
+	`)
+	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_user_share_contrib ON user_share_contributions(user_id, kind)`)
+	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_user_daily_tool ON user_daily_tool_usage(day_date, user_id)`)
 	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_session_att_owner_file ON session_attachments(owner_id, file_path)`)
 	_, _ = db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_holos_sub ON users(holos_sub) WHERE holos_sub <> ''`)
 	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_books_owner ON books(owner_id, updated_at DESC)`)

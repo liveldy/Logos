@@ -156,6 +156,10 @@ func (s *Service) ExchangeHolosCode(ctx context.Context, in HolosExchangeInput) 
 	if err != nil {
 		return nil, "", false, err
 	}
+	_ = s.RecordLoginDay(u.ID)
+	if fresh, fErr := s.GetUser(u.ID); fErr == nil && fresh != nil {
+		u = fresh
+	}
 	return u, s.IssueToken(u.ID), isNew, nil
 }
 

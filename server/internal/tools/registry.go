@@ -87,6 +87,7 @@ type Registry struct {
 	store    *db.Store
 	sems     map[string]chan struct{}
 	onChange func()
+	usageFn  func(ownerID, toolID string) error
 }
 
 func NewRegistry(store *db.Store) *Registry {
@@ -97,6 +98,32 @@ func NewRegistry(store *db.Store) *Registry {
 		store:    store,
 		sems:     make(map[string]chan struct{}),
 	}
+}
+
+func (r *Registry) SetUsageChecker(fn func(ownerID, toolID string) error) {
+	r.mu.Lock()
+	r.usageFn = fn
+	r.mu.Unlock()
+}
+
+func (r *Registry) HasTool(toolID string) bool {
+	r.mu.RLock()
+	_, ok := r.tools[toolID]
+	r.mu.RUnlock()
+	return ok
+}
+
+func (r *Registry) CheckAndConsumeUsage(ownerID, toolID string) error {
+	if ownerID == "" {
+		return nil
+	}
+	r.mu.RLock()
+	fn := r.usageFn
+	r.mu.RUnlock()
+	if fn == nil {
+		return nil
+	}
+	return fn(ownerID, toolID)
 }
 
 func (r *Registry) Register(t Tool, maxConcurrency int) {
@@ -167,6 +194,13 @@ func (r *Registry) ExecuteWithProgress(ctx context.Context, caller, sessionID, t
 			return nil, fmt.Errorf("%s", reason)
 		}
 		return nil, fmt.Errorf("unknown tool: %s", toolID)
+	}
+
+	if uid := auth.UserIDFromContext(ctx); uid != "" {
+		if err := r.CheckAndConsumeUsage(uid, toolID); err != nil {
+			r.recordExecution(uid, caller, sessionID, toolID, rawParams, &Result{OK: false, ToolID: toolID, Summary: err.Error()}, "limit_exceeded", 0)
+			return nil, err
+		}
 	}
 
 	if sem != nil {
