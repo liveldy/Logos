@@ -602,25 +602,20 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ item, onClose }) => {
     }
   };
 
-  const handleNativeShare = async () => {
-    if (window.LogosAndroidBridge?.shareText) {
-      window.LogosAndroidBridge.shareText(item.title, `${item.title}\n${shareUrl}`);
-      return;
-    }
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: item.title, text: item.description || item.title, url: shareUrl });
-        return;
-      } catch {
-        // user cancelled or unsupported
-      }
-    }
-    await handleCopy();
-  };
+  const blobToBase64 = (blob: Blob): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const res = typeof reader.result === 'string' ? reader.result : '';
+        resolve(res.includes('base64,') ? res.split('base64,')[1] : res);
+      };
+      reader.onerror = () => reject(new Error('读取图像数据失败'));
+      reader.readAsDataURL(blob);
+    });
 
-  const handleDownloadQR = async () => {
+  const renderShareCardBlob = async (): Promise<Blob | null> => {
     const svgEl = qrWrapRef.current?.querySelector('svg');
-    if (!svgEl) return;
+    if (!svgEl) return null;
     const xml = new XMLSerializer().serializeToString(svgEl);
     const svgBlob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
     const url = URL.createObjectURL(svgBlob);
@@ -646,7 +641,7 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ item, onClose }) => {
       canvas.width = w;
       canvas.height = h;
       const ctx = canvas.getContext('2d');
-      if (!ctx) return;
+      if (!ctx) return null;
 
       const drawRoundedRect = (x: number, y: number, rw: number, rh: number, r: number) => {
         ctx.beginPath();
@@ -683,14 +678,12 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ item, onClose }) => {
         return lines;
       };
 
-      // Subtle cool canvas background
       const bgGrad = ctx.createLinearGradient(0, 0, w, h);
       bgGrad.addColorStop(0, '#f8fafc');
       bgGrad.addColorStop(1, '#eff6ff');
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, w, h);
 
-      // Branded white share card
       const cx = 56;
       const cy = 56;
       const cw = w - 112;
@@ -709,7 +702,6 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ item, onClose }) => {
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Top cobalt stripe bar
       ctx.save();
       drawRoundedRect(cx, cy, cw, 16, 16);
       ctx.clip();
@@ -720,7 +712,6 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ item, onClose }) => {
       ctx.fillRect(cx, cy, cw, 18);
       ctx.restore();
 
-      // Header: Logos icon + brand name + kind pill
       const headY = cy + 62;
       if (logoImg) {
         ctx.save();
@@ -736,7 +727,6 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ item, onClose }) => {
       ctx.font = '20px "Microsoft YaHei", "PingFang SC", sans-serif';
       ctx.fillText('知识共享空间', cx + 130, headY + 58);
 
-      // Kind badge pill
       ctx.font = 'bold 21px "Microsoft YaHei", "PingFang SC", sans-serif';
       const badgeTextW = ctx.measureText(kindLabel).width;
       const badgeW = badgeTextW + 36;
@@ -750,7 +740,6 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ item, onClose }) => {
       ctx.fillStyle = '#2563eb';
       ctx.fillText(kindLabel, badgeX + 18, headY + 40);
 
-      // Title + Author + Metadata
       ctx.fillStyle = '#0f172a';
       ctx.font = 'bold 34px "Microsoft YaHei", "PingFang SC", sans-serif';
       const titleLines = wrapText(item.title || 'Logos 共享内容', cw - 96, 2);
@@ -764,7 +753,6 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ item, onClose }) => {
       const metaLine = `作者：${item.author_name || 'Logos 用户'}   ·   ${metaSummary}`;
       ctx.fillText(metaLine, cx + 48, textY + 8);
 
-      // QR frame + QR image + center Logos logo overlay
       const qrBoxSize = 420;
       const qrBoxX = (w - qrBoxSize) / 2;
       const qrBoxY = textY + 52;
@@ -796,7 +784,6 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ item, onClose }) => {
         ctx.restore();
       }
 
-      // Footer
       const footY = cy + ch - 46;
       ctx.strokeStyle = '#e2e8f0';
       ctx.lineWidth = 1.5;
@@ -814,18 +801,87 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ item, onClose }) => {
       const idW = ctx.measureText(idStr).width;
       ctx.fillText(idStr, cx + cw - 48 - idW, footY);
 
-      canvas.toBlob((png) => {
-        if (!png) return;
-        const pu = URL.createObjectURL(png);
-        const a = document.createElement('a');
-        a.href = pu;
-        a.download = `${item.title || 'logos-share'}-分享卡片.png`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(pu), 1200);
-      }, 'image/png');
+      return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
     } finally {
       URL.revokeObjectURL(url);
     }
+  };
+
+  const cardFilename = `${(item.title || 'logos-share').replace(/[<>:"/\\|?*]+/g, '_')}-分享卡片.png`;
+
+  const handleNativeShare = async () => {
+    const shareTextPayload = `${item.title}\n${shareUrl}`;
+    try {
+      await navigator.clipboard?.writeText(shareTextPayload);
+    } catch {
+      // clipboard optional before native chooser
+    }
+
+    if (window.LogosAndroidBridge?.shareImage) {
+      try {
+        const png = await renderShareCardBlob();
+        if (png) {
+          const b64 = await blobToBase64(png);
+          if (window.LogosAndroidBridge.shareImage(item.title, shareTextPayload, cardFilename, b64)) {
+            dialog.toast('已生成分享卡片并调起系统分享（同时已复制链接）', 'success');
+            return;
+          }
+        }
+      } catch {
+        // fall through to shareText
+      }
+    }
+    if (window.LogosAndroidBridge?.shareText) {
+      window.LogosAndroidBridge.shareText(item.title, shareTextPayload);
+      return;
+    }
+
+    if (navigator.share) {
+      try {
+        const png = await renderShareCardBlob();
+        if (png) {
+          const file = new File([png], cardFilename, { type: 'image/png' });
+          if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+            await navigator.share({ title: item.title, files: [file] });
+            return;
+          }
+        }
+      } catch (e: any) {
+        if (e?.name === 'AbortError') return;
+      }
+      try {
+        await navigator.share({ title: item.title, text: item.description || item.title, url: shareUrl });
+        return;
+      } catch (e: any) {
+        if (e?.name === 'AbortError') return;
+      }
+    }
+
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+    dialog.toast('已复制分享链接；发送到微信可直接粘贴链接或点击左侧保存分享卡片图片', 'info');
+  };
+
+  const handleDownloadQR = async () => {
+    const png = await renderShareCardBlob();
+    if (!png) return;
+    if (window.LogosAndroidBridge?.downloadBase64File) {
+      try {
+        const b64 = await blobToBase64(png);
+        const savedPath = window.LogosAndroidBridge.downloadBase64File(cardFilename, 'image/png', b64);
+        dialog.toast(`已保存分享卡片到 ${savedPath}`, 'success');
+        return;
+      } catch (e: any) {
+        dialog.toast(e?.message || '保存图片失败', 'error');
+        return;
+      }
+    }
+    const pu = URL.createObjectURL(png);
+    const a = document.createElement('a');
+    a.href = pu;
+    a.download = cardFilename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(pu), 1200);
   };
 
   return (

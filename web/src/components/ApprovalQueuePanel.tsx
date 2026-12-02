@@ -10,20 +10,67 @@ interface CardProps {
   onReject: (id: string) => Promise<void>;
 }
 
-const ACTION_LABELS: Record<Proposal['action'], { label: string; cls: string }> = {
+const ACTION_LABELS: Record<string, { label: string; cls: string }> = {
   create: { label: '创建文档', cls: 'badge-ok' },
   update: { label: '修改文档', cls: 'badge-warn' },
+  move: { label: '移动 / 重命名', cls: 'badge-ok' },
+  batch_move: { label: '批量移动 / 重命名', cls: 'badge-ok' },
   delete: { label: '删除文档', cls: 'badge-danger' },
   book_create: { label: '创建书籍', cls: 'badge-ok' },
   book_update: { label: '修改书籍', cls: 'badge-warn' },
   book_delete: { label: '删除书籍', cls: 'badge-danger' },
 };
 
-export const ProposalCard: React.FC<CardProps> = ({ proposal, theme, onApprove, onReject }) => {
+interface MovePreviewItem {
+  doc_id?: string;
+  old_path?: string;
+  old_title?: string;
+  book_id?: string;
+  group_name?: string;
+  new_path?: string;
+  title?: string;
+}
+
+function parseMoveProposalItems(raw: string): MovePreviewItem[] {
+  try {
+    const parsed = JSON.parse(raw || '{}');
+    if (Array.isArray(parsed?.items)) return parsed.items;
+    if (parsed && typeof parsed === 'object' && (parsed.doc_id || parsed.new_path || parsed.title || parsed.book_id !== undefined)) {
+      return [parsed];
+    }
+  } catch {
+    // ignore malformed preview JSON
+  }
+  return [];
+}
+
+class ProposalCardBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="proposal-card" style={{ padding: 10, fontSize: 12.5, color: 'var(--text-muted)' }}>
+          变更提案渲染异常，已自动隔离保护页面其余功能。
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const ProposalCardInner: React.FC<CardProps> = ({ proposal, theme, onApprove, onReject }) => {
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<'diff' | 'preview' | 'edit'>('diff');
-  const [draft, setDraft] = useState(proposal.new_content);
-  const meta = ACTION_LABELS[proposal.action];
+  const [draft, setDraft] = useState(proposal.new_content || '');
+  const meta = ACTION_LABELS[proposal.action] || { label: proposal.action || '文档变更', cls: 'badge-warn' };
+  const isMoveAction = proposal.action === 'move' || proposal.action === 'batch_move';
+  const moveItems = isMoveAction ? parseMoveProposalItems(proposal.new_content || '') : [];
 
   const handleApprove = async () => {
     setBusy(true);
@@ -104,7 +151,24 @@ export const ProposalCard: React.FC<CardProps> = ({ proposal, theme, onApprove, 
 
       {mode === 'preview' && (
         <div style={{ padding: 12, maxHeight: 260, overflowY: 'auto' }}>
-          <MarkdownLatexView content={proposal.new_content} theme={theme} />
+          {isMoveAction && moveItems.length > 0 ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5 }}>
+              {moveItems.map((it, idx) => (
+                <div key={idx} style={{ padding: '7px 9px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg-panel)' }}>
+                  <div style={{ fontWeight: 600, color: 'var(--text)' }}>
+                    {it.old_title || it.old_path || it.doc_id || `文档 #${idx + 1}`}
+                    {it.title && it.title !== it.old_title ? ` → ${it.title}` : ''}
+                  </div>
+                  <div className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 3 }}>
+                    {it.old_path || '(原路径)'} → {it.new_path || (it.book_id === '' ? '未归属独立目录' : it.book_id === '__KEEP__' ? '保持原路径' : `书籍 ${it.book_id}`)}
+                    {it.group_name && it.group_name !== '__KEEP__' ? ` · 分组 [${it.group_name}]` : ''}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <MarkdownLatexView content={proposal.new_content || ''} theme={theme} />
+          )}
         </div>
       )}
 
@@ -132,6 +196,12 @@ export const ProposalCard: React.FC<CardProps> = ({ proposal, theme, onApprove, 
     </div>
   );
 };
+
+export const ProposalCard: React.FC<CardProps> = (props) => (
+  <ProposalCardBoundary>
+    <ProposalCardInner {...props} />
+  </ProposalCardBoundary>
+);
 
 interface ModalProps {
   proposals: Proposal[];

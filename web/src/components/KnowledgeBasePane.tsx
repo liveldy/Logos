@@ -1,8 +1,6 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  ArrowDown,
   ArrowLeft,
-  ArrowUp,
   AtSign,
   Bold,
   BookOpen,
@@ -430,6 +428,8 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   const [groupCtxMenu, setGroupCtxMenu] = useState<{ x: number; y: number; book: Book; groupName: string } | null>(null);
   const [docCtxMenu, setDocCtxMenu] = useState<{ x: number; y: number; doc: DocSummary } | null>(null);
   const [sortingBookId, setSortingBookId] = useState<string>('');
+  const [sortDragDocId, setSortDragDocId] = useState<string>('');
+  const [sortOverDocId, setSortOverDocId] = useState<string>('');
   const [multiSelect, setMultiSelect] = useState(false);
   const [selectedBookKeys, setSelectedBookKeys] = useState<Record<string, boolean>>({});
   const [selectedDocKeys, setSelectedDocKeys] = useState<Record<string, boolean>>({});
@@ -615,30 +615,68 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
 
   const searching = !!searchQuery.trim();
 
-  const handleDropReorder = async (book: Book, orderedAll: DocSummary[], targetDocId: string) => {
-    setDragOverId('');
-    if (!dragDoc || dragDoc.bookId !== book.id || dragDoc.docId === targetDocId) {
-      setDragDoc(null);
-      return;
-    }
+  const commitReorderMove = async (book: Book, orderedAll: DocSummary[], fromId: string, toId: string) => {
+    if (!fromId || !toId || fromId === toId) return;
     const ids = orderedAll.map((d) => d.id);
-    const fromIdx = ids.indexOf(dragDoc.docId);
-    const toIdx = ids.indexOf(targetDocId);
-    setDragDoc(null);
+    const fromIdx = ids.indexOf(fromId);
+    const toIdx = ids.indexOf(toId);
     if (fromIdx < 0 || toIdx < 0) return;
     const [moved] = ids.splice(fromIdx, 1);
     ids.splice(toIdx, 0, moved);
     await onReorderBookDocs(book.id, ids, 'manual', book.storage || 'local');
   };
 
-  const handleStepMove = async (book: Book, orderedAll: DocSummary[], docId: string, dir: -1 | 1) => {
-    const ids = orderedAll.map((d) => d.id);
-    const idx = ids.indexOf(docId);
-    const nextIdx = idx + dir;
-    if (idx < 0 || nextIdx < 0 || nextIdx >= ids.length) return;
-    const [moved] = ids.splice(idx, 1);
-    ids.splice(nextIdx, 0, moved);
-    await onReorderBookDocs(book.id, ids, 'manual', book.storage || 'local');
+  const handleDropReorder = async (book: Book, orderedAll: DocSummary[], targetDocId: string) => {
+    setDragOverId('');
+    if (!dragDoc || dragDoc.bookId !== book.id || dragDoc.docId === targetDocId) {
+      setDragDoc(null);
+      return;
+    }
+    const fromId = dragDoc.docId;
+    setDragDoc(null);
+    await commitReorderMove(book, orderedAll, fromId, targetDocId);
+  };
+
+  const startSortPointerDrag = (
+    e: React.PointerEvent,
+    book: Book,
+    orderedAll: DocSummary[],
+    docId: string,
+  ) => {
+    if (e.pointerType === 'mouse') return; // Mouse uses native HTML5 draggable cleanly
+    e.preventDefault();
+    e.stopPropagation();
+    setSortDragDocId(docId);
+    setSortOverDocId(docId);
+    let latestTarget = docId;
+
+    const onMove = (mv: PointerEvent) => {
+      const el = document.elementFromPoint(mv.clientX, mv.clientY)?.closest('[data-sort-doc-id]') as HTMLElement | null;
+      const hoverId = el?.dataset?.sortDocId;
+      if (hoverId) {
+        latestTarget = hoverId;
+        setSortOverDocId(hoverId);
+      }
+    };
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onEnd);
+      window.removeEventListener('pointercancel', onCancel);
+      setSortDragDocId('');
+      setSortOverDocId('');
+    };
+    const onEnd = () => {
+      const target = latestTarget;
+      cleanup();
+      if (target && target !== docId) {
+        void commitReorderMove(book, orderedAll, docId, target);
+      }
+    };
+    const onCancel = () => cleanup();
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onEnd);
+    window.addEventListener('pointercancel', onCancel);
   };
 
   const handleCreateGroupInBook = async (b: Book) => {
@@ -1299,31 +1337,54 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                     </button>
                   ))}
                 </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-faint)' }}>
+                  直接拖拽任意章节行即可调整顺序并自动切换为手动排序
+                </div>
                 <div style={{ flex: 1, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 8, padding: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
                   {orderedAll.map((d, idx) => (
-                    <div key={d.id} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '5px 8px', borderRadius: 6, background: 'var(--bg-elevated)' }}>
+                    <div
+                      key={d.id}
+                      data-sort-doc-id={d.id}
+                      draggable
+                      onDragStart={(e) => {
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', d.id);
+                        setSortDragDocId(d.id);
+                        setSortOverDocId('');
+                      }}
+                      onDragOver={(e) => {
+                        if (!sortDragDocId || sortDragDocId === d.id) return;
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (sortOverDocId !== d.id) setSortOverDocId(d.id);
+                      }}
+                      onDragLeave={() => {
+                        if (sortOverDocId === d.id) setSortOverDocId('');
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const fromId = sortDragDocId || e.dataTransfer.getData('text/plain');
+                        setSortDragDocId('');
+                        setSortOverDocId('');
+                        void commitReorderMove(sortBook, orderedAll, fromId, d.id);
+                      }}
+                      onDragEnd={() => {
+                        setSortDragDocId('');
+                        setSortOverDocId('');
+                      }}
+                      className={`kb-sort-row ${sortDragDocId === d.id ? 'is-dragging' : ''} ${sortOverDocId === d.id && sortDragDocId !== d.id ? 'is-drop-target' : ''}`}
+                    >
+                      <span
+                        className="kb-sort-handle"
+                        title="按住拖动排序"
+                        onPointerDown={(e) => startSortPointerDrag(e, sortBook, orderedAll, d.id)}
+                      >
+                        <GripVertical size={14} />
+                      </span>
                       <span style={{ fontSize: 11, color: 'var(--text-faint)', minWidth: 22 }}>{idx + 1}.</span>
                       <span style={{ flex: 1, fontSize: 12.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {d.group_name ? `[${d.group_name}] ` : ''}{d.title}
                       </span>
-                      <button
-                        type="button"
-                        className="btn btn-icon"
-                        disabled={idx === 0}
-                        title="上移"
-                        onClick={() => handleStepMove(sortBook, orderedAll, d.id, -1)}
-                      >
-                        <ArrowUp size={12} />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-icon"
-                        disabled={idx === orderedAll.length - 1}
-                        title="下移"
-                        onClick={() => handleStepMove(sortBook, orderedAll, d.id, 1)}
-                      >
-                        <ArrowDown size={12} />
-                      </button>
                     </div>
                   ))}
                 </div>

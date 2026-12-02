@@ -118,7 +118,7 @@ export interface Proposal {
   id: string;
   session_id: string;
   message_id: string;
-  action: 'create' | 'update' | 'delete' | 'book_create' | 'book_update' | 'book_delete';
+  action: 'create' | 'update' | 'move' | 'batch_move' | 'delete' | 'book_create' | 'book_update' | 'book_delete';
   doc_id: string;
   path: string;
   title: string;

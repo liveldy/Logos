@@ -185,7 +185,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.3.8"
+const CurrentAppVersion = "1.3.9"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -1091,7 +1091,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 知识库目录新增书籍与文档多选模式，支持批量移动书籍/分组、批量重命名及批量删除，并为文档新增左对齐右键菜单\n2. Logos AI 助手新增 kb_propose_move 与工作区文件整理移动工具，支持长程多步任务（64 轮/4 小时）与流断点自动续写\n3. 模型配置新增 GPT、Qwen、Muse、Claude、GLM、Grok 与自定义模型预设，服务商与模型切换改用简洁下拉列表\n4. 重制分享二维码为包含 Logos 图标、内容类型与作者元信息的品牌分享卡片并支持高清卡片 PNG 导出\n5. 支持点击「思考中 / 思考完成」展开/收起思考正文，取消思考途中强行滚回底部锁页限制\n6. 新增按凭证隔离的全局并发阀门与 HTTP 429 自适应降并发退避重试，大幅缓解并发上限报错",
+		"changelog":           "1. 修复 AI 助手调用移动提案（move / batch_move）触发审批卡片渲染崩溃导致的永久白屏问题，并增加顶层与卡片级错误边界隔离\n2. 知识库章节手动排序弹窗取消上下按钮，全面升级为鼠标整行拖拽与移动端手柄触控拖拽排序\n3. 修复系统分享到微信失败问题：Android 端通过 FileProvider + 显式授权适配直接向微信分享精美卡片 PNG 并同步复制链接，Web 端支持图片卡片优先分享与降级提示",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",

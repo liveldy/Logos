@@ -2,6 +2,8 @@ package com.logos.assistant
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -13,6 +15,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
+import android.widget.Toast
 import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
 import android.webkit.ValueCallback
@@ -322,15 +325,71 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        private fun copyToClipboard(label: String, text: String) {
+            if (text.isBlank()) return
+            try {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                cm?.setPrimaryClip(ClipData.newPlainText(label, text))
+            } catch (_: Exception) {
+            }
+        }
+
         @JavascriptInterface
         fun shareText(title: String, text: String) {
+            copyToClipboard(title, text)
             runOnUiThread {
-                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, title)
-                    putExtra(Intent.EXTRA_TEXT, text)
+                try {
+                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, title)
+                        putExtra(Intent.EXTRA_TEXT, text)
+                    }
+                    startActivity(Intent.createChooser(sendIntent, "分享到"))
+                } catch (_: Exception) {
+                    Toast.makeText(this@MainActivity, "未找到可用分享应用，链接已复制到剪贴板", Toast.LENGTH_SHORT).show()
                 }
-                startActivity(Intent.createChooser(sendIntent, "分享到"))
+            }
+        }
+
+        @JavascriptInterface
+        fun shareImage(title: String, linkText: String, filename: String, b64Data: String): Boolean {
+            return try {
+                val pureB64 = b64Data.substringAfter("base64,", b64Data).trim()
+                val raw = Base64.decode(pureB64, Base64.DEFAULT)
+                if (raw.isEmpty()) return false
+                val safeName = filename.replace(Regex("[^a-zA-Z0-9.\\u4e00-\\u9fa5_-]+"), "_").ifBlank { "logos_share_card.png" }
+                val outFile = File(cacheDir, safeName)
+                FileOutputStream(outFile).use { it.write(raw) }
+                val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", outFile)
+                copyToClipboard(title, linkText)
+
+                runOnUiThread {
+                    try {
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "image/png"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(Intent.EXTRA_SUBJECT, title)
+                            if (linkText.isNotBlank()) {
+                                putExtra(Intent.EXTRA_TEXT, linkText)
+                            }
+                            clipData = ClipData.newUri(contentResolver, title.ifBlank { "Logos 分享卡片" }, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        val resolved = packageManager.queryIntentActivities(sendIntent, PackageManager.MATCH_DEFAULT_ONLY)
+                        for (ri in resolved) {
+                            grantUriPermission(ri.activityInfo.packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        val chooser = Intent.createChooser(sendIntent, "分享卡片到微信或其他应用").apply {
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(chooser)
+                    } catch (_: Exception) {
+                        Toast.makeText(this@MainActivity, "调起系统分享失败，已复制链接到剪贴板", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                true
+            } catch (_: Exception) {
+                false
             }
         }
 

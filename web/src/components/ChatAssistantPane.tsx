@@ -793,7 +793,8 @@ export const ChatAssistantPane: React.FC<Props> = ({
   const renderToolCallCard = (tc: ToolCallRecord, isLive = false, keyPrefix = '') => {
     let parsedIn: Record<string, any> = {};
     try {
-      parsedIn = JSON.parse(tc.arguments || '{}');
+      const rawParsed = JSON.parse(typeof tc.arguments === 'string' ? tc.arguments || '{}' : '{}');
+      parsedIn = rawParsed && typeof rawParsed === 'object' ? rawParsed : {};
     } catch {
       parsedIn = {};
     }
@@ -818,7 +819,9 @@ export const ChatAssistantPane: React.FC<Props> = ({
         : typeof tc.processed === 'number' && tc.processed > 0
           ? ` (${formatCount(tc.processed)})`
           : '';
-    const urlArtifacts = (tc.result?.artifacts || []).filter((a) => a.type === 'url' && a.url);
+    const urlArtifacts = Array.isArray(tc.result?.artifacts)
+      ? tc.result.artifacts.filter((a) => a && a.type === 'url' && a.url)
+      : [];
 
     return (
       <div key={`${keyPrefix}${tc.id}`} className="tool-card">

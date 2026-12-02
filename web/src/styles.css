@@ -423,6 +423,38 @@ body,
   background: var(--accent-dim);
   border-color: var(--border-strong);
 }
+.kb-sort-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: var(--bg-elevated);
+  border: 1px solid transparent;
+  cursor: grab;
+  user-select: none;
+  transition: background 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
+}
+.kb-sort-row:hover {
+  background: var(--bg-hover);
+  border-color: var(--border);
+}
+.kb-sort-row.is-dragging {
+  opacity: 0.45;
+  cursor: grabbing;
+}
+.kb-sort-row.is-drop-target {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+.kb-sort-handle {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-faint);
+  touch-action: none;
+  cursor: grab;
+  flex-shrink: 0;
+}
 .kb-standalone-section,
 .doc-row-wrap,
 .doc-group,

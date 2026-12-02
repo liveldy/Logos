@@ -35,6 +35,7 @@ declare global {
       consumePendingOAuthCallback?: () => string;
       downloadBase64File?: (filename: string, mimeType: string, b64Data: string) => string;
       shareText?: (title: string, text: string) => void;
+      shareImage?: (title: string, linkText: string, filename: string, b64Data: string) => boolean;
       setThemeMode?: (isDark: boolean) => void;
     };
     go?: {
@@ -84,7 +85,7 @@ export function getActiveAccountId(): string {
 }
 
 export const UNIFIED_SERVER_URL = 'https://logos.lmliheng.work';
-export const CLIENT_APP_VERSION = '1.3.8';
+export const CLIENT_APP_VERSION = '1.3.9';
 export const MAX_SHARE_BYTES = 32 * 1024 * 1024;
 
 export function resolvePublicShareUrl(shareId: string): string {
