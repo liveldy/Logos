@@ -11,6 +11,8 @@ export interface Book {
   storage?: 'local' | 'cloud';
   source_share_id?: string;
   source_share_updated_at?: string;
+  archived?: boolean;
+  archived_at?: string;
   created_at: string;
   updated_at: string;
 }
@@ -30,6 +32,8 @@ export interface DocSummary {
   storage?: 'local' | 'cloud';
   source_share_id?: string;
   source_share_updated_at?: string;
+  archived?: boolean;
+  archived_at?: string;
 }
 
 export interface Document extends DocSummary {
@@ -150,7 +154,7 @@ export interface Proposal {
   id: string;
   session_id: string;
   message_id: string;
-  action: 'create' | 'update' | 'move' | 'batch_move' | 'delete' | 'book_create' | 'book_update' | 'book_delete';
+  action: 'create' | 'update' | 'move' | 'batch_move' | 'delete' | 'book_create' | 'book_update' | 'book_delete' | 'archive' | 'book_archive';
   doc_id: string;
   path: string;
   title: string;

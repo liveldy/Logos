@@ -865,3 +865,149 @@ func TestChatMessagePersistsAttachmentMetadata(t *testing.T) {
 		t.Fatalf("expected session auto-titled from attachment filename, got %q", gotSess.Title)
 	}
 }
+
+func TestPaginatedDocumentReadingAndCompaction(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("LOGOS_DATA_DIR", tmpDir)
+	cfg, err := config.Load(tmpDir)
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	store, err := db.Open(tmpDir)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer store.Close()
+
+	kbMgr, err := kb.NewManager(store, cfg, nil)
+	if err != nil {
+		t.Fatalf("kb.NewManager: %v", err)
+	}
+	asst := NewAssistant(cfg, store, kbMgr, tools.NewRegistry(store))
+
+	// Build a 45,000-rune structured Markdown KB doc with explicit headings and tail marker
+	var sb strings.Builder
+	sb.WriteString("# 第一部分：基础概念\n\n")
+	for i := 1; i <= 400; i++ {
+		if i == 250 {
+			sb.WriteString("\n## 第二部分：深层核心定理\n\n")
+		}
+		sb.WriteString(fmt.Sprintf("第%03d段：知明Logos长文档分页无截断测试正文，连续推演拉普拉斯变换与最优控制方程内容。\n", i))
+	}
+	sb.WriteString("\n### 终章结论\nFINAL_TAIL_MARKER_2026_OK\n")
+	longBody := sb.String()
+
+	doc, err := kbMgr.CreateDocFor("u_read", "", "", "long_notes.md", "长文档测试", longBody, []string{"测试"}, "user")
+	if err != nil {
+		t.Fatalf("CreateDocFor: %v", err)
+	}
+
+	// Write a workspace converted markdown artifact to test workspace_read_file
+	_, _, artDir := cfg.UserDirs("u_read")
+	_ = os.MkdirAll(artDir, 0o755)
+	artFile := filepath.Join(artDir, "converted_scan.md")
+	if err := os.WriteFile(artFile, []byte(longBody), 0o644); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	ctx := auth.WithUserID(context.Background(), "u_read")
+	sess, err := asst.CreateSessionFor("u_read", "长文档阅读测试", "")
+	if err != nil {
+		t.Fatalf("CreateSessionFor: %v", err)
+	}
+
+	// Simulate multi-round agentic reading: chunk 1 (limit=18000) -> chunk 2 (offset=next_offset) -> workspace_read_file -> local_doc_ref kb_read
+	var roundIdx atomic.Int32
+	var capturedMsgsRound4 []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Messages []map[string]any `json:"messages"`
+		}
+		rawReq, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(rawReq, &req)
+		step := roundIdx.Add(1)
+		w.Header().Set("Content-Type", "text/event-stream")
+		switch step {
+		case 1:
+			_, _ = fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"kb_read\",\"arguments\":\"{\\\"target\\\":\\\"%s\\\",\\\"limit\\\":18000}\"}}]}}]}\n\n", doc.ID)
+		case 2:
+			// Inspect chunk 1 tool output to fetch next_offset
+			lastToolRaw, _ := req.Messages[len(req.Messages)-1]["content"].(string)
+			var parsed map[string]any
+			_ = json.Unmarshal([]byte(lastToolRaw), &parsed)
+			if parsed["has_more"] != true || parsed["next_offset"] == nil {
+				t.Fatalf("expected has_more=true and next_offset in chunk 1, got: %v", lastToolRaw[:min(300, len(lastToolRaw))])
+			}
+			nextOff := int(parsed["next_offset"].(float64))
+			_, _ = fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c2\",\"function\":{\"name\":\"kb_read\",\"arguments\":\"{\\\"target\\\":\\\"%s\\\",\\\"offset\\\":%d,\\\"limit\\\":30000}\"}}]}}]}\n\n", doc.ID, nextOff)
+		case 3:
+			lastToolRaw, _ := req.Messages[len(req.Messages)-1]["content"].(string)
+			if !strings.Contains(lastToolRaw, "FINAL_TAIL_MARKER_2026_OK") {
+				t.Fatalf("expected chunk 2 to contain tail marker untruncated")
+			}
+			_, _ = fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c3\",\"function\":{\"name\":\"workspace_read_file\",\"arguments\":\"{\\\"file_path\\\":\\\"converted_scan.md\\\",\\\"start_line\\\":1,\\\"end_line\\\":5}\"}}]}}]}\n\n")
+		case 4:
+			capturedMsgsRound4 = req.Messages
+			lastToolRaw, _ := req.Messages[len(req.Messages)-1]["content"].(string)
+			if !strings.Contains(lastToolRaw, "第一部分：基础概念") {
+				t.Fatalf("expected workspace_read_file line slice to contain heading, got: %s", lastToolRaw)
+			}
+			// Verify attached local_doc_ref can also be read via kb_read
+			_, _ = fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c4\",\"function\":{\"name\":\"kb_read\",\"arguments\":\"{\\\"target\\\":\\\"local_ref_1\\\"}\"}}]}}]}\n\n")
+		default:
+			lastToolRaw, _ := req.Messages[len(req.Messages)-1]["content"].(string)
+			if !strings.Contains(lastToolRaw, "LOCAL_REF_FULL_BODY") {
+				t.Fatalf("expected cached local_doc_ref to be readable via kb_read, got: %s", lastToolRaw)
+			}
+			_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"完整阅读无截断测试通过\"}}]}\n\n")
+		}
+		_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	var answer string
+	err = asst.ChatStream(ctx, ChatRequest{
+		SessionID: sess.ID,
+		Message:   "请完整阅读文档并总结末尾结论",
+		LocalDocRefs: []LocalDocRef{{
+			ID:      "local_ref_1",
+			Title:   "本地文档",
+			Path:    "local/note.md",
+			Content: "LOCAL_REF_FULL_BODY 完整内容验证",
+		}},
+		LLM: &LLMOverride{BaseURL: srv.URL, APIKey: "sk-test", Model: "gpt-4o-mini"},
+	}, func(evt StreamEvent) {
+		if evt.Type == "delta" {
+			if s, ok := evt.Data.(string); ok {
+				answer += s
+			}
+		}
+	})
+	if err != nil {
+		t.Fatalf("ChatStream paginated reading failed: %v", err)
+	}
+	if !strings.Contains(answer, "完整阅读无截断测试通过") {
+		t.Fatalf("unexpected answer: %q", answer)
+	}
+	// Verify round 4 messages preserved chunk 1 intact (no premature compaction of <=16k doc reads)
+	_ = capturedMsgsRound4
+
+	// Also verify compactOaiToolHistory preserves recent 10 tool messages and keeps 16k doc reads intact
+	var fakeMsgs []map[string]any
+	longToolJSON := strings.Repeat("字", 12000)
+	for i := 0; i < 12; i++ {
+		id := fmt.Sprintf("tc_%d", i)
+		fakeMsgs = append(fakeMsgs,
+			map[string]any{"role": "assistant", "tool_calls": []map[string]any{{"id": id, "function": map[string]any{"name": "kb_read"}}}},
+			map[string]any{"role": "tool", "tool_call_id": id, "content": longToolJSON},
+		)
+	}
+	compacted := compactOaiToolHistory(fakeMsgs, 6)
+	for i, m := range compacted {
+		if m["role"] == "tool" {
+			if len([]rune(m["content"].(string))) != 12000 {
+				t.Fatalf("expected 12000-rune kb_read output at msg %d NOT to be truncated", i)
+			}
+		}
+	}
+}

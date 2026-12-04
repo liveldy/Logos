@@ -25,6 +25,7 @@ const DRAFTS_PREFIX = 'logos_kb_drafts_v1:';
 const SCROLL_PREFIX = 'logos_kb_scroll_v1:';
 const LAST_DOC_PREFIX = 'logos_kb_last_doc_v1:';
 const VIEW_MODE_PREFIX = 'logos_kb_view_mode_v1:';
+const ARCHIVED_OPEN_PREFIX = 'logos_kb_archived_open_v1:';
 
 export const DRAFTS_UPDATED_EVENT = 'logos-drafts-updated';
 
@@ -71,6 +72,22 @@ export function saveCollapsedGroupsMap(map: Record<string, boolean>): void {
   writeJSON(GROUP_COLLAPSED_PREFIX + accountSuffix(), map);
 }
 
+export function loadArchivedDrawerOpen(): boolean {
+  try {
+    return localStorage.getItem(ARCHIVED_OPEN_PREFIX + accountSuffix()) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveArchivedDrawerOpen(open: boolean): void {
+  try {
+    localStorage.setItem(ARCHIVED_OPEN_PREFIX + accountSuffix(), open ? '1' : '0');
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function loadLastOpenedDoc(): { id: string; storage: 'local' | 'cloud' } | null {
   const raw = readJSON<{ id?: string; storage?: string } | null>(LAST_DOC_PREFIX + accountSuffix(), null);
   if (!raw?.id) return null;
@@ -87,13 +104,15 @@ export function saveLastOpenedDoc(id: string, storage: 'local' | 'cloud' = 'loca
 
 export function pickInitialDoc(list: DocSummary[]): DocSummary | undefined {
   if (!list || list.length === 0) return undefined;
+  const activePool = list.filter((d) => !d.archived);
+  const pool = activePool.length > 0 ? activePool : list;
   const saved = loadLastOpenedDoc();
   if (saved) {
-    const found = list.find((d) => d.id === saved.id && (d.storage || 'local') === saved.storage)
-      || list.find((d) => d.id === saved.id);
+    const found = pool.find((d) => d.id === saved.id && (d.storage || 'local') === saved.storage)
+      || pool.find((d) => d.id === saved.id);
     if (found) return found;
   }
-  return list[0];
+  return pool[0];
 }
 
 function readDraftsMap(): Record<string, DocDraftRecord> {

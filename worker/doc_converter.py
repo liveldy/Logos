@@ -160,10 +160,12 @@ def get_pdf_info(
         raise FileNotFoundError(f"File not found: {path}")
     with fitz.open(str(path)) as doc:
         total_pages = len(doc)
-    selected_indices = _parse_page_range(page_range, total_pages, max_pages=max_pages)
+        selected_indices = _parse_page_range(page_range, total_pages, max_pages=max_pages)
+        scanned_pages = sum(1 for idx in selected_indices if 0 <= idx < total_pages and _page_needs_ocr(doc[idx]))
     return {
         "total_pages": total_pages,
         "selected_indices": selected_indices,
+        "scanned_pages": scanned_pages,
     }
 
 
@@ -243,6 +245,255 @@ def _save_and_record_figure(
     }
 
 
+_NEW_BLOCK_RE = re.compile(
+    r"^(?:#{1,6}\s|\d{1,3}[\.、\)）]\s*|[（\(]?[一二三四五六七八九十百]+[、\.\)）]|[A-H][\.、\)）](?=[^\dA-Za-z]|$|\s)|[•·▪\-\*]\s+|第[一二三四五六七八九十百\d]+[章节讲篇条]|【)"
+)
+_CJK_END_RE = re.compile(r"[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]$")
+_CJK_START_RE = re.compile(r"^[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]")
+_ASCII_ALNUM_END_RE = re.compile(r"[A-Za-z0-9]$")
+_ASCII_ALNUM_START_RE = re.compile(r"^[A-Za-z0-9]")
+
+
+def _run_rapidocr(img_input, use_cls: bool = False):
+    ocr = _get_rapid_ocr()
+    try:
+        res, _ = ocr(img_input, use_cls=use_cls, box_thresh=0.42, unclip_ratio=1.7, text_score=0.40)
+        return res or []
+    except TypeError:
+        res, _ = ocr(img_input)
+        return res or []
+    except Exception:
+        res, _ = ocr(img_input)
+        return res or []
+
+
+def _smart_join_inline(left: str, right: str, gap: float, ref_h: float) -> str:
+    left = left.rstrip()
+    right = right.lstrip()
+    if not left:
+        return right
+    if not right:
+        return left
+    if gap > max(2.2 * ref_h, 24.0):
+        return f"{left}  {right}"
+    if _CJK_END_RE.search(left) and _CJK_START_RE.search(right):
+        if gap > 0.75 * ref_h:
+            return f"{left} {right}"
+        return f"{left}{right}"
+    if gap > 0.28 * ref_h or (_ASCII_ALNUM_END_RE.search(left) and _ASCII_ALNUM_START_RE.search(right)):
+        return f"{left} {right}"
+    if re.search(r"[.,;:!?)]$", left) and _ASCII_ALNUM_START_RE.search(right):
+        return f"{left} {right}"
+    return f"{left}{right}"
+
+
+def _join_wrapped_lines(prev_text: str, next_text: str) -> str:
+    prev_text = prev_text.rstrip()
+    next_text = next_text.lstrip()
+    if not prev_text:
+        return next_text
+    if not next_text:
+        return prev_text
+    if prev_text.endswith("-") and len(prev_text) >= 2 and prev_text[-2].isascii() and next_text[0].isascii():
+        return prev_text[:-1] + next_text
+    if (_CJK_END_RE.search(prev_text) and _CJK_START_RE.search(next_text)) or (
+        re.search(r"[，。；：？！、（）【】《》“”]$", prev_text)
+    ):
+        return prev_text + next_text
+    if _ASCII_ALNUM_END_RE.search(prev_text) or _ASCII_ALNUM_START_RE.search(next_text):
+        return f"{prev_text} {next_text}"
+    return prev_text + next_text
+
+
+def _ocr_rows_to_markdown(boxes: list[dict[str, Any]], col_w: float, median_h: float) -> str:
+    if not boxes:
+        return ""
+    col_x0 = min(b["x0"] for b in boxes)
+    col_x1 = max(b["x1"] for b in boxes)
+    ordered = sorted(boxes, key=lambda b: (b["yc"], b["x0"]))
+    rows: list[list[dict[str, Any]]] = []
+    for b in ordered:
+        if rows:
+            last_row = rows[-1]
+            row_yc = sum(it["yc"] for it in last_row) / len(last_row)
+            row_h = max(min(it["h"] for it in last_row), 8.0)
+            if abs(b["yc"] - row_yc) <= max(6.0, 0.48 * min(row_h, b["h"])):
+                last_row.append(b)
+                continue
+        rows.append([b])
+
+    row_objs: list[dict[str, Any]] = []
+    for r in rows:
+        r.sort(key=lambda it: it["x0"])
+        avg_h = sum(it["h"] for it in r) / len(r)
+        text = r[0]["text"]
+        for i in range(1, len(r)):
+            gap = r[i]["x0"] - r[i - 1]["x1"]
+            text = _smart_join_inline(text, r[i]["text"], gap, avg_h)
+        text = text.strip()
+        if not text:
+            continue
+        r_x0 = r[0]["x0"]
+        r_x1 = r[-1]["x1"]
+        is_heading = (
+            avg_h >= 1.38 * median_h
+            and len(text) <= 45
+            and not _NEW_BLOCK_RE.match(text)
+            and abs(((r_x0 + r_x1) / 2.0) - (col_x0 + col_x1) / 2.0) < 0.28 * max(col_w, 100.0)
+        )
+        if is_heading and not text.startswith("#"):
+            level = "#" if avg_h >= 1.60 * median_h and r[0]["y0"] < 0.25 * max(b["y1"] for b in boxes) else "##"
+            text = f"{level} {text}"
+        row_objs.append({
+            "x0": r_x0,
+            "x1": r_x1,
+            "y0": min(it["y0"] for it in r),
+            "y1": max(it["y1"] for it in r),
+            "h": avg_h,
+            "text": text,
+            "heading": is_heading,
+        })
+
+    if not row_objs:
+        return ""
+
+    blocks: list[str] = []
+    cur = row_objs[0]["text"]
+    prev = row_objs[0]
+    for ro in row_objs[1:]:
+        vgap = ro["y0"] - prev["y1"]
+        is_indented = (ro["x0"] - col_x0) > max(1.35 * median_h, 18.0) and (prev["x0"] - col_x0) <= 1.1 * median_h
+        prev_short_terminal = (
+            prev["x1"] < col_x1 - max(2.2 * median_h, 28.0)
+            and bool(re.search(r"[。？！：.!?:”\"）)】]$", prev["text"]))
+        )
+        should_break = (
+            prev["heading"]
+            or ro["heading"]
+            or vgap > max(7.0, 0.80 * median_h)
+            or bool(_NEW_BLOCK_RE.match(ro["text"]))
+            or is_indented
+            or prev_short_terminal
+        )
+        if should_break:
+            blocks.append(cur.strip())
+            cur = ro["text"]
+        else:
+            cur = _join_wrapped_lines(cur, ro["text"])
+        prev = ro
+    if cur.strip():
+        blocks.append(cur.strip())
+    return "\n\n".join(blocks)
+
+
+def _ocr_boxes_to_markdown(raw_result: list[Any], page_w: float, page_h: float) -> str:
+    boxes: list[dict[str, Any]] = []
+    for item in raw_result or []:
+        if not item or len(item) < 2:
+            continue
+        pts, txt = item[0], str(item[1] or "").strip()
+        if not txt:
+            continue
+        try:
+            score = float(item[2]) if len(item) >= 3 and item[2] is not None else 1.0
+        except Exception:
+            score = 1.0
+        if score < 0.28 and len(txt) <= 1:
+            continue
+        xs = [float(p[0]) for p in pts]
+        ys = [float(p[1]) for p in pts]
+        x0, x1 = min(xs), max(xs)
+        y0, y1 = min(ys), max(ys)
+        h = max(y1 - y0, 4.0)
+        boxes.append({
+            "x0": x0, "y0": y0, "x1": x1, "y1": y1,
+            "h": h, "xc": (x0 + x1) / 2.0, "yc": (y0 + y1) / 2.0,
+            "text": txt,
+        })
+    if not boxes:
+        return ""
+    hs = sorted(b["h"] for b in boxes)
+    median_h = hs[len(hs) // 2]
+
+    # Detect two-column layout cleanly when enough boxes fall on both sides of a central gutter
+    best_split = None
+    if len(boxes) >= 10 and page_w > 0:
+        best_score = None
+        for frac in range(44, 57):
+            sx = page_w * (frac / 100.0)
+            crossing = [b for b in boxes if b["x0"] < sx - 0.015 * page_w and b["x1"] > sx + 0.015 * page_w]
+            body_crossing = [b for b in crossing if 0.12 * page_h < b["yc"] < 0.90 * page_h]
+            if len(body_crossing) > 1:
+                continue
+            left_cnt = sum(1 for b in boxes if b["xc"] <= sx and b not in body_crossing)
+            right_cnt = sum(1 for b in boxes if b["xc"] > sx and b not in body_crossing)
+            left_chars = sum(len(b["text"]) for b in boxes if b["xc"] <= sx and b not in body_crossing)
+            right_chars = sum(len(b["text"]) for b in boxes if b["xc"] > sx and b not in body_crossing)
+            if left_cnt >= 4 and right_cnt >= 4 and left_chars >= 18 and right_chars >= 18:
+                cand_score = (len(body_crossing), abs(frac - 50))
+                if best_score is None or cand_score < best_score:
+                    best_score = cand_score
+                    best_split = sx
+
+    if best_split is None:
+        return _ocr_rows_to_markdown(boxes, page_w or max(b["x1"] for b in boxes), median_h)
+
+    col_top_limit = page_h
+    left_only = [b for b in boxes if b["x1"] <= best_split + 0.02 * page_w]
+    right_only = [b for b in boxes if b["x0"] >= best_split - 0.02 * page_w]
+    if left_only and right_only:
+        col_top_limit = min(min(b["y0"] for b in left_only), min(b["y0"] for b in right_only))
+    spanning = [b for b in boxes if b not in left_only and b not in right_only]
+    headers = [b for b in spanning if b["yc"] <= col_top_limit + median_h]
+    footers = [b for b in spanning if b["yc"] > col_top_limit + median_h]
+
+    sections: list[str] = []
+    for region, w_ref in ((headers, page_w), (left_only, best_split), (right_only, page_w - best_split), (footers, page_w)):
+        md_part = _ocr_rows_to_markdown(region, w_ref, median_h)
+        if md_part.strip():
+            sections.append(md_part.strip())
+    return "\n\n".join(sections)
+
+
+def _ocr_pdf_page_to_markdown(page, dpi: int = 180) -> str:
+    import numpy as np
+    import pymupdf as fitz
+
+    rect = page.rect
+    max_dim_pts = max(float(rect.width or 0), float(rect.height or 0), 1.0)
+    effective_dpi = dpi
+    if (max_dim_pts * (dpi / 72.0)) > 2600:
+        effective_dpi = max(96, int(2600.0 * 72.0 / max_dim_pts))
+    pix = page.get_pixmap(dpi=effective_dpi, colorspace=fitz.csRGB, alpha=False)
+    try:
+        arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
+        bgr = np.ascontiguousarray(arr[:, :, ::-1])
+        raw = _run_rapidocr(bgr, use_cls=False)
+        return _ocr_boxes_to_markdown(raw, float(pix.width), float(pix.height))
+    finally:
+        pix = None
+
+
+def _ocr_image_to_markdown(file_path: Path, use_cls: bool = True) -> str:
+    from PIL import Image
+    import numpy as np
+
+    with Image.open(file_path) as im:
+        if im.mode != "RGB":
+            im = im.convert("RGB")
+        w, h = im.size
+        arr = np.array(im, dtype=np.uint8)
+    bgr = np.ascontiguousarray(arr[:, :, ::-1])
+    raw = _run_rapidocr(bgr, use_cls=use_cls)
+    return _ocr_boxes_to_markdown(raw, float(w), float(h))
+
+
+def _has_meaningful_ocr_text(md: str) -> bool:
+    cleaned = re.sub(r"<!--LOGOS_FIG:[^>]+-->", "", md or "")
+    cleaned = re.sub(r"\s+", "", cleaned)
+    return len(cleaned) >= 12
+
+
 def convert_image(
     file_path: Path,
     mode: str = "auto",
@@ -281,11 +532,8 @@ def convert_image(
 
     if mode == "fast_ocr":
         try:
-            ocr = _get_rapid_ocr()
-            result, _ = ocr(str(file_path))
-            lines = [item[1] for item in (result or []) if len(item) >= 2]
-            md = "\n\n".join(lines)
-            engine_fast = "RapidOCR (ONNX)"
+            md = _ocr_image_to_markdown(file_path, use_cls=True)
+            engine_fast = "RapidOCR Layout Engine (ONNX)"
         except Exception:
             tess = shutil.which("tesseract")
             md = ""
@@ -295,57 +543,58 @@ def convert_image(
                     md = (subprocess.run([tess, str(file_path), "stdout", "-l", "chi_sim+eng"], capture_output=True, text=True, timeout=20).stdout or "").strip()
                 except Exception:
                     md = ""
+        md = _normalize_latex_markdown(str(md))
         return {
             "markdown": md,
-            "equations": [],
+            "equations": _extract_equations(md),
             "extracted_figures": [],
             "engine_used": engine_fast,
             "pages": 1,
             "elapsed_ms": int((time.perf_counter() - start) * 1000),
         }
 
-    # Default: Pix2Text page/text_formula recognition (free Mathpix alternative), with RapidOCR fallback
-    try:
-        p2t = _get_pix2text()
+    # Default / auto: RapidOCR layout OCR first if Pix2Text is unavailable or yields insufficient text
+    md = ""
+    engine = ""
+    if mode == "auto":
         try:
-            md = p2t.recognize_page(str(file_path))
-            if hasattr(md, "to_markdown"):
-                with tempfile.TemporaryDirectory() as tmpd:
-                    md_str = md.to_markdown(tmpd)
-                    if not md_str:
-                        md_files = list(Path(tmpd).glob("*.md"))
-                        md_str = md_files[0].read_text(encoding="utf-8") if md_files else ""
-                    md = md_str
-            engine = "Pix2Text (Layout + OCR + LaTeX)"
-        except Exception:
-            out = p2t.recognize(str(file_path), file_type="text_formula", return_text=True)
-            md = str(out)
-            engine = "Pix2Text (Text+Formula)"
-    except Exception:
-        try:
-            ocr = _get_rapid_ocr()
-            result, _ = ocr(str(file_path))
-            lines = [item[1] for item in (result or []) if len(item) >= 2]
-            md = "\n\n".join(lines)
-            engine = "RapidOCR (ONNX Fallback)"
-        except Exception:
-            if mode == "fast_ocr":
-                md = ""
-                engine = "OCR Fallback"
-            else:
-                # Try tesseract CLI if installed on Linux/Windows, else rely cleanly on diagram extraction
-                tess = shutil.which("tesseract")
-                if tess:
-                    try:
-                        out_t = subprocess.run([tess, str(file_path), "stdout", "-l", "chi_sim+eng"], capture_output=True, text=True, timeout=20)
-                        md = (out_t.stdout or "").strip()
-                        engine = "Tesseract OCR Fallback"
-                    except Exception:
-                        md = ""
-                        engine = "Figure Analyzer"
+            p2t = _get_pix2text()
+            try:
+                raw_p2t = p2t.recognize_page(str(file_path))
+                if hasattr(raw_p2t, "to_markdown"):
+                    with tempfile.TemporaryDirectory() as tmpd:
+                        md_str = raw_p2t.to_markdown(tmpd)
+                        if not md_str:
+                            md_files = list(Path(tmpd).glob("*.md"))
+                            md_str = md_files[0].read_text(encoding="utf-8") if md_files else ""
+                        md = str(md_str or "")
                 else:
-                    md = ""
-                    engine = "Figure Analyzer"
+                    md = str(raw_p2t or "")
+                engine = "Pix2Text (Layout + OCR + LaTeX)"
+            except Exception:
+                out = p2t.recognize(str(file_path), file_type="text_formula", return_text=True)
+                md = str(out or "")
+                engine = "Pix2Text (Text+Formula)"
+        except Exception:
+            md = ""
+
+    if not _has_meaningful_ocr_text(md):
+        try:
+            ocr_md = _ocr_image_to_markdown(file_path, use_cls=True)
+            if _has_meaningful_ocr_text(ocr_md) or not md.strip():
+                md = ocr_md
+                engine = "RapidOCR Layout Engine (ONNX)"
+        except Exception:
+            tess = shutil.which("tesseract")
+            if tess:
+                try:
+                    out_t = subprocess.run([tess, str(file_path), "stdout", "-l", "chi_sim+eng"], capture_output=True, text=True, timeout=20)
+                    md = (out_t.stdout or "").strip()
+                    engine = "Tesseract OCR Fallback"
+                except Exception:
+                    engine = engine or "Figure Analyzer"
+            else:
+                engine = engine or "Figure Analyzer"
 
     md = _normalize_latex_markdown(str(md))
     # Also inspect if the uploaded image itself is primarily a diagram so Go doc_convert can link diagram_render
@@ -362,7 +611,7 @@ def convert_image(
         "markdown": md,
         "equations": _extract_equations(md),
         "extracted_figures": extracted_figures,
-        "engine_used": engine,
+        "engine_used": engine or "RapidOCR Layout Engine (ONNX)",
         "pages": 1,
         "elapsed_ms": int((time.perf_counter() - start) * 1000),
     }
@@ -371,14 +620,22 @@ def convert_image(
 def _page_needs_ocr(page) -> bool:
     text = (page.get_text("text") or "").strip()
     images = page.get_images(full=True)
-    # Scanned page or mostly image-based page
-    if len(text) < 40 and len(images) > 0:
-        return True
-    if len(text) < 15:
-        return True
     # Garbled math glyph replacement chars often appear when PDF fonts lack ToUnicode
     if text.count("\ufffd") >= 3:
         return True
+    # Virtually no extractable text -> treat as scanned/image page
+    if len(text) < 15:
+        return True
+    # Sparse header/watermark text (< 50 chars) paired with a page-covering scan image (>= 35% page area)
+    if len(text) < 50 and len(images) > 0:
+        page_area = max(float(page.rect.width or 0) * float(page.rect.height or 0), 1.0)
+        for info in images:
+            try:
+                for rect in page.get_image_rects(info[0]):
+                    if (float(rect.width) * float(rect.height)) / page_area >= 0.35:
+                        return True
+            except Exception:
+                pass
     return False
 
 
@@ -416,22 +673,35 @@ def convert_pdf(
         else:
             selected_indices = _parse_page_range(page_range, total_pages, max_pages=max_pages)
 
-        if mode == "fast":
-            if pymupdf4llm is not None:
+        sections: list[str] = []
+        ocr_pages = 0
+        extracted_figures = []
+        seen_xrefs = set()
+        ocr_dpi = 200 if mode == "ocr_all" else (165 if mode == "fast_ocr" else 180)
+
+        for idx in selected_indices:
+            page = doc[idx]
+            is_scan_page = _page_needs_ocr(page)
+            use_ocr = mode in ("ocr_all", "fast_ocr") or is_scan_page
+            page_md = ""
+            if use_ocr:
                 try:
-                    md = pymupdf4llm.to_markdown(str(file_path), pages=selected_indices)
-                    engine_name = "PyMuPDF4LLM (Fast Text)"
+                    page_md = _ocr_pdf_page_to_markdown(page, dpi=ocr_dpi)
+                    if page_md.strip():
+                        ocr_pages += 1
                 except Exception:
-                    md = _pdf_pages_fallback_md(doc, selected_indices)
-                    engine_name = "PyMuPDF (Fast Text Fallback)"
+                    page_md = ""
+                if not page_md.strip():
+                    page_md = _pdf_pages_fallback_md(doc, [idx])
             else:
-                md = _pdf_pages_fallback_md(doc, selected_indices)
-                engine_name = "PyMuPDF (Fast Text Fallback)"
-            md = _normalize_latex_markdown(md)
-            extracted_figures: list[dict[str, Any]] = []
-            seen_xrefs: set[int] = set()
-            for idx in selected_indices:
-                page = doc[idx]
+                if pymupdf4llm is not None:
+                    try:
+                        page_md = pymupdf4llm.to_markdown(str(file_path), pages=[idx])
+                    except Exception:
+                        page_md = _pdf_pages_fallback_md(doc, [idx])
+                else:
+                    page_md = _pdf_pages_fallback_md(doc, [idx])
+
                 page_figs: list[str] = []
                 for img_info in page.get_images(full=True):
                     xref = img_info[0]
@@ -452,76 +722,13 @@ def convert_pdf(
                     except Exception:
                         pass
                 if page_figs:
-                    md += "\n\n" + "\n\n".join(page_figs)
-            return {
-                "markdown": md,
-                "equations": _extract_equations(md),
-                "extracted_figures": extracted_figures,
-                "engine_used": engine_name,
-                "pages": total_pages,
-                "selected_pages": [i + 1 for i in selected_indices],
-                "elapsed_ms": int((time.perf_counter() - start) * 1000),
-            }
+                    page_md = (page_md + "\n\n" + "\n\n".join(page_figs)).strip()
 
-        p2t = None
-        sections: list[str] = []
-        ocr_pages = 0
-        extracted_figures = []
-        seen_xrefs = set()
-
-        with tempfile.TemporaryDirectory() as tmpd:
-            for idx in selected_indices:
-                page = doc[idx]
-                use_ocr = mode == "ocr_all" or _page_needs_ocr(page)
-                page_md = ""
-                if use_ocr:
-                    try:
-                        if p2t is None:
-                            p2t = _get_pix2text()
-                        pix = page.get_pixmap(dpi=180)
-                        img_path = Path(tmpd) / f"page_{idx + 1}.png"
-                        pix.save(str(img_path))
-                        pix = None
-                        res = convert_image(img_path, mode="auto", assets_dir=assets_dir, assets_url_prefix=assets_url_prefix)
-                        page_md = res["markdown"]
-                        extracted_figures.extend(res.get("extracted_figures") or [])
-                        ocr_pages += 1
-                    except Exception:
-                        page_md = _pdf_pages_fallback_md(doc, [idx])
-                else:
-                    if pymupdf4llm is not None:
-                        try:
-                            page_md = pymupdf4llm.to_markdown(str(file_path), pages=[idx])
-                        except Exception:
-                            page_md = _pdf_pages_fallback_md(doc, [idx])
-                    else:
-                        page_md = _pdf_pages_fallback_md(doc, [idx])
-                    page_figs: list[str] = []
-                    for img_info in page.get_images(full=True):
-                        xref = img_info[0]
-                        if xref in seen_xrefs:
-                            continue
-                        seen_xrefs.add(xref)
-                        try:
-                            extracted = doc.extract_image(xref)
-                            fig = _save_and_record_figure(
-                                extracted.get("image", b""),
-                                extracted.get("ext", "png"),
-                                assets_dir,
-                                assets_url_prefix,
-                            )
-                            if fig:
-                                extracted_figures.append(fig)
-                                page_figs.append(fig["placeholder"])
-                        except Exception:
-                            pass
-                    if page_figs:
-                        page_md = (page_md + "\n\n" + "\n\n".join(page_figs)).strip()
-                page_md = _normalize_latex_markdown(page_md)
-                if total_pages > 1:
-                    sections.append(f"<!-- Page {idx + 1} -->\n{page_md}")
-                else:
-                    sections.append(page_md)
+            page_md = _normalize_latex_markdown(page_md)
+            if total_pages > 1:
+                sections.append(f"<!-- Page {idx + 1} -->\n{page_md}")
+            else:
+                sections.append(page_md)
 
     combined = "\n\n---\n\n".join(s for s in sections if s.strip())
     if page_indices is None and len(selected_indices) < total_pages and not page_range.strip():
@@ -529,10 +736,10 @@ def convert_pdf(
 
     sel_cnt = len(selected_indices)
     engine_desc = (
-        f"Pix2Text OCR ({ocr_pages}/{sel_cnt} pages)"
+        f"RapidOCR Layout Engine ({ocr_pages}/{sel_cnt} OCR pages)"
         if ocr_pages == sel_cnt and sel_cnt > 0
         else (
-            f"PyMuPDF4LLM + Pix2Text Hybrid ({ocr_pages}/{sel_cnt} OCR pages)"
+            f"PyMuPDF4LLM + RapidOCR Hybrid ({ocr_pages}/{sel_cnt} OCR pages)"
             if ocr_pages > 0
             else "PyMuPDF4LLM"
         )
@@ -542,6 +749,7 @@ def convert_pdf(
         "equations": _extract_equations(combined),
         "extracted_figures": extracted_figures,
         "engine_used": engine_desc,
+        "ocr_pages": ocr_pages,
         "pages": total_pages,
         "selected_pages": [i + 1 for i in selected_indices],
         "elapsed_ms": int((time.perf_counter() - start) * 1000),

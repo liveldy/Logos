@@ -1,5 +1,7 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
+  Archive,
+  ArchiveRestore,
   ArrowLeft,
   AtSign,
   Bold,
@@ -78,6 +80,8 @@ import {
   loadEditorViewMode,
   loadExpandedBooksMap,
   makeDocMemoryKey,
+  loadArchivedDrawerOpen,
+  saveArchivedDrawerOpen,
   saveCollapsedGroupsMap,
   saveDocDraft,
   saveDocScroll,
@@ -388,11 +392,15 @@ interface SidebarProps {
   onPushBookShareUpdate?: (book: Book, orderedDocs: DocSummary[], share: ShareItem) => Promise<void>;
   onRevealBook: (book: Book) => void;
   onDeleteDoc?: (id: string, storage?: 'local' | 'cloud') => Promise<void>;
+  onArchiveDoc?: (id: string, archived: boolean, storage?: 'local' | 'cloud') => Promise<void>;
   onBatchMoveDocs?: (docs: DocSummary[], targetBookId: string | undefined, targetGroupName: string | undefined) => Promise<void>;
   onBatchRenameDocs?: (items: { doc: DocSummary; title: string }[]) => Promise<void>;
   onBatchDeleteDocs?: (docs: DocSummary[]) => Promise<void>;
+  onBatchArchiveDocs?: (docs: DocSummary[], archived: boolean) => Promise<void>;
+  onArchiveBook?: (id: string, archived: boolean, storage?: 'local' | 'cloud') => Promise<void>;
   onBatchRenameBooks?: (items: { book: Book; title: string }[]) => Promise<void>;
   onBatchDeleteBooks?: (books: Book[], deleteDocs: boolean) => Promise<void>;
+  onBatchArchiveBooks?: (books: Book[], archived: boolean) => Promise<void>;
   onShareDoc?: (doc: DocSummary) => void;
   onPullDocShareUpdate?: (doc: DocSummary) => Promise<void>;
   onPushDocShareUpdate?: (doc: DocSummary, linkedShare: ShareItem) => Promise<void>;
@@ -425,11 +433,15 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   onPushBookShareUpdate,
   onRevealBook,
   onDeleteDoc,
+  onArchiveDoc,
   onBatchMoveDocs,
   onBatchRenameDocs,
   onBatchDeleteDocs,
+  onBatchArchiveDocs,
+  onArchiveBook,
   onBatchRenameBooks,
   onBatchDeleteBooks,
+  onBatchArchiveBooks,
   onShareDoc,
   onPullDocShareUpdate,
   onPushDocShareUpdate,
@@ -439,6 +451,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   const accountKey = cloudUser?.id || 'guest';
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() => loadExpandedBooksMap());
   const [groupCollapsed, setGroupCollapsed] = useState<Record<string, boolean>>(() => loadCollapsedGroupsMap());
+  const [archivedOpen, setArchivedOpen] = useState<boolean>(() => loadArchivedDrawerOpen());
   const [draftFlags, setDraftFlags] = useState<Record<string, boolean>>(() => listDraftFlags());
   const [scope, setScope] = useState<'all' | 'local' | 'cloud'>(webCloudOnly ? 'cloud' : 'all');
   const [showNewBook, setShowNewBook] = useState(false);
@@ -491,6 +504,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   useEffect(() => {
     setExpanded(loadExpandedBooksMap());
     setGroupCollapsed(loadCollapsedGroupsMap());
+    setArchivedOpen(loadArchivedDrawerOpen());
     setDraftFlags(listDraftFlags());
   }, [accountKey]);
 
@@ -516,6 +530,10 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   const selectedBooks = books.filter((b) => selectedBookKeys[itemKey(b.storage, b.id)]);
   const selectedDocs = docs.filter((d) => selectedDocKeys[itemKey(d.storage, d.id)]);
   const selectedCount = selectedBooks.length + selectedDocs.length;
+  const allSelectedArchived =
+    selectedCount > 0 &&
+    selectedBooks.every((b) => !!b.archived) &&
+    selectedDocs.every((d) => !!d.archived);
 
   const toggleBookSelection = (b: Book) => {
     const k = itemKey(b.storage, b.id);
@@ -639,17 +657,54 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
     }
   };
 
+  const handleBatchArchiveSelection = async () => {
+    if (selectedCount === 0 || batchBusy) return;
+    const nextArchived = !allSelectedArchived;
+    setBatchBusy(true);
+    try {
+      if (selectedBooks.length > 0 && onBatchArchiveBooks) {
+        await onBatchArchiveBooks(selectedBooks, nextArchived);
+      }
+      if (selectedDocs.length > 0 && onBatchArchiveDocs) {
+        await onBatchArchiveDocs(selectedDocs, nextArchived);
+      }
+      clearSelection();
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+
+  const allBooksByKey = new Map<string, Book>();
+  for (const b of filteredBooks) {
+    allBooksByKey.set(itemKey(b.storage, b.id), b);
+  }
+  const activeBooks = filteredBooks.filter((b) => !b.archived);
+  const archivedBooks = filteredBooks.filter((b) => !!b.archived);
+
   const docsByBook = new Map<string, DocSummary[]>();
   const standaloneDocs: DocSummary[] = [];
+  const archivedLooseDocs: DocSummary[] = [];
   for (const d of filteredDocs) {
-    if (d.book_id && filteredBooks.some((b) => b.id === d.book_id && (b.storage || 'local') === (d.storage || 'local'))) {
-      const arr = docsByBook.get(d.book_id) || [];
-      arr.push(d);
-      docsByBook.set(d.book_id, arr);
+    const parentBook = d.book_id ? allBooksByKey.get(itemKey(d.storage, d.book_id)) : undefined;
+    if (parentBook) {
+      if (parentBook.archived) {
+        const arr = docsByBook.get(parentBook.id) || [];
+        arr.push(d);
+        docsByBook.set(parentBook.id, arr);
+      } else if (d.archived) {
+        archivedLooseDocs.push(d);
+      } else {
+        const arr = docsByBook.get(parentBook.id) || [];
+        arr.push(d);
+        docsByBook.set(parentBook.id, arr);
+      }
+    } else if (d.archived) {
+      archivedLooseDocs.push(d);
     } else {
       standaloneDocs.push(d);
     }
   }
+  const archivedTotalCount = archivedBooks.length + archivedLooseDocs.length;
 
   const searching = !!searchQuery.trim();
 
@@ -741,13 +796,17 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   const renderCover = (book: Book) =>
     isCustomImageCover(book.cover) ? <BookCoverThumb cover={book.cover} title={book.title} /> : null;
 
-  const renderDocBtn = (d: DocSummary, bookCtx?: { book: Book; orderedAll: DocSummary[] }) => {
+  const renderDocBtn = (
+    d: DocSummary,
+    bookCtx?: { book: Book; orderedAll: DocSummary[] },
+    archivedOpts?: { showRestore?: boolean; parentBookTitle?: string },
+  ) => {
     const dStorage = d.storage || 'local';
     const dKey = itemKey(dStorage, d.id);
     const isChecked = !!selectedDocKeys[dKey];
     const openDocMenuAt = (cx: number, cy: number) => {
       const menuW = 216;
-      const menuH = 310;
+      const menuH = 340;
       setBookCtxMenu(null);
       setGroupCtxMenu(null);
       setDocCtxMenu({
@@ -845,7 +904,35 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 {draftFlags[dKey] && <span className="doc-draft-dot" title="存在未保存内容" />}
               </div>
             </div>
-            {!webCloudOnly && (
+            {archivedOpts?.showRestore && onArchiveDoc ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+                {archivedOpts.parentBookTitle && (
+                  <span className="doc-archived-tag" title={`所属书籍：${archivedOpts.parentBookTitle}`}>
+                    {archivedOpts.parentBookTitle}
+                  </span>
+                )}
+                <span
+                  role="button"
+                  tabIndex={0}
+                  className="kb-inline-restore-btn"
+                  title="取消归档"
+                  aria-label="取消归档"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void onArchiveDoc(d.id, false, dStorage);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      void onArchiveDoc(d.id, false, dStorage);
+                    }
+                  }}
+                >
+                  <ArchiveRestore size={12} />
+                </span>
+              </div>
+            ) : !webCloudOnly && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 3, flexShrink: 0 }}>
                 <span style={{ fontSize: 10, color: d.storage === 'cloud' ? 'var(--accent)' : 'var(--text-faint)', display: 'inline-flex', alignItems: 'center' }}>
                   {d.storage === 'cloud' ? <Cloud size={11} /> : <Laptop size={11} />}
@@ -990,6 +1077,17 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 >
                   <Edit3 size={12} /> 重命名
                 </button>
+                {(onBatchArchiveDocs || onBatchArchiveBooks) && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={batchBusy}
+                    style={{ flex: 1, fontSize: 11.5, padding: '4px 6px' }}
+                    onClick={() => void handleBatchArchiveSelection()}
+                  >
+                    {allSelectedArchived ? <ArchiveRestore size={12} /> : <Archive size={12} />} {allSelectedArchived ? '取消归档' : '归档'}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn-sm"
@@ -1006,188 +1104,252 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
       </div>
 
       <div className="doc-list" ref={docListRef}>
-        {filteredBooks.map((b) => {
-          const rawList = docsByBook.get(b.id) || [];
-          const { orderedAll, groups } = groupAndOrderBookDocs(b, rawList);
-          const open = isExpanded(b.id) || searching;
-          const bStorage = b.storage || 'local';
-          const remoteSourceShare = b.source_share_id ? shareItemsById?.get(b.source_share_id) : undefined;
-          const remoteBookHasUpdate =
-            !!b.source_share_id &&
-            !!remoteSourceShare &&
-            hasRemoteShareUpdate(b.source_share_updated_at, remoteSourceShare.updated_at);
-          const bKey = itemKey(bStorage, b.id);
-          const isBookChecked = !!selectedBookKeys[bKey];
-          const openBookMenuAt = (cx: number, cy: number) => {
-            const menuW = 210;
-            const menuH = 300;
-            setGroupCtxMenu(null);
-            setDocCtxMenu(null);
-            setBookCtxMenu({
-              x: Math.min(cx, Math.max(8, window.innerWidth - menuW - 8)),
-              y: Math.min(cy, Math.max(8, window.innerHeight - menuH - 8)),
-              book: b,
-              orderedAll,
-            });
-          };
-          return (
-            <div key={bKey} className={`book-card ${isBookChecked ? 'kb-book-selected' : ''}`}>
-              <div
-                className="book-card-head"
-                onClick={(e) => {
-                  if (e.ctrlKey || e.metaKey) {
-                    e.preventDefault();
-                    if (!multiSelect) setMultiSelect(true);
-                    toggleBookSelection(b);
-                    return;
-                  }
-                  if (multiSelect) {
-                    toggleBookSelection(b);
-                    return;
-                  }
-                  toggleBook(b.id);
-                }}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  openBookMenuAt(e.clientX, e.clientY);
-                }}
-                onTouchStart={(e) => {
-                  const touch = e.touches[0];
-                  if (!touch) return;
-                  const tx = touch.clientX;
-                  const ty = touch.clientY;
-                  if (bookCtxTimerRef.current) window.clearTimeout(bookCtxTimerRef.current);
-                  bookCtxTimerRef.current = window.setTimeout(() => {
-                    openBookMenuAt(tx, ty);
-                  }, 520);
-                }}
-                onTouchEnd={() => {
-                  if (bookCtxTimerRef.current) {
-                    window.clearTimeout(bookCtxTimerRef.current);
-                    bookCtxTimerRef.current = null;
-                  }
-                }}
-                onTouchMove={() => {
-                  if (bookCtxTimerRef.current) {
-                    window.clearTimeout(bookCtxTimerRef.current);
-                    bookCtxTimerRef.current = null;
-                  }
-                }}
-              >
-                {(multiSelect || isBookChecked) && (
-                  <span
-                    className={`kb-select-check ${isBookChecked ? 'checked' : ''}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
+        {(() => {
+          const renderBookCard = (b: Book) => {
+            const rawList = docsByBook.get(b.id) || [];
+            const { orderedAll, groups } = groupAndOrderBookDocs(b, rawList);
+            const open = isExpanded(b.id) || searching;
+            const bStorage = b.storage || 'local';
+            const remoteSourceShare = b.source_share_id ? shareItemsById?.get(b.source_share_id) : undefined;
+            const remoteBookHasUpdate =
+              !!b.source_share_id &&
+              !!remoteSourceShare &&
+              hasRemoteShareUpdate(b.source_share_updated_at, remoteSourceShare.updated_at);
+            const bKey = itemKey(bStorage, b.id);
+            const isBookChecked = !!selectedBookKeys[bKey];
+            const openBookMenuAt = (cx: number, cy: number) => {
+              const menuW = 210;
+              const menuH = 340;
+              setGroupCtxMenu(null);
+              setDocCtxMenu(null);
+              setBookCtxMenu({
+                x: Math.min(cx, Math.max(8, window.innerWidth - menuW - 8)),
+                y: Math.min(cy, Math.max(8, window.innerHeight - menuH - 8)),
+                book: b,
+                orderedAll,
+              });
+            };
+            return (
+              <div key={bKey} className={`book-card ${isBookChecked ? 'kb-book-selected' : ''} ${b.archived ? 'kb-book-archived' : ''}`}>
+                <div
+                  className="book-card-head"
+                  onClick={(e) => {
+                    if (e.ctrlKey || e.metaKey) {
+                      e.preventDefault();
+                      if (!multiSelect) setMultiSelect(true);
                       toggleBookSelection(b);
-                    }}
-                  >
-                    {isBookChecked && <Check size={11} strokeWidth={3} />}
-                  </span>
-                )}
-                {open ? <ChevronDown size={14} style={{ flexShrink: 0 }} /> : <ChevronRight size={14} style={{ flexShrink: 0 }} />}
-                {renderCover(b)}
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <span style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {b.title}
+                      return;
+                    }
+                    if (multiSelect) {
+                      toggleBookSelection(b);
+                      return;
+                    }
+                    toggleBook(b.id);
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    openBookMenuAt(e.clientX, e.clientY);
+                  }}
+                  onTouchStart={(e) => {
+                    const touch = e.touches[0];
+                    if (!touch) return;
+                    const tx = touch.clientX;
+                    const ty = touch.clientY;
+                    if (bookCtxTimerRef.current) window.clearTimeout(bookCtxTimerRef.current);
+                    bookCtxTimerRef.current = window.setTimeout(() => {
+                      openBookMenuAt(tx, ty);
+                    }, 520);
+                  }}
+                  onTouchEnd={() => {
+                    if (bookCtxTimerRef.current) {
+                      window.clearTimeout(bookCtxTimerRef.current);
+                      bookCtxTimerRef.current = null;
+                    }
+                  }}
+                  onTouchMove={() => {
+                    if (bookCtxTimerRef.current) {
+                      window.clearTimeout(bookCtxTimerRef.current);
+                      bookCtxTimerRef.current = null;
+                    }
+                  }}
+                >
+                  {(multiSelect || isBookChecked) && (
+                    <span
+                      className={`kb-select-check ${isBookChecked ? 'checked' : ''}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleBookSelection(b);
+                      }}
+                    >
+                      {isBookChecked && <Check size={11} strokeWidth={3} />}
                     </span>
-                    {remoteBookHasUpdate && (
-                      <span
-                        title="共享区有新版本可同步（右键菜单更新）"
-                        style={{ width: 6, height: 6, borderRadius: 99, background: 'var(--accent)', flexShrink: 0 }}
-                      />
-                    )}
-                    {!webCloudOnly && (
-                      <span style={{ fontSize: 10, color: bStorage === 'cloud' ? 'var(--accent)' : 'var(--text-faint)', display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
-                        {bStorage === 'cloud' ? <Cloud size={11} /> : <Laptop size={11} />}
+                  )}
+                  {open ? <ChevronDown size={14} style={{ flexShrink: 0 }} /> : <ChevronRight size={14} style={{ flexShrink: 0 }} />}
+                  {renderCover(b)}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                      <span style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {b.title}
                       </span>
+                      {remoteBookHasUpdate && (
+                        <span
+                          title="共享区有新版本可同步（右键菜单更新）"
+                          style={{ width: 6, height: 6, borderRadius: 99, background: 'var(--accent)', flexShrink: 0 }}
+                        />
+                      )}
+                      {!webCloudOnly && (
+                        <span style={{ fontSize: 10, color: bStorage === 'cloud' ? 'var(--accent)' : 'var(--text-faint)', display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
+                          {bStorage === 'cloud' ? <Cloud size={11} /> : <Laptop size={11} />}
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: 11, color: 'var(--text-faint)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {b.author ? `${b.author} · ` : ''}{orderedAll.length} 篇
+                    </div>
+                  </div>
+                  {b.archived && onArchiveBook && (
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      className="kb-inline-restore-btn"
+                      title="取消归档"
+                      aria-label="取消归档"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void onArchiveBook(b.id, false, bStorage);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          void onArchiveBook(b.id, false, bStorage);
+                        }
+                      }}
+                    >
+                      <ArchiveRestore size={13} />
+                    </span>
+                  )}
+                </div>
+
+                {open && (
+                  <div className="book-docs">
+                    {orderedAll.length === 0 ? (
+                      <div style={{ padding: '6px 8px', fontSize: 11.5, color: 'var(--text-faint)' }}>暂无文档</div>
+                    ) : (
+                      groups.map((grp, grpIdx) => {
+                        const gKey = `${b.id}::${grp.name}`;
+                        const isCollapsed = !searching && !!grp.name && !!groupCollapsed[gKey];
+                        if (!grp.name) {
+                          return grp.docs.map((d) => renderDocBtn(d, { book: b, orderedAll }));
+                        }
+                        return (
+                          <div key={`${grp.name}_${grpIdx}`} className="doc-group">
+                            <div
+                              className="doc-group-head"
+                              onClick={() => {
+                                setGroupCollapsed((p) => {
+                                  const next = { ...p, [gKey]: !p[gKey] };
+                                  saveCollapsedGroupsMap(next);
+                                  return next;
+                                });
+                              }}
+                              onContextMenu={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setBookCtxMenu(null);
+                                setGroupCtxMenu({
+                                  x: Math.min(e.clientX, Math.max(8, window.innerWidth - 190)),
+                                  y: Math.min(e.clientY, Math.max(8, window.innerHeight - 160)),
+                                  book: b,
+                                  groupName: grp.name,
+                                });
+                              }}
+                            >
+                              {isCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+                              <Folder size={12} color="var(--accent)" />
+                              <span style={{ flex: 1, fontSize: 11.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {grp.name}
+                              </span>
+                              <span style={{ fontSize: 10.5, color: 'var(--text-faint)' }}>{grp.docs.length}</span>
+                            </div>
+                            {!isCollapsed && (
+                              <div className="doc-group-items">
+                                {grp.docs.map((d) => renderDocBtn(d, { book: b, orderedAll }))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
                     )}
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--text-faint)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {b.author ? `${b.author} · ` : ''}{orderedAll.length} 篇
-                  </div>
-                </div>
+                )}
               </div>
+            );
+          };
+          const showArchivedDrawer = archivedTotalCount > 0;
+          const isArchiveExpanded = archivedOpen || (searching && archivedTotalCount > 0);
+          return (
+            <>
+              {activeBooks.map((b) => renderBookCard(b))}
 
-              {open && (
-                <div className="book-docs">
-                  {orderedAll.length === 0 ? (
-                    <div style={{ padding: '6px 8px', fontSize: 11.5, color: 'var(--text-faint)' }}>暂无文档</div>
+              {standaloneDocs.length > 0 && (
+                <div className="kb-standalone-section" style={{ marginTop: 2 }}>
+                  <div style={{ fontSize: 11, color: 'var(--text-faint)', padding: '4px 8px' }}>未归属文档</div>
+                  {standaloneDocs.map((d) => renderDocBtn(d))}
+                </div>
+              )}
+
+              {activeBooks.length === 0 && standaloneDocs.length === 0 && archivedTotalCount === 0 && (
+                <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-muted)', fontSize: 12.5 }}>
+                  {(webCloudOnly || scope === 'cloud') && !cloudUser ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+                      <span>{webCloudOnly ? '网页端仅支持云端知识库，游客无法保存' : '未登录云端账号'}</span>
+                      <button className="btn btn-sm btn-primary" onClick={onRequireAuth}>
+                        登录开启云端书库
+                      </button>
+                    </div>
                   ) : (
-                    groups.map((grp, grpIdx) => {
-                      const gKey = `${b.id}::${grp.name}`;
-                      const isCollapsed = !searching && !!grp.name && !!groupCollapsed[gKey];
-                      if (!grp.name) {
-                        return grp.docs.map((d) => renderDocBtn(d, { book: b, orderedAll }));
-                      }
-                      return (
-                        <div key={`${grp.name}_${grpIdx}`} className="doc-group">
-                          <div
-                            className="doc-group-head"
-                            onClick={() => {
-                              setGroupCollapsed((p) => {
-                                const next = { ...p, [gKey]: !p[gKey] };
-                                saveCollapsedGroupsMap(next);
-                                return next;
-                              });
-                            }}
-                            onContextMenu={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              setBookCtxMenu(null);
-                              setGroupCtxMenu({
-                                x: Math.min(e.clientX, Math.max(8, window.innerWidth - 190)),
-                                y: Math.min(e.clientY, Math.max(8, window.innerHeight - 160)),
-                                book: b,
-                                groupName: grp.name,
-                              });
-                            }}
-                          >
-                            {isCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
-                            <Folder size={12} color="var(--accent)" />
-                            <span style={{ flex: 1, fontSize: 11.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {grp.name}
-                            </span>
-                            <span style={{ fontSize: 10.5, color: 'var(--text-faint)' }}>{grp.docs.length}</span>
-                          </div>
-                          {!isCollapsed && (
-                            <div className="doc-group-items">
-                              {grp.docs.map((d) => renderDocBtn(d, { book: b, orderedAll }))}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })
+                    '暂无文档'
                   )}
                 </div>
               )}
-            </div>
+
+              {showArchivedDrawer && (
+                <div className="kb-archived-drawer">
+                  <button
+                    type="button"
+                    className="kb-archived-toggle"
+                    onClick={() => {
+                      const next = !archivedOpen;
+                      setArchivedOpen(next);
+                      saveArchivedDrawerOpen(next);
+                    }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      {isArchiveExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                      <Archive size={13} color="var(--text-muted)" />
+                      <span>已归档</span>
+                    </span>
+                    <span className="kb-archived-count">{archivedTotalCount}</span>
+                  </button>
+                  {isArchiveExpanded && (
+                    <div className="kb-archived-list">
+                      {archivedBooks.map((b) => renderBookCard(b))}
+                      {archivedLooseDocs.map((d) => {
+                        const pb = d.book_id ? allBooksByKey.get(itemKey(d.storage, d.book_id)) : undefined;
+                        return renderDocBtn(d, undefined, {
+                          showRestore: true,
+                          parentBookTitle: pb?.title,
+                        });
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
           );
-        })}
-
-        {standaloneDocs.length > 0 && (
-          <div className="kb-standalone-section" style={{ marginTop: 2 }}>
-            <div style={{ fontSize: 11, color: 'var(--text-faint)', padding: '4px 8px' }}>未归属文档</div>
-            {standaloneDocs.map((d) => renderDocBtn(d))}
-          </div>
-        )}
-
-        {filteredBooks.length === 0 && filteredDocs.length === 0 && (
-          <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-muted)', fontSize: 12.5 }}>
-            {(webCloudOnly || scope === 'cloud') && !cloudUser ? (
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-                <span>{webCloudOnly ? '网页端仅支持云端知识库，游客无法保存' : '未登录云端账号'}</span>
-                <button className="btn btn-sm btn-primary" onClick={onRequireAuth}>
-                  登录开启云端书库
-                </button>
-              </div>
-            ) : (
-              '暂无文档'
-            )}
-          </div>
-        )}
+        })()}
       </div>
 
       {bookCtxMenu && (() => {
@@ -1232,6 +1394,21 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             >
               <span className="doc-ctx-item-left"><Edit3 size={13} /> 编辑书籍</span>
             </button>
+            {onArchiveBook && (
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => {
+                  closeMenu();
+                  void onArchiveBook(b.id, !b.archived, bStorage);
+                }}
+              >
+                <span className="doc-ctx-item-left">
+                  {b.archived ? <ArchiveRestore size={13} /> : <Archive size={13} />}
+                  {b.archived ? ' 取消归档' : ' 归档书籍'}
+                </span>
+              </button>
+            )}
             {orderedAll.length > 0 && (
               <button
                 type="button"
@@ -1567,6 +1744,21 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 <span className="doc-ctx-item-left"><FolderOpen size={13} /> 打开所在目录</span>
               </button>
             )}
+            {onArchiveDoc && (
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => {
+                  closeDocMenu();
+                  void onArchiveDoc(d.id, !d.archived, dStorage);
+                }}
+              >
+                <span className="doc-ctx-item-left">
+                  {d.archived ? <ArchiveRestore size={13} /> : <Archive size={13} />}
+                  {d.archived ? ' 取消归档' : ' 归档文档'}
+                </span>
+              </button>
+            )}
             {onDeleteDoc && (
               <button
                 type="button"
@@ -1857,6 +2049,7 @@ interface EditorProps {
   onSplitCommit?: (pct: number) => void;
   onSave: (id: string, bookId: string, groupName: string, title: string, path: string, content: string, storage: 'local' | 'cloud') => Promise<boolean | void>;
   onDelete: (id: string, storage: 'local' | 'cloud') => Promise<void>;
+  onToggleArchive?: (id: string, archived: boolean, storage?: 'local' | 'cloud') => Promise<void>;
   onRevealDoc: (doc: Document) => void;
   onSyncDocStorage?: (doc: Document, target: 'local' | 'cloud') => Promise<void>;
   onReferenceInChat: (doc: Document) => void;
@@ -1886,6 +2079,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   onSplitCommit,
   onSave,
   onDelete,
+  onToggleArchive,
   onRevealDoc,
   onSyncDocStorage,
   onReferenceInChat,
@@ -3023,6 +3217,17 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             >
               {saving ? <Loader2 size={13} className="spin" /> : <Save size={13} />}
             </button>
+            {onToggleArchive && (
+              <button
+                className={`btn btn-sm btn-icon-only icon-tip-btn ${doc.archived ? 'btn-primary' : ''}`}
+                data-tip={doc.archived ? '取消归档' : '归档'}
+                data-tip-align="right"
+                aria-label={doc.archived ? '取消归档' : '归档'}
+                onClick={() => void onToggleArchive(doc.id, !doc.archived, docStorage)}
+              >
+                {doc.archived ? <ArchiveRestore size={13} /> : <Archive size={13} />}
+              </button>
+            )}
             <button
               className="btn btn-sm btn-danger btn-icon-only icon-tip-btn"
               data-tip="删除"
@@ -3035,6 +3240,22 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
           </div>
         </div>
       </div>
+
+      {doc.archived && onToggleArchive && (
+        <div className="editor-archived-bar">
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <Archive size={13} />
+            当前文档已归档
+          </span>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => void onToggleArchive(doc.id, false, docStorage)}
+          >
+            <ArchiveRestore size={12} /> 恢复至知识库
+          </button>
+        </div>
+      )}
 
       {showVersions && (
         <div

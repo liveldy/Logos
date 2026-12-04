@@ -49,6 +49,8 @@ declare global {
           LocalListBooks?: () => Promise<Book[]>;
           LocalCreateBook?: (title: string, author: string, cover: string, description: string) => Promise<Book>;
           LocalUpdateBook?: (id: string, title: string, author: string, cover: string, description: string) => Promise<Book>;
+          LocalSetBookArchived?: (id: string, archived: boolean) => Promise<Book>;
+          LocalBatchSetBooksArchived?: (bookIds: string[], archived: boolean) => Promise<Book[]>;
           LocalDeleteBook?: (id: string, deleteDocs: boolean) => Promise<void>;
           LocalReorderBookDocs?: (bookId: string, docIds: string[], sortMode: string) => Promise<void>;
           LocalRenameBookGroup?: (bookId: string, oldGroup: string, newGroup: string) => Promise<void>;
@@ -58,6 +60,8 @@ declare global {
           LocalCreateDoc?: (bookId: string, groupName: string, docPath: string, title: string, content: string, tags: string[]) => Promise<Document>;
           LocalUpdateDoc?: (id: string, bookId: string, groupName: string, docPath: string, title: string, content: string, tags: string[], summary: string) => Promise<Document>;
           LocalLinkDocShare?: (docId: string, shareId: string, shareUpdatedAt: string) => Promise<Document>;
+          LocalSetDocArchived?: (id: string, archived: boolean) => Promise<Document>;
+          LocalBatchSetDocsArchived?: (docIds: string[], archived: boolean) => Promise<Document[]>;
           LocalDeleteDoc?: (id: string) => Promise<void>;
           LocalListVersions?: (docId: string) => Promise<DocVersion[]>;
           LocalRevealPath?: (kind: string, id: string) => Promise<string>;
@@ -86,7 +90,7 @@ export function getActiveAccountId(): string {
 }
 
 export const UNIFIED_SERVER_URL = 'https://logos.lmliheng.work';
-export const CLIENT_APP_VERSION = '1.4.3';
+export const CLIENT_APP_VERSION = '1.4.4';
 export const MAX_SHARE_BYTES = 32 * 1024 * 1024;
 
 export function resolvePublicShareUrl(shareId: string): string {
@@ -741,6 +745,34 @@ export const api = {
       body: JSON.stringify({ book_ids: bookIds, delete_docs: deleteDocs }),
     });
     return res.deleted || 0;
+  },
+  async setCloudBookArchived(id: string, archived: boolean): Promise<Book> {
+    const res = await req<{ book: Book }>(`/api/kb/books/${encodeURIComponent(id)}/archive`, {
+      method: 'POST',
+      body: JSON.stringify({ archived }),
+    });
+    return { ...res.book, storage: 'cloud' };
+  },
+  async batchArchiveCloudBooks(bookIds: string[], archived: boolean): Promise<Book[]> {
+    const res = await req<{ books: Book[] }>('/api/kb/books/batch-archive', {
+      method: 'POST',
+      body: JSON.stringify({ book_ids: bookIds, archived }),
+    });
+    return (res.books || []).map((b) => ({ ...b, storage: 'cloud' as const }));
+  },
+  async setCloudDocArchived(id: string, archived: boolean): Promise<Document> {
+    const res = await req<{ doc: Document }>(`/api/kb/docs/${encodeURIComponent(id)}/archive`, {
+      method: 'POST',
+      body: JSON.stringify({ archived }),
+    });
+    return { ...res.doc, storage: 'cloud' };
+  },
+  async batchArchiveCloudDocs(docIds: string[], archived: boolean): Promise<Document[]> {
+    const res = await req<{ docs: Document[] }>('/api/kb/docs/batch-archive', {
+      method: 'POST',
+      body: JSON.stringify({ doc_ids: docIds, archived }),
+    });
+    return (res.docs || []).map((d) => ({ ...d, storage: 'cloud' as const }));
   },
   async listCloudVersions(id: string): Promise<DocVersion[]> {
     const res = await req<{ versions: DocVersion[] }>(`/api/kb/docs/${encodeURIComponent(id)}/versions`);

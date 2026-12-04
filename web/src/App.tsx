@@ -355,7 +355,8 @@ export const App: React.FC = () => {
       cached.updated_at !== fresh.updated_at ||
       cached.content !== fresh.content ||
       cached.title !== fresh.title ||
-      cached.group_name !== fresh.group_name
+      cached.group_name !== fresh.group_name ||
+      !!cached.archived !== !!fresh.archived
     ) {
       setActiveDoc(fresh);
     }
@@ -963,8 +964,12 @@ export const App: React.FC = () => {
       await refreshBooks();
       const list = await refreshDocs();
       if (activeDoc?.id === id) {
-        if (list.length > 0) await selectDoc(list[0].id, list[0].storage || (webCloudOnly ? 'cloud' : 'local'));
-        else setActiveDoc(null);
+        if (list.length > 0) {
+          const next = pickInitialDoc(list) || list[0];
+          await selectDoc(next.id, next.storage || (webCloudOnly ? 'cloud' : 'local'));
+        } else {
+          setActiveDoc(null);
+        }
       }
       dialog.toast('文档已删除', 'info');
     } catch (e: any) {
@@ -1137,8 +1142,12 @@ export const App: React.FC = () => {
       await refreshBooks();
       const list = await refreshDocs();
       if (activeDoc && (cloudIds.includes(activeDoc.id) || localIds.includes(activeDoc.id))) {
-        if (list.length > 0) await selectDoc(list[0].id, list[0].storage || (webCloudOnly ? 'cloud' : 'local'));
-        else setActiveDoc(null);
+        if (list.length > 0) {
+          const next = pickInitialDoc(list) || list[0];
+          await selectDoc(next.id, next.storage || (webCloudOnly ? 'cloud' : 'local'));
+        } else {
+          setActiveDoc(null);
+        }
       }
       dialog.toast(`已删除 ${deleted} 篇文档`, 'info');
     } catch (e: any) {
@@ -1204,6 +1213,96 @@ export const App: React.FC = () => {
       dialog.toast(`已删除 ${deleted} 本书籍`, 'info');
     } catch (e: any) {
       dialog.toast(e?.message || '批量删除书籍失败', 'error');
+    }
+  };
+
+  const handleArchiveDoc = async (id: string, archived: boolean, storage: 'local' | 'cloud' = 'local') => {
+    const effectiveStorage: 'local' | 'cloud' = webCloudOnly ? 'cloud' : storage;
+    if (!ensureCloudWriteAllowed(effectiveStorage)) return;
+    try {
+      let updated: Document;
+      if (effectiveStorage === 'cloud') {
+        updated = await api.setCloudDocArchived(id, archived);
+        await refreshAccount();
+      } else {
+        updated = await browserLocalStore.setDocArchived(id, archived);
+      }
+      await refreshBooks();
+      await refreshDocs();
+      if (activeDoc?.id === id) {
+        setActiveDoc(updated);
+      }
+      dialog.toast(archived ? '文档已归档' : '文档已取消归档', 'success');
+    } catch (e: any) {
+      dialog.toast(e?.message || '归档操作失败', 'error');
+    }
+  };
+
+  const handleBatchArchiveDocs = async (targetDocs: DocSummary[], archived: boolean) => {
+    if (targetDocs.length === 0) return;
+    const cloudIds = targetDocs.filter((d) => (d.storage || 'local') === 'cloud' || webCloudOnly).map((d) => d.id);
+    const localIds = webCloudOnly ? [] : targetDocs.filter((d) => (d.storage || 'local') !== 'cloud').map((d) => d.id);
+    if (cloudIds.length > 0 && !ensureCloudWriteAllowed('cloud')) return;
+    try {
+      const updatedList: Document[] = [];
+      if (cloudIds.length > 0) {
+        updatedList.push(...(await api.batchArchiveCloudDocs(cloudIds, archived)));
+        await refreshAccount();
+      }
+      if (localIds.length > 0) {
+        updatedList.push(...(await browserLocalStore.batchArchiveDocs(localIds, archived)));
+      }
+      await refreshBooks();
+      await refreshDocs();
+      if (activeDoc) {
+        const hit = updatedList.find((u) => u.id === activeDoc.id);
+        if (hit) setActiveDoc(hit);
+      }
+      dialog.toast(archived ? `已归档 ${updatedList.length} 篇文档` : `已恢复 ${updatedList.length} 篇文档`, 'success');
+    } catch (e: any) {
+      dialog.toast(e?.message || '批量归档文档失败', 'error');
+    }
+  };
+
+  const handleArchiveBook = async (id: string, archived: boolean, storage: 'local' | 'cloud' = 'local') => {
+    const effectiveStorage: 'local' | 'cloud' = webCloudOnly ? 'cloud' : storage;
+    if (!ensureCloudWriteAllowed(effectiveStorage)) return;
+    try {
+      if (effectiveStorage === 'cloud') {
+        await api.setCloudBookArchived(id, archived);
+        await refreshAccount();
+      } else {
+        await browserLocalStore.setBookArchived(id, archived);
+      }
+      await refreshBooks();
+      await refreshDocs();
+      dialog.toast(archived ? '书籍已归档' : '书籍已取消归档', 'success');
+    } catch (e: any) {
+      dialog.toast(e?.message || '书籍归档操作失败', 'error');
+    }
+  };
+
+  const handleBatchArchiveBooks = async (targetBooks: Book[], archived: boolean) => {
+    if (targetBooks.length === 0) return;
+    const cloudIds = targetBooks.filter((b) => (b.storage || 'local') === 'cloud' || webCloudOnly).map((b) => b.id);
+    const localIds = webCloudOnly ? [] : targetBooks.filter((b) => (b.storage || 'local') !== 'cloud').map((b) => b.id);
+    if (cloudIds.length > 0 && !ensureCloudWriteAllowed('cloud')) return;
+    try {
+      let count = 0;
+      if (cloudIds.length > 0) {
+        const res = await api.batchArchiveCloudBooks(cloudIds, archived);
+        count += res.length;
+        await refreshAccount();
+      }
+      if (localIds.length > 0) {
+        const res = await browserLocalStore.batchArchiveBooks(localIds, archived);
+        count += res.length;
+      }
+      await refreshBooks();
+      await refreshDocs();
+      dialog.toast(archived ? `已归档 ${count} 本书籍` : `已恢复 ${count} 本书籍`, 'success');
+    } catch (e: any) {
+      dialog.toast(e?.message || '批量归档书籍失败', 'error');
     }
   };
 
@@ -1839,11 +1938,15 @@ export const App: React.FC = () => {
             onPullBookShareUpdate={handlePullBookShareUpdate}
             onPushBookShareUpdate={handlePushBookShareUpdate}
             onDeleteDoc={handleDeleteDoc}
+            onArchiveDoc={handleArchiveDoc}
             onBatchMoveDocs={handleBatchMoveDocs}
             onBatchRenameDocs={handleBatchRenameDocs}
             onBatchDeleteDocs={handleBatchDeleteDocs}
+            onBatchArchiveDocs={handleBatchArchiveDocs}
+            onArchiveBook={handleArchiveBook}
             onBatchRenameBooks={handleBatchRenameBooks}
             onBatchDeleteBooks={handleBatchDeleteBooks}
+            onBatchArchiveBooks={handleBatchArchiveBooks}
             onShareDoc={(d) => void handleShareDocSummary(d)}
             onPullDocShareUpdate={handlePullDocShareSummary}
             onPushDocShareUpdate={handlePushDocShareSummary}
@@ -1921,6 +2024,7 @@ export const App: React.FC = () => {
                 onSplitCommit={(pct) => void syncAccountPrefs({ prefs: { editor_split_pct: pct } })}
                 onSave={handleSaveDoc}
                 onDelete={handleDeleteDoc}
+                onToggleArchive={handleArchiveDoc}
                 onRevealDoc={(d) => void handleRevealDoc(d)}
                 onSyncDocStorage={webCloudOnly ? undefined : handleSyncDocStorage}
                 myShares={myShares}

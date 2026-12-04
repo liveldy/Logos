@@ -19,6 +19,8 @@ const ACTION_LABELS: Record<string, { label: string; cls: string }> = {
   book_create: { label: '创建书籍', cls: 'badge-ok' },
   book_update: { label: '修改书籍', cls: 'badge-warn' },
   book_delete: { label: '删除书籍', cls: 'badge-danger' },
+  archive: { label: '文档归档', cls: 'badge-warn' },
+  book_archive: { label: '书籍归档', cls: 'badge-warn' },
 };
 
 interface MovePreviewItem {

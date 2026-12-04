@@ -267,7 +267,39 @@ func TestBatchMoveRenameDeleteAndMoveProposal(t *testing.T) {
 		t.Fatalf("expected standalone docs after approved batch_move: %+v %+v", afterD1, afterD2)
 	}
 
-	// 4. Batch delete docs & books
+	// 4. Archive & unarchive lifecycle for books and documents
+	archDoc, err := mgr.SetDocArchivedFor("u1", d1.ID, true)
+	if err != nil || !archDoc.Archived || archDoc.ArchivedAt == "" {
+		t.Fatalf("SetDocArchivedFor(true) failed: doc=%+v err=%v", archDoc, err)
+	}
+	// Editing an archived document preserves its archived flag
+	updatedArchDoc, err := mgr.UpdateDocFor("u1", d1.ID, "__KEEP__", "__KEEP__", "", d1.Title, d1.Content+"\n补充段落", d1.Tags, "user", "test")
+	if err != nil || !updatedArchDoc.Archived {
+		t.Fatalf("UpdateDocFor lost archived state: %+v err=%v", updatedArchDoc, err)
+	}
+	// Default filtered search hides archived docs unless includeArchived=true
+	activeOnly, err := mgr.SearchForFiltered("u1", "", 20, false)
+	if err != nil {
+		t.Fatalf("SearchForFiltered failed: %v", err)
+	}
+	for _, item := range activeOnly {
+		if item.ID == d1.ID {
+			t.Fatalf("expected archived doc hidden from default active list")
+		}
+	}
+	if _, err := mgr.SetDocArchivedFor("u1", d1.ID, false); err != nil {
+		t.Fatalf("SetDocArchivedFor(false) failed: %v", err)
+	}
+
+	archBook, err := mgr.SetBookArchivedFor("u1", bDst.ID, true)
+	if err != nil || !archBook.Archived {
+		t.Fatalf("SetBookArchivedFor(true) failed: book=%+v err=%v", archBook, err)
+	}
+	if _, err := mgr.SetBookArchivedFor("u1", bDst.ID, false); err != nil {
+		t.Fatalf("SetBookArchivedFor(false) failed: %v", err)
+	}
+
+	// 5. Batch delete docs & books
 	if n, err := mgr.BatchDeleteDocsFor("u1", []string{d1.ID, d2.ID}); err != nil || n != 2 {
 		t.Fatalf("BatchDeleteDocsFor failed: n=%d err=%v", n, err)
 	}

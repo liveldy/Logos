@@ -192,6 +192,67 @@ def test_legacy_doc_variants():
         print("[PASS] Legacy .doc variants (OOXML/HTML):", res_zip["engine_used"], "|", res_html["engine_used"])
 
 
+def test_image_only_and_twocol_pdf():
+    import pymupdf as fitz
+
+    try:
+        font = ImageFont.truetype("arial.ttf", 22)
+    except Exception:
+        try:
+            font = ImageFont.truetype("DejaVuSans.ttf", 22)
+        except Exception:
+            font = ImageFont.load_default(size=22) if hasattr(ImageFont, "load_default") else ImageFont.load_default()
+
+    with tempfile.TemporaryDirectory() as td:
+        # 1. Pure image-only PDF (zero embedded text layer)
+        img_pdf = Path(td) / "scanned_only.pdf"
+        im_scan = Image.new("RGB", (1100, 420), (255, 255, 255))
+        draw = ImageDraw.Draw(im_scan)
+        draw.text((60, 40), "Logos Image Only Document", fill=(10, 10, 10), font=font)
+        draw.text((60, 110), "1. First scanned paragraph line continues smoothly.", fill=(10, 10, 10), font=font)
+        draw.text((60, 175), "A. Option Alpha  B. Option Beta", fill=(10, 10, 10), font=font)
+        doc = fitz.open()
+        p = doc.new_page(width=595, height=400)
+        p.insert_image(fitz.Rect(20, 20, 575, 240), stream=_pil_png_bytes(im_scan))
+        doc.save(str(img_pdf))
+        doc.close()
+
+        for mode in ("auto", "fast_ocr", "fast", "ocr_all"):
+            res = convert_document(img_pdf, mode=mode)
+            md = res.get("markdown", "")
+            assert res.get("ocr_pages") == 1, f"{mode}: expected ocr_pages=1, got {res}"
+            assert "Logos" in md and "Option" in md, f"{mode}: missing OCR text: {md!r}"
+            assert "LOGOS_FIG" not in md, f"{mode}: should not emit full-page scan placeholder: {md!r}"
+            print(f"[PASS] Image-Only PDF ({mode}): {res['engine_used']} | chars={len(md)}")
+
+        # 2. Two-column scanned PDF layout ordering check
+        col_pdf = Path(td) / "two_col_scan.pdf"
+        im_col = Image.new("RGB", (1400, 960), (255, 255, 255))
+        d2 = ImageDraw.Draw(im_col)
+        for row_i in range(5):
+            y = 80 + row_i * 85
+            d2.text((70, y), f"Left Column Row {row_i + 1} Alpha", fill=(10, 10, 10), font=font)
+            d2.text((780, y), f"Right Column Row {row_i + 1} Omega", fill=(10, 10, 10), font=font)
+        doc2 = fitz.open()
+        p2 = doc2.new_page(width=600, height=450)
+        p2.insert_image(fitz.Rect(0, 0, 600, 450), stream=_pil_png_bytes(im_col))
+        doc2.save(str(col_pdf))
+        doc2.close()
+
+        res_col = convert_document(col_pdf, mode="auto")
+        md_col = res_col.get("markdown", "")
+        assert "Left Column" in md_col and "Right Column" in md_col, md_col
+        assert md_col.find("Left Column Row 5") < md_col.find("Right Column Row 1"), f"Column order wrong:\n{md_col}"
+        print("[PASS] Two-Column Scanned PDF ordering preserved")
+
+
+def _pil_png_bytes(im: Image.Image) -> bytes:
+    import io as _io
+    buf = _io.BytesIO()
+    im.save(buf, format="PNG")
+    return buf.getvalue()
+
+
 if __name__ == "__main__":
     test_omml_to_latex()
     test_docx_with_omml()
@@ -199,5 +260,6 @@ if __name__ == "__main__":
     test_diagrams()
     test_rapid_ocr_image()
     test_pdf_page_range_and_figure_extraction()
+    test_image_only_and_twocol_pdf()
     test_image_to_diagram()
     print("ALL WORKER TESTS PASSED")

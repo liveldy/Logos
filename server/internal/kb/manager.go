@@ -33,6 +33,8 @@ type Book struct {
 	DocCount             int      `json:"doc_count"`
 	SourceShareID        string   `json:"source_share_id,omitempty"`
 	SourceShareUpdatedAt string   `json:"source_share_updated_at,omitempty"`
+	Archived             bool     `json:"archived,omitempty"`
+	ArchivedAt           string   `json:"archived_at,omitempty"`
 	CreatedAt            string   `json:"created_at"`
 	UpdatedAt            string   `json:"updated_at"`
 }
@@ -50,6 +52,8 @@ type Document struct {
 	UpdatedBy            string   `json:"updated_by"`
 	SourceShareID        string   `json:"source_share_id,omitempty"`
 	SourceShareUpdatedAt string   `json:"source_share_updated_at,omitempty"`
+	Archived             bool     `json:"archived,omitempty"`
+	ArchivedAt           string   `json:"archived_at,omitempty"`
 	CreatedAt            string   `json:"created_at"`
 	UpdatedAt            string   `json:"updated_at"`
 }
@@ -67,6 +71,8 @@ type DocSummary struct {
 	UpdatedBy            string   `json:"updated_by"`
 	SourceShareID        string   `json:"source_share_id,omitempty"`
 	SourceShareUpdatedAt string   `json:"source_share_updated_at,omitempty"`
+	Archived             bool     `json:"archived,omitempty"`
+	ArchivedAt           string   `json:"archived_at,omitempty"`
 	UpdatedAt            string   `json:"updated_at"`
 }
 
@@ -535,11 +541,12 @@ func (m *Manager) ListBooksFor(ownerID string) ([]Book, error) {
 
 	rows, err := m.store.DB.Query(`
 		SELECT b.id, b.slug, b.title, b.author, b.cover, b.description, b.tags_json, COALESCE(b.sort_mode, 'manual'),
-		       COALESCE(b.source_share_id, ''), COALESCE(b.source_share_updated_at, ''), b.created_at, b.updated_at,
+		       COALESCE(b.source_share_id, ''), COALESCE(b.source_share_updated_at, ''),
+		       COALESCE(b.archived, 0), COALESCE(b.archived_at, ''), b.created_at, b.updated_at,
 		       (SELECT COUNT(*) FROM documents d WHERE d.book_id = b.id AND d.owner_id = b.owner_id) AS doc_count
 		FROM books b
 		WHERE b.owner_id = ?
-		ORDER BY b.updated_at DESC
+		ORDER BY COALESCE(b.archived, 0) ASC, b.updated_at DESC
 	`, ownerID)
 	if err != nil {
 		return nil, err
@@ -550,9 +557,11 @@ func (m *Manager) ListBooksFor(ownerID string) ([]Book, error) {
 	for rows.Next() {
 		var b Book
 		var tagsRaw string
-		if err := rows.Scan(&b.ID, &b.Slug, &b.Title, &b.Author, &b.Cover, &b.Description, &tagsRaw, &b.SortMode, &b.SourceShareID, &b.SourceShareUpdatedAt, &b.CreatedAt, &b.UpdatedAt, &b.DocCount); err != nil {
+		var archInt int
+		if err := rows.Scan(&b.ID, &b.Slug, &b.Title, &b.Author, &b.Cover, &b.Description, &tagsRaw, &b.SortMode, &b.SourceShareID, &b.SourceShareUpdatedAt, &archInt, &b.ArchivedAt, &b.CreatedAt, &b.UpdatedAt, &b.DocCount); err != nil {
 			return nil, err
 		}
+		b.Archived = archInt != 0
 		if b.SortMode == "" {
 			b.SortMode = "manual"
 		}
@@ -581,15 +590,17 @@ func (m *Manager) GetBookFor(ownerID, idOrTitle string) (*Book, error) {
 func (m *Manager) getBookLocked(ownerID, idOrTitle string) (*Book, error) {
 	var b Book
 	var tagsRaw string
+	var archInt int
 	err := m.store.DB.QueryRow(`
 		SELECT b.id, b.slug, b.title, b.author, b.cover, b.description, b.tags_json, COALESCE(b.sort_mode, 'manual'),
-		       COALESCE(b.source_share_id, ''), COALESCE(b.source_share_updated_at, ''), b.created_at, b.updated_at,
+		       COALESCE(b.source_share_id, ''), COALESCE(b.source_share_updated_at, ''),
+		       COALESCE(b.archived, 0), COALESCE(b.archived_at, ''), b.created_at, b.updated_at,
 		       (SELECT COUNT(*) FROM documents d WHERE d.book_id = b.id AND d.owner_id = b.owner_id) AS doc_count
 		FROM books b
 		WHERE b.owner_id = ? AND (b.id = ? OR b.slug = ? OR b.title = ?)
 		LIMIT 1
 	`, ownerID, idOrTitle, idOrTitle, idOrTitle).Scan(
-		&b.ID, &b.Slug, &b.Title, &b.Author, &b.Cover, &b.Description, &tagsRaw, &b.SortMode, &b.SourceShareID, &b.SourceShareUpdatedAt, &b.CreatedAt, &b.UpdatedAt, &b.DocCount,
+		&b.ID, &b.Slug, &b.Title, &b.Author, &b.Cover, &b.Description, &tagsRaw, &b.SortMode, &b.SourceShareID, &b.SourceShareUpdatedAt, &archInt, &b.ArchivedAt, &b.CreatedAt, &b.UpdatedAt, &b.DocCount,
 	)
 	if err == sql.ErrNoRows {
 		return nil, fmt.Errorf("book not found")
@@ -597,6 +608,7 @@ func (m *Manager) getBookLocked(ownerID, idOrTitle string) (*Book, error) {
 	if err != nil {
 		return nil, err
 	}
+	b.Archived = archInt != 0
 	if b.SortMode == "" {
 		b.SortMode = "manual"
 	}
@@ -829,7 +841,7 @@ func (m *Manager) ListBookDocsOrdered(ownerID, bookID string) (*Book, []Document
 	}
 	rows, err := m.store.DB.Query(`
 		SELECT id, book_id, COALESCE(group_name, ''), COALESCE(sort_order, 0), path, title, content, tags_json, word_count, updated_by,
-		       COALESCE(source_share_id, ''), COALESCE(source_share_updated_at, ''), created_at, updated_at
+		       COALESCE(source_share_id, ''), COALESCE(source_share_updated_at, ''), COALESCE(archived, 0), COALESCE(archived_at, ''), created_at, updated_at
 		FROM documents
 		WHERE owner_id = ? AND book_id = ?
 		ORDER BY `+orderSQL, ownerID, b.ID)
@@ -842,9 +854,11 @@ func (m *Manager) ListBookDocsOrdered(ownerID, bookID string) (*Book, []Document
 	for rows.Next() {
 		var d Document
 		var tagsRaw string
-		if err := rows.Scan(&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &d.Content, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &d.CreatedAt, &d.UpdatedAt); err != nil {
+		var archInt int
+		if err := rows.Scan(&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &d.Content, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &archInt, &d.ArchivedAt, &d.CreatedAt, &d.UpdatedAt); err != nil {
 			return nil, nil, err
 		}
+		d.Archived = archInt != 0
 		_ = json.Unmarshal([]byte(tagsRaw), &d.Tags)
 		if d.Tags == nil {
 			d.Tags = []string{}
@@ -879,10 +893,10 @@ func (m *Manager) ListFor(ownerID string) ([]DocSummary, error) {
 
 	rows, err := m.store.DB.Query(`
 		SELECT id, book_id, COALESCE(group_name, ''), COALESCE(sort_order, 0), path, title, tags_json, word_count, updated_by,
-		       COALESCE(source_share_id, ''), COALESCE(source_share_updated_at, ''), updated_at
+		       COALESCE(source_share_id, ''), COALESCE(source_share_updated_at, ''), COALESCE(archived, 0), COALESCE(archived_at, ''), updated_at
 		FROM documents
 		WHERE owner_id = ?
-		ORDER BY COALESCE(sort_order, 0) ASC, updated_at DESC
+		ORDER BY COALESCE(archived, 0) ASC, COALESCE(sort_order, 0) ASC, updated_at DESC
 	`, ownerID)
 	if err != nil {
 		return nil, err
@@ -893,9 +907,11 @@ func (m *Manager) ListFor(ownerID string) ([]DocSummary, error) {
 	for rows.Next() {
 		var d DocSummary
 		var tagsRaw string
-		if err := rows.Scan(&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &d.UpdatedAt); err != nil {
+		var archInt int
+		if err := rows.Scan(&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &archInt, &d.ArchivedAt, &d.UpdatedAt); err != nil {
 			return nil, err
 		}
+		d.Archived = archInt != 0
 		_ = json.Unmarshal([]byte(tagsRaw), &d.Tags)
 		if d.Tags == nil {
 			d.Tags = []string{}
@@ -913,12 +929,35 @@ func (m *Manager) Search(query string, limit int) ([]DocSummary, error) {
 }
 
 func (m *Manager) SearchFor(ownerID, query string, limit int) ([]DocSummary, error) {
+	return m.SearchForFiltered(ownerID, query, limit, true)
+}
+
+func (m *Manager) SearchForFiltered(ownerID, query string, limit int, includeArchived bool) ([]DocSummary, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
 	q := strings.TrimSpace(query)
 	if q == "" {
-		return m.ListFor(ownerID)
+		all, err := m.ListFor(ownerID)
+		if err != nil || includeArchived {
+			return all, err
+		}
+		archivedBookIDs := map[string]bool{}
+		if books, bErr := m.ListBooksFor(ownerID); bErr == nil {
+			for _, b := range books {
+				if b.Archived {
+					archivedBookIDs[b.ID] = true
+				}
+			}
+		}
+		filtered := make([]DocSummary, 0, len(all))
+		for _, d := range all {
+			if d.Archived || (d.BookID != "" && archivedBookIDs[d.BookID]) {
+				continue
+			}
+			filtered = append(filtered, d)
+		}
+		return filtered, nil
 	}
 	if limit <= 0 {
 		limit = 20
@@ -926,16 +965,20 @@ func (m *Manager) SearchFor(ownerID, query string, limit int) ([]DocSummary, err
 
 	seen := map[string]bool{}
 	var results []DocSummary
+	archiveFilter := ""
+	if !includeArchived {
+		archiveFilter = ` AND COALESCE(d.archived, 0) = 0 AND (d.book_id = '' OR NOT EXISTS (SELECT 1 FROM books b WHERE b.id = d.book_id AND b.owner_id = d.owner_id AND COALESCE(b.archived, 0) = 1))`
+	}
 
 	ftsQuery := buildFTSQuery(q)
 	if ftsQuery != "" {
 		rows, err := m.store.DB.Query(`
 			SELECT d.id, d.book_id, COALESCE(d.group_name, ''), COALESCE(d.sort_order, 0), d.path, d.title, d.tags_json, d.word_count,
 			       snippet(docs_fts, 3, '【', '】', '…', 24) as snip,
-			       d.updated_by, COALESCE(d.source_share_id, ''), COALESCE(d.source_share_updated_at, ''), d.updated_at
+			       d.updated_by, COALESCE(d.source_share_id, ''), COALESCE(d.source_share_updated_at, ''), COALESCE(d.archived, 0), COALESCE(d.archived_at, ''), d.updated_at
 			FROM docs_fts
 			JOIN documents d ON d.id = docs_fts.id
-			WHERE d.owner_id = ? AND docs_fts MATCH ?
+			WHERE d.owner_id = ? AND docs_fts MATCH ?`+archiveFilter+`
 			ORDER BY bm25(docs_fts)
 			LIMIT ?
 		`, ownerID, ftsQuery, limit)
@@ -943,7 +986,9 @@ func (m *Manager) SearchFor(ownerID, query string, limit int) ([]DocSummary, err
 			for rows.Next() {
 				var d DocSummary
 				var tagsRaw string
-				if sErr := rows.Scan(&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &d.Snippet, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &d.UpdatedAt); sErr == nil {
+				var archInt int
+				if sErr := rows.Scan(&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &d.Snippet, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &archInt, &d.ArchivedAt, &d.UpdatedAt); sErr == nil {
+					d.Archived = archInt != 0
 					_ = json.Unmarshal([]byte(tagsRaw), &d.Tags)
 					seen[d.ID] = true
 					results = append(results, d)
@@ -956,21 +1001,23 @@ func (m *Manager) SearchFor(ownerID, query string, limit int) ([]DocSummary, err
 	if len(results) < limit {
 		like := "%" + q + "%"
 		rows, err := m.store.DB.Query(`
-			SELECT id, book_id, COALESCE(group_name, ''), COALESCE(sort_order, 0), path, title, tags_json, word_count, content, updated_by,
-			       COALESCE(source_share_id, ''), COALESCE(source_share_updated_at, ''), updated_at
-			FROM documents
-			WHERE owner_id = ? AND (title LIKE ? OR path LIKE ? OR content LIKE ?)
-			ORDER BY updated_at DESC
+			SELECT d.id, d.book_id, COALESCE(d.group_name, ''), COALESCE(d.sort_order, 0), d.path, d.title, d.tags_json, d.word_count, d.content, d.updated_by,
+			       COALESCE(d.source_share_id, ''), COALESCE(d.source_share_updated_at, ''), COALESCE(d.archived, 0), COALESCE(d.archived_at, ''), d.updated_at
+			FROM documents d
+			WHERE d.owner_id = ? AND (d.title LIKE ? OR d.path LIKE ? OR d.content LIKE ?)`+archiveFilter+`
+			ORDER BY d.updated_at DESC
 			LIMIT ?
 		`, ownerID, like, like, like, limit)
 		if err == nil {
 			for rows.Next() {
 				var d DocSummary
 				var tagsRaw, content string
-				if sErr := rows.Scan(&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &content, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &d.UpdatedAt); sErr == nil {
+				var archInt int
+				if sErr := rows.Scan(&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &content, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &archInt, &d.ArchivedAt, &d.UpdatedAt); sErr == nil {
 					if seen[d.ID] {
 						continue
 					}
+					d.Archived = archInt != 0
 					_ = json.Unmarshal([]byte(tagsRaw), &d.Tags)
 					d.Snippet = extractSnippet(content, q)
 					seen[d.ID] = true
@@ -1040,14 +1087,15 @@ func (m *Manager) GetFor(ownerID, idOrPath string) (*Document, error) {
 func (m *Manager) getLocked(ownerID, idOrPath string) (*Document, error) {
 	var d Document
 	var tagsRaw string
+	var archInt int
 	err := m.store.DB.QueryRow(`
 		SELECT id, book_id, COALESCE(group_name, ''), COALESCE(sort_order, 0), path, title, content, tags_json, word_count, updated_by,
-		       COALESCE(source_share_id, ''), COALESCE(source_share_updated_at, ''), created_at, updated_at
+		       COALESCE(source_share_id, ''), COALESCE(source_share_updated_at, ''), COALESCE(archived, 0), COALESCE(archived_at, ''), created_at, updated_at
 		FROM documents
 		WHERE owner_id = ? AND (id = ? OR path = ?)
 		LIMIT 1
 	`, ownerID, idOrPath, strings.TrimLeft(strings.ReplaceAll(idOrPath, "\\", "/"), "/")).Scan(
-		&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &d.Content, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &d.CreatedAt, &d.UpdatedAt,
+		&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &d.Content, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &archInt, &d.ArchivedAt, &d.CreatedAt, &d.UpdatedAt,
 	)
 	if err == sql.ErrNoRows {
 		return nil, ErrNotFound
@@ -1055,6 +1103,7 @@ func (m *Manager) getLocked(ownerID, idOrPath string) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
+	d.Archived = archInt != 0
 	_ = json.Unmarshal([]byte(tagsRaw), &d.Tags)
 	if d.Tags == nil {
 		d.Tags = []string{}
@@ -1334,6 +1383,8 @@ func (m *Manager) updateLockedWithPrev(ownerID, idOrPath, bookID, groupName, new
 		UpdatedBy:            author,
 		SourceShareID:        oldDoc.SourceShareID,
 		SourceShareUpdatedAt: oldDoc.SourceShareUpdatedAt,
+		Archived:             oldDoc.Archived,
+		ArchivedAt:           oldDoc.ArchivedAt,
 		CreatedAt:            oldDoc.CreatedAt,
 		UpdatedAt:            now,
 	}
@@ -1501,6 +1552,121 @@ func (m *Manager) BatchDeleteBooksFor(ownerID string, bookIDs []string, deleteDo
 		count++
 	}
 	return count, nil
+}
+
+type ArchiveProposalPayload struct {
+	TargetType string `json:"target_type"` // doc | book
+	TargetID   string `json:"target_id"`
+	Archived   bool   `json:"archived"`
+}
+
+func (m *Manager) setBookArchivedLocked(ownerID, bookID string, archived bool) (*Book, error) {
+	b, err := m.getBookLocked(ownerID, bookID)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	archInt := 0
+	archAt := ""
+	if archived {
+		archInt = 1
+		archAt = now
+	}
+	if _, err := m.store.DB.Exec(`
+		UPDATE books SET archived = ?, archived_at = ?, updated_at = ?
+		WHERE id = ? AND owner_id = ?
+	`, archInt, archAt, now, b.ID, ownerID); err != nil {
+		return nil, err
+	}
+	b.Archived = archived
+	b.ArchivedAt = archAt
+	b.UpdatedAt = now
+	m.writeBookMetaFile(ownerID, b)
+	m.emit("kb_updated", map[string]any{"action": "book_archive", "book": b, "owner_id": ownerID})
+	return b, nil
+}
+
+func (m *Manager) SetBookArchivedFor(ownerID, bookID string, archived bool) (*Book, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.setBookArchivedLocked(ownerID, bookID, archived)
+}
+
+func (m *Manager) BatchSetBooksArchivedFor(ownerID string, bookIDs []string, archived bool) ([]*Book, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var updated []*Book
+	seen := map[string]bool{}
+	for _, id := range bookIDs {
+		id = strings.TrimSpace(id)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		b, err := m.setBookArchivedLocked(ownerID, id, archived)
+		if err != nil {
+			return nil, err
+		}
+		updated = append(updated, b)
+	}
+	if updated == nil {
+		updated = []*Book{}
+	}
+	return updated, nil
+}
+
+func (m *Manager) setDocArchivedLocked(ownerID, docID string, archived bool) (*Document, error) {
+	doc, err := m.getLocked(ownerID, docID)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	archInt := 0
+	archAt := ""
+	if archived {
+		archInt = 1
+		archAt = now
+	}
+	if _, err := m.store.DB.Exec(`
+		UPDATE documents SET archived = ?, archived_at = ?, updated_at = ?
+		WHERE id = ? AND owner_id = ?
+	`, archInt, archAt, now, doc.ID, ownerID); err != nil {
+		return nil, err
+	}
+	doc.Archived = archived
+	doc.ArchivedAt = archAt
+	doc.UpdatedAt = now
+	m.emit("kb_updated", map[string]any{"action": "doc_archive", "doc_id": doc.ID, "archived": archived, "owner_id": ownerID})
+	return doc, nil
+}
+
+func (m *Manager) SetDocArchivedFor(ownerID, docID string, archived bool) (*Document, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.setDocArchivedLocked(ownerID, docID, archived)
+}
+
+func (m *Manager) BatchSetDocsArchivedFor(ownerID string, docIDs []string, archived bool) ([]*Document, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var updated []*Document
+	seen := map[string]bool{}
+	for _, id := range docIDs {
+		id = strings.TrimSpace(id)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		d, err := m.setDocArchivedLocked(ownerID, id, archived)
+		if err != nil {
+			return nil, err
+		}
+		updated = append(updated, d)
+	}
+	if updated == nil {
+		updated = []*Document{}
+	}
+	return updated, nil
 }
 
 func (m *Manager) Delete(idOrPath string) error {
@@ -1716,6 +1882,46 @@ func (m *Manager) CreateProposalFor(ownerID, sessionID, messageID, action, idOrP
 				newContent = string(pretty)
 			}
 		}
+	case "archive":
+		d, err := m.getLocked(ownerID, idOrPath)
+		if err != nil {
+			return nil, err
+		}
+		var ap ArchiveProposalPayload
+		_ = json.Unmarshal([]byte(newContent), &ap)
+		ap.TargetType = "doc"
+		ap.TargetID = d.ID
+		docID = d.ID
+		resolvedPath = d.Path
+		actWord := "归档文档"
+		if !ap.Archived {
+			actWord = "取消归档文档"
+		}
+		resolvedTitle = actWord + "《" + d.Title + "》"
+		oldBytes, _ := json.MarshalIndent(ArchiveProposalPayload{TargetType: "doc", TargetID: d.ID, Archived: d.Archived}, "", "  ")
+		newBytes, _ := json.MarshalIndent(ap, "", "  ")
+		oldContent = string(oldBytes)
+		newContent = string(newBytes)
+	case "book_archive":
+		b, err := m.getBookLocked(ownerID, idOrPath)
+		if err != nil {
+			return nil, err
+		}
+		var ap ArchiveProposalPayload
+		_ = json.Unmarshal([]byte(newContent), &ap)
+		ap.TargetType = "book"
+		ap.TargetID = b.ID
+		docID = b.ID
+		resolvedPath = "书籍/" + b.Slug
+		actWord := "归档书籍"
+		if !ap.Archived {
+			actWord = "取消归档书籍"
+		}
+		resolvedTitle = actWord + "《" + b.Title + "》"
+		oldBytes, _ := json.MarshalIndent(ArchiveProposalPayload{TargetType: "book", TargetID: b.ID, Archived: b.Archived}, "", "  ")
+		newBytes, _ := json.MarshalIndent(ap, "", "  ")
+		oldContent = string(oldBytes)
+		newContent = string(newBytes)
 	default:
 		return nil, fmt.Errorf("invalid proposal action: %s", action)
 	}
@@ -1894,6 +2100,20 @@ func (m *Manager) ApproveProposalFor(ownerID, id string, editedContent *string, 
 		}
 	case "book_delete":
 		err = m.deleteBookLocked(ownerID, p.DocID, false)
+	case "archive":
+		var ap ArchiveProposalPayload
+		if jErr := json.Unmarshal([]byte(finalContent), &ap); jErr != nil {
+			err = jErr
+		} else {
+			doc, err = m.setDocArchivedLocked(ownerID, p.DocID, ap.Archived)
+		}
+	case "book_archive":
+		var ap ArchiveProposalPayload
+		if jErr := json.Unmarshal([]byte(finalContent), &ap); jErr != nil {
+			err = jErr
+		} else {
+			_, err = m.setBookArchivedLocked(ownerID, p.DocID, ap.Archived)
+		}
 	}
 	if err != nil {
 		return nil, nil, err

@@ -36,6 +36,8 @@ type LocalBook struct {
 	Storage              string   `json:"storage"`
 	SourceShareID        string   `json:"source_share_id,omitempty"`
 	SourceShareUpdatedAt string   `json:"source_share_updated_at,omitempty"`
+	Archived             bool     `json:"archived,omitempty"`
+	ArchivedAt           string   `json:"archived_at,omitempty"`
 	CreatedAt            string   `json:"created_at"`
 	UpdatedAt            string   `json:"updated_at"`
 }
@@ -54,6 +56,8 @@ type LocalDoc struct {
 	Storage              string   `json:"storage"`
 	SourceShareID        string   `json:"source_share_id,omitempty"`
 	SourceShareUpdatedAt string   `json:"source_share_updated_at,omitempty"`
+	Archived             bool     `json:"archived,omitempty"`
+	ArchivedAt           string   `json:"archived_at,omitempty"`
 	CreatedAt            string   `json:"created_at"`
 	UpdatedAt            string   `json:"updated_at"`
 }
@@ -671,6 +675,8 @@ func (a *App) LocalUpdateDoc(id, bookID, groupName, docPath, title, content stri
 		Storage:              "local",
 		SourceShareID:        old.SourceShareID,
 		SourceShareUpdatedAt: old.SourceShareUpdatedAt,
+		Archived:             old.Archived,
+		ArchivedAt:           old.ArchivedAt,
 		CreatedAt:            old.CreatedAt,
 		UpdatedAt:            now,
 	}
@@ -756,6 +762,134 @@ func (a *App) LocalDeleteDoc(id string) error {
 	}
 	st.Docs = kept
 	return a.saveStateLocked(st)
+}
+
+func (a *App) LocalSetBookArchived(id string, archived bool) (*LocalBook, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	st := a.loadStateLocked()
+	now := time.Now().UTC().Format(time.RFC3339)
+	archAt := ""
+	if archived {
+		archAt = now
+	}
+	for i := range st.Books {
+		if st.Books[i].ID == id {
+			st.Books[i].Archived = archived
+			st.Books[i].ArchivedAt = archAt
+			st.Books[i].UpdatedAt = now
+			st.Books[i].Storage = "local"
+			dir := filepath.Join(a.vaultDir, st.Books[i].Slug)
+			_ = os.MkdirAll(dir, 0o755)
+			if meta, err := json.MarshalIndent(st.Books[i], "", "  "); err == nil {
+				_ = os.WriteFile(filepath.Join(dir, ".logos-book.json"), meta, 0o644)
+			}
+			if err := a.saveStateLocked(st); err != nil {
+				return nil, err
+			}
+			b := st.Books[i]
+			return &b, nil
+		}
+	}
+	return nil, fmt.Errorf("本地书籍不存在")
+}
+
+func (a *App) LocalBatchSetBooksArchived(bookIDs []string, archived bool) ([]LocalBook, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	st := a.loadStateLocked()
+	now := time.Now().UTC().Format(time.RFC3339)
+	archAt := ""
+	if archived {
+		archAt = now
+	}
+	targets := make(map[string]bool, len(bookIDs))
+	for _, bid := range bookIDs {
+		if strings.TrimSpace(bid) != "" {
+			targets[strings.TrimSpace(bid)] = true
+		}
+	}
+	var updated []LocalBook
+	for i := range st.Books {
+		if targets[st.Books[i].ID] {
+			st.Books[i].Archived = archived
+			st.Books[i].ArchivedAt = archAt
+			st.Books[i].UpdatedAt = now
+			st.Books[i].Storage = "local"
+			dir := filepath.Join(a.vaultDir, st.Books[i].Slug)
+			_ = os.MkdirAll(dir, 0o755)
+			if meta, err := json.MarshalIndent(st.Books[i], "", "  "); err == nil {
+				_ = os.WriteFile(filepath.Join(dir, ".logos-book.json"), meta, 0o644)
+			}
+			updated = append(updated, st.Books[i])
+		}
+	}
+	if err := a.saveStateLocked(st); err != nil {
+		return nil, err
+	}
+	if updated == nil {
+		updated = []LocalBook{}
+	}
+	return updated, nil
+}
+
+func (a *App) LocalSetDocArchived(id string, archived bool) (*LocalDoc, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	st := a.loadStateLocked()
+	now := time.Now().UTC().Format(time.RFC3339)
+	archAt := ""
+	if archived {
+		archAt = now
+	}
+	for i := range st.Docs {
+		if st.Docs[i].ID == id {
+			st.Docs[i].Archived = archived
+			st.Docs[i].ArchivedAt = archAt
+			st.Docs[i].UpdatedAt = now
+			st.Docs[i].Storage = "local"
+			if err := a.saveStateLocked(st); err != nil {
+				return nil, err
+			}
+			d := st.Docs[i]
+			return &d, nil
+		}
+	}
+	return nil, fmt.Errorf("本地文档不存在")
+}
+
+func (a *App) LocalBatchSetDocsArchived(docIDs []string, archived bool) ([]LocalDoc, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	st := a.loadStateLocked()
+	now := time.Now().UTC().Format(time.RFC3339)
+	archAt := ""
+	if archived {
+		archAt = now
+	}
+	targets := make(map[string]bool, len(docIDs))
+	for _, did := range docIDs {
+		if strings.TrimSpace(did) != "" {
+			targets[strings.TrimSpace(did)] = true
+		}
+	}
+	var updated []LocalDoc
+	for i := range st.Docs {
+		if targets[st.Docs[i].ID] {
+			st.Docs[i].Archived = archived
+			st.Docs[i].ArchivedAt = archAt
+			st.Docs[i].UpdatedAt = now
+			st.Docs[i].Storage = "local"
+			updated = append(updated, st.Docs[i])
+		}
+	}
+	if err := a.saveStateLocked(st); err != nil {
+		return nil, err
+	}
+	if updated == nil {
+		updated = []LocalDoc{}
+	}
+	return updated, nil
 }
 
 func (a *App) LocalListVersions(docID string) ([]LocalDocVersion, error) {

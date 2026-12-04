@@ -445,6 +445,102 @@ $$
     return count;
   },
 
+  async setBookArchived(id: string, archived: boolean): Promise<Book> {
+    const native = getWailsApp();
+    if (native?.LocalSetBookArchived) {
+      const b = await native.LocalSetBookArchived(id, archived);
+      return { ...b, storage: 'local' };
+    }
+    const books = readBooks();
+    const idx = books.findIndex((b) => b.id === id);
+    if (idx < 0) throw new Error('本地书籍不存在');
+    const now = new Date().toISOString();
+    const updated: Book = {
+      ...books[idx],
+      archived,
+      archived_at: archived ? now : '',
+      updated_at: now,
+      storage: 'local',
+    };
+    books[idx] = updated;
+    writeBooks(books);
+    return updated;
+  },
+
+  async batchArchiveBooks(bookIds: string[], archived: boolean): Promise<Book[]> {
+    const native = getWailsApp();
+    if (native?.LocalBatchSetBooksArchived) {
+      const list = await native.LocalBatchSetBooksArchived(bookIds, archived);
+      return (list || []).map((b) => ({ ...b, storage: 'local' as const }));
+    }
+    const targets = new Set(bookIds);
+    const now = new Date().toISOString();
+    const books = readBooks();
+    const out: Book[] = [];
+    const nextBooks = books.map((b) => {
+      if (!targets.has(b.id)) return b;
+      const upd: Book = {
+        ...b,
+        archived,
+        archived_at: archived ? now : '',
+        updated_at: now,
+        storage: 'local',
+      };
+      out.push(upd);
+      return upd;
+    });
+    writeBooks(nextBooks);
+    return out;
+  },
+
+  async setDocArchived(id: string, archived: boolean): Promise<Document> {
+    const native = getWailsApp();
+    if (native?.LocalSetDocArchived) {
+      const d = await native.LocalSetDocArchived(id, archived);
+      return { ...d, storage: 'local' };
+    }
+    const docs = readDocs();
+    const idx = docs.findIndex((d) => d.id === id);
+    if (idx < 0) throw new Error('本地文档不存在');
+    const now = new Date().toISOString();
+    const updated: Document = {
+      ...docs[idx],
+      archived,
+      archived_at: archived ? now : '',
+      updated_at: now,
+      storage: 'local',
+    };
+    docs[idx] = updated;
+    writeDocs(docs);
+    return updated;
+  },
+
+  async batchArchiveDocs(docIds: string[], archived: boolean): Promise<Document[]> {
+    const native = getWailsApp();
+    if (native?.LocalBatchSetDocsArchived) {
+      const list = await native.LocalBatchSetDocsArchived(docIds, archived);
+      return (list || []).map((d) => ({ ...d, storage: 'local' as const }));
+    }
+    const targets = new Set(docIds);
+    const now = new Date().toISOString();
+    const docs = readDocs();
+    const out: Document[] = [];
+    const nextDocs = docs.map((d) => {
+      if (!targets.has(d.id)) return d;
+      const upd: Document = {
+        ...d,
+        archived,
+        archived_at: archived ? now : '',
+        updated_at: now,
+        storage: 'local',
+      };
+      out.push(upd);
+      return upd;
+    });
+    writeDocs(nextDocs);
+    return out;
+  },
+
   async linkBookShare(bookId: string, shareId: string, shareUpdatedAt: string): Promise<Book> {
     const native = getWailsApp();
     if (native?.LocalLinkBookShare) {

@@ -273,10 +273,15 @@ func (t *DocConverterTool) ExecuteWithProgress(
 			}
 		}
 
+		scannedPages := 0
+		if sc, ok := info["scanned_pages"].(float64); ok {
+			scannedPages = int(sc)
+		}
+
 		// Process multi-page PDFs in bounded batches so neither PyWorker memory nor single-RPC time overflows
 		if len(selectedIdx) > 0 {
 			batchSize := 10
-			if strings.EqualFold(p.Mode, "ocr_all") {
+			if strings.EqualFold(p.Mode, "ocr_all") || strings.EqualFold(p.Mode, "fast_ocr") || scannedPages > 0 {
 				batchSize = 4
 			}
 			var mdSections []string
@@ -295,7 +300,11 @@ func (t *DocConverterTool) ExecuteWithProgress(
 				}
 				batch := selectedIdx[start:end]
 				if onProgress != nil {
-					onProgress(doneCount, totalSel, fmt.Sprintf("正在转换第 %d - %d 页（共 %d 页）...", batch[0]+1, batch[len(batch)-1]+1, totalSel))
+					stageHint := "正在转换"
+					if strings.EqualFold(p.Mode, "ocr_all") || strings.EqualFold(p.Mode, "fast_ocr") || scannedPages > 0 {
+						stageHint = "正在 OCR 识别"
+					}
+					onProgress(doneCount, totalSel, fmt.Sprintf("%s第 %d - %d 页（共 %d 页）...", stageHint, batch[0]+1, batch[len(batch)-1]+1, totalSel))
 				}
 				batchOut, bErr := t.worker.PostJSON(ctx, "/convert", map[string]any{
 					"file_path":         targetPath,

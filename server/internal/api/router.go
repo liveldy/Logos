@@ -185,7 +185,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.4.3"
+const CurrentAppVersion = "1.4.4"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -225,19 +225,23 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/kb/books", s.handleListBooks)
 	mux.HandleFunc("POST /api/kb/books", s.handleCreateBook)
 	mux.HandleFunc("PUT /api/kb/books/{id}", s.handleUpdateBook)
+	mux.HandleFunc("POST /api/kb/books/{id}/archive", s.handleArchiveBook)
 	mux.HandleFunc("POST /api/kb/books/{id}/reorder", s.handleReorderBookDocs)
 	mux.HandleFunc("POST /api/kb/books/{id}/groups/rename", s.handleRenameBookGroup)
 	mux.HandleFunc("POST /api/kb/books/{id}/sync-share", s.handleSyncKBBookShare)
+	mux.HandleFunc("POST /api/kb/books/batch-archive", s.handleBatchArchiveBooks)
 	mux.HandleFunc("POST /api/kb/books/batch-rename", s.handleBatchRenameBooks)
 	mux.HandleFunc("POST /api/kb/books/batch-delete", s.handleBatchDeleteBooks)
 	mux.HandleFunc("DELETE /api/kb/books/{id}", s.handleDeleteBook)
 	mux.HandleFunc("GET /api/kb/docs", s.handleKBList)
 	mux.HandleFunc("POST /api/kb/docs", s.handleKBCreate)
+	mux.HandleFunc("POST /api/kb/docs/batch-archive", s.handleBatchArchiveDocs)
 	mux.HandleFunc("POST /api/kb/docs/batch-move", s.handleBatchMoveDocs)
 	mux.HandleFunc("POST /api/kb/docs/batch-rename", s.handleBatchRenameDocs)
 	mux.HandleFunc("POST /api/kb/docs/batch-delete", s.handleBatchDeleteDocs)
 	mux.HandleFunc("GET /api/kb/docs/{id}", s.handleKBGet)
 	mux.HandleFunc("PUT /api/kb/docs/{id}", s.handleKBUpdate)
+	mux.HandleFunc("POST /api/kb/docs/{id}/archive", s.handleArchiveDoc)
 	mux.HandleFunc("POST /api/kb/docs/{id}/sync-share", s.handleSyncKBDocShare)
 	mux.HandleFunc("DELETE /api/kb/docs/{id}", s.handleKBDelete)
 	mux.HandleFunc("GET /api/kb/docs/{id}/versions", s.handleKBVersions)
@@ -1091,7 +1095,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. Logos 助手发送带附件对话时，在用户消息气泡内直观展示随附文件与图片缩略图（支持点击预览与下载，历史消息持久保留）\n2. 增高会员权益卡片高度与纵向呼吸空间，提升五档等级对比视觉层次\n3. 会员权益改为严格递进式解锁（需按启蒙→博学→明辨→哲思→笃行顺序逐级解锁，前置等级未解锁时不可跳过提前解锁后续等级）\n4. 新增 .doc 旧版 Word 文档多引擎兼容转换（支持云端无头 LibreOffice / antiword / 纯 Python CFBF piece-table 及 HTML/OOXML 伪装扩展名自动识别）",
+		"changelog":           "1. 全面解决 AI 助手读取长文档截断问题：kb_read / share_read 新增 offset/limit 与行号分段游标及目录大纲，新增 workspace_read_file 读取长转换产物，消除 doc_convert 三重重复输出并升级多轮工具历史压缩策略\n2. 新增知识库书籍与文档归档功能：支持右键菜单/多选批量归档与取消归档、编辑器归档横幅恢复、侧边栏可折叠「已归档」收纳区及 AI 默认过滤与提案归档联动（三端与云端全同步）\n3. 升级图片型/扫描版 PDF 文档转换引擎：内置基于 RapidOCR 的版面行聚合、双栏识别与段落重构引擎，修复云端缺少 Pix2Text 时静默返回空内容以及整页扫描图被误判为失灵占位符的问题，全面适配 auto / fast_ocr / fast / ocr_all 模式",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",
@@ -1783,6 +1787,118 @@ func (s *Server) handleBatchDeleteBooks(w http.ResponseWriter, r *http.Request) 
 	}
 	s.auditLog(r, audit.LevelInfo, "kb", uid, "book_batch_delete", fmt.Sprintf("批量删除 %d 本书籍 (delete_docs=%v)", count, body.DeleteDocs), "")
 	writeJSON(w, 200, map[string]any{"ok": true, "deleted": count})
+}
+
+func (s *Server) handleArchiveBook(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireCloudUser(w, r)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	var body struct {
+		Archived bool `json:"archived"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	book, err := s.kbMgr.SetBookArchivedFor(uid, id, body.Archived)
+	if err != nil {
+		writeKBError(w, 400, err)
+		return
+	}
+	act := "book_archive"
+	desc := fmt.Sprintf("归档书籍《%s》", book.Title)
+	if !body.Archived {
+		act = "book_unarchive"
+		desc = fmt.Sprintf("取消归档书籍《%s》", book.Title)
+	}
+	s.auditLog(r, audit.LevelInfo, "kb", uid, act, desc, "book_id="+book.ID)
+	writeJSON(w, 200, map[string]any{"ok": true, "book": book})
+}
+
+func (s *Server) handleBatchArchiveBooks(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireCloudUser(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		BookIDs  []string `json:"book_ids"`
+		Archived bool     `json:"archived"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	books, err := s.kbMgr.BatchSetBooksArchivedFor(uid, body.BookIDs, body.Archived)
+	if err != nil {
+		writeKBError(w, 400, err)
+		return
+	}
+	act := "book_batch_archive"
+	desc := fmt.Sprintf("批量归档 %d 本书籍", len(books))
+	if !body.Archived {
+		act = "book_batch_unarchive"
+		desc = fmt.Sprintf("批量取消归档 %d 本书籍", len(books))
+	}
+	s.auditLog(r, audit.LevelInfo, "kb", uid, act, desc, "")
+	writeJSON(w, 200, map[string]any{"ok": true, "books": books})
+}
+
+func (s *Server) handleArchiveDoc(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireCloudUser(w, r)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	var body struct {
+		Archived bool `json:"archived"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	doc, err := s.kbMgr.SetDocArchivedFor(uid, id, body.Archived)
+	if err != nil {
+		writeKBError(w, 400, err)
+		return
+	}
+	act := "doc_archive"
+	desc := fmt.Sprintf("归档文档《%s》", doc.Title)
+	if !body.Archived {
+		act = "doc_unarchive"
+		desc = fmt.Sprintf("取消归档文档《%s》", doc.Title)
+	}
+	s.auditLog(r, audit.LevelInfo, "kb", uid, act, desc, "doc_id="+doc.ID)
+	writeJSON(w, 200, map[string]any{"ok": true, "doc": doc})
+}
+
+func (s *Server) handleBatchArchiveDocs(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireCloudUser(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		DocIDs   []string `json:"doc_ids"`
+		Archived bool     `json:"archived"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	docs, err := s.kbMgr.BatchSetDocsArchivedFor(uid, body.DocIDs, body.Archived)
+	if err != nil {
+		writeKBError(w, 400, err)
+		return
+	}
+	act := "doc_batch_archive"
+	desc := fmt.Sprintf("批量归档 %d 篇文档", len(docs))
+	if !body.Archived {
+		act = "doc_batch_unarchive"
+		desc = fmt.Sprintf("批量取消归档 %d 篇文档", len(docs))
+	}
+	s.auditLog(r, audit.LevelInfo, "kb", uid, act, desc, "")
+	writeJSON(w, 200, map[string]any{"ok": true, "docs": docs})
 }
 
 func (s *Server) handleKBVersions(w http.ResponseWriter, r *http.Request) {

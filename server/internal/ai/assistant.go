@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -130,11 +131,13 @@ type Assistant struct {
 	eventHook   func(ownerID, evtType string, payload any)
 	client      *http.Client
 	sem         chan struct{}
-	runsMu      sync.Mutex
-	activeRuns  map[string]context.CancelFunc
-	liveMu      sync.Mutex
-	liveRuns    map[string]*LiveRun
-	sessionLive map[string]string
+	runsMu         sync.Mutex
+	activeRuns     map[string]context.CancelFunc
+	liveMu         sync.Mutex
+	liveRuns       map[string]*LiveRun
+	sessionLive    map[string]string
+	localDocMu     sync.RWMutex
+	sessionLocal   map[string]map[string]LocalDocRef
 }
 
 type ShareRefInput struct {
@@ -186,9 +189,10 @@ func NewAssistant(cfg *config.Config, store *db.Store, kbMgr *kb.Manager, reg *t
 		// Keep Timeout = 0 so long streaming responses are governed cleanly by ctx rather than cut off mid-generation.
 		client:      &http.Client{Transport: transport},
 		sem:         make(chan struct{}, maxAI),
-		activeRuns:  make(map[string]context.CancelFunc),
-		liveRuns:    make(map[string]*LiveRun),
-		sessionLive: make(map[string]string),
+		activeRuns:   make(map[string]context.CancelFunc),
+		liveRuns:     make(map[string]*LiveRun),
+		sessionLive:  make(map[string]string),
+		sessionLocal: make(map[string]map[string]LocalDocRef),
 	}
 	asst.markStaleRunsInterrupted()
 	return asst
@@ -1662,11 +1666,311 @@ func isNonRetryableHTTPClientErr(err error) bool {
 	return false
 }
 
-// compactOaiToolHistory trims oversized tool outputs from earlier rounds so long multi-step tasks stay within context limits.
+const (
+	defaultDocReadChars = 30000
+	maxDocReadChars     = 60000
+	inlineDocRefLimit   = 32000
+	inlineShareDocLimit = 28000
+	inlineShareChLimit  = 24000
+	docConvertLLMChars  = 28000
+)
+
+type headingOutlineItem struct {
+	Level      int    `json:"level"`
+	Title      string `json:"title"`
+	Line       int    `json:"line"`
+	CharOffset int    `json:"char_offset"`
+}
+
+type textSliceResult struct {
+	Content           string               `json:"content"`
+	TotalChars        int                  `json:"total_chars"`
+	TotalLines        int                  `json:"total_lines"`
+	ReturnedStart     int                  `json:"returned_start"`
+	ReturnedEnd       int                  `json:"returned_end"`
+	ReturnedChars     int                  `json:"returned_chars"`
+	ReturnedStartLine int                  `json:"returned_start_line"`
+	ReturnedEndLine   int                  `json:"returned_end_line"`
+	HasMore           bool                 `json:"has_more"`
+	NextOffset        *int                 `json:"next_offset,omitempty"`
+	NextStartLine     *int                 `json:"next_start_line,omitempty"`
+	HeadingsOutline   []headingOutlineItem `json:"headings_outline,omitempty"`
+}
+
+func extractMarkdownHeadings(raw string, maxItems int) []headingOutlineItem {
+	if maxItems <= 0 {
+		maxItems = 60
+	}
+	lines := strings.Split(raw, "\n")
+	var out []headingOutlineItem
+	charPos := 0
+	inCode := false
+	for i, ln := range lines {
+		trimmed := strings.TrimSpace(ln)
+		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+			inCode = !inCode
+		}
+		if !inCode && strings.HasPrefix(trimmed, "#") {
+			lvl := 0
+			for lvl < len(trimmed) && lvl < 6 && trimmed[lvl] == '#' {
+				lvl++
+			}
+			if lvl > 0 && len(trimmed) > lvl && (trimmed[lvl] == ' ' || trimmed[lvl] == '\t') {
+				title := strings.TrimSpace(trimmed[lvl+1:])
+				if title != "" {
+					out = append(out, headingOutlineItem{
+						Level:      lvl,
+						Title:      title,
+						Line:       i + 1,
+						CharOffset: charPos,
+					})
+					if len(out) >= maxItems {
+						break
+					}
+				}
+			}
+		}
+		charPos += utf8.RuneCountInString(ln) + 1
+	}
+	return out
+}
+
+func returnedEndLineOffset(lines []string, completedLine int) int {
+	off := 0
+	for i := 0; i < completedLine && i < len(lines); i++ {
+		off += utf8.RuneCountInString(lines[i]) + 1
+	}
+	return off
+}
+
+func sliceMarkdownWithCursor(raw string, offset, limit, startLine, endLine int) textSliceResult {
+	totalLines := strings.Count(raw, "\n") + 1
+	if raw == "" {
+		totalLines = 0
+	}
+	if limit <= 0 {
+		limit = defaultDocReadChars
+	}
+	if limit > maxDocReadChars {
+		limit = maxDocReadChars
+	}
+
+	// Line-based slicing path when start_line or end_line is explicitly provided
+	if startLine > 0 || endLine > 0 {
+		lines := strings.Split(raw, "\n")
+		if raw == "" {
+			lines = []string{}
+		}
+		totalChars := utf8.RuneCountInString(raw)
+		if len(lines) == 0 {
+			return textSliceResult{TotalChars: 0, TotalLines: 0}
+		}
+		sL := startLine
+		if sL < 1 {
+			sL = 1
+		}
+		if sL > len(lines) {
+			return textSliceResult{
+				TotalChars:        totalChars,
+				TotalLines:        len(lines),
+				ReturnedStart:     totalChars,
+				ReturnedEnd:       totalChars,
+				ReturnedStartLine: sL,
+				ReturnedEndLine:   len(lines),
+			}
+		}
+		eL := endLine
+		if eL <= 0 || eL > len(lines) {
+			eL = len(lines)
+		}
+		if eL < sL {
+			eL = sL
+		}
+		charOffsetStart := returnedEndLineOffset(lines, sL-1)
+		var sb strings.Builder
+		writtenRunes := 0
+		actualEndLine := sL - 1
+		for i := sL - 1; i < eL; i++ {
+			lnRunes := utf8.RuneCountInString(lines[i])
+			sepRunes := 0
+			if sb.Len() > 0 {
+				sepRunes = 1
+			}
+			if sb.Len() > 0 && writtenRunes+sepRunes+lnRunes > limit {
+				break
+			}
+			if sb.Len() > 0 {
+				sb.WriteByte('\n')
+				writtenRunes++
+			}
+			sb.WriteString(lines[i])
+			writtenRunes += lnRunes
+			actualEndLine = i + 1
+			if writtenRunes >= limit {
+				break
+			}
+		}
+		chunk := sb.String()
+		chunkRunes := utf8.RuneCountInString(chunk)
+		returnedEnd := charOffsetStart + chunkRunes
+		hasMore := actualEndLine < len(lines)
+		res := textSliceResult{
+			Content:           chunk,
+			TotalChars:        totalChars,
+			TotalLines:        len(lines),
+			ReturnedStart:     charOffsetStart,
+			ReturnedEnd:       returnedEnd,
+			ReturnedChars:     chunkRunes,
+			ReturnedStartLine: sL,
+			ReturnedEndLine:   actualEndLine,
+			HasMore:           hasMore,
+		}
+		if hasMore {
+			nOff := returnedEnd
+			lineBoundary := returnedEndLineOffset(lines, actualEndLine)
+			if lineBoundary > nOff && lineBoundary <= totalChars {
+				nOff = lineBoundary
+			}
+			nLine := actualEndLine + 1
+			res.NextOffset = &nOff
+			res.NextStartLine = &nLine
+		}
+		if hasMore || sL > 1 || totalChars > 12000 {
+			res.HeadingsOutline = extractMarkdownHeadings(raw, 60)
+		}
+		return res
+	}
+
+	// Character/rune offset path
+	runes := []rune(raw)
+	totalChars := len(runes)
+	if offset < 0 {
+		offset = 0
+	}
+	if offset > totalChars {
+		offset = totalChars
+	}
+	end := offset + limit
+	if end > totalChars {
+		end = totalChars
+	}
+	// Prefer landing cleanly on a line boundary near the end so Markdown blocks are never split mid-line
+	if end < totalChars && end-offset > 800 {
+		for k := end; k > end-400 && k > offset+200; k-- {
+			if runes[k-1] == '\n' {
+				end = k
+				break
+			}
+		}
+	}
+	chunk := string(runes[offset:end])
+	startLineNum := 1
+	if offset > 0 {
+		startLineNum += strings.Count(string(runes[:offset]), "\n")
+	}
+	endLineNum := startLineNum + strings.Count(strings.TrimSuffix(chunk, "\n"), "\n")
+	if raw == "" {
+		startLineNum = 0
+		endLineNum = 0
+	}
+	hasMore := end < totalChars
+	res := textSliceResult{
+		Content:           chunk,
+		TotalChars:        totalChars,
+		TotalLines:        totalLines,
+		ReturnedStart:     offset,
+		ReturnedEnd:       end,
+		ReturnedChars:     end - offset,
+		ReturnedStartLine: startLineNum,
+		ReturnedEndLine:   endLineNum,
+		HasMore:           hasMore,
+	}
+	if hasMore {
+		nOff := end
+		nLine := endLineNum
+		if end > 0 && runes[end-1] == '\n' {
+			nLine = endLineNum + 1
+		}
+		res.NextOffset = &nOff
+		res.NextStartLine = &nLine
+		res.HeadingsOutline = extractMarkdownHeadings(raw, 60)
+	} else if offset > 0 || totalChars > 12000 {
+		res.HeadingsOutline = extractMarkdownHeadings(raw, 60)
+	}
+	return res
+}
+
+func (a *Assistant) cacheSessionLocalDocs(ownerID, sessionID string, refs []LocalDocRef) {
+	if len(refs) == 0 || strings.TrimSpace(sessionID) == "" {
+		return
+	}
+	m := make(map[string]LocalDocRef, len(refs)*2)
+	for _, ld := range refs {
+		if ld.ID != "" {
+			m[ld.ID] = ld
+		}
+		if ld.Path != "" {
+			m[ld.Path] = ld
+		}
+	}
+	key := ownerID + "|" + sessionID
+	a.localDocMu.Lock()
+	if a.sessionLocal == nil {
+		a.sessionLocal = make(map[string]map[string]LocalDocRef)
+	}
+	if existing := a.sessionLocal[key]; existing != nil {
+		for k, v := range existing {
+			if _, ok := m[k]; !ok {
+				m[k] = v
+			}
+		}
+	}
+	a.sessionLocal[key] = m
+	a.localDocMu.Unlock()
+}
+
+func (a *Assistant) lookupCachedLocalDoc(ownerID, sessionID, target string) (LocalDocRef, bool) {
+	if strings.TrimSpace(sessionID) == "" {
+		return LocalDocRef{}, false
+	}
+	trimmed := strings.TrimSpace(target)
+	norm := strings.TrimLeft(strings.ReplaceAll(trimmed, "\\", "/"), "/")
+	a.localDocMu.RLock()
+	defer a.localDocMu.RUnlock()
+	m := a.sessionLocal[ownerID+"|"+sessionID]
+	if len(m) == 0 {
+		return LocalDocRef{}, false
+	}
+	if ld, ok := m[trimmed]; ok {
+		return ld, true
+	}
+	if ld, ok := m[norm]; ok {
+		return ld, true
+	}
+	return LocalDocRef{}, false
+}
+
+// compactOaiToolHistory trims oversized tool outputs from earlier rounds so long multi-step tasks stay within context limits while preserving document-reading fidelity.
 func compactOaiToolHistory(oaiMsgs []map[string]any, keepRecentToolMsgs int) []map[string]any {
+	if keepRecentToolMsgs < 10 {
+		keepRecentToolMsgs = 10
+	}
+	toolCallNameByID := make(map[string]string)
 	var toolIndices []int
 	for i, m := range oaiMsgs {
-		if role, _ := m["role"].(string); role == "tool" {
+		role, _ := m["role"].(string)
+		if role == "assistant" {
+			if rawTCs, ok := m["tool_calls"].([]map[string]any); ok {
+				for _, tc := range rawTCs {
+					id, _ := tc["id"].(string)
+					if fn, ok := tc["function"].(map[string]any); ok {
+						if nm, _ := fn["name"].(string); id != "" && nm != "" {
+							toolCallNameByID[id] = nm
+						}
+					}
+				}
+			}
+		} else if role == "tool" {
 			toolIndices = append(toolIndices, i)
 		}
 	}
@@ -1683,16 +1987,32 @@ func compactOaiToolHistory(oaiMsgs []map[string]any, keepRecentToolMsgs int) []m
 		}
 		raw, _ := m["content"].(string)
 		runes := []rune(raw)
-		if len(runes) <= 1200 {
+		tcID, _ := m["tool_call_id"].(string)
+		toolName := toolCallNameByID[tcID]
+		isDocReader := toolName == "kb_read" || toolName == "share_read" || toolName == "workspace_read_file" || toolName == "doc_convert"
+
+		keepLimit := 5000
+		headLen := 2200
+		tailLen := 900
+		if isDocReader {
+			keepLimit = 16000
+			headLen = 4500
+			tailLen = 2000
+		}
+		if len(runes) <= keepLimit {
 			continue
 		}
 		cloned := make(map[string]any, len(m))
 		for k, v := range m {
 			cloned[k] = v
 		}
-		head := string(runes[:600])
-		tail := string(runes[len(runes)-300:])
-		cloned["content"] = fmt.Sprintf("%s\n... [历史工具输出已自动精简，原长 %d 字符，如需查看可重新读取] ...\n%s", head, len(runes), tail)
+		head := string(runes[:headLen])
+		tail := string(runes[len(runes)-tailLen:])
+		hint := "如需查看可重新读取"
+		if isDocReader {
+			hint = fmt.Sprintf("如需完整细节请用 %s 按 offset/limit 分段重读", toolName)
+		}
+		cloned["content"] = fmt.Sprintf("%s\n... [历史工具输出已精简，原长 %d 字符，%s] ...\n%s", head, len(runes), hint, tail)
 		out[i] = cloned
 	}
 	return out
@@ -1871,12 +2191,14 @@ func (a *Assistant) buildOpenAIMessagesForSession(ownerID, sessionID string, his
    - control_diagram_transform: 控制学方框图 (block) 与信号流图 (sfg) 双向转换及等价化简 / 梅森增益公式求解工具（mode: block_to_sfg / sfg_to_block / simplify_block / simplify_sfg），可输出转换后源码、渲染 SVG 与等效闭环传递函数推导
    - image_to_diagram: 科学图像转绘图源码工具（辅助不具备视觉模态的模型，或调用多模态/OpenCV+RapidOCR 将图片转为 Logos 引擎语法）
    - quiz_engine: Markdown 测验工具（支持解析与批改 [单选] / [多选] / [填空] / [论述] 题，对照解析 AI 评分并给出综合评价）。出题时可按标准 %s Markdown 格式生成并保存到知识库。
+   - 读取长文档防漏规范：当通过 kb_read、share_read、workspace_read_file 或 doc_convert 获取长文档且返回 has_more=true 时，必须按返回的 next_offset（或 next_start_line）连续循环调用读取剩余全部片段，直至 has_more=false，绝不能只看前段就下结论或编造后文。
 4. 回答精准、结构清晰，优先引用工具实测结果与公式推导步骤。`, visionDirective, "`## 1. [单选] 题干\\n- A. ...\\n> 答案: A\\n> 解析: ...`")
 
 	msgs := []map[string]any{
 		{"role": "system", "content": sysPrompt},
 	}
 
+	a.cacheSessionLocalDocs(ownerID, sessionID, localDocRefs)
 	localMap := map[string]LocalDocRef{}
 	for _, ld := range localDocRefs {
 		if ld.ID != "" {
@@ -1934,9 +2256,19 @@ func (a *Assistant) buildOpenAIMessagesForSession(ownerID, sessionID string, his
 				}
 				for _, ref := range docRefs {
 					if d, err := a.kbMgr.GetFor(ownerID, ref); err == nil {
-						ctxExtra.WriteString(fmt.Sprintf("\n\n[引用知识库文档: %s (%s)]\n```markdown\n%s\n```", d.Title, d.Path, d.Content))
+						sl := sliceMarkdownWithCursor(d.Content, 0, inlineDocRefLimit, 0, 0)
+						truncNote := ""
+						if sl.HasMore && sl.NextOffset != nil {
+							truncNote = fmt.Sprintf("\n（以上为第 1~%d 字预览，全文共 %d 字；请务必调用 kb_read(target=%q, offset=%d) 读取其余全部内容，切勿遗漏。）", sl.ReturnedEnd, sl.TotalChars, d.ID, *sl.NextOffset)
+						}
+						ctxExtra.WriteString(fmt.Sprintf("\n\n[引用知识库文档: %s (%s, id=%s)]\n```markdown\n%s\n```%s", d.Title, d.Path, d.ID, sl.Content, truncNote))
 					} else if ld, ok := localMap[ref]; ok {
-						ctxExtra.WriteString(fmt.Sprintf("\n\n[引用本地知识库文档: %s (%s)]\n```markdown\n%s\n```", ld.Title, ld.Path, ld.Content))
+						sl := sliceMarkdownWithCursor(ld.Content, 0, inlineDocRefLimit, 0, 0)
+						truncNote := ""
+						if sl.HasMore && sl.NextOffset != nil {
+							truncNote = fmt.Sprintf("\n（以上为第 1~%d 字预览，全文共 %d 字；请调用 kb_read(target=%q, offset=%d) 读取其余全部内容，切勿遗漏。）", sl.ReturnedEnd, sl.TotalChars, ld.ID, *sl.NextOffset)
+						}
+						ctxExtra.WriteString(fmt.Sprintf("\n\n[引用本地知识库文档: %s (%s, id=%s)]\n```markdown\n%s\n```%s", ld.Title, ld.Path, ld.ID, sl.Content, truncNote))
 					}
 				}
 				if len(shareRefs) > 0 && a.shareMgr != nil {
@@ -1947,14 +2279,12 @@ func (a *Assistant) buildOpenAIMessagesForSession(ownerID, sessionID string, his
 						}
 						switch itemCtx.Kind {
 						case "doc":
-							contentRunes := []rune(itemCtx.Content)
-							excerpt := itemCtx.Content
+							sl := sliceMarkdownWithCursor(itemCtx.Content, 0, inlineShareDocLimit, 0, 0)
 							truncNote := ""
-							if len(contentRunes) > 16000 {
-								excerpt = string(contentRunes[:16000])
-								truncNote = "\n（以上为前 16000 字预览；如需完整全文请告知或调用 share_read 工具。）"
+							if sl.HasMore && sl.NextOffset != nil {
+								truncNote = fmt.Sprintf("\n（以上为第 1~%d 字，全文共 %d 字；请调用 share_read(share_id=%q, offset=%d) 续读全文。）", sl.ReturnedEnd, sl.TotalChars, itemCtx.ID, *sl.NextOffset)
 							}
-							ctxExtra.WriteString(fmt.Sprintf("\n\n[引用共享区文档: %s (share_id=%s, 作者=%s)]\n```markdown\n%s\n```%s", itemCtx.Title, itemCtx.ID, itemCtx.AuthorName, excerpt, truncNote))
+							ctxExtra.WriteString(fmt.Sprintf("\n\n[引用共享区文档: %s (share_id=%s, 作者=%s)]\n```markdown\n%s\n```%s", itemCtx.Title, itemCtx.ID, itemCtx.AuthorName, sl.Content, truncNote))
 						case "book":
 							var toc strings.Builder
 							for idx, ch := range itemCtx.Chapters {
@@ -1971,14 +2301,14 @@ func (a *Assistant) buildOpenAIMessagesForSession(ownerID, sessionID string, his
 							chapterBody := ""
 							if len(itemCtx.Chapters) > 0 {
 								sel := itemCtx.Chapters[targetIdx]
-								rBody := []rune(sel.Content)
-								chExcerpt := sel.Content
-								if len(rBody) > 10000 {
-									chExcerpt = string(rBody[:10000]) + "\n...(章节已截断，完整内容可用 share_read 获取)"
+								sl := sliceMarkdownWithCursor(sel.Content, 0, inlineShareChLimit, 0, 0)
+								chExcerpt := sl.Content
+								if sl.HasMore && sl.NextOffset != nil {
+									chExcerpt += fmt.Sprintf("\n...(以上为第 1~%d 字，本章共 %d 字；请调用 share_read(share_id=%q, chapter_index=%d, offset=%d) 获取后续完整内容)", sl.ReturnedEnd, sl.TotalChars, itemCtx.ID, targetIdx, *sl.NextOffset)
 								}
 								chapterBody = fmt.Sprintf("\n当前选中章节（index=%d：%s）：\n```markdown\n%s\n```", targetIdx, sel.Title, chExcerpt)
 							}
-							ctxExtra.WriteString(fmt.Sprintf("\n\n[引用共享区书籍: %s (share_id=%s, 作者=%s, 共%d章)]\n简介：%s\n目录：\n%s%s\n提示：可使用 share_read(share_id=%q, chapter_index=...) 读取该书籍任意章节完整内容。", itemCtx.Title, itemCtx.ID, itemCtx.AuthorName, len(itemCtx.Chapters), itemCtx.Description, toc.String(), chapterBody, itemCtx.ID))
+							ctxExtra.WriteString(fmt.Sprintf("\n\n[引用共享区书籍: %s (share_id=%s, 作者=%s, 共%d章)]\n简介：%s\n目录：\n%s%s\n提示：可使用 share_read(share_id=%q, chapter_index=..., offset=...) 分段完整读取任意章节内容。", itemCtx.Title, itemCtx.ID, itemCtx.AuthorName, len(itemCtx.Chapters), itemCtx.Description, toc.String(), chapterBody, itemCtx.ID))
 						case "image":
 							attachedVision := false
 							if hasVision && itemCtx.ImagePath != "" {
@@ -2054,8 +2384,13 @@ func (a *Assistant) allAssistantTools() []map[string]any {
 			"type": "function",
 			"function": map[string]any{
 				"name":        "kb_list_books",
-				"description": "列出知识库中的所有书籍（书名、作者、封面、简介、章节数量）",
-				"parameters":  map[string]any{"type": "object", "properties": map[string]any{}},
+				"description": "列出知识库中的所有书籍（默认排除已归档书籍，可传 include_archived=true 一并列出）",
+				"parameters": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"include_archived": map[string]any{"type": "boolean", "description": "可选：是否包含已归档书籍（默认 false）"},
+					},
+				},
 			},
 		},
 		{
@@ -2115,20 +2450,26 @@ func (a *Assistant) allAssistantTools() []map[string]any {
 			"type": "function",
 			"function": map[string]any{
 				"name":        "kb_list",
-				"description": "列出当前知识库中所有 Markdown+LaTeX 文档的 ID、所属 book_id、路径、标题与标签",
-				"parameters":  map[string]any{"type": "object", "properties": map[string]any{}},
+				"description": "列出当前知识库中 Markdown+LaTeX 文档的 ID、所属 book_id、路径、标题与标签（默认排除已归档内容）",
+				"parameters": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"include_archived": map[string]any{"type": "boolean", "description": "可选：是否包含已归档文档（默认 false）"},
+					},
+				},
 			},
 		},
 		{
 			"type": "function",
 			"function": map[string]any{
 				"name":        "kb_search",
-				"description": "按关键词全文检索知识库文档",
+				"description": "按关键词全文检索知识库文档（默认检索未归档文档，可传 include_archived=true 含归档）",
 				"parameters": map[string]any{
 					"type":     "object",
 					"required": []string{"query"},
 					"properties": map[string]any{
-						"query": map[string]any{"type": "string", "description": "检索关键词"},
+						"query":            map[string]any{"type": "string", "description": "检索关键词"},
+						"include_archived": map[string]any{"type": "boolean", "description": "可选：是否包含已归档文档（默认 false）"},
 					},
 				},
 			},
@@ -2137,12 +2478,16 @@ func (a *Assistant) allAssistantTools() []map[string]any {
 			"type": "function",
 			"function": map[string]any{
 				"name":        "kb_read",
-				"description": "读取指定文档 ID 或路径的完整 Markdown+LaTeX 内容",
+				"description": "读取指定文档 ID 或路径的 Markdown+LaTeX 内容。支持通过 offset/limit 或 start_line/end_line 分段无截断读取超长文档。",
 				"parameters": map[string]any{
 					"type":     "object",
 					"required": []string{"target"},
 					"properties": map[string]any{
-						"target": map[string]any{"type": "string", "description": "文档 ID 或相对路径"},
+						"target":     map[string]any{"type": "string", "description": "文档 ID 或相对路径"},
+						"offset":     map[string]any{"type": "integer", "description": "可选：字符起始偏移量（默认 0，超长文档按返回的 next_offset 续读）"},
+						"limit":      map[string]any{"type": "integer", "description": "可选：本次最多返回字符数（默认 30000，上限 60000）"},
+						"start_line": map[string]any{"type": "integer", "description": "可选：起始行号（从 1 开始）"},
+						"end_line":   map[string]any{"type": "integer", "description": "可选：结束行号（含）"},
 					},
 				},
 			},
@@ -2151,13 +2496,17 @@ func (a *Assistant) allAssistantTools() []map[string]any {
 			"type": "function",
 			"function": map[string]any{
 				"name":        "share_read",
-				"description": "读取共享区（Shared Zone）的书籍目录/指定章节、文档全文或图像路径",
+				"description": "读取共享区（Shared Zone）的书籍目录/指定章节、文档内容或图像路径；支持 offset/limit 或 start_line/end_line 分段无截断读取超长章节与文档。",
 				"parameters": map[string]any{
 					"type":     "object",
 					"required": []string{"share_id"},
 					"properties": map[string]any{
 						"share_id":      map[string]any{"type": "string", "description": "共享项目 ID（如 shr_xxx）"},
 						"chapter_index": map[string]any{"type": "integer", "description": "可选：当共享项为书籍时，读取指定章节索引（从 0 开始）"},
+						"offset":        map[string]any{"type": "integer", "description": "可选：字符起始偏移量（默认 0）"},
+						"limit":         map[string]any{"type": "integer", "description": "可选：最多返回字符数（默认 30000，上限 60000）"},
+						"start_line":    map[string]any{"type": "integer", "description": "可选：起始行号（从 1 开始）"},
+						"end_line":      map[string]any{"type": "integer", "description": "可选：结束行号（含）"},
 					},
 				},
 			},
@@ -2250,6 +2599,41 @@ func (a *Assistant) allAssistantTools() []map[string]any {
 		{
 			"type": "function",
 			"function": map[string]any{
+				"name":        "kb_propose_archive",
+				"description": "向用户申请归档或恢复取消归档知识库中的文档或书籍（需用户允许后执行）",
+				"parameters": map[string]any{
+					"type":     "object",
+					"required": []string{"target_type", "target", "archived", "reason"},
+					"properties": map[string]any{
+						"target_type": map[string]any{"type": "string", "enum": []string{"doc", "book"}, "description": "操作对象类型：doc 或 book"},
+						"target":      map[string]any{"type": "string", "description": "文档 ID/路径，或书籍 ID/书名"},
+						"archived":    map[string]any{"type": "boolean", "description": "true=归档，false=取消归档（恢复到知识库主列表）"},
+						"reason":      map[string]any{"type": "string", "description": "向用户说明原因"},
+					},
+				},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "workspace_read_file",
+				"description": "读取当前用户工作区（uploads / artifacts，含 doc_convert 生成的 Markdown 产物或上传的 .md/.txt/.tex/.json/.csv 文件）文本内容；支持 offset/limit 或 start_line/end_line 分段无截断读取大文件。",
+				"parameters": map[string]any{
+					"type":     "object",
+					"required": []string{"file_path"},
+					"properties": map[string]any{
+						"file_path":  map[string]any{"type": "string", "description": "工作区真实文件路径或文件名/相对路径"},
+						"offset":     map[string]any{"type": "integer", "description": "可选：字符起始偏移量（默认 0）"},
+						"limit":      map[string]any{"type": "integer", "description": "可选：最多返回字符数（默认 30000，上限 60000）"},
+						"start_line": map[string]any{"type": "integer", "description": "可选：起始行号（从 1 开始）"},
+						"end_line":   map[string]any{"type": "integer", "description": "可选：结束行号（含）"},
+					},
+				},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
 				"name":        "workspace_list_files",
 				"description": "列出当前用户工作区（uploads 上传目录、artifacts 输出产物目录）中的文件与相对路径，便于查看、引用或整理文件",
 				"parameters": map[string]any{
@@ -2300,9 +2684,22 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 	}
 	switch name {
 	case "kb_list_books":
-		books, err := a.kbMgr.ListBooksFor(ownerID)
+		var p struct {
+			IncludeArchived bool `json:"include_archived"`
+		}
+		_ = json.Unmarshal([]byte(argsJSON), &p)
+		allBooks, err := a.kbMgr.ListBooksFor(ownerID)
 		if err != nil {
 			return "", nil, nil, err
+		}
+		books := allBooks
+		if !p.IncludeArchived {
+			books = make([]kb.Book, 0, len(allBooks))
+			for _, bk := range allBooks {
+				if !bk.Archived {
+					books = append(books, bk)
+				}
+			}
 		}
 		b, _ := json.Marshal(map[string]any{"ok": true, "books": books})
 		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("列出 %d 本知识库书籍", len(books))}, nil, nil
@@ -2353,7 +2750,11 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("等待用户许可：%s《%s》", action, prop.Title)}, map[string]any{"proposal": prop}, nil
 
 	case "kb_list":
-		docs, err := a.kbMgr.ListFor(ownerID)
+		var p struct {
+			IncludeArchived bool `json:"include_archived"`
+		}
+		_ = json.Unmarshal([]byte(argsJSON), &p)
+		docs, err := a.kbMgr.SearchForFiltered(ownerID, "", 0, p.IncludeArchived)
 		if err != nil {
 			return "", nil, nil, err
 		}
@@ -2362,27 +2763,111 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 
 	case "kb_search":
 		var p struct {
-			Query string `json:"query"`
+			Query           string `json:"query"`
+			IncludeArchived bool   `json:"include_archived"`
 		}
 		_ = json.Unmarshal([]byte(argsJSON), &p)
-		docs, err := a.kbMgr.SearchFor(ownerID, p.Query, 12)
+		docs, err := a.kbMgr.SearchForFiltered(ownerID, p.Query, 12, p.IncludeArchived)
 		if err != nil {
 			return "", nil, nil, err
 		}
 		b, _ := json.Marshal(map[string]any{"ok": true, "results": docs})
 		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("检索 `%s` 命中 %d 篇文档", p.Query, len(docs))}, nil, nil
 
+	case "kb_propose_archive":
+		var p struct {
+			TargetType string `json:"target_type"`
+			Target     string `json:"target"`
+			Archived   bool   `json:"archived"`
+			Reason     string `json:"reason"`
+		}
+		if err := json.Unmarshal([]byte(argsJSON), &p); err != nil {
+			return "", nil, nil, err
+		}
+		action := "archive"
+		if strings.EqualFold(strings.TrimSpace(p.TargetType), "book") {
+			action = "book_archive"
+		}
+		payloadBytes, _ := json.Marshal(kb.ArchiveProposalPayload{
+			TargetType: p.TargetType,
+			TargetID:   p.Target,
+			Archived:   p.Archived,
+		})
+		prop, err := a.kbMgr.CreateProposalFor(ownerID, sess.ID, "", action, p.Target, "", p.Reason, string(payloadBytes))
+		if err != nil {
+			return "", nil, nil, err
+		}
+		policy := a.currentSessionPolicy(ownerID, sess.ID, sess.PermissionPolicy)
+		sess.PermissionPolicy = policy
+		if policy == string(config.PolicySessionAuto) {
+			approved, _, aErr := a.kbMgr.ApproveProposalFor(ownerID, prop.ID, nil, "会话权限策略自动允许")
+			if aErr == nil {
+				prop = approved
+				emit(StreamEvent{Type: "proposal", Data: prop})
+				b, _ := json.Marshal(map[string]any{"ok": true, "status": "approved", "proposal_id": prop.ID})
+				return string(b), &tools.Result{OK: true, ToolID: name, Summary: "已自动执行：" + prop.Title}, map[string]any{"proposal": prop}, nil
+			}
+		}
+		emit(StreamEvent{Type: "proposal", Data: prop})
+		b, _ := json.Marshal(map[string]any{"ok": true, "status": "pending_user_approval", "proposal_id": prop.ID, "title": prop.Title, "message": "归档变更已提交审批队列，等待用户允许后生效。"})
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: "等待用户许可：" + prop.Title}, map[string]any{"proposal": prop}, nil
+
 	case "kb_read":
 		var p struct {
-			Target string `json:"target"`
+			Target    string `json:"target"`
+			Offset    int    `json:"offset"`
+			Limit     int    `json:"limit"`
+			StartLine int    `json:"start_line"`
+			EndLine   int    `json:"end_line"`
 		}
 		_ = json.Unmarshal([]byte(argsJSON), &p)
 		doc, err := a.kbMgr.GetFor(ownerID, p.Target)
 		if err != nil {
+			if ld, ok := a.lookupCachedLocalDoc(ownerID, sess.ID, p.Target); ok {
+				doc = &kb.Document{
+					ID:        ld.ID,
+					Path:      ld.Path,
+					Title:     ld.Title,
+					Content:   ld.Content,
+					WordCount: utf8.RuneCountInString(ld.Content),
+				}
+				err = nil
+			}
+		}
+		if err != nil {
 			return "", nil, nil, err
 		}
-		b, _ := json.Marshal(map[string]any{"ok": true, "document": doc})
-		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已读取《%s》", doc.Title)}, nil, nil
+		sl := sliceMarkdownWithCursor(doc.Content, p.Offset, p.Limit, p.StartLine, p.EndLine)
+		docCopy := *doc
+		docCopy.Content = sl.Content
+		out := map[string]any{
+			"ok":                  true,
+			"document":            docCopy,
+			"total_chars":         sl.TotalChars,
+			"total_lines":         sl.TotalLines,
+			"returned_start":      sl.ReturnedStart,
+			"returned_end":        sl.ReturnedEnd,
+			"returned_chars":      sl.ReturnedChars,
+			"returned_start_line": sl.ReturnedStartLine,
+			"returned_end_line":   sl.ReturnedEndLine,
+			"has_more":            sl.HasMore,
+		}
+		if sl.NextOffset != nil {
+			out["next_offset"] = *sl.NextOffset
+			out["read_hint"] = fmt.Sprintf("文档仍有后续内容（共 %d 字符），请调用 kb_read(target=%q, offset=%d) 继续读取。", sl.TotalChars, doc.ID, *sl.NextOffset)
+		}
+		if sl.NextStartLine != nil {
+			out["next_start_line"] = *sl.NextStartLine
+		}
+		if len(sl.HeadingsOutline) > 0 {
+			out["headings_outline"] = sl.HeadingsOutline
+		}
+		b, _ := json.Marshal(out)
+		summary := fmt.Sprintf("已读取《%s》（%d-%d/%d 字）", doc.Title, sl.ReturnedStart, sl.ReturnedEnd, sl.TotalChars)
+		if !sl.HasMore && p.Offset == 0 && p.StartLine == 0 {
+			summary = fmt.Sprintf("已完整读取《%s》（%d 字）", doc.Title, sl.TotalChars)
+		}
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: summary}, nil, nil
 
 	case "share_read":
 		if a.shareMgr == nil {
@@ -2391,6 +2876,10 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		var p struct {
 			ShareID      string `json:"share_id"`
 			ChapterIndex *int   `json:"chapter_index"`
+			Offset       int    `json:"offset"`
+			Limit        int    `json:"limit"`
+			StartLine    int    `json:"start_line"`
+			EndLine      int    `json:"end_line"`
 		}
 		_ = json.Unmarshal([]byte(argsJSON), &p)
 		ctxItem, err := a.shareMgr.GetShareContextForAI(strings.TrimSpace(p.ShareID), ownerID)
@@ -2407,7 +2896,26 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		}
 		switch ctxItem.Kind {
 		case "doc":
-			out["content"] = ctxItem.Content
+			sl := sliceMarkdownWithCursor(ctxItem.Content, p.Offset, p.Limit, p.StartLine, p.EndLine)
+			out["content"] = sl.Content
+			out["total_chars"] = sl.TotalChars
+			out["total_lines"] = sl.TotalLines
+			out["returned_start"] = sl.ReturnedStart
+			out["returned_end"] = sl.ReturnedEnd
+			out["returned_chars"] = sl.ReturnedChars
+			out["returned_start_line"] = sl.ReturnedStartLine
+			out["returned_end_line"] = sl.ReturnedEndLine
+			out["has_more"] = sl.HasMore
+			if sl.NextOffset != nil {
+				out["next_offset"] = *sl.NextOffset
+				out["read_hint"] = fmt.Sprintf("共享文档仍有后续内容（共 %d 字符），请调用 share_read(share_id=%q, offset=%d) 续读。", sl.TotalChars, ctxItem.ID, *sl.NextOffset)
+			}
+			if sl.NextStartLine != nil {
+				out["next_start_line"] = *sl.NextStartLine
+			}
+			if len(sl.HeadingsOutline) > 0 {
+				out["headings_outline"] = sl.HeadingsOutline
+			}
 		case "book":
 			toc := make([]map[string]any, 0, len(ctxItem.Chapters))
 			for idx, ch := range ctxItem.Chapters {
@@ -2415,6 +2923,7 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 					"index":      idx,
 					"title":      ch.Title,
 					"group_name": ch.GroupName,
+					"char_count": utf8.RuneCountInString(ch.Content),
 				})
 			}
 			out["chapters_toc"] = toc
@@ -2423,8 +2932,30 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 				chIdx = *p.ChapterIndex
 			}
 			if len(ctxItem.Chapters) > 0 {
+				ch := ctxItem.Chapters[chIdx]
+				sl := sliceMarkdownWithCursor(ch.Content, p.Offset, p.Limit, p.StartLine, p.EndLine)
+				chCopy := ch
+				chCopy.Content = sl.Content
 				out["chapter_index"] = chIdx
-				out["chapter"] = ctxItem.Chapters[chIdx]
+				out["chapter"] = chCopy
+				out["total_chars"] = sl.TotalChars
+				out["total_lines"] = sl.TotalLines
+				out["returned_start"] = sl.ReturnedStart
+				out["returned_end"] = sl.ReturnedEnd
+				out["returned_chars"] = sl.ReturnedChars
+				out["returned_start_line"] = sl.ReturnedStartLine
+				out["returned_end_line"] = sl.ReturnedEndLine
+				out["has_more"] = sl.HasMore
+				if sl.NextOffset != nil {
+					out["next_offset"] = *sl.NextOffset
+					out["read_hint"] = fmt.Sprintf("该章节仍有后续内容（共 %d 字符），请调用 share_read(share_id=%q, chapter_index=%d, offset=%d) 续读。", sl.TotalChars, ctxItem.ID, chIdx, *sl.NextOffset)
+				}
+				if sl.NextStartLine != nil {
+					out["next_start_line"] = *sl.NextStartLine
+				}
+				if len(sl.HeadingsOutline) > 0 {
+					out["headings_outline"] = sl.HeadingsOutline
+				}
 			}
 		case "image":
 			out["file_path"] = ctxItem.ImagePath
@@ -2544,6 +3075,66 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 			"message":     "移动/重命名提案已提交审批队列，等待用户允许后生效。",
 		})
 		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("等待用户许可：移动《%s》", prop.Title)}, map[string]any{"proposal": prop}, nil
+
+	case "workspace_read_file":
+		var p struct {
+			FilePath  string `json:"file_path"`
+			Offset    int    `json:"offset"`
+			Limit     int    `json:"limit"`
+			StartLine int    `json:"start_line"`
+			EndLine   int    `json:"end_line"`
+		}
+		_ = json.Unmarshal([]byte(argsJSON), &p)
+		if a.cfg == nil {
+			return "", nil, nil, fmt.Errorf("工作区配置不可用")
+		}
+		resolved := tools.ResolveTenantFilePath(a.cfg, a.store, ownerID, sess.ID, p.FilePath)
+		if resolved == "" {
+			return "", nil, nil, fmt.Errorf("未找到工作区文件: %s", p.FilePath)
+		}
+		_, uploadsDir, artifactsDir := a.cfg.UserDirs(ownerID)
+		upClean := filepath.Clean(uploadsDir) + string(filepath.Separator)
+		artClean := filepath.Clean(artifactsDir) + string(filepath.Separator)
+		lowResolved := strings.ToLower(filepath.Clean(resolved))
+		if !strings.HasPrefix(lowResolved, strings.ToLower(upClean)) && !strings.HasPrefix(lowResolved, strings.ToLower(artClean)) {
+			return "", nil, nil, fmt.Errorf("仅支持读取当前用户 uploads 或 artifacts 工作区文件")
+		}
+		ext := strings.ToLower(filepath.Ext(resolved))
+		switch ext {
+		case ".pdf", ".doc", ".docx", ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif":
+			return "", nil, nil, fmt.Errorf("文件 %s 为富媒体/二进制格式，请先调用 doc_convert(file_path=%q) 转为 Markdown 后再阅读产物", filepath.Base(resolved), resolved)
+		}
+		rawBytes, rErr := os.ReadFile(resolved)
+		if rErr != nil {
+			return "", nil, nil, rErr
+		}
+		sl := sliceMarkdownWithCursor(string(rawBytes), p.Offset, p.Limit, p.StartLine, p.EndLine)
+		out := map[string]any{
+			"ok":                  true,
+			"file_path":           resolved,
+			"filename":            filepath.Base(resolved),
+			"content":             sl.Content,
+			"total_chars":         sl.TotalChars,
+			"total_lines":         sl.TotalLines,
+			"returned_start":      sl.ReturnedStart,
+			"returned_end":        sl.ReturnedEnd,
+			"returned_chars":      sl.ReturnedChars,
+			"returned_start_line": sl.ReturnedStartLine,
+			"returned_end_line":   sl.ReturnedEndLine,
+			"has_more":            sl.HasMore,
+		}
+		if sl.NextOffset != nil {
+			out["next_offset"] = *sl.NextOffset
+			out["read_hint"] = fmt.Sprintf("文件仍有后续内容（共 %d 字符），请调用 workspace_read_file(file_path=%q, offset=%d) 继续读取。", sl.TotalChars, resolved, *sl.NextOffset)
+		}
+		if sl.NextStartLine != nil {
+			out["next_start_line"] = *sl.NextStartLine
+		}
+		if len(sl.HeadingsOutline) > 0 {
+			out["headings_outline"] = sl.HeadingsOutline
+		}
+		b, _ := json.Marshal(out)
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已读取 %s（%d-%d/%d 字）", filepath.Base(resolved), sl.ReturnedStart, sl.ReturnedEnd, sl.TotalChars)}, nil, nil
 
 	case "workspace_list_files":
 		var p struct {
@@ -2684,6 +3275,44 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 			return "", res, nil, err
 		}
 		a.recordToolArtifactsToSession(ownerID, sess.ID, name, res)
+		if name == "doc_convert" && res != nil && res.OK && res.Data != nil {
+			mdStr, _ := res.Data["markdown"].(string)
+			if mdStr == "" {
+				mdStr = res.MarkdownSnippet
+			}
+			sl := sliceMarkdownWithCursor(mdStr, 0, docConvertLLMChars, 0, 0)
+			llmPayload := map[string]any{
+				"ok":          true,
+				"summary":     res.Summary,
+				"engine_used": res.Data["engine_used"],
+				"source_path": res.Data["source_path"],
+				"pages":       res.Data["pages"],
+				"markdown":    sl.Content,
+				"total_chars": sl.TotalChars,
+				"total_lines": sl.TotalLines,
+				"has_more":    sl.HasMore,
+			}
+			if mp, _ := res.Data["markdown_path"].(string); mp != "" {
+				llmPayload["markdown_path"] = mp
+			}
+			if mu, _ := res.Data["markdown_url"].(string); mu != "" {
+				llmPayload["markdown_url"] = mu
+			}
+			if ip, ok := res.Data["intermediate_paths"]; ok {
+				llmPayload["intermediate_paths"] = ip
+			}
+			if sl.HasMore && sl.NextOffset != nil {
+				llmPayload["next_offset"] = *sl.NextOffset
+				if mp, _ := res.Data["markdown_path"].(string); mp != "" {
+					llmPayload["read_hint"] = fmt.Sprintf("转换结果全文共 %d 字符，已保存至 %s；以上为前 %d 字符，请调用 workspace_read_file(file_path=%q, offset=%d) 分段读取其余全部内容。", sl.TotalChars, mp, sl.ReturnedChars, mp, *sl.NextOffset)
+				}
+				if len(sl.HeadingsOutline) > 0 {
+					llmPayload["headings_outline"] = sl.HeadingsOutline
+				}
+			}
+			b, _ := json.Marshal(llmPayload)
+			return string(b), res, nil, nil
+		}
 		b, _ := json.Marshal(res)
 		return string(b), res, nil, nil
 	}
