@@ -1,23 +1,34 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Archive,
+  ArchiveRestore,
   ArrowDown,
+  ArrowUp,
   AtSign,
   Bot,
   Check,
   ChevronDown,
   ChevronRight,
+  CircleDollarSign,
+  Clock,
+  Copy,
+  CornerDownLeft,
   Download,
   Edit3,
   FileText,
   FileUp,
+  Gauge,
   Image as ImageIcon,
+  Info,
   Loader2,
+  Play,
   Plus,
   Send,
   ShieldCheck,
   Sparkles,
   Square,
   Trash2,
+  Undo2,
   Wrench,
   X,
 } from 'lucide-react';
@@ -27,6 +38,8 @@ import {
   ChatRunSnapshot,
   ChatSegment,
   ChatSession,
+  ChatSessionStats,
+  ChatSessionsStatsOverview,
   DocSummary,
   Document,
   Proposal,
@@ -34,6 +47,7 @@ import {
   ShareRefItem,
   ToolCallRecord,
   ToolResult,
+  TurnMetrics,
 } from '../types';
 import { ProposalCard } from './ApprovalQueuePanel';
 import { useDialog } from './DialogContext';
@@ -61,6 +75,34 @@ function formatAttSize(bytes?: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function formatCompactMetricsDate(iso?: string): string {
+  const d = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(d.getTime())) return '';
+  const m = d.getMonth() + 1;
+  const day = d.getDate();
+  const hh = d.getHours();
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${m}月${day}日 ${hh}:${mm}`;
+}
+
+function formatCompactTokens(n?: number): string {
+  const v = Number(n || 0);
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
+  if (v >= 1000) return `${(v / 1000).toFixed(1)}k`;
+  return String(Math.round(v));
+}
+
+function formatCompactDuration(ms?: number): string {
+  const v = Number(ms || 0);
+  if (v <= 0) return '0.1s';
+  if (v < 1000) return `${Math.round(v)}ms`;
+  const sec = v / 1000;
+  if (sec < 60) return `${sec.toFixed(1)}s`;
+  const mins = Math.floor(sec / 60);
+  const rem = Math.round(sec % 60);
+  return `${mins}m${rem}s`;
 }
 
 function extractMessageAttachments(m: ChatMessage): PendingAttachment[] {
@@ -202,6 +244,17 @@ export const ChatAssistantPane: React.FC<Props> = ({
   const touchStartYRef = useRef<number | null>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [expandedThinking, setExpandedThinking] = useState<Record<string, boolean>>({});
+  const [copiedId, setCopiedId] = useState('');
+  const [recallingId, setRecallingId] = useState('');
+  const [interjecting, setInterjecting] = useState(false);
+  const [suspendedRun, setSuspendedRun] = useState<ChatRunSnapshot | null>(null);
+  const [showInfoModal, setShowInfoModal] = useState(false);
+  const [statsLoading, setStatsLoading] = useState(false);
+  const [statsSessions, setStatsSessions] = useState<ChatSessionStats[]>([]);
+  const [statsOverview, setStatsOverview] = useState<ChatSessionsStatsOverview | null>(null);
+  const [statsTab, setStatsTab] = useState<'active' | 'archived'>('active');
+  const [modalRenameId, setModalRenameId] = useState('');
+  const [modalRenameVal, setModalRenameVal] = useState('');
 
   const sessKey = activeSession?.id || '__draft__';
   const attachments = attachmentsBySess[sessKey] || [];
@@ -280,7 +333,12 @@ export const ChatAssistantPane: React.FC<Props> = ({
           messagesCacheRef.current.set(list[0].id, msgs);
           setMessages(msgs);
           if (activeRun && activeRun.status === 'running') {
+            setSuspendedRun(null);
             void executeCloudRunStream({ mode: 'attach', session: list[0], resumeRun: activeRun });
+          } else if (activeRun && activeRun.status === 'suspended') {
+            setSuspendedRun(activeRun);
+          } else {
+            setSuspendedRun(null);
           }
         }
       } catch {
@@ -381,7 +439,12 @@ export const ChatAssistantPane: React.FC<Props> = ({
       messagesCacheRef.current.set(s.id, msgs);
       setMessages(msgs);
       if (activeRun && activeRun.status === 'running') {
+        setSuspendedRun(null);
         void executeCloudRunStream({ mode: 'attach', session: s, resumeRun: activeRun });
+      } else if (activeRun && activeRun.status === 'suspended') {
+        setSuspendedRun(activeRun);
+      } else {
+        setSuspendedRun(null);
       }
     } catch {
       if (!cachedMsgs && !unmountedRef.current && myEpoch === runEpochRef.current) {
@@ -659,6 +722,40 @@ export const ChatAssistantPane: React.FC<Props> = ({
           accSegments = [...accSegments, { type: 'tool', tool: tc, done: true }];
         }
         setStreamSegments(accSegments);
+      } else if (evt.type === 'interject_turn') {
+        const d = evt.data as { assistant_msg?: ChatMessage; user_msg?: ChatMessage };
+        setMessages((prev) => {
+          const next = [...prev];
+          if (d?.assistant_msg) next.push(d.assistant_msg);
+          if (d?.user_msg) next.push(d.user_msg);
+          return next;
+        });
+        accText = '';
+        accReason = '';
+        accTools = [];
+        accSegments = [];
+        setStreamSegments([]);
+      } else if (evt.type === 'suspended') {
+        setSuspendedRun({
+          id: activeRunIdRef.current,
+          session_id: liveSessionIdRef.current || currentSess?.id || '',
+          status: 'suspended',
+          last_seq: lastSeqRef.current,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          error: typeof evt.data === 'string' ? evt.data : '服务端更新挂起',
+        });
+        const sid = liveSessionIdRef.current || currentSess?.id;
+        if (sid) {
+          void api.getMessages(sid).then((msgs) => {
+            if (!isDetached()) setMessages(msgs);
+          }).catch(() => {});
+        }
+        accText = '';
+        accReason = '';
+        accTools = [];
+        accSegments = [];
+        setStreamSegments([]);
       } else if (evt.type === 'rollback') {
         void onTurnRollback?.();
         const note = `\n\n> ↩️ 已回退编辑前文档状态。`;
@@ -871,6 +968,176 @@ export const ChatAssistantPane: React.FC<Props> = ({
         attachments: curAttachments,
       },
     });
+  };
+
+  const handleCopyMessage = async (id: string, content: string) => {
+    try {
+      await navigator.clipboard.writeText(content || '');
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId((prev) => (prev === id ? '' : prev)), 1500);
+    } catch {
+      dialog.toast('复制失败，请手动选中复制', 'error');
+    }
+  };
+
+  const handleRecallMessage = async (msg: ChatMessage) => {
+    const sid = activeSessionRef.current?.id || msg.session_id;
+    if (!sid || !msg.id) return;
+    setRecallingId(msg.id);
+    try {
+      const res = await api.recallMessage(sid, msg.id);
+      const msgs = await api.getMessages(sid);
+      setMessages(msgs);
+      messagesCacheRef.current.set(sid, msgs);
+      if (res?.content) setInput(res.content);
+      setSuspendedRun(null);
+      dialog.toast('已撤回本轮对话并恢复提示词到输入框', 'info');
+    } catch (e: any) {
+      dialog.toast(e?.message || '撤回失败', 'error');
+    } finally {
+      setRecallingId('');
+    }
+  };
+
+  const handleInterject = async () => {
+    const sid = liveSessionIdRef.current || activeSessionRef.current?.id;
+    const text = input.trim();
+    if (!sid || !text || interjecting) return;
+    setInterjecting(true);
+    try {
+      await api.interjectSession(sid, text);
+      setInput('');
+      stickToBottomRef.current = true;
+    } catch (e: any) {
+      dialog.toast(e?.message || '插话发送失败', 'error');
+    } finally {
+      setInterjecting(false);
+    }
+  };
+
+  const handleResumeSuspended = async () => {
+    if (!suspendedRun?.id || streaming) return;
+    const curSess = activeSessionRef.current;
+    setSuspendedRun(null);
+    stickToBottomRef.current = true;
+    setStreaming(true);
+    streamingRef.current = true;
+    setStreamSegments([]);
+    activeRunIdRef.current = '';
+    lastSeqRef.current = 0;
+    try {
+      await api.resumeChatRun(suspendedRun.id, (evt) => {
+        if (evt.type === 'run' && evt.data?.id) activeRunIdRef.current = String(evt.data.id);
+        if (evt.type === 'reasoning') {
+          setStreamSegments((prev) => {
+            const last = prev[prev.length - 1];
+            const chunk = typeof evt.data === 'string' ? evt.data : evt.data?.content || '';
+            if (last && last.type === 'thinking' && !last.done) {
+              return [...prev.slice(0, -1), { ...last, content: (last.content || '') + chunk }];
+            }
+            return [...prev, { type: 'thinking', content: chunk, done: false }];
+          });
+        } else if (evt.type === 'delta') {
+          const chunk = typeof evt.data === 'string' ? evt.data : evt.data?.content || '';
+          setStreamSegments((prev) => {
+            const last = prev[prev.length - 1];
+            if (last && last.type === 'text') return [...prev.slice(0, -1), { ...last, content: (last.content || '') + chunk }];
+            return [...prev, { type: 'text', content: chunk, done: true }];
+          });
+        } else if (evt.type === 'done' && evt.data) {
+          const finalMsg = evt.data as ChatMessage;
+          setMessages((prev) => [...prev, finalMsg]);
+          setStreamSegments([]);
+        }
+      });
+      await onTurnFinished?.();
+    } catch (e: any) {
+      dialog.toast(e?.message || '续写恢复失败', 'error');
+      if (curSess) {
+        void api.getMessages(curSess.id).then(setMessages).catch(() => {});
+      }
+    } finally {
+      setStreaming(false);
+      streamingRef.current = false;
+    }
+  };
+
+  const loadSessionStats = async () => {
+    setStatsLoading(true);
+    try {
+      const res = await api.listSessionsStats();
+      setStatsSessions((res.sessions || []) as ChatSessionStats[]);
+      setStatsOverview((res.overview || null) as ChatSessionsStatsOverview | null);
+    } catch (e: any) {
+      dialog.toast(e?.message || '加载对话统计失败', 'error');
+    } finally {
+      setStatsLoading(false);
+    }
+  };
+
+  const openInfoManager = () => {
+    setShowInfoModal(true);
+    void loadSessionStats();
+  };
+
+  const handleArchiveInModal = async (s: ChatSessionStats, archived: boolean) => {
+    try {
+      await api.archiveSession(s.id, archived);
+      const list = await api.listSessions();
+      setSessions(list);
+      if (archived && activeSession?.id === s.id) {
+        if (list.length > 0) await selectSession(list[0]);
+        else {
+          setActiveSession(null);
+          setMessages([]);
+        }
+      }
+      await loadSessionStats();
+    } catch (e: any) {
+      dialog.toast(e?.message || '操作失败', 'error');
+    }
+  };
+
+  const handleRenameInModal = async (s: ChatSessionStats) => {
+    const nextTitle = modalRenameVal.trim();
+    if (!nextTitle) {
+      setModalRenameId('');
+      return;
+    }
+    try {
+      const upd = await api.renameSession(s.id, nextTitle);
+      setSessions((prev) => prev.map((x) => (x.id === upd.id ? upd : x)));
+      if (activeSession?.id === upd.id) setActiveSession(upd);
+      setModalRenameId('');
+      await loadSessionStats();
+    } catch (e: any) {
+      dialog.toast(e?.message || '重命名失败', 'error');
+    }
+  };
+
+  const handleDeleteInModal = async (s: ChatSessionStats) => {
+    const ok = await dialog.confirm({
+      title: '删除对话',
+      message: `确认彻底删除对话《${s.title}》及其附件记录？`,
+      confirmText: '确认删除',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.deleteSession(s.id);
+      const list = await api.listSessions();
+      setSessions(list);
+      if (activeSession?.id === s.id) {
+        if (list.length > 0) await selectSession(list[0]);
+        else {
+          setActiveSession(null);
+          setMessages([]);
+        }
+      }
+      await loadSessionStats();
+    } catch (e: any) {
+      dialog.toast(e?.message || '删除失败', 'error');
+    }
   };
 
   const getMessageSegments = (m: ChatMessage): ChatSegment[] => {
@@ -1140,6 +1407,14 @@ export const ChatAssistantPane: React.FC<Props> = ({
               <button className="btn btn-sm" onClick={() => void newSession()} title="新对话">
                 <Plus size={14} />
               </button>
+              <button
+                className="btn btn-sm"
+                onClick={openInfoManager}
+                title="对话统计与管理"
+                aria-label="对话统计与管理"
+              >
+                <Info size={14} />
+              </button>
               {onMobileBack && (
                 <button
                   className="btn btn-sm mobile-only-btn"
@@ -1203,11 +1478,44 @@ export const ChatAssistantPane: React.FC<Props> = ({
           {messages.map((m) => {
             const msgAtts = m.role === 'user' ? extractMessageAttachments(m) : [];
             const msgRefs = m.role === 'user' ? extractMessageRefs(m) : [];
+            const metrics = m.metadata?.metrics as TurnMetrics | undefined;
+            const toolCount = metrics?.tool_calls_count ?? (m.tool_calls?.length || 0);
+            const isInterjected = !!m.metadata?.interjected;
             return (
               <div key={m.id} className={`msg-bubble ${m.role}`}>
                 <div className="msg-role">
-                  <span>{m.role === 'user' ? '你' : 'Logos'}</span>
-                  <span>{new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <span>{m.role === 'user' ? '你' : 'Logos'}</span>
+                    {isInterjected && <span className="badge" style={{ padding: '1px 6px', fontSize: 10 }}>插话</span>}
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center' }}>
+                    <span>{new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                    {m.role === 'user' && (
+                      <span className="msg-user-actions">
+                        <button
+                          type="button"
+                          className="msg-action-icon"
+                          onClick={() => void handleCopyMessage(m.id, m.content)}
+                          title="复制提示词"
+                          aria-label="复制提示词"
+                        >
+                          {copiedId === m.id ? <Check size={12} /> : <Copy size={12} />}
+                        </button>
+                        {!m.id.startsWith('tmp_') && (
+                          <button
+                            type="button"
+                            className="msg-action-icon is-danger"
+                            disabled={recallingId === m.id}
+                            onClick={() => void handleRecallMessage(m)}
+                            title="撤回本轮提问及回答"
+                            aria-label="撤回"
+                          >
+                            <Undo2 size={12} />
+                          </button>
+                        )}
+                      </span>
+                    )}
+                  </span>
                 </div>
                 {(msgAtts.length > 0 || msgRefs.length > 0) && (
                   <div className="msg-attachments">
@@ -1260,9 +1568,52 @@ export const ChatAssistantPane: React.FC<Props> = ({
                   </div>
                 )}
                 {renderSegments(getMessageSegments(m), false, m.id)}
+                {m.role === 'assistant' && !m.id.startsWith('partial_') && (
+                  <div className="msg-metrics-bar">
+                    <span className="msg-metric-item">{formatCompactMetricsDate(m.created_at)}</span>
+                    <span className="msg-metric-item" aria-label="输入 Token">
+                      <ArrowUp size={12} /> {formatCompactTokens(metrics?.prompt_tokens)}
+                    </span>
+                    <span className="msg-metric-item" aria-label="输出 Token">
+                      <ArrowDown size={12} /> {formatCompactTokens(metrics?.completion_tokens)}
+                    </span>
+                    <span className="msg-metric-item" aria-label="生成速度">
+                      <Gauge size={12} /> {(metrics?.tokens_per_sec || 0).toFixed(1)} tok/s
+                    </span>
+                    <span className="msg-metric-item" aria-label="估算费用">
+                      <CircleDollarSign size={12} /> ¥{(metrics?.cost || 0).toFixed(4)}
+                    </span>
+                    <span className="msg-metric-item" aria-label="总耗时">
+                      <Clock size={12} /> {formatCompactDuration(metrics?.duration_ms)}
+                    </span>
+                    <span className="msg-metric-item" aria-label="工具调用次数">
+                      <Wrench size={12} /> {toolCount}
+                    </span>
+                    <button
+                      type="button"
+                      className="msg-metric-copy"
+                      onClick={() => void handleCopyMessage(m.id, m.content)}
+                      title="复制回复内容"
+                      aria-label="复制回复内容"
+                    >
+                      {copiedId === m.id ? <Check size={12} /> : <Copy size={12} />}
+                    </button>
+                  </div>
+                )}
               </div>
             );
           })}
+
+          {suspendedRun && !streaming && (
+            <div className="msg-bubble" style={{ borderColor: 'var(--accent)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                {suspendedRun.error || '服务端已完成更新，上一次生成进度已挂起保护'}
+              </span>
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => void handleResumeSuspended()}>
+                <Play size={12} /> 继续生成
+              </button>
+            </div>
+          )}
 
           {streaming && (
             <div className="msg-bubble assistant">
@@ -1419,10 +1770,14 @@ export const ChatAssistantPane: React.FC<Props> = ({
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();
-              void sendMessage();
+              if (streaming) {
+                if (input.trim()) void handleInterject();
+              } else {
+                void sendMessage();
+              }
             }
           }}
-          placeholder="向 Logos 提问，可直接拖入或粘贴图片/文档，或输入 /search /diagram /kb"
+          placeholder={streaming ? 'AI 正在运行，输入内容按回车或点击「插话」即可实时补充引导…' : '向 Logos 提问，可直接拖入或粘贴图片/文档，或输入 /search /diagram /kb'}
         />
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1467,17 +1822,195 @@ export const ChatAssistantPane: React.FC<Props> = ({
               />
             </label>
           </div>
-          {streaming ? (
-            <button type="button" className="btn btn-danger btn-sm" onClick={() => void handleAbort()}>
-              <Square size={12} /> 中断
-            </button>
-          ) : (
-            <button className="btn btn-primary btn-sm" type="submit" disabled={!input.trim() && attachments.length === 0}>
-              <Send size={13} /> 发送
-            </button>
-          )}
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            {streaming ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={!input.trim() || interjecting}
+                  onClick={() => void handleInterject()}
+                  title="向当前运行中的对话实时插话"
+                >
+                  <CornerDownLeft size={12} /> {interjecting ? '发送中' : '插话'}
+                </button>
+                <button type="button" className="btn btn-danger btn-sm" onClick={() => void handleAbort()}>
+                  <Square size={12} /> 中断
+                </button>
+              </>
+            ) : (
+              <button className="btn btn-primary btn-sm" type="submit" disabled={!input.trim() && attachments.length === 0}>
+                <Send size={13} /> 发送
+              </button>
+            )}
+          </div>
         </div>
       </form>
+
+      {showInfoModal && (
+        <div className="modal-backdrop" onClick={() => setShowInfoModal(false)}>
+          <div className="modal-card session-stats-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Info size={17} color="var(--accent)" />
+                <span className="modal-title">对话统计与会话管理</span>
+              </div>
+              <button type="button" className="btn btn-icon" onClick={() => setShowInfoModal(false)} aria-label="关闭">
+                <X size={16} />
+              </button>
+            </div>
+
+            {statsOverview && (
+              <div className="session-stats-overview">
+                <div className="session-stat-box">
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>会话 / 轮次</span>
+                  <span className="session-stat-val">{statsOverview.total_sessions} / {statsOverview.turn_count}</span>
+                </div>
+                <div className="session-stat-box">
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>输入 / 输出 Token</span>
+                  <span className="session-stat-val">
+                    {formatCompactTokens(statsOverview.prompt_tokens)} / {formatCompactTokens(statsOverview.completion_tokens)}
+                  </span>
+                </div>
+                <div className="session-stat-box">
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>均速</span>
+                  <span className="session-stat-val">{(statsOverview.avg_tokens_per_sec || 0).toFixed(1)} tok/s</span>
+                </div>
+                <div className="session-stat-box">
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>累计费用</span>
+                  <span className="session-stat-val">¥{(statsOverview.total_cost || 0).toFixed(4)}</span>
+                </div>
+                <div className="session-stat-box">
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>总耗时 / 工具数</span>
+                  <span className="session-stat-val">
+                    {formatCompactDuration(statsOverview.total_duration_ms)} / {statsOverview.tool_calls_count}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${statsTab === 'active' ? 'btn-primary' : ''}`}
+                onClick={() => setStatsTab('active')}
+              >
+                进行中 ({statsSessions.filter((x) => !x.archived).length})
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${statsTab === 'archived' ? 'btn-primary' : ''}`}
+                onClick={() => setStatsTab('archived')}
+              >
+                已归档 ({statsSessions.filter((x) => x.archived).length})
+              </button>
+            </div>
+
+            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {statsLoading ? (
+                <div style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>
+                  <Loader2 size={18} className="logos-spin" />
+                </div>
+              ) : (
+                statsSessions
+                  .filter((x) => (statsTab === 'archived' ? !!x.archived : !x.archived))
+                  .map((s) => (
+                    <div
+                      key={s.id}
+                      className={`session-stat-row ${activeSession?.id === s.id ? 'is-active' : ''}`}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        {modalRenameId === s.id ? (
+                          <div style={{ display: 'flex', gap: 6, flex: 1 }}>
+                            <input
+                              className="input"
+                              style={{ padding: '3px 7px', fontSize: 12.5 }}
+                              value={modalRenameVal}
+                              onChange={(e) => setModalRenameVal(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') void handleRenameInModal(s);
+                                if (e.key === 'Escape') setModalRenameId('');
+                              }}
+                              autoFocus
+                            />
+                            <button type="button" className="btn btn-sm btn-primary" onClick={() => void handleRenameInModal(s)}>
+                              <Check size={12} />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!s.archived) {
+                                void selectSession(s);
+                                setShowInfoModal(false);
+                              }
+                            }}
+                            style={{
+                              background: 'transparent',
+                              border: 'none',
+                              color: 'var(--text)',
+                              fontWeight: 600,
+                              fontSize: 13,
+                              textAlign: 'left',
+                              cursor: s.archived ? 'default' : 'pointer',
+                              flex: 1,
+                              minWidth: 0,
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              padding: 0,
+                            }}
+                          >
+                            {s.title}
+                          </button>
+                        )}
+                        <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            title="重命名"
+                            onClick={() => {
+                              setModalRenameId(s.id);
+                              setModalRenameVal(s.title);
+                            }}
+                          >
+                            <Edit3 size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            title={s.archived ? '取消归档' : '归档对话'}
+                            onClick={() => void handleArchiveInModal(s, !s.archived)}
+                          >
+                            {s.archived ? <ArchiveRestore size={12} /> : <Archive size={12} />}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            title="删除对话"
+                            onClick={() => void handleDeleteInModal(s)}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      </div>
+                      <div className="msg-metrics-bar" style={{ marginTop: 0, paddingTop: 4 }}>
+                        <span className="msg-metric-item">{formatCompactMetricsDate(s.updated_at)}</span>
+                        <span className="msg-metric-item"><ArrowUp size={11} /> {formatCompactTokens(s.prompt_tokens)}</span>
+                        <span className="msg-metric-item"><ArrowDown size={11} /> {formatCompactTokens(s.completion_tokens)}</span>
+                        <span className="msg-metric-item"><Gauge size={11} /> {(s.avg_tokens_per_sec || 0).toFixed(1)} tok/s</span>
+                        <span className="msg-metric-item"><CircleDollarSign size={11} /> ¥{(s.total_cost || 0).toFixed(4)}</span>
+                        <span className="msg-metric-item"><Clock size={11} /> {formatCompactDuration(s.total_duration_ms)}</span>
+                        <span className="msg-metric-item"><Wrench size={11} /> {s.tool_calls_count}</span>
+                      </div>
+                    </div>
+                  ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

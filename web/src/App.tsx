@@ -36,6 +36,7 @@ import {
   DocSummary,
   Document,
   Proposal,
+  ServerMaintenanceStatus,
   ShareItem,
   ShareRefItem,
   ToolMeta,
@@ -154,6 +155,8 @@ export const App: React.FC = () => {
     nonce?: number;
   } | null>(null);
   const [toolsMeta, setToolsMeta] = useState<ToolMeta[]>([]);
+  const [engineCaps, setEngineCaps] = useState<Record<string, boolean>>({});
+  const [maintenance, setMaintenance] = useState<ServerMaintenanceStatus | null>(null);
   const [externalPrompt, setExternalPrompt] = useState<string | null>(null);
   const [connError, setConnError] = useState('');
   const [dropZoneHover, setDropZoneHover] = useState<'sidebar' | 'center' | null>(null);
@@ -766,9 +769,21 @@ export const App: React.FC = () => {
     }
   };
 
-  // Real-time SSE sync
+  // Real-time SSE sync + Engine Capabilities + Server Maintenance Guard
   useEffect(() => {
     void api.listTools().then(setToolsMeta).catch(() => {});
+    void api.getEngines().then((res) => setEngineCaps(res.capabilities || {})).catch(() => {});
+    void api.getMaintenanceStatus().then((st) => {
+      if (st && st.state && st.state !== 'normal') setMaintenance(st);
+    }).catch(() => {});
+
+    const onMaintEvt = (ev: Event) => {
+      const st = (ev as CustomEvent<ServerMaintenanceStatus>).detail;
+      if (!st) return;
+      setMaintenance(st.state === 'normal' ? null : st);
+    };
+    window.addEventListener('logos-server-maintenance', onMaintEvt);
+
     let es: EventSource | null = null;
     try {
       const tok = getAuthToken();
@@ -795,9 +810,16 @@ export const App: React.FC = () => {
             if (!targetUserId || parsed.data?.all || targetUserId === getActiveAccountId()) {
               void refreshAccount();
             }
-          } else if (parsed.type === 'tools_updated') {
+          } else if (parsed.type === 'tools_updated' || parsed.type === 'engines_updated') {
             void api.listTools().then(setToolsMeta).catch(() => {});
+            void api.getEngines().then((res) => setEngineCaps(res.capabilities || {})).catch(() => {});
             window.dispatchEvent(new CustomEvent('logos-sse-event', { detail: parsed }));
+          } else if (parsed.type === 'server_maintenance') {
+            const st = parsed.data as ServerMaintenanceStatus | undefined;
+            if (st) {
+              setMaintenance(st.state === 'normal' ? null : st);
+              window.dispatchEvent(new CustomEvent('logos-sse-event', { detail: parsed }));
+            }
           } else if (
             parsed.type === 'ai_run_updated' ||
             parsed.type === 'convert_job_updated' ||
@@ -812,8 +834,36 @@ export const App: React.FC = () => {
     } catch {
       // ignore
     }
-    return () => es?.close();
+    return () => {
+      es?.close();
+      window.removeEventListener('logos-server-maintenance', onMaintEvt);
+    };
   }, [refreshBooks, refreshDocs, refreshProposals]);
+
+  useEffect(() => {
+    if (!maintenance || maintenance.state === 'normal') return;
+    let alive = true;
+    const timer = window.setInterval(async () => {
+      try {
+        const st = await api.getMaintenanceStatus();
+        if (!alive) return;
+        if (st.state === 'normal') {
+          setMaintenance(null);
+          dialog.toast('服务器更新已完成，已自动恢复服务', 'success');
+          void api.listTools().then(setToolsMeta).catch(() => {});
+          void api.getEngines().then((res) => setEngineCaps(res.capabilities || {})).catch(() => {});
+        } else {
+          setMaintenance(st);
+        }
+      } catch {
+        // server mid-restart; stay in banner gracefully until reachable again
+      }
+    }, 2500);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [maintenance?.state]);
 
   const startResizeLeft = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -1895,6 +1945,21 @@ export const App: React.FC = () => {
         </div>
       </header>
 
+      {maintenance && maintenance.state !== 'normal' && (
+        <div className="maintenance-banner" role="status" aria-live="polite">
+          <span className="maintenance-dot" />
+          <span>
+            {maintenance.message ||
+              (maintenance.state === 'updating'
+                ? '服务器正在更新重启，进行中的任务进度已安全保护，完成后将自动重连恢复'
+                : '服务器即将进入更新维护，已暂停发起新 AI 任务，进行中任务不受影响')}
+          </span>
+          {(maintenance.active_ai_runs || 0) > 0 && (
+            <span className="badge">保护中 AI: {maintenance.active_ai_runs}</span>
+          )}
+        </div>
+      )}
+
       <main className="workspace">
         <aside
           className={`pane pane-sidebar ${centerMode === 'kb' && mobilePane === 'sidebar' ? 'mobile-active' : ''}`}
@@ -2018,6 +2083,7 @@ export const App: React.FC = () => {
                 theme={theme}
                 canRevealLocal={canRevealLocal}
                 webCloudOnly={webCloudOnly}
+                visualEditorEnabled={engineCaps.client_visual_editor !== false}
                 syncedSplitPct={syncedSplitPct}
                 mobileShowBack
                 onMobileBack={() => setMobilePane('sidebar')}

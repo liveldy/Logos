@@ -21,6 +21,7 @@ import (
 	"logos-server/internal/db"
 	"logos-server/internal/kb"
 	"logos-server/internal/monitor"
+	"logos-server/internal/ops"
 	"logos-server/internal/share"
 	"logos-server/internal/tools"
 )
@@ -102,6 +103,9 @@ func main() {
 	diagTool.SetImageConverter(imgDiagTool)
 	pdfExporter := tools.NewPDFExporter(cfg, diagTool, pyWorker)
 	docConvTool := tools.NewDocConverterTool(cfg, pyWorker, pdfExporter, diagTool)
+	docConvTool.SetRegistry(reg)
+	diagTool.SetRegistry(reg)
+	imgDiagTool.SetRegistry(reg)
 	reg.Register(docConvTool, snap.MaxConcurrentOCR)
 	reg.Register(tools.NewWebDownloadTool(cfg, authSvc.CheckQuota), snap.MaxConcurrentSearch)
 	reg.Register(tools.NewMetaSearchTool(cfg), snap.MaxConcurrentSearch)
@@ -150,6 +154,12 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	bgCtx, bgCancel := context.WithCancel(context.Background())
+	defer bgCancel()
+
+	opsCtrl := ops.NewMaintenanceController(api.CurrentAppVersion)
+	opsCtrl.SetCounters(asst.ActiveRunCount, convJobs.ActiveJobCount)
 
 	// Report live telemetry, OAuth redirects & Shared Zone moderation panels to Holos Monitor.
 	holosCtrl := monitor.StartHolosReporter(ctx, cfg, store, api.CurrentAppVersion, func(mCtx context.Context) monitor.MetricsSnapshot {
@@ -265,20 +275,26 @@ func main() {
 				Actions:     acts,
 			})
 		}
-		panels = append(panels, reg.BuildHolosPanel())
+		panels = append(panels, opsCtrl.BuildHolosPanel(), reg.BuildEnginesHolosPanel(), reg.BuildHolosPanel(), asst.BuildHolosChatTelemetryPanel())
 		ms.HolosPanels = panels
 		return ms
 	})
 	shareMgr.SetOnChange(holosCtrl.SyncNow)
+	opsCtrl.SetOnChange(func(st ops.Status) {
+		bus.Publish("server_maintenance", st)
+		holosCtrl.SyncNow()
+	})
 	reg.SetOnChange(func() {
 		bus.Publish("tools_updated", map[string]any{"updated": true})
+		bus.Publish("engines_updated", map[string]any{"engines": reg.ListManagedEngines()})
 		holosCtrl.SyncNow()
 	})
 
 	srv := api.NewServer(cfg, authSvc, kbMgr, shareMgr, holosCtrl, reg, asst, pyWorker, pdfExporter, bus, webDir)
 	srv.SetAuditLogger(auditLogger)
 	srv.SetConvertJobManager(convJobs)
-	srv.SetBackgroundContext(ctx)
+	srv.SetOpsController(opsCtrl)
+	srv.SetBackgroundContext(bgCtx)
 
 	addr := fmt.Sprintf("%s:%d", snap.Host, snap.Port)
 	httpServer := &http.Server{
@@ -306,8 +322,17 @@ func main() {
 	}()
 
 	<-ctx.Done()
-	log.Println("[Logos] 正在优雅关闭服务端...")
-	shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	log.Println("[Logos] 收到退出/更新信号，启动停服保护与任务排空...")
+	opsCtrl.SetState(ops.StateUpdating, "服务器正在更新或重启，已停止新 AI 任务接入，正在保护活跃任务收尾...", 20, "signal")
+	time.Sleep(250 * time.Millisecond)
+
+	remAI, remJobs := opsCtrl.WaitAndDrain(context.Background(), 40*time.Second)
+	if remAI > 0 || remJobs > 0 {
+		log.Printf("[Logos] 排空超时（仍有 AI=%d, 转换=%d），正在挂起并保存进度...", remAI, remJobs)
+		asst.SuspendActiveRuns()
+	}
+	bgCancel()
+	shutCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = httpServer.Shutdown(shutCtx)
 }

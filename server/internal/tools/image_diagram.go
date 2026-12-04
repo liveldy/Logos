@@ -20,6 +20,7 @@ type ImageToDiagramTool struct {
 	cfg    *config.Config
 	worker *PyWorker
 	diag   *DiagramTool
+	reg    *Registry
 	client *http.Client
 }
 
@@ -30,6 +31,10 @@ func NewImageToDiagramTool(cfg *config.Config, worker *PyWorker, diag *DiagramTo
 		diag:   diag,
 		client: &http.Client{Timeout: 90 * time.Second},
 	}
+}
+
+func (t *ImageToDiagramTool) SetRegistry(r *Registry) {
+	t.reg = r
 }
 
 func (t *ImageToDiagramTool) ID() string   { return "image_to_diagram" }
@@ -164,7 +169,18 @@ func (t *ImageToDiagramTool) Execute(ctx context.Context, caller string, raw jso
 		return nil, fmt.Errorf("请先导入图片或提供 file_path / file_base64")
 	}
 
+	if t.reg != nil && !t.reg.IsEngineEnabled("image_to_diagram") {
+		return nil, fmt.Errorf("图像转科学绘图编码引擎已被管理员在 Holos 停用")
+	}
+
 	wantLLM := p.UseLLM == nil || *p.UseLLM
+	if p.UseLLM == nil && t.reg != nil {
+		wantLLM = t.reg.EngineConfigBool("image_to_diagram", "prefer_vision_llm", true)
+	}
+	allowOpenCVFallback := true
+	if t.reg != nil {
+		allowOpenCVFallback = t.reg.EngineConfigBool("image_to_diagram", "allow_opencv_fallback", true)
+	}
 	visionFallbackReason := ""
 	if wantLLM {
 		baseURL, apiKey, model := t.resolveLLM(ctx, p.LLM)
@@ -182,6 +198,13 @@ func (t *ImageToDiagramTool) Execute(ctx context.Context, caller string, raw jso
 		} else if p.UseLLM != nil && *p.UseLLM {
 			visionFallbackReason = "未配置可用视觉大模型 API Key 或模型名称"
 		}
+	}
+
+	if !allowOpenCVFallback {
+		if visionFallbackReason != "" {
+			return nil, fmt.Errorf("多模态识图失败且已关闭本地 OpenCV 回退: %s", visionFallbackReason)
+		}
+		return nil, fmt.Errorf("多模态识图未启用且管理员已在 Holos 关闭本地 OpenCV 重建回退")
 	}
 
 	out, err := t.worker.PostJSON(ctx, "/image_to_diagram", map[string]any{

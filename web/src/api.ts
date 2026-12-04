@@ -90,7 +90,7 @@ export function getActiveAccountId(): string {
 }
 
 export const UNIFIED_SERVER_URL = 'https://logos.lmliheng.work';
-export const CLIENT_APP_VERSION = '1.4.4';
+export const CLIENT_APP_VERSION = '1.5.0';
 export const MAX_SHARE_BYTES = 32 * 1024 * 1024;
 
 export function resolvePublicShareUrl(shareId: string): string {
@@ -398,6 +398,9 @@ async function reqWithBase<T>(
     });
     const data = await res.json();
     if (!res.ok || data.ok === false) {
+      if (data?.maintenance && data?.status && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('logos-server-maintenance', { detail: data.status }));
+      }
       throw new Error(data.error || `HTTP ${res.status}`);
     }
     return data as T;
@@ -419,6 +422,9 @@ async function consumeChatSSE(
     let errMsg = `连接失败: HTTP ${res.status}`;
     try {
       const j = await res.json();
+      if (j?.maintenance && j?.status && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('logos-server-maintenance', { detail: j.status }));
+      }
       if (j?.error) errMsg = j.error;
     } catch {}
     throw new Error(errMsg);
@@ -811,6 +817,12 @@ export const api = {
     const res = await req<{ tools: any[] }>('/api/tools');
     return res.tools || [];
   },
+  async getEngines(): Promise<{ engines: any[]; capabilities: Record<string, boolean> }> {
+    return req('/api/tools/engines');
+  },
+  async getMaintenanceStatus(): Promise<{ state: 'normal' | 'draining' | 'updating'; message?: string; estimated_sec?: number; active_ai_runs?: number; active_tool_jobs?: number; server_version?: string }> {
+    return req('/api/system/maintenance', { timeoutMs: 4000 });
+  },
   async executeTool(toolId: string, params: Record<string, any>, caller: 'user' | 'assistant' = 'user'): Promise<ToolResult> {
     const userLLM = getSavedUserLLM();
     const needsLLM = toolId === 'quiz_engine' || toolId === 'image_to_diagram' || (toolId === 'diagram_render' && (params.mode === 'from_image' || params.file_path || params.image_path));
@@ -915,6 +927,53 @@ export const api = {
   },
   async deleteSession(id: string): Promise<void> {
     await req(`/api/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+  async listSessionsStats(): Promise<{ sessions: any[]; overview: any }> {
+    return req('/api/sessions/stats');
+  },
+  async archiveSession(id: string, archived: boolean): Promise<ChatSession> {
+    const res = await req<{ session: ChatSession }>(`/api/sessions/${encodeURIComponent(id)}/archive`, {
+      method: 'POST',
+      body: JSON.stringify({ archived }),
+    });
+    return res.session;
+  },
+  async recallMessage(sessionId: string, messageId: string): Promise<{ session_id: string; content: string; deleted_ids: string[]; attachments?: string[] }> {
+    const res = await req<{ recall: any }>(`/api/sessions/${encodeURIComponent(sessionId)}/messages/${encodeURIComponent(messageId)}/recall`, {
+      method: 'POST',
+    });
+    return res.recall;
+  },
+  async interjectSession(sessionId: string, content: string): Promise<ChatMessage> {
+    const res = await req<{ message: ChatMessage }>(`/api/sessions/${encodeURIComponent(sessionId)}/interject`, {
+      method: 'POST',
+      body: JSON.stringify({ content }),
+    });
+    return res.message;
+  },
+  async resumeChatRun(
+    runId: string,
+    onEvent: (evt: { type: string; data: any; seq?: number }) => void,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const base = getDefaultServerUrl();
+    const tok = getAuthToken();
+    const userLLM = getSavedUserLLM();
+    const body = userLLM && (userLLM.api_key || userLLM.base_url || userLLM.model)
+      ? { llm: userLLM }
+      : {};
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'X-Client-ID': getClientId(),
+    };
+    if (tok) headers['Authorization'] = `Bearer ${tok}`;
+    const res = await fetch(`${base}/api/chat/runs/${encodeURIComponent(runId)}/resume`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+      signal,
+    });
+    await consumeChatSSE(res, onEvent);
   },
   async getMessages(sessionId: string): Promise<ChatMessage[]> {
     const res = await req<{ messages: ChatMessage[] }>(`/api/sessions/${encodeURIComponent(sessionId)}/messages`);

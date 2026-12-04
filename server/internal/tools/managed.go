@@ -582,6 +582,9 @@ func (r *Registry) InitManagedTools() error {
 
 	r.rebuildActiveToolsLocked(append(builtinOrder, customOrder...))
 	r.mu.Unlock()
+	if err := r.InitManagedEngines(); err != nil {
+		return err
+	}
 	return nil
 }
 

@@ -44,6 +44,26 @@ class WorkerHandler(BaseHTTPRequestHandler):
         if self.path == "/health":
             self._send_json(200, {"status": "ok", "service": "logos-python-worker"})
             return
+        if self.path == "/engines_status":
+            import importlib.util
+
+            mods = {}
+            for name, pkg in (
+                ("pymupdf", "pymupdf"),
+                ("pymupdf4llm", "pymupdf4llm"),
+                ("rapidocr", "rapidocr_onnxruntime"),
+                ("pix2text", "pix2text"),
+                ("rapid_latex_ocr", "rapid_latex_ocr"),
+                ("docx", "docx"),
+                ("markitdown", "markitdown"),
+                ("cv2", "cv2"),
+                ("matplotlib", "matplotlib"),
+                ("sympy", "sympy"),
+                ("schemdraw", "schemdraw"),
+            ):
+                mods[name] = importlib.util.find_spec(pkg) is not None
+            self._send_json(200, {"ok": True, "modules": mods})
+            return
         self._send_json(404, {"error": "not found"})
 
     def do_POST(self):
@@ -65,6 +85,7 @@ class WorkerHandler(BaseHTTPRequestHandler):
                 assets_dir = data.get("assets_dir") or None
                 assets_url_prefix = str(data.get("assets_url_prefix", "/artifacts/") or "/artifacts/")
                 page_indices = data.get("page_indices")
+                engine_flags = data.get("engine_flags") or None
                 res = convert_document(
                     file_path,
                     mode=mode,
@@ -73,6 +94,7 @@ class WorkerHandler(BaseHTTPRequestHandler):
                     assets_dir=assets_dir,
                     assets_url_prefix=assets_url_prefix,
                     page_indices=page_indices,
+                    engine_flags=engine_flags,
                 )
                 self._send_json(200, {"ok": True, **res})
                 return

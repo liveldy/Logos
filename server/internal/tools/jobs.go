@@ -382,3 +382,13 @@ func (m *ConvertJobManager) CancelJob(ownerID, jobID string) bool {
 	}
 	return false
 }
+
+func (m *ConvertJobManager) ActiveJobCount() int {
+	if m == nil {
+		return 0
+	}
+	m.mu.Lock()
+	n := len(m.cancels)
+	m.mu.Unlock()
+	return n
+}

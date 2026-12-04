@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,7 @@ import (
 
 	"logos-server/internal/audit"
 	"logos-server/internal/auth"
+	"logos-server/internal/ops"
 	"logos-server/internal/share"
 	"logos-server/internal/tools"
 	"time"
@@ -694,6 +696,42 @@ func (s *Server) handleHolosAction(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, status, resp)
 		return
 	}
+	if req.PanelID == "engines_manage" {
+		resp, status, eErr := s.handleHolosEnginesAction(r.Context(), req.ActionID, req.ItemID, req.InputValue, extra, actorID, actorName)
+		if eErr != nil {
+			s.auditLog(r, audit.LevelError, "tools", actorID, "holos_engines_action_error", fmt.Sprintf("Holos 引擎窗口操作 %s 失败", req.ActionID), eErr.Error())
+			writeErr(w, status, eErr.Error())
+			return
+		}
+		if req.ActionID != "get_engine" && req.ActionID != "probe_engines" {
+			s.auditLog(r, audit.LevelInfo, "tools", actorID, "holos_engines_action", fmt.Sprintf("Holos 引擎窗口操作 %s (%s)", req.ActionID, req.ItemID), fmt.Sprintf("actor=%s", actorName))
+		}
+		writeJSON(w, status, resp)
+		return
+	}
+	if req.PanelID == "server_ops" {
+		resp, status, oErr := s.handleHolosOpsAction(req.ActionID, req.InputValue, extra, actorID, actorName)
+		if oErr != nil {
+			writeErr(w, status, oErr.Error())
+			return
+		}
+		s.auditLog(r, audit.LevelInfo, "system", actorID, "holos_ops_"+req.ActionID, fmt.Sprint(resp["message"]), fmt.Sprintf("actor=%s", actorName))
+		writeJSON(w, status, resp)
+		return
+	}
+	if req.PanelID == "chat_telemetry" {
+		if s.assistant == nil {
+			writeErr(w, http.StatusServiceUnavailable, "AI 助手服务未初始化")
+			return
+		}
+		resp, cErr := s.assistant.HandleHolosChatTelemetryAction(req.ActionID, req.ItemID)
+		if cErr != nil {
+			writeErr(w, http.StatusBadRequest, cErr.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, resp)
+		return
+	}
 	resp, err := s.shareMgr.ApplyHolosActionWithExtra(req.PanelID, req.ActionID, req.ItemID, req.InputValue, extra, actorID, actorName)
 	if err != nil {
 		writeShareErr(w, err)
@@ -1001,6 +1039,225 @@ func (s *Server) handleHolosDeleteTool(w http.ResponseWriter, r *http.Request) {
 	actorID := strings.TrimSpace(r.Header.Get("X-Holos-Actor-Id"))
 	s.auditLog(r, audit.LevelInfo, "tools", actorID, "holos_tool_delete", fmt.Sprintf("删除自定义工具 %s", id), "")
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "deleted": id})
+}
+
+func (s *Server) handleHolosEnginesAction(ctx context.Context, actionID, itemID, inputValue string, extra map[string]any, actorID, actorName string) (map[string]any, int, error) {
+	if s.registry == nil {
+		return nil, http.StatusServiceUnavailable, fmt.Errorf("引擎注册表未初始化")
+	}
+	actor := firstStr(actorName, actorID, "holos-admin")
+	switch strings.TrimSpace(actionID) {
+	case "probe_engines":
+		return s.registry.EngineRuntimeCheck(ctx, s.pyWorker, s.cfg), http.StatusOK, nil
+
+	case "enable_all_engines":
+		n, err := s.registry.EnableAllEngines(actor)
+		if err != nil {
+			return nil, http.StatusInternalServerError, err
+		}
+		return map[string]any{
+			"ok":      true,
+			"message": fmt.Sprintf("已恢复启用所有内置引擎（本次恢复 %d 项）", n),
+		}, http.StatusOK, nil
+
+	case "get_engine":
+		eng, err := s.registry.GetManagedEngine(itemID)
+		if err != nil {
+			return nil, http.StatusNotFound, err
+		}
+		return map[string]any{
+			"ok":          true,
+			"message":     fmt.Sprintf("已加载引擎 %s (%s)", eng.ZhName, eng.ID),
+			"save_action": "edit_engine",
+			"engine":      eng,
+			"fields":      tools.BuildHolosEngineFields(eng),
+			"detail": map[string]any{
+				"id":          eng.ID,
+				"zh_name":     eng.ZhName,
+				"scope":       eng.Scope,
+				"category":    eng.Category,
+				"enabled":     eng.Enabled,
+				"timeout_sec": eng.TimeoutSec,
+				"updated_by":  eng.UpdatedBy,
+				"updated_at":  eng.UpdatedAt,
+			},
+		}, http.StatusOK, nil
+
+	case "edit_engine", "save_engine":
+		targetID := strings.TrimSpace(itemID)
+		if targetID == "" && extra != nil {
+			if v, ok := extra["id"].(string); ok {
+				targetID = strings.TrimSpace(v)
+			}
+		}
+		existing, err := s.registry.GetManagedEngine(targetID)
+		if err != nil {
+			return nil, http.StatusNotFound, err
+		}
+		next := *existing
+		if extra != nil {
+			if en, ok := extra["enabled"].(bool); ok {
+				next.Enabled = en
+			}
+			if ts, ok := extra["timeout_sec"].(float64); ok {
+				next.TimeoutSec = int(ts)
+			}
+			if desc, ok := extra["description"].(string); ok && strings.TrimSpace(desc) != "" {
+				next.Description = strings.TrimSpace(desc)
+			}
+			if cj, ok := extra["config_json"].(string); ok && strings.TrimSpace(cj) != "" {
+				next.ConfigJSON = cj
+			} else if cm, ok := extra["config_json"].(map[string]any); ok {
+				if rawB, mErr := json.MarshalIndent(cm, "", "  "); mErr == nil {
+					next.ConfigJSON = string(rawB)
+				}
+			}
+		}
+		if strings.HasPrefix(strings.TrimSpace(inputValue), "{") {
+			next.ConfigJSON = inputValue
+		}
+		saved, err := s.registry.UpsertManagedEngine(next, actor)
+		if err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		return map[string]any{
+			"ok":      true,
+			"message": fmt.Sprintf("已更新引擎 %s (%s)", saved.ZhName, saved.ID),
+			"engine":  saved,
+		}, http.StatusOK, nil
+
+	case "toggle_engine":
+		var setEnabled *bool
+		if extra != nil {
+			if v, ok := extra["enabled"].(bool); ok {
+				setEnabled = &v
+			}
+		}
+		saved, err := s.registry.ToggleManagedEngine(itemID, setEnabled, actor)
+		if err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		st := "停用"
+		if saved.Enabled {
+			st = "启用"
+		}
+		return map[string]any{
+			"ok":      true,
+			"message": fmt.Sprintf("已%s引擎 %s (%s)", st, saved.ZhName, saved.ID),
+			"engine":  saved,
+		}, http.StatusOK, nil
+
+	case "reset_engine":
+		saved, err := s.registry.ResetManagedEngine(itemID, actor)
+		if err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		return map[string]any{
+			"ok":      true,
+			"message": fmt.Sprintf("已将引擎 %s (%s) 恢复为默认配置", saved.ZhName, saved.ID),
+			"engine":  saved,
+		}, http.StatusOK, nil
+
+	default:
+		return nil, http.StatusBadRequest, fmt.Errorf("未知引擎管理操作: %s", actionID)
+	}
+}
+
+func (s *Server) handleHolosListEngines(w http.ResponseWriter, r *http.Request) {
+	if !s.verifyHolosCallback(r) {
+		writeErr(w, http.StatusUnauthorized, "invalid holos callback token")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"engines": s.registry.ListManagedEngines(),
+	})
+}
+
+func (s *Server) handleHolosUpdateEngine(w http.ResponseWriter, r *http.Request) {
+	if !s.verifyHolosCallback(r) {
+		writeErr(w, http.StatusUnauthorized, "invalid holos callback token")
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	var extra map[string]any
+	if err := json.Unmarshal(raw, &extra); err != nil {
+		writeErr(w, http.StatusBadRequest, "无效 JSON 请求体")
+		return
+	}
+	actorID := strings.TrimSpace(r.Header.Get("X-Holos-Actor-Id"))
+	actorName := strings.TrimSpace(r.Header.Get("X-Holos-Actor-Name"))
+	resp, status, hErr := s.handleHolosEnginesAction(r.Context(), "edit_engine", id, "", extra, actorID, actorName)
+	if hErr != nil {
+		writeErr(w, status, hErr.Error())
+		return
+	}
+	s.auditLog(r, audit.LevelInfo, "tools", actorID, "holos_engine_update", fmt.Sprintf("更新内置引擎 %s", id), "")
+	writeJSON(w, status, resp)
+}
+
+func (s *Server) handleHolosOpsAction(actionID, inputValue string, extra map[string]any, actorID, actorName string) (map[string]any, int, error) {
+	if s.opsCtrl == nil {
+		return nil, http.StatusServiceUnavailable, fmt.Errorf("运维停服控制器未初始化")
+	}
+	actor := firstStr(actorName, actorID, "holos-admin")
+	msg := strings.TrimSpace(inputValue)
+	estSec := 30
+	if extra != nil {
+		if m, ok := extra["message"].(string); ok && strings.TrimSpace(m) != "" {
+			msg = strings.TrimSpace(m)
+		}
+		if es, ok := extra["estimated_sec"].(float64); ok && es > 0 {
+			estSec = int(es)
+		}
+	}
+	switch strings.TrimSpace(actionID) {
+	case "refresh_ops_status":
+		st := s.opsCtrl.Snapshot()
+		return map[string]any{
+			"ok":      true,
+			"message": fmt.Sprintf("当前状态：%s（活跃 AI 任务 %d 个，活跃转换任务 %d 个）", st.State, st.ActiveAIRuns, st.ActiveToolJobs),
+			"stats": []map[string]any{
+				{"label": "服务状态", "value": string(st.State)},
+				{"label": "活跃 AI 任务", "value": st.ActiveAIRuns},
+				{"label": "活跃转换任务", "value": st.ActiveToolJobs},
+				{"label": "服务端版本", "value": st.ServerVersion},
+			},
+			"detail": st,
+		}, http.StatusOK, nil
+
+	case "enter_draining":
+		st := s.opsCtrl.SetState(ops.StateDraining, msg, estSec, actor)
+		return map[string]any{
+			"ok":      true,
+			"message": fmt.Sprintf("已全站公告并进入更新前排空态（新 AI 已暂停，进行中 AI=%d / 转换=%d 将受保护完成）", st.ActiveAIRuns, st.ActiveToolJobs),
+			"status":  st,
+		}, http.StatusOK, nil
+
+	case "prepare_update":
+		st := s.opsCtrl.SetState(ops.StateUpdating, msg, estSec, actor)
+		return map[string]any{
+			"ok":      true,
+			"message": fmt.Sprintf("已进入更新停服保护状态，等待 %d 个 AI 与 %d 个转换任务收尾", st.ActiveAIRuns, st.ActiveToolJobs),
+			"status":  st,
+		}, http.StatusOK, nil
+
+	case "resume_normal":
+		st := s.opsCtrl.SetState(ops.StateNormal, "", 0, actor)
+		return map[string]any{
+			"ok":      true,
+			"message": "已解除维护锁定并恢复全站 AI 与文档转换接入",
+			"status":  st,
+		}, http.StatusOK, nil
+
+	default:
+		return nil, http.StatusBadRequest, fmt.Errorf("未知运维控制操作: %s", actionID)
+	}
 }
 
 func firstStr(vals ...string) string {

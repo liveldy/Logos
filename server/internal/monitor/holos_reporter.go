@@ -27,14 +27,33 @@ type PanelItem struct {
 	Status   string `json:"status,omitempty"`
 }
 
+type PanelFieldOption struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+}
+
+type PanelActionField struct {
+	Name        string             `json:"name"`
+	Label       string             `json:"label"`
+	Type        string             `json:"type"` // text | textarea | number | select | boolean | json
+	Value       any                `json:"value,omitempty"`
+	Placeholder string             `json:"placeholder,omitempty"`
+	Required    bool               `json:"required,omitempty"`
+	Options     []PanelFieldOption `json:"options,omitempty"`
+}
+
 type PanelAction struct {
-	ID               string `json:"id"`
-	Label            string `json:"label"`
-	Style            string `json:"style,omitempty"`
-	Scope            string `json:"scope,omitempty"`
-	Confirm          string `json:"confirm,omitempty"`
-	InputPrompt      string `json:"input_prompt,omitempty"`
-	ModalFetchAction string `json:"modal_fetch_action,omitempty"`
+	ID               string             `json:"id"`
+	Label            string             `json:"label"`
+	Style            string             `json:"style,omitempty"`
+	Scope            string             `json:"scope,omitempty"`
+	Confirm          string             `json:"confirm,omitempty"`
+	InputPrompt      string             `json:"input_prompt,omitempty"`
+	InputDefault     string             `json:"input_default,omitempty"`
+	InputRequired    bool               `json:"input_required,omitempty"`
+	InputMultiline   bool               `json:"input_multiline,omitempty"`
+	ModalFetchAction string             `json:"modal_fetch_action,omitempty"`
+	Fields           []PanelActionField `json:"fields,omitempty"`
 }
 
 type Panel struct {

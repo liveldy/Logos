@@ -20,10 +20,24 @@ type DocConverterTool struct {
 	worker   *PyWorker
 	exporter *PDFExporter
 	diag     *DiagramTool
+	reg      *Registry
 }
 
 func NewDocConverterTool(cfg *config.Config, worker *PyWorker, exporter *PDFExporter, diag *DiagramTool) *DocConverterTool {
 	return &DocConverterTool{cfg: cfg, worker: worker, exporter: exporter, diag: diag}
+}
+
+func (t *DocConverterTool) SetRegistry(r *Registry) {
+	t.reg = r
+}
+
+func (t *DocConverterTool) engineFlagsMap() map[string]bool {
+	ids := []string{"pymupdf4llm", "rapidocr", "pix2text", "rapid_latex_ocr", "docx_omml", "libreoffice_doc"}
+	out := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		out[id] = t.reg == nil || t.reg.IsEngineEnabled(id)
+	}
+	return out
 }
 
 func (t *DocConverterTool) ID() string   { return "doc_convert" }
@@ -152,6 +166,9 @@ func (t *DocConverterTool) ExecuteWithProgress(
 	}
 
 	if p.Mode == "export_pdf" {
+		if t.reg != nil && !t.reg.IsEngineEnabled("pdf_export") {
+			return nil, fmt.Errorf("Markdown+LaTeX PDF 导出引擎已被管理员在 Holos 停用")
+		}
 		if onProgress != nil {
 			onProgress(0, 1, "正在排版生成 PDF...")
 		}
@@ -314,6 +331,7 @@ func (t *DocConverterTool) ExecuteWithProgress(
 					"page_indices":      batch,
 					"assets_dir":        artifactsDir,
 					"assets_url_prefix": artPrefix,
+					"engine_flags":      t.engineFlagsMap(),
 				})
 				if bErr != nil {
 					return nil, bErr
@@ -372,6 +390,7 @@ func (t *DocConverterTool) ExecuteWithProgress(
 			"page_range":        strings.TrimSpace(p.PageRange),
 			"assets_dir":        artifactsDir,
 			"assets_url_prefix": artPrefix,
+			"engine_flags":      t.engineFlagsMap(),
 		})
 		if err != nil {
 			return nil, err

@@ -79,15 +79,17 @@ type ExecutionRecord struct {
 }
 
 type Registry struct {
-	mu       sync.RWMutex
-	tools    map[string]Tool
-	builtins map[string]Tool
-	managed  map[string]*ManagedTool
-	order    []string
-	store    *db.Store
-	sems     map[string]chan struct{}
-	onChange func()
-	usageFn  func(ownerID, toolID string) error
+	mu          sync.RWMutex
+	tools       map[string]Tool
+	builtins    map[string]Tool
+	managed     map[string]*ManagedTool
+	order       []string
+	engines     map[string]*ManagedEngine
+	engineOrder []string
+	store       *db.Store
+	sems        map[string]chan struct{}
+	onChange    func()
+	usageFn     func(ownerID, toolID string) error
 }
 
 func NewRegistry(store *db.Store) *Registry {
@@ -95,6 +97,7 @@ func NewRegistry(store *db.Store) *Registry {
 		tools:    make(map[string]Tool),
 		builtins: make(map[string]Tool),
 		managed:  make(map[string]*ManagedTool),
+		engines:  make(map[string]*ManagedEngine),
 		store:    store,
 		sems:     make(map[string]chan struct{}),
 	}
@@ -194,6 +197,11 @@ func (r *Registry) ExecuteWithProgress(ctx context.Context, caller, sessionID, t
 			return nil, fmt.Errorf("%s", reason)
 		}
 		return nil, fmt.Errorf("unknown tool: %s", toolID)
+	}
+	if toolID == "meta_search" || toolID == "web_download" || toolID == "quiz_engine" {
+		if !r.IsEngineEnabled(toolID) {
+			return nil, fmt.Errorf("内置引擎 %s 已被管理员在 Holos 停用", toolID)
+		}
 	}
 
 	if uid := auth.UserIDFromContext(ctx); uid != "" {

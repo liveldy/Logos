@@ -116,13 +116,22 @@ export interface HolosPublicConfig {
   scopes: string;
 }
 
+export interface QuizMatchItem {
+  key: string;
+  text: string;
+}
+
 export interface QuizQuestion {
   id: string;
   index: number;
-  type: 'single' | 'multiple' | 'judge' | 'blank' | 'essay';
+  type: 'single' | 'multiple' | 'judge' | 'blank' | 'essay' | 'matching' | 'm_choose_n' | 'ordering';
   type_label: string;
   prompt: string;
   options?: { key: string; text: string }[];
+  left_items?: QuizMatchItem[];
+  right_items?: QuizMatchItem[];
+  slot_count?: number;
+  slots?: string[];
   answer: string;
   explanation: string;
   points: number;
@@ -225,8 +234,71 @@ export interface ChatSession {
   title: string;
   permission_policy: 'ask_always' | 'ask_modify' | 'session_auto';
   active_run_id?: string;
+  archived?: boolean;
+  archived_at?: string;
   created_at: string;
   updated_at: string;
+}
+
+export interface TurnMetrics {
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  tokens_per_sec: number;
+  cost: number;
+  duration_ms: number;
+  tool_calls_count: number;
+  model?: string;
+  created_at?: string;
+}
+
+export interface ChatSessionStats extends ChatSession {
+  turn_count: number;
+  message_count: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  avg_tokens_per_sec: number;
+  total_cost: number;
+  total_duration_ms: number;
+  tool_calls_count: number;
+}
+
+export interface ChatSessionsStatsOverview {
+  total_sessions: number;
+  active_sessions: number;
+  archived_sessions: number;
+  turn_count: number;
+  message_count: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  avg_tokens_per_sec: number;
+  total_cost: number;
+  total_duration_ms: number;
+  tool_calls_count: number;
+}
+
+export interface ManagedEngine {
+  id: string;
+  scope: string;
+  category: string;
+  name: string;
+  zh_name: string;
+  description: string;
+  enabled: boolean;
+  timeout_sec: number;
+  config_json: string;
+}
+
+export interface ServerMaintenanceStatus {
+  state: 'normal' | 'draining' | 'updating';
+  message?: string;
+  started_at?: string;
+  estimated_sec?: number;
+  active_ai_runs?: number;
+  active_tool_jobs?: number;
+  server_version?: string;
 }
 
 export interface ChatRunSnapshot {
@@ -234,7 +306,7 @@ export interface ChatRunSnapshot {
   session_id: string;
   user_msg_id?: string;
   assistant_msg_id?: string;
-  status: 'running' | 'completed' | 'aborted' | 'error';
+  status: 'running' | 'completed' | 'aborted' | 'error' | 'suspended';
   content?: string;
   reasoning?: string;
   tool_calls?: ToolCallRecord[];

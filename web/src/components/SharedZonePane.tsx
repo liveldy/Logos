@@ -1090,6 +1090,7 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
   const [importingId, setImportingId] = useState('');
   const [syncingToShare, setSyncingToShare] = useState(false);
   const [downloadingId, setDownloadingId] = useState('');
+  const [failedCovers, setFailedCovers] = useState<Record<string, boolean>>({});
 
   const loadList = useCallback(async (forceRefresh = false) => {
     const qNorm = debouncedQuery.trim();
@@ -1611,7 +1612,7 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
               <div className="share-viewer-content">
                 <div className="share-detail-meta">
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    {selectedItem.kind === 'book' && (
+                    {selectedItem.kind !== 'image' && isCustomImageCover(selectedItem.cover) && (
                       <BookCoverThumb cover={selectedItem.cover} title={selectedItem.title} className="share-detail-cover" />
                     )}
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0, flex: 1 }}>
@@ -1768,20 +1769,26 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
             {items.map((item) => (
               <article key={item.id} className="share-card" onClick={() => void openItemDetail(item.id)}>
                 <div className={`share-card-visual kind-${item.kind}`}>
-                  {item.kind === 'image' ? (
+                  {item.kind === 'image' && !failedCovers[item.id] ? (
                     <img
                       src={api.getShareFileUrl(item.id)}
                       alt={item.title}
                       loading="lazy"
+                      className="share-card-cover-img"
+                      onError={() => setFailedCovers((prev) => ({ ...prev, [item.id]: true }))}
+                    />
+                  ) : isCustomImageCover(item.cover) && !failedCovers[item.id] ? (
+                    <img
+                      src={(item.cover || '').trim()}
+                      alt={item.title}
+                      loading="lazy"
+                      className="share-card-cover-img"
+                      onError={() => setFailedCovers((prev) => ({ ...prev, [item.id]: true }))}
                     />
                   ) : item.kind === 'book' ? (
-                    isCustomImageCover(item.cover) ? (
-                      <BookCoverThumb cover={item.cover} title={item.title} className="share-book-cover" />
-                    ) : (
-                      <div className="share-doc-glyph">
-                        <BookOpen size={26} color="var(--accent)" />
-                      </div>
-                    )
+                    <div className="share-doc-glyph">
+                      <BookOpen size={26} color="var(--accent)" />
+                    </div>
                   ) : (
                     <div className="share-doc-glyph">
                       <FileText size={26} color="var(--accent)" />

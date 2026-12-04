@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"os"
@@ -32,6 +33,8 @@ type Session struct {
 	Title            string `json:"title"`
 	PermissionPolicy string `json:"permission_policy"`
 	ActiveRunID      string `json:"active_run_id,omitempty"`
+	Archived         bool   `json:"archived,omitempty"`
+	ArchivedAt       string `json:"archived_at,omitempty"`
 	CreatedAt        string `json:"created_at"`
 	UpdatedAt        string `json:"updated_at"`
 }
@@ -108,17 +111,19 @@ type RunSnapshot struct {
 }
 
 type LiveRun struct {
-	ID           string
-	OwnerID      string
-	SessionID    string
-	Cancel       context.CancelFunc
-	mu           sync.Mutex
-	userAborted  bool
-	events       []SequencedEvent
-	subs         map[chan SequencedEvent]struct{}
-	done         bool
-	snapshot     RunSnapshot
-	lastPersist  time.Time
+	ID              string
+	OwnerID         string
+	SessionID       string
+	Cancel          context.CancelFunc
+	mu              sync.Mutex
+	userAborted     bool
+	serverSuspended bool
+	interjectCh     chan string
+	events          []SequencedEvent
+	subs            map[chan SequencedEvent]struct{}
+	done            bool
+	snapshot        RunSnapshot
+	lastPersist     time.Time
 }
 
 type Assistant struct {
@@ -213,9 +218,51 @@ func (a *Assistant) markStaleRunsInterrupted() {
 	now := time.Now().UTC().Format(time.RFC3339)
 	_, _ = a.store.DB.Exec(`
 		UPDATE ai_runs
-		SET status = 'error', error_msg = '服务端已重启，上一次后台任务已停止', updated_at = ?, finished_at = ?
+		SET status = 'suspended', error_msg = '服务端已完成重启或更新，上次运行中的 AI 进度已安全保存，点击「继续生成」可从断点续写', updated_at = ?, finished_at = ?
 		WHERE status = 'running'
 	`, now, now)
+}
+
+func (a *Assistant) ActiveRunCount() int {
+	a.runsMu.Lock()
+	defer a.runsMu.Unlock()
+	cnt := 0
+	for _, lr := range a.liveRuns {
+		if lr == nil {
+			continue
+		}
+		lr.mu.Lock()
+		running := !lr.done
+		lr.mu.Unlock()
+		if running {
+			cnt++
+		}
+	}
+	return cnt
+}
+
+func (a *Assistant) SuspendActiveRuns() int {
+	a.runsMu.Lock()
+	var targets []*LiveRun
+	for _, lr := range a.liveRuns {
+		if lr == nil {
+			continue
+		}
+		lr.mu.Lock()
+		if !lr.done {
+			lr.serverSuspended = true
+			targets = append(targets, lr)
+		}
+		lr.mu.Unlock()
+	}
+	a.runsMu.Unlock()
+
+	for _, lr := range targets {
+		if lr.Cancel != nil {
+			lr.Cancel()
+		}
+	}
+	return len(targets)
 }
 
 func (a *Assistant) ListSessions() ([]Session, error) {
@@ -224,9 +271,9 @@ func (a *Assistant) ListSessions() ([]Session, error) {
 
 func (a *Assistant) ListSessionsFor(ownerID string) ([]Session, error) {
 	rows, err := a.store.DB.Query(`
-		SELECT id, title, permission_policy, created_at, updated_at
+		SELECT id, title, permission_policy, archived, archived_at, created_at, updated_at
 		FROM chat_sessions
-		WHERE owner_id = ?
+		WHERE owner_id = ? AND COALESCE(archived, 0) = 0
 		ORDER BY updated_at DESC
 		LIMIT 50
 	`, ownerID)
@@ -237,9 +284,11 @@ func (a *Assistant) ListSessionsFor(ownerID string) ([]Session, error) {
 	var list []Session
 	for rows.Next() {
 		var s Session
-		if err := rows.Scan(&s.ID, &s.Title, &s.PermissionPolicy, &s.CreatedAt, &s.UpdatedAt); err != nil {
+		var archInt int
+		if err := rows.Scan(&s.ID, &s.Title, &s.PermissionPolicy, &archInt, &s.ArchivedAt, &s.CreatedAt, &s.UpdatedAt); err != nil {
 			return nil, err
 		}
+		s.Archived = archInt != 0
 		a.runsMu.Lock()
 		if rid := a.sessionLive[ownerID+":"+s.ID]; rid != "" {
 			if lr := a.liveRuns[rid]; lr != nil {
@@ -644,13 +693,15 @@ func (a *Assistant) GetSession(sessionID string) (*Session, error) {
 
 func (a *Assistant) GetSessionFor(ownerID, sessionID string) (*Session, error) {
 	var s Session
+	var archInt int
 	err := a.store.DB.QueryRow(`
-		SELECT id, title, permission_policy, created_at, updated_at
+		SELECT id, title, permission_policy, archived, archived_at, created_at, updated_at
 		FROM chat_sessions WHERE id = ? AND owner_id = ?
-	`, sessionID, ownerID).Scan(&s.ID, &s.Title, &s.PermissionPolicy, &s.CreatedAt, &s.UpdatedAt)
+	`, sessionID, ownerID).Scan(&s.ID, &s.Title, &s.PermissionPolicy, &archInt, &s.ArchivedAt, &s.CreatedAt, &s.UpdatedAt)
 	if err == sql.ErrNoRows {
 		return nil, fmt.Errorf("session not found")
 	}
+	s.Archived = archInt != 0
 	return &s, err
 }
 
@@ -747,6 +798,8 @@ type ChatRequest struct {
 	Attachments   []string        `json:"attachments"` // Uploaded file paths in uploads/
 	DefaultPolicy string          `json:"default_policy,omitempty"`
 	LLM           *LLMOverride    `json:"llm,omitempty"`
+	SkipUserSave  bool            `json:"-"`
+	ResumePartial string          `json:"-"`
 }
 
 type turnTracker struct {
@@ -816,11 +869,12 @@ func (a *Assistant) StartBackgroundRun(parentBgCtx context.Context, ownerID, cli
 	runCtx = auth.WithUserID(runCtx, ownerID)
 
 	lr := &LiveRun{
-		ID:        runID,
-		OwnerID:   ownerID,
-		SessionID: sess.ID,
-		Cancel:    cancel,
-		subs:      make(map[chan SequencedEvent]struct{}),
+		ID:          runID,
+		OwnerID:     ownerID,
+		SessionID:   sess.ID,
+		Cancel:      cancel,
+		interjectCh: make(chan string, 8),
+		subs:        make(map[chan SequencedEvent]struct{}),
 		snapshot: RunSnapshot{
 			ID:        runID,
 			OwnerID:   ownerID,
@@ -902,10 +956,14 @@ func (a *Assistant) StartBackgroundRun(parentBgCtx context.Context, ownerID, cli
 		durMs := time.Since(startedAt).Milliseconds()
 		lr.mu.Lock()
 		wasAborted := lr.userAborted
+		wasSuspended := lr.serverSuspended
 		lr.done = true
 		finalStatus := "completed"
 		errStr := ""
-		if wasAborted || runCtx.Err() == context.Canceled {
+		if wasSuspended {
+			finalStatus = "suspended"
+			errStr = "服务端正在更新维护，当前对话进度已安全挂起保存"
+		} else if wasAborted || runCtx.Err() == context.Canceled {
 			finalStatus = "aborted"
 			errStr = "对话已手动中断"
 		} else if execErr != nil {
@@ -926,7 +984,9 @@ func (a *Assistant) StartBackgroundRun(parentBgCtx context.Context, ownerID, cli
 		}
 		lr.mu.Unlock()
 
-		if execErr != nil {
+		if wasSuspended {
+			lr.appendAndBroadcast(StreamEvent{Type: "suspended", Data: errStr})
+		} else if execErr != nil {
 			lr.appendAndBroadcast(StreamEvent{Type: "error", Data: execErr.Error()})
 		}
 		a.persistRun(lr, true)
@@ -1089,6 +1149,11 @@ func (lr *LiveRun) applyEvent(evt StreamEvent) {
 			}
 			lr.snapshot.Segments = segs
 		}
+	case "interject_turn":
+		lr.snapshot.Content = ""
+		lr.snapshot.Reasoning = ""
+		lr.snapshot.ToolCalls = nil
+		lr.snapshot.Segments = nil
 	case "done":
 		if msg, ok := evt.Data.(*Message); ok && msg != nil {
 			lr.snapshot.AssistantMsgID = msg.ID
@@ -1208,13 +1273,31 @@ func (a *Assistant) GetActiveSessionRun(ownerID, sessionID string) (*RunSnapshot
 	var dbID string
 	err := a.store.DB.QueryRow(`
 		SELECT id FROM ai_runs
-		WHERE owner_id = ? AND session_id = ? AND status = 'running'
-		ORDER BY updated_at DESC LIMIT 1
+		WHERE owner_id = ? AND session_id = ? AND status IN ('running', 'suspended')
+		ORDER BY CASE WHEN status = 'running' THEN 0 ELSE 1 END ASC, updated_at DESC LIMIT 1
 	`, ownerID, sessionID).Scan(&dbID)
 	if err == nil && dbID != "" {
 		return a.GetRunSnapshot(ownerID, dbID)
 	}
 	return nil, nil
+}
+
+func (a *Assistant) ResumeSuspendedRun(parentBgCtx context.Context, ownerID, clientIP, runID string, llm *LLMOverride) (*LiveRun, *Session, error) {
+	snap, err := a.GetRunSnapshot(ownerID, runID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if snap.Status != "suspended" {
+		return nil, nil, fmt.Errorf("当前任务状态无需续写 (%s)", snap.Status)
+	}
+	_, _ = a.store.DB.Exec(`UPDATE ai_runs SET status = 'resumed', updated_at = ? WHERE id = ?`, time.Now().UTC().Format(time.RFC3339), runID)
+	req := ChatRequest{
+		SessionID:     snap.SessionID,
+		SkipUserSave:  true,
+		ResumePartial: snap.Content,
+		LLM:           llm,
+	}
+	return a.StartBackgroundRun(parentBgCtx, ownerID, clientIP, req)
 }
 
 func (a *Assistant) resolveOrCreateSession(ownerID string, req ChatRequest) (*Session, error) {
@@ -1284,60 +1367,62 @@ func (a *Assistant) executeChatSession(
 		return nil, ctx.Err()
 	}
 
-	a.bindAttachmentsToSession(ownerID, sess.ID, req.Attachments)
+	if !req.SkipUserSave {
+		a.bindAttachmentsToSession(ownerID, sess.ID, req.Attachments)
 
-	// Build user message with optional referenced docs & attachments metadata
-	userMeta := map[string]any{}
-	if len(req.DocRefs) > 0 {
-		userMeta["doc_refs"] = req.DocRefs
-		var refItems []map[string]string
-		for _, rid := range req.DocRefs {
-			if d, dErr := a.kbMgr.GetFor(ownerID, rid); dErr == nil && d != nil {
-				refItems = append(refItems, map[string]string{"id": d.ID, "title": d.Title})
+		// Build user message with optional referenced docs & attachments metadata
+		userMeta := map[string]any{}
+		if len(req.DocRefs) > 0 {
+			userMeta["doc_refs"] = req.DocRefs
+			var refItems []map[string]string
+			for _, rid := range req.DocRefs {
+				if d, dErr := a.kbMgr.GetFor(ownerID, rid); dErr == nil && d != nil {
+					refItems = append(refItems, map[string]string{"id": d.ID, "title": d.Title})
+				}
+			}
+			if len(refItems) > 0 {
+				userMeta["doc_ref_items"] = refItems
 			}
 		}
-		if len(refItems) > 0 {
-			userMeta["doc_ref_items"] = refItems
-		}
-	}
-	if len(req.LocalDocRefs) > 0 {
-		var localTitles []map[string]string
-		for _, ld := range req.LocalDocRefs {
-			if ld.Title != "" || ld.ID != "" {
-				localTitles = append(localTitles, map[string]string{"id": ld.ID, "title": ld.Title})
+		if len(req.LocalDocRefs) > 0 {
+			var localTitles []map[string]string
+			for _, ld := range req.LocalDocRefs {
+				if ld.Title != "" || ld.ID != "" {
+					localTitles = append(localTitles, map[string]string{"id": ld.ID, "title": ld.Title})
+				}
+			}
+			if len(localTitles) > 0 {
+				userMeta["local_doc_ref_items"] = localTitles
 			}
 		}
-		if len(localTitles) > 0 {
-			userMeta["local_doc_ref_items"] = localTitles
+		if len(req.Attachments) > 0 {
+			userMeta["attachments"] = req.Attachments
+			if attMetas := a.buildAttachmentMetas(ownerID, req.Attachments); len(attMetas) > 0 {
+				userMeta["attachment_items"] = attMetas
+			}
 		}
-	}
-	if len(req.Attachments) > 0 {
-		userMeta["attachments"] = req.Attachments
-		if attMetas := a.buildAttachmentMetas(ownerID, req.Attachments); len(attMetas) > 0 {
-			userMeta["attachment_items"] = attMetas
+
+		userMsg := &Message{
+			SessionID: sess.ID,
+			Role:      "user",
+			Content:   req.Message,
+			Metadata:  userMeta,
 		}
-	}
-
-	userMsg := &Message{
-		SessionID: sess.ID,
-		Role:      "user",
-		Content:   req.Message,
-		Metadata:  userMeta,
-	}
-	if err := a.saveMessage(userMsg); err != nil {
-		return nil, err
-	}
-	if lr != nil {
-		lr.mu.Lock()
-		lr.snapshot.UserMsgID = userMsg.ID
-		lr.mu.Unlock()
-		_, _ = a.store.DB.Exec(`UPDATE ai_runs SET user_msg_id = ? WHERE id = ?`, userMsg.ID, lr.ID)
-	}
-
-	// Support direct slash commands even without an external LLM key
-	if strings.HasPrefix(strings.TrimSpace(req.Message), "/") {
-		if handled, err := a.trySlashCommand(ctx, sess, req, emit); handled {
+		if err := a.saveMessage(userMsg); err != nil {
 			return nil, err
+		}
+		if lr != nil {
+			lr.mu.Lock()
+			lr.snapshot.UserMsgID = userMsg.ID
+			lr.mu.Unlock()
+			_, _ = a.store.DB.Exec(`UPDATE ai_runs SET user_msg_id = ? WHERE id = ?`, userMsg.ID, lr.ID)
+		}
+
+		// Support direct slash commands even without an external LLM key
+		if strings.HasPrefix(strings.TrimSpace(req.Message), "/") {
+			if handled, err := a.trySlashCommand(ctx, sess, req, emit); handled {
+				return nil, err
+			}
 		}
 	}
 
@@ -1375,8 +1460,20 @@ func (a *Assistant) executeChatSession(
 
 	// Build LLM conversation history (use native multimodal vision when configured model supports it)
 	hasVision := tools.ModelSupportsVision(snap.LLMModel)
+	if hasVision && a.registry != nil && !a.registry.IsEngineEnabled("vision_encoder") {
+		hasVision = false
+	}
 	history, _ := a.GetMessages(sess.ID)
 	oaiMsgs, usedNativeVision := a.buildOpenAIMessagesForSession(ownerID, sess.ID, history, req.DocRefs, req.LocalDocRefs, req.ShareRefs, req.Attachments, hasVision)
+	if strings.TrimSpace(req.ResumePartial) != "" {
+		oaiMsgs = append(oaiMsgs, map[string]any{
+			"role":    "assistant",
+			"content": req.ResumePartial,
+		}, map[string]any{
+			"role":    "user",
+			"content": "服务端已完成重启或更新。请紧接以上尚未完成的内容继续作答，不要重复已经生成的前半段。",
+		})
+	}
 	toolsDef := a.allAssistantTools()
 	tracker := newTurnTracker()
 
@@ -1394,12 +1491,125 @@ func (a *Assistant) executeChatSession(
 	var fullReasoning strings.Builder
 	var segments []ChatSegment
 	var loopErr error
+	turnStart := time.Now()
+	var accPromptTok, accCompletionTok int64
+	var accCost float64
+	var accGenMs int64
+
+	finalizeTurnMetrics := func(promptMsgs []map[string]any, outTxt, outReas string, toolCnt int) TurnMetrics {
+		inTok := accPromptTok
+		if inTok <= 0 {
+			for _, pm := range promptMsgs {
+				if raw, err := json.Marshal(pm["content"]); err == nil {
+					inTok += EstimateTextTokens(string(raw))
+				}
+			}
+		}
+		outTok := accCompletionTok
+		if outTok <= 0 {
+			outTok = EstimateTextTokens(outTxt + outReas)
+		}
+		durMs := time.Since(turnStart).Milliseconds()
+		if durMs < 1 {
+			durMs = 1
+		}
+		genMs := accGenMs
+		if genMs <= 0 {
+			genMs = durMs
+		}
+		tps := 0.0
+		if outTok > 0 && genMs > 0 {
+			tps = math.Round((float64(outTok)/(float64(genMs)/1000.0))*10) / 10
+		}
+		cost := EstimateModelCostCNY(snap.LLMModel, inTok, outTok, accCost)
+		return TurnMetrics{
+			PromptTokens:     inTok,
+			CompletionTokens: outTok,
+			TotalTokens:      inTok + outTok,
+			TokensPerSec:     tps,
+			Cost:             cost,
+			DurationMs:       durMs,
+			ToolCallsCount:   toolCnt,
+			Model:            snap.LLMModel,
+			CreatedAt:        time.Now().UTC().Format(time.RFC3339),
+		}
+	}
 
 	closeActiveThinking := func() {
 		if n := len(segments); n > 0 && segments[n-1].Type == "thinking" {
 			segments[n-1].Done = true
 		}
 	}
+	runID := ""
+	if lr != nil {
+		runID = lr.ID
+	}
+	flushInterjections := func() {
+		if lr == nil || lr.interjectCh == nil {
+			return
+		}
+		for {
+			select {
+			case interText := <-lr.interjectCh:
+				interText = strings.TrimSpace(interText)
+				if interText == "" {
+					continue
+				}
+				closeActiveThinking()
+				for i := range segments {
+					segments[i].Done = true
+				}
+				tm := finalizeTurnMetrics(oaiMsgs, fullText.String(), fullReasoning.String(), len(allToolCalls))
+				var partMeta map[string]any
+				if len(segments) > 0 || tm.TotalTokens > 0 {
+					partMeta = map[string]any{"segments": segments, "metrics": tm}
+				}
+				asstPart := &Message{
+					SessionID: sess.ID,
+					Role:      "assistant",
+					Content:   fullText.String(),
+					Reasoning: fullReasoning.String(),
+					ToolCalls: allToolCalls,
+					Segments:  segments,
+					Metadata:  partMeta,
+				}
+				_ = a.saveMessage(asstPart)
+				a.recordTurnUsage(ownerID, sess.ID, asstPart.ID, runID, tm)
+
+				time.Sleep(time.Millisecond)
+				interMsg := &Message{
+					SessionID: sess.ID,
+					Role:      "user",
+					Content:   interText,
+					Metadata:  map[string]any{"interjected": true},
+				}
+				_ = a.saveMessage(interMsg)
+
+				if deltaTxt := strings.TrimSpace(fullText.String()); deltaTxt != "" {
+					oaiMsgs = append(oaiMsgs, map[string]any{"role": "assistant", "content": deltaTxt})
+				}
+				oaiMsgs = append(oaiMsgs, map[string]any{"role": "user", "content": interText})
+
+				emit(StreamEvent{
+					Type: "interject_turn",
+					Data: map[string]any{
+						"assistant_msg": asstPart,
+						"user_msg":      interMsg,
+					},
+				})
+
+				fullText.Reset()
+				fullReasoning.Reset()
+				allToolCalls = nil
+				segments = nil
+				turnStart = time.Now()
+				accPromptTok, accCompletionTok, accCost, accGenMs = 0, 0, 0, 0
+			default:
+				return
+			}
+		}
+	}
+
 	segEmit := func(evt StreamEvent) {
 		switch evt.Type {
 		case "reasoning":
@@ -1490,16 +1700,23 @@ func (a *Assistant) executeChatSession(
 			loopErr = ctx.Err()
 			break
 		}
+		flushInterjections()
 		if round >= 4 {
 			oaiMsgs = compactOaiToolHistory(oaiMsgs, 6)
 		}
-		deltaText, deltaReason, roundCalls, finishReason, err := a.streamOneTurnWithRetry(loopCtx, &snap, oaiMsgs, toolsDef, segEmit)
+		deltaText, deltaReason, roundCalls, finishReason, usage, err := a.streamOneTurnWithRetry(loopCtx, &snap, oaiMsgs, toolsDef, segEmit)
 		if err != nil && usedNativeVision && round == 0 && deltaText == "" && deltaReason == "" && len(roundCalls) == 0 && strings.Contains(err.Error(), "LLM API HTTP 400") {
 			// Upstream endpoint/model rejected native image_url; fall back to text + diagram/doc tools seamlessly.
 			usedNativeVision = false
 			oaiMsgs, _ = a.buildOpenAIMessagesForSession(ownerID, sess.ID, history, req.DocRefs, req.LocalDocRefs, req.ShareRefs, req.Attachments, false)
-			deltaText, deltaReason, roundCalls, finishReason, err = a.streamOneTurnWithRetry(loopCtx, &snap, oaiMsgs, toolsDef, segEmit)
+			deltaText, deltaReason, roundCalls, finishReason, usage, err = a.streamOneTurnWithRetry(loopCtx, &snap, oaiMsgs, toolsDef, segEmit)
 		}
+		if usage.PromptTokens > 0 {
+			accPromptTok = usage.PromptTokens
+		}
+		accCompletionTok += usage.CompletionTokens
+		accCost += usage.Cost
+		accGenMs += usage.GenDurationMs
 		closeActiveThinking()
 		if deltaReason != "" {
 			fullReasoning.WriteString(deltaReason)
@@ -1522,6 +1739,11 @@ func (a *Assistant) executeChatSession(
 					"role":    "user",
 					"content": "由于输出长度或流传输分段限制，上段输出尚未完整。请紧接着上一句继续输出剩余内容，不要重复前文。",
 				})
+				continue
+			}
+			// Check if an interjection arrived while the final response was finishing streaming
+			if lr != nil && lr.interjectCh != nil && len(lr.interjectCh) > 0 {
+				flushInterjections()
 				continue
 			}
 			break
@@ -1576,6 +1798,7 @@ func (a *Assistant) executeChatSession(
 		if loopErr != nil {
 			break
 		}
+		flushInterjections()
 		if round == maxAgentRounds-1 {
 			reachedRoundCap = true
 		}
@@ -1587,7 +1810,13 @@ func (a *Assistant) executeChatSession(
 			"role":    "user",
 			"content": "已连续执行多步工具调用达到单轮步数上限。请不再调用新工具，清晰汇报目前已完成的内容、产物与下一步建议。",
 		})
-		sumText, sumReason, _, _, sumErr := a.streamOneTurnWithRetry(loopCtx, &snap, oaiMsgs, nil, segEmit)
+		sumText, sumReason, _, _, sumUsage, sumErr := a.streamOneTurnWithRetry(loopCtx, &snap, oaiMsgs, nil, segEmit)
+		if sumUsage.PromptTokens > 0 {
+			accPromptTok = sumUsage.PromptTokens
+		}
+		accCompletionTok += sumUsage.CompletionTokens
+		accCost += sumUsage.Cost
+		accGenMs += sumUsage.GenDurationMs
 		closeActiveThinking()
 		if sumReason != "" {
 			fullReasoning.WriteString(sumReason)
@@ -1600,17 +1829,19 @@ func (a *Assistant) executeChatSession(
 		}
 	}
 
+	isServerSuspended := lr != nil && lr.serverSuspended
 	if ctx.Err() != nil || loopErr != nil {
-		// Roll back any files modified or proposals created ONLY when user explicitly canceled/aborted
 		rolledBack := 0
-		if ctx.Err() != nil {
+		if ctx.Err() != nil && !isServerSuspended {
 			rolledBack = tracker.rollback(a.kbMgr, ownerID)
 			if rolledBack > 0 {
 				emit(StreamEvent{Type: "rollback", Data: map[string]any{"count": rolledBack}})
 			}
 		}
 		errMsg := "对话已手动中断"
-		if loopErr != nil && ctx.Err() == nil {
+		if isServerSuspended {
+			errMsg = "服务端正在更新升级，当前进度已安全挂起保存，服务恢复后可点击「继续生成」无缝续写"
+		} else if loopErr != nil && ctx.Err() == nil {
 			errMsg = loopErr.Error()
 		}
 		if rolledBack > 0 {
@@ -1633,9 +1864,15 @@ func (a *Assistant) executeChatSession(
 	for i := range segments {
 		segments[i].Done = true
 	}
-	var msgMeta map[string]any
+	tm := finalizeTurnMetrics(oaiMsgs, fullText.String(), fullReasoning.String(), len(allToolCalls))
+	msgMeta := map[string]any{
+		"metrics": tm,
+	}
 	if len(segments) > 0 {
-		msgMeta = map[string]any{"segments": segments}
+		msgMeta["segments"] = segments
+	}
+	if isServerSuspended {
+		msgMeta["suspended"] = true
 	}
 	asstMsg := &Message{
 		SessionID: sess.ID,
@@ -1649,7 +1886,10 @@ func (a *Assistant) executeChatSession(
 	if err := a.saveMessage(asstMsg); err != nil {
 		return asstMsg, err
 	}
-	emit(StreamEvent{Type: "done", Data: asstMsg})
+	a.recordTurnUsage(ownerID, sess.ID, asstMsg.ID, runID, tm)
+	if !isServerSuspended {
+		emit(StreamEvent{Type: "done", Data: asstMsg})
+	}
 	return asstMsg, nil
 }
 
@@ -2018,13 +2258,20 @@ func compactOaiToolHistory(oaiMsgs []map[string]any, keepRecentToolMsgs int) []m
 	return out
 }
 
+type streamUsage struct {
+	PromptTokens     int64
+	CompletionTokens int64
+	Cost             float64
+	GenDurationMs    int64
+}
+
 func (a *Assistant) streamOneTurnWithRetry(
 	ctx context.Context,
 	snap *config.Config,
 	messages []map[string]any,
 	toolsDef []map[string]any,
 	emit func(StreamEvent),
-) (string, string, []ToolCallRecord, string, error) {
+) (string, string, []ToolCallRecord, string, streamUsage, error) {
 	var emittedAny bool
 	wrappedEmit := func(evt StreamEvent) {
 		if evt.Type == "delta" || evt.Type == "reasoning" {
@@ -2032,7 +2279,7 @@ func (a *Assistant) streamOneTurnWithRetry(
 		}
 		emit(evt)
 	}
-	t, r, calls, finishReason, err := a.streamOneTurn(ctx, snap, messages, toolsDef, wrappedEmit)
+	t, r, calls, finishReason, usage, err := a.streamOneTurn(ctx, snap, messages, toolsDef, wrappedEmit)
 	if err != nil && !emittedAny && len(calls) == 0 && ctx.Err() == nil && !isNonRetryableHTTPClientErr(err) {
 		wait := 1500 * time.Millisecond
 		if strings.Contains(err.Error(), "LLM API HTTP 429") {
@@ -2040,12 +2287,12 @@ func (a *Assistant) streamOneTurnWithRetry(
 		}
 		select {
 		case <-ctx.Done():
-			return t, r, calls, finishReason, err
+			return t, r, calls, finishReason, usage, err
 		case <-time.After(wait):
 		}
 		return a.streamOneTurn(ctx, snap, messages, toolsDef, emit)
 	}
-	return t, r, calls, finishReason, err
+	return t, r, calls, finishReason, usage, err
 }
 
 func (a *Assistant) trySlashCommand(ctx context.Context, sess *Session, req ChatRequest, emit func(StreamEvent)) (bool, error) {
@@ -2190,9 +2437,9 @@ func (a *Assistant) buildOpenAIMessagesForSession(ownerID, sessionID string, his
      * d2(方框图) / mermaid(流程图，含括号节点务必加双引号如 A["输入 x(t)"]) / mathplot(2D函数) / plot3d(3D函数) / geometry(欧氏几何) / vega-lite(统计图表) / mechanics(电学-力学混合图，兼支持电路 terminal/rbox/resistor/inductor/capacitor/diode/switch/iarrow/vbar/polarity/current/voltage/dep_source/meter/network/opamp(56x60国标矩形)/earth/polyline 与力学 spring/damper/mass/ground，节点颜色为纯黑) / vectorfield(电磁向量场) / wavedrom(数字逻辑时序) / chemistry(化学实验装置图：支持 beaker/flask/round_flask/grad_cyl/test_tube/burette/funnel/gas_jar/water_bath/petri/crucible/condenser/burner/tripod/stand/clamp/thermometer/balance/tube/valve/gas_arrow/bubble/drop/chem_eq) / block(控制学方框图) / sfg(信号流图)
    - control_diagram_transform: 控制学方框图 (block) 与信号流图 (sfg) 双向转换及等价化简 / 梅森增益公式求解工具（mode: block_to_sfg / sfg_to_block / simplify_block / simplify_sfg），可输出转换后源码、渲染 SVG 与等效闭环传递函数推导
    - image_to_diagram: 科学图像转绘图源码工具（辅助不具备视觉模态的模型，或调用多模态/OpenCV+RapidOCR 将图片转为 Logos 引擎语法）
-   - quiz_engine: Markdown 测验工具（支持解析与批改 [单选] / [多选] / [填空] / [论述] 题，对照解析 AI 评分并给出综合评价）。出题时可按标准 %s Markdown 格式生成并保存到知识库。
+   - quiz_engine: Markdown 测验工具（支持全页/分题双模式、自定义分值与总分调配，支持 [单选] / [多选] / [判断] / [填空] / [论述] / [连线]（支持多对多 L1->R1,R2; L2->R2） / [M选N]（题干用 [1] [2] 或 ___ 标注 N 个空位，选项给出 M>>N 个候选，答案为逗号序列） / [排序]（答案为顺序键序列如 B, A, D, C））。出题时可按标准 %s Markdown 格式生成并保存到知识库。
    - 读取长文档防漏规范：当通过 kb_read、share_read、workspace_read_file 或 doc_convert 获取长文档且返回 has_more=true 时，必须按返回的 next_offset（或 next_start_line）连续循环调用读取剩余全部片段，直至 has_more=false，绝不能只看前段就下结论或编造后文。
-4. 回答精准、结构清晰，优先引用工具实测结果与公式推导步骤。`, visionDirective, "`## 1. [单选] 题干\\n- A. ...\\n> 答案: A\\n> 解析: ...`")
+4. 回答精准、结构清晰，优先引用工具实测结果与公式推导步骤。`, visionDirective, "`> 总分: 100\\n## 1. [单选 · 10分] 题干\\n- A. ...\\n> 答案: A\\n> 解析: ...`")
 
 	msgs := []map[string]any{
 		{"role": "system", "content": sysPrompt},
@@ -3324,33 +3571,42 @@ func (a *Assistant) streamOneTurn(
 	messages []map[string]any,
 	toolsDef []map[string]any,
 	emit func(StreamEvent),
-) (string, string, []ToolCallRecord, string, error) {
+) (string, string, []ToolCallRecord, string, streamUsage, error) {
 	endpoint := strings.TrimRight(snap.LLMBaseURL, "/") + "/chat/completions"
-	reqBody := map[string]any{
-		"model":       snap.LLMModel,
-		"messages":    messages,
-		"temperature": snap.Temperature,
-		"stream":      true,
+	doRequest := func(includeUsage bool) (*http.Response, func(), error) {
+		reqBody := map[string]any{
+			"model":       snap.LLMModel,
+			"messages":    messages,
+			"temperature": snap.Temperature,
+			"stream":      true,
+		}
+		if includeUsage {
+			reqBody["stream_options"] = map[string]any{"include_usage": true}
+		}
+		if len(toolsDef) > 0 {
+			reqBody["tools"] = toolsDef
+		}
+		rawReq, _ := json.Marshal(reqBody)
+		return tools.DoLLMStreamWithRetry(ctx, a.client, snap.LLMBaseURL, snap.LLMAPIKey, func(c context.Context) (*http.Request, error) {
+			r, rErr := http.NewRequestWithContext(c, http.MethodPost, endpoint, bytes.NewReader(rawReq))
+			if rErr != nil {
+				return nil, rErr
+			}
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("Accept", "text/event-stream")
+			if snap.LLMAPIKey != "" {
+				r.Header.Set("Authorization", "Bearer "+snap.LLMAPIKey)
+			}
+			return r, nil
+		})
 	}
-	if len(toolsDef) > 0 {
-		reqBody["tools"] = toolsDef
-	}
-	rawReq, _ := json.Marshal(reqBody)
 
-	resp, releaseSlot, err := tools.DoLLMStreamWithRetry(ctx, a.client, snap.LLMBaseURL, snap.LLMAPIKey, func(c context.Context) (*http.Request, error) {
-		r, rErr := http.NewRequestWithContext(c, http.MethodPost, endpoint, bytes.NewReader(rawReq))
-		if rErr != nil {
-			return nil, rErr
-		}
-		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("Accept", "text/event-stream")
-		if snap.LLMAPIKey != "" {
-			r.Header.Set("Authorization", "Bearer "+snap.LLMAPIKey)
-		}
-		return r, nil
-	})
+	resp, releaseSlot, err := doRequest(true)
+	if err != nil && strings.Contains(err.Error(), "LLM API HTTP 400") {
+		resp, releaseSlot, err = doRequest(false)
+	}
 	if err != nil {
-		return "", "", nil, "", err
+		return "", "", nil, "", streamUsage{}, err
 	}
 	defer func() {
 		_ = resp.Body.Close()
@@ -3368,6 +3624,8 @@ func (a *Assistant) streamOneTurn(
 	var tcOrder []int
 	sawDone := false
 	finishReason := ""
+	var usage streamUsage
+	var firstTokAt time.Time
 
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
@@ -3386,6 +3644,13 @@ func (a *Assistant) streamOneTurn(
 			Error *struct {
 				Message string `json:"message"`
 			} `json:"error"`
+			Usage *struct {
+				PromptTokens     int64   `json:"prompt_tokens"`
+				CompletionTokens int64   `json:"completion_tokens"`
+				TotalTokens      int64   `json:"total_tokens"`
+				Cost             float64 `json:"cost"`
+				TotalCost        float64 `json:"total_cost"`
+			} `json:"usage"`
 			Choices []struct {
 				FinishReason string `json:"finish_reason"`
 				Delta        struct {
@@ -3407,7 +3672,20 @@ func (a *Assistant) streamOneTurn(
 			continue
 		}
 		if chunk.Error != nil && chunk.Error.Message != "" {
-			return textOut.String(), reasonOut.String(), nil, finishReason, fmt.Errorf("LLM 流错误: %s", chunk.Error.Message)
+			return textOut.String(), reasonOut.String(), nil, finishReason, usage, fmt.Errorf("LLM 流错误: %s", chunk.Error.Message)
+		}
+		if chunk.Usage != nil {
+			if chunk.Usage.PromptTokens > 0 {
+				usage.PromptTokens = chunk.Usage.PromptTokens
+			}
+			if chunk.Usage.CompletionTokens > 0 {
+				usage.CompletionTokens = chunk.Usage.CompletionTokens
+			}
+			if chunk.Usage.Cost > 0 {
+				usage.Cost = chunk.Usage.Cost
+			} else if chunk.Usage.TotalCost > 0 {
+				usage.Cost = chunk.Usage.TotalCost
+			}
 		}
 		if len(chunk.Choices) == 0 {
 			continue
@@ -3419,6 +3697,9 @@ func (a *Assistant) streamOneTurn(
 		rChunk := d.ReasoningContent
 		if rChunk == "" {
 			rChunk = d.Reasoning
+		}
+		if (rChunk != "" || d.Content != "" || len(d.ToolCalls) > 0) && firstTokAt.IsZero() {
+			firstTokAt = time.Now()
 		}
 		if rChunk != "" {
 			reasonOut.WriteString(rChunk)
@@ -3446,8 +3727,14 @@ func (a *Assistant) streamOneTurn(
 			}
 		}
 	}
+	if !firstTokAt.IsZero() {
+		usage.GenDurationMs = time.Since(firstTokAt).Milliseconds()
+		if usage.GenDurationMs < 1 {
+			usage.GenDurationMs = 1
+		}
+	}
 	if err := scanner.Err(); err != nil {
-		return textOut.String(), reasonOut.String(), nil, finishReason, err
+		return textOut.String(), reasonOut.String(), nil, finishReason, usage, err
 	}
 
 	calls := make([]ToolCallRecord, 0, len(tcOrder))
@@ -3465,13 +3752,13 @@ func (a *Assistant) streamOneTurn(
 	}
 	if !sawDone && finishReason == "" && ctx.Err() == nil {
 		if textOut.Len() == 0 && reasonOut.Len() == 0 && len(calls) == 0 {
-			return "", "", nil, "", fmt.Errorf("上游模型连接提前结束且未返回内容")
+			return "", "", nil, "", usage, fmt.Errorf("上游模型连接提前结束且未返回内容")
 		}
 		if len(calls) == 0 {
 			finishReason = "eof_truncated"
 		}
 	}
-	return textOut.String(), reasonOut.String(), calls, finishReason, nil
+	return textOut.String(), reasonOut.String(), calls, finishReason, usage, nil
 }
 
 func sanitizeWorkspaceRelPath(rel string) (string, error) {

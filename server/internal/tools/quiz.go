@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -34,7 +36,7 @@ func (t *QuizTool) ZhName() string {
 }
 func (t *QuizTool) Category() string { return "quiz" }
 func (t *QuizTool) Description() string {
-	return "Markdown 测验引擎：支持将 Markdown+LaTeX 文本解析为交互测验（单选 [单选]、多选 [多选]、判断 [判断]、填空 [填空]、论述 [论述]），并在提交作答后核对答案、展示参考解析；对论述题调用 AI 实时对比标准答案与解析进行评分与点评。"
+	return "Markdown 测验引擎：支持单选 [单选]、多选 [多选]、判断 [判断]、填空 [填空]、论述 [论述]、连线 [连线]（支持多对多/非1对1）、M选N [M选N]（N个空位从M个待选池选择）、排序 [排序] 八大题型，支持自定义题分与总分调配、全页测验与分题实时批改，并对论述题调用 AI 实时批改。"
 }
 
 func (t *QuizTool) ParametersSchema() map[string]any {
@@ -43,17 +45,29 @@ func (t *QuizTool) ParametersSchema() map[string]any {
 		"properties": map[string]any{
 			"mode": map[string]any{
 				"type":        "string",
-				"enum":        []string{"parse", "grade"},
+				"enum":        []string{"parse", "grade", "grade_one"},
 				"default":     "parse",
-				"description": "parse=解析 Markdown 试题结构; grade=核对答案、展示解析并对论述题由 AI 实时对比解析批改",
+				"description": "parse=解析 Markdown 试题结构; grade=整卷批改与AI总评; grade_one=分题测验单题实时批改",
 			},
 			"markdown_content": map[string]any{
 				"type":        "string",
-				"description": "Markdown + LaTeX 试题原文（支持 ## 1. [单选]/[多选]/[填空]/[论述] 格式及 > 答案: / > 解析:）",
+				"description": "Markdown + LaTeX 试题原文（支持 > 总分: XX 与 ## 1. [题型 · XX分] 题干 格式）",
+			},
+			"question_id": map[string]any{
+				"type":        "string",
+				"description": "当 mode=grade_one 时指定待批改的题目 id 或题号",
 			},
 			"answers": map[string]any{
 				"type":        "object",
-				"description": "学生作答映射，键为题号（如 \"1\", \"2\"）或题目 id，值为作答内容",
+				"description": "学生作答映射，键为题目 id 或题号（如 \"q1\" 或 \"1\"），值为作答文本或 JSON 串",
+			},
+			"total_points": map[string]any{
+				"type":        "number",
+				"description": "可选：目标试卷总分，未单独覆盖分值的题目将按比例或默认权重调整",
+			},
+			"point_overrides": map[string]any{
+				"type":        "object",
+				"description": "可选：逐题分值覆盖映射，键为题目 id 或题号，值为分值",
 			},
 			"llm": map[string]any{
 				"type": "object",
@@ -72,16 +86,25 @@ type QuizOption struct {
 	Text string `json:"text"`
 }
 
+type QuizMatchItem struct {
+	Key  string `json:"key"`
+	Text string `json:"text"`
+}
+
 type QuizQuestion struct {
-	ID          string       `json:"id"`
-	Index       int          `json:"index"`
-	Type        string       `json:"type"` // single | multiple | judge | blank | essay
-	TypeLabel   string       `json:"type_label"`
-	Prompt      string       `json:"prompt"`
-	Options     []QuizOption `json:"options"`
-	Answer      string       `json:"answer"`
-	Explanation string       `json:"explanation"`
-	Points      float64      `json:"points"`
+	ID          string          `json:"id"`
+	Index       int             `json:"index"`
+	Type        string          `json:"type"` // single | multiple | judge | blank | essay | matching | m_choose_n | ordering
+	TypeLabel   string          `json:"type_label"`
+	Prompt      string          `json:"prompt"`
+	Options     []QuizOption    `json:"options"`
+	LeftItems   []QuizMatchItem `json:"left_items,omitempty"`
+	RightItems  []QuizMatchItem `json:"right_items,omitempty"`
+	SlotCount   int             `json:"slot_count,omitempty"`
+	Slots       []string        `json:"slots,omitempty"`
+	Answer      string          `json:"answer"`
+	Explanation string          `json:"explanation"`
+	Points      float64         `json:"points"`
 }
 
 type QuizGradeItem struct {
@@ -98,14 +121,135 @@ type QuizGradeItem struct {
 }
 
 type quizParams struct {
-	Mode            string            `json:"mode"`
-	MarkdownContent string            `json:"markdown_content"`
-	Answers         map[string]string `json:"answers"`
+	Mode            string             `json:"mode"`
+	MarkdownContent string             `json:"markdown_content"`
+	QuestionID      string             `json:"question_id"`
+	Answers         map[string]string  `json:"answers"`
+	TotalPoints     float64            `json:"total_points"`
+	PointOverrides  map[string]float64 `json:"point_overrides"`
 	LLM             *struct {
 		BaseURL string `json:"base_url"`
 		APIKey  string `json:"api_key"`
 		Model   string `json:"model"`
 	} `json:"llm"`
+}
+
+func (t *QuizTool) resolveLLMSnap(ctx context.Context, p *quizParams) config.Config {
+	snap := t.cfg.Snapshot()
+	if ctxLLM, ok := auth.ResolvedLLMFromContext(ctx); ok {
+		if ctxLLM.BaseURL != "" {
+			snap.LLMBaseURL = ctxLLM.BaseURL
+		}
+		if ctxLLM.APIKey != "" {
+			snap.LLMAPIKey = ctxLLM.APIKey
+		}
+		if ctxLLM.Model != "" {
+			snap.LLMModel = ctxLLM.Model
+		}
+	}
+	if p != nil && p.LLM != nil {
+		if u := strings.TrimRight(strings.TrimSpace(p.LLM.BaseURL), "/"); u != "" {
+			snap.LLMBaseURL = u
+		}
+		if k := strings.TrimSpace(p.LLM.APIKey); k != "" && !strings.Contains(k, "****") {
+			snap.LLMAPIKey = k
+		}
+		if m := strings.TrimSpace(p.LLM.Model); m != "" {
+			snap.LLMModel = m
+		}
+	}
+	return snap
+}
+
+func applyQuestionPointOverrides(questions []QuizQuestion, overrides map[string]float64, targetTotal float64) float64 {
+	if len(overrides) > 0 {
+		for i := range questions {
+			q := &questions[i]
+			if v, ok := overrides[q.ID]; ok && v > 0 {
+				q.Points = math.Round(v*10) / 10
+			} else if v, ok := overrides[fmt.Sprintf("%d", q.Index)]; ok && v > 0 {
+				q.Points = math.Round(v*10) / 10
+			}
+		}
+	}
+	var currentSum float64
+	for _, q := range questions {
+		currentSum += q.Points
+	}
+	if targetTotal > 0 && currentSum > 0 && math.Abs(currentSum-targetTotal) > 0.05 {
+		ratio := targetTotal / currentSum
+		running := 0.0
+		for i := range questions {
+			if i == len(questions)-1 {
+				rem := math.Round((targetTotal-running)*10) / 10
+				if rem > 0 {
+					questions[i].Points = rem
+				}
+			} else {
+				scaled := math.Round(questions[i].Points*ratio*10) / 10
+				if scaled <= 0 {
+					scaled = 0.5
+				}
+				questions[i].Points = scaled
+				running += scaled
+			}
+		}
+		currentSum = 0
+		for _, q := range questions {
+			currentSum += q.Points
+		}
+	}
+	return math.Round(currentSum*10) / 10
+}
+
+func (t *QuizTool) gradeSingleQuestion(ctx context.Context, snap *config.Config, q QuizQuestion, userAns string) QuizGradeItem {
+	item := QuizGradeItem{
+		ID:          q.ID,
+		Index:       q.Index,
+		Type:        q.Type,
+		UserAnswer:  userAns,
+		RefAnswer:   q.Answer,
+		Explanation: q.Explanation,
+		MaxScore:    q.Points,
+		Verdict:     "wrong",
+	}
+
+	switch q.Type {
+	case "single", "judge":
+		uNorm := normalizeChoiceKey(userAns)
+		rNorm := normalizeChoiceKey(q.Answer)
+		if uNorm != "" && uNorm == rNorm {
+			item.Score = q.Points
+			item.Verdict = "correct"
+		}
+	case "multiple":
+		uSet := normalizeMultiKeys(userAns)
+		rSet := normalizeMultiKeys(q.Answer)
+		if len(uSet) > 0 && uSet == rSet {
+			item.Score = q.Points
+			item.Verdict = "correct"
+		} else if len(uSet) > 0 && subsetMatchCount(uSet, rSet) > 0 && onlySubset(uSet, rSet) {
+			item.Score = roundHalfScore(q.Points * 0.5)
+			item.Verdict = "partial"
+		}
+	case "blank":
+		if matchBlankAnswer(userAns, q.Answer) {
+			item.Score = q.Points
+			item.Verdict = "correct"
+		}
+	case "matching":
+		item.Score, item.Verdict = gradeMatchingAnswer(userAns, q.Answer, q.LeftItems, q.Points)
+	case "m_choose_n":
+		item.Score, item.Verdict = gradeMChooseNAnswer(userAns, q.Answer, q.SlotCount, q.Points)
+	case "ordering":
+		item.Score, item.Verdict = gradeOrderingAnswer(userAns, q.Answer, q.Points)
+	case "essay":
+		score, verdict, feedback := t.gradeEssayWithAI(ctx, snap, q, userAns)
+		item.Score = score
+		item.Verdict = verdict
+		item.AIFeedback = feedback
+	}
+	return item
 }
 
 func (t *QuizTool) Execute(ctx context.Context, caller string, raw json.RawMessage) (*Result, error) {
@@ -121,107 +265,75 @@ func (t *QuizTool) Execute(ctx context.Context, caller string, raw json.RawMessa
 		return nil, fmt.Errorf("markdown_content 不能为空")
 	}
 
-	title, questions := ParseMarkdownQuiz(p.MarkdownContent)
+	title, declaredTotal, questions := ParseMarkdownQuizWithMeta(p.MarkdownContent)
 	if len(questions) == 0 {
 		return nil, fmt.Errorf("未能从 Markdown 文本中解析出试题，请使用如 `## 1. [单选] 题干` 格式")
 	}
 
+	targetTotal := p.TotalPoints
+	if targetTotal <= 0 && len(p.PointOverrides) == 0 && declaredTotal > 0 {
+		targetTotal = declaredTotal
+	}
+	effectiveTotal := applyQuestionPointOverrides(questions, p.PointOverrides, targetTotal)
+
 	if mode == "parse" {
 		return &Result{
 			OK:              true,
-			Summary:         fmt.Sprintf("已解析测验《%s》，共 %d 道试题", title, len(questions)),
+			Summary:         fmt.Sprintf("已解析测验《%s》，共 %d 道试题（总分 %.1f 分）", title, len(questions), effectiveTotal),
 			MarkdownSnippet: p.MarkdownContent,
 			Data: map[string]any{
-				"title":     title,
-				"questions": questions,
+				"title":        title,
+				"total_points": effectiveTotal,
+				"questions":    questions,
 			},
 		}, nil
 	}
 
-	// Grade all questions
-	snap := t.cfg.Snapshot()
-	if ctxLLM, ok := auth.ResolvedLLMFromContext(ctx); ok {
-		if ctxLLM.BaseURL != "" {
-			snap.LLMBaseURL = ctxLLM.BaseURL
+	snap := t.resolveLLMSnap(ctx, &p)
+
+	if mode == "grade_one" {
+		targetKey := strings.TrimSpace(p.QuestionID)
+		var targetQ *QuizQuestion
+		for i := range questions {
+			if questions[i].ID == targetKey || fmt.Sprintf("%d", questions[i].Index) == targetKey {
+				targetQ = &questions[i]
+				break
+			}
 		}
-		if ctxLLM.APIKey != "" {
-			snap.LLMAPIKey = ctxLLM.APIKey
+		if targetQ == nil {
+			return nil, fmt.Errorf("未找到指定题目: %s", targetKey)
 		}
-		if ctxLLM.Model != "" {
-			snap.LLMModel = ctxLLM.Model
+		userAns := strings.TrimSpace(p.Answers[targetQ.ID])
+		if userAns == "" {
+			userAns = strings.TrimSpace(p.Answers[fmt.Sprintf("%d", targetQ.Index)])
 		}
-	}
-	if p.LLM != nil {
-		if u := strings.TrimRight(strings.TrimSpace(p.LLM.BaseURL), "/"); u != "" {
-			snap.LLMBaseURL = u
-		}
-		if k := strings.TrimSpace(p.LLM.APIKey); k != "" && !strings.Contains(k, "****") {
-			snap.LLMAPIKey = k
-		}
-		if m := strings.TrimSpace(p.LLM.Model); m != "" {
-			snap.LLMModel = m
-		}
+		item := t.gradeSingleQuestion(ctx, &snap, *targetQ, userAns)
+		return &Result{
+			OK:      true,
+			Summary: fmt.Sprintf("第 %d 题批改完成：得分 %.1f / %.1f", item.Index, item.Score, item.MaxScore),
+			Data: map[string]any{
+				"title":        title,
+				"total_points": effectiveTotal,
+				"item":         item,
+			},
+		}, nil
 	}
 
+	// Grade full paper
 	var totalScore, maxScore float64
 	results := make([]QuizGradeItem, 0, len(questions))
-
 	for _, q := range questions {
 		userAns := strings.TrimSpace(p.Answers[q.ID])
 		if userAns == "" {
 			userAns = strings.TrimSpace(p.Answers[fmt.Sprintf("%d", q.Index)])
 		}
 		maxScore += q.Points
-
-		item := QuizGradeItem{
-			ID:          q.ID,
-			Index:       q.Index,
-			Type:        q.Type,
-			UserAnswer:  userAns,
-			RefAnswer:   q.Answer,
-			Explanation: q.Explanation,
-			MaxScore:    q.Points,
-		}
-
-		switch q.Type {
-		case "single", "judge":
-			uNorm := normalizeChoiceKey(userAns)
-			rNorm := normalizeChoiceKey(q.Answer)
-			if uNorm != "" && uNorm == rNorm {
-				item.Score = q.Points
-				item.Verdict = "correct"
-			} else {
-				item.Verdict = "wrong"
-			}
-		case "multiple":
-			uSet := normalizeMultiKeys(userAns)
-			rSet := normalizeMultiKeys(q.Answer)
-			if len(uSet) > 0 && uSet == rSet {
-				item.Score = q.Points
-				item.Verdict = "correct"
-			} else if len(uSet) > 0 && subsetMatchCount(uSet, rSet) > 0 && onlySubset(uSet, rSet) {
-				item.Score = q.Points * 0.5
-				item.Verdict = "partial"
-			} else {
-				item.Verdict = "wrong"
-			}
-		case "blank":
-			if matchBlankAnswer(userAns, q.Answer) {
-				item.Score = q.Points
-				item.Verdict = "correct"
-			} else {
-				item.Verdict = "wrong"
-			}
-		case "essay":
-			score, verdict, feedback := t.gradeEssayWithAI(ctx, &snap, q, userAns)
-			item.Score = score
-			item.Verdict = verdict
-			item.AIFeedback = feedback
-		}
-
+		item := t.gradeSingleQuestion(ctx, &snap, q, userAns)
 		totalScore += item.Score
 		results = append(results, item)
 	}
+	totalScore = math.Round(totalScore*10) / 10
+	maxScore = math.Round(maxScore*10) / 10
 
 	overallEval := t.generateOverallEvaluation(ctx, &snap, title, totalScore, maxScore, results)
 
@@ -239,20 +351,39 @@ func (t *QuizTool) Execute(ctx context.Context, caller string, raw json.RawMessa
 }
 
 var (
-	reQuizHeading = regexp.MustCompile(`^(?:#{1,4}\s*)?(?:第?\s*(\d+)\s*[题\.、\)]|(\d+)\s*[\.、\)])\s*(?:\[([^\]]+)\]|【([^】]+)】)?\s*(.*)$`)
-	reQuizTypeTag = regexp.MustCompile(`^(?:\[([^\]]+)\]|【([^】]+)】)\s*(.*)$`)
-	reQuizOpt     = regexp.MustCompile(`^(?:[-*+]\s*)?([A-H])[\.、\):]\s*(.+)$`)
-	reQuizAns     = regexp.MustCompile(`^(?:>\s*)?(?:\*\*)?(?:参考)?答案(?:\*\*)?\s*[:：]\s*(.+)$`)
-	reQuizExp     = regexp.MustCompile(`^(?:>\s*)?(?:\*\*)?(?:详细)?解析(?:\*\*)?\s*[:：]\s*(.+)$`)
+	reQuizHeading     = regexp.MustCompile(`^(?:#{1,4}\s*)?(?:第?\s*(\d+)\s*[题\.、\)]|(\d+)\s*[\.、\)])\s*(?:\[([^\]]+)\]|【([^】]+)】)?\s*(.*)$`)
+	reQuizTypeTag     = regexp.MustCompile(`^(?:\[([^\]]+)\]|【([^】]+)】)\s*(.*)$`)
+	reQuizTagPoints   = regexp.MustCompile(`(\d+(?:\.\d+)?)\s*分`)
+	reQuizHeadSuffixP = regexp.MustCompile(`[（(]\s*(\d+(?:\.\d+)?)\s*分\s*[)）]\s*$`)
+	reQuizOpt         = regexp.MustCompile(`^(?:[-*+]\s*)?([A-Z])[\.、\):：]\s*(.+)$`)
+	reQuizLeftOpt     = regexp.MustCompile(`^(?:[-*+]\s*)?(L\d+|左\d+)[\.、\):：]\s*(.+)$`)
+	reQuizRightOpt    = regexp.MustCompile(`^(?:[-*+]\s*)?(R\d+|右\d+)[\.、\):：]\s*(.+)$`)
+	reQuizSlotMeta    = regexp.MustCompile(`^(?:>\s*)?(?:\*\*)?(?:空位(?:数)?|slots?)(?:\*\*)?\s*[:：]\s*(.+)$`)
+	reQuizPointsMeta  = regexp.MustCompile(`^(?:>\s*)?(?:\*\*)?(?:分值|本题分值|points?)(?:\*\*)?\s*[:：]\s*(\d+(?:\.\d+)?)\s*分?\s*$`)
+	reQuizTotalMeta   = regexp.MustCompile(`^(?:>\s*)?(?:\*\*)?(?:总分|满分|total(?:\s*points?)?)(?:\*\*)?\s*[:：]\s*(\d+(?:\.\d+)?)\s*分?\s*$`)
+	reQuizLeftSec     = regexp.MustCompile(`^(?:>\s*)?(?:\*\*)?(?:左侧|左栏|Left)(?:\*\*)?\s*[:：]?\s*$`)
+	reQuizRightSec    = regexp.MustCompile(`^(?:>\s*)?(?:\*\*)?(?:右侧|右栏|Right)(?:\*\*)?\s*[:：]?\s*$`)
+	reQuizAns         = regexp.MustCompile(`^(?:>\s*)?(?:\*\*)?(?:参考)?答案(?:\*\*)?\s*[:：]\s*(.+)$`)
+	reQuizExp         = regexp.MustCompile(`^(?:>\s*)?(?:\*\*)?(?:详细)?解析(?:\*\*)?\s*[:：]\s*(.+)$`)
+	reQuizSlotRef     = regexp.MustCompile(`\[(\d+)\]|___+`)
 )
 
 func ParseMarkdownQuiz(md string) (string, []QuizQuestion) {
+	title, totalPts, qs := ParseMarkdownQuizWithMeta(md)
+	if totalPts > 0 && len(qs) > 0 {
+		applyQuestionPointOverrides(qs, nil, totalPts)
+	}
+	return title, qs
+}
+
+func ParseMarkdownQuizWithMeta(md string) (string, float64, []QuizQuestion) {
 	title := "Markdown 测验"
+	var declaredTotal float64
 	lines := strings.Split(strings.ReplaceAll(md, "\r\n", "\n"), "\n")
 
 	var questions []QuizQuestion
 	var cur *QuizQuestion
-	section := "prompt" // prompt | ans | exp
+	section := "prompt" // prompt | left | right | ans | exp
 	inCode := false
 
 	flush := func() {
@@ -266,6 +397,26 @@ func ParseMarkdownQuiz(md string) (string, []QuizQuestion) {
 			cur.Type = inferQuestionType(*cur)
 		}
 		cur.TypeLabel = typeLabel(cur.Type)
+		if cur.Type == "m_choose_n" {
+			refSeq := parseSequenceKeys(cur.Answer)
+			markerCount := len(reQuizSlotRef.FindAllString(cur.Prompt, -1))
+			if cur.SlotCount <= 0 {
+				if markerCount > 0 {
+					cur.SlotCount = markerCount
+				} else if len(cur.Slots) > 0 {
+					cur.SlotCount = len(cur.Slots)
+				} else if len(refSeq) > 0 {
+					cur.SlotCount = len(refSeq)
+				} else {
+					cur.SlotCount = 2
+				}
+			}
+			if len(cur.Slots) < cur.SlotCount {
+				for len(cur.Slots) < cur.SlotCount {
+					cur.Slots = append(cur.Slots, fmt.Sprintf("空位 %d", len(cur.Slots)+1))
+				}
+			}
+		}
 		if cur.Points <= 0 {
 			if cur.Type == "essay" {
 				cur.Points = 20
@@ -293,13 +444,20 @@ func ParseMarkdownQuiz(md string) (string, []QuizQuestion) {
 			continue
 		}
 
-		if cur == nil && strings.HasPrefix(trim, "# ") {
-			title = strings.TrimSpace(strings.TrimPrefix(trim, "# "))
-			continue
+		if cur == nil {
+			if strings.HasPrefix(trim, "# ") {
+				title = strings.TrimSpace(strings.TrimPrefix(trim, "# "))
+				continue
+			}
+			if tm := reQuizTotalMeta.FindStringSubmatch(trim); len(tm) == 2 {
+				if v, err := strconv.ParseFloat(tm[1], 64); err == nil && v > 0 {
+					declaredTotal = v
+				}
+				continue
+			}
 		}
 
 		if m := reQuizHeading.FindStringSubmatch(trim); len(m) == 6 {
-			// Verify it's a numbered question heading (either started with # or ends with ?/type/etc.)
 			numStr := m[1]
 			if numStr == "" {
 				numStr = m[2]
@@ -323,11 +481,26 @@ func ParseMarkdownQuiz(md string) (string, []QuizQuestion) {
 				flush()
 				idx := len(questions) + 1
 				fmt.Sscanf(numStr, "%d", &idx)
+
+				var explicitPts float64
+				if tag != "" {
+					if pm := reQuizTagPoints.FindStringSubmatch(tag); len(pm) == 2 {
+						explicitPts, _ = strconv.ParseFloat(pm[1], 64)
+					}
+				}
+				if pm2 := reQuizHeadSuffixP.FindStringSubmatch(body); len(pm2) == 2 {
+					if explicitPts <= 0 {
+						explicitPts, _ = strconv.ParseFloat(pm2[1], 64)
+					}
+					body = strings.TrimSpace(reQuizHeadSuffixP.ReplaceAllString(body, ""))
+				}
+
 				cur = &QuizQuestion{
 					ID:     fmt.Sprintf("q%d", len(questions)+1),
 					Index:  idx,
 					Type:   normalizeQuizType(tag),
 					Prompt: body,
+					Points: explicitPts,
 				}
 				section = "prompt"
 				continue
@@ -338,6 +511,31 @@ func ParseMarkdownQuiz(md string) (string, []QuizQuestion) {
 			continue
 		}
 
+		if pm := reQuizPointsMeta.FindStringSubmatch(trim); len(pm) == 2 {
+			if v, err := strconv.ParseFloat(pm[1], 64); err == nil && v > 0 {
+				cur.Points = v
+			}
+			continue
+		}
+		if sm := reQuizSlotMeta.FindStringSubmatch(trim); len(sm) == 2 {
+			rawSlots := strings.TrimSpace(sm[1])
+			if nVal, err := strconv.Atoi(rawSlots); err == nil && nVal > 0 {
+				cur.SlotCount = nVal
+			} else {
+				parts := strings.FieldsFunc(rawSlots, func(r rune) bool { return r == '|' || r == '｜' || r == ';' || r == '；' })
+				var labels []string
+				for _, pt := range parts {
+					if c := strings.TrimSpace(pt); c != "" {
+						labels = append(labels, c)
+					}
+				}
+				if len(labels) > 0 {
+					cur.Slots = labels
+					cur.SlotCount = len(labels)
+				}
+			}
+			continue
+		}
 		if m := reQuizAns.FindStringSubmatch(trim); len(m) == 2 {
 			cur.Answer = m[1]
 			section = "ans"
@@ -348,9 +546,52 @@ func ParseMarkdownQuiz(md string) (string, []QuizQuestion) {
 			section = "exp"
 			continue
 		}
-		if section == "prompt" {
-			if m := reQuizOpt.FindStringSubmatch(trim); len(m) == 3 {
-				cur.Options = append(cur.Options, QuizOption{Key: strings.ToUpper(m[1]), Text: strings.TrimSpace(m[2])})
+
+		if section == "prompt" || section == "left" || section == "right" {
+			if reQuizLeftSec.MatchString(trim) {
+				section = "left"
+				continue
+			}
+			if reQuizRightSec.MatchString(trim) {
+				section = "right"
+				continue
+			}
+			if lm := reQuizLeftOpt.FindStringSubmatch(trim); len(lm) == 3 {
+				key := normalizeMatchKey(lm[1], true)
+				cur.LeftItems = append(cur.LeftItems, QuizMatchItem{Key: key, Text: strings.TrimSpace(lm[2])})
+				continue
+			}
+			if rm := reQuizRightOpt.FindStringSubmatch(trim); len(rm) == 3 {
+				key := normalizeMatchKey(rm[1], false)
+				cur.RightItems = append(cur.RightItems, QuizMatchItem{Key: key, Text: strings.TrimSpace(rm[2])})
+				continue
+			}
+			if section == "left" && trim != "" {
+				if om := reQuizOpt.FindStringSubmatch(trim); len(om) == 3 {
+					cur.LeftItems = append(cur.LeftItems, QuizMatchItem{Key: om[1], Text: strings.TrimSpace(om[2])})
+					continue
+				}
+				if numM := regexp.MustCompile(`^(?:[-*+]\s*)?(\d+)[\.、\):：]\s*(.+)$`).FindStringSubmatch(trim); len(numM) == 3 {
+					cur.LeftItems = append(cur.LeftItems, QuizMatchItem{Key: "L" + numM[1], Text: strings.TrimSpace(numM[2])})
+					continue
+				}
+			}
+			if section == "right" && trim != "" {
+				if om := reQuizOpt.FindStringSubmatch(trim); len(om) == 3 {
+					cur.RightItems = append(cur.RightItems, QuizMatchItem{Key: om[1], Text: strings.TrimSpace(om[2])})
+					continue
+				}
+				if numM := regexp.MustCompile(`^(?:[-*+]\s*)?(\d+)[\.、\):：]\s*(.+)$`).FindStringSubmatch(trim); len(numM) == 3 {
+					cur.RightItems = append(cur.RightItems, QuizMatchItem{Key: "R" + numM[1], Text: strings.TrimSpace(numM[2])})
+					continue
+				}
+			}
+			if om := reQuizOpt.FindStringSubmatch(trim); len(om) == 3 {
+				if cur.Type == "matching" && len(cur.LeftItems) > 0 {
+					cur.RightItems = append(cur.RightItems, QuizMatchItem{Key: strings.ToUpper(om[1]), Text: strings.TrimSpace(om[2])})
+				} else {
+					cur.Options = append(cur.Options, QuizOption{Key: strings.ToUpper(om[1]), Text: strings.TrimSpace(om[2])})
+				}
 				continue
 			}
 		}
@@ -366,7 +607,24 @@ func ParseMarkdownQuiz(md string) (string, []QuizQuestion) {
 		appendSection(cur, section, cleanLine)
 	}
 	flush()
-	return title, questions
+	return title, declaredTotal, questions
+}
+
+func normalizeMatchKey(raw string, isLeft bool) string {
+	s := strings.ToUpper(strings.TrimSpace(raw))
+	s = strings.ReplaceAll(s, "左", "L")
+	s = strings.ReplaceAll(s, "右", "R")
+	if isLeft && !strings.HasPrefix(s, "L") {
+		if _, err := strconv.Atoi(s); err == nil {
+			return "L" + s
+		}
+	}
+	if !isLeft && !strings.HasPrefix(s, "R") {
+		if _, err := strconv.Atoi(s); err == nil {
+			return "R" + s
+		}
+	}
+	return s
 }
 
 func appendSection(q *QuizQuestion, section, line string) {
@@ -392,15 +650,21 @@ func appendSection(q *QuizQuestion, section, line string) {
 func normalizeQuizType(tag string) string {
 	t := strings.ToLower(strings.TrimSpace(tag))
 	switch {
-	case strings.Contains(t, "单选") || t == "single" || t == "choice":
+	case strings.Contains(t, "连线") || strings.Contains(t, "配对") || strings.Contains(t, "matching"):
+		return "matching"
+	case strings.Contains(t, "m选n") || strings.Contains(t, "选词") || strings.Contains(t, "m_choose_n") || strings.Contains(t, "选择填空"):
+		return "m_choose_n"
+	case strings.Contains(t, "排序") || strings.Contains(t, "order"):
+		return "ordering"
+	case strings.Contains(t, "单选") || strings.Contains(t, "single") || strings.Contains(t, "choice"):
 		return "single"
-	case strings.Contains(t, "多选") || t == "multiple" || t == "multi":
+	case strings.Contains(t, "多选") || strings.Contains(t, "multiple") || strings.Contains(t, "multi"):
 		return "multiple"
-	case strings.Contains(t, "判断") || t == "judge" || t == "bool":
+	case strings.Contains(t, "判断") || strings.Contains(t, "judge") || strings.Contains(t, "bool"):
 		return "judge"
-	case strings.Contains(t, "填空") || t == "blank" || t == "fill":
+	case strings.Contains(t, "填空") || strings.Contains(t, "blank") || strings.Contains(t, "fill"):
 		return "blank"
-	case strings.Contains(t, "论述") || strings.Contains(t, "简答") || strings.Contains(t, "计算") || t == "essay":
+	case strings.Contains(t, "论述") || strings.Contains(t, "简答") || strings.Contains(t, "计算") || strings.Contains(t, "essay"):
 		return "essay"
 	default:
 		return ""
@@ -408,7 +672,16 @@ func normalizeQuizType(tag string) string {
 }
 
 func inferQuestionType(q QuizQuestion) string {
+	if len(q.LeftItems) > 0 && len(q.RightItems) > 0 {
+		return "matching"
+	}
+	if strings.Contains(q.Answer, "->") && strings.ContainsAny(q.Answer, ";；") {
+		return "matching"
+	}
 	if len(q.Options) > 0 {
+		if q.SlotCount > 0 || len(reQuizSlotRef.FindAllString(q.Prompt, -1)) >= 2 {
+			return "m_choose_n"
+		}
 		if len(normalizeMultiKeys(q.Answer)) > 1 {
 			return "multiple"
 		}
@@ -430,6 +703,12 @@ func typeLabel(t string) string {
 		return "判断题"
 	case "blank":
 		return "填空题"
+	case "matching":
+		return "连线题"
+	case "m_choose_n":
+		return "M选N题"
+	case "ordering":
+		return "排序题"
 	default:
 		return "论述题"
 	}
@@ -444,7 +723,7 @@ func normalizeChoiceKey(s string) string {
 		return "B"
 	}
 	for _, ch := range s {
-		if ch >= 'A' && ch <= 'H' {
+		if ch >= 'A' && ch <= 'Z' {
 			return string(ch)
 		}
 	}
@@ -455,13 +734,211 @@ func normalizeMultiKeys(s string) string {
 	seen := map[rune]bool{}
 	var keys []string
 	for _, ch := range strings.ToUpper(s) {
-		if ch >= 'A' && ch <= 'H' && !seen[ch] {
+		if ch >= 'A' && ch <= 'Z' && !seen[ch] {
 			seen[ch] = true
 			keys = append(keys, string(ch))
 		}
 	}
 	sort.Strings(keys)
 	return strings.Join(keys, ",")
+}
+
+func parseSequenceKeys(raw string) []string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil
+	}
+	if strings.HasPrefix(trimmed, "[") {
+		var arr []string
+		if json.Unmarshal([]byte(trimmed), &arr) == nil {
+			out := make([]string, 0, len(arr))
+			for _, a := range arr {
+				c := strings.ToUpper(strings.TrimSpace(a))
+				if c != "" {
+					out = append(out, c)
+				}
+			}
+			return out
+		}
+	}
+	cleaned := strings.NewReplacer("->", ",", "=>", ",", "→", ",", "，", ",", ";", ",", "；", ",", "|", ",", " ", ",").Replace(strings.ToUpper(trimmed))
+	var out []string
+	for _, part := range strings.Split(cleaned, ",") {
+		p := strings.TrimSpace(part)
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func parseMatchingAnswerMap(raw string) map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return out
+	}
+	addEdge := func(lKey, rKey string) {
+		lk := normalizeMatchKey(lKey, true)
+		rk := strings.ToUpper(strings.TrimSpace(rKey))
+		rk = strings.ReplaceAll(rk, "右", "R")
+		if lk == "" || rk == "" {
+			return
+		}
+		if out[lk] == nil {
+			out[lk] = map[string]bool{}
+		}
+		out[lk][rk] = true
+	}
+
+	if strings.HasPrefix(trimmed, "{") {
+		var mp map[string][]string
+		if json.Unmarshal([]byte(trimmed), &mp) == nil {
+			for k, vals := range mp {
+				for _, v := range vals {
+					addEdge(k, v)
+				}
+			}
+			return out
+		}
+		var mpSingle map[string]string
+		if json.Unmarshal([]byte(trimmed), &mpSingle) == nil {
+			for k, v := range mpSingle {
+				for _, part := range strings.Split(v, ",") {
+					addEdge(k, part)
+				}
+			}
+			return out
+		}
+	}
+
+	clauses := strings.FieldsFunc(trimmed, func(r rune) bool { return r == ';' || r == '；' || r == '\n' })
+	for _, cl := range clauses {
+		cl = strings.TrimSpace(cl)
+		if cl == "" {
+			continue
+		}
+		var lhs, rhs string
+		for _, sep := range []string{"->", "=>", "→", ":", "："} {
+			if idx := strings.Index(cl, sep); idx >= 0 {
+				lhs = strings.TrimSpace(cl[:idx])
+				rhs = strings.TrimSpace(cl[idx+len(sep):])
+				break
+			}
+		}
+		if lhs == "" || rhs == "" {
+			continue
+		}
+		for _, rPart := range strings.FieldsFunc(rhs, func(r rune) bool { return r == ',' || r == '，' || r == ' ' || r == '/' }) {
+			addEdge(lhs, rPart)
+		}
+	}
+	return out
+}
+
+func equalStringSet(a, b map[string]bool) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k := range a {
+		if !b[k] {
+			return false
+		}
+	}
+	return true
+}
+
+func roundHalfScore(v float64) float64 {
+	return math.Round(v*2) / 2
+}
+
+func gradeMatchingAnswer(userAns, refAns string, leftItems []QuizMatchItem, points float64) (float64, string) {
+	uMap := parseMatchingAnswerMap(userAns)
+	rMap := parseMatchingAnswerMap(refAns)
+	if len(rMap) == 0 && len(leftItems) == 0 {
+		return 0, "wrong"
+	}
+	keys := make([]string, 0)
+	seen := map[string]bool{}
+	for _, li := range leftItems {
+		if !seen[li.Key] {
+			seen[li.Key] = true
+			keys = append(keys, li.Key)
+		}
+	}
+	for lk := range rMap {
+		if !seen[lk] {
+			seen[lk] = true
+			keys = append(keys, lk)
+		}
+	}
+	if len(keys) == 0 || len(uMap) == 0 {
+		return 0, "wrong"
+	}
+
+	matched := 0
+	positiveMatched := 0
+	for _, lk := range keys {
+		if equalStringSet(uMap[lk], rMap[lk]) {
+			matched++
+			if len(rMap[lk]) > 0 {
+				positiveMatched++
+			}
+		}
+	}
+	if matched == len(keys) {
+		return points, "correct"
+	}
+	if positiveMatched > 0 {
+		return roundHalfScore(points * float64(matched) / float64(len(keys))), "partial"
+	}
+	return 0, "wrong"
+}
+
+func gradeMChooseNAnswer(userAns, refAns string, slotCount int, points float64) (float64, string) {
+	uSeq := parseSequenceKeys(userAns)
+	rSeq := parseSequenceKeys(refAns)
+	n := len(rSeq)
+	if n == 0 {
+		n = slotCount
+	}
+	if n <= 0 || len(uSeq) == 0 {
+		return 0, "wrong"
+	}
+	matched := 0
+	for i := 0; i < n && i < len(uSeq) && i < len(rSeq); i++ {
+		if uSeq[i] != "" && uSeq[i] == rSeq[i] {
+			matched++
+		}
+	}
+	if matched == n && len(uSeq) == n {
+		return points, "correct"
+	}
+	if matched > 0 {
+		return roundHalfScore(points * float64(matched) / float64(n)), "partial"
+	}
+	return 0, "wrong"
+}
+
+func gradeOrderingAnswer(userAns, refAns string, points float64) (float64, string) {
+	uSeq := parseSequenceKeys(userAns)
+	rSeq := parseSequenceKeys(refAns)
+	if len(rSeq) == 0 || len(uSeq) == 0 {
+		return 0, "wrong"
+	}
+	matched := 0
+	for i := 0; i < len(rSeq) && i < len(uSeq); i++ {
+		if uSeq[i] == rSeq[i] {
+			matched++
+		}
+	}
+	if matched == len(rSeq) && len(uSeq) == len(rSeq) {
+		return points, "correct"
+	}
+	if matched > 0 {
+		return roundHalfScore(points * float64(matched) / float64(len(rSeq))), "partial"
+	}
+	return 0, "wrong"
 }
 
 func onlySubset(userCSV, refCSV string) bool {
@@ -589,7 +1066,6 @@ func (t *QuizTool) gradeEssayWithAI(ctx context.Context, snap *config.Config, q 
 		}
 	}
 
-	// Offline keyword/token overlap fallback when AI key is unavailable
 	refText := q.Answer + " " + q.Explanation
 	uLow := strings.ToLower(userAns)
 	hits := 0
@@ -604,7 +1080,7 @@ func (t *QuizTool) gradeEssayWithAI(ctx context.Context, snap *config.Config, q 
 	if total > 0 {
 		ratio = float64(hits) / float64(total)
 	}
-	score := float64(int(ratio*q.Points+0.5))
+	score := float64(int(ratio*q.Points + 0.5))
 	verdict := "partial"
 	if ratio >= 0.65 {
 		verdict = "correct"

@@ -94,6 +94,7 @@ type CreateDocInput struct {
 	SourceDocID string   `json:"source_doc_id"`
 	Title       string   `json:"title"`
 	Description string   `json:"description"`
+	Cover       string   `json:"cover,omitempty"`
 	Tags        []string `json:"tags"`
 	Content     string   `json:"content"`
 }
@@ -234,12 +235,68 @@ func (m *Manager) recordApprovedContribution(item *ShareItem) {
 	_ = m.authSvc.RecordApprovedShare(item.AuthorID, item.ID, item.Kind, countItemChars(item))
 }
 
-// SyncAllApprovedContributions backfills all approved shared items into user membership contribution records.
+var (
+	mdFenceRe      = regexp.MustCompile("(?s)```.*?```|~~~.*?~~~|`[^`\n]+`")
+	mdImageRefRe   = regexp.MustCompile(`!\[[^\]]*\]\(([^)\s]+)(?:\s+["'][^"']*["'])?\)`)
+	htmlImageRefRe = regexp.MustCompile(`(?i)<img[^>]+src=["']([^"']+)["']`)
+)
+
+func isPlaceholderCoverURL(u string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(u))
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(parsed.Hostname())
+	return host == "example.com" || host == "example.org" || host == "example.net" || host == "localhost" || host == "127.0.0.1"
+}
+
+func looksLikeImageCover(raw string) bool {
+	v := strings.TrimSpace(raw)
+	if v == "" || isPlaceholderCoverURL(v) {
+		return false
+	}
+	low := strings.ToLower(v)
+	if strings.HasPrefix(low, "http://") || strings.HasPrefix(low, "https://") || strings.HasPrefix(low, "data:image/") {
+		return true
+	}
+	if strings.HasPrefix(v, "/") && !strings.HasPrefix(v, "//") {
+		return true
+	}
+	return false
+}
+
+func extractFirstImageURLFromMarkdown(content string) string {
+	stripped := mdFenceRe.ReplaceAllString(content, "\n")
+	candidates := make([]string, 0, 4)
+	for _, m := range mdImageRefRe.FindAllStringSubmatch(stripped, 4) {
+		if len(m) == 2 {
+			candidates = append(candidates, m[1])
+		}
+	}
+	for _, m := range htmlImageRefRe.FindAllStringSubmatch(stripped, 4) {
+		if len(m) == 2 {
+			candidates = append(candidates, m[1])
+		}
+	}
+	for _, c := range candidates {
+		u := strings.TrimSpace(c)
+		if !looksLikeImageCover(u) {
+			continue
+		}
+		if _, err := kb.SanitizeCoverValue(u, ""); err == nil {
+			return u
+		}
+	}
+	return ""
+}
+
+// SyncAllApprovedContributions backfills all approved shared items into user membership contribution records
+// and ensures existing shared docs/books with embedded images expose full-bleed cover URLs.
 func (m *Manager) SyncAllApprovedContributions() {
-	if m == nil || m.authSvc == nil || m.store == nil {
+	if m == nil || m.store == nil {
 		return
 	}
-	rows, err := m.store.DB.Query(`SELECT id FROM share_items WHERE status = ?`, StatusApproved)
+	rows, err := m.store.DB.Query(`SELECT id FROM share_items`)
 	if err != nil {
 		return
 	}
@@ -253,7 +310,26 @@ func (m *Manager) SyncAllApprovedContributions() {
 	_ = rows.Close()
 	for _, id := range ids {
 		if item, err := m.getRaw(id); err == nil && item != nil {
-			m.recordApprovedContribution(item)
+			if item.Status == StatusApproved && m.authSvc != nil {
+				m.recordApprovedContribution(item)
+			}
+			if (item.Kind == KindDoc || item.Kind == KindBook) && (!looksLikeImageCover(item.Cover) || isPlaceholderCoverURL(item.Cover) || (item.Kind == KindDoc && strings.HasPrefix(strings.ToLower(item.Cover), "https://"))) {
+				m.loadItemPayload(item)
+				var detected string
+				if item.Kind == KindDoc {
+					detected = extractFirstImageURLFromMarkdown(item.Content)
+				} else if item.Kind == KindBook && item.BookMeta != nil {
+					for _, ch := range item.BookMeta.Chapters {
+						if img := extractFirstImageURLFromMarkdown(ch.Content); img != "" {
+							detected = img
+							break
+						}
+					}
+				}
+				if detected != item.Cover && (detected != "" || isPlaceholderCoverURL(item.Cover)) {
+					_, _ = m.store.DB.Exec(`UPDATE share_items SET cover = ? WHERE id = ?`, detected, item.ID)
+				}
+			}
 		}
 	}
 }
@@ -614,6 +690,20 @@ func (m *Manager) CreateDocWithOptions(authorID, authorName string, in CreateDoc
 		return nil, err
 	}
 
+	cover := strings.TrimSpace(in.Cover)
+	if cover != "" {
+		if cleanCover, cErr := kb.SanitizeCoverValue(cover, ""); cErr == nil {
+			cover = cleanCover
+		} else {
+			cover = ""
+		}
+	}
+	if !looksLikeImageCover(cover) {
+		if extracted := extractFirstImageURLFromMarkdown(rewritten); extracted != "" {
+			cover = extracted
+		}
+	}
+
 	now := time.Now().Format(time.RFC3339)
 	status := StatusPending
 	reviewedBy := ""
@@ -640,6 +730,7 @@ func (m *Manager) CreateDocWithOptions(authorID, authorName string, in CreateDoc
 		SizeBytes:   totalBytes,
 		MimeType:    "text/markdown; charset=utf-8",
 		FileExt:     ".md",
+		Cover:       cover,
 		SourceDocID: strings.TrimSpace(in.SourceDocID),
 		CreatedAt:   now,
 		UpdatedAt:   now,
@@ -749,6 +840,14 @@ func (m *Manager) CreateBookWithOptions(authorID, authorName string, in CreateBo
 			Tags:      normalizeTags(ch.Tags),
 			WordCount: wc,
 		})
+	}
+	if !looksLikeImageCover(cover) {
+		for _, ch := range outChapters {
+			if img := extractFirstImageURLFromMarkdown(ch.Content); img != "" {
+				cover = img
+				break
+			}
+		}
 	}
 
 	meta := ShareBookMeta{
@@ -1054,6 +1153,11 @@ func (m *Manager) applySharePatchAndSave(item *ShareItem, snapshotOwnerID string
 		}
 		item.Content = nextContent
 		item.SizeBytes = totalBytes
+		if !looksLikeImageCover(item.Cover) {
+			if extracted := extractFirstImageURLFromMarkdown(nextContent); extracted != "" {
+				item.Cover = extracted
+			}
+		}
 	} else if item.Kind == KindBook && len(in.Chapters) > 0 {
 		outCh := make([]ShareChapter, 0, len(in.Chapters))
 		copied := map[string]string{}
@@ -1087,6 +1191,14 @@ func (m *Manager) applySharePatchAndSave(item *ShareItem, snapshotOwnerID string
 				Tags:      normalizeTags(ch.Tags),
 				WordCount: wc,
 			})
+		}
+		if !looksLikeImageCover(item.Cover) {
+			for _, ch := range outCh {
+				if img := extractFirstImageURLFromMarkdown(ch.Content); img != "" {
+					item.Cover = img
+					break
+				}
+			}
 		}
 		meta := ShareBookMeta{
 			Cover:    item.Cover,

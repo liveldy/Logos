@@ -2045,6 +2045,7 @@ interface EditorProps {
   theme: 'dark' | 'light';
   canRevealLocal: boolean;
   webCloudOnly?: boolean;
+  visualEditorEnabled?: boolean;
   syncedSplitPct?: number;
   onSplitCommit?: (pct: number) => void;
   onSave: (id: string, bookId: string, groupName: string, title: string, path: string, content: string, storage: 'local' | 'cloud') => Promise<boolean | void>;
@@ -2075,6 +2076,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   theme,
   canRevealLocal,
   webCloudOnly,
+  visualEditorEnabled = true,
   syncedSplitPct,
   onSplitCommit,
   onSave,
@@ -3047,14 +3049,16 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               >
                 <Eye size={13} />
               </button>
-              <button
-                className={`btn btn-sm btn-icon-only icon-tip-btn ${viewMode === 'visual' ? 'btn-primary' : ''}`}
-                data-tip="可视化"
-                aria-label="可视化"
-                onClick={() => changeViewMode('visual')}
-              >
-                <PenLine size={13} />
-              </button>
+              {visualEditorEnabled && (
+                <button
+                  className={`btn btn-sm btn-icon-only icon-tip-btn ${viewMode === 'visual' ? 'btn-primary' : ''}`}
+                  data-tip="可视化"
+                  aria-label="可视化"
+                  onClick={() => changeViewMode('visual')}
+                >
+                  <PenLine size={13} />
+                </button>
+              )}
               <button
                 className={`btn btn-sm btn-icon-only icon-tip-btn desktop-only-control ${syncScrollLocked ? 'btn-primary' : ''}`}
                 data-testid="sync-scroll-lock"

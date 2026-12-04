@@ -24,6 +24,7 @@ import (
 	"logos-server/internal/config"
 	"logos-server/internal/kb"
 	"logos-server/internal/monitor"
+	"logos-server/internal/ops"
 	"logos-server/internal/share"
 	"logos-server/internal/tools"
 )
@@ -75,6 +76,7 @@ type Server struct {
 	holosCtrl   *monitor.Controller
 	auditLogger *audit.Logger
 	convJobs    *tools.ConvertJobManager
+	opsCtrl     *ops.MaintenanceController
 	bgCtx       context.Context
 	registry    *tools.Registry
 	assistant   *ai.Assistant
@@ -118,6 +120,10 @@ func (s *Server) SetAuditLogger(l *audit.Logger) {
 
 func (s *Server) SetConvertJobManager(m *tools.ConvertJobManager) {
 	s.convJobs = m
+}
+
+func (s *Server) SetOpsController(c *ops.MaintenanceController) {
+	s.opsCtrl = c
 }
 
 func (s *Server) SetBackgroundContext(ctx context.Context) {
@@ -185,7 +191,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.4.4"
+const CurrentAppVersion = "1.5.0"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -214,6 +220,7 @@ func (s *Server) Handler() http.Handler {
 
 	// System & Settings
 	mux.HandleFunc("GET /api/system/status", s.handleStatus)
+	mux.HandleFunc("GET /api/system/maintenance", s.handleSystemMaintenance)
 	mux.HandleFunc("GET /api/system/update", s.handleSystemUpdate)
 	mux.HandleFunc("POST /api/system/reveal", s.handleRevealPath)
 	mux.HandleFunc("POST /api/llm/models", s.handleFetchModels)
@@ -255,6 +262,7 @@ func (s *Server) Handler() http.Handler {
 
 	// Unified Shared Dual-Mode Tools + Upload + Background Conversion Jobs
 	mux.HandleFunc("GET /api/tools", s.handleManagedToolsList)
+	mux.HandleFunc("GET /api/tools/engines", s.handleToolsEnginesList)
 	mux.HandleFunc("GET /api/tools/history", s.handleToolsHistory)
 	mux.HandleFunc("POST /api/tools/{toolId}/execute", s.handleToolExecute)
 	mux.HandleFunc("POST /api/tools/doc_convert/jobs", s.handleStartConvertJob)
@@ -265,14 +273,19 @@ func (s *Server) Handler() http.Handler {
 
 	// AI Assistant Chat Sessions & Cloud-Persistent SSE Streaming
 	mux.HandleFunc("GET /api/sessions", s.handleListSessions)
+	mux.HandleFunc("GET /api/sessions/stats", s.handleListSessionsStats)
 	mux.HandleFunc("POST /api/sessions", s.handleCreateSession)
 	mux.HandleFunc("PATCH /api/sessions/{id}", s.handleRenameSession)
 	mux.HandleFunc("PATCH /api/sessions/{id}/policy", s.handleUpdateSessionPolicy)
+	mux.HandleFunc("POST /api/sessions/{id}/archive", s.handleArchiveSession)
 	mux.HandleFunc("DELETE /api/sessions/{id}", s.handleDeleteSession)
 	mux.HandleFunc("GET /api/sessions/{id}/messages", s.handleGetMessages)
+	mux.HandleFunc("POST /api/sessions/{id}/messages/{msgId}/recall", s.handleRecallMessage)
+	mux.HandleFunc("POST /api/sessions/{id}/interject", s.handleChatInterject)
 	mux.HandleFunc("GET /api/sessions/{id}/active-run", s.handleGetActiveChatRun)
 	mux.HandleFunc("GET /api/chat/runs/{runId}", s.handleGetChatRun)
 	mux.HandleFunc("GET /api/chat/runs/{runId}/stream", s.handleStreamChatRun)
+	mux.HandleFunc("POST /api/chat/runs/{runId}/resume", s.handleResumeChatRun)
 	mux.HandleFunc("POST /api/chat/stream", s.handleChatStream)
 	mux.HandleFunc("POST /api/chat/abort", s.handleChatAbort)
 
@@ -299,6 +312,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/holos/tools", s.handleHolosCreateTool)
 	mux.HandleFunc("PUT /api/holos/tools/{id}", s.handleHolosUpdateTool)
 	mux.HandleFunc("DELETE /api/holos/tools/{id}", s.handleHolosDeleteTool)
+	mux.HandleFunc("GET /api/holos/engines", s.handleHolosListEngines)
+	mux.HandleFunc("PUT /api/holos/engines/{id}", s.handleHolosUpdateEngine)
 
 	// Artifacts (root local & multi-tenant cloud) + Downloads (installer / APK)
 	mux.HandleFunc("GET /artifacts/", s.handleArtifactFile)
@@ -717,6 +732,10 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	docs, _ := s.kbMgr.ListFor(uid)
 	books, _ := s.kbMgr.ListBooksFor(uid)
 	pending, _ := s.kbMgr.ListProposalsFor(uid, "pending")
+	var maint any
+	if s.opsCtrl != nil {
+		maint = s.opsCtrl.Snapshot()
+	}
 	writeJSON(w, 200, map[string]any{
 		"ok":                true,
 		"app":               "Logos",
@@ -729,6 +748,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"book_count":        len(books),
 		"pending_proposals": len(pending),
 		"vault_dir":         snap.VaultDir,
+		"maintenance":       maint,
 		"capabilities": map[string]bool{
 			"d2":          true,
 			"sfg":         true,
@@ -744,6 +764,24 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		},
 		"lan_urls": pub.LANURLs,
 		"port":     pub.Port,
+	})
+}
+
+func (s *Server) handleSystemMaintenance(w http.ResponseWriter, r *http.Request) {
+	if s.opsCtrl == nil {
+		writeJSON(w, 200, map[string]any{"ok": true, "state": "normal", "server_version": CurrentAppVersion})
+		return
+	}
+	st := s.opsCtrl.Snapshot()
+	writeJSON(w, 200, map[string]any{
+		"ok":             true,
+		"state":          st.State,
+		"message":        st.Message,
+		"started_at":     st.StartedAt,
+		"estimated_sec":  st.EstimatedSec,
+		"active_ai_runs": st.ActiveAIRuns,
+		"active_tool_jobs": st.ActiveToolJobs,
+		"server_version": st.ServerVersion,
 	})
 }
 
@@ -944,7 +982,9 @@ func (s *Server) handleGlobalEvents(w http.ResponseWriter, r *http.Request) {
 					} `json:"data"`
 				}
 				if json.Unmarshal(msg, &env) == nil {
-					if env.Type == "share_updated" {
+					if env.Type == "server_maintenance" || env.Type == "tools_updated" || env.Type == "engines_updated" || env.Data.All {
+						// Global broadcast to all connected clients
+					} else if env.Type == "share_updated" {
 						if !env.Data.Public && env.Data.OwnerID != "" && env.Data.OwnerID != uid {
 							continue
 						}
@@ -1095,7 +1135,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 全面解决 AI 助手读取长文档截断问题：kb_read / share_read 新增 offset/limit 与行号分段游标及目录大纲，新增 workspace_read_file 读取长转换产物，消除 doc_convert 三重重复输出并升级多轮工具历史压缩策略\n2. 新增知识库书籍与文档归档功能：支持右键菜单/多选批量归档与取消归档、编辑器归档横幅恢复、侧边栏可折叠「已归档」收纳区及 AI 默认过滤与提案归档联动（三端与云端全同步）\n3. 升级图片型/扫描版 PDF 文档转换引擎：内置基于 RapidOCR 的版面行聚合、双栏识别与段落重构引擎，修复云端缺少 Pix2Text 时静默返回空内容以及整页扫描图被误判为失灵占位符的问题，全面适配 auto / fast_ocr / fast / ocr_all 模式",
+		"changelog":           "1. 新增 Holos 回调内置引擎与工具窗口（engines_manage），统一管控服务端与客户端文档转换、科学绘图、识图编码及测验/编辑核心引擎并实时探针自检\n2. 测验系统全面升级：新增连线（支持多对多/非1对1）、M选N、排序三大题型，支持全页测验/分题实时批改双模式与试卷总分/逐题分值自由调配\n3. 优化共享区图文卡片视觉铺满显示：自动提取文档/书籍首图作为全幅封面（object-fit: cover）\n4. 改进服务端更新与停服机制：更新前全站弹窗公告、平滑挂起新 AI 任务并等待在途任务完成，超长任务支持断点安全挂起与恢复续写\n5. Logos 助手全面升级：每轮回答底部显示极简纯图标统计栏（时间戳/↑↓Token/速度/费用/耗时/工具数/复制），支持提示词撤回与复制、+ 右侧会话统计与归档管理窗、Holos 全用户对话统计回调及运行中实时「插话」引导",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",
@@ -2061,8 +2101,22 @@ func (s *Server) handleToolExecute(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleManagedToolsList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":    true,
-		"tools": s.registry.ListEnabledMeta(),
+		"ok":      true,
+		"tools":   s.registry.ListEnabledMeta(),
+		"engines": s.registry.ListManagedEngines(),
+	})
+}
+
+func (s *Server) handleToolsEnginesList(w http.ResponseWriter, r *http.Request) {
+	list := s.registry.ListManagedEngines()
+	caps := make(map[string]bool, len(list))
+	for _, e := range list {
+		caps[e.ID] = e.Enabled
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":           true,
+		"engines":      list,
+		"capabilities": caps,
 	})
 }
 
@@ -2070,6 +2124,18 @@ func (s *Server) handleStartConvertJob(w http.ResponseWriter, r *http.Request) {
 	if s.convJobs == nil {
 		writeErr(w, http.StatusServiceUnavailable, "后台文档转换服务尚未就绪")
 		return
+	}
+	if s.opsCtrl != nil {
+		if ok, st := s.opsCtrl.AcceptsNewAI(); !ok {
+			w.Header().Set("Retry-After", "15")
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+				"ok":          false,
+				"maintenance": true,
+				"status":      st,
+				"error":       st.Message,
+			})
+			return
+		}
 	}
 	r, uid := s.withWorkspaceOwner(r)
 	raw, err := io.ReadAll(io.LimitReader(r.Body, 64<<20))
@@ -2304,6 +2370,68 @@ func (s *Server) handleDeleteSession(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
+func (s *Server) handleListSessionsStats(w http.ResponseWriter, r *http.Request) {
+	_, uid := s.withWorkspaceOwner(r)
+	list, ov, err := s.assistant.ListSessionsStatsFor(uid)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{
+		"ok":       true,
+		"sessions": list,
+		"overview": ov,
+	})
+}
+
+func (s *Server) handleArchiveSession(w http.ResponseWriter, r *http.Request) {
+	_, uid := s.withWorkspaceOwner(r)
+	id := r.PathValue("id")
+	var body struct {
+		Archived bool `json:"archived"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	sess, err := s.assistant.ArchiveSessionFor(uid, id, body.Archived)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "session": sess})
+}
+
+func (s *Server) handleRecallMessage(w http.ResponseWriter, r *http.Request) {
+	_, uid := s.withWorkspaceOwner(r)
+	sid := r.PathValue("id")
+	mid := r.PathValue("msgId")
+	res, err := s.assistant.RecallUserTurn(uid, sid, mid)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "recall": res})
+}
+
+func (s *Server) handleChatInterject(w http.ResponseWriter, r *http.Request) {
+	_, uid := s.withWorkspaceOwner(r)
+	sid := r.PathValue("id")
+	var body struct {
+		Content string `json:"content"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	msg, err := s.assistant.InterjectSession(uid, sid, body.Content)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "message": msg})
+}
+
 func (s *Server) handleGetMessages(w http.ResponseWriter, r *http.Request) {
 	_, uid := s.withWorkspaceOwner(r)
 	id := r.PathValue("id")
@@ -2468,6 +2596,18 @@ func (s *Server) handleChatAbort(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
+	if s.opsCtrl != nil {
+		if ok, st := s.opsCtrl.AcceptsNewAI(); !ok {
+			w.Header().Set("Retry-After", "10")
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+				"ok":          false,
+				"maintenance": true,
+				"status":      st,
+				"error":       st.Message,
+			})
+			return
+		}
+	}
 	regUID := auth.UserIDFromContext(r.Context())
 	r, wsUID := s.withWorkspaceOwner(r)
 	var req ai.ChatRequest
@@ -2509,6 +2649,53 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 			s.writeRunSSE(w, r, lr.ID, 0)
 			return
 		}
+		writeErr(w, 400, err.Error())
+		return
+	}
+	s.writeRunSSE(w, r, lr.ID, 0)
+}
+
+func (s *Server) handleResumeChatRun(w http.ResponseWriter, r *http.Request) {
+	if s.opsCtrl != nil {
+		if ok, st := s.opsCtrl.AcceptsNewAI(); !ok {
+			w.Header().Set("Retry-After", "10")
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+				"ok":          false,
+				"maintenance": true,
+				"status":      st,
+				"error":       st.Message,
+			})
+			return
+		}
+	}
+	regUID := auth.UserIDFromContext(r.Context())
+	r, wsUID := s.withWorkspaceOwner(r)
+	runID := r.PathValue("runId")
+	var req struct {
+		LLM *ai.LLMOverride `json:"llm,omitempty"`
+	}
+	_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req)
+	eff := s.authSvc.ResolveEffectiveLLM(regUID, "", "", "", "")
+	llm := req.LLM
+	if llm == nil {
+		llm = &ai.LLMOverride{}
+	}
+	if llm.BaseURL == "" {
+		llm.BaseURL = eff.BaseURL
+	}
+	if llm.APIKey == "" || strings.Contains(llm.APIKey, "****") {
+		llm.APIKey = eff.APIKey
+	}
+	if llm.Model == "" {
+		llm.Model = eff.Model
+	}
+	if llm.Temperature == nil && eff.Temperature > 0 {
+		tVal := eff.Temperature
+		llm.Temperature = &tVal
+	}
+
+	lr, _, err := s.assistant.ResumeSuspendedRun(s.backgroundContext(), wsUID, clientIPFromReq(r), runID, llm)
+	if err != nil {
 		writeErr(w, 400, err.Error())
 		return
 	}

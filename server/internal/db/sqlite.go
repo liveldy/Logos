@@ -292,6 +292,35 @@ func migrate(db *sql.DB) error {
 			calls_count INTEGER NOT NULL DEFAULT 0,
 			PRIMARY KEY (user_id, day_date)
 		);`,
+		`CREATE TABLE IF NOT EXISTS managed_engines (
+			id TEXT PRIMARY KEY,
+			scope TEXT NOT NULL DEFAULT 'server',
+			category TEXT NOT NULL DEFAULT 'document',
+			name TEXT NOT NULL DEFAULT '',
+			zh_name TEXT NOT NULL DEFAULT '',
+			description TEXT NOT NULL DEFAULT '',
+			enabled INTEGER NOT NULL DEFAULT 1,
+			timeout_sec INTEGER NOT NULL DEFAULT 60,
+			config_json TEXT NOT NULL DEFAULT '{}',
+			updated_by TEXT NOT NULL DEFAULT '',
+			updated_at DATETIME NOT NULL,
+			created_at DATETIME NOT NULL
+		);`,
+		`CREATE TABLE IF NOT EXISTS chat_usage_events (
+			id TEXT PRIMARY KEY,
+			owner_id TEXT NOT NULL DEFAULT '',
+			session_id TEXT NOT NULL DEFAULT '',
+			message_id TEXT NOT NULL DEFAULT '',
+			run_id TEXT NOT NULL DEFAULT '',
+			model TEXT NOT NULL DEFAULT '',
+			prompt_tokens INTEGER NOT NULL DEFAULT 0,
+			completion_tokens INTEGER NOT NULL DEFAULT 0,
+			tokens_per_sec REAL NOT NULL DEFAULT 0,
+			cost REAL NOT NULL DEFAULT 0,
+			duration_ms INTEGER NOT NULL DEFAULT 0,
+			tool_calls_count INTEGER NOT NULL DEFAULT 0,
+			created_at DATETIME NOT NULL
+		);`,
 		`CREATE INDEX IF NOT EXISTS idx_versions_doc ON document_versions(doc_id, created_at DESC);`,
 		`CREATE INDEX IF NOT EXISTS idx_messages_session ON chat_messages(session_id, created_at ASC);`,
 		`CREATE INDEX IF NOT EXISTS idx_proposals_status ON kb_proposals(status, created_at DESC);`,
@@ -349,6 +378,8 @@ func migrate(db *sql.DB) error {
 		`ALTER TABLE users ADD COLUMN shared_books_total INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE users ADD COLUMN shared_docs_total INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE users ADD COLUMN shared_chars_total INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE chat_sessions ADD COLUMN archived INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE chat_sessions ADD COLUMN archived_at TEXT NOT NULL DEFAULT ''`,
 	} {
 		_, _ = db.Exec(alt)
 	}
@@ -359,6 +390,9 @@ func migrate(db *sql.DB) error {
 	`)
 	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_user_share_contrib ON user_share_contributions(user_id, kind)`)
 	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_user_daily_tool ON user_daily_tool_usage(day_date, user_id)`)
+	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_chat_sessions_owner_arch ON chat_sessions(owner_id, archived, updated_at DESC)`)
+	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_chat_usage_owner ON chat_usage_events(owner_id, created_at DESC)`)
+	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_chat_usage_session ON chat_usage_events(session_id, created_at DESC)`)
 	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_session_att_owner_file ON session_attachments(owner_id, file_path)`)
 	_, _ = db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_holos_sub ON users(holos_sub) WHERE holos_sub <> ''`)
 	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_books_owner ON books(owner_id, updated_at DESC)`)

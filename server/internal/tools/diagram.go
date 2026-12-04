@@ -29,10 +29,15 @@ type DiagramTool struct {
 	cfg       *config.Config
 	worker    *PyWorker
 	imageConv *ImageToDiagramTool
+	reg       *Registry
 }
 
 func NewDiagramTool(cfg *config.Config, worker *PyWorker) *DiagramTool {
 	return &DiagramTool{cfg: cfg, worker: worker}
+}
+
+func (t *DiagramTool) SetRegistry(r *Registry) {
+	t.reg = r
 }
 
 func (t *DiagramTool) SetImageConverter(conv *ImageToDiagramTool) {
@@ -276,6 +281,9 @@ func (t *DiagramTool) Execute(ctx context.Context, caller string, raw json.RawMe
 	code := strings.TrimSpace(p.Code)
 	if engine == "" || code == "" {
 		return nil, fmt.Errorf("engine 与 code 不能为空")
+	}
+	if subEngID := diagramSubEngineID(engine); subEngID != "" && t.reg != nil && !t.reg.IsEngineEnabled(subEngID) {
+		return nil, fmt.Errorf("科学绘图引擎 %s（%s）已被管理员在 Holos 停用", engine, subEngID)
 	}
 	if p.Theme == "" {
 		p.Theme = "light"

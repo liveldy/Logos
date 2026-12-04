@@ -499,38 +499,49 @@ def convert_image(
     mode: str = "auto",
     assets_dir: Path | None = None,
     assets_url_prefix: str = "/artifacts/",
+    engine_flags: dict[str, bool] | None = None,
 ) -> dict[str, Any]:
     start = time.perf_counter()
     mode = (mode or "auto").lower()
+    flags = engine_flags or {}
+    allow_p2t = flags.get("pix2text", True)
+    allow_rapid = flags.get("rapidocr", True)
+    allow_latex = flags.get("rapid_latex_ocr", True)
     extracted_figures: list[dict[str, Any]] = []
 
     if mode == "formula":
-        try:
-            latex_ocr = _get_rapid_latex()
-            res, elapse = latex_ocr(str(file_path))
-            latex = (res or "").strip()
-            md = f"$$\n{latex}\n$$" if latex else ""
-            return {
-                "markdown": md,
-                "equations": [latex] if latex else [],
-                "engine_used": "RapidLaTeXOCR (ONNX)",
-                "pages": 1,
-                "elapsed_ms": int((time.perf_counter() - start) * 1000),
-            }
-        except Exception:
-            p2t = _get_pix2text()
-            out = p2t.recognize(str(file_path), file_type="formula")
-            latex = str(out).strip()
-            md = f"$$\n{latex}\n$$" if latex else ""
-            return {
-                "markdown": md,
-                "equations": [latex] if latex else [],
-                "engine_used": "Pix2Text (Formula Mode)",
-                "pages": 1,
-                "elapsed_ms": int((time.perf_counter() - start) * 1000),
-            }
+        if allow_latex:
+            try:
+                latex_ocr = _get_rapid_latex()
+                res, elapse = latex_ocr(str(file_path))
+                latex = (res or "").strip()
+                md = f"$$\n{latex}\n$$" if latex else ""
+                return {
+                    "markdown": md,
+                    "equations": [latex] if latex else [],
+                    "engine_used": "RapidLaTeXOCR (ONNX)",
+                    "pages": 1,
+                    "elapsed_ms": int((time.perf_counter() - start) * 1000),
+                }
+            except Exception:
+                pass
+        if not allow_p2t:
+            raise RuntimeError("RapidLaTeXOCR 与 Pix2Text 公式引擎均已停用或不可用")
+        p2t = _get_pix2text()
+        out = p2t.recognize(str(file_path), file_type="formula")
+        latex = str(out).strip()
+        md = f"$$\n{latex}\n$$" if latex else ""
+        return {
+            "markdown": md,
+            "equations": [latex] if latex else [],
+            "engine_used": "Pix2Text (Formula Mode)",
+            "pages": 1,
+            "elapsed_ms": int((time.perf_counter() - start) * 1000),
+        }
 
-    if mode == "fast_ocr":
+    if mode == "fast_ocr" or not allow_p2t:
+        if not allow_rapid and mode == "fast_ocr":
+            raise RuntimeError("RapidOCR 引擎已被管理员在 Holos 停用")
         try:
             md = _ocr_image_to_markdown(file_path, use_cls=True)
             engine_fast = "RapidOCR Layout Engine (ONNX)"
@@ -657,13 +668,19 @@ def convert_pdf(
     assets_dir: Path | None = None,
     assets_url_prefix: str = "/artifacts/",
     page_indices: list[int] | None = None,
+    engine_flags: dict[str, bool] | None = None,
 ) -> dict[str, Any]:
     start = time.perf_counter()
     mode = (mode or "auto").lower()
+    flags = engine_flags or {}
+    allow_4llm = flags.get("pymupdf4llm", True)
+    allow_rapid = flags.get("rapidocr", True)
     import pymupdf as fitz
     try:
         import pymupdf4llm
     except Exception:
+        pymupdf4llm = None
+    if not allow_4llm:
         pymupdf4llm = None
 
     with fitz.open(str(file_path)) as doc:
@@ -682,7 +699,7 @@ def convert_pdf(
         for idx in selected_indices:
             page = doc[idx]
             is_scan_page = _page_needs_ocr(page)
-            use_ocr = mode in ("ocr_all", "fast_ocr") or is_scan_page
+            use_ocr = (mode in ("ocr_all", "fast_ocr") or is_scan_page) and allow_rapid
             page_md = ""
             if use_ocr:
                 try:
@@ -1177,15 +1194,17 @@ def convert_document(
     assets_dir: str | Path | None = None,
     assets_url_prefix: str = "/artifacts/",
     page_indices: list[int] | None = None,
+    engine_flags: dict[str, bool] | None = None,
 ) -> dict[str, Any]:
     path = Path(file_path)
     if not path.exists():
         raise FileNotFoundError(f"File not found: {path}")
 
+    flags = engine_flags or {}
     adir = Path(assets_dir) if assets_dir else None
     ext = path.suffix.lower()
     if ext in IMAGE_EXTS:
-        return convert_image(path, mode=mode, assets_dir=adir, assets_url_prefix=assets_url_prefix)
+        return convert_image(path, mode=mode, assets_dir=adir, assets_url_prefix=assets_url_prefix, engine_flags=flags)
     if ext == ".pdf":
         return convert_pdf(
             path,
@@ -1195,10 +1214,15 @@ def convert_document(
             assets_dir=adir,
             assets_url_prefix=assets_url_prefix,
             page_indices=page_indices,
+            engine_flags=flags,
         )
     if ext == ".docx":
+        if not flags.get("docx_omml", True):
+            raise RuntimeError("Word OMML 解析引擎已被管理员在 Holos 停用")
         return convert_docx(path, mode=mode, assets_dir=adir, assets_url_prefix=assets_url_prefix)
     if ext == ".doc":
+        if not flags.get("libreoffice_doc", True):
+            raise RuntimeError("LibreOffice/.doc 解析引擎已被管理员在 Holos 停用")
         return convert_doc_legacy(path, mode=mode, assets_dir=adir, assets_url_prefix=assets_url_prefix)
     if ext in {".md", ".markdown", ".txt", ".tex"}:
         text = path.read_text(encoding="utf-8", errors="replace")
