@@ -3,13 +3,13 @@ Unicode True
 !include "MUI2.nsh"
 
 !define APP_NAME "Logos"
-!define APP_VERSION "1.5.0"
+!define APP_VERSION "1.5.1"
 !define APP_PUBLISHER "Logos"
 !define APP_EXE "LogosDesktop.exe"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Logos"
 
 Name "${APP_NAME} ${APP_VERSION}"
-OutFile "..\..\dist\Logos-Setup-${APP_VERSION}.exe"
+OutFile "..\..\dist\Logos-v${APP_VERSION}-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\Logos"
 InstallDirRegKey HKCU "Software\Logos" "InstallDir"
 RequestExecutionLevel user

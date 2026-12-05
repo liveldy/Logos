@@ -5,6 +5,7 @@ import {
   Cloud,
   Download,
   Edit3,
+  Eye,
   ExternalLink,
   FileText,
   Folder,
@@ -21,6 +22,7 @@ import {
   api,
   clearHolosOAuthTx,
   createHolosPKCE,
+  downloadUrlAsFile,
   getAuthToken,
   peekHolosOAuthTx,
   resolveWebOAuthRedirectUri,
@@ -28,6 +30,7 @@ import {
 } from '../api';
 import { CloudStorageDoc, CloudStorageFile, CloudStorageOverview, CloudUser } from '../types';
 import { useDialog } from './DialogContext';
+import { useFilePreview } from './FilePreviewModal';
 
 interface Props {
   user: CloudUser | null;
@@ -54,6 +57,7 @@ export const AuthModal: React.FC<Props> = ({
   onOpenMembership,
 }) => {
   const dialog = useDialog();
+  const { openFilePreview } = useFilePreview();
 
   // Holos Unified SSO state
   const [holosBaseUrl, setHolosBaseUrl] = useState('https://holos.lmliheng.work');
@@ -699,7 +703,7 @@ export const AuthModal: React.FC<Props> = ({
   const breadcrumbs = currentDir ? currentDir.split('/').filter(Boolean) : [];
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop">
       <div
         className="modal-card cloud-storage-modal"
         style={{ maxWidth: user ? 780 : 440, maxHeight: '90dvh', display: 'flex', flexDirection: 'column' }}
@@ -1172,9 +1176,19 @@ export const AuthModal: React.FC<Props> = ({
                     scopeFiles.map((item) => (
                       <div key={`${item.scope}:${item.rel_path}`} className="storage-item-row">
                         <div
-                          style={{ minWidth: 0, flex: 1, cursor: item.is_dir ? 'pointer' : 'default' }}
+                          style={{ minWidth: 0, flex: 1, cursor: 'pointer' }}
                           onClick={() => {
-                            if (item.is_dir) setCurrentDir(item.rel_path);
+                            if (item.is_dir) {
+                              setCurrentDir(item.rel_path);
+                            } else {
+                              openFilePreview({
+                                filename: item.name,
+                                scope: item.scope,
+                                relPath: item.rel_path,
+                                url: api.getCloudStorageDownloadUrl(item.scope, item.rel_path, false),
+                                sizeBytes: item.size_bytes,
+                              });
+                            }
                           }}
                         >
                           <div className="storage-item-title">
@@ -1187,15 +1201,37 @@ export const AuthModal: React.FC<Props> = ({
                         </div>
                         <div className="storage-row-actions">
                           {!item.is_dir && (
-                            <a
-                              className="btn btn-sm"
-                              href={api.getCloudStorageDownloadUrl(item.scope, item.rel_path, true)}
-                              target="_blank"
-                              rel="noreferrer"
-                              title="下载文件"
-                            >
-                              <Download size={12} />
-                            </a>
+                            <>
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                title="程序内查看"
+                                onClick={() =>
+                                  openFilePreview({
+                                    filename: item.name,
+                                    scope: item.scope,
+                                    relPath: item.rel_path,
+                                    url: api.getCloudStorageDownloadUrl(item.scope, item.rel_path, false),
+                                    sizeBytes: item.size_bytes,
+                                  })
+                                }
+                              >
+                                <Eye size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                title="下载文件"
+                                onClick={() =>
+                                  void downloadUrlAsFile(api.getCloudStorageDownloadUrl(item.scope, item.rel_path, true), item.name).then(
+                                    (res) => dialog.toast(res.savedPath ? `已保存：${res.savedPath}` : `已下载：${res.filename}`, 'success'),
+                                    (err: any) => dialog.toast(err?.message || '下载失败', 'error'),
+                                  )
+                                }
+                              >
+                                <Download size={12} />
+                              </button>
+                            </>
                           )}
                           <button className="btn btn-sm" title="重命名/移动" onClick={() => void handleMoveOrRenameFile(item)}>
                             <Edit3 size={12} />

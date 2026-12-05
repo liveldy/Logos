@@ -135,13 +135,13 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       )}
 
       {modal && (
-        <div className="modal-backdrop" style={{ zIndex: 90 }} onClick={dismissModal}>
+        <div className="modal-backdrop" style={{ zIndex: 90 }}>
           <div className="modal-card dialog-card" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
               <h3 style={{ margin: 0, fontSize: 15 }}>
                 {modal.kind === 'alert' ? modal.title : modal.opts.title}
               </h3>
-              <button className="btn btn-icon" onClick={dismissModal}>
+              <button className="btn btn-icon" onClick={dismissModal} title="关闭" aria-label="关闭">
                 <X size={15} />
               </button>
             </div>

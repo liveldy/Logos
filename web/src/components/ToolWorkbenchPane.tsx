@@ -8,6 +8,7 @@ import {
   ClipboardPaste,
   Code2,
   Download,
+  Eye,
   FileDown,
   FileText,
   FileUp,
@@ -26,7 +27,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { api, handlePDFExportDelivery, isAbortError } from '../api';
+import { api, handlePDFExportDelivery, isAbortError, resolveArtifactUrl } from '../api';
+import { dispatchOpenFilePreview } from './FilePreviewModal';
 import { Book, DiagramReplaceSource, DocSummary, Document, ToolExecutionRecord, ToolJob, ToolMeta, ToolResult, ToolWorkbenchTab } from '../types';
 import { MarkdownLatexView, renderDiagramToSVGString } from './MarkdownLatexView';
 import { QuizSourceMeta, QuizWorkbenchPanel } from './QuizWorkbenchPanel';
@@ -455,7 +457,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
 }) => {
   // 1. Document Converter (Import & PDF Export)
   const [convDir, setConvDir] = useState<'import' | 'export_pdf'>('import');
-  const [convFile, setConvFile] = useState<{ filename: string; file_path: string } | null>(null);
+  const [convFile, setConvFile] = useState<{ filename: string; file_path: string; rel_path?: string; localFile?: File } | null>(null);
   const [convMode, setConvMode] = useState('auto');
   const [pageRange, setPageRange] = useState('');
   const [convDragOver, setConvDragOver] = useState(false);
@@ -964,7 +966,12 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     try {
       const uploaded = await api.uploadFile(file, undefined, (pct) => setUploadProgress(pct));
       setUploadProgress(null);
-      setConvFile({ filename: uploaded.filename, file_path: uploaded.file_path });
+      setConvFile({
+        filename: uploaded.filename,
+        file_path: uploaded.file_path,
+        rel_path: uploaded.rel_path || uploaded.file_path.replace(/\\/g, '/').split('/').pop(),
+        localFile: file,
+      });
       const job = await api.startConvertJob({
         file_path: uploaded.file_path,
         filename: uploaded.filename,
@@ -1034,10 +1041,15 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
       });
       setConvRes(res);
       if (res.data?.pdf_url) {
-        await handlePDFExportDelivery({
-          pdf_url: res.data.pdf_url,
-          pdf_path: res.data.pdf_path,
+        dispatchOpenFilePreview({
           filename: `${pdfTitle || 'logos_export'}.pdf`,
+          url: resolveArtifactUrl(res.data.pdf_url),
+          mimeType: 'application/pdf',
+          exportPdfMeta: {
+            pdf_url: res.data.pdf_url,
+            pdf_path: res.data.pdf_path,
+            filename: `${pdfTitle || 'logos_export'}.pdf`,
+          },
         });
       }
     } catch (e: any) {
@@ -1297,9 +1309,26 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                   )}
 
                   {convFile && (
-                    <button className="btn" disabled={convBusy} onClick={runConvert}>
-                      <Play size={14} /> {convBusy ? '识别转换中...' : `重新转换: ${convFile.filename}`}
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() =>
+                          dispatchOpenFilePreview({
+                            filename: convFile.filename,
+                            file: convFile.localFile,
+                            scope: convFile.rel_path ? 'uploads' : undefined,
+                            relPath: convFile.rel_path,
+                            url: convFile.rel_path ? api.getCloudStorageDownloadUrl('uploads', convFile.rel_path, false) : undefined,
+                          })
+                        }
+                      >
+                        <Eye size={14} /> 预览源文件
+                      </button>
+                      <button className="btn" disabled={convBusy} onClick={runConvert}>
+                        <Play size={14} /> {convBusy ? '识别转换中...' : `重新转换: ${convFile.filename}`}
+                      </button>
+                    </>
                   )}
                 </div>
               ) : (
@@ -1387,18 +1416,37 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                   </span>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     {convRes.data?.pdf_url ? (
-                      <button
-                        className="btn btn-sm btn-primary"
-                        onClick={() =>
-                          handlePDFExportDelivery({
-                            pdf_url: convRes.data!.pdf_url,
-                            pdf_path: convRes.data!.pdf_path,
-                            filename: `${pdfTitle || 'logos_export'}.pdf`,
-                          })
-                        }
-                      >
-                        <FolderOpen size={13} /> 打开 PDF 所在位置 / 保存
-                      </button>
+                      <>
+                        <button
+                          className="btn btn-sm btn-primary"
+                          onClick={() =>
+                            dispatchOpenFilePreview({
+                              filename: `${pdfTitle || 'logos_export'}.pdf`,
+                              url: resolveArtifactUrl(convRes.data!.pdf_url),
+                              mimeType: 'application/pdf',
+                              exportPdfMeta: {
+                                pdf_url: convRes.data!.pdf_url,
+                                pdf_path: convRes.data!.pdf_path,
+                                filename: `${pdfTitle || 'logos_export'}.pdf`,
+                              },
+                            })
+                          }
+                        >
+                          <Eye size={13} /> 在程序内查看
+                        </button>
+                        <button
+                          className="btn btn-sm"
+                          onClick={() =>
+                            handlePDFExportDelivery({
+                              pdf_url: convRes.data!.pdf_url,
+                              pdf_path: convRes.data!.pdf_path,
+                              filename: `${pdfTitle || 'logos_export'}.pdf`,
+                            })
+                          }
+                        >
+                          <FolderOpen size={13} /> 保存到本地
+                        </button>
+                      </>
                     ) : (
                       <>
                         <button

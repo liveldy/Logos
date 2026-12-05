@@ -247,7 +247,7 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop">
       <div className="modal-card membership-modal" onClick={(e) => e.stopPropagation()}>
         <button className="btn btn-icon membership-close-btn" onClick={onClose} title="关闭" aria-label="关闭">
           <X size={17} />

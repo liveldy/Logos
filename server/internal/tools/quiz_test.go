@@ -102,3 +102,65 @@ func TestQuizNewTypesAndPointScaling(t *testing.T) {
 		t.Fatalf("expected perfect 100 score, got %.1f (%+v)", ts, resFull.Data)
 	}
 }
+
+func TestQuizJudgeMarkersAndCustomGrading(t *testing.T) {
+	md := `# 判断题自定义标志测验
+> 总分: 40
+> 判断标志: T / F
+
+## 1. [判断 · 10分] 傅里叶变换具有线性性质。
+> 答案: T
+
+## 2. [判断 · 10分] 因果系统的冲激响应在 t<0 时可以非零。
+> 答案: 错
+
+## 3. [判断 · Y/N · 10分] 香农采样定理要求采样角频率大于最高角频率的两倍。
+> 答案: Y
+
+## 4. 负反馈必定使闭环系统稳定。
+> 答案: ×
+`
+	title, totalPts, defT, defF, qs := ParseMarkdownQuizFull(md)
+	if title != "判断题自定义标志测验" || totalPts != 40 || defT != "T" || defF != "F" || len(qs) != 4 {
+		t.Fatalf("unexpected judge parse meta: title=%q total=%.1f marks=%s/%s len=%d", title, totalPts, defT, defF, len(qs))
+	}
+	for i, q := range qs {
+		if q.Type != "judge" {
+			t.Fatalf("question %d expected type=judge, got %q", i+1, q.Type)
+		}
+		if len(q.Options) != 2 {
+			t.Fatalf("question %d expected 2 judge options, got %+v", i+1, q.Options)
+		}
+	}
+	if qs[2].JudgeTrueLabel != "Y" || qs[2].JudgeFalseLabel != "N" {
+		t.Fatalf("expected inline tag override Y/N on q3, got %s/%s", qs[2].JudgeTrueLabel, qs[2].JudgeFalseLabel)
+	}
+
+	qt := NewQuizTool(&config.Config{})
+	// Cross-format user answers (e.g. user selects √/× or Y/N or 对/错 or custom 是/否 against T/F/错/Y/× reference answers)
+	rawGrade, _ := json.Marshal(map[string]any{
+		"mode":              "grade",
+		"markdown_content":  md,
+		"judge_true_label":  "是",
+		"judge_false_label": "否",
+		"answers": map[string]string{
+			"q1": "是",
+			"q2": "N",
+			"q3": "√",
+			"q4": "否",
+		},
+	})
+	res, err := qt.Execute(t.Context(), "test", rawGrade)
+	if err != nil {
+		t.Fatalf("judge grade failed: %v", err)
+	}
+	if ts, _ := res.Data["total_score"].(float64); ts != 40 {
+		t.Fatalf("expected full 40 score across equivalent custom markers, got %.1f (%+v)", ts, res.Data)
+	}
+	itemsRaw, _ := json.Marshal(res.Data["items"])
+	var items []QuizGradeItem
+	_ = json.Unmarshal(itemsRaw, &items)
+	if len(items) != 4 || items[0].RefAnswer != "是" || items[1].RefAnswer != "否" {
+		t.Fatalf("expected ref_answer formatted with active custom markers 是/否, got %+v", items)
+	}
+}

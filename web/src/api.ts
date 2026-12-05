@@ -90,7 +90,7 @@ export function getActiveAccountId(): string {
 }
 
 export const UNIFIED_SERVER_URL = 'https://logos.lmliheng.work';
-export const CLIENT_APP_VERSION = '1.5.0';
+export const CLIENT_APP_VERSION = '1.5.1';
 export const MAX_SHARE_BYTES = 32 * 1024 * 1024;
 
 export function resolvePublicShareUrl(shareId: string): string {
@@ -471,12 +471,70 @@ async function consumeChatSSE(
   }
 }
 
+export function getAuthHeaders(): Record<string, string> {
+  const headers: Record<string, string> = { 'X-Client-ID': getClientId() };
+  const tok = getAuthToken();
+  if (tok) headers['Authorization'] = `Bearer ${tok}`;
+  return headers;
+}
+
+export async function saveBlobToDevice(blob: Blob, filename: string): Promise<{ savedPath?: string; filename: string }> {
+  const cleanName = filename || 'logos_file';
+  const mimeType = blob.type || 'application/octet-stream';
+  const arrayBufToBase64 = (buf: ArrayBuffer): string => {
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  };
+
+  if (window.go?.main?.App?.SaveFileAndReveal) {
+    const b64 = arrayBufToBase64(await blob.arrayBuffer());
+    const savedPath = await window.go.main.App.SaveFileAndReveal(cleanName, b64);
+    return { savedPath, filename: cleanName };
+  }
+  if (window.LogosAndroidBridge?.downloadBase64File) {
+    const b64 = arrayBufToBase64(await blob.arrayBuffer());
+    const savedPath = window.LogosAndroidBridge.downloadBase64File(cleanName, mimeType, b64);
+    return { savedPath, filename: cleanName };
+  }
+  const blobUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = blobUrl;
+  a.download = cleanName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+  return { filename: cleanName };
+}
+
+export async function downloadUrlAsFile(url: string, fallbackFilename: string): Promise<{ savedPath?: string; filename: string }> {
+  const res = await fetch(url, { headers: getAuthHeaders() });
+  if (!res.ok) {
+    throw new Error(`下载失败 (${res.status})`);
+  }
+  const cd = res.headers.get('Content-Disposition') || '';
+  let filename = fallbackFilename;
+  const m = /filename\*=UTF-8''([^;]+)/i.exec(cd);
+  if (m && m[1]) {
+    try {
+      filename = decodeURIComponent(m[1]);
+    } catch {}
+  }
+  const blob = await res.blob();
+  return saveBlobToDevice(blob, filename);
+}
+
 export async function handlePDFExportDelivery(res: { pdf_url: string; pdf_path?: string; filename?: string }): Promise<string> {
   const filename = res.filename || 'logos_export.pdf';
   const fullUrl = resolveArtifactUrl(res.pdf_url);
 
   if (window.go?.main?.App?.SaveAndRevealPDF) {
-    const resp = await fetch(fullUrl);
+    const resp = await fetch(fullUrl, { headers: getAuthHeaders() });
     const buf = await resp.arrayBuffer();
     let binary = '';
     const bytes = new Uint8Array(buf);
@@ -487,18 +545,8 @@ export async function handlePDFExportDelivery(res: { pdf_url: string; pdf_path?:
     return `已导出 PDF 并打开所在位置：${localOut}`;
   }
 
-  if (window.LogosAndroidBridge?.openExternalUrl) {
-    window.LogosAndroidBridge.openExternalUrl(fullUrl);
-    return `正在下载 PDF：${filename}`;
-  }
-
-  const a = document.createElement('a');
-  a.href = fullUrl;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  return `已下载 PDF：${filename}`;
+  const saved = await downloadUrlAsFile(fullUrl, filename);
+  return saved.savedPath ? `已保存 PDF：${saved.savedPath}` : `已下载 PDF：${saved.filename}`;
 }
 
 export const api = {
@@ -640,6 +688,27 @@ export const api = {
     if (tok) q.set('token', tok);
     else q.set('client_id', getClientId());
     return `${getDefaultServerUrl()}/api/auth/storage/download?${q.toString()}`;
+  },
+  async previewFile(payload: {
+    scope?: 'uploads' | 'artifacts';
+    path?: string;
+    artifact_url?: string;
+    file_base64?: string;
+    filename?: string;
+  }): Promise<{
+    ok: boolean;
+    kind: 'markdown' | 'text' | 'binary';
+    filename: string;
+    markdown?: string;
+    content?: string;
+    summary?: string;
+    truncated?: boolean;
+    size_bytes?: number;
+  }> {
+    return req('/api/files/preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   },
   async pruneCloudVersions(docId = ''): Promise<{ removed_count: number; freed_bytes: number; storage: CloudStorageOverview }> {
     return req('/api/auth/storage/prune-versions', {
@@ -1163,11 +1232,9 @@ export const api = {
 
 export async function downloadSharedItemFile(itemId: string, fallbackFilename: string): Promise<{ savedPath?: string; filename: string }> {
   const base = getDefaultServerUrl().replace(/\/+$/, '');
-  const tok = getAuthToken();
-  const headers: Record<string, string> = { 'X-Client-ID': getClientId() };
-  if (tok) headers['Authorization'] = `Bearer ${tok}`;
-
-  const res = await fetch(`${base}/api/share/items/${encodeURIComponent(itemId)}/download`, { headers });
+  const res = await fetch(`${base}/api/share/items/${encodeURIComponent(itemId)}/download`, {
+    headers: getAuthHeaders(),
+  });
   if (!res.ok) {
     let errMsg = `下载失败 (${res.status})`;
     try {
@@ -1185,35 +1252,5 @@ export async function downloadSharedItemFile(itemId: string, fallbackFilename: s
     } catch {}
   }
   const blob = await res.blob();
-  const mimeType = blob.type || 'application/octet-stream';
-
-  const arrayBufToBase64 = (buf: ArrayBuffer): string => {
-    const bytes = new Uint8Array(buf);
-    let bin = '';
-    const chunk = 0x8000;
-    for (let i = 0; i < bytes.length; i += chunk) {
-      bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
-    }
-    return btoa(bin);
-  };
-
-  if (window.go?.main?.App?.SaveFileAndReveal) {
-    const b64 = arrayBufToBase64(await blob.arrayBuffer());
-    const savedPath = await window.go.main.App.SaveFileAndReveal(filename, b64);
-    return { savedPath, filename };
-  }
-  if (window.LogosAndroidBridge?.downloadBase64File) {
-    const b64 = arrayBufToBase64(await blob.arrayBuffer());
-    const savedPath = window.LogosAndroidBridge.downloadBase64File(filename, mimeType, b64);
-    return { savedPath, filename };
-  }
-  const blobUrl = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = blobUrl;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
-  return { filename };
+  return saveBlobToDevice(blob, filename);
 }

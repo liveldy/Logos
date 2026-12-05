@@ -51,7 +51,7 @@ func (t *QuizTool) ParametersSchema() map[string]any {
 			},
 			"markdown_content": map[string]any{
 				"type":        "string",
-				"description": "Markdown + LaTeX 试题原文（支持 > 总分: XX 与 ## 1. [题型 · XX分] 题干 格式）",
+				"description": "Markdown + LaTeX 试题原文（支持 > 总分: XX、> 判断标志: √/× 与 ## 1. [题型 · XX分] 题干 格式）",
 			},
 			"question_id": map[string]any{
 				"type":        "string",
@@ -60,6 +60,14 @@ func (t *QuizTool) ParametersSchema() map[string]any {
 			"answers": map[string]any{
 				"type":        "object",
 				"description": "学生作答映射，键为题目 id 或题号（如 \"q1\" 或 \"1\"），值为作答文本或 JSON 串",
+			},
+			"judge_true_label": map[string]any{
+				"type":        "string",
+				"description": "可选：判断题自定义“真/正确”标志（如 √、T、Y、对、True 等）",
+			},
+			"judge_false_label": map[string]any{
+				"type":        "string",
+				"description": "可选：判断题自定义“假/错误”标志（如 ×、F、N、错、False 等）",
 			},
 			"total_points": map[string]any{
 				"type":        "number",
@@ -92,19 +100,21 @@ type QuizMatchItem struct {
 }
 
 type QuizQuestion struct {
-	ID          string          `json:"id"`
-	Index       int             `json:"index"`
-	Type        string          `json:"type"` // single | multiple | judge | blank | essay | matching | m_choose_n | ordering
-	TypeLabel   string          `json:"type_label"`
-	Prompt      string          `json:"prompt"`
-	Options     []QuizOption    `json:"options"`
-	LeftItems   []QuizMatchItem `json:"left_items,omitempty"`
-	RightItems  []QuizMatchItem `json:"right_items,omitempty"`
-	SlotCount   int             `json:"slot_count,omitempty"`
-	Slots       []string        `json:"slots,omitempty"`
-	Answer      string          `json:"answer"`
-	Explanation string          `json:"explanation"`
-	Points      float64         `json:"points"`
+	ID              string          `json:"id"`
+	Index           int             `json:"index"`
+	Type            string          `json:"type"` // single | multiple | judge | blank | essay | matching | m_choose_n | ordering
+	TypeLabel       string          `json:"type_label"`
+	Prompt          string          `json:"prompt"`
+	Options         []QuizOption    `json:"options"`
+	LeftItems       []QuizMatchItem `json:"left_items,omitempty"`
+	RightItems      []QuizMatchItem `json:"right_items,omitempty"`
+	SlotCount       int             `json:"slot_count,omitempty"`
+	Slots           []string        `json:"slots,omitempty"`
+	JudgeTrueLabel  string          `json:"judge_true_label,omitempty"`
+	JudgeFalseLabel string          `json:"judge_false_label,omitempty"`
+	Answer          string          `json:"answer"`
+	Explanation     string          `json:"explanation"`
+	Points          float64         `json:"points"`
 }
 
 type QuizGradeItem struct {
@@ -125,6 +135,8 @@ type quizParams struct {
 	MarkdownContent string             `json:"markdown_content"`
 	QuestionID      string             `json:"question_id"`
 	Answers         map[string]string  `json:"answers"`
+	JudgeTrueLabel  string             `json:"judge_true_label"`
+	JudgeFalseLabel string             `json:"judge_false_label"`
 	TotalPoints     float64            `json:"total_points"`
 	PointOverrides  map[string]float64 `json:"point_overrides"`
 	LLM             *struct {
@@ -202,25 +214,57 @@ func applyQuestionPointOverrides(questions []QuizQuestion, overrides map[string]
 	return math.Round(currentSum*10) / 10
 }
 
-func (t *QuizTool) gradeSingleQuestion(ctx context.Context, snap *config.Config, q QuizQuestion, userAns string) QuizGradeItem {
+func (t *QuizTool) gradeSingleQuestion(ctx context.Context, snap *config.Config, q QuizQuestion, userAns, customTrue, customFalse string) QuizGradeItem {
+	tLabel := strings.TrimSpace(customTrue)
+	if tLabel == "" {
+		tLabel = q.JudgeTrueLabel
+	}
+	fLabel := strings.TrimSpace(customFalse)
+	if fLabel == "" {
+		fLabel = q.JudgeFalseLabel
+	}
+	refDisplay := q.Answer
+	if q.Type == "judge" && tLabel != "" && fLabel != "" {
+		if pol := normalizeJudgePolarity(q.Answer, tLabel, fLabel, q.Options); pol == "true" {
+			refDisplay = tLabel
+		} else if pol == "false" {
+			refDisplay = fLabel
+		}
+	}
 	item := QuizGradeItem{
 		ID:          q.ID,
 		Index:       q.Index,
 		Type:        q.Type,
 		UserAnswer:  userAns,
-		RefAnswer:   q.Answer,
+		RefAnswer:   refDisplay,
 		Explanation: q.Explanation,
 		MaxScore:    q.Points,
 		Verdict:     "wrong",
 	}
 
 	switch q.Type {
-	case "single", "judge":
+	case "single":
 		uNorm := normalizeChoiceKey(userAns)
 		rNorm := normalizeChoiceKey(q.Answer)
 		if uNorm != "" && uNorm == rNorm {
 			item.Score = q.Points
 			item.Verdict = "correct"
+		}
+	case "judge":
+		uPol := normalizeJudgePolarity(userAns, tLabel, fLabel, q.Options)
+		rPol := normalizeJudgePolarity(q.Answer, tLabel, fLabel, q.Options)
+		if uPol != "" && rPol != "" {
+			if uPol == rPol {
+				item.Score = q.Points
+				item.Verdict = "correct"
+			}
+		} else {
+			uNorm := normalizeChoiceKey(userAns)
+			rNorm := normalizeChoiceKey(q.Answer)
+			if uNorm != "" && uNorm == rNorm {
+				item.Score = q.Points
+				item.Verdict = "correct"
+			}
 		}
 	case "multiple":
 		uSet := normalizeMultiKeys(userAns)
@@ -265,9 +309,24 @@ func (t *QuizTool) Execute(ctx context.Context, caller string, raw json.RawMessa
 		return nil, fmt.Errorf("markdown_content 不能为空")
 	}
 
-	title, declaredTotal, questions := ParseMarkdownQuizWithMeta(p.MarkdownContent)
+	title, declaredTotal, defaultTrue, defaultFalse, questions := ParseMarkdownQuizFull(p.MarkdownContent)
 	if len(questions) == 0 {
 		return nil, fmt.Errorf("未能从 Markdown 文本中解析出试题，请使用如 `## 1. [单选] 题干` 格式")
+	}
+
+	customTrue := strings.TrimSpace(p.JudgeTrueLabel)
+	customFalse := strings.TrimSpace(p.JudgeFalseLabel)
+	if customTrue != "" && customFalse != "" {
+		defaultTrue, defaultFalse = customTrue, customFalse
+		for i := range questions {
+			if questions[i].Type == "judge" {
+				questions[i].JudgeTrueLabel = customTrue
+				questions[i].JudgeFalseLabel = customFalse
+				if len(questions[i].Options) == 0 || isAutoGeneratedJudgeOptions(questions[i].Options) {
+					questions[i].Options = buildJudgeOptions(customTrue, customFalse)
+				}
+			}
+		}
 	}
 
 	targetTotal := p.TotalPoints
@@ -282,9 +341,11 @@ func (t *QuizTool) Execute(ctx context.Context, caller string, raw json.RawMessa
 			Summary:         fmt.Sprintf("已解析测验《%s》，共 %d 道试题（总分 %.1f 分）", title, len(questions), effectiveTotal),
 			MarkdownSnippet: p.MarkdownContent,
 			Data: map[string]any{
-				"title":        title,
-				"total_points": effectiveTotal,
-				"questions":    questions,
+				"title":             title,
+				"total_points":      effectiveTotal,
+				"judge_true_label":  defaultTrue,
+				"judge_false_label": defaultFalse,
+				"questions":         questions,
 			},
 		}, nil
 	}
@@ -307,7 +368,7 @@ func (t *QuizTool) Execute(ctx context.Context, caller string, raw json.RawMessa
 		if userAns == "" {
 			userAns = strings.TrimSpace(p.Answers[fmt.Sprintf("%d", targetQ.Index)])
 		}
-		item := t.gradeSingleQuestion(ctx, &snap, *targetQ, userAns)
+		item := t.gradeSingleQuestion(ctx, &snap, *targetQ, userAns, customTrue, customFalse)
 		return &Result{
 			OK:      true,
 			Summary: fmt.Sprintf("第 %d 题批改完成：得分 %.1f / %.1f", item.Index, item.Score, item.MaxScore),
@@ -328,7 +389,7 @@ func (t *QuizTool) Execute(ctx context.Context, caller string, raw json.RawMessa
 			userAns = strings.TrimSpace(p.Answers[fmt.Sprintf("%d", q.Index)])
 		}
 		maxScore += q.Points
-		item := t.gradeSingleQuestion(ctx, &snap, q, userAns)
+		item := t.gradeSingleQuestion(ctx, &snap, q, userAns, customTrue, customFalse)
 		totalScore += item.Score
 		results = append(results, item)
 	}
@@ -356,17 +417,131 @@ var (
 	reQuizTagPoints   = regexp.MustCompile(`(\d+(?:\.\d+)?)\s*分`)
 	reQuizHeadSuffixP = regexp.MustCompile(`[（(]\s*(\d+(?:\.\d+)?)\s*分\s*[)）]\s*$`)
 	reQuizOpt         = regexp.MustCompile(`^(?:[-*+]\s*)?([A-Z])[\.、\):：]\s*(.+)$`)
+	reQuizJudgeOpt    = regexp.MustCompile(`^(?:[-*+]\s*)?(√|×|✓|✗|✔|✘|对|错|是|否|正确|错误|True|False|TRUE|FALSE|Yes|No|YES|NO|T|F|Y|N)(?:[\.、\):：]\s*(.*))?$`)
 	reQuizLeftOpt     = regexp.MustCompile(`^(?:[-*+]\s*)?(L\d+|左\d+)[\.、\):：]\s*(.+)$`)
 	reQuizRightOpt    = regexp.MustCompile(`^(?:[-*+]\s*)?(R\d+|右\d+)[\.、\):：]\s*(.+)$`)
 	reQuizSlotMeta    = regexp.MustCompile(`^(?:>\s*)?(?:\*\*)?(?:空位(?:数)?|slots?)(?:\*\*)?\s*[:：]\s*(.+)$`)
 	reQuizPointsMeta  = regexp.MustCompile(`^(?:>\s*)?(?:\*\*)?(?:分值|本题分值|points?)(?:\*\*)?\s*[:：]\s*(\d+(?:\.\d+)?)\s*分?\s*$`)
 	reQuizTotalMeta   = regexp.MustCompile(`^(?:>\s*)?(?:\*\*)?(?:总分|满分|total(?:\s*points?)?)(?:\*\*)?\s*[:：]\s*(\d+(?:\.\d+)?)\s*分?\s*$`)
+	reQuizJudgeMeta   = regexp.MustCompile(`^(?:>\s*)?(?:\*\*)?(?:判断标志|判断符号|判断题标志|judge[_\s]*(?:marks?|labels?|style))(?:\*\*)?\s*[:：]\s*(.+)$`)
 	reQuizLeftSec     = regexp.MustCompile(`^(?:>\s*)?(?:\*\*)?(?:左侧|左栏|Left)(?:\*\*)?\s*[:：]?\s*$`)
 	reQuizRightSec    = regexp.MustCompile(`^(?:>\s*)?(?:\*\*)?(?:右侧|右栏|Right)(?:\*\*)?\s*[:：]?\s*$`)
 	reQuizAns         = regexp.MustCompile(`^(?:>\s*)?(?:\*\*)?(?:参考)?答案(?:\*\*)?\s*[:：]\s*(.+)$`)
 	reQuizExp         = regexp.MustCompile(`^(?:>\s*)?(?:\*\*)?(?:详细)?解析(?:\*\*)?\s*[:：]\s*(.+)$`)
 	reQuizSlotRef     = regexp.MustCompile(`\[(\d+)\]|___+`)
 )
+
+func parseJudgeMarkerPair(raw string) (string, string) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "", ""
+	}
+	low := strings.ToLower(s)
+	switch {
+	case low == "√/×" || low == "√ / ×" || low == "check" || low == "hook" || low == "对勾叉":
+		return "√", "×"
+	case low == "t/f" || low == "t / f" || low == "tf":
+		return "T", "F"
+	case low == "y/n" || low == "y / n" || low == "yn":
+		return "Y", "N"
+	case low == "true/false" || low == "true / false":
+		return "True", "False"
+	case low == "yes/no" || low == "yes / no":
+		return "Yes", "No"
+	case s == "对/错" || s == "对 / 错" || s == "对错":
+		return "对", "错"
+	case s == "正确/错误" || s == "正确 / 错误":
+		return "正确", "错误"
+	case s == "是/否" || s == "是 / 否":
+		return "是", "否"
+	}
+	parts := strings.FieldsFunc(s, func(r rune) bool {
+		return r == '/' || r == '|' || r == '｜' || r == ',' || r == '，' || r == ';' || r == '；' || r == ' '
+	})
+	var clean []string
+	for _, pt := range parts {
+		if c := strings.TrimSpace(pt); c != "" {
+			clean = append(clean, c)
+		}
+	}
+	if len(clean) >= 2 {
+		return clean[0], clean[1]
+	}
+	return "", ""
+}
+
+func inferJudgeMarkersFromText(ans string, opts []QuizOption) (string, string) {
+	if len(opts) >= 2 {
+		k0 := strings.TrimSpace(opts[0].Key)
+		k1 := strings.TrimSpace(opts[1].Key)
+		if normalizeJudgePolarity(k0, "", "", nil) == "true" && normalizeJudgePolarity(k1, "", "", nil) == "false" {
+			return k0, k1
+		}
+		t0 := strings.TrimSpace(opts[0].Text)
+		t1 := strings.TrimSpace(opts[1].Text)
+		if normalizeJudgePolarity(t0, "", "", nil) == "true" && normalizeJudgePolarity(t1, "", "", nil) == "false" {
+			return t0, t1
+		}
+	}
+	a := strings.TrimSpace(ans)
+	al := strings.ToUpper(a)
+	switch {
+	case a == "T" || a == "F" || al == "T" || al == "F":
+		return "T", "F"
+	case a == "Y" || a == "N" || al == "Y" || al == "N":
+		return "Y", "N"
+	case a == "对" || a == "错":
+		return "对", "错"
+	case a == "正确" || a == "错误":
+		return "正确", "错误"
+	case a == "是" || a == "否":
+		return "是", "否"
+	case al == "TRUE" || al == "FALSE":
+		return "True", "False"
+	case al == "YES" || al == "NO":
+		return "Yes", "No"
+	case a == "✓" || a == "✗":
+		return "✓", "✗"
+	case a == "✔" || a == "✘":
+		return "✔", "✘"
+	default:
+		return "√", "×"
+	}
+}
+
+func buildJudgeOptions(trueLabel, falseLabel string) []QuizOption {
+	tl := strings.TrimSpace(trueLabel)
+	fl := strings.TrimSpace(falseLabel)
+	if tl == "" {
+		tl = "√"
+	}
+	if fl == "" {
+		fl = "×"
+	}
+	desc := func(lbl string, isTrue bool) string {
+		switch strings.ToLower(lbl) {
+		case "正确", "错误", "对", "错", "是", "否", "true", "false", "yes", "no":
+			return lbl
+		default:
+			if isTrue {
+				return "正确"
+			}
+			return "错误"
+		}
+	}
+	return []QuizOption{
+		{Key: tl, Text: desc(tl, true)},
+		{Key: fl, Text: desc(fl, false)},
+	}
+}
+
+func isAutoGeneratedJudgeOptions(opts []QuizOption) bool {
+	if len(opts) != 2 {
+		return false
+	}
+	return normalizeJudgePolarity(opts[0].Key, "", "", opts) == "true" &&
+		normalizeJudgePolarity(opts[1].Key, "", "", opts) == "false"
+}
 
 func ParseMarkdownQuiz(md string) (string, []QuizQuestion) {
 	title, totalPts, qs := ParseMarkdownQuizWithMeta(md)
@@ -377,8 +552,16 @@ func ParseMarkdownQuiz(md string) (string, []QuizQuestion) {
 }
 
 func ParseMarkdownQuizWithMeta(md string) (string, float64, []QuizQuestion) {
+	title, declaredTotal, _, _, qs := ParseMarkdownQuizFull(md)
+	return title, declaredTotal, qs
+}
+
+func ParseMarkdownQuizFull(md string) (string, float64, string, string, []QuizQuestion) {
 	title := "Markdown 测验"
 	var declaredTotal float64
+	defaultTrueLabel := "√"
+	defaultFalseLabel := "×"
+	hasDocJudgeMeta := false
 	lines := strings.Split(strings.ReplaceAll(md, "\r\n", "\n"), "\n")
 
 	var questions []QuizQuestion
@@ -397,6 +580,22 @@ func ParseMarkdownQuizWithMeta(md string) (string, float64, []QuizQuestion) {
 			cur.Type = inferQuestionType(*cur)
 		}
 		cur.TypeLabel = typeLabel(cur.Type)
+		if cur.Type == "judge" {
+			tLbl := strings.TrimSpace(cur.JudgeTrueLabel)
+			fLbl := strings.TrimSpace(cur.JudgeFalseLabel)
+			if tLbl == "" || fLbl == "" {
+				if hasDocJudgeMeta {
+					tLbl, fLbl = defaultTrueLabel, defaultFalseLabel
+				} else {
+					tLbl, fLbl = inferJudgeMarkersFromText(cur.Answer, cur.Options)
+				}
+			}
+			cur.JudgeTrueLabel = tLbl
+			cur.JudgeFalseLabel = fLbl
+			if len(cur.Options) == 0 {
+				cur.Options = buildJudgeOptions(tLbl, fLbl)
+			}
+		}
 		if cur.Type == "m_choose_n" {
 			refSeq := parseSequenceKeys(cur.Answer)
 			markerCount := len(reQuizSlotRef.FindAllString(cur.Prompt, -1))
@@ -455,6 +654,13 @@ func ParseMarkdownQuizWithMeta(md string) (string, float64, []QuizQuestion) {
 				}
 				continue
 			}
+			if jm := reQuizJudgeMeta.FindStringSubmatch(trim); len(jm) == 2 {
+				if tl, fl := parseJudgeMarkerPair(jm[1]); tl != "" && fl != "" {
+					defaultTrueLabel, defaultFalseLabel = tl, fl
+					hasDocJudgeMeta = true
+				}
+				continue
+			}
 		}
 
 		if m := reQuizHeading.FindStringSubmatch(trim); len(m) == 6 {
@@ -483,9 +689,16 @@ func ParseMarkdownQuizWithMeta(md string) (string, float64, []QuizQuestion) {
 				fmt.Sscanf(numStr, "%d", &idx)
 
 				var explicitPts float64
+				var qTrueLbl, qFalseLbl string
 				if tag != "" {
 					if pm := reQuizTagPoints.FindStringSubmatch(tag); len(pm) == 2 {
 						explicitPts, _ = strconv.ParseFloat(pm[1], 64)
+					}
+					for _, seg := range strings.FieldsFunc(tag, func(r rune) bool { return r == '·' || r == '|' || r == '｜' || r == ';' || r == '；' }) {
+						if tl, fl := parseJudgeMarkerPair(seg); tl != "" && fl != "" {
+							qTrueLbl, qFalseLbl = tl, fl
+							break
+						}
 					}
 				}
 				if pm2 := reQuizHeadSuffixP.FindStringSubmatch(body); len(pm2) == 2 {
@@ -496,11 +709,13 @@ func ParseMarkdownQuizWithMeta(md string) (string, float64, []QuizQuestion) {
 				}
 
 				cur = &QuizQuestion{
-					ID:     fmt.Sprintf("q%d", len(questions)+1),
-					Index:  idx,
-					Type:   normalizeQuizType(tag),
-					Prompt: body,
-					Points: explicitPts,
+					ID:              fmt.Sprintf("q%d", len(questions)+1),
+					Index:           idx,
+					Type:            normalizeQuizType(tag),
+					Prompt:          body,
+					JudgeTrueLabel:  qTrueLbl,
+					JudgeFalseLabel: qFalseLbl,
+					Points:          explicitPts,
 				}
 				section = "prompt"
 				continue
@@ -514,6 +729,13 @@ func ParseMarkdownQuizWithMeta(md string) (string, float64, []QuizQuestion) {
 		if pm := reQuizPointsMeta.FindStringSubmatch(trim); len(pm) == 2 {
 			if v, err := strconv.ParseFloat(pm[1], 64); err == nil && v > 0 {
 				cur.Points = v
+			}
+			continue
+		}
+		if jm := reQuizJudgeMeta.FindStringSubmatch(trim); len(jm) == 2 {
+			if tl, fl := parseJudgeMarkerPair(jm[1]); tl != "" && fl != "" {
+				cur.JudgeTrueLabel = tl
+				cur.JudgeFalseLabel = fl
 			}
 			continue
 		}
@@ -594,6 +816,17 @@ func ParseMarkdownQuizWithMeta(md string) (string, float64, []QuizQuestion) {
 				}
 				continue
 			}
+			if cur.Type == "judge" || cur.Type == "" {
+				if jom := reQuizJudgeOpt.FindStringSubmatch(trim); len(jom) == 3 {
+					k := strings.TrimSpace(jom[1])
+					txt := strings.TrimSpace(jom[2])
+					if txt == "" {
+						txt = k
+					}
+					cur.Options = append(cur.Options, QuizOption{Key: k, Text: txt})
+					continue
+				}
+			}
 		}
 
 		if trim == "" {
@@ -607,7 +840,7 @@ func ParseMarkdownQuizWithMeta(md string) (string, float64, []QuizQuestion) {
 		appendSection(cur, section, cleanLine)
 	}
 	flush()
-	return title, declaredTotal, questions
+	return title, declaredTotal, defaultTrueLabel, defaultFalseLabel, questions
 }
 
 func normalizeMatchKey(raw string, isLeft bool) string {
@@ -678,6 +911,9 @@ func inferQuestionType(q QuizQuestion) string {
 	if strings.Contains(q.Answer, "->") && strings.ContainsAny(q.Answer, ";；") {
 		return "matching"
 	}
+	if len(q.Options) == 2 && isAutoGeneratedJudgeOptions(q.Options) {
+		return "judge"
+	}
 	if len(q.Options) > 0 {
 		if q.SlotCount > 0 || len(reQuizSlotRef.FindAllString(q.Prompt, -1)) >= 2 {
 			return "m_choose_n"
@@ -687,10 +923,49 @@ func inferQuestionType(q QuizQuestion) string {
 		}
 		return "single"
 	}
+	if !strings.Contains(q.Prompt, "___") && normalizeJudgePolarity(q.Answer, q.JudgeTrueLabel, q.JudgeFalseLabel, nil) != "" {
+		return "judge"
+	}
 	if strings.Contains(q.Prompt, "___") || (q.Answer != "" && len([]rune(q.Answer)) < 60 && !strings.Contains(q.Answer, "\n")) {
 		return "blank"
 	}
 	return "essay"
+}
+
+func normalizeJudgePolarity(raw, trueLabel, falseLabel string, opts []QuizOption) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	tl := strings.TrimSpace(trueLabel)
+	fl := strings.TrimSpace(falseLabel)
+	if tl != "" && strings.EqualFold(s, tl) {
+		return "true"
+	}
+	if fl != "" && strings.EqualFold(s, fl) {
+		return "false"
+	}
+	up := strings.ToUpper(s)
+	switch up {
+	case "√", "✓", "✔", "☑", "✅", "对", "正确", "是", "真", "T", "TRUE", "Y", "YES", "1":
+		return "true"
+	case "×", "✗", "✘", "❌", "错", "错误", "否", "假", "F", "FALSE", "N", "NO", "0":
+		return "false"
+	}
+	for idx, o := range opts {
+		if strings.EqualFold(strings.TrimSpace(o.Key), s) {
+			if p := normalizeJudgePolarity(o.Text, tl, fl, nil); p != "" {
+				return p
+			}
+			if idx == 0 && len(opts) == 2 {
+				return "true"
+			}
+			if idx == 1 && len(opts) == 2 {
+				return "false"
+			}
+		}
+	}
+	return ""
 }
 
 func typeLabel(t string) string {
@@ -716,10 +991,10 @@ func typeLabel(t string) string {
 
 func normalizeChoiceKey(s string) string {
 	s = strings.ToUpper(strings.TrimSpace(s))
-	if s == "对" || s == "正确" || s == "TRUE" || s == "T" || s == "√" {
+	if s == "对" || s == "正确" || s == "TRUE" || s == "T" || s == "√" || s == "✓" || s == "✔" || s == "Y" || s == "YES" || s == "是" {
 		return "A"
 	}
-	if s == "错" || s == "错误" || s == "FALSE" || s == "F" || s == "×" {
+	if s == "错" || s == "错误" || s == "FALSE" || s == "F" || s == "×" || s == "✗" || s == "✘" || s == "N" || s == "NO" || s == "否" {
 		return "B"
 	}
 	for _, ch := range s {

@@ -96,9 +96,102 @@ function serializeMatchingAnswerMap(mp: Record<string, string[]>): string {
     .join('; ');
 }
 
-function parseQuizMarkdownClient(md: string): { title: string; total_points: number; questions: QuizQuestion[] } {
+function normalizeJudgePolarityClient(
+  raw: string,
+  trueLabel = '√',
+  falseLabel = '×',
+  opts?: { key: string; text: string }[],
+): 'true' | 'false' | '' {
+  const s = (raw || '').trim();
+  if (!s) return '';
+  if (trueLabel && s.toLowerCase() === trueLabel.trim().toLowerCase()) return 'true';
+  if (falseLabel && s.toLowerCase() === falseLabel.trim().toLowerCase()) return 'false';
+  const up = s.toUpperCase();
+  if (['√', '✓', '✔', '☑', '✅', '对', '正确', '是', '真', 'T', 'TRUE', 'Y', 'YES', '1'].includes(up)) return 'true';
+  if (['×', '✗', '✘', '❌', '错', '错误', '否', '假', 'F', 'FALSE', 'N', 'NO', '0'].includes(up)) return 'false';
+  if (opts && opts.length > 0) {
+    const idx = opts.findIndex((o) => o.key.trim().toUpperCase() === up);
+    if (idx >= 0) {
+      const p = normalizeJudgePolarityClient(opts[idx].text, trueLabel, falseLabel);
+      if (p) return p;
+      if (opts.length === 2) return idx === 0 ? 'true' : 'false';
+    }
+  }
+  return '';
+}
+
+function parseJudgeMarkerPairClient(raw: string): [string, string] | null {
+  const s = (raw || '').trim();
+  if (!s) return null;
+  const low = s.toLowerCase();
+  if (['√/×', '√ / ×', 'check', '对勾叉'].includes(low)) return ['√', '×'];
+  if (['t/f', 't / f', 'tf'].includes(low)) return ['T', 'F'];
+  if (['y/n', 'y / n', 'yn'].includes(low)) return ['Y', 'N'];
+  if (['true/false', 'true / false'].includes(low)) return ['True', 'False'];
+  if (['yes/no', 'yes / no'].includes(low)) return ['Yes', 'No'];
+  if (['对/错', '对 / 错', '对错'].includes(low)) return ['对', '错'];
+  if (['正确/错误', '正确 / 错误'].includes(low)) return ['正确', '错误'];
+  if (['是/否', '是 / 否'].includes(low)) return ['是', '否'];
+  const parts = s.split(/[\/|｜,，;；\s]+/).map((x) => x.trim()).filter(Boolean);
+  if (parts.length >= 2) return [parts[0], parts[1]];
+  return null;
+}
+
+function inferJudgePairFromAnswerClient(ans: string, opts?: { key: string; text: string }[]): [string, string] {
+  if (opts && opts.length >= 2) {
+    if (
+      normalizeJudgePolarityClient(opts[0].key) === 'true' &&
+      normalizeJudgePolarityClient(opts[1].key) === 'false'
+    ) {
+      return [opts[0].key.trim(), opts[1].key.trim()];
+    }
+    if (
+      normalizeJudgePolarityClient(opts[0].text) === 'true' &&
+      normalizeJudgePolarityClient(opts[1].text) === 'false'
+    ) {
+      return [opts[0].text.trim(), opts[1].text.trim()];
+    }
+  }
+  const a = (ans || '').trim();
+  const up = a.toUpperCase();
+  if (up === 'T' || up === 'F') return ['T', 'F'];
+  if (up === 'Y' || up === 'N') return ['Y', 'N'];
+  if (a === '对' || a === '错') return ['对', '错'];
+  if (a === '正确' || a === '错误') return ['正确', '错误'];
+  if (a === '是' || a === '否') return ['是', '否'];
+  if (up === 'TRUE' || up === 'FALSE') return ['True', 'False'];
+  if (up === 'YES' || up === 'NO') return ['Yes', 'No'];
+  if (a === '✓' || a === '✗') return ['✓', '✗'];
+  if (a === '✔' || a === '✘') return ['✔', '✘'];
+  return ['√', '×'];
+}
+
+const JUDGE_MARKER_PRESETS: { id: string; label: string; trueMark: string; falseMark: string }[] = [
+  { id: 'check', label: '√ / ×', trueMark: '√', falseMark: '×' },
+  { id: 'tf', label: 'T / F', trueMark: 'T', falseMark: 'F' },
+  { id: 'yn', label: 'Y / N', trueMark: 'Y', falseMark: 'N' },
+  { id: 'cn', label: '对 / 错', trueMark: '对', falseMark: '错' },
+  { id: 'valid', label: '正确 / 错误', trueMark: '正确', falseMark: '错误' },
+  { id: 'truefalse', label: 'True / False', trueMark: 'True', falseMark: 'False' },
+];
+
+function matchJudgePresetId(t: string, f: string): string {
+  const found = JUDGE_MARKER_PRESETS.find((p) => p.trueMark === t && p.falseMark === f);
+  return found ? found.id : 'custom';
+}
+
+function parseQuizMarkdownClient(md: string): {
+  title: string;
+  total_points: number;
+  judge_true_label: string;
+  judge_false_label: string;
+  questions: QuizQuestion[];
+} {
   let title = 'Markdown 测验';
   let declaredTotal = 0;
+  let docTrueMark = '√';
+  let docFalseMark = '×';
+  let hasDocJudgeMeta = false;
   const lines = md.replace(/\r\n/g, '\n').split('\n');
   const questions: QuizQuestion[] = [];
   let cur: QuizQuestion | null = null;
@@ -110,11 +203,13 @@ function parseQuizMarkdownClient(md: string): { title: string; total_points: num
   const reTagPts = /(\d+(?:\.\d+)?)\s*分/;
   const reSuffixPts = /[（(]\s*(\d+(?:\.\d+)?)\s*分\s*[)）]\s*$/;
   const reOpt = /^(?:[-*+]\s*)?([A-Z])[.、):：]\s*(.+)$/;
+  const reJudgeOpt = /^(?:[-*+]\s*)?(√|×|✓|✗|✔|✘|对|错|是|否|正确|错误|True|False|TRUE|FALSE|Yes|No|YES|NO|T|F|Y|N)(?:[.、):：]\s*(.*))?$/;
   const reLeftOpt = /^(?:[-*+]\s*)?(L\d+|左\d+)[.、):：]\s*(.+)$/i;
   const reRightOpt = /^(?:[-*+]\s*)?(R\d+|右\d+)[.、):：]\s*(.+)$/i;
   const reSlotMeta = /^(?:>\s*)?(?:\*\*)?(?:空位(?:数)?|slots?)(?:\*\*)?\s*[:：]\s*(.+)$/i;
   const rePtsMeta = /^(?:>\s*)?(?:\*\*)?(?:分值|本题分值|points?)(?:\*\*)?\s*[:：]\s*(\d+(?:\.\d+)?)\s*分?\s*$/i;
   const reTotalMeta = /^(?:>\s*)?(?:\*\*)?(?:总分|满分|total(?:\s*points?)?)(?:\*\*)?\s*[:：]\s*(\d+(?:\.\d+)?)\s*分?\s*$/i;
+  const reJudgeMeta = /^(?:>\s*)?(?:\*\*)?(?:判断标志|判断符号|判断题标志|judge[_\s]*(?:marks?|labels?|style))(?:\*\*)?\s*[:：]\s*(.+)$/i;
   const reLeftSec = /^(?:>\s*)?(?:\*\*)?(?:左侧|左栏|Left)(?:\*\*)?\s*[:：]?\s*$/i;
   const reRightSec = /^(?:>\s*)?(?:\*\*)?(?:右侧|右栏|Right)(?:\*\*)?\s*[:：]?\s*$/i;
   const reAns = /^(?:>\s*)?(?:\*\*)?(?:参考)?答案(?:\*\*)?\s*[:：]\s*(.+)$/;
@@ -165,6 +260,12 @@ function parseQuizMarkdownClient(md: string): { title: string; total_points: num
         cur.type = 'matching';
       } else if (cur.answer.includes('->') && /[;；]/.test(cur.answer)) {
         cur.type = 'matching';
+      } else if (
+        (cur.options?.length || 0) === 2 &&
+        normalizeJudgePolarityClient(cur.options![0].key, '', '', cur.options) === 'true' &&
+        normalizeJudgePolarityClient(cur.options![1].key, '', '', cur.options) === 'false'
+      ) {
+        cur.type = 'judge';
       } else if ((cur.options?.length || 0) > 0) {
         const slotMatches = cur.prompt.match(reSlotRef) || [];
         if ((cur.slot_count || 0) > 0 || slotMatches.length >= 2) {
@@ -173,10 +274,27 @@ function parseQuizMarkdownClient(md: string): { title: string; total_points: num
           const letters = cur.answer.toUpperCase().match(/[A-Z]/g) || [];
           cur.type = letters.length > 1 ? 'multiple' : 'single';
         }
+      } else if (!cur.prompt.includes('___') && normalizeJudgePolarityClient(cur.answer, cur.judge_true_label, cur.judge_false_label) !== '') {
+        cur.type = 'judge';
       } else if (cur.prompt.includes('___') || (cur.answer && cur.answer.length < 60 && !cur.answer.includes('\n'))) {
         cur.type = 'blank';
       } else {
         cur.type = 'essay';
+      }
+    }
+    if (cur.type === 'judge') {
+      if (!cur.judge_true_label || !cur.judge_false_label) {
+        const [tLbl, fLbl] = hasDocJudgeMeta
+          ? [docTrueMark, docFalseMark]
+          : inferJudgePairFromAnswerClient(cur.answer, cur.options);
+        cur.judge_true_label = tLbl;
+        cur.judge_false_label = fLbl;
+      }
+      if (!cur.options || cur.options.length === 0) {
+        cur.options = [
+          { key: cur.judge_true_label, text: ['正确', '对', '是', 'true'].includes(cur.judge_true_label.toLowerCase()) ? cur.judge_true_label : '正确' },
+          { key: cur.judge_false_label, text: ['错误', '错', '否', 'false'].includes(cur.judge_false_label.toLowerCase()) ? cur.judge_false_label : '错误' },
+        ];
       }
     }
     if (cur.type === 'm_choose_n') {
@@ -220,6 +338,16 @@ function parseQuizMarkdownClient(md: string): { title: string; total_points: num
         if (val > 0) declaredTotal = val;
         continue;
       }
+      const jmDoc = reJudgeMeta.exec(trim);
+      if (jmDoc) {
+        const pair = parseJudgeMarkerPairClient(jmDoc[1]);
+        if (pair) {
+          docTrueMark = pair[0];
+          docFalseMark = pair[1];
+          hasDocJudgeMeta = true;
+        }
+        continue;
+      }
     }
     const hm = reHead.exec(trim);
     if (hm) {
@@ -236,9 +364,19 @@ function parseQuizMarkdownClient(md: string): { title: string; total_points: num
         flush();
         const idx = Number(hm[1] || hm[2]) || questions.length + 1;
         let pts = 0;
+        let qTrueMark = '';
+        let qFalseMark = '';
         if (tag) {
           const pm = reTagPts.exec(tag);
           if (pm) pts = Number(pm[1]) || 0;
+          for (const seg of tag.split(/[·|｜;；]+/)) {
+            const pair = parseJudgeMarkerPairClient(seg);
+            if (pair) {
+              qTrueMark = pair[0];
+              qFalseMark = pair[1];
+              break;
+            }
+          }
         }
         const sfx = reSuffixPts.exec(body);
         if (sfx) {
@@ -255,6 +393,8 @@ function parseQuizMarkdownClient(md: string): { title: string; total_points: num
           left_items: [],
           right_items: [],
           slots: [],
+          judge_true_label: qTrueMark || undefined,
+          judge_false_label: qFalseMark || undefined,
           answer: '',
           explanation: '',
           points: pts,
@@ -269,6 +409,15 @@ function parseQuizMarkdownClient(md: string): { title: string; total_points: num
     if (pmMeta) {
       const v = Number(pmMeta[1]);
       if (v > 0) cur.points = v;
+      continue;
+    }
+    const jmQ = reJudgeMeta.exec(trim);
+    if (jmQ) {
+      const pair = parseJudgeMarkerPairClient(jmQ[1]);
+      if (pair) {
+        cur.judge_true_label = pair[0];
+        cur.judge_false_label = pair[1];
+      }
       continue;
     }
     const smMeta = reSlotMeta.exec(trim);
@@ -349,6 +498,15 @@ function parseQuizMarkdownClient(md: string): { title: string; total_points: num
         }
         continue;
       }
+      if (cur.type === 'judge' || !cur.type) {
+        const jom = reJudgeOpt.exec(trim);
+        if (jom) {
+          const k = jom[1].trim();
+          const txt = (jom[2] || '').trim() || k;
+          cur.options?.push({ key: k, text: txt });
+          continue;
+        }
+      }
     }
     if (!trim) {
       if (section === 'prompt' && cur.prompt) cur.prompt += '\n';
@@ -374,7 +532,22 @@ function parseQuizMarkdownClient(md: string): { title: string; total_points: num
     }
   }
   const actualTotal = Math.round(questions.reduce((acc, q) => acc + q.points, 0) * 10) / 10;
-  return { title, total_points: declaredTotal || actualTotal, questions };
+  let resTrue = docTrueMark;
+  let resFalse = docFalseMark;
+  if (!hasDocJudgeMeta) {
+    const firstJudge = questions.find((q) => q.type === 'judge' && q.judge_true_label && q.judge_false_label);
+    if (firstJudge) {
+      resTrue = firstJudge.judge_true_label!;
+      resFalse = firstJudge.judge_false_label!;
+    }
+  }
+  return {
+    title,
+    total_points: declaredTotal || actualTotal,
+    judge_true_label: resTrue,
+    judge_false_label: resFalse,
+    questions,
+  };
 }
 
 function localDateStamp(d = new Date()): string {
@@ -928,6 +1101,9 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
   const [showPointsConfig, setShowPointsConfig] = useState(false);
   const [targetTotalPoints, setTargetTotalPoints] = useState<string>('');
   const [pointOverrides, setPointOverrides] = useState<Record<string, number>>({});
+  const [judgePresetId, setJudgePresetId] = useState<string>('check');
+  const [customTrueMark, setCustomTrueMark] = useState<string>('✓');
+  const [customFalseMark, setCustomFalseMark] = useState<string>('✗');
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [stepGrades, setStepGrades] = useState<Record<string, QuizGradeItem>>({});
   const [gradingOneId, setGradingOneId] = useState('');
@@ -967,7 +1143,36 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
     }
   }, [initialMarkdown]);
 
-  const parsed = useMemo(() => (quizMd ? parseQuizMarkdownClient(quizMd) : { title: '', total_points: 0, questions: [] }), [quizMd]);
+  const parsed = useMemo(
+    () =>
+      quizMd
+        ? parseQuizMarkdownClient(quizMd)
+        : { title: '', total_points: 0, judge_true_label: '√', judge_false_label: '×', questions: [] },
+    [quizMd],
+  );
+
+  useEffect(() => {
+    const t = (parsed.judge_true_label || '').trim();
+    const f = (parsed.judge_false_label || '').trim();
+    if (!t || !f) return;
+    const pid = matchJudgePresetId(t, f);
+    setJudgePresetId(pid);
+    if (pid === 'custom') {
+      setCustomTrueMark(t);
+      setCustomFalseMark(f);
+    }
+  }, [parsed.judge_true_label, parsed.judge_false_label]);
+
+  const activeJudgeMarks = useMemo(() => {
+    if (judgePresetId === 'custom') {
+      return {
+        trueMark: customTrueMark.trim() || '√',
+        falseMark: customFalseMark.trim() || '×',
+      };
+    }
+    const found = JUDGE_MARKER_PRESETS.find((p) => p.id === judgePresetId) || JUDGE_MARKER_PRESETS[0];
+    return { trueMark: found.trueMark, falseMark: found.falseMark };
+  }, [judgePresetId, customTrueMark, customFalseMark]);
 
   const effectiveQuestions = useMemo(() => {
     return parsed.questions.map((q) => ({
@@ -1086,6 +1291,8 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
         mode: 'grade',
         markdown_content: quizMd,
         answers,
+        judge_true_label: activeJudgeMarks.trueMark,
+        judge_false_label: activeJudgeMarks.falseMark,
         total_points: effectiveTotalPoints,
         point_overrides: buildPointPayload(),
       });
@@ -1118,6 +1325,8 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
         markdown_content: quizMd,
         question_id: q.id,
         answers: { [q.id]: answers[q.id] || '' },
+        judge_true_label: activeJudgeMarks.trueMark,
+        judge_false_label: activeJudgeMarks.falseMark,
         total_points: effectiveTotalPoints,
         point_overrides: buildPointPayload(),
       });
@@ -1293,12 +1502,50 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
               className="btn btn-sm"
               onClick={() =>
                 onSendToAssistant(
-                  '请在知识库中帮我创建一份符合测验格式规范的 Markdown+LaTeX 测验文档（顶部标注 `> 总分: 100`，题型可涵盖 `[单选 · 10分]`、`[多选]`、`[填空]`、`[连线]`（多对多 `L1->R1,R2`）、`[M选N]`、`[排序]`、`[论述]`，附 `> 答案:` 与 `> 解析:`）。',
+                  `请在知识库中帮我创建一份符合测验格式规范的 Markdown+LaTeX 测验文档（顶部标注 \`> 总分: 100\` 与 \`> 判断标志: ${activeJudgeMarks.trueMark}/${activeJudgeMarks.falseMark}\`，题型可涵盖 \`[单选 · 10分]\`、\`[多选]\`、\`[判断 · 10分]\`（使用 ${activeJudgeMarks.trueMark} 与 ${activeJudgeMarks.falseMark} 作为答案）、\`[填空]\`、\`[连线]\`（多对多 \`L1->R1,R2\`）、\`[M选N]\`、\`[排序]\`、\`[论述]\`，附 \`> 答案:\` 与 \`> 解析:\`）。`,
                 )
               }
             >
               <Sparkles size={13} /> AI 出题
             </button>
+            <select
+              className="select"
+              style={{ width: 'auto', minWidth: 126, fontSize: 12.5, padding: '4px 8px' }}
+              value={judgePresetId}
+              onChange={(e) => setJudgePresetId(e.target.value)}
+              title="自定义判断题判断标志"
+              aria-label="判断题判断标志"
+            >
+              {JUDGE_MARKER_PRESETS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  判断：{p.label}
+                </option>
+              ))}
+              <option value="custom">判断：自定义</option>
+            </select>
+            {judgePresetId === 'custom' && (
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <input
+                  className="input mono"
+                  style={{ width: 58, padding: '4px 6px', fontSize: 12, textAlign: 'center' }}
+                  value={customTrueMark}
+                  maxLength={12}
+                  onChange={(e) => setCustomTrueMark(e.target.value)}
+                  placeholder="真(✓)"
+                  title="“正确/真”自定义标志"
+                />
+                <span style={{ fontSize: 12, color: 'var(--text-faint)' }}>/</span>
+                <input
+                  className="input mono"
+                  style={{ width: 58, padding: '4px 6px', fontSize: 12, textAlign: 'center' }}
+                  value={customFalseMark}
+                  maxLength={12}
+                  onChange={(e) => setCustomFalseMark(e.target.value)}
+                  placeholder="假(✗)"
+                  title="“错误/假”自定义标志"
+                />
+              </div>
+            )}
             <button className="btn btn-sm btn-ghost" onClick={() => setShowSpec((v) => !v)}>
               <HelpCircle size={13} /> 格式规范
             </button>
@@ -1496,24 +1743,28 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
             <div style={{ fontWeight: 600, marginBottom: 4 }}>知识库测验文档格式规范（支持 8 类题型、自定义分值与总分）</div>
             <pre className="mono" style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: 11.5 }}>{`# 测验标题
 > 总分: 100
+> 判断标志: √ / ×    （可选 T/F、Y/N、对/错、正确/错误、True/False 或任意自定义符号）
 
 ## 1. [单选 · 10分] 题干支持 $LaTeX$ 公式
 - A. 选项一
 - B. 选项二
 > 答案: B
 
-## 2. [连线 · 15分] 支持一对多/多对一连线
+## 2. [判断 · 10分] 线性定常系统的频率特性与初始状态无关。
+> 答案: √
+
+## 3. [连线 · 15分] 支持一对多/多对一连线
 - L1. 左项一
 - L2. 左项二
 - R1. 右项甲
 - R2. 右项乙
 > 答案: L1->R1,R2; L2->R2
 
-## 3. [M选N · 20分] 依次选出 [1] 与 [2]
+## 4. [M选N · 20分] 依次选出 [1] 与 [2]
 - A. 候选1   - B. 候选2   - C. 候选3   - D. 候选4   - E. 候选5
 > 答案: C, E
 
-## 4. [排序 · 15分] 按正确流程排序
+## 5. [排序 · 15分] 按正确流程排序
 - A. 步骤甲   - B. 步骤乙   - C. 步骤丙
 > 答案: B, A, C`}</pre>
           </div>
@@ -1625,7 +1876,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                   <MarkdownLatexView content={q.prompt} theme={theme} />
                 </div>
 
-                {(q.type === 'single' || q.type === 'judge') && q.options && q.options.length > 0 && (
+                {q.type === 'single' && q.options && q.options.length > 0 && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     {q.options.map((opt) => (
                       <label
@@ -1655,6 +1906,54 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                     ))}
                   </div>
                 )}
+
+                {q.type === 'judge' && (() => {
+                  const tMark = activeJudgeMarks.trueMark;
+                  const fMark = activeJudgeMarks.falseMark;
+                  const pol = normalizeJudgePolarityClient(val, tMark, fMark, q.options);
+                  return (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+                      {[
+                        { polarity: 'true' as const, mark: tMark, sub: '正确 / True' },
+                        { polarity: 'false' as const, mark: fMark, sub: '错误 / False' },
+                      ].map((choice) => {
+                        const selected = pol === choice.polarity;
+                        const redundantSub = ['正确', '错误', '对', '错', '是', '否', 'true', 'false'].includes(
+                          choice.mark.toLowerCase(),
+                        );
+                        return (
+                          <button
+                            key={choice.polarity}
+                            type="button"
+                            onClick={() => setAnswers((p) => ({ ...p, [q.id]: choice.mark }))}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: 10,
+                              padding: '10px 14px',
+                              borderRadius: 10,
+                              border: `1.5px solid ${selected ? 'var(--accent)' : 'var(--border)'}`,
+                              background: selected ? 'var(--accent-dim)' : 'var(--bg-elevated)',
+                              color: selected ? 'var(--accent)' : 'var(--text)',
+                              fontWeight: 600,
+                              fontSize: 15,
+                              cursor: 'pointer',
+                              transition: 'border-color 0.15s ease, background 0.15s ease',
+                            }}
+                          >
+                            <span style={{ fontSize: 17, fontWeight: 700 }}>{choice.mark}</span>
+                            {!redundantSub && (
+                              <span style={{ fontSize: 12, color: selected ? 'var(--accent)' : 'var(--text-muted)', fontWeight: 500 }}>
+                                {choice.polarity === 'true' ? '正确' : '错误'}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
 
                 {q.type === 'multiple' && q.options && q.options.length > 0 && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

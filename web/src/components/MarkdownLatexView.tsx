@@ -8,6 +8,7 @@ import embed from 'vega-embed';
 import WaveDrom from 'wavedrom';
 import { api, resolveArtifactUrl } from '../api';
 import { renderInstantVectorSVG } from '../utils/engineeringSvg';
+import { dispatchOpenFilePreview, isPreviewableFileHref } from './FilePreviewModal';
 
 mermaid.initialize({
   startOnLoad: false,
@@ -695,13 +696,21 @@ export const MarkdownLatexView: React.FC<Props> = React.memo(({
   const segments = useMemo(() => renderMarkdownWithMath(content || '', isStreaming), [content, isStreaming]);
 
   const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    const target = e.target as HTMLElement;
-    if (target.tagName === 'A') {
-      const href = target.getAttribute('href') || '';
-      if (href.startsWith('#wiki:') && onOpenWikiLink) {
-        e.preventDefault();
-        onOpenWikiLink(decodeURIComponent(href.slice(6)));
-      }
+    const anchor = (e.target as HTMLElement)?.closest('a') as HTMLAnchorElement | null;
+    if (!anchor) return;
+    const href = anchor.getAttribute('href') || '';
+    if (href.startsWith('#wiki:') && onOpenWikiLink) {
+      e.preventDefault();
+      onOpenWikiLink(decodeURIComponent(href.slice(6)));
+      return;
+    }
+    if (isPreviewableFileHref(href)) {
+      e.preventDefault();
+      const rawName = (anchor.textContent || '').trim() || href.split('/').pop()?.split('?')[0] || '文件预览';
+      dispatchOpenFilePreview({
+        filename: rawName,
+        url: resolveArtifactUrl(href),
+      });
     }
   };
 

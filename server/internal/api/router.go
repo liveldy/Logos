@@ -2,10 +2,12 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"os"
@@ -191,7 +193,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.5.0"
+const CurrentAppVersion = "1.5.1"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -216,6 +218,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/auth/storage/files", s.handleStorageDelete)
 	mux.HandleFunc("POST /api/auth/storage/clear", s.handleStorageClear)
 	mux.HandleFunc("GET /api/auth/storage/download", s.handleStorageDownload)
+	mux.HandleFunc("POST /api/files/preview", s.handleFilesPreview)
 	mux.HandleFunc("POST /api/auth/storage/prune-versions", s.handleStoragePruneVersions)
 
 	// System & Settings
@@ -689,10 +692,161 @@ func (s *Server) handleStorageDownload(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, err.Error())
 		return
 	}
+	if ct := mime.TypeByExtension(strings.ToLower(filepath.Ext(fname))); ct != "" {
+		w.Header().Set("Content-Type", ct)
+	}
 	if r.URL.Query().Get("download") == "1" {
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename*=UTF-8''%s", url.PathEscape(fname)))
+	} else {
+		w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename*=UTF-8''%s", url.PathEscape(fname)))
 	}
 	http.ServeFile(w, r, absPath)
+}
+
+func (s *Server) handleFilesPreview(w http.ResponseWriter, r *http.Request) {
+	r, uid := s.withWorkspaceOwner(r)
+	if uid == "" {
+		writeErr(w, 401, auth.ErrUnauthorized.Error())
+		return
+	}
+	var body struct {
+		Scope       string `json:"scope"`
+		Path        string `json:"path"`
+		ArtifactURL string `json:"artifact_url"`
+		FileBase64  string `json:"file_base64"`
+		Filename    string `json:"filename"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+
+	var absPath, fname, cleanupPath string
+	defer func() {
+		if cleanupPath != "" {
+			_ = os.Remove(cleanupPath)
+		}
+	}()
+
+	if strings.TrimSpace(body.Scope) != "" && strings.TrimSpace(body.Path) != "" {
+		p, n, err := s.authSvc.ResolveUserFilePath(uid, body.Scope, body.Path)
+		if err != nil {
+			writeErr(w, 404, err.Error())
+			return
+		}
+		absPath, fname = p, n
+	} else if strings.TrimSpace(body.ArtifactURL) != "" {
+		resolved := tools.ResolveTenantFilePath(s.cfg, nil, uid, "", body.ArtifactURL)
+		if resolved == "" {
+			writeErr(w, 404, "未找到对应产物文件")
+			return
+		}
+		absPath = resolved
+		fname = filepath.Base(resolved)
+	} else if strings.TrimSpace(body.FileBase64) != "" {
+		rawB64 := body.FileBase64
+		if idx := strings.Index(rawB64, ","); idx >= 0 {
+			rawB64 = rawB64[idx+1:]
+		}
+		rawBytes, err := base64.StdEncoding.DecodeString(strings.TrimSpace(rawB64))
+		if err != nil {
+			rawBytes, err = base64.RawStdEncoding.DecodeString(strings.TrimSpace(rawB64))
+		}
+		if err != nil {
+			writeErr(w, 400, "无效的文件 Base64 数据")
+			return
+		}
+		cleanName := filepath.Base(strings.TrimSpace(body.Filename))
+		if cleanName == "" || cleanName == "." {
+			cleanName = "preview.bin"
+		}
+		tmpF, err := os.CreateTemp("", "logos_prev_*"+filepath.Ext(cleanName))
+		if err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		_, wErr := tmpF.Write(rawBytes)
+		_ = tmpF.Close()
+		if wErr != nil {
+			_ = os.Remove(tmpF.Name())
+			writeErr(w, 500, wErr.Error())
+			return
+		}
+		cleanupPath = tmpF.Name()
+		absPath = tmpF.Name()
+		fname = cleanName
+	} else {
+		writeErr(w, 400, "缺少文件定位参数")
+		return
+	}
+
+	if strings.TrimSpace(body.Filename) != "" {
+		fname = filepath.Base(strings.TrimSpace(body.Filename))
+	}
+	ext := strings.ToLower(filepath.Ext(fname))
+	if ext == "" {
+		ext = strings.ToLower(filepath.Ext(absPath))
+	}
+	st, err := os.Stat(absPath)
+	if err != nil || st.IsDir() {
+		writeErr(w, 404, "文件不存在")
+		return
+	}
+
+	switch ext {
+	case ".doc", ".docx", ".pptx", ".xlsx", ".rtf", ".odt":
+		rawParams, _ := json.Marshal(map[string]any{
+			"file_path":        absPath,
+			"mode":             "fast",
+			"convert_diagrams": false,
+		})
+		res, execErr := s.registry.Execute(r.Context(), "user", clientIPFromReq(r), "doc_convert", json.RawMessage(rawParams))
+		if execErr != nil {
+			writeErr(w, 500, "文档解析预览失败: "+execErr.Error())
+			return
+		}
+		writeJSON(w, 200, map[string]any{
+			"ok":         true,
+			"kind":       "markdown",
+			"filename":   fname,
+			"markdown":   res.MarkdownSnippet,
+			"summary":    res.Summary,
+			"size_bytes": st.Size(),
+		})
+	case ".md", ".markdown", ".txt", ".csv", ".json", ".log", ".yaml", ".yml", ".xml", ".tex", ".py", ".go", ".ts", ".tsx", ".js", ".jsx", ".css", ".html", ".sh", ".sql":
+		const maxTextBytes = 2 * 1024 * 1024
+		f, fErr := os.Open(absPath)
+		if fErr != nil {
+			writeErr(w, 500, fErr.Error())
+			return
+		}
+		raw, _ := io.ReadAll(io.LimitReader(f, maxTextBytes+1))
+		_ = f.Close()
+		truncated := len(raw) > maxTextBytes
+		if truncated {
+			raw = raw[:maxTextBytes]
+		}
+		kind := "text"
+		if ext == ".md" || ext == ".markdown" {
+			kind = "markdown"
+		}
+		writeJSON(w, 200, map[string]any{
+			"ok":         true,
+			"kind":       kind,
+			"filename":   fname,
+			"content":    string(raw),
+			"truncated":  truncated,
+			"size_bytes": st.Size(),
+		})
+	default:
+		writeJSON(w, 200, map[string]any{
+			"ok":         true,
+			"kind":       "binary",
+			"filename":   fname,
+			"mime_type":  mime.TypeByExtension(ext),
+			"size_bytes": st.Size(),
+		})
+	}
 }
 
 func (s *Server) handleStoragePruneVersions(w http.ResponseWriter, r *http.Request) {
@@ -1058,7 +1212,11 @@ func PruneOldDownloads(downloadsDir string) {
 		if iErr != nil {
 			continue
 		}
-		if strings.HasPrefix(n, "Logos-Setup-") && strings.HasSuffix(strings.ToLower(n), ".exe") {
+		if strings.HasPrefix(n, "Logos-v") && strings.HasSuffix(strings.ToLower(n), "-setup.exe") {
+			ver := strings.TrimSuffix(strings.TrimPrefix(n, "Logos-v"), "-Setup.exe")
+			ver = strings.TrimSuffix(ver, "-setup.exe")
+			wins = append(wins, item{name: n, ver: ver, mtime: info.ModTime()})
+		} else if strings.HasPrefix(n, "Logos-Setup-") && strings.HasSuffix(strings.ToLower(n), ".exe") {
 			ver := strings.TrimSuffix(strings.TrimPrefix(n, "Logos-Setup-"), ".exe")
 			wins = append(wins, item{name: n, ver: ver, mtime: info.ModTime()})
 		} else if strings.HasPrefix(n, "Logos-v") && strings.HasSuffix(strings.ToLower(n), ".apk") {
@@ -1092,19 +1250,22 @@ func findLatestAsset(downloadsDir, prefix, ext string) *releaseAssetInfo {
 		return nil
 	}
 	var best *releaseAssetInfo
+	lowPrefix := strings.ToLower(prefix)
+	lowExt := strings.ToLower(ext)
 	for _, ent := range entries {
 		if ent.IsDir() {
 			continue
 		}
 		n := ent.Name()
-		if !strings.HasPrefix(n, prefix) || !strings.HasSuffix(strings.ToLower(n), ext) {
+		lowN := strings.ToLower(n)
+		if !strings.HasPrefix(lowN, lowPrefix) || !strings.HasSuffix(lowN, lowExt) {
 			continue
 		}
 		info, iErr := ent.Info()
 		if iErr != nil {
 			continue
 		}
-		ver := strings.TrimSuffix(strings.TrimPrefix(n, prefix), ext)
+		ver := strings.TrimSpace(n[len(prefix) : len(n)-len(ext)])
 		cand := &releaseAssetInfo{
 			Version:   ver,
 			Filename:  n,
@@ -1122,7 +1283,10 @@ func findLatestAsset(downloadsDir, prefix, ext string) *releaseAssetInfo {
 func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	dlDir := s.cfg.Snapshot().DownloadsDir
 	PruneOldDownloads(dlDir)
-	win := findLatestAsset(dlDir, "Logos-Setup-", ".exe")
+	win := findLatestAsset(dlDir, "Logos-v", "-Setup.exe")
+	if win == nil {
+		win = findLatestAsset(dlDir, "Logos-Setup-", ".exe")
+	}
 	apk := findLatestAsset(dlDir, "Logos-v", ".apk")
 	latestVer := CurrentAppVersion
 	if win != nil && compareSemver(win.Version, latestVer) > 0 {
@@ -1135,7 +1299,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 新增 Holos 回调内置引擎与工具窗口（engines_manage），统一管控服务端与客户端文档转换、科学绘图、识图编码及测验/编辑核心引擎并实时探针自检\n2. 测验系统全面升级：新增连线（支持多对多/非1对1）、M选N、排序三大题型，支持全页测验/分题实时批改双模式与试卷总分/逐题分值自由调配\n3. 优化共享区图文卡片视觉铺满显示：自动提取文档/书籍首图作为全幅封面（object-fit: cover）\n4. 改进服务端更新与停服机制：更新前全站弹窗公告、平滑挂起新 AI 任务并等待在途任务完成，超长任务支持断点安全挂起与恢复续写\n5. Logos 助手全面升级：每轮回答底部显示极简纯图标统计栏（时间戳/↑↓Token/速度/费用/耗时/工具数/复制），支持提示词撤回与复制、+ 右侧会话统计与归档管理窗、Holos 全用户对话统计回调及运行中实时「插话」引导",
+		"changelog":           "1. 优化全部弹窗窗口关闭逻辑：仅支持点击右上角 × 关闭，避免误触空白/外部区域意外退出\n2. 测验工具增强判断题支持：支持独立 `[判断]` 交互作答卡片，提供 √/×、T/F、Y/N、对/错、正确/错误、True/False 预设及自定义判断标志\n3. 新增程序内置文件浏览窗口：PDF、Word（DOC/DOCX）、Markdown、图像、音视频与文本代码均可在 Logos 本体内直接预览打开，不再弹出外部独立窗口\n4. 统一 GitHub Releases 与全平台发行产物命名规范并正式开源",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",

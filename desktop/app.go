@@ -1042,7 +1042,7 @@ func (a *App) DownloadAndOpenUpdate(url, filename string) (string, error) {
 	_ = os.MkdirAll(dlDir, 0o755)
 	clean := filepath.Base(strings.TrimSpace(filename))
 	if clean == "" || clean == "." {
-		clean = "Logos-Setup-latest.exe"
+		clean = "Logos-vlatest-Setup.exe"
 	}
 	outPath := filepath.Join(dlDir, clean)
 

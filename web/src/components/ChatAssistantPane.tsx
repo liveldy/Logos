@@ -32,7 +32,8 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { api, resolveArtifactUrl } from '../api';
+import { api, downloadUrlAsFile, resolveArtifactUrl } from '../api';
+import { dispatchOpenFilePreview } from './FilePreviewModal';
 import {
   ChatMessage,
   ChatRunSnapshot,
@@ -59,6 +60,8 @@ interface PendingAttachment {
   rel_path?: string;
   size_bytes?: number;
   is_image?: boolean;
+  mime_type?: string;
+  localFile?: File;
 }
 
 function cleanAttDisplayName(raw: string): string {
@@ -554,6 +557,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
         rel_path: up.rel_path || up.file_path.replace(/\\/g, '/').split('/').pop(),
         size_bytes: up.size || file.size,
         is_image: file.type.startsWith('image/') || isImageFilename(up.filename || file.name),
+        localFile: file,
       };
       setAttachmentsBySess((prev) => ({
         ...prev,
@@ -1230,18 +1234,26 @@ export const ChatAssistantPane: React.FC<Props> = ({
           )}
           {!isRunning && !tc.error && urlArtifacts.length > 0 && (
             <div className="tool-artifact-links">
-              {urlArtifacts.map((art, i) => (
-                <a
-                  key={i}
-                  className="tool-artifact-link"
-                  href={resolveArtifactUrl(art.url || '')}
-                  target="_blank"
-                  rel="noreferrer"
-                  download={art.title || undefined}
-                >
-                  <Download size={12} /> {art.title || '下载产物'}
-                </a>
-              ))}
+              {urlArtifacts.map((art, i) => {
+                const rawUrl = art.url || '';
+                const artName = art.title || rawUrl.split('/').pop()?.split('?')[0] || '查看产物';
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    className="tool-artifact-link"
+                    onClick={() =>
+                      dispatchOpenFilePreview({
+                        filename: artName,
+                        url: resolveArtifactUrl(rawUrl),
+                        mimeType: art.mime_type,
+                      })
+                    }
+                  >
+                    <Download size={12} /> {art.title || '查看产物'}
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
@@ -1531,13 +1543,21 @@ export const ChatAssistantPane: React.FC<Props> = ({
                       const sizeStr = formatAttSize(att.size_bytes);
                       if (att.is_image && previewUrl) {
                         return (
-                          <a
+                          <button
                             key={`att-${idx}`}
-                            href={previewUrl}
-                            target="_blank"
-                            rel="noreferrer"
+                            type="button"
                             className="msg-att-img-card"
-                            title={att.filename}
+                            title={`查看 ${att.filename}`}
+                            onClick={() =>
+                              dispatchOpenFilePreview({
+                                filename: att.filename,
+                                url: previewUrl,
+                                scope: att.rel_path ? 'uploads' : undefined,
+                                relPath: att.rel_path,
+                                sizeBytes: att.size_bytes,
+                                mimeType: att.mime_type,
+                              })
+                            }
                           >
                             <img src={previewUrl} alt={att.filename} loading="lazy" />
                             <span className="msg-att-img-caption">
@@ -1545,24 +1565,52 @@ export const ChatAssistantPane: React.FC<Props> = ({
                               <span className="msg-att-name">{att.filename}</span>
                               {sizeStr && <span className="msg-att-size">{sizeStr}</span>}
                             </span>
-                          </a>
+                          </button>
                         );
                       }
                       return (
-                        <a
+                        <button
                           key={`att-${idx}`}
-                          href={dlUrl || '#'}
-                          target={dlUrl ? '_blank' : undefined}
-                          rel={dlUrl ? 'noreferrer' : undefined}
-                          onClick={!dlUrl ? (e) => e.preventDefault() : undefined}
+                          type="button"
+                          onClick={() => {
+                            if (!previewUrl && !dlUrl) return;
+                            dispatchOpenFilePreview({
+                              filename: att.filename,
+                              url: previewUrl || dlUrl,
+                              scope: att.rel_path ? 'uploads' : undefined,
+                              relPath: att.rel_path,
+                              sizeBytes: att.size_bytes,
+                              mimeType: att.mime_type,
+                            });
+                          }}
                           className="msg-att-chip"
-                          title={att.filename}
+                          title={`查看 ${att.filename}`}
                         >
                           {att.is_image ? <ImageIcon size={13} /> : <FileText size={13} />}
                           <span className="msg-att-name">{att.filename}</span>
                           {sizeStr && <span className="msg-att-size">{sizeStr}</span>}
-                          {dlUrl && <Download size={11} className="msg-att-dl" />}
-                        </a>
+                          {dlUrl && (
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              title="下载文件"
+                              style={{ display: 'inline-flex', alignItems: 'center' }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void downloadUrlAsFile(dlUrl, att.filename).catch(() => {});
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  void downloadUrlAsFile(dlUrl, att.filename).catch(() => {});
+                                }
+                              }}
+                            >
+                              <Download size={11} className="msg-att-dl" />
+                            </span>
+                          )}
+                        </button>
                       );
                     })}
                   </div>
@@ -1659,7 +1707,22 @@ export const ChatAssistantPane: React.FC<Props> = ({
             ))}
             {attachments.map((a, idx) => (
               <span key={idx} className="badge badge-ok">
-                {a.filename}
+                <span
+                  style={{ cursor: 'pointer', textDecoration: 'underline dotted' }}
+                  title="点击预览待发送附件"
+                  onClick={() =>
+                    dispatchOpenFilePreview({
+                      filename: a.filename,
+                      file: a.localFile,
+                      scope: a.rel_path ? 'uploads' : undefined,
+                      relPath: a.rel_path,
+                      url: a.rel_path ? api.getCloudStorageDownloadUrl('uploads', a.rel_path, false) : undefined,
+                      sizeBytes: a.size_bytes,
+                    })
+                  }
+                >
+                  {a.filename}
+                </span>
                 <X
                   size={11}
                   style={{ cursor: 'pointer' }}
@@ -1848,7 +1911,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
       </form>
 
       {showInfoModal && (
-        <div className="modal-backdrop" onClick={() => setShowInfoModal(false)}>
+        <div className="modal-backdrop">
           <div className="modal-card session-stats-modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

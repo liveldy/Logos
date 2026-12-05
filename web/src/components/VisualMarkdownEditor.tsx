@@ -13,6 +13,8 @@ import { TableKit } from '@tiptap/extension-table';
 import Image from '@tiptap/extension-image';
 import { InlineMath, BlockMath } from '@tiptap/extension-mathematics';
 import katex from 'katex';
+import { resolveArtifactUrl } from '../api';
+import { dispatchOpenFilePreview, isPreviewableFileHref } from './FilePreviewModal';
 import {
   AlignCenter,
   AlignJustify,
@@ -1101,6 +1103,18 @@ export const VisualMarkdownEditor: React.FC<VisualMarkdownEditorProps> = ({
         className="visual-editor-scroll"
         onScroll={onScrollChange}
         onClick={(e) => {
+          const anchor = (e.target as HTMLElement)?.closest('a') as HTMLAnchorElement | null;
+          if (anchor) {
+            const href = anchor.getAttribute('href') || '';
+            if (isPreviewableFileHref(href)) {
+              e.preventDefault();
+              dispatchOpenFilePreview({
+                filename: (anchor.textContent || '').trim() || href.split('/').pop()?.split('?')[0] || '文件预览',
+                url: resolveArtifactUrl(href),
+              });
+              return;
+            }
+          }
           if (e.target === e.currentTarget) {
             editor.commands.focus('end');
           }

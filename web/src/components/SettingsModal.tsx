@@ -239,7 +239,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     const isAndroid = /Android/i.test(navigator.userAgent) || !!window.LogosAndroidBridge;
     const asset = isAndroid ? updateInfo.android : updateInfo.windows;
     const targetUrl = asset?.url || updateInfo.github_releases_url;
-    const filename = asset?.filename || (isAndroid ? `Logos-v${updateInfo.latest_version}.apk` : `Logos-Setup-${updateInfo.latest_version}.exe`);
+    const filename = asset?.filename || (isAndroid ? `Logos-v${updateInfo.latest_version}.apk` : `Logos-v${updateInfo.latest_version}-Setup.exe`);
 
     if (window.go?.main?.App?.DownloadAndOpenUpdate && asset?.url) {
       setDownloadingUpdate(true);
@@ -331,11 +331,11 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
   const hasNewerVersion = updateInfo && compareSemver(updateInfo.latest_version, CLIENT_APP_VERSION) > 0;
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop">
       <div className="modal-card" style={{ maxWidth: 620 }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
           <h3 style={{ margin: 0 }}>设置</h3>
-          <button className="btn btn-icon" onClick={onClose}>
+          <button className="btn btn-icon" onClick={onClose} title="关闭" aria-label="关闭">
             <X size={16} />
           </button>
         </div>

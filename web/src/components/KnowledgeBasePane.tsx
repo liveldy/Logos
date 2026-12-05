@@ -53,7 +53,8 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { api, handlePDFExportDelivery } from '../api';
+import { api, resolveArtifactUrl } from '../api';
+import { dispatchOpenFilePreview } from './FilePreviewModal';
 import { Book, CloudUser, DiagramEditTarget, DocSummary, Document, DocVersion, ShareItem } from '../types';
 import { browserLocalStore } from '../services/localStore';
 import {
@@ -138,14 +139,14 @@ export const MdDropImportModal: React.FC<MdDropImportModalProps> = ({
   const first = files[0];
   const mergedPreview = files.map((f) => f.content).join('\n\n').slice(0, 260);
   return (
-    <div className="modal-backdrop" onClick={() => !busy && onClose()}>
+    <div className="modal-backdrop">
       <div className="modal-card" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <FileText size={17} color="var(--accent)" />
             <h3 style={{ margin: 0, fontSize: 15 }}>导入 Markdown 文档</h3>
           </div>
-          <button className="btn btn-icon" disabled={busy} onClick={onClose}>
+          <button className="btn btn-icon" disabled={busy} onClick={onClose} title="关闭" aria-label="关闭">
             <X size={16} />
           </button>
         </div>
@@ -295,11 +296,11 @@ const BookModal: React.FC<BookModalProps> = ({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop">
       <div className="modal-card" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
           <h3 style={{ margin: 0 }}>{book ? '书籍属性' : '新建书籍'}</h3>
-          <button className="btn btn-icon" onClick={onClose}>
+          <button className="btn btn-icon" onClick={onClose} title="关闭" aria-label="关闭">
             <X size={16} />
           </button>
         </div>
@@ -952,14 +953,25 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
 
   const targetStorage: 'local' | 'cloud' = webCloudOnly ? 'cloud' : scope === 'cloud' ? 'cloud' : 'local';
 
+  const handleOpenPreviewFiles = (files: FileList | null) => {
+    const first = files?.[0];
+    if (!first) return;
+    dispatchOpenFilePreview({
+      filename: first.name,
+      file: first,
+      mimeType: first.type,
+      sizeBytes: first.size,
+    });
+  };
+
   return (
     <>
       <div className="pane-head">
-        <div className="pane-title">
+        <div className="pane-title" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
           <BookOpen size={15} color="var(--accent)" />
           <span>知识库</span>
         </div>
-        <div style={{ display: 'flex', gap: 4 }}>
+        <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
           <button
             className={`btn btn-sm ${multiSelect ? 'btn-primary' : ''}`}
             onClick={() => {
@@ -1006,18 +1018,37 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
       </div>
 
       <div className="kb-search-box" style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-        <div style={{ position: 'relative' }}>
-          <Search
-            size={14}
-            style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-faint)' }}
-          />
-          <input
-            className="input"
-            style={{ paddingLeft: 29 }}
-            placeholder="搜索..."
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-          />
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
+            <Search
+              size={14}
+              style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-faint)' }}
+            />
+            <input
+              className="input"
+              style={{ paddingLeft: 29 }}
+              placeholder="搜索..."
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+            />
+          </div>
+          <label
+            className="btn btn-sm btn-icon"
+            style={{ cursor: 'pointer', flexShrink: 0 }}
+            title="在程序内打开本地文件预览 (PDF / Word / Markdown / 图片 / 文本)"
+            aria-label="打开文件预览"
+          >
+            <Eye size={14} />
+            <input
+              type="file"
+              hidden
+              accept=".pdf,.doc,.docx,.md,.markdown,.txt,.csv,.json,.log,.yaml,.yml,.xml,.tex,.png,.jpg,.jpeg,.webp,.svg,.gif,.mp3,.mp4"
+              onChange={(e) => {
+                handleOpenPreviewFiles(e.target.files);
+                e.target.value = '';
+              }}
+            />
+          </label>
         </div>
         {!webCloudOnly && (
           <div style={{ display: 'flex', gap: 4 }}>
@@ -1532,11 +1563,11 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
         const sMode = sortBook.sort_mode || 'manual';
         const sStorage = sortBook.storage || 'local';
         return (
-          <div className="modal-backdrop" onClick={() => setSortingBookId('')}>
+          <div className="modal-backdrop">
             <div className="modal-card" style={{ width: 'min(480px, 92vw)', maxHeight: '78vh', display: 'flex', flexDirection: 'column' }} onClick={(e) => e.stopPropagation()}>
               <div className="modal-head">
                 <span className="modal-title">章节排序 · {sortBook.title}</span>
-                <button className="btn btn-icon" onClick={() => setSortingBookId('')}><X size={16} /></button>
+                <button className="btn btn-icon" onClick={() => setSortingBookId('')} title="关闭" aria-label="关闭"><X size={16} /></button>
               </div>
               <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10, minHeight: 0 }}>
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -1800,13 +1831,13 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             )
           : [];
         return (
-          <div className="modal-backdrop" onClick={() => !batchBusy && setMoveTargetDocs(null)}>
+          <div className="modal-backdrop">
             <div className="modal-card" style={{ width: 'min(440px, 92vw)' }} onClick={(e) => e.stopPropagation()}>
               <div className="modal-head">
                 <span className="modal-title">
                   {moveTargetDocs.length === 1 ? `移动《${moveTargetDocs[0].title}》` : `批量移动 ${moveTargetDocs.length} 篇文档`}
                 </span>
-                <button className="btn btn-icon" onClick={() => setMoveTargetDocs(null)}><X size={16} /></button>
+                <button className="btn btn-icon" disabled={batchBusy} onClick={() => setMoveTargetDocs(null)} title="关闭" aria-label="关闭"><X size={16} /></button>
               </div>
               <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {mixedStorage && (
@@ -1883,7 +1914,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
       })()}
 
       {batchRenameOpen && (
-        <div className="modal-backdrop" onClick={() => !batchBusy && setBatchRenameOpen(false)}>
+        <div className="modal-backdrop">
           <div
             className="modal-card"
             style={{ width: 'min(540px, 94vw)', maxHeight: '84vh', display: 'flex', flexDirection: 'column' }}
@@ -1893,7 +1924,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
               <span className="modal-title">
                 批量重命名（{selectedBooks.length > 0 ? `${selectedBooks.length} 本书籍 ` : ''}{selectedDocs.length} 篇文档）
               </span>
-              <button className="btn btn-icon" onClick={() => setBatchRenameOpen(false)}><X size={16} /></button>
+              <button className="btn btn-icon" disabled={batchBusy} onClick={() => setBatchRenameOpen(false)} title="关闭" aria-label="关闭"><X size={16} /></button>
             </div>
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10, minHeight: 0 }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
@@ -2753,8 +2784,19 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
         author: book?.author || 'Logos',
         markdown: content,
       });
-      const note = await handlePDFExportDelivery(res);
-      dialog.toast(note, 'success');
+      if (res?.pdf_url) {
+        dispatchOpenFilePreview({
+          filename: res.filename || `${unified.title || 'logos_export'}.pdf`,
+          url: resolveArtifactUrl(res.pdf_url),
+          mimeType: 'application/pdf',
+          exportPdfMeta: {
+            pdf_url: res.pdf_url,
+            pdf_path: res.pdf_path,
+            filename: res.filename || `${unified.title || 'logos_export'}.pdf`,
+          },
+        });
+        dialog.toast('已生成排版 PDF，已在窗口内打开', 'success');
+      }
     } catch (e: any) {
       dialog.toast('导出 PDF 失败: ' + (e.message || '未知错误'), 'error');
     } finally {

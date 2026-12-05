@@ -20,9 +20,9 @@ import {
   getActiveAccountId,
   getAuthToken,
   getDefaultServerUrl,
-  handlePDFExportDelivery,
   isAbortError,
   peekHolosOAuthTx,
+  resolveArtifactUrl,
   saveUserLLM,
   setActiveAccountId,
   setAuthToken,
@@ -70,6 +70,7 @@ import { MembershipModal } from './components/MembershipModal';
 import { SettingsModal } from './components/SettingsModal';
 import { AuthModal } from './components/AuthModal';
 import { useDialog } from './components/DialogContext';
+import { dispatchOpenFilePreview, FilePreviewProvider } from './components/FilePreviewModal';
 import { QuizSourceMeta } from './components/QuizWorkbenchPanel';
 
 function parseInitialShareId(): string {
@@ -1462,8 +1463,19 @@ export const App: React.FC = () => {
         description: book.description,
         docs: chapters,
       });
-      const note = await handlePDFExportDelivery(res);
-      dialog.toast(note, 'success');
+      if (res?.pdf_url) {
+        dispatchOpenFilePreview({
+          filename: res.filename || `${book.title || 'logos_book'}.pdf`,
+          url: resolveArtifactUrl(res.pdf_url),
+          mimeType: 'application/pdf',
+          exportPdfMeta: {
+            pdf_url: res.pdf_url,
+            pdf_path: res.pdf_path,
+            filename: res.filename || `${book.title || 'logos_book'}.pdf`,
+          },
+        });
+        dialog.toast('已生成书籍 PDF，已在窗口内打开', 'success');
+      }
     } catch (e: any) {
       dialog.toast('导出书籍 PDF 失败: ' + (e.message || '未知错误'), 'error');
     }
@@ -1741,7 +1753,17 @@ export const App: React.FC = () => {
         (f) => /\.(md|markdown)$/i.test(f.name) || f.type === 'text/markdown' || f.type === 'text/x-markdown',
       );
       if (mdFiles.length === 0) {
-        dialog.toast('请拖入 .md 或 .markdown 格式的文档文件', 'warn');
+        const previewTarget = rawFiles[0];
+        if (previewTarget) {
+          dispatchOpenFilePreview({
+            filename: previewTarget.name,
+            file: previewTarget,
+            mimeType: previewTarget.type,
+            sizeBytes: previewTarget.size,
+          });
+        } else {
+          dialog.toast('请拖入 .md 或支持程序内预览的文件', 'warn');
+        }
         return;
       }
       const parsed: DroppedMarkdownFile[] = [];
@@ -1825,6 +1847,12 @@ export const App: React.FC = () => {
   };
 
   return (
+    <FilePreviewProvider
+      theme={theme}
+      onCreateKBDoc={(docTitle, docMd) => {
+        void handleCreateDocFromTool(docTitle, docMd);
+      }}
+    >
     <div className="logos-shell">
       <div className={`logos-boot-screen ${appBooting ? '' : 'is-done'}`} role="status" aria-live="polite" aria-label="Logos 正在加载">
         <div className="logos-boot-emblem">
@@ -2388,5 +2416,6 @@ export const App: React.FC = () => {
         />
       )}
     </div>
+    </FilePreviewProvider>
   );
 };

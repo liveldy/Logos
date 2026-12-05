@@ -132,6 +132,8 @@ export interface QuizQuestion {
   right_items?: QuizMatchItem[];
   slot_count?: number;
   slots?: string[];
+  judge_true_label?: string;
+  judge_false_label?: string;
   answer: string;
   explanation: string;
   points: number;
