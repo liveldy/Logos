@@ -5,12 +5,14 @@ import {
   Columns,
   Crown,
   Globe,
+  HardDrive,
   MessageSquare,
   Moon,
   Settings,
   ShieldAlert,
   Sun,
   UserCheck,
+  Users,
   Wrench,
 } from 'lucide-react';
 import logosIcon from './assets/logos.png';
@@ -21,8 +23,10 @@ import {
   getAuthToken,
   getDefaultServerUrl,
   isAbortError,
+  loadUserLinguisticsPrefs,
   peekHolosOAuthTx,
   resolveArtifactUrl,
+  saveLocalLinguisticsPrefs,
   saveUserLLM,
   setActiveAccountId,
   setAuthToken,
@@ -69,6 +73,9 @@ import { ApprovalQueueModal } from './components/ApprovalQueuePanel';
 import { MembershipModal } from './components/MembershipModal';
 import { SettingsModal } from './components/SettingsModal';
 import { AuthModal } from './components/AuthModal';
+import { FriendsModal } from './components/FriendsModal';
+import { ResourceVaultPane } from './components/ResourceVaultPane';
+import { TTSFloatingBar } from './components/LinguisticsOverlay';
 import { useDialog } from './components/DialogContext';
 import { dispatchOpenFilePreview, FilePreviewProvider } from './components/FilePreviewModal';
 import { QuizSourceMeta } from './components/QuizWorkbenchPanel';
@@ -86,12 +93,12 @@ function parseInitialShareId(): string {
   return '';
 }
 
-function parseInitialTab(): 'kb' | 'tools' | 'share' {
+function parseInitialTab(): 'kb' | 'resources' | 'tools' | 'share' {
   if (parseInitialShareId()) return 'share';
   try {
     const sp = new URLSearchParams(window.location.search);
     const tab = sp.get('tab')?.trim().toLowerCase();
-    if (tab === 'share' || tab === 'tools' || tab === 'kb') return tab;
+    if (tab === 'share' || tab === 'tools' || tab === 'kb' || tab === 'resources') return tab;
   } catch {
     // ignore
   }
@@ -105,12 +112,12 @@ export const App: React.FC = () => {
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     return (localStorage.getItem('logos_theme') as 'dark' | 'light') || 'light';
   });
-  const [centerMode, setCenterMode] = useState<'kb' | 'tools' | 'share'>(() => parseInitialTab());
-  const [visitedPanes, setVisitedPanes] = useState<{ kb: boolean; tools: boolean; share: boolean }>(() => {
+  const [centerMode, setCenterMode] = useState<'kb' | 'resources' | 'tools' | 'share'>(() => parseInitialTab());
+  const [visitedPanes, setVisitedPanes] = useState<{ kb: boolean; resources: boolean; tools: boolean; share: boolean }>(() => {
     const init = parseInitialTab();
-    return { kb: init === 'kb', tools: init === 'tools', share: init === 'share' };
+    return { kb: init === 'kb', resources: init === 'resources', tools: init === 'tools', share: init === 'share' };
   });
-  const switchCenterMode = useCallback((next: 'kb' | 'tools' | 'share') => {
+  const switchCenterMode = useCallback((next: 'kb' | 'resources' | 'tools' | 'share') => {
     setVisitedPanes((prev) => (prev[next] ? prev : { ...prev, [next]: true }));
     React.startTransition(() => {
       setCenterMode(next);
@@ -144,6 +151,8 @@ export const App: React.FC = () => {
   const [showApprovals, setShowApprovals] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showMembership, setShowMembership] = useState(false);
+  const [showFriends, setShowFriends] = useState(false);
+  const [pendingFriendCount, setPendingFriendCount] = useState(0);
   const [showAuth, setShowAuth] = useState(false);
   const [appBooting, setAppBooting] = useState(true);
   const [cloudUser, setCloudUser] = useState<CloudUser | null>(null);
@@ -225,7 +234,19 @@ export const App: React.FC = () => {
       setSyncedSplitPct(sp);
       localStorage.setItem('logos_editor_split', String(Math.round(sp)));
     }
+    if (us.prefs) {
+      const merged = loadUserLinguisticsPrefs(us.prefs, u.id);
+      saveLocalLinguisticsPrefs(merged, u.id);
+    }
   }, []);
+
+  useEffect(() => {
+    if (!cloudUser) {
+      setPendingFriendCount(0);
+      return;
+    }
+    void api.getFriendsOverview().then((ov) => setPendingFriendCount(ov.pending_count || 0)).catch(() => {});
+  }, [cloudUser?.id]);
 
   const syncAccountPrefs = useCallback(
     async (patch: { theme?: 'dark' | 'light'; prefs?: Record<string, any> }) => {
@@ -824,8 +845,14 @@ export const App: React.FC = () => {
           } else if (
             parsed.type === 'ai_run_updated' ||
             parsed.type === 'convert_job_updated' ||
-            parsed.type === 'tool_progress'
+            parsed.type === 'tool_progress' ||
+            parsed.type === 'friends_updated' ||
+            parsed.type === 'teaching_updated' ||
+            parsed.type === 'collab_updated'
           ) {
+            if (parsed.type === 'friends_updated') {
+              void api.getFriendsOverview().then((ov) => setPendingFriendCount(ov.pending_count || 0)).catch(() => {});
+            }
             window.dispatchEvent(new CustomEvent('logos-sse-event', { detail: parsed }));
           }
         } catch {
@@ -1884,13 +1911,13 @@ export const App: React.FC = () => {
             <BookOpen size={14} /> 知识库
           </button>
           <button
-            className={`mode-tab ${centerMode === 'tools' ? 'active' : ''}`}
+            className={`mode-tab ${centerMode === 'resources' ? 'active' : ''}`}
             onClick={() => {
-              switchCenterMode('tools');
+              switchCenterMode('resources');
               setMobilePane('center');
             }}
           >
-            <Wrench size={14} /> 工作台
+            <HardDrive size={14} /> 资源仓
           </button>
           <button
             className={`mode-tab ${centerMode === 'share' ? 'active' : ''}`}
@@ -1900,6 +1927,15 @@ export const App: React.FC = () => {
             }}
           >
             <Globe size={14} /> 共享区
+          </button>
+          <button
+            className={`mode-tab ${centerMode === 'tools' ? 'active' : ''}`}
+            onClick={() => {
+              switchCenterMode('tools');
+              setMobilePane('center');
+            }}
+          >
+            <Wrench size={14} /> 工作台
           </button>
         </div>
 
@@ -1960,6 +1996,23 @@ export const App: React.FC = () => {
             {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
           </button>
           <button
+            className={`btn btn-icon ${showFriends ? 'btn-primary' : ''}`}
+            onClick={() => setShowFriends(true)}
+            title="好友管理与协作圈"
+            aria-label="好友系统"
+            style={{ position: 'relative' }}
+          >
+            <Users size={16} />
+            {pendingFriendCount > 0 && (
+              <span
+                className="badge badge-danger"
+                style={{ position: 'absolute', top: -4, right: -4, padding: '1px 5px', fontSize: 10, lineHeight: 1.2 }}
+              >
+                {pendingFriendCount}
+              </span>
+            )}
+          </button>
+          <button
             className={`btn btn-icon ${showMembership ? 'btn-primary' : ''}`}
             onClick={() => setShowMembership(true)}
             title="会员权益"
@@ -1991,11 +2044,11 @@ export const App: React.FC = () => {
       <main className="workspace">
         <aside
           className={`pane pane-sidebar ${centerMode === 'kb' && mobilePane === 'sidebar' ? 'mobile-active' : ''}`}
-          style={{ width: leftWidth, position: 'relative', display: centerMode === 'share' ? 'none' : undefined }}
-          aria-hidden={centerMode === 'share'}
-          {...bindMdDropZone('sidebar', centerMode !== 'share')}
+          style={{ width: leftWidth, position: 'relative', display: centerMode === 'share' || centerMode === 'resources' ? 'none' : undefined }}
+          aria-hidden={centerMode === 'share' || centerMode === 'resources'}
+          {...bindMdDropZone('sidebar', centerMode === 'kb' || centerMode === 'tools')}
         >
-          {dropZoneHover === 'sidebar' && centerMode !== 'share' && (
+          {dropZoneHover === 'sidebar' && (centerMode === 'kb' || centerMode === 'tools') && (
             <div className="kb-drop-overlay">
               <strong style={{ fontSize: 13.5, color: 'var(--accent)' }}>释放以导入 .md 文档</strong>
               <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>可选追加、替换当前文档或新建文档</span>
@@ -2085,7 +2138,7 @@ export const App: React.FC = () => {
 
         <div
           className="resizer-v"
-          style={{ display: centerMode === 'share' ? 'none' : undefined }}
+          style={{ display: centerMode === 'share' || centerMode === 'resources' ? 'none' : undefined }}
           onMouseDown={startResizeLeft}
           title="拖动调整左侧栏宽度"
         />
@@ -2215,6 +2268,17 @@ export const App: React.FC = () => {
                 activeDocTitle={activeDoc?.title}
                 docs={docs}
                 books={books}
+                cloudUser={cloudUser}
+                onRequireAuth={() => setShowAuth(true)}
+                onOpenFriends={() => setShowFriends(true)}
+                onOpenKBDoc={(docId) => {
+                  switchCenterMode('kb');
+                  void selectDoc(docId, 'cloud');
+                }}
+                onKBRefresh={() => {
+                  void refreshBooks(true);
+                  void refreshDocs('', true);
+                }}
                 onLoadDocContent={loadDocContent}
                 onSaveQuizResultDoc={handleSaveQuizResultDoc}
                 onInsertToDoc={(snip) => void handleInsertToActiveDoc(snip)}
@@ -2236,6 +2300,44 @@ export const App: React.FC = () => {
                     imageFile: file,
                     imagePreviewUrl: previewUrl,
                   });
+                }}
+              />
+            </div>
+          )}
+          {visitedPanes.resources && (
+            <div className={`center-pane-slot ${centerMode === 'resources' ? 'is-active' : 'is-hidden'}`} aria-hidden={centerMode !== 'resources'}>
+              <ResourceVaultPane
+                user={cloudUser}
+                onRequireAuth={() => setShowAuth(true)}
+                onStorageChanged={(u) => {
+                  if (u) setCloudUser(u);
+                  void refreshBooks(true);
+                  void refreshDocs('', true);
+                }}
+                onOpenKBDoc={(docId) => {
+                  switchCenterMode('kb');
+                  void selectDoc(docId, 'cloud');
+                }}
+                onOpenMembership={() => setShowMembership(true)}
+                onSendToAssistant={(prompt) => {
+                  setExternalPrompt(prompt);
+                  setMobilePane('chat');
+                }}
+                onSendFileToTool={(toolId, file) => {
+                  const dlUrl = api.getCloudStorageDownloadUrl(file.scope, file.rel_path, false);
+                  if (toolId === 'image_to_diagram') {
+                    setPrefillTool({ toolId: 'image_to_diagram', input: { image_src: dlUrl }, nonce: Date.now() });
+                    setToolTab('diagram_render');
+                  } else {
+                    setPrefillTool({
+                      toolId: 'doc_convert',
+                      input: { mode: 'auto', file_path: file.rel_path, vault_file_url: dlUrl },
+                      nonce: Date.now(),
+                    });
+                    setToolTab('doc_convert');
+                  }
+                  switchCenterMode('tools');
+                  setMobilePane('center');
                 }}
               />
             </div>
@@ -2316,8 +2418,16 @@ export const App: React.FC = () => {
           className={`mobile-nav-btn ${mobilePane === 'center' ? 'active' : ''}`}
           onClick={() => setMobilePane('center')}
         >
-          {centerMode === 'kb' ? <BookOpen size={18} /> : centerMode === 'tools' ? <Wrench size={18} /> : <Globe size={18} />}
-          <span>{centerMode === 'kb' ? '正文' : centerMode === 'tools' ? '工作台' : '共享区'}</span>
+          {centerMode === 'kb' ? (
+            <BookOpen size={18} />
+          ) : centerMode === 'resources' ? (
+            <HardDrive size={18} />
+          ) : centerMode === 'tools' ? (
+            <Wrench size={18} />
+          ) : (
+            <Globe size={18} />
+          )}
+          <span>{centerMode === 'kb' ? '正文' : centerMode === 'resources' ? '资源仓' : centerMode === 'tools' ? '工作台' : '共享区'}</span>
         </button>
         <button
           className={`mobile-nav-btn ${mobilePane === 'chat' ? 'active' : ''}`}
@@ -2387,22 +2497,40 @@ export const App: React.FC = () => {
         />
       )}
 
+      {showFriends && (
+        <FriendsModal
+          user={cloudUser}
+          onClose={() => setShowFriends(false)}
+          onRequireAuth={() => setShowAuth(true)}
+          onPendingCountChange={(c) => setPendingFriendCount(c)}
+          onStartTeachingWithFriend={(friend) => {
+            setPrefillTool({ toolId: 'teaching', input: { friend_id: friend.friend_id }, nonce: Date.now() });
+            setToolTab('teaching');
+            switchCenterMode('tools');
+            setMobilePane('center');
+          }}
+          onStartCollabWithFriend={(friend) => {
+            setPrefillTool({ toolId: 'collab', input: { friend_id: friend.friend_id }, nonce: Date.now() });
+            setToolTab('collab');
+            switchCenterMode('tools');
+            setMobilePane('center');
+          }}
+        />
+      )}
+
       {showAuth && (
         <AuthModal
           user={cloudUser}
           onClose={() => setShowAuth(false)}
           onAuthenticated={(u) => applyAuthenticatedSession(u)}
-          onStorageChanged={(u) => {
-            if (u) setCloudUser(u);
-            void refreshBooks(true);
-            void refreshDocs('', true);
-          }}
-          onOpenDoc={(docId) => {
-            void selectDoc(docId, 'cloud');
+          onOpenResourceVault={() => {
+            switchCenterMode('resources');
+            setMobilePane('center');
           }}
           onOpenMembership={() => setShowMembership(true)}
         />
       )}
+      <TTSFloatingBar accountKey={cloudUser?.id || ''} />
       {pendingMdDrop && (
         <MdDropImportModal
           files={pendingMdDrop}

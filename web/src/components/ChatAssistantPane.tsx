@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Archive,
   ArchiveRestore,
@@ -251,6 +251,24 @@ export const ChatAssistantPane: React.FC<Props> = ({
   const [recallingId, setRecallingId] = useState('');
   const [interjecting, setInterjecting] = useState(false);
   const [suspendedRun, setSuspendedRun] = useState<ChatRunSnapshot | null>(null);
+  const suspendedNotifiedIdsRef = useRef<Set<string>>(new Set());
+  const suspendedDismissedIdsRef = useRef<Set<string>>(new Set());
+  const applySuspendedRunOnce = useCallback((run: ChatRunSnapshot | null) => {
+    if (!run || !run.id) {
+      setSuspendedRun(null);
+      return;
+    }
+    if (suspendedDismissedIdsRef.current.has(run.id)) {
+      setSuspendedRun(null);
+      return;
+    }
+    if (suspendedNotifiedIdsRef.current.has(run.id)) {
+      setSuspendedRun((prev) => (prev?.id === run.id ? prev : run));
+      return;
+    }
+    suspendedNotifiedIdsRef.current.add(run.id);
+    setSuspendedRun(run);
+  }, []);
   const [showInfoModal, setShowInfoModal] = useState(false);
   const [statsLoading, setStatsLoading] = useState(false);
   const [statsSessions, setStatsSessions] = useState<ChatSessionStats[]>([]);
@@ -339,7 +357,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
             setSuspendedRun(null);
             void executeCloudRunStream({ mode: 'attach', session: list[0], resumeRun: activeRun });
           } else if (activeRun && activeRun.status === 'suspended') {
-            setSuspendedRun(activeRun);
+            applySuspendedRunOnce(activeRun);
           } else {
             setSuspendedRun(null);
           }
@@ -445,7 +463,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
         setSuspendedRun(null);
         void executeCloudRunStream({ mode: 'attach', session: s, resumeRun: activeRun });
       } else if (activeRun && activeRun.status === 'suspended') {
-        setSuspendedRun(activeRun);
+        applySuspendedRunOnce(activeRun);
       } else {
         setSuspendedRun(null);
       }
@@ -652,6 +670,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
     let accTools: ToolCallRecord[] = Array.isArray(opts.resumeRun?.tool_calls) ? [...opts.resumeRun!.tool_calls!] : [];
     let accSegments: ChatSegment[] = opts.resumeRun ? segmentsFromSnapshot(opts.resumeRun) : [];
     let gotDone = false;
+    let wasSuspended = false;
 
     setStreamSegments(accSegments);
 
@@ -740,20 +759,25 @@ export const ChatAssistantPane: React.FC<Props> = ({
         accSegments = [];
         setStreamSegments([]);
       } else if (evt.type === 'suspended') {
-        setSuspendedRun({
-          id: activeRunIdRef.current,
-          session_id: liveSessionIdRef.current || currentSess?.id || '',
-          status: 'suspended',
-          last_seq: lastSeqRef.current,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-          error: typeof evt.data === 'string' ? evt.data : '服务端更新挂起',
-        });
-        const sid = liveSessionIdRef.current || currentSess?.id;
-        if (sid) {
-          void api.getMessages(sid).then((msgs) => {
-            if (!isDetached()) setMessages(msgs);
-          }).catch(() => {});
+        gotDone = true;
+        if (!wasSuspended) {
+          wasSuspended = true;
+          const runKey = activeRunIdRef.current || `suspend_${liveSessionIdRef.current || currentSess?.id || 'active'}`;
+          applySuspendedRunOnce({
+            id: runKey,
+            session_id: liveSessionIdRef.current || currentSess?.id || '',
+            status: 'suspended',
+            last_seq: lastSeqRef.current,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+            error: typeof evt.data === 'string' && evt.data.trim() ? evt.data : '服务端正在更新维护，当前对话进度已安全挂起保存',
+          });
+          const sid = liveSessionIdRef.current || currentSess?.id;
+          if (sid) {
+            void api.getMessages(sid).then((msgs) => {
+              if (!isDetached()) setMessages(msgs);
+            }).catch(() => {});
+          }
         }
         accText = '';
         accReason = '';
@@ -821,8 +845,8 @@ export const ChatAssistantPane: React.FC<Props> = ({
       }
     }
 
-    // If connection dropped without user abort and before `done`, automatically reconnect to background cloud run!
-    if (!gotDone && !abortedRef.current && !isDetached()) {
+    // If connection dropped without user abort and before `done` or `suspended`, automatically reconnect to background cloud run!
+    if (!gotDone && !wasSuspended && !abortedRef.current && !isDetached()) {
       if (!activeRunIdRef.current && liveSessionIdRef.current) {
         try {
           const active = await api.getActiveChatRun(liveSessionIdRef.current);
@@ -832,12 +856,30 @@ export const ChatAssistantPane: React.FC<Props> = ({
         }
       }
       let idleFailures = 0;
-      while (activeRunIdRef.current && !gotDone && !abortedRef.current && !isDetached() && idleFailures < 360) {
+      while (activeRunIdRef.current && !gotDone && !wasSuspended && !abortedRef.current && !isDetached() && idleFailures < 360) {
         const prevSeq = lastSeqRef.current;
         const attemptStart = Date.now();
         try {
           const snap = await api.getChatRun(activeRunIdRef.current);
           if (isDetached() || abortedRef.current) break;
+          if (snap.status === 'suspended') {
+            gotDone = true;
+            if (!wasSuspended) {
+              wasSuspended = true;
+              applySuspendedRunOnce(snap);
+              const sid = liveSessionIdRef.current || snap.session_id;
+              if (sid) {
+                const msgs = await api.getMessages(sid);
+                if (!isDetached()) setMessages(msgs);
+              }
+            }
+            accText = '';
+            accReason = '';
+            accTools = [];
+            accSegments = [];
+            setStreamSegments([]);
+            break;
+          }
           if (snap.status === 'completed') {
             gotDone = true;
             const sid = liveSessionIdRef.current || snap.session_id;
@@ -890,7 +932,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
       if (!abortedRef.current && gotDone) {
         await onTurnFinished?.();
       }
-      if (!gotDone && (accText.trim() || accReason.trim() || accTools.length > 0 || accSegments.length > 0)) {
+      if (!gotDone && !wasSuspended && (accText.trim() || accReason.trim() || accTools.length > 0 || accSegments.length > 0)) {
         setMessages((prev) => [
           ...prev,
           {
@@ -1021,7 +1063,9 @@ export const ChatAssistantPane: React.FC<Props> = ({
 
   const handleResumeSuspended = async () => {
     if (!suspendedRun?.id || streaming) return;
+    const prevRunId = suspendedRun.id;
     const curSess = activeSessionRef.current;
+    suspendedDismissedIdsRef.current.add(prevRunId);
     setSuspendedRun(null);
     stickToBottomRef.current = true;
     setStreaming(true);
@@ -1029,8 +1073,9 @@ export const ChatAssistantPane: React.FC<Props> = ({
     setStreamSegments([]);
     activeRunIdRef.current = '';
     lastSeqRef.current = 0;
+    let resumeSuspended = false;
     try {
-      await api.resumeChatRun(suspendedRun.id, (evt) => {
+      await api.resumeChatRun(prevRunId, (evt) => {
         if (evt.type === 'run' && evt.data?.id) activeRunIdRef.current = String(evt.data.id);
         if (evt.type === 'reasoning') {
           setStreamSegments((prev) => {
@@ -1048,13 +1093,30 @@ export const ChatAssistantPane: React.FC<Props> = ({
             if (last && last.type === 'text') return [...prev.slice(0, -1), { ...last, content: (last.content || '') + chunk }];
             return [...prev, { type: 'text', content: chunk, done: true }];
           });
+        } else if (evt.type === 'suspended') {
+          if (!resumeSuspended) {
+            resumeSuspended = true;
+            const rk = activeRunIdRef.current || `suspend_resume_${Date.now()}`;
+            applySuspendedRunOnce({
+              id: rk,
+              session_id: curSess?.id || '',
+              status: 'suspended',
+              last_seq: lastSeqRef.current,
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+              error: typeof evt.data === 'string' && evt.data.trim() ? evt.data : '服务端正在更新维护，当前对话进度已安全挂起保存',
+            });
+          }
+          setStreamSegments([]);
         } else if (evt.type === 'done' && evt.data) {
           const finalMsg = evt.data as ChatMessage;
           setMessages((prev) => [...prev, finalMsg]);
           setStreamSegments([]);
         }
       });
-      await onTurnFinished?.();
+      if (!resumeSuspended) {
+        await onTurnFinished?.();
+      }
     } catch (e: any) {
       dialog.toast(e?.message || '续写恢复失败', 'error');
       if (curSess) {
@@ -1654,12 +1716,25 @@ export const ChatAssistantPane: React.FC<Props> = ({
 
           {suspendedRun && !streaming && (
             <div className="msg-bubble" style={{ borderColor: 'var(--accent)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                {suspendedRun.error || '服务端已完成更新，上一次生成进度已挂起保护'}
+              <span style={{ fontSize: 12.5, color: 'var(--text-muted)', flex: 1 }}>
+                {suspendedRun.error || '服务端正在更新维护，当前对话进度已安全挂起保存'}
               </span>
-              <button type="button" className="btn btn-sm btn-primary" onClick={() => void handleResumeSuspended()}>
-                <Play size={12} /> 继续生成
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => void handleResumeSuspended()}>
+                  <Play size={12} /> 继续生成
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  title="关闭此提示"
+                  onClick={() => {
+                    if (suspendedRun?.id) suspendedDismissedIdsRef.current.add(suspendedRun.id);
+                    setSuspendedRun(null);
+                  }}
+                >
+                  <X size={12} />
+                </button>
+              </div>
             </div>
           )}
 

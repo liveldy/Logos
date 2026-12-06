@@ -57,8 +57,10 @@ type Config struct {
 	LLMProvider string  `json:"llm_provider"`
 	LLMBaseURL  string  `json:"llm_base_url"`
 	LLMAPIKey   string  `json:"llm_api_key"`
-	LLMModel    string  `json:"llm_model"`
-	Temperature float64 `json:"temperature"`
+	LLMModel    string         `json:"llm_model"`
+	Temperature float64        `json:"temperature"`
+	Theme       string         `json:"theme,omitempty"`
+	Prefs       map[string]any `json:"prefs,omitempty"`
 
 	// Concurrency limits
 	MaxConcurrentOCR    int `json:"max_concurrent_ocr"`
@@ -332,17 +334,21 @@ func (c *Config) Public() PublicView {
 		MaxConcurrentAI:     c.MaxConcurrentAI,
 		CloudMode:           c.CloudMode,
 		SMTPConfigured:      c.SMTPAddr != "",
+		Theme:               c.Theme,
+		Prefs:               c.Prefs,
 	}
 }
 
 type UpdatePayload struct {
-	SearXNGURL    *string  `json:"searxng_url"`
-	DefaultPolicy *string  `json:"default_policy"`
-	LLMProvider   *string  `json:"llm_provider"`
-	LLMBaseURL    *string  `json:"llm_base_url"`
-	LLMAPIKey     *string  `json:"llm_api_key"`
-	LLMModel      *string  `json:"llm_model"`
-	Temperature   *float64 `json:"temperature"`
+	SearXNGURL    *string        `json:"searxng_url"`
+	DefaultPolicy *string        `json:"default_policy"`
+	LLMProvider   *string        `json:"llm_provider"`
+	LLMBaseURL    *string        `json:"llm_base_url"`
+	LLMAPIKey     *string        `json:"llm_api_key"`
+	LLMModel      *string        `json:"llm_model"`
+	Temperature   *float64       `json:"temperature"`
+	Theme         *string        `json:"theme"`
+	Prefs         map[string]any `json:"prefs"`
 }
 
 func (c *Config) Update(u UpdatePayload) error {
@@ -367,6 +373,24 @@ func (c *Config) Update(u UpdatePayload) error {
 	}
 	if u.Temperature != nil {
 		c.Temperature = *u.Temperature
+	}
+	if u.Theme != nil {
+		th := strings.ToLower(strings.TrimSpace(*u.Theme))
+		if th == "dark" || th == "light" {
+			c.Theme = th
+		}
+	}
+	if u.Prefs != nil {
+		if c.Prefs == nil {
+			c.Prefs = map[string]any{}
+		}
+		for k, v := range u.Prefs {
+			if v == nil {
+				delete(c.Prefs, k)
+			} else {
+				c.Prefs[k] = v
+			}
+		}
 	}
 	c.mu.Unlock()
 	return c.Save()

@@ -23,11 +23,14 @@ import (
 	"logos-server/internal/ai"
 	"logos-server/internal/audit"
 	"logos-server/internal/auth"
+	"logos-server/internal/collab"
 	"logos-server/internal/config"
 	"logos-server/internal/kb"
 	"logos-server/internal/monitor"
 	"logos-server/internal/ops"
 	"logos-server/internal/share"
+	"logos-server/internal/social"
+	"logos-server/internal/teaching"
 	"logos-server/internal/tools"
 )
 
@@ -86,6 +89,11 @@ type Server struct {
 	pdfExporter *tools.PDFExporter
 	bus         *Broadcaster
 	webDir      string
+
+	socialInitOnce sync.Once
+	socialSvc      *social.Service
+	teachSvc       *teaching.Service
+	collabSvc      *collab.Service
 }
 
 func NewServer(
@@ -193,7 +201,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.5.1"
+const CurrentAppVersion = "1.6.0"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -267,6 +275,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/tools", s.handleManagedToolsList)
 	mux.HandleFunc("GET /api/tools/engines", s.handleToolsEnginesList)
 	mux.HandleFunc("GET /api/tools/history", s.handleToolsHistory)
+	mux.HandleFunc("POST /api/tools/translate", s.handleTranslate)
+	mux.HandleFunc("POST /api/tools/phonetic", s.handlePhoneticLookup)
+	mux.HandleFunc("POST /api/tools/tts", s.handleTTS)
 	mux.HandleFunc("POST /api/tools/{toolId}/execute", s.handleToolExecute)
 	mux.HandleFunc("POST /api/tools/doc_convert/jobs", s.handleStartConvertJob)
 	mux.HandleFunc("GET /api/tools/doc_convert/jobs/active", s.handleGetActiveConvertJob)
@@ -317,6 +328,47 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/holos/tools/{id}", s.handleHolosDeleteTool)
 	mux.HandleFunc("GET /api/holos/engines", s.handleHolosListEngines)
 	mux.HandleFunc("PUT /api/holos/engines/{id}", s.handleHolosUpdateEngine)
+
+	// Friends System
+	mux.HandleFunc("GET /api/friends", s.handleFriendsOverview)
+	mux.HandleFunc("GET /api/friends/search", s.handleFriendsSearch)
+	mux.HandleFunc("POST /api/friends/requests", s.handleSendFriendRequest)
+	mux.HandleFunc("POST /api/friends/requests/{id}/respond", s.handleRespondFriendRequest)
+	mux.HandleFunc("DELETE /api/friends/requests/{id}", s.handleCancelFriendRequest)
+	mux.HandleFunc("PATCH /api/friends/{friendId}", s.handleUpdateFriendRemark)
+	mux.HandleFunc("DELETE /api/friends/{friendId}", s.handleRemoveFriend)
+
+	// 1-on-1 Teaching System
+	mux.HandleFunc("GET /api/teaching/courses", s.handleTeachingListCourses)
+	mux.HandleFunc("POST /api/teaching/courses", s.handleTeachingCreateCourse)
+	mux.HandleFunc("GET /api/teaching/courses/{id}", s.handleTeachingGetCourse)
+	mux.HandleFunc("PUT /api/teaching/courses/{id}", s.handleTeachingUpdateCourse)
+	mux.HandleFunc("DELETE /api/teaching/courses/{id}", s.handleTeachingDeleteCourse)
+	mux.HandleFunc("POST /api/teaching/courses/{id}/lessons", s.handleTeachingUpsertLesson)
+	mux.HandleFunc("DELETE /api/teaching/courses/{id}/lessons/{lessonId}", s.handleTeachingDeleteLesson)
+	mux.HandleFunc("POST /api/teaching/courses/{id}/generate-plan", s.handleTeachingGeneratePlan)
+	mux.HandleFunc("POST /api/teaching/courses/{id}/resources", s.handleTeachingAddResource)
+	mux.HandleFunc("DELETE /api/teaching/courses/{id}/resources/{resId}", s.handleTeachingDeleteResource)
+	mux.HandleFunc("POST /api/teaching/courses/{id}/messages", s.handleTeachingPostMessage)
+	mux.HandleFunc("POST /api/teaching/courses/{id}/ai-turn", s.handleTeachingAITurn)
+	mux.HandleFunc("POST /api/teaching/courses/{id}/export-book", s.handleTeachingExportBook)
+
+	// Multi-Friend & Multi-AI Collaborative Authoring
+	mux.HandleFunc("GET /api/collab/projects", s.handleCollabListProjects)
+	mux.HandleFunc("POST /api/collab/projects", s.handleCollabCreateProject)
+	mux.HandleFunc("GET /api/collab/projects/{id}", s.handleCollabGetProject)
+	mux.HandleFunc("POST /api/collab/projects/{id}/invite", s.handleCollabInviteMember)
+	mux.HandleFunc("POST /api/collab/projects/{id}/respond", s.handleCollabRespondInvite)
+	mux.HandleFunc("PATCH /api/collab/projects/{id}/members/{userId}", s.handleCollabUpdateMember)
+	mux.HandleFunc("POST /api/collab/projects/{id}/lock", s.handleCollabLock)
+	mux.HandleFunc("POST /api/collab/projects/{id}/docs/save", s.handleCollabSaveDoc)
+	mux.HandleFunc("POST /api/collab/projects/{id}/chapters", s.handleCollabCreateChapter)
+	mux.HandleFunc("POST /api/collab/projects/{id}/proposals", s.handleCollabCreateProposal)
+	mux.HandleFunc("POST /api/collab/projects/{id}/proposals/{propId}/resolve", s.handleCollabResolveProposal)
+	mux.HandleFunc("POST /api/collab/projects/{id}/comments", s.handleCollabAddComment)
+	mux.HandleFunc("POST /api/collab/projects/{id}/comments/{commentId}/resolve", s.handleCollabResolveComment)
+	mux.HandleFunc("POST /api/collab/projects/{id}/messages", s.handleCollabPostMessage)
+	mux.HandleFunc("POST /api/collab/projects/{id}/ai-turn", s.handleCollabAITurn)
 
 	// Artifacts (root local & multi-tenant cloud) + Downloads (installer / APK)
 	mux.HandleFunc("GET /artifacts/", s.handleArtifactFile)
@@ -1129,14 +1181,26 @@ func (s *Server) handleGlobalEvents(w http.ResponseWriter, r *http.Request) {
 				var env struct {
 					Type string `json:"type"`
 					Data struct {
-						OwnerID string `json:"owner_id"`
-						UserID  string `json:"user_id"`
-						All     bool   `json:"all"`
-						Public  bool   `json:"public"`
+						OwnerID     string   `json:"owner_id"`
+						UserID      string   `json:"user_id"`
+						TargetUsers []string `json:"target_users"`
+						All         bool     `json:"all"`
+						Public      bool     `json:"public"`
 					} `json:"data"`
 				}
 				if json.Unmarshal(msg, &env) == nil {
-					if env.Type == "server_maintenance" || env.Type == "tools_updated" || env.Type == "engines_updated" || env.Data.All {
+					if len(env.Data.TargetUsers) > 0 {
+						matched := false
+						for _, tu := range env.Data.TargetUsers {
+							if tu != "" && tu == uid {
+								matched = true
+								break
+							}
+						}
+						if !matched {
+							continue
+						}
+					} else if env.Type == "server_maintenance" || env.Type == "tools_updated" || env.Type == "engines_updated" || env.Data.All {
 						// Global broadcast to all connected clients
 					} else if env.Type == "share_updated" {
 						if !env.Data.Public && env.Data.OwnerID != "" && env.Data.OwnerID != uid {
@@ -1299,7 +1363,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 优化全部弹窗窗口关闭逻辑：仅支持点击右上角 × 关闭，避免误触空白/外部区域意外退出\n2. 测验工具增强判断题支持：支持独立 `[判断]` 交互作答卡片，提供 √/×、T/F、Y/N、对/错、正确/错误、True/False 预设及自定义判断标志\n3. 新增程序内置文件浏览窗口：PDF、Word（DOC/DOCX）、Markdown、图像、音视频与文本代码均可在 Logos 本体内直接预览打开，不再弹出外部独立窗口\n4. 统一 GitHub Releases 与全平台发行产物命名规范并正式开源",
+		"changelog":           "1. 优化服务更新挂起机制：更新期间对话挂起仅精准提示一次，支持手动关闭提示或一键无缝续写\n2. 文档右键菜单全面升级：新增「翻译」（免费机翻 / AI 翻译）、「标音」（中文拼音 / 英文音标）与「朗读」（系统 / AI / 安卓原生 TTS），支持直接覆盖、双语对照与不改原文的气泡呈现\n3. 设置弹窗分页升级：划分「模型配置 / 翻译与标音 / 朗读配置 / 关于与更新」四大分页并随账号云端同步；优化会员权益卡片展示，已解锁权益隐藏解锁门槛\n4. 顶部新增独立「资源仓」工作区：迁移云端存储与知识库目录管理，新增拖拽上传、网格/列表切换、右键菜单与程序内直接预览下载\n5. 新增右上角好友系统（支持用户 ID 添加管理与实时申请提醒）\n6. 工作台新增成熟「教学工具」（AI/好友 1 对 1 大纲、教案、资源、课堂与测验联动）与「协作工具」（好友及多 AI 联合编撰、章节锁定与 Diff 提案合并）",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",
@@ -2271,6 +2335,96 @@ func (s *Server) handleManagedToolsList(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
+func (s *Server) publishUsers(evt string, users []string, extra map[string]any) {
+	if s.bus == nil {
+		return
+	}
+	payload := map[string]any{
+		"target_users": users,
+	}
+	for k, v := range extra {
+		payload[k] = v
+	}
+	s.bus.Publish(evt, payload)
+}
+
+func (s *Server) handleTranslate(w http.ResponseWriter, r *http.Request) {
+	regUID := auth.UserIDFromContext(r.Context())
+	var in tools.TranslateInput
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4<<20)).Decode(&in); err != nil {
+		writeErr(w, 400, "参数解析失败: "+err.Error())
+		return
+	}
+	if strings.EqualFold(strings.TrimSpace(in.Mode), "ai") || strings.EqualFold(strings.TrimSpace(in.Engine), "ai") {
+		eff := s.authSvc.ResolveEffectiveLLM(regUID, "", "", "", "")
+		in.BaseURL = eff.BaseURL
+		in.APIKey = eff.APIKey
+		in.Model = eff.Model
+		if strings.TrimSpace(in.APIKey) != "" {
+			if err := s.authSvc.CheckAndConsumeToolCall(regUID, "translate_ai"); err != nil {
+				code := http.StatusTooManyRequests
+				if !errors.Is(err, auth.ErrDailyToolLimit) {
+					code = 400
+				}
+				writeErr(w, code, err.Error())
+				return
+			}
+		}
+	}
+	res, err := tools.TranslateText(r.Context(), in)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "result": res})
+}
+
+func (s *Server) handlePhoneticLookup(w http.ResponseWriter, r *http.Request) {
+	regUID := auth.UserIDFromContext(r.Context())
+	var in tools.PhoneticLookupInput
+	if err := json.NewDecoder(io.LimitReader(r.Body, 2<<20)).Decode(&in); err != nil {
+		writeErr(w, 400, "参数解析失败: "+err.Error())
+		return
+	}
+	if strings.EqualFold(strings.TrimSpace(in.Mode), "ai") {
+		eff := s.authSvc.ResolveEffectiveLLM(regUID, "", "", "", "")
+		in.BaseURL = eff.BaseURL
+		in.APIKey = eff.APIKey
+		in.Model = eff.Model
+	}
+	res, err := tools.LookupPhonetics(r.Context(), in)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "result": res})
+}
+
+func (s *Server) handleTTS(w http.ResponseWriter, r *http.Request) {
+	regUID := auth.UserIDFromContext(r.Context())
+	var in tools.TTSInput
+	if err := json.NewDecoder(io.LimitReader(r.Body, 512<<10)).Decode(&in); err != nil {
+		writeErr(w, 400, "参数解析失败: "+err.Error())
+		return
+	}
+	eff := s.authSvc.ResolveEffectiveLLM(regUID, "", "", "", "")
+	if in.BaseURL == "" {
+		in.BaseURL = eff.BaseURL
+	}
+	if in.APIKey == "" {
+		in.APIKey = eff.APIKey
+	}
+	data, ct, err := tools.SynthesizeTTS(r.Context(), in)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(200)
+	_, _ = w.Write(data)
+}
+
 func (s *Server) handleToolsEnginesList(w http.ResponseWriter, r *http.Request) {
 	list := s.registry.ListManagedEngines()
 	caps := make(map[string]bool, len(list))
@@ -2672,6 +2826,9 @@ func (s *Server) writeRunSSE(w http.ResponseWriter, r *http.Request, runID strin
 				raw, _ := json.Marshal(ai.StreamEvent{Type: "done", Data: doneMsg})
 				_, _ = fmt.Fprintf(w, "data: %s\n\n", string(raw))
 			}
+		} else if snap.Status == "suspended" {
+			raw, _ := json.Marshal(ai.StreamEvent{Type: "suspended", Data: snap.Error})
+			_, _ = fmt.Fprintf(w, "data: %s\n\n", string(raw))
 		} else if snap.Error != "" {
 			raw, _ := json.Marshal(ai.StreamEvent{Type: "error", Data: snap.Error})
 			_, _ = fmt.Fprintf(w, "data: %s\n\n", string(raw))
@@ -2701,7 +2858,7 @@ func (s *Server) writeRunSSE(w http.ResponseWriter, r *http.Request, runID strin
 				return
 			}
 			lastSent = se.Seq
-			if se.Event.Type == "done" {
+			if se.Event.Type == "done" || se.Event.Type == "suspended" || se.Event.Type == "error" {
 				return
 			}
 		}

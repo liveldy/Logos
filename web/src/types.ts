@@ -491,7 +491,15 @@ export interface ToolMeta {
   schema?: Record<string, any>;
 }
 
-export type ToolWorkbenchTab = 'doc_convert' | 'meta_search' | 'diagram_render' | 'quiz' | 'custom' | 'history';
+export type ToolWorkbenchTab =
+  | 'doc_convert'
+  | 'meta_search'
+  | 'diagram_render'
+  | 'quiz'
+  | 'teaching'
+  | 'collab'
+  | 'custom'
+  | 'history';
 
 export interface DiagramEditTarget {
   engine?: string;
@@ -558,4 +566,240 @@ export interface ShareItem {
   updated_at: string;
   content?: string;
   book_meta?: ShareBookMeta;
+}
+
+export type TranslateEngineMode = 'free' | 'ai';
+export type FreeTranslateProvider = 'auto' | 'google' | 'mymemory';
+export type LinguisticsDisplayMode = 'replace' | 'bilingual' | 'bubble';
+export type PinyinToneStyle = 'symbol' | 'tone_num' | 'plain';
+export type TTSEngineMode = 'system' | 'ai';
+
+export interface UserLinguisticsPrefs {
+  translate_mode: TranslateEngineMode;
+  translate_free_provider: FreeTranslateProvider;
+  translate_display: LinguisticsDisplayMode;
+  translate_target_lang: string;
+  phonetic_display: LinguisticsDisplayMode;
+  phonetic_cn_style: PinyinToneStyle;
+  phonetic_en_oov_ai: boolean;
+  tts_engine: TTSEngineMode;
+  tts_voice: string;
+  tts_ai_voice: string;
+  tts_rate: number;
+  tts_pitch: number;
+  tts_skip_code: boolean;
+}
+
+export interface TranslatePair {
+  source: string;
+  target: string;
+}
+
+export interface TranslateResult {
+  translated_text: string;
+  pairs: TranslatePair[];
+  detected_lang: string;
+  target_lang: string;
+  engine_used: string;
+  mode: string;
+}
+
+export interface FriendUserProfile {
+  id: string;
+  username: string;
+  display_name: string;
+  avatar_url?: string;
+  membership_tier?: string;
+}
+
+export interface FriendEntry {
+  id: string;
+  friend_id: string;
+  username: string;
+  display_name: string;
+  avatar_url?: string;
+  membership_tier?: string;
+  remark?: string;
+  created_at: string;
+}
+
+export interface FriendRequestItem {
+  id: string;
+  from_user_id: string;
+  to_user_id: string;
+  message: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  from_user?: FriendUserProfile;
+  to_user?: FriendUserProfile;
+}
+
+export interface FriendsOverview {
+  me: FriendUserProfile;
+  friends: FriendEntry[];
+  incoming_requests: FriendRequestItem[];
+  outgoing_requests: FriendRequestItem[];
+  pending_count: number;
+}
+
+export interface TeachingCourse {
+  id: string;
+  owner_id: string;
+  peer_user_id: string;
+  mode: 'ai_to_human' | 'human_to_human';
+  role_owner: 'teacher' | 'student';
+  title: string;
+  subject: string;
+  goal: string;
+  level: string;
+  status: string;
+  syllabus_summary: string;
+  lesson_plan_md: string;
+  progress_pct: number;
+  peer_user?: FriendUserProfile;
+  owner_user?: FriendUserProfile;
+  lesson_count?: number;
+  mastered_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TeachingLesson {
+  id: string;
+  course_id: string;
+  sort_order: number;
+  title: string;
+  objectives: string;
+  outline_md: string;
+  exercises_md: string;
+  status: 'pending' | 'in_progress' | 'mastered';
+  grasp_score: number;
+  quiz_doc_id: string;
+  quiz_score: number;
+  updated_at: string;
+  created_at: string;
+}
+
+export interface TeachingResource {
+  id: string;
+  course_id: string;
+  uploader_id: string;
+  kind: 'kb_doc' | 'kb_book' | 'vault_file' | 'share_item' | 'quiz' | 'diagram' | 'note';
+  ref_id: string;
+  title: string;
+  summary: string;
+  url: string;
+  content_preview: string;
+  created_at: string;
+}
+
+export interface TeachingMessage {
+  id: string;
+  course_id: string;
+  lesson_id: string;
+  sender_id: string;
+  sender_type: 'human' | 'ai';
+  sender_name: string;
+  role: 'teacher' | 'student' | 'ai_tutor' | 'system';
+  content: string;
+  metadata?: Record<string, any>;
+  created_at: string;
+}
+
+export interface TeachingCourseDetail {
+  course: TeachingCourse;
+  lessons: TeachingLesson[];
+  resources: TeachingResource[];
+  messages: TeachingMessage[];
+}
+
+export interface CollabProject {
+  id: string;
+  owner_id: string;
+  target_kind: 'book' | 'doc';
+  target_id: string;
+  title: string;
+  description: string;
+  status: string;
+  ai_policy: 'all_members' | 'editors_only' | 'owner_only';
+  owner_user?: FriendUserProfile;
+  my_role?: 'owner' | 'editor' | 'reviewer' | 'viewer';
+  my_status?: 'active' | 'invited' | 'left';
+  member_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CollabMember {
+  id: string;
+  project_id: string;
+  user_id: string;
+  role: 'owner' | 'editor' | 'reviewer' | 'viewer';
+  ai_enabled: boolean;
+  ai_alias: string;
+  status: 'active' | 'invited' | 'left';
+  joined_at: string;
+  user?: FriendUserProfile;
+}
+
+export interface CollabProposal {
+  id: string;
+  project_id: string;
+  doc_id: string;
+  doc_title: string;
+  author_id: string;
+  author_type: 'human' | 'ai';
+  author_name: string;
+  base_content: string;
+  proposed_content: string;
+  summary: string;
+  status: 'pending' | 'merged' | 'rejected';
+  reviewed_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CollabComment {
+  id: string;
+  project_id: string;
+  doc_id: string;
+  author_id: string;
+  author_name: string;
+  anchor_text: string;
+  content: string;
+  resolved: boolean;
+  created_at: string;
+}
+
+export interface CollabMessage {
+  id: string;
+  project_id: string;
+  sender_id: string;
+  sender_type: 'human' | 'ai';
+  sender_name: string;
+  ai_model: string;
+  content: string;
+  metadata?: Record<string, any>;
+  created_at: string;
+}
+
+export interface CollabDocLock {
+  project_id: string;
+  doc_id: string;
+  holder_id: string;
+  holder_name: string;
+  expires_at: string;
+  updated_at: string;
+}
+
+export interface CollabProjectDetail {
+  project: CollabProject;
+  book?: Book;
+  docs: Document[];
+  members: CollabMember[];
+  proposals: CollabProposal[];
+  comments: CollabComment[];
+  messages: CollabMessage[];
+  locks: CollabDocLock[];
 }

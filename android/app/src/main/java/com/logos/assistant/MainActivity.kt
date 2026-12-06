@@ -14,6 +14,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.util.Base64
 import android.widget.Toast
 import android.webkit.JavascriptInterface
@@ -35,10 +37,13 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private lateinit var webView: WebView
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
     private var pageLoaded = false
     private var pendingOAuthPayload: String? = null
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
@@ -88,6 +93,29 @@ class MainActivity : AppCompatActivity() {
 
         webView = WebView(this)
         setContentView(webView)
+        tts = TextToSpeech(this, this)
+        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+            override fun onDone(utteranceId: String?) {
+                if (utteranceId == "logos_tts_last") {
+                    runOnUiThread {
+                        webView.evaluateJavascript(
+                            "window.dispatchEvent(new CustomEvent('logos-android-tts', { detail: { state: 'done' } }));",
+                            null
+                        )
+                    }
+                }
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                runOnUiThread {
+                    webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('logos-android-tts', { detail: { state: 'error' } }));",
+                        null
+                    )
+                }
+            }
+        })
 
         webView.settings.apply {
             javaScriptEnabled = true
@@ -188,6 +216,22 @@ class MainActivity : AppCompatActivity() {
             }
         }
         webView.loadUrl(startUrl)
+    }
+
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            ttsReady = true
+            val res = tts?.setLanguage(Locale.SIMPLIFIED_CHINESE)
+            if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                tts?.setLanguage(Locale.getDefault())
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        tts?.stop()
+        tts?.shutdown()
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -430,6 +474,47 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     cameraPermLauncher.launch(Manifest.permission.CAMERA)
                 }
+            }
+        }
+
+        @JavascriptInterface
+        fun hasTts(): Boolean {
+            return ttsReady && tts != null
+        }
+
+        @JavascriptInterface
+        fun speakText(text: String, lang: String, rate: Float): Boolean {
+            val engine = tts ?: return false
+            if (!ttsReady) return false
+            val clean = text.trim()
+            if (clean.isEmpty()) return false
+            runOnUiThread {
+                val locale = when {
+                    lang.startsWith("en", ignoreCase = true) -> Locale.US
+                    lang.startsWith("ja", ignoreCase = true) -> Locale.JAPANESE
+                    lang.startsWith("zh-tw", ignoreCase = true) -> Locale.TRADITIONAL_CHINESE
+                    else -> Locale.SIMPLIFIED_CHINESE
+                }
+                val r = engine.setLanguage(locale)
+                if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    engine.setLanguage(Locale.getDefault())
+                }
+                engine.setSpeechRate(rate.coerceIn(0.4f, 2.5f))
+                engine.stop()
+                val chunks = clean.chunked(2400)
+                chunks.forEachIndexed { idx, piece ->
+                    val mode = if (idx == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+                    val uid = if (idx == chunks.lastIndex) "logos_tts_last" else "logos_tts_$idx"
+                    engine.speak(piece, mode, null, uid)
+                }
+            }
+            return true
+        }
+
+        @JavascriptInterface
+        fun stopSpeak() {
+            runOnUiThread {
+                tts?.stop()
             }
         }
     }

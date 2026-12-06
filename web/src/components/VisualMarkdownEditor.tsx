@@ -58,6 +58,7 @@ interface VisualMarkdownEditorProps {
   scrollContainerRef?: React.RefObject<HTMLDivElement>;
   onScrollChange?: () => void;
   onReady?: () => void;
+  onContextMenuRequest?: (e: React.MouseEvent, selectedText: string) => void;
 }
 
 const TEXT_COLORS = [
@@ -239,6 +240,7 @@ export const VisualMarkdownEditor: React.FC<VisualMarkdownEditorProps> = ({
   scrollContainerRef,
   onScrollChange,
   onReady,
+  onContextMenuRequest,
 }) => {
   const dialog = useDialog();
   const lastEmittedMdRef = useRef<string>(value);
@@ -1102,6 +1104,13 @@ export const VisualMarkdownEditor: React.FC<VisualMarkdownEditorProps> = ({
         ref={scrollContainerRef}
         className="visual-editor-scroll"
         onScroll={onScrollChange}
+        onContextMenu={(e) => {
+          if (!onContextMenuRequest || !editor) return;
+          const { from, to } = editor.state.selection;
+          let sel = from < to ? editor.state.doc.textBetween(from, to, '\n') : '';
+          if (!sel) sel = window.getSelection()?.toString() || '';
+          onContextMenuRequest(e, sel);
+        }}
         onClick={(e) => {
           const anchor = (e.target as HTMLElement)?.closest('a') as HTMLAnchorElement | null;
           if (anchor) {

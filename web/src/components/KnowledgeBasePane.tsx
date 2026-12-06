@@ -7,6 +7,7 @@ import {
   Bold,
   BookOpen,
   BookPlus,
+  BookType,
   Check,
   CheckSquare,
   ChevronDown,
@@ -34,6 +35,7 @@ import {
   Heading2,
   History,
   Italic,
+  Languages,
   Laptop,
   Loader2,
   Lock,
@@ -51,11 +53,12 @@ import {
   Trash2,
   Unlock,
   Upload,
+  Volume2,
   X,
 } from 'lucide-react';
-import { api, resolveArtifactUrl } from '../api';
+import { api, loadUserLinguisticsPrefs, resolveArtifactUrl } from '../api';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
-import { Book, CloudUser, DiagramEditTarget, DocSummary, Document, DocVersion, ShareItem } from '../types';
+import { Book, CloudUser, DiagramEditTarget, DocSummary, Document, DocVersion, LinguisticsDisplayMode, ShareItem } from '../types';
 import { browserLocalStore } from '../services/localStore';
 import {
   deriveUnifiedDocMeta,
@@ -67,6 +70,9 @@ import {
 import { findLinkedPublishedShare, hasRemoteShareUpdate } from '../utils/shareSync';
 import { BookCoverPicker, BookCoverThumb } from './BookCoverPicker';
 import { useDialog } from './DialogContext';
+import { ActiveLinguisticsBubble, LinguisticsBubblePanel } from './LinguisticsOverlay';
+import { buildBilingualTranslationMarkdown, generatePhoneticAnnotation } from '../utils/linguistics';
+import { ttsPlayer } from '../utils/ttsPlayer';
 import { MarkdownLatexView } from './MarkdownLatexView';
 import { VisualMarkdownEditor } from './VisualMarkdownEditor';
 import {
@@ -2164,13 +2170,21 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   const [ctxMenu, setCtxMenu] = useState<{
     x: number;
     y: number;
-    source: 'editor' | 'preview';
+    source: 'editor' | 'visual' | 'preview';
     selectedText: string;
     selStart: number;
     selEnd: number;
     diagramTarget?: DiagramEditTarget;
   } | null>(null);
-  const [insertSubMenuPos, setInsertSubMenuPos] = useState<{ x: number; y: number } | null>(null);
+  const [subMenu, setSubMenu] = useState<{ kind: 'insert' | 'translate' | 'phonetic'; x: number; y: number } | null>(null);
+  const [lingBubble, setLingBubble] = useState<ActiveLinguisticsBubble | null>(null);
+  const lingTargetRef = useRef<{
+    source: 'editor' | 'visual' | 'preview';
+    selectedText: string;
+    selStart: number;
+    selEnd: number;
+    isGlobal: boolean;
+  } | null>(null);
   const splitRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const previewScrollRef = useRef<HTMLDivElement>(null);
@@ -2178,6 +2192,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   const ctxMenuRef = useRef<HTMLDivElement>(null);
   const ctxSubMenuRef = useRef<HTMLDivElement>(null);
   const insertAnchorRef = useRef<HTMLDivElement>(null);
+  const translateAnchorRef = useRef<HTMLDivElement>(null);
+  const phoneticAnchorRef = useRef<HTMLDivElement>(null);
   const subCloseTimerRef = useRef<number | null>(null);
   const anchorsRef = useRef<ScrollAnchor[]>([]);
   const anchorMetaRef = useRef<{ w: number; sh: number; ph: number; contentLen: number }>({ w: 0, sh: 0, ph: 0, contentLen: -1 });
@@ -2350,7 +2366,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       }
       setShowVersions(false);
       setCtxMenu(null);
-      setInsertSubMenuPos(null);
+      setSubMenu(null);
     } else if (updatedAt !== prevBaseUpdatedRef.current && !dirtyRef.current) {
       prevBaseUpdatedRef.current = updatedAt;
       clearDocDraft(docKey);
@@ -2652,24 +2668,24 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   // Close document context menu on outside click, Escape, or window blur
   useEffect(() => {
     if (!ctxMenu) {
-      setInsertSubMenuPos(null);
+      setSubMenu(null);
       return;
     }
     const onDown = (ev: MouseEvent) => {
       const tgt = ev.target as Node;
       if (ctxMenuRef.current?.contains(tgt) || ctxSubMenuRef.current?.contains(tgt)) return;
       setCtxMenu(null);
-      setInsertSubMenuPos(null);
+      setSubMenu(null);
     };
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape') {
         setCtxMenu(null);
-        setInsertSubMenuPos(null);
+        setSubMenu(null);
       }
     };
     const onBlur = () => {
       setCtxMenu(null);
-      setInsertSubMenuPos(null);
+      setSubMenu(null);
     };
     window.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey);
@@ -2688,28 +2704,30 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     }
   };
 
-  const openInsertSubmenu = () => {
+  const openSubMenu = (
+    kind: 'insert' | 'translate' | 'phonetic',
+    anchorEl: HTMLElement | null,
+    subW = 224,
+    subH = 236,
+  ) => {
     clearSubCloseTimer();
-    const anchorEl = insertAnchorRef.current;
     const menuEl = ctxMenuRef.current;
     if (!anchorEl || !menuEl) return;
     const aRect = anchorEl.getBoundingClientRect();
     const mRect = menuEl.getBoundingClientRect();
-    const subW = 216;
-    const subH = 228;
     let x = mRect.right + 4;
     if (x + subW > window.innerWidth - 8) {
       const leftAlt = mRect.left - subW - 4;
       x = leftAlt >= 8 ? leftAlt : Math.max(8, window.innerWidth - subW - 8);
     }
     const y = Math.max(8, Math.min(aRect.top, window.innerHeight - subH - 8));
-    setInsertSubMenuPos({ x, y });
+    setSubMenu({ kind, x, y });
   };
 
-  const scheduleCloseInsertSubmenu = () => {
+  const scheduleCloseSubMenu = () => {
     clearSubCloseTimer();
     subCloseTimerRef.current = window.setTimeout(() => {
-      setInsertSubMenuPos(null);
+      setSubMenu(null);
     }, 150);
   };
 
@@ -2854,7 +2872,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     }
   };
 
-  const openDocContextMenu = (e: React.MouseEvent, source: 'editor' | 'preview') => {
+  const openDocContextMenu = (e: React.MouseEvent, source: 'editor' | 'visual' | 'preview', overrideSelectedText?: string) => {
     e.preventDefault();
     e.stopPropagation();
     let selectedText = '';
@@ -2865,6 +2883,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       selStart = editorRef.current.selectionStart ?? 0;
       selEnd = editorRef.current.selectionEnd ?? selStart;
       selectedText = content.slice(selStart, selEnd);
+    } else if (source === 'visual') {
+      selectedText = (overrideSelectedText ?? window.getSelection()?.toString()) || '';
     } else {
       selectedText = window.getSelection()?.toString() || '';
       const hitEl = e.target as HTMLElement | null;
@@ -2897,12 +2917,203 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     }
     setCtxMenu({
       x: Math.min(e.clientX, Math.max(8, window.innerWidth - 260)),
-      y: Math.min(e.clientY, Math.max(8, window.innerHeight - 420)),
+      y: Math.min(e.clientY, Math.max(8, window.innerHeight - 480)),
       source,
       selectedText,
       selStart,
       selEnd,
       diagramTarget,
+    });
+  };
+
+  const applyLinguisticsTextUpdate = (replacement: string) => {
+    const meta = lingTargetRef.current;
+    if (!meta || meta.isGlobal) {
+      setContent(replacement);
+      setDirty(true);
+      scheduleDraftPersistence(bookId, groupName, replacement);
+      dialog.toast('已更新全文内容', 'success');
+      return;
+    }
+    if (meta.source === 'editor' && meta.selEnd > meta.selStart) {
+      const nextContent = content.slice(0, meta.selStart) + replacement + content.slice(meta.selEnd);
+      setContent(nextContent);
+      setDirty(true);
+      scheduleDraftPersistence(bookId, groupName, nextContent);
+      dialog.toast('已应用到选中文本', 'success');
+      return;
+    }
+    const sel = meta.selectedText.trim();
+    if (sel) {
+      const idx = content.indexOf(sel);
+      if (idx >= 0) {
+        const nextContent = content.slice(0, idx) + replacement + content.slice(idx + sel.length);
+        setContent(nextContent);
+        setDirty(true);
+        scheduleDraftPersistence(bookId, groupName, nextContent);
+        dialog.toast('已精准替换选中片段', 'success');
+        return;
+      }
+    }
+    setContent((prev) => `${prev.trimEnd()}\n\n${replacement}\n`);
+    setDirty(true);
+    dialog.toast('选中区因包含富文本格式，已附加到文档末尾', 'info');
+  };
+
+  const runDocTranslation = async (overrideMode?: 'free' | 'ai', overrideDisplay?: LinguisticsDisplayMode) => {
+    const snap = ctxMenu;
+    setCtxMenu(null);
+    setSubMenu(null);
+    const hasSel = !!(snap?.selectedText && snap.selectedText.trim().length > 0);
+    const sourceText = hasSel ? snap!.selectedText : content;
+    if (!sourceText.trim()) {
+      dialog.toast('当前没有可翻译的内容', 'warn');
+      return;
+    }
+    const prefs = loadUserLinguisticsPrefs(null, accountKey === 'guest' ? '' : accountKey);
+    const mode = overrideMode || prefs.translate_mode;
+    const display = overrideDisplay || prefs.translate_display;
+    const isGlobal = !hasSel;
+    lingTargetRef.current = {
+      source: snap?.source || 'editor',
+      selectedText: snap?.selectedText || '',
+      selStart: snap?.selStart || 0,
+      selEnd: snap?.selEnd || 0,
+      isGlobal,
+    };
+
+    const scopeLabel = isGlobal ? '全文' : '选中片段';
+    const titleLabel = mode === 'ai' ? 'AI 智能翻译' : '快速翻译（机翻）';
+
+    if (display === 'bubble') {
+      setLingBubble({
+        kind: 'translate',
+        title: titleLabel,
+        scopeLabel,
+        sourceText,
+        loading: true,
+      });
+    } else {
+      dialog.toast(`正在进行${titleLabel}（${scopeLabel}）…`, 'info');
+    }
+
+    try {
+      const res = await api.translateText({
+        text: sourceText,
+        mode,
+        engine: mode === 'free' ? prefs.translate_free_provider : 'ai',
+        target_lang: prefs.translate_target_lang,
+        context: title || doc?.title || '',
+      });
+      if (display === 'bubble') {
+        setLingBubble({
+          kind: 'translate',
+          title: titleLabel,
+          scopeLabel,
+          sourceText,
+          translation: res,
+          loading: false,
+        });
+      } else if (display === 'bilingual') {
+        applyLinguisticsTextUpdate(buildBilingualTranslationMarkdown(sourceText, res.pairs));
+      } else {
+        applyLinguisticsTextUpdate(res.translated_text);
+      }
+    } catch (err: any) {
+      const msg = err?.message || '翻译失败';
+      if (display === 'bubble') {
+        setLingBubble({
+          kind: 'translate',
+          title: titleLabel,
+          scopeLabel,
+          sourceText,
+          error: msg,
+          loading: false,
+        });
+      } else {
+        dialog.toast(msg, 'error');
+      }
+    }
+  };
+
+  const runDocPhonetics = async (overrideDisplay?: LinguisticsDisplayMode) => {
+    const snap = ctxMenu;
+    setCtxMenu(null);
+    setSubMenu(null);
+    const hasSel = !!(snap?.selectedText && snap.selectedText.trim().length > 0);
+    const sourceText = hasSel ? snap!.selectedText : content;
+    if (!sourceText.trim()) {
+      dialog.toast('当前没有可标音的内容', 'warn');
+      return;
+    }
+    const prefs = loadUserLinguisticsPrefs(null, accountKey === 'guest' ? '' : accountKey);
+    const display = overrideDisplay || prefs.phonetic_display;
+    const isGlobal = !hasSel;
+    lingTargetRef.current = {
+      source: snap?.source || 'editor',
+      selectedText: snap?.selectedText || '',
+      selStart: snap?.selStart || 0,
+      selEnd: snap?.selEnd || 0,
+      isGlobal,
+    };
+
+    const scopeLabel = isGlobal ? '全文' : '选中片段';
+    if (display === 'bubble') {
+      setLingBubble({
+        kind: 'phonetic',
+        title: '拼音与音标标注',
+        scopeLabel,
+        sourceText,
+        loading: true,
+      });
+    }
+    try {
+      const res = await generatePhoneticAnnotation(sourceText, prefs);
+      if (display === 'bubble') {
+        setLingBubble({
+          kind: 'phonetic',
+          title: '拼音与音标标注',
+          scopeLabel,
+          sourceText,
+          phonetic: res,
+          loading: false,
+        });
+      } else if (display === 'bilingual') {
+        applyLinguisticsTextUpdate(res.bilingualText);
+      } else {
+        applyLinguisticsTextUpdate(res.replacedText);
+      }
+    } catch (err: any) {
+      const msg = err?.message || '标音处理失败';
+      if (display === 'bubble') {
+        setLingBubble({
+          kind: 'phonetic',
+          title: '拼音与音标标注',
+          scopeLabel,
+          sourceText,
+          error: msg,
+          loading: false,
+        });
+      } else {
+        dialog.toast(msg, 'error');
+      }
+    }
+  };
+
+  const runDocReadAloud = () => {
+    const snap = ctxMenu;
+    setCtxMenu(null);
+    setSubMenu(null);
+    const hasSel = !!(snap?.selectedText && snap.selectedText.trim().length > 0);
+    const sourceText = hasSel ? snap!.selectedText : content;
+    if (!sourceText.trim()) {
+      dialog.toast('没有可朗读的文本', 'warn');
+      return;
+    }
+    const prefs = loadUserLinguisticsPrefs(null, accountKey === 'guest' ? '' : accountKey);
+    const label = hasSel ? `${title || doc?.title || '选中内容'}（选区）` : title || doc?.title || '全文朗读';
+    void ttsPlayer.speak(sourceText, prefs, label).catch((err: any) => {
+      dialog.toast(err?.message || '朗读启动失败', 'error');
     });
   };
 
@@ -3351,6 +3562,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 scrollContainerRef={visualScrollRef}
                 onScrollChange={() => scheduleScrollSave('visual')}
                 onReady={handleVisualReady}
+                onContextMenuRequest={(e, sel) => openDocContextMenu(e, 'visual', sel)}
                 onChange={(nextMd) => {
                   setContent(nextMd);
                   setDirty(true);
@@ -3417,8 +3629,13 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             style={{ left: ctxMenu.x, top: ctxMenu.y }}
             onContextMenu={(e) => e.preventDefault()}
             onMouseOver={(e) => {
-              if (insertAnchorRef.current && !insertAnchorRef.current.contains(e.target as Node)) {
-                scheduleCloseInsertSubmenu();
+              const tgt = e.target as Node;
+              const insideAny =
+                insertAnchorRef.current?.contains(tgt) ||
+                translateAnchorRef.current?.contains(tgt) ||
+                phoneticAnchorRef.current?.contains(tgt);
+              if (!insideAny) {
+                scheduleCloseSubMenu();
               }
             }}
           >
@@ -3426,7 +3643,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               <button
                 className="doc-ctx-item"
                 disabled={!ctxMenu.selectedText}
-                onMouseEnter={() => setInsertSubMenuPos(null)}
+                onMouseEnter={() => setSubMenu(null)}
                 onClick={() => void handleCtxCut()}
               >
                 <span className="doc-ctx-item-left"><Scissors size={13} /> 剪切</span>
@@ -3435,7 +3652,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             )}
             <button
               className="doc-ctx-item"
-              onMouseEnter={() => setInsertSubMenuPos(null)}
+              onMouseEnter={() => setSubMenu(null)}
               onClick={() => void handleCtxCopy()}
             >
               <span className="doc-ctx-item-left"><Copy size={13} /> {ctxMenu.selectedText ? '复制选中内容' : '复制全文 Markdown'}</span>
@@ -3444,7 +3661,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             {ctxMenu.source === 'editor' && (
               <button
                 className="doc-ctx-item"
-                onMouseEnter={() => setInsertSubMenuPos(null)}
+                onMouseEnter={() => setSubMenu(null)}
                 onClick={() => void handleCtxPaste()}
               >
                 <span className="doc-ctx-item-left"><Clipboard size={13} /> 粘贴</span>
@@ -3453,11 +3670,55 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             )}
             <button
               className="doc-ctx-item"
-              onMouseEnter={() => setInsertSubMenuPos(null)}
+              onMouseEnter={() => setSubMenu(null)}
               onClick={handleCtxSelectAll}
             >
               <span className="doc-ctx-item-left"><Edit3 size={13} /> 全选</span>
               <span className="doc-ctx-shortcut">Ctrl+A</span>
+            </button>
+
+            <div className="doc-ctx-sep" />
+            <div
+              ref={translateAnchorRef}
+              onMouseEnter={() => openSubMenu('translate', translateAnchorRef.current, 232, 260)}
+              onMouseLeave={scheduleCloseSubMenu}
+            >
+              <button
+                type="button"
+                className={`doc-ctx-item ${subMenu?.kind === 'translate' ? 'submenu-open' : ''}`}
+                onClick={() => void runDocTranslation()}
+              >
+                <span className="doc-ctx-item-left">
+                  <Languages size={13} /> {ctxMenu.selectedText.trim() ? '翻译选中内容' : '全文翻译'}
+                </span>
+                <ChevronRight size={13} style={{ color: 'var(--text-faint)' }} />
+              </button>
+            </div>
+            <div
+              ref={phoneticAnchorRef}
+              onMouseEnter={() => openSubMenu('phonetic', phoneticAnchorRef.current, 212, 160)}
+              onMouseLeave={scheduleCloseSubMenu}
+            >
+              <button
+                type="button"
+                className={`doc-ctx-item ${subMenu?.kind === 'phonetic' ? 'submenu-open' : ''}`}
+                onClick={() => void runDocPhonetics()}
+              >
+                <span className="doc-ctx-item-left">
+                  <BookType size={13} /> {ctxMenu.selectedText.trim() ? '为选中内容标音' : '全文标音'}
+                </span>
+                <ChevronRight size={13} style={{ color: 'var(--text-faint)' }} />
+              </button>
+            </div>
+            <button
+              type="button"
+              className="doc-ctx-item"
+              onMouseEnter={() => setSubMenu(null)}
+              onClick={() => runDocReadAloud()}
+            >
+              <span className="doc-ctx-item-left">
+                <Volume2 size={13} /> {ctxMenu.selectedText.trim() ? '朗读选中内容' : '朗读全文'}
+              </span>
             </button>
 
             {ctxMenu.source === 'editor' && (
@@ -3465,7 +3726,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 <div className="doc-ctx-sep" />
                 <button
                   className="doc-ctx-item"
-                  onMouseEnter={() => setInsertSubMenuPos(null)}
+                  onMouseEnter={() => setSubMenu(null)}
                   onClick={() => applyEditorSnippet('**', '**', '加粗文本')}
                 >
                   <span className="doc-ctx-item-left"><Bold size={13} /> 加粗</span>
@@ -3473,7 +3734,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 </button>
                 <button
                   className="doc-ctx-item"
-                  onMouseEnter={() => setInsertSubMenuPos(null)}
+                  onMouseEnter={() => setSubMenu(null)}
                   onClick={() => applyEditorSnippet('*', '*', '斜体文本')}
                 >
                   <span className="doc-ctx-item-left"><Italic size={13} /> 斜体</span>
@@ -3481,22 +3742,22 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 </button>
                 <div
                   ref={insertAnchorRef}
-                  onMouseEnter={openInsertSubmenu}
-                  onMouseLeave={scheduleCloseInsertSubmenu}
+                  onMouseEnter={() => openSubMenu('insert', insertAnchorRef.current, 216, 228)}
+                  onMouseLeave={scheduleCloseSubMenu}
                 >
                   <button
                     type="button"
-                    className={`doc-ctx-item ${insertSubMenuPos ? 'submenu-open' : ''}`}
+                    className={`doc-ctx-item ${subMenu?.kind === 'insert' ? 'submenu-open' : ''}`}
                     aria-haspopup="menu"
-                    aria-expanded={Boolean(insertSubMenuPos)}
-                    onFocus={openInsertSubmenu}
-                    onClick={() => openInsertSubmenu()}
+                    aria-expanded={subMenu?.kind === 'insert'}
+                    onFocus={() => openSubMenu('insert', insertAnchorRef.current, 216, 228)}
+                    onClick={() => openSubMenu('insert', insertAnchorRef.current, 216, 228)}
                     onKeyDown={(e) => {
                       if (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        openInsertSubmenu();
+                        openSubMenu('insert', insertAnchorRef.current, 216, 228);
                       } else if (e.key === 'ArrowLeft') {
-                        setInsertSubMenuPos(null);
+                        setSubMenu(null);
                       }
                     }}
                   >
@@ -3624,7 +3885,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
           <div className="doc-ctx-sep" />
           <button
             className="doc-ctx-item danger"
-            onMouseEnter={() => setInsertSubMenuPos(null)}
+            onMouseEnter={() => setSubMenu(null)}
             onClick={() => {
               setCtxMenu(null);
               void askDeleteDoc();
@@ -3634,50 +3895,141 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
           </button>
         </div>
 
-        {ctxMenu.source === 'editor' && insertSubMenuPos && (
+        {subMenu && (
           <div
             ref={ctxSubMenuRef}
             className="doc-ctx-menu doc-ctx-submenu"
             role="menu"
-            style={{ left: insertSubMenuPos.x, top: insertSubMenuPos.y }}
+            style={{ left: subMenu.x, top: subMenu.y }}
             onMouseEnter={clearSubCloseTimer}
-            onMouseLeave={scheduleCloseInsertSubmenu}
+            onMouseLeave={scheduleCloseSubMenu}
             onContextMenu={(e) => e.preventDefault()}
             onKeyDown={(e) => {
-              if (e.key === 'ArrowLeft') setInsertSubMenuPos(null);
+              if (e.key === 'ArrowLeft') setSubMenu(null);
             }}
           >
-            <button className="doc-ctx-item" onClick={() => { setInsertSubMenuPos(null); applyEditorSnippet('$', '$', 'E = mc^2'); }}>
-              <span className="doc-ctx-item-left"><Sigma size={13} /> 插入行内公式</span>
-              <span className="doc-ctx-shortcut">$...$</span>
-            </button>
-            <button className="doc-ctx-item" onClick={() => { setInsertSubMenuPos(null); applyEditorSnippet('\n$$\n', '\n$$\n', '\\int_{a}^{b} f(x)\\,\\mathrm{d}x'); }}>
-              <span className="doc-ctx-item-left"><Sigma size={13} /> 插入块级公式</span>
-              <span className="doc-ctx-shortcut">$$...$$</span>
-            </button>
-            <button className="doc-ctx-item" onClick={() => { setInsertSubMenuPos(null); applyEditorSnippet('## ', '', '二级标题', true); }}>
-              <span className="doc-ctx-item-left"><Heading2 size={13} /> 插入二级标题</span>
-              <span className="doc-ctx-shortcut">##</span>
-            </button>
-            <button className="doc-ctx-item" onClick={() => { setInsertSubMenuPos(null); applyEditorSnippet('> ', '', '引用说明内容', true); }}>
-              <span className="doc-ctx-item-left"><Quote size={13} /> 插入引用块</span>
-              <span className="doc-ctx-shortcut">&gt;</span>
-            </button>
-            <button
-              className="doc-ctx-item"
-              onClick={() => { setInsertSubMenuPos(null); applyEditorSnippet('\n```circuit\ntitle: 电路图\n', '\n```\n', 'terminal (60,70)\nrbox (64,70) -> (240,70) : R\nterminal (244,70)'); }}
-            >
-              <span className="doc-ctx-item-left"><PenTool size={13} /> 插入科学绘图块</span>
-              <span className="doc-ctx-shortcut">```</span>
-            </button>
-            <button className="doc-ctx-item" onClick={() => { setInsertSubMenuPos(null); applyEditorSnippet('\n```\n', '\n```\n', '// 代码片段'); }}>
-              <span className="doc-ctx-item-left"><Code size={13} /> 插入代码块</span>
-              <span className="doc-ctx-shortcut">```</span>
-            </button>
+            {subMenu.kind === 'insert' && (
+              <>
+                <button className="doc-ctx-item" onClick={() => { setSubMenu(null); applyEditorSnippet('$', '$', 'E = mc^2'); }}>
+                  <span className="doc-ctx-item-left"><Sigma size={13} /> 插入行内公式</span>
+                  <span className="doc-ctx-shortcut">$...$</span>
+                </button>
+                <button className="doc-ctx-item" onClick={() => { setSubMenu(null); applyEditorSnippet('\n$$\n', '\n$$\n', '\\int_{a}^{b} f(x)\\,\\mathrm{d}x'); }}>
+                  <span className="doc-ctx-item-left"><Sigma size={13} /> 插入块级公式</span>
+                  <span className="doc-ctx-shortcut">$$...$$</span>
+                </button>
+                <button className="doc-ctx-item" onClick={() => { setSubMenu(null); applyEditorSnippet('## ', '', '二级标题', true); }}>
+                  <span className="doc-ctx-item-left"><Heading2 size={13} /> 插入二级标题</span>
+                  <span className="doc-ctx-shortcut">##</span>
+                </button>
+                <button className="doc-ctx-item" onClick={() => { setSubMenu(null); applyEditorSnippet('> ', '', '引用说明内容', true); }}>
+                  <span className="doc-ctx-item-left"><Quote size={13} /> 插入引用块</span>
+                  <span className="doc-ctx-shortcut">&gt;</span>
+                </button>
+                <button
+                  className="doc-ctx-item"
+                  onClick={() => { setSubMenu(null); applyEditorSnippet('\n```circuit\ntitle: 电路图\n', '\n```\n', 'terminal (60,70)\nrbox (64,70) -> (240,70) : R\nterminal (244,70)'); }}
+                >
+                  <span className="doc-ctx-item-left"><PenTool size={13} /> 插入科学绘图块</span>
+                  <span className="doc-ctx-shortcut">```</span>
+                </button>
+                <button className="doc-ctx-item" onClick={() => { setSubMenu(null); applyEditorSnippet('\n```\n', '\n```\n', '// 代码片段'); }}>
+                  <span className="doc-ctx-item-left"><Code size={13} /> 插入代码块</span>
+                  <span className="doc-ctx-shortcut">```</span>
+                </button>
+              </>
+            )}
+
+            {subMenu.kind === 'translate' && (
+              <>
+                <button className="doc-ctx-item" onClick={() => void runDocTranslation('free', 'bubble')}>
+                  <span className="doc-ctx-item-left"><Languages size={13} /> 免费机翻 · 提示气泡</span>
+                </button>
+                <button className="doc-ctx-item" onClick={() => void runDocTranslation('free', 'bilingual')}>
+                  <span className="doc-ctx-item-left"><Languages size={13} /> 免费机翻 · 双语对照</span>
+                </button>
+                <button className="doc-ctx-item" onClick={() => void runDocTranslation('free', 'replace')}>
+                  <span className="doc-ctx-item-left"><Languages size={13} /> 免费机翻 · 直接覆盖</span>
+                </button>
+                <div className="doc-ctx-sep" />
+                <button className="doc-ctx-item" onClick={() => void runDocTranslation('ai', 'bubble')}>
+                  <span className="doc-ctx-item-left"><Sparkles size={13} /> AI 翻译 · 提示气泡</span>
+                </button>
+                <button className="doc-ctx-item" onClick={() => void runDocTranslation('ai', 'bilingual')}>
+                  <span className="doc-ctx-item-left"><Sparkles size={13} /> AI 翻译 · 双语对照</span>
+                </button>
+                <button className="doc-ctx-item" onClick={() => void runDocTranslation('ai', 'replace')}>
+                  <span className="doc-ctx-item-left"><Sparkles size={13} /> AI 翻译 · 直接覆盖</span>
+                </button>
+              </>
+            )}
+
+            {subMenu.kind === 'phonetic' && (
+              <>
+                <button className="doc-ctx-item" onClick={() => void runDocPhonetics('bubble')}>
+                  <span className="doc-ctx-item-left"><BookType size={13} /> 提示气泡注音</span>
+                </button>
+                <button className="doc-ctx-item" onClick={() => void runDocPhonetics('bilingual')}>
+                  <span className="doc-ctx-item-left"><BookType size={13} /> 逐行对照标音</span>
+                </button>
+                <button className="doc-ctx-item" onClick={() => void runDocPhonetics('replace')}>
+                  <span className="doc-ctx-item-left"><BookType size={13} /> 直接覆盖原文本</span>
+                </button>
+              </>
+            )}
           </div>
         )}
         </>
       )}
+
+      <LinguisticsBubblePanel
+        bubble={lingBubble}
+        accountKey={accountKey === 'guest' ? '' : accountKey}
+        onClose={() => setLingBubble(null)}
+        onSwitchTranslateEngine={(nextEngine) => {
+          if (!lingBubble) return;
+          void (async () => {
+            setLingBubble((prev) => (prev ? { ...prev, loading: true, error: undefined } : null));
+            try {
+              const prefs = loadUserLinguisticsPrefs(null, accountKey === 'guest' ? '' : accountKey);
+              const res = await api.translateText({
+                text: lingBubble.sourceText,
+                mode: nextEngine,
+                engine: nextEngine === 'free' ? prefs.translate_free_provider : 'ai',
+                target_lang: prefs.translate_target_lang,
+                context: title || doc?.title || '',
+              });
+              setLingBubble((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      title: nextEngine === 'ai' ? 'AI 智能翻译' : '快速翻译（机翻）',
+                      translation: res,
+                      loading: false,
+                    }
+                  : null,
+              );
+            } catch (e: any) {
+              setLingBubble((prev) => (prev ? { ...prev, error: e?.message || '切换翻译失败', loading: false } : null));
+            }
+          })();
+        }}
+        onApplyMode={(mode) => {
+          if (!lingBubble) return;
+          if (lingBubble.kind === 'translate' && lingBubble.translation) {
+            const textToApply =
+              mode === 'bilingual'
+                ? buildBilingualTranslationMarkdown(lingBubble.sourceText, lingBubble.translation.pairs)
+                : lingBubble.translation.translated_text;
+            applyLinguisticsTextUpdate(textToApply);
+            setLingBubble(null);
+          } else if (lingBubble.kind === 'phonetic' && lingBubble.phonetic) {
+            const textToApply = mode === 'bilingual' ? lingBubble.phonetic.bilingualText : lingBubble.phonetic.replacedText;
+            applyLinguisticsTextUpdate(textToApply);
+            setLingBubble(null);
+          }
+        }}
+      />
     </div>
   );
 };

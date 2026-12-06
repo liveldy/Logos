@@ -14,6 +14,7 @@ import {
   FileUp,
   FolderOpen,
   Globe,
+  GraduationCap,
   History,
   Image as ImageIcon,
   MessageSquarePlus,
@@ -25,14 +26,17 @@ import {
   Share2,
   Sparkles,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 import { api, handlePDFExportDelivery, isAbortError, resolveArtifactUrl } from '../api';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
-import { Book, DiagramReplaceSource, DocSummary, Document, ToolExecutionRecord, ToolJob, ToolMeta, ToolResult, ToolWorkbenchTab } from '../types';
+import { Book, CloudUser, DiagramReplaceSource, DocSummary, Document, ToolExecutionRecord, ToolJob, ToolMeta, ToolResult, ToolWorkbenchTab } from '../types';
+import { CollabPanel } from './CollabPanel';
 import { MarkdownLatexView, renderDiagramToSVGString } from './MarkdownLatexView';
 import { QuizSourceMeta, QuizWorkbenchPanel } from './QuizWorkbenchPanel';
 import { ScientificDiagramEditor } from './ScientificDiagramEditor';
+import { TeachingPanel } from './TeachingPanel';
 import { convertBlockToSFG, convertSFGToBlock, simplifyControlDiagram } from '../utils/controlDiagram';
 
 const DIAGRAM_ENGINE_GROUPS: Array<Array<{ value: string; label: string }>> = [
@@ -432,6 +436,11 @@ interface Props {
   onCreateDocFromTool: (title: string, markdown: string) => void;
   onSendToAssistant: (prompt: string) => void;
   onShareImageBlob?: (file: File, previewUrl: string, title: string) => void;
+  cloudUser?: CloudUser | null;
+  onRequireAuth?: () => void;
+  onOpenFriends?: () => void;
+  onOpenKBDoc?: (docId: string) => void;
+  onKBRefresh?: () => void;
 }
 
 export const ToolWorkbenchPane: React.FC<Props> = ({
@@ -454,7 +463,14 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   onCreateDocFromTool,
   onSendToAssistant,
   onShareImageBlob,
+  cloudUser = null,
+  onRequireAuth,
+  onOpenFriends,
+  onOpenKBDoc,
+  onKBRefresh,
 }) => {
+  const [teachingFriendPrefill, setTeachingFriendPrefill] = useState('');
+  const [collabFriendPrefill, setCollabFriendPrefill] = useState('');
   // 1. Document Converter (Import & PDF Export)
   const [convDir, setConvDir] = useState<'import' | 'export_pdf'>('import');
   const [convFile, setConvFile] = useState<{ filename: string; file_path: string; rel_path?: string; localFile?: File } | null>(null);
@@ -686,7 +702,22 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
         setConvDir('import');
         if (input.mode) setConvMode(input.mode);
         if (typeof input.page_range === 'string') setPageRange(input.page_range);
-        if (input.file_path) setConvFile({ filename: input.file_path.split(/[\\/]/).pop() || 'file', file_path: input.file_path });
+        if (input.vault_file_url) {
+          const vUrl = String(input.vault_file_url);
+          const fname = String(input.file_path || 'vault_file').split(/[\\/]/).pop() || 'vault_file';
+          fetch(vUrl)
+            .then((r) => {
+              if (!r.ok) throw new Error('无法读取资源仓文件');
+              return r.blob();
+            })
+            .then((blob) => {
+              const f = new File([blob], fname, { type: blob.type || 'application/octet-stream' });
+              void handleFileUpload(f);
+            })
+            .catch((er: any) => setConvErr(er?.message || '加载资源仓文件失败'));
+        } else if (input.file_path) {
+          setConvFile({ filename: input.file_path.split(/[\\/]/).pop() || 'file', file_path: input.file_path });
+        }
       }
       if (output) setConvRes(output);
     } else if (toolId === 'meta_search') {
@@ -739,6 +770,12 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     } else if (toolId === 'quiz_engine') {
       onTabChange('quiz');
       if (input.markdown_content) setQuizImportMd(input.markdown_content);
+    } else if (toolId === 'teaching') {
+      onTabChange('teaching');
+      if (input.friend_id) setTeachingFriendPrefill(String(input.friend_id));
+    } else if (toolId === 'collab') {
+      onTabChange('collab');
+      if (input.friend_id) setCollabFriendPrefill(String(input.friend_id));
     }
   }, [prefillTool]);
 
@@ -1204,6 +1241,18 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           onClick={() => onTabChange('quiz')}
         >
           <ClipboardCheck size={14} /> 测验
+        </button>
+        <button
+          className={`btn btn-sm ${activeTab === 'teaching' ? 'btn-primary' : ''}`}
+          onClick={() => onTabChange('teaching')}
+        >
+          <GraduationCap size={14} /> 教学工具
+        </button>
+        <button
+          className={`btn btn-sm ${activeTab === 'collab' ? 'btn-primary' : ''}`}
+          onClick={() => onTabChange('collab')}
+        >
+          <Users size={14} /> 协作工具
         </button>
         {customTools.length > 0 && (
           <button
@@ -1980,6 +2029,44 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             onLoadDocContent={onLoadDocContent}
             onSaveQuizResultDoc={onSaveQuizResultDoc}
             onSendToAssistant={onSendToAssistant}
+          />
+        )}
+
+        {activeTab === 'teaching' && (
+          <TeachingPanel
+            cloudUser={cloudUser}
+            theme={theme}
+            docs={docs}
+            books={books}
+            prefillFriendId={teachingFriendPrefill}
+            onConsumePrefillFriend={() => setTeachingFriendPrefill('')}
+            onRequireAuth={() => onRequireAuth?.()}
+            onOpenFriends={onOpenFriends}
+            onOpenKBDoc={onOpenKBDoc}
+            onKBRefresh={onKBRefresh}
+            onOpenQuizDoc={(docId) => {
+              void api
+                .getCloudDoc(docId)
+                .then((d) => {
+                  setQuizImportMd(d.content);
+                  onTabChange('quiz');
+                })
+                .catch(() => {});
+            }}
+          />
+        )}
+
+        {activeTab === 'collab' && (
+          <CollabPanel
+            cloudUser={cloudUser}
+            theme={theme}
+            docs={docs}
+            books={books}
+            prefillFriendId={collabFriendPrefill}
+            onConsumePrefillFriend={() => setCollabFriendPrefill('')}
+            onRequireAuth={() => onRequireAuth?.()}
+            onOpenFriends={onOpenFriends}
+            onKBRefresh={onKBRefresh}
           />
         )}
 

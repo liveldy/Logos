@@ -28,10 +28,14 @@
 - **初始化 Python 转换依赖**：`cd worker && .\setup_worker.ps1`
 - **全量构建所有端产物**：`.\scripts\build_all.ps1`
 
+- **个人云端资源仓与内置预览**：独立「资源仓」工作区支持多文件拖拽上传、文件夹整理、网格/列表切换与右键菜单，PDF、Word、音视频与代码可在 Logos 本体直接预览。
+- **文档多语言与无障碍辅助**：支持选中文本或全文一键翻译（免费机翻 / AI 翻译）、中英文拼音与国际音标标注（覆盖/对照/气泡三种呈现）与三端语音朗读。
+- **好友圈、1对1 教学与多 AI 协同**：支持用户 ID 互加好友、开展 AI 教师/好友 1 对 1 教学课程，并在协作工坊中让多位好友与各自 AI 联合审阅、锁章撰写、Diff 对比并合并入库。
+
 规范化发行产物位于 `dist/`（与 GitHub Releases 资产命名统一）：
 - `dist/LogosDesktop.exe` — Windows 原生桌面客户端
-- `dist/Logos-v1.5.1-Setup.exe` — Windows NSIS 安装包
-- `dist/Logos-v1.5.1.apk` — Android 移动端安装包
+- `dist/Logos-v1.6.0-Setup.exe` — Windows NSIS 安装包
+- `dist/Logos-v1.6.0.apk` — Android 移动端安装包
 
 ---
 

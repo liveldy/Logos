@@ -1,13 +1,28 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Cloud, Download, RefreshCw, Sparkles, X } from 'lucide-react';
+import { Check, Cloud, Cpu, Download, Info, Languages, Play, RefreshCw, Sparkles, Square, Volume2, X } from 'lucide-react';
 import {
   api,
   CLIENT_APP_VERSION,
   getLegacyGuestLLM,
   getSavedUserLLM,
+  loadUserLinguisticsPrefs,
+  saveLocalLinguisticsPrefs,
   saveUserLLM,
 } from '../api';
-import { CloudUser, CloudUserSettings, LLMModelInfo, SystemStatus, UpdateManifest } from '../types';
+import {
+  CloudUser,
+  CloudUserSettings,
+  FreeTranslateProvider,
+  LinguisticsDisplayMode,
+  LLMModelInfo,
+  PinyinToneStyle,
+  SystemStatus,
+  TranslateEngineMode,
+  TTSEngineMode,
+  UpdateManifest,
+  UserLinguisticsPrefs,
+} from '../types';
+import { ttsPlayer } from '../utils/ttsPlayer';
 import { useDialog } from './DialogContext';
 
 interface Props {
@@ -146,9 +161,28 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
   const [downloadingUpdate, setDownloadingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateManifest | null>(null);
 
+  const [activeTab, setActiveTab] = useState<'models' | 'linguistics' | 'speech' | 'about'>('models');
+  const [lingPrefs, setLingPrefs] = useState<UserLinguisticsPrefs>(() => loadUserLinguisticsPrefs(null, uid));
+  const [sysVoices, setSysVoices] = useState<SpeechSynthesisVoice[]>([]);
+
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setLingPrefs(loadUserLinguisticsPrefs(null, uid));
+  }, [uid]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.speechSynthesis) return;
+    const syncVoices = () => {
+      const list = window.speechSynthesis.getVoices() || [];
+      setSysVoices(list);
+    };
+    syncVoices();
+    window.speechSynthesis.addEventListener?.('voiceschanged', syncVoices);
+    return () => window.speechSynthesis.removeEventListener?.('voiceschanged', syncVoices);
+  }, []);
 
   useEffect(() => {
     (async () => {
@@ -164,6 +198,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             setApiKey(us.llm_api_key_masked || '');
             setHadAccountKey(!!us.llm_api_key_set);
             setDefaultPolicy(us.default_policy || c.default_policy || 'ask_always');
+            setLingPrefs(loadUserLinguisticsPrefs(us.prefs || c.prefs, uid));
             saveUserLLM(
               {
                 provider: us.llm_provider || c.llm_provider,
@@ -187,6 +222,9 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
           setModel(c.llm_model);
           setApiKey(c.llm_api_key_masked || '');
           setDefaultPolicy(c.default_policy || 'ask_always');
+        }
+        if (c.prefs) {
+          setLingPrefs(loadUserLinguisticsPrefs(c.prefs, uid));
         }
       } catch {
         // Offline or network hiccup
@@ -264,6 +302,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     setSaving(true);
     setMsg('');
     setErr('');
+    saveLocalLinguisticsPrefs(lingPrefs, uid);
     try {
       const trimmedKey = apiKey.trim();
       const clearKey = hadAccountKey && trimmedKey === '';
@@ -274,6 +313,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
           llm_model: model.trim(),
           default_policy: defaultPolicy,
           clear_api_key: clearKey,
+          prefs: lingPrefs,
           ...(trimmedKey && !trimmedKey.includes('****') ? { llm_api_key: trimmedKey } : {}),
         });
         setHadAccountKey(!!res.settings.llm_api_key_set);
@@ -307,6 +347,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             llm_base_url: baseUrl.trim(),
             llm_model: model.trim(),
             default_policy: defaultPolicy,
+            prefs: lingPrefs,
           };
           if (trimmedKey && !trimmedKey.includes('****')) {
             payload.llm_api_key = trimmedKey;
@@ -316,7 +357,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
       }
       setMsg(uid ? '已保存并同步至云端账号' : '已保存（本地模式）');
       onReconnected();
-      dialog.toast(uid ? '模型设置已保存并同步至账号' : '模型设置已保存在本地', 'success');
+      dialog.toast(uid ? '设置已保存并同步至账号' : '设置已保存在本地', 'success');
     } catch (e: any) {
       setErr(e.message || '保存失败');
     } finally {
@@ -332,260 +373,516 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
 
   return (
     <div className="modal-backdrop">
-      <div className="modal-card" style={{ maxWidth: 620 }} onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+      <div className="modal-card" style={{ maxWidth: 680, maxHeight: '90dvh', display: 'flex', flexDirection: 'column' }} onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexShrink: 0 }}>
           <h3 style={{ margin: 0 }}>设置</h3>
           <button className="btn btn-icon" onClick={onClose} title="关闭" aria-label="关闭">
             <X size={16} />
           </button>
         </div>
 
-        {/* AI Model Config (#15) */}
-        <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              <strong>模型配置</strong>
-              {cloudUser ? (
-                <span className="badge badge-ok" style={{ fontSize: 11 }}>
-                  <Cloud size={11} /> 随账号同步（{cloudUser.display_name || cloudUser.username || cloudUser.email}）
-                </span>
-              ) : (
-                <span className="badge" style={{ fontSize: 11 }}>仅保存在当前设备（登录后可跨端同步）</span>
-              )}
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>模型平台</label>
-              <select
-                className="select"
-                style={{ width: 'auto', minWidth: 170, padding: '5px 8px', fontSize: 12.5 }}
-                value={normalizeProviderId(provider)}
-                onChange={(e) => {
-                  const nextId = e.target.value;
-                  setProvider(nextId);
-                  const preset = LLM_PRESETS.find((x) => x.id === nextId);
-                  if (preset && nextId !== 'custom') {
-                    setBaseUrl(preset.url);
-                    setModel(preset.model);
-                    setCustomModelInput(false);
-                  } else if (nextId === 'custom') {
-                    setCustomModelInput(true);
-                  }
-                  setModelsList([]);
-                  setShowModelMenu(false);
-                }}
-              >
-                {LLM_PRESETS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+        {/* Settings Tabs Navigation */}
+        <div className="settings-tabs-bar" role="tablist" aria-label="设置分页">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'models'}
+            className={`settings-tab-btn ${activeTab === 'models' ? 'active' : ''}`}
+            onClick={() => setActiveTab('models')}
+          >
+            <Cpu size={14} /> 模型配置
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'linguistics'}
+            className={`settings-tab-btn ${activeTab === 'linguistics' ? 'active' : ''}`}
+            onClick={() => setActiveTab('linguistics')}
+          >
+            <Languages size={14} /> 翻译与标音
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'speech'}
+            className={`settings-tab-btn ${activeTab === 'speech' ? 'active' : ''}`}
+            onClick={() => setActiveTab('speech')}
+          >
+            <Volume2 size={14} /> 朗读配置
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'about'}
+            className={`settings-tab-btn ${activeTab === 'about' ? 'active' : ''}`}
+            onClick={() => setActiveTab('about')}
+          >
+            <Info size={14} /> 关于与更新
+          </button>
+        </div>
 
-          {(() => {
-            const activePreset = LLM_PRESETS.find((p) => p.id === normalizeProviderId(provider));
-            const presetModels: LLMModelInfo[] = (activePreset?.models || []).map((id) => ({
-              id,
-              owned_by: activePreset?.name || provider,
-              capabilities: [],
-            }));
-            const mergedMap = new Map<string, LLMModelInfo>();
-            for (const m of displayModels) mergedMap.set(m.id, m);
-            for (const pm of presetModels) {
-              if (!mergedMap.has(pm.id)) mergedMap.set(pm.id, pm);
-            }
-            const combinedModels = Array.from(mergedMap.values());
-            const isListedModel = combinedModels.some((m) => m.id === model);
-            const showCustomBox = customModelInput || provider === 'custom' || (!!model && !isListedModel);
-
-            return (
-              <div className="form-grid-2">
-                <div>
-                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Base URL</label>
-                  <input
-                    className="input mono"
-                    value={baseUrl}
-                    placeholder="https://api.example.com/v1"
-                    onChange={(e) => setBaseUrl(e.target.value)}
-                  />
+        <div style={{ overflowY: 'auto', flex: 1, paddingRight: 2 }}>
+          {activeTab === 'models' && (
+            <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <strong>AI 模型配置</strong>
+                  {cloudUser ? (
+                    <span className="badge badge-ok" style={{ fontSize: 11 }}>
+                      <Cloud size={11} /> 随账号同步（{cloudUser.display_name || cloudUser.username || cloudUser.email}）
+                    </span>
+                  ) : (
+                    <span className="badge" style={{ fontSize: 11 }}>当前设备本地保存</span>
+                  )}
                 </div>
-                <div style={{ position: 'relative' }}>
-                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>模型选择</label>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <select
-                      className="select mono"
-                      style={{ flex: 1, minWidth: 0 }}
-                      value={showCustomBox || !isListedModel ? '__custom__' : model}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        if (val === '__custom__') {
-                          setCustomModelInput(true);
-                        } else {
-                          setCustomModelInput(false);
-                          setModel(val);
-                        }
-                      }}
-                    >
-                      {combinedModels.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.id}{m.capabilities && m.capabilities.length > 0 ? ` (${m.capabilities.join(' · ')})` : ''}
-                        </option>
-                      ))}
-                      <option value="__custom__">+ 自定义输入模型 ID...</option>
-                    </select>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      disabled={fetchingModels}
-                      onClick={fetchModelsList}
-                      title="从当前 API 获取实时可用模型列表"
-                    >
-                      <RefreshCw size={13} className={fetchingModels ? 'spin' : ''} /> {fetchingModels ? '获取中' : '拉取'}
-                    </button>
-                  </div>
-                  {showCustomBox && (
-                    <input
-                      className="input mono"
-                      style={{ marginTop: 6 }}
-                      value={model}
-                      onChange={(e) => setModel(e.target.value)}
-                      placeholder="输入自定义模型名称，如 gpt-5 / claude-sonnet-4-5"
-                    />
-                  )}
-                  {showModelMenu && displayModels.length > 0 && (
-                    <div className="model-dropdown">
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 10px', borderBottom: '1px solid var(--border)', fontSize: 11, color: 'var(--text-faint)' }}>
-                        <span>已从接口获取 {displayModels.length} 个模型</span>
-                        <button type="button" className="btn btn-sm" style={{ padding: '1px 6px', fontSize: 11 }} onClick={() => setShowModelMenu(false)}>
-                          收起
-                        </button>
-                      </div>
-                      {displayModels.map((m) => (
-                        <button
-                          key={m.id}
-                          type="button"
-                          className={`model-option ${model === m.id ? 'active' : ''}`}
-                          onClick={() => {
-                            setCustomModelInput(false);
-                            setModel(m.id);
-                            setShowModelMenu(false);
-                          }}
-                        >
-                          <span className="mono" style={{ fontSize: 12.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {m.id}
-                          </span>
-                          <span style={{ display: 'flex', gap: 4, flexShrink: 0, flexWrap: 'wrap' }}>
-                            {(m.capabilities || []).map((cap) => (
-                              <span key={cap} className={`badge ${CAP_STYLE[cap] || ''}`} style={{ fontSize: 10, padding: '1px 6px' }}>
-                                {cap}
-                              </span>
-                            ))}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>模型平台</label>
+                  <select
+                    className="select"
+                    style={{ width: 'auto', minWidth: 170, padding: '5px 8px', fontSize: 12.5 }}
+                    value={normalizeProviderId(provider)}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setProvider(nextId);
+                      const preset = LLM_PRESETS.find((x) => x.id === nextId);
+                      if (preset && nextId !== 'custom') {
+                        setBaseUrl(preset.url);
+                        setModel(preset.model);
+                        setCustomModelInput(false);
+                      } else if (nextId === 'custom') {
+                        setCustomModelInput(true);
+                      }
+                      setModelsList([]);
+                      setShowModelMenu(false);
+                    }}
+                  >
+                    {LLM_PRESETS.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
-            );
-          })()}
 
-          <div className="form-grid-2">
-            <div>
-              <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>API Key</label>
-              <input
-                className="input mono"
-                type="password"
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                placeholder={hadAccountKey ? '已安全加密存储（留空保存可清除）' : 'sk-...'}
-              />
-            </div>
-            <div>
-              <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>新对话默认写入策略</label>
-              <select className="select" value={defaultPolicy} onChange={(e) => setDefaultPolicy(e.target.value)}>
-                <option value="ask_always">每次确认</option>
-                <option value="ask_modify">仅新建自动允许</option>
-                <option value="session_auto">会话自动允许</option>
-              </select>
-            </div>
-          </div>
+              {(() => {
+                const activePreset = LLM_PRESETS.find((p) => p.id === normalizeProviderId(provider));
+                const presetModels: LLMModelInfo[] = (activePreset?.models || []).map((id) => ({
+                  id,
+                  owned_by: activePreset?.name || provider,
+                  capabilities: [],
+                }));
+                const mergedMap = new Map<string, LLMModelInfo>();
+                for (const m of displayModels) mergedMap.set(m.id, m);
+                for (const pm of presetModels) {
+                  if (!mergedMap.has(pm.id)) mergedMap.set(pm.id, pm);
+                }
+                const combinedModels = Array.from(mergedMap.values());
+                const isListedModel = combinedModels.some((m) => m.id === model);
+                const showCustomBox = customModelInput || provider === 'custom' || (!!model && !isListedModel);
 
-          {cloudUser && !hadAccountKey && guestFallback?.api_key && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '6px 10px', borderRadius: 8, background: 'var(--bg-elevated)', border: '1px solid var(--border)', fontSize: 12 }}>
-              <span style={{ color: 'var(--text-muted)' }}>检测到当前设备存在本地访客 API 配置，可直接载入并同步至账号</span>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => {
-                  if (guestFallback.provider) setProvider(guestFallback.provider);
-                  if (guestFallback.base_url) setBaseUrl(guestFallback.base_url);
-                  if (guestFallback.model) setModel(guestFallback.model);
-                  if (guestFallback.api_key) setApiKey(guestFallback.api_key);
-                  dialog.toast('已载入本机配置，请点击「保存」完成云端同步', 'info');
-                }}
-              >
-                载入本地配置
-              </button>
+                return (
+                  <div className="form-grid-2">
+                    <div>
+                      <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Base URL</label>
+                      <input
+                        className="input mono"
+                        value={baseUrl}
+                        placeholder="https://api.example.com/v1"
+                        onChange={(e) => setBaseUrl(e.target.value)}
+                      />
+                    </div>
+                    <div style={{ position: 'relative' }}>
+                      <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>模型选择</label>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <select
+                          className="select mono"
+                          style={{ flex: 1, minWidth: 0 }}
+                          value={showCustomBox || !isListedModel ? '__custom__' : model}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val === '__custom__') {
+                              setCustomModelInput(true);
+                            } else {
+                              setCustomModelInput(false);
+                              setModel(val);
+                            }
+                          }}
+                        >
+                          {combinedModels.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.id}{m.capabilities && m.capabilities.length > 0 ? ` (${m.capabilities.join(' · ')})` : ''}
+                            </option>
+                          ))}
+                          <option value="__custom__">+ 自定义输入模型 ID...</option>
+                        </select>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={fetchingModels}
+                          onClick={fetchModelsList}
+                          title="从当前 API 获取实时可用模型列表"
+                        >
+                          <RefreshCw size={13} className={fetchingModels ? 'spin' : ''} /> {fetchingModels ? '获取中' : '拉取'}
+                        </button>
+                      </div>
+                      {showCustomBox && (
+                        <input
+                          className="input mono"
+                          style={{ marginTop: 6 }}
+                          value={model}
+                          onChange={(e) => setModel(e.target.value)}
+                          placeholder="输入自定义模型名称，如 gpt-5 / claude-sonnet-4-5"
+                        />
+                      )}
+                      {showModelMenu && displayModels.length > 0 && (
+                        <div className="model-dropdown">
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 10px', borderBottom: '1px solid var(--border)', fontSize: 11, color: 'var(--text-faint)' }}>
+                            <span>已从接口获取 {displayModels.length} 个模型</span>
+                            <button type="button" className="btn btn-sm" style={{ padding: '1px 6px', fontSize: 11 }} onClick={() => setShowModelMenu(false)}>
+                              收起
+                            </button>
+                          </div>
+                          {displayModels.map((m) => (
+                            <button
+                              key={m.id}
+                              type="button"
+                              className={`model-option ${model === m.id ? 'active' : ''}`}
+                              onClick={() => {
+                                setCustomModelInput(false);
+                                setModel(m.id);
+                                setShowModelMenu(false);
+                              }}
+                            >
+                              <span className="mono" style={{ fontSize: 12.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {m.id}
+                              </span>
+                              <span style={{ display: 'flex', gap: 4, flexShrink: 0, flexWrap: 'wrap' }}>
+                                {(m.capabilities || []).map((cap) => (
+                                  <span key={cap} className={`badge ${CAP_STYLE[cap] || ''}`} style={{ fontSize: 10, padding: '1px 6px' }}>
+                                    {cap}
+                                  </span>
+                                ))}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <div className="form-grid-2">
+                <div>
+                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>API Key</label>
+                  <input
+                    className="input mono"
+                    type="password"
+                    value={apiKey}
+                    onChange={(e) => setApiKey(e.target.value)}
+                    placeholder={hadAccountKey ? '已安全加密存储（留空保存可清除）' : 'sk-...'}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>新对话默认写入策略</label>
+                  <select className="select" value={defaultPolicy} onChange={(e) => setDefaultPolicy(e.target.value)}>
+                    <option value="ask_always">每次确认</option>
+                    <option value="ask_modify">仅新建自动允许</option>
+                    <option value="session_auto">会话自动允许</option>
+                  </select>
+                </div>
+              </div>
+
+              {cloudUser && !hadAccountKey && guestFallback?.api_key && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '6px 10px', borderRadius: 8, background: 'var(--bg-elevated)', border: '1px solid var(--border)', fontSize: 12 }}>
+                  <span style={{ color: 'var(--text-muted)' }}>检测到当前设备存在本地访客 API 配置，可直接载入并同步至账号</span>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      if (guestFallback.provider) setProvider(guestFallback.provider);
+                      if (guestFallback.base_url) setBaseUrl(guestFallback.base_url);
+                      if (guestFallback.model) setModel(guestFallback.model);
+                      if (guestFallback.api_key) setApiKey(guestFallback.api_key);
+                      dialog.toast('已载入本机配置，请点击「保存」完成云端同步', 'info');
+                    }}
+                  >
+                    载入本地配置
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
-          {err && <div style={{ color: 'var(--danger)', fontSize: 12.5 }}>{err}</div>}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
-            <span style={{ fontSize: 12.5, color: 'var(--ok)' }}>{msg}</span>
-            <button className="btn btn-primary" disabled={saving} onClick={saveConfig}>
-              <Check size={15} /> {saving ? '保存中...' : '保存'}
-            </button>
-          </div>
-        </div>
-
-        {/* Version & Update Check (#13) */}
-        <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Sparkles size={15} color="var(--accent)" />
-              <strong>软件版本</strong>
-              <span className="badge mono">v{CLIENT_APP_VERSION}</span>
-            </div>
-            <button type="button" className="btn btn-sm" disabled={checkingUpdate} onClick={handleCheckUpdate}>
-              <RefreshCw size={13} className={checkingUpdate ? 'spin' : ''} /> {checkingUpdate ? '检查中...' : '检查更新'}
-            </button>
-          </div>
-
-          {updateInfo && (
-            <div style={{ paddingTop: 6, borderTop: '1px solid var(--border)', fontSize: 12.5 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                <span>
-                  服务端最新版本：<strong className="mono">v{updateInfo.latest_version}</strong>
-                  {hasNewerVersion ? (
-                    <span className="badge badge-warn" style={{ marginLeft: 8 }}>有新版本</span>
-                  ) : (
-                    <span className="badge badge-ok" style={{ marginLeft: 8 }}>已是最新</span>
-                  )}
-                </span>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  {hasNewerVersion && (
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-primary"
-                      disabled={downloadingUpdate}
-                      onClick={triggerDownloadUpdate}
+          {activeTab === 'linguistics' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <strong>文档翻译配置</strong>
+                <div className="form-grid-2">
+                  <div>
+                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>默认翻译引擎</label>
+                    <select
+                      className="select"
+                      value={lingPrefs.translate_mode}
+                      onChange={(e) => setLingPrefs((p) => ({ ...p, translate_mode: e.target.value as TranslateEngineMode }))}
                     >
-                      <Download size={13} /> {downloadingUpdate ? '下载中...' : '立即更新'}
-                    </button>
-                  )}
-                  <a className="btn btn-sm" href={updateInfo.github_releases_url} target="_blank" rel="noreferrer">
-                    历史版本
-                  </a>
+                      <option value="free">传统机翻（默认，免费无额度消耗）</option>
+                      <option value="ai">AI 翻译（使用当前配置大模型）</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>机翻接口渠道</label>
+                    <select
+                      className="select"
+                      value={lingPrefs.translate_free_provider}
+                      onChange={(e) => setLingPrefs((p) => ({ ...p, translate_free_provider: e.target.value as FreeTranslateProvider }))}
+                    >
+                      <option value="auto">智能切换（Google 优先 · MyMemory 备援）</option>
+                      <option value="google">Google 免费翻译</option>
+                      <option value="mymemory">MyMemory 免费翻译</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>翻译结果呈现方式</label>
+                    <select
+                      className="select"
+                      value={lingPrefs.translate_display}
+                      onChange={(e) => setLingPrefs((p) => ({ ...p, translate_display: e.target.value as LinguisticsDisplayMode }))}
+                    >
+                      <option value="bubble">提示型气泡（不修改原文，单独浮窗展示）</option>
+                      <option value="bilingual">对照文本（逐行原文 + 译文双语排版）</option>
+                      <option value="replace">直接覆盖（用译文直接替换原文本）</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>目标语言</label>
+                    <select
+                      className="select"
+                      value={lingPrefs.translate_target_lang}
+                      onChange={(e) => setLingPrefs((p) => ({ ...p, translate_target_lang: e.target.value }))}
+                    >
+                      <option value="auto">自动互译（中文→英文 / 外文→简体中文）</option>
+                      <option value="zh-CN">简体中文</option>
+                      <option value="en">English (英语)</option>
+                      <option value="ja">日本語</option>
+                      <option value="fr">Français</option>
+                      <option value="de">Deutsch</option>
+                    </select>
+                  </div>
                 </div>
               </div>
-              {updateInfo.changelog && (
-                <div style={{ marginTop: 6, color: 'var(--text-muted)', whiteSpace: 'pre-line', lineHeight: 1.5 }}>
-                  {updateInfo.changelog}
+
+              <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <strong>中文拼音与外文音标配置</strong>
+                <div className="form-grid-2">
+                  <div>
+                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>标音结果呈现方式</label>
+                    <select
+                      className="select"
+                      value={lingPrefs.phonetic_display}
+                      onChange={(e) => setLingPrefs((p) => ({ ...p, phonetic_display: e.target.value as LinguisticsDisplayMode }))}
+                    >
+                      <option value="bubble">提示型气泡（词上注音卡片，不改原文）</option>
+                      <option value="bilingual">对照文本（一行原文 + 一行注音/音标）</option>
+                      <option value="replace">直接覆盖（直接转为拼音/音标文本）</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>汉语拼音声调样式</label>
+                    <select
+                      className="select"
+                      value={lingPrefs.phonetic_cn_style}
+                      onChange={(e) => setLingPrefs((p) => ({ ...p, phonetic_cn_style: e.target.value as PinyinToneStyle }))}
+                    >
+                      <option value="symbol">带调号字母（例：zhī míng）</option>
+                      <option value="tone_num">数字声调（例：zhi1 ming2）</option>
+                      <option value="plain">无声调（例：zhi ming）</option>
+                    </select>
+                  </div>
+                </div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={lingPrefs.phonetic_en_oov_ai}
+                    onChange={(e) => setLingPrefs((p) => ({ ...p, phonetic_en_oov_ai: e.target.checked }))}
+                  />
+                  生僻外文专有名词离线词库未收录时，自动使用在线词典 / AI 补全国际音标（IPA）
+                </label>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'speech' && (
+            <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <strong>朗读引擎与音色参数</strong>
+              <div className="form-grid-2">
+                <div>
+                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>朗读合成引擎</label>
+                  <select
+                    className="select"
+                    value={lingPrefs.tts_engine}
+                    onChange={(e) => setLingPrefs((p) => ({ ...p, tts_engine: e.target.value as TTSEngineMode }))}
+                  >
+                    <option value="system">系统原生语音引擎（免费 · 跨端即时响应）</option>
+                    <option value="ai">云端 AI 拟真语音（OpenAI /audio/speech，无支持时自动降级）</option>
+                  </select>
+                </div>
+                {lingPrefs.tts_engine === 'ai' ? (
+                  <div>
+                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>AI 音色选择</label>
+                    <select
+                      className="select"
+                      value={lingPrefs.tts_ai_voice}
+                      onChange={(e) => setLingPrefs((p) => ({ ...p, tts_ai_voice: e.target.value }))}
+                    >
+                      <option value="alloy">alloy (均衡清晰)</option>
+                      <option value="nova">nova (明亮自然)</option>
+                      <option value="shimmer">shimmer (柔和温润)</option>
+                      <option value="echo">echo (沉稳磁性)</option>
+                      <option value="onyx">onyx (低沉播音)</option>
+                      <option value="fable">fable (叙事表达)</option>
+                    </select>
+                  </div>
+                ) : (
+                  <div>
+                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>系统朗读发音人</label>
+                    <select
+                      className="select"
+                      value={lingPrefs.tts_voice}
+                      onChange={(e) => setLingPrefs((p) => ({ ...p, tts_voice: e.target.value }))}
+                    >
+                      <option value="">自动匹配文本语言（推荐）</option>
+                      {sysVoices.map((v) => (
+                        <option key={`${v.voiceURI}_${v.name}`} value={v.name}>
+                          {v.name} ({v.lang})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              <div className="form-grid-2">
+                <div>
+                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                    <span>语速倍率</span>
+                    <span className="mono">{lingPrefs.tts_rate.toFixed(2)}x</span>
+                  </label>
+                  <input
+                    type="range"
+                    min="0.6"
+                    max="2.0"
+                    step="0.05"
+                    value={lingPrefs.tts_rate}
+                    onChange={(e) => setLingPrefs((p) => ({ ...p, tts_rate: Number(e.target.value) }))}
+                    style={{ width: '100%' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                    <span>音调高低（系统语音）</span>
+                    <span className="mono">{lingPrefs.tts_pitch.toFixed(2)}</span>
+                  </label>
+                  <input
+                    type="range"
+                    min="0.6"
+                    max="1.5"
+                    step="0.05"
+                    value={lingPrefs.tts_pitch}
+                    onChange={(e) => setLingPrefs((p) => ({ ...p, tts_pitch: Number(e.target.value) }))}
+                    style={{ width: '100%' }}
+                  />
+                </div>
+              </div>
+
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={lingPrefs.tts_skip_code}
+                  onChange={(e) => setLingPrefs((p) => ({ ...p, tts_skip_code: e.target.checked }))}
+                />
+                朗读时自动跳过 Markdown 代码块、原始链接 URL 与 LaTeX 公式源码
+              </label>
+
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    void ttsPlayer
+                      .speak('知明 Logos 智能工作台朗读试听，Read aloud voice check.', lingPrefs, '朗读试听')
+                      .catch((e: any) => dialog.toast(e?.message || '试听失败', 'error'));
+                  }}
+                >
+                  <Play size={13} /> 试听当前效果
+                </button>
+                <button type="button" className="btn btn-sm" onClick={() => ttsPlayer.stop()}>
+                  <Square size={12} /> 停止试听
+                </button>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'about' && (
+            <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Sparkles size={15} color="var(--accent)" />
+                  <strong>知明 Logos 客户端</strong>
+                  <span className="badge mono">v{CLIENT_APP_VERSION}</span>
+                </div>
+                <button type="button" className="btn btn-sm" disabled={checkingUpdate} onClick={handleCheckUpdate}>
+                  <RefreshCw size={13} className={checkingUpdate ? 'spin' : ''} /> {checkingUpdate ? '检查中...' : '检查更新'}
+                </button>
+              </div>
+
+              {updateInfo && (
+                <div style={{ paddingTop: 8, borderTop: '1px solid var(--border)', fontSize: 12.5 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                    <span>
+                      服务端最新版本：<strong className="mono">v{updateInfo.latest_version}</strong>
+                      {hasNewerVersion ? (
+                        <span className="badge" style={{ marginLeft: 8, borderColor: 'var(--accent)', color: 'var(--accent)' }}>有新版本</span>
+                      ) : (
+                        <span className="badge badge-ok" style={{ marginLeft: 8 }}>已是最新</span>
+                      )}
+                    </span>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {hasNewerVersion && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          disabled={downloadingUpdate}
+                          onClick={triggerDownloadUpdate}
+                        >
+                          <Download size={13} /> {downloadingUpdate ? '下载中...' : '立即更新'}
+                        </button>
+                      )}
+                      <a className="btn btn-sm" href={updateInfo.github_releases_url} target="_blank" rel="noreferrer">
+                        历史版本
+                      </a>
+                    </div>
+                  </div>
+                  {updateInfo.changelog && (
+                    <div style={{ marginTop: 8, color: 'var(--text-muted)', whiteSpace: 'pre-line', lineHeight: 1.55 }}>
+                      {updateInfo.changelog}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
+          )}
+        </div>
+
+        <div style={{ paddingTop: 10, borderTop: '1px solid var(--border)', marginTop: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+          <div style={{ fontSize: 12.5 }}>
+            {err ? <span style={{ color: 'var(--danger)' }}>{err}</span> : <span style={{ color: 'var(--ok)' }}>{msg}</span>}
+          </div>
+          {activeTab !== 'about' && (
+            <button className="btn btn-primary" disabled={saving} onClick={saveConfig}>
+              <Check size={15} /> {saving ? '保存中...' : '保存全部设置'}
+            </button>
           )}
         </div>
       </div>

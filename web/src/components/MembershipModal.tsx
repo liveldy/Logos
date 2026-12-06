@@ -388,37 +388,39 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
                   ))}
                 </ul>
 
-                <div className="plan-card-footer">
-                  <div className="plan-req-head">
-                    {!tier.unlocked && liveUser ? <Lock size={12} /> : <Check size={12} />}
-                    <span>
-                      {prereqLocked && prevMeta
-                        ? `先解锁「${prevMeta.zhName}」，且${meta.requirementNote}`
-                        : meta.requirementNote}
-                    </span>
-                  </div>
-                  {reqRows.length > 0 && (
-                    <div className="plan-req-bars">
-                      {reqRows.map((row) => {
-                        const pct = Math.min(100, Math.round((row.current / Math.max(1, row.target)) * 100));
-                        const reached = row.current >= row.target;
-                        return (
-                          <div key={row.label} className="plan-req-item">
-                            <div className="plan-req-meta">
-                              <span>{row.label}</span>
-                              <span className={`mono ${reached ? 'is-met' : ''}`}>
-                                {row.current.toLocaleString()} / {row.target.toLocaleString()} {row.unit}
-                              </span>
-                            </div>
-                            <div className="plan-req-track">
-                              <div className={`plan-req-fill ${reached ? 'is-met' : ''}`} style={{ width: `${pct}%` }} />
-                            </div>
-                          </div>
-                        );
-                      })}
+                {!tier.unlocked && (
+                  <div className="plan-card-footer">
+                    <div className="plan-req-head">
+                      {liveUser ? <Lock size={12} /> : <Check size={12} />}
+                      <span>
+                        {prereqLocked && prevMeta
+                          ? `先解锁「${prevMeta.zhName}」，且${meta.requirementNote}`
+                          : meta.requirementNote}
+                      </span>
                     </div>
-                  )}
-                </div>
+                    {reqRows.length > 0 && (
+                      <div className="plan-req-bars">
+                        {reqRows.map((row) => {
+                          const pct = Math.min(100, Math.round((row.current / Math.max(1, row.target)) * 100));
+                          const reached = row.current >= row.target;
+                          return (
+                            <div key={row.label} className="plan-req-item">
+                              <div className="plan-req-meta">
+                                <span>{row.label}</span>
+                                <span className={`mono ${reached ? 'is-met' : ''}`}>
+                                  {row.current.toLocaleString()} / {row.target.toLocaleString()} {row.unit}
+                                </span>
+                              </div>
+                              <div className="plan-req-track">
+                                <div className={`plan-req-fill ${reached ? 'is-met' : ''}`} style={{ width: `${pct}%` }} />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
               </article>
             );
           })}

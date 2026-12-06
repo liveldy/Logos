@@ -6,9 +6,19 @@ import {
   CloudUser,
   CloudUserSettings,
   CloudStorageOverview,
+  CollabComment,
+  CollabDocLock,
+  CollabMember,
+  CollabMessage,
+  CollabProject,
+  CollabProjectDetail,
+  CollabProposal,
   DocSummary,
   Document,
   DocVersion,
+  FriendEntry,
+  FriendsOverview,
+  FriendUserProfile,
   HolosPublicConfig,
   LLMModelInfo,
   Proposal,
@@ -17,10 +27,17 @@ import {
   ShareKind,
   SystemConfig,
   SystemStatus,
+  TeachingCourse,
+  TeachingCourseDetail,
+  TeachingLesson,
+  TeachingMessage,
+  TeachingResource,
   ToolExecutionRecord,
   ToolJob,
   ToolResult,
+  TranslateResult,
   UpdateManifest,
+  UserLinguisticsPrefs,
 } from './types';
 
 declare global {
@@ -37,6 +54,9 @@ declare global {
       shareText?: (title: string, text: string) => void;
       shareImage?: (title: string, linkText: string, filename: string, b64Data: string) => boolean;
       setThemeMode?: (isDark: boolean) => void;
+      hasTts?: () => boolean;
+      speakText?: (text: string, lang: string, rate: number) => boolean;
+      stopSpeak?: () => void;
     };
     go?: {
       main?: {
@@ -90,7 +110,7 @@ export function getActiveAccountId(): string {
 }
 
 export const UNIFIED_SERVER_URL = 'https://logos.lmliheng.work';
-export const CLIENT_APP_VERSION = '1.5.1';
+export const CLIENT_APP_VERSION = '1.6.0';
 export const MAX_SHARE_BYTES = 32 * 1024 * 1024;
 
 export function resolvePublicShareUrl(shareId: string): string {
@@ -345,6 +365,59 @@ export function saveUserLLM(cfg: LocalLLMConfig, uid = activeAccountId) {
   if (!uid) {
     localStorage.setItem(STORAGE_USER_LLM_KEY, JSON.stringify(cfg));
   }
+}
+
+export const DEFAULT_LINGUISTICS_PREFS: UserLinguisticsPrefs = {
+  translate_mode: 'free',
+  translate_free_provider: 'auto',
+  translate_display: 'bubble',
+  translate_target_lang: 'auto',
+  phonetic_display: 'bubble',
+  phonetic_cn_style: 'symbol',
+  phonetic_en_oov_ai: false,
+  tts_engine: 'system',
+  tts_voice: '',
+  tts_ai_voice: 'alloy',
+  tts_rate: 1.0,
+  tts_pitch: 1.0,
+  tts_skip_code: true,
+};
+
+function scopedLingPrefsKey(uid = activeAccountId): string {
+  return uid ? `logos_ling_prefs_v1_u_${uid}` : 'logos_ling_prefs_v1_guest';
+}
+
+export function loadUserLinguisticsPrefs(serverPrefs?: Record<string, any> | null, uid = activeAccountId): UserLinguisticsPrefs {
+  let local: Partial<UserLinguisticsPrefs> = {};
+  try {
+    const raw = localStorage.getItem(scopedLingPrefsKey(uid));
+    if (raw) local = JSON.parse(raw);
+  } catch {
+    // ignore storage parse failure
+  }
+  const merged = { ...DEFAULT_LINGUISTICS_PREFS, ...local };
+  if (serverPrefs && typeof serverPrefs === 'object') {
+    for (const k of Object.keys(DEFAULT_LINGUISTICS_PREFS) as (keyof UserLinguisticsPrefs)[]) {
+      if (serverPrefs[k] !== undefined && serverPrefs[k] !== null) {
+        (merged as any)[k] = serverPrefs[k];
+      }
+    }
+  }
+  return merged;
+}
+
+export function saveLocalLinguisticsPrefs(prefs: Partial<UserLinguisticsPrefs>, uid = activeAccountId): UserLinguisticsPrefs {
+  const cur = loadUserLinguisticsPrefs(null, uid);
+  const next = { ...cur, ...prefs };
+  try {
+    localStorage.setItem(scopedLingPrefsKey(uid), JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('logos-linguistics-prefs-changed', { detail: next }));
+  }
+  return next;
 }
 
 export function resolveArtifactUrl(relOrAbs: string, base = getDefaultServerUrl()): string {
@@ -1227,6 +1300,304 @@ export const api = {
     const tok = getAuthToken();
     const base = getDefaultServerUrl().replace(/\/+$/, '');
     return `${base}/api/share/items/${encodeURIComponent(id)}/download${tok ? `?token=${encodeURIComponent(tok)}` : ''}`;
+  },
+
+  // --- Linguistics & Read Aloud (v1.6.0) ---
+  async translateText(payload: {
+    text: string;
+    mode?: 'free' | 'ai';
+    engine?: string;
+    source_lang?: string;
+    target_lang?: string;
+    context?: string;
+  }): Promise<TranslateResult> {
+    const res = await req<{ result: TranslateResult }>('/api/tools/translate', {
+      method: 'POST',
+      timeoutMs: 60000,
+      body: JSON.stringify(payload),
+    });
+    return res.result;
+  },
+
+  async lookupPhonetics(payload: {
+    words?: string[];
+    text?: string;
+    lang?: string;
+    mode?: 'dict' | 'ai';
+  }): Promise<{ ipa_map: Record<string, string>; items: { word: string; ipa: string; pos?: string; audio_url?: string }[]; engine_used: string }> {
+    const res = await req<{ result: { ipa_map: Record<string, string>; items: any[]; engine_used: string } }>('/api/tools/phonetic', {
+      method: 'POST',
+      timeoutMs: 30000,
+      body: JSON.stringify(payload),
+    });
+    return res.result;
+  },
+
+  async synthesizeTTS(payload: { text: string; voice?: string; speed?: number; model?: string }): Promise<Blob> {
+    const base = getDefaultServerUrl().replace(/\/+$/, '');
+    const resp = await fetch(`${base}/api/tools/tts`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!resp.ok) {
+      let msg = `语音合成失败 (${resp.status})`;
+      try {
+        const j = await resp.json();
+        if (j?.error) msg = j.error;
+      } catch {}
+      throw new Error(msg);
+    }
+    return await resp.blob();
+  },
+
+  // --- Friends System (v1.6.0) ---
+  async getFriendsOverview(): Promise<FriendsOverview> {
+    const res = await req<{ overview: FriendsOverview }>('/api/friends');
+    return res.overview;
+  },
+  async searchFriendUsers(q: string): Promise<{ user: FriendUserProfile; users: FriendUserProfile[] }> {
+    return req(`/api/friends/search?q=${encodeURIComponent(q)}`);
+  },
+  async sendFriendRequest(toUserId: string, message = ''): Promise<void> {
+    await req('/api/friends/requests', { method: 'POST', body: JSON.stringify({ to_user_id: toUserId, message }) });
+  },
+  async respondFriendRequest(reqId: string, action: 'accept' | 'reject'): Promise<void> {
+    await req(`/api/friends/requests/${encodeURIComponent(reqId)}/respond`, {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    });
+  },
+  async cancelFriendRequest(reqId: string): Promise<void> {
+    await req(`/api/friends/requests/${encodeURIComponent(reqId)}`, { method: 'DELETE' });
+  },
+  async updateFriendRemark(friendId: string, remark: string): Promise<void> {
+    await req(`/api/friends/${encodeURIComponent(friendId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ remark }),
+    });
+  },
+  async removeFriend(friendId: string): Promise<void> {
+    await req(`/api/friends/${encodeURIComponent(friendId)}`, { method: 'DELETE' });
+  },
+
+  // --- 1-on-1 Teaching (v1.6.0) ---
+  async listTeachingCourses(): Promise<TeachingCourse[]> {
+    const res = await req<{ courses: TeachingCourse[] }>('/api/teaching/courses');
+    return res.courses || [];
+  },
+  async createTeachingCourse(payload: {
+    title: string;
+    subject?: string;
+    goal?: string;
+    level?: string;
+    mode: 'ai_to_human' | 'human_to_human';
+    role_owner?: 'teacher' | 'student';
+    peer_user_id?: string;
+  }): Promise<TeachingCourseDetail> {
+    const res = await req<{ detail: TeachingCourseDetail }>('/api/teaching/courses', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.detail;
+  },
+  async getTeachingCourse(id: string): Promise<TeachingCourseDetail> {
+    const res = await req<{ detail: TeachingCourseDetail }>(`/api/teaching/courses/${encodeURIComponent(id)}`);
+    return res.detail;
+  },
+  async updateTeachingCourse(
+    id: string,
+    payload: { title?: string; subject?: string; goal?: string; level?: string; status?: string; syllabus_summary?: string; lesson_plan_md?: string },
+  ): Promise<TeachingCourse> {
+    const res = await req<{ course: TeachingCourse }>(`/api/teaching/courses/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    return res.course;
+  },
+  async deleteTeachingCourse(id: string): Promise<void> {
+    await req(`/api/teaching/courses/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+  async upsertTeachingLesson(courseId: string, payload: Partial<TeachingLesson> & { title: string }): Promise<TeachingLesson> {
+    const res = await req<{ lesson: TeachingLesson }>(`/api/teaching/courses/${encodeURIComponent(courseId)}/lessons`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.lesson;
+  },
+  async deleteTeachingLesson(courseId: string, lessonId: string): Promise<void> {
+    await req(`/api/teaching/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}`, {
+      method: 'DELETE',
+    });
+  },
+  async generateTeachingPlan(courseId: string, focusNote = ''): Promise<TeachingCourseDetail> {
+    const res = await req<{ detail: TeachingCourseDetail }>(`/api/teaching/courses/${encodeURIComponent(courseId)}/generate-plan`, {
+      method: 'POST',
+      timeoutMs: 0,
+      body: JSON.stringify({ focus_note: focusNote }),
+    });
+    return res.detail;
+  },
+  async addTeachingResource(courseId: string, payload: Partial<TeachingResource> & { title?: string }): Promise<TeachingResource> {
+    const res = await req<{ resource: TeachingResource }>(`/api/teaching/courses/${encodeURIComponent(courseId)}/resources`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.resource;
+  },
+  async deleteTeachingResource(courseId: string, resId: string): Promise<void> {
+    await req(`/api/teaching/courses/${encodeURIComponent(courseId)}/resources/${encodeURIComponent(resId)}`, {
+      method: 'DELETE',
+    });
+  },
+  async postTeachingMessage(courseId: string, content: string, lessonId = ''): Promise<TeachingMessage> {
+    const res = await req<{ message: TeachingMessage }>(`/api/teaching/courses/${encodeURIComponent(courseId)}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ content, lesson_id: lessonId }),
+    });
+    return res.message;
+  },
+  async invokeTeachingAITurn(
+    courseId: string,
+    payload: { action: 'teach' | 'socratic' | 'check_answer' | 'generate_quiz'; lesson_id?: string; prompt?: string },
+  ): Promise<{ message: TeachingMessage; quiz_doc?: Document }> {
+    return req(`/api/teaching/courses/${encodeURIComponent(courseId)}/ai-turn`, {
+      method: 'POST',
+      timeoutMs: 0,
+      body: JSON.stringify(payload),
+    });
+  },
+  async exportTeachingCourseBook(courseId: string): Promise<Book> {
+    const res = await req<{ book: Book }>(`/api/teaching/courses/${encodeURIComponent(courseId)}/export-book`, {
+      method: 'POST',
+    });
+    return { ...res.book, storage: 'cloud' };
+  },
+
+  // --- Multi-Friend & Multi-AI Collaborative Authoring (v1.6.0) ---
+  async listCollabProjects(): Promise<CollabProject[]> {
+    const res = await req<{ projects: CollabProject[] }>('/api/collab/projects');
+    return res.projects || [];
+  },
+  async createCollabProject(payload: {
+    title?: string;
+    description?: string;
+    target_kind?: 'book' | 'doc';
+    target_id?: string;
+    friend_ids?: string[];
+    ai_policy?: string;
+  }): Promise<CollabProjectDetail> {
+    const res = await req<{ detail: CollabProjectDetail }>('/api/collab/projects', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.detail;
+  },
+  async getCollabProject(id: string): Promise<CollabProjectDetail> {
+    const res = await req<{ detail: CollabProjectDetail }>(`/api/collab/projects/${encodeURIComponent(id)}`);
+    return res.detail;
+  },
+  async inviteCollabMember(
+    projectId: string,
+    payload: { friend_id: string; role?: 'editor' | 'reviewer' | 'viewer'; ai_alias?: string; ai_enabled?: boolean },
+  ): Promise<CollabMember> {
+    const res = await req<{ member: CollabMember }>(`/api/collab/projects/${encodeURIComponent(projectId)}/invite`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.member;
+  },
+  async respondCollabInvite(projectId: string, accept: boolean): Promise<void> {
+    await req(`/api/collab/projects/${encodeURIComponent(projectId)}/respond`, {
+      method: 'POST',
+      body: JSON.stringify({ accept }),
+    });
+  },
+  async updateCollabMember(
+    projectId: string,
+    userId: string,
+    payload: { role?: string; ai_alias?: string; ai_enabled?: boolean },
+  ): Promise<void> {
+    await req(`/api/collab/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(userId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+  async toggleCollabDocLock(projectId: string, docId: string, action: 'acquire' | 'release'): Promise<CollabDocLock | undefined> {
+    const res = await req<{ lock?: CollabDocLock }>(`/api/collab/projects/${encodeURIComponent(projectId)}/lock`, {
+      method: 'POST',
+      body: JSON.stringify({ doc_id: docId, action }),
+    });
+    return res.lock;
+  },
+  async saveCollabDoc(
+    projectId: string,
+    payload: { doc_id: string; title: string; content: string; summary?: string },
+  ): Promise<Document> {
+    const res = await req<{ doc: Document }>(`/api/collab/projects/${encodeURIComponent(projectId)}/docs/save`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.doc;
+  },
+  async createCollabChapter(projectId: string, title: string, content = ''): Promise<Document> {
+    const res = await req<{ doc: Document }>(`/api/collab/projects/${encodeURIComponent(projectId)}/chapters`, {
+      method: 'POST',
+      body: JSON.stringify({ title, content }),
+    });
+    return res.doc;
+  },
+  async createCollabProposal(
+    projectId: string,
+    payload: { doc_id: string; proposed_content: string; summary?: string },
+  ): Promise<CollabProposal> {
+    const res = await req<{ proposal: CollabProposal }>(`/api/collab/projects/${encodeURIComponent(projectId)}/proposals`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.proposal;
+  },
+  async resolveCollabProposal(projectId: string, propId: string, action: 'merge' | 'reject'): Promise<void> {
+    await req(`/api/collab/projects/${encodeURIComponent(projectId)}/proposals/${encodeURIComponent(propId)}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    });
+  },
+  async addCollabComment(
+    projectId: string,
+    payload: { doc_id?: string; anchor_text?: string; content: string },
+  ): Promise<CollabComment> {
+    const res = await req<{ comment: CollabComment }>(`/api/collab/projects/${encodeURIComponent(projectId)}/comments`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.comment;
+  },
+  async resolveCollabComment(projectId: string, commentId: string, resolved: boolean): Promise<void> {
+    await req(`/api/collab/projects/${encodeURIComponent(projectId)}/comments/${encodeURIComponent(commentId)}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify({ resolved }),
+    });
+  },
+  async postCollabMessage(projectId: string, content: string): Promise<CollabMessage> {
+    const res = await req<{ message: CollabMessage }>(`/api/collab/projects/${encodeURIComponent(projectId)}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ content }),
+    });
+    return res.message;
+  },
+  async invokeCollabAITurn(
+    projectId: string,
+    payload: { action: 'discuss' | 'coordinate' | 'draft_chapter' | 'review_consistency'; doc_id?: string; prompt?: string },
+  ): Promise<{ message: CollabMessage; proposal?: CollabProposal }> {
+    return req(`/api/collab/projects/${encodeURIComponent(projectId)}/ai-turn`, {
+      method: 'POST',
+      timeoutMs: 0,
+      body: JSON.stringify(payload),
+    });
   },
 };
 

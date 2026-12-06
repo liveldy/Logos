@@ -14,7 +14,15 @@ import (
 	"time"
 
 	"logos-server/internal/config"
+	"logos-server/internal/db"
 )
+
+func (s *Service) Store() *db.Store {
+	if s == nil {
+		return nil
+	}
+	return s.store
+}
 
 const resolvedLLMKey ctxKey = "logos_resolved_llm"
 
