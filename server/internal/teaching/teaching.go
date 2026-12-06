@@ -93,13 +93,18 @@ type CourseDetail struct {
 }
 
 type CreateCourseInput struct {
-	Title      string `json:"title"`
-	Subject    string `json:"subject"`
-	Goal       string `json:"goal"`
-	Level      string `json:"level"`
-	Mode       string `json:"mode"`       // ai_to_human | human_to_human
-	RoleOwner  string `json:"role_owner"` // teacher | student
-	PeerUserID string `json:"peer_user_id"`
+	Title            string   `json:"title"`
+	Subject          string   `json:"subject"`
+	Goal             string   `json:"goal"`
+	Level            string   `json:"level"`
+	Mode             string   `json:"mode"`       // ai_to_human | human_to_human
+	RoleOwner        string   `json:"role_owner"` // teacher | student
+	PeerUserID       string   `json:"peer_user_id"`
+	RefDocIDs        []string `json:"ref_doc_ids"`
+	RefBookIDs       []string `json:"ref_book_ids"`
+	LessonCount      int      `json:"lesson_count"`
+	FocusNote        string   `json:"focus_note"`
+	AutoGeneratePlan bool     `json:"auto_generate_plan"`
 }
 
 type Service struct {
@@ -248,11 +253,63 @@ func (s *Service) CreateCourse(uid string, in CreateCourseInput) (*CourseDetail,
 	goal := strings.TrimSpace(in.Goal)
 	now := time.Now().UTC().Format(time.RFC3339)
 
+	lessonCount := in.LessonCount
+	if lessonCount < 1 {
+		lessonCount = 3
+	} else if lessonCount > 16 {
+		lessonCount = 16
+	}
+	focusNote := strings.TrimSpace(in.FocusNote)
+
 	initMeta := initialCourseMetadata(title, subject, level, goal)
 	if mode == "human_to_human" {
 		initMeta["ai_controlled"] = false
 	}
+	initMeta["course_config"] = map[string]any{
+		"lesson_count": lessonCount,
+		"focus_note":   focusNote,
+		"ref_doc_ids":  in.RefDocIDs,
+		"ref_book_ids": in.RefBookIDs,
+	}
 	initMetaRaw, _ := json.Marshal(initMeta)
+
+	// Pre-resolve knowledge base reference docs & books cleanly outside SQLite tx
+	var seedResources []Resource
+	if s.kbMgr != nil {
+		for _, did := range in.RefDocIDs {
+			did = strings.TrimSpace(did)
+			if did == "" {
+				continue
+			}
+			if doc, dErr := s.kbMgr.GetFor(uid, did); dErr == nil && doc != nil {
+				seedResources = append(seedResources, Resource{
+					ID:             uuid.NewString(),
+					UploaderID:     uid,
+					Kind:           "kb_doc",
+					RefID:          doc.ID,
+					Title:          doc.Title,
+					Summary:        "创建课程时关联的知识库参考文档",
+					ContentPreview: truncateRunes(doc.Content, 800),
+				})
+			}
+		}
+		for _, bid := range in.RefBookIDs {
+			bid = strings.TrimSpace(bid)
+			if bid == "" {
+				continue
+			}
+			if bk, docs, bErr := s.kbMgr.ListBookDocsOrdered(uid, bid); bErr == nil && bk != nil {
+				seedResources = append(seedResources, Resource{
+					ID:         uuid.NewString(),
+					UploaderID: uid,
+					Kind:       "kb_book",
+					RefID:      bk.ID,
+					Title:      bk.Title,
+					Summary:    fmt.Sprintf("创建课程时关联的知识库参考书籍 · 共 %d 章 · %s", len(docs), bk.Description),
+				})
+			}
+		}
+	}
 
 	c := &Course{
 		ID:              uuid.NewString(),
@@ -265,8 +322,8 @@ func (s *Service) CreateCourse(uid string, in CreateCourseInput) (*CourseDetail,
 		Goal:            goal,
 		Level:           level,
 		Status:          "active",
-		SyllabusSummary: fmt.Sprintf("1 对 1 教学课程《%s》（%s · %s）", title, subject, level),
-		LessonPlanMD:    fmt.Sprintf("# 《%s》教学方案\n\n- **教学模式**：%s\n- **学科/方向**：%s\n- **目标程度**：%s\n- **核心目标**：%s\n\n> 可在课堂对话中让 AI 导师为您动态编排与微调章节进度及随堂测验。", title, modeLabel(mode), subject, level, firstNonEmpty(goal, "系统掌握核心概念并完成实战巩固")),
+		SyllabusSummary: fmt.Sprintf("1 对 1 教学课程《%s》（%s · %s · 规划 %d 讲）", title, subject, level, lessonCount),
+		LessonPlanMD:    fmt.Sprintf("# 《%s》教学方案\n\n- **教学模式**：%s\n- **学科/方向**：%s\n- **目标程度**：%s\n- **规划课时**：%d 讲\n- **核心目标**：%s\n%s\n> 可在课堂对话中让 AI 导师为您动态编排与微调章节进度及随堂测验。", title, modeLabel(mode), subject, level, lessonCount, firstNonEmpty(goal, "系统掌握核心概念并完成实战巩固"), func() string { if focusNote != "" { return fmt.Sprintf("- **补充要求**：%s\n", focusNote) }; return "" }()),
 		ProgressPct:     0,
 		Metadata:        initMeta,
 		CreatedAt:       now,
@@ -286,7 +343,6 @@ func (s *Service) CreateCourse(uid string, in CreateCourseInput) (*CourseDetail,
 		return nil, err
 	}
 
-	// Seed 3 clean starter syllabus milestones
 	starters := []struct {
 		Title string
 		Obj   string
@@ -296,11 +352,28 @@ func (s *Service) CreateCourse(uid string, in CreateCourseInput) (*CourseDetail,
 		{"第 2 讲 · 核心方法与典型拆解", "精讲关键方法论并通过例题完成思路迁移", "- 步骤拆解演示\n- 重点难点追问\n- 互动演练"},
 		{"第 3 讲 · 实战评测与复盘巩固", "通过随堂测验检查掌握度并补齐薄弱环节", "- 综合应用演练\n- 测验评估生成\n- 课后复盘清单"},
 	}
-	for idx, st := range starters {
+	for idx := 0; idx < lessonCount; idx++ {
+		var lTitle, lObj, lOut string
+		if idx < len(starters) {
+			lTitle, lObj, lOut = starters[idx].Title, starters[idx].Obj, starters[idx].Out
+		} else {
+			lTitle = fmt.Sprintf("第 %d 讲 · 专题深化与进阶拓展", idx+1)
+			lObj = "围绕参考资料与目标完成专题拓展训练"
+			lOut = "- 核心重难点深化\n- 典型综合案例\n- 阶段自测巩固"
+		}
 		if _, err := tx.Exec(`
 			INSERT INTO teaching_lessons (id, course_id, sort_order, title, objectives, outline_md, exercises_md, status, grasp_score, quiz_doc_id, quiz_score, updated_at, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, '', ?, 0, '', 0, ?, ?)
-		`, uuid.NewString(), c.ID, idx+1, st.Title, st.Obj, st.Out, condStatus(idx == 0), now, now); err != nil {
+		`, uuid.NewString(), c.ID, idx+1, lTitle, lObj, lOut, condStatus(idx == 0), now, now); err != nil {
+			return nil, err
+		}
+	}
+
+	for _, sr := range seedResources {
+		if _, err := tx.Exec(`
+			INSERT INTO teaching_resources (id, course_id, uploader_id, kind, ref_id, title, summary, url, content_preview, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`, sr.ID, c.ID, sr.UploaderID, sr.Kind, sr.RefID, sr.Title, sr.Summary, sr.URL, sr.ContentPreview, now); err != nil {
 			return nil, err
 		}
 	}

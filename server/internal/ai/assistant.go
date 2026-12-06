@@ -131,6 +131,9 @@ type Assistant struct {
 	store       *db.Store
 	kbMgr       *kb.Manager
 	shareMgr    ShareAccessor
+	socialMgr   SocialAccessor
+	collabMgr   CollabAccessor
+	wbResolver  func(ownerID string) WorkbenchToolsConfig
 	registry    *tools.Registry
 	audit       *audit.Logger
 	eventHook   func(ownerID, evtType string, payload any)
@@ -790,16 +793,17 @@ func (a *Assistant) currentSessionPolicy(ownerID, sessionID, fallback string) st
 }
 
 type ChatRequest struct {
-	SessionID     string          `json:"session_id"`
-	Message       string          `json:"message"`
-	DocRefs       []string        `json:"doc_refs"`
-	LocalDocRefs  []LocalDocRef   `json:"local_doc_refs,omitempty"`
-	ShareRefs     []ShareRefInput `json:"share_refs,omitempty"`
-	Attachments   []string        `json:"attachments"` // Uploaded file paths in uploads/
-	DefaultPolicy string          `json:"default_policy,omitempty"`
-	LLM           *LLMOverride    `json:"llm,omitempty"`
-	SkipUserSave  bool            `json:"-"`
-	ResumePartial string          `json:"-"`
+	SessionID      string                `json:"session_id"`
+	Message        string                `json:"message"`
+	DocRefs        []string              `json:"doc_refs"`
+	LocalDocRefs   []LocalDocRef         `json:"local_doc_refs,omitempty"`
+	ShareRefs      []ShareRefInput       `json:"share_refs,omitempty"`
+	Attachments    []string              `json:"attachments"` // Uploaded file paths in uploads/
+	DefaultPolicy  string                `json:"default_policy,omitempty"`
+	LLM            *LLMOverride          `json:"llm,omitempty"`
+	WorkbenchTools *WorkbenchToolsConfig `json:"workbench_tools,omitempty"`
+	SkipUserSave   bool                  `json:"-"`
+	ResumePartial  string                `json:"-"`
 }
 
 type turnTracker struct {
@@ -1463,8 +1467,9 @@ func (a *Assistant) executeChatSession(
 	if hasVision && a.registry != nil && !a.registry.IsEngineEnabled("vision_encoder") {
 		hasVision = false
 	}
+	wb := a.resolveWorkbenchForRequest(ownerID, req.WorkbenchTools)
 	history, _ := a.GetMessages(sess.ID)
-	oaiMsgs, usedNativeVision := a.buildOpenAIMessagesForSession(ownerID, sess.ID, history, req.DocRefs, req.LocalDocRefs, req.ShareRefs, req.Attachments, hasVision)
+	oaiMsgs, usedNativeVision := a.buildOpenAIMessagesForSessionWithWorkbench(ownerID, sess.ID, history, req.DocRefs, req.LocalDocRefs, req.ShareRefs, req.Attachments, hasVision, wb)
 	if strings.TrimSpace(req.ResumePartial) != "" {
 		oaiMsgs = append(oaiMsgs, map[string]any{
 			"role":    "assistant",
@@ -1474,18 +1479,18 @@ func (a *Assistant) executeChatSession(
 			"content": "服务端已完成重启或更新。请紧接以上尚未完成的内容继续作答，不要重复已经生成的前半段。",
 		})
 	}
-	toolsDef := a.allAssistantTools()
+	toolsDef := a.assistantToolsForWorkbench(ownerID, wb)
 	tracker := newTurnTracker()
 
-	// Multi-round agentic tool loop (up to 16 rounds for deep multi-step tasks)
-	loopCtx := auth.WithResolvedLLM(ctx, auth.ResolvedLLM{
+	// Multi-round agentic tool loop
+	loopCtx := WithWorkbenchTools(auth.WithResolvedLLM(ctx, auth.ResolvedLLM{
 		Provider:      snap.LLMProvider,
 		BaseURL:       snap.LLMBaseURL,
 		APIKey:        snap.LLMAPIKey,
 		Model:         snap.LLMModel,
 		DefaultPolicy: snap.DefaultPolicy,
 		Temperature:   snap.Temperature,
-	})
+	}), wb)
 	var allToolCalls []ToolCallRecord
 	var fullText strings.Builder
 	var fullReasoning strings.Builder
@@ -1708,7 +1713,7 @@ func (a *Assistant) executeChatSession(
 		if err != nil && usedNativeVision && round == 0 && deltaText == "" && deltaReason == "" && len(roundCalls) == 0 && strings.Contains(err.Error(), "LLM API HTTP 400") {
 			// Upstream endpoint/model rejected native image_url; fall back to text + diagram/doc tools seamlessly.
 			usedNativeVision = false
-			oaiMsgs, _ = a.buildOpenAIMessagesForSession(ownerID, sess.ID, history, req.DocRefs, req.LocalDocRefs, req.ShareRefs, req.Attachments, false)
+			oaiMsgs, _ = a.buildOpenAIMessagesForSessionWithWorkbench(ownerID, sess.ID, history, req.DocRefs, req.LocalDocRefs, req.ShareRefs, req.Attachments, false, wb)
 			deltaText, deltaReason, roundCalls, finishReason, usage, err = a.streamOneTurnWithRetry(loopCtx, &snap, oaiMsgs, toolsDef, segEmit)
 		}
 		if usage.PromptTokens > 0 {
@@ -1889,6 +1894,19 @@ func (a *Assistant) executeChatSession(
 	a.recordTurnUsage(ownerID, sess.ID, asstMsg.ID, runID, tm)
 	if !isServerSuspended {
 		emit(StreamEvent{Type: "done", Data: asstMsg})
+		if loopErr == nil && ctx.Err() == nil && a.socialMgr != nil && ownerID != "" && !strings.HasPrefix(ownerID, "client_") {
+			preview := strings.Join(strings.Fields(strings.TrimSpace(asstMsg.Content)), " ")
+			pr := []rune(preview)
+			if len(pr) > 90 {
+				preview = string(pr[:90]) + "..."
+			}
+			a.socialMgr.Notify(ownerID, "assistant_done", fmt.Sprintf("Logos 助手已完成对话：%s", sess.Title), preview, map[string]any{
+				"session_id":    sess.ID,
+				"session_title": sess.Title,
+				"run_id":        runID,
+				"message_id":    asstMsg.ID,
+			})
+		}
 	}
 	return asstMsg, nil
 }
@@ -2415,6 +2433,10 @@ func (a *Assistant) buildOpenAIMessages(ownerID string, history []Message, docRe
 }
 
 func (a *Assistant) buildOpenAIMessagesForSession(ownerID, sessionID string, history []Message, docRefs []string, localDocRefs []LocalDocRef, shareRefs []ShareRefInput, attachments []string, hasVision bool) ([]map[string]any, bool) {
+	return a.buildOpenAIMessagesForSessionWithWorkbench(ownerID, sessionID, history, docRefs, localDocRefs, shareRefs, attachments, hasVision, WorkbenchToolsConfig{})
+}
+
+func (a *Assistant) buildOpenAIMessagesForSessionWithWorkbench(ownerID, sessionID string, history []Message, docRefs []string, localDocRefs []LocalDocRef, shareRefs []ShareRefInput, attachments []string, hasVision bool, wb WorkbenchToolsConfig) ([]map[string]any, bool) {
 	visionDirective := `1. 【重要：你当前使用的文本模型没有直接识图/视觉能力】当你看到用户随附了图片（.png/.jpg/.webp/.bmp）、PDF 或 Word（.doc/.docx）文件路径时，你看不到图片像素：
    - 若图片是信号流图、控制方框图、电路图、力学图、化学实验装置、几何作图、函数图、时序图、统计图或流程图且需要转为可编辑绘图编码/重绘矢量图，请优先调用 image_to_diagram(file_path=..., target_engine="auto", hints=...)；该工具会调用多模态模型或本地 OpenCV + RapidOCR 提取结构，必要时再结合返回源码调用 diagram_render 精修；
    - 若需要提取完整文档/公式/表格为 Markdown+LaTeX，或解析 PDF/DOCX，请调用 doc_convert(file_path=..., mode="auto")（纯公式图用 mode="formula"，PDF 指定页码用 page_range="1-5"）。`
@@ -2424,22 +2446,37 @@ func (a *Assistant) buildOpenAIMessagesForSession(ownerID, sessionID string, his
    - 仅当（a）附件是 PDF/Word（.doc/.docx）等非图片文档，（b）用户明确要求使用图像转换工作台/OCR 工具，或（c）大图细节密集、自身视觉看图仍不确定需要补充 OCR/结构化转换时，才调用 image_to_diagram 或 doc_convert。`
 	}
 
+	quizLine := "   - quiz_engine: 【当前已在工作台设置中禁用】请勿调用；如用户请求出题/生成测验交互卷，请提示用户前往「设置 -> 工作台」开启「测验」。"
+	if wb.Quiz {
+		quizLine = fmt.Sprintf("   - quiz_engine: 【当前已在工作台启用】Markdown 测验工具（支持全页/分题双模式、自定义分值与总分调配，支持 [单选] / [多选] / [判断]（顶部或题内支持 > 判断标志: √/×、T/F、Y/N、对/错、正确/错误、True/False 等自定义标志） / [填空] / [论述] / [连线]（支持多对多 L1->R1,R2; L2->R2） / [M选N]（题干用 [1] [2] 或 ___ 标注 N 个空位，选项给出 M>>N 个候选，答案为逗号序列） / [排序]（答案为顺序键序列如 B, A, D, C））。出题时可按标准 %s Markdown 格式生成并保存到知识库。", "`> 总分: 100\\n## 1. [单选 · 10分] 题干\\n- A. ...\\n> 答案: A\\n> 解析: ...`")
+	}
+	collabLine := "   - 协作工作台（collab）：【当前已在工作台设置中禁用】目前不可调用协作工具；如需协助管理协作书籍或文档，请提示用户先在「设置 -> 工作台」中开启「协作（测试）」。"
+	if wb.Collab {
+		collabLine = "   - 协作工作台（collab_list_projects / collab_get_project / collab_read_doc / collab_save_doc / collab_create_chapter / collab_create_proposal / collab_resolve_proposal / collab_add_comment / collab_post_message）：【当前已在工作台启用，人机共用工具】你可直接查看、管理和修改用户的协同创作书籍与文档、新建章节、发表带助手标识的协同讨论、添加批注或提交/合并修改提案（若多人锁章或权限受限则走变更提案）。"
+	}
+	friendLine := ""
+	if a.socialMgr != nil && ownerID != "" && !strings.HasPrefix(ownerID, "client_") {
+		friendLine = "\n   - 好友交互工具（friends_list / friends_search / friends_send_request / friends_respond_request / friends_manage / friends_get_messages / friends_send_message）：你可以帮用户查找或添加好友、处理好友申请、设置好友备注/管理好友列表，查看好友历史聊天以及使用 `friends_send_message` 发送支持 Logos Markdown 与 LaTeX 格式的消息（接收方会看到「Logos AI 助手」明确代发标识）。"
+	}
+
 	sysPrompt := fmt.Sprintf(`你是「Logos」AI 助手，核心特色是「知识库（书籍 + 分组 + Markdown + LaTeX）— 助手（AI）— 统一工具引擎」三位一体协同。
 
 遵守以下核心规范：
 %s
 2. 知识库支持「书籍（Book，包含书名、封面、作者、简介元信息）」、「书籍内分组（group_name）」和文档章节（Markdown + LaTeX，行内公式 $...$，块级公式 $$...$$）。当需要创建、修改、移动/重命名或删除文档或书籍时，必须调用 kb_propose_create / kb_propose_update / kb_propose_move / kb_propose_delete / kb_propose_book_create / kb_propose_book_update / kb_propose_book_delete 提交提案；如需整理或重命名工作区上传文件或生成产物文件（uploads / artifacts），可调用 workspace_list_files 与 workspace_move_file。系统默认会征求用户许可，若提案处于 pending_user_approval 状态，请明确告诉用户「已提交变更提案，请在页面确认允许后生效」，绝不要假装已经直接写入。
-3. 你和用户共享同一套内置工具（结果完全一致，用户可在工具台复现）：
-   - doc_convert: 文档转换器（图/PDF/DOC/DOCX -> MD+LaTeX，支持 page_range 指定页面区间并自动联动绘图工具转换文档内嵌图像，以及 mode="export_pdf" 导出排版 PDF）
+3. 工作台工具与当前启用状态（请严格遵守，仅在对应功能启用时调用，禁用状态下绝不要调用）：
+   - doc_convert: 【始终启用】文档转换器（图/PDF/DOC/DOCX -> MD+LaTeX，支持 page_range 指定页面区间并自动联动绘图工具转换文档内嵌图像，以及 mode="export_pdf" 导出排版 PDF）
    - web_download: 联网文件下载工具（支持根据提供的 http/https 链接下载 PDF、论文、图像、Markdown、文档或压缩包至当前对话工作区，下载后可直接使用返回的 file_path 调用 doc_convert 等工具解析）
-   - meta_search: 聚合 SearXNG/Bing/百度/搜狗/Wikipedia/GitHub/OpenAlex/arXiv 搜索
-   - diagram_render: 即时科学绘图引擎（支持顶部 title: 与底部 caption: 标题标注，无需外部编译零延迟渲染 SVG，也支持传 image_path 转图）：
+   - meta_search: 【始终启用】聚合 SearXNG/Bing/百度/搜狗/Wikipedia/GitHub/OpenAlex/arXiv 搜索
+   - diagram_render: 【始终启用】即时科学绘图引擎（支持顶部 title: 与底部 caption: 标题标注，无需外部编译零延迟渲染 SVG，也支持传 image_path 转图）：
      * d2(方框图) / mermaid(流程图，含括号节点务必加双引号如 A["输入 x(t)"]) / mathplot(2D函数) / plot3d(3D函数) / geometry(欧氏几何) / vega-lite(统计图表) / mechanics(电学-力学混合图，兼支持电路 terminal/rbox/resistor/inductor/capacitor/diode/switch/iarrow/vbar/polarity/current/voltage/dep_source/meter/network/opamp(56x60国标矩形)/earth/polyline 与力学 spring/damper/mass/ground，节点颜色为纯黑) / vectorfield(电磁向量场) / wavedrom(数字逻辑时序) / chemistry(化学实验装置图：支持 beaker/flask/round_flask/grad_cyl/test_tube/burette/funnel/gas_jar/water_bath/petri/crucible/condenser/burner/tripod/stand/clamp/thermometer/balance/tube/valve/gas_arrow/bubble/drop/chem_eq) / block(控制学方框图) / sfg(信号流图)
-   - control_diagram_transform: 控制学方框图 (block) 与信号流图 (sfg) 双向转换及等价化简 / 梅森增益公式求解工具（mode: block_to_sfg / sfg_to_block / simplify_block / simplify_sfg），可输出转换后源码、渲染 SVG 与等效闭环传递函数推导
-   - image_to_diagram: 科学图像转绘图源码工具（辅助不具备视觉模态的模型，或调用多模态/OpenCV+RapidOCR 将图片转为 Logos 引擎语法）
-   - quiz_engine: Markdown 测验工具（支持全页/分题双模式、自定义分值与总分调配，支持 [单选] / [多选] / [判断]（顶部或题内支持 > 判断标志: √/×、T/F、Y/N、对/错、正确/错误、True/False 等自定义标志） / [填空] / [论述] / [连线]（支持多对多 L1->R1,R2; L2->R2） / [M选N]（题干用 [1] [2] 或 ___ 标注 N 个空位，选项给出 M>>N 个候选，答案为逗号序列） / [排序]（答案为顺序键序列如 B, A, D, C））。出题时可按标准 %s Markdown 格式生成并保存到知识库。
-   - 读取长文档防漏规范：当通过 kb_read、share_read、workspace_read_file 或 doc_convert 获取长文档且返回 has_more=true 时，必须按返回的 next_offset（或 next_start_line）连续循环调用读取剩余全部片段，直至 has_more=false，绝不能只看前段就下结论或编造后文。
-4. 回答精准、结构清晰，优先引用工具实测结果与公式推导步骤。`, visionDirective, "`> 总分: 100\\n## 1. [单选 · 10分] 题干\\n- A. ...\\n> 答案: A\\n> 解析: ...`")
+   - control_diagram_transform: 【始终启用】控制学方框图 (block) 与信号流图 (sfg) 双向转换及等价化简 / 梅森增益公式求解工具
+   - image_to_diagram: 【始终启用】科学图像转绘图源码工具
+%s
+%s%s
+   - 注意：「教学（teaching）」工坊目前仅面向用户个人使用，未开放至主 AI 助手工具链。
+   - 读取长文档防漏规范：当通过 kb_read、share_read、collab_read_doc、workspace_read_file 或 doc_convert 获取长文档且返回 has_more=true 时，必须按返回的 next_offset（或 next_start_line）连续循环调用读取剩余全部片段，直至 has_more=false，绝不能只看前段就下结论或编造后文。
+4. 回答精准、结构清晰，优先引用工具实测结果与公式推导步骤。`, visionDirective, quizLine, collabLine, friendLine)
 
 	msgs := []map[string]any{
 		{"role": "system", "content": sysPrompt},
@@ -2625,7 +2662,20 @@ func (a *Assistant) buildOpenAIMessagesForSession(ownerID, sessionID string, his
 }
 
 func (a *Assistant) allAssistantTools() []map[string]any {
-	list := a.registry.OpenAITools()
+	return a.assistantToolsForWorkbench("", WorkbenchToolsConfig{Quiz: true, Teaching: false, Collab: true})
+}
+
+func (a *Assistant) assistantToolsForWorkbench(ownerID string, wb WorkbenchToolsConfig) []map[string]any {
+	rawTools := a.registry.OpenAITools()
+	list := make([]map[string]any, 0, len(rawTools))
+	for _, t := range rawTools {
+		fn, _ := t["function"].(map[string]any)
+		tName, _ := fn["name"].(string)
+		if tName == "quiz_engine" && !wb.Quiz {
+			continue
+		}
+		list = append(list, t)
+	}
 	kbTools := []map[string]any{
 		{
 			"type": "function",
@@ -2920,10 +2970,31 @@ func (a *Assistant) allAssistantTools() []map[string]any {
 			},
 		},
 	}
-	return append(list, kbTools...)
+	out := append(list, kbTools...)
+	isReg := ownerID != "" && !strings.HasPrefix(ownerID, "client_")
+	if a.socialMgr != nil && (ownerID == "" || isReg) {
+		out = append(out, friendAssistantToolsDef()...)
+	}
+	if wb.Collab && a.collabMgr != nil && (ownerID == "" || isReg) {
+		out = append(out, collabAssistantToolsDef()...)
+	}
+	return out
 }
 
 func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, sess *Session, tcID, name, argsJSON string, emit func(StreamEvent), tracker *turnTracker) (string, *tools.Result, map[string]any, error) {
+	wb, hasWB := WorkbenchToolsFromContext(ctx)
+	if !hasWB {
+		wb = a.resolveWorkbenchForRequest(ownerID, nil)
+	}
+	if name == "quiz_engine" && !wb.Quiz {
+		return "", nil, nil, fmt.Errorf("当前在设置中禁用了「测验」工作台工具，请用户先在「设置 -> 工作台」启用「测验」后再调用")
+	}
+	if strings.HasPrefix(name, "friends_") || strings.HasPrefix(name, "collab_") {
+		outStr, res, handled, err := a.executeSocialOrCollabTool(ctx, ownerID, name, argsJSON, wb)
+		if handled {
+			return outStr, res, nil, err
+		}
+	}
 	if a.registry != nil && !a.registry.HasTool(name) && ownerID != "" {
 		if err := a.registry.CheckAndConsumeUsage(ownerID, name); err != nil {
 			return "", nil, nil, err

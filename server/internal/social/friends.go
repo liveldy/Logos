@@ -20,14 +20,16 @@ type UserProfile struct {
 }
 
 type FriendEntry struct {
-	ID             string `json:"id"`
-	FriendID       string `json:"friend_id"`
-	Username       string `json:"username"`
-	DisplayName    string `json:"display_name"`
-	AvatarURL      string `json:"avatar_url,omitempty"`
-	MembershipTier string `json:"membership_tier,omitempty"`
-	Remark         string `json:"remark,omitempty"`
-	CreatedAt      string `json:"created_at"`
+	ID             string         `json:"id"`
+	FriendID       string         `json:"friend_id"`
+	Username       string         `json:"username"`
+	DisplayName    string         `json:"display_name"`
+	AvatarURL      string         `json:"avatar_url,omitempty"`
+	MembershipTier string         `json:"membership_tier,omitempty"`
+	Remark         string         `json:"remark,omitempty"`
+	UnreadCount    int            `json:"unread_count,omitempty"`
+	LastMessage    *DirectMessage `json:"last_message,omitempty"`
+	CreatedAt      string         `json:"created_at"`
 }
 
 type FriendRequest struct {
@@ -43,11 +45,12 @@ type FriendRequest struct {
 }
 
 type Overview struct {
-	Me               *UserProfile    `json:"me"`
-	Friends          []FriendEntry   `json:"friends"`
-	IncomingRequests []FriendRequest `json:"incoming_requests"`
-	OutgoingRequests []FriendRequest `json:"outgoing_requests"`
-	PendingCount     int             `json:"pending_count"`
+	Me                  *UserProfile    `json:"me"`
+	Friends             []FriendEntry   `json:"friends"`
+	IncomingRequests    []FriendRequest `json:"incoming_requests"`
+	OutgoingRequests    []FriendRequest `json:"outgoing_requests"`
+	PendingCount        int             `json:"pending_count"`
+	TotalUnreadMessages int             `json:"total_unread_messages"`
 }
 
 type Service struct {
@@ -224,6 +227,17 @@ func (s *Service) GetOverview(uid string) (*Overview, error) {
 		_ = rows.Close()
 	}
 
+	// Hydrate unread counts and latest message preview sequentially (single SQLite connection safe)
+	unreadBySender, totalUnread := s.unreadCountsMap(uid)
+	out.TotalUnreadMessages = totalUnread
+	for i := range out.Friends {
+		fid := out.Friends[i].FriendID
+		out.Friends[i].UnreadCount = unreadBySender[fid]
+		if last := s.latestMessageWith(uid, fid); last != nil {
+			out.Friends[i].LastMessage = last
+		}
+	}
+
 	reqRows, rErr := s.store.DB.Query(`
 		SELECT id, from_user_id, to_user_id, message, status, created_at, updated_at
 		FROM friend_requests
@@ -354,6 +368,15 @@ func (s *Service) SendRequest(fromUID, toUID, message string) (*FriendRequest, e
 		req.ToUser = &tu
 	}
 	s.emit([]string{fromUID, toUID}, "request_sent")
+	senderName := fromUID
+	if fu, ok := peers[fromUID]; ok && fu.DisplayName != "" {
+		senderName = fu.DisplayName
+	}
+	_, _ = s.CreateNotification(toUID, "friend_request", "新的好友申请", fmt.Sprintf("%s 请求添加你为 Logos 好友：%s", senderName, firstNonEmptyStr(msg, "希望与你连接")), map[string]any{
+		"request_id":   req.ID,
+		"from_user_id": fromUID,
+		"from_name":    senderName,
+	})
 	return req, nil
 }
 
@@ -415,6 +438,17 @@ func (s *Service) RespondRequest(uid, reqID, action string) error {
 		return err
 	}
 	s.emit([]string{fromUID, toUID}, "request_"+nextStatus)
+	if action == "accept" {
+		profs := s.GetUserProfiles([]string{toUID})
+		accepterName := toUID
+		if tu, ok := profs[toUID]; ok && tu.DisplayName != "" {
+			accepterName = tu.DisplayName
+		}
+		_, _ = s.CreateNotification(fromUID, "friend_accepted", "好友申请已通过", fmt.Sprintf("%s 已通过你的好友申请，现在可以开始聊天与协作", accepterName), map[string]any{
+			"friend_id":   toUID,
+			"friend_name": accepterName,
+		})
+	}
 	return nil
 }
 

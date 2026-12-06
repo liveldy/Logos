@@ -16,11 +16,13 @@ import {
   DocSummary,
   Document,
   DocVersion,
+  FriendDirectMessage,
   FriendEntry,
   FriendsOverview,
   FriendUserProfile,
   HolosPublicConfig,
   LLMModelInfo,
+  NotificationSettings,
   Proposal,
   ShareChapter,
   ShareItem,
@@ -40,6 +42,8 @@ import {
   TranslateResult,
   UpdateManifest,
   UserLinguisticsPrefs,
+  UserNotification,
+  WorkbenchToolsConfig,
 } from './types';
 
 declare global {
@@ -59,6 +63,11 @@ declare global {
       hasTts?: () => boolean;
       speakText?: (text: string, lang: string, rate: number) => boolean;
       stopSpeak?: () => void;
+      supportsLiveScanner?: () => boolean;
+      consumePendingNotifyTap?: () => string;
+      requestNotificationPermission?: () => void;
+      syncNotificationSession?: (notifyEnabled: boolean, bgEnabled: boolean, serverUrl: string, authToken: string) => void;
+      showNativeNotification?: (title: string, body: string, kind: string, targetId: string) => void;
     };
     go?: {
       main?: {
@@ -68,6 +77,10 @@ declare global {
           SaveAndRevealPDF?: (filename: string, b64Data: string) => Promise<string>;
           SaveFileAndReveal?: (filename: string, b64Data: string) => Promise<string>;
           DownloadAndOpenUpdate?: (url: string, filename: string) => Promise<string>;
+          SetBackgroundMode?: (enabled: boolean) => Promise<void>;
+          GetBackgroundMode?: () => Promise<boolean>;
+          ShowMainWindow?: () => Promise<void>;
+          SendDesktopNotification?: (title: string, body: string) => Promise<boolean>;
           LocalListBooks?: () => Promise<Book[]>;
           LocalCreateBook?: (title: string, author: string, cover: string, description: string) => Promise<Book>;
           LocalUpdateBook?: (id: string, title: string, author: string, cover: string, description: string) => Promise<Book>;
@@ -112,11 +125,10 @@ export function getActiveAccountId(): string {
 }
 
 export const UNIFIED_SERVER_URL = 'https://logos.lmliheng.work';
-export const CLIENT_APP_VERSION = '1.6.1';
+export const CLIENT_APP_VERSION = '1.6.2';
 export const MAX_SHARE_BYTES = 32 * 1024 * 1024;
 
-export function resolvePublicShareUrl(shareId: string): string {
-  const id = encodeURIComponent(shareId);
+export function resolvePublicOrigin(): string {
   const base = getDefaultServerUrl();
   try {
     const u = new URL(base);
@@ -128,12 +140,69 @@ export function resolvePublicShareUrl(shareId: string): string {
       !u.hostname.endsWith('.localhost') &&
       u.protocol.startsWith('http')
     ) {
-      return `${u.origin}/?share=${id}`;
+      return u.origin;
     }
   } catch {
     // fallback to canonical server URL
   }
-  return `${UNIFIED_SERVER_URL}/?share=${id}`;
+  return UNIFIED_SERVER_URL;
+}
+
+export function resolvePublicShareUrl(shareId: string): string {
+  return `${resolvePublicOrigin()}/?share=${encodeURIComponent(shareId)}`;
+}
+
+export function resolvePublicAddFriendUrl(userId: string): string {
+  return `${resolvePublicOrigin()}/?add_friend=${encodeURIComponent(userId)}`;
+}
+
+export function parseQrActionValue(
+  rawValue: string,
+): { kind: 'share'; shareId: string } | { kind: 'friend'; userId: string } | null {
+  const raw = (rawValue || '').trim();
+  if (!raw) return null;
+
+  const extractFromUrl = (u: URL): { kind: 'share'; shareId: string } | { kind: 'friend'; userId: string } | null => {
+    const friendQ = (u.searchParams.get('add_friend') || u.searchParams.get('friend') || '').trim();
+    if (friendQ) return { kind: 'friend', userId: friendQ };
+    const shareQ = (u.searchParams.get('share') || '').trim();
+    if (shareQ) return { kind: 'share', shareId: shareQ };
+
+    if (u.protocol === 'logos:') {
+      const host = (u.hostname || '').toLowerCase();
+      const seg = u.pathname.replace(/^\/+/, '').trim();
+      if (host === 'add_friend') {
+        const id = seg || (u.searchParams.get('user_id') || u.searchParams.get('id') || '').trim();
+        if (id) return { kind: 'friend', userId: id };
+      }
+      if (host === 'share') {
+        const id = seg || (u.searchParams.get('id') || '').trim();
+        if (id) return { kind: 'share', shareId: id };
+      }
+    }
+
+    const sharePathMatch = /^\/share\/([^/?#]+)/i.exec(u.pathname);
+    if (sharePathMatch?.[1]) return { kind: 'share', shareId: decodeURIComponent(sharePathMatch[1]) };
+    const friendPathMatch = /^\/add_friend\/([^/?#]+)/i.exec(u.pathname);
+    if (friendPathMatch?.[1]) return { kind: 'friend', userId: decodeURIComponent(friendPathMatch[1]) };
+    return null;
+  };
+
+  try {
+    const u = new URL(raw);
+    const hit = extractFromUrl(u);
+    if (hit) return hit;
+  } catch {
+    // try normalizing protocol-relative or bare path
+    try {
+      const u = new URL(raw.startsWith('/') ? `${UNIFIED_SERVER_URL}${raw}` : `https://logos.local/${raw}`);
+      const hit = extractFromUrl(u);
+      if (hit) return hit;
+    } catch {
+      // ignore
+    }
+  }
+  return null;
 }
 
 const STORAGE_HOLOS_TX_KEY = 'logos_holos_oauth_tx';
@@ -418,6 +487,110 @@ export function saveLocalLinguisticsPrefs(prefs: Partial<UserLinguisticsPrefs>, 
   }
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('logos-linguistics-prefs-changed', { detail: next }));
+  }
+  return next;
+}
+
+export const DEFAULT_WORKBENCH_TOOLS: WorkbenchToolsConfig = {
+  quiz: false,
+  teaching: false,
+  collab: false,
+};
+
+function scopedWorkbenchToolsKey(uid = activeAccountId): string {
+  return uid ? `logos_workbench_tools_v1_u_${uid}` : 'logos_workbench_tools_v1_guest';
+}
+
+export function loadWorkbenchToolsPrefs(serverPrefs?: Record<string, any> | null, uid = activeAccountId): WorkbenchToolsConfig {
+  let local: Partial<WorkbenchToolsConfig> = {};
+  try {
+    const raw = localStorage.getItem(scopedWorkbenchToolsKey(uid));
+    if (raw) local = JSON.parse(raw);
+  } catch {
+    // ignore storage parse error
+  }
+  const merged: WorkbenchToolsConfig = { ...DEFAULT_WORKBENCH_TOOLS };
+  if (typeof local.quiz === 'boolean') merged.quiz = local.quiz;
+  if (typeof local.teaching === 'boolean') merged.teaching = local.teaching;
+  if (typeof local.collab === 'boolean') merged.collab = local.collab;
+
+  const srvObj = serverPrefs && typeof serverPrefs === 'object' ? serverPrefs.workbench_tools : null;
+  if (srvObj && typeof srvObj === 'object') {
+    if (typeof srvObj.quiz === 'boolean') merged.quiz = srvObj.quiz;
+    if (typeof srvObj.teaching === 'boolean') merged.teaching = srvObj.teaching;
+    if (typeof srvObj.collab === 'boolean') merged.collab = srvObj.collab;
+  }
+  return merged;
+}
+
+export function saveLocalWorkbenchToolsPrefs(tools: Partial<WorkbenchToolsConfig>, uid = activeAccountId): WorkbenchToolsConfig {
+  const cur = loadWorkbenchToolsPrefs(null, uid);
+  const next: WorkbenchToolsConfig = {
+    quiz: typeof tools.quiz === 'boolean' ? tools.quiz : cur.quiz,
+    teaching: typeof tools.teaching === 'boolean' ? tools.teaching : cur.teaching,
+    collab: typeof tools.collab === 'boolean' ? tools.collab : cur.collab,
+  };
+  try {
+    localStorage.setItem(scopedWorkbenchToolsKey(uid), JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('logos-workbench-tools-changed', { detail: next }));
+  }
+  return next;
+}
+
+export const DEFAULT_NOTIFICATION_PREFS: NotificationSettings = {
+  enabled: true,
+  assistant_done: true,
+  friend_messages: true,
+  background_run: true,
+};
+
+function scopedNotificationPrefsKey(uid = activeAccountId): string {
+  return uid ? `logos_notification_prefs_v1_u_${uid}` : 'logos_notification_prefs_v1_guest';
+}
+
+export function loadNotificationPrefs(serverPrefs?: Record<string, any> | null, uid = activeAccountId): NotificationSettings {
+  let local: Partial<NotificationSettings> = {};
+  try {
+    const raw = localStorage.getItem(scopedNotificationPrefsKey(uid));
+    if (raw) local = JSON.parse(raw);
+  } catch {
+    // ignore
+  }
+  const merged: NotificationSettings = { ...DEFAULT_NOTIFICATION_PREFS };
+  if (typeof local.enabled === 'boolean') merged.enabled = local.enabled;
+  if (typeof local.assistant_done === 'boolean') merged.assistant_done = local.assistant_done;
+  if (typeof local.friend_messages === 'boolean') merged.friend_messages = local.friend_messages;
+  if (typeof local.background_run === 'boolean') merged.background_run = local.background_run;
+
+  const srvObj = serverPrefs && typeof serverPrefs === 'object' ? serverPrefs.notifications : null;
+  if (srvObj && typeof srvObj === 'object') {
+    if (typeof srvObj.enabled === 'boolean') merged.enabled = srvObj.enabled;
+    if (typeof srvObj.assistant_done === 'boolean') merged.assistant_done = srvObj.assistant_done;
+    if (typeof srvObj.friend_messages === 'boolean') merged.friend_messages = srvObj.friend_messages;
+    if (typeof srvObj.background_run === 'boolean') merged.background_run = srvObj.background_run;
+  }
+  return merged;
+}
+
+export function saveLocalNotificationPrefs(prefs: Partial<NotificationSettings>, uid = activeAccountId): NotificationSettings {
+  const cur = loadNotificationPrefs(null, uid);
+  const next: NotificationSettings = {
+    enabled: typeof prefs.enabled === 'boolean' ? prefs.enabled : cur.enabled,
+    assistant_done: typeof prefs.assistant_done === 'boolean' ? prefs.assistant_done : cur.assistant_done,
+    friend_messages: typeof prefs.friend_messages === 'boolean' ? prefs.friend_messages : cur.friend_messages,
+    background_run: typeof prefs.background_run === 'boolean' ? prefs.background_run : cur.background_run,
+  };
+  try {
+    localStorage.setItem(scopedNotificationPrefsKey(uid), JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('logos-notification-prefs-changed', { detail: next }));
   }
   return next;
 }
@@ -1100,13 +1273,17 @@ export const api = {
     runId: string,
     onEvent: (evt: { type: string; data: any; seq?: number }) => void,
     signal?: AbortSignal,
+    workbenchTools?: WorkbenchToolsConfig,
   ): Promise<void> {
     const base = getDefaultServerUrl();
     const tok = getAuthToken();
     const userLLM = getSavedUserLLM();
-    const body = userLLM && (userLLM.api_key || userLLM.base_url || userLLM.model)
-      ? { llm: userLLM }
-      : {};
+    const body: Record<string, any> = {
+      workbench_tools: workbenchTools || loadWorkbenchToolsPrefs(),
+    };
+    if (userLLM && (userLLM.api_key || userLLM.base_url || userLLM.model)) {
+      body.llm = userLLM;
+    }
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       'X-Client-ID': getClientId(),
@@ -1162,6 +1339,7 @@ export const api = {
       local_doc_refs?: { id: string; title: string; path: string; content: string }[];
       share_refs?: { id: string; chapter_index?: number }[];
       attachments?: string[];
+      workbench_tools?: WorkbenchToolsConfig;
     },
     onEvent: (evt: { type: string; data: any; seq?: number }) => void,
     signal?: AbortSignal,
@@ -1169,9 +1347,10 @@ export const api = {
     const base = getDefaultServerUrl();
     const tok = getAuthToken();
     const userLLM = getSavedUserLLM();
+    const wbTools = payload.workbench_tools || loadWorkbenchToolsPrefs();
     const body = userLLM && (userLLM.api_key || userLLM.base_url || userLLM.model)
-      ? { ...payload, llm: userLLM, default_policy: userLLM.default_policy }
-      : payload;
+      ? { ...payload, workbench_tools: wbTools, llm: userLLM, default_policy: userLLM.default_policy }
+      : { ...payload, workbench_tools: wbTools };
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       'X-Client-ID': getClientId(),
@@ -1386,6 +1565,31 @@ export const api = {
   async removeFriend(friendId: string): Promise<void> {
     await req(`/api/friends/${encodeURIComponent(friendId)}`, { method: 'DELETE' });
   },
+  async listFriendMessages(friendId: string, limit = 80): Promise<FriendDirectMessage[]> {
+    const res = await req<{ messages: FriendDirectMessage[] }>(
+      `/api/friends/${encodeURIComponent(friendId)}/messages?limit=${limit}`,
+    );
+    return res.messages || [];
+  },
+  async sendFriendMessage(friendId: string, content: string): Promise<FriendDirectMessage> {
+    const res = await req<{ message: FriendDirectMessage }>(
+      `/api/friends/${encodeURIComponent(friendId)}/messages`,
+      { method: 'POST', body: JSON.stringify({ content }) },
+    );
+    return res.message;
+  },
+  async listNotifications(limit = 40): Promise<{ notifications: UserNotification[]; unread_count: number }> {
+    return req<{ notifications: UserNotification[]; unread_count: number }>(`/api/notifications?limit=${limit}`);
+  },
+  async markNotificationsRead(ids?: string[]): Promise<void> {
+    await req('/api/notifications/read', {
+      method: 'POST',
+      body: JSON.stringify(ids && ids.length > 0 ? { ids } : {}),
+    });
+  },
+  async clearNotifications(): Promise<void> {
+    await req('/api/notifications', { method: 'DELETE' });
+  },
 
   // --- 1-on-1 Teaching (v1.6.0) ---
   async listTeachingCourses(): Promise<TeachingCourse[]> {
@@ -1400,6 +1604,11 @@ export const api = {
     mode: 'ai_to_human' | 'human_to_human';
     role_owner?: 'teacher' | 'student';
     peer_user_id?: string;
+    ref_doc_ids?: string[];
+    ref_book_ids?: string[];
+    lesson_count?: number;
+    focus_note?: string;
+    auto_generate_plan?: boolean;
   }): Promise<TeachingCourseDetail> {
     const res = await req<{ detail: TeachingCourseDetail }>('/api/teaching/courses', {
       method: 'POST',

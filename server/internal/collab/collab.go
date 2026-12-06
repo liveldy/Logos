@@ -913,6 +913,51 @@ func (s *Service) PostMessage(uid, projectID, content string) (*Message, error) 
 	return m, nil
 }
 
+func (s *Service) PostAssistantMessage(uid, projectID, content, aiModel string) (*Message, error) {
+	_, me, err := s.loadMembership(uid, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if me.Status != "active" {
+		return nil, fmt.Errorf("请先接受协作邀请后再发言")
+	}
+	content = strings.TrimSpace(content)
+	if content == "" {
+		return nil, fmt.Errorf("讨论消息不能为空")
+	}
+	profs := s.social.GetUserProfiles([]string{uid})
+	baseName := uid
+	if u, ok := profs[uid]; ok && u.DisplayName != "" {
+		baseName = u.DisplayName
+	}
+	alias := strings.TrimSpace(me.AIAlias)
+	if alias == "" {
+		alias = baseName + " 的 Logos 助手"
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	metaRaw, _ := json.Marshal(map[string]any{"via_assistant": true, "owner_user_id": uid})
+	m := &Message{
+		ID:         uuid.NewString(),
+		ProjectID:  projectID,
+		SenderID:   uid,
+		SenderType: "ai",
+		SenderName: alias,
+		AIModel:    strings.TrimSpace(aiModel),
+		Content:    content,
+		Metadata:   map[string]any{"via_assistant": true, "owner_user_id": uid},
+		CreatedAt:  now,
+	}
+	if _, err := s.store.DB.Exec(`
+		INSERT INTO collab_messages (id, project_id, sender_id, sender_type, sender_name, ai_model, content, metadata_json, created_at)
+		VALUES (?, ?, ?, 'ai', ?, ?, ?, ?, ?)
+	`, m.ID, m.ProjectID, m.SenderID, m.SenderName, m.AIModel, m.Content, string(metaRaw), now); err != nil {
+		return nil, err
+	}
+	_, _ = s.store.DB.Exec(`UPDATE collab_projects SET updated_at = ? WHERE id = ?`, now, projectID)
+	s.emitProject(projectID, "ai_message_posted")
+	return m, nil
+}
+
 // InvokeMemberAI lets each friend bring their own configured AI co-author into the shared workspace
 // to discuss, coordinate multiple friends/AIs, review consistency, or draft a chapter proposal.
 func (s *Service) InvokeMemberAI(ctx context.Context, uid, projectID string, eff auth.ResolvedLLM, action, docID, prompt string) (*Message, *Proposal, error) {

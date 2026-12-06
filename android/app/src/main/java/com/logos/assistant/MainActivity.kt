@@ -20,6 +20,7 @@ import android.util.Base64
 import android.widget.Toast
 import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
+import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -41,11 +42,18 @@ import java.util.Locale
 
 class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
+    companion object {
+        @Volatile
+        var isAppInForeground: Boolean = false
+    }
+
     private lateinit var webView: WebView
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var pageLoaded = false
     private var pendingOAuthPayload: String? = null
+    private var pendingNotifyTapPayload: String? = null
+    private var pendingWebPermissionReq: PermissionRequest? = null
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var cameraOutputUri: Uri? = null
     private var cameraTempFile: File? = null
@@ -84,8 +92,25 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private val cameraPermLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val pendingReq = pendingWebPermissionReq
+            pendingWebPermissionReq = null
+            if (pendingReq != null) {
+                if (granted) {
+                    try {
+                        pendingReq.grant(pendingReq.resources)
+                    } catch (_: Exception) {}
+                } else {
+                    try {
+                        pendingReq.deny()
+                    } catch (_: Exception) {}
+                }
+                return@registerForActivityResult
+            }
             if (granted) launchCameraInternal()
         }
+
+    private val notifyPermLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -172,10 +197,25 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 super.onPageFinished(view, url)
                 pageLoaded = true
                 flushPendingOAuthCallback()
+                flushPendingNotifyTap()
             }
         }
 
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest?) {
+                if (request == null) return
+                runOnUiThread {
+                    val needsCam = request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+                    if (!needsCam || ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                        request.grant(request.resources)
+                    } else {
+                        pendingWebPermissionReq?.deny()
+                        pendingWebPermissionReq = request
+                        cameraPermLauncher.launch(Manifest.permission.CAMERA)
+                    }
+                }
+            }
+
             override fun onShowFileChooser(
                 webView: WebView?,
                 filePathCallback: ValueCallback<Array<Uri>>?,
@@ -204,11 +244,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         })
 
         handleOAuthIntent(intent)
+        handleNotifyTapIntent(intent)
         val initialShare = extractShareId(intent)
-        val startUrl = if (initialShare != null) {
-            "https://logos.local/index.html?share=${Uri.encode(initialShare)}"
-        } else {
-            "https://logos.local/index.html"
+        val initialFriend = extractFriendId(intent)
+        val startUrl = when {
+            initialShare != null -> "https://logos.local/index.html?share=${Uri.encode(initialShare)}"
+            initialFriend != null -> "https://logos.local/index.html?add_friend=${Uri.encode(initialFriend)}"
+            else -> "https://logos.local/index.html"
         }
         webView.setDownloadListener { url, _, _, _, _ ->
             if (url.startsWith("http://") || url.startsWith("https://")) {
@@ -228,7 +270,18 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        isAppInForeground = true
+    }
+
+    override fun onPause() {
+        isAppInForeground = false
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        isAppInForeground = false
         tts?.stop()
         tts?.shutdown()
         super.onDestroy()
@@ -238,9 +291,50 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         super.onNewIntent(intent)
         setIntent(intent)
         handleOAuthIntent(intent)
+        handleNotifyTapIntent(intent)
         val shareId = extractShareId(intent)
         if (shareId != null) {
             webView.loadUrl("https://logos.local/index.html?share=${Uri.encode(shareId)}")
+            return
+        }
+        val friendId = extractFriendId(intent)
+        if (friendId != null) {
+            webView.loadUrl("https://logos.local/index.html?add_friend=${Uri.encode(friendId)}")
+        }
+    }
+
+    private fun extractFriendId(intent: Intent?): String? {
+        val data = intent?.data ?: return null
+        if (data.scheme == "logos" && data.host == "add_friend") {
+            return data.path?.trim('/')?.ifEmpty { null } ?: data.getQueryParameter("id")
+        }
+        if (data.scheme == "https" && data.host == "logos.lmliheng.work") {
+            val q = data.getQueryParameter("add_friend") ?: data.getQueryParameter("friend")
+            if (!q.isNullOrBlank()) return q
+        }
+        return null
+    }
+
+    private fun handleNotifyTapIntent(intent: Intent?) {
+        val kind = intent?.getStringExtra("notify_kind") ?: return
+        val target = intent.getStringExtra("notify_target") ?: ""
+        val payload = JSONObject().apply {
+            put("kind", kind)
+            put("target", target)
+        }.toString()
+        pendingNotifyTapPayload = payload
+        flushPendingNotifyTap()
+    }
+
+    private fun flushPendingNotifyTap() {
+        val payload = pendingNotifyTapPayload ?: return
+        if (!pageLoaded) return
+        pendingNotifyTapPayload = null
+        runOnUiThread {
+            webView.evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('logos-android-notify-tap', { detail: $payload }));",
+                null
+            )
         }
     }
 
@@ -516,6 +610,59 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             runOnUiThread {
                 tts?.stop()
             }
+        }
+
+        @JavascriptInterface
+        fun supportsLiveScanner(): Boolean = true
+
+        @JavascriptInterface
+        fun consumePendingNotifyTap(): String {
+            val v = pendingNotifyTapPayload ?: ""
+            pendingNotifyTapPayload = null
+            return v
+        }
+
+        @JavascriptInterface
+        fun requestNotificationPermission() {
+            if (Build.VERSION.SDK_INT >= 33) {
+                runOnUiThread {
+                    if (ContextCompat.checkSelfPermission(this@MainActivity, "android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                        notifyPermLauncher.launch("android.permission.POST_NOTIFICATIONS")
+                    }
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun syncNotificationSession(notifyEnabled: Boolean, bgEnabled: Boolean, serverUrl: String, authToken: String) {
+            prefs.edit()
+                .putBoolean("bg_notify_enabled", notifyEnabled)
+                .putBoolean("bg_service_enabled", bgEnabled)
+                .putString("bg_server_url", serverUrl)
+                .putString("bg_auth_token", authToken)
+                .apply()
+            runOnUiThread {
+                try {
+                    val intent = Intent(this@MainActivity, LogosBackgroundService::class.java).apply {
+                        action = if (bgEnabled && authToken.isNotBlank()) {
+                            LogosBackgroundService.ACTION_SYNC
+                        } else {
+                            LogosBackgroundService.ACTION_STOP
+                        }
+                    }
+                    if (bgEnabled && authToken.isNotBlank()) {
+                        ContextCompat.startForegroundService(this@MainActivity, intent)
+                    } else {
+                        startService(intent)
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun showNativeNotification(title: String, body: String, kind: String, targetId: String) {
+            LogosBackgroundService.postAlertNotification(this@MainActivity, title, body, kind, targetId)
         }
     }
 }

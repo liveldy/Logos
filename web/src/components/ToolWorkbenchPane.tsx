@@ -29,9 +29,9 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { api, handlePDFExportDelivery, isAbortError, resolveArtifactUrl } from '../api';
+import { api, DEFAULT_WORKBENCH_TOOLS, handlePDFExportDelivery, isAbortError, resolveArtifactUrl } from '../api';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
-import { Book, CloudUser, DiagramReplaceSource, DocSummary, Document, ToolExecutionRecord, ToolJob, ToolMeta, ToolResult, ToolWorkbenchTab } from '../types';
+import { Book, CloudUser, DiagramReplaceSource, DocSummary, Document, ToolExecutionRecord, ToolJob, ToolMeta, ToolResult, ToolWorkbenchTab, WorkbenchToolsConfig } from '../types';
 import { CollabPanel } from './CollabPanel';
 import { MarkdownLatexView, renderDiagramToSVGString } from './MarkdownLatexView';
 import { QuizSourceMeta, QuizWorkbenchPanel, TeachingQuizContextMeta } from './QuizWorkbenchPanel';
@@ -437,6 +437,7 @@ interface Props {
   onSendToAssistant: (prompt: string) => void;
   onShareImageBlob?: (file: File, previewUrl: string, title: string) => void;
   cloudUser?: CloudUser | null;
+  workbenchTools?: WorkbenchToolsConfig;
   onRequireAuth?: () => void;
   onOpenFriends?: () => void;
   onOpenKBDoc?: (docId: string) => void;
@@ -464,6 +465,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   onSendToAssistant,
   onShareImageBlob,
   cloudUser = null,
+  workbenchTools = DEFAULT_WORKBENCH_TOOLS,
   onRequireAuth,
   onOpenFriends,
   onOpenKBDoc,
@@ -951,6 +953,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
 
   useEffect(() => {
     const handler = async (ev: Event) => {
+      if (window.__LOGOS_QR_CAPTURING__) return;
       const detail = (ev as CustomEvent<{ filename: string; base64: string }>).detail;
       if (!detail?.base64) return;
       if (activeTab === 'diagram_render') {
@@ -1223,6 +1226,16 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     }
   };
 
+  useEffect(() => {
+    if (
+      (activeTab === 'quiz' && !workbenchTools.quiz) ||
+      (activeTab === 'teaching' && !workbenchTools.teaching) ||
+      (activeTab === 'collab' && !workbenchTools.collab)
+    ) {
+      onTabChange('doc_convert');
+    }
+  }, [activeTab, workbenchTools.quiz, workbenchTools.teaching, workbenchTools.collab, onTabChange]);
+
   return (
     <div className="tool-workbench">
       <div className="tool-tabs">
@@ -1244,24 +1257,30 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
         >
           <PenTool size={14} /> 科学绘图
         </button>
-        <button
-          className={`btn btn-sm ${activeTab === 'quiz' ? 'btn-primary' : ''}`}
-          onClick={() => onTabChange('quiz')}
-        >
-          <ClipboardCheck size={14} /> 测验
-        </button>
-        <button
-          className={`btn btn-sm ${activeTab === 'teaching' ? 'btn-primary' : ''}`}
-          onClick={() => onTabChange('teaching')}
-        >
-          <GraduationCap size={14} /> 教学工具
-        </button>
-        <button
-          className={`btn btn-sm ${activeTab === 'collab' ? 'btn-primary' : ''}`}
-          onClick={() => onTabChange('collab')}
-        >
-          <Users size={14} /> 协作工具
-        </button>
+        {workbenchTools.quiz && (
+          <button
+            className={`btn btn-sm ${activeTab === 'quiz' ? 'btn-primary' : ''}`}
+            onClick={() => onTabChange('quiz')}
+          >
+            <ClipboardCheck size={14} /> 测验
+          </button>
+        )}
+        {workbenchTools.teaching && (
+          <button
+            className={`btn btn-sm ${activeTab === 'teaching' ? 'btn-primary' : ''}`}
+            onClick={() => onTabChange('teaching')}
+          >
+            <GraduationCap size={14} /> 教学 <span className="tool-beta-badge">测试</span>
+          </button>
+        )}
+        {workbenchTools.collab && (
+          <button
+            className={`btn btn-sm ${activeTab === 'collab' ? 'btn-primary' : ''}`}
+            onClick={() => onTabChange('collab')}
+          >
+            <Users size={14} /> 协作 <span className="tool-beta-badge">测试</span>
+          </button>
+        )}
         {customTools.length > 0 && (
           <button
             className={`btn btn-sm ${activeTab === 'custom' ? 'btn-primary' : ''}`}
@@ -2027,7 +2046,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           </>
         )}
 
-        {activeTab === 'quiz' && (
+        {activeTab === 'quiz' && workbenchTools.quiz && (
           <QuizWorkbenchPanel
             theme={theme}
             initialMarkdown={quizImportMd}
@@ -2058,60 +2077,64 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           />
         )}
 
-        <div style={{ display: activeTab === 'teaching' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-          <TeachingPanel
-            cloudUser={cloudUser}
-            theme={theme}
-            docs={docs}
-            books={books}
-            prefillFriendId={teachingFriendPrefill}
-            onConsumePrefillFriend={() => setTeachingFriendPrefill('')}
-            onRequireAuth={() => onRequireAuth?.()}
-            onOpenFriends={onOpenFriends}
-            onOpenKBDoc={onOpenKBDoc}
-            onKBRefresh={onKBRefresh}
-            autoAnalyzeTrigger={teachingAnalyzeTrigger}
-            onLaunchTeachingQuiz={(launch, courseTitle) => {
-              setQuizImportMd(launch.markdown);
-              setQuizImportNonce((n) => n + 1);
-              setTeachingQuizSession({
-                courseId: launch.course_id,
-                courseTitle,
-                lessonId: launch.lesson_id,
-                lessonTitle: launch.lesson_title,
-                quizDocId: launch.quiz_doc_id,
-                quizTitle: launch.title,
-                mode: launch.mode,
-              });
-              onTabChange('quiz');
-            }}
-            onOpenQuizDoc={(docId, ctx) => {
-              void api
-                .getCloudDoc(docId)
-                .then((d) => {
-                  setQuizImportMd(d.content);
-                  setQuizImportNonce((n) => n + 1);
-                  setTeachingQuizSession(
-                    ctx
-                      ? {
-                          courseId: ctx.courseId,
-                          courseTitle: ctx.courseTitle,
-                          lessonId: ctx.lessonId,
-                          lessonTitle: ctx.lessonTitle,
-                          quizDocId: docId,
-                          quizTitle: ctx.quizTitle || d.title,
-                          mode: 'per_question',
-                        }
-                      : null,
-                  );
-                  onTabChange('quiz');
-                })
-                .catch(() => {});
-            }}
-          />
-        </div>
+        {workbenchTools.teaching && (
+          <div style={{ display: activeTab === 'teaching' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+            <TeachingPanel
+              cloudUser={cloudUser}
+              theme={theme}
+              docs={docs}
+              books={books}
+              prefillFriendId={teachingFriendPrefill}
+              onConsumePrefillFriend={() => setTeachingFriendPrefill('')}
+              onRequireAuth={() => onRequireAuth?.()}
+              onOpenFriends={onOpenFriends}
+              onOpenKBDoc={onOpenKBDoc}
+              onKBRefresh={onKBRefresh}
+              autoAnalyzeTrigger={teachingAnalyzeTrigger}
+              onLaunchTeachingQuiz={(launch, courseTitle) => {
+                if (!workbenchTools.quiz) return;
+                setQuizImportMd(launch.markdown);
+                setQuizImportNonce((n) => n + 1);
+                setTeachingQuizSession({
+                  courseId: launch.course_id,
+                  courseTitle,
+                  lessonId: launch.lesson_id,
+                  lessonTitle: launch.lesson_title,
+                  quizDocId: launch.quiz_doc_id,
+                  quizTitle: launch.title,
+                  mode: launch.mode,
+                });
+                onTabChange('quiz');
+              }}
+              onOpenQuizDoc={(docId, ctx) => {
+                if (!workbenchTools.quiz) return;
+                void api
+                  .getCloudDoc(docId)
+                  .then((d) => {
+                    setQuizImportMd(d.content);
+                    setQuizImportNonce((n) => n + 1);
+                    setTeachingQuizSession(
+                      ctx
+                        ? {
+                            courseId: ctx.courseId,
+                            courseTitle: ctx.courseTitle,
+                            lessonId: ctx.lessonId,
+                            lessonTitle: ctx.lessonTitle,
+                            quizDocId: docId,
+                            quizTitle: ctx.quizTitle || d.title,
+                            mode: 'per_question',
+                          }
+                        : null,
+                    );
+                    onTabChange('quiz');
+                  })
+                  .catch(() => {});
+              }}
+            />
+          </div>
+        )}
 
-        {activeTab === 'collab' && (
+        {activeTab === 'collab' && workbenchTools.collab && (
           <CollabPanel
             cloudUser={cloudUser}
             theme={theme}

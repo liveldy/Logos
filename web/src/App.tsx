@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Bell,
   BookOpen,
   Cloud,
   Columns,
@@ -8,6 +9,7 @@ import {
   HardDrive,
   MessageSquare,
   Moon,
+  ScanLine,
   Settings,
   ShieldAlert,
   Sun,
@@ -23,10 +25,14 @@ import {
   getAuthToken,
   getDefaultServerUrl,
   isAbortError,
+  loadNotificationPrefs,
   loadUserLinguisticsPrefs,
+  loadWorkbenchToolsPrefs,
   peekHolosOAuthTx,
   resolveArtifactUrl,
   saveLocalLinguisticsPrefs,
+  saveLocalNotificationPrefs,
+  saveLocalWorkbenchToolsPrefs,
   saveUserLLM,
   setActiveAccountId,
   setAuthToken,
@@ -39,6 +45,7 @@ import {
   DiagramReplaceSource,
   DocSummary,
   Document,
+  NotificationSettings,
   Proposal,
   ServerMaintenanceStatus,
   ShareItem,
@@ -46,6 +53,8 @@ import {
   ToolMeta,
   ToolResult,
   ToolWorkbenchTab,
+  UserNotification,
+  WorkbenchToolsConfig,
 } from './types';
 import { deriveUnifiedDocMeta, groupAndOrderBookDocs, nextUntitledDocTitle } from './utils/bookUtils';
 import { replaceDiagramOrImageInMarkdown } from './utils/diagramModel';
@@ -74,6 +83,8 @@ import { MembershipModal } from './components/MembershipModal';
 import { SettingsModal } from './components/SettingsModal';
 import { AuthModal } from './components/AuthModal';
 import { FriendsModal } from './components/FriendsModal';
+import { NotificationCenterModal } from './components/NotificationCenterModal';
+import { QrScanAction, QRScannerModal } from './components/QRScannerModal';
 import { ResourceVaultPane } from './components/ResourceVaultPane';
 import { TTSFloatingBar } from './components/LinguisticsOverlay';
 import { useDialog } from './components/DialogContext';
@@ -87,6 +98,19 @@ function parseInitialShareId(): string {
     if (q) return q;
     const m = /^\/share\/([a-zA-Z0-9_-]+)/.exec(window.location.pathname);
     if (m && m[1]) return m[1];
+  } catch {
+    // ignore malformed location
+  }
+  return '';
+}
+
+function parseInitialAddFriendId(): string {
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    const q = (sp.get('add_friend') || sp.get('friend') || '').trim();
+    if (q) return q;
+    const m = /^\/add_friend\/([^/?#]+)/.exec(window.location.pathname);
+    if (m && m[1]) return decodeURIComponent(m[1]);
   } catch {
     // ignore malformed location
   }
@@ -108,7 +132,7 @@ function parseInitialTab(): 'kb' | 'resources' | 'tools' | 'share' {
 export const App: React.FC = () => {
   const dialog = useDialog();
   const webCloudOnly = isWebCloudOnlyClient();
-  const [initialShareId] = useState<string>(() => parseInitialShareId());
+  const [initialShareId, setInitialShareId] = useState<string>(() => parseInitialShareId());
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     return (localStorage.getItem('logos_theme') as 'dark' | 'light') || 'light';
   });
@@ -151,8 +175,23 @@ export const App: React.FC = () => {
   const [showApprovals, setShowApprovals] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showMembership, setShowMembership] = useState(false);
-  const [showFriends, setShowFriends] = useState(false);
+  const [showFriends, setShowFriends] = useState<boolean>(() => Boolean(parseInitialAddFriendId()));
+  const [friendModalInitAdd, setFriendModalInitAdd] = useState<string>(() => parseInitialAddFriendId());
+  const [friendModalInitChat, setFriendModalInitChat] = useState('');
   const [pendingFriendCount, setPendingFriendCount] = useState(0);
+  const [friendUnreadCount, setFriendUnreadCount] = useState(0);
+  const [showScanner, setShowScanner] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [notificationUnread, setNotificationUnread] = useState(0);
+  const [externalChatSessionId, setExternalChatSessionId] = useState<string | null>(null);
+  const [workbenchTools, setWorkbenchTools] = useState<WorkbenchToolsConfig>(() =>
+    loadWorkbenchToolsPrefs(null, getActiveAccountId()),
+  );
+  const [notifyPrefs, setNotifyPrefs] = useState<NotificationSettings>(() =>
+    loadNotificationPrefs(null, getActiveAccountId()),
+  );
+  const notifyPrefsRef = useRef<NotificationSettings>(notifyPrefs);
+  const seenNotifyIdsRef = useRef<Set<string>>(new Set());
   const [showAuth, setShowAuth] = useState(false);
   const [appBooting, setAppBooting] = useState(true);
   const [cloudUser, setCloudUser] = useState<CloudUser | null>(null);
@@ -237,16 +276,186 @@ export const App: React.FC = () => {
     if (us.prefs) {
       const merged = loadUserLinguisticsPrefs(us.prefs, u.id);
       saveLocalLinguisticsPrefs(merged, u.id);
+      const nextWb = loadWorkbenchToolsPrefs(us.prefs, u.id);
+      saveLocalWorkbenchToolsPrefs(nextWb, u.id);
+      setWorkbenchTools(nextWb);
+      const nextNotif = loadNotificationPrefs(us.prefs, u.id);
+      saveLocalNotificationPrefs(nextNotif, u.id);
+      setNotifyPrefs(nextNotif);
     }
   }, []);
 
   useEffect(() => {
+    notifyPrefsRef.current = notifyPrefs;
+    if (window.go?.main?.App?.SetBackgroundMode) {
+      void window.go.main.App.SetBackgroundMode(notifyPrefs.background_run).catch(() => {});
+    }
+    if (window.LogosAndroidBridge?.syncNotificationSession) {
+      window.LogosAndroidBridge.syncNotificationSession(
+        notifyPrefs.enabled,
+        notifyPrefs.background_run,
+        getDefaultServerUrl(),
+        getAuthToken(),
+      );
+    }
+  }, [notifyPrefs, cloudUser?.id]);
+
+  useEffect(() => {
+    const onWbChange = (ev: Event) => {
+      const d = (ev as CustomEvent<WorkbenchToolsConfig>).detail;
+      if (d) setWorkbenchTools(d);
+    };
+    const onNotifChange = (ev: Event) => {
+      const d = (ev as CustomEvent<NotificationSettings>).detail;
+      if (d) setNotifyPrefs(d);
+    };
+    window.addEventListener('logos-workbench-tools-changed', onWbChange);
+    window.addEventListener('logos-notification-prefs-changed', onNotifChange);
+    return () => {
+      window.removeEventListener('logos-workbench-tools-changed', onWbChange);
+      window.removeEventListener('logos-notification-prefs-changed', onNotifChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    const uid = cloudUser?.id || '';
+    setWorkbenchTools(loadWorkbenchToolsPrefs(null, uid));
+    setNotifyPrefs(loadNotificationPrefs(null, uid));
     if (!cloudUser) {
       setPendingFriendCount(0);
+      setFriendUnreadCount(0);
+      setNotificationUnread(0);
       return;
     }
-    void api.getFriendsOverview().then((ov) => setPendingFriendCount(ov.pending_count || 0)).catch(() => {});
+    void api.getFriendsOverview().then((ov) => {
+      setPendingFriendCount(ov.pending_count || 0);
+      setFriendUnreadCount(ov.total_unread_messages || 0);
+    }).catch(() => {});
+    void api.listNotifications(25).then((res) => {
+      setNotificationUnread(res.unread_count || 0);
+      for (const n of res.notifications || []) {
+        seenNotifyIdsRef.current.add(n.id);
+      }
+    }).catch(() => {});
+    if (window.LogosAndroidBridge?.requestNotificationPermission && notifyPrefsRef.current.enabled) {
+      window.LogosAndroidBridge.requestNotificationPermission();
+    }
   }, [cloudUser?.id]);
+
+  const handleNotificationNavigation = useCallback(
+    (kind: string, payload?: Record<string, any>) => {
+      const p = payload || {};
+      if (kind === 'assistant_done') {
+        const sid = String(p.session_id || p.target || '').trim();
+        if (sid) setExternalChatSessionId(sid);
+        setMobilePane('chat');
+        return;
+      }
+      if (kind === 'friend_message') {
+        const fid = String(p.friend_id || p.sender_id || p.target || '').trim();
+        setFriendModalInitAdd('');
+        setFriendModalInitChat(fid);
+        setShowFriends(true);
+        return;
+      }
+      if (kind === 'friend_request' || kind === 'friend_accepted') {
+        setFriendModalInitAdd('');
+        setFriendModalInitChat('');
+        setShowFriends(true);
+        return;
+      }
+      if (kind === 'collab_update') {
+        if (workbenchTools.collab) {
+          setToolTab('collab');
+          switchCenterMode('tools');
+          setMobilePane('center');
+        }
+      }
+    },
+    [workbenchTools.collab, switchCenterMode],
+  );
+
+  const dispatchDeviceNotification = useCallback(
+    (n: UserNotification) => {
+      const prefs = notifyPrefsRef.current;
+      if (!prefs.enabled) return;
+      if (n.kind === 'assistant_done' && !prefs.assistant_done) return;
+      if ((n.kind === 'friend_message' || n.kind === 'friend_request' || n.kind === 'friend_accepted') && !prefs.friend_messages) {
+        return;
+      }
+      if (seenNotifyIdsRef.current.has(n.id)) return;
+      seenNotifyIdsRef.current.add(n.id);
+
+      const targetId = String(n.payload?.friend_id || n.payload?.session_id || n.payload?.req_id || '');
+      const isHidden = typeof document !== 'undefined' && (document.hidden || !document.hasFocus());
+
+      if (window.go?.main?.App?.SendDesktopNotification && isHidden) {
+        void window.go.main.App.SendDesktopNotification(n.title, n.body || '');
+        return;
+      }
+      if (window.LogosAndroidBridge?.showNativeNotification && isHidden) {
+        window.LogosAndroidBridge.showNativeNotification(n.title, n.body || '', n.kind, targetId);
+        return;
+      }
+      if (!isHidden) {
+        dialog.toast(`${n.title}${n.body ? `：${n.body}` : ''}`, 'info');
+        return;
+      }
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        try {
+          const notif = new Notification(n.title, { body: n.body || '' });
+          notif.onclick = () => {
+            window.focus();
+            handleNotificationNavigation(n.kind, n.payload);
+            notif.close();
+          };
+        } catch {}
+      }
+    },
+    [dialog, handleNotificationNavigation],
+  );
+
+  useEffect(() => {
+    const consumeTap = (raw?: string | { kind?: string; target?: string }) => {
+      if (!raw) return;
+      try {
+        const obj = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (obj?.kind) {
+          handleNotificationNavigation(String(obj.kind), { target: obj.target, friend_id: obj.target, session_id: obj.target });
+        }
+      } catch {}
+    };
+    const pendingRaw = window.LogosAndroidBridge?.consumePendingNotifyTap?.();
+    if (pendingRaw) consumeTap(pendingRaw);
+
+    const onAndroidTap = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ kind?: string; target?: string }>).detail;
+      consumeTap(detail);
+    };
+    window.addEventListener('logos-android-notify-tap', onAndroidTap);
+    return () => window.removeEventListener('logos-android-notify-tap', onAndroidTap);
+  }, [handleNotificationNavigation]);
+
+  const handleQrDetected = useCallback(
+    (act: QrScanAction) => {
+      setShowScanner(false);
+      if (act.kind === 'friend') {
+        setFriendModalInitChat('');
+        setFriendModalInitAdd(act.userId);
+        setShowFriends(true);
+        dialog.toast('已识别好友名片二维码', 'success');
+        return;
+      }
+      if (act.kind === 'share') {
+        setInitialShareId(act.shareId);
+        setShareRefreshSignal((n) => n + 1);
+        switchCenterMode('share');
+        setMobilePane('center');
+        dialog.toast('已识别共享资源二维码，正在打开查看', 'success');
+      }
+    },
+    [dialog, switchCenterMode],
+  );
 
   const syncAccountPrefs = useCallback(
     async (patch: { theme?: 'dark' | 'light'; prefs?: Record<string, any> }) => {
@@ -847,11 +1056,25 @@ export const App: React.FC = () => {
             parsed.type === 'convert_job_updated' ||
             parsed.type === 'tool_progress' ||
             parsed.type === 'friends_updated' ||
+            parsed.type === 'friend_message' ||
+            parsed.type === 'notification' ||
             parsed.type === 'teaching_updated' ||
             parsed.type === 'collab_updated'
           ) {
-            if (parsed.type === 'friends_updated') {
-              void api.getFriendsOverview().then((ov) => setPendingFriendCount(ov.pending_count || 0)).catch(() => {});
+            if (parsed.type === 'friends_updated' || parsed.type === 'friend_message') {
+              void api.getFriendsOverview().then((ov) => {
+                setPendingFriendCount(ov.pending_count || 0);
+                setFriendUnreadCount(ov.total_unread_messages || 0);
+              }).catch(() => {});
+            }
+            if (parsed.type === 'notification') {
+              const notifObj = parsed.data?.notification as UserNotification | undefined;
+              if (notifObj) {
+                setNotificationUnread((n) => n + 1);
+                dispatchDeviceNotification(notifObj);
+              } else {
+                void api.listNotifications(20).then((res) => setNotificationUnread(res.unread_count || 0)).catch(() => {});
+              }
             }
             window.dispatchEvent(new CustomEvent('logos-sse-event', { detail: parsed }));
           }
@@ -866,7 +1089,7 @@ export const App: React.FC = () => {
       es?.close();
       window.removeEventListener('logos-server-maintenance', onMaintEvt);
     };
-  }, [refreshBooks, refreshDocs, refreshProposals]);
+  }, [refreshBooks, refreshDocs, refreshProposals, cloudUser?.id, dispatchDeviceNotification]);
 
   useEffect(() => {
     if (!maintenance || maintenance.state === 'normal') return;
@@ -1996,19 +2219,48 @@ export const App: React.FC = () => {
             {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
           </button>
           <button
-            className={`btn btn-icon ${showFriends ? 'btn-primary' : ''}`}
-            onClick={() => setShowFriends(true)}
-            title="好友管理与协作圈"
-            aria-label="好友系统"
+            className={`btn btn-icon mobile-only-btn ${window.LogosAndroidBridge ? 'android-force-show' : ''} ${showScanner ? 'btn-primary' : ''}`}
+            onClick={() => setShowScanner(true)}
+            title="扫一扫 · 添加好友 / 打开共享二维码"
+            aria-label="扫一扫"
+          >
+            <ScanLine size={16} />
+          </button>
+          <button
+            className={`btn btn-icon ${showNotifications ? 'btn-primary' : ''}`}
+            onClick={() => setShowNotifications(true)}
+            title="通知中心"
+            aria-label="通知中心"
             style={{ position: 'relative' }}
           >
-            <Users size={16} />
-            {pendingFriendCount > 0 && (
+            <Bell size={16} />
+            {notificationUnread > 0 && (
               <span
                 className="badge badge-danger"
                 style={{ position: 'absolute', top: -4, right: -4, padding: '1px 5px', fontSize: 10, lineHeight: 1.2 }}
               >
-                {pendingFriendCount}
+                {notificationUnread > 99 ? '99+' : notificationUnread}
+              </span>
+            )}
+          </button>
+          <button
+            className={`btn btn-icon ${showFriends ? 'btn-primary' : ''}`}
+            onClick={() => {
+              setFriendModalInitAdd('');
+              setFriendModalInitChat('');
+              setShowFriends(true);
+            }}
+            title="好友管理、消息与协作圈"
+            aria-label="好友系统"
+            style={{ position: 'relative' }}
+          >
+            <Users size={16} />
+            {(pendingFriendCount + friendUnreadCount) > 0 && (
+              <span
+                className="badge badge-danger"
+                style={{ position: 'absolute', top: -4, right: -4, padding: '1px 5px', fontSize: 10, lineHeight: 1.2 }}
+              >
+                {pendingFriendCount + friendUnreadCount}
               </span>
             )}
           </button>
@@ -2205,8 +2457,13 @@ export const App: React.FC = () => {
                   setExternalPrompt(prompt);
                   setMobilePane('chat');
                 }}
+                quizEnabled={workbenchTools.quiz}
                 onOpenToolWithDoc={(toolId, doc) => {
                   if (toolId === 'quiz') {
+                    if (!workbenchTools.quiz) {
+                      dialog.toast('请先在“设置 → 工作台”中启用测验工具', 'warn');
+                      return;
+                    }
                     setPrefillTool({ toolId: 'quiz_engine', input: { markdown_content: doc.content, title: doc.title }, nonce: Date.now() });
                     setToolTab('quiz');
                   } else {
@@ -2269,6 +2526,7 @@ export const App: React.FC = () => {
                 docs={docs}
                 books={books}
                 cloudUser={cloudUser}
+                workbenchTools={workbenchTools}
                 onRequireAuth={() => setShowAuth(true)}
                 onOpenFriends={() => setShowFriends(true)}
                 onOpenKBDoc={(docId) => {
@@ -2398,6 +2656,9 @@ export const App: React.FC = () => {
             onTurnFinished={handleTurnFinished}
             externalPrompt={externalPrompt}
             onConsumeExternalPrompt={() => setExternalPrompt(null)}
+            externalSessionId={externalChatSessionId}
+            onConsumeExternalSession={() => setExternalChatSessionId(null)}
+            workbenchTools={workbenchTools}
             onMobileBack={() => setMobilePane('center')}
             theme={theme}
           />
@@ -2500,20 +2761,56 @@ export const App: React.FC = () => {
       {showFriends && (
         <FriendsModal
           user={cloudUser}
-          onClose={() => setShowFriends(false)}
+          theme={theme}
+          initialAddFriendId={friendModalInitAdd}
+          initialChatFriendId={friendModalInitChat}
+          onClose={() => {
+            setShowFriends(false);
+            setFriendModalInitAdd('');
+            setFriendModalInitChat('');
+          }}
           onRequireAuth={() => setShowAuth(true)}
           onPendingCountChange={(c) => setPendingFriendCount(c)}
-          onStartTeachingWithFriend={(friend) => {
-            setPrefillTool({ toolId: 'teaching', input: { friend_id: friend.friend_id }, nonce: Date.now() });
-            setToolTab('teaching');
-            switchCenterMode('tools');
-            setMobilePane('center');
-          }}
-          onStartCollabWithFriend={(friend) => {
-            setPrefillTool({ toolId: 'collab', input: { friend_id: friend.friend_id }, nonce: Date.now() });
-            setToolTab('collab');
-            switchCenterMode('tools');
-            setMobilePane('center');
+          onUnreadCountChange={(c) => setFriendUnreadCount(c)}
+          onStartTeachingWithFriend={
+            workbenchTools.teaching
+              ? (friend) => {
+                  setPrefillTool({ toolId: 'teaching', input: { friend_id: friend.friend_id }, nonce: Date.now() });
+                  setToolTab('teaching');
+                  switchCenterMode('tools');
+                  setMobilePane('center');
+                }
+              : undefined
+          }
+          onStartCollabWithFriend={
+            workbenchTools.collab
+              ? (friend) => {
+                  setPrefillTool({ toolId: 'collab', input: { friend_id: friend.friend_id }, nonce: Date.now() });
+                  setToolTab('collab');
+                  switchCenterMode('tools');
+                  setMobilePane('center');
+                }
+              : undefined
+          }
+        />
+      )}
+
+      {showScanner && (
+        <QRScannerModal
+          onClose={() => setShowScanner(false)}
+          onDetected={handleQrDetected}
+        />
+      )}
+
+      {showNotifications && (
+        <NotificationCenterModal
+          user={cloudUser}
+          onClose={() => setShowNotifications(false)}
+          onRequireAuth={() => setShowAuth(true)}
+          onUnreadCountChange={(c) => setNotificationUnread(c)}
+          onSelectNotification={(n) => {
+            setShowNotifications(false);
+            handleNotificationNavigation(n.kind, n.payload);
           }}
         />
       )}

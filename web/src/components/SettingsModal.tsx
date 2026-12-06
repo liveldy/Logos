@@ -1,12 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Cloud, Cpu, Download, Info, Languages, Play, RefreshCw, Sparkles, Square, Volume2, X } from 'lucide-react';
+import { Bell, Check, Cloud, Cpu, Download, Info, Languages, Play, RefreshCw, Sliders, Sparkles, Square, Volume2, X } from 'lucide-react';
 import {
   api,
   CLIENT_APP_VERSION,
   getLegacyGuestLLM,
   getSavedUserLLM,
+  loadNotificationPrefs,
   loadUserLinguisticsPrefs,
+  loadWorkbenchToolsPrefs,
   saveLocalLinguisticsPrefs,
+  saveLocalNotificationPrefs,
+  saveLocalWorkbenchToolsPrefs,
   saveUserLLM,
 } from '../api';
 import {
@@ -15,12 +19,14 @@ import {
   FreeTranslateProvider,
   LinguisticsDisplayMode,
   LLMModelInfo,
+  NotificationSettings,
   PinyinToneStyle,
   SystemStatus,
   TranslateEngineMode,
   TTSEngineMode,
   UpdateManifest,
   UserLinguisticsPrefs,
+  WorkbenchToolsConfig,
 } from '../types';
 import { ttsPlayer } from '../utils/ttsPlayer';
 import { useDialog } from './DialogContext';
@@ -161,9 +167,12 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
   const [downloadingUpdate, setDownloadingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateManifest | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'models' | 'linguistics' | 'speech' | 'about'>('models');
+  const [activeTab, setActiveTab] = useState<'models' | 'linguistics' | 'speech' | 'workbench' | 'notifications' | 'about'>('models');
   const [lingPrefs, setLingPrefs] = useState<UserLinguisticsPrefs>(() => loadUserLinguisticsPrefs(null, uid));
+  const [wbTools, setWbTools] = useState<WorkbenchToolsConfig>(() => loadWorkbenchToolsPrefs(null, uid));
+  const [notifyPrefs, setNotifyPrefs] = useState<NotificationSettings>(() => loadNotificationPrefs(null, uid));
   const [sysVoices, setSysVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [webPerm, setWebPerm] = useState<string>(() => (typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'));
 
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
@@ -171,6 +180,8 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
 
   useEffect(() => {
     setLingPrefs(loadUserLinguisticsPrefs(null, uid));
+    setWbTools(loadWorkbenchToolsPrefs(null, uid));
+    setNotifyPrefs(loadNotificationPrefs(null, uid));
   }, [uid]);
 
   useEffect(() => {
@@ -198,7 +209,10 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             setApiKey(us.llm_api_key_masked || '');
             setHadAccountKey(!!us.llm_api_key_set);
             setDefaultPolicy(us.default_policy || c.default_policy || 'ask_always');
-            setLingPrefs(loadUserLinguisticsPrefs(us.prefs || c.prefs, uid));
+            const mergedServerPrefs = us.prefs || c.prefs;
+            setLingPrefs(loadUserLinguisticsPrefs(mergedServerPrefs, uid));
+            setWbTools(loadWorkbenchToolsPrefs(mergedServerPrefs, uid));
+            setNotifyPrefs(loadNotificationPrefs(mergedServerPrefs, uid));
             saveUserLLM(
               {
                 provider: us.llm_provider || c.llm_provider,
@@ -225,6 +239,8 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
         }
         if (c.prefs) {
           setLingPrefs(loadUserLinguisticsPrefs(c.prefs, uid));
+          setWbTools(loadWorkbenchToolsPrefs(c.prefs, uid));
+          setNotifyPrefs(loadNotificationPrefs(c.prefs, uid));
         }
       } catch {
         // Offline or network hiccup
@@ -303,6 +319,16 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     setMsg('');
     setErr('');
     saveLocalLinguisticsPrefs(lingPrefs, uid);
+    saveLocalWorkbenchToolsPrefs(wbTools, uid);
+    saveLocalNotificationPrefs(notifyPrefs, uid);
+    if (window.go?.main?.App?.SetBackgroundMode) {
+      void window.go.main.App.SetBackgroundMode(notifyPrefs.background_run).catch(() => {});
+    }
+    const combinedPrefs: Record<string, any> = {
+      ...lingPrefs,
+      workbench_tools: wbTools,
+      notifications: notifyPrefs,
+    };
     try {
       const trimmedKey = apiKey.trim();
       const clearKey = hadAccountKey && trimmedKey === '';
@@ -313,7 +339,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
           llm_model: model.trim(),
           default_policy: defaultPolicy,
           clear_api_key: clearKey,
-          prefs: lingPrefs,
+          prefs: combinedPrefs,
           ...(trimmedKey && !trimmedKey.includes('****') ? { llm_api_key: trimmedKey } : {}),
         });
         setHadAccountKey(!!res.settings.llm_api_key_set);
@@ -347,7 +373,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             llm_base_url: baseUrl.trim(),
             llm_model: model.trim(),
             default_policy: defaultPolicy,
-            prefs: lingPrefs,
+            prefs: combinedPrefs,
           };
           if (trimmedKey && !trimmedKey.includes('****')) {
             payload.llm_api_key = trimmedKey;
@@ -409,6 +435,24 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             onClick={() => setActiveTab('speech')}
           >
             <Volume2 size={14} /> 朗读配置
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'workbench'}
+            className={`settings-tab-btn ${activeTab === 'workbench' ? 'active' : ''}`}
+            onClick={() => setActiveTab('workbench')}
+          >
+            <Sliders size={14} /> 工作台
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'notifications'}
+            className={`settings-tab-btn ${activeTab === 'notifications' ? 'active' : ''}`}
+            onClick={() => setActiveTab('notifications')}
+          >
+            <Bell size={14} /> 通知与后台
           </button>
           <button
             type="button"
@@ -820,6 +864,205 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                 <button type="button" className="btn btn-sm" onClick={() => ttsPlayer.stop()}>
                   <Square size={12} /> 停止试听
                 </button>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'workbench' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <strong>核心工具（始终启用）</strong>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+                  以下基础工具对文档导入、科学绘编与资料检索至关重要，系统保持始终启用：
+                </div>
+                <div style={{ display: 'grid', gap: 8 }}>
+                  {[
+                    { name: '文档转换器', desc: 'PDF/Word/网页转 Markdown，支持 OCR 与公式/绘图识别' },
+                    { name: '科学绘图', desc: 'D2、物理/电路/几何/3D 绘图生成及图像逆向转码' },
+                    { name: '聚合搜索', desc: '多引擎实时联网检索与参考资料导入' },
+                  ].map((item) => (
+                    <div key={item.name} className="settings-toggle-row is-locked">
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: 13 }}>{item.name}</div>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{item.desc}</div>
+                      </div>
+                      <span className="badge badge-ok" style={{ flexShrink: 0 }}>始终启用</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <strong>扩展工作台模块（可自由启用或禁用）</strong>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                  默认关闭以保持界面专注。启用「测验」或「协作」后，Logos 助手将自动同步感知并启用对应交互工具；禁用后助手亦立即停用对应工具。
+                </div>
+
+                <label className="settings-toggle-row">
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}>测验（随堂与专题测评）</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      启用后显示「测验」工作台标签，并向 Logos 助手开放出题工具
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={wbTools.quiz}
+                    onChange={(e) => setWbTools((p) => ({ ...p, quiz: e.target.checked }))}
+                  />
+                </label>
+
+                <label className="settings-toggle-row">
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span>教学（1 对 1 教学课程）</span>
+                      <span className="tool-beta-badge">测试</span>
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      支持参考知识库文档自动生成课程大纲；当前仅供用户直接使用，暂不接入 Logos 助手
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={wbTools.teaching}
+                    onChange={(e) => setWbTools((p) => ({ ...p, teaching: e.target.checked }))}
+                  />
+                </label>
+
+                <label className="settings-toggle-row">
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span>协作（多人与人机共创）</span>
+                      <span className="tool-beta-badge">测试</span>
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      启用后显示「协作」工作台标签，Logos 助手也可直接创建、管理与协助编辑协作项目
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={wbTools.collab}
+                    onChange={(e) => setWbTools((p) => ({ ...p, collab: e.target.checked }))}
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'notifications' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <strong>实时消息与任务通知</strong>
+                <label className="settings-toggle-row">
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}>启用 Logos 实时通知</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>关闭后将不再主动弹出系统或桌面横幅通知</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={notifyPrefs.enabled}
+                    onChange={(e) => setNotifyPrefs((p) => ({ ...p, enabled: e.target.checked }))}
+                  />
+                </label>
+
+                <label className="settings-toggle-row">
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}>Logos 助手对话完成提醒</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>耗时生成、工具执行或长任务完成时立即通知</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    disabled={!notifyPrefs.enabled}
+                    checked={notifyPrefs.enabled && notifyPrefs.assistant_done}
+                    onChange={(e) => setNotifyPrefs((p) => ({ ...p, assistant_done: e.target.checked }))}
+                  />
+                </label>
+
+                <label className="settings-toggle-row">
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}>好友消息与好友申请提醒</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>好友或好友 AI 助手发送新消息时实时推送提醒</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    disabled={!notifyPrefs.enabled}
+                    checked={notifyPrefs.enabled && notifyPrefs.friend_messages}
+                    onChange={(e) => setNotifyPrefs((p) => ({ ...p, friend_messages: e.target.checked }))}
+                  />
+                </label>
+              </div>
+
+              <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <strong>后台运行与系统权限</strong>
+                <label className="settings-toggle-row">
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}>关闭或切换后保持后台运行</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      {window.go?.main?.App
+                        ? 'Windows 桌面端：关闭窗口时隐藏至右下角系统托盘，持续收取服务端通知'
+                        : window.LogosAndroidBridge
+                          ? 'Android 移动端：保持后台前台服务连接，切到桌面或息屏也能及时通知'
+                          : '网页端：标签页处于后台时通过浏览器通知通道持续提示'}
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={notifyPrefs.background_run}
+                    onChange={(e) => setNotifyPrefs((p) => ({ ...p, background_run: e.target.checked }))}
+                  />
+                </label>
+
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  {window.LogosAndroidBridge?.requestNotificationPermission ? (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        window.LogosAndroidBridge?.requestNotificationPermission?.();
+                        dialog.toast('已发起 Android 系统通知权限检查', 'info');
+                      }}
+                    >
+                      检查 Android 通知权限
+                    </button>
+                  ) : !window.go?.main?.App && typeof Notification !== 'undefined' && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={async () => {
+                        const perm = await Notification.requestPermission();
+                        setWebPerm(perm);
+                        dialog.toast(perm === 'granted' ? '已授权浏览器通知' : '未获得浏览器通知权限', perm === 'granted' ? 'success' : 'warn');
+                      }}
+                    >
+                      {webPerm === 'granted' ? '浏览器通知已授权' : '请求浏览器系统通知权限'}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      const title = '知明 Logos 通知测试';
+                      const body = '实时通知与后台消息通道工作正常。';
+                      if (window.go?.main?.App?.SendDesktopNotification) {
+                        void window.go.main.App.SendDesktopNotification(title, body);
+                        dialog.toast('已发送 Windows 桌面通知测试', 'success');
+                        return;
+                      }
+                      if (window.LogosAndroidBridge?.showNativeNotification) {
+                        window.LogosAndroidBridge.showNativeNotification(title, body, 'system', '');
+                        dialog.toast('已发送 Android 通知测试', 'success');
+                        return;
+                      }
+                      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                        new Notification(title, { body });
+                      }
+                      dialog.toast(`${title}：${body}`, 'success');
+                    }}
+                  >
+                    <Bell size={13} /> 发送测试通知
+                  </button>
+                </div>
               </div>
             </div>
           )}

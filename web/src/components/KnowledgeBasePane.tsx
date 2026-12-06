@@ -2093,6 +2093,7 @@ interface EditorProps {
   onReferenceInChat: (doc: Document) => void;
   onAskAssistant?: (prompt: string, doc?: Document) => void;
   onOpenToolWithDoc?: (toolId: 'quiz' | 'doc_convert', doc: Document) => void;
+  quizEnabled?: boolean;
   onEditDiagramInWorkbench?: (target: DiagramEditTarget) => void;
   onShareDoc?: (doc: Document) => void;
   myShares?: ShareItem[];
@@ -2124,6 +2125,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   onReferenceInChat,
   onAskAssistant,
   onOpenToolWithDoc,
+  quizEnabled = true,
   onEditDiagramInWorkbench,
   onShareDoc,
   myShares = [],
@@ -3889,7 +3891,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
           >
             <span className="doc-ctx-item-left"><AtSign size={13} /> 引用到对话</span>
           </button>
-          {onOpenToolWithDoc && (
+          {onOpenToolWithDoc && quizEnabled && (
             <button
               className="doc-ctx-item"
               onClick={() => {

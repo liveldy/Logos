@@ -37,6 +37,18 @@ func (s *Server) ensureSocialStack() {
 		if s.collabSvc == nil {
 			s.collabSvc = collab.NewService(store, s.kbMgr, s.socialSvc, s.publishUsers)
 		}
+		if s.assistant != nil {
+			s.assistant.SetSocialManager(aiSocialAdapter{svc: s.socialSvc})
+			s.assistant.SetCollabManager(aiCollabAdapter{svc: s.collabSvc})
+			s.assistant.SetWorkbenchResolver(func(ownerID string) ai.WorkbenchToolsConfig {
+				w := s.authSvc.ResolveUserWorkbenchTools(ownerID)
+				return ai.WorkbenchToolsConfig{
+					Quiz:     w.Quiz,
+					Teaching: w.Teaching,
+					Collab:   w.Collab,
+				}
+			})
+		}
 	})
 }
 

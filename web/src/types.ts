@@ -590,6 +590,19 @@ export interface UserLinguisticsPrefs {
   tts_skip_code: boolean;
 }
 
+export interface WorkbenchToolsConfig {
+  quiz: boolean;
+  teaching: boolean;
+  collab: boolean;
+}
+
+export interface NotificationSettings {
+  enabled: boolean;
+  assistant_done: boolean;
+  friend_messages: boolean;
+  background_run: boolean;
+}
+
 export interface TranslatePair {
   source: string;
   target: string;
@@ -612,6 +625,30 @@ export interface FriendUserProfile {
   membership_tier?: string;
 }
 
+export interface FriendDirectMessage {
+  id: string;
+  sender_id: string;
+  recipient_id: string;
+  sender_type: 'human' | 'ai_assistant' | string;
+  sender_name: string;
+  assistant_label?: string;
+  content: string;
+  metadata?: Record<string, any>;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface UserNotification {
+  id: string;
+  user_id: string;
+  kind: 'assistant_done' | 'friend_message' | 'friend_request' | 'friend_accepted' | 'collab_update' | 'system' | string;
+  title: string;
+  body: string;
+  payload?: Record<string, any>;
+  is_read: boolean;
+  created_at: string;
+}
+
 export interface FriendEntry {
   id: string;
   friend_id: string;
@@ -620,6 +657,8 @@ export interface FriendEntry {
   avatar_url?: string;
   membership_tier?: string;
   remark?: string;
+  unread_count?: number;
+  last_message?: FriendDirectMessage;
   created_at: string;
 }
 
@@ -641,6 +680,7 @@ export interface FriendsOverview {
   incoming_requests: FriendRequestItem[];
   outgoing_requests: FriendRequestItem[];
   pending_count: number;
+  total_unread_messages?: number;
 }
 
 export interface TeachingQuizHistoryRecord {

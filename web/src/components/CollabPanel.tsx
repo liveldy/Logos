@@ -83,6 +83,7 @@ export const CollabPanel: React.FC<Props> = ({
   const [newDesc, setNewDesc] = useState('');
   const [targetKind, setTargetKind] = useState<'new_book' | 'book' | 'doc'>('new_book');
   const [targetId, setTargetId] = useState('');
+  const [newAiPolicy, setNewAiPolicy] = useState<'all_members' | 'editors_only' | 'owner_only'>('all_members');
   const [selectedFriends, setSelectedFriends] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
 
@@ -213,7 +214,7 @@ export const CollabPanel: React.FC<Props> = ({
         target_kind: targetKind === 'doc' ? 'doc' : 'book',
         target_id: targetKind === 'new_book' ? '' : targetId,
         friend_ids: selectedFriends,
-        ai_policy: 'all_members',
+        ai_policy: newAiPolicy,
       });
       setShowCreate(false);
       setNewTitle('');
@@ -314,72 +315,11 @@ export const CollabPanel: React.FC<Props> = ({
             <button type="button" className="btn btn-sm" onClick={() => void loadAll()} title="刷新">
               <RefreshCw size={12} className={loadingList ? 'spin' : ''} />
             </button>
-            <button type="button" className="btn btn-sm btn-primary" onClick={() => setShowCreate((v) => !v)}>
-              <Plus size={13} /> 新建
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => setShowCreate(true)}>
+              <Plus size={13} /> 新建协作
             </button>
           </div>
         </div>
-
-        {showCreate && (
-          <form onSubmit={handleCreateProject} className="studio-inline-form">
-            <strong style={{ fontSize: 12.5 }}>发起协同文档 / 书籍</strong>
-            <select className="select" value={targetKind} onChange={(e) => { setTargetKind(e.target.value as any); setTargetId(''); }}>
-              <option value="new_book">新建协同书籍（推荐）</option>
-              <option value="book">关联已有云端书籍</option>
-              <option value="doc">关联已有云端文档</option>
-            </select>
-            {targetKind === 'book' && (
-              <select className="select" required value={targetId} onChange={(e) => setTargetId(e.target.value)}>
-                <option value="">选择云端书籍…</option>
-                {cloudBooks.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}
-              </select>
-            )}
-            {targetKind === 'doc' && (
-              <select className="select" required value={targetId} onChange={(e) => setTargetId(e.target.value)}>
-                <option value="">选择云端文档…</option>
-                {cloudDocs.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}
-              </select>
-            )}
-            <input
-              className="input"
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-              placeholder={targetKind === 'new_book' ? '协同书籍标题（必填）' : '协作名称（留空沿用原书名）'}
-              required={targetKind === 'new_book'}
-            />
-            <textarea className="input" rows={2} value={newDesc} onChange={(e) => setNewDesc(e.target.value)} placeholder="协作目标与分工说明..." />
-            <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-              邀请好友加入（可多选，每位好友可启用自己的 AI）：
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-              {friends.length === 0 ? (
-                <button type="button" className="btn btn-sm" onClick={onOpenFriends}>先添加好友</button>
-              ) : (
-                friends.map((f) => {
-                  const sel = selectedFriends.includes(f.friend_id);
-                  return (
-                    <button
-                      key={f.friend_id}
-                      type="button"
-                      className={`btn btn-sm ${sel ? 'btn-primary' : ''}`}
-                      onClick={() =>
-                        setSelectedFriends((p) => (p.includes(f.friend_id) ? p.filter((x) => x !== f.friend_id) : [...p, f.friend_id]))
-                      }
-                    >
-                      {sel ? <Check size={11} /> : <Plus size={11} />} {f.remark || f.display_name}
-                    </button>
-                  );
-                })
-              )}
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
-              <button type="button" className="btn btn-sm" onClick={() => setShowCreate(false)}>取消</button>
-              <button type="submit" className="btn btn-sm btn-primary" disabled={creating}>
-                {creating ? '创建中...' : '创建'}
-              </button>
-            </div>
-          </form>
-        )}
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, overflowY: 'auto', flex: 1 }}>
           {projects.map((p) => (
@@ -876,6 +816,129 @@ export const CollabPanel: React.FC<Props> = ({
           </>
         )}
       </div>
+
+      {showCreate && (
+        <div className="modal-backdrop">
+          <div
+            className="modal-card"
+            style={{ maxWidth: 620, maxHeight: '88dvh', display: 'flex', flexDirection: 'column' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-head">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Users size={18} color="var(--accent)" />
+                <span className="modal-title">新建协同文档 / 书籍项目</span>
+              </div>
+              <button type="button" className="btn btn-icon" onClick={() => setShowCreate(false)} aria-label="关闭">
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateProject} style={{ display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto', paddingRight: 2 }}>
+              <div className="form-grid-2">
+                <div>
+                  <label className="field-label">协作载体类型</label>
+                  <select className="select" value={targetKind} onChange={(e) => { setTargetKind(e.target.value as any); setTargetId(''); }}>
+                    <option value="new_book">新建协同书籍（推荐）</option>
+                    <option value="book">关联已有云端书籍</option>
+                    <option value="doc">关联已有云端文档</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="field-label">团队 AI 协作权限策略</label>
+                  <select className="select" value={newAiPolicy} onChange={(e) => setNewAiPolicy(e.target.value as any)}>
+                    <option value="all_members">全员 AI 协同（所有成员及其 AI 可参与）</option>
+                    <option value="editors_only">仅编辑权限成员 AI 参与</option>
+                    <option value="owner_only">仅发起者 AI 协调参与</option>
+                  </select>
+                </div>
+              </div>
+
+              {targetKind === 'book' && (
+                <div>
+                  <label className="field-label">选择云端书籍</label>
+                  <select className="select" required value={targetId} onChange={(e) => setTargetId(e.target.value)}>
+                    <option value="">请选择云端书籍…</option>
+                    {cloudBooks.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}
+                  </select>
+                </div>
+              )}
+
+              {targetKind === 'doc' && (
+                <div>
+                  <label className="field-label">选择云端文档</label>
+                  <select className="select" required value={targetId} onChange={(e) => setTargetId(e.target.value)}>
+                    <option value="">请选择云端文档…</option>
+                    {cloudDocs.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="field-label">{targetKind === 'new_book' ? '协同书籍标题（必填）' : '协作项目名称（可选）'}</label>
+                <input
+                  className="input"
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  placeholder={targetKind === 'new_book' ? '如：《非线性动力学研究合集》' : '留空将沿用所选书籍/文档原标题'}
+                  required={targetKind === 'new_book'}
+                />
+              </div>
+
+              <div>
+                <label className="field-label">协作目标与分工说明</label>
+                <textarea
+                  className="input"
+                  rows={3}
+                  value={newDesc}
+                  onChange={(e) => setNewDesc(e.target.value)}
+                  placeholder="描述整体结构约定、各协作者与 AI 助手负责章节及审校标准..."
+                />
+              </div>
+
+              <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <strong style={{ fontSize: 12.5 }}>邀请好友加入（已选 {selectedFriends.length} 位）</strong>
+                  {onOpenFriends && (
+                    <button type="button" className="btn btn-sm" onClick={onOpenFriends}>
+                      好友列表管理
+                    </button>
+                  )}
+                </div>
+                <div className="ref-picker-list">
+                  {friends.length === 0 ? (
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>暂无好友，可先在「好友」中添加或创建后单独邀请</span>
+                  ) : (
+                    friends.map((f) => {
+                      const sel = selectedFriends.includes(f.friend_id);
+                      return (
+                        <button
+                          key={f.friend_id}
+                          type="button"
+                          className={`ref-picker-chip ${sel ? 'is-selected' : ''}`}
+                          onClick={() =>
+                            setSelectedFriends((p) => (p.includes(f.friend_id) ? p.filter((x) => x !== f.friend_id) : [...p, f.friend_id]))
+                          }
+                        >
+                          {sel ? <Check size={12} /> : <Plus size={12} />}
+                          <span>{f.remark || f.display_name} (@{f.username})</span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              <div className="modal-actions-end">
+                <button type="button" className="btn" onClick={() => setShowCreate(false)}>取消</button>
+                <button type="submit" className="btn btn-primary" disabled={creating}>
+                  {creating ? '创建中...' : '创建协作空间'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

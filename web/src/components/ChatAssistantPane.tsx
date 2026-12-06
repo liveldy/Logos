@@ -32,7 +32,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { api, downloadUrlAsFile, resolveArtifactUrl } from '../api';
+import { api, DEFAULT_WORKBENCH_TOOLS, downloadUrlAsFile, resolveArtifactUrl } from '../api';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
 import {
   ChatMessage,
@@ -49,6 +49,7 @@ import {
   ToolCallRecord,
   ToolResult,
   TurnMetrics,
+  WorkbenchToolsConfig,
 } from '../types';
 import { ProposalCard } from './ApprovalQueuePanel';
 import { useDialog } from './DialogContext';
@@ -188,6 +189,9 @@ interface Props {
   onTurnFinished?: () => Promise<void> | void;
   externalPrompt?: string | null;
   onConsumeExternalPrompt?: () => void;
+  externalSessionId?: string | null;
+  onConsumeExternalSession?: () => void;
+  workbenchTools?: WorkbenchToolsConfig;
   onMobileBack?: () => void;
   theme: 'dark' | 'light';
 }
@@ -212,6 +216,9 @@ export const ChatAssistantPane: React.FC<Props> = ({
   onTurnFinished,
   externalPrompt,
   onConsumeExternalPrompt,
+  externalSessionId,
+  onConsumeExternalSession,
+  workbenchTools = DEFAULT_WORKBENCH_TOOLS,
   onMobileBack,
   theme,
 }) => {
@@ -434,6 +441,23 @@ export const ChatAssistantPane: React.FC<Props> = ({
     }
   }, [externalPrompt]);
 
+  useEffect(() => {
+    if (!externalSessionId) return;
+    const hit = sessions.find((s) => s.id === externalSessionId);
+    if (hit) {
+      void selectSession(hit);
+      onConsumeExternalSession?.();
+      return;
+    }
+    void api.listSessions().then((list) => {
+      setSessions(list);
+      const found = list.find((s) => s.id === externalSessionId);
+      if (found) void selectSession(found);
+    }).catch(() => {}).finally(() => {
+      onConsumeExternalSession?.();
+    });
+  }, [externalSessionId, sessions.length]);
+
   const selectSession = async (s: ChatSession) => {
     runEpochRef.current += 1;
     const myEpoch = runEpochRef.current;
@@ -650,6 +674,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
       local_doc_refs?: { id: string; title: string; path: string; content: string }[];
       share_refs?: { id: string; chapter_index?: number }[];
       attachments?: string[];
+      workbench_tools?: WorkbenchToolsConfig;
     };
     resumeRun?: ChatRunSnapshot;
   }) => {
@@ -1012,6 +1037,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
           ...(sr.chapter_idx !== undefined ? { chapter_index: sr.chapter_idx } : {}),
         })),
         attachments: curAttachments,
+        workbench_tools: workbenchTools,
       },
     });
   };
@@ -1113,7 +1139,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
           setMessages((prev) => [...prev, finalMsg]);
           setStreamSegments([]);
         }
-      });
+      }, undefined, workbenchTools);
       if (!resumeSuspended) {
         await onTurnFinished?.();
       }

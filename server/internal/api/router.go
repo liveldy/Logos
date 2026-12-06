@@ -201,9 +201,10 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.6.1"
+const CurrentAppVersion = "1.6.2"
 
 func (s *Server) Handler() http.Handler {
+	s.ensureSocialStack()
 	mux := http.NewServeMux()
 	if snap := s.cfg.Snapshot(); snap.DownloadsDir != "" {
 		PruneOldDownloads(snap.DownloadsDir)
@@ -329,7 +330,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/holos/engines", s.handleHolosListEngines)
 	mux.HandleFunc("PUT /api/holos/engines/{id}", s.handleHolosUpdateEngine)
 
-	// Friends System
+	// Friends System + Direct Markdown Chat + Real-Time Notifications
 	mux.HandleFunc("GET /api/friends", s.handleFriendsOverview)
 	mux.HandleFunc("GET /api/friends/search", s.handleFriendsSearch)
 	mux.HandleFunc("POST /api/friends/requests", s.handleSendFriendRequest)
@@ -337,6 +338,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/friends/requests/{id}", s.handleCancelFriendRequest)
 	mux.HandleFunc("PATCH /api/friends/{friendId}", s.handleUpdateFriendRemark)
 	mux.HandleFunc("DELETE /api/friends/{friendId}", s.handleRemoveFriend)
+	mux.HandleFunc("GET /api/friends/{friendId}/messages", s.handleFriendsListMessages)
+	mux.HandleFunc("POST /api/friends/{friendId}/messages", s.handleFriendsSendMessage)
+	mux.HandleFunc("GET /api/notifications", s.handleNotificationsList)
+	mux.HandleFunc("POST /api/notifications/read", s.handleNotificationsMarkRead)
+	mux.HandleFunc("DELETE /api/notifications", s.handleNotificationsClear)
 
 	// 1-on-1 Teaching System
 	mux.HandleFunc("GET /api/teaching/courses", s.handleTeachingListCourses)
@@ -1365,7 +1371,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 优化服务更新挂起机制：更新期间对话挂起仅精准提示一次，支持手动关闭提示或一键无缝续写\n2. 文档右键菜单全面升级：新增「翻译」（免费机翻 / AI 翻译）、「标音」（中文拼音 / 英文音标）与「朗读」（系统 / AI / 安卓原生 TTS），支持直接覆盖、双语对照与不改原文的气泡呈现\n3. 设置弹窗分页升级：划分「模型配置 / 翻译与标音 / 朗读配置 / 关于与更新」四大分页并随账号云端同步；优化会员权益卡片展示，已解锁权益隐藏解锁门槛\n4. 顶部新增独立「资源仓」工作区：迁移云端存储与知识库目录管理，新增拖拽上传、网格/列表切换、右键菜单与程序内直接预览下载\n5. 新增右上角好友系统（支持用户 ID 添加管理与实时申请提醒）\n6. 工作台新增成熟「教学工具」（AI/好友 1 对 1 大纲、教案、资源、课堂与测验联动）与「协作工具」（好友及多 AI 联合编撰、章节锁定与 Diff 提案合并）",
+		"changelog":           "1. 工作台定制与智能同步：教学/协作更名为「教学」「协作」并带测试标识；文档转换器、科学绘图与聚合搜索始终启用，测验、教学、协作默认关闭且可在设置中灵活启停，Logos 助手实时同步已启用的协作与测验工具链（教学暂不接入助手）\n2. 通知中心与后台运行：新增跨端实时通知系统（AI 对话完成、好友消息与申请推送），桌面端支持系统托盘后台保活与原生 Windows 通知，Android 端配备前台保活服务与系统通知栏提醒，网页端支持浏览器系统通知与通知中心管理\n3. 好友 Markdown 聊天与助手社交工具：好友之间支持 Logos Markdown + LaTeX 富文本私聊；Logos 助手新增好友查找、申请、管理与代发消息工具（消息醒目标注 AI 助手身份标识）\n4. 好友二维码名片与移动端扫一扫：个人好友二维码采用与共享区一致的艺术名片视觉设计；移动端主题切换按钮旁新增「扫一扫」入口，支持实时摄像头/拍照/选图识别好友二维码或共享区文档书籍二维码\n5. 新建教学与协作独立弹窗：开设 1 对 1 课程和协作项目升级为独立弹窗表单；教学新建支持多选知识库参考文档/书籍、配置课时数及重点偏好并可选自动流式生成大纲教案",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",

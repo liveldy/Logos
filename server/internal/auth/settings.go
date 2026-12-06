@@ -64,6 +64,59 @@ type UserSettingsUpdate struct {
 	Prefs         map[string]any `json:"prefs"`
 }
 
+// WorkbenchToolsConfig tracks user-selectable optional workbench modules.
+// Core tools (doc_convert, diagram_render, meta_search) are always enabled;
+// quiz, teaching, and collab default to false unless explicitly enabled.
+type WorkbenchToolsConfig struct {
+	Quiz     bool `json:"quiz"`
+	Teaching bool `json:"teaching"`
+	Collab   bool `json:"collab"`
+}
+
+func ParseWorkbenchToolsMap(prefs map[string]any) WorkbenchToolsConfig {
+	cfg := WorkbenchToolsConfig{}
+	if prefs == nil {
+		return cfg
+	}
+	raw, ok := prefs["workbench_tools"]
+	if !ok || raw == nil {
+		return cfg
+	}
+	switch m := raw.(type) {
+	case map[string]any:
+		if v, ok := m["quiz"].(bool); ok {
+			cfg.Quiz = v
+		}
+		if v, ok := m["teaching"].(bool); ok {
+			cfg.Teaching = v
+		}
+		if v, ok := m["collab"].(bool); ok {
+			cfg.Collab = v
+		}
+	case WorkbenchToolsConfig:
+		return m
+	}
+	return cfg
+}
+
+func (s *Service) ResolveUserWorkbenchTools(uid string) WorkbenchToolsConfig {
+	if s != nil && uid != "" && !strings.HasPrefix(uid, "client_") {
+		if us, _, _, err := s.loadRawUserSettings(uid); err == nil && us != nil && us.Prefs != nil {
+			if _, hasExplicit := us.Prefs["workbench_tools"]; hasExplicit {
+				return ParseWorkbenchToolsMap(us.Prefs)
+			}
+		}
+	}
+	if s != nil && s.cfg != nil {
+		if snap := s.cfg.Snapshot(); snap.Prefs != nil {
+			if _, hasExplicit := snap.Prefs["workbench_tools"]; hasExplicit {
+				return ParseWorkbenchToolsMap(snap.Prefs)
+			}
+		}
+	}
+	return WorkbenchToolsConfig{}
+}
+
 type ResolvedLLM struct {
 	Provider      string
 	BaseURL       string

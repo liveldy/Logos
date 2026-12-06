@@ -466,6 +466,31 @@ func migrate(db *sql.DB) error {
 			updated_at DATETIME NOT NULL,
 			PRIMARY KEY (project_id, doc_id)
 		);`,
+		`CREATE TABLE IF NOT EXISTS friend_messages (
+			id TEXT PRIMARY KEY,
+			sender_id TEXT NOT NULL,
+			recipient_id TEXT NOT NULL,
+			sender_type TEXT NOT NULL DEFAULT 'human',
+			sender_name TEXT NOT NULL DEFAULT '',
+			assistant_label TEXT NOT NULL DEFAULT '',
+			content TEXT NOT NULL,
+			metadata_json TEXT NOT NULL DEFAULT '{}',
+			is_read INTEGER NOT NULL DEFAULT 0,
+			created_at DATETIME NOT NULL
+		);`,
+		`CREATE TABLE IF NOT EXISTS user_notifications (
+			id TEXT PRIMARY KEY,
+			user_id TEXT NOT NULL,
+			kind TEXT NOT NULL,
+			title TEXT NOT NULL,
+			body TEXT NOT NULL DEFAULT '',
+			payload_json TEXT NOT NULL DEFAULT '{}',
+			is_read INTEGER NOT NULL DEFAULT 0,
+			created_at DATETIME NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_friend_msgs_pair ON friend_messages(sender_id, recipient_id, created_at ASC);`,
+		`CREATE INDEX IF NOT EXISTS idx_friend_msgs_unread ON friend_messages(recipient_id, is_read, created_at DESC);`,
+		`CREATE INDEX IF NOT EXISTS idx_user_notifs_user ON user_notifications(user_id, is_read, created_at DESC);`,
 		`CREATE INDEX IF NOT EXISTS idx_friend_req_to ON friend_requests(to_user_id, status, created_at DESC);`,
 		`CREATE INDEX IF NOT EXISTS idx_friend_req_from ON friend_requests(from_user_id, status, created_at DESC);`,
 		`CREATE INDEX IF NOT EXISTS idx_friendships_user ON friendships(user_id, created_at DESC);`,

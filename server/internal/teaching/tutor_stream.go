@@ -343,7 +343,7 @@ func (s *Service) StreamAITutor(
 		sysPrompt += "\n\n注意：当前课程为「好友 1 对 1 共学」，你是协同 AI 助教，可根据师生讨论讲解难点、绘制图示并出题，同时尊重人类教师与同学沟通的大纲安排。"
 	}
 	if cleanPrompt != "" && (action == "socratic" || action == "check_answer" || action == "adjust_plan") {
-		if hint := buildTeachingActionInstruction(action, cleanPrompt, activeLesson); hint != "" {
+		if hint := buildTeachingActionInstruction(action, cleanPrompt, activeLesson, c.Metadata); hint != "" {
 			sysPrompt += "\n\n## 本轮授课模式要求\n" + hint
 		}
 	}
@@ -368,7 +368,7 @@ func (s *Service) StreamAITutor(
 	}
 
 	if userMsg == nil || action == "analyze_quiz" || action == "generate_quiz" || action == "generate_plan" {
-		if instruction := buildTeachingActionInstruction(action, cleanPrompt, activeLesson); instruction != "" {
+		if instruction := buildTeachingActionInstruction(action, cleanPrompt, activeLesson, c.Metadata); instruction != "" {
 			msgs = append(msgs, map[string]any{"role": "user", "content": instruction})
 		}
 	}
@@ -419,6 +419,7 @@ func (s *Service) StreamAITutor(
 		SessionID:        "teach_" + courseID,
 		Messages:         msgs,
 		LLM:              effOverride,
+		ExcludeTools:     ai.NonTeachingAssistantToolNames(),
 		ExtraTools:       teachingControlToolsDef(),
 		ExtraToolHandler: extraHandler,
 		MaxRounds:        18,
@@ -480,17 +481,33 @@ func (s *Service) StreamAITutor(
 	return result, nil
 }
 
-func buildTeachingActionInstruction(action, cleanPrompt string, activeLesson *Lesson) string {
+func buildTeachingActionInstruction(action, cleanPrompt string, activeLesson *Lesson, courseMeta map[string]any) string {
 	lessonName := "当前课程"
 	if activeLesson != nil {
 		lessonName = activeLesson.Title
 	}
+	plannedCount := 5
+	configNote := ""
+	if courseMeta != nil {
+		if cc, ok := courseMeta["course_config"].(map[string]any); ok {
+			if nVal, ok := cc["lesson_count"].(float64); ok && nVal >= 1 && nVal <= 16 {
+				plannedCount = int(nVal)
+			} else if nInt, ok := cc["lesson_count"].(int); ok && nInt >= 1 && nInt <= 16 {
+				plannedCount = nInt
+			}
+			if fn, _ := cc["focus_note"].(string); strings.TrimSpace(fn) != "" {
+				configNote = strings.TrimSpace(fn)
+			}
+		}
+	}
 	switch action {
 	case "generate_plan":
-		return fmt.Sprintf("请根据本课程主题、目标和已有资料，立刻调用 teaching_update_syllabus 完整规划或优化 4~6 讲教学大纲与方案（replace_all=true），并用 teaching_update_student_state 初始化推荐学习节奏与首要重点，最后用清晰温暖的语言向学生介绍这份学习路线图。%s",
+		extraReq := firstNonEmpty(cleanPrompt, configNote)
+		return fmt.Sprintf("请根据本课程主题、目标和已绑定的参考文档/资源，立刻调用 teaching_update_syllabus 完整规划或优化严格包含 **%d 讲** 的教学大纲与方案（replace_all=true），并用 teaching_update_student_state 初始化推荐学习节奏与首要重点，最后用清晰温暖的语言向学生介绍这份学习路线图。%s",
+			plannedCount,
 			func() string {
-				if cleanPrompt != "" {
-					return "学生补充诉求：" + cleanPrompt
+				if extraReq != "" {
+					return "补充配置与要求：" + extraReq
 				}
 				return ""
 			}())

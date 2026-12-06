@@ -12,12 +12,14 @@ import {
   Lock,
   Plus,
   RefreshCw,
+  Search,
   Send,
   Sparkles,
   Square,
   Trash2,
   UserCheck,
   Volume2,
+  X,
 } from 'lucide-react';
 import { api, isAbortError, loadUserLinguisticsPrefs } from '../api';
 import {
@@ -100,8 +102,14 @@ export const TeachingPanel: React.FC<Props> = ({
   const [newRoleOwner, setNewRoleOwner] = useState<'student' | 'teacher'>('student');
   const [newTitle, setNewTitle] = useState('');
   const [newSubject, setNewSubject] = useState('');
-  const [newLevel, setNewLevel] = useState('进阶');
+  const [newLevel, setNewLevel] = useState('进阶提升');
   const [newGoal, setNewGoal] = useState('');
+  const [newLessonCount, setNewLessonCount] = useState(5);
+  const [newFocusNote, setNewFocusNote] = useState('');
+  const [newRefDocIds, setNewRefDocIds] = useState<string[]>([]);
+  const [newRefBookIds, setNewRefBookIds] = useState<string[]>([]);
+  const [newAutoGen, setNewAutoGen] = useState(true);
+  const [refSearch, setRefSearch] = useState('');
   const [creating, setCreating] = useState(false);
 
   // Classroom & Lesson state
@@ -249,15 +257,29 @@ export const TeachingPanel: React.FC<Props> = ({
         mode: newMode,
         role_owner: newRoleOwner,
         peer_user_id: newMode === 'human_to_human' ? newPeerId : '',
+        ref_doc_ids: newRefDocIds,
+        ref_book_ids: newRefBookIds,
+        lesson_count: newLessonCount,
+        focus_note: newFocusNote.trim(),
+        auto_generate_plan: newAutoGen,
       });
+      const firstLessonId = det.lessons?.[0]?.id || '';
+      const shouldAutoGen = newAutoGen;
       setShowCreate(false);
       setNewTitle('');
       setNewSubject('');
       setNewGoal('');
+      setNewFocusNote('');
+      setNewRefDocIds([]);
+      setNewRefBookIds([]);
+      setRefSearch('');
       await loadCoursesAndFriends();
       setActiveId(det.course.id);
       setDetail(det);
-      dialog.toast('教学课程已创建', 'success');
+      dialog.toast(shouldAutoGen ? '课程已创建，正在为您流式生成大纲与方案...' : '教学课程已创建', 'success');
+      if (shouldAutoGen) {
+        void handleAITurn('generate_plan', '', det.course.id, firstLessonId);
+      }
     } catch (e: any) {
       dialog.toast(e?.message || '创建课程失败', 'error');
     } finally {
@@ -510,87 +532,11 @@ export const TeachingPanel: React.FC<Props> = ({
             <button type="button" className="btn btn-sm" onClick={() => void loadCoursesAndFriends()} title="刷新">
               <RefreshCw size={12} className={loadingList ? 'spin' : ''} />
             </button>
-            <button type="button" className="btn btn-sm btn-primary" onClick={() => setShowCreate((v) => !v)}>
-              <Plus size={13} /> 新建
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => setShowCreate(true)}>
+              <Plus size={13} /> 新建课程
             </button>
           </div>
         </div>
-
-        {showCreate && (
-          <form onSubmit={handleCreateCourse} className="studio-inline-form">
-            <div style={{ fontWeight: 600, fontSize: 12.5 }}>创建 1 对 1 教学课程</div>
-            <select
-              className="select"
-              value={newMode}
-              onChange={(e) => setNewMode(e.target.value as 'ai_to_human' | 'human_to_human')}
-            >
-              <option value="ai_to_human">AI 1 对 1（AI 教师授课）</option>
-              <option value="human_to_human">好友 1 对 1（真人结对 + AI 助教）</option>
-            </select>
-
-            {newMode === 'human_to_human' && (
-              <>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <select
-                    className="select"
-                    value={newPeerId}
-                    onChange={(e) => setNewPeerId(e.target.value)}
-                    style={{ flex: 1 }}
-                  >
-                    <option value="">选择教学好友…</option>
-                    {friends.map((f) => (
-                      <option key={f.friend_id} value={f.friend_id}>
-                        {f.remark || f.display_name} (@{f.username})
-                      </option>
-                    ))}
-                  </select>
-                  {onOpenFriends && (
-                    <button type="button" className="btn btn-sm" onClick={onOpenFriends}>
-                      好友管理
-                    </button>
-                  )}
-                </div>
-                <select
-                  className="select"
-                  value={newRoleOwner}
-                  onChange={(e) => setNewRoleOwner(e.target.value as 'student' | 'teacher')}
-                >
-                  <option value="student">我的身份：学生（请好友指导）</option>
-                  <option value="teacher">我的身份：教师（辅导好友）</option>
-                </select>
-              </>
-            )}
-
-            <input
-              className="input"
-              required
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-              placeholder="课程名称，如：矩阵分析专题精讲"
-            />
-            <div className="form-grid-2">
-              <input className="input" value={newSubject} onChange={(e) => setNewSubject(e.target.value)} placeholder="学科方向" />
-              <select className="select" value={newLevel} onChange={(e) => setNewLevel(e.target.value)}>
-                <option value="零基础">零基础</option>
-                <option value="进阶">进阶提升</option>
-                <option value="冲刺研究">冲刺研究</option>
-              </select>
-            </div>
-            <textarea
-              className="input"
-              rows={2}
-              value={newGoal}
-              onChange={(e) => setNewGoal(e.target.value)}
-              placeholder="学习目标与期望达成效果..."
-            />
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
-              <button type="button" className="btn btn-sm" onClick={() => setShowCreate(false)}>取消</button>
-              <button type="submit" className="btn btn-sm btn-primary" disabled={creating}>
-                {creating ? '创建中...' : '创建课程'}
-              </button>
-            </div>
-          </form>
-        )}
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, overflowY: 'auto', flex: 1 }}>
           {courses.map((c) => (
@@ -1266,6 +1212,222 @@ export const TeachingPanel: React.FC<Props> = ({
           </>
         )}
       </div>
+
+      {showCreate && (
+        <div className="modal-backdrop">
+          <div
+            className="modal-card"
+            style={{ maxWidth: 660, maxHeight: '90dvh', display: 'flex', flexDirection: 'column' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-head">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <GraduationCap size={18} color="var(--accent)" />
+                <span className="modal-title">新建 1 对 1 教学课程</span>
+              </div>
+              <button type="button" className="btn btn-icon" onClick={() => setShowCreate(false)} aria-label="关闭">
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateCourse} style={{ display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto', paddingRight: 2 }}>
+              <div className="form-grid-2">
+                <div>
+                  <label className="field-label">教学模式</label>
+                  <select
+                    className="select"
+                    value={newMode}
+                    onChange={(e) => setNewMode(e.target.value as 'ai_to_human' | 'human_to_human')}
+                  >
+                    <option value="ai_to_human">AI 1 对 1（AI 教师全权授课与考核）</option>
+                    <option value="human_to_human">好友 1 对 1（真人结对 + AI 助教）</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="field-label">难度层次</label>
+                  <select className="select" value={newLevel} onChange={(e) => setNewLevel(e.target.value)}>
+                    <option value="零基础">零基础</option>
+                    <option value="进阶提升">进阶提升</option>
+                    <option value="冲刺研究">冲刺研究</option>
+                  </select>
+                </div>
+              </div>
+
+              {newMode === 'human_to_human' && (
+                <div className="form-grid-2">
+                  <div>
+                    <label className="field-label">选择好友</label>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <select
+                        className="select"
+                        value={newPeerId}
+                        onChange={(e) => setNewPeerId(e.target.value)}
+                        style={{ flex: 1 }}
+                      >
+                        <option value="">选择教学好友…</option>
+                        {friends.map((f) => (
+                          <option key={f.friend_id} value={f.friend_id}>
+                            {f.remark || f.display_name} (@{f.username})
+                          </option>
+                        ))}
+                      </select>
+                      {onOpenFriends && (
+                        <button type="button" className="btn btn-sm" onClick={onOpenFriends}>
+                          管理
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="field-label">我在课程中的身份</label>
+                    <select
+                      className="select"
+                      value={newRoleOwner}
+                      onChange={(e) => setNewRoleOwner(e.target.value as 'student' | 'teacher')}
+                    >
+                      <option value="student">学生（请好友指导）</option>
+                      <option value="teacher">教师（辅导好友）</option>
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              <div className="form-grid-2">
+                <div>
+                  <label className="field-label">课程名称</label>
+                  <input
+                    className="input"
+                    required
+                    value={newTitle}
+                    onChange={(e) => setNewTitle(e.target.value)}
+                    placeholder="如：矩阵分析专题精讲"
+                  />
+                </div>
+                <div>
+                  <label className="field-label">学科方向</label>
+                  <input
+                    className="input"
+                    value={newSubject}
+                    onChange={(e) => setNewSubject(e.target.value)}
+                    placeholder="如：数学 / 机器学习 / 英语"
+                  />
+                </div>
+              </div>
+
+              <div className="form-grid-2">
+                <div>
+                  <label className="field-label">课时数安排</label>
+                  <select
+                    className="select"
+                    value={newLessonCount}
+                    onChange={(e) => setNewLessonCount(Number(e.target.value))}
+                  >
+                    {[2, 3, 4, 5, 6, 8, 10, 12, 16].map((cnt) => (
+                      <option key={cnt} value={cnt}>{cnt} 讲课时</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="field-label">教学重点偏好（可选）</label>
+                  <input
+                    className="input"
+                    value={newFocusNote}
+                    onChange={(e) => setNewFocusNote(e.target.value)}
+                    placeholder="如：侧重推导证明与易错辨析"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="field-label">学习目标与期望达成效果</label>
+                <textarea
+                  className="input"
+                  rows={2}
+                  value={newGoal}
+                  onChange={(e) => setNewGoal(e.target.value)}
+                  placeholder="描述希望掌握的核心能力、前置基础或考核目标..."
+                />
+              </div>
+
+              <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: 12.5 }}>
+                    引用知识库参考资料（已选 {newRefBookIds.length} 本书 · {newRefDocIds.length} 篇文档）
+                  </strong>
+                  <div style={{ position: 'relative', width: 190 }}>
+                    <Search size={13} style={{ position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                    <input
+                      className="input"
+                      style={{ paddingLeft: 26, fontSize: 12, height: 28 }}
+                      value={refSearch}
+                      onChange={(e) => setRefSearch(e.target.value)}
+                      placeholder="筛选知识库..."
+                    />
+                  </div>
+                </div>
+                <div className="ref-picker-list">
+                  {cloudBooks
+                    .filter((b) => !refSearch.trim() || b.title.toLowerCase().includes(refSearch.trim().toLowerCase()))
+                    .map((b) => {
+                      const sel = newRefBookIds.includes(b.id);
+                      return (
+                        <button
+                          key={`b_${b.id}`}
+                          type="button"
+                          className={`ref-picker-chip ${sel ? 'is-selected' : ''}`}
+                          onClick={() =>
+                            setNewRefBookIds((p) => (p.includes(b.id) ? p.filter((x) => x !== b.id) : [...p, b.id]))
+                          }
+                        >
+                          <BookOpen size={12} />
+                          <span>{b.title}</span>
+                        </button>
+                      );
+                    })}
+                  {cloudDocs
+                    .filter((d) => !refSearch.trim() || d.title.toLowerCase().includes(refSearch.trim().toLowerCase()))
+                    .map((d) => {
+                      const sel = newRefDocIds.includes(d.id);
+                      return (
+                        <button
+                          key={`d_${d.id}`}
+                          type="button"
+                          className={`ref-picker-chip ${sel ? 'is-selected' : ''}`}
+                          onClick={() =>
+                            setNewRefDocIds((p) => (p.includes(d.id) ? p.filter((x) => x !== d.id) : [...p, d.id]))
+                          }
+                        >
+                          <FileText size={12} />
+                          <span>{d.title}</span>
+                        </button>
+                      );
+                    })}
+                  {cloudBooks.length === 0 && cloudDocs.length === 0 && (
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>云端知识库暂无可选书籍或文档</span>
+                  )}
+                </div>
+              </div>
+
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={newAutoGen}
+                  onChange={(e) => setNewAutoGen(e.target.checked)}
+                />
+                <span>创建后立即自动根据课程信息与参考资料生成大纲、课时编排与教案</span>
+              </label>
+
+              <div className="modal-actions-end">
+                <button type="button" className="btn" onClick={() => setShowCreate(false)}>取消</button>
+                <button type="submit" className="btn btn-primary" disabled={creating || !newTitle.trim()}>
+                  {creating ? <Loader2 size={14} className="spin" /> : <Plus size={14} />}
+                  {creating ? '创建中...' : '创建教学课程'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -81,6 +81,8 @@ type vaultState struct {
 type App struct {
 	ctx      context.Context
 	mu       sync.Mutex
+	notifyMu sync.Mutex
+	tray     *trayManager
 	vaultDir string
 	metaPath string
 }
@@ -92,9 +94,12 @@ func NewApp() *App {
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	a.initVault()
+	a.initTrayAndNotify()
 }
 
-func (a *App) shutdown(_ context.Context) {}
+func (a *App) shutdown(_ context.Context) {
+	a.shutdownTray()
+}
 
 func (a *App) GetServerURL() string {
 	return unifiedCloudServerURL
