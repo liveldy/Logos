@@ -48,8 +48,10 @@ type holosTokenPayload struct {
 	ErrorDescription string `json:"error_description"`
 }
 
+var sharedHolosHTTPClient = &http.Client{Timeout: 12 * time.Second}
+
 func holosHTTPClient() *http.Client {
-	return &http.Client{Timeout: 15 * time.Second}
+	return sharedHolosHTTPClient
 }
 
 // HolosConfig returns non-secret Holos SSO parameters required by Web, Desktop, and Android clients.

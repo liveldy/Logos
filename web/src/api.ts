@@ -669,6 +669,7 @@ export const api = {
     const res = await req<{ token: string; user: CloudUser }>('/api/auth/holos/exchange', {
       method: 'POST',
       body: JSON.stringify(payload),
+      timeoutMs: 30000,
     });
     setAuthToken(res.token);
     setActiveAccountId(res.user?.id || '');

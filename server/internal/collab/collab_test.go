@@ -106,4 +106,14 @@ func TestCollabMultiFriendAndAIParticipation(t *testing.T) {
 	if err != nil || updatedDoc.Content != prop.ProposedContent {
 		t.Fatalf("expected merged KB doc content, got %#v err=%v", updatedDoc, err)
 	}
+
+	// Verify ListProjects works without SQLite pool deadlock when projects & members exist
+	projsHost, err := svc.ListProjects("u_host")
+	if err != nil || len(projsHost) != 1 || projsHost[0].MemberCount != 2 {
+		t.Fatalf("ListProjects u_host failed: err=%v, projs=%#v", err, projsHost)
+	}
+	projsPeer, err := svc.ListProjects("u_peer")
+	if err != nil || len(projsPeer) != 1 || projsPeer[0].OwnerUser == nil {
+		t.Fatalf("ListProjects u_peer failed: err=%v, projs=%#v", err, projsPeer)
+	}
 }

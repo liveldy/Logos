@@ -575,7 +575,6 @@ func (s *Service) GetStorageOverview(uid string) (*StorageOverview, error) {
 		FROM books WHERE owner_id = ? ORDER BY updated_at DESC
 	`, uid)
 	if err == nil {
-		defer bRows.Close()
 		for bRows.Next() {
 			var it StorageBookItem
 			var metaBytes int64
@@ -585,6 +584,7 @@ func (s *Service) GetStorageOverview(uid string) (*StorageOverview, error) {
 				books = append(books, it)
 			}
 		}
+		_ = bRows.Close()
 	}
 
 	var docsBytes, versionsBytes, booksBytes int64
@@ -606,7 +606,6 @@ func (s *Service) GetStorageOverview(uid string) (*StorageOverview, error) {
 		ORDER BY d.updated_at DESC
 	`, uid)
 	if err == nil {
-		defer dRows.Close()
 		for dRows.Next() {
 			var it StorageDocItem
 			if err := dRows.Scan(
@@ -623,6 +622,7 @@ func (s *Service) GetStorageOverview(uid string) (*StorageOverview, error) {
 				docs = append(docs, it)
 			}
 		}
+		_ = dRows.Close()
 	}
 
 	for i := range books {

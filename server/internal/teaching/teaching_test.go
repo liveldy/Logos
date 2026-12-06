@@ -111,4 +111,14 @@ func TestTeachingWorkflowAndAIPlanQuiz(t *testing.T) {
 	if err != nil || exportedBook == nil {
 		t.Fatalf("ExportCourseToKB failed: %v", err)
 	}
+
+	// Verify ListCourses works without SQLite pool deadlock when courses & lessons exist
+	coursesU1, err := svc.ListCourses("u1")
+	if err != nil || len(coursesU1) != 1 || coursesU1[0].LessonCount != 2 {
+		t.Fatalf("ListCourses u1 failed: err=%v, courses=%#v", err, coursesU1)
+	}
+	coursesU2, err := svc.ListCourses("u2")
+	if err != nil || len(coursesU2) != 1 || coursesU2[0].OwnerUser == nil {
+		t.Fatalf("ListCourses u2 failed: err=%v, courses=%#v", err, coursesU2)
+	}
 }

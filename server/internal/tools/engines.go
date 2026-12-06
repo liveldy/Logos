@@ -340,7 +340,6 @@ func (r *Registry) InitManagedEngines() error {
 			FROM managed_engines
 		`)
 		if err == nil {
-			defer rows.Close()
 			for rows.Next() {
 				var eng ManagedEngine
 				var enInt int
@@ -354,6 +353,7 @@ func (r *Registry) InitManagedEngines() error {
 					loaded[eng.ID] = &cp
 				}
 			}
+			_ = rows.Close()
 		}
 	}
 

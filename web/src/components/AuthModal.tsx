@@ -116,6 +116,7 @@ export const AuthModal: React.FC<Props> = ({
 
     await new Promise<void>((resolve, reject) => {
       let settled = false;
+      let exchangeInFlight = false;
       let bc: BroadcastChannel | null = null;
       let closeGraceTimer: number | null = null;
 
@@ -242,6 +243,12 @@ export const AuthModal: React.FC<Props> = ({
           return;
         }
         try {
+          exchangeInFlight = true;
+          if (closeGraceTimer !== null) {
+            clearTimeout(closeGraceTimer);
+            closeGraceTimer = null;
+          }
+          setMsg('已收到 Holos 授权确认，正在完成账户同步...');
           clearHolosOAuthTx();
           const res = await api.exchangeHolosCode({
             code,
@@ -256,20 +263,21 @@ export const AuthModal: React.FC<Props> = ({
           }
           finishSuccess(res.user);
         } catch (ex: any) {
+          exchangeInFlight = false;
           finishError(ex?.message || 'Holos 授权换取令牌失败');
         }
       };
 
       const pollTimer = window.setInterval(() => {
-        if (settled) return;
+        if (settled || exchangeInFlight) return;
         if (authTab.closed && closeGraceTimer === null) {
           closeGraceTimer = window.setTimeout(async () => {
-            if (settled) return;
+            if (settled || exchangeInFlight) return;
             await trySyncFromReadyEvent(null);
-            if (!settled) {
+            if (!settled && !exchangeInFlight) {
               finishError('新打开的 Holos 授权标签页已关闭');
             }
-          }, 900);
+          }, 1500);
         }
       }, 400);
 

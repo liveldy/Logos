@@ -343,7 +343,8 @@ func (s *Service) ListProjects(uid string) ([]Project, error) {
 	}
 	rows, err := s.store.DB.Query(`
 		SELECT p.id, p.owner_id, p.target_kind, p.target_id, p.title, p.description, p.status, p.ai_policy, p.metadata_json, p.created_at, p.updated_at,
-		       m.role, m.status
+		       m.role, m.status,
+		       (SELECT COUNT(*) FROM collab_members cm WHERE cm.project_id = p.id AND cm.status IN ('active', 'invited')) AS member_count
 		FROM collab_projects p
 		JOIN collab_members m ON m.project_id = p.id AND m.user_id = ?
 		WHERE m.status IN ('active', 'invited')
@@ -352,22 +353,22 @@ func (s *Service) ListProjects(uid string) ([]Project, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	var list []Project
 	var owners []string
 	for rows.Next() {
 		var p Project
 		var metaRaw string
-		if rows.Scan(&p.ID, &p.OwnerID, &p.TargetKind, &p.TargetID, &p.Title, &p.Description, &p.Status, &p.AIPolicy, &metaRaw, &p.CreatedAt, &p.UpdatedAt, &p.MyRole, &p.MyStatus) == nil {
+		if rows.Scan(&p.ID, &p.OwnerID, &p.TargetKind, &p.TargetID, &p.Title, &p.Description, &p.Status, &p.AIPolicy, &metaRaw, &p.CreatedAt, &p.UpdatedAt, &p.MyRole, &p.MyStatus, &p.MemberCount) == nil {
 			p.Metadata = map[string]any{}
 			if metaRaw != "" {
 				_ = json.Unmarshal([]byte(metaRaw), &p.Metadata)
 			}
-			_ = s.store.DB.QueryRow(`SELECT COUNT(*) FROM collab_members WHERE project_id = ? AND status IN ('active', 'invited')`, p.ID).Scan(&p.MemberCount)
 			owners = append(owners, p.OwnerID)
 			list = append(list, p)
 		}
 	}
+	_ = rows.Close()
+
 	profs := s.social.GetUserProfiles(owners)
 	for i := range list {
 		if u, ok := profs[list[i].OwnerID]; ok {

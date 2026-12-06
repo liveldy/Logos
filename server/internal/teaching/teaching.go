@@ -309,16 +309,17 @@ func (s *Service) ListCourses(uid string) ([]Course, error) {
 		return []Course{}, nil
 	}
 	rows, err := s.store.DB.Query(`
-		SELECT id, owner_id, peer_user_id, mode, role_owner, title, subject, goal, level, status,
-		       syllabus_summary, lesson_plan_md, progress_pct, metadata_json, created_at, updated_at
-		FROM teaching_courses
-		WHERE owner_id = ? OR peer_user_id = ?
-		ORDER BY updated_at DESC
+		SELECT c.id, c.owner_id, c.peer_user_id, c.mode, c.role_owner, c.title, c.subject, c.goal, c.level, c.status,
+		       c.syllabus_summary, c.lesson_plan_md, c.progress_pct, c.metadata_json, c.created_at, c.updated_at,
+		       (SELECT COUNT(*) FROM teaching_lessons l WHERE l.course_id = c.id) AS lesson_count,
+		       COALESCE((SELECT SUM(CASE WHEN l.status = 'mastered' THEN 1 ELSE 0 END) FROM teaching_lessons l WHERE l.course_id = c.id), 0) AS mastered_count
+		FROM teaching_courses c
+		WHERE c.owner_id = ? OR c.peer_user_id = ?
+		ORDER BY c.updated_at DESC
 	`, uid, uid)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 
 	var list []Course
 	var userIDs []string
@@ -328,16 +329,18 @@ func (s *Service) ListCourses(uid string) ([]Course, error) {
 		if rows.Scan(
 			&c.ID, &c.OwnerID, &c.PeerUserID, &c.Mode, &c.RoleOwner, &c.Title, &c.Subject, &c.Goal, &c.Level,
 			&c.Status, &c.SyllabusSummary, &c.LessonPlanMD, &c.ProgressPct, &metaRaw, &c.CreatedAt, &c.UpdatedAt,
+			&c.LessonCount, &c.MasteredCount,
 		) == nil {
 			c.Metadata = map[string]any{}
 			if metaRaw != "" {
 				_ = json.Unmarshal([]byte(metaRaw), &c.Metadata)
 			}
-			_ = s.store.DB.QueryRow(`SELECT COUNT(*), COALESCE(SUM(CASE WHEN status = 'mastered' THEN 1 ELSE 0 END), 0) FROM teaching_lessons WHERE course_id = ?`, c.ID).Scan(&c.LessonCount, &c.MasteredCount)
 			userIDs = append(userIDs, c.OwnerID, c.PeerUserID)
 			list = append(list, c)
 		}
 	}
+	_ = rows.Close()
+
 	profs := s.social.GetUserProfiles(userIDs)
 	for i := range list {
 		if u, ok := profs[list[i].OwnerID]; ok {
@@ -491,7 +494,6 @@ func (s *Service) recomputeProgress(courseID string) float64 {
 	if err != nil {
 		return 0
 	}
-	defer rows.Close()
 	for rows.Next() {
 		var st string
 		if rows.Scan(&st) == nil {
@@ -504,6 +506,7 @@ func (s *Service) recomputeProgress(courseID string) float64 {
 			}
 		}
 	}
+	_ = rows.Close()
 	pct := 0.0
 	if total > 0 {
 		pct = float64(int(sumScore/float64(total)*10+0.5)) / 10.0
