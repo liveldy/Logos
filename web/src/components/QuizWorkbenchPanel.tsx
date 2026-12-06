@@ -18,7 +18,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { api } from '../api';
-import { Book, DocSummary, Document, QuizGradeItem, QuizMatchItem, QuizQuestion } from '../types';
+import { Book, DocSummary, Document, QuizGradeItem, QuizMatchItem, QuizQuestion, TeachingQuizCallbackPayload } from '../types';
 import { useDialog } from './DialogContext';
 import { MarkdownLatexView } from './MarkdownLatexView';
 
@@ -1069,26 +1069,44 @@ export interface QuizSourceMeta {
   storage?: 'local' | 'cloud';
 }
 
+export interface TeachingQuizContextMeta {
+  courseId: string;
+  courseTitle: string;
+  lessonId?: string;
+  lessonTitle?: string;
+  quizDocId?: string;
+  quizTitle?: string;
+  mode?: 'per_question' | 'full_page';
+}
+
 interface Props {
   theme: 'dark' | 'light';
   initialMarkdown?: string;
+  initialImportNonce?: number;
   docs: DocSummary[];
   books: Book[];
   activeDoc: Document | null;
   onLoadDocContent: (doc: DocSummary) => Promise<Document | null>;
   onSaveQuizResultDoc: (source: QuizSourceMeta, resultTitle: string, markdown: string) => Promise<void>;
   onSendToAssistant: (prompt: string) => void;
+  teachingSession?: TeachingQuizContextMeta | null;
+  onTeachingQuizGraded?: (payload: TeachingQuizCallbackPayload, session: TeachingQuizContextMeta) => Promise<void> | void;
+  onReturnToTeaching?: () => void;
 }
 
 export const QuizWorkbenchPanel: React.FC<Props> = ({
   theme,
   initialMarkdown,
+  initialImportNonce,
   docs,
   books,
   activeDoc,
   onLoadDocContent,
   onSaveQuizResultDoc,
   onSendToAssistant,
+  teachingSession,
+  onTeachingQuizGraded,
+  onReturnToTeaching,
 }) => {
   const dialog = useDialog();
   const [selectedDocId, setSelectedDocId] = useState('');
@@ -1141,7 +1159,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
         });
       }
     }
-  }, [initialMarkdown]);
+  }, [initialMarkdown, initialImportNonce]);
 
   const parsed = useMemo(
     () =>
@@ -1150,6 +1168,14 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
         : { title: '', total_points: 0, judge_true_label: '√', judge_false_label: '×', questions: [] },
     [quizMd],
   );
+
+  useEffect(() => {
+    if (teachingSession?.mode === 'per_question') {
+      setQuizMode('step');
+    } else if (teachingSession?.mode === 'full_page') {
+      setQuizMode('full');
+    }
+  }, [teachingSession?.courseId, teachingSession?.quizDocId, teachingSession?.quizTitle, teachingSession?.mode]);
 
   useEffect(() => {
     const t = (parsed.judge_true_label || '').trim();
@@ -1308,6 +1334,58 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
         const nextStep: Record<string, QuizGradeItem> = {};
         items.forEach((it) => { nextStep[it.id] = it; });
         setStepGrades(nextStep);
+
+        if (teachingSession && onTeachingQuizGraded) {
+          const totalScoreNum = Number(res.data.total_score || 0);
+          const maxScoreNum = Number(res.data.max_score || 0);
+          const pct = maxScoreNum > 0 ? Math.round((totalScoreNum / maxScoreNum) * 1000) / 10 : 0;
+          let correctCnt = 0;
+          let wrongCnt = 0;
+          let manualCnt = 0;
+          const cbItems = effectiveQuestions.map((q) => {
+            const g = nextStep[q.id];
+            if (!g) {
+              manualCnt++;
+            } else if (g.verdict === 'correct') {
+              correctCnt++;
+            } else {
+              wrongCnt++;
+            }
+            return {
+              index: q.index,
+              type: q.type_label || q.type || '题目',
+              prompt: q.prompt,
+              user_answer: (answers[q.id] || '').trim(),
+              expected_answer: g?.ref_answer || q.answer || '',
+              is_correct: g?.verdict === 'correct' ? true : g?.verdict === 'wrong' || g?.verdict === 'partial' ? false : undefined,
+              earned_score: g?.score || 0,
+              max_score: g?.max_score || q.points,
+              analysis: g?.ai_feedback || g?.explanation || q.explanation || '',
+            };
+          });
+          const summaryLines = cbItems.map((it) => {
+            const verdict = it.is_correct === true ? '正确' : it.is_correct === false ? '错误' : '待评';
+            return `- 第${it.index}题 [${it.type}] ${verdict} (${it.earned_score}/${it.max_score}分)：${it.prompt}\n  学生作答：${it.user_answer || '（未作答）'} | 参考答案：${it.expected_answer}`;
+          });
+          await onTeachingQuizGraded(
+            {
+              lesson_id: teachingSession.lessonId || '',
+              quiz_doc_id: teachingSession.quizDocId || importedMeta?.id || '',
+              quiz_title: res.data.title || teachingSession.quizTitle || parsed.title || '随堂测验',
+              quiz_mode: quizMode === 'step' ? 'per_question' : 'full_page',
+              earned_score: totalScoreNum,
+              total_score: maxScoreNum,
+              percent: pct,
+              correct_count: correctCnt,
+              wrong_count: wrongCnt,
+              manual_count: manualCnt,
+              total_questions: effectiveQuestions.length,
+              items: cbItems,
+              summary_md: summaryLines.join('\n'),
+            },
+            teachingSession,
+          );
+        }
       }
     } catch (e: any) {
       setGradeErr(e.message || '批改失败');
@@ -1469,6 +1547,32 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
 
   return (
     <>
+      {teachingSession && (
+        <div
+          className="msg-bubble"
+          style={{
+            alignSelf: 'stretch',
+            borderColor: 'var(--accent)',
+            background: 'var(--accent-dim)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 10,
+            flexWrap: 'wrap',
+            padding: '8px 12px',
+          }}
+        >
+          <span style={{ fontSize: 12.5 }}>
+            正在作答来自 1对1 教学课程《<strong>{teachingSession.courseTitle}</strong>》
+            {teachingSession.lessonTitle ? ` · ${teachingSession.lessonTitle}` : ''} 的随堂测验，交卷批改后将自动回传结果并由 AI 导师流式逐题诊断。
+          </span>
+          {onReturnToTeaching && (
+            <button type="button" className="btn btn-sm" onClick={onReturnToTeaching}>
+              <ChevronLeft size={13} /> 返回 1对1 课堂
+            </button>
+          )}
+        </div>
+      )}
       <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', flex: '1 1 280px' }}>

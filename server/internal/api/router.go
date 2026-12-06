@@ -201,7 +201,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.6.0"
+const CurrentAppVersion = "1.6.1"
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -351,6 +351,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/teaching/courses/{id}/resources/{resId}", s.handleTeachingDeleteResource)
 	mux.HandleFunc("POST /api/teaching/courses/{id}/messages", s.handleTeachingPostMessage)
 	mux.HandleFunc("POST /api/teaching/courses/{id}/ai-turn", s.handleTeachingAITurn)
+	mux.HandleFunc("POST /api/teaching/courses/{id}/ai-turn/stream", s.handleTeachingAITurnStream)
+	mux.HandleFunc("POST /api/teaching/courses/{id}/quiz-callback", s.handleTeachingQuizCallback)
 	mux.HandleFunc("POST /api/teaching/courses/{id}/export-book", s.handleTeachingExportBook)
 
 	// Multi-Friend & Multi-AI Collaborative Authoring

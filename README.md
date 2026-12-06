@@ -34,8 +34,8 @@
 
 规范化发行产物位于 `dist/`（与 GitHub Releases 资产命名统一）：
 - `dist/LogosDesktop.exe` — Windows 原生桌面客户端
-- `dist/Logos-v1.6.0-Setup.exe` — Windows NSIS 安装包
-- `dist/Logos-v1.6.0.apk` — Android 移动端安装包
+- `dist/Logos-v1.6.1-Setup.exe` — Windows NSIS 安装包
+- `dist/Logos-v1.6.1.apk` — Android 移动端安装包
 
 ---
 

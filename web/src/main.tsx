@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import 'katex/dist/katex.min.css';
+import 'prosemirror-view/style/prosemirror.css';
 import './styles.css';
 import { App } from './App';
 import { DialogProvider } from './components/DialogContext';

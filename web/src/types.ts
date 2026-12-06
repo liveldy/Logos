@@ -643,6 +643,74 @@ export interface FriendsOverview {
   pending_count: number;
 }
 
+export interface TeachingQuizHistoryRecord {
+  quiz_doc_id: string;
+  quiz_title: string;
+  lesson_id?: string;
+  quiz_mode: string;
+  earned_score: number;
+  total_score: number;
+  percent: number;
+  correct_count: number;
+  wrong_count: number;
+  manual_count: number;
+  total_questions: number;
+  submitted_at: string;
+}
+
+export interface TeachingStudentPerformance {
+  overall_mastery: number;
+  understanding_level: 'beginner' | 'developing' | 'proficient' | 'mastered';
+  pacing: 'slow_down' | 'steady' | 'accelerate';
+  attendance_streak: number;
+  strengths: string[];
+  weaknesses: string[];
+  next_focus: string;
+  teacher_note: string;
+  quiz_history?: TeachingQuizHistoryRecord[];
+  updated_at?: string;
+}
+
+export interface TeachingQuizLaunch {
+  course_id: string;
+  lesson_id?: string;
+  lesson_title?: string;
+  quiz_doc_id?: string;
+  title: string;
+  markdown: string;
+  mode: 'per_question' | 'full_page';
+  summary?: string;
+  auto_start?: boolean;
+}
+
+export interface TeachingQuizCallbackItem {
+  index: number;
+  type: string;
+  prompt: string;
+  user_answer: string;
+  expected_answer: string;
+  is_correct?: boolean;
+  earned_score: number;
+  max_score: number;
+  analysis?: string;
+}
+
+export interface TeachingQuizCallbackPayload {
+  lesson_id?: string;
+  quiz_doc_id?: string;
+  quiz_title: string;
+  quiz_mode: 'per_question' | 'full_page';
+  earned_score: number;
+  total_score: number;
+  percent: number;
+  correct_count: number;
+  wrong_count: number;
+  manual_count: number;
+  total_questions: number;
+  items: TeachingQuizCallbackItem[];
+  summary_md: string;
+}
+
 export interface TeachingCourse {
   id: string;
   owner_id: string;
@@ -657,6 +725,11 @@ export interface TeachingCourse {
   syllabus_summary: string;
   lesson_plan_md: string;
   progress_pct: number;
+  metadata?: {
+    ai_controlled?: boolean;
+    student_performance?: TeachingStudentPerformance;
+    [key: string]: any;
+  };
   peer_user?: FriendUserProfile;
   owner_user?: FriendUserProfile;
   lesson_count?: number;

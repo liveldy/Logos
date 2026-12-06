@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"logos-server/internal/ai"
 	"logos-server/internal/auth"
 	"logos-server/internal/db"
 	"logos-server/internal/kb"
@@ -105,6 +106,7 @@ type Service struct {
 	store  *db.Store
 	kbMgr  *kb.Manager
 	social *social.Service
+	agent  *ai.Assistant
 	notify func(evt string, users []string, data map[string]any)
 	client *http.Client
 }
@@ -116,6 +118,37 @@ func NewService(store *db.Store, kbMgr *kb.Manager, soc *social.Service, notify 
 		social: soc,
 		notify: notify,
 		client: &http.Client{Timeout: 60 * time.Second},
+	}
+}
+
+func (s *Service) SetAgent(a *ai.Assistant) {
+	s.agent = a
+}
+
+// isHumanCurriculumEditable returns true when uid is acting as the human teacher in human_to_human mode.
+// In ai_to_human mode, syllabus, progress, lesson plan, and student evaluation are controlled by the AI tutor.
+func isHumanCurriculumEditable(c *Course, uid string) bool {
+	if c == nil || c.Mode != "human_to_human" {
+		return false
+	}
+	return (c.OwnerID == uid && c.RoleOwner == "teacher") || (c.PeerUserID == uid && c.RoleOwner == "student")
+}
+
+func initialCourseMetadata(title, subject, level, goal string) map[string]any {
+	return map[string]any{
+		"ai_controlled": true,
+		"student_performance": map[string]any{
+			"overall_mastery":     0,
+			"understanding_level": "developing",
+			"pacing":              "steady",
+			"attendance_streak":   0,
+			"strengths":           []string{},
+			"weaknesses":          []string{},
+			"next_focus":          firstNonEmpty(goal, fmt.Sprintf("梳理《%s》核心概念与方法论", title)),
+			"teacher_note":        fmt.Sprintf("已建档：%s（%s · %s），由 AI 导师统一规划节奏与评测。", title, subject, level),
+			"quiz_history":        []any{},
+			"updated_at":          time.Now().UTC().Format(time.RFC3339),
+		},
 	}
 }
 
@@ -215,6 +248,12 @@ func (s *Service) CreateCourse(uid string, in CreateCourseInput) (*CourseDetail,
 	goal := strings.TrimSpace(in.Goal)
 	now := time.Now().UTC().Format(time.RFC3339)
 
+	initMeta := initialCourseMetadata(title, subject, level, goal)
+	if mode == "human_to_human" {
+		initMeta["ai_controlled"] = false
+	}
+	initMetaRaw, _ := json.Marshal(initMeta)
+
 	c := &Course{
 		ID:              uuid.NewString(),
 		OwnerID:         uid,
@@ -227,9 +266,9 @@ func (s *Service) CreateCourse(uid string, in CreateCourseInput) (*CourseDetail,
 		Level:           level,
 		Status:          "active",
 		SyllabusSummary: fmt.Sprintf("1 对 1 教学课程《%s》（%s · %s）", title, subject, level),
-		LessonPlanMD:    fmt.Sprintf("# 《%s》教学方案\n\n- **教学模式**：%s\n- **学科/方向**：%s\n- **目标程度**：%s\n- **核心目标**：%s\n\n> 可点击「AI 一键生成大纲与方案」结合目标自动细化章节与随堂练习。", title, modeLabel(mode), subject, level, firstNonEmpty(goal, "系统掌握核心概念并完成实战巩固")),
+		LessonPlanMD:    fmt.Sprintf("# 《%s》教学方案\n\n- **教学模式**：%s\n- **学科/方向**：%s\n- **目标程度**：%s\n- **核心目标**：%s\n\n> 可在课堂对话中让 AI 导师为您动态编排与微调章节进度及随堂测验。", title, modeLabel(mode), subject, level, firstNonEmpty(goal, "系统掌握核心概念并完成实战巩固")),
 		ProgressPct:     0,
-		Metadata:        map[string]any{},
+		Metadata:        initMeta,
 		CreatedAt:       now,
 		UpdatedAt:       now,
 	}
@@ -242,8 +281,8 @@ func (s *Service) CreateCourse(uid string, in CreateCourseInput) (*CourseDetail,
 
 	if _, err := tx.Exec(`
 		INSERT INTO teaching_courses (id, owner_id, peer_user_id, mode, role_owner, title, subject, goal, level, status, syllabus_summary, lesson_plan_md, progress_pct, metadata_json, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '{}', ?, ?)
-	`, c.ID, c.OwnerID, c.PeerUserID, c.Mode, c.RoleOwner, c.Title, c.Subject, c.Goal, c.Level, c.Status, c.SyllabusSummary, c.LessonPlanMD, now, now); err != nil {
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+	`, c.ID, c.OwnerID, c.PeerUserID, c.Mode, c.RoleOwner, c.Title, c.Subject, c.Goal, c.Level, c.Status, c.SyllabusSummary, c.LessonPlanMD, string(initMetaRaw), now, now); err != nil {
 		return nil, err
 	}
 
@@ -432,6 +471,17 @@ func (s *Service) UpdateCourse(uid, courseID string, title, subject, goal, level
 	if err != nil {
 		return nil, err
 	}
+	if !isHumanCurriculumEditable(c, uid) {
+		mutatingControlled := (status != nil && *status != c.Status) ||
+			(syllabusSummary != nil && strings.TrimSpace(*syllabusSummary) != c.SyllabusSummary) ||
+			(lessonPlanMD != nil && *lessonPlanMD != c.LessonPlanMD)
+		if mutatingControlled {
+			if c.Mode == "ai_to_human" {
+				return nil, fmt.Errorf("AI 教学模式下，课程进度、大纲与教学方案由 AI 导师统一掌控，请在课堂对话中向 AI 导师沟通调整")
+			}
+			return nil, fmt.Errorf("仅授课老师可修改课程大纲、进度与教学方案，请向老师提出调整建议")
+		}
+	}
 	if title != nil && strings.TrimSpace(*title) != "" {
 		c.Title = strings.TrimSpace(*title)
 	}
@@ -521,6 +571,17 @@ func (s *Service) UpsertLesson(uid, courseID string, in Lesson) (*Lesson, error)
 	if err != nil {
 		return nil, err
 	}
+	if !isHumanCurriculumEditable(c, uid) {
+		if c.Mode == "ai_to_human" {
+			return nil, fmt.Errorf("AI 教学模式下，课时内容、掌握度与状态由 AI 导师掌控，请与 AI 导师交流提出调整需求")
+		}
+		return nil, fmt.Errorf("仅授课老师可直接修改课时安排与进度状态")
+	}
+	return s.upsertLessonInternal(c, in)
+}
+
+func (s *Service) upsertLessonInternal(c *Course, in Lesson) (*Lesson, error) {
+	courseID := c.ID
 	title := strings.TrimSpace(in.Title)
 	if title == "" {
 		return nil, fmt.Errorf("课时标题不能为空")
@@ -582,6 +643,12 @@ func (s *Service) DeleteLesson(uid, courseID, lessonID string) error {
 	c, err := s.loadAuthorizedCourse(uid, courseID)
 	if err != nil {
 		return err
+	}
+	if !isHumanCurriculumEditable(c, uid) {
+		if c.Mode == "ai_to_human" {
+			return fmt.Errorf("AI 教学模式下，大纲课时由 AI 导师掌控，请与 AI 导师沟通删减或重组课时")
+		}
+		return fmt.Errorf("仅授课老师可删除大纲课时")
 	}
 	if _, err := s.store.DB.Exec(`DELETE FROM teaching_lessons WHERE id = ? AND course_id = ?`, lessonID, courseID); err != nil {
 		return err

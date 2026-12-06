@@ -31,6 +31,8 @@ import {
   TeachingCourseDetail,
   TeachingLesson,
   TeachingMessage,
+  TeachingQuizCallbackPayload,
+  TeachingQuizLaunch,
   TeachingResource,
   ToolExecutionRecord,
   ToolJob,
@@ -110,7 +112,7 @@ export function getActiveAccountId(): string {
 }
 
 export const UNIFIED_SERVER_URL = 'https://logos.lmliheng.work';
-export const CLIENT_APP_VERSION = '1.6.0';
+export const CLIENT_APP_VERSION = '1.6.1';
 export const MAX_SHARE_BYTES = 32 * 1024 * 1024;
 
 export function resolvePublicShareUrl(shareId: string): string {
@@ -1468,6 +1470,57 @@ export const api = {
     return req(`/api/teaching/courses/${encodeURIComponent(courseId)}/ai-turn`, {
       method: 'POST',
       timeoutMs: 0,
+      body: JSON.stringify(payload),
+    });
+  },
+  async streamTeachingAITurn(
+    courseId: string,
+    payload: {
+      action: 'teach' | 'socratic' | 'check_answer' | 'generate_quiz' | 'generate_plan' | 'adjust_plan' | 'analyze_quiz';
+      lesson_id?: string;
+      prompt?: string;
+    },
+    onEvent: (evt: {
+      type: 'connected' | 'user_message' | 'delta' | 'teaching_quiz' | 'done' | 'error' | string;
+      data: any;
+    }) => void,
+    signal?: AbortSignal,
+  ): Promise<{ detail?: TeachingCourseDetail; message?: TeachingMessage; quiz_launch?: TeachingQuizLaunch } | null> {
+    const userLLM = getSavedUserLLM();
+    const hasCustomLLM = userLLM && (userLLM.api_key || userLLM.base_url || userLLM.model);
+    const base = getDefaultServerUrl().replace(/\/+$/, '');
+    const tok = getAuthToken();
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'X-Client-ID': getClientId(),
+    };
+    if (tok) headers['Authorization'] = `Bearer ${tok}`;
+    const res = await fetch(`${base}/api/teaching/courses/${encodeURIComponent(courseId)}/ai-turn/stream`, {
+      method: 'POST',
+      signal,
+      headers,
+      body: JSON.stringify(hasCustomLLM ? { ...payload, llm: userLLM } : payload),
+    });
+    let finalDone: { detail?: TeachingCourseDetail; message?: TeachingMessage; quiz_launch?: TeachingQuizLaunch } | null = null;
+    await consumeChatSSE(res, (evt) => {
+      if (evt.type === 'error') {
+        const msg = evt.data?.error || 'AI 教学导师响应失败';
+        onEvent(evt);
+        throw new Error(msg);
+      }
+      if (evt.type === 'done') {
+        finalDone = evt.data || null;
+      }
+      onEvent(evt);
+    });
+    return finalDone;
+  },
+  async submitTeachingQuizCallback(
+    courseId: string,
+    payload: TeachingQuizCallbackPayload,
+  ): Promise<{ detail: TeachingCourseDetail; student_message?: TeachingMessage; ai_prompt: string }> {
+    return req(`/api/teaching/courses/${encodeURIComponent(courseId)}/quiz-callback`, {
+      method: 'POST',
       body: JSON.stringify(payload),
     });
   },

@@ -2,10 +2,14 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
 
+	"logos-server/internal/ai"
 	"logos-server/internal/auth"
 	"logos-server/internal/collab"
 	"logos-server/internal/social"
@@ -26,6 +30,9 @@ func (s *Server) ensureSocialStack() {
 		}
 		if s.teachSvc == nil {
 			s.teachSvc = teaching.NewService(store, s.kbMgr, s.socialSvc, s.publishUsers)
+		}
+		if s.assistant != nil {
+			s.teachSvc.SetAgent(s.assistant)
 		}
 		if s.collabSvc == nil {
 			s.collabSvc = collab.NewService(store, s.kbMgr, s.socialSvc, s.publishUsers)
@@ -377,6 +384,119 @@ func (s *Server) handleTeachingAITurn(w http.ResponseWriter, r *http.Request) {
 			out["quiz_doc"] = quizDoc
 		}
 		return out, nil
+	})
+}
+
+func (s *Server) handleTeachingAITurnStream(w http.ResponseWriter, r *http.Request) {
+	if s.opsCtrl != nil {
+		if ok, st := s.opsCtrl.AcceptsNewAI(); !ok {
+			w.Header().Set("Retry-After", "10")
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+				"ok":          false,
+				"maintenance": true,
+				"status":      st,
+				"error":       st.Message,
+			})
+			return
+		}
+	}
+	uid, ok := s.requireRegisteredUID(w, r)
+	if !ok {
+		return
+	}
+	flusher, canFlush := w.(http.Flusher)
+	if !canFlush {
+		writeErr(w, 500, "streaming unsupported")
+		return
+	}
+	var body struct {
+		Action   string          `json:"action"`
+		LessonID string          `json:"lesson_id"`
+		Prompt   string          `json:"prompt"`
+		LLM      *ai.LLMOverride `json:"llm,omitempty"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 2<<20)).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	if err := s.authSvc.CheckAndConsumeToolCall(uid, "teaching_ai"); err != nil {
+		writeErr(w, 429, err.Error())
+		return
+	}
+	var ovB, ovK, ovM string
+	if body.LLM != nil {
+		ovB = body.LLM.BaseURL
+		ovK = body.LLM.APIKey
+		ovM = body.LLM.Model
+	}
+	eff := s.authSvc.ResolveEffectiveLLM(uid, "", ovB, ovK, ovM)
+	courseID := r.PathValue("id")
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+
+	var sseMu sync.Mutex
+	sendEvent := func(evt ai.StreamEvent) {
+		raw, mErr := json.Marshal(evt)
+		if mErr != nil {
+			return
+		}
+		sseMu.Lock()
+		defer sseMu.Unlock()
+		_, _ = fmt.Fprintf(w, "data: %s\n\n", raw)
+		flusher.Flush()
+	}
+
+	sendEvent(ai.StreamEvent{Type: "connected", Data: map[string]any{"course_id": courseID}})
+
+	donePing := make(chan struct{})
+	defer close(donePing)
+	go func() {
+		ticker := time.NewTicker(12 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-r.Context().Done():
+				return
+			case <-donePing:
+				return
+			case <-ticker.C:
+				sseMu.Lock()
+				_, _ = fmt.Fprint(w, ": ping\n\n")
+				flusher.Flush()
+				sseMu.Unlock()
+			}
+		}
+	}()
+
+	_, err := s.teachSvc.StreamAITutor(r.Context(), uid, courseID, eff, body.LLM, body.Action, body.LessonID, body.Prompt, sendEvent)
+	if err != nil {
+		sendEvent(ai.StreamEvent{Type: "error", Data: map[string]any{"error": err.Error()}})
+	}
+}
+
+func (s *Server) handleTeachingQuizCallback(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireRegisteredUID(w, r)
+	if !ok {
+		return
+	}
+	var in teaching.QuizCallbackInput
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4<<20)).Decode(&in); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	res, err := s.teachSvc.SubmitQuizCallback(uid, r.PathValue("id"), in)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{
+		"ok":              true,
+		"detail":          res.CourseDetail,
+		"student_message": res.StudentMsg,
+		"ai_prompt":       res.AIPrompt,
 	})
 }
 

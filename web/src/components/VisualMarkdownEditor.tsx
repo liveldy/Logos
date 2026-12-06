@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
@@ -50,6 +50,11 @@ import {
 } from 'lucide-react';
 import { useDialog } from './DialogContext';
 
+export interface VisualMarkdownEditorHandle {
+  selectAll: () => void;
+  replaceRange: (from: number, to: number, markdownText: string) => void;
+}
+
 interface VisualMarkdownEditorProps {
   docId?: string;
   value: string;
@@ -58,7 +63,61 @@ interface VisualMarkdownEditorProps {
   scrollContainerRef?: React.RefObject<HTMLDivElement>;
   onScrollChange?: () => void;
   onReady?: () => void;
-  onContextMenuRequest?: (e: React.MouseEvent, selectedText: string) => void;
+  onContextMenuRequest?: (e: React.MouseEvent, selectedText: string, range?: { from: number; to: number }) => void;
+}
+
+function extractVisualSelectionText(
+  doc: { textBetween: (from: number, to: number, blockSeparator?: string | null, leafText?: ((leaf: any) => string)) => string },
+  from: number,
+  to: number,
+): string {
+  if (to <= from) return '';
+  return doc.textBetween(from, to, '\n', (leaf: any) => {
+    const name = leaf?.type?.name;
+    if (name === 'inlineMath') {
+      const tex = String(leaf.attrs?.latex || '');
+      return tex ? `$${tex}$` : '';
+    }
+    if (name === 'blockMath') {
+      const tex = String(leaf.attrs?.latex || '');
+      return tex ? `$$\n${tex}\n$$` : '';
+    }
+    if (name === 'hardBreak') {
+      return '\n';
+    }
+    if (name === 'image') {
+      return String(leaf.attrs?.alt || leaf.attrs?.src || '');
+    }
+    return leaf.textContent || '';
+  });
+}
+
+function isPointNearDomSelection(clientX: number, clientY: number, pad = 16): boolean {
+  const domSel = window.getSelection();
+  if (!domSel || domSel.rangeCount === 0 || domSel.isCollapsed) return false;
+  const range = domSel.getRangeAt(0);
+  const rects = Array.from(range.getClientRects());
+  for (const r of rects) {
+    if (
+      r.width > 0 &&
+      r.height > 0 &&
+      clientX >= r.left - pad &&
+      clientX <= r.right + pad &&
+      clientY >= r.top - pad &&
+      clientY <= r.bottom + pad
+    ) {
+      return true;
+    }
+  }
+  const b = range.getBoundingClientRect();
+  return (
+    b.width > 0 &&
+    b.height > 0 &&
+    clientX >= b.left - pad &&
+    clientX <= b.right + pad &&
+    clientY >= b.top - pad &&
+    clientY <= b.bottom + pad
+  );
 }
 
 const TEXT_COLORS = [
@@ -232,7 +291,7 @@ type SavedFormatBrush = {
   highlightColor: string;
 };
 
-export const VisualMarkdownEditor: React.FC<VisualMarkdownEditorProps> = ({
+export const VisualMarkdownEditor = React.forwardRef<VisualMarkdownEditorHandle, VisualMarkdownEditorProps>(({
   docId,
   value,
   onChange,
@@ -241,11 +300,20 @@ export const VisualMarkdownEditor: React.FC<VisualMarkdownEditorProps> = ({
   onScrollChange,
   onReady,
   onContextMenuRequest,
-}) => {
+}, ref) => {
   const dialog = useDialog();
   const lastEmittedMdRef = useRef<string>(value);
   const lastDocIdRef = useRef<string | undefined>(docId);
   const [, setTick] = useState(0);
+  const tickRafRef = useRef<number | null>(null);
+  const pointerDraggingRef = useRef<boolean>(false);
+  const scheduleToolbarTick = useCallback(() => {
+    if (tickRafRef.current !== null) return;
+    tickRafRef.current = requestAnimationFrame(() => {
+      tickRafRef.current = null;
+      setTick((t) => t + 1);
+    });
+  }, []);
 
   const [openMenu, setOpenMenu] = useState<'insert' | 'color' | 'highlight' | 'align' | 'table' | null>(null);
   const [mathPrompt, setMathPrompt] = useState<{
@@ -320,7 +388,21 @@ export const VisualMarkdownEditor: React.FC<VisualMarkdownEditorProps> = ({
         spellcheck: 'false',
       },
       handleDOMEvents: {
+        mousedown: (view, event) => {
+          if (event.button === 0) {
+            pointerDraggingRef.current = true;
+          } else if (event.button === 2 && !view.state.selection.empty) {
+            // Preserve active selection on right-click so Chromium contenteditable doesn't collapse it before contextmenu fires
+            if (isPointNearDomSelection(event.clientX, event.clientY)) {
+              event.preventDefault();
+              return true;
+            }
+          }
+          return false;
+        },
         mouseup: () => {
+          pointerDraggingRef.current = false;
+          scheduleToolbarTick();
           const brush = formatBrushRef.current;
           if (!brush || !editor) return false;
           setTimeout(() => {
@@ -354,12 +436,53 @@ export const VisualMarkdownEditor: React.FC<VisualMarkdownEditorProps> = ({
       const md = ed.getMarkdown();
       lastEmittedMdRef.current = md;
       onChange(md);
-      setTick((t) => t + 1);
+      scheduleToolbarTick();
     },
     onSelectionUpdate: () => {
-      setTick((t) => t + 1);
+      if (!pointerDraggingRef.current) {
+        scheduleToolbarTick();
+      }
     },
   });
+
+  useEffect(() => {
+    const onWinUp = () => {
+      if (pointerDraggingRef.current) {
+        pointerDraggingRef.current = false;
+        scheduleToolbarTick();
+      }
+    };
+    window.addEventListener('mouseup', onWinUp);
+    return () => {
+      window.removeEventListener('mouseup', onWinUp);
+      if (tickRafRef.current !== null) {
+        cancelAnimationFrame(tickRafRef.current);
+        tickRafRef.current = null;
+      }
+    };
+  }, [scheduleToolbarTick]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      selectAll: () => {
+        if (!editor) return;
+        editor.chain().focus().selectAll().run();
+      },
+      replaceRange: (from: number, to: number, markdownText: string) => {
+        if (!editor) return;
+        const maxPos = editor.state.doc.content.size;
+        const safeFrom = Math.max(0, Math.min(from, maxPos));
+        const safeTo = Math.max(safeFrom, Math.min(to, maxPos));
+        editor
+          .chain()
+          .focus()
+          .insertContentAt({ from: safeFrom, to: safeTo }, markdownText, { contentType: 'markdown' })
+          .run();
+      },
+    }),
+    [editor],
+  );
 
   // Synchronize external markdown updates (document switch, split/code edit, AI updates)
   useEffect(() => {
@@ -1107,9 +1230,9 @@ export const VisualMarkdownEditor: React.FC<VisualMarkdownEditorProps> = ({
         onContextMenu={(e) => {
           if (!onContextMenuRequest || !editor) return;
           const { from, to } = editor.state.selection;
-          let sel = from < to ? editor.state.doc.textBetween(from, to, '\n') : '';
+          let sel = from < to ? extractVisualSelectionText(editor.state.doc, from, to) : '';
           if (!sel) sel = window.getSelection()?.toString() || '';
-          onContextMenuRequest(e, sel);
+          onContextMenuRequest(e, sel, from < to ? { from, to } : undefined);
         }}
         onClick={(e) => {
           const anchor = (e.target as HTMLElement)?.closest('a') as HTMLAnchorElement | null;
@@ -1135,4 +1258,4 @@ export const VisualMarkdownEditor: React.FC<VisualMarkdownEditorProps> = ({
       </div>
     </div>
   );
-};
+});

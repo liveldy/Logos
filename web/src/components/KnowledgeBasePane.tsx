@@ -74,7 +74,7 @@ import { ActiveLinguisticsBubble, LinguisticsBubblePanel } from './LinguisticsOv
 import { buildBilingualTranslationMarkdown, generatePhoneticAnnotation } from '../utils/linguistics';
 import { ttsPlayer } from '../utils/ttsPlayer';
 import { MarkdownLatexView } from './MarkdownLatexView';
-import { VisualMarkdownEditor } from './VisualMarkdownEditor';
+import { VisualMarkdownEditor, VisualMarkdownEditorHandle } from './VisualMarkdownEditor';
 import {
   clearDocDraft,
   DocDraftRecord,
@@ -2177,6 +2177,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     diagramTarget?: DiagramEditTarget;
   } | null>(null);
   const [subMenu, setSubMenu] = useState<{ kind: 'insert' | 'translate' | 'phonetic'; x: number; y: number } | null>(null);
+  const [thirdMenu, setThirdMenu] = useState<{ kind: 'translate-free' | 'translate-ai'; x: number; y: number } | null>(null);
   const [lingBubble, setLingBubble] = useState<ActiveLinguisticsBubble | null>(null);
   const lingTargetRef = useRef<{
     source: 'editor' | 'visual' | 'preview';
@@ -2187,14 +2188,19 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   } | null>(null);
   const splitRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
+  const visualEditorRef = useRef<VisualMarkdownEditorHandle>(null);
   const previewScrollRef = useRef<HTMLDivElement>(null);
   const visualScrollRef = useRef<HTMLDivElement>(null);
   const ctxMenuRef = useRef<HTMLDivElement>(null);
   const ctxSubMenuRef = useRef<HTMLDivElement>(null);
+  const ctxThirdMenuRef = useRef<HTMLDivElement>(null);
   const insertAnchorRef = useRef<HTMLDivElement>(null);
   const translateAnchorRef = useRef<HTMLDivElement>(null);
   const phoneticAnchorRef = useRef<HTMLDivElement>(null);
+  const translateFreeAnchorRef = useRef<HTMLDivElement>(null);
+  const translateAiAnchorRef = useRef<HTMLDivElement>(null);
   const subCloseTimerRef = useRef<number | null>(null);
+  const thirdCloseTimerRef = useRef<number | null>(null);
   const anchorsRef = useRef<ScrollAnchor[]>([]);
   const anchorMetaRef = useRef<{ w: number; sh: number; ph: number; contentLen: number }>({ w: 0, sh: 0, ph: 0, contentLen: -1 });
   const syncBlockRef = useRef<'editor' | 'preview' | null>(null);
@@ -2461,6 +2467,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     for (const el of els) {
       el.addEventListener('wheel', cancelOnUserScroll, { passive: true, once: true });
       el.addEventListener('touchstart', cancelOnUserScroll, { passive: true, once: true });
+      el.addEventListener('mousedown', cancelOnUserScroll, { passive: true, once: true });
+      el.addEventListener('keydown', cancelOnUserScroll, { passive: true, once: true });
     }
 
     return () => {
@@ -2473,6 +2481,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       for (const el of els) {
         el.removeEventListener('wheel', cancelOnUserScroll);
         el.removeEventListener('touchstart', cancelOnUserScroll);
+        el.removeEventListener('mousedown', cancelOnUserScroll);
+        el.removeEventListener('keydown', cancelOnUserScroll);
       }
       if (scrollSaveTimerRef.current) {
         window.clearTimeout(scrollSaveTimerRef.current);
@@ -2669,23 +2679,33 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   useEffect(() => {
     if (!ctxMenu) {
       setSubMenu(null);
+      setThirdMenu(null);
       return;
     }
     const onDown = (ev: MouseEvent) => {
       const tgt = ev.target as Node;
-      if (ctxMenuRef.current?.contains(tgt) || ctxSubMenuRef.current?.contains(tgt)) return;
+      if (
+        ctxMenuRef.current?.contains(tgt) ||
+        ctxSubMenuRef.current?.contains(tgt) ||
+        ctxThirdMenuRef.current?.contains(tgt)
+      ) {
+        return;
+      }
       setCtxMenu(null);
       setSubMenu(null);
+      setThirdMenu(null);
     };
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape') {
         setCtxMenu(null);
         setSubMenu(null);
+        setThirdMenu(null);
       }
     };
     const onBlur = () => {
       setCtxMenu(null);
       setSubMenu(null);
+      setThirdMenu(null);
     };
     window.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey);
@@ -2704,6 +2724,13 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     }
   };
 
+  const clearThirdCloseTimer = () => {
+    if (thirdCloseTimerRef.current !== null) {
+      window.clearTimeout(thirdCloseTimerRef.current);
+      thirdCloseTimerRef.current = null;
+    }
+  };
+
   const openSubMenu = (
     kind: 'insert' | 'translate' | 'phonetic',
     anchorEl: HTMLElement | null,
@@ -2711,6 +2738,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     subH = 236,
   ) => {
     clearSubCloseTimer();
+    clearThirdCloseTimer();
+    setThirdMenu(null);
     const menuEl = ctxMenuRef.current;
     if (!anchorEl || !menuEl) return;
     const aRect = anchorEl.getBoundingClientRect();
@@ -2724,11 +2753,40 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     setSubMenu({ kind, x, y });
   };
 
+  const openThirdMenu = (
+    kind: 'translate-free' | 'translate-ai',
+    anchorEl: HTMLElement | null,
+    thirdW = 198,
+    thirdH = 140,
+  ) => {
+    clearSubCloseTimer();
+    clearThirdCloseTimer();
+    const subEl = ctxSubMenuRef.current;
+    if (!anchorEl || !subEl) return;
+    const aRect = anchorEl.getBoundingClientRect();
+    const sRect = subEl.getBoundingClientRect();
+    let x = sRect.right + 4;
+    if (x + thirdW > window.innerWidth - 8) {
+      const leftAlt = sRect.left - thirdW - 4;
+      x = leftAlt >= 8 ? leftAlt : Math.max(8, window.innerWidth - thirdW - 8);
+    }
+    const y = Math.max(8, Math.min(aRect.top, window.innerHeight - thirdH - 8));
+    setThirdMenu({ kind, x, y });
+  };
+
   const scheduleCloseSubMenu = () => {
     clearSubCloseTimer();
     subCloseTimerRef.current = window.setTimeout(() => {
       setSubMenu(null);
-    }, 150);
+      setThirdMenu(null);
+    }, 160);
+  };
+
+  const scheduleCloseThirdMenu = () => {
+    clearThirdCloseTimer();
+    thirdCloseTimerRef.current = window.setTimeout(() => {
+      setThirdMenu(null);
+    }, 160);
   };
 
   useLayoutEffect(() => {
@@ -2872,7 +2930,12 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     }
   };
 
-  const openDocContextMenu = (e: React.MouseEvent, source: 'editor' | 'visual' | 'preview', overrideSelectedText?: string) => {
+  const openDocContextMenu = (
+    e: React.MouseEvent,
+    source: 'editor' | 'visual' | 'preview',
+    overrideSelectedText?: string,
+    visualRange?: { from: number; to: number },
+  ) => {
     e.preventDefault();
     e.stopPropagation();
     let selectedText = '';
@@ -2882,9 +2945,13 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     if (source === 'editor' && editorRef.current) {
       selStart = editorRef.current.selectionStart ?? 0;
       selEnd = editorRef.current.selectionEnd ?? selStart;
-      selectedText = content.slice(selStart, selEnd);
+      selectedText = editorRef.current.value.slice(selStart, selEnd);
     } else if (source === 'visual') {
       selectedText = (overrideSelectedText ?? window.getSelection()?.toString()) || '';
+      if (visualRange) {
+        selStart = visualRange.from;
+        selEnd = visualRange.to;
+      }
     } else {
       selectedText = window.getSelection()?.toString() || '';
       const hitEl = e.target as HTMLElement | null;
@@ -2943,6 +3010,11 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       dialog.toast('已应用到选中文本', 'success');
       return;
     }
+    if (meta.source === 'visual' && meta.selEnd > meta.selStart && visualEditorRef.current) {
+      visualEditorRef.current.replaceRange(meta.selStart, meta.selEnd, replacement);
+      dialog.toast('已精确替换可视化选中文本', 'success');
+      return;
+    }
     const sel = meta.selectedText.trim();
     if (sel) {
       const idx = content.indexOf(sel);
@@ -2964,6 +3036,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     const snap = ctxMenu;
     setCtxMenu(null);
     setSubMenu(null);
+    setThirdMenu(null);
     const hasSel = !!(snap?.selectedText && snap.selectedText.trim().length > 0);
     const sourceText = hasSel ? snap!.selectedText : content;
     if (!sourceText.trim()) {
@@ -3220,9 +3293,13 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     if (!ctxMenu) return;
     const src = ctxMenu.source;
     setCtxMenu(null);
+    setSubMenu(null);
+    setThirdMenu(null);
     if (src === 'editor' && editorRef.current) {
       editorRef.current.focus();
       editorRef.current.setSelectionRange(0, content.length);
+    } else if (src === 'visual' && visualEditorRef.current) {
+      visualEditorRef.current.selectAll();
     } else if (previewScrollRef.current) {
       const range = document.createRange();
       range.selectNodeContents(previewScrollRef.current);
@@ -3557,12 +3634,13 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
           <div className="editor-col" style={{ width: viewMode === 'split' ? `${splitPct}%` : '100%' }}>
             {viewMode === 'visual' ? (
               <VisualMarkdownEditor
+                ref={visualEditorRef}
                 docId={doc?.id}
                 value={content}
                 scrollContainerRef={visualScrollRef}
                 onScrollChange={() => scheduleScrollSave('visual')}
                 onReady={handleVisualReady}
-                onContextMenuRequest={(e, sel) => openDocContextMenu(e, 'visual', sel)}
+                onContextMenuRequest={(e, sel, range) => openDocContextMenu(e, 'visual', sel, range)}
                 onChange={(nextMd) => {
                   setContent(nextMd);
                   setDirty(true);
@@ -3576,6 +3654,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               <textarea
                 ref={editorRef}
                 className="editor-area"
+                spellCheck={false}
                 value={content}
                 onChange={(e) => {
                   const nextMd = e.target.value;
@@ -3680,7 +3759,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             <div className="doc-ctx-sep" />
             <div
               ref={translateAnchorRef}
-              onMouseEnter={() => openSubMenu('translate', translateAnchorRef.current, 232, 260)}
+              onMouseEnter={() => openSubMenu('translate', translateAnchorRef.current, 186, 92)}
               onMouseLeave={scheduleCloseSubMenu}
             >
               <button
@@ -3942,25 +4021,34 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
 
             {subMenu.kind === 'translate' && (
               <>
-                <button className="doc-ctx-item" onClick={() => void runDocTranslation('free', 'bubble')}>
-                  <span className="doc-ctx-item-left"><Languages size={13} /> 免费机翻 · 提示气泡</span>
-                </button>
-                <button className="doc-ctx-item" onClick={() => void runDocTranslation('free', 'bilingual')}>
-                  <span className="doc-ctx-item-left"><Languages size={13} /> 免费机翻 · 双语对照</span>
-                </button>
-                <button className="doc-ctx-item" onClick={() => void runDocTranslation('free', 'replace')}>
-                  <span className="doc-ctx-item-left"><Languages size={13} /> 免费机翻 · 直接覆盖</span>
-                </button>
-                <div className="doc-ctx-sep" />
-                <button className="doc-ctx-item" onClick={() => void runDocTranslation('ai', 'bubble')}>
-                  <span className="doc-ctx-item-left"><Sparkles size={13} /> AI 翻译 · 提示气泡</span>
-                </button>
-                <button className="doc-ctx-item" onClick={() => void runDocTranslation('ai', 'bilingual')}>
-                  <span className="doc-ctx-item-left"><Sparkles size={13} /> AI 翻译 · 双语对照</span>
-                </button>
-                <button className="doc-ctx-item" onClick={() => void runDocTranslation('ai', 'replace')}>
-                  <span className="doc-ctx-item-left"><Sparkles size={13} /> AI 翻译 · 直接覆盖</span>
-                </button>
+                <div
+                  ref={translateFreeAnchorRef}
+                  onMouseEnter={() => openThirdMenu('translate-free', translateFreeAnchorRef.current, 198, 140)}
+                  onMouseLeave={scheduleCloseThirdMenu}
+                >
+                  <button
+                    type="button"
+                    className={`doc-ctx-item ${thirdMenu?.kind === 'translate-free' ? 'submenu-open' : ''}`}
+                    onClick={() => void runDocTranslation('free')}
+                  >
+                    <span className="doc-ctx-item-left"><Languages size={13} /> 机器翻译</span>
+                    <ChevronRight size={13} style={{ color: 'var(--text-faint)' }} />
+                  </button>
+                </div>
+                <div
+                  ref={translateAiAnchorRef}
+                  onMouseEnter={() => openThirdMenu('translate-ai', translateAiAnchorRef.current, 198, 140)}
+                  onMouseLeave={scheduleCloseThirdMenu}
+                >
+                  <button
+                    type="button"
+                    className={`doc-ctx-item ${thirdMenu?.kind === 'translate-ai' ? 'submenu-open' : ''}`}
+                    onClick={() => void runDocTranslation('ai')}
+                  >
+                    <span className="doc-ctx-item-left"><Sparkles size={13} /> AI 翻译</span>
+                    <ChevronRight size={13} style={{ color: 'var(--text-faint)' }} />
+                  </button>
+                </div>
               </>
             )}
 
@@ -3977,6 +4065,52 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 </button>
               </>
             )}
+          </div>
+        )}
+
+        {subMenu?.kind === 'translate' && thirdMenu && (
+          <div
+            ref={ctxThirdMenuRef}
+            className="doc-ctx-menu doc-ctx-thirdmenu"
+            role="menu"
+            style={{ left: thirdMenu.x, top: thirdMenu.y }}
+            onMouseEnter={() => {
+              clearSubCloseTimer();
+              clearThirdCloseTimer();
+            }}
+            onMouseLeave={() => {
+              scheduleCloseThirdMenu();
+              scheduleCloseSubMenu();
+            }}
+            onContextMenu={(e) => e.preventDefault()}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft') setThirdMenu(null);
+            }}
+          >
+            <button
+              className="doc-ctx-item"
+              onClick={() => void runDocTranslation(thirdMenu.kind === 'translate-ai' ? 'ai' : 'free', 'bubble')}
+            >
+              <span className="doc-ctx-item-left">
+                {thirdMenu.kind === 'translate-ai' ? <Sparkles size={13} /> : <Languages size={13} />} 提示气泡
+              </span>
+            </button>
+            <button
+              className="doc-ctx-item"
+              onClick={() => void runDocTranslation(thirdMenu.kind === 'translate-ai' ? 'ai' : 'free', 'bilingual')}
+            >
+              <span className="doc-ctx-item-left">
+                {thirdMenu.kind === 'translate-ai' ? <Sparkles size={13} /> : <Languages size={13} />} 双语对照
+              </span>
+            </button>
+            <button
+              className="doc-ctx-item"
+              onClick={() => void runDocTranslation(thirdMenu.kind === 'translate-ai' ? 'ai' : 'free', 'replace')}
+            >
+              <span className="doc-ctx-item-left">
+                {thirdMenu.kind === 'translate-ai' ? <Sparkles size={13} /> : <Languages size={13} />} 直接覆盖
+              </span>
+            </button>
           </div>
         )}
         </>

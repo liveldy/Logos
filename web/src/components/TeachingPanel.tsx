@@ -1,25 +1,25 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Bot,
   Check,
-  CheckCircle2,
   ClipboardCheck,
   FileText,
   FolderOpen,
   GraduationCap,
   HelpCircle,
   Loader2,
+  Lock,
   Plus,
   RefreshCw,
   Send,
   Sparkles,
+  Square,
   Trash2,
   UserCheck,
-  Users,
   Volume2,
 } from 'lucide-react';
-import { api, loadUserLinguisticsPrefs } from '../api';
+import { api, isAbortError, loadUserLinguisticsPrefs } from '../api';
 import {
   Book,
   CloudStorageFile,
@@ -29,7 +29,9 @@ import {
   TeachingCourse,
   TeachingCourseDetail,
   TeachingLesson,
+  TeachingQuizLaunch,
   TeachingResource,
+  TeachingStudentPerformance,
 } from '../types';
 import { ttsPlayer } from '../utils/ttsPlayer';
 import { useDialog } from './DialogContext';
@@ -45,10 +47,25 @@ interface Props {
   onConsumePrefillFriend?: () => void;
   onRequireAuth: () => void;
   onOpenFriends?: () => void;
-  onOpenQuizDoc?: (docId: string) => void;
+  onOpenQuizDoc?: (docId: string, ctx?: { courseId: string; courseTitle: string; lessonId?: string; lessonTitle?: string; quizTitle?: string }) => void;
+  onLaunchTeachingQuiz?: (launch: TeachingQuizLaunch, courseTitle: string) => void;
+  autoAnalyzeTrigger?: { courseId: string; lessonId?: string; prompt: string; seq: number } | null;
   onOpenKBDoc?: (docId: string) => void;
   onKBRefresh?: () => void;
 }
+
+const LEVEL_LABELS: Record<string, string> = {
+  beginner: '初学起步',
+  developing: '稳步提升',
+  proficient: '熟练掌握',
+  mastered: '融会贯通',
+};
+
+const PACING_LABELS: Record<string, string> = {
+  slow_down: '放慢巩固',
+  steady: '稳步推进',
+  accelerate: '加速进阶',
+};
 
 export const TeachingPanel: React.FC<Props> = ({
   cloudUser,
@@ -60,6 +77,8 @@ export const TeachingPanel: React.FC<Props> = ({
   onRequireAuth,
   onOpenFriends,
   onOpenQuizDoc,
+  onLaunchTeachingQuiz,
+  autoAnalyzeTrigger,
   onOpenKBDoc,
   onKBRefresh,
 }) => {
@@ -88,9 +107,15 @@ export const TeachingPanel: React.FC<Props> = ({
   // Classroom & Lesson state
   const [activeLessonId, setActiveLessonId] = useState('');
   const [msgDraft, setMsgDraft] = useState('');
+  const [adjustDraft, setAdjustDraft] = useState('');
   const [sendingMsg, setSendingMsg] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
+  const [streamingText, setStreamingText] = useState('');
   const [planBusy, setPlanBusy] = useState(false);
+  const streamAbortRef = useRef<AbortController | null>(null);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
+  const msgInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const lastAnalyzeSeqRef = useRef<number>(0);
 
   // Plan edit state
   const [planDraft, setPlanDraft] = useState('');
@@ -240,17 +265,16 @@ export const TeachingPanel: React.FC<Props> = ({
     }
   };
 
+  useEffect(() => {
+    if (!chatScrollRef.current) return;
+    chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+  }, [detail?.messages?.length, streamingText]);
+
   const handleGeneratePlan = async () => {
-    if (!detail || planBusy) return;
+    if (!detail || planBusy || aiBusy) return;
     setPlanBusy(true);
     try {
-      const updated = await api.generateTeachingPlan(detail.course.id);
-      setDetail(updated);
-      setPlanDraft(updated.course.lesson_plan_md || '');
-      setSummaryDraft(updated.course.syllabus_summary || '');
-      dialog.toast('已生成结构化教学大纲与分课时教案', 'success');
-    } catch (e: any) {
-      dialog.toast(e?.message || '生成教学大纲失败', 'error');
+      await handleAITurn('generate_plan');
     } finally {
       setPlanBusy(false);
     }
@@ -273,28 +297,110 @@ export const TeachingPanel: React.FC<Props> = ({
     }
   };
 
-  const handleAITurn = async (action: 'teach' | 'socratic' | 'check_answer' | 'generate_quiz') => {
-    if (!detail || aiBusy) return;
+  const handleStopAIStream = () => {
+    streamAbortRef.current?.abort();
+  };
+
+  const handleAITurn = async (
+    action: 'teach' | 'socratic' | 'check_answer' | 'generate_quiz' | 'generate_plan' | 'adjust_plan' | 'analyze_quiz',
+    overridePrompt?: string,
+    overrideCourseId?: string,
+    overrideLessonId?: string,
+  ) => {
+    const targetCourseId = overrideCourseId || detail?.course.id || '';
+    if (!targetCourseId || aiBusy) return;
+    const targetCourseTitle = detail?.course.id === targetCourseId ? detail.course.title : '1对1课程';
+    const targetLessonId = overrideLessonId !== undefined ? overrideLessonId : activeLessonId;
+    const promptToSend = (overridePrompt !== undefined ? overridePrompt : msgDraft).trim();
+    if (overridePrompt === undefined && promptToSend) {
+      setMsgDraft('');
+    }
     setAiBusy(true);
-    const promptToSend = msgDraft.trim();
-    if (promptToSend) setMsgDraft('');
+    setStreamingText('');
+    setSubTab('classroom');
+    const ctrl = new AbortController();
+    streamAbortRef.current = ctrl;
+    let launchedQuiz: TeachingQuizLaunch | null = null;
     try {
-      const res = await api.invokeTeachingAITurn(detail.course.id, {
-        action,
-        lesson_id: activeLessonId,
-        prompt: promptToSend,
-      });
-      await loadDetail(detail.course.id);
-      if (action === 'generate_quiz' && res.quiz_doc) {
-        onKBRefresh?.();
-        dialog.toast(`已生成随堂测验《${res.quiz_doc.title}》，可直接跳转测验工坊作答`, 'success');
+      const doneRes = await api.streamTeachingAITurn(
+        targetCourseId,
+        {
+          action,
+          lesson_id: targetLessonId,
+          prompt: promptToSend,
+        },
+        (evt) => {
+          if (evt.type === 'user_message' && evt.data) {
+            setDetail((prev) =>
+              prev && prev.course.id === targetCourseId
+                ? {
+                    ...prev,
+                    messages: prev.messages.some((m) => m.id === evt.data.id)
+                      ? prev.messages
+                      : [...prev.messages, evt.data],
+                  }
+                : prev,
+            );
+          } else if (evt.type === 'delta' && typeof evt.data === 'string') {
+            setStreamingText((prev) => prev + evt.data);
+          } else if (evt.type === 'teaching_quiz' && evt.data) {
+            launchedQuiz = evt.data as TeachingQuizLaunch;
+          }
+        },
+        ctrl.signal,
+      );
+      setStreamingText('');
+      if (doneRes?.detail) {
+        setDetail(doneRes.detail);
+        setPlanDraft(doneRes.detail.course.lesson_plan_md || '');
+        setSummaryDraft(doneRes.detail.course.syllabus_summary || '');
+      } else {
+        await loadDetail(targetCourseId);
+      }
+      await loadCoursesAndFriends();
+      onKBRefresh?.();
+
+      const ql = doneRes?.quiz_launch || launchedQuiz;
+      if (ql) {
+        if (onLaunchTeachingQuiz) {
+          onLaunchTeachingQuiz(ql, doneRes?.detail?.course.title || targetCourseTitle);
+          dialog.toast(`AI 导师已生成测验《${ql.title}》并拉起测验工坊`, 'success');
+        } else if (ql.quiz_doc_id && onOpenQuizDoc) {
+          onOpenQuizDoc(ql.quiz_doc_id, {
+            courseId: targetCourseId,
+            courseTitle: doneRes?.detail?.course.title || targetCourseTitle,
+            lessonId: ql.lesson_id,
+            lessonTitle: ql.lesson_title,
+            quizTitle: ql.title,
+          });
+        }
       }
     } catch (err: any) {
-      dialog.toast(err?.message || 'AI 教学助手响应失败', 'error');
+      if (!isAbortError(err)) {
+        dialog.toast(err?.message || 'AI 教学导师响应失败', 'error');
+      }
     } finally {
+      if (streamAbortRef.current === ctrl) {
+        streamAbortRef.current = null;
+      }
+      setStreamingText('');
       setAiBusy(false);
     }
   };
+
+  useEffect(() => {
+    if (!autoAnalyzeTrigger || !autoAnalyzeTrigger.seq) return;
+    if (autoAnalyzeTrigger.seq === lastAnalyzeSeqRef.current) return;
+    lastAnalyzeSeqRef.current = autoAnalyzeTrigger.seq;
+    setActiveId(autoAnalyzeTrigger.courseId);
+    setSubTab('classroom');
+    void handleAITurn(
+      'analyze_quiz',
+      autoAnalyzeTrigger.prompt,
+      autoAnalyzeTrigger.courseId,
+      autoAnalyzeTrigger.lessonId || '',
+    );
+  }, [autoAnalyzeTrigger?.seq]);
 
   const handleSavePlan = async () => {
     if (!detail || savingPlan) return;
@@ -384,6 +490,15 @@ export const TeachingPanel: React.FC<Props> = ({
   const cloudDocs = docs.filter((d) => d.storage === 'cloud');
   const cloudBooks = books.filter((b) => b.storage === 'cloud');
   const activeLesson = detail?.lessons.find((l) => l.id === activeLessonId) || detail?.lessons[0];
+  const isAIControlled = !detail || detail.course.mode === 'ai_to_human';
+  const canHumanEditCurriculum = Boolean(
+    detail &&
+      cloudUser &&
+      detail.course.mode === 'human_to_human' &&
+      ((detail.course.owner_id === cloudUser.id && detail.course.role_owner === 'teacher') ||
+        (detail.course.peer_user_id === cloudUser.id && detail.course.role_owner === 'student')),
+  );
+  const studentPerf: TeachingStudentPerformance | undefined = detail?.course.metadata?.student_performance;
 
   return (
     <div className="split-studio-grid">
@@ -609,11 +724,36 @@ export const TeachingPanel: React.FC<Props> = ({
                   </select>
                   {activeLesson && (
                     <>
-                      <button type="button" className="btn btn-sm" onClick={() => void handleCycleLessonStatus(activeLesson)}>
-                        <CheckCircle2 size={12} /> 切换掌握状态
-                      </button>
+                      {canHumanEditCurriculum ? (
+                        <button type="button" className="btn btn-sm" onClick={() => void handleCycleLessonStatus(activeLesson)}>
+                          切换掌握状态
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          title="进度由 AI 导师掌控，点击可向 AI 提出进度或难度调整请求"
+                          onClick={() => {
+                            setMsgDraft(`我希望调整当前课时《${activeLesson.title}》的进度/节奏：`);
+                            msgInputRef.current?.focus();
+                          }}
+                        >
+                          <Lock size={12} /> 掌握度 {Math.round(activeLesson.grasp_score || 0)}% · 申请 AI 调整进度
+                        </button>
+                      )}
                       {activeLesson.quiz_doc_id && onOpenQuizDoc && (
-                        <button type="button" className="btn btn-sm btn-primary" onClick={() => onOpenQuizDoc(activeLesson.quiz_doc_id)}>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          onClick={() =>
+                            onOpenQuizDoc(activeLesson.quiz_doc_id, {
+                              courseId: detail.course.id,
+                              courseTitle: detail.course.title,
+                              lessonId: activeLesson.id,
+                              lessonTitle: activeLesson.title,
+                            })
+                          }
+                        >
                           <ClipboardCheck size={12} /> 前往本讲测验
                         </button>
                       )}
@@ -621,7 +761,61 @@ export const TeachingPanel: React.FC<Props> = ({
                   )}
                 </div>
 
-                <div className="studio-chat-scroll">
+                {studentPerf && (
+                  <div
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: 9,
+                      background: 'var(--bg-elevated)',
+                      border: '1px solid var(--border)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 6,
+                      fontSize: 12,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <Bot size={13} color="var(--accent)" />
+                        <strong>{isAIControlled ? 'AI 导师学情掌控与评价' : '教师/助教评估看板'}</strong>
+                        <span className="badge badge-ok">掌握度 {Math.round(studentPerf.overall_mastery || 0)}%</span>
+                        <span className="badge">{LEVEL_LABELS[studentPerf.understanding_level] || '稳步提升'}</span>
+                        <span className="badge">节奏：{PACING_LABELS[studentPerf.pacing] || '稳步推进'}</span>
+                      </div>
+                      {!canHumanEditCurriculum && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          style={{ padding: '2px 8px', fontSize: 11.5 }}
+                          onClick={() => {
+                            setMsgDraft('我想结合当前表现与你沟通调整后续学习节奏和重点：');
+                            msgInputRef.current?.focus();
+                          }}
+                        >
+                          与 AI 协商调整
+                        </button>
+                      )}
+                    </div>
+                    {(studentPerf.teacher_note || studentPerf.next_focus) && (
+                      <div style={{ color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                        {studentPerf.teacher_note && <span>{studentPerf.teacher_note}</span>}
+                        {studentPerf.next_focus && <span style={{ marginLeft: 8 }}>· 下步聚焦：<strong style={{ color: 'var(--text)' }}>{studentPerf.next_focus}</strong></span>}
+                      </div>
+                    )}
+                    {((studentPerf.strengths?.length || 0) > 0 || (studentPerf.weaknesses?.length || 0) > 0) && (
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {(studentPerf.strengths || []).map((s, idx) => (
+                          <span key={`st-${idx}`} className="badge badge-ok" style={{ fontSize: 11 }}>优势：{s}</span>
+                        ))}
+                        {(studentPerf.weaknesses || []).map((wk, idx) => (
+                          <span key={`wk-${idx}`} className="badge badge-warn" style={{ fontSize: 11 }}>待攻克：{wk}</span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div ref={chatScrollRef} className="studio-chat-scroll">
                   {detail.messages.map((m) => (
                     <div
                       key={m.id}
@@ -638,7 +832,18 @@ export const TeachingPanel: React.FC<Props> = ({
                         </span>
                         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                           {typeof m.metadata?.quiz_doc_id === 'string' && m.metadata.quiz_doc_id && onOpenQuizDoc && (
-                            <button type="button" className="btn btn-sm btn-primary" onClick={() => onOpenQuizDoc(m.metadata!.quiz_doc_id)}>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-primary"
+                              onClick={() =>
+                                onOpenQuizDoc(m.metadata!.quiz_doc_id, {
+                                  courseId: detail.course.id,
+                                  courseTitle: detail.course.title,
+                                  lessonId: m.lesson_id || activeLesson?.id,
+                                  lessonTitle: activeLesson?.title,
+                                })
+                              }
+                            >
                               去测验工坊作答
                             </button>
                           )}
@@ -659,11 +864,25 @@ export const TeachingPanel: React.FC<Props> = ({
                       <MarkdownLatexView content={m.content} theme={theme} />
                     </div>
                   ))}
+                  {aiBusy && (
+                    <div className="msg-bubble assistant" style={{ maxWidth: '92%', borderColor: 'var(--accent)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4, fontSize: 11.5, color: 'var(--accent)' }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 600 }}>
+                          <Bot size={12} /> AI 教学导师 · 实时讲授中…
+                        </span>
+                      </div>
+                      {streamingText ? (
+                        <MarkdownLatexView content={streamingText} theme={theme} />
+                      ) : (
+                        <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>正在结合课程大纲与工具组织授课内容…</span>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Classroom Input & AI Co-Teaching Action Bar */}
                 <form onSubmit={handleSendChat} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                     <button type="button" className="btn btn-sm" disabled={aiBusy} onClick={() => void handleAITurn('teach')}>
                       <Sparkles size={12} /> {detail.course.mode === 'ai_to_human' ? 'AI 导师精讲本讲' : '请 AI 助教讲解'}
                     </button>
@@ -674,11 +893,17 @@ export const TeachingPanel: React.FC<Props> = ({
                       <Check size={12} /> AI 批改并点评
                     </button>
                     <button type="button" className="btn btn-sm btn-primary" disabled={aiBusy} onClick={() => void handleAITurn('generate_quiz')}>
-                      {aiBusy ? <Loader2 size={12} className="logos-spin" /> : <ClipboardCheck size={12} />} 生成随堂测验卷
+                      <ClipboardCheck size={12} /> 生成测验并立即做题
                     </button>
+                    {aiBusy && (
+                      <button type="button" className="btn btn-sm btn-danger" onClick={handleStopAIStream}>
+                        <Square size={11} /> 停止输出
+                      </button>
+                    )}
                   </div>
                   <div style={{ display: 'flex', gap: 6 }}>
                     <textarea
+                      ref={msgInputRef}
                       className="input"
                       rows={2}
                       value={msgDraft}
@@ -686,7 +911,7 @@ export const TeachingPanel: React.FC<Props> = ({
                       placeholder={
                         detail.course.mode === 'human_to_human'
                           ? '向好友发送课堂发言或讲解要点（也可配合上方按钮召唤 AI 助教）…'
-                          : '输入你的疑问、解题思路或作答内容…'
+                          : '输入你的疑问、解题思路，或向 AI 导师沟通调整进度与难度…'
                       }
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' && !e.shiftKey) {
@@ -702,8 +927,14 @@ export const TeachingPanel: React.FC<Props> = ({
                     <button
                       type="submit"
                       className="btn btn-primary"
-                      disabled={sendingMsg || !msgDraft.trim()}
-                      title="发送纯文本课堂发言"
+                      disabled={sendingMsg || aiBusy || !msgDraft.trim()}
+                      title={detail.course.mode === 'ai_to_human' ? '发送并由 AI 导师实时回复' : '发送纯文本课堂发言'}
+                      onClick={(e) => {
+                        if (detail.course.mode === 'ai_to_human') {
+                          e.preventDefault();
+                          void handleAITurn('teach');
+                        }
+                      }}
                     >
                       <Send size={14} /> 发送
                     </button>
@@ -715,18 +946,39 @@ export const TeachingPanel: React.FC<Props> = ({
             {/* Tab 2: Syllabus & Lessons */}
             {subTab === 'syllabus' && (
               <div style={{ overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>点击课时状态徽章可快速标记「待学习 → 学习中 → 已掌握」</span>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-primary"
-                    onClick={() => setEditingLesson({ title: '', objectives: '', outline_md: '', exercises_md: '', status: 'pending' })}
-                  >
-                    <Plus size={12} /> 新增课时
-                  </button>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <span style={{ fontSize: 12.5, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    {canHumanEditCurriculum ? (
+                      '点击课时状态徽章可切换「待学习 → 学习中 → 已掌握」'
+                    ) : (
+                      <>
+                        <Lock size={12} /> 课时状态、大纲节奏与掌握度由 AI 导师统一评测掌控；如需调整，请在课堂中与 AI 沟通。
+                      </>
+                    )}
+                  </span>
+                  {canHumanEditCurriculum ? (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      onClick={() => setEditingLesson({ title: '', objectives: '', outline_md: '', exercises_md: '', status: 'pending' })}
+                    >
+                      <Plus size={12} /> 新增课时
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      onClick={() => {
+                        setSubTab('classroom');
+                        setMsgDraft('我想结合当前情况与你商量调整大纲与课时安排：');
+                      }}
+                    >
+                      <Sparkles size={12} /> 与 AI 沟通调整大纲
+                    </button>
+                  )}
                 </div>
 
-                {editingLesson && (
+                {canHumanEditCurriculum && editingLesson && (
                   <form onSubmit={handleSaveLesson} className="studio-inline-form">
                     <strong>{editingLesson.id ? '编辑课时教案' : '新增课时'}</strong>
                     <input
@@ -766,16 +1018,23 @@ export const TeachingPanel: React.FC<Props> = ({
                 {detail.lessons.map((l) => (
                   <div key={l.id} className="msg-bubble" style={{ alignSelf: 'stretch' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <strong style={{ fontSize: 13.5 }}>{l.sort_order}. {l.title}</strong>
-                        <button
-                          type="button"
-                          className={`badge ${l.status === 'mastered' ? 'badge-ok' : ''}`}
-                          style={{ cursor: 'pointer', border: '1px solid var(--border)' }}
-                          onClick={() => void handleCycleLessonStatus(l)}
-                        >
-                          {l.status === 'mastered' ? '已掌握' : l.status === 'in_progress' ? '学习中' : '待学习'}
-                        </button>
+                        {canHumanEditCurriculum ? (
+                          <button
+                            type="button"
+                            className={`badge ${l.status === 'mastered' ? 'badge-ok' : ''}`}
+                            style={{ cursor: 'pointer', border: '1px solid var(--border)' }}
+                            onClick={() => void handleCycleLessonStatus(l)}
+                          >
+                            {l.status === 'mastered' ? '已掌握' : l.status === 'in_progress' ? '学习中' : '待学习'}
+                          </button>
+                        ) : (
+                          <span className={`badge ${l.status === 'mastered' ? 'badge-ok' : ''}`}>
+                            {l.status === 'mastered' ? '已掌握' : l.status === 'in_progress' ? '学习中' : '待学习'}
+                            {l.grasp_score > 0 ? ` · ${Math.round(l.grasp_score)}分` : ''}
+                          </span>
+                        )}
                       </div>
                       <div style={{ display: 'flex', gap: 5 }}>
                         <button
@@ -788,19 +1047,23 @@ export const TeachingPanel: React.FC<Props> = ({
                         >
                           进入讲课
                         </button>
-                        <button type="button" className="btn btn-sm" onClick={() => setEditingLesson(l)}>
-                          编辑
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-danger"
-                          onClick={async () => {
-                            await api.deleteTeachingLesson(detail.course.id, l.id);
-                            await loadDetail(detail.course.id);
-                          }}
-                        >
-                          <Trash2 size={12} />
-                        </button>
+                        {canHumanEditCurriculum && (
+                          <>
+                            <button type="button" className="btn btn-sm" onClick={() => setEditingLesson(l)}>
+                              编辑
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-danger"
+                              onClick={async () => {
+                                await api.deleteTeachingLesson(detail.course.id, l.id);
+                                await loadDetail(detail.course.id);
+                              }}
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
                     {l.objectives && <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>目标：{l.objectives}</div>}
@@ -817,29 +1080,62 @@ export const TeachingPanel: React.FC<Props> = ({
             {/* Tab 3: Pedagogical Plan */}
             {subTab === 'plan' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1, minHeight: 0 }}>
-                <input
-                  className="input"
-                  value={summaryDraft}
-                  onChange={(e) => setSummaryDraft(e.target.value)}
-                  placeholder="教学大纲一句话总览"
-                />
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, flex: 1, minHeight: 0 }}>
-                  <textarea
-                    className="editor-area"
-                    style={{ border: '1px solid var(--border)', borderRadius: 10 }}
-                    value={planDraft}
-                    onChange={(e) => setPlanDraft(e.target.value)}
-                    placeholder="# 教学方案 Markdown..."
-                  />
-                  <div style={{ overflowY: 'auto', padding: 12, border: '1px solid var(--border)', borderRadius: 10, background: 'var(--bg-elevated)' }}>
-                    <MarkdownLatexView content={planDraft} theme={theme} />
-                  </div>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                  <button type="button" className="btn btn-primary" disabled={savingPlan} onClick={() => void handleSavePlan()}>
-                    <Check size={14} /> {savingPlan ? '保存中...' : '保存教学方案'}
-                  </button>
-                </div>
+                {canHumanEditCurriculum ? (
+                  <>
+                    <input
+                      className="input"
+                      value={summaryDraft}
+                      onChange={(e) => setSummaryDraft(e.target.value)}
+                      placeholder="教学大纲一句话总览"
+                    />
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, flex: 1, minHeight: 0 }}>
+                      <textarea
+                        className="editor-area"
+                        style={{ border: '1px solid var(--border)', borderRadius: 10 }}
+                        value={planDraft}
+                        onChange={(e) => setPlanDraft(e.target.value)}
+                        placeholder="# 教学方案 Markdown..."
+                      />
+                      <div style={{ overflowY: 'auto', padding: 12, border: '1px solid var(--border)', borderRadius: 10, background: 'var(--bg-elevated)' }}>
+                        <MarkdownLatexView content={planDraft} theme={theme} />
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                      <button type="button" className="btn btn-primary" disabled={savingPlan} onClick={() => void handleSavePlan()}>
+                        <Check size={14} /> {savingPlan ? '保存中...' : '保存教学方案'}
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderRadius: 8, background: 'var(--bg-elevated)', border: '1px solid var(--border)' }}>
+                      <Lock size={12} /> 教学方案由 AI 导师根据你的测验表现与课堂沟通统一演进调整，不支持手动覆写。
+                    </div>
+                    <div style={{ overflowY: 'auto', flex: 1, padding: 14, border: '1px solid var(--border)', borderRadius: 10, background: 'var(--bg-elevated)' }}>
+                      <MarkdownLatexView content={planDraft || detail.course.lesson_plan_md} theme={theme} />
+                    </div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <input
+                        className="input"
+                        value={adjustDraft}
+                        onChange={(e) => setAdjustDraft(e.target.value)}
+                        placeholder="向 AI 导师提出方案调整意见（例如：增加几何直观例题、把第3讲拆细）…"
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={aiBusy || !adjustDraft.trim()}
+                        onClick={() => {
+                          const req = adjustDraft.trim();
+                          setAdjustDraft('');
+                          void handleAITurn('adjust_plan', req);
+                        }}
+                      >
+                        <Sparkles size={13} /> 请 AI 调整方案
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             )}
 
@@ -921,7 +1217,19 @@ export const TeachingPanel: React.FC<Props> = ({
                       </div>
                       <div className="storage-row-actions">
                         {r.kind === 'quiz' && r.ref_id && onOpenQuizDoc && (
-                          <button type="button" className="btn btn-sm btn-primary" onClick={() => onOpenQuizDoc(r.ref_id)}>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-primary"
+                            onClick={() =>
+                              onOpenQuizDoc(r.ref_id, {
+                                courseId: detail.course.id,
+                                courseTitle: detail.course.title,
+                                lessonId: activeLesson?.id,
+                                lessonTitle: activeLesson?.title,
+                                quizTitle: r.title,
+                              })
+                            }
+                          >
                             去测验
                           </button>
                         )}

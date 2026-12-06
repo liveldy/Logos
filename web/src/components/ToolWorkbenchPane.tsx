@@ -34,7 +34,7 @@ import { dispatchOpenFilePreview } from './FilePreviewModal';
 import { Book, CloudUser, DiagramReplaceSource, DocSummary, Document, ToolExecutionRecord, ToolJob, ToolMeta, ToolResult, ToolWorkbenchTab } from '../types';
 import { CollabPanel } from './CollabPanel';
 import { MarkdownLatexView, renderDiagramToSVGString } from './MarkdownLatexView';
-import { QuizSourceMeta, QuizWorkbenchPanel } from './QuizWorkbenchPanel';
+import { QuizSourceMeta, QuizWorkbenchPanel, TeachingQuizContextMeta } from './QuizWorkbenchPanel';
 import { ScientificDiagramEditor } from './ScientificDiagramEditor';
 import { TeachingPanel } from './TeachingPanel';
 import { convertBlockToSFG, convertSFGToBlock, simplifyControlDiagram } from '../utils/controlDiagram';
@@ -663,8 +663,16 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     };
   }, [engineMenuOpen]);
 
-  // 4. Quiz state
+  // 4. Quiz state & Teaching->Quiz round-trip state
   const [quizImportMd, setQuizImportMd] = useState<string | undefined>(undefined);
+  const [quizImportNonce, setQuizImportNonce] = useState<number>(0);
+  const [teachingQuizSession, setTeachingQuizSession] = useState<TeachingQuizContextMeta | null>(null);
+  const [teachingAnalyzeTrigger, setTeachingAnalyzeTrigger] = useState<{
+    courseId: string;
+    lessonId?: string;
+    prompt: string;
+    seq: number;
+  } | null>(null);
 
   // 5. Unified History
   const [history, setHistory] = useState<ToolExecutionRecord[]>([]);
@@ -2023,16 +2031,34 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           <QuizWorkbenchPanel
             theme={theme}
             initialMarkdown={quizImportMd}
+            initialImportNonce={quizImportNonce}
             docs={docs}
             books={books}
             activeDoc={activeDoc}
             onLoadDocContent={onLoadDocContent}
             onSaveQuizResultDoc={onSaveQuizResultDoc}
             onSendToAssistant={onSendToAssistant}
+            teachingSession={teachingQuizSession}
+            onReturnToTeaching={() => onTabChange('teaching')}
+            onTeachingQuizGraded={async (cbPayload, sess) => {
+              try {
+                const res = await api.submitTeachingQuizCallback(sess.courseId, cbPayload);
+                setTeachingQuizSession(null);
+                setTeachingAnalyzeTrigger((prev) => ({
+                  courseId: sess.courseId,
+                  lessonId: sess.lessonId,
+                  prompt: res.ai_prompt,
+                  seq: (prev?.seq || 0) + 1,
+                }));
+                onTabChange('teaching');
+              } catch (e: any) {
+                console.warn('submitTeachingQuizCallback failed:', e);
+              }
+            }}
           />
         )}
 
-        {activeTab === 'teaching' && (
+        <div style={{ display: activeTab === 'teaching' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}>
           <TeachingPanel
             cloudUser={cloudUser}
             theme={theme}
@@ -2044,17 +2070,46 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             onOpenFriends={onOpenFriends}
             onOpenKBDoc={onOpenKBDoc}
             onKBRefresh={onKBRefresh}
-            onOpenQuizDoc={(docId) => {
+            autoAnalyzeTrigger={teachingAnalyzeTrigger}
+            onLaunchTeachingQuiz={(launch, courseTitle) => {
+              setQuizImportMd(launch.markdown);
+              setQuizImportNonce((n) => n + 1);
+              setTeachingQuizSession({
+                courseId: launch.course_id,
+                courseTitle,
+                lessonId: launch.lesson_id,
+                lessonTitle: launch.lesson_title,
+                quizDocId: launch.quiz_doc_id,
+                quizTitle: launch.title,
+                mode: launch.mode,
+              });
+              onTabChange('quiz');
+            }}
+            onOpenQuizDoc={(docId, ctx) => {
               void api
                 .getCloudDoc(docId)
                 .then((d) => {
                   setQuizImportMd(d.content);
+                  setQuizImportNonce((n) => n + 1);
+                  setTeachingQuizSession(
+                    ctx
+                      ? {
+                          courseId: ctx.courseId,
+                          courseTitle: ctx.courseTitle,
+                          lessonId: ctx.lessonId,
+                          lessonTitle: ctx.lessonTitle,
+                          quizDocId: docId,
+                          quizTitle: ctx.quizTitle || d.title,
+                          mode: 'per_question',
+                        }
+                      : null,
+                  );
                   onTabChange('quiz');
                 })
                 .catch(() => {});
             }}
           />
-        )}
+        </div>
 
         {activeTab === 'collab' && (
           <CollabPanel

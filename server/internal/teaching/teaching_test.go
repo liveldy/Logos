@@ -3,16 +3,21 @@ package teaching
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"logos-server/internal/ai"
 	"logos-server/internal/auth"
 	"logos-server/internal/config"
 	"logos-server/internal/db"
 	"logos-server/internal/kb"
 	"logos-server/internal/social"
+	"logos-server/internal/tools"
 )
 
 func seedUser(t *testing.T, store *db.Store, id string) {
@@ -120,5 +125,182 @@ func TestTeachingWorkflowAndAIPlanQuiz(t *testing.T) {
 	coursesU2, err := svc.ListCourses("u2")
 	if err != nil || len(coursesU2) != 1 || coursesU2[0].OwnerUser == nil {
 		t.Fatalf("ListCourses u2 failed: err=%v, courses=%#v", err, coursesU2)
+	}
+}
+
+func TestTeachingAIStreamingControlAndQuizCallback(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("LOGOS_DATA_DIR", tmp)
+	store, err := db.Open(tmp)
+	if err != nil {
+		t.Fatalf("db.Open failed: %v", err)
+	}
+	defer store.Close()
+
+	cfg, err := config.Load(tmp)
+	if err != nil {
+		t.Fatalf("config.Load failed: %v", err)
+	}
+	cfg.CloudMode = true
+	kbMgr, err := kb.NewManager(store, cfg, nil)
+	if err != nil {
+		t.Fatalf("kb.NewManager failed: %v", err)
+	}
+	reg := tools.NewRegistry(store)
+	asst := ai.NewAssistant(cfg, store, kbMgr, reg)
+
+	seedUser(t, store, "stu1")
+	soc := social.NewService(store, nil)
+	svc := NewService(store, kbMgr, soc, nil)
+	svc.SetAgent(asst)
+
+	det, err := svc.CreateCourse("stu1", CreateCourseInput{
+		Title:   "微积分强化班",
+		Subject: "高等数学",
+		Goal:    "掌握导数与积分应用",
+		Mode:    "ai_to_human",
+	})
+	if err != nil {
+		t.Fatalf("CreateCourse failed: %v", err)
+	}
+
+	// Verify student cannot manually mutate status, syllabus, plan, or lessons in ai_to_human mode
+	newSt := "completed"
+	if _, err := svc.UpdateCourse("stu1", det.Course.ID, nil, nil, nil, nil, &newSt, nil, nil); err == nil {
+		t.Fatalf("expected UpdateCourse status mutation by student to be rejected")
+	}
+	newSyl := "student tampered syllabus"
+	if _, err := svc.UpdateCourse("stu1", det.Course.ID, nil, nil, nil, nil, nil, &newSyl, nil); err == nil {
+		t.Fatalf("expected UpdateCourse syllabus mutation by student to be rejected")
+	}
+	tampered := det.Lessons[0]
+	tampered.Status = "mastered"
+	if _, err := svc.UpsertLesson("stu1", det.Course.ID, tampered); err == nil {
+		t.Fatalf("expected UpsertLesson by student to be rejected in ai_to_human mode")
+	}
+	if err := svc.DeleteLesson("stu1", det.Course.ID, det.Lessons[0].ID); err == nil {
+		t.Fatalf("expected DeleteLesson by student to be rejected in ai_to_human mode")
+	}
+
+	// Mock streaming OpenAI server for teaching_launch_quiz + analysis rounds
+	var step int32
+	sseSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := atomic.AddInt32(&step, 1)
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher, _ := w.(http.Flusher)
+		send := func(line string) {
+			_, _ = fmt.Fprintf(w, "data: %s\n\n", line)
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+		switch n {
+		case 1:
+			argsQuiz := map[string]any{
+				"title":         "导数随堂测验",
+				"lesson_id":     det.Lessons[0].ID,
+				"mode":          "per_question",
+				"quiz_markdown": "# 导数随堂测验\n\n### 1. $f(x)=x^2$ 在 $x=2$ 处的导数为（50分）\n- A. 2\n- B. 4\n答案：B\n解析：导数为 $2x$。\n",
+			}
+			rawArgs, _ := json.Marshal(argsQuiz)
+			rawDelta, _ := json.Marshal(map[string]any{
+				"choices": []map[string]any{{
+					"delta": map[string]any{
+						"reasoning_content": "hidden planning step",
+						"tool_calls": []map[string]any{{
+							"index": 0,
+							"id":    "call_quiz_1",
+							"function": map[string]any{
+								"name":      "teaching_launch_quiz",
+								"arguments": string(rawArgs),
+							},
+						}},
+					},
+				}},
+			})
+			send(string(rawDelta))
+			send(`{"choices":[{"finish_reason":"tool_calls"}]}`)
+		case 2:
+			send(`{"choices":[{"delta":{"content":"<think>check tone</think>\n已为你准备好「导数随堂测验」，请作答！"}}]}`)
+			send(`{"choices":[{"finish_reason":"stop"}]}`)
+		case 3:
+			// Analysis round after quiz callback: call update lesson + update student state
+			p1, _ := json.Marshal(map[string]any{"lesson_id": det.Lessons[0].ID, "status": "mastered", "grasp_score": 90})
+			p2, _ := json.Marshal(map[string]any{"overall_mastery": 88, "understanding_level": "proficient", "pacing": "accelerate", "strengths": []string{"幂函数求导"}, "weaknesses": []string{}, "next_focus": "复合函数链式法则", "teacher_note": "表现优异"})
+			d, _ := json.Marshal(map[string]any{
+				"choices": []map[string]any{{
+					"delta": map[string]any{
+						"tool_calls": []map[string]any{
+							{"index": 0, "id": "call_prog", "function": map[string]any{"name": "teaching_update_lesson_progress", "arguments": string(p1)}},
+							{"index": 1, "id": "call_state", "function": map[string]any{"name": "teaching_update_student_state", "arguments": string(p2)}},
+						},
+					},
+				}},
+			})
+			send(string(d))
+			send(`{"choices":[{"finish_reason":"tool_calls"}]}`)
+		default:
+			send(`{"choices":[{"delta":{"content":"本次测验满分！你的求导概念非常扎实，我们进入链式法则。"}}]}`)
+			send(`{"choices":[{"finish_reason":"stop"}]}`)
+		}
+		_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer sseSrv.Close()
+
+	llmCfg := auth.ResolvedLLM{BaseURL: sseSrv.URL + "/v1", APIKey: "sk-test", Model: "test-model"}
+	var streamed strings.Builder
+	var gotLaunch *QuizLaunchPayload
+	res1, err := svc.StreamAITutor(context.Background(), "stu1", det.Course.ID, llmCfg, nil, "generate_quiz", det.Lessons[0].ID, "", func(evt ai.StreamEvent) {
+		switch evt.Type {
+		case "reasoning", "tool_start", "tool_progress", "tool_result":
+			t.Fatalf("unexpected hidden event emitted in stream: %s", evt.Type)
+		case "delta":
+			if s, ok := evt.Data.(string); ok {
+				streamed.WriteString(s)
+			}
+		case "teaching_quiz":
+			if ql, ok := evt.Data.(*QuizLaunchPayload); ok {
+				gotLaunch = ql
+			}
+		}
+	})
+	if err != nil || res1 == nil || gotLaunch == nil {
+		t.Fatalf("StreamAITutor generate_quiz failed: err=%v, launch=%v", err, gotLaunch)
+	}
+	if strings.Contains(streamed.String(), "hidden planning") || strings.Contains(streamed.String(), "<think>") {
+		t.Fatalf("thinking leaked into streamed text: %q", streamed.String())
+	}
+	if gotLaunch.QuizDocID == "" || gotLaunch.Title != "导数随堂测验" {
+		t.Fatalf("unexpected quiz launch payload: %#v", gotLaunch)
+	}
+
+	// Submit quiz callback from QuizWorkbench
+	cbRes, err := svc.SubmitQuizCallback("stu1", det.Course.ID, QuizCallbackInput{
+		LessonID:       det.Lessons[0].ID,
+		QuizDocID:      gotLaunch.QuizDocID,
+		QuizTitle:      gotLaunch.Title,
+		QuizMode:       "per_question",
+		EarnedScore:    50,
+		TotalScore:     50,
+		Percent:        100,
+		CorrectCount:   1,
+		WrongCount:     0,
+		TotalQuestions: 1,
+	})
+	if err != nil || cbRes == nil || cbRes.AIPrompt == "" {
+		t.Fatalf("SubmitQuizCallback failed: err=%v", err)
+	}
+
+	// Stream diagnostic analysis after quiz callback
+	res2, err := svc.StreamAITutor(context.Background(), "stu1", det.Course.ID, llmCfg, nil, "analyze_quiz", det.Lessons[0].ID, cbRes.AIPrompt, nil)
+	if err != nil || res2 == nil || res2.CourseDetail == nil {
+		t.Fatalf("StreamAITutor analyze_quiz failed: %v", err)
+	}
+	if res2.CourseDetail.Lessons[0].Status != "mastered" || res2.CourseDetail.Lessons[0].GraspScore != 90 {
+		t.Fatalf("expected AI to update lesson progress to mastered/90, got %#v", res2.CourseDetail.Lessons[0])
+	}
+	sp := loadStudentPerformanceFromMeta(res2.CourseDetail.Course.Metadata)
+	if sp.OverallMastery != 88 || sp.UnderstandingLevel != "proficient" || len(sp.QuizHistory) != 1 {
+		t.Fatalf("unexpected student_performance after analysis: %#v", sp)
 	}
 }
