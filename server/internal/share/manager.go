@@ -644,7 +644,7 @@ func (m *Manager) CreateDocWithOptions(authorID, authorName string, in CreateDoc
 	tags := normalizeTags(in.Tags)
 
 	if in.SourceDocID != "" && strings.TrimSpace(content) == "" {
-		doc, err := m.kbMgr.GetFor(authorID, in.SourceDocID)
+		doc, err := m.kbMgr.GetActiveFor(authorID, in.SourceDocID)
 		if err != nil {
 			return nil, err
 		}
@@ -758,7 +758,7 @@ func (m *Manager) CreateBookWithOptions(authorID, authorName string, in CreateBo
 	chapters := in.Chapters
 
 	if in.SourceBookID != "" && len(chapters) == 0 {
-		book, docs, err := m.kbMgr.ListBookDocsOrdered(authorID, in.SourceBookID)
+		book, docs, err := m.kbMgr.GetActiveBookDocsOrdered(authorID, in.SourceBookID)
 		if err != nil {
 			return nil, err
 		}
@@ -1775,8 +1775,11 @@ func (m *Manager) ImportToCloudKBWithTarget(id, targetUserID, targetBookID, targ
 }
 
 func (m *Manager) SyncBookFromShare(ownerID, bookID string) (map[string]any, error) {
-	b, err := m.kbMgr.GetBookFor(ownerID, bookID)
+	b, err := m.kbMgr.GetActiveBookFor(ownerID, bookID)
 	if err != nil {
+		if err == kb.ErrArchived {
+			return nil, err
+		}
 		return nil, ErrNotFound
 	}
 	if strings.TrimSpace(b.SourceShareID) == "" {
@@ -1786,8 +1789,11 @@ func (m *Manager) SyncBookFromShare(ownerID, bookID string) (map[string]any, err
 }
 
 func (m *Manager) SyncDocFromShare(ownerID, docID string) (map[string]any, error) {
-	d, err := m.kbMgr.GetFor(ownerID, docID)
+	d, err := m.kbMgr.GetActiveFor(ownerID, docID)
 	if err != nil {
+		if err == kb.ErrArchived {
+			return nil, err
+		}
 		return nil, ErrNotFound
 	}
 	if strings.TrimSpace(d.SourceShareID) == "" {

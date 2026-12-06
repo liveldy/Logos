@@ -201,7 +201,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.6.2"
+const CurrentAppVersion = "1.6.3"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -485,6 +485,10 @@ func writeErr(w http.ResponseWriter, status int, msg string) {
 }
 
 func writeKBError(w http.ResponseWriter, fallbackStatus int, err error) {
+	if errors.Is(err, kb.ErrArchived) {
+		writeErr(w, http.StatusForbidden, err.Error())
+		return
+	}
 	if errors.Is(err, auth.ErrQuotaExceeded) || strings.Contains(err.Error(), "64 MB") || strings.Contains(err.Error(), "配额") || strings.Contains(err.Error(), "quota exceeded") {
 		writeErr(w, http.StatusRequestEntityTooLarge, err.Error())
 		return
@@ -1371,7 +1375,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"ok":                  true,
 		"latest_version":      latestVer,
 		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 工作台定制与智能同步：教学/协作更名为「教学」「协作」并带测试标识；文档转换器、科学绘图与聚合搜索始终启用，测验、教学、协作默认关闭且可在设置中灵活启停，Logos 助手实时同步已启用的协作与测验工具链（教学暂不接入助手）\n2. 通知中心与后台运行：新增跨端实时通知系统（AI 对话完成、好友消息与申请推送），桌面端支持系统托盘后台保活与原生 Windows 通知，Android 端配备前台保活服务与系统通知栏提醒，网页端支持浏览器系统通知与通知中心管理\n3. 好友 Markdown 聊天与助手社交工具：好友之间支持 Logos Markdown + LaTeX 富文本私聊；Logos 助手新增好友查找、申请、管理与代发消息工具（消息醒目标注 AI 助手身份标识）\n4. 好友二维码名片与移动端扫一扫：个人好友二维码采用与共享区一致的艺术名片视觉设计；移动端主题切换按钮旁新增「扫一扫」入口，支持实时摄像头/拍照/选图识别好友二维码或共享区文档书籍二维码\n5. 新建教学与协作独立弹窗：开设 1 对 1 课程和协作项目升级为独立弹窗表单；教学新建支持多选知识库参考文档/书籍、配置课时数及重点偏好并可选自动流式生成大纲教案",
+		"changelog":           "1. 桌面端最大化启动、单例唤醒与可靠后台通知：Windows 客户端启动默认最大化并启用单实例锁（重复启动自动唤醒已有窗口）；修复托盘后台通知不弹出的问题（注册 AppUserModelId 通知身份与原生 Go 后台 SSE 通道，支持服务/客户端更新通知），并在前台窗口内对话完成时智能静默\n2. 多页签窗口尺寸统一与单页跳转：设置窗口改为定尺单页平滑跳转导航并新增「聚合搜索引擎」配置项（支持多引擎勾选、默认聚合模式、条数上限与 SearXNG 地址且同步至助手）；好友窗口全页定尺统一且内置常驻好友名片二维码\n3. 测验工具与教学工具体验升级：知识库测验导入严格过滤并仅展示符合测验规范的文档；分题测验将「立即批改本题」置于底部「下一题」旁；AI 1 对 1 教学支持选择「自动」课时由 AI 导师自主规划，创建课程改用下拉选框绑定知识库书籍与文档\n4. 知识库归档彻底隔离：归档文档及已归档书籍下属章节全面禁止浏览、编辑、导出、发布以及被 AI 助手、测验、教学和协作工具引用，需先解除归档方可使用",
 		"windows":             win,
 		"android":             apk,
 		"github_releases_url": "https://github.com/liveldy/Logos/releases",
@@ -1731,7 +1735,7 @@ func (s *Server) handleExportPDF(w http.ResponseWriter, r *http.Request) {
 	title := body.Title
 	author := body.Author
 	if body.DocID != "" && !strings.HasPrefix(uid, "client_") {
-		if doc, err := s.kbMgr.GetFor(uid, body.DocID); err == nil {
+		if doc, err := s.kbMgr.GetActiveFor(uid, body.DocID); err == nil {
 			if md == "" {
 				md = doc.Content
 			}
@@ -1739,10 +1743,13 @@ func (s *Server) handleExportPDF(w http.ResponseWriter, r *http.Request) {
 				title = doc.Title
 			}
 			if author == "" && doc.BookID != "" {
-				if bk, bErr := s.kbMgr.GetBookFor(uid, doc.BookID); bErr == nil {
+				if bk, bErr := s.kbMgr.GetActiveBookFor(uid, doc.BookID); bErr == nil {
 					author = bk.Author
 				}
 			}
+		} else if errors.Is(err, kb.ErrArchived) {
+			writeKBError(w, 403, err)
+			return
 		} else if md == "" {
 			writeErr(w, 404, err.Error())
 			return
@@ -1790,8 +1797,12 @@ func (s *Server) handleExportBookPDF(w http.ResponseWriter, r *http.Request) {
 		Docs:        body.Docs,
 	}
 	if len(in.Docs) == 0 && body.BookID != "" && !strings.HasPrefix(uid, "client_") {
-		b, docs, err := s.kbMgr.ListBookDocsOrdered(uid, body.BookID)
+		b, docs, err := s.kbMgr.GetActiveBookDocsOrdered(uid, body.BookID)
 		if err != nil {
+			if errors.Is(err, kb.ErrArchived) {
+				writeKBError(w, 403, err)
+				return
+			}
 			writeErr(w, 404, err.Error())
 			return
 		}
@@ -1887,8 +1898,12 @@ func (s *Server) handleKBGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	doc, err := s.kbMgr.GetFor(uid, id)
+	doc, err := s.kbMgr.GetActiveFor(uid, id)
 	if err != nil {
+		if errors.Is(err, kb.ErrArchived) {
+			writeKBError(w, 403, err)
+			return
+		}
 		if err == kb.ErrNotFound {
 			writeErr(w, 404, err.Error())
 			return
@@ -2183,7 +2198,11 @@ func (s *Server) handleKBVersions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	if _, err := s.kbMgr.GetFor(uid, id); err != nil {
+	if _, err := s.kbMgr.GetActiveFor(uid, id); err != nil {
+		if errors.Is(err, kb.ErrArchived) {
+			writeKBError(w, 403, err)
+			return
+		}
 		writeErr(w, 404, err.Error())
 		return
 	}
@@ -2287,6 +2306,7 @@ func (s *Server) handleToolExecute(w http.ResponseWriter, r *http.Request) {
 			APIKey   string `json:"api_key"`
 			Model    string `json:"model"`
 		} `json:"llm"`
+		MetaSearch *auth.MetaSearchConfig `json:"metasearch"`
 	}
 	_ = json.Unmarshal(raw, &reqLLM)
 	var ovP, ovB, ovK, ovM string
@@ -2297,7 +2317,11 @@ func (s *Server) handleToolExecute(w http.ResponseWriter, r *http.Request) {
 		ovM = reqLLM.LLM.Model
 	}
 	effLLM := s.authSvc.ResolveEffectiveLLM(regUID, ovP, ovB, ovK, ovM)
-	execCtx := auth.WithResolvedLLM(r.Context(), effLLM)
+	msCfg := s.authSvc.ResolveUserMetaSearchConfig(regUID)
+	if regUID == "" || strings.HasPrefix(regUID, "client_") {
+		msCfg = auth.MergeMetaSearchConfig(msCfg, reqLLM.MetaSearch)
+	}
+	execCtx := auth.WithMetaSearchConfig(auth.WithResolvedLLM(r.Context(), effLLM), msCfg)
 
 	runJSONWithKeepalive(w, r, func() (map[string]any, error) {
 		var progMeta struct {

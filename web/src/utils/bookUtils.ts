@@ -15,6 +15,18 @@ export function isCustomImageCover(cover?: string): boolean {
   return SAFE_DATA_IMAGE_RE.test(v);
 }
 
+export function isDocEffectivelyArchived(
+  doc: { archived?: boolean; book_id?: string; storage?: string } | null | undefined,
+  books: Book[],
+): boolean {
+  if (!doc) return false;
+  if (doc.archived) return true;
+  if (!doc.book_id) return false;
+  const docStore = doc.storage || '';
+  const parent = books.find((b) => b.id === doc.book_id && (!docStore || !b.storage || b.storage === docStore));
+  return !!parent?.archived;
+}
+
 export function sanitizeCoverValue(cover?: string, fallback = ''): string {
   const v = (cover || '').trim();
   if (!v) return fallback;

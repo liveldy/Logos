@@ -20,8 +20,11 @@ import {
   FriendEntry,
   FriendsOverview,
   FriendUserProfile,
-  HolosPublicConfig,
+   HolosPublicConfig,
   LLMModelInfo,
+  MetaSearchEngineId,
+  MetaSearchPrefs,
+  MetaSearchPreset,
   NotificationSettings,
   Proposal,
   ShareChapter,
@@ -80,7 +83,17 @@ declare global {
           SetBackgroundMode?: (enabled: boolean) => Promise<void>;
           GetBackgroundMode?: () => Promise<boolean>;
           ShowMainWindow?: () => Promise<void>;
+          IsWindowBackgroundOrUnfocused?: () => Promise<boolean>;
           SendDesktopNotification?: (title: string, body: string) => Promise<boolean>;
+          PushDesktopAlertIfUnseen?: (alertID: string, title: string, body: string) => Promise<boolean>;
+          SyncDesktopNotifySession?: (
+            notifyEnabled: boolean,
+            assistantDoneEnabled: boolean,
+            friendMsgEnabled: boolean,
+            bgEnabled: boolean,
+            serverURL: string,
+            authToken: string,
+          ) => Promise<void>;
           LocalListBooks?: () => Promise<Book[]>;
           LocalCreateBook?: (title: string, author: string, cover: string, description: string) => Promise<Book>;
           LocalUpdateBook?: (id: string, title: string, author: string, cover: string, description: string) => Promise<Book>;
@@ -125,8 +138,20 @@ export function getActiveAccountId(): string {
 }
 
 export const UNIFIED_SERVER_URL = 'https://logos.lmliheng.work';
-export const CLIENT_APP_VERSION = '1.6.2';
+export const CLIENT_APP_VERSION = '1.6.3';
 export const MAX_SHARE_BYTES = 32 * 1024 * 1024;
+
+export function compareSemver(a: string, b: string): number {
+  const pa = (a || '').replace(/^v/i, '').split('.').map((x) => parseInt(x, 10) || 0);
+  const pb = (b || '').replace(/^v/i, '').split('.').map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < 3; i++) {
+    const da = pa[i] || 0;
+    const db = pb[i] || 0;
+    if (da > db) return 1;
+    if (da < db) return -1;
+  }
+  return 0;
+}
 
 export function resolvePublicOrigin(): string {
   const base = getDefaultServerUrl();
@@ -591,6 +616,90 @@ export function saveLocalNotificationPrefs(prefs: Partial<NotificationSettings>,
   }
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('logos-notification-prefs-changed', { detail: next }));
+  }
+  return next;
+}
+
+export const ALL_METASEARCH_ENGINES: Array<{ id: MetaSearchEngineId; label: string; group: string }> = [
+  { id: 'searxng', label: 'SearXNG 实例', group: '聚合节点' },
+  { id: 'bing', label: 'Bing 网页', group: '通用检索' },
+  { id: 'baidu', label: '百度搜索', group: '通用检索' },
+  { id: 'sogou', label: '搜狗搜索', group: '通用检索' },
+  { id: 'wikipedia', label: 'Wikipedia 百科', group: '知识百科' },
+  { id: 'github', label: 'GitHub 开源仓库', group: '代码技术' },
+  { id: 'openalex', label: 'OpenAlex 学术', group: '学术论文' },
+  { id: 'arxiv', label: 'arXiv 预印本', group: '学术论文' },
+];
+
+const VALID_METASEARCH_ENGINE_SET = new Set<MetaSearchEngineId>(ALL_METASEARCH_ENGINES.map((e) => e.id));
+
+export const DEFAULT_METASEARCH_PREFS: MetaSearchPrefs = {
+  enabled_engines: ALL_METASEARCH_ENGINES.map((e) => e.id),
+  default_preset: 'all',
+  default_limit: 12,
+  searxng_url: '',
+};
+
+function scopedMetaSearchPrefsKey(uid = activeAccountId): string {
+  return uid ? `logos_metasearch_prefs_v1_u_${uid}` : 'logos_metasearch_prefs_v1_guest';
+}
+
+function normalizeMetaSearchRaw(raw: any, base: MetaSearchPrefs): MetaSearchPrefs {
+  if (!raw || typeof raw !== 'object') return base;
+  const next: MetaSearchPrefs = { ...base, enabled_engines: [...base.enabled_engines] };
+  if (Array.isArray(raw.enabled_engines)) {
+    const cleaned = Array.from(
+      new Set<MetaSearchEngineId>(
+        raw.enabled_engines
+          .map((x: unknown) => String(x || '').trim().toLowerCase() as MetaSearchEngineId)
+          .filter((x: MetaSearchEngineId) => VALID_METASEARCH_ENGINE_SET.has(x)),
+      ),
+    );
+    if (cleaned.length > 0) next.enabled_engines = cleaned;
+  }
+  if (typeof raw.default_preset === 'string') {
+    const p = raw.default_preset.trim().toLowerCase() as MetaSearchPreset;
+    if (p === 'all' || p === 'web' || p === 'academic' || p === 'code') {
+      next.default_preset = p;
+    }
+  }
+  const lim = Number(raw.default_limit);
+  if (Number.isFinite(lim) && lim >= 1 && lim <= 50) {
+    next.default_limit = Math.round(lim);
+  }
+  if (typeof raw.searxng_url === 'string') {
+    next.searxng_url = raw.searxng_url.trim().replace(/\/+$/, '');
+  }
+  return next;
+}
+
+export function loadMetaSearchPrefs(serverPrefs?: Record<string, any> | null, uid = activeAccountId): MetaSearchPrefs {
+  let merged: MetaSearchPrefs = { ...DEFAULT_METASEARCH_PREFS, enabled_engines: [...DEFAULT_METASEARCH_PREFS.enabled_engines] };
+  try {
+    const raw = localStorage.getItem(scopedMetaSearchPrefsKey(uid));
+    if (raw) {
+      merged = normalizeMetaSearchRaw(JSON.parse(raw), merged);
+    }
+  } catch {
+    // ignore storage parse error
+  }
+  const srvObj = serverPrefs && typeof serverPrefs === 'object' ? serverPrefs.metasearch : null;
+  if (srvObj && typeof srvObj === 'object') {
+    merged = normalizeMetaSearchRaw(srvObj, merged);
+  }
+  return merged;
+}
+
+export function saveLocalMetaSearchPrefs(prefs: Partial<MetaSearchPrefs>, uid = activeAccountId): MetaSearchPrefs {
+  const cur = loadMetaSearchPrefs(null, uid);
+  const next = normalizeMetaSearchRaw(prefs, cur);
+  try {
+    localStorage.setItem(scopedMetaSearchPrefsKey(uid), JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('logos-metasearch-prefs-changed', { detail: next }));
   }
   return next;
 }
@@ -1145,7 +1254,10 @@ export const api = {
     const userLLM = getSavedUserLLM();
     const needsLLM = toolId === 'quiz_engine' || toolId === 'image_to_diagram' || (toolId === 'diagram_render' && (params.mode === 'from_image' || params.file_path || params.image_path));
     const hasCustomLLM = userLLM && (userLLM.api_key || userLLM.base_url || userLLM.model);
-    const bodyParams = needsLLM && hasCustomLLM && !params.llm ? { ...params, llm: userLLM } : params;
+    let bodyParams: Record<string, any> = needsLLM && hasCustomLLM && !params.llm ? { ...params, llm: userLLM } : { ...params };
+    if (toolId === 'meta_search' && !bodyParams.metasearch) {
+      bodyParams.metasearch = loadMetaSearchPrefs();
+    }
     const res = await req<{ result: ToolResult }>(`/api/tools/${encodeURIComponent(toolId)}/execute`, {
       method: 'POST',
       timeoutMs: 0,
@@ -1280,6 +1392,7 @@ export const api = {
     const userLLM = getSavedUserLLM();
     const body: Record<string, any> = {
       workbench_tools: workbenchTools || loadWorkbenchToolsPrefs(),
+      metasearch: loadMetaSearchPrefs(),
     };
     if (userLLM && (userLLM.api_key || userLLM.base_url || userLLM.model)) {
       body.llm = userLLM;
@@ -1348,9 +1461,10 @@ export const api = {
     const tok = getAuthToken();
     const userLLM = getSavedUserLLM();
     const wbTools = payload.workbench_tools || loadWorkbenchToolsPrefs();
+    const msCfg = loadMetaSearchPrefs();
     const body = userLLM && (userLLM.api_key || userLLM.base_url || userLLM.model)
-      ? { ...payload, workbench_tools: wbTools, llm: userLLM, default_policy: userLLM.default_policy }
-      : { ...payload, workbench_tools: wbTools };
+      ? { ...payload, workbench_tools: wbTools, metasearch: msCfg, llm: userLLM, default_policy: userLLM.default_policy }
+      : { ...payload, workbench_tools: wbTools, metasearch: msCfg };
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       'X-Client-ID': getClientId(),

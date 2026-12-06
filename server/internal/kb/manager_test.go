@@ -2,6 +2,7 @@ package kb
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -272,10 +273,12 @@ func TestBatchMoveRenameDeleteAndMoveProposal(t *testing.T) {
 	if err != nil || !archDoc.Archived || archDoc.ArchivedAt == "" {
 		t.Fatalf("SetDocArchivedFor(true) failed: doc=%+v err=%v", archDoc, err)
 	}
-	// Editing an archived document preserves its archived flag
-	updatedArchDoc, err := mgr.UpdateDocFor("u1", d1.ID, "__KEEP__", "__KEEP__", "", d1.Title, d1.Content+"\n补充段落", d1.Tags, "user", "test")
-	if err != nil || !updatedArchDoc.Archived {
-		t.Fatalf("UpdateDocFor lost archived state: %+v err=%v", updatedArchDoc, err)
+	// Archived document cannot be read via active accessor or modified until unarchived
+	if _, aErr := mgr.GetActiveFor("u1", d1.ID); !errors.Is(aErr, ErrArchived) {
+		t.Fatalf("expected ErrArchived on GetActiveFor archived doc, got %v", aErr)
+	}
+	if _, uErr := mgr.UpdateDocFor("u1", d1.ID, "__KEEP__", "__KEEP__", "", d1.Title, d1.Content+"\n补充段落", d1.Tags, "user", "test"); !errors.Is(uErr, ErrArchived) {
+		t.Fatalf("expected ErrArchived on UpdateDocFor archived doc, got %v", uErr)
 	}
 	// Default filtered search hides archived docs unless includeArchived=true
 	activeOnly, err := mgr.SearchForFiltered("u1", "", 20, false)
@@ -290,13 +293,32 @@ func TestBatchMoveRenameDeleteAndMoveProposal(t *testing.T) {
 	if _, err := mgr.SetDocArchivedFor("u1", d1.ID, false); err != nil {
 		t.Fatalf("SetDocArchivedFor(false) failed: %v", err)
 	}
+	if _, err := mgr.UpdateDocFor("u1", d1.ID, "__KEEP__", "__KEEP__", "", d1.Title, d1.Content+"\n恢复后可编辑", d1.Tags, "user", "test"); err != nil {
+		t.Fatalf("expected UpdateDocFor to succeed after unarchive, got %v", err)
+	}
 
+	// Archiving parent book also locks docs inside the book until the book is unarchived
+	dInBook, _ := mgr.CreateDocFor("u1", bDst.ID, "", "locked-in-book.md", "随书锁定测试", "内容", nil, "u1")
 	archBook, err := mgr.SetBookArchivedFor("u1", bDst.ID, true)
 	if err != nil || !archBook.Archived {
 		t.Fatalf("SetBookArchivedFor(true) failed: book=%+v err=%v", archBook, err)
 	}
+	if _, bErr := mgr.GetActiveBookFor("u1", bDst.ID); !errors.Is(bErr, ErrArchived) {
+		t.Fatalf("expected ErrArchived on archived book, got %v", bErr)
+	}
+	if dInBook != nil {
+		if _, daErr := mgr.GetActiveFor("u1", dInBook.ID); !errors.Is(daErr, ErrArchived) {
+			t.Fatalf("expected ErrArchived on doc inside archived book, got %v", daErr)
+		}
+	}
 	if _, err := mgr.SetBookArchivedFor("u1", bDst.ID, false); err != nil {
 		t.Fatalf("SetBookArchivedFor(false) failed: %v", err)
+	}
+	if dInBook != nil {
+		if _, daErr := mgr.GetActiveFor("u1", dInBook.ID); daErr != nil {
+			t.Fatalf("expected doc inside unarchived book to be accessible, got %v", daErr)
+		}
+		_ = mgr.DeleteFor("u1", dInBook.ID)
 	}
 
 	// 5. Batch delete docs & books

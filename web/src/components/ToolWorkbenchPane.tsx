@@ -29,9 +29,10 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { api, DEFAULT_WORKBENCH_TOOLS, handlePDFExportDelivery, isAbortError, resolveArtifactUrl } from '../api';
+import { api, DEFAULT_WORKBENCH_TOOLS, handlePDFExportDelivery, isAbortError, loadMetaSearchPrefs, resolveArtifactUrl } from '../api';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
 import { Book, CloudUser, DiagramReplaceSource, DocSummary, Document, ToolExecutionRecord, ToolJob, ToolMeta, ToolResult, ToolWorkbenchTab, WorkbenchToolsConfig } from '../types';
+import { isDocEffectivelyArchived } from '../utils/bookUtils';
 import { CollabPanel } from './CollabPanel';
 import { MarkdownLatexView, renderDiagramToSVGString } from './MarkdownLatexView';
 import { QuizSourceMeta, QuizWorkbenchPanel, TeachingQuizContextMeta } from './QuizWorkbenchPanel';
@@ -580,10 +581,18 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
 
   // 2. MetaSearch state
   const [searchQ, setSearchQ] = useState('');
-  const [searchPreset, setSearchPreset] = useState('all');
+  const [searchPreset, setSearchPreset] = useState<string>(() => loadMetaSearchPrefs().default_preset);
   const [searchBusy, setSearchBusy] = useState(false);
   const [searchRes, setSearchRes] = useState<ToolResult | null>(null);
   const [searchErr, setSearchErr] = useState('');
+
+  useEffect(() => {
+    const syncSearchPrefs = () => {
+      setSearchPreset(loadMetaSearchPrefs().default_preset);
+    };
+    window.addEventListener('logos-metasearch-prefs-changed', syncSearchPrefs);
+    return () => window.removeEventListener('logos-metasearch-prefs-changed', syncSearchPrefs);
+  }, []);
 
   // 3. Diagram state (interactive visual editor + source code + image-to-code mode)
   const defaultDiagramPreset = DIAGRAM_PRESETS.find((p) => p.engine === 'mathplot') || DIAGRAM_PRESETS[0];
@@ -1113,10 +1122,11 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     setSearchErr('');
     setSearchBusy(true);
     try {
+      const msPrefs = loadMetaSearchPrefs();
       const res = await api.executeTool('meta_search', {
         query: searchQ.trim(),
         preset: searchPreset,
-        limit: 14,
+        limit: msPrefs.default_limit,
       });
       setSearchRes(res);
     } catch (err: any) {
@@ -2051,9 +2061,9 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             theme={theme}
             initialMarkdown={quizImportMd}
             initialImportNonce={quizImportNonce}
-            docs={docs}
-            books={books}
-            activeDoc={activeDoc}
+            docs={docs.filter((d) => !isDocEffectivelyArchived(d, books))}
+            books={books.filter((b) => !b.archived)}
+            activeDoc={activeDoc && !isDocEffectivelyArchived(activeDoc, books) ? activeDoc : null}
             onLoadDocContent={onLoadDocContent}
             onSaveQuizResultDoc={onSaveQuizResultDoc}
             onSendToAssistant={onSendToAssistant}
@@ -2082,8 +2092,8 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             <TeachingPanel
               cloudUser={cloudUser}
               theme={theme}
-              docs={docs}
-              books={books}
+              docs={docs.filter((d) => !isDocEffectivelyArchived(d, books))}
+              books={books.filter((b) => !b.archived)}
               prefillFriendId={teachingFriendPrefill}
               onConsumePrefillFriend={() => setTeachingFriendPrefill('')}
               onRequireAuth={() => onRequireAuth?.()}
@@ -2138,8 +2148,8 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           <CollabPanel
             cloudUser={cloudUser}
             theme={theme}
-            docs={docs}
-            books={books}
+            docs={docs.filter((d) => !isDocEffectivelyArchived(d, books))}
+            books={books.filter((b) => !b.archived)}
             prefillFriendId={collabFriendPrefill}
             onConsumePrefillFriend={() => setCollabFriendPrefill('')}
             onRequireAuth={() => onRequireAuth?.()}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"logos-server/internal/auth"
 	"logos-server/internal/tools"
 )
 
@@ -94,6 +95,22 @@ func (a *Assistant) SetCollabManager(cm CollabAccessor) {
 
 func (a *Assistant) SetWorkbenchResolver(fn func(ownerID string) WorkbenchToolsConfig) {
 	a.wbResolver = fn
+}
+
+func (a *Assistant) SetMetaSearchResolver(fn func(ownerID string) auth.MetaSearchConfig) {
+	a.msResolver = fn
+}
+
+func (a *Assistant) resolveMetaSearchForRequest(ownerID string, override *auth.MetaSearchConfig) auth.MetaSearchConfig {
+	base := auth.ParseMetaSearchMap(nil, "")
+	if a.msResolver != nil {
+		base = a.msResolver(ownerID)
+	}
+	isReg := ownerID != "" && !strings.HasPrefix(ownerID, "client_")
+	if isReg {
+		return base
+	}
+	return auth.MergeMetaSearchConfig(base, override)
 }
 
 func (a *Assistant) resolveWorkbenchForRequest(ownerID string, override *WorkbenchToolsConfig) WorkbenchToolsConfig {

@@ -487,13 +487,27 @@ func buildTeachingActionInstruction(action, cleanPrompt string, activeLesson *Le
 		lessonName = activeLesson.Title
 	}
 	plannedCount := 5
+	autoPlan := false
 	configNote := ""
 	if courseMeta != nil {
 		if cc, ok := courseMeta["course_config"].(map[string]any); ok {
-			if nVal, ok := cc["lesson_count"].(float64); ok && nVal >= 1 && nVal <= 16 {
-				plannedCount = int(nVal)
-			} else if nInt, ok := cc["lesson_count"].(int); ok && nInt >= 1 && nInt <= 16 {
-				plannedCount = nInt
+			if mStr, _ := cc["lesson_count_mode"].(string); strings.EqualFold(strings.TrimSpace(mStr), "auto") {
+				autoPlan = true
+			}
+			if nVal, ok := cc["lesson_count"].(float64); ok {
+				if nVal == 0 {
+					autoPlan = true
+				} else if nVal >= 1 && nVal <= 16 {
+					plannedCount = int(nVal)
+					autoPlan = false
+				}
+			} else if nInt, ok := cc["lesson_count"].(int); ok {
+				if nInt == 0 {
+					autoPlan = true
+				} else if nInt >= 1 && nInt <= 16 {
+					plannedCount = nInt
+					autoPlan = false
+				}
 			}
 			if fn, _ := cc["focus_note"].(string); strings.TrimSpace(fn) != "" {
 				configNote = strings.TrimSpace(fn)
@@ -503,14 +517,15 @@ func buildTeachingActionInstruction(action, cleanPrompt string, activeLesson *Le
 	switch action {
 	case "generate_plan":
 		extraReq := firstNonEmpty(cleanPrompt, configNote)
+		suffix := ""
+		if extraReq != "" {
+			suffix = "补充配置与要求：" + extraReq
+		}
+		if autoPlan {
+			return fmt.Sprintf("本课程课时数已设为**「自动」**。请你根据本课程主题、难度程度、核心目标以及已绑定的知识库参考文档/书籍内容体量，自主规划最科学合理的课时数（建议 3~12 讲），立刻调用 teaching_update_syllabus 完整生成分讲大纲与教学方案（replace_all=true），并用 teaching_update_student_state 初始化推荐学习节奏与首要重点，最后用清晰温暖的语言向学生说明你的分讲安排与理由。%s", suffix)
+		}
 		return fmt.Sprintf("请根据本课程主题、目标和已绑定的参考文档/资源，立刻调用 teaching_update_syllabus 完整规划或优化严格包含 **%d 讲** 的教学大纲与方案（replace_all=true），并用 teaching_update_student_state 初始化推荐学习节奏与首要重点，最后用清晰温暖的语言向学生介绍这份学习路线图。%s",
-			plannedCount,
-			func() string {
-				if extraReq != "" {
-					return "补充配置与要求：" + extraReq
-				}
-				return ""
-			}())
+			plannedCount, suffix)
 	case "adjust_plan":
 		return fmt.Sprintf("学生请求调整教学进度/大纲/评估：%s\n请充分结合学情与学生意见，调用 teaching_update_syllabus / teaching_update_lesson_progress / teaching_update_student_state 完成调整，并回复学生已调整的内容与原因。", firstNonEmpty(cleanPrompt, "请评估并优化当前进度与难度"))
 	case "generate_quiz":

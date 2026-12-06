@@ -14,6 +14,7 @@ import (
 
 	toast "git.sr.ht/~jackmordaunt/go-toast/v2"
 	wailsrt "github.com/wailsapp/wails/v2/pkg/runtime"
+	"golang.org/x/sys/windows/registry"
 )
 
 //go:embed toast_icon.png
@@ -40,8 +41,19 @@ var (
 	procAppendMenuW        = modUser32.NewProc("AppendMenuW")
 	procTrackPopupMenu     = modUser32.NewProc("TrackPopupMenu")
 	procGetCursorPos       = modUser32.NewProc("GetCursorPos")
-	procSetForegroundWin   = modUser32.NewProc("SetForegroundWindow")
-	procShellNotifyIconW   = modShell32.NewProc("Shell_NotifyIconW")
+	procSetForegroundWin         = modUser32.NewProc("SetForegroundWindow")
+	procGetForegroundWindow      = modUser32.NewProc("GetForegroundWindow")
+	procGetWindowThreadProcessId = modUser32.NewProc("GetWindowThreadProcessId")
+	procIsIconic                 = modUser32.NewProc("IsIconic")
+	procIsWindowVisible          = modUser32.NewProc("IsWindowVisible")
+	procShowWindow               = modUser32.NewProc("ShowWindow")
+	procAllowSetForegroundWin    = modUser32.NewProc("AllowSetForegroundWindow")
+	procBringWindowToTop         = modUser32.NewProc("BringWindowToTop")
+	procEnumWindows              = modUser32.NewProc("EnumWindows")
+	procGetParent                = modUser32.NewProc("GetParent")
+	procGetWindowTextLengthW     = modUser32.NewProc("GetWindowTextLengthW")
+	procShellNotifyIconW         = modShell32.NewProc("Shell_NotifyIconW")
+	procSetAppID                 = modShell32.NewProc("SetCurrentProcessExplicitAppUserModelID")
 )
 
 const (
@@ -49,11 +61,20 @@ const (
 	wmClose       = 0x0010
 	wmCommand     = 0x0111
 	wmNull        = 0x0000
-	wmLButtonUp   = 0x0202
-	wmLButtonDbl  = 0x0203
-	wmRButtonUp   = 0x0205
-	wmTrayIcon    = 0x8001
-	wmShowBalloon = 0x8002
+	wmLButtonUp         = 0x0202
+	wmLButtonDbl        = 0x0203
+	wmRButtonUp         = 0x0205
+	wmContextMenu       = 0x007B
+	wmTrayIcon          = 0x8001
+	wmShowBalloon       = 0x8002
+	ninSelect           = 0x0400
+	ninKeySelect        = 0x0401
+	ninBalloonUserClick = 0x0405
+
+	swShow    = 5
+	swRestore = 9
+
+	desktopAppUserModelID = "Logos.Desktop"
 
 	nimAdd    = 0x00000000
 	nimModify = 0x00000001
@@ -141,11 +162,26 @@ type trayManager struct {
 	hicon         uintptr
 	added         bool
 	bgMode        bool
+	windowHidden  bool
 	forceQuit     bool
 	shownBgNotice bool
 	pendingTitle  string
 	pendingBody   string
 	toastIconPath string
+}
+
+func ensureWindowsToastAUMID(iconPath string) {
+	if ptr, err := syscall.UTF16PtrFromString(desktopAppUserModelID); err == nil {
+		_, _, _ = procSetAppID.Call(uintptr(unsafe.Pointer(ptr)))
+	}
+	keyPath := `Software\Classes\AppUserModelId\` + desktopAppUserModelID
+	if k, _, err := registry.CreateKey(registry.CURRENT_USER, keyPath, registry.SET_VALUE); err == nil {
+		_ = k.SetStringValue("DisplayName", "知明 Logos")
+		if iconPath != "" {
+			_ = k.SetStringValue("IconUri", iconPath)
+		}
+		_ = k.Close()
+	}
 }
 
 var (
@@ -181,6 +217,7 @@ func (a *App) initTrayAndNotify() {
 		_ = os.WriteFile(p, embeddedToastIcon, 0o644)
 		tm.toastIconPath = p
 	}
+	ensureWindowsToastAUMID(tm.toastIconPath)
 	a.tray = tm
 	a.notifyMu.Unlock()
 
@@ -219,13 +256,14 @@ func (a *App) beforeClose(ctx context.Context) bool {
 	quit := tm.forceQuit
 	firstHide := !tm.shownBgNotice
 	if bg && !quit {
+		tm.windowHidden = true
 		tm.shownBgNotice = true
 	}
 	tm.mu.Unlock()
 	if bg && !quit {
 		wailsrt.WindowHide(ctx)
 		if firstHide {
-			tm.showBalloon("知明 Logos 正在后台运行", "已最小化至系统托盘，将继续为您实时接收 AI 助手与好友消息通知。")
+			go a.SendDesktopNotification("知明 Logos 正在后台运行", "已最小化至系统托盘，将继续为您实时接收 AI 助手与好友消息通知。")
 		}
 		return true
 	}
@@ -259,17 +297,103 @@ func (a *App) GetBackgroundMode() bool {
 	return tm.bgMode
 }
 
+// IsWindowBackgroundOrUnfocused reports true when the main desktop window is hidden to tray,
+// minimized, or does not currently hold foreground OS focus.
+func (a *App) IsWindowBackgroundOrUnfocused() bool {
+	if a.bgChecker != nil {
+		return a.bgChecker()
+	}
+	a.notifyMu.Lock()
+	tm := a.tray
+	a.notifyMu.Unlock()
+	if tm != nil {
+		tm.mu.Lock()
+		hidden := tm.windowHidden
+		tm.mu.Unlock()
+		if hidden {
+			return true
+		}
+	}
+	fgHwnd, _, _ := procGetForegroundWindow.Call()
+	if fgHwnd == 0 {
+		return true
+	}
+	var pid uint32
+	_, _, _ = procGetWindowThreadProcessId.Call(fgHwnd, uintptr(unsafe.Pointer(&pid)))
+	if pid != uint32(os.Getpid()) {
+		return true
+	}
+	iconic, _, _ := procIsIconic.Call(fgHwnd)
+	return iconic != 0
+}
+
+func bringProcessMainWindowToForeground(tm *trayManager) {
+	var trayHwnd uintptr
+	if tm != nil {
+		tm.mu.Lock()
+		trayHwnd = tm.hwnd
+		tm.mu.Unlock()
+	}
+	selfPID := uint32(os.Getpid())
+	var target uintptr
+	cb := syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
+		if hwnd == 0 || hwnd == trayHwnd {
+			return 1
+		}
+		var pid uint32
+		_, _, _ = procGetWindowThreadProcessId.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+		if pid != selfPID {
+			return 1
+		}
+		parent, _, _ := procGetParent.Call(hwnd)
+		if parent != 0 {
+			return 1
+		}
+		titleLen, _, _ := procGetWindowTextLengthW.Call(hwnd)
+		if titleLen == 0 {
+			return 1
+		}
+		target = hwnd
+		return 0
+	})
+	_, _, _ = procEnumWindows.Call(cb, 0)
+	if target == 0 {
+		return
+	}
+	iconic, _, _ := procIsIconic.Call(target)
+	if iconic != 0 {
+		_, _, _ = procShowWindow.Call(target, swRestore)
+	} else {
+		_, _, _ = procShowWindow.Call(target, swShow)
+	}
+	_, _, _ = procAllowSetForegroundWin.Call(0xFFFFFFFF)
+	_, _, _ = procSetForegroundWin.Call(target)
+	_, _, _ = procBringWindowToTop.Call(target)
+}
+
 // ShowMainWindow brings the hidden/minimized desktop window back to foreground.
 func (a *App) ShowMainWindow() {
 	if a.ctx == nil {
 		return
 	}
-	wailsrt.WindowShow(a.ctx)
+	a.notifyMu.Lock()
+	tm := a.tray
+	a.notifyMu.Unlock()
+	if tm != nil {
+		tm.mu.Lock()
+		tm.windowHidden = false
+		tm.mu.Unlock()
+	}
 	wailsrt.WindowUnminimise(a.ctx)
+	wailsrt.WindowShow(a.ctx)
+	bringProcessMainWindowToForeground(tm)
 }
 
 // SendDesktopNotification triggers a native Windows Toast notification with balloon fallback.
 func (a *App) SendDesktopNotification(title, body string) bool {
+	if a.notifySender != nil {
+		return a.notifySender(title, body)
+	}
 	a.initTrayAndNotify()
 	a.notifyMu.Lock()
 	tm := a.tray
@@ -283,8 +407,9 @@ func (a *App) SendDesktopNotification(title, body string) bool {
 		iconPath = tm.toastIconPath
 		tm.mu.Unlock()
 	}
+	ensureWindowsToastAUMID(iconPath)
 	n := toast.Notification{
-		AppID: "Logos",
+		AppID: desktopAppUserModelID,
 		Title: title,
 		Body:  body,
 		Icon:  iconPath,
@@ -316,11 +441,11 @@ func trayWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 	case wmTrayIcon:
 		ev := uint32(lParam & 0xFFFF)
 		switch ev {
-		case wmLButtonDbl, wmLButtonUp:
+		case wmLButtonDbl, wmLButtonUp, ninSelect, ninKeySelect, ninBalloonUserClick:
 			if tm != nil && tm.app != nil {
 				go tm.app.ShowMainWindow()
 			}
-		case wmRButtonUp:
+		case wmRButtonUp, wmContextMenu:
 			if tm != nil {
 				tm.openContextMenu(hwnd)
 			}

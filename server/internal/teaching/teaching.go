@@ -253,11 +253,17 @@ func (s *Service) CreateCourse(uid string, in CreateCourseInput) (*CourseDetail,
 	goal := strings.TrimSpace(in.Goal)
 	now := time.Now().UTC().Format(time.RFC3339)
 
+	lessonCountMode := "fixed"
 	lessonCount := in.LessonCount
-	if lessonCount < 1 {
-		lessonCount = 3
-	} else if lessonCount > 16 {
-		lessonCount = 16
+	if mode == "ai_to_human" && lessonCount <= 0 {
+		lessonCountMode = "auto"
+		lessonCount = 0
+	} else {
+		if lessonCount < 1 {
+			lessonCount = 3
+		} else if lessonCount > 16 {
+			lessonCount = 16
+		}
 	}
 	focusNote := strings.TrimSpace(in.FocusNote)
 
@@ -266,14 +272,15 @@ func (s *Service) CreateCourse(uid string, in CreateCourseInput) (*CourseDetail,
 		initMeta["ai_controlled"] = false
 	}
 	initMeta["course_config"] = map[string]any{
-		"lesson_count": lessonCount,
-		"focus_note":   focusNote,
-		"ref_doc_ids":  in.RefDocIDs,
-		"ref_book_ids": in.RefBookIDs,
+		"lesson_count":      lessonCount,
+		"lesson_count_mode": lessonCountMode,
+		"focus_note":        focusNote,
+		"ref_doc_ids":       in.RefDocIDs,
+		"ref_book_ids":      in.RefBookIDs,
 	}
 	initMetaRaw, _ := json.Marshal(initMeta)
 
-	// Pre-resolve knowledge base reference docs & books cleanly outside SQLite tx
+	// Pre-resolve active knowledge base reference docs & books cleanly outside SQLite tx
 	var seedResources []Resource
 	if s.kbMgr != nil {
 		for _, did := range in.RefDocIDs {
@@ -281,7 +288,14 @@ func (s *Service) CreateCourse(uid string, in CreateCourseInput) (*CourseDetail,
 			if did == "" {
 				continue
 			}
-			if doc, dErr := s.kbMgr.GetFor(uid, did); dErr == nil && doc != nil {
+			doc, dErr := s.kbMgr.GetActiveFor(uid, did)
+			if dErr != nil {
+				if dErr == kb.ErrArchived {
+					return nil, dErr
+				}
+				continue
+			}
+			if doc != nil {
 				seedResources = append(seedResources, Resource{
 					ID:             uuid.NewString(),
 					UploaderID:     uid,
@@ -298,7 +312,14 @@ func (s *Service) CreateCourse(uid string, in CreateCourseInput) (*CourseDetail,
 			if bid == "" {
 				continue
 			}
-			if bk, docs, bErr := s.kbMgr.ListBookDocsOrdered(uid, bid); bErr == nil && bk != nil {
+			bk, docs, bErr := s.kbMgr.GetActiveBookDocsOrdered(uid, bid)
+			if bErr != nil {
+				if bErr == kb.ErrArchived {
+					return nil, bErr
+				}
+				continue
+			}
+			if bk != nil {
 				seedResources = append(seedResources, Resource{
 					ID:         uuid.NewString(),
 					UploaderID: uid,
@@ -309,6 +330,13 @@ func (s *Service) CreateCourse(uid string, in CreateCourseInput) (*CourseDetail,
 				})
 			}
 		}
+	}
+
+	planDesc := fmt.Sprintf("规划 %d 讲", lessonCount)
+	planBullet := fmt.Sprintf("%d 讲", lessonCount)
+	if lessonCountMode == "auto" {
+		planDesc = "AI 自动规划课时"
+		planBullet = "由 AI 导师自主规划最合适课时"
 	}
 
 	c := &Course{
@@ -322,8 +350,8 @@ func (s *Service) CreateCourse(uid string, in CreateCourseInput) (*CourseDetail,
 		Goal:            goal,
 		Level:           level,
 		Status:          "active",
-		SyllabusSummary: fmt.Sprintf("1 对 1 教学课程《%s》（%s · %s · 规划 %d 讲）", title, subject, level, lessonCount),
-		LessonPlanMD:    fmt.Sprintf("# 《%s》教学方案\n\n- **教学模式**：%s\n- **学科/方向**：%s\n- **目标程度**：%s\n- **规划课时**：%d 讲\n- **核心目标**：%s\n%s\n> 可在课堂对话中让 AI 导师为您动态编排与微调章节进度及随堂测验。", title, modeLabel(mode), subject, level, lessonCount, firstNonEmpty(goal, "系统掌握核心概念并完成实战巩固"), func() string { if focusNote != "" { return fmt.Sprintf("- **补充要求**：%s\n", focusNote) }; return "" }()),
+		SyllabusSummary: fmt.Sprintf("1 对 1 教学课程《%s》（%s · %s · %s）", title, subject, level, planDesc),
+		LessonPlanMD:    fmt.Sprintf("# 《%s》教学方案\n\n- **教学模式**：%s\n- **学科/方向**：%s\n- **目标程度**：%s\n- **规划课时**：%s\n- **核心目标**：%s\n%s\n> 可在课堂对话中让 AI 导师为您动态编排与微调章节进度及随堂测验。", title, modeLabel(mode), subject, level, planBullet, firstNonEmpty(goal, "系统掌握核心概念并完成实战巩固"), func() string { if focusNote != "" { return fmt.Sprintf("- **补充要求**：%s\n", focusNote) }; return "" }()),
 		ProgressPct:     0,
 		Metadata:        initMeta,
 		CreatedAt:       now,
@@ -352,20 +380,29 @@ func (s *Service) CreateCourse(uid string, in CreateCourseInput) (*CourseDetail,
 		{"第 2 讲 · 核心方法与典型拆解", "精讲关键方法论并通过例题完成思路迁移", "- 步骤拆解演示\n- 重点难点追问\n- 互动演练"},
 		{"第 3 讲 · 实战评测与复盘巩固", "通过随堂测验检查掌握度并补齐薄弱环节", "- 综合应用演练\n- 测验评估生成\n- 课后复盘清单"},
 	}
-	for idx := 0; idx < lessonCount; idx++ {
-		var lTitle, lObj, lOut string
-		if idx < len(starters) {
-			lTitle, lObj, lOut = starters[idx].Title, starters[idx].Obj, starters[idx].Out
-		} else {
-			lTitle = fmt.Sprintf("第 %d 讲 · 专题深化与进阶拓展", idx+1)
-			lObj = "围绕参考资料与目标完成专题拓展训练"
-			lOut = "- 核心重难点深化\n- 典型综合案例\n- 阶段自测巩固"
-		}
+	if lessonCountMode == "auto" {
 		if _, err := tx.Exec(`
 			INSERT INTO teaching_lessons (id, course_id, sort_order, title, objectives, outline_md, exercises_md, status, grasp_score, quiz_doc_id, quiz_score, updated_at, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, '', ?, 0, '', 0, ?, ?)
-		`, uuid.NewString(), c.ID, idx+1, lTitle, lObj, lOut, condStatus(idx == 0), now, now); err != nil {
+			VALUES (?, ?, 1, ?, ?, ?, '', 'in_progress', 0, '', 0, ?, ?)
+		`, uuid.NewString(), c.ID, "第 1 讲 · 导入评估与 AI 课程编排", "待 AI 导师结合课程目标与参考资料自动规划分讲大纲", "- 目标与基础摸底\n- 自动生成分讲体系\n- 首讲概念导学", now, now); err != nil {
 			return nil, err
+		}
+	} else {
+		for idx := 0; idx < lessonCount; idx++ {
+			var lTitle, lObj, lOut string
+			if idx < len(starters) {
+				lTitle, lObj, lOut = starters[idx].Title, starters[idx].Obj, starters[idx].Out
+			} else {
+				lTitle = fmt.Sprintf("第 %d 讲 · 专题深化与进阶拓展", idx+1)
+				lObj = "围绕参考资料与目标完成专题拓展训练"
+				lOut = "- 核心重难点深化\n- 典型综合案例\n- 阶段自测巩固"
+			}
+			if _, err := tx.Exec(`
+				INSERT INTO teaching_lessons (id, course_id, sort_order, title, objectives, outline_md, exercises_md, status, grasp_score, quiz_doc_id, quiz_score, updated_at, created_at)
+				VALUES (?, ?, ?, ?, ?, ?, '', ?, 0, '', 0, ?, ?)
+			`, uuid.NewString(), c.ID, idx+1, lTitle, lObj, lOut, condStatus(idx == 0), now, now); err != nil {
+				return nil, err
+			}
 		}
 	}
 
@@ -502,6 +539,17 @@ func (s *Service) GetCourseDetail(uid, courseID string) (*CourseDetail, error) {
 		for rRows.Next() {
 			var r Resource
 			if rRows.Scan(&r.ID, &r.CourseID, &r.UploaderID, &r.Kind, &r.RefID, &r.Title, &r.Summary, &r.URL, &r.ContentPreview, &r.CreatedAt) == nil {
+				if s.kbMgr != nil && r.RefID != "" {
+					if r.Kind == "kb_doc" {
+						if _, dErr := s.kbMgr.GetActiveFor(c.OwnerID, r.RefID); dErr == kb.ErrArchived {
+							continue
+						}
+					} else if r.Kind == "kb_book" {
+						if _, bErr := s.kbMgr.GetActiveBookFor(c.OwnerID, r.RefID); bErr == kb.ErrArchived {
+							continue
+						}
+					}
+				}
 				resources = append(resources, r)
 			}
 		}
@@ -744,7 +792,11 @@ func (s *Service) AddResource(uid, courseID string, in Resource) (*Resource, err
 	summary := strings.TrimSpace(in.Summary)
 	preview := strings.TrimSpace(in.ContentPreview)
 	if kind == "kb_doc" && in.RefID != "" && s.kbMgr != nil {
-		if doc, dErr := s.kbMgr.GetFor(uid, in.RefID); dErr == nil && doc != nil {
+		doc, dErr := s.kbMgr.GetActiveFor(uid, in.RefID)
+		if dErr != nil {
+			return nil, dErr
+		}
+		if doc != nil {
 			if title == "" {
 				title = doc.Title
 			}
@@ -758,7 +810,11 @@ func (s *Service) AddResource(uid, courseID string, in Resource) (*Resource, err
 			}
 		}
 	} else if kind == "kb_book" && in.RefID != "" && s.kbMgr != nil {
-		if bk, docs, bErr := s.kbMgr.ListBookDocsOrdered(uid, in.RefID); bErr == nil && bk != nil {
+		bk, docs, bErr := s.kbMgr.GetActiveBookDocsOrdered(uid, in.RefID)
+		if bErr != nil {
+			return nil, bErr
+		}
+		if bk != nil {
 			if title == "" {
 				title = bk.Title
 			}

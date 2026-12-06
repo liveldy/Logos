@@ -237,8 +237,11 @@ func (s *Service) CreateProject(uid string, in CreateProjectInput) (*ProjectDeta
 		kind = "book"
 		_, _ = s.kbMgr.CreateFor(uid, bk.ID, bk.Slug+"/01-协同写作大纲.md", "协同写作大纲", fmt.Sprintf("# %s\n\n> 协作说明：%s\n\n## 第 1 部分：核心框架\n\n请各位协作者或各自的 AI 助手在此补充完善章节结构与正文内容。\n", title, desc), []string{"协作"}, authorName)
 	} else if kind == "book" {
-		bk, err := s.kbMgr.GetBookFor(uid, targetID)
+		bk, err := s.kbMgr.GetActiveBookFor(uid, targetID)
 		if err != nil {
+			if err == kb.ErrArchived {
+				return nil, err
+			}
 			return nil, fmt.Errorf("未找到指定的知识库书籍")
 		}
 		targetID = bk.ID
@@ -249,8 +252,11 @@ func (s *Service) CreateProject(uid string, in CreateProjectInput) (*ProjectDeta
 			desc = bk.Description
 		}
 	} else {
-		doc, err := s.kbMgr.GetFor(uid, targetID)
+		doc, err := s.kbMgr.GetActiveFor(uid, targetID)
 		if err != nil {
+			if err == kb.ErrArchived {
+				return nil, err
+			}
 			return nil, fmt.Errorf("未找到指定的知识库文档")
 		}
 		targetID = doc.ID
@@ -392,13 +398,13 @@ func (s *Service) GetProjectDetail(uid, projectID string) (*ProjectDetail, error
 	docs := make([]kb.Document, 0)
 	if s.kbMgr != nil {
 		if p.TargetKind == "book" {
-			b, dList, bErr := s.kbMgr.ListBookDocsOrdered(p.OwnerID, p.TargetID)
+			b, dList, bErr := s.kbMgr.GetActiveBookDocsOrdered(p.OwnerID, p.TargetID)
 			if bErr == nil {
 				bk = b
 				docs = dList
 			}
 		} else {
-			d, dErr := s.kbMgr.GetFor(p.OwnerID, p.TargetID)
+			d, dErr := s.kbMgr.GetActiveFor(p.OwnerID, p.TargetID)
 			if dErr == nil && d != nil {
 				docs = []kb.Document{*d}
 			}
@@ -718,7 +724,7 @@ func (s *Service) CreateChapter(uid, projectID, title, content string) (*kb.Docu
 	}
 	profs := s.social.GetUserProfiles([]string{uid})
 	authorName := profs[uid].DisplayName
-	bk, err := s.kbMgr.GetBookFor(p.OwnerID, p.TargetID)
+	bk, err := s.kbMgr.GetActiveBookFor(p.OwnerID, p.TargetID)
 	if err != nil {
 		return nil, err
 	}
@@ -738,8 +744,11 @@ func (s *Service) CreateProposal(uid, projectID, docID, proposedContent, summary
 	if me.Status != "active" || me.Role == "viewer" {
 		return nil, fmt.Errorf("仅激活成员且非只读身份可提交修订提案")
 	}
-	doc, err := s.kbMgr.GetFor(p.OwnerID, docID)
+	doc, err := s.kbMgr.GetActiveFor(p.OwnerID, docID)
 	if err != nil {
+		if err == kb.ErrArchived {
+			return nil, err
+		}
 		return nil, fmt.Errorf("未找到目标文档")
 	}
 	if strings.TrimSpace(proposedContent) == "" {

@@ -603,6 +603,25 @@ export interface NotificationSettings {
   background_run: boolean;
 }
 
+export type MetaSearchEngineId =
+  | 'searxng'
+  | 'bing'
+  | 'baidu'
+  | 'sogou'
+  | 'wikipedia'
+  | 'github'
+  | 'openalex'
+  | 'arxiv';
+
+export type MetaSearchPreset = 'all' | 'web' | 'academic' | 'code';
+
+export interface MetaSearchPrefs {
+  enabled_engines: MetaSearchEngineId[];
+  default_preset: MetaSearchPreset;
+  default_limit: number;
+  searxng_url: string;
+}
+
 export interface TranslatePair {
   source: string;
   target: string;

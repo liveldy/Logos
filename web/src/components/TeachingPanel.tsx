@@ -12,7 +12,6 @@ import {
   Lock,
   Plus,
   RefreshCw,
-  Search,
   Send,
   Sparkles,
   Square,
@@ -36,6 +35,7 @@ import {
   TeachingStudentPerformance,
 } from '../types';
 import { ttsPlayer } from '../utils/ttsPlayer';
+import { isDocEffectivelyArchived } from '../utils/bookUtils';
 import { useDialog } from './DialogContext';
 import { useFilePreview } from './FilePreviewModal';
 import { MarkdownLatexView } from './MarkdownLatexView';
@@ -104,12 +104,11 @@ export const TeachingPanel: React.FC<Props> = ({
   const [newSubject, setNewSubject] = useState('');
   const [newLevel, setNewLevel] = useState('进阶提升');
   const [newGoal, setNewGoal] = useState('');
-  const [newLessonCount, setNewLessonCount] = useState(5);
+  const [newLessonCount, setNewLessonCount] = useState(0);
   const [newFocusNote, setNewFocusNote] = useState('');
   const [newRefDocIds, setNewRefDocIds] = useState<string[]>([]);
   const [newRefBookIds, setNewRefBookIds] = useState<string[]>([]);
   const [newAutoGen, setNewAutoGen] = useState(true);
-  const [refSearch, setRefSearch] = useState('');
   const [creating, setCreating] = useState(false);
 
   // Classroom & Lesson state
@@ -272,7 +271,7 @@ export const TeachingPanel: React.FC<Props> = ({
       setNewFocusNote('');
       setNewRefDocIds([]);
       setNewRefBookIds([]);
-      setRefSearch('');
+      setNewLessonCount(newMode === 'ai_to_human' ? 0 : 5);
       await loadCoursesAndFriends();
       setActiveId(det.course.id);
       setDetail(det);
@@ -509,8 +508,8 @@ export const TeachingPanel: React.FC<Props> = ({
     }
   };
 
-  const cloudDocs = docs.filter((d) => d.storage === 'cloud');
-  const cloudBooks = books.filter((b) => b.storage === 'cloud');
+  const cloudBooks = books.filter((b) => b.storage === 'cloud' && !b.archived);
+  const cloudDocs = docs.filter((d) => d.storage === 'cloud' && !isDocEffectivelyArchived(d, books));
   const activeLesson = detail?.lessons.find((l) => l.id === activeLessonId) || detail?.lessons[0];
   const isAIControlled = !detail || detail.course.mode === 'ai_to_human';
   const canHumanEditCurriculum = Boolean(
@@ -554,7 +553,7 @@ export const TeachingPanel: React.FC<Props> = ({
               </div>
               <div style={{ fontWeight: 600, fontSize: 13, marginTop: 4 }}>{c.title}</div>
               <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                {c.subject} · {c.mastered_count ?? 0}/{c.lesson_count ?? 0} 讲已掌握
+                {c.subject} · {c.metadata?.course_config?.lesson_count_mode === 'auto' && (!c.lesson_count || c.lesson_count <= 1) ? 'AI 自动规划课时中' : `${c.mastered_count ?? 0}/${c.lesson_count ?? 0} 讲已掌握`}
               </div>
             </button>
           ))}
@@ -1237,7 +1236,15 @@ export const TeachingPanel: React.FC<Props> = ({
                   <select
                     className="select"
                     value={newMode}
-                    onChange={(e) => setNewMode(e.target.value as 'ai_to_human' | 'human_to_human')}
+                    onChange={(e) => {
+                      const nextMode = e.target.value as 'ai_to_human' | 'human_to_human';
+                      setNewMode(nextMode);
+                      if (nextMode === 'human_to_human' && newLessonCount <= 0) {
+                        setNewLessonCount(5);
+                      } else if (nextMode === 'ai_to_human') {
+                        setNewLessonCount(0);
+                      }
+                    }}
                   >
                     <option value="ai_to_human">AI 1 对 1（AI 教师全权授课与考核）</option>
                     <option value="human_to_human">好友 1 对 1（真人结对 + AI 助教）</option>
@@ -1322,6 +1329,9 @@ export const TeachingPanel: React.FC<Props> = ({
                     value={newLessonCount}
                     onChange={(e) => setNewLessonCount(Number(e.target.value))}
                   >
+                    {newMode === 'ai_to_human' && (
+                      <option value={0}>自动（由 AI 导师自主规划最佳课时）</option>
+                    )}
                     {[2, 3, 4, 5, 6, 8, 10, 12, 16].map((cnt) => (
                       <option key={cnt} value={cnt}>{cnt} 讲课时</option>
                     ))}
@@ -1349,63 +1359,105 @@ export const TeachingPanel: React.FC<Props> = ({
                 />
               </div>
 
-              <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <strong style={{ fontSize: 12.5 }}>
-                    引用知识库参考资料（已选 {newRefBookIds.length} 本书 · {newRefDocIds.length} 篇文档）
-                  </strong>
-                  <div style={{ position: 'relative', width: 190 }}>
-                    <Search size={13} style={{ position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-                    <input
-                      className="input"
-                      style={{ paddingLeft: 26, fontSize: 12, height: 28 }}
-                      value={refSearch}
-                      onChange={(e) => setRefSearch(e.target.value)}
-                      placeholder="筛选知识库..."
-                    />
+              <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <strong style={{ fontSize: 12.5 }}>
+                  引用知识库参考资料（已选 {newRefBookIds.length} 本书 · {newRefDocIds.length} 篇文档）
+                </strong>
+                <div className="form-grid-2">
+                  <div>
+                    <label className="field-label">从云端书籍添加</label>
+                    <select
+                      className="select"
+                      value=""
+                      onChange={(e) => {
+                        const id = e.target.value;
+                        if (id && !newRefBookIds.includes(id)) {
+                          setNewRefBookIds((p) => [...p, id]);
+                        }
+                      }}
+                    >
+                      <option value="">
+                        {cloudBooks.length === 0 ? '暂无可选云端书籍' : '选择知识库书籍添加到参考...'}
+                      </option>
+                      {cloudBooks
+                        .filter((b) => !newRefBookIds.includes(b.id))
+                        .map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.title}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="field-label">从云端文档添加</label>
+                    <select
+                      className="select"
+                      value=""
+                      onChange={(e) => {
+                        const id = e.target.value;
+                        if (id && !newRefDocIds.includes(id)) {
+                          setNewRefDocIds((p) => [...p, id]);
+                        }
+                      }}
+                    >
+                      <option value="">
+                        {cloudDocs.length === 0 ? '暂无可选云端文档' : '选择知识库文档添加到参考...'}
+                      </option>
+                      {cloudDocs
+                        .filter((d) => !newRefDocIds.includes(d.id))
+                        .map((d) => {
+                          const bk = d.book_id ? cloudBooks.find((b) => b.id === d.book_id) : null;
+                          return (
+                            <option key={d.id} value={d.id}>
+                              {bk ? `${bk.title} / ` : ''}{d.title}
+                            </option>
+                          );
+                        })}
+                    </select>
                   </div>
                 </div>
-                <div className="ref-picker-list">
-                  {cloudBooks
-                    .filter((b) => !refSearch.trim() || b.title.toLowerCase().includes(refSearch.trim().toLowerCase()))
-                    .map((b) => {
-                      const sel = newRefBookIds.includes(b.id);
+                {(newRefBookIds.length > 0 || newRefDocIds.length > 0) && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {newRefBookIds.map((id) => {
+                      const b = cloudBooks.find((x) => x.id === id);
+                      if (!b) return null;
                       return (
-                        <button
-                          key={`b_${b.id}`}
-                          type="button"
-                          className={`ref-picker-chip ${sel ? 'is-selected' : ''}`}
-                          onClick={() =>
-                            setNewRefBookIds((p) => (p.includes(b.id) ? p.filter((x) => x !== b.id) : [...p, b.id]))
-                          }
-                        >
+                        <span key={`sel_b_${id}`} className="ref-picker-chip is-selected">
                           <BookOpen size={12} />
                           <span>{b.title}</span>
-                        </button>
+                          <button
+                            type="button"
+                            className="btn-icon"
+                            style={{ padding: 0, width: 16, height: 16 }}
+                            aria-label="移除参考书籍"
+                            onClick={() => setNewRefBookIds((p) => p.filter((x) => x !== id))}
+                          >
+                            <X size={11} />
+                          </button>
+                        </span>
                       );
                     })}
-                  {cloudDocs
-                    .filter((d) => !refSearch.trim() || d.title.toLowerCase().includes(refSearch.trim().toLowerCase()))
-                    .map((d) => {
-                      const sel = newRefDocIds.includes(d.id);
+                    {newRefDocIds.map((id) => {
+                      const d = cloudDocs.find((x) => x.id === id);
+                      if (!d) return null;
                       return (
-                        <button
-                          key={`d_${d.id}`}
-                          type="button"
-                          className={`ref-picker-chip ${sel ? 'is-selected' : ''}`}
-                          onClick={() =>
-                            setNewRefDocIds((p) => (p.includes(d.id) ? p.filter((x) => x !== d.id) : [...p, d.id]))
-                          }
-                        >
+                        <span key={`sel_d_${id}`} className="ref-picker-chip is-selected">
                           <FileText size={12} />
                           <span>{d.title}</span>
-                        </button>
+                          <button
+                            type="button"
+                            className="btn-icon"
+                            style={{ padding: 0, width: 16, height: 16 }}
+                            aria-label="移除参考文档"
+                            onClick={() => setNewRefDocIds((p) => p.filter((x) => x !== id))}
+                          >
+                            <X size={11} />
+                          </button>
+                        </span>
                       );
                     })}
-                  {cloudBooks.length === 0 && cloudDocs.length === 0 && (
-                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>云端知识库暂无可选书籍或文档</span>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
 
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, cursor: 'pointer' }}>

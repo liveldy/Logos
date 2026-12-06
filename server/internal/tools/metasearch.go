@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/net/html"
 
+	"logos-server/internal/auth"
 	"logos-server/internal/config"
 )
 
@@ -103,11 +104,42 @@ func (t *MetaSearchTool) Execute(ctx context.Context, caller string, raw json.Ra
 	if q == "" {
 		return nil, fmt.Errorf("query 不能为空")
 	}
+	userCfg, hasCfg := auth.MetaSearchConfigFromContext(ctx)
+	if strings.TrimSpace(p.Preset) == "" && hasCfg && strings.TrimSpace(userCfg.DefaultPreset) != "" {
+		p.Preset = strings.TrimSpace(userCfg.DefaultPreset)
+	}
+	if p.Limit <= 0 && hasCfg && userCfg.DefaultLimit > 0 {
+		p.Limit = userCfg.DefaultLimit
+	}
 	if p.Limit <= 0 || p.Limit > 50 {
 		p.Limit = 12
 	}
 
 	engines := t.resolveEngines(p.Preset, p.Engines)
+	if hasCfg && len(p.Engines) == 0 && len(userCfg.EnabledEngines) > 0 {
+		allowed := make(map[string]bool, len(userCfg.EnabledEngines))
+		for _, e := range userCfg.EnabledEngines {
+			norm := strings.ToLower(strings.TrimSpace(e))
+			if norm != "" {
+				allowed[norm] = true
+			}
+		}
+		var filtered []string
+		for _, e := range engines {
+			if allowed[e] {
+				filtered = append(filtered, e)
+			}
+		}
+		if len(filtered) > 0 {
+			engines = filtered
+		} else {
+			for _, e := range auth.AllMetaSearchEngines {
+				if allowed[e] {
+					engines = append(engines, e)
+				}
+			}
+		}
+	}
 	type engineOut struct {
 		engine  string
 		results []SearchResult
@@ -298,6 +330,9 @@ func (t *MetaSearchTool) fetch(ctx context.Context, rawURL string, headers map[s
 
 func (t *MetaSearchTool) searchSearXNG(ctx context.Context, query string) ([]SearchResult, error) {
 	base := t.cfg.Snapshot().SearXNGURL
+	if userCfg, ok := auth.MetaSearchConfigFromContext(ctx); ok && strings.TrimSpace(userCfg.SearXNGURL) != "" {
+		base = strings.TrimRight(strings.TrimSpace(userCfg.SearXNGURL), "/")
+	}
 	if base == "" {
 		return nil, fmt.Errorf("searxng_url not configured")
 	}

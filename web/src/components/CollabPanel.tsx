@@ -27,6 +27,7 @@ import {
   FriendEntry,
 } from '../types';
 import { useDialog } from './DialogContext';
+import { isDocEffectivelyArchived } from '../utils/bookUtils';
 import { MarkdownLatexView } from './MarkdownLatexView';
 
 interface Props {
@@ -201,8 +202,8 @@ export const CollabPanel: React.FC<Props> = ({
     );
   }
 
-  const cloudBooks = books.filter((b) => b.storage === 'cloud');
-  const cloudDocs = docs.filter((d) => d.storage === 'cloud');
+  const cloudBooks = books.filter((b) => b.storage === 'cloud' && !b.archived);
+  const cloudDocs = docs.filter((d) => d.storage === 'cloud' && !isDocEffectivelyArchived(d, books));
 
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();

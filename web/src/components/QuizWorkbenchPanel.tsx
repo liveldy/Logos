@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { Book, DocSummary, Document, QuizGradeItem, QuizMatchItem, QuizQuestion, TeachingQuizCallbackPayload } from '../types';
+import { isDocEffectivelyArchived } from '../utils/bookUtils';
 import { useDialog } from './DialogContext';
 import { MarkdownLatexView } from './MarkdownLatexView';
 
@@ -41,6 +42,37 @@ function parseSequenceKeysClient(raw: string): string[] {
     .split(/[\s,]+/)
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+const QUIZ_EXPLICIT_HEADER_RE = /^>\s*(?:总分|判断标志)\s*[:：]/m;
+const QUIZ_ANSWER_OR_EXPLAIN_RE = /^>\s*(?:答案|标准答案|参考答案|解析)\s*[:：]/m;
+const QUIZ_QUESTION_TAG_RE = /\[(?:单选|单选题|多选|多选题|判断|判断题|填空|填空题|连线|连线题|匹配|排序|排序题|M\s*选\s*N|选词填空|论述|简答|计算|解答)[^\]]*\]/i;
+const QUIZ_BLANK_RE = /_{3,}|（\s*）|\(\s*\)/;
+
+export function isConformantQuizDocument(md: string, title = ''): boolean {
+  const raw = (md || '').trim();
+  if (!raw) return false;
+  if (
+    (title && title.includes('· 测试结果')) ||
+    (raw.includes('- **原测验文档**：') && raw.includes('- **测验模式**：') && raw.includes('- **最终得分**：'))
+  ) {
+    return false;
+  }
+  const parsed = parseQuizMarkdownClient(raw);
+  if (!parsed.questions || parsed.questions.length === 0) return false;
+
+  const hasHeaderMeta = QUIZ_EXPLICIT_HEADER_RE.test(raw);
+  const hasAnswerBlock = QUIZ_ANSWER_OR_EXPLAIN_RE.test(raw);
+  const hasExplicitTag = QUIZ_QUESTION_TAG_RE.test(raw);
+  const hasStructuredQ = parsed.questions.some(
+    (q) =>
+      q.type !== 'essay' ||
+      (q.options?.length || 0) >= 2 ||
+      (q.left_items?.length || 0) > 0 ||
+      (q.right_items?.length || 0) > 0 ||
+      QUIZ_BLANK_RE.test(q.prompt || ''),
+  );
+  return hasHeaderMeta || hasExplicitTag || hasAnswerBlock || hasStructuredQ;
 }
 
 function normalizeMatchKeyClient(raw: string, isLeft: boolean): string {
@@ -1110,6 +1142,8 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
 }) => {
   const dialog = useDialog();
   const [selectedDocId, setSelectedDocId] = useState('');
+  const [verifiedQuizDocs, setVerifiedQuizDocs] = useState<Record<string, boolean>>({});
+  const [checkingQuizDocs, setCheckingQuizDocs] = useState(false);
   const [importedMeta, setImportedMeta] = useState<QuizSourceMeta | null>(null);
   const [quizMd, setQuizMd] = useState(initialMarkdown || '');
   const [loadingDoc, setLoadingDoc] = useState(false);
@@ -1217,13 +1251,62 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
     }
   }, [effectiveTotalPoints]);
 
+  const activeBooks = useMemo(() => books.filter((b) => !b.archived), [books]);
+  const activeDocs = useMemo(() => docs.filter((d) => !isDocEffectivelyArchived(d, books)), [docs, books]);
+
+  const docCheckKey = (d: DocSummary) => `${d.storage || 'local'}:${d.id}:${d.updated_at || ''}`;
+
+  useEffect(() => {
+    let cancelled = false;
+    const pending = activeDocs.filter((d) => verifiedQuizDocs[docCheckKey(d)] === undefined);
+    if (pending.length === 0) {
+      setCheckingQuizDocs(false);
+      return;
+    }
+    setCheckingQuizDocs(true);
+    const run = async () => {
+      const updates: Record<string, boolean> = {};
+      const batchSize = 4;
+      for (let i = 0; i < pending.length && !cancelled; i += batchSize) {
+        const chunk = pending.slice(i, i + batchSize);
+        await Promise.all(
+          chunk.map(async (d) => {
+            try {
+              const full = await onLoadDocContent(d);
+              updates[docCheckKey(d)] = !!full && isConformantQuizDocument(full.content || '', full.title || d.title);
+            } catch {
+              updates[docCheckKey(d)] = false;
+            }
+          }),
+        );
+      }
+      if (!cancelled && Object.keys(updates).length > 0) {
+        setVerifiedQuizDocs((prev) => ({ ...prev, ...updates }));
+      }
+      if (!cancelled) setCheckingQuizDocs(false);
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeDocs, onLoadDocContent]);
+
+  const eligibleQuizDocs = useMemo(
+    () => activeDocs.filter((d) => verifiedQuizDocs[docCheckKey(d)] === true),
+    [activeDocs, verifiedQuizDocs],
+  );
+
   const bookMap = useMemo(() => {
     const m = new Map<string, string>();
-    books.forEach((b) => m.set(b.id, b.title));
+    activeBooks.forEach((b) => m.set(b.id, b.title));
     return m;
-  }, [books]);
+  }, [activeBooks]);
 
   const importFromSummary = async (summary: DocSummary) => {
+    if (isDocEffectivelyArchived(summary, books)) {
+      dialog.toast('已归档的文档或书籍无法导入，请先解除归档', 'warn');
+      return;
+    }
     setLoadingDoc(true);
     setGradeErr('');
     setSavedNotice('');
@@ -1233,6 +1316,12 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
         dialog.toast('未能读取选中文档内容', 'error');
         return;
       }
+      if (!isConformantQuizDocument(full.content || '', full.title || summary.title)) {
+        dialog.toast('当前文档不符合测验格式规范，请点击「格式规范」查看要求或由助手生成标准测验文档', 'warn');
+        setSelectedDocId('');
+        return;
+      }
+      setVerifiedQuizDocs((prev) => ({ ...prev, [docCheckKey(summary)]: true }));
       setSelectedDocId(full.id);
       setImportedMeta({
         id: full.id,
@@ -1257,7 +1346,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
   const handleSelectChange = async (docId: string) => {
     setSelectedDocId(docId);
     if (!docId) return;
-    const summary = docs.find((d) => d.id === docId);
+    const summary = activeDocs.find((d) => d.id === docId);
     if (summary) await importFromSummary(summary);
   };
 
@@ -1584,8 +1673,14 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
               disabled={loadingDoc}
               onChange={(e) => void handleSelectChange(e.target.value)}
             >
-              <option value="">选择知识库测验文档导入...</option>
-              {docs.map((d) => {
+              <option value="">
+                {checkingQuizDocs && eligibleQuizDocs.length === 0
+                  ? '正在筛选符合测验规范的文档...'
+                  : eligibleQuizDocs.length === 0
+                  ? '暂无符合测验格式规范的文档...'
+                  : `选择知识库测验文档导入 (${eligibleQuizDocs.length})...`}
+              </option>
+              {eligibleQuizDocs.map((d) => {
                 const b = d.book_id ? bookMap.get(d.book_id) : '';
                 const scope = d.storage === 'cloud' ? '云端' : '本地';
                 const prefix = b ? `${b}${d.group_name ? `/${d.group_name}` : ''} · ` : '';
@@ -1597,7 +1692,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                 );
               })}
             </select>
-            {activeDoc && (
+            {activeDoc && !isDocEffectivelyArchived(activeDoc, books) && (
               <button className="btn btn-sm" disabled={loadingDoc} onClick={() => void importFromSummary(activeDoc)}>
                 <FileText size={13} /> 导入当前文档
               </button>
@@ -1963,16 +2058,6 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                         {graded.score.toFixed(1)}/{graded.max_score}
                       </span>
                     )}
-                    {quizMode === 'step' && (
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-primary"
-                        disabled={gradingOneId === q.id}
-                        onClick={() => void handleGradeOne(q)}
-                      >
-                        <Play size={12} /> {gradingOneId === q.id ? '批改中...' : graded ? '重新批改本题' : '立即批改本题'}
-                      </button>
-                    )}
                   </div>
                 </div>
 
@@ -2181,24 +2266,35 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                     <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                       第 {currentStepIdx + 1} / {effectiveQuestions.length} 题
                     </span>
-                    {currentStepIdx < effectiveQuestions.length - 1 ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <button
                         type="button"
-                        className="btn btn-sm btn-primary"
-                        onClick={() => setCurrentStepIdx((i) => Math.min(effectiveQuestions.length - 1, i + 1))}
+                        className="btn btn-sm"
+                        style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}
+                        disabled={gradingOneId === q.id}
+                        onClick={() => void handleGradeOne(q)}
                       >
-                        下一题 <ChevronRight size={13} />
+                        <Play size={12} /> {gradingOneId === q.id ? '批改中...' : graded ? '重新批改本题' : '立即批改本题'}
                       </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-primary"
-                        disabled={grading}
-                        onClick={() => void handleGrade()}
-                      >
-                        <Play size={12} /> {grading ? '汇总中...' : '完成交卷与总结'}
-                      </button>
-                    )}
+                      {currentStepIdx < effectiveQuestions.length - 1 ? (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          onClick={() => setCurrentStepIdx((i) => Math.min(effectiveQuestions.length - 1, i + 1))}
+                        >
+                          下一题 <ChevronRight size={13} />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          disabled={grading}
+                          onClick={() => void handleGrade()}
+                        >
+                          <Play size={12} /> {grading ? '汇总中...' : '完成交卷与总结'}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>

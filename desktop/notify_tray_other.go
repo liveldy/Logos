@@ -14,4 +14,5 @@ func (a *App) beforeClose(_ context.Context) bool {
 func (a *App) SetBackgroundMode(_ bool)          {}
 func (a *App) GetBackgroundMode() bool           { return false }
 func (a *App) ShowMainWindow()                   {}
+func (a *App) IsWindowBackgroundOrUnfocused() bool        { return false }
 func (a *App) SendDesktopNotification(_, _ string) bool { return false }

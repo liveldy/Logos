@@ -64,6 +64,7 @@ import {
   deriveUnifiedDocMeta,
   groupAndOrderBookDocs,
   isCustomImageCover,
+  isDocEffectivelyArchived,
   nextUntitledDocTitle,
   sortDocsList,
 } from '../utils/bookUtils';
@@ -822,12 +823,13 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
         doc: d,
       });
     };
+    const dLocked = isDocEffectivelyArchived(d, books);
     return (
       <div
         key={dKey}
-        draggable={!!bookCtx && !multiSelect}
+        draggable={!!bookCtx && !multiSelect && !dLocked}
         onDragStart={(e) => {
-          if (!bookCtx || multiSelect) return;
+          if (!bookCtx || multiSelect || dLocked) return;
           e.dataTransfer.effectAllowed = 'move';
           setDragDoc({ bookId: bookCtx.book.id, docId: d.id });
         }}
@@ -888,6 +890,10 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             }
             if (multiSelect) {
               toggleDocSelection(d);
+              return;
+            }
+            if (dLocked) {
+              dialog.toast('已归档文档禁止浏览或修改，请先点击「取消归档」恢复', 'warn');
               return;
             }
             onSelectDoc(d.id, dStorage);
@@ -1181,6 +1187,10 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                       toggleBookSelection(b);
                       return;
                     }
+                    if (b.archived) {
+                      dialog.toast('已归档书籍禁止浏览或修改，请先点击「取消归档」恢复', 'warn');
+                      return;
+                    }
                     toggleBook(b.id);
                   }}
                   onContextMenu={(e) => {
@@ -1269,7 +1279,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   )}
                 </div>
 
-                {open && (
+                {!b.archived && open && (
                   <div className="book-docs">
                     {orderedAll.length === 0 ? (
                       <div style={{ padding: '6px 8px', fontSize: 11.5, color: 'var(--text-faint)' }}>暂无文档</div>
@@ -1401,36 +1411,40 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             style={{ position: 'fixed', left: bookCtxMenu.x, top: bookCtxMenu.y, zIndex: 1200 }}
             onClick={(e) => e.stopPropagation()}
           >
-            <button
-              type="button"
-              className="doc-ctx-item"
-              onClick={() => {
-                closeMenu();
-                onNewDoc(b.id, bStorage);
-              }}
-            >
-              <span className="doc-ctx-item-left"><FilePlus size={13} /> 新建章节</span>
-            </button>
-            <button
-              type="button"
-              className="doc-ctx-item"
-              onClick={() => {
-                closeMenu();
-                handleCreateGroupInBook(b);
-              }}
-            >
-              <span className="doc-ctx-item-left"><FolderPlus size={13} /> 新增分组</span>
-            </button>
-            <button
-              type="button"
-              className="doc-ctx-item"
-              onClick={() => {
-                closeMenu();
-                setEditingBook(b);
-              }}
-            >
-              <span className="doc-ctx-item-left"><Edit3 size={13} /> 编辑书籍</span>
-            </button>
+            {!b.archived && (
+              <>
+                <button
+                  type="button"
+                  className="doc-ctx-item"
+                  onClick={() => {
+                    closeMenu();
+                    onNewDoc(b.id, bStorage);
+                  }}
+                >
+                  <span className="doc-ctx-item-left"><FilePlus size={13} /> 新建章节</span>
+                </button>
+                <button
+                  type="button"
+                  className="doc-ctx-item"
+                  onClick={() => {
+                    closeMenu();
+                    handleCreateGroupInBook(b);
+                  }}
+                >
+                  <span className="doc-ctx-item-left"><FolderPlus size={13} /> 新增分组</span>
+                </button>
+                <button
+                  type="button"
+                  className="doc-ctx-item"
+                  onClick={() => {
+                    closeMenu();
+                    setEditingBook(b);
+                  }}
+                >
+                  <span className="doc-ctx-item-left"><Edit3 size={13} /> 编辑书籍</span>
+                </button>
+              </>
+            )}
             {onArchiveBook && (
               <button
                 type="button"
@@ -1446,7 +1460,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 </span>
               </button>
             )}
-            {orderedAll.length > 0 && (
+            {!b.archived && orderedAll.length > 0 && (
               <button
                 type="button"
                 className="doc-ctx-item"
@@ -1458,7 +1472,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 <span className="doc-ctx-item-left"><SlidersHorizontal size={13} /> 排序管理</span>
               </button>
             )}
-            {orderedAll.length > 0 && (
+            {!b.archived && orderedAll.length > 0 && (
               <button
                 type="button"
                 className="doc-ctx-item"
@@ -1476,7 +1490,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 <span className="doc-ctx-item-left"><FileDown size={13} /> 导出 PDF</span>
               </button>
             )}
-            {onShareBook && orderedAll.length > 0 && (
+            {!b.archived && onShareBook && orderedAll.length > 0 && (
               <button
                 type="button"
                 className="doc-ctx-item"
@@ -1488,7 +1502,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 <span className="doc-ctx-item-left"><Share2 size={13} /> {linkedShare ? '发布 / 更新共享' : '发布共享'}</span>
               </button>
             )}
-            {linkedShare && onPushBookShareUpdate && orderedAll.length > 0 && (
+            {!b.archived && linkedShare && onPushBookShareUpdate && orderedAll.length > 0 && (
               <button
                 type="button"
                 className="doc-ctx-item"
@@ -1501,7 +1515,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 <span className="doc-ctx-item-left"><Upload size={13} /> 同步更新原共享</span>
               </button>
             )}
-            {b.source_share_id && onPullBookShareUpdate && (
+            {!b.archived && b.source_share_id && onPullBookShareUpdate && (
               <button
                 type="button"
                 className="doc-ctx-item"
@@ -1514,7 +1528,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 <span className="doc-ctx-item-left"><RefreshCw size={13} /> 从共享区拉取更新</span>
               </button>
             )}
-            {bStorage === 'local' && canRevealLocal && (
+            {!b.archived && bStorage === 'local' && canRevealLocal && (
               <button
                 type="button"
                 className="doc-ctx-item"
@@ -1678,6 +1692,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
       {docCtxMenu && (() => {
         const d = docCtxMenu.doc;
         const dStorage = d.storage || 'local';
+        const dLocked = isDocEffectivelyArchived(d, books);
         const linkedShare = findLinkedPublishedShare(myShares, dStorage, 'doc', d.id);
         const closeDocMenu = () => setDocCtxMenu(null);
         return (
@@ -1686,42 +1701,46 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             style={{ position: 'fixed', left: docCtxMenu.x, top: docCtxMenu.y, zIndex: 1200 }}
             onClick={(e) => e.stopPropagation()}
           >
-            <button
-              type="button"
-              className="doc-ctx-item"
-              onClick={() => {
-                closeDocMenu();
-                onSelectDoc(d.id, dStorage);
-              }}
-            >
-              <span className="doc-ctx-item-left"><FileText size={13} /> 打开文档</span>
-            </button>
-            <button
-              type="button"
-              className="doc-ctx-item"
-              onClick={async () => {
-                closeDocMenu();
-                const next = await dialog.prompt({
-                  title: '重命名文档',
-                  defaultValue: d.title,
-                  placeholder: '输入新文档名称（同步更新一级标题与文件名）',
-                });
-                if (!next || !next.trim() || next.trim() === d.title) return;
-                await onBatchRenameDocs?.([{ doc: d, title: next.trim() }]);
-              }}
-            >
-              <span className="doc-ctx-item-left"><Edit3 size={13} /> 重命名</span>
-            </button>
-            <button
-              type="button"
-              className="doc-ctx-item"
-              onClick={() => {
-                closeDocMenu();
-                openMoveDocsModal([d]);
-              }}
-            >
-              <span className="doc-ctx-item-left"><FolderInput size={13} /> 移动到书籍 / 分组</span>
-            </button>
+            {!dLocked && (
+              <>
+                <button
+                  type="button"
+                  className="doc-ctx-item"
+                  onClick={() => {
+                    closeDocMenu();
+                    onSelectDoc(d.id, dStorage);
+                  }}
+                >
+                  <span className="doc-ctx-item-left"><FileText size={13} /> 打开文档</span>
+                </button>
+                <button
+                  type="button"
+                  className="doc-ctx-item"
+                  onClick={async () => {
+                    closeDocMenu();
+                    const next = await dialog.prompt({
+                      title: '重命名文档',
+                      defaultValue: d.title,
+                      placeholder: '输入新文档名称（同步更新一级标题与文件名）',
+                    });
+                    if (!next || !next.trim() || next.trim() === d.title) return;
+                    await onBatchRenameDocs?.([{ doc: d, title: next.trim() }]);
+                  }}
+                >
+                  <span className="doc-ctx-item-left"><Edit3 size={13} /> 重命名</span>
+                </button>
+                <button
+                  type="button"
+                  className="doc-ctx-item"
+                  onClick={() => {
+                    closeDocMenu();
+                    openMoveDocsModal([d]);
+                  }}
+                >
+                  <span className="doc-ctx-item-left"><FolderInput size={13} /> 移动到书籍 / 分组</span>
+                </button>
+              </>
+            )}
             <button
               type="button"
               className="doc-ctx-item"
@@ -1733,7 +1752,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             >
               <span className="doc-ctx-item-left"><CheckSquare size={13} /> 多选此项</span>
             </button>
-            {onShareDoc && (
+            {!dLocked && onShareDoc && (
               <button
                 type="button"
                 className="doc-ctx-item"
@@ -1745,7 +1764,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 <span className="doc-ctx-item-left"><Share2 size={13} /> {linkedShare ? '发布 / 更新共享' : '发布共享'}</span>
               </button>
             )}
-            {linkedShare && onPushDocShareUpdate && (
+            {!dLocked && linkedShare && onPushDocShareUpdate && (
               <button
                 type="button"
                 className="doc-ctx-item"
@@ -1757,7 +1776,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 <span className="doc-ctx-item-left"><Upload size={13} /> 同步更新原共享</span>
               </button>
             )}
-            {d.source_share_id && onPullDocShareUpdate && (
+            {!dLocked && d.source_share_id && onPullDocShareUpdate && (
               <button
                 type="button"
                 className="doc-ctx-item"
@@ -1769,7 +1788,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 <span className="doc-ctx-item-left"><RefreshCw size={13} /> 从共享区拉取更新</span>
               </button>
             )}
-            {dStorage === 'local' && canRevealLocal && onRevealDoc && (
+            {!dLocked && dStorage === 'local' && canRevealLocal && onRevealDoc && (
               <button
                 type="button"
                 className="doc-ctx-item"
@@ -1825,7 +1844,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
         const singleStorage = storages.size === 1 ? Array.from(storages)[0] : '';
         const candidateBooks = mixedStorage
           ? []
-          : books.filter((b) => (webCloudOnly ? 'cloud' : b.storage || 'local') === singleStorage);
+          : books.filter((b) => !b.archived && (webCloudOnly ? 'cloud' : b.storage || 'local') === singleStorage);
         const selectedTargetBook = candidateBooks.find((b) => b.id === moveBookChoice);
         const existingGroups = selectedTargetBook
           ? Array.from(
@@ -2816,7 +2835,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   }
 
   const docStorage: 'local' | 'cloud' = doc.storage || 'local';
-  const sameStorageBooks = books.filter((b) => (b.storage || 'local') === docStorage);
+  const sameStorageBooks = books.filter((b) => !b.archived && (b.storage || 'local') === docStorage);
   const existingGroups = Array.from(
     new Set(
       allDocs

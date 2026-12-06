@@ -79,12 +79,15 @@ type vaultState struct {
 }
 
 type App struct {
-	ctx      context.Context
-	mu       sync.Mutex
-	notifyMu sync.Mutex
-	tray     *trayManager
-	vaultDir string
-	metaPath string
+	ctx          context.Context
+	mu           sync.Mutex
+	notifyMu     sync.Mutex
+	tray         *trayManager
+	notifySSE    *desktopNotifySSE
+	notifySender func(title, body string) bool
+	bgChecker    func() bool
+	vaultDir     string
+	metaPath     string
 }
 
 func NewApp() *App {
@@ -98,6 +101,7 @@ func (a *App) startup(ctx context.Context) {
 }
 
 func (a *App) shutdown(_ context.Context) {
+	a.stopNotifySSE()
 	a.shutdownTray()
 }
 
@@ -378,12 +382,31 @@ func (a *App) LocalCreateBook(title, author, cover, description string) (*LocalB
 	return &b, nil
 }
 
+var errLocalArchived = fmt.Errorf("该本地文档或所属书籍已归档，请先在知识库解除归档后再浏览、修改或引用")
+
+func isLocalDocArchived(st *vaultState, d LocalDoc) bool {
+	if d.Archived {
+		return true
+	}
+	if st != nil && d.BookID != "" {
+		for _, b := range st.Books {
+			if b.ID == d.BookID && b.Archived {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (a *App) LocalUpdateBook(id, title, author, cover, description string) (*LocalBook, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	st := a.loadStateLocked()
 	for i := range st.Books {
 		if st.Books[i].ID == id {
+			if st.Books[i].Archived {
+				return nil, errLocalArchived
+			}
 			if strings.TrimSpace(title) != "" {
 				st.Books[i].Title = strings.TrimSpace(title)
 			}
@@ -461,6 +484,11 @@ func (a *App) LocalReorderBookDocs(bookID string, docIDs []string, sortMode stri
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	st := a.loadStateLocked()
+	for _, b := range st.Books {
+		if b.ID == bookID && b.Archived {
+			return errLocalArchived
+		}
+	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	if sortMode == "manual" || sortMode == "name" || sortMode == "date" {
 		for i := range st.Books {
@@ -488,6 +516,11 @@ func (a *App) LocalRenameBookGroup(bookID, oldGroup, newGroup string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	st := a.loadStateLocked()
+	for _, b := range st.Books {
+		if b.ID == bookID && b.Archived {
+			return errLocalArchived
+		}
+	}
 	newGroup = strings.TrimSpace(newGroup)
 	for i := range st.Docs {
 		if st.Docs[i].BookID == bookID && st.Docs[i].GroupName == oldGroup {
@@ -528,6 +561,9 @@ func (a *App) LocalGetDoc(id string) (*LocalDoc, error) {
 	st := a.loadStateLocked()
 	for _, d := range st.Docs {
 		if d.ID == id || d.Path == id {
+			if isLocalDocArchived(st, d) {
+				return nil, errLocalArchived
+			}
 			d.Storage = "local"
 			return &d, nil
 		}
@@ -543,6 +579,9 @@ func (a *App) LocalCreateDoc(bookID, groupName, docPath, title, content string, 
 	var bookSlug string
 	for _, b := range st.Books {
 		if b.ID == bookID {
+			if b.Archived {
+				return nil, errLocalArchived
+			}
 			bookSlug = b.Slug
 			break
 		}
@@ -622,9 +661,19 @@ func (a *App) LocalUpdateDoc(id, bookID, groupName, docPath, title, content stri
 		return nil, fmt.Errorf("本地文档不存在")
 	}
 	old := st.Docs[idx]
+	if isLocalDocArchived(st, old) {
+		return nil, errLocalArchived
+	}
 	targetBookID := old.BookID
 	if bookID != "__KEEP__" {
 		targetBookID = bookID
+		if targetBookID != "" {
+			for _, b := range st.Books {
+				if b.ID == targetBookID && b.Archived {
+					return nil, errLocalArchived
+				}
+			}
+		}
 	}
 	targetGroup := old.GroupName
 	if groupName != "__KEEP__" {
@@ -710,6 +759,9 @@ func (a *App) LocalLinkBookShare(bookID, shareID, shareUpdatedAt string) (*Local
 	st := a.loadStateLocked()
 	for i := range st.Books {
 		if st.Books[i].ID == bookID {
+			if st.Books[i].Archived {
+				return nil, errLocalArchived
+			}
 			st.Books[i].SourceShareID = strings.TrimSpace(shareID)
 			st.Books[i].SourceShareUpdatedAt = strings.TrimSpace(shareUpdatedAt)
 			st.Books[i].Storage = "local"
@@ -734,6 +786,9 @@ func (a *App) LocalLinkDocShare(docID, shareID, shareUpdatedAt string) (*LocalDo
 	st := a.loadStateLocked()
 	for i := range st.Docs {
 		if st.Docs[i].ID == docID {
+			if isLocalDocArchived(st, st.Docs[i]) {
+				return nil, errLocalArchived
+			}
 			st.Docs[i].SourceShareID = strings.TrimSpace(shareID)
 			st.Docs[i].SourceShareUpdatedAt = strings.TrimSpace(shareUpdatedAt)
 			st.Docs[i].Storage = "local"

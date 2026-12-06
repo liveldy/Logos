@@ -21,16 +21,20 @@ import logosIcon from './assets/logos.png';
 import {
   api,
   clearHolosOAuthTx,
+  CLIENT_APP_VERSION,
+  compareSemver,
   getActiveAccountId,
   getAuthToken,
   getDefaultServerUrl,
   isAbortError,
+  loadMetaSearchPrefs,
   loadNotificationPrefs,
   loadUserLinguisticsPrefs,
   loadWorkbenchToolsPrefs,
   peekHolosOAuthTx,
   resolveArtifactUrl,
   saveLocalLinguisticsPrefs,
+  saveLocalMetaSearchPrefs,
   saveLocalNotificationPrefs,
   saveLocalWorkbenchToolsPrefs,
   saveUserLLM,
@@ -56,7 +60,7 @@ import {
   UserNotification,
   WorkbenchToolsConfig,
 } from './types';
-import { deriveUnifiedDocMeta, groupAndOrderBookDocs, nextUntitledDocTitle } from './utils/bookUtils';
+import { deriveUnifiedDocMeta, groupAndOrderBookDocs, isDocEffectivelyArchived, nextUntitledDocTitle } from './utils/bookUtils';
 import { replaceDiagramOrImageInMarkdown } from './utils/diagramModel';
 import {
   rememberPublishedShareLink,
@@ -216,6 +220,11 @@ export const App: React.FC = () => {
   const localSnapRef = useRef<Document[] | null>(null);
   const activeDocRef = useRef<Document | null>(null);
   activeDocRef.current = activeDoc;
+  const booksRef = useRef<Book[]>([]);
+  booksRef.current = books;
+  const docsRef = useRef<DocSummary[]>([]);
+  docsRef.current = docs;
+  const lastMaintStateRef = useRef<string>('normal');
   const cloudUserRef = useRef<CloudUser | null>(null);
   cloudUserRef.current = cloudUser;
   const searchMountedRef = useRef(false);
@@ -276,6 +285,8 @@ export const App: React.FC = () => {
     if (us.prefs) {
       const merged = loadUserLinguisticsPrefs(us.prefs, u.id);
       saveLocalLinguisticsPrefs(merged, u.id);
+      const nextMs = loadMetaSearchPrefs(us.prefs, u.id);
+      saveLocalMetaSearchPrefs(nextMs, u.id);
       const nextWb = loadWorkbenchToolsPrefs(us.prefs, u.id);
       saveLocalWorkbenchToolsPrefs(nextWb, u.id);
       setWorkbenchTools(nextWb);
@@ -290,6 +301,16 @@ export const App: React.FC = () => {
     if (window.go?.main?.App?.SetBackgroundMode) {
       void window.go.main.App.SetBackgroundMode(notifyPrefs.background_run).catch(() => {});
     }
+    if (window.go?.main?.App?.SyncDesktopNotifySession) {
+      void window.go.main.App.SyncDesktopNotifySession(
+        notifyPrefs.enabled,
+        notifyPrefs.assistant_done,
+        notifyPrefs.friend_messages,
+        notifyPrefs.background_run,
+        getDefaultServerUrl(),
+        cloudUser?.id ? getAuthToken() : '',
+      ).catch(() => {});
+    }
     if (window.LogosAndroidBridge?.syncNotificationSession) {
       window.LogosAndroidBridge.syncNotificationSession(
         notifyPrefs.enabled,
@@ -299,6 +320,25 @@ export const App: React.FC = () => {
       );
     }
   }, [notifyPrefs, cloudUser?.id]);
+
+  // Enforce strict archive isolation across open doc & assistant doc references.
+  useEffect(() => {
+    if (activeDocRef.current) {
+      const cur = activeDocRef.current;
+      const summaryMatch = docs.find((x) => x.id === cur.id && (x.storage || 'local') === (cur.storage || 'local'));
+      if (isDocEffectivelyArchived(cur, books) || (summaryMatch && isDocEffectivelyArchived(summaryMatch, books))) {
+        setActiveDoc(null);
+      }
+    }
+    setDocRefs((prev) => {
+      const next = prev.filter((ref) => {
+        if (isDocEffectivelyArchived(ref, books)) return false;
+        const matched = docs.find((x) => x.id === ref.id && (x.storage || 'local') === (ref.storage || 'local'));
+        return !matched || !isDocEffectivelyArchived(matched, books);
+      });
+      return next.length === prev.length ? prev : next;
+    });
+  }, [docs, books]);
 
   useEffect(() => {
     const onWbChange = (ev: Event) => {
@@ -375,6 +415,97 @@ export const App: React.FC = () => {
     [workbenchTools.collab, switchCenterMode],
   );
 
+  const isAppInBackground = useCallback(async (): Promise<boolean> => {
+    if (window.go?.main?.App?.IsWindowBackgroundOrUnfocused) {
+      try {
+        return await window.go.main.App.IsWindowBackgroundOrUnfocused();
+      } catch {
+        // fallback cleanly
+      }
+    }
+    return typeof document !== 'undefined' && (document.hidden || !document.hasFocus());
+  }, []);
+
+  const fireVersionUpdateNotice = useCallback(
+    async (alertId: string, title: string, body: string) => {
+      if (!notifyPrefsRef.current.enabled) return;
+      if (seenNotifyIdsRef.current.has(alertId)) return;
+      seenNotifyIdsRef.current.add(alertId);
+
+      if (window.go?.main?.App?.PushDesktopAlertIfUnseen) {
+        await window.go.main.App.PushDesktopAlertIfUnseen(alertId, title, body).catch(() => false);
+      } else if (window.go?.main?.App?.SendDesktopNotification) {
+        await window.go.main.App.SendDesktopNotification(title, body).catch(() => false);
+      }
+      if (window.LogosAndroidBridge?.showNativeNotification) {
+        window.LogosAndroidBridge.showNativeNotification(title, body, 'system', '');
+      }
+      const isBg = typeof document !== 'undefined' && (document.hidden || !document.hasFocus());
+      if (!isBg) {
+        dialog.toast(`${title}${body ? `：${body}` : ''}`, 'info');
+      } else if (
+        !window.go?.main?.App &&
+        !window.LogosAndroidBridge &&
+        typeof Notification !== 'undefined' &&
+        Notification.permission === 'granted'
+      ) {
+        try {
+          const notif = new Notification(title, { body });
+          notif.onclick = () => {
+            window.focus();
+            notif.close();
+          };
+        } catch {}
+      }
+    },
+    [dialog],
+  );
+
+  const checkVersionUpdateNotice = useCallback(
+    async (afterMaintRestart = false) => {
+      try {
+        const m = await api.checkUpdate();
+        const latest = (m?.latest_version || '').trim();
+        if (!latest) return;
+        const prevSrv = localStorage.getItem('logos_last_notified_server_ver_v1') || '';
+        localStorage.setItem('logos_last_notified_server_ver_v1', latest);
+        const srvUpgraded = !!prevSrv && compareSemver(latest, prevSrv) > 0;
+        const clientBehind = compareSemver(latest, CLIENT_APP_VERSION) > 0;
+        if (srvUpgraded || (afterMaintRestart && prevSrv !== latest)) {
+          const title = clientBehind
+            ? `知明 Logos 服务端已更新至 v${latest}`
+            : `知明 Logos 已更新至 v${latest}`;
+          const body = clientBehind
+            ? `新版客户端 v${latest} 已就绪，请前往「设置 → 关于与更新」升级。`
+            : `系统更新已完成，当前版本已全部生效。`;
+          void fireVersionUpdateNotice(`ver_srv_${latest}`, title, body);
+        } else if (!prevSrv && clientBehind) {
+          void fireVersionUpdateNotice(
+            `ver_avail_${latest}`,
+            `发现知明 Logos 新版本 v${latest}`,
+            `当前客户端为 v${CLIENT_APP_VERSION}，建议前往「设置 → 关于与更新」更新。`,
+          );
+        }
+      } catch {
+        // ignore offline update check failures
+      }
+    },
+    [fireVersionUpdateNotice],
+  );
+
+  useEffect(() => {
+    const prevClientVer = localStorage.getItem('logos_last_notified_client_ver_v1') || '';
+    localStorage.setItem('logos_last_notified_client_ver_v1', CLIENT_APP_VERSION);
+    if (prevClientVer && compareSemver(CLIENT_APP_VERSION, prevClientVer) > 0) {
+      void fireVersionUpdateNotice(
+        `ver_client_${CLIENT_APP_VERSION}`,
+        `知明 Logos 已更新至 v${CLIENT_APP_VERSION}`,
+        `客户端已由 v${prevClientVer} 升级至最新版本。`,
+      );
+    }
+    void checkVersionUpdateNotice(false);
+  }, [fireVersionUpdateNotice, checkVersionUpdateNotice]);
+
   const dispatchDeviceNotification = useCallback(
     (n: UserNotification) => {
       const prefs = notifyPrefsRef.current;
@@ -387,32 +518,40 @@ export const App: React.FC = () => {
       seenNotifyIdsRef.current.add(n.id);
 
       const targetId = String(n.payload?.friend_id || n.payload?.session_id || n.payload?.req_id || '');
-      const isHidden = typeof document !== 'undefined' && (document.hidden || !document.hasFocus());
-
-      if (window.go?.main?.App?.SendDesktopNotification && isHidden) {
-        void window.go.main.App.SendDesktopNotification(n.title, n.body || '');
-        return;
-      }
-      if (window.LogosAndroidBridge?.showNativeNotification && isHidden) {
-        window.LogosAndroidBridge.showNativeNotification(n.title, n.body || '', n.kind, targetId);
-        return;
-      }
-      if (!isHidden) {
-        dialog.toast(`${n.title}${n.body ? `：${n.body}` : ''}`, 'info');
-        return;
-      }
-      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-        try {
-          const notif = new Notification(n.title, { body: n.body || '' });
-          notif.onclick = () => {
-            window.focus();
-            handleNotificationNavigation(n.kind, n.payload);
-            notif.close();
-          };
-        } catch {}
-      }
+      void isAppInBackground().then((isHidden) => {
+        // Do not notify when Assistant finishes while the user is actively viewing the foreground window.
+        if (n.kind === 'assistant_done' && !isHidden) {
+          return;
+        }
+        if (window.go?.main?.App && isHidden) {
+          if (window.go.main.App.PushDesktopAlertIfUnseen) {
+            void window.go.main.App.PushDesktopAlertIfUnseen(`notif:${n.id}`, n.title, n.body || '');
+          } else if (window.go.main.App.SendDesktopNotification) {
+            void window.go.main.App.SendDesktopNotification(n.title, n.body || '');
+          }
+          return;
+        }
+        if (window.LogosAndroidBridge?.showNativeNotification && isHidden) {
+          window.LogosAndroidBridge.showNativeNotification(n.title, n.body || '', n.kind, targetId);
+          return;
+        }
+        if (!isHidden) {
+          dialog.toast(`${n.title}${n.body ? `：${n.body}` : ''}`, 'info');
+          return;
+        }
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          try {
+            const notif = new Notification(n.title, { body: n.body || '' });
+            notif.onclick = () => {
+              window.focus();
+              handleNotificationNavigation(n.kind, n.payload);
+              notif.close();
+            };
+          } catch {}
+        }
+      });
     },
-    [dialog, handleNotificationNavigation],
+    [dialog, handleNotificationNavigation, isAppInBackground],
   );
 
   useEffect(() => {
@@ -564,6 +703,12 @@ export const App: React.FC = () => {
   }, []);
 
   const selectDoc = useCallback(async (id: string, storage: 'local' | 'cloud' = 'local') => {
+    const matchedSummary = docsRef.current.find((x) => x.id === id && (x.storage || 'local') === storage);
+    if (matchedSummary && isDocEffectivelyArchived(matchedSummary, booksRef.current)) {
+      dialog.toast('已归档文档或书籍禁止浏览或修改，请先取消归档', 'warn');
+      return;
+    }
+
     saveLastOpenedDoc(id, storage);
     const cacheKey = `${storage}:${id}`;
     docSelectSeqRef.current += 1;
@@ -576,12 +721,17 @@ export const App: React.FC = () => {
     setMobilePane('center');
 
     const cached = docCacheRef.current.get(cacheKey);
-    if (cached) {
+    if (cached && !isDocEffectivelyArchived(cached, booksRef.current)) {
       setActiveDoc(cached);
     }
 
     const fresh = await loadDocContent({ id, storage }, ctrl.signal);
     if (docSelectSeqRef.current !== seq || ctrl.signal.aborted || !fresh) {
+      return;
+    }
+    if (isDocEffectivelyArchived(fresh, booksRef.current)) {
+      dialog.toast('已归档文档或书籍禁止浏览或修改，请先取消归档', 'warn');
+      if (activeDocRef.current?.id === id) setActiveDoc(null);
       return;
     }
     if (
@@ -594,7 +744,7 @@ export const App: React.FC = () => {
     ) {
       setActiveDoc(fresh);
     }
-  }, [loadDocContent, switchCenterMode]);
+  }, [dialog, loadDocContent, switchCenterMode]);
 
   const initialLoad = useCallback(async () => {
     try {
@@ -603,14 +753,15 @@ export const App: React.FC = () => {
         .then(() => setConnError(''))
         .catch((e: any) => setConnError(e?.message || '离线模式'));
       const u = await refreshAccount();
-      const [, list] = await Promise.all([
+      const [loadedBooks, list] = await Promise.all([
         refreshBooks(!!u),
         refreshDocs('', !!u),
         refreshProposals(),
         statusPromise,
       ]);
-      if (list.length > 0 && !activeDocRef.current) {
-        const target = pickInitialDoc(list) || list[0];
+      const activeList = list.filter((d) => !isDocEffectivelyArchived(d, loadedBooks));
+      if (activeList.length > 0 && !activeDocRef.current) {
+        const target = pickInitialDoc(activeList) || activeList[0];
         await selectDoc(target.id, target.storage || 'local');
       }
     } finally {
@@ -650,9 +801,10 @@ export const App: React.FC = () => {
         void refreshProposals();
       }
       void (async () => {
-        const [, list] = await Promise.all([refreshBooks(!!u), refreshDocs('', !!u)]);
-        if ((!activeDocRef.current || (switched && activeDocRef.current.storage === 'cloud')) && list.length > 0) {
-          const target = pickInitialDoc(list) || list[0];
+        const [loadedBooks, list] = await Promise.all([refreshBooks(!!u), refreshDocs('', !!u)]);
+        const activeList = list.filter((d) => !isDocEffectivelyArchived(d, loadedBooks));
+        if ((!activeDocRef.current || (switched && activeDocRef.current.storage === 'cloud')) && activeList.length > 0) {
+          const target = pickInitialDoc(activeList) || activeList[0];
           await selectDoc(target.id, target.storage || 'local');
         }
       })();
@@ -1011,7 +1163,12 @@ export const App: React.FC = () => {
     const onMaintEvt = (ev: Event) => {
       const st = (ev as CustomEvent<ServerMaintenanceStatus>).detail;
       if (!st) return;
+      const prev = lastMaintStateRef.current;
+      lastMaintStateRef.current = st.state || 'normal';
       setMaintenance(st.state === 'normal' ? null : st);
+      if (st.state === 'normal' && prev && prev !== 'normal') {
+        void checkVersionUpdateNotice(true);
+      }
     };
     window.addEventListener('logos-server-maintenance', onMaintEvt);
 
@@ -1028,7 +1185,11 @@ export const App: React.FC = () => {
             void refreshDocs();
             const updatedDoc = parsed.data?.doc as Document | undefined;
             if (updatedDoc && activeDocRef.current?.id === updatedDoc.id) {
-              setActiveDoc({ ...updatedDoc, storage: activeDocRef.current.storage || 'cloud' });
+              if (isDocEffectivelyArchived(updatedDoc, booksRef.current)) {
+                setActiveDoc(null);
+              } else {
+                setActiveDoc({ ...updatedDoc, storage: activeDocRef.current.storage || 'cloud' });
+              }
             }
           } else if (parsed.type === 'proposal_created' || parsed.type === 'proposal_resolved') {
             void refreshProposals();
@@ -1048,7 +1209,12 @@ export const App: React.FC = () => {
           } else if (parsed.type === 'server_maintenance') {
             const st = parsed.data as ServerMaintenanceStatus | undefined;
             if (st) {
+              const prev = lastMaintStateRef.current;
+              lastMaintStateRef.current = st.state || 'normal';
               setMaintenance(st.state === 'normal' ? null : st);
+              if (st.state === 'normal' && prev && prev !== 'normal') {
+                void checkVersionUpdateNotice(true);
+              }
               window.dispatchEvent(new CustomEvent('logos-sse-event', { detail: parsed }));
             }
           } else if (
@@ -1265,8 +1431,9 @@ export const App: React.FC = () => {
       await refreshBooks();
       const list = await refreshDocs();
       if (activeDoc?.id === id) {
-        if (list.length > 0) {
-          const next = pickInitialDoc(list) || list[0];
+        const activeList = list.filter((d) => !isDocEffectivelyArchived(d, booksRef.current));
+        if (activeList.length > 0) {
+          const next = pickInitialDoc(activeList) || activeList[0];
           await selectDoc(next.id, next.storage || (webCloudOnly ? 'cloud' : 'local'));
         } else {
           setActiveDoc(null);
@@ -1443,8 +1610,9 @@ export const App: React.FC = () => {
       await refreshBooks();
       const list = await refreshDocs();
       if (activeDoc && (cloudIds.includes(activeDoc.id) || localIds.includes(activeDoc.id))) {
-        if (list.length > 0) {
-          const next = pickInitialDoc(list) || list[0];
+        const activeList = list.filter((d) => !isDocEffectivelyArchived(d, booksRef.current));
+        if (activeList.length > 0) {
+          const next = pickInitialDoc(activeList) || activeList[0];
           await selectDoc(next.id, next.storage || (webCloudOnly ? 'cloud' : 'local'));
         } else {
           setActiveDoc(null);
@@ -1521,19 +1689,22 @@ export const App: React.FC = () => {
     const effectiveStorage: 'local' | 'cloud' = webCloudOnly ? 'cloud' : storage;
     if (!ensureCloudWriteAllowed(effectiveStorage)) return;
     try {
-      let updated: Document;
       if (effectiveStorage === 'cloud') {
-        updated = await api.setCloudDocArchived(id, archived);
+        await api.setCloudDocArchived(id, archived);
         await refreshAccount();
       } else {
-        updated = await browserLocalStore.setDocArchived(id, archived);
+        await browserLocalStore.setDocArchived(id, archived);
+      }
+      if (archived) {
+        docCacheRef.current.delete(`${effectiveStorage}:${id}`);
+        setDocRefs((prev) => prev.filter((x) => x.id !== id));
+        if (activeDoc?.id === id) {
+          setActiveDoc(null);
+        }
       }
       await refreshBooks();
       await refreshDocs();
-      if (activeDoc?.id === id) {
-        setActiveDoc(updated);
-      }
-      dialog.toast(archived ? '文档已归档' : '文档已取消归档', 'success');
+      dialog.toast(archived ? '文档已归档（已禁止浏览与引用）' : '文档已取消归档', 'success');
     } catch (e: any) {
       dialog.toast(e?.message || '归档操作失败', 'error');
     }
@@ -1553,12 +1724,18 @@ export const App: React.FC = () => {
       if (localIds.length > 0) {
         updatedList.push(...(await browserLocalStore.batchArchiveDocs(localIds, archived)));
       }
+      if (archived) {
+        const archivedSet = new Set(updatedList.map((u) => u.id));
+        for (const u of updatedList) {
+          docCacheRef.current.delete(`${u.storage || 'local'}:${u.id}`);
+        }
+        setDocRefs((prev) => prev.filter((x) => !archivedSet.has(x.id)));
+        if (activeDoc && archivedSet.has(activeDoc.id)) {
+          setActiveDoc(null);
+        }
+      }
       await refreshBooks();
       await refreshDocs();
-      if (activeDoc) {
-        const hit = updatedList.find((u) => u.id === activeDoc.id);
-        if (hit) setActiveDoc(hit);
-      }
       dialog.toast(archived ? `已归档 ${updatedList.length} 篇文档` : `已恢复 ${updatedList.length} 篇文档`, 'success');
     } catch (e: any) {
       dialog.toast(e?.message || '批量归档文档失败', 'error');
@@ -1575,9 +1752,15 @@ export const App: React.FC = () => {
       } else {
         await browserLocalStore.setBookArchived(id, archived);
       }
+      if (archived) {
+        setDocRefs((prev) => prev.filter((x) => x.book_id !== id));
+        if (activeDoc?.book_id === id) {
+          setActiveDoc(null);
+        }
+      }
       await refreshBooks();
       await refreshDocs();
-      dialog.toast(archived ? '书籍已归档' : '书籍已取消归档', 'success');
+      dialog.toast(archived ? '书籍已归档（含下属章节禁止浏览与引用）' : '书籍已取消归档', 'success');
     } catch (e: any) {
       dialog.toast(e?.message || '书籍归档操作失败', 'error');
     }
@@ -1598,6 +1781,13 @@ export const App: React.FC = () => {
       if (localIds.length > 0) {
         const res = await browserLocalStore.batchArchiveBooks(localIds, archived);
         count += res.length;
+      }
+      if (archived) {
+        const bSet = new Set([...cloudIds, ...localIds]);
+        setDocRefs((prev) => prev.filter((x) => !x.book_id || !bSet.has(x.book_id)));
+        if (activeDoc?.book_id && bSet.has(activeDoc.book_id)) {
+          setActiveDoc(null);
+        }
       }
       await refreshBooks();
       await refreshDocs();
@@ -1901,6 +2091,10 @@ export const App: React.FC = () => {
   const handleOpenWikiLink = async (target: string) => {
     const match = docs.find((d) => d.title === target || d.path === target || d.path.endsWith(`/${target}.md`));
     if (match) {
+      if (isDocEffectivelyArchived(match, books)) {
+        dialog.toast(`《${match.title}》已归档，请先在知识库取消归档后再打开`, 'warn');
+        return;
+      }
       await selectDoc(match.id, match.storage || (webCloudOnly ? 'cloud' : 'local'));
     } else {
       if (!ensureCloudWriteAllowed(webCloudOnly || cloudUser ? 'cloud' : 'local')) return;
@@ -1954,14 +2148,29 @@ export const App: React.FC = () => {
   const handleTurnFinished = useCallback(async () => {
     localSnapRef.current = null;
     await refreshProposals();
-    await refreshBooks();
+    const latestBooks = await refreshBooks();
     await refreshDocs();
     await refreshAccount();
     if (activeDocRef.current) {
       const reloaded = await loadDocContent(activeDocRef.current);
-      if (reloaded) setActiveDoc(reloaded);
+      if (reloaded && !isDocEffectivelyArchived(reloaded, latestBooks)) {
+        setActiveDoc(reloaded);
+      } else {
+        setActiveDoc(null);
+      }
     }
-  }, [loadDocContent, refreshAccount, refreshBooks, refreshDocs, refreshProposals]);
+    if (!cloudUserRef.current && notifyPrefsRef.current.enabled && notifyPrefsRef.current.assistant_done) {
+      void dispatchDeviceNotification({
+        id: `local_done_${Date.now()}`,
+        user_id: '',
+        kind: 'assistant_done',
+        title: 'Logos 助手已完成对话',
+        body: '后台任务执行完成，点击即可查看最新回复内容。',
+        is_read: false,
+        created_at: new Date().toISOString(),
+      });
+    }
+  }, [dispatchDeviceNotification, loadDocContent, refreshAccount, refreshBooks, refreshDocs, refreshProposals]);
 
   const pendingCount = proposals.filter((p) => p.status === 'pending').length;
   const canRevealLocal = hasDesktopNativeVault();
@@ -2638,10 +2847,16 @@ export const App: React.FC = () => {
             onRemoveShareRef={handleRemoveShareRef}
             shareCatalog={Array.from(shareItemsById.values())}
             ownerKey={cloudUser?.id || 'guest'}
-            docs={docs}
-            docRefs={docRefs}
+            docs={docs.filter((d) => !isDocEffectivelyArchived(d, books))}
+            docRefs={docRefs.filter((d) => !isDocEffectivelyArchived(d, books))}
             onRemoveDocRef={(id) => setDocRefs((prev) => prev.filter((d) => d.id !== id))}
-            onAddDocRef={(doc) => setDocRefs((prev) => (prev.some((x) => x.id === doc.id) ? prev : [...prev, doc]))}
+            onAddDocRef={(doc) => {
+              if (isDocEffectivelyArchived(doc, books)) {
+                dialog.toast('已归档文档或书籍禁止引用，请先取消归档', 'warn');
+                return;
+              }
+              setDocRefs((prev) => (prev.some((x) => x.id === doc.id) ? prev : [...prev, doc]));
+            }}
             onLoadDocContent={loadDocContent}
             proposals={proposals}
             onApproveProposal={handleApproveProposal}

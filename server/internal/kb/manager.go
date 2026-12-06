@@ -19,7 +19,10 @@ import (
 	"logos-server/internal/db"
 )
 
-var ErrNotFound = errors.New("document not found")
+var (
+	ErrNotFound = errors.New("document not found")
+	ErrArchived = errors.New("该文档或所属书籍已归档，请先在知识库中解除归档后再浏览、修改或引用")
+)
 
 type Book struct {
 	ID                   string   `json:"id"`
@@ -691,6 +694,9 @@ func (m *Manager) updateBookLocked(ownerID, id, title, author, cover, descriptio
 	if err != nil {
 		return nil, err
 	}
+	if old.Archived {
+		return nil, ErrArchived
+	}
 	if strings.TrimSpace(title) != "" {
 		old.Title = strings.TrimSpace(title)
 	}
@@ -801,13 +807,18 @@ func (m *Manager) deleteBookLocked(ownerID, id string, deleteDocs bool) error {
 func (m *Manager) ReorderBookDocsFor(ownerID, bookID string, docIDs []string, sortMode string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if b, err := m.getBookLocked(ownerID, bookID); err != nil {
+		return err
+	} else if b.Archived {
+		return ErrArchived
+	}
 
 	now := time.Now().UTC().Format(time.RFC3339)
 	if sortMode == "manual" || sortMode == "name" || sortMode == "date" {
 		_, _ = m.store.DB.Exec(`UPDATE books SET sort_mode = ?, updated_at = ? WHERE id = ? AND owner_id = ?`, sortMode, now, bookID, ownerID)
 	}
 	for i, id := range docIDs {
-		_, _ = m.store.DB.Exec(`UPDATE documents SET sort_order = ? WHERE id = ? AND owner_id = ? AND book_id = ?`, i+1, id, ownerID, bookID)
+		_, _ = m.store.DB.Exec(`UPDATE documents SET sort_order = ? WHERE id = ? AND owner_id = ? AND book_id = ? AND COALESCE(archived, 0) = 0`, i+1, id, ownerID, bookID)
 	}
 	m.emit("kb_updated", map[string]any{"action": "reorder", "book_id": bookID, "owner_id": ownerID})
 	return nil
@@ -816,12 +827,85 @@ func (m *Manager) ReorderBookDocsFor(ownerID, bookID string, docIDs []string, so
 func (m *Manager) RenameBookGroupFor(ownerID, bookID, oldGroup, newGroup string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if b, err := m.getBookLocked(ownerID, bookID); err != nil {
+		return err
+	} else if b.Archived {
+		return ErrArchived
+	}
 	newGroup = strings.TrimSpace(newGroup)
 	if _, err := m.store.DB.Exec(`UPDATE documents SET group_name = ? WHERE owner_id = ? AND book_id = ? AND group_name = ?`, newGroup, ownerID, bookID, oldGroup); err != nil {
 		return err
 	}
 	m.emit("kb_updated", map[string]any{"action": "group_rename", "book_id": bookID, "owner_id": ownerID})
 	return nil
+}
+
+func (m *Manager) isDocArchivedLocked(ownerID string, d *Document) bool {
+	if d == nil {
+		return false
+	}
+	if d.Archived {
+		return true
+	}
+	if strings.TrimSpace(d.BookID) != "" {
+		if b, err := m.getBookLocked(ownerID, d.BookID); err == nil && b != nil && b.Archived {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Manager) GetActiveBookFor(ownerID, id string) (*Book, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	b, err := m.getBookLocked(ownerID, id)
+	if err != nil {
+		return nil, err
+	}
+	if b.Archived {
+		return nil, ErrArchived
+	}
+	return b, nil
+}
+
+func (m *Manager) GetActiveFor(ownerID, idOrPath string) (*Document, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	d, err := m.getLocked(ownerID, idOrPath)
+	if err != nil {
+		return nil, err
+	}
+	if m.isDocArchivedLocked(ownerID, d) {
+		return nil, ErrArchived
+	}
+	return d, nil
+}
+
+func (m *Manager) IsDocArchivedFor(ownerID, idOrPath string) (bool, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	d, err := m.getLocked(ownerID, idOrPath)
+	if err != nil {
+		return false, err
+	}
+	return m.isDocArchivedLocked(ownerID, d), nil
+}
+
+func (m *Manager) GetActiveBookDocsOrdered(ownerID, bookID string) (*Book, []Document, error) {
+	b, docs, err := m.ListBookDocsOrdered(ownerID, bookID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if b.Archived {
+		return nil, nil, ErrArchived
+	}
+	active := make([]Document, 0, len(docs))
+	for _, d := range docs {
+		if !d.Archived {
+			active = append(active, d)
+		}
+	}
+	return b, active, nil
 }
 
 func (m *Manager) ListBookDocsOrdered(ownerID, bookID string) (*Book, []Document, error) {
@@ -1133,6 +1217,9 @@ func (m *Manager) createLocked(ownerID, bookID, groupName, path, title, content 
 	groupName = strings.TrimSpace(groupName)
 	if bookID != "" {
 		if b, err := m.getBookLocked(ownerID, bookID); err == nil {
+			if b.Archived {
+				return nil, ErrArchived
+			}
 			bookID = b.ID
 			if !strings.Contains(path, "/") && !strings.HasPrefix(path, b.Slug+"/") {
 				path = b.Slug + "/" + path
@@ -1250,6 +1337,9 @@ func (m *Manager) updateLockedWithPrev(ownerID, idOrPath, bookID, groupName, new
 	if err != nil {
 		return nil, "", err
 	}
+	if m.isDocArchivedLocked(ownerID, oldDoc) {
+		return nil, "", ErrArchived
+	}
 
 	targetBookID := oldDoc.BookID
 	bookChanged := false
@@ -1262,6 +1352,9 @@ func (m *Manager) updateLockedWithPrev(ownerID, idOrPath, bookID, groupName, new
 			}
 			targetBookID = ""
 		} else if b, bErr := m.getBookLocked(ownerID, trimmedBook); bErr == nil && b != nil {
+			if b.Archived {
+				return nil, "", ErrArchived
+			}
 			if b.ID != oldDoc.BookID {
 				bookChanged = true
 			}

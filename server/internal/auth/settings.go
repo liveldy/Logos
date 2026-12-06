@@ -117,6 +117,133 @@ func (s *Service) ResolveUserWorkbenchTools(uid string) WorkbenchToolsConfig {
 	return WorkbenchToolsConfig{}
 }
 
+const metaSearchCfgKey ctxKey = "logos_auth_metasearch_cfg"
+
+var AllMetaSearchEngines = []string{"searxng", "bing", "baidu", "sogou", "wikipedia", "github", "openalex", "arxiv"}
+
+type MetaSearchConfig struct {
+	EnabledEngines []string `json:"enabled_engines"`
+	DefaultPreset  string   `json:"default_preset"`
+	DefaultLimit   int      `json:"default_limit"`
+	SearXNGURL     string   `json:"searxng_url"`
+}
+
+func WithMetaSearchConfig(ctx context.Context, cfg MetaSearchConfig) context.Context {
+	return context.WithValue(ctx, metaSearchCfgKey, cfg)
+}
+
+func MetaSearchConfigFromContext(ctx context.Context) (MetaSearchConfig, bool) {
+	if ctx == nil {
+		return MetaSearchConfig{}, false
+	}
+	v, ok := ctx.Value(metaSearchCfgKey).(MetaSearchConfig)
+	return v, ok
+}
+
+func ParseMetaSearchMap(prefs map[string]any, fallbackSearXNG string) MetaSearchConfig {
+	cfg := MetaSearchConfig{
+		EnabledEngines: append([]string(nil), AllMetaSearchEngines...),
+		DefaultPreset:  "all",
+		DefaultLimit:   12,
+		SearXNGURL:     strings.TrimRight(strings.TrimSpace(fallbackSearXNG), "/"),
+	}
+	if prefs == nil {
+		return cfg
+	}
+	raw, ok := prefs["metasearch"]
+	if !ok || raw == nil {
+		return cfg
+	}
+	m, ok := raw.(map[string]any)
+	if !ok {
+		return cfg
+	}
+	validSet := make(map[string]bool, len(AllMetaSearchEngines))
+	for _, e := range AllMetaSearchEngines {
+		validSet[e] = true
+	}
+	if arr, ok := m["enabled_engines"].([]any); ok {
+		var picked []string
+		seen := map[string]bool{}
+		for _, item := range arr {
+			if s, ok := item.(string); ok {
+				norm := strings.ToLower(strings.TrimSpace(s))
+				if validSet[norm] && !seen[norm] {
+					seen[norm] = true
+					picked = append(picked, norm)
+				}
+			}
+		}
+		if len(picked) > 0 {
+			cfg.EnabledEngines = picked
+		}
+	}
+	if p, ok := m["default_preset"].(string); ok {
+		lp := strings.ToLower(strings.TrimSpace(p))
+		if lp == "all" || lp == "web" || lp == "academic" || lp == "code" {
+			cfg.DefaultPreset = lp
+		}
+	}
+	switch lim := m["default_limit"].(type) {
+	case float64:
+		if int(lim) >= 1 && int(lim) <= 50 {
+			cfg.DefaultLimit = int(lim)
+		}
+	case int:
+		if lim >= 1 && lim <= 50 {
+			cfg.DefaultLimit = lim
+		}
+	}
+	if su, ok := m["searxng_url"].(string); ok && strings.TrimSpace(su) != "" {
+		cfg.SearXNGURL = strings.TrimRight(strings.TrimSpace(su), "/")
+	}
+	return cfg
+}
+
+func (s *Service) ResolveUserMetaSearchConfig(uid string) MetaSearchConfig {
+	fallbackURL := ""
+	var sysPrefs map[string]any
+	if s != nil && s.cfg != nil {
+		snap := s.cfg.Snapshot()
+		fallbackURL = snap.SearXNGURL
+		sysPrefs = snap.Prefs
+	}
+	if s != nil && uid != "" && !strings.HasPrefix(uid, "client_") {
+		if us, _, _, err := s.loadRawUserSettings(uid); err == nil && us != nil && us.Prefs != nil {
+			if _, hasExplicit := us.Prefs["metasearch"]; hasExplicit {
+				return ParseMetaSearchMap(us.Prefs, fallbackURL)
+			}
+		}
+	}
+	return ParseMetaSearchMap(sysPrefs, fallbackURL)
+}
+
+// MergeMetaSearchConfig overlays a validated non-nil override onto base.
+func MergeMetaSearchConfig(base MetaSearchConfig, ov *MetaSearchConfig) MetaSearchConfig {
+	if ov == nil {
+		return base
+	}
+	raw := map[string]any{
+		"metasearch": map[string]any{
+			"enabled_engines": ov.EnabledEngines,
+			"default_preset":  ov.DefaultPreset,
+			"default_limit":   ov.DefaultLimit,
+			"searxng_url":     ov.SearXNGURL,
+		},
+	}
+	merged := ParseMetaSearchMap(raw, base.SearXNGURL)
+	if len(ov.EnabledEngines) == 0 && len(base.EnabledEngines) > 0 {
+		merged.EnabledEngines = append([]string(nil), base.EnabledEngines...)
+	}
+	if strings.TrimSpace(ov.DefaultPreset) == "" && base.DefaultPreset != "" {
+		merged.DefaultPreset = base.DefaultPreset
+	}
+	if ov.DefaultLimit <= 0 && base.DefaultLimit > 0 {
+		merged.DefaultLimit = base.DefaultLimit
+	}
+	return merged
+}
+
 type ResolvedLLM struct {
 	Provider      string
 	BaseURL       string

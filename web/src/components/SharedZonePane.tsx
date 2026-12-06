@@ -33,7 +33,7 @@ import {
 } from '../api';
 import { browserLocalStore } from '../services/localStore';
 import { Book, CloudUser, DocSummary, Document, ShareChapter, ShareItem, ShareKind } from '../types';
-import { isCustomImageCover, groupAndOrderBookDocs } from '../utils/bookUtils';
+import { isCustomImageCover, isDocEffectivelyArchived, groupAndOrderBookDocs } from '../utils/bookUtils';
 import {
   findLinkedPublishedShare,
   hasRemoteShareUpdate,
@@ -154,7 +154,7 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
       return;
     }
     const [storage, bookId] = compoundKey.split(':');
-    const found = books.find((b) => b.id === bookId && (b.storage || 'local') === storage);
+    const found = books.find((b) => b.id === bookId && (b.storage || 'local') === storage && !b.archived);
     if (!found) return;
     setTitle(found.title);
     setAuthor(found.author || author);
@@ -162,7 +162,7 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
     setDescription(found.description || '');
     setTagsRaw((found.tags || []).join(', '));
 
-    const bookDocs = docs.filter((d) => d.book_id === found.id && (d.storage || 'local') === storage);
+    const bookDocs = docs.filter((d) => d.book_id === found.id && (d.storage || 'local') === storage && !isDocEffectivelyArchived(d, books));
     const { orderedAll } = groupAndOrderBookDocs(found, bookDocs);
     if (storage === 'cloud' && !orderedAll.some((d) => !d.id)) {
       // Load full chapters upfront for exact 32MB feedback & universal snapshot submission
@@ -395,7 +395,7 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
                   onChange={(e) => void handlePickKBBook(e.target.value)}
                 >
                   <option value="">{customChapters.length > 0 && !selectedBookKey ? `已载入书籍（${customChapters.length} 章）` : '-- 请选择知识库书籍 --'}</option>
-                  {books.map((b) => {
+                  {books.filter((b) => !b.archived).map((b) => {
                     const st = b.storage || 'local';
                     return (
                       <option key={`${st}:${b.id}`} value={`${st}:${b.id}`}>
@@ -452,7 +452,7 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
                   onChange={(e) => void handlePickKBDoc(e.target.value)}
                 >
                   <option value="">-- 手动填写或从已有文档载入 --</option>
-                  {docs.map((d) => {
+                  {docs.filter((d) => !isDocEffectivelyArchived(d, books)).map((d) => {
                     const st = d.storage || 'local';
                     return (
                       <option key={`${st}:${d.id}`} value={`${st}:${d.id}`}>

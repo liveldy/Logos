@@ -4,8 +4,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import logosIcon from '../assets/logos.png';
 import { useDialog } from './DialogContext';
 
-export interface LogosQRCardModalProps {
-  modalTitle: string;
+export interface LogosQRCardContentProps {
   subtitle: string;
   pillLabel: string;
   title: string;
@@ -18,6 +17,11 @@ export interface LogosQRCardModalProps {
   warningNote?: string;
   shareTitle: string;
   shareText: string;
+  compact?: boolean;
+}
+
+export interface LogosQRCardModalProps extends LogosQRCardContentProps {
+  modalTitle: string;
   onClose: () => void;
 }
 
@@ -247,8 +251,7 @@ export async function renderLogosQRCardPNG(
   }
 }
 
-export const LogosQRCardModal: React.FC<LogosQRCardModalProps> = ({
-  modalTitle,
+export const LogosQRCardContent: React.FC<LogosQRCardContentProps> = ({
   subtitle,
   pillLabel,
   title,
@@ -261,7 +264,7 @@ export const LogosQRCardModal: React.FC<LogosQRCardModalProps> = ({
   warningNote,
   shareTitle,
   shareText,
-  onClose,
+  compact = false,
 }) => {
   const dialog = useDialog();
   const [copied, setCopied] = useState(false);
@@ -399,6 +402,79 @@ export const LogosQRCardModal: React.FC<LogosQRCardModalProps> = ({
   };
 
   return (
+    <div className={`share-qr-inline-wrap ${compact ? 'is-compact' : ''}`}>
+      <div className="share-qr-stage" ref={qrWrapRef}>
+        <div className="share-qr-card">
+          <div className="share-qr-card-stripe" />
+          <div className="share-qr-card-head">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+              <img src={logosIcon} alt="Logos" className="share-qr-brand-icon" />
+              <div>
+                <div style={{ fontWeight: 700, fontSize: 13.5, color: '#0f172a', lineHeight: 1.15 }}>Logos</div>
+                <div style={{ fontSize: 11, color: '#64748b' }}>{subtitle}</div>
+              </div>
+            </div>
+            <span className="share-qr-kind-pill">{pillLabel}</span>
+          </div>
+
+          <div className="share-qr-card-info">
+            <div className="share-qr-caption">{title}</div>
+            <div className="share-qr-meta">{metaLine}</div>
+            {description && <div className="share-qr-desc">{description}</div>}
+          </div>
+
+          <div className="share-qr-frame">
+            <QRCodeSVG
+              value={qrValue}
+              size={compact ? 168 : 196}
+              level="H"
+              bgColor="#ffffff"
+              fgColor="#0f172a"
+              includeMargin={false}
+              imageSettings={{
+                src: logosIcon,
+                height: compact ? 32 : 38,
+                width: compact ? 32 : 38,
+                excavate: true,
+              }}
+            />
+          </div>
+
+          <div className="share-qr-card-foot">
+            <span>{footLeft}</span>
+            <span className="mono">{footRight}</span>
+          </div>
+        </div>
+
+        {warningNote && <div className="share-warn-note">{warningNote}</div>}
+      </div>
+
+      <div className="share-link-row">
+        <input className="input mono" readOnly value={qrValue} onFocus={(e) => e.target.select()} />
+        <button type="button" className="btn btn-primary" onClick={() => void handleCopy()}>
+          {copied ? <Check size={14} /> : <Copy size={14} />}
+          {copied ? '已复制' : '复制'}
+        </button>
+      </div>
+
+      <div className="share-qr-actions">
+        <button type="button" className="btn" onClick={() => void handleDownloadQR()}>
+          <Download size={14} /> 保存卡片 PNG
+        </button>
+        <button type="button" className="btn" onClick={() => void handleNativeShare()}>
+          <ExternalLink size={14} /> {isMobileDevice || window.LogosAndroidBridge ? '系统分享 / 转发' : '复制图片'}
+        </button>
+      </div>
+    </div>
+  );
+};
+
+export const LogosQRCardModal: React.FC<LogosQRCardModalProps> = ({
+  modalTitle,
+  onClose,
+  ...contentProps
+}) => {
+  return (
     <div className="modal-backdrop">
       <div className="modal-card share-qr-modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
@@ -410,69 +486,7 @@ export const LogosQRCardModal: React.FC<LogosQRCardModalProps> = ({
             <X size={16} />
           </button>
         </div>
-
-        <div className="share-qr-stage" ref={qrWrapRef}>
-          <div className="share-qr-card">
-            <div className="share-qr-card-stripe" />
-            <div className="share-qr-card-head">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                <img src={logosIcon} alt="Logos" className="share-qr-brand-icon" />
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 13.5, color: '#0f172a', lineHeight: 1.15 }}>Logos</div>
-                  <div style={{ fontSize: 11, color: '#64748b' }}>{subtitle}</div>
-                </div>
-              </div>
-              <span className="share-qr-kind-pill">{pillLabel}</span>
-            </div>
-
-            <div className="share-qr-card-info">
-              <div className="share-qr-caption">{title}</div>
-              <div className="share-qr-meta">{metaLine}</div>
-              {description && <div className="share-qr-desc">{description}</div>}
-            </div>
-
-            <div className="share-qr-frame">
-              <QRCodeSVG
-                value={qrValue}
-                size={196}
-                level="H"
-                bgColor="#ffffff"
-                fgColor="#0f172a"
-                includeMargin={false}
-                imageSettings={{
-                  src: logosIcon,
-                  height: 38,
-                  width: 38,
-                  excavate: true,
-                }}
-              />
-            </div>
-
-            <div className="share-qr-card-foot">
-              <span>{footLeft}</span>
-              <span className="mono">{footRight}</span>
-            </div>
-          </div>
-
-          {warningNote && <div className="share-warn-note">{warningNote}</div>}
-        </div>
-
-        <div className="share-link-row">
-          <input className="input mono" readOnly value={qrValue} onFocus={(e) => e.target.select()} />
-          <button type="button" className="btn btn-primary" onClick={() => void handleCopy()}>
-            {copied ? <Check size={14} /> : <Copy size={14} />}
-            {copied ? '已复制' : '复制'}
-          </button>
-        </div>
-
-        <div className="share-qr-actions">
-          <button type="button" className="btn" onClick={() => void handleDownloadQR()}>
-            <Download size={14} /> 保存卡片 PNG
-          </button>
-          <button type="button" className="btn" onClick={() => void handleNativeShare()}>
-            <ExternalLink size={14} /> {isMobileDevice || window.LogosAndroidBridge ? '系统分享 / 转发' : '复制图片'}
-          </button>
-        </div>
+        <LogosQRCardContent {...contentProps} />
       </div>
     </div>
   );

@@ -1,14 +1,17 @@
-import React, { useEffect, useState } from 'react';
-import { Bell, Check, Cloud, Cpu, Download, Info, Languages, Play, RefreshCw, Sliders, Sparkles, Square, Volume2, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Bell, Check, Cloud, Cpu, Download, Globe, Info, Languages, Play, RefreshCw, Sliders, Sparkles, Square, Volume2, X } from 'lucide-react';
 import {
+  ALL_METASEARCH_ENGINES,
   api,
   CLIENT_APP_VERSION,
   getLegacyGuestLLM,
   getSavedUserLLM,
+  loadMetaSearchPrefs,
   loadNotificationPrefs,
   loadUserLinguisticsPrefs,
   loadWorkbenchToolsPrefs,
   saveLocalLinguisticsPrefs,
+  saveLocalMetaSearchPrefs,
   saveLocalNotificationPrefs,
   saveLocalWorkbenchToolsPrefs,
   saveUserLLM,
@@ -19,6 +22,9 @@ import {
   FreeTranslateProvider,
   LinguisticsDisplayMode,
   LLMModelInfo,
+  MetaSearchEngineId,
+  MetaSearchPrefs,
+  MetaSearchPreset,
   NotificationSettings,
   PinyinToneStyle,
   SystemStatus,
@@ -167,10 +173,22 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
   const [downloadingUpdate, setDownloadingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateManifest | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'models' | 'linguistics' | 'speech' | 'workbench' | 'notifications' | 'about'>('models');
+  type SettingsSectionId = 'models' | 'linguistics' | 'speech' | 'search' | 'workbench' | 'notifications' | 'about';
+  const [activeTab, setActiveTab] = useState<SettingsSectionId>('models');
   const [lingPrefs, setLingPrefs] = useState<UserLinguisticsPrefs>(() => loadUserLinguisticsPrefs(null, uid));
+  const [msPrefs, setMsPrefs] = useState<MetaSearchPrefs>(() => loadMetaSearchPrefs(null, uid));
   const [wbTools, setWbTools] = useState<WorkbenchToolsConfig>(() => loadWorkbenchToolsPrefs(null, uid));
   const [notifyPrefs, setNotifyPrefs] = useState<NotificationSettings>(() => loadNotificationPrefs(null, uid));
+  const scrollBodyRef = useRef<HTMLDivElement>(null);
+  const sectionRefs = useRef<Record<SettingsSectionId, HTMLElement | null>>({
+    models: null,
+    linguistics: null,
+    speech: null,
+    search: null,
+    workbench: null,
+    notifications: null,
+    about: null,
+  });
   const [sysVoices, setSysVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [webPerm, setWebPerm] = useState<string>(() => (typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'));
 
@@ -180,6 +198,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
 
   useEffect(() => {
     setLingPrefs(loadUserLinguisticsPrefs(null, uid));
+    setMsPrefs(loadMetaSearchPrefs(null, uid));
     setWbTools(loadWorkbenchToolsPrefs(null, uid));
     setNotifyPrefs(loadNotificationPrefs(null, uid));
   }, [uid]);
@@ -211,6 +230,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             setDefaultPolicy(us.default_policy || c.default_policy || 'ask_always');
             const mergedServerPrefs = us.prefs || c.prefs;
             setLingPrefs(loadUserLinguisticsPrefs(mergedServerPrefs, uid));
+            setMsPrefs(loadMetaSearchPrefs(mergedServerPrefs, uid));
             setWbTools(loadWorkbenchToolsPrefs(mergedServerPrefs, uid));
             setNotifyPrefs(loadNotificationPrefs(mergedServerPrefs, uid));
             saveUserLLM(
@@ -239,6 +259,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
         }
         if (c.prefs) {
           setLingPrefs(loadUserLinguisticsPrefs(c.prefs, uid));
+          setMsPrefs(loadMetaSearchPrefs(c.prefs, uid));
           setWbTools(loadWorkbenchToolsPrefs(c.prefs, uid));
           setNotifyPrefs(loadNotificationPrefs(c.prefs, uid));
         }
@@ -319,6 +340,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     setMsg('');
     setErr('');
     saveLocalLinguisticsPrefs(lingPrefs, uid);
+    const savedMs = saveLocalMetaSearchPrefs(msPrefs, uid);
     saveLocalWorkbenchToolsPrefs(wbTools, uid);
     saveLocalNotificationPrefs(notifyPrefs, uid);
     if (window.go?.main?.App?.SetBackgroundMode) {
@@ -326,6 +348,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     }
     const combinedPrefs: Record<string, any> = {
       ...lingPrefs,
+      metasearch: savedMs,
       workbench_tools: wbTools,
       notifications: notifyPrefs,
     };
@@ -397,9 +420,51 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
   const displayModels = filteredModels.length > 0 ? filteredModels : modelsList;
   const hasNewerVersion = updateInfo && compareSemver(updateInfo.latest_version, CLIENT_APP_VERSION) > 0;
 
+  const jumpToSection = (sec: SettingsSectionId) => {
+    setActiveTab(sec);
+    const el = sectionRefs.current[sec];
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const handleSettingsScroll = () => {
+    const scroller = scrollBodyRef.current;
+    if (!scroller) return;
+    if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 20) {
+      setActiveTab('about');
+      return;
+    }
+    const order: SettingsSectionId[] = ['models', 'linguistics', 'speech', 'search', 'workbench', 'notifications', 'about'];
+    const baseTop = scroller.getBoundingClientRect().top;
+    let current: SettingsSectionId = 'models';
+    for (const id of order) {
+      const el = sectionRefs.current[id];
+      if (!el) continue;
+      if (el.getBoundingClientRect().top - baseTop <= 42) {
+        current = id;
+      }
+    }
+    setActiveTab(current);
+  };
+
+  const toggleSearchEngine = (engId: MetaSearchEngineId) => {
+    setMsPrefs((prev) => {
+      const has = prev.enabled_engines.includes(engId);
+      if (has && prev.enabled_engines.length <= 1) {
+        dialog.toast('至少需要保留一个启用的搜索引擎', 'warn');
+        return prev;
+      }
+      const next = has
+        ? prev.enabled_engines.filter((x) => x !== engId)
+        : [...prev.enabled_engines, engId];
+      return { ...prev, enabled_engines: next };
+    });
+  };
+
   return (
     <div className="modal-backdrop">
-      <div className="modal-card" style={{ maxWidth: 680, maxHeight: '90dvh', display: 'flex', flexDirection: 'column' }} onClick={(e) => e.stopPropagation()}>
+      <div className="modal-card settings-modal-fixed" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexShrink: 0 }}>
           <h3 style={{ margin: 0 }}>设置</h3>
           <button className="btn btn-icon" onClick={onClose} title="关闭" aria-label="关闭">
@@ -407,14 +472,14 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
           </button>
         </div>
 
-        {/* Settings Tabs Navigation */}
-        <div className="settings-tabs-bar" role="tablist" aria-label="设置分页">
+        {/* Settings Single-Page Anchor Navigation */}
+        <div className="settings-tabs-bar is-sticky-jump" role="tablist" aria-label="设置目录跳转">
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'models'}
             className={`settings-tab-btn ${activeTab === 'models' ? 'active' : ''}`}
-            onClick={() => setActiveTab('models')}
+            onClick={() => jumpToSection('models')}
           >
             <Cpu size={14} /> 模型配置
           </button>
@@ -423,7 +488,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             role="tab"
             aria-selected={activeTab === 'linguistics'}
             className={`settings-tab-btn ${activeTab === 'linguistics' ? 'active' : ''}`}
-            onClick={() => setActiveTab('linguistics')}
+            onClick={() => jumpToSection('linguistics')}
           >
             <Languages size={14} /> 翻译与标音
           </button>
@@ -432,16 +497,25 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             role="tab"
             aria-selected={activeTab === 'speech'}
             className={`settings-tab-btn ${activeTab === 'speech' ? 'active' : ''}`}
-            onClick={() => setActiveTab('speech')}
+            onClick={() => jumpToSection('speech')}
           >
             <Volume2 size={14} /> 朗读配置
           </button>
           <button
             type="button"
             role="tab"
+            aria-selected={activeTab === 'search'}
+            className={`settings-tab-btn ${activeTab === 'search' ? 'active' : ''}`}
+            onClick={() => jumpToSection('search')}
+          >
+            <Globe size={14} /> 聚合搜索
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={activeTab === 'workbench'}
             className={`settings-tab-btn ${activeTab === 'workbench' ? 'active' : ''}`}
-            onClick={() => setActiveTab('workbench')}
+            onClick={() => jumpToSection('workbench')}
           >
             <Sliders size={14} /> 工作台
           </button>
@@ -450,7 +524,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             role="tab"
             aria-selected={activeTab === 'notifications'}
             className={`settings-tab-btn ${activeTab === 'notifications' ? 'active' : ''}`}
-            onClick={() => setActiveTab('notifications')}
+            onClick={() => jumpToSection('notifications')}
           >
             <Bell size={14} /> 通知与后台
           </button>
@@ -459,14 +533,23 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             role="tab"
             aria-selected={activeTab === 'about'}
             className={`settings-tab-btn ${activeTab === 'about' ? 'active' : ''}`}
-            onClick={() => setActiveTab('about')}
+            onClick={() => jumpToSection('about')}
           >
             <Info size={14} /> 关于与更新
           </button>
         </div>
 
-        <div style={{ overflowY: 'auto', flex: 1, paddingRight: 2 }}>
-          {activeTab === 'models' && (
+        <div ref={scrollBodyRef} onScroll={handleSettingsScroll} className="settings-single-scroll">
+          <section
+            ref={(el) => {
+              sectionRefs.current.models = el;
+            }}
+            data-sec="models"
+            className="settings-anchor-section"
+          >
+            <div className="settings-section-heading">
+              <Cpu size={14} color="var(--accent)" /> <span>模型配置</span>
+            </div>
             <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -657,9 +740,18 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                 </div>
               )}
             </div>
-          )}
+          </section>
 
-          {activeTab === 'linguistics' && (
+          <section
+            ref={(el) => {
+              sectionRefs.current.linguistics = el;
+            }}
+            data-sec="linguistics"
+            className="settings-anchor-section"
+          >
+            <div className="settings-section-heading">
+              <Languages size={14} color="var(--accent)" /> <span>翻译与标音</span>
+            </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <strong>文档翻译配置</strong>
@@ -755,9 +847,18 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                 </label>
               </div>
             </div>
-          )}
+          </section>
 
-          {activeTab === 'speech' && (
+          <section
+            ref={(el) => {
+              sectionRefs.current.speech = el;
+            }}
+            data-sec="speech"
+            className="settings-anchor-section"
+          >
+            <div className="settings-section-heading">
+              <Volume2 size={14} color="var(--accent)" /> <span>朗读配置</span>
+            </div>
             <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 12 }}>
               <strong>朗读引擎与音色参数</strong>
               <div className="form-grid-2">
@@ -866,9 +967,93 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                 </button>
               </div>
             </div>
-          )}
+          </section>
 
-          {activeTab === 'workbench' && (
+          <section
+            ref={(el) => {
+              sectionRefs.current.search = el;
+            }}
+            data-sec="search"
+            className="settings-anchor-section"
+          >
+            <div className="settings-section-heading">
+              <Globe size={14} color="var(--accent)" /> <span>聚合搜索引擎</span>
+            </div>
+            <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 4 }}>启用的检索来源（作用于工作台与 Logos 助手检索）</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>
+                  仅对勾选的搜索引擎发起并发聚合抓取，未勾选的来源将自动跳过以提升检索速度与信噪比。
+                </div>
+                <div className="search-engines-grid">
+                  {ALL_METASEARCH_ENGINES.map((eng) => {
+                    const checked = msPrefs.enabled_engines.includes(eng.id);
+                    return (
+                      <label key={eng.id} className={`search-engine-check ${checked ? 'is-active' : ''}`}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleSearchEngine(eng.id)}
+                        />
+                        <span style={{ fontWeight: 500 }}>{eng.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="form-grid-2">
+                <div>
+                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>默认聚合模式</label>
+                  <select
+                    className="select"
+                    value={msPrefs.default_preset}
+                    onChange={(e) => setMsPrefs((p) => ({ ...p, default_preset: e.target.value as MetaSearchPreset }))}
+                  >
+                    <option value="all">全引擎聚合 (all)</option>
+                    <option value="web">通用网页检索 (web)</option>
+                    <option value="academic">学术论文与百科 (academic)</option>
+                    <option value="code">GitHub 与技术 (code)</option>
+                  </select>
+                </div>
+                <div>
+                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>单次返回结果上限（1-50 条）</label>
+                  <input
+                    className="input"
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={msPrefs.default_limit}
+                    onChange={(e) => {
+                      const n = Math.max(1, Math.min(50, Number(e.target.value) || 12));
+                      setMsPrefs((p) => ({ ...p, default_limit: n }));
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>自定义 SearXNG 节点地址（可选）</label>
+                <input
+                  className="input mono"
+                  value={msPrefs.searxng_url}
+                  onChange={(e) => setMsPrefs((p) => ({ ...p, searxng_url: e.target.value }))}
+                  placeholder="留空则使用服务端默认公共/私有 SearXNG 节点，例如 http://127.0.0.1:8080"
+                />
+              </div>
+            </div>
+          </section>
+
+          <section
+            ref={(el) => {
+              sectionRefs.current.workbench = el;
+            }}
+            data-sec="workbench"
+            className="settings-anchor-section"
+          >
+            <div className="settings-section-heading">
+              <Sliders size={14} color="var(--accent)" /> <span>工作台模块</span>
+            </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <strong>核心工具（始终启用）</strong>
@@ -947,9 +1132,18 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                 </label>
               </div>
             </div>
-          )}
+          </section>
 
-          {activeTab === 'notifications' && (
+          <section
+            ref={(el) => {
+              sectionRefs.current.notifications = el;
+            }}
+            data-sec="notifications"
+            className="settings-anchor-section"
+          >
+            <div className="settings-section-heading">
+              <Bell size={14} color="var(--accent)" /> <span>通知与后台</span>
+            </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <strong>实时消息与任务通知</strong>
@@ -1065,9 +1259,18 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                 </div>
               </div>
             </div>
-          )}
+          </section>
 
-          {activeTab === 'about' && (
+          <section
+            ref={(el) => {
+              sectionRefs.current.about = el;
+            }}
+            data-sec="about"
+            className="settings-anchor-section"
+          >
+            <div className="settings-section-heading">
+              <Info size={14} color="var(--accent)" /> <span>关于与更新</span>
+            </div>
             <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -1115,18 +1318,16 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                 </div>
               )}
             </div>
-          )}
+          </section>
         </div>
 
         <div style={{ paddingTop: 10, borderTop: '1px solid var(--border)', marginTop: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexShrink: 0 }}>
           <div style={{ fontSize: 12.5 }}>
             {err ? <span style={{ color: 'var(--danger)' }}>{err}</span> : <span style={{ color: 'var(--ok)' }}>{msg}</span>}
           </div>
-          {activeTab !== 'about' && (
-            <button className="btn btn-primary" disabled={saving} onClick={saveConfig}>
-              <Check size={15} /> {saving ? '保存中...' : '保存全部设置'}
-            </button>
-          )}
+          <button className="btn btn-primary" disabled={saving} onClick={saveConfig}>
+            <Check size={15} /> {saving ? '保存中...' : '保存全部设置'}
+          </button>
         </div>
       </div>
     </div>

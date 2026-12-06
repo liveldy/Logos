@@ -6,7 +6,6 @@ import {
   Copy,
   GraduationCap,
   MessageSquare,
-  QrCode,
   RefreshCw,
   Search,
   Send,
@@ -19,7 +18,7 @@ import {
 import { api, resolvePublicAddFriendUrl } from '../api';
 import { CloudUser, FriendDirectMessage, FriendEntry, FriendsOverview, FriendUserProfile } from '../types';
 import { useDialog } from './DialogContext';
-import { LogosQRCardModal } from './LogosQRCard';
+import { LogosQRCardContent } from './LogosQRCard';
 import { MarkdownLatexView } from './MarkdownLatexView';
 
 interface Props {
@@ -52,7 +51,6 @@ export const FriendsModal: React.FC<Props> = ({
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState<'list' | 'requests' | 'add'>(initialAddFriendId ? 'add' : 'list');
   const [copiedId, setCopiedId] = useState(false);
-  const [showMyQR, setShowMyQR] = useState(false);
 
   const [query, setQuery] = useState(initialAddFriendId || '');
   const [searching, setSearching] = useState(false);
@@ -259,11 +257,10 @@ export const FriendsModal: React.FC<Props> = ({
   return (
     <div className="modal-backdrop">
       <div
-        className="modal-card"
-        style={{ maxWidth: 660, maxHeight: '88dvh', display: 'flex', flexDirection: 'column' }}
+        className="modal-card friends-modal-fixed"
         onClick={(e) => e.stopPropagation()}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexShrink: 0 }}>
           <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
             <Users size={18} color="var(--accent)" />
             <span>{chatFriend ? `与 ${chatFriend.remark || chatFriend.display_name} 对话` : '好友与协作圈'}</span>
@@ -284,7 +281,7 @@ export const FriendsModal: React.FC<Props> = ({
         </div>
 
         {!user ? (
-          <div style={{ textAlign: 'center', padding: '26px 12px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+          <div style={{ textAlign: 'center', flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: '26px 12px' }}>
             <Users size={34} color="var(--accent)" />
             <div style={{ fontWeight: 600 }}>登录后启用好友系统</div>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted)', maxWidth: 360 }}>
@@ -301,176 +298,171 @@ export const FriendsModal: React.FC<Props> = ({
               前往 Holos 登录
             </button>
           </div>
-        ) : chatFriend ? (
-          <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div className="friend-chat-topbar">
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => setChatFriend(null)}
-              >
-                <ArrowLeft size={13} /> 返回好友列表
-              </button>
-              <div style={{ flex: 1, minWidth: 0, fontSize: 12, color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                @{chatFriend.username} · <span className="mono">{chatFriend.friend_id}</span>
-              </div>
-              <button
-                type="button"
-                className="btn btn-icon btn-sm"
-                disabled={loadingChat}
-                onClick={() => void openChatWithFriend(chatFriend)}
-                title="刷新消息"
-              >
-                <RefreshCw size={13} className={loadingChat ? 'spin' : ''} />
-              </button>
-            </div>
+        ) : (
+          <div className="friends-modal-body-grid">
+            <div className="friends-main-col">
+              {chatFriend ? (
+                <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div className="friend-chat-topbar">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setChatFriend(null)}
+                    >
+                      <ArrowLeft size={13} /> 返回好友列表
+                    </button>
+                    <div style={{ flex: 1, minWidth: 0, fontSize: 12, color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      @{chatFriend.username} · <span className="mono">{chatFriend.friend_id}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-icon btn-sm"
+                      disabled={loadingChat}
+                      onClick={() => void openChatWithFriend(chatFriend)}
+                      title="刷新消息"
+                    >
+                      <RefreshCw size={13} className={loadingChat ? 'spin' : ''} />
+                    </button>
+                  </div>
 
-            <div className="friend-chat-thread">
-              {loadingChat && chatMsgs.length === 0 ? (
-                <div className="storage-empty-row">正在加载聊天记录...</div>
-              ) : chatMsgs.length === 0 ? (
-                <div className="storage-empty-row">
-                  暂无消息记录，支持发送 Logos Markdown 与 LaTeX 公式；你的 Logos 助手也可代你发送消息。
+                  <div className="friend-chat-thread">
+                    {loadingChat && chatMsgs.length === 0 ? (
+                      <div className="storage-empty-row">正在加载聊天记录...</div>
+                    ) : chatMsgs.length === 0 ? (
+                      <div className="storage-empty-row">
+                        暂无消息记录，支持发送 Logos Markdown 与 LaTeX 公式；你的 Logos 助手也可代你发送消息。
+                      </div>
+                    ) : (
+                      chatMsgs.map((m) => {
+                        const isMine = m.sender_id === myId;
+                        const isAI = m.sender_type === 'ai_assistant';
+                        return (
+                          <div
+                            key={m.id}
+                            className={`friend-chat-bubble-row ${isMine ? 'mine' : 'peer'}`}
+                          >
+                            <div className={`friend-chat-bubble ${isMine ? 'mine' : 'peer'} ${isAI ? 'ai-sent' : ''}`}>
+                              <div className="friend-chat-meta">
+                                <span style={{ fontWeight: 600 }}>
+                                  {m.sender_name || (isMine ? user.display_name || user.username : chatFriend.remark || chatFriend.display_name)}
+                                </span>
+                                {isAI && (
+                                  <span className="friend-ai-badge">
+                                    <Bot size={11} />
+                                    <span>{m.assistant_label || 'Logos AI 助手'}</span>
+                                  </span>
+                                )}
+                                <span style={{ color: 'var(--text-muted)', fontSize: 10.5, marginLeft: 'auto' }}>
+                                  {m.created_at ? m.created_at.slice(5, 16).replace('T', ' ') : ''}
+                                </span>
+                              </div>
+                              <div className="friend-chat-md">
+                                <MarkdownLatexView content={m.content} theme={theme} />
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                    <div ref={chatEndRef} />
+                  </div>
+
+                  <form onSubmit={handleSendDirectMessage} className="friend-chat-composer">
+                    <textarea
+                      className="input friend-chat-textarea"
+                      rows={3}
+                      value={chatInput}
+                      onChange={(e) => setChatInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault();
+                          void handleSendDirectMessage();
+                        }
+                      }}
+                      placeholder="输入消息（支持 Logos Markdown / $LaTeX$ 公式 / 代码块，Enter 发送，Shift+Enter 换行）"
+                    />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                        支持标准 Markdown 与公式渲染；Logos 助手也可按需代发好友消息
+                      </span>
+                      <button
+                        type="submit"
+                        className="btn btn-primary btn-sm"
+                        disabled={sendingChat || !chatInput.trim()}
+                      >
+                        <Send size={13} /> {sendingChat ? '发送中...' : '发送'}
+                      </button>
+                    </div>
+                  </form>
                 </div>
               ) : (
-                chatMsgs.map((m) => {
-                  const isMine = m.sender_id === myId;
-                  const isAI = m.sender_type === 'ai_assistant';
-                  return (
-                    <div
-                      key={m.id}
-                      className={`friend-chat-bubble-row ${isMine ? 'mine' : 'peer'}`}
-                    >
-                      <div className={`friend-chat-bubble ${isMine ? 'mine' : 'peer'} ${isAI ? 'ai-sent' : ''}`}>
-                        <div className="friend-chat-meta">
-                          <span style={{ fontWeight: 600 }}>
-                            {m.sender_name || (isMine ? user.display_name || user.username : chatFriend.remark || chatFriend.display_name)}
-                          </span>
-                          {isAI && (
-                            <span className="friend-ai-badge">
-                              <Bot size={11} />
-                              <span>{m.assistant_label || 'Logos AI 助手'}</span>
-                            </span>
-                          )}
-                          <span style={{ color: 'var(--text-muted)', fontSize: 10.5, marginLeft: 'auto' }}>
-                            {m.created_at ? m.created_at.slice(5, 16).replace('T', ' ') : ''}
-                          </span>
-                        </div>
-                        <div className="friend-chat-md">
-                          <MarkdownLatexView content={m.content} theme={theme} />
-                        </div>
-                      </div>
+                <>
+                  {/* My User ID bar */}
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      flexWrap: 'wrap',
+                      padding: '8px 12px',
+                      borderRadius: 10,
+                      background: 'var(--bg-elevated)',
+                      border: '1px solid var(--border)',
+                      marginBottom: 10,
+                      flexShrink: 0,
+                    }}
+                  >
+                    <div style={{ fontSize: 12.5 }}>
+                      我的用户 ID：<code className="mono" style={{ fontWeight: 600 }}>{myId}</code>
                     </div>
-                  );
-                })
-              )}
-              <div ref={chatEndRef} />
-            </div>
-
-            <form onSubmit={handleSendDirectMessage} className="friend-chat-composer">
-              <textarea
-                className="input friend-chat-textarea"
-                rows={3}
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    void handleSendDirectMessage();
-                  }
-                }}
-                placeholder="输入消息（支持 Logos Markdown / $LaTeX$ 公式 / 代码块，Enter 发送，Shift+Enter 换行）"
-              />
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                  支持标准 Markdown 与公式渲染；Logos 助手也可按需代发好友消息
-                </span>
-                <button
-                  type="submit"
-                  className="btn btn-primary btn-sm"
-                  disabled={sendingChat || !chatInput.trim()}
-                >
-                  <Send size={13} /> {sendingChat ? '发送中...' : '发送'}
-                </button>
-              </div>
-            </form>
-          </div>
-        ) : (
-          <>
-            {/* My User ID bar */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-                flexWrap: 'wrap',
-                padding: '8px 12px',
-                borderRadius: 10,
-                background: 'var(--bg-elevated)',
-                border: '1px solid var(--border)',
-                marginBottom: 10,
-              }}
-            >
-              <div style={{ fontSize: 12.5 }}>
-                我的用户 ID：<code className="mono" style={{ fontWeight: 600 }}>{myId}</code>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => {
-                    void navigator.clipboard.writeText(myId).then(() => {
-                      setCopiedId(true);
-                      dialog.toast('已复制用户 ID', 'success');
-                      setTimeout(() => setCopiedId(false), 1500);
-                    });
-                  }}
-                >
-                  {copiedId ? <Check size={12} /> : <Copy size={12} />} {copiedId ? '已复制' : '复制我的 ID'}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-primary"
-                  onClick={() => setShowMyQR(true)}
-                >
-                  <QrCode size={12} /> 我的好友二维码
-                </button>
-              </div>
-            </div>
-
-            {/* Sub-tabs */}
-            <div className="settings-tabs-bar" style={{ marginBottom: 10 }}>
-              <button
-                type="button"
-                className={`settings-tab-btn ${tab === 'list' ? 'active' : ''}`}
-                onClick={() => setTab('list')}
-              >
-                我的好友 ({friends.length})
-              </button>
-              <button
-                type="button"
-                className={`settings-tab-btn ${tab === 'requests' ? 'active' : ''}`}
-                onClick={() => setTab('requests')}
-              >
-                好友申请 {incoming.length > 0 && <span className="badge badge-danger" style={{ marginLeft: 4 }}>{incoming.length}</span>}
-              </button>
-              <button
-                type="button"
-                className={`settings-tab-btn ${tab === 'add' ? 'active' : ''}`}
-                onClick={() => setTab('add')}
-              >
-                <UserPlus size={13} /> 通过 ID 添加
-              </button>
-            </div>
-
-            <div style={{ overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {tab === 'list' && (
-                friends.length === 0 ? (
-                  <div className="storage-empty-row">
-                    暂无好友，点击「通过 ID 添加」或展示「我的好友二维码」发起连接
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(myId).then(() => {
+                          setCopiedId(true);
+                          dialog.toast('已复制用户 ID', 'success');
+                          setTimeout(() => setCopiedId(false), 1500);
+                        });
+                      }}
+                    >
+                      {copiedId ? <Check size={12} /> : <Copy size={12} />} {copiedId ? '已复制' : '复制我的 ID'}
+                    </button>
                   </div>
-                ) : (
+
+                  {/* Sub-tabs */}
+                  <div className="settings-tabs-bar" style={{ marginBottom: 10, flexShrink: 0 }}>
+                    <button
+                      type="button"
+                      className={`settings-tab-btn ${tab === 'list' ? 'active' : ''}`}
+                      onClick={() => setTab('list')}
+                    >
+                      我的好友 ({friends.length})
+                    </button>
+                    <button
+                      type="button"
+                      className={`settings-tab-btn ${tab === 'requests' ? 'active' : ''}`}
+                      onClick={() => setTab('requests')}
+                    >
+                      好友申请 {incoming.length > 0 && <span className="badge badge-danger" style={{ marginLeft: 4 }}>{incoming.length}</span>}
+                    </button>
+                    <button
+                      type="button"
+                      className={`settings-tab-btn ${tab === 'add' ? 'active' : ''}`}
+                      onClick={() => setTab('add')}
+                    >
+                      <UserPlus size={13} /> 通过 ID 添加
+                    </button>
+                  </div>
+
+                  <div style={{ overflowY: 'auto', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {tab === 'list' && (
+                      friends.length === 0 ? (
+                        <div className="storage-empty-row">
+                          暂无好友，可通过左侧 ID 添加或让好友扫描右侧二维码名片发起连接
+                        </div>
+                      ) : (
                   friends.map((f) => (
                     <div key={f.id} className="storage-item-row">
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
@@ -661,26 +653,31 @@ export const FriendsModal: React.FC<Props> = ({
                   })}
                 </div>
               )}
+                  </div>
+                </>
+              )}
             </div>
-          </>
+
+            {/* Permanent embedded Friend QR Card — loaded directly inside the fixed Friends modal */}
+            <aside className="friends-qr-aside" aria-label="我的好友二维码名片">
+              <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text)' }}>我的好友二维码名片</div>
+              <LogosQRCardContent
+                compact
+                subtitle="好友连接名片"
+                pillLabel="好友名片"
+                title={user.display_name || user.username}
+                metaLine={`@${user.username} · ID: ${myId}`}
+                qrValue={resolvePublicAddFriendUrl(myId)}
+                footLeft="Logos 扫码即可添加好友"
+                footRight={`ID:${myId.slice(0, 10)}`}
+                cardFilename={`${(user.display_name || user.username || 'logos').replace(/[<>:"/\\|?*]+/g, '_')}-好友名片.png`}
+                shareTitle={`添加 ${user.display_name || user.username} 为 Logos 好友`}
+                shareText={`来 Logos 加我为好友：${user.display_name || user.username}\n${resolvePublicAddFriendUrl(myId)}`}
+              />
+            </aside>
+          </div>
         )}
       </div>
-      {showMyQR && user && (
-        <LogosQRCardModal
-          modalTitle="我的好友二维码名片"
-          subtitle="好友连接名片"
-          pillLabel="好友名片"
-          title={user.display_name || user.username}
-          metaLine={`@${user.username} · ID: ${myId}`}
-          qrValue={resolvePublicAddFriendUrl(myId)}
-          footLeft="Logos 扫码即可添加好友"
-          footRight={`ID:${myId.slice(0, 10)}`}
-          cardFilename={`${(user.display_name || user.username || 'logos').replace(/[<>:"/\\|?*]+/g, '_')}-好友名片.png`}
-          shareTitle={`添加 ${user.display_name || user.username} 为 Logos 好友`}
-          shareText={`来 Logos 加我为好友：${user.display_name || user.username}\n${resolvePublicAddFriendUrl(myId)}`}
-          onClose={() => setShowMyQR(false)}
-        />
-      )}
     </div>
   );
 };

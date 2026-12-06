@@ -5297,3 +5297,169 @@ button.tool-artifact-link {
   background: var(--accent);
   flex-shrink: 0;
 }
+
+/* Fixed-size Multi-Section Settings & Friends Modals */
+.modal-card.settings-modal-fixed {
+  width: min(780px, 94vw);
+  max-width: min(780px, 94vw);
+  height: min(670px, 88dvh);
+  max-height: min(670px, 88dvh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.settings-tabs-bar.is-sticky-jump {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 6px;
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.settings-single-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  scroll-behavior: smooth;
+}
+
+.settings-anchor-section {
+  scroll-margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+  padding-bottom: 4px;
+  border-bottom: 1px dashed var(--border);
+}
+
+.search-engines-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 8px;
+}
+
+.search-engine-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  cursor: pointer;
+  font-size: 12.5px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.search-engine-check.is-active {
+  border-color: rgba(37, 99, 235, 0.5);
+  background: rgba(37, 99, 235, 0.08);
+}
+
+.modal-card.friends-modal-fixed {
+  width: min(880px, 94vw);
+  max-width: min(880px, 94vw);
+  height: min(640px, 86dvh);
+  max-height: min(640px, 86dvh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.friends-modal-body-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 304px;
+  gap: 14px;
+  overflow: hidden;
+}
+
+.friends-main-col {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.friends-main-col .friend-chat-thread {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+}
+
+.friends-qr-aside {
+  min-height: 0;
+  overflow-y: auto;
+  border-left: 1px solid var(--border);
+  padding-left: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.share-qr-inline-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.share-qr-inline-wrap.is-compact .share-qr-card {
+  padding: 0 12px 12px;
+}
+
+.share-qr-inline-wrap.is-compact .share-qr-card-stripe {
+  width: calc(100% + 24px);
+  margin-bottom: 10px;
+}
+
+.share-qr-inline-wrap.is-compact .share-qr-frame {
+  padding: 8px;
+}
+
+@media (max-width: 768px) {
+  .modal-card.settings-modal-fixed {
+    width: 96vw;
+    max-width: 96vw;
+    height: 88dvh;
+    max-height: 88dvh;
+  }
+  .modal-card.friends-modal-fixed {
+    width: 96vw;
+    max-width: 96vw;
+    height: 88dvh;
+    max-height: 88dvh;
+  }
+  .friends-modal-body-grid {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+  .friends-main-col {
+    min-height: 360px;
+  }
+  .friends-qr-aside {
+    border-left: none;
+    border-top: 1px solid var(--border);
+    padding-left: 0;
+    padding-top: 12px;
+    overflow: visible;
+  }
+}

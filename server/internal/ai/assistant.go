@@ -134,6 +134,7 @@ type Assistant struct {
 	socialMgr   SocialAccessor
 	collabMgr   CollabAccessor
 	wbResolver  func(ownerID string) WorkbenchToolsConfig
+	msResolver  func(ownerID string) auth.MetaSearchConfig
 	registry    *tools.Registry
 	audit       *audit.Logger
 	eventHook   func(ownerID, evtType string, payload any)
@@ -770,10 +771,11 @@ type LLMOverride struct {
 }
 
 type LocalDocRef struct {
-	ID      string `json:"id"`
-	Title   string `json:"title"`
-	Path    string `json:"path"`
-	Content string `json:"content"`
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Path     string `json:"path"`
+	Content  string `json:"content"`
+	Archived bool   `json:"archived,omitempty"`
 }
 
 func (a *Assistant) SetShareManager(sm ShareAccessor) {
@@ -800,9 +802,10 @@ type ChatRequest struct {
 	ShareRefs      []ShareRefInput       `json:"share_refs,omitempty"`
 	Attachments    []string              `json:"attachments"` // Uploaded file paths in uploads/
 	DefaultPolicy  string                `json:"default_policy,omitempty"`
-	LLM            *LLMOverride          `json:"llm,omitempty"`
-	WorkbenchTools *WorkbenchToolsConfig `json:"workbench_tools,omitempty"`
-	SkipUserSave   bool                  `json:"-"`
+	LLM            *LLMOverride           `json:"llm,omitempty"`
+	WorkbenchTools *WorkbenchToolsConfig  `json:"workbench_tools,omitempty"`
+	MetaSearch     *auth.MetaSearchConfig `json:"metasearch,omitempty"`
+	SkipUserSave   bool                   `json:"-"`
 	ResumePartial  string                `json:"-"`
 }
 
@@ -1377,20 +1380,25 @@ func (a *Assistant) executeChatSession(
 		// Build user message with optional referenced docs & attachments metadata
 		userMeta := map[string]any{}
 		if len(req.DocRefs) > 0 {
-			userMeta["doc_refs"] = req.DocRefs
+			var activeIDs []string
 			var refItems []map[string]string
 			for _, rid := range req.DocRefs {
-				if d, dErr := a.kbMgr.GetFor(ownerID, rid); dErr == nil && d != nil {
+				if d, dErr := a.kbMgr.GetActiveFor(ownerID, rid); dErr == nil && d != nil {
+					activeIDs = append(activeIDs, d.ID)
 					refItems = append(refItems, map[string]string{"id": d.ID, "title": d.Title})
 				}
 			}
-			if len(refItems) > 0 {
+			if len(activeIDs) > 0 {
+				userMeta["doc_refs"] = activeIDs
 				userMeta["doc_ref_items"] = refItems
 			}
 		}
 		if len(req.LocalDocRefs) > 0 {
 			var localTitles []map[string]string
 			for _, ld := range req.LocalDocRefs {
+				if ld.Archived {
+					continue
+				}
 				if ld.Title != "" || ld.ID != "" {
 					localTitles = append(localTitles, map[string]string{"id": ld.ID, "title": ld.Title})
 				}
@@ -1424,7 +1432,8 @@ func (a *Assistant) executeChatSession(
 
 		// Support direct slash commands even without an external LLM key
 		if strings.HasPrefix(strings.TrimSpace(req.Message), "/") {
-			if handled, err := a.trySlashCommand(ctx, sess, req, emit); handled {
+			slashCtx := auth.WithMetaSearchConfig(ctx, a.resolveMetaSearchForRequest(ownerID, req.MetaSearch))
+			if handled, err := a.trySlashCommand(slashCtx, sess, req, emit); handled {
 				return nil, err
 			}
 		}
@@ -1483,14 +1492,15 @@ func (a *Assistant) executeChatSession(
 	tracker := newTurnTracker()
 
 	// Multi-round agentic tool loop
-	loopCtx := WithWorkbenchTools(auth.WithResolvedLLM(ctx, auth.ResolvedLLM{
+	msCfg := a.resolveMetaSearchForRequest(ownerID, req.MetaSearch)
+	loopCtx := auth.WithMetaSearchConfig(WithWorkbenchTools(auth.WithResolvedLLM(ctx, auth.ResolvedLLM{
 		Provider:      snap.LLMProvider,
 		BaseURL:       snap.LLMBaseURL,
 		APIKey:        snap.LLMAPIKey,
 		Model:         snap.LLMModel,
 		DefaultPolicy: snap.DefaultPolicy,
 		Temperature:   snap.Temperature,
-	}), wb)
+	}), wb), msCfg)
 	var allToolCalls []ToolCallRecord
 	var fullText strings.Builder
 	var fullReasoning strings.Builder
@@ -2164,6 +2174,9 @@ func (a *Assistant) cacheSessionLocalDocs(ownerID, sessionID string, refs []Loca
 	}
 	m := make(map[string]LocalDocRef, len(refs)*2)
 	for _, ld := range refs {
+		if ld.Archived {
+			continue
+		}
 		if ld.ID != "" {
 			m[ld.ID] = ld
 		}
@@ -2485,6 +2498,9 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithWorkbench(ownerID, sessionI
 	a.cacheSessionLocalDocs(ownerID, sessionID, localDocRefs)
 	localMap := map[string]LocalDocRef{}
 	for _, ld := range localDocRefs {
+		if ld.Archived {
+			continue
+		}
 		if ld.ID != "" {
 			localMap[ld.ID] = ld
 		}
@@ -2539,14 +2555,14 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithWorkbench(ownerID, sessionI
 					}
 				}
 				for _, ref := range docRefs {
-					if d, err := a.kbMgr.GetFor(ownerID, ref); err == nil {
+					if d, err := a.kbMgr.GetActiveFor(ownerID, ref); err == nil {
 						sl := sliceMarkdownWithCursor(d.Content, 0, inlineDocRefLimit, 0, 0)
 						truncNote := ""
 						if sl.HasMore && sl.NextOffset != nil {
 							truncNote = fmt.Sprintf("\n（以上为第 1~%d 字预览，全文共 %d 字；请务必调用 kb_read(target=%q, offset=%d) 读取其余全部内容，切勿遗漏。）", sl.ReturnedEnd, sl.TotalChars, d.ID, *sl.NextOffset)
 						}
 						ctxExtra.WriteString(fmt.Sprintf("\n\n[引用知识库文档: %s (%s, id=%s)]\n```markdown\n%s\n```%s", d.Title, d.Path, d.ID, sl.Content, truncNote))
-					} else if ld, ok := localMap[ref]; ok {
+					} else if ld, ok := localMap[ref]; ok && !ld.Archived {
 						sl := sliceMarkdownWithCursor(ld.Content, 0, inlineDocRefLimit, 0, 0)
 						truncNote := ""
 						if sl.HasMore && sl.NextOffset != nil {
@@ -2681,12 +2697,10 @@ func (a *Assistant) assistantToolsForWorkbench(ownerID string, wb WorkbenchTools
 			"type": "function",
 			"function": map[string]any{
 				"name":        "kb_list_books",
-				"description": "列出知识库中的所有书籍（默认排除已归档书籍，可传 include_archived=true 一并列出）",
+				"description": "列出知识库中的所有未归档活跃书籍",
 				"parameters": map[string]any{
-					"type": "object",
-					"properties": map[string]any{
-						"include_archived": map[string]any{"type": "boolean", "description": "可选：是否包含已归档书籍（默认 false）"},
-					},
+					"type":       "object",
+					"properties": map[string]any{},
 				},
 			},
 		},
@@ -2747,12 +2761,10 @@ func (a *Assistant) assistantToolsForWorkbench(ownerID string, wb WorkbenchTools
 			"type": "function",
 			"function": map[string]any{
 				"name":        "kb_list",
-				"description": "列出当前知识库中 Markdown+LaTeX 文档的 ID、所属 book_id、路径、标题与标签（默认排除已归档内容）",
+				"description": "列出当前知识库中未归档活跃文档的 ID、所属 book_id、路径、标题与标签",
 				"parameters": map[string]any{
-					"type": "object",
-					"properties": map[string]any{
-						"include_archived": map[string]any{"type": "boolean", "description": "可选：是否包含已归档文档（默认 false）"},
-					},
+					"type":       "object",
+					"properties": map[string]any{},
 				},
 			},
 		},
@@ -2760,13 +2772,12 @@ func (a *Assistant) assistantToolsForWorkbench(ownerID string, wb WorkbenchTools
 			"type": "function",
 			"function": map[string]any{
 				"name":        "kb_search",
-				"description": "按关键词全文检索知识库文档（默认检索未归档文档，可传 include_archived=true 含归档）",
+				"description": "按关键词全文检索知识库中的未归档活跃文档",
 				"parameters": map[string]any{
 					"type":     "object",
 					"required": []string{"query"},
 					"properties": map[string]any{
-						"query":            map[string]any{"type": "string", "description": "检索关键词"},
-						"include_archived": map[string]any{"type": "boolean", "description": "可选：是否包含已归档文档（默认 false）"},
+						"query": map[string]any{"type": "string", "description": "检索关键词"},
 					},
 				},
 			},
@@ -3002,21 +3013,14 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 	}
 	switch name {
 	case "kb_list_books":
-		var p struct {
-			IncludeArchived bool `json:"include_archived"`
-		}
-		_ = json.Unmarshal([]byte(argsJSON), &p)
 		allBooks, err := a.kbMgr.ListBooksFor(ownerID)
 		if err != nil {
 			return "", nil, nil, err
 		}
-		books := allBooks
-		if !p.IncludeArchived {
-			books = make([]kb.Book, 0, len(allBooks))
-			for _, bk := range allBooks {
-				if !bk.Archived {
-					books = append(books, bk)
-				}
+		books := make([]kb.Book, 0, len(allBooks))
+		for _, bk := range allBooks {
+			if !bk.Archived {
+				books = append(books, bk)
 			}
 		}
 		b, _ := json.Marshal(map[string]any{"ok": true, "books": books})
@@ -3036,6 +3040,11 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 			return "", nil, nil, err
 		}
 		action := strings.TrimPrefix(name, "kb_propose_")
+		if action != "book_create" && strings.TrimSpace(p.BookID) != "" {
+			if _, bErr := a.kbMgr.GetActiveBookFor(ownerID, p.BookID); bErr != nil {
+				return "", nil, nil, bErr
+			}
+		}
 		payloadJSON, _ := json.Marshal(kb.BookProposalPayload{
 			BookID:      p.BookID,
 			Title:       p.Title,
@@ -3068,11 +3077,7 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("等待用户许可：%s《%s》", action, prop.Title)}, map[string]any{"proposal": prop}, nil
 
 	case "kb_list":
-		var p struct {
-			IncludeArchived bool `json:"include_archived"`
-		}
-		_ = json.Unmarshal([]byte(argsJSON), &p)
-		docs, err := a.kbMgr.SearchForFiltered(ownerID, "", 0, p.IncludeArchived)
+		docs, err := a.kbMgr.SearchForFiltered(ownerID, "", 0, false)
 		if err != nil {
 			return "", nil, nil, err
 		}
@@ -3081,11 +3086,10 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 
 	case "kb_search":
 		var p struct {
-			Query           string `json:"query"`
-			IncludeArchived bool   `json:"include_archived"`
+			Query string `json:"query"`
 		}
 		_ = json.Unmarshal([]byte(argsJSON), &p)
-		docs, err := a.kbMgr.SearchForFiltered(ownerID, p.Query, 12, p.IncludeArchived)
+		docs, err := a.kbMgr.SearchForFiltered(ownerID, p.Query, 12, false)
 		if err != nil {
 			return "", nil, nil, err
 		}
@@ -3101,6 +3105,9 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		}
 		if err := json.Unmarshal([]byte(argsJSON), &p); err != nil {
 			return "", nil, nil, err
+		}
+		if !p.Archived {
+			return "", nil, nil, fmt.Errorf("已归档的文档或书籍受隔离保护，需由用户在知识库页面手动解除归档")
 		}
 		action := "archive"
 		if strings.EqualFold(strings.TrimSpace(p.TargetType), "book") {
@@ -3139,9 +3146,9 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 			EndLine   int    `json:"end_line"`
 		}
 		_ = json.Unmarshal([]byte(argsJSON), &p)
-		doc, err := a.kbMgr.GetFor(ownerID, p.Target)
-		if err != nil {
-			if ld, ok := a.lookupCachedLocalDoc(ownerID, sess.ID, p.Target); ok {
+		doc, err := a.kbMgr.GetActiveFor(ownerID, p.Target)
+		if err != nil && err != kb.ErrArchived {
+			if ld, ok := a.lookupCachedLocalDoc(ownerID, sess.ID, p.Target); ok && !ld.Archived {
 				doc = &kb.Document{
 					ID:        ld.ID,
 					Path:      ld.Path,
@@ -3328,7 +3335,7 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 			if tgt == "" {
 				continue
 			}
-			prev, gErr := a.kbMgr.GetFor(ownerID, tgt)
+			prev, gErr := a.kbMgr.GetActiveFor(ownerID, tgt)
 			if gErr != nil {
 				return "", nil, nil, gErr
 			}
@@ -3521,8 +3528,12 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 			} else {
 				target = p.Path
 			}
-		} else if tracker != nil && p.Target != "" {
-			if prev, gErr := a.kbMgr.GetFor(ownerID, p.Target); gErr == nil && prev != nil {
+		} else if p.Target != "" {
+			prev, gErr := a.kbMgr.GetActiveFor(ownerID, p.Target)
+			if gErr != nil {
+				return "", nil, nil, gErr
+			}
+			if tracker != nil && prev != nil {
 				if _, exists := tracker.restorableDocs[prev.ID]; !exists {
 					tracker.restorableDocs[prev.ID] = *prev
 				}

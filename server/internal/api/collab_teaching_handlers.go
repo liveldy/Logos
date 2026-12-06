@@ -48,6 +48,7 @@ func (s *Server) ensureSocialStack() {
 					Collab:   w.Collab,
 				}
 			})
+			s.assistant.SetMetaSearchResolver(s.authSvc.ResolveUserMetaSearchConfig)
 		}
 	})
 }
