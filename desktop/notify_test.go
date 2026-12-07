@@ -80,6 +80,9 @@ func TestHandleDesktopSSEPayloadRespectsForegroundAndKinds(t *testing.T) {
 }
 
 func TestSyncDesktopNotifySessionReceivesLiveSSE(t *testing.T) {
+	if isPortableEdition {
+		t.Skip("notifications disabled in portable edition")
+	}
 	app := NewApp()
 	done := make(chan string, 2)
 	app.notifySender = func(title, body string) bool {

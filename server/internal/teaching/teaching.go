@@ -108,12 +108,13 @@ type CreateCourseInput struct {
 }
 
 type Service struct {
-	store  *db.Store
-	kbMgr  *kb.Manager
-	social *social.Service
-	agent  *ai.Assistant
-	notify func(evt string, users []string, data map[string]any)
-	client *http.Client
+	store              *db.Store
+	kbMgr              *kb.Manager
+	social             *social.Service
+	agent              *ai.Assistant
+	notify             func(evt string, users []string, data map[string]any)
+	client             *http.Client
+	allowArchivedTools func(uid string) bool
 }
 
 func NewService(store *db.Store, kbMgr *kb.Manager, soc *social.Service, notify func(evt string, users []string, data map[string]any)) *Service {
@@ -128,6 +129,14 @@ func NewService(store *db.Store, kbMgr *kb.Manager, soc *social.Service, notify 
 
 func (s *Service) SetAgent(a *ai.Assistant) {
 	s.agent = a
+}
+
+func (s *Service) SetArchivePolicyResolver(fn func(uid string) bool) {
+	s.allowArchivedTools = fn
+}
+
+func (s *Service) isArchivedToolsAllowed(uid string) bool {
+	return s != nil && s.allowArchivedTools != nil && s.allowArchivedTools(uid)
 }
 
 // isHumanCurriculumEditable returns true when uid is acting as the human teacher in human_to_human mode.
@@ -283,12 +292,13 @@ func (s *Service) CreateCourse(uid string, in CreateCourseInput) (*CourseDetail,
 	// Pre-resolve active knowledge base reference docs & books cleanly outside SQLite tx
 	var seedResources []Resource
 	if s.kbMgr != nil {
+		allowArchived := s.isArchivedToolsAllowed(uid)
 		for _, did := range in.RefDocIDs {
 			did = strings.TrimSpace(did)
 			if did == "" {
 				continue
 			}
-			doc, dErr := s.kbMgr.GetActiveFor(uid, did)
+			doc, dErr := s.kbMgr.GetDocForWithPolicy(uid, did, allowArchived)
 			if dErr != nil {
 				if dErr == kb.ErrArchived {
 					return nil, dErr
@@ -312,7 +322,7 @@ func (s *Service) CreateCourse(uid string, in CreateCourseInput) (*CourseDetail,
 			if bid == "" {
 				continue
 			}
-			bk, docs, bErr := s.kbMgr.GetActiveBookDocsOrdered(uid, bid)
+			bk, docs, bErr := s.kbMgr.GetBookDocsOrderedWithPolicy(uid, bid, allowArchived)
 			if bErr != nil {
 				if bErr == kb.ErrArchived {
 					return nil, bErr
@@ -539,13 +549,14 @@ func (s *Service) GetCourseDetail(uid, courseID string) (*CourseDetail, error) {
 		for rRows.Next() {
 			var r Resource
 			if rRows.Scan(&r.ID, &r.CourseID, &r.UploaderID, &r.Kind, &r.RefID, &r.Title, &r.Summary, &r.URL, &r.ContentPreview, &r.CreatedAt) == nil {
+				allowArchived := s.isArchivedToolsAllowed(c.OwnerID)
 				if s.kbMgr != nil && r.RefID != "" {
 					if r.Kind == "kb_doc" {
-						if _, dErr := s.kbMgr.GetActiveFor(c.OwnerID, r.RefID); dErr == kb.ErrArchived {
+						if _, dErr := s.kbMgr.GetDocForWithPolicy(c.OwnerID, r.RefID, allowArchived); dErr == kb.ErrArchived {
 							continue
 						}
 					} else if r.Kind == "kb_book" {
-						if _, bErr := s.kbMgr.GetActiveBookFor(c.OwnerID, r.RefID); bErr == kb.ErrArchived {
+						if _, bErr := s.kbMgr.GetBookForWithPolicy(c.OwnerID, r.RefID, allowArchived); bErr == kb.ErrArchived {
 							continue
 						}
 					}
@@ -792,7 +803,7 @@ func (s *Service) AddResource(uid, courseID string, in Resource) (*Resource, err
 	summary := strings.TrimSpace(in.Summary)
 	preview := strings.TrimSpace(in.ContentPreview)
 	if kind == "kb_doc" && in.RefID != "" && s.kbMgr != nil {
-		doc, dErr := s.kbMgr.GetActiveFor(uid, in.RefID)
+		doc, dErr := s.kbMgr.GetDocForWithPolicy(uid, in.RefID, s.isArchivedToolsAllowed(uid))
 		if dErr != nil {
 			return nil, dErr
 		}

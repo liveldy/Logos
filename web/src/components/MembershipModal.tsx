@@ -25,7 +25,6 @@ interface TierPresentation {
   id: string;
   zhName: string;
   enName: string;
-  tagLabel: string;
   track: 'growth' | 'community';
   featured?: boolean;
   perks: { icon: React.ReactNode; text: string }[];
@@ -101,7 +100,6 @@ const TIER_PRESENTATION: Record<string, TierPresentation> = {
     id: 'arche',
     zhName: '启蒙',
     enName: 'Arche',
-    tagLabel: '默认',
     track: 'growth',
     perks: [
       { icon: <HardDrive size={14} />, text: '64 MB 云端空间' },
@@ -114,7 +112,6 @@ const TIER_PRESENTATION: Record<string, TierPresentation> = {
     id: 'paideia',
     zhName: '博学',
     enName: 'Paideia',
-    tagLabel: '成长',
     track: 'growth',
     perks: [
       { icon: <HardDrive size={14} />, text: '128 MB 云端空间' },
@@ -129,9 +126,7 @@ const TIER_PRESENTATION: Record<string, TierPresentation> = {
     id: 'dianoia',
     zhName: '明辨',
     enName: 'Dianoia',
-    tagLabel: '推荐',
     track: 'growth',
-    featured: true,
     perks: [
       { icon: <HardDrive size={14} />, text: '256 MB 云端空间' },
       { icon: <Zap size={14} />, text: '每日 2,000 次工具调用额度' },
@@ -145,7 +140,6 @@ const TIER_PRESENTATION: Record<string, TierPresentation> = {
     id: 'noesis',
     zhName: '哲思',
     enName: 'Noesis',
-    tagLabel: '共享',
     track: 'community',
     perks: [
       { icon: <HardDrive size={14} />, text: '512 MB 云端空间' },
@@ -161,7 +155,6 @@ const TIER_PRESENTATION: Record<string, TierPresentation> = {
     id: 'ergon',
     zhName: '笃行',
     enName: 'Ergon',
-    tagLabel: '旗舰',
     track: 'community',
     perks: [
       { icon: <HardDrive size={14} />, text: '1 GB 云端空间' },
@@ -185,7 +178,6 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
 }) => {
   const dialog = useDialog();
   const [liveUser, setLiveUser] = useState<CloudUser | null>(user);
-  const [segment, setSegment] = useState<'all' | 'growth' | 'community'>('all');
 
   useEffect(() => {
     setLiveUser(user);
@@ -207,11 +199,7 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
   const tiers = membership?.tiers && membership.tiers.length > 0 ? membership.tiers : DEFAULT_TIERS;
   const currentTier = membership?.current_tier;
 
-  const visibleTiers = tiers.filter((t) => {
-    const meta = TIER_PRESENTATION[t.id];
-    if (!meta || segment === 'all') return true;
-    return meta.track === segment;
-  });
+  const visibleTiers = tiers.filter((t) => !!TIER_PRESENTATION[t.id]);
 
   const prevTierById = new Map<string, MembershipTierInfo>();
   tiers.forEach((t, idx) => {
@@ -255,30 +243,6 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
 
         <div className="membership-hero">
           <h2>会员权益</h2>
-
-          <div className="membership-seg-switch" role="tablist" aria-label="等级分类">
-            <button
-              type="button"
-              className={segment === 'all' ? 'active' : ''}
-              onClick={() => setSegment('all')}
-            >
-              全部
-            </button>
-            <button
-              type="button"
-              className={segment === 'growth' ? 'active' : ''}
-              onClick={() => setSegment('growth')}
-            >
-              个人成长
-            </button>
-            <button
-              type="button"
-              className={segment === 'community' ? 'active' : ''}
-              onClick={() => setSegment('community')}
-            >
-              社区共享
-            </button>
-          </div>
 
           {liveUser && membership && currentTier && stats ? (
             <div className="membership-live-bar">
@@ -339,17 +303,11 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
               >
                 <div className="plan-card-top">
                   <span className="plan-en-tag">{meta.enName}</span>
-                  <span
-                    className={`plan-status-tag ${
-                      tier.current ? 'is-current' : tier.unlocked && liveUser ? 'is-unlocked' : meta.featured ? 'is-rec' : ''
-                    }`}
-                  >
-                    {tier.current
-                      ? '当前生效'
-                      : tier.unlocked && liveUser
-                        ? '已解锁'
-                        : meta.tagLabel}
-                  </span>
+                  {(tier.current || (tier.unlocked && liveUser)) && (
+                    <span className={`plan-status-tag ${tier.current ? 'is-current' : 'is-unlocked'}`}>
+                      {tier.current ? '当前生效' : '已解锁'}
+                    </span>
+                  )}
                 </div>
 
                 <h3 className="plan-card-title">{meta.zhName}</h3>

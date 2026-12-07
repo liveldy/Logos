@@ -5,6 +5,7 @@ import 'prosemirror-view/style/prosemirror.css';
 import './styles.css';
 import { App } from './App';
 import { DialogProvider } from './components/DialogContext';
+import { I18nProvider } from './i18n';
 
 class RootErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -92,9 +93,11 @@ class RootErrorBoundary extends React.Component<
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <RootErrorBoundary>
-      <DialogProvider>
-        <App />
-      </DialogProvider>
+      <I18nProvider>
+        <DialogProvider>
+          <App />
+        </DialogProvider>
+      </I18nProvider>
     </RootErrorBoundary>
   </React.StrictMode>,
 );

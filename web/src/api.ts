@@ -1,4 +1,6 @@
 import {
+  ArchivePolicy,
+  AssistantSkill,
   Book,
   ChatMessage,
   ChatRunSnapshot,
@@ -48,6 +50,8 @@ import {
   UserNotification,
   WorkbenchToolsConfig,
 } from './types';
+import { EDITION_APP_VERSION, IS_PORTABLE_EDITION, storagePrefix } from './config/edition';
+import { getStoredLocale } from './i18n';
 
 declare global {
   interface Window {
@@ -115,17 +119,19 @@ declare global {
           LocalRevealPath?: (kind: string, id: string) => Promise<string>;
           LocalReadClipboardImage?: () => Promise<string>;
           LocalCopyClipboardImage?: (b64Data: string) => Promise<void>;
+          LocalSetArchivePolicy?: (allowSearch: boolean, allowRef: boolean, allowReadEdit: boolean, allowTools: boolean) => Promise<void>;
+          GetEditionInfo?: () => Promise<{ edition: string; portable: boolean; version: string; data_dir: string }>;
         };
       };
     };
   }
 }
 
-const STORAGE_TOKEN_KEY = 'logos_cloud_token';
-const STORAGE_USER_LLM_KEY = 'logos_user_llm_cfg';
-const STORAGE_CLIENT_ID_KEY = 'logos_client_id_v1';
-const CACHE_DOCS_KEY = 'logos_offline_docs_v1';
-const CACHE_BOOKS_KEY = 'logos_offline_books_v1';
+const STORAGE_TOKEN_KEY = storagePrefix('logos_cloud_token');
+const STORAGE_USER_LLM_KEY = storagePrefix('logos_user_llm_cfg');
+const STORAGE_CLIENT_ID_KEY = storagePrefix('logos_client_id_v1');
+const CACHE_DOCS_KEY = storagePrefix('logos_offline_docs_v1');
+const CACHE_BOOKS_KEY = storagePrefix('logos_offline_books_v1');
 
 let activeAccountId = '';
 
@@ -138,7 +144,7 @@ export function getActiveAccountId(): string {
 }
 
 export const UNIFIED_SERVER_URL = 'https://logos.lmliheng.work';
-export const CLIENT_APP_VERSION = '1.6.3';
+export const CLIENT_APP_VERSION = EDITION_APP_VERSION;
 export const MAX_SHARE_BYTES = 32 * 1024 * 1024;
 
 export function compareSemver(a: string, b: string): number {
@@ -230,7 +236,7 @@ export function parseQrActionValue(
   return null;
 }
 
-const STORAGE_HOLOS_TX_KEY = 'logos_holos_oauth_tx';
+const STORAGE_HOLOS_TX_KEY = storagePrefix('logos_holos_oauth_tx');
 
 function randomUrlSafeString(byteLen = 32): string {
   const arr = new Uint8Array(byteLen);
@@ -480,7 +486,7 @@ export const DEFAULT_LINGUISTICS_PREFS: UserLinguisticsPrefs = {
 };
 
 function scopedLingPrefsKey(uid = activeAccountId): string {
-  return uid ? `logos_ling_prefs_v1_u_${uid}` : 'logos_ling_prefs_v1_guest';
+  return storagePrefix(uid ? `logos_ling_prefs_v1_u_${uid}` : 'logos_ling_prefs_v1_guest');
 }
 
 export function loadUserLinguisticsPrefs(serverPrefs?: Record<string, any> | null, uid = activeAccountId): UserLinguisticsPrefs {
@@ -523,7 +529,7 @@ export const DEFAULT_WORKBENCH_TOOLS: WorkbenchToolsConfig = {
 };
 
 function scopedWorkbenchToolsKey(uid = activeAccountId): string {
-  return uid ? `logos_workbench_tools_v1_u_${uid}` : 'logos_workbench_tools_v1_guest';
+  return storagePrefix(uid ? `logos_workbench_tools_v1_u_${uid}` : 'logos_workbench_tools_v1_guest');
 }
 
 export function loadWorkbenchToolsPrefs(serverPrefs?: Record<string, any> | null, uid = activeAccountId): WorkbenchToolsConfig {
@@ -545,6 +551,10 @@ export function loadWorkbenchToolsPrefs(serverPrefs?: Record<string, any> | null
     if (typeof srvObj.teaching === 'boolean') merged.teaching = srvObj.teaching;
     if (typeof srvObj.collab === 'boolean') merged.collab = srvObj.collab;
   }
+  if (IS_PORTABLE_EDITION) {
+    merged.teaching = false;
+    merged.collab = false;
+  }
   return merged;
 }
 
@@ -552,8 +562,8 @@ export function saveLocalWorkbenchToolsPrefs(tools: Partial<WorkbenchToolsConfig
   const cur = loadWorkbenchToolsPrefs(null, uid);
   const next: WorkbenchToolsConfig = {
     quiz: typeof tools.quiz === 'boolean' ? tools.quiz : cur.quiz,
-    teaching: typeof tools.teaching === 'boolean' ? tools.teaching : cur.teaching,
-    collab: typeof tools.collab === 'boolean' ? tools.collab : cur.collab,
+    teaching: IS_PORTABLE_EDITION ? false : typeof tools.teaching === 'boolean' ? tools.teaching : cur.teaching,
+    collab: IS_PORTABLE_EDITION ? false : typeof tools.collab === 'boolean' ? tools.collab : cur.collab,
   };
   try {
     localStorage.setItem(scopedWorkbenchToolsKey(uid), JSON.stringify(next));
@@ -566,6 +576,186 @@ export function saveLocalWorkbenchToolsPrefs(tools: Partial<WorkbenchToolsConfig
   return next;
 }
 
+export const DEFAULT_ARCHIVE_POLICY: ArchivePolicy = {
+  allow_search: false,
+  allow_reference: false,
+  allow_read_edit: false,
+  allow_tools: false,
+};
+
+function scopedArchivePolicyKey(uid = activeAccountId): string {
+  return storagePrefix(uid ? `logos_archive_policy_v1_u_${uid}` : 'logos_archive_policy_v1_guest');
+}
+
+export function loadArchivePolicyPrefs(serverPrefs?: Record<string, any> | null, uid = activeAccountId): ArchivePolicy {
+  let local: Partial<ArchivePolicy> = {};
+  try {
+    const raw = localStorage.getItem(scopedArchivePolicyKey(uid));
+    if (raw) local = JSON.parse(raw);
+  } catch {}
+  const merged: ArchivePolicy = { ...DEFAULT_ARCHIVE_POLICY };
+  if (typeof local.allow_search === 'boolean') merged.allow_search = local.allow_search;
+  if (typeof local.allow_reference === 'boolean') merged.allow_reference = local.allow_reference;
+  if (typeof local.allow_read_edit === 'boolean') merged.allow_read_edit = local.allow_read_edit;
+  if (typeof local.allow_tools === 'boolean') merged.allow_tools = local.allow_tools;
+
+  const srvObj = serverPrefs && typeof serverPrefs === 'object' ? serverPrefs.archive_policy : null;
+  if (srvObj && typeof srvObj === 'object') {
+    if (typeof srvObj.allow_search === 'boolean') merged.allow_search = srvObj.allow_search;
+    if (typeof srvObj.allow_reference === 'boolean') merged.allow_reference = srvObj.allow_reference;
+    if (typeof srvObj.allow_read_edit === 'boolean') merged.allow_read_edit = srvObj.allow_read_edit;
+    if (typeof srvObj.allow_tools === 'boolean') merged.allow_tools = srvObj.allow_tools;
+  }
+  if (typeof window !== 'undefined' && window.go?.main?.App?.LocalSetArchivePolicy) {
+    void window.go.main.App.LocalSetArchivePolicy(
+      merged.allow_search,
+      merged.allow_reference,
+      merged.allow_read_edit,
+      merged.allow_tools,
+    ).catch(() => {});
+  }
+  return merged;
+}
+
+export function saveLocalArchivePolicyPrefs(pol: Partial<ArchivePolicy>, uid = activeAccountId): ArchivePolicy {
+  const cur = loadArchivePolicyPrefs(null, uid);
+  const next: ArchivePolicy = {
+    allow_search: typeof pol.allow_search === 'boolean' ? pol.allow_search : cur.allow_search,
+    allow_reference: typeof pol.allow_reference === 'boolean' ? pol.allow_reference : cur.allow_reference,
+    allow_read_edit: typeof pol.allow_read_edit === 'boolean' ? pol.allow_read_edit : cur.allow_read_edit,
+    allow_tools: typeof pol.allow_tools === 'boolean' ? pol.allow_tools : cur.allow_tools,
+  };
+  try {
+    localStorage.setItem(scopedArchivePolicyKey(uid), JSON.stringify(next));
+  } catch {}
+  if (typeof window !== 'undefined') {
+    if (window.go?.main?.App?.LocalSetArchivePolicy) {
+      void window.go.main.App.LocalSetArchivePolicy(
+        next.allow_search,
+        next.allow_reference,
+        next.allow_read_edit,
+        next.allow_tools,
+      ).catch(() => {});
+    }
+    window.dispatchEvent(new CustomEvent('logos-archive-policy-changed', { detail: next }));
+  }
+  return next;
+}
+
+function scopedAssistantPromptKey(uid = activeAccountId): string {
+  return storagePrefix(uid ? `logos_assistant_global_prompt_v1_u_${uid}` : 'logos_assistant_global_prompt_v1_guest');
+}
+
+export function loadAssistantGlobalPrompt(serverPrefs?: Record<string, any> | null, uid = activeAccountId): string {
+  let local = '';
+  try {
+    local = localStorage.getItem(scopedAssistantPromptKey(uid)) || '';
+  } catch {}
+  if (serverPrefs && typeof serverPrefs.assistant_global_prompt === 'string') {
+    return serverPrefs.assistant_global_prompt;
+  }
+  return local;
+}
+
+export function saveLocalAssistantGlobalPrompt(prompt: string, uid = activeAccountId): string {
+  try {
+    localStorage.setItem(scopedAssistantPromptKey(uid), prompt);
+  } catch {}
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('logos-assistant-rules-changed', { detail: { prompt } }));
+  }
+  return prompt;
+}
+
+function scopedAssistantSkillsKey(uid = activeAccountId): string {
+  return storagePrefix(uid ? `logos_assistant_skills_v1_u_${uid}` : 'logos_assistant_skills_v1_guest');
+}
+
+export function loadAssistantSkills(serverPrefs?: Record<string, any> | null, uid = activeAccountId): AssistantSkill[] {
+  let list: AssistantSkill[] = [];
+  try {
+    const raw = localStorage.getItem(scopedAssistantSkillsKey(uid));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) list = parsed;
+    }
+  } catch {}
+  if (serverPrefs && Array.isArray(serverPrefs.assistant_skills)) {
+    list = serverPrefs.assistant_skills;
+  }
+  return list.filter((x) => x && typeof x === 'object' && x.name);
+}
+
+export function saveLocalAssistantSkills(skills: AssistantSkill[], uid = activeAccountId): AssistantSkill[] {
+  try {
+    localStorage.setItem(scopedAssistantSkillsKey(uid), JSON.stringify(skills));
+  } catch {}
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('logos-assistant-skills-changed', { detail: skills }));
+  }
+  return skills;
+}
+
+export function parseSkillFileToItems(filename: string, rawText: string): AssistantSkill[] {
+  const trimmed = (rawText || '').trim();
+  const baseName = filename.replace(/\.(md|markdown|json|txt)$/i, '').trim() || 'custom-skill';
+  if (filename.toLowerCase().endsWith('.json') || trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      const arr = Array.isArray(parsed) ? parsed : [parsed];
+      return arr
+        .filter((x) => x && typeof x === 'object')
+        .map((x: any, idx: number) => ({
+          id: String(x.id || `sk_${Date.now()}_${idx}`),
+          name: String(x.name || baseName).trim(),
+          command: String(x.command || x.name || baseName).trim().replace(/^\/+/, '').replace(/\s+/g, '-').toLowerCase(),
+          description: String(x.description || '').trim(),
+          prompt: String(x.prompt || x.content || '').trim(),
+          enabled: x.enabled !== false,
+          updated_at: new Date().toISOString(),
+        }));
+    } catch {}
+  }
+  let name = baseName;
+  let description = '';
+  let command = baseName.replace(/\s+/g, '-').toLowerCase();
+  let body = trimmed;
+  const fmMatch = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(trimmed);
+  if (fmMatch) {
+    const yaml = fmMatch[1];
+    body = fmMatch[2].trim();
+    for (const line of yaml.split(/\r?\n/)) {
+      const kv = /^([A-Za-z0-9_-]+)\s*:\s*(.+)$/.exec(line.trim());
+      if (!kv) continue;
+      const k = kv[1].toLowerCase();
+      const v = kv[2].replace(/^['"]|['"]$/g, '').trim();
+      if (k === 'name' && v) name = v;
+      if (k === 'description' && v) description = v;
+      if ((k === 'command' || k === 'trigger' || k === 'slash') && v) {
+        command = v.replace(/^\/+/, '').replace(/\s+/g, '-').toLowerCase();
+      }
+    }
+    if (!/^(command|trigger|slash)\s*:/im.test(yaml) && name) {
+      command = name.replace(/\s+/g, '-').toLowerCase();
+    }
+  }
+  if (!description) {
+    const firstLine = body.split(/\r?\n/).find((l) => l.trim() && !l.trim().startsWith('#')) || '';
+    description = firstLine.trim().slice(0, 80) || name;
+  }
+  return [
+    {
+      id: `sk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      command: command || `skill-${Date.now()}`,
+      description,
+      prompt: body || trimmed,
+      enabled: true,
+      updated_at: new Date().toISOString(),
+    },
+  ];
+}
+
 export const DEFAULT_NOTIFICATION_PREFS: NotificationSettings = {
   enabled: true,
   assistant_done: true,
@@ -574,7 +764,7 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationSettings = {
 };
 
 function scopedNotificationPrefsKey(uid = activeAccountId): string {
-  return uid ? `logos_notification_prefs_v1_u_${uid}` : 'logos_notification_prefs_v1_guest';
+  return storagePrefix(uid ? `logos_notification_prefs_v1_u_${uid}` : 'logos_notification_prefs_v1_guest');
 }
 
 export function loadNotificationPrefs(serverPrefs?: Record<string, any> | null, uid = activeAccountId): NotificationSettings {
@@ -641,7 +831,7 @@ export const DEFAULT_METASEARCH_PREFS: MetaSearchPrefs = {
 };
 
 function scopedMetaSearchPrefsKey(uid = activeAccountId): string {
-  return uid ? `logos_metasearch_prefs_v1_u_${uid}` : 'logos_metasearch_prefs_v1_guest';
+  return storagePrefix(uid ? `logos_metasearch_prefs_v1_u_${uid}` : 'logos_metasearch_prefs_v1_guest');
 }
 
 function normalizeMetaSearchRaw(raw: any, base: MetaSearchPrefs): MetaSearchPrefs {
@@ -1381,6 +1571,15 @@ export const api = {
     });
     return res.message;
   },
+  async replyAssistantAsk(
+    sessionId: string,
+    payload: { ask_id: string; selected_options: string[]; custom_text: string },
+  ): Promise<void> {
+    await req(`/api/sessions/${encodeURIComponent(sessionId)}/ask-reply`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
   async resumeChatRun(
     runId: string,
     onEvent: (evt: { type: string; data: any; seq?: number }) => void,
@@ -1393,6 +1592,9 @@ export const api = {
     const body: Record<string, any> = {
       workbench_tools: workbenchTools || loadWorkbenchToolsPrefs(),
       metasearch: loadMetaSearchPrefs(),
+      archive_policy: loadArchivePolicyPrefs(),
+      global_prompt: loadAssistantGlobalPrompt(),
+      skills: loadAssistantSkills().filter((s) => s.enabled),
     };
     if (userLLM && (userLLM.api_key || userLLM.base_url || userLLM.model)) {
       body.llm = userLLM;
@@ -1462,9 +1664,30 @@ export const api = {
     const userLLM = getSavedUserLLM();
     const wbTools = payload.workbench_tools || loadWorkbenchToolsPrefs();
     const msCfg = loadMetaSearchPrefs();
+    const archivePol = loadArchivePolicyPrefs();
+    const globalPrompt = loadAssistantGlobalPrompt();
+    const skills = loadAssistantSkills().filter((s) => s.enabled);
+    const clientSettings = {
+      language: getStoredLocale(),
+      linguistics: loadUserLinguisticsPrefs(),
+      metasearch: msCfg,
+      workbench_tools: wbTools,
+      notifications: loadNotificationPrefs(),
+      archive_policy: archivePol,
+      assistant_global_prompt: globalPrompt,
+      llm: userLLM ? { provider: userLLM.provider, base_url: userLLM.base_url, model: userLLM.model, default_policy: userLLM.default_policy } : undefined,
+    };
+    const commonExtras = {
+      workbench_tools: wbTools,
+      metasearch: msCfg,
+      archive_policy: archivePol,
+      global_prompt: globalPrompt,
+      skills,
+      client_settings: clientSettings,
+    };
     const body = userLLM && (userLLM.api_key || userLLM.base_url || userLLM.model)
-      ? { ...payload, workbench_tools: wbTools, metasearch: msCfg, llm: userLLM, default_policy: userLLM.default_policy }
-      : { ...payload, workbench_tools: wbTools, metasearch: msCfg };
+      ? { ...payload, ...commonExtras, llm: userLLM, default_policy: userLLM.default_policy }
+      : { ...payload, ...commonExtras };
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       'X-Client-ID': getClientId(),

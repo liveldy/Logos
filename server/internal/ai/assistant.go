@@ -40,9 +40,10 @@ type Session struct {
 }
 
 type ChatSegment struct {
-	Type    string          `json:"type"`              // thinking | tool | text
+	Type    string          `json:"type"`              // thinking | tool | text | ask_user
 	Content string          `json:"content,omitempty"` // thinking or text content
 	Tool    *ToolCallRecord `json:"tool,omitempty"`    // tool call snapshot
+	Ask     *AskUserPrompt  `json:"ask,omitempty"`     // interactive ask_user card snapshot
 	Done    bool            `json:"done,omitempty"`    // true when segment finished
 }
 
@@ -98,11 +99,12 @@ type RunSnapshot struct {
 	SessionID      string           `json:"session_id"`
 	UserMsgID      string           `json:"user_msg_id,omitempty"`
 	AssistantMsgID string           `json:"assistant_msg_id,omitempty"`
-	Status         string           `json:"status"` // running | completed | aborted | error
+	Status         string           `json:"status"` // running | waiting_user | completed | aborted | error
 	Content        string           `json:"content,omitempty"`
 	Reasoning      string           `json:"reasoning,omitempty"`
 	ToolCalls      []ToolCallRecord `json:"tool_calls,omitempty"`
 	Segments       []ChatSegment    `json:"segments,omitempty"`
+	PendingAsk     *AskUserPrompt   `json:"pending_ask,omitempty"`
 	LastSeq        int              `json:"last_seq"`
 	Error          string           `json:"error,omitempty"`
 	CreatedAt      string           `json:"created_at"`
@@ -119,6 +121,7 @@ type LiveRun struct {
 	userAborted     bool
 	serverSuspended bool
 	interjectCh     chan string
+	askReplyCh      chan AskUserReply
 	events          []SequencedEvent
 	subs            map[chan SequencedEvent]struct{}
 	done            bool
@@ -127,15 +130,17 @@ type LiveRun struct {
 }
 
 type Assistant struct {
-	cfg         *config.Config
-	store       *db.Store
-	kbMgr       *kb.Manager
-	shareMgr    ShareAccessor
-	socialMgr   SocialAccessor
-	collabMgr   CollabAccessor
-	wbResolver  func(ownerID string) WorkbenchToolsConfig
-	msResolver  func(ownerID string) auth.MetaSearchConfig
-	registry    *tools.Registry
+	cfg          *config.Config
+	store        *db.Store
+	kbMgr        *kb.Manager
+	shareMgr     ShareAccessor
+	socialMgr    SocialAccessor
+	collabMgr    CollabAccessor
+	authSvc      *auth.Service
+	wbResolver   func(ownerID string) WorkbenchToolsConfig
+	msResolver   func(ownerID string) auth.MetaSearchConfig
+	archResolver func(ownerID string) auth.ArchivePolicy
+	registry     *tools.Registry
 	audit       *audit.Logger
 	eventHook   func(ownerID, evtType string, payload any)
 	client      *http.Client
@@ -805,6 +810,10 @@ type ChatRequest struct {
 	LLM            *LLMOverride           `json:"llm,omitempty"`
 	WorkbenchTools *WorkbenchToolsConfig  `json:"workbench_tools,omitempty"`
 	MetaSearch     *auth.MetaSearchConfig `json:"metasearch,omitempty"`
+	ArchivePolicy  *auth.ArchivePolicy    `json:"archive_policy,omitempty"`
+	GlobalPrompt   string                 `json:"global_prompt,omitempty"`
+	Skills         []auth.AssistantSkill  `json:"skills,omitempty"`
+	ClientSettings map[string]any         `json:"client_settings,omitempty"`
 	SkipUserSave   bool                   `json:"-"`
 	ResumePartial  string                `json:"-"`
 }
@@ -881,6 +890,7 @@ func (a *Assistant) StartBackgroundRun(parentBgCtx context.Context, ownerID, cli
 		SessionID:   sess.ID,
 		Cancel:      cancel,
 		interjectCh: make(chan string, 8),
+		askReplyCh:  make(chan AskUserReply, 4),
 		subs:        make(map[chan SequencedEvent]struct{}),
 		snapshot: RunSnapshot{
 			ID:        runID,
@@ -1156,11 +1166,39 @@ func (lr *LiveRun) applyEvent(evt StreamEvent) {
 			}
 			lr.snapshot.Segments = segs
 		}
+	case "ask_user":
+		if prompt, ok := evt.Data.(*AskUserPrompt); ok && prompt != nil {
+			cp := *prompt
+			lr.snapshot.Status = "waiting_user"
+			lr.snapshot.PendingAsk = &cp
+			segs := lr.snapshot.Segments
+			if n := len(segs); n > 0 && segs[n-1].Type == "thinking" {
+				segs[n-1].Done = true
+			}
+			segs = append(segs, ChatSegment{Type: "ask_user", Ask: &cp})
+			lr.snapshot.Segments = segs
+		}
+	case "ask_resolved":
+		if prompt, ok := evt.Data.(*AskUserPrompt); ok && prompt != nil {
+			cp := *prompt
+			lr.snapshot.Status = "running"
+			lr.snapshot.PendingAsk = nil
+			segs := lr.snapshot.Segments
+			for i := len(segs) - 1; i >= 0; i-- {
+				if segs[i].Type == "ask_user" && segs[i].Ask != nil && segs[i].Ask.ID == cp.ID {
+					segs[i].Ask = &cp
+					segs[i].Done = true
+					break
+				}
+			}
+			lr.snapshot.Segments = segs
+		}
 	case "interject_turn":
 		lr.snapshot.Content = ""
 		lr.snapshot.Reasoning = ""
 		lr.snapshot.ToolCalls = nil
 		lr.snapshot.Segments = nil
+		lr.snapshot.PendingAsk = nil
 	case "done":
 		if msg, ok := evt.Data.(*Message); ok && msg != nil {
 			lr.snapshot.AssistantMsgID = msg.ID
@@ -1374,6 +1412,7 @@ func (a *Assistant) executeChatSession(
 		return nil, ctx.Err()
 	}
 
+	archPolicy := a.resolveArchivePolicyForRequest(ownerID, req.ArchivePolicy)
 	if !req.SkipUserSave {
 		a.bindAttachmentsToSession(ownerID, sess.ID, req.Attachments)
 
@@ -1383,7 +1422,7 @@ func (a *Assistant) executeChatSession(
 			var activeIDs []string
 			var refItems []map[string]string
 			for _, rid := range req.DocRefs {
-				if d, dErr := a.kbMgr.GetActiveFor(ownerID, rid); dErr == nil && d != nil {
+				if d, dErr := a.kbMgr.GetDocForWithPolicy(ownerID, rid, archPolicy.AllowReference); dErr == nil && d != nil {
 					activeIDs = append(activeIDs, d.ID)
 					refItems = append(refItems, map[string]string{"id": d.ID, "title": d.Title})
 				}
@@ -1396,7 +1435,7 @@ func (a *Assistant) executeChatSession(
 		if len(req.LocalDocRefs) > 0 {
 			var localTitles []map[string]string
 			for _, ld := range req.LocalDocRefs {
-				if ld.Archived {
+				if ld.Archived && !archPolicy.AllowReference {
 					continue
 				}
 				if ld.Title != "" || ld.ID != "" {
@@ -1432,7 +1471,7 @@ func (a *Assistant) executeChatSession(
 
 		// Support direct slash commands even without an external LLM key
 		if strings.HasPrefix(strings.TrimSpace(req.Message), "/") {
-			slashCtx := auth.WithMetaSearchConfig(ctx, a.resolveMetaSearchForRequest(ownerID, req.MetaSearch))
+			slashCtx := auth.WithArchivePolicy(auth.WithMetaSearchConfig(ctx, a.resolveMetaSearchForRequest(ownerID, req.MetaSearch)), archPolicy)
 			if handled, err := a.trySlashCommand(slashCtx, sess, req, emit); handled {
 				return nil, err
 			}
@@ -1477,8 +1516,15 @@ func (a *Assistant) executeChatSession(
 		hasVision = false
 	}
 	wb := a.resolveWorkbenchForRequest(ownerID, req.WorkbenchTools)
+	globalPrompt, skills := a.resolvePromptAndSkills(ownerID, req)
 	history, _ := a.GetMessages(sess.ID)
-	oaiMsgs, usedNativeVision := a.buildOpenAIMessagesForSessionWithWorkbench(ownerID, sess.ID, history, req.DocRefs, req.LocalDocRefs, req.ShareRefs, req.Attachments, hasVision, wb)
+	msgOpts := chatPromptOptions{
+		Workbench:     wb,
+		ArchivePolicy: archPolicy,
+		GlobalPrompt:  globalPrompt,
+		Skills:        skills,
+	}
+	oaiMsgs, usedNativeVision := a.buildOpenAIMessagesForSessionWithOptions(ownerID, sess.ID, history, req.DocRefs, req.LocalDocRefs, req.ShareRefs, req.Attachments, hasVision, msgOpts)
 	if strings.TrimSpace(req.ResumePartial) != "" {
 		oaiMsgs = append(oaiMsgs, map[string]any{
 			"role":    "assistant",
@@ -1493,14 +1539,14 @@ func (a *Assistant) executeChatSession(
 
 	// Multi-round agentic tool loop
 	msCfg := a.resolveMetaSearchForRequest(ownerID, req.MetaSearch)
-	loopCtx := auth.WithMetaSearchConfig(WithWorkbenchTools(auth.WithResolvedLLM(ctx, auth.ResolvedLLM{
+	loopCtx := WithClientSettings(WithLiveRun(auth.WithArchivePolicy(auth.WithMetaSearchConfig(WithWorkbenchTools(auth.WithResolvedLLM(ctx, auth.ResolvedLLM{
 		Provider:      snap.LLMProvider,
 		BaseURL:       snap.LLMBaseURL,
 		APIKey:        snap.LLMAPIKey,
 		Model:         snap.LLMModel,
 		DefaultPolicy: snap.DefaultPolicy,
 		Temperature:   snap.Temperature,
-	}), wb), msCfg)
+	}), wb), msCfg), archPolicy), lr), req.ClientSettings)
 	var allToolCalls []ToolCallRecord
 	var fullText strings.Builder
 	var fullReasoning strings.Builder
@@ -1703,6 +1749,23 @@ func (a *Assistant) executeChatSession(
 					segments = append(segments, ChatSegment{Type: "tool", Tool: tc, Done: true})
 				}
 			}
+		case "ask_user":
+			closeActiveThinking()
+			if prompt, ok := evt.Data.(*AskUserPrompt); ok && prompt != nil {
+				cp := *prompt
+				segments = append(segments, ChatSegment{Type: "ask_user", Ask: &cp})
+			}
+		case "ask_resolved":
+			if prompt, ok := evt.Data.(*AskUserPrompt); ok && prompt != nil {
+				cp := *prompt
+				for i := len(segments) - 1; i >= 0; i-- {
+					if segments[i].Type == "ask_user" && segments[i].Ask != nil && segments[i].Ask.ID == cp.ID {
+						segments[i].Ask = &cp
+						segments[i].Done = true
+						break
+					}
+				}
+			}
 		}
 		emit(evt)
 	}
@@ -1723,7 +1786,7 @@ func (a *Assistant) executeChatSession(
 		if err != nil && usedNativeVision && round == 0 && deltaText == "" && deltaReason == "" && len(roundCalls) == 0 && strings.Contains(err.Error(), "LLM API HTTP 400") {
 			// Upstream endpoint/model rejected native image_url; fall back to text + diagram/doc tools seamlessly.
 			usedNativeVision = false
-			oaiMsgs, _ = a.buildOpenAIMessagesForSessionWithWorkbench(ownerID, sess.ID, history, req.DocRefs, req.LocalDocRefs, req.ShareRefs, req.Attachments, false, wb)
+			oaiMsgs, _ = a.buildOpenAIMessagesForSessionWithOptions(ownerID, sess.ID, history, req.DocRefs, req.LocalDocRefs, req.ShareRefs, req.Attachments, false, msgOpts)
 			deltaText, deltaReason, roundCalls, finishReason, usage, err = a.streamOneTurnWithRetry(loopCtx, &snap, oaiMsgs, toolsDef, segEmit)
 		}
 		if usage.PromptTokens > 0 {
@@ -1910,7 +1973,7 @@ func (a *Assistant) executeChatSession(
 			if len(pr) > 90 {
 				preview = string(pr[:90]) + "..."
 			}
-			a.socialMgr.Notify(ownerID, "assistant_done", fmt.Sprintf("Logos 助手已完成对话：%s", sess.Title), preview, map[string]any{
+			a.socialMgr.NotifyEphemeral(ownerID, "assistant_done", fmt.Sprintf("Logos 助手已完成对话：%s", sess.Title), preview, map[string]any{
 				"session_id":    sess.ID,
 				"session_title": sess.Title,
 				"run_id":        runID,
@@ -2169,12 +2232,16 @@ func sliceMarkdownWithCursor(raw string, offset, limit, startLine, endLine int) 
 }
 
 func (a *Assistant) cacheSessionLocalDocs(ownerID, sessionID string, refs []LocalDocRef) {
+	a.cacheSessionLocalDocsWithPolicy(ownerID, sessionID, refs, false)
+}
+
+func (a *Assistant) cacheSessionLocalDocsWithPolicy(ownerID, sessionID string, refs []LocalDocRef, allowArchived bool) {
 	if len(refs) == 0 || strings.TrimSpace(sessionID) == "" {
 		return
 	}
 	m := make(map[string]LocalDocRef, len(refs)*2)
 	for _, ld := range refs {
-		if ld.Archived {
+		if ld.Archived && !allowArchived {
 			continue
 		}
 		if ld.ID != "" {
@@ -2362,7 +2429,8 @@ func (a *Assistant) trySlashCommand(ctx context.Context, sess *Session, req Chat
 		return true, nil
 
 	case "/kb":
-		docs, err := a.kbMgr.SearchFor(auth.UserIDFromContext(ctx), arg, 10)
+		archPol, _ := auth.ArchivePolicyFromContext(ctx)
+		docs, err := a.kbMgr.SearchForFiltered(auth.UserIDFromContext(ctx), arg, 10, archPol.AllowSearch)
 		if err != nil {
 			return true, err
 		}
@@ -2449,7 +2517,20 @@ func (a *Assistant) buildOpenAIMessagesForSession(ownerID, sessionID string, his
 	return a.buildOpenAIMessagesForSessionWithWorkbench(ownerID, sessionID, history, docRefs, localDocRefs, shareRefs, attachments, hasVision, WorkbenchToolsConfig{})
 }
 
+type chatPromptOptions struct {
+	Workbench     WorkbenchToolsConfig
+	ArchivePolicy auth.ArchivePolicy
+	GlobalPrompt  string
+	Skills        []auth.AssistantSkill
+}
+
 func (a *Assistant) buildOpenAIMessagesForSessionWithWorkbench(ownerID, sessionID string, history []Message, docRefs []string, localDocRefs []LocalDocRef, shareRefs []ShareRefInput, attachments []string, hasVision bool, wb WorkbenchToolsConfig) ([]map[string]any, bool) {
+	return a.buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID, history, docRefs, localDocRefs, shareRefs, attachments, hasVision, chatPromptOptions{Workbench: wb})
+}
+
+func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID string, history []Message, docRefs []string, localDocRefs []LocalDocRef, shareRefs []ShareRefInput, attachments []string, hasVision bool, opts chatPromptOptions) ([]map[string]any, bool) {
+	wb := opts.Workbench
+	archPolicy := opts.ArchivePolicy
 	visionDirective := `1. 【重要：你当前使用的文本模型没有直接识图/视觉能力】当你看到用户随附了图片（.png/.jpg/.webp/.bmp）、PDF 或 Word（.doc/.docx）文件路径时，你看不到图片像素：
    - 若图片是信号流图、控制方框图、电路图、力学图、化学实验装置、几何作图、函数图、时序图、统计图或流程图且需要转为可编辑绘图编码/重绘矢量图，请优先调用 image_to_diagram(file_path=..., target_engine="auto", hints=...)；该工具会调用多模态模型或本地 OpenCV + RapidOCR 提取结构，必要时再结合返回源码调用 diagram_render 精修；
    - 若需要提取完整文档/公式/表格为 Markdown+LaTeX，或解析 PDF/DOCX，请调用 doc_convert(file_path=..., mode="auto")（纯公式图用 mode="formula"，PDF 指定页码用 page_range="1-5"）。`
@@ -2489,16 +2570,28 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithWorkbench(ownerID, sessionI
 %s%s
    - 注意：「教学（teaching）」工坊目前仅面向用户个人使用，未开放至主 AI 助手工具链。
    - 读取长文档防漏规范：当通过 kb_read、share_read、collab_read_doc、workspace_read_file 或 doc_convert 获取长文档且返回 has_more=true 时，必须按返回的 next_offset（或 next_start_line）连续循环调用读取剩余全部片段，直至 has_more=false，绝不能只看前段就下结论或编造后文。
-4. 回答精准、结构清晰，优先引用工具实测结果与公式推导步骤。`, visionDirective, quizLine, collabLine, friendLine)
+4. 交互与设置协同规范：
+   - ask_user（交互式询问）：当且仅当用户请求存在明显歧义、缺少关键偏好、或存在多种互斥实施路径时，调用 ask_user 给出 2-4 个最可能的快捷选项供用户确认（界面的自由输入框会自动附带）；明确的任务切勿无故反问，严禁每轮都调用。
+   - assistant_settings_get / assistant_settings_update：仅当用户明确要求查询或修改知明 Logos 设置项（如界面语言、模型/温度、语言学、聚合搜索、工作台开关、通知、已归档文档权限、助手全局规则）时调用。
+5. 回答精准、结构清晰，优先引用工具实测结果与公式推导步骤。`, visionDirective, quizLine, collabLine, friendLine)
+
+	latestUserText := ""
+	for i := len(history) - 1; i >= 0; i-- {
+		if history[i].Role == "user" {
+			latestUserText = history[i].Content
+			break
+		}
+	}
+	sysPrompt += buildCustomRulesAndSkillsSection(opts.GlobalPrompt, opts.Skills, latestUserText)
 
 	msgs := []map[string]any{
 		{"role": "system", "content": sysPrompt},
 	}
 
-	a.cacheSessionLocalDocs(ownerID, sessionID, localDocRefs)
+	a.cacheSessionLocalDocsWithPolicy(ownerID, sessionID, localDocRefs, archPolicy.AllowReference || archPolicy.AllowReadEdit)
 	localMap := map[string]LocalDocRef{}
 	for _, ld := range localDocRefs {
-		if ld.Archived {
+		if ld.Archived && !archPolicy.AllowReference {
 			continue
 		}
 		if ld.ID != "" {
@@ -2555,14 +2648,14 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithWorkbench(ownerID, sessionI
 					}
 				}
 				for _, ref := range docRefs {
-					if d, err := a.kbMgr.GetActiveFor(ownerID, ref); err == nil {
+					if d, err := a.kbMgr.GetDocForWithPolicy(ownerID, ref, archPolicy.AllowReference); err == nil {
 						sl := sliceMarkdownWithCursor(d.Content, 0, inlineDocRefLimit, 0, 0)
 						truncNote := ""
 						if sl.HasMore && sl.NextOffset != nil {
 							truncNote = fmt.Sprintf("\n（以上为第 1~%d 字预览，全文共 %d 字；请务必调用 kb_read(target=%q, offset=%d) 读取其余全部内容，切勿遗漏。）", sl.ReturnedEnd, sl.TotalChars, d.ID, *sl.NextOffset)
 						}
 						ctxExtra.WriteString(fmt.Sprintf("\n\n[引用知识库文档: %s (%s, id=%s)]\n```markdown\n%s\n```%s", d.Title, d.Path, d.ID, sl.Content, truncNote))
-					} else if ld, ok := localMap[ref]; ok && !ld.Archived {
+					} else if ld, ok := localMap[ref]; ok && (!ld.Archived || archPolicy.AllowReference) {
 						sl := sliceMarkdownWithCursor(ld.Content, 0, inlineDocRefLimit, 0, 0)
 						truncNote := ""
 						if sl.HasMore && sl.NextOffset != nil {
@@ -2982,6 +3075,7 @@ func (a *Assistant) assistantToolsForWorkbench(ownerID string, wb WorkbenchTools
 		},
 	}
 	out := append(list, kbTools...)
+	out = append(out, assistantSettingsAndAskToolsDef()...)
 	isReg := ownerID != "" && !strings.HasPrefix(ownerID, "client_")
 	if a.socialMgr != nil && (ownerID == "" || isReg) {
 		out = append(out, friendAssistantToolsDef()...)
@@ -3000,6 +3094,18 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 	if name == "quiz_engine" && !wb.Quiz {
 		return "", nil, nil, fmt.Errorf("当前在设置中禁用了「测验」工作台工具，请用户先在「设置 -> 工作台」启用「测验」后再调用")
 	}
+	archPolicy, hasAP := auth.ArchivePolicyFromContext(ctx)
+	if !hasAP {
+		archPolicy = a.resolveArchivePolicyForRequest(ownerID, nil)
+	}
+	if name == "ask_user" {
+		outStr, res, err := a.executeAskUserTool(ctx, tcID, argsJSON, emit)
+		return outStr, res, nil, err
+	}
+	if name == "assistant_settings_get" || name == "assistant_settings_update" {
+		outStr, res, err := a.executeAssistantSettingsTool(ctx, ownerID, name, argsJSON, emit)
+		return outStr, res, nil, err
+	}
 	if strings.HasPrefix(name, "friends_") || strings.HasPrefix(name, "collab_") {
 		outStr, res, handled, err := a.executeSocialOrCollabTool(ctx, ownerID, name, argsJSON, wb)
 		if handled {
@@ -3017,9 +3123,10 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		if err != nil {
 			return "", nil, nil, err
 		}
+		allowArchBooks := archPolicy.AllowSearch || archPolicy.AllowReference || archPolicy.AllowReadEdit
 		books := make([]kb.Book, 0, len(allBooks))
 		for _, bk := range allBooks {
-			if !bk.Archived {
+			if !bk.Archived || allowArchBooks {
 				books = append(books, bk)
 			}
 		}
@@ -3041,7 +3148,7 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		}
 		action := strings.TrimPrefix(name, "kb_propose_")
 		if action != "book_create" && strings.TrimSpace(p.BookID) != "" {
-			if _, bErr := a.kbMgr.GetActiveBookFor(ownerID, p.BookID); bErr != nil {
+			if _, bErr := a.kbMgr.GetBookForWithPolicy(ownerID, p.BookID, archPolicy.AllowReadEdit); bErr != nil {
 				return "", nil, nil, bErr
 			}
 		}
@@ -3064,7 +3171,7 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		policy := a.currentSessionPolicy(ownerID, sess.ID, sess.PermissionPolicy)
 		sess.PermissionPolicy = policy
 		if policy == string(config.PolicySessionAuto) {
-			approved, _, aErr := a.kbMgr.ApproveProposalFor(ownerID, prop.ID, nil, "会话权限策略自动允许")
+			approved, _, aErr := a.kbMgr.ApproveProposalWithPolicyFor(ownerID, prop.ID, nil, "会话权限策略自动允许", archPolicy.AllowReadEdit)
 			if aErr == nil {
 				prop = approved
 				emit(StreamEvent{Type: "proposal", Data: prop})
@@ -3077,7 +3184,8 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("等待用户许可：%s《%s》", action, prop.Title)}, map[string]any{"proposal": prop}, nil
 
 	case "kb_list":
-		docs, err := a.kbMgr.SearchForFiltered(ownerID, "", 0, false)
+		allowListArch := archPolicy.AllowSearch || archPolicy.AllowReference || archPolicy.AllowReadEdit
+		docs, err := a.kbMgr.SearchForFiltered(ownerID, "", 0, allowListArch)
 		if err != nil {
 			return "", nil, nil, err
 		}
@@ -3089,7 +3197,7 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 			Query string `json:"query"`
 		}
 		_ = json.Unmarshal([]byte(argsJSON), &p)
-		docs, err := a.kbMgr.SearchForFiltered(ownerID, p.Query, 12, false)
+		docs, err := a.kbMgr.SearchForFiltered(ownerID, p.Query, 12, archPolicy.AllowSearch)
 		if err != nil {
 			return "", nil, nil, err
 		}
@@ -3146,9 +3254,10 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 			EndLine   int    `json:"end_line"`
 		}
 		_ = json.Unmarshal([]byte(argsJSON), &p)
-		doc, err := a.kbMgr.GetActiveFor(ownerID, p.Target)
+		allowReadRef := archPolicy.AllowReference || archPolicy.AllowReadEdit
+		doc, err := a.kbMgr.GetDocForWithPolicy(ownerID, p.Target, allowReadRef)
 		if err != nil && err != kb.ErrArchived {
-			if ld, ok := a.lookupCachedLocalDoc(ownerID, sess.ID, p.Target); ok && !ld.Archived {
+			if ld, ok := a.lookupCachedLocalDoc(ownerID, sess.ID, p.Target); ok && (!ld.Archived || allowReadRef) {
 				doc = &kb.Document{
 					ID:        ld.ID,
 					Path:      ld.Path,
@@ -3335,7 +3444,7 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 			if tgt == "" {
 				continue
 			}
-			prev, gErr := a.kbMgr.GetActiveFor(ownerID, tgt)
+			prev, gErr := a.kbMgr.GetDocForWithPolicy(ownerID, tgt, archPolicy.AllowReadEdit)
 			if gErr != nil {
 				return "", nil, nil, gErr
 			}
@@ -3529,7 +3638,7 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 				target = p.Path
 			}
 		} else if p.Target != "" {
-			prev, gErr := a.kbMgr.GetActiveFor(ownerID, p.Target)
+			prev, gErr := a.kbMgr.GetDocForWithPolicy(ownerID, p.Target, archPolicy.AllowReadEdit)
 			if gErr != nil {
 				return "", nil, nil, gErr
 			}
@@ -3547,7 +3656,7 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		policy := a.currentSessionPolicy(ownerID, sess.ID, sess.PermissionPolicy)
 		sess.PermissionPolicy = policy
 		if (policy == string(config.PolicySessionAuto)) || (policy == string(config.PolicyAskModify) && action == "create") {
-			approved, doc, aErr := a.kbMgr.ApproveProposalFor(ownerID, prop.ID, nil, "会话权限策略自动允许")
+			approved, doc, aErr := a.kbMgr.ApproveProposalWithPolicyFor(ownerID, prop.ID, nil, "会话权限策略自动允许", archPolicy.AllowReadEdit)
 			if aErr == nil {
 				prop = approved
 				if tracker != nil && action == "create" && doc != nil {

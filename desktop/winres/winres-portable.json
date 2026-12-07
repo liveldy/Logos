@@ -1,0 +1,48 @@
+{
+  "RT_GROUP_ICON": {
+    "#3": {
+      "0000": [
+        "../../assets/logos_256.png",
+        "../../assets/logos_128.png",
+        "../../assets/logos_64.png",
+        "../../assets/logos_32.png"
+      ]
+    }
+  },
+  "RT_MANIFEST": {
+    "#1": {
+      "0409": {
+        "identity": {
+          "name": "Logos.Portable",
+          "version": "1.0.0.0"
+        },
+        "description": "Logos Portable — 免安装离线知识库与本地智能助手桌面版",
+        "minimum-os": "win7",
+        "execution-level": "as invoker",
+        "dpi-awareness": "per monitor v2",
+        "long-path-aware": true
+      }
+    }
+  },
+  "RT_VERSION": {
+    "#1": {
+      "0000": {
+        "fixed": {
+          "file_version": "1.0.0.0",
+          "product_version": "1.0.0.0"
+        },
+        "info": {
+          "0409": {
+            "CompanyName": "Logos",
+            "FileDescription": "Logos 离线便携版",
+            "FileVersion": "1.0.0.0",
+            "InternalName": "LogosPortable",
+            "OriginalFilename": "Logos-Portable-v1.0.0.exe",
+            "ProductName": "Logos Portable",
+            "ProductVersion": "1.0.0.0"
+          }
+        }
+      }
+    }
+  }
+}

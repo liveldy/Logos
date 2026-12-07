@@ -53,6 +53,9 @@ import { useDialog } from './DialogContext';
 export interface VisualMarkdownEditorHandle {
   selectAll: () => void;
   replaceRange: (from: number, to: number, markdownText: string) => void;
+  replaceAllWithHistory: (markdownText: string) => void;
+  undo: () => boolean;
+  redo: () => boolean;
 }
 
 interface VisualMarkdownEditorProps {
@@ -479,6 +482,23 @@ export const VisualMarkdownEditor = React.forwardRef<VisualMarkdownEditorHandle,
           .focus()
           .insertContentAt({ from: safeFrom, to: safeTo }, markdownText, { contentType: 'markdown' })
           .run();
+      },
+      replaceAllWithHistory: (markdownText: string) => {
+        if (!editor) return;
+        const maxPos = editor.state.doc.content.size;
+        editor
+          .chain()
+          .focus()
+          .insertContentAt({ from: 0, to: maxPos }, markdownText || '', { contentType: 'markdown' })
+          .run();
+      },
+      undo: () => {
+        if (!editor) return false;
+        return editor.chain().focus().undo().run();
+      },
+      redo: () => {
+        if (!editor) return false;
+        return editor.chain().focus().redo().run();
       },
     }),
     [editor],

@@ -36,7 +36,8 @@ func (s *stubSocialAcc) SendAssistantMessageJSON(senderUID, friendID, content, a
 	s.sentMsg = fmt.Sprintf("%s|%s|%s", friendID, assistantLabel, content)
 	return `{"ok":true}`, nil
 }
-func (s *stubSocialAcc) Notify(userID, kind, title, body string, payload map[string]any) {}
+func (s *stubSocialAcc) Notify(userID, kind, title, body string, payload map[string]any)          {}
+func (s *stubSocialAcc) NotifyEphemeral(userID, kind, title, body string, payload map[string]any) {}
 
 type stubCollabAcc struct {
 	saved bool

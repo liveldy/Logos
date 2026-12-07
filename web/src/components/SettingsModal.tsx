@@ -1,15 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, Check, Cloud, Cpu, Download, Globe, Info, Languages, Play, RefreshCw, Sliders, Sparkles, Square, Volume2, X } from 'lucide-react';
+import { Archive, Bell, Check, Cloud, Cpu, Download, FileUp, Github, Globe, Info, Languages, Play, Plus, RefreshCw, Sliders, Sparkles, Square, Trash2, Volume2, X } from 'lucide-react';
 import {
   ALL_METASEARCH_ENGINES,
   api,
   CLIENT_APP_VERSION,
+  compareSemver,
   getLegacyGuestLLM,
   getSavedUserLLM,
+  loadArchivePolicyPrefs,
+  loadAssistantGlobalPrompt,
+  loadAssistantSkills,
   loadMetaSearchPrefs,
   loadNotificationPrefs,
   loadUserLinguisticsPrefs,
   loadWorkbenchToolsPrefs,
+  parseSkillFileToItems,
+  saveLocalArchivePolicyPrefs,
+  saveLocalAssistantGlobalPrompt,
+  saveLocalAssistantSkills,
   saveLocalLinguisticsPrefs,
   saveLocalMetaSearchPrefs,
   saveLocalNotificationPrefs,
@@ -17,6 +25,8 @@ import {
   saveUserLLM,
 } from '../api';
 import {
+  ArchivePolicy,
+  AssistantSkill,
   CloudUser,
   CloudUserSettings,
   FreeTranslateProvider,
@@ -34,6 +44,8 @@ import {
   UserLinguisticsPrefs,
   WorkbenchToolsConfig,
 } from '../types';
+import { IS_PORTABLE_EDITION } from '../config/edition';
+import { EN_DICT, LocaleChoice, useI18n, ZH_CN_DICT } from '../i18n';
 import { ttsPlayer } from '../utils/ttsPlayer';
 import { useDialog } from './DialogContext';
 
@@ -140,21 +152,11 @@ const CAP_STYLE: Record<string, string> = {
   理科: '',
 };
 
-function compareSemver(a: string, b: string): number {
-  const pa = a.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
-  const pb = b.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
-  for (let i = 0; i < 3; i++) {
-    const va = pa[i] || 0;
-    const vb = pb[i] || 0;
-    if (va !== vb) return va > vb ? 1 : -1;
-  }
-  return 0;
-}
-
 export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnected, onSettingsSynced }) => {
   const dialog = useDialog();
+  const { lang, setLang, customPack, importCustomPack, clearCustomPack, t } = useI18n();
   const uid = cloudUser?.id || '';
-  const savedUserLLM = getSavedUserLLM(uid);
+  const savedUserLLM = getSavedUserLLM(uid) || (!uid ? getLegacyGuestLLM() : null);
   const guestFallback = uid ? getLegacyGuestLLM() : null;
   const [status, setStatus] = useState<SystemStatus | null>(null);
   const [provider, setProvider] = useState(normalizeProviderId(savedUserLLM?.provider));
@@ -173,15 +175,30 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
   const [downloadingUpdate, setDownloadingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateManifest | null>(null);
 
-  type SettingsSectionId = 'models' | 'linguistics' | 'speech' | 'search' | 'workbench' | 'notifications' | 'about';
-  const [activeTab, setActiveTab] = useState<SettingsSectionId>('models');
+  type SettingsSectionId = 'general' | 'models' | 'assistant' | 'archive' | 'linguistics' | 'speech' | 'search' | 'workbench' | 'notifications' | 'about';
+  const [activeTab, setActiveTab] = useState<SettingsSectionId>('general');
   const [lingPrefs, setLingPrefs] = useState<UserLinguisticsPrefs>(() => loadUserLinguisticsPrefs(null, uid));
   const [msPrefs, setMsPrefs] = useState<MetaSearchPrefs>(() => loadMetaSearchPrefs(null, uid));
   const [wbTools, setWbTools] = useState<WorkbenchToolsConfig>(() => loadWorkbenchToolsPrefs(null, uid));
   const [notifyPrefs, setNotifyPrefs] = useState<NotificationSettings>(() => loadNotificationPrefs(null, uid));
+  const [archivePolicy, setArchivePolicy] = useState<ArchivePolicy>(() => loadArchivePolicyPrefs(null, uid));
+  const [globalPrompt, setGlobalPrompt] = useState<string>(() => loadAssistantGlobalPrompt(null, uid));
+  const [skills, setSkills] = useState<AssistantSkill[]>(() => loadAssistantSkills(null, uid));
+  const [newSkillOpen, setNewSkillOpen] = useState(false);
+  const [skillForm, setSkillForm] = useState<{ id?: string; name: string; command: string; description: string; prompt: string }>({
+    name: '',
+    command: '',
+    description: '',
+    prompt: '',
+  });
+  const langFileInputRef = useRef<HTMLInputElement>(null);
+  const skillFileInputRef = useRef<HTMLInputElement>(null);
   const scrollBodyRef = useRef<HTMLDivElement>(null);
   const sectionRefs = useRef<Record<SettingsSectionId, HTMLElement | null>>({
+    general: null,
     models: null,
+    assistant: null,
+    archive: null,
     linguistics: null,
     speech: null,
     search: null,
@@ -201,6 +218,23 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     setMsPrefs(loadMetaSearchPrefs(null, uid));
     setWbTools(loadWorkbenchToolsPrefs(null, uid));
     setNotifyPrefs(loadNotificationPrefs(null, uid));
+    setArchivePolicy(loadArchivePolicyPrefs(null, uid));
+    setGlobalPrompt(loadAssistantGlobalPrompt(null, uid));
+    setSkills(loadAssistantSkills(null, uid));
+  }, [uid]);
+
+  useEffect(() => {
+    const syncLocal = () => {
+      setLingPrefs(loadUserLinguisticsPrefs(null, uid));
+      setMsPrefs(loadMetaSearchPrefs(null, uid));
+      setWbTools(loadWorkbenchToolsPrefs(null, uid));
+      setNotifyPrefs(loadNotificationPrefs(null, uid));
+      setArchivePolicy(loadArchivePolicyPrefs(null, uid));
+      setGlobalPrompt(loadAssistantGlobalPrompt(null, uid));
+      setSkills(loadAssistantSkills(null, uid));
+    };
+    window.addEventListener('logos-settings-synced', syncLocal);
+    return () => window.removeEventListener('logos-settings-synced', syncLocal);
   }, [uid]);
 
   useEffect(() => {
@@ -233,6 +267,9 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             setMsPrefs(loadMetaSearchPrefs(mergedServerPrefs, uid));
             setWbTools(loadWorkbenchToolsPrefs(mergedServerPrefs, uid));
             setNotifyPrefs(loadNotificationPrefs(mergedServerPrefs, uid));
+            setArchivePolicy(loadArchivePolicyPrefs(mergedServerPrefs, uid));
+            setGlobalPrompt(loadAssistantGlobalPrompt(mergedServerPrefs, uid));
+            setSkills(loadAssistantSkills(mergedServerPrefs, uid));
             saveUserLLM(
               {
                 provider: us.llm_provider || c.llm_provider,
@@ -262,6 +299,9 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
           setMsPrefs(loadMetaSearchPrefs(c.prefs, uid));
           setWbTools(loadWorkbenchToolsPrefs(c.prefs, uid));
           setNotifyPrefs(loadNotificationPrefs(c.prefs, uid));
+          setArchivePolicy(loadArchivePolicyPrefs(c.prefs, uid));
+          setGlobalPrompt(loadAssistantGlobalPrompt(c.prefs, uid));
+          setSkills(loadAssistantSkills(c.prefs, uid));
         }
       } catch {
         // Offline or network hiccup
@@ -296,9 +336,12 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     try {
       const manifest = await api.checkUpdate();
       setUpdateInfo(manifest);
-      const cmp = compareSemver(manifest.latest_version, CLIENT_APP_VERSION);
+      const targetVer = IS_PORTABLE_EDITION
+        ? manifest.portable?.version || manifest.portable_latest_version || manifest.latest_version
+        : manifest.latest_version;
+      const cmp = compareSemver(targetVer, CLIENT_APP_VERSION);
       if (cmp > 0) {
-        dialog.toast(`发现新版本 v${manifest.latest_version}`, 'info');
+        dialog.toast(`发现新版本 v${targetVer}`, 'info');
       } else {
         dialog.toast(`当前已是最新版本 v${CLIENT_APP_VERSION}`, 'success');
       }
@@ -312,15 +355,28 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
   const triggerDownloadUpdate = async () => {
     if (!updateInfo) return;
     const isAndroid = /Android/i.test(navigator.userAgent) || !!window.LogosAndroidBridge;
-    const asset = isAndroid ? updateInfo.android : updateInfo.windows;
+    const asset = IS_PORTABLE_EDITION
+      ? updateInfo.portable || updateInfo.windows
+      : isAndroid
+        ? updateInfo.android
+        : updateInfo.windows;
+    const targetVer = IS_PORTABLE_EDITION
+      ? updateInfo.portable?.version || updateInfo.portable_latest_version || updateInfo.latest_version
+      : updateInfo.latest_version;
     const targetUrl = asset?.url || updateInfo.github_releases_url;
-    const filename = asset?.filename || (isAndroid ? `Logos-v${updateInfo.latest_version}.apk` : `Logos-v${updateInfo.latest_version}-Setup.exe`);
+    const filename =
+      asset?.filename ||
+      (IS_PORTABLE_EDITION
+        ? `Logos-Portable-v${targetVer}.exe`
+        : isAndroid
+          ? `Logos-v${targetVer}.apk`
+          : `Logos-v${targetVer}-Setup.exe`);
 
     if (window.go?.main?.App?.DownloadAndOpenUpdate && asset?.url) {
       setDownloadingUpdate(true);
       try {
         const out = await window.go.main.App.DownloadAndOpenUpdate(asset.url, filename);
-        dialog.toast(`已下载并启动安装程序：${out}`, 'success');
+        dialog.toast(IS_PORTABLE_EDITION ? `便携版新包已下载并定位：${out}` : `已下载并启动安装程序：${out}`, 'success');
       } catch (e: any) {
         dialog.toast(e.message || '更新下载失败', 'error');
       } finally {
@@ -343,14 +399,21 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     const savedMs = saveLocalMetaSearchPrefs(msPrefs, uid);
     saveLocalWorkbenchToolsPrefs(wbTools, uid);
     saveLocalNotificationPrefs(notifyPrefs, uid);
-    if (window.go?.main?.App?.SetBackgroundMode) {
+    saveLocalArchivePolicyPrefs(archivePolicy, uid);
+    saveLocalAssistantGlobalPrompt(globalPrompt, uid);
+    saveLocalAssistantSkills(skills, uid);
+    if (!IS_PORTABLE_EDITION && window.go?.main?.App?.SetBackgroundMode) {
       void window.go.main.App.SetBackgroundMode(notifyPrefs.background_run).catch(() => {});
     }
     const combinedPrefs: Record<string, any> = {
       ...lingPrefs,
+      language: lang,
       metasearch: savedMs,
       workbench_tools: wbTools,
       notifications: notifyPrefs,
+      archive_policy: archivePolicy,
+      assistant_global_prompt: globalPrompt,
+      assistant_skills: skills,
     };
     try {
       const trimmedKey = apiKey.trim();
@@ -418,7 +481,12 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     (m) => !model.trim() || m.id.toLowerCase().includes(model.trim().toLowerCase()) || modelsList.some((x) => x.id === model.trim()),
   );
   const displayModels = filteredModels.length > 0 ? filteredModels : modelsList;
-  const hasNewerVersion = updateInfo && compareSemver(updateInfo.latest_version, CLIENT_APP_VERSION) > 0;
+  const compareUpdateTargetVer = updateInfo
+    ? IS_PORTABLE_EDITION
+      ? updateInfo.portable?.version || updateInfo.portable_latest_version || updateInfo.latest_version
+      : updateInfo.latest_version
+    : '';
+  const hasNewerVersion = !!(updateInfo && compareSemver(compareUpdateTargetVer, CLIENT_APP_VERSION) > 0);
 
   const jumpToSection = (sec: SettingsSectionId) => {
     setActiveTab(sec);
@@ -435,9 +503,11 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
       setActiveTab('about');
       return;
     }
-    const order: SettingsSectionId[] = ['models', 'linguistics', 'speech', 'search', 'workbench', 'notifications', 'about'];
+    const order: SettingsSectionId[] = IS_PORTABLE_EDITION
+      ? ['general', 'models', 'assistant', 'archive', 'linguistics', 'speech', 'search', 'workbench', 'about']
+      : ['general', 'models', 'assistant', 'archive', 'linguistics', 'speech', 'search', 'workbench', 'notifications', 'about'];
     const baseTop = scroller.getBoundingClientRect().top;
-    let current: SettingsSectionId = 'models';
+    let current: SettingsSectionId = 'general';
     for (const id of order) {
       const el = sectionRefs.current[id];
       if (!el) continue;
@@ -462,11 +532,97 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     });
   };
 
+  const exportLangTemplate = () => {
+    const tpl = {
+      name: 'Custom Language',
+      author: '',
+      strings: lang === 'en' ? { ...EN_DICT } : { ...ZH_CN_DICT },
+    };
+    const blob = new Blob([JSON.stringify(tpl, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `logos-lang-template-${lang === 'en' ? 'en' : 'zh-CN'}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleImportLangFile = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const strings = parsed?.strings && typeof parsed.strings === 'object' ? parsed.strings : parsed;
+      if (!strings || typeof strings !== 'object' || Array.isArray(strings)) {
+        dialog.toast('语言文件格式无效，需包含键值对 JSON 对象', 'error');
+        return;
+      }
+      importCustomPack({
+        name: String(parsed?.name || file.name.replace(/\.json$/i, '') || 'Custom'),
+        author: parsed?.author ? String(parsed.author) : undefined,
+        updated_at: new Date().toISOString(),
+        strings,
+      });
+      dialog.toast('已导入并切换至自定义语言包', 'success');
+    } catch (e: any) {
+      dialog.toast(e?.message || '解析语言文件失败', 'error');
+    }
+  };
+
+  const handleImportSkillFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const added: AssistantSkill[] = [];
+    for (const f of Array.from(files)) {
+      try {
+        const text = await f.text();
+        added.push(...parseSkillFileToItems(f.name, text));
+      } catch {}
+    }
+    if (added.length === 0) {
+      dialog.toast('未解析到有效技能定义', 'warn');
+      return;
+    }
+    setSkills((prev) => [...prev, ...added]);
+    dialog.toast(`已安装 ${added.length} 个技能（保存后生效）`, 'success');
+  };
+
+  const handleSaveSkillForm = () => {
+    const nm = skillForm.name.trim();
+    const cmd = skillForm.command.trim().replace(/^\/+/, '').replace(/\s+/g, '-').toLowerCase() || nm.replace(/\s+/g, '-').toLowerCase();
+    const pr = skillForm.prompt.trim();
+    if (!nm || !pr) {
+      dialog.toast('请填写技能名称与技能提示词内容', 'warn');
+      return;
+    }
+    if (skillForm.id) {
+      setSkills((prev) =>
+        prev.map((s) =>
+          s.id === skillForm.id ? { ...s, name: nm, command: cmd, description: skillForm.description.trim(), prompt: pr, updated_at: new Date().toISOString() } : s,
+        ),
+      );
+    } else {
+      setSkills((prev) => [
+        ...prev,
+        {
+          id: `sk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          name: nm,
+          command: cmd,
+          description: skillForm.description.trim() || nm,
+          prompt: pr,
+          enabled: true,
+          updated_at: new Date().toISOString(),
+        },
+      ]);
+    }
+    setNewSkillOpen(false);
+    setSkillForm({ name: '', command: '', description: '', prompt: '' });
+  };
+
   return (
     <div className="modal-backdrop">
       <div className="modal-card settings-modal-fixed" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexShrink: 0 }}>
-          <h3 style={{ margin: 0 }}>设置</h3>
+          <h3 style={{ margin: 0 }}>{t('settings.title')}</h3>
           <button className="btn btn-icon" onClick={onClose} title="关闭" aria-label="关闭">
             <X size={16} />
           </button>
@@ -477,11 +633,38 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
           <button
             type="button"
             role="tab"
+            aria-selected={activeTab === 'general'}
+            className={`settings-tab-btn ${activeTab === 'general' ? 'active' : ''}`}
+            onClick={() => jumpToSection('general')}
+          >
+            <Languages size={14} /> {t('settings.tab.general')}
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={activeTab === 'models'}
             className={`settings-tab-btn ${activeTab === 'models' ? 'active' : ''}`}
             onClick={() => jumpToSection('models')}
           >
-            <Cpu size={14} /> 模型配置
+            <Cpu size={14} /> {t('settings.tab.models')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'assistant'}
+            className={`settings-tab-btn ${activeTab === 'assistant' ? 'active' : ''}`}
+            onClick={() => jumpToSection('assistant')}
+          >
+            <Sparkles size={14} /> {t('settings.tab.assistant')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'archive'}
+            className={`settings-tab-btn ${activeTab === 'archive' ? 'active' : ''}`}
+            onClick={() => jumpToSection('archive')}
+          >
+            <Archive size={14} /> {t('settings.tab.archive')}
           </button>
           <button
             type="button"
@@ -490,7 +673,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             className={`settings-tab-btn ${activeTab === 'linguistics' ? 'active' : ''}`}
             onClick={() => jumpToSection('linguistics')}
           >
-            <Languages size={14} /> 翻译与标音
+            <Languages size={14} /> {t('settings.tab.linguistics')}
           </button>
           <button
             type="button"
@@ -499,7 +682,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             className={`settings-tab-btn ${activeTab === 'speech' ? 'active' : ''}`}
             onClick={() => jumpToSection('speech')}
           >
-            <Volume2 size={14} /> 朗读配置
+            <Volume2 size={14} /> {t('settings.tab.speech')}
           </button>
           <button
             type="button"
@@ -508,7 +691,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             className={`settings-tab-btn ${activeTab === 'search' ? 'active' : ''}`}
             onClick={() => jumpToSection('search')}
           >
-            <Globe size={14} /> 聚合搜索
+            <Globe size={14} /> {t('settings.tab.search')}
           </button>
           <button
             type="button"
@@ -517,17 +700,19 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             className={`settings-tab-btn ${activeTab === 'workbench' ? 'active' : ''}`}
             onClick={() => jumpToSection('workbench')}
           >
-            <Sliders size={14} /> 工作台
+            <Sliders size={14} /> {t('settings.tab.workbench')}
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'notifications'}
-            className={`settings-tab-btn ${activeTab === 'notifications' ? 'active' : ''}`}
-            onClick={() => jumpToSection('notifications')}
-          >
-            <Bell size={14} /> 通知与后台
-          </button>
+          {!IS_PORTABLE_EDITION && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'notifications'}
+              className={`settings-tab-btn ${activeTab === 'notifications' ? 'active' : ''}`}
+              onClick={() => jumpToSection('notifications')}
+            >
+              <Bell size={14} /> {t('settings.tab.notifications')}
+            </button>
+          )}
           <button
             type="button"
             role="tab"
@@ -535,11 +720,68 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             className={`settings-tab-btn ${activeTab === 'about' ? 'active' : ''}`}
             onClick={() => jumpToSection('about')}
           >
-            <Info size={14} /> 关于与更新
+            <Info size={14} /> {t('settings.tab.about')}
           </button>
         </div>
 
         <div ref={scrollBodyRef} onScroll={handleSettingsScroll} className="settings-single-scroll">
+          <section
+            ref={(el) => {
+              sectionRefs.current.general = el;
+            }}
+            data-sec="general"
+            className="settings-anchor-section"
+          >
+            <div className="settings-section-heading">
+              <Languages size={14} color="var(--accent)" /> <span>{t('settings.lang.heading')}</span>
+            </div>
+            <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 13, fontWeight: 600 }}>{t('settings.lang.select')}</span>
+                <select
+                  className="select"
+                  style={{ width: 'auto', minWidth: 200 }}
+                  value={lang}
+                  onChange={(e) => setLang(e.target.value as LocaleChoice)}
+                >
+                  <option value="zh-CN">{t('settings.lang.zh')}</option>
+                  <option value="en">{t('settings.lang.en')}</option>
+                  {customPack && (
+                    <option value="custom">
+                      {t('settings.lang.custom')} ({customPack.name})
+                    </option>
+                  )}
+                </select>
+              </label>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <button type="button" className="btn btn-sm" onClick={() => langFileInputRef.current?.click()}>
+                  <FileUp size={13} /> {t('settings.lang.importBtn')}
+                </button>
+                <button type="button" className="btn btn-sm" onClick={exportLangTemplate}>
+                  <Download size={13} /> {t('settings.lang.exportBtn')}
+                </button>
+                {customPack && (
+                  <button type="button" className="btn btn-sm btn-danger" onClick={clearCustomPack}>
+                    <Trash2 size={13} /> {t('settings.lang.clearBtn')}
+                  </button>
+                )}
+                <input
+                  ref={langFileInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    void handleImportLangFile(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                {customPack ? `${t('settings.lang.loaded')}${customPack.name}` : t('settings.lang.none')}
+              </div>
+            </div>
+          </section>
+
           <section
             ref={(el) => {
               sectionRefs.current.models = el;
@@ -1097,43 +1339,252 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                   />
                 </label>
 
-                <label className="settings-toggle-row">
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <span>教学（1 对 1 教学课程）</span>
-                      <span className="tool-beta-badge">测试</span>
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      支持参考知识库文档自动生成课程大纲；当前仅供用户直接使用，暂不接入 Logos 助手
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={wbTools.teaching}
-                    onChange={(e) => setWbTools((p) => ({ ...p, teaching: e.target.checked }))}
-                  />
-                </label>
+                {!IS_PORTABLE_EDITION && (
+                  <>
+                    <label className="settings-toggle-row">
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span>教学（1 对 1 教学课程）</span>
+                          <span className="tool-beta-badge">测试</span>
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                          支持参考知识库文档自动生成课程大纲；当前仅供用户直接使用，暂不接入 Logos 助手
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={wbTools.teaching}
+                        onChange={(e) => setWbTools((p) => ({ ...p, teaching: e.target.checked }))}
+                      />
+                    </label>
 
-                <label className="settings-toggle-row">
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <span>协作（多人与人机共创）</span>
-                      <span className="tool-beta-badge">测试</span>
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      启用后显示「协作」工作台标签，Logos 助手也可直接创建、管理与协助编辑协作项目
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={wbTools.collab}
-                    onChange={(e) => setWbTools((p) => ({ ...p, collab: e.target.checked }))}
-                  />
-                </label>
+                    <label className="settings-toggle-row">
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span>协作（多人与人机共创）</span>
+                          <span className="tool-beta-badge">测试</span>
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                          启用后显示「协作」工作台标签，Logos 助手也可直接创建、管理与协助编辑协作项目
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={wbTools.collab}
+                        onChange={(e) => setWbTools((p) => ({ ...p, collab: e.target.checked }))}
+                      />
+                    </label>
+                  </>
+                )}
               </div>
             </div>
           </section>
 
+          <section
+            ref={(el) => {
+              sectionRefs.current.assistant = el;
+            }}
+            data-sec="assistant"
+            className="settings-anchor-section"
+          >
+            <div className="settings-section-heading">
+              <Sparkles size={14} color="var(--accent)" /> <span>{t('settings.assistant.heading')}</span>
+            </div>
+            <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <span style={{ fontWeight: 600, fontSize: 13 }}>{t('settings.assistant.rulesLabel')}</span>
+                <textarea
+                  className="textarea"
+                  rows={4}
+                  value={globalPrompt}
+                  onChange={(e) => setGlobalPrompt(e.target.value)}
+                  placeholder={t('settings.assistant.rulesPlaceholder')}
+                />
+              </label>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
+                <span style={{ fontWeight: 600, fontSize: 13 }}>{t('settings.assistant.skillsLabel')}</span>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button type="button" className="btn btn-sm" onClick={() => skillFileInputRef.current?.click()}>
+                    <FileUp size={13} /> {t('settings.assistant.importSkill')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => {
+                      setSkillForm({ name: '', command: '', description: '', prompt: '' });
+                      setNewSkillOpen(true);
+                    }}
+                  >
+                    <Plus size={13} /> {t('settings.assistant.addSkill')}
+                  </button>
+                  <input
+                    ref={skillFileInputRef}
+                    type="file"
+                    multiple
+                    accept=".md,.markdown,.json,.txt"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      void handleImportSkillFiles(e.target.files);
+                      e.target.value = '';
+                    }}
+                  />
+                </div>
+              </div>
+
+              {newSkillOpen && (
+                <div style={{ padding: 10, border: '1px solid var(--border)', borderRadius: 10, background: 'var(--bg-base)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <input
+                      className="input"
+                      style={{ flex: 1, minWidth: 140 }}
+                      placeholder="技能名称（如：论文精读）"
+                      value={skillForm.name}
+                      onChange={(e) => setSkillForm((p) => ({ ...p, name: e.target.value }))}
+                    />
+                    <input
+                      className="input mono"
+                      style={{ flex: 1, minWidth: 120 }}
+                      placeholder="斜杠指令（如：paper）"
+                      value={skillForm.command}
+                      onChange={(e) => setSkillForm((p) => ({ ...p, command: e.target.value }))}
+                    />
+                  </div>
+                  <input
+                    className="input"
+                    placeholder="简短描述"
+                    value={skillForm.description}
+                    onChange={(e) => setSkillForm((p) => ({ ...p, description: e.target.value }))}
+                  />
+                  <textarea
+                    className="textarea"
+                    rows={4}
+                    placeholder="技能指令正文（SKILL.md Markdown 正文）..."
+                    value={skillForm.prompt}
+                    onChange={(e) => setSkillForm((p) => ({ ...p, prompt: e.target.value }))}
+                  />
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                    <button type="button" className="btn btn-sm" onClick={() => setNewSkillOpen(false)}>取消</button>
+                    <button type="button" className="btn btn-sm btn-primary" onClick={handleSaveSkillForm}>确认添加</button>
+                  </div>
+                </div>
+              )}
+
+              {skills.length === 0 ? (
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{t('settings.assistant.noSkills')}</div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {skills.map((sk) => (
+                    <div
+                      key={sk.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 10,
+                        padding: '8px 10px',
+                        borderRadius: 10,
+                        border: '1px solid var(--border)',
+                        background: 'var(--bg-base)',
+                      }}
+                    >
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <strong style={{ fontSize: 13 }}>{sk.name}</strong>
+                          <span className="badge mono">/{sk.command}</span>
+                        </div>
+                        {sk.description && (
+                          <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>{sk.description}</div>
+                        )}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                        <input
+                          type="checkbox"
+                          checked={sk.enabled}
+                          title={sk.enabled ? '已启用' : '已禁用'}
+                          onChange={(e) =>
+                            setSkills((prev) => prev.map((x) => (x.id === sk.id ? { ...x, enabled: e.target.checked } : x)))
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => {
+                            setSkillForm({
+                              id: sk.id,
+                              name: sk.name,
+                              command: sk.command,
+                              description: sk.description,
+                              prompt: sk.prompt,
+                            });
+                            setNewSkillOpen(true);
+                          }}
+                        >
+                          编辑
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-danger"
+                          onClick={() => setSkills((prev) => prev.filter((x) => x.id !== sk.id))}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+
+          <section
+            ref={(el) => {
+              sectionRefs.current.archive = el;
+            }}
+            data-sec="archive"
+            className="settings-anchor-section"
+          >
+            <div className="settings-section-heading">
+              <Archive size={14} color="var(--accent)" /> <span>{t('settings.archive.heading')}</span>
+            </div>
+            <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.5 }}>{t('settings.archive.desc')}</div>
+              <label className="settings-toggle-row">
+                <span style={{ fontSize: 13, fontWeight: 500 }}>{t('settings.archive.allowSearch')}</span>
+                <input
+                  type="checkbox"
+                  checked={archivePolicy.allow_search}
+                  onChange={(e) => setArchivePolicy((p) => ({ ...p, allow_search: e.target.checked }))}
+                />
+              </label>
+              <label className="settings-toggle-row">
+                <span style={{ fontSize: 13, fontWeight: 500 }}>{t('settings.archive.allowReference')}</span>
+                <input
+                  type="checkbox"
+                  checked={archivePolicy.allow_reference}
+                  onChange={(e) => setArchivePolicy((p) => ({ ...p, allow_reference: e.target.checked }))}
+                />
+              </label>
+              <label className="settings-toggle-row">
+                <span style={{ fontSize: 13, fontWeight: 500 }}>{t('settings.archive.allowReadEdit')}</span>
+                <input
+                  type="checkbox"
+                  checked={archivePolicy.allow_read_edit}
+                  onChange={(e) => setArchivePolicy((p) => ({ ...p, allow_read_edit: e.target.checked }))}
+                />
+              </label>
+              <label className="settings-toggle-row">
+                <span style={{ fontSize: 13, fontWeight: 500 }}>{t('settings.archive.allowTools')}</span>
+                <input
+                  type="checkbox"
+                  checked={archivePolicy.allow_tools}
+                  onChange={(e) => setArchivePolicy((p) => ({ ...p, allow_tools: e.target.checked }))}
+                />
+              </label>
+            </div>
+          </section>
+
+          {!IS_PORTABLE_EDITION && (
           <section
             ref={(el) => {
               sectionRefs.current.notifications = el;
@@ -1260,6 +1711,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               </div>
             </div>
           </section>
+          )}
 
           <section
             ref={(el) => {
@@ -1269,25 +1721,55 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             className="settings-anchor-section"
           >
             <div className="settings-section-heading">
-              <Info size={14} color="var(--accent)" /> <span>关于与更新</span>
+              <Info size={14} color="var(--accent)" /> <span>{t('settings.tab.about')}</span>
             </div>
             <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Sparkles size={15} color="var(--accent)" />
-                  <strong>知明 Logos 客户端</strong>
-                  <span className="badge mono">v{CLIENT_APP_VERSION}</span>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingBottom: 8, borderBottom: '1px solid var(--border)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Sparkles size={15} color="var(--accent)" />
+                    <strong>
+                      {IS_PORTABLE_EDITION ? `${t('settings.about.introTitle')} · ${t('app.portableBadge')}` : t('settings.about.introTitle')}
+                    </strong>
+                    <span className="badge mono">v{CLIENT_APP_VERSION}</span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <a
+                      className="btn btn-sm"
+                      href="https://github.com/liveldy/Logos"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <Github size={13} /> GitHub
+                    </a>
+                    <button type="button" className="btn btn-sm" disabled={checkingUpdate} onClick={handleCheckUpdate}>
+                      <RefreshCw size={13} className={checkingUpdate ? 'spin' : ''} />{' '}
+                      {checkingUpdate ? t('settings.about.checking') : t('settings.about.checkUpdate')}
+                    </button>
+                  </div>
                 </div>
-                <button type="button" className="btn btn-sm" disabled={checkingUpdate} onClick={handleCheckUpdate}>
-                  <RefreshCw size={13} className={checkingUpdate ? 'spin' : ''} /> {checkingUpdate ? '检查中...' : '检查更新'}
-                </button>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.55 }}>
+                  {t('settings.about.introBody')}
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted)', display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+                  <span>
+                    {t('settings.about.devLabel')}
+                    <strong style={{ color: 'var(--text)' }}>{t('settings.about.devValue')}</strong>
+                  </span>
+                  <span>
+                    {t('settings.about.upstreamLabel')}
+                    <a href="https://holos.lmliheng.work" target="_blank" rel="noreferrer" style={{ color: 'var(--accent)', fontWeight: 600 }}>
+                      {t('settings.about.upstreamValue')}
+                    </a>
+                  </span>
+                </div>
               </div>
 
               {updateInfo && (
-                <div style={{ paddingTop: 8, borderTop: '1px solid var(--border)', fontSize: 12.5 }}>
+                <div style={{ fontSize: 12.5 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                     <span>
-                      服务端最新版本：<strong className="mono">v{updateInfo.latest_version}</strong>
+                      服务端最新版本：<strong className="mono">v{compareUpdateTargetVer}</strong>
                       {hasNewerVersion ? (
                         <span className="badge" style={{ marginLeft: 8, borderColor: 'var(--accent)', color: 'var(--accent)' }}>有新版本</span>
                       ) : (
@@ -1302,11 +1784,11 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                           disabled={downloadingUpdate}
                           onClick={triggerDownloadUpdate}
                         >
-                          <Download size={13} /> {downloadingUpdate ? '下载中...' : '立即更新'}
+                          <Download size={13} /> {downloadingUpdate ? t('settings.about.downloading') : t('settings.about.updateNow')}
                         </button>
                       )}
                       <a className="btn btn-sm" href={updateInfo.github_releases_url} target="_blank" rel="noreferrer">
-                        历史版本
+                        {t('settings.about.releases')}
                       </a>
                     </div>
                   </div>
@@ -1326,7 +1808,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             {err ? <span style={{ color: 'var(--danger)' }}>{err}</span> : <span style={{ color: 'var(--ok)' }}>{msg}</span>}
           </div>
           <button className="btn btn-primary" disabled={saving} onClick={saveConfig}>
-            <Check size={15} /> {saving ? '保存中...' : '保存全部设置'}
+            <Check size={15} /> {saving ? t('settings.saving') : t('settings.saveAll')}
           </button>
         </div>
       </div>

@@ -201,7 +201,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.6.3"
+const CurrentAppVersion = "1.7.0"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -297,6 +297,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/sessions/{id}/messages", s.handleGetMessages)
 	mux.HandleFunc("POST /api/sessions/{id}/messages/{msgId}/recall", s.handleRecallMessage)
 	mux.HandleFunc("POST /api/sessions/{id}/interject", s.handleChatInterject)
+	mux.HandleFunc("POST /api/sessions/{id}/ask-reply", s.handleChatAskReply)
 	mux.HandleFunc("GET /api/sessions/{id}/active-run", s.handleGetActiveChatRun)
 	mux.HandleFunc("GET /api/chat/runs/{runId}", s.handleGetChatRun)
 	mux.HandleFunc("GET /api/chat/runs/{runId}/stream", s.handleStreamChatRun)
@@ -1278,7 +1279,7 @@ func PruneOldDownloads(downloadsDir string) {
 		ver   string
 		mtime time.Time
 	}
-	var wins, apks []item
+	var wins, apks, portables []item
 	for _, ent := range entries {
 		if ent.IsDir() {
 			continue
@@ -1288,7 +1289,10 @@ func PruneOldDownloads(downloadsDir string) {
 		if iErr != nil {
 			continue
 		}
-		if strings.HasPrefix(n, "Logos-v") && strings.HasSuffix(strings.ToLower(n), "-setup.exe") {
+		if strings.HasPrefix(n, "Logos-Portable-v") && strings.HasSuffix(strings.ToLower(n), ".exe") {
+			ver := n[len("Logos-Portable-v") : len(n)-len(".exe")]
+			portables = append(portables, item{name: n, ver: ver, mtime: info.ModTime()})
+		} else if strings.HasPrefix(n, "Logos-v") && strings.HasSuffix(strings.ToLower(n), "-setup.exe") {
 			ver := strings.TrimSuffix(strings.TrimPrefix(n, "Logos-v"), "-Setup.exe")
 			ver = strings.TrimSuffix(ver, "-setup.exe")
 			wins = append(wins, item{name: n, ver: ver, mtime: info.ModTime()})
@@ -1318,6 +1322,7 @@ func PruneOldDownloads(downloadsDir string) {
 	}
 	pruneList(wins)
 	pruneList(apks)
+	pruneList(portables)
 }
 
 func findLatestAsset(downloadsDir, prefix, ext string) *releaseAssetInfo {
@@ -1364,6 +1369,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		win = findLatestAsset(dlDir, "Logos-Setup-", ".exe")
 	}
 	apk := findLatestAsset(dlDir, "Logos-v", ".apk")
+	portable := findLatestAsset(dlDir, "Logos-Portable-v", ".exe")
 	latestVer := CurrentAppVersion
 	if win != nil && compareSemver(win.Version, latestVer) > 0 {
 		latestVer = win.Version
@@ -1371,14 +1377,20 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
+	portableVer := "1.0.0"
+	if portable != nil && strings.TrimSpace(portable.Version) != "" {
+		portableVer = portable.Version
+	}
 	writeJSON(w, 200, map[string]any{
-		"ok":                  true,
-		"latest_version":      latestVer,
-		"server_version":      CurrentAppVersion,
-		"changelog":           "1. 桌面端最大化启动、单例唤醒与可靠后台通知：Windows 客户端启动默认最大化并启用单实例锁（重复启动自动唤醒已有窗口）；修复托盘后台通知不弹出的问题（注册 AppUserModelId 通知身份与原生 Go 后台 SSE 通道，支持服务/客户端更新通知），并在前台窗口内对话完成时智能静默\n2. 多页签窗口尺寸统一与单页跳转：设置窗口改为定尺单页平滑跳转导航并新增「聚合搜索引擎」配置项（支持多引擎勾选、默认聚合模式、条数上限与 SearXNG 地址且同步至助手）；好友窗口全页定尺统一且内置常驻好友名片二维码\n3. 测验工具与教学工具体验升级：知识库测验导入严格过滤并仅展示符合测验规范的文档；分题测验将「立即批改本题」置于底部「下一题」旁；AI 1 对 1 教学支持选择「自动」课时由 AI 导师自主规划，创建课程改用下拉选框绑定知识库书籍与文档\n4. 知识库归档彻底隔离：归档文档及已归档书籍下属章节全面禁止浏览、编辑、导出、发布以及被 AI 助手、测验、教学和协作工具引用，需先解除归档方可使用",
-		"windows":             win,
-		"android":             apk,
-		"github_releases_url": "https://github.com/liveldy/Logos/releases",
+		"ok":                      true,
+		"latest_version":          latestVer,
+		"portable_latest_version": portableVer,
+		"server_version":          CurrentAppVersion,
+		"changelog":               "1. 推出知明 Logos 离线便携版（v1.0.0）：单文件免安装、数据完全独立隔离、保留 AI 助手 / 模型配置 / 聚合搜索 / 测验与本地知识库\n2. Logos 助手全面升级：新增交互式 ask_user 询问卡片（快捷选项 + 自由输入）、设置读写同步接口、全局前置规则与 Skill 技能安装管理，对话输入框支持「/」快捷指令与技能提示弹窗\n3. 知识库与编辑器增强：支持拖入纯 Markdown 文件夹自动识别为书籍导入；设置中可细粒度控制已归档文档权限（搜索 / 引用 / 阅读编辑 / 工具使用，默认全关）；彻底修复标音与翻译修改无法 Ctrl+Z 撤销的问题\n4. 通知、共享区、多语言与关于页面：助手完成通知不再写入消息中心，仅在后台运行时触发系统通知；新增中文 / English 与自定义语言包支持；共享区新增列表 / 网格切换，精简会员卡页签，完善关于页面与 GitHub 链接",
+		"windows":                 win,
+		"android":                 apk,
+		"portable":                portable,
+		"github_releases_url":     "https://github.com/liveldy/Logos/releases",
 	})
 }
 
@@ -1735,7 +1747,8 @@ func (s *Server) handleExportPDF(w http.ResponseWriter, r *http.Request) {
 	title := body.Title
 	author := body.Author
 	if body.DocID != "" && !strings.HasPrefix(uid, "client_") {
-		if doc, err := s.kbMgr.GetActiveFor(uid, body.DocID); err == nil {
+		archPol := s.authSvc.ResolveUserArchivePolicy(uid)
+		if doc, err := s.kbMgr.GetDocForWithPolicy(uid, body.DocID, archPol.AllowReadEdit); err == nil {
 			if md == "" {
 				md = doc.Content
 			}
@@ -1743,7 +1756,7 @@ func (s *Server) handleExportPDF(w http.ResponseWriter, r *http.Request) {
 				title = doc.Title
 			}
 			if author == "" && doc.BookID != "" {
-				if bk, bErr := s.kbMgr.GetActiveBookFor(uid, doc.BookID); bErr == nil {
+				if bk, bErr := s.kbMgr.GetBookForWithPolicy(uid, doc.BookID, archPol.AllowReadEdit); bErr == nil {
 					author = bk.Author
 				}
 			}
@@ -1797,7 +1810,8 @@ func (s *Server) handleExportBookPDF(w http.ResponseWriter, r *http.Request) {
 		Docs:        body.Docs,
 	}
 	if len(in.Docs) == 0 && body.BookID != "" && !strings.HasPrefix(uid, "client_") {
-		b, docs, err := s.kbMgr.GetActiveBookDocsOrdered(uid, body.BookID)
+		archPol := s.authSvc.ResolveUserArchivePolicy(uid)
+		b, docs, err := s.kbMgr.GetBookDocsOrderedWithPolicy(uid, body.BookID, archPol.AllowReadEdit)
 		if err != nil {
 			if errors.Is(err, kb.ErrArchived) {
 				writeKBError(w, 403, err)
@@ -1855,7 +1869,8 @@ func (s *Server) handleKBList(w http.ResponseWriter, r *http.Request) {
 		err  error
 	)
 	if strings.TrimSpace(q) != "" {
-		docs, err = s.kbMgr.SearchFor(uid, q, 30)
+		archPol := s.authSvc.ResolveUserArchivePolicy(uid)
+		docs, err = s.kbMgr.SearchForFiltered(uid, q, 30, archPol.AllowSearch)
 	} else {
 		docs, err = s.kbMgr.ListFor(uid)
 	}
@@ -1898,7 +1913,8 @@ func (s *Server) handleKBGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	doc, err := s.kbMgr.GetActiveFor(uid, id)
+	archPol := s.authSvc.ResolveUserArchivePolicy(uid)
+	doc, err := s.kbMgr.GetDocForWithPolicy(uid, id, archPol.AllowReadEdit)
 	if err != nil {
 		if errors.Is(err, kb.ErrArchived) {
 			writeKBError(w, 403, err)
@@ -1941,7 +1957,8 @@ func (s *Server) handleKBUpdate(w http.ResponseWriter, r *http.Request) {
 	if body.GroupName != nil {
 		groupName = *body.GroupName
 	}
-	doc, err := s.kbMgr.UpdateDocFor(uid, id, bookID, groupName, body.Path, body.Title, body.Content, body.Tags, "user", body.Summary)
+	archPol := s.authSvc.ResolveUserArchivePolicy(uid)
+	doc, err := s.kbMgr.UpdateDocWithPolicyFor(uid, id, bookID, groupName, body.Path, body.Title, body.Content, body.Tags, "user", body.Summary, archPol.AllowReadEdit)
 	if err != nil {
 		writeKBError(w, 500, err)
 		return
@@ -2198,7 +2215,8 @@ func (s *Server) handleKBVersions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	if _, err := s.kbMgr.GetActiveFor(uid, id); err != nil {
+	archPol := s.authSvc.ResolveUserArchivePolicy(uid)
+	if _, err := s.kbMgr.GetDocForWithPolicy(uid, id, archPol.AllowReadEdit); err != nil {
 		if errors.Is(err, kb.ErrArchived) {
 			writeKBError(w, 403, err)
 			return
@@ -2243,7 +2261,8 @@ func (s *Server) handleApproveProposal(w http.ResponseWriter, r *http.Request) {
 		Note    string  `json:"note"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
-	prop, doc, err := s.kbMgr.ApproveProposalFor(uid, id, body.Content, body.Note)
+	archPol := s.authSvc.ResolveUserArchivePolicy(uid)
+	prop, doc, err := s.kbMgr.ApproveProposalWithPolicyFor(uid, id, body.Content, body.Note, archPol.AllowReadEdit)
 	if err != nil {
 		writeKBError(w, 400, err)
 		return
@@ -2780,6 +2799,25 @@ func (s *Server) handleChatInterject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "message": msg})
+}
+
+func (s *Server) handleChatAskReply(w http.ResponseWriter, r *http.Request) {
+	_, uid := s.withWorkspaceOwner(r)
+	sid := r.PathValue("id")
+	var body struct {
+		AskID           string   `json:"ask_id"`
+		SelectedOptions []string `json:"selected_options"`
+		CustomText      string   `json:"custom_text"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	if err := s.assistant.SubmitAskReply(uid, sid, body.AskID, body.SelectedOptions, body.CustomText); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
 func (s *Server) handleGetMessages(w http.ResponseWriter, r *http.Request) {

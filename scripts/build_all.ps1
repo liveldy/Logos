@@ -11,27 +11,39 @@ function Assert-Ok($StepName) {
     }
 }
 
-Write-Host "=== [1/6] 生成图标资源 (ico.png -> Windows ICO / Android Mipmap / NSIS BMP) ==="
+function Copy-WebDistToDesktopAssets {
+    $DesktopAssets = Join-Path $Root "desktop\assets"
+    if (Test-Path $DesktopAssets) { Remove-Item -Recurse -Force $DesktopAssets }
+    Copy-Item -Recurse -Force (Join-Path $Root "web\dist") $DesktopAssets
+}
+
+$EditionTs = Get-Content (Join-Path $Root "web\src\config\edition.ts") -Raw
+$PortableVer = "1.0.0"
+if ($EditionTs -match "PORTABLE_APP_VERSION\s*=\s*'([^']+)'") {
+    $PortableVer = $Matches[1]
+}
+$FormalVer = (Get-Content (Join-Path $Root "web\package.json") -Raw | ConvertFrom-Json).version
+
+Write-Host "=== [1/7] 生成图标资源 (ico.png -> Windows ICO / Android Mipmap / NSIS BMP) ==="
 python (Join-Path $Root "scripts\generate_icons.py")
 Assert-Ok "generate_icons"
 
-Write-Host "=== [2/6] 构建统一前端 (React + KaTeX + Mermaid + FunctionPlot + WaveDrom) ==="
+Write-Host "=== [2/7] 构建正式版前端 v$FormalVer ==="
 Set-Location (Join-Path $Root "web")
+if (Test-Path Env:VITE_LOGOS_PORTABLE) { Remove-Item Env:VITE_LOGOS_PORTABLE }
 npm run build
-Assert-Ok "web build"
+Assert-Ok "web formal build"
 
-Write-Host "=== [3/5] 构建 Windows 原生桌面客户端 (LogosDesktop.exe) ==="
-$DesktopAssets = Join-Path $Root "desktop\assets"
-if (Test-Path $DesktopAssets) { Remove-Item -Recurse -Force $DesktopAssets }
-Copy-Item -Recurse -Force (Join-Path $Root "web\dist") $DesktopAssets
+Write-Host "=== [3/7] 构建 Windows 正式版桌面端 (LogosDesktop.exe) ==="
+Copy-WebDistToDesktopAssets
 Set-Location (Join-Path $Root "desktop")
 $env:CGO_ENABLED = "1"
 & go-winres make --in winres/winres.json --out rsrc --arch amd64
-Assert-Ok "go-winres"
+Assert-Ok "go-winres formal"
 go build -tags desktop,production -ldflags="-H windowsgui -s -w" -o (Join-Path $Dist "LogosDesktop.exe") .
-Assert-Ok "desktop build"
+Assert-Ok "desktop formal build"
 
-Write-Host "=== [4/5] 打包 Windows 安装包 (NSIS: 可选桌面/开始菜单图标 + 程序图标) ==="
+Write-Host "=== [4/7] 打包 Windows 正式版安装包 (Logos-v$FormalVer-Setup.exe) ==="
 $makensis = (Get-ChildItem (Join-Path $Root ".build-cache") -Recurse -Filter "makensis.exe" | Select-Object -First 1).FullName
 if ($makensis) {
     Set-Location (Join-Path $Root "desktop\installer")
@@ -41,7 +53,7 @@ if ($makensis) {
     Write-Warning "未找到 makensis.exe，跳过 NSIS 安装包构建。"
 }
 
-Write-Host "=== [5/5] 构建 Android 移动端 APK ==="
+Write-Host "=== [5/7] 构建 Android 移动端 APK (Logos-v$FormalVer.apk) ==="
 $AndroidWeb = Join-Path $Root "android\app\src\main\assets\web"
 if (Test-Path $AndroidWeb) { Remove-Item -Recurse -Force $AndroidWeb }
 New-Item -ItemType Directory -Force $AndroidWeb | Out-Null
@@ -54,10 +66,32 @@ if (Test-Path $gradle) {
     Assert-Ok "android gradle"
     $apk = Join-Path $Root "android\app\build\outputs\apk\debug\app-debug.apk"
     if (Test-Path $apk) {
-        $ver = (Get-Content (Join-Path $Root "web\package.json") -Raw | ConvertFrom-Json).version
-        Copy-Item $apk (Join-Path $Dist "Logos-v$ver.apk") -Force
+        Copy-Item $apk (Join-Path $Dist "Logos-v$FormalVer.apk") -Force
     }
 }
+
+Write-Host "=== [6/7] 构建离线便携版单文件桌面端 (Logos-Portable-v$PortableVer.exe) ==="
+Set-Location (Join-Path $Root "web")
+$env:VITE_LOGOS_PORTABLE = "true"
+npm run build
+Assert-Ok "web portable build"
+Remove-Item Env:VITE_LOGOS_PORTABLE
+
+Copy-WebDistToDesktopAssets
+Set-Location (Join-Path $Root "desktop")
+& go-winres make --in winres/winres-portable.json --out rsrc --arch amd64
+Assert-Ok "go-winres portable"
+go build -tags "desktop,production,portable" -ldflags="-H windowsgui -s -w" -o (Join-Path $Dist "Logos-Portable-v$PortableVer.exe") .
+Assert-Ok "desktop portable build"
+
+Write-Host "=== [7/7] 恢复工作区为正式版前端资源 ==="
+Set-Location (Join-Path $Root "web")
+npm run build
+Assert-Ok "web formal restore build"
+Copy-WebDistToDesktopAssets
+Set-Location (Join-Path $Root "desktop")
+& go-winres make --in winres/winres.json --out rsrc --arch amd64
+Assert-Ok "go-winres restore"
 
 Write-Host "=== 构建完成，产物列表 ==="
 Get-ChildItem $Dist | Select-Object Name, Length, LastWriteTime

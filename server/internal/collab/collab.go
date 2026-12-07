@@ -120,11 +120,12 @@ type CreateProjectInput struct {
 }
 
 type Service struct {
-	store  *db.Store
-	kbMgr  *kb.Manager
-	social *social.Service
-	notify func(evt string, users []string, data map[string]any)
-	client *http.Client
+	store              *db.Store
+	kbMgr              *kb.Manager
+	social             *social.Service
+	notify             func(evt string, users []string, data map[string]any)
+	client             *http.Client
+	allowArchivedTools func(uid string) bool
 }
 
 func NewService(store *db.Store, kbMgr *kb.Manager, soc *social.Service, notify func(evt string, users []string, data map[string]any)) *Service {
@@ -135,6 +136,14 @@ func NewService(store *db.Store, kbMgr *kb.Manager, soc *social.Service, notify 
 		notify: notify,
 		client: &http.Client{Timeout: 75 * time.Second},
 	}
+}
+
+func (s *Service) SetArchivePolicyResolver(fn func(uid string) bool) {
+	s.allowArchivedTools = fn
+}
+
+func (s *Service) isArchivedToolsAllowed(uid string) bool {
+	return s != nil && s.allowArchivedTools != nil && s.allowArchivedTools(uid)
 }
 
 func validAccount(uid string) bool {
@@ -237,7 +246,7 @@ func (s *Service) CreateProject(uid string, in CreateProjectInput) (*ProjectDeta
 		kind = "book"
 		_, _ = s.kbMgr.CreateFor(uid, bk.ID, bk.Slug+"/01-协同写作大纲.md", "协同写作大纲", fmt.Sprintf("# %s\n\n> 协作说明：%s\n\n## 第 1 部分：核心框架\n\n请各位协作者或各自的 AI 助手在此补充完善章节结构与正文内容。\n", title, desc), []string{"协作"}, authorName)
 	} else if kind == "book" {
-		bk, err := s.kbMgr.GetActiveBookFor(uid, targetID)
+		bk, err := s.kbMgr.GetBookForWithPolicy(uid, targetID, s.isArchivedToolsAllowed(uid))
 		if err != nil {
 			if err == kb.ErrArchived {
 				return nil, err
@@ -252,7 +261,7 @@ func (s *Service) CreateProject(uid string, in CreateProjectInput) (*ProjectDeta
 			desc = bk.Description
 		}
 	} else {
-		doc, err := s.kbMgr.GetActiveFor(uid, targetID)
+		doc, err := s.kbMgr.GetDocForWithPolicy(uid, targetID, s.isArchivedToolsAllowed(uid))
 		if err != nil {
 			if err == kb.ErrArchived {
 				return nil, err
@@ -397,14 +406,15 @@ func (s *Service) GetProjectDetail(uid, projectID string) (*ProjectDetail, error
 	var bk *kb.Book
 	docs := make([]kb.Document, 0)
 	if s.kbMgr != nil {
+		allowArchived := s.isArchivedToolsAllowed(p.OwnerID)
 		if p.TargetKind == "book" {
-			b, dList, bErr := s.kbMgr.GetActiveBookDocsOrdered(p.OwnerID, p.TargetID)
+			b, dList, bErr := s.kbMgr.GetBookDocsOrderedWithPolicy(p.OwnerID, p.TargetID, allowArchived)
 			if bErr == nil {
 				bk = b
 				docs = dList
 			}
 		} else {
-			d, dErr := s.kbMgr.GetActiveFor(p.OwnerID, p.TargetID)
+			d, dErr := s.kbMgr.GetDocForWithPolicy(p.OwnerID, p.TargetID, allowArchived)
 			if dErr == nil && d != nil {
 				docs = []kb.Document{*d}
 			}
@@ -698,7 +708,7 @@ func (s *Service) SaveDocDirect(uid, projectID, docID, title, content, summary s
 	if strings.TrimSpace(summary) == "" {
 		summary = "协作更新 · " + authorName
 	}
-	doc, err := s.kbMgr.UpdateDocFor(p.OwnerID, docID, "__KEEP__", "__KEEP__", "", title, content, nil, authorName, summary)
+	doc, err := s.kbMgr.UpdateDocWithPolicyFor(p.OwnerID, docID, "__KEEP__", "__KEEP__", "", title, content, nil, authorName, summary, s.isArchivedToolsAllowed(p.OwnerID))
 	if err != nil {
 		return nil, err
 	}
@@ -724,7 +734,7 @@ func (s *Service) CreateChapter(uid, projectID, title, content string) (*kb.Docu
 	}
 	profs := s.social.GetUserProfiles([]string{uid})
 	authorName := profs[uid].DisplayName
-	bk, err := s.kbMgr.GetActiveBookFor(p.OwnerID, p.TargetID)
+	bk, err := s.kbMgr.GetBookForWithPolicy(p.OwnerID, p.TargetID, s.isArchivedToolsAllowed(p.OwnerID))
 	if err != nil {
 		return nil, err
 	}
@@ -744,7 +754,7 @@ func (s *Service) CreateProposal(uid, projectID, docID, proposedContent, summary
 	if me.Status != "active" || me.Role == "viewer" {
 		return nil, fmt.Errorf("仅激活成员且非只读身份可提交修订提案")
 	}
-	doc, err := s.kbMgr.GetActiveFor(p.OwnerID, docID)
+	doc, err := s.kbMgr.GetDocForWithPolicy(p.OwnerID, docID, s.isArchivedToolsAllowed(p.OwnerID))
 	if err != nil {
 		if err == kb.ErrArchived {
 			return nil, err
@@ -822,7 +832,7 @@ func (s *Service) ResolveProposal(uid, projectID, proposalID, action string) err
 		nextStatus = "merged"
 		profs := s.social.GetUserProfiles([]string{uid})
 		reviewerName := profs[uid].DisplayName
-		if _, err := s.kbMgr.UpdateDocFor(p.OwnerID, pr.DocID, "__KEEP__", "__KEEP__", "", pr.DocTitle, pr.ProposedContent, nil, reviewerName, "合并协作提案("+pr.AuthorName+"): "+pr.Summary); err != nil {
+		if _, err := s.kbMgr.UpdateDocWithPolicyFor(p.OwnerID, pr.DocID, "__KEEP__", "__KEEP__", "", pr.DocTitle, pr.ProposedContent, nil, reviewerName, "合并协作提案("+pr.AuthorName+"): "+pr.Summary, s.isArchivedToolsAllowed(p.OwnerID)); err != nil {
 			return err
 		}
 	}

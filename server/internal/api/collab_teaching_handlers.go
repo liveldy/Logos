@@ -49,6 +49,17 @@ func (s *Server) ensureSocialStack() {
 				}
 			})
 			s.assistant.SetMetaSearchResolver(s.authSvc.ResolveUserMetaSearchConfig)
+			s.assistant.SetAuthService(s.authSvc)
+			s.assistant.SetArchivePolicyResolver(s.authSvc.ResolveUserArchivePolicy)
+		}
+		allowToolsArchive := func(uid string) bool {
+			return s.authSvc != nil && s.authSvc.ResolveUserArchivePolicy(uid).AllowTools
+		}
+		if s.teachSvc != nil {
+			s.teachSvc.SetArchivePolicyResolver(allowToolsArchive)
+		}
+		if s.collabSvc != nil {
+			s.collabSvc.SetArchivePolicyResolver(allowToolsArchive)
 		}
 	})
 }

@@ -273,6 +273,35 @@ func (s *Service) CreateNotification(userID, kind, title, body string, payload m
 	return item, nil
 }
 
+// PublishSystemOnlyNotification emits an ephemeral OS-level notification event over SSE
+// without persisting a row in user_notifications (used for background assistant_done alerts).
+func (s *Service) PublishSystemOnlyNotification(userID, kind, title, body string, payload map[string]any) *NotificationItem {
+	if s == nil || !isValidAccount(userID) {
+		return nil
+	}
+	nextPayload := map[string]any{"system_only": true}
+	for k, v := range payload {
+		nextPayload[k] = v
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	item := &NotificationItem{
+		ID:        uuid.NewString(),
+		UserID:    userID,
+		Kind:      firstNonEmptyStr(kind, "system"),
+		Title:     firstNonEmptyStr(title, "系统通知"),
+		Body:      strings.TrimSpace(body),
+		Payload:   nextPayload,
+		IsRead:    true,
+		CreatedAt: now,
+	}
+	if s.notify != nil {
+		s.notify("notification", []string{userID}, map[string]any{
+			"notification": item,
+		})
+	}
+	return item
+}
+
 func (s *Service) ListNotifications(userID string, limit int) ([]NotificationItem, int, error) {
 	if !isValidAccount(userID) {
 		return []NotificationItem{}, 0, nil
@@ -283,7 +312,7 @@ func (s *Service) ListNotifications(userID string, limit int) ([]NotificationIte
 	rows, err := s.store.DB.Query(`
 		SELECT id, user_id, kind, title, body, payload_json, is_read, created_at
 		FROM user_notifications
-		WHERE user_id = ?
+		WHERE user_id = ? AND kind != 'assistant_done'
 		ORDER BY created_at DESC, rowid DESC
 		LIMIT ?
 	`, userID, limit)
@@ -309,7 +338,7 @@ func (s *Service) ListNotifications(userID string, limit int) ([]NotificationIte
 		list = []NotificationItem{}
 	}
 	var unread int
-	_ = s.store.DB.QueryRow(`SELECT COUNT(*) FROM user_notifications WHERE user_id = ? AND is_read = 0`, userID).Scan(&unread)
+	_ = s.store.DB.QueryRow(`SELECT COUNT(*) FROM user_notifications WHERE user_id = ? AND is_read = 0 AND kind != 'assistant_done'`, userID).Scan(&unread)
 	return list, unread, nil
 }
 

@@ -42,6 +42,7 @@ import {
   PenLine,
   PenTool,
   Quote,
+  Redo2,
   RefreshCw,
   Save,
   Scissors,
@@ -51,14 +52,16 @@ import {
   SlidersHorizontal,
   Sparkles,
   Trash2,
+  Undo2,
   Unlock,
   Upload,
   Volume2,
   X,
 } from 'lucide-react';
-import { api, loadUserLinguisticsPrefs, resolveArtifactUrl } from '../api';
+import { api, DEFAULT_ARCHIVE_POLICY, loadUserLinguisticsPrefs, resolveArtifactUrl } from '../api';
+import { IS_PORTABLE_EDITION } from '../config/edition';
+import { ArchivePolicy, Book, CloudUser, DiagramEditTarget, DocSummary, Document, DocVersion, LinguisticsDisplayMode, ShareItem } from '../types';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
-import { Book, CloudUser, DiagramEditTarget, DocSummary, Document, DocVersion, LinguisticsDisplayMode, ShareItem } from '../types';
 import { browserLocalStore } from '../services/localStore';
 import {
   deriveUnifiedDocMeta,
@@ -385,6 +388,7 @@ interface SidebarProps {
   myShares?: ShareItem[];
   shareItemsById?: Map<string, ShareItem>;
   syncingBookId?: string;
+  archivePolicy?: ArchivePolicy;
   onRequireAuth: () => void;
   onSearchChange: (q: string) => void;
   onSelectDoc: (id: string, storage?: 'local' | 'cloud') => void;
@@ -426,6 +430,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   myShares = [],
   shareItemsById,
   syncingBookId,
+  archivePolicy = DEFAULT_ARCHIVE_POLICY,
   onRequireAuth,
   onSearchChange,
   onSelectDoc,
@@ -531,8 +536,12 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
     });
   };
 
-  const filteredBooks = webCloudOnly ? books : books.filter((b) => scope === 'all' || (b.storage || 'local') === scope);
-  const filteredDocs = webCloudOnly ? docs : docs.filter((d) => scope === 'all' || (d.storage || 'local') === scope);
+  const effectiveScope = IS_PORTABLE_EDITION ? 'local' : scope;
+  const searching = !!searchQuery.trim();
+  const baseBooks = webCloudOnly ? books : books.filter((b) => effectiveScope === 'all' || (b.storage || 'local') === effectiveScope);
+  const baseDocs = webCloudOnly ? docs : docs.filter((d) => effectiveScope === 'all' || (d.storage || 'local') === effectiveScope);
+  const filteredBooks = searching && !archivePolicy.allow_search ? baseBooks.filter((b) => !b.archived) : baseBooks;
+  const filteredDocs = searching && !archivePolicy.allow_search ? baseDocs.filter((d) => !isDocEffectivelyArchived(d, books)) : baseDocs;
 
   const itemKey = (storage: string | undefined, id: string) => `${storage || 'local'}:${id}`;
   const selectedBooks = books.filter((b) => selectedBookKeys[itemKey(b.storage, b.id)]);
@@ -714,8 +723,6 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   }
   const archivedTotalCount = archivedBooks.length + archivedLooseDocs.length;
 
-  const searching = !!searchQuery.trim();
-
   const commitReorderMove = async (book: Book, orderedAll: DocSummary[], fromId: string, toId: string) => {
     if (!fromId || !toId || fromId === toId) return;
     const ids = orderedAll.map((d) => d.id);
@@ -823,7 +830,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
         doc: d,
       });
     };
-    const dLocked = isDocEffectivelyArchived(d, books);
+    const dLocked = isDocEffectivelyArchived(d, books) && !archivePolicy.allow_read_edit;
     return (
       <div
         key={dKey}
@@ -1062,7 +1069,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             />
           </label>
         </div>
-        {!webCloudOnly && (
+        {!webCloudOnly && !IS_PORTABLE_EDITION && (
           <div style={{ display: 'flex', gap: 4 }}>
             <button className={`btn btn-sm ${scope === 'all' ? 'btn-primary' : ''}`} style={{ flex: 1, padding: '3px 6px', fontSize: 11.5 }} onClick={() => setScope('all')}>
               全部
@@ -1187,8 +1194,8 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                       toggleBookSelection(b);
                       return;
                     }
-                    if (b.archived) {
-                      dialog.toast('已归档书籍禁止浏览或修改，请先点击「取消归档」恢复', 'warn');
+                    if (b.archived && !archivePolicy.allow_read_edit) {
+                      dialog.toast('已归档书籍禁止浏览或修改，可在设置允许或点击「取消归档」恢复', 'warn');
                       return;
                     }
                     toggleBook(b.id);
@@ -1245,7 +1252,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                           style={{ width: 6, height: 6, borderRadius: 99, background: 'var(--accent)', flexShrink: 0 }}
                         />
                       )}
-                      {!webCloudOnly && (
+                      {!webCloudOnly && !IS_PORTABLE_EDITION && (
                         <span style={{ fontSize: 10, color: bStorage === 'cloud' ? 'var(--accent)' : 'var(--text-faint)', display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
                           {bStorage === 'cloud' ? <Cloud size={11} /> : <Laptop size={11} />}
                         </span>
@@ -1692,7 +1699,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
       {docCtxMenu && (() => {
         const d = docCtxMenu.doc;
         const dStorage = d.storage || 'local';
-        const dLocked = isDocEffectivelyArchived(d, books);
+        const dLocked = isDocEffectivelyArchived(d, books) && !archivePolicy.allow_read_edit;
         const linkedShare = findLinkedPublishedShare(myShares, dStorage, 'doc', d.id);
         const closeDocMenu = () => setDocCtxMenu(null);
         return (
@@ -2102,6 +2109,7 @@ interface EditorProps {
   canRevealLocal: boolean;
   webCloudOnly?: boolean;
   visualEditorEnabled?: boolean;
+  archivePolicy?: ArchivePolicy;
   syncedSplitPct?: number;
   onSplitCommit?: (pct: number) => void;
   onSave: (id: string, bookId: string, groupName: string, title: string, path: string, content: string, storage: 'local' | 'cloud') => Promise<boolean | void>;
@@ -2134,6 +2142,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   canRevealLocal,
   webCloudOnly,
   visualEditorEnabled = true,
+  archivePolicy = DEFAULT_ARCHIVE_POLICY,
   syncedSplitPct,
   onSplitCommit,
   onSave,
@@ -2182,6 +2191,12 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   const [path, setPath] = useState('');
   const [content, setContent] = useState('');
   const deferredContent = useDeferredValue(content);
+  const contentRef = useRef(content);
+  contentRef.current = content;
+  const undoStackRef = useRef<string[]>([]);
+  const redoStackRef = useRef<string[]>([]);
+  const lastTypingSnapTimeRef = useRef(0);
+  const [historyVersion, setHistoryVersion] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -2355,6 +2370,92 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     }
   }, [syncedSplitPct]);
 
+  const resetEditorHistory = useCallback(() => {
+    undoStackRef.current = [];
+    redoStackRef.current = [];
+    lastTypingSnapTimeRef.current = 0;
+    setHistoryVersion((n) => n + 1);
+  }, []);
+
+  const pushUndoSnapshot = useCallback((prevText: string) => {
+    const stack = undoStackRef.current;
+    if (stack.length > 0 && stack[stack.length - 1] === prevText) {
+      redoStackRef.current = [];
+      return;
+    }
+    stack.push(prevText);
+    if (stack.length > 80) stack.shift();
+    redoStackRef.current = [];
+    setHistoryVersion((n) => n + 1);
+  }, []);
+
+  const applyContentWithHistory = useCallback(
+    (nextContent: string, bId = bookId, gName = groupName) => {
+      const prevText = contentRef.current;
+      if (nextContent === prevText) return;
+      pushUndoSnapshot(prevText);
+      setContent(nextContent);
+      setDirty(true);
+      scheduleDraftPersistence(bId, gName, nextContent);
+    },
+    [bookId, groupName, pushUndoSnapshot, scheduleDraftPersistence],
+  );
+
+  const handleUndo = useCallback(() => {
+    if (viewMode === 'visual' && visualEditorRef.current?.undo()) {
+      dialog.toast('已撤销修改', 'info');
+      return;
+    }
+    const stack = undoStackRef.current;
+    if (stack.length === 0) return;
+    const prev = stack.pop()!;
+    redoStackRef.current.push(contentRef.current);
+    setContent(prev);
+    setDirty(true);
+    scheduleDraftPersistence(bookId, groupName, prev);
+    setHistoryVersion((n) => n + 1);
+  }, [bookId, dialog, groupName, scheduleDraftPersistence, viewMode]);
+
+  const handleRedo = useCallback(() => {
+    if (viewMode === 'visual' && visualEditorRef.current?.redo()) {
+      dialog.toast('已重做修改', 'info');
+      return;
+    }
+    const rStack = redoStackRef.current;
+    if (rStack.length === 0) return;
+    const next = rStack.pop()!;
+    undoStackRef.current.push(contentRef.current);
+    setContent(next);
+    setDirty(true);
+    scheduleDraftPersistence(bookId, groupName, next);
+    setHistoryVersion((n) => n + 1);
+  }, [bookId, dialog, groupName, scheduleDraftPersistence, viewMode]);
+
+  useEffect(() => {
+    if (!doc) return;
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key !== 'z' && key !== 'y') return;
+      const target = e.target as HTMLElement | null;
+      const inOtherInput =
+        target &&
+        (target.tagName === 'INPUT' || (target.tagName === 'TEXTAREA' && target !== editorRef.current));
+      if (inOtherInput) return;
+      if (viewMode === 'visual' && target?.closest('.ProseMirror')) return;
+      const isRedo = key === 'y' || (key === 'z' && e.shiftKey);
+      if (isRedo && redoStackRef.current.length > 0) {
+        e.preventDefault();
+        handleRedo();
+      } else if (!isRedo && undoStackRef.current.length > 0) {
+        e.preventDefault();
+        handleUndo();
+      }
+    };
+    window.addEventListener('keydown', onGlobalKey);
+    return () => window.removeEventListener('keydown', onGlobalKey);
+  }, [doc, handleRedo, handleUndo, viewMode]);
+
   useEffect(() => {
     if (!doc) {
       prevLoadedDocKeyRef.current = '';
@@ -2391,6 +2492,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
         setContent(doc.content);
         setDirty(false);
       }
+      resetEditorHistory();
       setShowVersions(false);
       setCtxMenu(null);
       setSubMenu(null);
@@ -3016,41 +3118,49 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
 
   const applyLinguisticsTextUpdate = (replacement: string) => {
     const meta = lingTargetRef.current;
+    const curText = contentRef.current;
     if (!meta || meta.isGlobal) {
-      setContent(replacement);
-      setDirty(true);
-      scheduleDraftPersistence(bookId, groupName, replacement);
-      dialog.toast('已更新全文内容', 'success');
+      if (viewMode === 'visual' && visualEditorRef.current) {
+        visualEditorRef.current.replaceAllWithHistory(replacement);
+        dialog.toast('已更新全文内容（可 Ctrl+Z 撤销）', 'success');
+        return;
+      }
+      applyContentWithHistory(replacement);
+      dialog.toast('已更新全文内容（可 Ctrl+Z 撤销）', 'success');
       return;
     }
     if (meta.source === 'editor' && meta.selEnd > meta.selStart) {
-      const nextContent = content.slice(0, meta.selStart) + replacement + content.slice(meta.selEnd);
-      setContent(nextContent);
-      setDirty(true);
-      scheduleDraftPersistence(bookId, groupName, nextContent);
-      dialog.toast('已应用到选中文本', 'success');
+      const nextContent = curText.slice(0, meta.selStart) + replacement + curText.slice(meta.selEnd);
+      applyContentWithHistory(nextContent);
+      dialog.toast('已应用到选中文本（可 Ctrl+Z 撤销）', 'success');
       return;
     }
     if (meta.source === 'visual' && meta.selEnd > meta.selStart && visualEditorRef.current) {
       visualEditorRef.current.replaceRange(meta.selStart, meta.selEnd, replacement);
-      dialog.toast('已精确替换可视化选中文本', 'success');
+      dialog.toast('已精确替换可视化选中文本（可 Ctrl+Z 撤销）', 'success');
       return;
     }
     const sel = meta.selectedText.trim();
     if (sel) {
-      const idx = content.indexOf(sel);
+      const idx = curText.indexOf(sel);
       if (idx >= 0) {
-        const nextContent = content.slice(0, idx) + replacement + content.slice(idx + sel.length);
-        setContent(nextContent);
-        setDirty(true);
-        scheduleDraftPersistence(bookId, groupName, nextContent);
-        dialog.toast('已精准替换选中片段', 'success');
+        const nextContent = curText.slice(0, idx) + replacement + curText.slice(idx + sel.length);
+        if (viewMode === 'visual' && visualEditorRef.current) {
+          visualEditorRef.current.replaceAllWithHistory(nextContent);
+        } else {
+          applyContentWithHistory(nextContent);
+        }
+        dialog.toast('已精准替换选中片段（可 Ctrl+Z 撤销）', 'success');
         return;
       }
     }
-    setContent((prev) => `${prev.trimEnd()}\n\n${replacement}\n`);
-    setDirty(true);
-    dialog.toast('选中区因包含富文本格式，已附加到文档末尾', 'info');
+    const fallbackNext = `${curText.trimEnd()}\n\n${replacement}\n`;
+    if (viewMode === 'visual' && visualEditorRef.current) {
+      visualEditorRef.current.replaceAllWithHistory(fallbackNext);
+    } else {
+      applyContentWithHistory(fallbackNext);
+    }
+    dialog.toast('选中区因包含富文本格式，已附加到文档末尾（可 Ctrl+Z 撤销）', 'info');
   };
 
   const runDocTranslation = async (overrideMode?: 'free' | 'ai', overrideDisplay?: LinguisticsDisplayMode) => {
@@ -3249,9 +3359,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       nextCursorStart = before.length + prefix.length;
       nextCursorEnd = nextCursorStart + insertCore.length;
     }
-    setContent(nextContent);
-    setDirty(true);
-    scheduleDraftPersistence(bookId, groupName, nextContent);
+    applyContentWithHistory(nextContent);
     requestAnimationFrame(() => {
       const ta = editorRef.current;
       if (ta) {
@@ -3279,9 +3387,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     setCtxMenu(null);
     await writeClipboardText(selectedText);
     const nextContent = content.slice(0, selStart) + content.slice(selEnd);
-    setContent(nextContent);
-    setDirty(true);
-    scheduleDraftPersistence(bookId, groupName, nextContent);
+    applyContentWithHistory(nextContent);
     requestAnimationFrame(() => {
       editorRef.current?.focus();
       editorRef.current?.setSelectionRange(selStart, selStart);
@@ -3297,9 +3403,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       if (clip === undefined || clip === null) return;
       const nextContent = content.slice(0, selStart) + clip + content.slice(selEnd);
       const pos = selStart + clip.length;
-      setContent(nextContent);
-      setDirty(true);
-      scheduleDraftPersistence(bookId, groupName, nextContent);
+      applyContentWithHistory(nextContent);
       requestAnimationFrame(() => {
         editorRef.current?.focus();
         editorRef.current?.setSelectionRange(pos, pos);
@@ -3357,7 +3461,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 <FolderOpen size={13} />
               </button>
             )}
-            {(webCloudOnly || onSyncDocStorage) && (
+            {(webCloudOnly || (!IS_PORTABLE_EDITION && onSyncDocStorage)) && (
               <button
                 className="btn btn-sm btn-icon-only icon-tip-btn"
                 data-tip={webCloudOnly ? '存本地（下载 .md）' : docStorage === 'cloud' ? '存本地' : '存云端'}
@@ -3418,6 +3522,26 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 onClick={toggleSyncScrollLock}
               >
                 {syncScrollLocked ? <Lock size={13} /> : <Unlock size={13} />}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-icon-only icon-tip-btn"
+                data-tip="撤销 (Ctrl+Z)"
+                aria-label="撤销"
+                disabled={viewMode !== 'visual' && undoStackRef.current.length === 0 && historyVersion >= 0}
+                onClick={handleUndo}
+              >
+                <Undo2 size={13} />
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-icon-only icon-tip-btn"
+                data-tip="重做 (Ctrl+Y)"
+                aria-label="重做"
+                disabled={viewMode !== 'visual' && redoStackRef.current.length === 0 && historyVersion >= 0}
+                onClick={handleRedo}
+              >
+                <Redo2 size={13} />
               </button>
             </div>
           </div>
@@ -3511,7 +3635,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 </button>
               );
             })()}
-            {onShareDoc && (
+            {!IS_PORTABLE_EDITION && onShareDoc && (
               <button
                 className="btn btn-sm btn-icon-only icon-tip-btn"
                 data-tip="发布共享"
@@ -3531,14 +3655,16 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 <Share2 size={13} />
               </button>
             )}
-            <button
-              className="btn btn-sm btn-icon-only icon-tip-btn"
-              data-tip="引用"
-              aria-label="引用"
-              onClick={() => onReferenceInChat(doc)}
-            >
-              <AtSign size={13} />
-            </button>
+            {(!isDocEffectivelyArchived(doc, books) || archivePolicy.allow_reference) && (
+              <button
+                className="btn btn-sm btn-icon-only icon-tip-btn"
+                data-tip="引用"
+                aria-label="引用"
+                onClick={() => onReferenceInChat(doc)}
+              >
+                <AtSign size={13} />
+              </button>
+            )}
             <button
               className={`btn btn-sm btn-icon-only icon-tip-btn ${exporting ? 'is-muted' : ''}`}
               data-tip="导出PDF"
@@ -3636,9 +3762,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                   <button
                     className="btn btn-sm"
                     onClick={() => {
-                      setContent(v.content);
-                      setDirty(true);
-                      scheduleDraftPersistence(bookId, groupName, v.content);
+                      applyContentWithHistory(v.content);
                     }}
                   >
                     恢复
@@ -3679,6 +3803,11 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 value={content}
                 onChange={(e) => {
                   const nextMd = e.target.value;
+                  const nowMs = Date.now();
+                  if (nowMs - lastTypingSnapTimeRef.current > 450 || Math.abs(nextMd.length - contentRef.current.length) > 4 || nextMd.endsWith('\n')) {
+                    pushUndoSnapshot(contentRef.current);
+                    lastTypingSnapTimeRef.current = nowMs;
+                  }
                   setContent(nextMd);
                   setDirty(true);
                   scheduleDraftPersistence(bookId, groupName, nextMd);
@@ -3693,6 +3822,17 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
                     e.preventDefault();
                     if (dirty && !saving) void handleSave();
+                    return;
+                  }
+                  if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+                    const k = e.key.toLowerCase();
+                    if (k === 'z' && !e.shiftKey && undoStackRef.current.length > 0) {
+                      e.preventDefault();
+                      handleUndo();
+                    } else if ((k === 'y' || (k === 'z' && e.shiftKey)) && redoStackRef.current.length > 0) {
+                      e.preventDefault();
+                      handleRedo();
+                    }
                   }
                 }}
                 placeholder="输入 Markdown 与 LaTeX 公式..."

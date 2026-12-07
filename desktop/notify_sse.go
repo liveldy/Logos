@@ -87,6 +87,9 @@ func (a *App) PushDesktopAlertIfUnseen(alertID, title, body string) bool {
 // SyncDesktopNotifySession keeps a native Go SSE listener aligned with the signed-in user session
 // and notification preferences so hidden/background alerts deliver even when WebView2 sleeps.
 func (a *App) SyncDesktopNotifySession(notifyEnabled, assistantDoneEnabled, friendMsgEnabled, bgEnabled bool, serverURL, authToken string) {
+	if isPortableEdition {
+		return
+	}
 	mgr := a.ensureNotifySSE()
 	baseURL := strings.TrimRight(strings.TrimSpace(serverURL), "/")
 	token := strings.TrimSpace(authToken)

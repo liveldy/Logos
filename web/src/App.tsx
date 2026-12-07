@@ -26,13 +26,18 @@ import {
   getActiveAccountId,
   getAuthToken,
   getDefaultServerUrl,
+  getSavedUserLLM,
   isAbortError,
+  loadArchivePolicyPrefs,
   loadMetaSearchPrefs,
   loadNotificationPrefs,
   loadUserLinguisticsPrefs,
   loadWorkbenchToolsPrefs,
   peekHolosOAuthTx,
   resolveArtifactUrl,
+  saveLocalArchivePolicyPrefs,
+  saveLocalAssistantGlobalPrompt,
+  saveLocalAssistantSkills,
   saveLocalLinguisticsPrefs,
   saveLocalMetaSearchPrefs,
   saveLocalNotificationPrefs,
@@ -41,8 +46,11 @@ import {
   setActiveAccountId,
   setAuthToken,
 } from './api';
+import { IS_PORTABLE_EDITION } from './config/edition';
+import { saveStoredLocale, useI18n } from './i18n';
 import { browserLocalStore, hasDesktopNativeVault, isWebCloudOnlyClient } from './services/localStore';
 import {
+  ArchivePolicy,
   Book,
   CloudUser,
   CloudUserSettings,
@@ -62,6 +70,7 @@ import {
 } from './types';
 import { deriveUnifiedDocMeta, groupAndOrderBookDocs, isDocEffectivelyArchived, nextUntitledDocTitle } from './utils/bookUtils';
 import { replaceDiagramOrImageInMarkdown } from './utils/diagramModel';
+import { inspectDataTransferEntries, isAllMarkdownDirectory, isMarkdownFilename } from './utils/folderDrop';
 import {
   rememberPublishedShareLink,
   syncShareToLocalBook,
@@ -122,10 +131,14 @@ function parseInitialAddFriendId(): string {
 }
 
 function parseInitialTab(): 'kb' | 'resources' | 'tools' | 'share' {
-  if (parseInitialShareId()) return 'share';
+  if (!IS_PORTABLE_EDITION && parseInitialShareId()) return 'share';
   try {
     const sp = new URLSearchParams(window.location.search);
     const tab = sp.get('tab')?.trim().toLowerCase();
+    if (IS_PORTABLE_EDITION) {
+      if (tab === 'tools' || tab === 'kb') return tab;
+      return 'kb';
+    }
     if (tab === 'share' || tab === 'tools' || tab === 'kb' || tab === 'resources') return tab;
   } catch {
     // ignore
@@ -135,7 +148,8 @@ function parseInitialTab(): 'kb' | 'resources' | 'tools' | 'share' {
 
 export const App: React.FC = () => {
   const dialog = useDialog();
-  const webCloudOnly = isWebCloudOnlyClient();
+  const { t, setLang } = useI18n();
+  const webCloudOnly = IS_PORTABLE_EDITION ? false : isWebCloudOnlyClient();
   const [initialShareId, setInitialShareId] = useState<string>(() => parseInitialShareId());
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     return (localStorage.getItem('logos_theme') as 'dark' | 'light') || 'light';
@@ -194,6 +208,11 @@ export const App: React.FC = () => {
   const [notifyPrefs, setNotifyPrefs] = useState<NotificationSettings>(() =>
     loadNotificationPrefs(null, getActiveAccountId()),
   );
+  const [archivePolicy, setArchivePolicy] = useState<ArchivePolicy>(() =>
+    loadArchivePolicyPrefs(null, getActiveAccountId()),
+  );
+  const archivePolicyRef = useRef<ArchivePolicy>(archivePolicy);
+  archivePolicyRef.current = archivePolicy;
   const notifyPrefsRef = useRef<NotificationSettings>(notifyPrefs);
   const seenNotifyIdsRef = useRef<Set<string>>(new Set());
   const [showAuth, setShowAuth] = useState(false);
@@ -293,11 +312,68 @@ export const App: React.FC = () => {
       const nextNotif = loadNotificationPrefs(us.prefs, u.id);
       saveLocalNotificationPrefs(nextNotif, u.id);
       setNotifyPrefs(nextNotif);
+      const nextArch = loadArchivePolicyPrefs(us.prefs, u.id);
+      saveLocalArchivePolicyPrefs(nextArch, u.id);
+      setArchivePolicy(nextArch);
+      if (typeof us.prefs.assistant_global_prompt === 'string') {
+        saveLocalAssistantGlobalPrompt(us.prefs.assistant_global_prompt, u.id);
+      }
+      if (Array.isArray(us.prefs.assistant_skills)) {
+        saveLocalAssistantSkills(us.prefs.assistant_skills, u.id);
+      }
+      if (us.prefs.language === 'zh-CN' || us.prefs.language === 'en') {
+        saveStoredLocale(us.prefs.language);
+      }
     }
   }, []);
 
+  const handleAssistantSettingsPatch = useCallback(
+    (patch: Record<string, any>) => {
+      const uid = cloudUserRef.current?.id || '';
+      if (patch.language === 'zh-CN' || patch.language === 'en') {
+        setLang(patch.language);
+      }
+      if (patch.llm_model || patch.default_policy) {
+        const cur = getSavedUserLLM(uid) || { provider: 'deepseek', base_url: '', model: '' };
+        saveUserLLM(
+          {
+            ...cur,
+            ...(typeof patch.llm_model === 'string' && patch.llm_model ? { model: patch.llm_model } : {}),
+            ...(typeof patch.default_policy === 'string' && patch.default_policy ? { default_policy: patch.default_policy } : {}),
+          },
+          uid,
+        );
+      }
+      if (patch.linguistics && typeof patch.linguistics === 'object') {
+        saveLocalLinguisticsPrefs(patch.linguistics, uid);
+      }
+      if (patch.metasearch && typeof patch.metasearch === 'object') {
+        saveLocalMetaSearchPrefs(patch.metasearch, uid);
+      }
+      if (patch.workbench_tools && typeof patch.workbench_tools === 'object') {
+        const nextWb = saveLocalWorkbenchToolsPrefs(patch.workbench_tools, uid);
+        setWorkbenchTools(nextWb);
+      }
+      if (patch.notifications && typeof patch.notifications === 'object') {
+        const nextNotif = saveLocalNotificationPrefs(patch.notifications, uid);
+        setNotifyPrefs(nextNotif);
+      }
+      if (patch.archive_policy && typeof patch.archive_policy === 'object') {
+        const nextArch = saveLocalArchivePolicyPrefs(patch.archive_policy, uid);
+        setArchivePolicy(nextArch);
+      }
+      if (typeof patch.assistant_global_prompt === 'string') {
+        saveLocalAssistantGlobalPrompt(patch.assistant_global_prompt, uid);
+      }
+      window.dispatchEvent(new CustomEvent('logos-settings-synced'));
+      dialog.toast('Logos 助手已同步更新应用设置', 'success');
+    },
+    [dialog, setLang],
+  );
+
   useEffect(() => {
     notifyPrefsRef.current = notifyPrefs;
+    if (IS_PORTABLE_EDITION) return;
     if (window.go?.main?.App?.SetBackgroundMode) {
       void window.go.main.App.SetBackgroundMode(notifyPrefs.background_run).catch(() => {});
     }
@@ -321,24 +397,26 @@ export const App: React.FC = () => {
     }
   }, [notifyPrefs, cloudUser?.id]);
 
-  // Enforce strict archive isolation across open doc & assistant doc references.
+  // Enforce configurable archive isolation across open doc & assistant doc references.
   useEffect(() => {
-    if (activeDocRef.current) {
+    if (!archivePolicy.allow_read_edit && activeDocRef.current) {
       const cur = activeDocRef.current;
       const summaryMatch = docs.find((x) => x.id === cur.id && (x.storage || 'local') === (cur.storage || 'local'));
       if (isDocEffectivelyArchived(cur, books) || (summaryMatch && isDocEffectivelyArchived(summaryMatch, books))) {
         setActiveDoc(null);
       }
     }
-    setDocRefs((prev) => {
-      const next = prev.filter((ref) => {
-        if (isDocEffectivelyArchived(ref, books)) return false;
-        const matched = docs.find((x) => x.id === ref.id && (x.storage || 'local') === (ref.storage || 'local'));
-        return !matched || !isDocEffectivelyArchived(matched, books);
+    if (!archivePolicy.allow_reference) {
+      setDocRefs((prev) => {
+        const next = prev.filter((ref) => {
+          if (isDocEffectivelyArchived(ref, books)) return false;
+          const matched = docs.find((x) => x.id === ref.id && (x.storage || 'local') === (ref.storage || 'local'));
+          return !matched || !isDocEffectivelyArchived(matched, books);
+        });
+        return next.length === prev.length ? prev : next;
       });
-      return next.length === prev.length ? prev : next;
-    });
-  }, [docs, books]);
+    }
+  }, [docs, books, archivePolicy.allow_read_edit, archivePolicy.allow_reference]);
 
   useEffect(() => {
     const onWbChange = (ev: Event) => {
@@ -349,11 +427,17 @@ export const App: React.FC = () => {
       const d = (ev as CustomEvent<NotificationSettings>).detail;
       if (d) setNotifyPrefs(d);
     };
+    const onArchChange = (ev: Event) => {
+      const d = (ev as CustomEvent<ArchivePolicy>).detail;
+      if (d) setArchivePolicy(d);
+    };
     window.addEventListener('logos-workbench-tools-changed', onWbChange);
     window.addEventListener('logos-notification-prefs-changed', onNotifChange);
+    window.addEventListener('logos-archive-policy-changed', onArchChange);
     return () => {
       window.removeEventListener('logos-workbench-tools-changed', onWbChange);
       window.removeEventListener('logos-notification-prefs-changed', onNotifChange);
+      window.removeEventListener('logos-archive-policy-changed', onArchChange);
     };
   }, []);
 
@@ -361,7 +445,8 @@ export const App: React.FC = () => {
     const uid = cloudUser?.id || '';
     setWorkbenchTools(loadWorkbenchToolsPrefs(null, uid));
     setNotifyPrefs(loadNotificationPrefs(null, uid));
-    if (!cloudUser) {
+    setArchivePolicy(loadArchivePolicyPrefs(null, uid));
+    if (IS_PORTABLE_EDITION || !cloudUser) {
       setPendingFriendCount(0);
       setFriendUnreadCount(0);
       setNotificationUnread(0);
@@ -609,7 +694,7 @@ export const App: React.FC = () => {
   );
 
   const refreshAccount = useCallback(async () => {
-    if (!getAuthToken()) {
+    if (IS_PORTABLE_EDITION || !getAuthToken()) {
       lastOwnerRef.current = 'guest';
       cloudUserRef.current = null;
       setActiveAccountId('');
@@ -704,8 +789,8 @@ export const App: React.FC = () => {
 
   const selectDoc = useCallback(async (id: string, storage: 'local' | 'cloud' = 'local') => {
     const matchedSummary = docsRef.current.find((x) => x.id === id && (x.storage || 'local') === storage);
-    if (matchedSummary && isDocEffectivelyArchived(matchedSummary, booksRef.current)) {
-      dialog.toast('已归档文档或书籍禁止浏览或修改，请先取消归档', 'warn');
+    if (!archivePolicyRef.current.allow_read_edit && matchedSummary && isDocEffectivelyArchived(matchedSummary, booksRef.current)) {
+      dialog.toast('已归档文档或书籍禁止浏览或修改，请在设置中开启或先取消归档', 'warn');
       return;
     }
 
@@ -721,7 +806,7 @@ export const App: React.FC = () => {
     setMobilePane('center');
 
     const cached = docCacheRef.current.get(cacheKey);
-    if (cached && !isDocEffectivelyArchived(cached, booksRef.current)) {
+    if (cached && (archivePolicyRef.current.allow_read_edit || !isDocEffectivelyArchived(cached, booksRef.current))) {
       setActiveDoc(cached);
     }
 
@@ -729,8 +814,8 @@ export const App: React.FC = () => {
     if (docSelectSeqRef.current !== seq || ctrl.signal.aborted || !fresh) {
       return;
     }
-    if (isDocEffectivelyArchived(fresh, booksRef.current)) {
-      dialog.toast('已归档文档或书籍禁止浏览或修改，请先取消归档', 'warn');
+    if (!archivePolicyRef.current.allow_read_edit && isDocEffectivelyArchived(fresh, booksRef.current)) {
+      dialog.toast('已归档文档或书籍禁止浏览或修改，请在设置中开启或先取消归档', 'warn');
       if (activeDocRef.current?.id === id) setActiveDoc(null);
       return;
     }
@@ -1172,6 +1257,13 @@ export const App: React.FC = () => {
     };
     window.addEventListener('logos-server-maintenance', onMaintEvt);
 
+    if (IS_PORTABLE_EDITION) {
+      window.addEventListener('logos-server-maintenance', onMaintEvt);
+      return () => {
+        window.removeEventListener('logos-server-maintenance', onMaintEvt);
+      };
+    }
+
     let es: EventSource | null = null;
     try {
       const tok = getAuthToken();
@@ -1185,7 +1277,7 @@ export const App: React.FC = () => {
             void refreshDocs();
             const updatedDoc = parsed.data?.doc as Document | undefined;
             if (updatedDoc && activeDocRef.current?.id === updatedDoc.id) {
-              if (isDocEffectivelyArchived(updatedDoc, booksRef.current)) {
+              if (!archivePolicyRef.current.allow_read_edit && isDocEffectivelyArchived(updatedDoc, booksRef.current)) {
                 setActiveDoc(null);
               } else {
                 setActiveDoc({ ...updatedDoc, storage: activeDocRef.current.storage || 'cloud' });
@@ -1236,7 +1328,9 @@ export const App: React.FC = () => {
             if (parsed.type === 'notification') {
               const notifObj = parsed.data?.notification as UserNotification | undefined;
               if (notifObj) {
-                setNotificationUnread((n) => n + 1);
+                if (notifObj.kind !== 'assistant_done' && !notifObj.payload?.system_only) {
+                  setNotificationUnread((n) => n + 1);
+                }
                 dispatchDeviceNotification(notifObj);
               } else {
                 void api.listNotifications(20).then((res) => setNotificationUnread(res.unread_count || 0)).catch(() => {});
@@ -2153,13 +2247,13 @@ export const App: React.FC = () => {
     await refreshAccount();
     if (activeDocRef.current) {
       const reloaded = await loadDocContent(activeDocRef.current);
-      if (reloaded && !isDocEffectivelyArchived(reloaded, latestBooks)) {
+      if (reloaded && (archivePolicyRef.current.allow_read_edit || !isDocEffectivelyArchived(reloaded, latestBooks))) {
         setActiveDoc(reloaded);
       } else {
         setActiveDoc(null);
       }
     }
-    if (!cloudUserRef.current && notifyPrefsRef.current.enabled && notifyPrefsRef.current.assistant_done) {
+    if (!IS_PORTABLE_EDITION && !cloudUserRef.current && notifyPrefsRef.current.enabled && notifyPrefsRef.current.assistant_done) {
       void dispatchDeviceNotification({
         id: `local_done_${Date.now()}`,
         user_id: '',
@@ -2207,12 +2301,80 @@ export const App: React.FC = () => {
       e.stopPropagation();
       dragDepthRef.current[zone] = 0;
       setDropZoneHover(null);
-      const rawFiles = Array.from(e.dataTransfer?.files || []);
-      const mdFiles = rawFiles.filter(
-        (f) => /\.(md|markdown)$/i.test(f.name) || f.type === 'text/markdown' || f.type === 'text/x-markdown',
-      );
+
+      const { directories, looseFiles } = await inspectDataTransferEntries(e.dataTransfer);
+      const mdBookDirs = directories.filter(isAllMarkdownDirectory);
+      if (mdBookDirs.length > 0) {
+        const targetStorage: 'local' | 'cloud' = !IS_PORTABLE_EDITION && (webCloudOnly || cloudUserRef.current) ? 'cloud' : 'local';
+        if (!ensureCloudWriteAllowed(targetStorage)) return;
+        setMdDropBusy(true);
+        try {
+          let totalBooks = 0;
+          let totalChapters = 0;
+          let firstCreatedDoc: Document | null = null;
+          for (const bundle of mdBookDirs) {
+            const bookTitle = (bundle.dirName || '导入书籍').trim();
+            const createdBook =
+              targetStorage === 'cloud'
+                ? await api.createCloudBook({ title: bookTitle, description: `由文件夹 ${bookTitle} 自动导入的 Markdown 书籍` })
+                : await browserLocalStore.createBook({ title: bookTitle, description: `由文件夹 ${bookTitle} 自动导入的 Markdown 书籍` });
+            totalBooks += 1;
+            const sortedMdFiles = bundle.files
+              .filter((item) => isMarkdownFilename(item.file.name, item.file.type))
+              .sort((a, b) => a.relPath.localeCompare(b.relPath, undefined, { numeric: true, sensitivity: 'base' }));
+            for (const item of sortedMdFiles) {
+              const text = await item.file.text();
+              const parts = item.relPath.split('/').filter(Boolean);
+              const groupName = parts.length > 1 ? parts.slice(0, -1).join('/') : '';
+              const strippedName = item.file.name.replace(/\.(md|markdown)$/i, '').trim();
+              const headingMatch = text.match(/^\s*#\s+([^\r\n]+)/m);
+              const chTitle = (headingMatch?.[1] || strippedName || '未命名章节').trim();
+              const normalizedContent = /^\s*#\s+[^\r\n]+/m.test(text || '')
+                ? text
+                : `# ${chTitle}\n\n${text || ''}`;
+              const unified = deriveUnifiedDocMeta(normalizedContent, item.file.name, chTitle);
+              const payload = {
+                book_id: createdBook.id,
+                group_name: groupName,
+                path: unified.path,
+                title: unified.title,
+                content: normalizedContent,
+              };
+              const createdDoc =
+                targetStorage === 'cloud'
+                  ? await api.createCloudDoc(payload)
+                  : await browserLocalStore.createDoc(payload);
+              totalChapters += 1;
+              if (!firstCreatedDoc) firstCreatedDoc = createdDoc;
+            }
+          }
+          if (targetStorage === 'cloud') await refreshAccount();
+          await refreshBooks();
+          await refreshDocs('');
+          if (firstCreatedDoc) setActiveDoc(firstCreatedDoc);
+          switchCenterMode('kb');
+          setMobilePane('center');
+          const msg =
+            totalBooks === 1
+              ? t('kb.folderBookSuccess', { title: mdBookDirs[0].dirName, count: totalChapters })
+              : `已成功导入 ${totalBooks} 个 Markdown 文件夹为书籍（共 ${totalChapters} 章节）`;
+          dialog.toast(msg, 'success');
+        } catch (err: any) {
+          dialog.toast(err?.message || '文件夹导入失败', 'error');
+        } finally {
+          setMdDropBusy(false);
+        }
+        return;
+      }
+
+      const dirLoose = directories.flatMap((d) => d.files.map((x) => x.file));
+      const allRawFiles = looseFiles.length > 0 ? looseFiles : dirLoose.length > 0 ? dirLoose : Array.from(e.dataTransfer?.files || []);
+      if (directories.length > 0 && dirLoose.length > 0) {
+        dialog.toast(t('kb.folderMixedWarn'), 'info');
+      }
+      const mdFiles = allRawFiles.filter((f) => isMarkdownFilename(f.name, f.type));
       if (mdFiles.length === 0) {
-        const previewTarget = rawFiles[0];
+        const previewTarget = allRawFiles[0];
         if (previewTarget) {
           dispatchOpenFilePreview({
             filename: previewTarget.name,
@@ -2221,7 +2383,7 @@ export const App: React.FC = () => {
             sizeBytes: previewTarget.size,
           });
         } else {
-          dialog.toast('请拖入 .md 或支持程序内预览的文件', 'warn');
+          dialog.toast('请拖入 .md 或支持程序内预览的文件，或全为 .md 的文件夹', 'warn');
         }
         return;
       }
@@ -2324,8 +2486,13 @@ export const App: React.FC = () => {
       <header className="topbar">
         <div className="brand">
           <img src={logosIcon} alt="Logos" />
-          <div className="brand-title">Logos</div>
-          {connError && (
+          <div className="brand-title">{t('app.name')}</div>
+          {IS_PORTABLE_EDITION && (
+            <span className="badge" style={{ marginLeft: 4 }}>
+              {t('app.portableBadge')}
+            </span>
+          )}
+          {!IS_PORTABLE_EDITION && connError && (
             <span className="badge badge-danger" style={{ marginLeft: 4 }}>
               离线
             </span>
@@ -2340,26 +2507,30 @@ export const App: React.FC = () => {
               if (mobilePane === 'chat') setMobilePane('center');
             }}
           >
-            <BookOpen size={14} /> 知识库
+            <BookOpen size={14} /> {t('nav.kb')}
           </button>
-          <button
-            className={`mode-tab ${centerMode === 'resources' ? 'active' : ''}`}
-            onClick={() => {
-              switchCenterMode('resources');
-              setMobilePane('center');
-            }}
-          >
-            <HardDrive size={14} /> 资源仓
-          </button>
-          <button
-            className={`mode-tab ${centerMode === 'share' ? 'active' : ''}`}
-            onClick={() => {
-              switchCenterMode('share');
-              setMobilePane('center');
-            }}
-          >
-            <Globe size={14} /> 共享区
-          </button>
+          {!IS_PORTABLE_EDITION && (
+            <>
+              <button
+                className={`mode-tab ${centerMode === 'resources' ? 'active' : ''}`}
+                onClick={() => {
+                  switchCenterMode('resources');
+                  setMobilePane('center');
+                }}
+              >
+                <HardDrive size={14} /> {t('nav.resources')}
+              </button>
+              <button
+                className={`mode-tab ${centerMode === 'share' ? 'active' : ''}`}
+                onClick={() => {
+                  switchCenterMode('share');
+                  setMobilePane('center');
+                }}
+              >
+                <Globe size={14} /> {t('nav.share')}
+              </button>
+            </>
+          )}
           <button
             className={`mode-tab ${centerMode === 'tools' ? 'active' : ''}`}
             onClick={() => {
@@ -2367,52 +2538,54 @@ export const App: React.FC = () => {
               setMobilePane('center');
             }}
           >
-            <Wrench size={14} /> 工作台
+            <Wrench size={14} /> {t('nav.tools')}
           </button>
         </div>
 
         <div className="topbar-actions">
-          <button
-            className={`btn btn-sm ${cloudUser ? 'badge-ok' : ''}`}
-            onClick={() => setShowAuth(true)}
-            title={
-              cloudUser
-                ? `Holos 统一账号与云端空间配额（${(cloudUser.used_bytes / (1024 * 1024)).toFixed(1)} MB / ${((cloudUser.quota_bytes > 0 ? cloudUser.quota_bytes : 64 * 1024 * 1024) / (1024 * 1024)).toFixed(0)} MB）`
-                : 'Holos 统一账号与云端空间配额'
-            }
-          >
-            {cloudUser?.avatar_url ? (
-              <img
-                src={cloudUser.avatar_url}
-                alt=""
-                style={{ width: 15, height: 15, borderRadius: '50%', objectFit: 'cover' }}
-              />
-            ) : cloudUser ? (
-              <UserCheck size={14} />
-            ) : (
-              <Cloud size={14} />
-            )}
-            <span className="hide-xs-text">
-              {cloudUser
-                ? (() => {
-                    const qBytes = cloudUser.quota_bytes > 0 ? cloudUser.quota_bytes : 64 * 1024 * 1024;
-                    const qLabel =
-                      qBytes >= 1024 * 1024 * 1024
-                        ? `${(qBytes / (1024 * 1024 * 1024)).toFixed(qBytes % (1024 * 1024 * 1024) === 0 ? 0 : 1)}GB`
-                        : `${Math.round(qBytes / (1024 * 1024))}MB`;
-                    return `${cloudUser.display_name || cloudUser.username || cloudUser.email} (${(cloudUser.used_bytes / (1024 * 1024)).toFixed(1)}MB/${qLabel})`;
-                  })()
-                : 'Holos 登录'}
-            </span>
-          </button>
+          {!IS_PORTABLE_EDITION && (
+            <button
+              className={`btn btn-sm ${cloudUser ? 'badge-ok' : ''}`}
+              onClick={() => setShowAuth(true)}
+              title={
+                cloudUser
+                  ? `Holos 统一账号与云端空间配额（${(cloudUser.used_bytes / (1024 * 1024)).toFixed(1)} MB / ${((cloudUser.quota_bytes > 0 ? cloudUser.quota_bytes : 64 * 1024 * 1024) / (1024 * 1024)).toFixed(0)} MB）`
+                  : 'Holos 统一账号与云端空间配额'
+              }
+            >
+              {cloudUser?.avatar_url ? (
+                <img
+                  src={cloudUser.avatar_url}
+                  alt=""
+                  style={{ width: 15, height: 15, borderRadius: '50%', objectFit: 'cover' }}
+                />
+              ) : cloudUser ? (
+                <UserCheck size={14} />
+              ) : (
+                <Cloud size={14} />
+              )}
+              <span className="hide-xs-text">
+                {cloudUser
+                  ? (() => {
+                      const qBytes = cloudUser.quota_bytes > 0 ? cloudUser.quota_bytes : 64 * 1024 * 1024;
+                      const qLabel =
+                        qBytes >= 1024 * 1024 * 1024
+                          ? `${(qBytes / (1024 * 1024 * 1024)).toFixed(qBytes % (1024 * 1024 * 1024) === 0 ? 0 : 1)}GB`
+                          : `${Math.round(qBytes / (1024 * 1024))}MB`;
+                      return `${cloudUser.display_name || cloudUser.username || cloudUser.email} (${(cloudUser.used_bytes / (1024 * 1024)).toFixed(1)}MB/${qLabel})`;
+                    })()
+                  : t('topbar.holosLogin')}
+              </span>
+            </button>
+          )}
           {pendingCount > 0 && (
             <button
               className="btn btn-sm btn-primary"
               onClick={() => setShowApprovals(true)}
-              title="待审批 AI 变更"
+              title={t('topbar.approvals')}
             >
               <ShieldAlert size={14} />
-              <span className="hide-xs-text">审批</span>
+              <span className="hide-xs-text">{t('topbar.approvals')}</span>
               <span className="badge badge-danger">{pendingCount}</span>
             </button>
           )}
@@ -2423,65 +2596,69 @@ export const App: React.FC = () => {
               setTheme(nextTheme);
               void syncAccountPrefs({ theme: nextTheme });
             }}
-            title="切换深/浅主题"
+            title={t('topbar.theme')}
           >
             {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
           </button>
-          <button
-            className={`btn btn-icon mobile-only-btn ${window.LogosAndroidBridge ? 'android-force-show' : ''} ${showScanner ? 'btn-primary' : ''}`}
-            onClick={() => setShowScanner(true)}
-            title="扫一扫 · 添加好友 / 打开共享二维码"
-            aria-label="扫一扫"
-          >
-            <ScanLine size={16} />
-          </button>
-          <button
-            className={`btn btn-icon ${showNotifications ? 'btn-primary' : ''}`}
-            onClick={() => setShowNotifications(true)}
-            title="通知中心"
-            aria-label="通知中心"
-            style={{ position: 'relative' }}
-          >
-            <Bell size={16} />
-            {notificationUnread > 0 && (
-              <span
-                className="badge badge-danger"
-                style={{ position: 'absolute', top: -4, right: -4, padding: '1px 5px', fontSize: 10, lineHeight: 1.2 }}
+          {!IS_PORTABLE_EDITION && (
+            <>
+              <button
+                className={`btn btn-icon mobile-only-btn ${window.LogosAndroidBridge ? 'android-force-show' : ''} ${showScanner ? 'btn-primary' : ''}`}
+                onClick={() => setShowScanner(true)}
+                title={t('topbar.scan')}
+                aria-label="扫一扫"
               >
-                {notificationUnread > 99 ? '99+' : notificationUnread}
-              </span>
-            )}
-          </button>
-          <button
-            className={`btn btn-icon ${showFriends ? 'btn-primary' : ''}`}
-            onClick={() => {
-              setFriendModalInitAdd('');
-              setFriendModalInitChat('');
-              setShowFriends(true);
-            }}
-            title="好友管理、消息与协作圈"
-            aria-label="好友系统"
-            style={{ position: 'relative' }}
-          >
-            <Users size={16} />
-            {(pendingFriendCount + friendUnreadCount) > 0 && (
-              <span
-                className="badge badge-danger"
-                style={{ position: 'absolute', top: -4, right: -4, padding: '1px 5px', fontSize: 10, lineHeight: 1.2 }}
+                <ScanLine size={16} />
+              </button>
+              <button
+                className={`btn btn-icon ${showNotifications ? 'btn-primary' : ''}`}
+                onClick={() => setShowNotifications(true)}
+                title={t('topbar.notifications')}
+                aria-label="通知中心"
+                style={{ position: 'relative' }}
               >
-                {pendingFriendCount + friendUnreadCount}
-              </span>
-            )}
-          </button>
-          <button
-            className={`btn btn-icon ${showMembership ? 'btn-primary' : ''}`}
-            onClick={() => setShowMembership(true)}
-            title="会员权益"
-            aria-label="会员套餐与权益"
-          >
-            <Crown size={16} />
-          </button>
-          <button className="btn btn-icon" onClick={() => setShowSettings(true)} title="设置">
+                <Bell size={16} />
+                {notificationUnread > 0 && (
+                  <span
+                    className="badge badge-danger"
+                    style={{ position: 'absolute', top: -4, right: -4, padding: '1px 5px', fontSize: 10, lineHeight: 1.2 }}
+                  >
+                    {notificationUnread > 99 ? '99+' : notificationUnread}
+                  </span>
+                )}
+              </button>
+              <button
+                className={`btn btn-icon ${showFriends ? 'btn-primary' : ''}`}
+                onClick={() => {
+                  setFriendModalInitAdd('');
+                  setFriendModalInitChat('');
+                  setShowFriends(true);
+                }}
+                title={t('topbar.friends')}
+                aria-label="好友系统"
+                style={{ position: 'relative' }}
+              >
+                <Users size={16} />
+                {(pendingFriendCount + friendUnreadCount) > 0 && (
+                  <span
+                    className="badge badge-danger"
+                    style={{ position: 'absolute', top: -4, right: -4, padding: '1px 5px', fontSize: 10, lineHeight: 1.2 }}
+                  >
+                    {pendingFriendCount + friendUnreadCount}
+                  </span>
+                )}
+              </button>
+              <button
+                className={`btn btn-icon ${showMembership ? 'btn-primary' : ''}`}
+                onClick={() => setShowMembership(true)}
+                title={t('topbar.membership')}
+                aria-label="会员套餐与权益"
+              >
+                <Crown size={16} />
+              </button>
+            </>
+          )}
+          <button className="btn btn-icon" onClick={() => setShowSettings(true)} title={t('topbar.settings')}>
             <Settings size={16} />
           </button>
         </div>
@@ -2526,6 +2703,7 @@ export const App: React.FC = () => {
             myShares={myShares}
             shareItemsById={shareItemsById}
             syncingBookId={syncingBookId}
+            archivePolicy={archivePolicy}
             onRequireAuth={() => setShowAuth(true)}
             onSearchChange={setSearchQuery}
             onSelectDoc={(id, storage) => {
@@ -2542,8 +2720,8 @@ export const App: React.FC = () => {
             onReorderBookDocs={handleReorderBookDocs}
             onRenameBookGroup={handleRenameBookGroup}
             onExportBookPDF={handleExportBookPDF}
-            onPullBookShareUpdate={handlePullBookShareUpdate}
-            onPushBookShareUpdate={handlePushBookShareUpdate}
+            onPullBookShareUpdate={IS_PORTABLE_EDITION ? undefined : handlePullBookShareUpdate}
+            onPushBookShareUpdate={IS_PORTABLE_EDITION ? undefined : handlePushBookShareUpdate}
             onDeleteDoc={handleDeleteDoc}
             onArchiveDoc={handleArchiveDoc}
             onBatchMoveDocs={handleBatchMoveDocs}
@@ -2554,11 +2732,11 @@ export const App: React.FC = () => {
             onBatchRenameBooks={handleBatchRenameBooks}
             onBatchDeleteBooks={handleBatchDeleteBooks}
             onBatchArchiveBooks={handleBatchArchiveBooks}
-            onShareDoc={(d) => void handleShareDocSummary(d)}
-            onPullDocShareUpdate={handlePullDocShareSummary}
-            onPushDocShareUpdate={handlePushDocShareSummary}
+            onShareDoc={IS_PORTABLE_EDITION ? undefined : (d) => void handleShareDocSummary(d)}
+            onPullDocShareUpdate={IS_PORTABLE_EDITION ? undefined : handlePullDocShareSummary}
+            onPushDocShareUpdate={IS_PORTABLE_EDITION ? undefined : handlePushDocShareSummary}
             onRevealDoc={(d) => void handleRevealDocSummary(d)}
-            onShareBook={async (b, orderedDocs) => {
+            onShareBook={IS_PORTABLE_EDITION ? undefined : async (b, orderedDocs) => {
               if (!cloudUser) {
                 dialog.toast('请先登录 Holos 账号后再发布书籍到共享区', 'warn');
                 setShowAuth(true);
@@ -2626,6 +2804,7 @@ export const App: React.FC = () => {
                 canRevealLocal={canRevealLocal}
                 webCloudOnly={webCloudOnly}
                 visualEditorEnabled={engineCaps.client_visual_editor !== false}
+                archivePolicy={archivePolicy}
                 syncedSplitPct={syncedSplitPct}
                 mobileShowBack
                 onMobileBack={() => setMobilePane('sidebar')}
@@ -2634,13 +2813,13 @@ export const App: React.FC = () => {
                 onDelete={handleDeleteDoc}
                 onToggleArchive={handleArchiveDoc}
                 onRevealDoc={(d) => void handleRevealDoc(d)}
-                onSyncDocStorage={webCloudOnly ? undefined : handleSyncDocStorage}
+                onSyncDocStorage={webCloudOnly || IS_PORTABLE_EDITION ? undefined : handleSyncDocStorage}
                 myShares={myShares}
                 shareItemsById={shareItemsById}
                 syncingDocShare={syncingDocShare}
-                onSyncDocFromShare={handlePullDocShareUpdate}
-                onPushDocShareUpdate={handlePushDocShareUpdate}
-                onShareDoc={(d) => {
+                onSyncDocFromShare={IS_PORTABLE_EDITION ? undefined : handlePullDocShareUpdate}
+                onPushDocShareUpdate={IS_PORTABLE_EDITION ? undefined : handlePushDocShareUpdate}
+                onShareDoc={IS_PORTABLE_EDITION ? undefined : (d) => {
                   if (!cloudUser) {
                     dialog.toast('请先登录 Holos 账号后再发布文档到共享区', 'warn');
                     setShowAuth(true);
@@ -2736,6 +2915,7 @@ export const App: React.FC = () => {
                 books={books}
                 cloudUser={cloudUser}
                 workbenchTools={workbenchTools}
+                allowArchivedTools={archivePolicy.allow_tools}
                 onRequireAuth={() => setShowAuth(true)}
                 onOpenFriends={() => setShowFriends(true)}
                 onOpenKBDoc={(docId) => {
@@ -2755,7 +2935,7 @@ export const App: React.FC = () => {
                   setExternalPrompt(prompt);
                   setMobilePane('chat');
                 }}
-                onShareImageBlob={(file, previewUrl, imgTitle) => {
+                onShareImageBlob={IS_PORTABLE_EDITION ? undefined : (file, previewUrl, imgTitle) => {
                   if (!cloudUser) {
                     dialog.toast('请先登录 Holos 账号后再发布图像到共享区', 'warn');
                     setShowAuth(true);
@@ -2771,7 +2951,7 @@ export const App: React.FC = () => {
               />
             </div>
           )}
-          {visitedPanes.resources && (
+          {!IS_PORTABLE_EDITION && visitedPanes.resources && (
             <div className={`center-pane-slot ${centerMode === 'resources' ? 'is-active' : 'is-hidden'}`} aria-hidden={centerMode !== 'resources'}>
               <ResourceVaultPane
                 user={cloudUser}
@@ -2809,7 +2989,7 @@ export const App: React.FC = () => {
               />
             </div>
           )}
-          {visitedPanes.share && (
+          {!IS_PORTABLE_EDITION && visitedPanes.share && (
             <div className={`center-pane-slot ${centerMode === 'share' ? 'is-active' : 'is-hidden'}`} aria-hidden={centerMode !== 'share'}>
               <SharedZonePane
                 onReferenceInChat={handleReferenceShareFromPane}
@@ -2842,17 +3022,17 @@ export const App: React.FC = () => {
           style={{ width: rightWidth }}
         >
           <ChatAssistantPane
-            shareRefs={shareRefs}
-            onAddShareRef={handleAddShareRef}
-            onRemoveShareRef={handleRemoveShareRef}
-            shareCatalog={Array.from(shareItemsById.values())}
+            shareRefs={IS_PORTABLE_EDITION ? [] : shareRefs}
+            onAddShareRef={IS_PORTABLE_EDITION ? undefined : handleAddShareRef}
+            onRemoveShareRef={IS_PORTABLE_EDITION ? undefined : handleRemoveShareRef}
+            shareCatalog={IS_PORTABLE_EDITION ? [] : Array.from(shareItemsById.values())}
             ownerKey={cloudUser?.id || 'guest'}
-            docs={docs.filter((d) => !isDocEffectivelyArchived(d, books))}
-            docRefs={docRefs.filter((d) => !isDocEffectivelyArchived(d, books))}
+            docs={archivePolicy.allow_reference ? docs : docs.filter((d) => !isDocEffectivelyArchived(d, books))}
+            docRefs={archivePolicy.allow_reference ? docRefs : docRefs.filter((d) => !isDocEffectivelyArchived(d, books))}
             onRemoveDocRef={(id) => setDocRefs((prev) => prev.filter((d) => d.id !== id))}
             onAddDocRef={(doc) => {
-              if (isDocEffectivelyArchived(doc, books)) {
-                dialog.toast('已归档文档或书籍禁止引用，请先取消归档', 'warn');
+              if (!archivePolicy.allow_reference && isDocEffectivelyArchived(doc, books)) {
+                dialog.toast('已归档文档或书籍禁止引用，请在设置中开启或先取消归档', 'warn');
                 return;
               }
               setDocRefs((prev) => (prev.some((x) => x.id === doc.id) ? prev : [...prev, doc]));
@@ -2869,6 +3049,7 @@ export const App: React.FC = () => {
             onBeforeTurnStart={handleBeforeTurnStart}
             onTurnRollback={handleTurnRollback}
             onTurnFinished={handleTurnFinished}
+            onAssistantSettingsPatch={handleAssistantSettingsPatch}
             externalPrompt={externalPrompt}
             onConsumeExternalPrompt={() => setExternalPrompt(null)}
             externalSessionId={externalChatSessionId}
@@ -2922,7 +3103,7 @@ export const App: React.FC = () => {
         </button>
       </nav>
 
-      {quickSharePrefill && (
+      {!IS_PORTABLE_EDITION && quickSharePrefill && (
         <SharePublishModal
           books={books}
           docs={docs}
@@ -2962,7 +3143,7 @@ export const App: React.FC = () => {
         />
       )}
 
-      {showMembership && (
+      {!IS_PORTABLE_EDITION && showMembership && (
         <MembershipModal
           user={cloudUser}
           onClose={() => setShowMembership(false)}
@@ -2973,7 +3154,7 @@ export const App: React.FC = () => {
         />
       )}
 
-      {showFriends && (
+      {!IS_PORTABLE_EDITION && showFriends && (
         <FriendsModal
           user={cloudUser}
           theme={theme}
@@ -3010,14 +3191,14 @@ export const App: React.FC = () => {
         />
       )}
 
-      {showScanner && (
+      {!IS_PORTABLE_EDITION && showScanner && (
         <QRScannerModal
           onClose={() => setShowScanner(false)}
           onDetected={handleQrDetected}
         />
       )}
 
-      {showNotifications && (
+      {!IS_PORTABLE_EDITION && showNotifications && (
         <NotificationCenterModal
           user={cloudUser}
           onClose={() => setShowNotifications(false)}
@@ -3030,7 +3211,7 @@ export const App: React.FC = () => {
         />
       )}
 
-      {showAuth && (
+      {!IS_PORTABLE_EDITION && showAuth && (
         <AuthModal
           user={cloudUser}
           onClose={() => setShowAuth(false)}

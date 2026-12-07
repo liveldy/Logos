@@ -1124,6 +1124,7 @@ interface Props {
   teachingSession?: TeachingQuizContextMeta | null;
   onTeachingQuizGraded?: (payload: TeachingQuizCallbackPayload, session: TeachingQuizContextMeta) => Promise<void> | void;
   onReturnToTeaching?: () => void;
+  allowArchivedTools?: boolean;
 }
 
 export const QuizWorkbenchPanel: React.FC<Props> = ({
@@ -1139,6 +1140,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
   teachingSession,
   onTeachingQuizGraded,
   onReturnToTeaching,
+  allowArchivedTools = false,
 }) => {
   const dialog = useDialog();
   const [selectedDocId, setSelectedDocId] = useState('');
@@ -1251,8 +1253,11 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
     }
   }, [effectiveTotalPoints]);
 
-  const activeBooks = useMemo(() => books.filter((b) => !b.archived), [books]);
-  const activeDocs = useMemo(() => docs.filter((d) => !isDocEffectivelyArchived(d, books)), [docs, books]);
+  const activeBooks = useMemo(() => (allowArchivedTools ? books : books.filter((b) => !b.archived)), [books, allowArchivedTools]);
+  const activeDocs = useMemo(
+    () => (allowArchivedTools ? docs : docs.filter((d) => !isDocEffectivelyArchived(d, books))),
+    [docs, books, allowArchivedTools],
+  );
 
   const docCheckKey = (d: DocSummary) => `${d.storage || 'local'}:${d.id}:${d.updated_at || ''}`;
 
@@ -1303,7 +1308,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
   }, [activeBooks]);
 
   const importFromSummary = async (summary: DocSummary) => {
-    if (isDocEffectivelyArchived(summary, books)) {
+    if (!allowArchivedTools && isDocEffectivelyArchived(summary, books)) {
       dialog.toast('已归档的文档或书籍无法导入，请先解除归档', 'warn');
       return;
     }
@@ -1692,7 +1697,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                 );
               })}
             </select>
-            {activeDoc && !isDocEffectivelyArchived(activeDoc, books) && (
+            {activeDoc && (allowArchivedTools || !isDocEffectivelyArchived(activeDoc, books)) && (
               <button className="btn btn-sm" disabled={loadingDoc} onClick={() => void importFromSummary(activeDoc)}>
                 <FileText size={13} /> 导入当前文档
               </button>

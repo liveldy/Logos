@@ -856,26 +856,34 @@ func (m *Manager) isDocArchivedLocked(ownerID string, d *Document) bool {
 }
 
 func (m *Manager) GetActiveBookFor(ownerID, id string) (*Book, error) {
+	return m.GetBookForWithPolicy(ownerID, id, false)
+}
+
+func (m *Manager) GetBookForWithPolicy(ownerID, id string, allowArchived bool) (*Book, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	b, err := m.getBookLocked(ownerID, id)
 	if err != nil {
 		return nil, err
 	}
-	if b.Archived {
+	if b.Archived && !allowArchived {
 		return nil, ErrArchived
 	}
 	return b, nil
 }
 
 func (m *Manager) GetActiveFor(ownerID, idOrPath string) (*Document, error) {
+	return m.GetDocForWithPolicy(ownerID, idOrPath, false)
+}
+
+func (m *Manager) GetDocForWithPolicy(ownerID, idOrPath string, allowArchived bool) (*Document, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	d, err := m.getLocked(ownerID, idOrPath)
 	if err != nil {
 		return nil, err
 	}
-	if m.isDocArchivedLocked(ownerID, d) {
+	if !allowArchived && m.isDocArchivedLocked(ownerID, d) {
 		return nil, ErrArchived
 	}
 	return d, nil
@@ -892,12 +900,19 @@ func (m *Manager) IsDocArchivedFor(ownerID, idOrPath string) (bool, error) {
 }
 
 func (m *Manager) GetActiveBookDocsOrdered(ownerID, bookID string) (*Book, []Document, error) {
+	return m.GetBookDocsOrderedWithPolicy(ownerID, bookID, false)
+}
+
+func (m *Manager) GetBookDocsOrderedWithPolicy(ownerID, bookID string, allowArchived bool) (*Book, []Document, error) {
 	b, docs, err := m.ListBookDocsOrdered(ownerID, bookID)
 	if err != nil {
 		return nil, nil, err
 	}
-	if b.Archived {
+	if b.Archived && !allowArchived {
 		return nil, nil, ErrArchived
+	}
+	if allowArchived {
+		return b, docs, nil
 	}
 	active := make([]Document, 0, len(docs))
 	for _, d := range docs {
@@ -1213,11 +1228,25 @@ func (m *Manager) CreateDocFor(ownerID, bookID, groupName, path, title, content 
 	return doc, err
 }
 
+func (m *Manager) CreateDocWithPolicyFor(ownerID, bookID, groupName, path, title, content string, tags []string, author string, allowArchived bool) (*Document, error) {
+	m.mu.Lock()
+	doc, err := m.createLockedWithPolicy(ownerID, bookID, groupName, path, title, content, tags, author, allowArchived)
+	m.mu.Unlock()
+	if err == nil && doc != nil {
+		m.notifyEditTracked(ownerID, "", doc.Content)
+	}
+	return doc, err
+}
+
 func (m *Manager) createLocked(ownerID, bookID, groupName, path, title, content string, tags []string, author string) (*Document, error) {
+	return m.createLockedWithPolicy(ownerID, bookID, groupName, path, title, content, tags, author, false)
+}
+
+func (m *Manager) createLockedWithPolicy(ownerID, bookID, groupName, path, title, content string, tags []string, author string, allowArchived bool) (*Document, error) {
 	groupName = strings.TrimSpace(groupName)
 	if bookID != "" {
 		if b, err := m.getBookLocked(ownerID, bookID); err == nil {
-			if b.Archived {
+			if b.Archived && !allowArchived {
 				return nil, ErrArchived
 			}
 			bookID = b.ID
@@ -1318,8 +1347,12 @@ func (m *Manager) UpdateFor(ownerID, idOrPath, bookID, newPath, title, content s
 }
 
 func (m *Manager) UpdateDocFor(ownerID, idOrPath, bookID, groupName, newPath, title, content string, tags []string, author, summary string) (*Document, error) {
+	return m.UpdateDocWithPolicyFor(ownerID, idOrPath, bookID, groupName, newPath, title, content, tags, author, summary, false)
+}
+
+func (m *Manager) UpdateDocWithPolicyFor(ownerID, idOrPath, bookID, groupName, newPath, title, content string, tags []string, author, summary string, allowArchived bool) (*Document, error) {
 	m.mu.Lock()
-	doc, oldContent, err := m.updateLockedWithPrev(ownerID, idOrPath, bookID, groupName, newPath, title, content, tags, author, summary)
+	doc, oldContent, err := m.updateLockedWithPrev(ownerID, idOrPath, bookID, groupName, newPath, title, content, tags, author, summary, allowArchived)
 	m.mu.Unlock()
 	if err == nil && doc != nil {
 		m.notifyEditTracked(ownerID, oldContent, doc.Content)
@@ -1328,16 +1361,20 @@ func (m *Manager) UpdateDocFor(ownerID, idOrPath, bookID, groupName, newPath, ti
 }
 
 func (m *Manager) updateLocked(ownerID, idOrPath, bookID, groupName, newPath, title, content string, tags []string, author, summary string) (*Document, error) {
-	doc, _, err := m.updateLockedWithPrev(ownerID, idOrPath, bookID, groupName, newPath, title, content, tags, author, summary)
+	return m.updateLockedWithPolicy(ownerID, idOrPath, bookID, groupName, newPath, title, content, tags, author, summary, false)
+}
+
+func (m *Manager) updateLockedWithPolicy(ownerID, idOrPath, bookID, groupName, newPath, title, content string, tags []string, author, summary string, allowArchived bool) (*Document, error) {
+	doc, _, err := m.updateLockedWithPrev(ownerID, idOrPath, bookID, groupName, newPath, title, content, tags, author, summary, allowArchived)
 	return doc, err
 }
 
-func (m *Manager) updateLockedWithPrev(ownerID, idOrPath, bookID, groupName, newPath, title, content string, tags []string, author, summary string) (*Document, string, error) {
+func (m *Manager) updateLockedWithPrev(ownerID, idOrPath, bookID, groupName, newPath, title, content string, tags []string, author, summary string, allowArchived bool) (*Document, string, error) {
 	oldDoc, err := m.getLocked(ownerID, idOrPath)
 	if err != nil {
 		return nil, "", err
 	}
-	if m.isDocArchivedLocked(ownerID, oldDoc) {
+	if !allowArchived && m.isDocArchivedLocked(ownerID, oldDoc) {
 		return nil, "", ErrArchived
 	}
 
@@ -1352,7 +1389,7 @@ func (m *Manager) updateLockedWithPrev(ownerID, idOrPath, bookID, groupName, new
 			}
 			targetBookID = ""
 		} else if b, bErr := m.getBookLocked(ownerID, trimmedBook); bErr == nil && b != nil {
-			if b.Archived {
+			if b.Archived && !allowArchived {
 				return nil, "", ErrArchived
 			}
 			if b.ID != oldDoc.BookID {
@@ -2101,6 +2138,10 @@ func (m *Manager) ApproveProposal(id string, editedContent *string, note string)
 }
 
 func (m *Manager) ApproveProposalFor(ownerID, id string, editedContent *string, note string) (*Proposal, *Document, error) {
+	return m.ApproveProposalWithPolicyFor(ownerID, id, editedContent, note, false)
+}
+
+func (m *Manager) ApproveProposalWithPolicyFor(ownerID, id string, editedContent *string, note string, allowArchived bool) (*Proposal, *Document, error) {
 	m.mu.Lock()
 	locked := true
 	unlockOnce := func() {
@@ -2128,13 +2169,13 @@ func (m *Manager) ApproveProposalFor(ownerID, id string, editedContent *string, 
 	var doc *Document
 	switch p.Action {
 	case "create":
-		doc, err = m.createLocked(ownerID, p.DocID, p.GroupName, p.Path, p.Title, finalContent, nil, "assistant(approved)")
+		doc, err = m.createLockedWithPolicy(ownerID, p.DocID, p.GroupName, p.Path, p.Title, finalContent, nil, "assistant(approved)", allowArchived)
 	case "update":
 		target := p.DocID
 		if target == "" {
 			target = p.Path
 		}
-		doc, err = m.updateLocked(ownerID, target, "__KEEP__", "__KEEP__", p.Path, p.Title, finalContent, nil, "assistant(approved)", "AI 提案获批: "+p.Reason)
+		doc, err = m.updateLockedWithPolicy(ownerID, target, "__KEEP__", "__KEEP__", p.Path, p.Title, finalContent, nil, "assistant(approved)", "AI 提案获批: "+p.Reason, allowArchived)
 	case "delete":
 		target := p.DocID
 		if target == "" {
@@ -2163,7 +2204,7 @@ func (m *Manager) ApproveProposalFor(ownerID, id string, editedContent *string, 
 				if nextPath == "" && nextTitle != oldDoc.Title {
 					nextPath = sanitizeDocFilenameStem(nextTitle) + ".md"
 				}
-				moved, uErr := m.updateLocked(ownerID, oldDoc.ID, it.BookID, it.GroupName, nextPath, nextTitle, nextContent, oldDoc.Tags, "assistant(approved)", "AI 移动/重命名提案获批: "+p.Reason)
+				moved, uErr := m.updateLockedWithPolicy(ownerID, oldDoc.ID, it.BookID, it.GroupName, nextPath, nextTitle, nextContent, oldDoc.Tags, "assistant(approved)", "AI 移动/重命名提案获批: "+p.Reason, allowArchived)
 				if uErr != nil {
 					err = uErr
 					break

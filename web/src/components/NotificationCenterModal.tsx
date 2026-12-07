@@ -29,9 +29,10 @@ export const NotificationCenterModal: React.FC<Props> = ({
     setLoading(true);
     try {
       const res = await api.listNotifications(50);
-      setItems(res.notifications || []);
-      setUnreadCount(res.unread_count || 0);
-      onUnreadCountChange?.(res.unread_count || 0);
+      const filtered = (res.notifications || []).filter((x) => x.kind !== 'assistant_done' && !x.payload?.system_only);
+      setItems(filtered);
+      setUnreadCount(filtered.filter((x) => !x.is_read).length);
+      onUnreadCountChange?.(filtered.filter((x) => !x.is_read).length);
     } catch (e: any) {
       dialog.toast(e?.message || '加载通知列表失败', 'error');
     } finally {

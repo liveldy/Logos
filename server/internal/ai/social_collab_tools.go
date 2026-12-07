@@ -47,6 +47,7 @@ type SocialAccessor interface {
 	ListMessagesJSON(uid, friendID string, limit int) (string, error)
 	SendAssistantMessageJSON(senderUID, friendID, content, assistantLabel string) (string, error)
 	Notify(userID, kind, title, body string, payload map[string]any)
+	NotifyEphemeral(userID, kind, title, body string, payload map[string]any)
 }
 
 // CollabAccessor bridges the collaborative authoring service into Assistant tools when collab is enabled.
@@ -99,6 +100,28 @@ func (a *Assistant) SetWorkbenchResolver(fn func(ownerID string) WorkbenchToolsC
 
 func (a *Assistant) SetMetaSearchResolver(fn func(ownerID string) auth.MetaSearchConfig) {
 	a.msResolver = fn
+}
+
+func (a *Assistant) SetAuthService(svc *auth.Service) {
+	a.authSvc = svc
+}
+
+func (a *Assistant) SetArchivePolicyResolver(fn func(ownerID string) auth.ArchivePolicy) {
+	a.archResolver = fn
+}
+
+func (a *Assistant) resolveArchivePolicyForRequest(ownerID string, override *auth.ArchivePolicy) auth.ArchivePolicy {
+	isReg := ownerID != "" && !strings.HasPrefix(ownerID, "client_")
+	if isReg && a.archResolver != nil {
+		return a.archResolver(ownerID)
+	}
+	if override != nil {
+		return *override
+	}
+	if a.archResolver != nil {
+		return a.archResolver(ownerID)
+	}
+	return auth.ArchivePolicy{}
 }
 
 func (a *Assistant) resolveMetaSearchForRequest(ownerID string, override *auth.MetaSearchConfig) auth.MetaSearchConfig {

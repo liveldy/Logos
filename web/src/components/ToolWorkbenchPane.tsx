@@ -30,6 +30,7 @@ import {
   X,
 } from 'lucide-react';
 import { api, DEFAULT_WORKBENCH_TOOLS, handlePDFExportDelivery, isAbortError, loadMetaSearchPrefs, resolveArtifactUrl } from '../api';
+import { IS_PORTABLE_EDITION } from '../config/edition';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
 import { Book, CloudUser, DiagramReplaceSource, DocSummary, Document, ToolExecutionRecord, ToolJob, ToolMeta, ToolResult, ToolWorkbenchTab, WorkbenchToolsConfig } from '../types';
 import { isDocEffectivelyArchived } from '../utils/bookUtils';
@@ -439,6 +440,7 @@ interface Props {
   onShareImageBlob?: (file: File, previewUrl: string, title: string) => void;
   cloudUser?: CloudUser | null;
   workbenchTools?: WorkbenchToolsConfig;
+  allowArchivedTools?: boolean;
   onRequireAuth?: () => void;
   onOpenFriends?: () => void;
   onOpenKBDoc?: (docId: string) => void;
@@ -467,6 +469,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   onShareImageBlob,
   cloudUser = null,
   workbenchTools = DEFAULT_WORKBENCH_TOOLS,
+  allowArchivedTools = false,
   onRequireAuth,
   onOpenFriends,
   onOpenKBDoc,
@@ -1239,8 +1242,8 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   useEffect(() => {
     if (
       (activeTab === 'quiz' && !workbenchTools.quiz) ||
-      (activeTab === 'teaching' && !workbenchTools.teaching) ||
-      (activeTab === 'collab' && !workbenchTools.collab)
+      (activeTab === 'teaching' && (IS_PORTABLE_EDITION || !workbenchTools.teaching)) ||
+      (activeTab === 'collab' && (IS_PORTABLE_EDITION || !workbenchTools.collab))
     ) {
       onTabChange('doc_convert');
     }
@@ -1275,7 +1278,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             <ClipboardCheck size={14} /> 测验
           </button>
         )}
-        {workbenchTools.teaching && (
+        {!IS_PORTABLE_EDITION && workbenchTools.teaching && (
           <button
             className={`btn btn-sm ${activeTab === 'teaching' ? 'btn-primary' : ''}`}
             onClick={() => onTabChange('teaching')}
@@ -1283,7 +1286,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             <GraduationCap size={14} /> 教学 <span className="tool-beta-badge">测试</span>
           </button>
         )}
-        {workbenchTools.collab && (
+        {!IS_PORTABLE_EDITION && workbenchTools.collab && (
           <button
             className={`btn btn-sm ${activeTab === 'collab' ? 'btn-primary' : ''}`}
             onClick={() => onTabChange('collab')}
@@ -2061,9 +2064,10 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             theme={theme}
             initialMarkdown={quizImportMd}
             initialImportNonce={quizImportNonce}
-            docs={docs.filter((d) => !isDocEffectivelyArchived(d, books))}
-            books={books.filter((b) => !b.archived)}
-            activeDoc={activeDoc && !isDocEffectivelyArchived(activeDoc, books) ? activeDoc : null}
+            docs={allowArchivedTools ? docs : docs.filter((d) => !isDocEffectivelyArchived(d, books))}
+            books={allowArchivedTools ? books : books.filter((b) => !b.archived)}
+            activeDoc={activeDoc && (allowArchivedTools || !isDocEffectivelyArchived(activeDoc, books)) ? activeDoc : null}
+            allowArchivedTools={allowArchivedTools}
             onLoadDocContent={onLoadDocContent}
             onSaveQuizResultDoc={onSaveQuizResultDoc}
             onSendToAssistant={onSendToAssistant}
@@ -2087,13 +2091,13 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           />
         )}
 
-        {workbenchTools.teaching && (
+        {!IS_PORTABLE_EDITION && workbenchTools.teaching && (
           <div style={{ display: activeTab === 'teaching' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}>
             <TeachingPanel
               cloudUser={cloudUser}
               theme={theme}
-              docs={docs.filter((d) => !isDocEffectivelyArchived(d, books))}
-              books={books.filter((b) => !b.archived)}
+              docs={allowArchivedTools ? docs : docs.filter((d) => !isDocEffectivelyArchived(d, books))}
+              books={allowArchivedTools ? books : books.filter((b) => !b.archived)}
               prefillFriendId={teachingFriendPrefill}
               onConsumePrefillFriend={() => setTeachingFriendPrefill('')}
               onRequireAuth={() => onRequireAuth?.()}
@@ -2144,12 +2148,12 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           </div>
         )}
 
-        {activeTab === 'collab' && workbenchTools.collab && (
+        {!IS_PORTABLE_EDITION && activeTab === 'collab' && workbenchTools.collab && (
           <CollabPanel
             cloudUser={cloudUser}
             theme={theme}
-            docs={docs.filter((d) => !isDocEffectivelyArchived(d, books))}
-            books={books.filter((b) => !b.archived)}
+            docs={allowArchivedTools ? docs : docs.filter((d) => !isDocEffectivelyArchived(d, books))}
+            books={allowArchivedTools ? books : books.filter((b) => !b.archived)}
             prefillFriendId={collabFriendPrefill}
             onConsumePrefillFriend={() => setCollabFriendPrefill('')}
             onRequireAuth={() => onRequireAuth?.()}

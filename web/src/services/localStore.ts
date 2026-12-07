@@ -1,5 +1,10 @@
 import { Book, DocSummary, Document, DocVersion } from '../types';
+import { storagePrefix } from '../config/edition';
 import { deriveUnifiedDocMeta, sanitizeCoverValue } from '../utils/bookUtils';
+
+const LOCAL_BOOKS_KEY = storagePrefix('logos_local_books_v1');
+const LOCAL_DOCS_KEY = storagePrefix('logos_local_docs_v1');
+const LOCAL_SEEDED_KEY = storagePrefix('logos_local_seeded_v1');
 
 function replacePrimaryH1(content: string, newTitle: string): string {
   const clean = (newTitle || '').trim();
@@ -28,10 +33,6 @@ function replacePrimaryH1(content: string, newTitle: string): string {
   }
   return content;
 }
-
-const LOCAL_BOOKS_KEY = 'logos_local_books_v1';
-const LOCAL_DOCS_KEY = 'logos_local_docs_v1';
-const LOCAL_SEEDED_KEY = 'logos_local_seeded_v1';
 
 function readBooks(): Book[] {
   try {

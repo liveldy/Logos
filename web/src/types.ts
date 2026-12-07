@@ -58,10 +58,12 @@ export interface UpdateAssetInfo {
 export interface UpdateManifest {
   ok: boolean;
   latest_version: string;
+  portable_latest_version?: string;
   server_version?: string;
   changelog: string;
   windows?: UpdateAssetInfo | null;
   android?: UpdateAssetInfo | null;
+  portable?: UpdateAssetInfo | null;
   github_releases_url: string;
 }
 
@@ -303,16 +305,29 @@ export interface ServerMaintenanceStatus {
   server_version?: string;
 }
 
+export interface AskUserPrompt {
+  id: string;
+  tool_call_id?: string;
+  question: string;
+  options: string[];
+  allow_multiple?: boolean;
+  answered?: boolean;
+  selected_options?: string[];
+  custom_text?: string;
+  answer_summary?: string;
+}
+
 export interface ChatRunSnapshot {
   id: string;
   session_id: string;
   user_msg_id?: string;
   assistant_msg_id?: string;
-  status: 'running' | 'completed' | 'aborted' | 'error' | 'suspended';
+  status: 'running' | 'waiting_user' | 'completed' | 'aborted' | 'error' | 'suspended';
   content?: string;
   reasoning?: string;
   tool_calls?: ToolCallRecord[];
   segments?: ChatSegment[];
+  pending_ask?: AskUserPrompt;
   last_seq: number;
   error?: string;
   created_at: string;
@@ -338,9 +353,10 @@ export interface ToolJob {
 }
 
 export interface ChatSegment {
-  type: 'thinking' | 'tool' | 'text';
+  type: 'thinking' | 'tool' | 'text' | 'ask_user';
   content?: string;
   tool?: ToolCallRecord;
+  ask?: AskUserPrompt;
   done?: boolean;
 }
 
@@ -594,6 +610,23 @@ export interface WorkbenchToolsConfig {
   quiz: boolean;
   teaching: boolean;
   collab: boolean;
+}
+
+export interface ArchivePolicy {
+  allow_search: boolean;
+  allow_reference: boolean;
+  allow_read_edit: boolean;
+  allow_tools: boolean;
+}
+
+export interface AssistantSkill {
+  id: string;
+  name: string;
+  command: string;
+  description: string;
+  prompt: string;
+  enabled: boolean;
+  updated_at?: string;
 }
 
 export interface NotificationSettings {

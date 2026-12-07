@@ -141,17 +141,17 @@
       <h1 id="hero-h">知明Logos，科研笔记与审核共享平台</h1>
       <div class="grid hero__foot">
         <div class="span-6">
-          <p class="hero__lead">知明Logos v1.6.3 带来默认最大化与单实例桌面端、可靠托盘后台通知与更新提醒、定尺单页设置（含聚合搜索多引擎配置）与常驻名片二维码好友窗口、测验规范文档筛选、AI 自主规划教学课时，以及全面强化的知识库归档隔离机制。</p>
+          <p class="hero__lead">知明Logos v1.7.0 带来后台专属助手系统弹窗、全 Markdown 文件夹拖入自动成书、已归档文档四维权限管控、助手全局规则/技能与交互式提问、标音翻译可撤销编辑及中英自定义语言包，并同步推出单文件离线便携版 v1.0.0。</p>
           <div class="btn-row">
-            <a class="btn btn--primary" href="#downloads">立即下载 v1.6.3</a>
+            <a class="btn btn--primary" href="#downloads">立即下载 v1.7.0</a>
             <a class="btn btn--secondary" href="/?tab=share">浏览共享区</a>
           </div>
         </div>
         <dl class="hero__facts hero__facts--col span-6 start-7">
-          <div><dt>Windows 安装包</dt><dd data-dl-fact="windows">v1.6.3 · Logos-v1.6.3-Setup.exe</dd></div>
-          <div><dt>Android 客户端</dt><dd data-dl-fact="android">v1.6.3 · Logos-v1.6.3.apk</dd></div>
-          <div><dt>共享区与审核规范</dt><dd>32 MB / 项 · Holos 回调审核 · 二维码分享</dd></div>
-          <div><dt>会员套餐与云端特权</dt><dd>启蒙 / 博学 / 明辨 / 哲思 / 笃行五档自动进阶（最高 1 GB）</dd></div>
+          <div><dt>Windows 安装包</dt><dd data-dl-fact="windows">v1.7.0 · Logos-v1.7.0-Setup.exe</dd></div>
+          <div><dt>Windows 离线便携版</dt><dd data-dl-fact="portable">v1.0.0 · Logos-Portable-v1.0.0.exe（单文件免安装）</dd></div>
+          <div><dt>Android 客户端</dt><dd data-dl-fact="android">v1.7.0 · Logos-v1.7.0.apk</dd></div>
+          <div><dt>共享区与多语言</dt><dd>32 MB / 项 · 网格/列表视图 · 中英与自定义语言包</dd></div>
         </dl>
       </div>
     </div></div>
@@ -192,7 +192,7 @@
             <div class="lp-brand">
               <img src="logos.png" alt="Logos 图标">
               <span>Logos</span>
-              <span class="lp-tag-accent">v1.6.3</span>
+              <span class="lp-tag-accent">v1.7.0</span>
             </div>
             <div class="lp-stage-pills">
               <span class="lp-pill is-active" data-lp-stage="0">1. 图文转绘图与审批</span>
@@ -401,15 +401,15 @@ x3 -&gt; x1: -H_1
       <div class="grid grid--top">
         <div class="span-5 split-col">
           <div class="section-head">
-            <h2 id="downloads-h">获取 Logos v1.6.3 桌面端、安卓端或在线使用</h2>
+            <h2 id="downloads-h">获取 Logos v1.7.0 桌面端、安卓端、离线便携版或在线使用</h2>
           </div>
-          <p>桌面端、Android 客户端与网页端共用同一账号体系与公共共享区服务。登录 Holos 即可在三端同步个人云端知识库，并通过共享区与二维码跨端分享研究笔记与图解。</p>
+          <p>正式版三端共用 Holos 统一账号与公共共享区服务；若需免安装、纯本地独立数据与离线使用，可选择单文件离线便携版 v1.0.0（内置本地知识库、Logos 助手与 AI 模型配置、聚合搜索及检查更新，无网页端）。</p>
           <div class="dl-spec-card">
             <svg width="420" height="118" viewBox="0 0 420 118" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Logos 与 Holos 三端互联架构示意">
               <rect x="2" y="14" width="112" height="90" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
               <text x="58" y="48" text-anchor="middle" fill="#0f172a" font-size="12" font-weight="600">Windows / APK</text>
               <text x="58" y="68" text-anchor="middle" fill="#475569" font-size="10.5">本地库 + 云同步</text>
-              <text x="58" y="86" text-anchor="middle" fill="#1d4ed8" font-size="10">v1.6.3 独立 UI</text>
+              <text x="58" y="86" text-anchor="middle" fill="#1d4ed8" font-size="10">v1.7.0 / 便携 v1.0.0</text>
               <line x1="114" y1="59" x2="154" y2="59" stroke="#1d4ed8" stroke-width="2"/>
               <rect x="154" y="14" width="112" height="90" rx="8" fill="#1d4ed8"/>
               <text x="210" y="48" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="600">Holos SSO</text>
@@ -427,15 +427,21 @@ x3 -&gt; x1: -H_1
         <div class="span-6 start-7">
           <ul class="rows dl-rows">
             <li>
-              <span class="rows__name"><img class="ic ic-24" src="assets/icons/windows.svg" alt="" width="24" height="24"><span>Windows 桌面端安装包 (NSIS)<small data-dl-meta="windows">Logos-v1.6.3-Setup.exe · v1.6.3</small></span></span>
+              <span class="rows__name"><img class="ic ic-24" src="assets/icons/windows.svg" alt="" width="24" height="24"><span>Windows 桌面端安装包 (NSIS)<small data-dl-meta="windows">Logos-v1.7.0-Setup.exe · v1.7.0</small></span></span>
               <span class="dl-links">
-                <a class="link" data-dl-href="windows" href="/downloads/Logos-v1.6.3-Setup.exe" target="_blank" rel="noopener">直接下载安装器</a>
+                <a class="link" data-dl-href="windows" href="/downloads/Logos-v1.7.0-Setup.exe" target="_blank" rel="noopener">直接下载安装器</a>
               </span>
             </li>
             <li>
-              <span class="rows__name"><img class="ic ic-24" src="assets/icons/android-icon.svg" alt="" width="24" height="14"><span>Android 移动客户端<small data-dl-meta="android">Logos-v1.6.3.apk · 独立移动端布局与后台实时通知</small></span></span>
+              <span class="rows__name"><img class="ic ic-24" src="assets/icons/windows.svg" alt="" width="24" height="24"><span>Windows 离线便携版 (单文件免安装)<small data-dl-meta="portable">Logos-Portable-v1.0.0.exe · v1.0.0 · 独立数据、离线可用知识库与 Logos 助手</small></span></span>
               <span class="dl-links">
-                <a class="link" data-dl-href="android" href="/downloads/Logos-v1.6.3.apk" target="_blank" rel="noopener">直接下载 APK</a>
+                <a class="link" data-dl-href="portable" href="/downloads/Logos-Portable-v1.0.0.exe" target="_blank" rel="noopener">直接下载便携版</a>
+              </span>
+            </li>
+            <li>
+              <span class="rows__name"><img class="ic ic-24" src="assets/icons/android-icon.svg" alt="" width="24" height="14"><span>Android 移动客户端<small data-dl-meta="android">Logos-v1.7.0.apk · 独立移动端布局与后台实时通知</small></span></span>
+              <span class="dl-links">
+                <a class="link" data-dl-href="android" href="/downloads/Logos-v1.7.0.apk" target="_blank" rel="noopener">直接下载 APK</a>
               </span>
             </li>
             <li>
@@ -532,8 +538,8 @@ x3 -&gt; x1: -H_1
   <div class="wrap">
     <div class="closing__cta close--type">
       <div class="section-head">
-        <h2 id="close-h">立即体验 知明Logos v1.6.3</h2>
-        <p class="t-small muted">冰川钴蓝双模主题 · 知识库 / 资源仓 / 共享区 / 工作台四区协同 · 好友与多 AI 共创体系。</p>
+        <h2 id="close-h">立即体验 知明Logos v1.7.0</h2>
+        <p class="t-small muted">开发者 Nars · 上游 <a href="https://holos.lmliheng.work" target="_blank" rel="noopener">月印万川Holos</a> · 正式版 v1.7.0 与单文件离线便携版 v1.0.0。</p>
       </div>
       <a class="btn btn--primary btn--xl" href="#downloads">下载最新版</a>
     </div>
@@ -546,7 +552,7 @@ x3 -&gt; x1: -H_1
         <div class="span-2 footer__col"><h3>工作区</h3><ul><li><a href="#workspace">知识库与封面 PDF</a></li><li><a href="#workspace">32MB 审核共享区</a></li></ul></div>
         <div class="span-2 footer__col"><h3>工具引擎</h3><ul><li><a href="#tools">文档转换器</a></li><li><a href="#tools">科学矢量绘图</a></li><li><a href="#tools">文档测验评阅</a></li></ul></div>
         <div class="span-2 footer__col"><h3>客户端</h3><ul><li><a href="#downloads">Windows 安装包</a></li><li><a href="#downloads">Android APK</a></li><li><a href="/">在线网页端</a></li></ul></div>
-        <div class="span-2 footer__col"><h3>生态支持</h3><ul><li><a href="#questions">常见问题</a></li><li><a href="https://holos.lmliheng.work" target="_blank" rel="noopener">Holos 账号平台</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>生态支持</h3><ul><li><a href="#questions">常见问题</a></li><li><a href="https://holos.lmliheng.work" target="_blank" rel="noopener">Holos 账号平台</a></li><li><a href="https://github.com/liveldy/Logos" target="_blank" rel="noopener">GitHub (Nars)</a></li></ul></div>
       </div>
       <div class="footer__legal">
         <div class="legal-wrap">
@@ -574,6 +580,14 @@ fetch('/api/system/update').then(r => r.ok ? r.json() : null).then(d => {
     if (m) m.textContent = d.windows.filename + (fmtMB(d.windows.size_bytes) ? ' · ' + fmtMB(d.windows.size_bytes) : '') + ' · 可选桌面与开始菜单快捷方式';
     const f = document.querySelector('[data-dl-fact="windows"]');
     if (f) f.textContent = 'v' + d.windows.version + ' · ' + d.windows.filename + (fmtMB(d.windows.size_bytes) ? ' (' + fmtMB(d.windows.size_bytes) + ')' : '');
+  }
+  if (d.portable && d.portable.filename) {
+    const u = '/downloads/' + d.portable.filename;
+    document.querySelectorAll('[data-dl-href="portable"]').forEach(el => el.setAttribute('href', u));
+    const m = document.querySelector('[data-dl-meta="portable"]');
+    if (m) m.textContent = d.portable.filename + (fmtMB(d.portable.size_bytes) ? ' · ' + fmtMB(d.portable.size_bytes) : '') + ' · 免安装单文件，数据独立、离线可用 Logos 助手';
+    const f = document.querySelector('[data-dl-fact="portable"]');
+    if (f) f.textContent = 'v' + d.portable.version + ' · ' + d.portable.filename + (fmtMB(d.portable.size_bytes) ? ' (' + fmtMB(d.portable.size_bytes) + ')' : '');
   }
   if (d.android && d.android.filename) {
     const u = '/downloads/' + d.android.filename;

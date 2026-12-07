@@ -78,16 +78,24 @@ type vaultState struct {
 	Versions map[string][]LocalDocVersion `json:"versions"`
 }
 
+type localArchivePolicy struct {
+	AllowSearch    bool `json:"allow_search"`
+	AllowReference bool `json:"allow_reference"`
+	AllowReadEdit  bool `json:"allow_read_edit"`
+	AllowTools     bool `json:"allow_tools"`
+}
+
 type App struct {
-	ctx          context.Context
-	mu           sync.Mutex
-	notifyMu     sync.Mutex
-	tray         *trayManager
-	notifySSE    *desktopNotifySSE
-	notifySender func(title, body string) bool
-	bgChecker    func() bool
-	vaultDir     string
-	metaPath     string
+	ctx           context.Context
+	mu            sync.Mutex
+	notifyMu      sync.Mutex
+	tray          *trayManager
+	notifySSE     *desktopNotifySSE
+	notifySender  func(title, body string) bool
+	bgChecker     func() bool
+	vaultDir      string
+	metaPath      string
+	archivePolicy localArchivePolicy
 }
 
 func NewApp() *App {
@@ -97,12 +105,40 @@ func NewApp() *App {
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	a.initVault()
-	a.initTrayAndNotify()
+	if !isPortableEdition {
+		a.initTrayAndNotify()
+	}
 }
 
 func (a *App) shutdown(_ context.Context) {
 	a.stopNotifySSE()
-	a.shutdownTray()
+	if !isPortableEdition {
+		a.shutdownTray()
+	}
+}
+
+func (a *App) GetEditionInfo() map[string]any {
+	edition := "standard"
+	if isPortableEdition {
+		edition = "portable"
+	}
+	return map[string]any{
+		"edition":  edition,
+		"portable": isPortableEdition,
+		"version":  editionClientVersion,
+		"data_dir": a.vaultDir,
+	}
+}
+
+func (a *App) LocalSetArchivePolicy(allowSearch, allowRef, allowReadEdit, allowTools bool) {
+	a.mu.Lock()
+	a.archivePolicy = localArchivePolicy{
+		AllowSearch:    allowSearch,
+		AllowReference: allowRef,
+		AllowReadEdit:  allowReadEdit,
+		AllowTools:     allowTools,
+	}
+	a.mu.Unlock()
 }
 
 func (a *App) GetServerURL() string {
@@ -164,7 +200,7 @@ func (a *App) ensureVaultDirs() {
 			base = os.TempDir()
 		}
 	}
-	a.vaultDir = filepath.Join(base, "Logos", "vault")
+	a.vaultDir = filepath.Join(base, editionAppDataFolder, "vault")
 	_ = os.MkdirAll(a.vaultDir, 0o755)
 	a.metaPath = filepath.Join(a.vaultDir, ".logos-vault.json")
 }
@@ -402,9 +438,10 @@ func (a *App) LocalUpdateBook(id, title, author, cover, description string) (*Lo
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	st := a.loadStateLocked()
+	allowArchived := a.archivePolicy.AllowReadEdit
 	for i := range st.Books {
 		if st.Books[i].ID == id {
-			if st.Books[i].Archived {
+			if st.Books[i].Archived && !allowArchived {
 				return nil, errLocalArchived
 			}
 			if strings.TrimSpace(title) != "" {
@@ -484,8 +521,9 @@ func (a *App) LocalReorderBookDocs(bookID string, docIDs []string, sortMode stri
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	st := a.loadStateLocked()
+	allowArchived := a.archivePolicy.AllowReadEdit
 	for _, b := range st.Books {
-		if b.ID == bookID && b.Archived {
+		if b.ID == bookID && b.Archived && !allowArchived {
 			return errLocalArchived
 		}
 	}
@@ -516,8 +554,9 @@ func (a *App) LocalRenameBookGroup(bookID, oldGroup, newGroup string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	st := a.loadStateLocked()
+	allowArchived := a.archivePolicy.AllowReadEdit
 	for _, b := range st.Books {
-		if b.ID == bookID && b.Archived {
+		if b.ID == bookID && b.Archived && !allowArchived {
 			return errLocalArchived
 		}
 	}
@@ -535,13 +574,18 @@ func (a *App) LocalListDocs(query string) ([]LocalDoc, error) {
 	defer a.mu.Unlock()
 	st := a.loadStateLocked()
 	q := strings.ToLower(strings.TrimSpace(query))
+	allowSearch := a.archivePolicy.AllowSearch
 	out := make([]LocalDoc, 0, len(st.Docs))
 	for _, d := range st.Docs {
-		if q != "" &&
-			!strings.Contains(strings.ToLower(d.Title), q) &&
-			!strings.Contains(strings.ToLower(d.Path), q) &&
-			!strings.Contains(strings.ToLower(d.Content), q) {
-			continue
+		if q != "" {
+			if !allowSearch && isLocalDocArchived(st, d) {
+				continue
+			}
+			if !strings.Contains(strings.ToLower(d.Title), q) &&
+				!strings.Contains(strings.ToLower(d.Path), q) &&
+				!strings.Contains(strings.ToLower(d.Content), q) {
+				continue
+			}
 		}
 		d.Storage = "local"
 		out = append(out, d)
@@ -559,9 +603,10 @@ func (a *App) LocalGetDoc(id string) (*LocalDoc, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	st := a.loadStateLocked()
+	allowArchived := a.archivePolicy.AllowReadEdit
 	for _, d := range st.Docs {
 		if d.ID == id || d.Path == id {
-			if isLocalDocArchived(st, d) {
+			if !allowArchived && isLocalDocArchived(st, d) {
 				return nil, errLocalArchived
 			}
 			d.Storage = "local"
@@ -575,11 +620,12 @@ func (a *App) LocalCreateDoc(bookID, groupName, docPath, title, content string, 
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	st := a.loadStateLocked()
+	allowArchived := a.archivePolicy.AllowReadEdit
 	groupName = strings.TrimSpace(groupName)
 	var bookSlug string
 	for _, b := range st.Books {
 		if b.ID == bookID {
-			if b.Archived {
+			if b.Archived && !allowArchived {
 				return nil, errLocalArchived
 			}
 			bookSlug = b.Slug
@@ -661,7 +707,8 @@ func (a *App) LocalUpdateDoc(id, bookID, groupName, docPath, title, content stri
 		return nil, fmt.Errorf("本地文档不存在")
 	}
 	old := st.Docs[idx]
-	if isLocalDocArchived(st, old) {
+	allowArchived := a.archivePolicy.AllowReadEdit
+	if !allowArchived && isLocalDocArchived(st, old) {
 		return nil, errLocalArchived
 	}
 	targetBookID := old.BookID
@@ -669,7 +716,7 @@ func (a *App) LocalUpdateDoc(id, bookID, groupName, docPath, title, content stri
 		targetBookID = bookID
 		if targetBookID != "" {
 			for _, b := range st.Books {
-				if b.ID == targetBookID && b.Archived {
+				if b.ID == targetBookID && b.Archived && !allowArchived {
 					return nil, errLocalArchived
 				}
 			}
@@ -1125,7 +1172,7 @@ func (a *App) DownloadAndOpenUpdate(url, filename string) (string, error) {
 	}
 	_ = out.Close()
 
-	if strings.HasSuffix(strings.ToLower(outPath), ".exe") {
+	if !isPortableEdition && strings.HasSuffix(strings.ToLower(outPath), ".exe") {
 		launch := exec.Command(outPath)
 		_ = launch.Start()
 	} else {

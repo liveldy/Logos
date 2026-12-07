@@ -9,7 +9,9 @@ import {
   Globe,
   Image as ImageIcon,
   Layers,
+  LayoutGrid,
   Link2,
+  List as ListIcon,
   Loader2,
   Plus,
   AtSign,
@@ -648,6 +650,13 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
   const [mineOnly, setMineOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [viewLayout, setViewLayout] = useState<'grid' | 'list'>(() => {
+    try {
+      return localStorage.getItem('logos_share_view_layout_v1') === 'list' ? 'list' : 'grid';
+    } catch {
+      return 'grid';
+    }
+  });
 
   const [selectedItem, setSelectedItem] = useState<ShareItem | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
@@ -1059,6 +1068,23 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
             </div>
+            <button
+              type="button"
+              className="btn btn-icon"
+              onClick={() =>
+                setViewLayout((v) => {
+                  const next = v === 'grid' ? 'list' : 'grid';
+                  try {
+                    localStorage.setItem('logos_share_view_layout_v1', next);
+                  } catch {}
+                  return next;
+                })
+              }
+              title={viewLayout === 'list' ? '切换图标网格' : '切换详细列表'}
+              aria-label={viewLayout === 'list' ? '切换图标网格' : '切换详细列表'}
+            >
+              {viewLayout === 'list' ? <LayoutGrid size={15} /> : <ListIcon size={15} />}
+            </button>
             <button className="btn btn-icon" onClick={() => void loadList()} title="刷新列表" aria-label="刷新">
               <RefreshCw size={15} className={loading ? 'spin' : ''} />
             </button>
@@ -1346,6 +1372,84 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
             <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>
               可点击右上角「发布共享」，将 32MB 以内的书籍、文档或图像提交审核后公开共享。
             </div>
+          </div>
+        ) : viewLayout === 'list' ? (
+          <div className="share-list">
+            {items.map((item) => (
+              <article key={item.id} className="share-list-row" onClick={() => void openItemDetail(item.id)}>
+                <div className="share-list-thumb">
+                  {item.kind === 'image' && !failedCovers[item.id] ? (
+                    <img
+                      src={api.getShareFileUrl(item.id)}
+                      alt={item.title}
+                      loading="lazy"
+                      onError={() => setFailedCovers((prev) => ({ ...prev, [item.id]: true }))}
+                    />
+                  ) : isCustomImageCover(item.cover) && !failedCovers[item.id] ? (
+                    <img
+                      src={(item.cover || '').trim()}
+                      alt={item.title}
+                      loading="lazy"
+                      onError={() => setFailedCovers((prev) => ({ ...prev, [item.id]: true }))}
+                    />
+                  ) : item.kind === 'book' ? (
+                    <BookOpen size={20} color="var(--accent)" />
+                  ) : (
+                    <FileText size={20} color="var(--accent)" />
+                  )}
+                </div>
+
+                <div className="share-list-main">
+                  <div className="share-list-title-row">
+                    <h3 className="share-card-title">{item.title}</h3>
+                    <span className="badge">
+                      {item.kind === 'book' ? `${item.chapter_count} 章书籍` : item.kind === 'doc' ? '文档' : '图像'}
+                    </span>
+                    {renderStatusPill(item)}
+                  </div>
+                  {item.description && <p className="share-list-desc">{item.description}</p>}
+                  {item.status === 'rejected' && item.review_note && (
+                    <div className="share-card-reject">驳回：{item.review_note}</div>
+                  )}
+                  <div className="share-list-meta">
+                    <span>{item.author_name}</span>
+                    <span>·</span>
+                    <span>{formatBytes(item.size_bytes)}</span>
+                    <span>·</span>
+                    <span>{item.downloads} 次下载</span>
+                    <span>·</span>
+                    <span>{new Date(item.updated_at).toLocaleDateString()}</span>
+                  </div>
+                </div>
+
+                <div className="share-list-actions" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    className="btn btn-sm"
+                    onClick={() => setQrItem(item)}
+                    title="生成浏览链接或二维码"
+                  >
+                    <Link2 size={13} /> 分享
+                  </button>
+                  <button
+                    className="btn btn-sm"
+                    disabled={downloadingId === item.id}
+                    onClick={() => void handleDownload(item)}
+                    title="下载到本地"
+                  >
+                    {downloadingId === item.id ? <Loader2 size={13} className="spin" /> : <Download size={13} />}
+                  </button>
+                  <button
+                    className="btn btn-sm btn-primary"
+                    disabled={importingId === item.id}
+                    onClick={() => void handleImportToKB(item)}
+                    title="移入知识库"
+                  >
+                    {importingId === item.id ? <Loader2 size={13} className="spin" /> : <FolderInput size={13} />}
+                    <span>移入知识库</span>
+                  </button>
+                </div>
+              </article>
+            ))}
           </div>
         ) : (
           <div className="share-grid">

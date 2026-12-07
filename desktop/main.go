@@ -24,7 +24,7 @@ func main() {
 
 	userDataDir := ""
 	if cfgDir, err := os.UserConfigDir(); err == nil {
-		userDataDir = filepath.Join(cfgDir, "Logos", "WebView2")
+		userDataDir = filepath.Join(cfgDir, editionAppDataFolder, "WebView2")
 		_ = os.MkdirAll(userDataDir, 0o755)
 	}
 
@@ -36,7 +36,7 @@ func main() {
 		MinHeight:        620,
 		WindowStartState: options.Maximised,
 		SingleInstanceLock: &options.SingleInstanceLock{
-			UniqueId: "com.logos.assistant.desktop.singleinstance.v1",
+			UniqueId: editionSingleInstanceID,
 			OnSecondInstanceLaunch: func(_ options.SecondInstanceData) {
 				app.ShowMainWindow()
 			},

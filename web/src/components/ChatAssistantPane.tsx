@@ -32,9 +32,13 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { api, DEFAULT_WORKBENCH_TOOLS, downloadUrlAsFile, resolveArtifactUrl } from '../api';
+import { api, DEFAULT_WORKBENCH_TOOLS, downloadUrlAsFile, loadAssistantSkills, resolveArtifactUrl } from '../api';
+import { IS_PORTABLE_EDITION } from '../config/edition';
+import { useI18n } from '../i18n';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
 import {
+  AskUserPrompt,
+  AssistantSkill,
   ChatMessage,
   ChatRunSnapshot,
   ChatSegment,
@@ -187,6 +191,7 @@ interface Props {
   onBeforeTurnStart?: () => Promise<void> | void;
   onTurnRollback?: () => Promise<void> | void;
   onTurnFinished?: () => Promise<void> | void;
+  onAssistantSettingsPatch?: (patch: Record<string, any>) => void;
   externalPrompt?: string | null;
   onConsumeExternalPrompt?: () => void;
   externalSessionId?: string | null;
@@ -214,6 +219,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
   onBeforeTurnStart,
   onTurnRollback,
   onTurnFinished,
+  onAssistantSettingsPatch,
   externalPrompt,
   onConsumeExternalPrompt,
   externalSessionId,
@@ -223,6 +229,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
   theme,
 }) => {
   const dialog = useDialog();
+  const { t } = useI18n();
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeSession, setActiveSession] = useState<ChatSession | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -283,6 +290,22 @@ export const ChatAssistantPane: React.FC<Props> = ({
   const [statsTab, setStatsTab] = useState<'active' | 'archived'>('active');
   const [modalRenameId, setModalRenameId] = useState('');
   const [modalRenameVal, setModalRenameVal] = useState('');
+  const [installedSkills, setInstalledSkills] = useState<AssistantSkill[]>(() =>
+    loadAssistantSkills(null, ownerKey === 'guest' ? '' : ownerKey),
+  );
+  const [slashIdx, setSlashIdx] = useState(0);
+  const [slashDismissed, setSlashDismissed] = useState(false);
+  const [askMultiSel, setAskMultiSel] = useState<Record<string, string[]>>({});
+  const [askCustomText, setAskCustomText] = useState<Record<string, string>>({});
+  const [askSubmittingId, setAskSubmittingId] = useState('');
+
+  useEffect(() => {
+    const uid = ownerKey === 'guest' ? '' : ownerKey;
+    setInstalledSkills(loadAssistantSkills(null, uid));
+    const onSkills = () => setInstalledSkills(loadAssistantSkills(null, uid));
+    window.addEventListener('logos-assistant-skills-changed', onSkills);
+    return () => window.removeEventListener('logos-assistant-skills-changed', onSkills);
+  }, [ownerKey]);
 
   const sessKey = activeSession?.id || '__draft__';
   const attachments = attachmentsBySess[sessKey] || [];
@@ -770,6 +793,25 @@ export const ChatAssistantPane: React.FC<Props> = ({
           accSegments = [...accSegments, { type: 'tool', tool: tc, done: true }];
         }
         setStreamSegments(accSegments);
+      } else if (evt.type === 'ask_user') {
+        const prompt = evt.data as AskUserPrompt;
+        if (prompt && prompt.id) {
+          accSegments = [...closeOpenThinking(accSegments), { type: 'ask_user', ask: prompt, done: false }];
+          setStreamSegments(accSegments);
+        }
+      } else if (evt.type === 'ask_resolved') {
+        const prompt = evt.data as AskUserPrompt;
+        if (prompt && prompt.id) {
+          accSegments = accSegments.map((seg) =>
+            seg.type === 'ask_user' && seg.ask?.id === prompt.id ? { ...seg, ask: prompt, done: true } : seg,
+          );
+          setStreamSegments(accSegments);
+        }
+      } else if (evt.type === 'settings_updated') {
+        if (evt.data && typeof evt.data === 'object') {
+          onAssistantSettingsPatch?.(evt.data);
+          window.dispatchEvent(new CustomEvent('logos-assistant-settings-patch', { detail: evt.data }));
+        }
       } else if (evt.type === 'interject_turn') {
         const d = evt.data as { assistant_msg?: ChatMessage; user_msg?: ChatMessage };
         setMessages((prev) => {
@@ -1359,6 +1401,27 @@ export const ChatAssistantPane: React.FC<Props> = ({
     );
   };
 
+  const submitAskUserAnswer = async (ask: AskUserPrompt, selected: string[], custom: string) => {
+    const sid = liveSessionIdRef.current || activeSessionRef.current?.id || activeSession?.id;
+    if (!sid || !ask.id || askSubmittingId) return;
+    if (selected.length === 0 && !custom.trim()) {
+      dialog.toast('请选择一个选项或输入自定义回答', 'warn');
+      return;
+    }
+    setAskSubmittingId(ask.id);
+    try {
+      await api.replyAssistantAsk(sid, {
+        ask_id: ask.id,
+        selected_options: selected,
+        custom_text: custom.trim(),
+      });
+    } catch (e: any) {
+      dialog.toast(e?.message || '提交回复失败', 'error');
+    } finally {
+      setAskSubmittingId('');
+    }
+  };
+
   const renderSegments = (segs: ChatSegment[], isLive = false, keyPrefix = 'seg') => {
     return segs.map((seg, i) => {
       if (seg.type === 'thinking') {
@@ -1395,6 +1458,81 @@ export const ChatAssistantPane: React.FC<Props> = ({
       }
       if (seg.type === 'tool' && seg.tool) {
         return renderToolCallCard(seg.tool, isLive, `${keyPrefix}-${i}-`);
+      }
+      if (seg.type === 'ask_user' && seg.ask) {
+        const ask = seg.ask;
+        const selectedArr = askMultiSel[ask.id] || [];
+        const customVal = askCustomText[ask.id] || '';
+        const busyThis = askSubmittingId === ask.id;
+        return (
+          <div key={`${keyPrefix}-ask-${ask.id}-${i}`} className={`ask-user-card ${ask.answered ? 'is-answered' : ''}`}>
+            <div className="ask-user-q">
+              <Sparkles size={14} color="var(--accent)" style={{ flexShrink: 0, marginTop: 2 }} />
+              <span>{ask.question}</span>
+            </div>
+            {ask.answered ? (
+              <div className="ask-user-done-badge">
+                <Check size={12} /> {t('chat.askAnswered')}：{ask.answer_summary || [...(ask.selected_options || []), ask.custom_text].filter(Boolean).join('；')}
+              </div>
+            ) : (
+              <div className="ask-user-controls">
+                {ask.options && ask.options.length > 0 && (
+                  <div className="ask-user-options">
+                    {ask.options.map((opt, oi) => {
+                      const activeOpt = selectedArr.includes(opt);
+                      return (
+                        <button
+                          key={oi}
+                          type="button"
+                          disabled={busyThis || !isLive}
+                          className={`btn btn-sm ${activeOpt ? 'btn-primary' : ''} ask-option-btn`}
+                          onClick={() => {
+                            if (ask.allow_multiple) {
+                              setAskMultiSel((prev) => {
+                                const cur = prev[ask.id] || [];
+                                return {
+                                  ...prev,
+                                  [ask.id]: cur.includes(opt) ? cur.filter((x) => x !== opt) : [...cur, opt],
+                                };
+                              });
+                            } else {
+                              void submitAskUserAnswer(ask, [opt], '');
+                            }
+                          }}
+                        >
+                          {opt}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                <div className="ask-user-custom-row">
+                  <input
+                    className="input"
+                    disabled={busyThis || !isLive}
+                    placeholder={t('chat.askCustomPlaceholder')}
+                    value={customVal}
+                    onChange={(e) => setAskCustomText((prev) => ({ ...prev, [ask.id]: e.target.value }))}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        void submitAskUserAnswer(ask, selectedArr, customVal);
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={busyThis || !isLive || (selectedArr.length === 0 && !customVal.trim())}
+                    className="btn btn-sm btn-primary"
+                    onClick={() => void submitAskUserAnswer(ask, selectedArr, customVal)}
+                  >
+                    {busyThis ? <Loader2 size={13} className="spin" /> : t('chat.askConfirm')}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        );
       }
       if (seg.type === 'text' && seg.content) {
         const isLastLive = isLive && i === segs.length - 1;
@@ -1850,7 +1988,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
               padding: 6,
             }}
           >
-            {shareCatalog.length > 0 && onAddShareRef && (
+            {!IS_PORTABLE_EDITION && shareCatalog.length > 0 && onAddShareRef && (
               <div style={{ display: 'flex', gap: 4, marginBottom: 6 }}>
                 <button
                   type="button"
@@ -1870,7 +2008,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
                 </button>
               </div>
             )}
-            {pickerTab === 'share' && onAddShareRef ? (
+            {!IS_PORTABLE_EDITION && pickerTab === 'share' && onAddShareRef ? (
               shareCatalog.map((item) => (
                 <button
                   type="button"
@@ -1913,11 +2051,72 @@ export const ChatAssistantPane: React.FC<Props> = ({
           </div>
         )}
 
+        {(() => {
+          const slashMatch = !streaming && !slashDismissed ? /(?:^|\s)\/([^\s]*)$/.exec(input) : null;
+          if (!slashMatch) return null;
+          const q = slashMatch[1].toLowerCase();
+          const builtinItems = [
+            { id: 'builtin_search', command: 'search', name: '聚合搜索', description: '使用多引擎联网搜索实时资料', kind: 'builtin' },
+            { id: 'builtin_kb', command: 'kb', name: '知识库检索', description: '搜索本地及云端知识库文档', kind: 'builtin' },
+            { id: 'builtin_diagram', command: 'diagram', name: '科学绘图', description: '调用 D2/Mermaid/MathPlot/Chemistry/SFG 绘图', kind: 'builtin' },
+            { id: 'builtin_settings', command: 'settings', name: '修改设置', description: '向助手要求读取或更改应用设置项', kind: 'builtin' },
+          ];
+          const skillItems = installedSkills
+            .filter((s) => s.enabled)
+            .map((s) => ({
+              id: s.id,
+              command: s.command.replace(/^\/+/, ''),
+              name: s.name,
+              description: s.description || s.name,
+              kind: 'skill',
+            }));
+          const allSlash = [...skillItems, ...builtinItems].filter(
+            (it) =>
+              !q ||
+              it.command.toLowerCase().includes(q) ||
+              it.name.toLowerCase().includes(q) ||
+              it.description.toLowerCase().includes(q),
+          );
+          if (allSlash.length === 0) return null;
+          const safeIdx = Math.min(slashIdx, allSlash.length - 1);
+          const pickSlashItem = (cmd: string) => {
+            const prefix = input.slice(0, input.length - slashMatch[1].length - 1);
+            const nextText = `${prefix}/${cmd} `;
+            setInput(nextText);
+            setSlashIdx(0);
+          };
+          return (
+            <div className="slash-suggest-menu" role="listbox" aria-label="指令与技能提示">
+              {allSlash.map((it, idx) => (
+                <button
+                  key={it.id}
+                  type="button"
+                  role="option"
+                  aria-selected={idx === safeIdx}
+                  className={`slash-suggest-item ${idx === safeIdx ? 'is-active' : ''}`}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    pickSlashItem(it.command);
+                  }}
+                >
+                  <span className="slash-suggest-cmd mono">/{it.command}</span>
+                  <span className="slash-suggest-name">{it.name}</span>
+                  <span className="slash-suggest-desc">{it.description}</span>
+                </button>
+              ))}
+            </div>
+          );
+        })()}
+
         <textarea
           className="textarea"
           rows={3}
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => {
+            setInput(e.target.value);
+            setSlashDismissed(false);
+            setSlashIdx(0);
+          }}
           onPaste={async (e) => {
             const items = e.clipboardData?.items;
             if (!items) return;
@@ -1932,6 +2131,52 @@ export const ChatAssistantPane: React.FC<Props> = ({
             }
           }}
           onKeyDown={(e) => {
+            const slashMatch = !streaming && !slashDismissed ? /(?:^|\s)\/([^\s]*)$/.exec(input) : null;
+            if (slashMatch) {
+              const q = slashMatch[1].toLowerCase();
+              const allSlash = [
+                ...installedSkills.filter((s) => s.enabled).map((s) => ({
+                  command: s.command.replace(/^\/+/, ''),
+                  name: s.name,
+                  description: s.description || s.name,
+                })),
+                { command: 'search', name: '聚合搜索', description: '使用多引擎联网搜索实时资料' },
+                { command: 'kb', name: '知识库检索', description: '搜索本地及云端知识库文档' },
+                { command: 'diagram', name: '科学绘图', description: '调用 D2/Mermaid/MathPlot/Chemistry/SFG 绘图' },
+                { command: 'settings', name: '修改设置', description: '向助手要求读取或更改应用设置项' },
+              ].filter(
+                (it) =>
+                  !q ||
+                  it.command.toLowerCase().includes(q) ||
+                  it.name.toLowerCase().includes(q) ||
+                  it.description.toLowerCase().includes(q),
+              );
+              if (allSlash.length > 0) {
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  setSlashIdx((idx) => (idx + 1) % allSlash.length);
+                  return;
+                }
+                if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setSlashIdx((idx) => (idx - 1 + allSlash.length) % allSlash.length);
+                  return;
+                }
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setSlashDismissed(true);
+                  return;
+                }
+                if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) {
+                  e.preventDefault();
+                  const chosen = allSlash[Math.min(slashIdx, allSlash.length - 1)];
+                  const prefix = input.slice(0, input.length - slashMatch[1].length - 1);
+                  setInput(`${prefix}/${chosen.command === 'settings' ? 'settings 请帮我' : `${chosen.command} `}`);
+                  setSlashDismissed(true);
+                  return;
+                }
+              }
+            }
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();
               if (streaming) {
@@ -1941,7 +2186,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
               }
             }
           }}
-          placeholder={streaming ? 'AI 正在运行，输入内容按回车或点击「插话」即可实时补充引导…' : '向 Logos 提问，可直接拖入或粘贴图片/文档，或输入 /search /diagram /kb'}
+          placeholder={streaming ? t('chat.interjectPlaceholder') : t('chat.placeholder')}
         />
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

@@ -244,6 +244,152 @@ func MergeMetaSearchConfig(base MetaSearchConfig, ov *MetaSearchConfig) MetaSear
 	return merged
 }
 
+const archivePolicyCfgKey ctxKey = "logos_auth_archive_policy"
+
+// ArchivePolicy governs whether archived documents/books remain accessible for each subsystem.
+// All four capabilities default to false so archived items remain isolated unless explicitly enabled.
+type ArchivePolicy struct {
+	AllowSearch    bool `json:"allow_search"`
+	AllowReference bool `json:"allow_reference"`
+	AllowReadEdit  bool `json:"allow_read_edit"`
+	AllowTools     bool `json:"allow_tools"`
+}
+
+func WithArchivePolicy(ctx context.Context, pol ArchivePolicy) context.Context {
+	return context.WithValue(ctx, archivePolicyCfgKey, pol)
+}
+
+func ArchivePolicyFromContext(ctx context.Context) (ArchivePolicy, bool) {
+	if ctx == nil {
+		return ArchivePolicy{}, false
+	}
+	v, ok := ctx.Value(archivePolicyCfgKey).(ArchivePolicy)
+	return v, ok
+}
+
+func ParseArchivePolicyMap(prefs map[string]any) ArchivePolicy {
+	pol := ArchivePolicy{}
+	if prefs == nil {
+		return pol
+	}
+	raw, ok := prefs["archive_policy"]
+	if !ok || raw == nil {
+		return pol
+	}
+	switch m := raw.(type) {
+	case map[string]any:
+		if v, ok := m["allow_search"].(bool); ok {
+			pol.AllowSearch = v
+		}
+		if v, ok := m["allow_reference"].(bool); ok {
+			pol.AllowReference = v
+		}
+		if v, ok := m["allow_read_edit"].(bool); ok {
+			pol.AllowReadEdit = v
+		}
+		if v, ok := m["allow_tools"].(bool); ok {
+			pol.AllowTools = v
+		}
+	case ArchivePolicy:
+		return m
+	}
+	return pol
+}
+
+func (s *Service) ResolveUserArchivePolicy(uid string) ArchivePolicy {
+	if s != nil && uid != "" && !strings.HasPrefix(uid, "client_") {
+		if us, _, _, err := s.loadRawUserSettings(uid); err == nil && us != nil && us.Prefs != nil {
+			if _, hasExplicit := us.Prefs["archive_policy"]; hasExplicit {
+				return ParseArchivePolicyMap(us.Prefs)
+			}
+		}
+	}
+	if s != nil && s.cfg != nil {
+		if snap := s.cfg.Snapshot(); snap.Prefs != nil {
+			if _, hasExplicit := snap.Prefs["archive_policy"]; hasExplicit {
+				return ParseArchivePolicyMap(snap.Prefs)
+			}
+		}
+	}
+	return ArchivePolicy{}
+}
+
+type AssistantSkill struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Command     string `json:"command"`
+	Description string `json:"description"`
+	Prompt      string `json:"prompt"`
+	Enabled     bool   `json:"enabled"`
+	UpdatedAt   string `json:"updated_at,omitempty"`
+}
+
+func ParseAssistantGlobalPrompt(prefs map[string]any) string {
+	if prefs == nil {
+		return ""
+	}
+	v, _ := prefs["assistant_global_prompt"].(string)
+	return strings.TrimSpace(v)
+}
+
+func ParseAssistantSkillsMap(prefs map[string]any) []AssistantSkill {
+	if prefs == nil {
+		return nil
+	}
+	raw, ok := prefs["assistant_skills"]
+	if !ok || raw == nil {
+		return nil
+	}
+	switch v := raw.(type) {
+	case []AssistantSkill:
+		out := make([]AssistantSkill, len(v))
+		copy(out, v)
+		return out
+	case []any:
+		b, err := json.Marshal(v)
+		if err != nil {
+			return nil
+		}
+		var out []AssistantSkill
+		if json.Unmarshal(b, &out) == nil {
+			return out
+		}
+	}
+	return nil
+}
+
+func (s *Service) ResolveUserAssistantPrompt(uid string) string {
+	if s != nil && uid != "" && !strings.HasPrefix(uid, "client_") {
+		if us, _, _, err := s.loadRawUserSettings(uid); err == nil && us != nil && us.Prefs != nil {
+			if p := ParseAssistantGlobalPrompt(us.Prefs); p != "" {
+				return p
+			}
+		}
+	}
+	if s != nil && s.cfg != nil {
+		if snap := s.cfg.Snapshot(); snap.Prefs != nil {
+			return ParseAssistantGlobalPrompt(snap.Prefs)
+		}
+	}
+	return ""
+}
+
+func (s *Service) ResolveUserAssistantSkills(uid string) []AssistantSkill {
+	if s != nil && uid != "" && !strings.HasPrefix(uid, "client_") {
+		if us, _, _, err := s.loadRawUserSettings(uid); err == nil && us != nil && us.Prefs != nil {
+			if sk := ParseAssistantSkillsMap(us.Prefs); sk != nil {
+				return sk
+			}
+		}
+	}
+	if s != nil && s.cfg != nil {
+		if snap := s.cfg.Snapshot(); snap.Prefs != nil {
+			return ParseAssistantSkillsMap(snap.Prefs)
+		}
+	}
+	return nil
+}
+
 type ResolvedLLM struct {
 	Provider      string
 	BaseURL       string

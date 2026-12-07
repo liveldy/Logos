@@ -101,6 +101,13 @@ func (a aiSocialAdapter) Notify(userID, kind, title, body string, payload map[st
 	_, _ = a.svc.CreateNotification(userID, kind, title, body, payload)
 }
 
+func (a aiSocialAdapter) NotifyEphemeral(userID, kind, title, body string, payload map[string]any) {
+	if a.svc == nil {
+		return
+	}
+	_ = a.svc.PublishSystemOnlyNotification(userID, kind, title, body, payload)
+}
+
 // aiCollabAdapter implements ai.CollabAccessor without import cycles between ai and collab.
 type aiCollabAdapter struct {
 	svc *collab.Service

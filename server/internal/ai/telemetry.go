@@ -363,6 +363,31 @@ func (a *Assistant) InterjectSession(ownerID, sessionID, content string) (*Messa
 	}
 }
 
+// SubmitAskReply delivers the user's option selection / custom answer to an active ask_user wait point.
+func (a *Assistant) SubmitAskReply(ownerID, sessionID, askID string, selected []string, customText string) error {
+	key := ownerID + ":" + sessionID
+	a.runsMu.Lock()
+	rid := a.sessionLive[key]
+	lr := a.liveRuns[rid]
+	a.runsMu.Unlock()
+	if lr == nil {
+		return fmt.Errorf("当前对话没有等待回应的提问")
+	}
+	lr.mu.Lock()
+	done := lr.done
+	ch := lr.askReplyCh
+	lr.mu.Unlock()
+	if done || ch == nil {
+		return fmt.Errorf("当前对话已结束")
+	}
+	select {
+	case ch <- AskUserReply{AskID: strings.TrimSpace(askID), SelectedOptions: selected, CustomText: customText}:
+		return nil
+	default:
+		return fmt.Errorf("回答提交过于频繁，请稍候")
+	}
+}
+
 // BuildHolosChatTelemetryPanel aggregates AI assistant usage metrics across all users for Holos console.
 func (a *Assistant) BuildHolosChatTelemetryPanel() monitor.Panel {
 	rows, err := a.store.DB.Query(`
