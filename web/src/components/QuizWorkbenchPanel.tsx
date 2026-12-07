@@ -20,6 +20,7 @@ import {
 import { api } from '../api';
 import { Book, DocSummary, Document, QuizGradeItem, QuizMatchItem, QuizQuestion, TeachingQuizCallbackPayload } from '../types';
 import { isDocEffectivelyArchived } from '../utils/bookUtils';
+import { taskStatus } from '../utils/taskStatus';
 import { useDialog } from './DialogContext';
 import { MarkdownLatexView } from './MarkdownLatexView';
 
@@ -1406,6 +1407,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
     setGrading(true);
     setGradeErr('');
     setSavedNotice('');
+    const taskId = taskStatus.start({ title: 'AI 测验评阅', detail: `正在批改 ${effectiveQuestions.length} 道题目…` });
     try {
       const res = await api.executeTool('quiz_engine', {
         mode: 'grade',
@@ -1481,7 +1483,9 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
           );
         }
       }
+      taskStatus.finish(taskId, '测验批改完成');
     } catch (e: any) {
+      taskStatus.fail(taskId, e?.message || '批改失败');
       setGradeErr(e.message || '批改失败');
     } finally {
       setGrading(false);
@@ -1491,6 +1495,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
   const handleGradeOne = async (q: QuizQuestion) => {
     setGradingOneId(q.id);
     setGradeErr('');
+    const taskId = taskStatus.start({ title: 'AI 单题评阅', detail: `正在批改第 ${q.index} 题…` });
     try {
       const res = await api.executeTool('quiz_engine', {
         mode: 'grade_one',
@@ -1506,7 +1511,9 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
       if (graded) {
         setStepGrades((prev) => ({ ...prev, [q.id]: graded }));
       }
+      taskStatus.finish(taskId, `第 ${q.index} 题批改完成`);
     } catch (e: any) {
+      taskStatus.fail(taskId, e?.message || '单题批改失败');
       setGradeErr(e.message || '单题批改失败');
     } finally {
       setGradingOneId('');

@@ -35,6 +35,7 @@ import {
 import { api, DEFAULT_WORKBENCH_TOOLS, downloadUrlAsFile, loadAssistantSkills, resolveArtifactUrl } from '../api';
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { useI18n } from '../i18n';
+import { taskStatus } from '../utils/taskStatus';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
 import {
   AskUserPrompt,
@@ -720,6 +721,11 @@ export const ChatAssistantPane: React.FC<Props> = ({
     let gotDone = false;
     let wasSuspended = false;
 
+    const aiTaskId = taskStatus.start({
+      title: 'Logos 助手处理中',
+      detail: opts.resumeRun ? '恢复后台对话任务…' : '正在分析上下文与思考…',
+    });
+
     setStreamSegments(accSegments);
 
     const handleEvt = (evt: { type: string; data: any; seq?: number }) => {
@@ -750,6 +756,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
       } else if (evt.type === 'reasoning') {
         const chunk = typeof evt.data === 'string' ? evt.data : evt.data?.content || '';
         if (chunk) {
+          taskStatus.update(aiTaskId, { detail: '深度思考推理中…' });
           accReason += chunk;
           const last = accSegments[accSegments.length - 1];
           if (last && last.type === 'thinking' && !last.done) {
@@ -762,17 +769,23 @@ export const ChatAssistantPane: React.FC<Props> = ({
       } else if (evt.type === 'delta') {
         const chunk = typeof evt.data === 'string' ? evt.data : evt.data?.content || '';
         if (chunk) {
+          taskStatus.update(aiTaskId, { detail: '正在流式生成回复…' });
           accText += chunk;
           accSegments = appendTextSegment(accSegments, chunk);
           setStreamSegments(accSegments);
         }
       } else if (evt.type === 'tool_start') {
         const tc = evt.data as ToolCallRecord;
+        taskStatus.update(aiTaskId, { detail: `正在调用工具：${tc.name}` });
         accTools = [...accTools, tc];
         accSegments = [...closeOpenThinking(accSegments), { type: 'tool', tool: tc, done: false }];
         setStreamSegments(accSegments);
       } else if (evt.type === 'tool_progress') {
         const tc = evt.data as ToolCallRecord;
+        taskStatus.update(aiTaskId, {
+          detail: `执行工具 ${tc.name}${tc.stage ? ` · ${tc.stage}` : ''}`,
+          ...(typeof tc.progress === 'number' && tc.progress >= 0 ? { progress: tc.progress } : {}),
+        });
         accTools = accTools.map((t) => (t.id === tc.id ? { ...t, ...tc } : t));
         accSegments = accSegments.map((seg) =>
           seg.type === 'tool' && seg.tool && seg.tool.id === tc.id ? { ...seg, tool: { ...seg.tool, ...tc } } : seg,
@@ -780,6 +793,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
         setStreamSegments(accSegments);
       } else if (evt.type === 'tool_result') {
         const tc = evt.data as ToolCallRecord;
+        taskStatus.update(aiTaskId, { detail: `工具 ${tc.name} 执行完毕`, progress: undefined });
         accTools = accTools.map((item) => (item.id === tc.id ? tc : item));
         let matched = false;
         accSegments = accSegments.map((seg) => {
@@ -796,12 +810,14 @@ export const ChatAssistantPane: React.FC<Props> = ({
       } else if (evt.type === 'ask_user') {
         const prompt = evt.data as AskUserPrompt;
         if (prompt && prompt.id) {
+          taskStatus.update(aiTaskId, { detail: '等待您的提问回复…', progress: undefined });
           accSegments = [...closeOpenThinking(accSegments), { type: 'ask_user', ask: prompt, done: false }];
           setStreamSegments(accSegments);
         }
       } else if (evt.type === 'ask_resolved') {
         const prompt = evt.data as AskUserPrompt;
         if (prompt && prompt.id) {
+          taskStatus.update(aiTaskId, { detail: '已收到您的回答，继续处理…' });
           accSegments = accSegments.map((seg) =>
             seg.type === 'ask_user' && seg.ask?.id === prompt.id ? { ...seg, ask: prompt, done: true } : seg,
           );
@@ -996,8 +1012,13 @@ export const ChatAssistantPane: React.FC<Props> = ({
     if (!isDetached()) {
       abortCtrlRef.current = null;
       activeRunIdRef.current = '';
-      if (!abortedRef.current && gotDone) {
+      if (abortedRef.current) {
+        taskStatus.finish(aiTaskId, 'Logos 助手任务已中断');
+      } else if (gotDone) {
+        taskStatus.finish(aiTaskId, 'Logos 助手回复完成');
         await onTurnFinished?.();
+      } else {
+        taskStatus.finish(aiTaskId);
       }
       if (!gotDone && !wasSuspended && (accText.trim() || accReason.trim() || accTools.length > 0 || accSegments.length > 0)) {
         setMessages((prev) => [
@@ -1017,6 +1038,8 @@ export const ChatAssistantPane: React.FC<Props> = ({
       setStreamSegments([]);
       setStreaming(false);
       streamingRef.current = false;
+    } else {
+      taskStatus.finish(aiTaskId);
     }
   };
 

@@ -62,6 +62,7 @@ import { api, DEFAULT_ARCHIVE_POLICY, loadUserLinguisticsPrefs, resolveArtifactU
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { ArchivePolicy, Book, CloudUser, DiagramEditTarget, DocSummary, Document, DocVersion, LinguisticsDisplayMode, ShareItem } from '../types';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
+import { taskStatus } from '../utils/taskStatus';
 import { browserLocalStore } from '../services/localStore';
 import {
   deriveUnifiedDocMeta,
@@ -2975,9 +2976,10 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
 
   const handleExportPDF = async () => {
     setExporting(true);
+    const unified = deriveUnifiedDocMeta(content, doc.path || path, title || doc.title);
+    const taskId = taskStatus.start({ title: `导出 PDF《${unified.title}》`, detail: '正在排版生成 PDF…' });
     try {
       const book = books.find((b) => b.id === bookId);
-      const unified = deriveUnifiedDocMeta(content, doc.path || path, title || doc.title);
       const res = await api.exportPDF({
         title: unified.title,
         author: book?.author || 'Logos',
@@ -2994,9 +2996,13 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             filename: res.filename || `${unified.title || 'logos_export'}.pdf`,
           },
         });
+        taskStatus.finish(taskId, `PDF《${unified.title}》导出完成`);
         dialog.toast('已生成排版 PDF，已在窗口内打开', 'success');
+      } else {
+        taskStatus.finish(taskId);
       }
     } catch (e: any) {
+      taskStatus.fail(taskId, e?.message || '导出 PDF 失败');
       dialog.toast('导出 PDF 失败: ' + (e.message || '未知错误'), 'error');
     } finally {
       setExporting(false);
@@ -3188,6 +3194,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
 
     const scopeLabel = isGlobal ? '全文' : '选中片段';
     const titleLabel = mode === 'ai' ? 'AI 智能翻译' : '快速翻译（机翻）';
+    const taskId = taskStatus.start({ title: titleLabel, detail: `正在处理${scopeLabel}…` });
 
     if (display === 'bubble') {
       setLingBubble({
@@ -3223,8 +3230,10 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       } else {
         applyLinguisticsTextUpdate(res.translated_text);
       }
+      taskStatus.finish(taskId, `${titleLabel}完成（${scopeLabel}）`);
     } catch (err: any) {
       const msg = err?.message || '翻译失败';
+      taskStatus.fail(taskId, msg);
       if (display === 'bubble') {
         setLingBubble({
           kind: 'translate',
@@ -3262,6 +3271,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     };
 
     const scopeLabel = isGlobal ? '全文' : '选中片段';
+    const taskId = taskStatus.start({ title: '拼音与音标标注', detail: `正在标注${scopeLabel}…` });
     if (display === 'bubble') {
       setLingBubble({
         kind: 'phonetic',
@@ -3287,8 +3297,10 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       } else {
         applyLinguisticsTextUpdate(res.replacedText);
       }
+      taskStatus.finish(taskId, `注音标注完成（${scopeLabel}）`);
     } catch (err: any) {
       const msg = err?.message || '标音处理失败';
+      taskStatus.fail(taskId, msg);
       if (display === 'bubble') {
         setLingBubble({
           kind: 'phonetic',

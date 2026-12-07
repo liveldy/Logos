@@ -34,6 +34,7 @@ import { IS_PORTABLE_EDITION } from '../config/edition';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
 import { Book, CloudUser, DiagramReplaceSource, DocSummary, Document, ToolExecutionRecord, ToolJob, ToolMeta, ToolResult, ToolWorkbenchTab, WorkbenchToolsConfig } from '../types';
 import { isDocEffectivelyArchived } from '../utils/bookUtils';
+import { taskStatus } from '../utils/taskStatus';
 import { CollabPanel } from './CollabPanel';
 import { MarkdownLatexView, renderDiagramToSVGString } from './MarkdownLatexView';
 import { QuizSourceMeta, QuizWorkbenchPanel, TeachingQuizContextMeta } from './QuizWorkbenchPanel';
@@ -489,6 +490,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   const [convRes, setConvRes] = useState<ToolResult | null>(null);
   const [convErr, setConvErr] = useState('');
   const convJobIdRef = useRef<string>('');
+  const convTaskIdRef = useRef<string>('');
 
   const applyConvertJob = (job: ToolJob | null | undefined, fromRestore = false) => {
     if (!job) return;
@@ -499,6 +501,23 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
       setConvErr('');
       if (job.filename) {
         setConvFile((prev) => prev || { filename: job.filename, file_path: '' });
+      }
+      const pageDesc =
+        job.total_pages > 0
+          ? `${job.stage || '转换中'} (${job.processed_pages}/${job.total_pages} 页)`
+          : job.stage || '正在转换处理…';
+      if (!convTaskIdRef.current) {
+        convTaskIdRef.current = taskStatus.start({
+          title: `文档转换：${job.filename || '处理中'}`,
+          detail: pageDesc,
+          progress: job.progress,
+        });
+      } else {
+        taskStatus.update(convTaskIdRef.current, {
+          title: `文档转换：${job.filename || '处理中'}`,
+          detail: pageDesc,
+          progress: job.progress,
+        });
       }
       return;
     }
@@ -512,6 +531,10 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             setConvJob(null);
             setConvBusy(false);
             setUploadProgress(null);
+            if (convTaskIdRef.current) {
+              taskStatus.finish(convTaskIdRef.current);
+              convTaskIdRef.current = '';
+            }
           });
         return;
       }
@@ -523,6 +546,10 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
       if (job.filename) {
         setConvFile((prev) => prev || { filename: job.filename, file_path: '' });
       }
+      if (convTaskIdRef.current) {
+        taskStatus.finish(convTaskIdRef.current, `文档转换完成：${job.filename || ''}`);
+        convTaskIdRef.current = '';
+      }
       return;
     }
     if (fromRestore) return;
@@ -532,8 +559,16 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     setUploadProgress(null);
     if (job.status === 'canceled') {
       setConvErr('转换任务已取消');
+      if (convTaskIdRef.current) {
+        taskStatus.finish(convTaskIdRef.current, '文档转换已取消');
+        convTaskIdRef.current = '';
+      }
     } else if (job.status === 'error') {
       setConvErr(job.error || '转换失败');
+      if (convTaskIdRef.current) {
+        taskStatus.fail(convTaskIdRef.current, job.error || '转换失败');
+        convTaskIdRef.current = '';
+      }
     }
   };
 
@@ -838,6 +873,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
       return { filename: uploaded.filename, file_path: uploaded.file_path, previewUrl };
     });
     setDiagImgBusy(true);
+    const taskId = taskStatus.start({ title: '图像识别转绘图', detail: `正在解析 ${uploaded.filename}…` });
     try {
       const vm = diagImgVisionModel.trim();
       const res = await api.executeTool('image_to_diagram', {
@@ -852,7 +888,9 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
       else if (res.data?.engine) setDiagEngine(res.data.engine);
       setDiagTitle(res.data?.engine ? `图像转 ${String(res.data.engine).toUpperCase()}` : uploaded.filename);
       setDiagImgSummary(res.summary || '图像转绘图编码完成');
+      taskStatus.finish(taskId, '图像识别转绘图完成');
     } catch (e: any) {
+      taskStatus.fail(taskId, e?.message || '图像识别转换失败');
       setDiagErr(e.message || '图像识别转换失败');
     } finally {
       setDiagImgBusy(false);
@@ -1023,9 +1061,22 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     convJobIdRef.current = '';
     setUploadProgress(0);
     setConvBusy(true);
+    convTaskIdRef.current = taskStatus.start({
+      title: `上传并转换 ${file.name}`,
+      detail: '准备上传文件…',
+      progress: 0,
+    });
     try {
-      const uploaded = await api.uploadFile(file, undefined, (pct) => setUploadProgress(pct));
+      const uploaded = await api.uploadFile(file, undefined, (pct) => {
+        setUploadProgress(pct);
+        if (convTaskIdRef.current) {
+          taskStatus.update(convTaskIdRef.current, { progress: pct, detail: `上传文件中 (${pct}%)` });
+        }
+      });
       setUploadProgress(null);
+      if (convTaskIdRef.current) {
+        taskStatus.update(convTaskIdRef.current, { progress: undefined, detail: '正在启动文档转换引擎…' });
+      }
       setConvFile({
         filename: uploaded.filename,
         file_path: uploaded.file_path,
@@ -1041,6 +1092,10 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
       });
       applyConvertJob(job, false);
     } catch (e: any) {
+      if (convTaskIdRef.current) {
+        taskStatus.fail(convTaskIdRef.current, e?.message || '上传或转换失败');
+        convTaskIdRef.current = '';
+      }
       setConvErr(e.message || '转换失败');
       setUploadProgress(null);
       setConvBusy(false);
@@ -1092,6 +1147,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     if (!pdfMarkdown.trim()) return;
     setConvErr('');
     setConvBusy(true);
+    const taskId = taskStatus.start({ title: `工作台导出 PDF《${pdfTitle || 'logos_export'}》`, detail: '正在渲染排版…' });
     try {
       const res = await api.executeTool('doc_convert', {
         mode: 'export_pdf',
@@ -1112,7 +1168,9 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           },
         });
       }
+      taskStatus.finish(taskId, '工作台 PDF 导出完成');
     } catch (e: any) {
+      taskStatus.fail(taskId, e?.message || 'PDF 导出失败');
       setConvErr(e.message || 'PDF 导出失败');
     } finally {
       setConvBusy(false);
@@ -1124,6 +1182,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     if (!searchQ.trim()) return;
     setSearchErr('');
     setSearchBusy(true);
+    const taskId = taskStatus.start({ title: '聚合检索', detail: `正在检索：${searchQ.trim()}` });
     try {
       const msPrefs = loadMetaSearchPrefs();
       const res = await api.executeTool('meta_search', {
@@ -1132,7 +1191,9 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
         limit: msPrefs.default_limit,
       });
       setSearchRes(res);
+      taskStatus.finish(taskId, `聚合检索完成：${searchQ.trim()}`);
     } catch (err: any) {
+      taskStatus.fail(taskId, err?.message || '搜索失败');
       setSearchErr(err.message || '搜索失败');
     } finally {
       setSearchBusy(false);

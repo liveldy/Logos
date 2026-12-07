@@ -201,7 +201,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.7.0"
+const CurrentAppVersion = "1.7.1"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1377,7 +1377,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.0.0"
+	portableVer := "1.0.1"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1386,7 +1386,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 推出知明 Logos 离线便携版（v1.0.0）：单文件免安装、数据完全独立隔离、保留 AI 助手 / 模型配置 / 聚合搜索 / 测验与本地知识库\n2. Logos 助手全面升级：新增交互式 ask_user 询问卡片（快捷选项 + 自由输入）、设置读写同步接口、全局前置规则与 Skill 技能安装管理，对话输入框支持「/」快捷指令与技能提示弹窗\n3. 知识库与编辑器增强：支持拖入纯 Markdown 文件夹自动识别为书籍导入；设置中可细粒度控制已归档文档权限（搜索 / 引用 / 阅读编辑 / 工具使用，默认全关）；彻底修复标音与翻译修改无法 Ctrl+Z 撤销的问题\n4. 通知、共享区、多语言与关于页面：助手完成通知不再写入消息中心，仅在后台运行时触发系统通知；新增中文 / English 与自定义语言包支持；共享区新增列表 / 网格切换，精简会员卡页签，完善关于页面与 GitHub 链接",
+		"changelog":               "1. 优化设置弹窗布局：重塑桌面端左侧分类导航栏与移动端横向单行标签，修复多标签下按钮文字竖向换行挤占问题\n2. 新增底部常驻状态栏：平时显示「就绪」及当前库容量/版本状态，执行拖入文件夹导入书籍、导出 PDF、文档转换、AI 助手思考与工具调用、测验评阅、资源仓上传与更新检查等任务时实时显示任务名、详细进度条与百分比\n3. 同步推出离线便携版 v1.0.1（Logos-Portable-v1.0.1.exe）：同步设置布局修复与底部常驻状态栏，保持数据完全独立与离线纯本地体验",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

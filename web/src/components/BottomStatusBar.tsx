@@ -1,0 +1,146 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { AlertCircle, CheckCircle2, ChevronUp, Loader2, Volume2 } from 'lucide-react';
+import { EDITION_APP_VERSION, IS_PORTABLE_EDITION } from '../config/edition';
+import { useI18n } from '../i18n';
+import { taskStatus, useTaskStatus } from '../utils/taskStatus';
+import { ttsPlayer, TTSPlayerStatus } from '../utils/ttsPlayer';
+
+interface Props {
+  bookCount: number;
+  docCount: number;
+  cloudConnected?: boolean;
+  connError?: boolean;
+}
+
+export const BottomStatusBar: React.FC<Props> = ({ bookCount, docCount, cloudConnected, connError }) => {
+  const { t } = useI18n();
+  const { active, recent } = useTaskStatus();
+  const [popoverOpen, setPopoverOpen] = useState(false);
+  const [ttsState, setTtsState] = useState<TTSPlayerStatus>(() => ttsPlayer.getStatus());
+  const barRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const unsub = ttsPlayer.subscribe((st) => setTtsState(st));
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    if (!popoverOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (barRef.current && !barRef.current.contains(e.target as Node)) {
+        setPopoverOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onDown);
+    return () => window.removeEventListener('mousedown', onDown);
+  }, [popoverOpen]);
+
+  const primary = active[0] || recent || null;
+  const extraCount = active.length > 1 ? active.length - 1 : 0;
+
+  return (
+    <footer ref={barRef} className="logos-status-bar" role="status" aria-live="polite">
+      <div className="logos-status-left">
+        {!primary ? (
+          <div className="logos-status-idle">
+            <span className="status-dot-ready" aria-hidden="true" />
+            <span>{t('status.ready')}</span>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className={`logos-status-task-trigger state-${primary.state}`}
+            onClick={() => {
+              if (active.length > 0) {
+                setPopoverOpen((v) => !v);
+              } else {
+                taskStatus.dismissRecent();
+              }
+            }}
+            title={primary.detail ? `${primary.title} — ${primary.detail}` : primary.title}
+          >
+            {primary.state === 'running' ? (
+              <Loader2 size={12} className="spin status-task-icon" />
+            ) : primary.state === 'success' ? (
+              <CheckCircle2 size={12} className="status-task-icon ok" />
+            ) : (
+              <AlertCircle size={12} className="status-task-icon err" />
+            )}
+            <span className="logos-status-task-title">{primary.title}</span>
+            {primary.detail && <span className="logos-status-task-detail">{primary.detail}</span>}
+            {primary.state === 'running' && (
+              <span className="status-progress-track" aria-hidden="true">
+                <span
+                  className={`status-progress-fill ${primary.progress === undefined ? 'is-indeterminate' : ''}`}
+                  style={primary.progress !== undefined ? { width: `${primary.progress}%` } : undefined}
+                />
+              </span>
+            )}
+            {primary.state === 'running' && primary.progress !== undefined && (
+              <span className="logos-status-pct">{primary.progress}%</span>
+            )}
+            {extraCount > 0 && (
+              <span className="logos-status-extra">
+                <ChevronUp size={11} /> {t('status.moreTasks', { count: extraCount })}
+              </span>
+            )}
+          </button>
+        )}
+
+        {popoverOpen && (
+          <div className="status-tasks-popover" role="dialog" aria-label={t('status.taskCountTitle')}>
+            <div className="status-tasks-popover-head">
+              <span>{t('status.taskCountTitle')} ({active.length})</span>
+              <button type="button" className="btn btn-xs" onClick={() => setPopoverOpen(false)}>
+                收起
+              </button>
+            </div>
+            <div className="status-tasks-popover-list">
+              {active.length === 0 ? (
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '6px 0' }}>{t('status.empty')}</div>
+              ) : (
+                active.map((task) => (
+                  <div key={task.id} className="status-tasks-popover-item">
+                    <div className="status-tasks-popover-row">
+                      <span className="status-tasks-item-title">{task.title}</span>
+                      <span className="logos-status-pct">
+                        {task.progress !== undefined ? `${task.progress}%` : t('status.running')}
+                      </span>
+                    </div>
+                    {task.detail && <div className="status-tasks-item-detail">{task.detail}</div>}
+                    <div className="status-progress-track is-wide">
+                      <div
+                        className={`status-progress-fill ${task.progress === undefined ? 'is-indeterminate' : ''}`}
+                        style={task.progress !== undefined ? { width: `${task.progress}%` } : undefined}
+                      />
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="logos-status-right">
+        {(ttsState.state === 'playing' || ttsState.state === 'loading') && (
+          <span className="logos-status-chip is-accent" title={ttsState.title || '朗读中'}>
+            <Volume2 size={11} />
+            <span className="hide-xs-text">
+              {ttsState.state === 'loading' ? '语音合成中…' : ttsState.progress ? `朗读 ${ttsState.progress}` : '正在朗读'}
+            </span>
+          </span>
+        )}
+        <span className="logos-status-meta hide-xs-text">{t('status.booksDocs', { books: bookCount, docs: docCount })}</span>
+        {!IS_PORTABLE_EDITION && (
+          <span className={`logos-status-meta hide-xs-text ${connError ? 'is-danger' : cloudConnected ? 'is-ok' : ''}`}>
+            {connError ? '网络离线' : cloudConnected ? '云端已连接' : '本地模式'}
+          </span>
+        )}
+        <span className="logos-status-meta">
+          {IS_PORTABLE_EDITION ? `Portable v${EDITION_APP_VERSION}` : `v${EDITION_APP_VERSION}`}
+        </span>
+      </div>
+    </footer>
+  );
+};

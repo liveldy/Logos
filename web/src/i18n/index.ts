@@ -92,6 +92,12 @@ export const ZH_CN_DICT: Record<string, string> = {
   'kb.redo': '重做 (Ctrl+Y)',
   'kb.folderBookSuccess': '已将文件夹《{title}》作为书籍导入，共 {count} 个 Markdown 章节',
   'kb.folderMixedWarn': '拖入的文件夹包含非 Markdown 文件，已按常规文件尝试处理',
+  'status.ready': '就绪',
+  'status.running': '执行中',
+  'status.moreTasks': '+{count} 项进行中',
+  'status.taskCountTitle': '当前任务队列',
+  'status.empty': '暂无运行中的后台任务',
+  'status.booksDocs': '{books} 书籍 · {docs} 文档',
 };
 
 export const EN_DICT: Record<string, string> = {
@@ -172,6 +178,12 @@ export const EN_DICT: Record<string, string> = {
   'kb.redo': 'Redo (Ctrl+Y)',
   'kb.folderBookSuccess': 'Imported folder "{title}" as a book ({count} Markdown chapters)',
   'kb.folderMixedWarn': 'Dropped folder contains non-Markdown files; falling back to regular file handling',
+  'status.ready': 'Ready',
+  'status.running': 'Running',
+  'status.moreTasks': '+{count} active',
+  'status.taskCountTitle': 'Task Queue',
+  'status.empty': 'No active background tasks',
+  'status.booksDocs': '{books} books · {docs} docs',
 };
 
 export function getStoredLocale(): LocaleChoice {

@@ -46,6 +46,7 @@ import {
 } from '../types';
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { EN_DICT, LocaleChoice, useI18n, ZH_CN_DICT } from '../i18n';
+import { taskStatus } from '../utils/taskStatus';
 import { ttsPlayer } from '../utils/ttsPlayer';
 import { useDialog } from './DialogContext';
 
@@ -333,6 +334,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
   const handleCheckUpdate = async () => {
     setErr('');
     setCheckingUpdate(true);
+    const taskId = taskStatus.start({ title: '检查版本更新', detail: '正在获取最新版本清单…' });
     try {
       const manifest = await api.checkUpdate();
       setUpdateInfo(manifest);
@@ -341,11 +343,14 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
         : manifest.latest_version;
       const cmp = compareSemver(targetVer, CLIENT_APP_VERSION);
       if (cmp > 0) {
+        taskStatus.finish(taskId, `发现新版本 v${targetVer}`);
         dialog.toast(`发现新版本 v${targetVer}`, 'info');
       } else {
+        taskStatus.finish(taskId, `当前已是最新版本 v${CLIENT_APP_VERSION}`);
         dialog.toast(`当前已是最新版本 v${CLIENT_APP_VERSION}`, 'success');
       }
     } catch (e: any) {
+      taskStatus.fail(taskId, e?.message || '检查更新失败');
       dialog.toast(e.message || '检查更新失败', 'error');
     } finally {
       setCheckingUpdate(false);
@@ -374,10 +379,13 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
 
     if (window.go?.main?.App?.DownloadAndOpenUpdate && asset?.url) {
       setDownloadingUpdate(true);
+      const taskId = taskStatus.start({ title: `下载更新 v${targetVer}`, detail: filename });
       try {
         const out = await window.go.main.App.DownloadAndOpenUpdate(asset.url, filename);
+        taskStatus.finish(taskId, `更新包下载完成：${filename}`);
         dialog.toast(IS_PORTABLE_EDITION ? `便携版新包已下载并定位：${out}` : `已下载并启动安装程序：${out}`, 'success');
       } catch (e: any) {
+        taskStatus.fail(taskId, e?.message || '更新下载失败');
         dialog.toast(e.message || '更新下载失败', 'error');
       } finally {
         setDownloadingUpdate(false);
@@ -628,8 +636,9 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
           </button>
         </div>
 
-        {/* Settings Single-Page Anchor Navigation */}
-        <div className="settings-tabs-bar is-sticky-jump" role="tablist" aria-label="设置目录跳转">
+        {/* Settings Two-Column Layout on Desktop (Left Nav Rail + Single Scroll Content), Single-Line Pills on Mobile */}
+        <div className="settings-body-layout">
+          <div className="settings-tabs-bar is-sticky-jump" role="tablist" aria-label="设置目录跳转">
           <button
             type="button"
             role="tab"
@@ -1801,6 +1810,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               )}
             </div>
           </section>
+        </div>
         </div>
 
         <div style={{ paddingTop: 10, borderTop: '1px solid var(--border)', marginTop: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexShrink: 0 }}>

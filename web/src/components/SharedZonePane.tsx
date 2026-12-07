@@ -36,6 +36,7 @@ import {
 import { browserLocalStore } from '../services/localStore';
 import { Book, CloudUser, DocSummary, Document, ShareChapter, ShareItem, ShareKind } from '../types';
 import { isCustomImageCover, isDocEffectivelyArchived, groupAndOrderBookDocs } from '../utils/bookUtils';
+import { taskStatus } from '../utils/taskStatus';
 import {
   findLinkedPublishedShare,
   hasRemoteShareUpdate,
@@ -881,6 +882,7 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
 
   const handleImportToKB = async (item: ShareItem, existingTarget?: { book?: Book; doc?: DocSummary }) => {
     setImportingId(item.id);
+    const taskId = taskStatus.start({ title: `移入知识库《${item.title}》`, detail: '正在同步共享内容…' });
     try {
       const targetStorage: 'local' | 'cloud' | undefined = existingTarget?.book
         ? existingTarget.book.storage || 'local'
@@ -896,6 +898,7 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
               ? { target_doc_id: existingTarget.doc.id }
               : undefined,
         );
+        taskStatus.finish(taskId, `已移入云端知识库《${item.title}》`);
         dialog.toast(
           existingTarget ? `已同步更新知识库副本《${item.title}》` : `已成功将《${item.title}》移入云端知识库`,
           'success',
@@ -911,11 +914,14 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
       if (!webCloudOnly) {
         const full = item.content || item.book_meta ? item : await api.getShareItem(item.id);
         await handleImportToLocalKB(full, existingTarget);
+        taskStatus.finish(taskId, `已移入本地知识库《${item.title}》`);
         return;
       }
+      taskStatus.dismissRecent();
       dialog.toast('请先登录 Holos 账号以移入您的云端知识库（游客可直接下载保存）', 'warn');
       onRequireAuth();
     } catch (e: any) {
+      taskStatus.fail(taskId, e?.message || '移入知识库失败');
       dialog.toast(e?.message || '移入知识库失败', 'error');
     } finally {
       setImportingId('');

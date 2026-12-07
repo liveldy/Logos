@@ -37,6 +37,7 @@ import {
 } from 'lucide-react';
 import { api, downloadUrlAsFile, getDefaultServerUrl } from '../api';
 import { CloudStorageDoc, CloudStorageFile, CloudStorageOverview, CloudUser } from '../types';
+import { taskStatus } from '../utils/taskStatus';
 import { useDialog } from './DialogContext';
 import { useFilePreview } from './FilePreviewModal';
 
@@ -204,14 +205,34 @@ export const ResourceVaultPane: React.FC<Props> = ({
   const handleUploadFiles = async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
     const list = Array.from(files);
-    for (const f of list) {
+    const taskId = taskStatus.start({
+      title: '上传文件至资源仓',
+      detail: `0/${list.length}`,
+      current: 0,
+      total: list.length,
+    });
+    let uploadedOk = 0;
+    for (let i = 0; i < list.length; i++) {
+      const f = list[i];
+      taskStatus.update(taskId, {
+        current: i,
+        total: list.length,
+        detail: `正在上传 ${f.name} (${i + 1}/${list.length})`,
+      });
       try {
         const ov = await api.uploadCloudStorageFile(f, fileScope, currentDir);
         applyOverview(ov);
+        uploadedOk += 1;
+        taskStatus.update(taskId, { current: i + 1, total: list.length });
         dialog.toast(`已上传 ${f.name}`, 'success');
       } catch (e: any) {
         dialog.toast(`上传 ${f.name} 失败：${e?.message || '超出配额或网络异常'}`, 'error');
       }
+    }
+    if (uploadedOk > 0) {
+      taskStatus.finish(taskId, `资源仓已上传 ${uploadedOk}/${list.length} 个文件`);
+    } else {
+      taskStatus.fail(taskId, '资源仓文件上传失败');
     }
     if (uploadInputRef.current) uploadInputRef.current.value = '';
   };

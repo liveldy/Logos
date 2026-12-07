@@ -71,6 +71,8 @@ import {
 import { deriveUnifiedDocMeta, groupAndOrderBookDocs, isDocEffectivelyArchived, nextUntitledDocTitle } from './utils/bookUtils';
 import { replaceDiagramOrImageInMarkdown } from './utils/diagramModel';
 import { inspectDataTransferEntries, isAllMarkdownDirectory, isMarkdownFilename } from './utils/folderDrop';
+import { taskStatus } from './utils/taskStatus';
+import { BottomStatusBar } from './components/BottomStatusBar';
 import {
   rememberPublishedShareLink,
   syncShareToLocalBook,
@@ -1628,6 +1630,7 @@ export const App: React.FC = () => {
     const cloudIds = targetDocs.filter((d) => (d.storage || 'local') === 'cloud' || webCloudOnly).map((d) => d.id);
     const localIds = webCloudOnly ? [] : targetDocs.filter((d) => (d.storage || 'local') !== 'cloud').map((d) => d.id);
     if (cloudIds.length > 0 && !ensureCloudWriteAllowed('cloud')) return;
+    const taskId = taskStatus.start({ title: '批量移动文档', detail: `共 ${targetDocs.length} 篇` });
     try {
       const movedList: Document[] = [];
       if (cloudIds.length > 0) {
@@ -1645,8 +1648,10 @@ export const App: React.FC = () => {
         const hit = movedList.find((m) => m.id === activeDoc.id);
         if (hit) setActiveDoc(hit);
       }
+      taskStatus.finish(taskId, `已移动 ${movedList.length} 篇文档`);
       dialog.toast(`已移动 ${movedList.length} 篇文档`, 'success');
     } catch (e: any) {
+      taskStatus.fail(taskId, e?.message || '批量移动失败');
       dialog.toast(e?.message || '批量移动失败', 'error');
     }
   };
@@ -1662,6 +1667,7 @@ export const App: React.FC = () => {
           .filter((it) => (it.doc.storage || 'local') !== 'cloud')
           .map((it) => ({ id: it.doc.id, title: it.title }));
     if (cloudItems.length > 0 && !ensureCloudWriteAllowed('cloud')) return;
+    const taskId = taskStatus.start({ title: '批量重命名文档', detail: `共 ${items.length} 篇` });
     try {
       const updatedList: Document[] = [];
       if (cloudItems.length > 0) {
@@ -1679,8 +1685,10 @@ export const App: React.FC = () => {
         const hit = updatedList.find((u) => u.id === activeDoc.id);
         if (hit) setActiveDoc(hit);
       }
+      taskStatus.finish(taskId, `已重命名 ${updatedList.length} 篇文档`);
       dialog.toast(`已重命名 ${updatedList.length} 篇文档`, 'success');
     } catch (e: any) {
+      taskStatus.fail(taskId, e?.message || '重命名失败');
       dialog.toast(e?.message || '重命名失败', 'error');
     }
   };
@@ -1690,6 +1698,7 @@ export const App: React.FC = () => {
     const cloudIds = targetDocs.filter((d) => (d.storage || 'local') === 'cloud' || webCloudOnly).map((d) => d.id);
     const localIds = webCloudOnly ? [] : targetDocs.filter((d) => (d.storage || 'local') !== 'cloud').map((d) => d.id);
     if (cloudIds.length > 0 && !ensureCloudWriteAllowed('cloud')) return;
+    const taskId = taskStatus.start({ title: '批量删除文档', detail: `共 ${targetDocs.length} 篇` });
     try {
       let deleted = 0;
       if (cloudIds.length > 0) {
@@ -1712,8 +1721,10 @@ export const App: React.FC = () => {
           setActiveDoc(null);
         }
       }
+      taskStatus.finish(taskId, `已删除 ${deleted} 篇文档`);
       dialog.toast(`已删除 ${deleted} 篇文档`, 'info');
     } catch (e: any) {
+      taskStatus.fail(taskId, e?.message || '批量删除文档失败');
       dialog.toast(e?.message || '批量删除文档失败', 'error');
     }
   };
@@ -1973,9 +1984,22 @@ export const App: React.FC = () => {
   };
 
   const handleExportBookPDF = async (book: Book, orderedDocs: DocSummary[]) => {
+    const totalSteps = Math.max(1, orderedDocs.length + 1);
+    const taskId = taskStatus.start({
+      title: `导出书籍 PDF《${book.title}》`,
+      detail: `准备读取 ${orderedDocs.length} 个章节…`,
+      current: 0,
+      total: totalSteps,
+    });
     try {
       const chapters: { title: string; group_name?: string; markdown: string }[] = [];
-      for (const item of orderedDocs) {
+      for (let i = 0; i < orderedDocs.length; i++) {
+        const item = orderedDocs[i];
+        taskStatus.update(taskId, {
+          current: i,
+          total: totalSteps,
+          detail: `读取章节 ${i + 1}/${orderedDocs.length}：${item.title}`,
+        });
         const full = await loadDocContent(item);
         if (full) {
           chapters.push({
@@ -1986,9 +2010,15 @@ export const App: React.FC = () => {
         }
       }
       if (chapters.length === 0) {
+        taskStatus.fail(taskId, '书籍内暂无文档可导出');
         dialog.toast('书籍内暂无文档可导出', 'warn');
         return;
       }
+      taskStatus.update(taskId, {
+        current: orderedDocs.length,
+        total: totalSteps,
+        detail: `正在排版生成 PDF（${chapters.length} 章）…`,
+      });
       const res = await api.exportBookPDF({
         book_id: book.storage === 'cloud' ? book.id : undefined,
         title: book.title,
@@ -2008,9 +2038,13 @@ export const App: React.FC = () => {
             filename: res.filename || `${book.title || 'logos_book'}.pdf`,
           },
         });
+        taskStatus.finish(taskId, `书籍 PDF《${book.title}》导出完成`);
         dialog.toast('已生成书籍 PDF，已在窗口内打开', 'success');
+      } else {
+        taskStatus.finish(taskId, `书籍 PDF《${book.title}》处理完成`);
       }
     } catch (e: any) {
+      taskStatus.fail(taskId, e?.message || 'PDF 导出失败');
       dialog.toast('导出书籍 PDF 失败: ' + (e.message || '未知错误'), 'error');
     }
   };
@@ -2302,11 +2336,34 @@ export const App: React.FC = () => {
       dragDepthRef.current[zone] = 0;
       setDropZoneHover(null);
 
-      const { directories, looseFiles } = await inspectDataTransferEntries(e.dataTransfer);
+      const scanTaskId = taskStatus.start({ title: '读取拖入内容', detail: '正在解析文件夹与文件列表…' });
+      let directories: Awaited<ReturnType<typeof inspectDataTransferEntries>>['directories'] = [];
+      let looseFiles: File[] = [];
+      try {
+        const res = await inspectDataTransferEntries(e.dataTransfer);
+        directories = res.directories;
+        looseFiles = res.looseFiles;
+      } catch (err: any) {
+        taskStatus.fail(scanTaskId, err?.message || '读取拖入内容失败');
+        return;
+      }
       const mdBookDirs = directories.filter(isAllMarkdownDirectory);
       if (mdBookDirs.length > 0) {
         const targetStorage: 'local' | 'cloud' = !IS_PORTABLE_EDITION && (webCloudOnly || cloudUserRef.current) ? 'cloud' : 'local';
-        if (!ensureCloudWriteAllowed(targetStorage)) return;
+        if (!ensureCloudWriteAllowed(targetStorage)) {
+          taskStatus.dismissRecent();
+          return;
+        }
+        const expectedChapters = mdBookDirs.reduce(
+          (sum, b) => sum + b.files.filter((item) => isMarkdownFilename(item.file.name, item.file.type)).length,
+          0,
+        );
+        taskStatus.update(scanTaskId, {
+          title: mdBookDirs.length === 1 ? `导入书籍《${mdBookDirs[0].dirName}》` : `导入 ${mdBookDirs.length} 个文件夹为书籍`,
+          detail: `共 ${expectedChapters} 个 Markdown 章节`,
+          current: 0,
+          total: Math.max(1, expectedChapters),
+        });
         setMdDropBusy(true);
         try {
           let totalBooks = 0;
@@ -2314,6 +2371,11 @@ export const App: React.FC = () => {
           let firstCreatedDoc: Document | null = null;
           for (const bundle of mdBookDirs) {
             const bookTitle = (bundle.dirName || '导入书籍').trim();
+            taskStatus.update(scanTaskId, {
+              detail: `创建书籍《${bookTitle}》 (${totalChapters}/${expectedChapters})`,
+              current: totalChapters,
+              total: Math.max(1, expectedChapters),
+            });
             const createdBook =
               targetStorage === 'cloud'
                 ? await api.createCloudBook({ title: bookTitle, description: `由文件夹 ${bookTitle} 自动导入的 Markdown 书籍` })
@@ -2323,6 +2385,11 @@ export const App: React.FC = () => {
               .filter((item) => isMarkdownFilename(item.file.name, item.file.type))
               .sort((a, b) => a.relPath.localeCompare(b.relPath, undefined, { numeric: true, sensitivity: 'base' }));
             for (const item of sortedMdFiles) {
+              taskStatus.update(scanTaskId, {
+                detail: `导入《${bookTitle}》 · ${item.relPath} (${totalChapters + 1}/${expectedChapters})`,
+                current: totalChapters,
+                total: Math.max(1, expectedChapters),
+              });
               const text = await item.file.text();
               const parts = item.relPath.split('/').filter(Boolean);
               const groupName = parts.length > 1 ? parts.slice(0, -1).join('/') : '';
@@ -2345,6 +2412,11 @@ export const App: React.FC = () => {
                   ? await api.createCloudDoc(payload)
                   : await browserLocalStore.createDoc(payload);
               totalChapters += 1;
+              taskStatus.update(scanTaskId, {
+                detail: `已写入《${bookTitle}》 · ${unified.title} (${totalChapters}/${expectedChapters})`,
+                current: totalChapters,
+                total: Math.max(1, expectedChapters),
+              });
               if (!firstCreatedDoc) firstCreatedDoc = createdDoc;
             }
           }
@@ -2358,8 +2430,10 @@ export const App: React.FC = () => {
             totalBooks === 1
               ? t('kb.folderBookSuccess', { title: mdBookDirs[0].dirName, count: totalChapters })
               : `已成功导入 ${totalBooks} 个 Markdown 文件夹为书籍（共 ${totalChapters} 章节）`;
+          taskStatus.finish(scanTaskId, msg);
           dialog.toast(msg, 'success');
         } catch (err: any) {
+          taskStatus.fail(scanTaskId, err?.message || '文件夹导入失败');
           dialog.toast(err?.message || '文件夹导入失败', 'error');
         } finally {
           setMdDropBusy(false);
@@ -2374,6 +2448,8 @@ export const App: React.FC = () => {
       }
       const mdFiles = allRawFiles.filter((f) => isMarkdownFilename(f.name, f.type));
       if (mdFiles.length === 0) {
+        taskStatus.finish(scanTaskId);
+        taskStatus.dismissRecent();
         const previewTarget = allRawFiles[0];
         if (previewTarget) {
           dispatchOpenFilePreview({
@@ -2388,7 +2464,14 @@ export const App: React.FC = () => {
         return;
       }
       const parsed: DroppedMarkdownFile[] = [];
-      for (const f of mdFiles) {
+      for (let i = 0; i < mdFiles.length; i++) {
+        const f = mdFiles[i];
+        taskStatus.update(scanTaskId, {
+          title: '解析 Markdown 文档',
+          detail: `${f.name} (${i + 1}/${mdFiles.length})`,
+          current: i + 1,
+          total: mdFiles.length,
+        });
         const text = await f.text();
         const headingMatch = text.match(/^\s*#\s+([^\r\n]+)/m);
         const strippedName = f.name.replace(/\.(md|markdown)$/i, '').trim();
@@ -2398,6 +2481,7 @@ export const App: React.FC = () => {
           content: text,
         });
       }
+      taskStatus.finish(scanTaskId, `已读取 ${parsed.length} 个 Markdown 文件`);
       setPendingMdDrop(parsed);
     },
   });
@@ -2439,27 +2523,47 @@ export const App: React.FC = () => {
       }
 
       let lastCreated: Document | null = null;
-      for (const f of pendingMdDrop) {
-        const hasH1 = /^\s*#\s+[^\r\n]+/m.test(f.content || '');
-        const normalizedContent = hasH1 ? f.content : `# ${(f.title || '未命名导入文档').trim()}\n\n${f.content || ''}`;
-        const unified = deriveUnifiedDocMeta(normalizedContent, f.name, f.title);
-        const payload = { path: unified.path, title: unified.title, content: normalizedContent };
-        if (targetStorage === 'cloud') {
-          lastCreated = await api.createCloudDoc(payload);
-        } else {
-          lastCreated = await browserLocalStore.createDoc(payload);
+      const taskId = taskStatus.start({
+        title: '导入 Markdown 文档',
+        detail: `0/${pendingMdDrop.length}`,
+        current: 0,
+        total: pendingMdDrop.length,
+      });
+      try {
+        for (let i = 0; i < pendingMdDrop.length; i++) {
+          const f = pendingMdDrop[i];
+          taskStatus.update(taskId, {
+            current: i,
+            total: pendingMdDrop.length,
+            detail: `正在导入 ${f.title || f.name} (${i + 1}/${pendingMdDrop.length})`,
+          });
+          const hasH1 = /^\s*#\s+[^\r\n]+/m.test(f.content || '');
+          const normalizedContent = hasH1 ? f.content : `# ${(f.title || '未命名导入文档').trim()}\n\n${f.content || ''}`;
+          const unified = deriveUnifiedDocMeta(normalizedContent, f.name, f.title);
+          const payload = { path: unified.path, title: unified.title, content: normalizedContent };
+          if (targetStorage === 'cloud') {
+            lastCreated = await api.createCloudDoc(payload);
+          } else {
+            lastCreated = await browserLocalStore.createDoc(payload);
+          }
+          taskStatus.update(taskId, { current: i + 1, total: pendingMdDrop.length });
         }
+        if (targetStorage === 'cloud') await refreshAccount();
+        await refreshBooks();
+        await refreshDocs('');
+        if (lastCreated) {
+          setActiveDoc(lastCreated);
+          setCenterMode('kb');
+          setMobilePane('center');
+        }
+        const okMsg = pendingMdDrop.length > 1 ? `已新建 ${pendingMdDrop.length} 篇文档` : `已新建文档《${lastCreated?.title || ''}》`;
+        taskStatus.finish(taskId, okMsg);
+        dialog.toast(okMsg, 'success');
+        setPendingMdDrop(null);
+      } catch (innerErr: any) {
+        taskStatus.fail(taskId, innerErr?.message || '导入 Markdown 文档失败');
+        throw innerErr;
       }
-      if (targetStorage === 'cloud') await refreshAccount();
-      await refreshBooks();
-      await refreshDocs('');
-      if (lastCreated) {
-        setActiveDoc(lastCreated);
-        setCenterMode('kb');
-        setMobilePane('center');
-      }
-      dialog.toast(pendingMdDrop.length > 1 ? `已新建 ${pendingMdDrop.length} 篇文档` : `已新建文档《${lastCreated?.title || ''}》`, 'success');
-      setPendingMdDrop(null);
     } catch (e: any) {
       dialog.toast(e?.message || '导入 Markdown 文档失败', 'error');
     } finally {
@@ -3060,6 +3164,13 @@ export const App: React.FC = () => {
           />
         </aside>
       </main>
+
+      <BottomStatusBar
+        bookCount={books.length}
+        docCount={docs.length}
+        cloudConnected={!!cloudUser}
+        connError={!!connError}
+      />
 
       <nav className="mobile-nav">
         {centerMode === 'kb' && (
