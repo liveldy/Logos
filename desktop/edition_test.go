@@ -14,15 +14,15 @@ func TestDesktopEditionIsolationAndArchivePolicy(t *testing.T) {
 		if !strings.Contains(editionSingleInstanceID, "portable") {
 			t.Fatalf("expected portable single instance id, got %s", editionSingleInstanceID)
 		}
-		if editionClientVersion != "1.0.2" {
-			t.Fatalf("expected portable 1.0.2, got %s", editionClientVersion)
+		if editionClientVersion != "1.0.3" {
+			t.Fatalf("expected portable 1.0.3, got %s", editionClientVersion)
 		}
 	} else {
 		if editionAppDataFolder != "Logos" {
 			t.Fatalf("expected Logos folder, got %s", editionAppDataFolder)
 		}
-		if editionClientVersion != "1.7.2" {
-			t.Fatalf("expected standard 1.7.2, got %s", editionClientVersion)
+		if editionClientVersion != "1.7.3" {
+			t.Fatalf("expected standard 1.7.3, got %s", editionClientVersion)
 		}
 	}
 
@@ -50,5 +50,27 @@ func TestDesktopEditionIsolationAndArchivePolicy(t *testing.T) {
 	}
 	if docs, _ := app.LocalListDocs("HiddenTerm123"); len(docs) != 1 {
 		t.Fatalf("expected archived doc searchable after AllowSearch=true, got %d", len(docs))
+	}
+}
+
+func TestDesktopWindowStatePersistence(t *testing.T) {
+	dir := t.TempDir()
+	statePath := filepath.Join(dir, editionAppDataFolder, "window-state.json")
+
+	def := loadSavedWindowStateFrom(statePath)
+	if def.Mode != "maximised" {
+		t.Fatalf("expected default maximised, got %s", def.Mode)
+	}
+
+	saveSavedWindowStateTo(statePath, savedWindowState{Mode: "fullscreen"})
+	gotFull := loadSavedWindowStateFrom(statePath)
+	if gotFull.Mode != "fullscreen" {
+		t.Fatalf("expected fullscreen restored, got %s", gotFull.Mode)
+	}
+
+	saveSavedWindowStateTo(statePath, savedWindowState{Mode: "normal", Width: 1180, Height: 760})
+	gotNorm := loadSavedWindowStateFrom(statePath)
+	if gotNorm.Mode != "normal" || gotNorm.Width != 1180 || gotNorm.Height != 760 {
+		t.Fatalf("unexpected normal state: %+v", gotNorm)
 	}
 }

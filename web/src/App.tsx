@@ -399,6 +399,25 @@ export const App: React.FC = () => {
     [dialog, setLang],
   );
 
+  const handleAssistantMemoryCommand = useCallback(
+    (cmd: Record<string, any>) => {
+      const action = String(cmd?.action || '').trim();
+      if (!action) return;
+      setToolTab('memory');
+      setPrefillTool({ toolId: 'memory', input: cmd, nonce: Date.now() });
+      if (action === 'start_practice' || (action === 'create_deck' && cmd.open_tool !== false)) {
+        switchCenterMode('tools');
+        setMobilePane('center');
+      }
+      if (action === 'create_deck' && cmd.title) {
+        dialog.toast(`Logos 助手已创建记忆词表《${String(cmd.title)}》`, 'success');
+      } else if (action === 'update_plan') {
+        dialog.toast('Logos 助手已更新记忆曲线计划', 'success');
+      }
+    },
+    [dialog, switchCenterMode],
+  );
+
   useEffect(() => {
     notifyPrefsRef.current = notifyPrefs;
     if (IS_PORTABLE_EDITION) return;
@@ -3198,7 +3217,7 @@ export const App: React.FC = () => {
             onApproveProposal={handleApproveProposal}
             onRejectProposal={handleRejectProposal}
             onOpenInToolWorkbench={(toolId, input, output) => {
-              setPrefillTool({ toolId, input, output });
+              setPrefillTool({ toolId, input, output, nonce: Date.now() });
               switchCenterMode('tools');
               setMobilePane('center');
             }}
@@ -3206,12 +3225,12 @@ export const App: React.FC = () => {
             onTurnRollback={handleTurnRollback}
             onTurnFinished={handleTurnFinished}
             onAssistantSettingsPatch={handleAssistantSettingsPatch}
+            onAssistantMemoryCommand={handleAssistantMemoryCommand}
             externalPrompt={externalPrompt}
             onConsumeExternalPrompt={() => setExternalPrompt(null)}
             externalSessionId={externalChatSessionId}
             onConsumeExternalSession={() => setExternalChatSessionId(null)}
             workbenchTools={workbenchTools}
-            onCollapseChat={toggleRightCollapsed}
             onMobileBack={() => setMobilePane('center')}
             theme={theme}
           />

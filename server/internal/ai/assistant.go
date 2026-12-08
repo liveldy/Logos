@@ -814,6 +814,7 @@ type ChatRequest struct {
 	GlobalPrompt   string                 `json:"global_prompt,omitempty"`
 	Skills         []auth.AssistantSkill  `json:"skills,omitempty"`
 	ClientSettings map[string]any         `json:"client_settings,omitempty"`
+	MemoryDecks    []map[string]any       `json:"memory_decks,omitempty"`
 	SkipUserSave   bool                   `json:"-"`
 	ResumePartial  string                `json:"-"`
 }
@@ -1539,14 +1540,14 @@ func (a *Assistant) executeChatSession(
 
 	// Multi-round agentic tool loop
 	msCfg := a.resolveMetaSearchForRequest(ownerID, req.MetaSearch)
-	loopCtx := WithClientSettings(WithLiveRun(auth.WithArchivePolicy(auth.WithMetaSearchConfig(WithWorkbenchTools(auth.WithResolvedLLM(ctx, auth.ResolvedLLM{
+	loopCtx := WithMemoryDecks(WithClientSettings(WithLiveRun(auth.WithArchivePolicy(auth.WithMetaSearchConfig(WithWorkbenchTools(auth.WithResolvedLLM(ctx, auth.ResolvedLLM{
 		Provider:      snap.LLMProvider,
 		BaseURL:       snap.LLMBaseURL,
 		APIKey:        snap.LLMAPIKey,
 		Model:         snap.LLMModel,
 		DefaultPolicy: snap.DefaultPolicy,
 		Temperature:   snap.Temperature,
-	}), wb), msCfg), archPolicy), lr), req.ClientSettings)
+	}), wb), msCfg), archPolicy), lr), req.ClientSettings), req.MemoryDecks)
 	var allToolCalls []ToolCallRecord
 	var fullText strings.Builder
 	var fullReasoning strings.Builder
@@ -2548,6 +2549,10 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID 
 	if wb.Collab {
 		collabLine = "   - 协作工作台（collab_list_projects / collab_get_project / collab_read_doc / collab_save_doc / collab_create_chapter / collab_create_proposal / collab_resolve_proposal / collab_add_comment / collab_post_message）：【当前已在工作台启用，人机共用工具】你可直接查看、管理和修改用户的协同创作书籍与文档、新建章节、发表带助手标识的协同讨论、添加批注或提交/合并修改提案（若多人锁章或权限受限则走变更提案）。"
 	}
+	memoryLine := "   - 记忆工作台（memory_list_decks / memory_create_deck / memory_update_plan / memory_start_practice）：【当前已在工作台设置中禁用】请勿调用；如用户请求创建词表或开始词汇记忆练习，请提示用户前往「设置 -> 工作台」开启「记忆」（或确认后通过 assistant_settings_update 开启）。"
+	if wb.Memory {
+		memoryLine = "   - 记忆工作台（memory_list_decks / memory_create_deck / memory_update_plan / memory_start_practice）：【当前已在工作台启用】多列词汇记忆与艾宾浩斯遗忘曲线工具（每行至少 2 列，前若干列为信息列如汉译/音标，最后一列为词汇列；支持随机选词或曲线计划选词、词汇默写/词汇复写/汉译选择三种方法及全屏专注模式）。可直接读取用户词表与错词进度、创建新词表、更新计划或立即触发前端记忆练习。"
+	}
 	friendLine := ""
 	if a.socialMgr != nil && ownerID != "" && !strings.HasPrefix(ownerID, "client_") {
 		friendLine = "\n   - 好友交互工具（friends_list / friends_search / friends_send_request / friends_respond_request / friends_manage / friends_get_messages / friends_send_message）：你可以帮用户查找或添加好友、处理好友申请、设置好友备注/管理好友列表，查看好友历史聊天以及使用 `friends_send_message` 发送支持 Logos Markdown 与 LaTeX 格式的消息（接收方会看到「Logos AI 助手」明确代发标识）。"
@@ -2567,13 +2572,14 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID 
    - control_diagram_transform: 【始终启用】控制学方框图 (block) 与信号流图 (sfg) 双向转换及等价化简 / 梅森增益公式求解工具
    - image_to_diagram: 【始终启用】科学图像转绘图源码工具
 %s
+%s
 %s%s
    - 注意：「教学（teaching）」工坊目前仅面向用户个人使用，未开放至主 AI 助手工具链。
    - 读取长文档防漏规范：当通过 kb_read、share_read、collab_read_doc、workspace_read_file 或 doc_convert 获取长文档且返回 has_more=true 时，必须按返回的 next_offset（或 next_start_line）连续循环调用读取剩余全部片段，直至 has_more=false，绝不能只看前段就下结论或编造后文。
 4. 交互与设置协同规范：
    - ask_user（交互式询问）：当且仅当用户请求存在明显歧义、缺少关键偏好、或存在多种互斥实施路径时，调用 ask_user 给出 2-4 个最可能的快捷选项供用户确认（界面的自由输入框会自动附带）；明确的任务切勿无故反问，严禁每轮都调用。
    - assistant_settings_get / assistant_settings_update：仅当用户明确要求查询或修改知明 Logos 设置项（如界面语言、模型/温度、语言学、聚合搜索、工作台开关、通知、已归档文档权限、助手全局规则）时调用。
-5. 回答精准、结构清晰，优先引用工具实测结果与公式推导步骤。`, visionDirective, quizLine, collabLine, friendLine)
+5. 回答精准、结构清晰，优先引用工具实测结果与公式推导步骤。`, visionDirective, quizLine, collabLine, memoryLine, friendLine)
 
 	latestUserText := ""
 	for i := len(history) - 1; i >= 0; i-- {
@@ -2771,7 +2777,7 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID 
 }
 
 func (a *Assistant) allAssistantTools() []map[string]any {
-	return a.assistantToolsForWorkbench("", WorkbenchToolsConfig{Quiz: true, Teaching: false, Collab: true})
+	return a.assistantToolsForWorkbench("", WorkbenchToolsConfig{Quiz: true, Memory: true, Teaching: false, Collab: true})
 }
 
 func (a *Assistant) assistantToolsForWorkbench(ownerID string, wb WorkbenchToolsConfig) []map[string]any {
@@ -3083,6 +3089,9 @@ func (a *Assistant) assistantToolsForWorkbench(ownerID string, wb WorkbenchTools
 	if wb.Collab && a.collabMgr != nil && (ownerID == "" || isReg) {
 		out = append(out, collabAssistantToolsDef()...)
 	}
+	if wb.Memory {
+		out = append(out, memoryAssistantToolsDef()...)
+	}
 	return out
 }
 
@@ -3093,6 +3102,13 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 	}
 	if name == "quiz_engine" && !wb.Quiz {
 		return "", nil, nil, fmt.Errorf("当前在设置中禁用了「测验」工作台工具，请用户先在「设置 -> 工作台」启用「测验」后再调用")
+	}
+	if strings.HasPrefix(name, "memory_") {
+		if !wb.Memory {
+			return "", nil, nil, fmt.Errorf("当前在设置中禁用了「记忆」工作台工具，请用户先在「设置 -> 工作台」启用「记忆」后再调用")
+		}
+		outStr, res, err := a.executeMemoryTool(ctx, ownerID, name, argsJSON, emit)
+		return outStr, res, nil, err
 	}
 	archPolicy, hasAP := auth.ArchivePolicyFromContext(ctx)
 	if !hasAP {

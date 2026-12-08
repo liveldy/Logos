@@ -190,3 +190,62 @@ func TestAssistantCustomRulesSkillsSettingsAndAskUser(t *testing.T) {
 		t.Fatal("timed out waiting for ask_user tool completion")
 	}
 }
+
+func TestAssistantMemoryToolsGatingAndExecution(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("LOGOS_DATA_DIR", tmp)
+	cfg, _ := config.Load(tmp)
+	store, _ := db.Open(tmp)
+	defer store.Close()
+	kbMgr, _ := kb.NewManager(store, cfg, nil)
+	reg := tools.NewRegistry(store)
+	asst := NewAssistant(cfg, store, kbMgr, reg)
+	sess, err := asst.CreateSessionFor("client_local", "记忆测试", "")
+	if err != nil {
+		t.Fatalf("CreateSessionFor: %v", err)
+	}
+
+	// Disabled when wb.Memory == false
+	defsOff := asst.assistantToolsForWorkbench("client_local", WorkbenchToolsConfig{Memory: false})
+	for _, d := range defsOff {
+		if fn, _ := d["function"].(map[string]any); fn["name"] == "memory_create_deck" {
+			t.Fatalf("expected memory_create_deck hidden when Memory=false")
+		}
+	}
+	ctxOff := WithWorkbenchTools(context.Background(), WorkbenchToolsConfig{Memory: false})
+	if _, _, _, err := asst.executeAssistantTool(ctxOff, "client_local", sess, "tc_m0", "memory_list_decks", "{}", nil, nil); err == nil {
+		t.Fatalf("expected memory_list_decks rejected when Memory=false")
+	}
+
+	// Enabled: list + create_deck + update_plan + start_practice emit SSE commands cleanly
+	decksSnap := []map[string]any{{"id": "d1", "title": "Core Vocab", "total_words": 18}}
+	ctxOn := WithMemoryDecks(WithWorkbenchTools(context.Background(), WorkbenchToolsConfig{Memory: true}), decksSnap)
+
+	listOut, _, _, err := asst.executeAssistantTool(ctxOn, "client_local", sess, "tc_m1", "memory_list_decks", "{}", nil, nil)
+	if err != nil || !strings.Contains(listOut, "Core Vocab") {
+		t.Fatalf("memory_list_decks failed: err=%v out=%s", err, listOut)
+	}
+
+	var events []StreamEvent
+	emit := func(ev StreamEvent) { events = append(events, ev) }
+	createArgs := `{"title":"考研词表","markdown_table":"| 汉译 | 音标 | 词汇 |\n|---|---|---|\n| 实证的 | /imp/ | empirical |\n| 范式 | /par/ | paradigm |","daily_quota":12}`
+	cOut, _, _, err := asst.executeAssistantTool(ctxOn, "client_local", sess, "tc_m2", "memory_create_deck", createArgs, emit, nil)
+	if err != nil || !strings.Contains(cOut, `"total_words":2`) {
+		t.Fatalf("memory_create_deck failed: err=%v out=%s", err, cOut)
+	}
+
+	pOut, _, _, err := asst.executeAssistantTool(ctxOn, "client_local", sess, "tc_m3", "memory_start_practice", `{"deck_title":"考研词表","selection_mode":"plan","method":"dictation","focus_mode":true}`, emit, nil)
+	if err != nil || !strings.Contains(pOut, `"focus_mode":true`) {
+		t.Fatalf("memory_start_practice failed: err=%v out=%s", err, pOut)
+	}
+
+	memCmds := 0
+	for _, ev := range events {
+		if ev.Type == "memory_command" {
+			memCmds++
+		}
+	}
+	if memCmds != 2 {
+		t.Fatalf("expected 2 memory_command SSE events, got %d", memCmds)
+	}
+}

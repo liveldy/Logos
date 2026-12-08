@@ -45,6 +45,7 @@ var (
 	procGetForegroundWindow      = modUser32.NewProc("GetForegroundWindow")
 	procGetWindowThreadProcessId = modUser32.NewProc("GetWindowThreadProcessId")
 	procIsIconic                 = modUser32.NewProc("IsIconic")
+	procIsZoomed                 = modUser32.NewProc("IsZoomed")
 	procIsWindowVisible          = modUser32.NewProc("IsWindowVisible")
 	procShowWindow               = modUser32.NewProc("ShowWindow")
 	procAllowSetForegroundWin    = modUser32.NewProc("AllowSetForegroundWindow")
@@ -52,6 +53,10 @@ var (
 	procEnumWindows              = modUser32.NewProc("EnumWindows")
 	procGetParent                = modUser32.NewProc("GetParent")
 	procGetWindowTextLengthW     = modUser32.NewProc("GetWindowTextLengthW")
+	procGetWindowLongW           = modUser32.NewProc("GetWindowLongW")
+	procGetWindowRect            = modUser32.NewProc("GetWindowRect")
+	procMonitorFromWindow        = modUser32.NewProc("MonitorFromWindow")
+	procGetMonitorInfoW          = modUser32.NewProc("GetMonitorInfoW")
 	procShellNotifyIconW         = modShell32.NewProc("Shell_NotifyIconW")
 	procSetAppID                 = modShell32.NewProc("SetCurrentProcessExplicitAppUserModelID")
 )
@@ -71,8 +76,13 @@ const (
 	ninKeySelect        = 0x0401
 	ninBalloonUserClick = 0x0405
 
-	swShow    = 5
-	swRestore = 9
+	swShow          = 5
+	swShowMaximized = 3
+	swRestore       = 9
+
+	gwlStyle        = ^uintptr(15) // -16
+	wsCaption       = 0x00C00000
+	monitorDefault  = 2
 
 	desktopAppUserModelID = "Logos.Desktop"
 
@@ -245,6 +255,7 @@ func (a *App) shutdownTray() {
 }
 
 func (a *App) beforeClose(ctx context.Context) bool {
+	a.persistWindowStateSnapshot(ctx)
 	a.notifyMu.Lock()
 	tm := a.tray
 	a.notifyMu.Unlock()
@@ -327,13 +338,18 @@ func (a *App) IsWindowBackgroundOrUnfocused() bool {
 	return iconic != 0
 }
 
-func bringProcessMainWindowToForeground(tm *trayManager) {
-	var trayHwnd uintptr
-	if tm != nil {
-		tm.mu.Lock()
-		trayHwnd = tm.hwnd
-		tm.mu.Unlock()
-	}
+type winRect struct {
+	left, top, right, bottom int32
+}
+
+type winMonitorInfo struct {
+	cbSize    uint32
+	rcMonitor winRect
+	rcWork    winRect
+	dwFlags   uint32
+}
+
+func findProcessMainWindow(trayHwnd uintptr) uintptr {
 	selfPID := uint32(os.Getpid())
 	var target uintptr
 	cb := syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
@@ -357,11 +373,61 @@ func bringProcessMainWindowToForeground(tm *trayManager) {
 		return 0
 	})
 	_, _, _ = procEnumWindows.Call(cb, 0)
+	return target
+}
+
+func isMainWindowFullscreen(trayHwnd uintptr) bool {
+	hwnd := findProcessMainWindow(trayHwnd)
+	if hwnd == 0 {
+		return false
+	}
+	style, _, _ := procGetWindowLongW.Call(hwnd, gwlStyle)
+	if (uint32(style) & wsCaption) != 0 {
+		return false
+	}
+	var wr winRect
+	r1, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&wr)))
+	if r1 == 0 {
+		return false
+	}
+	mon, _, _ := procMonitorFromWindow.Call(hwnd, monitorDefault)
+	if mon == 0 {
+		return false
+	}
+	var mi winMonitorInfo
+	mi.cbSize = uint32(unsafe.Sizeof(mi))
+	r2, _, _ := procGetMonitorInfoW.Call(mon, uintptr(unsafe.Pointer(&mi)))
+	if r2 == 0 {
+		return false
+	}
+	return wr.left <= mi.rcMonitor.left && wr.top <= mi.rcMonitor.top &&
+		wr.right >= mi.rcMonitor.right && wr.bottom >= mi.rcMonitor.bottom
+}
+
+func isMainWindowMaximised(trayHwnd uintptr) bool {
+	hwnd := findProcessMainWindow(trayHwnd)
+	if hwnd == 0 {
+		return false
+	}
+	zoomed, _, _ := procIsZoomed.Call(hwnd)
+	return zoomed != 0
+}
+
+func bringProcessMainWindowToForeground(tm *trayManager, wantMaximised, wantFullscreen bool) {
+	var trayHwnd uintptr
+	if tm != nil {
+		tm.mu.Lock()
+		trayHwnd = tm.hwnd
+		tm.mu.Unlock()
+	}
+	target := findProcessMainWindow(trayHwnd)
 	if target == 0 {
 		return
 	}
 	iconic, _, _ := procIsIconic.Call(target)
-	if iconic != 0 {
+	if wantMaximised && !wantFullscreen {
+		_, _, _ = procShowWindow.Call(target, swShowMaximized)
+	} else if iconic != 0 && !wantFullscreen {
 		_, _, _ = procShowWindow.Call(target, swRestore)
 	} else {
 		_, _, _ = procShowWindow.Call(target, swShow)
@@ -371,11 +437,12 @@ func bringProcessMainWindowToForeground(tm *trayManager) {
 	_, _, _ = procBringWindowToTop.Call(target)
 }
 
-// ShowMainWindow brings the hidden/minimized desktop window back to foreground.
+// ShowMainWindow brings the hidden/minimized desktop window back to foreground while restoring its previous mode.
 func (a *App) ShowMainWindow() {
 	if a.ctx == nil {
 		return
 	}
+	st := a.currentSavedWindowState()
 	a.notifyMu.Lock()
 	tm := a.tray
 	a.notifyMu.Unlock()
@@ -384,9 +451,25 @@ func (a *App) ShowMainWindow() {
 		tm.windowHidden = false
 		tm.mu.Unlock()
 	}
-	wailsrt.WindowUnminimise(a.ctx)
-	wailsrt.WindowShow(a.ctx)
-	bringProcessMainWindowToForeground(tm)
+	switch st.Mode {
+	case "fullscreen":
+		wailsrt.WindowShow(a.ctx)
+		wailsrt.WindowFullscreen(a.ctx)
+		bringProcessMainWindowToForeground(tm, false, true)
+	case "maximised":
+		wailsrt.WindowShow(a.ctx)
+		wailsrt.WindowMaximise(a.ctx)
+		bringProcessMainWindowToForeground(tm, true, false)
+	default:
+		if wailsrt.WindowIsMinimised(a.ctx) {
+			wailsrt.WindowUnminimise(a.ctx)
+		}
+		wailsrt.WindowShow(a.ctx)
+		if st.Width >= 920 && st.Height >= 620 {
+			wailsrt.WindowSetSize(a.ctx, st.Width, st.Height)
+		}
+		bringProcessMainWindowToForeground(tm, false, false)
+	}
 }
 
 // SendDesktopNotification triggers a native Windows Toast notification with balloon fallback.

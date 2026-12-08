@@ -44,6 +44,7 @@ func (s *Server) ensureSocialStack() {
 				w := s.authSvc.ResolveUserWorkbenchTools(ownerID)
 				return ai.WorkbenchToolsConfig{
 					Quiz:     w.Quiz,
+					Memory:   w.Memory,
 					Teaching: w.Teaching,
 					Collab:   w.Collab,
 				}

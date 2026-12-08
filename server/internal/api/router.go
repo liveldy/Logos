@@ -201,7 +201,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.7.2"
+const CurrentAppVersion = "1.7.3"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1377,7 +1377,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.0.2"
+	portableVer := "1.0.3"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1386,7 +1386,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 修复设置页导航顺序：统一左侧分类栏与右侧内容区排列顺序，点击列表项精准滚动跳转不乱跳\n2. 新增扩展工作台工具「记忆工具」：支持至少两列的多列词表（Markdown 表格 / CSV / TSV，最后一列为词汇列），提供随机选词与艾宾浩斯遗忘曲线多天计划选词（可自定义每日/每次词数），支持词汇默写（逐字母输入）、词汇复写与四选一汉译选择三种模式，并支持全屏专注模式\n3. 桌面端支持自由收起/展开左侧知识库栏与右侧助手栏，释放更充裕的阅读与工作台视野\n4. 重塑移动端顶部导航与编辑器操作栏：统一单行顶栏操作与四列等宽切换器，精简次要按钮至更多菜单，视觉更清爽紧凑\n5. 同步更新离线便携版 v1.0.2（Logos-Portable-v1.0.2.exe），完整包含设置顺序修复、记忆工具与左右侧栏收起功能",
+		"changelog":               "1. 精简右侧栏收起交互：移除助手栏内重复按钮，统一保留顶栏右上角右侧栏开关\n2. 桌面端新增窗口状态记忆：关闭或收起至后台托盘时自动保存全屏、最大化或窗口尺寸，从后台唤起或重新启动时按原状态恢复\n3. 新增「记忆工具」AI 助手交互接口：支持 Logos 助手读取词表进度与错词记录、生成多列词表、调整遗忘曲线计划并直接联动开启默写/复写/汉译选择与全屏专注练习\n4. 同步更新离线便携版 v1.0.3（Logos-Portable-v1.0.3.exe），完整包含右侧栏精简、窗口状态记忆与记忆工具 AI 联动能力",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

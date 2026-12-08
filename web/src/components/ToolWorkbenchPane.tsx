@@ -714,9 +714,10 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     };
   }, [engineMenuOpen]);
 
-  // 4. Quiz state & Teaching->Quiz round-trip state
+  // 4. Quiz & Memory AI state & Teaching->Quiz round-trip state
   const [quizImportMd, setQuizImportMd] = useState<string | undefined>(undefined);
   const [quizImportNonce, setQuizImportNonce] = useState<number>(0);
+  const [memoryAiCmd, setMemoryAiCmd] = useState<{ cmd: Record<string, any>; nonce: number } | null>(null);
   const [teachingQuizSession, setTeachingQuizSession] = useState<TeachingQuizContextMeta | null>(null);
   const [teachingAnalyzeTrigger, setTeachingAnalyzeTrigger] = useState<{
     courseId: string;
@@ -829,6 +830,11 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     } else if (toolId === 'quiz_engine') {
       onTabChange('quiz');
       if (input.markdown_content) setQuizImportMd(input.markdown_content);
+    } else if (toolId === 'memory') {
+      onTabChange('memory');
+      if (input && Object.keys(input).length > 0) {
+        setMemoryAiCmd({ cmd: input, nonce: prefillTool.nonce || Date.now() });
+      }
     } else if (toolId === 'teaching') {
       onTabChange('teaching');
       if (input.friend_id) setTeachingFriendPrefill(String(input.friend_id));
@@ -2170,6 +2176,8 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             books={books}
             allowArchivedTools={allowArchivedTools}
             onLoadDocContent={onLoadDocContent}
+            aiCommand={memoryAiCmd}
+            onSendToAssistant={onSendToAssistant}
           />
         )}
 

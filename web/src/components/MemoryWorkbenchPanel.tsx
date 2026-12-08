@@ -21,312 +21,39 @@ import {
   Volume2,
   XCircle,
 } from 'lucide-react';
-import { storagePrefix } from '../config/edition';
 import { Book, DocSummary, Document } from '../types';
 import { isDocEffectivelyArchived } from '../utils/bookUtils';
+import {
+  addDaysToDateKey,
+  buildPracticeQueue,
+  CURVE_DAYS,
+  loadDecks,
+  localDateKey,
+  MEMORY_DECKS_CHANGED_EVENT,
+  MemoryCard,
+  MemoryDeck,
+  MemoryPlanConfig,
+  MemoryPracticeMethod,
+  MemorySelectionMode,
+  MemoryWordProgress,
+  parseVocabularyMultiColumn,
+  resolveTargetDeck,
+  SAMPLE_VOCAB_RAW,
+  saveDecks,
+  shuffleArray,
+} from '../utils/memoryStore';
 import { taskStatus } from '../utils/taskStatus';
 import { useDialog } from './DialogContext';
 
-export type MemorySelectionMode = 'random' | 'plan';
-export type MemoryPracticeMethod = 'dictation' | 'copy' | 'choice';
-
-export interface MemoryCard {
-  id: string;
-  word: string;
-  infoCols: string[];
-}
-
-export interface MemoryWordProgress {
-  stage: number; // 0 = new/reset, 1..6 = Ebbinghaus intervals [1, 2, 4, 7, 15, 30] days
-  nextReviewDate: string; // YYYY-MM-DD
-  lastReviewedAt?: string;
-  correct: number;
-  wrong: number;
-}
-
-export interface MemoryPlanConfig {
-  dailyQuota: number;
-  startDate: string; // YYYY-MM-DD
-}
-
-export interface MemoryDeck {
-  id: string;
-  title: string;
-  headers: string[]; // length = infoCols.length + 1 (last is target word column)
-  meaningColIdx: number; // index in infoCols used for 4-option Chinese translation choice
-  cards: MemoryCard[];
-  plan: MemoryPlanConfig;
-  progress: Record<string, MemoryWordProgress>;
-  createdAt: string;
-  updatedAt: string;
-}
-
-const CURVE_DAYS = [1, 2, 4, 7, 15, 30];
-
-const SAMPLE_VOCAB_RAW = `| 汉译 | 音标 | 词汇 |
-| --- | --- | --- |
-| 短暂的；瞬息的 | /ɪˈfemərəl/ | ephemeral |
-| 无处不在的 | /juːˈbɪkwɪtəs/ | ubiquitous |
-| 实证的；以实验为依据的 | /ɪmˈpɪrɪkəl/ | empirical |
-| 连贯的；条理清晰的 | /kəʊˈhɪərənt/ | coherent |
-| 前提；假定 | /ˈpremɪs/ | premise |
-| 综合；合成 | /ˈsɪnθəsɪs/ | synthesis |
-| 范式；典范 | /ˈpærədaɪm/ | paradigm |
-| 有形的；切实的 | /ˈtændʒəbəl/ | tangible |
-| 缓解；减轻 | /ˈmɪtɪɡeɪt/ | mitigate |
-| 推断；推导 | /dɪˈdjuːs/ | deduce |
-| 精确的；严谨的 | /ˈrɪɡərəs/ | rigorous |
-| 隐含的；不言明的 | /ɪmˈplɪsɪt/ | implicit |
-| 分歧；差异 | /daɪˈvɜːdʒəns/ | divergence |
-| 收敛；趋同 | /kənˈvɜːdʒəns/ | convergence |
-| 稳健的；强健的 | /rəʊˈbʌst/ | robust |
-| 冗余的；多余的 | /rɪˈdʌndənt/ | redundant |
-| 阐明；解释 | /ɪˈluːsɪdeɪt/ | elucidate |
-| 启发式的 | /hjʊəˈrɪstɪk/ | heuristic |`;
-
-function localDateKey(offsetDays = 0): string {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  if (offsetDays !== 0) d.setDate(d.getDate() + offsetDays);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-function addDaysToDateKey(baseKey: string, days: number): string {
-  const parts = baseKey.split('-').map((n) => parseInt(n, 10));
-  const d =
-    parts.length === 3 && !parts.some(Number.isNaN)
-      ? new Date(parts[0], parts[1] - 1, parts[2])
-      : new Date();
-  d.setHours(0, 0, 0, 0);
-  d.setDate(d.getDate() + days);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-function splitCsvLine(line: string): string[] {
-  const out: string[] = [];
-  let cur = '';
-  let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (inQuotes) {
-      if (ch === '"' && line[i + 1] === '"') {
-        cur += '"';
-        i++;
-      } else if (ch === '"') {
-        inQuotes = false;
-      } else {
-        cur += ch;
-      }
-    } else if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === ',') {
-      out.push(cur.trim());
-      cur = '';
-    } else {
-      cur += ch;
-    }
-  }
-  out.push(cur.trim());
-  return out;
-}
-
-function isMarkdownSeparatorRow(rawCols: string[]): boolean {
-  return rawCols.length >= 2 && rawCols.every((c) => /^:?-{2,}:?$/.test(c.trim()));
-}
-
-function parseRowCells(line: string): string[] {
-  const trimmed = line.trim();
-  if (!trimmed) return [];
-  if (trimmed.includes('|')) {
-    let raw = trimmed;
-    if (raw.startsWith('|')) raw = raw.slice(1);
-    if (raw.endsWith('|')) raw = raw.slice(0, -1);
-    return raw.split('|').map((s) => s.trim());
-  }
-  if (trimmed.includes('\t')) {
-    return trimmed.split('\t').map((s) => s.trim());
-  }
-  if (trimmed.includes(',') && !trimmed.includes('，')) {
-    return splitCsvLine(trimmed);
-  }
-  if (trimmed.includes('；')) {
-    return trimmed.split('；').map((s) => s.trim());
-  }
-  if (/\s{2,}/.test(trimmed)) {
-    return trimmed.split(/\s{2,}/).map((s) => s.trim());
-  }
-  if (trimmed.includes(',')) {
-    return splitCsvLine(trimmed);
-  }
-  return [];
-}
-
-function looksLikeHeaderRow(cols: string[]): boolean {
-  if (cols.length < 2) return false;
-  const last = cols[cols.length - 1].toLowerCase();
-  const first = cols[0].toLowerCase();
-  const headerLastHints = ['词汇', '单词', '词条', 'word', 'term', 'vocab', 'vocabulary', '英文', 'target'];
-  const headerFirstHints = ['汉译', '中文', '释义', '词义', '意思', '含义', 'translation', 'meaning', 'chinese', '信息'];
-  return (
-    headerLastHints.some((k) => last.includes(k)) ||
-    headerFirstHints.some((k) => first.includes(k))
-  );
-}
-
-function detectMeaningColIndex(headers: string[]): number {
-  const infoLen = Math.max(1, headers.length - 1);
-  for (let i = 0; i < infoLen; i++) {
-    const low = (headers[i] || '').toLowerCase();
-    if (/汉译|中文|释义|词义|意思|含义|翻译|meaning|trans|chinese/.test(low)) {
-      return i;
-    }
-  }
-  return 0;
-}
-
-export function parseVocabularyMultiColumn(rawText: string): {
-  headers: string[];
-  meaningColIdx: number;
-  cards: MemoryCard[];
-  skipped: number;
-} {
-  const lines = (rawText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
-  const rawRows: string[][] = [];
-  let mdSeparatorIdx = -1;
-
-  for (const line of lines) {
-    const cells = parseRowCells(line);
-    if (cells.length < 2) continue;
-    if (isMarkdownSeparatorRow(cells)) {
-      if (rawRows.length > 0 && mdSeparatorIdx < 0) {
-        mdSeparatorIdx = rawRows.length - 1;
-      }
-      continue;
-    }
-    rawRows.push(cells);
-  }
-
-  if (rawRows.length === 0) {
-    return { headers: ['汉译/信息', '词汇'], meaningColIdx: 0, cards: [], skipped: 0 };
-  }
-
-  let startIdx = 0;
-  let headers: string[] | null = null;
-  if (mdSeparatorIdx === 0 || (rawRows.length >= 2 && looksLikeHeaderRow(rawRows[0]))) {
-    headers = rawRows[0];
-    startIdx = 1;
-  }
-
-  const dataRows = rawRows.slice(startIdx);
-  const maxCols = Math.max(
-    headers ? headers.length : 0,
-    ...dataRows.map((r) => r.length),
-  );
-  const colCount = Math.max(2, maxCols);
-
-  const normalizedHeaders: string[] = [];
-  for (let c = 0; c < colCount; c++) {
-    const custom = headers?.[c]?.trim();
-    if (custom) {
-      normalizedHeaders.push(custom);
-    } else if (c === colCount - 1) {
-      normalizedHeaders.push('词汇');
-    } else if (colCount === 2) {
-      normalizedHeaders.push('汉译/释义');
-    } else if (c === 0) {
-      normalizedHeaders.push('汉译');
-    } else if (c === 1) {
-      normalizedHeaders.push('音标');
-    } else {
-      normalizedHeaders.push(`信息 ${c + 1}`);
-    }
-  }
-
-  const cards: MemoryCard[] = [];
-  let skipped = 0;
-  for (let i = 0; i < dataRows.length; i++) {
-    const row = dataRows[i];
-    if (row.length < 2) {
-      skipped++;
-      continue;
-    }
-    const word = (row[row.length - 1] || '').trim();
-    const infoRaw = row.slice(0, row.length - 1);
-    while (infoRaw.length < colCount - 1) {
-      infoRaw.push('');
-    }
-    if (!word || infoRaw.every((v) => !v.trim())) {
-      skipped++;
-      continue;
-    }
-    const slug = `${word.toLowerCase()}__${i}`;
-    cards.push({
-      id: `mc_${i}_${slug.replace(/[^a-z0-9_\u4e00-\u9fa5]/gi, '').slice(0, 24)}`,
-      word,
-      infoCols: infoRaw.slice(0, colCount - 1),
-    });
-  }
-
-  return {
-    headers: normalizedHeaders,
-    meaningColIdx: detectMeaningColIndex(normalizedHeaders),
-    cards,
-    skipped,
-  };
-}
-
-function decksStorageKey(ownerKey: string): string {
-  return storagePrefix(`logos_memory_decks_v1_${ownerKey || 'guest'}`);
-}
-
-function makeDefaultSampleDeck(): MemoryDeck {
-  const parsed = parseVocabularyMultiColumn(SAMPLE_VOCAB_RAW);
-  const now = new Date().toISOString();
-  return {
-    id: 'deck_sample_academic',
-    title: '学术科研高频核心词（示例）',
-    headers: parsed.headers,
-    meaningColIdx: parsed.meaningColIdx,
-    cards: parsed.cards,
-    plan: { dailyQuota: 8, startDate: localDateKey(0) },
-    progress: {},
-    createdAt: now,
-    updatedAt: now,
-  };
-}
-
-function loadDecks(ownerKey: string): MemoryDeck[] {
-  try {
-    const raw = localStorage.getItem(decksStorageKey(ownerKey));
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
-      }
-    }
-  } catch {}
-  const sample = makeDefaultSampleDeck();
-  saveDecks(ownerKey, [sample]);
-  return [sample];
-}
-
-function saveDecks(ownerKey: string, decks: MemoryDeck[]) {
-  try {
-    localStorage.setItem(decksStorageKey(ownerKey), JSON.stringify(decks));
-  } catch {}
-}
-
-function shuffleArray<T>(arr: T[]): T[] {
-  const copy = [...arr];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
+export type {
+  MemoryCard,
+  MemoryDeck,
+  MemoryPlanConfig,
+  MemoryPracticeMethod,
+  MemorySelectionMode,
+  MemoryWordProgress,
+};
+export { parseVocabularyMultiColumn };
 
 function speakWord(word: string) {
   if (typeof window === 'undefined' || !('speechSynthesis' in window) || !word.trim()) return;
@@ -356,6 +83,8 @@ interface Props {
   books: Book[];
   allowArchivedTools?: boolean;
   onLoadDocContent: (doc: DocSummary) => Promise<Document | null>;
+  aiCommand?: { cmd: Record<string, any>; nonce: number } | null;
+  onSendToAssistant?: (prompt: string) => void;
 }
 
 export const MemoryWorkbenchPanel: React.FC<Props> = ({
@@ -364,6 +93,8 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
   books,
   allowArchivedTools = false,
   onLoadDocContent,
+  aiCommand,
+  onSendToAssistant,
 }) => {
   const dialog = useDialog();
   const [decks, setDecks] = useState<MemoryDeck[]>(() => loadDecks(ownerKey));
@@ -404,6 +135,21 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
     setDecks(nextDecks);
     setActiveDeckId(nextDecks[0]?.id || '');
     setSession(null);
+  }, [ownerKey]);
+
+  const lastAiNonceRef = useRef<number>(0);
+
+  // Sync external mutations dispatched from Logos Assistant tool events
+  useEffect(() => {
+    const onChanged = (e: Event) => {
+      const ev = e as CustomEvent<{ ownerKey?: string }>;
+      if (ev.detail?.ownerKey && ev.detail.ownerKey !== ownerKey) return;
+      const latest = loadDecks(ownerKey);
+      setDecks(latest);
+      setActiveDeckId((prev) => (latest.some((d) => d.id === prev) ? prev : latest[0]?.id || ''));
+    };
+    window.addEventListener(MEMORY_DECKS_CHANGED_EVENT, onChanged as EventListener);
+    return () => window.removeEventListener(MEMORY_DECKS_CHANGED_EVENT, onChanged as EventListener);
   }, [ownerKey]);
 
   const activeDeck = useMemo(
@@ -662,65 +408,105 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
     }
   };
 
-  const startPracticeSession = (customQueue?: MemoryCard[]) => {
-    if (!activeDeck || activeDeck.cards.length === 0) {
+  const startPracticeForDeck = (
+    deck: MemoryDeck,
+    selMode: MemorySelectionMode,
+    meth: MemoryPracticeMethod,
+    count: number,
+    wantFocus: boolean,
+    customQueue?: MemoryCard[],
+    filterWords?: string[],
+  ) => {
+    if (!deck || deck.cards.length === 0) {
       dialog.toast('当前词表为空，请先导入多列词表', 'warn');
       return;
     }
 
     let queue: MemoryCard[] = [];
+    let usedFallback = false;
     if (customQueue && customQueue.length > 0) {
       queue = [...customQueue];
-    } else if (selectionMode === 'random') {
-      const cnt = Math.min(activeDeck.cards.length, Math.max(1, randomCount));
-      queue = shuffleArray(activeDeck.cards).slice(0, cnt);
     } else {
-      const today = localDateKey(0);
-      const quota = Math.max(1, activeDeck.plan?.dailyQuota || 10);
-      const dueCards = activeDeck.cards.filter((c) => {
-        const p = activeDeck.progress[c.id];
-        return p && p.lastReviewedAt && p.nextReviewDate <= today;
-      });
-      // Earliest due & lower stage first
-      dueCards.sort((a, b) => {
-        const pa = activeDeck.progress[a.id];
-        const pb = activeDeck.progress[b.id];
-        return (pa.stage || 0) - (pb.stage || 0);
-      });
-      const newCards = activeDeck.cards.filter((c) => {
-        const p = activeDeck.progress[c.id];
-        return !p || !p.lastReviewedAt;
-      });
-      const selectedNew = newCards.slice(0, quota);
-      queue = [...dueCards, ...selectedNew];
-      if (queue.length === 0) {
-        // Fallback when all cards are reviewed ahead of schedule: offer early review batch
-        const upcoming = [...activeDeck.cards].sort((a, b) => {
-          const da = activeDeck.progress[a.id]?.nextReviewDate || '9999';
-          const db = activeDeck.progress[b.id]?.nextReviewDate || '9999';
-          return da.localeCompare(db);
-        });
-        queue = upcoming.slice(0, Math.min(quota, upcoming.length));
+      const built = buildPracticeQueue(deck, selMode, count, filterWords);
+      queue = built.queue;
+      usedFallback = built.usedFallbackEarlyReview;
+      if (usedFallback && queue.length > 0) {
         dialog.toast(`今日计划已完成，已自动加载最近待巩固的 ${queue.length} 词`, 'info');
       }
     }
 
+    if (queue.length === 0) {
+      dialog.toast('未匹配到可练习词汇', 'warn');
+      return;
+    }
+
     const nextSess: ActiveSession = {
-      deckId: activeDeck.id,
-      deckTitle: activeDeck.title,
-      selectionMode,
-      method: practiceMethod,
+      deckId: deck.id,
+      deckTitle: deck.title,
+      selectionMode: selMode,
+      method: meth,
       queue,
       index: 0,
       roundResults: [],
       finished: false,
     };
+    setActiveDeckId(deck.id);
+    setSelectionMode(selMode);
+    setPracticeMethod(meth);
     setSession(nextSess);
-    prepareCardState(activeDeck, queue[0], practiceMethod);
-    if (autoFocusMode) {
+    prepareCardState(deck, queue[0], meth);
+    if (wantFocus) {
       enterFocusFullscreen(true);
     }
   };
+
+  const startPracticeSession = (customQueue?: MemoryCard[]) => {
+    if (!activeDeck) {
+      dialog.toast('当前词表为空，请先导入多列词表', 'warn');
+      return;
+    }
+    startPracticeForDeck(activeDeck, selectionMode, practiceMethod, randomCount, autoFocusMode, customQueue);
+  };
+
+  useEffect(() => {
+    if (!aiCommand || !aiCommand.nonce || aiCommand.nonce === lastAiNonceRef.current) return;
+    lastAiNonceRef.current = aiCommand.nonce;
+    const cmd = aiCommand.cmd || {};
+    const action = String(cmd.action || '').trim();
+    const latestDecks = loadDecks(ownerKey);
+    setDecks(latestDecks);
+
+    if (action === 'create_deck') {
+      const created = resolveTargetDeck(latestDecks, undefined, String(cmd.title || ''));
+      if (created) {
+        setActiveDeckId(created.id);
+        setSession(null);
+      }
+      return;
+    }
+    if (action === 'update_plan') {
+      const updated = resolveTargetDeck(latestDecks, cmd.deck_id, cmd.deck_title);
+      if (updated) {
+        setActiveDeckId(updated.id);
+      }
+      return;
+    }
+    if (action === 'start_practice') {
+      const target =
+        resolveTargetDeck(latestDecks, cmd.deck_id, cmd.deck_title) ||
+        latestDecks.find((d) => d.id === activeDeckId) ||
+        latestDecks[0];
+      if (!target) return;
+      const sel: MemorySelectionMode = cmd.selection_mode === 'random' ? 'random' : 'plan';
+      const meth: MemoryPracticeMethod =
+        cmd.method === 'copy' || cmd.method === 'choice' ? cmd.method : 'dictation';
+      const cnt = Number(cmd.count) > 0 ? Math.round(Number(cmd.count)) : randomCount;
+      if (Number(cmd.count) > 0) setRandomCount(cnt);
+      const wantFocus = typeof cmd.focus_mode === 'boolean' ? cmd.focus_mode : autoFocusMode;
+      const words = Array.isArray(cmd.words) ? cmd.words.map((w: any) => String(w || '')) : undefined;
+      startPracticeForDeck(target, sel, meth, cnt, wantFocus, undefined, words);
+    }
+  }, [aiCommand, ownerKey]);
 
   const recordCardOutcome = (card: MemoryCard, isCorrect: boolean) => {
     if (!activeDeck) return;
@@ -905,6 +691,23 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                 onClick={() => startPracticeSession(wrongCards)}
               >
                 <RotateCcw size={14} /> 错词再练一轮 ({wrongCards.length})
+              </button>
+            )}
+            {wrongCards.length > 0 && onSendToAssistant && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  const list = wrongCards
+                    .map((c) => `- ${c.word}（${c.infoCols[activeDeck.meaningColIdx || 0] || c.infoCols.join(' · ')}）`)
+                    .join('\n');
+                  if (focusMode) enterFocusFullscreen(false);
+                  onSendToAssistant(
+                    `我在记忆词表《${activeDeck.title}》本轮练习中错记了以下 ${wrongCards.length} 个词汇，请为我梳理词根词缀或高效助记法，并可根据需要帮我安排一轮错词专项练习：\n${list}`,
+                  );
+                }}
+              >
+                <Sparkles size={14} /> AI 错词助记
               </button>
             )}
             <button type="button" className="btn" onClick={() => startPracticeSession()}>
@@ -1151,6 +954,22 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                 {activeDeck && <span className="badge">{activeDeck.cards.length} 词</span>}
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {onSendToAssistant && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() =>
+                      onSendToAssistant(
+                        activeDeck
+                          ? `请查看我的记忆词表（当前词表《${activeDeck.title}》，共 ${activeDeck.cards.length} 词）。帮我分析学习进度、生成新的多列词汇表（如需要可先询问我主题和每日计划量），或帮我启动今日记忆练习。`
+                          : '请用记忆工具为我生成一份多列词汇表并制定多天记忆计划（请先询问我目标语言、主题和每日词数）。',
+                      )
+                    }
+                    title="让 Logos AI 助手帮你生成多列词表、调整记忆曲线或分析错词"
+                  >
+                    <Sparkles size={13} /> AI 制表与规划
+                  </button>
+                )}
                 <button type="button" className="btn btn-sm" onClick={() => setShowWordTable((v) => !v)}>
                   <Eye size={13} /> {showWordTable ? '收起词表' : '查看词表'}
                 </button>

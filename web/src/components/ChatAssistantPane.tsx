@@ -21,7 +21,6 @@ import {
   Image as ImageIcon,
   Info,
   Loader2,
-  PanelRightClose,
   Play,
   Plus,
   Send,
@@ -34,6 +33,7 @@ import {
   X,
 } from 'lucide-react';
 import { api, DEFAULT_WORKBENCH_TOOLS, downloadUrlAsFile, loadAssistantSkills, resolveArtifactUrl } from '../api';
+import { applyAssistantMemoryCommand, buildMemoryDecksAISnapshot } from '../utils/memoryStore';
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { useI18n } from '../i18n';
 import { taskStatus } from '../utils/taskStatus';
@@ -194,12 +194,12 @@ interface Props {
   onTurnRollback?: () => Promise<void> | void;
   onTurnFinished?: () => Promise<void> | void;
   onAssistantSettingsPatch?: (patch: Record<string, any>) => void;
+  onAssistantMemoryCommand?: (cmd: Record<string, any>) => void;
   externalPrompt?: string | null;
   onConsumeExternalPrompt?: () => void;
   externalSessionId?: string | null;
   onConsumeExternalSession?: () => void;
   workbenchTools?: WorkbenchToolsConfig;
-  onCollapseChat?: () => void;
   onMobileBack?: () => void;
   theme: 'dark' | 'light';
 }
@@ -223,12 +223,12 @@ export const ChatAssistantPane: React.FC<Props> = ({
   onTurnRollback,
   onTurnFinished,
   onAssistantSettingsPatch,
+  onAssistantMemoryCommand,
   externalPrompt,
   onConsumeExternalPrompt,
   externalSessionId,
   onConsumeExternalSession,
   workbenchTools = DEFAULT_WORKBENCH_TOOLS,
-  onCollapseChat,
   onMobileBack,
   theme,
 }) => {
@@ -702,6 +702,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
       share_refs?: { id: string; chapter_index?: number }[];
       attachments?: string[];
       workbench_tools?: WorkbenchToolsConfig;
+      memory_decks?: Record<string, any>[];
     };
     resumeRun?: ChatRunSnapshot;
   }) => {
@@ -830,6 +831,12 @@ export const ChatAssistantPane: React.FC<Props> = ({
         if (evt.data && typeof evt.data === 'object') {
           onAssistantSettingsPatch?.(evt.data);
           window.dispatchEvent(new CustomEvent('logos-assistant-settings-patch', { detail: evt.data }));
+        }
+      } else if (evt.type === 'memory_command') {
+        if (evt.data && typeof evt.data === 'object') {
+          const cmd = evt.data as Record<string, any>;
+          applyAssistantMemoryCommand(ownerKey, cmd);
+          onAssistantMemoryCommand?.(cmd);
         }
       } else if (evt.type === 'interject_turn') {
         const d = evt.data as { assistant_msg?: ChatMessage; user_msg?: ChatMessage };
@@ -1106,6 +1113,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
         })),
         attachments: curAttachments,
         workbench_tools: workbenchTools,
+        memory_decks: buildMemoryDecksAISnapshot(ownerKey),
       },
     });
   };
@@ -1202,12 +1210,18 @@ export const ChatAssistantPane: React.FC<Props> = ({
             });
           }
           setStreamSegments([]);
+        } else if (evt.type === 'memory_command') {
+          if (evt.data && typeof evt.data === 'object') {
+            const cmd = evt.data as Record<string, any>;
+            applyAssistantMemoryCommand(ownerKey, cmd);
+            onAssistantMemoryCommand?.(cmd);
+          }
         } else if (evt.type === 'done' && evt.data) {
           const finalMsg = evt.data as ChatMessage;
           setMessages((prev) => [...prev, finalMsg]);
           setStreamSegments([]);
         }
-      }, undefined, workbenchTools);
+      }, undefined, workbenchTools, buildMemoryDecksAISnapshot(ownerKey));
       if (!resumeSuspended) {
         await onTurnFinished?.();
       }
@@ -1323,7 +1337,10 @@ export const ChatAssistantPane: React.FC<Props> = ({
     }
     const prop = tc.extra?.proposal as Proposal | undefined;
     const matchedProp = prop ? proposals.find((p) => p.id === prop.id) || prop : undefined;
-    const isSharedTool = ['doc_convert', 'meta_search', 'diagram_render', 'quiz_engine', 'control_diagram_transform', 'image_to_diagram'].includes(tc.name);
+    const isMemoryTool = tc.name.startsWith('memory_');
+    const isSharedTool =
+      isMemoryTool ||
+      ['doc_convert', 'meta_search', 'diagram_render', 'quiz_engine', 'control_diagram_transform', 'image_to_diagram'].includes(tc.name);
     const isRunning = isLive && !tc.error && !tc.result;
     const hasPct = typeof tc.progress === 'number' && tc.progress >= 0;
     const clampedPct = hasPct ? Math.max(0, Math.min(100, Math.round(tc.progress!))) : null;
@@ -1360,7 +1377,13 @@ export const ChatAssistantPane: React.FC<Props> = ({
             {isSharedTool && !isRunning && (
               <button
                 className="btn btn-sm"
-                onClick={() => onOpenInToolWorkbench(tc.name, parsedIn, tc.result)}
+                onClick={() =>
+                  onOpenInToolWorkbench(
+                    isMemoryTool ? 'memory' : tc.name,
+                    isMemoryTool ? { action: tc.name.replace(/^memory_/, ''), ...parsedIn } : parsedIn,
+                    tc.result,
+                  )
+                }
                 title="在工具台打开"
               >
                 在工具台打开
@@ -1679,16 +1702,6 @@ export const ChatAssistantPane: React.FC<Props> = ({
               >
                 <Info size={14} />
               </button>
-              {onCollapseChat && (
-                <button
-                  className="btn btn-sm desktop-only-control"
-                  onClick={onCollapseChat}
-                  title="收起助手栏"
-                  aria-label="收起助手栏"
-                >
-                  <PanelRightClose size={14} />
-                </button>
-              )}
               {onMobileBack && (
                 <button
                   className="btn btn-sm mobile-only-btn"

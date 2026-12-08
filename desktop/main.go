@@ -28,13 +28,27 @@ func main() {
 		_ = os.MkdirAll(userDataDir, 0o755)
 	}
 
+	initWinState := loadSavedWindowState()
+	startState := options.Maximised
+	startW, startH := 1380, 860
+	switch initWinState.Mode {
+	case "fullscreen":
+		startState = options.Fullscreen
+	case "normal":
+		startState = options.Normal
+		if initWinState.Width >= 920 && initWinState.Height >= 620 {
+			startW = initWinState.Width
+			startH = initWinState.Height
+		}
+	}
+
 	err = wails.Run(&options.App{
 		Title:            "Logos",
-		Width:            1380,
-		Height:           860,
+		Width:            startW,
+		Height:           startH,
 		MinWidth:         920,
 		MinHeight:        620,
-		WindowStartState: options.Maximised,
+		WindowStartState: startState,
 		SingleInstanceLock: &options.SingleInstanceLock{
 			UniqueId: editionSingleInstanceID,
 			OnSecondInstanceLaunch: func(_ options.SecondInstanceData) {

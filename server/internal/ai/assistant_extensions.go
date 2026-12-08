@@ -36,6 +36,7 @@ type extCtxKey string
 const (
 	liveRunCtxKey        extCtxKey = "logos_ai_live_run"
 	clientSettingsCtxKey extCtxKey = "logos_ai_client_settings"
+	memoryDecksCtxKey    extCtxKey = "logos_ai_memory_decks"
 )
 
 func WithLiveRun(ctx context.Context, lr *LiveRun) context.Context {
@@ -60,6 +61,21 @@ func clientSettingsFromContext(ctx context.Context) map[string]any {
 	}
 	v, _ := ctx.Value(clientSettingsCtxKey).(map[string]any)
 	return v
+}
+
+func WithMemoryDecks(ctx context.Context, decks []map[string]any) context.Context {
+	if len(decks) == 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, memoryDecksCtxKey, decks)
+}
+
+func memoryDecksFromContext(ctx context.Context) []map[string]any {
+	if ctx == nil {
+		return nil
+	}
+	d, _ := ctx.Value(memoryDecksCtxKey).([]map[string]any)
+	return d
 }
 
 func (a *Assistant) resolvePromptAndSkills(ownerID string, req ChatRequest) (string, []auth.AssistantSkill) {
@@ -404,10 +420,362 @@ func (a *Assistant) executeAssistantSettingsTool(ctx context.Context, ownerID, n
 		keys = append(keys, k)
 	}
 	b, _ := json.Marshal(map[string]any{
-		"ok":      true,
-		"updated": patch,
-		"message": "设置已更新并实时同步至客户端。",
+		"ok":         true,
+		"updated":    patch,
+		"message":    "设置已更新并实时同步至客户端。",
 		"applied_at": time.Now().UTC().Format(time.RFC3339),
 	})
 	return string(b), &tools.Result{OK: true, ToolID: name, Summary: "已修改设置：" + strings.Join(keys, ", ")}, nil
+}
+
+func memoryAssistantToolsDef() []map[string]any {
+	return []map[string]any{
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "memory_list_decks",
+				"description": "获取用户在「记忆工具」中保存的全部多列词表、今日遗忘曲线待复习数、未学新词数、每日计划配额、错误率较高词汇以及词汇样例。",
+				"parameters": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"deck_title": map[string]any{"type": "string", "description": "可选：按名称筛选指定词表"},
+					},
+				},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "memory_create_deck",
+				"description": "在「记忆工具」中创建或更新一个多列词汇记忆表。每行必须至少包含 2 列，前若干列为信息列（如汉译、音标、例句），最后一列必须为目标词汇列。可传 markdown_table 或 headers+rows。",
+				"parameters": map[string]any{
+					"type":     "object",
+					"required": []string{"title"},
+					"properties": map[string]any{
+						"title":          map[string]any{"type": "string", "description": "词表标题"},
+						"markdown_table": map[string]any{"type": "string", "description": "多列 Markdown 表格 / TSV / CSV 文本（至少 2 列，最后一列为目标词汇）"},
+						"headers":        map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "可选：表头列名（如 [\"汉译\", \"音标\", \"词汇\"]）"},
+						"rows": map[string]any{
+							"type":        "array",
+							"description": "可选：结构化二维行数据，每行至少 2 列且最后一列为词汇",
+							"items":       map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+						},
+						"daily_quota": map[string]any{"type": "integer", "description": "可选：每日/每次计划学习数量（默认 10）"},
+						"overwrite":   map[string]any{"type": "boolean", "description": "若同名词表已存在是否覆盖更新（默认 false）"},
+						"open_tool":   map[string]any{"type": "boolean", "description": "是否自动切换工作台展示该词表（默认 true）"},
+					},
+				},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "memory_update_plan",
+				"description": "调整指定记忆词表的多天曲线计划参数（如每日配额 daily_quota、重置曲线进度或追加新词行）。",
+				"parameters": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"deck_id":        map[string]any{"type": "string", "description": "目标词表 ID"},
+						"deck_title":     map[string]any{"type": "string", "description": "目标词表名称（无 ID 时按名称匹配）"},
+						"daily_quota":    map[string]any{"type": "integer", "description": "新的每日/每次计划词数"},
+						"reset_progress": map[string]any{"type": "boolean", "description": "是否重置艾宾浩斯记忆曲线进度"},
+						"markdown_table": map[string]any{"type": "string", "description": "可选：追加到该词表的多列词汇文本"},
+						"append_rows":    map[string]any{"type": "array", "items": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}},
+					},
+				},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "memory_start_practice",
+				"description": "控制前端工作台立即跳转到「记忆工具」并按指定选词模式、记忆方法（默写/复写/汉译选择）与全屏专注状态开始练习。",
+				"parameters": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"deck_id":        map[string]any{"type": "string", "description": "可选：词表 ID，省略则使用当前活动词表"},
+						"deck_title":     map[string]any{"type": "string", "description": "可选：词表名称"},
+						"selection_mode": map[string]any{"type": "string", "enum": []string{"plan", "random"}, "description": "选词方法：plan（记忆曲线计划）或 random（随机选词）"},
+						"method":         map[string]any{"type": "string", "enum": []string{"dictation", "copy", "choice"}, "description": "记忆方法：dictation（词汇默写）/ copy（词汇复写）/ choice（汉译选择）"},
+						"count":          map[string]any{"type": "integer", "description": "随机选词数量"},
+						"focus_mode":     map[string]any{"type": "boolean", "description": "是否直接开启全屏专注模式"},
+						"words":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "可选：指定只练习这些目标词汇（如错词专项）"},
+					},
+				},
+			},
+		},
+	}
+}
+
+func parseMemoryTableRows(markdownTable string, inputHeaders []string, inputRows [][]string) ([]string, [][]string) {
+	var parsedHeaders []string
+	var rows [][]string
+
+	for _, h := range inputHeaders {
+		if t := strings.TrimSpace(h); t != "" {
+			parsedHeaders = append(parsedHeaders, t)
+		}
+	}
+	for _, r := range inputRows {
+		if len(r) < 2 {
+			continue
+		}
+		cleanRow := make([]string, len(r))
+		for i, c := range r {
+			cleanRow[i] = strings.TrimSpace(c)
+		}
+		if cleanRow[len(cleanRow)-1] != "" {
+			rows = append(rows, cleanRow)
+		}
+	}
+
+	if strings.TrimSpace(markdownTable) != "" {
+		lines := strings.Split(strings.ReplaceAll(strings.ReplaceAll(markdownTable, "\r\n", "\n"), "\r", "\n"), "\n")
+		var rawLines [][]string
+		sepIdx := -1
+		for _, ln := range lines {
+			tr := strings.TrimSpace(ln)
+			if tr == "" {
+				continue
+			}
+			var cols []string
+			if strings.Contains(tr, "|") {
+				s := strings.TrimSuffix(strings.TrimPrefix(tr, "|"), "|")
+				for _, p := range strings.Split(s, "|") {
+					cols = append(cols, strings.TrimSpace(p))
+				}
+			} else if strings.Contains(tr, "\t") {
+				for _, p := range strings.Split(tr, "\t") {
+					cols = append(cols, strings.TrimSpace(p))
+				}
+			} else if strings.Contains(tr, ",") {
+				for _, p := range strings.Split(tr, ",") {
+					cols = append(cols, strings.TrimSpace(p))
+				}
+			}
+			if len(cols) < 2 {
+				continue
+			}
+			isSep := true
+			for _, c := range cols {
+				stripped := strings.Trim(c, ":- ")
+				if stripped != "" || !strings.Contains(c, "--") {
+					isSep = false
+					break
+				}
+			}
+			if isSep {
+				if len(rawLines) > 0 && sepIdx < 0 {
+					sepIdx = len(rawLines) - 1
+				}
+				continue
+			}
+			rawLines = append(rawLines, cols)
+		}
+		if len(rawLines) > 0 {
+			start := 0
+			if sepIdx == 0 {
+				if len(parsedHeaders) == 0 {
+					parsedHeaders = rawLines[0]
+				}
+				start = 1
+			}
+			for _, r := range rawLines[start:] {
+				if len(r) >= 2 && strings.TrimSpace(r[len(r)-1]) != "" {
+					rows = append(rows, r)
+				}
+			}
+		}
+	}
+
+	maxCols := len(parsedHeaders)
+	for _, r := range rows {
+		if len(r) > maxCols {
+			maxCols = len(r)
+		}
+	}
+	if maxCols < 2 {
+		maxCols = 2
+	}
+	if len(parsedHeaders) == 0 {
+		for c := 0; c < maxCols; c++ {
+			switch {
+			case c == maxCols-1:
+				parsedHeaders = append(parsedHeaders, "词汇")
+			case maxCols == 2:
+				parsedHeaders = append(parsedHeaders, "汉译/释义")
+			case c == 0:
+				parsedHeaders = append(parsedHeaders, "汉译")
+			case c == 1:
+				parsedHeaders = append(parsedHeaders, "音标")
+			default:
+				parsedHeaders = append(parsedHeaders, fmt.Sprintf("信息 %d", c+1))
+			}
+		}
+	}
+	return parsedHeaders, rows
+}
+
+func (a *Assistant) executeMemoryTool(ctx context.Context, ownerID, name, argsJSON string, emit func(StreamEvent)) (string, *tools.Result, error) {
+	decks := memoryDecksFromContext(ctx)
+	switch name {
+	case "memory_list_decks":
+		var p struct {
+			DeckTitle string `json:"deck_title"`
+		}
+		_ = json.Unmarshal([]byte(argsJSON), &p)
+		q := strings.ToLower(strings.TrimSpace(p.DeckTitle))
+		var filtered []map[string]any
+		for _, d := range decks {
+			if q != "" {
+				t, _ := d["title"].(string)
+				if !strings.Contains(strings.ToLower(t), q) {
+					continue
+				}
+			}
+			filtered = append(filtered, d)
+		}
+		if len(filtered) == 0 && len(decks) > 0 && q == "" {
+			filtered = decks
+		}
+		out := map[string]any{
+			"ok":         true,
+			"deck_count": len(filtered),
+			"decks":      filtered,
+		}
+		b, _ := json.Marshal(out)
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已读取 %d 个记忆词表", len(filtered))}, nil
+
+	case "memory_create_deck":
+		var p struct {
+			Title         string     `json:"title"`
+			MarkdownTable string     `json:"markdown_table"`
+			Headers       []string   `json:"headers"`
+			Rows          [][]string `json:"rows"`
+			DailyQuota    int        `json:"daily_quota"`
+			Overwrite     bool       `json:"overwrite"`
+			OpenTool      *bool      `json:"open_tool"`
+		}
+		if err := json.Unmarshal([]byte(argsJSON), &p); err != nil {
+			return "", nil, err
+		}
+		title := strings.TrimSpace(p.Title)
+		if title == "" {
+			return "", nil, fmt.Errorf("词表标题 title 不能为空")
+		}
+		headers, rows := parseMemoryTableRows(p.MarkdownTable, p.Headers, p.Rows)
+		if len(rows) == 0 {
+			return "", nil, fmt.Errorf("未解析到有效词汇行（请确保每行至少 2 列，且最后一列为目标词汇）")
+		}
+		quota := p.DailyQuota
+		if quota <= 0 {
+			quota = 10
+		}
+		openTool := true
+		if p.OpenTool != nil {
+			openTool = *p.OpenTool
+		}
+		cmd := map[string]any{
+			"action":      "create_deck",
+			"title":       title,
+			"headers":     headers,
+			"rows":        rows,
+			"daily_quota": quota,
+			"overwrite":   p.Overwrite,
+			"open_tool":   openTool,
+		}
+		if emit != nil {
+			emit(StreamEvent{Type: "memory_command", Data: cmd})
+		}
+		out := map[string]any{
+			"ok":          true,
+			"title":       title,
+			"headers":     headers,
+			"total_words": len(rows),
+			"daily_quota": quota,
+			"message":     "词表已同步创建至用户工作台「记忆工具」。",
+		}
+		b, _ := json.Marshal(out)
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已创建词表《%s》（%d 词）", title, len(rows))}, nil
+
+	case "memory_update_plan":
+		var p struct {
+			DeckID        string     `json:"deck_id"`
+			DeckTitle     string     `json:"deck_title"`
+			DailyQuota    int        `json:"daily_quota"`
+			ResetProgress bool       `json:"reset_progress"`
+			MarkdownTable string     `json:"markdown_table"`
+			AppendRows    [][]string `json:"append_rows"`
+		}
+		if err := json.Unmarshal([]byte(argsJSON), &p); err != nil {
+			return "", nil, err
+		}
+		_, appendRows := parseMemoryTableRows(p.MarkdownTable, nil, p.AppendRows)
+		cmd := map[string]any{
+			"action":         "update_plan",
+			"deck_id":        strings.TrimSpace(p.DeckID),
+			"deck_title":     strings.TrimSpace(p.DeckTitle),
+			"daily_quota":    p.DailyQuota,
+			"reset_progress": p.ResetProgress,
+			"append_rows":    appendRows,
+		}
+		if emit != nil {
+			emit(StreamEvent{Type: "memory_command", Data: cmd})
+		}
+		out := map[string]any{
+			"ok":          true,
+			"deck_id":     p.DeckID,
+			"deck_title":  p.DeckTitle,
+			"daily_quota": p.DailyQuota,
+			"appended":    len(appendRows),
+			"message":     "已同步更新词表计划配置。",
+		}
+		b, _ := json.Marshal(out)
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: "已更新记忆计划与词表内容"}, nil
+
+	case "memory_start_practice":
+		var p struct {
+			DeckID        string   `json:"deck_id"`
+			DeckTitle     string   `json:"deck_title"`
+			SelectionMode string   `json:"selection_mode"`
+			Method        string   `json:"method"`
+			Count         int      `json:"count"`
+			FocusMode     bool     `json:"focus_mode"`
+			Words         []string `json:"words"`
+		}
+		if err := json.Unmarshal([]byte(argsJSON), &p); err != nil {
+			return "", nil, err
+		}
+		sel := strings.TrimSpace(p.SelectionMode)
+		if sel != "random" && sel != "plan" {
+			sel = "plan"
+		}
+		meth := strings.TrimSpace(p.Method)
+		if meth != "dictation" && meth != "copy" && meth != "choice" {
+			meth = "dictation"
+		}
+		cmd := map[string]any{
+			"action":         "start_practice",
+			"deck_id":        strings.TrimSpace(p.DeckID),
+			"deck_title":     strings.TrimSpace(p.DeckTitle),
+			"selection_mode": sel,
+			"method":         meth,
+			"count":          p.Count,
+			"focus_mode":     p.FocusMode,
+			"words":          p.Words,
+		}
+		if emit != nil {
+			emit(StreamEvent{Type: "memory_command", Data: cmd})
+		}
+		out := map[string]any{
+			"ok":             true,
+			"selection_mode": sel,
+			"method":         meth,
+			"focus_mode":     p.FocusMode,
+			"message":        "已在「记忆工具」启动对应词汇记忆练习。",
+		}
+		b, _ := json.Marshal(out)
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已在工作台启动记忆练习 (%s · %s)", sel, meth)}, nil
+	}
+	return "", nil, fmt.Errorf("未知的记忆工具：%s", name)
 }

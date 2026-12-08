@@ -1589,8 +1589,9 @@ export const api = {
     onEvent: (evt: { type: string; data: any; seq?: number }) => void,
     signal?: AbortSignal,
     workbenchTools?: WorkbenchToolsConfig,
+    memoryDecks?: Record<string, any>[],
   ): Promise<void> {
-    const base = getDefaultServerUrl();
+    const base = getDefaultServerUrl().replace(/\/+$/, '');
     const tok = getAuthToken();
     const userLLM = getSavedUserLLM();
     const body: Record<string, any> = {
@@ -1599,6 +1600,7 @@ export const api = {
       archive_policy: loadArchivePolicyPrefs(),
       global_prompt: loadAssistantGlobalPrompt(),
       skills: loadAssistantSkills().filter((s) => s.enabled),
+      ...(Array.isArray(memoryDecks) && memoryDecks.length > 0 ? { memory_decks: memoryDecks } : {}),
     };
     if (userLLM && (userLLM.api_key || userLLM.base_url || userLLM.model)) {
       body.llm = userLLM;
@@ -1659,6 +1661,7 @@ export const api = {
       share_refs?: { id: string; chapter_index?: number }[];
       attachments?: string[];
       workbench_tools?: WorkbenchToolsConfig;
+      memory_decks?: Record<string, any>[];
     },
     onEvent: (evt: { type: string; data: any; seq?: number }) => void,
     signal?: AbortSignal,

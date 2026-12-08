@@ -15,6 +15,7 @@ import (
 // quiz, teaching, and collab default to false.
 type WorkbenchToolsConfig struct {
 	Quiz     bool `json:"quiz"`
+	Memory   bool `json:"memory"`
 	Teaching bool `json:"teaching"`
 	Collab   bool `json:"collab"`
 }

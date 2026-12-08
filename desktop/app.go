@@ -95,6 +95,9 @@ type App struct {
 	bgChecker     func() bool
 	vaultDir      string
 	metaPath      string
+	winStatePath  string
+	lastWinState  savedWindowState
+	winWatchStop  chan struct{}
 	archivePolicy localArchivePolicy
 }
 
@@ -105,12 +108,17 @@ func NewApp() *App {
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	a.initVault()
+	a.winStatePath = resolveWindowStateFilePath()
+	a.lastWinState = loadSavedWindowStateFrom(a.winStatePath)
+	a.startWindowStateWatcher()
 	if !isPortableEdition {
 		a.initTrayAndNotify()
 	}
 }
 
-func (a *App) shutdown(_ context.Context) {
+func (a *App) shutdown(ctx context.Context) {
+	a.persistWindowStateSnapshot(ctx)
+	a.stopWindowStateWatcher()
 	a.stopNotifySSE()
 	if !isPortableEdition {
 		a.shutdownTray()
