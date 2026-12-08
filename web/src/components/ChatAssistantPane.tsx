@@ -21,6 +21,7 @@ import {
   Image as ImageIcon,
   Info,
   Loader2,
+  PanelRightClose,
   Play,
   Plus,
   Send,
@@ -198,6 +199,7 @@ interface Props {
   externalSessionId?: string | null;
   onConsumeExternalSession?: () => void;
   workbenchTools?: WorkbenchToolsConfig;
+  onCollapseChat?: () => void;
   onMobileBack?: () => void;
   theme: 'dark' | 'light';
 }
@@ -226,6 +228,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
   externalSessionId,
   onConsumeExternalSession,
   workbenchTools = DEFAULT_WORKBENCH_TOOLS,
+  onCollapseChat,
   onMobileBack,
   theme,
 }) => {
@@ -1676,6 +1679,16 @@ export const ChatAssistantPane: React.FC<Props> = ({
               >
                 <Info size={14} />
               </button>
+              {onCollapseChat && (
+                <button
+                  className="btn btn-sm desktop-only-control"
+                  onClick={onCollapseChat}
+                  title="收起助手栏"
+                  aria-label="收起助手栏"
+                >
+                  <PanelRightClose size={14} />
+                </button>
+              )}
               {onMobileBack && (
                 <button
                   className="btn btn-sm mobile-only-btn"

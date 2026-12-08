@@ -524,6 +524,7 @@ export function saveLocalLinguisticsPrefs(prefs: Partial<UserLinguisticsPrefs>, 
 
 export const DEFAULT_WORKBENCH_TOOLS: WorkbenchToolsConfig = {
   quiz: false,
+  memory: false,
   teaching: false,
   collab: false,
 };
@@ -542,12 +543,14 @@ export function loadWorkbenchToolsPrefs(serverPrefs?: Record<string, any> | null
   }
   const merged: WorkbenchToolsConfig = { ...DEFAULT_WORKBENCH_TOOLS };
   if (typeof local.quiz === 'boolean') merged.quiz = local.quiz;
+  if (typeof local.memory === 'boolean') merged.memory = local.memory;
   if (typeof local.teaching === 'boolean') merged.teaching = local.teaching;
   if (typeof local.collab === 'boolean') merged.collab = local.collab;
 
   const srvObj = serverPrefs && typeof serverPrefs === 'object' ? serverPrefs.workbench_tools : null;
   if (srvObj && typeof srvObj === 'object') {
     if (typeof srvObj.quiz === 'boolean') merged.quiz = srvObj.quiz;
+    if (typeof srvObj.memory === 'boolean') merged.memory = srvObj.memory;
     if (typeof srvObj.teaching === 'boolean') merged.teaching = srvObj.teaching;
     if (typeof srvObj.collab === 'boolean') merged.collab = srvObj.collab;
   }
@@ -562,6 +565,7 @@ export function saveLocalWorkbenchToolsPrefs(tools: Partial<WorkbenchToolsConfig
   const cur = loadWorkbenchToolsPrefs(null, uid);
   const next: WorkbenchToolsConfig = {
     quiz: typeof tools.quiz === 'boolean' ? tools.quiz : cur.quiz,
+    memory: typeof tools.memory === 'boolean' ? tools.memory : cur.memory,
     teaching: IS_PORTABLE_EDITION ? false : typeof tools.teaching === 'boolean' ? tools.teaching : cur.teaching,
     collab: IS_PORTABLE_EDITION ? false : typeof tools.collab === 'boolean' ? tools.collab : cur.collab,
   };

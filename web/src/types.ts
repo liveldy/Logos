@@ -512,6 +512,7 @@ export type ToolWorkbenchTab =
   | 'meta_search'
   | 'diagram_render'
   | 'quiz'
+  | 'memory'
   | 'teaching'
   | 'collab'
   | 'custom'
@@ -608,6 +609,7 @@ export interface UserLinguisticsPrefs {
 
 export interface WorkbenchToolsConfig {
   quiz: boolean;
+  memory: boolean;
   teaching: boolean;
   collab: boolean;
 }

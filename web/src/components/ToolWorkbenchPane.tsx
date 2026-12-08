@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeftRight,
+  Brain,
   Camera,
   ChevronDown,
   ClipboardCheck,
@@ -38,6 +39,7 @@ import { taskStatus } from '../utils/taskStatus';
 import { CollabPanel } from './CollabPanel';
 import { MarkdownLatexView, renderDiagramToSVGString } from './MarkdownLatexView';
 import { QuizSourceMeta, QuizWorkbenchPanel, TeachingQuizContextMeta } from './QuizWorkbenchPanel';
+import { MemoryWorkbenchPanel } from './MemoryWorkbenchPanel';
 import { ScientificDiagramEditor } from './ScientificDiagramEditor';
 import { TeachingPanel } from './TeachingPanel';
 import { convertBlockToSFG, convertSFGToBlock, simplifyControlDiagram } from '../utils/controlDiagram';
@@ -1303,12 +1305,13 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   useEffect(() => {
     if (
       (activeTab === 'quiz' && !workbenchTools.quiz) ||
+      (activeTab === 'memory' && !workbenchTools.memory) ||
       (activeTab === 'teaching' && (IS_PORTABLE_EDITION || !workbenchTools.teaching)) ||
       (activeTab === 'collab' && (IS_PORTABLE_EDITION || !workbenchTools.collab))
     ) {
       onTabChange('doc_convert');
     }
-  }, [activeTab, workbenchTools.quiz, workbenchTools.teaching, workbenchTools.collab, onTabChange]);
+  }, [activeTab, workbenchTools.quiz, workbenchTools.memory, workbenchTools.teaching, workbenchTools.collab, onTabChange]);
 
   return (
     <div className="tool-workbench">
@@ -1337,6 +1340,14 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             onClick={() => onTabChange('quiz')}
           >
             <ClipboardCheck size={14} /> 测验
+          </button>
+        )}
+        {workbenchTools.memory && (
+          <button
+            className={`btn btn-sm ${activeTab === 'memory' ? 'btn-primary' : ''}`}
+            onClick={() => onTabChange('memory')}
+          >
+            <Brain size={14} /> 记忆
           </button>
         )}
         {!IS_PORTABLE_EDITION && workbenchTools.teaching && (
@@ -2149,6 +2160,16 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                 console.warn('submitTeachingQuizCallback failed:', e);
               }
             }}
+          />
+        )}
+
+        {activeTab === 'memory' && workbenchTools.memory && (
+          <MemoryWorkbenchPanel
+            ownerKey={ownerKey}
+            docs={docs}
+            books={books}
+            allowArchivedTools={allowArchivedTools}
+            onLoadDocContent={onLoadDocContent}
           />
         )}
 

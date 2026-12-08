@@ -188,6 +188,7 @@ func assistantSettingsAndAskToolsDef() []map[string]any {
 							"type": "object",
 							"properties": map[string]any{
 								"quiz":     map[string]any{"type": "boolean"},
+								"memory":   map[string]any{"type": "boolean"},
 								"teaching": map[string]any{"type": "boolean"},
 								"collab":   map[string]any{"type": "boolean"},
 							},

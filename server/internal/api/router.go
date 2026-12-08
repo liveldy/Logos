@@ -201,7 +201,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.7.1"
+const CurrentAppVersion = "1.7.2"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1377,7 +1377,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.0.1"
+	portableVer := "1.0.2"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1386,7 +1386,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 优化设置弹窗布局：重塑桌面端左侧分类导航栏与移动端横向单行标签，修复多标签下按钮文字竖向换行挤占问题\n2. 新增底部常驻状态栏：平时显示「就绪」及当前库容量/版本状态，执行拖入文件夹导入书籍、导出 PDF、文档转换、AI 助手思考与工具调用、测验评阅、资源仓上传与更新检查等任务时实时显示任务名、详细进度条与百分比\n3. 同步推出离线便携版 v1.0.1（Logos-Portable-v1.0.1.exe）：同步设置布局修复与底部常驻状态栏，保持数据完全独立与离线纯本地体验",
+		"changelog":               "1. 修复设置页导航顺序：统一左侧分类栏与右侧内容区排列顺序，点击列表项精准滚动跳转不乱跳\n2. 新增扩展工作台工具「记忆工具」：支持至少两列的多列词表（Markdown 表格 / CSV / TSV，最后一列为词汇列），提供随机选词与艾宾浩斯遗忘曲线多天计划选词（可自定义每日/每次词数），支持词汇默写（逐字母输入）、词汇复写与四选一汉译选择三种模式，并支持全屏专注模式\n3. 桌面端支持自由收起/展开左侧知识库栏与右侧助手栏，释放更充裕的阅读与工作台视野\n4. 重塑移动端顶部导航与编辑器操作栏：统一单行顶栏操作与四列等宽切换器，精简次要按钮至更多菜单，视觉更清爽紧凑\n5. 同步更新离线便携版 v1.0.2（Logos-Portable-v1.0.2.exe），完整包含设置顺序修复、记忆工具与左右侧栏收起功能",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

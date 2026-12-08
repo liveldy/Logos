@@ -195,6 +195,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
   const langFileInputRef = useRef<HTMLInputElement>(null);
   const skillFileInputRef = useRef<HTMLInputElement>(null);
   const scrollBodyRef = useRef<HTMLDivElement>(null);
+  const jumpLockUntilRef = useRef<number>(0);
   const sectionRefs = useRef<Record<SettingsSectionId, HTMLElement | null>>({
     general: null,
     models: null,
@@ -497,6 +498,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
   const hasNewerVersion = !!(updateInfo && compareSemver(compareUpdateTargetVer, CLIENT_APP_VERSION) > 0);
 
   const jumpToSection = (sec: SettingsSectionId) => {
+    jumpLockUntilRef.current = Date.now() + 550;
     setActiveTab(sec);
     const el = sectionRefs.current[sec];
     if (el) {
@@ -505,6 +507,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
   };
 
   const handleSettingsScroll = () => {
+    if (Date.now() < jumpLockUntilRef.current) return;
     const scroller = scrollBodyRef.current;
     if (!scroller) return;
     if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 20) {
@@ -995,6 +998,210 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
 
           <section
             ref={(el) => {
+              sectionRefs.current.assistant = el;
+            }}
+            data-sec="assistant"
+            className="settings-anchor-section"
+          >
+            <div className="settings-section-heading">
+              <Sparkles size={14} color="var(--accent)" /> <span>{t('settings.assistant.heading')}</span>
+            </div>
+            <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <span style={{ fontWeight: 600, fontSize: 13 }}>{t('settings.assistant.rulesLabel')}</span>
+                <textarea
+                  className="textarea"
+                  rows={4}
+                  value={globalPrompt}
+                  onChange={(e) => setGlobalPrompt(e.target.value)}
+                  placeholder={t('settings.assistant.rulesPlaceholder')}
+                />
+              </label>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
+                <span style={{ fontWeight: 600, fontSize: 13 }}>{t('settings.assistant.skillsLabel')}</span>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button type="button" className="btn btn-sm" onClick={() => skillFileInputRef.current?.click()}>
+                    <FileUp size={13} /> {t('settings.assistant.importSkill')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => {
+                      setSkillForm({ name: '', command: '', description: '', prompt: '' });
+                      setNewSkillOpen(true);
+                    }}
+                  >
+                    <Plus size={13} /> {t('settings.assistant.addSkill')}
+                  </button>
+                  <input
+                    ref={skillFileInputRef}
+                    type="file"
+                    multiple
+                    accept=".md,.markdown,.json,.txt"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      void handleImportSkillFiles(e.target.files);
+                      e.target.value = '';
+                    }}
+                  />
+                </div>
+              </div>
+
+              {newSkillOpen && (
+                <div style={{ padding: 10, border: '1px solid var(--border)', borderRadius: 10, background: 'var(--bg-base)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <input
+                      className="input"
+                      style={{ flex: 1, minWidth: 140 }}
+                      placeholder="技能名称（如：论文精读）"
+                      value={skillForm.name}
+                      onChange={(e) => setSkillForm((p) => ({ ...p, name: e.target.value }))}
+                    />
+                    <input
+                      className="input mono"
+                      style={{ flex: 1, minWidth: 120 }}
+                      placeholder="斜杠指令（如：paper）"
+                      value={skillForm.command}
+                      onChange={(e) => setSkillForm((p) => ({ ...p, command: e.target.value }))}
+                    />
+                  </div>
+                  <input
+                    className="input"
+                    placeholder="简短描述"
+                    value={skillForm.description}
+                    onChange={(e) => setSkillForm((p) => ({ ...p, description: e.target.value }))}
+                  />
+                  <textarea
+                    className="textarea"
+                    rows={4}
+                    placeholder="技能指令正文（SKILL.md Markdown 正文）..."
+                    value={skillForm.prompt}
+                    onChange={(e) => setSkillForm((p) => ({ ...p, prompt: e.target.value }))}
+                  />
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                    <button type="button" className="btn btn-sm" onClick={() => setNewSkillOpen(false)}>取消</button>
+                    <button type="button" className="btn btn-sm btn-primary" onClick={handleSaveSkillForm}>确认添加</button>
+                  </div>
+                </div>
+              )}
+
+              {skills.length === 0 ? (
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{t('settings.assistant.noSkills')}</div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {skills.map((sk) => (
+                    <div
+                      key={sk.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 10,
+                        padding: '8px 10px',
+                        borderRadius: 10,
+                        border: '1px solid var(--border)',
+                        background: 'var(--bg-base)',
+                      }}
+                    >
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <strong style={{ fontSize: 13 }}>{sk.name}</strong>
+                          <span className="badge mono">/{sk.command}</span>
+                        </div>
+                        {sk.description && (
+                          <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>{sk.description}</div>
+                        )}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                        <input
+                          type="checkbox"
+                          checked={sk.enabled}
+                          title={sk.enabled ? '已启用' : '已禁用'}
+                          onChange={(e) =>
+                            setSkills((prev) => prev.map((x) => (x.id === sk.id ? { ...x, enabled: e.target.checked } : x)))
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => {
+                            setSkillForm({
+                              id: sk.id,
+                              name: sk.name,
+                              command: sk.command,
+                              description: sk.description,
+                              prompt: sk.prompt,
+                            });
+                            setNewSkillOpen(true);
+                          }}
+                        >
+                          编辑
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-danger"
+                          onClick={() => setSkills((prev) => prev.filter((x) => x.id !== sk.id))}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+
+          <section
+            ref={(el) => {
+              sectionRefs.current.archive = el;
+            }}
+            data-sec="archive"
+            className="settings-anchor-section"
+          >
+            <div className="settings-section-heading">
+              <Archive size={14} color="var(--accent)" /> <span>{t('settings.archive.heading')}</span>
+            </div>
+            <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.5 }}>{t('settings.archive.desc')}</div>
+              <label className="settings-toggle-row">
+                <span style={{ fontSize: 13, fontWeight: 500 }}>{t('settings.archive.allowSearch')}</span>
+                <input
+                  type="checkbox"
+                  checked={archivePolicy.allow_search}
+                  onChange={(e) => setArchivePolicy((p) => ({ ...p, allow_search: e.target.checked }))}
+                />
+              </label>
+              <label className="settings-toggle-row">
+                <span style={{ fontSize: 13, fontWeight: 500 }}>{t('settings.archive.allowReference')}</span>
+                <input
+                  type="checkbox"
+                  checked={archivePolicy.allow_reference}
+                  onChange={(e) => setArchivePolicy((p) => ({ ...p, allow_reference: e.target.checked }))}
+                />
+              </label>
+              <label className="settings-toggle-row">
+                <span style={{ fontSize: 13, fontWeight: 500 }}>{t('settings.archive.allowReadEdit')}</span>
+                <input
+                  type="checkbox"
+                  checked={archivePolicy.allow_read_edit}
+                  onChange={(e) => setArchivePolicy((p) => ({ ...p, allow_read_edit: e.target.checked }))}
+                />
+              </label>
+              <label className="settings-toggle-row">
+                <span style={{ fontSize: 13, fontWeight: 500 }}>{t('settings.archive.allowTools')}</span>
+                <input
+                  type="checkbox"
+                  checked={archivePolicy.allow_tools}
+                  onChange={(e) => setArchivePolicy((p) => ({ ...p, allow_tools: e.target.checked }))}
+                />
+              </label>
+            </div>
+          </section>
+
+          <section
+            ref={(el) => {
               sectionRefs.current.linguistics = el;
             }}
             data-sec="linguistics"
@@ -1348,6 +1555,20 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                   />
                 </label>
 
+                <label className="settings-toggle-row">
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}>记忆（多列词表与记忆曲线）</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      启用后显示「记忆」工作台标签，支持多天计划曲线、随机选词与默写/复写/汉译选择
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={wbTools.memory}
+                    onChange={(e) => setWbTools((p) => ({ ...p, memory: e.target.checked }))}
+                  />
+                </label>
+
                 {!IS_PORTABLE_EDITION && (
                   <>
                     <label className="settings-toggle-row">
@@ -1386,210 +1607,6 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                   </>
                 )}
               </div>
-            </div>
-          </section>
-
-          <section
-            ref={(el) => {
-              sectionRefs.current.assistant = el;
-            }}
-            data-sec="assistant"
-            className="settings-anchor-section"
-          >
-            <div className="settings-section-heading">
-              <Sparkles size={14} color="var(--accent)" /> <span>{t('settings.assistant.heading')}</span>
-            </div>
-            <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <span style={{ fontWeight: 600, fontSize: 13 }}>{t('settings.assistant.rulesLabel')}</span>
-                <textarea
-                  className="textarea"
-                  rows={4}
-                  value={globalPrompt}
-                  onChange={(e) => setGlobalPrompt(e.target.value)}
-                  placeholder={t('settings.assistant.rulesPlaceholder')}
-                />
-              </label>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
-                <span style={{ fontWeight: 600, fontSize: 13 }}>{t('settings.assistant.skillsLabel')}</span>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  <button type="button" className="btn btn-sm" onClick={() => skillFileInputRef.current?.click()}>
-                    <FileUp size={13} /> {t('settings.assistant.importSkill')}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-primary"
-                    onClick={() => {
-                      setSkillForm({ name: '', command: '', description: '', prompt: '' });
-                      setNewSkillOpen(true);
-                    }}
-                  >
-                    <Plus size={13} /> {t('settings.assistant.addSkill')}
-                  </button>
-                  <input
-                    ref={skillFileInputRef}
-                    type="file"
-                    multiple
-                    accept=".md,.markdown,.json,.txt"
-                    style={{ display: 'none' }}
-                    onChange={(e) => {
-                      void handleImportSkillFiles(e.target.files);
-                      e.target.value = '';
-                    }}
-                  />
-                </div>
-              </div>
-
-              {newSkillOpen && (
-                <div style={{ padding: 10, border: '1px solid var(--border)', borderRadius: 10, background: 'var(--bg-base)', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <input
-                      className="input"
-                      style={{ flex: 1, minWidth: 140 }}
-                      placeholder="技能名称（如：论文精读）"
-                      value={skillForm.name}
-                      onChange={(e) => setSkillForm((p) => ({ ...p, name: e.target.value }))}
-                    />
-                    <input
-                      className="input mono"
-                      style={{ flex: 1, minWidth: 120 }}
-                      placeholder="斜杠指令（如：paper）"
-                      value={skillForm.command}
-                      onChange={(e) => setSkillForm((p) => ({ ...p, command: e.target.value }))}
-                    />
-                  </div>
-                  <input
-                    className="input"
-                    placeholder="简短描述"
-                    value={skillForm.description}
-                    onChange={(e) => setSkillForm((p) => ({ ...p, description: e.target.value }))}
-                  />
-                  <textarea
-                    className="textarea"
-                    rows={4}
-                    placeholder="技能指令正文（SKILL.md Markdown 正文）..."
-                    value={skillForm.prompt}
-                    onChange={(e) => setSkillForm((p) => ({ ...p, prompt: e.target.value }))}
-                  />
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
-                    <button type="button" className="btn btn-sm" onClick={() => setNewSkillOpen(false)}>取消</button>
-                    <button type="button" className="btn btn-sm btn-primary" onClick={handleSaveSkillForm}>确认添加</button>
-                  </div>
-                </div>
-              )}
-
-              {skills.length === 0 ? (
-                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{t('settings.assistant.noSkills')}</div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {skills.map((sk) => (
-                    <div
-                      key={sk.id}
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        gap: 10,
-                        padding: '8px 10px',
-                        borderRadius: 10,
-                        border: '1px solid var(--border)',
-                        background: 'var(--bg-base)',
-                      }}
-                    >
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                          <strong style={{ fontSize: 13 }}>{sk.name}</strong>
-                          <span className="badge mono">/{sk.command}</span>
-                        </div>
-                        {sk.description && (
-                          <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>{sk.description}</div>
-                        )}
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                        <input
-                          type="checkbox"
-                          checked={sk.enabled}
-                          title={sk.enabled ? '已启用' : '已禁用'}
-                          onChange={(e) =>
-                            setSkills((prev) => prev.map((x) => (x.id === sk.id ? { ...x, enabled: e.target.checked } : x)))
-                          }
-                        />
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() => {
-                            setSkillForm({
-                              id: sk.id,
-                              name: sk.name,
-                              command: sk.command,
-                              description: sk.description,
-                              prompt: sk.prompt,
-                            });
-                            setNewSkillOpen(true);
-                          }}
-                        >
-                          编辑
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-danger"
-                          onClick={() => setSkills((prev) => prev.filter((x) => x.id !== sk.id))}
-                        >
-                          <Trash2 size={12} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </section>
-
-          <section
-            ref={(el) => {
-              sectionRefs.current.archive = el;
-            }}
-            data-sec="archive"
-            className="settings-anchor-section"
-          >
-            <div className="settings-section-heading">
-              <Archive size={14} color="var(--accent)" /> <span>{t('settings.archive.heading')}</span>
-            </div>
-            <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.5 }}>{t('settings.archive.desc')}</div>
-              <label className="settings-toggle-row">
-                <span style={{ fontSize: 13, fontWeight: 500 }}>{t('settings.archive.allowSearch')}</span>
-                <input
-                  type="checkbox"
-                  checked={archivePolicy.allow_search}
-                  onChange={(e) => setArchivePolicy((p) => ({ ...p, allow_search: e.target.checked }))}
-                />
-              </label>
-              <label className="settings-toggle-row">
-                <span style={{ fontSize: 13, fontWeight: 500 }}>{t('settings.archive.allowReference')}</span>
-                <input
-                  type="checkbox"
-                  checked={archivePolicy.allow_reference}
-                  onChange={(e) => setArchivePolicy((p) => ({ ...p, allow_reference: e.target.checked }))}
-                />
-              </label>
-              <label className="settings-toggle-row">
-                <span style={{ fontSize: 13, fontWeight: 500 }}>{t('settings.archive.allowReadEdit')}</span>
-                <input
-                  type="checkbox"
-                  checked={archivePolicy.allow_read_edit}
-                  onChange={(e) => setArchivePolicy((p) => ({ ...p, allow_read_edit: e.target.checked }))}
-                />
-              </label>
-              <label className="settings-toggle-row">
-                <span style={{ fontSize: 13, fontWeight: 500 }}>{t('settings.archive.allowTools')}</span>
-                <input
-                  type="checkbox"
-                  checked={archivePolicy.allow_tools}
-                  onChange={(e) => setArchivePolicy((p) => ({ ...p, allow_tools: e.target.checked }))}
-                />
-              </label>
             </div>
           </section>
 

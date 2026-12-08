@@ -69,6 +69,7 @@ type UserSettingsUpdate struct {
 // quiz, teaching, and collab default to false unless explicitly enabled.
 type WorkbenchToolsConfig struct {
 	Quiz     bool `json:"quiz"`
+	Memory   bool `json:"memory"`
 	Teaching bool `json:"teaching"`
 	Collab   bool `json:"collab"`
 }
@@ -86,6 +87,9 @@ func ParseWorkbenchToolsMap(prefs map[string]any) WorkbenchToolsConfig {
 	case map[string]any:
 		if v, ok := m["quiz"].(bool); ok {
 			cfg.Quiz = v
+		}
+		if v, ok := m["memory"].(bool); ok {
+			cfg.Memory = v
 		}
 		if v, ok := m["teaching"].(bool); ok {
 			cfg.Teaching = v

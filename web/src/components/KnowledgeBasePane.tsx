@@ -39,6 +39,8 @@ import {
   Laptop,
   Loader2,
   Lock,
+  MoreVertical,
+  PanelLeftClose,
   PenLine,
   PenTool,
   Quote,
@@ -418,6 +420,7 @@ interface SidebarProps {
   onPullDocShareUpdate?: (doc: DocSummary) => Promise<void>;
   onPushDocShareUpdate?: (doc: DocSummary, linkedShare: ShareItem) => Promise<void>;
   onRevealDoc?: (doc: DocSummary) => void;
+  onCollapseSidebar?: () => void;
 }
 
 export const KnowledgeSidebar: React.FC<SidebarProps> = ({
@@ -460,6 +463,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   onPullDocShareUpdate,
   onPushDocShareUpdate,
   onRevealDoc,
+  onCollapseSidebar,
 }) => {
   const dialog = useDialog();
   const accountKey = cloudUser?.id || 'guest';
@@ -1034,6 +1038,17 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
           >
             <FilePlus size={14} /> 文档
           </button>
+          {onCollapseSidebar && (
+            <button
+              type="button"
+              className="btn btn-sm btn-icon desktop-only-control"
+              onClick={onCollapseSidebar}
+              title="收起知识库侧栏"
+              aria-label="收起知识库侧栏"
+            >
+              <PanelLeftClose size={14} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -2202,6 +2217,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [showVersions, setShowVersions] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const mobileMoreRef = useRef<HTMLDivElement>(null);
   const [versions, setVersions] = useState<DocVersion[]>([]);
   const [splitPct, setSplitPct] = useState<number>(() => Number(localStorage.getItem('logos_editor_split') || 50));
   const [ctxMenu, setCtxMenu] = useState<{
@@ -2260,6 +2277,17 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   const activeDocKey = doc ? makeDocMemoryKey(doc.id, doc.storage || 'local') : '';
   const activeDocKeyRef = useRef<string>(activeDocKey);
   activeDocKeyRef.current = activeDocKey;
+
+  useEffect(() => {
+    if (!mobileMoreOpen) return;
+    const onDown = (ev: MouseEvent) => {
+      if (mobileMoreRef.current && !mobileMoreRef.current.contains(ev.target as Node)) {
+        setMobileMoreOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [mobileMoreOpen]);
 
   const flushPendingDraft = useCallback(() => {
     if (draftFlushTimerRef.current) {
@@ -3602,102 +3630,104 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             )}
           </div>
 
-          <div className="editor-action-group">
-            {doc.source_share_id && onSyncDocFromShare && (() => {
-              const remoteShare = shareItemsById?.get(doc.source_share_id);
-              const hasUpd = !!remoteShare && hasRemoteShareUpdate(doc.source_share_updated_at, remoteShare.updated_at);
-              return (
-                <button
-                  className={`btn btn-sm btn-icon-only icon-tip-btn ${hasUpd ? 'btn-primary' : ''}`}
-                  data-tip={hasUpd ? '共享源文档已有更新，点击同步' : '从共享区同步更新'}
-                  aria-label="从共享区同步更新"
-                  disabled={syncingDocShare}
-                  onClick={() => void onSyncDocFromShare(doc)}
-                >
-                  <RefreshCw size={13} className={syncingDocShare ? 'spin' : ''} />
-                </button>
-              );
-            })()}
-            {(() => {
-              const linked = findLinkedPublishedShare(myShares, docStorage, 'doc', doc.id);
-              if (!linked || !onPushDocShareUpdate) return null;
-              const unified = deriveUnifiedDocMeta(content, doc.path || path, title || doc.title);
-              return (
+          <div className="editor-action-group" style={{ position: 'relative' }}>
+            <div className="editor-secondary-desktop">
+              {doc.source_share_id && onSyncDocFromShare && (() => {
+                const remoteShare = shareItemsById?.get(doc.source_share_id);
+                const hasUpd = !!remoteShare && hasRemoteShareUpdate(doc.source_share_updated_at, remoteShare.updated_at);
+                return (
+                  <button
+                    className={`btn btn-sm btn-icon-only icon-tip-btn ${hasUpd ? 'btn-primary' : ''}`}
+                    data-tip={hasUpd ? '共享源文档已有更新，点击同步' : '从共享区同步更新'}
+                    aria-label="从共享区同步更新"
+                    disabled={syncingDocShare}
+                    onClick={() => void onSyncDocFromShare(doc)}
+                  >
+                    <RefreshCw size={13} className={syncingDocShare ? 'spin' : ''} />
+                  </button>
+                );
+              })()}
+              {(() => {
+                const linked = findLinkedPublishedShare(myShares, docStorage, 'doc', doc.id);
+                if (!linked || !onPushDocShareUpdate) return null;
+                const unified = deriveUnifiedDocMeta(content, doc.path || path, title || doc.title);
+                return (
+                  <button
+                    className="btn btn-sm btn-icon-only icon-tip-btn"
+                    data-tip="同步改动更新到原共享链接"
+                    aria-label="更新已共享文档"
+                    style={{ color: 'var(--accent)' }}
+                    disabled={syncingDocShare}
+                    onClick={() =>
+                      void onPushDocShareUpdate(
+                        {
+                          ...doc,
+                          book_id: bookId,
+                          group_name: groupName,
+                          title: unified.title,
+                          path: unified.path,
+                          content,
+                        },
+                        linked,
+                      )
+                    }
+                  >
+                    <Upload size={13} />
+                  </button>
+                );
+              })()}
+              {!IS_PORTABLE_EDITION && onShareDoc && (
                 <button
                   className="btn btn-sm btn-icon-only icon-tip-btn"
-                  data-tip="同步改动更新到原共享链接"
-                  aria-label="更新已共享文档"
-                  style={{ color: 'var(--accent)' }}
-                  disabled={syncingDocShare}
-                  onClick={() =>
-                    void onPushDocShareUpdate(
-                      {
-                        ...doc,
-                        book_id: bookId,
-                        group_name: groupName,
-                        title: unified.title,
-                        path: unified.path,
-                        content,
-                      },
-                      linked,
-                    )
-                  }
+                  data-tip="发布共享"
+                  aria-label="发布共享"
+                  onClick={() => {
+                    const unified = deriveUnifiedDocMeta(content, doc.path || path, title || doc.title);
+                    onShareDoc({
+                      ...doc,
+                      book_id: bookId,
+                      group_name: groupName,
+                      title: unified.title,
+                      path: unified.path,
+                      content,
+                    });
+                  }}
                 >
-                  <Upload size={13} />
+                  <Share2 size={13} />
                 </button>
-              );
-            })()}
-            {!IS_PORTABLE_EDITION && onShareDoc && (
+              )}
+              {(!isDocEffectivelyArchived(doc, books) || archivePolicy.allow_reference) && (
+                <button
+                  className="btn btn-sm btn-icon-only icon-tip-btn"
+                  data-tip="引用"
+                  aria-label="引用"
+                  onClick={() => onReferenceInChat(doc)}
+                >
+                  <AtSign size={13} />
+                </button>
+              )}
               <button
-                className="btn btn-sm btn-icon-only icon-tip-btn"
-                data-tip="发布共享"
-                aria-label="发布共享"
+                className={`btn btn-sm btn-icon-only icon-tip-btn ${exporting ? 'is-muted' : ''}`}
+                data-tip="导出PDF"
+                data-tip-align="right"
+                aria-label="导出PDF"
+                aria-disabled={exporting}
                 onClick={() => {
-                  const unified = deriveUnifiedDocMeta(content, doc.path || path, title || doc.title);
-                  onShareDoc({
-                    ...doc,
-                    book_id: bookId,
-                    group_name: groupName,
-                    title: unified.title,
-                    path: unified.path,
-                    content,
-                  });
+                  if (!exporting) void handleExportPDF();
                 }}
               >
-                <Share2 size={13} />
+                {exporting ? <Loader2 size={13} className="spin" /> : <FileDown size={13} />}
               </button>
-            )}
-            {(!isDocEffectivelyArchived(doc, books) || archivePolicy.allow_reference) && (
               <button
-                className="btn btn-sm btn-icon-only icon-tip-btn"
-                data-tip="引用"
-                aria-label="引用"
-                onClick={() => onReferenceInChat(doc)}
+                className={`btn btn-sm btn-icon-only icon-tip-btn ${showVersions ? 'btn-primary' : ''}`}
+                data-tip="版本历史"
+                data-tip-align="right"
+                aria-label="版本历史"
+                onClick={loadVersions}
               >
-                <AtSign size={13} />
+                <History size={13} />
               </button>
-            )}
-            <button
-              className={`btn btn-sm btn-icon-only icon-tip-btn ${exporting ? 'is-muted' : ''}`}
-              data-tip="导出PDF"
-              data-tip-align="right"
-              aria-label="导出PDF"
-              aria-disabled={exporting}
-              onClick={() => {
-                if (!exporting) void handleExportPDF();
-              }}
-            >
-              {exporting ? <Loader2 size={13} className="spin" /> : <FileDown size={13} />}
-            </button>
-            <button
-              className={`btn btn-sm btn-icon-only icon-tip-btn ${showVersions ? 'btn-primary' : ''}`}
-              data-tip="版本历史"
-              data-tip-align="right"
-              aria-label="版本历史"
-              onClick={loadVersions}
-            >
-              <History size={13} />
-            </button>
+            </div>
             <button
               className={`btn btn-sm btn-icon-only icon-tip-btn ${dirty ? 'btn-primary' : 'is-muted'}`}
               data-tip={dirty ? '保存' : '已保存'}
@@ -3710,26 +3740,76 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             >
               {saving ? <Loader2 size={13} className="spin" /> : <Save size={13} />}
             </button>
-            {onToggleArchive && (
+            <div className="editor-secondary-desktop">
+              {onToggleArchive && (
+                <button
+                  className={`btn btn-sm btn-icon-only icon-tip-btn ${doc.archived ? 'btn-primary' : ''}`}
+                  data-tip={doc.archived ? '取消归档' : '归档'}
+                  data-tip-align="right"
+                  aria-label={doc.archived ? '取消归档' : '归档'}
+                  onClick={() => void onToggleArchive(doc.id, !doc.archived, docStorage)}
+                >
+                  {doc.archived ? <ArchiveRestore size={13} /> : <Archive size={13} />}
+                </button>
+              )}
               <button
-                className={`btn btn-sm btn-icon-only icon-tip-btn ${doc.archived ? 'btn-primary' : ''}`}
-                data-tip={doc.archived ? '取消归档' : '归档'}
+                className="btn btn-sm btn-danger btn-icon-only icon-tip-btn"
+                data-tip="删除"
                 data-tip-align="right"
-                aria-label={doc.archived ? '取消归档' : '归档'}
-                onClick={() => void onToggleArchive(doc.id, !doc.archived, docStorage)}
+                aria-label="删除"
+                onClick={askDeleteDoc}
               >
-                {doc.archived ? <ArchiveRestore size={13} /> : <Archive size={13} />}
+                <Trash2 size={13} />
               </button>
-            )}
-            <button
-              className="btn btn-sm btn-danger btn-icon-only icon-tip-btn"
-              data-tip="删除"
-              data-tip-align="right"
-              aria-label="删除"
-              onClick={askDeleteDoc}
-            >
-              <Trash2 size={13} />
-            </button>
+            </div>
+
+            <div ref={mobileMoreRef} className="mobile-only-btn" style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className={`btn btn-sm btn-icon-only ${mobileMoreOpen ? 'btn-primary' : ''}`}
+                onClick={() => setMobileMoreOpen((v) => !v)}
+                aria-label="更多操作"
+                title="更多操作"
+              >
+                <MoreVertical size={14} />
+              </button>
+              {mobileMoreOpen && (
+                <div className="editor-mobile-more-menu" onClick={(e) => e.stopPropagation()}>
+                  {(!isDocEffectivelyArchived(doc, books) || archivePolicy.allow_reference) && (
+                    <button type="button" onClick={() => { setMobileMoreOpen(false); onReferenceInChat(doc); }}>
+                      <AtSign size={14} /> 引用至助手
+                    </button>
+                  )}
+                  {!IS_PORTABLE_EDITION && onShareDoc && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMoreOpen(false);
+                        const unified = deriveUnifiedDocMeta(content, doc.path || path, title || doc.title);
+                        onShareDoc({ ...doc, book_id: bookId, group_name: groupName, title: unified.title, path: unified.path, content });
+                      }}
+                    >
+                      <Share2 size={14} /> 发布共享
+                    </button>
+                  )}
+                  <button type="button" onClick={() => { setMobileMoreOpen(false); if (!exporting) void handleExportPDF(); }}>
+                    <FileDown size={14} /> 导出 PDF
+                  </button>
+                  <button type="button" onClick={() => { setMobileMoreOpen(false); loadVersions(); }}>
+                    <History size={14} /> 版本历史
+                  </button>
+                  {onToggleArchive && (
+                    <button type="button" onClick={() => { setMobileMoreOpen(false); void onToggleArchive(doc.id, !doc.archived, docStorage); }}>
+                      {doc.archived ? <ArchiveRestore size={14} /> : <Archive size={14} />}
+                      {doc.archived ? '取消归档' : '归档文档'}
+                    </button>
+                  )}
+                  <button type="button" style={{ color: 'var(--danger)' }} onClick={() => { setMobileMoreOpen(false); askDeleteDoc(); }}>
+                    <Trash2 size={14} /> 删除文档
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>

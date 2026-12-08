@@ -14,7 +14,7 @@
       "0409": {
         "identity": {
           "name": "Logos.Portable",
-          "version": "1.0.1.0"
+          "version": "1.0.2.0"
         },
         "description": "Logos Portable — 免安装离线知识库与本地智能助手桌面版",
         "minimum-os": "win7",
@@ -28,18 +28,18 @@
     "#1": {
       "0000": {
         "fixed": {
-          "file_version": "1.0.1.0",
-          "product_version": "1.0.1.0"
+          "file_version": "1.0.2.0",
+          "product_version": "1.0.2.0"
         },
         "info": {
           "0409": {
             "CompanyName": "Logos",
             "FileDescription": "Logos 离线便携版",
-            "FileVersion": "1.0.1.0",
+            "FileVersion": "1.0.2.0",
             "InternalName": "LogosPortable",
-            "OriginalFilename": "Logos-Portable-v1.0.1.exe",
+            "OriginalFilename": "Logos-Portable-v1.0.2.exe",
             "ProductName": "Logos Portable",
-            "ProductVersion": "1.0.1.0"
+            "ProductVersion": "1.0.2.0"
           }
         }
       }

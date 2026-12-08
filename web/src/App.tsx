@@ -9,6 +9,10 @@ import {
   HardDrive,
   MessageSquare,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
   ScanLine,
   Settings,
   ShieldAlert,
@@ -46,7 +50,7 @@ import {
   setActiveAccountId,
   setAuthToken,
 } from './api';
-import { IS_PORTABLE_EDITION } from './config/edition';
+import { IS_PORTABLE_EDITION, storagePrefix } from './config/edition';
 import { saveStoredLocale, useI18n } from './i18n';
 import { browserLocalStore, hasDesktopNativeVault, isWebCloudOnlyClient } from './services/localStore';
 import {
@@ -183,6 +187,28 @@ export const App: React.FC = () => {
 
   const [leftWidth, setLeftWidth] = useState<number>(() => Number(localStorage.getItem('logos_left_w') || 275));
   const [rightWidth, setRightWidth] = useState<number>(() => Number(localStorage.getItem('logos_right_w') || 390));
+  const [leftCollapsed, setLeftCollapsed] = useState<boolean>(() => localStorage.getItem(storagePrefix('logos_left_collapsed_v1')) === '1');
+  const [rightCollapsed, setRightCollapsed] = useState<boolean>(() => localStorage.getItem(storagePrefix('logos_right_collapsed_v1')) === '1');
+
+  const toggleLeftCollapsed = useCallback(() => {
+    setLeftCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(storagePrefix('logos_left_collapsed_v1'), next ? '1' : '0');
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  const toggleRightCollapsed = useCallback(() => {
+    setRightCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(storagePrefix('logos_right_collapsed_v1'), next ? '1' : '0');
+      } catch {}
+      return next;
+    });
+  }, []);
 
   const [books, setBooks] = useState<Book[]>([]);
   const [docs, setDocs] = useState<DocSummary[]>([]);
@@ -2589,21 +2615,32 @@ export const App: React.FC = () => {
       </div>
       <header className="topbar">
         <div className="brand">
+          {(centerMode === 'kb' || centerMode === 'tools') && (
+            <button
+              type="button"
+              className={`btn btn-icon btn-sm desktop-only-control ${leftCollapsed ? 'btn-primary' : ''}`}
+              onClick={toggleLeftCollapsed}
+              title={leftCollapsed ? '展开左侧知识库栏' : '收起左侧知识库栏'}
+              aria-label={leftCollapsed ? '展开左侧知识库栏' : '收起左侧知识库栏'}
+            >
+              {leftCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+            </button>
+          )}
           <img src={logosIcon} alt="Logos" />
           <div className="brand-title">{t('app.name')}</div>
           {IS_PORTABLE_EDITION && (
-            <span className="badge" style={{ marginLeft: 4 }}>
+            <span className="badge" style={{ marginLeft: 2 }}>
               {t('app.portableBadge')}
             </span>
           )}
           {!IS_PORTABLE_EDITION && connError && (
-            <span className="badge badge-danger" style={{ marginLeft: 4 }}>
+            <span className="badge badge-danger" style={{ marginLeft: 2 }}>
               离线
             </span>
           )}
         </div>
 
-        <div className="topbar-center">
+        <div className={`topbar-center ${IS_PORTABLE_EDITION ? 'is-portable-tabs' : 'is-formal-tabs'}`}>
           <button
             className={`mode-tab ${centerMode === 'kb' ? 'active' : ''}`}
             onClick={() => {
@@ -2765,6 +2802,15 @@ export const App: React.FC = () => {
           <button className="btn btn-icon" onClick={() => setShowSettings(true)} title={t('topbar.settings')}>
             <Settings size={16} />
           </button>
+          <button
+            type="button"
+            className={`btn btn-icon desktop-only-control ${rightCollapsed ? 'btn-primary' : ''}`}
+            onClick={toggleRightCollapsed}
+            title={rightCollapsed ? '展开右侧助手栏' : '收起右侧助手栏'}
+            aria-label={rightCollapsed ? '展开右侧助手栏' : '收起右侧助手栏'}
+          >
+            {rightCollapsed ? <PanelRightOpen size={15} /> : <PanelRightClose size={15} />}
+          </button>
         </div>
       </header>
 
@@ -2785,9 +2831,9 @@ export const App: React.FC = () => {
 
       <main className="workspace">
         <aside
-          className={`pane pane-sidebar ${centerMode === 'kb' && mobilePane === 'sidebar' ? 'mobile-active' : ''}`}
+          className={`pane pane-sidebar ${leftCollapsed ? 'desktop-collapsed' : ''} ${centerMode === 'kb' && mobilePane === 'sidebar' ? 'mobile-active' : ''}`}
           style={{ width: leftWidth, position: 'relative', display: centerMode === 'share' || centerMode === 'resources' ? 'none' : undefined }}
-          aria-hidden={centerMode === 'share' || centerMode === 'resources'}
+          aria-hidden={centerMode === 'share' || centerMode === 'resources' || leftCollapsed}
           {...bindMdDropZone('sidebar', centerMode === 'kb' || centerMode === 'tools')}
         >
           {dropZoneHover === 'sidebar' && (centerMode === 'kb' || centerMode === 'tools') && (
@@ -2876,11 +2922,12 @@ export const App: React.FC = () => {
               });
             }}
             onRevealBook={(b) => void handleRevealBook(b)}
+            onCollapseSidebar={toggleLeftCollapsed}
           />
         </aside>
 
         <div
-          className="resizer-v"
+          className={`resizer-v ${leftCollapsed ? 'desktop-collapsed' : ''}`}
           style={{ display: centerMode === 'share' || centerMode === 'resources' ? 'none' : undefined }}
           onMouseDown={startResizeLeft}
           title="拖动调整左侧栏宽度"
@@ -2940,6 +2987,7 @@ export const App: React.FC = () => {
                 }}
                 onReferenceInChat={(doc) => {
                   setDocRefs((prev) => (prev.some((x) => x.id === doc.id) ? prev : [...prev, doc]));
+                  setRightCollapsed(false);
                   setMobilePane('chat');
                 }}
                 onAskAssistant={(prompt, doc) => {
@@ -2947,6 +2995,7 @@ export const App: React.FC = () => {
                     setDocRefs((prev) => (prev.some((x) => x.id === doc.id) ? prev : [...prev, doc]));
                   }
                   setExternalPrompt(prompt);
+                  setRightCollapsed(false);
                   setMobilePane('chat');
                 }}
                 quizEnabled={workbenchTools.quiz}
@@ -3037,6 +3086,7 @@ export const App: React.FC = () => {
                 onCreateDocFromTool={(title, md) => void handleCreateDocFromTool(title, md)}
                 onSendToAssistant={(prompt) => {
                   setExternalPrompt(prompt);
+                  setRightCollapsed(false);
                   setMobilePane('chat');
                 }}
                 onShareImageBlob={IS_PORTABLE_EDITION ? undefined : (file, previewUrl, imgTitle) => {
@@ -3072,6 +3122,7 @@ export const App: React.FC = () => {
                 onOpenMembership={() => setShowMembership(true)}
                 onSendToAssistant={(prompt) => {
                   setExternalPrompt(prompt);
+                  setRightCollapsed(false);
                   setMobilePane('chat');
                 }}
                 onSendFileToTool={(toolId, file) => {
@@ -3119,11 +3170,12 @@ export const App: React.FC = () => {
           )}
         </section>
 
-        <div className="resizer-v" onMouseDown={startResizeRight} title="拖动调整右侧栏宽度" />
+        <div className={`resizer-v ${rightCollapsed ? 'desktop-collapsed' : ''}`} onMouseDown={startResizeRight} title="拖动调整右侧栏宽度" />
 
         <aside
-          className={`pane pane-chat ${mobilePane === 'chat' ? 'mobile-active' : ''}`}
+          className={`pane pane-chat ${rightCollapsed ? 'desktop-collapsed' : ''} ${mobilePane === 'chat' ? 'mobile-active' : ''}`}
           style={{ width: rightWidth }}
+          aria-hidden={rightCollapsed}
         >
           <ChatAssistantPane
             shareRefs={IS_PORTABLE_EDITION ? [] : shareRefs}
@@ -3159,6 +3211,7 @@ export const App: React.FC = () => {
             externalSessionId={externalChatSessionId}
             onConsumeExternalSession={() => setExternalChatSessionId(null)}
             workbenchTools={workbenchTools}
+            onCollapseChat={toggleRightCollapsed}
             onMobileBack={() => setMobilePane('center')}
             theme={theme}
           />
