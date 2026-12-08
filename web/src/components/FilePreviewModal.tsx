@@ -14,6 +14,7 @@ import {
   FileText,
   Image as ImageIcon,
   Loader2,
+  Lock,
   Maximize2,
   Music,
   PlusCircle,
@@ -23,8 +24,11 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { api, getAuthHeaders, handlePDFExportDelivery, resolveArtifactUrl, saveBlobToDevice } from '../api';
+import { LogosLockError, parseLockError } from '../services/localLock';
+import type { LockDescriptor } from '../types';
 import { useDialog } from './DialogContext';
 import { MarkdownLatexView } from './MarkdownLatexView';
+import { PasswordModal } from './PasswordModal';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -92,7 +96,7 @@ function detectPreviewKind(filename: string, mimeType = ''): PreviewKind {
     return 'image';
   }
   if (ext === 'md' || ext === 'markdown' || mime === 'text/markdown') return 'markdown';
-  if (['doc', 'docx', 'pptx', 'xlsx', 'rtf', 'odt'].includes(ext)) return 'office';
+  if (['doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'rtf', 'odt'].includes(ext)) return 'office';
   if (['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac'].includes(ext) || mime.startsWith('audio/')) return 'audio';
   if (['mp4', 'webm', 'mov', 'm4v'].includes(ext) || mime.startsWith('video/')) return 'video';
   if (
@@ -229,11 +233,36 @@ interface ProviderProps {
   children: React.ReactNode;
 }
 
+async function assertPreviewResponseOk(resp: Response, target: FilePreviewTarget, fallbackPrefix: string) {
+  if (resp.ok) return;
+  let errBody: any = null;
+  try {
+    errBody = await resp.json();
+  } catch {}
+  if (resp.status === 423 || errBody?.locked) {
+    throw new LogosLockError(
+      errBody?.error || '资源已设置密码锁定，请先输入密码解锁',
+      errBody?.lock || {
+        target_type: 'vault',
+        target_id: target.relPath || '',
+        scope: target.scope || 'uploads',
+        rel_path: target.relPath || '',
+        title: target.filename,
+        storage: 'cloud',
+      },
+    );
+  }
+  throw new Error(errBody?.error || `${fallbackPrefix} (HTTP ${resp.status})`);
+}
+
 export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKBDoc, children }) => {
   const dialog = useDialog();
   const [target, setTarget] = useState<FilePreviewTarget | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState('');
+  const [lockedDesc, setLockedDesc] = useState<LockDescriptor | null>(null);
+  const [pwdModalOpen, setPwdModalOpen] = useState(false);
+  const [reloadSeq, setReloadSeq] = useState(0);
 
   // State per loaded file
   const [blobUrl, setBlobUrl] = useState('');
@@ -314,6 +343,7 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
     setBlobUrl('');
     setBlobRefObj(null);
     setErr('');
+    setLockedDesc(null);
 
     if (!target) return () => {};
 
@@ -354,7 +384,7 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
           }
           if (target.url) {
             const resp = await fetch(resolveArtifactUrl(target.url), { headers: getAuthHeaders() });
-            if (!resp.ok) throw new Error(`加载文件失败 (${resp.status})`);
+            await assertPreviewResponseOk(resp, target, '加载文件失败');
             const b = await resp.blob();
             const f = new window.File([b], target.filename, { type: b.type });
             const b64 = await fileToBase64(f);
@@ -379,7 +409,7 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
           const resp = await fetch(fullUrl, {
             headers: fullUrl.startsWith('blob:') || fullUrl.startsWith('data:') ? undefined : getAuthHeaders(),
           });
-          if (!resp.ok) throw new Error(`读取文件失败 (HTTP ${resp.status})`);
+          await assertPreviewResponseOk(resp, target, '读取文件失败');
           loadedBlob = await resp.blob();
         } else {
           throw new Error('缺少可用文件地址');
@@ -441,7 +471,14 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
         }
       } catch (e: any) {
         if (!cancelled) {
-          setErr(e?.message || '文件预览加载失败');
+          const lock = parseLockError(e, 'cloud');
+          if (lock) {
+            setLockedDesc(lock);
+            setPwdModalOpen(true);
+            setErr(e?.message || '该文件已设置密码锁定，请先输入密码解锁');
+          } else {
+            setErr(e?.message || '文件预览加载失败');
+          }
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -454,7 +491,7 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
       cleanupPdf();
       if (localObjUrl) URL.revokeObjectURL(localObjUrl);
     };
-  }, [target]);
+  }, [target, reloadSeq]);
 
   const jumpToPage = (pageNum: number) => {
     if (pdfNumPages <= 0) return;
@@ -494,13 +531,20 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
       }
       if (target.url) {
         const resp = await fetch(resolveArtifactUrl(target.url), { headers: getAuthHeaders() });
-        if (!resp.ok) throw new Error(`下载失败 (${resp.status})`);
+        await assertPreviewResponseOk(resp, target, '下载失败');
         const b = await resp.blob();
         const saved = await saveBlobToDevice(b, target.filename);
         dialog.toast(saved.savedPath ? `已保存：${saved.savedPath}` : `已下载：${saved.filename}`, 'success');
       }
     } catch (e: any) {
-      dialog.toast(e?.message || '保存失败', 'error');
+      const lock = parseLockError(e, 'cloud');
+      if (lock) {
+        setLockedDesc(lock);
+        setPwdModalOpen(true);
+        dialog.toast(e?.message || '该文件已锁定，请先解锁', 'info');
+      } else {
+        dialog.toast(e?.message || '保存失败', 'error');
+      }
     }
   };
 
@@ -711,11 +755,18 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
                 </div>
               ) : err ? (
                 <div className="file-preview-center-state">
-                  <div style={{ color: 'var(--danger)', fontWeight: 600 }}>{err}</div>
-                  {(target.url || target.file) && (
-                    <button type="button" className="btn btn-sm btn-primary" onClick={() => void handleDownload()}>
-                      <Download size={13} /> 下载到本地查看
+                  {lockedDesc && <Lock size={34} color="var(--accent)" />}
+                  <div style={{ color: lockedDesc ? 'var(--text)' : 'var(--danger)', fontWeight: 600 }}>{err}</div>
+                  {lockedDesc ? (
+                    <button type="button" className="btn btn-sm btn-primary" onClick={() => setPwdModalOpen(true)}>
+                      <Lock size={13} /> 输入密码解锁
                     </button>
+                  ) : (
+                    (target.url || target.file) && (
+                      <button type="button" className="btn btn-sm btn-primary" onClick={() => void handleDownload()}>
+                        <Download size={13} /> 下载到本地查看
+                      </button>
+                    )
                   )}
                 </div>
               ) : kind === 'pdf' && pdfDoc ? (
@@ -787,6 +838,22 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
           </div>
         </div>
       )}
+      <PasswordModal
+        open={pwdModalOpen && !!lockedDesc}
+        mode="unlock"
+        targetType={lockedDesc?.target_type || 'vault'}
+        targetId={lockedDesc?.target_id || ''}
+        scope={lockedDesc?.scope || target?.scope || 'uploads'}
+        relPath={lockedDesc?.rel_path || target?.relPath || ''}
+        title={lockedDesc?.title || target?.filename || ''}
+        storage={lockedDesc?.storage || 'cloud'}
+        onClose={() => setPwdModalOpen(false)}
+        onSuccess={() => {
+          setLockedDesc(null);
+          setPwdModalOpen(false);
+          setReloadSeq((n) => n + 1);
+        }}
+      />
     </FilePreviewContext.Provider>
   );
 };

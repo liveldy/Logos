@@ -25,6 +25,7 @@ import (
 	"logos-server/internal/config"
 	"logos-server/internal/db"
 	"logos-server/internal/kb"
+	"logos-server/internal/locks"
 	"logos-server/internal/tools"
 )
 
@@ -40,11 +41,12 @@ type Session struct {
 }
 
 type ChatSegment struct {
-	Type    string          `json:"type"`              // thinking | tool | text | ask_user
-	Content string          `json:"content,omitempty"` // thinking or text content
-	Tool    *ToolCallRecord `json:"tool,omitempty"`    // tool call snapshot
-	Ask     *AskUserPrompt  `json:"ask,omitempty"`     // interactive ask_user card snapshot
-	Done    bool            `json:"done,omitempty"`    // true when segment finished
+	Type           string          `json:"type"`              // thinking | tool | text | ask_user | password_prompt
+	Content        string          `json:"content,omitempty"` // thinking or text content
+	Tool           *ToolCallRecord `json:"tool,omitempty"`    // tool call snapshot
+	Ask            *AskUserPrompt  `json:"ask,omitempty"`     // interactive ask_user card snapshot
+	PasswordPrompt *PasswordPrompt `json:"password_prompt,omitempty"`
+	Done           bool            `json:"done,omitempty"` // true when segment finished
 }
 
 type Message struct {
@@ -104,8 +106,9 @@ type RunSnapshot struct {
 	Reasoning      string           `json:"reasoning,omitempty"`
 	ToolCalls      []ToolCallRecord `json:"tool_calls,omitempty"`
 	Segments       []ChatSegment    `json:"segments,omitempty"`
-	PendingAsk     *AskUserPrompt   `json:"pending_ask,omitempty"`
-	LastSeq        int              `json:"last_seq"`
+	PendingAsk      *AskUserPrompt   `json:"pending_ask,omitempty"`
+	PendingPassword *PasswordPrompt  `json:"pending_password,omitempty"`
+	LastSeq         int              `json:"last_seq"`
 	Error          string           `json:"error,omitempty"`
 	CreatedAt      string           `json:"created_at"`
 	UpdatedAt      string           `json:"updated_at"`
@@ -122,6 +125,7 @@ type LiveRun struct {
 	serverSuspended bool
 	interjectCh     chan string
 	askReplyCh      chan AskUserReply
+	pwReplyCh       chan PasswordPromptReply
 	events          []SequencedEvent
 	subs            map[chan SequencedEvent]struct{}
 	done            bool
@@ -776,11 +780,14 @@ type LLMOverride struct {
 }
 
 type LocalDocRef struct {
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	Path     string `json:"path"`
-	Content  string `json:"content"`
-	Archived bool   `json:"archived,omitempty"`
+	ID              string `json:"id"`
+	Title           string `json:"title"`
+	Path            string `json:"path"`
+	Content         string `json:"content"`
+	Archived        bool   `json:"archived,omitempty"`
+	Locked          bool   `json:"locked,omitempty"`
+	HasPassword     bool   `json:"has_password,omitempty"`
+	BookHasPassword bool   `json:"book_has_password,omitempty"`
 }
 
 func (a *Assistant) SetShareManager(sm ShareAccessor) {
@@ -815,6 +822,7 @@ type ChatRequest struct {
 	Skills         []auth.AssistantSkill  `json:"skills,omitempty"`
 	ClientSettings map[string]any         `json:"client_settings,omitempty"`
 	MemoryDecks    []map[string]any       `json:"memory_decks,omitempty"`
+	LocalCatalog   []LocalCatalogItem     `json:"local_catalog,omitempty"`
 	SkipUserSave   bool                   `json:"-"`
 	ResumePartial  string                `json:"-"`
 }
@@ -892,6 +900,7 @@ func (a *Assistant) StartBackgroundRun(parentBgCtx context.Context, ownerID, cli
 		Cancel:      cancel,
 		interjectCh: make(chan string, 8),
 		askReplyCh:  make(chan AskUserReply, 4),
+		pwReplyCh:   make(chan PasswordPromptReply, 4),
 		subs:        make(map[chan SequencedEvent]struct{}),
 		snapshot: RunSnapshot{
 			ID:        runID,
@@ -1194,12 +1203,40 @@ func (lr *LiveRun) applyEvent(evt StreamEvent) {
 			}
 			lr.snapshot.Segments = segs
 		}
+	case "password_prompt":
+		if prompt, ok := evt.Data.(*PasswordPrompt); ok && prompt != nil {
+			cp := *prompt
+			lr.snapshot.Status = "waiting_user"
+			lr.snapshot.PendingPassword = &cp
+			segs := lr.snapshot.Segments
+			if n := len(segs); n > 0 && segs[n-1].Type == "thinking" {
+				segs[n-1].Done = true
+			}
+			segs = append(segs, ChatSegment{Type: "password_prompt", PasswordPrompt: &cp})
+			lr.snapshot.Segments = segs
+		}
+	case "password_resolved":
+		if prompt, ok := evt.Data.(*PasswordPrompt); ok && prompt != nil {
+			cp := *prompt
+			lr.snapshot.Status = "running"
+			lr.snapshot.PendingPassword = nil
+			segs := lr.snapshot.Segments
+			for i := len(segs) - 1; i >= 0; i-- {
+				if segs[i].Type == "password_prompt" && segs[i].PasswordPrompt != nil && segs[i].PasswordPrompt.ID == cp.ID {
+					segs[i].PasswordPrompt = &cp
+					segs[i].Done = true
+					break
+				}
+			}
+			lr.snapshot.Segments = segs
+		}
 	case "interject_turn":
 		lr.snapshot.Content = ""
 		lr.snapshot.Reasoning = ""
 		lr.snapshot.ToolCalls = nil
 		lr.snapshot.Segments = nil
 		lr.snapshot.PendingAsk = nil
+		lr.snapshot.PendingPassword = nil
 	case "done":
 		if msg, ok := evt.Data.(*Message); ok && msg != nil {
 			lr.snapshot.AssistantMsgID = msg.ID
@@ -1426,6 +1463,14 @@ func (a *Assistant) executeChatSession(
 				if d, dErr := a.kbMgr.GetDocForWithPolicy(ownerID, rid, archPolicy.AllowReference); dErr == nil && d != nil {
 					activeIDs = append(activeIDs, d.ID)
 					refItems = append(refItems, map[string]string{"id": d.ID, "title": d.Title})
+				} else if le, isLock := locks.AsLockedError(dErr); isLock {
+					if tid, tTitle, _, _, lkErr := a.kbMgr.LookupLockTargetFor(ownerID, locks.TargetDoc, rid); lkErr == nil {
+						activeIDs = append(activeIDs, tid)
+						refItems = append(refItems, map[string]string{"id": tid, "title": tTitle})
+					} else if le.TargetID != "" {
+						activeIDs = append(activeIDs, le.TargetID)
+						refItems = append(refItems, map[string]string{"id": le.TargetID, "title": le.Title})
+					}
 				}
 			}
 			if len(activeIDs) > 0 {
@@ -1540,14 +1585,14 @@ func (a *Assistant) executeChatSession(
 
 	// Multi-round agentic tool loop
 	msCfg := a.resolveMetaSearchForRequest(ownerID, req.MetaSearch)
-	loopCtx := WithMemoryDecks(WithClientSettings(WithLiveRun(auth.WithArchivePolicy(auth.WithMetaSearchConfig(WithWorkbenchTools(auth.WithResolvedLLM(ctx, auth.ResolvedLLM{
+	loopCtx := WithLocalCatalog(WithMemoryDecks(WithClientSettings(WithLiveRun(auth.WithArchivePolicy(auth.WithMetaSearchConfig(WithWorkbenchTools(auth.WithResolvedLLM(ctx, auth.ResolvedLLM{
 		Provider:      snap.LLMProvider,
 		BaseURL:       snap.LLMBaseURL,
 		APIKey:        snap.LLMAPIKey,
 		Model:         snap.LLMModel,
 		DefaultPolicy: snap.DefaultPolicy,
 		Temperature:   snap.Temperature,
-	}), wb), msCfg), archPolicy), lr), req.ClientSettings), req.MemoryDecks)
+	}), wb), msCfg), archPolicy), lr), req.ClientSettings), req.MemoryDecks), req.LocalCatalog)
 	var allToolCalls []ToolCallRecord
 	var fullText strings.Builder
 	var fullReasoning strings.Builder
@@ -2538,7 +2583,7 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID 
 	if hasVision {
 		visionDirective = `1. 【原生视觉模态优先】你当前配置的模型具备原生多模态识图能力：当用户随附图片时，图片已直接附在消息中，你能直接看到图片像素与文字公式：
    - 对用户上传的图片（题图、电路图、结构图、截图、手写笔记等），请**优先直接运用你自己的视觉理解**进行阅读分析、解答或直接写出 Logos 绘图语法并调用 diagram_render 渲染，**不要**先重复调用 image_to_diagram 或 doc_convert 对图片再识别一遍；
-   - 仅当（a）附件是 PDF/Word（.doc/.docx）等非图片文档，（b）用户明确要求使用图像转换工作台/OCR 工具，或（c）大图细节密集、自身视觉看图仍不确定需要补充 OCR/结构化转换时，才调用 image_to_diagram 或 doc_convert。`
+   - 仅当（a）附件是 PDF/Word（.doc/.docx）/PPT（.ppt/.pptx）/Excel（.xls/.xlsx）等非图片文档，（b）用户明确要求使用图像转换工作台/OCR 工具，或（c）大图细节密集、自身视觉看图仍不确定需要补充 OCR/结构化转换时，才调用 image_to_diagram 或 doc_convert。`
 	}
 
 	quizLine := "   - quiz_engine: 【当前已在工作台设置中禁用】请勿调用；如用户请求出题/生成测验交互卷，请提示用户前往「设置 -> 工作台」开启「测验」。"
@@ -2564,7 +2609,7 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID 
 %s
 2. 知识库支持「书籍（Book，包含书名、封面、作者、简介元信息）」、「书籍内分组（group_name）」和文档章节（Markdown + LaTeX，行内公式 $...$，块级公式 $$...$$）。当需要创建、修改、移动/重命名或删除文档或书籍时，必须调用 kb_propose_create / kb_propose_update / kb_propose_move / kb_propose_delete / kb_propose_book_create / kb_propose_book_update / kb_propose_book_delete 提交提案；如需整理或重命名工作区上传文件或生成产物文件（uploads / artifacts），可调用 workspace_list_files 与 workspace_move_file。系统默认会征求用户许可，若提案处于 pending_user_approval 状态，请明确告诉用户「已提交变更提案，请在页面确认允许后生效」，绝不要假装已经直接写入。
 3. 工作台工具与当前启用状态（请严格遵守，仅在对应功能启用时调用，禁用状态下绝不要调用）：
-   - doc_convert: 【始终启用】文档转换器（图/PDF/DOC/DOCX -> MD+LaTeX，支持 page_range 指定页面区间并自动联动绘图工具转换文档内嵌图像，以及 mode="export_pdf" 导出排版 PDF）
+   - doc_convert: 【始终启用】文档转换器（图/PDF/DOC/DOCX/PPT/PPTX/XLS/XLSX -> Logos Markdown+LaTeX，支持 page_range 指定页面区间并自动联动绘图工具转换文档内嵌图像，以及 mode="export_pdf" 导出排版 PDF）
    - web_download: 联网文件下载工具（支持根据提供的 http/https 链接下载 PDF、论文、图像、Markdown、文档或压缩包至当前对话工作区，下载后可直接使用返回的 file_path 调用 doc_convert 等工具解析）
    - meta_search: 【始终启用】聚合 SearXNG/Bing/百度/搜狗/Wikipedia/GitHub/OpenAlex/arXiv 搜索
    - diagram_render: 【始终启用】即时科学绘图引擎（支持顶部 title: 与底部 caption: 标题标注，无需外部编译零延迟渲染 SVG，也支持传 image_path 转图）：
@@ -2579,6 +2624,7 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID 
 4. 交互与设置协同规范：
    - ask_user（交互式询问）：当且仅当用户请求存在明显歧义、缺少关键偏好、或存在多种互斥实施路径时，调用 ask_user 给出 2-4 个最可能的快捷选项供用户确认（界面的自由输入框会自动附带）；明确的任务切勿无故反问，严禁每轮都调用。
    - assistant_settings_get / assistant_settings_update：仅当用户明确要求查询或修改知明 Logos 设置项（如界面语言、模型/温度、语言学、聚合搜索、工作台开关、通知、已归档文档权限、助手全局规则）时调用。
+   - 密码加密与 1 小时解锁冷却（kb_protect / vault_protect）：知识库的文档、书籍与资源仓的文件/文件夹均支持设置密码和移除密码；操作受密码保护的资源时，验证一次密码后将在 1 小时冷却期内对用户与助手均免密。若用户在消息中未明确写出密码，切勿让用户在聊天中直接打明文密码：调用 kb_protect / vault_protect 时省略 password 字段（或访问锁定资源自动触发）即可弹出客户端掩码安全密码框，密码绝不经过大模型；即使用户在消息中主动提供了密码，回答中也绝对禁止复述明文密码。已设置密码的资源不支持共享。
 5. 回答精准、结构清晰，优先引用工具实测结果与公式推导步骤。`, visionDirective, quizLine, collabLine, memoryLine, friendLine)
 
 	latestUserText := ""
@@ -2661,13 +2707,19 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID 
 							truncNote = fmt.Sprintf("\n（以上为第 1~%d 字预览，全文共 %d 字；请务必调用 kb_read(target=%q, offset=%d) 读取其余全部内容，切勿遗漏。）", sl.ReturnedEnd, sl.TotalChars, d.ID, *sl.NextOffset)
 						}
 						ctxExtra.WriteString(fmt.Sprintf("\n\n[引用知识库文档: %s (%s, id=%s)]\n```markdown\n%s\n```%s", d.Title, d.Path, d.ID, sl.Content, truncNote))
+					} else if le, isLock := locks.AsLockedError(err); isLock {
+						ctxExtra.WriteString(fmt.Sprintf("\n\n[引用知识库文档《%s》(ref=%s, id=%s) 已设置密码锁定 — 如需读取或操作，请调用 kb_read(target=%q) 触发用户安全密码解锁弹窗（验证后 1 小时内免密）]", le.Title, ref, le.TargetID, ref))
 					} else if ld, ok := localMap[ref]; ok && (!ld.Archived || archPolicy.AllowReference) {
-						sl := sliceMarkdownWithCursor(ld.Content, 0, inlineDocRefLimit, 0, 0)
-						truncNote := ""
-						if sl.HasMore && sl.NextOffset != nil {
-							truncNote = fmt.Sprintf("\n（以上为第 1~%d 字预览，全文共 %d 字；请调用 kb_read(target=%q, offset=%d) 读取其余全部内容，切勿遗漏。）", sl.ReturnedEnd, sl.TotalChars, ld.ID, *sl.NextOffset)
+						if ld.Locked {
+							ctxExtra.WriteString(fmt.Sprintf("\n\n[引用本地知识库文档《%s》(%s, id=%s) 已设置密码锁定 — 如需读取内容，请调用 kb_read(target=%q) 触发本地安全密码解锁弹窗（验证后 1 小时内免密）]", ld.Title, ld.Path, ld.ID, ld.ID))
+						} else {
+							sl := sliceMarkdownWithCursor(ld.Content, 0, inlineDocRefLimit, 0, 0)
+							truncNote := ""
+							if sl.HasMore && sl.NextOffset != nil {
+								truncNote = fmt.Sprintf("\n（以上为第 1~%d 字预览，全文共 %d 字；请调用 kb_read(target=%q, offset=%d) 读取其余全部内容，切勿遗漏。）", sl.ReturnedEnd, sl.TotalChars, ld.ID, *sl.NextOffset)
+							}
+							ctxExtra.WriteString(fmt.Sprintf("\n\n[引用本地知识库文档: %s (%s, id=%s)]\n```markdown\n%s\n```%s", ld.Title, ld.Path, ld.ID, sl.Content, truncNote))
 						}
-						ctxExtra.WriteString(fmt.Sprintf("\n\n[引用本地知识库文档: %s (%s, id=%s)]\n```markdown\n%s\n```%s", ld.Title, ld.Path, ld.ID, sl.Content, truncNote))
 					}
 				}
 				if len(shareRefs) > 0 && a.shareMgr != nil {
@@ -3083,6 +3135,7 @@ func (a *Assistant) assistantToolsForWorkbench(ownerID string, wb WorkbenchTools
 	out := append(list, kbTools...)
 	out = append(out, assistantSettingsAndAskToolsDef()...)
 	isReg := ownerID != "" && !strings.HasPrefix(ownerID, "client_")
+	out = append(out, lockProtectToolsDef(a.authSvc != nil && isReg)...)
 	if a.socialMgr != nil && (ownerID == "" || isReg) {
 		out = append(out, friendAssistantToolsDef()...)
 	}
@@ -3120,6 +3173,10 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 	}
 	if name == "assistant_settings_get" || name == "assistant_settings_update" {
 		outStr, res, err := a.executeAssistantSettingsTool(ctx, ownerID, name, argsJSON, emit)
+		return outStr, res, nil, err
+	}
+	if name == "kb_protect" || name == "vault_protect" {
+		outStr, res, err := a.executeProtectTool(ctx, ownerID, sess.ID, tcID, name, argsJSON, emit)
 		return outStr, res, nil, err
 	}
 	if strings.HasPrefix(name, "friends_") || strings.HasPrefix(name, "collab_") {
@@ -3164,7 +3221,10 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		}
 		action := strings.TrimPrefix(name, "kb_propose_")
 		if action != "book_create" && strings.TrimSpace(p.BookID) != "" {
-			if _, bErr := a.kbMgr.GetBookForWithPolicy(ownerID, p.BookID, archPolicy.AllowReadEdit); bErr != nil {
+			if bErr := a.withLockRetry(ctx, ownerID, sess.ID, tcID, emit, func() error {
+				_, e := a.kbMgr.GetBookForWithPolicy(ownerID, p.BookID, archPolicy.AllowReadEdit)
+				return e
+			}); bErr != nil {
 				return "", nil, nil, bErr
 			}
 		}
@@ -3180,8 +3240,12 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		if action == "book_create" {
 			target = p.Title
 		}
-		prop, err := a.kbMgr.CreateProposalFor(ownerID, sess.ID, "", action, target, p.Title, p.Reason, string(payloadJSON))
-		if err != nil {
+		var prop *kb.Proposal
+		if err := a.withLockRetry(ctx, ownerID, sess.ID, tcID, emit, func() error {
+			var cErr error
+			prop, cErr = a.kbMgr.CreateProposalFor(ownerID, sess.ID, "", action, target, p.Title, p.Reason, string(payloadJSON))
+			return cErr
+		}); err != nil {
 			return "", nil, nil, err
 		}
 		policy := a.currentSessionPolicy(ownerID, sess.ID, sess.PermissionPolicy)
@@ -3205,7 +3269,40 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		if err != nil {
 			return "", nil, nil, err
 		}
-		b, _ := json.Marshal(map[string]any{"ok": true, "documents": docs})
+		seenID := map[string]bool{}
+		for _, d := range docs {
+			seenID[d.ID] = true
+		}
+		var localBooks []LocalCatalogItem
+		for _, lc := range localCatalogFromContext(ctx) {
+			if lc.Archived && !allowListArch {
+				continue
+			}
+			if lc.Kind == "book" {
+				localBooks = append(localBooks, lc)
+				continue
+			}
+			if lc.Kind == "doc" && !seenID[lc.ID] {
+				docs = append(docs, kb.DocSummary{
+					ID:          lc.ID,
+					BookID:      lc.BookID,
+					Path:        lc.Path,
+					Title:       lc.Title,
+					Archived:    lc.Archived,
+					HasPassword: lc.HasPassword,
+					Locked:      lc.Locked,
+				})
+				seenID[lc.ID] = true
+			}
+		}
+		outMap := map[string]any{"ok": true, "documents": docs}
+		if books, bErr := a.kbMgr.ListBooksFor(ownerID); bErr == nil && len(books) > 0 {
+			outMap["books"] = books
+		}
+		if len(localBooks) > 0 {
+			outMap["local_books"] = localBooks
+		}
+		b, _ := json.Marshal(outMap)
 		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("列出 %d 篇知识库文档", len(docs))}, nil, nil
 
 	case "kb_search":
@@ -3242,8 +3339,12 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 			TargetID:   p.Target,
 			Archived:   p.Archived,
 		})
-		prop, err := a.kbMgr.CreateProposalFor(ownerID, sess.ID, "", action, p.Target, "", p.Reason, string(payloadBytes))
-		if err != nil {
+		var prop *kb.Proposal
+		if err := a.withLockRetry(ctx, ownerID, sess.ID, tcID, emit, func() error {
+			var cErr error
+			prop, cErr = a.kbMgr.CreateProposalFor(ownerID, sess.ID, "", action, p.Target, "", p.Reason, string(payloadBytes))
+			return cErr
+		}); err != nil {
 			return "", nil, nil, err
 		}
 		policy := a.currentSessionPolicy(ownerID, sess.ID, sess.PermissionPolicy)
@@ -3271,19 +3372,46 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		}
 		_ = json.Unmarshal([]byte(argsJSON), &p)
 		allowReadRef := archPolicy.AllowReference || archPolicy.AllowReadEdit
-		doc, err := a.kbMgr.GetDocForWithPolicy(ownerID, p.Target, allowReadRef)
-		if err != nil && err != kb.ErrArchived {
-			if ld, ok := a.lookupCachedLocalDoc(ownerID, sess.ID, p.Target); ok && (!ld.Archived || allowReadRef) {
-				doc = &kb.Document{
-					ID:        ld.ID,
-					Path:      ld.Path,
-					Title:     ld.Title,
-					Content:   ld.Content,
-					WordCount: utf8.RuneCountInString(ld.Content),
-				}
-				err = nil
+		var doc *kb.Document
+		err := a.withLockRetry(ctx, ownerID, sess.ID, tcID, emit, func() error {
+			var gErr error
+			doc, gErr = a.kbMgr.GetDocForWithPolicy(ownerID, p.Target, allowReadRef)
+			if gErr == nil && doc != nil {
+				return nil
 			}
-		}
+			if _, isLock := locks.AsLockedError(gErr); isLock {
+				return gErr
+			}
+			if gErr != kb.ErrArchived {
+				if ld, ok := a.lookupCachedLocalDoc(ownerID, sess.ID, p.Target); ok && (!ld.Archived || allowReadRef) {
+					if ld.Locked {
+						return &localLockedError{le: &locks.LockedError{
+							TargetType: locks.TargetDoc,
+							TargetID:   ld.ID,
+							Title:      ld.Title,
+						}}
+					}
+					doc = &kb.Document{
+						ID:              ld.ID,
+						Path:            ld.Path,
+						Title:           ld.Title,
+						Content:         ld.Content,
+						HasPassword:     ld.HasPassword,
+						BookHasPassword: ld.BookHasPassword,
+						WordCount:       utf8.RuneCountInString(ld.Content),
+					}
+					return nil
+				}
+				if lc, ok := findLocalCatalogItem(ctx, locks.TargetDoc, p.Target); ok && (!lc.Archived || allowReadRef) {
+					return &localLockedError{le: &locks.LockedError{
+						TargetType: locks.TargetDoc,
+						TargetID:   lc.ID,
+						Title:      lc.Title,
+					}}
+				}
+			}
+			return gErr
+		})
 		if err != nil {
 			return "", nil, nil, err
 		}
@@ -3460,8 +3588,12 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 			if tgt == "" {
 				continue
 			}
-			prev, gErr := a.kbMgr.GetDocForWithPolicy(ownerID, tgt, archPolicy.AllowReadEdit)
-			if gErr != nil {
+			var prev *kb.Document
+			if gErr := a.withLockRetry(ctx, ownerID, sess.ID, tcID, emit, func() error {
+				var e error
+				prev, e = a.kbMgr.GetDocForWithPolicy(ownerID, tgt, archPolicy.AllowReadEdit)
+				return e
+			}); gErr != nil {
 				return "", nil, nil, gErr
 			}
 			if tracker != nil {
@@ -3497,8 +3629,12 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 			action = "batch_move"
 		}
 		payloadBytes, _ := json.Marshal(payload)
-		prop, err := a.kbMgr.CreateProposalFor(ownerID, sess.ID, "", action, payload.Items[0].DocID, "", p.Reason, string(payloadBytes))
-		if err != nil {
+		var prop *kb.Proposal
+		if err := a.withLockRetry(ctx, ownerID, sess.ID, tcID, emit, func() error {
+			var cErr error
+			prop, cErr = a.kbMgr.CreateProposalFor(ownerID, sess.ID, "", action, payload.Items[0].DocID, "", p.Reason, string(payloadBytes))
+			return cErr
+		}); err != nil {
 			return "", nil, nil, err
 		}
 		policy := a.currentSessionPolicy(ownerID, sess.ID, sess.PermissionPolicy)
@@ -3549,9 +3685,16 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		if !strings.HasPrefix(lowResolved, strings.ToLower(upClean)) && !strings.HasPrefix(lowResolved, strings.ToLower(artClean)) {
 			return "", nil, nil, fmt.Errorf("仅支持读取当前用户 uploads 或 artifacts 工作区文件")
 		}
+		if err := a.withLockRetry(ctx, ownerID, sess.ID, tcID, emit, func() error {
+			if a.authSvc != nil && a.authSvc.LockManager() != nil {
+				return a.authSvc.LockManager().CheckUserFSPathUnlocked(uploadsDir, artifactsDir, ownerID, resolved)
+			}
+			return nil
+		}); err != nil {
+			return "", nil, nil, err
+		}
 		ext := strings.ToLower(filepath.Ext(resolved))
-		switch ext {
-		case ".pdf", ".doc", ".docx", ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif":
+		if ext == ".ppt" || ext == ".pptx" || ext == ".xls" || ext == ".xlsx" || ext == ".pdf" || ext == ".doc" || ext == ".docx" || ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".webp" || ext == ".bmp" || ext == ".gif" {
 			return "", nil, nil, fmt.Errorf("文件 %s 为富媒体/二进制格式，请先调用 doc_convert(file_path=%q) 转为 Markdown 后再阅读产物", filepath.Base(resolved), resolved)
 		}
 		rawBytes, rErr := os.ReadFile(resolved)
@@ -3618,8 +3761,12 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		}
 		results := make([]map[string]any, 0, len(p.Items))
 		for _, it := range p.Items {
-			info, mErr := a.moveWorkspaceFile(ownerID, sess.ID, it.Source, it.TargetPath, it.TargetScope)
-			if mErr != nil {
+			var info map[string]any
+			if mErr := a.withLockRetry(ctx, ownerID, sess.ID, tcID, emit, func() error {
+				var e error
+				info, e = a.moveWorkspaceFile(ownerID, sess.ID, it.Source, it.TargetPath, it.TargetScope)
+				return e
+			}); mErr != nil {
 				return "", nil, nil, mErr
 			}
 			results = append(results, info)
@@ -3654,8 +3801,12 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 				target = p.Path
 			}
 		} else if p.Target != "" {
-			prev, gErr := a.kbMgr.GetDocForWithPolicy(ownerID, p.Target, archPolicy.AllowReadEdit)
-			if gErr != nil {
+			var prev *kb.Document
+			if gErr := a.withLockRetry(ctx, ownerID, sess.ID, tcID, emit, func() error {
+				var e error
+				prev, e = a.kbMgr.GetDocForWithPolicy(ownerID, p.Target, archPolicy.AllowReadEdit)
+				return e
+			}); gErr != nil {
 				return "", nil, nil, gErr
 			}
 			if tracker != nil && prev != nil {
@@ -3664,8 +3815,12 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 				}
 			}
 		}
-		prop, err := a.kbMgr.CreateProposalFor(ownerID, sess.ID, "", action, target, p.Title, p.Reason, p.Content)
-		if err != nil {
+		var prop *kb.Proposal
+		if err := a.withLockRetry(ctx, ownerID, sess.ID, tcID, emit, func() error {
+			var cErr error
+			prop, cErr = a.kbMgr.CreateProposalFor(ownerID, sess.ID, "", action, target, p.Title, p.Reason, p.Content)
+			return cErr
+		}); err != nil {
 			return "", nil, nil, err
 		}
 
@@ -3712,18 +3867,23 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 				}
 			}
 		}
-		res, err := a.registry.ExecuteWithProgress(ctx, "assistant", sess.ID, name, execArgs, func(u tools.ProgressUpdate) {
-			emit(StreamEvent{
-				Type: "tool_progress",
-				Data: map[string]any{
-					"id":        tcID,
-					"name":      name,
-					"progress":  u.Percent,
-					"processed": u.Processed,
-					"total":     u.Total,
-					"stage":     u.Stage,
-				},
+		var res *tools.Result
+		err := a.withLockRetry(ctx, ownerID, sess.ID, tcID, emit, func() error {
+			var e error
+			res, e = a.registry.ExecuteWithProgress(ctx, "assistant", sess.ID, name, execArgs, func(u tools.ProgressUpdate) {
+				emit(StreamEvent{
+					Type: "tool_progress",
+					Data: map[string]any{
+						"id":        tcID,
+						"name":      name,
+						"progress":  u.Percent,
+						"processed": u.Processed,
+						"total":     u.Total,
+						"stage":     u.Stage,
+					},
+				})
 			})
+			return e
 		})
 		if err != nil {
 			return "", res, nil, err
@@ -3982,6 +4142,12 @@ func (a *Assistant) listWorkspaceFilesForOwner(ownerID, scopeFilter string) []ma
 	}
 	_, uploadsDir, artifactsDir := a.cfg.UserDirs(ownerID)
 	scopeFilter = strings.ToLower(strings.TrimSpace(scopeFilter))
+	var vaultLocks map[string]bool
+	var cooldowns map[string]int64
+	if a.authSvc != nil && a.authSvc.LockManager() != nil {
+		vaultLocks = a.authSvc.LockManager().ListVaultLocks(ownerID)
+		cooldowns = a.authSvc.LockManager().ListUnlockCooldowns(ownerID)
+	}
 	var out []map[string]any
 	scan := func(scope, root string) {
 		if scopeFilter != "" && scopeFilter != "all" && scopeFilter != scope {
@@ -4002,6 +4168,16 @@ func (a *Assistant) listWorkspaceFilesForOwner(ownerID, scopeFilter string) []ma
 				"rel_path":  relSlash,
 				"filename":  d.Name(),
 				"file_path": p,
+			}
+			if len(vaultLocks) > 0 {
+				st := locks.EvalVaultState(scope, relSlash, vaultLocks, cooldowns)
+				if st.HasPassword {
+					item["has_password"] = true
+					item["locked"] = st.Locked
+					if st.UnlockedUntil > 0 {
+						item["unlocked_until"] = st.UnlockedUntil
+					}
+				}
 			}
 			if scope == "artifacts" {
 				item["download_url"] = tools.BuildArtifactURL(ownerID, relSlash)
@@ -4027,13 +4203,25 @@ func (a *Assistant) moveWorkspaceFile(ownerID, sessionID, source, targetRel, tar
 	upClean := filepath.Clean(uploadsDir)
 	artClean := filepath.Clean(artifactsDir)
 
-	var srcScope string
+	var srcScope, srcRelSlash string
 	if strings.HasPrefix(strings.ToLower(srcAbs), strings.ToLower(upClean+string(filepath.Separator))) {
 		srcScope = "uploads"
+		if rel, err := filepath.Rel(upClean, srcAbs); err == nil {
+			srcRelSlash = filepath.ToSlash(rel)
+		}
 	} else if strings.HasPrefix(strings.ToLower(srcAbs), strings.ToLower(artClean+string(filepath.Separator))) {
 		srcScope = "artifacts"
+		if rel, err := filepath.Rel(artClean, srcAbs); err == nil {
+			srcRelSlash = filepath.ToSlash(rel)
+		}
 	} else {
 		return nil, fmt.Errorf("仅支持移动 uploads 或 artifacts 工作区文件；知识库文档请使用 kb_propose_move")
+	}
+
+	if a.authSvc != nil && a.authSvc.LockManager() != nil && srcRelSlash != "" {
+		if err := a.authSvc.LockManager().CheckVaultUnlocked(ownerID, srcScope, srcRelSlash); err != nil {
+			return nil, err
+		}
 	}
 
 	dstScope := strings.ToLower(strings.TrimSpace(targetScope))
@@ -4065,6 +4253,11 @@ func (a *Assistant) moveWorkspaceFile(ownerID, sessionID, source, targetRel, tar
 		}
 		return map[string]any{"scope": dstScope, "rel_path": cleanRel, "file_path": dstAbs, "download_url": dl}, nil
 	}
+	if a.authSvc != nil && a.authSvc.LockManager() != nil {
+		if err := a.authSvc.LockManager().CheckVaultUnlocked(ownerID, dstScope, cleanRel); err != nil {
+			return nil, err
+		}
+	}
 	if _, err := os.Stat(dstAbs); err == nil {
 		return nil, fmt.Errorf("目标路径已存在同名文件: %s", cleanRel)
 	}
@@ -4089,6 +4282,10 @@ func (a *Assistant) moveWorkspaceFile(ownerID, sessionID, source, targetRel, tar
 			return nil, cpErr
 		}
 		_ = os.Remove(srcAbs)
+	}
+
+	if a.authSvc != nil && a.authSvc.LockManager() != nil && srcRelSlash != "" {
+		a.authSvc.LockManager().MoveVaultLock(ownerID, srcScope, srcRelSlash, dstScope, cleanRel, false)
 	}
 
 	dlURL := ""

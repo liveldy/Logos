@@ -246,6 +246,79 @@ def test_image_only_and_twocol_pdf():
         print("[PASS] Two-Column Scanned PDF ordering preserved")
 
 
+def test_ppt_and_excel_conversion():
+    from openpyxl import Workbook
+    from pptx import Presentation
+    from lxml import etree as lxml_et
+
+    with tempfile.TemporaryDirectory() as td:
+        # 1. Synthetic PPTX with title, bullets, table, OMML math, and speaker notes
+        pptx_path = Path(td) / "lecture.pptx"
+        prs = Presentation()
+        slide = prs.slides.add_slide(prs.slide_layouts[1])
+        slide.shapes.title.text = "信号与系统导论"
+        tf = slide.placeholders[1].text_frame
+        tf.text = "线性时不变系统性质"
+        p2 = tf.add_paragraph()
+        p2.level = 1
+        p2.text = "满足叠加原理与时不变性"
+        # Add table
+        tbl = slide.shapes.add_table(2, 2, 100000, 3000000, 4000000, 1000000).table
+        tbl.cell(0, 0).text = "域"
+        tbl.cell(0, 1).text = "算子"
+        tbl.cell(1, 0).text = "频域"
+        tbl.cell(1, 1).text = "H(jw)"
+        # Add OMML math element onto text box paragraph
+        tb = slide.shapes.add_textbox(100000, 4500000, 4000000, 500000)
+        mp = tb.text_frame.paragraphs[0]
+        omath_xml = """
+        <m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+          <m:f><m:num><m:r><m:t>1</m:t></m:r></m:num><m:den><m:r><m:t>s</m:t></m:r></m:den></m:f>
+        </m:oMath>
+        """
+        mp._p.append(lxml_et.fromstring(omath_xml))
+        slide.notes_slide.notes_text_frame.text = "课上重点强调因果性"
+        prs.save(str(pptx_path))
+
+        res_pptx = convert_document(pptx_path)
+        md_pptx = res_pptx["markdown"]
+        assert "## 第 1 页：信号与系统导论" in md_pptx, md_pptx
+        assert "| 域 | 算子 |" in md_pptx, md_pptx
+        assert r"\frac{1}{s}" in md_pptx, md_pptx
+        assert "演讲者备注" in md_pptx and "因果性" in md_pptx, md_pptx
+        print("[PASS] PPTX -> Logos MD+LaTeX:", res_pptx["engine_used"])
+
+        # 2. Synthetic XLSX with multi-sheet + merged cells
+        xlsx_path = Path(td) / "metrics.xlsx"
+        wb = Workbook()
+        ws1 = wb.active
+        ws1.title = "实验数据"
+        ws1.append(["指标", "数值", "单位"])
+        ws1.append(["中心频率", 2.4, "GHz"])
+        ws1.append(["采样点数", 1024, "点"])
+        ws2 = wb.create_sheet("说明")
+        ws2["A1"] = "分组"
+        ws2.merge_cells("A1:B1")
+        ws2["A2"] = "第一组"
+        ws2["B2"] = "正常"
+        wb.save(str(xlsx_path))
+
+        res_xlsx = convert_document(xlsx_path)
+        md_xlsx = res_xlsx["markdown"]
+        assert "## 工作表：实验数据" in md_xlsx, md_xlsx
+        assert "| 指标 | 数值 | 单位 |" in md_xlsx, md_xlsx
+        assert "| 采样点数 | 1024 | 点 |" in md_xlsx, md_xlsx
+        assert "## 工作表：说明" in md_xlsx, md_xlsx
+        print("[PASS] XLSX -> Logos MD:", res_xlsx["engine_used"])
+
+        # 3. Legacy HTML-saved .xls & SpreadsheetML XML .xls
+        html_xls = Path(td) / "export.xls"
+        html_xls.write_text("<html><body><table><tr><th>词汇</th><th>频率</th></tr><tr><td>entropy</td><td>42</td></tr></table></body></html>", encoding="utf-8")
+        res_xls = convert_document(html_xls)
+        assert "| 词汇 | 频率 |" in res_xls["markdown"] and "| entropy | 42 |" in res_xls["markdown"]
+        print("[PASS] Legacy HTML .xls -> Logos MD:", res_xls["engine_used"])
+
+
 def _pil_png_bytes(im: Image.Image) -> bytes:
     import io as _io
     buf = _io.BytesIO()
@@ -262,4 +335,5 @@ if __name__ == "__main__":
     test_pdf_page_range_and_figure_extraction()
     test_image_only_and_twocol_pdf()
     test_image_to_diagram()
+    test_ppt_and_excel_conversion()
     print("ALL WORKER TESTS PASSED")

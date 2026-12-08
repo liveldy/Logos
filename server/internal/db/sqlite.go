@@ -560,8 +560,32 @@ func migrate(db *sql.DB) error {
 		`ALTER TABLE users ADD COLUMN shared_chars_total INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE chat_sessions ADD COLUMN archived INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE chat_sessions ADD COLUMN archived_at TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE books ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE documents ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''`,
 	} {
 		_, _ = db.Exec(alt)
+	}
+	for _, lockStmt := range []string{
+		`CREATE TABLE IF NOT EXISTS resource_locks (
+			owner_id TEXT NOT NULL,
+			scope TEXT NOT NULL,
+			rel_path TEXT NOT NULL,
+			password_hash TEXT NOT NULL,
+			updated_at DATETIME NOT NULL,
+			PRIMARY KEY (owner_id, scope, rel_path)
+		);`,
+		`CREATE TABLE IF NOT EXISTS unlock_cooldowns (
+			owner_id TEXT NOT NULL,
+			target_kind TEXT NOT NULL,
+			target_key TEXT NOT NULL,
+			unlocked_until INTEGER NOT NULL,
+			PRIMARY KEY (owner_id, target_kind, target_key)
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_unlock_cooldowns_exp ON unlock_cooldowns(owner_id, unlocked_until);`,
+	} {
+		if _, err := db.Exec(lockStmt); err != nil {
+			return fmt.Errorf("migration lock table failed: %w", err)
+		}
 	}
 	_, _ = db.Exec(`
 		UPDATE users

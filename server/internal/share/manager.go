@@ -26,6 +26,7 @@ import (
 	"logos-server/internal/config"
 	"logos-server/internal/db"
 	"logos-server/internal/kb"
+	"logos-server/internal/locks"
 )
 
 // MaxShareBytes enforces the 32 MB ceiling per shared book, document, or image.
@@ -136,9 +137,11 @@ type HolosPanelAction struct {
 }
 
 type CreateOptions struct {
-	AutoApprove  bool
-	ReviewerID   string
-	ReviewerName string
+	AutoApprove      bool
+	ReviewerID       string
+	ReviewerName     string
+	SourceVaultScope string
+	SourceVaultPath  string
 }
 
 type HolosShareEditInput struct {
@@ -490,6 +493,12 @@ func (m *Manager) snapshotArtifacts(shareID, authorID, content string, copied ma
 		}
 		rawName, _ := url.PathUnescape(match[2])
 		cleanName := sanitizeFilename(rawName)
+		if m.authSvc != nil && m.authSvc.LockManager() != nil && authorID != "" {
+			if m.authSvc.LockManager().IsVaultPathProtected(authorID, "artifacts", cleanName) ||
+				m.authSvc.LockManager().IsVaultPathProtected(authorID, "artifacts", strings.TrimLeft(rawName, "/")) {
+				return "", locks.ErrShareLockedForbidden
+			}
+		}
 		var srcPath string
 		if artOwner == "" {
 			srcPath = filepath.Join(snap.ArtifactsDir, cleanName)
@@ -548,6 +557,15 @@ func (m *Manager) CreateImage(authorID, authorName, title, description string, t
 }
 
 func (m *Manager) CreateImageWithOptions(authorID, authorName, title, description string, tags []string, filename, mimeType string, raw []byte, opts CreateOptions) (*ShareItem, error) {
+	if opts.SourceVaultPath != "" && m.authSvc != nil && m.authSvc.LockManager() != nil {
+		scope := strings.TrimSpace(opts.SourceVaultScope)
+		if scope == "" {
+			scope = "uploads"
+		}
+		if m.authSvc.LockManager().IsVaultPathProtected(authorID, scope, opts.SourceVaultPath) {
+			return nil, locks.ErrShareLockedForbidden
+		}
+	}
 	if int64(len(raw)) == 0 {
 		return nil, fmt.Errorf("%w: empty image", ErrInvalid)
 	}
@@ -639,6 +657,20 @@ func (m *Manager) CreateDoc(authorID, authorName string, in CreateDocInput) (*Sh
 }
 
 func (m *Manager) CreateDocWithOptions(authorID, authorName string, in CreateDocInput, opts CreateOptions) (*ShareItem, error) {
+	if opts.SourceVaultPath != "" && m.authSvc != nil && m.authSvc.LockManager() != nil {
+		scope := strings.TrimSpace(opts.SourceVaultScope)
+		if scope == "" {
+			scope = "uploads"
+		}
+		if m.authSvc.LockManager().IsVaultPathProtected(authorID, scope, opts.SourceVaultPath) {
+			return nil, locks.ErrShareLockedForbidden
+		}
+	}
+	if in.SourceDocID != "" && m.kbMgr != nil {
+		if protected, _ := m.kbMgr.IsDocShareProtected(authorID, in.SourceDocID); protected {
+			return nil, locks.ErrShareLockedForbidden
+		}
+	}
 	title := strings.TrimSpace(in.Title)
 	content := in.Content
 	tags := normalizeTags(in.Tags)
@@ -750,6 +782,11 @@ func (m *Manager) CreateBook(authorID, authorName string, in CreateBookInput) (*
 }
 
 func (m *Manager) CreateBookWithOptions(authorID, authorName string, in CreateBookInput, opts CreateOptions) (*ShareItem, error) {
+	if in.SourceBookID != "" && m.kbMgr != nil {
+		if protected, _ := m.kbMgr.IsBookShareProtected(authorID, in.SourceBookID); protected {
+			return nil, locks.ErrShareLockedForbidden
+		}
+	}
 	title := strings.TrimSpace(in.Title)
 	bookAuthor := strings.TrimSpace(in.Author)
 	cover := strings.TrimSpace(in.Cover)
@@ -1297,6 +1334,16 @@ func (m *Manager) UpdateOwnedItem(itemID, actorID string, in UpdateOwnedShareInp
 	}
 	if actorID == "" || item.AuthorID != actorID {
 		return nil, ErrForbidden
+	}
+	if item.Kind == KindDoc && item.SourceDocID != "" && m.kbMgr != nil {
+		if protected, _ := m.kbMgr.IsDocShareProtected(actorID, item.SourceDocID); protected {
+			return nil, locks.ErrShareLockedForbidden
+		}
+	}
+	if item.Kind == KindBook && item.SourceBookID != "" && m.kbMgr != nil {
+		if protected, _ := m.kbMgr.IsBookShareProtected(actorID, item.SourceBookID); protected {
+			return nil, locks.ErrShareLockedForbidden
+		}
 	}
 	m.loadItemPayload(item)
 

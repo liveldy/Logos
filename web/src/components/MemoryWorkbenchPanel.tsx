@@ -253,7 +253,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
         const parsed = parseVocabularyMultiColumn(full.content || '');
         taskStatus.finish(tid, `已解析 ${parsed.cards.length} 条词汇`);
       } else {
-        taskStatus.fail(tid, '无法加载文档正文');
+        taskStatus.fail(tid, summary.locked ? '文档已设置密码锁定，请先解锁' : '无法加载文档正文');
       }
     } catch (e: any) {
       taskStatus.fail(tid, e?.message || '读取文档失败');

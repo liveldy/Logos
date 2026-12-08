@@ -1260,11 +1260,11 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
     [docs, books, allowArchivedTools],
   );
 
-  const docCheckKey = (d: DocSummary) => `${d.storage || 'local'}:${d.id}:${d.updated_at || ''}`;
+  const docCheckKey = (d: DocSummary) => `${d.storage || 'local'}:${d.id}:${d.updated_at || ''}:${d.locked ? 'L' : 'O'}`;
 
   useEffect(() => {
     let cancelled = false;
-    const pending = activeDocs.filter((d) => verifiedQuizDocs[docCheckKey(d)] === undefined);
+    const pending = activeDocs.filter((d) => !d.locked && verifiedQuizDocs[docCheckKey(d)] === undefined);
     if (pending.length === 0) {
       setCheckingQuizDocs(false);
       return;
@@ -1319,7 +1319,11 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
     try {
       const full = await onLoadDocContent(summary);
       if (!full) {
-        dialog.toast('未能读取选中文档内容', 'error');
+        if (summary.locked) {
+          dialog.toast('该文档已设置密码锁定，请在解锁弹窗完成验证后重试导入', 'info');
+        } else {
+          dialog.toast('未能读取选中文档内容', 'error');
+        }
         return;
       }
       if (!isConformantQuizDocument(full.content || '', full.title || summary.title)) {

@@ -38,6 +38,10 @@ type LocalBook struct {
 	SourceShareUpdatedAt string   `json:"source_share_updated_at,omitempty"`
 	Archived             bool     `json:"archived,omitempty"`
 	ArchivedAt           string   `json:"archived_at,omitempty"`
+	HasPassword          bool     `json:"has_password,omitempty"`
+	Locked               bool     `json:"locked,omitempty"`
+	UnlockedUntil        int64    `json:"unlocked_until,omitempty"`
+	PasswordHash         string   `json:"password_hash,omitempty"`
 	CreatedAt            string   `json:"created_at"`
 	UpdatedAt            string   `json:"updated_at"`
 }
@@ -58,6 +62,11 @@ type LocalDoc struct {
 	SourceShareUpdatedAt string   `json:"source_share_updated_at,omitempty"`
 	Archived             bool     `json:"archived,omitempty"`
 	ArchivedAt           string   `json:"archived_at,omitempty"`
+	HasPassword          bool     `json:"has_password,omitempty"`
+	BookHasPassword      bool     `json:"book_has_password,omitempty"`
+	Locked               bool     `json:"locked,omitempty"`
+	UnlockedUntil        int64    `json:"unlocked_until,omitempty"`
+	PasswordHash         string   `json:"password_hash,omitempty"`
 	CreatedAt            string   `json:"created_at"`
 	UpdatedAt            string   `json:"updated_at"`
 }
@@ -72,10 +81,11 @@ type LocalDocVersion struct {
 }
 
 type vaultState struct {
-	Seeded   bool                        `json:"seeded"`
-	Books    []LocalBook                 `json:"books"`
-	Docs     []LocalDoc                  `json:"docs"`
-	Versions map[string][]LocalDocVersion `json:"versions"`
+	Seeded    bool                         `json:"seeded"`
+	Books     []LocalBook                  `json:"books"`
+	Docs      []LocalDoc                   `json:"docs"`
+	Versions  map[string][]LocalDocVersion `json:"versions"`
+	Cooldowns map[string]int64             `json:"cooldowns,omitempty"`
 }
 
 type localArchivePolicy struct {
@@ -99,6 +109,7 @@ type App struct {
 	lastWinState  savedWindowState
 	winWatchStop  chan struct{}
 	archivePolicy localArchivePolicy
+	lockNowFn     func() time.Time
 }
 
 func NewApp() *App {
@@ -342,7 +353,7 @@ func (a *App) LocalListBooks() ([]LocalBook, error) {
 		if b.SortMode == "" {
 			b.SortMode = "manual"
 		}
-		out[i] = b
+		out[i] = a.sanitizeLocalBookLocked(st, b)
 	}
 	return out, nil
 }
@@ -452,6 +463,9 @@ func (a *App) LocalUpdateBook(id, title, author, cover, description string) (*Lo
 			if st.Books[i].Archived && !allowArchived {
 				return nil, errLocalArchived
 			}
+			if lErr := a.checkLocalBookUnlockedLocked(st, &st.Books[i]); lErr != nil {
+				return nil, lErr
+			}
 			if strings.TrimSpace(title) != "" {
 				st.Books[i].Title = strings.TrimSpace(title)
 			}
@@ -472,7 +486,7 @@ func (a *App) LocalUpdateBook(id, title, author, cover, description string) (*Lo
 			if err := a.saveStateLocked(st); err != nil {
 				return nil, err
 			}
-			b := st.Books[i]
+			b := a.sanitizeLocalBookLocked(st, st.Books[i])
 			return &b, nil
 		}
 	}
@@ -483,6 +497,30 @@ func (a *App) LocalDeleteBook(id string, deleteDocs bool) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	st := a.loadStateLocked()
+	var targetBook *LocalBook
+	for i := range st.Books {
+		if st.Books[i].ID == id {
+			cp := st.Books[i]
+			targetBook = &cp
+			break
+		}
+	}
+	if targetBook == nil {
+		return fmt.Errorf("本地书籍不存在")
+	}
+	if lErr := a.checkLocalBookUnlockedLocked(st, targetBook); lErr != nil {
+		return lErr
+	}
+	if deleteDocs {
+		for _, d := range st.Docs {
+			if d.BookID == id {
+				dCopy := d
+				if lErr := a.checkLocalDocUnlockedLocked(st, &dCopy); lErr != nil {
+					return lErr
+				}
+			}
+		}
+	}
 	var targetSlug string
 	keptBooks := make([]LocalBook, 0, len(st.Books))
 	for _, b := range st.Books {
@@ -492,16 +530,15 @@ func (a *App) LocalDeleteBook(id string, deleteDocs bool) error {
 		}
 		keptBooks = append(keptBooks, b)
 	}
-	if targetSlug == "" && len(keptBooks) == len(st.Books) {
-		return fmt.Errorf("本地书籍不存在")
-	}
 	st.Books = keptBooks
+	revokeCooldownLocked(st, "book", id)
 	if deleteDocs {
 		keptDocs := make([]LocalDoc, 0, len(st.Docs))
 		for _, d := range st.Docs {
 			if d.BookID == id {
 				_ = os.Remove(filepath.Join(a.vaultDir, filepath.FromSlash(d.Path)))
 				delete(st.Versions, d.ID)
+				revokeCooldownLocked(st, "doc", d.ID)
 				continue
 			}
 			keptDocs = append(keptDocs, d)
@@ -531,8 +568,14 @@ func (a *App) LocalReorderBookDocs(bookID string, docIDs []string, sortMode stri
 	st := a.loadStateLocked()
 	allowArchived := a.archivePolicy.AllowReadEdit
 	for _, b := range st.Books {
-		if b.ID == bookID && b.Archived && !allowArchived {
-			return errLocalArchived
+		if b.ID == bookID {
+			if b.Archived && !allowArchived {
+				return errLocalArchived
+			}
+			bCopy := b
+			if lErr := a.checkLocalBookUnlockedLocked(st, &bCopy); lErr != nil {
+				return lErr
+			}
 		}
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -564,8 +607,14 @@ func (a *App) LocalRenameBookGroup(bookID, oldGroup, newGroup string) error {
 	st := a.loadStateLocked()
 	allowArchived := a.archivePolicy.AllowReadEdit
 	for _, b := range st.Books {
-		if b.ID == bookID && b.Archived && !allowArchived {
-			return errLocalArchived
+		if b.ID == bookID {
+			if b.Archived && !allowArchived {
+				return errLocalArchived
+			}
+			bCopy := b
+			if lErr := a.checkLocalBookUnlockedLocked(st, &bCopy); lErr != nil {
+				return lErr
+			}
 		}
 	}
 	newGroup = strings.TrimSpace(newGroup)
@@ -584,19 +633,25 @@ func (a *App) LocalListDocs(query string) ([]LocalDoc, error) {
 	q := strings.ToLower(strings.TrimSpace(query))
 	allowSearch := a.archivePolicy.AllowSearch
 	out := make([]LocalDoc, 0, len(st.Docs))
-	for _, d := range st.Docs {
+	for _, rawDoc := range st.Docs {
+		cleanDoc := a.sanitizeLocalDocLocked(st, rawDoc, true)
 		if q != "" {
-			if !allowSearch && isLocalDocArchived(st, d) {
+			if !allowSearch && isLocalDocArchived(st, rawDoc) {
 				continue
 			}
-			if !strings.Contains(strings.ToLower(d.Title), q) &&
-				!strings.Contains(strings.ToLower(d.Path), q) &&
-				!strings.Contains(strings.ToLower(d.Content), q) {
+			if cleanDoc.Locked {
+				if !strings.Contains(strings.ToLower(cleanDoc.Title), q) &&
+					!strings.Contains(strings.ToLower(cleanDoc.Path), q) {
+					continue
+				}
+			} else if !strings.Contains(strings.ToLower(rawDoc.Title), q) &&
+				!strings.Contains(strings.ToLower(rawDoc.Path), q) &&
+				!strings.Contains(strings.ToLower(rawDoc.Content), q) {
 				continue
 			}
 		}
-		d.Storage = "local"
-		out = append(out, d)
+		cleanDoc.Storage = "local"
+		out = append(out, cleanDoc)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].SortOrder != out[j].SortOrder {
@@ -617,8 +672,13 @@ func (a *App) LocalGetDoc(id string) (*LocalDoc, error) {
 			if !allowArchived && isLocalDocArchived(st, d) {
 				return nil, errLocalArchived
 			}
-			d.Storage = "local"
-			return &d, nil
+			dCopy := d
+			if lErr := a.checkLocalDocUnlockedLocked(st, &dCopy); lErr != nil {
+				return nil, lErr
+			}
+			clean := a.sanitizeLocalDocLocked(st, d, false)
+			clean.Storage = "local"
+			return &clean, nil
 		}
 	}
 	return nil, fmt.Errorf("本地文档不存在")
@@ -635,6 +695,10 @@ func (a *App) LocalCreateDoc(bookID, groupName, docPath, title, content string, 
 		if b.ID == bookID {
 			if b.Archived && !allowArchived {
 				return nil, errLocalArchived
+			}
+			bCopy := b
+			if lErr := a.checkLocalBookUnlockedLocked(st, &bCopy); lErr != nil {
+				return nil, lErr
 			}
 			bookSlug = b.Slug
 			break
@@ -697,7 +761,8 @@ func (a *App) LocalCreateDoc(bookID, groupName, docPath, title, content string, 
 	if err := a.saveStateLocked(st); err != nil {
 		return nil, err
 	}
-	return &d, nil
+	clean := a.sanitizeLocalDocLocked(st, d, false)
+	return &clean, nil
 }
 
 func (a *App) LocalUpdateDoc(id, bookID, groupName, docPath, title, content string, tags []string, summary string) (*LocalDoc, error) {
@@ -719,13 +784,22 @@ func (a *App) LocalUpdateDoc(id, bookID, groupName, docPath, title, content stri
 	if !allowArchived && isLocalDocArchived(st, old) {
 		return nil, errLocalArchived
 	}
+	if lErr := a.checkLocalDocUnlockedLocked(st, &old); lErr != nil {
+		return nil, lErr
+	}
 	targetBookID := old.BookID
 	if bookID != "__KEEP__" {
 		targetBookID = bookID
 		if targetBookID != "" {
 			for _, b := range st.Books {
-				if b.ID == targetBookID && b.Archived && !allowArchived {
-					return nil, errLocalArchived
+				if b.ID == targetBookID {
+					if b.Archived && !allowArchived {
+						return nil, errLocalArchived
+					}
+					bCopy := b
+					if lErr := a.checkLocalBookUnlockedLocked(st, &bCopy); lErr != nil {
+						return nil, lErr
+					}
 				}
 			}
 		}
@@ -786,6 +860,7 @@ func (a *App) LocalUpdateDoc(id, bookID, groupName, docPath, title, content stri
 		SourceShareUpdatedAt: old.SourceShareUpdatedAt,
 		Archived:             old.Archived,
 		ArchivedAt:           old.ArchivedAt,
+		PasswordHash:         old.PasswordHash,
 		CreatedAt:            old.CreatedAt,
 		UpdatedAt:            now,
 	}
@@ -805,7 +880,8 @@ func (a *App) LocalUpdateDoc(id, bookID, groupName, docPath, title, content stri
 	if err := a.saveStateLocked(st); err != nil {
 		return nil, err
 	}
-	return &updated, nil
+	clean := a.sanitizeLocalDocLocked(st, updated, false)
+	return &clean, nil
 }
 
 func (a *App) LocalLinkBookShare(bookID, shareID, shareUpdatedAt string) (*LocalBook, error) {
@@ -816,6 +892,14 @@ func (a *App) LocalLinkBookShare(bookID, shareID, shareUpdatedAt string) (*Local
 		if st.Books[i].ID == bookID {
 			if st.Books[i].Archived {
 				return nil, errLocalArchived
+			}
+			if strings.TrimSpace(st.Books[i].PasswordHash) != "" {
+				return nil, fmt.Errorf("已设置密码的书籍不支持共享")
+			}
+			for _, d := range st.Docs {
+				if d.BookID == bookID && strings.TrimSpace(d.PasswordHash) != "" {
+					return nil, fmt.Errorf("书内包含已加密文档，不支持共享")
+				}
 			}
 			st.Books[i].SourceShareID = strings.TrimSpace(shareID)
 			st.Books[i].SourceShareUpdatedAt = strings.TrimSpace(shareUpdatedAt)
@@ -828,7 +912,7 @@ func (a *App) LocalLinkBookShare(bookID, shareID, shareUpdatedAt string) (*Local
 			if err := a.saveStateLocked(st); err != nil {
 				return nil, err
 			}
-			b := st.Books[i]
+			b := a.sanitizeLocalBookLocked(st, st.Books[i])
 			return &b, nil
 		}
 	}
@@ -844,13 +928,19 @@ func (a *App) LocalLinkDocShare(docID, shareID, shareUpdatedAt string) (*LocalDo
 			if isLocalDocArchived(st, st.Docs[i]) {
 				return nil, errLocalArchived
 			}
+			if strings.TrimSpace(st.Docs[i].PasswordHash) != "" {
+				return nil, fmt.Errorf("已设置密码的文档不支持共享")
+			}
+			if pb := findLocalBookByID(st, st.Docs[i].BookID); pb != nil && strings.TrimSpace(pb.PasswordHash) != "" {
+				return nil, fmt.Errorf("所属书籍已设置密码，文档不支持共享")
+			}
 			st.Docs[i].SourceShareID = strings.TrimSpace(shareID)
 			st.Docs[i].SourceShareUpdatedAt = strings.TrimSpace(shareUpdatedAt)
 			st.Docs[i].Storage = "local"
 			if err := a.saveStateLocked(st); err != nil {
 				return nil, err
 			}
-			d := st.Docs[i]
+			d := a.sanitizeLocalDocLocked(st, st.Docs[i], false)
 			return &d, nil
 		}
 	}
@@ -865,9 +955,14 @@ func (a *App) LocalDeleteDoc(id string) error {
 	found := false
 	for _, d := range st.Docs {
 		if d.ID == id {
+			dCopy := d
+			if lErr := a.checkLocalDocUnlockedLocked(st, &dCopy); lErr != nil {
+				return lErr
+			}
 			found = true
 			_ = os.Remove(filepath.Join(a.vaultDir, filepath.FromSlash(d.Path)))
 			delete(st.Versions, id)
+			revokeCooldownLocked(st, "doc", id)
 			continue
 		}
 		kept = append(kept, d)
@@ -890,6 +985,9 @@ func (a *App) LocalSetBookArchived(id string, archived bool) (*LocalBook, error)
 	}
 	for i := range st.Books {
 		if st.Books[i].ID == id {
+			if lErr := a.checkLocalBookUnlockedLocked(st, &st.Books[i]); lErr != nil {
+				return nil, lErr
+			}
 			st.Books[i].Archived = archived
 			st.Books[i].ArchivedAt = archAt
 			st.Books[i].UpdatedAt = now
@@ -902,7 +1000,7 @@ func (a *App) LocalSetBookArchived(id string, archived bool) (*LocalBook, error)
 			if err := a.saveStateLocked(st); err != nil {
 				return nil, err
 			}
-			b := st.Books[i]
+			b := a.sanitizeLocalBookLocked(st, st.Books[i])
 			return &b, nil
 		}
 	}
@@ -924,6 +1022,13 @@ func (a *App) LocalBatchSetBooksArchived(bookIDs []string, archived bool) ([]Loc
 			targets[strings.TrimSpace(bid)] = true
 		}
 	}
+	for i := range st.Books {
+		if targets[st.Books[i].ID] {
+			if lErr := a.checkLocalBookUnlockedLocked(st, &st.Books[i]); lErr != nil {
+				return nil, lErr
+			}
+		}
+	}
 	var updated []LocalBook
 	for i := range st.Books {
 		if targets[st.Books[i].ID] {
@@ -936,7 +1041,7 @@ func (a *App) LocalBatchSetBooksArchived(bookIDs []string, archived bool) ([]Loc
 			if meta, err := json.MarshalIndent(st.Books[i], "", "  "); err == nil {
 				_ = os.WriteFile(filepath.Join(dir, ".logos-book.json"), meta, 0o644)
 			}
-			updated = append(updated, st.Books[i])
+			updated = append(updated, a.sanitizeLocalBookLocked(st, st.Books[i]))
 		}
 	}
 	if err := a.saveStateLocked(st); err != nil {
@@ -959,6 +1064,9 @@ func (a *App) LocalSetDocArchived(id string, archived bool) (*LocalDoc, error) {
 	}
 	for i := range st.Docs {
 		if st.Docs[i].ID == id {
+			if lErr := a.checkLocalDocUnlockedLocked(st, &st.Docs[i]); lErr != nil {
+				return nil, lErr
+			}
 			st.Docs[i].Archived = archived
 			st.Docs[i].ArchivedAt = archAt
 			st.Docs[i].UpdatedAt = now
@@ -966,7 +1074,7 @@ func (a *App) LocalSetDocArchived(id string, archived bool) (*LocalDoc, error) {
 			if err := a.saveStateLocked(st); err != nil {
 				return nil, err
 			}
-			d := st.Docs[i]
+			d := a.sanitizeLocalDocLocked(st, st.Docs[i], true)
 			return &d, nil
 		}
 	}
@@ -988,6 +1096,13 @@ func (a *App) LocalBatchSetDocsArchived(docIDs []string, archived bool) ([]Local
 			targets[strings.TrimSpace(did)] = true
 		}
 	}
+	for i := range st.Docs {
+		if targets[st.Docs[i].ID] {
+			if lErr := a.checkLocalDocUnlockedLocked(st, &st.Docs[i]); lErr != nil {
+				return nil, lErr
+			}
+		}
+	}
 	var updated []LocalDoc
 	for i := range st.Docs {
 		if targets[st.Docs[i].ID] {
@@ -995,7 +1110,7 @@ func (a *App) LocalBatchSetDocsArchived(docIDs []string, archived bool) ([]Local
 			st.Docs[i].ArchivedAt = archAt
 			st.Docs[i].UpdatedAt = now
 			st.Docs[i].Storage = "local"
-			updated = append(updated, st.Docs[i])
+			updated = append(updated, a.sanitizeLocalDocLocked(st, st.Docs[i], true))
 		}
 	}
 	if err := a.saveStateLocked(st); err != nil {
@@ -1011,6 +1126,14 @@ func (a *App) LocalListVersions(docID string) ([]LocalDocVersion, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	st := a.loadStateLocked()
+	for i := range st.Docs {
+		if st.Docs[i].ID == docID {
+			if lErr := a.checkLocalDocUnlockedLocked(st, &st.Docs[i]); lErr != nil {
+				return nil, lErr
+			}
+			break
+		}
+	}
 	list := st.Versions[docID]
 	if list == nil {
 		return []LocalDocVersion{}, nil
@@ -1074,6 +1197,11 @@ func (a *App) LocalRevealPath(kind, id string) (string, error) {
 	case "book":
 		for _, b := range st.Books {
 			if b.ID == id {
+				bCopy := b
+				if lErr := a.checkLocalBookUnlockedLocked(st, &bCopy); lErr != nil {
+					a.mu.Unlock()
+					return "", lErr
+				}
 				target = filepath.Join(a.vaultDir, filepath.FromSlash(b.Slug))
 				isDir = true
 				break
@@ -1083,6 +1211,10 @@ func (a *App) LocalRevealPath(kind, id string) (string, error) {
 		for i := range st.Docs {
 			if st.Docs[i].ID == id || st.Docs[i].Path == id {
 				d := st.Docs[i]
+				if lErr := a.checkLocalDocUnlockedLocked(st, &d); lErr != nil {
+					a.mu.Unlock()
+					return "", lErr
+				}
 				matchedDoc = &d
 				target = filepath.Join(a.vaultDir, filepath.FromSlash(d.Path))
 				break

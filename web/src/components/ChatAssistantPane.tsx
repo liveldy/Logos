@@ -20,15 +20,19 @@ import {
   Gauge,
   Image as ImageIcon,
   Info,
+  KeyRound,
   Loader2,
+  Lock,
   Play,
   Plus,
   Send,
   ShieldCheck,
+  ShieldOff,
   Sparkles,
   Square,
   Trash2,
   Undo2,
+  Unlock,
   Wrench,
   X,
 } from 'lucide-react';
@@ -36,11 +40,13 @@ import { api, DEFAULT_WORKBENCH_TOOLS, downloadUrlAsFile, loadAssistantSkills, r
 import { applyAssistantMemoryCommand, buildMemoryDecksAISnapshot } from '../utils/memoryStore';
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { useI18n } from '../i18n';
+import { browserLocalStore } from '../services/localStore';
 import { taskStatus } from '../utils/taskStatus';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
 import {
   AskUserPrompt,
   AssistantSkill,
+  Book,
   ChatMessage,
   ChatRunSnapshot,
   ChatSegment,
@@ -49,6 +55,7 @@ import {
   ChatSessionsStatsOverview,
   DocSummary,
   Document,
+  PasswordPrompt,
   Proposal,
   ShareItem,
   ShareRefItem,
@@ -58,6 +65,7 @@ import {
   WorkbenchToolsConfig,
 } from '../types';
 import { ProposalCard } from './ApprovalQueuePanel';
+import { PasswordModal } from './PasswordModal';
 import { useDialog } from './DialogContext';
 import { MarkdownLatexView } from './MarkdownLatexView';
 
@@ -177,8 +185,10 @@ function extractMessageRefs(m: ChatMessage): { id: string; title: string; kind?:
 
 interface Props {
   ownerKey?: string;
+  books?: Book[];
   docs: DocSummary[];
   docRefs: DocSummary[];
+  onRefreshKnowledge?: () => Promise<void> | void;
   onRemoveDocRef: (id: string) => void;
   onAddDocRef: (doc: DocSummary) => void;
   shareRefs?: ShareRefItem[];
@@ -206,8 +216,10 @@ interface Props {
 
 export const ChatAssistantPane: React.FC<Props> = ({
   ownerKey = 'guest',
+  books = [],
   docs,
   docRefs,
+  onRefreshKnowledge,
   onRemoveDocRef,
   onAddDocRef,
   shareRefs = [],
@@ -302,6 +314,9 @@ export const ChatAssistantPane: React.FC<Props> = ({
   const [askMultiSel, setAskMultiSel] = useState<Record<string, string[]>>({});
   const [askCustomText, setAskCustomText] = useState<Record<string, string>>({});
   const [askSubmittingId, setAskSubmittingId] = useState('');
+  const [activePasswordPrompt, setActivePasswordPrompt] = useState<PasswordPrompt | null>(null);
+  const [pwdSubmittingId, setPwdSubmittingId] = useState('');
+  const autoOpenedPromptIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     const uid = ownerKey === 'guest' ? '' : ownerKey;
@@ -698,7 +713,26 @@ export const ChatAssistantPane: React.FC<Props> = ({
       session_id?: string;
       message: string;
       doc_refs?: string[];
-      local_doc_refs?: { id: string; title: string; path: string; content: string }[];
+      local_doc_refs?: {
+        id: string;
+        title: string;
+        path: string;
+        content: string;
+        archived?: boolean;
+        locked?: boolean;
+        has_password?: boolean;
+        book_has_password?: boolean;
+      }[];
+      local_catalog?: {
+        kind: 'doc' | 'book';
+        id: string;
+        title: string;
+        path?: string;
+        book_id?: string;
+        has_password?: boolean;
+        locked?: boolean;
+        archived?: boolean;
+      }[];
       share_refs?: { id: string; chapter_index?: number }[];
       attachments?: string[];
       workbench_tools?: WorkbenchToolsConfig;
@@ -826,6 +860,39 @@ export const ChatAssistantPane: React.FC<Props> = ({
             seg.type === 'ask_user' && seg.ask?.id === prompt.id ? { ...seg, ask: prompt, done: true } : seg,
           );
           setStreamSegments(accSegments);
+        }
+      } else if (evt.type === 'password_prompt') {
+        const prompt = evt.data as PasswordPrompt;
+        if (prompt && prompt.id) {
+          taskStatus.update(aiTaskId, { detail: '等待密码验证…', progress: undefined });
+          accSegments = [...closeOpenThinking(accSegments), { type: 'password_prompt', password_prompt: prompt, done: false }];
+          setStreamSegments(accSegments);
+          if (!prompt.resolved && !autoOpenedPromptIdsRef.current.has(prompt.id)) {
+            autoOpenedPromptIdsRef.current.add(prompt.id);
+            setActivePasswordPrompt(prompt);
+          }
+        }
+      } else if (evt.type === 'password_resolved') {
+        const prompt = evt.data as PasswordPrompt;
+        if (prompt && prompt.id) {
+          taskStatus.update(aiTaskId, { detail: '密码验证已响应，继续处理…' });
+          accSegments = accSegments.map((seg) =>
+            seg.type === 'password_prompt' && seg.password_prompt?.id === prompt.id
+              ? { ...seg, password_prompt: prompt, done: true }
+              : seg,
+          );
+          setStreamSegments(accSegments);
+          setActivePasswordPrompt((cur) => (cur?.id === prompt.id ? null : cur));
+          void onRefreshKnowledge?.();
+        }
+      } else if (evt.type === 'security_command') {
+        const cmd = evt.data as Record<string, any>;
+        if (cmd?.action === 'relock' && cmd?.storage === 'local' && cmd?.target_id) {
+          if (cmd.target_type === 'book') {
+            void browserLocalStore.relockBook(String(cmd.target_id)).then(() => onRefreshKnowledge?.()).catch(() => {});
+          } else {
+            void browserLocalStore.relockDoc(String(cmd.target_id)).then(() => onRefreshKnowledge?.()).catch(() => {});
+          }
         }
       } else if (evt.type === 'settings_updated') {
         if (evt.data && typeof evt.data === 'object') {
@@ -1069,19 +1136,86 @@ export const ChatAssistantPane: React.FC<Props> = ({
     const curAttachments = curPending.map((a) => a.file_path);
     setAttachmentsBySess((prev) => ({ ...prev, [curKey]: [] }));
 
-    // Resolve cloud IDs vs inline local doc contents for assistant context
+    // Resolve cloud IDs vs inline local doc contents (redacted when password-locked)
     const cloudRefIds: string[] = [];
-    const localDocPayloads: { id: string; title: string; path: string; content: string }[] = [];
+    const localDocPayloads: {
+      id: string;
+      title: string;
+      path: string;
+      content: string;
+      archived?: boolean;
+      locked?: boolean;
+      has_password?: boolean;
+      book_has_password?: boolean;
+    }[] = [];
     for (const ref of docRefs) {
       if (ref.storage === 'local') {
-        const full = await onLoadDocContent(ref);
-        if (full) {
-          localDocPayloads.push({ id: full.id, title: full.title, path: full.path, content: full.content });
+        if (ref.locked) {
+          localDocPayloads.push({
+            id: ref.id,
+            title: ref.title,
+            path: ref.path,
+            content: '',
+            archived: ref.archived,
+            locked: true,
+            has_password: ref.has_password,
+            book_has_password: ref.book_has_password,
+          });
+        } else {
+          const full = await onLoadDocContent(ref);
+          if (full) {
+            localDocPayloads.push({
+              id: full.id,
+              title: full.title,
+              path: full.path,
+              content: full.content,
+              archived: full.archived,
+              locked: !!full.locked,
+              has_password: full.has_password,
+              book_has_password: full.book_has_password,
+            });
+          } else {
+            localDocPayloads.push({
+              id: ref.id,
+              title: ref.title,
+              path: ref.path,
+              content: '',
+              archived: ref.archived,
+              locked: true,
+              has_password: ref.has_password,
+              book_has_password: ref.book_has_password,
+            });
+          }
         }
       } else {
         cloudRefIds.push(ref.id);
       }
     }
+
+    const localCatalog = [
+      ...books
+        .filter((b) => (b.storage || 'local') === 'local')
+        .map((b) => ({
+          kind: 'book' as const,
+          id: b.id,
+          title: b.title,
+          has_password: !!b.has_password,
+          locked: !!b.locked,
+          archived: !!b.archived,
+        })),
+      ...docs
+        .filter((d) => (d.storage || 'local') === 'local')
+        .map((d) => ({
+          kind: 'doc' as const,
+          id: d.id,
+          title: d.title,
+          path: d.path,
+          book_id: d.book_id,
+          has_password: !!(d.has_password || d.book_has_password),
+          locked: !!d.locked,
+          archived: !!d.archived,
+        })),
+    ];
 
     const outgoingText = text || '请查看随附附件内容并给予协助';
     const tempUser: ChatMessage = {
@@ -1107,6 +1241,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
         message: outgoingText,
         doc_refs: cloudRefIds,
         local_doc_refs: localDocPayloads,
+        local_catalog: localCatalog,
         share_refs: shareRefs.map((sr) => ({
           id: sr.id,
           ...(sr.chapter_idx !== undefined ? { chapter_index: sr.chapter_idx } : {}),
@@ -1210,6 +1345,37 @@ export const ChatAssistantPane: React.FC<Props> = ({
             });
           }
           setStreamSegments([]);
+        } else if (evt.type === 'password_prompt') {
+          const prompt = evt.data as PasswordPrompt;
+          if (prompt && prompt.id) {
+            setStreamSegments((prev) => [...prev, { type: 'password_prompt', password_prompt: prompt, done: false }]);
+            if (!prompt.resolved && !autoOpenedPromptIdsRef.current.has(prompt.id)) {
+              autoOpenedPromptIdsRef.current.add(prompt.id);
+              setActivePasswordPrompt(prompt);
+            }
+          }
+        } else if (evt.type === 'password_resolved') {
+          const prompt = evt.data as PasswordPrompt;
+          if (prompt && prompt.id) {
+            setStreamSegments((prev) =>
+              prev.map((seg) =>
+                seg.type === 'password_prompt' && seg.password_prompt?.id === prompt.id
+                  ? { ...seg, password_prompt: prompt, done: true }
+                  : seg,
+              ),
+            );
+            setActivePasswordPrompt((cur) => (cur?.id === prompt.id ? null : cur));
+            void onRefreshKnowledge?.();
+          }
+        } else if (evt.type === 'security_command') {
+          const cmd = evt.data as Record<string, any>;
+          if (cmd?.action === 'relock' && cmd?.storage === 'local' && cmd?.target_id) {
+            if (cmd.target_type === 'book') {
+              void browserLocalStore.relockBook(String(cmd.target_id)).then(() => onRefreshKnowledge?.()).catch(() => {});
+            } else {
+              void browserLocalStore.relockDoc(String(cmd.target_id)).then(() => onRefreshKnowledge?.()).catch(() => {});
+            }
+          }
         } else if (evt.type === 'memory_command') {
           if (evt.data && typeof evt.data === 'object') {
             const cmd = evt.data as Record<string, any>;
@@ -1471,6 +1637,86 @@ export const ChatAssistantPane: React.FC<Props> = ({
     }
   };
 
+  const cancelPasswordPrompt = async (prompt: PasswordPrompt) => {
+    const sid = liveSessionIdRef.current || activeSessionRef.current?.id || activeSession?.id;
+    if (!sid || !prompt.id || pwdSubmittingId) return;
+    setPwdSubmittingId(prompt.id);
+    try {
+      await api.replyAssistantPassword(sid, {
+        prompt_id: prompt.id,
+        unlocked: false,
+        cancelled: true,
+        message: '用户取消密码验证',
+      });
+      setActivePasswordPrompt((cur) => (cur?.id === prompt.id ? null : cur));
+    } catch (e: any) {
+      dialog.toast(e?.message || '发送取消状态失败', 'error');
+    } finally {
+      setPwdSubmittingId('');
+    }
+  };
+
+  const completePasswordPrompt = async (prompt: PasswordPrompt, unlockedDoc?: Document | null) => {
+    const sid = liveSessionIdRef.current || activeSessionRef.current?.id || activeSession?.id;
+    if (!sid || !prompt.id) return;
+    setPwdSubmittingId(prompt.id);
+    try {
+      let localDocPayload:
+        | {
+            id: string;
+            title: string;
+            path: string;
+            content: string;
+            archived?: boolean;
+            locked?: boolean;
+            has_password?: boolean;
+            book_has_password?: boolean;
+          }
+        | undefined;
+      if (prompt.storage === 'local' && prompt.mode === 'unlock') {
+        if (unlockedDoc) {
+          localDocPayload = {
+            id: unlockedDoc.id,
+            title: unlockedDoc.title,
+            path: unlockedDoc.path,
+            content: unlockedDoc.content,
+            archived: unlockedDoc.archived,
+            locked: false,
+            has_password: unlockedDoc.has_password,
+            book_has_password: unlockedDoc.book_has_password,
+          };
+        } else if (prompt.target_type === 'doc' && prompt.target_id) {
+          const fresh = await browserLocalStore.getDoc(prompt.target_id).catch(() => null);
+          if (fresh) {
+            localDocPayload = {
+              id: fresh.id,
+              title: fresh.title,
+              path: fresh.path,
+              content: fresh.content,
+              archived: fresh.archived,
+              locked: false,
+              has_password: fresh.has_password,
+              book_has_password: fresh.book_has_password,
+            };
+          }
+        }
+      }
+      await api.replyAssistantPassword(sid, {
+        prompt_id: prompt.id,
+        unlocked: true,
+        cancelled: false,
+        message: 'ok',
+        ...(localDocPayload ? { local_doc: localDocPayload } : {}),
+      });
+      await onRefreshKnowledge?.();
+      setActivePasswordPrompt(null);
+    } catch (e: any) {
+      dialog.toast(e?.message || '同步解锁状态至助手失败', 'error');
+    } finally {
+      setPwdSubmittingId('');
+    }
+  };
+
   const renderSegments = (segs: ChatSegment[], isLive = false, keyPrefix = 'seg') => {
     return segs.map((seg, i) => {
       if (seg.type === 'thinking') {
@@ -1578,6 +1824,67 @@ export const ChatAssistantPane: React.FC<Props> = ({
                     {busyThis ? <Loader2 size={13} className="spin" /> : t('chat.askConfirm')}
                   </button>
                 </div>
+              </div>
+            )}
+          </div>
+        );
+      }
+      if (seg.type === 'password_prompt' && seg.password_prompt) {
+        const pp = seg.password_prompt;
+        const busyThis = pwdSubmittingId === pp.id;
+        const modeTitle =
+          pp.mode === 'set_password'
+            ? '设置密码保护'
+            : pp.mode === 'remove_password'
+            ? '验证以移除密码'
+            : '需要密码解锁访问';
+        const targetDisplay = pp.title || pp.rel_path || pp.target_id || '受保护内容';
+        return (
+          <div key={`${keyPrefix}-pwd-${pp.id}-${i}`} className={`password-prompt-card ${pp.resolved ? 'is-resolved' : ''}`}>
+            <div className="password-prompt-head">
+              {pp.mode === 'remove_password' ? (
+                <ShieldOff size={14} color="var(--accent)" />
+              ) : pp.mode === 'set_password' ? (
+                <Lock size={14} color="var(--accent)" />
+              ) : (
+                <KeyRound size={14} color="var(--accent)" />
+              )}
+              <span>
+                {modeTitle}：<strong>{targetDisplay}</strong>
+              </span>
+            </div>
+            {pp.resolved ? (
+              <div className="password-prompt-status">
+                {pp.success ? <Check size={12} color="var(--accent)" /> : <X size={12} color="var(--danger)" />}
+                <span>
+                  {pp.success
+                    ? pp.mode === 'unlock'
+                      ? '已验证解锁（1 小时内免密）'
+                      : pp.mode === 'remove_password'
+                      ? '已移除密码保护'
+                      : '已设置访问密码'
+                    : pp.message || '用户已取消密码验证'}
+                </span>
+              </div>
+            ) : (
+              <div className="password-prompt-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  disabled={busyThis || !isLive}
+                  onClick={() => setActivePasswordPrompt(pp)}
+                >
+                  {busyThis ? <Loader2 size={12} className="spin" /> : <KeyRound size={12} />}
+                  {pp.mode === 'set_password' ? '输入并设密' : pp.mode === 'remove_password' ? '验证移除' : '输入密码解锁'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={busyThis || !isLive}
+                  onClick={() => void cancelPasswordPrompt(pp)}
+                >
+                  取消
+                </button>
               </div>
             )}
           </div>
@@ -2271,7 +2578,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
                 type="file"
                 hidden
                 multiple
-                accept=".png,.jpg,.jpeg,.webp,.pdf,.doc,.docx"
+                accept=".png,.jpg,.jpeg,.webp,.bmp,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx"
                 onChange={(e) => {
                   const files = Array.from(e.target.files || []);
                   files.forEach((f) => void handleUploadAttachment(f));
@@ -2469,6 +2776,36 @@ export const ChatAssistantPane: React.FC<Props> = ({
           </div>
         </div>
       )}
+
+      <PasswordModal
+        open={!!activePasswordPrompt}
+        mode={
+          activePasswordPrompt?.mode === 'set_password'
+            ? 'set'
+            : activePasswordPrompt?.mode === 'remove_password'
+            ? 'remove'
+            : 'unlock'
+        }
+        targetType={activePasswordPrompt?.target_type || 'doc'}
+        targetId={activePasswordPrompt?.target_id || ''}
+        scope={activePasswordPrompt?.scope || ''}
+        relPath={activePasswordPrompt?.rel_path || ''}
+        title={activePasswordPrompt?.title || activePasswordPrompt?.rel_path || ''}
+        storage={activePasswordPrompt?.storage || 'cloud'}
+        description={
+          activePasswordPrompt?.mode === 'unlock'
+            ? 'Logos 助手需要访问该受保护条目；验证密码直接提交安全后端，明文密码不会发送给 AI 模型（1 小时内免密）。'
+            : activePasswordPrompt?.mode === 'set_password'
+            ? '请设置访问密码，明文密码直接保存至安全存储，不会暴露给 AI 对话上下文。'
+            : '请输入当前密码以确认移除访问密码，明文密码仅提交安全后端校验。'
+        }
+        onClose={() => setActivePasswordPrompt(null)}
+        onSuccess={async (res) => {
+          if (activePasswordPrompt) {
+            await completePasswordPrompt(activePasswordPrompt, res.doc || null);
+          }
+        }}
+      />
     </div>
   );
 };

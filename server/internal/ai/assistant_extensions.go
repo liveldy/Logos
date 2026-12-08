@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"logos-server/internal/auth"
+	"logos-server/internal/locks"
 	"logos-server/internal/tools"
 )
 
@@ -31,13 +32,75 @@ type AskUserReply struct {
 	CustomText      string   `json:"custom_text"`
 }
 
+type PasswordPrompt struct {
+	ID         string `json:"id"`
+	ToolCallID string `json:"tool_call_id,omitempty"`
+	Mode       string `json:"mode"`        // unlock | set_password | remove_password
+	TargetType string `json:"target_type"` // doc | book | vault
+	TargetID   string `json:"target_id,omitempty"`
+	Scope      string `json:"scope,omitempty"`
+	RelPath    string `json:"rel_path,omitempty"`
+	Title      string `json:"title,omitempty"`
+	Storage    string `json:"storage,omitempty"` // cloud | local
+	Resolved   bool   `json:"resolved,omitempty"`
+	Success    bool   `json:"success,omitempty"`
+	Cancelled  bool   `json:"cancelled,omitempty"`
+	Message    string `json:"message,omitempty"`
+}
+
+type PasswordPromptReply struct {
+	PromptID  string       `json:"prompt_id"`
+	Unlocked  bool         `json:"unlocked"`
+	Cancelled bool         `json:"cancelled"`
+	Message   string       `json:"message,omitempty"`
+	LocalDoc  *LocalDocRef `json:"local_doc,omitempty"`
+}
+
+type LocalCatalogItem struct {
+	Kind        string `json:"kind"` // doc | book
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	Path        string `json:"path,omitempty"`
+	BookID      string `json:"book_id,omitempty"`
+	HasPassword bool   `json:"has_password,omitempty"`
+	Locked      bool   `json:"locked,omitempty"`
+	Archived    bool   `json:"archived,omitempty"`
+}
+
+type localLockedError struct {
+	le *locks.LockedError
+}
+
+func (e *localLockedError) Error() string {
+	if e != nil && e.le != nil {
+		return e.le.Error()
+	}
+	return locks.ErrLocked.Error()
+}
+
 type extCtxKey string
 
 const (
 	liveRunCtxKey        extCtxKey = "logos_ai_live_run"
 	clientSettingsCtxKey extCtxKey = "logos_ai_client_settings"
 	memoryDecksCtxKey    extCtxKey = "logos_ai_memory_decks"
+	localCatalogCtxKey   extCtxKey = "logos_ai_local_catalog"
 )
+
+func WithLocalCatalog(ctx context.Context, items []LocalCatalogItem) context.Context {
+	if len(items) == 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, localCatalogCtxKey, items)
+}
+
+func localCatalogFromContext(ctx context.Context) []LocalCatalogItem {
+	if ctx == nil {
+		return nil
+	}
+	v, _ := ctx.Value(localCatalogCtxKey).([]LocalCatalogItem)
+	return v
+}
 
 func WithLiveRun(ctx context.Context, lr *LiveRun) context.Context {
 	return context.WithValue(ctx, liveRunCtxKey, lr)
@@ -778,4 +841,369 @@ func (a *Assistant) executeMemoryTool(ctx context.Context, ownerID, name, argsJS
 		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已在工作台启动记忆练习 (%s · %s)", sel, meth)}, nil
 	}
 	return "", nil, fmt.Errorf("未知的记忆工具：%s", name)
+}
+
+func findLocalCatalogItem(ctx context.Context, targetType, query string) (LocalCatalogItem, bool) {
+	items := localCatalogFromContext(ctx)
+	if len(items) == 0 {
+		return LocalCatalogItem{}, false
+	}
+	q := strings.TrimSpace(query)
+	norm := strings.TrimLeft(strings.ReplaceAll(q, "\\", "/"), "/")
+	wantKind := strings.ToLower(strings.TrimSpace(targetType))
+	for _, it := range items {
+		if wantKind != "" && it.Kind != wantKind {
+			continue
+		}
+		if it.ID == q || (it.Path != "" && (it.Path == q || it.Path == norm)) || strings.EqualFold(it.Title, q) {
+			return it, true
+		}
+	}
+	return LocalCatalogItem{}, false
+}
+
+func (a *Assistant) requestUserPasswordAction(
+	ctx context.Context,
+	ownerID, sessionID, tcID, mode, targetType, targetID, scope, relPath, title, storage string,
+	emit func(StreamEvent),
+) (PasswordPromptReply, bool) {
+	lr := liveRunFromContext(ctx)
+	if lr == nil || lr.pwReplyCh == nil {
+		return PasswordPromptReply{}, false
+	}
+	if storage == "" {
+		storage = "cloud"
+	}
+	promptID := "pw_" + uuid.NewString()[:8]
+	prompt := &PasswordPrompt{
+		ID:         promptID,
+		ToolCallID: tcID,
+		Mode:       mode,
+		TargetType: targetType,
+		TargetID:   targetID,
+		Scope:      scope,
+		RelPath:    relPath,
+		Title:      title,
+		Storage:    storage,
+	}
+	if emit != nil {
+		emit(StreamEvent{Type: "password_prompt", Data: prompt})
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return PasswordPromptReply{PromptID: promptID, Cancelled: true}, true
+		case rep := <-lr.pwReplyCh:
+			if rep.PromptID != "" && rep.PromptID != promptID {
+				continue
+			}
+			if rep.LocalDoc != nil && rep.LocalDoc.ID != "" && sessionID != "" {
+				ldCopy := *rep.LocalDoc
+				ldCopy.Locked = false
+				a.cacheSessionLocalDocsWithPolicy(ownerID, sessionID, []LocalDocRef{ldCopy}, true)
+			}
+			resolved := &PasswordPrompt{
+				ID:         promptID,
+				ToolCallID: tcID,
+				Mode:       mode,
+				TargetType: targetType,
+				TargetID:   targetID,
+				Scope:      scope,
+				RelPath:    relPath,
+				Title:      title,
+				Storage:    storage,
+				Resolved:   true,
+				Success:    rep.Unlocked && !rep.Cancelled,
+				Cancelled:  rep.Cancelled,
+				Message:    rep.Message,
+			}
+			if emit != nil {
+				emit(StreamEvent{Type: "password_resolved", Data: resolved})
+			}
+			return rep, true
+		}
+	}
+}
+
+func (a *Assistant) withLockRetry(ctx context.Context, ownerID, sessionID, tcID string, emit func(StreamEvent), fn func() error) error {
+	for attempt := 0; attempt < 3; attempt++ {
+		err := fn()
+		if err == nil {
+			return nil
+		}
+		if locErr, ok := err.(*localLockedError); ok && locErr != nil && locErr.le != nil {
+			rep, waited := a.requestUserPasswordAction(
+				ctx, ownerID, sessionID, tcID,
+				"unlock", locErr.le.TargetType, locErr.le.TargetID, locErr.le.Scope, locErr.le.RelPath, locErr.le.Title, "local", emit,
+			)
+			if !waited {
+				return locErr.le
+			}
+			if rep.Unlocked && !rep.Cancelled {
+				continue
+			}
+			return fmt.Errorf("用户取消了对本地「%s」的密码验证", locErr.le.Title)
+		}
+		if le, ok := locks.AsLockedError(err); ok {
+			rep, waited := a.requestUserPasswordAction(
+				ctx, ownerID, sessionID, tcID,
+				"unlock", le.TargetType, le.TargetID, le.Scope, le.RelPath, le.Title, "cloud", emit,
+			)
+			if !waited {
+				return err
+			}
+			if rep.Unlocked && !rep.Cancelled {
+				continue
+			}
+			label := le.Title
+			if label == "" {
+				label = le.RelPath
+			}
+			if label == "" {
+				label = le.TargetID
+			}
+			return fmt.Errorf("用户取消了对「%s」的密码验证", label)
+		}
+		return err
+	}
+	return locks.ErrLocked
+}
+
+func lockProtectToolsDef(includeVault bool) []map[string]any {
+	defs := []map[string]any{
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name": "kb_protect",
+				"description": "对知识库文档或书籍执行加密（设置/修改密码）、移除密码、解锁或立即重新锁定。解锁一次后 1 小时内用户与助手免密操作。安全规范：仅当用户在对话消息中明确写出密码文本时才可传入 password/current_password；若用户未写出密码，请务必省略密码字段，系统将自动弹出客户端直连后端的掩码密码框供用户输入，密码绝不经过大模型，回复中也绝不可复述密码。",
+				"parameters": map[string]any{
+					"type":     "object",
+					"required": []string{"action", "target_type", "target"},
+					"properties": map[string]any{
+						"action":           map[string]any{"type": "string", "enum": []string{"set_password", "remove_password", "unlock", "relock"}, "description": "set_password（设置/修改密码）| remove_password（移除密码）| unlock（验证密码解锁1小时）| relock（立即重新上锁）"},
+						"target_type":      map[string]any{"type": "string", "enum": []string{"doc", "book"}, "description": "目标类型：doc（文档）或 book（书籍）"},
+						"target":           map[string]any{"type": "string", "description": "文档 ID/路径/标题 或 书籍 ID/书名"},
+						"storage":          map[string]any{"type": "string", "enum": []string{"cloud", "local"}, "description": "可选：指定云端还是本地知识库，默认自动识别"},
+						"password":         map[string]any{"type": "string", "description": "仅当用户在聊天中显式提供了密码时填写；否则请省略以触发安全掩码输入框"},
+						"current_password": map[string]any{"type": "string", "description": "修改已有密码时若用户在聊天中显式提供了旧密码则填写；否则省略"},
+					},
+				},
+			},
+		},
+	}
+	if includeVault {
+		defs = append(defs, map[string]any{
+			"type": "function",
+			"function": map[string]any{
+				"name": "vault_protect",
+				"description": "对资源仓（uploads 上传文件 / artifacts 产物文件或文件夹）执行加密（设置/修改密码）、移除密码、解锁或立即锁定。对文件夹加密会保护其内部所有子文件。仅当用户明确在聊天中提供了密码文本时才传入 password/current_password，否则务必省略以触发客户端掩码输入弹窗。",
+				"parameters": map[string]any{
+					"type":     "object",
+					"required": []string{"action", "scope", "path"},
+					"properties": map[string]any{
+						"action":           map[string]any{"type": "string", "enum": []string{"set_password", "remove_password", "unlock", "relock"}},
+						"scope":            map[string]any{"type": "string", "enum": []string{"uploads", "artifacts"}, "description": "资源仓根目录：uploads 或 artifacts"},
+						"path":             map[string]any{"type": "string", "description": "文件或文件夹相对路径"},
+						"password":         map[string]any{"type": "string", "description": "仅当用户在聊天中显式写出密码时传入；否则省略以触发安全掩码框"},
+						"current_password": map[string]any{"type": "string", "description": "修改密码时的当前密码（仅当用户显式写出时传入）"},
+					},
+				},
+			},
+		})
+	}
+	return defs
+}
+
+func (a *Assistant) executeProtectTool(ctx context.Context, ownerID, sessionID, tcID, name, argsJSON string, emit func(StreamEvent)) (string, *tools.Result, error) {
+	if name == "vault_protect" {
+		var p struct {
+			Action          string `json:"action"`
+			Scope           string `json:"scope"`
+			Path            string `json:"path"`
+			Password        string `json:"password"`
+			CurrentPassword string `json:"current_password"`
+		}
+		if err := json.Unmarshal([]byte(argsJSON), &p); err != nil {
+			return "", nil, err
+		}
+		if a.authSvc == nil || a.authSvc.LockManager() == nil || ownerID == "" || strings.HasPrefix(ownerID, "client_") {
+			return "", nil, fmt.Errorf("仅登录云端账号可使用资源仓加密管理")
+		}
+		scope := strings.ToLower(strings.TrimSpace(p.Scope))
+		rel := locks.CleanVaultRel(p.Path)
+		if (scope != "uploads" && scope != "artifacts") || rel == "" {
+			return "", nil, fmt.Errorf("请提供有效的资源仓 scope (uploads/artifacts) 与 path")
+		}
+		lm := a.authSvc.LockManager()
+		switch strings.ToLower(strings.TrimSpace(p.Action)) {
+		case "relock":
+			lm.RelockVault(ownerID, scope, rel)
+			b, _ := json.Marshal(map[string]any{"ok": true, "scope": scope, "path": rel, "locked": true, "message": "已立即重新锁定该资源仓条目。"})
+			return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已重新锁定 %s:%s", scope, rel)}, nil
+		case "set_password", "remove_password", "unlock":
+			act := strings.ToLower(strings.TrimSpace(p.Action))
+			if strings.TrimSpace(p.Password) != "" {
+				var err error
+				var until int64
+				switch act {
+				case "set_password":
+					err = lm.SetVaultLock(ownerID, scope, rel, p.Password, p.CurrentPassword)
+				case "remove_password":
+					err = lm.RemoveVaultLock(ownerID, scope, rel, p.Password)
+				case "unlock":
+					until, err = lm.UnlockVault(ownerID, scope, rel, p.Password)
+				}
+				if err == nil {
+					b, _ := json.Marshal(map[string]any{"ok": true, "action": act, "scope": scope, "path": rel, "unlocked_until": until})
+					return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已完成资源仓 %s（%s:%s）", act, scope, rel)}, nil
+				}
+				// If explicit password failed or needs interactive input, fall back to masked prompt unless live stream missing
+			}
+			rep, waited := a.requestUserPasswordAction(ctx, ownerID, sessionID, tcID, act, locks.TargetVault, scope+":"+rel, scope, rel, rel, "cloud", emit)
+			if !waited {
+				return "", nil, fmt.Errorf("需要通过安全密码框输入密码来完成 %s 操作（不可在非交互模式直接传递）", act)
+			}
+			if rep.Cancelled || !rep.Unlocked {
+				return "", nil, fmt.Errorf("用户取消或未完成资源仓安全操作")
+			}
+			b, _ := json.Marshal(map[string]any{"ok": true, "action": act, "scope": scope, "path": rel, "message": "已通过安全密码验证窗口完成操作。"})
+			return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已完成资源仓安全操作：%s:%s", scope, rel)}, nil
+		default:
+			return "", nil, fmt.Errorf("不支持的操作类型：%s", p.Action)
+		}
+	}
+
+	// kb_protect
+	var p struct {
+		Action          string `json:"action"`
+		TargetType      string `json:"target_type"`
+		Target          string `json:"target"`
+		Storage         string `json:"storage"`
+		Password        string `json:"password"`
+		CurrentPassword string `json:"current_password"`
+	}
+	if err := json.Unmarshal([]byte(argsJSON), &p); err != nil {
+		return "", nil, err
+	}
+	act := strings.ToLower(strings.TrimSpace(p.Action))
+	tType := strings.ToLower(strings.TrimSpace(p.TargetType))
+	if tType != locks.TargetDoc && tType != locks.TargetBook {
+		tType = locks.TargetDoc
+	}
+
+	storage := strings.ToLower(strings.TrimSpace(p.Storage))
+	var targetID, title string
+	isLocal := storage == "local"
+
+	if !isLocal && a.kbMgr != nil {
+		if cid, cTitle, _, _, lErr := a.kbMgr.LookupLockTargetFor(ownerID, tType, p.Target); lErr == nil {
+			targetID = cid
+			title = cTitle
+			storage = "cloud"
+		}
+	}
+	if targetID == "" {
+		if lc, ok := findLocalCatalogItem(ctx, tType, p.Target); ok {
+			targetID = lc.ID
+			title = lc.Title
+			isLocal = true
+			storage = "local"
+		} else if tType == locks.TargetDoc {
+			if ld, ok := a.lookupCachedLocalDoc(ownerID, sessionID, p.Target); ok {
+				targetID = ld.ID
+				title = ld.Title
+				isLocal = true
+				storage = "local"
+			}
+		}
+	}
+	if targetID == "" {
+		return "", nil, fmt.Errorf("未找到目标知识库%s：%s", tType, p.Target)
+	}
+	if storage == "" {
+		storage = "cloud"
+	}
+
+	if isLocal {
+		if act == "relock" {
+			if emit != nil {
+				emit(StreamEvent{Type: "security_command", Data: map[string]any{
+					"action":      "relock",
+					"target_type": tType,
+					"target_id":   targetID,
+					"title":       title,
+					"storage":     "local",
+				}})
+			}
+			b, _ := json.Marshal(map[string]any{"ok": true, "storage": "local", "target_type": tType, "target_id": targetID, "title": title, "message": "已通知客户端立即锁定该本地条目。"})
+			return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已立即锁定本地《%s》", title)}, nil
+		}
+		if act != "set_password" && act != "remove_password" && act != "unlock" {
+			return "", nil, fmt.Errorf("不支持的操作类型：%s", act)
+		}
+		rep, waited := a.requestUserPasswordAction(ctx, ownerID, sessionID, tcID, act, tType, targetID, "", "", title, "local", emit)
+		if !waited {
+			return "", nil, fmt.Errorf("需要通过客户端安全密码框完成本地操作")
+		}
+		if rep.Cancelled || !rep.Unlocked {
+			return "", nil, fmt.Errorf("用户取消或未完成对本地《%s》的安全操作", title)
+		}
+		b, _ := json.Marshal(map[string]any{"ok": true, "storage": "local", "action": act, "target_type": tType, "target_id": targetID, "title": title, "message": "已完成本地加密状态更新。"})
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已完成《%s》安全设置 (%s)", title, act)}, nil
+	}
+
+	switch act {
+	case "relock":
+		if tType == locks.TargetBook {
+			if _, err := a.kbMgr.RelockBookFor(ownerID, targetID); err != nil {
+				return "", nil, err
+			}
+		} else {
+			if _, err := a.kbMgr.RelockDocFor(ownerID, targetID); err != nil {
+				return "", nil, err
+			}
+		}
+		b, _ := json.Marshal(map[string]any{"ok": true, "storage": "cloud", "action": act, "target_type": tType, "target_id": targetID, "title": title, "locked": true})
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已立即锁定《%s》", title)}, nil
+	case "set_password", "remove_password", "unlock":
+		if strings.TrimSpace(p.Password) != "" {
+			var err error
+			var until int64
+			switch act {
+			case "set_password":
+				if tType == locks.TargetBook {
+					_, err = a.kbMgr.SetBookPasswordFor(ownerID, targetID, p.Password, p.CurrentPassword)
+				} else {
+					_, err = a.kbMgr.SetDocPasswordFor(ownerID, targetID, p.Password, p.CurrentPassword)
+				}
+			case "remove_password":
+				if tType == locks.TargetBook {
+					_, err = a.kbMgr.RemoveBookPasswordFor(ownerID, targetID, p.Password)
+				} else {
+					_, err = a.kbMgr.RemoveDocPasswordFor(ownerID, targetID, p.Password)
+				}
+			case "unlock":
+				if tType == locks.TargetBook {
+					_, until, err = a.kbMgr.UnlockBookFor(ownerID, targetID, p.Password)
+				} else {
+					_, until, err = a.kbMgr.UnlockDocFor(ownerID, targetID, p.Password)
+				}
+			}
+			if err == nil {
+				b, _ := json.Marshal(map[string]any{"ok": true, "storage": "cloud", "action": act, "target_type": tType, "target_id": targetID, "title": title, "unlocked_until": until})
+				return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已完成《%s》安全设置 (%s)", title, act)}, nil
+			}
+		}
+		rep, waited := a.requestUserPasswordAction(ctx, ownerID, sessionID, tcID, act, tType, targetID, "", "", title, "cloud", emit)
+		if !waited {
+			return "", nil, fmt.Errorf("需要通过安全密码框输入密码来完成对《%s》的 %s 操作", title, act)
+		}
+		if rep.Cancelled || !rep.Unlocked {
+			return "", nil, fmt.Errorf("用户取消或未完成对《%s》的安全操作", title)
+		}
+		b, _ := json.Marshal(map[string]any{"ok": true, "storage": "cloud", "action": act, "target_type": tType, "target_id": targetID, "title": title, "message": "已通过安全密码验证窗口完成操作。"})
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已完成《%s》安全设置 (%s)", title, act)}, nil
+	default:
+		return "", nil, fmt.Errorf("不支持的操作类型：%s", p.Action)
+	}
 }

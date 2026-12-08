@@ -13,6 +13,9 @@ export interface Book {
   source_share_updated_at?: string;
   archived?: boolean;
   archived_at?: string;
+  has_password?: boolean;
+  locked?: boolean;
+  unlocked_until?: number;
   created_at: string;
   updated_at: string;
 }
@@ -34,6 +37,10 @@ export interface DocSummary {
   source_share_updated_at?: string;
   archived?: boolean;
   archived_at?: string;
+  has_password?: boolean;
+  book_has_password?: boolean;
+  locked?: boolean;
+  unlocked_until?: number;
 }
 
 export interface Document extends DocSummary {
@@ -317,6 +324,31 @@ export interface AskUserPrompt {
   answer_summary?: string;
 }
 
+export interface LockDescriptor {
+  target_type: 'doc' | 'book' | 'vault';
+  target_id: string;
+  scope?: 'uploads' | 'artifacts' | string;
+  rel_path?: string;
+  title?: string;
+  storage?: 'cloud' | 'local';
+}
+
+export interface PasswordPrompt {
+  id: string;
+  tool_call_id?: string;
+  mode: 'unlock' | 'set_password' | 'remove_password';
+  target_type: 'doc' | 'book' | 'vault';
+  target_id?: string;
+  scope?: string;
+  rel_path?: string;
+  title?: string;
+  storage?: 'cloud' | 'local';
+  resolved?: boolean;
+  success?: boolean;
+  cancelled?: boolean;
+  message?: string;
+}
+
 export interface ChatRunSnapshot {
   id: string;
   session_id: string;
@@ -328,6 +360,7 @@ export interface ChatRunSnapshot {
   tool_calls?: ToolCallRecord[];
   segments?: ChatSegment[];
   pending_ask?: AskUserPrompt;
+  pending_password?: PasswordPrompt;
   last_seq: number;
   error?: string;
   created_at: string;
@@ -353,10 +386,11 @@ export interface ToolJob {
 }
 
 export interface ChatSegment {
-  type: 'thinking' | 'tool' | 'text' | 'ask_user';
+  type: 'thinking' | 'tool' | 'text' | 'ask_user' | 'password_prompt';
   content?: string;
   tool?: ToolCallRecord;
   ask?: AskUserPrompt;
+  password_prompt?: PasswordPrompt;
   done?: boolean;
 }
 
@@ -461,6 +495,9 @@ export interface CloudStorageBook {
   author: string;
   doc_count: number;
   total_bytes: number;
+  has_password?: boolean;
+  locked?: boolean;
+  unlocked_until?: number;
   updated_at: string;
 }
 
@@ -474,6 +511,10 @@ export interface CloudStorageDoc {
   size_bytes: number;
   version_count: number;
   versions_bytes: number;
+  has_password?: boolean;
+  book_has_password?: boolean;
+  locked?: boolean;
+  unlocked_until?: number;
   updated_at: string;
 }
 
@@ -486,6 +527,10 @@ export interface CloudStorageFile {
   size_bytes: number;
   modified_at: string;
   download_url?: string;
+  own_has_password?: boolean;
+  has_password?: boolean;
+  locked?: boolean;
+  unlocked_until?: number;
 }
 
 export interface CloudStorageOverview {

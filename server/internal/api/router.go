@@ -26,6 +26,7 @@ import (
 	"logos-server/internal/collab"
 	"logos-server/internal/config"
 	"logos-server/internal/kb"
+	"logos-server/internal/locks"
 	"logos-server/internal/monitor"
 	"logos-server/internal/ops"
 	"logos-server/internal/share"
@@ -201,7 +202,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.7.3"
+const CurrentAppVersion = "1.7.4"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -229,6 +230,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/auth/storage/download", s.handleStorageDownload)
 	mux.HandleFunc("POST /api/files/preview", s.handleFilesPreview)
 	mux.HandleFunc("POST /api/auth/storage/prune-versions", s.handleStoragePruneVersions)
+	mux.HandleFunc("POST /api/security/lock", s.handleSecurityLock)
+	mux.HandleFunc("POST /api/security/unlock", s.handleSecurityUnlock)
+	mux.HandleFunc("POST /api/security/remove-password", s.handleSecurityRemovePassword)
+	mux.HandleFunc("POST /api/security/relock", s.handleSecurityRelock)
 
 	// System & Settings
 	mux.HandleFunc("GET /api/system/status", s.handleStatus)
@@ -298,6 +303,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/sessions/{id}/messages/{msgId}/recall", s.handleRecallMessage)
 	mux.HandleFunc("POST /api/sessions/{id}/interject", s.handleChatInterject)
 	mux.HandleFunc("POST /api/sessions/{id}/ask-reply", s.handleChatAskReply)
+	mux.HandleFunc("POST /api/sessions/{id}/password-reply", s.handleChatPasswordReply)
 	mux.HandleFunc("GET /api/sessions/{id}/active-run", s.handleGetActiveChatRun)
 	mux.HandleFunc("GET /api/chat/runs/{runId}", s.handleGetChatRun)
 	mux.HandleFunc("GET /api/chat/runs/{runId}/stream", s.handleStreamChatRun)
@@ -486,6 +492,23 @@ func writeErr(w http.ResponseWriter, status int, msg string) {
 }
 
 func writeKBError(w http.ResponseWriter, fallbackStatus int, err error) {
+	if le, ok := locks.AsLockedError(err); ok {
+		writeJSON(w, http.StatusLocked, map[string]any{
+			"ok":     false,
+			"locked": true,
+			"error":  le.Error(),
+			"lock":   le,
+		})
+		return
+	}
+	if errors.Is(err, locks.ErrInvalidPassword) || errors.Is(err, locks.ErrShareLockedForbidden) {
+		writeErr(w, http.StatusForbidden, err.Error())
+		return
+	}
+	if errors.Is(err, locks.ErrEmptyPassword) {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if errors.Is(err, kb.ErrArchived) {
 		writeErr(w, http.StatusForbidden, err.Error())
 		return
@@ -588,7 +611,7 @@ func (s *Server) handleStorageMkdir(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.authSvc.CreateUserDir(uid, body.Scope, body.Path); err != nil {
-		writeErr(w, 400, err.Error())
+		writeKBError(w, 400, err)
 		return
 	}
 	ov, err := s.authSvc.GetStorageOverview(uid)
@@ -668,7 +691,7 @@ func (s *Server) handleStorageMove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.authSvc.RenameOrMoveUserFile(uid, body.Scope, body.Path, body.NewScope, body.NewPath); err != nil {
-		writeErr(w, 400, err.Error())
+		writeKBError(w, 400, err)
 		return
 	}
 	ov, err := s.authSvc.GetStorageOverview(uid)
@@ -701,7 +724,7 @@ func (s *Server) handleStorageDelete(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := s.authSvc.DeleteUserFile(uid, scope, rel); err != nil {
-		writeErr(w, 400, err.Error())
+		writeKBError(w, 400, err)
 		return
 	}
 	ov, err := s.authSvc.GetStorageOverview(uid)
@@ -728,7 +751,7 @@ func (s *Server) handleStorageClear(w http.ResponseWriter, r *http.Request) {
 	}
 	removed, freed, err := s.authSvc.ClearUserScope(uid, scope)
 	if err != nil {
-		writeErr(w, 400, err.Error())
+		writeKBError(w, 400, err)
 		return
 	}
 	ov, err := s.authSvc.GetStorageOverview(uid)
@@ -754,7 +777,7 @@ func (s *Server) handleStorageDownload(w http.ResponseWriter, r *http.Request) {
 	rel := r.URL.Query().Get("path")
 	absPath, fname, err := s.authSvc.ResolveUserFilePath(uid, scope, rel)
 	if err != nil {
-		writeErr(w, 404, err.Error())
+		writeKBError(w, 404, err)
 		return
 	}
 	if ct := mime.TypeByExtension(strings.ToLower(filepath.Ext(fname))); ct != "" {
@@ -796,7 +819,7 @@ func (s *Server) handleFilesPreview(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(body.Scope) != "" && strings.TrimSpace(body.Path) != "" {
 		p, n, err := s.authSvc.ResolveUserFilePath(uid, body.Scope, body.Path)
 		if err != nil {
-			writeErr(w, 404, err.Error())
+			writeKBError(w, 404, err)
 			return
 		}
 		absPath, fname = p, n
@@ -805,6 +828,13 @@ func (s *Server) handleFilesPreview(w http.ResponseWriter, r *http.Request) {
 		if resolved == "" {
 			writeErr(w, 404, "未找到对应产物文件")
 			return
+		}
+		if s.authSvc != nil && s.authSvc.LockManager() != nil {
+			_, uploadsDir, artifactsDir := s.cfg.UserDirs(uid)
+			if lErr := s.authSvc.LockManager().CheckUserFSPathUnlocked(uploadsDir, artifactsDir, uid, resolved); lErr != nil {
+				writeKBError(w, http.StatusLocked, lErr)
+				return
+			}
 		}
 		absPath = resolved
 		fname = filepath.Base(resolved)
@@ -859,7 +889,7 @@ func (s *Server) handleFilesPreview(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch ext {
-	case ".doc", ".docx", ".pptx", ".xlsx", ".rtf", ".odt":
+	case ".doc", ".docx", ".ppt", ".pptx", ".xls", ".xlsx", ".rtf", ".odt":
 		rawParams, _ := json.Marshal(map[string]any{
 			"file_path":        absPath,
 			"mode":             "fast",
@@ -867,6 +897,10 @@ func (s *Server) handleFilesPreview(w http.ResponseWriter, r *http.Request) {
 		})
 		res, execErr := s.registry.Execute(r.Context(), "user", clientIPFromReq(r), "doc_convert", json.RawMessage(rawParams))
 		if execErr != nil {
+			if _, isLock := locks.AsLockedError(execErr); isLock {
+				writeKBError(w, http.StatusLocked, execErr)
+				return
+			}
 			writeErr(w, 500, "文档解析预览失败: "+execErr.Error())
 			return
 		}
@@ -940,6 +974,207 @@ func (s *Server) handleStoragePruneVersions(w http.ResponseWriter, r *http.Reque
 		"freed_bytes":   freed,
 		"storage":       ov,
 	})
+}
+
+type securityPasswordRequest struct {
+	TargetType      string `json:"target_type"` // doc | book | vault
+	TargetID        string `json:"target_id"`
+	Scope           string `json:"scope"`
+	Path            string `json:"path"`
+	Password        string `json:"password"`
+	CurrentPassword string `json:"current_password"`
+}
+
+func (s *Server) handleSecurityLock(w http.ResponseWriter, r *http.Request) {
+	var body securityPasswordRequest
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	targetType := strings.ToLower(strings.TrimSpace(body.TargetType))
+	switch targetType {
+	case locks.TargetBook:
+		uid, ok := s.requireCloudUser(w, r)
+		if !ok {
+			return
+		}
+		book, err := s.kbMgr.SetBookPasswordFor(uid, body.TargetID, body.Password, body.CurrentPassword)
+		if err != nil {
+			writeKBError(w, 400, err)
+			return
+		}
+		s.auditLog(r, audit.LevelInfo, "security", uid, "book_lock", fmt.Sprintf("设置书籍密码《%s》", book.Title), "book_id="+book.ID)
+		writeJSON(w, 200, map[string]any{"ok": true, "book": book})
+	case locks.TargetDoc:
+		uid, ok := s.requireCloudUser(w, r)
+		if !ok {
+			return
+		}
+		doc, err := s.kbMgr.SetDocPasswordFor(uid, body.TargetID, body.Password, body.CurrentPassword)
+		if err != nil {
+			writeKBError(w, 400, err)
+			return
+		}
+		s.auditLog(r, audit.LevelInfo, "security", uid, "doc_lock", fmt.Sprintf("设置文档密码《%s》", doc.Title), "doc_id="+doc.ID)
+		writeJSON(w, 200, map[string]any{"ok": true, "doc": doc})
+	case locks.TargetVault:
+		uid := auth.UserIDFromContext(r.Context())
+		if uid == "" {
+			writeErr(w, 401, auth.ErrUnauthorized.Error())
+			return
+		}
+		if err := s.authSvc.LockManager().SetVaultLock(uid, body.Scope, body.Path, body.Password, body.CurrentPassword); err != nil {
+			writeKBError(w, 400, err)
+			return
+		}
+		ov, _ := s.authSvc.GetStorageOverview(uid)
+		s.auditLog(r, audit.LevelInfo, "security", uid, "vault_lock", fmt.Sprintf("加密资源仓条目 %s:%s", body.Scope, body.Path), "")
+		writeJSON(w, 200, map[string]any{"ok": true, "storage": ov})
+	default:
+		writeErr(w, 400, "无效的 target_type（支持 doc | book | vault）")
+	}
+}
+
+func (s *Server) handleSecurityUnlock(w http.ResponseWriter, r *http.Request) {
+	var body securityPasswordRequest
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	targetType := strings.ToLower(strings.TrimSpace(body.TargetType))
+	switch targetType {
+	case locks.TargetBook:
+		uid, ok := s.requireCloudUser(w, r)
+		if !ok {
+			return
+		}
+		book, until, err := s.kbMgr.UnlockBookFor(uid, body.TargetID, body.Password)
+		if err != nil {
+			writeKBError(w, 400, err)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "book": book, "unlocked_until": until})
+	case locks.TargetDoc:
+		uid, ok := s.requireCloudUser(w, r)
+		if !ok {
+			return
+		}
+		doc, until, err := s.kbMgr.UnlockDocFor(uid, body.TargetID, body.Password)
+		if err != nil {
+			writeKBError(w, 400, err)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "doc": doc, "unlocked_until": until})
+	case locks.TargetVault:
+		uid := auth.UserIDFromContext(r.Context())
+		if uid == "" {
+			writeErr(w, 401, auth.ErrUnauthorized.Error())
+			return
+		}
+		until, err := s.authSvc.LockManager().UnlockVault(uid, body.Scope, body.Path, body.Password)
+		if err != nil {
+			writeKBError(w, 400, err)
+			return
+		}
+		ov, _ := s.authSvc.GetStorageOverview(uid)
+		writeJSON(w, 200, map[string]any{"ok": true, "unlocked_until": until, "storage": ov})
+	default:
+		writeErr(w, 400, "无效的 target_type（支持 doc | book | vault）")
+	}
+}
+
+func (s *Server) handleSecurityRemovePassword(w http.ResponseWriter, r *http.Request) {
+	var body securityPasswordRequest
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	targetType := strings.ToLower(strings.TrimSpace(body.TargetType))
+	switch targetType {
+	case locks.TargetBook:
+		uid, ok := s.requireCloudUser(w, r)
+		if !ok {
+			return
+		}
+		book, err := s.kbMgr.RemoveBookPasswordFor(uid, body.TargetID, body.Password)
+		if err != nil {
+			writeKBError(w, 400, err)
+			return
+		}
+		s.auditLog(r, audit.LevelInfo, "security", uid, "book_unlock_remove", fmt.Sprintf("移除书籍密码《%s》", book.Title), "book_id="+book.ID)
+		writeJSON(w, 200, map[string]any{"ok": true, "book": book})
+	case locks.TargetDoc:
+		uid, ok := s.requireCloudUser(w, r)
+		if !ok {
+			return
+		}
+		doc, err := s.kbMgr.RemoveDocPasswordFor(uid, body.TargetID, body.Password)
+		if err != nil {
+			writeKBError(w, 400, err)
+			return
+		}
+		s.auditLog(r, audit.LevelInfo, "security", uid, "doc_unlock_remove", fmt.Sprintf("移除文档密码《%s》", doc.Title), "doc_id="+doc.ID)
+		writeJSON(w, 200, map[string]any{"ok": true, "doc": doc})
+	case locks.TargetVault:
+		uid := auth.UserIDFromContext(r.Context())
+		if uid == "" {
+			writeErr(w, 401, auth.ErrUnauthorized.Error())
+			return
+		}
+		if err := s.authSvc.LockManager().RemoveVaultLock(uid, body.Scope, body.Path, body.Password); err != nil {
+			writeKBError(w, 400, err)
+			return
+		}
+		ov, _ := s.authSvc.GetStorageOverview(uid)
+		s.auditLog(r, audit.LevelInfo, "security", uid, "vault_unlock_remove", fmt.Sprintf("移除资源仓密码 %s:%s", body.Scope, body.Path), "")
+		writeJSON(w, 200, map[string]any{"ok": true, "storage": ov})
+	default:
+		writeErr(w, 400, "无效的 target_type（支持 doc | book | vault）")
+	}
+}
+
+func (s *Server) handleSecurityRelock(w http.ResponseWriter, r *http.Request) {
+	var body securityPasswordRequest
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	targetType := strings.ToLower(strings.TrimSpace(body.TargetType))
+	switch targetType {
+	case locks.TargetBook:
+		uid, ok := s.requireCloudUser(w, r)
+		if !ok {
+			return
+		}
+		book, err := s.kbMgr.RelockBookFor(uid, body.TargetID)
+		if err != nil {
+			writeKBError(w, 400, err)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "book": book})
+	case locks.TargetDoc:
+		uid, ok := s.requireCloudUser(w, r)
+		if !ok {
+			return
+		}
+		doc, err := s.kbMgr.RelockDocFor(uid, body.TargetID)
+		if err != nil {
+			writeKBError(w, 400, err)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "doc": doc})
+	case locks.TargetVault:
+		uid := auth.UserIDFromContext(r.Context())
+		if uid == "" {
+			writeErr(w, 401, auth.ErrUnauthorized.Error())
+			return
+		}
+		s.authSvc.LockManager().RelockVault(uid, body.Scope, body.Path)
+		ov, _ := s.authSvc.GetStorageOverview(uid)
+		writeJSON(w, 200, map[string]any{"ok": true, "storage": ov})
+	default:
+		writeErr(w, 400, "无效的 target_type（支持 doc | book | vault）")
+	}
 }
 
 // --- System Endpoints ---
@@ -1377,7 +1612,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.0.3"
+	portableVer := "1.0.4"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1386,7 +1621,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 精简右侧栏收起交互：移除助手栏内重复按钮，统一保留顶栏右上角右侧栏开关\n2. 桌面端新增窗口状态记忆：关闭或收起至后台托盘时自动保存全屏、最大化或窗口尺寸，从后台唤起或重新启动时按原状态恢复\n3. 新增「记忆工具」AI 助手交互接口：支持 Logos 助手读取词表进度与错词记录、生成多列词表、调整遗忘曲线计划并直接联动开启默写/复写/汉译选择与全屏专注练习\n4. 同步更新离线便携版 v1.0.3（Logos-Portable-v1.0.3.exe），完整包含右侧栏精简、窗口状态记忆与记忆工具 AI 联动能力",
+		"changelog":               "1. 新增内容访问密码锁定机制：知识库文档、书籍与个人资源仓文件/目录均支持设置、修改与移除访问密码（验证密码后冷却 1 小时免密通用，支持立即手动锁定），设密内容及包含设密章节的书籍禁止发布至共享区\n2. 升级 Logos 助手安全交互接口：助手读取或修改受保护文档/资源时通过安全密码弹窗直接向本地或后端验证（明文密码不进入 AI 上下文），并支持由助手直接协助设置、移除或重新锁定条目\n3. 文档转换器全面扩展 Office 解析能力：支持将 PPT/PPTX 演示文稿与 XLS/XLSX 电子表格自动提取幻灯片正文、演讲者备注、嵌入式插图与 Markdown 表格后转换为 Logos 标准 Markdown 文档\n4. 同步更新离线便携版 v1.0.4（Logos-Portable-v1.0.4.exe），完整内置本地知识库文档/书籍密码锁定、1 小时免密冷却、助手安全交互与 PPT/Excel 转 Markdown 能力",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,
@@ -1616,7 +1851,7 @@ func (s *Server) handleDeleteBook(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	deleteDocs := r.URL.Query().Get("delete_docs") == "true"
 	if err := s.kbMgr.DeleteBookFor(uid, id, deleteDocs); err != nil {
-		writeErr(w, 404, err.Error())
+		writeKBError(w, 404, err)
 		return
 	}
 	s.auditLog(r, audit.LevelInfo, "kb", uid, "book_delete", fmt.Sprintf("删除书籍 (delete_docs=%v)", deleteDocs), fmt.Sprintf("book_id=%s", id))
@@ -1638,7 +1873,7 @@ func (s *Server) handleReorderBookDocs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.kbMgr.ReorderBookDocsFor(uid, id, body.DocIDs, body.SortMode); err != nil {
-		writeErr(w, 400, err.Error())
+		writeKBError(w, 400, err)
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
@@ -1659,7 +1894,7 @@ func (s *Server) handleRenameBookGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.kbMgr.RenameBookGroupFor(uid, id, body.OldGroup, body.NewGroup); err != nil {
-		writeErr(w, 400, err.Error())
+		writeKBError(w, 400, err)
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
@@ -1760,12 +1995,15 @@ func (s *Server) handleExportPDF(w http.ResponseWriter, r *http.Request) {
 					author = bk.Author
 				}
 			}
-		} else if errors.Is(err, kb.ErrArchived) {
-			writeKBError(w, 403, err)
-			return
-		} else if md == "" {
-			writeErr(w, 404, err.Error())
-			return
+		} else if err != nil {
+			if _, isLock := locks.AsLockedError(err); isLock || errors.Is(err, kb.ErrArchived) {
+				writeKBError(w, 403, err)
+				return
+			}
+			if md == "" {
+				writeErr(w, 404, err.Error())
+				return
+			}
 		}
 	}
 	if uid != "" && !strings.HasPrefix(uid, "client_") {
@@ -1813,7 +2051,7 @@ func (s *Server) handleExportBookPDF(w http.ResponseWriter, r *http.Request) {
 		archPol := s.authSvc.ResolveUserArchivePolicy(uid)
 		b, docs, err := s.kbMgr.GetBookDocsOrderedWithPolicy(uid, body.BookID, archPol.AllowReadEdit)
 		if err != nil {
-			if errors.Is(err, kb.ErrArchived) {
+			if _, isLock := locks.AsLockedError(err); isLock || errors.Is(err, kb.ErrArchived) {
 				writeKBError(w, 403, err)
 				return
 			}
@@ -1916,6 +2154,10 @@ func (s *Server) handleKBGet(w http.ResponseWriter, r *http.Request) {
 	archPol := s.authSvc.ResolveUserArchivePolicy(uid)
 	doc, err := s.kbMgr.GetDocForWithPolicy(uid, id, archPol.AllowReadEdit)
 	if err != nil {
+		if _, isLock := locks.AsLockedError(err); isLock {
+			writeKBError(w, http.StatusLocked, err)
+			return
+		}
 		if errors.Is(err, kb.ErrArchived) {
 			writeKBError(w, 403, err)
 			return
@@ -1974,7 +2216,7 @@ func (s *Server) handleKBDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	if err := s.kbMgr.DeleteFor(uid, id); err != nil {
-		writeErr(w, 404, err.Error())
+		writeKBError(w, 404, err)
 		return
 	}
 	s.auditLog(r, audit.LevelInfo, "kb", uid, "doc_delete", "删除文档", fmt.Sprintf("doc_id=%s", id))
@@ -2217,7 +2459,7 @@ func (s *Server) handleKBVersions(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	archPol := s.authSvc.ResolveUserArchivePolicy(uid)
 	if _, err := s.kbMgr.GetDocForWithPolicy(uid, id, archPol.AllowReadEdit); err != nil {
-		if errors.Is(err, kb.ErrArchived) {
+		if _, isLock := locks.AsLockedError(err); isLock || errors.Is(err, kb.ErrArchived) {
 			writeKBError(w, 403, err)
 			return
 		}
@@ -2226,7 +2468,7 @@ func (s *Server) handleKBVersions(w http.ResponseWriter, r *http.Request) {
 	}
 	versions, err := s.kbMgr.ListVersions(id)
 	if err != nil {
-		writeErr(w, 500, err.Error())
+		writeKBError(w, 500, err)
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "versions": versions})
@@ -2367,7 +2609,12 @@ func (s *Server) handleToolExecute(w http.ResponseWriter, r *http.Request) {
 		}
 		if execErr != nil {
 			s.auditLog(r, audit.LevelError, "tools", wsUID, "tool_execute_error", fmt.Sprintf("工具 %s 执行失败", toolID), execErr.Error())
-			return map[string]any{"ok": false, "error": execErr.Error(), "result": res}, execErr
+			errOut := map[string]any{"ok": false, "error": execErr.Error(), "result": res}
+			if le, isLock := locks.AsLockedError(execErr); isLock {
+				errOut["locked"] = true
+				errOut["lock"] = le
+			}
+			return errOut, execErr
 		}
 		sum := fmt.Sprintf("执行工具 %s", toolID)
 		if res != nil && res.Summary != "" {
@@ -2820,6 +3067,21 @@ func (s *Server) handleChatAskReply(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
+func (s *Server) handleChatPasswordReply(w http.ResponseWriter, r *http.Request) {
+	_, uid := s.withWorkspaceOwner(r)
+	sid := r.PathValue("id")
+	var body ai.PasswordPromptReply
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4<<20)).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	if err := s.assistant.SubmitPasswordReply(uid, sid, body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
 func (s *Server) handleGetMessages(w http.ResponseWriter, r *http.Request) {
 	_, uid := s.withWorkspaceOwner(r)
 	id := r.PathValue("id")
@@ -3112,6 +3374,12 @@ func (s *Server) handleArtifactFile(w http.ResponseWriter, r *http.Request) {
 	// Check multi-tenant /artifacts/<userID>/<filename>
 	parts := strings.SplitN(rel, "/", 2)
 	if len(parts) == 2 && parts[0] != "" && parts[1] != "" {
+		if s.authSvc != nil && s.authSvc.LockManager() != nil {
+			if lErr := s.authSvc.LockManager().CheckVaultUnlocked(parts[0], "artifacts", parts[1]); lErr != nil {
+				writeKBError(w, http.StatusLocked, lErr)
+				return
+			}
+		}
 		candUser := filepath.Join(snap.DataDir, "users", filepath.FromSlash(parts[0]), "artifacts", filepath.FromSlash(parts[1]))
 		if st, err := os.Stat(candUser); err == nil && !st.IsDir() {
 			http.ServeFile(w, r, candUser)

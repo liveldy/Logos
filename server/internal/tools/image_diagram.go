@@ -14,14 +14,16 @@ import (
 
 	"logos-server/internal/auth"
 	"logos-server/internal/config"
+	"logos-server/internal/locks"
 )
 
 type ImageToDiagramTool struct {
-	cfg    *config.Config
-	worker *PyWorker
-	diag   *DiagramTool
-	reg    *Registry
-	client *http.Client
+	cfg     *config.Config
+	worker  *PyWorker
+	diag    *DiagramTool
+	reg     *Registry
+	lockMgr *locks.Manager
+	client  *http.Client
 }
 
 func NewImageToDiagramTool(cfg *config.Config, worker *PyWorker, diag *DiagramTool) *ImageToDiagramTool {
@@ -35,6 +37,10 @@ func NewImageToDiagramTool(cfg *config.Config, worker *PyWorker, diag *DiagramTo
 
 func (t *ImageToDiagramTool) SetRegistry(r *Registry) {
 	t.reg = r
+}
+
+func (t *ImageToDiagramTool) SetLockManager(lm *locks.Manager) {
+	t.lockMgr = lm
 }
 
 func (t *ImageToDiagramTool) ID() string   { return "image_to_diagram" }
@@ -133,7 +139,7 @@ func (t *ImageToDiagramTool) Execute(ctx context.Context, caller string, raw jso
 	}
 
 	ownerID := auth.UserIDFromContext(ctx)
-	_, uploadsDir, _ := t.cfg.UserDirs(ownerID)
+	_, uploadsDir, artifactsDir := t.cfg.UserDirs(ownerID)
 
 	targetPath := strings.TrimSpace(p.FilePath)
 	if targetPath == "" && p.FileBase64 != "" {
@@ -167,6 +173,11 @@ func (t *ImageToDiagramTool) Execute(ctx context.Context, caller string, raw jso
 	}
 	if targetPath == "" {
 		return nil, fmt.Errorf("请先导入图片或提供 file_path / file_base64")
+	}
+	if t.lockMgr != nil {
+		if err := t.lockMgr.CheckUserFSPathUnlocked(uploadsDir, artifactsDir, ownerID, targetPath); err != nil {
+			return nil, err
+		}
 	}
 
 	if t.reg != nil && !t.reg.IsEngineEnabled("image_to_diagram") {

@@ -13,6 +13,7 @@ import (
 
 	"logos-server/internal/auth"
 	"logos-server/internal/config"
+	"logos-server/internal/locks"
 )
 
 type DocConverterTool struct {
@@ -21,6 +22,7 @@ type DocConverterTool struct {
 	exporter *PDFExporter
 	diag     *DiagramTool
 	reg      *Registry
+	lockMgr  *locks.Manager
 }
 
 func NewDocConverterTool(cfg *config.Config, worker *PyWorker, exporter *PDFExporter, diag *DiagramTool) *DocConverterTool {
@@ -31,8 +33,12 @@ func (t *DocConverterTool) SetRegistry(r *Registry) {
 	t.reg = r
 }
 
+func (t *DocConverterTool) SetLockManager(lm *locks.Manager) {
+	t.lockMgr = lm
+}
+
 func (t *DocConverterTool) engineFlagsMap() map[string]bool {
-	ids := []string{"pymupdf4llm", "rapidocr", "pix2text", "rapid_latex_ocr", "docx_omml", "libreoffice_doc"}
+	ids := []string{"pymupdf4llm", "rapidocr", "pix2text", "rapid_latex_ocr", "docx_omml", "libreoffice_doc", "office_pptx_xlsx"}
 	out := make(map[string]bool, len(ids))
 	for _, id := range ids {
 		out[id] = t.reg == nil || t.reg.IsEngineEnabled(id)
@@ -47,7 +53,7 @@ func (t *DocConverterTool) ZhName() string {
 }
 func (t *DocConverterTool) Category() string { return "document" }
 func (t *DocConverterTool) Description() string {
-	return "双向文档转换工具：1) 导入转换：将图像（PNG/JPG/WEBP）、PDF、Word（DOC/DOCX）免费本地转换为含 LaTeX 公式的 Markdown（集成 Pix2Text、RapidOCR、PyMuPDF4LLM、OMML2LaTeX）；2) 导出 PDF：将 Markdown + LaTeX + 内嵌绘图导出为高质量排版 PDF（设置 mode=\"export_pdf\" 并传入 markdown_content 或 file_path）。"
+	return "双向文档转换工具：1) 导入转换：将图像（PNG/JPG/WEBP）、PDF、Word（DOC/DOCX）、PowerPoint（PPT/PPTX）及 Excel（XLS/XLSX）免费本地转换为含 LaTeX 公式与标准表格的 Logos 格式 Markdown；2) 导出 PDF：将 Markdown + LaTeX + 内嵌绘图导出为高质量排版 PDF（设置 mode=\"export_pdf\" 并传入 markdown_content 或 file_path）。"
 }
 
 func (t *DocConverterTool) ParametersSchema() map[string]any {
@@ -56,7 +62,7 @@ func (t *DocConverterTool) ParametersSchema() map[string]any {
 		"properties": map[string]any{
 			"file_path": map[string]any{
 				"type":        "string",
-				"description": "已上传文件或本地文档路径（支持 png/jpg/webp/bmp/pdf/doc/docx/md）",
+				"description": "已上传文件或本地文档路径（支持 png/jpg/webp/bmp/pdf/doc/docx/ppt/pptx/xls/xlsx/md）",
 			},
 			"file_base64": map[string]any{
 				"type":        "string",
@@ -252,6 +258,11 @@ func (t *DocConverterTool) ExecuteWithProgress(
 
 	if targetPath == "" {
 		return nil, fmt.Errorf("必须提供 file_path 或上传文件")
+	}
+	if t.lockMgr != nil {
+		if err := t.lockMgr.CheckUserFSPathUnlocked(uploadsDir, artifactsDir, ownerID, targetPath); err != nil {
+			return nil, err
+		}
 	}
 
 	convertDiags := p.ConvertDiagrams == nil || *p.ConvertDiagrams

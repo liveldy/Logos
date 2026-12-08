@@ -50,6 +50,7 @@ import {
   Scissors,
   Search,
   Share2,
+  ShieldOff,
   Sigma,
   SlidersHorizontal,
   Sparkles,
@@ -62,6 +63,7 @@ import {
 } from 'lucide-react';
 import { api, DEFAULT_ARCHIVE_POLICY, loadUserLinguisticsPrefs, resolveArtifactUrl } from '../api';
 import { IS_PORTABLE_EDITION } from '../config/edition';
+import { formatCooldownRemaining } from '../services/localLock';
 import { ArchivePolicy, Book, CloudUser, DiagramEditTarget, DocSummary, Document, DocVersion, LinguisticsDisplayMode, ShareItem } from '../types';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
 import { taskStatus } from '../utils/taskStatus';
@@ -420,6 +422,8 @@ interface SidebarProps {
   onPullDocShareUpdate?: (doc: DocSummary) => Promise<void>;
   onPushDocShareUpdate?: (doc: DocSummary, linkedShare: ShareItem) => Promise<void>;
   onRevealDoc?: (doc: DocSummary) => void;
+  onManageBookPassword?: (book: Book, mode: 'unlock' | 'set' | 'remove' | 'relock') => void;
+  onManageDocPassword?: (doc: DocSummary, mode: 'unlock' | 'set' | 'remove' | 'relock') => void;
   onCollapseSidebar?: () => void;
 }
 
@@ -463,6 +467,8 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   onPullDocShareUpdate,
   onPushDocShareUpdate,
   onRevealDoc,
+  onManageBookPassword,
+  onManageDocPassword,
   onCollapseSidebar,
 }) => {
   const dialog = useDialog();
@@ -957,11 +963,25 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   <ArchiveRestore size={12} />
                 </span>
               </div>
-            ) : !webCloudOnly && (
+            ) : (
               <div style={{ display: 'flex', alignItems: 'center', gap: 3, flexShrink: 0 }}>
-                <span style={{ fontSize: 10, color: d.storage === 'cloud' ? 'var(--accent)' : 'var(--text-faint)', display: 'inline-flex', alignItems: 'center' }}>
-                  {d.storage === 'cloud' ? <Cloud size={11} /> : <Laptop size={11} />}
-                </span>
+                {(d.has_password || d.book_has_password) && (
+                  <span
+                    className={`logos-lock-pill ${d.locked ? 'is-locked' : 'is-unlocked'}`}
+                    title={
+                      d.locked
+                        ? '文档已设密码锁定'
+                        : formatCooldownRemaining(d.unlocked_until) || '已解锁（1小时内免密）'
+                    }
+                  >
+                    {d.locked ? <Lock size={10} /> : <Unlock size={10} />}
+                  </span>
+                )}
+                {!webCloudOnly && !IS_PORTABLE_EDITION && (
+                  <span style={{ fontSize: 10, color: d.storage === 'cloud' ? 'var(--accent)' : 'var(--text-faint)', display: 'inline-flex', alignItems: 'center' }}>
+                    {d.storage === 'cloud' ? <Cloud size={11} /> : <Laptop size={11} />}
+                  </span>
+                )}
               </div>
             )}
           </div>
@@ -1070,14 +1090,14 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
           <label
             className="btn btn-sm btn-icon"
             style={{ cursor: 'pointer', flexShrink: 0 }}
-            title="在程序内打开本地文件预览 (PDF / Word / Markdown / 图片 / 文本)"
+            title="在程序内打开本地文件预览 (PDF / Word / PPT / Excel / Markdown / 图片 / 文本)"
             aria-label="打开文件预览"
           >
             <Eye size={14} />
             <input
               type="file"
               hidden
-              accept=".pdf,.doc,.docx,.md,.markdown,.txt,.csv,.json,.log,.yaml,.yml,.xml,.tex,.png,.jpg,.jpeg,.webp,.svg,.gif,.mp3,.mp4"
+              accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.md,.markdown,.txt,.csv,.json,.log,.yaml,.yml,.xml,.tex,.png,.jpg,.jpeg,.webp,.svg,.gif,.mp3,.mp4"
               onChange={(e) => {
                 handleOpenPreviewFiles(e.target.files);
                 e.target.value = '';
@@ -1268,6 +1288,14 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                           style={{ width: 6, height: 6, borderRadius: 99, background: 'var(--accent)', flexShrink: 0 }}
                         />
                       )}
+                      {b.has_password && (
+                        <span
+                          className={`logos-lock-pill ${b.locked ? 'is-locked' : 'is-unlocked'}`}
+                          title={b.locked ? '书籍已设密码锁定' : formatCooldownRemaining(b.unlocked_until) || '已解锁（1小时内免密）'}
+                        >
+                          {b.locked ? <Lock size={10} /> : <Unlock size={10} />}
+                        </span>
+                      )}
                       {!webCloudOnly && !IS_PORTABLE_EDITION && (
                         <span style={{ fontSize: 10, color: bStorage === 'cloud' ? 'var(--accent)' : 'var(--text-faint)', display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
                           {bStorage === 'cloud' ? <Cloud size={11} /> : <Laptop size={11} />}
@@ -1427,6 +1455,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
         const bStorage = b.storage || 'local';
         const orderedAll = bookCtxMenu.orderedAll;
         const linkedShare = findLinkedPublishedShare(myShares, bStorage, 'book', b.id);
+        const bookShareProtected = !!(b.has_password || orderedAll.some((ch) => ch.has_password));
         const closeMenu = () => setBookCtxMenu(null);
         return (
           <div
@@ -1513,7 +1542,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 <span className="doc-ctx-item-left"><FileDown size={13} /> 导出 PDF</span>
               </button>
             )}
-            {!b.archived && onShareBook && orderedAll.length > 0 && (
+            {!b.archived && !bookShareProtected && onShareBook && orderedAll.length > 0 && (
               <button
                 type="button"
                 className="doc-ctx-item"
@@ -1525,7 +1554,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 <span className="doc-ctx-item-left"><Share2 size={13} /> {linkedShare ? '发布 / 更新共享' : '发布共享'}</span>
               </button>
             )}
-            {!b.archived && linkedShare && onPushBookShareUpdate && orderedAll.length > 0 && (
+            {!b.archived && !bookShareProtected && linkedShare && onPushBookShareUpdate && orderedAll.length > 0 && (
               <button
                 type="button"
                 className="doc-ctx-item"
@@ -1537,6 +1566,57 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
               >
                 <span className="doc-ctx-item-left"><Upload size={13} /> 同步更新原共享</span>
               </button>
+            )}
+            {onManageBookPassword && (
+              <>
+                <div className="doc-ctx-sep" />
+                {b.locked && (
+                  <button
+                    type="button"
+                    className="doc-ctx-item"
+                    onClick={() => {
+                      closeMenu();
+                      onManageBookPassword(b, 'unlock');
+                    }}
+                  >
+                    <span className="doc-ctx-item-left"><Unlock size={13} /> 输入密码解锁</span>
+                  </button>
+                )}
+                {b.has_password && !b.locked && (
+                  <button
+                    type="button"
+                    className="doc-ctx-item"
+                    onClick={() => {
+                      closeMenu();
+                      onManageBookPassword(b, 'relock');
+                    }}
+                  >
+                    <span className="doc-ctx-item-left"><Lock size={13} /> 立即锁定</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="doc-ctx-item"
+                  onClick={() => {
+                    closeMenu();
+                    onManageBookPassword(b, 'set');
+                  }}
+                >
+                  <span className="doc-ctx-item-left"><Lock size={13} /> {b.has_password ? '修改书籍密码' : '设置书籍密码'}</span>
+                </button>
+                {b.has_password && (
+                  <button
+                    type="button"
+                    className="doc-ctx-item"
+                    onClick={() => {
+                      closeMenu();
+                      onManageBookPassword(b, 'remove');
+                    }}
+                  >
+                    <span className="doc-ctx-item-left"><ShieldOff size={13} /> 移除书籍密码</span>
+                  </button>
+                )}
+              </>
             )}
             {!b.archived && b.source_share_id && onPullBookShareUpdate && (
               <button
@@ -1716,6 +1796,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
         const d = docCtxMenu.doc;
         const dStorage = d.storage || 'local';
         const dLocked = isDocEffectivelyArchived(d, books) && !archivePolicy.allow_read_edit;
+        const docShareProtected = !!(d.has_password || d.book_has_password);
         const linkedShare = findLinkedPublishedShare(myShares, dStorage, 'doc', d.id);
         const closeDocMenu = () => setDocCtxMenu(null);
         return (
@@ -1775,7 +1856,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             >
               <span className="doc-ctx-item-left"><CheckSquare size={13} /> 多选此项</span>
             </button>
-            {!dLocked && onShareDoc && (
+            {!dLocked && !docShareProtected && onShareDoc && (
               <button
                 type="button"
                 className="doc-ctx-item"
@@ -1787,7 +1868,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 <span className="doc-ctx-item-left"><Share2 size={13} /> {linkedShare ? '发布 / 更新共享' : '发布共享'}</span>
               </button>
             )}
-            {!dLocked && linkedShare && onPushDocShareUpdate && (
+            {!dLocked && !docShareProtected && linkedShare && onPushDocShareUpdate && (
               <button
                 type="button"
                 className="doc-ctx-item"
@@ -1798,6 +1879,57 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
               >
                 <span className="doc-ctx-item-left"><Upload size={13} /> 同步更新原共享</span>
               </button>
+            )}
+            {onManageDocPassword && (
+              <>
+                <div className="doc-ctx-sep" />
+                {d.locked && (
+                  <button
+                    type="button"
+                    className="doc-ctx-item"
+                    onClick={() => {
+                      closeDocMenu();
+                      onManageDocPassword(d, 'unlock');
+                    }}
+                  >
+                    <span className="doc-ctx-item-left"><Unlock size={13} /> 输入密码解锁</span>
+                  </button>
+                )}
+                {(d.has_password || d.book_has_password) && !d.locked && (
+                  <button
+                    type="button"
+                    className="doc-ctx-item"
+                    onClick={() => {
+                      closeDocMenu();
+                      onManageDocPassword(d, 'relock');
+                    }}
+                  >
+                    <span className="doc-ctx-item-left"><Lock size={13} /> 立即锁定</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="doc-ctx-item"
+                  onClick={() => {
+                    closeDocMenu();
+                    onManageDocPassword(d, 'set');
+                  }}
+                >
+                  <span className="doc-ctx-item-left"><Lock size={13} /> {d.has_password ? '修改文档密码' : '设置文档密码'}</span>
+                </button>
+                {d.has_password && (
+                  <button
+                    type="button"
+                    className="doc-ctx-item"
+                    onClick={() => {
+                      closeDocMenu();
+                      onManageDocPassword(d, 'remove');
+                    }}
+                  >
+                    <span className="doc-ctx-item-left"><ShieldOff size={13} /> 移除文档密码</span>
+                  </button>
+                )}
+              </>
             )}
             {!dLocked && d.source_share_id && onPullDocShareUpdate && (
               <button
@@ -2144,6 +2276,7 @@ interface EditorProps {
   syncingDocShare?: boolean;
   onSyncDocFromShare?: (doc: Document) => Promise<void>;
   onPushDocShareUpdate?: (doc: Document, share: ShareItem) => Promise<void>;
+  onManageDocPassword?: (doc: Document, mode: 'unlock' | 'set' | 'remove' | 'relock') => void;
   mobileShowBack?: boolean;
   onMobileBack?: () => void;
   onOpenWikiLink: (target: string) => void;
@@ -2177,6 +2310,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   syncingDocShare,
   onSyncDocFromShare,
   onPushDocShareUpdate,
+  onManageDocPassword,
   mobileShowBack,
   onMobileBack,
   onOpenWikiLink,
@@ -3648,6 +3782,9 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 );
               })()}
               {(() => {
+                const parentLocked = !!books.find((b) => b.id === (bookId || doc.book_id))?.has_password;
+                const docProtected = !!(doc.has_password || doc.book_has_password || parentLocked);
+                if (docProtected) return null;
                 const linked = findLinkedPublishedShare(myShares, docStorage, 'doc', doc.id);
                 if (!linked || !onPushDocShareUpdate) return null;
                 const unified = deriveUnifiedDocMeta(content, doc.path || path, title || doc.title);
@@ -3676,7 +3813,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                   </button>
                 );
               })()}
-              {!IS_PORTABLE_EDITION && onShareDoc && (
+              {!IS_PORTABLE_EDITION && onShareDoc && !doc.has_password && !doc.book_has_password && !books.find((b) => b.id === (bookId || doc.book_id))?.has_password && (
                 <button
                   className="btn btn-sm btn-icon-only icon-tip-btn"
                   data-tip="发布共享"
@@ -3695,6 +3832,38 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 >
                   <Share2 size={13} />
                 </button>
+              )}
+              {onManageDocPassword && (
+                <>
+                  <button
+                    className={`btn btn-sm btn-icon-only icon-tip-btn ${doc.has_password ? 'btn-primary' : ''}`}
+                    data-tip={doc.has_password ? '修改文档密码' : '设置文档密码'}
+                    aria-label={doc.has_password ? '修改文档密码' : '设置文档密码'}
+                    onClick={() => onManageDocPassword(doc, 'set')}
+                  >
+                    <Lock size={13} />
+                  </button>
+                  {(doc.has_password || doc.book_has_password) && !doc.locked && (
+                    <button
+                      className="btn btn-sm btn-icon-only icon-tip-btn"
+                      data-tip={formatCooldownRemaining(doc.unlocked_until) ? `点击立即锁定 (${formatCooldownRemaining(doc.unlocked_until)})` : '立即锁定'}
+                      aria-label="立即锁定"
+                      onClick={() => onManageDocPassword(doc, 'relock')}
+                    >
+                      <Unlock size={13} />
+                    </button>
+                  )}
+                  {doc.has_password && (
+                    <button
+                      className="btn btn-sm btn-icon-only icon-tip-btn"
+                      data-tip="移除文档密码"
+                      aria-label="移除文档密码"
+                      onClick={() => onManageDocPassword(doc, 'remove')}
+                    >
+                      <ShieldOff size={13} />
+                    </button>
+                  )}
+                </>
               )}
               {(!isDocEffectivelyArchived(doc, books) || archivePolicy.allow_reference) && (
                 <button
@@ -3780,7 +3949,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                       <AtSign size={14} /> 引用至助手
                     </button>
                   )}
-                  {!IS_PORTABLE_EDITION && onShareDoc && (
+                  {!IS_PORTABLE_EDITION && onShareDoc && !doc.has_password && !doc.book_has_password && !books.find((b) => b.id === (bookId || doc.book_id))?.has_password && (
                     <button
                       type="button"
                       onClick={() => {
@@ -3791,6 +3960,41 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                     >
                       <Share2 size={14} /> 发布共享
                     </button>
+                  )}
+                  {onManageDocPassword && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileMoreOpen(false);
+                          onManageDocPassword(doc, 'set');
+                        }}
+                      >
+                        <Lock size={14} /> {doc.has_password ? '修改文档密码' : '设置文档密码'}
+                      </button>
+                      {(doc.has_password || doc.book_has_password) && !doc.locked && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMobileMoreOpen(false);
+                            onManageDocPassword(doc, 'relock');
+                          }}
+                        >
+                          <Unlock size={14} /> 立即锁定
+                        </button>
+                      )}
+                      {doc.has_password && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMobileMoreOpen(false);
+                            onManageDocPassword(doc, 'remove');
+                          }}
+                        >
+                          <ShieldOff size={14} /> 移除文档密码
+                        </button>
+                      )}
+                    </>
                   )}
                   <button type="button" onClick={() => { setMobileMoreOpen(false); if (!exporting) void handleExportPDF(); }}>
                     <FileDown size={14} /> 导出 PDF

@@ -15,6 +15,7 @@ import (
 
 	"logos-server/internal/audit"
 	"logos-server/internal/auth"
+	"logos-server/internal/locks"
 	"logos-server/internal/ops"
 	"logos-server/internal/share"
 	"logos-server/internal/tools"
@@ -22,7 +23,18 @@ import (
 )
 
 func writeShareErr(w http.ResponseWriter, err error) {
+	if le, ok := locks.AsLockedError(err); ok {
+		writeJSON(w, http.StatusLocked, map[string]any{
+			"ok":     false,
+			"locked": true,
+			"error":  le.Error(),
+			"lock":   le,
+		})
+		return
+	}
 	switch {
+	case errors.Is(err, locks.ErrShareLockedForbidden):
+		writeErr(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, share.ErrNotFound):
 		writeErr(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, share.ErrForbidden):
@@ -110,7 +122,7 @@ func (s *Server) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		tags := splitTagsField(r.FormValue("tags"))
-		item, err := s.shareMgr.CreateImage(
+		item, err := s.shareMgr.CreateImageWithOptions(
 			uid,
 			authorName,
 			r.FormValue("title"),
@@ -119,6 +131,10 @@ func (s *Server) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 			hdr.Filename,
 			hdr.Header.Get("Content-Type"),
 			raw,
+			share.CreateOptions{
+				SourceVaultScope: strings.TrimSpace(r.FormValue("vault_scope")),
+				SourceVaultPath:  strings.TrimSpace(r.FormValue("vault_path")),
+			},
 		)
 		if err != nil {
 			writeShareErr(w, err)
@@ -137,10 +153,12 @@ func (s *Server) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 		Cover        string               `json:"cover"`
 		Description  string               `json:"description"`
 		Tags         []string             `json:"tags"`
-		SourceDocID  string               `json:"source_doc_id"`
-		SourceBookID string               `json:"source_book_id"`
-		Content      string               `json:"content"`
-		Chapters     []share.ShareChapter `json:"chapters"`
+		SourceDocID      string               `json:"source_doc_id"`
+		SourceBookID     string               `json:"source_book_id"`
+		VaultScope       string               `json:"vault_scope"`
+		VaultPath        string               `json:"vault_path"`
+		Content          string               `json:"content"`
+		Chapters         []share.ShareChapter `json:"chapters"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "too large") {
@@ -151,21 +169,25 @@ func (s *Server) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	opts := share.CreateOptions{
+		SourceVaultScope: strings.TrimSpace(payload.VaultScope),
+		SourceVaultPath:  strings.TrimSpace(payload.VaultPath),
+	}
 	var (
 		item *share.ShareItem
 		err  error
 	)
 	switch strings.ToLower(strings.TrimSpace(payload.Kind)) {
 	case share.KindDoc:
-		item, err = s.shareMgr.CreateDoc(uid, authorName, share.CreateDocInput{
+		item, err = s.shareMgr.CreateDocWithOptions(uid, authorName, share.CreateDocInput{
 			SourceDocID: payload.SourceDocID,
 			Title:       payload.Title,
 			Description: payload.Description,
 			Tags:        payload.Tags,
 			Content:     payload.Content,
-		})
+		}, opts)
 	case share.KindBook:
-		item, err = s.shareMgr.CreateBook(uid, authorName, share.CreateBookInput{
+		item, err = s.shareMgr.CreateBookWithOptions(uid, authorName, share.CreateBookInput{
 			SourceBookID: payload.SourceBookID,
 			Title:        payload.Title,
 			Author:       payload.Author,
@@ -173,7 +195,7 @@ func (s *Server) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 			Description:  payload.Description,
 			Tags:         payload.Tags,
 			Chapters:     payload.Chapters,
-		})
+		}, opts)
 	default:
 		writeErr(w, http.StatusBadRequest, "请选择有效共享类型：book、doc 或 image")
 		return

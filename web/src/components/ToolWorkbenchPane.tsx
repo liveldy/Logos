@@ -32,8 +32,9 @@ import {
 } from 'lucide-react';
 import { api, DEFAULT_WORKBENCH_TOOLS, handlePDFExportDelivery, isAbortError, loadMetaSearchPrefs, resolveArtifactUrl } from '../api';
 import { IS_PORTABLE_EDITION } from '../config/edition';
+import { parseLockError } from '../services/localLock';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
-import { Book, CloudUser, DiagramReplaceSource, DocSummary, Document, ToolExecutionRecord, ToolJob, ToolMeta, ToolResult, ToolWorkbenchTab, WorkbenchToolsConfig } from '../types';
+import { Book, CloudUser, DiagramReplaceSource, DocSummary, Document, LockDescriptor, ToolExecutionRecord, ToolJob, ToolMeta, ToolResult, ToolWorkbenchTab, WorkbenchToolsConfig } from '../types';
 import { isDocEffectivelyArchived } from '../utils/bookUtils';
 import { taskStatus } from '../utils/taskStatus';
 import { CollabPanel } from './CollabPanel';
@@ -42,6 +43,7 @@ import { QuizSourceMeta, QuizWorkbenchPanel, TeachingQuizContextMeta } from './Q
 import { MemoryWorkbenchPanel } from './MemoryWorkbenchPanel';
 import { ScientificDiagramEditor } from './ScientificDiagramEditor';
 import { TeachingPanel } from './TeachingPanel';
+import { PasswordModal } from './PasswordModal';
 import { convertBlockToSFG, convertSFGToBlock, simplifyControlDiagram } from '../utils/controlDiagram';
 
 const DIAGRAM_ENGINE_GROUPS: Array<Array<{ value: string; label: string }>> = [
@@ -491,6 +493,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   const [convJob, setConvJob] = useState<ToolJob | null>(null);
   const [convRes, setConvRes] = useState<ToolResult | null>(null);
   const [convErr, setConvErr] = useState('');
+  const [toolPwdModal, setToolPwdModal] = useState<{ lock: LockDescriptor; retry?: () => Promise<void> | void } | null>(null);
   const convJobIdRef = useRef<string>('');
   const convTaskIdRef = useRef<string>('');
 
@@ -1104,6 +1107,10 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
         taskStatus.fail(convTaskIdRef.current, e?.message || '上传或转换失败');
         convTaskIdRef.current = '';
       }
+      const lock = parseLockError(e, 'cloud');
+      if (lock) {
+        setToolPwdModal({ lock, retry: () => handleFileUpload(file) });
+      }
       setConvErr(e.message || '转换失败');
       setUploadProgress(null);
       setConvBusy(false);
@@ -1131,6 +1138,10 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
       });
       applyConvertJob(job, false);
     } catch (e: any) {
+      const lock = parseLockError(e, 'cloud');
+      if (lock) {
+        setToolPwdModal({ lock, retry: runConvert });
+      }
       setConvErr(e.message || '转换失败');
       setConvBusy(false);
     }
@@ -1457,11 +1468,11 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
               {convDir === 'import' ? (
                 <div style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap', alignItems: 'center' }}>
                   <label className="btn btn-primary" style={{ cursor: 'pointer' }}>
-                    <FileUp size={15} /> 选择图像 / PDF / Word
+                    <FileUp size={15} /> 选择图像 / PDF / Word / PPT / Excel
                     <input
                       type="file"
                       hidden
-                      accept=".png,.jpg,.jpeg,.webp,.bmp,.pdf,.doc,.docx"
+                      accept=".png,.jpg,.jpeg,.webp,.bmp,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx"
                       onChange={(e) => {
                         const f = e.target.files?.[0];
                         if (f) handleFileUpload(f);
@@ -2340,6 +2351,10 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                     setCustomRes(res);
                     if (!res.ok) setCustomErr(res.summary || '执行失败');
                   } catch (e: any) {
+                    const lock = parseLockError(e, 'cloud');
+                    if (lock) {
+                      setToolPwdModal({ lock, retry: runCustomTool });
+                    }
                     setCustomErr(e?.message || '工具执行失败');
                   } finally {
                     setCustomBusy(false);
@@ -2408,6 +2423,23 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           </div>
         )}
       </div>
+
+      <PasswordModal
+        open={!!toolPwdModal}
+        mode="unlock"
+        targetType={toolPwdModal?.lock.target_type || 'vault'}
+        targetId={toolPwdModal?.lock.target_id || ''}
+        scope={toolPwdModal?.lock.scope || ''}
+        relPath={toolPwdModal?.lock.rel_path || ''}
+        title={toolPwdModal?.lock.title || toolPwdModal?.lock.rel_path || ''}
+        storage={toolPwdModal?.lock.storage || 'cloud'}
+        onClose={() => setToolPwdModal(null)}
+        onSuccess={async () => {
+          const retry = toolPwdModal?.retry;
+          setToolPwdModal(null);
+          if (retry) await retry();
+        }}
+      />
     </div>
   );
 };

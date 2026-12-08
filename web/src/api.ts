@@ -22,8 +22,9 @@ import {
   FriendEntry,
   FriendsOverview,
   FriendUserProfile,
-   HolosPublicConfig,
+  HolosPublicConfig,
   LLMModelInfo,
+  LockDescriptor,
   MetaSearchEngineId,
   MetaSearchPrefs,
   MetaSearchPreset,
@@ -52,6 +53,7 @@ import {
 } from './types';
 import { EDITION_APP_VERSION, IS_PORTABLE_EDITION, storagePrefix } from './config/edition';
 import { getStoredLocale } from './i18n';
+import { LogosLockError } from './services/localLock';
 
 declare global {
   interface Window {
@@ -120,6 +122,15 @@ declare global {
           LocalReadClipboardImage?: () => Promise<string>;
           LocalCopyClipboardImage?: (b64Data: string) => Promise<void>;
           LocalSetArchivePolicy?: (allowSearch: boolean, allowRef: boolean, allowReadEdit: boolean, allowTools: boolean) => Promise<void>;
+          LocalSetBookPassword?: (id: string, password: string, currentPassword: string) => Promise<Book>;
+          LocalRemoveBookPassword?: (id: string, password: string) => Promise<Book>;
+          LocalUnlockBook?: (id: string, password: string) => Promise<{ book: Book; unlocked_until: number }>;
+          LocalRelockBook?: (id: string) => Promise<Book>;
+          LocalSetDocPassword?: (id: string, password: string, currentPassword: string) => Promise<Document>;
+          LocalRemoveDocPassword?: (id: string, password: string) => Promise<Document>;
+          LocalUnlockDoc?: (id: string, password: string) => Promise<{ doc: Document; unlocked_until: number }>;
+          LocalRelockDoc?: (id: string) => Promise<Document>;
+          LocalIsShareProtected?: (kind: string, id: string) => Promise<boolean>;
           GetEditionInfo?: () => Promise<{ edition: string; portable: boolean; version: string; data_dir: string }>;
         };
       };
@@ -952,6 +963,12 @@ async function reqWithBase<T>(
       if (data?.maintenance && data?.status && typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('logos-server-maintenance', { detail: data.status }));
       }
+      if (res.status === 423 || data?.locked) {
+        throw new LogosLockError(
+          data.error || '资源已设置密码锁定，请先输入密码解锁',
+          data.lock || { target_type: 'doc', target_id: '', storage: 'cloud' },
+        );
+      }
       throw new Error(data.error || `HTTP ${res.status}`);
     }
     return data as T;
@@ -1066,7 +1083,17 @@ export async function saveBlobToDevice(blob: Blob, filename: string): Promise<{ 
 export async function downloadUrlAsFile(url: string, fallbackFilename: string): Promise<{ savedPath?: string; filename: string }> {
   const res = await fetch(url, { headers: getAuthHeaders() });
   if (!res.ok) {
-    throw new Error(`下载失败 (${res.status})`);
+    let errBody: any = null;
+    try {
+      errBody = await res.json();
+    } catch {}
+    if (res.status === 423 || errBody?.locked) {
+      throw new LogosLockError(
+        errBody?.error || '资源已设置密码锁定，请先输入密码解锁',
+        errBody?.lock || { target_type: 'vault', target_id: '', storage: 'cloud' },
+      );
+    }
+    throw new Error(errBody?.error || `下载失败 (${res.status})`);
   }
   const cd = res.headers.get('Content-Disposition') || '';
   let filename = fallbackFilename;
@@ -1493,6 +1520,15 @@ export const api = {
         try {
           const data = JSON.parse(xhr.responseText || '{}');
           if (xhr.status < 200 || xhr.status >= 300 || data.ok === false) {
+            if (xhr.status === 423 || data?.locked) {
+              reject(
+                new LogosLockError(
+                  data.error || '资源已设置密码锁定，请先输入密码解锁',
+                  data.lock || { target_type: 'vault', target_id: '', storage: 'cloud' },
+                ),
+              );
+              return;
+            }
             reject(new Error(data.error || `HTTP ${xhr.status}`));
             return;
           }
@@ -1584,6 +1620,78 @@ export const api = {
       body: JSON.stringify(payload),
     });
   },
+  async replyAssistantPassword(
+    sessionId: string,
+    payload: {
+      prompt_id: string;
+      unlocked: boolean;
+      cancelled?: boolean;
+      message?: string;
+      local_doc?: {
+        id: string;
+        title: string;
+        path: string;
+        content: string;
+        archived?: boolean;
+        locked?: boolean;
+        has_password?: boolean;
+        book_has_password?: boolean;
+      };
+    },
+  ): Promise<void> {
+    await req(`/api/sessions/${encodeURIComponent(sessionId)}/password-reply`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  async securityLock(payload: {
+    target_type: LockDescriptor['target_type'];
+    target_id?: string;
+    scope?: string;
+    path?: string;
+    password: string;
+    current_password?: string;
+  }): Promise<{ book?: Book; doc?: Document; storage?: CloudStorageOverview }> {
+    return req('/api/security/lock', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  async securityUnlock(payload: {
+    target_type: LockDescriptor['target_type'];
+    target_id?: string;
+    scope?: string;
+    path?: string;
+    password: string;
+  }): Promise<{ book?: Book; doc?: Document; unlocked_until?: number; storage?: CloudStorageOverview }> {
+    return req('/api/security/unlock', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  async securityRemovePassword(payload: {
+    target_type: LockDescriptor['target_type'];
+    target_id?: string;
+    scope?: string;
+    path?: string;
+    password: string;
+  }): Promise<{ book?: Book; doc?: Document; storage?: CloudStorageOverview }> {
+    return req('/api/security/remove-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  async securityRelock(payload: {
+    target_type: LockDescriptor['target_type'];
+    target_id?: string;
+    scope?: string;
+    path?: string;
+  }): Promise<{ book?: Book; doc?: Document; storage?: CloudStorageOverview }> {
+    return req('/api/security/relock', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
   async resumeChatRun(
     runId: string,
     onEvent: (evt: { type: string; data: any; seq?: number }) => void,
@@ -1657,7 +1765,26 @@ export const api = {
       session_id?: string;
       message: string;
       doc_refs?: string[];
-      local_doc_refs?: { id: string; title: string; path: string; content: string }[];
+      local_doc_refs?: {
+        id: string;
+        title: string;
+        path: string;
+        content: string;
+        archived?: boolean;
+        locked?: boolean;
+        has_password?: boolean;
+        book_has_password?: boolean;
+      }[];
+      local_catalog?: {
+        kind: 'doc' | 'book';
+        id: string;
+        title: string;
+        path?: string;
+        book_id?: string;
+        has_password?: boolean;
+        locked?: boolean;
+        archived?: boolean;
+      }[];
       share_refs?: { id: string; chapter_index?: number }[];
       attachments?: string[];
       workbench_tools?: WorkbenchToolsConfig;

@@ -52,6 +52,7 @@ import {
 } from './api';
 import { IS_PORTABLE_EDITION, storagePrefix } from './config/edition';
 import { saveStoredLocale, useI18n } from './i18n';
+import { parseLockError } from './services/localLock';
 import { browserLocalStore, hasDesktopNativeVault, isWebCloudOnlyClient } from './services/localStore';
 import {
   ArchivePolicy,
@@ -108,6 +109,7 @@ import { ResourceVaultPane } from './components/ResourceVaultPane';
 import { TTSFloatingBar } from './components/LinguisticsOverlay';
 import { useDialog } from './components/DialogContext';
 import { dispatchOpenFilePreview, FilePreviewProvider } from './components/FilePreviewModal';
+import { PasswordModal, PasswordModalMode } from './components/PasswordModal';
 import { QuizSourceMeta } from './components/QuizWorkbenchPanel';
 
 function parseInitialShareId(): string {
@@ -262,6 +264,16 @@ export const App: React.FC = () => {
   const [dropZoneHover, setDropZoneHover] = useState<'sidebar' | 'center' | null>(null);
   const [pendingMdDrop, setPendingMdDrop] = useState<DroppedMarkdownFile[] | null>(null);
   const [mdDropBusy, setMdDropBusy] = useState(false);
+  const [kbPwdModal, setKbPwdModal] = useState<{
+    open: boolean;
+    mode: PasswordModalMode;
+    targetType: 'doc' | 'book';
+    targetId: string;
+    title: string;
+    storage: 'local' | 'cloud';
+    hasExisting?: boolean;
+    retry?: () => Promise<void> | void;
+  } | null>(null);
 
   const dragDepthRef = useRef<{ sidebar: number; center: number }>({ sidebar: 0, center: 0 });
   const localSnapRef = useRef<Document[] | null>(null);
@@ -797,6 +809,11 @@ export const App: React.FC = () => {
         }
       }
       const merged = [...cloudDocs, ...localDocs];
+      for (const d of merged) {
+        if (d.locked) {
+          docCacheRef.current.delete(`${d.storage || 'local'}:${d.id}`);
+        }
+      }
       setDocs(merged);
       return merged;
     },
@@ -816,23 +833,58 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  const loadDocContent = useCallback(async (summary: Pick<DocSummary, 'id' | 'storage'>, signal?: AbortSignal): Promise<Document | null> => {
-    const storage = summary.storage || 'local';
-    const cacheKey = `${storage}:${summary.id}`;
-    try {
-      const doc =
-        storage === 'cloud'
-          ? await api.getCloudDoc(summary.id, signal)
-          : await browserLocalStore.getDoc(summary.id);
-      if (doc) {
-        docCacheRef.current.set(cacheKey, doc);
+  const handleKBLockError = useCallback(
+    (err: unknown, defaultStorage: 'local' | 'cloud' = 'local', retry?: () => Promise<void> | void): boolean => {
+      const lock = parseLockError(err, defaultStorage);
+      if (!lock) return false;
+      const targetType: 'doc' | 'book' = lock.target_type === 'book' ? 'book' : 'doc';
+      const targetStorage: 'local' | 'cloud' = lock.storage || defaultStorage;
+      if (targetType === 'doc' && lock.target_id) {
+        docCacheRef.current.delete(`${targetStorage}:${lock.target_id}`);
       }
-      return doc;
-    } catch (e) {
-      if (isAbortError(e)) return null;
-      return docCacheRef.current.get(cacheKey) || null;
-    }
-  }, []);
+      setKbPwdModal({
+        open: true,
+        mode: 'unlock',
+        targetType,
+        targetId: lock.target_id,
+        title: lock.title || '',
+        storage: targetStorage,
+        retry,
+      });
+      return true;
+    },
+    [],
+  );
+
+  const loadDocContent = useCallback(
+    async (
+      summary: Pick<DocSummary, 'id' | 'storage'>,
+      signal?: AbortSignal,
+      throwOnLock = false,
+    ): Promise<Document | null> => {
+      const storage = summary.storage || 'local';
+      const cacheKey = `${storage}:${summary.id}`;
+      try {
+        const doc =
+          storage === 'cloud'
+            ? await api.getCloudDoc(summary.id, signal)
+            : await browserLocalStore.getDoc(summary.id);
+        if (doc) {
+          docCacheRef.current.set(cacheKey, doc);
+        }
+        return doc;
+      } catch (e) {
+        if (isAbortError(e)) return null;
+        if (parseLockError(e, storage)) {
+          docCacheRef.current.delete(cacheKey);
+          if (throwOnLock) throw e;
+          return null;
+        }
+        return docCacheRef.current.get(cacheKey) || null;
+      }
+    },
+    [],
+  );
 
   const selectDoc = useCallback(async (id: string, storage: 'local' | 'cloud' = 'local') => {
     const matchedSummary = docsRef.current.find((x) => x.id === id && (x.storage || 'local') === storage);
@@ -852,12 +904,21 @@ export const App: React.FC = () => {
     switchCenterMode('kb');
     setMobilePane('center');
 
-    const cached = docCacheRef.current.get(cacheKey);
+    const cached = matchedSummary?.locked ? undefined : docCacheRef.current.get(cacheKey);
     if (cached && (archivePolicyRef.current.allow_read_edit || !isDocEffectivelyArchived(cached, booksRef.current))) {
       setActiveDoc(cached);
     }
 
-    const fresh = await loadDocContent({ id, storage }, ctrl.signal);
+    let fresh: Document | null = null;
+    try {
+      fresh = await loadDocContent({ id, storage }, ctrl.signal, true);
+    } catch (e) {
+      if (docSelectSeqRef.current !== seq || ctrl.signal.aborted) return;
+      if (handleKBLockError(e, storage, () => selectDoc(id, storage))) {
+        return;
+      }
+      return;
+    }
     if (docSelectSeqRef.current !== seq || ctrl.signal.aborted || !fresh) {
       return;
     }
@@ -872,11 +933,13 @@ export const App: React.FC = () => {
       cached.content !== fresh.content ||
       cached.title !== fresh.title ||
       cached.group_name !== fresh.group_name ||
-      !!cached.archived !== !!fresh.archived
+      !!cached.archived !== !!fresh.archived ||
+      !!cached.has_password !== !!fresh.has_password ||
+      !!cached.book_has_password !== !!fresh.book_has_password
     ) {
       setActiveDoc(fresh);
     }
-  }, [dialog, loadDocContent, switchCenterMode]);
+  }, [dialog, handleKBLockError, loadDocContent, switchCenterMode]);
 
   const initialLoad = useCallback(async () => {
     try {
@@ -1213,9 +1276,17 @@ export const App: React.FC = () => {
       setShowAuth(true);
       return;
     }
+    const bStorage = book.storage || 'local';
+    if (
+      book.has_password ||
+      orderedDocs.some((ch) => ch.has_password) ||
+      (bStorage === 'local' && (await browserLocalStore.isBookShareProtected(book.id)))
+    ) {
+      dialog.toast('包含密码保护的书籍或章节禁止发布或同步到共享区', 'warn');
+      return;
+    }
     setSyncingBookId(book.id);
     try {
-      const bStorage = book.storage || 'local';
       const chapters = await Promise.all(
         orderedDocs.map(async (ds) => {
           const full =
@@ -1509,7 +1580,9 @@ export const App: React.FC = () => {
       setCenterMode('kb');
       setMobilePane('center');
     } catch (e: any) {
-      dialog.toast(e.message || '新建文档失败', 'error');
+      if (!handleKBLockError(e, effectiveStorage, () => handleNewDoc(bookId, storage, groupName))) {
+        dialog.toast(e.message || '新建文档失败', 'error');
+      }
     }
   };
 
@@ -1553,7 +1626,11 @@ export const App: React.FC = () => {
       dialog.toast('文档已保存', 'success');
       return true;
     } catch (e: any) {
-      dialog.toast(e.message || '保存失败', 'error');
+      if (!handleKBLockError(e, effectiveStorage, async () => {
+        await handleSaveDoc(id, bookId, groupName, title, path, content, storage);
+      })) {
+        dialog.toast(e.message || '保存失败', 'error');
+      }
       return false;
     }
   };
@@ -1582,7 +1659,9 @@ export const App: React.FC = () => {
       }
       dialog.toast('文档已删除', 'info');
     } catch (e: any) {
-      dialog.toast(e.message || '删除失败', 'error');
+      if (!handleKBLockError(e, effectiveStorage, () => handleDeleteDoc(id, storage))) {
+        dialog.toast(e.message || '删除失败', 'error');
+      }
     }
   };
 
@@ -1634,7 +1713,9 @@ export const App: React.FC = () => {
       }
       await refreshBooks();
     } catch (e: any) {
-      dialog.toast(e.message || '更新书籍失败', 'error');
+      if (!handleKBLockError(e, effectiveStorage, () => handleUpdateBook(id, payload, storage))) {
+        dialog.toast(e.message || '更新书籍失败', 'error');
+      }
       throw e;
     }
   };
@@ -1661,7 +1742,9 @@ export const App: React.FC = () => {
         if (refreshed) setActiveDoc(refreshed);
       }
     } catch (e: any) {
-      dialog.toast(e.message || '删除书籍失败', 'error');
+      if (!handleKBLockError(e, effectiveStorage, () => handleDeleteBook(id, deleteDocs, storage))) {
+        dialog.toast(e.message || '删除书籍失败', 'error');
+      }
       throw e;
     }
   };
@@ -1912,7 +1995,9 @@ export const App: React.FC = () => {
       await refreshDocs();
       dialog.toast(archived ? '书籍已归档（含下属章节禁止浏览与引用）' : '书籍已取消归档', 'success');
     } catch (e: any) {
-      dialog.toast(e?.message || '书籍归档操作失败', 'error');
+      if (!handleKBLockError(e, effectiveStorage, () => handleArchiveBook(id, archived, storage))) {
+        dialog.toast(e?.message || '书籍归档操作失败', 'error');
+      }
     }
   };
 
@@ -1953,7 +2038,25 @@ export const App: React.FC = () => {
       setShowAuth(true);
       return;
     }
-    const full = await loadDocContent(d);
+    const dStorage = d.storage || 'local';
+    if (
+      d.has_password ||
+      d.book_has_password ||
+      booksRef.current.find((b) => b.id === d.book_id)?.has_password ||
+      (dStorage === 'local' && (await browserLocalStore.isDocShareProtected(d.id)))
+    ) {
+      dialog.toast('已设置密码保护的文档（含所属书籍设密）不允许发布到共享区', 'warn');
+      return;
+    }
+    let full: Document | null = null;
+    try {
+      full = await loadDocContent(d, undefined, true);
+    } catch (e: any) {
+      if (!handleKBLockError(e, dStorage, () => handleShareDocSummary(d))) {
+        dialog.toast(e?.message || '读取文档内容失败', 'error');
+      }
+      return;
+    }
     if (!full) {
       dialog.toast('读取文档内容失败', 'error');
       return;
@@ -2001,7 +2104,9 @@ export const App: React.FC = () => {
       await refreshBooks();
       await refreshDocs();
     } catch (e: any) {
-      dialog.toast(e.message || '排序保存失败', 'error');
+      if (!handleKBLockError(e, effectiveStorage, () => handleReorderBookDocs(bookId, docIds, sortMode, storage))) {
+        dialog.toast(e.message || '排序保存失败', 'error');
+      }
     }
   };
 
@@ -2028,7 +2133,76 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleManageBookPassword = useCallback(
+    async (book: Book, mode: 'unlock' | 'set' | 'remove' | 'relock') => {
+      const storage: 'local' | 'cloud' = webCloudOnly ? 'cloud' : book.storage || 'local';
+      if (!ensureCloudWriteAllowed(storage)) return;
+      if (mode === 'relock') {
+        try {
+          if (storage === 'cloud') await api.securityRelock({ target_type: 'book', target_id: book.id });
+          else await browserLocalStore.relockBook(book.id);
+          for (const [k, d] of docCacheRef.current.entries()) {
+            if (d.book_id === book.id && (d.storage || 'local') === storage) docCacheRef.current.delete(k);
+          }
+          if (activeDocRef.current?.book_id === book.id && (activeDocRef.current.storage || 'local') === storage) {
+            setActiveDoc(null);
+          }
+          await refreshBooks();
+          await refreshDocs();
+          dialog.toast(`已立即锁定书籍《${book.title}》`, 'info');
+        } catch (e: any) {
+          dialog.toast(e?.message || '锁定失败', 'error');
+        }
+        return;
+      }
+      setKbPwdModal({
+        open: true,
+        mode,
+        targetType: 'book',
+        targetId: book.id,
+        title: book.title,
+        storage,
+        hasExisting: !!book.has_password,
+      });
+    },
+    [dialog, ensureCloudWriteAllowed, refreshBooks, refreshDocs, webCloudOnly],
+  );
+
+  const handleManageDocPassword = useCallback(
+    async (doc: Pick<Document, 'id' | 'title' | 'storage' | 'has_password'>, mode: 'unlock' | 'set' | 'remove' | 'relock') => {
+      const storage: 'local' | 'cloud' = webCloudOnly ? 'cloud' : doc.storage || 'local';
+      if (!ensureCloudWriteAllowed(storage)) return;
+      if (mode === 'relock') {
+        try {
+          if (storage === 'cloud') await api.securityRelock({ target_type: 'doc', target_id: doc.id });
+          else await browserLocalStore.relockDoc(doc.id);
+          docCacheRef.current.delete(`${storage}:${doc.id}`);
+          if (activeDocRef.current?.id === doc.id && (activeDocRef.current.storage || 'local') === storage) {
+            setActiveDoc(null);
+          }
+          await refreshBooks();
+          await refreshDocs();
+          dialog.toast(`已立即锁定文档《${doc.title}》`, 'info');
+        } catch (e: any) {
+          dialog.toast(e?.message || '锁定失败', 'error');
+        }
+        return;
+      }
+      setKbPwdModal({
+        open: true,
+        mode,
+        targetType: 'doc',
+        targetId: doc.id,
+        title: doc.title,
+        storage,
+        hasExisting: !!doc.has_password,
+      });
+    },
+    [dialog, ensureCloudWriteAllowed, refreshBooks, refreshDocs, webCloudOnly],
+  );
+
   const handleExportBookPDF = async (book: Book, orderedDocs: DocSummary[]) => {
+    const bStorage: 'local' | 'cloud' = book.storage || 'local';
     const totalSteps = Math.max(1, orderedDocs.length + 1);
     const taskId = taskStatus.start({
       title: `导出书籍 PDF《${book.title}》`,
@@ -2045,7 +2219,7 @@ export const App: React.FC = () => {
           total: totalSteps,
           detail: `读取章节 ${i + 1}/${orderedDocs.length}：${item.title}`,
         });
-        const full = await loadDocContent(item);
+        const full = await loadDocContent(item, undefined, true);
         if (full) {
           chapters.push({
             title: full.title,
@@ -2089,6 +2263,10 @@ export const App: React.FC = () => {
         taskStatus.finish(taskId, `书籍 PDF《${book.title}》处理完成`);
       }
     } catch (e: any) {
+      if (handleKBLockError(e, bStorage, () => handleExportBookPDF(book, orderedDocs))) {
+        taskStatus.fail(taskId, '含已锁定章节，等待输入密码解锁');
+        return;
+      }
       taskStatus.fail(taskId, e?.message || 'PDF 导出失败');
       dialog.toast('导出书籍 PDF 失败: ' + (e.message || '未知错误'), 'error');
     }
@@ -2905,6 +3083,8 @@ export const App: React.FC = () => {
             onPullDocShareUpdate={IS_PORTABLE_EDITION ? undefined : handlePullDocShareSummary}
             onPushDocShareUpdate={IS_PORTABLE_EDITION ? undefined : handlePushDocShareSummary}
             onRevealDoc={(d) => void handleRevealDocSummary(d)}
+            onManageBookPassword={(b, mode) => void handleManageBookPassword(b, mode)}
+            onManageDocPassword={(d, mode) => void handleManageDocPassword(d, mode)}
             onShareBook={IS_PORTABLE_EDITION ? undefined : async (b, orderedDocs) => {
               if (!cloudUser) {
                 dialog.toast('请先登录 Holos 账号后再发布书籍到共享区', 'warn');
@@ -2912,33 +3092,47 @@ export const App: React.FC = () => {
                 return;
               }
               const bStorage = b.storage || 'local';
-              const chapters = await Promise.all(
-                orderedDocs.map(async (ds) => {
-                  const full =
-                    bStorage === 'local'
-                      ? await browserLocalStore.getDoc(ds.id)
-                      : await api.getCloudDoc(ds.id);
-                  return {
-                    title: full.title,
-                    group_name: full.group_name,
-                    path: full.path,
-                    content: full.content,
-                    tags: full.tags,
-                    word_count: full.word_count,
-                  };
-                }),
-              );
-              setQuickSharePrefill({
-                kind: 'book',
-                sourceBookId: b.id,
-                sourceStorage: bStorage,
-                title: b.title,
-                author: b.author || cloudUser.display_name || cloudUser.username,
-                cover: b.cover || '',
-                description: b.description || '',
-                tags: b.tags || [],
-                chapters,
-              });
+              if (
+                b.has_password ||
+                orderedDocs.some((ch) => ch.has_password) ||
+                (bStorage === 'local' && (await browserLocalStore.isBookShareProtected(b.id)))
+              ) {
+                dialog.toast('包含密码保护的书籍或章节禁止发布到共享区', 'warn');
+                return;
+              }
+              try {
+                const chapters = await Promise.all(
+                  orderedDocs.map(async (ds) => {
+                    const full =
+                      bStorage === 'local'
+                        ? await browserLocalStore.getDoc(ds.id)
+                        : await api.getCloudDoc(ds.id);
+                    return {
+                      title: full.title,
+                      group_name: full.group_name,
+                      path: full.path,
+                      content: full.content,
+                      tags: full.tags,
+                      word_count: full.word_count,
+                    };
+                  }),
+                );
+                setQuickSharePrefill({
+                  kind: 'book',
+                  sourceBookId: b.id,
+                  sourceStorage: bStorage,
+                  title: b.title,
+                  author: b.author || cloudUser.display_name || cloudUser.username,
+                  cover: b.cover || '',
+                  description: b.description || '',
+                  tags: b.tags || [],
+                  chapters,
+                });
+              } catch (e: any) {
+                if (!handleKBLockError(e, bStorage)) {
+                  dialog.toast(e?.message || '读取书籍章节失败', 'error');
+                }
+              }
             }}
             onRevealBook={(b) => void handleRevealBook(b)}
             onCollapseSidebar={toggleLeftCollapsed}
@@ -2989,20 +3183,32 @@ export const App: React.FC = () => {
                 syncingDocShare={syncingDocShare}
                 onSyncDocFromShare={IS_PORTABLE_EDITION ? undefined : handlePullDocShareUpdate}
                 onPushDocShareUpdate={IS_PORTABLE_EDITION ? undefined : handlePushDocShareUpdate}
+                onManageDocPassword={(d, mode) => void handleManageDocPassword(d, mode)}
                 onShareDoc={IS_PORTABLE_EDITION ? undefined : (d) => {
                   if (!cloudUser) {
                     dialog.toast('请先登录 Holos 账号后再发布文档到共享区', 'warn');
                     setShowAuth(true);
                     return;
                   }
-                  setQuickSharePrefill({
-                    kind: 'doc',
-                    sourceDocId: d.id,
-                    sourceStorage: d.storage || 'local',
-                    title: d.title,
-                    tags: d.tags || [],
-                    content: d.content,
-                  });
+                  const dStorage = d.storage || 'local';
+                  if (d.has_password || d.book_has_password || booksRef.current.find((b) => b.id === d.book_id)?.has_password) {
+                    dialog.toast('已设置密码保护的文档（含所属书籍设密）不允许发布到共享区', 'warn');
+                    return;
+                  }
+                  void (async () => {
+                    if (dStorage === 'local' && (await browserLocalStore.isDocShareProtected(d.id))) {
+                      dialog.toast('已设置密码保护的文档（含所属书籍设密）不允许发布到共享区', 'warn');
+                      return;
+                    }
+                    setQuickSharePrefill({
+                      kind: 'doc',
+                      sourceDocId: d.id,
+                      sourceStorage: dStorage,
+                      title: d.title,
+                      tags: d.tags || [],
+                      content: d.content,
+                    });
+                  })();
                 }}
                 onReferenceInChat={(doc) => {
                   setDocRefs((prev) => (prev.some((x) => x.id === doc.id) ? prev : [...prev, doc]));
@@ -3098,7 +3304,15 @@ export const App: React.FC = () => {
                   void refreshBooks(true);
                   void refreshDocs('', true);
                 }}
-                onLoadDocContent={loadDocContent}
+                onLoadDocContent={async (summary) => {
+                  const st = summary.storage || 'local';
+                  try {
+                    return await loadDocContent(summary, undefined, true);
+                  } catch (e) {
+                    handleKBLockError(e, st);
+                    return null;
+                  }
+                }}
                 onSaveQuizResultDoc={handleSaveQuizResultDoc}
                 onInsertToDoc={(snip) => void handleInsertToActiveDoc(snip)}
                 onReplaceInDoc={handleReplaceDiagramInDoc}
@@ -3203,7 +3417,12 @@ export const App: React.FC = () => {
             shareCatalog={IS_PORTABLE_EDITION ? [] : Array.from(shareItemsById.values())}
             ownerKey={cloudUser?.id || 'guest'}
             docs={archivePolicy.allow_reference ? docs : docs.filter((d) => !isDocEffectivelyArchived(d, books))}
+            books={books}
             docRefs={archivePolicy.allow_reference ? docRefs : docRefs.filter((d) => !isDocEffectivelyArchived(d, books))}
+            onRefreshKnowledge={async () => {
+              await refreshBooks();
+              await refreshDocs();
+            }}
             onRemoveDocRef={(id) => setDocRefs((prev) => prev.filter((d) => d.id !== id))}
             onAddDocRef={(doc) => {
               if (!archivePolicy.allow_reference && isDocEffectivelyArchived(doc, books)) {
@@ -3417,6 +3636,58 @@ export const App: React.FC = () => {
           busy={mdDropBusy}
           onClose={() => setPendingMdDrop(null)}
           onChoose={(act) => void handleChooseMdDropAction(act)}
+        />
+      )}
+      {kbPwdModal?.open && (
+        <PasswordModal
+          open={kbPwdModal.open}
+          mode={kbPwdModal.mode}
+          targetType={kbPwdModal.targetType}
+          targetId={kbPwdModal.targetId}
+          title={kbPwdModal.title}
+          storage={kbPwdModal.storage}
+          hasExistingPassword={kbPwdModal.hasExisting}
+          onClose={() => setKbPwdModal(null)}
+          onSuccess={async (res) => {
+            if (res.mode === 'set' || res.mode === 'remove') {
+              if (res.targetType === 'doc' && res.targetId) {
+                docCacheRef.current.delete(`${kbPwdModal.storage}:${res.targetId}`);
+              } else if (res.targetType === 'book' && res.targetId) {
+                for (const [k, d] of docCacheRef.current.entries()) {
+                  if (d.book_id === res.targetId && (d.storage || 'local') === kbPwdModal.storage) {
+                    docCacheRef.current.delete(k);
+                  }
+                }
+              }
+              if (res.mode === 'set') {
+                if (
+                  activeDocRef.current &&
+                  ((res.targetType === 'doc' && activeDocRef.current.id === res.targetId) ||
+                    (res.targetType === 'book' && activeDocRef.current.book_id === res.targetId))
+                ) {
+                  setActiveDoc(null);
+                }
+              }
+            }
+            const msg =
+              res.mode === 'unlock'
+                ? '已解锁（1 小时内本人与助手均可免密操作）'
+                : res.mode === 'remove'
+                ? '已移除访问密码'
+                : '密码已设置并立即生效锁定';
+            dialog.toast(msg, 'success');
+            const retry = kbPwdModal.retry;
+            setKbPwdModal(null);
+            await refreshBooks();
+            await refreshDocs();
+            if (activeDocRef.current && res.mode !== 'set') {
+              const reloaded = await loadDocContent(activeDocRef.current);
+              if (reloaded) setActiveDoc(reloaded);
+            }
+            if (retry) {
+              await retry();
+            }
+          }}
         />
       )}
     </div>

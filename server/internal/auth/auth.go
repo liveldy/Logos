@@ -9,7 +9,6 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,6 +28,7 @@ import (
 
 	"logos-server/internal/config"
 	"logos-server/internal/db"
+	"logos-server/internal/locks"
 )
 
 const DefaultQuotaBytes int64 = 64 * 1024 * 1024 // Default 64 MB per cloud user
@@ -73,10 +73,11 @@ type User struct {
 }
 
 type Service struct {
-	cfg    *config.Config
-	store  *db.Store
-	secret []byte
-	memMu  sync.Mutex
+	cfg     *config.Config
+	store   *db.Store
+	secret  []byte
+	lockMgr *locks.Manager
+	memMu   sync.Mutex
 }
 
 func NewService(cfg *config.Config, store *db.Store) (*Service, error) {
@@ -84,7 +85,17 @@ func NewService(cfg *config.Config, store *db.Store) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Service{cfg: cfg, store: store, secret: sec}, nil
+	return &Service{cfg: cfg, store: store, secret: sec, lockMgr: locks.NewManager(store)}, nil
+}
+
+func (s *Service) LockManager() *locks.Manager {
+	if s == nil {
+		return nil
+	}
+	if s.lockMgr == nil && s.store != nil {
+		s.lockMgr = locks.NewManager(s.store)
+	}
+	return s.lockMgr
 }
 
 func loadOrCreateSecret(path string) ([]byte, error) {
@@ -97,57 +108,6 @@ func loadOrCreateSecret(path string) ([]byte, error) {
 	}
 	_ = os.WriteFile(path, buf, 0o600)
 	return buf, nil
-}
-
-func pbkdf2SHA256(password, salt []byte, iter, keyLen int) []byte {
-	prf := func(key, data []byte) []byte {
-		m := hmac.New(sha256.New, key)
-		m.Write(data)
-		return m.Sum(nil)
-	}
-	numBlocks := (keyLen + sha256.Size - 1) / sha256.Size
-	var dk []byte
-	var blockIdx [4]byte
-	for block := 1; block <= numBlocks; block++ {
-		binary.BigEndian.PutUint32(blockIdx[:], uint32(block))
-		in := append(append([]byte(nil), salt...), blockIdx[:]...)
-		u := prf(password, in)
-		t := append([]byte(nil), u...)
-		for i := 2; i <= iter; i++ {
-			u = prf(password, u)
-			for j := range t {
-				t[j] ^= u[j]
-			}
-		}
-		dk = append(dk, t...)
-	}
-	return dk[:keyLen]
-}
-
-func hashPassword(password string) (string, error) {
-	salt := make([]byte, 16)
-	if _, err := rand.Read(salt); err != nil {
-		return "", err
-	}
-	dk := pbkdf2SHA256([]byte(password), salt, 80000, 32)
-	return fmt.Sprintf("pbkdf2$80000$%s$%s", hex.EncodeToString(salt), hex.EncodeToString(dk)), nil
-}
-
-func verifyPassword(password, stored string) bool {
-	parts := strings.Split(stored, "$")
-	if len(parts) != 4 || parts[0] != "pbkdf2" {
-		return false
-	}
-	salt, err := hex.DecodeString(parts[2])
-	if err != nil {
-		return false
-	}
-	want, err := hex.DecodeString(parts[3])
-	if err != nil {
-		return false
-	}
-	got := pbkdf2SHA256([]byte(password), salt, 80000, len(want))
-	return subtle.ConstantTimeCompare(got, want) == 1
 }
 
 type tokenClaims struct {
@@ -302,7 +262,7 @@ func (s *Service) Register(in RegisterInput) (*User, string, error) {
 		}
 	}
 
-	hash, err := hashPassword(in.Password)
+	hash, err := locks.HashPassword(in.Password)
 	if err != nil {
 		return nil, "", err
 	}
@@ -383,7 +343,7 @@ func (s *Service) Login(account, password string) (*User, string, error) {
 		WHERE username = ? OR LOWER(email) = LOWER(?)
 		LIMIT 1
 	`, account, account).Scan(&u.ID, &uNull, &eNull, &hash, &u.QuotaBytes, &u.CreatedAt)
-	if err == sql.ErrNoRows || !verifyPassword(password, hash) {
+	if err == sql.ErrNoRows || !locks.VerifyPassword(password, hash) {
 		return nil, "", fmt.Errorf("账号或密码错误")
 	}
 	if err != nil {
@@ -487,12 +447,15 @@ type QuotaBreakdown struct {
 }
 
 type StorageBookItem struct {
-	ID         string `json:"id"`
-	Title      string `json:"title"`
-	Author     string `json:"author"`
-	DocCount   int    `json:"doc_count"`
-	TotalBytes int64  `json:"total_bytes"`
-	UpdatedAt  string `json:"updated_at"`
+	ID            string `json:"id"`
+	Title         string `json:"title"`
+	Author        string `json:"author"`
+	DocCount      int    `json:"doc_count"`
+	TotalBytes    int64  `json:"total_bytes"`
+	HasPassword   bool   `json:"has_password,omitempty"`
+	Locked        bool   `json:"locked,omitempty"`
+	UnlockedUntil int64  `json:"unlocked_until,omitempty"`
+	UpdatedAt     string `json:"updated_at"`
 }
 
 type StorageDocItem struct {
@@ -505,18 +468,25 @@ type StorageDocItem struct {
 	SizeBytes     int64  `json:"size_bytes"`
 	VersionCount  int    `json:"version_count"`
 	VersionsBytes int64  `json:"versions_bytes"`
+	HasPassword   bool   `json:"has_password,omitempty"`
+	Locked        bool   `json:"locked,omitempty"`
+	UnlockedUntil int64  `json:"unlocked_until,omitempty"`
 	UpdatedAt     string `json:"updated_at"`
 }
 
 type StorageFileItem struct {
-	Scope       string `json:"scope"` // "uploads" | "artifacts"
-	RelPath     string `json:"rel_path"`
-	Name        string `json:"name"`
-	Dir         string `json:"dir"`
-	IsDir       bool   `json:"is_dir"`
-	SizeBytes   int64  `json:"size_bytes"`
-	ModifiedAt  string `json:"modified_at"`
-	DownloadURL string `json:"download_url,omitempty"`
+	Scope          string `json:"scope"` // "uploads" | "artifacts"
+	RelPath        string `json:"rel_path"`
+	Name           string `json:"name"`
+	Dir            string `json:"dir"`
+	IsDir          bool   `json:"is_dir"`
+	SizeBytes      int64  `json:"size_bytes"`
+	ModifiedAt     string `json:"modified_at"`
+	DownloadURL    string `json:"download_url,omitempty"`
+	OwnHasPassword bool   `json:"own_has_password,omitempty"`
+	HasPassword    bool   `json:"has_password,omitempty"`
+	Locked         bool   `json:"locked,omitempty"`
+	UnlockedUntil  int64  `json:"unlocked_until,omitempty"`
 }
 
 type StorageOverview struct {
@@ -567,10 +537,15 @@ func (s *Service) GetStorageOverview(uid string) (*StorageOverview, error) {
 		return nil, err
 	}
 
+	lm := s.LockManager()
+	cooldowns := lm.ListUnlockCooldowns(uid)
+	vaultLocks := lm.ListVaultLocks(uid)
+
 	bookBytesMap := map[string]int64{}
+	bookPwMap := map[string]bool{}
 	books := make([]StorageBookItem, 0)
 	bRows, err := s.store.DB.Query(`
-		SELECT id, title, author, updated_at,
+		SELECT id, title, author, updated_at, COALESCE(password_hash, ''),
 		       LENGTH(CAST(title AS BLOB)) + LENGTH(CAST(description AS BLOB)) + LENGTH(CAST(cover AS BLOB))
 		FROM books WHERE owner_id = ? ORDER BY updated_at DESC
 	`, uid)
@@ -578,8 +553,16 @@ func (s *Service) GetStorageOverview(uid string) (*StorageOverview, error) {
 		for bRows.Next() {
 			var it StorageBookItem
 			var metaBytes int64
-			if err := bRows.Scan(&it.ID, &it.Title, &it.Author, &it.UpdatedAt, &metaBytes); err == nil {
+			var pwHash string
+			if err := bRows.Scan(&it.ID, &it.Title, &it.Author, &it.UpdatedAt, &pwHash, &metaBytes); err == nil {
 				it.TotalBytes = metaBytes
+				it.HasPassword = strings.TrimSpace(pwHash) != ""
+				bookPwMap[it.ID] = it.HasPassword
+				if it.HasPassword {
+					u := cooldowns[locks.TargetBook+":"+it.ID]
+					it.Locked = u <= 0
+					it.UnlockedUntil = u
+				}
 				bookBytesMap[it.ID] = metaBytes
 				books = append(books, it)
 			}
@@ -597,7 +580,7 @@ func (s *Service) GetStorageOverview(uid string) (*StorageOverview, error) {
 	bookDocSum := map[string]int64{}
 	docs := make([]StorageDocItem, 0)
 	dRows, err := s.store.DB.Query(`
-		SELECT d.id, d.book_id, d.group_name, d.title, d.path, d.word_count, d.updated_at,
+		SELECT d.id, d.book_id, d.group_name, d.title, d.path, d.word_count, d.updated_at, COALESCE(d.password_hash, ''),
 		       LENGTH(CAST(d.title AS BLOB)) + LENGTH(CAST(d.path AS BLOB)) + LENGTH(CAST(d.content AS BLOB)),
 		       COALESCE((SELECT COUNT(*) FROM document_versions v WHERE v.doc_id = d.id), 0),
 		       COALESCE((SELECT SUM(LENGTH(CAST(v.content AS BLOB))) FROM document_versions v WHERE v.doc_id = d.id), 0)
@@ -608,10 +591,16 @@ func (s *Service) GetStorageOverview(uid string) (*StorageOverview, error) {
 	if err == nil {
 		for dRows.Next() {
 			var it StorageDocItem
+			var pwHash string
 			if err := dRows.Scan(
 				&it.ID, &it.BookID, &it.GroupName, &it.Title, &it.Path,
-				&it.WordCount, &it.UpdatedAt, &it.SizeBytes, &it.VersionCount, &it.VersionsBytes,
+				&it.WordCount, &it.UpdatedAt, &pwHash, &it.SizeBytes, &it.VersionCount, &it.VersionsBytes,
 			); err == nil {
+				ownPw := strings.TrimSpace(pwHash) != ""
+				hasPw, isLocked, until := locks.EvalDocState(it.ID, ownPw, it.BookID, bookPwMap[it.BookID], cooldowns)
+				it.HasPassword = hasPw
+				it.Locked = isLocked
+				it.UnlockedUntil = until
 				docsBytes += it.SizeBytes
 				versionsBytes += it.VersionsBytes
 				versionTotal += it.VersionCount
@@ -653,13 +642,18 @@ func (s *Service) GetStorageOverview(uid string) (*StorageOverview, error) {
 			if idx := strings.LastIndex(relSlash, "/"); idx > 0 {
 				dirPart = relSlash[:idx]
 			}
+			vst := locks.EvalVaultState(scope, relSlash, vaultLocks, cooldowns)
 			item := StorageFileItem{
-				Scope:      scope,
-				RelPath:    relSlash,
-				Name:       d.Name(),
-				Dir:        dirPart,
-				IsDir:      d.IsDir(),
-				ModifiedAt: info.ModTime().UTC().Format(time.RFC3339),
+				Scope:          scope,
+				RelPath:        relSlash,
+				Name:           d.Name(),
+				Dir:            dirPart,
+				IsDir:          d.IsDir(),
+				ModifiedAt:     info.ModTime().UTC().Format(time.RFC3339),
+				OwnHasPassword: vst.OwnHasPassword,
+				HasPassword:    vst.HasPassword,
+				Locked:         vst.Locked,
+				UnlockedUntil:  vst.UnlockedUntil,
 			}
 			if !d.IsDir() {
 				item.SizeBytes = info.Size()
@@ -714,9 +708,14 @@ func (s *Service) GetStorageOverview(uid string) (*StorageOverview, error) {
 }
 
 func (s *Service) CreateUserDir(uid, scope, relDir string) error {
-	_, absTarget, _, err := s.resolveUserRelPath(uid, scope, relDir, false)
+	_, absTarget, cleanRel, err := s.resolveUserRelPath(uid, scope, relDir, false)
 	if err != nil {
 		return err
+	}
+	if lm := s.LockManager(); lm != nil {
+		if lErr := lm.CheckVaultUnlocked(uid, scope, cleanRel); lErr != nil {
+			return lErr
+		}
 	}
 	return os.MkdirAll(absTarget, 0o755)
 }
@@ -725,6 +724,11 @@ func (s *Service) ResolveUserFilePath(uid, scope, relPath string) (string, strin
 	_, absTarget, cleanRel, err := s.resolveUserRelPath(uid, scope, relPath, false)
 	if err != nil {
 		return "", "", err
+	}
+	if lm := s.LockManager(); lm != nil {
+		if lErr := lm.CheckVaultUnlocked(uid, scope, cleanRel); lErr != nil {
+			return "", "", lErr
+		}
 	}
 	st, err := os.Stat(absTarget)
 	if err != nil {
@@ -755,6 +759,14 @@ func (s *Service) RenameOrMoveUserFile(uid, scope, oldRel, newScope, newRel stri
 	if err != nil {
 		return fmt.Errorf("源文件或目录不存在")
 	}
+	if lm := s.LockManager(); lm != nil {
+		if lErr := lm.CheckVaultTreeUnlocked(uid, scope, srcClean, srcInfo.IsDir()); lErr != nil {
+			return lErr
+		}
+		if lErr := lm.CheckVaultUnlocked(uid, newScope, dstClean); lErr != nil {
+			return lErr
+		}
+	}
 	if srcInfo.IsDir() && scope == newScope && strings.HasPrefix(dstClean+"/", srcClean+"/") {
 		return fmt.Errorf("不能将文件夹移动到自身子目录下")
 	}
@@ -766,6 +778,9 @@ func (s *Service) RenameOrMoveUserFile(uid, scope, oldRel, newScope, newRel stri
 	}
 	if err := os.Rename(srcAbs, dstAbs); err != nil {
 		return err
+	}
+	if lm := s.LockManager(); lm != nil {
+		lm.MoveVaultLock(uid, scope, srcClean, newScope, dstClean, srcInfo.IsDir())
 	}
 	if srcInfo.IsDir() {
 		oldPrefix := srcAbs + string(filepath.Separator)
@@ -797,13 +812,18 @@ func (s *Service) RenameOrMoveUserFile(uid, scope, oldRel, newScope, newRel stri
 }
 
 func (s *Service) DeleteUserFile(uid, scope, relPath string) error {
-	_, absTarget, _, err := s.resolveUserRelPath(uid, scope, relPath, false)
+	_, absTarget, cleanRel, err := s.resolveUserRelPath(uid, scope, relPath, false)
 	if err != nil {
 		return err
 	}
 	info, err := os.Stat(absTarget)
 	if err != nil {
 		return fmt.Errorf("目标文件或目录不存在")
+	}
+	if lm := s.LockManager(); lm != nil {
+		if lErr := lm.CheckVaultTreeUnlocked(uid, scope, cleanRel, info.IsDir()); lErr != nil {
+			return lErr
+		}
 	}
 	if info.IsDir() {
 		prefix := absTarget + string(filepath.Separator)
@@ -821,10 +841,22 @@ func (s *Service) DeleteUserFile(uid, scope, relPath string) error {
 				_, _ = s.store.DB.Exec(`DELETE FROM session_attachments WHERE id = ?`, id)
 			}
 		}
-		return os.RemoveAll(absTarget)
+		if err := os.RemoveAll(absTarget); err != nil {
+			return err
+		}
+		if lm := s.LockManager(); lm != nil {
+			lm.DeleteVaultLock(uid, scope, cleanRel, true)
+		}
+		return nil
 	}
 	_, _ = s.store.DB.Exec(`DELETE FROM session_attachments WHERE owner_id = ? AND file_path = ?`, uid, absTarget)
-	return os.Remove(absTarget)
+	if err := os.Remove(absTarget); err != nil {
+		return err
+	}
+	if lm := s.LockManager(); lm != nil {
+		lm.DeleteVaultLock(uid, scope, cleanRel, false)
+	}
+	return nil
 }
 
 func (s *Service) SaveUserUploadedFile(uid, scope, dirRel, filename string, data []byte) (string, error) {
@@ -842,6 +874,11 @@ func (s *Service) SaveUserUploadedFile(uid, scope, dirRel, filename string, data
 	_, absTarget, cleanRel, err := s.resolveUserRelPath(uid, scope, targetRel, false)
 	if err != nil {
 		return "", err
+	}
+	if lm := s.LockManager(); lm != nil {
+		if lErr := lm.CheckVaultUnlocked(uid, scope, cleanRel); lErr != nil {
+			return "", lErr
+		}
 	}
 	if err := os.MkdirAll(filepath.Dir(absTarget), 0o755); err != nil {
 		return "", err
@@ -903,6 +940,11 @@ func (s *Service) ClearUserScope(uid, scope string) (int, int64, error) {
 	if scope == "artifacts" {
 		rootDir = artDir
 	}
+	if lm := s.LockManager(); lm != nil {
+		if lErr := lm.CheckScopeClearAllowed(uid, scope); lErr != nil {
+			return 0, 0, lErr
+		}
+	}
 	_ = os.MkdirAll(rootDir, 0o755)
 
 	removed := 0
@@ -934,6 +976,9 @@ func (s *Service) ClearUserScope(uid, scope string) (int, int64, error) {
 	if scope == "uploads" {
 		prefix := rootDir + string(filepath.Separator)
 		_, _ = s.store.DB.Exec(`DELETE FROM session_attachments WHERE owner_id = ? AND (file_path = ? OR file_path LIKE ?)`, uid, rootDir, prefix+"%")
+	}
+	if lm := s.LockManager(); lm != nil {
+		lm.ClearVaultScopeLocks(uid, scope)
 	}
 	return removed, freed, nil
 }

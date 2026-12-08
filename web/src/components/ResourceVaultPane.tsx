@@ -25,21 +25,26 @@ import {
   History,
   LayoutGrid,
   List as ListIcon,
+  Lock,
   MessageSquarePlus,
   MoreVertical,
   RefreshCw,
   Search,
   ShieldCheck,
+  ShieldOff,
   Square,
   Trash2,
+  Unlock,
   Upload,
   Wrench,
 } from 'lucide-react';
 import { api, downloadUrlAsFile, getDefaultServerUrl } from '../api';
+import { formatCooldownRemaining, parseLockError } from '../services/localLock';
 import { CloudStorageDoc, CloudStorageFile, CloudStorageOverview, CloudUser } from '../types';
 import { taskStatus } from '../utils/taskStatus';
 import { useDialog } from './DialogContext';
 import { useFilePreview } from './FilePreviewModal';
+import { PasswordModal, PasswordModalMode } from './PasswordModal';
 
 interface Props {
   user: CloudUser | null;
@@ -134,8 +139,14 @@ export const ResourceVaultPane: React.FC<Props> = ({
   const [editPath, setEditPath] = useState('');
   const [savingDoc, setSavingDoc] = useState(false);
 
-  // Context menu state
+  // Context menu & Password lock state
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; item: CloudStorageFile | null } | null>(null);
+  const [pwdModal, setPwdModal] = useState<{
+    mode: PasswordModalMode;
+    item: CloudStorageFile;
+    hasExisting?: boolean;
+    retryAction?: () => Promise<void> | void;
+  } | null>(null);
   const ctxMenuRef = useRef<HTMLDivElement>(null);
   const uploadInputRef = useRef<HTMLInputElement>(null);
 
@@ -183,16 +194,37 @@ export const ResourceVaultPane: React.FC<Props> = ({
     };
   }, [ctxMenu]);
 
-  const applyOverview = (ov: CloudStorageOverview) => {
+  const applyOverview = (ov?: CloudStorageOverview) => {
+    if (!ov) return;
     setOverview(ov);
     onStorageChanged?.(ov.user);
   };
 
-  const openPreviewItem = (item: CloudStorageFile) => {
-    if (item.is_dir) {
-      setCurrentDir(item.rel_path);
-      return;
-    }
+  const handleVaultLockError = (
+    errObj: unknown,
+    fallbackItem: CloudStorageFile | null,
+    retryAction?: () => Promise<void> | void,
+  ): boolean => {
+    const lock = parseLockError(errObj, 'cloud');
+    if (!lock) return false;
+    const targetPath = lock.rel_path || lock.target_id || fallbackItem?.rel_path || currentDir || '';
+    const targetScope = (lock.scope === 'artifacts' ? 'artifacts' : lock.scope === 'uploads' ? 'uploads' : fallbackItem?.scope || fileScope) as 'uploads' | 'artifacts';
+    const synthetic: CloudStorageFile = fallbackItem || {
+      scope: targetScope,
+      name: lock.title || targetPath.split('/').pop() || targetScope,
+      rel_path: targetPath,
+      dir: currentDir || '',
+      is_dir: !targetPath,
+      size_bytes: 0,
+      modified_at: '',
+      has_password: true,
+      locked: true,
+    };
+    setPwdModal({ mode: 'unlock', item: synthetic, retryAction });
+    return true;
+  };
+
+  const launchPreviewDirect = (item: CloudStorageFile) => {
     openFilePreview({
       filename: item.name,
       scope: item.scope,
@@ -200,6 +232,49 @@ export const ResourceVaultPane: React.FC<Props> = ({
       url: api.getCloudStorageDownloadUrl(item.scope, item.rel_path, false),
       sizeBytes: item.size_bytes,
     });
+  };
+
+  const openPreviewItem = (item: CloudStorageFile) => {
+    if (item.locked) {
+      setPwdModal({
+        mode: 'unlock',
+        item,
+        retryAction: () => {
+          if (item.is_dir) setCurrentDir(item.rel_path);
+          else launchPreviewDirect(item);
+        },
+      });
+      return;
+    }
+    if (item.is_dir) {
+      setCurrentDir(item.rel_path);
+      return;
+    }
+    launchPreviewDirect(item);
+  };
+
+  const handleDownloadItem = async (item: CloudStorageFile) => {
+    const runDl = async () => {
+      const r = await downloadUrlAsFile(api.getCloudStorageDownloadUrl(item.scope, item.rel_path, true), item.name);
+      dialog.toast(r.savedPath ? `已保存：${r.savedPath}` : `已下载：${r.filename}`, 'success');
+    };
+    try {
+      await runDl();
+    } catch (er: any) {
+      if (!handleVaultLockError(er, item, runDl)) {
+        dialog.toast(er?.message || '下载失败', 'error');
+      }
+    }
+  };
+
+  const handleRelockItem = async (item: CloudStorageFile) => {
+    try {
+      const res = await api.securityRelock({ target_type: 'vault', scope: item.scope, path: item.rel_path });
+      applyOverview(res.storage);
+      dialog.toast(`已立即锁定「${item.name}」`, 'info');
+    } catch (er: any) {
+      dialog.toast(er?.message || '锁定失败', 'error');
+    }
   };
 
   const handleUploadFiles = async (files: FileList | File[] | null) => {
@@ -226,6 +301,10 @@ export const ResourceVaultPane: React.FC<Props> = ({
         taskStatus.update(taskId, { current: i + 1, total: list.length });
         dialog.toast(`已上传 ${f.name}`, 'success');
       } catch (e: any) {
+        if (handleVaultLockError(e, null, () => handleUploadFiles(list.slice(i)))) {
+          taskStatus.fail(taskId, '当前目录已锁定，请先解锁后再上传');
+          break;
+        }
         dialog.toast(`上传 ${f.name} 失败：${e?.message || '超出配额或网络异常'}`, 'error');
       }
     }
@@ -250,7 +329,13 @@ export const ResourceVaultPane: React.FC<Props> = ({
       applyOverview(ov);
       dialog.toast('文件夹已创建', 'success');
     } catch (e: any) {
-      dialog.toast(e?.message || '创建文件夹失败', 'error');
+      if (!handleVaultLockError(e, null, async () => {
+        const ov2 = await api.createCloudStorageDir(fileScope, target);
+        applyOverview(ov2);
+        dialog.toast('文件夹已创建', 'success');
+      })) {
+        dialog.toast(e?.message || '创建文件夹失败', 'error');
+      }
     }
   };
 
@@ -261,12 +346,17 @@ export const ResourceVaultPane: React.FC<Props> = ({
       defaultValue: item.rel_path,
     });
     if (!next || !next.trim() || next.trim() === item.rel_path) return;
-    try {
+    const runMove = async () => {
       const ov = await api.moveCloudStorageFile(item.scope, item.rel_path, next.trim(), item.scope);
       applyOverview(ov);
       dialog.toast('路径已更新', 'success');
+    };
+    try {
+      await runMove();
     } catch (e: any) {
-      dialog.toast(e?.message || '重命名或移动失败', 'error');
+      if (!handleVaultLockError(e, item, runMove)) {
+        dialog.toast(e?.message || '重命名或移动失败', 'error');
+      }
     }
   };
 
@@ -280,12 +370,17 @@ export const ResourceVaultPane: React.FC<Props> = ({
       danger: true,
     });
     if (!ok) return;
-    try {
+    const runDel = async () => {
       const ov = await api.deleteCloudStorageFile(item.scope, item.rel_path);
       applyOverview(ov);
       dialog.toast('已删除并释放云端空间', 'success');
+    };
+    try {
+      await runDel();
     } catch (e: any) {
-      dialog.toast(e?.message || '删除失败', 'error');
+      if (!handleVaultLockError(e, item, runDel)) {
+        dialog.toast(e?.message || '删除失败', 'error');
+      }
     }
   };
 
@@ -323,13 +418,18 @@ export const ResourceVaultPane: React.FC<Props> = ({
       danger: true,
     });
     if (!ok) return;
-    try {
+    const runClear = async () => {
       const res = await api.clearCloudStorageScope(scope);
       setCurrentDir('');
       applyOverview(res.storage);
       dialog.toast(`已清空 ${label}（释放 ${formatBytes(res.freed_bytes)}）`, 'success');
+    };
+    try {
+      await runClear();
     } catch (e: any) {
-      dialog.toast(e?.message || '清空失败', 'error');
+      if (!handleVaultLockError(e, null, runClear)) {
+        dialog.toast(e?.message || '清空失败', 'error');
+      }
     }
   };
 
@@ -759,11 +859,20 @@ export const ResourceVaultPane: React.FC<Props> = ({
                         <MoreVertical size={14} />
                       </button>
                     </div>
-                    <div className="vault-grid-thumb">
-                      {isImage ? (
+                    <div className="vault-grid-thumb" style={{ position: 'relative' }}>
+                      {isImage && !item.locked ? (
                         <img src={api.getCloudStorageDownloadUrl(item.scope, item.rel_path, false)} alt={item.name} />
                       ) : (
                         renderFileGlyph(item, 32)
+                      )}
+                      {item.has_password && (
+                        <span
+                          className={`logos-lock-pill ${item.locked ? 'is-locked' : 'is-unlocked'}`}
+                          title={item.locked ? '已设密码锁定' : formatCooldownRemaining(item.unlocked_until) || '1小时内免密'}
+                          style={{ position: 'absolute', bottom: 4, right: 4 }}
+                        >
+                          {item.locked ? <Lock size={10} /> : <Unlock size={10} />}
+                        </span>
                       )}
                     </div>
                     <div className="vault-grid-name" title={item.name}>{item.name}</div>
@@ -806,7 +915,18 @@ export const ResourceVaultPane: React.FC<Props> = ({
                     >
                       {renderFileGlyph(item, 18)}
                       <div style={{ minWidth: 0, flex: 1 }}>
-                        <div className="storage-item-title">{item.name}</div>
+                        <div className="storage-item-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.name}</span>
+                          {item.has_password && (
+                            <span
+                              className={`logos-lock-pill ${item.locked ? 'is-locked' : 'is-unlocked'}`}
+                              title={item.locked ? '已设密码锁定' : formatCooldownRemaining(item.unlocked_until) || '1小时内免密'}
+                            >
+                              {item.locked ? <Lock size={10} /> : <Unlock size={10} />}
+                              {item.locked ? '已锁定' : '已解锁'}
+                            </span>
+                          )}
+                        </div>
                         <div className="storage-item-meta mono">
                           {item.is_dir ? '文件夹' : formatBytes(item.size_bytes)} · {item.rel_path} · {new Date(item.modified_at).toLocaleString()}
                         </div>
@@ -822,12 +942,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
                             type="button"
                             className="btn btn-sm"
                             title="下载"
-                            onClick={() =>
-                              void downloadUrlAsFile(api.getCloudStorageDownloadUrl(item.scope, item.rel_path, true), item.name).then(
-                                (r) => dialog.toast(r.savedPath ? `已保存：${r.savedPath}` : `已下载：${r.filename}`, 'success'),
-                                (er: any) => dialog.toast(er?.message || '下载失败', 'error'),
-                              )
-                            }
+                            onClick={() => void handleDownloadItem(item)}
                           >
                             <Download size={13} />
                           </button>
@@ -910,6 +1025,11 @@ export const ResourceVaultPane: React.FC<Props> = ({
                       <span className="storage-caret">{isCollapsed ? '▸' : '▾'}</span>
                       <BookOpen size={14} color="var(--accent)" />
                       <strong>{b.title}</strong>
+                      {b.has_password && (
+                        <span className="logos-lock-pill is-locked" title="已设密码保护">
+                          <Lock size={10} />
+                        </span>
+                      )}
                       <span className="badge mono" style={{ fontSize: 10.5 }}>{b.doc_count} 篇 · {formatBytes(b.total_bytes)}</span>
                     </button>
                   </div>
@@ -917,8 +1037,13 @@ export const ResourceVaultPane: React.FC<Props> = ({
                     bDocs.map((d) => (
                       <div key={d.id} className="storage-item-row">
                         <div style={{ minWidth: 0, flex: 1 }}>
-                          <div className="storage-item-title">
+                          <div className="storage-item-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                             <FileText size={13} /> {d.title}
+                            {(d.has_password || d.book_has_password) && (
+                              <span className="logos-lock-pill is-locked" title="已设密码保护">
+                                <Lock size={10} />
+                              </span>
+                            )}
                           </div>
                           <div className="storage-item-meta mono">
                             {d.path} · 正文 {formatBytes(d.size_bytes)}
@@ -1009,10 +1134,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
                     onClick={() => {
                       const target = ctxMenu.item!;
                       setCtxMenu(null);
-                      void downloadUrlAsFile(api.getCloudStorageDownloadUrl(target.scope, target.rel_path, true), target.name).then(
-                        (r) => dialog.toast(r.savedPath ? `已保存：${r.savedPath}` : `已下载：${r.filename}`, 'success'),
-                        (er: any) => dialog.toast(er?.message || '下载失败', 'error'),
-                      );
+                      void handleDownloadItem(target);
                     }}
                   >
                     <span className="doc-ctx-item-left"><Download size={13} /> 下载到本地</span>
@@ -1059,6 +1181,60 @@ export const ResourceVaultPane: React.FC<Props> = ({
                     </button>
                   )}
                 </>
+              )}
+              <div className="doc-ctx-sep" />
+              {ctxMenu.item.locked && (
+                <button
+                  type="button"
+                  className="doc-ctx-item"
+                  onClick={() => {
+                    const target = ctxMenu.item!;
+                    setCtxMenu(null);
+                    setPwdModal({ mode: 'unlock', item: target });
+                  }}
+                >
+                  <span className="doc-ctx-item-left"><Unlock size={13} /> 输入密码解锁</span>
+                </button>
+              )}
+              {ctxMenu.item.has_password && !ctxMenu.item.locked && (
+                <button
+                  type="button"
+                  className="doc-ctx-item"
+                  onClick={() => {
+                    const target = ctxMenu.item!;
+                    setCtxMenu(null);
+                    void handleRelockItem(target);
+                  }}
+                >
+                  <span className="doc-ctx-item-left"><Lock size={13} /> 立即锁定</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => {
+                  const target = ctxMenu.item!;
+                  setCtxMenu(null);
+                  setPwdModal({ mode: 'set', item: target, hasExisting: !!target.own_has_password });
+                }}
+              >
+                <span className="doc-ctx-item-left">
+                  <Lock size={13} />
+                  {ctxMenu.item.own_has_password ? '修改访问密码' : '设置访问密码'}
+                </span>
+              </button>
+              {ctxMenu.item.own_has_password && (
+                <button
+                  type="button"
+                  className="doc-ctx-item"
+                  onClick={() => {
+                    const target = ctxMenu.item!;
+                    setCtxMenu(null);
+                    setPwdModal({ mode: 'remove', item: target });
+                  }}
+                >
+                  <span className="doc-ctx-item-left"><ShieldOff size={13} /> 移除访问密码</span>
+                </button>
               )}
               <div className="doc-ctx-sep" />
               <button
@@ -1133,6 +1309,33 @@ export const ResourceVaultPane: React.FC<Props> = ({
           )}
         </div>
       )}
+
+      <PasswordModal
+        open={!!pwdModal}
+        mode={pwdModal?.mode || 'unlock'}
+        targetType="vault"
+        scope={pwdModal?.item.scope || fileScope}
+        relPath={pwdModal?.item.rel_path || ''}
+        title={pwdModal?.item.name || ''}
+        storage="cloud"
+        hasExistingPassword={pwdModal?.hasExisting}
+        onClose={() => setPwdModal(null)}
+        onSuccess={async (res) => {
+          applyOverview(res.storageOverview);
+          const msg =
+            res.mode === 'unlock'
+              ? '资源已解锁（1 小时内免密）'
+              : res.mode === 'remove'
+              ? '已移除密码保护'
+              : '已设置密码并立即锁定';
+          dialog.toast(msg, 'success');
+          const retry = pwdModal?.retryAction;
+          setPwdModal(null);
+          if (retry) {
+            await retry();
+          }
+        }}
+      />
     </div>
   );
 };

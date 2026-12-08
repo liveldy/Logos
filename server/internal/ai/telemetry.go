@@ -388,6 +388,31 @@ func (a *Assistant) SubmitAskReply(ownerID, sessionID, askID string, selected []
 	}
 }
 
+// SubmitPasswordReply notifies an active LiveRun that the client finished direct password verification/setup.
+func (a *Assistant) SubmitPasswordReply(ownerID, sessionID string, reply PasswordPromptReply) error {
+	key := ownerID + ":" + sessionID
+	a.runsMu.Lock()
+	rid := a.sessionLive[key]
+	lr := a.liveRuns[rid]
+	a.runsMu.Unlock()
+	if lr == nil {
+		return fmt.Errorf("当前对话没有等待密码验证的任务")
+	}
+	lr.mu.Lock()
+	done := lr.done
+	ch := lr.pwReplyCh
+	lr.mu.Unlock()
+	if done || ch == nil {
+		return fmt.Errorf("当前对话已结束")
+	}
+	select {
+	case ch <- reply:
+		return nil
+	default:
+		return fmt.Errorf("密码状态提交过于频繁，请稍候")
+	}
+}
+
 // BuildHolosChatTelemetryPanel aggregates AI assistant usage metrics across all users for Holos console.
 func (a *Assistant) BuildHolosChatTelemetryPanel() monitor.Panel {
 	rows, err := a.store.DB.Query(`

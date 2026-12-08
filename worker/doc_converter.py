@@ -5,13 +5,16 @@ Integrates:
   - RapidOCR + RapidLaTeXOCR (RapidAI): Fast ONNX text OCR & single-formula LaTeX OCR
   - PyMuPDF4LLM (pymupdf/pymupdf4llm): Layout-aware PDF -> Markdown + smart Pix2Text page fallback
   - python-docx + OMML2LaTeX + MarkItDown (microsoft/markitdown): Word DOC/DOCX -> Markdown + LaTeX
+  - python-pptx / openpyxl / xlrd / olefile / LibreOffice: PowerPoint PPT/PPTX & Excel XLS/XLSX -> Logos Markdown
 """
 
 from __future__ import annotations
 
+import datetime
 import os
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 import threading
@@ -931,12 +934,7 @@ def convert_docx(
                 if row_cells:
                     rows_md.append(row_cells)
             if rows_md:
-                ncols = max(len(r) for r in rows_md)
-                norm = [r + [""] * (ncols - len(r)) for r in rows_md]
-                header = "| " + " | ".join(norm[0]) + " |"
-                sep = "| " + " | ".join(["---"] * ncols) + " |"
-                body_rows = ["| " + " | ".join(r) + " |" for r in norm[1:]]
-                blocks.append("\n".join([header, sep, *body_rows]))
+                blocks.append(_rows_to_gfm_table(rows_md))
 
     md = _normalize_latex_markdown("\n\n".join(blocks))
     engine = "python-docx + OMML2LaTeX"
@@ -1025,6 +1023,817 @@ def _extract_html_or_mht_doc(raw_bytes: bytes) -> str:
         return _normalize_latex_markdown(re.sub(r"\s+", " ", text).strip())
 
 
+def _rows_to_gfm_table(rows_md: list[list[str]]) -> str:
+    """Format a 2D list of string cells into a standard GFM Markdown table."""
+    if not rows_md:
+        return ""
+    ncols = max((len(r) for r in rows_md), default=0)
+    if ncols == 0:
+        return ""
+    norm = [
+        [str(c).replace("\r\n", " ").replace("\r", " ").replace("\n", " ").replace("|", r"\|").strip() for c in r]
+        + [""] * (ncols - len(r))
+        for r in rows_md
+    ]
+    header = "| " + " | ".join(norm[0]) + " |"
+    sep = "| " + " | ".join(["---"] * ncols) + " |"
+    body_rows = ["| " + " | ".join(r) + " |" for r in norm[1:]]
+    return "\n".join([header, sep, *body_rows])
+
+
+def _libreoffice_convert_to(file_path: Path, target_ext: str, out_dir: Path, timeout: int = 60) -> Path | None:
+    soffice = shutil.which("soffice") or shutil.which("libreoffice")
+    if not soffice:
+        return None
+    profile_dir = out_dir / f"lo_profile_{target_ext}"
+    kw = {"creationflags": 0x08000000} if os.name == "nt" else {}
+    subprocess.run(
+        [
+            soffice,
+            "--headless",
+            f"-env:UserInstallation={profile_dir.as_uri()}",
+            "--convert-to",
+            target_ext,
+            "--outdir",
+            str(out_dir),
+            str(file_path),
+        ],
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        timeout=timeout,
+        **kw,
+    )
+    cand = out_dir / f"{file_path.stem}.{target_ext}"
+    if cand.exists():
+        return cand
+    matches = sorted(out_dir.glob(f"*.{target_ext}"))
+    return matches[0] if matches else None
+
+
+def _win_com_convert_office(file_path: Path, dst_path: Path, kind: str) -> bool:
+    if os.name != "nt":
+        return False
+    src_esc = str(file_path).replace("'", "''")
+    dst_esc = str(dst_path).replace("'", "''")
+    if kind == "doc":
+        ps_script = f"""
+$src = '{src_esc}'
+$dst = '{dst_esc}'
+foreach ($prog in @('Word.Application', 'KWPS.Application', 'WPS.Application')) {{
+  try {{
+    $app = New-Object -ComObject $prog
+    $app.Visible = $false
+    $doc = $app.Documents.Open($src, $false, $true)
+    $doc.SaveAs2([ref]$dst, [ref]16)
+    $doc.Close($false)
+    $app.Quit()
+    break
+  }} catch {{}}
+}}
+"""
+    elif kind == "ppt":
+        ps_script = f"""
+$src = '{src_esc}'
+$dst = '{dst_esc}'
+foreach ($prog in @('PowerPoint.Application', 'KWPP.Application', 'WPP.Application')) {{
+  try {{
+    $app = New-Object -ComObject $prog
+    $pres = $app.Presentations.Open($src, $true, $false, $false)
+    $pres.SaveAs($dst, 24)
+    $pres.Close()
+    $app.Quit()
+    break
+  }} catch {{}}
+}}
+"""
+    elif kind == "xls":
+        ps_script = f"""
+$src = '{src_esc}'
+$dst = '{dst_esc}'
+foreach ($prog in @('Excel.Application', 'KET.Application', 'ET.Application')) {{
+  try {{
+    $app = New-Object -ComObject $prog
+    $app.Visible = $false
+    $app.DisplayAlerts = $false
+    $wb = $app.Workbooks.Open($src)
+    $wb.SaveAs($dst, 51)
+    $wb.Close($false)
+    $app.Quit()
+    break
+  }} catch {{}}
+}}
+"""
+    else:
+        return False
+    kw = {"creationflags": 0x08000000} if os.name == "nt" else {}
+    subprocess.run(
+        ["powershell", "-NoProfile", "-Command", ps_script],
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        timeout=45,
+        **kw,
+    )
+    return dst_path.exists()
+
+
+def _pptx_para_to_markdown(p_el: ET.Element, level: int = 0) -> str:
+    """Convert an OpenXML <a:p> (including OMML / a14 math) inside PPTX to clean Markdown+LaTeX."""
+    parts: list[str] = []
+    for child in p_el:
+        tag = child.tag
+        if tag == f"{M_NS}oMathPara":
+            tex = omml_to_latex(child)
+            if tex:
+                parts.append(f"\n$$\n{tex}\n$$\n")
+        elif tag == f"{M_NS}oMath":
+            tex = omml_to_latex(child)
+            if tex:
+                parts.append(f"${tex}$")
+        elif tag.endswith("}mc:AlternateContent") or tag.endswith("}AlternateContent") or tag.endswith("}m"):
+            # PowerPoint wraps equations in <mc:AlternateContent><mc:Choice ...><a14:m><m:oMathPara>...</m:oMathPara>
+            om_para = child.find(f".//{M_NS}oMathPara")
+            if om_para is not None:
+                tex = omml_to_latex(om_para)
+                if tex:
+                    parts.append(f"\n$$\n{tex}\n$$\n")
+            else:
+                om = child.find(f".//{M_NS}oMath")
+                if om is not None:
+                    tex = omml_to_latex(om)
+                    if tex:
+                        parts.append(f"${tex}$")
+        elif tag == f"{A_NS}r":
+            rpr = child.find(f"{A_NS}rPr")
+            is_bold = rpr is not None and rpr.attrib.get("b") in ("1", "true")
+            is_italic = rpr is not None and rpr.attrib.get("i") in ("1", "true")
+            txt = "".join(t.text or "" for t in child.findall(f"{A_NS}t"))
+            if txt:
+                if is_bold and is_italic:
+                    txt = f"***{txt}***"
+                elif is_bold:
+                    txt = f"**{txt}**"
+                elif is_italic:
+                    txt = f"*{txt}*"
+                parts.append(txt)
+        elif tag == f"{A_NS}br":
+            parts.append("  \n")
+        elif tag == f"{A_NS}fld":
+            txt = "".join(t.text or "" for t in child.findall(f"{A_NS}t"))
+            parts.append(txt)
+    line = "".join(parts).strip()
+    if not line:
+        return ""
+    if level > 0 and not line.startswith("$$"):
+        indent = "  " * min(level - 1, 4)
+        return f"{indent}- {line}"
+    return line
+
+
+def _pptx_collect_shapes_blocks(
+    shapes,
+    title_shape_id: int | None,
+    assets_dir: Path | None,
+    assets_url_prefix: str,
+    extracted_figures: list[dict[str, Any]],
+) -> list[str]:
+    blocks: list[str] = []
+    ordered = sorted(shapes, key=lambda s: (getattr(s, "top", 0) or 0, getattr(s, "left", 0) or 0))
+    for sh in ordered:
+        if title_shape_id is not None and getattr(sh, "shape_id", None) == title_shape_id:
+            continue
+        # Grouped shapes
+        if hasattr(sh, "shapes"):
+            try:
+                blocks.extend(
+                    _pptx_collect_shapes_blocks(
+                        sh.shapes, None, assets_dir, assets_url_prefix, extracted_figures
+                    )
+                )
+                continue
+            except Exception:
+                pass
+        # Embedded Picture
+        try:
+            if getattr(sh, "shape_type", None) == 13 or (hasattr(sh, "image") and sh.image is not None):
+                img = sh.image
+                fig = _save_and_record_figure(img.blob, "." + str(img.ext or "png").lstrip("."), assets_dir, assets_url_prefix)
+                if fig:
+                    extracted_figures.append(fig)
+                    blocks.append(fig["placeholder"])
+                continue
+        except Exception:
+            pass
+        # Table
+        if getattr(sh, "has_table", False):
+            rows_md: list[list[str]] = []
+            for row in sh.table.rows:
+                row_cells: list[str] = []
+                for cell in row.cells:
+                    cell_txt = " ".join(p.text.strip() for p in cell.text_frame.paragraphs if p.text.strip())
+                    row_cells.append(cell_txt)
+                if any(row_cells):
+                    rows_md.append(row_cells)
+            tbl = _rows_to_gfm_table(rows_md)
+            if tbl:
+                blocks.append(tbl)
+            continue
+        # Chart summary
+        if getattr(sh, "has_chart", False):
+            try:
+                ch = sh.chart
+                ch_title = ""
+                if ch.has_title and ch.chart_title.has_text_frame:
+                    ch_title = ch.chart_title.text_frame.text.strip()
+                if ch.plots:
+                    plot = ch.plots[0]
+                    cats = [str(c) for c in getattr(plot, "categories", [])]
+                    if ch.series and cats:
+                        hdr = ["类别"] + [str(s.name or f"系列{i+1}") for i, s in enumerate(ch.series)]
+                        c_rows = [hdr]
+                        for ci, cat in enumerate(cats[:40]):
+                            r = [cat]
+                            for s in ch.series:
+                                vals = list(getattr(s, "values", []))
+                                r.append(_format_excel_scalar(vals[ci]) if ci < len(vals) else "")
+                            c_rows.append(r)
+                        chart_md = (f"**图表：{ch_title}**\n\n" if ch_title else "") + _rows_to_gfm_table(c_rows)
+                        blocks.append(chart_md)
+                        continue
+                if ch_title:
+                    blocks.append(f"**图表**：{ch_title}")
+                continue
+            except Exception:
+                pass
+        # Text frame (with bullets + native OMML math)
+        if getattr(sh, "has_text_frame", False):
+            para_lines: list[str] = []
+            for p in sh.text_frame.paragraphs:
+                line = _pptx_para_to_markdown(p._element, level=getattr(p, "level", 0) or 0)
+                if not line:
+                    raw_t = (p.text or "").strip()
+                    if raw_t:
+                        lvl = getattr(p, "level", 0) or 0
+                        line = f"{'  ' * min(lvl - 1, 4)}- {raw_t}" if lvl > 0 else raw_t
+                if line:
+                    para_lines.append(line)
+            if para_lines:
+                blocks.append("\n".join(para_lines))
+    return blocks
+
+
+def convert_pptx(
+    file_path: Path,
+    mode: str = "auto",
+    max_pages: int = 120,
+    page_range: str = "",
+    assets_dir: Path | None = None,
+    assets_url_prefix: str = "/artifacts/",
+    page_indices: list[int] | None = None,
+) -> dict[str, Any]:
+    start = time.perf_counter()
+    from pptx import Presentation
+
+    prs = Presentation(str(file_path))
+    total_slides = len(prs.slides)
+    if page_indices is not None:
+        selected_indices = [i for i in page_indices if 0 <= i < total_slides]
+    elif page_range and total_slides > 0:
+        selected_indices = _parse_page_range(page_range, total_slides)
+    else:
+        selected_indices = list(range(min(total_slides, max_pages)))
+
+    doc_title = ""
+    try:
+        doc_title = (prs.core_properties.title or "").strip()
+    except Exception:
+        doc_title = ""
+    if not doc_title:
+        doc_title = file_path.stem
+
+    sections: list[str] = [f"# {doc_title}"]
+    extracted_figures: list[dict[str, Any]] = []
+
+    slides_list = list(prs.slides)
+    for idx in selected_indices:
+        slide = slides_list[idx]
+        title_shape_id = None
+        slide_title = ""
+        try:
+            if slide.shapes.title is not None:
+                title_shape_id = slide.shapes.title.shape_id
+                slide_title = " ".join(
+                    p.text.strip() for p in slide.shapes.title.text_frame.paragraphs if p.text.strip()
+                )
+        except Exception:
+            pass
+
+        heading = f"## 第 {idx + 1} 页：{slide_title}" if slide_title else f"## 第 {idx + 1} 页"
+        slide_blocks = [heading]
+        slide_blocks.extend(
+            _pptx_collect_shapes_blocks(
+                slide.shapes, title_shape_id, assets_dir, assets_url_prefix, extracted_figures
+            )
+        )
+
+        # Speaker notes
+        try:
+            if slide.has_notes_slide and slide.notes_slide.notes_text_frame is not None:
+                notes_txt = (slide.notes_slide.notes_text_frame.text or "").strip()
+                if notes_txt:
+                    quoted = "\n> ".join(ln.rstrip() for ln in notes_txt.splitlines())
+                    slide_blocks.append(f"> **演讲者备注**：{quoted}")
+        except Exception:
+            pass
+
+        sections.append("\n\n".join(b for b in slide_blocks if b.strip()))
+
+    if total_slides > len(selected_indices) and not page_range and page_indices is None:
+        sections.append(
+            f"> *[幻灯片共 {total_slides} 页，当前已转换前 {len(selected_indices)} 页；如需指定页码，请在页码区间填写如 \"{len(selected_indices) + 1}-{total_slides}\"]*"
+        )
+
+    md = _normalize_latex_markdown("\n\n---\n\n".join(sections))
+    engine = "python-pptx + OMML2LaTeX"
+
+    if not md.strip():
+        try:
+            from markitdown import MarkItDown
+
+            res = MarkItDown().convert(str(file_path))
+            md = _normalize_latex_markdown(res.text_content or "")
+            engine = "Microsoft MarkItDown (.pptx fallback)"
+        except Exception:
+            pass
+
+    return {
+        "markdown": md,
+        "equations": _extract_equations(md),
+        "extracted_figures": extracted_figures,
+        "engine_used": engine,
+        "pages": total_slides or 1,
+        "selected_pages": [i + 1 for i in selected_indices],
+        "elapsed_ms": int((time.perf_counter() - start) * 1000),
+    }
+
+
+def _extract_ppt_ole_text(raw_bytes: bytes) -> list[list[str]]:
+    """Pure-Python CFBF fallback to extract slide text strings from Word/PowerPoint 97-2003 (.ppt)."""
+    import olefile
+
+    if not olefile.isOleFile(raw_bytes):
+        return []
+    slides_texts: list[list[str]] = []
+    with olefile.OleFileIO(raw_bytes) as ole:
+        if not ole.exists("PowerPoint Document"):
+            return []
+        stream = ole.openstream("PowerPoint Document").read()
+
+    # Record header: verInst(2), recType(2), recLen(4)
+    # 1000=Document, 1006=Slide, 1011=SlideListWithText, 4000=TextCharsAtom(UTF16LE), 4008=TextBytesAtom(ANSI)
+    current_slide: list[str] = []
+
+    def _walk(buf: bytes, offset: int, end: int, depth: int = 0):
+        nonlocal current_slide
+        if depth > 24:
+            return
+        pos = offset
+        while pos + 8 <= end:
+            ver_inst, rec_type, rec_len = struct.unpack_from("<HHI", buf, pos)
+            pos += 8
+            if rec_len > end - pos:
+                break
+            rec_ver = ver_inst & 0x0F
+            if rec_type == 1006:  # RT_Slide
+                if current_slide:
+                    slides_texts.append(current_slide)
+                    current_slide = []
+            if rec_ver == 0x0F:  # Container
+                _walk(buf, pos, pos + rec_len, depth + 1)
+            elif rec_type == 4000:  # RT_TextCharsAtom (UTF-16LE)
+                txt = buf[pos : pos + rec_len].decode("utf-16-le", errors="ignore")
+                txt = txt.replace("\r", "\n").replace("\x0b", "\n").strip()
+                if txt:
+                    current_slide.append(txt)
+            elif rec_type == 4008:  # RT_TextBytesAtom (latin1/cp1252)
+                txt = buf[pos : pos + rec_len].decode("latin1", errors="ignore")
+                txt = txt.replace("\r", "\n").replace("\x0b", "\n").strip()
+                if txt:
+                    current_slide.append(txt)
+            pos += rec_len
+
+    _walk(stream, 0, len(stream))
+    if current_slide:
+        slides_texts.append(current_slide)
+    return [s for s in slides_texts if any(t.strip() for t in s)]
+
+
+def convert_ppt_legacy(
+    file_path: Path,
+    mode: str = "auto",
+    max_pages: int = 120,
+    page_range: str = "",
+    assets_dir: Path | None = None,
+    assets_url_prefix: str = "/artifacts/",
+    page_indices: list[int] | None = None,
+) -> dict[str, Any]:
+    """Convert legacy .ppt -> Logos Markdown via OOXML/HTML sniff, LibreOffice, COM, or CFBF OLE2 fallback."""
+    start = time.perf_counter()
+    raw_bytes = file_path.read_bytes()
+    head_l = raw_bytes[:512].lstrip()
+    head_ascii = head_l.decode("ascii", errors="ignore").lower()
+
+    if head_l.startswith(b"PK\x03\x04"):
+        res = convert_pptx(
+            file_path, mode=mode, max_pages=max_pages, page_range=page_range,
+            assets_dir=assets_dir, assets_url_prefix=assets_url_prefix, page_indices=page_indices,
+        )
+        res["engine_used"] = "OOXML (.ppt extension) -> " + res["engine_used"]
+        return res
+
+    if head_ascii.startswith("<html") or head_ascii.startswith("<!doctype") or "mime-version:" in head_ascii:
+        md_html = _extract_html_or_mht_doc(raw_bytes)
+        if md_html.strip():
+            return {
+                "markdown": md_html,
+                "equations": _extract_equations(md_html),
+                "extracted_figures": [],
+                "engine_used": "HTML/MHTML (.ppt export)",
+                "pages": max(1, (len(md_html) + 1799) // 1800),
+                "elapsed_ms": int((time.perf_counter() - start) * 1000),
+            }
+
+    with tempfile.TemporaryDirectory() as tmpd:
+        tmp_out = Path(tmpd)
+        pptx_path = _libreoffice_convert_to(file_path, "pptx", tmp_out)
+        if pptx_path is None:
+            cand = tmp_out / (file_path.stem + ".pptx")
+            if _win_com_convert_office(file_path, cand, "ppt"):
+                pptx_path = cand
+        if pptx_path is not None and pptx_path.exists():
+            res = convert_pptx(
+                pptx_path, mode=mode, max_pages=max_pages, page_range=page_range,
+                assets_dir=assets_dir, assets_url_prefix=assets_url_prefix, page_indices=page_indices,
+            )
+            res["engine_used"] = "LibreOffice/COM -> " + res["engine_used"]
+            return res
+
+    # Pure-Python CFBF OLE2 record extractor fallback
+    try:
+        slides_texts = _extract_ppt_ole_text(raw_bytes)
+        if slides_texts:
+            sections = [f"# {file_path.stem}"]
+            for idx, texts in enumerate(slides_texts[:max_pages], 1):
+                first_line = texts[0].splitlines()[0].strip() if texts and texts[0].splitlines() else ""
+                heading = f"## 第 {idx} 页：{first_line}" if first_line and len(first_line) <= 80 else f"## 第 {idx} 页"
+                body_items = []
+                for bi, block in enumerate(texts):
+                    if bi == 0 and first_line and block.strip() == first_line:
+                        continue
+                    for ln in block.splitlines():
+                        ln = ln.strip()
+                        if ln:
+                            body_items.append(f"- {ln}")
+                sections.append(heading + ("\n\n" + "\n".join(body_items) if body_items else ""))
+            md_ole = _normalize_latex_markdown("\n\n---\n\n".join(sections))
+            return {
+                "markdown": md_ole,
+                "equations": _extract_equations(md_ole),
+                "extracted_figures": [],
+                "engine_used": "olefile CFBF (.ppt pure-python)",
+                "pages": len(slides_texts),
+                "elapsed_ms": int((time.perf_counter() - start) * 1000),
+            }
+    except Exception:
+        pass
+
+    raise RuntimeError("无法解析该旧版 .ppt 文件：请确认文件未损坏、未加密，或先另存为 .pptx 后重试。")
+
+
+def _format_excel_scalar(val: Any) -> str:
+    if val is None:
+        return ""
+    if isinstance(val, bool):
+        return "TRUE" if val else "FALSE"
+    if isinstance(val, datetime.datetime):
+        if val.hour == 0 and val.minute == 0 and val.second == 0:
+            return val.strftime("%Y-%m-%d")
+        return val.strftime("%Y-%m-%d %H:%M:%S")
+    if isinstance(val, datetime.date):
+        return val.strftime("%Y-%m-%d")
+    if isinstance(val, datetime.time):
+        return val.strftime("%H:%M:%S")
+    if isinstance(val, float):
+        if val.is_integer() and abs(val) < 1e15:
+            return str(int(val))
+        return f"{val:.10g}"
+    return str(val).strip()
+
+
+def _trim_sheet_rows(rows: list[list[str]]) -> list[list[str]]:
+    non_empty = [r for r in rows if any(c.strip() for c in r)]
+    if not non_empty:
+        return []
+    max_col = max((i for r in non_empty for i, c in enumerate(r) if c.strip()), default=-1)
+    if max_col < 0:
+        return []
+    return [r[: max_col + 1] + [""] * max(0, max_col + 1 - len(r)) for r in non_empty]
+
+
+def _extract_html_or_xml_spreadsheet(raw_bytes: bytes, title_fallback: str) -> str:
+    """Parse HTML-table or Word/Excel XML-SpreadsheetML saved with .xls extension cleanly."""
+    text = ""
+    for enc in ("utf-8", "utf-16", "gb18030", "latin1"):
+        try:
+            text = raw_bytes.decode(enc)
+            break
+        except Exception:
+            continue
+    if not text.strip():
+        return ""
+    low = text[:2048].lower()
+    # Excel 2003 XML SpreadsheetML
+    if "urn:schemas-microsoft-com:office:spreadsheet" in low or "<worksheet" in low:
+        try:
+            root = ET.fromstring(text.strip())
+            ss_ns = "{urn:schemas-microsoft-com:office:spreadsheet}"
+            sections = [f"# {title_fallback}"]
+            for idx, ws in enumerate(root.findall(f".//{ss_ns}Worksheet"), 1):
+                s_name = ws.attrib.get(f"{ss_ns}Name") or ws.attrib.get("Name") or f"Sheet{idx}"
+                rows_md: list[list[str]] = []
+                for row_el in ws.findall(f".//{ss_ns}Row"):
+                    row_cells: list[str] = []
+                    for cell_el in row_el.findall(f"{ss_ns}Cell"):
+                        idx_attr = cell_el.attrib.get(f"{ss_ns}Index")
+                        if idx_attr and idx_attr.isdigit():
+                            target_idx = int(idx_attr) - 1
+                            while len(row_cells) < target_idx:
+                                row_cells.append("")
+                        data_el = cell_el.find(f"{ss_ns}Data")
+                        row_cells.append((data_el.text or "").strip() if data_el is not None else "")
+                    rows_md.append(row_cells)
+                trimmed = _trim_sheet_rows(rows_md)
+                if trimmed:
+                    sections.append(f"## 工作表：{s_name}\n\n{_rows_to_gfm_table(trimmed)}")
+            if len(sections) > 1:
+                return _normalize_latex_markdown("\n\n".join(sections))
+        except Exception:
+            pass
+    # HTML tables saved as .xls
+    try:
+        from bs4 import BeautifulSoup
+
+        soup = BeautifulSoup(text, "html.parser")
+        tables = soup.find_all("table")
+        if tables:
+            sections = [f"# {title_fallback}"]
+            for idx, tb in enumerate(tables, 1):
+                rows_md: list[list[str]] = []
+                for tr in tb.find_all("tr"):
+                    cells = [c.get_text(" ", strip=True) for c in tr.find_all(["th", "td"])]
+                    if cells:
+                        rows_md.append(cells)
+                trimmed = _trim_sheet_rows(rows_md)
+                if trimmed:
+                    hdr = f"## 工作表 {idx}" if len(tables) > 1 else "## 表格数据"
+                    sections.append(f"{hdr}\n\n{_rows_to_gfm_table(trimmed)}")
+            if len(sections) > 1:
+                return _normalize_latex_markdown("\n\n".join(sections))
+    except Exception:
+        pass
+    return _extract_html_or_mht_doc(raw_bytes)
+
+
+def convert_xlsx(
+    file_path: Path,
+    mode: str = "auto",
+    assets_dir: Path | None = None,
+    assets_url_prefix: str = "/artifacts/",
+) -> dict[str, Any]:
+    start = time.perf_counter()
+    raw_bytes = file_path.read_bytes()
+    head_l = raw_bytes[:512].lstrip()
+    if not head_l.startswith(b"PK\x03\x04"):
+        head_ascii = head_l.decode("ascii", errors="ignore").lower()
+        if head_ascii.startswith("<html") or head_ascii.startswith("<!doctype") or head_ascii.startswith("<?xml") or "<table" in head_ascii:
+            md_html = _extract_html_or_xml_spreadsheet(raw_bytes, file_path.stem)
+            if md_html.strip():
+                return {
+                    "markdown": md_html,
+                    "equations": _extract_equations(md_html),
+                    "extracted_figures": [],
+                    "engine_used": "HTML/XML Spreadsheet",
+                    "pages": 1,
+                    "elapsed_ms": int((time.perf_counter() - start) * 1000),
+                }
+        return convert_xls_legacy(file_path, mode=mode, assets_dir=assets_dir, assets_url_prefix=assets_url_prefix)
+
+    import openpyxl
+
+    wb_vals = openpyxl.load_workbook(str(file_path), data_only=True, read_only=False)
+    wb_forms = None
+    doc_title = ""
+    try:
+        doc_title = (wb_vals.properties.title or "").strip()
+    except Exception:
+        doc_title = ""
+    if not doc_title:
+        doc_title = file_path.stem
+
+    sections: list[str] = [f"# {doc_title}"]
+    extracted_figures: list[dict[str, Any]] = []
+    sheet_count = len(wb_vals.sheetnames)
+
+    for s_name in wb_vals.sheetnames:
+        ws = wb_vals[s_name]
+        merged_vals: dict[tuple[int, int], Any] = {}
+        try:
+            for rng in ws.merged_cells.ranges:
+                top_val = ws.cell(rng.min_row, rng.min_col).value
+                if top_val is not None:
+                    for r in range(rng.min_row, rng.max_row + 1):
+                        for c in range(rng.min_col, rng.max_col + 1):
+                            merged_vals[(r, c)] = top_val
+        except Exception:
+            pass
+
+        rows_md: list[list[str]] = []
+        max_r = min(ws.max_row or 0, 2000)
+        max_c = min(ws.max_column or 0, 100)
+        for r_idx in range(1, max_r + 1):
+            row_cells: list[str] = []
+            for c_idx in range(1, max_c + 1):
+                val = ws.cell(r_idx, c_idx).value
+                if val is None and (r_idx, c_idx) in merged_vals:
+                    val = merged_vals[(r_idx, c_idx)]
+                if val is None:
+                    if wb_forms is None:
+                        try:
+                            wb_forms = openpyxl.load_workbook(str(file_path), data_only=False, read_only=False)
+                        except Exception:
+                            wb_forms = False
+                    if wb_forms:
+                        fval = wb_forms[s_name].cell(r_idx, c_idx).value
+                        if isinstance(fval, str) and fval.startswith("="):
+                            val = fval
+                row_cells.append(_format_excel_scalar(val))
+            rows_md.append(row_cells)
+
+        trimmed = _trim_sheet_rows(rows_md)
+        sheet_blocks = [f"## 工作表：{s_name}"]
+        if trimmed:
+            sheet_blocks.append(_rows_to_gfm_table(trimmed))
+            if (ws.max_row or 0) > max_r:
+                sheet_blocks.append(f"> *[工作表共 {ws.max_row} 行，当前已转换前 {max_r} 行]*")
+        else:
+            sheet_blocks.append("*（此工作表为空）*")
+
+        # Embedded images on worksheet if any
+        for img in getattr(ws, "_images", []) or []:
+            try:
+                blob = img._data() if callable(getattr(img, "_data", None)) else b""
+                fmt = (getattr(img, "format", None) or "png").lower()
+                fig = _save_and_record_figure(blob, "." + fmt.lstrip("."), assets_dir, assets_url_prefix)
+                if fig:
+                    extracted_figures.append(fig)
+                    sheet_blocks.append(fig["placeholder"])
+            except Exception:
+                pass
+
+        sections.append("\n\n".join(sheet_blocks))
+
+    wb_vals.close()
+    if wb_forms and wb_forms is not False:
+        try:
+            wb_forms.close()
+        except Exception:
+            pass
+
+    md = _normalize_latex_markdown("\n\n".join(sections))
+    return {
+        "markdown": md,
+        "equations": _extract_equations(md),
+        "extracted_figures": extracted_figures,
+        "engine_used": "openpyxl",
+        "pages": max(1, sheet_count),
+        "elapsed_ms": int((time.perf_counter() - start) * 1000),
+    }
+
+
+def convert_xls_legacy(
+    file_path: Path,
+    mode: str = "auto",
+    assets_dir: Path | None = None,
+    assets_url_prefix: str = "/artifacts/",
+) -> dict[str, Any]:
+    """Convert legacy .xls -> Logos Markdown via OOXML/HTML/XML sniff, xlrd BIFF, LibreOffice, or Excel COM."""
+    start = time.perf_counter()
+    raw_bytes = file_path.read_bytes()
+    head_l = raw_bytes[:512].lstrip()
+    head_ascii = head_l.decode("ascii", errors="ignore").lower()
+
+    if head_l.startswith(b"PK\x03\x04"):
+        res = convert_xlsx(file_path, mode=mode, assets_dir=assets_dir, assets_url_prefix=assets_url_prefix)
+        res["engine_used"] = "OOXML (.xls extension) -> " + res["engine_used"]
+        return res
+
+    if (
+        head_ascii.startswith("<html")
+        or head_ascii.startswith("<!doctype")
+        or head_ascii.startswith("<?xml")
+        or "mime-version:" in head_ascii
+        or "urn:schemas-microsoft-com:office:spreadsheet" in head_ascii
+        or "<table" in head_ascii
+    ):
+        md_html = _extract_html_or_xml_spreadsheet(raw_bytes, file_path.stem)
+        if md_html.strip():
+            return {
+                "markdown": md_html,
+                "equations": _extract_equations(md_html),
+                "extracted_figures": [],
+                "engine_used": "HTML/XML Spreadsheet (.xls export)",
+                "pages": 1,
+                "elapsed_ms": int((time.perf_counter() - start) * 1000),
+            }
+
+    # Pure-Python BIFF5/BIFF8 .xls parser (xlrd)
+    try:
+        import xlrd
+
+        wb = xlrd.open_workbook(file_contents=raw_bytes)
+        sections = [f"# {file_path.stem}"]
+        for s_idx in range(wb.nsheets):
+            sh = wb.sheet_by_index(s_idx)
+            merged_vals: dict[tuple[int, int], str] = {}
+            for rlo, rhi, clo, chi in getattr(sh, "merged_cells", []):
+                top = _xlrd_cell_str(wb, sh.cell(rlo, clo))
+                if top:
+                    for rr in range(rlo, rhi):
+                        for cc in range(clo, chi):
+                            merged_vals[(rr, cc)] = top
+
+            rows_md: list[list[str]] = []
+            max_r = min(sh.nrows, 2000)
+            max_c = min(sh.ncols, 100)
+            for rr in range(max_r):
+                row_cells: list[str] = []
+                for cc in range(max_c):
+                    val_str = _xlrd_cell_str(wb, sh.cell(rr, cc))
+                    if not val_str and (rr, cc) in merged_vals:
+                        val_str = merged_vals[(rr, cc)]
+                    row_cells.append(val_str)
+                rows_md.append(row_cells)
+            trimmed = _trim_sheet_rows(rows_md)
+            if trimmed:
+                sections.append(f"## 工作表：{sh.name}\n\n{_rows_to_gfm_table(trimmed)}")
+            else:
+                sections.append(f"## 工作表：{sh.name}\n\n*（此工作表为空）*")
+        md = _normalize_latex_markdown("\n\n".join(sections))
+        return {
+            "markdown": md,
+            "equations": _extract_equations(md),
+            "extracted_figures": [],
+            "engine_used": "xlrd BIFF (.xls)",
+            "pages": max(1, wb.nsheets),
+            "elapsed_ms": int((time.perf_counter() - start) * 1000),
+        }
+    except Exception:
+        pass
+
+    with tempfile.TemporaryDirectory() as tmpd:
+        tmp_out = Path(tmpd)
+        xlsx_path = _libreoffice_convert_to(file_path, "xlsx", tmp_out)
+        if xlsx_path is None:
+            cand = tmp_out / (file_path.stem + ".xlsx")
+            if _win_com_convert_office(file_path, cand, "xls"):
+                xlsx_path = cand
+        if xlsx_path is not None and xlsx_path.exists():
+            res = convert_xlsx(xlsx_path, mode=mode, assets_dir=assets_dir, assets_url_prefix=assets_url_prefix)
+            res["engine_used"] = "LibreOffice/COM -> " + res["engine_used"]
+            return res
+
+    raise RuntimeError("无法解析该旧版 .xls 文件：请确认文件未加密或先另存为 .xlsx 后重试。")
+
+
+def _xlrd_cell_str(wb, cell) -> str:
+    import xlrd
+
+    if cell.ctype == xlrd.XL_CELL_EMPTY or cell.ctype == xlrd.XL_CELL_BLANK:
+        return ""
+    if cell.ctype == xlrd.XL_CELL_DATE:
+        try:
+            dt = xlrd.xldate_as_datetime(cell.value, wb.datemode)
+            return _format_excel_scalar(dt)
+        except Exception:
+            return str(cell.value)
+    if cell.ctype == xlrd.XL_CELL_BOOLEAN:
+        return "TRUE" if cell.value else "FALSE"
+    if cell.ctype == xlrd.XL_CELL_NUMBER:
+        return _format_excel_scalar(float(cell.value))
+    return str(cell.value or "").strip()
+
+
 def convert_doc_legacy(
     file_path: Path,
     mode: str = "auto",
@@ -1063,58 +1872,13 @@ def convert_doc_legacy(
 
     with tempfile.TemporaryDirectory() as tmpd:
         tmp_out = Path(tmpd)
-        profile_dir = tmp_out / "lo_profile"
-        docx_path = tmp_out / (file_path.stem + ".docx")
+        docx_path = _libreoffice_convert_to(file_path, "docx", tmp_out)
+        if docx_path is None:
+            cand = tmp_out / (file_path.stem + ".docx")
+            if _win_com_convert_office(file_path, cand, "doc"):
+                docx_path = cand
 
-        # 1. Try LibreOffice headless with an isolated profile directory (concurrency-safe)
-        soffice = shutil.which("soffice") or shutil.which("libreoffice")
-        kw = {"creationflags": 0x08000000} if os.name == "nt" else {}
-        if soffice:
-            subprocess.run(
-                [
-                    soffice,
-                    "--headless",
-                    f"-env:UserInstallation={profile_dir.as_uri()}",
-                    "--convert-to",
-                    "docx",
-                    "--outdir",
-                    str(tmp_out),
-                    str(file_path),
-                ],
-                check=False,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                timeout=60,
-                **kw,
-            )
-
-        # 2. On Windows, try Word / WPS COM automation via PowerShell
-        if not docx_path.exists() and os.name == "nt":
-            ps_script = f"""
-$src = '{str(file_path).replace("'", "''")}'
-$dst = '{str(docx_path).replace("'", "''")}'
-foreach ($prog in @('Word.Application', 'KWPS.Application', 'WPS.Application')) {{
-  try {{
-    $app = New-Object -ComObject $prog
-    $app.Visible = $false
-    $doc = $app.Documents.Open($src, $false, $true)
-    $doc.SaveAs2([ref]$dst, [ref]16)
-    $doc.Close($false)
-    $app.Quit()
-    break
-  }} catch {{}}
-}}
-"""
-            subprocess.run(
-                ["powershell", "-NoProfile", "-Command", ps_script],
-                check=False,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                timeout=45,
-                **kw,
-            )
-
-        if docx_path.exists():
+        if docx_path is not None and docx_path.exists():
             res = convert_docx(docx_path, mode=mode, assets_dir=assets_dir, assets_url_prefix=assets_url_prefix)
             res["engine_used"] = "LibreOffice/COM -> " + res["engine_used"]
             return res
@@ -1224,6 +1988,38 @@ def convert_document(
         if not flags.get("libreoffice_doc", True):
             raise RuntimeError("LibreOffice/.doc 解析引擎已被管理员在 Holos 停用")
         return convert_doc_legacy(path, mode=mode, assets_dir=adir, assets_url_prefix=assets_url_prefix)
+    if ext in {".pptx", ".ppsx"}:
+        if not flags.get("office_pptx_xlsx", True):
+            raise RuntimeError("PPT/Excel 办公文档解析引擎已被管理员在 Holos 停用")
+        return convert_pptx(
+            path,
+            mode=mode,
+            max_pages=max_pages,
+            page_range=page_range,
+            assets_dir=adir,
+            assets_url_prefix=assets_url_prefix,
+            page_indices=page_indices,
+        )
+    if ext == ".ppt":
+        if not flags.get("office_pptx_xlsx", True):
+            raise RuntimeError("PPT/Excel 办公文档解析引擎已被管理员在 Holos 停用")
+        return convert_ppt_legacy(
+            path,
+            mode=mode,
+            max_pages=max_pages,
+            page_range=page_range,
+            assets_dir=adir,
+            assets_url_prefix=assets_url_prefix,
+            page_indices=page_indices,
+        )
+    if ext in {".xlsx", ".xlsm"}:
+        if not flags.get("office_pptx_xlsx", True):
+            raise RuntimeError("PPT/Excel 办公文档解析引擎已被管理员在 Holos 停用")
+        return convert_xlsx(path, mode=mode, assets_dir=adir, assets_url_prefix=assets_url_prefix)
+    if ext == ".xls":
+        if not flags.get("office_pptx_xlsx", True):
+            raise RuntimeError("PPT/Excel 办公文档解析引擎已被管理员在 Holos 停用")
+        return convert_xls_legacy(path, mode=mode, assets_dir=adir, assets_url_prefix=assets_url_prefix)
     if ext in {".md", ".markdown", ".txt", ".tex"}:
         text = path.read_text(encoding="utf-8", errors="replace")
         md = _normalize_latex_markdown(text)
