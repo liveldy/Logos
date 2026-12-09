@@ -89,6 +89,7 @@ type ShareItem struct {
 	UpdatedAt    string         `json:"updated_at"`
 	Content      string         `json:"content,omitempty"`
 	BookMeta     *ShareBookMeta `json:"book_meta,omitempty"`
+	CommentCount int            `json:"comment_count"`
 }
 
 type CreateDocInput struct {
@@ -1011,7 +1012,11 @@ func (m *Manager) ListItems(f ListFilter) ([]ShareItem, error) {
 		}
 		out = append(out, *item)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	m.attachCommentCounts(out)
+	return out, nil
 }
 
 func (m *Manager) getRaw(id string) (*ShareItem, error) {
@@ -1063,6 +1068,7 @@ func (m *Manager) GetItem(id, viewerID string, includePayload bool) (*ShareItem,
 	if includePayload {
 		m.loadItemPayload(item)
 	}
+	m.attachCommentCount(item)
 	return item, nil
 }
 
@@ -1072,6 +1078,7 @@ func (m *Manager) GetHolosItemDetail(id string) (*ShareItem, error) {
 		return nil, err
 	}
 	m.loadItemPayload(item)
+	m.attachCommentCount(item)
 	return item, nil
 }
 
@@ -1117,7 +1124,11 @@ func (m *Manager) ListAllItemsForHolos(kind, status, q string, limit int) ([]Sha
 		}
 		out = append(out, *item)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	m.attachCommentCounts(out)
+	return out, nil
 }
 
 func (m *Manager) applySharePatchAndSave(item *ShareItem, snapshotOwnerID string, in HolosShareEditInput, dbReviewerID string, snapshotAssets bool) error {

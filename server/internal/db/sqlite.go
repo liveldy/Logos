@@ -603,5 +603,26 @@ func migrate(db *sql.DB) error {
 	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_docs_owner ON documents(owner_id, updated_at DESC)`)
 	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_books_source_share ON books(owner_id, source_share_id) WHERE source_share_id <> ''`)
 	_, _ = db.Exec(`CREATE INDEX IF NOT EXISTS idx_docs_source_share ON documents(owner_id, source_share_id) WHERE source_share_id <> ''`)
+	for _, commentStmt := range []string{
+		`CREATE TABLE IF NOT EXISTS share_comments (
+			id TEXT PRIMARY KEY,
+			share_id TEXT NOT NULL,
+			chapter_idx INTEGER NOT NULL DEFAULT -1,
+			author_id TEXT NOT NULL,
+			author_name TEXT NOT NULL DEFAULT '',
+			content TEXT NOT NULL,
+			created_at DATETIME NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_share_comments_item ON share_comments(share_id, created_at ASC);`,
+		`CREATE TRIGGER IF NOT EXISTS trg_share_items_delete_comments
+			AFTER DELETE ON share_items
+			BEGIN
+				DELETE FROM share_comments WHERE share_id = OLD.id;
+			END;`,
+	} {
+		if _, err := db.Exec(commentStmt); err != nil {
+			return fmt.Errorf("migration share_comments failed: %w", err)
+		}
+	}
 	return nil
 }

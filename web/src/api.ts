@@ -1921,6 +1921,35 @@ export const api = {
     await req(`/api/share/items/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 
+  async listShareComments(id: string, signal?: AbortSignal): Promise<import('./types').ShareComment[]> {
+    const res = await req<{ ok: boolean; comments: import('./types').ShareComment[] }>(
+      `/api/share/items/${encodeURIComponent(id)}/comments`,
+      { signal },
+    );
+    return Array.isArray(res.comments) ? res.comments : [];
+  },
+
+  async addShareComment(
+    id: string,
+    payload: { content: string; chapter_idx?: number },
+  ): Promise<import('./types').ShareComment> {
+    const res = await req<{ ok: boolean; comment: import('./types').ShareComment }>(
+      `/api/share/items/${encodeURIComponent(id)}/comments`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
+    return res.comment;
+  },
+
+  async deleteShareComment(id: string, commentId: string): Promise<void> {
+    await req(
+      `/api/share/items/${encodeURIComponent(id)}/comments/${encodeURIComponent(commentId)}`,
+      { method: 'DELETE' },
+    );
+  },
+
   async importShareItem(
     id: string,
     target?: { target_book_id?: string; target_doc_id?: string },

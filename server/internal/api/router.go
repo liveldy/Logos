@@ -12,7 +12,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"log"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -202,7 +204,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.7.4"
+const CurrentAppVersion = "1.7.5"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -322,6 +324,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/share/items/{id}/download", s.handleShareDownload)
 	mux.HandleFunc("GET /api/share/items/{id}/assets/{filename}", s.handleShareAsset)
 	mux.HandleFunc("POST /api/share/items/{id}/import", s.handleImportShare)
+	mux.HandleFunc("GET /api/share/items/{id}/comments", s.handleListShareComments)
+	mux.HandleFunc("POST /api/share/items/{id}/comments", s.handleCreateShareComment)
+	mux.HandleFunc("DELETE /api/share/items/{id}/comments/{commentId}", s.handleDeleteShareComment)
 	mux.HandleFunc("POST /api/holos/actions", s.handleHolosAction)
 	mux.HandleFunc("GET /api/holos/shares", s.handleHolosListShares)
 	mux.HandleFunc("GET /api/holos/shares/{id}", s.handleHolosGetShare)
@@ -397,7 +402,19 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("/", s.handleWebSPA)
 	}
 
-	return corsMiddleware(s.authMiddleware(mux))
+	return corsMiddleware(panicRecoveryMiddleware(s.authMiddleware(mux)))
+}
+
+func panicRecoveryMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("[Logos PANIC] %s %s recovered: %v\n%s", r.Method, r.URL.Path, rec, string(debug.Stack()))
+				writeErr(w, http.StatusInternalServerError, "服务器处理请求时发生异常，已自动保护恢复")
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
 }
 
 func corsMiddleware(next http.Handler) http.Handler {
@@ -1612,7 +1629,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.0.4"
+	portableVer := "1.0.5"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1621,7 +1638,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 新增内容访问密码锁定机制：知识库文档、书籍与个人资源仓文件/目录均支持设置、修改与移除访问密码（验证密码后冷却 1 小时免密通用，支持立即手动锁定），设密内容及包含设密章节的书籍禁止发布至共享区\n2. 升级 Logos 助手安全交互接口：助手读取或修改受保护文档/资源时通过安全密码弹窗直接向本地或后端验证（明文密码不进入 AI 上下文），并支持由助手直接协助设置、移除或重新锁定条目\n3. 文档转换器全面扩展 Office 解析能力：支持将 PPT/PPTX 演示文稿与 XLS/XLSX 电子表格自动提取幻灯片正文、演讲者备注、嵌入式插图与 Markdown 表格后转换为 Logos 标准 Markdown 文档\n4. 同步更新离线便携版 v1.0.4（Logos-Portable-v1.0.4.exe），完整内置本地知识库文档/书籍密码锁定、1 小时免密冷却、助手安全交互与 PPT/Excel 转 Markdown 能力",
+		"changelog":               "1. 修复特定状态下界面触发 React #300 渲染异常，排查并消除桌面端 Win32 回调表泄漏引发的偶发闪退、跨线程窗口阻塞无响应与检索高频重连卡顿，新增服务端异常崩溃自动恢复保护\n2. 文档阅读/编辑/可视化等非双分栏视图新增 1–6 级标题可收起大纲导航面板，点击章节标题可一键平滑跳转至对应位置\n3. 共享区详情新增评论讨论区，支持完整的 Logos 规范 Markdown（含 LaTeX 公式与科研图表）、实时预览、作者/发布者删除管理及新评论实时提醒\n4. 同步更新离线便携版 v1.0.5（Logos-Portable-v1.0.5.exe），完整同步正式版客户端稳定性修复与文档大纲导航功能",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

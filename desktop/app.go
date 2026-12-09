@@ -128,8 +128,8 @@ func (a *App) startup(ctx context.Context) {
 }
 
 func (a *App) shutdown(ctx context.Context) {
-	a.persistWindowStateSnapshot(ctx)
 	a.stopWindowStateWatcher()
+	a.persistWindowStateSnapshot(ctx)
 	a.stopNotifySSE()
 	if !isPortableEdition {
 		a.shutdownTray()

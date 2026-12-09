@@ -51,6 +51,7 @@ var (
 	procAllowSetForegroundWin    = modUser32.NewProc("AllowSetForegroundWindow")
 	procBringWindowToTop         = modUser32.NewProc("BringWindowToTop")
 	procEnumWindows              = modUser32.NewProc("EnumWindows")
+	procIsWindow                 = modUser32.NewProc("IsWindow")
 	procGetParent                = modUser32.NewProc("GetParent")
 	procGetWindowTextLengthW     = modUser32.NewProc("GetWindowTextLengthW")
 	procGetWindowLongW           = modUser32.NewProc("GetWindowLongW")
@@ -349,68 +350,111 @@ type winMonitorInfo struct {
 	dwFlags   uint32
 }
 
+var (
+	enumWinMu     sync.Mutex
+	enumWinOnce   sync.Once
+	enumWinCB     uintptr
+	enumSearchPID uint32
+	enumSkipHwnd  uintptr
+	enumFoundHwnd uintptr
+	cachedHwndMu  sync.Mutex
+	cachedMainHwnd uintptr
+	trayWndOnce   sync.Once
+	trayWndCB     uintptr
+)
+
+func enumWindowsProc(hwnd uintptr, _ uintptr) uintptr {
+	if hwnd == 0 || hwnd == enumSkipHwnd {
+		return 1
+	}
+	var pid uint32
+	_, _, _ = procGetWindowThreadProcessId.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+	if pid != enumSearchPID {
+		return 1
+	}
+	parent, _, _ := procGetParent.Call(hwnd)
+	if parent != 0 {
+		return 1
+	}
+	titleLen, _, _ := procGetWindowTextLengthW.Call(hwnd)
+	if titleLen == 0 {
+		return 1
+	}
+	enumFoundHwnd = hwnd
+	return 0
+}
+
 func findProcessMainWindow(trayHwnd uintptr) uintptr {
-	selfPID := uint32(os.Getpid())
-	var target uintptr
-	cb := syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
-		if hwnd == 0 || hwnd == trayHwnd {
-			return 1
+	cachedHwndMu.Lock()
+	cHwnd := cachedMainHwnd
+	cachedHwndMu.Unlock()
+	if cHwnd != 0 && cHwnd != trayHwnd {
+		valid, _, _ := procIsWindow.Call(cHwnd)
+		if valid != 0 {
+			return cHwnd
 		}
-		var pid uint32
-		_, _, _ = procGetWindowThreadProcessId.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
-		if pid != selfPID {
-			return 1
-		}
-		parent, _, _ := procGetParent.Call(hwnd)
-		if parent != 0 {
-			return 1
-		}
-		titleLen, _, _ := procGetWindowTextLengthW.Call(hwnd)
-		if titleLen == 0 {
-			return 1
-		}
-		target = hwnd
-		return 0
+	}
+
+	enumWinOnce.Do(func() {
+		enumWinCB = syscall.NewCallback(enumWindowsProc)
 	})
-	_, _, _ = procEnumWindows.Call(cb, 0)
+
+	enumWinMu.Lock()
+	enumSearchPID = uint32(os.Getpid())
+	enumSkipHwnd = trayHwnd
+	enumFoundHwnd = 0
+	_, _, _ = procEnumWindows.Call(enumWinCB, 0)
+	target := enumFoundHwnd
+	enumWinMu.Unlock()
+
+	if target != 0 {
+		cachedHwndMu.Lock()
+		cachedMainHwnd = target
+		cachedHwndMu.Unlock()
+	}
 	return target
 }
 
-func isMainWindowFullscreen(trayHwnd uintptr) bool {
+func captureWin32WindowGeometry(trayHwnd uintptr) (visible, iconic, zoomed, fullscreen bool, width, height int) {
 	hwnd := findProcessMainWindow(trayHwnd)
 	if hwnd == 0 {
-		return false
+		return false, false, false, false, 0, 0
 	}
-	style, _, _ := procGetWindowLongW.Call(hwnd, gwlStyle)
-	if (uint32(style) & wsCaption) != 0 {
-		return false
-	}
+	vis, _, _ := procIsWindowVisible.Call(hwnd)
+	visible = vis != 0
+	ic, _, _ := procIsIconic.Call(hwnd)
+	iconic = ic != 0
+	zm, _, _ := procIsZoomed.Call(hwnd)
+	zoomed = zm != 0
+
 	var wr winRect
-	r1, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&wr)))
-	if r1 == 0 {
-		return false
+	if r1, _, _ := procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&wr))); r1 != 0 {
+		width = int(wr.right - wr.left)
+		height = int(wr.bottom - wr.top)
+		style, _, _ := procGetWindowLongW.Call(hwnd, gwlStyle)
+		if (uint32(style) & wsCaption) == 0 {
+			mon, _, _ := procMonitorFromWindow.Call(hwnd, monitorDefault)
+			if mon != 0 {
+				var mi winMonitorInfo
+				mi.cbSize = uint32(unsafe.Sizeof(mi))
+				if r2, _, _ := procGetMonitorInfoW.Call(mon, uintptr(unsafe.Pointer(&mi))); r2 != 0 {
+					fullscreen = wr.left <= mi.rcMonitor.left && wr.top <= mi.rcMonitor.top &&
+						wr.right >= mi.rcMonitor.right && wr.bottom >= mi.rcMonitor.bottom
+				}
+			}
+		}
 	}
-	mon, _, _ := procMonitorFromWindow.Call(hwnd, monitorDefault)
-	if mon == 0 {
-		return false
-	}
-	var mi winMonitorInfo
-	mi.cbSize = uint32(unsafe.Sizeof(mi))
-	r2, _, _ := procGetMonitorInfoW.Call(mon, uintptr(unsafe.Pointer(&mi)))
-	if r2 == 0 {
-		return false
-	}
-	return wr.left <= mi.rcMonitor.left && wr.top <= mi.rcMonitor.top &&
-		wr.right >= mi.rcMonitor.right && wr.bottom >= mi.rcMonitor.bottom
+	return visible, iconic, zoomed, fullscreen, width, height
+}
+
+func isMainWindowFullscreen(trayHwnd uintptr) bool {
+	_, _, _, fs, _, _ := captureWin32WindowGeometry(trayHwnd)
+	return fs
 }
 
 func isMainWindowMaximised(trayHwnd uintptr) bool {
-	hwnd := findProcessMainWindow(trayHwnd)
-	if hwnd == 0 {
-		return false
-	}
-	zoomed, _, _ := procIsZoomed.Call(hwnd)
-	return zoomed != 0
+	_, _, zm, _, _, _ := captureWin32WindowGeometry(trayHwnd)
+	return zm
 }
 
 func bringProcessMainWindowToForeground(tm *trayManager, wantMaximised, wantFullscreen bool) {
@@ -559,11 +603,13 @@ func (tm *trayManager) runLoop() {
 
 	hInst, _, _ := procGetModuleHandleW.Call(0)
 	className, _ := syscall.UTF16PtrFromString("LogosTrayMsgWindow")
-	wndProc := syscall.NewCallback(trayWndProc)
+	trayWndOnce.Do(func() {
+		trayWndCB = syscall.NewCallback(trayWndProc)
+	})
 
 	wc := wndClassExW{
 		cbSize:        uint32(unsafe.Sizeof(wndClassExW{})),
-		lpfnWndProc:   wndProc,
+		lpfnWndProc:   trayWndCB,
 		hInstance:     hInst,
 		lpszClassName: className,
 	}

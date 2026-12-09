@@ -628,6 +628,17 @@ export interface ShareItem {
   updated_at: string;
   content?: string;
   book_meta?: ShareBookMeta;
+  comment_count?: number;
+}
+
+export interface ShareComment {
+  id: string;
+  share_id: string;
+  chapter_idx: number;
+  author_id: string;
+  author_name: string;
+  content: string;
+  created_at: string;
 }
 
 export type TranslateEngineMode = 'free' | 'ai';

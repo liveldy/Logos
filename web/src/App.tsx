@@ -283,6 +283,8 @@ export const App: React.FC = () => {
   booksRef.current = books;
   const docsRef = useRef<DocSummary[]>([]);
   docsRef.current = docs;
+  const searchQueryRef = useRef<string>('');
+  searchQueryRef.current = searchQuery;
   const lastMaintStateRef = useRef<string>('normal');
   const cloudUserRef = useRef<CloudUser | null>(null);
   cloudUserRef.current = cloudUser;
@@ -798,7 +800,7 @@ export const App: React.FC = () => {
   }, [webCloudOnly]);
 
   const refreshDocs = useCallback(
-    async (q = searchQuery, hasUser = Boolean(cloudUserRef.current)) => {
+    async (q = searchQueryRef.current, hasUser = Boolean(cloudUserRef.current)) => {
       const localDocs = webCloudOnly ? [] : await browserLocalStore.listDocs(q);
       let cloudDocs: DocSummary[] = [];
       if (hasUser && getAuthToken()) {
@@ -817,7 +819,7 @@ export const App: React.FC = () => {
       setDocs(merged);
       return merged;
     },
-    [searchQuery, webCloudOnly],
+    [webCloudOnly],
   );
 
   const refreshProposals = useCallback(async () => {
@@ -1376,7 +1378,6 @@ export const App: React.FC = () => {
     window.addEventListener('logos-server-maintenance', onMaintEvt);
 
     if (IS_PORTABLE_EDITION) {
-      window.addEventListener('logos-server-maintenance', onMaintEvt);
       return () => {
         window.removeEventListener('logos-server-maintenance', onMaintEvt);
       };

@@ -48,6 +48,7 @@ import { BookCoverPicker, BookCoverThumb } from './BookCoverPicker';
 import { LogosQRCardModal } from './LogosQRCard';
 import { useDialog } from './DialogContext';
 import { MarkdownLatexView } from './MarkdownLatexView';
+import { ShareCommentsSection } from './ShareCommentsSection';
 
 export interface SharePrefill {
   kind: ShareKind;
@@ -1366,6 +1367,25 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
                     )}
                   </div>
                 )}
+
+                <ShareCommentsSection
+                  item={selectedItem}
+                  chapterIdx={selectedItem.kind === 'book' ? chapterIdx : -1}
+                  theme={theme}
+                  cloudUser={cloudUser}
+                  refreshSignal={refreshSignal}
+                  onRequireAuth={onRequireAuth}
+                  onCommentCountChange={(nextCount) => {
+                    setSelectedItem((prev) =>
+                      prev && prev.id === selectedItem.id ? { ...prev, comment_count: nextCount } : prev,
+                    );
+                    setItems((prev) =>
+                      prev.map((it) =>
+                        it.id === selectedItem.id ? { ...it, comment_count: nextCount } : it,
+                      ),
+                    );
+                  }}
+                />
               </div>
             )}
           </div>
@@ -1423,6 +1443,8 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
                     <span>{formatBytes(item.size_bytes)}</span>
                     <span>·</span>
                     <span>{item.downloads} 次下载</span>
+                    <span>·</span>
+                    <span>{item.comment_count ?? 0} 条评论</span>
                     <span>·</span>
                     <span>{new Date(item.updated_at).toLocaleDateString()}</span>
                   </div>
@@ -1503,7 +1525,7 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
                   )}
                   <div className="share-card-meta">
                     <span>{item.author_name} · {formatBytes(item.size_bytes)}</span>
-                    <span>{item.downloads} 次下载</span>
+                    <span>{item.downloads} 下载 · {item.comment_count ?? 0} 评论</span>
                   </div>
                 </div>
 

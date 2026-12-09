@@ -123,6 +123,7 @@ export const TeachingPanel: React.FC<Props> = ({
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const msgInputRef = useRef<HTMLTextAreaElement | null>(null);
   const lastAnalyzeSeqRef = useRef<number>(0);
+  const handleAITurnRef = useRef<((action: 'teach' | 'socratic' | 'check_answer' | 'generate_quiz' | 'generate_plan' | 'adjust_plan' | 'analyze_quiz', overridePrompt?: string, overrideCourseId?: string, overrideLessonId?: string) => Promise<void>) | null>(null);
 
   // Plan edit state
   const [planDraft, setPlanDraft] = useState('');
@@ -224,6 +225,25 @@ export const TeachingPanel: React.FC<Props> = ({
     return () => window.removeEventListener('logos-sse-event', onSSE);
   }, [activeId, loadCoursesAndFriends, loadDetail]);
 
+  useEffect(() => {
+    if (!cloudUser || !chatScrollRef.current) return;
+    chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+  }, [cloudUser, detail?.messages?.length, streamingText]);
+
+  useEffect(() => {
+    if (!cloudUser || !autoAnalyzeTrigger || !autoAnalyzeTrigger.seq) return;
+    if (autoAnalyzeTrigger.seq === lastAnalyzeSeqRef.current) return;
+    lastAnalyzeSeqRef.current = autoAnalyzeTrigger.seq;
+    setActiveId(autoAnalyzeTrigger.courseId);
+    setSubTab('classroom');
+    void handleAITurnRef.current?.(
+      'analyze_quiz',
+      autoAnalyzeTrigger.prompt,
+      autoAnalyzeTrigger.courseId,
+      autoAnalyzeTrigger.lessonId || '',
+    );
+  }, [cloudUser, autoAnalyzeTrigger?.seq]);
+
   if (!cloudUser) {
     return (
       <div style={{ padding: 30, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
@@ -285,11 +305,6 @@ export const TeachingPanel: React.FC<Props> = ({
       setCreating(false);
     }
   };
-
-  useEffect(() => {
-    if (!chatScrollRef.current) return;
-    chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
-  }, [detail?.messages?.length, streamingText]);
 
   const handleGeneratePlan = async () => {
     if (!detail || planBusy || aiBusy) return;
@@ -409,19 +424,7 @@ export const TeachingPanel: React.FC<Props> = ({
     }
   };
 
-  useEffect(() => {
-    if (!autoAnalyzeTrigger || !autoAnalyzeTrigger.seq) return;
-    if (autoAnalyzeTrigger.seq === lastAnalyzeSeqRef.current) return;
-    lastAnalyzeSeqRef.current = autoAnalyzeTrigger.seq;
-    setActiveId(autoAnalyzeTrigger.courseId);
-    setSubTab('classroom');
-    void handleAITurn(
-      'analyze_quiz',
-      autoAnalyzeTrigger.prompt,
-      autoAnalyzeTrigger.courseId,
-      autoAnalyzeTrigger.lessonId || '',
-    );
-  }, [autoAnalyzeTrigger?.seq]);
+  handleAITurnRef.current = handleAITurn;
 
   const handleSavePlan = async () => {
     if (!detail || savingPlan) return;

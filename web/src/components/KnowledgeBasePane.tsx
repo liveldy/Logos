@@ -1,4 +1,4 @@
-import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
   ArchiveRestore,
@@ -37,6 +37,7 @@ import {
   Italic,
   Languages,
   Laptop,
+  ListTree,
   Loader2,
   Lock,
   MoreVertical,
@@ -2248,6 +2249,90 @@ export function mapScrollWithAnchors(srcY: number, anchors: ScrollAnchor[], from
   return getDst(last);
 }
 
+function cleanOutlineTitle(raw: string): string {
+  return (raw || '')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/[`*_~]/g, '')
+    .trim();
+}
+
+function measureTextareaCharYs(ta: HTMLTextAreaElement, text: string, charOffsets: number[]): number[] {
+  if (charOffsets.length === 0) return [];
+  const edMax = Math.max(0, ta.scrollHeight - ta.clientHeight);
+  const cs = window.getComputedStyle(ta);
+  const padTop = parseFloat(cs.paddingTop) || 0;
+  const mirror = document.createElement('div');
+  mirror.style.position = 'fixed';
+  mirror.style.left = '-99999px';
+  mirror.style.top = '0';
+  mirror.style.visibility = 'hidden';
+  mirror.style.pointerEvents = 'none';
+  mirror.style.boxSizing = 'border-box';
+  mirror.style.width = `${ta.clientWidth}px`;
+  mirror.style.fontFamily = cs.fontFamily;
+  mirror.style.fontSize = cs.fontSize;
+  mirror.style.fontWeight = cs.fontWeight;
+  mirror.style.lineHeight = cs.lineHeight;
+  mirror.style.letterSpacing = cs.letterSpacing;
+  mirror.style.paddingTop = cs.paddingTop;
+  mirror.style.paddingRight = cs.paddingRight;
+  mirror.style.paddingBottom = cs.paddingBottom;
+  mirror.style.paddingLeft = cs.paddingLeft;
+  mirror.style.whiteSpace = 'pre-wrap';
+  mirror.style.wordWrap = 'break-word';
+  mirror.style.overflowWrap = 'break-word';
+
+  let prevChar = 0;
+  const spans: HTMLSpanElement[] = [];
+  for (const off of charOffsets) {
+    const safeOff = Math.max(prevChar, Math.min(off, text.length));
+    if (safeOff > prevChar) {
+      mirror.appendChild(document.createTextNode(text.slice(prevChar, safeOff)));
+    }
+    const sp = document.createElement('span');
+    sp.textContent = '\u200b';
+    mirror.appendChild(sp);
+    spans.push(sp);
+    prevChar = safeOff;
+  }
+  mirror.appendChild(document.createTextNode(text.slice(prevChar)));
+  document.body.appendChild(mirror);
+  const ys = spans.map((sp) => Math.max(0, Math.min(edMax, sp.offsetTop - padTop)));
+  mirror.remove();
+  return ys;
+}
+
+function findHeadingElementInContainer(
+  container: HTMLElement,
+  selector: string,
+  headings: HeadingEntry[],
+  targetIdx: number,
+): HTMLElement | null {
+  const domHeadings = Array.from(container.querySelectorAll(selector)).filter((el) => !el.closest('svg')) as HTMLElement[];
+  if (domHeadings.length === 0) return null;
+  if (domHeadings.length === headings.length && domHeadings[targetIdx]) {
+    return domHeadings[targetIdx];
+  }
+  const target = headings[targetIdx];
+  if (!target) return null;
+  let domCursor = 0;
+  for (let i = 0; i <= targetIdx; i++) {
+    let matched: HTMLElement | null = null;
+    for (let j = domCursor; j < domHeadings.length; j++) {
+      const lvl = Number(domHeadings[j].tagName.slice(1));
+      if (lvl === headings[i].level) {
+        matched = domHeadings[j];
+        domCursor = j + 1;
+        break;
+      }
+    }
+    if (i === targetIdx && matched) return matched;
+  }
+  const wantedClean = cleanOutlineTitle(target.title);
+  return domHeadings.find((el) => (el.textContent || '').trim() === wantedClean) || domHeadings[targetIdx] || null;
+}
+
 interface EditorProps {
   doc: Document | null;
   books: Book[];
@@ -2355,6 +2440,15 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   const mobileMoreRef = useRef<HTMLDivElement>(null);
   const [versions, setVersions] = useState<DocVersion[]>([]);
   const [splitPct, setSplitPct] = useState<number>(() => Number(localStorage.getItem('logos_editor_split') || 50));
+  const [outlineOpen, setOutlineOpen] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('logos_doc_outline_open');
+      if (saved === '0' || saved === '1') return saved === '1';
+    } catch {}
+    return typeof window === 'undefined' ? true : window.innerWidth > 768;
+  });
+  const [activeOutlineIdx, setActiveOutlineIdx] = useState<number>(0);
+  const outlineHeadings = useMemo(() => extractMarkdownHeadings(deferredContent), [deferredContent]);
   const [ctxMenu, setCtxMenu] = useState<{
     x: number;
     y: number;
@@ -2792,47 +2886,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     const result: ScrollAnchor[] = [{ editorY: 0, previewY: 0 }];
 
     if (mdHeadings.length > 0 && edMax > 0 && pvMax > 0) {
-      // Measure exact textarea pixel Y of each H1..H6 line via a styled offscreen mirror
-      const cs = window.getComputedStyle(ta);
-      const padTop = parseFloat(cs.paddingTop) || 0;
-      const mirror = document.createElement('div');
-      mirror.style.position = 'fixed';
-      mirror.style.left = '-99999px';
-      mirror.style.top = '0';
-      mirror.style.visibility = 'hidden';
-      mirror.style.pointerEvents = 'none';
-      mirror.style.boxSizing = 'border-box';
-      mirror.style.width = `${ta.clientWidth}px`;
-      mirror.style.fontFamily = cs.fontFamily;
-      mirror.style.fontSize = cs.fontSize;
-      mirror.style.fontWeight = cs.fontWeight;
-      mirror.style.lineHeight = cs.lineHeight;
-      mirror.style.letterSpacing = cs.letterSpacing;
-      mirror.style.paddingTop = cs.paddingTop;
-      mirror.style.paddingRight = cs.paddingRight;
-      mirror.style.paddingBottom = cs.paddingBottom;
-      mirror.style.paddingLeft = cs.paddingLeft;
-      mirror.style.whiteSpace = 'pre-wrap';
-      mirror.style.wordWrap = 'break-word';
-      mirror.style.overflowWrap = 'break-word';
-
-      let prevChar = 0;
-      const spans: HTMLSpanElement[] = [];
-      for (const h of mdHeadings) {
-        if (h.charOffset > prevChar) {
-          mirror.appendChild(document.createTextNode(content.slice(prevChar, h.charOffset)));
-        }
-        const sp = document.createElement('span');
-        sp.textContent = '\u200b';
-        mirror.appendChild(sp);
-        spans.push(sp);
-        prevChar = h.charOffset;
-      }
-      mirror.appendChild(document.createTextNode(content.slice(prevChar)));
-      document.body.appendChild(mirror);
-
-      const editorYs = spans.map((sp) => Math.max(0, Math.min(edMax, sp.offsetTop - padTop)));
-      mirror.remove();
+      const editorYs = measureTextareaCharYs(ta, content, mdHeadings.map((h) => h.charOffset));
 
       const domHeadings = Array.from(
         pv.querySelectorAll('.md-body h1, .md-body h2, .md-body h3, .md-body h4, .md-body h5, .md-body h6'),
@@ -2882,24 +2936,86 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
 
   useEffect(() => {
     if (viewMode !== 'split') return;
-    const raf = requestAnimationFrame(() => {
+    let resizeRaf = 0;
+    const debounceTimer = window.setTimeout(() => {
       refreshAnchors();
-    });
+    }, 150);
     const ta = editorRef.current;
     const pv = previewScrollRef.current;
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined' && (ta || pv)) {
       ro = new ResizeObserver(() => {
-        refreshAnchors();
+        if (resizeRaf) cancelAnimationFrame(resizeRaf);
+        resizeRaf = requestAnimationFrame(() => refreshAnchors());
       });
       if (ta) ro.observe(ta);
       if (pv) ro.observe(pv);
     }
     return () => {
-      cancelAnimationFrame(raf);
+      window.clearTimeout(debounceTimer);
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
       ro?.disconnect();
     };
   }, [viewMode, splitPct, content, doc?.id, refreshAnchors]);
+
+  const toggleOutlinePanel = useCallback(() => {
+    setOutlineOpen((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('logos_doc_outline_open', next ? '1' : '0');
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  const jumpToOutlineHeading = useCallback(
+    (idx: number) => {
+      const h = outlineHeadings[idx];
+      if (!h) return;
+      setActiveOutlineIdx(idx);
+      if (viewMode === 'preview') {
+        const pv = previewScrollRef.current;
+        if (!pv) return;
+        const el = findHeadingElementInContainer(
+          pv,
+          '.md-body h1, .md-body h2, .md-body h3, .md-body h4, .md-body h5, .md-body h6',
+          outlineHeadings,
+          idx,
+        );
+        if (el) {
+          const top = Math.max(0, el.getBoundingClientRect().top - pv.getBoundingClientRect().top + pv.scrollTop - 16);
+          pv.scrollTo({ top, behavior: 'smooth' });
+        }
+        return;
+      }
+      if (viewMode === 'visual') {
+        const vs = visualScrollRef.current;
+        if (!vs) return;
+        const el = findHeadingElementInContainer(
+          vs,
+          '.ProseMirror h1, .ProseMirror h2, .ProseMirror h3, .ProseMirror h4, .ProseMirror h5, .ProseMirror h6',
+          outlineHeadings,
+          idx,
+        );
+        if (el) {
+          const top = Math.max(0, el.getBoundingClientRect().top - vs.getBoundingClientRect().top + vs.scrollTop - 16);
+          vs.scrollTo({ top, behavior: 'smooth' });
+        }
+        return;
+      }
+      if (viewMode === 'edit') {
+        const ta = editorRef.current;
+        if (!ta) return;
+        const [y] = measureTextareaCharYs(ta, content, [h.charOffset]);
+        ta.focus();
+        try {
+          ta.setSelectionRange(h.charOffset, h.charOffset);
+        } catch {}
+        ta.scrollTo({ top: Math.max(0, (y || 0) - 16), behavior: 'smooth' });
+      }
+    },
+    [outlineHeadings, viewMode, content],
+  );
 
   const syncScrollTo = useCallback(
     (source: 'editor' | 'preview') => {
@@ -3688,6 +3804,17 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                   <PenLine size={13} />
                 </button>
               )}
+              {viewMode !== 'split' && (
+                <button
+                  type="button"
+                  className={`btn btn-sm btn-icon-only icon-tip-btn ${outlineOpen ? 'btn-primary' : ''}`}
+                  data-tip={outlineOpen ? '隐藏大纲' : '显示大纲'}
+                  aria-label="文档大纲"
+                  onClick={toggleOutlinePanel}
+                >
+                  <ListTree size={13} />
+                </button>
+              )}
               <button
                 className={`btn btn-sm btn-icon-only icon-tip-btn desktop-only-control ${syncScrollLocked ? 'btn-primary' : ''}`}
                 data-testid="sync-scroll-lock"
@@ -4071,8 +4198,55 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       )}
 
       <div ref={splitRef} className={`editor-split mode-${viewMode}`}>
+        {viewMode !== 'split' && outlineOpen && (
+          <aside className="doc-outline-pane" aria-label="文档大纲">
+            <div className="doc-outline-head">
+              <span className="doc-outline-title">
+                <ListTree size={13} color="var(--accent)" />
+                <span>大纲</span>
+                <span className="badge mono" style={{ fontSize: 10, padding: '1px 5px' }}>
+                  {outlineHeadings.length}
+                </span>
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm btn-icon-only"
+                title="收起大纲"
+                aria-label="收起大纲"
+                onClick={toggleOutlinePanel}
+              >
+                <X size={12} />
+              </button>
+            </div>
+            <div className="doc-outline-list">
+              {outlineHeadings.length === 0 ? (
+                <div className="doc-outline-empty">暂无标题（支持 # 至 ###### 一到六级标题）</div>
+              ) : (
+                outlineHeadings.map((h, idx) => {
+                  const label = cleanOutlineTitle(h.title) || `标题 H${h.level}`;
+                  return (
+                    <button
+                      key={`${h.charOffset}-${idx}`}
+                      type="button"
+                      className={`doc-outline-item level-${h.level} ${activeOutlineIdx === idx ? 'is-active' : ''}`}
+                      style={{ paddingLeft: 10 + (h.level - 1) * 11 }}
+                      title={label}
+                      onClick={() => jumpToOutlineHeading(idx)}
+                    >
+                      <span className="doc-outline-level">H{h.level}</span>
+                      <span className="doc-outline-text">{label}</span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </aside>
+        )}
         {viewMode !== 'preview' && (
-          <div className="editor-col" style={{ width: viewMode === 'split' ? `${splitPct}%` : '100%' }}>
+          <div
+            className="editor-col"
+            style={viewMode === 'split' ? { width: `${splitPct}%` } : { flex: '1 1 0%', minWidth: 0 }}
+          >
             {viewMode === 'visual' ? (
               <VisualMarkdownEditor
                 ref={visualEditorRef}

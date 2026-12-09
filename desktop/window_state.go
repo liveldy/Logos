@@ -7,8 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-
-	wailsrt "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 type savedWindowState struct {
@@ -100,22 +98,27 @@ func (a *App) captureVisibleWindowState(ctx context.Context) (savedWindowState, 
 		trayHwnd = tm.hwnd
 		tm.mu.Unlock()
 	}
-	if hidden || wailsrt.WindowIsMinimised(ctx) {
+	if hidden {
+		return savedWindowState{}, false
+	}
+
+	// Read Win32 HWND state directly instead of invoking Wails cross-thread UI queries every tick,
+	// preventing UI-thread deadlocks during drag/resize/tray transitions or shutdown.
+	visible, iconic, zoomed, fullscreen, w, h := captureWin32WindowGeometry(trayHwnd)
+	if !visible || iconic {
 		return savedWindowState{}, false
 	}
 
 	st := savedWindowState{Mode: "normal"}
-	// Prefer native HWND geometry/style detection so F11 / HTML5 fullscreen is also preserved.
-	if wailsrt.WindowIsFullscreen(ctx) || isMainWindowFullscreen(trayHwnd) {
+	if fullscreen {
 		st.Mode = "fullscreen"
 		return st, true
 	}
-	if wailsrt.WindowIsMaximised(ctx) || isMainWindowMaximised(trayHwnd) {
+	if zoomed {
 		st.Mode = "maximised"
 		return st, true
 	}
 
-	w, h := wailsrt.WindowGetSize(ctx)
 	if w >= 920 && h >= 620 {
 		st.Width = w
 		st.Height = h

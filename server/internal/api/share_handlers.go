@@ -1513,6 +1513,104 @@ func (s *Server) handleHolosUpdateShare(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, resp)
 }
 
+func (s *Server) handleListShareComments(w http.ResponseWriter, r *http.Request) {
+	viewerID := auth.UserIDFromContext(r.Context())
+	comments, err := s.shareMgr.ListComments(r.PathValue("id"), viewerID)
+	if err != nil {
+		writeShareErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "comments": comments})
+}
+
+func (s *Server) handleCreateShareComment(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireCloudUser(w, r)
+	if !ok {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, share.MaxShareCommentBytes+(8<<10))
+	var payload struct {
+		Content    string `json:"content"`
+		ChapterIdx *int   `json:"chapter_idx"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "too large") {
+			writeErr(w, http.StatusRequestEntityTooLarge, "评论内容超过 64KB 大小限制")
+			return
+		}
+		writeErr(w, http.StatusBadRequest, "无效的评论请求体")
+		return
+	}
+
+	authorName := "Logos 用户"
+	if s.authSvc != nil && uid != "" {
+		if u, err := s.authSvc.GetUser(uid); err == nil && u != nil {
+			if strings.TrimSpace(u.DisplayName) != "" {
+				authorName = strings.TrimSpace(u.DisplayName)
+			} else if strings.TrimSpace(u.Username) != "" {
+				authorName = strings.TrimSpace(u.Username)
+			}
+		}
+	}
+
+	chapterIdx := -1
+	if payload.ChapterIdx != nil {
+		chapterIdx = *payload.ChapterIdx
+	}
+	comment, item, err := s.shareMgr.AddComment(r.PathValue("id"), uid, authorName, payload.Content, chapterIdx)
+	if err != nil {
+		writeShareErr(w, err)
+		return
+	}
+
+	if s.socialSvc != nil && item != nil && item.AuthorID != "" && item.AuthorID != uid {
+		_, _ = s.socialSvc.CreateNotification(
+			item.AuthorID,
+			"share_comment",
+			fmt.Sprintf("%s 评论了《%s》", comment.AuthorName, item.Title),
+			compactShareCommentPreview(comment.Content, 120),
+			map[string]any{
+				"share_id":    item.ID,
+				"comment_id":  comment.ID,
+				"chapter_idx": comment.ChapterIdx,
+			},
+		)
+	}
+	s.auditLog(r, audit.LevelInfo, "share", uid, "share_comment_create", fmt.Sprintf("评论共享内容《%s》", item.Title), fmt.Sprintf("share_id=%s comment_id=%s", item.ID, comment.ID))
+	writeJSON(w, http.StatusCreated, map[string]any{"ok": true, "comment": comment})
+}
+
+func (s *Server) handleDeleteShareComment(w http.ResponseWriter, r *http.Request) {
+	isAdmin := s.verifyHolosCallback(r)
+	var actorID string
+	if isAdmin {
+		actorID = strings.TrimSpace(r.Header.Get("X-Holos-Actor-Id"))
+	} else {
+		uid, ok := s.requireCloudUser(w, r)
+		if !ok {
+			return
+		}
+		actorID = uid
+	}
+	shareID := r.PathValue("id")
+	commentID := r.PathValue("commentId")
+	if err := s.shareMgr.DeleteComment(shareID, commentID, actorID, isAdmin); err != nil {
+		writeShareErr(w, err)
+		return
+	}
+	s.auditLog(r, audit.LevelInfo, "share", actorID, "share_comment_delete", "删除共享评论", fmt.Sprintf("share_id=%s comment_id=%s", shareID, commentID))
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func compactShareCommentPreview(content string, maxRunes int) string {
+	collapsed := strings.Join(strings.Fields(strings.TrimSpace(content)), " ")
+	runes := []rune(collapsed)
+	if maxRunes > 0 && len(runes) > maxRunes {
+		return string(runes[:maxRunes]) + "..."
+	}
+	return collapsed
+}
+
 func splitTagsField(raw string) []string {
 	var out []string
 	for _, seg := range strings.Split(raw, ",") {
