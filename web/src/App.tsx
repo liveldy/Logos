@@ -2903,7 +2903,7 @@ export const App: React.FC = () => {
               ) : (
                 <Cloud size={14} />
               )}
-              <span className="hide-xs-text">
+              <span className="hide-xs-text topbar-account-label">
                 {cloudUser
                   ? (() => {
                       const qBytes = cloudUser.quota_bytes > 0 ? cloudUser.quota_bytes : 64 * 1024 * 1024;

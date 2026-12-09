@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { marked } from 'marked';
 import katex from 'katex';
+import hljs from 'highlight.js';
 import mermaid from 'mermaid';
 import functionPlot from 'function-plot';
 import embed from 'vega-embed';
@@ -774,35 +775,207 @@ interface Segment {
   code?: string;
 }
 
+const CODE_LANG_ALIAS: Record<string, string> = {
+  py: 'python',
+  js: 'javascript',
+  mjs: 'javascript',
+  cjs: 'javascript',
+  jsx: 'javascript',
+  ts: 'typescript',
+  mts: 'typescript',
+  cts: 'typescript',
+  tsx: 'typescript',
+  rs: 'rust',
+  rb: 'ruby',
+  cs: 'csharp',
+  'c#': 'csharp',
+  'c++': 'cpp',
+  cc: 'cpp',
+  cxx: 'cpp',
+  hpp: 'cpp',
+  h: 'c',
+  sh: 'bash',
+  zsh: 'bash',
+  fish: 'bash',
+  shell: 'bash',
+  pwsh: 'powershell',
+  ps1: 'powershell',
+  bat: 'dos',
+  cmd: 'dos',
+  yml: 'yaml',
+  md: 'markdown',
+  tex: 'latex',
+  vue: 'xml',
+  svelte: 'xml',
+  html: 'xml',
+  xhtml: 'xml',
+  svg: 'xml',
+  txt: 'plaintext',
+  plain: 'plaintext',
+  text: 'plaintext',
+  log: 'plaintext',
+  env: 'ini',
+  golang: 'go',
+  kt: 'kotlin',
+};
+
+function escapeHtmlStr(raw: string): string {
+  return raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function parseCodeFenceInfo(infoRaw: string): { lang: string; displayLang: string; title: string } {
+  const trimmed = infoRaw.trim();
+  if (!trimmed) return { lang: '', displayLang: 'CODE', title: '' };
+  const firstWs = trimmed.search(/\s/);
+  const firstToken = (firstWs >= 0 ? trimmed.slice(0, firstWs) : trimmed).trim();
+  const rest = (firstWs >= 0 ? trimmed.slice(firstWs) : '').trim();
+  const lang = firstToken.toLowerCase();
+  const displayLang = firstToken.toUpperCase();
+
+  let title = '';
+  if (rest) {
+    const titleMatch = rest.match(/(?:^|\s)title\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))/i);
+    if (titleMatch) {
+      title = (titleMatch[1] ?? titleMatch[2] ?? titleMatch[3] ?? '').trim();
+    } else {
+      const bareQuote = rest.match(/^(?:"([^"]*)"|'([^']*)')$/);
+      if (bareQuote) {
+        title = (bareQuote[1] ?? bareQuote[2] ?? '').trim();
+      }
+    }
+  }
+  return { lang, displayLang, title };
+}
+
+function highlightCodeHtml(code: string, lang: string): { html: string; hljsLang: string } {
+  const mapped = CODE_LANG_ALIAS[lang] || lang;
+  if (!mapped || mapped === 'plaintext') {
+    return { html: escapeHtmlStr(code), hljsLang: mapped };
+  }
+  try {
+    if (hljs.getLanguage(mapped)) {
+      return {
+        html: hljs.highlight(code, { language: mapped, ignoreIllegals: true }).value,
+        hljsLang: mapped,
+      };
+    }
+    const auto = hljs.highlightAuto(code);
+    return { html: auto.value, hljsLang: auto.language || mapped };
+  } catch {
+    return { html: escapeHtmlStr(code), hljsLang: mapped };
+  }
+}
+
+const CODE_WRAP_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><path d="M3 12h15a3 3 0 1 1 0 6h-4"/><polyline points="16 16 14 18 16 20"/><line x1="3" y1="18" x2="10" y2="18"/></svg>`;
+const CODE_COPY_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`;
+const CODE_CHECK_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`;
+
+async function copyTextSafe(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback below
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.left = '-99999px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+function buildRegularCodeBlockHtml(infoRaw: string, body: string): string {
+  const { lang, displayLang, title } = parseCodeFenceInfo(infoRaw);
+  const { html, hljsLang } = highlightCodeHtml(body, lang);
+  const langClass = hljsLang ? ` language-${escapeHtmlStr(hljsLang)}` : '';
+  const titleHtml = title ? `<span class="logos-code-title">${escapeHtmlStr(title)}</span>` : '';
+  return `<div class="logos-code-block" data-code-lang="${escapeHtmlStr(lang || 'text')}"><div class="logos-code-head"><div class="logos-code-meta"><span class="logos-code-lang">${escapeHtmlStr(displayLang)}</span>${titleHtml}</div><div class="logos-code-actions"><button type="button" class="logos-code-btn logos-code-wrap" title="切换自动换行" aria-label="切换自动换行" aria-pressed="false">${CODE_WRAP_ICON_SVG}</button><button type="button" class="logos-code-btn logos-code-copy" title="复制代码" aria-label="复制代码">${CODE_COPY_ICON_SVG}</button></div></div><pre><code class="hljs${langClass}">${html}</code></pre></div>`;
+}
+
+function replaceFencedBlocks(
+  raw: string,
+  isStreaming: boolean,
+  onBlock: (infoRaw: string, body: string, unclosed: boolean) => string,
+): string {
+  const lines = raw.split('\n');
+  const out: string[] = [];
+  let inFence = false;
+  let fenceChar = '';
+  let fenceLen = 0;
+  let fenceInfo = '';
+  let bodyLines: string[] = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const rawLine = lines[i];
+    const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
+    if (!inFence) {
+      const openM = line.match(/^\s{0,3}(`{3,}|~{3,})(.*)$/);
+      if (openM) {
+        const ch = openM[1][0];
+        const info = openM[2];
+        // CommonMark rule: backtick info strings cannot contain backticks
+        if (ch !== '`' || !info.includes('`')) {
+          inFence = true;
+          fenceChar = ch;
+          fenceLen = openM[1].length;
+          fenceInfo = info.trim();
+          bodyLines = [];
+          continue;
+        }
+      }
+      out.push(rawLine);
+    } else {
+      const closeM = line.match(/^\s{0,3}(`{3,}|~{3,})\s*$/);
+      if (closeM && closeM[1][0] === fenceChar && closeM[1].length >= fenceLen) {
+        out.push(onBlock(fenceInfo, bodyLines.join('\n'), false));
+        inFence = false;
+        fenceChar = '';
+        fenceLen = 0;
+        fenceInfo = '';
+        bodyLines = [];
+        continue;
+      }
+      bodyLines.push(line);
+    }
+  }
+
+  if (inFence) {
+    if (isStreaming) {
+      out.push(onBlock(fenceInfo, bodyLines.join('\n'), true));
+    } else {
+      out.push(`${fenceChar.repeat(fenceLen)}${fenceInfo ? fenceInfo : ''}`);
+      out.push(...bodyLines);
+    }
+  }
+  return out.join('\n');
+}
+
 function renderMarkdownWithMath(raw: string, isStreaming = false): Segment[] {
   const mathTokens: string[] = [];
   const diagramTokens: { lang: string; code: string }[] = [];
 
-  let source = raw;
-  if (isStreaming) {
-    const fenceCount = (source.match(/```/g) || []).length;
-    if (fenceCount % 2 === 1) {
-      source += '\n```';
-    }
-  }
-
-  let text = source.replace(/```([\w-]+)?\r?\n([\s\S]*?)```/g, (full, langRaw, body) => {
-    const lang = (langRaw || '').trim().toLowerCase();
-    if (isStreaming && source !== raw && raw.endsWith(full.slice(0, -4))) {
-      const idx = mathTokens.length;
-      const escaped = body.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      mathTokens.push(`<pre><code class="language-${lang}">${escaped}</code></pre>`);
-      return `\n\n@@LOGOS_CODE_${idx}@@\n\n`;
-    }
-    if (SERVER_DIAGRAM_LANGS.has(lang) || CLIENT_DIAGRAM_LANGS.has(lang)) {
+  let text = replaceFencedBlocks(raw, isStreaming, (infoRaw, body, unclosed) => {
+    const { lang } = parseCodeFenceInfo(infoRaw);
+    if (!unclosed && (SERVER_DIAGRAM_LANGS.has(lang) || CLIENT_DIAGRAM_LANGS.has(lang))) {
       const idx = diagramTokens.length;
       diagramTokens.push({ lang, code: body.trim() });
       return `\n\n@@LOGOS_DIAGRAM_${idx}@@\n\n`;
     }
     const idx = mathTokens.length;
-    const escaped = body.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    mathTokens.push(`<pre><code class="language-${lang}">${escaped}</code></pre>`);
-    return `\n\n@@LOGOS_CODE_${idx}@@\n\n`;
+    mathTokens.push(buildRegularCodeBlockHtml(infoRaw, body));
+    return `\n\n@@LOGOS_CODEBLOCK_${idx}@@\n\n`;
   });
 
   text = text.replace(/`([^`\n]+)`/g, (_full, inner) => {
@@ -839,6 +1012,7 @@ function renderMarkdownWithMath(raw: string, isStreaming = false): Segment[] {
     return `<img${pre}src="${resolveArtifactUrl(src)}"`;
   });
 
+  html = html.replace(/(?:<p>)?@@LOGOS_CODEBLOCK_(\d+)@@(?:<\/p>)?/g, (_m, idxStr) => mathTokens[Number(idxStr)] || '');
   html = html.replace(/@@LOGOS_(?:MATH|CODE)_(\d+)@@/g, (_m, idxStr) => mathTokens[Number(idxStr)] || '');
 
   const parts = html.split(/(?:<p>)?@@LOGOS_DIAGRAM_(\d+)@@(?:<\/p>)?/g);
@@ -884,7 +1058,37 @@ export const MarkdownLatexView: React.FC<Props> = React.memo(({
   const segments = useMemo(() => renderMarkdownWithMath(content || '', isStreaming), [content, isStreaming]);
 
   const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    const anchor = (e.target as HTMLElement)?.closest('a') as HTMLAnchorElement | null;
+    const targetEl = e.target as HTMLElement | null;
+    const wrapBtn = targetEl?.closest('.logos-code-wrap') as HTMLButtonElement | null;
+    if (wrapBtn) {
+      e.preventDefault();
+      const block = wrapBtn.closest('.logos-code-block');
+      if (block) {
+        const nextWrapped = block.classList.toggle('is-wrapped');
+        wrapBtn.classList.toggle('active', nextWrapped);
+        wrapBtn.setAttribute('aria-pressed', nextWrapped ? 'true' : 'false');
+        wrapBtn.setAttribute('title', nextWrapped ? '关闭自动换行' : '切换自动换行');
+      }
+      return;
+    }
+    const copyBtn = targetEl?.closest('.logos-code-copy') as HTMLButtonElement | null;
+    if (copyBtn) {
+      e.preventDefault();
+      const codeText = copyBtn.closest('.logos-code-block')?.querySelector('pre code')?.textContent || '';
+      void copyTextSafe(codeText).then((ok) => {
+        if (!ok) return;
+        copyBtn.innerHTML = CODE_CHECK_ICON_SVG;
+        copyBtn.classList.add('copied');
+        copyBtn.setAttribute('title', '已复制');
+        window.setTimeout(() => {
+          copyBtn.innerHTML = CODE_COPY_ICON_SVG;
+          copyBtn.classList.remove('copied');
+          copyBtn.setAttribute('title', '复制代码');
+        }, 1400);
+      });
+      return;
+    }
+    const anchor = targetEl?.closest('a') as HTMLAnchorElement | null;
     if (!anchor) return;
     const href = anchor.getAttribute('href') || '';
     if (href.startsWith('#wiki:') && onOpenWikiLink) {

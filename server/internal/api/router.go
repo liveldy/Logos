@@ -204,7 +204,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.7.6"
+const CurrentAppVersion = "1.7.7"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1643,7 +1643,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.0.6"
+	portableVer := "1.0.7"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1652,7 +1652,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 全面排查并修复知识库与共享区多引擎科学绘图渲染不一致问题：对 Geology 岩性填充/裁剪模式、Chemistry 圆底烧瓶液体裁剪、WaveDrom 时序与样式表、Vega-Lite 裁剪 ID、D2/Mermaid 服务端矢量图及 MathPlot 响应式尺寸与暗色主题对比度进行实例级作用域隔离\n2. 接入月印万川 Holos 第七节应用中心扩展回调与图标同步（上报 icon_url、description 与官方/文档/网页/下载 entries，新增 GET /api/holos/app-center 实时查询接口、登录即推 POST /api/v1/program/user-account 与定期 sync user_accounts 汇总）\n3. 同步更新离线便携版 v1.0.6（Logos-Portable-v1.0.6.exe），完整同步多引擎绘图 SVG 作用域隔离与响应式暗色渲染修复",
+		"changelog":               "1. 升级常规代码块渲染：支持语言标注与 title=\"...\" 标题标头（如 java title=\"hello world\"，仅限非 Logos 绘图引擎常规语言），接入全量常用编程语言双主题高亮，并在代码块右上角新增「切换自动换行」与「一键复制」两个图标按钮；PDF 导出同步支持代码标题头\n2. 正式定型并发布精简详尽的 Logos Markdown 语法规范文档（docs/LOGOS_MARKDOWN.md），涵盖基础扩展语法、KaTeX、代码块高亮与全部 16 种科学/工程绘图引擎\n3. 固定顶部导航切换栏中心位置，彻底消除左侧栏收起按钮出现或隐藏时顶部切换栏水平偏移的问题\n4. 同步更新离线便携版 v1.0.7（Logos-Portable-v1.0.7.exe），完整同步常规代码块高亮/换行/复制交互与固定顶栏切换栏改进",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

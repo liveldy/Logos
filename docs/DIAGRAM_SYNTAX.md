@@ -1,6 +1,6 @@
 # 知明Logos Markdown 图像、公式与科学绘图语法规范
 
-> 适用版本：`v1.3.1` 及以上（支持 Web 端、Windows 桌面端、Android 移动端及共享区访客预览）
+> **版本提示**：完整的定型版规范已统一整理至 [LOGOS_MARKDOWN.md](LOGOS_MARKDOWN.md)（v1.7.7 正式定型版，补充了常规代码 `title=`、全语言高亮及全部 16 种绘图与构造语法）；以下内容作为早期图例范例参考保留。
 
 Logos 的 Markdown 渲染引擎（`MarkdownLatexView`）在标准 GitHub Flavored Markdown（GFM）与换行（`breaks: true`）基础上，集成了 **KaTeX 数学公式**、**双向知识库链接（WikiLink）**、**图片资源路径解析**，以及 **15 种内嵌绘图与可视化引擎**。所有绘图代码块均支持**浅色 / 深色双主题自适应**与**高清晰度纯矢量 SVG / PNG 导出**。
 

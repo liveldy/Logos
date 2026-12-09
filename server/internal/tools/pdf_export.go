@@ -154,11 +154,26 @@ func renderHTMLToPDF(ctx context.Context, browser, htmlPath, outPath string) err
 }
 
 const pdfMarkdownHelperJS = `
+  function escapeHtmlCode(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
   function renderMdMath(raw) {
     const mathTokens = [];
-    let text = raw.replace(/\x60\x60\x60([\s\S]*?)\x60\x60\x60/g, (m) => {
+    let text = raw.replace(/\x60\x60\x60([^\r\n]*)\r?\n([\s\S]*?)\x60\x60\x60/g, (m, info, body) => {
       const idx = mathTokens.length;
-      mathTokens.push(m);
+      const tr = (info || '').trim();
+      const sp = tr.search(/\s/);
+      const lang = (sp >= 0 ? tr.slice(0, sp) : tr).trim();
+      const rest = (sp >= 0 ? tr.slice(sp) : '').trim();
+      const tm = rest.match(/(?:^|\s)title\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))/i);
+      const codeTitle = tm ? (tm[1] || tm[2] || tm[3] || '').trim() : '';
+      if (codeTitle || lang) {
+        const badge = '<span class="pdf-code-lang">' + escapeHtmlCode((lang || 'CODE').toUpperCase()) + '</span>';
+        const ttl = codeTitle ? '<span class="pdf-code-title">' + escapeHtmlCode(codeTitle) + '</span>' : '';
+        mathTokens.push('<div class="pdf-code-block"><div class="pdf-code-head">' + badge + ttl + '</div><pre><code>' + escapeHtmlCode(body.replace(/\r?\n$/, '')) + '</code></pre></div>');
+      } else {
+        mathTokens.push(m);
+      }
       return '@@LOGOS_CODE_' + idx + '@@';
     });
     text = text.replace(/\x60([^\x60\n]+)\x60/g, (m) => {
@@ -232,6 +247,38 @@ const pdfCommonCSS = `
     page-break-inside: avoid;
   }
   pre code { background: none; padding: 0; }
+  .pdf-code-block {
+    margin: 8pt 0;
+    border: 1px solid #cbd5e1;
+    border-radius: 6pt;
+    overflow: hidden;
+    page-break-inside: avoid;
+    background: #f8fafc;
+  }
+  .pdf-code-head {
+    display: flex;
+    align-items: center;
+    gap: 8pt;
+    padding: 4pt 10pt;
+    background: #f1f5f9;
+    border-bottom: 1px solid #cbd5e1;
+    font-size: 8.5pt;
+  }
+  .pdf-code-lang {
+    font-family: "Cascadia Code", Consolas, monospace;
+    font-weight: 700;
+    color: #1d4ed8;
+  }
+  .pdf-code-title {
+    font-weight: 600;
+    color: #0f172a;
+  }
+  .pdf-code-block pre {
+    margin: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+  }
   table { border-collapse: collapse; width: 100%; margin: 10pt 0; font-size: 10pt; page-break-inside: avoid; }
   th, td { border: 1px solid #d1d5db; padding: 5pt 8pt; text-align: left; }
   th { background: #f3f4f6; }
