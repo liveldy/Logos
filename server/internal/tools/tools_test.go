@@ -740,3 +740,38 @@ func TestManagedToolchainLifecycle(t *testing.T) {
 	}
 }
 
+func TestPDFExporterShareAssetAndCoverResolution(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("LOGOS_DATA_DIR", tmpDir)
+	cfg, err := config.Load(tmpDir)
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+
+	assetsDir := filepath.Join(cfg.Snapshot().DataDir, "share_items", "shr_pdf_01", "assets")
+	if err := os.MkdirAll(assetsDir, 0o755); err != nil {
+		t.Fatalf("mkdir assets: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(assetsDir, "diagram.svg"), []byte(`<svg xmlns="http://www.w3.org/2000/svg"><circle cx="5" cy="5" r="4"/></svg>`), 0o644); err != nil {
+		t.Fatalf("write svg asset: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(assetsDir, "cover.png"), []byte{0x89, 0x50, 0x4E, 0x47}, 0o644); err != nil {
+		t.Fatalf("write png asset: %v", err)
+	}
+
+	exp := NewPDFExporter(cfg, nil, nil)
+	md := "# 共享笔记\n\n![矢量图](/api/share/items/shr_pdf_01/assets/diagram.svg)\n\n![照片](https://logos.lmliheng.work/api/share/items/shr_pdf_01/assets/cover.png)"
+	processed := exp.preprocessMarkdown(context.Background(), "", md)
+	if !strings.Contains(processed, `<div class="pdf-diagram"><svg`) {
+		t.Fatalf("expected shared SVG asset inlined, got: %s", processed)
+	}
+	if !strings.Contains(processed, "file:///") || !strings.Contains(processed, "cover.png") {
+		t.Fatalf("expected shared raster asset resolved to file:///, got: %s", processed)
+	}
+
+	cov := resolvePDFBookCover(cfg.Snapshot().DataDir, "/api/share/items/shr_pdf_01/assets/cover.png")
+	if !strings.HasPrefix(cov, "file:///") || !isSafePDFImageCover(cov) {
+		t.Fatalf("expected resolved cover accepted by isSafePDFImageCover, got: %q", cov)
+	}
+}
+

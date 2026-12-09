@@ -41,7 +41,6 @@ import {
   Loader2,
   Lock,
   MoreVertical,
-  PanelLeftClose,
   PenLine,
   PenTool,
   Quote,
@@ -425,7 +424,6 @@ interface SidebarProps {
   onRevealDoc?: (doc: DocSummary) => void;
   onManageBookPassword?: (book: Book, mode: 'unlock' | 'set' | 'remove' | 'relock') => void;
   onManageDocPassword?: (doc: DocSummary, mode: 'unlock' | 'set' | 'remove' | 'relock') => void;
-  onCollapseSidebar?: () => void;
 }
 
 export const KnowledgeSidebar: React.FC<SidebarProps> = ({
@@ -470,7 +468,6 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   onRevealDoc,
   onManageBookPassword,
   onManageDocPassword,
-  onCollapseSidebar,
 }) => {
   const dialog = useDialog();
   const accountKey = cloudUser?.id || 'guest';
@@ -1018,7 +1015,8 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
         </div>
         <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
           <button
-            className={`btn btn-sm ${multiSelect ? 'btn-primary' : ''}`}
+            type="button"
+            className={`btn btn-sm btn-icon ${multiSelect ? 'btn-primary' : ''}`}
             onClick={() => {
               if (multiSelect) {
                 setMultiSelect(false);
@@ -1027,12 +1025,15 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 setMultiSelect(true);
               }
             }}
-            title="开启/退出多选批量操作（也可按住 Ctrl 点击多选）"
+            title={multiSelect ? '退出多选（点击完成）' : '开启/退出多选批量操作（也可按住 Ctrl 点击多选）'}
+            aria-label={multiSelect ? '退出多选' : '开启/退出多选批量操作'}
+            aria-pressed={multiSelect}
           >
-            <CheckSquare size={13} /> {multiSelect ? '完成' : '多选'}
+            <CheckSquare size={14} />
           </button>
           <button
-            className="btn btn-sm"
+            type="button"
+            className="btn btn-sm btn-icon"
             onClick={() => {
               if (webCloudOnly && !cloudUser) {
                 dialog.toast('网页端游客无法新建书籍，请先登录 Holos 账号', 'warn');
@@ -1042,11 +1043,13 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
               setShowNewBook(true);
             }}
             title="新建书籍"
+            aria-label="新建书籍"
           >
-            <BookPlus size={14} /> 书籍
+            <BookPlus size={14} />
           </button>
           <button
-            className="btn btn-sm btn-primary"
+            type="button"
+            className="btn btn-sm btn-icon btn-primary"
             onClick={() => {
               if ((webCloudOnly || targetStorage === 'cloud') && !cloudUser) {
                 if (webCloudOnly) dialog.toast('网页端游客无法新建或保存文档，请先登录 Holos 账号', 'warn');
@@ -1056,20 +1059,10 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
               onNewDoc('', targetStorage);
             }}
             title="新建文档"
+            aria-label="新建文档"
           >
-            <FilePlus size={14} /> 文档
+            <FilePlus size={14} />
           </button>
-          {onCollapseSidebar && (
-            <button
-              type="button"
-              className="btn btn-sm btn-icon desktop-only-control"
-              onClick={onCollapseSidebar}
-              title="收起知识库侧栏"
-              aria-label="收起知识库侧栏"
-            >
-              <PanelLeftClose size={14} />
-            </button>
-          )}
         </div>
       </div>
 

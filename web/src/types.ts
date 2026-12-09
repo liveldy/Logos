@@ -612,6 +612,7 @@ export interface ShareItem {
   tags: string[];
   author_id: string;
   author_name: string;
+  publisher_name?: string;
   status: ShareStatus;
   review_note: string;
   reviewed_by: string;

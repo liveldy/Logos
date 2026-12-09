@@ -669,3 +669,77 @@ func TestCloudLogsAdminOnlyCallbackAndExport(t *testing.T) {
 		t.Fatalf("GET /api/holos/logs/export?format=json unexpected: %d (%s)", rrJSON.Code, rrJSON.Body.String())
 	}
 }
+
+func TestSharePublisherNameAndExportPDFRoute(t *testing.T) {
+	cfg, store, authSvc, kbMgr, mgr := setupShareTestEnv(t)
+	seedTestUser(t, store, "u_pub", "Nars", auth.DefaultQuotaBytes)
+
+	reg := tools.NewRegistry(store)
+	asst := ai.NewAssistant(cfg, store, kbMgr, reg)
+	pyWorker := tools.NewPyWorker(cfg)
+	pdfExp := tools.NewPDFExporter(cfg, nil, pyWorker)
+	bus := api.NewBroadcaster()
+
+	// Create a shared book whose literary book author differs from the publisher account's display_name ("Nars")
+	bk, err := mgr.CreateBookWithOptions("u_pub", "Nars", share.CreateBookInput{
+		Title:  "地质学实习指南",
+		Author: "中南大学地学院",
+		Chapters: []share.ShareChapter{
+			{Title: "第一章 绪论", Content: "# 第一章\n\n实习要求与图件规范。"},
+		},
+	}, share.CreateOptions{AutoApprove: true, ReviewerName: "自动"})
+	if err != nil {
+		t.Fatalf("CreateBookWithOptions failed: %v", err)
+	}
+	if bk.PublisherName != "Nars" || bk.AuthorName != "中南大学地学院" {
+		t.Fatalf("unexpected book publisher vs author: publisher=%q author=%q", bk.PublisherName, bk.AuthorName)
+	}
+
+	// Listing & searching by publisher account name ("Nars") must match and hydrate publisher_name
+	list, err := mgr.ListItems(share.ListFilter{Kind: share.KindBook, Query: "Nars"})
+	if err != nil || len(list) != 1 || list[0].ID != bk.ID || list[0].PublisherName != "Nars" {
+		t.Fatalf("ListItems query by publisher name failed: list=%+v err=%v", list, err)
+	}
+	got, err := mgr.GetItem(bk.ID, "", true)
+	if err != nil || got.PublisherName != "Nars" {
+		t.Fatalf("GetItem publisher_name mismatch: got=%+v err=%v", got, err)
+	}
+
+	// Pending doc and image shares validate access/type cleanly on POST /api/share/items/{id}/export-pdf
+	pendingDoc, err := mgr.CreateDoc("u_pub", "Nars", share.CreateDocInput{
+		Title:   "待审文档",
+		Content: "# 待审\n\n正文内容。",
+	})
+	if err != nil {
+		t.Fatalf("CreateDoc failed: %v", err)
+	}
+	imgItem, err := mgr.CreateImageWithOptions("u_pub", "Nars", "示例图", "", nil, "sample.png", "image/png",
+		[]byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00},
+		share.CreateOptions{AutoApprove: true, ReviewerName: "自动"},
+	)
+	if err != nil {
+		t.Fatalf("CreateImageWithOptions failed: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ctrl := monitor.StartHolosReporter(ctx, cfg, store, api.CurrentAppVersion, nil)
+	srv := api.NewServer(cfg, authSvc, kbMgr, mgr, ctrl, reg, asst, pyWorker, pdfExp, bus, "")
+	handler := srv.Handler()
+
+	// Unapproved doc cannot be exported by non-owner guest
+	reqPending := httptest.NewRequest(http.MethodPost, "/api/share/items/"+pendingDoc.ID+"/export-pdf", nil)
+	rrPending := httptest.NewRecorder()
+	handler.ServeHTTP(rrPending, reqPending)
+	if rrPending.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for unapproved share PDF export by guest, got %d (%s)", rrPending.Code, rrPending.Body.String())
+	}
+
+	// Image item cannot be exported as PDF
+	reqImg := httptest.NewRequest(http.MethodPost, "/api/share/items/"+imgItem.ID+"/export-pdf", nil)
+	rrImg := httptest.NewRecorder()
+	handler.ServeHTTP(rrImg, reqImg)
+	if rrImg.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for image PDF export, got %d (%s)", rrImg.Code, rrImg.Body.String())
+	}
+}

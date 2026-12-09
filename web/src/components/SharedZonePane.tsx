@@ -4,6 +4,7 @@ import {
   Check,
   Clock,
   Download,
+  FileDown,
   FileText,
   FolderInput,
   Globe,
@@ -22,6 +23,8 @@ import {
   Trash2,
   Upload,
   User,
+  UserCheck,
+  UserPlus,
   X,
   XCircle,
 } from 'lucide-react';
@@ -31,8 +34,10 @@ import {
   getDefaultServerUrl,
   isAbortError,
   MAX_SHARE_BYTES,
+  resolveArtifactUrl,
   resolvePublicShareUrl,
 } from '../api';
+import { dispatchOpenFilePreview } from './FilePreviewModal';
 import { browserLocalStore } from '../services/localStore';
 import { Book, CloudUser, DocSummary, Document, ShareChapter, ShareItem, ShareKind } from '../types';
 import { isCustomImageCover, isDocEffectivelyArchived, groupAndOrderBookDocs } from '../utils/bookUtils';
@@ -82,6 +87,10 @@ function formatBytes(bytes: number): string {
   if (!bytes || bytes < 1024) return `${bytes || 0} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function getPublisherName(item: Pick<ShareItem, 'publisher_name' | 'author_name'>): string {
+  return (item.publisher_name || item.author_name || 'Logos 用户').trim();
 }
 
 export const SharePublishModal: React.FC<SharePublishModalProps> = ({
@@ -596,7 +605,7 @@ const ShareLinkModal: React.FC<ShareLinkModalProps> = ({ item, onClose }) => {
       subtitle="知识共享空间"
       pillLabel={kindLabel}
       title={item.title}
-      metaLine={`作者：${item.author_name || 'Logos 用户'} · ${metaSummary}`}
+      metaLine={`发布者：${getPublisherName(item)} · ${metaSummary}`}
       description={item.description}
       qrValue={shareUrl}
       footLeft="扫码直达阅读与导入"
@@ -626,6 +635,7 @@ interface SharedZonePaneProps {
   externalPublishPrefill?: SharePrefill | null;
   onConsumeExternalPublish?: () => void;
   onRequireAuth: () => void;
+  onOpenFriendChat?: (friendId: string) => void;
   onKBUpdated: (createdTarget?: { kind: 'doc' | 'book'; bookId?: string; docId?: string; storage: 'local' | 'cloud' }) => void;
   refreshSignal?: number;
 }
@@ -642,6 +652,7 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
   externalPublishPrefill,
   onConsumeExternalPublish,
   onRequireAuth,
+  onOpenFriendChat,
   onKBUpdated,
   refreshSignal,
 }) => {
@@ -684,7 +695,54 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
   const [importingId, setImportingId] = useState('');
   const [syncingToShare, setSyncingToShare] = useState(false);
   const [downloadingId, setDownloadingId] = useState('');
+  const [exportingPdfId, setExportingPdfId] = useState('');
   const [failedCovers, setFailedCovers] = useState<Record<string, boolean>>({});
+  const [friendIds, setFriendIds] = useState<Set<string>>(() => new Set());
+  const [publisherCtxMenu, setPublisherCtxMenu] = useState<{ x: number; y: number; item: ShareItem } | null>(null);
+
+  const loadFriendsIndex = useCallback(async () => {
+    if (!cloudUser) {
+      setFriendIds(new Set());
+      return;
+    }
+    try {
+      const ov = await api.getFriendsOverview();
+      setFriendIds(new Set((ov.friends || []).map((f) => f.friend_id)));
+    } catch {
+      // Non-blocking: right-click add-friend works cleanly even if overview fails
+    }
+  }, [cloudUser?.id]);
+
+  useEffect(() => {
+    void loadFriendsIndex();
+  }, [loadFriendsIndex]);
+
+  useEffect(() => {
+    const onSSE = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ type?: string }>).detail;
+      if (detail?.type === 'friends_updated') {
+        void loadFriendsIndex();
+      }
+    };
+    window.addEventListener('logos-sse-event', onSSE);
+    return () => window.removeEventListener('logos-sse-event', onSSE);
+  }, [loadFriendsIndex]);
+
+  useEffect(() => {
+    if (!publisherCtxMenu) return;
+    const close = () => setPublisherCtxMenu(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPublisherCtxMenu(null);
+    };
+    window.addEventListener('mousedown', close);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [publisherCtxMenu]);
 
   const loadList = useCallback(async (forceRefresh = false) => {
     const qNorm = debouncedQuery.trim();
@@ -786,6 +844,93 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
     }
     setPublishPrefill(null);
     setPublishOpen(true);
+  };
+
+  const handleExportPDF = async (item: ShareItem) => {
+    if (item.kind !== 'book' && item.kind !== 'doc') return;
+    setExportingPdfId(item.id);
+    const taskId = taskStatus.start({
+      title: `导出 PDF《${item.title}》`,
+      detail: item.kind === 'book' ? '正在排版生成书籍 PDF…' : '正在排版生成文档 PDF…',
+    });
+    try {
+      const res = await api.exportSharePDF(item.id);
+      setItems((prev) => prev.map((it) => (it.id === item.id ? { ...it, downloads: it.downloads + 1 } : it)));
+      if (selectedItem?.id === item.id) {
+        setSelectedItem((prev) => (prev ? { ...prev, downloads: prev.downloads + 1 } : prev));
+      }
+      if (res?.pdf_url) {
+        dispatchOpenFilePreview({
+          filename: res.filename || `${item.title || 'logos_share'}.pdf`,
+          url: resolveArtifactUrl(res.pdf_url),
+          mimeType: 'application/pdf',
+          exportPdfMeta: {
+            pdf_url: res.pdf_url,
+            pdf_path: res.pdf_path,
+            filename: res.filename || `${item.title || 'logos_share'}.pdf`,
+          },
+        });
+        taskStatus.finish(taskId, `PDF《${item.title}》导出完成`);
+        dialog.toast('已生成 PDF，已在窗口内打开', 'success');
+      } else {
+        taskStatus.finish(taskId);
+      }
+    } catch (e: any) {
+      taskStatus.fail(taskId, e?.message || '导出 PDF 失败');
+      dialog.toast(e?.message || '导出 PDF 失败', 'error');
+    } finally {
+      setExportingPdfId('');
+    }
+  };
+
+  const openPublisherContextMenu = (e: React.MouseEvent, item: ShareItem) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const x = Math.min(Math.max(8, e.clientX), Math.max(8, window.innerWidth - 236));
+    const y = Math.min(Math.max(8, e.clientY), Math.max(8, window.innerHeight - 150));
+    setPublisherCtxMenu({ x, y, item });
+  };
+
+  const handleAddPublisherFriend = async (item: ShareItem) => {
+    setPublisherCtxMenu(null);
+    const targetId = (item.author_id || '').trim();
+    const publisherName = getPublisherName(item);
+    if (!cloudUser) {
+      dialog.toast('请先登录 Holos 账号后再添加好友', 'warn');
+      onRequireAuth();
+      return;
+    }
+    if (!targetId || targetId === 'api_publisher' || targetId === 'local_user' || targetId.startsWith('client_')) {
+      dialog.toast('该发布者暂无可用于添加好友的云端账号', 'warn');
+      return;
+    }
+    if (targetId === cloudUser.id) {
+      dialog.toast('不能添加自己为好友', 'info');
+      return;
+    }
+    if (friendIds.has(targetId)) {
+      if (onOpenFriendChat) {
+        onOpenFriendChat(targetId);
+      } else {
+        dialog.toast(`您与 ${publisherName} 已经是好友了`, 'info');
+      }
+      return;
+    }
+    const greeting = await dialog.prompt({
+      title: `添加好友：${publisherName}`,
+      message: `向共享区发布者「${publisherName}」发送好友申请：`,
+      defaultValue: `你好，在共享区看到了《${item.title}》，想加你为好友！`,
+      placeholder: '输入好友验证附言（可选）',
+      confirmText: '发送好友申请',
+    });
+    if (greeting === null) return;
+    try {
+      await api.sendFriendRequest(targetId, greeting.trim() || '请求添加你为 Logos 好友');
+      dialog.toast(`已向「${publisherName}」发送好友申请`, 'success');
+      void loadFriendsIndex();
+    } catch (e: any) {
+      dialog.toast(e?.message || '发送好友申请失败', 'error');
+    }
   };
 
   const handleDownload = async (item: ShareItem) => {
@@ -919,7 +1064,7 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
         return;
       }
       taskStatus.dismissRecent();
-      dialog.toast('请先登录 Holos 账号以移入您的云端知识库（游客可直接下载保存）', 'warn');
+      dialog.toast('请先登录 Holos 账号以移入您的云端知识库（游客可直接导出 PDF 保存）', 'warn');
       onRequireAuth();
     } catch (e: any) {
       taskStatus.fail(taskId, e?.message || '移入知识库失败');
@@ -1156,14 +1301,26 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
                     <button className="btn btn-sm" onClick={() => setQrItem(selectedItem)}>
                       <QrCode size={14} /> 链接 / 二维码
                     </button>
-                    <button
-                      className="btn btn-sm"
-                      disabled={downloadingId === selectedItem.id}
-                      onClick={() => void handleDownload(selectedItem)}
-                    >
-                      {downloadingId === selectedItem.id ? <Loader2 size={14} className="spin" /> : <Download size={14} />}
-                      <span>下载{selectedItem.kind === 'book' ? ' ZIP' : selectedItem.kind === 'doc' ? ' MD' : ''}</span>
-                    </button>
+                    {selectedItem.kind === 'book' || selectedItem.kind === 'doc' ? (
+                      <button
+                        className="btn btn-sm"
+                        disabled={exportingPdfId === selectedItem.id}
+                        onClick={() => void handleExportPDF(selectedItem)}
+                        title="导出为 PDF"
+                      >
+                        {exportingPdfId === selectedItem.id ? <Loader2 size={14} className="spin" /> : <FileDown size={14} />}
+                        <span>导出 PDF</span>
+                      </button>
+                    ) : (
+                      <button
+                        className="btn btn-sm"
+                        disabled={downloadingId === selectedItem.id}
+                        onClick={() => void handleDownload(selectedItem)}
+                      >
+                        {downloadingId === selectedItem.id ? <Loader2 size={14} className="spin" /> : <Download size={14} />}
+                        <span>下载</span>
+                      </button>
+                    )}
                     {(linkedKBBook || linkedKBDoc) && (
                       <button
                         className="btn btn-sm"
@@ -1238,11 +1395,26 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
                     </div>
                   </div>
                   <div className="share-detail-sub">
-                    <span>{selectedItem.author_name}</span>
+                    <span
+                      className="share-publisher-chip"
+                      onContextMenu={(e) => openPublisherContextMenu(e, selectedItem)}
+                      title="右键发布者名称可添加好友"
+                    >
+                      <User size={12} />
+                      <span>发布者：{getPublisherName(selectedItem)}</span>
+                    </span>
+                    {selectedItem.kind === 'book' &&
+                      selectedItem.book_meta?.author &&
+                      selectedItem.book_meta.author !== getPublisherName(selectedItem) && (
+                        <>
+                          <span>·</span>
+                          <span>作者：{selectedItem.book_meta.author}</span>
+                        </>
+                      )}
                     <span>·</span>
                     <span>{formatBytes(selectedItem.size_bytes)}</span>
                     <span>·</span>
-                    <span>下载 {selectedItem.downloads}</span>
+                    <span>{selectedItem.kind === 'image' ? '下载' : '导出'} {selectedItem.downloads}</span>
                     {selectedItem.kind === 'book' && (
                       <>
                         <span>·</span>
@@ -1438,11 +1610,18 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
                     <div className="share-card-reject">驳回：{item.review_note}</div>
                   )}
                   <div className="share-list-meta">
-                    <span>{item.author_name}</span>
+                    <span
+                      className="share-publisher-chip"
+                      onContextMenu={(e) => openPublisherContextMenu(e, item)}
+                      title="右键发布者名称可添加好友"
+                    >
+                      <User size={11} />
+                      <span>发布者：{getPublisherName(item)}</span>
+                    </span>
                     <span>·</span>
                     <span>{formatBytes(item.size_bytes)}</span>
                     <span>·</span>
-                    <span>{item.downloads} 次下载</span>
+                    <span>{item.downloads} 次{item.kind === 'image' ? '下载' : '导出'}</span>
                     <span>·</span>
                     <span>{item.comment_count ?? 0} 条评论</span>
                     <span>·</span>
@@ -1458,14 +1637,26 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
                   >
                     <Link2 size={13} /> 分享
                   </button>
-                  <button
-                    className="btn btn-sm"
-                    disabled={downloadingId === item.id}
-                    onClick={() => void handleDownload(item)}
-                    title="下载到本地"
-                  >
-                    {downloadingId === item.id ? <Loader2 size={13} className="spin" /> : <Download size={13} />}
-                  </button>
+                  {item.kind === 'book' || item.kind === 'doc' ? (
+                    <button
+                      className="btn btn-sm"
+                      disabled={exportingPdfId === item.id}
+                      onClick={() => void handleExportPDF(item)}
+                      title="导出为 PDF"
+                    >
+                      {exportingPdfId === item.id ? <Loader2 size={13} className="spin" /> : <FileDown size={13} />}
+                      <span>导出 PDF</span>
+                    </button>
+                  ) : (
+                    <button
+                      className="btn btn-sm"
+                      disabled={downloadingId === item.id}
+                      onClick={() => void handleDownload(item)}
+                      title="下载到本地"
+                    >
+                      {downloadingId === item.id ? <Loader2 size={13} className="spin" /> : <Download size={13} />}
+                    </button>
+                  )}
                   <button
                     className="btn btn-sm btn-primary"
                     disabled={importingId === item.id}
@@ -1524,8 +1715,15 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
                     <div className="share-card-reject">驳回：{item.review_note}</div>
                   )}
                   <div className="share-card-meta">
-                    <span>{item.author_name} · {formatBytes(item.size_bytes)}</span>
-                    <span>{item.downloads} 下载 · {item.comment_count ?? 0} 评论</span>
+                    <span
+                      className="share-publisher-chip"
+                      onContextMenu={(e) => openPublisherContextMenu(e, item)}
+                      title="右键发布者名称可添加好友"
+                    >
+                      <User size={11} />
+                      <span>发布者：{getPublisherName(item)}</span>
+                    </span>
+                    <span>{formatBytes(item.size_bytes)} · {item.downloads} {item.kind === 'image' ? '下载' : '导出'} · {item.comment_count ?? 0} 评论</span>
                   </div>
                 </div>
 
@@ -1537,14 +1735,27 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
                   >
                     <Link2 size={13} /> 分享
                   </button>
-                  <button
-                    className="btn btn-sm"
-                    disabled={downloadingId === item.id}
-                    onClick={() => void handleDownload(item)}
-                    title="下载到本地"
-                  >
-                    {downloadingId === item.id ? <Loader2 size={13} className="spin" /> : <Download size={13} />}
-                  </button>
+                  {item.kind === 'book' || item.kind === 'doc' ? (
+                    <button
+                      className="btn btn-sm"
+                      disabled={exportingPdfId === item.id}
+                      onClick={() => void handleExportPDF(item)}
+                      title="导出为 PDF"
+                      aria-label="导出为 PDF"
+                    >
+                      {exportingPdfId === item.id ? <Loader2 size={13} className="spin" /> : <FileDown size={13} />}
+                      <span>导出 PDF</span>
+                    </button>
+                  ) : (
+                    <button
+                      className="btn btn-sm"
+                      disabled={downloadingId === item.id}
+                      onClick={() => void handleDownload(item)}
+                      title="下载到本地"
+                    >
+                      {downloadingId === item.id ? <Loader2 size={13} className="spin" /> : <Download size={13} />}
+                    </button>
+                  )}
                   <button
                     className="btn btn-sm btn-primary"
                     disabled={importingId === item.id}
@@ -1580,6 +1791,58 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
       {qrItem && (
         <ShareLinkModal item={qrItem} onClose={() => setQrItem(null)} />
       )}
+
+      {publisherCtxMenu && (() => {
+        const target = publisherCtxMenu.item;
+        const publisherName = getPublisherName(target);
+        const targetUid = (target.author_id || '').trim();
+        const isSelf = !!cloudUser && cloudUser.id === targetUid;
+        const hasCloudIdentity =
+          !!targetUid &&
+          targetUid !== 'api_publisher' &&
+          targetUid !== 'local_user' &&
+          !targetUid.startsWith('client_');
+        const alreadyFriend = hasCloudIdentity && friendIds.has(targetUid);
+        return (
+          <div
+            className="doc-ctx-menu share-publisher-ctx-menu"
+            style={{ position: 'fixed', left: publisherCtxMenu.x, top: publisherCtxMenu.y, zIndex: 1200 }}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="share-publisher-ctx-head">
+              <User size={12} />
+              <span>发布者：{publisherName}</span>
+            </div>
+            <div className="doc-ctx-sep" />
+            {isSelf ? (
+              <button type="button" className="doc-ctx-item" disabled>
+                <span className="doc-ctx-item-left"><User size={13} /> 这是您本人发布的内容</span>
+              </button>
+            ) : !hasCloudIdentity ? (
+              <button type="button" className="doc-ctx-item" disabled>
+                <span className="doc-ctx-item-left"><User size={13} /> 暂无可添加的好友账号</span>
+              </button>
+            ) : alreadyFriend ? (
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => void handleAddPublisherFriend(target)}
+              >
+                <span className="doc-ctx-item-left"><UserCheck size={13} /> 已是好友 · 发起私聊</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => void handleAddPublisherFriend(target)}
+              >
+                <span className="doc-ctx-item-left"><UserPlus size={13} /> 添加为好友</span>
+              </button>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 };

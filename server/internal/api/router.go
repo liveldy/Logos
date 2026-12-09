@@ -204,7 +204,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.7.7"
+const CurrentAppVersion = "1.7.8"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -322,6 +322,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/share/items/{id}", s.handleDeleteShare)
 	mux.HandleFunc("GET /api/share/items/{id}/file", s.handleShareFile)
 	mux.HandleFunc("GET /api/share/items/{id}/download", s.handleShareDownload)
+	mux.HandleFunc("POST /api/share/items/{id}/export-pdf", s.handleExportSharePDF)
 	mux.HandleFunc("GET /api/share/items/{id}/assets/{filename}", s.handleShareAsset)
 	mux.HandleFunc("POST /api/share/items/{id}/import", s.handleImportShare)
 	mux.HandleFunc("GET /api/share/items/{id}/comments", s.handleListShareComments)
@@ -1643,7 +1644,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.0.7"
+	portableVer := "1.0.8"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1652,7 +1653,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 升级常规代码块渲染：支持语言标注与 title=\"...\" 标题标头（如 java title=\"hello world\"，仅限非 Logos 绘图引擎常规语言），接入全量常用编程语言双主题高亮，并在代码块右上角新增「切换自动换行」与「一键复制」两个图标按钮；PDF 导出同步支持代码标题头\n2. 正式定型并发布精简详尽的 Logos Markdown 语法规范文档（docs/LOGOS_MARKDOWN.md），涵盖基础扩展语法、KaTeX、代码块高亮与全部 16 种科学/工程绘图引擎\n3. 固定顶部导航切换栏中心位置，彻底消除左侧栏收起按钮出现或隐藏时顶部切换栏水平偏移的问题\n4. 同步更新离线便携版 v1.0.7（Logos-Portable-v1.0.7.exe），完整同步常规代码块高亮/换行/复制交互与固定顶栏切换栏改进",
+		"changelog":               "1. 简化知识库左侧栏顶栏操作区：移除多余的底部收起按钮，仅保留顶栏唯一收起入口，并将「多选」「书籍」「文档」按钮精简为纯图标按钮\n2. 升级共享区书籍与文档交互：明确展示发布者名称（自动关联用户主页昵称，且支持按发布者检索），并支持右键点击发布者名称快速发送好友申请或对好友发起私聊\n3. 共享区书籍与文档以「导出 PDF」替代原下载按钮，支持全书封面/目录页码/KaTeX/科学绘图/代码高亮与共享图片资源的完整 PDF 排版导出与预览\n4. 同步更新离线便携版 v1.0.8（Logos-Portable-v1.0.8.exe），同步知识库左侧栏纯图标精简布局与单一收起入口优化",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

@@ -313,6 +313,104 @@ func (s *Server) handleShareDownload(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
+func (s *Server) handleExportSharePDF(w http.ResponseWriter, r *http.Request) {
+	if s.shareMgr == nil || s.pdfExporter == nil {
+		writeErr(w, http.StatusServiceUnavailable, "共享 PDF 导出服务暂未就绪")
+		return
+	}
+	viewerID := auth.UserIDFromContext(r.Context())
+	id := r.PathValue("id")
+	item, err := s.shareMgr.GetItem(id, viewerID, true)
+	if err != nil {
+		writeShareErr(w, err)
+		return
+	}
+	if item.Kind != share.KindDoc && item.Kind != share.KindBook {
+		writeErr(w, http.StatusBadRequest, "仅支持将共享书籍或文档导出为 PDF")
+		return
+	}
+
+	r, uid := s.withWorkspaceOwner(r)
+	if uid != "" && !strings.HasPrefix(uid, "client_") {
+		if qErr := s.authSvc.CheckQuota(uid, item.SizeBytes+65536); qErr != nil {
+			writeKBError(w, http.StatusRequestEntityTooLarge, qErr)
+			return
+		}
+	}
+
+	pubName := strings.TrimSpace(item.PublisherName)
+	if pubName == "" {
+		pubName = strings.TrimSpace(item.AuthorName)
+	}
+	if pubName == "" {
+		pubName = "Logos 用户"
+	}
+
+	if item.Kind == share.KindDoc {
+		runJSONWithKeepalive(w, r, func() (map[string]any, error) {
+			outPath, pdfURL, err := s.pdfExporter.Export(r.Context(), item.Title, pubName, item.Content)
+			if err != nil {
+				return nil, err
+			}
+			s.shareMgr.IncrementDownloads(id)
+			return map[string]any{
+				"ok":       true,
+				"pdf_url":  pdfURL,
+				"pdf_path": outPath,
+				"filename": filepath.Base(outPath),
+			}, nil
+		})
+		return
+	}
+
+	bookAuthor := ""
+	cover := strings.TrimSpace(item.Cover)
+	var chapters []tools.BookExportDoc
+	if item.BookMeta != nil {
+		bookAuthor = strings.TrimSpace(item.BookMeta.Author)
+		if cover == "" {
+			cover = strings.TrimSpace(item.BookMeta.Cover)
+		}
+		for _, ch := range item.BookMeta.Chapters {
+			chapters = append(chapters, tools.BookExportDoc{
+				Title:     ch.Title,
+				GroupName: ch.GroupName,
+				Markdown:  ch.Content,
+			})
+		}
+	}
+	if len(chapters) == 0 {
+		writeErr(w, http.StatusBadRequest, "该共享书籍内暂无章节可导出")
+		return
+	}
+	displayAuthor := pubName
+	if bookAuthor != "" && bookAuthor != pubName {
+		displayAuthor = fmt.Sprintf("%s（发布者：%s）", bookAuthor, pubName)
+	} else if bookAuthor != "" {
+		displayAuthor = bookAuthor
+	}
+	bookIn := tools.BookExportInput{
+		Title:       item.Title,
+		Author:      displayAuthor,
+		Cover:       cover,
+		Description: item.Description,
+		Docs:        chapters,
+	}
+	runJSONWithKeepalive(w, r, func() (map[string]any, error) {
+		outPath, pdfURL, err := s.pdfExporter.ExportBook(r.Context(), bookIn)
+		if err != nil {
+			return nil, err
+		}
+		s.shareMgr.IncrementDownloads(id)
+		return map[string]any{
+			"ok":       true,
+			"pdf_url":  pdfURL,
+			"pdf_path": outPath,
+			"filename": filepath.Base(outPath),
+		}, nil
+	})
+}
+
 func (s *Server) handleShareAsset(w http.ResponseWriter, r *http.Request) {
 	viewerID := auth.UserIDFromContext(r.Context())
 	fp, err := s.shareMgr.ResolveAsset(r.PathValue("id"), viewerID, r.PathValue("filename"))

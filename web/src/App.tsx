@@ -3136,7 +3136,6 @@ export const App: React.FC = () => {
               }
             }}
             onRevealBook={(b) => void handleRevealBook(b)}
-            onCollapseSidebar={toggleLeftCollapsed}
           />
         </aside>
 
@@ -3391,6 +3390,10 @@ export const App: React.FC = () => {
                 initialShareId={initialShareId}
                 refreshSignal={shareRefreshSignal}
                 onRequireAuth={() => setShowAuth(true)}
+                onOpenFriendChat={(friendId) => {
+                  setFriendModalInitChat(friendId);
+                  setShowFriends(true);
+                }}
                 onKBUpdated={(target) => {
                   void refreshBooks(!!cloudUser);
                   void refreshDocs('', !!cloudUser);

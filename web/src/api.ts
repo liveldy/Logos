@@ -1921,6 +1921,13 @@ export const api = {
     await req(`/api/share/items/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 
+  async exportSharePDF(id: string): Promise<{ pdf_url: string; pdf_path?: string; filename: string }> {
+    return req(`/api/share/items/${encodeURIComponent(id)}/export-pdf`, {
+      method: 'POST',
+      timeoutMs: 0,
+    });
+  },
+
   async listShareComments(id: string, signal?: AbortSignal): Promise<import('./types').ShareComment[]> {
     const res = await req<{ ok: boolean; comments: import('./types').ShareComment[] }>(
       `/api/share/items/${encodeURIComponent(id)}/comments`,

@@ -71,9 +71,10 @@ type ShareItem struct {
 	Title        string         `json:"title"`
 	Description  string         `json:"description"`
 	Tags         []string       `json:"tags"`
-	AuthorID     string         `json:"author_id"`
-	AuthorName   string         `json:"author_name"`
-	Status       string         `json:"status"`
+	AuthorID      string         `json:"author_id"`
+	AuthorName    string         `json:"author_name"`
+	PublisherName string         `json:"publisher_name,omitempty"`
+	Status        string         `json:"status"`
 	ReviewNote   string         `json:"review_note"`
 	ReviewedBy   string         `json:"reviewed_by"`
 	ReviewedAt   string         `json:"reviewed_at"`
@@ -649,6 +650,7 @@ func (m *Manager) CreateImageWithOptions(authorID, authorName, title, descriptio
 		return nil, err
 	}
 	m.recordApprovedContribution(item)
+	m.attachPublisherName(item)
 	m.notifyChanged("create", item.ID, item.AuthorID, item.Status, status == StatusApproved)
 	return item, nil
 }
@@ -774,6 +776,7 @@ func (m *Manager) CreateDocWithOptions(authorID, authorName string, in CreateDoc
 		return nil, err
 	}
 	m.recordApprovedContribution(item)
+	m.attachPublisherName(item)
 	m.notifyChanged("create", item.ID, item.AuthorID, item.Status, status == StatusApproved)
 	return item, nil
 }
@@ -923,31 +926,33 @@ func (m *Manager) CreateBookWithOptions(authorID, authorName string, in CreateBo
 		reviewedAt = now
 	}
 	item := &ShareItem{
-		ID:           id,
-		Kind:         KindBook,
-		Title:        title,
-		Description:  desc,
-		Tags:         tags,
-		AuthorID:     authorID,
-		AuthorName:   normalizeAuthor(bookAuthor),
-		Status:       status,
-		ReviewedBy:   reviewedBy,
-		ReviewedAt:   reviewedAt,
-		SizeBytes:    totalBytes,
-		MimeType:     "application/zip",
-		FileExt:      ".zip",
-		ChapterCount: len(outChapters),
-		Cover:        cover,
-		SourceBookID: strings.TrimSpace(in.SourceBookID),
-		CreatedAt:    now,
-		UpdatedAt:    now,
-		BookMeta:     &meta,
+		ID:            id,
+		Kind:          KindBook,
+		Title:         title,
+		Description:   desc,
+		Tags:          tags,
+		AuthorID:      authorID,
+		AuthorName:    normalizeAuthor(bookAuthor),
+		PublisherName: normalizeAuthor(authorName),
+		Status:        status,
+		ReviewedBy:    reviewedBy,
+		ReviewedAt:    reviewedAt,
+		SizeBytes:     totalBytes,
+		MimeType:      "application/zip",
+		FileExt:       ".zip",
+		ChapterCount:  len(outChapters),
+		Cover:         cover,
+		SourceBookID:  strings.TrimSpace(in.SourceBookID),
+		CreatedAt:     now,
+		UpdatedAt:     now,
+		BookMeta:      &meta,
 	}
 	if err := m.insertRow(item); err != nil {
 		_ = os.RemoveAll(dir)
 		return nil, err
 	}
 	m.recordApprovedContribution(item)
+	m.attachPublisherName(item)
 	m.notifyChanged("create", item.ID, item.AuthorID, item.Status, status == StatusApproved)
 	return item, nil
 }
@@ -983,8 +988,8 @@ func (m *Manager) ListItems(f ListFilter) ([]ShareItem, error) {
 
 	if q := strings.TrimSpace(f.Query); q != "" {
 		like := "%" + q + "%"
-		conds = append(conds, "(title LIKE ? OR description LIKE ? OR tags_json LIKE ? OR author_name LIKE ?)")
-		args = append(args, like, like, like, like)
+		conds = append(conds, "(title LIKE ? OR description LIKE ? OR tags_json LIKE ? OR author_name LIKE ? OR author_id IN (SELECT id FROM users WHERE display_name LIKE ? OR username LIKE ?))")
+		args = append(args, like, like, like, like, like, like)
 	}
 
 	args = append(args, limit)
@@ -1016,6 +1021,7 @@ func (m *Manager) ListItems(f ListFilter) ([]ShareItem, error) {
 		return nil, err
 	}
 	m.attachCommentCounts(out)
+	m.attachPublisherNames(out)
 	return out, nil
 }
 
@@ -1069,6 +1075,7 @@ func (m *Manager) GetItem(id, viewerID string, includePayload bool) (*ShareItem,
 		m.loadItemPayload(item)
 	}
 	m.attachCommentCount(item)
+	m.attachPublisherName(item)
 	return item, nil
 }
 
@@ -1079,6 +1086,7 @@ func (m *Manager) GetHolosItemDetail(id string) (*ShareItem, error) {
 	}
 	m.loadItemPayload(item)
 	m.attachCommentCount(item)
+	m.attachPublisherName(item)
 	return item, nil
 }
 
@@ -1128,6 +1136,7 @@ func (m *Manager) ListAllItemsForHolos(kind, status, q string, limit int) ([]Sha
 		return nil, err
 	}
 	m.attachCommentCounts(out)
+	m.attachPublisherNames(out)
 	return out, nil
 }
 
@@ -1332,6 +1341,7 @@ func (m *Manager) UpdateItemFromHolos(itemID string, in HolosShareEditInput, act
 		return nil, err
 	}
 	m.recordApprovedContribution(item)
+	m.attachPublisherName(item)
 	m.notifyChanged("update", item.ID, item.AuthorID, item.Status, wasApproved || item.Status == StatusApproved)
 	return item, nil
 }
@@ -1381,6 +1391,7 @@ func (m *Manager) UpdateOwnedItem(itemID, actorID string, in UpdateOwnedShareInp
 		return nil, err
 	}
 	m.recordApprovedContribution(item)
+	m.attachPublisherName(item)
 	m.notifyChanged("update", item.ID, item.AuthorID, item.Status, wasApproved || item.Status == StatusApproved)
 	return item, nil
 }
@@ -2195,6 +2206,65 @@ func scanShareItem(row rowScanner) (*ShareItem, error) {
 		item.Tags = []string{}
 	}
 	return &item, nil
+}
+
+func (m *Manager) attachPublisherNames(items []ShareItem) {
+	if m == nil || m.store == nil || len(items) == 0 {
+		return
+	}
+	seen := make(map[string]bool, len(items))
+	ids := make([]string, 0, len(items))
+	for i := range items {
+		uid := strings.TrimSpace(items[i].AuthorID)
+		if uid != "" && uid != "api_publisher" && uid != "local_user" && !strings.HasPrefix(uid, "client_") && !seen[uid] {
+			seen[uid] = true
+			ids = append(ids, uid)
+		}
+	}
+	names := make(map[string]string, len(ids))
+	if len(ids) > 0 {
+		placeholders := make([]string, len(ids))
+		args := make([]any, len(ids))
+		for i, id := range ids {
+			placeholders[i] = "?"
+			args[i] = id
+		}
+		q := fmt.Sprintf(
+			`SELECT id, COALESCE(display_name, ''), COALESCE(username, '') FROM users WHERE id IN (%s)`,
+			strings.Join(placeholders, ","),
+		)
+		if rows, err := m.store.DB.Query(q, args...); err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var uid, dn, un string
+				if rows.Scan(&uid, &dn, &un) == nil {
+					name := strings.TrimSpace(dn)
+					if name == "" {
+						name = strings.TrimSpace(un)
+					}
+					if name != "" {
+						names[uid] = name
+					}
+				}
+			}
+		}
+	}
+	for i := range items {
+		if pn := names[strings.TrimSpace(items[i].AuthorID)]; pn != "" {
+			items[i].PublisherName = pn
+		} else if strings.TrimSpace(items[i].PublisherName) == "" {
+			items[i].PublisherName = normalizeAuthor(items[i].AuthorName)
+		}
+	}
+}
+
+func (m *Manager) attachPublisherName(item *ShareItem) {
+	if item == nil {
+		return
+	}
+	tmp := []ShareItem{*item}
+	m.attachPublisherNames(tmp)
+	item.PublisherName = tmp[0].PublisherName
 }
 
 func normalizeTags(tags []string) []string {

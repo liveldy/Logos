@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html"
 	"io/fs"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -86,6 +87,37 @@ func (e *PDFExporter) preprocessMarkdown(ctx context.Context, ownerID, markdown 
 		}
 		return fmt.Sprintf("![%s](file:///%s)", m[1], filepath.ToSlash(full))
 	})
+
+	// Also inline or resolve shared item assets (/api/share/items/{id}/assets/{filename})
+	dataDir := e.cfg.Snapshot().DataDir
+	if dataDir != "" {
+		reShareImg := regexp.MustCompile(`!\[([^\]]*)\]\((?:https?://[^/\s)]+)?/api/share/items/([^/\s)]+)/assets/([^/\s)]+)\)`)
+		processed = reShareImg.ReplaceAllStringFunc(processed, func(mStr string) string {
+			m := reShareImg.FindStringSubmatch(mStr)
+			if len(m) != 4 {
+				return mStr
+			}
+			shareID := filepath.Base(strings.TrimSpace(m[2]))
+			rawName, _ := url.PathUnescape(m[3])
+			fname := filepath.Base(strings.TrimSpace(rawName))
+			if shareID == "" || shareID == "." || shareID == ".." || fname == "" || fname == "." || fname == ".." {
+				return mStr
+			}
+			full := filepath.Join(dataDir, "share_items", shareID, "assets", fname)
+			st, err := os.Stat(full)
+			if err != nil || st.IsDir() {
+				return mStr
+			}
+			if strings.HasSuffix(strings.ToLower(fname), ".svg") {
+				if raw, err := os.ReadFile(full); err == nil {
+					return "\n<div class=\"pdf-diagram\">" + string(raw) + "</div>\n"
+				}
+			}
+			slashFull := filepath.ToSlash(full)
+			fileURL := "file:///" + strings.TrimPrefix(slashFull, "/")
+			return fmt.Sprintf("![%s](%s)", m[1], fileURL)
+		})
+	}
 	return processed
 }
 
@@ -597,7 +629,7 @@ func (e *PDFExporter) ExportBook(ctx context.Context, book BookExportInput) (str
 			descHTML = fmt.Sprintf(`<p class="cover-desc">%s</p>`, html.EscapeString(book.Description))
 		}
 		artHTML := ""
-		if cov := strings.TrimSpace(book.Cover); isSafePDFImageCover(cov) {
+		if cov := resolvePDFBookCover(e.cfg.Snapshot().DataDir, strings.TrimSpace(book.Cover)); isSafePDFImageCover(cov) {
 			artHTML = fmt.Sprintf(`<div class="cover-artwork"><img src="%s" alt="封面" /></div>`, html.EscapeString(cov))
 		}
 		return fmt.Sprintf(`<!doctype html>
@@ -689,12 +721,33 @@ func (e *PDFExporter) ExportBook(ctx context.Context, book BookExportInput) (str
 	return outPath, "/artifacts/" + outName, nil
 }
 
+func resolvePDFBookCover(dataDir, raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || dataDir == "" {
+		return raw
+	}
+	reShare := regexp.MustCompile(`^(?:https?://[^/\s]+)?/api/share/items/([^/\s]+)/assets/([^/\s?#]+)(?:[?#].*)?$`)
+	if m := reShare.FindStringSubmatch(raw); len(m) == 3 {
+		shareID := filepath.Base(strings.TrimSpace(m[1]))
+		rawName, _ := url.PathUnescape(m[2])
+		fname := filepath.Base(strings.TrimSpace(rawName))
+		if shareID != "" && shareID != "." && shareID != ".." && fname != "" && fname != "." && fname != ".." {
+			full := filepath.Join(dataDir, "share_items", shareID, "assets", fname)
+			if st, err := os.Stat(full); err == nil && !st.IsDir() {
+				slashFull := filepath.ToSlash(full)
+				return "file:///" + strings.TrimPrefix(slashFull, "/")
+			}
+		}
+	}
+	return raw
+}
+
 func isSafePDFImageCover(raw string) bool {
 	if raw == "" || len(raw) > (2<<20) {
 		return false
 	}
 	low := strings.ToLower(raw)
-	if strings.HasPrefix(low, "http://") || strings.HasPrefix(low, "https://") {
+	if strings.HasPrefix(low, "http://") || strings.HasPrefix(low, "https://") || strings.HasPrefix(low, "file:///") {
 		return true
 	}
 	return strings.HasPrefix(low, "data:image/png;base64,") ||
