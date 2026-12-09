@@ -1064,6 +1064,7 @@ body,
 .diagram-inline-svg,
 .diagram-inline-canvas {
   width: 100%;
+  min-width: 0;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -1071,10 +1072,25 @@ body,
   border-radius: 10px;
 }
 .diagram-inline-body > svg,
-.diagram-inline-svg > svg {
+.diagram-inline-svg > svg,
+.diagram-inline-body svg {
   max-width: 100%;
   height: auto;
   display: block;
+}
+[data-theme='dark'] .diagram-inline[data-diagram-lang="wavedrom"] .diagram-inline-svg > svg {
+  background: #f8fafc;
+  padding: 8px 12px;
+  border-radius: 10px;
+}
+[data-theme='dark'] .diagram-mathplot .function-plot text,
+[data-theme='dark'] .diagram-mathplot .function-plot .top-right-legend {
+  fill: var(--text);
+}
+[data-theme='dark'] .diagram-mathplot .function-plot .axis path,
+[data-theme='dark'] .diagram-mathplot .function-plot .axis line,
+[data-theme='dark'] .diagram-mathplot .function-plot .domain {
+  stroke: var(--text-muted);
 }
 .diagram-inline-caption {
   font-size: 12px;

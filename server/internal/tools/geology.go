@@ -593,6 +593,9 @@ func renderGeologySVG(code, theme string) (string, error) {
 	if len(items) == 0 && !hasCanvas {
 		return "", fmt.Errorf("未识别到地质学绘图语句")
 	}
+	if customBg != "" {
+		pal = resolveEffectiveEngPalette(theme, customBg)
+	}
 
 	var defs strings.Builder
 	var elems strings.Builder

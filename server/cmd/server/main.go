@@ -279,6 +279,7 @@ func main() {
 		}
 		panels = append(panels, opsCtrl.BuildHolosPanel(), reg.BuildEnginesHolosPanel(), reg.BuildHolosPanel(), asst.BuildHolosChatTelemetryPanel())
 		ms.HolosPanels = panels
+		ms.UserAccounts = api.CollectHolosUserAccounts(store, authSvc, 100)
 		return ms
 	})
 	shareMgr.SetOnChange(holosCtrl.SyncNow)
@@ -293,6 +294,7 @@ func main() {
 	})
 
 	srv := api.NewServer(cfg, authSvc, kbMgr, shareMgr, holosCtrl, reg, asst, pyWorker, pdfExporter, bus, webDir)
+	holosCtrl.SetEntriesBuilder(srv.BuildAppCenterEntries)
 	srv.SetAuditLogger(auditLogger)
 	srv.SetConvertJobManager(convJobs)
 	srv.SetOpsController(opsCtrl)

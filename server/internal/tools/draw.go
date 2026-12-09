@@ -174,6 +174,7 @@ func renderDrawSVG(code, theme string) (string, error) {
 			}
 			if bgFlag := drawStrFlag(flags, "bg", ""); bgFlag != "" {
 				customBg = bgFlag
+				pal = resolveEffectiveEngPalette(theme, customBg)
 			}
 			continue
 		}

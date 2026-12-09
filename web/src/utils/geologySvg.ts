@@ -1,4 +1,4 @@
-import { DiagramThemePalette, formatMathSVG, getDiagramPalette } from './engineeringSvg';
+import { DiagramThemePalette, formatMathSVG, resolveEffectiveDiagramPalette } from './engineeringSvg';
 
 export type GeoCmd =
   | 'map_base'
@@ -604,10 +604,13 @@ function renderGeoMarkerSVG(it: GeoItem, pal: DiagramThemePalette): string {
   return g + lbl;
 }
 
+let geoRenderSeq = 0;
+
 export function renderGeoElements(
   doc: GeoDocModel,
   pal: DiagramThemePalette,
 ): { defs: string; layers: Array<{ id: string; svg: string }> } {
+  const renderTag = ++geoRenderSeq;
   const defs: string[] = [];
   const layers: Array<{ id: string; svg: string }> = [];
   let patIdx = 0;
@@ -615,7 +618,7 @@ export function renderGeoElements(
   const resolveFill = (litho: string, color: string, stroke: string) => {
     const base = color || geoDefaultFill(litho);
     if (!litho || litho === 'none' || litho === 'solid') return escSvg(base);
-    const id = `geo_pat_${patIdx++}`;
+    const id = `geo_${renderTag}_pat_${patIdx++}`;
     const def = geoLithoPatternDef(id, litho, base, stroke || pal.ink);
     if (def) {
       defs.push(def);
@@ -627,7 +630,7 @@ export function renderGeoElements(
   doc.items.forEach((it, idx) => {
     const chunks: string[] = [];
     if (it.cmd === 'map_base') {
-      chunks.push(renderBasemapSVG(it, pal, `geo_clip_${idx}`));
+      chunks.push(renderBasemapSVG(it, pal, `geo_${renderTag}_clip_${idx}`));
     } else if (it.cmd === 'map_image' && it.label) {
       chunks.push(`<image x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" href="${escSvg(it.label)}" preserveAspectRatio="none" opacity="${it.opacity}"/>`);
       chunks.push(`<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" fill="none" stroke="${pal.muted}" stroke-width="1"/>`);
@@ -697,11 +700,11 @@ export function renderGeoElements(
 }
 
 export function renderGeologySVG(code: string, theme: 'dark' | 'light'): string {
-  const pal = getDiagramPalette(theme);
   const doc = parseGeology(code);
   if (doc.items.length === 0 && !code.toLowerCase().includes('canvas')) {
     throw new Error('未识别到地质学绘图语句');
   }
+  const pal = resolveEffectiveDiagramPalette(theme, doc.customBg);
   const { defs, layers } = renderGeoElements(doc, pal);
   const elems = layers.map((l) => l.svg);
 

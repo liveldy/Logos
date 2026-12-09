@@ -24,6 +24,35 @@ export function getDiagramPalette(theme: 'dark' | 'light'): DiagramThemePalette 
   return { bg: '#ffffff', ink: '#111827', accent: '#9b7421', muted: '#4b5563', boxBg: '#faf8f2' };
 }
 
+export function isLightCanvasColor(raw: string): boolean {
+  const s = raw.trim().toLowerCase();
+  if (s === 'white' || s === '#fff' || s === '#ffffff') return true;
+  if (s === 'black' || s === '#000' || s === '#000000' || s === 'transparent') return false;
+  const m3 = s.match(/^#([0-9a-f]{3})$/);
+  const m6 = s.match(/^#([0-9a-f]{6})$/);
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  if (m3) {
+    r = parseInt(m3[1][0] + m3[1][0], 16);
+    g = parseInt(m3[1][1] + m3[1][1], 16);
+    b = parseInt(m3[1][2] + m3[1][2], 16);
+  } else if (m6) {
+    r = parseInt(m6[1].slice(0, 2), 16);
+    g = parseInt(m6[1].slice(2, 4), 16);
+    b = parseInt(m6[1].slice(4, 6), 16);
+  } else {
+    return false;
+  }
+  return 0.299 * r + 0.587 * g + 0.114 * b >= 150;
+}
+
+export function resolveEffectiveDiagramPalette(theme: 'dark' | 'light', customBg?: string): DiagramThemePalette {
+  const bg = (customBg || '').trim();
+  if (!bg || bg.toLowerCase() === 'transparent') return getDiagramPalette(theme);
+  return getDiagramPalette(isLightCanvasColor(bg) ? 'light' : 'dark');
+}
+
 export function escSvg(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }

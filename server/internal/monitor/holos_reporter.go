@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"runtime"
 	"strings"
 	"sync"
@@ -64,20 +65,72 @@ type Panel struct {
 	Actions     []PanelAction `json:"actions"`
 }
 
-type MetricsSnapshot struct {
-	UsersCount     int     `json:"users_count"`
-	BooksCount     int     `json:"books_count"`
-	DocsCount      int     `json:"docs_count"`
-	SharesTotal    int     `json:"shares_total"`
-	SharesPending  int     `json:"shares_pending"`
-	SharesApproved int     `json:"shares_approved"`
-	PythonWorkerUp bool    `json:"python_worker_up"`
-	HolosPanels    []Panel `json:"-"`
+const DefaultAppDescription = "知明 Logos — 知识库（书籍 + Markdown + LaTeX）、协同 AI 助手与科学工程绘图一体化工作台"
+
+type AppEntries struct {
+	OfficialURL        string `json:"official_url,omitempty"`
+	DocsURL            string `json:"docs_url,omitempty"`
+	WebURL             string `json:"web_url,omitempty"`
+	DesktopDownloadURL string `json:"desktop_download_url,omitempty"`
+	MobileDownloadURL  string `json:"mobile_download_url,omitempty"`
 }
 
-// Controller exposes runtime Holos monitor controls (immediate panel sync + callback token verification).
+type AccountStat struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+}
+
+type UserAccountSummary struct {
+	Username    string        `json:"username"`
+	DisplayName string        `json:"display_name,omitempty"`
+	Email       string        `json:"email,omitempty"`
+	Role        string        `json:"role,omitempty"`
+	Status      string        `json:"status,omitempty"`
+	Summary     string        `json:"summary,omitempty"`
+	Badges      []string      `json:"badges,omitempty"`
+	Stats       []AccountStat `json:"stats,omitempty"`
+	UpdatedAt   string        `json:"updated_at,omitempty"`
+}
+
+type MetricsSnapshot struct {
+	UsersCount     int                           `json:"users_count"`
+	BooksCount     int                           `json:"books_count"`
+	DocsCount      int                           `json:"docs_count"`
+	SharesTotal    int                           `json:"shares_total"`
+	SharesPending  int                           `json:"shares_pending"`
+	SharesApproved int                           `json:"shares_approved"`
+	PythonWorkerUp bool                          `json:"python_worker_up"`
+	HolosPanels    []Panel                       `json:"-"`
+	UserAccounts   map[string]UserAccountSummary `json:"-"`
+}
+
+// Controller exposes runtime Holos monitor controls (immediate panel sync, App Center callbacks, and callback verification).
 type Controller struct {
 	rep *reporter
+}
+
+func (c *Controller) SetEntriesBuilder(fn func() AppEntries) {
+	if c == nil || c.rep == nil {
+		return
+	}
+	c.rep.mu.Lock()
+	c.rep.entriesFn = fn
+	c.rep.mu.Unlock()
+}
+
+func (c *Controller) BuildEntries() AppEntries {
+	if c == nil || c.rep == nil {
+		return AppEntries{}
+	}
+	return c.rep.buildEntries()
+}
+
+// PushUserAccount proactively updates a single user's Logos account card on Holos (SSO_API Section 7 方式 A).
+func (c *Controller) PushUserAccount(ctx context.Context, holosSub string, acct UserAccountSummary) error {
+	if c == nil || c.rep == nil {
+		return nil
+	}
+	return c.rep.pushUserAccount(ctx, holosSub, acct)
 }
 
 func (c *Controller) SyncNow() {
@@ -174,6 +227,7 @@ type reporter struct {
 	syncToken     string
 	http          *http.Client
 	metricsFn     func(context.Context) MetricsSnapshot
+	entriesFn     func() AppEntries
 	syncTrigger   chan struct{}
 }
 
@@ -205,6 +259,38 @@ func (r *reporter) saveMeta(key, tok string) {
 	`, key, tok)
 }
 
+func (r *reporter) effectivePublicURL() string {
+	pub := strings.TrimRight(r.publicURL, "/")
+	if pub == "" {
+		pub = "https://logos.lmliheng.work"
+	}
+	return pub
+}
+
+func (r *reporter) iconURL() string {
+	return r.effectivePublicURL() + "/logos.png"
+}
+
+func (r *reporter) buildEntries() AppEntries {
+	r.mu.RLock()
+	fn := r.entriesFn
+	r.mu.RUnlock()
+	if fn != nil {
+		return fn()
+	}
+	pub := r.effectivePublicURL()
+	entries := AppEntries{
+		OfficialURL: pub + "/portal",
+		DocsURL:     strings.TrimSpace(os.Getenv("LOGOS_DOCS_URL")),
+		WebURL:      pub + "/",
+	}
+	if r.version != "" {
+		entries.DesktopDownloadURL = fmt.Sprintf("%s/downloads/Logos-v%s-Setup.exe", pub, r.version)
+		entries.MobileDownloadURL = fmt.Sprintf("%s/downloads/Logos-v%s.apk", pub, r.version)
+	}
+	return entries
+}
+
 func (r *reporter) buildData(ctx context.Context) map[string]any {
 	m := MetricsSnapshot{}
 	if r.metricsFn != nil {
@@ -214,7 +300,7 @@ func (r *reporter) buildData(ctx context.Context) map[string]any {
 	if panels == nil {
 		panels = []Panel{}
 	}
-	return map[string]any{
+	out := map[string]any{
 		"users_count":      m.UsersCount,
 		"books_count":      m.BooksCount,
 		"docs_count":       m.DocsCount,
@@ -227,13 +313,14 @@ func (r *reporter) buildData(ctx context.Context) map[string]any {
 		"server_port":      r.port,
 		"holos_panels":     panels,
 	}
+	if len(m.UserAccounts) > 0 {
+		out["user_accounts"] = m.UserAccounts
+	}
+	return out
 }
 
 func (r *reporter) connect(ctx context.Context) bool {
-	pub := r.publicURL
-	if pub == "" {
-		pub = "https://logos.lmliheng.work"
-	}
+	pub := r.effectivePublicURL()
 	r.mu.RLock()
 	cbTok := r.callbackToken
 	r.mu.RUnlock()
@@ -245,6 +332,9 @@ func (r *reporter) connect(ctx context.Context) bool {
 		"service_port":   r.port,
 		"health_path":    "/api/system/status",
 		"version":        r.version,
+		"description":    DefaultAppDescription,
+		"icon_url":       r.iconURL(),
+		"entries":        r.buildEntries(),
 		"callback_url":   r.callbackURL,
 		"callback_token": cbTok,
 		"redirect_uris": []string{
@@ -321,6 +411,9 @@ func (r *reporter) syncOnce(ctx context.Context, statusOverride string) bool {
 		"health_path":    "/api/system/status",
 		"version":        r.version,
 		"status":         status,
+		"description":    DefaultAppDescription,
+		"icon_url":       r.iconURL(),
+		"entries":        r.buildEntries(),
 		"callback_url":   r.callbackURL,
 		"callback_token": cbTok,
 		"data":           data,
@@ -346,6 +439,60 @@ func (r *reporter) syncOnce(ctx context.Context, statusOverride string) bool {
 		return false
 	}
 	return resp.StatusCode < 300
+}
+
+func (r *reporter) pushUserAccount(ctx context.Context, holosSub string, acct UserAccountSummary) error {
+	holosSub = strings.TrimSpace(holosSub)
+	if r.baseURL == "" || r.clientID == "" || holosSub == "" {
+		return nil
+	}
+	r.mu.RLock()
+	syncTok := r.syncToken
+	r.mu.RUnlock()
+	if syncTok == "" {
+		if !r.connect(ctx) {
+			return fmt.Errorf("holos sync token unavailable")
+		}
+		r.mu.RLock()
+		syncTok = r.syncToken
+		r.mu.RUnlock()
+	}
+	if syncTok == "" {
+		return fmt.Errorf("holos sync token unavailable")
+	}
+
+	payload := map[string]any{
+		"client_id": r.clientID,
+		"holos_sub": holosSub,
+		"account":   acct,
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.baseURL+"/api/v1/program/user-account", bytes.NewReader(raw))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+syncTok)
+	req.Header.Set("X-Client-Secret", r.secret)
+
+	resp, err := r.http.Do(req)
+	if err != nil {
+		return err
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		r.mu.Lock()
+		r.syncToken = ""
+		r.mu.Unlock()
+		return fmt.Errorf("holos user-account push unauthorized (http %d)", resp.StatusCode)
+	}
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("holos user-account push failed (http %d)", resp.StatusCode)
+	}
+	return nil
 }
 
 func (r *reporter) run(ctx context.Context) {

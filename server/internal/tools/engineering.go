@@ -63,6 +63,48 @@ func getEngPalette(theme string) engPalette {
 	}
 }
 
+func isLightCanvasHex(raw string) bool {
+	s := strings.TrimSpace(strings.ToLower(raw))
+	switch s {
+	case "white", "#fff", "#ffffff":
+		return true
+	case "black", "#000", "#000000", "transparent", "":
+		return false
+	}
+	if !strings.HasPrefix(s, "#") {
+		return false
+	}
+	h := s[1:]
+	var r, g, b int
+	switch len(h) {
+	case 3:
+		_, err := fmt.Sscanf(h, "%1x%1x%1x", &r, &g, &b)
+		if err != nil {
+			return false
+		}
+		r, g, b = r*17, g*17, b*17
+	case 6:
+		_, err := fmt.Sscanf(h, "%2x%2x%2x", &r, &g, &b)
+		if err != nil {
+			return false
+		}
+	default:
+		return false
+	}
+	return 0.299*float64(r)+0.587*float64(g)+0.114*float64(b) >= 150
+}
+
+func resolveEffectiveEngPalette(theme, customBg string) engPalette {
+	bg := strings.TrimSpace(customBg)
+	if bg == "" || strings.EqualFold(bg, "transparent") {
+		return getEngPalette(theme)
+	}
+	if isLightCanvasHex(bg) {
+		return getEngPalette("light")
+	}
+	return getEngPalette("dark")
+}
+
 var engLatexMacros = map[string]string{
 	"alpha": "α", "beta": "β", "gamma": "γ", "delta": "δ", "epsilon": "ε", "varepsilon": "ε",
 	"zeta": "ζ", "eta": "η", "theta": "θ", "vartheta": "ϑ", "iota": "ι", "kappa": "κ",

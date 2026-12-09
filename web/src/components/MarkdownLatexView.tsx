@@ -318,12 +318,160 @@ function buildFunctionPlotOptions(cleanCode: string, target: HTMLElement, width:
   };
 }
 
+let diagScopeSeq = 0;
+
+function rewriteUrlAndHrefAttrs(fragment: string, scope: string, idSet: Set<string>): string {
+  return fragment
+    .replace(/\bid\s*=\s*(['"])([^'"]+)\1/g, (m, q, id) => (idSet.has(id) ? `id=${q}${scope}_${id}${q}` : m))
+    .replace(/url\(\s*(?:&quot;|['"])?#([^)'"&\s]+)(?:&quot;|['"])?\s*\)/g, (m, id) =>
+      idSet.has(id) ? `url(#${scope}_${id})` : m,
+    )
+    .replace(/((?:xlink:)?href\s*=\s*['"])#([^'"]+)(['"])/gi, (m, pre, id, suf) =>
+      idSet.has(id) ? `${pre}#${scope}_${id}${suf}` : m,
+    );
+}
+
+function isCssHexLiteral(id: string): boolean {
+  return /^(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(id);
+}
+
+function scopeCssRulesBlock(css: string, rootId: string, scope: string, idSet: Set<string>): string {
+  let out = css
+    .replace(/url\(\s*['"]?#([^)'"\s]+)['"]?\s*\)/g, (m, id) => (idSet.has(id) ? `url(#${scope}_${id})` : m))
+    .replace(/#([A-Za-z0-9_.:-]+)/g, (m, id) =>
+      idSet.has(id) && !isCssHexLiteral(id) ? `#${scope}_${id}` : m,
+    );
+  if (!rootId) return out;
+  return out.replace(/(^|[}\s;])([^{}@;][^{}]*?)\{/g, (m, pre, selectors: string) => {
+    const trimmed = selectors.trim();
+    if (!trimmed || trimmed.startsWith('@') || trimmed.startsWith('/*')) return m;
+    const scoped = selectors
+      .split(',')
+      .map((s) => {
+        const part = s.trim();
+        if (!part) return s;
+        if (part.includes(`#${rootId}`)) return part;
+        if (/^(?:svg|:root)\b/i.test(part)) return part.replace(/^(?:svg|:root)\b/i, `#${rootId}`);
+        return `#${rootId} ${part}`;
+      })
+      .join(', ');
+    return `${pre}${scoped}{`;
+  });
+}
+
+/**
+ * Isolates all declared SVG IDs (patterns, clipPaths, gradients, markers, glyphs)
+ * and optional `<style>` selectors per DiagramBlock instance so hidden `display: none`
+ * containers (e.g. KnowledgeBasePane behind SharedZonePane) or multiple diagrams on
+ * the same page never hijack `url(#...)` or `href="#..."` lookups in Chromium.
+ */
+function scopeSvgDefsAndRefs(svgHtml: string, scope: string, scopeStyles = false): string {
+  if (!svgHtml) return svgHtml;
+  const idSet = new Set<string>();
+  svgHtml.replace(/\bid\s*=\s*(['"])([^'"]+)\1/g, (_m, _q, id) => {
+    if (id && !id.startsWith(`${scope}_`)) idSet.add(id);
+    return _m;
+  });
+
+  let rootId = '';
+  let patched = svgHtml;
+  const rootMatch = patched.match(/<svg\b([^>]*)>/i);
+  if (rootMatch) {
+    const attrs = rootMatch[1] || '';
+    const existingIdMatch = attrs.match(/\bid\s*=\s*(['"])([^'"]+)\1/);
+    if (existingIdMatch) {
+      const existing = existingIdMatch[2];
+      rootId = existing.startsWith(`${scope}_`) ? existing : `${scope}_${existing}`;
+    } else if (scopeStyles) {
+      rootId = `${scope}_svgroot`;
+      patched = patched.replace(/<svg\b/i, `<svg id="${rootId}"`);
+    }
+  }
+
+  if (idSet.size === 0 && (!scopeStyles || !rootId)) return patched;
+
+  const styleRe = /<style\b([^>]*)>([\s\S]*?)<\/style>/gi;
+  let result = '';
+  let lastIdx = 0;
+  let m: RegExpExecArray | null;
+  while ((m = styleRe.exec(patched)) !== null) {
+    result += rewriteUrlAndHrefAttrs(patched.slice(lastIdx, m.index), scope, idSet);
+    const scopedCss = scopeCssRulesBlock(m[2] || '', scopeStyles ? rootId : '', scope, idSet);
+    result += `<style${m[1] || ''}>${scopedCss}</style>`;
+    lastIdx = m.index + m[0].length;
+  }
+  result += rewriteUrlAndHrefAttrs(patched.slice(lastIdx), scope, idSet);
+  return result;
+}
+
+const SVG_URL_REF_ATTRS = [
+  'clip-path',
+  'fill',
+  'stroke',
+  'mask',
+  'filter',
+  'marker-start',
+  'marker-mid',
+  'marker-end',
+  'style',
+] as const;
+
+function scopeSvgElementDom(svgEl: SVGElement | null, scope: string): void {
+  if (!svgEl) return;
+  const idMap = new Map<string, string>();
+  const register = (el: Element) => {
+    const cur = el.getAttribute('id');
+    if (cur && !cur.startsWith(`${scope}_`)) {
+      const next = `${scope}_${cur}`;
+      idMap.set(cur, next);
+      el.setAttribute('id', next);
+    }
+  };
+  register(svgEl);
+  svgEl.querySelectorAll('[id]').forEach(register);
+  if (idMap.size === 0) return;
+
+  const rewriteUrlAttr = (val: string) =>
+    val.replace(/url\(\s*['"]?#([^)'"\s]+)['"]?\s*\)/g, (m, id) => {
+      const mapped = idMap.get(id);
+      return mapped ? `url(#${mapped})` : m;
+    });
+
+  const nodes: Element[] = [svgEl, ...Array.from(svgEl.querySelectorAll('*'))];
+  for (const el of nodes) {
+    for (const attr of SVG_URL_REF_ATTRS) {
+      const val = el.getAttribute(attr);
+      if (val && val.includes('url(')) {
+        el.setAttribute(attr, rewriteUrlAttr(val));
+      }
+    }
+    const href = el.getAttribute('href');
+    if (href && href.startsWith('#')) {
+      const mapped = idMap.get(href.slice(1));
+      if (mapped) el.setAttribute('href', `#${mapped}`);
+    }
+    const xHref = el.getAttributeNS('http://www.w3.org/1999/xlink', 'href') || el.getAttribute('xlink:href');
+    if (xHref && xHref.startsWith('#')) {
+      const mapped = idMap.get(xHref.slice(1));
+      if (mapped) el.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', `#${mapped}`);
+    }
+    if (el.tagName.toLowerCase() === 'style' && el.textContent) {
+      el.textContent = scopeCssRulesBlock(el.textContent, '', scope, new Set(idMap.keys()));
+    }
+  }
+}
+
 const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'light' }> = ({
   lang,
   code,
   theme,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const diagScopeRef = useRef<string>('');
+  if (!diagScopeRef.current) {
+    diagScopeRef.current = `diag_${++diagScopeSeq}`;
+  }
+  const scope = diagScopeRef.current;
   const [svgHtml, setSvgHtml] = useState<string>('');
   const [err, setErr] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
@@ -332,6 +480,8 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
 
   useEffect(() => {
     let cancelled = false;
+    let observer: ResizeObserver | null = null;
+    let rafId = 0;
     const key = `${lang}::${theme}::${code}`;
 
     setErr('');
@@ -344,7 +494,7 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
       if (INSTANT_VECTOR_LANGS.has(lang)) {
         try {
           const svg = renderInstantVectorSVG(lang, code, theme);
-          if (!cancelled) setSvgHtml(svg);
+          if (!cancelled) setSvgHtml(scopeSvgDefsAndRefs(svg, scope));
         } catch (e: any) {
           if (!cancelled) setErr(e?.message || '图形语法错误');
         }
@@ -354,7 +504,7 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
       if (SERVER_DIAGRAM_LANGS.has(lang)) {
         const cached = svgCache.get(key);
         if (cached) {
-          setSvgHtml(cached);
+          setSvgHtml(scopeSvgDefsAndRefs(cached, scope));
           return;
         }
         setLoading(true);
@@ -365,7 +515,7 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
           if (!cancelled) {
             if (svg) {
               svgCache.set(key, svg);
-              setSvgHtml(svg);
+              setSvgHtml(scopeSvgDefsAndRefs(svg, scope));
             } else {
               setErr('未返回 SVG 图形');
             }
@@ -395,7 +545,7 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
           });
           await mermaid.parse(fixed);
           const { svg } = await mermaid.render(id, fixed, sandbox);
-          if (!cancelled) setSvgHtml(svg);
+          if (!cancelled) setSvgHtml(scopeSvgDefsAndRefs(svg, scope));
         } catch (e: any) {
           if (!cancelled) setErr(e?.message || 'Mermaid 语法错误');
         } finally {
@@ -410,52 +560,90 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
           const obj = formatSpecStrings(JSON.parse(meta.cleanCode));
           const skin = WaveDrom.waveSkin || {};
           const jsonml = WaveDrom.renderAny(0, obj, skin);
-          const html = WaveDrom.onml.stringify(jsonml);
-          if (!cancelled) setSvgHtml(html);
+          const html = normalizeRenderedSVG(WaveDrom.onml.stringify(jsonml));
+          if (!cancelled) setSvgHtml(scopeSvgDefsAndRefs(html, scope, true));
         } catch (e: any) {
           if (!cancelled) setErr(e?.message || 'WaveDrom JSON 错误');
         }
         return;
       }
 
-      if (lang === 'mathplot') {
-        requestAnimationFrame(() => {
-          if (cancelled || !containerRef.current) return;
+      if (lang === 'mathplot' || lang === 'vega-lite') {
+        let lastWidth = -1;
+        let rendering = false;
+        const renderResponsiveCanvas = async () => {
+          if (cancelled || !containerRef.current || rendering) return;
+          const measured = containerRef.current.clientWidth;
+          // Hidden tabs (`display: none`) have clientWidth === 0; defer until visible
+          if (measured <= 40) return;
+          if (lastWidth > 0 && Math.abs(measured - lastWidth) < 24) return;
+          rendering = true;
+          lastWidth = measured;
           try {
             containerRef.current.innerHTML = '';
-            const measured = containerRef.current.clientWidth;
-            const w = measured > 120 ? Math.min(580, measured - 20) : 480;
-            functionPlot(buildFunctionPlotOptions(meta.cleanCode, containerRef.current, w, 320));
+            if (lang === 'mathplot') {
+              const w = Math.max(240, Math.min(580, measured - 16));
+              const h = Math.round(Math.max(220, Math.min(340, w * 0.56)));
+              functionPlot(buildFunctionPlotOptions(meta.cleanCode, containerRef.current, w, h));
+              const svgEl = containerRef.current.querySelector('svg');
+              if (svgEl) {
+                if (!svgEl.getAttribute('viewBox')) {
+                  const sw = svgEl.getAttribute('width') || String(w);
+                  const sh = svgEl.getAttribute('height') || String(h);
+                  svgEl.setAttribute('viewBox', `0 0 ${sw} ${sh}`);
+                }
+                scopeSvgElementDom(svgEl, scope);
+              }
+            } else {
+              const spec = formatSpecStrings(JSON.parse(meta.cleanCode));
+              const patchedSpec =
+                spec.width === 'container' && measured > 40
+                  ? { ...spec, width: Math.max(220, Math.min(560, measured - 48)), background: 'transparent' }
+                  : { ...spec, background: 'transparent' };
+              await embed(containerRef.current, patchedSpec, {
+                actions: false,
+                renderer: 'svg',
+                theme: theme === 'dark' ? 'dark' : undefined,
+              });
+              if (cancelled || !containerRef.current) return;
+              const svgEl = containerRef.current.querySelector('svg');
+              if (svgEl) {
+                if (!svgEl.getAttribute('viewBox')) {
+                  const sw = svgEl.getAttribute('width');
+                  const sh = svgEl.getAttribute('height');
+                  if (sw && sh) svgEl.setAttribute('viewBox', `0 0 ${sw} ${sh}`);
+                }
+                scopeSvgElementDom(svgEl, scope);
+              }
+            }
           } catch (e: any) {
-            if (!cancelled) setErr(e?.message || 'MathPlot 语法错误');
+            if (!cancelled) {
+              setErr(e?.message || (lang === 'mathplot' ? 'MathPlot 语法错误' : 'Vega-Lite 语法错误'));
+            }
+          } finally {
+            rendering = false;
           }
-        });
-        return;
-      }
+        };
 
-      if (lang === 'vega-lite') {
-        requestAnimationFrame(async () => {
-          if (cancelled || !containerRef.current) return;
-          try {
-            containerRef.current.innerHTML = '';
-            const spec = formatSpecStrings(JSON.parse(meta.cleanCode));
-            await embed(
-              containerRef.current,
-              { ...spec, background: 'transparent' },
-              { actions: false, renderer: 'svg', theme: theme === 'dark' ? 'dark' : undefined },
-            );
-          } catch (e: any) {
-            if (!cancelled) setErr(e?.message || 'Vega-Lite 语法错误');
-          }
+        rafId = requestAnimationFrame(() => {
+          void renderResponsiveCanvas();
         });
+        if (typeof ResizeObserver !== 'undefined' && containerRef.current) {
+          observer = new ResizeObserver(() => {
+            void renderResponsiveCanvas();
+          });
+          observer.observe(containerRef.current);
+        }
       }
     }
 
     render();
     return () => {
       cancelled = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      if (observer) observer.disconnect();
     };
-  }, [lang, code, theme, meta.cleanCode]);
+  }, [lang, code, theme, meta.cleanCode, scope]);
 
   // #4 Directly embed the pure diagram graphic with no border box or "图形引擎:" header banner
   return (

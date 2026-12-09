@@ -1,4 +1,4 @@
-import { DiagramThemePalette, formatMathSVG, getDiagramPalette } from './engineeringSvg';
+import { DiagramThemePalette, formatMathSVG, getDiagramPalette, resolveEffectiveDiagramPalette } from './engineeringSvg';
 
 export type DrawCmd =
   | 'pen'
@@ -434,10 +434,15 @@ export function renderDrawItemSVG(it: DrawItem): string {
 }
 
 export function renderDrawSVG(code: string, theme: 'dark' | 'light'): string {
-  const pal: DiagramThemePalette = getDiagramPalette(theme);
-  const doc = parseDraw(code, pal.ink);
+  let pal: DiagramThemePalette = getDiagramPalette(theme);
+  let doc = parseDraw(code, pal.ink);
   if (doc.items.length === 0 && !code.toLowerCase().includes('canvas')) {
     throw new Error('未识别到自定义绘图指令');
+  }
+  const effectivePal = resolveEffectiveDiagramPalette(theme, doc.customBg);
+  if (effectivePal.ink !== pal.ink) {
+    pal = effectivePal;
+    doc = parseDraw(code, pal.ink);
   }
   const bg = doc.customBg || pal.bg;
   const topPad = doc.title ? 28 : 0;

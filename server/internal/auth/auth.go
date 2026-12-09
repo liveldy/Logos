@@ -388,6 +388,30 @@ func (s *Service) GetUser(uid string) (*User, error) {
 	return &u, nil
 }
 
+// LookupUserByHolosOrUsername resolves a local Logos account by Holos sub (or id) first,
+// falling back to a case-insensitive username match for App Center callbacks.
+func (s *Service) LookupUserByHolosOrUsername(holosSub, username string) (*User, error) {
+	if s == nil || s.store == nil {
+		return nil, sql.ErrNoRows
+	}
+	sub := strings.TrimSpace(holosSub)
+	uname := strings.TrimSpace(username)
+	var uid string
+	if sub != "" {
+		err := s.store.DB.QueryRow(`SELECT id FROM users WHERE holos_sub = ? OR id = ? LIMIT 1`, sub, sub).Scan(&uid)
+		if err == nil && uid != "" {
+			return s.GetUser(uid)
+		}
+	}
+	if uname != "" {
+		err := s.store.DB.QueryRow(`SELECT id FROM users WHERE LOWER(username) = LOWER(?) LIMIT 1`, uname).Scan(&uid)
+		if err == nil && uid != "" {
+			return s.GetUser(uid)
+		}
+	}
+	return nil, sql.ErrNoRows
+}
+
 func (s *Service) CalcUsedBytes(uid string) int64 {
 	if uid == "" {
 		return 0

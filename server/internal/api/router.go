@@ -204,7 +204,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.7.5"
+const CurrentAppVersion = "1.7.6"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -327,6 +327,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/share/items/{id}/comments", s.handleListShareComments)
 	mux.HandleFunc("POST /api/share/items/{id}/comments", s.handleCreateShareComment)
 	mux.HandleFunc("DELETE /api/share/items/{id}/comments/{commentId}", s.handleDeleteShareComment)
+	mux.HandleFunc("GET /api/holos/app-center", s.handleHolosAppCenter)
 	mux.HandleFunc("POST /api/holos/actions", s.handleHolosAction)
 	mux.HandleFunc("GET /api/holos/shares", s.handleHolosListShares)
 	mux.HandleFunc("GET /api/holos/shares/{id}", s.handleHolosGetShare)
@@ -560,6 +561,19 @@ func (s *Server) handleHolosExchange(w http.ResponseWriter, r *http.Request) {
 	}
 	s.kbMgr.SeedCloudUserIfEmpty(user.ID)
 	user.UsedBytes = s.authSvc.CalcUsedBytes(user.ID)
+	if s.holosCtrl != nil && strings.TrimSpace(user.HolosSub) != "" {
+		acct := s.BuildUserAccountSummary(user)
+		sub := strings.TrimSpace(user.HolosSub)
+		parentCtx := s.bgCtx
+		if parentCtx == nil {
+			parentCtx = context.Background()
+		}
+		go func() {
+			pCtx, cancel := context.WithTimeout(parentCtx, 5*time.Second)
+			defer cancel()
+			_ = s.holosCtrl.PushUserAccount(pCtx, sub, acct)
+		}()
+	}
 	s.auditLog(r, audit.LevelInfo, "auth", user.ID, "holos_login", fmt.Sprintf("用户 %s 通过 Holos SSO 登录 (client=%s, new=%v)", firstNonEmpty(user.DisplayName, user.Username, user.Email, user.ID), in.ClientType, isNew), fmt.Sprintf("email=%s", user.Email))
 	status := 200
 	if isNew {
@@ -1629,7 +1643,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.0.5"
+	portableVer := "1.0.6"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1638,7 +1652,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 修复特定状态下界面触发 React #300 渲染异常，排查并消除桌面端 Win32 回调表泄漏引发的偶发闪退、跨线程窗口阻塞无响应与检索高频重连卡顿，新增服务端异常崩溃自动恢复保护\n2. 文档阅读/编辑/可视化等非双分栏视图新增 1–6 级标题可收起大纲导航面板，点击章节标题可一键平滑跳转至对应位置\n3. 共享区详情新增评论讨论区，支持完整的 Logos 规范 Markdown（含 LaTeX 公式与科研图表）、实时预览、作者/发布者删除管理及新评论实时提醒\n4. 同步更新离线便携版 v1.0.5（Logos-Portable-v1.0.5.exe），完整同步正式版客户端稳定性修复与文档大纲导航功能",
+		"changelog":               "1. 全面排查并修复知识库与共享区多引擎科学绘图渲染不一致问题：对 Geology 岩性填充/裁剪模式、Chemistry 圆底烧瓶液体裁剪、WaveDrom 时序与样式表、Vega-Lite 裁剪 ID、D2/Mermaid 服务端矢量图及 MathPlot 响应式尺寸与暗色主题对比度进行实例级作用域隔离\n2. 接入月印万川 Holos 第七节应用中心扩展回调与图标同步（上报 icon_url、description 与官方/文档/网页/下载 entries，新增 GET /api/holos/app-center 实时查询接口、登录即推 POST /api/v1/program/user-account 与定期 sync user_accounts 汇总）\n3. 同步更新离线便携版 v1.0.6（Logos-Portable-v1.0.6.exe），完整同步多引擎绘图 SVG 作用域隔离与响应式暗色渲染修复",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

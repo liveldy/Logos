@@ -415,6 +415,8 @@ function drawLiquidBubbles(cx: number, yTop: number, yBot: number, span: number,
   return out;
 }
 
+let chemRenderSeq = 0;
+
 export function drawChemistryItem(item: ChemItem, pal: DiagramThemePalette): string {
   const { kind, x1, y1, flags, label } = item;
   const x2 = item.x2 ?? x1 + 60;
@@ -521,7 +523,7 @@ export function drawChemistryItem(item: ChemItem, pal: DiagramThemePalette): str
       const neckJoinY = cy - Math.sqrt(Math.max(0, r * r - (nw / 2) * (nw / 2)));
       let inner = '';
       if (liqPct > 0) {
-        const clipId = `rf_${item.id}`;
+        const clipId = `chem_rf_${++chemRenderSeq}_${item.id}`;
         const ly = cy + r - (2 * r * Math.min(92, liqPct)) / 100;
         inner += `<defs><clipPath id="${clipId}"><circle cx="${x1.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(r - 1.5).toFixed(1)}"/></clipPath></defs>`;
         inner += `<rect x="${(x1 - r).toFixed(1)}" y="${ly.toFixed(1)}" width="${(2 * r).toFixed(1)}" height="${(2 * r).toFixed(1)}" fill="${liqSpec.fill}" clip-path="url(#${clipId})"/>`;
