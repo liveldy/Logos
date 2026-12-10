@@ -562,6 +562,9 @@ func migrate(db *sql.DB) error {
 		`ALTER TABLE chat_sessions ADD COLUMN archived_at TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE books ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE documents ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE users ADD COLUMN holos_role TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE users ADD COLUMN holos_is_admin INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE users ADD COLUMN holos_is_top_admin INTEGER NOT NULL DEFAULT 0`,
 	} {
 		_, _ = db.Exec(alt)
 	}

@@ -743,3 +743,170 @@ func TestSharePublisherNameAndExportPDFRoute(t *testing.T) {
 		t.Fatalf("expected 400 for image PDF export, got %d (%s)", rrImg.Code, rrImg.Body.String())
 	}
 }
+
+func TestAdminAndTopAdminShareBypassModeration(t *testing.T) {
+	mockHolos := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/oauth2/introspect":
+			_ = json.NewEncoder(w).Encode(map[string]any{"active": true})
+		case "/oauth2/userinfo":
+			authHdr := r.Header.Get("Authorization")
+			if strings.Contains(authHdr, "tok_live_top") {
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"sub":          "sub_u_live_top",
+					"username":     "LiveTopAdmin",
+					"display_name": "Nars",
+					"role":         "top_admin",
+					"is_admin":     true,
+					"is_top_admin": true,
+				})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"sub":          "sub_u_reg",
+				"username":     "RegUser",
+				"display_name": "RegUser",
+				"role":         "user",
+				"is_admin":     false,
+				"is_top_admin": false,
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer mockHolos.Close()
+
+	t.Setenv("HOLOS_BASE_URL", mockHolos.URL)
+	cfg, store, authSvc, kbMgr, mgr := setupShareTestEnv(t)
+
+	seedTestUser(t, store, "u_reg", "RegUser", auth.DefaultQuotaBytes)
+	seedTestUser(t, store, "u_admin", "AdminUser", auth.DefaultQuotaBytes)
+	_, _ = store.DB.Exec(`UPDATE users SET holos_role = 'admin', holos_is_admin = 1 WHERE id = 'u_admin'`)
+	// Pre-v1.8.4 existing admin session (empty holos_role in DB, resolved live via Holos userinfo)
+	seedTestUser(t, store, "u_live_top", "Nars", auth.DefaultQuotaBytes)
+	_, _ = store.DB.Exec(`UPDATE users SET holos_access_token = 'tok_live_top' WHERE id = 'u_live_top'`)
+
+	reg := tools.NewRegistry(store)
+	asst := ai.NewAssistant(cfg, store, kbMgr, reg)
+	pyWorker := tools.NewPyWorker(cfg)
+	pdfExp := tools.NewPDFExporter(cfg, nil, pyWorker)
+	bus := api.NewBroadcaster()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ctrl := monitor.StartHolosReporter(ctx, cfg, store, api.CurrentAppVersion, nil)
+	srv := api.NewServer(cfg, authSvc, kbMgr, mgr, ctrl, reg, asst, pyWorker, pdfExp, bus, "")
+	handler := srv.Handler()
+
+	postShareJSON := func(uid string, payload map[string]any) share.ShareItem {
+		t.Helper()
+		b, _ := json.Marshal(payload)
+		req := httptest.NewRequest(http.MethodPost, "/api/share/items", bytes.NewReader(b))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+authSvc.IssueToken(uid))
+		rr := httptest.NewRecorder()
+		handler.ServeHTTP(rr, req)
+		if rr.Code != http.StatusCreated {
+			t.Fatalf("POST /api/share(%s) unexpected status=%d body=%s", uid, rr.Code, rr.Body.String())
+		}
+		var out struct {
+			OK   bool            `json:"ok"`
+			Item share.ShareItem `json:"item"`
+		}
+		if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil || !out.OK {
+			t.Fatalf("decode share response failed: err=%v body=%s", err, rr.Body.String())
+		}
+		return out.Item
+	}
+
+	// 1. Regular user doc/book must enter moderation queue (pending)
+	regDoc := postShareJSON("u_reg", map[string]any{
+		"kind":    "doc",
+		"title":   "普通用户文档",
+		"content": "# 笔记\n\n需要审核。",
+	})
+	if regDoc.Status != share.StatusPending {
+		t.Fatalf("expected regular user doc to be pending, got %s", regDoc.Status)
+	}
+
+	// 2. Holos admin user creates doc & book -> immediately approved without moderation
+	adminDoc := postShareJSON("u_admin", map[string]any{
+		"kind":    "doc",
+		"title":   "管理员免审文档",
+		"content": "# 管理员文档\n\n直接公开。",
+	})
+	if adminDoc.Status != share.StatusApproved || !strings.Contains(adminDoc.ReviewedBy, "管理员直通免审") {
+		t.Fatalf("expected admin doc auto-approved, got status=%s reviewedBy=%q", adminDoc.Status, adminDoc.ReviewedBy)
+	}
+
+	adminBook := postShareJSON("u_admin", map[string]any{
+		"kind":  "book",
+		"title": "管理员免审书籍",
+		"chapters": []map[string]any{
+			{"title": "第一章", "content": "# Ch1\n\nBody"},
+		},
+	})
+	if adminBook.Status != share.StatusApproved {
+		t.Fatalf("expected admin book auto-approved, got %s", adminBook.Status)
+	}
+
+	// 3. Updating a shared book as admin keeps it approved without re-entering pending queue
+	updBody, _ := json.Marshal(map[string]any{
+		"title": "管理员免审书籍 v2",
+		"chapters": []map[string]any{
+			{"title": "第一章", "content": "# Ch1\n\nUpdated body"},
+			{"title": "第二章", "content": "# Ch2\n\nMore body"},
+		},
+	})
+	reqUpd := httptest.NewRequest(http.MethodPut, "/api/share/items/"+adminBook.ID, bytes.NewReader(updBody))
+	reqUpd.Header.Set("Content-Type", "application/json")
+	reqUpd.Header.Set("Authorization", "Bearer "+authSvc.IssueToken("u_admin"))
+	rrUpd := httptest.NewRecorder()
+	handler.ServeHTTP(rrUpd, reqUpd)
+	if rrUpd.Code != http.StatusOK {
+		t.Fatalf("PUT /api/share/items unexpected code=%d body=%s", rrUpd.Code, rrUpd.Body.String())
+	}
+	var updOut struct {
+		OK   bool            `json:"ok"`
+		Item share.ShareItem `json:"item"`
+	}
+	_ = json.Unmarshal(rrUpd.Body.Bytes(), &updOut)
+	if updOut.Item.Status != share.StatusApproved {
+		t.Fatalf("expected updated admin book to remain approved, got %s", updOut.Item.Status)
+	}
+
+	// 4. Existing top_admin session (backfilled live from Holos /oauth2/userinfo) publishes multipart image & doc -> approved immediately
+	var mp bytes.Buffer
+	mw := multipart.NewWriter(&mp)
+	_ = mw.WriteField("kind", "image")
+	_ = mw.WriteField("title", "顶级管理员图像")
+	fw, _ := mw.CreateFormFile("file", "top_admin.png")
+	_, _ = fw.Write([]byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00})
+	_ = mw.Close()
+
+	reqImg := httptest.NewRequest(http.MethodPost, "/api/share/items", &mp)
+	reqImg.Header.Set("Content-Type", mw.FormDataContentType())
+	reqImg.Header.Set("Authorization", "Bearer "+authSvc.IssueToken("u_live_top"))
+	rrImg := httptest.NewRecorder()
+	handler.ServeHTTP(rrImg, reqImg)
+	if rrImg.Code != http.StatusCreated {
+		t.Fatalf("POST /api/share multipart unexpected code=%d body=%s", rrImg.Code, rrImg.Body.String())
+	}
+	var imgOut struct {
+		OK   bool            `json:"ok"`
+		Item share.ShareItem `json:"item"`
+	}
+	_ = json.Unmarshal(rrImg.Body.Bytes(), &imgOut)
+	if imgOut.Item.Status != share.StatusApproved || !strings.Contains(imgOut.Item.ReviewedBy, "顶级管理员直通免审") {
+		t.Fatalf("expected top_admin image auto-approved, got status=%s reviewedBy=%q", imgOut.Item.Status, imgOut.Item.ReviewedBy)
+	}
+
+	// 5. GET /api/auth/me exposes role/is_admin/is_top_admin to frontend
+	reqMe := httptest.NewRequest(http.MethodGet, "/api/auth/me", nil)
+	reqMe.Header.Set("Authorization", "Bearer "+authSvc.IssueToken("u_live_top"))
+	rrMe := httptest.NewRecorder()
+	handler.ServeHTTP(rrMe, reqMe)
+	if rrMe.Code != http.StatusOK || !strings.Contains(rrMe.Body.String(), `"is_top_admin":true`) || !strings.Contains(rrMe.Body.String(), `"role":"top_admin"`) {
+		t.Fatalf("GET /api/auth/me missing admin role fields: code=%d body=%s", rrMe.Code, rrMe.Body.String())
+	}
+}

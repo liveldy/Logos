@@ -66,10 +66,19 @@ type User struct {
 	DisplayName string            `json:"display_name,omitempty"`
 	AvatarURL   string            `json:"avatar_url,omitempty"`
 	Email       string            `json:"email"`
+	HolosRole   string            `json:"role,omitempty"`
+	IsAdmin     bool              `json:"is_admin,omitempty"`
+	IsTopAdmin  bool              `json:"is_top_admin,omitempty"`
 	QuotaBytes  int64             `json:"quota_bytes"`
 	UsedBytes   int64             `json:"used_bytes"`
 	Membership  *MembershipStatus `json:"membership,omitempty"`
 	CreatedAt   string            `json:"created_at"`
+}
+
+// HasShareBypassPrivilege reports whether the Holos user holds admin or top_admin privileges
+// allowing direct shared-zone publishing/updating without entering the moderation queue.
+func (u *User) HasShareBypassPrivilege() bool {
+	return u != nil && (u.IsAdmin || u.IsTopAdmin || isHolosAdminRole(u.HolosRole))
 }
 
 type Service struct {
@@ -364,11 +373,13 @@ func (s *Service) GetUser(uid string) (*User, error) {
 		return nil, ErrUnauthorized
 	}
 	var u User
-	var subNull, uNull, dnNull, avNull, eNull sql.NullString
+	var subNull, uNull, dnNull, avNull, eNull, roleNull sql.NullString
+	var isAdminInt, isTopAdminInt int
 	err := s.store.DB.QueryRow(`
-		SELECT id, holos_sub, username, display_name, avatar_url, email, quota_bytes, created_at
+		SELECT id, holos_sub, username, display_name, avatar_url, email, quota_bytes, created_at,
+		       COALESCE(holos_role,''), COALESCE(holos_is_admin,0), COALESCE(holos_is_top_admin,0)
 		FROM users WHERE id = ?
-	`, uid).Scan(&u.ID, &subNull, &uNull, &dnNull, &avNull, &eNull, &u.QuotaBytes, &u.CreatedAt)
+	`, uid).Scan(&u.ID, &subNull, &uNull, &dnNull, &avNull, &eNull, &u.QuotaBytes, &u.CreatedAt, &roleNull, &isAdminInt, &isTopAdminInt)
 	if err == sql.ErrNoRows {
 		return nil, ErrUnauthorized
 	}
@@ -380,6 +391,16 @@ func (s *Service) GetUser(uid string) (*User, error) {
 	u.DisplayName = dnNull.String
 	u.AvatarURL = avNull.String
 	u.Email = eNull.String
+	u.HolosRole = strings.ToLower(strings.TrimSpace(roleNull.String))
+	u.IsTopAdmin = isTopAdminInt != 0 || u.HolosRole == "top_admin" || u.HolosRole == "super_admin"
+	u.IsAdmin = isAdminInt != 0 || u.IsTopAdmin || isHolosAdminRole(u.HolosRole)
+	if u.HolosRole == "" {
+		if u.IsTopAdmin {
+			u.HolosRole = "top_admin"
+		} else if u.IsAdmin {
+			u.HolosRole = "admin"
+		}
+	}
 	if u.DisplayName == "" {
 		u.DisplayName = u.Username
 	}

@@ -204,7 +204,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.8.3"
+const CurrentAppVersion = "1.8.4"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1649,7 +1649,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.0.12"
+	portableVer := "1.0.13"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1658,7 +1658,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 工作台记忆工具支持完整「编辑词表」：可修改词表名称、增删重命名信息列与切换汉译依据列、逐行内联增删改词汇并支持 Markdown/CSV/TSV 批量编辑，自动保留已有词卡记忆曲线进度与账号云同步\n2. 设置新增「模型库」与「功能专属模型分配」：支持保存多个独立模型平台配置与默认思考等级（自动/关闭/低/中/高），并对文档右键 AI 操作与阅读信息学习时间评估提供独立模型分配\n3. 助手对话输入框、1对1 教学课堂、协同协作室、测验工坊与图像转绘图新增就地切换「模型库 · 模型 · 思考等级」选择器，后端智能兼容思考参数并自动回退\n4. 同步更新离线便携版 v1.0.12（Logos-Portable-v1.0.12.exe）",
+		"changelog":               "1. 共享区权限优化：由 Holos 管理员或顶级管理员发布及更新的文档、书籍与图像将直通免审并立即公开\n2. 移动端沉浸阅读体验升级：移除顶栏/底栏焦点触发退出限制，改为轻点屏幕任意位置（非滑动/拖动）即可恢复界面\n3. 架构精简：移除独立门户网站，主域名仅保留纯粹的三端一体 Web 应用与资源分发服务\n4. 同步更新离线便携版 v1.0.13（Logos-Portable-v1.0.13.exe）",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

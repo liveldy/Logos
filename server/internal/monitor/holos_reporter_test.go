@@ -139,7 +139,7 @@ func TestHolosReporterSection7PayloadsAndPush(t *testing.T) {
 			t.Fatalf("%s description missing: %v", name, payload["description"])
 		}
 		entries, _ := payload["entries"].(map[string]any)
-		if entries["official_url"] != "https://logos.lmliheng.work/portal" ||
+		if entries["official_url"] != "https://logos.lmliheng.work/" ||
 			entries["web_url"] != "https://logos.lmliheng.work/" ||
 			entries["desktop_download_url"] != "https://logos.lmliheng.work/downloads/Logos-v1.7.6-Setup.exe" ||
 			entries["mobile_download_url"] != "https://logos.lmliheng.work/downloads/Logos-v1.7.6.apk" {

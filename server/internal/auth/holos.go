@@ -35,6 +35,69 @@ type HolosUserProfile struct {
 	AvatarURL         string `json:"avatar_url"`
 	Picture           string `json:"picture"`
 	Email             string `json:"email"`
+	Role              string `json:"role"`
+	IsAdmin           bool   `json:"is_admin"`
+	IsTopAdmin        bool   `json:"is_top_admin"`
+}
+
+func isHolosAdminRole(role string) bool {
+	switch strings.ToLower(strings.TrimSpace(role)) {
+	case "admin", "top_admin", "super_admin", "owner", "root":
+		return true
+	default:
+		return false
+	}
+}
+
+func holosBoolToInt(v bool) int {
+	if v {
+		return 1
+	}
+	return 0
+}
+
+// AdminFlags normalizes role strings and boolean admin flags reported by Holos.
+func (p HolosUserProfile) AdminFlags() (role string, isAdmin bool, isTopAdmin bool) {
+	role = strings.ToLower(strings.TrimSpace(p.Role))
+	isTopAdmin = p.IsTopAdmin || role == "top_admin" || role == "super_admin"
+	isAdmin = p.IsAdmin || isTopAdmin || isHolosAdminRole(role)
+	if role == "" {
+		if isTopAdmin {
+			role = "top_admin"
+		} else if isAdmin {
+			role = "admin"
+		} else {
+			role = "user"
+		}
+	}
+	return role, isAdmin, isTopAdmin
+}
+
+func fetchHolosUserProfile(ctx context.Context, client *http.Client, base, accessToken string) (*HolosUserProfile, int, error) {
+	if client == nil {
+		client = holosHTTPClient()
+	}
+	uiReq, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(base, "/")+"/oauth2/userinfo", nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	uiReq.Header.Set("Authorization", "Bearer "+accessToken)
+	uiResp, err := client.Do(uiReq)
+	if err != nil {
+		return nil, 0, fmt.Errorf("获取 Holos 用户档案失败: %w", err)
+	}
+	uiRaw, _ := io.ReadAll(io.LimitReader(uiResp.Body, 1<<20))
+	_ = uiResp.Body.Close()
+
+	if uiResp.StatusCode >= 400 {
+		return nil, uiResp.StatusCode, fmt.Errorf("Holos 用户档案校验失败 (HTTP %d)", uiResp.StatusCode)
+	}
+
+	var profile HolosUserProfile
+	if err := json.Unmarshal(uiRaw, &profile); err != nil {
+		return nil, uiResp.StatusCode, fmt.Errorf("解析 Holos 用户档案失败: %w", err)
+	}
+	return &profile, uiResp.StatusCode, nil
 }
 
 type holosTokenPayload struct {
@@ -126,26 +189,11 @@ func (s *Service) ExchangeHolosCode(ctx context.Context, in HolosExchangeInput) 
 		return nil, "", false, fmt.Errorf("%s", msg)
 	}
 
-	uiReq, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/oauth2/userinfo", nil)
+	profilePtr, _, err := fetchHolosUserProfile(ctx, client, base, tok.AccessToken)
 	if err != nil {
 		return nil, "", false, err
 	}
-	uiReq.Header.Set("Authorization", "Bearer "+tok.AccessToken)
-	uiResp, err := client.Do(uiReq)
-	if err != nil {
-		return nil, "", false, fmt.Errorf("获取 Holos 用户档案失败: %w", err)
-	}
-	uiRaw, _ := io.ReadAll(io.LimitReader(uiResp.Body, 1<<20))
-	_ = uiResp.Body.Close()
-
-	if uiResp.StatusCode >= 400 {
-		return nil, "", false, fmt.Errorf("Holos 用户档案校验失败 (HTTP %d)", uiResp.StatusCode)
-	}
-
-	var profile HolosUserProfile
-	if err := json.Unmarshal(uiRaw, &profile); err != nil {
-		return nil, "", false, fmt.Errorf("解析 Holos 用户档案失败: %w", err)
-	}
+	profile := *profilePtr
 	if strings.TrimSpace(profile.Sub) == "" {
 		return nil, "", false, fmt.Errorf("Holos 用户档案缺少唯一标识 sub")
 	}
@@ -211,6 +259,8 @@ func (s *Service) UpsertHolosUser(profile HolosUserProfile, accessTok, refreshTo
 		userArg = safeUsername
 	}
 
+	holosRole, isAdmin, isTopAdmin := profile.AdminFlags()
+
 	isNew := false
 	targetID := existingID
 	if targetID == "" {
@@ -219,10 +269,11 @@ func (s *Service) UpsertHolosUser(profile HolosUserProfile, accessTok, refreshTo
 		_, err = s.store.DB.Exec(`
 			INSERT INTO users (
 				id, holos_sub, username, display_name, avatar_url, email,
-				password_hash, quota_bytes, holos_access_token, holos_refresh_token, holos_expires_at,
+				password_hash, quota_bytes, holos_role, holos_is_admin, holos_is_top_admin,
+				holos_access_token, holos_refresh_token, holos_expires_at,
 				created_at, updated_at
-			) VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?)
-		`, targetID, sub, userArg, displayName, avatarURL, emailArg, DefaultQuotaBytes, accessTok, refreshTok, expiresAt, now, now)
+			) VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`, targetID, sub, userArg, displayName, avatarURL, emailArg, DefaultQuotaBytes, holosRole, holosBoolToInt(isAdmin), holosBoolToInt(isTopAdmin), accessTok, refreshTok, expiresAt, now, now)
 	} else {
 		_, err = s.store.DB.Exec(`
 			UPDATE users
@@ -231,12 +282,15 @@ func (s *Service) UpsertHolosUser(profile HolosUserProfile, accessTok, refreshTo
 			    display_name = ?,
 			    avatar_url = ?,
 			    email = COALESCE(?, email),
+			    holos_role = ?,
+			    holos_is_admin = ?,
+			    holos_is_top_admin = ?,
 			    holos_access_token = CASE WHEN ? <> '' THEN ? ELSE holos_access_token END,
 			    holos_refresh_token = CASE WHEN ? <> '' THEN ? ELSE holos_refresh_token END,
 			    holos_expires_at = CASE WHEN ? <> '' THEN ? ELSE holos_expires_at END,
 			    updated_at = ?
 			WHERE id = ?
-		`, sub, userArg, displayName, avatarURL, emailArg, accessTok, accessTok, refreshTok, refreshTok, expiresAt, expiresAt, now, targetID)
+		`, sub, userArg, displayName, avatarURL, emailArg, holosRole, holosBoolToInt(isAdmin), holosBoolToInt(isTopAdmin), accessTok, accessTok, refreshTok, refreshTok, expiresAt, expiresAt, now, targetID)
 	}
 	if err != nil {
 		return nil, false, err
@@ -298,19 +352,77 @@ func (s *Service) ValidateHolosSession(ctx context.Context, uid string) error {
 		return nil
 	}
 	if active {
+		s.syncHolosUserProfileRole(ctx, base, uid, accessTok)
 		return nil
 	}
 
 	// Token inactive/expired -> try refresh_token once
 	if refreshTok != "" && snap.HolosClientID != "" {
 		if refreshed, ok := s.refreshHolosTokens(ctx, base, snap.HolosClientID, snap.HolosClientSecret, uid, refreshTok); ok {
-			_ = refreshed
+			if refreshed != nil && refreshed.AccessToken != "" {
+				s.syncHolosUserProfileRole(ctx, base, uid, refreshed.AccessToken)
+			}
 			return nil
 		}
 	}
 
 	_, _ = s.store.DB.Exec(`UPDATE users SET holos_access_token = '', holos_refresh_token = '', updated_at = ? WHERE id = ?`, time.Now().UTC().Format(time.RFC3339), uid)
 	return fmt.Errorf("%w（Holos 授权已失效或已被管理员限制）", ErrUnauthorized)
+}
+
+func (s *Service) syncHolosUserProfileRole(ctx context.Context, base, uid, accessTok string) bool {
+	if s == nil || s.store == nil || uid == "" || strings.TrimSpace(base) == "" || strings.TrimSpace(accessTok) == "" {
+		return false
+	}
+	syncCtx, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
+	defer cancel()
+	profile, _, err := fetchHolosUserProfile(syncCtx, holosHTTPClient(), base, accessTok)
+	if err != nil || profile == nil || strings.TrimSpace(profile.Sub) == "" {
+		return false
+	}
+	role, isAdmin, isTopAdmin := profile.AdminFlags()
+	_, _ = s.store.DB.Exec(`
+		UPDATE users
+		SET holos_role = ?,
+		    holos_is_admin = ?,
+		    holos_is_top_admin = ?,
+		    updated_at = ?
+		WHERE id = ?
+	`, role, holosBoolToInt(isAdmin), holosBoolToInt(isTopAdmin), time.Now().UTC().Format(time.RFC3339), uid)
+	return true
+}
+
+// ResolveHolosAdminStatus checks the user's current Holos role (syncing from live Holos /oauth2/userinfo
+// when an OAuth access token is present so already-logged-in admins or role updates take effect immediately).
+func (s *Service) ResolveHolosAdminStatus(ctx context.Context, uid string) (isAdmin bool, isTopAdmin bool, role string, displayName string) {
+	if s == nil || s.store == nil || strings.TrimSpace(uid) == "" {
+		return false, false, "", ""
+	}
+	snap := s.cfg.Snapshot()
+	base := strings.TrimRight(strings.TrimSpace(snap.HolosBaseURL), "/")
+	if base != "" {
+		var accessTok, refreshTok string
+		_ = s.store.DB.QueryRow(`
+			SELECT COALESCE(holos_access_token,''), COALESCE(holos_refresh_token,'')
+			FROM users WHERE id = ?
+		`, uid).Scan(&accessTok, &refreshTok)
+		if accessTok != "" {
+			if !s.syncHolosUserProfileRole(ctx, base, uid, accessTok) && refreshTok != "" && snap.HolosClientID != "" {
+				if refreshed, ok := s.refreshHolosTokens(ctx, base, snap.HolosClientID, snap.HolosClientSecret, uid, refreshTok); ok && refreshed != nil && refreshed.AccessToken != "" {
+					_ = s.syncHolosUserProfileRole(ctx, base, uid, refreshed.AccessToken)
+				}
+			}
+		}
+	}
+	u, err := s.GetUser(uid)
+	if err != nil || u == nil {
+		return false, false, "", ""
+	}
+	dn := strings.TrimSpace(u.DisplayName)
+	if dn == "" {
+		dn = strings.TrimSpace(u.Username)
+	}
+	return u.IsAdmin || u.HasShareBypassPrivilege(), u.IsTopAdmin, u.HolosRole, dn
 }
 
 func introspectHolosToken(ctx context.Context, base, token string) (active bool, reached bool, err error) {

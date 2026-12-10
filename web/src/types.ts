@@ -146,6 +146,9 @@ export interface CloudUser {
   display_name?: string;
   avatar_url?: string;
   email: string;
+  role?: string;
+  is_admin?: boolean;
+  is_top_admin?: boolean;
   quota_bytes: number;
   used_bytes: number;
   membership?: MembershipStatus;

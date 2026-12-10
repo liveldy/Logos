@@ -15,17 +15,12 @@ import (
 
 func main() {
 	addrFlag := flag.String("addr", "", "HTTP listen address override (default :4005)")
-	portalDirFlag := flag.String("portal-dir", "", "Portal static directory")
 	appDirFlag := flag.String("app-dir", "", "Built web app dist directory")
 	backendFlag := flag.String("backend", "", "Logos API server URL for reverse proxy fallback")
 	flag.Parse()
 
-	addr := firstNonEmpty(*addrFlag, os.Getenv("LOGOS_PORTAL_ADDR"), ":4005")
+	addr := firstNonEmpty(*addrFlag, os.Getenv("LOGOS_WEB_ADDR"), ":4005")
 	baseDir := detectBaseDir()
-	portalDir := firstNonEmpty(*portalDirFlag, os.Getenv("LOGOS_PORTAL_DIR"), firstExistingDir(
-		filepath.Join(baseDir, "portal"),
-		"/opt/logos-web/portal",
-	))
 	appDir := firstNonEmpty(*appDirFlag, os.Getenv("LOGOS_WEB_APP_DIR"), firstExistingDir(
 		filepath.Join(baseDir, "web", "dist"),
 		"/opt/logos-web/app",
@@ -43,18 +38,6 @@ func main() {
 	mux.HandleFunc("/api/", apiProxy.ServeHTTP)
 	mux.HandleFunc("/artifacts/", apiProxy.ServeHTTP)
 	mux.HandleFunc("/downloads/", apiProxy.ServeHTTP)
-
-	// Portal lives under /portal/ (like DawnOS's /wiki/); trailing slash guarantees relative ./assets resolve cleanly.
-	mux.HandleFunc("/portal", func(w http.ResponseWriter, r *http.Request) {
-		target := "/portal/"
-		if r.URL.RawQuery != "" {
-			target += "?" + r.URL.RawQuery
-		}
-		http.Redirect(w, r, target, http.StatusFound)
-	})
-	mux.HandleFunc("/portal/", func(w http.ResponseWriter, r *http.Request) {
-		servePortal(w, r, portalDir)
-	})
 
 	// Convenience redirect if /app is visited
 	mux.HandleFunc("/app", func(w http.ResponseWriter, r *http.Request) {
@@ -83,9 +66,9 @@ func main() {
 		ReadHeaderTimeout: 15 * time.Second,
 	}
 
-	log.Printf("[Logos Web+Portal] 已启动 -> http://0.0.0.0%s (root=/ -> app=%s, /portal/ -> portal=%s, backend=%s)", addr, appDir, portalDir, backendRaw)
+	log.Printf("[Logos Web] 已启动 -> http://0.0.0.0%s (root=/ -> app=%s, backend=%s)", addr, appDir, backendRaw)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		log.Fatalf("portal server error: %v", err)
+		log.Fatalf("web static server error: %v", err)
 	}
 }
 
@@ -128,37 +111,6 @@ func serveWebApp(w http.ResponseWriter, r *http.Request, appDir string) {
 	serveNoCacheHTML(w, r, filepath.Join(appDir, "index.html"))
 }
 
-func servePortal(w http.ResponseWriter, r *http.Request, portalDir string) {
-	if portalDir == "" {
-		http.Error(w, "Portal directory not configured", http.StatusServiceUnavailable)
-		return
-	}
-	rel := strings.TrimPrefix(r.URL.Path, "/portal/")
-	rel = strings.TrimPrefix(filepath.ToSlash(filepath.Clean("/"+rel)), "/")
-	if rel == "" || rel == "." {
-		serveNoCacheHTML(w, r, filepath.Join(portalDir, "index.html"))
-		return
-	}
-	candidate := filepath.Join(portalDir, filepath.FromSlash(rel))
-	if st, err := os.Stat(candidate); err == nil {
-		if st.IsDir() {
-			idx := filepath.Join(candidate, "index.html")
-			if ist, iErr := os.Stat(idx); iErr == nil && !ist.IsDir() {
-				serveNoCacheHTML(w, r, idx)
-				return
-			}
-		} else {
-			if strings.HasSuffix(strings.ToLower(candidate), ".html") {
-				serveNoCacheHTML(w, r, candidate)
-			} else {
-				http.ServeFile(w, r, candidate)
-			}
-			return
-		}
-	}
-	http.NotFound(w, r)
-}
-
 func serveNoCacheHTML(w http.ResponseWriter, r *http.Request, p string) {
 	w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
 	http.ServeFile(w, r, p)
@@ -166,10 +118,10 @@ func serveNoCacheHTML(w http.ResponseWriter, r *http.Request, p string) {
 
 func detectBaseDir() string {
 	if cwd, err := os.Getwd(); err == nil {
-		if _, err := os.Stat(filepath.Join(cwd, "portal")); err == nil {
+		if _, err := os.Stat(filepath.Join(cwd, "web", "dist")); err == nil {
 			return cwd
 		}
-		if _, err := os.Stat(filepath.Join(filepath.Dir(cwd), "portal")); err == nil {
+		if _, err := os.Stat(filepath.Join(filepath.Dir(cwd), "web", "dist")); err == nil {
 			return filepath.Dir(cwd)
 		}
 	}

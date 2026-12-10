@@ -132,6 +132,13 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
   const [updateExisting, setUpdateExisting] = useState(true);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const isPrivilegedPublisher = Boolean(
+    cloudUser?.is_admin ||
+      cloudUser?.is_top_admin ||
+      cloudUser?.role === 'admin' ||
+      cloudUser?.role === 'top_admin',
+  );
+
   const [srcStorage, srcEntityId] = useMemo(() => {
     const rawKey = kind === 'book' ? selectedBookKey : kind === 'doc' ? selectedDocKey : '';
     if (!rawKey) return ['cloud' as const, ''];
@@ -279,7 +286,12 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
         fd.append('description', description.trim());
         fd.append('tags', parsedTags.join(','));
         created = await api.createImageShare(fd);
-        dialog.toast('已提交至 Holos 审核队列，审核通过后将在共享区公开展示', 'success');
+        dialog.toast(
+          created.status === 'approved'
+            ? '管理员直通发布，图像已在共享区公开展示'
+            : '已提交至 Holos 审核队列，审核通过后将在共享区公开展示',
+          'success',
+        );
       } else if (kind === 'doc') {
         if (!docContent.trim()) {
           dialog.toast('请输入或选择文档内容', 'warn');
@@ -297,7 +309,12 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
           if (dId) {
             rememberPublishedShareLink(dStorage === 'local' ? 'local' : 'cloud', 'doc', dId, created.id);
           }
-          dialog.toast('已在原共享位置同步更新文档（链接与二维码保持不变）', 'success');
+          dialog.toast(
+            created.status === 'pending'
+              ? '已更新共享文档并提交 Holos 审核，审核通过后对所有人可见（原链接与二维码保持不变）'
+              : '已在原共享位置同步更新文档（链接与二维码保持不变）',
+            'success',
+          );
         } else {
           created = await api.createDocShare({
             source_doc_id: dId || undefined,
@@ -309,7 +326,12 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
           if (dId) {
             rememberPublishedShareLink(dStorage === 'local' ? 'local' : 'cloud', 'doc', dId, created.id);
           }
-          dialog.toast('已提交至 Holos 审核队列，审核通过后将在共享区公开展示', 'success');
+          dialog.toast(
+            created.status === 'approved'
+              ? '管理员直通发布，文档已在共享区公开展示'
+              : '已提交至 Holos 审核队列，审核通过后将在共享区公开展示',
+            'success',
+          );
         }
       } else {
         const [bStorage, bId] = selectedBookKey ? selectedBookKey.split(':') : ['', ''];
@@ -354,7 +376,12 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
           if (bId) {
             rememberPublishedShareLink(bStorage === 'local' ? 'local' : 'cloud', 'book', bId, created.id);
           }
-          dialog.toast('已提交至 Holos 审核队列，审核通过后将在共享区公开展示', 'success');
+          dialog.toast(
+            created.status === 'approved'
+              ? '管理员直通发布，书籍已在共享区公开展示'
+              : '已提交至 Holos 审核队列，审核通过后将在共享区公开展示',
+            'success',
+          );
         }
       }
       onPublished(created);
@@ -554,7 +581,13 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
 
           <div className={`share-size-bar ${overLimit ? 'over' : ''}`}>
             <span>单次共享限制 32 MB · 当前估测体积 {formatBytes(estBytes)}</span>
-            <span className="share-audit-chip">需经 Holos 审核公开</span>
+            <span className="share-audit-chip">
+              {isPrivilegedPublisher
+                ? cloudUser?.is_top_admin || cloudUser?.role === 'top_admin'
+                  ? '顶级管理员直通公开（免审）'
+                  : '管理员直通公开（免审）'
+                : '需经 Holos 审核公开'}
+            </span>
           </div>
 
           <div className="modal-actions-end">
@@ -567,7 +600,13 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
               disabled={submitting || loadingSource || overLimit}
             >
               {submitting ? <Loader2 size={14} className="spin" /> : <Share2 size={14} />}
-              {submitting ? '提交中...' : linkedExistingShare && updateExisting ? '同步更新原共享' : '提交审核并发布'}
+              {submitting
+                ? '提交中...'
+                : linkedExistingShare && updateExisting
+                  ? '同步更新原共享'
+                  : isPrivilegedPublisher
+                    ? '立即发布并公开'
+                    : '提交审核并发布'}
             </button>
           </div>
         </form>

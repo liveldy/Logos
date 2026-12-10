@@ -1025,7 +1025,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                   <div>
                     <div style={{ fontSize: 13, fontWeight: 600 }}>沉浸阅读模式（仅移动端）</div>
                     <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                      在移动端文档区大幅向下翻页或专注停留时收起四周栏位，触碰顶部或底部区域恢复（默认开启）
+                      在移动端文档区大幅向下翻页或专注停留时收起四周栏位，轻点屏幕任意位置恢复（滑动/拖动不退出，默认开启）
                     </div>
                   </div>
                   <input

@@ -419,11 +419,11 @@ export function getDefaultServerUrl(): string {
     return window.__LOGOS_TEST_API__.replace(/\/+$/, '');
   }
   const { protocol, hostname, port } = window.location;
-  // When loaded directly on port 4005 (Portal+Web), API server sits on port 4006.
+  // When loaded directly on port 4005 (decoupled Web), API server sits on port 4006.
   if ((protocol === 'http:' || protocol === 'https:') && port === '4005' && hostname) {
     return `${protocol}//${hostname}:4006`;
   }
-  // When loaded directly from deployed Web Portal/Server (e.g. https://logos.lmliheng.work, 64.83.0.75:4006, or 127.0.0.1:4006)
+  // When loaded directly from deployed Web/Server (e.g. https://logos.lmliheng.work, 64.83.0.75:4006, or 127.0.0.1:4006)
   if ((protocol === 'http:' || protocol === 'https:') && hostname && !hostname.includes('wails') && hostname !== 'logos.local' && port !== '5173') {
     return window.location.origin;
   }

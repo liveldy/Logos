@@ -280,7 +280,7 @@ func (r *reporter) buildEntries() AppEntries {
 	}
 	pub := r.effectivePublicURL()
 	entries := AppEntries{
-		OfficialURL: pub + "/portal",
+		OfficialURL: pub + "/",
 		DocsURL:     strings.TrimSpace(os.Getenv("LOGOS_DOCS_URL")),
 		WebURL:      pub + "/",
 	}
@@ -309,7 +309,7 @@ func (r *reporter) buildData(ctx context.Context) map[string]any {
 		"shares_approved":  m.SharesApproved,
 		"goroutines":       runtime.NumGoroutine(),
 		"python_worker_up": m.PythonWorkerUp,
-		"portal_port":      4005,
+		"web_port":         4005,
 		"server_port":      r.port,
 		"holos_panels":     panels,
 	}

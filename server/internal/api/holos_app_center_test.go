@@ -37,7 +37,7 @@ func TestHolosAppCenterCallback(t *testing.T) {
 	t.Setenv("LOGOS_DATA_DIR", tmpDir)
 	t.Setenv("LOGOS_DOWNLOADS_DIR", dlDir)
 	t.Setenv("LOGOS_PUBLIC_URL", "https://logos.lmliheng.work")
-	t.Setenv("LOGOS_DOCS_URL", "https://logos.lmliheng.work/portal#guide")
+	t.Setenv("LOGOS_DOCS_URL", "https://logos.lmliheng.work/?tab=share")
 	t.Setenv("HOLOS_BASE_URL", "")
 	t.Setenv("HOLOS_CALLBACK_TOKEN", "app_center_cb_secret")
 
@@ -118,8 +118,8 @@ func TestHolosAppCenterCallback(t *testing.T) {
 		t.Fatalf("expected no account field when authorized=0, got %#v", payload0["account"])
 	}
 	entries0, _ := payload0["entries"].(map[string]any)
-	if entries0["official_url"] != "https://logos.lmliheng.work/portal" ||
-		entries0["docs_url"] != "https://logos.lmliheng.work/portal#guide" ||
+	if entries0["official_url"] != "https://logos.lmliheng.work/" ||
+		entries0["docs_url"] != "https://logos.lmliheng.work/?tab=share" ||
 		entries0["web_url"] != "https://logos.lmliheng.work/" ||
 		entries0["desktop_download_url"] != "https://logos.lmliheng.work/downloads/Logos-v1.7.6-Setup.exe" ||
 		entries0["mobile_download_url"] != "https://logos.lmliheng.work/downloads/Logos-v1.7.6.apk" {

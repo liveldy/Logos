@@ -387,3 +387,95 @@ func TestModelLibraryProfileEncryptionAndResolution(t *testing.T) {
 		t.Fatalf("explicit profile resolution mismatch: %+v", effTD)
 	}
 }
+
+func TestHolosAdminRoleSyncAndResolution(t *testing.T) {
+	var currentRole atomic.Value
+	currentRole.Store("user")
+
+	mockHolos := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/oauth2/token":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"access_token":  "hls_at_role_tok",
+				"token_type":    "Bearer",
+				"expires_in":    3600,
+				"refresh_token": "hls_rt_role_tok",
+			})
+		case "/oauth2/userinfo":
+			roleStr, _ := currentRole.Load().(string)
+			isAdmin := roleStr == "admin" || roleStr == "top_admin"
+			isTop := roleStr == "top_admin"
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"sub":          "holos-role-user",
+				"username":     "role_user",
+				"display_name": "Role User",
+				"email":        "role@example.com",
+				"role":         roleStr,
+				"is_admin":     isAdmin,
+				"is_top_admin": isTop,
+			})
+		case "/oauth2/introspect":
+			_ = json.NewEncoder(w).Encode(map[string]any{"active": true})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer mockHolos.Close()
+
+	tmp := t.TempDir()
+	t.Setenv("LOGOS_DATA_DIR", tmp)
+	t.Setenv("HOLOS_BASE_URL", mockHolos.URL)
+	t.Setenv("HOLOS_CLIENT_ID", "hls_test_logos")
+	t.Setenv("HOLOS_CLIENT_SECRET", "sec_test")
+
+	cfg, err := config.Load(tmp)
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	store, err := db.Open(tmp)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer store.Close()
+
+	svc, err := NewService(cfg, store)
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+
+	// Regular user login initially has no admin bypass
+	u, _, _, err := svc.ExchangeHolosCode(context.Background(), HolosExchangeInput{
+		Code:        "code_user",
+		RedirectURI: "https://logos.lmliheng.work/oauth/callback",
+	})
+	if err != nil {
+		t.Fatalf("ExchangeHolosCode: %v", err)
+	}
+	if u.HolosRole != "user" || u.IsAdmin || u.IsTopAdmin || u.HasShareBypassPrivilege() {
+		t.Fatalf("expected regular user role flags, got %+v", u)
+	}
+
+	// Promote on Holos to top_admin -> ValidateHolosSession syncs live role
+	currentRole.Store("top_admin")
+	if err := svc.ValidateHolosSession(context.Background(), u.ID); err != nil {
+		t.Fatalf("ValidateHolosSession: %v", err)
+	}
+	fresh, err := svc.GetUser(u.ID)
+	if err != nil || fresh.HolosRole != "top_admin" || !fresh.IsTopAdmin || !fresh.IsAdmin || !fresh.HasShareBypassPrivilege() {
+		t.Fatalf("expected synced top_admin flags after ValidateHolosSession, got %+v err=%v", fresh, err)
+	}
+
+	// Demote on Holos back to regular user -> ResolveHolosAdminStatus reflects live demotion
+	currentRole.Store("user")
+	isAdmin, isTop, role, _ := svc.ResolveHolosAdminStatus(context.Background(), u.ID)
+	if isAdmin || isTop || role != "user" {
+		t.Fatalf("expected live demotion to user, got admin=%v top=%v role=%q", isAdmin, isTop, role)
+	}
+
+	// Promote to admin -> ResolveHolosAdminStatus sees admin immediately
+	currentRole.Store("admin")
+	isAdmin, isTop, role, dn := svc.ResolveHolosAdminStatus(context.Background(), u.ID)
+	if !isAdmin || isTop || role != "admin" || dn != "Role User" {
+		t.Fatalf("expected admin promotion, got admin=%v top=%v role=%q dn=%q", isAdmin, isTop, role, dn)
+	}
+}

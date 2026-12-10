@@ -122,6 +122,12 @@ func (s *Server) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		tags := splitTagsField(r.FormValue("tags"))
+		opts := s.shareCreateOptionsForUser(
+			r.Context(),
+			uid,
+			r.FormValue("vault_scope"),
+			r.FormValue("vault_path"),
+		)
 		item, err := s.shareMgr.CreateImageWithOptions(
 			uid,
 			authorName,
@@ -131,16 +137,17 @@ func (s *Server) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 			hdr.Filename,
 			hdr.Header.Get("Content-Type"),
 			raw,
-			share.CreateOptions{
-				SourceVaultScope: strings.TrimSpace(r.FormValue("vault_scope")),
-				SourceVaultPath:  strings.TrimSpace(r.FormValue("vault_path")),
-			},
+			opts,
 		)
 		if err != nil {
 			writeShareErr(w, err)
 			return
 		}
-		s.auditLog(r, audit.LevelInfo, "share", uid, "share_create_image", fmt.Sprintf("发布共享图像《%s》", item.Title), fmt.Sprintf("share_id=%s size=%d", item.ID, item.SizeBytes))
+		auditAction := fmt.Sprintf("提交共享图像《%s》", item.Title)
+		if item.Status == share.StatusApproved {
+			auditAction = fmt.Sprintf("发布共享图像《%s》（管理员直通免审）", item.Title)
+		}
+		s.auditLog(r, audit.LevelInfo, "share", uid, "share_create_image", auditAction, fmt.Sprintf("share_id=%s status=%s size=%d", item.ID, item.Status, item.SizeBytes))
 		writeJSON(w, http.StatusCreated, map[string]any{"ok": true, "item": item})
 		return
 	}
@@ -169,10 +176,7 @@ func (s *Server) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	opts := share.CreateOptions{
-		SourceVaultScope: strings.TrimSpace(payload.VaultScope),
-		SourceVaultPath:  strings.TrimSpace(payload.VaultPath),
-	}
+	opts := s.shareCreateOptionsForUser(r.Context(), uid, payload.VaultScope, payload.VaultPath)
 	var (
 		item *share.ShareItem
 		err  error
@@ -204,8 +208,41 @@ func (s *Server) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 		writeShareErr(w, err)
 		return
 	}
-	s.auditLog(r, audit.LevelInfo, "share", uid, "share_create", fmt.Sprintf("提交共享 %s《%s》", item.Kind, item.Title), fmt.Sprintf("share_id=%s size=%d", item.ID, item.SizeBytes))
+	auditMsg := fmt.Sprintf("提交共享 %s《%s》", item.Kind, item.Title)
+	if item.Status == share.StatusApproved {
+		auditMsg = fmt.Sprintf("发布共享 %s《%s》（管理员直通免审）", item.Kind, item.Title)
+	}
+	s.auditLog(r, audit.LevelInfo, "share", uid, "share_create", auditMsg, fmt.Sprintf("share_id=%s status=%s size=%d", item.ID, item.Status, item.SizeBytes))
 	writeJSON(w, http.StatusCreated, map[string]any{"ok": true, "item": item})
+}
+
+func (s *Server) shareCreateOptionsForUser(ctx context.Context, uid, vaultScope, vaultPath string) share.CreateOptions {
+	opts := share.CreateOptions{
+		SourceVaultScope: strings.TrimSpace(vaultScope),
+		SourceVaultPath:  strings.TrimSpace(vaultPath),
+	}
+	if s.authSvc != nil && strings.TrimSpace(uid) != "" {
+		isAdmin, isTopAdmin, _, displayName := s.authSvc.ResolveHolosAdminStatus(ctx, uid)
+		if isAdmin || isTopAdmin {
+			opts.AutoApprove = true
+			if isTopAdmin {
+				opts.ReviewerID = "holos_top_admin:" + uid
+				if displayName != "" {
+					opts.ReviewerName = "顶级管理员直通免审 (" + displayName + ")"
+				} else {
+					opts.ReviewerName = "顶级管理员直通免审"
+				}
+			} else {
+				opts.ReviewerID = "holos_admin:" + uid
+				if displayName != "" {
+					opts.ReviewerName = "管理员直通免审 (" + displayName + ")"
+				} else {
+					opts.ReviewerName = "管理员直通免审"
+				}
+			}
+		}
+	}
+	return opts
 }
 
 func (s *Server) handleGetShare(w http.ResponseWriter, r *http.Request) {
@@ -250,7 +287,7 @@ func (s *Server) handleUpdateShare(w http.ResponseWriter, r *http.Request) {
 	_ = json.Unmarshal(rawBody, &rawMap)
 	_, hasTags := rawMap["tags"]
 
-	item, err := s.shareMgr.UpdateOwnedItem(r.PathValue("id"), uid, share.UpdateOwnedShareInput{
+	item, err := s.shareMgr.UpdateOwnedItemWithOptions(r.PathValue("id"), uid, share.UpdateOwnedShareInput{
 		Title:       payload.Title,
 		Author:      payload.Author,
 		Cover:       payload.Cover,
@@ -259,7 +296,7 @@ func (s *Server) handleUpdateShare(w http.ResponseWriter, r *http.Request) {
 		HasTags:     hasTags,
 		Content:     payload.Content,
 		Chapters:    payload.Chapters,
-	})
+	}, s.shareCreateOptionsForUser(r.Context(), uid, "", ""))
 	if err != nil {
 		writeShareErr(w, err)
 		return

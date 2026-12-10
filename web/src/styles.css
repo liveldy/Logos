@@ -7665,17 +7665,6 @@ button.tool-artifact-link {
   padding-bottom: 58px;
 }
 
-.immersive-wake-top {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 44px;
-  z-index: 650;
-  background: transparent;
-  cursor: pointer;
-}
-
 .immersive-wake-bottom {
   position: fixed;
   left: 0;
@@ -7686,8 +7675,7 @@ button.tool-artifact-link {
   align-items: flex-end;
   justify-content: center;
   padding: 12px 16px calc(10px + env(safe-area-inset-bottom, 0px));
-  pointer-events: auto;
-  cursor: pointer;
+  pointer-events: none;
 }
 
 .immersive-mini-bar {
@@ -7712,12 +7700,6 @@ button.tool-artifact-link {
 [data-theme="dark"] .immersive-mini-bar {
   background: rgba(15, 23, 42, 0.88);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
-}
-
-.immersive-wake-bottom:hover .immersive-mini-bar,
-.immersive-wake-bottom:focus-visible .immersive-mini-bar {
-  border-color: var(--border-strong);
-  color: var(--text);
 }
 
 /* Model Library, Feature Routing & Inline Model Selector */

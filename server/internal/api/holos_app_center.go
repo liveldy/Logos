@@ -13,7 +13,7 @@ import (
 	"logos-server/internal/monitor"
 )
 
-// BuildAppCenterEntries returns public portal, web, docs, and latest installer download URLs
+// BuildAppCenterEntriesFromConfig returns web, docs, and latest installer download URLs
 // formatted for Holos Section 7 App Center discovery.
 func BuildAppCenterEntriesFromConfig(cfg *config.Config, version string) monitor.AppEntries {
 	snap := cfg.Snapshot()
@@ -22,7 +22,7 @@ func BuildAppCenterEntriesFromConfig(cfg *config.Config, version string) monitor
 		pub = "https://logos.lmliheng.work"
 	}
 	entries := monitor.AppEntries{
-		OfficialURL: pub + "/portal",
+		OfficialURL: pub + "/",
 		DocsURL:     strings.TrimSpace(os.Getenv("LOGOS_DOCS_URL")),
 		WebURL:      pub + "/",
 	}

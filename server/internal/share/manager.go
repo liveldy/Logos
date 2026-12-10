@@ -1349,6 +1349,11 @@ func (m *Manager) UpdateItemFromHolos(itemID string, in HolosShareEditInput, act
 // UpdateOwnedItem lets the original publisher push KB revisions to an existing shared item in place,
 // preserving the share ID, external link, and QR code.
 func (m *Manager) UpdateOwnedItem(itemID, actorID string, in UpdateOwnedShareInput) (*ShareItem, error) {
+	return m.UpdateOwnedItemWithOptions(itemID, actorID, in, CreateOptions{})
+}
+
+// UpdateOwnedItemWithOptions updates a shared item in place while honoring AutoApprove for privileged publishers.
+func (m *Manager) UpdateOwnedItemWithOptions(itemID, actorID string, in UpdateOwnedShareInput, opts CreateOptions) (*ShareItem, error) {
 	item, err := m.getRaw(itemID)
 	if err != nil {
 		return nil, err
@@ -1369,8 +1374,23 @@ func (m *Manager) UpdateOwnedItem(itemID, actorID string, in UpdateOwnedShareInp
 	m.loadItemPayload(item)
 
 	wasApproved := item.Status == StatusApproved
-	// Updating a shared book or resubmitting a rejected item always enters Holos moderation queue.
-	if item.Kind == KindBook || item.Status == StatusRejected {
+	dbReviewerID := ""
+	// Updating a shared book or resubmitting a rejected item normally enters the Holos moderation queue,
+	// unless published/updated by a Holos admin or top_admin.
+	if opts.AutoApprove {
+		item.Status = StatusApproved
+		item.ReviewNote = ""
+		dbReviewerID = strings.TrimSpace(opts.ReviewerID)
+		if dbReviewerID == "" {
+			dbReviewerID = actorID
+		}
+		reviewedBy := strings.TrimSpace(opts.ReviewerName)
+		if reviewedBy == "" {
+			reviewedBy = "管理员直通免审"
+		}
+		item.ReviewedBy = reviewedBy
+		item.ReviewedAt = time.Now().UTC().Format(time.RFC3339)
+	} else if item.Kind == KindBook || item.Status == StatusRejected {
 		item.Status = StatusPending
 		item.ReviewNote = ""
 		item.ReviewedBy = ""
@@ -1387,7 +1407,7 @@ func (m *Manager) UpdateOwnedItem(itemID, actorID string, in UpdateOwnedShareInp
 		Content:     in.Content,
 		Chapters:    in.Chapters,
 	}
-	if err := m.applySharePatchAndSave(item, actorID, patch, "", true); err != nil {
+	if err := m.applySharePatchAndSave(item, actorID, patch, dbReviewerID, true); err != nil {
 		return nil, err
 	}
 	m.recordApprovedContribution(item)

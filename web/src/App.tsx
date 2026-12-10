@@ -2926,13 +2926,88 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (!immersiveActive) return;
+
+    const TAP_MOVE_THRESHOLD_PX = 10;
+    const TAP_MAX_DURATION_MS = 500;
+    let trackedPointerId: number | null = null;
+    let startX = 0;
+    let startY = 0;
+    let downAt = 0;
+    let dragOrScrollInvalidated = false;
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         exitImmersiveMode();
       }
     };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (trackedPointerId !== null && trackedPointerId !== e.pointerId) {
+        dragOrScrollInvalidated = true;
+        return;
+      }
+      trackedPointerId = e.pointerId;
+      startX = e.clientX;
+      startY = e.clientY;
+      downAt = Date.now();
+      dragOrScrollInvalidated = false;
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (trackedPointerId === null || e.pointerId !== trackedPointerId || dragOrScrollInvalidated) return;
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) > TAP_MOVE_THRESHOLD_PX) {
+        dragOrScrollInvalidated = true;
+      }
+    };
+
+    const onScrollOrCancel = () => {
+      dragOrScrollInvalidated = true;
+    };
+
+    const onPointerCancel = (e: PointerEvent) => {
+      if (trackedPointerId === e.pointerId) {
+        trackedPointerId = null;
+      }
+      dragOrScrollInvalidated = true;
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (trackedPointerId === null || e.pointerId !== trackedPointerId) return;
+      const dist = Math.hypot(e.clientX - startX, e.clientY - startY);
+      const elapsed = Date.now() - downAt;
+      const validTap = !dragOrScrollInvalidated && dist <= TAP_MOVE_THRESHOLD_PX && elapsed <= TAP_MAX_DURATION_MS;
+      trackedPointerId = null;
+      if (!validTap) return;
+
+      // Swallow the single synthetic click following pointerup so newly restored header/nav buttons are never misfired.
+      const swallowSyntheticClick = (ev: MouseEvent) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+      };
+      window.addEventListener('click', swallowSyntheticClick, { capture: true, once: true });
+      window.setTimeout(() => {
+        window.removeEventListener('click', swallowSyntheticClick, true);
+      }, 350);
+
+      exitImmersiveMode();
+    };
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('pointermove', onPointerMove, true);
+    document.addEventListener('pointerup', onPointerUp, true);
+    document.addEventListener('pointercancel', onPointerCancel, true);
+    document.addEventListener('scroll', onScrollOrCancel, true);
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('pointermove', onPointerMove, true);
+      document.removeEventListener('pointerup', onPointerUp, true);
+      document.removeEventListener('pointercancel', onPointerCancel, true);
+      document.removeEventListener('scroll', onScrollOrCancel, true);
+    };
   }, [immersiveActive, exitImmersiveMode]);
 
   return (
@@ -3740,36 +3815,11 @@ export const App: React.FC = () => {
       </nav>
 
       {immersiveActive && (
-        <>
-          <div
-            className="immersive-wake-top"
-            tabIndex={0}
-            role="button"
-            aria-label="唤醒顶部栏"
-            onPointerEnter={(e) => {
-              if (e.pointerType === 'mouse') exitImmersiveMode();
-            }}
-            onFocus={exitImmersiveMode}
-            onClick={exitImmersiveMode}
-            onTouchStart={exitImmersiveMode}
-          />
-          <div
-            className="immersive-wake-bottom"
-            tabIndex={0}
-            role="button"
-            aria-label="退出沉浸阅读模式"
-            onPointerEnter={(e) => {
-              if (e.pointerType === 'mouse') exitImmersiveMode();
-            }}
-            onFocus={exitImmersiveMode}
-            onClick={exitImmersiveMode}
-            onTouchStart={exitImmersiveMode}
-          >
-            <div className="immersive-mini-bar mono" title="阅读量/阅读进度 时间估计/阅读时间（触碰或聚焦此处恢复界面）">
-              {readingStatusText || '0字/0% 约1分钟/0秒'}
-            </div>
+        <div className="immersive-wake-bottom" aria-hidden="true">
+          <div className="immersive-mini-bar mono" title="阅读量/阅读进度 时间估计/阅读时间（轻点任意位置恢复界面）">
+            {readingStatusText || '0字/0% 约1分钟/0秒'}
           </div>
-        </>
+        </div>
       )}
 
       {!IS_PORTABLE_EDITION && quickSharePrefill && (
