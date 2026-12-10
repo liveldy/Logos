@@ -648,6 +648,9 @@ func migrate(db *sql.DB) error {
 			summary_words INTEGER NOT NULL DEFAULT 0,
 			summary_est_minutes INTEGER NOT NULL DEFAULT 0,
 			summary_generated_at TEXT NOT NULL DEFAULT '',
+			study_minutes INTEGER NOT NULL DEFAULT 0,
+			study_note TEXT NOT NULL DEFAULT '',
+			study_generated_at TEXT NOT NULL DEFAULT '',
 			updated_at TEXT NOT NULL,
 			PRIMARY KEY (user_id, target_type, target_id)
 		);`,
@@ -656,6 +659,13 @@ func migrate(db *sql.DB) error {
 		if _, err := db.Exec(stmt); err != nil {
 			return fmt.Errorf("migration v1.8.0 failed: %w", err)
 		}
+	}
+	for _, alt := range []string{
+		`ALTER TABLE reading_insights ADD COLUMN study_minutes INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE reading_insights ADD COLUMN study_note TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE reading_insights ADD COLUMN study_generated_at TEXT NOT NULL DEFAULT ''`,
+	} {
+		_, _ = db.Exec(alt)
 	}
 	return nil
 }

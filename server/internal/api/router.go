@@ -204,7 +204,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.8.1"
+const CurrentAppVersion = "1.8.2"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -273,7 +273,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/kb/docs/{id}/versions", s.handleKBVersions)
 	mux.HandleFunc("GET /api/kb/reading", s.handleListReadingInsights)
 	mux.HandleFunc("PUT /api/kb/reading/progress", s.handleUpdateReadingProgress)
-	mux.HandleFunc("POST /api/kb/reading/summary", s.handleGenerateReadingSummary)
+	mux.HandleFunc("POST /api/kb/reading/study-time", s.handleEstimateStudyTime)
 	mux.HandleFunc("GET /api/memory/decks", s.handleGetMemoryDecks)
 	mux.HandleFunc("PUT /api/memory/decks", s.handlePutMemoryDecks)
 	mux.HandleFunc("POST /api/export/pdf", s.handleExportPDF)
@@ -1649,7 +1649,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.0.10"
+	portableVer := "1.0.11"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1658,7 +1658,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 修复启动进入知识库打开文档时触发 React error #310（Hook 渲染顺序错位）导致应用白屏及无法恢复的问题\n2. 同步包含 v1.8.0 全部特性：移动端与网页端布局优化、移动端触控选词后弹菜单、知识库「阅读信息」统计与持久化 AI 摘要、沉浸阅读模式、记忆工具跨端账号同步\n3. 同步更新离线便携版 v1.0.10（Logos-Portable-v1.0.10.exe）",
+		"changelog":               "1. 调整沉浸阅读模式为仅移动端显示与生效，并大幅放宽触发阈值（向下连续滑动 560px 以上或静置专注停留 35 秒且冷却 8 秒），避免日常浏览误触\n2. 移除阅读信息中的 AI 摘要生成，新增由 AI 结合正文深度与复杂度评估完整学完所需时长的「学习时间」持久化项，并在设置中新增可调「一分钟阅读文字量」（默认 380 字/分钟）以动态计算时间估计\n3. 设置界面新增全分组实时搜索功能，支持按设置名称、关键词与功能描述即时过滤定位\n4. 同步更新离线便携版 v1.0.11（Logos-Portable-v1.0.11.exe）",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

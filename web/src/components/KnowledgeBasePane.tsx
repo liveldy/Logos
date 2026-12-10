@@ -62,7 +62,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { api, DEFAULT_ARCHIVE_POLICY, loadUserLinguisticsPrefs, resolveArtifactUrl } from '../api';
+import { api, DEFAULT_ARCHIVE_POLICY, loadReadingPrefs, loadUserLinguisticsPrefs, resolveArtifactUrl } from '../api';
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { formatCooldownRemaining } from '../services/localLock';
 import { ArchivePolicy, Book, CloudUser, DiagramEditTarget, DocSummary, Document, DocVersion, LinguisticsDisplayMode, ShareItem } from '../types';
@@ -2855,7 +2855,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       return;
     }
     const words = countReadableWords(contentRef.current || '');
-    const estMin = estimateReadingMinutes(words);
+    const wpm = loadReadingPrefs(null, accountKey).words_per_minute;
+    const estMin = estimateReadingMinutes(words, wpm);
     const rec = getReadingRecord('doc', doc.id, accountKey);
     const pct = Math.max(rec?.progress_pct || 0, computeCurrentDocProgress());
     const secs = rec?.read_seconds || 0;
@@ -2869,7 +2870,11 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   useEffect(() => {
     const onChanged = () => emitReadingStatusLine();
     window.addEventListener(READING_INSIGHTS_CHANGED_EVENT, onChanged);
-    return () => window.removeEventListener(READING_INSIGHTS_CHANGED_EVENT, onChanged);
+    window.addEventListener('logos-reading-prefs-changed', onChanged);
+    return () => {
+      window.removeEventListener(READING_INSIGHTS_CHANGED_EVENT, onChanged);
+      window.removeEventListener('logos-reading-prefs-changed', onChanged);
+    };
   }, [emitReadingStatusLine]);
 
   // Passive reading time + progress accumulator
@@ -2960,6 +2965,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     return editorRef.current;
   }, [viewMode]);
 
+  const immersiveReadyAtRef = useRef<number>(Date.now() + 3000);
+
   useEffect(() => {
     const el = getActiveScrollElement();
     immersiveScrollAnchorRef.current = {
@@ -2968,49 +2975,62 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       top: el ? el.scrollTop : null,
     };
     docFocusedRef.current = false;
+    lastDocFocusActivityRef.current = Date.now();
+    immersiveReadyAtRef.current = Date.now() + 3000;
   }, [doc?.id, viewMode, immersiveExitSeq, getActiveScrollElement]);
 
-  // Smart dwell trigger: enter immersive reading after remaining focused in doc area for 10s
+  // Relaxed dwell trigger: enter immersive reading only on mobile after 35s of calm focused reading
   useEffect(() => {
-    const onGlobalPointerOrFocus = (ev: Event) => {
+    const onGlobalActivity = (ev: Event) => {
       const root = kbEditorRootRef.current;
       const target = ev.target as Node | null;
       if (root && target && root.contains(target)) {
         docFocusedRef.current = true;
-        if (ev.type === 'keydown') {
-          lastDocFocusActivityRef.current = Date.now();
-        }
-      } else {
+        lastDocFocusActivityRef.current = Date.now();
+      } else if (ev.type === 'focusin' || ev.type === 'pointerdown') {
         docFocusedRef.current = false;
       }
     };
-    document.addEventListener('focusin', onGlobalPointerOrFocus, true);
-    document.addEventListener('pointerdown', onGlobalPointerOrFocus, true);
-    document.addEventListener('keydown', onGlobalPointerOrFocus, true);
+    document.addEventListener('focusin', onGlobalActivity, true);
+    document.addEventListener('pointerdown', onGlobalActivity, true);
+    document.addEventListener('touchstart', onGlobalActivity, true);
+    document.addEventListener('touchmove', onGlobalActivity, true);
+    document.addEventListener('keydown', onGlobalActivity, true);
 
     const dwellTimer = window.setInterval(() => {
       if (!immersiveEligibleRef.current || immersiveActiveRef.current || !isReadingActiveRef.current) return;
       if (ctxMenuOpenRef.current || !docFocusedRef.current) return;
-      if (Date.now() - lastDocFocusActivityRef.current >= 10000) {
+      if (Date.now() < immersiveReadyAtRef.current) return;
+      if (editorRef.current && document.activeElement === editorRef.current) return;
+      if (Date.now() - lastDocFocusActivityRef.current >= 35000) {
         onEnterImmersiveRef.current?.();
       }
     }, 1000);
 
     return () => {
       window.clearInterval(dwellTimer);
-      document.removeEventListener('focusin', onGlobalPointerOrFocus, true);
-      document.removeEventListener('pointerdown', onGlobalPointerOrFocus, true);
-      document.removeEventListener('keydown', onGlobalPointerOrFocus, true);
+      document.removeEventListener('focusin', onGlobalActivity, true);
+      document.removeEventListener('pointerdown', onGlobalActivity, true);
+      document.removeEventListener('touchstart', onGlobalActivity, true);
+      document.removeEventListener('touchmove', onGlobalActivity, true);
+      document.removeEventListener('keydown', onGlobalActivity, true);
     };
   }, []);
 
   const scheduleScrollSave = useCallback((kind: 'editor' | 'preview' | 'visual') => {
     lastUserActivityRef.current = Date.now();
+    lastDocFocusActivityRef.current = Date.now();
     if (restoringScrollRef.current || performance.now() < ignoreScrollUntilRef.current) return;
     dirtyScrollModesRef.current.add(kind);
     const key = activeDocKeyRef.current;
     if (!key) return;
-    if (immersiveEligibleRef.current && !immersiveActiveRef.current && !ctxMenuOpenRef.current && doc?.id) {
+    if (
+      immersiveEligibleRef.current &&
+      !immersiveActiveRef.current &&
+      !ctxMenuOpenRef.current &&
+      doc?.id &&
+      Date.now() >= immersiveReadyAtRef.current
+    ) {
       const scrollEl =
         kind === 'preview'
           ? previewScrollRef.current
@@ -3022,8 +3042,10 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
         const anchor = immersiveScrollAnchorRef.current;
         if (anchor.docId !== doc.id || anchor.mode !== viewMode || anchor.top === null) {
           immersiveScrollAnchorRef.current = { docId: doc.id, mode: viewMode, top: curTop };
-        } else if (Math.abs(curTop - anchor.top) >= 220) {
-          immersiveScrollAnchorRef.current.top = curTop;
+        } else if (curTop < anchor.top) {
+          anchor.top = curTop;
+        } else if (curTop >= 200 && curTop - anchor.top >= 560) {
+          anchor.top = curTop;
           onEnterImmersiveRef.current?.();
         }
       }

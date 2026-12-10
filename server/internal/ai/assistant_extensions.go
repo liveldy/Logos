@@ -293,7 +293,8 @@ func assistantSettingsAndAskToolsDef() []map[string]any {
 						"immersive_reading": map[string]any{
 							"type": "object",
 							"properties": map[string]any{
-								"enabled": map[string]any{"type": "boolean", "description": "是否开启沉浸阅读模式"},
+								"enabled":          map[string]any{"type": "boolean", "description": "是否开启沉浸阅读模式（仅移动端生效）"},
+								"words_per_minute": map[string]any{"type": "integer", "description": "阅读时间估计所用的一分钟阅读文字量（默认 380）"},
 							},
 						},
 					},

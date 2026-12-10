@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, Clock, Copy, FileText, RefreshCw, Sparkles, X } from 'lucide-react';
-import { api } from '../api';
+import { BookOpen, Clock, Copy, FileText, GraduationCap, RefreshCw, Sparkles, X } from 'lucide-react';
+import { api, loadReadingPrefs } from '../api';
 import { browserLocalStore } from '../services/localStore';
 import { Book, DocSummary, Document, ReadingInsightRecord } from '../types';
 import { useDialog } from './DialogContext';
-import { MarkdownLatexView } from './MarkdownLatexView';
 import {
   countReadableWords,
   estimateReadingMinutes,
@@ -35,7 +34,6 @@ export const ReadingInfoModal: React.FC<ReadingInfoModalProps> = ({
   activeDocId,
   activeDocContent,
   accountKey,
-  theme,
   onClose,
 }) => {
   const dialog = useDialog();
@@ -54,21 +52,29 @@ export const ReadingInfoModal: React.FC<ReadingInfoModalProps> = ({
     : '';
 
   const [record, setRecord] = useState<ReadingInsightRecord | null>(null);
+  const [wordsPerMinute, setWordsPerMinute] = useState<number>(
+    () => loadReadingPrefs(null, accountKey).words_per_minute,
+  );
   const [liveWords, setLiveWords] = useState<number>(0);
   const [loadedChapters, setLoadedChapters] = useState<Array<{ title: string; group_name?: string; content: string }>>([]);
   const [loadingContent, setLoadingContent] = useState<boolean>(false);
-  const [generating, setGenerating] = useState<boolean>(false);
+  const [estimating, setEstimating] = useState<boolean>(false);
   const [errMsg, setErrMsg] = useState<string>('');
 
-  // Load persisted record + react to live passive tracking updates
+  // Load persisted record + react to live passive tracking & WPM speed setting changes
   useEffect(() => {
     if (!target) return;
     const refresh = () => {
       setRecord(getReadingRecord(targetType, targetId, accountKey));
+      setWordsPerMinute(loadReadingPrefs(null, accountKey).words_per_minute);
     };
     refresh();
     window.addEventListener(READING_INSIGHTS_CHANGED_EVENT, refresh);
-    return () => window.removeEventListener(READING_INSIGHTS_CHANGED_EVENT, refresh);
+    window.addEventListener('logos-reading-prefs-changed', refresh);
+    return () => {
+      window.removeEventListener(READING_INSIGHTS_CHANGED_EVENT, refresh);
+      window.removeEventListener('logos-reading-prefs-changed', refresh);
+    };
   }, [target, targetType, targetId, accountKey]);
 
   // Compute accurate readable word count across target doc or book chapters
@@ -173,18 +179,19 @@ export const ReadingInfoModal: React.FC<ReadingInfoModalProps> = ({
   if (!target) return null;
 
   const displayWords = liveWords > 0 ? liveWords : Number(record?.summary_words || 0);
-  const estMinutes = displayWords > 0 ? estimateReadingMinutes(displayWords) : Number(record?.summary_est_minutes || 1);
+  const estMinutes = estimateReadingMinutes(displayWords, wordsPerMinute);
   const progressPct = Math.max(0, Math.min(100, Math.round(Number(record?.progress_pct || 0))));
   const readSeconds = Math.max(0, Math.round(Number(record?.read_seconds || 0)));
-  const summaryText = (record?.ai_summary || '').trim();
+  const studyMinutes = Math.max(0, Math.round(Number(record?.study_minutes || 0)));
+  const studyNote = (record?.study_note || '').trim();
   const compactBarLine = formatImmersiveStatusText(displayWords, progressPct, estMinutes, readSeconds);
 
-  const handleGenerate = async (force: boolean) => {
+  const handleEstimateStudyTime = async (force: boolean) => {
     if (isLocked) {
-      dialog.toast('对象已设置密码锁定，请先解锁后再生成阅读摘要', 'warn');
+      dialog.toast('对象已设置密码锁定，请先解锁后再评估学习时间', 'warn');
       return;
     }
-    if (!force && summaryText) return;
+    if (!force && studyMinutes > 0) return;
     if (loadingContent) {
       dialog.toast('正在统计正文内容，请稍候', 'info');
       return;
@@ -197,7 +204,7 @@ export const ReadingInfoModal: React.FC<ReadingInfoModalProps> = ({
       dialog.toast('当前文档暂无正文内容', 'warn');
       return;
     }
-    setGenerating(true);
+    setEstimating(true);
     setErrMsg('');
     try {
       const payload =
@@ -208,6 +215,7 @@ export const ReadingInfoModal: React.FC<ReadingInfoModalProps> = ({
               storage,
               title,
               content: loadedChapters[0]?.content ?? activeDocContent ?? '',
+              words_per_minute: wordsPerMinute,
               force,
             }
           : {
@@ -216,9 +224,10 @@ export const ReadingInfoModal: React.FC<ReadingInfoModalProps> = ({
               storage,
               title,
               chapters: loadedChapters,
+              words_per_minute: wordsPerMinute,
               force,
             };
-      const res = await api.generateReadingSummary(payload);
+      const res = await api.estimateStudyTime(payload);
       const saved = upsertLocalReadingRecord(
         {
           ...res.item,
@@ -228,13 +237,13 @@ export const ReadingInfoModal: React.FC<ReadingInfoModalProps> = ({
         accountKey,
       );
       setRecord(saved);
-      dialog.toast(res.cached ? '已加载持久化 AI 阅读摘要' : '已生成并保存 AI 阅读摘要', 'success');
+      dialog.toast(res.cached ? '已加载持久化的 AI 学习时间评估' : '已生成并保存 AI 学习时间评估', 'success');
     } catch (e: any) {
-      const msg = e?.message || 'AI 阅读摘要生成失败';
+      const msg = e?.message || 'AI 学习时间评估失败';
       setErrMsg(msg);
       dialog.toast(msg, 'error');
     } finally {
-      setGenerating(false);
+      setEstimating(false);
     }
   };
 
@@ -243,11 +252,12 @@ export const ReadingInfoModal: React.FC<ReadingInfoModalProps> = ({
       `# ${title} · 阅读信息`,
       `- **阅读量**：${formatReadingVolumeLabel(displayWords)}`,
       `- **阅读进度**：${progressPct}%`,
-      `- **时间估计**：${formatEstReadingTime(estMinutes)}`,
+      `- **时间估计**：${formatEstReadingTime(estMinutes)}（按 ${wordsPerMinute} 字/分钟）`,
       `- **阅读时间**：${formatElapsedSeconds(readSeconds)}`,
+      `- **学习时间**：${studyMinutes > 0 ? formatEstReadingTime(studyMinutes) : '尚未 AI 评估'}`,
     ];
-    if (summaryText) {
-      lines.push('', summaryText);
+    if (studyNote) {
+      lines.push(`- **评估依据**：${studyNote}`);
     }
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
@@ -270,7 +280,9 @@ export const ReadingInfoModal: React.FC<ReadingInfoModalProps> = ({
             </span>
             <div style={{ minWidth: 0 }}>
               <div className="reading-info-kicker">
-                {targetType === 'book' ? `书籍阅读信息 · ${(target as Extract<ReadingInfoTarget, { type: 'book' }>).orderedDocs.length} 章` : '文档阅读信息'}
+                {targetType === 'book'
+                  ? `书籍阅读信息 · ${(target as Extract<ReadingInfoTarget, { type: 'book' }>).orderedDocs.length} 章`
+                  : '文档阅读信息'}
               </div>
               <h3 className="reading-info-title" title={title}>{title}</h3>
             </div>
@@ -295,7 +307,7 @@ export const ReadingInfoModal: React.FC<ReadingInfoModalProps> = ({
             </div>
           </div>
           <div className="reading-info-stat">
-            <span className="reading-info-stat-label">时间估计</span>
+            <span className="reading-info-stat-label">时间估计（{wordsPerMinute} 字/分）</span>
             <strong className="reading-info-stat-value">{formatEstReadingTime(estMinutes)}</strong>
           </div>
           <div className="reading-info-stat">
@@ -304,17 +316,17 @@ export const ReadingInfoModal: React.FC<ReadingInfoModalProps> = ({
           </div>
         </div>
 
-        <div className="reading-info-compact-preview" title="沉浸模式底部状态栏显示格式：阅读量/阅读进度 时间估计/阅读时间">
+        <div className="reading-info-compact-preview" title="阅读量/阅读进度 时间估计/阅读时间">
           <Clock size={13} />
           <span className="mono">{compactBarLine}</span>
         </div>
 
         <div className="reading-info-summary-box">
           <div className="reading-info-summary-head">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Sparkles size={14} color="var(--accent)" />
-              <span style={{ fontWeight: 600, fontSize: 13 }}>AI 阅读摘要</span>
-              {summaryText && record?.summary_generated_at && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <GraduationCap size={15} color="var(--accent)" />
+              <span style={{ fontWeight: 600, fontSize: 13.5 }}>学习时间</span>
+              {studyMinutes > 0 && record?.study_generated_at && (
                 <span className="reading-info-saved-tag">已自动保存</span>
               )}
             </div>
@@ -327,25 +339,25 @@ export const ReadingInfoModal: React.FC<ReadingInfoModalProps> = ({
               >
                 <Copy size={12} /> 复制
               </button>
-              {summaryText ? (
+              {studyMinutes > 0 ? (
                 <button
                   type="button"
                   className="btn btn-sm"
-                  disabled={generating || loadingContent || isLocked}
-                  onClick={() => void handleGenerate(true)}
+                  disabled={estimating || loadingContent || isLocked}
+                  onClick={() => void handleEstimateStudyTime(true)}
                 >
-                  <RefreshCw size={12} className={generating ? 'spin' : undefined} />
-                  {generating ? '重新生成中…' : '重新生成'}
+                  <RefreshCw size={12} className={estimating ? 'spin' : undefined} />
+                  {estimating ? '重新评估中…' : '重新评估'}
                 </button>
               ) : (
                 <button
                   type="button"
                   className="btn btn-sm btn-primary"
-                  disabled={generating || loadingContent || isLocked}
-                  onClick={() => void handleGenerate(false)}
+                  disabled={estimating || loadingContent || isLocked}
+                  onClick={() => void handleEstimateStudyTime(false)}
                 >
                   <Sparkles size={12} />
-                  {generating ? '生成中…' : '生成 AI 摘要'}
+                  {estimating ? 'AI 评估中…' : 'AI 评估学习时间'}
                 </button>
               )}
             </div>
@@ -353,15 +365,16 @@ export const ReadingInfoModal: React.FC<ReadingInfoModalProps> = ({
 
           {errMsg && <div className="reading-info-error">{errMsg}</div>}
 
-          {summaryText ? (
-            <div className="reading-info-summary-body">
-              <MarkdownLatexView content={summaryText} theme={theme} />
+          {studyMinutes > 0 ? (
+            <div className="reading-info-study-result">
+              <div className="reading-info-study-value">{formatEstReadingTime(studyMinutes)}</div>
+              {studyNote && <div className="reading-info-study-note">{studyNote}</div>}
             </div>
           ) : (
             <div className="reading-info-summary-empty">
               {isLocked
-                ? '当前条目处于密码锁定状态，解锁后即可查看完整字数统计并生成 AI 阅读摘要。'
-                : '点击「生成 AI 摘要」将按固定结构生成并自动持久化保存，后续打开直接秒开无需重复生成。'}
+                ? '当前条目处于密码锁定状态，解锁后即可由 AI 评估学习时间。'
+                : '由 AI 结合正文深度、公式/代码密度及消化吸收成本，判断完整学完这部分内容所需的总学习时间，生成后自动保存。'}
             </div>
           )}
         </div>

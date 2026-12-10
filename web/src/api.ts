@@ -661,7 +661,24 @@ export function saveLocalArchivePolicyPrefs(pol: Partial<ArchivePolicy>, uid = a
 
 export const DEFAULT_READING_PREFS: ReadingPrefs = {
   immersive_enabled: true,
+  words_per_minute: 380,
 };
+
+export function isMobileViewportOrDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  return Boolean(
+    window.LogosAndroidBridge ||
+    window.innerWidth <= 900 ||
+    window.matchMedia?.('(pointer: coarse)').matches ||
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || ''),
+  );
+}
+
+export function sanitizeReadingWPM(raw: any): number {
+  const n = Math.round(Number(raw));
+  if (!Number.isFinite(n) || n <= 0) return DEFAULT_READING_PREFS.words_per_minute;
+  return Math.max(50, Math.min(5000, n));
+}
 
 function scopedReadingPrefsKey(uid = activeAccountId): string {
   return storagePrefix(uid ? `logos_reading_prefs_v1_u_${uid}` : 'logos_reading_prefs_v1_guest');
@@ -679,6 +696,9 @@ export function loadReadingPrefs(serverPrefs?: Record<string, any> | null, uid =
   if (typeof local.immersive_enabled === 'boolean') {
     merged.immersive_enabled = local.immersive_enabled;
   }
+  if (typeof local.words_per_minute === 'number') {
+    merged.words_per_minute = sanitizeReadingWPM(local.words_per_minute);
+  }
   const srvImm =
     serverPrefs && typeof serverPrefs === 'object'
       ? serverPrefs.immersive_reading || serverPrefs.reading
@@ -689,11 +709,17 @@ export function loadReadingPrefs(serverPrefs?: Record<string, any> | null, uid =
     } else if (typeof srvImm.immersive_enabled === 'boolean') {
       merged.immersive_enabled = srvImm.immersive_enabled;
     }
+    if (typeof srvImm.words_per_minute === 'number') {
+      merged.words_per_minute = sanitizeReadingWPM(srvImm.words_per_minute);
+    }
   }
   return merged;
 }
 
-export function saveLocalReadingPrefs(rp: Partial<ReadingPrefs> & { enabled?: boolean }, uid = activeAccountId): ReadingPrefs {
+export function saveLocalReadingPrefs(
+  rp: Partial<ReadingPrefs> & { enabled?: boolean },
+  uid = activeAccountId,
+): ReadingPrefs {
   const cur = loadReadingPrefs(null, uid);
   const nextVal =
     typeof rp.immersive_enabled === 'boolean'
@@ -701,7 +727,14 @@ export function saveLocalReadingPrefs(rp: Partial<ReadingPrefs> & { enabled?: bo
       : typeof rp.enabled === 'boolean'
       ? rp.enabled
       : cur.immersive_enabled;
-  const next: ReadingPrefs = { immersive_enabled: nextVal };
+  const nextWPM =
+    typeof rp.words_per_minute === 'number'
+      ? sanitizeReadingWPM(rp.words_per_minute)
+      : cur.words_per_minute;
+  const next: ReadingPrefs = {
+    immersive_enabled: nextVal,
+    words_per_minute: nextWPM,
+  };
   try {
     localStorage.setItem(scopedReadingPrefsKey(uid), JSON.stringify(next));
   } catch {}
@@ -1862,7 +1895,10 @@ export const api = {
       workbench_tools: wbTools,
       notifications: loadNotificationPrefs(),
       archive_policy: archivePol,
-      immersive_reading: { enabled: loadReadingPrefs().immersive_enabled },
+      immersive_reading: (() => {
+        const rp = loadReadingPrefs();
+        return { enabled: rp.immersive_enabled, words_per_minute: rp.words_per_minute };
+      })(),
       assistant_global_prompt: globalPrompt,
       llm: userLLM ? { provider: userLLM.provider, base_url: userLLM.base_url, model: userLLM.model, default_policy: userLLM.default_policy } : undefined,
     };
@@ -2442,19 +2478,24 @@ export const api = {
     });
     return res.item || null;
   },
-  async generateReadingSummary(payload: {
+  async estimateStudyTime(payload: {
     target_type: 'doc' | 'book';
     target_id: string;
     storage: 'local' | 'cloud';
     title: string;
     content?: string;
     chapters?: Array<{ title: string; group_name?: string; content: string }>;
+    words_per_minute?: number;
     force?: boolean;
   }): Promise<{ cached: boolean; item: ReadingInsightRecord }> {
     const userLLM = getSavedUserLLM();
     const hasCustomLLM = userLLM && (userLLM.api_key || userLLM.base_url || userLLM.model);
-    const body = hasCustomLLM ? { ...payload, llm: userLLM } : payload;
-    return req<{ cached: boolean; item: ReadingInsightRecord }>('/api/kb/reading/summary', {
+    const body = {
+      ...payload,
+      words_per_minute: payload.words_per_minute || loadReadingPrefs().words_per_minute,
+      ...(hasCustomLLM ? { llm: userLLM } : {}),
+    };
+    return req<{ cached: boolean; item: ReadingInsightRecord }>('/api/kb/reading/study-time', {
       method: 'POST',
       timeoutMs: 0,
       body: JSON.stringify(body),

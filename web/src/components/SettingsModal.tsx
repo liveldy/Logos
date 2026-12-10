@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Archive, Bell, Check, Cloud, Cpu, Download, FileUp, Github, Globe, Info, Languages, Play, Plus, RefreshCw, Sliders, Sparkles, Square, Trash2, Volume2, X } from 'lucide-react';
+import { Archive, Bell, Check, Cloud, Cpu, Download, FileUp, Github, Globe, Info, Languages, Play, Plus, RefreshCw, Search, Sliders, Sparkles, Square, Trash2, Volume2, X } from 'lucide-react';
 import {
   ALL_METASEARCH_ENGINES,
   api,
@@ -7,6 +7,7 @@ import {
   compareSemver,
   getLegacyGuestLLM,
   getSavedUserLLM,
+  isMobileViewportOrDevice,
   loadArchivePolicyPrefs,
   loadAssistantGlobalPrompt,
   loadAssistantSkills,
@@ -16,6 +17,7 @@ import {
   loadUserLinguisticsPrefs,
   loadWorkbenchToolsPrefs,
   parseSkillFileToItems,
+  sanitizeReadingWPM,
   saveLocalArchivePolicyPrefs,
   saveLocalAssistantGlobalPrompt,
   saveLocalAssistantSkills,
@@ -181,6 +183,8 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
 
   type SettingsSectionId = 'general' | 'models' | 'assistant' | 'archive' | 'linguistics' | 'speech' | 'search' | 'workbench' | 'notifications' | 'about';
   const [activeTab, setActiveTab] = useState<SettingsSectionId>('general');
+  const [settingsSearch, setSettingsSearch] = useState('');
+  const [isMobileDevice, setIsMobileDevice] = useState<boolean>(() => isMobileViewportOrDevice());
   const [lingPrefs, setLingPrefs] = useState<UserLinguisticsPrefs>(() => loadUserLinguisticsPrefs(null, uid));
   const [msPrefs, setMsPrefs] = useState<MetaSearchPrefs>(() => loadMetaSearchPrefs(null, uid));
   const [wbTools, setWbTools] = useState<WorkbenchToolsConfig>(() => loadWorkbenchToolsPrefs(null, uid));
@@ -244,6 +248,16 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     window.addEventListener('logos-settings-synced', syncLocal);
     return () => window.removeEventListener('logos-settings-synced', syncLocal);
   }, [uid]);
+
+  useEffect(() => {
+    const syncViewport = () => setIsMobileDevice(isMobileViewportOrDevice());
+    window.addEventListener('resize', syncViewport);
+    window.addEventListener('orientationchange', syncViewport);
+    return () => {
+      window.removeEventListener('resize', syncViewport);
+      window.removeEventListener('orientationchange', syncViewport);
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.speechSynthesis) return;
@@ -415,9 +429,14 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     saveLocalLinguisticsPrefs(lingPrefs, uid);
     const savedMs = saveLocalMetaSearchPrefs(msPrefs, uid);
     saveLocalWorkbenchToolsPrefs(wbTools, uid);
+    const cleanReadingPrefs = {
+      immersive_enabled: readingPrefs.immersive_enabled,
+      words_per_minute: sanitizeReadingWPM(readingPrefs.words_per_minute),
+    };
+    setReadingPrefs(cleanReadingPrefs);
     saveLocalNotificationPrefs(notifyPrefs, uid);
     saveLocalArchivePolicyPrefs(archivePolicy, uid);
-    saveLocalReadingPrefs(readingPrefs, uid);
+    saveLocalReadingPrefs(cleanReadingPrefs, uid);
     saveLocalAssistantGlobalPrompt(globalPrompt, uid);
     saveLocalAssistantSkills(skills, uid);
     if (!IS_PORTABLE_EDITION && window.go?.main?.App?.SetBackgroundMode) {
@@ -430,7 +449,10 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
       workbench_tools: wbTools,
       notifications: notifyPrefs,
       archive_policy: archivePolicy,
-      immersive_reading: { enabled: readingPrefs.immersive_enabled },
+      immersive_reading: {
+        enabled: cleanReadingPrefs.immersive_enabled,
+        words_per_minute: cleanReadingPrefs.words_per_minute,
+      },
       assistant_global_prompt: globalPrompt,
       assistant_skills: skills,
     };
@@ -521,23 +543,74 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     const scroller = scrollBodyRef.current;
     if (!scroller) return;
     if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 20) {
-      setActiveTab('about');
+      const visibleTabs = allSectionsOrder.filter((id) => sectionMatchesSearch(id));
+      if (visibleTabs.length > 0) setActiveTab(visibleTabs[visibleTabs.length - 1]);
       return;
     }
-    const order: SettingsSectionId[] = IS_PORTABLE_EDITION
-      ? ['general', 'models', 'assistant', 'archive', 'linguistics', 'speech', 'search', 'workbench', 'about']
-      : ['general', 'models', 'assistant', 'archive', 'linguistics', 'speech', 'search', 'workbench', 'notifications', 'about'];
     const baseTop = scroller.getBoundingClientRect().top;
-    let current: SettingsSectionId = 'general';
-    for (const id of order) {
+    let current: SettingsSectionId | '' = '';
+    for (const id of allSectionsOrder) {
+      if (!sectionMatchesSearch(id)) continue;
       const el = sectionRefs.current[id];
       if (!el) continue;
+      if (!current) current = id;
       if (el.getBoundingClientRect().top - baseTop <= 42) {
         current = id;
       }
     }
-    setActiveTab(current);
+    if (current) setActiveTab(current);
   };
+
+  const allSectionsOrder: SettingsSectionId[] = IS_PORTABLE_EDITION
+    ? ['general', 'models', 'assistant', 'archive', 'linguistics', 'speech', 'search', 'workbench', 'about']
+    : ['general', 'models', 'assistant', 'archive', 'linguistics', 'speech', 'search', 'workbench', 'notifications', 'about'];
+
+  const searchTerms = settingsSearch
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  const staticSectionKeywords: Record<SettingsSectionId, string> = {
+    general: `语言与常规 language locale 简体中文 english 自定义语言包 导入 导出 一分钟阅读文字量 阅读速度 字数 时间估计 估算 reading wpm speed${isMobileDevice ? ' 沉浸阅读模式 隐藏栏位 immersive' : ''}`,
+    models: '模型配置 ai llm api key base url model deepseek tokendance grok openai qwen kimi ollama 审批 策略 default policy',
+    assistant: '助手规则与技能 logos assistant global prompt 前置提示词 全局规则 skill 技能 安装 命令 slash /',
+    archive: '已归档文档权限 archive policy 搜索 引用 阅读 编辑 测验 工具 转换',
+    linguistics: '翻译与标音 translate phonetic 免费翻译 ai翻译 拼音 国际音标 ipa 对照 气泡 颜色 highlight',
+    speech: '朗读配置 tts speech 语音 音色 语速 浏览器 edge voice speed',
+    search: '聚合搜索 metasearch 引擎 engine 结果数 百度 必应 google arxiv',
+    workbench: '工作台 workbench 扩展模块 测验 quiz 记忆 词汇库 memory curve 教学 teaching 协作 collab',
+    notifications: '通知与后台 notifications background 后台运行 最小化 托盘 tray 系统通知 好友消息 助手完成',
+    about: '关于与更新 about version update 版本 检查更新 下载 更新日志 github nars holos 月印万川',
+  };
+
+  const sectionMatchesSearch = (secId: SettingsSectionId): boolean => {
+    if (searchTerms.length === 0) return true;
+    const domText = (sectionRefs.current[secId]?.textContent || '').toLowerCase();
+    const haystack = `${staticSectionKeywords[secId]} ${domText}`;
+    return searchTerms.every((term) => haystack.includes(term));
+  };
+
+  const cardMatchesSearch = (secHeadingKeywords: string, cardKeywords: string): boolean => {
+    if (searchTerms.length === 0) return true;
+    const headingMatch = searchTerms.every((term) => secHeadingKeywords.toLowerCase().includes(term));
+    if (headingMatch) return true;
+    const cLow = cardKeywords.toLowerCase();
+    return searchTerms.every((term) => cLow.includes(term));
+  };
+
+  const matchedSectionCount = allSectionsOrder.filter((id) => sectionMatchesSearch(id)).length;
+
+  useEffect(() => {
+    if (scrollBodyRef.current) {
+      scrollBodyRef.current.scrollTop = 0;
+    }
+    if (searchTerms.length === 0) return;
+    if (!sectionMatchesSearch(activeTab)) {
+      const firstMatch = allSectionsOrder.find((id) => sectionMatchesSearch(id));
+      if (firstMatch) setActiveTab(firstMatch);
+    }
+  }, [settingsSearch]);
 
   const toggleSearchEngine = (engId: MetaSearchEngineId) => {
     setMsPrefs((prev) => {
@@ -642,8 +715,30 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
   return (
     <div className="modal-backdrop">
       <div className="modal-card settings-modal-fixed" onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexShrink: 0 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexShrink: 0, gap: 10, flexWrap: 'wrap' }}>
           <h3 style={{ margin: 0 }}>{t('settings.title')}</h3>
+          <div className="settings-search-box">
+            <Search size={14} className="settings-search-icon" />
+            <input
+              type="text"
+              className="settings-search-input"
+              value={settingsSearch}
+              onChange={(e) => setSettingsSearch(e.target.value)}
+              placeholder="搜索设置项（名称、关键词、功能…）"
+              aria-label="搜索设置项"
+            />
+            {settingsSearch && (
+              <button
+                type="button"
+                className="settings-search-clear"
+                onClick={() => setSettingsSearch('')}
+                title="清空搜索"
+                aria-label="清空搜索"
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
           <button className="btn btn-icon" onClick={onClose} title="关闭" aria-label="关闭">
             <X size={16} />
           </button>
@@ -657,6 +752,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             role="tab"
             aria-selected={activeTab === 'general'}
             className={`settings-tab-btn ${activeTab === 'general' ? 'active' : ''}`}
+            hidden={!sectionMatchesSearch('general')}
             onClick={() => jumpToSection('general')}
           >
             <Languages size={14} /> {t('settings.tab.general')}
@@ -666,6 +762,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             role="tab"
             aria-selected={activeTab === 'models'}
             className={`settings-tab-btn ${activeTab === 'models' ? 'active' : ''}`}
+            hidden={!sectionMatchesSearch('models')}
             onClick={() => jumpToSection('models')}
           >
             <Cpu size={14} /> {t('settings.tab.models')}
@@ -675,6 +772,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             role="tab"
             aria-selected={activeTab === 'assistant'}
             className={`settings-tab-btn ${activeTab === 'assistant' ? 'active' : ''}`}
+            hidden={!sectionMatchesSearch('assistant')}
             onClick={() => jumpToSection('assistant')}
           >
             <Sparkles size={14} /> {t('settings.tab.assistant')}
@@ -684,6 +782,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             role="tab"
             aria-selected={activeTab === 'archive'}
             className={`settings-tab-btn ${activeTab === 'archive' ? 'active' : ''}`}
+            hidden={!sectionMatchesSearch('archive')}
             onClick={() => jumpToSection('archive')}
           >
             <Archive size={14} /> {t('settings.tab.archive')}
@@ -693,6 +792,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             role="tab"
             aria-selected={activeTab === 'linguistics'}
             className={`settings-tab-btn ${activeTab === 'linguistics' ? 'active' : ''}`}
+            hidden={!sectionMatchesSearch('linguistics')}
             onClick={() => jumpToSection('linguistics')}
           >
             <Languages size={14} /> {t('settings.tab.linguistics')}
@@ -702,6 +802,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             role="tab"
             aria-selected={activeTab === 'speech'}
             className={`settings-tab-btn ${activeTab === 'speech' ? 'active' : ''}`}
+            hidden={!sectionMatchesSearch('speech')}
             onClick={() => jumpToSection('speech')}
           >
             <Volume2 size={14} /> {t('settings.tab.speech')}
@@ -711,6 +812,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             role="tab"
             aria-selected={activeTab === 'search'}
             className={`settings-tab-btn ${activeTab === 'search' ? 'active' : ''}`}
+            hidden={!sectionMatchesSearch('search')}
             onClick={() => jumpToSection('search')}
           >
             <Globe size={14} /> {t('settings.tab.search')}
@@ -720,6 +822,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             role="tab"
             aria-selected={activeTab === 'workbench'}
             className={`settings-tab-btn ${activeTab === 'workbench' ? 'active' : ''}`}
+            hidden={!sectionMatchesSearch('workbench')}
             onClick={() => jumpToSection('workbench')}
           >
             <Sliders size={14} /> {t('settings.tab.workbench')}
@@ -730,6 +833,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               role="tab"
               aria-selected={activeTab === 'notifications'}
               className={`settings-tab-btn ${activeTab === 'notifications' ? 'active' : ''}`}
+              hidden={!sectionMatchesSearch('notifications')}
               onClick={() => jumpToSection('notifications')}
             >
               <Bell size={14} /> {t('settings.tab.notifications')}
@@ -740,6 +844,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             role="tab"
             aria-selected={activeTab === 'about'}
             className={`settings-tab-btn ${activeTab === 'about' ? 'active' : ''}`}
+            hidden={!sectionMatchesSearch('about')}
             onClick={() => jumpToSection('about')}
           >
             <Info size={14} /> {t('settings.tab.about')}
@@ -747,17 +852,28 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
         </div>
 
         <div ref={scrollBodyRef} onScroll={handleSettingsScroll} className="settings-single-scroll">
+          {searchTerms.length > 0 && matchedSectionCount === 0 && (
+            <div className="settings-search-empty">
+              <span>未找到与“{settingsSearch.trim()}”匹配的设置项</span>
+              <button type="button" className="btn btn-sm" onClick={() => setSettingsSearch('')}>
+                清除搜索
+              </button>
+            </div>
+          )}
           <section
             ref={(el) => {
               sectionRefs.current.general = el;
             }}
             data-sec="general"
-            className="settings-anchor-section"
+            className={`settings-anchor-section${sectionMatchesSearch('general') ? '' : ' is-search-hidden'}`}
           >
             <div className="settings-section-heading">
               <Languages size={14} color="var(--accent)" /> <span>{t('settings.lang.heading')}</span>
             </div>
-            <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div
+              className={`msg-bubble${cardMatchesSearch('语言与常规 language general', '界面语言 本地化包 简体中文 english 自定义语言包 导入 导出 locale') ? '' : ' is-search-hidden'}`}
+              style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}
+            >
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                 <span style={{ fontSize: 13, fontWeight: 600 }}>{t('settings.lang.select')}</span>
                 <select
@@ -802,21 +918,81 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                 {customPack ? `${t('settings.lang.loaded')}${customPack.name}` : t('settings.lang.none')}
               </div>
             </div>
-            <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
-              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, cursor: 'pointer' }}>
+            <div
+              className={`msg-bubble${cardMatchesSearch('语言与常规 general', '一分钟阅读文字量 阅读速度 字数 时间估计 估算 reading wpm speed 精读 标准 速览') ? '' : ' is-search-hidden'}`}
+              style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 600 }}>沉浸阅读模式</div>
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>一分钟阅读文字量（时间估计基准）</div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                    在文档区翻页或专注停留时自动收起四周栏位，触碰顶部或底部区域恢复（默认开启）
+                    用于「阅读信息」与阅读状态栏估算读完所需时间（默认 380 字/分钟）
                   </div>
                 </div>
-                <input
-                  type="checkbox"
-                  checked={readingPrefs.immersive_enabled}
-                  onChange={(e) => setReadingPrefs({ immersive_enabled: e.target.checked })}
-                />
-              </label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <input
+                    type="number"
+                    min={50}
+                    max={5000}
+                    step={10}
+                    className="input mono"
+                    style={{ width: 92, textAlign: 'right' }}
+                    value={readingPrefs.words_per_minute}
+                    aria-label="一分钟阅读文字量"
+                    onChange={(e) => {
+                      const raw = Number(e.target.value);
+                      setReadingPrefs((prev) => ({
+                        ...prev,
+                        words_per_minute: Number.isFinite(raw) && raw > 0 ? Math.min(5000, Math.round(raw)) : 380,
+                      }));
+                    }}
+                    onBlur={() =>
+                      setReadingPrefs((prev) => ({
+                        ...prev,
+                        words_per_minute: sanitizeReadingWPM(prev.words_per_minute),
+                      }))
+                    }
+                  />
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>字/分钟</span>
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                {[
+                  { label: '精读 240', val: 240 },
+                  { label: '标准 380', val: 380 },
+                  { label: '速览 560', val: 560 },
+                ].map((preset) => (
+                  <button
+                    key={preset.val}
+                    type="button"
+                    className={`btn btn-sm ${readingPrefs.words_per_minute === preset.val ? 'btn-primary' : ''}`}
+                    onClick={() => setReadingPrefs((prev) => ({ ...prev, words_per_minute: preset.val }))}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
             </div>
+            {isMobileDevice && (
+              <div
+                className={`msg-bubble${cardMatchesSearch('语言与常规 general', '沉浸阅读模式 隐藏栏位 阅读 状态栏 immersive') ? '' : ' is-search-hidden'}`}
+                style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}
+              >
+                <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, cursor: 'pointer' }}>
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 600 }}>沉浸阅读模式（仅移动端）</div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                      在移动端文档区大幅向下翻页或专注停留时收起四周栏位，触碰顶部或底部区域恢复（默认开启）
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={readingPrefs.immersive_enabled}
+                    onChange={(e) => setReadingPrefs((prev) => ({ ...prev, immersive_enabled: e.target.checked }))}
+                  />
+                </label>
+              </div>
+            )}
           </section>
 
           <section
@@ -824,7 +1000,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               sectionRefs.current.models = el;
             }}
             data-sec="models"
-            className="settings-anchor-section"
+            className={`settings-anchor-section${sectionMatchesSearch('models') ? '' : ' is-search-hidden'}`}
           >
             <div className="settings-section-heading">
               <Cpu size={14} color="var(--accent)" /> <span>模型配置</span>
@@ -1026,7 +1202,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               sectionRefs.current.assistant = el;
             }}
             data-sec="assistant"
-            className="settings-anchor-section"
+            className={`settings-anchor-section${sectionMatchesSearch('assistant') ? '' : ' is-search-hidden'}`}
           >
             <div className="settings-section-heading">
               <Sparkles size={14} color="var(--accent)" /> <span>{t('settings.assistant.heading')}</span>
@@ -1183,7 +1359,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               sectionRefs.current.archive = el;
             }}
             data-sec="archive"
-            className="settings-anchor-section"
+            className={`settings-anchor-section${sectionMatchesSearch('archive') ? '' : ' is-search-hidden'}`}
           >
             <div className="settings-section-heading">
               <Archive size={14} color="var(--accent)" /> <span>{t('settings.archive.heading')}</span>
@@ -1230,7 +1406,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               sectionRefs.current.linguistics = el;
             }}
             data-sec="linguistics"
-            className="settings-anchor-section"
+            className={`settings-anchor-section${sectionMatchesSearch('linguistics') ? '' : ' is-search-hidden'}`}
           >
             <div className="settings-section-heading">
               <Languages size={14} color="var(--accent)" /> <span>翻译与标音</span>
@@ -1337,7 +1513,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               sectionRefs.current.speech = el;
             }}
             data-sec="speech"
-            className="settings-anchor-section"
+            className={`settings-anchor-section${sectionMatchesSearch('speech') ? '' : ' is-search-hidden'}`}
           >
             <div className="settings-section-heading">
               <Volume2 size={14} color="var(--accent)" /> <span>朗读配置</span>
@@ -1457,7 +1633,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               sectionRefs.current.search = el;
             }}
             data-sec="search"
-            className="settings-anchor-section"
+            className={`settings-anchor-section${sectionMatchesSearch('search') ? '' : ' is-search-hidden'}`}
           >
             <div className="settings-section-heading">
               <Globe size={14} color="var(--accent)" /> <span>聚合搜索引擎</span>
@@ -1532,7 +1708,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               sectionRefs.current.workbench = el;
             }}
             data-sec="workbench"
-            className="settings-anchor-section"
+            className={`settings-anchor-section${sectionMatchesSearch('workbench') ? '' : ' is-search-hidden'}`}
           >
             <div className="settings-section-heading">
               <Sliders size={14} color="var(--accent)" /> <span>工作台模块</span>
@@ -1641,7 +1817,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               sectionRefs.current.notifications = el;
             }}
             data-sec="notifications"
-            className="settings-anchor-section"
+            className={`settings-anchor-section${sectionMatchesSearch('notifications') ? '' : ' is-search-hidden'}`}
           >
             <div className="settings-section-heading">
               <Bell size={14} color="var(--accent)" /> <span>通知与后台</span>
@@ -1769,7 +1945,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               sectionRefs.current.about = el;
             }}
             data-sec="about"
-            className="settings-anchor-section"
+            className={`settings-anchor-section${sectionMatchesSearch('about') ? '' : ' is-search-hidden'}`}
           >
             <div className="settings-section-heading">
               <Info size={14} color="var(--accent)" /> <span>{t('settings.tab.about')}</span>

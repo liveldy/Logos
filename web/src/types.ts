@@ -1030,6 +1030,7 @@ export interface CollabProjectDetail {
 
 export interface ReadingPrefs {
   immersive_enabled: boolean;
+  words_per_minute: number;
 }
 
 export interface ReadingInsightRecord {
@@ -1039,9 +1040,10 @@ export interface ReadingInsightRecord {
   read_seconds: number;
   last_doc_id?: string;
   last_chapter_idx?: number;
-  ai_summary?: string;
   summary_words?: number;
   summary_est_minutes?: number;
-  summary_generated_at?: string;
+  study_minutes?: number;
+  study_note?: string;
+  study_generated_at?: string;
   updated_at: string;
 }

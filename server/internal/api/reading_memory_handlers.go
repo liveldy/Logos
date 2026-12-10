@@ -225,10 +225,11 @@ type readingInsightDTO struct {
 	ReadSeconds        int64   `json:"read_seconds"`
 	LastDocID          string  `json:"last_doc_id,omitempty"`
 	LastChapterIdx     int     `json:"last_chapter_idx"`
-	AISummary          string  `json:"ai_summary"`
 	SummaryWords       int     `json:"summary_words"`
 	SummaryEstMinutes  int     `json:"summary_est_minutes"`
-	SummaryGeneratedAt string  `json:"summary_generated_at,omitempty"`
+	StudyMinutes       int     `json:"study_minutes"`
+	StudyNote          string  `json:"study_note,omitempty"`
+	StudyGeneratedAt   string  `json:"study_generated_at,omitempty"`
 	UpdatedAt          string  `json:"updated_at"`
 }
 
@@ -237,13 +238,13 @@ func (s *Server) getReadingInsightRow(uid, targetType, targetID string) (*readin
 	var item readingInsightDTO
 	err := store.DB.QueryRow(`
 		SELECT target_type, target_id, progress_pct, read_seconds, last_doc_id, last_chapter_idx,
-		       ai_summary, summary_words, summary_est_minutes, summary_generated_at, updated_at
+		       summary_words, summary_est_minutes, study_minutes, study_note, study_generated_at, updated_at
 		FROM reading_insights
 		WHERE user_id = ? AND target_type = ? AND target_id = ?
 	`, uid, targetType, targetID).Scan(
 		&item.TargetType, &item.TargetID, &item.ProgressPct, &item.ReadSeconds,
-		&item.LastDocID, &item.LastChapterIdx, &item.AISummary, &item.SummaryWords,
-		&item.SummaryEstMinutes, &item.SummaryGeneratedAt, &item.UpdatedAt,
+		&item.LastDocID, &item.LastChapterIdx, &item.SummaryWords, &item.SummaryEstMinutes,
+		&item.StudyMinutes, &item.StudyNote, &item.StudyGeneratedAt, &item.UpdatedAt,
 	)
 	if err != nil {
 		return nil, err
@@ -259,7 +260,7 @@ func (s *Server) handleListReadingInsights(w http.ResponseWriter, r *http.Reques
 	store := s.authSvc.Store()
 	rows, err := store.DB.Query(`
 		SELECT target_type, target_id, progress_pct, read_seconds, last_doc_id, last_chapter_idx,
-		       ai_summary, summary_words, summary_est_minutes, summary_generated_at, updated_at
+		       summary_words, summary_est_minutes, study_minutes, study_note, study_generated_at, updated_at
 		FROM reading_insights
 		WHERE user_id = ?
 		ORDER BY updated_at DESC
@@ -275,8 +276,8 @@ func (s *Server) handleListReadingInsights(w http.ResponseWriter, r *http.Reques
 		var item readingInsightDTO
 		if rows.Scan(
 			&item.TargetType, &item.TargetID, &item.ProgressPct, &item.ReadSeconds,
-			&item.LastDocID, &item.LastChapterIdx, &item.AISummary, &item.SummaryWords,
-			&item.SummaryEstMinutes, &item.SummaryGeneratedAt, &item.UpdatedAt,
+			&item.LastDocID, &item.LastChapterIdx, &item.SummaryWords, &item.SummaryEstMinutes,
+			&item.StudyMinutes, &item.StudyNote, &item.StudyGeneratedAt, &item.UpdatedAt,
 		) == nil {
 			items = append(items, item)
 		}
@@ -400,16 +401,28 @@ func CountReadableWords(markdown string) int {
 	return cjk + words
 }
 
-// EstimateReadingMinutes converts reading volume into total estimated minutes (~380 units/min).
-func EstimateReadingMinutes(words int) int {
+// EstimateReadingMinutesWithWPM converts reading volume into total estimated minutes using custom WPM (default 380).
+func EstimateReadingMinutesWithWPM(words, wpm int) int {
 	if words <= 0 {
 		return 1
 	}
-	m := int(math.Ceil(float64(words) / 380.0))
+	if wpm <= 0 {
+		wpm = 380
+	} else if wpm < 50 {
+		wpm = 50
+	} else if wpm > 5000 {
+		wpm = 5000
+	}
+	m := int(math.Ceil(float64(words) / float64(wpm)))
 	if m < 1 {
 		return 1
 	}
 	return m
+}
+
+// EstimateReadingMinutes converts reading volume into total estimated minutes (~380 units/min).
+func EstimateReadingMinutes(words int) int {
+	return EstimateReadingMinutesWithWPM(words, 380)
 }
 
 func buildExcerptForSummary(title string, chapters []struct {
@@ -459,36 +472,40 @@ func buildExcerptForSummary(title string, chapters []struct {
 	return b.String()
 }
 
-func formatCanonicalReadingHeader(words, estMinutes int, body string) string {
-	estLabel := fmt.Sprintf("约 %d 分钟", estMinutes)
-	if estMinutes >= 60 {
-		h := estMinutes / 60
-		m := estMinutes % 60
-		if m > 0 {
-			estLabel = fmt.Sprintf("约 %d 小时 %d 分钟", h, m)
-		} else {
-			estLabel = fmt.Sprintf("约 %d 小时", h)
+func parseStudyTimeAIResponse(raw string, minMinutes int) (int, string) {
+	cleaned := strings.TrimSpace(raw)
+	if idx := strings.Index(cleaned, "{"); idx >= 0 {
+		if end := strings.LastIndex(cleaned, "}"); end > idx {
+			cleaned = cleaned[idx : end+1]
 		}
 	}
-	// Strip model-duplicated header lines if present so fixed top lines stay exact.
-	lines := strings.Split(strings.TrimSpace(body), "\n")
-	filtered := make([]string, 0, len(lines))
-	for _, ln := range lines {
-		trim := strings.TrimSpace(ln)
-		if strings.HasPrefix(trim, "- **阅读量**") || strings.HasPrefix(trim, "- **时间估计**") {
-			continue
+	var parsed struct {
+		StudyMinutes int    `json:"study_minutes"`
+		Difficulty   string `json:"difficulty"`
+		Basis        string `json:"basis"`
+	}
+	if err := json.Unmarshal([]byte(cleaned), &parsed); err == nil && parsed.StudyMinutes > 0 {
+		mins := parsed.StudyMinutes
+		if mins < minMinutes {
+			mins = minMinutes
 		}
-		filtered = append(filtered, ln)
+		if mins > 10000 {
+			mins = 10000
+		}
+		diff := strings.TrimSpace(parsed.Difficulty)
+		basis := strings.TrimSpace(parsed.Basis)
+		note := basis
+		if diff != "" && basis != "" {
+			note = fmt.Sprintf("[%s] %s", diff, basis)
+		} else if diff != "" {
+			note = fmt.Sprintf("[%s]", diff)
+		}
+		return mins, note
 	}
-	rest := strings.TrimSpace(strings.Join(filtered, "\n"))
-	header := fmt.Sprintf("- **阅读量**：%d 字\n- **时间估计**：%s", words, estLabel)
-	if rest == "" {
-		return header
-	}
-	return header + "\n" + rest
+	return minMinutes, "按文档篇幅与概念密度综合评估"
 }
 
-func (s *Server) handleGenerateReadingSummary(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleEstimateStudyTime(w http.ResponseWriter, r *http.Request) {
 	uid := auth.UserIDFromContext(r.Context())
 	isReg := uid != "" && !strings.HasPrefix(uid, "client_")
 	if s.cfg.Snapshot().CloudMode && !isReg && r.Header.Get("X-Client-ID") == "" {
@@ -497,12 +514,13 @@ func (s *Server) handleGenerateReadingSummary(w http.ResponseWriter, r *http.Req
 	}
 
 	var body struct {
-		TargetType string `json:"target_type"`
-		TargetID   string `json:"target_id"`
-		Storage    string `json:"storage"`
-		Title      string `json:"title"`
-		Content    string `json:"content"`
-		Chapters   []struct {
+		TargetType     string `json:"target_type"`
+		TargetID       string `json:"target_id"`
+		Storage        string `json:"storage"`
+		Title          string `json:"title"`
+		Content        string `json:"content"`
+		WordsPerMinute int    `json:"words_per_minute"`
+		Chapters       []struct {
 			Title     string `json:"title"`
 			GroupName string `json:"group_name"`
 			Content   string `json:"content"`
@@ -528,7 +546,7 @@ func (s *Server) handleGenerateReadingSummary(w http.ResponseWriter, r *http.Req
 	}
 
 	if isReg && !body.Force {
-		if existing, err := s.getReadingInsightRow(uid, targetType, targetID); err == nil && strings.TrimSpace(existing.AISummary) != "" {
+		if existing, err := s.getReadingInsightRow(uid, targetType, targetID); err == nil && existing.StudyMinutes > 0 {
 			writeJSON(w, 200, map[string]any{"ok": true, "cached": true, "item": existing})
 			return
 		}
@@ -583,11 +601,11 @@ func (s *Server) handleGenerateReadingSummary(w http.ResponseWriter, r *http.Req
 	}
 
 	if len(chapters) == 0 {
-		writeErr(w, 400, "暂无正文内容可用于生成阅读摘要")
+		writeErr(w, 400, "暂无正文内容可用于评估学习时间")
 		return
 	}
 
-	estMinutes := EstimateReadingMinutes(totalWords)
+	estMinutes := EstimateReadingMinutesWithWPM(totalWords, body.WordsPerMinute)
 	var ovP, ovB, ovK, ovM string
 	if body.LLM != nil {
 		ovP = body.LLM.Provider
@@ -597,7 +615,7 @@ func (s *Server) handleGenerateReadingSummary(w http.ResponseWriter, r *http.Req
 	}
 	eff := s.authSvc.ResolveEffectiveLLM(uid, ovP, ovB, ovK, ovM)
 	if strings.TrimSpace(eff.APIKey) == "" && !strings.EqualFold(eff.Provider, "ollama") {
-		writeErr(w, 400, "请先在「设置 → 模型配置」中配置 AI 模型 API Key 后再生成 AI 摘要")
+		writeErr(w, 400, "请先在「设置 → 模型配置」中配置 AI 模型 API Key 后再评估学习时间")
 		return
 	}
 
@@ -625,24 +643,19 @@ func (s *Server) handleGenerateReadingSummary(w http.ResponseWriter, r *http.Req
 	if targetType == "book" {
 		kindLabel = "书籍"
 	}
-	prompt := fmt.Sprintf(`请为以下 Logos %s《%s》生成固定格式的简洁 AI 阅读摘要（全篇统计阅读量为 %d 字，预计阅读时间约 %d 分钟）。
-请严格只输出以下 Markdown 结构，不要添加多余寒暄或前后说明：
+	prompt := fmt.Sprintf(`请分析以下 Logos %s《%s》（总阅读量 %d 字，章节数 %d，纯浏览时间估计约 %d 分钟），结合内容专业难度、公式/推导/代码密度、图表阅读及理解消化吸收需求，判断完整「学完并掌握」这部分内容所需的学习时间（单位：分钟，通常 >= 纯阅读时间）。
+请严格只输出一行合法 JSON（不要 Markdown 代码块，不要多余解释）：
+{"study_minutes": <整数>, "difficulty": "<基础|中等|进阶|高阶>", "basis": "<一句话简述评估依据>"}
 
-- **核心脉络**：用 2～3 句话高度概括核心主题、逻辑结构与适用对象。
-- **关键要点**：
-  1. 要点一
-  2. 要点二
-  3. 要点三
-
-内容如下：
-%s`, kindLabel, title, totalWords, estMinutes, excerpt)
+内容节选如下：
+%s`, kindLabel, title, totalWords, len(chapters), estMinutes, excerpt)
 
 	runJSONWithKeepalive(w, r, func() (map[string]any, error) {
 		payloadBytes, _ := json.Marshal(map[string]any{
 			"model":       eff.Model,
 			"temperature": 0.2,
 			"messages": []map[string]string{
-				{"role": "system", "content": "你是知明 Logos 知识库阅读助手，擅长提炼结构严谨、无废话的固定格式阅读摘要。"},
+				{"role": "system", "content": "你是知明 Logos 学习规划助手，负责根据教材/笔记的深度、公式与代码复杂度科学评估完整学习掌握所需时长，只输出标准 JSON。"},
 				{"role": "user", "content": prompt},
 			},
 		})
@@ -660,7 +673,7 @@ func (s *Server) handleGenerateReadingSummary(w http.ResponseWriter, r *http.Req
 			return req, nil
 		})
 		if err != nil {
-			return nil, fmt.Errorf("AI 摘要生成失败：%w", err)
+			return nil, fmt.Errorf("AI 学习时间评估失败：%w", err)
 		}
 		var oai struct {
 			Choices []struct {
@@ -670,25 +683,26 @@ func (s *Server) handleGenerateReadingSummary(w http.ResponseWriter, r *http.Req
 			} `json:"choices"`
 		}
 		if err := json.Unmarshal(rawResp, &oai); err != nil || len(oai.Choices) == 0 {
-			return nil, fmt.Errorf("AI 返回格式异常，无法解析摘要内容")
+			return nil, fmt.Errorf("AI 返回格式异常，无法解析学习时间")
 		}
-		formatted := formatCanonicalReadingHeader(totalWords, estMinutes, oai.Choices[0].Message.Content)
+		studyMinutes, studyNote := parseStudyTimeAIResponse(oai.Choices[0].Message.Content, estMinutes)
 		now := time.Now().UTC().Format(time.RFC3339)
 
 		if isReg {
 			store := s.authSvc.Store()
 			if _, dbErr := store.DB.Exec(`
 				INSERT INTO reading_insights (
-					user_id, target_type, target_id, ai_summary, summary_words,
-					summary_est_minutes, summary_generated_at, updated_at
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+					user_id, target_type, target_id, summary_words, summary_est_minutes,
+					study_minutes, study_note, study_generated_at, updated_at
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 				ON CONFLICT(user_id, target_type, target_id) DO UPDATE SET
-					ai_summary = excluded.ai_summary,
 					summary_words = excluded.summary_words,
 					summary_est_minutes = excluded.summary_est_minutes,
-					summary_generated_at = excluded.summary_generated_at,
+					study_minutes = excluded.study_minutes,
+					study_note = excluded.study_note,
+					study_generated_at = excluded.study_generated_at,
 					updated_at = excluded.updated_at
-			`, uid, targetType, targetID, formatted, totalWords, estMinutes, now, now); dbErr != nil {
+			`, uid, targetType, targetID, totalWords, estMinutes, studyMinutes, studyNote, now, now); dbErr != nil {
 				return nil, dbErr
 			}
 			if row, rErr := s.getReadingInsightRow(uid, targetType, targetID); rErr == nil {
@@ -699,13 +713,14 @@ func (s *Server) handleGenerateReadingSummary(w http.ResponseWriter, r *http.Req
 			"ok":     true,
 			"cached": false,
 			"item": readingInsightDTO{
-				TargetType:         targetType,
-				TargetID:           targetID,
-				AISummary:          formatted,
-				SummaryWords:       totalWords,
-				SummaryEstMinutes:  estMinutes,
-				SummaryGeneratedAt: now,
-				UpdatedAt:          now,
+				TargetType:        targetType,
+				TargetID:          targetID,
+				SummaryWords:      totalWords,
+				SummaryEstMinutes: estMinutes,
+				StudyMinutes:      studyMinutes,
+				StudyNote:         studyNote,
+				StudyGeneratedAt:  now,
+				UpdatedAt:         now,
 			},
 		}, nil
 	})

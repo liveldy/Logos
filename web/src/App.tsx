@@ -34,6 +34,7 @@ import {
   getSavedUserLLM,
   isAbortError,
   loadArchivePolicyPrefs,
+  isMobileViewportOrDevice,
   loadMetaSearchPrefs,
   loadNotificationPrefs,
   loadReadingPrefs,
@@ -323,11 +324,27 @@ export const App: React.FC = () => {
   const docSelectAbortRef = useRef<AbortController | null>(null);
   const shareMetaAbortRef = useRef<AbortController | null>(null);
 
+  const [immersiveGraceReady, setImmersiveGraceReady] = useState(0);
+  void immersiveGraceReady;
+  const [isMobileDevice, setIsMobileDevice] = useState<boolean>(() => isMobileViewportOrDevice());
+
+  useEffect(() => {
+    const syncViewportDevice = () => {
+      setIsMobileDevice(isMobileViewportOrDevice());
+    };
+    window.addEventListener('resize', syncViewportDevice);
+    window.addEventListener('orientationchange', syncViewportDevice);
+    return () => {
+      window.removeEventListener('resize', syncViewportDevice);
+      window.removeEventListener('orientationchange', syncViewportDevice);
+    };
+  }, []);
+
   useEffect(() => {
     const onReadingPrefsChanged = (ev: Event) => {
       const detail = (ev as CustomEvent<ReadingPrefs>).detail;
       if (detail && typeof detail.immersive_enabled === 'boolean') {
-        setReadingPrefs({ immersive_enabled: detail.immersive_enabled });
+        setReadingPrefs(detail);
       } else {
         setReadingPrefs(loadReadingPrefs(null, cloudUserRef.current?.id || ''));
       }
@@ -2870,16 +2887,14 @@ export const App: React.FC = () => {
     Boolean(pendingMdDrop) ||
     Boolean(quickSharePrefill);
 
-  const isMobileReadingPaneVisible =
-    typeof window === 'undefined' || window.innerWidth > 900 || mobilePane === 'center';
-
   const immersiveEligible =
+    isMobileDevice &&
     readingPrefs.immersive_enabled &&
     !appBooting &&
     centerMode === 'kb' &&
     Boolean(activeDoc && !activeDoc.locked) &&
     !anyModalOpen &&
-    isMobileReadingPaneVisible;
+    mobilePane === 'center';
 
   const enterImmersiveMode = useCallback(() => {
     if (!immersiveEligible) return;
@@ -2888,7 +2903,8 @@ export const App: React.FC = () => {
   }, [immersiveEligible]);
 
   const exitImmersiveMode = useCallback(() => {
-    immersiveGraceUntilRef.current = Date.now() + 3500;
+    immersiveGraceUntilRef.current = Date.now() + 8000;
+    setImmersiveGraceReady((n) => n + 1);
     setImmersiveActive(false);
     setImmersiveExitSeq((n) => n + 1);
   }, []);

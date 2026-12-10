@@ -126,6 +126,13 @@ func TestReadingProgressAccumulationAndWordCounting(t *testing.T) {
 	if m := EstimateReadingMinutes(760); m != 2 {
 		t.Fatalf("EstimateReadingMinutes(760) expected 2, got %d", m)
 	}
+	if m := EstimateReadingMinutesWithWPM(760, 190); m != 4 {
+		t.Fatalf("EstimateReadingMinutesWithWPM(760, 190) expected 4, got %d", m)
+	}
+	mins, note := parseStudyTimeAIResponse("```json\n{\"study_minutes\": 42, \"difficulty\": \"进阶\", \"basis\": \"含公式推导与练习\"}\n```", 5)
+	if mins != 42 || !strings.Contains(note, "进阶") {
+		t.Fatalf("parseStudyTimeAIResponse unexpected: %d (%s)", mins, note)
+	}
 
 	// Send progress heartbeats -> delta_seconds must accumulate
 	for i, d := range []struct {

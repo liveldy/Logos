@@ -68,10 +68,11 @@ export function upsertLocalReadingRecord(
     read_seconds: Math.max(prev?.read_seconds || 0, Math.round(Number(rec.read_seconds || 0))),
     last_doc_id: rec.last_doc_id || prev?.last_doc_id || '',
     last_chapter_idx: rec.last_chapter_idx ?? prev?.last_chapter_idx ?? 0,
-    ai_summary: rec.ai_summary || prev?.ai_summary || '',
     summary_words: rec.summary_words ?? prev?.summary_words ?? 0,
     summary_est_minutes: rec.summary_est_minutes ?? prev?.summary_est_minutes ?? 0,
-    summary_generated_at: rec.summary_generated_at || prev?.summary_generated_at || '',
+    study_minutes: rec.study_minutes ?? prev?.study_minutes ?? 0,
+    study_note: rec.study_note || prev?.study_note || '',
+    study_generated_at: rec.study_generated_at || prev?.study_generated_at || '',
     updated_at: rec.updated_at || new Date().toISOString(),
   };
   map[key] = merged;
@@ -172,10 +173,11 @@ export function recordReadingActivity(params: {
       read_seconds: (prev?.read_seconds || 0) + delta,
       last_doc_id: params.docId || prev?.last_doc_id || '',
       last_chapter_idx: chIdx > 0 ? chIdx : prev?.last_chapter_idx || 0,
-      ai_summary: prev?.ai_summary || '',
       summary_words: prev?.summary_words || 0,
       summary_est_minutes: prev?.summary_est_minutes || 0,
-      summary_generated_at: prev?.summary_generated_at || '',
+      study_minutes: prev?.study_minutes || 0,
+      study_note: prev?.study_note || '',
+      study_generated_at: prev?.study_generated_at || '',
       updated_at: nowIso,
     };
     map[key] = nextRec;
@@ -230,9 +232,9 @@ export async function pullReadingInsightsFromServer(accountKey?: string): Promis
         map[key] = srv;
         continue;
       }
-      const srvHasNewerSummary =
-        Boolean(srv.ai_summary) &&
-        (!cur.ai_summary || (srv.summary_generated_at || '') >= (cur.summary_generated_at || ''));
+      const srvHasNewerStudy =
+        Boolean(srv.study_minutes && srv.study_minutes > 0) &&
+        (!cur.study_minutes || (srv.study_generated_at || '') >= (cur.study_generated_at || ''));
       map[key] = {
         target_type: srv.target_type,
         target_id: srv.target_id,
@@ -240,10 +242,11 @@ export async function pullReadingInsightsFromServer(accountKey?: string): Promis
         read_seconds: Math.max(cur.read_seconds || 0, srv.read_seconds || 0),
         last_doc_id: srv.last_doc_id || cur.last_doc_id || '',
         last_chapter_idx: srv.last_chapter_idx || cur.last_chapter_idx || 0,
-        ai_summary: srvHasNewerSummary ? srv.ai_summary : cur.ai_summary,
-        summary_words: srvHasNewerSummary ? srv.summary_words : cur.summary_words,
-        summary_est_minutes: srvHasNewerSummary ? srv.summary_est_minutes : cur.summary_est_minutes,
-        summary_generated_at: srvHasNewerSummary ? srv.summary_generated_at : cur.summary_generated_at,
+        summary_words: Math.max(cur.summary_words || 0, srv.summary_words || 0),
+        summary_est_minutes: srv.summary_est_minutes || cur.summary_est_minutes || 0,
+        study_minutes: srvHasNewerStudy ? srv.study_minutes : cur.study_minutes,
+        study_note: srvHasNewerStudy ? srv.study_note : cur.study_note,
+        study_generated_at: srvHasNewerStudy ? srv.study_generated_at : cur.study_generated_at,
         updated_at:
           (srv.updated_at || '') > (cur.updated_at || '') ? srv.updated_at : cur.updated_at,
       };
@@ -288,9 +291,11 @@ export function countReadableWords(markdown: string): number {
   return cjk + words;
 }
 
-export function estimateReadingMinutes(words: number): number {
+export function estimateReadingMinutes(words: number, wordsPerMinute = 380): number {
   if (words <= 0) return 1;
-  return Math.max(1, Math.ceil(words / 380));
+  const raw = Math.round(Number(wordsPerMinute));
+  const wpm = Number.isFinite(raw) && raw > 0 ? Math.max(50, Math.min(5000, raw)) : 380;
+  return Math.max(1, Math.ceil(words / wpm));
 }
 
 export function formatReadingVolumeLabel(words: number): string {
