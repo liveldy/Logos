@@ -1,9 +1,11 @@
 package tools
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"math/rand"
@@ -388,4 +390,100 @@ func DoLLMStreamWithRetry(
 		lastErr = fmt.Errorf("LLM API stream exhausted retries")
 	}
 	return nil, nil, lastErr
+}
+
+// NormalizeThinkingLevel maps user-facing thinking settings to canonical levels.
+func NormalizeThinkingLevel(level string) string {
+	switch strings.ToLower(strings.TrimSpace(level)) {
+	case "off", "none", "disabled", "false", "0":
+		return "off"
+	case "low", "minimal":
+		return "low"
+	case "medium", "med":
+		return "medium"
+	case "high", "max":
+		return "high"
+	case "auto", "default":
+		return "auto"
+	default:
+		return ""
+	}
+}
+
+// ApplyThinkingToPayload injects provider-compatible reasoning/thinking parameters when thinkingLevel is explicit.
+// Returns true if any thinking parameter was added.
+func ApplyThinkingToPayload(body map[string]any, baseURL, model, thinkingLevel string) bool {
+	lvl := NormalizeThinkingLevel(thinkingLevel)
+	if body == nil || lvl == "" || lvl == "auto" {
+		return false
+	}
+	targetHint := strings.ToLower(strings.TrimSpace(baseURL) + " " + strings.TrimSpace(model))
+	isDashScope := strings.Contains(targetHint, "dashscope")
+	isBigModel := strings.Contains(targetHint, "bigmodel.cn") || strings.Contains(targetHint, "zhipuai")
+
+	if lvl == "off" {
+		if isDashScope {
+			body["enable_thinking"] = false
+			return true
+		}
+		if isBigModel {
+			body["thinking"] = map[string]any{"type": "disabled"}
+			return true
+		}
+		body["reasoning_effort"] = "none"
+		return true
+	}
+
+	body["reasoning_effort"] = lvl
+	if isDashScope {
+		body["enable_thinking"] = true
+	} else if isBigModel {
+		body["thinking"] = map[string]any{"type": "enabled"}
+	}
+	return true
+}
+
+// StripThinkingFromPayload removes injected thinking/reasoning flags for 400 fallback compatibility.
+func StripThinkingFromPayload(body map[string]any) {
+	if body == nil {
+		return
+	}
+	delete(body, "reasoning_effort")
+	delete(body, "enable_thinking")
+	delete(body, "thinking")
+}
+
+// DoLLMChatJSON marshals a /chat/completions JSON payload with thinking settings and automatically strips them if rejected with HTTP 400.
+func DoLLMChatJSON(
+	ctx context.Context,
+	client *http.Client,
+	baseURL, apiKey, thinkingLevel string,
+	maxBodyBytes int64,
+	payload map[string]any,
+) (int, []byte, error) {
+	modelStr, _ := payload["model"].(string)
+	appliedThinking := ApplyThinkingToPayload(payload, baseURL, modelStr, thinkingLevel)
+	endpoint := strings.TrimRight(strings.TrimSpace(baseURL), "/") + "/chat/completions"
+
+	send := func() (int, []byte, error) {
+		rawBody, _ := json.Marshal(payload)
+		return DoLLMJSONWithRetry(ctx, client, baseURL, apiKey, maxBodyBytes, func(c context.Context) (*http.Request, error) {
+			r, rErr := http.NewRequestWithContext(c, http.MethodPost, endpoint, bytes.NewReader(rawBody))
+			if rErr != nil {
+				return nil, rErr
+			}
+			r.Header.Set("Content-Type", "application/json")
+			if strings.TrimSpace(apiKey) != "" {
+				r.Header.Set("Authorization", "Bearer "+apiKey)
+			}
+			return r, nil
+		})
+	}
+
+	status, rawResp, err := send()
+	if appliedThinking && (status == http.StatusBadRequest || (err != nil && strings.Contains(err.Error(), "HTTP 400"))) {
+		StripThinkingFromPayload(payload)
+		return send()
+	}
+	return status, rawResp, err
 }

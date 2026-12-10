@@ -26,6 +26,7 @@ import {
   CloudStorageFile,
   CloudUser,
   DocSummary,
+  FeatureModelRoute,
   FriendEntry,
   TeachingCourse,
   TeachingCourseDetail,
@@ -39,6 +40,7 @@ import { isDocEffectivelyArchived } from '../utils/bookUtils';
 import { useDialog } from './DialogContext';
 import { useFilePreview } from './FilePreviewModal';
 import { MarkdownLatexView } from './MarkdownLatexView';
+import { ModelRoutePicker } from './ModelRoutePicker';
 
 interface Props {
   cloudUser: CloudUser | null;
@@ -119,6 +121,7 @@ export const TeachingPanel: React.FC<Props> = ({
   const [aiBusy, setAiBusy] = useState(false);
   const [streamingText, setStreamingText] = useState('');
   const [planBusy, setPlanBusy] = useState(false);
+  const [modelRoute, setModelRoute] = useState<FeatureModelRoute>(() => ({}));
   const streamAbortRef = useRef<AbortController | null>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const msgInputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -364,6 +367,7 @@ export const TeachingPanel: React.FC<Props> = ({
           action,
           lesson_id: targetLessonId,
           prompt: promptToSend,
+          model_route: modelRoute,
         },
         (evt) => {
           if (evt.type === 'user_message' && evt.data) {
@@ -830,6 +834,15 @@ export const TeachingPanel: React.FC<Props> = ({
 
                 {/* Classroom Input & AI Co-Teaching Action Bar */}
                 <form onSubmit={handleSendChat} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <ModelRoutePicker
+                      compact
+                      ownerKey={cloudUser?.id || 'guest'}
+                      featureKey="teaching"
+                      value={modelRoute}
+                      onChange={setModelRoute}
+                    />
+                  </div>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                     <button type="button" className="btn btn-sm" disabled={aiBusy} onClick={() => void handleAITurn('teach')}>
                       <Sparkles size={12} /> {detail.course.mode === 'ai_to_human' ? 'AI 导师精讲本讲' : '请 AI 助教讲解'}

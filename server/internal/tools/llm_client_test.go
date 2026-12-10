@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -118,5 +119,43 @@ func TestDoLLMJSONAndStream_RetryOnHTTP429(t *testing.T) {
 	}
 	if len(bodyBytes) == 0 {
 		t.Fatalf("expected non-empty stream payload")
+	}
+}
+
+func TestDoLLMChatJSON_ThinkingAnd400Fallback(t *testing.T) {
+	var calls int32
+	var seenEffort string
+	var secondHasEffort bool
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := atomic.AddInt32(&calls, 1)
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if n == 1 {
+			seenEffort, _ = body["reasoning_effort"].(string)
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"Unrecognized request argument supplied: reasoning_effort"}}`))
+			return
+		}
+		_, secondHasEffort = body["reasoning_effort"]
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"ok"}}]}`))
+	}))
+	defer srv.Close()
+
+	code, raw, err := DoLLMChatJSON(context.Background(), srv.Client(), srv.URL, "sk-think", "high", 65536, map[string]any{
+		"model": "gpt-4o-mini",
+		"messages": []map[string]string{
+			{"role": "user", "content": "hi"},
+		},
+	})
+	if err != nil || code != 200 || !json.Valid(raw) {
+		t.Fatalf("expected fallback recovery on HTTP 400, got code=%d err=%v raw=%s", code, err, string(raw))
+	}
+	if seenEffort != "high" {
+		t.Fatalf("expected initial request to carry reasoning_effort=high, got %q", seenEffort)
+	}
+	if secondHasEffort || atomic.LoadInt32(&calls) != 2 {
+		t.Fatalf("expected retry without reasoning_effort, calls=%d secondHasEffort=%v", calls, secondHasEffort)
 	}
 }

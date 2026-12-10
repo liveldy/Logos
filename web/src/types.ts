@@ -48,6 +48,40 @@ export interface Document extends DocSummary {
   created_at: string;
 }
 
+export type ThinkingLevel = 'auto' | 'off' | 'low' | 'medium' | 'high';
+
+export interface ModelLibraryProfile {
+  id: string;
+  name: string;
+  provider: string;
+  base_url: string;
+  api_key?: string;
+  api_key_set?: boolean;
+  api_key_masked?: string;
+  clear_api_key?: boolean;
+  model: string;
+  models?: LLMModelInfo[];
+  thinking_level?: ThinkingLevel;
+  is_default?: boolean;
+}
+
+export type FeatureModelKey =
+  | 'assistant'
+  | 'doc_context'
+  | 'reading_study_time'
+  | 'teaching'
+  | 'collab'
+  | 'quiz'
+  | 'diagram_vision';
+
+export interface FeatureModelRoute {
+  profile_id?: string;
+  model?: string;
+  thinking_level?: ThinkingLevel;
+}
+
+export type FeatureModelRoutes = Partial<Record<FeatureModelKey, FeatureModelRoute>>;
+
 export interface LLMModelInfo {
   id: string;
   owned_by?: string;
@@ -417,6 +451,7 @@ export interface SystemConfig {
   llm_api_key_set: boolean;
   llm_api_key_masked: string;
   llm_model: string;
+  thinking_level?: string;
   temperature: number;
   has_python_worker: boolean;
   has_typst: boolean;
@@ -438,6 +473,7 @@ export interface CloudUserSettings {
   llm_api_key_set: boolean;
   llm_api_key_masked: string;
   llm_model: string;
+  thinking_level?: string;
   temperature: number;
   default_policy: string;
   theme: 'dark' | 'light' | '';

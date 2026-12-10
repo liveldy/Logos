@@ -1,7 +1,6 @@
 package tools
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -139,10 +138,13 @@ type quizParams struct {
 	JudgeFalseLabel string             `json:"judge_false_label"`
 	TotalPoints     float64            `json:"total_points"`
 	PointOverrides  map[string]float64 `json:"point_overrides"`
-	LLM             *struct {
-		BaseURL string `json:"base_url"`
-		APIKey  string `json:"api_key"`
-		Model   string `json:"model"`
+	LLM *struct {
+		ProfileID     string `json:"profile_id,omitempty"`
+		Provider      string `json:"provider,omitempty"`
+		BaseURL       string `json:"base_url"`
+		APIKey        string `json:"api_key"`
+		Model         string `json:"model"`
+		ThinkingLevel string `json:"thinking_level,omitempty"`
 	} `json:"llm"`
 }
 
@@ -158,6 +160,9 @@ func (t *QuizTool) resolveLLMSnap(ctx context.Context, p *quizParams) config.Con
 		if ctxLLM.Model != "" {
 			snap.LLMModel = ctxLLM.Model
 		}
+		if ctxLLM.ThinkingLevel != "" {
+			snap.ThinkingLevel = ctxLLM.ThinkingLevel
+		}
 	}
 	if p != nil && p.LLM != nil {
 		if u := strings.TrimRight(strings.TrimSpace(p.LLM.BaseURL), "/"); u != "" {
@@ -168,6 +173,9 @@ func (t *QuizTool) resolveLLMSnap(ctx context.Context, p *quizParams) config.Con
 		}
 		if m := strings.TrimSpace(p.LLM.Model); m != "" {
 			snap.LLMModel = m
+		}
+		if tl := NormalizeThinkingLevel(p.LLM.ThinkingLevel); tl != "" {
+			snap.ThinkingLevel = tl
 		}
 	}
 	return snap
@@ -1279,24 +1287,12 @@ func (t *QuizTool) gradeEssayWithAI(ctx context.Context, snap *config.Config, q 
 【评分解析】：%s
 【用户作答】：%s`, q.Points, q.Prompt, q.Answer, q.Explanation, userAns)
 
-		body, _ := json.Marshal(map[string]any{
+		_, rawResp, err := DoLLMChatJSON(ctx, t.client, snap.LLMBaseURL, snap.LLMAPIKey, snap.ThinkingLevel, 65536, map[string]any{
 			"model":       snap.LLMModel,
 			"temperature": 0.1,
 			"messages": []map[string]string{
 				{"role": "user", "content": prompt},
 			},
-		})
-		endpoint := strings.TrimRight(snap.LLMBaseURL, "/") + "/chat/completions"
-		_, rawResp, err := DoLLMJSONWithRetry(ctx, t.client, snap.LLMBaseURL, snap.LLMAPIKey, 65536, func(c context.Context) (*http.Request, error) {
-			r, rErr := http.NewRequestWithContext(c, http.MethodPost, endpoint, bytes.NewReader(body))
-			if rErr != nil {
-				return nil, rErr
-			}
-			r.Header.Set("Content-Type", "application/json")
-			if snap.LLMAPIKey != "" {
-				r.Header.Set("Authorization", "Bearer "+snap.LLMAPIKey)
-			}
-			return r, nil
 		})
 		if err == nil && len(rawResp) > 0 {
 			var oai struct {
@@ -1380,24 +1376,12 @@ func (t *QuizTool) generateOverallEvaluation(ctx context.Context, snap *config.C
 				it.Index, it.Type, it.Score, it.MaxScore, it.Verdict, it.UserAnswer, it.RefAnswer))
 		}
 		prompt := "请作为教学导师，根据以下测验成绩与逐题作答情况，给出一段结构清晰、客观鼓励且具有针对性的中文【综合学习评价与后续复习建议】（约 120~240 字，不要输出 JSON，直接输出 Markdown 段落或要点）：\n\n" + sb.String()
-		body, _ := json.Marshal(map[string]any{
+		_, rawResp, err := DoLLMChatJSON(ctx, t.client, snap.LLMBaseURL, snap.LLMAPIKey, snap.ThinkingLevel, 65536, map[string]any{
 			"model":       snap.LLMModel,
 			"temperature": 0.3,
 			"messages": []map[string]string{
 				{"role": "user", "content": prompt},
 			},
-		})
-		endpoint := strings.TrimRight(snap.LLMBaseURL, "/") + "/chat/completions"
-		_, rawResp, err := DoLLMJSONWithRetry(ctx, t.client, snap.LLMBaseURL, snap.LLMAPIKey, 65536, func(c context.Context) (*http.Request, error) {
-			r, rErr := http.NewRequestWithContext(c, http.MethodPost, endpoint, bytes.NewReader(body))
-			if rErr != nil {
-				return nil, rErr
-			}
-			r.Header.Set("Content-Type", "application/json")
-			if snap.LLMAPIKey != "" {
-				r.Header.Set("Authorization", "Bearer "+snap.LLMAPIKey)
-			}
-			return r, nil
 		})
 		if err == nil && len(rawResp) > 0 {
 			var oai struct {

@@ -34,16 +34,27 @@ type TranslatePair struct {
 	Target string `json:"target"`
 }
 
+type LLMTargetOverride struct {
+	ProfileID     string `json:"profile_id,omitempty"`
+	Provider      string `json:"provider,omitempty"`
+	BaseURL       string `json:"base_url,omitempty"`
+	APIKey        string `json:"api_key,omitempty"`
+	Model         string `json:"model,omitempty"`
+	ThinkingLevel string `json:"thinking_level,omitempty"`
+}
+
 type TranslateInput struct {
-	Text       string `json:"text"`
-	Mode       string `json:"mode"`        // "free" | "ai"
-	Engine     string `json:"engine"`      // "auto" | "google" | "mymemory" | "ai"
-	SourceLang string `json:"source_lang"` // "auto", "zh-CN", "en", "ja", ...
-	TargetLang string `json:"target_lang"` // "zh-CN", "en", ...
-	Context    string `json:"context"`
-	BaseURL    string `json:"-"`
-	APIKey     string `json:"-"`
-	Model      string `json:"-"`
+	Text          string               `json:"text"`
+	Mode          string               `json:"mode"`        // "free" | "ai"
+	Engine        string               `json:"engine"`      // "auto" | "google" | "mymemory" | "ai"
+	SourceLang    string               `json:"source_lang"` // "auto", "zh-CN", "en", "ja", ...
+	TargetLang    string               `json:"target_lang"` // "zh-CN", "en", ...
+	Context       string               `json:"context"`
+	LLM           *LLMTargetOverride `json:"llm,omitempty"`
+	BaseURL       string               `json:"-"`
+	APIKey        string               `json:"-"`
+	Model         string               `json:"-"`
+	ThinkingLevel string               `json:"-"`
 }
 
 type TranslateResult struct {
@@ -63,13 +74,15 @@ type PhoneticItem struct {
 }
 
 type PhoneticLookupInput struct {
-	Words  []string `json:"words"`
-	Text   string   `json:"text"`
-	Lang   string   `json:"lang"`
-	Mode   string   `json:"mode"` // "dict" | "ai"
-	BaseURL string  `json:"-"`
-	APIKey  string  `json:"-"`
-	Model   string  `json:"-"`
+	Words         []string             `json:"words"`
+	Text          string               `json:"text"`
+	Lang          string               `json:"lang"`
+	Mode          string               `json:"mode"` // "dict" | "ai"
+	LLM           *LLMTargetOverride `json:"llm,omitempty"`
+	BaseURL       string               `json:"-"`
+	APIKey        string               `json:"-"`
+	Model         string               `json:"-"`
+	ThinkingLevel string               `json:"-"`
 }
 
 type PhoneticLookupResult struct {
@@ -508,17 +521,7 @@ func translateWithLLM(ctx context.Context, text, sourceLang, targetLang, detecte
 		},
 		"temperature": 0.2,
 	}
-	rawBody, _ := json.Marshal(reqBody)
-	endpoint := strings.TrimRight(in.BaseURL, "/") + "/chat/completions"
-	status, rawResp, err := DoLLMJSONWithRetry(ctx, linguisticsHTTPClient, in.BaseURL, in.APIKey, 4<<20, func(c context.Context) (*http.Request, error) {
-		r, rErr := http.NewRequestWithContext(c, http.MethodPost, endpoint, bytes.NewReader(rawBody))
-		if rErr != nil {
-			return nil, rErr
-		}
-		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("Authorization", "Bearer "+in.APIKey)
-		return r, nil
-	})
+	status, rawResp, err := DoLLMChatJSON(ctx, linguisticsHTTPClient, in.BaseURL, in.APIKey, in.ThinkingLevel, 4<<20, reqBody)
 	if err != nil || status >= 400 {
 		return nil, fmt.Errorf("AI 翻译调用失败: %v", err)
 	}
@@ -730,17 +733,7 @@ func lookupPhoneticsWithLLM(ctx context.Context, words []string, in PhoneticLook
 		},
 		"temperature": 0.1,
 	}
-	rawBody, _ := json.Marshal(reqBody)
-	endpoint := strings.TrimRight(in.BaseURL, "/") + "/chat/completions"
-	status, rawResp, err := DoLLMJSONWithRetry(ctx, linguisticsHTTPClient, in.BaseURL, in.APIKey, 512<<10, func(c context.Context) (*http.Request, error) {
-		r, rErr := http.NewRequestWithContext(c, http.MethodPost, endpoint, bytes.NewReader(rawBody))
-		if rErr != nil {
-			return nil, rErr
-		}
-		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("Authorization", "Bearer "+in.APIKey)
-		return r, nil
-	})
+	status, rawResp, err := DoLLMChatJSON(ctx, linguisticsHTTPClient, in.BaseURL, in.APIKey, in.ThinkingLevel, 512<<10, reqBody)
 	if err != nil || status >= 400 {
 		return out
 	}

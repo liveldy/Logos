@@ -24,11 +24,13 @@ import {
   CollabProject,
   CollabProjectDetail,
   DocSummary,
+  FeatureModelRoute,
   FriendEntry,
 } from '../types';
 import { useDialog } from './DialogContext';
 import { isDocEffectivelyArchived } from '../utils/bookUtils';
 import { MarkdownLatexView } from './MarkdownLatexView';
+import { ModelRoutePicker } from './ModelRoutePicker';
 
 interface Props {
   cloudUser: CloudUser | null;
@@ -102,6 +104,7 @@ export const CollabPanel: React.FC<Props> = ({
   // Discussion & Multi-AI state
   const [msgDraft, setMsgDraft] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
+  const [modelRoute, setModelRoute] = useState<FeatureModelRoute>(() => ({}));
   const [commentDraft, setCommentDraft] = useState('');
   const [anchorDraft, setAnchorDraft] = useState('');
 
@@ -293,6 +296,7 @@ export const CollabPanel: React.FC<Props> = ({
         action,
         doc_id: activeDoc?.id || '',
         prompt: p,
+        model_route: modelRoute,
       });
       await loadDetail(detail.project.id);
       if (res.proposal) {
@@ -777,6 +781,13 @@ export const CollabPanel: React.FC<Props> = ({
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <ModelRoutePicker
+                    compact
+                    ownerKey={cloudUser?.id || 'guest'}
+                    featureKey="collab"
+                    value={modelRoute}
+                    onChange={setModelRoute}
+                  />
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     <button type="button" className="btn btn-sm" disabled={aiBusy} onClick={() => void handleAIAction('discuss')}>
                       <Bot size={12} /> 让我的 AI 发言讨论

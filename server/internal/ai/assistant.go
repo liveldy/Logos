@@ -773,10 +773,13 @@ func (a *Assistant) saveMessage(m *Message) error {
 }
 
 type LLMOverride struct {
-	BaseURL     string   `json:"base_url,omitempty"`
-	APIKey      string   `json:"api_key,omitempty"`
-	Model       string   `json:"model,omitempty"`
-	Temperature *float64 `json:"temperature,omitempty"`
+	ProfileID     string   `json:"profile_id,omitempty"`
+	Provider      string   `json:"provider,omitempty"`
+	BaseURL       string   `json:"base_url,omitempty"`
+	APIKey        string   `json:"api_key,omitempty"`
+	Model         string   `json:"model,omitempty"`
+	ThinkingLevel string   `json:"thinking_level,omitempty"`
+	Temperature   *float64 `json:"temperature,omitempty"`
 }
 
 type LocalDocRef struct {
@@ -1526,6 +1529,9 @@ func (a *Assistant) executeChatSession(
 
 	snap := a.cfg.Snapshot()
 	if req.LLM != nil {
+		if p := strings.TrimSpace(req.LLM.Provider); p != "" {
+			snap.LLMProvider = p
+		}
 		if u := strings.TrimRight(strings.TrimSpace(req.LLM.BaseURL), "/"); u != "" {
 			snap.LLMBaseURL = u
 		}
@@ -1534,6 +1540,9 @@ func (a *Assistant) executeChatSession(
 		}
 		if m := strings.TrimSpace(req.LLM.Model); m != "" {
 			snap.LLMModel = m
+		}
+		if tl := tools.NormalizeThinkingLevel(req.LLM.ThinkingLevel); tl != "" {
+			snap.ThinkingLevel = tl
 		}
 		if req.LLM.Temperature != nil && *req.LLM.Temperature >= 0 && *req.LLM.Temperature <= 2 {
 			snap.Temperature = *req.LLM.Temperature
@@ -1586,10 +1595,12 @@ func (a *Assistant) executeChatSession(
 	// Multi-round agentic tool loop
 	msCfg := a.resolveMetaSearchForRequest(ownerID, req.MetaSearch)
 	loopCtx := WithLocalCatalog(WithMemoryDecks(WithClientSettings(WithLiveRun(auth.WithArchivePolicy(auth.WithMetaSearchConfig(WithWorkbenchTools(auth.WithResolvedLLM(ctx, auth.ResolvedLLM{
+		ProfileID:     func() string { if req.LLM != nil { return req.LLM.ProfileID }; return "" }(),
 		Provider:      snap.LLMProvider,
 		BaseURL:       snap.LLMBaseURL,
 		APIKey:        snap.LLMAPIKey,
 		Model:         snap.LLMModel,
+		ThinkingLevel: snap.ThinkingLevel,
 		DefaultPolicy: snap.DefaultPolicy,
 		Temperature:   snap.Temperature,
 	}), wb), msCfg), archPolicy), lr), req.ClientSettings), req.MemoryDecks), req.LocalCatalog)
@@ -3940,7 +3951,7 @@ func (a *Assistant) streamOneTurn(
 	emit func(StreamEvent),
 ) (string, string, []ToolCallRecord, string, streamUsage, error) {
 	endpoint := strings.TrimRight(snap.LLMBaseURL, "/") + "/chat/completions"
-	doRequest := func(includeUsage bool) (*http.Response, func(), error) {
+	doRequest := func(includeUsage, includeThinking bool) (*http.Response, func(), error) {
 		reqBody := map[string]any{
 			"model":       snap.LLMModel,
 			"messages":    messages,
@@ -3949,6 +3960,9 @@ func (a *Assistant) streamOneTurn(
 		}
 		if includeUsage {
 			reqBody["stream_options"] = map[string]any{"include_usage": true}
+		}
+		if includeThinking {
+			tools.ApplyThinkingToPayload(reqBody, snap.LLMBaseURL, snap.LLMModel, snap.ThinkingLevel)
 		}
 		if len(toolsDef) > 0 {
 			reqBody["tools"] = toolsDef
@@ -3968,9 +3982,13 @@ func (a *Assistant) streamOneTurn(
 		})
 	}
 
-	resp, releaseSlot, err := doRequest(true)
+	wantThinking := tools.NormalizeThinkingLevel(snap.ThinkingLevel) != "" && tools.NormalizeThinkingLevel(snap.ThinkingLevel) != "auto"
+	resp, releaseSlot, err := doRequest(true, true)
+	if err != nil && strings.Contains(err.Error(), "LLM API HTTP 400") && wantThinking {
+		resp, releaseSlot, err = doRequest(true, false)
+	}
 	if err != nil && strings.Contains(err.Error(), "LLM API HTTP 400") {
-		resp, releaseSlot, err = doRequest(false)
+		resp, releaseSlot, err = doRequest(false, false)
 	}
 	if err != nil {
 		return "", "", nil, "", streamUsage{}, err

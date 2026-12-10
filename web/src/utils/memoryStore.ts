@@ -787,3 +787,91 @@ export function applyAssistantMemoryCommand(
 
   return { decks, shouldOpenTool: false };
 }
+
+function escapePipeCell(raw: string): string {
+  return String(raw || '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').trim();
+}
+
+export function serializeDeckToMarkdown(headers: string[], cards: MemoryCard[]): string {
+  const safeHeaders = headers.length >= 2 ? headers : ['汉译/释义', '词汇'];
+  const headerLine = `| ${safeHeaders.map(escapePipeCell).join(' | ')} |`;
+  const sepLine = `| ${safeHeaders.map(() => '---').join(' | ')} |`;
+  const rows = cards.map((c) => {
+    const infoCount = Math.max(1, safeHeaders.length - 1);
+    const cells: string[] = [];
+    for (let i = 0; i < infoCount; i++) {
+      cells.push(escapePipeCell(c.infoCols[i] || ''));
+    }
+    cells.push(escapePipeCell(c.word));
+    return `| ${cells.join(' | ')} |`;
+  });
+  return [headerLine, sepLine, ...rows].join('\n');
+}
+
+export function mergeEditedDeckContent(
+  baseDeck: MemoryDeck,
+  nextTitle: string,
+  nextHeaders: string[],
+  nextMeaningColIdx: number,
+  nextCards: MemoryCard[],
+): MemoryDeck {
+  const cleanHeaders = nextHeaders.map((h, idx) => {
+    const t = h.trim();
+    if (t) return t;
+    return idx === nextHeaders.length - 1 ? '词汇' : `信息 ${idx + 1}`;
+  });
+  const infoCount = Math.max(1, cleanHeaders.length - 1);
+  const clampedMeaningIdx = Math.max(0, Math.min(infoCount - 1, nextMeaningColIdx || 0));
+
+  const oldById = new Map<string, MemoryCard>();
+  const oldQueueByWord = new Map<string, MemoryCard[]>();
+  for (const c of baseDeck.cards) {
+    oldById.set(c.id, c);
+    const wk = c.word.trim().toLowerCase();
+    if (wk) {
+      const list = oldQueueByWord.get(wk) || [];
+      list.push(c);
+      oldQueueByWord.set(wk, list);
+    }
+  }
+
+  const usedIds = new Set<string>();
+  const finalCards: MemoryCard[] = [];
+  const nextProgress: Record<string, MemoryWordProgress> = {};
+
+  nextCards.forEach((raw, idx) => {
+    const word = (raw.word || '').trim();
+    const infoCols = Array.from({ length: infoCount }, (_, ci) => String(raw.infoCols[ci] || '').trim());
+    if (!word || infoCols.every((v) => !v)) return;
+
+    let finalId = '';
+    if (raw.id && oldById.has(raw.id) && !usedIds.has(raw.id)) {
+      finalId = raw.id;
+    } else {
+      const matches = oldQueueByWord.get(word.toLowerCase()) || [];
+      const unusedMatch = matches.find((m) => !usedIds.has(m.id));
+      if (unusedMatch) {
+        finalId = unusedMatch.id;
+      }
+    }
+    if (!finalId) {
+      const baseSlug = `${word.toLowerCase()}__${idx}`.replace(/[^a-z0-9_\u4e00-\u9fa5]/gi, '').slice(0, 24);
+      finalId = `mc_${idx}_${baseSlug}_${Date.now().toString(36).slice(-3)}`;
+    }
+    usedIds.add(finalId);
+    finalCards.push({ id: finalId, word, infoCols });
+    if (baseDeck.progress[finalId]) {
+      nextProgress[finalId] = baseDeck.progress[finalId];
+    }
+  });
+
+  return {
+    ...baseDeck,
+    title: nextTitle.trim() || baseDeck.title,
+    headers: cleanHeaders,
+    meaningColIdx: clampedMeaningIdx,
+    cards: finalCards,
+    progress: nextProgress,
+    updatedAt: new Date().toISOString(),
+  };
+}

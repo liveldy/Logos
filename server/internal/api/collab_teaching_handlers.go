@@ -310,10 +310,11 @@ func (s *Server) handleTeachingGeneratePlan(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	var body struct {
-		FocusNote string `json:"focus_note"`
+		FocusNote string          `json:"focus_note"`
+		LLM       *ai.LLMOverride `json:"llm,omitempty"`
 	}
 	_ = json.NewDecoder(io.LimitReader(r.Body, 512<<10)).Decode(&body)
-	eff := s.authSvc.ResolveEffectiveLLM(uid, "", "", "", "")
+	eff := s.resolveLLMWithOverride(uid, body.LLM)
 	if err := s.authSvc.CheckAndConsumeToolCall(uid, "teaching_plan"); err != nil {
 		writeErr(w, 429, err.Error())
 		return
@@ -385,9 +386,10 @@ func (s *Server) handleTeachingAITurn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Action   string `json:"action"`
-		LessonID string `json:"lesson_id"`
-		Prompt   string `json:"prompt"`
+		Action   string          `json:"action"`
+		LessonID string          `json:"lesson_id"`
+		Prompt   string          `json:"prompt"`
+		LLM      *ai.LLMOverride `json:"llm,omitempty"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
 		writeErr(w, 400, err.Error())
@@ -397,7 +399,7 @@ func (s *Server) handleTeachingAITurn(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 429, err.Error())
 		return
 	}
-	eff := s.authSvc.ResolveEffectiveLLM(uid, "", "", "", "")
+	eff := s.resolveLLMWithOverride(uid, body.LLM)
 	courseID := r.PathValue("id")
 	runJSONWithKeepalive(w, r, func() (map[string]any, error) {
 		msg, quizDoc, err := s.teachSvc.InvokeAITutor(r.Context(), uid, courseID, eff, body.Action, body.LessonID, body.Prompt)
@@ -448,13 +450,7 @@ func (s *Server) handleTeachingAITurnStream(w http.ResponseWriter, r *http.Reque
 		writeErr(w, 429, err.Error())
 		return
 	}
-	var ovB, ovK, ovM string
-	if body.LLM != nil {
-		ovB = body.LLM.BaseURL
-		ovK = body.LLM.APIKey
-		ovM = body.LLM.Model
-	}
-	eff := s.authSvc.ResolveEffectiveLLM(uid, "", ovB, ovK, ovM)
+	eff := s.resolveLLMWithOverride(uid, body.LLM)
 	courseID := r.PathValue("id")
 
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -832,9 +828,10 @@ func (s *Server) handleCollabAITurn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Action string `json:"action"`
-		DocID  string `json:"doc_id"`
-		Prompt string `json:"prompt"`
+		Action string          `json:"action"`
+		DocID  string          `json:"doc_id"`
+		Prompt string          `json:"prompt"`
+		LLM    *ai.LLMOverride `json:"llm,omitempty"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
 		writeErr(w, 400, err.Error())
@@ -844,7 +841,7 @@ func (s *Server) handleCollabAITurn(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 429, err.Error())
 		return
 	}
-	eff := s.authSvc.ResolveEffectiveLLM(uid, "", "", "", "")
+	eff := s.resolveLLMWithOverride(uid, body.LLM)
 	projID := r.PathValue("id")
 	runJSONWithKeepalive(w, r, func() (map[string]any, error) {
 		msg, prop, err := s.collabSvc.InvokeMemberAI(r.Context(), uid, projID, eff, body.Action, body.DocID, body.Prompt)

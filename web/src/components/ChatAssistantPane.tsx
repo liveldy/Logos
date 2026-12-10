@@ -36,7 +36,14 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { api, DEFAULT_WORKBENCH_TOOLS, downloadUrlAsFile, loadAssistantSkills, resolveArtifactUrl } from '../api';
+import {
+  api,
+  DEFAULT_WORKBENCH_TOOLS,
+  downloadUrlAsFile,
+  loadAssistantSkills,
+  loadFeatureModelRoutesPrefs,
+  resolveArtifactUrl,
+} from '../api';
 import { applyAssistantMemoryCommand, buildMemoryDecksAISnapshot } from '../utils/memoryStore';
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { useI18n } from '../i18n';
@@ -55,6 +62,8 @@ import {
   ChatSessionsStatsOverview,
   DocSummary,
   Document,
+  FeatureModelKey,
+  FeatureModelRoute,
   PasswordPrompt,
   Proposal,
   ShareItem,
@@ -66,6 +75,7 @@ import {
 } from '../types';
 import { ProposalCard } from './ApprovalQueuePanel';
 import { PasswordModal } from './PasswordModal';
+import { ModelRoutePicker } from './ModelRoutePicker';
 import { useDialog } from './DialogContext';
 import { MarkdownLatexView } from './MarkdownLatexView';
 
@@ -206,6 +216,7 @@ interface Props {
   onAssistantSettingsPatch?: (patch: Record<string, any>) => void;
   onAssistantMemoryCommand?: (cmd: Record<string, any>) => void;
   externalPrompt?: string | null;
+  externalPromptFeatureKey?: FeatureModelKey | null;
   onConsumeExternalPrompt?: () => void;
   externalSessionId?: string | null;
   onConsumeExternalSession?: () => void;
@@ -237,6 +248,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
   onAssistantSettingsPatch,
   onAssistantMemoryCommand,
   externalPrompt,
+  externalPromptFeatureKey,
   onConsumeExternalPrompt,
   externalSessionId,
   onConsumeExternalSession,
@@ -314,6 +326,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
   const [askMultiSel, setAskMultiSel] = useState<Record<string, string[]>>({});
   const [askCustomText, setAskCustomText] = useState<Record<string, string>>({});
   const [askSubmittingId, setAskSubmittingId] = useState('');
+  const [modelRoute, setModelRoute] = useState<FeatureModelRoute>(() => ({}));
   const [activePasswordPrompt, setActivePasswordPrompt] = useState<PasswordPrompt | null>(null);
   const [pwdSubmittingId, setPwdSubmittingId] = useState('');
   const autoOpenedPromptIdsRef = useRef<Set<string>>(new Set());
@@ -479,9 +492,16 @@ export const ChatAssistantPane: React.FC<Props> = ({
   useEffect(() => {
     if (externalPrompt) {
       setInput(externalPrompt);
+      if (externalPromptFeatureKey && externalPromptFeatureKey !== 'assistant') {
+        const uid = ownerKey === 'guest' ? '' : ownerKey;
+        const featRoute = loadFeatureModelRoutesPrefs(null, uid)[externalPromptFeatureKey];
+        if (featRoute && (featRoute.profile_id || featRoute.model || featRoute.thinking_level)) {
+          setModelRoute(featRoute);
+        }
+      }
       onConsumeExternalPrompt?.();
     }
-  }, [externalPrompt]);
+  }, [externalPrompt, externalPromptFeatureKey, ownerKey]);
 
   useEffect(() => {
     if (!externalSessionId) return;
@@ -737,6 +757,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
       attachments?: string[];
       workbench_tools?: WorkbenchToolsConfig;
       memory_decks?: Record<string, any>[];
+      model_route?: FeatureModelRoute;
     };
     resumeRun?: ChatRunSnapshot;
   }) => {
@@ -1249,6 +1270,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
         attachments: curAttachments,
         workbench_tools: workbenchTools,
         memory_decks: buildMemoryDecksAISnapshot(ownerKey),
+        model_route: modelRoute,
       },
     });
   };
@@ -2544,6 +2566,16 @@ export const ChatAssistantPane: React.FC<Props> = ({
           }}
           placeholder={streaming ? t('chat.interjectPlaceholder') : t('chat.placeholder')}
         />
+
+        <div className="chat-composer-model-row">
+          <ModelRoutePicker
+            compact
+            ownerKey={ownerKey}
+            featureKey="assistant"
+            value={modelRoute}
+            onChange={setModelRoute}
+          />
+        </div>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ display: 'flex', gap: 6 }}>

@@ -395,12 +395,162 @@ func (s *Service) ResolveUserAssistantSkills(uid string) []AssistantSkill {
 }
 
 type ResolvedLLM struct {
+	ProfileID     string
 	Provider      string
 	BaseURL       string
 	APIKey        string
 	Model         string
+	ThinkingLevel string
 	DefaultPolicy string
 	Temperature   float64
+}
+
+func normalizeThinkingPref(level string) string {
+	switch strings.ToLower(strings.TrimSpace(level)) {
+	case "off", "none", "disabled", "false", "0":
+		return "off"
+	case "low", "minimal":
+		return "low"
+	case "medium", "med":
+		return "medium"
+	case "high", "max":
+		return "high"
+	case "auto", "default":
+		return "auto"
+	default:
+		return ""
+	}
+}
+
+func cloneAnySliceMaps(raw any) []map[string]any {
+	if raw == nil {
+		return nil
+	}
+	switch typed := raw.(type) {
+	case []map[string]any:
+		out := make([]map[string]any, 0, len(typed))
+		for _, m := range typed {
+			if m == nil {
+				continue
+			}
+			cp := make(map[string]any, len(m))
+			for k, v := range m {
+				cp[k] = v
+			}
+			out = append(out, cp)
+		}
+		return out
+	case []any:
+		out := make([]map[string]any, 0, len(typed))
+		for _, it := range typed {
+			m, ok := it.(map[string]any)
+			if !ok || m == nil {
+				continue
+			}
+			cp := make(map[string]any, len(m))
+			for k, v := range m {
+				cp[k] = v
+			}
+			out = append(out, cp)
+		}
+		return out
+	default:
+		return nil
+	}
+}
+
+func (s *Service) sanitizeAndEncryptModelLibrary(incoming any, existingRaw any, fallbackPlainKey, fallbackBaseURL string) []map[string]any {
+	existingByID := map[string]map[string]any{}
+	for _, ex := range cloneAnySliceMaps(existingRaw) {
+		if id, _ := ex["id"].(string); strings.TrimSpace(id) != "" {
+			existingByID[strings.TrimSpace(id)] = ex
+		}
+	}
+	list := cloneAnySliceMaps(incoming)
+	out := make([]map[string]any, 0, len(list))
+	for idx, item := range list {
+		id, _ := item["id"].(string)
+		id = strings.TrimSpace(id)
+		if id == "" {
+			id = "lib_" + strings.ReplaceAll(strings.TrimSpace(time.Now().Format("20060102150405.000")), ".", "")
+		}
+		item["id"] = id
+		if bu, _ := item["base_url"].(string); bu != "" {
+			item["base_url"] = strings.TrimRight(strings.TrimSpace(bu), "/")
+		}
+		if tl, _ := item["thinking_level"].(string); tl != "" {
+			if norm := normalizeThinkingPref(tl); norm != "" {
+				item["thinking_level"] = norm
+			}
+		}
+
+		prev := existingByID[id]
+		encKey := ""
+		if prev != nil {
+			encKey, _ = prev["api_key_enc"].(string)
+		}
+		plain := ""
+		if k, _ := item["api_key"].(string); strings.TrimSpace(k) != "" {
+			plain = strings.TrimSpace(k)
+		}
+		clearFlag, _ := item["clear_api_key"].(bool)
+		if clearFlag {
+			encKey = ""
+			plain = ""
+			item["api_key_set"] = false
+			item["api_key_masked"] = ""
+		} else if plain != "" && !strings.Contains(plain, "****") {
+			if sealed, err := s.encryptSecret(plain); err == nil {
+				encKey = sealed
+				item["api_key_set"] = true
+				item["api_key_masked"] = MaskAPIKey(plain)
+			}
+		} else {
+			decPrev := s.decryptSecret(encKey)
+			if decPrev == "" && fallbackPlainKey != "" {
+				baseURL, _ := item["base_url"].(string)
+				wantSet, _ := item["api_key_set"].(bool)
+				if wantSet || strings.Contains(plain, "****") || (idx == 0 && strings.EqualFold(strings.TrimRight(baseURL, "/"), strings.TrimRight(fallbackBaseURL, "/"))) {
+					if sealed, err := s.encryptSecret(fallbackPlainKey); err == nil {
+						encKey = sealed
+						decPrev = fallbackPlainKey
+					}
+				}
+			}
+			item["api_key_set"] = decPrev != ""
+			item["api_key_masked"] = MaskAPIKey(decPrev)
+		}
+		if encKey != "" {
+			item["api_key_enc"] = encKey
+		} else {
+			delete(item, "api_key_enc")
+		}
+		delete(item, "api_key")
+		delete(item, "clear_api_key")
+		out = append(out, item)
+	}
+	return out
+}
+
+func SanitizePrefsForClient(prefs map[string]any) map[string]any {
+	if len(prefs) == 0 {
+		return map[string]any{}
+	}
+	out := make(map[string]any, len(prefs))
+	for k, v := range prefs {
+		if k == "model_library" {
+			clean := cloneAnySliceMaps(v)
+			for _, item := range clean {
+				delete(item, "api_key")
+				delete(item, "api_key_enc")
+				delete(item, "clear_api_key")
+			}
+			out[k] = clean
+		} else {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 func MaskAPIKey(key string) string {
@@ -506,6 +656,7 @@ func (s *Service) GetUserSettings(uid string) (*UserSettings, error) {
 	if err != nil {
 		return nil, err
 	}
+	us.Prefs = SanitizePrefsForClient(us.Prefs)
 	return us, nil
 }
 
@@ -542,6 +693,8 @@ func (s *Service) UpdateUserSettings(uid string, in UserSettingsUpdate) (*UserSe
 		for k, v := range in.Prefs {
 			if v == nil {
 				delete(cur.Prefs, k)
+			} else if k == "model_library" {
+				cur.Prefs[k] = s.sanitizeAndEncryptModelLibrary(v, cur.Prefs["model_library"], curKey, cur.LLMBaseURL)
 			} else {
 				cur.Prefs[k] = v
 			}
@@ -591,12 +744,17 @@ func (s *Service) UpdateUserSettings(uid string, in UserSettingsUpdate) (*UserSe
 }
 
 func (s *Service) ResolveEffectiveLLM(uid, ovProvider, ovBaseURL, ovAPIKey, ovModel string) ResolvedLLM {
+	return s.ResolveEffectiveLLMWithProfile(uid, "", ovProvider, ovBaseURL, ovAPIKey, ovModel, "")
+}
+
+func (s *Service) ResolveEffectiveLLMWithProfile(uid, ovProfileID, ovProvider, ovBaseURL, ovAPIKey, ovModel, ovThinking string) ResolvedLLM {
 	snap := s.cfg.Snapshot()
 	res := ResolvedLLM{
 		Provider:      snap.LLMProvider,
 		BaseURL:       strings.TrimRight(strings.TrimSpace(snap.LLMBaseURL), "/"),
 		APIKey:        strings.TrimSpace(snap.LLMAPIKey),
 		Model:         strings.TrimSpace(snap.LLMModel),
+		ThinkingLevel: normalizeThinkingPref(snap.ThinkingLevel),
 		DefaultPolicy: snap.DefaultPolicy,
 		Temperature:   snap.Temperature,
 	}
@@ -621,9 +779,56 @@ func (s *Service) ResolveEffectiveLLM(uid, ovProvider, ovBaseURL, ovAPIKey, ovMo
 			if us.Temperature > 0 {
 				res.Temperature = us.Temperature
 			}
+			if libs := cloneAnySliceMaps(us.Prefs["model_library"]); len(libs) > 0 {
+				wantID := strings.TrimSpace(ovProfileID)
+				var matched map[string]any
+				if wantID != "" {
+					for _, lib := range libs {
+						if id, _ := lib["id"].(string); strings.TrimSpace(id) == wantID {
+							matched = lib
+							break
+						}
+					}
+				} else {
+					for _, lib := range libs {
+						if isDef, _ := lib["is_default"].(bool); isDef {
+							matched = lib
+							break
+						}
+					}
+				}
+				if matched != nil {
+					if pid, _ := matched["id"].(string); strings.TrimSpace(pid) != "" {
+						res.ProfileID = strings.TrimSpace(pid)
+					}
+					if p, _ := matched["provider"].(string); strings.TrimSpace(p) != "" {
+						res.Provider = strings.TrimSpace(p)
+					}
+					if u, _ := matched["base_url"].(string); strings.TrimRight(strings.TrimSpace(u), "/") != "" {
+						res.BaseURL = strings.TrimRight(strings.TrimSpace(u), "/")
+					}
+					if enc, _ := matched["api_key_enc"].(string); strings.TrimSpace(enc) != "" {
+						if dec := s.decryptSecret(enc); dec != "" {
+							res.APIKey = dec
+						}
+					} else if bu, _ := matched["base_url"].(string); bu != "" && !strings.EqualFold(strings.TrimRight(strings.TrimSpace(bu), "/"), strings.TrimRight(strings.TrimSpace(us.LLMBaseURL), "/")) {
+						// Do not leak another library's API key onto a distinct provider profile without a saved key.
+						res.APIKey = ""
+					}
+					if m, _ := matched["model"].(string); strings.TrimSpace(m) != "" {
+						res.Model = strings.TrimSpace(m)
+					}
+					if tl, _ := matched["thinking_level"].(string); normalizeThinkingPref(tl) != "" {
+						res.ThinkingLevel = normalizeThinkingPref(tl)
+					}
+				}
+			}
 		}
 	}
 
+	if pid := strings.TrimSpace(ovProfileID); pid != "" {
+		res.ProfileID = pid
+	}
 	if p := strings.TrimSpace(ovProvider); p != "" {
 		res.Provider = p
 	}
@@ -635,6 +840,9 @@ func (s *Service) ResolveEffectiveLLM(uid, ovProvider, ovBaseURL, ovAPIKey, ovMo
 	}
 	if m := strings.TrimSpace(ovModel); m != "" {
 		res.Model = m
+	}
+	if tl := normalizeThinkingPref(ovThinking); tl != "" {
+		res.ThinkingLevel = tl
 	}
 	return res
 }
@@ -672,7 +880,7 @@ func (s *Service) GetEffectivePublicConfig(uid string) config.PublicView {
 		pub.Theme = us.Theme
 	}
 	if len(us.Prefs) > 0 {
-		pub.Prefs = us.Prefs
+		pub.Prefs = SanitizePrefsForClient(us.Prefs)
 	}
 	return pub
 }

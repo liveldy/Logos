@@ -10,6 +10,7 @@ import (
 
 	"logos-server/internal/auth"
 	"logos-server/internal/config"
+	"logos-server/internal/tools"
 )
 
 // ExternalAgentRequest configures a reusable, multi-round streaming agent turn
@@ -76,6 +77,9 @@ func (a *Assistant) RunExternalAgent(ctx context.Context, req ExternalAgentReque
 
 	snap := a.cfg.Snapshot()
 	if ctxLLM, ok := auth.ResolvedLLMFromContext(ctx); ok {
+		if ctxLLM.Provider != "" {
+			snap.LLMProvider = strings.TrimSpace(ctxLLM.Provider)
+		}
 		if ctxLLM.BaseURL != "" {
 			snap.LLMBaseURL = strings.TrimRight(strings.TrimSpace(ctxLLM.BaseURL), "/")
 		}
@@ -85,11 +89,17 @@ func (a *Assistant) RunExternalAgent(ctx context.Context, req ExternalAgentReque
 		if ctxLLM.Model != "" {
 			snap.LLMModel = strings.TrimSpace(ctxLLM.Model)
 		}
+		if ctxLLM.ThinkingLevel != "" {
+			snap.ThinkingLevel = tools.NormalizeThinkingLevel(ctxLLM.ThinkingLevel)
+		}
 		if ctxLLM.Temperature > 0 {
 			snap.Temperature = ctxLLM.Temperature
 		}
 	}
 	if req.LLM != nil {
+		if p := strings.TrimSpace(req.LLM.Provider); p != "" {
+			snap.LLMProvider = p
+		}
 		if u := strings.TrimRight(strings.TrimSpace(req.LLM.BaseURL), "/"); u != "" {
 			snap.LLMBaseURL = u
 		}
@@ -98,6 +108,9 @@ func (a *Assistant) RunExternalAgent(ctx context.Context, req ExternalAgentReque
 		}
 		if m := strings.TrimSpace(req.LLM.Model); m != "" {
 			snap.LLMModel = m
+		}
+		if tl := tools.NormalizeThinkingLevel(req.LLM.ThinkingLevel); tl != "" {
+			snap.ThinkingLevel = tl
 		}
 		if req.LLM.Temperature != nil && *req.LLM.Temperature >= 0 && *req.LLM.Temperature <= 2 {
 			snap.Temperature = *req.LLM.Temperature
@@ -133,10 +146,12 @@ func (a *Assistant) RunExternalAgent(ctx context.Context, req ExternalAgentReque
 	tracker := newTurnTracker()
 
 	loopCtx := auth.WithResolvedLLM(ctx, auth.ResolvedLLM{
+		ProfileID:     func() string { if req.LLM != nil { return req.LLM.ProfileID }; return "" }(),
 		Provider:      snap.LLMProvider,
 		BaseURL:       snap.LLMBaseURL,
 		APIKey:        snap.LLMAPIKey,
 		Model:         snap.LLMModel,
+		ThinkingLevel: snap.ThinkingLevel,
 		DefaultPolicy: snap.DefaultPolicy,
 		Temperature:   snap.Temperature,
 	})

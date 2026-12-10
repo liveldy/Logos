@@ -35,7 +35,9 @@ import {
   isAbortError,
   loadArchivePolicyPrefs,
   isMobileViewportOrDevice,
+  loadFeatureModelRoutesPrefs,
   loadMetaSearchPrefs,
+  loadModelLibraryPrefs,
   loadNotificationPrefs,
   loadReadingPrefs,
   loadUserLinguisticsPrefs,
@@ -45,8 +47,10 @@ import {
   saveLocalArchivePolicyPrefs,
   saveLocalAssistantGlobalPrompt,
   saveLocalAssistantSkills,
+  saveLocalFeatureModelRoutesPrefs,
   saveLocalLinguisticsPrefs,
   saveLocalMetaSearchPrefs,
+  saveLocalModelLibraryPrefs,
   saveLocalNotificationPrefs,
   saveLocalReadingPrefs,
   saveLocalWorkbenchToolsPrefs,
@@ -66,6 +70,7 @@ import {
   DiagramReplaceSource,
   DocSummary,
   Document,
+  FeatureModelKey,
   NotificationSettings,
   Proposal,
   ReadingPrefs,
@@ -289,6 +294,7 @@ export const App: React.FC = () => {
   const [maintenance, setMaintenance] = useState<ServerMaintenanceStatus | null>(null);
   const [readingInfoTarget, setReadingInfoTarget] = useState<ReadingInfoTarget | null>(null);
   const [externalPrompt, setExternalPrompt] = useState<string | null>(null);
+  const [externalPromptFeatureKey, setExternalPromptFeatureKey] = useState<FeatureModelKey | null>(null);
   const [connError, setConnError] = useState('');
   const [dropZoneHover, setDropZoneHover] = useState<'sidebar' | 'center' | null>(null);
   const [pendingMdDrop, setPendingMdDrop] = useState<DroppedMarkdownFile[] | null>(null);
@@ -409,6 +415,8 @@ export const App: React.FC = () => {
       localStorage.setItem('logos_editor_split', String(Math.round(sp)));
     }
     if (us.prefs) {
+      saveLocalModelLibraryPrefs(loadModelLibraryPrefs(us.prefs, u.id), u.id);
+      saveLocalFeatureModelRoutesPrefs(loadFeatureModelRoutesPrefs(us.prefs, u.id), u.id);
       const merged = loadUserLinguisticsPrefs(us.prefs, u.id);
       saveLocalLinguisticsPrefs(merged, u.id);
       const nextMs = loadMetaSearchPrefs(us.prefs, u.id);
@@ -3426,10 +3434,11 @@ export const App: React.FC = () => {
                   setRightCollapsed(false);
                   setMobilePane('chat');
                 }}
-                onAskAssistant={(prompt, doc) => {
+                onAskAssistant={(prompt, doc, featureKey) => {
                   if (doc) {
                     setDocRefs((prev) => (prev.some((x) => x.id === doc.id) ? prev : [...prev, doc]));
                   }
+                  setExternalPromptFeatureKey(featureKey || null);
                   setExternalPrompt(prompt);
                   setRightCollapsed(false);
                   setMobilePane('chat');
@@ -3667,7 +3676,11 @@ export const App: React.FC = () => {
             onAssistantSettingsPatch={handleAssistantSettingsPatch}
             onAssistantMemoryCommand={handleAssistantMemoryCommand}
             externalPrompt={externalPrompt}
-            onConsumeExternalPrompt={() => setExternalPrompt(null)}
+            externalPromptFeatureKey={externalPromptFeatureKey}
+            onConsumeExternalPrompt={() => {
+              setExternalPrompt(null);
+              setExternalPromptFeatureKey(null);
+            }}
             externalSessionId={externalChatSessionId}
             onConsumeExternalSession={() => setExternalChatSessionId(null)}
             workbenchTools={workbenchTools}

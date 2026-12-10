@@ -1,8 +1,6 @@
 package api
 
 import (
-	"bytes"
-	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -526,11 +524,13 @@ func (s *Server) handleEstimateStudyTime(w http.ResponseWriter, r *http.Request)
 			Content   string `json:"content"`
 		} `json:"chapters"`
 		Force bool `json:"force"`
-		LLM   *struct {
-			Provider string `json:"provider"`
-			BaseURL  string `json:"base_url"`
-			APIKey   string `json:"api_key"`
-			Model    string `json:"model"`
+		LLM *struct {
+			ProfileID     string `json:"profile_id"`
+			Provider      string `json:"provider"`
+			BaseURL       string `json:"base_url"`
+			APIKey        string `json:"api_key"`
+			Model         string `json:"model"`
+			ThinkingLevel string `json:"thinking_level"`
 		} `json:"llm"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 16<<20)).Decode(&body); err != nil {
@@ -606,14 +606,16 @@ func (s *Server) handleEstimateStudyTime(w http.ResponseWriter, r *http.Request)
 	}
 
 	estMinutes := EstimateReadingMinutesWithWPM(totalWords, body.WordsPerMinute)
-	var ovP, ovB, ovK, ovM string
+	var ovProfile, ovP, ovB, ovK, ovM, ovThink string
 	if body.LLM != nil {
+		ovProfile = body.LLM.ProfileID
 		ovP = body.LLM.Provider
 		ovB = body.LLM.BaseURL
 		ovK = body.LLM.APIKey
 		ovM = body.LLM.Model
+		ovThink = body.LLM.ThinkingLevel
 	}
-	eff := s.authSvc.ResolveEffectiveLLM(uid, ovP, ovB, ovK, ovM)
+	eff := s.resolveLLMWithFields(uid, ovProfile, ovP, ovB, ovK, ovM, ovThink)
 	if strings.TrimSpace(eff.APIKey) == "" && !strings.EqualFold(eff.Provider, "ollama") {
 		writeErr(w, 400, "请先在「设置 → 模型配置」中配置 AI 模型 API Key 后再评估学习时间")
 		return
@@ -651,26 +653,14 @@ func (s *Server) handleEstimateStudyTime(w http.ResponseWriter, r *http.Request)
 %s`, kindLabel, title, totalWords, len(chapters), estMinutes, excerpt)
 
 	runJSONWithKeepalive(w, r, func() (map[string]any, error) {
-		payloadBytes, _ := json.Marshal(map[string]any{
+		httpClient := &http.Client{Timeout: 90 * time.Second}
+		_, rawResp, err := tools.DoLLMChatJSON(r.Context(), httpClient, eff.BaseURL, eff.APIKey, eff.ThinkingLevel, 512<<10, map[string]any{
 			"model":       eff.Model,
 			"temperature": 0.2,
 			"messages": []map[string]string{
 				{"role": "system", "content": "你是知明 Logos 学习规划助手，负责根据教材/笔记的深度、公式与代码复杂度科学评估完整学习掌握所需时长，只输出标准 JSON。"},
 				{"role": "user", "content": prompt},
 			},
-		})
-		endpoint := strings.TrimRight(eff.BaseURL, "/") + "/chat/completions"
-		httpClient := &http.Client{Timeout: 90 * time.Second}
-		_, rawResp, err := tools.DoLLMJSONWithRetry(r.Context(), httpClient, eff.BaseURL, eff.APIKey, 512<<10, func(c context.Context) (*http.Request, error) {
-			req, rErr := http.NewRequestWithContext(c, http.MethodPost, endpoint, bytes.NewReader(payloadBytes))
-			if rErr != nil {
-				return nil, rErr
-			}
-			req.Header.Set("Content-Type", "application/json")
-			if eff.APIKey != "" {
-				req.Header.Set("Authorization", "Bearer "+eff.APIKey)
-			}
-			return req, nil
 		})
 		if err != nil {
 			return nil, fmt.Errorf("AI 学习时间评估失败：%w", err)

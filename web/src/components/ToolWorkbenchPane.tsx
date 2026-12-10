@@ -34,13 +34,14 @@ import { api, DEFAULT_WORKBENCH_TOOLS, handlePDFExportDelivery, isAbortError, lo
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { parseLockError } from '../services/localLock';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
-import { Book, CloudUser, DiagramReplaceSource, DocSummary, Document, LockDescriptor, ToolExecutionRecord, ToolJob, ToolMeta, ToolResult, ToolWorkbenchTab, WorkbenchToolsConfig } from '../types';
+import { Book, CloudUser, DiagramReplaceSource, DocSummary, Document, FeatureModelRoute, LockDescriptor, ToolExecutionRecord, ToolJob, ToolMeta, ToolResult, ToolWorkbenchTab, WorkbenchToolsConfig } from '../types';
 import { isDocEffectivelyArchived } from '../utils/bookUtils';
 import { taskStatus } from '../utils/taskStatus';
 import { CollabPanel } from './CollabPanel';
 import { MarkdownLatexView, renderDiagramToSVGString } from './MarkdownLatexView';
 import { QuizSourceMeta, QuizWorkbenchPanel, TeachingQuizContextMeta } from './QuizWorkbenchPanel';
 import { MemoryWorkbenchPanel } from './MemoryWorkbenchPanel';
+import { ModelRoutePicker } from './ModelRoutePicker';
 import { ScientificDiagramEditor } from './ScientificDiagramEditor';
 import { TeachingPanel } from './TeachingPanel';
 import { PasswordModal } from './PasswordModal';
@@ -687,6 +688,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   const [diagImgTarget, setDiagImgTarget] = useState('auto');
   const [diagImgHints, setDiagImgHints] = useState('');
   const [diagImgUseLLM, setDiagImgUseLLM] = useState(true);
+  const [diagModelRoute, setDiagModelRoute] = useState<FeatureModelRoute>(() => ({}));
   const [diagImgVisionModel, setDiagImgVisionModel] = useState(() => localStorage.getItem('logos_diag_vision_model') || '');
   const [diagImgBusy, setDiagImgBusy] = useState(false);
   const [diagImgSummary, setDiagImgSummary] = useState('');
@@ -887,13 +889,15 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     const taskId = taskStatus.start({ title: '图像识别转绘图', detail: `正在解析 ${uploaded.filename}…` });
     try {
       const vm = diagImgVisionModel.trim();
+      const hasDiagOv = Boolean(diagModelRoute.profile_id || diagModelRoute.model || diagModelRoute.thinking_level || vm);
+      const llmOv = hasDiagOv ? { ...diagModelRoute, ...(vm ? { model: vm } : {}) } : undefined;
       const res = await api.executeTool('image_to_diagram', {
         file_path: uploaded.file_path,
         target_engine: diagImgTarget,
         hints: diagImgHints.trim(),
         theme,
         use_llm: diagImgUseLLM,
-        ...(vm ? { llm: { model: vm } } : {}),
+        ...(llmOv ? { llm: llmOv } : {}),
       });
       if (res.data?.code) setDiagCode(res.data.code, res.data?.engine || diagEngine);
       else if (res.data?.engine) setDiagEngine(res.data.engine);
@@ -1010,7 +1014,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [activeTab, diagImgTarget, diagImgHints, diagImgUseLLM, diagImgVisionModel, theme]);
+  }, [activeTab, diagImgTarget, diagImgHints, diagImgUseLLM, diagImgVisionModel, diagModelRoute, theme]);
 
   useEffect(() => {
     const handler = async (ev: Event) => {
@@ -1023,6 +1027,8 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
         setDiagImgBusy(true);
         try {
           const vm = diagImgVisionModel.trim();
+          const hasDiagOv = Boolean(diagModelRoute.profile_id || diagModelRoute.model || diagModelRoute.thinking_level || vm);
+          const llmOv = hasDiagOv ? { ...diagModelRoute, ...(vm ? { model: vm } : {}) } : undefined;
           const res = await api.executeTool('image_to_diagram', {
             file_base64: detail.base64,
             filename: detail.filename || 'diagram.jpg',
@@ -1030,7 +1036,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             hints: diagImgHints.trim(),
             theme,
             use_llm: diagImgUseLLM,
-            ...(vm ? { llm: { model: vm } } : {}),
+            ...(llmOv ? { llm: llmOv } : {}),
           });
           if (res.data?.engine) setDiagEngine(res.data.engine);
           if (res.data?.code) setDiagCode(res.data.code);
@@ -1892,16 +1898,25 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                       AI 识图
                     </label>
                     {diagImgUseLLM && (
-                      <input
-                        className="input mono"
-                        style={{ width: 170, padding: '4px 8px', fontSize: 11.5 }}
-                        value={diagImgVisionModel}
-                        onChange={(e) => {
-                          setDiagImgVisionModel(e.target.value);
-                          localStorage.setItem('logos_diag_vision_model', e.target.value);
-                        }}
-                        placeholder="视觉模型（可选）"
-                      />
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                        <ModelRoutePicker
+                          compact
+                          ownerKey={cloudUser?.id || 'guest'}
+                          featureKey="diagram_vision"
+                          value={diagModelRoute}
+                          onChange={setDiagModelRoute}
+                        />
+                        <input
+                          className="input mono"
+                          style={{ width: 150, padding: '4px 8px', fontSize: 11.5 }}
+                          value={diagImgVisionModel}
+                          onChange={(e) => {
+                            setDiagImgVisionModel(e.target.value);
+                            localStorage.setItem('logos_diag_vision_model', e.target.value);
+                          }}
+                          placeholder="或覆盖视觉模型ID"
+                        />
+                      </div>
                     )}
                   </div>
 
@@ -2150,6 +2165,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
 
         {activeTab === 'quiz' && workbenchTools.quiz && (
           <QuizWorkbenchPanel
+            ownerKey={cloudUser?.id || 'guest'}
             theme={theme}
             initialMarkdown={quizImportMd}
             initialImportNonce={quizImportNonce}

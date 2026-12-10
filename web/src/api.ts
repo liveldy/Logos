@@ -18,6 +18,9 @@ import {
   DocSummary,
   Document,
   DocVersion,
+  FeatureModelKey,
+  FeatureModelRoute,
+  FeatureModelRoutes,
   FriendDirectMessage,
   FriendEntry,
   FriendsOverview,
@@ -28,6 +31,7 @@ import {
   MetaSearchEngineId,
   MetaSearchPrefs,
   MetaSearchPreset,
+  ModelLibraryProfile,
   NotificationSettings,
   Proposal,
   ReadingInsightRecord,
@@ -56,6 +60,14 @@ import {
 import { EDITION_APP_VERSION, IS_PORTABLE_EDITION, storagePrefix } from './config/edition';
 import { getStoredLocale } from './i18n';
 import { LogosLockError } from './services/localLock';
+import {
+  getDefaultProfileFromList,
+  loadFeatureModelRoutes as loadFeatureRoutesRaw,
+  loadModelLibrary as loadModelLibraryRaw,
+  normalizeThinkingLevel,
+  saveLocalFeatureModelRoutes as saveFeatureRoutesRaw,
+  saveLocalModelLibrary as saveModelLibraryRaw,
+} from './utils/modelLibrary';
 
 declare global {
   interface Window {
@@ -435,12 +447,14 @@ export function setAuthToken(tok: string) {
 }
 
 export interface LocalLLMConfig {
+  profile_id?: string;
   provider?: string;
   base_url?: string;
   api_key?: string;
   api_key_set?: boolean;
   api_key_masked?: string;
   model?: string;
+  thinking_level?: string;
   default_policy?: string;
 }
 
@@ -480,6 +494,54 @@ export function saveUserLLM(cfg: LocalLLMConfig, uid = activeAccountId) {
   if (!uid) {
     localStorage.setItem(STORAGE_USER_LLM_KEY, JSON.stringify(cfg));
   }
+}
+
+export function loadModelLibraryPrefs(serverPrefs?: Record<string, any> | null, uid = activeAccountId): ModelLibraryProfile[] {
+  return loadModelLibraryRaw(serverPrefs, uid, getSavedUserLLM(uid));
+}
+
+export function saveLocalModelLibraryPrefs(libs: ModelLibraryProfile[], uid = activeAccountId): ModelLibraryProfile[] {
+  return saveModelLibraryRaw(libs, uid);
+}
+
+export function loadFeatureModelRoutesPrefs(serverPrefs?: Record<string, any> | null, uid = activeAccountId): FeatureModelRoutes {
+  return loadFeatureRoutesRaw(serverPrefs, uid);
+}
+
+export function saveLocalFeatureModelRoutesPrefs(routes: FeatureModelRoutes, uid = activeAccountId): FeatureModelRoutes {
+  return saveFeatureRoutesRaw(routes, uid);
+}
+
+export function resolveLLMForFeature(
+  featureKey?: FeatureModelKey,
+  adhoc?: FeatureModelRoute | null,
+  uid = activeAccountId,
+): LocalLLMConfig | null {
+  const legacy = getSavedUserLLM(uid);
+  const libs = loadModelLibraryPrefs(null, uid);
+  const featureRoutes = loadFeatureModelRoutesPrefs(null, uid);
+  const featureRoute = featureKey ? featureRoutes[featureKey] : undefined;
+
+  const targetProfileId = adhoc?.profile_id || featureRoute?.profile_id || '';
+  const profile = (targetProfileId ? libs.find((x) => x.id === targetProfileId) : undefined) || getDefaultProfileFromList(libs);
+
+  const model = (adhoc?.model || (!adhoc?.profile_id ? featureRoute?.model : '') || profile?.model || legacy?.model || '').trim();
+  const thinking_level = normalizeThinkingLevel(
+    adhoc?.thinking_level || (!adhoc?.profile_id ? featureRoute?.thinking_level : '') || profile?.thinking_level || legacy?.thinking_level || 'auto',
+  );
+
+  if (!profile && !legacy) return null;
+  return {
+    ...(profile?.id ? { profile_id: profile.id } : {}),
+    provider: profile?.provider || legacy?.provider,
+    base_url: profile?.base_url || legacy?.base_url,
+    ...(profile?.api_key ? { api_key: profile.api_key } : legacy?.api_key ? { api_key: legacy.api_key } : {}),
+    ...(profile?.api_key_set !== undefined ? { api_key_set: profile.api_key_set } : {}),
+    ...(profile?.api_key_masked ? { api_key_masked: profile.api_key_masked } : {}),
+    model,
+    thinking_level,
+    default_policy: legacy?.default_policy || 'ask_always',
+  };
 }
 
 export const DEFAULT_LINGUISTICS_PREFS: UserLinguisticsPrefs = {
@@ -1239,10 +1301,14 @@ export const api = {
     });
     return res.config;
   },
-  async fetchModels(baseUrl: string, apiKey: string): Promise<LLMModelInfo[]> {
+  async fetchModels(baseUrl: string, apiKey: string, profileId?: string): Promise<LLMModelInfo[]> {
     const res = await req<{ models: LLMModelInfo[] }>('/api/llm/models', {
       method: 'POST',
-      body: JSON.stringify({ base_url: baseUrl, api_key: apiKey }),
+      body: JSON.stringify({
+        base_url: baseUrl,
+        api_key: apiKey,
+        ...(profileId ? { profile_id: profileId } : {}),
+      }),
     });
     return res.models || [];
   },
@@ -1559,10 +1625,20 @@ export const api = {
     return req('/api/system/maintenance', { timeoutMs: 4000 });
   },
   async executeTool(toolId: string, params: Record<string, any>, caller: 'user' | 'assistant' = 'user'): Promise<ToolResult> {
-    const userLLM = getSavedUserLLM();
-    const needsLLM = toolId === 'quiz_engine' || toolId === 'image_to_diagram' || (toolId === 'diagram_render' && (params.mode === 'from_image' || params.file_path || params.image_path));
-    const hasCustomLLM = userLLM && (userLLM.api_key || userLLM.base_url || userLLM.model);
-    let bodyParams: Record<string, any> = needsLLM && hasCustomLLM && !params.llm ? { ...params, llm: userLLM } : { ...params };
+    const featureKey: FeatureModelKey | undefined =
+      toolId === 'quiz_engine'
+        ? 'quiz'
+        : toolId === 'image_to_diagram' || (toolId === 'diagram_render' && (params.mode === 'from_image' || params.file_path || params.image_path))
+          ? 'diagram_vision'
+          : undefined;
+    const bodyParams: Record<string, any> = { ...params };
+    if (featureKey) {
+      const adhoc = params.llm && typeof params.llm === 'object' ? (params.llm as FeatureModelRoute) : undefined;
+      const resolvedLLM = resolveLLMForFeature(featureKey, adhoc);
+      if (resolvedLLM && (resolvedLLM.profile_id || resolvedLLM.api_key || resolvedLLM.base_url || resolvedLLM.model || (resolvedLLM.thinking_level && resolvedLLM.thinking_level !== 'auto'))) {
+        bodyParams.llm = { ...resolvedLLM, ...(adhoc || {}) };
+      }
+    }
     if (toolId === 'meta_search' && !bodyParams.metasearch) {
       bodyParams.metasearch = loadMetaSearchPrefs();
     }
@@ -1876,13 +1952,16 @@ export const api = {
       attachments?: string[];
       workbench_tools?: WorkbenchToolsConfig;
       memory_decks?: Record<string, any>[];
+      model_route?: FeatureModelRoute;
+      llm?: LocalLLMConfig;
     },
     onEvent: (evt: { type: string; data: any; seq?: number }) => void,
     signal?: AbortSignal,
   ): Promise<void> {
     const base = getDefaultServerUrl();
     const tok = getAuthToken();
-    const userLLM = getSavedUserLLM();
+    const { model_route, llm: explicitLLM, ...restPayload } = payload;
+    const userLLM = explicitLLM || resolveLLMForFeature('assistant', model_route);
     const wbTools = payload.workbench_tools || loadWorkbenchToolsPrefs();
     const msCfg = loadMetaSearchPrefs();
     const archivePol = loadArchivePolicyPrefs();
@@ -1900,7 +1979,7 @@ export const api = {
         return { enabled: rp.immersive_enabled, words_per_minute: rp.words_per_minute };
       })(),
       assistant_global_prompt: globalPrompt,
-      llm: userLLM ? { provider: userLLM.provider, base_url: userLLM.base_url, model: userLLM.model, default_policy: userLLM.default_policy } : undefined,
+      llm: userLLM ? { profile_id: userLLM.profile_id, provider: userLLM.provider, base_url: userLLM.base_url, model: userLLM.model, thinking_level: userLLM.thinking_level, default_policy: userLLM.default_policy } : undefined,
     };
     const commonExtras = {
       workbench_tools: wbTools,
@@ -1910,9 +1989,9 @@ export const api = {
       skills,
       client_settings: clientSettings,
     };
-    const body = userLLM && (userLLM.api_key || userLLM.base_url || userLLM.model)
-      ? { ...payload, ...commonExtras, llm: userLLM, default_policy: userLLM.default_policy }
-      : { ...payload, ...commonExtras };
+    const body = userLLM && (userLLM.profile_id || userLLM.api_key || userLLM.base_url || userLLM.model || (userLLM.thinking_level && userLLM.thinking_level !== 'auto'))
+      ? { ...restPayload, ...commonExtras, llm: userLLM, default_policy: userLLM.default_policy }
+      : { ...restPayload, ...commonExtras };
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       'X-Client-ID': getClientId(),
@@ -2090,11 +2169,14 @@ export const api = {
     source_lang?: string;
     target_lang?: string;
     context?: string;
+    llm?: LocalLLMConfig;
   }): Promise<TranslateResult> {
+    const needsAI = payload.mode === 'ai' || payload.engine === 'ai';
+    const userLLM = needsAI ? payload.llm || resolveLLMForFeature('doc_context') : null;
     const res = await req<{ result: TranslateResult }>('/api/tools/translate', {
       method: 'POST',
       timeoutMs: 60000,
-      body: JSON.stringify(payload),
+      body: JSON.stringify(userLLM ? { ...payload, llm: userLLM } : payload),
     });
     return res.result;
   },
@@ -2104,11 +2186,13 @@ export const api = {
     text?: string;
     lang?: string;
     mode?: 'dict' | 'ai';
+    llm?: LocalLLMConfig;
   }): Promise<{ ipa_map: Record<string, string>; items: { word: string; ipa: string; pos?: string; audio_url?: string }[]; engine_used: string }> {
+    const userLLM = payload.mode === 'ai' ? payload.llm || resolveLLMForFeature('doc_context') : null;
     const res = await req<{ result: { ipa_map: Record<string, string>; items: any[]; engine_used: string } }>('/api/tools/phonetic', {
       method: 'POST',
       timeoutMs: 30000,
-      body: JSON.stringify(payload),
+      body: JSON.stringify(userLLM ? { ...payload, llm: userLLM } : payload),
     });
     return res.result;
   },
@@ -2243,11 +2327,15 @@ export const api = {
       method: 'DELETE',
     });
   },
-  async generateTeachingPlan(courseId: string, focusNote = ''): Promise<TeachingCourseDetail> {
+  async generateTeachingPlan(courseId: string, focusNote = '', modelRoute?: FeatureModelRoute): Promise<TeachingCourseDetail> {
+    const userLLM = resolveLLMForFeature('teaching', modelRoute);
     const res = await req<{ detail: TeachingCourseDetail }>(`/api/teaching/courses/${encodeURIComponent(courseId)}/generate-plan`, {
       method: 'POST',
       timeoutMs: 0,
-      body: JSON.stringify({ focus_note: focusNote }),
+      body: JSON.stringify({
+        focus_note: focusNote,
+        ...(userLLM ? { llm: userLLM } : {}),
+      }),
     });
     return res.detail;
   },
@@ -2272,12 +2360,14 @@ export const api = {
   },
   async invokeTeachingAITurn(
     courseId: string,
-    payload: { action: 'teach' | 'socratic' | 'check_answer' | 'generate_quiz'; lesson_id?: string; prompt?: string },
+    payload: { action: 'teach' | 'socratic' | 'check_answer' | 'generate_quiz'; lesson_id?: string; prompt?: string; model_route?: FeatureModelRoute },
   ): Promise<{ message: TeachingMessage; quiz_doc?: Document }> {
+    const { model_route, ...rest } = payload;
+    const userLLM = resolveLLMForFeature('teaching', model_route);
     return req(`/api/teaching/courses/${encodeURIComponent(courseId)}/ai-turn`, {
       method: 'POST',
       timeoutMs: 0,
-      body: JSON.stringify(payload),
+      body: JSON.stringify(userLLM ? { ...rest, llm: userLLM } : rest),
     });
   },
   async streamTeachingAITurn(
@@ -2286,6 +2376,7 @@ export const api = {
       action: 'teach' | 'socratic' | 'check_answer' | 'generate_quiz' | 'generate_plan' | 'adjust_plan' | 'analyze_quiz';
       lesson_id?: string;
       prompt?: string;
+      model_route?: FeatureModelRoute;
     },
     onEvent: (evt: {
       type: 'connected' | 'user_message' | 'delta' | 'teaching_quiz' | 'done' | 'error' | string;
@@ -2293,8 +2384,9 @@ export const api = {
     }) => void,
     signal?: AbortSignal,
   ): Promise<{ detail?: TeachingCourseDetail; message?: TeachingMessage; quiz_launch?: TeachingQuizLaunch } | null> {
-    const userLLM = getSavedUserLLM();
-    const hasCustomLLM = userLLM && (userLLM.api_key || userLLM.base_url || userLLM.model);
+    const { model_route, ...rest } = payload;
+    const userLLM = resolveLLMForFeature('teaching', model_route);
+    const hasCustomLLM = userLLM && (userLLM.profile_id || userLLM.api_key || userLLM.base_url || userLLM.model || (userLLM.thinking_level && userLLM.thinking_level !== 'auto'));
     const base = getDefaultServerUrl().replace(/\/+$/, '');
     const tok = getAuthToken();
     const headers: Record<string, string> = {
@@ -2306,7 +2398,7 @@ export const api = {
       method: 'POST',
       signal,
       headers,
-      body: JSON.stringify(hasCustomLLM ? { ...payload, llm: userLLM } : payload),
+      body: JSON.stringify(hasCustomLLM ? { ...rest, llm: userLLM } : rest),
     });
     let finalDone: { detail?: TeachingCourseDetail; message?: TeachingMessage; quiz_launch?: TeachingQuizLaunch } | null = null;
     await consumeChatSSE(res, (evt) => {
@@ -2452,12 +2544,14 @@ export const api = {
   },
   async invokeCollabAITurn(
     projectId: string,
-    payload: { action: 'discuss' | 'coordinate' | 'draft_chapter' | 'review_consistency'; doc_id?: string; prompt?: string },
+    payload: { action: 'discuss' | 'coordinate' | 'draft_chapter' | 'review_consistency'; doc_id?: string; prompt?: string; model_route?: FeatureModelRoute },
   ): Promise<{ message: CollabMessage; proposal?: CollabProposal }> {
+    const { model_route, ...rest } = payload;
+    const userLLM = resolveLLMForFeature('collab', model_route);
     return req(`/api/collab/projects/${encodeURIComponent(projectId)}/ai-turn`, {
       method: 'POST',
       timeoutMs: 0,
-      body: JSON.stringify(payload),
+      body: JSON.stringify(userLLM ? { ...rest, llm: userLLM } : rest),
     });
   },
   async listReadingInsights(): Promise<ReadingInsightRecord[]> {
@@ -2488,8 +2582,8 @@ export const api = {
     words_per_minute?: number;
     force?: boolean;
   }): Promise<{ cached: boolean; item: ReadingInsightRecord }> {
-    const userLLM = getSavedUserLLM();
-    const hasCustomLLM = userLLM && (userLLM.api_key || userLLM.base_url || userLLM.model);
+    const userLLM = resolveLLMForFeature('reading_study_time');
+    const hasCustomLLM = userLLM && (userLLM.profile_id || userLLM.api_key || userLLM.base_url || userLLM.model || (userLLM.thinking_level && userLLM.thinking_level !== 'auto'));
     const body = {
       ...payload,
       words_per_minute: payload.words_per_minute || loadReadingPrefs().words_per_minute,

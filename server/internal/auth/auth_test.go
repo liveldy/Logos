@@ -314,3 +314,76 @@ func TestUserSettingsSyncAndEncryption(t *testing.T) {
 		t.Fatalf("expected cleared key for A, got %+v err=%v", clearedA, err)
 	}
 }
+
+func TestModelLibraryProfileEncryptionAndResolution(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("LOGOS_DATA_DIR", tmp)
+	cfg, err := config.Load(tmp)
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	store, err := db.Open(tmp)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer store.Close()
+
+	svc, err := NewService(cfg, store)
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+	u, _, err := svc.UpsertHolosUser(HolosUserProfile{Sub: "holos-lib-u", Username: "libuser", Email: "lib@example.com"}, "", "", "")
+	if err != nil {
+		t.Fatalf("UpsertHolosUser: %v", err)
+	}
+
+	libs := []map[string]any{
+		{
+			"id":             "lib_ds",
+			"name":           "DeepSeek 官方",
+			"provider":       "deepseek",
+			"base_url":       "https://api.deepseek.com/v1",
+			"api_key":        "sk-ds-secret-11112222",
+			"model":          "deepseek-chat",
+			"thinking_level": "off",
+			"is_default":     true,
+		},
+		{
+			"id":             "lib_td",
+			"name":           "TokenDance 推理",
+			"provider":       "tokendance",
+			"base_url":       "https://api.tokendance.example/v1",
+			"api_key":        "sk-td-secret-88889999",
+			"model":          "o3-mini",
+			"thinking_level": "high",
+			"is_default":     false,
+		},
+	}
+
+	saved, err := svc.UpdateUserSettings(u.ID, UserSettingsUpdate{
+		Prefs: map[string]any{"model_library": libs},
+	})
+	if err != nil {
+		t.Fatalf("save model library: %v", err)
+	}
+	rawJSON, _ := json.Marshal(saved)
+	if strings.Contains(string(rawJSON), "11112222") || strings.Contains(string(rawJSON), "88889999") || strings.Contains(string(rawJSON), "api_key_enc") {
+		t.Fatalf("public settings leaked raw or encrypted profile secrets: %s", string(rawJSON))
+	}
+
+	pub := svc.GetEffectivePublicConfig(u.ID)
+	pubJSON, _ := json.Marshal(pub)
+	if strings.Contains(string(pubJSON), "11112222") || strings.Contains(string(pubJSON), "api_key_enc") {
+		t.Fatalf("effective public config leaked profile secrets: %s", string(pubJSON))
+	}
+
+	effDefault := svc.ResolveEffectiveLLMWithProfile(u.ID, "", "", "", "", "", "")
+	if effDefault.ProfileID != "lib_ds" || effDefault.APIKey != "sk-ds-secret-11112222" || effDefault.ThinkingLevel != "off" || effDefault.Model != "deepseek-chat" {
+		t.Fatalf("default profile resolution mismatch: %+v", effDefault)
+	}
+
+	effTD := svc.ResolveEffectiveLLMWithProfile(u.ID, "lib_td", "", "", "", "deepseek-reasoner", "")
+	if effTD.ProfileID != "lib_td" || effTD.APIKey != "sk-td-secret-88889999" || effTD.ThinkingLevel != "high" || effTD.Model != "deepseek-reasoner" {
+		t.Fatalf("explicit profile resolution mismatch: %+v", effTD)
+	}
+}

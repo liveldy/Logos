@@ -2383,7 +2383,7 @@ interface EditorProps {
   onRevealDoc: (doc: Document) => void;
   onSyncDocStorage?: (doc: Document, target: 'local' | 'cloud') => Promise<void>;
   onReferenceInChat: (doc: Document) => void;
-  onAskAssistant?: (prompt: string, doc?: Document) => void;
+  onAskAssistant?: (prompt: string, doc?: Document, featureKey?: 'doc_context' | 'assistant') => void;
   onOpenToolWithDoc?: (toolId: 'quiz' | 'doc_convert', doc: Document) => void;
   quizEnabled?: boolean;
   onEditDiagramInWorkbench?: (target: DiagramEditTarget) => void;
@@ -5196,7 +5196,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 const prompt = sel
                   ? `请结合文档《${title || doc.title}》，解析或优化以下选中内容：\n\n${sel}`
                   : `请阅读并总结文档《${title || doc.title}》的核心知识点与待完善之处。`;
-                onAskAssistant(prompt, doc);
+                onAskAssistant(prompt, doc, 'doc_context');
               } else {
                 onReferenceInChat(doc);
               }

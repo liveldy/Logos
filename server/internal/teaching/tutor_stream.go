@@ -409,6 +409,9 @@ func (s *Service) StreamAITutor(
 	if effOverride.Model == "" {
 		effOverride.Model = llmCfg.Model
 	}
+	if effOverride.ThinkingLevel == "" {
+		effOverride.ThinkingLevel = llmCfg.ThinkingLevel
+	}
 	if effOverride.Temperature == nil && llmCfg.Temperature > 0 {
 		tVal := llmCfg.Temperature
 		effOverride.Temperature = &tVal

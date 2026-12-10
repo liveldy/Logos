@@ -3,7 +3,7 @@ Unicode True
 !include "MUI2.nsh"
 
 !define APP_NAME "Logos"
-!define APP_VERSION "1.8.2"
+!define APP_VERSION "1.8.3"
 !define APP_PUBLISHER "Logos"
 !define APP_EXE "LogosDesktop.exe"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Logos"

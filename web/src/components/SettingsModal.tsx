@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Archive, Bell, Check, Cloud, Cpu, Download, FileUp, Github, Globe, Info, Languages, Play, Plus, RefreshCw, Search, Sliders, Sparkles, Square, Trash2, Volume2, X } from 'lucide-react';
+import { Archive, Bell, Check, Cloud, Copy, Cpu, Download, FileUp, Github, Globe, Info, Languages, Play, Plus, RefreshCw, Search, Sliders, Sparkles, Square, Star, Trash2, Volume2, X } from 'lucide-react';
 import {
   ALL_METASEARCH_ENGINES,
   api,
@@ -11,7 +11,9 @@ import {
   loadArchivePolicyPrefs,
   loadAssistantGlobalPrompt,
   loadAssistantSkills,
+  loadFeatureModelRoutesPrefs,
   loadMetaSearchPrefs,
+  loadModelLibraryPrefs,
   loadNotificationPrefs,
   loadReadingPrefs,
   loadUserLinguisticsPrefs,
@@ -21,8 +23,10 @@ import {
   saveLocalArchivePolicyPrefs,
   saveLocalAssistantGlobalPrompt,
   saveLocalAssistantSkills,
+  saveLocalFeatureModelRoutesPrefs,
   saveLocalLinguisticsPrefs,
   saveLocalMetaSearchPrefs,
+  saveLocalModelLibraryPrefs,
   saveLocalNotificationPrefs,
   saveLocalReadingPrefs,
   saveLocalWorkbenchToolsPrefs,
@@ -33,22 +37,35 @@ import {
   AssistantSkill,
   CloudUser,
   CloudUserSettings,
+  FeatureModelRoutes,
   FreeTranslateProvider,
   LinguisticsDisplayMode,
   LLMModelInfo,
   MetaSearchEngineId,
   MetaSearchPrefs,
   MetaSearchPreset,
+  ModelLibraryProfile,
   NotificationSettings,
   PinyinToneStyle,
   ReadingPrefs,
   SystemStatus,
+  ThinkingLevel,
   TranslateEngineMode,
   TTSEngineMode,
   UpdateManifest,
   UserLinguisticsPrefs,
   WorkbenchToolsConfig,
 } from '../types';
+import {
+  getDefaultProfileFromList,
+  getModelsForProfile,
+  getVisibleFeatureModelSpecs,
+  LLM_PRESETS,
+  normalizeProviderId,
+  normalizeThinkingLevel,
+  THINKING_LEVEL_OPTIONS,
+} from '../utils/modelLibrary';
+import { ModelRoutePicker } from './ModelRoutePicker';
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { EN_DICT, LocaleChoice, useI18n, ZH_CN_DICT } from '../i18n';
 import { taskStatus } from '../utils/taskStatus';
@@ -60,95 +77,6 @@ interface Props {
   onClose: () => void;
   onReconnected: () => void;
   onSettingsSynced?: (s: CloudUserSettings) => void;
-}
-
-const LLM_PRESETS = [
-  {
-    id: 'tokendance',
-    name: 'TokenDance',
-    url: 'https://tokendance.space/gateway/v1',
-    model: 'deepseek-v4.1-flash',
-    models: ['deepseek-v4.1-flash', 'deepseek-v3.2', 'gpt-4o', 'claude-sonnet-4-5', 'gemini-2.5-flash'],
-  },
-  {
-    id: 'deepseek',
-    name: 'DeepSeek',
-    url: 'https://api.deepseek.com/v1',
-    model: 'deepseek-chat',
-    models: ['deepseek-chat', 'deepseek-reasoner'],
-  },
-  {
-    id: 'gpt',
-    name: 'GPT (OpenAI)',
-    url: 'https://api.openai.com/v1',
-    model: 'gpt-4o-mini',
-    models: ['gpt-5', 'gpt-4.1', 'gpt-4.1-mini', 'gpt-4o', 'gpt-4o-mini', 'o3', 'o4-mini'],
-  },
-  {
-    id: 'qwen',
-    name: 'Qwen (通义千问)',
-    url: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-    model: 'qwen-plus',
-    models: ['qwen3-max', 'qwen-plus', 'qwen-turbo', 'qwq-plus', 'qwen-vl-max', 'Qwen/Qwen2.5-72B-Instruct'],
-  },
-  {
-    id: 'muse',
-    name: 'Muse',
-    url: 'https://api.muse.ai/v1',
-    model: 'muse-chat',
-    models: ['muse-pro', 'muse-chat', 'muse-reasoner', 'muse-vision'],
-  },
-  {
-    id: 'claude',
-    name: 'Claude (Anthropic)',
-    url: 'https://api.anthropic.com/v1',
-    model: 'claude-sonnet-4-5',
-    models: ['claude-sonnet-4-5', 'claude-opus-4-1', 'claude-3-7-sonnet-latest', 'claude-3-5-haiku-latest'],
-  },
-  {
-    id: 'glm',
-    name: 'GLM (智谱清言)',
-    url: 'https://open.bigmodel.cn/api/paas/v4',
-    model: 'glm-4.5',
-    models: ['glm-4.5', 'glm-4.5-air', 'glm-4-plus', 'glm-4v-plus', 'glm-z1-air'],
-  },
-  {
-    id: 'grok',
-    name: 'Grok (xAI)',
-    url: 'https://api.x.ai/v1',
-    model: 'grok-3',
-    models: ['grok-4', 'grok-3', 'grok-3-mini', 'grok-2-vision-1212'],
-  },
-  {
-    id: 'gemini',
-    name: 'Gemini (Google)',
-    url: 'https://generativelanguage.googleapis.com/v1beta/openai',
-    model: 'gemini-2.5-flash',
-    models: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-3-flash-preview'],
-  },
-  {
-    id: 'ollama',
-    name: 'Ollama (本地)',
-    url: 'http://127.0.0.1:11434/v1',
-    model: 'qwen2.5:7b',
-    models: ['qwen2.5:7b', 'qwen3:8b', 'deepseek-r1:7b', 'llama3.2:latest'],
-  },
-  {
-    id: 'custom',
-    name: '自定义模型',
-    url: '',
-    model: '',
-    models: [],
-  },
-];
-
-function normalizeProviderId(raw?: string): string {
-  const low = (raw || '').trim().toLowerCase();
-  if (!low) return 'deepseek';
-  if (low === 'openai') return 'gpt';
-  if (low === 'siliconflow' || low === 'dashscope') return 'qwen';
-  if (LLM_PRESETS.some((p) => p.id === low)) return low;
-  return 'custom';
 }
 
 const CAP_STYLE: Record<string, string> = {
@@ -165,11 +93,18 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
   const savedUserLLM = getSavedUserLLM(uid) || (!uid ? getLegacyGuestLLM() : null);
   const guestFallback = uid ? getLegacyGuestLLM() : null;
   const [status, setStatus] = useState<SystemStatus | null>(null);
-  const [provider, setProvider] = useState(normalizeProviderId(savedUserLLM?.provider));
-  const [baseUrl, setBaseUrl] = useState(savedUserLLM?.base_url || 'https://api.deepseek.com/v1');
-  const [apiKey, setApiKey] = useState(savedUserLLM?.api_key || savedUserLLM?.api_key_masked || '');
-  const [hadAccountKey, setHadAccountKey] = useState(!!savedUserLLM?.api_key_set);
-  const [model, setModel] = useState(savedUserLLM?.model || 'deepseek-chat');
+  const [modelLibrary, setModelLibrary] = useState<ModelLibraryProfile[]>(() => loadModelLibraryPrefs(null, uid));
+  const [selectedLibId, setSelectedLibId] = useState<string>(() => {
+    const list = loadModelLibraryPrefs(null, uid);
+    return getDefaultProfileFromList(list)?.id || list[0]?.id || '';
+  });
+  const [featureModels, setFeatureModels] = useState<FeatureModelRoutes>(() => loadFeatureModelRoutesPrefs(null, uid));
+  const activeLib = modelLibrary.find((x) => x.id === selectedLibId) || getDefaultProfileFromList(modelLibrary);
+  const provider = normalizeProviderId(activeLib?.provider);
+  const baseUrl = activeLib?.base_url || '';
+  const apiKey = activeLib?.api_key ?? activeLib?.api_key_masked ?? '';
+  const hadAccountKey = Boolean(activeLib?.api_key_set);
+  const model = activeLib?.model || '';
   const [defaultPolicy, setDefaultPolicy] = useState(savedUserLLM?.default_policy || 'ask_always');
   const [customModelInput, setCustomModelInput] = useState(false);
 
@@ -224,6 +159,10 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    const nextLibs = loadModelLibraryPrefs(null, uid);
+    setModelLibrary(nextLibs);
+    setSelectedLibId(getDefaultProfileFromList(nextLibs)?.id || nextLibs[0]?.id || '');
+    setFeatureModels(loadFeatureModelRoutesPrefs(null, uid));
     setLingPrefs(loadUserLinguisticsPrefs(null, uid));
     setMsPrefs(loadMetaSearchPrefs(null, uid));
     setWbTools(loadWorkbenchToolsPrefs(null, uid));
@@ -278,13 +217,13 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
         if (uid) {
           try {
             const us = await api.getUserSettings();
-            setProvider(normalizeProviderId(us.llm_provider || c.llm_provider));
-            setBaseUrl(us.llm_base_url || c.llm_base_url || 'https://api.deepseek.com/v1');
-            setModel(us.llm_model || c.llm_model || 'deepseek-chat');
-            setApiKey(us.llm_api_key_masked || '');
-            setHadAccountKey(!!us.llm_api_key_set);
             setDefaultPolicy(us.default_policy || c.default_policy || 'ask_always');
             const mergedServerPrefs = us.prefs || c.prefs;
+            const nextLibs = loadModelLibraryPrefs(mergedServerPrefs, uid);
+            setModelLibrary(nextLibs);
+            setSelectedLibId(getDefaultProfileFromList(nextLibs)?.id || nextLibs[0]?.id || '');
+            const nextRoutes = loadFeatureModelRoutesPrefs(mergedServerPrefs, uid);
+            setFeatureModels(nextRoutes);
             setLingPrefs(loadUserLinguisticsPrefs(mergedServerPrefs, uid));
             setMsPrefs(loadMetaSearchPrefs(mergedServerPrefs, uid));
             setWbTools(loadWorkbenchToolsPrefs(mergedServerPrefs, uid));
@@ -293,13 +232,16 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             setReadingPrefs(loadReadingPrefs(mergedServerPrefs, uid));
             setGlobalPrompt(loadAssistantGlobalPrompt(mergedServerPrefs, uid));
             setSkills(loadAssistantSkills(mergedServerPrefs, uid));
+            const defLib = getDefaultProfileFromList(nextLibs);
             saveUserLLM(
               {
-                provider: us.llm_provider || c.llm_provider,
-                base_url: us.llm_base_url || c.llm_base_url,
-                model: us.llm_model || c.llm_model,
-                api_key_set: us.llm_api_key_set,
-                api_key_masked: us.llm_api_key_masked,
+                profile_id: defLib?.id,
+                provider: defLib?.provider || us.llm_provider || c.llm_provider,
+                base_url: defLib?.base_url || us.llm_base_url || c.llm_base_url,
+                model: defLib?.model || us.llm_model || c.llm_model,
+                thinking_level: defLib?.thinking_level || 'auto',
+                api_key_set: defLib?.api_key_set ?? us.llm_api_key_set,
+                api_key_masked: defLib?.api_key_masked ?? us.llm_api_key_masked,
                 default_policy: us.default_policy || c.default_policy,
               },
               uid,
@@ -311,13 +253,20 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
         }
         const localOverride = getSavedUserLLM(uid);
         if (!localOverride) {
-          setProvider(c.llm_provider);
-          setBaseUrl(c.llm_base_url);
-          setModel(c.llm_model);
-          setApiKey(c.llm_api_key_masked || '');
+          setModelLibrary(
+            loadModelLibraryPrefs(c.prefs, uid),
+          );
           setDefaultPolicy(c.default_policy || 'ask_always');
         }
         if (c.prefs) {
+          if (Array.isArray(c.prefs.model_library) && c.prefs.model_library.length > 0) {
+            const loaded = loadModelLibraryPrefs(c.prefs, uid);
+            setModelLibrary(loaded);
+            setSelectedLibId(getDefaultProfileFromList(loaded)?.id || loaded[0]?.id || '');
+          }
+          if (c.prefs.feature_models) {
+            setFeatureModels(loadFeatureModelRoutesPrefs(c.prefs, uid));
+          }
           setLingPrefs(loadUserLinguisticsPrefs(c.prefs, uid));
           setMsPrefs(loadMetaSearchPrefs(c.prefs, uid));
           setWbTools(loadWorkbenchToolsPrefs(c.prefs, uid));
@@ -333,19 +282,92 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     })();
   }, [uid]);
 
+  const updateActiveLib = (patch: Partial<ModelLibraryProfile>) => {
+    const targetId = activeLib?.id;
+    if (!targetId) return;
+    setModelLibrary((prev) =>
+      prev.map((item) => (item.id === targetId ? { ...item, ...patch } : item)),
+    );
+  };
+
+  const handleAddModelLibrary = () => {
+    const nextIdx = modelLibrary.length + 1;
+    const preset = LLM_PRESETS[0];
+    const newId = `lib_${Date.now().toString(36)}`;
+    const newLib: ModelLibraryProfile = {
+      id: newId,
+      name: `模型配置 ${nextIdx}`,
+      provider: preset.id,
+      base_url: preset.url,
+      api_key: '',
+      api_key_set: false,
+      api_key_masked: '',
+      model: preset.model,
+      models: preset.models.map((id) => ({ id, owned_by: preset.name, capabilities: [] })),
+      thinking_level: 'auto',
+      is_default: false,
+    };
+    setModelLibrary((prev) => [...prev, newLib]);
+    setSelectedLibId(newId);
+    setModelsList([]);
+    setShowModelMenu(false);
+    setCustomModelInput(false);
+  };
+
+  const handleDuplicateModelLibrary = (src: ModelLibraryProfile) => {
+    const newId = `lib_${Date.now().toString(36)}`;
+    const copyLib: ModelLibraryProfile = {
+      ...src,
+      id: newId,
+      name: `${src.name} 副本`,
+      api_key: uid ? undefined : src.api_key,
+      api_key_set: uid ? false : src.api_key_set,
+      api_key_masked: uid ? '' : src.api_key_masked,
+      is_default: false,
+    };
+    setModelLibrary((prev) => [...prev, copyLib]);
+    setSelectedLibId(newId);
+    setModelsList([]);
+    setShowModelMenu(false);
+  };
+
+  const handleSetDefaultLib = (id: string) => {
+    setModelLibrary((prev) => prev.map((item) => ({ ...item, is_default: item.id === id })));
+  };
+
+  const handleDeleteModelLibrary = (id: string) => {
+    if (modelLibrary.length <= 1) {
+      dialog.toast('至少需要保留一个模型库配置', 'warn');
+      return;
+    }
+    setModelLibrary((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      if (!next.some((x) => x.is_default) && next[0]) {
+        next[0] = { ...next[0], is_default: true };
+      }
+      if (selectedLibId === id && next[0]) {
+        setSelectedLibId(next[0].id);
+      }
+      return next;
+    });
+  };
+
   const fetchModelsList = async () => {
     setErr('');
     setMsg('');
     setFetchingModels(true);
     try {
-      const effectiveKey = apiKey && !apiKey.includes('****') ? apiKey : savedUserLLM?.api_key || apiKey;
-      const list = await api.fetchModels(baseUrl, effectiveKey);
+      const effectiveKey = activeLib?.api_key && !activeLib.api_key.includes('****') ? activeLib.api_key : '';
+      const list = await api.fetchModels(baseUrl, effectiveKey, uid ? activeLib?.id : undefined);
       setModelsList(list);
+      if (list.length > 0) {
+        updateActiveLib({ models: list });
+      }
       setShowModelMenu(true);
       if (list.length === 0) {
         dialog.toast('接口未返回可用模型', 'warn');
       } else {
-        dialog.toast(`已获取 ${list.length} 个模型`, 'success');
+        dialog.toast(`已获取并保存 ${list.length} 个模型`, 'success');
       }
     } catch (e: any) {
       setErr(e.message || '获取模型列表失败');
@@ -442,6 +464,9 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     if (!IS_PORTABLE_EDITION && window.go?.main?.App?.SetBackgroundMode) {
       void window.go.main.App.SetBackgroundMode(notifyPrefs.background_run).catch(() => {});
     }
+    const savedLibs = saveLocalModelLibraryPrefs(modelLibrary, uid);
+    const savedRoutes = saveLocalFeatureModelRoutesPrefs(featureModels, uid);
+    const defLib = getDefaultProfileFromList(savedLibs);
     const combinedPrefs: Record<string, any> = {
       ...lingPrefs,
       language: lang,
@@ -455,27 +480,40 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
       },
       assistant_global_prompt: globalPrompt,
       assistant_skills: skills,
+      model_library: modelLibrary.map((lib) => ({
+        ...lib,
+        base_url: lib.base_url.trim().replace(/\/+$/, ''),
+        model: lib.model.trim(),
+      })),
+      feature_models: savedRoutes,
     };
     try {
-      const trimmedKey = apiKey.trim();
-      const clearKey = hadAccountKey && trimmedKey === '';
+      const defRaw = modelLibrary.find((x) => x.id === defLib?.id) || defLib;
+      const trimmedKey = (defRaw?.api_key || '').trim();
+      const clearKey = Boolean(defRaw?.clear_api_key);
       if (uid) {
         const res = await api.updateUserSettings({
-          llm_provider: provider,
-          llm_base_url: baseUrl.trim(),
-          llm_model: model.trim(),
+          llm_provider: defLib.provider,
+          llm_base_url: defLib.base_url.trim(),
+          llm_model: defLib.model.trim(),
           default_policy: defaultPolicy,
           clear_api_key: clearKey,
           prefs: combinedPrefs,
           ...(trimmedKey && !trimmedKey.includes('****') ? { llm_api_key: trimmedKey } : {}),
         });
-        setHadAccountKey(!!res.settings.llm_api_key_set);
-        setApiKey(res.settings.llm_api_key_masked || '');
+        const syncedLibs = saveLocalModelLibraryPrefs(
+          loadModelLibraryPrefs(res.settings.prefs, uid),
+          uid,
+        );
+        setModelLibrary(syncedLibs);
+        const syncedDef = getDefaultProfileFromList(syncedLibs);
         saveUserLLM(
           {
+            profile_id: syncedDef?.id,
             provider: res.settings.llm_provider,
             base_url: res.settings.llm_base_url,
             model: res.settings.llm_model,
+            thinking_level: syncedDef?.thinking_level || 'auto',
             api_key_set: res.settings.llm_api_key_set,
             api_key_masked: res.settings.llm_api_key_masked,
             default_policy: res.settings.default_policy,
@@ -486,23 +524,28 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
       } else {
         saveUserLLM(
           {
-            provider,
-            base_url: baseUrl.trim(),
-            api_key: trimmedKey && !trimmedKey.includes('****') ? trimmedKey : savedUserLLM?.api_key,
-            model: model.trim(),
+            profile_id: defLib.id,
+            provider: defLib.provider,
+            base_url: defLib.base_url.trim(),
+            api_key: clearKey ? '' : trimmedKey && !trimmedKey.includes('****') ? trimmedKey : savedUserLLM?.api_key,
+            model: defLib.model.trim(),
+            thinking_level: defLib.thinking_level || 'auto',
             default_policy: defaultPolicy,
           },
           '',
         );
         if (status && !status.cloud_mode) {
           const payload: Record<string, any> = {
-            llm_provider: provider,
-            llm_base_url: baseUrl.trim(),
-            llm_model: model.trim(),
+            llm_provider: defLib.provider,
+            llm_base_url: defLib.base_url.trim(),
+            llm_model: defLib.model.trim(),
+            thinking_level: defLib.thinking_level || 'auto',
             default_policy: defaultPolicy,
-            prefs: combinedPrefs,
+            prefs: { ...combinedPrefs, model_library: savedLibs },
           };
-          if (trimmedKey && !trimmedKey.includes('****')) {
+          if (clearKey) {
+            payload.llm_api_key = '';
+          } else if (trimmedKey && !trimmedKey.includes('****')) {
             payload.llm_api_key = trimmedKey;
           }
           await api.updateConfig(payload);
@@ -573,7 +616,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
 
   const staticSectionKeywords: Record<SettingsSectionId, string> = {
     general: `语言与常规 language locale 简体中文 english 自定义语言包 导入 导出 一分钟阅读文字量 阅读速度 字数 时间估计 估算 reading wpm speed${isMobileDevice ? ' 沉浸阅读模式 隐藏栏位 immersive' : ''}`,
-    models: '模型配置 ai llm api key base url model deepseek tokendance grok openai qwen kimi ollama 审批 策略 default policy',
+    models: '模型配置 模型库 列表 新增 复制 默认 思考等级 reasoning thinking 功能专属 右键 ai 润色 翻译 注音 学习时间 测验 教学 协作 识图 llm api key base url model deepseek tokendance grok openai qwen kimi ollama 审批 策略 default policy',
     assistant: '助手规则与技能 logos assistant global prompt 前置提示词 全局规则 skill 技能 安装 命令 slash /',
     archive: '已归档文档权限 archive policy 搜索 引用 阅读 编辑 测验 工具 转换',
     linguistics: '翻译与标音 translate phonetic 免费翻译 ai翻译 拼音 国际音标 ipa 对照 气泡 颜色 highlight',
@@ -1003,190 +1046,330 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             className={`settings-anchor-section${sectionMatchesSearch('models') ? '' : ' is-search-hidden'}`}
           >
             <div className="settings-section-heading">
-              <Cpu size={14} color="var(--accent)" /> <span>模型配置</span>
+              <Cpu size={14} color="var(--accent)" /> <span>模型配置与模型库</span>
             </div>
-            <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
+
+            <div
+              className={`msg-bubble${cardMatchesSearch('模型配置与模型库 models', '模型库 列表 新增 复制 删除 设为默认 平台 base url api key 思考等级 model') ? '' : ' is-search-hidden'}`}
+              style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}
+            >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <strong>AI 模型配置</strong>
+                  <strong>模型库列表 ({modelLibrary.length})</strong>
                   {cloudUser ? (
                     <span className="badge badge-ok" style={{ fontSize: 11 }}>
-                      <Cloud size={11} /> 随账号同步（{cloudUser.display_name || cloudUser.username || cloudUser.email}）
+                      <Cloud size={11} /> 随账号加密同步
                     </span>
                   ) : (
-                    <span className="badge" style={{ fontSize: 11 }}>当前设备本地保存</span>
+                    <span className="badge" style={{ fontSize: 11 }}>本地设备保存</span>
                   )}
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>模型平台</label>
-                  <select
-                    className="select"
-                    style={{ width: 'auto', minWidth: 170, padding: '5px 8px', fontSize: 12.5 }}
-                    value={normalizeProviderId(provider)}
-                    onChange={(e) => {
-                      const nextId = e.target.value;
-                      setProvider(nextId);
-                      const preset = LLM_PRESETS.find((x) => x.id === nextId);
-                      if (preset && nextId !== 'custom') {
-                        setBaseUrl(preset.url);
-                        setModel(preset.model);
-                        setCustomModelInput(false);
-                      } else if (nextId === 'custom') {
-                        setCustomModelInput(true);
-                      }
-                      setModelsList([]);
-                      setShowModelMenu(false);
-                    }}
-                  >
-                    {LLM_PRESETS.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <button type="button" className="btn btn-sm btn-primary" onClick={handleAddModelLibrary}>
+                  <Plus size={13} /> 新增模型配置
+                </button>
               </div>
 
-              {(() => {
-                const activePreset = LLM_PRESETS.find((p) => p.id === normalizeProviderId(provider));
-                const presetModels: LLMModelInfo[] = (activePreset?.models || []).map((id) => ({
-                  id,
-                  owned_by: activePreset?.name || provider,
-                  capabilities: [],
-                }));
-                const mergedMap = new Map<string, LLMModelInfo>();
-                for (const m of displayModels) mergedMap.set(m.id, m);
-                for (const pm of presetModels) {
-                  if (!mergedMap.has(pm.id)) mergedMap.set(pm.id, pm);
-                }
-                const combinedModels = Array.from(mergedMap.values());
-                const isListedModel = combinedModels.some((m) => m.id === model);
-                const showCustomBox = customModelInput || provider === 'custom' || (!!model && !isListedModel);
-
-                return (
-                  <div className="form-grid-2">
-                    <div>
-                      <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Base URL</label>
-                      <input
-                        className="input mono"
-                        value={baseUrl}
-                        placeholder="https://api.example.com/v1"
-                        onChange={(e) => setBaseUrl(e.target.value)}
-                      />
-                    </div>
-                    <div style={{ position: 'relative' }}>
-                      <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>模型选择</label>
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        <select
-                          className="select mono"
-                          style={{ flex: 1, minWidth: 0 }}
-                          value={showCustomBox || !isListedModel ? '__custom__' : model}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            if (val === '__custom__') {
-                              setCustomModelInput(true);
-                            } else {
-                              setCustomModelInput(false);
-                              setModel(val);
-                            }
-                          }}
-                        >
-                          {combinedModels.map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.id}{m.capabilities && m.capabilities.length > 0 ? ` (${m.capabilities.join(' · ')})` : ''}
-                            </option>
-                          ))}
-                          <option value="__custom__">+ 自定义输入模型 ID...</option>
-                        </select>
+              <div className="model-library-grid">
+                {modelLibrary.map((lib) => {
+                  const isSel = lib.id === activeLib?.id;
+                  const libKeyOk = Boolean(lib.api_key_set || (lib.api_key && !lib.api_key.includes('****')) || normalizeProviderId(lib.provider) === 'ollama');
+                  return (
+                    <div
+                      key={lib.id}
+                      role="button"
+                      tabIndex={0}
+                      className={`model-library-card ${isSel ? 'active' : ''}`}
+                      onClick={() => {
+                        setSelectedLibId(lib.id);
+                        setModelsList([]);
+                        setShowModelMenu(false);
+                        setCustomModelInput(false);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedLibId(lib.id);
+                          setModelsList([]);
+                          setShowModelMenu(false);
+                          setCustomModelInput(false);
+                        }
+                      }}
+                    >
+                      <div className="model-library-card-head">
+                        <span className="model-library-card-name">{lib.name}</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                          {lib.is_default && <span className="badge badge-ok" style={{ fontSize: 10, padding: '1px 5px' }}>默认</span>}
+                          <span className={`badge ${libKeyOk ? 'badge-ok' : ''}`} style={{ fontSize: 10, padding: '1px 5px' }}>
+                            {libKeyOk ? '已配 Key' : '待配 Key'}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="model-library-card-meta mono">
+                        {lib.model || '未选择模型'} · {THINKING_LEVEL_OPTIONS.find((x) => x.value === (lib.thinking_level || 'auto'))?.shortLabel || '思考: 自动'}
+                      </div>
+                      <div className="model-library-card-actions" onClick={(e) => e.stopPropagation()}>
+                        {!lib.is_default && (
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            style={{ padding: '2px 7px', fontSize: 11 }}
+                            onClick={() => handleSetDefaultLib(lib.id)}
+                            title="设为默认模型库"
+                          >
+                            <Star size={11} /> 设为默认
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="btn btn-sm"
-                          disabled={fetchingModels}
-                          onClick={fetchModelsList}
-                          title="从当前 API 获取实时可用模型列表"
+                          style={{ padding: '2px 7px', fontSize: 11 }}
+                          onClick={() => handleDuplicateModelLibrary(lib)}
+                          title="复制配置"
                         >
-                          <RefreshCw size={13} className={fetchingModels ? 'spin' : ''} /> {fetchingModels ? '获取中' : '拉取'}
+                          <Copy size={11} />
                         </button>
+                        {modelLibrary.length > 1 && (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger"
+                            style={{ padding: '2px 7px', fontSize: 11 }}
+                            onClick={() => handleDeleteModelLibrary(lib.id)}
+                            title="删除此配置"
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        )}
                       </div>
-                      {showCustomBox && (
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="model-library-editor">
+                <div className="form-grid-2">
+                  <div>
+                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>配置名称</label>
+                    <input
+                      className="input"
+                      value={activeLib?.name || ''}
+                      onChange={(e) => updateActiveLib({ name: e.target.value })}
+                      placeholder="例如：DeepSeek 推理 / TokenDance 日常"
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>模型平台</label>
+                    <select
+                      className="select"
+                      value={provider}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        const preset = LLM_PRESETS.find((x) => x.id === nextId);
+                        if (preset && nextId !== 'custom') {
+                          updateActiveLib({
+                            provider: nextId,
+                            base_url: preset.url,
+                            model: preset.model,
+                            models: preset.models.map((id) => ({ id, owned_by: preset.name, capabilities: [] })),
+                          });
+                          setCustomModelInput(false);
+                        } else {
+                          updateActiveLib({ provider: nextId });
+                          setCustomModelInput(true);
+                        }
+                        setModelsList([]);
+                        setShowModelMenu(false);
+                      }}
+                    >
+                      {LLM_PRESETS.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {(() => {
+                  const baseLibModels = getModelsForProfile(activeLib);
+                  const mergedMap = new Map<string, LLMModelInfo>();
+                  for (const m of displayModels) mergedMap.set(m.id, m);
+                  for (const lm of baseLibModels) {
+                    if (!mergedMap.has(lm.id)) mergedMap.set(lm.id, lm);
+                  }
+                  const combinedModels = Array.from(mergedMap.values());
+                  const isListedModel = combinedModels.some((m) => m.id === model);
+                  const showCustomBox = customModelInput || provider === 'custom' || (!!model && !isListedModel);
+
+                  return (
+                    <div className="form-grid-2">
+                      <div>
+                        <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Base URL</label>
                         <input
                           className="input mono"
-                          style={{ marginTop: 6 }}
-                          value={model}
-                          onChange={(e) => setModel(e.target.value)}
-                          placeholder="输入自定义模型名称，如 gpt-5 / claude-sonnet-4-5"
+                          value={baseUrl}
+                          placeholder="https://api.example.com/v1"
+                          onChange={(e) => updateActiveLib({ base_url: e.target.value })}
                         />
-                      )}
-                      {showModelMenu && displayModels.length > 0 && (
-                        <div className="model-dropdown">
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 10px', borderBottom: '1px solid var(--border)', fontSize: 11, color: 'var(--text-faint)' }}>
-                            <span>已从接口获取 {displayModels.length} 个模型</span>
-                            <button type="button" className="btn btn-sm" style={{ padding: '1px 6px', fontSize: 11 }} onClick={() => setShowModelMenu(false)}>
-                              收起
-                            </button>
-                          </div>
-                          {displayModels.map((m) => (
-                            <button
-                              key={m.id}
-                              type="button"
-                              className={`model-option ${model === m.id ? 'active' : ''}`}
-                              onClick={() => {
+                      </div>
+                      <div style={{ position: 'relative' }}>
+                        <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>默认模型</label>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <select
+                            className="select mono"
+                            style={{ flex: 1, minWidth: 0 }}
+                            value={showCustomBox || !isListedModel ? '__custom__' : model}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val === '__custom__') {
+                                setCustomModelInput(true);
+                              } else {
                                 setCustomModelInput(false);
-                                setModel(m.id);
-                                setShowModelMenu(false);
-                              }}
-                            >
-                              <span className="mono" style={{ fontSize: 12.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                {m.id}
-                              </span>
-                              <span style={{ display: 'flex', gap: 4, flexShrink: 0, flexWrap: 'wrap' }}>
-                                {(m.capabilities || []).map((cap) => (
-                                  <span key={cap} className={`badge ${CAP_STYLE[cap] || ''}`} style={{ fontSize: 10, padding: '1px 6px' }}>
-                                    {cap}
-                                  </span>
-                                ))}
-                              </span>
-                            </button>
-                          ))}
+                                updateActiveLib({ model: val });
+                              }
+                            }}
+                          >
+                            {combinedModels.map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.id}{m.capabilities && m.capabilities.length > 0 ? ` (${m.capabilities.join(' · ')})` : ''}
+                              </option>
+                            ))}
+                            <option value="__custom__">+ 自定义输入模型 ID...</option>
+                          </select>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            disabled={fetchingModels}
+                            onClick={fetchModelsList}
+                            title="从当前 API 获取实时可用模型列表并保存进此模型库"
+                          >
+                            <RefreshCw size={13} className={fetchingModels ? 'spin' : ''} /> {fetchingModels ? '获取中' : '拉取'}
+                          </button>
                         </div>
+                        {showCustomBox && (
+                          <input
+                            className="input mono"
+                            style={{ marginTop: 6 }}
+                            value={model}
+                            onChange={(e) => updateActiveLib({ model: e.target.value })}
+                            placeholder="输入自定义模型名称，如 gpt-5 / claude-sonnet-4-5"
+                          />
+                        )}
+                        {showModelMenu && displayModels.length > 0 && (
+                          <div className="model-dropdown">
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 10px', borderBottom: '1px solid var(--border)', fontSize: 11, color: 'var(--text-faint)' }}>
+                              <span>已从接口获取 {displayModels.length} 个模型</span>
+                              <button type="button" className="btn btn-sm" style={{ padding: '1px 6px', fontSize: 11 }} onClick={() => setShowModelMenu(false)}>
+                                收起
+                              </button>
+                            </div>
+                            {displayModels.map((m) => (
+                              <button
+                                key={m.id}
+                                type="button"
+                                className={`model-option ${model === m.id ? 'active' : ''}`}
+                                onClick={() => {
+                                  setCustomModelInput(false);
+                                  updateActiveLib({ model: m.id });
+                                  setShowModelMenu(false);
+                                }}
+                              >
+                                <span className="mono" style={{ fontSize: 12.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {m.id}
+                                </span>
+                                <span style={{ display: 'flex', gap: 4, flexShrink: 0, flexWrap: 'wrap' }}>
+                                  {(m.capabilities || []).map((cap) => (
+                                    <span key={cap} className={`badge ${CAP_STYLE[cap] || ''}`} style={{ fontSize: 10, padding: '1px 6px' }}>
+                                      {cap}
+                                    </span>
+                                  ))}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                <div className="form-grid-2">
+                  <div>
+                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>API Key</label>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <input
+                        className="input mono"
+                        type="password"
+                        value={apiKey}
+                        onChange={(e) =>
+                          updateActiveLib({
+                            api_key: e.target.value,
+                            clear_api_key: false,
+                            api_key_set: Boolean(e.target.value.trim()),
+                          })
+                        }
+                        placeholder={hadAccountKey ? '已安全加密存储（输入新 Key 覆盖或右侧清除）' : 'sk-...'}
+                      />
+                      {hadAccountKey && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          title="清除已保存的 API Key"
+                          onClick={() =>
+                            updateActiveLib({
+                              api_key: '',
+                              api_key_masked: '',
+                              api_key_set: false,
+                              clear_api_key: true,
+                            })
+                          }
+                        >
+                          清除
+                        </button>
                       )}
                     </div>
                   </div>
-                );
-              })()}
-
-              <div className="form-grid-2">
-                <div>
-                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>API Key</label>
-                  <input
-                    className="input mono"
-                    type="password"
-                    value={apiKey}
-                    onChange={(e) => setApiKey(e.target.value)}
-                    placeholder={hadAccountKey ? '已安全加密存储（留空保存可清除）' : 'sk-...'}
-                  />
-                </div>
-                <div>
-                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>新对话默认写入策略</label>
-                  <select className="select" value={defaultPolicy} onChange={(e) => setDefaultPolicy(e.target.value)}>
-                    <option value="ask_always">每次确认</option>
-                    <option value="ask_modify">仅新建自动允许</option>
-                    <option value="session_auto">会话自动允许</option>
-                  </select>
+                  <div className="form-grid-2" style={{ gap: 8 }}>
+                    <div>
+                      <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>默认思考等级</label>
+                      <select
+                        className="select"
+                        value={activeLib?.thinking_level || 'auto'}
+                        onChange={(e) =>
+                          updateActiveLib({ thinking_level: normalizeThinkingLevel(e.target.value) as ThinkingLevel })
+                        }
+                      >
+                        {THINKING_LEVEL_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>新对话默认写入策略</label>
+                      <select className="select" value={defaultPolicy} onChange={(e) => setDefaultPolicy(e.target.value)}>
+                        <option value="ask_always">每次确认</option>
+                        <option value="ask_modify">仅新建自动允许</option>
+                        <option value="session_auto">会话自动允许</option>
+                      </select>
+                    </div>
+                  </div>
                 </div>
               </div>
 
               {cloudUser && !hadAccountKey && guestFallback?.api_key && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '6px 10px', borderRadius: 8, background: 'var(--bg-elevated)', border: '1px solid var(--border)', fontSize: 12 }}>
-                  <span style={{ color: 'var(--text-muted)' }}>检测到当前设备存在本地访客 API 配置，可直接载入并同步至账号</span>
+                  <span style={{ color: 'var(--text-muted)' }}>检测到当前设备存在本地访客 API 配置，可直接载入当前模型库并同步至账号</span>
                   <button
                     type="button"
                     className="btn btn-sm"
                     onClick={() => {
-                      if (guestFallback.provider) setProvider(guestFallback.provider);
-                      if (guestFallback.base_url) setBaseUrl(guestFallback.base_url);
-                      if (guestFallback.model) setModel(guestFallback.model);
-                      if (guestFallback.api_key) setApiKey(guestFallback.api_key);
+                      updateActiveLib({
+                        ...(guestFallback.provider ? { provider: normalizeProviderId(guestFallback.provider) } : {}),
+                        ...(guestFallback.base_url ? { base_url: guestFallback.base_url } : {}),
+                        ...(guestFallback.model ? { model: guestFallback.model } : {}),
+                        ...(guestFallback.api_key ? { api_key: guestFallback.api_key, api_key_set: true, clear_api_key: false } : {}),
+                      });
                       dialog.toast('已载入本机配置，请点击「保存」完成云端同步', 'info');
                     }}
                   >
@@ -1194,6 +1377,43 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                   </button>
                 </div>
               )}
+            </div>
+
+            <div
+              className={`msg-bubble${cardMatchesSearch('模型配置与模型库 models', '功能专属 模型 分配 右键 AI 润色 解释 翻译 注音 阅读 学习时间 测验 教学 协作 识图 思考等级') ? '' : ' is-search-hidden'}`}
+              style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}
+            >
+              <div>
+                <div style={{ fontSize: 13.5, fontWeight: 600 }}>功能专属模型分配</div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                  针对右键菜单、后台评估等不便临时选型的功能指定专属模型库、模型与思考等级；交互对话框则以此处作为初始默认
+                </div>
+              </div>
+              <div className="feature-model-routes-list">
+                {getVisibleFeatureModelSpecs().map((spec) => {
+                  const curVal = featureModels[spec.key] || {};
+                  return (
+                    <div key={spec.key} className="feature-model-route-row">
+                      <div className="feature-model-route-info">
+                        <div style={{ fontSize: 12.5, fontWeight: 600 }}>{spec.title}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{spec.description}</div>
+                      </div>
+                      <ModelRoutePicker
+                        ownerKey={uid || 'guest'}
+                        libraries={modelLibrary}
+                        value={curVal}
+                        allowInherit
+                        onChange={(next) =>
+                          setFeatureModels((prev) => ({
+                            ...prev,
+                            [spec.key]: next,
+                          }))
+                        }
+                      />
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </section>
 

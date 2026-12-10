@@ -11,10 +11,12 @@ import {
   Keyboard,
   Maximize2,
   Minimize2,
+  Pencil,
   Play,
   Plus,
   RefreshCw,
   RotateCcw,
+  Search,
   Shuffle,
   Sparkles,
   Trash2,
@@ -36,11 +38,13 @@ import {
   MemoryPracticeMethod,
   MemorySelectionMode,
   MemoryWordProgress,
+  mergeEditedDeckContent,
   parseVocabularyMultiColumn,
   recordDeletedDecks,
   resolveTargetDeck,
   SAMPLE_VOCAB_RAW,
   saveDecks,
+  serializeDeckToMarkdown,
   shuffleArray,
   syncMemoryDecksWithServer,
 } from '../utils/memoryStore';
@@ -117,6 +121,14 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
   const [autoFocusMode, setAutoFocusMode] = useState<boolean>(false);
   const [focusMode, setFocusMode] = useState<boolean>(false);
   const [showWordTable, setShowWordTable] = useState<boolean>(false);
+  const [showEditDeck, setShowEditDeck] = useState<boolean>(false);
+  const [editMode, setEditMode] = useState<'table' | 'text'>('table');
+  const [editTitle, setEditTitle] = useState<string>('');
+  const [editHeaders, setEditHeaders] = useState<string[]>(['汉译', '词汇']);
+  const [editMeaningColIdx, setEditMeaningColIdx] = useState<number>(0);
+  const [editCards, setEditCards] = useState<MemoryCard[]>([]);
+  const [editBulkText, setEditBulkText] = useState<string>('');
+  const [editFilter, setEditFilter] = useState<string>('');
 
   // Active Practice Session state
   const [session, setSession] = useState<ActiveSession | null>(null);
@@ -242,6 +254,98 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
     if (!importText.trim()) return null;
     return parseVocabularyMultiColumn(importText);
   }, [importText]);
+
+  const parsedEditBulkPreview = useMemo(() => {
+    if (!editBulkText.trim()) return null;
+    return parseVocabularyMultiColumn(editBulkText);
+  }, [editBulkText]);
+
+  const openEditDeck = (deck: MemoryDeck) => {
+    setEditTitle(deck.title);
+    setEditHeaders([...deck.headers]);
+    setEditMeaningColIdx(deck.meaningColIdx || 0);
+    setEditCards(deck.cards.map((c) => ({ ...c, infoCols: [...c.infoCols] })));
+    setEditBulkText(serializeDeckToMarkdown(deck.headers, deck.cards));
+    setEditFilter('');
+    setEditMode('table');
+    setShowImport(false);
+    setShowWordTable(false);
+    setShowEditDeck(true);
+  };
+
+  const switchDeckEditMode = (nextMode: 'table' | 'text') => {
+    if (nextMode === editMode) return;
+    if (nextMode === 'text') {
+      setEditBulkText(serializeDeckToMarkdown(editHeaders, editCards));
+      setEditMode('text');
+    } else {
+      const parsed = parseVocabularyMultiColumn(editBulkText);
+      if (parsed.cards.length > 0 || !editBulkText.trim()) {
+        if (parsed.headers.length >= 2) {
+          setEditHeaders(parsed.headers);
+          setEditMeaningColIdx(parsed.meaningColIdx);
+          setEditCards(parsed.cards);
+        }
+      }
+      setEditMode('table');
+    }
+  };
+
+  const handleAddEditInfoCol = () => {
+    const insertAt = Math.max(0, editHeaders.length - 1);
+    const nextHeaders = [...editHeaders];
+    nextHeaders.splice(insertAt, 0, `信息 ${insertAt + 1}`);
+    setEditHeaders(nextHeaders);
+    setEditCards((prev) =>
+      prev.map((c) => {
+        const nextCols = [...c.infoCols];
+        nextCols.splice(insertAt, 0, '');
+        return { ...c, infoCols: nextCols };
+      }),
+    );
+  };
+
+  const handleRemoveEditInfoCol = (colIdx: number) => {
+    if (editHeaders.length <= 2 || colIdx >= editHeaders.length - 1) return;
+    setEditHeaders((prev) => prev.filter((_, i) => i !== colIdx));
+    setEditCards((prev) => prev.map((c) => ({ ...c, infoCols: c.infoCols.filter((_, i) => i !== colIdx) })));
+    setEditMeaningColIdx((prev) => {
+      if (prev === colIdx) return 0;
+      return prev > colIdx ? prev - 1 : prev;
+    });
+  };
+
+  const handleAddEditRow = () => {
+    const infoLen = Math.max(1, editHeaders.length - 1);
+    const id = `new_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+    setEditFilter('');
+    setEditCards((prev) => [...prev, { id, word: '', infoCols: Array(infoLen).fill('') }]);
+  };
+
+  const handleSaveEditedDeck = () => {
+    if (!activeDeck) return;
+    let nextHeaders = editHeaders;
+    let nextMeaning = editMeaningColIdx;
+    let nextCards = editCards;
+    if (editMode === 'text') {
+      const parsed = parseVocabularyMultiColumn(editBulkText);
+      if (parsed.cards.length === 0) {
+        dialog.toast('批量文本中未识别到有效的双列或多列词汇行（每行至少 2 列，最后一列为词汇）', 'warn');
+        return;
+      }
+      nextHeaders = parsed.headers;
+      nextMeaning = parsed.meaningColIdx;
+      nextCards = parsed.cards;
+    }
+    const merged = mergeEditedDeckContent(activeDeck, editTitle, nextHeaders, nextMeaning, nextCards);
+    if (merged.cards.length === 0) {
+      dialog.toast('至少需要保留一条同时包含信息列和目标词汇的词条', 'warn');
+      return;
+    }
+    updateDeck(activeDeck.id, () => merged);
+    setShowEditDeck(false);
+    dialog.toast(`已保存词表《${merged.title}》（共 ${merged.cards.length} 词）`, 'success');
+  };
 
   const handleLoadFromKBDoc = async (docId: string) => {
     setImportDocId(docId);
@@ -976,13 +1080,35 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                     <Sparkles size={13} /> AI 制表与规划
                   </button>
                 )}
-                <button type="button" className="btn btn-sm" onClick={() => setShowWordTable((v) => !v)}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    setShowEditDeck(false);
+                    setShowWordTable((v) => !v);
+                  }}
+                >
                   <Eye size={13} /> {showWordTable ? '收起词表' : '查看词表'}
                 </button>
+                {activeDeck && (
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${showEditDeck ? 'btn-primary' : ''}`}
+                    onClick={() => {
+                      if (showEditDeck) setShowEditDeck(false);
+                      else openEditDeck(activeDeck);
+                    }}
+                  >
+                    <Pencil size={13} /> {showEditDeck ? '收起编辑' : '编辑词表'}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn-sm btn-primary"
-                  onClick={() => setShowImport((v) => !v)}
+                  onClick={() => {
+                    setShowEditDeck(false);
+                    setShowImport((v) => !v);
+                  }}
                 >
                   <Plus size={13} /> {showImport ? '关闭导入' : '导入/新建词表'}
                 </button>
@@ -994,7 +1120,10 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                 className="select"
                 style={{ flex: 1, minWidth: 200 }}
                 value={activeDeck?.id || ''}
-                onChange={(e) => setActiveDeckId(e.target.value)}
+                onChange={(e) => {
+                  setActiveDeckId(e.target.value);
+                  setShowEditDeck(false);
+                }}
               >
                 {decks.map((d) => (
                   <option key={d.id} value={d.id}>
@@ -1142,6 +1271,216 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                     仅预览前 80 词（共 {activeDeck.cards.length} 词）
                   </div>
                 )}
+              </div>
+            )}
+
+            {showEditDeck && activeDeck && (
+              <div className="memory-edit-box">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: 6, flex: '1 1 220px', alignItems: 'center' }}>
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>词表名称</span>
+                    <input
+                      className="input"
+                      value={editTitle}
+                      onChange={(e) => setEditTitle(e.target.value)}
+                      placeholder="词表名称"
+                    />
+                  </div>
+                  <div style={{ display: 'inline-flex', background: 'var(--bg)', padding: 2, borderRadius: 8, border: '1px solid var(--border)' }}>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${editMode === 'table' ? 'btn-primary' : 'btn-ghost'}`}
+                      onClick={() => switchDeckEditMode('table')}
+                    >
+                      表格逐行编辑
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${editMode === 'text' ? 'btn-primary' : 'btn-ghost'}`}
+                      onClick={() => switchDeckEditMode('text')}
+                    >
+                      批量文本编辑
+                    </button>
+                  </div>
+                </div>
+
+                {editMode === 'table' ? (
+                  <>
+                    <div className="memory-edit-cols-bar">
+                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>列结构（末列为目标词汇）：</span>
+                      {editHeaders.map((hdr, ci) => {
+                        const isLast = ci === editHeaders.length - 1;
+                        return (
+                          <div key={ci} className="memory-edit-col-pill">
+                            <input
+                              className="input"
+                              style={{ width: 90, padding: '3px 6px', fontSize: 12 }}
+                              value={hdr}
+                              onChange={(e) =>
+                                setEditHeaders((prev) => prev.map((x, idx) => (idx === ci ? e.target.value : x)))
+                              }
+                              aria-label={isLast ? '词汇列名' : `信息列 ${ci + 1}`}
+                            />
+                            {isLast ? (
+                              <span className="badge badge-ok" style={{ fontSize: 10 }}>词汇列</span>
+                            ) : (
+                              <>
+                                {editHeaders.length >= 3 && (
+                                  <button
+                                    type="button"
+                                    className={`btn btn-sm ${editMeaningColIdx === ci ? 'btn-primary' : ''}`}
+                                    style={{ padding: '1px 5px', fontSize: 10 }}
+                                    onClick={() => setEditMeaningColIdx(ci)}
+                                    title="设为汉译选择依据列"
+                                  >
+                                    {editMeaningColIdx === ci ? '汉译列' : '设汉译'}
+                                  </button>
+                                )}
+                                {editHeaders.length > 2 && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm btn-danger"
+                                    style={{ padding: '1px 5px', fontSize: 10 }}
+                                    onClick={() => handleRemoveEditInfoCol(ci)}
+                                    title="移除该信息列"
+                                  >
+                                    ×
+                                  </button>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        );
+                      })}
+                      <button type="button" className="btn btn-sm" onClick={handleAddEditInfoCol}>
+                        <Plus size={12} /> 信息列
+                      </button>
+                    </div>
+
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: '1 1 200px', maxWidth: 300 }}>
+                        <Search size={13} color="var(--text-muted)" />
+                        <input
+                          className="input"
+                          style={{ padding: '4px 8px', fontSize: 12 }}
+                          value={editFilter}
+                          onChange={(e) => setEditFilter(e.target.value)}
+                          placeholder="筛选词条…"
+                        />
+                      </div>
+                      <button type="button" className="btn btn-sm" onClick={handleAddEditRow}>
+                        <Plus size={13} /> 添加词条
+                      </button>
+                    </div>
+
+                    <div className="memory-table-preview memory-edit-table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            {editHeaders.map((h, i) => (
+                              <th key={i}>{h || (i === editHeaders.length - 1 ? '词汇' : `信息 ${i + 1}`)}</th>
+                            ))}
+                            <th style={{ width: 52 }}>操作</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {editCards.map((card, rowIdx) => {
+                            const q = editFilter.trim().toLowerCase();
+                            if (
+                              q &&
+                              !card.word.toLowerCase().includes(q) &&
+                              !card.infoCols.some((c) => c.toLowerCase().includes(q))
+                            ) {
+                              return null;
+                            }
+                            const infoCount = Math.max(1, editHeaders.length - 1);
+                            return (
+                              <tr key={card.id}>
+                                {Array.from({ length: infoCount }, (_, ci) => (
+                                  <td key={ci}>
+                                    <input
+                                      className="input memory-cell-input"
+                                      value={card.infoCols[ci] || ''}
+                                      placeholder={editHeaders[ci] || '释义/信息'}
+                                      onChange={(e) => {
+                                        const val = e.target.value;
+                                        setEditCards((prev) =>
+                                          prev.map((r, rIdx) => {
+                                            if (rIdx !== rowIdx) return r;
+                                            const cols = Array.from({ length: infoCount }, (_, k) => r.infoCols[k] || '');
+                                            cols[ci] = val;
+                                            return { ...r, infoCols: cols };
+                                          }),
+                                        );
+                                      }}
+                                    />
+                                  </td>
+                                ))}
+                                <td>
+                                  <input
+                                    className="input mono memory-cell-input"
+                                    style={{ fontWeight: 600 }}
+                                    value={card.word}
+                                    placeholder={editHeaders[editHeaders.length - 1] || '词汇'}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      setEditCards((prev) =>
+                                        prev.map((r, rIdx) => (rIdx === rowIdx ? { ...r, word: val } : r)),
+                                      );
+                                    }}
+                                  />
+                                </td>
+                                <td>
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm btn-danger"
+                                    style={{ padding: '2px 6px' }}
+                                    onClick={() =>
+                                      setEditCards((prev) => prev.filter((_, rIdx) => rIdx !== rowIdx))
+                                    }
+                                    title="删除此词条"
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      可直接编辑下方多列列表（Markdown 表格 / CSV / TSV / 竖线分隔），保存时会自动保留已有词汇的记忆阶段进度。
+                    </div>
+                    <textarea
+                      className="textarea mono"
+                      rows={9}
+                      value={editBulkText}
+                      onChange={(e) => setEditBulkText(e.target.value)}
+                    />
+                  </>
+                )}
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                    {editMode === 'table'
+                      ? `当前共 ${editCards.filter((c) => c.word.trim() && c.infoCols.some((x) => x.trim())).length} 条有效词条（共 ${editCards.length} 行）`
+                      : parsedEditBulkPreview
+                        ? `已解析 ${parsedEditBulkPreview.cards.length} 条词卡 · ${parsedEditBulkPreview.headers.length} 列`
+                        : '请输入多列词表文本'}
+                  </span>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button type="button" className="btn btn-sm" onClick={() => setShowEditDeck(false)}>
+                      取消
+                    </button>
+                    <button type="button" className="btn btn-sm btn-primary" onClick={handleSaveEditedDeck}>
+                      <Check size={13} /> 保存词表修改
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
           </div>

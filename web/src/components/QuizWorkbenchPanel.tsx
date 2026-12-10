@@ -18,11 +18,12 @@ import {
   XCircle,
 } from 'lucide-react';
 import { api } from '../api';
-import { Book, DocSummary, Document, QuizGradeItem, QuizMatchItem, QuizQuestion, TeachingQuizCallbackPayload } from '../types';
+import { Book, DocSummary, Document, FeatureModelRoute, QuizGradeItem, QuizMatchItem, QuizQuestion, TeachingQuizCallbackPayload } from '../types';
 import { isDocEffectivelyArchived } from '../utils/bookUtils';
 import { taskStatus } from '../utils/taskStatus';
 import { useDialog } from './DialogContext';
 import { MarkdownLatexView } from './MarkdownLatexView';
+import { ModelRoutePicker } from './ModelRoutePicker';
 
 function parseSequenceKeysClient(raw: string): string[] {
   const trimmed = (raw || '').trim();
@@ -1126,6 +1127,7 @@ interface Props {
   onTeachingQuizGraded?: (payload: TeachingQuizCallbackPayload, session: TeachingQuizContextMeta) => Promise<void> | void;
   onReturnToTeaching?: () => void;
   allowArchivedTools?: boolean;
+  ownerKey?: string;
 }
 
 export const QuizWorkbenchPanel: React.FC<Props> = ({
@@ -1142,8 +1144,10 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
   onTeachingQuizGraded,
   onReturnToTeaching,
   allowArchivedTools = false,
+  ownerKey = 'guest',
 }) => {
   const dialog = useDialog();
+  const [modelRoute, setModelRoute] = useState<FeatureModelRoute>(() => ({}));
   const [selectedDocId, setSelectedDocId] = useState('');
   const [verifiedQuizDocs, setVerifiedQuizDocs] = useState<Record<string, boolean>>({});
   const [checkingQuizDocs, setCheckingQuizDocs] = useState(false);
@@ -1413,6 +1417,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
     setSavedNotice('');
     const taskId = taskStatus.start({ title: 'AI 测验评阅', detail: `正在批改 ${effectiveQuestions.length} 道题目…` });
     try {
+      const hasModelOv = Boolean(modelRoute.profile_id || modelRoute.model || modelRoute.thinking_level);
       const res = await api.executeTool('quiz_engine', {
         mode: 'grade',
         markdown_content: quizMd,
@@ -1421,6 +1426,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
         judge_false_label: activeJudgeMarks.falseMark,
         total_points: effectiveTotalPoints,
         point_overrides: buildPointPayload(),
+        ...(hasModelOv ? { llm: modelRoute } : {}),
       });
       if (res.data) {
         const items = (res.data.items || []) as QuizGradeItem[];
@@ -1501,6 +1507,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
     setGradeErr('');
     const taskId = taskStatus.start({ title: 'AI 单题评阅', detail: `正在批改第 ${q.index} 题…` });
     try {
+      const hasModelOv = Boolean(modelRoute.profile_id || modelRoute.model || modelRoute.thinking_level);
       const res = await api.executeTool('quiz_engine', {
         mode: 'grade_one',
         markdown_content: quizMd,
@@ -1510,6 +1517,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
         judge_false_label: activeJudgeMarks.falseMark,
         total_points: effectiveTotalPoints,
         point_overrides: buildPointPayload(),
+        ...(hasModelOv ? { llm: modelRoute } : {}),
       });
       const graded = res.data?.item as QuizGradeItem | undefined;
       if (graded) {
@@ -1768,6 +1776,13 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
 
           {effectiveQuestions.length > 0 && (
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <ModelRoutePicker
+                compact
+                ownerKey={ownerKey}
+                featureKey="quiz"
+                value={modelRoute}
+                onChange={setModelRoute}
+              />
               <div className="segmented-tabs" style={{ display: 'inline-flex', background: 'var(--bg-elevated)', padding: 2, borderRadius: 8, border: '1px solid var(--border)' }}>
                 <button
                   type="button"

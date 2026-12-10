@@ -54,11 +54,12 @@ type Config struct {
 	ShareAPIToken     string `json:"-"`
 
 	// LLM configuration (OpenAI-compatible: DeepSeek, OpenAI, Gemini Compat, Ollama, Qwen, etc.)
-	LLMProvider string  `json:"llm_provider"`
-	LLMBaseURL  string  `json:"llm_base_url"`
-	LLMAPIKey   string  `json:"llm_api_key"`
-	LLMModel    string         `json:"llm_model"`
-	Temperature float64        `json:"temperature"`
+	LLMProvider   string         `json:"llm_provider"`
+	LLMBaseURL    string         `json:"llm_base_url"`
+	LLMAPIKey     string         `json:"llm_api_key"`
+	LLMModel      string         `json:"llm_model"`
+	ThinkingLevel string         `json:"thinking_level,omitempty"`
+	Temperature   float64        `json:"temperature"`
 	Theme       string         `json:"theme,omitempty"`
 	Prefs       map[string]any `json:"prefs,omitempty"`
 
@@ -290,6 +291,7 @@ type PublicView struct {
 	LLMAPIKeySet        bool     `json:"llm_api_key_set"`
 	LLMAPIKeyMasked     string   `json:"llm_api_key_masked"`
 	LLMModel            string   `json:"llm_model"`
+	ThinkingLevel       string   `json:"thinking_level,omitempty"`
 	Temperature         float64  `json:"temperature"`
 	HasPythonWorker     bool     `json:"has_python_worker"`
 	HasTypst            bool     `json:"has_typst"`
@@ -324,6 +326,7 @@ func (c *Config) Public() PublicView {
 		LLMAPIKeySet:        c.LLMAPIKey != "",
 		LLMAPIKeyMasked:     masked,
 		LLMModel:            c.LLMModel,
+		ThinkingLevel:       c.ThinkingLevel,
 		Temperature:         c.Temperature,
 		HasPythonWorker:     fileExists(c.PythonExe) && fileExists(c.WorkerScript),
 		HasTypst:            false,
@@ -346,6 +349,7 @@ type UpdatePayload struct {
 	LLMBaseURL    *string        `json:"llm_base_url"`
 	LLMAPIKey     *string        `json:"llm_api_key"`
 	LLMModel      *string        `json:"llm_model"`
+	ThinkingLevel *string        `json:"thinking_level"`
 	Temperature   *float64       `json:"temperature"`
 	Theme         *string        `json:"theme"`
 	Prefs         map[string]any `json:"prefs"`
@@ -370,6 +374,9 @@ func (c *Config) Update(u UpdatePayload) error {
 	}
 	if u.LLMModel != nil {
 		c.LLMModel = strings.TrimSpace(*u.LLMModel)
+	}
+	if u.ThinkingLevel != nil {
+		c.ThinkingLevel = strings.ToLower(strings.TrimSpace(*u.ThinkingLevel))
 	}
 	if u.Temperature != nil {
 		c.Temperature = *u.Temperature
@@ -418,6 +425,7 @@ func (c *Config) Snapshot() Config {
 		LLMBaseURL:          c.LLMBaseURL,
 		LLMAPIKey:           c.LLMAPIKey,
 		LLMModel:            c.LLMModel,
+		ThinkingLevel:       c.ThinkingLevel,
 		Temperature:         c.Temperature,
 		MaxConcurrentOCR:    c.MaxConcurrentOCR,
 		MaxConcurrentSearch: c.MaxConcurrentSearch,

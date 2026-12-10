@@ -204,7 +204,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.8.2"
+const CurrentAppVersion = "1.8.3"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1649,7 +1649,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.0.11"
+	portableVer := "1.0.12"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1658,7 +1658,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 调整沉浸阅读模式为仅移动端显示与生效，并大幅放宽触发阈值（向下连续滑动 560px 以上或静置专注停留 35 秒且冷却 8 秒），避免日常浏览误触\n2. 移除阅读信息中的 AI 摘要生成，新增由 AI 结合正文深度与复杂度评估完整学完所需时长的「学习时间」持久化项，并在设置中新增可调「一分钟阅读文字量」（默认 380 字/分钟）以动态计算时间估计\n3. 设置界面新增全分组实时搜索功能，支持按设置名称、关键词与功能描述即时过滤定位\n4. 同步更新离线便携版 v1.0.11（Logos-Portable-v1.0.11.exe）",
+		"changelog":               "1. 工作台记忆工具支持完整「编辑词表」：可修改词表名称、增删重命名信息列与切换汉译依据列、逐行内联增删改词汇并支持 Markdown/CSV/TSV 批量编辑，自动保留已有词卡记忆曲线进度与账号云同步\n2. 设置新增「模型库」与「功能专属模型分配」：支持保存多个独立模型平台配置与默认思考等级（自动/关闭/低/中/高），并对文档右键 AI 操作与阅读信息学习时间评估提供独立模型分配\n3. 助手对话输入框、1对1 教学课堂、协同协作室、测验工坊与图像转绘图新增就地切换「模型库 · 模型 · 思考等级」选择器，后端智能兼容思考参数并自动回退\n4. 同步更新离线便携版 v1.0.12（Logos-Portable-v1.0.12.exe）",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,
@@ -1713,14 +1713,55 @@ func classifyModelCapabilities(id string) []string {
 	return tags
 }
 
+func (s *Server) resolveLLMWithFields(uid, profileID, provider, baseURL, apiKey, model, thinkingLevel string) auth.ResolvedLLM {
+	return s.authSvc.ResolveEffectiveLLMWithProfile(uid, profileID, provider, baseURL, apiKey, model, thinkingLevel)
+}
+
+func (s *Server) resolveLLMWithOverride(uid string, ov *ai.LLMOverride) auth.ResolvedLLM {
+	if ov == nil {
+		return s.resolveLLMWithFields(uid, "", "", "", "", "", "")
+	}
+	return s.resolveLLMWithFields(uid, ov.ProfileID, ov.Provider, ov.BaseURL, ov.APIKey, ov.Model, ov.ThinkingLevel)
+}
+
+func hydrateLLMOverride(ov *ai.LLMOverride, eff auth.ResolvedLLM) *ai.LLMOverride {
+	if ov == nil {
+		ov = &ai.LLMOverride{}
+	}
+	if ov.ProfileID == "" {
+		ov.ProfileID = eff.ProfileID
+	}
+	if ov.Provider == "" {
+		ov.Provider = eff.Provider
+	}
+	if ov.BaseURL == "" {
+		ov.BaseURL = eff.BaseURL
+	}
+	if ov.APIKey == "" || strings.Contains(ov.APIKey, "****") {
+		ov.APIKey = eff.APIKey
+	}
+	if ov.Model == "" {
+		ov.Model = eff.Model
+	}
+	if ov.ThinkingLevel == "" {
+		ov.ThinkingLevel = eff.ThinkingLevel
+	}
+	if ov.Temperature == nil && eff.Temperature > 0 {
+		tVal := eff.Temperature
+		ov.Temperature = &tVal
+	}
+	return ov
+}
+
 func (s *Server) handleFetchModels(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		BaseURL string `json:"base_url"`
-		APIKey  string `json:"api_key"`
+		ProfileID string `json:"profile_id"`
+		BaseURL   string `json:"base_url"`
+		APIKey    string `json:"api_key"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	regUID := auth.UserIDFromContext(r.Context())
-	saved := s.authSvc.ResolveEffectiveLLM(regUID, "", "", "", "")
+	saved := s.resolveLLMWithFields(regUID, body.ProfileID, "", "", "", "", "")
 
 	baseURL := strings.TrimRight(strings.TrimSpace(body.BaseURL), "/")
 	if baseURL == "" {
@@ -2598,23 +2639,11 @@ func (s *Server) handleToolExecute(w http.ResponseWriter, r *http.Request) {
 		caller = "user"
 	}
 	var reqLLM struct {
-		LLM *struct {
-			Provider string `json:"provider"`
-			BaseURL  string `json:"base_url"`
-			APIKey   string `json:"api_key"`
-			Model    string `json:"model"`
-		} `json:"llm"`
+		LLM        *ai.LLMOverride        `json:"llm"`
 		MetaSearch *auth.MetaSearchConfig `json:"metasearch"`
 	}
 	_ = json.Unmarshal(raw, &reqLLM)
-	var ovP, ovB, ovK, ovM string
-	if reqLLM.LLM != nil {
-		ovP = reqLLM.LLM.Provider
-		ovB = reqLLM.LLM.BaseURL
-		ovK = reqLLM.LLM.APIKey
-		ovM = reqLLM.LLM.Model
-	}
-	effLLM := s.authSvc.ResolveEffectiveLLM(regUID, ovP, ovB, ovK, ovM)
+	effLLM := s.resolveLLMWithOverride(regUID, reqLLM.LLM)
 	msCfg := s.authSvc.ResolveUserMetaSearchConfig(regUID)
 	if regUID == "" || strings.HasPrefix(regUID, "client_") {
 		msCfg = auth.MergeMetaSearchConfig(msCfg, reqLLM.MetaSearch)
@@ -2691,10 +2720,16 @@ func (s *Server) handleTranslate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.EqualFold(strings.TrimSpace(in.Mode), "ai") || strings.EqualFold(strings.TrimSpace(in.Engine), "ai") {
-		eff := s.authSvc.ResolveEffectiveLLM(regUID, "", "", "", "")
+		var eff auth.ResolvedLLM
+		if in.LLM != nil {
+			eff = s.resolveLLMWithFields(regUID, in.LLM.ProfileID, in.LLM.Provider, in.LLM.BaseURL, in.LLM.APIKey, in.LLM.Model, in.LLM.ThinkingLevel)
+		} else {
+			eff = s.resolveLLMWithFields(regUID, "", "", "", "", "", "")
+		}
 		in.BaseURL = eff.BaseURL
 		in.APIKey = eff.APIKey
 		in.Model = eff.Model
+		in.ThinkingLevel = eff.ThinkingLevel
 		if strings.TrimSpace(in.APIKey) != "" {
 			if err := s.authSvc.CheckAndConsumeToolCall(regUID, "translate_ai"); err != nil {
 				code := http.StatusTooManyRequests
@@ -2722,10 +2757,16 @@ func (s *Server) handlePhoneticLookup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.EqualFold(strings.TrimSpace(in.Mode), "ai") {
-		eff := s.authSvc.ResolveEffectiveLLM(regUID, "", "", "", "")
+		var eff auth.ResolvedLLM
+		if in.LLM != nil {
+			eff = s.resolveLLMWithFields(regUID, in.LLM.ProfileID, in.LLM.Provider, in.LLM.BaseURL, in.LLM.APIKey, in.LLM.Model, in.LLM.ThinkingLevel)
+		} else {
+			eff = s.resolveLLMWithFields(regUID, "", "", "", "", "", "")
+		}
 		in.BaseURL = eff.BaseURL
 		in.APIKey = eff.APIKey
 		in.Model = eff.Model
+		in.ThinkingLevel = eff.ThinkingLevel
 	}
 	res, err := tools.LookupPhonetics(r.Context(), in)
 	if err != nil {
@@ -3305,32 +3346,11 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	var ovB, ovK, ovM string
-	if req.LLM != nil {
-		ovB = req.LLM.BaseURL
-		ovK = req.LLM.APIKey
-		ovM = req.LLM.Model
-	}
-	eff := s.authSvc.ResolveEffectiveLLM(regUID, "", ovB, ovK, ovM)
+	eff := s.resolveLLMWithOverride(regUID, req.LLM)
 	if req.DefaultPolicy == "" {
 		req.DefaultPolicy = eff.DefaultPolicy
 	}
-	if req.LLM == nil {
-		req.LLM = &ai.LLMOverride{}
-	}
-	if req.LLM.BaseURL == "" {
-		req.LLM.BaseURL = eff.BaseURL
-	}
-	if req.LLM.APIKey == "" || strings.Contains(req.LLM.APIKey, "****") {
-		req.LLM.APIKey = eff.APIKey
-	}
-	if req.LLM.Model == "" {
-		req.LLM.Model = eff.Model
-	}
-	if req.LLM.Temperature == nil && eff.Temperature > 0 {
-		tVal := eff.Temperature
-		req.LLM.Temperature = &tVal
-	}
+	req.LLM = hydrateLLMOverride(req.LLM, eff)
 
 	lr, _, err := s.assistant.StartBackgroundRun(s.backgroundContext(), wsUID, clientIPFromReq(r), req)
 	if err != nil {
@@ -3365,24 +3385,8 @@ func (s *Server) handleResumeChatRun(w http.ResponseWriter, r *http.Request) {
 		LLM *ai.LLMOverride `json:"llm,omitempty"`
 	}
 	_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req)
-	eff := s.authSvc.ResolveEffectiveLLM(regUID, "", "", "", "")
-	llm := req.LLM
-	if llm == nil {
-		llm = &ai.LLMOverride{}
-	}
-	if llm.BaseURL == "" {
-		llm.BaseURL = eff.BaseURL
-	}
-	if llm.APIKey == "" || strings.Contains(llm.APIKey, "****") {
-		llm.APIKey = eff.APIKey
-	}
-	if llm.Model == "" {
-		llm.Model = eff.Model
-	}
-	if llm.Temperature == nil && eff.Temperature > 0 {
-		tVal := eff.Temperature
-		llm.Temperature = &tVal
-	}
+	eff := s.resolveLLMWithOverride(regUID, req.LLM)
+	llm := hydrateLLMOverride(req.LLM, eff)
 
 	lr, _, err := s.assistant.ResumeSuspendedRun(s.backgroundContext(), wsUID, clientIPFromReq(r), runID, llm)
 	if err != nil {

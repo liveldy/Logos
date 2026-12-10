@@ -1,7 +1,6 @@
 package teaching
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -932,17 +931,7 @@ func (s *Service) callCourseLLM(ctx context.Context, eff auth.ResolvedLLM, sysPr
 	if maxTokens > 0 {
 		body["max_tokens"] = maxTokens
 	}
-	rawBody, _ := json.Marshal(body)
-	endpoint := strings.TrimRight(eff.BaseURL, "/") + "/chat/completions"
-	status, rawResp, err := tools.DoLLMJSONWithRetry(ctx, s.client, eff.BaseURL, eff.APIKey, 4<<20, func(c context.Context) (*http.Request, error) {
-		r, rErr := http.NewRequestWithContext(c, http.MethodPost, endpoint, bytes.NewReader(rawBody))
-		if rErr != nil {
-			return nil, rErr
-		}
-		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("Authorization", "Bearer "+eff.APIKey)
-		return r, nil
-	})
+	status, rawResp, err := tools.DoLLMChatJSON(ctx, s.client, eff.BaseURL, eff.APIKey, eff.ThinkingLevel, 4<<20, body)
 	if err != nil || status >= 400 {
 		return "", fmt.Errorf("AI 教学模型调用失败: %v", err)
 	}

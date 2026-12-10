@@ -1,7 +1,6 @@
 package tools
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -111,10 +110,13 @@ type imageToDiagramParams struct {
 	Theme        string `json:"theme"`
 	UseLLM       *bool  `json:"use_llm"`
 	VisionModel  string `json:"vision_model"`
-	LLM          *struct {
-		BaseURL string `json:"base_url"`
-		APIKey  string `json:"api_key"`
-		Model   string `json:"model"`
+	LLM *struct {
+		ProfileID     string `json:"profile_id,omitempty"`
+		Provider      string `json:"provider,omitempty"`
+		BaseURL       string `json:"base_url"`
+		APIKey        string `json:"api_key"`
+		Model         string `json:"model"`
+		ThinkingLevel string `json:"thinking_level,omitempty"`
 	} `json:"llm"`
 }
 
@@ -194,12 +196,12 @@ func (t *ImageToDiagramTool) Execute(ctx context.Context, caller string, raw jso
 	}
 	visionFallbackReason := ""
 	if wantLLM {
-		baseURL, apiKey, model := t.resolveLLM(ctx, p.LLM)
+		baseURL, apiKey, model, thinkingLevel := t.resolveLLM(ctx, p.LLM)
 		if vm := strings.TrimSpace(p.VisionModel); vm != "" {
 			model = vm
 		}
 		if baseURL != "" && model != "" && (ModelSupportsVision(model) || strings.TrimSpace(p.VisionModel) != "") && (apiKey != "" || strings.Contains(strings.ToLower(baseURL), "127.0.0.1") || strings.Contains(strings.ToLower(baseURL), "localhost")) {
-			vEngine, vCode, vTitle, vRes, vErr := t.recognizeDirectWithVisionLLM(ctx, caller, baseURL, apiKey, model, targetPath, targetEngine, p.Hints, theme)
+			vEngine, vCode, vTitle, vRes, vErr := t.recognizeDirectWithVisionLLM(ctx, caller, baseURL, apiKey, model, thinkingLevel, targetPath, targetEngine, p.Hints, theme)
 			if vErr == nil && vCode != "" {
 				return t.buildVisionResult(vEngine, vCode, vTitle, vRes), nil
 			}
@@ -234,9 +236,9 @@ func (t *ImageToDiagramTool) Execute(ctx context.Context, caller string, raw jso
 
 	llmRefined := false
 	if wantLLM && caller != "assistant" {
-		baseURL, apiKey, model := t.resolveLLM(ctx, p.LLM)
+		baseURL, apiKey, model, thinkingLevel := t.resolveLLM(ctx, p.LLM)
 		if baseURL != "" && (apiKey != "" || strings.Contains(strings.ToLower(baseURL), "127.0.0.1") || strings.Contains(strings.ToLower(baseURL), "localhost")) {
-			if refEngine, refCode, rErr := t.refineWithLLM(ctx, baseURL, apiKey, model, targetEngine, p.Hints, out); rErr == nil && refCode != "" {
+			if refEngine, refCode, rErr := t.refineWithLLM(ctx, baseURL, apiKey, model, thinkingLevel, targetEngine, p.Hints, out); rErr == nil && refCode != "" {
 				// Validate LLM-refined DSL before accepting it
 				if t.diag != nil {
 					if vRes, vErr := t.validateDiagram(ctx, caller, refEngine, refCode, title, theme); vErr == nil && vRes != nil {
@@ -377,14 +379,18 @@ func (t *ImageToDiagramTool) buildResult(
 }
 
 func (t *ImageToDiagramTool) resolveLLM(ctx context.Context, override *struct {
-	BaseURL string `json:"base_url"`
-	APIKey  string `json:"api_key"`
-	Model   string `json:"model"`
-}) (string, string, string) {
+	ProfileID     string `json:"profile_id,omitempty"`
+	Provider      string `json:"provider,omitempty"`
+	BaseURL       string `json:"base_url"`
+	APIKey        string `json:"api_key"`
+	Model         string `json:"model"`
+	ThinkingLevel string `json:"thinking_level,omitempty"`
+}) (string, string, string, string) {
 	snap := t.cfg.Snapshot()
 	baseURL := strings.TrimRight(strings.TrimSpace(snap.LLMBaseURL), "/")
 	apiKey := strings.TrimSpace(snap.LLMAPIKey)
 	model := strings.TrimSpace(snap.LLMModel)
+	thinkingLevel := NormalizeThinkingLevel(snap.ThinkingLevel)
 	if ctxLLM, ok := auth.ResolvedLLMFromContext(ctx); ok {
 		if ctxLLM.BaseURL != "" {
 			baseURL = ctxLLM.BaseURL
@@ -394,6 +400,9 @@ func (t *ImageToDiagramTool) resolveLLM(ctx context.Context, override *struct {
 		}
 		if ctxLLM.Model != "" {
 			model = ctxLLM.Model
+		}
+		if ctxLLM.ThinkingLevel != "" {
+			thinkingLevel = NormalizeThinkingLevel(ctxLLM.ThinkingLevel)
 		}
 	}
 	if override != nil {
@@ -406,13 +415,16 @@ func (t *ImageToDiagramTool) resolveLLM(ctx context.Context, override *struct {
 		if m := strings.TrimSpace(override.Model); m != "" {
 			model = m
 		}
+		if tl := NormalizeThinkingLevel(override.ThinkingLevel); tl != "" {
+			thinkingLevel = tl
+		}
 	}
-	return baseURL, apiKey, model
+	return baseURL, apiKey, model, thinkingLevel
 }
 
 func (t *ImageToDiagramTool) refineWithLLM(
 	ctx context.Context,
-	baseURL, apiKey, model, targetEngine, hints string,
+	baseURL, apiKey, model, thinkingLevel, targetEngine, hints string,
 	workerOut map[string]any,
 ) (string, string, error) {
 	if model == "" {
@@ -464,24 +476,13 @@ circle (150,150) 42 : O
 只输出严格 JSON（不要加 markdown 代码围栏或额外说明）：{"engine":"...","code":"..."}`,
 		targetEngine, hints, string(boxBytes), string(shapeBytes), draftEngine, draftCode)
 
-	reqBody, _ := json.Marshal(map[string]any{
+	statusCode, raw, err := DoLLMChatJSON(ctx, t.client, baseURL, apiKey, thinkingLevel, 512*1024, map[string]any{
 		"model":       model,
 		"temperature": 0.1,
 		"messages": []map[string]string{
 			{"role": "system", "content": "只返回合法 JSON 对象 {\"engine\":\"...\",\"code\":\"...\"}。"},
 			{"role": "user", "content": prompt},
 		},
-	})
-	statusCode, raw, err := DoLLMJSONWithRetry(ctx, t.client, baseURL, apiKey, 512*1024, func(c context.Context) (*http.Request, error) {
-		r, rErr := http.NewRequestWithContext(c, http.MethodPost, baseURL+"/chat/completions", bytes.NewReader(reqBody))
-		if rErr != nil {
-			return nil, rErr
-		}
-		r.Header.Set("Content-Type", "application/json")
-		if apiKey != "" {
-			r.Header.Set("Authorization", "Bearer "+apiKey)
-		}
-		return r, nil
 	})
 	if err != nil {
 		if statusCode > 0 {
@@ -672,9 +673,9 @@ func buildVisionDiagramSpecPrompt(targetEngine, hints string) string {
 
 func (t *ImageToDiagramTool) callVisionJSON(
 	ctx context.Context,
-	baseURL, apiKey, model, sysPrompt, userText, dataURI string,
+	baseURL, apiKey, model, thinkingLevel, sysPrompt, userText, dataURI string,
 ) (string, string, string, error) {
-	reqBody, _ := json.Marshal(map[string]any{
+	statusCode, raw, err := DoLLMChatJSON(ctx, t.client, baseURL, apiKey, thinkingLevel, 1024*1024, map[string]any{
 		"model":       model,
 		"temperature": 0.1,
 		"messages": []map[string]any{
@@ -687,17 +688,6 @@ func (t *ImageToDiagramTool) callVisionJSON(
 				},
 			},
 		},
-	})
-	statusCode, raw, err := DoLLMJSONWithRetry(ctx, t.client, baseURL, apiKey, 1024*1024, func(c context.Context) (*http.Request, error) {
-		r, rErr := http.NewRequestWithContext(c, http.MethodPost, baseURL+"/chat/completions", bytes.NewReader(reqBody))
-		if rErr != nil {
-			return nil, rErr
-		}
-		r.Header.Set("Content-Type", "application/json")
-		if apiKey != "" {
-			r.Header.Set("Authorization", "Bearer "+apiKey)
-		}
-		return r, nil
 	})
 	if err != nil {
 		if statusCode > 0 {
@@ -750,7 +740,7 @@ func (t *ImageToDiagramTool) callVisionJSON(
 
 func (t *ImageToDiagramTool) recognizeDirectWithVisionLLM(
 	ctx context.Context,
-	caller, baseURL, apiKey, model, filePath, targetEngine, hints, theme string,
+	caller, baseURL, apiKey, model, thinkingLevel, filePath, targetEngine, hints, theme string,
 ) (string, string, string, *Result, error) {
 	dataURI, err := EncodeImageAsDataURI(filePath)
 	if err != nil {
@@ -759,7 +749,7 @@ func (t *ImageToDiagramTool) recognizeDirectWithVisionLLM(
 	sysPrompt := "你是精通科研与工程图像识别的专家。你必须直接阅读图像内容，并严格按 Logos 绘图引擎语法返回单个合法 JSON：{\"engine\":\"...\",\"title\":\"...\",\"code\":\"...\"}。"
 	prompt := buildVisionDiagramSpecPrompt(targetEngine, hints)
 
-	eng, cd, ttl, err := t.callVisionJSON(ctx, baseURL, apiKey, model, sysPrompt, prompt, dataURI)
+	eng, cd, ttl, err := t.callVisionJSON(ctx, baseURL, apiKey, model, thinkingLevel, sysPrompt, prompt, dataURI)
 	if err != nil {
 		return "", "", "", nil, err
 	}
@@ -783,7 +773,7 @@ func (t *ImageToDiagramTool) recognizeDirectWithVisionLLM(
 	// Single self-repair pass with exact syntax validation error
 	repairText := fmt.Sprintf("刚才输出的 %s 代码未能通过语法校验，错误信息：%s\n\n原草稿：\n%s\n\n请对照原图与语法规范修正并重新输出严格 JSON {\"engine\":\"%s\",\"title\":\"...\",\"code\":\"...\"}。",
 		eng, vErr.Error(), cd, eng)
-	eng2, cd2, ttl2, err2 := t.callVisionJSON(ctx, baseURL, apiKey, model, sysPrompt, repairText, dataURI)
+	eng2, cd2, ttl2, err2 := t.callVisionJSON(ctx, baseURL, apiKey, model, thinkingLevel, sysPrompt, repairText, dataURI)
 	if err2 != nil {
 		return "", "", "", nil, vErr
 	}
