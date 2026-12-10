@@ -30,6 +30,8 @@ import {
   MetaSearchPreset,
   NotificationSettings,
   Proposal,
+  ReadingInsightRecord,
+  ReadingPrefs,
   ShareChapter,
   ShareItem,
   ShareKind,
@@ -653,6 +655,58 @@ export function saveLocalArchivePolicyPrefs(pol: Partial<ArchivePolicy>, uid = a
       ).catch(() => {});
     }
     window.dispatchEvent(new CustomEvent('logos-archive-policy-changed', { detail: next }));
+  }
+  return next;
+}
+
+export const DEFAULT_READING_PREFS: ReadingPrefs = {
+  immersive_enabled: true,
+};
+
+function scopedReadingPrefsKey(uid = activeAccountId): string {
+  return storagePrefix(uid ? `logos_reading_prefs_v1_u_${uid}` : 'logos_reading_prefs_v1_guest');
+}
+
+export function loadReadingPrefs(serverPrefs?: Record<string, any> | null, uid = activeAccountId): ReadingPrefs {
+  let local: Partial<ReadingPrefs> = {};
+  try {
+    const raw = localStorage.getItem(scopedReadingPrefsKey(uid));
+    if (raw) {
+      local = JSON.parse(raw) || {};
+    }
+  } catch {}
+  const merged: ReadingPrefs = { ...DEFAULT_READING_PREFS };
+  if (typeof local.immersive_enabled === 'boolean') {
+    merged.immersive_enabled = local.immersive_enabled;
+  }
+  const srvImm =
+    serverPrefs && typeof serverPrefs === 'object'
+      ? serverPrefs.immersive_reading || serverPrefs.reading
+      : null;
+  if (srvImm && typeof srvImm === 'object') {
+    if (typeof srvImm.enabled === 'boolean') {
+      merged.immersive_enabled = srvImm.enabled;
+    } else if (typeof srvImm.immersive_enabled === 'boolean') {
+      merged.immersive_enabled = srvImm.immersive_enabled;
+    }
+  }
+  return merged;
+}
+
+export function saveLocalReadingPrefs(rp: Partial<ReadingPrefs> & { enabled?: boolean }, uid = activeAccountId): ReadingPrefs {
+  const cur = loadReadingPrefs(null, uid);
+  const nextVal =
+    typeof rp.immersive_enabled === 'boolean'
+      ? rp.immersive_enabled
+      : typeof rp.enabled === 'boolean'
+      ? rp.enabled
+      : cur.immersive_enabled;
+  const next: ReadingPrefs = { immersive_enabled: nextVal };
+  try {
+    localStorage.setItem(scopedReadingPrefsKey(uid), JSON.stringify(next));
+  } catch {}
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('logos-reading-prefs-changed', { detail: next }));
   }
   return next;
 }
@@ -1808,6 +1862,7 @@ export const api = {
       workbench_tools: wbTools,
       notifications: loadNotificationPrefs(),
       archive_policy: archivePol,
+      immersive_reading: { enabled: loadReadingPrefs().immersive_enabled },
       assistant_global_prompt: globalPrompt,
       llm: userLLM ? { provider: userLLM.provider, base_url: userLLM.base_url, model: userLLM.model, default_policy: userLLM.default_policy } : undefined,
     };
@@ -2366,6 +2421,62 @@ export const api = {
     return req(`/api/collab/projects/${encodeURIComponent(projectId)}/ai-turn`, {
       method: 'POST',
       timeoutMs: 0,
+      body: JSON.stringify(payload),
+    });
+  },
+  async listReadingInsights(): Promise<ReadingInsightRecord[]> {
+    const res = await req<{ items?: ReadingInsightRecord[] }>('/api/kb/reading');
+    return Array.isArray(res.items) ? res.items : [];
+  },
+  async updateReadingProgress(payload: {
+    target_type: 'doc' | 'book';
+    target_id: string;
+    progress_pct?: number;
+    delta_seconds: number;
+    last_doc_id?: string;
+    last_chapter_idx?: number;
+  }): Promise<ReadingInsightRecord | null> {
+    const res = await req<{ item?: ReadingInsightRecord }>('/api/kb/reading/progress', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    return res.item || null;
+  },
+  async generateReadingSummary(payload: {
+    target_type: 'doc' | 'book';
+    target_id: string;
+    storage: 'local' | 'cloud';
+    title: string;
+    content?: string;
+    chapters?: Array<{ title: string; group_name?: string; content: string }>;
+    force?: boolean;
+  }): Promise<{ cached: boolean; item: ReadingInsightRecord }> {
+    const userLLM = getSavedUserLLM();
+    const hasCustomLLM = userLLM && (userLLM.api_key || userLLM.base_url || userLLM.model);
+    const body = hasCustomLLM ? { ...payload, llm: userLLM } : payload;
+    return req<{ cached: boolean; item: ReadingInsightRecord }>('/api/kb/reading/summary', {
+      method: 'POST',
+      timeoutMs: 0,
+      body: JSON.stringify(body),
+    });
+  },
+  async getMemoryDecks(): Promise<{
+    initialized: boolean;
+    decks: any[];
+    deleted_ids: Array<{ id: string; deleted_at: string }>;
+  }> {
+    return req('/api/memory/decks');
+  },
+  async putMemoryDecks(payload: {
+    decks: any[];
+    deleted_ids?: Array<{ id: string; deleted_at: string }>;
+  }): Promise<{
+    initialized: boolean;
+    decks: any[];
+    deleted_ids: Array<{ id: string; deleted_at: string }>;
+  }> {
+    return req('/api/memory/decks', {
+      method: 'PUT',
       body: JSON.stringify(payload),
     });
   },

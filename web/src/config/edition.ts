@@ -2,8 +2,8 @@ export const IS_PORTABLE_EDITION: boolean =
   import.meta.env.VITE_LOGOS_PORTABLE === 'true' ||
   (typeof window !== 'undefined' && (window as any).__LOGOS_PORTABLE__ === true);
 
-export const FORMAL_APP_VERSION = '1.7.8';
-export const PORTABLE_APP_VERSION = '1.0.8';
+export const FORMAL_APP_VERSION = '1.8.0';
+export const PORTABLE_APP_VERSION = '1.0.9';
 export const EDITION_APP_VERSION = IS_PORTABLE_EDITION ? PORTABLE_APP_VERSION : FORMAL_APP_VERSION;
 
 export function storagePrefix(baseKey: string): string {

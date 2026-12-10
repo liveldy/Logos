@@ -14,6 +14,7 @@ import {
   ChevronRight,
   Clipboard,
   ClipboardCheck,
+  Clock,
   Cloud,
   CloudUpload,
   Code,
@@ -65,6 +66,16 @@ import { api, DEFAULT_ARCHIVE_POLICY, loadUserLinguisticsPrefs, resolveArtifactU
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { formatCooldownRemaining } from '../services/localLock';
 import { ArchivePolicy, Book, CloudUser, DiagramEditTarget, DocSummary, Document, DocVersion, LinguisticsDisplayMode, ShareItem } from '../types';
+import { ReadingInfoTarget } from './ReadingInfoModal';
+import {
+  countReadableWords,
+  estimateReadingMinutes,
+  flushPendingReadingProgress,
+  formatImmersiveStatusText,
+  getReadingRecord,
+  READING_INSIGHTS_CHANGED_EVENT,
+  recordReadingActivity,
+} from '../utils/readingStore';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
 import { taskStatus } from '../utils/taskStatus';
 import { browserLocalStore } from '../services/localStore';
@@ -424,6 +435,7 @@ interface SidebarProps {
   onRevealDoc?: (doc: DocSummary) => void;
   onManageBookPassword?: (book: Book, mode: 'unlock' | 'set' | 'remove' | 'relock') => void;
   onManageDocPassword?: (doc: DocSummary, mode: 'unlock' | 'set' | 'remove' | 'relock') => void;
+  onOpenReadingInfo?: (target: ReadingInfoTarget) => void;
 }
 
 export const KnowledgeSidebar: React.FC<SidebarProps> = ({
@@ -468,6 +480,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   onRevealDoc,
   onManageBookPassword,
   onManageDocPassword,
+  onOpenReadingInfo,
 }) => {
   const dialog = useDialog();
   const accountKey = cloudUser?.id || 'guest';
@@ -1536,6 +1549,18 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 <span className="doc-ctx-item-left"><FileDown size={13} /> 导出 PDF</span>
               </button>
             )}
+            {onOpenReadingInfo && (
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => {
+                  closeMenu();
+                  onOpenReadingInfo({ type: 'book', book: b, orderedDocs: orderedAll });
+                }}
+              >
+                <span className="doc-ctx-item-left"><Clock size={13} /> 阅读信息</span>
+              </button>
+            )}
             {!b.archived && !bookShareProtected && onShareBook && orderedAll.length > 0 && (
               <button
                 type="button"
@@ -1850,6 +1875,18 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             >
               <span className="doc-ctx-item-left"><CheckSquare size={13} /> 多选此项</span>
             </button>
+            {onOpenReadingInfo && (
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => {
+                  closeDocMenu();
+                  onOpenReadingInfo({ type: 'doc', doc: d });
+                }}
+              >
+                <span className="doc-ctx-item-left"><Clock size={13} /> 阅读信息</span>
+              </button>
+            )}
             {!dLocked && !docShareProtected && onShareDoc && (
               <button
                 type="button"
@@ -2331,6 +2368,8 @@ interface EditorProps {
   books: Book[];
   allDocs: DocSummary[];
   accountKey?: string;
+  cloudUser?: CloudUser | null;
+  isReadingActive?: boolean;
   theme: 'dark' | 'light';
   canRevealLocal: boolean;
   webCloudOnly?: boolean;
@@ -2355,9 +2394,152 @@ interface EditorProps {
   onSyncDocFromShare?: (doc: Document) => Promise<void>;
   onPushDocShareUpdate?: (doc: Document, share: ShareItem) => Promise<void>;
   onManageDocPassword?: (doc: Document, mode: 'unlock' | 'set' | 'remove' | 'relock') => void;
+  onOpenReadingInfo?: (target: ReadingInfoTarget) => void;
+  onReadingStatusChange?: (statusText: string) => void;
+  immersiveEligible?: boolean;
+  immersiveActive?: boolean;
+  immersiveExitSeq?: number;
+  onEnterImmersive?: () => void;
   mobileShowBack?: boolean;
   onMobileBack?: () => void;
   onOpenWikiLink: (target: string) => void;
+}
+
+function isCoarseOrMobileViewport(): boolean {
+  if (typeof window === 'undefined') return false;
+  return Boolean(
+    window.matchMedia?.('(pointer: coarse)').matches ||
+    window.innerWidth <= 900 ||
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || ''),
+  );
+}
+
+function isPointInRectWithPad(x: number, y: number, r: DOMRect, padX = 12, padY = 8): boolean {
+  return (
+    (r.width > 0 || r.height > 0) &&
+    x >= r.left - padX &&
+    x <= r.right + padX &&
+    y >= r.top - padY &&
+    y <= r.bottom + padY
+  );
+}
+
+function isTextareaPointOnText(textarea: HTMLTextAreaElement, clientX: number, clientY: number): boolean {
+  const val = textarea.value;
+  if (!val || !/\S/.test(val)) return false;
+  const taRect = textarea.getBoundingClientRect();
+  if (clientX < taRect.left || clientX > taRect.right || clientY < taRect.top || clientY > taRect.bottom) {
+    return false;
+  }
+  const cs = window.getComputedStyle(textarea);
+  const mirror = document.createElement('div');
+  mirror.style.position = 'fixed';
+  mirror.style.left = '0px';
+  mirror.style.top = '0px';
+  mirror.style.visibility = 'hidden';
+  mirror.style.pointerEvents = 'none';
+  mirror.style.zIndex = '-9999';
+  mirror.style.margin = '0';
+  mirror.style.boxSizing = 'border-box';
+  mirror.style.width = `${textarea.clientWidth}px`;
+  mirror.style.whiteSpace = 'pre-wrap';
+  mirror.style.wordBreak = cs.wordBreak || 'normal';
+  mirror.style.overflowWrap = cs.overflowWrap || 'break-word';
+  mirror.style.fontFamily = cs.fontFamily;
+  mirror.style.fontSize = cs.fontSize;
+  mirror.style.fontWeight = cs.fontWeight;
+  mirror.style.fontStyle = cs.fontStyle;
+  mirror.style.lineHeight = cs.lineHeight;
+  mirror.style.letterSpacing = cs.letterSpacing;
+  mirror.style.wordSpacing = cs.wordSpacing;
+  mirror.style.tabSize = cs.tabSize;
+  mirror.style.paddingTop = cs.paddingTop;
+  mirror.style.paddingRight = cs.paddingRight;
+  mirror.style.paddingBottom = cs.paddingBottom;
+  mirror.style.paddingLeft = cs.paddingLeft;
+  const tn = document.createTextNode(val);
+  mirror.appendChild(tn);
+  document.body.appendChild(mirror);
+  try {
+    const mRect = mirror.getBoundingClientRect();
+    const borderLeft = parseFloat(cs.borderLeftWidth) || 0;
+    const borderTop = parseFloat(cs.borderTopWidth) || 0;
+    const targetX = mRect.left + (clientX - taRect.left - borderLeft) + textarea.scrollLeft;
+    const targetY = mRect.top + (clientY - taRect.top - borderTop) + textarea.scrollTop;
+    const probe = document.createRange();
+    let lo = 0;
+    let hi = val.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      probe.setStart(tn, mid);
+      probe.setEnd(tn, mid + 1);
+      const r = probe.getBoundingClientRect();
+      if (r.bottom < targetY - 8) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    const startIdx = Math.max(0, lo - 180);
+    const endIdx = Math.min(val.length - 1, lo + 180);
+    for (let i = startIdx; i <= endIdx; i += 1) {
+      if (/\s/.test(val[i])) continue;
+      probe.setStart(tn, i);
+      probe.setEnd(tn, i + 1);
+      const rects = probe.getClientRects();
+      for (let j = 0; j < rects.length; j += 1) {
+        if (isPointInRectWithPad(targetX, targetY, rects[j], 12, 8)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  } finally {
+    mirror.remove();
+  }
+}
+
+function isDomContainerPointOnText(container: HTMLElement, clientX: number, clientY: number): boolean {
+  const hitEl = document.elementFromPoint(clientX, clientY) as HTMLElement | null;
+  if (!hitEl || !container.contains(hitEl)) return false;
+  if (hitEl.closest('img, [data-diagram-lang], svg, hr, video, audio')) return false;
+  let node: Node | null = null;
+  let offset = 0;
+  const docAny = document as unknown as {
+    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+  };
+  if (typeof document.caretRangeFromPoint === 'function') {
+    const cr = document.caretRangeFromPoint(clientX, clientY);
+    if (cr) {
+      node = cr.startContainer;
+      offset = cr.startOffset;
+    }
+  } else if (typeof docAny.caretPositionFromPoint === 'function') {
+    const cp = docAny.caretPositionFromPoint(clientX, clientY);
+    if (cp) {
+      node = cp.offsetNode;
+      offset = cp.offset;
+    }
+  }
+  if (!node || node.nodeType !== Node.TEXT_NODE || !container.contains(node)) return false;
+  const txt = node.textContent || '';
+  if (!/\S/.test(txt)) return false;
+  const candidates: Array<[number, number]> = [];
+  if (offset > 0) candidates.push([offset - 1, offset]);
+  if (offset < txt.length) candidates.push([offset, offset + 1]);
+  const r = document.createRange();
+  for (const [s, e] of candidates) {
+    if (!/\S/.test(txt.slice(s, e))) continue;
+    r.setStart(node, s);
+    r.setEnd(node, e);
+    const rects = r.getClientRects();
+    for (let i = 0; i < rects.length; i += 1) {
+      if (isPointInRectWithPad(clientX, clientY, rects[i], 12, 8)) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 export const KnowledgeEditorPane: React.FC<EditorProps> = ({
@@ -2365,6 +2547,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   books,
   allDocs,
   accountKey = 'guest',
+  cloudUser = null,
+  isReadingActive = true,
   theme,
   canRevealLocal,
   webCloudOnly,
@@ -2389,6 +2573,12 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   onSyncDocFromShare,
   onPushDocShareUpdate,
   onManageDocPassword,
+  onOpenReadingInfo,
+  onReadingStatusChange,
+  immersiveEligible = false,
+  immersiveActive = false,
+  immersiveExitSeq = 0,
+  onEnterImmersive,
   mobileShowBack,
   onMobileBack,
   onOpenWikiLink,
@@ -2491,6 +2681,14 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   const ignoreScrollUntilRef = useRef<number>(0);
   const dirtyScrollModesRef = useRef<Set<'editor' | 'preview' | 'visual'>>(new Set());
   const reapplyScrollRef = useRef<(() => void) | null>(null);
+  const lastDocTouchRef = useRef<{ ts: number; x: number; y: number; source: 'editor' | 'visual' | 'preview' } | null>(null);
+  const pendingTouchSelRef = useRef<{
+    source: 'editor' | 'visual' | 'preview';
+    armedAt: number;
+    initialKey: string;
+    sawInitialWord: boolean;
+  } | null>(null);
+  const touchSelTimerRef = useRef<number | null>(null);
   const handleVisualReady = useCallback(() => {
     reapplyScrollRef.current?.();
   }, []);
@@ -2501,7 +2699,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
 
   useEffect(() => {
     if (!mobileMoreOpen) return;
-    const onDown = (ev: MouseEvent) => {
+    const onDown = (ev: MouseEvent | TouchEvent) => {
       if (mobileMoreRef.current && !mobileMoreRef.current.contains(ev.target as Node)) {
         setMobileMoreOpen(false);
       }
@@ -2590,17 +2788,270 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     }
   }, []);
 
+  const cloudUserRef = useRef<CloudUser | null>(cloudUser);
+  cloudUserRef.current = cloudUser;
+  const isReadingActiveRef = useRef<boolean>(isReadingActive);
+  isReadingActiveRef.current = isReadingActive;
+  const immersiveEligibleRef = useRef<boolean>(immersiveEligible);
+  immersiveEligibleRef.current = immersiveEligible;
+  const immersiveActiveRef = useRef<boolean>(immersiveActive);
+  immersiveActiveRef.current = immersiveActive;
+  const onEnterImmersiveRef = useRef(onEnterImmersive);
+  onEnterImmersiveRef.current = onEnterImmersive;
+  const kbEditorRootRef = useRef<HTMLDivElement>(null);
+  const docFocusedRef = useRef<boolean>(false);
+  const lastDocFocusActivityRef = useRef<number>(Date.now());
+  const immersiveScrollAnchorRef = useRef<{ docId: string; mode: EditorViewMode; top: number | null }>({
+    docId: '',
+    mode: 'split',
+    top: null,
+  });
+  const ctxMenuOpenRef = useRef<boolean>(false);
+  ctxMenuOpenRef.current = Boolean(ctxMenu || subMenu || thirdMenu || lingBubble);
+  const lastUserActivityRef = useRef<number>(Date.now());
+  const bookDocsMetaRef = useRef<{ bookId: string; totalChapters: number; chapterIdx: number }>({
+    bookId: '',
+    totalChapters: 0,
+    chapterIdx: 0,
+  });
+
+  useEffect(() => {
+    if (!doc?.book_id) {
+      bookDocsMetaRef.current = { bookId: '', totalChapters: 0, chapterIdx: 0 };
+      return;
+    }
+    const dStorage = doc.storage || 'local';
+    const bObj = books.find((b) => b.id === doc.book_id && (b.storage || 'local') === dStorage);
+    const sameBook = allDocs.filter((d) => d.book_id === doc.book_id && (d.storage || 'local') === dStorage);
+    const { orderedAll } = bObj ? groupAndOrderBookDocs(bObj, sameBook) : { orderedAll: sameBook };
+    const idx = orderedAll.findIndex((d) => d.id === doc.id);
+    bookDocsMetaRef.current = {
+      bookId: doc.book_id,
+      totalChapters: orderedAll.length,
+      chapterIdx: idx >= 0 ? idx : 0,
+    };
+  }, [doc?.id, doc?.book_id, doc?.storage, books, allDocs]);
+
+  const computeCurrentDocProgress = useCallback((): number => {
+    const pickContainer = (): HTMLElement | null => {
+      if (viewMode === 'preview') return previewScrollRef.current;
+      if (viewMode === 'visual') return visualScrollRef.current;
+      if (viewMode === 'edit') return editorRef.current;
+      const pv = previewScrollRef.current;
+      if (pv && pv.offsetParent) return pv;
+      return editorRef.current;
+    };
+    const el = pickContainer();
+    if (!el || !el.offsetParent) return 0;
+    const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+    if (maxScroll <= 16) return 100;
+    return Math.min(100, Math.max(0, Math.round((el.scrollTop / maxScroll) * 100)));
+  }, [viewMode]);
+
+  const emitReadingStatusLine = useCallback(() => {
+    if (!onReadingStatusChange) return;
+    if (!doc?.id) {
+      onReadingStatusChange('');
+      return;
+    }
+    const words = countReadableWords(contentRef.current || '');
+    const estMin = estimateReadingMinutes(words);
+    const rec = getReadingRecord('doc', doc.id, accountKey);
+    const pct = Math.max(rec?.progress_pct || 0, computeCurrentDocProgress());
+    const secs = rec?.read_seconds || 0;
+    onReadingStatusChange(formatImmersiveStatusText(words, pct, estMin, secs));
+  }, [doc?.id, accountKey, onReadingStatusChange, computeCurrentDocProgress]);
+
+  useEffect(() => {
+    emitReadingStatusLine();
+  }, [emitReadingStatusLine, content, doc?.id]);
+
+  useEffect(() => {
+    const onChanged = () => emitReadingStatusLine();
+    window.addEventListener(READING_INSIGHTS_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(READING_INSIGHTS_CHANGED_EVENT, onChanged);
+  }, [emitReadingStatusLine]);
+
+  // Passive reading time + progress accumulator
+  useEffect(() => {
+    if (!doc?.id) return;
+    const blockedByLock =
+      Boolean(doc.locked) ||
+      (isDocEffectivelyArchived(doc, books) && !archivePolicy.allow_read_edit);
+    if (blockedByLock) return;
+
+    lastUserActivityRef.current = Date.now();
+    const markActivity = () => {
+      lastUserActivityRef.current = Date.now();
+    };
+    window.addEventListener('mousemove', markActivity, { passive: true });
+    window.addEventListener('keydown', markActivity, { passive: true });
+    window.addEventListener('touchstart', markActivity, { passive: true });
+    window.addEventListener('wheel', markActivity, { passive: true });
+
+    const docId = doc.id;
+    const meta = bookDocsMetaRef.current;
+    // Initial scroll progress snapshot shortly after layout settles
+    const initTimer = window.setTimeout(() => {
+      if (!isReadingActiveRef.current) return;
+      const docPct = computeCurrentDocProgress();
+      const bookPct =
+        meta.bookId && meta.totalChapters > 0
+          ? Math.round(((meta.chapterIdx + docPct / 100) / meta.totalChapters) * 100)
+          : undefined;
+      recordReadingActivity({
+        docId,
+        bookId: meta.bookId || undefined,
+        docProgressPct: docPct,
+        bookProgressPct: bookPct,
+        deltaSeconds: 0,
+        chapterIdx: meta.chapterIdx + 1,
+        accountKey,
+        cloudUser: cloudUserRef.current,
+      });
+    }, 650);
+
+    const tickTimer = window.setInterval(() => {
+      if (!isReadingActiveRef.current || document.visibilityState !== 'visible') return;
+      if (Date.now() - lastUserActivityRef.current > 120000) return;
+      const docPct = computeCurrentDocProgress();
+      const m = bookDocsMetaRef.current;
+      const bookPct =
+        m.bookId && m.totalChapters > 0
+          ? Math.round(((m.chapterIdx + docPct / 100) / m.totalChapters) * 100)
+          : undefined;
+      recordReadingActivity({
+        docId,
+        bookId: m.bookId || undefined,
+        docProgressPct: docPct,
+        bookProgressPct: bookPct,
+        deltaSeconds: 1,
+        chapterIdx: m.chapterIdx + 1,
+        accountKey,
+        cloudUser: cloudUserRef.current,
+      });
+    }, 1000);
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        void flushPendingReadingProgress(Boolean(!IS_PORTABLE_EDITION && cloudUserRef.current));
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      window.clearTimeout(initTimer);
+      window.clearInterval(tickTimer);
+      window.removeEventListener('mousemove', markActivity);
+      window.removeEventListener('keydown', markActivity);
+      window.removeEventListener('touchstart', markActivity);
+      window.removeEventListener('wheel', markActivity);
+      document.removeEventListener('visibilitychange', onVisibility);
+      void flushPendingReadingProgress(Boolean(!IS_PORTABLE_EDITION && cloudUserRef.current));
+    };
+  }, [doc?.id, doc?.locked, books, archivePolicy.allow_read_edit, accountKey, computeCurrentDocProgress]);
+
+  const getActiveScrollElement = useCallback((): HTMLElement | null => {
+    if (viewMode === 'preview') return previewScrollRef.current;
+    if (viewMode === 'visual') return visualScrollRef.current;
+    if (viewMode === 'edit') return editorRef.current;
+    const pv = previewScrollRef.current;
+    if (pv && pv.offsetParent) return pv;
+    return editorRef.current;
+  }, [viewMode]);
+
+  useEffect(() => {
+    const el = getActiveScrollElement();
+    immersiveScrollAnchorRef.current = {
+      docId: doc?.id || '',
+      mode: viewMode,
+      top: el ? el.scrollTop : null,
+    };
+    docFocusedRef.current = false;
+  }, [doc?.id, viewMode, immersiveExitSeq, getActiveScrollElement]);
+
+  // Smart dwell trigger: enter immersive reading after remaining focused in doc area for 10s
+  useEffect(() => {
+    const onGlobalPointerOrFocus = (ev: Event) => {
+      const root = kbEditorRootRef.current;
+      const target = ev.target as Node | null;
+      if (root && target && root.contains(target)) {
+        docFocusedRef.current = true;
+        if (ev.type === 'keydown') {
+          lastDocFocusActivityRef.current = Date.now();
+        }
+      } else {
+        docFocusedRef.current = false;
+      }
+    };
+    document.addEventListener('focusin', onGlobalPointerOrFocus, true);
+    document.addEventListener('pointerdown', onGlobalPointerOrFocus, true);
+    document.addEventListener('keydown', onGlobalPointerOrFocus, true);
+
+    const dwellTimer = window.setInterval(() => {
+      if (!immersiveEligibleRef.current || immersiveActiveRef.current || !isReadingActiveRef.current) return;
+      if (ctxMenuOpenRef.current || !docFocusedRef.current) return;
+      if (Date.now() - lastDocFocusActivityRef.current >= 10000) {
+        onEnterImmersiveRef.current?.();
+      }
+    }, 1000);
+
+    return () => {
+      window.clearInterval(dwellTimer);
+      document.removeEventListener('focusin', onGlobalPointerOrFocus, true);
+      document.removeEventListener('pointerdown', onGlobalPointerOrFocus, true);
+      document.removeEventListener('keydown', onGlobalPointerOrFocus, true);
+    };
+  }, []);
+
   const scheduleScrollSave = useCallback((kind: 'editor' | 'preview' | 'visual') => {
+    lastUserActivityRef.current = Date.now();
     if (restoringScrollRef.current || performance.now() < ignoreScrollUntilRef.current) return;
     dirtyScrollModesRef.current.add(kind);
     const key = activeDocKeyRef.current;
     if (!key) return;
+    if (immersiveEligibleRef.current && !immersiveActiveRef.current && !ctxMenuOpenRef.current && doc?.id) {
+      const scrollEl =
+        kind === 'preview'
+          ? previewScrollRef.current
+          : kind === 'visual'
+          ? visualScrollRef.current
+          : editorRef.current;
+      if (scrollEl) {
+        const curTop = scrollEl.scrollTop;
+        const anchor = immersiveScrollAnchorRef.current;
+        if (anchor.docId !== doc.id || anchor.mode !== viewMode || anchor.top === null) {
+          immersiveScrollAnchorRef.current = { docId: doc.id, mode: viewMode, top: curTop };
+        } else if (Math.abs(curTop - anchor.top) >= 220) {
+          immersiveScrollAnchorRef.current.top = curTop;
+          onEnterImmersiveRef.current?.();
+        }
+      }
+    }
     if (scrollSaveTimerRef.current) window.clearTimeout(scrollSaveTimerRef.current);
     scrollSaveTimerRef.current = window.setTimeout(() => {
       scrollSaveTimerRef.current = null;
       captureDocScrollNow(key);
+      if (doc?.id && isReadingActiveRef.current) {
+        const docPct = computeCurrentDocProgress();
+        const m = bookDocsMetaRef.current;
+        const bookPct =
+          m.bookId && m.totalChapters > 0
+            ? Math.round(((m.chapterIdx + docPct / 100) / m.totalChapters) * 100)
+            : undefined;
+        recordReadingActivity({
+          docId: doc.id,
+          bookId: m.bookId || undefined,
+          docProgressPct: docPct,
+          bookProgressPct: bookPct,
+          deltaSeconds: 0,
+          chapterIdx: m.chapterIdx + 1,
+          accountKey,
+          cloudUser: cloudUserRef.current,
+        });
+      }
     }, 120);
-  }, [captureDocScrollNow]);
+  }, [captureDocScrollNow, doc?.id, accountKey, computeCurrentDocProgress]);
 
   useEffect(() => {
     const onBeforeUnload = () => {
@@ -3077,7 +3528,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       setThirdMenu(null);
       return;
     }
-    const onDown = (ev: MouseEvent) => {
+    const onDown = (ev: MouseEvent | TouchEvent) => {
       const tgt = ev.target as Node;
       if (
         ctxMenuRef.current?.contains(tgt) ||
@@ -3103,10 +3554,12 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       setThirdMenu(null);
     };
     window.addEventListener('mousedown', onDown);
+    window.addEventListener('touchstart', onDown, { passive: true });
     window.addEventListener('keydown', onKey);
     window.addEventListener('blur', onBlur);
     return () => {
       window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('touchstart', onDown);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('blur', onBlur);
     };
@@ -3330,12 +3783,190 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     }
   };
 
+  const readCurrentSelection = useCallback((source: 'editor' | 'visual' | 'preview') => {
+    if (source === 'editor' && editorRef.current) {
+      const s = editorRef.current.selectionStart ?? 0;
+      const e = editorRef.current.selectionEnd ?? s;
+      return {
+        selectedText: editorRef.current.value.slice(s, e),
+        selStart: s,
+        selEnd: e,
+      };
+    }
+    if (source === 'visual') {
+      const info = visualEditorRef.current?.getSelectionInfo?.();
+      if (info) {
+        return {
+          selectedText: info.selectedText,
+          selStart: info.from,
+          selEnd: info.to,
+        };
+      }
+      return {
+        selectedText: window.getSelection()?.toString() || '',
+        selStart: 0,
+        selEnd: 0,
+      };
+    }
+    return {
+      selectedText: window.getSelection()?.toString() || '',
+      selStart: 0,
+      selEnd: 0,
+    };
+  }, []);
+
+  const recordDocSurfaceTouchStart = (
+    e: React.TouchEvent,
+    source: 'editor' | 'visual' | 'preview',
+  ) => {
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0];
+    lastDocTouchRef.current = {
+      ts: Date.now(),
+      x: t.clientX,
+      y: t.clientY,
+      source,
+    };
+  };
+
+  const clearDocTouchState = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse') {
+      lastDocTouchRef.current = null;
+      pendingTouchSelRef.current = null;
+      if (touchSelTimerRef.current !== null) {
+        window.clearTimeout(touchSelTimerRef.current);
+        touchSelTimerRef.current = null;
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (!isCoarseOrMobileViewport()) return;
+    const clearTimer = () => {
+      if (touchSelTimerRef.current !== null) {
+        window.clearTimeout(touchSelTimerRef.current);
+        touchSelTimerRef.current = null;
+      }
+    };
+    const onSelectionChange = () => {
+      const pending = pendingTouchSelRef.current;
+      if (!pending) return;
+      if (Date.now() - pending.armedAt > 15000) {
+        pendingTouchSelRef.current = null;
+        clearTimer();
+        return;
+      }
+      const cur = readCurrentSelection(pending.source);
+      if (!cur.selectedText.trim()) {
+        clearTimer();
+        if (pending.sawInitialWord && Date.now() - pending.armedAt > 400) {
+          pendingTouchSelRef.current = null;
+        }
+        return;
+      }
+      const curKey = `${pending.source}:${cur.selStart}:${cur.selEnd}:${cur.selectedText}`;
+      if (!pending.sawInitialWord && Date.now() - pending.armedAt < 280) {
+        pending.initialKey = curKey;
+        pending.sawInitialWord = true;
+        return;
+      }
+      if (curKey === pending.initialKey) {
+        return;
+      }
+      clearTimer();
+      touchSelTimerRef.current = window.setTimeout(() => {
+        touchSelTimerRef.current = null;
+        const active = pendingTouchSelRef.current;
+        if (!active) return;
+        const finalSel = readCurrentSelection(active.source);
+        if (!finalSel.selectedText.trim()) {
+          pendingTouchSelRef.current = null;
+          return;
+        }
+        pendingTouchSelRef.current = null;
+        let anchorX = lastDocTouchRef.current?.x ?? Math.round(window.innerWidth * 0.2);
+        let anchorY = lastDocTouchRef.current?.y ?? Math.round(window.innerHeight * 0.35);
+        if (active.source !== 'editor') {
+          const domSel = window.getSelection();
+          if (domSel && domSel.rangeCount > 0) {
+            const rect = domSel.getRangeAt(0).getBoundingClientRect();
+            if (rect.width > 0 || rect.height > 0) {
+              anchorX = rect.left;
+              anchorY = rect.bottom + 10 <= window.innerHeight - 280 ? rect.bottom + 10 : rect.top - 260;
+            }
+          }
+        } else if (editorRef.current) {
+          const taRect = editorRef.current.getBoundingClientRect();
+          anchorX = Math.max(taRect.left + 16, anchorX);
+          anchorY = Math.max(taRect.top + 24, Math.min(taRect.bottom - 120, anchorY + 24));
+        }
+        setCtxMenu({
+          x: Math.max(8, Math.min(anchorX, Math.max(8, window.innerWidth - 260))),
+          y: Math.max(8, Math.min(anchorY, Math.max(8, window.innerHeight - 380))),
+          source: active.source,
+          selectedText: finalSel.selectedText,
+          selStart: finalSel.selStart,
+          selEnd: finalSel.selEnd,
+        });
+      }, 420);
+    };
+    const ta = editorRef.current;
+    document.addEventListener('selectionchange', onSelectionChange);
+    ta?.addEventListener('selectionchange', onSelectionChange);
+    return () => {
+      clearTimer();
+      document.removeEventListener('selectionchange', onSelectionChange);
+      ta?.removeEventListener('selectionchange', onSelectionChange);
+    };
+  }, [doc?.id, viewMode, readCurrentSelection]);
+
   const openDocContextMenu = (
     e: React.MouseEvent,
     source: 'editor' | 'visual' | 'preview',
     overrideSelectedText?: string,
     visualRange?: { from: number; to: number },
   ) => {
+    const nativePtrType = (e.nativeEvent as PointerEvent | undefined)?.pointerType || '';
+    const recentTouch = lastDocTouchRef.current;
+    const touchRecent = Boolean(recentTouch && Date.now() - recentTouch.ts < 2500);
+    const isMobileTouch =
+      nativePtrType === 'touch' ||
+      nativePtrType === 'pen' ||
+      (nativePtrType !== 'mouse' && touchRecent && isCoarseOrMobileViewport()) ||
+      (touchRecent && isCoarseOrMobileViewport() && e.button === 0);
+
+    if (isMobileTouch) {
+      const ptX = e.clientX || recentTouch?.x || 0;
+      const ptY = e.clientY || recentTouch?.y || 0;
+      let onText = false;
+      if (source === 'editor' && editorRef.current) {
+        onText = isTextareaPointOnText(editorRef.current, ptX, ptY);
+      } else if (source === 'visual' && visualScrollRef.current) {
+        onText = isDomContainerPointOnText(visualScrollRef.current, ptX, ptY);
+      } else if (source === 'preview' && previewScrollRef.current) {
+        onText = isDomContainerPointOnText(previewScrollRef.current, ptX, ptY);
+      }
+      if (onText) {
+        // Mobile long-press over text: allow native word selection & handles; show menu only after handle drag.
+        const initialSel = readCurrentSelection(source);
+        const initialKey = initialSel.selectedText
+          ? `${source}:${initialSel.selStart}:${initialSel.selEnd}:${initialSel.selectedText}`
+          : '';
+        if (touchSelTimerRef.current !== null) {
+          window.clearTimeout(touchSelTimerRef.current);
+          touchSelTimerRef.current = null;
+        }
+        pendingTouchSelRef.current = {
+          source,
+          armedAt: Date.now(),
+          initialKey,
+          sawInitialWord: Boolean(initialSel.selectedText),
+        };
+        return;
+      }
+      pendingTouchSelRef.current = null;
+    }
+
     e.preventDefault();
     e.stopPropagation();
     let selectedText = '';
@@ -3383,8 +4014,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       }
     }
     setCtxMenu({
-      x: Math.min(e.clientX, Math.max(8, window.innerWidth - 260)),
-      y: Math.min(e.clientY, Math.max(8, window.innerHeight - 480)),
+      x: Math.max(8, Math.min(e.clientX, Math.max(8, window.innerWidth - 260))),
+      y: Math.max(8, Math.min(e.clientY, Math.max(8, window.innerHeight - 480))),
       source,
       selectedText,
       selStart,
@@ -3718,7 +4349,23 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   };
 
   return (
-    <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+    <div
+      ref={kbEditorRootRef}
+      className="kb-editor-root"
+      onPointerDownCapture={() => {
+        docFocusedRef.current = true;
+        lastDocFocusActivityRef.current = Date.now();
+      }}
+      onTouchStartCapture={() => {
+        docFocusedRef.current = true;
+        lastDocFocusActivityRef.current = Date.now();
+      }}
+      onFocusCapture={() => {
+        docFocusedRef.current = true;
+        lastDocFocusActivityRef.current = Date.now();
+      }}
+      style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
+    >
       <div className="pane-head editor-head-bar">
         <div className="editor-actions-row">
           <div className="editor-action-group">
@@ -3735,7 +4382,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             )}
             {docStorage === 'local' && canRevealLocal && (
               <button
-                className="btn btn-sm btn-icon-only icon-tip-btn"
+                className="btn btn-sm btn-icon-only icon-tip-btn desktop-only-control"
                 data-tip="打开所在目录"
                 data-tip-align="left"
                 aria-label="打开所在目录"
@@ -3746,7 +4393,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             )}
             {(webCloudOnly || (!IS_PORTABLE_EDITION && onSyncDocStorage)) && (
               <button
-                className="btn btn-sm btn-icon-only icon-tip-btn"
+                className="btn btn-sm btn-icon-only icon-tip-btn desktop-only-control"
                 data-tip={webCloudOnly ? '存本地（下载 .md）' : docStorage === 'cloud' ? '存本地' : '存云端'}
                 data-tip-align="left"
                 aria-label={webCloudOnly ? '存本地' : docStorage === 'cloud' ? '存本地' : '存云端'}
@@ -3819,7 +4466,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               </button>
               <button
                 type="button"
-                className="btn btn-sm btn-icon-only icon-tip-btn"
+                className={`btn btn-sm btn-icon-only icon-tip-btn ${viewMode === 'preview' ? 'desktop-only-control' : ''}`}
                 data-tip="撤销 (Ctrl+Z)"
                 aria-label="撤销"
                 disabled={viewMode !== 'visual' && undoStackRef.current.length === 0 && historyVersion >= 0}
@@ -3829,7 +4476,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               </button>
               <button
                 type="button"
-                className="btn btn-sm btn-icon-only icon-tip-btn"
+                className={`btn btn-sm btn-icon-only icon-tip-btn ${viewMode === 'preview' ? 'desktop-only-control' : ''}`}
                 data-tip="重做 (Ctrl+Y)"
                 aria-label="重做"
                 disabled={viewMode !== 'visual' && redoStackRef.current.length === 0 && historyVersion >= 0}
@@ -4064,6 +4711,27 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               </button>
               {mobileMoreOpen && (
                 <div className="editor-mobile-more-menu" onClick={(e) => e.stopPropagation()}>
+                  {docStorage === 'local' && canRevealLocal && (
+                    <button type="button" onClick={() => { setMobileMoreOpen(false); onRevealDoc(doc); }}>
+                      <FolderOpen size={14} /> 打开所在目录
+                    </button>
+                  )}
+                  {(webCloudOnly || (!IS_PORTABLE_EDITION && onSyncDocStorage)) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMoreOpen(false);
+                        if (webCloudOnly) {
+                          handleDownloadLocalFile();
+                        } else if (onSyncDocStorage) {
+                          void onSyncDocStorage(doc, docStorage === 'cloud' ? 'local' : 'cloud');
+                        }
+                      }}
+                    >
+                      {webCloudOnly || docStorage === 'cloud' ? <HardDriveDownload size={14} /> : <CloudUpload size={14} />}
+                      {webCloudOnly ? '存本地（下载 .md）' : docStorage === 'cloud' ? '保存到本地' : '上传至云端'}
+                    </button>
+                  )}
                   {(!isDocEffectivelyArchived(doc, books) || archivePolicy.allow_reference) && (
                     <button type="button" onClick={() => { setMobileMoreOpen(false); onReferenceInChat(doc); }}>
                       <AtSign size={14} /> 引用至助手
@@ -4241,29 +4909,37 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             style={viewMode === 'split' ? { width: `${splitPct}%` } : { flex: '1 1 0%', minWidth: 0 }}
           >
             {viewMode === 'visual' ? (
-              <VisualMarkdownEditor
-                ref={visualEditorRef}
-                docId={doc?.id}
-                value={content}
-                scrollContainerRef={visualScrollRef}
-                onScrollChange={() => scheduleScrollSave('visual')}
-                onReady={handleVisualReady}
-                onContextMenuRequest={(e, sel, range) => openDocContextMenu(e, 'visual', sel, range)}
-                onChange={(nextMd) => {
-                  setContent(nextMd);
-                  setDirty(true);
-                  scheduleDraftPersistence(bookId, groupName, nextMd);
-                }}
-                onSaveShortcut={() => {
-                  if (dirty && !saving) void handleSave();
-                }}
-              />
+              <div
+                style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
+                onPointerDown={clearDocTouchState}
+              >
+                <VisualMarkdownEditor
+                  ref={visualEditorRef}
+                  docId={doc?.id}
+                  value={content}
+                  scrollContainerRef={visualScrollRef}
+                  onScrollChange={() => scheduleScrollSave('visual')}
+                  onReady={handleVisualReady}
+                  onTouchStartSurface={(e) => recordDocSurfaceTouchStart(e, 'visual')}
+                  onContextMenuRequest={(e, sel, range) => openDocContextMenu(e, 'visual', sel, range)}
+                  onChange={(nextMd) => {
+                    setContent(nextMd);
+                    setDirty(true);
+                    scheduleDraftPersistence(bookId, groupName, nextMd);
+                  }}
+                  onSaveShortcut={() => {
+                    if (dirty && !saving) void handleSave();
+                  }}
+                />
+              </div>
             ) : (
               <textarea
                 ref={editorRef}
                 className="editor-area"
                 spellCheck={false}
                 value={content}
+                onPointerDown={clearDocTouchState}
+                onTouchStart={(e) => recordDocSurfaceTouchStart(e, 'editor')}
                 onChange={(e) => {
                   const nextMd = e.target.value;
                   const nowMs = Date.now();
@@ -4311,6 +4987,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             <div
               ref={previewScrollRef}
               className="preview-scroll"
+              onPointerDown={clearDocTouchState}
+              onTouchStart={(e) => recordDocSurfaceTouchStart(e, 'preview')}
               onScroll={() => {
                 if (ctxMenu) setCtxMenu(null);
                 syncScrollTo('preview');
@@ -4547,6 +5225,18 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
           >
             <span className="doc-ctx-item-left"><FileDown size={13} /> 导出 PDF</span>
           </button>
+          {onOpenReadingInfo && (
+            <button
+              className="doc-ctx-item"
+              onMouseEnter={() => setSubMenu(null)}
+              onClick={() => {
+                setCtxMenu(null);
+                onOpenReadingInfo({ type: 'doc', doc, liveContent: contentRef.current });
+              }}
+            >
+              <span className="doc-ctx-item-left"><Clock size={13} /> 阅读信息</span>
+            </button>
+          )}
           <button
             className="doc-ctx-item"
             onClick={() => {

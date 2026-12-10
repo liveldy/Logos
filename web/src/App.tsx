@@ -9,6 +9,7 @@ import {
   HardDrive,
   MessageSquare,
   Moon,
+  MoreVertical,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
@@ -35,6 +36,7 @@ import {
   loadArchivePolicyPrefs,
   loadMetaSearchPrefs,
   loadNotificationPrefs,
+  loadReadingPrefs,
   loadUserLinguisticsPrefs,
   loadWorkbenchToolsPrefs,
   peekHolosOAuthTx,
@@ -45,6 +47,7 @@ import {
   saveLocalLinguisticsPrefs,
   saveLocalMetaSearchPrefs,
   saveLocalNotificationPrefs,
+  saveLocalReadingPrefs,
   saveLocalWorkbenchToolsPrefs,
   saveUserLLM,
   setActiveAccountId,
@@ -64,6 +67,7 @@ import {
   Document,
   NotificationSettings,
   Proposal,
+  ReadingPrefs,
   ServerMaintenanceStatus,
   ShareItem,
   ShareRefItem,
@@ -110,6 +114,9 @@ import { TTSFloatingBar } from './components/LinguisticsOverlay';
 import { useDialog } from './components/DialogContext';
 import { dispatchOpenFilePreview, FilePreviewProvider } from './components/FilePreviewModal';
 import { PasswordModal, PasswordModalMode } from './components/PasswordModal';
+import { ReadingInfoModal, ReadingInfoTarget } from './components/ReadingInfoModal';
+import { pullReadingInsightsFromServer } from './utils/readingStore';
+import { syncMemoryDecksWithServer } from './utils/memoryStore';
 import { QuizSourceMeta } from './components/QuizWorkbenchPanel';
 
 function parseInitialShareId(): string {
@@ -230,7 +237,20 @@ export const App: React.FC = () => {
   const [friendUnreadCount, setFriendUnreadCount] = useState(0);
   const [showScanner, setShowScanner] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [topbarMoreOpen, setTopbarMoreOpen] = useState(false);
+  const topbarMoreRef = useRef<HTMLDivElement>(null);
   const [notificationUnread, setNotificationUnread] = useState(0);
+
+  useEffect(() => {
+    if (!topbarMoreOpen) return;
+    const onDown = (ev: MouseEvent) => {
+      if (topbarMoreRef.current && !topbarMoreRef.current.contains(ev.target as Node)) {
+        setTopbarMoreOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onDown);
+    return () => window.removeEventListener('mousedown', onDown);
+  }, [topbarMoreOpen]);
   const [externalChatSessionId, setExternalChatSessionId] = useState<string | null>(null);
   const [workbenchTools, setWorkbenchTools] = useState<WorkbenchToolsConfig>(() =>
     loadWorkbenchToolsPrefs(null, getActiveAccountId()),
@@ -241,6 +261,13 @@ export const App: React.FC = () => {
   const [archivePolicy, setArchivePolicy] = useState<ArchivePolicy>(() =>
     loadArchivePolicyPrefs(null, getActiveAccountId()),
   );
+  const [readingPrefs, setReadingPrefs] = useState<ReadingPrefs>(() =>
+    loadReadingPrefs(null, getActiveAccountId()),
+  );
+  const [immersiveActive, setImmersiveActive] = useState(false);
+  const [immersiveExitSeq, setImmersiveExitSeq] = useState(0);
+  const [readingStatusText, setReadingStatusText] = useState('');
+  const immersiveGraceUntilRef = useRef<number>(0);
   const archivePolicyRef = useRef<ArchivePolicy>(archivePolicy);
   archivePolicyRef.current = archivePolicy;
   const notifyPrefsRef = useRef<NotificationSettings>(notifyPrefs);
@@ -259,6 +286,7 @@ export const App: React.FC = () => {
   const [toolsMeta, setToolsMeta] = useState<ToolMeta[]>([]);
   const [engineCaps, setEngineCaps] = useState<Record<string, boolean>>({});
   const [maintenance, setMaintenance] = useState<ServerMaintenanceStatus | null>(null);
+  const [readingInfoTarget, setReadingInfoTarget] = useState<ReadingInfoTarget | null>(null);
   const [externalPrompt, setExternalPrompt] = useState<string | null>(null);
   const [connError, setConnError] = useState('');
   const [dropZoneHover, setDropZoneHover] = useState<'sidebar' | 'center' | null>(null);
@@ -294,6 +322,26 @@ export const App: React.FC = () => {
   const docSelectSeqRef = useRef(0);
   const docSelectAbortRef = useRef<AbortController | null>(null);
   const shareMetaAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const onReadingPrefsChanged = (ev: Event) => {
+      const detail = (ev as CustomEvent<ReadingPrefs>).detail;
+      if (detail && typeof detail.immersive_enabled === 'boolean') {
+        setReadingPrefs({ immersive_enabled: detail.immersive_enabled });
+      } else {
+        setReadingPrefs(loadReadingPrefs(null, cloudUserRef.current?.id || ''));
+      }
+    };
+    window.addEventListener('logos-reading-prefs-changed', onReadingPrefsChanged);
+    return () => window.removeEventListener('logos-reading-prefs-changed', onReadingPrefsChanged);
+  }, []);
+
+  useEffect(() => {
+    if (cloudUser?.id && !IS_PORTABLE_EDITION) {
+      void pullReadingInsightsFromServer(cloudUser.id);
+      void syncMemoryDecksWithServer(cloudUser.id);
+    }
+  }, [cloudUser?.id]);
 
   useEffect(() => {
     if (activeDoc) {
@@ -357,6 +405,9 @@ export const App: React.FC = () => {
       const nextArch = loadArchivePolicyPrefs(us.prefs, u.id);
       saveLocalArchivePolicyPrefs(nextArch, u.id);
       setArchivePolicy(nextArch);
+      const nextRp = loadReadingPrefs(us.prefs, u.id);
+      saveLocalReadingPrefs(nextRp, u.id);
+      setReadingPrefs(nextRp);
       if (typeof us.prefs.assistant_global_prompt === 'string') {
         saveLocalAssistantGlobalPrompt(us.prefs.assistant_global_prompt, u.id);
       }
@@ -403,6 +454,10 @@ export const App: React.FC = () => {
       if (patch.archive_policy && typeof patch.archive_policy === 'object') {
         const nextArch = saveLocalArchivePolicyPrefs(patch.archive_policy, uid);
         setArchivePolicy(nextArch);
+      }
+      if (patch.immersive_reading && typeof patch.immersive_reading === 'object') {
+        const nextRp = saveLocalReadingPrefs(patch.immersive_reading, uid);
+        setReadingPrefs(nextRp);
       }
       if (typeof patch.assistant_global_prompt === 'string') {
         saveLocalAssistantGlobalPrompt(patch.assistant_global_prompt, uid);
@@ -1428,6 +1483,13 @@ export const App: React.FC = () => {
               }
               window.dispatchEvent(new CustomEvent('logos-sse-event', { detail: parsed }));
             }
+          } else if (parsed.type === 'memory_updated') {
+            const targetUserId = parsed.data?.user_id as string | undefined;
+            const activeUid = cloudUserRef.current?.id;
+            if (activeUid && !IS_PORTABLE_EDITION && (!targetUserId || targetUserId === activeUid)) {
+              void syncMemoryDecksWithServer(activeUid);
+            }
+            window.dispatchEvent(new CustomEvent('logos-sse-event', { detail: parsed }));
           } else if (
             parsed.type === 'ai_run_updated' ||
             parsed.type === 'convert_job_updated' ||
@@ -2795,6 +2857,60 @@ export const App: React.FC = () => {
     }
   };
 
+  const anyModalOpen =
+    showSettings ||
+    showAuth ||
+    showMembership ||
+    showFriends ||
+    showNotifications ||
+    showApprovals ||
+    showScanner ||
+    Boolean(readingInfoTarget) ||
+    Boolean(kbPwdModal?.open) ||
+    Boolean(pendingMdDrop) ||
+    Boolean(quickSharePrefill);
+
+  const isMobileReadingPaneVisible =
+    typeof window === 'undefined' || window.innerWidth > 900 || mobilePane === 'center';
+
+  const immersiveEligible =
+    readingPrefs.immersive_enabled &&
+    !appBooting &&
+    centerMode === 'kb' &&
+    Boolean(activeDoc && !activeDoc.locked) &&
+    !anyModalOpen &&
+    isMobileReadingPaneVisible;
+
+  const enterImmersiveMode = useCallback(() => {
+    if (!immersiveEligible) return;
+    if (Date.now() < immersiveGraceUntilRef.current) return;
+    setImmersiveActive(true);
+  }, [immersiveEligible]);
+
+  const exitImmersiveMode = useCallback(() => {
+    immersiveGraceUntilRef.current = Date.now() + 3500;
+    setImmersiveActive(false);
+    setImmersiveExitSeq((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!immersiveEligible && immersiveActive) {
+      setImmersiveActive(false);
+      setImmersiveExitSeq((n) => n + 1);
+    }
+  }, [immersiveEligible, immersiveActive]);
+
+  useEffect(() => {
+    if (!immersiveActive) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        exitImmersiveMode();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [immersiveActive, exitImmersiveMode]);
+
   return (
     <FilePreviewProvider
       theme={theme}
@@ -2802,7 +2918,7 @@ export const App: React.FC = () => {
         void handleCreateDocFromTool(docTitle, docMd);
       }}
     >
-    <div className="logos-shell">
+    <div className={`logos-shell${immersiveActive ? ' is-immersive-reading' : ''}`}>
       <div className={`logos-boot-screen ${appBooting ? '' : 'is-done'}`} role="status" aria-live="polite" aria-label="Logos 正在加载">
         <div className="logos-boot-emblem">
           <span className="logos-boot-ring"></span>
@@ -2929,7 +3045,7 @@ export const App: React.FC = () => {
             </button>
           )}
           <button
-            className="btn btn-icon"
+            className={`btn btn-icon ${IS_PORTABLE_EDITION ? '' : 'hide-xs-control'}`}
             onClick={() => {
               const nextTheme = theme === 'dark' ? 'light' : 'dark';
               setTheme(nextTheme);
@@ -2942,7 +3058,7 @@ export const App: React.FC = () => {
           {!IS_PORTABLE_EDITION && (
             <>
               <button
-                className={`btn btn-icon mobile-only-btn ${window.LogosAndroidBridge ? 'android-force-show' : ''} ${showScanner ? 'btn-primary' : ''}`}
+                className={`btn btn-icon hide-xs-control mobile-only-btn ${window.LogosAndroidBridge ? 'android-force-show' : ''} ${showScanner ? 'btn-primary' : ''}`}
                 onClick={() => setShowScanner(true)}
                 title={t('topbar.scan')}
                 aria-label="扫一扫"
@@ -2988,7 +3104,7 @@ export const App: React.FC = () => {
                 )}
               </button>
               <button
-                className={`btn btn-icon ${showMembership ? 'btn-primary' : ''}`}
+                className={`btn btn-icon hide-xs-control ${showMembership ? 'btn-primary' : ''}`}
                 onClick={() => setShowMembership(true)}
                 title={t('topbar.membership')}
                 aria-label="会员套餐与权益"
@@ -2997,9 +3113,73 @@ export const App: React.FC = () => {
               </button>
             </>
           )}
-          <button className="btn btn-icon" onClick={() => setShowSettings(true)} title={t('topbar.settings')}>
+          <button
+            className={`btn btn-icon ${IS_PORTABLE_EDITION ? '' : 'hide-xs-control'}`}
+            onClick={() => setShowSettings(true)}
+            title={t('topbar.settings')}
+            aria-label={t('topbar.settings')}
+          >
             <Settings size={16} />
           </button>
+          {!IS_PORTABLE_EDITION && (
+            <div ref={topbarMoreRef} className="show-xs-control" style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className={`btn btn-icon ${topbarMoreOpen ? 'btn-primary' : ''}`}
+                onClick={() => setTopbarMoreOpen((v) => !v)}
+                aria-label="更多顶栏工具"
+                title="更多工具"
+              >
+                <MoreVertical size={16} />
+              </button>
+              {topbarMoreOpen && (
+                <div className="editor-mobile-more-menu topbar-mobile-more-menu" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTopbarMoreOpen(false);
+                      const nextTheme = theme === 'dark' ? 'light' : 'dark';
+                      setTheme(nextTheme);
+                      void syncAccountPrefs({ theme: nextTheme });
+                    }}
+                  >
+                    {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+                    <span>{theme === 'dark' ? '切换浅色主题' : '切换深色主题'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTopbarMoreOpen(false);
+                      setShowScanner(true);
+                    }}
+                  >
+                    <ScanLine size={14} />
+                    <span>扫一扫</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTopbarMoreOpen(false);
+                      setShowMembership(true);
+                    }}
+                  >
+                    <Crown size={14} />
+                    <span>{t('topbar.membership')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTopbarMoreOpen(false);
+                      setShowSettings(true);
+                    }}
+                  >
+                    <Settings size={14} />
+                    <span>{t('topbar.settings')}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           <button
             type="button"
             className={`btn btn-icon desktop-only-control ${rightCollapsed ? 'btn-primary' : ''}`}
@@ -3086,6 +3266,7 @@ export const App: React.FC = () => {
             onRevealDoc={(d) => void handleRevealDocSummary(d)}
             onManageBookPassword={(b, mode) => void handleManageBookPassword(b, mode)}
             onManageDocPassword={(d, mode) => void handleManageDocPassword(d, mode)}
+            onOpenReadingInfo={setReadingInfoTarget}
             onShareBook={IS_PORTABLE_EDITION ? undefined : async (b, orderedDocs) => {
               if (!cloudUser) {
                 dialog.toast('请先登录 Holos 账号后再发布书籍到共享区', 'warn');
@@ -3164,6 +3345,20 @@ export const App: React.FC = () => {
                 books={books}
                 allDocs={docs}
                 accountKey={cloudUser?.id || 'guest'}
+                cloudUser={cloudUser}
+                isReadingActive={
+                  centerMode === 'kb' &&
+                  !showSettings &&
+                  !showAuth &&
+                  !showMembership &&
+                  !showFriends &&
+                  !showNotifications &&
+                  !showApprovals &&
+                  !showScanner &&
+                  !readingInfoTarget &&
+                  !kbPwdModal?.open &&
+                  (typeof window === 'undefined' || window.innerWidth > 900 || mobilePane === 'center')
+                }
                 theme={theme}
                 canRevealLocal={canRevealLocal}
                 webCloudOnly={webCloudOnly}
@@ -3272,6 +3467,12 @@ export const App: React.FC = () => {
                   switchCenterMode('tools');
                   setMobilePane('center');
                 }}
+                onOpenReadingInfo={setReadingInfoTarget}
+                onReadingStatusChange={setReadingStatusText}
+                immersiveEligible={immersiveEligible}
+                immersiveActive={immersiveActive}
+                immersiveExitSeq={immersiveExitSeq}
+                onEnterImmersive={enterImmersiveMode}
                 onOpenWikiLink={(target) => void handleOpenWikiLink(target)}
               />
             </div>
@@ -3509,6 +3710,39 @@ export const App: React.FC = () => {
         </button>
       </nav>
 
+      {immersiveActive && (
+        <>
+          <div
+            className="immersive-wake-top"
+            tabIndex={0}
+            role="button"
+            aria-label="唤醒顶部栏"
+            onPointerEnter={(e) => {
+              if (e.pointerType === 'mouse') exitImmersiveMode();
+            }}
+            onFocus={exitImmersiveMode}
+            onClick={exitImmersiveMode}
+            onTouchStart={exitImmersiveMode}
+          />
+          <div
+            className="immersive-wake-bottom"
+            tabIndex={0}
+            role="button"
+            aria-label="退出沉浸阅读模式"
+            onPointerEnter={(e) => {
+              if (e.pointerType === 'mouse') exitImmersiveMode();
+            }}
+            onFocus={exitImmersiveMode}
+            onClick={exitImmersiveMode}
+            onTouchStart={exitImmersiveMode}
+          >
+            <div className="immersive-mini-bar mono" title="阅读量/阅读进度 时间估计/阅读时间（触碰或聚焦此处恢复界面）">
+              {readingStatusText || '0字/0% 约1分钟/0秒'}
+            </div>
+          </div>
+        </>
+      )}
+
       {!IS_PORTABLE_EDITION && quickSharePrefill && (
         <SharePublishModal
           books={books}
@@ -3692,6 +3926,20 @@ export const App: React.FC = () => {
               await retry();
             }
           }}
+        />
+      )}
+      {readingInfoTarget && (
+        <ReadingInfoModal
+          target={readingInfoTarget}
+          activeDocId={activeDoc?.id}
+          activeDocContent={
+            readingInfoTarget.type === 'doc' && typeof readingInfoTarget.liveContent === 'string'
+              ? readingInfoTarget.liveContent
+              : activeDoc?.content
+          }
+          accountKey={cloudUser?.id || 'guest'}
+          theme={theme}
+          onClose={() => setReadingInfoTarget(null)}
         />
       )}
     </div>

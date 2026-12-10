@@ -624,5 +624,38 @@ func migrate(db *sql.DB) error {
 			return fmt.Errorf("migration share_comments failed: %w", err)
 		}
 	}
+	for _, stmt := range []string{
+		`CREATE TABLE IF NOT EXISTS memory_decks (
+			id TEXT NOT NULL,
+			user_id TEXT NOT NULL,
+			title TEXT NOT NULL DEFAULT '',
+			deck_json TEXT NOT NULL,
+			updated_at TEXT NOT NULL,
+			deleted INTEGER NOT NULL DEFAULT 0,
+			created_at TEXT NOT NULL,
+			PRIMARY KEY (user_id, id)
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_memory_decks_user ON memory_decks(user_id, deleted, updated_at DESC);`,
+		`CREATE TABLE IF NOT EXISTS reading_insights (
+			user_id TEXT NOT NULL,
+			target_type TEXT NOT NULL,
+			target_id TEXT NOT NULL,
+			progress_pct REAL NOT NULL DEFAULT 0,
+			read_seconds INTEGER NOT NULL DEFAULT 0,
+			last_doc_id TEXT NOT NULL DEFAULT '',
+			last_chapter_idx INTEGER NOT NULL DEFAULT 0,
+			ai_summary TEXT NOT NULL DEFAULT '',
+			summary_words INTEGER NOT NULL DEFAULT 0,
+			summary_est_minutes INTEGER NOT NULL DEFAULT 0,
+			summary_generated_at TEXT NOT NULL DEFAULT '',
+			updated_at TEXT NOT NULL,
+			PRIMARY KEY (user_id, target_type, target_id)
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_reading_insights_user ON reading_insights(user_id, updated_at DESC);`,
+	} {
+		if _, err := db.Exec(stmt); err != nil {
+			return fmt.Errorf("migration v1.8.0 failed: %w", err)
+		}
+	}
 	return nil
 }

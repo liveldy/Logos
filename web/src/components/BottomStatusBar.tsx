@@ -39,7 +39,7 @@ export const BottomStatusBar: React.FC<Props> = ({ bookCount, docCount, cloudCon
   const extraCount = active.length > 1 ? active.length - 1 : 0;
 
   return (
-    <footer ref={barRef} className="logos-status-bar" role="status" aria-live="polite">
+    <footer ref={barRef} className={`logos-status-bar ${primary ? 'has-activity' : 'is-idle'}`} role="status" aria-live="polite">
       <div className="logos-status-left">
         {!primary ? (
           <div className="logos-status-idle">

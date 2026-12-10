@@ -204,7 +204,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.7.8"
+const CurrentAppVersion = "1.8.0"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -271,6 +271,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/kb/docs/{id}/sync-share", s.handleSyncKBDocShare)
 	mux.HandleFunc("DELETE /api/kb/docs/{id}", s.handleKBDelete)
 	mux.HandleFunc("GET /api/kb/docs/{id}/versions", s.handleKBVersions)
+	mux.HandleFunc("GET /api/kb/reading", s.handleListReadingInsights)
+	mux.HandleFunc("PUT /api/kb/reading/progress", s.handleUpdateReadingProgress)
+	mux.HandleFunc("POST /api/kb/reading/summary", s.handleGenerateReadingSummary)
+	mux.HandleFunc("GET /api/memory/decks", s.handleGetMemoryDecks)
+	mux.HandleFunc("PUT /api/memory/decks", s.handlePutMemoryDecks)
 	mux.HandleFunc("POST /api/export/pdf", s.handleExportPDF)
 	mux.HandleFunc("POST /api/export/book-pdf", s.handleExportBookPDF)
 
@@ -1644,7 +1649,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.0.8"
+	portableVer := "1.0.9"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1653,7 +1658,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 简化知识库左侧栏顶栏操作区：移除多余的底部收起按钮，仅保留顶栏唯一收起入口，并将「多选」「书籍」「文档」按钮精简为纯图标按钮\n2. 升级共享区书籍与文档交互：明确展示发布者名称（自动关联用户主页昵称，且支持按发布者检索），并支持右键点击发布者名称快速发送好友申请或对好友发起私聊\n3. 共享区书籍与文档以「导出 PDF」替代原下载按钮，支持全书封面/目录页码/KaTeX/科学绘图/代码高亮与共享图片资源的完整 PDF 排版导出与预览\n4. 同步更新离线便携版 v1.0.8（Logos-Portable-v1.0.8.exe），同步知识库左侧栏纯图标精简布局与单一收起入口优化",
+		"changelog":               "1. 优化移动端与网页端布局：修复好友卡片按钮与 ID 重叠，精简顶栏、编辑器操作栏与移动端底部状态栏\n2. 改进移动端文档长按交互：文字区长按仅触发选词并等待拖动手柄选区后弹出菜单，无文字区长按直接打开菜单\n3. 知识库书籍/文档/正文右键菜单新增「阅读信息」弹窗，支持自动统计阅读进度与时间并生成持久化固定格式 AI 阅读摘要\n4. 新增「沉浸阅读模式」（默认开启）：文档翻页或停留自动隐藏四周栏位并在底部以“阅读量/阅读进度 时间估计/阅读时间”展示，触碰顶部或底部区域恢复\n5. 工作台记忆工具词汇库与进度现已支持 Holos 账号三端互通同步；同步更新离线便携版 v1.0.9（Logos-Portable-v1.0.9.exe）",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

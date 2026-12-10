@@ -37,10 +37,12 @@ import {
   MemorySelectionMode,
   MemoryWordProgress,
   parseVocabularyMultiColumn,
+  recordDeletedDecks,
   resolveTargetDeck,
   SAMPLE_VOCAB_RAW,
   saveDecks,
   shuffleArray,
+  syncMemoryDecksWithServer,
 } from '../utils/memoryStore';
 import { taskStatus } from '../utils/taskStatus';
 import { useDialog } from './DialogContext';
@@ -135,6 +137,9 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
     setDecks(nextDecks);
     setActiveDeckId(nextDecks[0]?.id || '');
     setSession(null);
+    if (ownerKey && ownerKey !== 'guest') {
+      void syncMemoryDecksWithServer(ownerKey);
+    }
   }, [ownerKey]);
 
   const lastAiNonceRef = useRef<number>(0);
@@ -326,6 +331,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
     });
     if (!ok) return;
     setDecks((prev) => {
+      recordDeletedDecks(ownerKey, [deck.id]);
       const next = prev.filter((d) => d.id !== deck.id);
       saveDecks(ownerKey, next);
       if (activeDeckId === deck.id && next[0]) setActiveDeckId(next[0].id);

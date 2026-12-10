@@ -56,6 +56,7 @@ export interface VisualMarkdownEditorHandle {
   replaceAllWithHistory: (markdownText: string) => void;
   undo: () => boolean;
   redo: () => boolean;
+  getSelectionInfo?: () => { selectedText: string; from: number; to: number };
 }
 
 interface VisualMarkdownEditorProps {
@@ -66,6 +67,7 @@ interface VisualMarkdownEditorProps {
   scrollContainerRef?: React.RefObject<HTMLDivElement>;
   onScrollChange?: () => void;
   onReady?: () => void;
+  onTouchStartSurface?: (e: React.TouchEvent) => void;
   onContextMenuRequest?: (e: React.MouseEvent, selectedText: string, range?: { from: number; to: number }) => void;
 }
 
@@ -302,6 +304,7 @@ export const VisualMarkdownEditor = React.forwardRef<VisualMarkdownEditorHandle,
   scrollContainerRef,
   onScrollChange,
   onReady,
+  onTouchStartSurface,
   onContextMenuRequest,
 }, ref) => {
   const dialog = useDialog();
@@ -499,6 +502,13 @@ export const VisualMarkdownEditor = React.forwardRef<VisualMarkdownEditorHandle,
       redo: () => {
         if (!editor) return false;
         return editor.chain().focus().redo().run();
+      },
+      getSelectionInfo: () => {
+        if (!editor) return { selectedText: '', from: 0, to: 0 };
+        const { from, to } = editor.state.selection;
+        let selectedText = from < to ? extractVisualSelectionText(editor.state.doc, from, to) : '';
+        if (!selectedText) selectedText = window.getSelection()?.toString() || '';
+        return { selectedText, from, to };
       },
     }),
     [editor],
@@ -1247,6 +1257,7 @@ export const VisualMarkdownEditor = React.forwardRef<VisualMarkdownEditorHandle,
         ref={scrollContainerRef}
         className="visual-editor-scroll"
         onScroll={onScrollChange}
+        onTouchStart={onTouchStartSurface}
         onContextMenu={(e) => {
           if (!onContextMenuRequest || !editor) return;
           const { from, to } = editor.state.selection;

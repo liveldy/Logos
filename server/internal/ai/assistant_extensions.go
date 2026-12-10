@@ -290,6 +290,12 @@ func assistantSettingsAndAskToolsDef() []map[string]any {
 								"allow_tools":     map[string]any{"type": "boolean"},
 							},
 						},
+						"immersive_reading": map[string]any{
+							"type": "object",
+							"properties": map[string]any{
+								"enabled": map[string]any{"type": "boolean", "description": "是否开启沉浸阅读模式"},
+							},
+						},
 					},
 				},
 			},
@@ -440,7 +446,7 @@ func (a *Assistant) executeAssistantSettingsTool(ctx context.Context, ownerID, n
 		patch["assistant_global_prompt"] = v
 		prefsPatch["assistant_global_prompt"] = v
 	}
-	for _, sectionKey := range []string{"linguistics", "metasearch", "workbench_tools", "notifications", "archive_policy"} {
+	for _, sectionKey := range []string{"linguistics", "metasearch", "workbench_tools", "notifications", "archive_policy", "immersive_reading"} {
 		if m, ok := args[sectionKey].(map[string]any); ok && len(m) > 0 {
 			patch[sectionKey] = m
 			prefsPatch[sectionKey] = m

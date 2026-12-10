@@ -1,4 +1,5 @@
-import { storagePrefix } from '../config/edition';
+import { api, getAuthToken } from '../api';
+import { IS_PORTABLE_EDITION, storagePrefix } from '../config/edition';
 
 export type MemorySelectionMode = 'random' | 'plan';
 export type MemoryPracticeMethod = 'dictation' | 'copy' | 'choice';
@@ -281,6 +282,54 @@ export function decksStorageKey(ownerKey: string): string {
   return storagePrefix(`logos_memory_decks_v1_${ownerKey || 'guest'}`);
 }
 
+export function deletedDecksStorageKey(ownerKey: string): string {
+  return storagePrefix(`logos_memory_deleted_v1_${ownerKey || 'guest'}`);
+}
+
+export interface MemoryDeletedTombstone {
+  id: string;
+  deleted_at: string;
+}
+
+export function loadDeletedTombstones(ownerKey: string): MemoryDeletedTombstone[] {
+  try {
+    const raw = localStorage.getItem(deletedDecksStorageKey(ownerKey));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((x) => x && typeof x.id === 'string');
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return [];
+}
+
+function saveDeletedTombstones(ownerKey: string, list: MemoryDeletedTombstone[]): void {
+  try {
+    localStorage.setItem(deletedDecksStorageKey(ownerKey), JSON.stringify(list));
+  } catch {
+    // ignore
+  }
+}
+
+export function recordDeletedDecks(ownerKey: string, ids: string[]): void {
+  if (!ids || ids.length === 0) return;
+  const now = new Date().toISOString();
+  const map = new Map<string, string>();
+  for (const t of loadDeletedTombstones(ownerKey)) {
+    map.set(t.id, t.deleted_at || now);
+  }
+  for (const id of ids) {
+    if (id) map.set(id, now);
+  }
+  saveDeletedTombstones(
+    ownerKey,
+    Array.from(map.entries()).map(([id, deleted_at]) => ({ id, deleted_at })),
+  );
+}
+
 export function makeDefaultSampleDeck(): MemoryDeck {
   const parsed = parseVocabularyMultiColumn(SAMPLE_VOCAB_RAW);
   const now = new Date().toISOString();
@@ -297,11 +346,97 @@ export function makeDefaultSampleDeck(): MemoryDeck {
   };
 }
 
-export function saveDecks(ownerKey: string, decks: MemoryDeck[], emitEvent = true): void {
+const pushTimers = new Map<string, number>();
+const syncInFlight = new Map<string, Promise<MemoryDeck[]>>();
+
+function canCloudSyncMemory(ownerKey: string): boolean {
+  return Boolean(!IS_PORTABLE_EDITION && ownerKey && ownerKey !== 'guest' && getAuthToken());
+}
+
+function mergeProgressMaps(
+  a: Record<string, MemoryWordProgress> = {},
+  b: Record<string, MemoryWordProgress> = {},
+): Record<string, MemoryWordProgress> {
+  const out: Record<string, MemoryWordProgress> = { ...a };
+  for (const [cardId, pb] of Object.entries(b)) {
+    const pa = out[cardId];
+    if (!pa) {
+      out[cardId] = pb;
+      continue;
+    }
+    const ta = pa.lastReviewedAt || '';
+    const tb = pb.lastReviewedAt || '';
+    if (tb > ta || (tb === ta && pb.stage > pa.stage)) {
+      out[cardId] = pb;
+    }
+  }
+  return out;
+}
+
+function isUntouchedDefaultSample(d: MemoryDeck): boolean {
+  return (
+    d.id === 'deck_sample_academic' &&
+    Object.keys(d.progress || {}).length === 0 &&
+    (d.updatedAt || '') === (d.createdAt || '')
+  );
+}
+
+export function schedulePushMemoryDecks(ownerKey: string): void {
+  if (!canCloudSyncMemory(ownerKey)) return;
+  const existingTimer = pushTimers.get(ownerKey);
+  if (existingTimer !== undefined) {
+    window.clearTimeout(existingTimer);
+  }
+  const t = window.setTimeout(() => {
+    pushTimers.delete(ownerKey);
+    if (!canCloudSyncMemory(ownerKey)) return;
+    const decks = loadLocalDecksRaw(ownerKey);
+    const deleted_ids = loadDeletedTombstones(ownerKey);
+    void api
+      .putMemoryDecks({ decks, deleted_ids })
+      .then((res) => {
+        if (Array.isArray(res.deleted_ids)) {
+          saveDeletedTombstones(ownerKey, res.deleted_ids);
+        }
+        if (Array.isArray(res.decks) && res.decks.length > 0) {
+          saveDecks(ownerKey, res.decks as MemoryDeck[], true, false);
+        }
+      })
+      .catch(() => {
+        // Retry automatically on next sync or mutation
+      });
+  }, 550);
+  pushTimers.set(ownerKey, t);
+}
+
+export function loadLocalDecksRaw(ownerKey: string): MemoryDeck[] {
+  try {
+    const raw = localStorage.getItem(decksStorageKey(ownerKey));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((d) => d && typeof d.id === 'string');
+      }
+    }
+  } catch {
+    // ignore corrupted data
+  }
+  return [];
+}
+
+export function saveDecks(
+  ownerKey: string,
+  decks: MemoryDeck[],
+  emitEvent = true,
+  pushRemote = true,
+): void {
   try {
     localStorage.setItem(decksStorageKey(ownerKey), JSON.stringify(decks));
     if (emitEvent && typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(MEMORY_DECKS_CHANGED_EVENT, { detail: { ownerKey } }));
+    }
+    if (pushRemote && canCloudSyncMemory(ownerKey)) {
+      schedulePushMemoryDecks(ownerKey);
     }
   } catch {
     // ignore storage quota errors
@@ -309,20 +444,106 @@ export function saveDecks(ownerKey: string, decks: MemoryDeck[], emitEvent = tru
 }
 
 export function loadDecks(ownerKey: string): MemoryDeck[] {
-  try {
-    const raw = localStorage.getItem(decksStorageKey(ownerKey));
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
-      }
-    }
-  } catch {
-    // fallback to default sample
+  const existing = loadLocalDecksRaw(ownerKey);
+  if (existing.length > 0) {
+    return existing;
   }
   const sample = makeDefaultSampleDeck();
-  saveDecks(ownerKey, [sample], false);
+  saveDecks(ownerKey, [sample], false, false);
   return [sample];
+}
+
+export async function syncMemoryDecksWithServer(ownerKey: string): Promise<MemoryDeck[]> {
+  if (!canCloudSyncMemory(ownerKey)) {
+    return loadDecks(ownerKey);
+  }
+  const running = syncInFlight.get(ownerKey);
+  if (running) return running;
+
+  const job = (async (): Promise<MemoryDeck[]> => {
+    try {
+      const srv = await api.getMemoryDecks();
+      const localDecks = loadLocalDecksRaw(ownerKey);
+      const localDeleted = loadDeletedTombstones(ownerKey);
+      const remoteDecks = Array.isArray(srv.decks) ? (srv.decks as MemoryDeck[]) : [];
+      const remoteDeleted = Array.isArray(srv.deleted_ids) ? srv.deleted_ids : [];
+
+      const delMap = new Map<string, string>();
+      for (const td of [...remoteDeleted, ...localDeleted]) {
+        if (!td?.id) continue;
+        const prev = delMap.get(td.id) || '';
+        if ((td.deleted_at || '') >= prev) {
+          delMap.set(td.id, td.deleted_at || new Date().toISOString());
+        }
+      }
+
+      const deckMap = new Map<string, MemoryDeck>();
+      const acceptDeck = (d: MemoryDeck, fromRemote: boolean) => {
+        if (!d?.id) return;
+        const delAt = delMap.get(d.id);
+        if (delAt && (d.updatedAt || '') <= delAt) {
+          return;
+        }
+        if (!fromRemote && srv.initialized && isUntouchedDefaultSample(d) && remoteDecks.length > 0) {
+          return;
+        }
+        const cur = deckMap.get(d.id);
+        if (!cur) {
+          deckMap.set(d.id, d);
+          return;
+        }
+        const dNewer = (d.updatedAt || '') >= (cur.updatedAt || '');
+        const base = dNewer ? d : cur;
+        const mergedProgress = mergeProgressMaps(cur.progress, d.progress);
+        deckMap.set(d.id, { ...base, progress: mergedProgress });
+      };
+
+      for (const rd of remoteDecks) acceptDeck(rd, true);
+      for (const ld of localDecks) acceptDeck(ld, false);
+
+      let mergedDecks = Array.from(deckMap.values()).sort((a, b) =>
+        (b.updatedAt || '').localeCompare(a.updatedAt || ''),
+      );
+      const mergedTombstones: MemoryDeletedTombstone[] = Array.from(delMap.entries()).map(
+        ([id, deleted_at]) => ({ id, deleted_at }),
+      );
+
+      if (mergedDecks.length === 0 && !srv.initialized) {
+        mergedDecks = [makeDefaultSampleDeck()];
+      }
+
+      const remoteById = new Map<string, MemoryDeck>(remoteDecks.map((d) => [d.id, d]));
+      const needsPush =
+        !srv.initialized ||
+        mergedDecks.some((d) => {
+          const r = remoteById.get(d.id);
+          return !r || (d.updatedAt || '') > (r.updatedAt || '') || JSON.stringify(d.progress) !== JSON.stringify(r.progress);
+        }) ||
+        mergedTombstones.length > remoteDeleted.length;
+
+      saveDeletedTombstones(ownerKey, mergedTombstones);
+      if (needsPush && mergedDecks.length + mergedTombstones.length > 0) {
+        const pushed = await api.putMemoryDecks({ decks: mergedDecks, deleted_ids: mergedTombstones });
+        if (Array.isArray(pushed.deleted_ids)) {
+          saveDeletedTombstones(ownerKey, pushed.deleted_ids);
+        }
+        if (Array.isArray(pushed.decks) && pushed.decks.length > 0) {
+          mergedDecks = pushed.decks as MemoryDeck[];
+        }
+      }
+      if (mergedDecks.length > 0) {
+        saveDecks(ownerKey, mergedDecks, true, false);
+      }
+      return mergedDecks.length > 0 ? mergedDecks : loadDecks(ownerKey);
+    } catch {
+      return loadDecks(ownerKey);
+    } finally {
+      syncInFlight.delete(ownerKey);
+    }
+  })();
+
+  syncInFlight.set(ownerKey, job);
+  return job;
 }
 
 export function shuffleArray<T>(arr: T[]): T[] {

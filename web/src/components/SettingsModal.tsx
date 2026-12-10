@@ -12,6 +12,7 @@ import {
   loadAssistantSkills,
   loadMetaSearchPrefs,
   loadNotificationPrefs,
+  loadReadingPrefs,
   loadUserLinguisticsPrefs,
   loadWorkbenchToolsPrefs,
   parseSkillFileToItems,
@@ -21,6 +22,7 @@ import {
   saveLocalLinguisticsPrefs,
   saveLocalMetaSearchPrefs,
   saveLocalNotificationPrefs,
+  saveLocalReadingPrefs,
   saveLocalWorkbenchToolsPrefs,
   saveUserLLM,
 } from '../api';
@@ -37,6 +39,7 @@ import {
   MetaSearchPreset,
   NotificationSettings,
   PinyinToneStyle,
+  ReadingPrefs,
   SystemStatus,
   TranslateEngineMode,
   TTSEngineMode,
@@ -183,6 +186,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
   const [wbTools, setWbTools] = useState<WorkbenchToolsConfig>(() => loadWorkbenchToolsPrefs(null, uid));
   const [notifyPrefs, setNotifyPrefs] = useState<NotificationSettings>(() => loadNotificationPrefs(null, uid));
   const [archivePolicy, setArchivePolicy] = useState<ArchivePolicy>(() => loadArchivePolicyPrefs(null, uid));
+  const [readingPrefs, setReadingPrefs] = useState<ReadingPrefs>(() => loadReadingPrefs(null, uid));
   const [globalPrompt, setGlobalPrompt] = useState<string>(() => loadAssistantGlobalPrompt(null, uid));
   const [skills, setSkills] = useState<AssistantSkill[]>(() => loadAssistantSkills(null, uid));
   const [newSkillOpen, setNewSkillOpen] = useState(false);
@@ -221,6 +225,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     setWbTools(loadWorkbenchToolsPrefs(null, uid));
     setNotifyPrefs(loadNotificationPrefs(null, uid));
     setArchivePolicy(loadArchivePolicyPrefs(null, uid));
+    setReadingPrefs(loadReadingPrefs(null, uid));
     setGlobalPrompt(loadAssistantGlobalPrompt(null, uid));
     setSkills(loadAssistantSkills(null, uid));
   }, [uid]);
@@ -232,6 +237,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
       setWbTools(loadWorkbenchToolsPrefs(null, uid));
       setNotifyPrefs(loadNotificationPrefs(null, uid));
       setArchivePolicy(loadArchivePolicyPrefs(null, uid));
+      setReadingPrefs(loadReadingPrefs(null, uid));
       setGlobalPrompt(loadAssistantGlobalPrompt(null, uid));
       setSkills(loadAssistantSkills(null, uid));
     };
@@ -270,6 +276,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             setWbTools(loadWorkbenchToolsPrefs(mergedServerPrefs, uid));
             setNotifyPrefs(loadNotificationPrefs(mergedServerPrefs, uid));
             setArchivePolicy(loadArchivePolicyPrefs(mergedServerPrefs, uid));
+            setReadingPrefs(loadReadingPrefs(mergedServerPrefs, uid));
             setGlobalPrompt(loadAssistantGlobalPrompt(mergedServerPrefs, uid));
             setSkills(loadAssistantSkills(mergedServerPrefs, uid));
             saveUserLLM(
@@ -302,6 +309,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
           setWbTools(loadWorkbenchToolsPrefs(c.prefs, uid));
           setNotifyPrefs(loadNotificationPrefs(c.prefs, uid));
           setArchivePolicy(loadArchivePolicyPrefs(c.prefs, uid));
+          setReadingPrefs(loadReadingPrefs(c.prefs, uid));
           setGlobalPrompt(loadAssistantGlobalPrompt(c.prefs, uid));
           setSkills(loadAssistantSkills(c.prefs, uid));
         }
@@ -409,6 +417,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     saveLocalWorkbenchToolsPrefs(wbTools, uid);
     saveLocalNotificationPrefs(notifyPrefs, uid);
     saveLocalArchivePolicyPrefs(archivePolicy, uid);
+    saveLocalReadingPrefs(readingPrefs, uid);
     saveLocalAssistantGlobalPrompt(globalPrompt, uid);
     saveLocalAssistantSkills(skills, uid);
     if (!IS_PORTABLE_EDITION && window.go?.main?.App?.SetBackgroundMode) {
@@ -421,6 +430,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
       workbench_tools: wbTools,
       notifications: notifyPrefs,
       archive_policy: archivePolicy,
+      immersive_reading: { enabled: readingPrefs.immersive_enabled },
       assistant_global_prompt: globalPrompt,
       assistant_skills: skills,
     };
@@ -791,6 +801,21 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                 {customPack ? `${t('settings.lang.loaded')}${customPack.name}` : t('settings.lang.none')}
               </div>
+            </div>
+            <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, cursor: 'pointer' }}>
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>沉浸阅读模式</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                    在文档区翻页或专注停留时自动收起四周栏位，触碰顶部或底部区域恢复（默认开启）
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={readingPrefs.immersive_enabled}
+                  onChange={(e) => setReadingPrefs({ immersive_enabled: e.target.checked })}
+                />
+              </label>
             </div>
           </section>
 

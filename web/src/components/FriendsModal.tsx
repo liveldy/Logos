@@ -6,6 +6,7 @@ import {
   Copy,
   GraduationCap,
   MessageSquare,
+  QrCode,
   RefreshCw,
   Search,
   Send,
@@ -51,6 +52,7 @@ export const FriendsModal: React.FC<Props> = ({
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState<'list' | 'requests' | 'add'>(initialAddFriendId ? 'add' : 'list');
   const [copiedId, setCopiedId] = useState(false);
+  const [showMobileQr, setShowMobileQr] = useState(false);
 
   const [query, setQuery] = useState(initialAddFriendId || '');
   const [searching, setSearching] = useState(false);
@@ -398,37 +400,34 @@ export const FriendsModal: React.FC<Props> = ({
               ) : (
                 <>
                   {/* My User ID bar */}
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 8,
-                      flexWrap: 'wrap',
-                      padding: '8px 12px',
-                      borderRadius: 10,
-                      background: 'var(--bg-elevated)',
-                      border: '1px solid var(--border)',
-                      marginBottom: 10,
-                      flexShrink: 0,
-                    }}
-                  >
-                    <div style={{ fontSize: 12.5 }}>
-                      我的用户 ID：<code className="mono" style={{ fontWeight: 600 }}>{myId}</code>
+                  <div className="friends-my-id-bar">
+                    <div className="friends-my-id-text">
+                      <span className="friends-my-id-label">我的用户 ID</span>
+                      <code className="mono friends-my-id-code" title={myId}>{myId}</code>
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => {
-                        void navigator.clipboard.writeText(myId).then(() => {
-                          setCopiedId(true);
-                          dialog.toast('已复制用户 ID', 'success');
-                          setTimeout(() => setCopiedId(false), 1500);
-                        });
-                      }}
-                    >
-                      {copiedId ? <Check size={12} /> : <Copy size={12} />} {copiedId ? '已复制' : '复制我的 ID'}
-                    </button>
+                    <div className="friends-my-id-actions">
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(myId).then(() => {
+                            setCopiedId(true);
+                            dialog.toast('已复制用户 ID', 'success');
+                            setTimeout(() => setCopiedId(false), 1500);
+                          });
+                        }}
+                      >
+                        {copiedId ? <Check size={12} /> : <Copy size={12} />} {copiedId ? '已复制' : '复制 ID'}
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn btn-sm friends-mobile-qr-toggle ${showMobileQr ? 'btn-primary' : ''}`}
+                        onClick={() => setShowMobileQr((v) => !v)}
+                        aria-expanded={showMobileQr}
+                      >
+                        <QrCode size={12} /> {showMobileQr ? '收起名片' : '我的名片'}
+                      </button>
+                    </div>
                   </div>
 
                   {/* Sub-tabs */}
@@ -464,31 +463,42 @@ export const FriendsModal: React.FC<Props> = ({
                         </div>
                       ) : (
                   friends.map((f) => (
-                    <div key={f.id} className="storage-item-row">
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
-                        <div className="vault-avatar-fallback" style={{ width: 34, height: 34, fontSize: 13 }}>
+                    <div key={f.id} className="friend-item-card">
+                      <div className="friend-item-main">
+                        <div className="vault-avatar-fallback friend-item-avatar">
                           {(f.remark || f.display_name || f.username || 'F').slice(0, 1).toUpperCase()}
                         </div>
-                        <div style={{ minWidth: 0, flex: 1 }}>
-                          <div style={{ fontWeight: 600, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <span>{f.remark || f.display_name}</span>
-                            {f.remark && <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>({f.display_name})</span>}
-                            <span className="badge mono" style={{ fontSize: 10 }}>{f.friend_id}</span>
+                        <div className="friend-item-info">
+                          <div className="friend-item-head">
+                            <span className="friend-item-name">{f.remark || f.display_name}</span>
+                            {f.remark && <span className="friend-item-subname">({f.display_name})</span>}
+                            <button
+                              type="button"
+                              className="badge mono friend-id-pill"
+                              title={`点击复制完整 ID：${f.friend_id}`}
+                              onClick={() => {
+                                void navigator.clipboard.writeText(f.friend_id).then(() => {
+                                  dialog.toast('已复制好友 ID', 'success');
+                                });
+                              }}
+                            >
+                              {f.friend_id.length > 10 ? `${f.friend_id.slice(0, 8)}…` : f.friend_id}
+                            </button>
                             {(f.unread_count || 0) > 0 && (
                               <span className="badge badge-danger" style={{ fontSize: 10 }}>{f.unread_count} 未读</span>
                             )}
                           </div>
                           {f.last_message?.content ? (
-                            <div style={{ fontSize: 11.5, color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 280 }}>
-                              {f.last_message.sender_type === 'ai_assistant' ? `[AI] ` : ''}
+                            <div className="friend-item-preview">
+                              {f.last_message.sender_type === 'ai_assistant' ? '[AI] ' : ''}
                               {f.last_message.content.replace(/\s+/g, ' ')}
                             </div>
                           ) : (
-                            <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>@{f.username}</div>
+                            <div className="friend-item-preview">@{f.username}</div>
                           )}
                         </div>
                       </div>
-                      <div className="storage-row-actions">
+                      <div className="friend-item-actions">
                         <button
                           type="button"
                           className="btn btn-sm btn-primary"
@@ -526,7 +536,7 @@ export const FriendsModal: React.FC<Props> = ({
                         <button type="button" className="btn btn-sm" onClick={() => void handleEditRemark(f)} title="改备注">
                           备注
                         </button>
-                        <button type="button" className="btn btn-sm btn-danger" onClick={() => void handleRemove(f)} title="删除好友">
+                        <button type="button" className="btn btn-sm btn-danger" onClick={() => void handleRemove(f)} title="删除好友" aria-label="删除好友">
                           <UserMinus size={12} />
                         </button>
                       </div>
@@ -547,9 +557,11 @@ export const FriendsModal: React.FC<Props> = ({
                       incoming.map((r) => (
                         <div key={r.id} className="storage-item-row" style={{ marginBottom: 6 }}>
                           <div style={{ minWidth: 0, flex: 1 }}>
-                            <div style={{ fontWeight: 600, fontSize: 13 }}>
-                              {r.from_user?.display_name || r.from_user_id}
-                              <span className="badge mono" style={{ marginLeft: 6, fontSize: 10 }}>{r.from_user_id}</span>
+                            <div style={{ fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <span>{r.from_user?.display_name || r.from_user_id}</span>
+                              <span className="badge mono friend-id-pill" title={r.from_user_id}>
+                                {r.from_user_id.length > 10 ? `${r.from_user_id.slice(0, 8)}…` : r.from_user_id}
+                              </span>
                             </div>
                             {r.message && <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>附言：{r.message}</div>}
                           </div>
@@ -576,9 +588,11 @@ export const FriendsModal: React.FC<Props> = ({
                       outgoing.map((r) => (
                         <div key={r.id} className="storage-item-row" style={{ marginBottom: 6 }}>
                           <div style={{ minWidth: 0, flex: 1 }}>
-                            <div style={{ fontWeight: 600, fontSize: 13 }}>
-                              {r.to_user?.display_name || r.to_user_id}
-                              <span className="badge mono" style={{ marginLeft: 6, fontSize: 10 }}>{r.to_user_id}</span>
+                            <div style={{ fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <span>{r.to_user?.display_name || r.to_user_id}</span>
+                              <span className="badge mono friend-id-pill" title={r.to_user_id}>
+                                {r.to_user_id.length > 10 ? `${r.to_user_id.slice(0, 8)}…` : r.to_user_id}
+                              </span>
                             </div>
                             <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>等待对方确认</div>
                           </div>
@@ -630,7 +644,9 @@ export const FriendsModal: React.FC<Props> = ({
                         <div style={{ minWidth: 0, flex: 1 }}>
                           <div style={{ fontWeight: 600, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                             <span>{u.display_name || u.username}</span>
-                            <span className="badge mono" style={{ fontSize: 10.5 }}>{u.id}</span>
+                            <span className="badge mono friend-id-pill" title={u.id}>
+                              {u.id.length > 10 ? `${u.id.slice(0, 8)}…` : u.id}
+                            </span>
                           </div>
                           <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>@{u.username}</div>
                         </div>
@@ -658,8 +674,8 @@ export const FriendsModal: React.FC<Props> = ({
               )}
             </div>
 
-            {/* Permanent embedded Friend QR Card — loaded directly inside the fixed Friends modal */}
-            <aside className="friends-qr-aside" aria-label="我的好友二维码名片">
+            {/* Permanent embedded Friend QR Card on desktop; collapsible toggle on mobile */}
+            <aside className={`friends-qr-aside ${showMobileQr ? 'is-mobile-open' : ''}`} aria-label="我的好友二维码名片">
               <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text)' }}>我的好友二维码名片</div>
               <LogosQRCardContent
                 compact

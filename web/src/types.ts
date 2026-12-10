@@ -1027,3 +1027,21 @@ export interface CollabProjectDetail {
   messages: CollabMessage[];
   locks: CollabDocLock[];
 }
+
+export interface ReadingPrefs {
+  immersive_enabled: boolean;
+}
+
+export interface ReadingInsightRecord {
+  target_type: 'doc' | 'book';
+  target_id: string;
+  progress_pct: number;
+  read_seconds: number;
+  last_doc_id?: string;
+  last_chapter_idx?: number;
+  ai_summary?: string;
+  summary_words?: number;
+  summary_est_minutes?: number;
+  summary_generated_at?: string;
+  updated_at: string;
+}
