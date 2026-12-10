@@ -3647,6 +3647,118 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     }
   }, [ctxMenu]);
 
+  const readCurrentSelection = useCallback((source: 'editor' | 'visual' | 'preview') => {
+    if (source === 'editor' && editorRef.current) {
+      const s = editorRef.current.selectionStart ?? 0;
+      const e = editorRef.current.selectionEnd ?? s;
+      return {
+        selectedText: editorRef.current.value.slice(s, e),
+        selStart: s,
+        selEnd: e,
+      };
+    }
+    if (source === 'visual') {
+      const info = visualEditorRef.current?.getSelectionInfo?.();
+      if (info) {
+        return {
+          selectedText: info.selectedText,
+          selStart: info.from,
+          selEnd: info.to,
+        };
+      }
+      return {
+        selectedText: window.getSelection()?.toString() || '',
+        selStart: 0,
+        selEnd: 0,
+      };
+    }
+    return {
+      selectedText: window.getSelection()?.toString() || '',
+      selStart: 0,
+      selEnd: 0,
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isCoarseOrMobileViewport()) return;
+    const clearTimer = () => {
+      if (touchSelTimerRef.current !== null) {
+        window.clearTimeout(touchSelTimerRef.current);
+        touchSelTimerRef.current = null;
+      }
+    };
+    const onSelectionChange = () => {
+      const pending = pendingTouchSelRef.current;
+      if (!pending) return;
+      if (Date.now() - pending.armedAt > 15000) {
+        pendingTouchSelRef.current = null;
+        clearTimer();
+        return;
+      }
+      const cur = readCurrentSelection(pending.source);
+      if (!cur.selectedText.trim()) {
+        clearTimer();
+        if (pending.sawInitialWord && Date.now() - pending.armedAt > 400) {
+          pendingTouchSelRef.current = null;
+        }
+        return;
+      }
+      const curKey = `${pending.source}:${cur.selStart}:${cur.selEnd}:${cur.selectedText}`;
+      if (!pending.sawInitialWord && Date.now() - pending.armedAt < 280) {
+        pending.initialKey = curKey;
+        pending.sawInitialWord = true;
+        return;
+      }
+      if (curKey === pending.initialKey) {
+        return;
+      }
+      clearTimer();
+      touchSelTimerRef.current = window.setTimeout(() => {
+        touchSelTimerRef.current = null;
+        const active = pendingTouchSelRef.current;
+        if (!active) return;
+        const finalSel = readCurrentSelection(active.source);
+        if (!finalSel.selectedText.trim()) {
+          pendingTouchSelRef.current = null;
+          return;
+        }
+        pendingTouchSelRef.current = null;
+        let anchorX = lastDocTouchRef.current?.x ?? Math.round(window.innerWidth * 0.2);
+        let anchorY = lastDocTouchRef.current?.y ?? Math.round(window.innerHeight * 0.35);
+        if (active.source !== 'editor') {
+          const domSel = window.getSelection();
+          if (domSel && domSel.rangeCount > 0) {
+            const rect = domSel.getRangeAt(0).getBoundingClientRect();
+            if (rect.width > 0 || rect.height > 0) {
+              anchorX = rect.left;
+              anchorY = rect.bottom + 10 <= window.innerHeight - 280 ? rect.bottom + 10 : rect.top - 260;
+            }
+          }
+        } else if (editorRef.current) {
+          const taRect = editorRef.current.getBoundingClientRect();
+          anchorX = Math.max(taRect.left + 16, anchorX);
+          anchorY = Math.max(taRect.top + 24, Math.min(taRect.bottom - 120, anchorY + 24));
+        }
+        setCtxMenu({
+          x: Math.max(8, Math.min(anchorX, Math.max(8, window.innerWidth - 260))),
+          y: Math.max(8, Math.min(anchorY, Math.max(8, window.innerHeight - 380))),
+          source: active.source,
+          selectedText: finalSel.selectedText,
+          selStart: finalSel.selStart,
+          selEnd: finalSel.selEnd,
+        });
+      }, 420);
+    };
+    const ta = editorRef.current;
+    document.addEventListener('selectionchange', onSelectionChange);
+    ta?.addEventListener('selectionchange', onSelectionChange);
+    return () => {
+      clearTimer();
+      document.removeEventListener('selectionchange', onSelectionChange);
+      ta?.removeEventListener('selectionchange', onSelectionChange);
+    };
+  }, [doc?.id, viewMode, readCurrentSelection]);
+
   if (!doc) {
     return (
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', padding: 20, textAlign: 'center', gap: 10 }}>
@@ -3783,38 +3895,6 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     }
   };
 
-  const readCurrentSelection = useCallback((source: 'editor' | 'visual' | 'preview') => {
-    if (source === 'editor' && editorRef.current) {
-      const s = editorRef.current.selectionStart ?? 0;
-      const e = editorRef.current.selectionEnd ?? s;
-      return {
-        selectedText: editorRef.current.value.slice(s, e),
-        selStart: s,
-        selEnd: e,
-      };
-    }
-    if (source === 'visual') {
-      const info = visualEditorRef.current?.getSelectionInfo?.();
-      if (info) {
-        return {
-          selectedText: info.selectedText,
-          selStart: info.from,
-          selEnd: info.to,
-        };
-      }
-      return {
-        selectedText: window.getSelection()?.toString() || '',
-        selStart: 0,
-        selEnd: 0,
-      };
-    }
-    return {
-      selectedText: window.getSelection()?.toString() || '',
-      selStart: 0,
-      selEnd: 0,
-    };
-  }, []);
-
   const recordDocSurfaceTouchStart = (
     e: React.TouchEvent,
     source: 'editor' | 'visual' | 'preview',
@@ -3839,86 +3919,6 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       }
     }
   };
-
-  useEffect(() => {
-    if (!isCoarseOrMobileViewport()) return;
-    const clearTimer = () => {
-      if (touchSelTimerRef.current !== null) {
-        window.clearTimeout(touchSelTimerRef.current);
-        touchSelTimerRef.current = null;
-      }
-    };
-    const onSelectionChange = () => {
-      const pending = pendingTouchSelRef.current;
-      if (!pending) return;
-      if (Date.now() - pending.armedAt > 15000) {
-        pendingTouchSelRef.current = null;
-        clearTimer();
-        return;
-      }
-      const cur = readCurrentSelection(pending.source);
-      if (!cur.selectedText.trim()) {
-        clearTimer();
-        if (pending.sawInitialWord && Date.now() - pending.armedAt > 400) {
-          pendingTouchSelRef.current = null;
-        }
-        return;
-      }
-      const curKey = `${pending.source}:${cur.selStart}:${cur.selEnd}:${cur.selectedText}`;
-      if (!pending.sawInitialWord && Date.now() - pending.armedAt < 280) {
-        pending.initialKey = curKey;
-        pending.sawInitialWord = true;
-        return;
-      }
-      if (curKey === pending.initialKey) {
-        return;
-      }
-      clearTimer();
-      touchSelTimerRef.current = window.setTimeout(() => {
-        touchSelTimerRef.current = null;
-        const active = pendingTouchSelRef.current;
-        if (!active) return;
-        const finalSel = readCurrentSelection(active.source);
-        if (!finalSel.selectedText.trim()) {
-          pendingTouchSelRef.current = null;
-          return;
-        }
-        pendingTouchSelRef.current = null;
-        let anchorX = lastDocTouchRef.current?.x ?? Math.round(window.innerWidth * 0.2);
-        let anchorY = lastDocTouchRef.current?.y ?? Math.round(window.innerHeight * 0.35);
-        if (active.source !== 'editor') {
-          const domSel = window.getSelection();
-          if (domSel && domSel.rangeCount > 0) {
-            const rect = domSel.getRangeAt(0).getBoundingClientRect();
-            if (rect.width > 0 || rect.height > 0) {
-              anchorX = rect.left;
-              anchorY = rect.bottom + 10 <= window.innerHeight - 280 ? rect.bottom + 10 : rect.top - 260;
-            }
-          }
-        } else if (editorRef.current) {
-          const taRect = editorRef.current.getBoundingClientRect();
-          anchorX = Math.max(taRect.left + 16, anchorX);
-          anchorY = Math.max(taRect.top + 24, Math.min(taRect.bottom - 120, anchorY + 24));
-        }
-        setCtxMenu({
-          x: Math.max(8, Math.min(anchorX, Math.max(8, window.innerWidth - 260))),
-          y: Math.max(8, Math.min(anchorY, Math.max(8, window.innerHeight - 380))),
-          source: active.source,
-          selectedText: finalSel.selectedText,
-          selStart: finalSel.selStart,
-          selEnd: finalSel.selEnd,
-        });
-      }, 420);
-    };
-    const ta = editorRef.current;
-    document.addEventListener('selectionchange', onSelectionChange);
-    ta?.addEventListener('selectionchange', onSelectionChange);
-    return () => {
-      clearTimer();
-      document.removeEventListener('selectionchange', onSelectionChange);
-      ta?.removeEventListener('selectionchange', onSelectionChange);
-    };
-  }, [doc?.id, viewMode, readCurrentSelection]);
 
   const openDocContextMenu = (
     e: React.MouseEvent,

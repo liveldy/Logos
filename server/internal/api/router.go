@@ -204,7 +204,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.8.0"
+const CurrentAppVersion = "1.8.1"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1649,7 +1649,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.0.9"
+	portableVer := "1.0.10"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1658,7 +1658,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 优化移动端与网页端布局：修复好友卡片按钮与 ID 重叠，精简顶栏、编辑器操作栏与移动端底部状态栏\n2. 改进移动端文档长按交互：文字区长按仅触发选词并等待拖动手柄选区后弹出菜单，无文字区长按直接打开菜单\n3. 知识库书籍/文档/正文右键菜单新增「阅读信息」弹窗，支持自动统计阅读进度与时间并生成持久化固定格式 AI 阅读摘要\n4. 新增「沉浸阅读模式」（默认开启）：文档翻页或停留自动隐藏四周栏位并在底部以“阅读量/阅读进度 时间估计/阅读时间”展示，触碰顶部或底部区域恢复\n5. 工作台记忆工具词汇库与进度现已支持 Holos 账号三端互通同步；同步更新离线便携版 v1.0.9（Logos-Portable-v1.0.9.exe）",
+		"changelog":               "1. 修复启动进入知识库打开文档时触发 React error #310（Hook 渲染顺序错位）导致应用白屏及无法恢复的问题\n2. 同步包含 v1.8.0 全部特性：移动端与网页端布局优化、移动端触控选词后弹菜单、知识库「阅读信息」统计与持久化 AI 摘要、沉浸阅读模式、记忆工具跨端账号同步\n3. 同步更新离线便携版 v1.0.10（Logos-Portable-v1.0.10.exe）",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,
