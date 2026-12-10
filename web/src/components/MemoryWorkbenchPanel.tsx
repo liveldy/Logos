@@ -158,7 +158,6 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
   const [wrongPulse, setWrongPulse] = useState<boolean>(false);
   const [flashHint, setFlashHint] = useState<{ index: number; char: string; nonce: number } | null>(null);
   const flashHintTimerRef = useRef<number | null>(null);
-  const [cardMistakeCount, setCardMistakeCount] = useState<number>(0);
   const cardMistakeCountRef = useRef<number>(0);
   const [cardSolvedNotice, setCardSolvedNotice] = useState<'ok' | 'revealed' | null>(null);
 
@@ -554,7 +553,6 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
     setTypedChars('');
     setWrongPulse(false);
     setFlashHint(null);
-    setCardMistakeCount(0);
     setCardSolvedNotice(null);
     setSelectedChoiceIdx(null);
     setWrongChoiceIndices([]);
@@ -793,9 +791,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
         setTimeout(() => advanceNextCard(passedOk), 520);
       }
     } else {
-      const nextErr = cardMistakeCountRef.current + 1;
-      cardMistakeCountRef.current = nextErr;
-      setCardMistakeCount(nextErr);
+      cardMistakeCountRef.current += 1;
       setWrongPulse(true);
       window.setTimeout(() => setWrongPulse(false), 320);
       triggerSlotFlashHint(step.expectedPos, step.expectedChar);
@@ -852,9 +848,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
     if (!session || session.finished || cardSolvedNotice) return;
     const card = session.queue[session.index];
     if (!card) return;
-    const nextErr = Math.max(2, cardMistakeCountRef.current + 1);
-    cardMistakeCountRef.current = nextErr;
-    setCardMistakeCount(nextErr);
+    cardMistakeCountRef.current = Math.max(2, cardMistakeCountRef.current + 1);
     typedCharsRef.current = card.word;
     setTypedChars(card.word);
     setFlashHint(null);
@@ -879,12 +873,10 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
       return;
     }
 
-    const nextErr = cardMistakeCountRef.current + 1;
-    cardMistakeCountRef.current = nextErr;
-    setCardMistakeCount(nextErr);
+    cardMistakeCountRef.current += 1;
     setWrongChoiceIndices((prev) => (prev.includes(idx) ? prev : [...prev, idx]));
 
-    if (nextErr < 2) {
+    if (cardMistakeCountRef.current < 2) {
       // First wrong choice gets a forgiveness pass: highlight wrong option and let user retry once
       setWrongPulse(true);
       window.setTimeout(() => setWrongPulse(false), 320);
@@ -1132,22 +1124,6 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
               </div>
 
               <div className="memory-practice-controls">
-                <div className="memory-mistake-status">
-                  {cardMistakeCount === 0 && (
-                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      {useCustomAlphaKeyboard
-                        ? '请使用下方 26 字母键盘依次拼写（首次失误自动提示且不计入错词）'
-                        : '直接敲击键盘输入（首次失误自动闪现提示且不计入错词）'}
-                    </span>
-                  )}
-                  {cardMistakeCount === 1 && (
-                    <span className="badge badge-warn">已提示 1 次（首次失误不计错词 · 再错计为错词）</span>
-                  )}
-                  {cardMistakeCount >= 2 && (
-                    <span className="badge badge-danger">已失误 {cardMistakeCount} 次 · 本词记入错词加强</span>
-                  )}
-                </div>
-
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
                   {session.method === 'dictation' && (
                     <button
@@ -1230,9 +1206,6 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                     <BookOpen size={13} /> 词典
                   </button>
                 </div>
-                {cardMistakeCount === 1 && selectedChoiceIdx === null && (
-                  <span className="badge badge-warn">首次选错不计入错词，请再选一次</span>
-                )}
                 {currentCard.infoCols.length > 1 && (
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
                     {currentCard.infoCols.map((val, cIdx) => {
