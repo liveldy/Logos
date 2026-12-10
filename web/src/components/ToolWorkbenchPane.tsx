@@ -38,6 +38,7 @@ import { Book, CloudUser, DiagramReplaceSource, DocSummary, Document, FeatureMod
 import { isDocEffectivelyArchived } from '../utils/bookUtils';
 import { taskStatus } from '../utils/taskStatus';
 import { CollabPanel } from './CollabPanel';
+import { CustomSelect } from './CustomSelect';
 import { MarkdownLatexView, renderDiagramToSVGString } from './MarkdownLatexView';
 import { QuizSourceMeta, QuizWorkbenchPanel, TeachingQuizContextMeta } from './QuizWorkbenchPanel';
 import { MemoryWorkbenchPanel } from './MemoryWorkbenchPanel';
@@ -422,6 +423,7 @@ text (270,320) : 自由画笔与公式标注 $y = f(x)$ | color=#dc2626,fs=14,bo
 
 interface Props {
   ownerKey?: string;
+  isMobileDevice?: boolean;
   toolsMeta?: ToolMeta[];
   activeTab: ToolWorkbenchTab;
   onTabChange: (t: ToolWorkbenchTab) => void;
@@ -455,6 +457,7 @@ interface Props {
 
 export const ToolWorkbenchPane: React.FC<Props> = ({
   ownerKey = 'guest',
+  isMobileDevice = false,
   toolsMeta = [],
   activeTab,
   onTabChange,
@@ -1452,13 +1455,13 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
 
                 {convDir === 'import' && (
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <select className="select" style={{ width: 'auto', minWidth: 148 }} value={convMode} onChange={(e) => setConvMode(e.target.value)}>
+                    <CustomSelect className="select" style={{ width: 'auto', minWidth: 148 }} sheetTitle="选择识别模式" value={convMode} onChange={(e) => setConvMode(e.target.value)}>
                       <option value="auto">智能混合</option>
                       <option value="formula">纯公式识别</option>
                       <option value="fast_ocr">纯文字 OCR</option>
                       <option value="fast">PDF 原生提取</option>
                       <option value="ocr_all">PDF 深度 OCR</option>
-                    </select>
+                    </CustomSelect>
                     <input
                       className="input"
                       style={{ width: 150 }}
@@ -1687,12 +1690,12 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                   value={searchQ}
                   onChange={(e) => setSearchQ(e.target.value)}
                 />
-                <select className="select" style={{ width: 150 }} value={searchPreset} onChange={(e) => setSearchPreset(e.target.value)}>
+                <CustomSelect className="select" style={{ width: 150 }} sheetTitle="选择搜索范围" value={searchPreset} onChange={(e) => setSearchPreset(e.target.value)}>
                   <option value="all">全引擎聚合</option>
                   <option value="web">通用网页</option>
                   <option value="academic">学术论文 & 百科</option>
                   <option value="code">GitHub & 技术</option>
-                </select>
+                </CustomSelect>
                 <button className="btn btn-primary" type="submit" disabled={searchBusy}>
                   <Search size={15} /> {searchBusy ? '检索中...' : '聚合搜索'}
                 </button>
@@ -1871,9 +1874,10 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                         <Camera size={13} /> 拍照
                       </button>
                     )}
-                    <select
+                    <CustomSelect
                       className="select"
                       style={{ width: 'auto', minWidth: 156 }}
+                      sheetTitle="选择目标图形引擎"
                       value={diagImgTarget}
                       onChange={(e) => setDiagImgTarget(e.target.value)}
                     >
@@ -1888,7 +1892,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                       <option value="block">Block · 控制学方框图</option>
                       <option value="sfg">SFG · 信号流图</option>
                       <option value="draw">Draw · 自定义绘图</option>
-                    </select>
+                    </CustomSelect>
                     <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: 'var(--text-muted)', cursor: 'pointer' }}>
                       <input
                         type="checkbox"
@@ -2199,6 +2203,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
         {activeTab === 'memory' && workbenchTools.memory && (
           <MemoryWorkbenchPanel
             ownerKey={ownerKey}
+            isMobileDevice={isMobileDevice}
             docs={docs}
             books={books}
             allowArchivedTools={allowArchivedTools}
@@ -2380,7 +2385,9 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                   <>
                     <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
                       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                        <select
+                        <CustomSelect
+                          className="select"
+                          sheetTitle="选择自定义工具"
                           value={cur.id}
                           onChange={(e) => {
                             setSelectedCustomToolId(e.target.value);
@@ -2394,7 +2401,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                               {ct.zh_name || ct.name || ct.id} ({ct.id})
                             </option>
                           ))}
-                        </select>
+                        </CustomSelect>
                         <span className="badge">{cur.kind}</span>
                       </div>
                       {cur.description && (

@@ -1086,3 +1086,102 @@ export interface ReadingInsightRecord {
   study_generated_at?: string;
   updated_at: string;
 }
+
+export interface DictionaryBilingualPair {
+  en: string;
+  cn?: string;
+  source?: string;
+}
+
+export interface OxfordSense {
+  number?: string;
+  section?: string;
+  cefr?: string;
+  labels?: string;
+  pattern?: string;
+  def_en: string;
+  def_cn?: string;
+  synonyms?: string[];
+  examples?: DictionaryBilingualPair[];
+}
+
+export interface OxfordIdiom {
+  idiom: string;
+  labels?: string;
+  def_en: string;
+  examples?: string[];
+}
+
+export interface OxfordPOSBlock {
+  headword?: string;
+  pos: string;
+  cefr?: string;
+  oxford_level?: string;
+  uk_ipa?: string;
+  us_ipa?: string;
+  uk_audio?: string;
+  us_audio?: string;
+  inflections?: string[];
+  senses: OxfordSense[];
+  idioms?: OxfordIdiom[];
+  phrasal_verbs?: string[];
+  word_origin?: string;
+}
+
+export interface OxfordBilingualSense {
+  pos: string;
+  detail_pos?: string;
+  mean: string;
+  exam_tags?: string[];
+  examples?: DictionaryBilingualPair[];
+}
+
+export interface CollinsSense {
+  index: number;
+  pos?: string;
+  pos_tips?: string;
+  register?: string;
+  def_text: string;
+  examples?: DictionaryBilingualPair[];
+}
+
+export interface CollinsEntryGroup {
+  super_headword?: string;
+  headword?: string;
+  phonetic?: string;
+  senses: CollinsSense[];
+}
+
+export interface CollinsSection {
+  star_rating?: number;
+  entries: CollinsEntryGroup[];
+}
+
+export interface DictionaryLookupResult {
+  word: string;
+  query: string;
+  phonetic: {
+    uk_ipa?: string;
+    us_ipa?: string;
+    uk_audio?: string;
+    us_audio?: string;
+  };
+  summary_cn?: Array<{ pos: string; tran: string }>;
+  exam_tags?: string[];
+  inflections?: Array<{ name: string; value: string }>;
+  oxford?: OxfordPOSBlock[];
+  oxford_bilingual?: OxfordBilingualSense[];
+  collins?: CollinsSection;
+  phrases?: Array<{ phrase: string; mean: string }>;
+  synonyms?: Array<{ pos?: string; tran?: string; words: string[] }>;
+  discriminate?: Array<{ title?: string; usages: Array<{ word: string; usage: string }> }>;
+  derivatives?: Array<{ pos?: string; words: Array<{ word: string; tran?: string }> }>;
+  etymology?: Array<{ source?: string; value: string }>;
+  bilingual_examples?: DictionaryBilingualPair[];
+  wordnet_en?: Array<{
+    pos?: string;
+    senses: Array<{ def: string; examples?: string[]; similar?: string[] }>;
+  }>;
+  sources_used: string[];
+  cached?: boolean;
+}

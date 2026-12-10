@@ -4,6 +4,7 @@ import { loadUserLinguisticsPrefs } from '../api';
 import { LinguisticsDisplayMode, TranslateResult } from '../types';
 import { PhoneticProcessResult } from '../utils/linguistics';
 import { ttsPlayer, TTSPlayerStatus } from '../utils/ttsPlayer';
+import { CustomSelect } from './CustomSelect';
 import { useDialog } from './DialogContext';
 
 export interface ActiveLinguisticsBubble {
@@ -43,9 +44,10 @@ export const TTSFloatingBar: React.FC<{ accountKey?: string }> = ({ accountKey }
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-        <select
+        <CustomSelect
           className="select mono"
           style={{ width: 'auto', padding: '3px 6px', fontSize: 11 }}
+          sheetTitle="选择朗读倍速"
           value={String(st.rate)}
           onChange={(e) => {
             const r = Number(e.target.value);
@@ -58,7 +60,7 @@ export const TTSFloatingBar: React.FC<{ accountKey?: string }> = ({ accountKey }
               {r}x
             </option>
           ))}
-        </select>
+        </CustomSelect>
         {st.engine !== 'android' && (
           <button
             type="button"

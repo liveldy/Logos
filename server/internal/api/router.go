@@ -204,7 +204,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.8.4"
+const CurrentAppVersion = "1.8.5"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -290,6 +290,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/tools/history", s.handleToolsHistory)
 	mux.HandleFunc("POST /api/tools/translate", s.handleTranslate)
 	mux.HandleFunc("POST /api/tools/phonetic", s.handlePhoneticLookup)
+	mux.HandleFunc("POST /api/tools/dictionary", s.handleDictionaryLookup)
+	mux.HandleFunc("GET /api/tools/dictionary", s.handleDictionaryLookup)
 	mux.HandleFunc("POST /api/tools/tts", s.handleTTS)
 	mux.HandleFunc("POST /api/tools/{toolId}/execute", s.handleToolExecute)
 	mux.HandleFunc("POST /api/tools/doc_convert/jobs", s.handleStartConvertJob)
@@ -1649,7 +1651,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.0.13"
+	portableVer := "1.0.14"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1658,7 +1660,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 共享区权限优化：由 Holos 管理员或顶级管理员发布及更新的文档、书籍与图像将直通免审并立即公开\n2. 移动端沉浸阅读体验升级：移除顶栏/底栏焦点触发退出限制，改为轻点屏幕任意位置（非滑动/拖动）即可恢复界面\n3. 架构精简：移除独立门户网站，主域名仅保留纯粹的三端一体 Web 应用与资源分发服务\n4. 同步更新离线便携版 v1.0.13（Logos-Portable-v1.0.13.exe）",
+		"changelog":               "1. 记忆工具全面升级：移动端内置专属 26 字母软键盘（不呼出系统键盘）、桌面端全屏专注模式比例放大占满屏幕、统一单框拼写输入、移除手动字母提示改用错位自动闪烁提示，并支持每词 1 次容错（首次失误不计入错词）\n2. 记忆工具新增权威「牛津词典 · 柯林斯词典」综合查词引擎：完整呈现英美音标发音、牛津分级/多词性释义/习语/词源、柯林斯 COBUILD 星级与双语全句解析、词态变化、短语搭配、同义词辨析与派生词族\n3. 全界面重塑自定义选择器（CustomSelect）：全面替换桌面端与移动端所有系统原生下拉框，移动端弹出高质感底部选择抽屉\n4. 同步更新离线便携版 v1.0.14（Logos-Portable-v1.0.14.exe）",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

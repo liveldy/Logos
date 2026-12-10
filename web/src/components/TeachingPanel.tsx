@@ -37,6 +37,7 @@ import {
 } from '../types';
 import { ttsPlayer } from '../utils/ttsPlayer';
 import { isDocEffectivelyArchived } from '../utils/bookUtils';
+import { CustomSelect } from './CustomSelect';
 import { useDialog } from './DialogContext';
 import { useFilePreview } from './FilePreviewModal';
 import { MarkdownLatexView } from './MarkdownLatexView';
@@ -662,9 +663,10 @@ export const TeachingPanel: React.FC<Props> = ({
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1, minHeight: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '6px 10px', borderRadius: 8, background: 'var(--bg-elevated)', border: '1px solid var(--border)' }}>
                   <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>当前讲次：</span>
-                  <select
+                  <CustomSelect
                     className="select"
                     style={{ width: 'auto', minWidth: 200, padding: '4px 8px', fontSize: 12.5 }}
+                    sheetTitle="切换当前讲次"
                     value={activeLesson?.id || ''}
                     onChange={(e) => setActiveLessonId(e.target.value)}
                   >
@@ -673,7 +675,7 @@ export const TeachingPanel: React.FC<Props> = ({
                         {l.sort_order}. {l.title} ({l.status === 'mastered' ? '已掌握' : l.status === 'in_progress' ? '学习中' : '待学习'})
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                   {activeLesson && (
                     <>
                       {canHumanEditCurriculum ? (
@@ -1106,8 +1108,9 @@ export const TeachingPanel: React.FC<Props> = ({
                 <form onSubmit={handleAddResource} className="studio-inline-form">
                   <strong style={{ fontSize: 12.5 }}>关联跨工作区教学资源（知识库 / 资源仓 / 笔记）</strong>
                   <div className="form-grid-2">
-                    <select
+                    <CustomSelect
                       className="select"
+                      sheetTitle="选择教学资源类型"
                       value={resKind}
                       onChange={(e) => {
                         setResKind(e.target.value as any);
@@ -1118,33 +1121,33 @@ export const TeachingPanel: React.FC<Props> = ({
                       <option value="kb_book">知识库书籍</option>
                       <option value="vault_file">资源仓文件 (PDF/音视频/图片等)</option>
                       <option value="note">自定义教学笔记</option>
-                    </select>
+                    </CustomSelect>
 
                     {resKind === 'kb_doc' && (
-                      <select className="select" value={resRefId} onChange={(e) => setResRefId(e.target.value)}>
+                      <CustomSelect className="select" sheetTitle="选择云端知识库文档" value={resRefId} onChange={(e) => setResRefId(e.target.value)}>
                         <option value="">选择云端知识库文档…</option>
                         {cloudDocs.map((d) => (
                           <option key={d.id} value={d.id}>{d.title}</option>
                         ))}
-                      </select>
+                      </CustomSelect>
                     )}
                     {resKind === 'kb_book' && (
-                      <select className="select" value={resRefId} onChange={(e) => setResRefId(e.target.value)}>
+                      <CustomSelect className="select" sheetTitle="选择云端知识库书籍" value={resRefId} onChange={(e) => setResRefId(e.target.value)}>
                         <option value="">选择云端知识库书籍…</option>
                         {cloudBooks.map((b) => (
                           <option key={b.id} value={b.id}>{b.title}</option>
                         ))}
-                      </select>
+                      </CustomSelect>
                     )}
                     {resKind === 'vault_file' && (
-                      <select className="select" value={resRefId} onChange={(e) => setResRefId(e.target.value)}>
+                      <CustomSelect className="select" sheetTitle="选择资源仓云端文件" value={resRefId} onChange={(e) => setResRefId(e.target.value)}>
                         <option value="">选择资源仓云端文件…</option>
                         {vaultFiles.map((f) => (
                           <option key={`${f.scope}:${f.rel_path}`} value={`${f.scope}:${f.rel_path}`}>
                             [{f.scope}] {f.rel_path}
                           </option>
                         ))}
-                      </select>
+                      </CustomSelect>
                     )}
                     {resKind === 'note' && (
                       <input className="input" value={resTitle} onChange={(e) => setResTitle(e.target.value)} placeholder="笔记/资料标题" />
@@ -1249,8 +1252,9 @@ export const TeachingPanel: React.FC<Props> = ({
               <div className="form-grid-2">
                 <div>
                   <label className="field-label">教学模式</label>
-                  <select
+                  <CustomSelect
                     className="select"
+                    sheetTitle="选择教学模式"
                     value={newMode}
                     onChange={(e) => {
                       const nextMode = e.target.value as 'ai_to_human' | 'human_to_human';
@@ -1264,15 +1268,15 @@ export const TeachingPanel: React.FC<Props> = ({
                   >
                     <option value="ai_to_human">AI 1 对 1（AI 教师全权授课与考核）</option>
                     <option value="human_to_human">好友 1 对 1（真人结对 + AI 助教）</option>
-                  </select>
+                  </CustomSelect>
                 </div>
                 <div>
                   <label className="field-label">难度层次</label>
-                  <select className="select" value={newLevel} onChange={(e) => setNewLevel(e.target.value)}>
+                  <CustomSelect className="select" sheetTitle="选择难度层次" value={newLevel} onChange={(e) => setNewLevel(e.target.value)}>
                     <option value="零基础">零基础</option>
                     <option value="进阶提升">进阶提升</option>
                     <option value="冲刺研究">冲刺研究</option>
-                  </select>
+                  </CustomSelect>
                 </div>
               </div>
 
@@ -1281,8 +1285,9 @@ export const TeachingPanel: React.FC<Props> = ({
                   <div>
                     <label className="field-label">选择好友</label>
                     <div style={{ display: 'flex', gap: 6 }}>
-                      <select
+                      <CustomSelect
                         className="select"
+                        sheetTitle="选择教学好友"
                         value={newPeerId}
                         onChange={(e) => setNewPeerId(e.target.value)}
                         style={{ flex: 1 }}
@@ -1293,7 +1298,7 @@ export const TeachingPanel: React.FC<Props> = ({
                             {f.remark || f.display_name} (@{f.username})
                           </option>
                         ))}
-                      </select>
+                      </CustomSelect>
                       {onOpenFriends && (
                         <button type="button" className="btn btn-sm" onClick={onOpenFriends}>
                           管理
@@ -1303,14 +1308,15 @@ export const TeachingPanel: React.FC<Props> = ({
                   </div>
                   <div>
                     <label className="field-label">我在课程中的身份</label>
-                    <select
+                    <CustomSelect
                       className="select"
+                      sheetTitle="选择课程身份"
                       value={newRoleOwner}
                       onChange={(e) => setNewRoleOwner(e.target.value as 'student' | 'teacher')}
                     >
                       <option value="student">学生（请好友指导）</option>
                       <option value="teacher">教师（辅导好友）</option>
-                    </select>
+                    </CustomSelect>
                   </div>
                 </div>
               )}
@@ -1340,9 +1346,10 @@ export const TeachingPanel: React.FC<Props> = ({
               <div className="form-grid-2">
                 <div>
                   <label className="field-label">课时数安排</label>
-                  <select
+                  <CustomSelect
                     className="select"
-                    value={newLessonCount}
+                    sheetTitle="选择课时数安排"
+                    value={String(newLessonCount)}
                     onChange={(e) => setNewLessonCount(Number(e.target.value))}
                   >
                     {newMode === 'ai_to_human' && (
@@ -1351,7 +1358,7 @@ export const TeachingPanel: React.FC<Props> = ({
                     {[2, 3, 4, 5, 6, 8, 10, 12, 16].map((cnt) => (
                       <option key={cnt} value={cnt}>{cnt} 讲课时</option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </div>
                 <div>
                   <label className="field-label">教学重点偏好（可选）</label>
@@ -1382,8 +1389,9 @@ export const TeachingPanel: React.FC<Props> = ({
                 <div className="form-grid-2">
                   <div>
                     <label className="field-label">从云端书籍添加</label>
-                    <select
+                    <CustomSelect
                       className="select"
+                      sheetTitle="添加云端书籍作为参考"
                       value=""
                       onChange={(e) => {
                         const id = e.target.value;
@@ -1402,12 +1410,13 @@ export const TeachingPanel: React.FC<Props> = ({
                             {b.title}
                           </option>
                         ))}
-                    </select>
+                    </CustomSelect>
                   </div>
                   <div>
                     <label className="field-label">从云端文档添加</label>
-                    <select
+                    <CustomSelect
                       className="select"
+                      sheetTitle="添加云端文档作为参考"
                       value=""
                       onChange={(e) => {
                         const id = e.target.value;
@@ -1429,7 +1438,7 @@ export const TeachingPanel: React.FC<Props> = ({
                             </option>
                           );
                         })}
-                    </select>
+                    </CustomSelect>
                   </div>
                 </div>
                 {(newRefBookIds.length > 0 || newRefDocIds.length > 0) && (

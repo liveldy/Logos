@@ -49,6 +49,7 @@ import { IS_PORTABLE_EDITION } from '../config/edition';
 import { useI18n } from '../i18n';
 import { browserLocalStore } from '../services/localStore';
 import { taskStatus } from '../utils/taskStatus';
+import { CustomSelect } from './CustomSelect';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
 import {
   AskUserPrompt,
@@ -1987,9 +1988,10 @@ export const ChatAssistantPane: React.FC<Props> = ({
             </>
           ) : (
             <>
-              <select
+              <CustomSelect
                 className="select"
                 style={{ width: 128, padding: '4px 6px', fontSize: 12 }}
+                sheetTitle="切换助手对话"
                 value={activeSession?.id || ''}
                 onChange={(e) => {
                   const found = sessions.find((s) => s.id === e.target.value);
@@ -2002,7 +2004,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
                     {s.active_run_id ? `● ${s.title}` : s.title}
                   </option>
                 ))}
-              </select>
+              </CustomSelect>
               {activeSession && (
                 <button
                   className="btn btn-sm"
@@ -2060,16 +2062,17 @@ export const ChatAssistantPane: React.FC<Props> = ({
         <span style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--text-muted)' }}>
           <ShieldCheck size={13} color="var(--accent)" /> 写入权限
         </span>
-        <select
+        <CustomSelect
           className="select"
           style={{ width: 'auto', padding: '3px 7px', fontSize: 11.5 }}
+          sheetTitle="助手写入权限策略"
           value={activeSession?.permission_policy || draftPolicy}
           onChange={(e) => void changePolicy(e.target.value as ChatSession['permission_policy'])}
         >
           <option value="ask_always">每次确认</option>
           <option value="ask_modify">修改/删除确认</option>
           <option value="session_auto">本会话自动允许</option>
-        </select>
+        </CustomSelect>
       </div>
 
       <div className="chat-messages-wrap">

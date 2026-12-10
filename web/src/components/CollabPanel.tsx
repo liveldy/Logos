@@ -28,6 +28,7 @@ import {
   FriendEntry,
 } from '../types';
 import { useDialog } from './DialogContext';
+import { CustomSelect } from './CustomSelect';
 import { isDocEffectivelyArchived } from '../utils/bookUtils';
 import { MarkdownLatexView } from './MarkdownLatexView';
 import { ModelRoutePicker } from './ModelRoutePicker';
@@ -427,9 +428,10 @@ export const CollabPanel: React.FC<Props> = ({
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                 {canDirectEdit && (
                   <div style={{ display: 'flex', gap: 4 }}>
-                    <select
+                    <CustomSelect
                       className="select"
                       style={{ width: 'auto', fontSize: 11.5, padding: '4px 6px' }}
+                      sheetTitle="邀请好友加入协作"
                       value={inviteFriendId}
                       onChange={(e) => setInviteFriendId(e.target.value)}
                     >
@@ -439,18 +441,19 @@ export const CollabPanel: React.FC<Props> = ({
                         .map((f) => (
                           <option key={f.friend_id} value={f.friend_id}>{f.remark || f.display_name}</option>
                         ))}
-                    </select>
+                    </CustomSelect>
                     {inviteFriendId && (
                       <>
-                        <select
+                        <CustomSelect
                           className="select"
                           style={{ width: 'auto', fontSize: 11.5, padding: '4px 6px' }}
+                          sheetTitle="选择成员权限"
                           value={inviteRole}
                           onChange={(e) => setInviteRole(e.target.value as any)}
                         >
                           <option value="editor">编辑</option>
                           <option value="reviewer">审阅</option>
-                        </select>
+                        </CustomSelect>
                         <button
                           type="button"
                           className="btn btn-sm btn-primary"
@@ -505,9 +508,10 @@ export const CollabPanel: React.FC<Props> = ({
             {subTab === 'editor' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1, minHeight: 0 }}>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <select
+                  <CustomSelect
                     className="select"
                     style={{ width: 'auto', minWidth: 180, fontSize: 12.5, padding: '5px 8px' }}
+                    sheetTitle="切换协同章节"
                     value={activeDoc?.id || ''}
                     onChange={(e) => {
                       const next = detail.docs.find((d) => d.id === e.target.value);
@@ -522,7 +526,7 @@ export const CollabPanel: React.FC<Props> = ({
                     {detail.docs.map((d) => (
                       <option key={d.id} value={d.id}>{d.title}</option>
                     ))}
-                  </select>
+                  </CustomSelect>
 
                   {detail.project.target_kind === 'book' && canDirectEdit && (
                     <button
@@ -850,39 +854,39 @@ export const CollabPanel: React.FC<Props> = ({
               <div className="form-grid-2">
                 <div>
                   <label className="field-label">协作载体类型</label>
-                  <select className="select" value={targetKind} onChange={(e) => { setTargetKind(e.target.value as any); setTargetId(''); }}>
+                  <CustomSelect className="select" sheetTitle="选择协作载体类型" value={targetKind} onChange={(e) => { setTargetKind(e.target.value as any); setTargetId(''); }}>
                     <option value="new_book">新建协同书籍（推荐）</option>
                     <option value="book">关联已有云端书籍</option>
                     <option value="doc">关联已有云端文档</option>
-                  </select>
+                  </CustomSelect>
                 </div>
                 <div>
                   <label className="field-label">团队 AI 协作权限策略</label>
-                  <select className="select" value={newAiPolicy} onChange={(e) => setNewAiPolicy(e.target.value as any)}>
+                  <CustomSelect className="select" sheetTitle="选择 AI 协作权限策略" value={newAiPolicy} onChange={(e) => setNewAiPolicy(e.target.value as any)}>
                     <option value="all_members">全员 AI 协同（所有成员及其 AI 可参与）</option>
                     <option value="editors_only">仅编辑权限成员 AI 参与</option>
                     <option value="owner_only">仅发起者 AI 协调参与</option>
-                  </select>
+                  </CustomSelect>
                 </div>
               </div>
 
               {targetKind === 'book' && (
                 <div>
                   <label className="field-label">选择云端书籍</label>
-                  <select className="select" required value={targetId} onChange={(e) => setTargetId(e.target.value)}>
+                  <CustomSelect className="select" sheetTitle="选择云端书籍" required value={targetId} onChange={(e) => setTargetId(e.target.value)}>
                     <option value="">请选择云端书籍…</option>
                     {cloudBooks.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}
-                  </select>
+                  </CustomSelect>
                 </div>
               )}
 
               {targetKind === 'doc' && (
                 <div>
                   <label className="field-label">选择云端文档</label>
-                  <select className="select" required value={targetId} onChange={(e) => setTargetId(e.target.value)}>
+                  <CustomSelect className="select" sheetTitle="选择云端文档" required value={targetId} onChange={(e) => setTargetId(e.target.value)}>
                     <option value="">请选择云端文档…</option>
                     {cloudDocs.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}
-                  </select>
+                  </CustomSelect>
                 </div>
               )}
 

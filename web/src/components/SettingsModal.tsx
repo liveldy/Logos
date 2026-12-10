@@ -70,6 +70,7 @@ import { IS_PORTABLE_EDITION } from '../config/edition';
 import { EN_DICT, LocaleChoice, useI18n, ZH_CN_DICT } from '../i18n';
 import { taskStatus } from '../utils/taskStatus';
 import { ttsPlayer } from '../utils/ttsPlayer';
+import { CustomSelect } from './CustomSelect';
 import { useDialog } from './DialogContext';
 
 interface Props {
@@ -919,9 +920,10 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             >
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                 <span style={{ fontSize: 13, fontWeight: 600 }}>{t('settings.lang.select')}</span>
-                <select
+                <CustomSelect
                   className="select"
                   style={{ width: 'auto', minWidth: 200 }}
+                  sheetTitle="选择界面语言"
                   value={lang}
                   onChange={(e) => setLang(e.target.value as LocaleChoice)}
                 >
@@ -932,7 +934,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                       {t('settings.lang.custom')} ({customPack.name})
                     </option>
                   )}
-                </select>
+                </CustomSelect>
               </label>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 <button type="button" className="btn btn-sm" onClick={() => langFileInputRef.current?.click()}>
@@ -1158,8 +1160,9 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                   </div>
                   <div>
                     <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>模型平台</label>
-                    <select
+                    <CustomSelect
                       className="select"
+                      sheetTitle="选择模型平台"
                       value={provider}
                       onChange={(e) => {
                         const nextId = e.target.value;
@@ -1185,7 +1188,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                           {p.name}
                         </option>
                       ))}
-                    </select>
+                    </CustomSelect>
                   </div>
                 </div>
 
@@ -1214,9 +1217,10 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                       <div style={{ position: 'relative' }}>
                         <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>默认模型</label>
                         <div style={{ display: 'flex', gap: 6 }}>
-                          <select
+                          <CustomSelect
                             className="select mono"
                             style={{ flex: 1, minWidth: 0 }}
+                            sheetTitle="选择默认模型"
                             value={showCustomBox || !isListedModel ? '__custom__' : model}
                             onChange={(e) => {
                               const val = e.target.value;
@@ -1234,7 +1238,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                               </option>
                             ))}
                             <option value="__custom__">+ 自定义输入模型 ID...</option>
-                          </select>
+                          </CustomSelect>
                           <button
                             type="button"
                             className="btn btn-sm"
@@ -1331,8 +1335,9 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                   <div className="form-grid-2" style={{ gap: 8 }}>
                     <div>
                       <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>默认思考等级</label>
-                      <select
+                      <CustomSelect
                         className="select"
+                        sheetTitle="选择默认思考等级"
                         value={activeLib?.thinking_level || 'auto'}
                         onChange={(e) =>
                           updateActiveLib({ thinking_level: normalizeThinkingLevel(e.target.value) as ThinkingLevel })
@@ -1343,15 +1348,15 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                             {opt.label}
                           </option>
                         ))}
-                      </select>
+                      </CustomSelect>
                     </div>
                     <div>
                       <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>新对话默认写入策略</label>
-                      <select className="select" value={defaultPolicy} onChange={(e) => setDefaultPolicy(e.target.value)}>
+                      <CustomSelect className="select" sheetTitle="选择新对话默认写入策略" value={defaultPolicy} onChange={(e) => setDefaultPolicy(e.target.value)}>
                         <option value="ask_always">每次确认</option>
                         <option value="ask_modify">仅新建自动允许</option>
                         <option value="session_auto">会话自动允许</option>
-                      </select>
+                      </CustomSelect>
                     </div>
                   </div>
                 </div>
@@ -1637,43 +1642,47 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                 <div className="form-grid-2">
                   <div>
                     <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>默认翻译引擎</label>
-                    <select
+                    <CustomSelect
                       className="select"
+                      sheetTitle="选择默认翻译引擎"
                       value={lingPrefs.translate_mode}
                       onChange={(e) => setLingPrefs((p) => ({ ...p, translate_mode: e.target.value as TranslateEngineMode }))}
                     >
                       <option value="free">传统机翻（默认，免费无额度消耗）</option>
                       <option value="ai">AI 翻译（使用当前配置大模型）</option>
-                    </select>
+                    </CustomSelect>
                   </div>
                   <div>
                     <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>机翻接口渠道</label>
-                    <select
+                    <CustomSelect
                       className="select"
+                      sheetTitle="选择机翻接口渠道"
                       value={lingPrefs.translate_free_provider}
                       onChange={(e) => setLingPrefs((p) => ({ ...p, translate_free_provider: e.target.value as FreeTranslateProvider }))}
                     >
                       <option value="auto">智能切换（Google 优先 · MyMemory 备援）</option>
                       <option value="google">Google 免费翻译</option>
                       <option value="mymemory">MyMemory 免费翻译</option>
-                    </select>
+                    </CustomSelect>
                   </div>
                   <div>
                     <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>翻译结果呈现方式</label>
-                    <select
+                    <CustomSelect
                       className="select"
+                      sheetTitle="选择翻译结果呈现方式"
                       value={lingPrefs.translate_display}
                       onChange={(e) => setLingPrefs((p) => ({ ...p, translate_display: e.target.value as LinguisticsDisplayMode }))}
                     >
                       <option value="bubble">提示型气泡（不修改原文，单独浮窗展示）</option>
                       <option value="bilingual">对照文本（逐行原文 + 译文双语排版）</option>
                       <option value="replace">直接覆盖（用译文直接替换原文本）</option>
-                    </select>
+                    </CustomSelect>
                   </div>
                   <div>
                     <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>目标语言</label>
-                    <select
+                    <CustomSelect
                       className="select"
+                      sheetTitle="选择默认翻译目标语言"
                       value={lingPrefs.translate_target_lang}
                       onChange={(e) => setLingPrefs((p) => ({ ...p, translate_target_lang: e.target.value }))}
                     >
@@ -1683,7 +1692,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                       <option value="ja">日本語</option>
                       <option value="fr">Français</option>
                       <option value="de">Deutsch</option>
-                    </select>
+                    </CustomSelect>
                   </div>
                 </div>
               </div>
@@ -1693,27 +1702,29 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                 <div className="form-grid-2">
                   <div>
                     <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>标音结果呈现方式</label>
-                    <select
+                    <CustomSelect
                       className="select"
+                      sheetTitle="选择标音呈现方式"
                       value={lingPrefs.phonetic_display}
                       onChange={(e) => setLingPrefs((p) => ({ ...p, phonetic_display: e.target.value as LinguisticsDisplayMode }))}
                     >
                       <option value="bubble">提示型气泡（词上注音卡片，不改原文）</option>
                       <option value="bilingual">对照文本（一行原文 + 一行注音/音标）</option>
                       <option value="replace">直接覆盖（直接转为拼音/音标文本）</option>
-                    </select>
+                    </CustomSelect>
                   </div>
                   <div>
                     <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>汉语拼音声调样式</label>
-                    <select
+                    <CustomSelect
                       className="select"
+                      sheetTitle="选择汉语拼音声调样式"
                       value={lingPrefs.phonetic_cn_style}
                       onChange={(e) => setLingPrefs((p) => ({ ...p, phonetic_cn_style: e.target.value as PinyinToneStyle }))}
                     >
                       <option value="symbol">带调号字母（例：zhī míng）</option>
                       <option value="tone_num">数字声调（例：zhi1 ming2）</option>
                       <option value="plain">无声调（例：zhi ming）</option>
-                    </select>
+                    </CustomSelect>
                   </div>
                 </div>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, cursor: 'pointer' }}>
@@ -1743,20 +1754,22 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               <div className="form-grid-2">
                 <div>
                   <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>朗读合成引擎</label>
-                  <select
+                  <CustomSelect
                     className="select"
+                    sheetTitle="选择朗读合成引擎"
                     value={lingPrefs.tts_engine}
                     onChange={(e) => setLingPrefs((p) => ({ ...p, tts_engine: e.target.value as TTSEngineMode }))}
                   >
                     <option value="system">系统原生语音引擎（免费 · 跨端即时响应）</option>
                     <option value="ai">云端 AI 拟真语音（OpenAI /audio/speech，无支持时自动降级）</option>
-                  </select>
+                  </CustomSelect>
                 </div>
                 {lingPrefs.tts_engine === 'ai' ? (
                   <div>
                     <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>AI 音色选择</label>
-                    <select
+                    <CustomSelect
                       className="select"
+                      sheetTitle="选择 AI 音色"
                       value={lingPrefs.tts_ai_voice}
                       onChange={(e) => setLingPrefs((p) => ({ ...p, tts_ai_voice: e.target.value }))}
                     >
@@ -1766,13 +1779,14 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                       <option value="echo">echo (沉稳磁性)</option>
                       <option value="onyx">onyx (低沉播音)</option>
                       <option value="fable">fable (叙事表达)</option>
-                    </select>
+                    </CustomSelect>
                   </div>
                 ) : (
                   <div>
                     <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>系统朗读发音人</label>
-                    <select
+                    <CustomSelect
                       className="select"
+                      sheetTitle="选择系统朗读发音人"
                       value={lingPrefs.tts_voice}
                       onChange={(e) => setLingPrefs((p) => ({ ...p, tts_voice: e.target.value }))}
                     >
@@ -1782,7 +1796,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                           {v.name} ({v.lang})
                         </option>
                       ))}
-                    </select>
+                    </CustomSelect>
                   </div>
                 )}
               </div>
@@ -1884,8 +1898,9 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               <div className="form-grid-2">
                 <div>
                   <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>默认聚合模式</label>
-                  <select
+                  <CustomSelect
                     className="select"
+                    sheetTitle="选择默认搜索模式"
                     value={msPrefs.default_preset}
                     onChange={(e) => setMsPrefs((p) => ({ ...p, default_preset: e.target.value as MetaSearchPreset }))}
                   >
@@ -1893,7 +1908,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                     <option value="web">通用网页检索 (web)</option>
                     <option value="academic">学术论文与百科 (academic)</option>
                     <option value="code">GitHub 与技术 (code)</option>
-                  </select>
+                  </CustomSelect>
                 </div>
                 <div>
                   <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>单次返回结果上限（1-50 条）</label>

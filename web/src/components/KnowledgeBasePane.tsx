@@ -66,6 +66,7 @@ import { api, DEFAULT_ARCHIVE_POLICY, loadReadingPrefs, loadUserLinguisticsPrefs
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { formatCooldownRemaining } from '../services/localLock';
 import { ArchivePolicy, Book, CloudUser, DiagramEditTarget, DocSummary, Document, DocVersion, LinguisticsDisplayMode, ShareItem } from '../types';
+import { CustomSelect } from './CustomSelect';
 import { ReadingInfoTarget } from './ReadingInfoModal';
 import {
   countReadableWords,
@@ -2058,8 +2059,9 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 )}
                 <div>
                   <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>目标书籍</label>
-                  <select
+                  <CustomSelect
                     className="select"
+                    sheetTitle="选择目标书籍"
                     value={moveBookChoice}
                     onChange={(e) => {
                       setMoveBookChoice(e.target.value);
@@ -2073,7 +2075,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                         {b.title}
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </div>
                 {moveBookChoice !== '' && (
                   <div>
@@ -4510,8 +4512,9 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
           </div>
 
           <div className="editor-book-group-mid">
-            <select
+            <CustomSelect
               className="select editor-book-select"
+              sheetTitle="选择所属书籍"
               value={bookId}
               onChange={(e) => {
                 const nextB = e.target.value;
@@ -4529,7 +4532,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                   {b.title}
                 </option>
               ))}
-            </select>
+            </CustomSelect>
             {bookId && (
               <>
                 <input

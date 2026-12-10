@@ -14,6 +14,7 @@ import Image from '@tiptap/extension-image';
 import { InlineMath, BlockMath } from '@tiptap/extension-mathematics';
 import katex from 'katex';
 import { resolveArtifactUrl } from '../api';
+import { CustomSelect } from './CustomSelect';
 import { dispatchOpenFilePreview, isPreviewableFileHref } from './FilePreviewModal';
 import {
   AlignCenter,
@@ -850,8 +851,9 @@ export const VisualMarkdownEditor = React.forwardRef<VisualMarkdownEditorHandle,
         <span className="ve-sep" />
 
         {/* Block Style & Font Size Selects */}
-        <select
+        <CustomSelect
           className="ve-select"
+          sheetTitle="段落与标题"
           value={currentBlockValue}
           title="段落与标题"
           onChange={(e) => handleBlockChange(e.target.value)}
@@ -863,10 +865,11 @@ export const VisualMarkdownEditor = React.forwardRef<VisualMarkdownEditorHandle,
           <option value="h4">标题 4</option>
           <option value="h5">标题 5</option>
           <option value="h6">标题 6</option>
-        </select>
+        </CustomSelect>
 
-        <select
+        <CustomSelect
           className="ve-select ve-size-select"
+          sheetTitle="选择字号"
           value={FONT_SIZES.includes(currentFontSize) ? currentFontSize : '默认'}
           title="字号"
           onChange={(e) => handleFontSizeChange(e.target.value)}
@@ -876,7 +879,7 @@ export const VisualMarkdownEditor = React.forwardRef<VisualMarkdownEditorHandle,
               {sz === '默认' ? '15px' : sz}
             </option>
           ))}
-        </select>
+        </CustomSelect>
 
         <span className="ve-sep" />
 
@@ -1156,16 +1159,17 @@ export const VisualMarkdownEditor = React.forwardRef<VisualMarkdownEditorHandle,
       {mathPrompt && (
         <form className="ve-inline-dialog" onSubmit={applyMathPrompt}>
           <div className="ve-inline-dialog-row">
-            <select
+            <CustomSelect
               className="select"
               style={{ width: 120 }}
+              sheetTitle="选择公式显示模式"
               value={mathPrompt.mode}
               disabled={typeof mathPrompt.pos === 'number'}
               onChange={(e) => setMathPrompt({ ...mathPrompt, mode: e.target.value as 'inline' | 'block' })}
             >
               <option value="inline">行内公式 $..$</option>
               <option value="block">块级公式 $$..$$</option>
-            </select>
+            </CustomSelect>
             <input
               className="input mono"
               autoFocus

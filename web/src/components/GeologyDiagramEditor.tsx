@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { getDiagramPalette } from '../utils/engineeringSvg';
+import { CustomSelect } from './CustomSelect';
 import {
   GEO_LINE_OPTIONS,
   GEO_LITHO_OPTIONS,
@@ -493,9 +494,10 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
 
           <div className="sde-field" style={{ gap: 4, marginTop: 8 }}>
             <span style={{ fontWeight: 600 }}>断层与地质线条</span>
-            <select
+            <CustomSelect
               className="select"
               style={{ fontSize: 11.5, padding: '4px 6px' }}
+              sheetTitle="选择断层与地质线条"
               value={activeLineKind}
               onChange={(e) => {
                 setActiveLineKind(e.target.value);
@@ -506,7 +508,7 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
               {GEO_LINE_OPTIONS.map((l) => (
                 <option key={l.value} value={l.value}>{l.label}</option>
               ))}
-            </select>
+            </CustomSelect>
             <button type="button" className="btn btn-sm" style={{ fontSize: 11 }} onClick={() => { setDraftPts([]); setTool('geoline'); }}>
               在画布点选绘制线条
             </button>
@@ -514,16 +516,17 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
 
           <div className="sde-field" style={{ gap: 4, marginTop: 8 }}>
             <span style={{ fontWeight: 600 }}>岩性花纹与地层填充</span>
-            <select
+            <CustomSelect
               className="select"
               style={{ fontSize: 11.5, padding: '4px 6px' }}
+              sheetTitle="选择岩性花纹"
               value={activeLitho}
               onChange={(e) => setActiveLitho(e.target.value)}
             >
               {GEO_LITHO_OPTIONS.map((l) => (
                 <option key={l.value} value={l.value}>{l.label}</option>
               ))}
-            </select>
+            </CustomSelect>
             <div style={{ display: 'flex', gap: 4 }}>
               <button type="button" className="btn btn-sm" style={{ flex: 1, fontSize: 11 }} onClick={() => setTool('strata_rect')}>框选层块</button>
               <button type="button" className="btn btn-sm" style={{ flex: 1, fontSize: 11 }} onClick={() => { setDraftPts([]); setTool('map_poly'); }}>绘多边形</button>
@@ -532,9 +535,10 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
 
           <div className="sde-field" style={{ gap: 4, marginTop: 8 }}>
             <span style={{ fontWeight: 600 }}>地质点状符号</span>
-            <select
+            <CustomSelect
               className="select"
               style={{ fontSize: 11.5, padding: '4px 6px' }}
+              sheetTitle="选择地质点状符号"
               value={activeMarker}
               onChange={(e) => {
                 setActiveMarker(e.target.value);
@@ -544,7 +548,7 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
               {GEO_MARKER_OPTIONS.map((m) => (
                 <option key={m.value} value={m.value}>{m.label}</option>
               ))}
-            </select>
+            </CustomSelect>
             <button type="button" className="btn btn-sm" style={{ fontSize: 11 }} onClick={() => setTool('map_marker')}>
               点击画布放置符号
             </button>
@@ -776,11 +780,11 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
                 <>
                   <div className="sde-field">
                     <span>岩性图案 (USGS Lithology)</span>
-                    <select className="select" value={selected.litho || 'solid'} onChange={(e) => updateItem(selected.id, { litho: e.target.value })}>
+                    <CustomSelect className="select" sheetTitle="选择岩性图案" value={selected.litho || 'solid'} onChange={(e) => updateItem(selected.id, { litho: e.target.value })}>
                       {GEO_LITHO_OPTIONS.map((l) => (
                         <option key={l.value} value={l.value}>{l.label}</option>
                       ))}
-                    </select>
+                    </CustomSelect>
                   </div>
                   <div className="sde-coord-grid">
                     <div className="sde-field">
@@ -799,11 +803,11 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
                 <>
                   <div className="sde-field">
                     <span>线条类型</span>
-                    <select className="select" value={selected.kind} onChange={(e) => updateItem(selected.id, { kind: e.target.value })}>
+                    <CustomSelect className="select" sheetTitle="选择线条类型" value={selected.kind} onChange={(e) => updateItem(selected.id, { kind: e.target.value })}>
                       {GEO_LINE_OPTIONS.map((l) => (
                         <option key={l.value} value={l.value}>{l.label}</option>
                       ))}
-                    </select>
+                    </CustomSelect>
                   </div>
                   <div className="sde-coord-grid">
                     <div className="sde-field">
@@ -812,10 +816,10 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
                     </div>
                     <div className="sde-field">
                       <span>盘向/齿向</span>
-                      <select className="select" value={selected.side} onChange={(e) => updateItem(selected.id, { side: e.target.value as 'left' | 'right' })}>
+                      <CustomSelect className="select" sheetTitle="选择盘向/齿向" value={selected.side} onChange={(e) => updateItem(selected.id, { side: e.target.value as 'left' | 'right' })}>
                         <option value="right">右/下盘</option>
                         <option value="left">左/上盘</option>
-                      </select>
+                      </CustomSelect>
                     </div>
                   </div>
                   <label className="sde-flag-chk">
@@ -829,11 +833,11 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
                 <>
                   <div className="sde-field">
                     <span>符号类别</span>
-                    <select className="select" value={selected.kind} onChange={(e) => updateItem(selected.id, { kind: e.target.value })}>
+                    <CustomSelect className="select" sheetTitle="选择符号类别" value={selected.kind} onChange={(e) => updateItem(selected.id, { kind: e.target.value })}>
                       {GEO_MARKER_OPTIONS.map((m) => (
                         <option key={m.value} value={m.value}>{m.label}</option>
                       ))}
-                    </select>
+                    </CustomSelect>
                   </div>
                   <div className="sde-coord-grid">
                     <div className="sde-field"><span>走向角 strike°</span><input type="number" className="input mono" value={selected.strike} onChange={(e) => updateItem(selected.id, { strike: Number(e.target.value) || 0 })} /></div>

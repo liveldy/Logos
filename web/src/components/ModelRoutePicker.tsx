@@ -3,6 +3,7 @@ import { BrainCircuit, Cpu } from 'lucide-react';
 import { loadFeatureModelRoutesPrefs, loadModelLibraryPrefs } from '../api';
 import { FeatureModelKey, FeatureModelRoute, ModelLibraryProfile, ThinkingLevel } from '../types';
 import { getDefaultProfileFromList, getModelsForProfile, THINKING_LEVEL_OPTIONS } from '../utils/modelLibrary';
+import { CustomSelect } from './CustomSelect';
 
 interface Props {
   ownerKey?: string;
@@ -65,9 +66,10 @@ export const ModelRoutePicker: React.FC<Props> = ({
     <div className={`model-route-picker${compact ? ' is-compact' : ''}`}>
       <div className="model-route-field" title="选择模型库">
         {!compact && <Cpu size={13} color="var(--text-muted)" style={{ flexShrink: 0 }} />}
-        <select
+        <CustomSelect
           className={clsSelect}
           aria-label="选择模型库"
+          sheetTitle="选择模型库"
           value={allowInherit ? value.profile_id || '' : selectedProfile?.id || ''}
           onChange={(e) => {
             const pid = e.target.value;
@@ -97,13 +99,14 @@ export const ModelRoutePicker: React.FC<Props> = ({
               {lib.name}{!allowInherit && lib.is_default ? ' · 默认' : ''}
             </option>
           ))}
-        </select>
+        </CustomSelect>
       </div>
 
       <div className="model-route-field" title="选择模型">
-        <select
+        <CustomSelect
           className={clsSelect}
           aria-label="选择模型"
+          sheetTitle="选择模型"
           value={allowInherit ? value.model || '' : effectiveModel}
           onChange={(e) => {
             const m = e.target.value;
@@ -127,14 +130,15 @@ export const ModelRoutePicker: React.FC<Props> = ({
               {m.id}
             </option>
           ))}
-        </select>
+        </CustomSelect>
       </div>
 
       <div className="model-route-field is-thinking" title="思考等级">
         {!compact && <BrainCircuit size={13} color="var(--text-muted)" style={{ flexShrink: 0 }} />}
-        <select
+        <CustomSelect
           className={clsSelect}
           aria-label="思考等级"
+          sheetTitle="选择思考等级"
           value={effectiveThinking}
           onChange={(e) => {
             const tl = e.target.value as ThinkingLevel;
@@ -150,7 +154,7 @@ export const ModelRoutePicker: React.FC<Props> = ({
               {compact ? opt.shortLabel : opt.label}
             </option>
           ))}
-        </select>
+        </CustomSelect>
       </div>
     </div>
   );

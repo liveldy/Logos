@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowDown, ArrowUp, Copy, Plus, Redo2, Trash2, Undo2 } from 'lucide-react';
+import { CustomSelect } from './CustomSelect';
 import {
   MathPlotPoint,
   MathPlotSpec,
@@ -516,11 +517,11 @@ export const WaveDromBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, ca
     <div className="sde-builder-panel">
       <div className="sde-builder-top">
         <input className="input" style={{ flex: 1, minWidth: 140 }} value={spec.title} onChange={(e) => commit({ ...spec, title: e.target.value })} placeholder="标题" />
-        <select className="select" style={{ width: 92 }} value={String(spec.hscale)} onChange={(e) => commit({ ...spec, hscale: Number(e.target.value) || 1 })}>
+        <CustomSelect className="select" style={{ width: 92 }} sheetTitle="选择缩放倍数" value={String(spec.hscale)} onChange={(e) => commit({ ...spec, hscale: Number(e.target.value) || 1 })}>
           <option value="1">1x</option>
           <option value="1.5">1.5x</option>
           <option value="2">2x</option>
-        </select>
+        </CustomSelect>
         <HistoryButtons canUndo={canUndo} canRedo={canRedo} onUndo={onUndo} onRedo={onRedo} />
       </div>
 
@@ -678,37 +679,37 @@ export const VegaLiteBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, ca
         <div className="sde-field">
           <span>X</span>
           <div style={{ display: 'flex', gap: 4 }}>
-            <select className="select" value={spec.xField} onChange={(e) => commit({ ...spec, xField: e.target.value })}>
+            <CustomSelect className="select" sheetTitle="选择 X 字段" value={spec.xField} onChange={(e) => commit({ ...spec, xField: e.target.value })}>
               {spec.columns.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-            <select className="select" value={spec.xType} onChange={(e) => commit({ ...spec, xType: e.target.value as any })}>
+            </CustomSelect>
+            <CustomSelect className="select" sheetTitle="选择 X 类型" value={spec.xType} onChange={(e) => commit({ ...spec, xType: e.target.value as any })}>
               <option value="nominal">分类</option>
               <option value="ordinal">有序</option>
               <option value="quantitative">数值</option>
               <option value="temporal">时间</option>
-            </select>
+            </CustomSelect>
           </div>
         </div>
         <div className="sde-field">
           <span>Y</span>
           <div style={{ display: 'flex', gap: 4 }}>
-            <select className="select" value={spec.yField} onChange={(e) => commit({ ...spec, yField: e.target.value })}>
+            <CustomSelect className="select" sheetTitle="选择 Y 字段" value={spec.yField} onChange={(e) => commit({ ...spec, yField: e.target.value })}>
               {spec.columns.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-            <select className="select" value={spec.yType} onChange={(e) => commit({ ...spec, yType: e.target.value as any })}>
+            </CustomSelect>
+            <CustomSelect className="select" sheetTitle="选择 Y 类型" value={spec.yType} onChange={(e) => commit({ ...spec, yType: e.target.value as any })}>
               <option value="quantitative">数值</option>
               <option value="nominal">分类</option>
               <option value="ordinal">有序</option>
               <option value="temporal">时间</option>
-            </select>
+            </CustomSelect>
           </div>
         </div>
         <div className="sde-field">
           <span>分组</span>
-          <select className="select" value={spec.colorField} onChange={(e) => commit({ ...spec, colorField: e.target.value })}>
+          <CustomSelect className="select" sheetTitle="选择分组字段" value={spec.colorField} onChange={(e) => commit({ ...spec, colorField: e.target.value })}>
             <option value="">无</option>
             {spec.columns.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
+          </CustomSelect>
         </div>
       </div>
 

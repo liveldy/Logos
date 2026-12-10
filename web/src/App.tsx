@@ -3581,6 +3581,7 @@ export const App: React.FC = () => {
             <div className={`center-pane-slot ${centerMode === 'tools' ? 'is-active' : 'is-hidden'}`} aria-hidden={centerMode !== 'tools'}>
               <ToolWorkbenchPane
                 ownerKey={cloudUser?.id || 'guest'}
+                isMobileDevice={isMobileDevice}
                 toolsMeta={toolsMeta}
                 activeTab={toolTab}
                 onTabChange={setToolTab}

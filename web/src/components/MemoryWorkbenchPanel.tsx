@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   Eye,
   FileUp,
-  HelpCircle,
   Keyboard,
   Maximize2,
   Minimize2,
@@ -23,6 +22,8 @@ import {
   Volume2,
   XCircle,
 } from 'lucide-react';
+import { CustomSelect } from './CustomSelect';
+import { DictionaryLookupView } from './DictionaryLookupView';
 import { Book, DocSummary, Document } from '../types';
 import { isDocEffectivelyArchived } from '../utils/bookUtils';
 import {
@@ -85,6 +86,7 @@ interface ActiveSession {
 
 interface Props {
   ownerKey?: string;
+  isMobileDevice?: boolean;
   docs: DocSummary[];
   books: Book[];
   allowArchivedTools?: boolean;
@@ -93,8 +95,26 @@ interface Props {
   onSendToAssistant?: (prompt: string) => void;
 }
 
+const MOBILE_ALPHA_ROWS: readonly string[][] = [
+  ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
+  ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
+  ['z', 'x', 'c', 'v', 'b', 'n', 'm'],
+];
+
+const SEPARATOR_CHAR_RE = /[\s\-'\.,/()]/u;
+
+function stripLatinAccents(ch: string): string {
+  return ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+function detectMobileKeyboardNeeded(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.innerWidth <= 768 || Boolean(window.matchMedia?.('(pointer: coarse)')?.matches && window.innerWidth <= 960);
+}
+
 export const MemoryWorkbenchPanel: React.FC<Props> = ({
   ownerKey = 'guest',
+  isMobileDevice,
   docs,
   books,
   allowArchivedTools = false,
@@ -132,17 +152,40 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
 
   // Active Practice Session state
   const [session, setSession] = useState<ActiveSession | null>(null);
-  // Dictation & Copy typing state (letter-by-letter positions in target word)
+  // Single word box typing state (positions in target word)
   const [typedChars, setTypedChars] = useState<string>('');
+  const typedCharsRef = useRef<string>('');
   const [wrongPulse, setWrongPulse] = useState<boolean>(false);
-  const [revealedHintCount, setRevealedHintCount] = useState<number>(0);
-  const [cardHadError, setCardHadError] = useState<boolean>(false);
+  const [flashHint, setFlashHint] = useState<{ index: number; char: string; nonce: number } | null>(null);
+  const flashHintTimerRef = useRef<number | null>(null);
+  const [cardMistakeCount, setCardMistakeCount] = useState<number>(0);
+  const cardMistakeCountRef = useRef<number>(0);
   const [cardSolvedNotice, setCardSolvedNotice] = useState<'ok' | 'revealed' | null>(null);
-  const dictationInputRef = useRef<HTMLInputElement>(null);
+
+  // Mobile custom 26-letter keyboard visibility
+  const [detectedMobile, setDetectedMobile] = useState<boolean>(() => detectMobileKeyboardNeeded());
+  const useCustomAlphaKeyboard = Boolean(isMobileDevice ?? detectedMobile);
 
   // 4-option choice state
   const [choiceOptions, setChoiceOptions] = useState<Array<{ label: string; isCorrect: boolean }>>([]);
   const [selectedChoiceIdx, setSelectedChoiceIdx] = useState<number | null>(null);
+  const [wrongChoiceIndices, setWrongChoiceIndices] = useState<number[]>([]);
+
+  // Oxford & Collins Dictionary Lookup Drawer/Modal state
+  const [dictModalOpen, setDictModalOpen] = useState<boolean>(false);
+  const [dictQueryWord, setDictQueryWord] = useState<string>('');
+  const [quickDictInput, setQuickDictInput] = useState<string>('');
+
+  useEffect(() => {
+    const syncMob = () => setDetectedMobile(detectMobileKeyboardNeeded());
+    window.addEventListener('resize', syncMob);
+    return () => {
+      window.removeEventListener('resize', syncMob);
+      if (flashHintTimerRef.current) {
+        window.clearTimeout(flashHintTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const nextDecks = loadDecks(ownerKey);
@@ -502,19 +545,23 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
   }, [focusMode]);
 
   const prepareCardState = (deck: MemoryDeck, card: MemoryCard | undefined, method: MemoryPracticeMethod) => {
+    if (flashHintTimerRef.current) {
+      window.clearTimeout(flashHintTimerRef.current);
+      flashHintTimerRef.current = null;
+    }
+    typedCharsRef.current = '';
+    cardMistakeCountRef.current = 0;
     setTypedChars('');
     setWrongPulse(false);
-    setRevealedHintCount(0);
-    setCardHadError(false);
+    setFlashHint(null);
+    setCardMistakeCount(0);
     setCardSolvedNotice(null);
     setSelectedChoiceIdx(null);
+    setWrongChoiceIndices([]);
     if (card && method === 'choice') {
       setChoiceOptions(buildChoiceOptions(deck, card));
     } else {
       setChoiceOptions([]);
-    }
-    if (card && (method === 'dictation' || method === 'copy')) {
-      setTimeout(() => dictationInputRef.current?.focus(), 40);
     }
   };
 
@@ -667,82 +714,226 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
     prepareCardState(activeDeck, session.queue[nextIdx], session.method);
   };
 
-  // Auto-skip separator chars (space/hyphen/apostrophe) for dictation & copy convenience
-  const normalizeTypingChar = (targetWord: string, currentTyped: string, inputChar: string): { nextTyped: string; matched: boolean; completed: boolean } => {
+  // Auto-skip separator chars (space/hyphen/apostrophe/punctuation) for dictation & copy convenience
+  const normalizeTypingChar = (
+    targetWord: string,
+    currentTyped: string,
+    inputChar: string,
+  ): { nextTyped: string; matched: boolean; completed: boolean; expectedPos: number; expectedChar: string } => {
     let pos = currentTyped.length;
     let built = currentTyped;
-    while (pos < targetWord.length && /[\s\-']/u.test(targetWord[pos])) {
+    while (pos < targetWord.length && SEPARATOR_CHAR_RE.test(targetWord[pos])) {
       built += targetWord[pos];
       pos++;
     }
     if (pos >= targetWord.length) {
-      return { nextTyped: built, matched: true, completed: true };
+      return { nextTyped: built, matched: true, completed: true, expectedPos: pos, expectedChar: '' };
     }
     const expected = targetWord[pos];
-    if (inputChar.toLowerCase() === expected.toLowerCase()) {
+    const normInput = stripLatinAccents(inputChar).toLowerCase();
+    const normExp = stripLatinAccents(expected).toLowerCase();
+    if (normInput === normExp) {
       built += expected;
       pos++;
-      while (pos < targetWord.length && /[\s\-']/u.test(targetWord[pos])) {
+      while (pos < targetWord.length && SEPARATOR_CHAR_RE.test(targetWord[pos])) {
         built += targetWord[pos];
         pos++;
       }
-      return { nextTyped: built, matched: true, completed: built.length >= targetWord.length };
+      return {
+        nextTyped: built,
+        matched: true,
+        completed: built.length >= targetWord.length,
+        expectedPos: pos,
+        expectedChar: expected,
+      };
     }
-    return { nextTyped: built, matched: false, completed: false };
+    return {
+      nextTyped: built,
+      matched: false,
+      completed: false,
+      expectedPos: pos,
+      expectedChar: expected,
+    };
   };
 
-  const handleTypingChange = (nextVal: string) => {
+  const triggerSlotFlashHint = (slotIndex: number, expectedChar: string) => {
+    if (flashHintTimerRef.current) {
+      window.clearTimeout(flashHintTimerRef.current);
+      flashHintTimerRef.current = null;
+    }
+    setFlashHint({ index: slotIndex, char: expectedChar, nonce: Date.now() });
+    flashHintTimerRef.current = window.setTimeout(() => {
+      setFlashHint(null);
+      flashHintTimerRef.current = null;
+    }, 700);
+  };
+
+  const handleLetterInput = (rawChar: string) => {
     if (!session || session.finished || cardSolvedNotice) return;
+    if (session.method !== 'dictation' && session.method !== 'copy') return;
     const card = session.queue[session.index];
     if (!card) return;
-    if (nextVal.length < typedChars.length) {
-      setTypedChars(nextVal);
-      return;
-    }
-    const added = nextVal.slice(typedChars.length);
-    let working = typedChars;
-    for (const ch of added) {
-      if (ch === ' ' && /[\s\-']/.test(card.word[working.length] || '')) continue;
-      const step = normalizeTypingChar(card.word, working, ch);
-      if (step.matched) {
-        working = step.nextTyped;
-        setTypedChars(working);
-        if (step.completed) {
-          setCardSolvedNotice('ok');
-          speakWord(card.word);
-          const cleanPass = !cardHadError && revealedHintCount === 0;
-          setTimeout(() => advanceNextCard(cleanPass), 520);
-          break;
-        }
-      } else {
-        setCardHadError(true);
-        setWrongPulse(true);
-        setTimeout(() => setWrongPulse(false), 320);
-        break;
+
+    const currentTyped = typedCharsRef.current;
+    if (rawChar === ' ' && SEPARATOR_CHAR_RE.test(card.word[currentTyped.length] || '')) return;
+
+    const step = normalizeTypingChar(card.word, currentTyped, rawChar);
+    if (step.matched) {
+      typedCharsRef.current = step.nextTyped;
+      setTypedChars(step.nextTyped);
+      setFlashHint(null);
+      if (flashHintTimerRef.current) {
+        window.clearTimeout(flashHintTimerRef.current);
+        flashHintTimerRef.current = null;
       }
+      if (step.completed) {
+        setCardSolvedNotice('ok');
+        speakWord(card.word);
+        const passedOk = cardMistakeCountRef.current < 2;
+        setTimeout(() => advanceNextCard(passedOk), 520);
+      }
+    } else {
+      const nextErr = cardMistakeCountRef.current + 1;
+      cardMistakeCountRef.current = nextErr;
+      setCardMistakeCount(nextErr);
+      setWrongPulse(true);
+      window.setTimeout(() => setWrongPulse(false), 320);
+      triggerSlotFlashHint(step.expectedPos, step.expectedChar);
     }
   };
+
+  // Physical keyboard typing directly into the single top word box (desktop / external keyboard)
+  useEffect(() => {
+    if (!session || session.finished || dictModalOpen) return;
+    if (session.method !== 'dictation' && session.method !== 'copy') return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const tgt = e.target as HTMLElement | null;
+      if (
+        tgt instanceof HTMLInputElement ||
+        tgt instanceof HTMLTextAreaElement ||
+        tgt?.isContentEditable
+      ) {
+        return;
+      }
+      if (cardSolvedNotice === 'revealed') {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          advanceNextCard(false);
+        }
+        return;
+      }
+      if (cardSolvedNotice) return;
+
+      if (e.key === 'Backspace') {
+        e.preventDefault();
+        let next = typedCharsRef.current.slice(0, -1);
+        const curCard = session.queue[session.index];
+        while (next.length > 0 && curCard && SEPARATOR_CHAR_RE.test(curCard.word[next.length - 1] || '')) {
+          next = next.slice(0, -1);
+        }
+        typedCharsRef.current = next;
+        setTypedChars(next);
+        return;
+      }
+
+      if (/^[a-zA-Z0-9]$/.test(e.key)) {
+        e.preventDefault();
+        handleLetterInput(e.key);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
 
   const handleRevealFullWord = () => {
     if (!session || session.finished || cardSolvedNotice) return;
     const card = session.queue[session.index];
     if (!card) return;
-    setCardHadError(true);
+    const nextErr = Math.max(2, cardMistakeCountRef.current + 1);
+    cardMistakeCountRef.current = nextErr;
+    setCardMistakeCount(nextErr);
+    typedCharsRef.current = card.word;
     setTypedChars(card.word);
+    setFlashHint(null);
     setCardSolvedNotice('revealed');
     speakWord(card.word);
   };
 
   const handleSelectChoice = (idx: number) => {
     if (!session || session.finished || selectedChoiceIdx !== null) return;
+    if (wrongChoiceIndices.includes(idx)) return;
     const card = session.queue[session.index];
     const opt = choiceOptions[idx];
     if (!card || !opt) return;
+
+    if (opt.isCorrect) {
+      setSelectedChoiceIdx(idx);
+      speakWord(card.word);
+      const passedOk = cardMistakeCountRef.current < 2;
+      window.setTimeout(() => {
+        advanceNextCard(passedOk);
+      }, 520);
+      return;
+    }
+
+    const nextErr = cardMistakeCountRef.current + 1;
+    cardMistakeCountRef.current = nextErr;
+    setCardMistakeCount(nextErr);
+    setWrongChoiceIndices((prev) => (prev.includes(idx) ? prev : [...prev, idx]));
+
+    if (nextErr < 2) {
+      // First wrong choice gets a forgiveness pass: highlight wrong option and let user retry once
+      setWrongPulse(true);
+      window.setTimeout(() => setWrongPulse(false), 320);
+      return;
+    }
+
+    // 2nd+ wrong choice counts as wrong word
     setSelectedChoiceIdx(idx);
     speakWord(card.word);
-    setTimeout(() => {
-      advanceNextCard(opt.isCorrect);
-    }, opt.isCorrect ? 520 : 1200);
+    window.setTimeout(() => {
+      advanceNextCard(false);
+    }, 1200);
+  };
+
+  const openDictionaryForWord = (w: string) => {
+    const clean = (w || '').trim();
+    setDictQueryWord(clean);
+    setDictModalOpen(true);
+  };
+
+  const handleAddWordFromDictionary = (word: string, meaning: string, phonetic: string) => {
+    if (!activeDeck) return;
+    const cleanWord = word.trim();
+    if (!cleanWord) return;
+    if (activeDeck.cards.some((c) => c.word.toLowerCase() === cleanWord.toLowerCase())) {
+      dialog.toast(`词汇「${cleanWord}」已在《${activeDeck.title}》词表中`, 'info');
+      return;
+    }
+    const infoLen = Math.max(1, activeDeck.headers.length - 1);
+    const infoCols = Array.from({ length: infoLen }, (_, i) => {
+      if (i === (activeDeck.meaningColIdx || 0)) return meaning || '—';
+      const hdr = (activeDeck.headers[i] || '').toLowerCase();
+      if (/音标|phon|ipa/.test(hdr)) return phonetic || '';
+      return '';
+    });
+    if (!infoCols.some((x) => x.trim()) && infoLen > 0) {
+      infoCols[0] = meaning || cleanWord;
+    }
+    const newCard: MemoryCard = {
+      id: `dict_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+      word: cleanWord,
+      infoCols,
+    };
+    updateDeck(activeDeck.id, (d) => ({
+      ...d,
+      updatedAt: new Date().toISOString(),
+      cards: [newCard, ...d.cards],
+    }));
+    dialog.toast(`已将「${cleanWord}」加入词表《${activeDeck.title}》`, 'success');
   };
 
   // Numeric shortcuts 1..4 in Choice mode
@@ -784,7 +975,17 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
               <div className="memory-wrong-list">
                 {wrongCards.map((c) => (
                   <div key={c.id} className="memory-wrong-item">
-                    <strong className="mono">{c.word}</strong>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <strong className="mono">{c.word}</strong>
+                      <button
+                        type="button"
+                        className="btn btn-xs"
+                        onClick={() => openDictionaryForWord(c.word)}
+                        title="在牛津与柯林斯词典中查询"
+                      >
+                        <BookOpen size={11} /> 词典
+                      </button>
+                    </div>
                     <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>
                       {c.infoCols[activeDeck.meaningColIdx || 0] || c.infoCols.join(' · ')}
                     </span>
@@ -912,66 +1113,59 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
 
               <div
                 className={`memory-letter-slots ${wrongPulse ? 'is-shake' : ''} ${cardSolvedNotice === 'ok' ? 'is-ok' : ''}`}
-                onClick={() => dictationInputRef.current?.focus()}
-                title="点击后直接键盘逐字母输入"
+                aria-label="当前词汇输入格"
               >
                 {Array.from(currentCard.word).map((targetCh, idx) => {
-                  const isSep = /[\s\-']/u.test(targetCh);
+                  const isSep = SEPARATOR_CHAR_RE.test(targetCh);
                   const typedCh = typedChars[idx];
                   const isActive = idx === typedChars.length && !cardSolvedNotice;
-                  const showHint = !typedCh && idx < revealedHintCount;
+                  const isFlash = !typedCh && flashHint?.index === idx;
                   return (
                     <span
-                      key={idx}
-                      className={`memory-letter-slot ${isSep ? 'is-sep' : ''} ${typedCh ? 'is-filled' : ''} ${isActive ? 'is-active' : ''} ${cardSolvedNotice === 'revealed' ? 'is-revealed' : ''}`}
+                      key={isFlash ? `${idx}-f-${flashHint?.nonce}` : idx}
+                      className={`memory-letter-slot ${isSep ? 'is-sep' : ''} ${typedCh ? 'is-filled' : ''} ${isActive ? 'is-active' : ''} ${isFlash ? 'is-flash-hint' : ''} ${cardSolvedNotice === 'revealed' ? 'is-revealed' : ''}`}
                     >
-                      {isSep ? targetCh : typedCh || (showHint ? targetCh : '')}
+                      {isSep ? targetCh : typedCh || (isFlash ? flashHint?.char : '')}
                     </span>
                   );
                 })}
               </div>
 
-              <div style={{ width: 'min(420px, 100%)', display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center' }}>
-                <input
-                  ref={dictationInputRef}
-                  className="input mono memory-hidden-input"
-                  value={typedChars}
-                  onChange={(e) => handleTypingChange(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && cardSolvedNotice === 'revealed') {
-                      e.preventDefault();
-                      advanceNextCard(false);
-                    }
-                  }}
-                  placeholder={session.method === 'dictation' ? '依次打出字母进行默写…' : '照上方提示逐字母复写…'}
-                  autoComplete="off"
-                  autoCorrect="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                />
+              <div className="memory-practice-controls">
+                <div className="memory-mistake-status">
+                  {cardMistakeCount === 0 && (
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      {useCustomAlphaKeyboard
+                        ? '请使用下方 26 字母键盘依次拼写（首次失误自动提示且不计入错词）'
+                        : '直接敲击键盘输入（首次失误自动闪现提示且不计入错词）'}
+                    </span>
+                  )}
+                  {cardMistakeCount === 1 && (
+                    <span className="badge badge-warn">已提示 1 次（首次失误不计错词 · 再错计为错词）</span>
+                  )}
+                  {cardMistakeCount >= 2 && (
+                    <span className="badge badge-danger">已失误 {cardMistakeCount} 次 · 本词记入错词加强</span>
+                  )}
+                </div>
 
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
                   {session.method === 'dictation' && (
-                    <>
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() => {
-                          setCardHadError(true);
-                          setRevealedHintCount((c) => Math.min(currentCard.word.length, Math.max(c + 1, typedChars.length + 1)));
-                          dictationInputRef.current?.focus();
-                        }}
-                      >
-                        <HelpCircle size={13} /> 提示一个字母
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() => speakWord(currentCard.word)}
-                      >
-                        <Volume2 size={13} /> 发音提示
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => speakWord(currentCard.word)}
+                    >
+                      <Volume2 size={13} /> 发音提示
+                    </button>
+                  )}
+                  {(session.method === 'copy' || Boolean(cardSolvedNotice)) && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => openDictionaryForWord(currentCard.word)}
+                    >
+                      <BookOpen size={13} /> 牛津·柯林斯词典
+                    </button>
                   )}
                   {!cardSolvedNotice ? (
                     <button type="button" className="btn btn-sm" onClick={handleRevealFullWord}>
@@ -983,6 +1177,32 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                     </button>
                   ) : null}
                 </div>
+
+                {useCustomAlphaKeyboard && !cardSolvedNotice && (
+                  <div className="memory-alpha-keyboard" role="group" aria-label="26字母拼写键盘">
+                    {MOBILE_ALPHA_ROWS.map((row, rIdx) => (
+                      <div key={rIdx} className="memory-alpha-row">
+                        {row.map((letter) => (
+                          <button
+                            key={letter}
+                            type="button"
+                            className="memory-alpha-key"
+                            onPointerDown={(e) => {
+                              if (e.pointerType === 'mouse' && e.button !== 0) return;
+                              e.preventDefault();
+                              handleLetterInput(letter);
+                            }}
+                            onClick={(e) => {
+                              if (e.detail === 0) handleLetterInput(letter);
+                            }}
+                          >
+                            {letter.toUpperCase()}
+                          </button>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </>
           )}
@@ -1001,7 +1221,18 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                   >
                     <Volume2 size={14} />
                   </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => openDictionaryForWord(currentCard.word)}
+                    title="查询牛津与柯林斯词典释义"
+                  >
+                    <BookOpen size={13} /> 词典
+                  </button>
                 </div>
+                {cardMistakeCount === 1 && selectedChoiceIdx === null && (
+                  <span className="badge badge-warn">首次选错不计入错词，请再选一次</span>
+                )}
                 {currentCard.infoCols.length > 1 && (
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
                     {currentCard.infoCols.map((val, cIdx) => {
@@ -1016,29 +1247,32 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                 )}
               </div>
 
-              <div className="memory-choice-grid">
+              <div className={`memory-choice-grid ${wrongPulse ? 'is-shake' : ''}`}>
                 {choiceOptions.map((opt, idx) => {
                   const chosen = selectedChoiceIdx === idx;
+                  const triedWrong = wrongChoiceIndices.includes(idx);
                   const showState = selectedChoiceIdx !== null;
                   const stateCls = showState
                     ? opt.isCorrect
                       ? 'is-correct'
-                      : chosen
+                      : chosen || triedWrong
                         ? 'is-wrong'
                         : 'is-dim'
-                    : '';
+                    : triedWrong
+                      ? 'is-wrong'
+                      : '';
                   return (
                     <button
                       key={idx}
                       type="button"
-                      disabled={selectedChoiceIdx !== null}
+                      disabled={selectedChoiceIdx !== null || triedWrong}
                       className={`memory-choice-btn ${stateCls}`}
                       onClick={() => handleSelectChoice(idx)}
                     >
                       <span className="memory-choice-key">{idx + 1}</span>
                       <span style={{ flex: 1, textAlign: 'left' }}>{opt.label}</span>
                       {showState && opt.isCorrect && <Check size={15} color="var(--ok)" />}
-                      {showState && chosen && !opt.isCorrect && <XCircle size={15} color="var(--danger)" />}
+                      {(triedWrong || (showState && chosen && !opt.isCorrect)) && <XCircle size={15} color="var(--danger)" />}
                     </button>
                   );
                 })}
@@ -1116,9 +1350,10 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
             </div>
 
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <select
+              <CustomSelect
                 className="select"
                 style={{ flex: 1, minWidth: 200 }}
+                sheetTitle="选择记忆词表"
                 value={activeDeck?.id || ''}
                 onChange={(e) => {
                   setActiveDeckId(e.target.value);
@@ -1130,14 +1365,15 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                     {d.title} ({d.cards.length} 词)
                   </option>
                 ))}
-              </select>
+              </CustomSelect>
               {activeDeck && activeDeck.headers.length >= 3 && (
                 <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
                   <span style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>汉译列：</span>
-                  <select
+                  <CustomSelect
                     className="select"
                     style={{ width: 'auto', minWidth: 110 }}
-                    value={activeDeck.meaningColIdx || 0}
+                    sheetTitle="选择汉译列"
+                    value={String(activeDeck.meaningColIdx || 0)}
                     onChange={(e) => {
                       const idx = Number(e.target.value) || 0;
                       updateDeck(activeDeck.id, (d) => ({ ...d, meaningColIdx: idx }));
@@ -1148,7 +1384,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                         {h}
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </label>
               )}
               {activeDeck && decks.length > 1 && (
@@ -1162,6 +1398,29 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                 </button>
               )}
             </div>
+
+            {/* Oxford & Collins Quick Dictionary Bar */}
+            <form
+              className="memory-dict-bar"
+              onSubmit={(e) => {
+                e.preventDefault();
+                openDictionaryForWord(quickDictInput || activeDeck?.cards[0]?.word || '');
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: '1 1 220px', minWidth: 0 }}>
+                <BookOpen size={14} color="var(--accent)" style={{ flexShrink: 0 }} />
+                <input
+                  type="text"
+                  className="input"
+                  value={quickDictInput}
+                  onChange={(e) => setQuickDictInput(e.target.value)}
+                  placeholder="牛津 · 柯林斯词典查词（输入单词回车全面解析）…"
+                />
+              </div>
+              <button type="submit" className="btn btn-sm btn-primary">
+                <Search size={13} /> 词典查询
+              </button>
+            </form>
 
             {showImport && (
               <div className="memory-import-box">
@@ -1177,9 +1436,10 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                     onChange={(e) => setImportTitle(e.target.value)}
                     placeholder="词表名称（例如：四级核心词表）"
                   />
-                  <select
+                  <CustomSelect
                     className="select"
                     style={{ flex: 1, minWidth: 180 }}
+                    sheetTitle="从知识库文档导入词表"
                     value={importDocId}
                     disabled={importingDoc}
                     onChange={(e) => void handleLoadFromKBDoc(e.target.value)}
@@ -1190,7 +1450,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                         {d.title}
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                   <button
                     type="button"
                     className="btn btn-sm"
@@ -1248,6 +1508,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                         <th key={i}>{h}</th>
                       ))}
                       <th>记忆阶段</th>
+                      <th style={{ width: 62 }}>词典</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1261,6 +1522,16 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                           ))}
                           <td className="mono" style={{ fontWeight: 600 }}>{c.word}</td>
                           <td><span className="badge">{stageTxt}</span></td>
+                          <td>
+                            <button
+                              type="button"
+                              className="btn btn-xs"
+                              onClick={() => openDictionaryForWord(c.word)}
+                              title={`在牛津与柯林斯词典中查询 ${c.word}`}
+                            >
+                              查询
+                            </button>
+                          </td>
                         </tr>
                       );
                     })}
@@ -1664,6 +1935,27 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                 <Play size={14} /> 开始记忆练习
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {dictModalOpen && (
+        <div
+          className="modal-overlay"
+          style={{ zIndex: 1400 }}
+          onClick={() => setDictModalOpen(false)}
+        >
+          <div
+            className="modal-card dict-modal-card"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <DictionaryLookupView
+              initialWord={dictQueryWord}
+              hasActiveDeck={Boolean(activeDeck)}
+              deckTitle={activeDeck?.title}
+              onAddWordToDeck={handleAddWordFromDictionary}
+              onClose={() => setDictModalOpen(false)}
+            />
           </div>
         </div>
       )}

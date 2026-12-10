@@ -173,3 +173,59 @@ func TestReadingProgressAccumulationAndWordCounting(t *testing.T) {
 		t.Fatalf("expected accumulated 30s & 68%% progress, got %+v", res.Items[0])
 	}
 }
+
+func TestDictionaryLookupEndpoint(t *testing.T) {
+	srv, store, authSvc, _ := setupTestServerForV180(t)
+	tok := seedUserAndTokenForV180(t, authSvc, store, "u_dict_1", "DictUser")
+	h := srv.Handler()
+
+	// Empty word rejected cleanly
+	reqEmpty := httptest.NewRequest(http.MethodPost, "/api/tools/dictionary", bytes.NewReader([]byte(`{"word":""}`)))
+	reqEmpty.Header.Set("Authorization", "Bearer "+tok)
+	reqEmpty.Header.Set("Content-Type", "application/json")
+	rrEmpty := httptest.NewRecorder()
+	h.ServeHTTP(rrEmpty, reqEmpty)
+	if rrEmpty.Code != 400 {
+		t.Fatalf("expected 400 for empty dictionary query, got %d", rrEmpty.Code)
+	}
+
+	// Mock LLM for mode=ai dictionary route verification
+	llmSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"choices": []map[string]any{{
+				"message": map[string]any{
+					"content": `{"word":"empirical","phonetic":{"uk_ipa":"/ɪmˈpɪrɪkəl/","us_ipa":"/ɪmˈpɪrɪkəl/"},"exam_tags":["CET6","IELTS"],"summary_cn":[{"pos":"adj.","tran":"经验主义的；实证的"}],"oxford":[{"headword":"empirical","pos":"adjective","cefr":"C1","senses":[{"number":"1","def_en":"based on experiments or experience","def_cn":"以实验或经验为依据的","examples":[{"en":"empirical evidence","cn":"实证依据"}]}]}],"collins":{"star_rating":2,"entries":[{"headword":"empirical","senses":[{"index":1,"pos":"ADJ","pos_tips":"形容词","def_text":"Empirical evidence or study relies on practical experience rather than theories. 实证的","examples":[{"en":"empirical data","cn":"实验数据"}]}]}]}}`,
+				},
+			}},
+		})
+	}))
+	defer llmSrv.Close()
+
+	body, _ := json.Marshal(map[string]any{
+		"word": "empirical",
+		"mode": "ai",
+		"llm": map[string]any{
+			"base_url": llmSrv.URL,
+			"api_key":  "sk-dict-test",
+			"model":    "dict-model",
+		},
+	})
+	reqOK := httptest.NewRequest(http.MethodPost, "/api/tools/dictionary", bytes.NewReader(body))
+	reqOK.Header.Set("Authorization", "Bearer "+tok)
+	reqOK.Header.Set("Content-Type", "application/json")
+	rrOK := httptest.NewRecorder()
+	h.ServeHTTP(rrOK, reqOK)
+	if rrOK.Code != 200 {
+		t.Fatalf("POST /api/tools/dictionary failed: %d (%s)", rrOK.Code, rrOK.Body.String())
+	}
+	var out struct {
+		OK     bool                         `json:"ok"`
+		Result tools.DictionaryLookupResult `json:"result"`
+	}
+	if err := json.Unmarshal(rrOK.Body.Bytes(), &out); err != nil || !out.OK {
+		t.Fatalf("decode dict route response failed: %v (%s)", err, rrOK.Body.String())
+	}
+	if len(out.Result.Oxford) != 1 || out.Result.Collins == nil || out.Result.Collins.StarRating != 2 {
+		t.Fatalf("unexpected Oxford/Collins route payload: %+v", out.Result)
+	}
+}

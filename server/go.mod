@@ -3,6 +3,7 @@ module logos-server
 go 1.24
 
 require (
+	github.com/PuerkitoBio/goquery v1.10.0
 	github.com/google/uuid v1.6.0
 	golang.org/x/net v0.40.0
 	modernc.org/sqlite v1.37.0
@@ -10,7 +11,6 @@ require (
 )
 
 require (
-	github.com/PuerkitoBio/goquery v1.10.0 // indirect
 	github.com/alecthomas/chroma/v2 v2.14.0 // indirect
 	github.com/andybalholm/cascadia v1.3.2 // indirect
 	github.com/dlclark/regexp2 v1.11.4 // indirect

@@ -21,6 +21,7 @@ import { api } from '../api';
 import { Book, DocSummary, Document, FeatureModelRoute, QuizGradeItem, QuizMatchItem, QuizQuestion, TeachingQuizCallbackPayload } from '../types';
 import { isDocEffectivelyArchived } from '../utils/bookUtils';
 import { taskStatus } from '../utils/taskStatus';
+import { CustomSelect } from './CustomSelect';
 import { useDialog } from './DialogContext';
 import { MarkdownLatexView } from './MarkdownLatexView';
 import { ModelRoutePicker } from './ModelRoutePicker';
@@ -1690,9 +1691,10 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', flex: '1 1 280px' }}>
             <ClipboardCheck size={16} color="var(--accent)" />
-            <select
+            <CustomSelect
               className="select"
               style={{ flex: '1 1 210px', maxWidth: 340 }}
+              sheetTitle="导入知识库测验文档"
               value={selectedDocId}
               disabled={loadingDoc}
               onChange={(e) => void handleSelectChange(e.target.value)}
@@ -1715,7 +1717,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                   </option>
                 );
               })}
-            </select>
+            </CustomSelect>
             {activeDoc && (allowArchivedTools || !isDocEffectivelyArchived(activeDoc, books)) && (
               <button className="btn btn-sm" disabled={loadingDoc} onClick={() => void importFromSummary(activeDoc)}>
                 <FileText size={13} /> 导入当前文档
@@ -1731,9 +1733,10 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
             >
               <Sparkles size={13} /> AI 出题
             </button>
-            <select
+            <CustomSelect
               className="select"
               style={{ width: 'auto', minWidth: 126, fontSize: 12.5, padding: '4px 8px' }}
+              sheetTitle="判断题判断标志"
               value={judgePresetId}
               onChange={(e) => setJudgePresetId(e.target.value)}
               title="自定义判断题判断标志"
@@ -1745,7 +1748,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                 </option>
               ))}
               <option value="custom">判断：自定义</option>
-            </select>
+            </CustomSelect>
             {judgePresetId === 'custom' && (
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <input

@@ -50,6 +50,7 @@ import {
   syncShareToLocalDoc,
 } from '../utils/shareSync';
 import { BookCoverPicker, BookCoverThumb } from './BookCoverPicker';
+import { CustomSelect } from './CustomSelect';
 import { LogosQRCardModal } from './LogosQRCard';
 import { useDialog } from './DialogContext';
 import { MarkdownLatexView } from './MarkdownLatexView';
@@ -429,8 +430,9 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
             <>
               <div className="share-field">
                 <label>从知识库选取书籍（可选）</label>
-                <select
+                <CustomSelect
                   className="select"
+                  sheetTitle="选取知识库书籍"
                   value={selectedBookKey}
                   onChange={(e) => void handlePickKBBook(e.target.value)}
                 >
@@ -443,7 +445,7 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
                       </option>
                     );
                   })}
-                </select>
+                </CustomSelect>
                 {loadingSource && <div className="share-inline-hint"><Loader2 size={13} className="spin" /> 正在读取书籍章节...</div>}
                 {!loadingSource && customChapters.length > 0 && (
                   <div className="share-inline-hint">已就绪 {customChapters.length} 个章节</div>
@@ -486,8 +488,9 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
             <>
               <div className="share-field">
                 <label>从知识库导入文档（或下方直接编辑）</label>
-                <select
+                <CustomSelect
                   className="select"
+                  sheetTitle="导入知识库文档"
                   value={selectedDocKey}
                   onChange={(e) => void handlePickKBDoc(e.target.value)}
                 >
@@ -500,7 +503,7 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
                       </option>
                     );
                   })}
-                </select>
+                </CustomSelect>
               </div>
               <div className="share-field">
                 <label>Markdown / LaTeX 正文</label>
@@ -1554,9 +1557,10 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
                             </div>
                           </aside>
                           <div className="share-book-chapter-select-mobile">
-                            <select
+                            <CustomSelect
                               className="select"
-                              value={chapterIdx}
+                              sheetTitle="选择章节目录"
+                              value={String(chapterIdx)}
                               onChange={(e) => setChapterIdx(Number(e.target.value))}
                             >
                               {allChapters.map((ch, idx) => (
@@ -1564,7 +1568,7 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
                                   {idx + 1}. {ch.group_name ? `[${ch.group_name}] ` : ''}{ch.title}
                                 </option>
                               ))}
-                            </select>
+                            </CustomSelect>
                           </div>
                           <div className="share-book-article">
                             {currentChapter && (

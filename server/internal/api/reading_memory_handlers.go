@@ -715,3 +715,44 @@ func (s *Server) handleEstimateStudyTime(w http.ResponseWriter, r *http.Request)
 		}, nil
 	})
 }
+
+func (s *Server) handleDictionaryLookup(w http.ResponseWriter, r *http.Request) {
+	regUID := auth.UserIDFromContext(r.Context())
+	var in tools.DictionaryLookupInput
+	if r.Method == http.MethodGet {
+		in.Word = strings.TrimSpace(r.URL.Query().Get("word"))
+		in.Mode = strings.TrimSpace(r.URL.Query().Get("mode"))
+		in.Refresh = r.URL.Query().Get("refresh") == "1" || strings.EqualFold(r.URL.Query().Get("refresh"), "true")
+	} else {
+		if err := json.NewDecoder(io.LimitReader(r.Body, 512<<10)).Decode(&in); err != nil {
+			writeErr(w, 400, "参数解析失败: "+err.Error())
+			return
+		}
+	}
+
+	var eff auth.ResolvedLLM
+	if in.LLM != nil {
+		eff = s.resolveLLMWithFields(regUID, in.LLM.ProfileID, in.LLM.Provider, in.LLM.BaseURL, in.LLM.APIKey, in.LLM.Model, in.LLM.ThinkingLevel)
+	} else if regUID != "" {
+		eff = s.resolveLLMWithFields(regUID, "", "", "", "", "", "")
+	}
+	if in.BaseURL == "" {
+		in.BaseURL = eff.BaseURL
+	}
+	if in.APIKey == "" {
+		in.APIKey = eff.APIKey
+	}
+	if in.Model == "" {
+		in.Model = eff.Model
+	}
+	if in.ThinkingLevel == "" {
+		in.ThinkingLevel = eff.ThinkingLevel
+	}
+
+	res, err := tools.LookupOxfordCollinsDictionary(r.Context(), in)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "result": res})
+}

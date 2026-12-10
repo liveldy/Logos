@@ -15,6 +15,7 @@ import {
   CollabProject,
   CollabProjectDetail,
   CollabProposal,
+  DictionaryLookupResult,
   DocSummary,
   Document,
   DocVersion,
@@ -68,6 +69,11 @@ import {
   saveLocalFeatureModelRoutes as saveFeatureRoutesRaw,
   saveLocalModelLibrary as saveModelLibraryRaw,
 } from './utils/modelLibrary';
+import {
+  lookupPortableDictionaryWithLLM,
+  readCachedDictionaryResult,
+  saveCachedDictionaryResult,
+} from './utils/offlineStarterDict';
 
 declare global {
   interface Window {
@@ -2194,6 +2200,42 @@ export const api = {
       timeoutMs: 30000,
       body: JSON.stringify(userLLM ? { ...payload, llm: userLLM } : payload),
     });
+    return res.result;
+  },
+
+  async lookupDictionary(payload: {
+    word: string;
+    refresh?: boolean;
+    mode?: 'auto' | 'online' | 'ai';
+    llm?: LocalLLMConfig;
+  }): Promise<DictionaryLookupResult> {
+    const word = (payload.word || '').trim();
+    if (!word) {
+      throw new Error('请输入要查询的词汇');
+    }
+    if (!payload.refresh && payload.mode !== 'ai') {
+      const cached = readCachedDictionaryResult(word);
+      if (cached) return cached;
+    }
+    const userLLM = payload.llm || resolveLLMForFeature('doc_context');
+    if (IS_PORTABLE_EDITION) {
+      if (userLLM && (userLLM.api_key || userLLM.base_url) && userLLM.model) {
+        return await lookupPortableDictionaryWithLLM(word, userLLM);
+      }
+      const starter = readCachedDictionaryResult(word);
+      if (starter) return starter;
+      throw new Error('离线便携版需先在「设置 → 模型配置」配置可用 AI 模型，或查询内置核心词汇以查看牛津与柯林斯释义');
+    }
+    const res = await req<{ result: DictionaryLookupResult }>('/api/tools/dictionary', {
+      method: 'POST',
+      timeoutMs: 25000,
+      body: JSON.stringify(
+        userLLM ? { word, refresh: Boolean(payload.refresh), mode: payload.mode || 'auto', llm: userLLM } : { word, refresh: Boolean(payload.refresh), mode: payload.mode || 'auto' },
+      ),
+    });
+    if (res.result) {
+      saveCachedDictionaryResult(res.result);
+    }
     return res.result;
   },
 

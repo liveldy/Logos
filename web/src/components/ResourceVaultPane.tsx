@@ -42,6 +42,7 @@ import { api, downloadUrlAsFile, getDefaultServerUrl } from '../api';
 import { formatCooldownRemaining, parseLockError } from '../services/localLock';
 import { CloudStorageDoc, CloudStorageFile, CloudStorageOverview, CloudUser } from '../types';
 import { taskStatus } from '../utils/taskStatus';
+import { CustomSelect } from './CustomSelect';
 import { useDialog } from './DialogContext';
 import { useFilePreview } from './FilePreviewModal';
 import { PasswordModal, PasswordModalMode } from './PasswordModal';
@@ -697,9 +698,10 @@ export const ResourceVaultPane: React.FC<Props> = ({
 
           {section === 'files' && (
             <>
-              <select
+              <CustomSelect
                 className="select"
                 style={{ width: 'auto', fontSize: 12, padding: '5px 8px' }}
+                sheetTitle="筛选文件类型"
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value as FileTypeFilter)}
               >
@@ -708,17 +710,18 @@ export const ResourceVaultPane: React.FC<Props> = ({
                 <option value="images">图片图表</option>
                 <option value="media">音频 / 视频</option>
                 <option value="other">其他文件</option>
-              </select>
-              <select
+              </CustomSelect>
+              <CustomSelect
                 className="select"
                 style={{ width: 'auto', fontSize: 12, padding: '5px 8px' }}
+                sheetTitle="排序方式"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as 'time' | 'name' | 'size')}
               >
                 <option value="time">最新修改</option>
                 <option value="name">名称排序</option>
                 <option value="size">文件大小</option>
-              </select>
+              </CustomSelect>
               <button
                 type="button"
                 className="btn btn-sm"
@@ -972,8 +975,9 @@ export const ResourceVaultPane: React.FC<Props> = ({
               <div className="form-grid-2">
                 <div>
                   <label className="storage-label">所属书籍</label>
-                  <select
+                  <CustomSelect
                     className="select"
+                    sheetTitle="选择所属书籍"
                     value={editBookId}
                     onChange={(e) => {
                       setEditBookId(e.target.value);
@@ -984,7 +988,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
                     {(overview?.books || []).map((b) => (
                       <option key={b.id} value={b.id}>{b.title}</option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </div>
                 <div>
                   <label className="storage-label">分组目录</label>
