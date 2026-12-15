@@ -50,6 +50,7 @@ import {
   syncMemoryDecksWithServer,
 } from '../utils/memoryStore';
 import { taskStatus } from '../utils/taskStatus';
+import { playWordPronunciation } from '../utils/wordAudio';
 import { useDialog } from './DialogContext';
 
 export type {
@@ -63,14 +64,7 @@ export type {
 export { parseVocabularyMultiColumn };
 
 function speakWord(word: string) {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window) || !word.trim()) return;
-  try {
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(word);
-    u.lang = /[\u4e00-\u9fa5]/.test(word) ? 'zh-CN' : 'en-US';
-    u.rate = 0.92;
-    window.speechSynthesis.speak(u);
-  } catch {}
+  playWordPronunciation(word);
 }
 
 interface ActiveSession {

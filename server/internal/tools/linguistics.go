@@ -18,15 +18,23 @@ var (
 	googleTranslateEndpoint = "https://translate.googleapis.com/translate_a/single"
 	myMemoryEndpoint        = "https://api.mymemory.translated.net/get"
 	dictionaryAPIEndpoint   = "https://api.dictionaryapi.dev/api/v2/entries/en/"
+	youdaoPronounceEndpoint = "https://dict.youdao.com/dictvoice"
 
 	linguisticsHTTPClient = &http.Client{Timeout: 25 * time.Second}
 	ipaCache              sync.Map // map[string]phoneticCacheEntry
+	pronounceCache        sync.Map // map[string]pronounceCacheEntry
 )
 
 type phoneticCacheEntry struct {
 	ipa      string
 	audioURL string
 	pos      string
+}
+
+type pronounceCacheEntry struct {
+	data        []byte
+	contentType string
+	expiresAt   time.Time
 }
 
 type TranslatePair struct {
@@ -807,6 +815,95 @@ func SynthesizeTTS(ctx context.Context, in TTSInput) ([]byte, string, error) {
 	if ct == "" {
 		ct = "audio/mpeg"
 	}
+	return data, ct, nil
+}
+
+func containsCJKRunes(s string) bool {
+	for _, r := range s {
+		if r >= 0x4E00 && r <= 0x9FFF {
+			return true
+		}
+	}
+	return false
+}
+
+// FetchPronunciationAudio retrieves and caches short vocabulary/phrase pronunciation audio (MP3)
+// so mobile browsers and Android WebView always have reliable audio playback even without system TTS.
+func FetchPronunciationAudio(ctx context.Context, word, accent string) ([]byte, string, error) {
+	clean := strings.TrimSpace(word)
+	if clean == "" {
+		return nil, "", fmt.Errorf("词汇不能为空")
+	}
+	if len([]rune(clean)) > 120 {
+		clean = string([]rune(clean)[:120])
+	}
+	mode := "2" // US accent by default
+	lowAccent := strings.ToLower(strings.TrimSpace(accent))
+	if containsCJKRunes(clean) {
+		mode = "zh"
+	} else if lowAccent == "uk" || lowAccent == "1" || lowAccent == "en-gb" {
+		mode = "1"
+	}
+
+	cacheKey := strings.ToLower(clean) + "|" + mode
+	now := time.Now()
+	if raw, ok := pronounceCache.Load(cacheKey); ok {
+		if ent, ok := raw.(pronounceCacheEntry); ok && now.Before(ent.expiresAt) && len(ent.data) > 0 {
+			return ent.data, ent.contentType, nil
+		}
+		pronounceCache.Delete(cacheKey)
+	}
+
+	q := url.Values{}
+	q.Set("audio", clean)
+	if mode == "zh" {
+		q.Set("le", "zh")
+	} else {
+		q.Set("type", mode)
+	}
+	reqURL := strings.TrimRight(youdaoPronounceEndpoint, "?") + "?" + q.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36")
+	req.Header.Set("Accept", "audio/mpeg, audio/*, */*")
+
+	c := &http.Client{Timeout: 8 * time.Second}
+	resp, err := c.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, "", fmt.Errorf("发音服务返回 HTTP %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return nil, "", err
+	}
+	if len(data) < 128 {
+		return nil, "", fmt.Errorf("发音音频内容无效")
+	}
+	ct := strings.TrimSpace(resp.Header.Get("Content-Type"))
+	if ct == "" || !strings.HasPrefix(strings.ToLower(ct), "audio/") {
+		ct = "audio/mpeg"
+	}
+
+	// Keep in-memory cache bounded without dedicated GC churn
+	count := 0
+	pronounceCache.Range(func(_, _ any) bool {
+		count++
+		return count <= 512
+	})
+	if count > 512 {
+		pronounceCache.Clear()
+	}
+	pronounceCache.Store(cacheKey, pronounceCacheEntry{
+		data:        data,
+		contentType: ct,
+		expiresAt:   now.Add(24 * time.Hour),
+	})
 	return data, ct, nil
 }
 

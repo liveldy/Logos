@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { DictionaryLookupResult } from '../types';
+import { playWordPronunciation } from '../utils/wordAudio';
 import { useDialog } from './DialogContext';
 
 interface DictionaryLookupViewProps {
@@ -28,30 +29,11 @@ interface DictionaryLookupViewProps {
 }
 
 function playDictionaryAudio(audioUrl: string | undefined, fallbackWord: string, lang: 'en-GB' | 'en-US') {
-  const speakTTS = () => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window) || !fallbackWord.trim()) return;
-    try {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(fallbackWord);
-      u.lang = lang;
-      u.rate = 0.92;
-      window.speechSynthesis.speak(u);
-    } catch {}
-  };
-  if (audioUrl && typeof Audio !== 'undefined') {
-    try {
-      const audio = new Audio(audioUrl);
-      const p = audio.play();
-      if (p && typeof p.catch === 'function') {
-        p.catch(() => speakTTS());
-      }
-      return;
-    } catch {
-      speakTTS();
-      return;
-    }
-  }
-  speakTTS();
+  playWordPronunciation(fallbackWord, {
+    audioUrl,
+    lang,
+    accent: lang === 'en-GB' ? 'uk' : 'us',
+  });
 }
 
 export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({

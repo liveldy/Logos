@@ -204,7 +204,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.8.5"
+const CurrentAppVersion = "1.8.6"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -293,6 +293,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/tools/dictionary", s.handleDictionaryLookup)
 	mux.HandleFunc("GET /api/tools/dictionary", s.handleDictionaryLookup)
 	mux.HandleFunc("POST /api/tools/tts", s.handleTTS)
+	mux.HandleFunc("GET /api/tools/pronounce", s.handlePronounceAudio)
 	mux.HandleFunc("POST /api/tools/{toolId}/execute", s.handleToolExecute)
 	mux.HandleFunc("POST /api/tools/doc_convert/jobs", s.handleStartConvertJob)
 	mux.HandleFunc("GET /api/tools/doc_convert/jobs/active", s.handleGetActiveConvertJob)
@@ -1651,7 +1652,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.0.14"
+	portableVer := "1.0.15"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1660,7 +1661,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 记忆工具全面升级：移动端内置专属 26 字母软键盘（不呼出系统键盘）、桌面端全屏专注模式比例放大占满屏幕、统一单框拼写输入、移除手动字母提示改用错位自动闪烁提示，并支持每词 1 次容错（首次失误不计入错词）\n2. 记忆工具新增权威「牛津词典 · 柯林斯词典」综合查词引擎：完整呈现英美音标发音、牛津分级/多词性释义/习语/词源、柯林斯 COBUILD 星级与双语全句解析、词态变化、短语搭配、同义词辨析与派生词族\n3. 全界面重塑自定义选择器（CustomSelect）：全面替换桌面端与移动端所有系统原生下拉框，移动端弹出高质感底部选择抽屉\n4. 同步更新离线便携版 v1.0.14（Logos-Portable-v1.0.14.exe）",
+		"changelog":               "1. 修复 1对1 教学课程创建时的 SQLite 单连接池嵌套查询死锁，消除创建课程超时报错并提高课程读写请求超时容忍上限\n2. 修复移动端及安卓 WebView 词汇记忆与词典查词发音无声音的问题：新增服务端词汇发音音频接口（/api/tools/pronounce）与前端多级发音调度，并补全安卓端 TTS 服务权限声明与媒体免手势播放配置\n3. 同步更新离线便携版 v1.0.15（Logos-Portable-v1.0.15.exe）",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,
@@ -2800,6 +2801,26 @@ func (s *Server) handleTTS(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", ct)
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(200)
+	_, _ = w.Write(data)
+}
+
+func (s *Server) handlePronounceAudio(w http.ResponseWriter, r *http.Request) {
+	word := strings.TrimSpace(r.URL.Query().Get("word"))
+	if word == "" {
+		word = strings.TrimSpace(r.URL.Query().Get("q"))
+	}
+	accent := strings.TrimSpace(r.URL.Query().Get("accent"))
+	if accent == "" {
+		accent = strings.TrimSpace(r.URL.Query().Get("type"))
+	}
+	data, ct, err := tools.FetchPronunciationAudio(r.Context(), word, accent)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
 }
 

@@ -151,6 +151,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             useWideViewPort = true
             loadWithOverviewMode = true
+            mediaPlaybackRequiresUserGesture = false
         }
 
         webView.addJavascriptInterface(LogosBridge(), "LogosAndroidBridge")
@@ -582,17 +583,22 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             if (!ttsReady) return false
             val clean = text.trim()
             if (clean.isEmpty()) return false
+            val locale = when {
+                lang.startsWith("en", ignoreCase = true) -> Locale.US
+                lang.startsWith("ja", ignoreCase = true) -> Locale.JAPANESE
+                lang.startsWith("zh-tw", ignoreCase = true) -> Locale.TRADITIONAL_CHINESE
+                else -> Locale.SIMPLIFIED_CHINESE
+            }
+            val avail = try {
+                engine.isLanguageAvailable(locale)
+            } catch (_: Exception) {
+                TextToSpeech.LANG_NOT_SUPPORTED
+            }
+            if (avail == TextToSpeech.LANG_MISSING_DATA || avail == TextToSpeech.LANG_NOT_SUPPORTED) {
+                return false
+            }
             runOnUiThread {
-                val locale = when {
-                    lang.startsWith("en", ignoreCase = true) -> Locale.US
-                    lang.startsWith("ja", ignoreCase = true) -> Locale.JAPANESE
-                    lang.startsWith("zh-tw", ignoreCase = true) -> Locale.TRADITIONAL_CHINESE
-                    else -> Locale.SIMPLIFIED_CHINESE
-                }
-                val r = engine.setLanguage(locale)
-                if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    engine.setLanguage(Locale.getDefault())
-                }
+                engine.setLanguage(locale)
                 engine.setSpeechRate(rate.coerceIn(0.4f, 2.5f))
                 engine.stop()
                 val chunks = clean.chunked(2400)

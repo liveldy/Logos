@@ -1119,6 +1119,7 @@ func (m *Manager) getBookDocsOrderedLocked(ownerID, bookID string, allowArchived
 		m.populateDocLockState(&d, bookHashes, cooldowns)
 		docs = append(docs, d)
 	}
+	_ = rows.Close()
 	for i := range docs {
 		if err := m.checkDocUnlockedLocked(ownerID, &docs[i]); err != nil {
 			return nil, nil, err

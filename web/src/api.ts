@@ -2317,7 +2317,7 @@ export const api = {
 
   // --- 1-on-1 Teaching (v1.6.0) ---
   async listTeachingCourses(): Promise<TeachingCourse[]> {
-    const res = await req<{ courses: TeachingCourse[] }>('/api/teaching/courses');
+    const res = await req<{ courses: TeachingCourse[] }>('/api/teaching/courses', { timeoutMs: 30000 });
     return res.courses || [];
   },
   async createTeachingCourse(payload: {
@@ -2336,12 +2336,15 @@ export const api = {
   }): Promise<TeachingCourseDetail> {
     const res = await req<{ detail: TeachingCourseDetail }>('/api/teaching/courses', {
       method: 'POST',
+      timeoutMs: 45000,
       body: JSON.stringify(payload),
     });
     return res.detail;
   },
   async getTeachingCourse(id: string): Promise<TeachingCourseDetail> {
-    const res = await req<{ detail: TeachingCourseDetail }>(`/api/teaching/courses/${encodeURIComponent(id)}`);
+    const res = await req<{ detail: TeachingCourseDetail }>(`/api/teaching/courses/${encodeURIComponent(id)}`, {
+      timeoutMs: 30000,
+    });
     return res.detail;
   },
   async updateTeachingCourse(

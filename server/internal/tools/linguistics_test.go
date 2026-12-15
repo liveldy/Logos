@@ -1,11 +1,13 @@
 package tools
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -137,5 +139,46 @@ func TestTranslateAIModeAndPhoneticLookup(t *testing.T) {
 	}
 	if ph.IPAMap["logos"] != "/ˈlɒɡɒs/" {
 		t.Fatalf("expected IPA for logos, got %#v", ph)
+	}
+}
+
+func TestFetchPronunciationAudioAndCache(t *testing.T) {
+	origPronounce := youdaoPronounceEndpoint
+	defer func() { youdaoPronounceEndpoint = origPronounce }()
+	pronounceCache.Clear()
+
+	var hits atomic.Int32
+	fakeMP3 := append([]byte("ID3\x03\x00\x00\x00\x00\x00\x20"), bytes.Repeat([]byte{0xFF, 0xFB, 0x90, 0x00}, 48)...)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		q := r.URL.Query()
+		audio := q.Get("audio")
+		if audio == "apple" && q.Get("type") != "1" {
+			t.Fatalf("expected uk type=1 query param, got %v", q)
+		}
+		if audio == "中文" && q.Get("le") != "zh" {
+			t.Fatalf("expected le=zh query param for Chinese, got %v", q)
+		}
+		w.Header().Set("Content-Type", "audio/mpeg")
+		_, _ = w.Write(fakeMP3)
+	}))
+	defer srv.Close()
+	youdaoPronounceEndpoint = srv.URL
+
+	b1, ct1, err := FetchPronunciationAudio(context.Background(), "apple", "uk")
+	if err != nil || ct1 != "audio/mpeg" || len(b1) != len(fakeMP3) {
+		t.Fatalf("FetchPronunciationAudio uk failed: err=%v ct=%s len=%d", err, ct1, len(b1))
+	}
+	b2, ct2, err := FetchPronunciationAudio(context.Background(), "apple", "uk")
+	if err != nil || ct2 != "audio/mpeg" || len(b2) != len(fakeMP3) {
+		t.Fatalf("cached FetchPronunciationAudio failed: err=%v ct=%s len=%d", err, ct2, len(b2))
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("expected 1 upstream request due to cache hit, got %d", hits.Load())
+	}
+
+	_, _, err = FetchPronunciationAudio(context.Background(), "中文", "")
+	if err != nil || hits.Load() != 2 {
+		t.Fatalf("expected zh lookup to succeed, err=%v hits=%d", err, hits.Load())
 	}
 }

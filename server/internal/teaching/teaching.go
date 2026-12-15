@@ -435,8 +435,12 @@ func (s *Service) CreateCourse(uid string, in CreateCourseInput) (*CourseDetail,
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	det, err := s.GetCourseDetail(uid, c.ID)
+	if err != nil {
+		return nil, err
+	}
 	s.emitCourse(c, "course_created")
-	return s.GetCourseDetail(uid, c.ID)
+	return det, nil
 }
 
 func modeLabel(m string) string {
@@ -539,7 +543,7 @@ func (s *Service) GetCourseDetail(uid, courseID string) (*CourseDetail, error) {
 		_ = lRows.Close()
 	}
 
-	resources := make([]Resource, 0)
+	var rawResources []Resource
 	rRows, rErr := s.store.DB.Query(`
 		SELECT id, course_id, uploader_id, kind, ref_id, title, summary, url, content_preview, created_at
 		FROM teaching_resources WHERE course_id = ? ORDER BY created_at DESC
@@ -548,22 +552,29 @@ func (s *Service) GetCourseDetail(uid, courseID string) (*CourseDetail, error) {
 		for rRows.Next() {
 			var r Resource
 			if rRows.Scan(&r.ID, &r.CourseID, &r.UploaderID, &r.Kind, &r.RefID, &r.Title, &r.Summary, &r.URL, &r.ContentPreview, &r.CreatedAt) == nil {
-				allowArchived := s.isArchivedToolsAllowed(c.OwnerID)
-				if s.kbMgr != nil && r.RefID != "" {
-					if r.Kind == "kb_doc" {
-						if _, dErr := s.kbMgr.GetDocForWithPolicy(c.OwnerID, r.RefID, allowArchived); dErr == kb.ErrArchived {
-							continue
-						}
-					} else if r.Kind == "kb_book" {
-						if _, bErr := s.kbMgr.GetBookForWithPolicy(c.OwnerID, r.RefID, allowArchived); bErr == kb.ErrArchived {
-							continue
-						}
-					}
-				}
-				resources = append(resources, r)
+				rawResources = append(rawResources, r)
 			}
 		}
 		_ = rRows.Close()
+	}
+	resources := make([]Resource, 0, len(rawResources))
+	if len(rawResources) > 0 {
+		// Filter archived KB references only after rRows releases the single SQLite pool connection.
+		allowArchived := s.isArchivedToolsAllowed(c.OwnerID)
+		for _, r := range rawResources {
+			if s.kbMgr != nil && r.RefID != "" {
+				if r.Kind == "kb_doc" {
+					if _, dErr := s.kbMgr.GetDocForWithPolicy(c.OwnerID, r.RefID, allowArchived); dErr == kb.ErrArchived {
+						continue
+					}
+				} else if r.Kind == "kb_book" {
+					if _, bErr := s.kbMgr.GetBookForWithPolicy(c.OwnerID, r.RefID, allowArchived); bErr == kb.ErrArchived {
+						continue
+					}
+				}
+			}
+			resources = append(resources, r)
+		}
 	}
 
 	messages := make([]Message, 0)

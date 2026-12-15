@@ -304,3 +304,80 @@ func TestTeachingAIStreamingControlAndQuizCallback(t *testing.T) {
 		t.Fatalf("unexpected student_performance after analysis: %#v", sp)
 	}
 }
+
+func TestCreateCourseWithKBResourcesAndArchivePolicyNoDeadlock(t *testing.T) {
+	tmp := t.TempDir()
+	store, err := db.Open(tmp)
+	if err != nil {
+		t.Fatalf("db.Open failed: %v", err)
+	}
+	defer store.Close()
+
+	cfg, err := config.Load(tmp)
+	if err != nil {
+		t.Fatalf("config.Load failed: %v", err)
+	}
+	cfg.CloudMode = true
+	authSvc, err := auth.NewService(cfg, store)
+	if err != nil {
+		t.Fatalf("auth.NewService failed: %v", err)
+	}
+	kbMgr, err := kb.NewManager(store, cfg, nil)
+	if err != nil {
+		t.Fatalf("kb.NewManager failed: %v", err)
+	}
+
+	seedUser(t, store, "stu_deadlock")
+	bk, err := kbMgr.CreateBookFor("stu_deadlock", "高等数学参考书", "", "", "", nil)
+	if err != nil {
+		t.Fatalf("CreateBookFor failed: %v", err)
+	}
+	doc, err := kbMgr.CreateDocFor("stu_deadlock", bk.ID, "", "calculus.md", "微积分讲义", "# 第一章 极限", nil, "user")
+	if err != nil {
+		t.Fatalf("CreateDocFor failed: %v", err)
+	}
+
+	soc := social.NewService(store, nil)
+	svc := NewService(store, kbMgr, soc, nil)
+	// Attach real archive policy resolver that queries the same MaxOpenConns(1) SQLite DB.
+	svc.SetArchivePolicyResolver(func(uid string) bool {
+		return authSvc.ResolveUserArchivePolicy(uid).AllowTools
+	})
+
+	type resPair struct {
+		det *CourseDetail
+		err error
+	}
+	ch := make(chan resPair, 1)
+	go func() {
+		det, cErr := svc.CreateCourse("stu_deadlock", CreateCourseInput{
+			Title:            "大学数学",
+			Subject:          "数学",
+			Goal:             "高等数学、线性代数、概率论",
+			Level:            "进阶提升",
+			Mode:             "ai_to_human",
+			RefDocIDs:        []string{doc.ID},
+			RefBookIDs:       []string{bk.ID},
+			LessonCount:      0,
+			AutoGeneratePlan: true,
+		})
+		ch <- resPair{det: det, err: cErr}
+	}()
+
+	select {
+	case out := <-ch:
+		if out.err != nil {
+			t.Fatalf("CreateCourse failed: %v", out.err)
+		}
+		if out.det == nil || len(out.det.Resources) != 2 {
+			t.Fatalf("expected 2 linked KB resources, got %#v", out.det)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("CreateCourse deadlocked single-connection SQLite pool")
+	}
+
+	list, err := svc.ListCourses("stu_deadlock")
+	if err != nil || len(list) != 1 {
+		t.Fatalf("ListCourses failed after CreateCourse: err=%v list=%#v", err, list)
+	}
+}
