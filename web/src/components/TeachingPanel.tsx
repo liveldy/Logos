@@ -98,6 +98,8 @@ export const TeachingPanel: React.FC<Props> = ({
   const [loadingList, setLoadingList] = useState(false);
   const [loadingDet, setLoadingDet] = useState(false);
 
+  const [showPerfModal, setShowPerfModal] = useState(false);
+
   // Create course state
   const [showCreate, setShowCreate] = useState(false);
   const [newMode, setNewMode] = useState<'ai_to_human' | 'human_to_human'>('ai_to_human');
@@ -203,6 +205,19 @@ export const TeachingPanel: React.FC<Props> = ({
   useEffect(() => {
     if (activeId) void loadDetail(activeId);
   }, [activeId]);
+
+  useEffect(() => {
+    setShowPerfModal(false);
+  }, [activeId]);
+
+  useEffect(() => {
+    if (!showPerfModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowPerfModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showPerfModal]);
 
   useEffect(() => {
     if (prefillFriendId) {
@@ -600,6 +615,19 @@ export const TeachingPanel: React.FC<Props> = ({
                 )}
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {studentPerf && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setShowPerfModal(true)}
+                  >
+                    <Bot size={13} color="var(--accent)" />
+                    {isAIControlled ? 'AI 导师学情掌控与评价' : '教师/助教评估看板'}
+                    <span className="badge badge-ok" style={{ fontSize: 10.5, padding: '1px 6px' }}>
+                      {Math.round(studentPerf.overall_mastery || 0)}%
+                    </span>
+                  </button>
+                )}
                 <button type="button" className="btn btn-sm" disabled={planBusy} onClick={() => void handleGeneratePlan()}>
                   {planBusy ? <Loader2 size={13} className="logos-spin" /> : <Sparkles size={13} />} AI 生成大纲与方案
                 </button>
@@ -714,60 +742,6 @@ export const TeachingPanel: React.FC<Props> = ({
                     </>
                   )}
                 </div>
-
-                {studentPerf && (
-                  <div
-                    style={{
-                      padding: '8px 12px',
-                      borderRadius: 9,
-                      background: 'var(--bg-elevated)',
-                      border: '1px solid var(--border)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 6,
-                      fontSize: 12,
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <Bot size={13} color="var(--accent)" />
-                        <strong>{isAIControlled ? 'AI 导师学情掌控与评价' : '教师/助教评估看板'}</strong>
-                        <span className="badge badge-ok">掌握度 {Math.round(studentPerf.overall_mastery || 0)}%</span>
-                        <span className="badge">{LEVEL_LABELS[studentPerf.understanding_level] || '稳步提升'}</span>
-                        <span className="badge">节奏：{PACING_LABELS[studentPerf.pacing] || '稳步推进'}</span>
-                      </div>
-                      {!canHumanEditCurriculum && (
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          style={{ padding: '2px 8px', fontSize: 11.5 }}
-                          onClick={() => {
-                            setMsgDraft('我想结合当前表现与你沟通调整后续学习节奏和重点：');
-                            msgInputRef.current?.focus();
-                          }}
-                        >
-                          与 AI 协商调整
-                        </button>
-                      )}
-                    </div>
-                    {(studentPerf.teacher_note || studentPerf.next_focus) && (
-                      <div style={{ color: 'var(--text-muted)', lineHeight: 1.5 }}>
-                        {studentPerf.teacher_note && <span>{studentPerf.teacher_note}</span>}
-                        {studentPerf.next_focus && <span style={{ marginLeft: 8 }}>· 下步聚焦：<strong style={{ color: 'var(--text)' }}>{studentPerf.next_focus}</strong></span>}
-                      </div>
-                    )}
-                    {((studentPerf.strengths?.length || 0) > 0 || (studentPerf.weaknesses?.length || 0) > 0) && (
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        {(studentPerf.strengths || []).map((s, idx) => (
-                          <span key={`st-${idx}`} className="badge badge-ok" style={{ fontSize: 11 }}>优势：{s}</span>
-                        ))}
-                        {(studentPerf.weaknesses || []).map((wk, idx) => (
-                          <span key={`wk-${idx}`} className="badge badge-warn" style={{ fontSize: 11 }}>待攻克：{wk}</span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
 
                 <div ref={chatScrollRef} className="studio-chat-scroll">
                   {detail.messages.map((m) => (
@@ -1230,6 +1204,150 @@ export const TeachingPanel: React.FC<Props> = ({
           </>
         )}
       </div>
+
+      {showPerfModal && studentPerf && detail && (
+        <div className="modal-backdrop" onClick={() => setShowPerfModal(false)}>
+          <div
+            className="modal-card teach-perf-modal"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={isAIControlled ? 'AI 导师学情掌控与评价' : '教师/助教评估看板'}
+          >
+            <div className="modal-head">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
+                <Bot size={18} color="var(--accent)" />
+                <span className="modal-title">{isAIControlled ? 'AI 导师学情掌控与评价' : '教师/助教评估看板'}</span>
+                <span className="badge mono" style={{ fontSize: 11 }}>{detail.course.title}</span>
+              </div>
+              <button type="button" className="btn btn-icon" onClick={() => setShowPerfModal(false)} aria-label="关闭">
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="teach-perf-body">
+              <div className="teach-perf-metrics">
+                <div className="teach-perf-metric-card">
+                  <span className="teach-perf-metric-label">综合掌握度</span>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+                    <strong className="teach-perf-metric-val" style={{ color: 'var(--ok)' }}>
+                      {Math.round(studentPerf.overall_mastery || 0)}%
+                    </strong>
+                  </div>
+                  <div className="teach-perf-bar-track">
+                    <div
+                      className="teach-perf-bar-fill"
+                      style={{ width: `${Math.min(100, Math.max(0, Math.round(studentPerf.overall_mastery || 0)))}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="teach-perf-metric-card">
+                  <span className="teach-perf-metric-label">理解层次</span>
+                  <strong className="teach-perf-metric-val">
+                    {LEVEL_LABELS[studentPerf.understanding_level] || '稳步提升'}
+                  </strong>
+                </div>
+
+                <div className="teach-perf-metric-card">
+                  <span className="teach-perf-metric-label">推荐节奏</span>
+                  <strong className="teach-perf-metric-val">
+                    {PACING_LABELS[studentPerf.pacing] || '稳步推进'}
+                  </strong>
+                </div>
+              </div>
+
+              {studentPerf.next_focus && (
+                <div className="teach-perf-focus-box">
+                  <span className="teach-perf-section-title">下步聚焦</span>
+                  <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text)', lineHeight: 1.55 }}>
+                    {studentPerf.next_focus}
+                  </div>
+                </div>
+              )}
+
+              {studentPerf.teacher_note && (
+                <div className="teach-perf-section">
+                  <span className="teach-perf-section-title">导师评价与学情诊断</span>
+                  <div className="teach-perf-note-box">
+                    <MarkdownLatexView content={studentPerf.teacher_note} theme={theme} />
+                  </div>
+                </div>
+              )}
+
+              {((studentPerf.strengths?.length || 0) > 0 || (studentPerf.weaknesses?.length || 0) > 0) && (
+                <div className="teach-perf-grid-2">
+                  {(studentPerf.strengths?.length || 0) > 0 && (
+                    <div className="teach-perf-section">
+                      <span className="teach-perf-section-title">优势亮点 ({studentPerf.strengths.length})</span>
+                      <div className="teach-perf-tags">
+                        {studentPerf.strengths.map((s, idx) => (
+                          <span key={`st-${idx}`} className="badge badge-ok" style={{ whiteSpace: 'normal', textAlign: 'left', lineHeight: 1.45 }}>
+                            {s}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {(studentPerf.weaknesses?.length || 0) > 0 && (
+                    <div className="teach-perf-section">
+                      <span className="teach-perf-section-title">待攻克项 ({studentPerf.weaknesses.length})</span>
+                      <div className="teach-perf-tags">
+                        {studentPerf.weaknesses.map((wk, idx) => (
+                          <span key={`wk-${idx}`} className="badge badge-warn" style={{ whiteSpace: 'normal', textAlign: 'left', lineHeight: 1.45 }}>
+                            {wk}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {(studentPerf.quiz_history?.length || 0) > 0 && (
+                <div className="teach-perf-section">
+                  <span className="teach-perf-section-title">随堂测验记录 ({studentPerf.quiz_history!.length})</span>
+                  <div className="teach-perf-quiz-list">
+                    {[...studentPerf.quiz_history!].reverse().map((rec, idx) => (
+                      <div key={`${rec.quiz_doc_id}-${idx}`} className="teach-perf-quiz-row">
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>{rec.quiz_title || '随堂测验'}</div>
+                          <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                            对 {rec.correct_count} / 共 {rec.total_questions} 题 · {rec.submitted_at ? rec.submitted_at.slice(0, 16).replace('T', ' ') : ''}
+                          </div>
+                        </div>
+                        <span className={`badge mono ${rec.percent >= 80 ? 'badge-ok' : rec.percent >= 60 ? '' : 'badge-warn'}`}>
+                          {Math.round(rec.percent)}% ({rec.earned_score}/{rec.total_score})
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="modal-actions-end" style={{ marginTop: 14, flexShrink: 0 }}>
+              {!canHumanEditCurriculum && (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    setShowPerfModal(false);
+                    setSubTab('classroom');
+                    setMsgDraft('我想结合当前表现与你沟通调整后续学习节奏和重点：');
+                    window.setTimeout(() => msgInputRef.current?.focus(), 30);
+                  }}
+                >
+                  <Sparkles size={14} /> 与 AI 协商调整
+                </button>
+              )}
+              <button type="button" className="btn" onClick={() => setShowPerfModal(false)}>
+                关闭
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showCreate && (
         <div className="modal-backdrop">

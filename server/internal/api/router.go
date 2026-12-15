@@ -204,7 +204,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.8.6"
+const CurrentAppVersion = "1.8.7"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1652,7 +1652,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.0.15"
+	portableVer := "1.0.16"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1661,7 +1661,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 修复 1对1 教学课程创建时的 SQLite 单连接池嵌套查询死锁，消除创建课程超时报错并提高课程读写请求超时容忍上限\n2. 修复移动端及安卓 WebView 词汇记忆与词典查词发音无声音的问题：新增服务端词汇发音音频接口（/api/tools/pronounce）与前端多级发音调度，并补全安卓端 TTS 服务权限声明与媒体免手势播放配置\n3. 同步更新离线便携版 v1.0.15（Logos-Portable-v1.0.15.exe）",
+		"changelog":               "1. 重构 1 对 1 教学「AI 导师学情掌控与评价」为独立模态框窗口：从互动课堂对话框顶部移出，彻底避免评价、优劣势及测验反馈内容过多时挤压遮挡课堂聊天窗口；支持在课程顶栏随时一键打开查看完整掌握度进度、学情诊断、薄弱项与随堂测验记录\n2. 同步更新离线便携版 v1.0.16（Logos-Portable-v1.0.16.exe）",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,
