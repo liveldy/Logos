@@ -55,6 +55,7 @@ import {
   parseSFG,
 } from '../utils/engineeringSvg';
 import { CustomSelect } from './CustomSelect';
+import { translateText, useI18n } from '../i18n';
 import {
   CHEM_CATALOG,
   CHEM_FLAG_LABELS,
@@ -309,6 +310,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
   onSwitchEngineCode,
   onClearAll,
 }) => {
+  const { tx } = useI18n();
   const isMC = engine === 'circuit' || engine === 'mechanics';
   const isChem = engine === 'chemistry';
   const isGeo = engine === 'geometry';
@@ -926,7 +928,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
 
     if (isGraph && graphModel && graphModel.supported && tool === 'add_node') {
       const newId = `N${graphModel.nodes.length + 1}`;
-      const nn: FlowGraphNode = { id: newId, label: `节点 ${graphModel.nodes.length + 1}`, shape: addGraphShape, x: wx, y: wy };
+      const nn: FlowGraphNode = { id: newId, label: tx(`节点 ${graphModel.nodes.length + 1}`, `Node ${graphModel.nodes.length + 1}`), shape: addGraphShape, x: wx, y: wy };
       setGraphPosMap((prev) => ({ ...prev, [newId]: { x: wx, y: wy } }));
       const nextM = { ...graphModel, nodes: [...graphModel.nodes, nn] };
       onCommitCode(engine === 'd2' ? serializeD2Graph(nextM) : serializeMermaidFlowchart(nextM));
@@ -1281,19 +1283,19 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                   direction: 'LR',
                   supported: true,
                   nodes: [
-                    { id: 'A', label: '输入模块', shape: 'round', x: 110, y: 180 },
-                    { id: 'B', label: '核心处理', shape: 'rect', x: 270, y: 180 },
-                    { id: 'C', label: '判定决策', shape: 'diamond', x: 430, y: 180 },
+                    { id: 'A', label: tx('输入模块', 'Input'), shape: 'round', x: 110, y: 180 },
+                    { id: 'B', label: tx('核心处理', 'Process'), shape: 'rect', x: 270, y: 180 },
+                    { id: 'C', label: tx('判定决策', 'Decision'), shape: 'diamond', x: 430, y: 180 },
                   ],
                   edges: [
-                    { id: 'e1', from: 'A', to: 'B', label: '数据', style: 'solid' },
-                    { id: 'e2', from: 'B', to: 'C', label: '校验', style: 'solid' },
+                    { id: 'e1', from: 'A', to: 'B', label: tx('数据', 'data'), style: 'solid' },
+                    { id: 'e2', from: 'B', to: 'C', label: tx('校验', 'check'), style: 'solid' },
                   ],
                 };
                 onCommitCode(engine === 'd2' ? serializeD2Graph(sample) : serializeMermaidFlowchart(sample));
               }}
             >
-              转为扁平画布
+              {tx('转为扁平画布', 'Convert to Flat Canvas')}
             </button>
           </div>
         </div>
@@ -1312,14 +1314,14 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
               style={{ width: 165, padding: '4px 8px', fontSize: 12 }}
               value={docTitleVal}
               onChange={(e) => updateTitleCaption(e.target.value, docCapVal)}
-              placeholder="标题"
+              placeholder={tx('标题', 'Title')}
             />
             <input
               className="input"
               style={{ width: 145, padding: '4px 8px', fontSize: 12 }}
               value={docCapVal}
               onChange={(e) => updateTitleCaption(docTitleVal, e.target.value)}
-              placeholder="注脚"
+              placeholder={tx('注脚', 'Caption')}
             />
           </div>
         ) : (
@@ -1327,7 +1329,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
             <CustomSelect
               className="select"
               style={{ width: 118, padding: '4px 8px', fontSize: 12 }}
-              sheetTitle="选择流图方向"
+              sheetTitle={tx('选择流图方向', 'Select Flow Direction')}
               value={graphModel?.direction || 'LR'}
               onChange={(e) => {
                 if (!graphModel) return;
@@ -1337,23 +1339,23 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                 onCommitCode(engine === 'd2' ? serializeD2Graph(next) : serializeMermaidFlowchart(next));
               }}
             >
-              <option value="LR">→ 左到右</option>
-              <option value="TD">↓ 上到下</option>
-              <option value="RL">← 右到左</option>
-              <option value="BT">↑ 下到上</option>
+              <option value="LR">{tx('→ 左到右', '→ Left to Right')}</option>
+              <option value="TD">{tx('↓ 上到下', '↓ Top to Bottom')}</option>
+              <option value="RL">{tx('← 右到左', '← Right to Left')}</option>
+              <option value="BT">{tx('↑ 下到上', '↑ Bottom to Top')}</option>
             </CustomSelect>
           </div>
         )}
 
         <div className="sde-tool-actions">
-          <button type="button" className="btn btn-sm" disabled={!canUndo} onClick={onUndo} title="撤销"><Undo2 size={13} /></button>
-          <button type="button" className="btn btn-sm" disabled={!canRedo} onClick={onRedo} title="重做"><Redo2 size={13} /></button>
+          <button type="button" className="btn btn-sm" disabled={!canUndo} onClick={onUndo} title={tx('撤销', 'Undo')}><Undo2 size={13} /></button>
+          <button type="button" className="btn btn-sm" disabled={!canRedo} onClick={onRedo} title={tx('重做', 'Redo')}><Redo2 size={13} /></button>
           {(isMC || isChem) && (
-            <button type="button" className="btn btn-sm" disabled={selectedIds.length === 0} onClick={duplicateSelected} title="复制">
+            <button type="button" className="btn btn-sm" disabled={selectedIds.length === 0} onClick={duplicateSelected} title={tx('复制', 'Duplicate')}>
               <Copy size={13} />
             </button>
           )}
-          <button type="button" className="btn btn-sm btn-danger" disabled={selectedIds.length === 0} onClick={deleteSelected} title="删除">
+          <button type="button" className="btn btn-sm btn-danger" disabled={selectedIds.length === 0} onClick={deleteSelected} title={tx('删除', 'Delete')}>
             <Trash2 size={13} />
           </button>
 
@@ -1368,9 +1370,9 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                   setAutoNumber(next);
                   localStorage.setItem('logos_diag_auto_num', next ? '1' : '0');
                 }}
-                title="自动编号"
+                title={tx('自动编号', 'Auto Number')}
               >
-                <Hash size={13} /> 自动编号
+                <Hash size={13} /> {tx('自动编号', 'Auto Number')}
               </button>
               <button
                 type="button"
@@ -1378,11 +1380,11 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                 onClick={() => {
                   const compacted = compactMechanicsLayout(mcModel);
                   onCommitCode(serializeMechanicsCircuit(compacted));
-                  showHudNotice('已重排');
+                  showHudNotice(tx('已重排', 'Auto-arranged'));
                 }}
-                title="自动排版"
+                title={tx('自动排版', 'Auto Layout')}
               >
-                <LayoutGrid size={13} /> 自动排版
+                <LayoutGrid size={13} /> {tx('自动排版', 'Auto Layout')}
               </button>
             </>
           )}
@@ -1404,56 +1406,56 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                   }
                 }}
               >
-                <ArrowLeftRight size={13} /> {isBlk ? '转为信号流图' : '转为方框图'}
+                <ArrowLeftRight size={13} /> {isBlk ? tx('转为信号流图', 'Convert to SFG') : tx('转为方框图', 'Convert to Block')}
               </button>
               <button
                 type="button"
                 className={`btn btn-sm ${masonRes ? 'btn-primary' : ''}`}
                 onClick={() => setMasonRes(simplifyControlDiagram(isBlk ? 'block' : 'sfg', code))}
               >
-                <Sparkles size={13} /> 化简·梅森求解
+                <Sparkles size={13} /> {tx('化简·梅森求解', 'Simplify · Mason')}
               </button>
             </>
           )}
 
           {(isMC || isChem) && selectedIds.length >= 2 && (
             <div className="sde-align-group">
-              <button type="button" className="btn btn-sm" onClick={() => alignSelected('left')} title="左对齐"><AlignStartVertical size={13} /></button>
-              <button type="button" className="btn btn-sm" onClick={() => alignSelected('hcenter')} title="水平居中"><AlignCenterVertical size={13} /></button>
-              <button type="button" className="btn btn-sm" onClick={() => alignSelected('right')} title="右对齐"><AlignEndVertical size={13} /></button>
-              <button type="button" className="btn btn-sm" onClick={() => alignSelected('top')} title="顶对齐"><AlignStartHorizontal size={13} /></button>
-              <button type="button" className="btn btn-sm" onClick={() => alignSelected('vcenter')} title="垂直居中"><AlignCenterHorizontal size={13} /></button>
-              <button type="button" className="btn btn-sm" onClick={() => alignSelected('bottom')} title="底对齐"><AlignEndHorizontal size={13} /></button>
+              <button type="button" className="btn btn-sm" onClick={() => alignSelected('left')} title={tx('左对齐', 'Align Left')}><AlignStartVertical size={13} /></button>
+              <button type="button" className="btn btn-sm" onClick={() => alignSelected('hcenter')} title={tx('水平居中', 'Align H-Center')}><AlignCenterVertical size={13} /></button>
+              <button type="button" className="btn btn-sm" onClick={() => alignSelected('right')} title={tx('右对齐', 'Align Right')}><AlignEndVertical size={13} /></button>
+              <button type="button" className="btn btn-sm" onClick={() => alignSelected('top')} title={tx('顶对齐', 'Align Top')}><AlignStartHorizontal size={13} /></button>
+              <button type="button" className="btn btn-sm" onClick={() => alignSelected('vcenter')} title={tx('垂直居中', 'Align V-Center')}><AlignCenterHorizontal size={13} /></button>
+              <button type="button" className="btn btn-sm" onClick={() => alignSelected('bottom')} title={tx('底对齐', 'Align Bottom')}><AlignEndHorizontal size={13} /></button>
             </div>
           )}
 
           {(isMC || isChem) && selectedIds.length === 1 && (
             <>
-              <button type="button" className="btn btn-sm" onClick={() => reorderSelected('up')} title="上移图层"><ArrowUp size={13} /></button>
-              <button type="button" className="btn btn-sm" onClick={() => reorderSelected('down')} title="下移图层"><ArrowDown size={13} /></button>
+              <button type="button" className="btn btn-sm" onClick={() => reorderSelected('up')} title={tx('上移图层', 'Move Up')}><ArrowUp size={13} /></button>
+              <button type="button" className="btn btn-sm" onClick={() => reorderSelected('down')} title={tx('下移图层', 'Move Down')}><ArrowDown size={13} /></button>
             </>
           )}
 
-          <button type="button" className={`btn btn-sm ${showGrid ? 'btn-primary' : ''}`} onClick={() => setShowGrid((g) => !g)} title="网格">
+          <button type="button" className={`btn btn-sm ${showGrid ? 'btn-primary' : ''}`} onClick={() => setShowGrid((g) => !g)} title={tx('网格', 'Grid')}>
             <Grid size={13} />
           </button>
           <CustomSelect
             className="select"
             style={{ width: 68, padding: '3px 6px', fontSize: 11.5 }}
-            sheetTitle="网格吸附步长"
+            sheetTitle={tx('网格吸附步长', 'Grid Snap Step')}
             value={String(snapStep)}
             onChange={(e) => setSnapStep(Number(e.target.value))}
           >
-            <option value="0">自由</option>
+            <option value="0">{tx('自由', 'Free')}</option>
             <option value="5">5px</option>
             <option value="10">10px</option>
             <option value="20">20px</option>
           </CustomSelect>
 
-          <button type="button" className="btn btn-sm" onClick={() => setZoom((z) => Math.max(0.4, Number((z - 0.15).toFixed(2))))} title="缩小"><ZoomOut size={13} /></button>
+          <button type="button" className="btn btn-sm" onClick={() => setZoom((z) => Math.max(0.4, Number((z - 0.15).toFixed(2))))} title={tx('缩小', 'Zoom Out')}><ZoomOut size={13} /></button>
           <span className="mono" style={{ fontSize: 11.5, minWidth: 38, textAlign: 'center', color: 'var(--text-muted)' }}>{Math.round(zoom * 100)}%</span>
-          <button type="button" className="btn btn-sm" onClick={() => setZoom((z) => Math.min(2.6, Number((z + 0.15).toFixed(2))))} title="放大"><ZoomIn size={13} /></button>
-          <button type="button" className="btn btn-sm" onClick={fitToContent} title="适应画布"><Maximize2 size={13} /></button>
+          <button type="button" className="btn btn-sm" onClick={() => setZoom((z) => Math.min(2.6, Number((z + 0.15).toFixed(2))))} title={tx('放大', 'Zoom In')}><ZoomIn size={13} /></button>
+          <button type="button" className="btn btn-sm" onClick={fitToContent} title={tx('适应画布', 'Fit Canvas')}><Maximize2 size={13} /></button>
           <button
             type="button"
             className="btn btn-sm"
@@ -1461,7 +1463,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
               setZoom(1);
               setPan({ x: 0, y: 0 });
             }}
-            title="重置视角"
+            title={tx('重置视角', 'Reset View')}
           >
             <RotateCcw size={13} />
           </button>
@@ -1482,19 +1484,19 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
               onClearAll?.();
             }}
           >
-            清空
+            {tx('清空', 'Clear')}
           </button>
         </div>
       </div>
 
       {masonRes && (isBlk || isSFG) && (() => {
-        const fpMd = masonRes.forwardPaths.map((p, idx) => `$P_{${idx + 1}}=${p.gain}$ ($\\Delta_{${idx + 1}}=${p.cofactor}$)`).join('； ') || '无';
-        const loopMd = masonRes.loops.map((l, idx) => `$L_{${idx + 1}}=${l.gain}$`).join('； ') || '无';
-        const masonMd = `$$T(s) = ${masonRes.transferFunction}$$\n\n- **前向通路：** ${fpMd}\n- **特征回路：** ${loopMd}，$\\Delta = ${masonRes.delta}$`;
+        const fpMd = masonRes.forwardPaths.map((p, idx) => `$P_{${idx + 1}}=${p.gain}$ ($\\Delta_{${idx + 1}}=${p.cofactor}$)`).join(tx('； ', '; ')) || tx('无', 'None');
+        const loopMd = masonRes.loops.map((l, idx) => `$L_{${idx + 1}}=${l.gain}$`).join(tx('； ', '; ')) || tx('无', 'None');
+        const masonMd = `$$T(s) = ${masonRes.transferFunction}$$\n\n- **${tx('前向通路：', 'Forward Paths: ')}** ${fpMd}\n- **${tx('特征回路：', 'Feedback Loops: ')}** ${loopMd}${tx('，', ', ')}$\\Delta = ${masonRes.delta}$`;
         return (
           <div className="sde-mason-drawer">
             <div className="sde-mason-head">
-              <strong>梅森求解</strong>
+              <strong>{tx('梅森求解', "Mason's Gain Solver")}</strong>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 <button
                   type="button"
@@ -1504,7 +1506,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                     setMasonRes(null);
                   }}
                 >
-                  应用化简
+                  {tx('应用化简', 'Apply Simplified')}
                 </button>
                 <button
                   type="button"
@@ -1516,9 +1518,9 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                     setMasonRes(null);
                   }}
                 >
-                  {isBlk ? '在信号流图打开' : '在方框图打开'}
+                  {isBlk ? tx('在信号流图打开', 'Open in SFG') : tx('在方框图打开', 'Open in Block')}
                 </button>
-                <button type="button" className="btn btn-sm" onClick={() => setMasonRes(null)} title="关闭">
+                <button type="button" className="btn btn-sm" onClick={() => setMasonRes(null)} title={tx('关闭', 'Close')}>
                   <X size={13} />
                 </button>
               </div>
@@ -1540,14 +1542,14 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
               className={`btn btn-sm ${tool === 'select' ? 'btn-primary' : ''}`}
               onClick={() => { setTool('select'); setPendingPick([]); }}
             >
-              <MousePointer2 size={13} /> 选择
+              <MousePointer2 size={13} /> {tx('选择', 'Select')}
             </button>
             <button
               type="button"
               className={`btn btn-sm ${tool === 'pan' ? 'btn-primary' : ''}`}
               onClick={() => { setTool('pan'); setPendingPick([]); }}
             >
-              <Hand size={13} /> 平移
+              <Hand size={13} /> {tx('平移', 'Pan')}
             </button>
           </div>
 
@@ -1561,7 +1563,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                     className={`sde-cat-pill ${catFilter === cat ? 'active' : ''}`}
                     onClick={() => setCatFilter(cat)}
                   >
-                    {cat === 'all' ? '全部' : cat === 'circuit' ? '电路' : cat === 'mechanics' ? '力学' : '基础'}
+                    {cat === 'all' ? tx('全部', 'All') : cat === 'circuit' ? tx('电路', 'Circuit') : cat === 'mechanics' ? tx('力学', 'Mechanics') : tx('基础', 'Basic')}
                   </button>
                 ))}
               </div>
@@ -1598,7 +1600,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                     className={`sde-cat-pill ${chemCat === cat ? 'active' : ''}`}
                     onClick={() => setChemCat(cat)}
                   >
-                    {cat === 'all' ? '全部' : cat === 'vessel' ? '容器' : cat === 'support' ? '支撑' : '反应'}
+                    {cat === 'all' ? tx('全部', 'All') : cat === 'vessel' ? tx('容器', 'Vessel') : cat === 'support' ? tx('支撑', 'Support') : tx('反应', 'Reaction')}
                   </button>
                 ))}
               </div>
@@ -1628,13 +1630,13 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
           {isGeo && (
             <div className="sde-palette-list">
               {[
-                { k: 'point', label: '点' },
-                { k: 'circle', label: '圆' },
-                { k: 'segment', label: '线段' },
-                { k: 'line', label: '直线' },
-                { k: 'vector', label: '向量' },
-                { k: 'triangle', label: '三角形' },
-                { k: 'angle', label: '角弧' },
+                { k: 'point', label: tx('点', 'Point') },
+                { k: 'circle', label: tx('圆', 'Circle') },
+                { k: 'segment', label: tx('线段', 'Segment') },
+                { k: 'line', label: tx('直线', 'Line') },
+                { k: 'vector', label: tx('向量', 'Vector') },
+                { k: 'triangle', label: tx('三角形', 'Triangle') },
+                { k: 'angle', label: tx('角弧', 'Angle') },
               ].map((g) => (
                 <button
                   key={g.k}
@@ -1660,7 +1662,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                     )
                   }
                 >
-                  <Plus size={12} /> 参考网格
+                  <Plus size={12} /> {tx('参考网格', 'Ref Grid')}
                 </button>
               )}
             </div>
@@ -1669,19 +1671,19 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
           {isBlk && (
             <div className="sde-palette-list">
               <button type="button" className={`btn btn-sm ${tool === 'connect' ? 'btn-primary' : ''}`} onClick={() => { setTool('connect'); setPendingPick([]); }}>
-                <ArrowLeftRight size={13} /> 连线
+                <ArrowLeftRight size={13} /> {tx('连线', 'Connect')}
               </button>
-              <button type="button" className={`btn btn-sm ${tool === 'add_box' ? 'btn-primary' : ''}`} onClick={() => setTool('add_box')}>+ 传函方框</button>
-              <button type="button" className={`btn btn-sm ${tool === 'add_sum' ? 'btn-primary' : ''}`} onClick={() => setTool('add_sum')}>+ 求和点</button>
-              <button type="button" className={`btn btn-sm ${tool === 'add_dot' ? 'btn-primary' : ''}`} onClick={() => setTool('add_dot')}>+ 分支点</button>
-              <button type="button" className={`btn btn-sm ${tool === 'add_io' ? 'btn-primary' : ''}`} onClick={() => setTool('add_io')}>+ 输入输出</button>
+              <button type="button" className={`btn btn-sm ${tool === 'add_box' ? 'btn-primary' : ''}`} onClick={() => setTool('add_box')}>{tx('+ 传函方框', '+ Block')}</button>
+              <button type="button" className={`btn btn-sm ${tool === 'add_sum' ? 'btn-primary' : ''}`} onClick={() => setTool('add_sum')}>{tx('+ 求和点', '+ Sum')}</button>
+              <button type="button" className={`btn btn-sm ${tool === 'add_dot' ? 'btn-primary' : ''}`} onClick={() => setTool('add_dot')}>{tx('+ 分支点', '+ Pickoff')}</button>
+              <button type="button" className={`btn btn-sm ${tool === 'add_io' ? 'btn-primary' : ''}`} onClick={() => setTool('add_io')}>{tx('+ 输入输出', '+ I/O')}</button>
             </div>
           )}
 
           {isSFG && sfgModel && (
             <div className="sde-palette-list">
               <button type="button" className={`btn btn-sm ${tool === 'connect' ? 'btn-primary' : ''}`} onClick={() => { setTool('connect'); setPendingPick([]); }}>
-                <ArrowLeftRight size={13} /> 添加支路
+                <ArrowLeftRight size={13} /> {tx('添加支路', 'Add Branch')}
               </button>
               <button
                 type="button"
@@ -1692,7 +1694,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                   setSelectedIds([`sfg_n_${name}`]);
                 }}
               >
-                <Plus size={13} /> 节点
+                <Plus size={13} /> {tx('节点', 'Node')}
               </button>
             </div>
           )}
@@ -1700,20 +1702,20 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
           {isGraph && graphModel && (
             <div className="sde-palette-list">
               <button type="button" className={`btn btn-sm ${tool === 'connect' ? 'btn-primary' : ''}`} onClick={() => { setTool('connect'); setPendingPick([]); }}>
-                <ArrowLeftRight size={13} /> 连线
+                <ArrowLeftRight size={13} /> {tx('连线', 'Connect')}
               </button>
-              <CustomSelect className="select" sheetTitle="选择节点形状" value={addGraphShape} onChange={(e) => setAddGraphShape(e.target.value as GraphShape)}>
-                <option value="rect">矩形</option>
-                <option value="round">圆角</option>
-                <option value="diamond">菱形</option>
-                <option value="circle">圆形</option>
-                <option value="cylinder">圆柱</option>
+              <CustomSelect className="select" sheetTitle={tx('选择节点形状', 'Select Node Shape')} value={addGraphShape} onChange={(e) => setAddGraphShape(e.target.value as GraphShape)}>
+                <option value="rect">{tx('矩形', 'Rectangle')}</option>
+                <option value="round">{tx('圆角', 'Rounded')}</option>
+                <option value="diamond">{tx('菱形', 'Diamond')}</option>
+                <option value="circle">{tx('圆形', 'Circle')}</option>
+                <option value="cylinder">{tx('圆柱', 'Cylinder')}</option>
               </CustomSelect>
               <button type="button" className={`btn btn-sm ${tool === 'add_node' ? 'btn-primary' : ''}`} onClick={() => setTool('add_node')}>
-                <Plus size={13} /> 节点
+                <Plus size={13} /> {tx('节点', 'Node')}
               </button>
               <button type="button" className="btn btn-sm" onClick={() => { setGraphPosMap({}); fitToContent(); }}>
-                重排
+                {tx('重排', 'Re-layout')}
               </button>
             </div>
           )}
@@ -1735,14 +1737,14 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
               const world = clientToWorld(e.clientX, e.clientY);
               const hit = findMechSegmentIntersection(mcModel, world[0], world[1], 28);
               if (!hit) {
-                showHudNotice('未检测到导线交点');
+                showHudNotice(tx('未检测到导线交点', 'No wire intersection detected'));
                 return;
               }
               const exists = mcModel.items.some(
                 (it) => it.cmd === 'node' && Math.hypot(it.x1 - hit[0], it.y1 - hit[1]) < 6,
               );
               if (exists) {
-                showHudNotice(`(${hit[0]}, ${hit[1]}) 已有节点`);
+                showHudNotice(tx(`(${hit[0]}, ${hit[1]}) 已有节点`, `Node already exists at (${hit[0]}, ${hit[1]})`));
                 return;
               }
               const nd = createMechItem('node', hit[0], hit[1]);
@@ -1750,7 +1752,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
               const nextId = `mc_${mcModel.items.length + 1}`;
               onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: [...mcModel.items, nd] }));
               setSelectedIds([nextId]);
-              showHudNotice(`已添加节点 (${hit[0]}, ${hit[1]})`);
+              showHudNotice(tx(`已添加节点 (${hit[0]}, ${hit[1]})`, `Added node (${hit[0]}, ${hit[1]})`));
             }}
             onWheel={(e) => {
               if (!e.ctrlKey && !e.metaKey) return;
@@ -2295,7 +2297,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
 
           <div className="sde-canvas-hud">
             <span className="mono">({cursorPt[0]}, {cursorPt[1]})</span>
-            {selectedIds.length > 0 && <span>· 已选 {selectedIds.length}</span>}
+            {selectedIds.length > 0 && <span>· {tx('已选', 'Selected')} {selectedIds.length}</span>}
             {hudNotice ? (
               <span style={{ color: 'var(--accent)', fontWeight: 600 }}>· {hudNotice}</span>
             ) : pendingPick.length > 0 ? (
@@ -2339,7 +2341,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                 </div>
                 <CustomSelect
                   className="select"
-                  sheetTitle="更改力学/电路元件"
+                  sheetTitle={tx('更改力学/电路元件', 'Change Mechanics / Circuit Part')}
                   value={selMeta.cmd}
                   onChange={(e) => {
                     const nextCmd = e.target.value;
@@ -2353,7 +2355,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                 </CustomSelect>
 
                 <label className="sde-field">
-                  <span>标注</span>
+                  <span>{tx('标注', 'Label')}</span>
                   <input
                     className="input mono"
                     value={selMC.label}
@@ -2408,11 +2410,11 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                 {showLDist && (
                   <label className="sde-field">
                     <div className="sde-field-head">
-                      <span>标签距离</span>
+                      <span>{tx('标签距离', 'Label Distance')}</span>
                       <div className="sde-field-val">
                         <span className="mono">{Math.round(curLDist ?? 15)}px</span>
                         {curLDist !== undefined && Math.round(curLDist) !== 15 && (
-                          <button type="button" className="sde-chip" onClick={() => setMCPrefixFlag('ldist', null)} title="恢复默认 15px">
+                          <button type="button" className="sde-chip" onClick={() => setMCPrefixFlag('ldist', null)} title={tx('恢复默认 15px', 'Reset to 15px')}>
                             <RotateCcw size={10} />
                           </button>
                         )}
@@ -2431,7 +2433,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
 
                 {isTerminal && (
                   <div className="sde-field">
-                    <span>标注方位</span>
+                    <span>{tx('标注方位', 'Label Direction')}</span>
                     <div className="sde-terminal-compass">
                       {TERMINAL_DIR_OPTIONS.slice(0, 3).map((d) => (
                         <button
@@ -2448,7 +2450,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                         type="button"
                         className={`btn btn-sm ${curTermDir === 'left' ? 'btn-primary' : ''}`}
                         onClick={() => setMCTerminalDir('left')}
-                        title="正左"
+                        title={tx('正左', 'Left')}
                       >
                         ←
                       </button>
@@ -2457,7 +2459,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                         type="button"
                         className={`btn btn-sm ${curTermDir === 'right' ? 'btn-primary' : ''}`}
                         onClick={() => setMCTerminalDir('right')}
-                        title="正右"
+                        title={tx('正右', 'Right')}
                       >
                         →
                       </button>
@@ -2480,11 +2482,11 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                   <div className="sde-flags-box">
                     <label className="sde-field">
                       <div className="sde-field-head">
-                        <span>本体位置</span>
+                        <span>{tx('本体位置', 'Body Position')}</span>
                         <div className="sde-field-val">
                           <span className="mono">{Math.round(curBodyPos * 100)}%</span>
                           {Math.abs(curBodyPos - 0.5) > 0.01 && (
-                            <button type="button" className="sde-chip" onClick={() => setMCPrefixFlag('pos', null)} title="居中">
+                            <button type="button" className="sde-chip" onClick={() => setMCPrefixFlag('pos', null)} title={tx('居中', 'Center')}>
                               <RotateCcw size={10} />
                             </button>
                           )}
@@ -2501,11 +2503,11 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                     </label>
                     <label className="sde-field">
                       <div className="sde-field-head">
-                        <span>本体长度</span>
+                        <span>{tx('本体长度', 'Body Length')}</span>
                         <div className="sde-field-val">
-                          <span className="mono">{curBodyLen !== undefined ? `${Math.round(curBodyLen)}px` : '自动'}</span>
+                          <span className="mono">{curBodyLen !== undefined ? `${Math.round(curBodyLen)}px` : tx('自动', 'Auto')}</span>
                           {curBodyLen !== undefined && (
-                            <button type="button" className="sde-chip" onClick={() => setMCPrefixFlag('body', null)} title="自动">
+                            <button type="button" className="sde-chip" onClick={() => setMCPrefixFlag('body', null)} title={tx('自动', 'Auto')}>
                               <RotateCcw size={10} />
                             </button>
                           )}
@@ -2539,7 +2541,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                         onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: nextItems }));
                       }}
                     >
-                      <ArrowLeftRight size={12} /> 交换端点
+                      <ArrowLeftRight size={12} /> {tx('交换端点', 'Swap Endpoints')}
                     </button>
                   </>
                 )}
@@ -2555,8 +2557,8 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                   <div className="sde-coord-grid">
                     <label className="sde-field"><span>X</span><input type="number" className="input mono" value={selMC.x1} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, x1: Number(e.target.value) || 0 } : i) }))} /></label>
                     <label className="sde-field"><span>Y</span><input type="number" className="input mono" value={selMC.y1} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, y1: Number(e.target.value) || 0 } : i) }))} /></label>
-                    <label className="sde-field"><span>宽</span><input type="number" className="input mono" value={selMC.w} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, w: Math.max(16, Number(e.target.value) || 16) } : i) }))} /></label>
-                    <label className="sde-field"><span>高</span><input type="number" className="input mono" value={selMC.h} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, h: Math.max(14, Number(e.target.value) || 14) } : i) }))} /></label>
+                    <label className="sde-field"><span>{tx('宽', 'W')}</span><input type="number" className="input mono" value={selMC.w} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, w: Math.max(16, Number(e.target.value) || 16) } : i) }))} /></label>
+                    <label className="sde-field"><span>{tx('高', 'H')}</span><input type="number" className="input mono" value={selMC.h} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, h: Math.max(14, Number(e.target.value) || 14) } : i) }))} /></label>
                   </div>
                 )}
 
@@ -2564,7 +2566,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                   <div className="sde-coord-grid">
                     <label className="sde-field"><span>X</span><input type="number" className="input mono" value={selMC.x1} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, x1: Number(e.target.value) || 0 } : i) }))} /></label>
                     <label className="sde-field"><span>Y</span><input type="number" className="input mono" value={selMC.y1} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, y1: Number(e.target.value) || 0 } : i) }))} /></label>
-                    <label className="sde-field"><span>半径</span><input type="number" className="input mono" value={selMC.r} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, r: Math.max(6, Number(e.target.value) || 6) } : i) }))} /></label>
+                    <label className="sde-field"><span>{tx('半径', 'Radius')}</span><input type="number" className="input mono" value={selMC.r} onChange={(e) => onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: mcModel.items.map((i) => i.id === selMC.id ? { ...i, r: Math.max(6, Number(e.target.value) || 6) } : i) }))} /></label>
                   </div>
                 )}
 
@@ -2579,7 +2581,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                         onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: nextItems }));
                       }}
                     >
-                      + 拐点
+                      {tx('+ 拐点', '+ Vertex')}
                     </button>
                     {selMC.points.length > 2 && (
                       <button
@@ -2590,7 +2592,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                           onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: nextItems }));
                         }}
                       >
-                        - 末点
+                        {tx('- 末点', '- End Pt')}
                       </button>
                     )}
                   </div>
@@ -2642,7 +2644,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                 </div>
                 <CustomSelect
                   className="select"
-                  sheetTitle="更改化学实验器材"
+                  sheetTitle={tx('更改化学实验器材', 'Change Chemistry Apparatus')}
                   value={cMeta.cmd}
                   onChange={(e) => {
                     const nextCmd = e.target.value as ChemItemKind;
@@ -2656,7 +2658,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                 </CustomSelect>
 
                 <label className="sde-field">
-                  <span>标注</span>
+                  <span>{tx('标注', 'Label')}</span>
                   <input
                     className="input mono"
                     value={selChem.label}
@@ -2698,15 +2700,15 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                         onCommitCode(serializeChemistry({ ...chemModel, items: nextItems }));
                       }}
                     >
-                      <ArrowLeftRight size={12} /> 交换端点
+                      <ArrowLeftRight size={12} /> {tx('交换端点', 'Swap Endpoints')}
                     </button>
                   </>
                 ) : cShape === 'box' ? (
                   <div className="sde-coord-grid">
                     <label className="sde-field"><span>X</span><input type="number" className="input mono" value={selChem.x1} onChange={(e) => onCommitCode(serializeChemistry({ ...chemModel, items: chemModel.items.map((i) => i.id === selChem.id ? { ...i, x1: Number(e.target.value) || 0 } : i) }))} /></label>
                     <label className="sde-field"><span>Y</span><input type="number" className="input mono" value={selChem.y1} onChange={(e) => onCommitCode(serializeChemistry({ ...chemModel, items: chemModel.items.map((i) => i.id === selChem.id ? { ...i, y1: Number(e.target.value) || 0 } : i) }))} /></label>
-                    <label className="sde-field"><span>宽</span><input type="number" className="input mono" value={selChem.w ?? 56} onChange={(e) => onCommitCode(serializeChemistry({ ...chemModel, items: chemModel.items.map((i) => i.id === selChem.id ? { ...i, w: Math.max(16, Number(e.target.value) || 16) } : i) }))} /></label>
-                    <label className="sde-field"><span>高</span><input type="number" className="input mono" value={selChem.h ?? 70} onChange={(e) => onCommitCode(serializeChemistry({ ...chemModel, items: chemModel.items.map((i) => i.id === selChem.id ? { ...i, h: Math.max(16, Number(e.target.value) || 16) } : i) }))} /></label>
+                    <label className="sde-field"><span>{tx('宽', 'W')}</span><input type="number" className="input mono" value={selChem.w ?? 56} onChange={(e) => onCommitCode(serializeChemistry({ ...chemModel, items: chemModel.items.map((i) => i.id === selChem.id ? { ...i, w: Math.max(16, Number(e.target.value) || 16) } : i) }))} /></label>
+                    <label className="sde-field"><span>{tx('高', 'H')}</span><input type="number" className="input mono" value={selChem.h ?? 70} onChange={(e) => onCommitCode(serializeChemistry({ ...chemModel, items: chemModel.items.map((i) => i.id === selChem.id ? { ...i, h: Math.max(16, Number(e.target.value) || 16) } : i) }))} /></label>
                   </div>
                 ) : cShape === 'polyline' && selChem.points ? (
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -2719,7 +2721,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                         onCommitCode(serializeChemistry({ ...chemModel, items: nextItems }));
                       }}
                     >
-                      + 拐点
+                      {tx('+ 拐点', '+ Vertex')}
                     </button>
                     {selChem.points.length > 2 && (
                       <button
@@ -2730,7 +2732,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                           onCommitCode(serializeChemistry({ ...chemModel, items: nextItems }));
                         }}
                       >
-                        - 末点
+                        {tx('- 末点', '- End Pt')}
                       </button>
                     )}
                   </div>
@@ -2745,7 +2747,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                   <div className="sde-flags-box">
                     <label className="sde-field">
                       <div className="sde-field-head">
-                        <span>液位</span>
+                        <span>{tx('液位', 'Liquid Level')}</span>
                         <span className="mono">{Math.round(curLiquid)}%</span>
                       </div>
                       <input
@@ -2777,11 +2779,11 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                 {hasTiltSupport && (
                   <label className="sde-field">
                     <div className="sde-field-head">
-                      <span>倾角</span>
+                      <span>{tx('倾角', 'Tilt')}</span>
                       <div className="sde-field-val">
                         <span className="mono">{Math.round(curTilt)}°</span>
                         {curTilt !== 0 && (
-                          <button type="button" className="sde-chip" onClick={() => setPrefixFlag('tilt', null)} title="归零">
+                          <button type="button" className="sde-chip" onClick={() => setPrefixFlag('tilt', null)} title={tx('归零', 'Zero')}>
                             <RotateCcw size={10} />
                           </button>
                         )}
@@ -2803,7 +2805,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                 {selChem.kind === 'thermometer' && (
                   <label className="sde-field">
                     <div className="sde-field-head">
-                      <span>刻度</span>
+                      <span>{tx('刻度', 'Reading')}</span>
                       <span className="mono">{Math.round(curTemp)}%</span>
                     </div>
                     <input
@@ -2853,7 +2855,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
               {selGeo.cmd === 'point' && (
                 <>
                   <label className="sde-field">
-                    <span>名称</span>
+                    <span>{tx('名称', 'Name')}</span>
                     <input
                       className="input mono"
                       value={selGeo.name || ''}
@@ -2881,16 +2883,16 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                 <div className="sde-coord-grid">
                   <label className="sde-field"><span>X</span><input type="number" className="input mono" value={selGeo.x1} onChange={(e) => onCommitCode(serializeGeometry({ ...geoModel, items: geoModel.items.map((i) => i.id === selGeo.id ? { ...i, x1: Number(e.target.value) || 0 } : i) }))} /></label>
                   <label className="sde-field"><span>Y</span><input type="number" className="input mono" value={selGeo.y1} onChange={(e) => onCommitCode(serializeGeometry({ ...geoModel, items: geoModel.items.map((i) => i.id === selGeo.id ? { ...i, y1: Number(e.target.value) || 0 } : i) }))} /></label>
-                  <label className="sde-field"><span>半径</span><input type="number" className="input mono" value={selGeo.r} onChange={(e) => onCommitCode(serializeGeometry({ ...geoModel, items: geoModel.items.map((i) => i.id === selGeo.id ? { ...i, r: Math.max(6, Number(e.target.value) || 6) } : i) }))} /></label>
+                  <label className="sde-field"><span>{tx('半径', 'Radius')}</span><input type="number" className="input mono" value={selGeo.r} onChange={(e) => onCommitCode(serializeGeometry({ ...geoModel, items: geoModel.items.map((i) => i.id === selGeo.id ? { ...i, r: Math.max(6, Number(e.target.value) || 6) } : i) }))} /></label>
                 </div>
               )}
               <label className="sde-field">
-                <span>标注</span>
+                <span>{tx('标注', 'Label')}</span>
                 <input className="input mono" value={selGeo.label} onChange={(e) => onCommitCode(serializeGeometry({ ...geoModel, items: geoModel.items.map((i) => i.id === selGeo.id ? { ...i, label: e.target.value } : i) }))} />
               </label>
               <label className="sde-flag-chk">
                 <input type="checkbox" checked={selGeo.dashed} onChange={(e) => onCommitCode(serializeGeometry({ ...geoModel, items: geoModel.items.map((i) => i.id === selGeo.id ? { ...i, dashed: e.target.checked } : i) }))} />
-                <span>虚线</span>
+                <span>{tx('虚线', 'Dashed')}</span>
               </label>
             </div>
           )}
@@ -2901,19 +2903,19 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                 <strong>{selBlkNode.id}</strong>
                 <button type="button" className="btn btn-sm btn-danger" onClick={deleteSelected}><Trash2 size={12} /></button>
               </div>
-              <CustomSelect className="select" sheetTitle="更改节点类型" value={selBlkNode.kind} onChange={(e) => onCommitCode(serializeBlock({ ...blkModel, nodes: blkModel.nodes.map((n) => n.id === selBlkNode.id ? { ...n, kind: e.target.value as any } : n) }))}>
-                <option value="box">传函方框</option>
-                <option value="sum">求和点</option>
-                <option value="dot">分支点</option>
-                <option value="io">输入输出</option>
+              <CustomSelect className="select" sheetTitle={tx('更改节点类型', 'Change Node Type')} value={selBlkNode.kind} onChange={(e) => onCommitCode(serializeBlock({ ...blkModel, nodes: blkModel.nodes.map((n) => n.id === selBlkNode.id ? { ...n, kind: e.target.value as any } : n) }))}>
+                <option value="box">{tx('传函方框', 'Transfer Block')}</option>
+                <option value="sum">{tx('求和点', 'Summing Point')}</option>
+                <option value="dot">{tx('分支点', 'Pickoff Point')}</option>
+                <option value="io">{tx('输入输出', 'Input / Output')}</option>
               </CustomSelect>
               <label className="sde-field">
-                <span>标注</span>
+                <span>{tx('标注', 'Label')}</span>
                 <input className="input mono" value={selBlkNode.label} onChange={(e) => onCommitCode(serializeBlock({ ...blkModel, nodes: blkModel.nodes.map((n) => n.id === selBlkNode.id ? { ...n, label: e.target.value } : n) }))} />
               </label>
               <div className="sde-coord-grid">
-                <label className="sde-field"><span>列</span><input type="number" step="0.5" className="input mono" value={selBlkNode.col} onChange={(e) => onCommitCode(serializeBlock({ ...blkModel, nodes: blkModel.nodes.map((n) => n.id === selBlkNode.id ? { ...n, col: Number(e.target.value) || 0 } : n) }))} /></label>
-                <label className="sde-field"><span>行</span><input type="number" step="0.5" className="input mono" value={selBlkNode.row} onChange={(e) => onCommitCode(serializeBlock({ ...blkModel, nodes: blkModel.nodes.map((n) => n.id === selBlkNode.id ? { ...n, row: Number(e.target.value) || 0 } : n) }))} /></label>
+                <label className="sde-field"><span>{tx('列', 'Col')}</span><input type="number" step="0.5" className="input mono" value={selBlkNode.col} onChange={(e) => onCommitCode(serializeBlock({ ...blkModel, nodes: blkModel.nodes.map((n) => n.id === selBlkNode.id ? { ...n, col: Number(e.target.value) || 0 } : n) }))} /></label>
+                <label className="sde-field"><span>{tx('行', 'Row')}</span><input type="number" step="0.5" className="input mono" value={selBlkNode.row} onChange={(e) => onCommitCode(serializeBlock({ ...blkModel, nodes: blkModel.nodes.map((n) => n.id === selBlkNode.id ? { ...n, row: Number(e.target.value) || 0 } : n) }))} /></label>
               </div>
             </div>
           )}
@@ -2925,17 +2927,17 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                 <button type="button" className="btn btn-sm btn-danger" onClick={deleteSelected}><Trash2 size={12} /></button>
               </div>
               <div className="sde-field">
-                <span>极性</span>
+                <span>{tx('极性', 'Sign')}</span>
                 <div style={{ display: 'flex', gap: 6 }}>
                   {['', '+', '-'].map((s) => (
                     <button key={s || 'none'} type="button" className={`btn btn-sm ${selBlkConn.sign === s ? 'btn-primary' : ''}`} onClick={() => onCommitCode(serializeBlock({ ...blkModel, conns: blkModel.conns.map((c) => c.id === selBlkConn.id ? { ...c, sign: s } : c) }))}>
-                      {s || '无'}
+                      {s || tx('无', 'None')}
                     </button>
                   ))}
                 </div>
               </div>
               <label className="sde-field">
-                <span>标注</span>
+                <span>{tx('标注', 'Label')}</span>
                 <input className="input mono" value={selBlkConn.label} onChange={(e) => onCommitCode(serializeBlock({ ...blkModel, conns: blkModel.conns.map((c) => c.id === selBlkConn.id ? { ...c, label: e.target.value } : c) }))} />
               </label>
             </div>
@@ -2948,7 +2950,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                 <button type="button" className="btn btn-sm btn-danger" onClick={deleteSelected}><Trash2 size={12} /></button>
               </div>
               <label className="sde-field">
-                <span>名称</span>
+                <span>{tx('名称', 'Name')}</span>
                 <input
                   className="input mono"
                   value={selSFGNode}
@@ -2978,7 +2980,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                     onCommitCode(serializeSFG({ ...sfgModel, nodes: next }));
                   }}
                 >
-                  ← 左移
+                  {tx('← 左移', '← Move Left')}
                 </button>
                 <button
                   type="button"
@@ -2991,7 +2993,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                     onCommitCode(serializeSFG({ ...sfgModel, nodes: next }));
                   }}
                 >
-                  右移 →
+                  {tx('右移 →', 'Move Right →')}
                 </button>
               </div>
             </div>
@@ -3004,16 +3006,16 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                 <button type="button" className="btn btn-sm btn-danger" onClick={deleteSelected}><Trash2 size={12} /></button>
               </div>
               <label className="sde-field">
-                <span>增益</span>
+                <span>{tx('增益', 'Gain')}</span>
                 <input className="input mono" value={selSFGEdge.label} onChange={(e) => onCommitCode(serializeSFG({ ...sfgModel, edges: sfgModel.edges.map((ed) => ed.id === selSFGEdge.id ? { ...ed, label: e.target.value } : ed) }))} />
               </label>
               <label className="sde-field">
-                <span>弧向</span>
-                <CustomSelect className="select" sheetTitle="选择弧线方向" value={selSFGEdge.side} onChange={(e) => onCommitCode(serializeSFG({ ...sfgModel, edges: sfgModel.edges.map((ed) => ed.id === selSFGEdge.id ? { ...ed, side: e.target.value as any } : ed) }))}>
-                  <option value="auto">自动</option>
-                  <option value="line">直连</option>
-                  <option value="top">上弧</option>
-                  <option value="bottom">下弧</option>
+                <span>{tx('弧向', 'Arc Side')}</span>
+                <CustomSelect className="select" sheetTitle={tx('选择弧线方向', 'Select Arc Side')} value={selSFGEdge.side} onChange={(e) => onCommitCode(serializeSFG({ ...sfgModel, edges: sfgModel.edges.map((ed) => ed.id === selSFGEdge.id ? { ...ed, side: e.target.value as any } : ed) }))}>
+                  <option value="auto">{tx('自动', 'Auto')}</option>
+                  <option value="line">{tx('直连', 'Straight')}</option>
+                  <option value="top">{tx('上弧', 'Top Arc')}</option>
+                  <option value="bottom">{tx('下弧', 'Bottom Arc')}</option>
                 </CustomSelect>
               </label>
               <button
@@ -3021,7 +3023,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                 className="btn btn-sm"
                 onClick={() => onCommitCode(serializeSFG({ ...sfgModel, edges: sfgModel.edges.map((ed) => ed.id === selSFGEdge.id ? { ...ed, from: ed.to, to: ed.from } : ed) }))}
               >
-                <ArrowLeftRight size={12} /> 反向
+                <ArrowLeftRight size={12} /> {tx('反向', 'Reverse')}
               </button>
             </div>
           )}
@@ -3033,7 +3035,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                 <button type="button" className="btn btn-sm btn-danger" onClick={deleteSelected}><Trash2 size={12} /></button>
               </div>
               <label className="sde-field">
-                <span>文本</span>
+                <span>{tx('文本', 'Label')}</span>
                 <input
                   className="input"
                   value={selGraphNode.label}
@@ -3044,21 +3046,21 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                 />
               </label>
               <label className="sde-field">
-                <span>形状</span>
+                <span>{tx('形状', 'Shape')}</span>
                 <CustomSelect
                   className="select"
-                  sheetTitle="选择节点形状"
+                  sheetTitle={tx('选择节点形状', 'Select Node Shape')}
                   value={selGraphNode.shape}
                   onChange={(e) => {
                     const nextM = { ...graphModel, nodes: graphModel.nodes.map((n) => n.id === selGraphNode.id ? { ...n, shape: e.target.value as GraphShape } : n) };
                     onCommitCode(engine === 'd2' ? serializeD2Graph(nextM) : serializeMermaidFlowchart(nextM));
                   }}
                 >
-                  <option value="rect">矩形</option>
-                  <option value="round">圆角</option>
-                  <option value="diamond">菱形</option>
-                  <option value="circle">圆形</option>
-                  <option value="cylinder">圆柱</option>
+                  <option value="rect">{tx('矩形', 'Rectangle')}</option>
+                  <option value="round">{tx('圆角', 'Rounded')}</option>
+                  <option value="diamond">{tx('菱形', 'Diamond')}</option>
+                  <option value="circle">{tx('圆形', 'Circle')}</option>
+                  <option value="cylinder">{tx('圆柱', 'Cylinder')}</option>
                 </CustomSelect>
               </label>
             </div>
@@ -3071,7 +3073,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                 <button type="button" className="btn btn-sm btn-danger" onClick={deleteSelected}><Trash2 size={12} /></button>
               </div>
               <label className="sde-field">
-                <span>标注</span>
+                <span>{tx('标注', 'Label')}</span>
                 <input
                   className="input"
                   value={selGraphEdge.label}
@@ -3082,20 +3084,20 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                 />
               </label>
               <label className="sde-field">
-                <span>线型</span>
+                <span>{tx('线型', 'Style')}</span>
                 <CustomSelect
                   className="select"
-                  sheetTitle="选择连线样式"
+                  sheetTitle={tx('选择连线样式', 'Select Edge Style')}
                   value={selGraphEdge.style}
                   onChange={(e) => {
                     const nextM = { ...graphModel, edges: graphModel.edges.map((ed) => ed.id === selGraphEdge.id ? { ...ed, style: e.target.value as GraphEdgeStyle } : ed) };
                     onCommitCode(engine === 'd2' ? serializeD2Graph(nextM) : serializeMermaidFlowchart(nextM));
                   }}
                 >
-                  <option value="solid">实线箭头</option>
-                  <option value="dashed">虚线</option>
-                  <option value="thick">加粗箭头</option>
-                  <option value="both">双向箭头</option>
+                  <option value="solid">{tx('实线箭头', 'Solid Arrow')}</option>
+                  <option value="dashed">{tx('虚线', 'Dashed')}</option>
+                  <option value="thick">{tx('加粗箭头', 'Thick Arrow')}</option>
+                  <option value="both">{tx('双向箭头', 'Bidirectional')}</option>
                 </CustomSelect>
               </label>
             </div>
@@ -3104,7 +3106,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
           {selectedIds.length !== 1 && (
             <div className="sde-insp-body">
               <div className="sde-insp-head">
-                <strong>大纲</strong>
+                <strong>{tx('大纲', 'Outline')}</strong>
                 <span className="mono" style={{ fontSize: 11, color: 'var(--text-faint)' }}>
                   {isMC
                     ? (mcModel?.items.length ?? 0)

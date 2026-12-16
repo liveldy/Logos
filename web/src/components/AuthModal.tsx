@@ -10,6 +10,7 @@ import {
   saveHolosOAuthTx,
 } from '../api';
 import { CloudUser } from '../types';
+import { useI18n } from '../i18n';
 import { useDialog } from './DialogContext';
 
 interface Props {
@@ -27,6 +28,7 @@ export const AuthModal: React.FC<Props> = ({
   onOpenResourceVault,
   onOpenMembership,
 }) => {
+  const { tx } = useI18n();
   const dialog = useDialog();
   const [holosBaseUrl, setHolosBaseUrl] = useState('https://holos.lmliheng.work');
   const [busy, setBusy] = useState(false);
@@ -109,10 +111,10 @@ export const AuthModal: React.FC<Props> = ({
   ): Promise<void> => {
     if (!authTab) {
       setManualTabUrl(tabUrl);
-      throw new Error('浏览器拦截了新标签页打开，请点击下方链接在新标签页完成 Holos 授权');
+      throw new Error(tx('浏览器拦截了新标签页打开，请点击下方链接在新标签页完成 Holos 授权', 'Browser blocked the new tab. Click the link below to finish Holos sign-in'));
     }
     setManualTabUrl(tabUrl);
-    setMsg('已在新标签页打开 Holos 授权页面，请在新标签页中确认登录...');
+    setMsg(tx('已在新标签页打开 Holos 授权页面，请在新标签页中确认登录...', 'Opened Holos authorization in a new tab. Please confirm sign-in there...'));
 
     await new Promise<void>((resolve, reject) => {
       let settled = false;
@@ -178,7 +180,7 @@ export const AuthModal: React.FC<Props> = ({
             if (ev.data?.type === 'logos:holos:session_ready') {
               void trySyncFromReadyEvent(ev.data.user);
             } else if (ev.data?.type === 'logos:holos:session_error') {
-              finishError(ev.data.error || 'Holos 授权失败');
+              finishError(ev.data.error || tx('Holos 授权失败', 'Holos authorization failed'));
             }
           };
         } catch {
@@ -234,12 +236,12 @@ export const AuthModal: React.FC<Props> = ({
         }
 
         if (errCode) {
-          finishError(errDesc || errCode || 'Holos 授权已取消');
+          finishError(errDesc || errCode || tx('Holos 授权已取消', 'Holos authorization canceled'));
           return;
         }
-        const tx = peekHolosOAuthTx();
-        if (!code || !tx || state !== tx.state) {
-          finishError('Holos 授权状态校验失败，请重试');
+        const txRec = peekHolosOAuthTx();
+        if (!code || !txRec || state !== txRec.state) {
+          finishError(tx('Holos 授权状态校验失败，请重试', 'Holos OAuth state mismatch, please retry'));
           return;
         }
         try {
@@ -248,12 +250,12 @@ export const AuthModal: React.FC<Props> = ({
             clearTimeout(closeGraceTimer);
             closeGraceTimer = null;
           }
-          setMsg('已收到 Holos 授权确认，正在完成账户同步...');
+          setMsg(tx('已收到 Holos 授权确认，正在完成账户同步...', 'Holos authorization received, syncing account...'));
           clearHolosOAuthTx();
           const res = await api.exchangeHolosCode({
             code,
-            redirect_uri: tx.redirectUri,
-            code_verifier: tx.verifier,
+            redirect_uri: txRec.redirectUri,
+            code_verifier: txRec.verifier,
             client_type: 'web',
           });
           try {
@@ -264,7 +266,7 @@ export const AuthModal: React.FC<Props> = ({
           finishSuccess(res.user);
         } catch (ex: any) {
           exchangeInFlight = false;
-          finishError(ex?.message || 'Holos 授权换取令牌失败');
+          finishError(ex?.message || tx('Holos 授权换取令牌失败', 'Failed to exchange Holos token'));
         }
       };
 
@@ -275,7 +277,7 @@ export const AuthModal: React.FC<Props> = ({
             if (settled || exchangeInFlight) return;
             await trySyncFromReadyEvent(null);
             if (!settled && !exchangeInFlight) {
-              finishError('新打开的 Holos 授权标签页已关闭');
+              finishError(tx('新打开的 Holos 授权标签页已关闭', 'Holos authorization tab was closed'));
             }
           }, 1500);
         }
@@ -305,7 +307,7 @@ export const AuthModal: React.FC<Props> = ({
         const expectedOrigin = new URL(preparedWebAuth.baseUrl).origin;
         await waitForWebTabCompletion(authTab, expectedOrigin, preparedWebAuth.tabAuthorizeUrl);
       } catch (e: any) {
-        setErr(e?.message || 'Holos 统一登录失败');
+        setErr(e?.message || tx('Holos 统一登录失败', 'Holos sign-in failed'));
       } finally {
         setBusy(false);
       }
@@ -316,17 +318,17 @@ export const AuthModal: React.FC<Props> = ({
     try {
       const cfg = await api.holosConfig();
       if (!cfg?.enabled || !cfg.client_id) {
-        throw new Error('服务端尚未配置 Holos 统一登录应用凭证');
+        throw new Error(tx('服务端尚未配置 Holos 统一登录应用凭证', 'Server has not configured Holos SSO credentials'));
       }
       const baseUrl = (cfg.holos_base_url || 'https://holos.lmliheng.work').replace(/\/+$/, '');
       setHolosBaseUrl(baseUrl);
       const { state, verifier, challenge } = await createHolosPKCE();
 
       if (window.go?.main?.App?.HolosDesktopLogin) {
-        setMsg('正在拉起 Holos 授权页，请在弹出窗口或浏览器中确认登录...');
+        setMsg(tx('正在拉起 Holos 授权页，请在弹出窗口或浏览器中确认登录...', 'Opening Holos authorization page, please confirm sign-in...'));
         const cb = await window.go.main.App.HolosDesktopLogin(baseUrl, cfg.client_id, challenge, state);
         if (!cb?.code) {
-          throw new Error('未获取到 Holos 授权码');
+          throw new Error(tx('未获取到 Holos 授权码', 'No Holos authorization code received'));
         }
         const res = await api.exchangeHolosCode({
           code: cb.code,
@@ -353,7 +355,7 @@ export const AuthModal: React.FC<Props> = ({
           client_type: 'android',
         });
         const mode = window.LogosAndroidBridge.launchHolosAuth(baseUrl, params.toString());
-        setMsg(mode === 'holos_app' ? '已调起 Holos 客户端，等待授权返回...' : '正在前往浏览器完成 Holos 授权...');
+        setMsg(mode === 'holos_app' ? tx('已调起 Holos 客户端，等待授权返回...', 'Launched Holos app, awaiting authorization...') : tx('正在前往浏览器完成 Holos 授权...', 'Opening browser for Holos authorization...'));
         return;
       }
 
@@ -387,7 +389,7 @@ export const AuthModal: React.FC<Props> = ({
       const expectedOrigin = new URL(baseUrl).origin;
       await waitForWebTabCompletion(authTab, expectedOrigin, tabAuthorizeUrl);
     } catch (e: any) {
-      setErr(e?.message || 'Holos 统一登录失败');
+      setErr(e?.message || tx('Holos 统一登录失败', 'Holos sign-in failed'));
     } finally {
       setBusy(false);
     }
@@ -409,9 +411,9 @@ export const AuthModal: React.FC<Props> = ({
       <div className="modal-card" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
           <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Cloud size={18} color="var(--accent)" /> {user ? 'Holos 云端账号' : 'Holos 统一登录'}
+            <Cloud size={18} color="var(--accent)" /> {user ? tx('Holos 云端账号', 'Holos Cloud Account') : tx('Holos 统一登录', 'Holos Sign In')}
           </h3>
-          <button className="btn btn-icon" onClick={onClose} title="关闭" aria-label="关闭">
+          <button className="btn btn-icon" onClick={onClose} title={tx('关闭', 'Close')} aria-label={tx('关闭', 'Close')}>
             <X size={16} />
           </button>
         </div>
@@ -442,7 +444,7 @@ export const AuthModal: React.FC<Props> = ({
 
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '6px 10px', borderRadius: 8, background: 'var(--bg-elevated)', border: '1px solid var(--border)' }}>
                 <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                  好友用户 ID：<code className="mono" style={{ color: 'var(--text)' }}>{user.id}</code>
+                  {tx('好友用户 ID：', 'User ID: ')}<code className="mono" style={{ color: 'var(--text)' }}>{user.id}</code>
                 </div>
                 <button
                   type="button"
@@ -450,17 +452,17 @@ export const AuthModal: React.FC<Props> = ({
                   onClick={() => {
                     void navigator.clipboard.writeText(user.id).then(() => {
                       setCopiedId(true);
-                      dialog.toast('已复制用户 ID，可发给好友添加', 'success');
+                      dialog.toast(tx('已复制用户 ID，可发给好友添加', 'User ID copied'), 'success');
                       setTimeout(() => setCopiedId(false), 1500);
                     });
                   }}
                 >
-                  {copiedId ? <Check size={12} /> : <Copy size={12} />} {copiedId ? '已复制' : '复制'}
+                  {copiedId ? <Check size={12} /> : <Copy size={12} />} {copiedId ? tx('已复制', 'Copied') : tx('复制', 'Copy')}
                 </button>
               </div>
 
               <div style={{ fontSize: 12.5, color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between' }}>
-                <span>云端资源仓已用空间</span>
+                <span>{tx('云端资源仓已用空间', 'Cloud Vault Storage Used')}</span>
                 <strong className="mono">{formatMB(usedBytes)} MB / {formatMB(quotaBytes)} MB</strong>
               </div>
             </div>
@@ -476,7 +478,7 @@ export const AuthModal: React.FC<Props> = ({
                     onOpenResourceVault();
                   }}
                 >
-                  <HardDrive size={15} /> 进入「资源仓」管理云端文件与空间
+                  <HardDrive size={15} /> {tx('进入「资源仓」管理云端文件与空间', 'Open Resource Vault')}
                 </button>
               )}
               <div style={{ display: 'flex', gap: 8 }}>
@@ -490,14 +492,14 @@ export const AuthModal: React.FC<Props> = ({
                       onOpenMembership();
                     }}
                   >
-                    会员权益
+                    {tx('会员权益', 'Membership')}
                   </button>
                 )}
                 <a className="btn" style={{ flex: 1, justifyContent: 'center' }} href={holosBaseUrl} target="_blank" rel="noreferrer">
-                  <ExternalLink size={14} /> 管理 Holos 账号
+                  <ExternalLink size={14} /> {tx('管理 Holos 账号', 'Manage Holos')}
                 </a>
                 <button type="button" className="btn btn-danger" onClick={() => void handleLogout()}>
-                  <LogOut size={14} /> 退出登录
+                  <LogOut size={14} /> {tx('退出登录', 'Sign Out')}
                 </button>
               </div>
             </div>
@@ -507,10 +509,13 @@ export const AuthModal: React.FC<Props> = ({
             <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 14 }}>
                 <ShieldCheck size={17} color="var(--accent)" />
-                <span>Holos 统一身份认证（三端通行）</span>
+                <span>{tx('Holos 统一身份认证（三端通行）', 'Holos Unified Identity (Cross-Device)')}</span>
               </div>
               <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.6 }}>
-                使用月印万川 Holos 账号一键登录 Logos，同步个人知识库、云端资源仓、好友协同、1 对 1 教学与加密模型配置。
+                {tx(
+                  '使用月印万川 Holos 账号一键登录 Logos，同步个人知识库、云端资源仓、好友协同、1 对 1 教学与加密模型配置。',
+                  'Sign in with Holos to sync your Knowledge Base, Resource Vault, Friends, 1-on-1 Teaching, and model profiles.',
+                )}
               </div>
             </div>
 
@@ -525,7 +530,7 @@ export const AuthModal: React.FC<Props> = ({
               style={{ justifyContent: 'center', padding: '10px 16px', fontSize: 14 }}
             >
               {busy ? <RefreshCw size={15} className="spin" /> : <ShieldCheck size={15} />}
-              <span>{busy ? '正在等待新标签页完成授权...' : '通过 Holos 统一登录 / 注册'}</span>
+              <span>{busy ? tx('正在等待新标签页完成授权...', 'Waiting for Holos authorization...') : tx('通过 Holos 统一登录 / 注册', 'Sign In / Register via Holos')}</span>
             </button>
 
             {manualTabUrl && (
@@ -536,7 +541,7 @@ export const AuthModal: React.FC<Props> = ({
                   rel="opener"
                   style={{ fontSize: 12.5, color: 'var(--accent)', display: 'inline-flex', alignItems: 'center', gap: 4 }}
                 >
-                  点此在新标签页打开 Holos 授权页 <ExternalLink size={12} />
+                  {tx('点此在新标签页打开 Holos 授权页', 'Open Holos sign-in page in new tab')} <ExternalLink size={12} />
                 </a>
               </div>
             )}
@@ -548,7 +553,7 @@ export const AuthModal: React.FC<Props> = ({
                 rel="noreferrer"
                 style={{ fontSize: 12, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}
               >
-                还没有 Holos 账号？前往 Holos 注册 <ExternalLink size={11} />
+                {tx('还没有 Holos 账号？前往 Holos 注册', 'No Holos account? Register on Holos')} <ExternalLink size={11} />
               </a>
             </div>
           </div>

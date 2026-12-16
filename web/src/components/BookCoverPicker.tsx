@@ -6,6 +6,7 @@ import {
   isCustomImageCover,
 } from '../utils/bookUtils';
 import { useDialog } from './DialogContext';
+import { translateText, useI18n } from '../i18n';
 
 interface BookCoverThumbProps {
   cover?: string;
@@ -19,7 +20,7 @@ export const BookCoverThumb: React.FC<BookCoverThumbProps> = ({ cover, title, cl
   }
   return (
     <div className={`book-cover has-image ${className}`.trim()}>
-      <img src={cover!.trim()} alt={title || '书籍封面'} loading="lazy" />
+      <img src={cover!.trim()} alt={title || translateText('书籍封面', 'Book Cover')} loading="lazy" />
     </div>
   );
 };
@@ -32,6 +33,7 @@ interface BookCoverPickerProps {
 
 export const BookCoverPicker: React.FC<BookCoverPickerProps> = ({ cover, title, onChange }) => {
   const dialog = useDialog();
+  const { tx } = useI18n();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 
@@ -44,9 +46,9 @@ export const BookCoverPicker: React.FC<BookCoverPickerProps> = ({ cover, title, 
     try {
       const encoded = await blobToBookCoverDataUrl(file);
       onChange(encoded);
-      dialog.toast('已设置自定义图片封面', 'success');
+      dialog.toast(tx('已设置自定义图片封面', 'Custom cover image set'), 'success');
     } catch (e: any) {
-      dialog.toast(e?.message || '处理封面图片失败', 'error');
+      dialog.toast(e?.message || tx('处理封面图片失败', 'Failed to process cover image'), 'error');
     } finally {
       setBusy(false);
     }
@@ -79,7 +81,7 @@ export const BookCoverPicker: React.FC<BookCoverPickerProps> = ({ cover, title, 
           const blob = await resp.blob();
           const encoded = await blobToBookCoverDataUrl(blob);
           onChange(encoded);
-          dialog.toast('已从剪贴板导入封面图片', 'success');
+          dialog.toast(tx('已从剪贴板导入封面图片', 'Imported cover from clipboard'), 'success');
           return;
         }
       }
@@ -91,14 +93,14 @@ export const BookCoverPicker: React.FC<BookCoverPickerProps> = ({ cover, title, 
             const blob = await item.getType(imgType);
             const encoded = await blobToBookCoverDataUrl(blob);
             onChange(encoded);
-            dialog.toast('已从剪贴板导入封面图片', 'success');
+            dialog.toast(tx('已从剪贴板导入封面图片', 'Imported cover from clipboard'), 'success');
             return;
           }
         }
       }
-      dialog.toast('剪贴板中未检测到图片', 'info');
+      dialog.toast(tx('剪贴板中未检测到图片', 'No image found in clipboard'), 'info');
     } catch {
-      dialog.toast('请点击上方区域按 Ctrl+V 粘贴图片，或直接选择图片文件', 'info');
+      dialog.toast(tx('请点击上方区域按 Ctrl+V 粘贴图片，或直接选择图片文件', 'Press Ctrl+V above to paste an image, or upload a file'), 'info');
     } finally {
       setBusy(false);
     }
@@ -126,34 +128,34 @@ export const BookCoverPicker: React.FC<BookCoverPickerProps> = ({ cover, title, 
             onClick={() => fileRef.current?.click()}
           >
             {busy ? <Loader2 size={13} className="spin" /> : <ImagePlus size={13} />}
-            <span>{isImg ? '更换图片封面' : '上传图片封面'}</span>
+            <span>{isImg ? tx('更换图片封面', 'Change Cover') : tx('上传图片封面', 'Upload Cover')}</span>
           </button>
           <button
             type="button"
             className="btn btn-sm"
             disabled={busy}
             onClick={() => void handleClipboardBtn()}
-            title="从剪贴板读取截图/图片作为封面"
+            title={tx('从剪贴板读取截图/图片作为封面', 'Paste image from clipboard')}
           >
             <ClipboardPaste size={13} />
-            <span>粘贴图片</span>
+            <span>{tx('粘贴图片', 'Paste Image')}</span>
           </button>
           {isImg && (
             <button
               type="button"
               className="btn btn-sm btn-danger"
               onClick={() => onChange('')}
-              title="移除封面图片"
+              title={tx('移除封面图片', 'Remove cover')}
             >
               <Trash2 size={13} />
-              <span>移除封面</span>
+              <span>{tx('移除封面', 'Remove Cover')}</span>
             </button>
           )}
         </div>
 
         {isDataUrl ? (
           <div style={{ fontSize: 11.5, color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span>已设置图像封面 ({formatDataUrlSize(cover)})</span>
+            <span>{tx('已设置图像封面', 'Cover set')} ({formatDataUrlSize(cover)})</span>
           </div>
         ) : (
           <input
@@ -161,7 +163,7 @@ export const BookCoverPicker: React.FC<BookCoverPickerProps> = ({ cover, title, 
             style={{ fontSize: 12 }}
             value={isImg ? cover : ''}
             onChange={(e) => onChange(e.target.value)}
-            placeholder="可选：粘贴图片链接 (https://...)，留空则无封面"
+            placeholder={tx('可选：粘贴图片链接 (https://...)，留空则无封面', 'Optional: paste image URL (https://...)')}
           />
         )}
       </div>

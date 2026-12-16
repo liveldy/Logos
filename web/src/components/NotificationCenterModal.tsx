@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Bell, CheckCheck, MessageSquare, RefreshCw, Sparkles, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { api } from '../api';
 import { CloudUser, UserNotification } from '../types';
+import { useI18n } from '../i18n';
 import { useDialog } from './DialogContext';
 
 interface Props {
@@ -19,6 +20,7 @@ export const NotificationCenterModal: React.FC<Props> = ({
   onUnreadCountChange,
   onSelectNotification,
 }) => {
+  const { tx } = useI18n();
   const dialog = useDialog();
   const [items, setItems] = useState<UserNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -34,7 +36,7 @@ export const NotificationCenterModal: React.FC<Props> = ({
       setUnreadCount(filtered.filter((x) => !x.is_read).length);
       onUnreadCountChange?.(filtered.filter((x) => !x.is_read).length);
     } catch (e: any) {
-      dialog.toast(e?.message || '加载通知列表失败', 'error');
+      dialog.toast(e?.message || tx('加载通知列表失败', 'Failed to load notifications'), 'error');
     } finally {
       setLoading(false);
     }
@@ -61,9 +63,9 @@ export const NotificationCenterModal: React.FC<Props> = ({
       setItems((prev) => prev.map((x) => ({ ...x, is_read: true })));
       setUnreadCount(0);
       onUnreadCountChange?.(0);
-      dialog.toast('已全部标为已读', 'success');
+      dialog.toast(tx('已全部标为已读', 'All marked as read'), 'success');
     } catch (e: any) {
-      dialog.toast(e?.message || '操作失败', 'error');
+      dialog.toast(e?.message || tx('操作失败', 'Operation failed'), 'error');
     }
   };
 
@@ -73,9 +75,9 @@ export const NotificationCenterModal: React.FC<Props> = ({
       setItems([]);
       setUnreadCount(0);
       onUnreadCountChange?.(0);
-      dialog.toast('通知记录已清空', 'info');
+      dialog.toast(tx('通知记录已清空', 'Notifications cleared'), 'info');
     } catch (e: any) {
-      dialog.toast(e?.message || '清空失败', 'error');
+      dialog.toast(e?.message || tx('清空失败', 'Failed to clear'), 'error');
     }
   };
 
@@ -110,28 +112,28 @@ export const NotificationCenterModal: React.FC<Props> = ({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
             <Bell size={18} color="var(--accent)" />
-            <span>通知中心</span>
+            <span>{tx('通知中心', 'Notifications')}</span>
             {unreadCount > 0 && (
-              <span className="badge badge-danger" style={{ fontSize: 10.5 }}>{unreadCount} 未读</span>
+              <span className="badge badge-danger" style={{ fontSize: 10.5 }}>{unreadCount} {tx('未读', 'unread')}</span>
             )}
           </h3>
           <div style={{ display: 'flex', gap: 6 }}>
             {user && items.length > 0 && (
               <>
-                <button type="button" className="btn btn-sm" onClick={() => void handleMarkAllRead()} title="全部标为已读">
-                  <CheckCheck size={13} /> 已读
+                <button type="button" className="btn btn-sm" onClick={() => void handleMarkAllRead()} title={tx('全部标为已读', 'Mark all read')}>
+                  <CheckCheck size={13} /> {tx('已读', 'Read All')}
                 </button>
-                <button type="button" className="btn btn-sm" onClick={() => void handleClear()} title="清空通知">
+                <button type="button" className="btn btn-sm" onClick={() => void handleClear()} title={tx('清空通知', 'Clear all')}>
                   <Trash2 size={13} />
                 </button>
               </>
             )}
             {user && (
-              <button type="button" className="btn btn-icon" disabled={loading} onClick={() => void load()} title="刷新">
+              <button type="button" className="btn btn-icon" disabled={loading} onClick={() => void load()} title={tx('刷新', 'Refresh')}>
                 <RefreshCw size={15} className={loading ? 'spin' : ''} />
               </button>
             )}
-            <button type="button" className="btn btn-icon" onClick={onClose} title="关闭" aria-label="关闭">
+            <button type="button" className="btn btn-icon" onClick={onClose} title={tx('关闭', 'Close')} aria-label={tx('关闭', 'Close')}>
               <X size={16} />
             </button>
           </div>
@@ -140,9 +142,12 @@ export const NotificationCenterModal: React.FC<Props> = ({
         {!user ? (
           <div style={{ textAlign: 'center', padding: '26px 12px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
             <Bell size={34} color="var(--accent)" />
-            <div style={{ fontWeight: 600 }}>登录后同步云端通知中心</div>
+            <div style={{ fontWeight: 600 }}>{tx('登录后同步云端通知中心', 'Sign in to sync cloud notifications')}</div>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted)', maxWidth: 360 }}>
-              登录 Holos 账号后，Logos 助手长任务完成、好友消息与好友申请将跨桌面端/移动端实时推送提醒。
+              {tx(
+                '登录 Holos 账号后，Logos 助手长任务完成、好友消息与好友申请将跨桌面端/移动端实时推送提醒。',
+                'Sign in with Holos to receive real-time cross-device alerts for friend messages, requests, and updates.',
+              )}
             </div>
             <button
               type="button"
@@ -152,15 +157,15 @@ export const NotificationCenterModal: React.FC<Props> = ({
                 onRequireAuth();
               }}
             >
-              前往 Holos 登录
+              {tx('前往 Holos 登录', 'Sign in with Holos')}
             </button>
           </div>
         ) : (
           <div style={{ overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
             {loading && items.length === 0 ? (
-              <div className="storage-empty-row">正在同步最新通知...</div>
+              <div className="storage-empty-row">{tx('正在同步最新通知...', 'Syncing notifications...')}</div>
             ) : items.length === 0 ? (
-              <div className="storage-empty-row">暂无通知记录，助手完成回复或收到好友消息时会在此实时呈现</div>
+              <div className="storage-empty-row">{tx('暂无通知记录，收到好友消息或系统动态时会在此实时呈现', 'No notifications yet')}</div>
             ) : (
               items.map((n) => (
                 <button

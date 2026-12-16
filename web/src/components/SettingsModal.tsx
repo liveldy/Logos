@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Archive, Bell, Check, Cloud, Copy, Cpu, Download, FileUp, Github, Globe, Info, Languages, Play, Plus, RefreshCw, Search, Sliders, Sparkles, Square, Star, Trash2, Volume2, X } from 'lucide-react';
 import {
-  ALL_METASEARCH_ENGINES,
   api,
   CLIENT_APP_VERSION,
   compareSemver,
@@ -41,9 +40,7 @@ import {
   FreeTranslateProvider,
   LinguisticsDisplayMode,
   LLMModelInfo,
-  MetaSearchEngineId,
   MetaSearchPrefs,
-  MetaSearchPreset,
   ModelLibraryProfile,
   NotificationSettings,
   PinyinToneStyle,
@@ -58,12 +55,12 @@ import {
 } from '../types';
 import {
   getDefaultProfileFromList,
+  getLLMPresets,
+  getThinkingLevelOptions,
   getModelsForProfile,
   getVisibleFeatureModelSpecs,
-  LLM_PRESETS,
   normalizeProviderId,
   normalizeThinkingLevel,
-  THINKING_LEVEL_OPTIONS,
 } from '../utils/modelLibrary';
 import { ModelRoutePicker } from './ModelRoutePicker';
 import { IS_PORTABLE_EDITION } from '../config/edition';
@@ -72,6 +69,7 @@ import { taskStatus } from '../utils/taskStatus';
 import { ttsPlayer } from '../utils/ttsPlayer';
 import { CustomSelect } from './CustomSelect';
 import { useDialog } from './DialogContext';
+import { MetaSearchSettingsSection } from './MetaSearchSettingsSection';
 
 interface Props {
   cloudUser: CloudUser | null;
@@ -89,7 +87,7 @@ const CAP_STYLE: Record<string, string> = {
 
 export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnected, onSettingsSynced }) => {
   const dialog = useDialog();
-  const { lang, setLang, customPack, importCustomPack, clearCustomPack, t } = useI18n();
+  const { lang, setLang, customPack, importCustomPack, clearCustomPack, t, tx } = useI18n();
   const uid = cloudUser?.id || '';
   const savedUserLLM = getSavedUserLLM(uid) || (!uid ? getLegacyGuestLLM() : null);
   const guestFallback = uid ? getLegacyGuestLLM() : null;
@@ -293,11 +291,11 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
 
   const handleAddModelLibrary = () => {
     const nextIdx = modelLibrary.length + 1;
-    const preset = LLM_PRESETS[0];
+    const preset = getLLMPresets()[0];
     const newId = `lib_${Date.now().toString(36)}`;
     const newLib: ModelLibraryProfile = {
       id: newId,
-      name: `模型配置 ${nextIdx}`,
+      name: tx(`模型配置 ${nextIdx}`, `Model Profile ${nextIdx}`),
       provider: preset.id,
       base_url: preset.url,
       api_key: '',
@@ -320,7 +318,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     const copyLib: ModelLibraryProfile = {
       ...src,
       id: newId,
-      name: `${src.name} 副本`,
+      name: tx(`${src.name} 副本`, `${src.name} Copy`),
       api_key: uid ? undefined : src.api_key,
       api_key_set: uid ? false : src.api_key_set,
       api_key_masked: uid ? '' : src.api_key_masked,
@@ -338,7 +336,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
 
   const handleDeleteModelLibrary = (id: string) => {
     if (modelLibrary.length <= 1) {
-      dialog.toast('至少需要保留一个模型库配置', 'warn');
+      dialog.toast(tx('至少需要保留一个模型库配置', 'Keep at least one model library profile'), 'warn');
       return;
     }
     setModelLibrary((prev) => {
@@ -366,12 +364,12 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
       }
       setShowModelMenu(true);
       if (list.length === 0) {
-        dialog.toast('接口未返回可用模型', 'warn');
+        dialog.toast(tx('接口未返回可用模型', 'No models returned by endpoint'), 'warn');
       } else {
-        dialog.toast(`已获取并保存 ${list.length} 个模型`, 'success');
+        dialog.toast(tx(`已获取并保存 ${list.length} 个模型`, `Fetched & saved ${list.length} models`), 'success');
       }
     } catch (e: any) {
-      setErr(e.message || '获取模型列表失败');
+      setErr(e.message || tx('获取模型列表失败', 'Failed to fetch models'));
     } finally {
       setFetchingModels(false);
     }
@@ -380,7 +378,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
   const handleCheckUpdate = async () => {
     setErr('');
     setCheckingUpdate(true);
-    const taskId = taskStatus.start({ title: '检查版本更新', detail: '正在获取最新版本清单…' });
+    const taskId = taskStatus.start({ title: tx('检查版本更新', 'Check for Updates'), detail: tx('正在获取最新版本清单…', 'Fetching latest release manifest…') });
     try {
       const manifest = await api.checkUpdate();
       setUpdateInfo(manifest);
@@ -389,15 +387,15 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
         : manifest.latest_version;
       const cmp = compareSemver(targetVer, CLIENT_APP_VERSION);
       if (cmp > 0) {
-        taskStatus.finish(taskId, `发现新版本 v${targetVer}`);
-        dialog.toast(`发现新版本 v${targetVer}`, 'info');
+        taskStatus.finish(taskId, tx(`发现新版本 v${targetVer}`, `New version v${targetVer} available`));
+        dialog.toast(tx(`发现新版本 v${targetVer}`, `New version v${targetVer} available`), 'info');
       } else {
-        taskStatus.finish(taskId, `当前已是最新版本 v${CLIENT_APP_VERSION}`);
-        dialog.toast(`当前已是最新版本 v${CLIENT_APP_VERSION}`, 'success');
+        taskStatus.finish(taskId, tx(`当前已是最新版本 v${CLIENT_APP_VERSION}`, `Up to date (v${CLIENT_APP_VERSION})`));
+        dialog.toast(tx(`当前已是最新版本 v${CLIENT_APP_VERSION}`, `Up to date (v${CLIENT_APP_VERSION})`), 'success');
       }
     } catch (e: any) {
-      taskStatus.fail(taskId, e?.message || '检查更新失败');
-      dialog.toast(e.message || '检查更新失败', 'error');
+      taskStatus.fail(taskId, e?.message || tx('检查更新失败', 'Update check failed'));
+      dialog.toast(e.message || tx('检查更新失败', 'Update check failed'), 'error');
     } finally {
       setCheckingUpdate(false);
     }
@@ -425,14 +423,14 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
 
     if (window.go?.main?.App?.DownloadAndOpenUpdate && asset?.url) {
       setDownloadingUpdate(true);
-      const taskId = taskStatus.start({ title: `下载更新 v${targetVer}`, detail: filename });
+      const taskId = taskStatus.start({ title: tx(`下载更新 v${targetVer}`, `Download Update v${targetVer}`), detail: filename });
       try {
         const out = await window.go.main.App.DownloadAndOpenUpdate(asset.url, filename);
-        taskStatus.finish(taskId, `更新包下载完成：${filename}`);
-        dialog.toast(IS_PORTABLE_EDITION ? `便携版新包已下载并定位：${out}` : `已下载并启动安装程序：${out}`, 'success');
+        taskStatus.finish(taskId, tx(`更新包下载完成：${filename}`, `Download completed: ${filename}`));
+        dialog.toast(IS_PORTABLE_EDITION ? tx(`便携版新包已下载并定位：${out}`, `Portable package ready: ${out}`) : tx(`已下载并启动安装程序：${out}`, `Installer downloaded and launched: ${out}`), 'success');
       } catch (e: any) {
-        taskStatus.fail(taskId, e?.message || '更新下载失败');
-        dialog.toast(e.message || '更新下载失败', 'error');
+        taskStatus.fail(taskId, e?.message || tx('更新下载失败', 'Update download failed'));
+        dialog.toast(e.message || tx('更新下载失败', 'Update download failed'), 'error');
       } finally {
         setDownloadingUpdate(false);
       }
@@ -622,7 +620,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     archive: '已归档文档权限 archive policy 搜索 引用 阅读 编辑 测验 工具 转换',
     linguistics: '翻译与标音 translate phonetic 免费翻译 ai翻译 拼音 国际音标 ipa 对照 气泡 颜色 highlight',
     speech: '朗读配置 tts speech 语音 音色 语速 浏览器 edge voice speed',
-    search: '聚合搜索 metasearch 引擎 engine 结果数 百度 必应 google arxiv',
+    search: '聚合搜索 metasearch 引擎 engine 结果数 百度 必应 google arxiv 自定义 组合 预设 rss json',
     workbench: '工作台 workbench 扩展模块 测验 quiz 记忆 词汇库 memory curve 教学 teaching 协作 collab',
     notifications: '通知与后台 notifications background 后台运行 最小化 托盘 tray 系统通知 好友消息 助手完成',
     about: '关于与更新 about version update 版本 检查更新 下载 更新日志 github nars holos 月印万川',
@@ -655,20 +653,6 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
       if (firstMatch) setActiveTab(firstMatch);
     }
   }, [settingsSearch]);
-
-  const toggleSearchEngine = (engId: MetaSearchEngineId) => {
-    setMsPrefs((prev) => {
-      const has = prev.enabled_engines.includes(engId);
-      if (has && prev.enabled_engines.length <= 1) {
-        dialog.toast('至少需要保留一个启用的搜索引擎', 'warn');
-        return prev;
-      }
-      const next = has
-        ? prev.enabled_engines.filter((x) => x !== engId)
-        : [...prev.enabled_engines, engId];
-      return { ...prev, enabled_engines: next };
-    });
-  };
 
   const exportLangTemplate = () => {
     const tpl = {
@@ -768,29 +752,29 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               className="settings-search-input"
               value={settingsSearch}
               onChange={(e) => setSettingsSearch(e.target.value)}
-              placeholder="搜索设置项（名称、关键词、功能…）"
-              aria-label="搜索设置项"
+              placeholder={tx('搜索设置项（名称、关键词、功能…）', 'Search settings (keywords, models, tools…)')}
+              aria-label={tx('搜索设置项', 'Search settings')}
             />
             {settingsSearch && (
               <button
                 type="button"
                 className="settings-search-clear"
                 onClick={() => setSettingsSearch('')}
-                title="清空搜索"
-                aria-label="清空搜索"
+                title={tx('清空搜索', 'Clear search')}
+                aria-label={tx('清空搜索', 'Clear search')}
               >
                 <X size={13} />
               </button>
             )}
           </div>
-          <button className="btn btn-icon" onClick={onClose} title="关闭" aria-label="关闭">
+          <button className="btn btn-icon" onClick={onClose} title={tx('关闭', 'Close')} aria-label={tx('关闭', 'Close')}>
             <X size={16} />
           </button>
         </div>
 
         {/* Settings Two-Column Layout on Desktop (Left Nav Rail + Single Scroll Content), Single-Line Pills on Mobile */}
         <div className="settings-body-layout">
-          <div className="settings-tabs-bar is-sticky-jump" role="tablist" aria-label="设置目录跳转">
+          <div className="settings-tabs-bar is-sticky-jump" role="tablist" aria-label={tx('设置目录跳转', 'Settings navigation')}>
           <button
             type="button"
             role="tab"
@@ -898,9 +882,9 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
         <div ref={scrollBodyRef} onScroll={handleSettingsScroll} className="settings-single-scroll">
           {searchTerms.length > 0 && matchedSectionCount === 0 && (
             <div className="settings-search-empty">
-              <span>未找到与“{settingsSearch.trim()}”匹配的设置项</span>
+              <span>{tx(`未找到与“${settingsSearch.trim()}”匹配的设置项`, `No settings matched "${settingsSearch.trim()}"`)}</span>
               <button type="button" className="btn btn-sm" onClick={() => setSettingsSearch('')}>
-                清除搜索
+                {tx('清除搜索', 'Clear')}
               </button>
             </div>
           )}
@@ -923,7 +907,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                 <CustomSelect
                   className="select"
                   style={{ width: 'auto', minWidth: 200 }}
-                  sheetTitle="选择界面语言"
+                  sheetTitle={tx('选择界面语言', 'Interface Language')}
                   value={lang}
                   onChange={(e) => setLang(e.target.value as LocaleChoice)}
                 >
@@ -969,9 +953,9 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 600 }}>一分钟阅读文字量（时间估计基准）</div>
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>{tx('一分钟阅读文字量（时间估计基准）', 'Reading Speed (Words / Minute Baseline)')}</div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                    用于「阅读信息」与阅读状态栏估算读完所需时间（默认 380 字/分钟）
+                    {tx('用于「阅读信息」与阅读状态栏估算读完所需时间（默认 380 字/分钟）', 'Used to estimate reading completion time (default 380 WPM)')}
                   </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -983,7 +967,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                     className="input mono"
                     style={{ width: 92, textAlign: 'right' }}
                     value={readingPrefs.words_per_minute}
-                    aria-label="一分钟阅读文字量"
+                    aria-label={tx('一分钟阅读文字量', 'Words per minute')}
                     onChange={(e) => {
                       const raw = Number(e.target.value);
                       setReadingPrefs((prev) => ({
@@ -998,14 +982,14 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                       }))
                     }
                   />
-                  <span style={{ fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>字/分钟</span>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{tx('字/分钟', 'WPM')}</span>
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                 {[
-                  { label: '精读 240', val: 240 },
-                  { label: '标准 380', val: 380 },
-                  { label: '速览 560', val: 560 },
+                  { label: tx('精读 240', 'Deep 240'), val: 240 },
+                  { label: tx('标准 380', 'Standard 380'), val: 380 },
+                  { label: tx('速览 560', 'Skim 560'), val: 560 },
                 ].map((preset) => (
                   <button
                     key={preset.val}
@@ -1025,9 +1009,9 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               >
                 <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, cursor: 'pointer' }}>
                   <div>
-                    <div style={{ fontSize: 13, fontWeight: 600 }}>沉浸阅读模式（仅移动端）</div>
+                    <div style={{ fontSize: 13, fontWeight: 600 }}>{tx('沉浸阅读模式（仅移动端）', 'Immersive Reading Mode (Mobile)')}</div>
                     <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                      在移动端文档区大幅向下翻页或专注停留时收起四周栏位，轻点屏幕任意位置恢复（滑动/拖动不退出，默认开启）
+                      {tx('在移动端文档区大幅向下翻页或专注停留时收起四周栏位，轻点屏幕任意位置恢复（滑动/拖动不退出，默认开启）', 'Auto-hides panels while reading on mobile; tap anywhere to exit (enabled by default)')}
                     </div>
                   </div>
                   <input
@@ -1048,7 +1032,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             className={`settings-anchor-section${sectionMatchesSearch('models') ? '' : ' is-search-hidden'}`}
           >
             <div className="settings-section-heading">
-              <Cpu size={14} color="var(--accent)" /> <span>模型配置与模型库</span>
+              <Cpu size={14} color="var(--accent)" /> <span>{tx('模型配置与模型库', 'Models & Profiles')}</span>
             </div>
 
             <div
@@ -1057,17 +1041,17 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <strong>模型库列表 ({modelLibrary.length})</strong>
+                  <strong>{tx('模型库列表', 'Model Profiles')} ({modelLibrary.length})</strong>
                   {cloudUser ? (
                     <span className="badge badge-ok" style={{ fontSize: 11 }}>
-                      <Cloud size={11} /> 随账号加密同步
+                      <Cloud size={11} /> {tx('随账号加密同步', 'Synced Encrypted')}
                     </span>
                   ) : (
-                    <span className="badge" style={{ fontSize: 11 }}>本地设备保存</span>
+                    <span className="badge" style={{ fontSize: 11 }}>{tx('本地设备保存', 'Saved Locally')}</span>
                   )}
                 </div>
                 <button type="button" className="btn btn-sm btn-primary" onClick={handleAddModelLibrary}>
-                  <Plus size={13} /> 新增模型配置
+                  <Plus size={13} /> {tx('新增模型配置', 'Add Profile')}
                 </button>
               </div>
 
@@ -1100,14 +1084,14 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                       <div className="model-library-card-head">
                         <span className="model-library-card-name">{lib.name}</span>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                          {lib.is_default && <span className="badge badge-ok" style={{ fontSize: 10, padding: '1px 5px' }}>默认</span>}
+                          {lib.is_default && <span className="badge badge-ok" style={{ fontSize: 10, padding: '1px 5px' }}>{tx('默认', 'Default')}</span>}
                           <span className={`badge ${libKeyOk ? 'badge-ok' : ''}`} style={{ fontSize: 10, padding: '1px 5px' }}>
-                            {libKeyOk ? '已配 Key' : '待配 Key'}
+                            {libKeyOk ? tx('已配 Key', 'Key Ready') : tx('待配 Key', 'No Key')}
                           </span>
                         </div>
                       </div>
                       <div className="model-library-card-meta mono">
-                        {lib.model || '未选择模型'} · {THINKING_LEVEL_OPTIONS.find((x) => x.value === (lib.thinking_level || 'auto'))?.shortLabel || '思考: 自动'}
+                        {lib.model || tx('未选择模型', 'No model')} · {getThinkingLevelOptions().find((x) => x.value === (lib.thinking_level || 'auto'))?.shortLabel || tx('思考: 自动', 'Think: Auto')}
                       </div>
                       <div className="model-library-card-actions" onClick={(e) => e.stopPropagation()}>
                         {!lib.is_default && (
@@ -1116,9 +1100,9 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                             className="btn btn-sm"
                             style={{ padding: '2px 7px', fontSize: 11 }}
                             onClick={() => handleSetDefaultLib(lib.id)}
-                            title="设为默认模型库"
+                            title={tx('设为默认模型库', 'Set as Default')}
                           >
-                            <Star size={11} /> 设为默认
+                            <Star size={11} /> {tx('设为默认', 'Set Default')}
                           </button>
                         )}
                         <button
@@ -1126,7 +1110,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                           className="btn btn-sm"
                           style={{ padding: '2px 7px', fontSize: 11 }}
                           onClick={() => handleDuplicateModelLibrary(lib)}
-                          title="复制配置"
+                          title={tx('复制配置', 'Duplicate')}
                         >
                           <Copy size={11} />
                         </button>
@@ -1136,7 +1120,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                             className="btn btn-sm btn-danger"
                             style={{ padding: '2px 7px', fontSize: 11 }}
                             onClick={() => handleDeleteModelLibrary(lib.id)}
-                            title="删除此配置"
+                            title={tx('删除此配置', 'Delete')}
                           >
                             <Trash2 size={11} />
                           </button>
@@ -1150,23 +1134,23 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               <div className="model-library-editor">
                 <div className="form-grid-2">
                   <div>
-                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>配置名称</label>
+                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>{tx('配置名称', 'Profile Name')}</label>
                     <input
                       className="input"
                       value={activeLib?.name || ''}
                       onChange={(e) => updateActiveLib({ name: e.target.value })}
-                      placeholder="例如：DeepSeek 推理 / TokenDance 日常"
+                      placeholder={tx('例如：DeepSeek 推理 / TokenDance 日常', 'e.g. DeepSeek Reasoning / Fast Chat')}
                     />
                   </div>
                   <div>
-                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>模型平台</label>
+                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>{tx('模型平台', 'Provider')}</label>
                     <CustomSelect
                       className="select"
-                      sheetTitle="选择模型平台"
+                      sheetTitle={tx('选择模型平台', 'Select Provider')}
                       value={provider}
                       onChange={(e) => {
                         const nextId = e.target.value;
-                        const preset = LLM_PRESETS.find((x) => x.id === nextId);
+                        const preset = getLLMPresets().find((x) => x.id === nextId);
                         if (preset && nextId !== 'custom') {
                           updateActiveLib({
                             provider: nextId,
@@ -1183,7 +1167,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                         setShowModelMenu(false);
                       }}
                     >
-                      {LLM_PRESETS.map((p) => (
+                      {getLLMPresets().map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.name}
                         </option>
@@ -1215,12 +1199,12 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                         />
                       </div>
                       <div style={{ position: 'relative' }}>
-                        <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>默认模型</label>
+                        <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>{tx('默认模型', 'Default Model')}</label>
                         <div style={{ display: 'flex', gap: 6 }}>
                           <CustomSelect
                             className="select mono"
                             style={{ flex: 1, minWidth: 0 }}
-                            sheetTitle="选择默认模型"
+                            sheetTitle={tx('选择默认模型', 'Select Default Model')}
                             value={showCustomBox || !isListedModel ? '__custom__' : model}
                             onChange={(e) => {
                               const val = e.target.value;
@@ -1237,16 +1221,16 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                                 {m.id}{m.capabilities && m.capabilities.length > 0 ? ` (${m.capabilities.join(' · ')})` : ''}
                               </option>
                             ))}
-                            <option value="__custom__">+ 自定义输入模型 ID...</option>
+                            <option value="__custom__">{tx('+ 自定义输入模型 ID...', '+ Custom model ID...')}</option>
                           </CustomSelect>
                           <button
                             type="button"
                             className="btn btn-sm"
                             disabled={fetchingModels}
                             onClick={fetchModelsList}
-                            title="从当前 API 获取实时可用模型列表并保存进此模型库"
+                            title={tx('从当前 API 获取实时可用模型列表并保存进此模型库', 'Fetch model list from API')}
                           >
-                            <RefreshCw size={13} className={fetchingModels ? 'spin' : ''} /> {fetchingModels ? '获取中' : '拉取'}
+                            <RefreshCw size={13} className={fetchingModels ? 'spin' : ''} /> {fetchingModels ? tx('获取中', 'Fetching') : tx('拉取', 'Fetch')}
                           </button>
                         </div>
                         {showCustomBox && (
@@ -1255,15 +1239,15 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                             style={{ marginTop: 6 }}
                             value={model}
                             onChange={(e) => updateActiveLib({ model: e.target.value })}
-                            placeholder="输入自定义模型名称，如 gpt-5 / claude-sonnet-4-5"
+                            placeholder={tx('输入自定义模型名称，如 gpt-5 / claude-sonnet-4-5', 'Custom model ID, e.g. gpt-5')}
                           />
                         )}
                         {showModelMenu && displayModels.length > 0 && (
                           <div className="model-dropdown">
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 10px', borderBottom: '1px solid var(--border)', fontSize: 11, color: 'var(--text-faint)' }}>
-                              <span>已从接口获取 {displayModels.length} 个模型</span>
+                              <span>{tx('已从接口获取 {{count}} 个模型', '{{count}} models fetched from endpoint', { count: displayModels.length })}</span>
                               <button type="button" className="btn btn-sm" style={{ padding: '1px 6px', fontSize: 11 }} onClick={() => setShowModelMenu(false)}>
-                                收起
+                                {tx('收起', 'Collapse')}
                               </button>
                             </div>
                             {displayModels.map((m) => (
@@ -1311,13 +1295,13 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                             api_key_set: Boolean(e.target.value.trim()),
                           })
                         }
-                        placeholder={hadAccountKey ? '已安全加密存储（输入新 Key 覆盖或右侧清除）' : 'sk-...'}
+                        placeholder={hadAccountKey ? tx('已安全加密存储（输入新 Key 覆盖或右侧清除）', 'Encrypted & stored (enter new Key or Clear on right)') : 'sk-...'}
                       />
                       {hadAccountKey && (
                         <button
                           type="button"
                           className="btn btn-sm"
-                          title="清除已保存的 API Key"
+                          title={tx('清除已保存的 API Key', 'Clear saved API Key')}
                           onClick={() =>
                             updateActiveLib({
                               api_key: '',
@@ -1327,23 +1311,23 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                             })
                           }
                         >
-                          清除
+                          {tx('清除', 'Clear')}
                         </button>
                       )}
                     </div>
                   </div>
                   <div className="form-grid-2" style={{ gap: 8 }}>
                     <div>
-                      <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>默认思考等级</label>
+                      <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>{tx('默认思考等级', 'Default Thinking')}</label>
                       <CustomSelect
                         className="select"
-                        sheetTitle="选择默认思考等级"
+                        sheetTitle={tx('选择默认思考等级', 'Thinking Level')}
                         value={activeLib?.thinking_level || 'auto'}
                         onChange={(e) =>
                           updateActiveLib({ thinking_level: normalizeThinkingLevel(e.target.value) as ThinkingLevel })
                         }
                       >
-                        {THINKING_LEVEL_OPTIONS.map((opt) => (
+                        {getThinkingLevelOptions().map((opt) => (
                           <option key={opt.value} value={opt.value}>
                             {opt.label}
                           </option>
@@ -1351,11 +1335,11 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                       </CustomSelect>
                     </div>
                     <div>
-                      <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>新对话默认写入策略</label>
-                      <CustomSelect className="select" sheetTitle="选择新对话默认写入策略" value={defaultPolicy} onChange={(e) => setDefaultPolicy(e.target.value)}>
-                        <option value="ask_always">每次确认</option>
-                        <option value="ask_modify">仅新建自动允许</option>
-                        <option value="session_auto">会话自动允许</option>
+                      <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>{tx('新对话默认写入策略', 'Default Write Policy')}</label>
+                      <CustomSelect className="select" sheetTitle={tx('选择新对话默认写入策略', 'Default Write Policy')} value={defaultPolicy} onChange={(e) => setDefaultPolicy(e.target.value)}>
+                        <option value="ask_always">{tx('每次确认', 'Ask Every Time')}</option>
+                        <option value="ask_modify">{tx('仅新建自动允许', 'Auto-Allow New Only')}</option>
+                        <option value="session_auto">{tx('会话自动允许', 'Auto-Allow Session')}</option>
                       </CustomSelect>
                     </div>
                   </div>
@@ -1364,7 +1348,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
 
               {cloudUser && !hadAccountKey && guestFallback?.api_key && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '6px 10px', borderRadius: 8, background: 'var(--bg-elevated)', border: '1px solid var(--border)', fontSize: 12 }}>
-                  <span style={{ color: 'var(--text-muted)' }}>检测到当前设备存在本地访客 API 配置，可直接载入当前模型库并同步至账号</span>
+                  <span style={{ color: 'var(--text-muted)' }}>{tx('检测到当前设备存在本地访客 API 配置，可直接载入当前模型库并同步至账号', 'Found local guest API config on this device. Load into this library & sync to account?')}</span>
                   <button
                     type="button"
                     className="btn btn-sm"
@@ -1375,10 +1359,10 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                         ...(guestFallback.model ? { model: guestFallback.model } : {}),
                         ...(guestFallback.api_key ? { api_key: guestFallback.api_key, api_key_set: true, clear_api_key: false } : {}),
                       });
-                      dialog.toast('已载入本机配置，请点击「保存」完成云端同步', 'info');
+                      dialog.toast(tx('已载入本机配置，请点击「保存」完成云端同步', 'Local config loaded. Click Save to sync to cloud.'), 'info');
                     }}
                   >
-                    载入本地配置
+                    {tx('载入本地配置', 'Load Local Config')}
                   </button>
                 </div>
               )}
@@ -1389,9 +1373,9 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}
             >
               <div>
-                <div style={{ fontSize: 13.5, fontWeight: 600 }}>功能专属模型分配</div>
+                <div style={{ fontSize: 13.5, fontWeight: 600 }}>{tx('功能专属模型分配', 'Per-Feature Model Routing')}</div>
                 <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                  针对右键菜单、后台评估等不便临时选型的功能指定专属模型库、模型与思考等级；交互对话框则以此处作为初始默认
+                  {tx('针对右键菜单、后台评估等不便临时选型的功能指定专属模型库、模型与思考等级；交互对话框则以此处作为初始默认', 'Assign dedicated model profiles to background actions and context menus; interactive dialogs use these as defaults.')}
                 </div>
               </div>
               <div className="feature-model-routes-list">
@@ -1480,34 +1464,34 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                     <input
                       className="input"
                       style={{ flex: 1, minWidth: 140 }}
-                      placeholder="技能名称（如：论文精读）"
+                      placeholder={tx('技能名称（如：论文精读）', 'Skill name (e.g. Paper Reader)')}
                       value={skillForm.name}
                       onChange={(e) => setSkillForm((p) => ({ ...p, name: e.target.value }))}
                     />
                     <input
                       className="input mono"
                       style={{ flex: 1, minWidth: 120 }}
-                      placeholder="斜杠指令（如：paper）"
+                      placeholder={tx('斜杠指令（如：paper）', 'Slash command (e.g. paper)')}
                       value={skillForm.command}
                       onChange={(e) => setSkillForm((p) => ({ ...p, command: e.target.value }))}
                     />
                   </div>
                   <input
                     className="input"
-                    placeholder="简短描述"
+                    placeholder={tx('简短描述', 'Short description')}
                     value={skillForm.description}
                     onChange={(e) => setSkillForm((p) => ({ ...p, description: e.target.value }))}
                   />
                   <textarea
                     className="textarea"
                     rows={4}
-                    placeholder="技能指令正文（SKILL.md Markdown 正文）..."
+                    placeholder={tx('技能指令正文（SKILL.md Markdown 正文）...', 'Skill instruction Markdown body (SKILL.md)...')}
                     value={skillForm.prompt}
                     onChange={(e) => setSkillForm((p) => ({ ...p, prompt: e.target.value }))}
                   />
                   <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
-                    <button type="button" className="btn btn-sm" onClick={() => setNewSkillOpen(false)}>取消</button>
-                    <button type="button" className="btn btn-sm btn-primary" onClick={handleSaveSkillForm}>确认添加</button>
+                    <button type="button" className="btn btn-sm" onClick={() => setNewSkillOpen(false)}>{tx('取消', 'Cancel')}</button>
+                    <button type="button" className="btn btn-sm btn-primary" onClick={handleSaveSkillForm}>{tx('确认添加', 'Add Skill')}</button>
                   </div>
                 </div>
               )}
@@ -1543,7 +1527,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                         <input
                           type="checkbox"
                           checked={sk.enabled}
-                          title={sk.enabled ? '已启用' : '已禁用'}
+                          title={sk.enabled ? tx('已启用', 'Enabled') : tx('已禁用', 'Disabled')}
                           onChange={(e) =>
                             setSkills((prev) => prev.map((x) => (x.id === sk.id ? { ...x, enabled: e.target.checked } : x)))
                           }
@@ -1562,7 +1546,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                             setNewSkillOpen(true);
                           }}
                         >
-                          编辑
+                          {tx('编辑', 'Edit')}
                         </button>
                         <button
                           type="button"
@@ -1634,61 +1618,61 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             className={`settings-anchor-section${sectionMatchesSearch('linguistics') ? '' : ' is-search-hidden'}`}
           >
             <div className="settings-section-heading">
-              <Languages size={14} color="var(--accent)" /> <span>翻译与标音</span>
+              <Languages size={14} color="var(--accent)" /> <span>{tx('翻译与标音', 'Translation & Phonetics')}</span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <strong>文档翻译配置</strong>
+                <strong>{tx('文档翻译配置', 'Document Translation')}</strong>
                 <div className="form-grid-2">
                   <div>
-                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>默认翻译引擎</label>
+                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>{tx('默认翻译引擎', 'Translation Engine')}</label>
                     <CustomSelect
                       className="select"
-                      sheetTitle="选择默认翻译引擎"
+                      sheetTitle={tx('选择默认翻译引擎', 'Translation Engine')}
                       value={lingPrefs.translate_mode}
                       onChange={(e) => setLingPrefs((p) => ({ ...p, translate_mode: e.target.value as TranslateEngineMode }))}
                     >
-                      <option value="free">传统机翻（默认，免费无额度消耗）</option>
-                      <option value="ai">AI 翻译（使用当前配置大模型）</option>
+                      <option value="free">{tx('传统机翻（默认，免费无额度消耗）', 'Free MT (Default, zero quota)')}</option>
+                      <option value="ai">{tx('AI 翻译（使用当前配置大模型）', 'AI Translation (Configured LLM)')}</option>
                     </CustomSelect>
                   </div>
                   <div>
-                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>机翻接口渠道</label>
+                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>{tx('机翻接口渠道', 'Free MT Provider')}</label>
                     <CustomSelect
                       className="select"
-                      sheetTitle="选择机翻接口渠道"
+                      sheetTitle={tx('选择机翻接口渠道', 'MT Provider')}
                       value={lingPrefs.translate_free_provider}
                       onChange={(e) => setLingPrefs((p) => ({ ...p, translate_free_provider: e.target.value as FreeTranslateProvider }))}
                     >
-                      <option value="auto">智能切换（Google 优先 · MyMemory 备援）</option>
-                      <option value="google">Google 免费翻译</option>
-                      <option value="mymemory">MyMemory 免费翻译</option>
+                      <option value="auto">{tx('智能切换（Google 优先 · MyMemory 备援）', 'Auto (Google first · MyMemory fallback)')}</option>
+                      <option value="google">{tx('Google 免费翻译', 'Google Translate')}</option>
+                      <option value="mymemory">{tx('MyMemory 免费翻译', 'MyMemory Translate')}</option>
                     </CustomSelect>
                   </div>
                   <div>
-                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>翻译结果呈现方式</label>
+                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>{tx('翻译结果呈现方式', 'Display Mode')}</label>
                     <CustomSelect
                       className="select"
-                      sheetTitle="选择翻译结果呈现方式"
+                      sheetTitle={tx('选择翻译结果呈现方式', 'Translation Display')}
                       value={lingPrefs.translate_display}
                       onChange={(e) => setLingPrefs((p) => ({ ...p, translate_display: e.target.value as LinguisticsDisplayMode }))}
                     >
-                      <option value="bubble">提示型气泡（不修改原文，单独浮窗展示）</option>
-                      <option value="bilingual">对照文本（逐行原文 + 译文双语排版）</option>
-                      <option value="replace">直接覆盖（用译文直接替换原文本）</option>
+                      <option value="bubble">{tx('提示型气泡（不修改原文，单独浮窗展示）', 'Floating Bubble (Non-destructive)')}</option>
+                      <option value="bilingual">{tx('对照文本（逐行原文 + 译文双语排版）', 'Bilingual Side-by-Side')}</option>
+                      <option value="replace">{tx('直接覆盖（用译文直接替换原文本）', 'Replace Source Text')}</option>
                     </CustomSelect>
                   </div>
                   <div>
-                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>目标语言</label>
+                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>{tx('目标语言', 'Target Language')}</label>
                     <CustomSelect
                       className="select"
-                      sheetTitle="选择默认翻译目标语言"
+                      sheetTitle={tx('选择默认翻译目标语言', 'Target Language')}
                       value={lingPrefs.translate_target_lang}
                       onChange={(e) => setLingPrefs((p) => ({ ...p, translate_target_lang: e.target.value }))}
                     >
-                      <option value="auto">自动互译（中文→英文 / 外文→简体中文）</option>
+                      <option value="auto">{tx('自动互译（中文→英文 / 外文→简体中文）', 'Auto (ZH ↔ EN)')}</option>
                       <option value="zh-CN">简体中文</option>
-                      <option value="en">English (英语)</option>
+                      <option value="en">English</option>
                       <option value="ja">日本語</option>
                       <option value="fr">Français</option>
                       <option value="de">Deutsch</option>
@@ -1698,32 +1682,32 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               </div>
 
               <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <strong>中文拼音与外文音标配置</strong>
+                <strong>{tx('中文拼音与外文音标配置', 'Pinyin & IPA Phonetics')}</strong>
                 <div className="form-grid-2">
                   <div>
-                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>标音结果呈现方式</label>
+                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>{tx('标音结果呈现方式', 'Phonetic Display')}</label>
                     <CustomSelect
                       className="select"
-                      sheetTitle="选择标音呈现方式"
+                      sheetTitle={tx('选择标音呈现方式', 'Phonetic Display')}
                       value={lingPrefs.phonetic_display}
                       onChange={(e) => setLingPrefs((p) => ({ ...p, phonetic_display: e.target.value as LinguisticsDisplayMode }))}
                     >
-                      <option value="bubble">提示型气泡（词上注音卡片，不改原文）</option>
-                      <option value="bilingual">对照文本（一行原文 + 一行注音/音标）</option>
-                      <option value="replace">直接覆盖（直接转为拼音/音标文本）</option>
+                      <option value="bubble">{tx('提示型气泡（词上注音卡片，不改原文）', 'Ruby Card Bubble')}</option>
+                      <option value="bilingual">{tx('对照文本（一行原文 + 一行注音/音标）', 'Interlinear Bilingual')}</option>
+                      <option value="replace">{tx('直接覆盖（直接转为拼音/音标文本）', 'Replace with Phonetics')}</option>
                     </CustomSelect>
                   </div>
                   <div>
-                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>汉语拼音声调样式</label>
+                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>{tx('汉语拼音声调样式', 'Pinyin Tone Style')}</label>
                     <CustomSelect
                       className="select"
-                      sheetTitle="选择汉语拼音声调样式"
+                      sheetTitle={tx('选择汉语拼音声调样式', 'Pinyin Tone Style')}
                       value={lingPrefs.phonetic_cn_style}
                       onChange={(e) => setLingPrefs((p) => ({ ...p, phonetic_cn_style: e.target.value as PinyinToneStyle }))}
                     >
-                      <option value="symbol">带调号字母（例：zhī míng）</option>
-                      <option value="tone_num">数字声调（例：zhi1 ming2）</option>
-                      <option value="plain">无声调（例：zhi ming）</option>
+                      <option value="symbol">{tx('带调号字母（例：zhī míng）', 'Tone Marks (zhī míng)')}</option>
+                      <option value="tone_num">{tx('数字声调（例：zhi1 ming2）', 'Tone Numbers (zhi1 ming2)')}</option>
+                      <option value="plain">{tx('无声调（例：zhi ming）', 'Plain (zhi ming)')}</option>
                     </CustomSelect>
                   </div>
                 </div>
@@ -1733,7 +1717,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                     checked={lingPrefs.phonetic_en_oov_ai}
                     onChange={(e) => setLingPrefs((p) => ({ ...p, phonetic_en_oov_ai: e.target.checked }))}
                   />
-                  生僻外文专有名词离线词库未收录时，自动使用在线词典 / AI 补全国际音标（IPA）
+                  {tx('生僻外文专有名词离线词库未收录时，自动使用在线词典 / AI 补全国际音标（IPA）', 'Auto-query online dictionary / AI for out-of-vocabulary IPA phonetics')}
                 </label>
               </div>
             </div>
@@ -1747,50 +1731,50 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             className={`settings-anchor-section${sectionMatchesSearch('speech') ? '' : ' is-search-hidden'}`}
           >
             <div className="settings-section-heading">
-              <Volume2 size={14} color="var(--accent)" /> <span>朗读配置</span>
+              <Volume2 size={14} color="var(--accent)" /> <span>{tx('朗读配置', 'Read Aloud & Speech')}</span>
             </div>
             <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <strong>朗读引擎与音色参数</strong>
+              <strong>{tx('朗读引擎与音色参数', 'Speech Engine & Voice')}</strong>
               <div className="form-grid-2">
                 <div>
-                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>朗读合成引擎</label>
+                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>{tx('朗读合成引擎', 'TTS Engine')}</label>
                   <CustomSelect
                     className="select"
-                    sheetTitle="选择朗读合成引擎"
+                    sheetTitle={tx('选择朗读合成引擎', 'TTS Engine')}
                     value={lingPrefs.tts_engine}
                     onChange={(e) => setLingPrefs((p) => ({ ...p, tts_engine: e.target.value as TTSEngineMode }))}
                   >
-                    <option value="system">系统原生语音引擎（免费 · 跨端即时响应）</option>
-                    <option value="ai">云端 AI 拟真语音（OpenAI /audio/speech，无支持时自动降级）</option>
+                    <option value="system">{tx('系统原生语音引擎（免费 · 跨端即时响应）', 'System Native TTS (Free · Instant)')}</option>
+                    <option value="ai">{tx('云端 AI 拟真语音（OpenAI /audio/speech，无支持时自动降级）', 'Cloud AI Neural TTS (with automatic fallback)')}</option>
                   </CustomSelect>
                 </div>
                 {lingPrefs.tts_engine === 'ai' ? (
                   <div>
-                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>AI 音色选择</label>
+                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>{tx('AI 音色选择', 'AI Voice')}</label>
                     <CustomSelect
                       className="select"
-                      sheetTitle="选择 AI 音色"
+                      sheetTitle={tx('选择 AI 音色', 'Select AI Voice')}
                       value={lingPrefs.tts_ai_voice}
                       onChange={(e) => setLingPrefs((p) => ({ ...p, tts_ai_voice: e.target.value }))}
                     >
-                      <option value="alloy">alloy (均衡清晰)</option>
-                      <option value="nova">nova (明亮自然)</option>
-                      <option value="shimmer">shimmer (柔和温润)</option>
-                      <option value="echo">echo (沉稳磁性)</option>
-                      <option value="onyx">onyx (低沉播音)</option>
-                      <option value="fable">fable (叙事表达)</option>
+                      <option value="alloy">alloy ({tx('均衡清晰', 'Balanced')})</option>
+                      <option value="nova">nova ({tx('明亮自然', 'Bright & Natural')})</option>
+                      <option value="shimmer">shimmer ({tx('柔和温润', 'Soft & Warm')})</option>
+                      <option value="echo">echo ({tx('沉稳磁性', 'Steady')})</option>
+                      <option value="onyx">onyx ({tx('低沉播音', 'Deep')})</option>
+                      <option value="fable">fable ({tx('叙事表达', 'Narrative')})</option>
                     </CustomSelect>
                   </div>
                 ) : (
                   <div>
-                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>系统朗读发音人</label>
+                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>{tx('系统朗读发音人', 'System TTS Voice')}</label>
                     <CustomSelect
                       className="select"
-                      sheetTitle="选择系统朗读发音人"
+                      sheetTitle={tx('选择系统朗读发音人', 'Select System Voice')}
                       value={lingPrefs.tts_voice}
                       onChange={(e) => setLingPrefs((p) => ({ ...p, tts_voice: e.target.value }))}
                     >
-                      <option value="">自动匹配文本语言（推荐）</option>
+                      <option value="">{tx('自动匹配文本语言（推荐）', 'Auto-match text language (Recommended)')}</option>
                       {sysVoices.map((v) => (
                         <option key={`${v.voiceURI}_${v.name}`} value={v.name}>
                           {v.name} ({v.lang})
@@ -1804,7 +1788,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               <div className="form-grid-2">
                 <div>
                   <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                    <span>语速倍率</span>
+                    <span>{tx('语速倍率', 'Playback Speed')}</span>
                     <span className="mono">{lingPrefs.tts_rate.toFixed(2)}x</span>
                   </label>
                   <input
@@ -1819,7 +1803,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                 </div>
                 <div>
                   <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                    <span>音调高低（系统语音）</span>
+                    <span>{tx('音调高低（系统语音）', 'Voice Pitch (System TTS)')}</span>
                     <span className="mono">{lingPrefs.tts_pitch.toFixed(2)}</span>
                   </label>
                   <input
@@ -1840,7 +1824,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                   checked={lingPrefs.tts_skip_code}
                   onChange={(e) => setLingPrefs((p) => ({ ...p, tts_skip_code: e.target.checked }))}
                 />
-                朗读时自动跳过 Markdown 代码块、原始链接 URL 与 LaTeX 公式源码
+                {tx('朗读时自动跳过 Markdown 代码块、原始链接 URL 与 LaTeX 公式源码', 'Skip code blocks, raw URLs, and LaTeX source when reading aloud')}
               </label>
 
               <div style={{ display: 'flex', gap: 8 }}>
@@ -1849,14 +1833,14 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                   className="btn btn-sm"
                   onClick={() => {
                     void ttsPlayer
-                      .speak('知明 Logos 智能工作台朗读试听，Read aloud voice check.', lingPrefs, '朗读试听')
-                      .catch((e: any) => dialog.toast(e?.message || '试听失败', 'error'));
+                      .speak('知明 Logos 智能工作台朗读试听，Read aloud voice check.', lingPrefs, tx('朗读试听', 'Voice Check'))
+                      .catch((e: any) => dialog.toast(e?.message || tx('试听失败', 'Voice test failed'), 'error'));
                   }}
                 >
-                  <Play size={13} /> 试听当前效果
+                  <Play size={13} /> {tx('试听当前效果', 'Test Voice')}
                 </button>
                 <button type="button" className="btn btn-sm" onClick={() => ttsPlayer.stop()}>
-                  <Square size={12} /> 停止试听
+                  <Square size={12} /> {tx('停止试听', 'Stop')}
                 </button>
               </div>
             </div>
@@ -1870,72 +1854,9 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             className={`settings-anchor-section${sectionMatchesSearch('search') ? '' : ' is-search-hidden'}`}
           >
             <div className="settings-section-heading">
-              <Globe size={14} color="var(--accent)" /> <span>聚合搜索引擎</span>
+              <Globe size={14} color="var(--accent)" /> <span>{tx('聚合搜索引擎', 'MetaSearch Engines')}</span>
             </div>
-            <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div>
-                <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 4 }}>启用的检索来源（作用于工作台与 Logos 助手检索）</div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>
-                  仅对勾选的搜索引擎发起并发聚合抓取，未勾选的来源将自动跳过以提升检索速度与信噪比。
-                </div>
-                <div className="search-engines-grid">
-                  {ALL_METASEARCH_ENGINES.map((eng) => {
-                    const checked = msPrefs.enabled_engines.includes(eng.id);
-                    return (
-                      <label key={eng.id} className={`search-engine-check ${checked ? 'is-active' : ''}`}>
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleSearchEngine(eng.id)}
-                        />
-                        <span style={{ fontWeight: 500 }}>{eng.label}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="form-grid-2">
-                <div>
-                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>默认聚合模式</label>
-                  <CustomSelect
-                    className="select"
-                    sheetTitle="选择默认搜索模式"
-                    value={msPrefs.default_preset}
-                    onChange={(e) => setMsPrefs((p) => ({ ...p, default_preset: e.target.value as MetaSearchPreset }))}
-                  >
-                    <option value="all">全引擎聚合 (all)</option>
-                    <option value="web">通用网页检索 (web)</option>
-                    <option value="academic">学术论文与百科 (academic)</option>
-                    <option value="code">GitHub 与技术 (code)</option>
-                  </CustomSelect>
-                </div>
-                <div>
-                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>单次返回结果上限（1-50 条）</label>
-                  <input
-                    className="input"
-                    type="number"
-                    min={1}
-                    max={50}
-                    value={msPrefs.default_limit}
-                    onChange={(e) => {
-                      const n = Math.max(1, Math.min(50, Number(e.target.value) || 12));
-                      setMsPrefs((p) => ({ ...p, default_limit: n }));
-                    }}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>自定义 SearXNG 节点地址（可选）</label>
-                <input
-                  className="input mono"
-                  value={msPrefs.searxng_url}
-                  onChange={(e) => setMsPrefs((p) => ({ ...p, searxng_url: e.target.value }))}
-                  placeholder="留空则使用服务端默认公共/私有 SearXNG 节点，例如 http://127.0.0.1:8080"
-                />
-              </div>
-            </div>
+            <MetaSearchSettingsSection msPrefs={msPrefs} setMsPrefs={setMsPrefs} />
           </section>
 
           <section
@@ -1946,42 +1867,42 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             className={`settings-anchor-section${sectionMatchesSearch('workbench') ? '' : ' is-search-hidden'}`}
           >
             <div className="settings-section-heading">
-              <Sliders size={14} color="var(--accent)" /> <span>工作台模块</span>
+              <Sliders size={14} color="var(--accent)" /> <span>{tx('工作台模块', 'Workbench Modules')}</span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <strong>核心工具（始终启用）</strong>
+                <strong>{tx('核心工具（始终启用）', 'Core Tools (Always Enabled)')}</strong>
                 <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                  以下基础工具对文档导入、科学绘编与资料检索至关重要，系统保持始终启用：
+                  {tx('以下基础工具对文档导入、科学绘编与资料检索至关重要，系统保持始终启用：', 'Essential tools always available across your workspace:')}
                 </div>
                 <div style={{ display: 'grid', gap: 8 }}>
                   {[
-                    { name: '文档转换器', desc: 'PDF/Word/网页转 Markdown，支持 OCR 与公式/绘图识别' },
-                    { name: '科学绘图', desc: 'D2、物理/电路/几何/3D 绘图生成及图像逆向转码' },
-                    { name: '聚合搜索', desc: '多引擎实时联网检索与参考资料导入' },
+                    { name: tx('文档转换器', 'Doc Converter'), desc: tx('PDF/Word/PPT/Excel/网页转 Markdown，支持 OCR 与公式/绘图识别', 'Convert PDF/Word/PPT/Excel/Web into Logos Markdown') },
+                    { name: tx('科学绘图', 'Scientific Diagrams'), desc: tx('D2、物理/电路/几何/3D 绘图生成及图像逆向转码', 'D2, physics, circuits, geometry, 3D plots & reverse diagramming') },
+                    { name: tx('聚合搜索', 'MetaSearch'), desc: tx('多引擎实时联网检索与参考资料导入', 'Multi-engine concurrent search with custom sources') },
                   ].map((item) => (
                     <div key={item.name} className="settings-toggle-row is-locked">
                       <div>
                         <div style={{ fontWeight: 600, fontSize: 13 }}>{item.name}</div>
                         <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{item.desc}</div>
                       </div>
-                      <span className="badge badge-ok" style={{ flexShrink: 0 }}>始终启用</span>
+                      <span className="badge badge-ok" style={{ flexShrink: 0 }}>{tx('始终启用', 'Enabled')}</span>
                     </div>
                   ))}
                 </div>
               </div>
 
               <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <strong>扩展工作台模块（可自由启用或禁用）</strong>
+                <strong>{tx('扩展工作台模块（可自由启用或禁用）', 'Optional Modules')}</strong>
                 <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.5 }}>
-                  默认关闭以保持界面专注。启用「测验」或「协作」后，Logos 助手将自动同步感知并启用对应交互工具；禁用后助手亦立即停用对应工具。
+                  {tx('默认关闭以保持界面专注。启用「测验」或「协作」后，Logos 助手将自动同步感知并启用对应交互工具；禁用后助手亦立即停用对应工具。', 'Toggle optional study and collaboration tools dynamically for both UI tabs and AI assistant capabilities.')}
                 </div>
 
                 <label className="settings-toggle-row">
                   <div>
-                    <div style={{ fontWeight: 600, fontSize: 13 }}>测验（随堂与专题测评）</div>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}>{tx('测验（随堂与专题测评）', 'Quiz Workbench')}</div>
                     <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      启用后显示「测验」工作台标签，并向 Logos 助手开放出题工具
+                      {tx('启用后显示「测验」工作台标签，并向 Logos 助手开放出题工具', 'Interactive quizzes with instant grading and AI review')}
                     </div>
                   </div>
                   <input
@@ -1993,9 +1914,9 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
 
                 <label className="settings-toggle-row">
                   <div>
-                    <div style={{ fontWeight: 600, fontSize: 13 }}>记忆（多列词表与记忆曲线）</div>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}>{tx('记忆（多列词表与记忆曲线）', 'Vocabulary Memory')}</div>
                     <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      启用后显示「记忆」工作台标签，支持多天计划曲线、随机选词与默写/复写/汉译选择
+                      {tx('启用后显示「记忆」工作台标签，支持多天计划曲线、随机选词与默写/复写/汉译选择', 'Spaced-repetition vocabulary training, focus mode, and Oxford/Collins lookup')}
                     </div>
                   </div>
                   <input
@@ -2010,11 +1931,10 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                     <label className="settings-toggle-row">
                       <div>
                         <div style={{ fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span>教学（1 对 1 教学课程）</span>
-                          <span className="tool-beta-badge">测试</span>
+                          <span>{tx('教学（1 对 1 教学课程）', '1-on-1 Teaching Studio')}</span>
                         </div>
                         <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                          支持参考知识库文档自动生成课程大纲；当前仅供用户直接使用，暂不接入 Logos 助手
+                          {tx('支持总控规划与分讲子智能体联动授课，课程内书籍与资料严格隔离保存', 'Coordinator + per-lesson sub-agent tutoring with isolated course Books & Docs')}
                         </div>
                       </div>
                       <input
@@ -2027,11 +1947,11 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                     <label className="settings-toggle-row">
                       <div>
                         <div style={{ fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span>协作（多人与人机共创）</span>
-                          <span className="tool-beta-badge">测试</span>
+                          <span>{tx('协作（多人与人机共创）', 'Collaborative Authoring')}</span>
+                          <span className="tool-beta-badge">{tx('测试', 'Beta')}</span>
                         </div>
                         <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                          启用后显示「协作」工作台标签，Logos 助手也可直接创建、管理与协助编辑协作项目
+                          {tx('启用后显示「协作」工作台标签，Logos 助手也可直接创建、管理与协助编辑协作项目', 'Multi-user & AI co-authoring proposals, locks, and comments')}
                         </div>
                       </div>
                       <input
@@ -2055,15 +1975,15 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             className={`settings-anchor-section${sectionMatchesSearch('notifications') ? '' : ' is-search-hidden'}`}
           >
             <div className="settings-section-heading">
-              <Bell size={14} color="var(--accent)" /> <span>通知与后台</span>
+              <Bell size={14} color="var(--accent)" /> <span>{tx('通知与后台', 'Notifications & Background')}</span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <strong>实时消息与任务通知</strong>
+                <strong>{tx('实时消息与任务通知', 'Real-Time Alerts')}</strong>
                 <label className="settings-toggle-row">
                   <div>
-                    <div style={{ fontWeight: 600, fontSize: 13 }}>启用 Logos 实时通知</div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>关闭后将不再主动弹出系统或桌面横幅通知</div>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}>{tx('启用 Logos 实时通知', 'Enable Notifications')}</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{tx('关闭后将不再主动弹出系统或桌面横幅通知', 'Disable system notification popups when turned off')}</div>
                   </div>
                   <input
                     type="checkbox"
@@ -2074,8 +1994,8 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
 
                 <label className="settings-toggle-row">
                   <div>
-                    <div style={{ fontWeight: 600, fontSize: 13 }}>Logos 助手对话完成提醒</div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>耗时生成、工具执行或长任务完成时立即通知</div>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}>{tx('Logos 助手对话完成提醒', 'Assistant Completion Alerts')}</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{tx('耗时生成、工具执行或长任务完成时立即通知（仅后台运行时提示）', 'Notify when background assistant runs finish')}</div>
                   </div>
                   <input
                     type="checkbox"
@@ -2087,8 +2007,8 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
 
                 <label className="settings-toggle-row">
                   <div>
-                    <div style={{ fontWeight: 600, fontSize: 13 }}>好友消息与好友申请提醒</div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>好友或好友 AI 助手发送新消息时实时推送提醒</div>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}>{tx('好友消息与好友申请提醒', 'Friend Messages & Requests')}</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{tx('好友或好友 AI 助手发送新消息时实时推送提醒', 'Alert when friends send messages or requests')}</div>
                   </div>
                   <input
                     type="checkbox"
@@ -2100,16 +2020,16 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               </div>
 
               <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <strong>后台运行与系统权限</strong>
+                <strong>{tx('后台运行与系统权限', 'Background Service & Permissions')}</strong>
                 <label className="settings-toggle-row">
                   <div>
-                    <div style={{ fontWeight: 600, fontSize: 13 }}>关闭或切换后保持后台运行</div>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}>{tx('关闭或切换后保持后台运行', 'Keep Running in Background')}</div>
                     <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                       {window.go?.main?.App
-                        ? 'Windows 桌面端：关闭窗口时隐藏至右下角系统托盘，持续收取服务端通知'
+                        ? tx('Windows 桌面端：关闭窗口时隐藏至右下角系统托盘，持续收取服务端通知', 'Desktop: minimize to system tray on window close')
                         : window.LogosAndroidBridge
-                          ? 'Android 移动端：保持后台前台服务连接，切到桌面或息屏也能及时通知'
-                          : '网页端：标签页处于后台时通过浏览器通知通道持续提示'}
+                          ? tx('Android 移动端：保持后台前台服务连接，切到桌面或息屏也能及时通知', 'Android: stay connected via foreground service')
+                          : tx('网页端：标签页处于后台时通过浏览器通知通道持续提示', 'Web: notify via browser notifications in background tabs')}
                     </div>
                   </div>
                   <input
@@ -2129,7 +2049,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                         dialog.toast('已发起 Android 系统通知权限检查', 'info');
                       }}
                     >
-                      检查 Android 通知权限
+                      {tx('检查 Android 通知权限', 'Check Android Notification Permission')}
                     </button>
                   ) : !window.go?.main?.App && typeof Notification !== 'undefined' && (
                     <button
@@ -2138,10 +2058,10 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                       onClick={async () => {
                         const perm = await Notification.requestPermission();
                         setWebPerm(perm);
-                        dialog.toast(perm === 'granted' ? '已授权浏览器通知' : '未获得浏览器通知权限', perm === 'granted' ? 'success' : 'warn');
+                        dialog.toast(perm === 'granted' ? tx('已授权浏览器通知', 'Browser notifications allowed') : tx('未获得浏览器通知权限', 'Browser notification permission denied'), perm === 'granted' ? 'success' : 'warn');
                       }}
                     >
-                      {webPerm === 'granted' ? '浏览器通知已授权' : '请求浏览器系统通知权限'}
+                      {webPerm === 'granted' ? tx('浏览器通知已授权', 'Browser Notifications Allowed') : tx('请求浏览器系统通知权限', 'Request Notification Permission')}
                     </button>
                   )}
 
@@ -2149,16 +2069,16 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                     type="button"
                     className="btn btn-sm"
                     onClick={() => {
-                      const title = '知明 Logos 通知测试';
-                      const body = '实时通知与后台消息通道工作正常。';
+                      const title = tx('知明 Logos 通知测试', 'Logos Notification Test');
+                      const body = tx('实时通知与后台消息通道工作正常。', 'Real-time and background notification channels are working.');
                       if (window.go?.main?.App?.SendDesktopNotification) {
                         void window.go.main.App.SendDesktopNotification(title, body);
-                        dialog.toast('已发送 Windows 桌面通知测试', 'success');
+                        dialog.toast(tx('已发送 Windows 桌面通知测试', 'Windows desktop test notification sent'), 'success');
                         return;
                       }
                       if (window.LogosAndroidBridge?.showNativeNotification) {
                         window.LogosAndroidBridge.showNativeNotification(title, body, 'system', '');
-                        dialog.toast('已发送 Android 通知测试', 'success');
+                        dialog.toast(tx('已发送 Android 通知测试', 'Android test notification sent'), 'success');
                         return;
                       }
                       if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
@@ -2167,7 +2087,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                       dialog.toast(`${title}：${body}`, 'success');
                     }}
                   >
-                    <Bell size={13} /> 发送测试通知
+                    <Bell size={13} /> {tx('发送测试通知', 'Send Test Notification')}
                   </button>
                 </div>
               </div>
@@ -2231,11 +2151,11 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                 <div style={{ fontSize: 12.5 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                     <span>
-                      服务端最新版本：<strong className="mono">v{compareUpdateTargetVer}</strong>
+                      {tx('服务端最新版本：', 'Latest Server Version: ')}<strong className="mono">v{compareUpdateTargetVer}</strong>
                       {hasNewerVersion ? (
-                        <span className="badge" style={{ marginLeft: 8, borderColor: 'var(--accent)', color: 'var(--accent)' }}>有新版本</span>
+                        <span className="badge" style={{ marginLeft: 8, borderColor: 'var(--accent)', color: 'var(--accent)' }}>{tx('有新版本', 'Update Available')}</span>
                       ) : (
-                        <span className="badge badge-ok" style={{ marginLeft: 8 }}>已是最新</span>
+                        <span className="badge badge-ok" style={{ marginLeft: 8 }}>{tx('已是最新', 'Up to Date')}</span>
                       )}
                     </span>
                     <div style={{ display: 'flex', gap: 6 }}>

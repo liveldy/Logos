@@ -19,6 +19,7 @@ import { api } from '../api';
 import { DictionaryLookupResult } from '../types';
 import { playWordPronunciation } from '../utils/wordAudio';
 import { useDialog } from './DialogContext';
+import { useI18n } from '../i18n';
 
 interface DictionaryLookupViewProps {
   initialWord?: string;
@@ -44,6 +45,7 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
   deckTitle,
 }) => {
   const dialog = useDialog();
+  const { tx } = useI18n();
   const [queryInput, setQueryInput] = useState(initialWord);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -53,7 +55,7 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
   const runLookup = async (rawWord: string, opts?: { refresh?: boolean; mode?: 'auto' | 'ai' }) => {
     const clean = rawWord.trim();
     if (!clean) {
-      dialog.toast('请输入需要查询的英文词汇或短语', 'warn');
+      dialog.toast(tx('请输入需要查询的英文词汇或短语', 'Please enter a word or phrase to look up'), 'warn');
       return;
     }
     setQueryInput(clean);
@@ -67,7 +69,7 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
       });
       setResult(data);
     } catch (e: any) {
-      setErrorMsg(e?.message || '词典查询失败，请检查网络或拼写后重试');
+      setErrorMsg(e?.message || tx('词典查询失败，请检查网络或拼写后重试', 'Dictionary lookup failed. Check network or spelling.'));
     } finally {
       setLoading(false);
     }
@@ -102,11 +104,11 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
       <div className="dict-lookup-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <BookOpen size={17} color="var(--accent)" />
-          <strong>牛津 · 柯林斯权威词典</strong>
-          {result?.cached && <span className="badge">已缓存</span>}
+          <strong>{tx('牛津 · 柯林斯权威词典', 'Oxford & Collins Dictionary')}</strong>
+          {result?.cached && <span className="badge">{tx('已缓存', 'Cached')}</span>}
         </div>
         {onClose && (
-          <button type="button" className="btn btn-xs btn-icon-only" onClick={onClose} aria-label="关闭词典">
+          <button type="button" className="btn btn-xs btn-icon-only" onClick={onClose} aria-label={tx('关闭词典', 'Close Dictionary')}>
             <X size={15} />
           </button>
         )}
@@ -126,14 +128,14 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
             className="input dict-search-input"
             value={queryInput}
             onChange={(e) => setQueryInput(e.target.value)}
-            placeholder="输入英文单词或短语（如 empirical、set、mitigate）…"
+            placeholder={tx('输入英文单词或短语（如 empirical、set、mitigate）…', 'Enter English word or phrase (e.g., empirical, mitigate)...')}
           />
           {queryInput && (
             <button
               type="button"
               className="custom-select-clear"
               onClick={() => setQueryInput('')}
-              aria-label="清空"
+              aria-label={tx('清空', 'Clear')}
             >
               <X size={13} />
             </button>
@@ -141,7 +143,7 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
         </div>
         <button type="submit" className="btn btn-primary btn-sm" disabled={loading}>
           {loading ? <Loader2 size={13} className="logos-spin" /> : <Search size={13} />}
-          <span>查询</span>
+          <span>{tx('查询', 'Look Up')}</span>
         </button>
         {result && (
           <>
@@ -150,7 +152,7 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
               className="btn btn-sm"
               disabled={loading}
               onClick={() => void runLookup(queryInput, { refresh: true })}
-              title="强制在线刷新最新释义"
+              title={tx('强制在线刷新最新释义', 'Force online refresh')}
             >
               <RefreshCw size={13} />
             </button>
@@ -159,9 +161,9 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
               className="btn btn-sm"
               disabled={loading}
               onClick={() => void runLookup(queryInput, { refresh: true, mode: 'ai' })}
-              title="使用配置模型生成深度双解解析"
+              title={tx('使用配置模型生成深度双解解析', 'Deep bilingual AI analysis')}
             >
-              <Sparkles size={13} /> <span>AI 深析</span>
+              <Sparkles size={13} /> <span>{tx('AI 深析', 'AI Deep Dive')}</span>
             </button>
           </>
         )}
@@ -172,7 +174,7 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
       {loading && !result && (
         <div className="dict-loading-state">
           <Loader2 size={24} className="logos-spin" color="var(--accent)" />
-          <span>正在同步检索牛津高阶、柯林斯 COBUILD 与权威语料…</span>
+          <span>{tx('正在同步检索牛津高阶、柯林斯 COBUILD 与权威语料…', 'Searching Oxford, Collins COBUILD & corpus...')}</span>
         </div>
       )}
 
@@ -190,8 +192,8 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
                   <span className="badge">{`CEFR ${result.oxford[0].cefr}`}</span>
                 )}
                 {starsCount > 0 && (
-                  <span className="dict-collins-stars" title={`柯林斯 ${starsCount} 星高频词`}>
-                    <span style={{ fontSize: 11, color: 'var(--text-muted)', marginRight: 3 }}>柯林斯</span>
+                  <span className="dict-collins-stars" title={tx('柯林斯 {{n}} 星高频词', 'Collins {{n}}-star frequency', { n: starsCount })}>
+                    <span style={{ fontSize: 11, color: 'var(--text-muted)', marginRight: 3 }}>{tx('柯林斯', 'Collins')}</span>
                     {Array.from({ length: 5 }, (_, i) => (
                       <Star
                         key={i}
@@ -209,9 +211,9 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
                   type="button"
                   className="btn btn-sm btn-primary"
                   onClick={handleQuickAdd}
-                  title={`添加到当前词表《${deckTitle || ''}》`}
+                  title={tx('添加到当前词表《{{title}}》', 'Add to "{{title}}"', { title: deckTitle || '' })}
                 >
-                  <Plus size={13} /> 加入词表
+                  <Plus size={13} /> {tx('加入词表', 'Add to Deck')}
                 </button>
               )}
             </div>
@@ -222,10 +224,10 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
                   type="button"
                   className="dict-phon-btn"
                   onClick={() => playDictionaryAudio(result.phonetic.uk_audio, result.word, 'en-GB')}
-                  title="播放英式发音"
+                  title={tx('播放英式发音', 'Play UK audio')}
                 >
-                  <span className="dict-phon-tag">英</span>
-                  <span className="mono">{result.phonetic.uk_ipa || '/英音/'}</span>
+                  <span className="dict-phon-tag">{tx('英', 'UK')}</span>
+                  <span className="mono">{result.phonetic.uk_ipa || '/UK/'}</span>
                   <Volume2 size={13} color="var(--accent)" />
                 </button>
               )}
@@ -234,10 +236,10 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
                   type="button"
                   className="dict-phon-btn"
                   onClick={() => playDictionaryAudio(result.phonetic.us_audio, result.word, 'en-US')}
-                  title="播放美式发音"
+                  title={tx('播放美式发音', 'Play US audio')}
                 >
-                  <span className="dict-phon-tag">美</span>
-                  <span className="mono">{result.phonetic.us_ipa || '/美音/'}</span>
+                  <span className="dict-phon-tag">{tx('美', 'US')}</span>
+                  <span className="mono">{result.phonetic.us_ipa || '/US/'}</span>
                   <Volume2 size={13} color="var(--accent)" />
                 </button>
               )}
@@ -271,7 +273,7 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
 
             {result.sources_used && result.sources_used.length > 0 && (
               <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                数据来源：{result.sources_used.join(' · ')}
+                {tx('数据来源：', 'Sources: ')}{result.sources_used.join(' · ')}
               </div>
             )}
           </div>
@@ -279,11 +281,11 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
           {/* Section Tabs */}
           <div className="dict-tabs-bar">
             {[
-              { id: 'all', label: '完整全览' },
-              { id: 'oxford', label: `牛津词典 (${result.oxford?.length || 0})` },
-              { id: 'collins', label: `柯林斯 (${result.collins?.entries?.reduce((a, g) => a + g.senses.length, 0) || 0})` },
-              { id: 'relations', label: '短语·同义·词源' },
-              { id: 'examples', label: '双语例句' },
+              { id: 'all', label: tx('完整全览', 'All') },
+              { id: 'oxford', label: `${tx('牛津词典', 'Oxford')} (${result.oxford?.length || 0})` },
+              { id: 'collins', label: `${tx('柯林斯', 'Collins')} (${result.collins?.entries?.reduce((a, g) => a + g.senses.length, 0) || 0})` },
+              { id: 'relations', label: tx('短语·同义·词源', 'Phrases & Origin') },
+              { id: 'examples', label: tx('双语例句', 'Examples') },
             ].map((tb) => (
               <button
                 key={tb.id}
@@ -301,7 +303,7 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
             <div className="dict-section-card">
               <div className="dict-section-title">
                 <BookOpen size={15} color="var(--accent)" />
-                <span>牛津高阶词典 · Oxford Learner&apos;s Dictionary</span>
+                <span>{tx('牛津高阶词典 · Oxford Learner\'s Dictionary', 'Oxford Advanced Learner\'s Dictionary')}</span>
               </div>
 
               {result.oxford && result.oxford.length > 0 ? (
@@ -318,7 +320,7 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
                             className="dict-mini-audio"
                             onClick={() => playDictionaryAudio(blk.uk_audio || result.phonetic.uk_audio, blk.headword || result.word, 'en-GB')}
                           >
-                            英 {blk.uk_ipa || ''} <Volume2 size={11} />
+                            {tx('英', 'UK')} {blk.uk_ipa || ''} <Volume2 size={11} />
                           </button>
                         )}
                         {(blk.us_ipa || blk.us_audio) && (
@@ -327,13 +329,13 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
                             className="dict-mini-audio"
                             onClick={() => playDictionaryAudio(blk.us_audio || result.phonetic.us_audio, blk.headword || result.word, 'en-US')}
                           >
-                            美 {blk.us_ipa || ''} <Volume2 size={11} />
+                            {tx('美', 'US')} {blk.us_ipa || ''} <Volume2 size={11} />
                           </button>
                         )}
                       </div>
 
                       {blk.inflections && blk.inflections.length > 0 && (
-                        <div className="dict-sub-line">词形：{blk.inflections.join(' · ')}</div>
+                        <div className="dict-sub-line">{tx('词形：', 'Forms: ')}{blk.inflections.join(' · ')}</div>
                       )}
 
                       <div className="dict-sense-list">
@@ -364,7 +366,7 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
                                 )}
                                 {sense.synonyms && sense.synonyms.length > 0 && (
                                   <div className="dict-chip-row">
-                                    <span className="dict-chip-label">同义：</span>
+                                    <span className="dict-chip-label">{tx('同义：', 'Synonyms: ')}</span>
                                     {sense.synonyms.map((syn) => (
                                       <button
                                         key={syn}
@@ -385,7 +387,7 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
 
                       {blk.idioms && blk.idioms.length > 0 && (
                         <div className="dict-subblock">
-                          <div className="dict-subblock-title">牛津习语 · Idioms</div>
+                          <div className="dict-subblock-title">{tx('牛津习语 · Idioms', 'Idioms')}</div>
                           {blk.idioms.map((idm, iIdx) => (
                             <div key={iIdx} className="dict-idiom-item">
                               <div style={{ fontWeight: 600 }}>
@@ -404,7 +406,7 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
 
                       {blk.phrasal_verbs && blk.phrasal_verbs.length > 0 && (
                         <div className="dict-chip-row" style={{ marginTop: 8 }}>
-                          <span className="dict-chip-label">短语动词：</span>
+                          <span className="dict-chip-label">{tx('短语动词：', 'Phrasal Verbs: ')}</span>
                           {blk.phrasal_verbs.map((pv) => (
                             <button key={pv} type="button" className="dict-word-link" onClick={() => void runLookup(pv)}>
                               {pv}
@@ -415,19 +417,19 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
 
                       {blk.word_origin && (
                         <div className="dict-origin-box">
-                          <strong>Word Origin：</strong> {blk.word_origin}
+                          <strong>{tx('Word Origin：', 'Word Origin: ')}</strong> {blk.word_origin}
                         </div>
                       )}
                     </div>
                   ))}
                 </div>
               ) : (
-                <div className="dict-empty-note">暂未匹配到牛津高阶原版词条（可尝试切换到“柯林斯”或点击上方“AI 深析”）</div>
+                <div className="dict-empty-note">{tx('暂未匹配到牛津高阶原版词条（可尝试切换到“柯林斯”或点击上方“AI 深析”）', 'No Oxford entry matched (try Collins or AI Deep Dive).')}</div>
               )}
 
               {result.oxford_bilingual && result.oxford_bilingual.length > 0 && (
                 <div className="dict-subblock" style={{ marginTop: 12 }}>
-                  <div className="dict-subblock-title">牛津双语精解与考纲例句</div>
+                  <div className="dict-subblock-title">{tx('牛津双语精解与考纲例句', 'Oxford Bilingual & Corpus Examples')}</div>
                   <div className="dict-sense-list">
                     {result.oxford_bilingual.slice(0, 10).map((ob, idx) => (
                       <div key={idx} className="dict-sense-item">
@@ -463,8 +465,8 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
             <div className="dict-section-card">
               <div className="dict-section-title">
                 <Layers size={15} color="var(--accent)" />
-                <span>柯林斯高阶词典 · Collins COBUILD</span>
-                {starsCount > 0 && <span className="badge badge-ok">{starsCount} 星词汇</span>}
+                <span>{tx('柯林斯高阶词典 · Collins COBUILD', 'Collins COBUILD Dictionary')}</span>
+                {starsCount > 0 && <span className="badge badge-ok">{tx('{{n}} 星词汇', '{{n}}-Star Word', { n: starsCount })}</span>}
               </div>
 
               {result.collins && result.collins.entries.length > 0 ? (
@@ -513,7 +515,7 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
                   ))}
                 </div>
               ) : (
-                <div className="dict-empty-note">暂未收录柯林斯 COBUILD 对应词条（可点击“AI 深析”补充生成）</div>
+                <div className="dict-empty-note">{tx('暂未收录柯林斯 COBUILD 对应词条（可点击“AI 深析”补充生成）', 'No Collins COBUILD entry found (try AI Deep Dive).')}</div>
               )}
             </div>
           )}
@@ -525,7 +527,7 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
                 <div className="dict-section-card">
                   <div className="dict-section-title">
                     <ExternalLink size={14} color="var(--accent)" />
-                    <span>常用词组与固定搭配</span>
+                    <span>{tx('常用词组与固定搭配', 'Common Phrases & Collocations')}</span>
                   </div>
                   <div className="dict-phrases-grid">
                     {result.phrases.map((ph, idx) => (
@@ -544,7 +546,7 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
                 <div className="dict-section-card">
                   <div className="dict-section-title">
                     <GitBranch size={14} color="var(--accent)" />
-                    <span>同义词与词族派生</span>
+                    <span>{tx('同义词与词族派生', 'Synonyms & Derivatives')}</span>
                   </div>
                   <div className="dict-sense-list">
                     {result.synonyms.map((sg, idx) => (
@@ -561,7 +563,7 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
                   </div>
                   {result.derivatives && result.derivatives.length > 0 && (
                     <div className="dict-subblock" style={{ marginTop: 10 }}>
-                      <div className="dict-subblock-title">同根派生词</div>
+                      <div className="dict-subblock-title">{tx('同根派生词', 'Derivatives')}</div>
                       {result.derivatives.map((dg, idx) => (
                         <div key={idx} className="dict-chip-row" style={{ marginBottom: 4 }}>
                           {dg.pos && <span className="dict-pos-chip">{dg.pos}</span>}
@@ -588,11 +590,11 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
                 <div className="dict-section-card">
                   <div className="dict-section-title">
                     <Layers size={14} color="var(--accent)" />
-                    <span>近义词权威辨析</span>
+                    <span>{tx('近义词权威辨析', 'Synonym Discrimination')}</span>
                   </div>
                   {result.discriminate.map((dg, idx) => (
                     <div key={idx} className="dict-subblock">
-                      {dg.title && <div className="dict-subblock-title">辨析主题：{dg.title}</div>}
+                      {dg.title && <div className="dict-subblock-title">{tx('辨析主题：', 'Topic: ')}{dg.title}</div>}
                       {dg.usages.map((u, k) => (
                         <div key={k} className="dict-origin-box">
                           <button
@@ -615,7 +617,7 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
                 <div className="dict-section-card">
                   <div className="dict-section-title">
                     <History size={14} color="var(--accent)" />
-                    <span>词源演变 · Etymology</span>
+                    <span>{tx('词源演变 · Etymology', 'Etymology')}</span>
                   </div>
                   {result.etymology.map((et, idx) => (
                     <div key={idx} className="dict-origin-box" style={{ whiteSpace: 'pre-wrap' }}>
@@ -635,7 +637,7 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
                 <div className="dict-section-card">
                   <div className="dict-section-title">
                     <BookOpen size={14} color="var(--accent)" />
-                    <span>权威双语例句</span>
+                    <span>{tx('权威双语例句', 'Bilingual Examples')}</span>
                   </div>
                   <ul className="dict-example-list">
                     {result.bilingual_examples.map((ex, idx) => (
@@ -654,7 +656,7 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
                 <div className="dict-section-card">
                   <div className="dict-section-title">
                     <BookOpen size={14} color="var(--accent)" />
-                    <span>WordNet 英英释义</span>
+                    <span>{tx('WordNet 英英释义', 'WordNet English Definitions')}</span>
                   </div>
                   {result.wordnet_en.map((wg, idx) => (
                     <div key={idx} className="dict-pos-block">

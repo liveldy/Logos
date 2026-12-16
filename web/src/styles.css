@@ -8903,3 +8903,86 @@ button.tool-artifact-link {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Teaching Coordinator/Sub-Agent & Course Books UI (v1.9.0) */
+.teaching-agent-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+
+.teaching-book-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  overflow: hidden;
+}
+
+.teaching-book-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  cursor: pointer;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.teaching-book-docs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+}
+
+.teaching-doc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+/* Customizable MetaSearch Manager (v1.9.0) */
+.metasearch-manage-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+
+.metasearch-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+
+@media (max-width: 640px) {
+  .teaching-agent-bar,
+  .teaching-book-head,
+  .teaching-doc-row,
+  .metasearch-item-row {
+    padding: 8px;
+  }
+}

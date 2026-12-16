@@ -3,7 +3,7 @@ Unicode True
 !include "MUI2.nsh"
 
 !define APP_NAME "Logos"
-!define APP_VERSION "1.8.7"
+!define APP_VERSION "1.9.0"
 !define APP_PUBLISHER "Logos"
 !define APP_EXE "LogosDesktop.exe"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Logos"
@@ -36,6 +36,40 @@ UninstallIcon "logos.ico"
 !insertmacro MUI_UNPAGE_INSTFILES
 
 !insertmacro MUI_LANGUAGE "SimpChinese"
+
+!macro CHECK_AND_STOP_RUNNING_APP FN_PREFIX LABEL_PREFIX ACTION_LABEL
+Function ${FN_PREFIX}onInit
+  nsExec::ExecToStack 'cmd /c tasklist /FI "IMAGENAME eq ${APP_EXE}" /NH 2>nul | findstr /I "${APP_EXE}"'
+  Pop $0
+  Pop $1
+  StrCmp $0 "0" 0 lbl_${LABEL_PREFIX}_done
+    MessageBox MB_YESNO|MB_ICONEXCLAMATION "检测到「${APP_NAME}」客户端（含系统托盘后台进程）正在运行，若不关闭将导致文件被占用而无法${ACTION_LABEL}。$\r$\n$\r$\n是否立即自动关闭运行中的程序以解除文件占用并继续${ACTION_LABEL}？" /SD IDYES IDYES lbl_${LABEL_PREFIX}_kill
+      Abort
+  lbl_${LABEL_PREFIX}_kill:
+    nsExec::ExecToStack 'taskkill /F /T /IM "${APP_EXE}"'
+    Pop $0
+    Pop $1
+    Sleep 700
+    nsExec::ExecToStack 'cmd /c tasklist /FI "IMAGENAME eq ${APP_EXE}" /NH 2>nul | findstr /I "${APP_EXE}"'
+    Pop $2
+    Pop $3
+    StrCmp $2 "0" 0 lbl_${LABEL_PREFIX}_done
+      nsExec::ExecToStack 'taskkill /F /T /IM "${APP_EXE}"'
+      Pop $2
+      Pop $3
+      Sleep 800
+      nsExec::ExecToStack 'cmd /c tasklist /FI "IMAGENAME eq ${APP_EXE}" /NH 2>nul | findstr /I "${APP_EXE}"'
+      Pop $2
+      Pop $3
+      StrCmp $2 "0" 0 lbl_${LABEL_PREFIX}_done
+        MessageBox MB_OK|MB_ICONSTOP "未能彻底关闭正在运行的「${APP_NAME}」，请先在系统托盘右键退出程序后再重新${ACTION_LABEL}。"
+        Abort
+  lbl_${LABEL_PREFIX}_done:
+FunctionEnd
+!macroend
+
+!insertmacro CHECK_AND_STOP_RUNNING_APP "." "inst" "安装"
+!insertmacro CHECK_AND_STOP_RUNNING_APP "un." "uninst" "卸载"
 
 Section "!${APP_NAME} 桌面客户端 (必选)" SecMain
   SectionIn RO

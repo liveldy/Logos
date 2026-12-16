@@ -1,4 +1,5 @@
 import { IS_PORTABLE_EDITION, storagePrefix } from '../config/edition';
+import { translateText } from '../i18n';
 import {
   FeatureModelKey,
   FeatureModelRoute,
@@ -104,6 +105,26 @@ export const THINKING_LEVEL_OPTIONS: Array<{ value: ThinkingLevel; label: string
   { value: 'high', label: '深度思考 (High)', shortLabel: '思考: 高' },
 ];
 
+export function getLLMPresets(): LLMPresetSpec[] {
+  return LLM_PRESETS.map((p) => {
+    if (p.id === 'qwen') return { ...p, name: translateText('Qwen (通义千问)', 'Qwen (Tongyi)') };
+    if (p.id === 'glm') return { ...p, name: translateText('GLM (智谱清言)', 'GLM (Zhipu)') };
+    if (p.id === 'ollama') return { ...p, name: translateText('Ollama (本地)', 'Ollama (Local)') };
+    if (p.id === 'custom') return { ...p, name: translateText('自定义模型', 'Custom Model') };
+    return p;
+  });
+}
+
+export function getThinkingLevelOptions(): Array<{ value: ThinkingLevel; label: string; shortLabel: string }> {
+  return [
+    { value: 'auto', label: translateText('自动（按模型默认）', 'Auto (Model Default)'), shortLabel: translateText('思考: 自动', 'Think: Auto') },
+    { value: 'off', label: translateText('关闭思考', 'Thinking Off'), shortLabel: translateText('思考: 关', 'Think: Off') },
+    { value: 'low', label: translateText('轻度思考 (Low)', 'Light Thinking (Low)'), shortLabel: translateText('思考: 低', 'Think: Low') },
+    { value: 'medium', label: translateText('适中思考 (Medium)', 'Medium Thinking (Medium)'), shortLabel: translateText('思考: 中', 'Think: Med') },
+    { value: 'high', label: translateText('深度思考 (High)', 'Deep Thinking (High)'), shortLabel: translateText('思考: 高', 'Think: High') },
+  ];
+}
+
 export interface FeatureModelSpec {
   key: FeatureModelKey;
   title: string;
@@ -149,10 +170,78 @@ export const ALL_FEATURE_MODEL_SPECS: FeatureModelSpec[] = [
 ];
 
 export function getVisibleFeatureModelSpecs(): FeatureModelSpec[] {
-  if (IS_PORTABLE_EDITION) {
-    return ALL_FEATURE_MODEL_SPECS.filter((item) => item.key !== 'teaching' && item.key !== 'collab');
-  }
-  return ALL_FEATURE_MODEL_SPECS;
+  const base = IS_PORTABLE_EDITION
+    ? ALL_FEATURE_MODEL_SPECS.filter((item) => item.key !== 'teaching' && item.key !== 'collab')
+    : ALL_FEATURE_MODEL_SPECS;
+  return base.map((item) => {
+    switch (item.key) {
+      case 'doc_context':
+        return {
+          ...item,
+          title: translateText('文档右键 AI 操作', 'Doc Context Menu AI'),
+          description: translateText(
+            '文档编辑/预览右键菜单里的 AI 解析/润色/总结、AI 智能翻译、AI 音标标注',
+            'Context-menu AI explain/polish/summarize, AI translate, and AI phonetic annotation in editor & preview',
+          ),
+        };
+      case 'reading_study_time':
+        return {
+          ...item,
+          title: translateText('阅读信息 AI 学习时间', 'Reading Info Study Time'),
+          description: translateText(
+            '知识库右键「阅读信息」中的 AI 学习完成时长分析与依据评估',
+            'AI estimated study time & rationale analysis in Knowledge Base Reading Info',
+          ),
+        };
+      case 'assistant':
+        return {
+          ...item,
+          title: translateText('Logos 助手（默认）', 'Logos Assistant (Default)'),
+          description: translateText(
+            '助手对话默认使用配置，对话界面内仍可随时临时切换模型库与思考等级',
+            'Default profile for Assistant chat (can be switched per turn in chat composer)',
+          ),
+        };
+      case 'quiz':
+        return {
+          ...item,
+          title: translateText('测验工坊（默认）', 'Quiz Workbench (Default)'),
+          description: translateText(
+            '客观题/简答/论述自动批改与学习评价默认使用的模型与思考等级',
+            'Default model & thinking level for quiz auto-grading and learning evaluation',
+          ),
+        };
+      case 'diagram_vision':
+        return {
+          ...item,
+          title: translateText('图像转科学绘图（默认）', 'Image to Scientific Diagram (Default)'),
+          description: translateText(
+            '绘图工坊图片识别转 DSL 与辅助结构校正默认使用的模型配置',
+            'Default model profile for image-to-DSL recognition and structural correction',
+          ),
+        };
+      case 'teaching':
+        return {
+          ...item,
+          title: translateText('1 对 1 教学工作室（默认）', '1-on-1 Teaching Studio (Default)'),
+          description: translateText(
+            'AI 导师授课、苏格拉底追问、出题与课程计划生成默认使用配置',
+            'Default profile for AI tutor teaching, Socratic questioning, quizzes, and course planning',
+          ),
+        };
+      case 'collab':
+        return {
+          ...item,
+          title: translateText('多方协同写作（默认）', 'Collaborative Writing (Default)'),
+          description: translateText(
+            '协作讨论、协助撰稿与全书一致性审校默认使用配置',
+            'Default profile for collab discussions, co-authoring, and book consistency review',
+          ),
+        };
+      default:
+        return item;
+    }
+  });
 }
 
 export function normalizeProviderId(raw?: string): string {
@@ -217,7 +306,7 @@ export function makeDefaultProfileFromLegacy(legacy?: {
   }
   return {
     id: 'lib_default',
-    name: `${preset.name}（默认）`,
+    name: translateText(`${preset.name}（默认）`, `${preset.name} (Default)`),
     provider: pid,
     base_url: baseUrl,
     ...(legacy?.api_key ? { api_key: legacy.api_key } : {}),
@@ -280,7 +369,7 @@ export function normalizeProfileList(
     const preset = LLM_PRESETS.find((x) => x.id === provider);
     const base_url = String(r.base_url ?? preset?.url ?? '').trim().replace(/\/+$/, '');
     const model = String(r.model ?? preset?.model ?? '').trim();
-    const name = String(r.name || preset?.name || `模型配置 ${valid.length + 1}`).trim();
+    const name = String(r.name || preset?.name || translateText(`模型配置 ${valid.length + 1}`, `Model Profile ${valid.length + 1}`)).trim();
     const api_key = uid ? undefined : typeof r.api_key === 'string' && !r.api_key.includes('****') ? r.api_key : undefined;
     valid.push({
       id,

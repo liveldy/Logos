@@ -46,7 +46,7 @@ import {
 } from '../api';
 import { applyAssistantMemoryCommand, buildMemoryDecksAISnapshot } from '../utils/memoryStore';
 import { IS_PORTABLE_EDITION } from '../config/edition';
-import { useI18n } from '../i18n';
+import { translateText, useI18n } from '../i18n';
 import { browserLocalStore } from '../services/localStore';
 import { taskStatus } from '../utils/taskStatus';
 import { CustomSelect } from './CustomSelect';
@@ -113,7 +113,7 @@ function formatCompactMetricsDate(iso?: string): string {
   const day = d.getDate();
   const hh = d.getHours();
   const mm = String(d.getMinutes()).padStart(2, '0');
-  return `${m}月${day}日 ${hh}:${mm}`;
+  return translateText(`${m}月${day}日 ${hh}:${mm}`, `${m}/${day} ${hh}:${mm}`);
 }
 
 function formatCompactTokens(n?: number): string {
@@ -258,7 +258,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
   theme,
 }) => {
   const dialog = useDialog();
-  const { t } = useI18n();
+  const { t, tx } = useI18n();
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeSession, setActiveSession] = useState<ChatSession | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -563,28 +563,28 @@ export const ChatAssistantPane: React.FC<Props> = ({
 
   const newSession = async () => {
     try {
-      const s = await api.createSession('新对话');
+      const s = await api.createSession(tx('新对话', 'New Chat'));
       setSessions((prev) => [s, ...prev]);
       setActiveSession(s);
       setMessages([]);
       setRenaming(false);
     } catch (e: any) {
-      dialog.toast('新建对话失败: ' + (e?.message || '网络错误'), 'error');
+      dialog.toast(tx('新建对话失败: ', 'Failed to create chat: ') + (e?.message || tx('网络错误', 'Network error')), 'error');
     }
   };
 
   const commitRename = async () => {
-    const t = renameVal.trim();
-    if (!activeSession || !t) {
+    const tVal = renameVal.trim();
+    if (!activeSession || !tVal) {
       setRenaming(false);
       return;
     }
     try {
-      const updated = await api.renameSession(activeSession.id, t);
+      const updated = await api.renameSession(activeSession.id, tVal);
       setActiveSession(updated);
       setSessions((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
     } catch (e: any) {
-      dialog.toast('重命名失败: ' + (e?.message || '未知错误'), 'error');
+      dialog.toast(tx('重命名失败: ', 'Rename failed: ') + (e?.message || tx('未知错误', 'Unknown error')), 'error');
     } finally {
       setRenaming(false);
     }
@@ -593,9 +593,9 @@ export const ChatAssistantPane: React.FC<Props> = ({
   const removeSession = async () => {
     if (!activeSession) return;
     const ok = await dialog.confirm({
-      title: '删除对话',
-      message: `确认删除对话《${activeSession.title}》？该对话关联的临时上传附件也会一并清理。`,
-      confirmText: '确认删除',
+      title: tx('删除对话', 'Delete Chat'),
+      message: tx('确认删除对话《{{title}}》？该对话关联的临时上传附件也会一并清理。', 'Delete chat "{{title}}"? Temporary attachments for this chat will also be removed.', { title: activeSession.title }),
+      confirmText: tx('确认删除', 'Delete'),
       danger: true,
     });
     if (!ok) return;
@@ -617,9 +617,9 @@ export const ChatAssistantPane: React.FC<Props> = ({
         setActiveSession(null);
         setMessages([]);
       }
-      dialog.toast('已删除对话及关联临时附件', 'info');
+      dialog.toast(tx('已删除对话及关联临时附件', 'Chat and temporary attachments deleted'), 'info');
     } catch (e: any) {
-      dialog.toast('删除失败: ' + (e?.message || '未知错误'), 'error');
+      dialog.toast(tx('删除失败: ', 'Delete failed: ') + (e?.message || tx('未知错误', 'Unknown error')), 'error');
     }
   };
 
@@ -636,13 +636,13 @@ export const ChatAssistantPane: React.FC<Props> = ({
     try {
       await api.updateSessionPolicy(targetSess.id, policy);
       pendingPolicyRef.current = null;
-      dialog.toast('写入权限已实时更新', 'info');
+      dialog.toast(tx('写入权限已实时更新', 'Write permission updated'), 'info');
     } catch (e: any) {
       const reverted = { ...updated, permission_policy: prevPolicy };
       activeSessionRef.current = reverted;
       setActiveSession(reverted);
       setSessions((prev) => prev.map((s) => (s.id === reverted.id ? reverted : s)));
-      dialog.toast(e?.message || '更新写入权限失败', 'error');
+      dialog.toast(e?.message || tx('更新写入权限失败', 'Failed to update write permission'), 'error');
     }
   };
 
@@ -650,7 +650,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
     try {
       let targetSess = activeSession;
       if (!targetSess) {
-        targetSess = await api.createSession('新对话');
+        targetSess = await api.createSession(tx('新对话', 'New Chat'));
         setSessions((prev) => [targetSess!, ...prev]);
         setActiveSession(targetSess);
       }
@@ -668,9 +668,9 @@ export const ChatAssistantPane: React.FC<Props> = ({
         ...prev,
         [key]: [...(prev[key] || []), item],
       }));
-      dialog.toast(`已添加附件：${item.filename}`, 'success');
+      dialog.toast(tx(`已添加附件：${item.filename}`, `Attachment added: ${item.filename}`), 'success');
     } catch (e: any) {
-      dialog.toast(`上传附件失败: ${e?.message || '未知错误'}`, 'error');
+      dialog.toast(tx(`上传附件失败: ${e?.message || '未知错误'}`, `Failed to upload attachment: ${e?.message || 'Unknown error'}`), 'error');
     }
   };
 
@@ -692,7 +692,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
     streamingRef.current = false;
     activeRunIdRef.current = '';
     await onTurnRollback?.();
-    dialog.toast('已中断对话，变更中的文件已回退到编辑前状态', 'warn');
+    dialog.toast(tx('已中断对话，变更中的文件已回退到编辑前状态', 'Generation stopped; pending file edits rolled back'), 'warn');
   };
 
   const closeOpenThinking = (segs: ChatSegment[]): ChatSegment[] => {
@@ -782,8 +782,8 @@ export const ChatAssistantPane: React.FC<Props> = ({
     let wasSuspended = false;
 
     const aiTaskId = taskStatus.start({
-      title: 'Logos 助手处理中',
-      detail: opts.resumeRun ? '恢复后台对话任务…' : '正在分析上下文与思考…',
+      title: tx('Logos 助手处理中', 'Logos Assistant working'),
+      detail: opts.resumeRun ? tx('恢复后台对话任务…', 'Resuming background chat…') : tx('正在分析上下文与思考…', 'Analyzing context & thinking…'),
     });
 
     setStreamSegments(accSegments);
@@ -816,7 +816,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
       } else if (evt.type === 'reasoning') {
         const chunk = typeof evt.data === 'string' ? evt.data : evt.data?.content || '';
         if (chunk) {
-          taskStatus.update(aiTaskId, { detail: '深度思考推理中…' });
+          taskStatus.update(aiTaskId, { detail: tx('深度思考推理中…', 'Deep reasoning…') });
           accReason += chunk;
           const last = accSegments[accSegments.length - 1];
           if (last && last.type === 'thinking' && !last.done) {
@@ -829,21 +829,21 @@ export const ChatAssistantPane: React.FC<Props> = ({
       } else if (evt.type === 'delta') {
         const chunk = typeof evt.data === 'string' ? evt.data : evt.data?.content || '';
         if (chunk) {
-          taskStatus.update(aiTaskId, { detail: '正在流式生成回复…' });
+          taskStatus.update(aiTaskId, { detail: tx('正在流式生成回复…', 'Streaming reply…') });
           accText += chunk;
           accSegments = appendTextSegment(accSegments, chunk);
           setStreamSegments(accSegments);
         }
       } else if (evt.type === 'tool_start') {
         const tc = evt.data as ToolCallRecord;
-        taskStatus.update(aiTaskId, { detail: `正在调用工具：${tc.name}` });
+        taskStatus.update(aiTaskId, { detail: tx('正在调用工具：{{name}}', 'Calling tool: {{name}}', { name: tc.name }) });
         accTools = [...accTools, tc];
         accSegments = [...closeOpenThinking(accSegments), { type: 'tool', tool: tc, done: false }];
         setStreamSegments(accSegments);
       } else if (evt.type === 'tool_progress') {
         const tc = evt.data as ToolCallRecord;
         taskStatus.update(aiTaskId, {
-          detail: `执行工具 ${tc.name}${tc.stage ? ` · ${tc.stage}` : ''}`,
+          detail: tx('执行工具 {{name}}{{stage}}', 'Running tool {{name}}{{stage}}', { name: tc.name, stage: tc.stage ? ` · ${tc.stage}` : '' }),
           ...(typeof tc.progress === 'number' && tc.progress >= 0 ? { progress: tc.progress } : {}),
         });
         accTools = accTools.map((t) => (t.id === tc.id ? { ...t, ...tc } : t));
@@ -853,7 +853,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
         setStreamSegments(accSegments);
       } else if (evt.type === 'tool_result') {
         const tc = evt.data as ToolCallRecord;
-        taskStatus.update(aiTaskId, { detail: `工具 ${tc.name} 执行完毕`, progress: undefined });
+        taskStatus.update(aiTaskId, { detail: tx('工具 {{name}} 执行完毕', 'Tool {{name}} completed', { name: tc.name }), progress: undefined });
         accTools = accTools.map((item) => (item.id === tc.id ? tc : item));
         let matched = false;
         accSegments = accSegments.map((seg) => {
@@ -870,14 +870,14 @@ export const ChatAssistantPane: React.FC<Props> = ({
       } else if (evt.type === 'ask_user') {
         const prompt = evt.data as AskUserPrompt;
         if (prompt && prompt.id) {
-          taskStatus.update(aiTaskId, { detail: '等待您的提问回复…', progress: undefined });
+          taskStatus.update(aiTaskId, { detail: tx('等待您的提问回复…', 'Waiting for your answer…'), progress: undefined });
           accSegments = [...closeOpenThinking(accSegments), { type: 'ask_user', ask: prompt, done: false }];
           setStreamSegments(accSegments);
         }
       } else if (evt.type === 'ask_resolved') {
         const prompt = evt.data as AskUserPrompt;
         if (prompt && prompt.id) {
-          taskStatus.update(aiTaskId, { detail: '已收到您的回答，继续处理…' });
+          taskStatus.update(aiTaskId, { detail: tx('已收到您的回答，继续处理…', 'Answer received, continuing…') });
           accSegments = accSegments.map((seg) =>
             seg.type === 'ask_user' && seg.ask?.id === prompt.id ? { ...seg, ask: prompt, done: true } : seg,
           );
@@ -886,7 +886,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
       } else if (evt.type === 'password_prompt') {
         const prompt = evt.data as PasswordPrompt;
         if (prompt && prompt.id) {
-          taskStatus.update(aiTaskId, { detail: '等待密码验证…', progress: undefined });
+          taskStatus.update(aiTaskId, { detail: tx('等待密码验证…', 'Waiting for password verification…'), progress: undefined });
           accSegments = [...closeOpenThinking(accSegments), { type: 'password_prompt', password_prompt: prompt, done: false }];
           setStreamSegments(accSegments);
           if (!prompt.resolved && !autoOpenedPromptIdsRef.current.has(prompt.id)) {
@@ -897,7 +897,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
       } else if (evt.type === 'password_resolved') {
         const prompt = evt.data as PasswordPrompt;
         if (prompt && prompt.id) {
-          taskStatus.update(aiTaskId, { detail: '密码验证已响应，继续处理…' });
+          taskStatus.update(aiTaskId, { detail: tx('密码验证已响应，继续处理…', 'Password verified, continuing…') });
           accSegments = accSegments.map((seg) =>
             seg.type === 'password_prompt' && seg.password_prompt?.id === prompt.id
               ? { ...seg, password_prompt: prompt, done: true }
@@ -952,7 +952,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
             last_seq: lastSeqRef.current,
             created_at: new Date().toISOString(),
             updated_at: new Date().toISOString(),
-            error: typeof evt.data === 'string' && evt.data.trim() ? evt.data : '服务端正在更新维护，当前对话进度已安全挂起保存',
+            error: typeof evt.data === 'string' && evt.data.trim() ? evt.data : tx('服务端正在更新维护，当前对话进度已安全挂起保存', 'Server is updating; chat progress has been safely suspended.'),
           });
           const sid = liveSessionIdRef.current || currentSess?.id;
           if (sid) {
@@ -968,7 +968,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
         setStreamSegments([]);
       } else if (evt.type === 'rollback') {
         void onTurnRollback?.();
-        const note = `\n\n> ↩️ 已回退编辑前文档状态。`;
+        const note = `\n\n> ↩️ ${tx('已回退编辑前文档状态。', 'Rolled back document to pre-edit state.')}`;
         accText += note;
         accSegments = appendTextSegment(accSegments, note);
         setStreamSegments(accSegments);
@@ -1000,7 +1000,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
         accSegments = [];
         setStreamSegments([]);
       } else if (evt.type === 'error') {
-        const errChunk = `\n\n> ⚠️ 错误: ${evt.data}`;
+        const errChunk = `\n\n> ⚠️ ${tx('错误', 'Error')}: ${evt.data}`;
         accText += errChunk;
         accSegments = appendTextSegment(accSegments, errChunk);
         setStreamSegments(accSegments);
@@ -1017,11 +1017,11 @@ export const ChatAssistantPane: React.FC<Props> = ({
       }
     } catch (err: any) {
       if (abortedRef.current) {
-        const note = `${accText ? '\n\n' : ''}> ⏹️ 已中断输出，涉及修改中的文件已回退至编辑前状态。`;
+        const note = `${accText ? '\n\n' : ''}> ⏹️ ${tx('已中断输出，涉及修改中的文件已回退至编辑前状态。', 'Output stopped; pending file edits rolled back.')}`;
         accText += note;
         accSegments = appendTextSegment(accSegments, note);
       } else if (!isDetached() && !activeRunIdRef.current && !liveSessionIdRef.current) {
-        const note = `${accText ? '\n\n' : ''}> ⚠️ 请求中断: ${err?.message || '连接断开'}`;
+        const note = `${accText ? '\n\n' : ''}> ⚠️ ${tx('请求中断', 'Request interrupted')}: ${err?.message || tx('连接断开', 'Disconnected')}`;
         accText += note;
         accSegments = appendTextSegment(accSegments, note);
       }
@@ -1079,13 +1079,13 @@ export const ChatAssistantPane: React.FC<Props> = ({
           if (snap.status === 'aborted') {
             abortedRef.current = true;
             await onTurnRollback?.();
-            const note = `${accText ? '\n\n' : ''}> ⏹️ 已中断输出，涉及修改中的文件已回退至编辑前状态。`;
+            const note = `${accText ? '\n\n' : ''}> ⏹️ ${tx('已中断输出，涉及修改中的文件已回退至编辑前状态。', 'Output stopped; pending file edits rolled back.')}`;
             accText += note;
             accSegments = appendTextSegment(accSegments, note);
             break;
           }
           if (snap.status === 'error') {
-            const note = `${accText ? '\n\n' : ''}> ⚠️ 云端执行中断: ${snap.error || '任务终止'}`;
+            const note = `${accText ? '\n\n' : ''}> ⚠️ ${tx('云端执行中断', 'Cloud run error')}: ${snap.error || tx('任务终止', 'Task stopped')}`;
             accText += note;
             accSegments = appendTextSegment(accSegments, note);
             break;
@@ -1112,9 +1112,9 @@ export const ChatAssistantPane: React.FC<Props> = ({
       abortCtrlRef.current = null;
       activeRunIdRef.current = '';
       if (abortedRef.current) {
-        taskStatus.finish(aiTaskId, 'Logos 助手任务已中断');
+        taskStatus.finish(aiTaskId, tx('Logos 助手任务已中断', 'Logos Assistant aborted'));
       } else if (gotDone) {
-        taskStatus.finish(aiTaskId, 'Logos 助手回复完成');
+        taskStatus.finish(aiTaskId, tx('Logos 助手回复完成', 'Logos Assistant reply complete'));
         await onTurnFinished?.();
       } else {
         taskStatus.finish(aiTaskId);
@@ -1126,7 +1126,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
             id: 'partial_' + Date.now(),
             session_id: currentSess?.id || activeSessionRef.current?.id || '',
             role: 'assistant',
-            content: accText || '（已保存部分生成内容）',
+            content: accText || tx('（已保存部分生成内容）', '(Partial output saved)'),
             reasoning: accReason,
             tool_calls: accTools,
             segments: accSegments.map((s) => ({ ...s, done: true })),
@@ -1239,7 +1239,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
         })),
     ];
 
-    const outgoingText = text || '请查看随附附件内容并给予协助';
+    const outgoingText = text || tx('请查看随附附件内容并给予协助', 'Please inspect the attached files and assist me.');
     const tempUser: ChatMessage = {
       id: 'tmp_' + Date.now(),
       session_id: activeSession?.id || '',
@@ -1282,7 +1282,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
       setCopiedId(id);
       window.setTimeout(() => setCopiedId((prev) => (prev === id ? '' : prev)), 1500);
     } catch {
-      dialog.toast('复制失败，请手动选中复制', 'error');
+      dialog.toast(tx('复制失败，请手动选中复制', 'Copy failed, please copy manually'), 'error');
     }
   };
 
@@ -1297,9 +1297,9 @@ export const ChatAssistantPane: React.FC<Props> = ({
       messagesCacheRef.current.set(sid, msgs);
       if (res?.content) setInput(res.content);
       setSuspendedRun(null);
-      dialog.toast('已撤回本轮对话并恢复提示词到输入框', 'info');
+      dialog.toast(tx('已撤回本轮对话并恢复提示词到输入框', 'Recalled turn and restored prompt to input'), 'info');
     } catch (e: any) {
-      dialog.toast(e?.message || '撤回失败', 'error');
+      dialog.toast(e?.message || tx('撤回失败', 'Recall failed'), 'error');
     } finally {
       setRecallingId('');
     }
@@ -1315,7 +1315,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
       setInput('');
       stickToBottomRef.current = true;
     } catch (e: any) {
-      dialog.toast(e?.message || '插话发送失败', 'error');
+      dialog.toast(e?.message || tx('插话发送失败', 'Failed to send interjection'), 'error');
     } finally {
       setInterjecting(false);
     }
@@ -1364,7 +1364,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
               last_seq: lastSeqRef.current,
               created_at: new Date().toISOString(),
               updated_at: new Date().toISOString(),
-              error: typeof evt.data === 'string' && evt.data.trim() ? evt.data : '服务端正在更新维护，当前对话进度已安全挂起保存',
+              error: typeof evt.data === 'string' && evt.data.trim() ? evt.data : tx('服务端正在更新维护，当前对话进度已安全挂起保存', 'Server is updating; chat progress has been safely suspended.'),
             });
           }
           setStreamSegments([]);
@@ -1415,7 +1415,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
         await onTurnFinished?.();
       }
     } catch (e: any) {
-      dialog.toast(e?.message || '续写恢复失败', 'error');
+      dialog.toast(e?.message || tx('续写恢复失败', 'Failed to resume turn'), 'error');
       if (curSess) {
         void api.getMessages(curSess.id).then(setMessages).catch(() => {});
       }
@@ -1432,7 +1432,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
       setStatsSessions((res.sessions || []) as ChatSessionStats[]);
       setStatsOverview((res.overview || null) as ChatSessionsStatsOverview | null);
     } catch (e: any) {
-      dialog.toast(e?.message || '加载对话统计失败', 'error');
+      dialog.toast(e?.message || tx('加载对话统计失败', 'Failed to load session stats'), 'error');
     } finally {
       setStatsLoading(false);
     }
@@ -1457,7 +1457,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
       }
       await loadSessionStats();
     } catch (e: any) {
-      dialog.toast(e?.message || '操作失败', 'error');
+      dialog.toast(e?.message || tx('操作失败', 'Operation failed'), 'error');
     }
   };
 
@@ -1474,15 +1474,15 @@ export const ChatAssistantPane: React.FC<Props> = ({
       setModalRenameId('');
       await loadSessionStats();
     } catch (e: any) {
-      dialog.toast(e?.message || '重命名失败', 'error');
+      dialog.toast(e?.message || tx('重命名失败', 'Rename failed'), 'error');
     }
   };
 
   const handleDeleteInModal = async (s: ChatSessionStats) => {
     const ok = await dialog.confirm({
-      title: '删除对话',
-      message: `确认彻底删除对话《${s.title}》及其附件记录？`,
-      confirmText: '确认删除',
+      title: tx('删除对话', 'Delete Chat'),
+      message: tx('确认彻底删除对话《{{title}}》及其附件记录？', 'Permanently delete chat "{{title}}" and its attachment records?', { title: s.title }),
+      confirmText: tx('确认删除', 'Delete'),
       danger: true,
     });
     if (!ok) return;
@@ -1499,7 +1499,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
       }
       await loadSessionStats();
     } catch (e: any) {
-      dialog.toast(e?.message || '删除失败', 'error');
+      dialog.toast(e?.message || tx('删除失败', 'Delete failed'), 'error');
     }
   };
 
@@ -1573,24 +1573,24 @@ export const ChatAssistantPane: React.FC<Props> = ({
                     tc.result,
                   )
                 }
-                title="在工具台打开"
+                title={tx('在工具台打开', 'Open in Workbench')}
               >
-                在工具台打开
+                {tx('在工具台打开', 'Open in Workbench')}
               </button>
             )}
             <span className={`badge ${tc.error ? 'badge-danger' : tc.result ? 'badge-ok' : 'badge-warn'}`}>
-              {tc.error ? '失败' : tc.result ? '完成' : '执行中'}
+              {tc.error ? tx('失败', 'Failed') : tc.result ? tx('完成', 'Done') : tx('执行中', 'Running')}
             </span>
             {isRunning && <Loader2 size={13} className="logos-spin" style={{ color: 'var(--accent)', flexShrink: 0 }} />}
           </div>
         </div>
         <div style={{ padding: '8px 11px', fontSize: 12.5, color: 'var(--text-muted)' }}>
-          {tc.error || tc.result?.summary || tc.stage || '正在执行...'}
+          {tc.error || tc.result?.summary || tc.stage || tx('正在执行...', 'Running...')}
           {isRunning && (
             <div className="tool-progress-block">
               <div className="tool-progress-meta">
-                <span>{(tc.stage || '处理中...') + progressCounter}</span>
-                <span>{clampedPct !== null ? `${clampedPct}%` : '进行中'}</span>
+                <span>{(tc.stage || tx('处理中...', 'Processing...')) + progressCounter}</span>
+                <span>{clampedPct !== null ? `${clampedPct}%` : tx('进行中', 'In progress')}</span>
               </div>
               <div className="tool-progress-track">
                 <div
@@ -1604,7 +1604,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
             <div className="tool-artifact-links">
               {urlArtifacts.map((art, i) => {
                 const rawUrl = art.url || '';
-                const artName = art.title || rawUrl.split('/').pop()?.split('?')[0] || '查看产物';
+                const artName = art.title || rawUrl.split('/').pop()?.split('?')[0] || tx('查看产物', 'View Output');
                 return (
                   <button
                     key={i}
@@ -1618,7 +1618,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
                       })
                     }
                   >
-                    <Download size={12} /> {art.title || '查看产物'}
+                    <Download size={12} /> {art.title || tx('查看产物', 'View Output')}
                   </button>
                 );
               })}
@@ -1643,7 +1643,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
     const sid = liveSessionIdRef.current || activeSessionRef.current?.id || activeSession?.id;
     if (!sid || !ask.id || askSubmittingId) return;
     if (selected.length === 0 && !custom.trim()) {
-      dialog.toast('请选择一个选项或输入自定义回答', 'warn');
+      dialog.toast(tx('请选择一个选项或输入自定义回答', 'Please select an option or enter a custom reply'), 'warn');
       return;
     }
     setAskSubmittingId(ask.id);
@@ -1654,7 +1654,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
         custom_text: custom.trim(),
       });
     } catch (e: any) {
-      dialog.toast(e?.message || '提交回复失败', 'error');
+      dialog.toast(e?.message || tx('提交回复失败', 'Failed to submit reply'), 'error');
     } finally {
       setAskSubmittingId('');
     }
@@ -1669,11 +1669,11 @@ export const ChatAssistantPane: React.FC<Props> = ({
         prompt_id: prompt.id,
         unlocked: false,
         cancelled: true,
-        message: '用户取消密码验证',
+        message: tx('用户取消密码验证', 'User cancelled password prompt'),
       });
       setActivePasswordPrompt((cur) => (cur?.id === prompt.id ? null : cur));
     } catch (e: any) {
-      dialog.toast(e?.message || '发送取消状态失败', 'error');
+      dialog.toast(e?.message || tx('发送取消状态失败', 'Failed to send cancel status'), 'error');
     } finally {
       setPwdSubmittingId('');
     }
@@ -1734,7 +1734,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
       await onRefreshKnowledge?.();
       setActivePasswordPrompt(null);
     } catch (e: any) {
-      dialog.toast(e?.message || '同步解锁状态至助手失败', 'error');
+      dialog.toast(e?.message || tx('同步解锁状态至助手失败', 'Failed to sync unlock status to assistant'), 'error');
     } finally {
       setPwdSubmittingId('');
     }
@@ -1756,15 +1756,15 @@ export const ChatAssistantPane: React.FC<Props> = ({
                 if (!hasContent) return;
                 setExpandedThinking((prev) => ({ ...prev, [thinkKey]: !prev[thinkKey] }));
               }}
-              title={hasContent ? (isOpen ? '点击收起思考内容' : '点击展开思考内容') : undefined}
+              title={hasContent ? (isOpen ? tx('点击收起思考内容', 'Click to hide thinking') : tx('点击展开思考内容', 'Click to show thinking')) : undefined}
             >
               {isActiveThink ? (
                 <>
                   <Loader2 size={13} className="logos-spin" style={{ color: 'var(--accent)', flexShrink: 0 }} />
-                  <span>思考中</span>
+                  <span>{tx('思考中', 'Thinking')}</span>
                 </>
               ) : (
-                <span>思考完成</span>
+                <span>{tx('思考完成', 'Thought complete')}</span>
               )}
               {hasContent && (isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />)}
             </button>
@@ -1857,11 +1857,11 @@ export const ChatAssistantPane: React.FC<Props> = ({
         const busyThis = pwdSubmittingId === pp.id;
         const modeTitle =
           pp.mode === 'set_password'
-            ? '设置密码保护'
+            ? tx('设置密码保护', 'Set Password Lock')
             : pp.mode === 'remove_password'
-            ? '验证以移除密码'
-            : '需要密码解锁访问';
-        const targetDisplay = pp.title || pp.rel_path || pp.target_id || '受保护内容';
+            ? tx('验证以移除密码', 'Verify to Remove Lock')
+            : tx('需要密码解锁访问', 'Password Required');
+        const targetDisplay = pp.title || pp.rel_path || pp.target_id || tx('受保护内容', 'Protected Item');
         return (
           <div key={`${keyPrefix}-pwd-${pp.id}-${i}`} className={`password-prompt-card ${pp.resolved ? 'is-resolved' : ''}`}>
             <div className="password-prompt-head">
@@ -1882,11 +1882,11 @@ export const ChatAssistantPane: React.FC<Props> = ({
                 <span>
                   {pp.success
                     ? pp.mode === 'unlock'
-                      ? '已验证解锁（1 小时内免密）'
+                      ? tx('已验证解锁（1 小时内免密）', 'Unlocked (cached for 1 hour)')
                       : pp.mode === 'remove_password'
-                      ? '已移除密码保护'
-                      : '已设置访问密码'
-                    : pp.message || '用户已取消密码验证'}
+                      ? tx('已移除密码保护', 'Password removed')
+                      : tx('已设置访问密码', 'Password lock enabled')
+                    : pp.message || tx('用户已取消密码验证', 'User cancelled password prompt')}
                 </span>
               </div>
             ) : (
@@ -1898,7 +1898,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
                   onClick={() => setActivePasswordPrompt(pp)}
                 >
                   {busyThis ? <Loader2 size={12} className="spin" /> : <KeyRound size={12} />}
-                  {pp.mode === 'set_password' ? '输入并设密' : pp.mode === 'remove_password' ? '验证移除' : '输入密码解锁'}
+                  {pp.mode === 'set_password' ? tx('输入并设密', 'Set Password') : pp.mode === 'remove_password' ? tx('验证移除', 'Verify & Remove') : tx('输入密码解锁', 'Unlock')}
                 </button>
                 <button
                   type="button"
@@ -1906,7 +1906,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
                   disabled={busyThis || !isLive}
                   onClick={() => void cancelPasswordPrompt(pp)}
                 >
-                  取消
+                  {tx('取消', 'Cancel')}
                 </button>
               </div>
             )}
@@ -1955,15 +1955,15 @@ export const ChatAssistantPane: React.FC<Props> = ({
       {dragOver && (
         <div className="chat-drop-overlay">
           <FileUp size={28} color="var(--accent)" />
-          <div style={{ fontWeight: 600 }}>松开添加为助手待上传附件</div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>附件将随当前对话保存并在删除对话时一并清理</div>
+          <div style={{ fontWeight: 600 }}>{tx('松开添加为助手待上传附件', 'Drop to attach to assistant message')}</div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{tx('附件将随当前对话保存并在删除对话时一并清理', 'Attachments stay with this conversation')}</div>
         </div>
       )}
 
       <div className="pane-head" style={{ gap: 6 }}>
         <div className="pane-title">
           <Bot size={15} color="var(--accent)" />
-          <span>Logos 助手</span>
+          <span>{tx('Logos 助手', 'Logos Assistant')}</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           {renaming && activeSession ? (
@@ -1979,10 +1979,10 @@ export const ChatAssistantPane: React.FC<Props> = ({
                   if (e.key === 'Escape') setRenaming(false);
                 }}
               />
-              <button className="btn btn-sm btn-primary" onClick={() => void commitRename()} title="保存新名称">
+              <button className="btn btn-sm btn-primary" onClick={() => void commitRename()} title={tx('保存新名称', 'Save Name')}>
                 <Check size={13} />
               </button>
-              <button className="btn btn-sm" onClick={() => setRenaming(false)} title="取消">
+              <button className="btn btn-sm" onClick={() => setRenaming(false)} title={tx('取消', 'Cancel')}>
                 <X size={13} />
               </button>
             </>
@@ -1991,14 +1991,14 @@ export const ChatAssistantPane: React.FC<Props> = ({
               <CustomSelect
                 className="select"
                 style={{ width: 128, padding: '4px 6px', fontSize: 12 }}
-                sheetTitle="切换助手对话"
+                sheetTitle={tx('切换助手对话', 'Switch Chat')}
                 value={activeSession?.id || ''}
                 onChange={(e) => {
                   const found = sessions.find((s) => s.id === e.target.value);
                   if (found) void selectSession(found);
                 }}
               >
-                {sessions.length === 0 && <option value="">新对话</option>}
+                {sessions.length === 0 && <option value="">{tx('新对话', 'New Chat')}</option>}
                 {sessions.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.active_run_id ? `● ${s.title}` : s.title}
@@ -2012,24 +2012,24 @@ export const ChatAssistantPane: React.FC<Props> = ({
                     setRenameVal(activeSession.title);
                     setRenaming(true);
                   }}
-                  title="重命名对话"
+                  title={tx('重命名对话', 'Rename Chat')}
                 >
                   <Edit3 size={13} />
                 </button>
               )}
               {activeSession && (
-                <button className="btn btn-sm" onClick={() => void removeSession()} title="删除对话">
+                <button className="btn btn-sm" onClick={() => void removeSession()} title={tx('删除对话', 'Delete Chat')}>
                   <Trash2 size={13} />
                 </button>
               )}
-              <button className="btn btn-sm" onClick={() => void newSession()} title="新对话">
+              <button className="btn btn-sm" onClick={() => void newSession()} title={tx('新对话', 'New Chat')}>
                 <Plus size={14} />
               </button>
               <button
                 className="btn btn-sm"
                 onClick={openInfoManager}
-                title="对话统计与管理"
-                aria-label="对话统计与管理"
+                title={tx('对话统计与管理', 'Session Stats & Manager')}
+                aria-label={tx('对话统计与管理', 'Session Stats & Manager')}
               >
                 <Info size={14} />
               </button>
@@ -2037,7 +2037,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
                 <button
                   className="btn btn-sm mobile-only-btn"
                   onClick={onMobileBack}
-                  title="返回工作区"
+                  title={tx('返回工作区', 'Back to Workspace')}
                 >
                   <X size={14} />
                 </button>
@@ -2060,18 +2060,18 @@ export const ChatAssistantPane: React.FC<Props> = ({
         }}
       >
         <span style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--text-muted)' }}>
-          <ShieldCheck size={13} color="var(--accent)" /> 写入权限
+          <ShieldCheck size={13} color="var(--accent)" /> {tx('写入权限', 'Write Policy')}
         </span>
         <CustomSelect
           className="select"
           style={{ width: 'auto', padding: '3px 7px', fontSize: 11.5 }}
-          sheetTitle="助手写入权限策略"
+          sheetTitle={tx('助手写入权限策略', 'Assistant Write Policy')}
           value={activeSession?.permission_policy || draftPolicy}
           onChange={(e) => void changePolicy(e.target.value as ChatSession['permission_policy'])}
         >
-          <option value="ask_always">每次确认</option>
-          <option value="ask_modify">修改/删除确认</option>
-          <option value="session_auto">本会话自动允许</option>
+          <option value="ask_always">{tx('每次确认', 'Ask Every Time')}</option>
+          <option value="ask_modify">{tx('修改/删除确认', 'Ask on Edit/Delete')}</option>
+          <option value="session_auto">{tx('本会话自动允许', 'Auto in Session')}</option>
         </CustomSelect>
       </div>
 
@@ -2087,9 +2087,12 @@ export const ChatAssistantPane: React.FC<Props> = ({
           {messages.length === 0 && !streaming && (
             <div style={{ margin: 'auto', textAlign: 'center', padding: 20, maxWidth: 340 }}>
               <Sparkles size={26} color="var(--accent)" style={{ marginBottom: 8 }} />
-              <div style={{ fontWeight: 600, marginBottom: 6 }}>Logos 协同助手</div>
+              <div style={{ fontWeight: 600, marginBottom: 6 }}>{tx('Logos 协同助手', 'Logos AI Assistant')}</div>
               <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.6 }}>
-                支持引用知识库文档，或拖入/粘贴图片、PDF、Word。知识库修改操作受写入权限审批保护。
+                {tx(
+                  '支持引用知识库文档，或拖入/粘贴图片、PDF、Word。知识库修改操作受写入权限审批保护。',
+                  'Reference library docs or drop/paste images, PDFs & Office files. All library edits go through approval.',
+                )}
               </div>
             </div>
           )}
@@ -2104,8 +2107,8 @@ export const ChatAssistantPane: React.FC<Props> = ({
               <div key={m.id} className={`msg-bubble ${m.role}`}>
                 <div className="msg-role">
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <span>{m.role === 'user' ? '你' : 'Logos'}</span>
-                    {isInterjected && <span className="badge" style={{ padding: '1px 6px', fontSize: 10 }}>插话</span>}
+                    <span>{m.role === 'user' ? tx('你', 'You') : 'Logos'}</span>
+                    {isInterjected && <span className="badge" style={{ padding: '1px 6px', fontSize: 10 }}>{tx('插话', 'Interject')}</span>}
                   </span>
                   <span style={{ display: 'inline-flex', alignItems: 'center' }}>
                     <span>{new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
@@ -2115,8 +2118,8 @@ export const ChatAssistantPane: React.FC<Props> = ({
                           type="button"
                           className="msg-action-icon"
                           onClick={() => void handleCopyMessage(m.id, m.content)}
-                          title="复制提示词"
-                          aria-label="复制提示词"
+                          title={tx('复制提示词', 'Copy Prompt')}
+                          aria-label={tx('复制提示词', 'Copy Prompt')}
                         >
                           {copiedId === m.id ? <Check size={12} /> : <Copy size={12} />}
                         </button>
@@ -2126,8 +2129,8 @@ export const ChatAssistantPane: React.FC<Props> = ({
                             className="msg-action-icon is-danger"
                             disabled={recallingId === m.id}
                             onClick={() => void handleRecallMessage(m)}
-                            title="撤回本轮提问及回答"
-                            aria-label="撤回"
+                            title={tx('撤回本轮提问及回答', 'Recall this turn')}
+                            aria-label={tx('撤回', 'Recall')}
                           >
                             <Undo2 size={12} />
                           </button>
@@ -2154,7 +2157,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
                             key={`att-${idx}`}
                             type="button"
                             className="msg-att-img-card"
-                            title={`查看 ${att.filename}`}
+                            title={tx(`查看 ${att.filename}`, `View ${att.filename}`)}
                             onClick={() =>
                               dispatchOpenFilePreview({
                                 filename: att.filename,
@@ -2191,7 +2194,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
                             });
                           }}
                           className="msg-att-chip"
-                          title={`查看 ${att.filename}`}
+                          title={tx('查看 {{name}}', 'View {{name}}', { name: att.filename })}
                         >
                           {att.is_image ? <ImageIcon size={13} /> : <FileText size={13} />}
                           <span className="msg-att-name">{att.filename}</span>
@@ -2200,7 +2203,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
                             <span
                               role="button"
                               tabIndex={0}
-                              title="下载文件"
+                              title={tx('下载文件', 'Download file')}
                               style={{ display: 'inline-flex', alignItems: 'center' }}
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -2226,30 +2229,30 @@ export const ChatAssistantPane: React.FC<Props> = ({
                 {m.role === 'assistant' && !m.id.startsWith('partial_') && (
                   <div className="msg-metrics-bar">
                     <span className="msg-metric-item">{formatCompactMetricsDate(m.created_at)}</span>
-                    <span className="msg-metric-item" aria-label="输入 Token">
+                    <span className="msg-metric-item" aria-label={tx('输入 Token', 'Input tokens')}>
                       <ArrowUp size={12} /> {formatCompactTokens(metrics?.prompt_tokens)}
                     </span>
-                    <span className="msg-metric-item" aria-label="输出 Token">
+                    <span className="msg-metric-item" aria-label={tx('输出 Token', 'Output tokens')}>
                       <ArrowDown size={12} /> {formatCompactTokens(metrics?.completion_tokens)}
                     </span>
-                    <span className="msg-metric-item" aria-label="生成速度">
+                    <span className="msg-metric-item" aria-label={tx('生成速度', 'Throughput')}>
                       <Gauge size={12} /> {(metrics?.tokens_per_sec || 0).toFixed(1)} tok/s
                     </span>
-                    <span className="msg-metric-item" aria-label="估算费用">
+                    <span className="msg-metric-item" aria-label={tx('估算费用', 'Estimated cost')}>
                       <CircleDollarSign size={12} /> ¥{(metrics?.cost || 0).toFixed(4)}
                     </span>
-                    <span className="msg-metric-item" aria-label="总耗时">
+                    <span className="msg-metric-item" aria-label={tx('总耗时', 'Total duration')}>
                       <Clock size={12} /> {formatCompactDuration(metrics?.duration_ms)}
                     </span>
-                    <span className="msg-metric-item" aria-label="工具调用次数">
+                    <span className="msg-metric-item" aria-label={tx('工具调用次数', 'Tool calls')}>
                       <Wrench size={12} /> {toolCount}
                     </span>
                     <button
                       type="button"
                       className="msg-metric-copy"
                       onClick={() => void handleCopyMessage(m.id, m.content)}
-                      title="复制回复内容"
-                      aria-label="复制回复内容"
+                      title={tx('复制回复内容', 'Copy reply')}
+                      aria-label={tx('复制回复内容', 'Copy reply')}
                     >
                       {copiedId === m.id ? <Check size={12} /> : <Copy size={12} />}
                     </button>
@@ -2262,16 +2265,16 @@ export const ChatAssistantPane: React.FC<Props> = ({
           {suspendedRun && !streaming && (
             <div className="msg-bubble" style={{ borderColor: 'var(--accent)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 12.5, color: 'var(--text-muted)', flex: 1 }}>
-                {suspendedRun.error || '服务端正在更新维护，当前对话进度已安全挂起保存'}
+                {suspendedRun.error || tx('服务端正在更新维护，当前对话进度已安全挂起保存', 'Server is updating; chat progress has been safely suspended.')}
               </span>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <button type="button" className="btn btn-sm btn-primary" onClick={() => void handleResumeSuspended()}>
-                  <Play size={12} /> 继续生成
+                  <Play size={12} /> {tx('继续生成', 'Resume')}
                 </button>
                 <button
                   type="button"
                   className="btn btn-sm"
-                  title="关闭此提示"
+                  title={tx('关闭此提示', 'Dismiss')}
                   onClick={() => {
                     if (suspendedRun?.id) suspendedDismissedIdsRef.current.add(suspendedRun.id);
                     setSuspendedRun(null);
@@ -2286,7 +2289,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
           {streaming && (
             <div className="msg-bubble assistant">
               <div className="msg-role">
-                <span>Logos · 生成中</span>
+                <span>{tx('Logos · 生成中', 'Logos · Generating')}</span>
                 {streamSegments.length === 0 && (
                   <Loader2 size={13} className="logos-spin" style={{ color: 'var(--accent)' }} />
                 )}
@@ -2301,9 +2304,9 @@ export const ChatAssistantPane: React.FC<Props> = ({
             type="button"
             className="btn btn-sm chat-scroll-bottom-btn"
             onClick={scrollChatToBottom}
-            title="回到最新消息底部"
+            title={tx('回到最新消息底部', 'Scroll to bottom')}
           >
-            <ArrowDown size={13} /> 回到底部
+            <ArrowDown size={13} /> {tx('回到底部', 'Bottom')}
           </button>
         )}
       </div>
@@ -2318,8 +2321,12 @@ export const ChatAssistantPane: React.FC<Props> = ({
               </span>
             ))}
             {shareRefs.map((sr) => (
-              <span key={`shr_${sr.id}`} className="badge badge-ok" title={`共享${sr.kind === 'book' ? '书籍' : sr.kind === 'doc' ? '文档' : '图像'}`}>
-                共享 · {sr.title}{sr.chapter_title ? ` / ${sr.chapter_title}` : ''}
+              <span
+                key={`shr_${sr.id}`}
+                className="badge badge-ok"
+                title={sr.kind === 'book' ? tx('共享书籍', 'Shared Book') : sr.kind === 'doc' ? tx('共享文档', 'Shared Doc') : tx('共享图像', 'Shared Diagram')}
+              >
+                {tx('共享', 'Shared')} · {sr.title}{sr.chapter_title ? ` / ${sr.chapter_title}` : ''}
                 {onRemoveShareRef && (
                   <X size={11} style={{ cursor: 'pointer' }} onClick={() => onRemoveShareRef(sr.id)} />
                 )}
@@ -2329,7 +2336,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
               <span key={idx} className="badge badge-ok">
                 <span
                   style={{ cursor: 'pointer', textDecoration: 'underline dotted' }}
-                  title="点击预览待发送附件"
+                  title={tx('点击预览待发送附件', 'Preview attachment')}
                   onClick={() =>
                     dispatchOpenFilePreview({
                       filename: a.filename,
@@ -2377,7 +2384,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
                   style={{ flex: 1, padding: '2px 6px', fontSize: 11.5 }}
                   onClick={() => setPickerTab('kb')}
                 >
-                  知识库文档 ({docs.length})
+                  {tx('知识库文档', 'KB Docs')} ({docs.length})
                 </button>
                 <button
                   type="button"
@@ -2385,7 +2392,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
                   style={{ flex: 1, padding: '2px 6px', fontSize: 11.5 }}
                   onClick={() => setPickerTab('share')}
                 >
-                  共享区 ({shareCatalog.length})
+                  {tx('共享区', 'Shared')} ({shareCatalog.length})
                 </button>
               </div>
             )}
@@ -2407,7 +2414,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
                   }}
                 >
                   <div style={{ fontSize: 12.5 }}>
-                    [{item.kind === 'book' ? '书籍' : item.kind === 'doc' ? '文档' : '图像'}] {item.title}
+                    [{item.kind === 'book' ? tx('书籍', 'Book') : item.kind === 'doc' ? tx('文档', 'Doc') : tx('图像', 'Diagram')}] {item.title}
                   </div>
                   <div style={{ fontSize: 10.5, color: 'var(--text-faint)' }}>{item.author_name}</div>
                 </button>
@@ -2437,10 +2444,10 @@ export const ChatAssistantPane: React.FC<Props> = ({
           if (!slashMatch) return null;
           const q = slashMatch[1].toLowerCase();
           const builtinItems = [
-            { id: 'builtin_search', command: 'search', name: '聚合搜索', description: '使用多引擎联网搜索实时资料', kind: 'builtin' },
-            { id: 'builtin_kb', command: 'kb', name: '知识库检索', description: '搜索本地及云端知识库文档', kind: 'builtin' },
-            { id: 'builtin_diagram', command: 'diagram', name: '科学绘图', description: '调用 D2/Mermaid/MathPlot/Chemistry/SFG 绘图', kind: 'builtin' },
-            { id: 'builtin_settings', command: 'settings', name: '修改设置', description: '向助手要求读取或更改应用设置项', kind: 'builtin' },
+            { id: 'builtin_search', command: 'search', name: tx('聚合搜索', 'Meta-Search'), description: tx('使用多引擎联网搜索实时资料', 'Search the web using multiple engines'), kind: 'builtin' },
+            { id: 'builtin_kb', command: 'kb', name: tx('知识库检索', 'KB Search'), description: tx('搜索本地及云端知识库文档', 'Search local & cloud Knowledge Base docs'), kind: 'builtin' },
+            { id: 'builtin_diagram', command: 'diagram', name: tx('科学绘图', 'Scientific Diagram'), description: tx('调用 D2/Mermaid/MathPlot/Chemistry/SFG 绘图', 'Render D2/Mermaid/MathPlot/Chemistry/SFG diagrams'), kind: 'builtin' },
+            { id: 'builtin_settings', command: 'settings', name: tx('修改设置', 'Update Settings'), description: tx('向助手要求读取或更改应用设置项', 'Ask Assistant to read or change app settings'), kind: 'builtin' },
           ];
           const skillItems = installedSkills
             .filter((s) => s.enabled)
@@ -2467,7 +2474,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
             setSlashIdx(0);
           };
           return (
-            <div className="slash-suggest-menu" role="listbox" aria-label="指令与技能提示">
+            <div className="slash-suggest-menu" role="listbox" aria-label={tx('指令与技能提示', 'Commands & skills suggestions')}>
               {allSlash.map((it, idx) => (
                 <button
                   key={it.id}
@@ -2521,10 +2528,10 @@ export const ChatAssistantPane: React.FC<Props> = ({
                   name: s.name,
                   description: s.description || s.name,
                 })),
-                { command: 'search', name: '聚合搜索', description: '使用多引擎联网搜索实时资料' },
-                { command: 'kb', name: '知识库检索', description: '搜索本地及云端知识库文档' },
-                { command: 'diagram', name: '科学绘图', description: '调用 D2/Mermaid/MathPlot/Chemistry/SFG 绘图' },
-                { command: 'settings', name: '修改设置', description: '向助手要求读取或更改应用设置项' },
+                { command: 'search', name: tx('聚合搜索', 'Meta-Search'), description: tx('使用多引擎联网搜索实时资料', 'Search the web using multiple engines') },
+                { command: 'kb', name: tx('知识库检索', 'KB Search'), description: tx('搜索本地及云端知识库文档', 'Search local & cloud Knowledge Base docs') },
+                { command: 'diagram', name: tx('科学绘图', 'Scientific Diagram'), description: tx('调用 D2/Mermaid/MathPlot/Chemistry/SFG 绘图', 'Render D2/Mermaid/MathPlot/Chemistry/SFG diagrams') },
+                { command: 'settings', name: tx('修改设置', 'Update Settings'), description: tx('向助手要求读取或更改应用设置项', 'Ask Assistant to read or change app settings') },
               ].filter(
                 (it) =>
                   !q ||
@@ -2552,7 +2559,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
                   e.preventDefault();
                   const chosen = allSlash[Math.min(slashIdx, allSlash.length - 1)];
                   const prefix = input.slice(0, input.length - slashMatch[1].length - 1);
-                  setInput(`${prefix}/${chosen.command === 'settings' ? 'settings 请帮我' : `${chosen.command} `}`);
+                  setInput(`${prefix}/${chosen.command === 'settings' ? `settings ${tx('请帮我', 'Please help me ')}` : `${chosen.command} `}`);
                   setSlashDismissed(true);
                   return;
                 }
@@ -2585,10 +2592,10 @@ export const ChatAssistantPane: React.FC<Props> = ({
             <button
               type="button"
               className="btn btn-sm icon-tip-btn"
-              data-tip="引用"
+              data-tip={tx('引用', 'Cite')}
               data-tip-pos="top"
               data-tip-align="left"
-              aria-label="引用"
+              aria-label={tx('引用', 'Cite')}
               onClick={() => setShowDocPicker((s) => !s)}
             >
               <AtSign size={14} />
@@ -2596,10 +2603,10 @@ export const ChatAssistantPane: React.FC<Props> = ({
             <label
               className="btn btn-sm icon-tip-btn"
               style={{ cursor: 'pointer' }}
-              data-tip="附件"
+              data-tip={tx('附件', 'Attach')}
               data-tip-pos="top"
               data-tip-align="left"
-              aria-label="附件"
+              aria-label={tx('附件', 'Attach')}
               tabIndex={0}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
@@ -2630,17 +2637,17 @@ export const ChatAssistantPane: React.FC<Props> = ({
                   className="btn btn-primary btn-sm"
                   disabled={!input.trim() || interjecting}
                   onClick={() => void handleInterject()}
-                  title="向当前运行中的对话实时插话"
+                  title={tx('向当前运行中的对话实时插话', 'Send live follow-up')}
                 >
-                  <CornerDownLeft size={12} /> {interjecting ? '发送中' : '插话'}
+                  <CornerDownLeft size={12} /> {interjecting ? tx('发送中', 'Sending') : tx('插话', 'Interject')}
                 </button>
                 <button type="button" className="btn btn-danger btn-sm" onClick={() => void handleAbort()}>
-                  <Square size={12} /> 中断
+                  <Square size={12} /> {tx('中断', 'Stop')}
                 </button>
               </>
             ) : (
               <button className="btn btn-primary btn-sm" type="submit" disabled={!input.trim() && attachments.length === 0}>
-                <Send size={13} /> 发送
+                <Send size={13} /> {tx('发送', 'Send')}
               </button>
             )}
           </div>
@@ -2653,9 +2660,9 @@ export const ChatAssistantPane: React.FC<Props> = ({
             <div className="modal-head">
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Info size={17} color="var(--accent)" />
-                <span className="modal-title">对话统计与会话管理</span>
+                <span className="modal-title">{tx('对话统计与会话管理', 'Chat Stats & Sessions')}</span>
               </div>
-              <button type="button" className="btn btn-icon" onClick={() => setShowInfoModal(false)} aria-label="关闭">
+              <button type="button" className="btn btn-icon" onClick={() => setShowInfoModal(false)} aria-label={tx('关闭', 'Close')}>
                 <X size={16} />
               </button>
             </div>
@@ -2663,25 +2670,25 @@ export const ChatAssistantPane: React.FC<Props> = ({
             {statsOverview && (
               <div className="session-stats-overview">
                 <div className="session-stat-box">
-                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>会话 / 轮次</span>
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{tx('会话 / 轮次', 'Sessions / Turns')}</span>
                   <span className="session-stat-val">{statsOverview.total_sessions} / {statsOverview.turn_count}</span>
                 </div>
                 <div className="session-stat-box">
-                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>输入 / 输出 Token</span>
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{tx('输入 / 输出 Token', 'Input / Output Tokens')}</span>
                   <span className="session-stat-val">
                     {formatCompactTokens(statsOverview.prompt_tokens)} / {formatCompactTokens(statsOverview.completion_tokens)}
                   </span>
                 </div>
                 <div className="session-stat-box">
-                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>均速</span>
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{tx('均速', 'Avg Speed')}</span>
                   <span className="session-stat-val">{(statsOverview.avg_tokens_per_sec || 0).toFixed(1)} tok/s</span>
                 </div>
                 <div className="session-stat-box">
-                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>累计费用</span>
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{tx('累计费用', 'Total Cost')}</span>
                   <span className="session-stat-val">¥{(statsOverview.total_cost || 0).toFixed(4)}</span>
                 </div>
                 <div className="session-stat-box">
-                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>总耗时 / 工具数</span>
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{tx('总耗时 / 工具数', 'Total Time / Tools')}</span>
                   <span className="session-stat-val">
                     {formatCompactDuration(statsOverview.total_duration_ms)} / {statsOverview.tool_calls_count}
                   </span>
@@ -2695,14 +2702,14 @@ export const ChatAssistantPane: React.FC<Props> = ({
                 className={`btn btn-sm ${statsTab === 'active' ? 'btn-primary' : ''}`}
                 onClick={() => setStatsTab('active')}
               >
-                进行中 ({statsSessions.filter((x) => !x.archived).length})
+                {tx('进行中', 'Active')} ({statsSessions.filter((x) => !x.archived).length})
               </button>
               <button
                 type="button"
                 className={`btn btn-sm ${statsTab === 'archived' ? 'btn-primary' : ''}`}
                 onClick={() => setStatsTab('archived')}
               >
-                已归档 ({statsSessions.filter((x) => x.archived).length})
+                {tx('已归档', 'Archived')} ({statsSessions.filter((x) => x.archived).length})
               </button>
             </div>
 
@@ -2769,7 +2776,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
                           <button
                             type="button"
                             className="btn btn-sm"
-                            title="重命名"
+                            title={tx('重命名', 'Rename')}
                             onClick={() => {
                               setModalRenameId(s.id);
                               setModalRenameVal(s.title);
@@ -2780,7 +2787,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
                           <button
                             type="button"
                             className="btn btn-sm"
-                            title={s.archived ? '取消归档' : '归档对话'}
+                            title={s.archived ? tx('取消归档', 'Unarchive') : tx('归档对话', 'Archive Chat')}
                             onClick={() => void handleArchiveInModal(s, !s.archived)}
                           >
                             {s.archived ? <ArchiveRestore size={12} /> : <Archive size={12} />}
@@ -2788,7 +2795,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
                           <button
                             type="button"
                             className="btn btn-sm"
-                            title="删除对话"
+                            title={tx('删除对话', 'Delete Chat')}
                             onClick={() => void handleDeleteInModal(s)}
                           >
                             <Trash2 size={12} />
@@ -2829,10 +2836,10 @@ export const ChatAssistantPane: React.FC<Props> = ({
         storage={activePasswordPrompt?.storage || 'cloud'}
         description={
           activePasswordPrompt?.mode === 'unlock'
-            ? 'Logos 助手需要访问该受保护条目；验证密码直接提交安全后端，明文密码不会发送给 AI 模型（1 小时内免密）。'
+            ? tx('Logos 助手需要访问该受保护条目；验证密码直接提交安全后端，明文密码不会发送给 AI 模型（1 小时内免密）。', 'Logos Assistant needs access to this locked item. Your password is verified locally/backend and never sent to AI (cached for 1 hour).')
             : activePasswordPrompt?.mode === 'set_password'
-            ? '请设置访问密码，明文密码直接保存至安全存储，不会暴露给 AI 对话上下文。'
-            : '请输入当前密码以确认移除访问密码，明文密码仅提交安全后端校验。'
+            ? tx('请设置访问密码，明文密码直接保存至安全存储，不会暴露给 AI 对话上下文。', 'Set a lock password. Plaintext is stored securely and never exposed to AI chat context.')
+            : tx('请输入当前密码以确认移除访问密码，明文密码仅提交安全后端校验。', 'Enter current password to remove lock protection. Plaintext is only verified by secure backend.')
         }
         onClose={() => setActivePasswordPrompt(null)}
         onSuccess={async (res) => {

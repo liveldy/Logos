@@ -125,11 +125,49 @@ const metaSearchCfgKey ctxKey = "logos_auth_metasearch_cfg"
 
 var AllMetaSearchEngines = []string{"searxng", "bing", "baidu", "sogou", "wikipedia", "github", "openalex", "arxiv"}
 
+type MetaSearchEngineSpec struct {
+	ID               string `json:"id"`
+	Name             string `json:"name"`
+	Group            string `json:"group,omitempty"`
+	Kind             string `json:"kind"` // builtin | searxng | json_api | rss | html_generic
+	URLTemplate      string `json:"url_template,omitempty"`
+	Enabled          bool   `json:"enabled"`
+	Builtin          bool   `json:"builtin,omitempty"`
+	JSONResultsPath  string `json:"json_results_path,omitempty"`
+	JSONTitleField   string `json:"json_title_field,omitempty"`
+	JSONURLField     string `json:"json_url_field,omitempty"`
+	JSONSnippetField string `json:"json_snippet_field,omitempty"`
+}
+
+type MetaSearchPresetSpec struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Engines []string `json:"engines"`
+	Limit   int      `json:"limit,omitempty"`
+}
+
 type MetaSearchConfig struct {
-	EnabledEngines []string `json:"enabled_engines"`
-	DefaultPreset  string   `json:"default_preset"`
-	DefaultLimit   int      `json:"default_limit"`
-	SearXNGURL     string   `json:"searxng_url"`
+	EnabledEngines []string               `json:"enabled_engines"`
+	DefaultPreset  string                 `json:"default_preset"`
+	DefaultLimit   int                    `json:"default_limit"`
+	SearXNGURL     string                 `json:"searxng_url"`
+	CustomEngines  []MetaSearchEngineSpec `json:"custom_engines,omitempty"`
+	Presets        []MetaSearchPresetSpec `json:"presets,omitempty"`
+}
+
+func isValidMetaSearchID(s string) bool {
+	if s == "" || len(s) > 48 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		isLower := c >= 'a' && c <= 'z'
+		isDigit := c >= '0' && c <= '9'
+		if !isLower && !isDigit && c != '_' && c != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 func WithMetaSearchConfig(ctx context.Context, cfg MetaSearchConfig) context.Context {
@@ -162,17 +200,59 @@ func ParseMetaSearchMap(prefs map[string]any, fallbackSearXNG string) MetaSearch
 	if !ok {
 		return cfg
 	}
-	validSet := make(map[string]bool, len(AllMetaSearchEngines))
+	knownEngines := make(map[string]bool, len(AllMetaSearchEngines)+8)
 	for _, e := range AllMetaSearchEngines {
-		validSet[e] = true
+		knownEngines[e] = true
 	}
+
+	if rawCustom, ok := m["custom_engines"].([]any); ok && len(rawCustom) > 0 {
+		if b, mErr := json.Marshal(rawCustom); mErr == nil {
+			var parsed []MetaSearchEngineSpec
+			if json.Unmarshal(b, &parsed) == nil {
+				seenCustom := map[string]bool{}
+				var cleaned []MetaSearchEngineSpec
+				for _, eng := range parsed {
+					eng.ID = strings.ToLower(strings.TrimSpace(eng.ID))
+					eng.Name = strings.TrimSpace(eng.Name)
+					eng.Group = strings.TrimSpace(eng.Group)
+					eng.Kind = strings.ToLower(strings.TrimSpace(eng.Kind))
+					eng.URLTemplate = strings.TrimSpace(eng.URLTemplate)
+					if !isValidMetaSearchID(eng.ID) || seenCustom[eng.ID] {
+						continue
+					}
+					if eng.Kind == "" {
+						if knownEngines[eng.ID] {
+							eng.Kind = "builtin"
+						} else {
+							eng.Kind = "html_generic"
+						}
+					}
+					switch eng.Kind {
+					case "builtin", "searxng", "json_api", "rss", "html_generic":
+					default:
+						eng.Kind = "html_generic"
+					}
+					if eng.Name == "" {
+						eng.Name = eng.ID
+					}
+					seenCustom[eng.ID] = true
+					knownEngines[eng.ID] = true
+					cleaned = append(cleaned, eng)
+				}
+				if len(cleaned) > 0 {
+					cfg.CustomEngines = cleaned
+				}
+			}
+		}
+	}
+
 	if arr, ok := m["enabled_engines"].([]any); ok {
 		var picked []string
 		seen := map[string]bool{}
 		for _, item := range arr {
 			if s, ok := item.(string); ok {
 				norm := strings.ToLower(strings.TrimSpace(s))
-				if validSet[norm] && !seen[norm] {
+				if isValidMetaSearchID(norm) && knownEngines[norm] && !seen[norm] {
 					seen[norm] = true
 					picked = append(picked, norm)
 				}
@@ -181,10 +261,59 @@ func ParseMetaSearchMap(prefs map[string]any, fallbackSearXNG string) MetaSearch
 		if len(picked) > 0 {
 			cfg.EnabledEngines = picked
 		}
+	} else if len(cfg.CustomEngines) > 0 {
+		var picked []string
+		for _, ce := range cfg.CustomEngines {
+			if ce.Enabled {
+				picked = append(picked, ce.ID)
+			}
+		}
+		if len(picked) > 0 {
+			cfg.EnabledEngines = picked
+		}
 	}
+
+	if rawPresets, ok := m["presets"].([]any); ok && len(rawPresets) > 0 {
+		if b, mErr := json.Marshal(rawPresets); mErr == nil {
+			var parsed []MetaSearchPresetSpec
+			if json.Unmarshal(b, &parsed) == nil {
+				seenP := map[string]bool{}
+				var cleaned []MetaSearchPresetSpec
+				for _, pr := range parsed {
+					pr.ID = strings.ToLower(strings.TrimSpace(pr.ID))
+					pr.Name = strings.TrimSpace(pr.Name)
+					if !isValidMetaSearchID(pr.ID) || seenP[pr.ID] {
+						continue
+					}
+					if pr.Name == "" {
+						pr.Name = pr.ID
+					}
+					var engs []string
+					seenE := map[string]bool{}
+					for _, eid := range pr.Engines {
+						ne := strings.ToLower(strings.TrimSpace(eid))
+						if isValidMetaSearchID(ne) && !seenE[ne] {
+							seenE[ne] = true
+							engs = append(engs, ne)
+						}
+					}
+					pr.Engines = engs
+					if pr.Limit < 0 || pr.Limit > 50 {
+						pr.Limit = 0
+					}
+					seenP[pr.ID] = true
+					cleaned = append(cleaned, pr)
+				}
+				if len(cleaned) > 0 {
+					cfg.Presets = cleaned
+				}
+			}
+		}
+	}
+
 	if p, ok := m["default_preset"].(string); ok {
 		lp := strings.ToLower(strings.TrimSpace(p))
-		if lp == "all" || lp == "web" || lp == "academic" || lp == "code" {
+		if isValidMetaSearchID(lp) {
 			cfg.DefaultPreset = lp
 		}
 	}
@@ -233,9 +362,17 @@ func MergeMetaSearchConfig(base MetaSearchConfig, ov *MetaSearchConfig) MetaSear
 			"default_preset":  ov.DefaultPreset,
 			"default_limit":   ov.DefaultLimit,
 			"searxng_url":     ov.SearXNGURL,
+			"custom_engines":  ov.CustomEngines,
+			"presets":         ov.Presets,
 		},
 	}
 	merged := ParseMetaSearchMap(raw, base.SearXNGURL)
+	if len(ov.CustomEngines) == 0 && len(base.CustomEngines) > 0 {
+		merged.CustomEngines = append([]MetaSearchEngineSpec(nil), base.CustomEngines...)
+	}
+	if len(ov.Presets) == 0 && len(base.Presets) > 0 {
+		merged.Presets = append([]MetaSearchPresetSpec(nil), base.Presets...)
+	}
 	if len(ov.EnabledEngines) == 0 && len(base.EnabledEngines) > 0 {
 		merged.EnabledEngines = append([]string(nil), base.EnabledEngines...)
 	}

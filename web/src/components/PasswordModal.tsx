@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, KeyRound, Lock, ShieldOff, X } from 'lucide-react';
 import { api } from '../api';
+import { useI18n } from '../i18n';
 import { browserLocalStore } from '../services/localStore';
 import type { LockDescriptor } from '../types';
 
@@ -31,10 +32,10 @@ export interface PasswordModalProps {
   }) => void | Promise<void>;
 }
 
-const TARGET_LABEL: Record<LockDescriptor['target_type'], string> = {
-  doc: '文档',
-  book: '书籍',
-  vault: '资源仓条目',
+const TARGET_LABEL: Record<LockDescriptor['target_type'], { zh: string; en: string }> = {
+  doc: { zh: '文档', en: 'Document' },
+  book: { zh: '书籍', en: 'Book' },
+  vault: { zh: '资源仓条目', en: 'Vault Item' },
 };
 
 export const PasswordModal: React.FC<PasswordModalProps> = ({
@@ -51,6 +52,7 @@ export const PasswordModal: React.FC<PasswordModalProps> = ({
   onClose,
   onSuccess,
 }) => {
+  const { tx } = useI18n();
   const [currentPassword, setCurrentPassword] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -74,25 +76,26 @@ export const PasswordModal: React.FC<PasswordModalProps> = ({
   if (!open) return null;
 
   const effStorage: 'cloud' | 'local' = targetType === 'vault' ? 'cloud' : storage;
-  const displayName = (title || relPath || targetId || TARGET_LABEL[targetType]).trim();
-  const typeLabel = TARGET_LABEL[targetType] || '资源';
+  const targetMeta = TARGET_LABEL[targetType] || { zh: '资源', en: 'Resource' };
+  const typeLabel = tx(targetMeta.zh, targetMeta.en);
+  const displayName = (title || relPath || targetId || typeLabel).trim();
 
   const heading =
     mode === 'unlock'
-      ? `解锁${typeLabel}`
+      ? tx(`解锁${targetMeta.zh}`, `Unlock ${targetMeta.en}`)
       : mode === 'remove'
-      ? `移除${typeLabel}密码`
+      ? tx(`移除${targetMeta.zh}密码`, `Remove ${targetMeta.en} Password`)
       : hasExistingPassword
-      ? `修改${typeLabel}密码`
-      : `设置${typeLabel}密码`;
+      ? tx(`修改${targetMeta.zh}密码`, `Change ${targetMeta.en} Password`)
+      : tx(`设置${targetMeta.zh}密码`, `Lock ${targetMeta.en}`);
 
   const hintText =
     description ||
     (mode === 'unlock'
-      ? '输入密码解锁后，1 小时内本人与 Logos 助手均可免密访问该条目。'
+      ? tx('输入密码解锁后，1 小时内本人与 Logos 助手均可免密访问该条目。', 'Once unlocked, you and Logos Assistant can access this item for 1 hour.')
       : mode === 'remove'
-      ? '验证当前密码后将彻底取消该条目的密码保护。'
-      : '设置密码后将立即锁定生效，且受密码保护的资源无法发布至共享区。');
+      ? tx('验证当前密码后将彻底取消该条目的密码保护。', 'Verify the current password to remove protection.')
+      : tx('设置密码后将立即锁定生效，且受密码保护的资源无法发布至共享区。', 'Locking takes effect immediately. Password-protected items cannot be shared publicly.'));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -101,19 +104,19 @@ export const PasswordModal: React.FC<PasswordModalProps> = ({
 
     if (mode === 'set') {
       if (hasExistingPassword && !currentPassword.trim()) {
-        setErr('请输入原密码');
+        setErr(tx('请输入原密码', 'Please enter current password'));
         return;
       }
       if (!password.trim()) {
-        setErr('请输入新密码');
+        setErr(tx('请输入新密码', 'Please enter new password'));
         return;
       }
       if (password !== confirmPassword) {
-        setErr('两次输入的新密码不一致');
+        setErr(tx('两次输入的新密码不一致', 'Passwords do not match'));
         return;
       }
     } else if (!password.trim()) {
-      setErr('请输入密码');
+      setErr(tx('请输入密码', 'Please enter password'));
       return;
     }
 
@@ -222,7 +225,7 @@ export const PasswordModal: React.FC<PasswordModalProps> = ({
         <button
           type="button"
           className="btn btn-sm"
-          aria-label="关闭"
+          aria-label={tx('关闭', 'Close')}
           disabled={submitting}
           onClick={onClose}
           style={{ border: 'none', background: 'transparent' }}
@@ -239,7 +242,7 @@ export const PasswordModal: React.FC<PasswordModalProps> = ({
         {mode === 'set' && hasExistingPassword && (
           <div>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 500, marginBottom: 4, color: 'var(--text-muted)' }}>
-              原密码
+              {tx('原密码', 'Current Password')}
             </label>
             <input
               ref={firstInputRef}
@@ -247,7 +250,7 @@ export const PasswordModal: React.FC<PasswordModalProps> = ({
               className="input"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              placeholder="请输入原密码"
+              placeholder={tx('请输入原密码', 'Enter current password')}
               autoComplete="current-password"
             />
           </div>
@@ -255,7 +258,7 @@ export const PasswordModal: React.FC<PasswordModalProps> = ({
 
         <div>
           <label style={{ display: 'block', fontSize: 12, fontWeight: 500, marginBottom: 4, color: 'var(--text-muted)' }}>
-            {mode === 'set' ? '新密码' : '密码'}
+            {mode === 'set' ? tx('新密码', 'New Password') : tx('密码', 'Password')}
           </label>
           <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
             <input
@@ -265,12 +268,12 @@ export const PasswordModal: React.FC<PasswordModalProps> = ({
               style={{ paddingRight: 36, width: '100%' }}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder={mode === 'set' ? '输入访问密码' : '请输入密码'}
+              placeholder={mode === 'set' ? tx('输入访问密码', 'Enter access password') : tx('请输入密码', 'Enter password')}
               autoComplete={mode === 'set' ? 'new-password' : 'current-password'}
             />
             <button
               type="button"
-              aria-label={showPwd ? '隐藏密码' : '显示密码'}
+              aria-label={showPwd ? tx('隐藏密码', 'Hide password') : tx('显示密码', 'Show password')}
               onClick={() => setShowPwd((v) => !v)}
               style={{
                 position: 'absolute',
@@ -291,14 +294,14 @@ export const PasswordModal: React.FC<PasswordModalProps> = ({
         {mode === 'set' && (
           <div>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 500, marginBottom: 4, color: 'var(--text-muted)' }}>
-              确认密码
+              {tx('确认密码', 'Confirm Password')}
             </label>
             <input
               type={showPwd ? 'text' : 'password'}
               className="input"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="请再次输入密码"
+              placeholder={tx('请再次输入密码', 'Re-enter password')}
               autoComplete="new-password"
             />
           </div>
@@ -321,14 +324,14 @@ export const PasswordModal: React.FC<PasswordModalProps> = ({
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
             <button type="button" className="btn btn-sm" disabled={submitting} onClick={onClose}>
-              取消
+              {tx('取消', 'Cancel')}
             </button>
             <button
               type="submit"
               className={`btn btn-sm ${mode === 'remove' ? 'btn-danger' : 'btn-primary'}`}
               disabled={submitting}
             >
-              {submitting ? '处理中...' : mode === 'unlock' ? '解锁（1 小时有效）' : mode === 'remove' ? '确认移除' : '确认设密'}
+              {submitting ? tx('处理中...', 'Working...') : mode === 'unlock' ? tx('解锁（1 小时有效）', 'Unlock (1h)') : mode === 'remove' ? tx('确认移除', 'Remove') : tx('确认设密', 'Set Password')}
             </button>
           </div>
         </form>

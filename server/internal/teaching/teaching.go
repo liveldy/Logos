@@ -75,6 +75,7 @@ type Message struct {
 	ID         string         `json:"id"`
 	CourseID   string         `json:"course_id"`
 	LessonID   string         `json:"lesson_id"`
+	ThreadType string         `json:"thread_type"`
 	SenderID   string         `json:"sender_id"`
 	SenderType string         `json:"sender_type"` // human | ai
 	SenderName string         `json:"sender_name"`
@@ -85,10 +86,12 @@ type Message struct {
 }
 
 type CourseDetail struct {
-	Course    Course     `json:"course"`
-	Lessons   []Lesson   `json:"lessons"`
-	Resources []Resource `json:"resources"`
-	Messages  []Message  `json:"messages"`
+	Course    Course       `json:"course"`
+	Lessons   []Lesson     `json:"lessons"`
+	Books     []CourseBook `json:"books"`
+	Docs      []CourseDoc  `json:"docs"`
+	Resources []Resource   `json:"resources"`
+	Messages  []Message    `json:"messages"`
 }
 
 type CreateCourseInput struct {
@@ -424,10 +427,10 @@ func (s *Service) CreateCourse(uid string, in CreateCourseInput) (*CourseDetail,
 		}
 	}
 
-	welcome := fmt.Sprintf("课程《%s》已就绪。当前模式：**%s**。欢迎先点击左侧大纲或直接发出你的第一个问题/讲义。", c.Title, modeLabel(c.Mode))
+	welcome := fmt.Sprintf("课程《%s》已就绪。当前模式：**%s**。此对话为「总控规划智能体」，负责统筹教学大纲与整体进度；点击左侧讲次可随时与「分讲授课子智能体」开展专项学习。", c.Title, modeLabel(c.Mode))
 	if _, err := tx.Exec(`
-		INSERT INTO teaching_messages (id, course_id, lesson_id, sender_id, sender_type, sender_name, role, content, metadata_json, created_at)
-		VALUES (?, ?, '', 'system', 'ai', '教学系统', 'system', ?, '{}', ?)
+		INSERT INTO teaching_messages (id, course_id, lesson_id, thread_type, sender_id, sender_type, sender_name, role, content, metadata_json, created_at)
+		VALUES (?, ?, '', 'coordinator', 'system', 'ai', '总控规划系统', 'system', ?, '{}', ?)
 	`, uuid.NewString(), c.ID, welcome, now); err != nil {
 		return nil, err
 	}
@@ -435,6 +438,7 @@ func (s *Service) CreateCourse(uid string, in CreateCourseInput) (*CourseDetail,
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	_ = s.syncCourseStructuredLibrary(c.ID, true)
 	det, err := s.GetCourseDetail(uid, c.ID)
 	if err != nil {
 		return nil, err
@@ -579,14 +583,16 @@ func (s *Service) GetCourseDetail(uid, courseID string) (*CourseDetail, error) {
 
 	messages := make([]Message, 0)
 	mRows, mErr := s.store.DB.Query(`
-		SELECT id, course_id, lesson_id, sender_id, sender_type, sender_name, role, content, metadata_json, created_at
+		SELECT id, course_id, lesson_id,
+			COALESCE(NULLIF(thread_type, ''), CASE WHEN lesson_id = '' THEN 'coordinator' ELSE 'lesson' END),
+			sender_id, sender_type, sender_name, role, content, metadata_json, created_at
 		FROM teaching_messages WHERE course_id = ? ORDER BY created_at ASC
 	`, courseID)
 	if mErr == nil {
 		for mRows.Next() {
 			var m Message
 			var mRaw string
-			if mRows.Scan(&m.ID, &m.CourseID, &m.LessonID, &m.SenderID, &m.SenderType, &m.SenderName, &m.Role, &m.Content, &mRaw, &m.CreatedAt) == nil {
+			if mRows.Scan(&m.ID, &m.CourseID, &m.LessonID, &m.ThreadType, &m.SenderID, &m.SenderType, &m.SenderName, &m.Role, &m.Content, &mRaw, &m.CreatedAt) == nil {
 				m.Metadata = map[string]any{}
 				if mRaw != "" {
 					_ = json.Unmarshal([]byte(mRaw), &m.Metadata)
@@ -597,6 +603,19 @@ func (s *Service) GetCourseDetail(uid, courseID string) (*CourseDetail, error) {
 		_ = mRows.Close()
 	}
 
+	books, _ := s.listCourseBooksNoLock(courseID)
+	if len(books) == 0 {
+		_ = s.syncCourseStructuredLibrary(courseID, true)
+		books, _ = s.listCourseBooksNoLock(courseID)
+	}
+	docs, _ := s.listCourseDocsNoLock(courseID)
+	if books == nil {
+		books = []CourseBook{}
+	}
+	if docs == nil {
+		docs = []CourseDoc{}
+	}
+
 	mastered := 0
 	for _, l := range lessons {
 		if l.Status == "mastered" {
@@ -605,7 +624,7 @@ func (s *Service) GetCourseDetail(uid, courseID string) (*CourseDetail, error) {
 	}
 	c.LessonCount = len(lessons)
 	c.MasteredCount = mastered
-	return &CourseDetail{Course: *c, Lessons: lessons, Resources: resources, Messages: messages}, nil
+	return &CourseDetail{Course: *c, Lessons: lessons, Books: books, Docs: docs, Resources: resources, Messages: messages}, nil
 }
 
 func (s *Service) UpdateCourse(uid, courseID string, title, subject, goal, level, status, syllabusSummary, lessonPlanMD *string) (*Course, error) {
@@ -669,6 +688,8 @@ func (s *Service) DeleteCourse(uid, courseID string) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 	_, _ = tx.Exec(`DELETE FROM teaching_messages WHERE course_id = ?`, courseID)
+	_, _ = tx.Exec(`DELETE FROM teaching_docs WHERE course_id = ?`, courseID)
+	_, _ = tx.Exec(`DELETE FROM teaching_books WHERE course_id = ?`, courseID)
 	_, _ = tx.Exec(`DELETE FROM teaching_resources WHERE course_id = ?`, courseID)
 	_, _ = tx.Exec(`DELETE FROM teaching_lessons WHERE course_id = ?`, courseID)
 	_, _ = tx.Exec(`DELETE FROM teaching_courses WHERE id = ?`, courseID)
@@ -760,6 +781,7 @@ func (s *Service) upsertLessonInternal(c *Course, in Lesson) (*Lesson, error) {
 			return nil, err
 		}
 		s.recomputeProgress(courseID)
+		_ = s.syncCourseStructuredLibrary(courseID, true)
 		s.emitCourse(c, "lesson_updated")
 		return &l, nil
 	}
@@ -772,6 +794,7 @@ func (s *Service) upsertLessonInternal(c *Course, in Lesson) (*Lesson, error) {
 		return nil, err
 	}
 	s.recomputeProgress(courseID)
+	_ = s.syncCourseStructuredLibrary(courseID, true)
 	s.emitCourse(c, "lesson_updated")
 	var out Lesson
 	_ = s.store.DB.QueryRow(`
@@ -904,10 +927,16 @@ func (s *Service) PostMessage(uid, courseID, lessonID, content string) (*Message
 		role = "teacher"
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
+	cleanLessonID := strings.TrimSpace(lessonID)
+	threadType := "lesson"
+	if cleanLessonID == "" {
+		threadType = "coordinator"
+	}
 	m := &Message{
 		ID:         uuid.NewString(),
 		CourseID:   courseID,
-		LessonID:   strings.TrimSpace(lessonID),
+		LessonID:   cleanLessonID,
+		ThreadType: threadType,
 		SenderID:   uid,
 		SenderType: "human",
 		SenderName: senderName,
@@ -917,9 +946,9 @@ func (s *Service) PostMessage(uid, courseID, lessonID, content string) (*Message
 		CreatedAt:  now,
 	}
 	if _, err := s.store.DB.Exec(`
-		INSERT INTO teaching_messages (id, course_id, lesson_id, sender_id, sender_type, sender_name, role, content, metadata_json, created_at)
-		VALUES (?, ?, ?, ?, 'human', ?, ?, ?, '{}', ?)
-	`, m.ID, m.CourseID, m.LessonID, m.SenderID, m.SenderName, m.Role, m.Content, now); err != nil {
+		INSERT INTO teaching_messages (id, course_id, lesson_id, thread_type, sender_id, sender_type, sender_name, role, content, metadata_json, created_at)
+		VALUES (?, ?, ?, ?, ?, 'human', ?, ?, ?, '{}', ?)
+	`, m.ID, m.CourseID, m.LessonID, m.ThreadType, m.SenderID, m.SenderName, m.Role, m.Content, now); err != nil {
 		return nil, err
 	}
 	_, _ = s.store.DB.Exec(`UPDATE teaching_courses SET updated_at = ? WHERE id = ?`, now, courseID)
@@ -1032,36 +1061,33 @@ func (s *Service) GeneratePlanWithAI(ctx context.Context, uid, courseID string, 
 		}
 	}
 	_, _ = tx.Exec(`
-		INSERT INTO teaching_messages (id, course_id, lesson_id, sender_id, sender_type, sender_name, role, content, metadata_json, created_at)
-		VALUES (?, ?, '', 'ai_tutor', 'ai', 'AI 教学导师', 'ai_tutor', ?, '{"kind":"plan_generated"}', ?)
-	`, uuid.NewString(), c.ID, fmt.Sprintf("已为《%s》生成 **%d 讲** 专属教学大纲与授课方案！可在左侧大纲切换课时并开始 1 对 1 授课、苏格拉底引导或随堂测验。", c.Title, len(parsed.Lessons)), now)
+		INSERT INTO teaching_messages (id, course_id, lesson_id, thread_type, sender_id, sender_type, sender_name, role, content, metadata_json, created_at)
+		VALUES (?, ?, '', 'coordinator', 'ai_tutor', 'ai', '总控规划智能体', 'ai_tutor', ?, '{"kind":"plan_generated"}', ?)
+	`, uuid.NewString(), c.ID, fmt.Sprintf("已为《%s》生成 **%d 讲** 专属教学大纲、授课方案与课程内分讲讲义书籍！总控对话负责全局编排与各讲学情汇总；点击左侧任意课时即可进入「分讲授课子智能体」对话。", c.Title, len(parsed.Lessons)), now)
 
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
 	s.recomputeProgress(c.ID)
+	_ = s.syncCourseStructuredLibrary(c.ID, true)
 	s.emitCourse(&c, "plan_generated")
 	return s.GetCourseDetail(uid, c.ID)
 }
 
-func (s *Service) InvokeAITutor(ctx context.Context, uid, courseID string, eff auth.ResolvedLLM, action, lessonID, prompt string) (*Message, *kb.Document, error) {
+func (s *Service) InvokeAITutor(ctx context.Context, uid, courseID string, eff auth.ResolvedLLM, action, lessonID, prompt string) (*Message, *CourseDoc, error) {
 	detail, err := s.GetCourseDetail(uid, courseID)
 	if err != nil {
 		return nil, nil, err
 	}
 	c := detail.Course
 	var activeLesson *Lesson
-	for i := range detail.Lessons {
-		if lessonID != "" && detail.Lessons[i].ID == lessonID {
-			activeLesson = &detail.Lessons[i]
-			break
+	if strings.TrimSpace(lessonID) != "" {
+		for i := range detail.Lessons {
+			if detail.Lessons[i].ID == lessonID {
+				activeLesson = &detail.Lessons[i]
+				break
+			}
 		}
-		if activeLesson == nil && detail.Lessons[i].Status == "in_progress" {
-			activeLesson = &detail.Lessons[i]
-		}
-	}
-	if activeLesson == nil && len(detail.Lessons) > 0 {
-		activeLesson = &detail.Lessons[0]
 	}
 
 	if prompt != "" && action != "generate_quiz" {
@@ -1069,11 +1095,21 @@ func (s *Service) InvokeAITutor(ctx context.Context, uid, courseID string, eff a
 	}
 
 	var history strings.Builder
-	start := 0
-	if len(detail.Messages) > 10 {
-		start = len(detail.Messages) - 10
+	var scopedMsgs []Message
+	for _, m := range detail.Messages {
+		if activeLesson != nil {
+			if m.LessonID == activeLesson.ID {
+				scopedMsgs = append(scopedMsgs, m)
+			}
+		} else if m.ThreadType == "coordinator" || m.LessonID == "" {
+			scopedMsgs = append(scopedMsgs, m)
+		}
 	}
-	for _, m := range detail.Messages[start:] {
+	start := 0
+	if len(scopedMsgs) > 10 {
+		start = len(scopedMsgs) - 10
+	}
+	for _, m := range scopedMsgs[start:] {
 		history.WriteString(fmt.Sprintf("[%s (%s)]: %s\n", m.SenderName, m.Role, m.Content))
 	}
 
@@ -1089,7 +1125,7 @@ func (s *Service) InvokeAITutor(ctx context.Context, uid, courseID string, eff a
 		resCtx.WriteString(fmt.Sprintf("- %s (%s): %s\n", r.Title, r.Kind, firstNonEmpty(r.ContentPreview, r.Summary)))
 	}
 
-	var createdQuizDoc *kb.Document
+	var createdQuizDoc *CourseDoc
 	var sysPrompt, userPrompt string
 	if action == "generate_quiz" {
 		sysPrompt = `你是测验命题专家。请基于当前课程大纲与课时重点，直接输出符合 Logos 测验工坊标准的纯 Markdown 测验试卷（包含单选题/多选题/判断题/填空或排序题、分值标记如（10分）、以及每题后的标准化「答案：」与「解析：」块），不要输出额外闲聊。`
@@ -1099,33 +1135,24 @@ func (s *Service) InvokeAITutor(ctx context.Context, uid, courseID string, eff a
 		if err != nil {
 			return nil, nil, err
 		}
-		if s.kbMgr != nil {
-			quizTitle := fmt.Sprintf("%s · 随堂测验", c.Title)
-			if activeLesson != nil {
-				quizTitle = fmt.Sprintf("%s · %s 随堂测验", c.Title, activeLesson.Title)
-			}
-			slugPath := fmt.Sprintf("教学测验/%s_%s.md", sanitizeSimpleName(quizTitle), uuid.NewString()[:4])
-			doc, kErr := s.kbMgr.CreateFor(uid, "", slugPath, quizTitle, content, []string{"教学", "测验"}, "AI 导师")
-			if kErr == nil {
-				createdQuizDoc = doc
-				_, _ = s.AddResource(uid, courseID, Resource{
-					Kind:           "quiz",
-					RefID:          doc.ID,
-					Title:          quizTitle,
-					Summary:        "AI 生成的随堂检测卷（已保存至知识库，可在测验工坊直接作答）",
-					ContentPreview: truncateRunes(content, 400),
-				})
-				if activeLesson != nil {
-					_, _ = s.store.DB.Exec(`UPDATE teaching_lessons SET quiz_doc_id = ? WHERE id = ?`, doc.ID, activeLesson.ID)
-				}
-			}
+		quizTitle := fmt.Sprintf("%s · 随堂测验", c.Title)
+		if activeLesson != nil {
+			quizTitle = fmt.Sprintf("%s · %s 随堂测验", c.Title, activeLesson.Title)
 		}
-		msgBody := fmt.Sprintf("已为本节生成随堂检测卷：**%s**，已存入教学资源与知识库，点击右侧「立即在测验工坊作答」即可实时答题批改！\n\n<details><summary>预览试卷内容</summary>\n\n%s\n\n</details>",
+		lid := ""
+		if activeLesson != nil {
+			lid = activeLesson.ID
+		}
+		_, qDoc, qErr := s.CreateCourseQuizDoc(uid, courseID, lid, quizTitle, content, "AI 生成的随堂检测卷（已存入本课程「随堂测验卷集」书籍，可直接作答）")
+		if qErr == nil && qDoc != nil {
+			createdQuizDoc = qDoc
+		}
+		msgBody := fmt.Sprintf("已为本节生成随堂检测卷：**%s**，已存入本课程内部「随堂测验卷集」书籍，点击「立即在测验工坊作答」即可实时答题批改！\n\n<details><summary>预览试卷内容</summary>\n\n%s\n\n</details>",
 			firstNonEmpty(func() string {
 				if createdQuizDoc != nil {
 					return createdQuizDoc.Title
 				}
-				return "随堂测验"
+				return quizTitle
 			}()), content)
 		msg, _, sErr := s.saveAIMessage(c, activeLesson, msgBody, map[string]any{"action": action, "quiz_doc_id": func() string {
 			if createdQuizDoc != nil {
@@ -1144,8 +1171,10 @@ func (s *Service) InvokeAITutor(ctx context.Context, uid, courseID string, eff a
 	default:
 		if c.Mode == "human_to_human" {
 			sysPrompt = "你是好友 1 对 1 教学房间中的 AI 智能助教，擅长根据师生对话补充核心原理讲解、板书示例与练习思路。"
+		} else if activeLesson == nil {
+			sysPrompt = "你是本课程的「总控规划智能体」，负责统筹全局教学大纲、方案节奏、阶段性学情把控与跨讲次调度，保持条理清晰。"
 		} else {
-			sysPrompt = "你是专属 1 对 1 AI 导师，擅长由浅入深拆解概念、举出清晰类比与可验证例子，并适时检查学习者是否理解。"
+			sysPrompt = "你是专属本讲次的「分讲授课子智能体」，擅长由浅入深拆解本讲概念、举出清晰类比与可验证例子，并适时检查学习者是否理解。"
 		}
 	}
 	userPrompt = fmt.Sprintf("课程：《%s》（%s · %s）\n教学大纲：%s\n%s\n绑定资源：\n%s\n近期课堂记录：\n%s\n当前输入/指令：%s",
@@ -1158,10 +1187,16 @@ func (s *Service) InvokeAITutor(ctx context.Context, uid, courseID string, eff a
 	return s.saveAIMessage(c, activeLesson, reply, map[string]any{"action": action})
 }
 
-func (s *Service) saveAIMessage(c Course, activeLesson *Lesson, content string, meta map[string]any) (*Message, *kb.Document, error) {
+func (s *Service) saveAIMessage(c Course, activeLesson *Lesson, content string, meta map[string]any) (*Message, *CourseDoc, error) {
 	lid := ""
+	threadType := "coordinator"
+	senderName := "总控规划智能体"
 	if activeLesson != nil {
 		lid = activeLesson.ID
+		threadType = "lesson"
+		senderName = "授课子智能体"
+	} else if c.Mode == "human_to_human" {
+		senderName = "AI 教学导师"
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	metaBytes, _ := json.Marshal(meta)
@@ -1169,18 +1204,19 @@ func (s *Service) saveAIMessage(c Course, activeLesson *Lesson, content string, 
 		ID:         uuid.NewString(),
 		CourseID:   c.ID,
 		LessonID:   lid,
+		ThreadType: threadType,
 		SenderID:   "ai_tutor",
 		SenderType: "ai",
-		SenderName: "AI 教学导师",
+		SenderName: senderName,
 		Role:       "ai_tutor",
 		Content:    content,
 		Metadata:   meta,
 		CreatedAt:  now,
 	}
 	if _, err := s.store.DB.Exec(`
-		INSERT INTO teaching_messages (id, course_id, lesson_id, sender_id, sender_type, sender_name, role, content, metadata_json, created_at)
-		VALUES (?, ?, ?, ?, 'ai', ?, 'ai_tutor', ?, ?, ?)
-	`, m.ID, m.CourseID, m.LessonID, m.SenderID, m.SenderName, m.Content, string(metaBytes), now); err != nil {
+		INSERT INTO teaching_messages (id, course_id, lesson_id, thread_type, sender_id, sender_type, sender_name, role, content, metadata_json, created_at)
+		VALUES (?, ?, ?, ?, ?, 'ai', ?, 'ai_tutor', ?, ?, ?)
+	`, m.ID, m.CourseID, m.LessonID, m.ThreadType, m.SenderID, m.SenderName, m.Content, string(metaBytes), now); err != nil {
 		return nil, nil, err
 	}
 	_, _ = s.store.DB.Exec(`UPDATE teaching_courses SET updated_at = ? WHERE id = ?`, now, c.ID)

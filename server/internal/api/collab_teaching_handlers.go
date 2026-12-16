@@ -534,6 +534,97 @@ func (s *Server) handleTeachingExportBook(w http.ResponseWriter, r *http.Request
 	writeJSON(w, 200, map[string]any{"ok": true, "book": bk})
 }
 
+func (s *Server) handleTeachingUpsertBook(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireRegisteredUID(w, r)
+	if !ok {
+		return
+	}
+	var in teaching.CourseBook
+	if err := json.NewDecoder(io.LimitReader(r.Body, 512<<10)).Decode(&in); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	bk, err := s.teachSvc.UpsertCourseBook(uid, r.PathValue("id"), in)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "book": bk})
+}
+
+func (s *Server) handleTeachingDeleteBook(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireRegisteredUID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.teachSvc.DeleteCourseBook(uid, r.PathValue("id"), r.PathValue("bookId")); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (s *Server) handleTeachingGetDoc(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireRegisteredUID(w, r)
+	if !ok {
+		return
+	}
+	doc, err := s.teachSvc.GetCourseDoc(uid, r.PathValue("id"), r.PathValue("docId"))
+	if err != nil {
+		writeErr(w, 404, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "doc": doc})
+}
+
+func (s *Server) handleTeachingUpsertDoc(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireRegisteredUID(w, r)
+	if !ok {
+		return
+	}
+	var in teaching.CourseDoc
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4<<20)).Decode(&in); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	doc, err := s.teachSvc.UpsertCourseDoc(uid, r.PathValue("id"), in)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "doc": doc})
+}
+
+func (s *Server) handleTeachingDeleteDoc(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireRegisteredUID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.teachSvc.DeleteCourseDoc(uid, r.PathValue("id"), r.PathValue("docId")); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (s *Server) handleTeachingReportToCoordinator(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireRegisteredUID(w, r)
+	if !ok {
+		return
+	}
+	var in teaching.SubAgentReport
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&in); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	msg, doc, err := s.teachSvc.ReportLessonToCoordinator(uid, r.PathValue("id"), in.LessonID, in)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "message": msg, "doc": doc})
+}
+
 // --- Collaborative Authoring Handlers ---
 
 func (s *Server) handleCollabListProjects(w http.ResponseWriter, r *http.Request) {

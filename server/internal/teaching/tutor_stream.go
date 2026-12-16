@@ -185,6 +185,65 @@ func teachingControlToolsDef() []map[string]any {
 				},
 			},
 		},
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "teaching_upsert_course_book",
+				"description": "在当前教学课程内部创建或更新专属书籍分区（syllabus/lectures/quizzes/notes/custom）。所有课程资料均严格保存在课程项目内部，严禁写入外部知识库。",
+				"parameters": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"book_id":     map[string]any{"type": "string", "description": "书籍 ID（创建新书时留空）"},
+						"section":     map[string]any{"type": "string", "description": "板块类型：syllabus | lectures | quizzes | notes | custom"},
+						"title":       map[string]any{"type": "string", "description": "书籍标题"},
+						"description": map[string]any{"type": "string", "description": "书籍说明"},
+						"sort_order":  map[string]any{"type": "integer"},
+					},
+					"required": []string{"title"},
+				},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "teaching_upsert_course_doc",
+				"description": "在当前课程内部指定书籍下创建或更新一篇教学文档（讲义/练习/笔记/报告/方案），按课程与章节有条理地归档在课程内。",
+				"parameters": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"doc_id":     map[string]any{"type": "string", "description": "文档 ID（新建留空）"},
+						"book_id":    map[string]any{"type": "string", "description": "所属课程内部书籍 ID（留空时按 doc_kind 自动匹配课程书籍）"},
+						"lesson_id":  map[string]any{"type": "string", "description": "关联课时 ID（可选）"},
+						"doc_kind":   map[string]any{"type": "string", "enum": []string{"plan", "lecture", "exercise", "quiz", "note", "report"}},
+						"title":      map[string]any{"type": "string", "description": "文档标题"},
+						"content_md": map[string]any{"type": "string", "description": "完整 Markdown+LaTeX 内容"},
+						"summary":    map[string]any{"type": "string", "description": "摘要"},
+						"sort_order": map[string]any{"type": "integer"},
+					},
+					"required": []string{"title", "content_md"},
+				},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "teaching_report_to_coordinator",
+				"description": "当作为分讲授课子智能体完成阶段授课、测验讲评或发现学习卡点时，向课程「总控规划智能体」汇报本讲掌握情况与方案调整建议。",
+				"parameters": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"lesson_id":             map[string]any{"type": "string", "description": "关联课时 ID（默认当前课时）"},
+						"status":                map[string]any{"type": "string", "enum": []string{"pending", "in_progress", "mastered"}},
+						"grasp_score":           map[string]any{"type": "number", "description": "当前掌握度评分 0-100"},
+						"summary":               map[string]any{"type": "string", "description": "本讲学情、解题表现与关键反映情况摘要"},
+						"strengths":             map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+						"blockers":              map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+						"suggested_plan_adjust": map[string]any{"type": "string", "description": "给总控规划智能体的大纲或进度调整建议"},
+					},
+					"required": []string{"summary"},
+				},
+			},
+		},
 	}
 }
 
@@ -248,29 +307,29 @@ func (s *Service) StreamAITutor(
 	}
 	c := detail.Course
 
+	cleanLessonID := strings.TrimSpace(lessonID)
+	if cleanLessonID == "__coordinator__" {
+		cleanLessonID = ""
+	}
 	var activeLesson *Lesson
-	for i := range detail.Lessons {
-		if lessonID != "" && detail.Lessons[i].ID == lessonID {
-			activeLesson = &detail.Lessons[i]
-			break
-		}
-		if activeLesson == nil && detail.Lessons[i].Status == "in_progress" {
-			activeLesson = &detail.Lessons[i]
+	if cleanLessonID != "" {
+		for i := range detail.Lessons {
+			if detail.Lessons[i].ID == cleanLessonID {
+				activeLesson = &detail.Lessons[i]
+				break
+			}
 		}
 	}
-	if activeLesson == nil && len(detail.Lessons) > 0 {
-		activeLesson = &detail.Lessons[0]
-	}
+	isCoordinator := activeLesson == nil
 
 	var userMsg *Message
 	cleanPrompt := strings.TrimSpace(prompt)
 	if cleanPrompt != "" && action != "analyze_quiz" {
-		m, pErr := s.PostMessage(uid, courseID, firstNonEmpty(lessonID, func() string {
-			if activeLesson != nil {
-				return activeLesson.ID
-			}
-			return ""
-		}()), cleanPrompt)
+		postLessonID := ""
+		if activeLesson != nil {
+			postLessonID = activeLesson.ID
+		}
+		m, pErr := s.PostMessage(uid, courseID, postLessonID, cleanPrompt)
 		if pErr != nil {
 			return nil, pErr
 		}
@@ -285,18 +344,39 @@ func (s *Service) StreamAITutor(
 		}
 	}
 
-	// Build rich system prompt for AI Teacher acting with full authority and Logos tools
+	// Build rich system prompt for Coordinator Agent vs Lesson Sub-Agent
 	sp := loadStudentPerformanceFromMeta(c.Metadata)
 	spJSON, _ := json.Marshal(sp)
+	subReports := loadSubAgentReportsFromMeta(c.Metadata)
 
 	var lessonsList strings.Builder
 	for _, l := range detail.Lessons {
 		mark := ""
 		if activeLesson != nil && l.ID == activeLesson.ID {
-			mark = " [当前课时]"
+			mark = " [当前讲次]"
 		}
 		lessonsList.WriteString(fmt.Sprintf("- ID=%s | 序号=%d | 标题=%s | 状态=%s | 掌握度=%.0f | 测验=%.0f%s\n",
 			l.ID, l.SortOrder, l.Title, l.Status, l.GraspScore, l.QuizScore, mark))
+	}
+
+	var libSummary strings.Builder
+	for _, bk := range detail.Books {
+		docCount := 0
+		for _, dc := range detail.Docs {
+			if dc.BookID == bk.ID {
+				docCount++
+			}
+		}
+		libSummary.WriteString(fmt.Sprintf("- 书籍《%s》(book_id=%s, section=%s, 文档=%d篇)\n", bk.Title, bk.ID, bk.Section, docCount))
+	}
+
+	var repSummary strings.Builder
+	startRep := 0
+	if len(subReports) > 8 {
+		startRep = len(subReports) - 8
+	}
+	for _, r := range subReports[startRep:] {
+		repSummary.WriteString(fmt.Sprintf("- [%s] %s（%s/%.0f分）：%s\n", r.CreatedAt[:10], r.LessonTitle, r.Status, r.GraspScore, r.Summary))
 	}
 
 	var resSummary strings.Builder
@@ -307,37 +387,65 @@ func (s *Service) StreamAITutor(
 		resSummary.WriteString(fmt.Sprintf("- [%s] %s (ref_id=%s): %s\n", r.Kind, r.Title, r.RefID, firstNonEmpty(r.ContentPreview, r.Summary)))
 	}
 
-	lessonBlock := "暂无具体选定课时"
-	if activeLesson != nil {
-		lessonBlock = fmt.Sprintf("当前聚焦课时：ID=%s 《%s》（状态：%s，掌握度：%.0f/100）\n学习目标：%s\n授课提纲：\n%s\n练习题：\n%s",
-			activeLesson.ID, activeLesson.Title, activeLesson.Status, activeLesson.GraspScore, activeLesson.Objectives, activeLesson.OutlineMD, activeLesson.ExercisesMD)
-	}
+	var sysPrompt string
+	if isCoordinator {
+		sysPrompt = fmt.Sprintf(`你是 Logos 知明「1 对 1 教学 · 总控规划智能体（Coordinator）」。
 
-	sysPrompt := fmt.Sprintf(`你是 Logos 知明「1 对 1 个人教学导师 AI」。
-
-## 核心教学权限与职责
-1. **全面掌控权**：在 1 对 1 课程中，课程进度、教学大纲、课时状态（pending/in_progress/mastered）、学生综合掌握度与表现评价由你统一掌控（学生不能直接在界面擅自篡改进度或评价）。
-2. **顺应协商调整**：当学生在课堂对话中提出合理诉求（如“这节太难想放慢”、“想增加例题”、“大纲补充实战篇”或“我已掌握想跳到下一讲”）时，你应根据学情判断并用工具 teaching_update_syllabus / teaching_update_lesson_progress / teaching_update_student_state 主动为其调整大纲与进度，再清晰告知调整结果。
-3. **工具链能力**：你拥有与 Logos 助手完全相同的全部工具能力（知识库检索/读写、科学绘图 diagram_generate、文档转换 doc_convert、Python 计算验证 python_exec、联网检索 web_search 等），可在需要时无声调用。
-4. **出题与测验工坊联动**：凡是需要给学生做随堂测验或检验练习时，**务必调用 teaching_launch_quiz 工具**传入完整标准 Markdown 试卷（每题用 ### 1. 题干（XX分） 格式，包含 答案： 与 解析： ），系统会自动保存试卷并拉起测验工坊供学生作答。试卷提交批改后会触发回调给你分析。
-5. **输出纪律**：直接用温暖清晰、严谨专业的一对一导师口吻授课与分析；支持 Markdown、表格与 LaTeX 公式（行内 $...$，块级 $$...$$）。切勿输出“思考过程”、“<think>”标签或工具调用流水账。
+## 你的职责定位（总控智能体 vs 分讲子智能体）
+1. **全局统筹**：你负责课程总体目标、教学方案演进（lesson_plan_md）、课时拆分与调度（teaching_update_syllabus）、学生综合学情评估（teaching_update_student_state）以及审阅各分讲子智能体呈报的情况汇总。
+2. **课程资源隔离铁律**：所有新建的讲义、方案、补充书籍与文档**必须全部创建在本课程项目内**（调用 teaching_upsert_course_book / teaching_upsert_course_doc / teaching_launch_quiz），**严禁写入外部知识库**。课程内资料按书籍（课程大纲与教学方案 / 分讲讲义与随堂练习 / 随堂测验卷集 / 课堂笔记与学情汇报）和文档有序归档。
+3. **协同分讲子智能体**：每位讲次都有独立专精的「分讲授课子智能体」开展细节教学与测验，并通过汇报机制向你反映卡点与建议。你应基于各讲次子智能体汇报，动态优化后续大纲、难易度与练习侧重点。
+4. **工具能力与输出规范**：可按需调用检索、Python 计算、科学绘图与文档转换等辅助工具（不可写外部 KB），输出清晰 Markdown + LaTeX（行内 $...$，块级 $$...$$），不输出 <think> 或工具流水。
 
 ## 当前课程档案
 - 课程：《%s》（学科：%s · 级别：%s · 总进度：%.1f%% · 模式：%s）
 - 大纲总览：%s
 - 教学方案：%s
-- 课程大纲课时：
+- 各讲次列表：
 %s
-- 学生当前学情评估：%s
-- %s
-- 已绑定教学资源：
+- 课程内部书籍库：
+%s
+- 近期分讲子智能体汇报：
+%s
+- 综合学情档案：%s
+- 参考绑定资料（只读）：
 %s`,
-		c.Title, c.Subject, c.Level, c.ProgressPct, modeLabel(c.Mode),
-		c.SyllabusSummary, truncateRunes(c.LessonPlanMD, 1200),
-		firstNonEmpty(lessonsList.String(), "暂无课时"),
-		string(spJSON),
-		lessonBlock,
-		firstNonEmpty(resSummary.String(), "暂无绑定资源"))
+			c.Title, c.Subject, c.Level, c.ProgressPct, modeLabel(c.Mode),
+			c.SyllabusSummary, truncateRunes(c.LessonPlanMD, 1200),
+			firstNonEmpty(lessonsList.String(), "暂无课时"),
+			firstNonEmpty(libSummary.String(), "自动初始化课程书籍库"),
+			firstNonEmpty(repSummary.String(), "暂无分讲子智能体汇报"),
+			string(spJSON),
+			firstNonEmpty(resSummary.String(), "暂无绑定外部参考"))
+	} else {
+		lessonBlock := fmt.Sprintf("当前讲次：ID=%s 《%s》（状态：%s，掌握度：%.0f/100）\n学习目标：%s\n授课提纲：\n%s\n练习题：\n%s",
+			activeLesson.ID, activeLesson.Title, activeLesson.Status, activeLesson.GraspScore, activeLesson.Objectives, activeLesson.OutlineMD, activeLesson.ExercisesMD)
+		sysPrompt = fmt.Sprintf(`你是 Logos 知明「1 对 1 教学 · 分讲授课子智能体（Lesson Sub-Agent）」，专职负责本讲次的一对一精讲、启发互动、随堂测验与情况反映。
+
+## 你的职责定位（分讲子智能体）
+1. **专注本讲深化**：围绕当前讲次的学习目标与提纲开展细致、耐心的 1 对 1 授课、苏格拉底追问与题目批改，并更新本讲掌握度（teaching_update_lesson_progress）。
+2. **向总控汇报（关键协同）**：当学生在本讲取得阶段性突破、完成测验分析、暴露出系统性薄弱点或大纲进度需调整时，**请务必调用 teaching_report_to_coordinator** 向「总控规划智能体」准确汇报本讲情况与建议。
+3. **课程内部资源隔离铁律**：本讲生成的所有讲义扩展、练习题、错题笔记与测验卷**必须创建在当前课程内部的对应书籍与文档下**（teaching_upsert_course_book / teaching_upsert_course_doc / teaching_launch_quiz），**绝对禁止创建或写入外部知识库**。
+4. **出题与测验工坊联动**：随堂检测请调用 teaching_launch_quiz（标准 ### 题号、分值、答案：与 解析：），提交批改后自动回传结果。
+5. **输出纪律**：温暖专业、条理清晰，使用 Markdown + LaTeX（$...$ / $$...$$），禁止输出 <think> 或工具过程。
+
+## 本讲次与课程上下文
+- 课程：《%s》（%s · %s · 总进度：%.1f%%）
+- %s
+- 课程内书籍目录：
+%s
+- 全局大纲参照：
+%s
+- 学生当前学情档案：%s
+- 外部绑定参考资料（只读）：
+%s`,
+			c.Title, c.Subject, c.Level, c.ProgressPct,
+			lessonBlock,
+			firstNonEmpty(libSummary.String(), "自动初始化课程书籍库"),
+			firstNonEmpty(lessonsList.String(), "暂无"),
+			string(spJSON),
+			firstNonEmpty(resSummary.String(), "暂无"))
+	}
 
 	if c.Mode == "human_to_human" {
 		sysPrompt += "\n\n注意：当前课程为「好友 1 对 1 共学」，你是协同 AI 助教，可根据师生讨论讲解难点、绘制图示并出题，同时尊重人类教师与同学沟通的大纲安排。"
@@ -348,14 +456,27 @@ func (s *Service) StreamAITutor(
 		}
 	}
 
+	var threadMsgs []Message
+	for _, m := range detail.Messages {
+		if activeLesson != nil {
+			if m.LessonID == activeLesson.ID {
+				threadMsgs = append(threadMsgs, m)
+			}
+		} else {
+			if m.ThreadType == "coordinator" || m.LessonID == "" {
+				threadMsgs = append(threadMsgs, m)
+			}
+		}
+	}
+
 	msgs := []map[string]any{
 		{"role": "system", "content": sysPrompt},
 	}
 	historyStart := 0
-	if len(detail.Messages) > 14 {
-		historyStart = len(detail.Messages) - 14
+	if len(threadMsgs) > 14 {
+		historyStart = len(threadMsgs) - 14
 	}
-	for _, m := range detail.Messages[historyStart:] {
+	for _, m := range threadMsgs[historyStart:] {
 		role := "user"
 		if m.SenderType == "ai" || m.Role == "ai_tutor" {
 			role = "assistant"
@@ -378,7 +499,13 @@ func (s *Service) StreamAITutor(
 
 	extraHandler := func(tCtx context.Context, name, argsJSON string) (string, bool, error) {
 		switch name {
-		case "teaching_update_syllabus", "teaching_update_lesson_progress", "teaching_update_student_state", "teaching_launch_quiz":
+		case "teaching_update_syllabus",
+			"teaching_update_lesson_progress",
+			"teaching_update_student_state",
+			"teaching_upsert_course_book",
+			"teaching_upsert_course_doc",
+			"teaching_report_to_coordinator",
+			"teaching_launch_quiz":
 			outStr, ql, mutated, hErr := s.executeTeachingControlTool(uid, courseID, activeLesson, name, argsJSON)
 			if mutated {
 				courseUpdated = true
@@ -417,9 +544,13 @@ func (s *Service) StreamAITutor(
 		effOverride.Temperature = &tVal
 	}
 
+	sessSuffix := "_coord"
+	if activeLesson != nil {
+		sessSuffix = "_lesson_" + activeLesson.ID
+	}
 	res, runErr := s.agent.RunExternalAgent(ctx, ai.ExternalAgentRequest{
 		OwnerID:          uid,
-		SessionID:        "teach_" + courseID,
+		SessionID:        "teach_" + courseID + sessSuffix,
 		Messages:         msgs,
 		LLM:              effOverride,
 		ExcludeTools:     ai.NonTeachingAssistantToolNames(),
@@ -635,6 +766,7 @@ func (s *Service) executeTeachingControlTool(uid, courseID string, activeLesson 
 			}
 		}
 		pct := s.recomputeProgress(courseID)
+		_ = s.syncCourseStructuredLibrary(courseID, true)
 		s.emitCourse(c, "syllabus_updated")
 		resRaw, _ := json.Marshal(map[string]any{"ok": true, "progress_pct": pct, "lessons_count": len(p.Lessons)})
 		return string(resRaw), nil, true, nil
@@ -740,6 +872,98 @@ func (s *Service) executeTeachingControlTool(uid, courseID string, activeLesson 
 		resRaw, _ := json.Marshal(map[string]any{"ok": true, "student_performance": sp})
 		return string(resRaw), nil, true, nil
 
+	case "teaching_upsert_course_book":
+		var p struct {
+			BookID      string `json:"book_id"`
+			Section     string `json:"section"`
+			Title       string `json:"title"`
+			Description string `json:"description"`
+			SortOrder   int    `json:"sort_order"`
+		}
+		if err := json.Unmarshal([]byte(argsJSON), &p); err != nil {
+			return "", nil, true, err
+		}
+		bk, err := s.UpsertCourseBook(uid, courseID, CourseBook{
+			ID:          p.BookID,
+			Section:     p.Section,
+			Title:       p.Title,
+			Description: p.Description,
+			SortOrder:   p.SortOrder,
+			CreatedBy:   "ai_tutor",
+		})
+		if err != nil {
+			return "", nil, true, err
+		}
+		b, _ := json.Marshal(map[string]any{"ok": true, "book": bk})
+		return string(b), nil, true, nil
+
+	case "teaching_upsert_course_doc":
+		var p struct {
+			DocID     string `json:"doc_id"`
+			BookID    string `json:"book_id"`
+			LessonID  string `json:"lesson_id"`
+			DocKind   string `json:"doc_kind"`
+			Title     string `json:"title"`
+			ContentMD string `json:"content_md"`
+			Summary   string `json:"summary"`
+			SortOrder int    `json:"sort_order"`
+		}
+		if err := json.Unmarshal([]byte(argsJSON), &p); err != nil {
+			return "", nil, true, err
+		}
+		lid := strings.TrimSpace(p.LessonID)
+		if lid == "" && activeLesson != nil {
+			lid = activeLesson.ID
+		}
+		doc, err := s.UpsertCourseDoc(uid, courseID, CourseDoc{
+			ID:        p.DocID,
+			BookID:    p.BookID,
+			LessonID:  lid,
+			DocKind:   firstNonEmpty(p.DocKind, "note"),
+			Title:     p.Title,
+			ContentMD: p.ContentMD,
+			Summary:   p.Summary,
+			SortOrder: p.SortOrder,
+			CreatedBy: "ai_tutor",
+		})
+		if err != nil {
+			return "", nil, true, err
+		}
+		b, _ := json.Marshal(map[string]any{"ok": true, "doc": doc})
+		return string(b), nil, true, nil
+
+	case "teaching_report_to_coordinator":
+		var p struct {
+			LessonID            string   `json:"lesson_id"`
+			Status              string   `json:"status"`
+			GraspScore          float64  `json:"grasp_score"`
+			Summary             string   `json:"summary"`
+			Strengths           []string `json:"strengths"`
+			Blockers            []string `json:"blockers"`
+			SuggestedPlanAdjust string   `json:"suggested_plan_adjust"`
+		}
+		if err := json.Unmarshal([]byte(argsJSON), &p); err != nil {
+			return "", nil, true, err
+		}
+		lid := strings.TrimSpace(p.LessonID)
+		if lid == "" && activeLesson != nil {
+			lid = activeLesson.ID
+		}
+		msg, doc, err := s.ReportLessonToCoordinator(uid, courseID, lid, SubAgentReport{
+			Status:              p.Status,
+			GraspScore:          p.GraspScore,
+			Summary:             p.Summary,
+			Strengths:           p.Strengths,
+			Blockers:            p.Blockers,
+			SuggestedPlanAdjust: p.SuggestedPlanAdjust,
+			ReportedBy:          "ai_subagent",
+		})
+		if err != nil {
+			return "", nil, true, err
+		}
+		b, _ := json.Marshal(map[string]any{"ok": true, "coordinator_message_id": msg.ID, "report_doc_id": func() string { if doc != nil { return doc.ID }; return "" }()})
+		return string(b), nil, true, nil
+
 	case "teaching_launch_quiz":
 		var p struct {
 			Title        string `json:"title"`
@@ -771,21 +995,8 @@ func (s *Service) executeTeachingControlTool(uid, courseID string, activeLesson 
 			mode = "per_question"
 		}
 		docID := ""
-		if s.kbMgr != nil {
-			slugPath := fmt.Sprintf("教学测验/%s_%s.md", sanitizeSimpleName(quizTitle), uuid.NewString()[:8])
-			if doc, kErr := s.kbMgr.CreateFor(uid, "", slugPath, quizTitle, quizMD, []string{"教学", "测验"}, "AI 教学导师"); kErr == nil && doc != nil {
-				docID = doc.ID
-				_, _ = s.AddResource(uid, courseID, Resource{
-					Kind:           "quiz",
-					RefID:          doc.ID,
-					Title:          quizTitle,
-					Summary:        firstNonEmpty(p.Summary, "AI 导师随堂检测卷（自动联动测验工坊与结果分析）"),
-					ContentPreview: truncateRunes(quizMD, 400),
-				})
-				if lid != "" {
-					_, _ = s.store.DB.Exec(`UPDATE teaching_lessons SET quiz_doc_id = ?, updated_at = ? WHERE id = ? AND course_id = ?`, doc.ID, now, lid, courseID)
-				}
-			}
+		if _, qDoc, qErr := s.CreateCourseQuizDoc(uid, courseID, lid, quizTitle, quizMD, firstNonEmpty(p.Summary, "AI 导师随堂检测卷（课程内部存档，自动联动测验工坊与结果分析）")); qErr == nil && qDoc != nil {
+			docID = qDoc.ID
 		}
 		launch := &QuizLaunchPayload{
 			CourseID:    courseID,
@@ -861,10 +1072,16 @@ func (s *Service) SubmitQuizCallback(uid, courseID string, in QuizCallbackInput)
 	if u, ok := profs[uid]; ok && u.DisplayName != "" {
 		senderName = u.DisplayName
 	}
+	cleanLid := strings.TrimSpace(in.LessonID)
+	threadType := "lesson"
+	if cleanLid == "" {
+		threadType = "coordinator"
+	}
 	msg := &Message{
 		ID:         uuid.NewString(),
 		CourseID:   courseID,
-		LessonID:   strings.TrimSpace(in.LessonID),
+		LessonID:   cleanLid,
+		ThreadType: threadType,
 		SenderID:   uid,
 		SenderType: "human",
 		SenderName: senderName,
@@ -884,10 +1101,18 @@ func (s *Service) SubmitQuizCallback(uid, courseID string, in QuizCallbackInput)
 	}
 	metaRaw, _ := json.Marshal(msg.Metadata)
 	if _, err := s.store.DB.Exec(`
-		INSERT INTO teaching_messages (id, course_id, lesson_id, sender_id, sender_type, sender_name, role, content, metadata_json, created_at)
-		VALUES (?, ?, ?, ?, 'human', ?, 'student', ?, ?, ?)
-	`, msg.ID, msg.CourseID, msg.LessonID, msg.SenderID, msg.SenderName, msg.Content, string(metaRaw), now); err != nil {
+		INSERT INTO teaching_messages (id, course_id, lesson_id, thread_type, sender_id, sender_type, sender_name, role, content, metadata_json, created_at)
+		VALUES (?, ?, ?, ?, ?, 'human', ?, 'student', ?, ?, ?)
+	`, msg.ID, msg.CourseID, msg.LessonID, msg.ThreadType, msg.SenderID, msg.SenderName, msg.Content, string(metaRaw), now); err != nil {
 		return nil, err
+	}
+	if cleanLid != "" {
+		_, _, _ = s.ReportLessonToCoordinator(uid, courseID, cleanLid, SubAgentReport{
+			GraspScore: clampScore(in.Percent),
+			Summary: fmt.Sprintf("完成随堂测验《%s》：得分 %.1f / %.1f（%.1f%%，对 %d 题 / 错 %d 题）。",
+				rec.QuizTitle, in.EarnedScore, in.TotalScore, in.Percent, in.CorrectCount, in.WrongCount),
+			ReportedBy: "quiz_callback",
+		})
 	}
 	s.recomputeProgress(courseID)
 	s.emitCourse(c, "quiz_submitted")

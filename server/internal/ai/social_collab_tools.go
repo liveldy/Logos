@@ -84,6 +84,18 @@ func NonTeachingAssistantToolNames() []string {
 		"collab_resolve_proposal",
 		"collab_add_comment",
 		"collab_post_message",
+		"kb_propose_book_create",
+		"kb_propose_book_update",
+		"kb_propose_book_delete",
+		"kb_propose_create",
+		"kb_propose_update",
+		"kb_propose_move",
+		"kb_propose_delete",
+		"kb_propose_archive",
+		"kb_protect",
+		"vault_protect",
+		"assistant_settings_get",
+		"assistant_settings_update",
 	}
 }
 

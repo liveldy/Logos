@@ -52,6 +52,7 @@ import {
 import { taskStatus } from '../utils/taskStatus';
 import { playWordPronunciation } from '../utils/wordAudio';
 import { useDialog } from './DialogContext';
+import { useI18n } from '../i18n';
 
 export type {
   MemoryCard,
@@ -117,6 +118,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
   onSendToAssistant,
 }) => {
   const dialog = useDialog();
+  const { tx } = useI18n();
   const [decks, setDecks] = useState<MemoryDeck[]>(() => loadDecks(ownerKey));
   const [activeDeckId, setActiveDeckId] = useState<string>(() => loadDecks(ownerKey)[0]?.id || '');
 
@@ -138,7 +140,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
   const [showEditDeck, setShowEditDeck] = useState<boolean>(false);
   const [editMode, setEditMode] = useState<'table' | 'text'>('table');
   const [editTitle, setEditTitle] = useState<string>('');
-  const [editHeaders, setEditHeaders] = useState<string[]>(['汉译', '词汇']);
+  const [editHeaders, setEditHeaders] = useState<string[]>(() => [tx('汉译', 'Meaning'), tx('词汇', 'Word')]);
   const [editMeaningColIdx, setEditMeaningColIdx] = useState<number>(0);
   const [editCards, setEditCards] = useState<MemoryCard[]>([]);
   const [editBulkText, setEditBulkText] = useState<string>('');
@@ -266,7 +268,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
       return {
         dayOffset: i,
         dateKey: dk,
-        label: i === 0 ? '今天' : i === 1 ? '明天' : `+${i}天`,
+        label: i === 0 ? tx('今天', 'Today') : i === 1 ? tx('明天', 'Tomorrow') : tx('+{{n}}天', '+{{n}}d', { n: i }),
         reviewDue: forecastMap[dk] || 0,
         newPlanned: projectedNew,
       };
@@ -330,7 +332,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
   const handleAddEditInfoCol = () => {
     const insertAt = Math.max(0, editHeaders.length - 1);
     const nextHeaders = [...editHeaders];
-    nextHeaders.splice(insertAt, 0, `信息 ${insertAt + 1}`);
+    nextHeaders.splice(insertAt, 0, tx('信息 {{n}}', 'Info {{n}}', { n: insertAt + 1 }));
     setEditHeaders(nextHeaders);
     setEditCards((prev) =>
       prev.map((c) => {
@@ -366,7 +368,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
     if (editMode === 'text') {
       const parsed = parseVocabularyMultiColumn(editBulkText);
       if (parsed.cards.length === 0) {
-        dialog.toast('批量文本中未识别到有效的双列或多列词汇行（每行至少 2 列，最后一列为词汇）', 'warn');
+        dialog.toast(tx('批量文本中未识别到有效的双列或多列词汇行（每行至少 2 列，最后一列为词汇）', 'No valid multi-column word rows found (at least 2 columns per row, word in last column)'), 'warn');
         return;
       }
       nextHeaders = parsed.headers;
@@ -375,12 +377,12 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
     }
     const merged = mergeEditedDeckContent(activeDeck, editTitle, nextHeaders, nextMeaning, nextCards);
     if (merged.cards.length === 0) {
-      dialog.toast('至少需要保留一条同时包含信息列和目标词汇的词条', 'warn');
+      dialog.toast(tx('至少需要保留一条同时包含信息列和目标词汇的词条', 'At least one entry with both info and word is required'), 'warn');
       return;
     }
     updateDeck(activeDeck.id, () => merged);
     setShowEditDeck(false);
-    dialog.toast(`已保存词表《${merged.title}》（共 ${merged.cards.length} 词）`, 'success');
+    dialog.toast(tx('已保存词表《{{title}}》（共 {{count}} 词）', 'Saved deck "{{title}}" ({{count}} words)', { title: merged.title, count: merged.cards.length }), 'success');
   };
 
   const handleLoadFromKBDoc = async (docId: string) => {
@@ -389,20 +391,20 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
     const summary = availableDocs.find((d) => d.id === docId);
     if (!summary) return;
     setImportingDoc(true);
-    const tid = taskStatus.start({ title: '导入记忆词表', detail: `正在读取文档《${summary.title}》…` });
+    const tid = taskStatus.start({ title: tx('导入记忆词表', 'Import Memory Deck'), detail: tx('正在读取文档《{{title}}》…', 'Reading "{{title}}"...', { title: summary.title }) });
     try {
       const full = await onLoadDocContent(summary);
       if (full) {
         if (!importTitle.trim()) setImportTitle(full.title);
         setImportText(full.content || '');
         const parsed = parseVocabularyMultiColumn(full.content || '');
-        taskStatus.finish(tid, `已解析 ${parsed.cards.length} 条词汇`);
+        taskStatus.finish(tid, tx('已解析 {{count}} 条词汇', 'Parsed {{count}} words', { count: parsed.cards.length }));
       } else {
-        taskStatus.fail(tid, summary.locked ? '文档已设置密码锁定，请先解锁' : '无法加载文档正文');
+        taskStatus.fail(tid, summary.locked ? tx('文档已设置密码锁定，请先解锁', 'Document is password locked; unlock first') : tx('无法加载文档正文', 'Failed to load document'));
       }
     } catch (e: any) {
-      taskStatus.fail(tid, e?.message || '读取文档失败');
-      dialog.toast(e?.message || '读取文档失败', 'error');
+      taskStatus.fail(tid, e?.message || tx('读取文档失败', 'Failed to read document'));
+      dialog.toast(e?.message || tx('读取文档失败', 'Failed to read document'), 'error');
     } finally {
       setImportingDoc(false);
     }
@@ -411,7 +413,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
   const handleImportFile = async (files: FileList | null) => {
     const f = files?.[0];
     if (!f) return;
-    const tid = taskStatus.start({ title: '导入词表文件', detail: f.name });
+    const tid = taskStatus.start({ title: tx('导入词表文件', 'Import Deck File'), detail: f.name });
     try {
       const text = await f.text();
       if (!importTitle.trim()) {
@@ -419,20 +421,20 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
       }
       setImportText(text);
       const parsed = parseVocabularyMultiColumn(text);
-      taskStatus.finish(tid, `已解析 ${parsed.cards.length} 条词卡`);
+      taskStatus.finish(tid, tx('已解析 {{count}} 条词卡', 'Parsed {{count}} cards', { count: parsed.cards.length }));
     } catch (e: any) {
-      taskStatus.fail(tid, e?.message || '读取文件失败');
-      dialog.toast(e?.message || '读取文件失败', 'error');
+      taskStatus.fail(tid, e?.message || tx('读取文件失败', 'Failed to read file'));
+      dialog.toast(e?.message || tx('读取文件失败', 'Failed to read file'), 'error');
     }
   };
 
   const handleSaveNewDeck = () => {
     const parsed = parseVocabularyMultiColumn(importText);
     if (parsed.cards.length === 0) {
-      dialog.toast('未解析到有效的双列或多列词汇行（每行至少 2 列，最后一列为词汇）', 'warn');
+      dialog.toast(tx('未解析到有效的双列或多列词汇行（每行至少 2 列，最后一列为词汇）', 'No valid multi-column word rows found (min 2 columns, word last)'), 'warn');
       return;
     }
-    const title = importTitle.trim() || `词表_${new Date().toLocaleDateString()}`;
+    const title = importTitle.trim() || `${tx('词表', 'Deck')}_${new Date().toLocaleDateString()}`;
     const now = new Date().toISOString();
     const newDeck: MemoryDeck = {
       id: `deck_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -455,18 +457,18 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
     setImportTitle('');
     setImportText('');
     setImportDocId('');
-    dialog.toast(`已创建词表《${newDeck.title}》（${newDeck.cards.length} 词）`, 'success');
+    dialog.toast(tx('已创建词表《{{title}}》（{{count}} 词）', 'Created deck "{{title}}" ({{count}} words)', { title: newDeck.title, count: newDeck.cards.length }), 'success');
   };
 
   const handleDeleteDeck = async (deck: MemoryDeck) => {
     if (decks.length <= 1) {
-      dialog.toast('至少保留一个词表，可先导入新词表后再删除旧词表', 'warn');
+      dialog.toast(tx('至少保留一个词表，可先导入新词表后再删除旧词表', 'Keep at least one deck; import a new deck before deleting this one'), 'warn');
       return;
     }
     const ok = await dialog.confirm({
-      title: '删除记忆词表',
-      message: `确认删除《${deck.title}》及其全部记忆进度记录？`,
-      confirmText: '确认删除',
+      title: tx('删除记忆词表', 'Delete Deck'),
+      message: tx('确认删除《{{title}}》及其全部记忆进度记录？', 'Delete "{{title}}" and all its study progress?', { title: deck.title }),
+      confirmText: tx('确认删除', 'Delete'),
       danger: true,
     });
     if (!ok) return;
@@ -480,10 +482,10 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
     if (session?.deckId === deck.id) setSession(null);
   };
 
-  // Helper to build 4 random Chinese translation choices for a target card
+  // Helper to build 4 random translation choices for a target card
   const buildChoiceOptions = (deck: MemoryDeck, target: MemoryCard) => {
     const colIdx = Math.min(deck.meaningColIdx || 0, Math.max(0, target.infoCols.length - 1));
-    const correctLabel = (target.infoCols[colIdx] || target.infoCols.join(' · ')).trim() || '(无释义)';
+    const correctLabel = (target.infoCols[colIdx] || target.infoCols.join(' · ')).trim() || tx('(无释义)', '(No definition)');
     const pool = Array.from(
       new Set(
         deck.cards
@@ -567,7 +569,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
     filterWords?: string[],
   ) => {
     if (!deck || deck.cards.length === 0) {
-      dialog.toast('当前词表为空，请先导入多列词表', 'warn');
+      dialog.toast(tx('当前词表为空，请先导入多列词表', 'Deck is empty. Import words first.'), 'warn');
       return;
     }
 
@@ -580,12 +582,12 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
       queue = built.queue;
       usedFallback = built.usedFallbackEarlyReview;
       if (usedFallback && queue.length > 0) {
-        dialog.toast(`今日计划已完成，已自动加载最近待巩固的 ${queue.length} 词`, 'info');
+        dialog.toast(tx('今日计划已完成，已自动加载最近待巩固的 {{count}} 词', 'Today\'s plan complete! Loaded {{count}} review word(s).', { count: queue.length }), 'info');
       }
     }
 
     if (queue.length === 0) {
-      dialog.toast('未匹配到可练习词汇', 'warn');
+      dialog.toast(tx('未匹配到可练习词汇', 'No practice words matched'), 'warn');
       return;
     }
 
@@ -611,7 +613,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
 
   const startPracticeSession = (customQueue?: MemoryCard[]) => {
     if (!activeDeck) {
-      dialog.toast('当前词表为空，请先导入多列词表', 'warn');
+      dialog.toast(tx('当前词表为空，请先导入多列词表', 'Deck is empty. Import words first.'), 'warn');
       return;
     }
     startPracticeForDeck(activeDeck, selectionMode, practiceMethod, randomCount, autoFocusMode, customQueue);
@@ -896,7 +898,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
     const cleanWord = word.trim();
     if (!cleanWord) return;
     if (activeDeck.cards.some((c) => c.word.toLowerCase() === cleanWord.toLowerCase())) {
-      dialog.toast(`词汇「${cleanWord}」已在《${activeDeck.title}》词表中`, 'info');
+      dialog.toast(tx('词汇「{{word}}」已在《{{title}}》词表中', '"{{word}}" is already in "{{title}}"', { word: cleanWord, title: activeDeck.title }), 'info');
       return;
     }
     const infoLen = Math.max(1, activeDeck.headers.length - 1);
@@ -919,7 +921,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
       updatedAt: new Date().toISOString(),
       cards: [newCard, ...d.cards],
     }));
-    dialog.toast(`已将「${cleanWord}」加入词表《${activeDeck.title}》`, 'success');
+    dialog.toast(tx('已将「{{word}}」加入词表《{{title}}》', 'Added "{{word}}" to "{{title}}"', { word: cleanWord, title: activeDeck.title }), 'success');
   };
 
   // Numeric shortcuts 1..4 in Choice mode
@@ -950,14 +952,14 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
       return (
         <div className="memory-stage-card">
           <CheckCircle2 size={38} color="var(--ok)" />
-          <h3 style={{ margin: '8px 0 4px' }}>本轮记忆完成</h3>
+          <h3 style={{ margin: '8px 0 4px' }}>{tx('本轮记忆完成', 'Session Complete')}</h3>
           <div style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>
-            共练习 <strong>{session.roundResults.length}</strong> 词 · 一次通过 <strong>{okCount}</strong> 词 · 准确率{' '}
+            {tx('共练习 ', 'Practiced ')}<strong>{session.roundResults.length}</strong>{tx(' 词 · 一次通过 ', ' words · First-try ')}<strong>{okCount}</strong>{tx(' 词 · 准确率 ', ' · Accuracy ')}
             <strong style={{ color: 'var(--accent)' }}>{pct}%</strong>
           </div>
           {wrongCards.length > 0 && (
             <div className="memory-wrong-summary">
-              <div style={{ fontWeight: 600, fontSize: 12.5, marginBottom: 6 }}>需加强词汇（{wrongCards.length} 词）</div>
+              <div style={{ fontWeight: 600, fontSize: 12.5, marginBottom: 6 }}>{tx('需加强词汇（{{count}} 词）', 'Needs Review ({{count}})', { count: wrongCards.length })}</div>
               <div className="memory-wrong-list">
                 {wrongCards.map((c) => (
                   <div key={c.id} className="memory-wrong-item">
@@ -967,9 +969,9 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                         type="button"
                         className="btn btn-xs"
                         onClick={() => openDictionaryForWord(c.word)}
-                        title="在牛津与柯林斯词典中查询"
+                        title={tx('在牛津与柯林斯词典中查询', 'Look up in Oxford & Collins')}
                       >
-                        <BookOpen size={11} /> 词典
+                        <BookOpen size={11} /> {tx('词典', 'Dict')}
                       </button>
                     </div>
                     <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>
@@ -987,7 +989,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                 className="btn btn-primary"
                 onClick={() => startPracticeSession(wrongCards)}
               >
-                <RotateCcw size={14} /> 错词再练一轮 ({wrongCards.length})
+                <RotateCcw size={14} /> {tx('错词再练一轮 ({{count}})', 'Retry Missed ({{count}})', { count: wrongCards.length })}
               </button>
             )}
             {wrongCards.length > 0 && onSendToAssistant && (
@@ -1004,11 +1006,11 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                   );
                 }}
               >
-                <Sparkles size={14} /> AI 错词助记
+                <Sparkles size={14} /> {tx('AI 错词助记', 'AI Mnemonic Review')}
               </button>
             )}
             <button type="button" className="btn" onClick={() => startPracticeSession()}>
-              <RefreshCw size={14} /> 再来一轮
+              <RefreshCw size={14} /> {tx('再来一轮', 'Practice Again')}
             </button>
             <button
               type="button"
@@ -1018,7 +1020,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                 if (focusMode) enterFocusFullscreen(false);
               }}
             >
-              返回词表设置
+              {tx('返回词表设置', 'Back to Setup')}
             </button>
           </div>
         </div>
@@ -1028,16 +1030,16 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
     if (!currentCard) return null;
 
     const methodLabel =
-      session.method === 'dictation' ? '词汇默写' : session.method === 'copy' ? '词汇复写' : '汉译选择';
+      session.method === 'dictation' ? tx('词汇默写', 'Dictation') : session.method === 'copy' ? tx('词汇复写', 'Copy Spelling') : tx('汉译选择', 'Meaning Choice');
 
     return (
       <div className="memory-practice-wrap">
         <div className="memory-practice-topbar">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span className="badge badge-ok">{methodLabel}</span>
-            <span className="badge">{session.selectionMode === 'plan' ? '计划曲线' : '随机选词'}</span>
+            <span className="badge">{session.selectionMode === 'plan' ? tx('计划曲线', 'Spaced Plan') : tx('随机选词', 'Random')}</span>
             <span style={{ fontSize: 12.5, color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
-              第 <strong>{session.index + 1}</strong> / {session.queue.length} 词
+              {tx('第 {{cur}} / {{total}} 词', 'Word {{cur}} / {{total}}', { cur: session.index + 1, total: session.queue.length })}
             </span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -1045,10 +1047,10 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
               type="button"
               className="btn btn-sm"
               onClick={() => enterFocusFullscreen(!focusMode)}
-              title={focusMode ? '退出专注模式 (Esc)' : '进入全屏专注模式'}
+              title={focusMode ? tx('退出专注模式 (Esc)', 'Exit Focus Mode (Esc)') : tx('进入全屏专注模式', 'Enter Focus Mode')}
             >
               {focusMode ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-              <span>{focusMode ? '退出专注' : '专注模式'}</span>
+              <span>{focusMode ? tx('退出专注', 'Exit Focus') : tx('专注模式', 'Focus Mode')}</span>
             </button>
             <button
               type="button"
@@ -1058,7 +1060,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                 if (focusMode) enterFocusFullscreen(false);
               }}
             >
-              结束本轮
+              {tx('结束本轮', 'End Session')}
             </button>
           </div>
         </div>
@@ -1076,7 +1078,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
               <div className="memory-info-grid">
                 {currentCard.infoCols.map((val, cIdx) => (
                   <div key={cIdx} className="memory-info-row">
-                    <span className="memory-info-label">{infoHeaders[cIdx] || `信息 ${cIdx + 1}`}</span>
+                    <span className="memory-info-label">{infoHeaders[cIdx] || tx('信息 {{n}}', 'Info {{n}}', { n: cIdx + 1 })}</span>
                     <span className="memory-info-val">{val || '—'}</span>
                   </div>
                 ))}
@@ -1084,13 +1086,13 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
 
               {session.method === 'copy' && (
                 <div className="memory-copy-prompt">
-                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>提示词汇（请照写一遍）</span>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{tx('提示词汇（请照写一遍）', 'Reference Word (type below)')}</span>
                   <strong className="mono memory-copy-word">{currentCard.word}</strong>
                   <button
                     type="button"
                     className="btn btn-xs btn-icon-only"
                     onClick={() => speakWord(currentCard.word)}
-                    title="朗读词汇"
+                    title={tx('朗读词汇', 'Pronounce')}
                   >
                     <Volume2 size={13} />
                   </button>
@@ -1099,7 +1101,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
 
               <div
                 className={`memory-letter-slots ${wrongPulse ? 'is-shake' : ''} ${cardSolvedNotice === 'ok' ? 'is-ok' : ''}`}
-                aria-label="当前词汇输入格"
+                aria-label={tx('当前词汇输入格', 'Word spelling input')}
               >
                 {Array.from(currentCard.word).map((targetCh, idx) => {
                   const isSep = SEPARATOR_CHAR_RE.test(targetCh);
@@ -1125,7 +1127,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                       className="btn btn-sm"
                       onClick={() => speakWord(currentCard.word)}
                     >
-                      <Volume2 size={13} /> 发音提示
+                      <Volume2 size={13} /> {tx('发音提示', 'Pronounce')}
                     </button>
                   )}
                   {(session.method === 'copy' || Boolean(cardSolvedNotice)) && (
@@ -1134,22 +1136,22 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                       className="btn btn-sm"
                       onClick={() => openDictionaryForWord(currentCard.word)}
                     >
-                      <BookOpen size={13} /> 牛津·柯林斯词典
+                      <BookOpen size={13} /> {tx('牛津·柯林斯词典', 'Dictionary')}
                     </button>
                   )}
                   {!cardSolvedNotice ? (
                     <button type="button" className="btn btn-sm" onClick={handleRevealFullWord}>
-                      <Eye size={13} /> 查看完整拼写
+                      <Eye size={13} /> {tx('查看完整拼写', 'Reveal Spelling')}
                     </button>
                   ) : cardSolvedNotice === 'revealed' ? (
                     <button type="button" className="btn btn-sm btn-primary" onClick={() => advanceNextCard(false)}>
-                      记住并进入下一词 →
+                      {tx('记住并进入下一词 →', 'Got it, Next →')}
                     </button>
                   ) : null}
                 </div>
 
                 {useCustomAlphaKeyboard && !cardSolvedNotice && (
-                  <div className="memory-alpha-keyboard" role="group" aria-label="26字母拼写键盘">
+                  <div className="memory-alpha-keyboard" role="group" aria-label={tx('26字母拼写键盘', 'A-Z Letter Keyboard')}>
                     {MOBILE_ALPHA_ROWS.map((row, rIdx) => (
                       <div key={rIdx} className="memory-alpha-row">
                         {row.map((letter) => (
@@ -1180,14 +1182,14 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
           {session.method === 'choice' && (
             <>
               <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'center' }}>
-                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>请选择对应的正确汉译（支持键盘按 1–4 选择）</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{tx('请选择对应的正确汉译（支持键盘按 1–4 选择）', 'Choose the matching meaning (keys 1-4)')}</div>
                 <div className="memory-choice-word-row">
                   <strong className="mono memory-choice-word">{currentCard.word}</strong>
                   <button
                     type="button"
                     className="btn btn-sm btn-icon-only"
                     onClick={() => speakWord(currentCard.word)}
-                    title="发音"
+                    title={tx('发音', 'Pronounce')}
                   >
                     <Volume2 size={14} />
                   </button>
@@ -1195,9 +1197,9 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                     type="button"
                     className="btn btn-sm"
                     onClick={() => openDictionaryForWord(currentCard.word)}
-                    title="查询牛津与柯林斯词典释义"
+                    title={tx('查询牛津与柯林斯词典释义', 'Look up in Oxford & Collins')}
                   >
-                    <BookOpen size={13} /> 词典
+                    <BookOpen size={13} /> {tx('词典', 'Dict')}
                   </button>
                 </div>
                 {currentCard.infoCols.length > 1 && (
@@ -1261,8 +1263,8 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Brain size={16} color="var(--accent)" />
-                <strong>词汇记忆库</strong>
-                {activeDeck && <span className="badge">{activeDeck.cards.length} 词</span>}
+                <strong>{tx('词汇记忆库', 'Vocabulary Memory')}</strong>
+                {activeDeck && <span className="badge">{activeDeck.cards.length} {tx('词', 'words')}</span>}
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {onSendToAssistant && (
@@ -1276,9 +1278,9 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                           : '请用记忆工具为我生成一份多列词汇表并制定多天记忆计划（请先询问我目标语言、主题和每日词数）。',
                       )
                     }
-                    title="让 Logos AI 助手帮你生成多列词表、调整记忆曲线或分析错词"
+                    title={tx('让 Logos AI 助手帮你生成多列词表、调整记忆曲线或分析错词', 'Ask AI to generate word lists or adjust study plan')}
                   >
-                    <Sparkles size={13} /> AI 制表与规划
+                    <Sparkles size={13} /> {tx('AI 制表与规划', 'AI Deck & Plan')}
                   </button>
                 )}
                 <button
@@ -1289,7 +1291,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                     setShowWordTable((v) => !v);
                   }}
                 >
-                  <Eye size={13} /> {showWordTable ? '收起词表' : '查看词表'}
+                  <Eye size={13} /> {showWordTable ? tx('收起词表', 'Hide Words') : tx('查看词表', 'View Words')}
                 </button>
                 {activeDeck && (
                   <button
@@ -1300,7 +1302,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                       else openEditDeck(activeDeck);
                     }}
                   >
-                    <Pencil size={13} /> {showEditDeck ? '收起编辑' : '编辑词表'}
+                    <Pencil size={13} /> {showEditDeck ? tx('收起编辑', 'Close Editor') : tx('编辑词表', 'Edit Deck')}
                   </button>
                 )}
                 <button
@@ -1311,7 +1313,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                     setShowImport((v) => !v);
                   }}
                 >
-                  <Plus size={13} /> {showImport ? '关闭导入' : '导入/新建词表'}
+                  <Plus size={13} /> {showImport ? tx('关闭导入', 'Close Import') : tx('导入/新建词表', 'Import / New')}
                 </button>
               </div>
             </div>
@@ -1320,7 +1322,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
               <CustomSelect
                 className="select"
                 style={{ flex: 1, minWidth: 200 }}
-                sheetTitle="选择记忆词表"
+                sheetTitle={tx('选择记忆词表', 'Select Deck')}
                 value={activeDeck?.id || ''}
                 onChange={(e) => {
                   setActiveDeckId(e.target.value);
@@ -1329,17 +1331,17 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
               >
                 {decks.map((d) => (
                   <option key={d.id} value={d.id}>
-                    {d.title} ({d.cards.length} 词)
+                    {d.title} ({d.cards.length} {tx('词', 'words')})
                   </option>
                 ))}
               </CustomSelect>
               {activeDeck && activeDeck.headers.length >= 3 && (
                 <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
-                  <span style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>汉译列：</span>
+                  <span style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{tx('汉译列：', 'Meaning Col:')}</span>
                   <CustomSelect
                     className="select"
                     style={{ width: 'auto', minWidth: 110 }}
-                    sheetTitle="选择汉译列"
+                    sheetTitle={tx('选择汉译列', 'Select Meaning Column')}
                     value={String(activeDeck.meaningColIdx || 0)}
                     onChange={(e) => {
                       const idx = Number(e.target.value) || 0;
@@ -1359,7 +1361,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                   type="button"
                   className="btn btn-sm btn-danger"
                   onClick={() => void handleDeleteDeck(activeDeck)}
-                  title="删除当前词表"
+                  title={tx('删除当前词表', 'Delete Current Deck')}
                 >
                   <Trash2 size={13} />
                 </button>
@@ -1381,19 +1383,18 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                   className="input"
                   value={quickDictInput}
                   onChange={(e) => setQuickDictInput(e.target.value)}
-                  placeholder="牛津 · 柯林斯词典查词（输入单词回车全面解析）…"
+                  placeholder={tx('牛津 · 柯林斯词典查词（输入单词回车全面解析）…', 'Search Oxford & Collins dictionary (press Enter)...')}
                 />
               </div>
               <button type="submit" className="btn btn-sm btn-primary">
-                <Search size={13} /> 词典查询
+                <Search size={13} /> {tx('词典查询', 'Look Up')}
               </button>
             </form>
 
             {showImport && (
               <div className="memory-import-box">
                 <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.55 }}>
-                  支持 <strong>Markdown 表格 / TSV / CSV / 竖线分隔</strong> 的多列列表（至少两列）：前若干列为信息列（汉译、音标等），
-                  <strong>最后一列必须为词汇列</strong>。
+                  {tx('支持 Markdown 表格 / TSV / CSV / 竖线分隔 的多列列表（至少两列）：前若干列为信息列（汉译、音标等），最后一列必须为词汇列。', 'Supports Markdown tables / TSV / CSV / pipe-delimited multi-column lists (at least 2 columns; target word in the last column).')}
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <input
@@ -1401,17 +1402,17 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                     style={{ flex: 1, minWidth: 180 }}
                     value={importTitle}
                     onChange={(e) => setImportTitle(e.target.value)}
-                    placeholder="词表名称（例如：四级核心词表）"
+                    placeholder={tx('词表名称（例如：四级核心词表）', 'Deck title (e.g., Core Academic Vocabulary)')}
                   />
                   <CustomSelect
                     className="select"
                     style={{ flex: 1, minWidth: 180 }}
-                    sheetTitle="从知识库文档导入词表"
+                    sheetTitle={tx('从知识库文档导入词表', 'Import Deck from Library Doc')}
                     value={importDocId}
                     disabled={importingDoc}
                     onChange={(e) => void handleLoadFromKBDoc(e.target.value)}
                   >
-                    <option value="">从知识库文档导入…</option>
+                    <option value="">{tx('从知识库文档导入…', 'Import from Library doc...')}</option>
                     {availableDocs.map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.title}
@@ -1423,17 +1424,17 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                     className="btn btn-sm"
                     onClick={() => fileInputRef.current?.click()}
                   >
-                    <FileUp size={13} /> 上传文件
+                    <FileUp size={13} /> {tx('上传文件', 'Upload File')}
                   </button>
                   <button
                     type="button"
                     className="btn btn-sm"
                     onClick={() => {
-                      if (!importTitle.trim()) setImportTitle('学术词汇演示表');
+                      if (!importTitle.trim()) setImportTitle(tx('学术词汇演示表', 'Academic Sample Deck'));
                       setImportText(SAMPLE_VOCAB_RAW);
                     }}
                   >
-                    <Sparkles size={13} /> 填入示例
+                    <Sparkles size={13} /> {tx('填入示例', 'Load Sample')}
                   </button>
                   <input
                     ref={fileInputRef}
@@ -1451,16 +1452,21 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                   rows={6}
                   value={importText}
                   onChange={(e) => setImportText(e.target.value)}
-                  placeholder={`| 汉译 | 音标 | 词汇 |\n| --- | --- | --- |\n| 实证的 | /ɪmˈpɪrɪkəl/ | empirical |\n| 范式 | /ˈpærədaɪm/ | paradigm |`}
+                  placeholder={`| ${tx('汉译', 'Meaning')} | ${tx('音标', 'IPA')} | ${tx('词汇', 'Word')} |\n| --- | --- | --- |\n| 实证的 | /ɪmˈpɪrɪkəl/ | empirical |\n| 范式 | /ˈpærədaɪm/ | paradigm |`}
                 />
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                   <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                     {parsedPreview
-                      ? `已识别 ${parsedPreview.cards.length} 条词卡 · ${parsedPreview.headers.length} 列（信息列：${parsedPreview.headers.slice(0, -1).join(' / ')} → 词汇列：${parsedPreview.headers[parsedPreview.headers.length - 1]}）`
-                      : '粘贴或导入文本后将实时预览解析结果'}
+                      ? tx('已识别 {{cards}} 条词卡 · {{cols}} 列（信息列：{{info}} → 词汇列：{{word}}）', 'Detected {{cards}} cards · {{cols}} columns ({{info}} -> {{word}})', {
+                          cards: parsedPreview.cards.length,
+                          cols: parsedPreview.headers.length,
+                          info: parsedPreview.headers.slice(0, -1).join(' / '),
+                          word: parsedPreview.headers[parsedPreview.headers.length - 1],
+                        })
+                      : tx('粘贴或导入文本后将实时预览解析结果', 'Paste or import text to preview')}
                   </span>
                   <button type="button" className="btn btn-sm btn-primary" onClick={handleSaveNewDeck}>
-                    <Check size={13} /> 确认保存词表
+                    <Check size={13} /> {tx('确认保存词表', 'Save Deck')}
                   </button>
                 </div>
               </div>
@@ -1474,14 +1480,14 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                       {activeDeck.headers.map((h, i) => (
                         <th key={i}>{h}</th>
                       ))}
-                      <th>记忆阶段</th>
-                      <th style={{ width: 62 }}>词典</th>
+                      <th>{tx('记忆阶段', 'Stage')}</th>
+                      <th style={{ width: 62 }}>{tx('词典', 'Dict')}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {activeDeck.cards.slice(0, 80).map((c) => {
                       const pr = activeDeck.progress[c.id];
-                      const stageTxt = !pr || !pr.lastReviewedAt ? '新词' : pr.stage >= CURVE_DAYS.length ? '已掌握' : `阶段 ${pr.stage}`;
+                      const stageTxt = !pr || !pr.lastReviewedAt ? tx('新词', 'New') : pr.stage >= CURVE_DAYS.length ? tx('已掌握', 'Mastered') : tx('阶段 {{n}}', 'Stage {{n}}', { n: pr.stage });
                       return (
                         <tr key={c.id}>
                           {c.infoCols.map((v, i) => (
@@ -1494,9 +1500,9 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                               type="button"
                               className="btn btn-xs"
                               onClick={() => openDictionaryForWord(c.word)}
-                              title={`在牛津与柯林斯词典中查询 ${c.word}`}
+                              title={tx('在牛津与柯林斯词典中查询 {{word}}', 'Look up {{word}}', { word: c.word })}
                             >
-                              查询
+                              {tx('查询', 'Look up')}
                             </button>
                           </td>
                         </tr>
@@ -1506,7 +1512,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                 </table>
                 {activeDeck.cards.length > 80 && (
                   <div style={{ fontSize: 11.5, color: 'var(--text-muted)', padding: '6px 8px' }}>
-                    仅预览前 80 词（共 {activeDeck.cards.length} 词）
+                    {tx('仅预览前 80 词（共 {{count}} 词）', 'Showing first 80 of {{count}} words', { count: activeDeck.cards.length })}
                   </div>
                 )}
               </div>
@@ -1516,12 +1522,12 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
               <div className="memory-edit-box">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <div style={{ display: 'flex', gap: 6, flex: '1 1 220px', alignItems: 'center' }}>
-                    <span style={{ fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>词表名称</span>
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{tx('词表名称', 'Deck Name')}</span>
                     <input
                       className="input"
                       value={editTitle}
                       onChange={(e) => setEditTitle(e.target.value)}
-                      placeholder="词表名称"
+                      placeholder={tx('词表名称', 'Deck Name')}
                     />
                   </div>
                   <div style={{ display: 'inline-flex', background: 'var(--bg)', padding: 2, borderRadius: 8, border: '1px solid var(--border)' }}>
@@ -1530,14 +1536,14 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                       className={`btn btn-sm ${editMode === 'table' ? 'btn-primary' : 'btn-ghost'}`}
                       onClick={() => switchDeckEditMode('table')}
                     >
-                      表格逐行编辑
+                      {tx('表格逐行编辑', 'Table Editor')}
                     </button>
                     <button
                       type="button"
                       className={`btn btn-sm ${editMode === 'text' ? 'btn-primary' : 'btn-ghost'}`}
                       onClick={() => switchDeckEditMode('text')}
                     >
-                      批量文本编辑
+                      {tx('批量文本编辑', 'Bulk Text')}
                     </button>
                   </div>
                 </div>
@@ -1545,7 +1551,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                 {editMode === 'table' ? (
                   <>
                     <div className="memory-edit-cols-bar">
-                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>列结构（末列为目标词汇）：</span>
+                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{tx('列结构（末列为目标词汇）：', 'Columns (target word last):')}</span>
                       {editHeaders.map((hdr, ci) => {
                         const isLast = ci === editHeaders.length - 1;
                         return (
@@ -1557,10 +1563,10 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                               onChange={(e) =>
                                 setEditHeaders((prev) => prev.map((x, idx) => (idx === ci ? e.target.value : x)))
                               }
-                              aria-label={isLast ? '词汇列名' : `信息列 ${ci + 1}`}
+                              aria-label={isLast ? tx('词汇列名', 'Word column') : tx('信息列 {{n}}', 'Info col {{n}}', { n: ci + 1 })}
                             />
                             {isLast ? (
-                              <span className="badge badge-ok" style={{ fontSize: 10 }}>词汇列</span>
+                              <span className="badge badge-ok" style={{ fontSize: 10 }}>{tx('词汇列', 'Word')}</span>
                             ) : (
                               <>
                                 {editHeaders.length >= 3 && (
@@ -1569,9 +1575,9 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                                     className={`btn btn-sm ${editMeaningColIdx === ci ? 'btn-primary' : ''}`}
                                     style={{ padding: '1px 5px', fontSize: 10 }}
                                     onClick={() => setEditMeaningColIdx(ci)}
-                                    title="设为汉译选择依据列"
+                                    title={tx('设为汉译选择依据列', 'Set as meaning column for choices')}
                                   >
-                                    {editMeaningColIdx === ci ? '汉译列' : '设汉译'}
+                                    {editMeaningColIdx === ci ? tx('汉译列', 'Meaning') : tx('设汉译', 'Set Meaning')}
                                   </button>
                                 )}
                                 {editHeaders.length > 2 && (
@@ -1580,7 +1586,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                                     className="btn btn-sm btn-danger"
                                     style={{ padding: '1px 5px', fontSize: 10 }}
                                     onClick={() => handleRemoveEditInfoCol(ci)}
-                                    title="移除该信息列"
+                                    title={tx('移除该信息列', 'Remove column')}
                                   >
                                     ×
                                   </button>
@@ -1591,7 +1597,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                         );
                       })}
                       <button type="button" className="btn btn-sm" onClick={handleAddEditInfoCol}>
-                        <Plus size={12} /> 信息列
+                        <Plus size={12} /> {tx('信息列', 'Add Col')}
                       </button>
                     </div>
 
@@ -1603,11 +1609,11 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                           style={{ padding: '4px 8px', fontSize: 12 }}
                           value={editFilter}
                           onChange={(e) => setEditFilter(e.target.value)}
-                          placeholder="筛选词条…"
+                          placeholder={tx('筛选词条…', 'Filter entries...')}
                         />
                       </div>
                       <button type="button" className="btn btn-sm" onClick={handleAddEditRow}>
-                        <Plus size={13} /> 添加词条
+                        <Plus size={13} /> {tx('添加词条', 'Add Row')}
                       </button>
                     </div>
 
@@ -1616,9 +1622,9 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                         <thead>
                           <tr>
                             {editHeaders.map((h, i) => (
-                              <th key={i}>{h || (i === editHeaders.length - 1 ? '词汇' : `信息 ${i + 1}`)}</th>
+                              <th key={i}>{h || (i === editHeaders.length - 1 ? tx('词汇', 'Word') : tx('信息 {{n}}', 'Info {{n}}', { n: i + 1 }))}</th>
                             ))}
-                            <th style={{ width: 52 }}>操作</th>
+                            <th style={{ width: 52 }}>{tx('操作', 'Action')}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1639,7 +1645,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                                     <input
                                       className="input memory-cell-input"
                                       value={card.infoCols[ci] || ''}
-                                      placeholder={editHeaders[ci] || '释义/信息'}
+                                      placeholder={editHeaders[ci] || tx('释义/信息', 'Meaning/Info')}
                                       onChange={(e) => {
                                         const val = e.target.value;
                                         setEditCards((prev) =>
@@ -1659,7 +1665,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                                     className="input mono memory-cell-input"
                                     style={{ fontWeight: 600 }}
                                     value={card.word}
-                                    placeholder={editHeaders[editHeaders.length - 1] || '词汇'}
+                                    placeholder={editHeaders[editHeaders.length - 1] || tx('词汇', 'Word')}
                                     onChange={(e) => {
                                       const val = e.target.value;
                                       setEditCards((prev) =>
@@ -1676,7 +1682,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                                     onClick={() =>
                                       setEditCards((prev) => prev.filter((_, rIdx) => rIdx !== rowIdx))
                                     }
-                                    title="删除此词条"
+                                    title={tx('删除此词条', 'Delete Row')}
                                   >
                                     <Trash2 size={12} />
                                   </button>
@@ -1691,7 +1697,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                 ) : (
                   <>
                     <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      可直接编辑下方多列列表（Markdown 表格 / CSV / TSV / 竖线分隔），保存时会自动保留已有词汇的记忆阶段进度。
+                      {tx('可直接编辑下方多列列表（Markdown 表格 / CSV / TSV / 竖线分隔），保存时会自动保留已有词汇的记忆阶段进度。', 'Edit multi-column rows directly; existing progress will be preserved.')}
                     </div>
                     <textarea
                       className="textarea mono"
@@ -1705,17 +1711,23 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                   <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                     {editMode === 'table'
-                      ? `当前共 ${editCards.filter((c) => c.word.trim() && c.infoCols.some((x) => x.trim())).length} 条有效词条（共 ${editCards.length} 行）`
+                      ? tx('当前共 {{valid}} 条有效词条（共 {{total}} 行）', '{{valid}} valid entries ({{total}} rows)', {
+                          valid: editCards.filter((c) => c.word.trim() && c.infoCols.some((x) => x.trim())).length,
+                          total: editCards.length,
+                        })
                       : parsedEditBulkPreview
-                        ? `已解析 ${parsedEditBulkPreview.cards.length} 条词卡 · ${parsedEditBulkPreview.headers.length} 列`
-                        : '请输入多列词表文本'}
+                        ? tx('已解析 {{cards}} 条词卡 · {{cols}} 列', 'Parsed {{cards}} cards · {{cols}} columns', {
+                            cards: parsedEditBulkPreview.cards.length,
+                            cols: parsedEditBulkPreview.headers.length,
+                          })
+                        : tx('请输入多列词表文本', 'Enter multi-column word list')}
                   </span>
                   <div style={{ display: 'flex', gap: 6 }}>
                     <button type="button" className="btn btn-sm" onClick={() => setShowEditDeck(false)}>
-                      取消
+                      {tx('取消', 'Cancel')}
                     </button>
                     <button type="button" className="btn btn-sm btn-primary" onClick={handleSaveEditedDeck}>
-                      <Check size={13} /> 保存词表修改
+                      <Check size={13} /> {tx('保存词表修改', 'Save Changes')}
                     </button>
                   </div>
                 </div>
@@ -1725,27 +1737,27 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
 
           {/* Selection Strategy + Multi-Day Memory Curve Plan */}
           <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <strong>1. 选词方法与多天记忆计划</strong>
+            <strong>{tx('1. 选词方法与多天记忆计划', '1. Word Selection & Study Plan')}</strong>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className={`btn btn-sm ${selectionMode === 'plan' ? 'btn-primary' : ''}`}
                 onClick={() => setSelectionMode('plan')}
               >
-                <Calendar size={14} /> 计划选词（记忆曲线）
+                <Calendar size={14} /> {tx('计划选词（记忆曲线）', 'Spaced Plan (Memory Curve)')}
               </button>
               <button
                 type="button"
                 className={`btn btn-sm ${selectionMode === 'random' ? 'btn-primary' : ''}`}
                 onClick={() => setSelectionMode('random')}
               >
-                <Shuffle size={14} /> 随机选词
+                <Shuffle size={14} /> {tx('随机选词', 'Random')}
               </button>
             </div>
 
             {selectionMode === 'random' ? (
               <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>每轮随机抽取数量：</span>
+                <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>{tx('每轮随机抽取数量：', 'Words per session:')}</span>
                 <input
                   type="number"
                   min={1}
@@ -1762,7 +1774,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                     className={`btn btn-xs ${randomCount === n ? 'btn-primary' : ''}`}
                     onClick={() => setRandomCount(n)}
                   >
-                    {n} 词
+                    {n} {tx('词', 'words')}
                   </button>
                 ))}
               </div>
@@ -1770,7 +1782,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
               <div className="memory-plan-panel">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                   <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
-                    <span style={{ color: 'var(--text-muted)' }}>每次/每日计划新学数量：</span>
+                    <span style={{ color: 'var(--text-muted)' }}>{tx('每次/每日计划新学数量：', 'Daily new words target:')}</span>
                     <input
                       type="number"
                       min={1}
@@ -1787,7 +1799,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                       }}
                     />
                     <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      预计新词完成周期：{planStats.totalNewDays} 天 · 曲线间隔 1/2/4/7/15/30 天
+                      {tx('预计新词完成周期：{{days}} 天 · 曲线间隔 1/2/4/7/15/30 天', 'Est. {{days}} days to cover new words · Curve: 1/2/4/7/15/30d', { days: planStats.totalNewDays })}
                     </span>
                   </label>
                   <button
@@ -1799,29 +1811,29 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                         progress: {},
                         plan: { ...d.plan, startDate: localDateKey(0) },
                       }));
-                      dialog.toast('已重置本词表记忆曲线进度，今天将重新开始第 1 天计划', 'info');
+                      dialog.toast(tx('已重置本词表记忆曲线进度，今天将重新开始第 1 天计划', 'Plan progress reset to Day 1'), 'info');
                     }}
                   >
-                    <RotateCcw size={12} /> 重置计划进度
+                    <RotateCcw size={12} /> {tx('重置计划进度', 'Reset Progress')}
                   </button>
                 </div>
 
                 <div className="memory-plan-metrics">
                   <div className="memory-metric">
                     <span className="memory-metric-num" style={{ color: 'var(--accent)' }}>{planStats.dueCount}</span>
-                    <span className="memory-metric-label">今日到期复习</span>
+                    <span className="memory-metric-label">{tx('今日到期复习', 'Due Review')}</span>
                   </div>
                   <div className="memory-metric">
                     <span className="memory-metric-num">{planStats.newTodayCount}</span>
-                    <span className="memory-metric-label">今日计划新学</span>
+                    <span className="memory-metric-label">{tx('今日计划新学', 'New Today')}</span>
                   </div>
                   <div className="memory-metric">
                     <span className="memory-metric-num">{planStats.newCount}</span>
-                    <span className="memory-metric-label">剩余未学新词</span>
+                    <span className="memory-metric-label">{tx('剩余未学新词', 'Unseen')}</span>
                   </div>
                   <div className="memory-metric">
                     <span className="memory-metric-num" style={{ color: 'var(--ok)' }}>{planStats.masteredCount}</span>
-                    <span className="memory-metric-label">已完成记忆曲线</span>
+                    <span className="memory-metric-label">{tx('已完成记忆曲线', 'Mastered')}</span>
                   </div>
                 </div>
 
@@ -1831,7 +1843,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                       <div style={{ fontWeight: 600, fontSize: 11.5 }}>{day.label}</div>
                       <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>{day.dateKey.slice(5)}</div>
                       <div style={{ fontSize: 11.5, marginTop: 3 }}>
-                        复 <strong>{day.reviewDue}</strong> · 新 <strong>{day.newPlanned}</strong>
+                        {tx('复', 'R')} <strong>{day.reviewDue}</strong> · {tx('新', 'N')} <strong>{day.newPlanned}</strong>
                       </div>
                     </div>
                   ))}
@@ -1842,7 +1854,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
 
           {/* Memory Practice Mode & Launch */}
           <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <strong>2. 记忆方法与专注模式</strong>
+            <strong>{tx('2. 记忆方法与专注模式', '2. Practice Mode & Focus')}</strong>
             <div className="memory-method-cards">
               <button
                 type="button"
@@ -1850,10 +1862,10 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                 onClick={() => setPracticeMethod('dictation')}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 13 }}>
-                  <Keyboard size={14} /> 词汇默写
+                  <Keyboard size={14} /> {tx('词汇默写', 'Dictation')}
                 </div>
                 <div style={{ fontSize: 11.5, color: 'var(--text-muted)', textAlign: 'left' }}>
-                  根据信息列内容（汉译、音标等）逐字母输入拼写默写
+                  {tx('根据信息列内容（汉译、音标等）逐字母输入拼写默写', 'Type spelling from meaning & phonetics hints')}
                 </div>
               </button>
               <button
@@ -1862,10 +1874,10 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                 onClick={() => setPracticeMethod('copy')}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 13 }}>
-                  <BookOpen size={14} /> 词汇复写
+                  <BookOpen size={14} /> {tx('词汇复写', 'Copy Spelling')}
                 </div>
                 <div style={{ fontSize: 11.5, color: 'var(--text-muted)', textAlign: 'left' }}>
-                  展示信息列与目标词汇提示，逐字母对照抄写强化记忆
+                  {tx('展示信息列与目标词汇提示，逐字母对照抄写强化记忆', 'Copy the shown target word letter-by-letter')}
                 </div>
               </button>
               <button
@@ -1874,10 +1886,10 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                 onClick={() => setPracticeMethod('choice')}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 13 }}>
-                  <Sparkles size={14} /> 汉译选择
+                  <Sparkles size={14} /> {tx('汉译选择', 'Meaning Choice')}
                 </div>
                 <div style={{ fontSize: 11.5, color: 'var(--text-muted)', textAlign: 'left' }}>
-                  显示目标词汇，从 4 个随机选项中选择正确的汉译释义
+                  {tx('显示目标词汇，从 4 个随机选项中选择正确的汉译释义', 'Pick the matching meaning from 4 options')}
                 </div>
               </button>
             </div>
@@ -1890,7 +1902,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                   onChange={(e) => setAutoFocusMode(e.target.checked)}
                 />
                 <Maximize2 size={14} color="var(--accent)" />
-                <span>开启专注模式（进入全屏无干扰记忆界面）</span>
+                <span>{tx('开启专注模式（进入全屏无干扰记忆界面）', 'Enable Focus Mode (fullscreen distraction-free)')}</span>
               </label>
 
               <button
@@ -1899,7 +1911,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
                 onClick={() => startPracticeSession()}
                 disabled={!activeDeck || activeDeck.cards.length === 0}
               >
-                <Play size={14} /> 开始记忆练习
+                <Play size={14} /> {tx('开始记忆练习', 'Start Practice')}
               </button>
             </div>
           </div>

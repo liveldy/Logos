@@ -3,6 +3,7 @@ import { BookOpen, Clock, Copy, FileText, GraduationCap, RefreshCw, Sparkles, X 
 import { api, loadReadingPrefs } from '../api';
 import { browserLocalStore } from '../services/localStore';
 import { Book, DocSummary, Document, ReadingInsightRecord } from '../types';
+import { useI18n } from '../i18n';
 import { useDialog } from './DialogContext';
 import {
   countReadableWords,
@@ -36,6 +37,7 @@ export const ReadingInfoModal: React.FC<ReadingInfoModalProps> = ({
   accountKey,
   onClose,
 }) => {
+  const { tx } = useI18n();
   const dialog = useDialog();
   const targetType = target?.type || 'doc';
   const targetId = target ? (target.type === 'doc' ? target.doc.id : target.book.id) : '';
@@ -188,20 +190,20 @@ export const ReadingInfoModal: React.FC<ReadingInfoModalProps> = ({
 
   const handleEstimateStudyTime = async (force: boolean) => {
     if (isLocked) {
-      dialog.toast('对象已设置密码锁定，请先解锁后再评估学习时间', 'warn');
+      dialog.toast(tx('对象已设置密码锁定，请先解锁后再评估学习时间', 'Item is password-locked. Unlock first to estimate study time'), 'warn');
       return;
     }
     if (!force && studyMinutes > 0) return;
     if (loadingContent) {
-      dialog.toast('正在统计正文内容，请稍候', 'info');
+      dialog.toast(tx('正在统计正文内容，请稍候', 'Counting document content, please wait'), 'info');
       return;
     }
     if (targetType === 'book' && loadedChapters.length === 0) {
-      dialog.toast('当前书籍暂无可分析章节正文', 'warn');
+      dialog.toast(tx('当前书籍暂无可分析章节正文', 'No analyzable chapters in this book'), 'warn');
       return;
     }
     if (targetType === 'doc' && loadedChapters.length === 0 && displayWords === 0) {
-      dialog.toast('当前文档暂无正文内容', 'warn');
+      dialog.toast(tx('当前文档暂无正文内容', 'Current document has no body content'), 'warn');
       return;
     }
     setEstimating(true);
@@ -237,9 +239,9 @@ export const ReadingInfoModal: React.FC<ReadingInfoModalProps> = ({
         accountKey,
       );
       setRecord(saved);
-      dialog.toast(res.cached ? '已加载持久化的 AI 学习时间评估' : '已生成并保存 AI 学习时间评估', 'success');
+      dialog.toast(res.cached ? tx('已加载持久化的 AI 学习时间评估', 'Loaded cached AI study time estimate') : tx('已生成并保存 AI 学习时间评估', 'Generated & saved AI study time estimate'), 'success');
     } catch (e: any) {
-      const msg = e?.message || 'AI 学习时间评估失败';
+      const msg = e?.message || tx('AI 学习时间评估失败', 'AI study time estimation failed');
       setErrMsg(msg);
       dialog.toast(msg, 'error');
     } finally {
@@ -249,21 +251,21 @@ export const ReadingInfoModal: React.FC<ReadingInfoModalProps> = ({
 
   const handleCopyReport = async () => {
     const lines = [
-      `# ${title} · 阅读信息`,
-      `- **阅读量**：${formatReadingVolumeLabel(displayWords)}`,
-      `- **阅读进度**：${progressPct}%`,
-      `- **时间估计**：${formatEstReadingTime(estMinutes)}（按 ${wordsPerMinute} 字/分钟）`,
-      `- **阅读时间**：${formatElapsedSeconds(readSeconds)}`,
-      `- **学习时间**：${studyMinutes > 0 ? formatEstReadingTime(studyMinutes) : '尚未 AI 评估'}`,
+      tx(`# ${title} · 阅读信息`, `# ${title} · Reading Info`),
+      `- **${tx('阅读量', 'Word Count')}**：${formatReadingVolumeLabel(displayWords)}`,
+      `- **${tx('阅读进度', 'Progress')}**：${progressPct}%`,
+      `- **${tx('时间估计', 'Est. Reading Time')}**：${formatEstReadingTime(estMinutes)}（${tx(`按 ${wordsPerMinute} 字/分钟`, `at ${wordsPerMinute} wpm`)}）`,
+      `- **${tx('阅读时间', 'Elapsed Time')}**：${formatElapsedSeconds(readSeconds)}`,
+      `- **${tx('学习时间', 'Study Time')}**：${studyMinutes > 0 ? formatEstReadingTime(studyMinutes) : tx('尚未 AI 评估', 'Not estimated yet')}`,
     ];
     if (studyNote) {
-      lines.push(`- **评估依据**：${studyNote}`);
+      lines.push(`- **${tx('评估依据', 'Rationale')}**：${studyNote}`);
     }
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
-      dialog.toast('已复制固定格式阅读信息', 'success');
+      dialog.toast(tx('已复制固定格式阅读信息', 'Copied formatted reading info'), 'success');
     } catch {
-      dialog.toast('复制失败，请手动选中复制', 'error');
+      dialog.toast(tx('复制失败，请手动选中复制', 'Copy failed, please select and copy manually'), 'error');
     }
   };
 
@@ -281,42 +283,42 @@ export const ReadingInfoModal: React.FC<ReadingInfoModalProps> = ({
             <div style={{ minWidth: 0 }}>
               <div className="reading-info-kicker">
                 {targetType === 'book'
-                  ? `书籍阅读信息 · ${(target as Extract<ReadingInfoTarget, { type: 'book' }>).orderedDocs.length} 章`
-                  : '文档阅读信息'}
+                  ? tx(`书籍阅读信息 · ${(target as Extract<ReadingInfoTarget, { type: 'book' }>).orderedDocs.length} 章`, `Book Reading Info · ${(target as Extract<ReadingInfoTarget, { type: 'book' }>).orderedDocs.length} Chapters`)
+                  : tx('文档阅读信息', 'Document Reading Info')}
               </div>
               <h3 className="reading-info-title" title={title}>{title}</h3>
             </div>
           </div>
-          <button type="button" className="btn btn-icon" onClick={onClose} title="关闭" aria-label="关闭">
+          <button type="button" className="btn btn-icon" onClick={onClose} title={tx('关闭', 'Close')} aria-label={tx('关闭', 'Close')}>
             <X size={16} />
           </button>
         </div>
 
         <div className="reading-info-grid">
           <div className="reading-info-stat">
-            <span className="reading-info-stat-label">阅读量</span>
+            <span className="reading-info-stat-label">{tx('阅读量', 'Volume')}</span>
             <strong className="reading-info-stat-value">
-              {loadingContent && displayWords === 0 ? '统计中…' : formatReadingVolumeLabel(displayWords)}
+              {loadingContent && displayWords === 0 ? tx('统计中…', 'Counting…') : formatReadingVolumeLabel(displayWords)}
             </strong>
           </div>
           <div className="reading-info-stat">
-            <span className="reading-info-stat-label">阅读进度</span>
+            <span className="reading-info-stat-label">{tx('阅读进度', 'Progress')}</span>
             <strong className="reading-info-stat-value">{progressPct}%</strong>
             <div className="reading-info-progress-track" aria-hidden="true">
               <div className="reading-info-progress-fill" style={{ width: `${progressPct}%` }} />
             </div>
           </div>
           <div className="reading-info-stat">
-            <span className="reading-info-stat-label">时间估计（{wordsPerMinute} 字/分）</span>
+            <span className="reading-info-stat-label">{tx(`时间估计（${wordsPerMinute} 字/分）`, `Est. Time (${wordsPerMinute} WPM)`)}</span>
             <strong className="reading-info-stat-value">{formatEstReadingTime(estMinutes)}</strong>
           </div>
           <div className="reading-info-stat">
-            <span className="reading-info-stat-label">阅读时间</span>
+            <span className="reading-info-stat-label">{tx('阅读时间', 'Time Spent')}</span>
             <strong className="reading-info-stat-value">{formatElapsedSeconds(readSeconds)}</strong>
           </div>
         </div>
 
-        <div className="reading-info-compact-preview" title="阅读量/阅读进度 时间估计/阅读时间">
+        <div className="reading-info-compact-preview" title={tx('阅读量/阅读进度 时间估计/阅读时间', 'Volume/Progress Est.Time/Spent')}>
           <Clock size={13} />
           <span className="mono">{compactBarLine}</span>
         </div>
@@ -325,9 +327,9 @@ export const ReadingInfoModal: React.FC<ReadingInfoModalProps> = ({
           <div className="reading-info-summary-head">
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
               <GraduationCap size={15} color="var(--accent)" />
-              <span style={{ fontWeight: 600, fontSize: 13.5 }}>学习时间</span>
+              <span style={{ fontWeight: 600, fontSize: 13.5 }}>{tx('学习时间', 'Study Time')}</span>
               {studyMinutes > 0 && record?.study_generated_at && (
-                <span className="reading-info-saved-tag">已自动保存</span>
+                <span className="reading-info-saved-tag">{tx('已自动保存', 'Saved')}</span>
               )}
             </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -335,9 +337,9 @@ export const ReadingInfoModal: React.FC<ReadingInfoModalProps> = ({
                 type="button"
                 className="btn btn-sm"
                 onClick={() => void handleCopyReport()}
-                title="复制固定格式阅读信息"
+                title={tx('复制固定格式阅读信息', 'Copy reading summary')}
               >
-                <Copy size={12} /> 复制
+                <Copy size={12} /> {tx('复制', 'Copy')}
               </button>
               {studyMinutes > 0 ? (
                 <button
@@ -347,7 +349,7 @@ export const ReadingInfoModal: React.FC<ReadingInfoModalProps> = ({
                   onClick={() => void handleEstimateStudyTime(true)}
                 >
                   <RefreshCw size={12} className={estimating ? 'spin' : undefined} />
-                  {estimating ? '重新评估中…' : '重新评估'}
+                  {estimating ? tx('重新评估中…', 'Re-estimating…') : tx('重新评估', 'Re-estimate')}
                 </button>
               ) : (
                 <button
@@ -357,7 +359,7 @@ export const ReadingInfoModal: React.FC<ReadingInfoModalProps> = ({
                   onClick={() => void handleEstimateStudyTime(false)}
                 >
                   <Sparkles size={12} />
-                  {estimating ? 'AI 评估中…' : 'AI 评估学习时间'}
+                  {estimating ? tx('AI 评估中…', 'Estimating…') : tx('AI 评估学习时间', 'AI Estimate Study Time')}
                 </button>
               )}
             </div>
@@ -373,8 +375,11 @@ export const ReadingInfoModal: React.FC<ReadingInfoModalProps> = ({
           ) : (
             <div className="reading-info-summary-empty">
               {isLocked
-                ? '当前条目处于密码锁定状态，解锁后即可由 AI 评估学习时间。'
-                : '由 AI 结合正文深度、公式/代码密度及消化吸收成本，判断完整学完这部分内容所需的总学习时间，生成后自动保存。'}
+                ? tx('当前条目处于密码锁定状态，解锁后即可由 AI 评估学习时间。', 'Item is password-locked; unlock to estimate study time.')
+                : tx(
+                    '由 AI 结合正文深度、公式/代码密度及消化吸收成本，判断完整学完这部分内容所需的总学习时间，生成后自动保存。',
+                    'AI analyzes content depth, formula/code density, and mastery effort to estimate total study time and auto-save it.',
+                  )}
             </div>
           )}
         </div>

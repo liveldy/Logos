@@ -30,8 +30,10 @@ import {
   LLMModelInfo,
   LockDescriptor,
   MetaSearchEngineId,
+  MetaSearchEngineSpec,
   MetaSearchPrefs,
   MetaSearchPreset,
+  MetaSearchPresetSpec,
   ModelLibraryProfile,
   NotificationSettings,
   Proposal,
@@ -43,7 +45,9 @@ import {
   SystemConfig,
   SystemStatus,
   TeachingCourse,
+  TeachingCourseBook,
   TeachingCourseDetail,
+  TeachingCourseDoc,
   TeachingLesson,
   TeachingMessage,
   TeachingQuizCallbackPayload,
@@ -980,7 +984,7 @@ export function saveLocalNotificationPrefs(prefs: Partial<NotificationSettings>,
   return next;
 }
 
-export const ALL_METASEARCH_ENGINES: Array<{ id: MetaSearchEngineId; label: string; group: string }> = [
+export const ALL_METASEARCH_ENGINES: Array<{ id: string; label: string; group: string; default_url?: string }> = [
   { id: 'searxng', label: 'SearXNG 实例', group: '聚合节点' },
   { id: 'bing', label: 'Bing 网页', group: '通用检索' },
   { id: 'baidu', label: '百度搜索', group: '通用检索' },
@@ -991,7 +995,41 @@ export const ALL_METASEARCH_ENGINES: Array<{ id: MetaSearchEngineId; label: stri
   { id: 'arxiv', label: 'arXiv 预印本', group: '学术论文' },
 ];
 
-const VALID_METASEARCH_ENGINE_SET = new Set<MetaSearchEngineId>(ALL_METASEARCH_ENGINES.map((e) => e.id));
+export const DEFAULT_METASEARCH_ENGINE_SPECS: MetaSearchEngineSpec[] = ALL_METASEARCH_ENGINES.map((e) => ({
+  id: e.id,
+  name: e.label,
+  group: e.group,
+  kind: 'builtin',
+  enabled: true,
+  builtin: true,
+}));
+
+export const DEFAULT_METASEARCH_PRESETS: MetaSearchPresetSpec[] = [
+  { id: 'all', name: '全引擎聚合', engines: ALL_METASEARCH_ENGINES.map((e) => e.id), limit: 12 },
+  { id: 'web', name: '通用网页检索', engines: ['searxng', 'bing', 'baidu', 'sogou', 'wikipedia'], limit: 12 },
+  { id: 'academic', name: '学术论文与百科', engines: ['openalex', 'arxiv', 'wikipedia'], limit: 12 },
+  { id: 'code', name: 'GitHub 与技术', engines: ['github', 'bing', 'searxng'], limit: 12 },
+];
+
+const METASEARCH_ID_RE = /^[a-z0-9_-]{1,48}$/;
+
+export function getEffectiveMetaSearchEngines(prefs?: Partial<MetaSearchPrefs> | null): MetaSearchEngineSpec[] {
+  if (prefs?.custom_engines && Array.isArray(prefs.custom_engines) && prefs.custom_engines.length > 0) {
+    return prefs.custom_engines.map((e) => ({ ...e }));
+  }
+  const enabledSet = new Set((prefs?.enabled_engines || ALL_METASEARCH_ENGINES.map((x) => x.id)).map((x) => x.toLowerCase()));
+  return DEFAULT_METASEARCH_ENGINE_SPECS.map((e) => ({
+    ...e,
+    enabled: enabledSet.has(e.id),
+  }));
+}
+
+export function getEffectiveMetaSearchPresets(prefs?: Partial<MetaSearchPrefs> | null): MetaSearchPresetSpec[] {
+  if (prefs?.presets && Array.isArray(prefs.presets) && prefs.presets.length > 0) {
+    return prefs.presets.map((p) => ({ ...p, engines: [...(p.engines || [])] }));
+  }
+  return DEFAULT_METASEARCH_PRESETS.map((p) => ({ ...p, engines: [...p.engines] }));
+}
 
 export const DEFAULT_METASEARCH_PREFS: MetaSearchPrefs = {
   enabled_engines: ALL_METASEARCH_ENGINES.map((e) => e.id),
@@ -1006,20 +1044,95 @@ function scopedMetaSearchPrefsKey(uid = activeAccountId): string {
 
 function normalizeMetaSearchRaw(raw: any, base: MetaSearchPrefs): MetaSearchPrefs {
   if (!raw || typeof raw !== 'object') return base;
-  const next: MetaSearchPrefs = { ...base, enabled_engines: [...base.enabled_engines] };
+  const next: MetaSearchPrefs = {
+    ...base,
+    enabled_engines: [...base.enabled_engines],
+    ...(base.custom_engines ? { custom_engines: base.custom_engines.map((e) => ({ ...e })) } : {}),
+    ...(base.presets ? { presets: base.presets.map((p) => ({ ...p, engines: [...p.engines] })) } : {}),
+  };
+
+  const allowedSet = new Set<string>(ALL_METASEARCH_ENGINES.map((e) => e.id));
+  if (Array.isArray(raw.custom_engines) && raw.custom_engines.length > 0) {
+    const cleanedCustom: MetaSearchEngineSpec[] = [];
+    const seen = new Set<string>();
+    for (const item of raw.custom_engines) {
+      if (!item || typeof item !== 'object') continue;
+      const id = String(item.id || '').trim().toLowerCase();
+      if (!METASEARCH_ID_RE.test(id) || seen.has(id)) continue;
+      seen.add(id);
+      allowedSet.add(id);
+      const rawKind = String(item.kind || (item.builtin ? 'builtin' : 'html_generic')).trim().toLowerCase();
+      const kind = (['builtin', 'searxng', 'json_api', 'rss', 'html_generic'].includes(rawKind)
+        ? rawKind
+        : 'html_generic') as MetaSearchEngineSpec['kind'];
+      cleanedCustom.push({
+        id,
+        name: String(item.name || id).trim() || id,
+        group: String(item.group || '').trim(),
+        kind,
+        url_template: String(item.url_template || '').trim(),
+        enabled: item.enabled !== false,
+        builtin: Boolean(item.builtin),
+        json_results_path: String(item.json_results_path || '').trim() || undefined,
+        json_title_field: String(item.json_title_field || '').trim() || undefined,
+        json_url_field: String(item.json_url_field || '').trim() || undefined,
+        json_snippet_field: String(item.json_snippet_field || '').trim() || undefined,
+      });
+    }
+    if (cleanedCustom.length > 0) {
+      next.custom_engines = cleanedCustom;
+      next.enabled_engines = cleanedCustom.filter((e) => e.enabled).map((e) => e.id);
+    }
+  } else if (next.custom_engines) {
+    for (const ce of next.custom_engines) allowedSet.add(ce.id);
+  }
+
   if (Array.isArray(raw.enabled_engines)) {
     const cleaned = Array.from(
-      new Set<MetaSearchEngineId>(
+      new Set<string>(
         raw.enabled_engines
-          .map((x: unknown) => String(x || '').trim().toLowerCase() as MetaSearchEngineId)
-          .filter((x: MetaSearchEngineId) => VALID_METASEARCH_ENGINE_SET.has(x)),
+          .map((x: unknown) => String(x || '').trim().toLowerCase())
+          .filter((x: string) => METASEARCH_ID_RE.test(x) && allowedSet.has(x)),
       ),
     );
-    if (cleaned.length > 0) next.enabled_engines = cleaned;
+    if (cleaned.length > 0) {
+      next.enabled_engines = cleaned;
+    }
   }
+
+  if (Array.isArray(raw.presets) && raw.presets.length > 0) {
+    const cleanedPresets: MetaSearchPresetSpec[] = [];
+    const seenP = new Set<string>();
+    for (const item of raw.presets) {
+      if (!item || typeof item !== 'object') continue;
+      const pid = String(item.id || '').trim().toLowerCase();
+      if (!METASEARCH_ID_RE.test(pid) || seenP.has(pid)) continue;
+      seenP.add(pid);
+      const engList = Array.isArray(item.engines)
+        ? Array.from(
+            new Set<string>(
+              item.engines
+                .map((x: unknown) => String(x || '').trim().toLowerCase())
+                .filter((x: string) => METASEARCH_ID_RE.test(x)),
+            ),
+          )
+        : [];
+      const plim = Number(item.limit);
+      cleanedPresets.push({
+        id: pid,
+        name: String(item.name || pid).trim() || pid,
+        engines: engList,
+        limit: Number.isFinite(plim) && plim >= 1 && plim <= 50 ? Math.round(plim) : undefined,
+      });
+    }
+    if (cleanedPresets.length > 0) {
+      next.presets = cleanedPresets;
+    }
+  }
+
   if (typeof raw.default_preset === 'string') {
-    const p = raw.default_preset.trim().toLowerCase() as MetaSearchPreset;
-    if (p === 'all' || p === 'web' || p === 'academic' || p === 'code') {
+    const p = raw.default_preset.trim().toLowerCase();
+    if (METASEARCH_ID_RE.test(p)) {
       next.default_preset = p;
     }
   }
@@ -2473,6 +2586,68 @@ export const api = {
       method: 'POST',
     });
     return { ...res.book, storage: 'cloud' };
+  },
+  async upsertTeachingBook(
+    courseId: string,
+    payload: { id?: string; section?: string; title: string; description?: string; sort_order?: number },
+  ): Promise<TeachingCourseBook> {
+    const res = await req<{ book: TeachingCourseBook }>(`/api/teaching/courses/${encodeURIComponent(courseId)}/books`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.book;
+  },
+  async deleteTeachingBook(courseId: string, bookId: string): Promise<void> {
+    await req(`/api/teaching/courses/${encodeURIComponent(courseId)}/books/${encodeURIComponent(bookId)}`, {
+      method: 'DELETE',
+    });
+  },
+  async getTeachingCourseDoc(courseId: string, docId: string): Promise<TeachingCourseDoc> {
+    const res = await req<{ doc: TeachingCourseDoc }>(
+      `/api/teaching/courses/${encodeURIComponent(courseId)}/docs/${encodeURIComponent(docId)}`,
+    );
+    return res.doc;
+  },
+  async upsertTeachingDoc(
+    courseId: string,
+    payload: {
+      id?: string;
+      book_id?: string;
+      lesson_id?: string;
+      doc_kind?: string;
+      title: string;
+      content_md: string;
+      summary?: string;
+      sort_order?: number;
+    },
+  ): Promise<TeachingCourseDoc> {
+    const res = await req<{ doc: TeachingCourseDoc }>(`/api/teaching/courses/${encodeURIComponent(courseId)}/docs`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.doc;
+  },
+  async deleteTeachingDoc(courseId: string, docId: string): Promise<void> {
+    await req(`/api/teaching/courses/${encodeURIComponent(courseId)}/docs/${encodeURIComponent(docId)}`, {
+      method: 'DELETE',
+    });
+  },
+  async reportTeachingToCoordinator(
+    courseId: string,
+    payload: {
+      lesson_id?: string;
+      status?: string;
+      grasp_score?: number;
+      summary: string;
+      strengths?: string[];
+      blockers?: string[];
+      suggested_plan_adjust?: string;
+    },
+  ): Promise<{ message: TeachingMessage; doc?: TeachingCourseDoc }> {
+    return req(`/api/teaching/courses/${encodeURIComponent(courseId)}/report`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   },
 
   // --- Multi-Friend & Multi-AI Collaborative Authoring (v1.6.0) ---

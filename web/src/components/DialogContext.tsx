@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useState } from 'react';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
+import { useI18n } from '../i18n';
 
 export interface ToastItem {
   id: string;
@@ -60,6 +61,7 @@ type ActiveModal =
   | { kind: 'prompt'; opts: PromptOptions; resolve: (v: string | null) => void };
 
 export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { tx } = useI18n();
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [modal, setModal] = useState<ActiveModal | null>(null);
   const [promptVal, setPromptVal] = useState('');
@@ -141,7 +143,7 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               <h3 style={{ margin: 0, fontSize: 15 }}>
                 {modal.kind === 'alert' ? modal.title : modal.opts.title}
               </h3>
-              <button className="btn btn-icon" onClick={dismissModal} title="关闭" aria-label="关闭">
+              <button className="btn btn-icon" onClick={dismissModal} title={tx('关闭', 'Close')} aria-label={tx('关闭', 'Close')}>
                 <X size={15} />
               </button>
             </div>
@@ -159,7 +161,7 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                       setModal(null);
                     }}
                   >
-                    确定
+                    {tx('确定', 'OK')}
                   </button>
                 </div>
               </>
@@ -178,7 +180,7 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                       setModal(null);
                     }}
                   >
-                    {modal.opts.cancelText || '取消'}
+                    {modal.opts.cancelText || tx('取消', 'Cancel')}
                   </button>
                   <button
                     className={`btn btn-sm ${modal.opts.danger ? 'btn-danger' : 'btn-primary'}`}
@@ -187,7 +189,7 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                       setModal(null);
                     }}
                   >
-                    {modal.opts.confirmText || '确认'}
+                    {modal.opts.confirmText || tx('确认', 'Confirm')}
                   </button>
                 </div>
               </>
@@ -218,7 +220,7 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                       setModal(null);
                     }}
                   >
-                    取消
+                    {tx('取消', 'Cancel')}
                   </button>
                 </div>
               </>
@@ -252,10 +254,10 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                       setModal(null);
                     }}
                   >
-                    取消
+                    {tx('取消', 'Cancel')}
                   </button>
                   <button type="submit" className="btn btn-primary btn-sm">
-                    {modal.opts.confirmText || '确定'}
+                    {modal.opts.confirmText || tx('确定', 'OK')}
                   </button>
                 </div>
               </form>

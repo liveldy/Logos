@@ -4,6 +4,7 @@ import { loadUserLinguisticsPrefs } from '../api';
 import { LinguisticsDisplayMode, TranslateResult } from '../types';
 import { PhoneticProcessResult } from '../utils/linguistics';
 import { ttsPlayer, TTSPlayerStatus } from '../utils/ttsPlayer';
+import { useI18n } from '../i18n';
 import { CustomSelect } from './CustomSelect';
 import { useDialog } from './DialogContext';
 
@@ -22,11 +23,12 @@ export const TTSFloatingBar: React.FC<{ accountKey?: string }> = ({ accountKey }
   const [st, setSt] = useState<TTSPlayerStatus>(() => ttsPlayer.getStatus());
 
   useEffect(() => ttsPlayer.subscribe(setSt), []);
+  const { tx } = useI18n();
 
   if (st.state === 'idle') return null;
 
   return (
-    <div className="tts-floating-bar" role="region" aria-label="文档朗读控制器">
+    <div className="tts-floating-bar" role="region" aria-label={tx('文档朗读控制器', 'Read-Aloud Controls')}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
         {st.state === 'loading' ? (
           <Loader2 size={15} className="logos-spin" color="var(--accent)" />
@@ -35,10 +37,10 @@ export const TTSFloatingBar: React.FC<{ accountKey?: string }> = ({ accountKey }
         )}
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 12.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 160 }}>
-            {st.title || '朗读中'}
+            {st.title || tx('朗读中', 'Reading Aloud')}
           </div>
           <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-            {st.progress || (st.state === 'paused' ? '已暂停' : '播报中')}
+            {st.progress || (st.state === 'paused' ? tx('已暂停', 'Paused') : tx('播报中', 'Speaking'))}
           </div>
         </div>
       </div>
@@ -47,13 +49,13 @@ export const TTSFloatingBar: React.FC<{ accountKey?: string }> = ({ accountKey }
         <CustomSelect
           className="select mono"
           style={{ width: 'auto', padding: '3px 6px', fontSize: 11 }}
-          sheetTitle="选择朗读倍速"
+          sheetTitle={tx('选择朗读倍速', 'Speech Speed')}
           value={String(st.rate)}
           onChange={(e) => {
             const r = Number(e.target.value);
             void ttsPlayer.setSpeed(r);
           }}
-          title="倍速"
+          title={tx('倍速', 'Speed')}
         >
           {[0.8, 1.0, 1.25, 1.5, 1.8].map((r) => (
             <option key={r} value={String(r)}>
@@ -66,7 +68,7 @@ export const TTSFloatingBar: React.FC<{ accountKey?: string }> = ({ accountKey }
             type="button"
             className="btn btn-sm"
             onClick={() => ttsPlayer.pauseOrResume()}
-            title={st.state === 'playing' ? '暂停' : '继续'}
+            title={st.state === 'playing' ? tx('暂停', 'Pause') : tx('继续', 'Resume')}
           >
             {st.state === 'playing' ? <Pause size={12} /> : <Play size={12} />}
           </button>
@@ -75,7 +77,7 @@ export const TTSFloatingBar: React.FC<{ accountKey?: string }> = ({ accountKey }
           type="button"
           className="btn btn-sm btn-danger"
           onClick={() => ttsPlayer.stop()}
-          title="停止朗读"
+          title={tx('停止朗读', 'Stop Reading')}
         >
           <Square size={12} />
         </button>
@@ -99,6 +101,7 @@ export const LinguisticsBubblePanel: React.FC<BubbleProps> = ({
   onApplyMode,
   onSwitchTranslateEngine,
 }) => {
+  const { tx } = useI18n();
   const dialog = useDialog();
   const [copied, setCopied] = useState(false);
 
@@ -138,7 +141,7 @@ export const LinguisticsBubblePanel: React.FC<BubbleProps> = ({
             <span className="badge mono" style={{ fontSize: 10.5 }}>{bubble.translation.engine_used}</span>
           )}
         </div>
-        <button type="button" className="btn btn-icon" onClick={onClose} title="关闭提示气泡" aria-label="关闭">
+        <button type="button" className="btn btn-icon" onClick={onClose} title={tx('关闭提示气泡', 'Close')} aria-label={tx('关闭', 'Close')}>
           <X size={15} />
         </button>
       </div>
@@ -147,7 +150,7 @@ export const LinguisticsBubblePanel: React.FC<BubbleProps> = ({
         {bubble.loading ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '18px 0', color: 'var(--text-muted)', fontSize: 13 }}>
             <Loader2 size={15} className="logos-spin" color="var(--accent)" />
-            <span>正在处理{bubble.kind === 'translate' ? '翻译' : '拼音与音标标注'}…</span>
+            <span>{bubble.kind === 'translate' ? tx('正在处理翻译…', 'Translating…') : tx('正在处理拼音与音标标注…', 'Annotating phonetics…')}</span>
           </div>
         ) : bubble.error ? (
           <div style={{ color: 'var(--danger)', fontSize: 12.5 }}>{bubble.error}</div>
@@ -195,22 +198,22 @@ export const LinguisticsBubblePanel: React.FC<BubbleProps> = ({
                 className="btn btn-sm"
                 onClick={() => onSwitchTranslateEngine(bubble.translation?.mode === 'ai' ? 'free' : 'ai')}
               >
-                <Sparkles size={12} /> {bubble.translation?.mode === 'ai' ? '改用机翻' : 'AI 精译'}
+                <Sparkles size={12} /> {bubble.translation?.mode === 'ai' ? tx('改用机翻', 'Use Machine') : tx('AI 精译', 'AI Refine')}
               </button>
             )}
             <button type="button" className="btn btn-sm" onClick={speakOut}>
-              <Volume2 size={12} /> 朗读
+              <Volume2 size={12} /> {tx('朗读', 'Speak')}
             </button>
             <button type="button" className="btn btn-sm" onClick={() => void copyResult()}>
-              {copied ? <Check size={12} /> : <Copy size={12} />} {copied ? '已复制' : '复制'}
+              {copied ? <Check size={12} /> : <Copy size={12} />} {copied ? tx('已复制', 'Copied') : tx('复制', 'Copy')}
             </button>
           </div>
           <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
             <button type="button" className="btn btn-sm" onClick={() => onApplyMode('bilingual')}>
-              写入对照
+              {tx('写入对照', 'Insert Bilingual')}
             </button>
             <button type="button" className="btn btn-sm btn-primary" onClick={() => onApplyMode('replace')}>
-              覆盖原文
+              {tx('覆盖原文', 'Replace Source')}
             </button>
           </div>
         </div>

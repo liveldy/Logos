@@ -169,7 +169,7 @@ function parseInitialTab(): 'kb' | 'resources' | 'tools' | 'share' {
 
 export const App: React.FC = () => {
   const dialog = useDialog();
-  const { t, setLang } = useI18n();
+  const { t, tx, setLang } = useI18n();
   const webCloudOnly = IS_PORTABLE_EDITION ? false : isWebCloudOnlyClient();
   const [initialShareId, setInitialShareId] = useState<string>(() => parseInitialShareId());
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
@@ -3024,7 +3024,7 @@ export const App: React.FC = () => {
           <span className="logos-boot-ring inner"></span>
           <img src={logosIcon} alt="Logos" />
         </div>
-        <div className="logos-boot-label">正在加载 Logos 工作区…</div>
+        <div className="logos-boot-label">{tx('正在加载 Logos 工作区…', 'Loading Logos Workspace…')}</div>
       </div>
       <header className="topbar">
         <div className="brand">
@@ -3033,8 +3033,8 @@ export const App: React.FC = () => {
               type="button"
               className={`btn btn-icon btn-sm desktop-only-control ${leftCollapsed ? 'btn-primary' : ''}`}
               onClick={toggleLeftCollapsed}
-              title={leftCollapsed ? '展开左侧知识库栏' : '收起左侧知识库栏'}
-              aria-label={leftCollapsed ? '展开左侧知识库栏' : '收起左侧知识库栏'}
+              title={leftCollapsed ? tx('展开左侧知识库栏', 'Expand Library Sidebar') : tx('收起左侧知识库栏', 'Collapse Library Sidebar')}
+              aria-label={leftCollapsed ? tx('展开左侧知识库栏', 'Expand Library Sidebar') : tx('收起左侧知识库栏', 'Collapse Library Sidebar')}
             >
               {leftCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
             </button>
@@ -3048,7 +3048,7 @@ export const App: React.FC = () => {
           )}
           {!IS_PORTABLE_EDITION && connError && (
             <span className="badge badge-danger" style={{ marginLeft: 2 }}>
-              离线
+              {tx('离线', 'Offline')}
             </span>
           )}
         </div>
@@ -3103,8 +3103,11 @@ export const App: React.FC = () => {
               onClick={() => setShowAuth(true)}
               title={
                 cloudUser
-                  ? `Holos 统一账号与云端空间配额（${(cloudUser.used_bytes / (1024 * 1024)).toFixed(1)} MB / ${((cloudUser.quota_bytes > 0 ? cloudUser.quota_bytes : 64 * 1024 * 1024) / (1024 * 1024)).toFixed(0)} MB）`
-                  : 'Holos 统一账号与云端空间配额'
+                  ? tx(
+                      `Holos 统一账号与云端空间配额（${(cloudUser.used_bytes / (1024 * 1024)).toFixed(1)} MB / ${((cloudUser.quota_bytes > 0 ? cloudUser.quota_bytes : 64 * 1024 * 1024) / (1024 * 1024)).toFixed(0)} MB）`,
+                      `Holos Account & Cloud Quota (${(cloudUser.used_bytes / (1024 * 1024)).toFixed(1)} MB / ${((cloudUser.quota_bytes > 0 ? cloudUser.quota_bytes : 64 * 1024 * 1024) / (1024 * 1024)).toFixed(0)} MB)`,
+                    )
+                  : tx('Holos 统一账号与云端空间配额', 'Holos Account & Cloud Quota')
               }
             >
               {cloudUser?.avatar_url ? (
@@ -3160,7 +3163,7 @@ export const App: React.FC = () => {
                 className={`btn btn-icon hide-xs-control mobile-only-btn ${window.LogosAndroidBridge ? 'android-force-show' : ''} ${showScanner ? 'btn-primary' : ''}`}
                 onClick={() => setShowScanner(true)}
                 title={t('topbar.scan')}
-                aria-label="扫一扫"
+                aria-label={tx('扫一扫', 'Scan QR')}
               >
                 <ScanLine size={16} />
               </button>
@@ -3168,7 +3171,7 @@ export const App: React.FC = () => {
                 className={`btn btn-icon ${showNotifications ? 'btn-primary' : ''}`}
                 onClick={() => setShowNotifications(true)}
                 title={t('topbar.notifications')}
-                aria-label="通知中心"
+                aria-label={tx('通知中心', 'Notifications')}
                 style={{ position: 'relative' }}
               >
                 <Bell size={16} />
@@ -3189,7 +3192,7 @@ export const App: React.FC = () => {
                   setShowFriends(true);
                 }}
                 title={t('topbar.friends')}
-                aria-label="好友系统"
+                aria-label={tx('好友系统', 'Friends')}
                 style={{ position: 'relative' }}
               >
                 <Users size={16} />
@@ -3206,7 +3209,7 @@ export const App: React.FC = () => {
                 className={`btn btn-icon hide-xs-control ${showMembership ? 'btn-primary' : ''}`}
                 onClick={() => setShowMembership(true)}
                 title={t('topbar.membership')}
-                aria-label="会员套餐与权益"
+                aria-label={tx('会员套餐与权益', 'Membership')}
               >
                 <Crown size={16} />
               </button>
@@ -3226,8 +3229,8 @@ export const App: React.FC = () => {
                 type="button"
                 className={`btn btn-icon ${topbarMoreOpen ? 'btn-primary' : ''}`}
                 onClick={() => setTopbarMoreOpen((v) => !v)}
-                aria-label="更多顶栏工具"
-                title="更多工具"
+                aria-label={tx('更多顶栏工具', 'More Tools')}
+                title={tx('更多工具', 'More')}
               >
                 <MoreVertical size={16} />
               </button>
@@ -3243,7 +3246,7 @@ export const App: React.FC = () => {
                     }}
                   >
                     {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-                    <span>{theme === 'dark' ? '切换浅色主题' : '切换深色主题'}</span>
+                    <span>{theme === 'dark' ? tx('切换浅色主题', 'Light Theme') : tx('切换深色主题', 'Dark Theme')}</span>
                   </button>
                   <button
                     type="button"
@@ -3253,7 +3256,7 @@ export const App: React.FC = () => {
                     }}
                   >
                     <ScanLine size={14} />
-                    <span>扫一扫</span>
+                    <span>{tx('扫一扫', 'Scan QR')}</span>
                   </button>
                   <button
                     type="button"
@@ -3283,8 +3286,8 @@ export const App: React.FC = () => {
             type="button"
             className={`btn btn-icon desktop-only-control ${rightCollapsed ? 'btn-primary' : ''}`}
             onClick={toggleRightCollapsed}
-            title={rightCollapsed ? '展开右侧助手栏' : '收起右侧助手栏'}
-            aria-label={rightCollapsed ? '展开右侧助手栏' : '收起右侧助手栏'}
+            title={rightCollapsed ? tx('展开右侧助手栏', 'Expand Assistant Sidebar') : tx('收起右侧助手栏', 'Collapse Assistant Sidebar')}
+            aria-label={rightCollapsed ? tx('展开右侧助手栏', 'Expand Assistant Sidebar') : tx('收起右侧助手栏', 'Collapse Assistant Sidebar')}
           >
             {rightCollapsed ? <PanelRightOpen size={15} /> : <PanelRightClose size={15} />}
           </button>
@@ -3297,11 +3300,11 @@ export const App: React.FC = () => {
           <span>
             {maintenance.message ||
               (maintenance.state === 'updating'
-                ? '服务器正在更新重启，进行中的任务进度已安全保护，完成后将自动重连恢复'
-                : '服务器即将进入更新维护，已暂停发起新 AI 任务，进行中任务不受影响')}
+                ? tx('服务器正在更新重启，进行中的任务进度已安全保护，完成后将自动重连恢复', 'Server is updating and restarting; active tasks are preserved and will reconnect automatically.')
+                : tx('服务器即将进入更新维护，已暂停发起新 AI 任务，进行中任务不受影响', 'Server maintenance soon; new AI requests paused, active runs unaffected.'))}
           </span>
           {(maintenance.active_ai_runs || 0) > 0 && (
-            <span className="badge">保护中 AI: {maintenance.active_ai_runs}</span>
+            <span className="badge">{tx('保护中 AI: ', 'Protected AI: ')}{maintenance.active_ai_runs}</span>
           )}
         </div>
       )}
@@ -3315,8 +3318,8 @@ export const App: React.FC = () => {
         >
           {dropZoneHover === 'sidebar' && (centerMode === 'kb' || centerMode === 'tools') && (
             <div className="kb-drop-overlay">
-              <strong style={{ fontSize: 13.5, color: 'var(--accent)' }}>释放以导入 .md 文档</strong>
-              <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>可选追加、替换当前文档或新建文档</span>
+              <strong style={{ fontSize: 13.5, color: 'var(--accent)' }}>{tx('释放以导入 .md 文档', 'Drop to Import .md')}</strong>
+              <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{tx('可选追加、替换当前文档或新建文档', 'Append, replace, or create document')}</span>
             </div>
           )}
           <KnowledgeSidebar
@@ -3423,7 +3426,7 @@ export const App: React.FC = () => {
           className={`resizer-v ${leftCollapsed ? 'desktop-collapsed' : ''}`}
           style={{ display: centerMode === 'share' || centerMode === 'resources' ? 'none' : undefined }}
           onMouseDown={startResizeLeft}
-          title="拖动调整左侧栏宽度"
+          title={tx('拖动调整左侧栏宽度', 'Drag to resize left sidebar')}
         />
 
         <section
@@ -3433,8 +3436,8 @@ export const App: React.FC = () => {
         >
           {dropZoneHover === 'center' && centerMode === 'kb' && (
             <div className="kb-drop-overlay">
-              <strong style={{ fontSize: 15, color: 'var(--accent)' }}>释放以导入 .md 文档</strong>
-              <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>可选择补充到当前文档末尾、替换当前内容或保存为新建文档</span>
+              <strong style={{ fontSize: 15, color: 'var(--accent)' }}>{tx('释放以导入 .md 文档', 'Drop to Import .md')}</strong>
+              <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>{tx('可选择补充到当前文档末尾、替换当前内容或保存为新建文档', 'Append to active doc, replace content, or create new doc')}</span>
             </div>
           )}
           {visitedPanes.kb && (
@@ -3780,7 +3783,7 @@ export const App: React.FC = () => {
             onClick={() => setMobilePane('sidebar')}
           >
             <Columns size={18} />
-            <span>目录</span>
+            <span>{tx('目录', 'Sidebar')}</span>
           </button>
         )}
         <button
@@ -3796,14 +3799,14 @@ export const App: React.FC = () => {
           ) : (
             <Globe size={18} />
           )}
-          <span>{centerMode === 'kb' ? '正文' : centerMode === 'resources' ? '资源仓' : centerMode === 'tools' ? '工作台' : '共享区'}</span>
+          <span>{centerMode === 'kb' ? tx('正文', 'Editor') : centerMode === 'resources' ? tx('资源仓', 'Vault') : centerMode === 'tools' ? tx('工作台', 'Workbench') : tx('共享区', 'Shared')}</span>
         </button>
         <button
           className={`mobile-nav-btn ${mobilePane === 'chat' ? 'active' : ''}`}
           onClick={() => setMobilePane('chat')}
         >
           <MessageSquare size={18} />
-          <span>AI 助手</span>
+          <span>{tx('AI 助手', 'Assistant')}</span>
           {pendingCount > 0 && (
             <span
               className="badge badge-danger"
@@ -3817,8 +3820,8 @@ export const App: React.FC = () => {
 
       {immersiveActive && (
         <div className="immersive-wake-bottom" aria-hidden="true">
-          <div className="immersive-mini-bar mono" title="阅读量/阅读进度 时间估计/阅读时间（轻点任意位置恢复界面）">
-            {readingStatusText || '0字/0% 约1分钟/0秒'}
+          <div className="immersive-mini-bar mono" title={tx('阅读量/阅读进度 时间估计/阅读时间（轻点任意位置恢复界面）', 'Volume/Progress Est./Elapsed (Tap anywhere to exit)')}>
+            {readingStatusText || tx('0字/0% 约1分钟/0秒', '0w/0% ~1m/0s')}
           </div>
         </div>
       )}

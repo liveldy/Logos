@@ -111,6 +111,17 @@ func TestTeachingWorkflowAndAIPlanQuiz(t *testing.T) {
 	if err != nil || aiMsg == nil || quizDoc == nil {
 		t.Fatalf("InvokeAITutor generate_quiz failed: err=%v, msg=%v, doc=%v", err, aiMsg, quizDoc)
 	}
+	if kbBooks, _ := kbMgr.ListBooksFor("u1"); len(kbBooks) != 0 {
+		t.Fatalf("expected 0 external KB books during teaching quiz creation, got %d", len(kbBooks))
+	}
+	if kbDocs, _ := kbMgr.ListFor("u1"); len(kbDocs) != 0 {
+		t.Fatalf("expected 0 external KB docs during teaching quiz creation, got %d", len(kbDocs))
+	}
+
+	detAfterQuiz, err := svc.GetCourseDetail("u1", det.Course.ID)
+	if err != nil || len(detAfterQuiz.Books) < 4 {
+		t.Fatalf("expected structured course internal books, got err=%v books=%d", err, len(detAfterQuiz.Books))
+	}
 
 	exportedBook, err := svc.ExportCourseToKB("u1", det.Course.ID)
 	if err != nil || exportedBook == nil {
@@ -302,6 +313,55 @@ func TestTeachingAIStreamingControlAndQuizCallback(t *testing.T) {
 	sp := loadStudentPerformanceFromMeta(res2.CourseDetail.Course.Metadata)
 	if sp.OverallMastery != 88 || sp.UnderstandingLevel != "proficient" || len(sp.QuizHistory) != 1 {
 		t.Fatalf("unexpected student_performance after analysis: %#v", sp)
+	}
+
+	// Verify ZERO external KB books/docs created by StreamAITutor quiz launch
+	if kbBooks, _ := kbMgr.ListBooksFor("stu1"); len(kbBooks) != 0 {
+		t.Fatalf("expected 0 external KB books created by StreamAITutor, got %d", len(kbBooks))
+	}
+	if kbDocs, _ := kbMgr.ListFor("stu1"); len(kbDocs) != 0 {
+		t.Fatalf("expected 0 external KB docs created by StreamAITutor, got %d", len(kbDocs))
+	}
+
+	// Verify course-internal Book->Doc hierarchy and Coordinator/Sub-Agent messaging
+	if len(res2.CourseDetail.Books) < 4 {
+		t.Fatalf("expected >=4 course books inside course, got %d", len(res2.CourseDetail.Books))
+	}
+	hasCourseQuizDoc := false
+	for _, d := range res2.CourseDetail.Docs {
+		if d.ID == gotLaunch.QuizDocID && d.DocKind == "quiz" {
+			hasCourseQuizDoc = true
+		}
+	}
+	if !hasCourseQuizDoc {
+		t.Fatalf("expected quiz doc %s inside course teaching_docs", gotLaunch.QuizDocID)
+	}
+
+	coordMsg, repDoc, err := svc.ReportLessonToCoordinator("stu1", det.Course.ID, det.Lessons[0].ID, SubAgentReport{
+		Status:              "mastered",
+		GraspScore:          92,
+		Summary:             "完成导数概念与例题演练",
+		Strengths:           []string{"求导法则熟练"},
+		Blockers:            []string{"隐函数求导需加强"},
+		SuggestedPlanAdjust: "下一讲增加隐函数例题",
+	})
+	if err != nil || coordMsg == nil || coordMsg.ThreadType != "coordinator" || repDoc == nil {
+		t.Fatalf("ReportLessonToCoordinator failed: err=%v msg=%#v doc=%#v", err, coordMsg, repDoc)
+	}
+
+	customBk, err := svc.UpsertCourseBook("stu1", det.Course.ID, CourseBook{Section: "custom", Title: "专题突破手册"})
+	if err != nil || customBk == nil {
+		t.Fatalf("UpsertCourseBook failed: %v", err)
+	}
+	customDoc, err := svc.UpsertCourseDoc("stu1", det.Course.ID, CourseDoc{
+		BookID:    customBk.ID,
+		LessonID:  det.Lessons[0].ID,
+		DocKind:   "note",
+		Title:     "错题复盘清单",
+		ContentMD: "# 错题复盘\n- 注意链式求导顺序",
+	})
+	if err != nil || customDoc == nil || customDoc.BookID != customBk.ID {
+		t.Fatalf("UpsertCourseDoc failed: err=%v doc=%#v", err, customDoc)
 	}
 }
 

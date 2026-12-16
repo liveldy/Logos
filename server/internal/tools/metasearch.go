@@ -105,17 +105,27 @@ func (t *MetaSearchTool) Execute(ctx context.Context, caller string, raw json.Ra
 		return nil, fmt.Errorf("query 不能为空")
 	}
 	userCfg, hasCfg := auth.MetaSearchConfigFromContext(ctx)
+	var cfgPtr *auth.MetaSearchConfig
+	if hasCfg {
+		cfgPtr = &userCfg
+	}
 	if strings.TrimSpace(p.Preset) == "" && hasCfg && strings.TrimSpace(userCfg.DefaultPreset) != "" {
 		p.Preset = strings.TrimSpace(userCfg.DefaultPreset)
 	}
-	if p.Limit <= 0 && hasCfg && userCfg.DefaultLimit > 0 {
-		p.Limit = userCfg.DefaultLimit
+	engines, presetLimit := resolveCustomMetaEngines(cfgPtr, p.Preset, p.Engines)
+	if len(engines) == 0 {
+		engines = t.resolveEngines(p.Preset, p.Engines, cfgPtr)
+	}
+	if p.Limit <= 0 {
+		if presetLimit > 0 {
+			p.Limit = presetLimit
+		} else if hasCfg && userCfg.DefaultLimit > 0 {
+			p.Limit = userCfg.DefaultLimit
+		}
 	}
 	if p.Limit <= 0 || p.Limit > 50 {
 		p.Limit = 12
 	}
-
-	engines := t.resolveEngines(p.Preset, p.Engines)
 	if hasCfg && len(p.Engines) == 0 && len(userCfg.EnabledEngines) > 0 {
 		allowed := make(map[string]bool, len(userCfg.EnabledEngines))
 		for _, e := range userCfg.EnabledEngines {
@@ -126,18 +136,14 @@ func (t *MetaSearchTool) Execute(ctx context.Context, caller string, raw json.Ra
 		}
 		var filtered []string
 		for _, e := range engines {
-			if allowed[e] {
+			if allowed[strings.ToLower(strings.TrimSpace(e))] {
 				filtered = append(filtered, e)
 			}
 		}
 		if len(filtered) > 0 {
 			engines = filtered
 		} else {
-			for _, e := range auth.AllMetaSearchEngines {
-				if allowed[e] {
-					engines = append(engines, e)
-				}
-			}
+			engines = append([]string(nil), userCfg.EnabledEngines...)
 		}
 	}
 	type engineOut struct {
@@ -270,9 +276,32 @@ func (t *MetaSearchTool) Execute(ctx context.Context, caller string, raw json.Ra
 	}, nil
 }
 
-func (t *MetaSearchTool) resolveEngines(preset string, explicit []string) []string {
+func (t *MetaSearchTool) resolveEngines(preset string, explicit []string, cfg *auth.MetaSearchConfig) []string {
 	if len(explicit) > 0 {
 		return explicit
+	}
+	if picked, _ := resolveCustomMetaEngines(cfg, preset, explicit); len(picked) > 0 {
+		return picked
+	}
+	if cfg != nil && len(cfg.CustomEngines) > 0 {
+		switch strings.ToLower(preset) {
+		case "web":
+			return []string{"searxng", "bing", "baidu", "sogou", "wikipedia"}
+		case "academic":
+			return []string{"openalex", "wikipedia", "arxiv", "bing", "searxng"}
+		case "code":
+			return []string{"github", "bing", "searxng", "wikipedia"}
+		default:
+			var active []string
+			for _, ce := range cfg.CustomEngines {
+				if ce.Enabled {
+					active = append(active, ce.ID)
+				}
+			}
+			if len(active) > 0 {
+				return active
+			}
+		}
 	}
 	switch strings.ToLower(preset) {
 	case "web":
@@ -287,6 +316,11 @@ func (t *MetaSearchTool) resolveEngines(preset string, explicit []string) []stri
 }
 
 func (t *MetaSearchTool) queryEngine(ctx context.Context, engine, query string) ([]SearchResult, error) {
+	if userCfg, ok := auth.MetaSearchConfigFromContext(ctx); ok {
+		if spec := findCustomEngineSpec(&userCfg, engine); spec != nil {
+			return t.queryCustomEngine(ctx, *spec, query)
+		}
+	}
 	switch engine {
 	case "searxng":
 		return t.searchSearXNG(ctx, query)

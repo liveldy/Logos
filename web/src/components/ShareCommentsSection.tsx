@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Edit3, Eye, Loader2, MessageSquare, Send, Trash2 } from 'lucide-react';
 import { api } from '../api';
 import { CloudUser, ShareComment, ShareItem } from '../types';
+import { useI18n } from '../i18n';
 import { useDialog } from './DialogContext';
 import { MarkdownLatexView } from './MarkdownLatexView';
 
@@ -24,6 +25,7 @@ export const ShareCommentsSection: React.FC<ShareCommentsSectionProps> = ({
   onRequireAuth,
   onCommentCountChange,
 }) => {
+  const { tx } = useI18n();
   const dialog = useDialog();
   const [comments, setComments] = useState<ShareComment[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -142,14 +144,14 @@ export const ShareCommentsSection: React.FC<ShareCommentsSectionProps> = ({
   };
 
   return (
-    <section className="share-comments-section" aria-label="评论讨论区">
+    <section className="share-comments-section" aria-label={tx('评论讨论区', 'Comments')}>
       <div className="share-comments-head">
         <div className="share-comments-title">
           <MessageSquare size={15} color="var(--accent)" />
-          <span>评论讨论</span>
+          <span>{tx('评论讨论', 'Comments')}</span>
           <span className="share-comments-count">{comments.length}</span>
         </div>
-        <span className="share-comments-spec-chip">支持 Logos Markdown</span>
+        <span className="share-comments-spec-chip">{tx('支持 Logos Markdown', 'Logos Markdown Supported')}</span>
       </div>
 
       {cloudUser ? (
@@ -163,7 +165,7 @@ export const ShareCommentsSection: React.FC<ShareCommentsSectionProps> = ({
                 className={`share-comment-tab ${composerTab === 'write' ? 'active' : ''}`}
                 onClick={() => setComposerTab('write')}
               >
-                <Edit3 size={12} /> 编辑
+                <Edit3 size={12} /> {tx('编辑', 'Write')}
               </button>
               <button
                 type="button"
@@ -172,7 +174,7 @@ export const ShareCommentsSection: React.FC<ShareCommentsSectionProps> = ({
                 className={`share-comment-tab ${composerTab === 'preview' ? 'active' : ''}`}
                 onClick={() => setComposerTab('preview')}
               >
-                <Eye size={12} /> 预览
+                <Eye size={12} /> {tx('预览', 'Preview')}
               </button>
             </div>
             {item.kind === 'book' && chapterTitle && (
@@ -182,7 +184,7 @@ export const ShareCommentsSection: React.FC<ShareCommentsSectionProps> = ({
                   checked={bindChapter}
                   onChange={(e) => setBindChapter(e.target.checked)}
                 />
-                <span>关联章节：{chapterTitle}</span>
+                <span>{tx('关联章节：', 'Chapter: ')}{chapterTitle}</span>
               </label>
             )}
           </div>
@@ -199,35 +201,38 @@ export const ShareCommentsSection: React.FC<ShareCommentsSectionProps> = ({
                   void handleSubmit();
                 }
               }}
-              placeholder="输入 Logos 规范的 Markdown 评论（支持 LaTeX 公式 $...$ / $$...$$、表格、代码块与 Mermaid / MathPlot 图表），Ctrl+Enter 发送..."
+              placeholder={tx(
+                '输入 Logos 规范的 Markdown 评论（支持 LaTeX 公式 $...$ / $$...$$、表格、代码块与 Mermaid / MathPlot 图表），Ctrl+Enter 发送...',
+                'Write a comment in Logos Markdown ($...$, tables, code blocks, diagrams), Ctrl+Enter to post...',
+              )}
             />
           ) : (
             <div className="share-comment-preview">
               {draft.trim() ? (
                 <MarkdownLatexView content={draft} theme={theme} />
               ) : (
-                <div className="share-comment-preview-empty">暂无预览内容</div>
+                <div className="share-comment-preview-empty">{tx('暂无预览内容', 'Nothing to preview')}</div>
               )}
             </div>
           )}
 
           <div className="share-comment-composer-foot">
-            <span className="share-comment-shortcut">Ctrl + Enter 快速发送</span>
+            <span className="share-comment-shortcut">{tx('Ctrl + Enter 快速发送', 'Ctrl + Enter to post')}</span>
             <button
               type="submit"
               className="btn btn-sm btn-primary"
               disabled={submitting || !draft.trim()}
             >
               {submitting ? <Loader2 size={13} className="spin" /> : <Send size={13} />}
-              <span>{submitting ? '发送中...' : '发表评论'}</span>
+              <span>{submitting ? tx('发送中...', 'Posting...') : tx('发表评论', 'Post Comment')}</span>
             </button>
           </div>
         </form>
       ) : (
         <div className="share-comment-auth-cta">
-          <span>登录后即可使用 Logos Markdown 发表评论与学术讨论</span>
+          <span>{tx('登录后即可使用 Logos Markdown 发表评论与学术讨论', 'Sign in to post Markdown & LaTeX comments')}</span>
           <button type="button" className="btn btn-sm btn-primary" onClick={onRequireAuth}>
-            登录账号
+            {tx('登录账号', 'Sign In')}
           </button>
         </div>
       )}
@@ -235,10 +240,10 @@ export const ShareCommentsSection: React.FC<ShareCommentsSectionProps> = ({
       {loading ? (
         <div className="share-comments-loading">
           <Loader2 size={16} className="spin" color="var(--accent)" />
-          <span>加载评论中...</span>
+          <span>{tx('加载评论中...', 'Loading comments...')}</span>
         </div>
       ) : comments.length === 0 ? (
-        <div className="share-comments-empty">暂无评论</div>
+        <div className="share-comments-empty">{tx('暂无评论', 'No comments yet')}</div>
       ) : (
         <div className="share-comments-list">
           {comments.map((c) => {
@@ -246,7 +251,7 @@ export const ShareCommentsSection: React.FC<ShareCommentsSectionProps> = ({
               !!cloudUser && (cloudUser.id === c.author_id || cloudUser.id === item.author_id);
             const chLabel =
               item.kind === 'book' && c.chapter_idx >= 0
-                ? item.book_meta?.chapters?.[c.chapter_idx]?.title || `第 ${c.chapter_idx + 1} 章`
+                ? item.book_meta?.chapters?.[c.chapter_idx]?.title || `Ch. ${c.chapter_idx + 1}`
                 : '';
             const initial = (c.author_name || 'U').trim().slice(0, 1).toUpperCase();
             return (
@@ -254,9 +259,9 @@ export const ShareCommentsSection: React.FC<ShareCommentsSectionProps> = ({
                 <header className="share-comment-meta">
                   <div className="share-comment-author">
                     <span className="share-comment-avatar">{initial}</span>
-                    <span className="share-comment-name">{c.author_name || 'Logos 用户'}</span>
+                    <span className="share-comment-name">{c.author_name || tx('Logos 用户', 'Logos User')}</span>
                     {c.author_id === item.author_id && (
-                      <span className="share-comment-owner-pill">作者</span>
+                      <span className="share-comment-owner-pill">{tx('作者', 'Author')}</span>
                     )}
                     {chLabel && <span className="badge">{chLabel}</span>}
                   </div>
@@ -266,8 +271,8 @@ export const ShareCommentsSection: React.FC<ShareCommentsSectionProps> = ({
                       <button
                         type="button"
                         className="btn btn-xs btn-icon"
-                        title="删除评论"
-                        aria-label="删除评论"
+                        title={tx('删除评论', 'Delete comment')}
+                        aria-label={tx('删除评论', 'Delete comment')}
                         disabled={deletingId === c.id}
                         onClick={() => void handleDelete(c)}
                       >

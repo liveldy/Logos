@@ -24,6 +24,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { api, getAuthHeaders, handlePDFExportDelivery, resolveArtifactUrl, saveBlobToDevice } from '../api';
+import { translateText, useI18n } from '../i18n';
 import { LogosLockError, parseLockError } from '../services/localLock';
 import type { LockDescriptor } from '../types';
 import { useDialog } from './DialogContext';
@@ -123,7 +124,7 @@ function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(reader.error || new Error('读取文件失败'));
+    reader.onerror = () => reject(reader.error || new Error(translateText('读取文件失败', 'Failed to read file')));
     reader.readAsDataURL(file);
   });
 }
@@ -143,6 +144,7 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
   onVisible,
   registerRef,
 }) => {
+  const { tx } = useI18n();
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [inView, setInView] = useState(pageNumber <= 2);
@@ -222,7 +224,7 @@ const PdfPageCanvas: React.FC<PdfPageCanvasProps> = ({
       style={{ minHeight: dim.h, width: dim.w, maxWidth: '100%' }}
     >
       <canvas ref={canvasRef} style={{ display: 'block', maxWidth: '100%', height: 'auto' }} />
-      <span className="file-preview-page-badge">第 {pageNumber} 页</span>
+      <span className="file-preview-page-badge">{tx('第 {{n}} 页', 'Page {{n}}', { n: pageNumber })}</span>
     </div>
   );
 };
@@ -241,7 +243,7 @@ async function assertPreviewResponseOk(resp: Response, target: FilePreviewTarget
   } catch {}
   if (resp.status === 423 || errBody?.locked) {
     throw new LogosLockError(
-      errBody?.error || '资源已设置密码锁定，请先输入密码解锁',
+      errBody?.error || translateText('资源已设置密码锁定，请先输入密码解锁', 'This resource is password-locked. Unlock it first.'),
       errBody?.lock || {
         target_type: 'vault',
         target_id: target.relPath || '',
@@ -257,6 +259,7 @@ async function assertPreviewResponseOk(resp: Response, target: FilePreviewTarget
 
 export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKBDoc, children }) => {
   const dialog = useDialog();
+  const { tx } = useI18n();
   const [target, setTarget] = useState<FilePreviewTarget | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState('');
@@ -384,7 +387,7 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
           }
           if (target.url) {
             const resp = await fetch(resolveArtifactUrl(target.url), { headers: getAuthHeaders() });
-            await assertPreviewResponseOk(resp, target, '加载文件失败');
+            await assertPreviewResponseOk(resp, target, translateText('加载文件失败', 'Failed to load file'));
             const b = await resp.blob();
             const f = new window.File([b], target.filename, { type: b.type });
             const b64 = await fileToBase64(f);
@@ -396,7 +399,7 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
             setMarkdownContent(res.markdown || res.content || '');
             return;
           }
-          throw new Error('缺少文件来源，无法预览');
+          throw new Error(translateText('缺少文件来源，无法预览', 'Missing file source for preview'));
         }
 
         let loadedBlob: Blob | null = null;
@@ -409,10 +412,10 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
           const resp = await fetch(fullUrl, {
             headers: fullUrl.startsWith('blob:') || fullUrl.startsWith('data:') ? undefined : getAuthHeaders(),
           });
-          await assertPreviewResponseOk(resp, target, '读取文件失败');
+          await assertPreviewResponseOk(resp, target, translateText('读取文件失败', 'Failed to read file'));
           loadedBlob = await resp.blob();
         } else {
-          throw new Error('缺少可用文件地址');
+          throw new Error(translateText('缺少可用文件地址', 'Missing available file URL'));
         }
 
         if (cancelled) return;
@@ -475,9 +478,9 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
           if (lock) {
             setLockedDesc(lock);
             setPwdModalOpen(true);
-            setErr(e?.message || '该文件已设置密码锁定，请先输入密码解锁');
+            setErr(e?.message || translateText('该文件已设置密码锁定，请先输入密码解锁', 'This file is password-locked. Unlock it first.'));
           } else {
-            setErr(e?.message || '文件预览加载失败');
+            setErr(e?.message || translateText('文件预览加载失败', 'Failed to load file preview'));
           }
         }
       } finally {
@@ -521,29 +524,29 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
       }
       if (blobRefObj) {
         const saved = await saveBlobToDevice(blobRefObj, target.filename);
-        dialog.toast(saved.savedPath ? `已保存：${saved.savedPath}` : `已下载：${saved.filename}`, 'success');
+        dialog.toast(saved.savedPath ? tx('已保存：{{path}}', 'Saved: {{path}}', { path: saved.savedPath }) : tx('已下载：{{name}}', 'Downloaded: {{name}}', { name: saved.filename }), 'success');
         return;
       }
       if (target.file) {
         const saved = await saveBlobToDevice(target.file, target.filename);
-        dialog.toast(saved.savedPath ? `已保存：${saved.savedPath}` : `已下载：${saved.filename}`, 'success');
+        dialog.toast(saved.savedPath ? tx('已保存：{{path}}', 'Saved: {{path}}', { path: saved.savedPath }) : tx('已下载：{{name}}', 'Downloaded: {{name}}', { name: saved.filename }), 'success');
         return;
       }
       if (target.url) {
         const resp = await fetch(resolveArtifactUrl(target.url), { headers: getAuthHeaders() });
-        await assertPreviewResponseOk(resp, target, '下载失败');
+        await assertPreviewResponseOk(resp, target, tx('下载失败', 'Download failed'));
         const b = await resp.blob();
         const saved = await saveBlobToDevice(b, target.filename);
-        dialog.toast(saved.savedPath ? `已保存：${saved.savedPath}` : `已下载：${saved.filename}`, 'success');
+        dialog.toast(saved.savedPath ? tx('已保存：{{path}}', 'Saved: {{path}}', { path: saved.savedPath }) : tx('已下载：{{name}}', 'Downloaded: {{name}}', { name: saved.filename }), 'success');
       }
     } catch (e: any) {
       const lock = parseLockError(e, 'cloud');
       if (lock) {
         setLockedDesc(lock);
         setPwdModalOpen(true);
-        dialog.toast(e?.message || '该文件已锁定，请先解锁', 'info');
+        dialog.toast(e?.message || tx('该文件已锁定，请先解锁', 'File is locked. Unlock first.'), 'info');
       } else {
-        dialog.toast(e?.message || '保存失败', 'error');
+        dialog.toast(e?.message || tx('保存失败', 'Save failed'), 'error');
       }
     }
   };
@@ -598,7 +601,7 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
                         className="btn btn-sm btn-icon"
                         disabled={pdfCurrentPage <= 1}
                         onClick={() => jumpToPage(pdfCurrentPage - 1)}
-                        title="上一页"
+                        title={tx('上一页', 'Previous page')}
                       >
                         <ChevronLeft size={14} />
                       </button>
@@ -615,7 +618,7 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
                           style={{ width: 42, padding: '2px 4px', fontSize: 12, textAlign: 'center' }}
                           value={pdfPageInput}
                           onChange={(e) => setPdfPageInput(e.target.value)}
-                          aria-label="当前页码"
+                          aria-label={tx('当前页码', 'Current page')}
                         />
                         <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                           / {pdfNumPages}
@@ -626,7 +629,7 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
                         className="btn btn-sm btn-icon"
                         disabled={pdfCurrentPage >= pdfNumPages}
                         onClick={() => jumpToPage(pdfCurrentPage + 1)}
-                        title="下一页"
+                        title={tx('下一页', 'Next page')}
                       >
                         <ChevronRight size={14} />
                       </button>
@@ -637,7 +640,7 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
                         type="button"
                         className="btn btn-sm btn-icon"
                         onClick={() => setPdfScale((s) => Math.max(0.5, Number((s - 0.15).toFixed(2))))}
-                        title="缩小"
+                        title={tx('缩小', 'Zoom out')}
                       >
                         <ZoomOut size={14} />
                       </button>
@@ -648,7 +651,7 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
                         type="button"
                         className="btn btn-sm btn-icon"
                         onClick={() => setPdfScale((s) => Math.min(2.6, Number((s + 0.15).toFixed(2))))}
-                        title="放大"
+                        title={tx('放大', 'Zoom in')}
                       >
                         <ZoomIn size={14} />
                       </button>
@@ -656,9 +659,9 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
                         type="button"
                         className="btn btn-sm"
                         onClick={() => void handleFitPdfWidth()}
-                        title="适应窗口宽度"
+                        title={tx('适应窗口宽度', 'Fit width')}
                       >
-                        <Maximize2 size={12} /> 适应宽
+                        <Maximize2 size={12} /> {tx('适应宽', 'Fit width')}
                       </button>
                     </div>
                   </>
@@ -670,7 +673,7 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
                       type="button"
                       className="btn btn-sm btn-icon"
                       onClick={() => setImgScale((s) => Math.max(0.25, Number((s - 0.25).toFixed(2))))}
-                      title="缩小"
+                      title={tx('缩小', 'Zoom out')}
                     >
                       <ZoomOut size={14} />
                     </button>
@@ -681,7 +684,7 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
                       type="button"
                       className="btn btn-sm btn-icon"
                       onClick={() => setImgScale((s) => Math.min(4, Number((s + 0.25).toFixed(2))))}
-                      title="放大"
+                      title={tx('放大', 'Zoom in')}
                     >
                       <ZoomIn size={14} />
                     </button>
@@ -699,7 +702,7 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
                       onClick={() => setShowRawMd((v) => !v)}
                     >
                       {showRawMd ? <Eye size={13} /> : <Code2 size={13} />}
-                      {showRawMd ? '排版视图' : '源码'}
+                      {showRawMd ? tx('排版视图', 'Rendered') : tx('源码', 'Source')}
                     </button>
                     {onCreateKBDoc && (
                       <button
@@ -710,7 +713,7 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
                           closeFilePreview();
                         }}
                       >
-                        <PlusCircle size={13} /> 存为笔记
+                        <PlusCircle size={13} /> {tx('存为笔记', 'Save as Note')}
                       </button>
                     )}
                   </>
@@ -722,16 +725,16 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
                     className="btn btn-sm"
                     onClick={() => {
                       navigator.clipboard?.writeText(textContent || markdownContent);
-                      dialog.toast('已复制到剪贴板', 'success');
+                      dialog.toast(tx('已复制到剪贴板', 'Copied to clipboard'), 'success');
                     }}
                   >
-                    <Copy size={13} /> 复制
+                    <Copy size={13} /> {tx('复制', 'Copy')}
                   </button>
                 )}
 
                 {(target.url || target.file || blobRefObj) && (
-                  <button type="button" className="btn btn-sm" onClick={() => void handleDownload()} title="保存到本地">
-                    <Download size={13} /> 下载
+                  <button type="button" className="btn btn-sm" onClick={() => void handleDownload()} title={tx('保存到本地', 'Save locally')}>
+                    <Download size={13} /> {tx('下载', 'Download')}
                   </button>
                 )}
 
@@ -739,8 +742,8 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
                   type="button"
                   className="btn btn-icon"
                   onClick={closeFilePreview}
-                  title="关闭"
-                  aria-label="关闭"
+                  title={tx('关闭', 'Close')}
+                  aria-label={tx('关闭', 'Close')}
                 >
                   <X size={17} />
                 </button>
@@ -751,7 +754,7 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
               {loading ? (
                 <div className="file-preview-center-state">
                   <Loader2 size={26} className="spin" color="var(--accent)" />
-                  <span>正在程序内加载预览…</span>
+                  <span>{tx('正在程序内加载预览…', 'Loading in-app preview…')}</span>
                 </div>
               ) : err ? (
                 <div className="file-preview-center-state">
@@ -759,12 +762,12 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
                   <div style={{ color: lockedDesc ? 'var(--text)' : 'var(--danger)', fontWeight: 600 }}>{err}</div>
                   {lockedDesc ? (
                     <button type="button" className="btn btn-sm btn-primary" onClick={() => setPwdModalOpen(true)}>
-                      <Lock size={13} /> 输入密码解锁
+                      <Lock size={13} /> {tx('输入密码解锁', 'Enter password to unlock')}
                     </button>
                   ) : (
                     (target.url || target.file) && (
                       <button type="button" className="btn btn-sm btn-primary" onClick={() => void handleDownload()}>
-                        <Download size={13} /> 下载到本地查看
+                        <Download size={13} /> {tx('下载到本地查看', 'Download to view locally')}
                       </button>
                     )
                   )}
@@ -798,7 +801,7 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
               ) : (kind === 'markdown' || kind === 'office') && markdownContent ? (
                 <div className="file-preview-doc-stage">
                   {truncated && (
-                    <div className="badge" style={{ marginBottom: 10 }}>文件较大，仅展示前 2MB 内容</div>
+                    <div className="badge" style={{ marginBottom: 10 }}>{tx('文件较大，仅展示前 2MB 内容', 'File is large; showing first 2 MB only')}</div>
                   )}
                   {showRawMd ? (
                     <pre className="file-preview-pre mono">{markdownContent}</pre>
@@ -809,9 +812,9 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
               ) : kind === 'text' ? (
                 <div className="file-preview-doc-stage">
                   {truncated && (
-                    <div className="badge" style={{ marginBottom: 10 }}>文件较大，仅展示前 2MB 内容</div>
+                    <div className="badge" style={{ marginBottom: 10 }}>{tx('文件较大，仅展示前 2MB 内容', 'File is large; showing first 2 MB only')}</div>
                   )}
-                  <pre className="file-preview-pre mono">{textContent || '（空文本文件）'}</pre>
+                  <pre className="file-preview-pre mono">{textContent || tx('（空文本文件）', '(Empty text file)')}</pre>
                 </div>
               ) : kind === 'audio' && blobUrl ? (
                 <div className="file-preview-center-state">
@@ -827,10 +830,10 @@ export const FilePreviewProvider: React.FC<ProviderProps> = ({ theme, onCreateKB
                   <File size={40} color="var(--accent)" />
                   <div style={{ fontSize: 14, fontWeight: 600 }}>{target.filename}</div>
                   <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                    暂不支持直接渲染该二进制格式，可直接保存到本地使用
+                    {tx('暂不支持直接渲染该二进制格式，可直接保存到本地使用', 'Direct rendering for this binary format is not supported. Save it locally to open.')}
                   </div>
                   <button type="button" className="btn btn-primary btn-sm" onClick={() => void handleDownload()}>
-                    <Download size={14} /> 保存到本地
+                    <Download size={14} /> {tx('保存到本地', 'Save locally')}
                   </button>
                 </div>
               )}

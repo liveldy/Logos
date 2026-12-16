@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowDown, ArrowUp, Copy, Plus, Redo2, Trash2, Undo2 } from 'lucide-react';
 import { CustomSelect } from './CustomSelect';
+import { translateText, useI18n } from '../i18n';
 import {
   MathPlotPoint,
   MathPlotSpec,
@@ -27,7 +28,9 @@ interface PlotPointsEditorProps {
   onChange: (next: any[]) => void;
 }
 
-const PlotPointsEditor: React.FC<PlotPointsEditorProps> = ({ title, points, allowZ, defaultPrefix, onChange }) => (
+const PlotPointsEditor: React.FC<PlotPointsEditorProps> = ({ title, points, allowZ, defaultPrefix, onChange }) => {
+  const { tx } = useI18n();
+  return (
   <>
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
       <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>{title}</span>
@@ -41,7 +44,7 @@ const PlotPointsEditor: React.FC<PlotPointsEditorProps> = ({ title, points, allo
           ])
         }
       >
-        <Plus size={12} /> 添加标注点
+        <Plus size={12} /> {tx('添加标注点', 'Add Point')}
       </button>
     </div>
     {points.length > 0 && (
@@ -81,7 +84,7 @@ const PlotPointsEditor: React.FC<PlotPointsEditorProps> = ({ title, points, allo
                   className="input mono"
                   style={{ width: 68 }}
                   value={(pt as Plot3DPoint).z ?? ''}
-                  placeholder="自动"
+                  placeholder={tx('自动', 'Auto')}
                   onChange={(e) => {
                     const raw = e.target.value.trim();
                     const zVal = raw === '' ? undefined : Number(raw);
@@ -94,7 +97,7 @@ const PlotPointsEditor: React.FC<PlotPointsEditorProps> = ({ title, points, allo
               className="input"
               style={{ flex: 1 }}
               value={pt.label || ''}
-              placeholder="标注文字"
+              placeholder={tx('标注文字', 'Label')}
               onChange={(e) => onChange(points.map((p, i) => (i === idx ? { ...p, label: e.target.value } : p)))}
             />
             <button
@@ -109,7 +112,8 @@ const PlotPointsEditor: React.FC<PlotPointsEditorProps> = ({ title, points, allo
       </div>
     )}
   </>
-);
+  );
+};
 
 interface BuilderProps {
   code: string;
@@ -125,21 +129,24 @@ const HistoryButtons: React.FC<{ canUndo?: boolean; canRedo?: boolean; onUndo?: 
   canRedo,
   onUndo,
   onRedo,
-}) =>
-  onUndo || onRedo ? (
+}) => {
+  const { tx } = useI18n();
+  return onUndo || onRedo ? (
     <div className="sde-hist-btns">
-      <button type="button" className="btn btn-sm" disabled={!canUndo} onClick={onUndo} title="撤销">
+      <button type="button" className="btn btn-sm" disabled={!canUndo} onClick={onUndo} title={tx('撤销', 'Undo')}>
         <Undo2 size={13} />
       </button>
-      <button type="button" className="btn btn-sm" disabled={!canRedo} onClick={onRedo} title="重做">
+      <button type="button" className="btn btn-sm" disabled={!canRedo} onClick={onRedo} title={tx('重做', 'Redo')}>
         <Redo2 size={13} />
       </button>
     </div>
   ) : null;
+};
 
 const MATHPLOT_QUICK_SNIPPETS = ['sin(x)', 'cos(x)', 'exp(-0.2*x)*sin(4*x)', 'x^2', 'sqrt(abs(x))', '1/(1+x^2)'];
 
 export const MathPlotBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, canUndo, canRedo, onUndo, onRedo }) => {
+  const { tx } = useI18n();
   const spec: MathPlotSpec = parseMathPlotSpec(code);
   const [activeCurveIdx, setActiveCurveIdx] = useState(0);
 
@@ -153,13 +160,13 @@ export const MathPlotBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, ca
             className="input"
             value={spec.title}
             onChange={(e) => commit({ ...spec, title: e.target.value })}
-            placeholder="标题"
+            placeholder={tx('标题', 'Title')}
           />
           <input
             className="input"
             value={spec.caption}
             onChange={(e) => commit({ ...spec, caption: e.target.value })}
-            placeholder="注脚"
+            placeholder={tx('注脚', 'Caption')}
           />
         </div>
         <HistoryButtons canUndo={canUndo} canRedo={canRedo} onUndo={onUndo} onRedo={onRedo} />
@@ -233,7 +240,7 @@ export const MathPlotBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, ca
             });
           }}
         >
-          <Plus size={13} /> 添加曲线
+          <Plus size={13} /> {tx('添加曲线', 'Add Curve')}
         </button>
       </div>
 
@@ -288,7 +295,7 @@ export const MathPlotBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, ca
       </div>
 
       <PlotPointsEditor
-        title="标注点 (x, y)"
+        title={tx('标注点 (x, y)', 'Annotated Points (x, y)')}
         points={spec.points}
         defaultPrefix="P"
         onChange={(points) => commit({ ...spec, points })}
@@ -297,14 +304,17 @@ export const MathPlotBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, ca
   );
 };
 
-const PLOT3D_PRESETS = [
-  { label: '干涉波', title: 'z = sin(sqrt(x^2 + y^2))', expr: 'sin(sqrt(x**2 + y**2))', lim: [-6, 6] as [number, number] },
-  { label: '马鞍面', title: 'z = x^2 - y^2', expr: 'x**2 - y**2', lim: [-3, 3] as [number, number] },
-  { label: '高斯包', title: 'z = exp(-(x^2+y^2)/8)', expr: 'exp(-(x**2 + y**2)/8)', lim: [-5, 5] as [number, number] },
-  { label: '驻波', title: 'z = cos(x)*sin(y)', expr: 'cos(x)*sin(y)', lim: [-4, 4] as [number, number] },
-];
+function getPlot3DPresets() {
+  return [
+    { label: translateText('干涉波', 'Ripple'), title: 'z = sin(sqrt(x^2 + y^2))', expr: 'sin(sqrt(x**2 + y**2))', lim: [-6, 6] as [number, number] },
+    { label: translateText('马鞍面', 'Saddle'), title: 'z = x^2 - y^2', expr: 'x**2 - y**2', lim: [-3, 3] as [number, number] },
+    { label: translateText('高斯包', 'Gaussian'), title: 'z = exp(-(x^2+y^2)/8)', expr: 'exp(-(x**2 + y**2)/8)', lim: [-5, 5] as [number, number] },
+    { label: translateText('驻波', 'Standing'), title: 'z = cos(x)*sin(y)', expr: 'cos(x)*sin(y)', lim: [-4, 4] as [number, number] },
+  ];
+}
 
 export const Plot3DBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, canUndo, canRedo, onUndo, onRedo }) => {
+  const { tx } = useI18n();
   const spec: Plot3DSpec = parsePlot3DSpec(code);
   const commit = (next: Plot3DSpec) => {
     onChangeCode(
@@ -338,9 +348,9 @@ export const Plot3DBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, canU
     <div className="sde-builder-panel">
       <div className="sde-builder-top">
         <div className="sde-chip-row" style={{ flex: 1 }}>
-          {PLOT3D_PRESETS.map((p) => (
+          {getPlot3DPresets().map((p) => (
             <button
-              key={p.label}
+              key={p.expr}
               type="button"
               className="btn btn-sm"
               onClick={() => commit({ ...spec, title: p.title, expr: p.expr, xlim: p.lim, ylim: p.lim })}
@@ -353,8 +363,8 @@ export const Plot3DBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, canU
       </div>
 
       <div className="sde-builder-grid">
-        <input className="input" value={spec.title} onChange={(e) => commit({ ...spec, title: e.target.value })} placeholder="标题" />
-        <input className="input" value={spec.caption} onChange={(e) => commit({ ...spec, caption: e.target.value })} placeholder="注脚" />
+        <input className="input" value={spec.title} onChange={(e) => commit({ ...spec, title: e.target.value })} placeholder={tx('标题', 'Title')} />
+        <input className="input" value={spec.caption} onChange={(e) => commit({ ...spec, caption: e.target.value })} placeholder={tx('注脚', 'Caption')} />
       </div>
 
       <div className="sde-inline-eq">
@@ -382,7 +392,7 @@ export const Plot3DBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, canU
       </div>
 
       <PlotPointsEditor
-        title="标注点 (x, y, z)（z 留空自动落在曲面上）"
+        title={tx('标注点 (x, y, z)（z 留空自动落在曲面上）', 'Annotated Points (x, y, z) (blank z projects onto surface)')}
         points={spec.points}
         allowZ
         defaultPrefix="M"
@@ -392,14 +402,17 @@ export const Plot3DBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, canU
   );
 };
 
-const VF_PRESETS = [
-  { label: '旋涡场', u: '-y', v: 'x', title: '旋转场 F = (-y, x)' },
-  { label: '点源场', u: 'x', v: 'y', title: '点源发散场 F = (x, y)' },
-  { label: '鞍点场', u: 'x', v: '-y', title: '双曲鞍点场 F = (x, -y)' },
-  { label: '阻尼摆', u: 'y', v: '-sin(x) - 0.25*y', title: '阻尼单摆相平面' },
-];
+function getVectorFieldPresets() {
+  return [
+    { label: translateText('旋涡场', 'Vortex'), u: '-y', v: 'x', title: translateText('旋转场 F = (-y, x)', 'Rotational Field F = (-y, x)') },
+    { label: translateText('点源场', 'Source'), u: 'x', v: 'y', title: translateText('点源发散场 F = (x, y)', 'Point Source F = (x, y)') },
+    { label: translateText('鞍点场', 'Saddle'), u: 'x', v: '-y', title: translateText('双曲鞍点场 F = (x, -y)', 'Hyperbolic Saddle F = (x, -y)') },
+    { label: translateText('阻尼摆', 'Pendulum'), u: 'y', v: '-sin(x) - 0.25*y', title: translateText('阻尼单摆相平面', 'Damped Pendulum Phase Plane') },
+  ];
+}
 
 export const VectorFieldBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, canUndo, canRedo, onUndo, onRedo }) => {
+  const { tx } = useI18n();
   const spec: VectorFieldSpec = parseVectorFieldSpec(code);
   const commit = (next: VectorFieldSpec) => {
     onChangeCode(
@@ -423,9 +436,9 @@ export const VectorFieldBuilder: React.FC<BuilderProps> = ({ code, onChangeCode,
     <div className="sde-builder-panel">
       <div className="sde-builder-top">
         <div className="sde-chip-row" style={{ flex: 1 }}>
-          {VF_PRESETS.map((p) => (
+          {getVectorFieldPresets().map((p) => (
             <button
-              key={p.label}
+              key={p.u + p.v}
               type="button"
               className="btn btn-sm"
               onClick={() => commit({ ...spec, title: p.title, u: p.u, v: p.v })}
@@ -438,8 +451,8 @@ export const VectorFieldBuilder: React.FC<BuilderProps> = ({ code, onChangeCode,
       </div>
 
       <div className="sde-builder-grid">
-        <input className="input" value={spec.title} onChange={(e) => commit({ ...spec, title: e.target.value })} placeholder="标题" />
-        <input className="input" value={spec.caption} onChange={(e) => commit({ ...spec, caption: e.target.value })} placeholder="注脚" />
+        <input className="input" value={spec.title} onChange={(e) => commit({ ...spec, title: e.target.value })} placeholder={tx('标题', 'Title')} />
+        <input className="input" value={spec.caption} onChange={(e) => commit({ ...spec, caption: e.target.value })} placeholder={tx('注脚', 'Caption')} />
       </div>
 
       <div className="sde-builder-grid">
@@ -475,21 +488,24 @@ export const VectorFieldBuilder: React.FC<BuilderProps> = ({ code, onChangeCode,
   );
 };
 
-const WAVE_BRUSHES = [
-  { ch: '0', label: '0', tip: '低电平' },
-  { ch: '1', label: '1', tip: '高电平' },
-  { ch: 'p', label: 'p ↑', tip: '上升时钟' },
-  { ch: 'n', label: 'n ↓', tip: '下降时钟' },
-  { ch: '3', label: '3', tip: '黄总线' },
-  { ch: '4', label: '4', tip: '蓝总线' },
-  { ch: '5', label: '5', tip: '绿总线' },
-  { ch: '=', label: '=', tip: '默认总线' },
-  { ch: 'x', label: 'x', tip: '不定态' },
-  { ch: 'z', label: 'z', tip: '高阻态' },
-  { ch: '.', label: '.', tip: '延续拍' },
-];
+function getWaveBrushes() {
+  return [
+    { ch: '0', label: '0', tip: translateText('低电平', 'Low (0)') },
+    { ch: '1', label: '1', tip: translateText('高电平', 'High (1)') },
+    { ch: 'p', label: 'p ↑', tip: translateText('上升时钟', 'Pos Clock') },
+    { ch: 'n', label: 'n ↓', tip: translateText('下降时钟', 'Neg Clock') },
+    { ch: '3', label: '3', tip: translateText('黄总线', 'Bus 3') },
+    { ch: '4', label: '4', tip: translateText('蓝总线', 'Bus 4') },
+    { ch: '5', label: '5', tip: translateText('绿总线', 'Bus 5') },
+    { ch: '=', label: '=', tip: translateText('默认总线', 'Default Bus') },
+    { ch: 'x', label: 'x', tip: translateText('不定态', 'Unknown (x)') },
+    { ch: 'z', label: 'z', tip: translateText('高阻态', 'High-Z (z)') },
+    { ch: '.', label: '.', tip: translateText('延续拍', 'Continue (.)') },
+  ];
+}
 
 export const WaveDromBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, canUndo, canRedo, onUndo, onRedo }) => {
+  const { tx } = useI18n();
   const spec: WaveDromSpec = parseWaveDromSpec(code);
   const [brush, setBrush] = useState<string>('1');
   const commit = (next: WaveDromSpec) => onChangeCode(serializeWaveDromSpec(next));
@@ -516,8 +532,8 @@ export const WaveDromBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, ca
   return (
     <div className="sde-builder-panel">
       <div className="sde-builder-top">
-        <input className="input" style={{ flex: 1, minWidth: 140 }} value={spec.title} onChange={(e) => commit({ ...spec, title: e.target.value })} placeholder="标题" />
-        <CustomSelect className="select" style={{ width: 92 }} sheetTitle="选择缩放倍数" value={String(spec.hscale)} onChange={(e) => commit({ ...spec, hscale: Number(e.target.value) || 1 })}>
+        <input className="input" style={{ flex: 1, minWidth: 140 }} value={spec.title} onChange={(e) => commit({ ...spec, title: e.target.value })} placeholder={tx('标题', 'Title')} />
+        <CustomSelect className="select" style={{ width: 92 }} sheetTitle={tx('选择缩放倍数', 'Select Time Scale')} value={String(spec.hscale)} onChange={(e) => commit({ ...spec, hscale: Number(e.target.value) || 1 })}>
           <option value="1">1x</option>
           <option value="1.5">1.5x</option>
           <option value="2">2x</option>
@@ -527,7 +543,7 @@ export const WaveDromBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, ca
 
       <div className="sde-builder-top">
         <div className="sde-chip-row" style={{ flex: 1 }}>
-          {WAVE_BRUSHES.map((b) => (
+          {getWaveBrushes().map((b) => (
             <button
               key={b.ch}
               type="button"
@@ -540,7 +556,7 @@ export const WaveDromBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, ca
           ))}
         </div>
         <div style={{ display: 'flex', gap: 5, alignItems: 'center', flexShrink: 0 }}>
-          <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{maxLen}拍</span>
+          <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{tx(`${maxLen}拍`, `${maxLen} cyc`)}</span>
           <button type="button" className="btn btn-sm" onClick={() => adjustLength(-1)}>-1</button>
           <button type="button" className="btn btn-sm" onClick={() => adjustLength(1)}>+1</button>
           <button
@@ -553,7 +569,7 @@ export const WaveDromBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, ca
               })
             }
           >
-            <Plus size={13} /> 信号
+            <Plus size={13} /> {tx('信号', 'Signal')}
           </button>
         </div>
       </div>
@@ -645,6 +661,7 @@ export const WaveDromBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, ca
 };
 
 export const VegaLiteBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, canUndo, canRedo, onUndo, onRedo }) => {
+  const { tx } = useI18n();
   const spec: VegaLiteSpecModel = parseVegaLiteSpec(code);
   const [newColName, setNewColName] = useState('');
   const commit = (next: VegaLiteSpecModel) => onChangeCode(serializeVegaLiteSpec(next));
@@ -659,7 +676,7 @@ export const VegaLiteBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, ca
   return (
     <div className="sde-builder-panel">
       <div className="sde-builder-top">
-        <input className="input" style={{ flex: 1, minWidth: 140 }} value={spec.title} onChange={(e) => commit({ ...spec, title: e.target.value })} placeholder="标题" />
+        <input className="input" style={{ flex: 1, minWidth: 140 }} value={spec.title} onChange={(e) => commit({ ...spec, title: e.target.value })} placeholder={tx('标题', 'Title')} />
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
           {(['bar', 'line', 'point', 'area', 'tick'] as const).map((m) => (
             <button
@@ -668,7 +685,7 @@ export const VegaLiteBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, ca
               className={`btn btn-sm ${spec.mark === m ? 'btn-primary' : ''}`}
               onClick={() => commit({ ...spec, mark: m })}
             >
-              {m === 'bar' ? '柱状' : m === 'line' ? '折线' : m === 'point' ? '散点' : m === 'area' ? '面积' : '刻度'}
+              {m === 'bar' ? tx('柱状', 'Bar') : m === 'line' ? tx('折线', 'Line') : m === 'point' ? tx('散点', 'Scatter') : m === 'area' ? tx('面积', 'Area') : tx('刻度', 'Tick')}
             </button>
           ))}
         </div>
@@ -679,35 +696,35 @@ export const VegaLiteBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, ca
         <div className="sde-field">
           <span>X</span>
           <div style={{ display: 'flex', gap: 4 }}>
-            <CustomSelect className="select" sheetTitle="选择 X 字段" value={spec.xField} onChange={(e) => commit({ ...spec, xField: e.target.value })}>
+            <CustomSelect className="select" sheetTitle={tx('选择 X 字段', 'Select X Field')} value={spec.xField} onChange={(e) => commit({ ...spec, xField: e.target.value })}>
               {spec.columns.map((c) => <option key={c} value={c}>{c}</option>)}
             </CustomSelect>
-            <CustomSelect className="select" sheetTitle="选择 X 类型" value={spec.xType} onChange={(e) => commit({ ...spec, xType: e.target.value as any })}>
-              <option value="nominal">分类</option>
-              <option value="ordinal">有序</option>
-              <option value="quantitative">数值</option>
-              <option value="temporal">时间</option>
+            <CustomSelect className="select" sheetTitle={tx('选择 X 类型', 'Select X Type')} value={spec.xType} onChange={(e) => commit({ ...spec, xType: e.target.value as any })}>
+              <option value="nominal">{tx('分类', 'Nominal')}</option>
+              <option value="ordinal">{tx('有序', 'Ordinal')}</option>
+              <option value="quantitative">{tx('数值', 'Quantitative')}</option>
+              <option value="temporal">{tx('时间', 'Temporal')}</option>
             </CustomSelect>
           </div>
         </div>
         <div className="sde-field">
           <span>Y</span>
           <div style={{ display: 'flex', gap: 4 }}>
-            <CustomSelect className="select" sheetTitle="选择 Y 字段" value={spec.yField} onChange={(e) => commit({ ...spec, yField: e.target.value })}>
+            <CustomSelect className="select" sheetTitle={tx('选择 Y 字段', 'Select Y Field')} value={spec.yField} onChange={(e) => commit({ ...spec, yField: e.target.value })}>
               {spec.columns.map((c) => <option key={c} value={c}>{c}</option>)}
             </CustomSelect>
-            <CustomSelect className="select" sheetTitle="选择 Y 类型" value={spec.yType} onChange={(e) => commit({ ...spec, yType: e.target.value as any })}>
-              <option value="quantitative">数值</option>
-              <option value="nominal">分类</option>
-              <option value="ordinal">有序</option>
-              <option value="temporal">时间</option>
+            <CustomSelect className="select" sheetTitle={tx('选择 Y 类型', 'Select Y Type')} value={spec.yType} onChange={(e) => commit({ ...spec, yType: e.target.value as any })}>
+              <option value="quantitative">{tx('数值', 'Quantitative')}</option>
+              <option value="nominal">{tx('分类', 'Nominal')}</option>
+              <option value="ordinal">{tx('有序', 'Ordinal')}</option>
+              <option value="temporal">{tx('时间', 'Temporal')}</option>
             </CustomSelect>
           </div>
         </div>
         <div className="sde-field">
-          <span>分组</span>
-          <CustomSelect className="select" sheetTitle="选择分组字段" value={spec.colorField} onChange={(e) => commit({ ...spec, colorField: e.target.value })}>
-            <option value="">无</option>
+          <span>{tx('分组', 'Group')}</span>
+          <CustomSelect className="select" sheetTitle={tx('选择分组字段', 'Select Group Field')} value={spec.colorField} onChange={(e) => commit({ ...spec, colorField: e.target.value })}>
+            <option value="">{tx('无', 'None')}</option>
             {spec.columns.map((c) => <option key={c} value={c}>{c}</option>)}
           </CustomSelect>
         </div>
@@ -720,7 +737,7 @@ export const VegaLiteBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, ca
             style={{ width: 100, padding: '4px 7px', fontSize: 12 }}
             value={newColName}
             onChange={(e) => setNewColName(e.target.value)}
-            placeholder="新列"
+            placeholder={tx('新列', 'New col')}
           />
           <button
             type="button"
@@ -736,7 +753,7 @@ export const VegaLiteBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, ca
               });
             }}
           >
-            + 列
+            {tx('+ 列', '+ Col')}
           </button>
         </div>
         <button
@@ -748,7 +765,7 @@ export const VegaLiteBuilder: React.FC<BuilderProps> = ({ code, onChangeCode, ca
             commit({ ...spec, rows: [...spec.rows, newRow] });
           }}
         >
-          <Plus size={13} /> 行
+          <Plus size={13} /> {tx('行', 'Row')}
         </button>
       </div>
 

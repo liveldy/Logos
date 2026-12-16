@@ -46,6 +46,7 @@ import { CustomSelect } from './CustomSelect';
 import { useDialog } from './DialogContext';
 import { useFilePreview } from './FilePreviewModal';
 import { PasswordModal, PasswordModalMode } from './PasswordModal';
+import { useI18n } from '../i18n';
 
 interface Props {
   user: CloudUser | null;
@@ -116,6 +117,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
 }) => {
   const dialog = useDialog();
   const { openFilePreview } = useFilePreview();
+  const { tx, lang } = useI18n();
 
   const [overview, setOverview] = useState<CloudStorageOverview | null>(null);
   const [loading, setLoading] = useState(false);
@@ -160,7 +162,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
       setOverview(ov);
       onStorageChanged?.(ov.user);
     } catch (e: any) {
-      setErr(e?.message || '加载资源仓失败');
+      setErr(e?.message || tx('加载资源仓失败', 'Failed to load Vault'));
     } finally {
       setLoading(false);
     }
@@ -257,13 +259,18 @@ export const ResourceVaultPane: React.FC<Props> = ({
   const handleDownloadItem = async (item: CloudStorageFile) => {
     const runDl = async () => {
       const r = await downloadUrlAsFile(api.getCloudStorageDownloadUrl(item.scope, item.rel_path, true), item.name);
-      dialog.toast(r.savedPath ? `已保存：${r.savedPath}` : `已下载：${r.filename}`, 'success');
+      dialog.toast(
+        r.savedPath
+          ? tx('已保存：{{path}}', 'Saved: {{path}}', { path: r.savedPath })
+          : tx('已下载：{{name}}', 'Downloaded: {{name}}', { name: r.filename }),
+        'success',
+      );
     };
     try {
       await runDl();
     } catch (er: any) {
       if (!handleVaultLockError(er, item, runDl)) {
-        dialog.toast(er?.message || '下载失败', 'error');
+        dialog.toast(er?.message || tx('下载失败', 'Download failed'), 'error');
       }
     }
   };
@@ -272,9 +279,9 @@ export const ResourceVaultPane: React.FC<Props> = ({
     try {
       const res = await api.securityRelock({ target_type: 'vault', scope: item.scope, path: item.rel_path });
       applyOverview(res.storage);
-      dialog.toast(`已立即锁定「${item.name}」`, 'info');
+      dialog.toast(tx('已立即锁定「{{name}}」', 'Locked "{{name}}"', { name: item.name }), 'info');
     } catch (er: any) {
-      dialog.toast(er?.message || '锁定失败', 'error');
+      dialog.toast(er?.message || tx('锁定失败', 'Lock failed'), 'error');
     }
   };
 
@@ -282,7 +289,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
     if (!files || files.length === 0) return;
     const list = Array.from(files);
     const taskId = taskStatus.start({
-      title: '上传文件至资源仓',
+      title: tx('上传文件至资源仓', 'Upload Files to Vault'),
       detail: `0/${list.length}`,
       current: 0,
       total: list.length,
@@ -293,94 +300,94 @@ export const ResourceVaultPane: React.FC<Props> = ({
       taskStatus.update(taskId, {
         current: i,
         total: list.length,
-        detail: `正在上传 ${f.name} (${i + 1}/${list.length})`,
+        detail: tx('正在上传 {{name}} ({{cur}}/{{total}})', 'Uploading {{name}} ({{cur}}/{{total}})', { name: f.name, cur: i + 1, total: list.length }),
       });
       try {
         const ov = await api.uploadCloudStorageFile(f, fileScope, currentDir);
         applyOverview(ov);
         uploadedOk += 1;
         taskStatus.update(taskId, { current: i + 1, total: list.length });
-        dialog.toast(`已上传 ${f.name}`, 'success');
+        dialog.toast(tx('已上传 {{name}}', 'Uploaded {{name}}', { name: f.name }), 'success');
       } catch (e: any) {
         if (handleVaultLockError(e, null, () => handleUploadFiles(list.slice(i)))) {
-          taskStatus.fail(taskId, '当前目录已锁定，请先解锁后再上传');
+          taskStatus.fail(taskId, tx('当前目录已锁定，请先解锁后再上传', 'Directory locked. Unlock before uploading.'));
           break;
         }
-        dialog.toast(`上传 ${f.name} 失败：${e?.message || '超出配额或网络异常'}`, 'error');
+        dialog.toast(tx('上传 {{name}} 失败：{{err}}', 'Failed to upload {{name}}: {{err}}', { name: f.name, err: e?.message || tx('超出配额或网络异常', 'Quota exceeded or network error') }), 'error');
       }
     }
     if (uploadedOk > 0) {
-      taskStatus.finish(taskId, `资源仓已上传 ${uploadedOk}/${list.length} 个文件`);
+      taskStatus.finish(taskId, tx('资源仓已上传 {{ok}}/{{total}} 个文件', 'Uploaded {{ok}}/{{total}} file(s) to Vault', { ok: uploadedOk, total: list.length }));
     } else {
-      taskStatus.fail(taskId, '资源仓文件上传失败');
+      taskStatus.fail(taskId, tx('资源仓文件上传失败', 'Vault upload failed'));
     }
     if (uploadInputRef.current) uploadInputRef.current.value = '';
   };
 
   const handleCreateDir = async () => {
     const name = await dialog.prompt({
-      title: `在 /${fileScope}${currentDir ? '/' + currentDir : ''} 新建文件夹`,
-      message: '请输入新文件夹名称：',
-      placeholder: '例如：参考论文',
+      title: tx('在 /{{scope}}{{dir}} 新建文件夹', 'New Folder in /{{scope}}{{dir}}', { scope: fileScope, dir: currentDir ? '/' + currentDir : '' }),
+      message: tx('请输入新文件夹名称：', 'Enter folder name:'),
+      placeholder: tx('例如：参考论文', 'e.g., Reference Papers'),
     });
     if (!name || !name.trim()) return;
     const target = currentDir ? `${currentDir}/${name.trim()}` : name.trim();
     try {
       const ov = await api.createCloudStorageDir(fileScope, target);
       applyOverview(ov);
-      dialog.toast('文件夹已创建', 'success');
+      dialog.toast(tx('文件夹已创建', 'Folder created'), 'success');
     } catch (e: any) {
       if (!handleVaultLockError(e, null, async () => {
         const ov2 = await api.createCloudStorageDir(fileScope, target);
         applyOverview(ov2);
-        dialog.toast('文件夹已创建', 'success');
+        dialog.toast(tx('文件夹已创建', 'Folder created'), 'success');
       })) {
-        dialog.toast(e?.message || '创建文件夹失败', 'error');
+        dialog.toast(e?.message || tx('创建文件夹失败', 'Failed to create folder'), 'error');
       }
     }
   };
 
   const handleMoveOrRename = async (item: CloudStorageFile) => {
     const next = await dialog.prompt({
-      title: item.is_dir ? '重命名或移动文件夹' : '重命名或移动文件',
-      message: `当前路径：${item.scope}/${item.rel_path}\n可输入新文件名或跨目录路径：`,
+      title: item.is_dir ? tx('重命名或移动文件夹', 'Rename or Move Folder') : tx('重命名或移动文件', 'Rename or Move File'),
+      message: tx('当前路径：{{path}}\n可输入新文件名或跨目录路径：', 'Current path: {{path}}\nEnter new filename or path:', { path: `${item.scope}/${item.rel_path}` }),
       defaultValue: item.rel_path,
     });
     if (!next || !next.trim() || next.trim() === item.rel_path) return;
     const runMove = async () => {
       const ov = await api.moveCloudStorageFile(item.scope, item.rel_path, next.trim(), item.scope);
       applyOverview(ov);
-      dialog.toast('路径已更新', 'success');
+      dialog.toast(tx('路径已更新', 'Path updated'), 'success');
     };
     try {
       await runMove();
     } catch (e: any) {
       if (!handleVaultLockError(e, item, runMove)) {
-        dialog.toast(e?.message || '重命名或移动失败', 'error');
+        dialog.toast(e?.message || tx('重命名或移动失败', 'Rename or move failed'), 'error');
       }
     }
   };
 
   const handleDeleteFile = async (item: CloudStorageFile) => {
     const ok = await dialog.confirm({
-      title: item.is_dir ? '删除文件夹' : '删除资源文件',
+      title: item.is_dir ? tx('删除文件夹', 'Delete Folder') : tx('删除资源文件', 'Delete File'),
       message: item.is_dir
-        ? `确认删除文件夹「${item.scope}/${item.rel_path}」及其全部内容？`
-        : `确认删除「${item.name}」(${formatBytes(item.size_bytes)})？`,
-      confirmText: '确认删除',
+        ? tx('确认删除文件夹「{{path}}」及其全部内容？', 'Delete folder "{{path}}" and all contents?', { path: `${item.scope}/${item.rel_path}` })
+        : tx('确认删除「{{name}}」({{size}})？', 'Delete "{{name}}" ({{size}})?', { name: item.name, size: formatBytes(item.size_bytes) }),
+      confirmText: tx('确认删除', 'Delete'),
       danger: true,
     });
     if (!ok) return;
     const runDel = async () => {
       const ov = await api.deleteCloudStorageFile(item.scope, item.rel_path);
       applyOverview(ov);
-      dialog.toast('已删除并释放云端空间', 'success');
+      dialog.toast(tx('已删除并释放云端空间', 'Deleted and freed space'), 'success');
     };
     try {
       await runDel();
     } catch (e: any) {
       if (!handleVaultLockError(e, item, runDel)) {
-        dialog.toast(e?.message || '删除失败', 'error');
+        dialog.toast(e?.message || tx('删除失败', 'Delete failed'), 'error');
       }
     }
   };
@@ -391,9 +398,9 @@ export const ResourceVaultPane: React.FC<Props> = ({
     const targets = scopeFiles.filter((f) => keys.includes(`${f.scope}:${f.rel_path}`));
     if (targets.length === 0) return;
     const ok = await dialog.confirm({
-      title: `批量删除 ${targets.length} 项资源`,
-      message: `确认永久删除所选的 ${targets.length} 项文件或目录？`,
-      confirmText: '全部删除',
+      title: tx('批量删除 {{count}} 项资源', 'Delete {{count}} Selected Items', { count: targets.length }),
+      message: tx('确认永久删除所选的 {{count}} 项文件或目录？', 'Permanently delete {{count}} selected item(s)?', { count: targets.length }),
+      confirmText: tx('全部删除', 'Delete All'),
       danger: true,
     });
     if (!ok) return;
@@ -407,15 +414,15 @@ export const ResourceVaultPane: React.FC<Props> = ({
     }
     if (lastOv) applyOverview(lastOv);
     setSelectedKeys(new Set());
-    dialog.toast('已清理所选资源', 'success');
+    dialog.toast(tx('已清理所选资源', 'Deleted selected items'), 'success');
   };
 
   const handleClearScope = async (scope: 'uploads' | 'artifacts') => {
-    const label = scope === 'uploads' ? '上传资源 (uploads)' : '导出与绘图产物 (artifacts)';
+    const label = scope === 'uploads' ? tx('上传资源 (uploads)', 'Uploads (uploads)') : tx('导出与绘图产物 (artifacts)', 'Artifacts (artifacts)');
     const ok = await dialog.confirm({
-      title: `一键清空${scope === 'uploads' ? '上传目录' : '产物目录'}`,
-      message: `确认清空云端「${label}」中的全部文件与子文件夹？此操作不可撤销。`,
-      confirmText: '确认清空',
+      title: scope === 'uploads' ? tx('一键清空上传目录', 'Clear Uploads Directory') : tx('一键清空产物目录', 'Clear Artifacts Directory'),
+      message: tx('确认清空云端「{{label}}」中的全部文件与子文件夹？此操作不可撤销。', 'Clear all files and folders in "{{label}}"? This cannot be undone.', { label }),
+      confirmText: tx('确认清空', 'Clear'),
       danger: true,
     });
     if (!ok) return;
@@ -423,33 +430,33 @@ export const ResourceVaultPane: React.FC<Props> = ({
       const res = await api.clearCloudStorageScope(scope);
       setCurrentDir('');
       applyOverview(res.storage);
-      dialog.toast(`已清空 ${label}（释放 ${formatBytes(res.freed_bytes)}）`, 'success');
+      dialog.toast(tx('已清空 {{label}}（释放 {{size}}）', 'Cleared {{label}} (freed {{size}})', { label, size: formatBytes(res.freed_bytes) }), 'success');
     };
     try {
       await runClear();
     } catch (e: any) {
       if (!handleVaultLockError(e, null, runClear)) {
-        dialog.toast(e?.message || '清空失败', 'error');
+        dialog.toast(e?.message || tx('清空失败', 'Clear failed'), 'error');
       }
     }
   };
 
   const handlePruneVersions = async (docId = '', title = '') => {
     const ok = await dialog.confirm({
-      title: '清理历史快照',
+      title: tx('清理历史快照', 'Prune Version History'),
       message: docId
-        ? `确认清理《${title}》的历史版本快照以释放空间？`
-        : '确认清理云端所有知识库文档的历史快照以释放空间？（当前正文完整保留）',
-      confirmText: '确认清理',
+        ? tx('确认清理《{{title}}》的历史版本快照以释放空间？', 'Prune version snapshots for "{{title}}" to free space?', { title })
+        : tx('确认清理云端所有知识库文档的历史快照以释放空间？（当前正文完整保留）', 'Prune version snapshots for all cloud documents to free space? (Latest content is kept.)'),
+      confirmText: tx('确认清理', 'Prune'),
       danger: true,
     });
     if (!ok) return;
     try {
       const res = await api.pruneCloudVersions(docId);
       applyOverview(res.storage);
-      dialog.toast(`已清理 ${res.removed_count} 份快照，释放 ${formatBytes(res.freed_bytes)}`, 'success');
+      dialog.toast(tx('已清理 {{count}} 份快照，释放 {{size}}', 'Pruned {{count}} snapshot(s), freed {{size}}', { count: res.removed_count, size: formatBytes(res.freed_bytes) }), 'success');
     } catch (e: any) {
-      dialog.toast(e?.message || '清理失败', 'error');
+      dialog.toast(e?.message || tx('清理失败', 'Prune failed'), 'error');
     }
   };
 
@@ -476,10 +483,10 @@ export const ResourceVaultPane: React.FC<Props> = ({
         tags: full.tags,
       });
       setEditingDoc(null);
-      dialog.toast('文档归属与路径已更新', 'success');
+      dialog.toast(tx('文档归属与路径已更新', 'Document book and path updated'), 'success');
       await loadStorage();
     } catch (e: any) {
-      dialog.toast(e?.message || '更新失败', 'error');
+      dialog.toast(e?.message || tx('更新失败', 'Update failed'), 'error');
     } finally {
       setSavingDoc(false);
     }
@@ -487,18 +494,18 @@ export const ResourceVaultPane: React.FC<Props> = ({
 
   const handleDeleteDoc = async (d: CloudStorageDoc) => {
     const ok = await dialog.confirm({
-      title: '删除云端文档',
-      message: `确认删除《${d.title}》(${formatBytes(d.size_bytes + d.versions_bytes)})？`,
-      confirmText: '删除',
+      title: tx('删除云端文档', 'Delete Cloud Document'),
+      message: tx('确认删除《{{title}}》({{size}})？', 'Delete "{{title}}" ({{size}})?', { title: d.title, size: formatBytes(d.size_bytes + d.versions_bytes) }),
+      confirmText: tx('删除', 'Delete'),
       danger: true,
     });
     if (!ok) return;
     try {
       await api.deleteCloudDoc(d.id);
-      dialog.toast('已删除文档', 'success');
+      dialog.toast(tx('已删除文档', 'Document deleted'), 'success');
       await loadStorage();
     } catch (e: any) {
-      dialog.toast(e?.message || '删除失败', 'error');
+      dialog.toast(e?.message || tx('删除失败', 'Delete failed'), 'error');
     }
   };
 
@@ -508,9 +515,9 @@ export const ResourceVaultPane: React.FC<Props> = ({
       : api.getCloudStorageDownloadUrl(item.scope, item.rel_path, false);
     try {
       await navigator.clipboard.writeText(rawUrl);
-      dialog.toast('已复制云端资源链接', 'success');
+      dialog.toast(tx('已复制云端资源链接', 'Copied Vault link'), 'success');
     } catch {
-      dialog.toast('复制失败', 'error');
+      dialog.toast(tx('复制失败', 'Copy failed'), 'error');
     }
   };
 
@@ -542,7 +549,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
     });
     return filtered.sort((a, b) => {
       if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1;
-      if (sortBy === 'name') return a.name.localeCompare(b.name, 'zh-CN');
+      if (sortBy === 'name') return a.name.localeCompare(b.name, lang === 'en' ? 'en' : 'zh-CN');
       if (sortBy === 'size') return b.size_bytes - a.size_bytes;
       return new Date(b.modified_at).getTime() - new Date(a.modified_at).getTime();
     });
@@ -565,12 +572,12 @@ export const ResourceVaultPane: React.FC<Props> = ({
       <div className="vault-unauth-state">
         <div className="vault-unauth-card">
           <HardDrive size={36} color="var(--accent)" strokeWidth={1.6} />
-          <h2 style={{ margin: '8px 0 4px', fontSize: 18 }}>个人云端资源仓</h2>
+          <h2 style={{ margin: '8px 0 4px', fontSize: 18 }}>{tx('个人云端资源仓', 'Personal Cloud Vault')}</h2>
           <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.6 }}>
-            集中管理 PDF、文档资料、实验数据、音视频、图表产物与知识库存储空间，支持右键程序内直接预览与一键传入 AI 对话及工作台。
+            {tx('集中管理 PDF、文档资料、实验数据、音视频、图表产物与知识库存储空间，支持右键程序内直接预览与一键传入 AI 对话及工作台。', 'Manage PDFs, files, media, exported diagrams, and Library quota in one place, with in-app preview and quick AI/Workbench handoff.')}
           </p>
           <button type="button" className="btn btn-primary" onClick={onRequireAuth}>
-            <ShieldCheck size={15} /> 通过 Holos 登录启用资源仓
+            <ShieldCheck size={15} /> {tx('通过 Holos 登录启用资源仓', 'Sign In with Holos for Vault')}
           </button>
         </div>
       </div>
@@ -604,7 +611,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
                 <span className="badge mono" style={{ fontSize: 10.5 }}>ID: {effectiveUser?.id}</span>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                已用 {formatMB(usedBytes)} MB / {formatMB(quotaBytes)} MB ({quotaPct}%)
+                {tx('已用 {{used}} MB / {{quota}} MB ({{pct}}%)', 'Used {{used}} MB / {{quota}} MB ({{pct}}%)', { used: formatMB(usedBytes), quota: formatMB(quotaBytes), pct: quotaPct })}
               </div>
             </div>
           </div>
@@ -612,16 +619,16 @@ export const ResourceVaultPane: React.FC<Props> = ({
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
             {onOpenMembership && (
               <button type="button" className="btn btn-sm" onClick={onOpenMembership}>
-                会员扩容
+                {tx('会员扩容', 'Upgrade')}
               </button>
             )}
             {bd && bd.version_count > 0 && (
               <button type="button" className="btn btn-sm" onClick={() => void handlePruneVersions()}>
-                <History size={13} /> 清理快照 ({formatBytes(bd.versions_bytes)})
+                <History size={13} /> {tx('清理快照 ({{size}})', 'Prune Snapshots ({{size}})', { size: formatBytes(bd.versions_bytes) })}
               </button>
             )}
             <button type="button" className="btn btn-sm" disabled={loading} onClick={() => void loadStorage()}>
-              <RefreshCw size={13} className={loading ? 'spin' : ''} /> 刷新
+              <RefreshCw size={13} className={loading ? 'spin' : ''} /> {tx('刷新', 'Refresh')}
             </button>
           </div>
         </div>
@@ -629,11 +636,11 @@ export const ResourceVaultPane: React.FC<Props> = ({
         <div className="quota-bar-track" style={{ marginTop: 10 }}>
           {bd ? (
             <>
-              <div className="quota-seg docs" style={{ width: `${(bd.docs_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={`知识库正文: ${formatBytes(bd.docs_bytes)}`} />
-              <div className="quota-seg versions" style={{ width: `${(bd.versions_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={`历史快照: ${formatBytes(bd.versions_bytes)}`} />
-              <div className="quota-seg uploads" style={{ width: `${(bd.uploads_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={`上传资源: ${formatBytes(bd.uploads_bytes)}`} />
-              <div className="quota-seg artifacts" style={{ width: `${(bd.artifacts_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={`导出产物: ${formatBytes(bd.artifacts_bytes)}`} />
-              <div className="quota-seg books" style={{ width: `${(bd.books_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={`书籍信息: ${formatBytes(bd.books_bytes)}`} />
+              <div className="quota-seg docs" style={{ width: `${(bd.docs_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={tx('知识库正文: {{size}}', 'Docs: {{size}}', { size: formatBytes(bd.docs_bytes) })} />
+              <div className="quota-seg versions" style={{ width: `${(bd.versions_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={tx('历史快照: {{size}}', 'Snapshots: {{size}}', { size: formatBytes(bd.versions_bytes) })} />
+              <div className="quota-seg uploads" style={{ width: `${(bd.uploads_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={tx('上传资源: {{size}}', 'Uploads: {{size}}', { size: formatBytes(bd.uploads_bytes) })} />
+              <div className="quota-seg artifacts" style={{ width: `${(bd.artifacts_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={tx('导出产物: {{size}}', 'Artifacts: {{size}}', { size: formatBytes(bd.artifacts_bytes) })} />
+              <div className="quota-seg books" style={{ width: `${(bd.books_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={tx('书籍信息: {{size}}', 'Books: {{size}}', { size: formatBytes(bd.books_bytes) })} />
             </>
           ) : (
             <div style={{ width: `${quotaPct}%`, height: '100%', background: 'var(--accent)' }} />
@@ -642,10 +649,10 @@ export const ResourceVaultPane: React.FC<Props> = ({
 
         {bd && (
           <div className="quota-breakdown-grid" style={{ marginTop: 8 }}>
-            <span className="quota-pill"><i className="dot uploads" />uploads {bd.upload_count} 项 ({formatBytes(bd.uploads_bytes)})</span>
-            <span className="quota-pill"><i className="dot artifacts" />artifacts {bd.artifact_count} 项 ({formatBytes(bd.artifacts_bytes)})</span>
-            <span className="quota-pill"><i className="dot docs" />知识库 {bd.doc_count} 篇 ({formatBytes(bd.docs_bytes)})</span>
-            <span className="quota-pill"><i className="dot versions" />历史快照 {bd.version_count} 份 ({formatBytes(bd.versions_bytes)})</span>
+            <span className="quota-pill"><i className="dot uploads" />uploads {bd.upload_count} {tx('项', 'items')} ({formatBytes(bd.uploads_bytes)})</span>
+            <span className="quota-pill"><i className="dot artifacts" />artifacts {bd.artifact_count} {tx('项', 'items')} ({formatBytes(bd.artifacts_bytes)})</span>
+            <span className="quota-pill"><i className="dot docs" />{tx('知识库', 'Library')} {bd.doc_count} {tx('篇', 'docs')} ({formatBytes(bd.docs_bytes)})</span>
+            <span className="quota-pill"><i className="dot versions" />{tx('历史快照', 'Snapshots')} {bd.version_count} {tx('份', 'vers')} ({formatBytes(bd.versions_bytes)})</span>
           </div>
         )}
       </div>
@@ -662,7 +669,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
               setCurrentDir('');
             }}
           >
-            <Folder size={13} /> 上传文件 (uploads)
+            <Folder size={13} /> {tx('上传文件 (uploads)', 'Uploads')}
           </button>
           <button
             type="button"
@@ -673,14 +680,14 @@ export const ResourceVaultPane: React.FC<Props> = ({
               setCurrentDir('');
             }}
           >
-            <Archive size={13} /> 生成产物 (artifacts)
+            <Archive size={13} /> {tx('生成产物 (artifacts)', 'Artifacts')}
           </button>
           <button
             type="button"
             className={`btn btn-sm ${section === 'kb' ? 'btn-primary' : ''}`}
             onClick={() => setSection('kb')}
           >
-            <BookOpen size={13} /> 知识库目录 ({overview?.docs.length ?? 0})
+            <BookOpen size={13} /> {tx('知识库目录', 'Library Tree')} ({overview?.docs.length ?? 0})
           </button>
         </div>
 
@@ -692,7 +699,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
               style={{ paddingLeft: 28, fontSize: 12.5 }}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={section === 'files' ? '搜索文件名或路径...' : '搜索书名、标题或路径...'}
+              placeholder={section === 'files' ? tx('搜索文件名或路径...', 'Search filename or path...') : tx('搜索书名、标题或路径...', 'Search book, title, or path...')}
             />
           </div>
 
@@ -701,44 +708,44 @@ export const ResourceVaultPane: React.FC<Props> = ({
               <CustomSelect
                 className="select"
                 style={{ width: 'auto', fontSize: 12, padding: '5px 8px' }}
-                sheetTitle="筛选文件类型"
+                sheetTitle={tx('筛选文件类型', 'Filter File Type')}
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value as FileTypeFilter)}
               >
-                <option value="all">全部类型</option>
-                <option value="docs">PDF / 文档 / 代码</option>
-                <option value="images">图片图表</option>
-                <option value="media">音频 / 视频</option>
-                <option value="other">其他文件</option>
+                <option value="all">{tx('全部类型', 'All Types')}</option>
+                <option value="docs">{tx('PDF / 文档 / 代码', 'PDF / Docs / Code')}</option>
+                <option value="images">{tx('图片图表', 'Images & Charts')}</option>
+                <option value="media">{tx('音频 / 视频', 'Audio / Video')}</option>
+                <option value="other">{tx('其他文件', 'Other')}</option>
               </CustomSelect>
               <CustomSelect
                 className="select"
                 style={{ width: 'auto', fontSize: 12, padding: '5px 8px' }}
-                sheetTitle="排序方式"
+                sheetTitle={tx('排序方式', 'Sort By')}
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as 'time' | 'name' | 'size')}
               >
-                <option value="time">最新修改</option>
-                <option value="name">名称排序</option>
-                <option value="size">文件大小</option>
+                <option value="time">{tx('最新修改', 'Modified')}</option>
+                <option value="name">{tx('名称排序', 'Name')}</option>
+                <option value="size">{tx('文件大小', 'Size')}</option>
               </CustomSelect>
               <button
                 type="button"
                 className="btn btn-sm"
                 onClick={() => setViewLayout((v) => (v === 'list' ? 'grid' : 'list'))}
-                title={viewLayout === 'list' ? '切换图标网格' : '切换详细列表'}
+                title={viewLayout === 'list' ? tx('切换图标网格', 'Switch to Grid') : tx('切换详细列表', 'Switch to List')}
               >
                 {viewLayout === 'list' ? <LayoutGrid size={13} /> : <ListIcon size={13} />}
               </button>
               <button type="button" className="btn btn-sm" onClick={() => void handleCreateDir()}>
-                <FolderPlus size={13} /> 新建文件夹
+                <FolderPlus size={13} /> {tx('新建文件夹', 'New Folder')}
               </button>
               <button type="button" className="btn btn-sm btn-primary" onClick={() => uploadInputRef.current?.click()}>
-                <Upload size={13} /> 上传文件
+                <Upload size={13} /> {tx('上传文件', 'Upload')}
               </button>
               {selectedKeys.size > 0 && (
                 <button type="button" className="btn btn-sm btn-danger" onClick={() => void handleBatchDeleteSelected()}>
-                  <Trash2 size={13} /> 删除已选 ({selectedKeys.size})
+                  <Trash2 size={13} /> {tx('删除已选 ({{count}})', 'Delete ({{count}})', { count: selectedKeys.size })}
                 </button>
               )}
               <button
@@ -747,7 +754,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
                 disabled={!hasScopeFiles}
                 onClick={() => void handleClearScope(fileScope)}
               >
-                <Trash2 size={13} /> 清空目录
+                <Trash2 size={13} /> {tx('清空目录', 'Clear')}
               </button>
               <input
                 ref={uploadInputRef}
@@ -793,7 +800,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
                   setCurrentDir(parts.join('/'));
                 }}
               >
-                <ArrowLeft size={12} /> 上级
+                <ArrowLeft size={12} /> {tx('上级', 'Up')}
               </button>
             )}
             <button type="button" className="crumb-btn mono" onClick={() => setCurrentDir('')}>
@@ -811,15 +818,15 @@ export const ResourceVaultPane: React.FC<Props> = ({
               );
             })}
             <span style={{ marginLeft: 'auto', fontSize: 11.5, color: 'var(--text-faint)' }}>
-              {scopeFiles.length} 项 · 支持右键菜单及拖拽文件上传
+              {tx('{{count}} 项 · 支持右键菜单及拖拽文件上传', '{{count}} item(s) · Right-click or drop files', { count: scopeFiles.length })}
             </span>
           </div>
 
           {scopeFiles.length === 0 ? (
             <div className="vault-empty-drop" onClick={() => uploadInputRef.current?.click()}>
               <Upload size={26} color="var(--accent)" strokeWidth={1.6} />
-              <div style={{ fontWeight: 600, fontSize: 13.5 }}>暂无资源文件</div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>拖拽任意非 Markdown 资料（PDF、Word、Excel、音视频、图片）到此处或点击上传</div>
+              <div style={{ fontWeight: 600, fontSize: 13.5 }}>{tx('暂无资源文件', 'No files yet')}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{tx('拖拽任意非 Markdown 资料（PDF、Word、Excel、音视频、图片）到此处或点击上传', 'Drop PDF, Office docs, media, or images here, or click to upload')}</div>
             </div>
           ) : viewLayout === 'grid' ? (
             <div className="vault-grid">
@@ -857,7 +864,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
                         className="btn btn-icon"
                         style={{ width: 24, height: 24 }}
                         onClick={(e) => openFileMenuAt(e, item)}
-                        title="更多操作"
+                        title={tx('更多操作', 'More Actions')}
                       >
                         <MoreVertical size={14} />
                       </button>
@@ -871,7 +878,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
                       {item.has_password && (
                         <span
                           className={`logos-lock-pill ${item.locked ? 'is-locked' : 'is-unlocked'}`}
-                          title={item.locked ? '已设密码锁定' : formatCooldownRemaining(item.unlocked_until) || '1小时内免密'}
+                          title={item.locked ? tx('已设密码锁定', 'Password locked') : formatCooldownRemaining(item.unlocked_until) || tx('1小时内免密', 'Unlocked (1h)')}
                           style={{ position: 'absolute', bottom: 4, right: 4 }}
                         >
                           {item.locked ? <Lock size={10} /> : <Unlock size={10} />}
@@ -880,7 +887,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
                     </div>
                     <div className="vault-grid-name" title={item.name}>{item.name}</div>
                     <div className="vault-grid-meta mono">
-                      {item.is_dir ? '文件夹' : `${ext || 'FILE'} · ${formatBytes(item.size_bytes)}`}
+                      {item.is_dir ? tx('文件夹', 'Folder') : `${ext || 'FILE'} · ${formatBytes(item.size_bytes)}`}
                     </div>
                   </div>
                 );
@@ -923,35 +930,35 @@ export const ResourceVaultPane: React.FC<Props> = ({
                           {item.has_password && (
                             <span
                               className={`logos-lock-pill ${item.locked ? 'is-locked' : 'is-unlocked'}`}
-                              title={item.locked ? '已设密码锁定' : formatCooldownRemaining(item.unlocked_until) || '1小时内免密'}
+                              title={item.locked ? tx('已设密码锁定', 'Password locked') : formatCooldownRemaining(item.unlocked_until) || tx('1小时内免密', 'Unlocked (1h)')}
                             >
                               {item.locked ? <Lock size={10} /> : <Unlock size={10} />}
-                              {item.locked ? '已锁定' : '已解锁'}
+                              {item.locked ? tx('已锁定', 'Locked') : tx('已解锁', 'Unlocked')}
                             </span>
                           )}
                         </div>
                         <div className="storage-item-meta mono">
-                          {item.is_dir ? '文件夹' : formatBytes(item.size_bytes)} · {item.rel_path} · {new Date(item.modified_at).toLocaleString()}
+                          {item.is_dir ? tx('文件夹', 'Folder') : formatBytes(item.size_bytes)} · {item.rel_path} · {new Date(item.modified_at).toLocaleString()}
                         </div>
                       </div>
                     </div>
                     <div className="storage-row-actions">
                       {!item.is_dir && (
                         <>
-                          <button type="button" className="btn btn-sm" title="程序内预览" onClick={() => openPreviewItem(item)}>
-                            <Eye size={13} /> 预览
+                          <button type="button" className="btn btn-sm" title={tx('程序内预览', 'Preview')} onClick={() => openPreviewItem(item)}>
+                            <Eye size={13} /> {tx('预览', 'Preview')}
                           </button>
                           <button
                             type="button"
                             className="btn btn-sm"
-                            title="下载"
+                            title={tx('下载', 'Download')}
                             onClick={() => void handleDownloadItem(item)}
                           >
                             <Download size={13} />
                           </button>
                         </>
                       )}
-                      <button type="button" className="btn btn-sm" title="更多操作" onClick={(e) => openFileMenuAt(e, item)}>
+                      <button type="button" className="btn btn-sm" title={tx('更多操作', 'More Actions')} onClick={(e) => openFileMenuAt(e, item)}>
                         <MoreVertical size={13} />
                       </button>
                     </div>
@@ -969,43 +976,43 @@ export const ResourceVaultPane: React.FC<Props> = ({
           {editingDoc && (
             <form onSubmit={saveEditedDoc} className="storage-edit-drawer" style={{ marginBottom: 10 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <strong style={{ fontSize: 12.5 }}>编辑云端文档归属与路径</strong>
-                <button type="button" className="btn btn-sm" onClick={() => setEditingDoc(null)}>取消</button>
+                <strong style={{ fontSize: 12.5 }}>{tx('编辑云端文档归属与路径', 'Edit Cloud Document Book & Path')}</strong>
+                <button type="button" className="btn btn-sm" onClick={() => setEditingDoc(null)}>{tx('取消', 'Cancel')}</button>
               </div>
               <div className="form-grid-2">
                 <div>
-                  <label className="storage-label">所属书籍</label>
+                  <label className="storage-label">{tx('所属书籍', 'Book')}</label>
                   <CustomSelect
                     className="select"
-                    sheetTitle="选择所属书籍"
+                    sheetTitle={tx('选择所属书籍', 'Select Book')}
                     value={editBookId}
                     onChange={(e) => {
                       setEditBookId(e.target.value);
                       if (!e.target.value) setEditGroup('');
                     }}
                   >
-                    <option value="">无所属书籍</option>
+                    <option value="">{tx('无所属书籍', 'No Book')}</option>
                     {(overview?.books || []).map((b) => (
                       <option key={b.id} value={b.id}>{b.title}</option>
                     ))}
                   </CustomSelect>
                 </div>
                 <div>
-                  <label className="storage-label">分组目录</label>
+                  <label className="storage-label">{tx('分组目录', 'Group')}</label>
                   <input className="input" value={editGroup} disabled={!editBookId} onChange={(e) => setEditGroup(e.target.value)} />
                 </div>
                 <div>
-                  <label className="storage-label">文档标题</label>
+                  <label className="storage-label">{tx('文档标题', 'Title')}</label>
                   <input className="input" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} required />
                 </div>
                 <div>
-                  <label className="storage-label">逻辑路径</label>
+                  <label className="storage-label">{tx('逻辑路径', 'Path')}</label>
                   <input className="input mono" value={editPath} onChange={(e) => setEditPath(e.target.value)} required />
                 </div>
               </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
                 <button type="submit" className="btn btn-sm btn-primary" disabled={savingDoc}>
-                  {savingDoc ? '保存中...' : '保存变更'}
+                  {savingDoc ? tx('保存中...', 'Saving...') : tx('保存变更', 'Save Changes')}
                 </button>
               </div>
             </form>
@@ -1030,11 +1037,11 @@ export const ResourceVaultPane: React.FC<Props> = ({
                       <BookOpen size={14} color="var(--accent)" />
                       <strong>{b.title}</strong>
                       {b.has_password && (
-                        <span className="logos-lock-pill is-locked" title="已设密码保护">
+                        <span className="logos-lock-pill is-locked" title={tx('已设密码保护', 'Password protected')}>
                           <Lock size={10} />
                         </span>
                       )}
-                      <span className="badge mono" style={{ fontSize: 10.5 }}>{b.doc_count} 篇 · {formatBytes(b.total_bytes)}</span>
+                      <span className="badge mono" style={{ fontSize: 10.5 }}>{b.doc_count} {tx('篇', 'docs')} · {formatBytes(b.total_bytes)}</span>
                     </button>
                   </div>
                   {!isCollapsed &&
@@ -1044,20 +1051,20 @@ export const ResourceVaultPane: React.FC<Props> = ({
                           <div className="storage-item-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                             <FileText size={13} /> {d.title}
                             {(d.has_password || d.book_has_password) && (
-                              <span className="logos-lock-pill is-locked" title="已设密码保护">
+                              <span className="logos-lock-pill is-locked" title={tx('已设密码保护', 'Password protected')}>
                                 <Lock size={10} />
                               </span>
                             )}
                           </div>
                           <div className="storage-item-meta mono">
-                            {d.path} · 正文 {formatBytes(d.size_bytes)}
-                            {d.version_count > 0 ? ` · 快照 ${d.version_count} (${formatBytes(d.versions_bytes)})` : ''}
+                            {d.path} · {tx('正文', 'Content')} {formatBytes(d.size_bytes)}
+                            {d.version_count > 0 ? ` · ${tx('快照', 'Snapshots')} ${d.version_count} (${formatBytes(d.versions_bytes)})` : ''}
                           </div>
                         </div>
                         <div className="storage-row-actions">
                           {onOpenKBDoc && (
                             <button type="button" className="btn btn-sm" onClick={() => onOpenKBDoc(d.id)}>
-                              <ExternalLink size={12} /> 打开
+                              <ExternalLink size={12} /> {tx('打开', 'Open')}
                             </button>
                           )}
                           <button type="button" className="btn btn-sm" onClick={() => startEditDoc(d)}>
@@ -1080,7 +1087,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
 
             {filteredDocs.some((d) => !d.book_id) && (
               <div className="storage-book-section">
-                <div className="storage-book-head"><strong>独立文档</strong></div>
+                <div className="storage-book-head"><strong>{tx('独立文档', 'Standalone Documents')}</strong></div>
                 {filteredDocs
                   .filter((d) => !d.book_id)
                   .map((d) => (
@@ -1092,7 +1099,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
                       <div className="storage-row-actions">
                         {onOpenKBDoc && (
                           <button type="button" className="btn btn-sm" onClick={() => onOpenKBDoc(d.id)}>
-                            <ExternalLink size={12} /> 打开
+                            <ExternalLink size={12} /> {tx('打开', 'Open')}
                           </button>
                         )}
                         <button type="button" className="btn btn-sm" onClick={() => startEditDoc(d)}><Edit3 size={12} /></button>
@@ -1127,7 +1134,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
               >
                 <span className="doc-ctx-item-left">
                   {ctxMenu.item.is_dir ? <FolderOpen size={13} /> : <Eye size={13} />}
-                  {ctxMenu.item.is_dir ? '打开文件夹' : '程序内预览'}
+                  {ctxMenu.item.is_dir ? tx('打开文件夹', 'Open Folder') : tx('程序内预览', 'Preview')}
                 </span>
               </button>
               {!ctxMenu.item.is_dir && (
@@ -1141,7 +1148,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
                       void handleDownloadItem(target);
                     }}
                   >
-                    <span className="doc-ctx-item-left"><Download size={13} /> 下载到本地</span>
+                    <span className="doc-ctx-item-left"><Download size={13} /> {tx('下载到本地', 'Download')}</span>
                   </button>
                   <button
                     type="button"
@@ -1152,7 +1159,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
                       void copyFileLink(target);
                     }}
                   >
-                    <span className="doc-ctx-item-left"><Copy size={13} /> 复制访问链接</span>
+                    <span className="doc-ctx-item-left"><Copy size={13} /> {tx('复制访问链接', 'Copy Link')}</span>
                   </button>
                   {onSendToAssistant && (
                     <button
@@ -1164,7 +1171,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
                         onSendToAssistant(`请阅读并帮我分析处理资源仓中的文件：\`${target.scope}/${target.rel_path}\`（文件名：${target.name}）`);
                       }}
                     >
-                      <span className="doc-ctx-item-left"><MessageSquarePlus size={13} /> 交给 Logos 助手处理</span>
+                      <span className="doc-ctx-item-left"><MessageSquarePlus size={13} /> {tx('交给 Logos 助手处理', 'Send to Assistant')}</span>
                     </button>
                   )}
                   {onSendFileToTool && (
@@ -1180,7 +1187,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
                     >
                       <span className="doc-ctx-item-left">
                         <Wrench size={13} />
-                        {classifyFileKind(ctxMenu.item.name) === 'images' ? '送入图形识别重绘' : '送入文档转换解析'}
+                        {classifyFileKind(ctxMenu.item.name) === 'images' ? tx('送入图形识别重绘', 'Send to Image-to-Diagram') : tx('送入文档转换解析', 'Send to Doc Converter')}
                       </span>
                     </button>
                   )}
@@ -1197,7 +1204,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
                     setPwdModal({ mode: 'unlock', item: target });
                   }}
                 >
-                  <span className="doc-ctx-item-left"><Unlock size={13} /> 输入密码解锁</span>
+                  <span className="doc-ctx-item-left"><Unlock size={13} /> {tx('输入密码解锁', 'Unlock with Password')}</span>
                 </button>
               )}
               {ctxMenu.item.has_password && !ctxMenu.item.locked && (
@@ -1210,7 +1217,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
                     void handleRelockItem(target);
                   }}
                 >
-                  <span className="doc-ctx-item-left"><Lock size={13} /> 立即锁定</span>
+                  <span className="doc-ctx-item-left"><Lock size={13} /> {tx('立即锁定', 'Lock Now')}</span>
                 </button>
               )}
               <button
@@ -1224,7 +1231,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
               >
                 <span className="doc-ctx-item-left">
                   <Lock size={13} />
-                  {ctxMenu.item.own_has_password ? '修改访问密码' : '设置访问密码'}
+                  {ctxMenu.item.own_has_password ? tx('修改访问密码', 'Change Password') : tx('设置访问密码', 'Set Password')}
                 </span>
               </button>
               {ctxMenu.item.own_has_password && (
@@ -1237,7 +1244,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
                     setPwdModal({ mode: 'remove', item: target });
                   }}
                 >
-                  <span className="doc-ctx-item-left"><ShieldOff size={13} /> 移除访问密码</span>
+                  <span className="doc-ctx-item-left"><ShieldOff size={13} /> {tx('移除访问密码', 'Remove Password')}</span>
                 </button>
               )}
               <div className="doc-ctx-sep" />
@@ -1250,7 +1257,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
                   void handleMoveOrRename(target);
                 }}
               >
-                <span className="doc-ctx-item-left"><Edit3 size={13} /> 重命名 / 移动</span>
+                <span className="doc-ctx-item-left"><Edit3 size={13} /> {tx('重命名 / 移动', 'Rename / Move')}</span>
               </button>
               <button
                 type="button"
@@ -1261,7 +1268,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
                   void handleDeleteFile(target);
                 }}
               >
-                <span className="doc-ctx-item-left"><Trash2 size={13} /> 删除</span>
+                <span className="doc-ctx-item-left"><Trash2 size={13} /> {tx('删除', 'Delete')}</span>
               </button>
             </>
           ) : (
@@ -1274,7 +1281,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
                   uploadInputRef.current?.click();
                 }}
               >
-                <span className="doc-ctx-item-left"><Upload size={13} /> 上传文件到当前目录</span>
+                <span className="doc-ctx-item-left"><Upload size={13} /> {tx('上传文件到当前目录', 'Upload to Current Folder')}</span>
               </button>
               <button
                 type="button"
@@ -1284,7 +1291,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
                   void handleCreateDir();
                 }}
               >
-                <span className="doc-ctx-item-left"><FolderPlus size={13} /> 新建文件夹</span>
+                <span className="doc-ctx-item-left"><FolderPlus size={13} /> {tx('新建文件夹', 'New Folder')}</span>
               </button>
               <button
                 type="button"
@@ -1294,7 +1301,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
                   void loadStorage();
                 }}
               >
-                <span className="doc-ctx-item-left"><RefreshCw size={13} /> 刷新列表</span>
+                <span className="doc-ctx-item-left"><RefreshCw size={13} /> {tx('刷新列表', 'Refresh')}</span>
               </button>
               <button
                 type="button"
@@ -1306,7 +1313,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
               >
                 <span className="doc-ctx-item-left">
                   {viewLayout === 'list' ? <LayoutGrid size={13} /> : <ListIcon size={13} />}
-                  切换为{viewLayout === 'list' ? '图标网格' : '列表'}视图
+                  {viewLayout === 'list' ? tx('切换为图标网格视图', 'Switch to Grid View') : tx('切换为列表视图', 'Switch to List View')}
                 </span>
               </button>
             </>
@@ -1328,10 +1335,10 @@ export const ResourceVaultPane: React.FC<Props> = ({
           applyOverview(res.storageOverview);
           const msg =
             res.mode === 'unlock'
-              ? '资源已解锁（1 小时内免密）'
+              ? tx('资源已解锁（1 小时内免密）', 'Resource unlocked (1h cooldown)')
               : res.mode === 'remove'
-              ? '已移除密码保护'
-              : '已设置密码并立即锁定';
+              ? tx('已移除密码保护', 'Password protection removed')
+              : tx('已设置密码并立即锁定', 'Password set and locked');
           dialog.toast(msg, 'success');
           const retry = pwdModal?.retryAction;
           setPwdModal(null);

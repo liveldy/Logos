@@ -8,6 +8,7 @@ import embed from 'vega-embed';
 // @ts-ignore
 import WaveDrom from 'wavedrom';
 import { api, resolveArtifactUrl } from '../api';
+import { translateText, useI18n } from '../i18n';
 import { renderInstantVectorSVG } from '../utils/engineeringSvg';
 import { dispatchOpenFilePreview, isPreviewableFileHref } from './FilePreviewModal';
 
@@ -467,6 +468,7 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
   code,
   theme,
 }) => {
+  const { tx } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
   const diagScopeRef = useRef<string>('');
   if (!diagScopeRef.current) {
@@ -497,7 +499,7 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
           const svg = renderInstantVectorSVG(lang, code, theme);
           if (!cancelled) setSvgHtml(scopeSvgDefsAndRefs(svg, scope));
         } catch (e: any) {
-          if (!cancelled) setErr(e?.message || '图形语法错误');
+          if (!cancelled) setErr(e?.message || translateText('图形语法错误', 'Diagram syntax error'));
         }
         return;
       }
@@ -518,11 +520,11 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
               svgCache.set(key, svg);
               setSvgHtml(scopeSvgDefsAndRefs(svg, scope));
             } else {
-              setErr('未返回 SVG 图形');
+              setErr(translateText('未返回 SVG 图形', 'No SVG output returned'));
             }
           }
         } catch (e: any) {
-          if (!cancelled) setErr(e.message || '渲染失败');
+          if (!cancelled) setErr(e.message || translateText('渲染失败', 'Render failed'));
         } finally {
           if (!cancelled) setLoading(false);
         }
@@ -548,7 +550,7 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
           const { svg } = await mermaid.render(id, fixed, sandbox);
           if (!cancelled) setSvgHtml(scopeSvgDefsAndRefs(svg, scope));
         } catch (e: any) {
-          if (!cancelled) setErr(e?.message || 'Mermaid 语法错误');
+          if (!cancelled) setErr(e?.message || translateText('Mermaid 语法错误', 'Mermaid syntax error'));
         } finally {
           sandbox.remove();
           cleanupMermaidDom(id);
@@ -564,7 +566,7 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
           const html = normalizeRenderedSVG(WaveDrom.onml.stringify(jsonml));
           if (!cancelled) setSvgHtml(scopeSvgDefsAndRefs(html, scope, true));
         } catch (e: any) {
-          if (!cancelled) setErr(e?.message || 'WaveDrom JSON 错误');
+          if (!cancelled) setErr(e?.message || translateText('WaveDrom JSON 错误', 'WaveDrom JSON error'));
         }
         return;
       }
@@ -619,7 +621,7 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
             }
           } catch (e: any) {
             if (!cancelled) {
-              setErr(e?.message || (lang === 'mathplot' ? 'MathPlot 语法错误' : 'Vega-Lite 语法错误'));
+              setErr(e?.message || (lang === 'mathplot' ? translateText('MathPlot 语法错误', 'MathPlot syntax error') : translateText('Vega-Lite 语法错误', 'Vega-Lite syntax error')));
             }
           } finally {
             rendering = false;
@@ -661,13 +663,13 @@ const DiagramBlock: React.FC<{ lang: string; code: string; theme: 'dark' | 'ligh
       )}
       {err ? (
         <div style={{ padding: '8px 0', color: 'var(--danger)', fontSize: 12.5 }}>
-          渲染失败: {err}
+          {tx('渲染失败', 'Render error')}: {err}
           <pre style={{ marginTop: 6 }}>
             <code>{code}</code>
           </pre>
         </div>
       ) : loading ? (
-        <div className="diagram-inline-loading">正在渲染图像...</div>
+        <div className="diagram-inline-loading">{tx('正在渲染图像...', 'Rendering diagram...')}</div>
       ) : svgHtml ? (
         <div className="diagram-inline-body diagram-inline-svg" dangerouslySetInnerHTML={{ __html: svgHtml }} />
       ) : (
@@ -703,7 +705,7 @@ export async function renderDiagramToSVGString(
   if (SERVER_DIAGRAM_LANGS.has(lang)) {
     const res = await api.executeTool('diagram_render', { engine: lang, code, title: title || '', theme }, 'user');
     const rawSvg = res.artifacts?.[0]?.content || (res.data?.svg as string) || '';
-    if (!rawSvg) throw new Error('未返回 SVG 图形');
+    if (!rawSvg) throw new Error(translateText('未返回 SVG 图形', 'No SVG output returned'));
     return normalizeRenderedSVG(rawSvg);
   }
 
@@ -758,14 +760,14 @@ export async function renderDiagramToSVGString(
         );
       }
       const svgEl = offscreen.querySelector('svg');
-      if (!svgEl) throw new Error(`未生成 ${lang} SVG`);
+      if (!svgEl) throw new Error(translateText(`未生成 ${lang} SVG`, `Failed to generate ${lang} SVG`));
       return normalizeRenderedSVG(new XMLSerializer().serializeToString(svgEl));
     } finally {
       offscreen.remove();
     }
   }
 
-  throw new Error(`不支持导出 SVG 的绘图引擎: ${lang}`);
+  throw new Error(translateText(`不支持导出 SVG 的绘图引擎: ${lang}`, `SVG export not supported for engine: ${lang}`));
 }
 
 interface Segment {
@@ -901,7 +903,10 @@ function buildRegularCodeBlockHtml(infoRaw: string, body: string): string {
   const { html, hljsLang } = highlightCodeHtml(body, lang);
   const langClass = hljsLang ? ` language-${escapeHtmlStr(hljsLang)}` : '';
   const titleHtml = title ? `<span class="logos-code-title">${escapeHtmlStr(title)}</span>` : '';
-  return `<div class="logos-code-block" data-code-lang="${escapeHtmlStr(lang || 'text')}"><div class="logos-code-head"><div class="logos-code-meta"><span class="logos-code-lang">${escapeHtmlStr(displayLang)}</span>${titleHtml}</div><div class="logos-code-actions"><button type="button" class="logos-code-btn logos-code-wrap" title="切换自动换行" aria-label="切换自动换行" aria-pressed="false">${CODE_WRAP_ICON_SVG}</button><button type="button" class="logos-code-btn logos-code-copy" title="复制代码" aria-label="复制代码">${CODE_COPY_ICON_SVG}</button></div></div><pre><code class="hljs${langClass}">${html}</code></pre></div>`;
+  const wrapTitle = escapeHtmlStr(translateText('切换自动换行', 'Toggle word wrap'));
+  const copyTitle = escapeHtmlStr(translateText('复制代码', 'Copy code'));
+  const actionsHtml = `<div class="logos-code-actions"><button type="button" class="logos-code-btn logos-code-wrap" title="${wrapTitle}" aria-label="${wrapTitle}" aria-pressed="false">${CODE_WRAP_ICON_SVG}</button><button type="button" class="logos-code-btn logos-code-copy" title="${copyTitle}" aria-label="${copyTitle}">${CODE_COPY_ICON_SVG}</button></div>`;
+  return `<div class="logos-code-block" data-code-lang="${escapeHtmlStr(lang || 'text')}"><div class="logos-code-head"><div class="logos-code-meta"><span class="logos-code-lang">${escapeHtmlStr(displayLang)}</span>${titleHtml}</div>${actionsHtml}</div><pre><code class="hljs${langClass}">${html}</code></pre></div>`;
 }
 
 function replaceFencedBlocks(
@@ -1055,7 +1060,8 @@ export const MarkdownLatexView: React.FC<Props> = React.memo(({
   isStreaming = false,
   onOpenWikiLink,
 }) => {
-  const segments = useMemo(() => renderMarkdownWithMath(content || '', isStreaming), [content, isStreaming]);
+  const { lang: uiLang, tx } = useI18n();
+  const segments = useMemo(() => renderMarkdownWithMath(content || '', isStreaming), [content, isStreaming, uiLang]);
 
   const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const targetEl = e.target as HTMLElement | null;
@@ -1067,7 +1073,7 @@ export const MarkdownLatexView: React.FC<Props> = React.memo(({
         const nextWrapped = block.classList.toggle('is-wrapped');
         wrapBtn.classList.toggle('active', nextWrapped);
         wrapBtn.setAttribute('aria-pressed', nextWrapped ? 'true' : 'false');
-        wrapBtn.setAttribute('title', nextWrapped ? '关闭自动换行' : '切换自动换行');
+        wrapBtn.setAttribute('title', nextWrapped ? tx('关闭自动换行', 'Disable word wrap') : tx('切换自动换行', 'Toggle word wrap'));
       }
       return;
     }
@@ -1079,11 +1085,11 @@ export const MarkdownLatexView: React.FC<Props> = React.memo(({
         if (!ok) return;
         copyBtn.innerHTML = CODE_CHECK_ICON_SVG;
         copyBtn.classList.add('copied');
-        copyBtn.setAttribute('title', '已复制');
+        copyBtn.setAttribute('title', tx('已复制', 'Copied'));
         window.setTimeout(() => {
           copyBtn.innerHTML = CODE_COPY_ICON_SVG;
           copyBtn.classList.remove('copied');
-          copyBtn.setAttribute('title', '复制代码');
+          copyBtn.setAttribute('title', tx('复制代码', 'Copy code'));
         }, 1400);
       });
       return;
@@ -1098,7 +1104,7 @@ export const MarkdownLatexView: React.FC<Props> = React.memo(({
     }
     if (isPreviewableFileHref(href)) {
       e.preventDefault();
-      const rawName = (anchor.textContent || '').trim() || href.split('/').pop()?.split('?')[0] || '文件预览';
+      const rawName = (anchor.textContent || '').trim() || href.split('/').pop()?.split('?')[0] || tx('文件预览', 'File Preview');
       dispatchOpenFilePreview({
         filename: rawName,
         url: resolveArtifactUrl(href),

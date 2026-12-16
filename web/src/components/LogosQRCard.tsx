@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Check, Copy, Download, ExternalLink, QrCode, X } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import logosIcon from '../assets/logos.png';
+import { translateText, useI18n } from '../i18n';
 import { useDialog } from './DialogContext';
 
 export interface LogosQRCardContentProps {
@@ -32,7 +33,7 @@ function blobToBase64(blob: Blob): Promise<string> {
       const res = typeof reader.result === 'string' ? reader.result : '';
       resolve(res.includes('base64,') ? res.split('base64,')[1] : res);
     };
-    reader.onerror = () => reject(new Error('读取图像数据失败'));
+    reader.onerror = () => reject(new Error(translateText('读取图像数据失败', 'Failed to read image data')));
     reader.readAsDataURL(blob);
   });
 }
@@ -188,7 +189,7 @@ export async function renderLogosQRCardPNG(
 
     ctx.fillStyle = '#0f172a';
     ctx.font = 'bold 34px "Microsoft YaHei", "PingFang SC", sans-serif';
-    const titleLines = wrapCanvasText(ctx, meta.title || 'Logos 卡片', cw - 96, 2);
+    const titleLines = wrapCanvasText(ctx, meta.title || translateText('Logos 卡片', 'Logos Card'), cw - 96, 2);
     let textY = headY + 118;
     for (const line of titleLines) {
       ctx.fillText(line, cx + 48, textY);
@@ -267,6 +268,7 @@ export const LogosQRCardContent: React.FC<LogosQRCardContentProps> = ({
   compact = false,
 }) => {
   const dialog = useDialog();
+  const { tx } = useI18n();
   const [copied, setCopied] = useState(false);
   const qrWrapRef = useRef<HTMLDivElement>(null);
 
@@ -289,10 +291,10 @@ export const LogosQRCardContent: React.FC<LogosQRCardContentProps> = ({
     try {
       await navigator.clipboard.writeText(qrValue);
       setCopied(true);
-      dialog.toast('链接已复制到剪贴板', 'success');
+      dialog.toast(tx('链接已复制到剪贴板', 'Link copied to clipboard'), 'success');
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      dialog.toast('复制失败，请手动选中复制链接', 'warn');
+      dialog.toast(tx('复制失败，请手动选中复制链接', 'Copy failed. Please select and copy the link manually.'), 'warn');
     }
   };
 
@@ -306,7 +308,7 @@ export const LogosQRCardContent: React.FC<LogosQRCardContentProps> = ({
         if (png) {
           const b64 = await blobToBase64(png);
           if (window.LogosAndroidBridge.shareImage(shareTitle, shareText, cardFilename, b64)) {
-            dialog.toast('已生成名片卡片并调起系统分享（同时已复制链接）', 'success');
+            dialog.toast(tx('已生成名片卡片并调起系统分享（同时已复制链接）', 'Card image created and opened in system share (link copied)'), 'success');
             return;
           }
         }
@@ -348,14 +350,14 @@ export const LogosQRCardContent: React.FC<LogosQRCardContentProps> = ({
         try {
           const b64 = await blobToBase64(png);
           await nativeCopyImg(b64);
-          dialog.toast('已复制卡片图片到剪贴板！可在对话中 Ctrl+V 发送', 'success');
+          dialog.toast(tx('已复制卡片图片到剪贴板！可在对话中 Ctrl+V 发送', 'Card image copied! Paste in chat with Ctrl+V.'), 'success');
           return;
         } catch {}
       }
       if (navigator.clipboard && typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard.write === 'function') {
         try {
           await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
-          dialog.toast('已复制卡片图片到剪贴板！可在对话中 Ctrl+V 发送', 'success');
+          dialog.toast(tx('已复制卡片图片到剪贴板！可在对话中 Ctrl+V 发送', 'Card image copied! Paste in chat with Ctrl+V.'), 'success');
           return;
         } catch {}
       }
@@ -373,10 +375,10 @@ export const LogosQRCardContent: React.FC<LogosQRCardContentProps> = ({
       a.download = cardFilename;
       a.click();
       setTimeout(() => URL.revokeObjectURL(pu), 1200);
-      dialog.toast('已保存卡片 PNG 并复制链接', 'info');
+      dialog.toast(tx('已保存卡片 PNG 并复制链接', 'Card PNG saved and link copied'), 'info');
       return;
     }
-    dialog.toast('已复制链接', 'info');
+    dialog.toast(tx('已复制链接', 'Link copied'), 'info');
   };
 
   const handleDownloadQR = async () => {
@@ -386,10 +388,10 @@ export const LogosQRCardContent: React.FC<LogosQRCardContentProps> = ({
       try {
         const b64 = await blobToBase64(png);
         const savedPath = window.LogosAndroidBridge.downloadBase64File(cardFilename, 'image/png', b64);
-        dialog.toast(`已保存卡片到 ${savedPath}`, 'success');
+        dialog.toast(tx('已保存卡片到 {{path}}', 'Card saved to {{path}}', { path: savedPath }), 'success');
         return;
       } catch (e: any) {
-        dialog.toast(e?.message || '保存图片失败', 'error');
+        dialog.toast(e?.message || tx('保存图片失败', 'Failed to save image'), 'error');
         return;
       }
     }
@@ -453,16 +455,16 @@ export const LogosQRCardContent: React.FC<LogosQRCardContentProps> = ({
         <input className="input mono" readOnly value={qrValue} onFocus={(e) => e.target.select()} />
         <button type="button" className="btn btn-primary" onClick={() => void handleCopy()}>
           {copied ? <Check size={14} /> : <Copy size={14} />}
-          {copied ? '已复制' : '复制'}
+          {copied ? tx('已复制', 'Copied') : tx('复制', 'Copy')}
         </button>
       </div>
 
       <div className="share-qr-actions">
         <button type="button" className="btn" onClick={() => void handleDownloadQR()}>
-          <Download size={14} /> 保存卡片 PNG
+          <Download size={14} /> {tx('保存卡片 PNG', 'Save Card PNG')}
         </button>
         <button type="button" className="btn" onClick={() => void handleNativeShare()}>
-          <ExternalLink size={14} /> {isMobileDevice || window.LogosAndroidBridge ? '系统分享 / 转发' : '复制图片'}
+          <ExternalLink size={14} /> {isMobileDevice || window.LogosAndroidBridge ? tx('系统分享 / 转发', 'System Share / Forward') : tx('复制图片', 'Copy Image')}
         </button>
       </div>
     </div>
@@ -474,6 +476,7 @@ export const LogosQRCardModal: React.FC<LogosQRCardModalProps> = ({
   onClose,
   ...contentProps
 }) => {
+  const { tx } = useI18n();
   return (
     <div className="modal-backdrop">
       <div className="modal-card share-qr-modal" onClick={(e) => e.stopPropagation()}>
@@ -482,7 +485,7 @@ export const LogosQRCardModal: React.FC<LogosQRCardModalProps> = ({
             <QrCode size={18} color="var(--accent)" />
             <span className="modal-title">{modalTitle}</span>
           </div>
-          <button type="button" className="btn btn-icon" onClick={onClose} aria-label="关闭">
+          <button type="button" className="btn btn-icon" onClick={onClose} aria-label={tx('关闭', 'Close')}>
             <X size={16} />
           </button>
         </div>

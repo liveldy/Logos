@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
+import { useI18n } from '../i18n';
 
 export interface CustomSelectOption {
   value: string;
@@ -97,7 +98,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
   className = 'select',
   style,
   disabled = false,
-  placeholder = '请选择…',
+  placeholder,
   title,
   'aria-label': ariaLabel,
   id,
@@ -105,6 +106,8 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
   searchable,
   sheetTitle,
 }) => {
+  const { tx } = useI18n();
+  const effectivePlaceholder = placeholder ?? tx('请选择…', 'Select…');
   const autoId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -335,14 +338,14 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
               setSearchQuery(e.target.value);
               setActiveIndex(0);
             }}
-            placeholder="搜索选项…"
+            placeholder={tx('搜索选项…', 'Filter options…')}
           />
           {searchQuery && (
             <button
               type="button"
               className="custom-select-clear"
               onClick={() => setSearchQuery('')}
-              aria-label="清空筛选"
+              aria-label={tx('清空筛选', 'Clear filter')}
             >
               <X size={12} />
             </button>
@@ -351,7 +354,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
       )}
       <div className="custom-select-list" role="listbox" aria-labelledby={id || autoId}>
         {groupedRows.length === 0 ? (
-          <div className="custom-select-empty">无匹配选项</div>
+          <div className="custom-select-empty">{tx('无匹配选项', 'No matching options')}</div>
         ) : (
           groupedRows.map((row, rIdx) => {
             if (row.type === 'group') {
@@ -406,16 +409,16 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                 onClick={(e) => e.stopPropagation()}
                 role="dialog"
                 aria-modal="true"
-                aria-label={sheetTitle || ariaLabel || title || '选择项'}
+                aria-label={sheetTitle || ariaLabel || title || tx('选择项', 'Select option')}
               >
                 <div className="custom-select-sheet-handle" />
                 <div className="custom-select-sheet-head">
-                  <span className="custom-select-sheet-title">{sheetTitle || ariaLabel || title || placeholder}</span>
+                  <span className="custom-select-sheet-title">{sheetTitle || ariaLabel || title || effectivePlaceholder}</span>
                   <button
                     type="button"
                     className="btn btn-xs btn-icon-only"
                     onClick={closeMenu}
-                    aria-label="关闭选择框"
+                    aria-label={tx('关闭选择框', 'Close picker')}
                   >
                     <X size={14} />
                   </button>

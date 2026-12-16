@@ -204,7 +204,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.8.7"
+const CurrentAppVersion = "1.9.0"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -382,6 +382,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/teaching/courses/{id}/ai-turn/stream", s.handleTeachingAITurnStream)
 	mux.HandleFunc("POST /api/teaching/courses/{id}/quiz-callback", s.handleTeachingQuizCallback)
 	mux.HandleFunc("POST /api/teaching/courses/{id}/export-book", s.handleTeachingExportBook)
+	mux.HandleFunc("POST /api/teaching/courses/{id}/books", s.handleTeachingUpsertBook)
+	mux.HandleFunc("DELETE /api/teaching/courses/{id}/books/{bookId}", s.handleTeachingDeleteBook)
+	mux.HandleFunc("POST /api/teaching/courses/{id}/docs", s.handleTeachingUpsertDoc)
+	mux.HandleFunc("GET /api/teaching/courses/{id}/docs/{docId}", s.handleTeachingGetDoc)
+	mux.HandleFunc("DELETE /api/teaching/courses/{id}/docs/{docId}", s.handleTeachingDeleteDoc)
+	mux.HandleFunc("POST /api/teaching/courses/{id}/report", s.handleTeachingReportToCoordinator)
 
 	// Multi-Friend & Multi-AI Collaborative Authoring
 	mux.HandleFunc("GET /api/collab/projects", s.handleCollabListProjects)
@@ -1652,7 +1658,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.0.16"
+	portableVer := "1.0.17"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1661,7 +1667,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 重构 1 对 1 教学「AI 导师学情掌控与评价」为独立模态框窗口：从互动课堂对话框顶部移出，彻底避免评价、优劣势及测验反馈内容过多时挤压遮挡课堂聊天窗口；支持在课程顶栏随时一键打开查看完整掌握度进度、学情诊断、薄弱项与随堂测验记录\n2. 同步更新离线便携版 v1.0.16（Logos-Portable-v1.0.16.exe）",
+		"changelog":               "1. 桌面端 NSIS 安装与卸载流程新增自动检测并提示解除 LogosDesktop.exe 进程占用，避免覆盖安装报文件被占用失败\n2. 全面升级 1 对 1 教学体系：移除「测试」标签；教学资料全部收拢于课程内部书籍-文档结构（大纲方案、分讲讲义、测验卷集、笔记汇报），不再写入外部知识库；升级总控规划智能体与分讲授课子智能体分工协同机制，支持分讲汇报联动与全维度学情管控\n3. 完善全局多语言（i18n）覆盖，系统设置、工作台、教学中心、会员面板与绘图/可视化编辑器全面支持中英文切换与自定义语言包\n4. 聚合搜索引擎全面支持自由配置：支持自定义增删编辑各类搜索引擎（HTML/JSON API/RSS/SearXNG）及自定义搜索组合，工作台检索可直接按组合切换；同步全面优化移动端适配\n5. 同步更新离线便携版 v1.0.17（Logos-Portable-v1.0.17.exe）",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

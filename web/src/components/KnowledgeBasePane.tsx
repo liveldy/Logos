@@ -78,6 +78,7 @@ import {
   recordReadingActivity,
 } from '../utils/readingStore';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
+import { useI18n } from '../i18n';
 import { taskStatus } from '../utils/taskStatus';
 import { browserLocalStore } from '../services/localStore';
 import {
@@ -163,6 +164,7 @@ export const MdDropImportModal: React.FC<MdDropImportModalProps> = ({
   onClose,
   onChoose,
 }) => {
+  const { tx } = useI18n();
   const first = files[0];
   const mergedPreview = files.map((f) => f.content).join('\n\n').slice(0, 260);
   return (
@@ -171,9 +173,9 @@ export const MdDropImportModal: React.FC<MdDropImportModalProps> = ({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <FileText size={17} color="var(--accent)" />
-            <h3 style={{ margin: 0, fontSize: 15 }}>导入 Markdown 文档</h3>
+            <h3 style={{ margin: 0, fontSize: 15 }}>{tx('导入 Markdown 文档', 'Import Markdown Document')}</h3>
           </div>
-          <button className="btn btn-icon" disabled={busy} onClick={onClose} title="关闭" aria-label="关闭">
+          <button className="btn btn-icon" disabled={busy} onClick={onClose} title={tx('关闭', 'Close')} aria-label={tx('关闭', 'Close')}>
             <X size={16} />
           </button>
         </div>
@@ -181,11 +183,16 @@ export const MdDropImportModal: React.FC<MdDropImportModalProps> = ({
         <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 10 }}>
           {files.length === 1 ? (
             <>
-              已识别文件：<strong style={{ color: 'var(--text-primary)' }}>{first.name}</strong>（{first.content.length} 字符）
+              {tx('已识别文件：', 'Detected file: ')}
+              <strong style={{ color: 'var(--text-primary)' }}>{first.name}</strong>
+              {tx('（{{count}} 字符）', ' ({{count}} chars)', { count: first.content.length })}
             </>
           ) : (
             <>
-              已识别 <strong>{files.length}</strong> 个 Markdown 文件：{files.map((f) => f.name).join('、')}
+              {tx('已识别 {{count}} 个 Markdown 文件：{{names}}', 'Detected {{count}} Markdown files: {{names}}', {
+                count: files.length,
+                names: files.map((f) => f.name).join(', '),
+              })}
             </>
           )}
         </div>
@@ -205,7 +212,7 @@ export const MdDropImportModal: React.FC<MdDropImportModalProps> = ({
             color: 'var(--text-muted)',
           }}
         >
-          {mergedPreview || '（空文档）'}
+          {mergedPreview || tx('（空文档）', '(Empty document)')}
           {files.map((f) => f.content).join('\n\n').length > 260 ? '…' : ''}
         </pre>
 
@@ -216,9 +223,11 @@ export const MdDropImportModal: React.FC<MdDropImportModalProps> = ({
             disabled={!hasActiveDoc || busy}
             onClick={() => onChoose('append')}
           >
-            <span style={{ fontWeight: 600, fontSize: 13 }}>补充到当前文档末尾</span>
+            <span style={{ fontWeight: 600, fontSize: 13 }}>{tx('补充到当前文档末尾', 'Append to current document')}</span>
             <span style={{ fontSize: 11.5, color: 'var(--text-faint)' }}>
-              {hasActiveDoc ? `追加到《${activeDocTitle || '当前文档'}》正文末尾` : '当前未打开任何文档，不可用'}
+              {hasActiveDoc
+                ? tx('追加到《{{title}}》正文末尾', 'Append to the end of "{{title}}"', { title: activeDocTitle || tx('当前文档', 'Current document') })
+                : tx('当前未打开任何文档，不可用', 'Unavailable: no open document')}
             </span>
           </button>
 
@@ -228,9 +237,11 @@ export const MdDropImportModal: React.FC<MdDropImportModalProps> = ({
             disabled={!hasActiveDoc || busy}
             onClick={() => onChoose('replace')}
           >
-            <span style={{ fontWeight: 600, fontSize: 13 }}>替换当前文档的内容</span>
+            <span style={{ fontWeight: 600, fontSize: 13 }}>{tx('替换当前文档的内容', 'Replace current document')}</span>
             <span style={{ fontSize: 11.5, color: 'var(--text-faint)' }}>
-              {hasActiveDoc ? `覆盖《${activeDocTitle || '当前文档'}》的正文内容` : '当前未打开任何文档，不可用'}
+              {hasActiveDoc
+                ? tx('覆盖《{{title}}》的正文内容', 'Overwrite the body of "{{title}}"', { title: activeDocTitle || tx('当前文档', 'Current document') })
+                : tx('当前未打开任何文档，不可用', 'Unavailable: no open document')}
             </span>
           </button>
 
@@ -240,15 +251,15 @@ export const MdDropImportModal: React.FC<MdDropImportModalProps> = ({
             disabled={busy}
             onClick={() => onChoose('new')}
           >
-            <span style={{ fontWeight: 600, fontSize: 13 }}>保存为新建文档</span>
+            <span style={{ fontWeight: 600, fontSize: 13 }}>{tx('保存为新建文档', 'Save as new document')}</span>
             <span style={{ fontSize: 11.5, opacity: 0.9 }}>
               {webCloudOnly
                 ? cloudUser
-                  ? '保存至你的云端知识库并打开编辑'
-                  : '需要先登录 Holos 账号才可保存至云端'
+                  ? tx('保存至你的云端知识库并打开编辑', 'Save to your Cloud Library and open')
+                  : tx('需要先登录 Holos 账号才可保存至云端', 'Sign in with Holos first to save to Cloud')
                 : cloudUser
-                  ? '保存至云端知识库并打开编辑'
-                  : '保存为本地新建文档并打开编辑'}
+                  ? tx('保存至云端知识库并打开编辑', 'Save to Cloud Library and open')
+                  : tx('保存为本地新建文档并打开编辑', 'Save as a new local document and open')}
             </span>
           </button>
         </div>
@@ -279,6 +290,7 @@ const BookModal: React.FC<BookModalProps> = ({
   onDelete,
 }) => {
   const dialog = useDialog();
+  const { tx } = useI18n();
   const [title, setTitle] = useState(book?.title || '');
   const [author, setAuthor] = useState(book?.author || 'Logos');
   const [cover, setCover] = useState(isCustomImageCover(book?.cover) ? book!.cover! : '');
@@ -290,7 +302,7 @@ const BookModal: React.FC<BookModalProps> = ({
     e.preventDefault();
     if (!title.trim()) return;
     if ((webCloudOnly || (!book && storage === 'cloud')) && !cloudUser) {
-      dialog.toast('网页端游客无法保存，请先登录 Holos 账号', 'warn');
+      dialog.toast(tx('网页端游客无法保存，请先登录 Holos 账号', 'Web guests cannot save. Please sign in with Holos first.'), 'warn');
       onRequireAuth?.();
       return;
     }
@@ -306,11 +318,11 @@ const BookModal: React.FC<BookModalProps> = ({
   const askDeleteBook = async () => {
     if (!book || !onDelete) return;
     const picked = await dialog.choice({
-      title: '删除书籍',
-      message: `删除《${book.title}》时，如何处理书籍内的文档？`,
+      title: tx('删除书籍', 'Delete Book'),
+      message: tx('删除《{{title}}》时，如何处理书籍内的文档？', 'How should documents inside "{{title}}" be handled?', { title: book.title }),
       options: [
-        { label: '仅删除书籍，保留内部文档', value: 'keep' },
-        { label: '递归删除书籍及所有内部文档', value: 'recursive', variant: 'danger' },
+        { label: tx('仅删除书籍，保留内部文档', 'Delete book only and keep documents'), value: 'keep' },
+        { label: tx('递归删除书籍及所有内部文档', 'Delete book and all its documents'), value: 'recursive', variant: 'danger' },
       ],
     });
     if (picked === 'keep') {
@@ -326,8 +338,8 @@ const BookModal: React.FC<BookModalProps> = ({
     <div className="modal-backdrop">
       <div className="modal-card" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <h3 style={{ margin: 0 }}>{book ? '书籍属性' : '新建书籍'}</h3>
-          <button className="btn btn-icon" onClick={onClose} title="关闭" aria-label="关闭">
+          <h3 style={{ margin: 0 }}>{book ? tx('书籍属性', 'Book Properties') : tx('新建书籍', 'New Book')}</h3>
+          <button className="btn btn-icon" onClick={onClose} title={tx('关闭', 'Close')} aria-label={tx('关闭', 'Close')}>
             <X size={16} />
           </button>
         </div>
@@ -335,7 +347,7 @@ const BookModal: React.FC<BookModalProps> = ({
         <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
           {!book && !webCloudOnly && (
             <div>
-              <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>存储位置</label>
+              <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>{tx('存储位置', 'Storage')}</label>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button
                   type="button"
@@ -343,7 +355,7 @@ const BookModal: React.FC<BookModalProps> = ({
                   style={{ flex: 1 }}
                   onClick={() => setStorage('local')}
                 >
-                  <HardDrive size={13} /> 本地
+                  <HardDrive size={13} /> {tx('本地', 'Local')}
                 </button>
                 <button
                   type="button"
@@ -354,38 +366,38 @@ const BookModal: React.FC<BookModalProps> = ({
                     setStorage('cloud');
                   }}
                 >
-                  <Cloud size={13} /> 云端 {cloudUser ? `(${cloudUser.username || cloudUser.email})` : ''}
+                  <Cloud size={13} /> {tx('云端', 'Cloud')} {cloudUser ? `(${cloudUser.username || cloudUser.email})` : ''}
                 </button>
               </div>
             </div>
           )}
           <div>
-            <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>书名</label>
-            <input className="input" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="书籍名称" />
+            <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>{tx('书名', 'Title')}</label>
+            <input className="input" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder={tx('书籍名称', 'Book title')} />
           </div>
           <div>
-            <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>作者</label>
-            <input className="input" value={author} onChange={(e) => setAuthor(e.target.value)} placeholder="作者名称" />
+            <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>{tx('作者', 'Author')}</label>
+            <input className="input" value={author} onChange={(e) => setAuthor(e.target.value)} placeholder={tx('作者名称', 'Author name')} />
           </div>
           <div>
-            <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>封面</label>
-            <BookCoverPicker cover={cover} title={title || '书籍'} onChange={setCover} />
+            <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>{tx('封面', 'Cover')}</label>
+            <BookCoverPicker cover={cover} title={title || tx('书籍', 'Book')} onChange={setCover} />
           </div>
           <div>
-            <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>简介</label>
-            <textarea className="textarea" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="书籍简介" />
+            <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>{tx('简介', 'Description')}</label>
+            <textarea className="textarea" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder={tx('书籍简介', 'Book description')} />
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
             {book && onDelete ? (
               <button type="button" className="btn btn-sm btn-danger" onClick={askDeleteBook}>
-                <Trash2 size={13} /> 删除书籍
+                <Trash2 size={13} /> {tx('删除书籍', 'Delete Book')}
               </button>
             ) : (
               <span />
             )}
             <button type="submit" className="btn btn-primary" disabled={busy}>
-              <Save size={14} /> {busy ? '保存中...' : '保存'}
+              <Save size={14} /> {busy ? tx('保存中...', 'Saving...') : tx('保存', 'Save')}
             </button>
           </div>
         </form>
@@ -515,6 +527,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   const [renameBookDrafts, setRenameBookDrafts] = useState<Record<string, string>>({});
   const [renameDocDrafts, setRenameDocDrafts] = useState<Record<string, string>>({});
   const [batchBusy, setBatchBusy] = useState(false);
+  const { tx } = useI18n();
   const docListRef = useRef<HTMLDivElement>(null);
   const bookCtxTimerRef = useRef<number | null>(null);
   const docCtxTimerRef = useRef<number | null>(null);
@@ -654,11 +667,11 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
     if (selectedCount === 0 || batchBusy) return;
     if (selectedBooks.length > 0 && onBatchDeleteBooks) {
       const picked = await dialog.choice({
-        title: '批量删除所选项目',
-        message: `已选择 ${selectedBooks.length} 本书籍、${selectedDocs.length} 篇文档。删除书籍时如何处理书籍内的文档？`,
+        title: tx('批量删除所选项目', 'Batch Delete Selected Items'),
+        message: tx('已选择 {{books}} 本书籍、{{docs}} 篇文档。删除书籍时如何处理书籍内的文档？', 'Selected {{books}} book(s) and {{docs}} document(s). Keep inner documents or delete recursively?', { books: selectedBooks.length, docs: selectedDocs.length }),
         options: [
-          { label: '仅删除书籍并删除单独选中的文档（保留书内其他文档）', value: 'keep' },
-          { label: '删除所选书籍及其全部内部文档', value: 'recursive', variant: 'danger' },
+          { label: tx('仅删除书籍并删除单独选中的文档（保留书内其他文档）', 'Delete books and selected docs only (keep other docs)'), value: 'keep' },
+          { label: tx('删除所选书籍及其全部内部文档', 'Delete selected books and all inner docs'), value: 'recursive', variant: 'danger' },
         ],
       });
       if (!picked) return;
@@ -681,9 +694,9 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
     }
     if (selectedDocs.length > 0 && onBatchDeleteDocs) {
       const ok = await dialog.confirm({
-        title: '批量删除文档',
-        message: `确认永久删除所选的 ${selectedDocs.length} 篇文档？此操作不可恢复。`,
-        confirmText: '确认删除',
+        title: tx('批量删除文档', 'Batch Delete Documents'),
+        message: tx('确认永久删除所选的 {{count}} 篇文档？此操作不可恢复。', 'Permanently delete {{count}} selected document(s)? This cannot be undone.', { count: selectedDocs.length }),
+        confirmText: tx('确认删除', 'Delete'),
         danger: true,
       });
       if (!ok) return;
@@ -812,9 +825,9 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
 
   const handleCreateGroupInBook = async (b: Book) => {
     const g = await dialog.prompt({
-      title: '新建文档分组',
-      placeholder: '输入分组名称，如：第一章 绪论',
-      confirmText: '新建分组并创建文档',
+      title: tx('新建文档分组', 'New Group'),
+      placeholder: tx('输入分组名称，如：第一章 绪论', 'Enter group name, e.g., Chapter 1'),
+      confirmText: tx('新建分组并创建文档', 'Create Group & Doc'),
     });
     if (g && g.trim()) {
       onNewDoc(b.id, b.storage || 'local', g.trim());
@@ -823,9 +836,9 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
 
   const handleRenameGroup = async (b: Book, oldName: string) => {
     const next = await dialog.prompt({
-      title: '重命名分组',
+      title: tx('重命名分组', 'Rename Group'),
       defaultValue: oldName,
-      placeholder: '留空则取消分组归为散篇章节',
+      placeholder: tx('留空则取消分组归为散篇章节', 'Leave empty to ungroup chapters'),
     });
     if (next === null) return;
     await onRenameBookGroup(b.id, oldName, next.trim(), b.storage || 'local');
@@ -888,11 +901,11 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
         onTouchStart={(e) => {
           const touch = e.touches[0];
           if (!touch) return;
-          const tx = touch.clientX;
-          const ty = touch.clientY;
+          const touchX = touch.clientX;
+          const touchY = touch.clientY;
           if (docCtxTimerRef.current) window.clearTimeout(docCtxTimerRef.current);
           docCtxTimerRef.current = window.setTimeout(() => {
-            openDocMenuAt(tx, ty);
+            openDocMenuAt(touchX, touchY);
           }, 520);
         }}
         onTouchEnd={() => {
@@ -923,7 +936,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
               return;
             }
             if (dLocked) {
-              dialog.toast('已归档文档禁止浏览或修改，请先点击「取消归档」恢复', 'warn');
+              dialog.toast(tx('已归档文档禁止浏览或修改，请先点击「取消归档」恢复', 'Archived document cannot be viewed or edited. Unarchive it first.'), 'warn');
               return;
             }
             onSelectDoc(d.id, dStorage);
@@ -944,13 +957,13 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
               )}
               <div className="doc-item-title">
                 {d.title}
-                {draftFlags[dKey] && <span className="doc-draft-dot" title="存在未保存内容" />}
+                {draftFlags[dKey] && <span className="doc-draft-dot" title={tx('存在未保存内容', 'Unsaved changes')} />}
               </div>
             </div>
             {archivedOpts?.showRestore && onArchiveDoc ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
                 {archivedOpts.parentBookTitle && (
-                  <span className="doc-archived-tag" title={`所属书籍：${archivedOpts.parentBookTitle}`}>
+                  <span className="doc-archived-tag" title={tx('所属书籍：{{title}}', 'Book: {{title}}', { title: archivedOpts.parentBookTitle })}>
                     {archivedOpts.parentBookTitle}
                   </span>
                 )}
@@ -958,8 +971,8 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   role="button"
                   tabIndex={0}
                   className="kb-inline-restore-btn"
-                  title="取消归档"
-                  aria-label="取消归档"
+                  title={tx('取消归档', 'Unarchive')}
+                  aria-label={tx('取消归档', 'Unarchive')}
                   onClick={(e) => {
                     e.stopPropagation();
                     void onArchiveDoc(d.id, false, dStorage);
@@ -982,8 +995,8 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                     className={`logos-lock-pill ${d.locked ? 'is-locked' : 'is-unlocked'}`}
                     title={
                       d.locked
-                        ? '文档已设密码锁定'
-                        : formatCooldownRemaining(d.unlocked_until) || '已解锁（1小时内免密）'
+                        ? tx('文档已设密码锁定', 'Document password locked')
+                        : formatCooldownRemaining(d.unlocked_until) || tx('已解锁（1小时内免密）', 'Unlocked (1h cooldown)')
                     }
                   >
                     {d.locked ? <Lock size={10} /> : <Unlock size={10} />}
@@ -1025,7 +1038,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
       <div className="pane-head">
         <div className="pane-title" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
           <BookOpen size={15} color="var(--accent)" />
-          <span>知识库</span>
+          <span>{tx('知识库', 'Library')}</span>
         </div>
         <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
           <button
@@ -1039,8 +1052,8 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 setMultiSelect(true);
               }
             }}
-            title={multiSelect ? '退出多选（点击完成）' : '开启/退出多选批量操作（也可按住 Ctrl 点击多选）'}
-            aria-label={multiSelect ? '退出多选' : '开启/退出多选批量操作'}
+            title={multiSelect ? tx('退出多选（点击完成）', 'Exit Multi-Select') : tx('开启/退出多选批量操作（也可按住 Ctrl 点击多选）', 'Toggle Multi-Select (or Ctrl+Click)')}
+            aria-label={multiSelect ? tx('退出多选', 'Exit Multi-Select') : tx('开启/退出多选批量操作', 'Toggle Multi-Select')}
             aria-pressed={multiSelect}
           >
             <CheckSquare size={14} />
@@ -1050,14 +1063,14 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             className="btn btn-sm btn-icon"
             onClick={() => {
               if (webCloudOnly && !cloudUser) {
-                dialog.toast('网页端游客无法新建书籍，请先登录 Holos 账号', 'warn');
+                dialog.toast(tx('网页端游客无法新建书籍，请先登录 Holos 账号', 'Web guests cannot create books. Please sign in with Holos.'), 'warn');
                 onRequireAuth();
                 return;
               }
               setShowNewBook(true);
             }}
-            title="新建书籍"
-            aria-label="新建书籍"
+            title={tx('新建书籍', 'New Book')}
+            aria-label={tx('新建书籍', 'New Book')}
           >
             <BookPlus size={14} />
           </button>
@@ -1066,14 +1079,14 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             className="btn btn-sm btn-icon btn-primary"
             onClick={() => {
               if ((webCloudOnly || targetStorage === 'cloud') && !cloudUser) {
-                if (webCloudOnly) dialog.toast('网页端游客无法新建或保存文档，请先登录 Holos 账号', 'warn');
+                if (webCloudOnly) dialog.toast(tx('网页端游客无法新建或保存文档，请先登录 Holos 账号', 'Web guests cannot create or save documents. Please sign in with Holos.'), 'warn');
                 onRequireAuth();
                 return;
               }
               onNewDoc('', targetStorage);
             }}
-            title="新建文档"
-            aria-label="新建文档"
+            title={tx('新建文档', 'New Document')}
+            aria-label={tx('新建文档', 'New Document')}
           >
             <FilePlus size={14} />
           </button>
@@ -1090,7 +1103,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             <input
               className="input"
               style={{ paddingLeft: 29 }}
-              placeholder="搜索..."
+              placeholder={tx('搜索...', 'Search...')}
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
             />
@@ -1098,8 +1111,8 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
           <label
             className="btn btn-sm btn-icon"
             style={{ cursor: 'pointer', flexShrink: 0 }}
-            title="在程序内打开本地文件预览 (PDF / Word / PPT / Excel / Markdown / 图片 / 文本)"
-            aria-label="打开文件预览"
+            title={tx('在程序内打开本地文件预览 (PDF / Word / PPT / Excel / Markdown / 图片 / 文本)', 'Preview local file (PDF / Word / PPT / Excel / Markdown / Image / Text)')}
+            aria-label={tx('打开文件预览', 'Open File Preview')}
           >
             <Eye size={14} />
             <input
@@ -1116,13 +1129,13 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
         {!webCloudOnly && !IS_PORTABLE_EDITION && (
           <div style={{ display: 'flex', gap: 4 }}>
             <button className={`btn btn-sm ${scope === 'all' ? 'btn-primary' : ''}`} style={{ flex: 1, padding: '3px 6px', fontSize: 11.5 }} onClick={() => setScope('all')}>
-              全部
+              {tx('全部', 'All')}
             </button>
             <button className={`btn btn-sm ${scope === 'local' ? 'btn-primary' : ''}`} style={{ flex: 1, padding: '3px 6px', fontSize: 11.5 }} onClick={() => setScope('local')}>
-              本地
+              {tx('本地', 'Local')}
             </button>
             <button className={`btn btn-sm ${scope === 'cloud' ? 'btn-primary' : ''}`} style={{ flex: 1, padding: '3px 6px', fontSize: 11.5 }} onClick={() => setScope('cloud')}>
-              云端
+              {tx('云端', 'Cloud')}
             </button>
           </div>
         )}
@@ -1134,7 +1147,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
               </span>
               <div style={{ display: 'flex', gap: 4 }}>
                 <button type="button" className="btn btn-sm" style={{ padding: '2px 6px', fontSize: 11 }} onClick={selectAllVisible}>
-                  全选
+                  {tx('全选', 'Select All')}
                 </button>
                 <button
                   type="button"
@@ -1145,7 +1158,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                     setMultiSelect(false);
                   }}
                 >
-                  退出
+                  {tx('退出', 'Exit')}
                 </button>
               </div>
             </div>
@@ -1159,7 +1172,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                     style={{ flex: 1, fontSize: 11.5, padding: '4px 6px' }}
                     onClick={() => openMoveDocsModal(selectedDocs)}
                   >
-                    <FolderInput size={12} /> 移动
+                    <FolderInput size={12} /> {tx('移动', 'Move')}
                   </button>
                 )}
                 <button
@@ -1169,7 +1182,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   style={{ flex: 1, fontSize: 11.5, padding: '4px 6px' }}
                   onClick={() => openRenameSelectionModal(selectedDocs, selectedBooks)}
                 >
-                  <Edit3 size={12} /> 重命名
+                  <Edit3 size={12} /> {tx('重命名', 'Rename')}
                 </button>
                 {(onBatchArchiveDocs || onBatchArchiveBooks) && (
                   <button
@@ -1179,7 +1192,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                     style={{ flex: 1, fontSize: 11.5, padding: '4px 6px' }}
                     onClick={() => void handleBatchArchiveSelection()}
                   >
-                    {allSelectedArchived ? <ArchiveRestore size={12} /> : <Archive size={12} />} {allSelectedArchived ? '取消归档' : '归档'}
+                    {allSelectedArchived ? <ArchiveRestore size={12} /> : <Archive size={12} />} {allSelectedArchived ? tx('取消归档', 'Unarchive') : tx('归档', 'Archive')}
                   </button>
                 )}
                 <button
@@ -1189,7 +1202,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   style={{ flex: 1, fontSize: 11.5, padding: '4px 6px', color: 'var(--danger)' }}
                   onClick={() => void handleBatchDeleteSelection()}
                 >
-                  <Trash2 size={12} /> 删除
+                  <Trash2 size={12} /> {tx('删除', 'Delete')}
                 </button>
               </div>
             )}
@@ -1239,7 +1252,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                       return;
                     }
                     if (b.archived && !archivePolicy.allow_read_edit) {
-                      dialog.toast('已归档书籍禁止浏览或修改，可在设置允许或点击「取消归档」恢复', 'warn');
+                      dialog.toast(tx('已归档书籍禁止浏览或修改，可在设置允许或点击「取消归档」恢复', 'Archived book cannot be opened. Allow in Settings or unarchive it first.'), 'warn');
                       return;
                     }
                     toggleBook(b.id);
@@ -1252,11 +1265,11 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   onTouchStart={(e) => {
                     const touch = e.touches[0];
                     if (!touch) return;
-                    const tx = touch.clientX;
-                    const ty = touch.clientY;
+                    const touchX = touch.clientX;
+                    const touchY = touch.clientY;
                     if (bookCtxTimerRef.current) window.clearTimeout(bookCtxTimerRef.current);
                     bookCtxTimerRef.current = window.setTimeout(() => {
-                      openBookMenuAt(tx, ty);
+                      openBookMenuAt(touchX, touchY);
                     }, 520);
                   }}
                   onTouchEnd={() => {
@@ -1292,14 +1305,14 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                       </span>
                       {remoteBookHasUpdate && (
                         <span
-                          title="共享区有新版本可同步（右键菜单更新）"
+                          title={tx('共享区有新版本可同步（右键菜单更新）', 'Update available from Shared Zone (right-click to sync)')}
                           style={{ width: 6, height: 6, borderRadius: 99, background: 'var(--accent)', flexShrink: 0 }}
                         />
                       )}
                       {b.has_password && (
                         <span
                           className={`logos-lock-pill ${b.locked ? 'is-locked' : 'is-unlocked'}`}
-                          title={b.locked ? '书籍已设密码锁定' : formatCooldownRemaining(b.unlocked_until) || '已解锁（1小时内免密）'}
+                          title={b.locked ? tx('书籍已设密码锁定', 'Book password locked') : formatCooldownRemaining(b.unlocked_until) || tx('已解锁（1小时内免密）', 'Unlocked (1h cooldown)')}
                         >
                           {b.locked ? <Lock size={10} /> : <Unlock size={10} />}
                         </span>
@@ -1311,7 +1324,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                       )}
                     </div>
                     <div style={{ fontSize: 11, color: 'var(--text-faint)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {b.author ? `${b.author} · ` : ''}{orderedAll.length} 篇
+                      {b.author ? `${b.author} · ` : ''}{tx('{{count}} 篇', '{{count}} docs', { count: orderedAll.length })}
                     </div>
                   </div>
                   {b.archived && onArchiveBook && (
@@ -1319,8 +1332,8 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                       role="button"
                       tabIndex={0}
                       className="kb-inline-restore-btn"
-                      title="取消归档"
-                      aria-label="取消归档"
+                      title={tx('取消归档', 'Unarchive')}
+                      aria-label={tx('取消归档', 'Unarchive')}
                       onClick={(e) => {
                         e.stopPropagation();
                         void onArchiveBook(b.id, false, bStorage);
@@ -1341,7 +1354,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 {!b.archived && open && (
                   <div className="book-docs">
                     {orderedAll.length === 0 ? (
-                      <div style={{ padding: '6px 8px', fontSize: 11.5, color: 'var(--text-faint)' }}>暂无文档</div>
+                      <div style={{ padding: '6px 8px', fontSize: 11.5, color: 'var(--text-faint)' }}>{tx('暂无文档', 'No documents')}</div>
                     ) : (
                       groups.map((grp, grpIdx) => {
                         const gKey = `${b.id}::${grp.name}`;
@@ -1401,7 +1414,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
 
               {standaloneDocs.length > 0 && (
                 <div className="kb-standalone-section" style={{ marginTop: 2 }}>
-                  <div style={{ fontSize: 11, color: 'var(--text-faint)', padding: '4px 8px' }}>未归属文档</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-faint)', padding: '4px 8px' }}>{tx('未归属文档', 'Standalone Documents')}</div>
                   {standaloneDocs.map((d) => renderDocBtn(d))}
                 </div>
               )}
@@ -1410,13 +1423,13 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-muted)', fontSize: 12.5 }}>
                   {(webCloudOnly || scope === 'cloud') && !cloudUser ? (
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-                      <span>{webCloudOnly ? '网页端仅支持云端知识库，游客无法保存' : '未登录云端账号'}</span>
+                      <span>{webCloudOnly ? tx('网页端仅支持云端知识库，游客无法保存', 'Web edition supports Cloud Library only. Sign in to save.') : tx('未登录云端账号', 'Not signed in to Cloud')}</span>
                       <button className="btn btn-sm btn-primary" onClick={onRequireAuth}>
-                        登录开启云端书库
+                        {tx('登录开启云端书库', 'Sign In for Cloud Library')}
                       </button>
                     </div>
                   ) : (
-                    '暂无文档'
+                    tx('暂无文档', 'No documents')
                   )}
                 </div>
               )}
@@ -1435,7 +1448,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                       {isArchiveExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                       <Archive size={13} color="var(--text-muted)" />
-                      <span>已归档</span>
+                      <span>{tx('已归档', 'Archived')}</span>
                     </span>
                     <span className="kb-archived-count">{archivedTotalCount}</span>
                   </button>
@@ -1481,7 +1494,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                     onNewDoc(b.id, bStorage);
                   }}
                 >
-                  <span className="doc-ctx-item-left"><FilePlus size={13} /> 新建章节</span>
+                  <span className="doc-ctx-item-left"><FilePlus size={13} /> {tx('新建章节', 'New Chapter')}</span>
                 </button>
                 <button
                   type="button"
@@ -1491,7 +1504,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                     handleCreateGroupInBook(b);
                   }}
                 >
-                  <span className="doc-ctx-item-left"><FolderPlus size={13} /> 新增分组</span>
+                  <span className="doc-ctx-item-left"><FolderPlus size={13} /> {tx('新增分组', 'New Group')}</span>
                 </button>
                 <button
                   type="button"
@@ -1501,7 +1514,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                     setEditingBook(b);
                   }}
                 >
-                  <span className="doc-ctx-item-left"><Edit3 size={13} /> 编辑书籍</span>
+                  <span className="doc-ctx-item-left"><Edit3 size={13} /> {tx('编辑书籍', 'Edit Book')}</span>
                 </button>
               </>
             )}
@@ -1516,7 +1529,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
               >
                 <span className="doc-ctx-item-left">
                   {b.archived ? <ArchiveRestore size={13} /> : <Archive size={13} />}
-                  {b.archived ? ' 取消归档' : ' 归档书籍'}
+                  {b.archived ? ` ${tx('取消归档', 'Unarchive')}` : ` ${tx('归档书籍', 'Archive Book')}`}
                 </span>
               </button>
             )}
@@ -1529,7 +1542,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   setSortingBookId(b.id);
                 }}
               >
-                <span className="doc-ctx-item-left"><SlidersHorizontal size={13} /> 排序管理</span>
+                <span className="doc-ctx-item-left"><SlidersHorizontal size={13} /> {tx('排序管理', 'Sort Chapters')}</span>
               </button>
             )}
             {!b.archived && orderedAll.length > 0 && (
@@ -1547,7 +1560,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   }
                 }}
               >
-                <span className="doc-ctx-item-left"><FileDown size={13} /> 导出 PDF</span>
+                <span className="doc-ctx-item-left"><FileDown size={13} /> {tx('导出 PDF', 'Export PDF')}</span>
               </button>
             )}
             {onOpenReadingInfo && (
@@ -1559,7 +1572,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   onOpenReadingInfo({ type: 'book', book: b, orderedDocs: orderedAll });
                 }}
               >
-                <span className="doc-ctx-item-left"><Clock size={13} /> 阅读信息</span>
+                <span className="doc-ctx-item-left"><Clock size={13} /> {tx('阅读信息', 'Reading Info')}</span>
               </button>
             )}
             {!b.archived && !bookShareProtected && onShareBook && orderedAll.length > 0 && (
@@ -1571,7 +1584,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   onShareBook(b, orderedAll);
                 }}
               >
-                <span className="doc-ctx-item-left"><Share2 size={13} /> {linkedShare ? '发布 / 更新共享' : '发布共享'}</span>
+                <span className="doc-ctx-item-left"><Share2 size={13} /> {linkedShare ? tx('发布 / 更新共享', 'Publish / Update Share') : tx('发布共享', 'Share')}</span>
               </button>
             )}
             {!b.archived && !bookShareProtected && linkedShare && onPushBookShareUpdate && orderedAll.length > 0 && (
@@ -1584,7 +1597,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   void onPushBookShareUpdate(b, orderedAll, linkedShare);
                 }}
               >
-                <span className="doc-ctx-item-left"><Upload size={13} /> 同步更新原共享</span>
+                <span className="doc-ctx-item-left"><Upload size={13} /> {tx('同步更新原共享', 'Push Share Update')}</span>
               </button>
             )}
             {onManageBookPassword && (
@@ -1599,7 +1612,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                       onManageBookPassword(b, 'unlock');
                     }}
                   >
-                    <span className="doc-ctx-item-left"><Unlock size={13} /> 输入密码解锁</span>
+                    <span className="doc-ctx-item-left"><Unlock size={13} /> {tx('输入密码解锁', 'Unlock with Password')}</span>
                   </button>
                 )}
                 {b.has_password && !b.locked && (
@@ -1611,7 +1624,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                       onManageBookPassword(b, 'relock');
                     }}
                   >
-                    <span className="doc-ctx-item-left"><Lock size={13} /> 立即锁定</span>
+                    <span className="doc-ctx-item-left"><Lock size={13} /> {tx('立即锁定', 'Lock Now')}</span>
                   </button>
                 )}
                 <button
@@ -1622,7 +1635,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                     onManageBookPassword(b, 'set');
                   }}
                 >
-                  <span className="doc-ctx-item-left"><Lock size={13} /> {b.has_password ? '修改书籍密码' : '设置书籍密码'}</span>
+                  <span className="doc-ctx-item-left"><Lock size={13} /> {b.has_password ? tx('修改书籍密码', 'Change Book Password') : tx('设置书籍密码', 'Set Book Password')}</span>
                 </button>
                 {b.has_password && (
                   <button
@@ -1633,7 +1646,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                       onManageBookPassword(b, 'remove');
                     }}
                   >
-                    <span className="doc-ctx-item-left"><ShieldOff size={13} /> 移除书籍密码</span>
+                    <span className="doc-ctx-item-left"><ShieldOff size={13} /> {tx('移除书籍密码', 'Remove Book Password')}</span>
                   </button>
                 )}
               </>
@@ -1648,7 +1661,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   void onPullBookShareUpdate(b);
                 }}
               >
-                <span className="doc-ctx-item-left"><RefreshCw size={13} /> 从共享区拉取更新</span>
+                <span className="doc-ctx-item-left"><RefreshCw size={13} /> {tx('从共享区拉取更新', 'Pull Update from Share')}</span>
               </button>
             )}
             {!b.archived && bStorage === 'local' && canRevealLocal && (
@@ -1660,7 +1673,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   onRevealBook(b);
                 }}
               >
-                <span className="doc-ctx-item-left"><FolderOpen size={13} /> 打开所在目录</span>
+                <span className="doc-ctx-item-left"><FolderOpen size={13} /> {tx('打开所在目录', 'Reveal in Folder')}</span>
               </button>
             )}
           </div>
@@ -1682,7 +1695,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
               onNewDoc(target.book.id, target.book.storage || 'local', target.groupName);
             }}
           >
-            <span className="doc-ctx-item-left"><FilePlus size={13} /> 在该分组新建章节</span>
+            <span className="doc-ctx-item-left"><FilePlus size={13} /> {tx('在该分组新建章节', 'New Chapter in Group')}</span>
           </button>
           <button
             type="button"
@@ -1693,7 +1706,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
               handleRenameGroup(target.book, target.groupName);
             }}
           >
-            <span className="doc-ctx-item-left"><Edit3 size={13} /> 重命名分组</span>
+            <span className="doc-ctx-item-left"><Edit3 size={13} /> {tx('重命名分组', 'Rename Group')}</span>
           </button>
         </div>
       )}
@@ -1709,12 +1722,12 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
           <div className="modal-backdrop">
             <div className="modal-card" style={{ width: 'min(480px, 92vw)', maxHeight: '78vh', display: 'flex', flexDirection: 'column' }} onClick={(e) => e.stopPropagation()}>
               <div className="modal-head">
-                <span className="modal-title">章节排序 · {sortBook.title}</span>
-                <button className="btn btn-icon" onClick={() => setSortingBookId('')} title="关闭" aria-label="关闭"><X size={16} /></button>
+                <span className="modal-title">{tx('章节排序 · {{title}}', 'Sort Chapters · {{title}}', { title: sortBook.title })}</span>
+                <button className="btn btn-icon" onClick={() => setSortingBookId('')} title={tx('关闭', 'Close')} aria-label={tx('关闭', 'Close')}><X size={16} /></button>
               </div>
               <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10, minHeight: 0 }}>
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>排序模式：</span>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{tx('排序模式：', 'Sort Mode:')}</span>
                   {(['manual', 'name', 'date'] as const).map((m) => (
                     <button
                       key={m}
@@ -1729,12 +1742,12 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                         )
                       }
                     >
-                      {m === 'manual' ? '手动顺序' : m === 'name' ? '按名称' : '按日期'}
+                      {m === 'manual' ? tx('手动顺序', 'Manual') : m === 'name' ? tx('按名称', 'By Name') : tx('按日期', 'By Date')}
                     </button>
                   ))}
                 </div>
                 <div style={{ fontSize: 11.5, color: 'var(--text-faint)' }}>
-                  直接拖拽任意章节行即可调整顺序并自动切换为手动排序
+                  {tx('直接拖拽任意章节行即可调整顺序并自动切换为手动排序', 'Drag any chapter row to reorder and switch to Manual mode')}
                 </div>
                 <div style={{ flex: 1, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 8, padding: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
                   {orderedAll.map((d, idx) => (
@@ -1772,7 +1785,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                     >
                       <span
                         className="kb-sort-handle"
-                        title="按住拖动排序"
+                        title={tx('按住拖动排序', 'Drag to reorder')}
                         onPointerDown={(e) => startSortPointerDrag(e, sortBook, orderedAll, d.id)}
                       >
                         <GripVertical size={14} />
@@ -1835,7 +1848,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                     onSelectDoc(d.id, dStorage);
                   }}
                 >
-                  <span className="doc-ctx-item-left"><FileText size={13} /> 打开文档</span>
+                  <span className="doc-ctx-item-left"><FileText size={13} /> {tx('打开文档', 'Open Document')}</span>
                 </button>
                 <button
                   type="button"
@@ -1843,15 +1856,15 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   onClick={async () => {
                     closeDocMenu();
                     const next = await dialog.prompt({
-                      title: '重命名文档',
+                      title: tx('重命名文档', 'Rename Document'),
                       defaultValue: d.title,
-                      placeholder: '输入新文档名称（同步更新一级标题与文件名）',
+                      placeholder: tx('输入新文档名称（同步更新一级标题与文件名）', 'New title (updates H1 and filename)'),
                     });
                     if (!next || !next.trim() || next.trim() === d.title) return;
                     await onBatchRenameDocs?.([{ doc: d, title: next.trim() }]);
                   }}
                 >
-                  <span className="doc-ctx-item-left"><Edit3 size={13} /> 重命名</span>
+                  <span className="doc-ctx-item-left"><Edit3 size={13} /> {tx('重命名', 'Rename')}</span>
                 </button>
                 <button
                   type="button"
@@ -1861,7 +1874,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                     openMoveDocsModal([d]);
                   }}
                 >
-                  <span className="doc-ctx-item-left"><FolderInput size={13} /> 移动到书籍 / 分组</span>
+                  <span className="doc-ctx-item-left"><FolderInput size={13} /> {tx('移动到书籍 / 分组', 'Move to Book / Group')}</span>
                 </button>
               </>
             )}
@@ -1874,7 +1887,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 setSelectedDocKeys((prev) => ({ ...prev, [itemKey(dStorage, d.id)]: true }));
               }}
             >
-              <span className="doc-ctx-item-left"><CheckSquare size={13} /> 多选此项</span>
+              <span className="doc-ctx-item-left"><CheckSquare size={13} /> {tx('多选此项', 'Select Item')}</span>
             </button>
             {onOpenReadingInfo && (
               <button
@@ -1885,7 +1898,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   onOpenReadingInfo({ type: 'doc', doc: d });
                 }}
               >
-                <span className="doc-ctx-item-left"><Clock size={13} /> 阅读信息</span>
+                <span className="doc-ctx-item-left"><Clock size={13} /> {tx('阅读信息', 'Reading Info')}</span>
               </button>
             )}
             {!dLocked && !docShareProtected && onShareDoc && (
@@ -1897,7 +1910,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   onShareDoc(d);
                 }}
               >
-                <span className="doc-ctx-item-left"><Share2 size={13} /> {linkedShare ? '发布 / 更新共享' : '发布共享'}</span>
+                <span className="doc-ctx-item-left"><Share2 size={13} /> {linkedShare ? tx('发布 / 更新共享', 'Publish / Update Share') : tx('发布共享', 'Share')}</span>
               </button>
             )}
             {!dLocked && !docShareProtected && linkedShare && onPushDocShareUpdate && (
@@ -1909,7 +1922,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   void onPushDocShareUpdate(d, linkedShare);
                 }}
               >
-                <span className="doc-ctx-item-left"><Upload size={13} /> 同步更新原共享</span>
+                <span className="doc-ctx-item-left"><Upload size={13} /> {tx('同步更新原共享', 'Push Share Update')}</span>
               </button>
             )}
             {onManageDocPassword && (
@@ -1924,7 +1937,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                       onManageDocPassword(d, 'unlock');
                     }}
                   >
-                    <span className="doc-ctx-item-left"><Unlock size={13} /> 输入密码解锁</span>
+                    <span className="doc-ctx-item-left"><Unlock size={13} /> {tx('输入密码解锁', 'Unlock with Password')}</span>
                   </button>
                 )}
                 {(d.has_password || d.book_has_password) && !d.locked && (
@@ -1936,7 +1949,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                       onManageDocPassword(d, 'relock');
                     }}
                   >
-                    <span className="doc-ctx-item-left"><Lock size={13} /> 立即锁定</span>
+                    <span className="doc-ctx-item-left"><Lock size={13} /> {tx('立即锁定', 'Lock Now')}</span>
                   </button>
                 )}
                 <button
@@ -1947,7 +1960,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                     onManageDocPassword(d, 'set');
                   }}
                 >
-                  <span className="doc-ctx-item-left"><Lock size={13} /> {d.has_password ? '修改文档密码' : '设置文档密码'}</span>
+                  <span className="doc-ctx-item-left"><Lock size={13} /> {d.has_password ? tx('修改文档密码', 'Change Doc Password') : tx('设置文档密码', 'Set Doc Password')}</span>
                 </button>
                 {d.has_password && (
                   <button
@@ -1958,7 +1971,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                       onManageDocPassword(d, 'remove');
                     }}
                   >
-                    <span className="doc-ctx-item-left"><ShieldOff size={13} /> 移除文档密码</span>
+                    <span className="doc-ctx-item-left"><ShieldOff size={13} /> {tx('移除文档密码', 'Remove Doc Password')}</span>
                   </button>
                 )}
               </>
@@ -1972,7 +1985,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   void onPullDocShareUpdate(d);
                 }}
               >
-                <span className="doc-ctx-item-left"><RefreshCw size={13} /> 从共享区拉取更新</span>
+                <span className="doc-ctx-item-left"><RefreshCw size={13} /> {tx('从共享区拉取更新', 'Pull Update from Share')}</span>
               </button>
             )}
             {!dLocked && dStorage === 'local' && canRevealLocal && onRevealDoc && (
@@ -1984,7 +1997,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   onRevealDoc(d);
                 }}
               >
-                <span className="doc-ctx-item-left"><FolderOpen size={13} /> 打开所在目录</span>
+                <span className="doc-ctx-item-left"><FolderOpen size={13} /> {tx('打开所在目录', 'Reveal in Folder')}</span>
               </button>
             )}
             {onArchiveDoc && (
@@ -1998,7 +2011,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
               >
                 <span className="doc-ctx-item-left">
                   {d.archived ? <ArchiveRestore size={13} /> : <Archive size={13} />}
-                  {d.archived ? ' 取消归档' : ' 归档文档'}
+                  {d.archived ? ` ${tx('取消归档', 'Unarchive')}` : ` ${tx('归档文档', 'Archive Doc')}`}
                 </span>
               </button>
             )}
@@ -2010,15 +2023,15 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 onClick={async () => {
                   closeDocMenu();
                   const ok = await dialog.confirm({
-                    title: '删除文档',
-                    message: `确认删除《${d.title}》？`,
-                    confirmText: '确认删除',
+                    title: tx('删除文档', 'Delete Document'),
+                    message: tx('确认删除《{{title}}》？', 'Delete "{{title}}"?', { title: d.title }),
+                    confirmText: tx('确认删除', 'Delete'),
                     danger: true,
                   });
                   if (ok) await onDeleteDoc(d.id, dStorage);
                 }}
               >
-                <span className="doc-ctx-item-left"><Trash2 size={13} /> 删除文档</span>
+                <span className="doc-ctx-item-left"><Trash2 size={13} /> {tx('删除文档', 'Delete Doc')}</span>
               </button>
             )}
           </div>
@@ -2047,29 +2060,31 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             <div className="modal-card" style={{ width: 'min(440px, 92vw)' }} onClick={(e) => e.stopPropagation()}>
               <div className="modal-head">
                 <span className="modal-title">
-                  {moveTargetDocs.length === 1 ? `移动《${moveTargetDocs[0].title}》` : `批量移动 ${moveTargetDocs.length} 篇文档`}
+                  {moveTargetDocs.length === 1
+                    ? tx('移动《{{title}}》', 'Move "{{title}}"', { title: moveTargetDocs[0].title })
+                    : tx('批量移动 {{count}} 篇文档', 'Move {{count}} Documents', { count: moveTargetDocs.length })}
                 </span>
-                <button className="btn btn-icon" disabled={batchBusy} onClick={() => setMoveTargetDocs(null)} title="关闭" aria-label="关闭"><X size={16} /></button>
+                <button className="btn btn-icon" disabled={batchBusy} onClick={() => setMoveTargetDocs(null)} title={tx('关闭', 'Close')} aria-label={tx('关闭', 'Close')}><X size={16} /></button>
               </div>
               <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {mixedStorage && (
                   <div className="badge" style={{ alignSelf: 'flex-start', fontSize: 11.5 }}>
-                    所选文档同时包含本地与云端项，仅支持统一移出书籍至未归属，或请按存储范围分开移动
+                    {tx('所选文档同时包含本地与云端项，仅支持统一移出书籍至未归属，或请按存储范围分开移动', 'Mixed local & cloud selection can only be ungrouped, or move by storage scope separately.')}
                   </div>
                 )}
                 <div>
-                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>目标书籍</label>
+                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>{tx('目标书籍', 'Target Book')}</label>
                   <CustomSelect
                     className="select"
-                    sheetTitle="选择目标书籍"
+                    sheetTitle={tx('选择目标书籍', 'Select Target Book')}
                     value={moveBookChoice}
                     onChange={(e) => {
                       setMoveBookChoice(e.target.value);
                       if (e.target.value === '') setMoveGroupName('');
                     }}
                   >
-                    {moveTargetDocs.length > 1 && <option value="__KEEP__">保持原所属书籍</option>}
-                    <option value="">移出书籍（未归属文档）</option>
+                    {moveTargetDocs.length > 1 && <option value="__KEEP__">{tx('保持原所属书籍', 'Keep Current Book')}</option>}
+                    <option value="">{tx('移出书籍（未归属文档）', 'Remove from Book (Standalone)')}</option>
                     {candidateBooks.map((b) => (
                       <option key={b.id} value={b.id}>
                         {b.title}
@@ -2080,12 +2095,12 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 {moveBookChoice !== '' && (
                   <div>
                     <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
-                      目标分组（留空表示散篇章节，不填或保留则输入分组名）
+                      {tx('目标分组（留空表示散篇章节，不填或保留则输入分组名）', 'Target group (leave empty for ungrouped chapters)')}
                     </label>
                     <input
                       className="input"
                       list="kb-move-group-list"
-                      placeholder="例如：第一章、核心笔记..."
+                      placeholder={tx('例如：第一章、核心笔记...', 'e.g., Chapter 1, Core Notes...')}
                       value={moveGroupName}
                       onChange={(e) => setMoveGroupName(e.target.value)}
                     />
@@ -2098,7 +2113,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 )}
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
                   <button type="button" className="btn" disabled={batchBusy} onClick={() => setMoveTargetDocs(null)}>
-                    取消
+                    {tx('取消', 'Cancel')}
                   </button>
                   <button
                     type="button"
@@ -2117,7 +2132,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                       }
                     }}
                   >
-                    {batchBusy ? '移动中...' : '确认移动'}
+                    {batchBusy ? tx('移动中...', 'Moving...') : tx('确认移动', 'Confirm Move')}
                   </button>
                 </div>
               </div>
@@ -2133,85 +2148,88 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             style={{ width: 'min(540px, 94vw)', maxHeight: '84vh', display: 'flex', flexDirection: 'column' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="modal-head">
-              <span className="modal-title">
-                批量重命名（{selectedBooks.length > 0 ? `${selectedBooks.length} 本书籍 ` : ''}{selectedDocs.length} 篇文档）
-              </span>
-              <button className="btn btn-icon" disabled={batchBusy} onClick={() => setBatchRenameOpen(false)} title="关闭" aria-label="关闭"><X size={16} /></button>
-            </div>
-            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10, minHeight: 0 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <input className="input" placeholder="查找文本" value={renameFind} onChange={(e) => setRenameFind(e.target.value)} />
-                <input className="input" placeholder="替换为" value={renameReplace} onChange={(e) => setRenameReplace(e.target.value)} />
-                <input className="input" placeholder="统一添加前缀" value={renamePrefix} onChange={(e) => setRenamePrefix(e.target.value)} />
-                <input className="input" placeholder="统一添加后缀" value={renameSuffix} onChange={(e) => setRenameSuffix(e.target.value)} />
+              <div className="modal-head">
+                <span className="modal-title">
+                  {tx('批量重命名（{{books}}{{docs}} 篇文档）', 'Batch Rename ({{books}}{{docs}} docs)', {
+                    books: selectedBooks.length > 0 ? tx('{{n}} 本书籍 ', '{{n}} books, ', { n: selectedBooks.length }) : '',
+                    docs: selectedDocs.length,
+                  })}
+                </span>
+                <button className="btn btn-icon" disabled={batchBusy} onClick={() => setBatchRenameOpen(false)} title={tx('关闭', 'Close')} aria-label={tx('关闭', 'Close')}><X size={16} /></button>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                <button type="button" className="btn btn-sm" onClick={applyPatternToRenameDrafts}>
-                  应用规则预览到列表
-                </button>
-              </div>
-              <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, border: '1px solid var(--border)', borderRadius: 8, padding: 8 }}>
-                {selectedBooks.map((b) => {
-                  const k = itemKey(b.storage, b.id);
-                  return (
-                    <div key={`rb_${k}`} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span className="badge" style={{ fontSize: 10.5, flexShrink: 0 }}>书籍</span>
-                      <input
-                        className="input"
-                        value={renameBookDrafts[k] ?? b.title}
-                        onChange={(e) => setRenameBookDrafts((p) => ({ ...p, [k]: e.target.value }))}
-                      />
-                    </div>
-                  );
-                })}
-                {selectedDocs.map((d) => {
-                  const k = itemKey(d.storage, d.id);
-                  return (
-                    <div key={`rd_${k}`} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span className="badge badge-ok" style={{ fontSize: 10.5, flexShrink: 0 }}>文档</span>
-                      <input
-                        className="input"
-                        value={renameDocDrafts[k] ?? d.title}
-                        onChange={(e) => setRenameDocDrafts((p) => ({ ...p, [k]: e.target.value }))}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                <button type="button" className="btn" disabled={batchBusy} onClick={() => setBatchRenameOpen(false)}>
-                  取消
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={batchBusy}
-                  onClick={async () => {
-                    setBatchBusy(true);
-                    try {
-                      const bookChanges = selectedBooks
-                        .map((b) => ({ book: b, title: (renameBookDrafts[itemKey(b.storage, b.id)] ?? b.title).trim() }))
-                        .filter((it) => it.title && it.title !== it.book.title);
-                      const docChanges = selectedDocs
-                        .map((d) => ({ doc: d, title: (renameDocDrafts[itemKey(d.storage, d.id)] ?? d.title).trim() }))
-                        .filter((it) => it.title && it.title !== it.doc.title);
-                      if (bookChanges.length > 0 && onBatchRenameBooks) {
-                        await onBatchRenameBooks(bookChanges);
+              <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10, minHeight: 0 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <input className="input" placeholder={tx('查找文本', 'Find text')} value={renameFind} onChange={(e) => setRenameFind(e.target.value)} />
+                  <input className="input" placeholder={tx('替换为', 'Replace with')} value={renameReplace} onChange={(e) => setRenameReplace(e.target.value)} />
+                  <input className="input" placeholder={tx('统一添加前缀', 'Add prefix')} value={renamePrefix} onChange={(e) => setRenamePrefix(e.target.value)} />
+                  <input className="input" placeholder={tx('统一添加后缀', 'Add suffix')} value={renameSuffix} onChange={(e) => setRenameSuffix(e.target.value)} />
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <button type="button" className="btn btn-sm" onClick={applyPatternToRenameDrafts}>
+                    {tx('应用规则预览到列表', 'Preview Pattern')}
+                  </button>
+                </div>
+                <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, border: '1px solid var(--border)', borderRadius: 8, padding: 8 }}>
+                  {selectedBooks.map((b) => {
+                    const k = itemKey(b.storage, b.id);
+                    return (
+                      <div key={`rb_${k}`} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span className="badge" style={{ fontSize: 10.5, flexShrink: 0 }}>{tx('书籍', 'Book')}</span>
+                        <input
+                          className="input"
+                          value={renameBookDrafts[k] ?? b.title}
+                          onChange={(e) => setRenameBookDrafts((p) => ({ ...p, [k]: e.target.value }))}
+                        />
+                      </div>
+                    );
+                  })}
+                  {selectedDocs.map((d) => {
+                    const k = itemKey(d.storage, d.id);
+                    return (
+                      <div key={`rd_${k}`} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span className="badge badge-ok" style={{ fontSize: 10.5, flexShrink: 0 }}>{tx('文档', 'Doc')}</span>
+                        <input
+                          className="input"
+                          value={renameDocDrafts[k] ?? d.title}
+                          onChange={(e) => setRenameDocDrafts((p) => ({ ...p, [k]: e.target.value }))}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                  <button type="button" className="btn" disabled={batchBusy} onClick={() => setBatchRenameOpen(false)}>
+                    {tx('取消', 'Cancel')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={batchBusy}
+                    onClick={async () => {
+                      setBatchBusy(true);
+                      try {
+                        const bookChanges = selectedBooks
+                          .map((b) => ({ book: b, title: (renameBookDrafts[itemKey(b.storage, b.id)] ?? b.title).trim() }))
+                          .filter((it) => it.title && it.title !== it.book.title);
+                        const docChanges = selectedDocs
+                          .map((d) => ({ doc: d, title: (renameDocDrafts[itemKey(d.storage, d.id)] ?? d.title).trim() }))
+                          .filter((it) => it.title && it.title !== it.doc.title);
+                        if (bookChanges.length > 0 && onBatchRenameBooks) {
+                          await onBatchRenameBooks(bookChanges);
+                        }
+                        if (docChanges.length > 0 && onBatchRenameDocs) {
+                          await onBatchRenameDocs(docChanges);
+                        }
+                        setBatchRenameOpen(false);
+                      } finally {
+                        setBatchBusy(false);
                       }
-                      if (docChanges.length > 0 && onBatchRenameDocs) {
-                        await onBatchRenameDocs(docChanges);
-                      }
-                      setBatchRenameOpen(false);
-                    } finally {
-                      setBatchBusy(false);
-                    }
-                  }}
-                >
-                  {batchBusy ? '保存中...' : '确认重命名'}
-                </button>
+                    }}
+                  >
+                    {batchBusy ? tx('保存中...', 'Saving...') : tx('确认重命名', 'Confirm Rename')}
+                  </button>
+                </div>
               </div>
-            </div>
           </div>
         </div>
       )}
@@ -3125,10 +3143,11 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     },
     [bookId, groupName, pushUndoSnapshot, scheduleDraftPersistence],
   );
+  const { tx } = useI18n();
 
   const handleUndo = useCallback(() => {
     if (viewMode === 'visual' && visualEditorRef.current?.undo()) {
-      dialog.toast('已撤销修改', 'info');
+      dialog.toast(tx('已撤销修改', 'Undid change'), 'info');
       return;
     }
     const stack = undoStackRef.current;
@@ -3139,11 +3158,11 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     setDirty(true);
     scheduleDraftPersistence(bookId, groupName, prev);
     setHistoryVersion((n) => n + 1);
-  }, [bookId, dialog, groupName, scheduleDraftPersistence, viewMode]);
+  }, [bookId, dialog, groupName, scheduleDraftPersistence, tx, viewMode]);
 
   const handleRedo = useCallback(() => {
     if (viewMode === 'visual' && visualEditorRef.current?.redo()) {
-      dialog.toast('已重做修改', 'info');
+      dialog.toast(tx('已重做修改', 'Redid change'), 'info');
       return;
     }
     const rStack = redoStackRef.current;
@@ -3542,7 +3561,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
         }
       });
     }
-    dialog.toast(next ? '已锁定双栏同频滚动（按 H1–H6 标题自动校准对齐）' : '已解锁双栏滚动（左右栏可独立浏览）', 'info');
+    dialog.toast(next ? tx('已锁定双栏同频滚动（按 H1–H6 标题自动校准对齐）', 'Split scroll sync locked (aligned by headings)') : tx('已解锁双栏滚动（左右栏可独立浏览）', 'Split scroll sync unlocked'), 'info');
   };
 
   // Close document context menu on outside click, Escape, or window blur
@@ -3787,10 +3806,10 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     return (
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', padding: 20, textAlign: 'center', gap: 10 }}>
         <BookOpen size={30} color="var(--accent)" strokeWidth={1.6} />
-        <div style={{ fontWeight: 600 }}>{webCloudOnly ? '选择或新建云端文档开始编辑' : '选择或新建文档开始编辑'}</div>
+        <div style={{ fontWeight: 600 }}>{webCloudOnly ? tx('选择或新建云端文档开始编辑', 'Select or create a cloud document to edit') : tx('选择或新建文档开始编辑', 'Select or create a document to edit')}</div>
         {mobileShowBack && onMobileBack && (
           <button type="button" className="btn btn-primary btn-sm mobile-only-btn" onClick={onMobileBack}>
-            <ArrowLeft size={14} /> 打开文档目录
+            <ArrowLeft size={14} /> {tx('打开文档目录', 'Open Document List')}
           </button>
         )}
       </div>
@@ -3831,13 +3850,13 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   const handleDownloadLocalFile = () => {
     const unified = deriveUnifiedDocMeta(content, doc.path || path, title || doc.title);
     const fname = downloadMarkdownFile(unified.title, unified.path, content);
-    dialog.toast(`已下载 ${fname}`, 'success');
+    dialog.toast(tx('已下载 {{name}}', 'Downloaded {{name}}', { name: fname }), 'success');
   };
 
   const handleExportPDF = async () => {
     setExporting(true);
     const unified = deriveUnifiedDocMeta(content, doc.path || path, title || doc.title);
-    const taskId = taskStatus.start({ title: `导出 PDF《${unified.title}》`, detail: '正在排版生成 PDF…' });
+    const taskId = taskStatus.start({ title: tx('导出 PDF《{{title}}》', 'Export PDF "{{title}}"', { title: unified.title }), detail: tx('正在排版生成 PDF…', 'Typesetting PDF...') });
     try {
       const book = books.find((b) => b.id === bookId);
       const res = await api.exportPDF({
@@ -3856,14 +3875,14 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             filename: res.filename || `${unified.title || 'logos_export'}.pdf`,
           },
         });
-        taskStatus.finish(taskId, `PDF《${unified.title}》导出完成`);
-        dialog.toast('已生成排版 PDF，已在窗口内打开', 'success');
+        taskStatus.finish(taskId, tx('PDF《{{title}}》导出完成', 'PDF "{{title}}" exported', { title: unified.title }));
+        dialog.toast(tx('已生成排版 PDF，已在窗口内打开', 'PDF exported and opened in preview'), 'success');
       } else {
         taskStatus.finish(taskId);
       }
     } catch (e: any) {
-      taskStatus.fail(taskId, e?.message || '导出 PDF 失败');
-      dialog.toast('导出 PDF 失败: ' + (e.message || '未知错误'), 'error');
+      taskStatus.fail(taskId, e?.message || tx('导出 PDF 失败', 'PDF export failed'));
+      dialog.toast(tx('导出 PDF 失败: ', 'PDF export failed: ') + (e.message || tx('未知错误', 'Unknown error')), 'error');
     } finally {
       setExporting(false);
     }
@@ -3909,9 +3928,9 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
 
   const askDeleteDoc = async () => {
     const ok = await dialog.confirm({
-      title: '删除文档',
-      message: `确认删除《${doc.title}》？此操作不可撤销。`,
-      confirmText: '删除',
+      title: tx('删除文档', 'Delete Document'),
+      message: tx('确认删除《{{title}}》？此操作不可撤销。', 'Delete "{{title}}"? This cannot be undone.', { title: doc.title }),
+      confirmText: tx('删除', 'Delete'),
       danger: true,
     });
     if (ok) {
@@ -4054,22 +4073,22 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     if (!meta || meta.isGlobal) {
       if (viewMode === 'visual' && visualEditorRef.current) {
         visualEditorRef.current.replaceAllWithHistory(replacement);
-        dialog.toast('已更新全文内容（可 Ctrl+Z 撤销）', 'success');
+        dialog.toast(tx('已更新全文内容（可 Ctrl+Z 撤销）', 'Updated document content (Ctrl+Z to undo)'), 'success');
         return;
       }
       applyContentWithHistory(replacement);
-      dialog.toast('已更新全文内容（可 Ctrl+Z 撤销）', 'success');
+      dialog.toast(tx('已更新全文内容（可 Ctrl+Z 撤销）', 'Updated document content (Ctrl+Z to undo)'), 'success');
       return;
     }
     if (meta.source === 'editor' && meta.selEnd > meta.selStart) {
       const nextContent = curText.slice(0, meta.selStart) + replacement + curText.slice(meta.selEnd);
       applyContentWithHistory(nextContent);
-      dialog.toast('已应用到选中文本（可 Ctrl+Z 撤销）', 'success');
+      dialog.toast(tx('已应用到选中文本（可 Ctrl+Z 撤销）', 'Applied to selection (Ctrl+Z to undo)'), 'success');
       return;
     }
     if (meta.source === 'visual' && meta.selEnd > meta.selStart && visualEditorRef.current) {
       visualEditorRef.current.replaceRange(meta.selStart, meta.selEnd, replacement);
-      dialog.toast('已精确替换可视化选中文本（可 Ctrl+Z 撤销）', 'success');
+      dialog.toast(tx('已精确替换可视化选中文本（可 Ctrl+Z 撤销）', 'Replaced visual selection (Ctrl+Z to undo)'), 'success');
       return;
     }
     const sel = meta.selectedText.trim();
@@ -4082,7 +4101,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
         } else {
           applyContentWithHistory(nextContent);
         }
-        dialog.toast('已精准替换选中片段（可 Ctrl+Z 撤销）', 'success');
+        dialog.toast(tx('已精准替换选中片段（可 Ctrl+Z 撤销）', 'Replaced selected snippet (Ctrl+Z to undo)'), 'success');
         return;
       }
     }
@@ -4092,7 +4111,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     } else {
       applyContentWithHistory(fallbackNext);
     }
-    dialog.toast('选中区因包含富文本格式，已附加到文档末尾（可 Ctrl+Z 撤销）', 'info');
+    dialog.toast(tx('选中区因包含富文本格式，已附加到文档末尾（可 Ctrl+Z 撤销）', 'Appended to document end due to rich formatting (Ctrl+Z to undo)'), 'info');
   };
 
   const runDocTranslation = async (overrideMode?: 'free' | 'ai', overrideDisplay?: LinguisticsDisplayMode) => {
@@ -4103,7 +4122,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     const hasSel = !!(snap?.selectedText && snap.selectedText.trim().length > 0);
     const sourceText = hasSel ? snap!.selectedText : content;
     if (!sourceText.trim()) {
-      dialog.toast('当前没有可翻译的内容', 'warn');
+      dialog.toast(tx('当前没有可翻译的内容', 'No content to translate'), 'warn');
       return;
     }
     const prefs = loadUserLinguisticsPrefs(null, accountKey === 'guest' ? '' : accountKey);
@@ -4118,9 +4137,9 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       isGlobal,
     };
 
-    const scopeLabel = isGlobal ? '全文' : '选中片段';
-    const titleLabel = mode === 'ai' ? 'AI 智能翻译' : '快速翻译（机翻）';
-    const taskId = taskStatus.start({ title: titleLabel, detail: `正在处理${scopeLabel}…` });
+    const scopeLabel = isGlobal ? tx('全文', 'Full Doc') : tx('选中片段', 'Selection');
+    const titleLabel = mode === 'ai' ? tx('AI 智能翻译', 'AI Translate') : tx('快速翻译（机翻）', 'Quick Machine Translate');
+    const taskId = taskStatus.start({ title: titleLabel, detail: tx('正在处理{{scope}}…', 'Processing {{scope}}...', { scope: scopeLabel }) });
 
     if (display === 'bubble') {
       setLingBubble({
@@ -4131,7 +4150,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
         loading: true,
       });
     } else {
-      dialog.toast(`正在进行${titleLabel}（${scopeLabel}）…`, 'info');
+      dialog.toast(tx('正在进行{{title}}（{{scope}}）…', 'Running {{title}} ({{scope}})...', { title: titleLabel, scope: scopeLabel }), 'info');
     }
 
     try {
@@ -4156,9 +4175,9 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       } else {
         applyLinguisticsTextUpdate(res.translated_text);
       }
-      taskStatus.finish(taskId, `${titleLabel}完成（${scopeLabel}）`);
+      taskStatus.finish(taskId, tx('{{title}}完成（{{scope}}）', '{{title}} completed ({{scope}})', { title: titleLabel, scope: scopeLabel }));
     } catch (err: any) {
-      const msg = err?.message || '翻译失败';
+      const msg = err?.message || tx('翻译失败', 'Translation failed');
       taskStatus.fail(taskId, msg);
       if (display === 'bubble') {
         setLingBubble({
@@ -4182,7 +4201,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     const hasSel = !!(snap?.selectedText && snap.selectedText.trim().length > 0);
     const sourceText = hasSel ? snap!.selectedText : content;
     if (!sourceText.trim()) {
-      dialog.toast('当前没有可标音的内容', 'warn');
+      dialog.toast(tx('当前没有可标音的内容', 'No content to annotate phonetics'), 'warn');
       return;
     }
     const prefs = loadUserLinguisticsPrefs(null, accountKey === 'guest' ? '' : accountKey);
@@ -4196,12 +4215,13 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       isGlobal,
     };
 
-    const scopeLabel = isGlobal ? '全文' : '选中片段';
-    const taskId = taskStatus.start({ title: '拼音与音标标注', detail: `正在标注${scopeLabel}…` });
+    const scopeLabel = isGlobal ? tx('全文', 'Full Doc') : tx('选中片段', 'Selection');
+    const titleLabel = tx('拼音与音标标注', 'Pinyin & IPA Phonetics');
+    const taskId = taskStatus.start({ title: titleLabel, detail: tx('正在标注{{scope}}…', 'Annotating {{scope}}...', { scope: scopeLabel }) });
     if (display === 'bubble') {
       setLingBubble({
         kind: 'phonetic',
-        title: '拼音与音标标注',
+        title: titleLabel,
         scopeLabel,
         sourceText,
         loading: true,
@@ -4212,7 +4232,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       if (display === 'bubble') {
         setLingBubble({
           kind: 'phonetic',
-          title: '拼音与音标标注',
+          title: titleLabel,
           scopeLabel,
           sourceText,
           phonetic: res,
@@ -4223,14 +4243,14 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       } else {
         applyLinguisticsTextUpdate(res.replacedText);
       }
-      taskStatus.finish(taskId, `注音标注完成（${scopeLabel}）`);
+      taskStatus.finish(taskId, tx('注音标注完成（{{scope}}）', 'Phonetics completed ({{scope}})', { scope: scopeLabel }));
     } catch (err: any) {
-      const msg = err?.message || '标音处理失败';
+      const msg = err?.message || tx('标音处理失败', 'Phonetics failed');
       taskStatus.fail(taskId, msg);
       if (display === 'bubble') {
         setLingBubble({
           kind: 'phonetic',
-          title: '拼音与音标标注',
+          title: titleLabel,
           scopeLabel,
           sourceText,
           error: msg,
@@ -4249,13 +4269,13 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     const hasSel = !!(snap?.selectedText && snap.selectedText.trim().length > 0);
     const sourceText = hasSel ? snap!.selectedText : content;
     if (!sourceText.trim()) {
-      dialog.toast('没有可朗读的文本', 'warn');
+      dialog.toast(tx('没有可朗读的文本', 'No text to read aloud'), 'warn');
       return;
     }
     const prefs = loadUserLinguisticsPrefs(null, accountKey === 'guest' ? '' : accountKey);
-    const label = hasSel ? `${title || doc?.title || '选中内容'}（选区）` : title || doc?.title || '全文朗读';
+    const label = hasSel ? tx('{{title}}（选区）', '{{title}} (Selection)', { title: title || doc?.title || tx('选中内容', 'Selection') }) : title || doc?.title || tx('全文朗读', 'Read Aloud');
     void ttsPlayer.speak(sourceText, prefs, label).catch((err: any) => {
-      dialog.toast(err?.message || '朗读启动失败', 'error');
+      dialog.toast(err?.message || tx('朗读启动失败', 'Failed to start read aloud'), 'error');
     });
   };
 
@@ -4310,12 +4330,12 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   const handleCtxCopy = async () => {
     if (!ctxMenu) return;
     const text = ctxMenu.selectedText || content;
-    const label = ctxMenu.selectedText ? '已复制选中内容' : '已复制全文 Markdown';
+    const label = ctxMenu.selectedText ? tx('已复制选中内容', 'Copied selection') : tx('已复制全文 Markdown', 'Copied full Markdown');
     setCtxMenu(null);
     if (await writeClipboardText(text)) {
       dialog.toast(label, 'success');
     } else {
-      dialog.toast('复制失败，请使用快捷键 Ctrl+C', 'error');
+      dialog.toast(tx('复制失败，请使用快捷键 Ctrl+C', 'Copy failed, please press Ctrl+C'), 'error');
     }
   };
 
@@ -4347,7 +4367,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
         editorRef.current?.setSelectionRange(pos, pos);
       });
     } catch {
-      dialog.toast('请按快捷键 Ctrl+V 粘贴', 'info');
+      dialog.toast(tx('请按快捷键 Ctrl+V 粘贴', 'Please press Ctrl+V to paste'), 'info');
       editorRef.current?.focus();
     }
   };
@@ -4398,8 +4418,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 type="button"
                 className="btn btn-sm mobile-only-btn"
                 onClick={onMobileBack}
-                aria-label="返回目录"
-                title="返回目录"
+                aria-label={tx('返回目录', 'Back to Library')}
+                title={tx('返回目录', 'Back to Library')}
               >
                 <ArrowLeft size={14} />
               </button>
@@ -4407,9 +4427,9 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             {docStorage === 'local' && canRevealLocal && (
               <button
                 className="btn btn-sm btn-icon-only icon-tip-btn desktop-only-control"
-                data-tip="打开所在目录"
+                data-tip={tx('打开所在目录', 'Reveal in Folder')}
                 data-tip-align="left"
-                aria-label="打开所在目录"
+                aria-label={tx('打开所在目录', 'Reveal in Folder')}
                 onClick={() => onRevealDoc(doc)}
               >
                 <FolderOpen size={13} />
@@ -4418,9 +4438,9 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             {(webCloudOnly || (!IS_PORTABLE_EDITION && onSyncDocStorage)) && (
               <button
                 className="btn btn-sm btn-icon-only icon-tip-btn desktop-only-control"
-                data-tip={webCloudOnly ? '存本地（下载 .md）' : docStorage === 'cloud' ? '存本地' : '存云端'}
+                data-tip={webCloudOnly ? tx('存本地（下载 .md）', 'Download .md') : docStorage === 'cloud' ? tx('存本地', 'Save to Local') : tx('存云端', 'Upload to Cloud')}
                 data-tip-align="left"
-                aria-label={webCloudOnly ? '存本地' : docStorage === 'cloud' ? '存本地' : '存云端'}
+                aria-label={webCloudOnly ? tx('存本地', 'Save to Local') : docStorage === 'cloud' ? tx('存本地', 'Save to Local') : tx('存云端', 'Upload to Cloud')}
                 onClick={() => {
                   if (webCloudOnly) {
                     handleDownloadLocalFile();
@@ -4435,25 +4455,25 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             <div className="editor-view-switch">
               <button
                 className={`btn btn-sm btn-icon-only icon-tip-btn ${viewMode === 'edit' ? 'btn-primary' : ''}`}
-                data-tip="编辑"
+                data-tip={tx('编辑', 'Edit')}
                 data-tip-align="left"
-                aria-label="编辑"
+                aria-label={tx('编辑', 'Edit')}
                 onClick={() => changeViewMode('edit')}
               >
                 <Edit size={13} />
               </button>
               <button
                 className={`btn btn-sm btn-icon-only icon-tip-btn desktop-only-control ${viewMode === 'split' ? 'btn-primary' : ''}`}
-                data-tip="双栏"
-                aria-label="双栏"
+                data-tip={tx('双栏', 'Split')}
+                aria-label={tx('双栏', 'Split')}
                 onClick={() => changeViewMode('split')}
               >
                 <Columns size={13} />
               </button>
               <button
                 className={`btn btn-sm btn-icon-only icon-tip-btn ${viewMode === 'preview' ? 'btn-primary' : ''}`}
-                data-tip="预览"
-                aria-label="预览"
+                data-tip={tx('预览', 'Preview')}
+                aria-label={tx('预览', 'Preview')}
                 onClick={() => changeViewMode('preview')}
               >
                 <Eye size={13} />
@@ -4461,8 +4481,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               {visualEditorEnabled && (
                 <button
                   className={`btn btn-sm btn-icon-only icon-tip-btn ${viewMode === 'visual' ? 'btn-primary' : ''}`}
-                  data-tip="可视化"
-                  aria-label="可视化"
+                  data-tip={tx('可视化', 'Visual')}
+                  aria-label={tx('可视化', 'Visual')}
                   onClick={() => changeViewMode('visual')}
                 >
                   <PenLine size={13} />
@@ -4472,8 +4492,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 <button
                   type="button"
                   className={`btn btn-sm btn-icon-only icon-tip-btn ${outlineOpen ? 'btn-primary' : ''}`}
-                  data-tip={outlineOpen ? '隐藏大纲' : '显示大纲'}
-                  aria-label="文档大纲"
+                  data-tip={outlineOpen ? tx('隐藏大纲', 'Hide Outline') : tx('显示大纲', 'Show Outline')}
+                  aria-label={tx('文档大纲', 'Outline')}
                   onClick={toggleOutlinePanel}
                 >
                   <ListTree size={13} />
@@ -4482,8 +4502,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               <button
                 className={`btn btn-sm btn-icon-only icon-tip-btn desktop-only-control ${syncScrollLocked ? 'btn-primary' : ''}`}
                 data-testid="sync-scroll-lock"
-                data-tip="锁定"
-                aria-label="锁定"
+                data-tip={tx('锁定', 'Lock Scroll')}
+                aria-label={tx('锁定', 'Lock Scroll')}
                 onClick={toggleSyncScrollLock}
               >
                 {syncScrollLocked ? <Lock size={13} /> : <Unlock size={13} />}
@@ -4491,8 +4511,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               <button
                 type="button"
                 className={`btn btn-sm btn-icon-only icon-tip-btn ${viewMode === 'preview' ? 'desktop-only-control' : ''}`}
-                data-tip="撤销 (Ctrl+Z)"
-                aria-label="撤销"
+                data-tip={tx('撤销 (Ctrl+Z)', 'Undo (Ctrl+Z)')}
+                aria-label={tx('撤销', 'Undo')}
                 disabled={viewMode !== 'visual' && undoStackRef.current.length === 0 && historyVersion >= 0}
                 onClick={handleUndo}
               >
@@ -4501,8 +4521,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               <button
                 type="button"
                 className={`btn btn-sm btn-icon-only icon-tip-btn ${viewMode === 'preview' ? 'desktop-only-control' : ''}`}
-                data-tip="重做 (Ctrl+Y)"
-                aria-label="重做"
+                data-tip={tx('重做 (Ctrl+Y)', 'Redo (Ctrl+Y)')}
+                aria-label={tx('重做', 'Redo')}
                 disabled={viewMode !== 'visual' && redoStackRef.current.length === 0 && historyVersion >= 0}
                 onClick={handleRedo}
               >
@@ -4514,7 +4534,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
           <div className="editor-book-group-mid">
             <CustomSelect
               className="select editor-book-select"
-              sheetTitle="选择所属书籍"
+              sheetTitle={tx('选择所属书籍', 'Select Book')}
               value={bookId}
               onChange={(e) => {
                 const nextB = e.target.value;
@@ -4524,9 +4544,9 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 setDirty(true);
                 scheduleDraftPersistence(nextB, nextG, content);
               }}
-              title="所属书籍"
+              title={tx('所属书籍', 'Book')}
             >
-              <option value="">无所属书籍</option>
+              <option value="">{tx('无所属书籍', 'No Book')}</option>
               {sameStorageBooks.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.title}
@@ -4545,7 +4565,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                     setDirty(true);
                     scheduleDraftPersistence(bookId, nextG, content);
                   }}
-                  placeholder="分组"
+                  placeholder={tx('分组', 'Group')}
                 />
                 <datalist id="logos-book-groups">
                   {existingGroups.map((g) => (
@@ -4564,8 +4584,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 return (
                   <button
                     className={`btn btn-sm btn-icon-only icon-tip-btn ${hasUpd ? 'btn-primary' : ''}`}
-                    data-tip={hasUpd ? '共享源文档已有更新，点击同步' : '从共享区同步更新'}
-                    aria-label="从共享区同步更新"
+                    data-tip={hasUpd ? tx('共享源文档已有更新，点击同步', 'Source share updated, click to sync') : tx('从共享区同步更新', 'Sync from Shared Zone')}
+                    aria-label={tx('从共享区同步更新', 'Sync from Shared Zone')}
                     disabled={syncingDocShare}
                     onClick={() => void onSyncDocFromShare(doc)}
                   >
@@ -4583,8 +4603,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 return (
                   <button
                     className="btn btn-sm btn-icon-only icon-tip-btn"
-                    data-tip="同步改动更新到原共享链接"
-                    aria-label="更新已共享文档"
+                    data-tip={tx('同步改动更新到原共享链接', 'Push changes to linked share')}
+                    aria-label={tx('更新已共享文档', 'Update Linked Share')}
                     style={{ color: 'var(--accent)' }}
                     disabled={syncingDocShare}
                     onClick={() =>
@@ -4608,8 +4628,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               {!IS_PORTABLE_EDITION && onShareDoc && !doc.has_password && !doc.book_has_password && !books.find((b) => b.id === (bookId || doc.book_id))?.has_password && (
                 <button
                   className="btn btn-sm btn-icon-only icon-tip-btn"
-                  data-tip="发布共享"
-                  aria-label="发布共享"
+                  data-tip={tx('发布共享', 'Share')}
+                  aria-label={tx('发布共享', 'Share')}
                   onClick={() => {
                     const unified = deriveUnifiedDocMeta(content, doc.path || path, title || doc.title);
                     onShareDoc({
@@ -4629,8 +4649,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 <>
                   <button
                     className={`btn btn-sm btn-icon-only icon-tip-btn ${doc.has_password ? 'btn-primary' : ''}`}
-                    data-tip={doc.has_password ? '修改文档密码' : '设置文档密码'}
-                    aria-label={doc.has_password ? '修改文档密码' : '设置文档密码'}
+                    data-tip={doc.has_password ? tx('修改文档密码', 'Change Doc Password') : tx('设置文档密码', 'Set Doc Password')}
+                    aria-label={doc.has_password ? tx('修改文档密码', 'Change Doc Password') : tx('设置文档密码', 'Set Doc Password')}
                     onClick={() => onManageDocPassword(doc, 'set')}
                   >
                     <Lock size={13} />
@@ -4638,8 +4658,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                   {(doc.has_password || doc.book_has_password) && !doc.locked && (
                     <button
                       className="btn btn-sm btn-icon-only icon-tip-btn"
-                      data-tip={formatCooldownRemaining(doc.unlocked_until) ? `点击立即锁定 (${formatCooldownRemaining(doc.unlocked_until)})` : '立即锁定'}
-                      aria-label="立即锁定"
+                      data-tip={formatCooldownRemaining(doc.unlocked_until) ? tx('点击立即锁定 ({{rem}})', 'Click to lock ({{rem}})', { rem: formatCooldownRemaining(doc.unlocked_until) }) : tx('立即锁定', 'Lock Now')}
+                      aria-label={tx('立即锁定', 'Lock Now')}
                       onClick={() => onManageDocPassword(doc, 'relock')}
                     >
                       <Unlock size={13} />
@@ -4648,8 +4668,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                   {doc.has_password && (
                     <button
                       className="btn btn-sm btn-icon-only icon-tip-btn"
-                      data-tip="移除文档密码"
-                      aria-label="移除文档密码"
+                      data-tip={tx('移除文档密码', 'Remove Doc Password')}
+                      aria-label={tx('移除文档密码', 'Remove Doc Password')}
                       onClick={() => onManageDocPassword(doc, 'remove')}
                     >
                       <ShieldOff size={13} />
@@ -4660,8 +4680,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               {(!isDocEffectivelyArchived(doc, books) || archivePolicy.allow_reference) && (
                 <button
                   className="btn btn-sm btn-icon-only icon-tip-btn"
-                  data-tip="引用"
-                  aria-label="引用"
+                  data-tip={tx('引用', 'Reference')}
+                  aria-label={tx('引用', 'Reference')}
                   onClick={() => onReferenceInChat(doc)}
                 >
                   <AtSign size={13} />
@@ -4669,9 +4689,9 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               )}
               <button
                 className={`btn btn-sm btn-icon-only icon-tip-btn ${exporting ? 'is-muted' : ''}`}
-                data-tip="导出PDF"
+                data-tip={tx('导出PDF', 'Export PDF')}
                 data-tip-align="right"
-                aria-label="导出PDF"
+                aria-label={tx('导出PDF', 'Export PDF')}
                 aria-disabled={exporting}
                 onClick={() => {
                   if (!exporting) void handleExportPDF();
@@ -4681,9 +4701,9 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               </button>
               <button
                 className={`btn btn-sm btn-icon-only icon-tip-btn ${showVersions ? 'btn-primary' : ''}`}
-                data-tip="版本历史"
+                data-tip={tx('版本历史', 'Version History')}
                 data-tip-align="right"
-                aria-label="版本历史"
+                aria-label={tx('版本历史', 'Version History')}
                 onClick={loadVersions}
               >
                 <History size={13} />
@@ -4691,9 +4711,9 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             </div>
             <button
               className={`btn btn-sm btn-icon-only icon-tip-btn ${dirty ? 'btn-primary' : 'is-muted'}`}
-              data-tip={dirty ? '保存' : '已保存'}
+              data-tip={dirty ? tx('保存', 'Save') : tx('已保存', 'Saved')}
               data-tip-align="right"
-              aria-label={dirty ? '保存' : '已保存'}
+              aria-label={dirty ? tx('保存', 'Save') : tx('已保存', 'Saved')}
               aria-disabled={!dirty || saving}
               onClick={() => {
                 if (dirty && !saving) void handleSave();
@@ -4705,9 +4725,9 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               {onToggleArchive && (
                 <button
                   className={`btn btn-sm btn-icon-only icon-tip-btn ${doc.archived ? 'btn-primary' : ''}`}
-                  data-tip={doc.archived ? '取消归档' : '归档'}
+                  data-tip={doc.archived ? tx('取消归档', 'Unarchive') : tx('归档', 'Archive')}
                   data-tip-align="right"
-                  aria-label={doc.archived ? '取消归档' : '归档'}
+                  aria-label={doc.archived ? tx('取消归档', 'Unarchive') : tx('归档', 'Archive')}
                   onClick={() => void onToggleArchive(doc.id, !doc.archived, docStorage)}
                 >
                   {doc.archived ? <ArchiveRestore size={13} /> : <Archive size={13} />}
@@ -4715,9 +4735,9 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               )}
               <button
                 className="btn btn-sm btn-danger btn-icon-only icon-tip-btn"
-                data-tip="删除"
+                data-tip={tx('删除', 'Delete')}
                 data-tip-align="right"
-                aria-label="删除"
+                aria-label={tx('删除', 'Delete')}
                 onClick={askDeleteDoc}
               >
                 <Trash2 size={13} />
@@ -4729,8 +4749,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 type="button"
                 className={`btn btn-sm btn-icon-only ${mobileMoreOpen ? 'btn-primary' : ''}`}
                 onClick={() => setMobileMoreOpen((v) => !v)}
-                aria-label="更多操作"
-                title="更多操作"
+                aria-label={tx('更多操作', 'More Actions')}
+                title={tx('更多操作', 'More Actions')}
               >
                 <MoreVertical size={14} />
               </button>
@@ -4738,7 +4758,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 <div className="editor-mobile-more-menu" onClick={(e) => e.stopPropagation()}>
                   {docStorage === 'local' && canRevealLocal && (
                     <button type="button" onClick={() => { setMobileMoreOpen(false); onRevealDoc(doc); }}>
-                      <FolderOpen size={14} /> 打开所在目录
+                      <FolderOpen size={14} /> {tx('打开所在目录', 'Reveal in Folder')}
                     </button>
                   )}
                   {(webCloudOnly || (!IS_PORTABLE_EDITION && onSyncDocStorage)) && (
@@ -4754,12 +4774,12 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                       }}
                     >
                       {webCloudOnly || docStorage === 'cloud' ? <HardDriveDownload size={14} /> : <CloudUpload size={14} />}
-                      {webCloudOnly ? '存本地（下载 .md）' : docStorage === 'cloud' ? '保存到本地' : '上传至云端'}
+                      {webCloudOnly ? tx('存本地（下载 .md）', 'Download .md') : docStorage === 'cloud' ? tx('保存到本地', 'Save to Local') : tx('上传至云端', 'Upload to Cloud')}
                     </button>
                   )}
                   {(!isDocEffectivelyArchived(doc, books) || archivePolicy.allow_reference) && (
                     <button type="button" onClick={() => { setMobileMoreOpen(false); onReferenceInChat(doc); }}>
-                      <AtSign size={14} /> 引用至助手
+                      <AtSign size={14} /> {tx('引用至助手', 'Reference in Chat')}
                     </button>
                   )}
                   {!IS_PORTABLE_EDITION && onShareDoc && !doc.has_password && !doc.book_has_password && !books.find((b) => b.id === (bookId || doc.book_id))?.has_password && (
@@ -4771,7 +4791,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                         onShareDoc({ ...doc, book_id: bookId, group_name: groupName, title: unified.title, path: unified.path, content });
                       }}
                     >
-                      <Share2 size={14} /> 发布共享
+                      <Share2 size={14} /> {tx('发布共享', 'Share')}
                     </button>
                   )}
                   {onManageDocPassword && (
@@ -4783,7 +4803,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                           onManageDocPassword(doc, 'set');
                         }}
                       >
-                        <Lock size={14} /> {doc.has_password ? '修改文档密码' : '设置文档密码'}
+                        <Lock size={14} /> {doc.has_password ? tx('修改文档密码', 'Change Doc Password') : tx('设置文档密码', 'Set Doc Password')}
                       </button>
                       {(doc.has_password || doc.book_has_password) && !doc.locked && (
                         <button
@@ -4793,7 +4813,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                             onManageDocPassword(doc, 'relock');
                           }}
                         >
-                          <Unlock size={14} /> 立即锁定
+                          <Unlock size={14} /> {tx('立即锁定', 'Lock Now')}
                         </button>
                       )}
                       {doc.has_password && (
@@ -4804,25 +4824,25 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                             onManageDocPassword(doc, 'remove');
                           }}
                         >
-                          <ShieldOff size={14} /> 移除文档密码
+                          <ShieldOff size={14} /> {tx('移除文档密码', 'Remove Doc Password')}
                         </button>
                       )}
                     </>
                   )}
                   <button type="button" onClick={() => { setMobileMoreOpen(false); if (!exporting) void handleExportPDF(); }}>
-                    <FileDown size={14} /> 导出 PDF
+                    <FileDown size={14} /> {tx('导出 PDF', 'Export PDF')}
                   </button>
                   <button type="button" onClick={() => { setMobileMoreOpen(false); loadVersions(); }}>
-                    <History size={14} /> 版本历史
+                    <History size={14} /> {tx('版本历史', 'Version History')}
                   </button>
                   {onToggleArchive && (
                     <button type="button" onClick={() => { setMobileMoreOpen(false); void onToggleArchive(doc.id, !doc.archived, docStorage); }}>
                       {doc.archived ? <ArchiveRestore size={14} /> : <Archive size={14} />}
-                      {doc.archived ? '取消归档' : '归档文档'}
+                      {doc.archived ? tx('取消归档', 'Unarchive') : tx('归档文档', 'Archive Doc')}
                     </button>
                   )}
                   <button type="button" style={{ color: 'var(--danger)' }} onClick={() => { setMobileMoreOpen(false); askDeleteDoc(); }}>
-                    <Trash2 size={14} /> 删除文档
+                    <Trash2 size={14} /> {tx('删除文档', 'Delete Doc')}
                   </button>
                 </div>
               )}
@@ -4835,14 +4855,14 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
         <div className="editor-archived-bar">
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <Archive size={13} />
-            当前文档已归档
+            {tx('当前文档已归档', 'This document is archived')}
           </span>
           <button
             type="button"
             className="btn btn-sm"
             onClick={() => void onToggleArchive(doc.id, false, docStorage)}
           >
-            <ArchiveRestore size={12} /> 恢复至知识库
+            <ArchiveRestore size={12} /> {tx('恢复至知识库', 'Restore to Library')}
           </button>
         </div>
       )}
@@ -4857,9 +4877,9 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             overflowY: 'auto',
           }}
         >
-          <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>版本历史</div>
+          <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>{tx('版本历史', 'Version History')}</div>
           {versions.length === 0 ? (
-            <div style={{ fontSize: 12, color: 'var(--text-faint)' }}>暂无历史快照</div>
+            <div style={{ fontSize: 12, color: 'var(--text-faint)' }}>{tx('暂无历史快照', 'No history snapshots')}</div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
               {versions.map((v) => (
@@ -4874,7 +4894,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                       applyContentWithHistory(v.content);
                     }}
                   >
-                    恢复
+                    {tx('恢复', 'Restore')}
                   </button>
                 </div>
               ))}
@@ -4885,11 +4905,11 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
 
       <div ref={splitRef} className={`editor-split mode-${viewMode}`}>
         {viewMode !== 'split' && outlineOpen && (
-          <aside className="doc-outline-pane" aria-label="文档大纲">
+          <aside className="doc-outline-pane" aria-label={tx('文档大纲', 'Outline')}>
             <div className="doc-outline-head">
               <span className="doc-outline-title">
                 <ListTree size={13} color="var(--accent)" />
-                <span>大纲</span>
+                <span>{tx('大纲', 'Outline')}</span>
                 <span className="badge mono" style={{ fontSize: 10, padding: '1px 5px' }}>
                   {outlineHeadings.length}
                 </span>
@@ -4897,8 +4917,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               <button
                 type="button"
                 className="btn btn-sm btn-icon-only"
-                title="收起大纲"
-                aria-label="收起大纲"
+                title={tx('收起大纲', 'Collapse Outline')}
+                aria-label={tx('收起大纲', 'Collapse Outline')}
                 onClick={toggleOutlinePanel}
               >
                 <X size={12} />
@@ -4906,10 +4926,10 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             </div>
             <div className="doc-outline-list">
               {outlineHeadings.length === 0 ? (
-                <div className="doc-outline-empty">暂无标题（支持 # 至 ###### 一到六级标题）</div>
+                <div className="doc-outline-empty">{tx('暂无标题（支持 # 至 ###### 一到六级标题）', 'No headings (# to ######)')}</div>
               ) : (
                 outlineHeadings.map((h, idx) => {
-                  const label = cleanOutlineTitle(h.title) || `标题 H${h.level}`;
+                  const label = cleanOutlineTitle(h.title) || tx('标题 H{{level}}', 'Heading H{{level}}', { level: h.level });
                   return (
                     <button
                       key={`${h.charOffset}-${idx}`}
@@ -4999,7 +5019,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                     }
                   }
                 }}
-                placeholder="输入 Markdown 与 LaTeX 公式..."
+                placeholder={tx('输入 Markdown 与 LaTeX 公式...', 'Type Markdown & LaTeX formulas...')}
               />
             )}
           </div>
@@ -5052,7 +5072,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 onMouseEnter={() => setSubMenu(null)}
                 onClick={() => void handleCtxCut()}
               >
-                <span className="doc-ctx-item-left"><Scissors size={13} /> 剪切</span>
+                <span className="doc-ctx-item-left"><Scissors size={13} /> {tx('剪切', 'Cut')}</span>
                 <span className="doc-ctx-shortcut">Ctrl+X</span>
               </button>
             )}
@@ -5061,7 +5081,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               onMouseEnter={() => setSubMenu(null)}
               onClick={() => void handleCtxCopy()}
             >
-              <span className="doc-ctx-item-left"><Copy size={13} /> {ctxMenu.selectedText ? '复制选中内容' : '复制全文 Markdown'}</span>
+              <span className="doc-ctx-item-left"><Copy size={13} /> {ctxMenu.selectedText ? tx('复制选中内容', 'Copy Selection') : tx('复制全文 Markdown', 'Copy Full Markdown')}</span>
               <span className="doc-ctx-shortcut">Ctrl+C</span>
             </button>
             {ctxMenu.source === 'editor' && (
@@ -5070,7 +5090,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 onMouseEnter={() => setSubMenu(null)}
                 onClick={() => void handleCtxPaste()}
               >
-                <span className="doc-ctx-item-left"><Clipboard size={13} /> 粘贴</span>
+                <span className="doc-ctx-item-left"><Clipboard size={13} /> {tx('粘贴', 'Paste')}</span>
                 <span className="doc-ctx-shortcut">Ctrl+V</span>
               </button>
             )}
@@ -5079,7 +5099,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               onMouseEnter={() => setSubMenu(null)}
               onClick={handleCtxSelectAll}
             >
-              <span className="doc-ctx-item-left"><Edit3 size={13} /> 全选</span>
+              <span className="doc-ctx-item-left"><Edit3 size={13} /> {tx('全选', 'Select All')}</span>
               <span className="doc-ctx-shortcut">Ctrl+A</span>
             </button>
 
@@ -5095,7 +5115,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 onClick={() => void runDocTranslation()}
               >
                 <span className="doc-ctx-item-left">
-                  <Languages size={13} /> {ctxMenu.selectedText.trim() ? '翻译选中内容' : '全文翻译'}
+                  <Languages size={13} /> {ctxMenu.selectedText.trim() ? tx('翻译选中内容', 'Translate Selection') : tx('全文翻译', 'Translate Document')}
                 </span>
                 <ChevronRight size={13} style={{ color: 'var(--text-faint)' }} />
               </button>
@@ -5111,7 +5131,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 onClick={() => void runDocPhonetics()}
               >
                 <span className="doc-ctx-item-left">
-                  <BookType size={13} /> {ctxMenu.selectedText.trim() ? '为选中内容标音' : '全文标音'}
+                  <BookType size={13} /> {ctxMenu.selectedText.trim() ? tx('为选中内容标音', 'Phonetics for Selection') : tx('全文标音', 'Phonetics for Document')}
                 </span>
                 <ChevronRight size={13} style={{ color: 'var(--text-faint)' }} />
               </button>
@@ -5123,7 +5143,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               onClick={() => runDocReadAloud()}
             >
               <span className="doc-ctx-item-left">
-                <Volume2 size={13} /> {ctxMenu.selectedText.trim() ? '朗读选中内容' : '朗读全文'}
+                <Volume2 size={13} /> {ctxMenu.selectedText.trim() ? tx('朗读选中内容', 'Read Selection') : tx('朗读全文', 'Read Aloud')}
               </span>
             </button>
 
@@ -5133,17 +5153,17 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 <button
                   className="doc-ctx-item"
                   onMouseEnter={() => setSubMenu(null)}
-                  onClick={() => applyEditorSnippet('**', '**', '加粗文本')}
+                  onClick={() => applyEditorSnippet('**', '**', tx('加粗文本', 'Bold text'))}
                 >
-                  <span className="doc-ctx-item-left"><Bold size={13} /> 加粗</span>
+                  <span className="doc-ctx-item-left"><Bold size={13} /> {tx('加粗', 'Bold')}</span>
                   <span className="doc-ctx-shortcut">**...**</span>
                 </button>
                 <button
                   className="doc-ctx-item"
                   onMouseEnter={() => setSubMenu(null)}
-                  onClick={() => applyEditorSnippet('*', '*', '斜体文本')}
+                  onClick={() => applyEditorSnippet('*', '*', tx('斜体文本', 'Italic text'))}
                 >
-                  <span className="doc-ctx-item-left"><Italic size={13} /> 斜体</span>
+                  <span className="doc-ctx-item-left"><Italic size={13} /> {tx('斜体', 'Italic')}</span>
                   <span className="doc-ctx-shortcut">*...*</span>
                 </button>
                 <div
@@ -5167,7 +5187,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                       }
                     }}
                   >
-                    <span className="doc-ctx-item-left"><Sigma size={13} /> 插入公式与模块</span>
+                    <span className="doc-ctx-item-left"><Sigma size={13} /> {tx('插入公式与模块', 'Insert Formula / Block')}</span>
                     <ChevronRight size={13} style={{ color: 'var(--text-faint)' }} />
                   </button>
                 </div>
@@ -5185,7 +5205,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                   onEditDiagramInWorkbench(target);
                 }}
               >
-                <span className="doc-ctx-item-left"><PenTool size={13} /> 跳转到工具台编辑</span>
+                <span className="doc-ctx-item-left"><PenTool size={13} /> {tx('跳转到工具台编辑', 'Edit in Workbench')}</span>
               </button>
             </>
           )}
@@ -5205,7 +5225,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               }
             }}
           >
-            <span className="doc-ctx-item-left"><Sparkles size={13} /> {ctxMenu.selectedText ? '让 AI 解析/润色选中片段' : '让 AI 总结/审校本文档'}</span>
+            <span className="doc-ctx-item-left"><Sparkles size={13} /> {ctxMenu.selectedText ? tx('让 AI 解析/润色选中片段', 'Ask AI about Selection') : tx('让 AI 总结/审校本文档', 'Ask AI to Summarize / Review')}</span>
           </button>
           <button
             className="doc-ctx-item"
@@ -5214,7 +5234,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               onReferenceInChat(doc);
             }}
           >
-            <span className="doc-ctx-item-left"><AtSign size={13} /> 引用到对话</span>
+            <span className="doc-ctx-item-left"><AtSign size={13} /> {tx('引用到对话', 'Reference in Chat')}</span>
           </button>
           {onOpenToolWithDoc && quizEnabled && (
             <button
@@ -5224,7 +5244,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 onOpenToolWithDoc('quiz', { ...doc, title: title || doc.title, content });
               }}
             >
-              <span className="doc-ctx-item-left"><ClipboardCheck size={13} /> 导入到测验工具</span>
+              <span className="doc-ctx-item-left"><ClipboardCheck size={13} /> {tx('导入到测验工具', 'Send to Quiz Tool')}</span>
             </button>
           )}
 
@@ -5237,7 +5257,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               void handleSave();
             }}
           >
-            <span className="doc-ctx-item-left"><Save size={13} /> {dirty ? '保存文档' : '已保存'}</span>
+            <span className="doc-ctx-item-left"><Save size={13} /> {dirty ? tx('保存文档', 'Save Document') : tx('已保存', 'Saved')}</span>
             <span className="doc-ctx-shortcut">Ctrl+S</span>
           </button>
           <button
@@ -5248,7 +5268,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               void handleExportPDF();
             }}
           >
-            <span className="doc-ctx-item-left"><FileDown size={13} /> 导出 PDF</span>
+            <span className="doc-ctx-item-left"><FileDown size={13} /> {tx('导出 PDF', 'Export PDF')}</span>
           </button>
           {onOpenReadingInfo && (
             <button
@@ -5259,7 +5279,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 onOpenReadingInfo({ type: 'doc', doc, liveContent: contentRef.current });
               }}
             >
-              <span className="doc-ctx-item-left"><Clock size={13} /> 阅读信息</span>
+              <span className="doc-ctx-item-left"><Clock size={13} /> {tx('阅读信息', 'Reading Info')}</span>
             </button>
           )}
           <button
@@ -5269,7 +5289,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               void loadVersions();
             }}
           >
-            <span className="doc-ctx-item-left"><History size={13} /> 版本历史</span>
+            <span className="doc-ctx-item-left"><History size={13} /> {tx('版本历史', 'Version History')}</span>
           </button>
           {(webCloudOnly || onSyncDocStorage) && (
             <button
@@ -5285,7 +5305,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             >
               <span className="doc-ctx-item-left">
                 {webCloudOnly || docStorage === 'cloud' ? <HardDrive size={13} /> : <Cloud size={13} />}
-                {webCloudOnly ? '存本地（下载 Markdown）' : docStorage === 'cloud' ? '保存到本地' : '上传至云端'}
+                {webCloudOnly ? tx('存本地（下载 Markdown）', 'Save Local (.md)') : docStorage === 'cloud' ? tx('保存到本地', 'Save to Local') : tx('上传至云端', 'Upload to Cloud')}
               </span>
             </button>
           )}
@@ -5297,7 +5317,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 onRevealDoc(doc);
               }}
             >
-              <span className="doc-ctx-item-left"><FolderOpen size={13} /> 打开所在目录</span>
+              <span className="doc-ctx-item-left"><FolderOpen size={13} /> {tx('打开所在目录', 'Reveal in Folder')}</span>
             </button>
           )}
           <div className="doc-ctx-sep" />
@@ -5309,7 +5329,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               void askDeleteDoc();
             }}
           >
-            <span className="doc-ctx-item-left"><Trash2 size={13} /> 删除文档</span>
+            <span className="doc-ctx-item-left"><Trash2 size={13} /> {tx('删除文档', 'Delete Doc')}</span>
           </button>
         </div>
 
@@ -5329,30 +5349,30 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             {subMenu.kind === 'insert' && (
               <>
                 <button className="doc-ctx-item" onClick={() => { setSubMenu(null); applyEditorSnippet('$', '$', 'E = mc^2'); }}>
-                  <span className="doc-ctx-item-left"><Sigma size={13} /> 插入行内公式</span>
+                  <span className="doc-ctx-item-left"><Sigma size={13} /> {tx('插入行内公式', 'Inline Formula')}</span>
                   <span className="doc-ctx-shortcut">$...$</span>
                 </button>
                 <button className="doc-ctx-item" onClick={() => { setSubMenu(null); applyEditorSnippet('\n$$\n', '\n$$\n', '\\int_{a}^{b} f(x)\\,\\mathrm{d}x'); }}>
-                  <span className="doc-ctx-item-left"><Sigma size={13} /> 插入块级公式</span>
+                  <span className="doc-ctx-item-left"><Sigma size={13} /> {tx('插入块级公式', 'Block Formula')}</span>
                   <span className="doc-ctx-shortcut">$$...$$</span>
                 </button>
-                <button className="doc-ctx-item" onClick={() => { setSubMenu(null); applyEditorSnippet('## ', '', '二级标题', true); }}>
-                  <span className="doc-ctx-item-left"><Heading2 size={13} /> 插入二级标题</span>
+                <button className="doc-ctx-item" onClick={() => { setSubMenu(null); applyEditorSnippet('## ', '', tx('二级标题', 'Heading 2'), true); }}>
+                  <span className="doc-ctx-item-left"><Heading2 size={13} /> {tx('插入二级标题', 'Insert Heading 2')}</span>
                   <span className="doc-ctx-shortcut">##</span>
                 </button>
-                <button className="doc-ctx-item" onClick={() => { setSubMenu(null); applyEditorSnippet('> ', '', '引用说明内容', true); }}>
-                  <span className="doc-ctx-item-left"><Quote size={13} /> 插入引用块</span>
+                <button className="doc-ctx-item" onClick={() => { setSubMenu(null); applyEditorSnippet('> ', '', tx('引用说明内容', 'Blockquote text'), true); }}>
+                  <span className="doc-ctx-item-left"><Quote size={13} /> {tx('插入引用块', 'Insert Blockquote')}</span>
                   <span className="doc-ctx-shortcut">&gt;</span>
                 </button>
                 <button
                   className="doc-ctx-item"
                   onClick={() => { setSubMenu(null); applyEditorSnippet('\n```circuit\ntitle: 电路图\n', '\n```\n', 'terminal (60,70)\nrbox (64,70) -> (240,70) : R\nterminal (244,70)'); }}
                 >
-                  <span className="doc-ctx-item-left"><PenTool size={13} /> 插入科学绘图块</span>
+                  <span className="doc-ctx-item-left"><PenTool size={13} /> {tx('插入科学绘图块', 'Insert Diagram Block')}</span>
                   <span className="doc-ctx-shortcut">```</span>
                 </button>
-                <button className="doc-ctx-item" onClick={() => { setSubMenu(null); applyEditorSnippet('\n```\n', '\n```\n', '// 代码片段'); }}>
-                  <span className="doc-ctx-item-left"><Code size={13} /> 插入代码块</span>
+                <button className="doc-ctx-item" onClick={() => { setSubMenu(null); applyEditorSnippet('\n```\n', '\n```\n', tx('// 代码片段', '// code snippet')); }}>
+                  <span className="doc-ctx-item-left"><Code size={13} /> {tx('插入代码块', 'Insert Code Block')}</span>
                   <span className="doc-ctx-shortcut">```</span>
                 </button>
               </>
@@ -5370,7 +5390,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                     className={`doc-ctx-item ${thirdMenu?.kind === 'translate-free' ? 'submenu-open' : ''}`}
                     onClick={() => void runDocTranslation('free')}
                   >
-                    <span className="doc-ctx-item-left"><Languages size={13} /> 机器翻译</span>
+                    <span className="doc-ctx-item-left"><Languages size={13} /> {tx('机器翻译', 'Machine Translate')}</span>
                     <ChevronRight size={13} style={{ color: 'var(--text-faint)' }} />
                   </button>
                 </div>
@@ -5384,7 +5404,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                     className={`doc-ctx-item ${thirdMenu?.kind === 'translate-ai' ? 'submenu-open' : ''}`}
                     onClick={() => void runDocTranslation('ai')}
                   >
-                    <span className="doc-ctx-item-left"><Sparkles size={13} /> AI 翻译</span>
+                    <span className="doc-ctx-item-left"><Sparkles size={13} /> {tx('AI 翻译', 'AI Translate')}</span>
                     <ChevronRight size={13} style={{ color: 'var(--text-faint)' }} />
                   </button>
                 </div>
@@ -5394,13 +5414,13 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             {subMenu.kind === 'phonetic' && (
               <>
                 <button className="doc-ctx-item" onClick={() => void runDocPhonetics('bubble')}>
-                  <span className="doc-ctx-item-left"><BookType size={13} /> 提示气泡注音</span>
+                  <span className="doc-ctx-item-left"><BookType size={13} /> {tx('提示气泡注音', 'Bubble Phonetics')}</span>
                 </button>
                 <button className="doc-ctx-item" onClick={() => void runDocPhonetics('bilingual')}>
-                  <span className="doc-ctx-item-left"><BookType size={13} /> 逐行对照标音</span>
+                  <span className="doc-ctx-item-left"><BookType size={13} /> {tx('逐行对照标音', 'Interlinear Phonetics')}</span>
                 </button>
                 <button className="doc-ctx-item" onClick={() => void runDocPhonetics('replace')}>
-                  <span className="doc-ctx-item-left"><BookType size={13} /> 直接覆盖原文本</span>
+                  <span className="doc-ctx-item-left"><BookType size={13} /> {tx('直接覆盖原文本', 'Replace In-Place')}</span>
                 </button>
               </>
             )}
@@ -5431,7 +5451,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               onClick={() => void runDocTranslation(thirdMenu.kind === 'translate-ai' ? 'ai' : 'free', 'bubble')}
             >
               <span className="doc-ctx-item-left">
-                {thirdMenu.kind === 'translate-ai' ? <Sparkles size={13} /> : <Languages size={13} />} 提示气泡
+                {thirdMenu.kind === 'translate-ai' ? <Sparkles size={13} /> : <Languages size={13} />} {tx('提示气泡', 'Bubble')}
               </span>
             </button>
             <button
@@ -5439,7 +5459,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               onClick={() => void runDocTranslation(thirdMenu.kind === 'translate-ai' ? 'ai' : 'free', 'bilingual')}
             >
               <span className="doc-ctx-item-left">
-                {thirdMenu.kind === 'translate-ai' ? <Sparkles size={13} /> : <Languages size={13} />} 双语对照
+                {thirdMenu.kind === 'translate-ai' ? <Sparkles size={13} /> : <Languages size={13} />} {tx('双语对照', 'Bilingual')}
               </span>
             </button>
             <button
@@ -5447,7 +5467,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               onClick={() => void runDocTranslation(thirdMenu.kind === 'translate-ai' ? 'ai' : 'free', 'replace')}
             >
               <span className="doc-ctx-item-left">
-                {thirdMenu.kind === 'translate-ai' ? <Sparkles size={13} /> : <Languages size={13} />} 直接覆盖
+                {thirdMenu.kind === 'translate-ai' ? <Sparkles size={13} /> : <Languages size={13} />} {tx('直接覆盖', 'Replace')}
               </span>
             </button>
           </div>
@@ -5476,14 +5496,14 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 prev
                   ? {
                       ...prev,
-                      title: nextEngine === 'ai' ? 'AI 智能翻译' : '快速翻译（机翻）',
+                      title: nextEngine === 'ai' ? tx('AI 智能翻译', 'AI Translate') : tx('快速翻译（机翻）', 'Quick Machine Translate'),
                       translation: res,
                       loading: false,
                     }
                   : null,
               );
             } catch (e: any) {
-              setLingBubble((prev) => (prev ? { ...prev, error: e?.message || '切换翻译失败', loading: false } : null));
+              setLingBubble((prev) => (prev ? { ...prev, error: e?.message || tx('切换翻译失败', 'Failed to switch engine'), loading: false } : null));
             }
           })();
         }}

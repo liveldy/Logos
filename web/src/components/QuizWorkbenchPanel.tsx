@@ -25,6 +25,7 @@ import { CustomSelect } from './CustomSelect';
 import { useDialog } from './DialogContext';
 import { MarkdownLatexView } from './MarkdownLatexView';
 import { ModelRoutePicker } from './ModelRoutePicker';
+import { translateText, useI18n } from '../i18n';
 
 function parseSequenceKeysClient(raw: string): string[] {
   const trimmed = (raw || '').trim();
@@ -266,14 +267,14 @@ function parseQuizMarkdownClient(md: string): {
 
   const labelOf = (t: QuizQuestion['type']) => {
     switch (t) {
-      case 'single': return '单选题';
-      case 'multiple': return '多选题';
-      case 'judge': return '判断题';
-      case 'blank': return '填空题';
-      case 'matching': return '连线题';
-      case 'm_choose_n': return 'M选N题';
-      case 'ordering': return '排序题';
-      default: return '论述题';
+      case 'single': return translateText('单选题', 'Single Choice');
+      case 'multiple': return translateText('多选题', 'Multiple Choice');
+      case 'judge': return translateText('判断题', 'True / False');
+      case 'blank': return translateText('填空题', 'Fill Blank');
+      case 'matching': return translateText('连线题', 'Matching');
+      case 'm_choose_n': return translateText('M选N题', 'M Choose N');
+      case 'ordering': return translateText('排序题', 'Ordering');
+      default: return translateText('论述题', 'Essay');
     }
   };
 
@@ -608,6 +609,7 @@ const MatchingQuestionBoard: React.FC<MatchingBoardProps> = ({
   theme,
   onChange,
 }) => {
+  const { tx } = useI18n();
   const [activeLeft, setActiveLeft] = useState<string>('');
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const leftRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -801,7 +803,10 @@ const MatchingQuestionBoard: React.FC<MatchingBoardProps> = ({
 
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, fontSize: 12 }}>
         <span style={{ color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-          <Link2 size={12} /> {activeLeft ? `当前左项 ${activeLeft}，点击右项可自由连线或取消（支持多对多）` : '先点击左栏任意一项，再点击右栏对应项连线（不限1对1）'}
+          <Link2 size={12} />{' '}
+          {activeLeft
+            ? tx('当前左项 {{left}}，点击右项可自由连线或取消（支持多对多）', 'Selected {{left}}; click any right item to toggle link (many-to-many)', { left: activeLeft })
+            : tx('先点击左栏任意一项，再点击右栏对应项连线（不限1对1）', 'Click a left item, then click a right item to connect')}
         </span>
         {allPairs.map(({ lk, rk }) => (
           <button
@@ -810,14 +815,14 @@ const MatchingQuestionBoard: React.FC<MatchingBoardProps> = ({
             className="badge"
             style={{ cursor: 'pointer' }}
             onClick={() => toggleLink(lk, rk)}
-            title="点击移除此连线"
+            title={tx('点击移除此连线', 'Click to remove link')}
           >
             {lk} → {rk} ×
           </button>
         ))}
         {allPairs.length > 0 && (
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => onChange('')}>
-            <Trash2 size={12} /> 清空连线
+            <Trash2 size={12} /> {tx('清空连线', 'Clear Links')}
           </button>
         )}
       </div>
@@ -842,12 +847,13 @@ const MChooseNBoard: React.FC<MChooseNBoardProps> = ({
   theme,
   onChange,
 }) => {
+  const { tx } = useI18n();
   const n = Math.max(1, slotCount || slots.length || 2);
   const slotLabels = useMemo(() => {
     const out: string[] = [];
-    for (let i = 0; i < n; i++) out.push(slots[i] || `空位 ${i + 1}`);
+    for (let i = 0; i < n; i++) out.push(slots[i] || tx('空位 {{n}}', 'Slot {{n}}', { n: i + 1 }));
     return out;
-  }, [n, slots]);
+  }, [n, slots, tx]);
 
   const currentArr = useMemo(() => {
     const parsed = parseSequenceKeysClient(value);
@@ -904,7 +910,7 @@ const MChooseNBoard: React.FC<MChooseNBoardProps> = ({
               <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                 <span style={{ fontSize: 11, color: 'var(--text-faint)' }}>{lbl}</span>
                 <strong style={{ fontSize: 13, color: pickedKey ? 'var(--accent)' : 'var(--text-muted)' }}>
-                  {pickedKey ? `${pickedKey}. ${(optMap.get(pickedKey) || '').slice(0, 18)}` : '待选择'}
+                  {pickedKey ? `${pickedKey}. ${(optMap.get(pickedKey) || '').slice(0, 18)}` : tx('待选择', 'Select')}
                 </strong>
               </div>
               {pickedKey && (
@@ -976,6 +982,7 @@ interface OrderingBoardProps {
 }
 
 const OrderingQuestionBoard: React.FC<OrderingBoardProps> = ({ options, value, theme, onChange }) => {
+  const { tx } = useI18n();
   const chosen = useMemo(() => parseSequenceKeysClient(value), [value]);
   const optMap = useMemo(() => {
     const m = new Map<string, string>();
@@ -1015,16 +1022,16 @@ const OrderingQuestionBoard: React.FC<OrderingBoardProps> = ({ options, value, t
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--text-muted)' }}>
-          <span>已排顺序（{chosen.length} / {options.length}）</span>
+          <span>{tx('已排顺序（{{cur}} / {{total}}）', 'Ordered ({{cur}} / {{total}})', { cur: chosen.length, total: options.length })}</span>
           {chosen.length > 0 && (
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => onChange('')}>
-              清空重排
+              {tx('清空重排', 'Reset Order')}
             </button>
           )}
         </div>
         {chosen.length === 0 ? (
           <div style={{ fontSize: 12.5, color: 'var(--text-faint)', padding: '4px 0' }}>
-            点击下方候选条目的顺序依次加入排列
+            {tx('点击下方候选条目的顺序依次加入排列', 'Click options below in order')}
           </div>
         ) : (
           chosen.map((k, idx) => (
@@ -1086,7 +1093,7 @@ const OrderingQuestionBoard: React.FC<OrderingBoardProps> = ({ options, value, t
               <div style={{ flex: 1, fontSize: 13 }}>
                 <MarkdownLatexView content={opt.text} theme={theme} />
               </div>
-              {pos >= 0 && <span className="badge">第 {pos + 1} 位</span>}
+              {pos >= 0 && <span className="badge">{tx('第 {{n}} 位', '#{{n}}', { n: pos + 1 })}</span>}
             </button>
           );
         })}
@@ -1210,6 +1217,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
         : { title: '', total_points: 0, judge_true_label: '√', judge_false_label: '×', questions: [] },
     [quizMd],
   );
+  const { tx } = useI18n();
 
   useEffect(() => {
     if (teachingSession?.mode === 'per_question') {
@@ -1315,7 +1323,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
 
   const importFromSummary = async (summary: DocSummary) => {
     if (!allowArchivedTools && isDocEffectivelyArchived(summary, books)) {
-      dialog.toast('已归档的文档或书籍无法导入，请先解除归档', 'warn');
+      dialog.toast(tx('已归档的文档或书籍无法导入，请先解除归档', 'Archived document/book cannot be imported'), 'warn');
       return;
     }
     setLoadingDoc(true);
@@ -1325,14 +1333,14 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
       const full = await onLoadDocContent(summary);
       if (!full) {
         if (summary.locked) {
-          dialog.toast('该文档已设置密码锁定，请在解锁弹窗完成验证后重试导入', 'info');
+          dialog.toast(tx('该文档已设置密码锁定，请在解锁弹窗完成验证后重试导入', 'Document is locked; unlock first and retry'), 'info');
         } else {
-          dialog.toast('未能读取选中文档内容', 'error');
+          dialog.toast(tx('未能读取选中文档内容', 'Failed to read document'), 'error');
         }
         return;
       }
       if (!isConformantQuizDocument(full.content || '', full.title || summary.title)) {
-        dialog.toast('当前文档不符合测验格式规范，请点击「格式规范」查看要求或由助手生成标准测验文档', 'warn');
+        dialog.toast(tx('当前文档不符合测验格式规范，请点击「格式规范」查看要求或由助手生成标准测验文档', 'Document does not match quiz format spec'), 'warn');
         setSelectedDocId('');
         return;
       }
@@ -1409,14 +1417,14 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
       });
     }
     setPointOverrides(next);
-    dialog.toast(`已重新调配各题分值，当前总分 ${target} 分`, 'success');
+    dialog.toast(tx('已重新调配各题分值，当前总分 {{total}} 分', 'Rescaled points to {{total}} total', { total: target }), 'success');
   };
 
   const handleGrade = async () => {
     setGrading(true);
     setGradeErr('');
     setSavedNotice('');
-    const taskId = taskStatus.start({ title: 'AI 测验评阅', detail: `正在批改 ${effectiveQuestions.length} 道题目…` });
+    const taskId = taskStatus.start({ title: tx('AI 测验评阅', 'AI Quiz Grading'), detail: tx('正在批改 {{count}} 道题目…', 'Grading {{count}} question(s)...', { count: effectiveQuestions.length }) });
     try {
       const hasModelOv = Boolean(modelRoute.profile_id || modelRoute.model || modelRoute.thinking_level);
       const res = await api.executeTool('quiz_engine', {
@@ -1524,10 +1532,10 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
       if (graded) {
         setStepGrades((prev) => ({ ...prev, [q.id]: graded }));
       }
-      taskStatus.finish(taskId, `第 ${q.index} 题批改完成`);
+      taskStatus.finish(taskId, tx('第 {{idx}} 题批改完成', 'Graded question #{{idx}}', { idx: q.index }));
     } catch (e: any) {
-      taskStatus.fail(taskId, e?.message || '单题批改失败');
-      setGradeErr(e.message || '单题批改失败');
+      taskStatus.fail(taskId, e?.message || tx('单题批改失败', 'Question grading failed'));
+      setGradeErr(e.message || tx('单题批改失败', 'Question grading failed'));
     } finally {
       setGradingOneId('');
     }
@@ -1622,10 +1630,10 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
     try {
       const { resultTitle, md, source } = buildResultMarkdown();
       await onSaveQuizResultDoc(source, resultTitle, md);
-      setSavedNotice(`已保存至同目录：《${resultTitle}》`);
-      dialog.toast(`测试结果已保存到同目录：《${resultTitle}》`, 'success');
+      setSavedNotice(tx('已保存至同目录：《{{title}}》', 'Saved to same folder: "{{title}}"', { title: resultTitle }));
+      dialog.toast(tx('测试结果已保存到同目录：《{{title}}》', 'Quiz results saved: "{{title}}"', { title: resultTitle }), 'success');
     } catch (e: any) {
-      dialog.toast(e.message || '保存测试结果失败', 'error');
+      dialog.toast(e.message || tx('保存测试结果失败', 'Failed to save quiz results'), 'error');
     } finally {
       setSavingResult(false);
     }
@@ -1645,11 +1653,13 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
   }, [stepGrades]);
 
   const targetLocationDesc = useMemo(() => {
-    if (!importedMeta) return activeDoc ? `当前目录（${activeDoc.storage === 'cloud' ? '云端' : '本地'}）` : '本地根目录';
-    const bName = importedMeta.book_id ? bookMap.get(importedMeta.book_id) || '所属书籍' : '根目录';
+    const cloudTxt = tx('云端', 'Cloud');
+    const localTxt = tx('本地', 'Local');
+    if (!importedMeta) return activeDoc ? tx('当前目录（{{storage}}）', 'Current folder ({{storage}})', { storage: activeDoc.storage === 'cloud' ? cloudTxt : localTxt }) : tx('本地根目录', 'Local Root');
+    const bName = importedMeta.book_id ? bookMap.get(importedMeta.book_id) || tx('所属书籍', 'Book') : tx('根目录', 'Root');
     const gPart = importedMeta.group_name ? ` / ${importedMeta.group_name}` : '';
-    return `${importedMeta.storage === 'cloud' ? '云端' : '本地'} · ${bName}${gPart}`;
-  }, [importedMeta, activeDoc, bookMap]);
+    return `${importedMeta.storage === 'cloud' ? cloudTxt : localTxt} · ${bName}${gPart}`;
+  }, [importedMeta, activeDoc, bookMap, tx]);
 
   const visibleQuestions = useMemo(() => {
     if (quizMode === 'step' && effectiveQuestions.length > 0) {
@@ -1677,12 +1687,13 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
           }}
         >
           <span style={{ fontSize: 12.5 }}>
-            正在作答来自 1对1 教学课程《<strong>{teachingSession.courseTitle}</strong>》
-            {teachingSession.lessonTitle ? ` · ${teachingSession.lessonTitle}` : ''} 的随堂测验，交卷批改后将自动回传结果并由 AI 导师流式逐题诊断。
+            {tx('正在作答来自 1对1 教学课程《', 'Taking quiz for 1-on-1 course "')}<strong>{teachingSession.courseTitle}</strong>
+            {teachingSession.lessonTitle ? ` · ${teachingSession.lessonTitle}` : ''}
+            {tx('》的随堂测验，交卷批改后将自动回传结果并由 AI 导师流式逐题诊断。', '". Results will be sent back to your AI tutor upon submission.')}
           </span>
           {onReturnToTeaching && (
             <button type="button" className="btn btn-sm" onClick={onReturnToTeaching}>
-              <ChevronLeft size={13} /> 返回 1对1 课堂
+              <ChevronLeft size={13} /> {tx('返回 1对1 课堂', 'Back to Teaching')}
             </button>
           )}
         </div>
@@ -1694,21 +1705,21 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
             <CustomSelect
               className="select"
               style={{ flex: '1 1 210px', maxWidth: 340 }}
-              sheetTitle="导入知识库测验文档"
+              sheetTitle={tx('导入知识库测验文档', 'Import Quiz from Library')}
               value={selectedDocId}
               disabled={loadingDoc}
               onChange={(e) => void handleSelectChange(e.target.value)}
             >
               <option value="">
                 {checkingQuizDocs && eligibleQuizDocs.length === 0
-                  ? '正在筛选符合测验规范的文档...'
+                  ? tx('正在筛选符合测验规范的文档...', 'Scanning quiz documents...')
                   : eligibleQuizDocs.length === 0
-                  ? '暂无符合测验格式规范的文档...'
-                  : `选择知识库测验文档导入 (${eligibleQuizDocs.length})...`}
+                  ? tx('暂无符合测验格式规范的文档...', 'No matching quiz documents found...')
+                  : tx('选择知识库测验文档导入 ({{count}})...', 'Select quiz document ({{count}})...', { count: eligibleQuizDocs.length })}
               </option>
               {eligibleQuizDocs.map((d) => {
                 const b = d.book_id ? bookMap.get(d.book_id) : '';
-                const scope = d.storage === 'cloud' ? '云端' : '本地';
+                const scope = d.storage === 'cloud' ? tx('云端', 'Cloud') : tx('本地', 'Local');
                 const prefix = b ? `${b}${d.group_name ? `/${d.group_name}` : ''} · ` : '';
                 return (
                   <option key={d.id} value={d.id}>
@@ -1720,7 +1731,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
             </CustomSelect>
             {activeDoc && (allowArchivedTools || !isDocEffectivelyArchived(activeDoc, books)) && (
               <button className="btn btn-sm" disabled={loadingDoc} onClick={() => void importFromSummary(activeDoc)}>
-                <FileText size={13} /> 导入当前文档
+                <FileText size={13} /> {tx('导入当前文档', 'Import Current')}
               </button>
             )}
             <button
@@ -1731,23 +1742,23 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                 )
               }
             >
-              <Sparkles size={13} /> AI 出题
+              <Sparkles size={13} /> {tx('AI 出题', 'AI Generate Quiz')}
             </button>
             <CustomSelect
               className="select"
               style={{ width: 'auto', minWidth: 126, fontSize: 12.5, padding: '4px 8px' }}
-              sheetTitle="判断题判断标志"
+              sheetTitle={tx('判断题判断标志', 'True/False Labels')}
               value={judgePresetId}
               onChange={(e) => setJudgePresetId(e.target.value)}
-              title="自定义判断题判断标志"
-              aria-label="判断题判断标志"
+              title={tx('自定义判断题判断标志', 'Customize True/False labels')}
+              aria-label={tx('判断题判断标志', 'True/False Labels')}
             >
               {JUDGE_MARKER_PRESETS.map((p) => (
                 <option key={p.id} value={p.id}>
-                  判断：{p.label}
+                  {tx('判断：{{label}}', 'Judge: {{label}}', { label: tx(p.label) })}
                 </option>
               ))}
-              <option value="custom">判断：自定义</option>
+              <option value="custom">{tx('判断：自定义', 'Judge: Custom')}</option>
             </CustomSelect>
             {judgePresetId === 'custom' && (
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
@@ -1757,8 +1768,8 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                   value={customTrueMark}
                   maxLength={12}
                   onChange={(e) => setCustomTrueMark(e.target.value)}
-                  placeholder="真(✓)"
-                  title="“正确/真”自定义标志"
+                  placeholder={tx('真(✓)', 'True')}
+                  title={tx('“正确/真”自定义标志', 'Custom True label')}
                 />
                 <span style={{ fontSize: 12, color: 'var(--text-faint)' }}>/</span>
                 <input
@@ -1767,13 +1778,13 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                   value={customFalseMark}
                   maxLength={12}
                   onChange={(e) => setCustomFalseMark(e.target.value)}
-                  placeholder="假(✗)"
-                  title="“错误/假”自定义标志"
+                  placeholder={tx('假(✗)', 'False')}
+                  title={tx('“错误/假”自定义标志', 'Custom False label')}
                 />
               </div>
             )}
             <button className="btn btn-sm btn-ghost" onClick={() => setShowSpec((v) => !v)}>
-              <HelpCircle size={13} /> 格式规范
+              <HelpCircle size={13} /> {tx('格式规范', 'Format Spec')}
             </button>
           </div>
 
@@ -1792,14 +1803,14 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                   className={`btn btn-sm ${quizMode === 'full' ? 'btn-primary' : 'btn-ghost'}`}
                   onClick={() => setQuizMode('full')}
                 >
-                  全页测验
+                  {tx('全页测验', 'Full Page')}
                 </button>
                 <button
                   type="button"
                   className={`btn btn-sm ${quizMode === 'step' ? 'btn-primary' : 'btn-ghost'}`}
                   onClick={() => setQuizMode('step')}
                 >
-                  分题测验
+                  {tx('分题测验', 'Step-by-Step')}
                 </button>
               </div>
               <button
@@ -1807,7 +1818,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                 className={`btn btn-sm ${showPointsConfig ? 'btn-primary' : ''}`}
                 onClick={() => setShowPointsConfig((v) => !v)}
               >
-                <SlidersHorizontal size={13} /> 分数调配 ({effectiveTotalPoints}分)
+                <SlidersHorizontal size={13} /> {tx('分数调配 ({{pts}}分)', 'Points ({{pts}})', { pts: effectiveTotalPoints })}
               </button>
               <button
                 type="button"
@@ -1821,10 +1832,15 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                   setCurrentStepIdx(0);
                 }}
               >
-                <RotateCcw size={13} /> 重做
+                <RotateCcw size={13} /> {tx('重做', 'Reset')}
               </button>
               <button type="button" className="btn btn-sm btn-primary" disabled={grading} onClick={() => void handleGrade()}>
-                <Play size={13} /> {grading ? '批改评阅中...' : quizMode === 'step' ? '汇总整卷总结' : `提交交卷 (${effectiveQuestions.length} 题)`}
+                <Play size={13} />{' '}
+                {grading
+                  ? tx('批改评阅中...', 'Grading...')
+                  : quizMode === 'step'
+                    ? tx('汇总整卷总结', 'Summarize Quiz')
+                    : tx('提交交卷 ({{count}} 题)', 'Submit ({{count}} Qs)', { count: effectiveQuestions.length })}
               </button>
             </div>
           )}
@@ -1843,7 +1859,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 12.5, fontWeight: 600 }}>试卷总分调配</span>
+              <span style={{ fontSize: 12.5, fontWeight: 600 }}>{tx('试卷总分调配', 'Total Score Allocation')}</span>
               <input
                 type="number"
                 min={1}
@@ -1855,13 +1871,13 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                 placeholder="100"
               />
               <button type="button" className="btn btn-sm" onClick={() => scalePointsToTotal(false)}>
-                按权重缩放到总分
+                {tx('按权重缩放到总分', 'Scale Proportionally')}
               </button>
               <button type="button" className="btn btn-sm" onClick={() => scalePointsToTotal(true)}>
-                全部题目均分
+                {tx('全部题目均分', 'Distribute Equally')}
               </button>
               <span style={{ fontSize: 12, color: 'var(--text-muted)', marginLeft: 'auto' }}>
-                当前合计：<strong>{effectiveTotalPoints}</strong> 分
+                {tx('当前合计：', 'Current total: ')}<strong>{effectiveTotalPoints}</strong> {tx('分', 'pts')}
               </span>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -1891,7 +1907,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                     }}
                     style={{ width: 50, background: 'transparent', border: 'none', color: 'var(--accent)', fontWeight: 600, textAlign: 'right' }}
                   />
-                  <span>分</span>
+                  <span>{tx('分', 'pts')}</span>
                 </label>
               ))}
             </div>
@@ -1901,9 +1917,9 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
         {importedMeta && (
           <div style={{ fontSize: 12, color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
             <span>
-              已导入试题：<strong style={{ color: 'var(--text)' }}>{importedMeta.title}</strong> · {effectiveQuestions.length} 道题目 · 总分 {effectiveTotalPoints} 分
+              {tx('已导入试题：', 'Imported: ')}<strong style={{ color: 'var(--text)' }}>{importedMeta.title}</strong> · {tx('{{q}} 道题目 · 总分 {{pts}} 分', '{{q}} questions · {{pts}} pts', { q: effectiveQuestions.length, pts: effectiveTotalPoints })}
             </span>
-            <span>结果保存目录：{targetLocationDesc}</span>
+            <span>{tx('结果保存目录：{{loc}}', 'Save location: {{loc}}', { loc: targetLocationDesc })}</span>
           </div>
         )}
 
@@ -1956,8 +1972,8 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
               })}
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-              分题进度：<strong style={{ color: 'var(--accent)' }}>{liveStepSummary.gradedCount}/{effectiveQuestions.length}</strong> 已判分 · 已得{' '}
-              <strong style={{ color: 'var(--ok)' }}>{liveStepSummary.earned.toFixed(1)}</strong> / {effectiveTotalPoints} 分
+              {tx('分题进度：', 'Progress: ')}<strong style={{ color: 'var(--accent)' }}>{liveStepSummary.gradedCount}/{effectiveQuestions.length}</strong> {tx('已判分 · 已得', 'graded · Earned')}{' '}
+              <strong style={{ color: 'var(--ok)' }}>{liveStepSummary.earned.toFixed(1)}</strong> / {effectiveTotalPoints} {tx('分', 'pts')}
             </div>
           </div>
         )}
@@ -1973,7 +1989,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
               lineHeight: 1.6,
             }}
           >
-            <div style={{ fontWeight: 600, marginBottom: 4 }}>知识库测验文档格式规范（支持 8 类题型、自定义分值与总分）</div>
+            <div style={{ fontWeight: 600, marginBottom: 4 }}>{tx('知识库测验文档格式规范（支持 8 类题型、自定义分值与总分）', 'Quiz Markdown Format Spec (8 question types & custom scoring)')}</div>
             <pre className="mono" style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: 11.5 }}>{`# 测验标题
 > 总分: 100
 > 判断标志: √ / ×    （可选 T/F、Y/N、对/错、正确/错误、True/False 或任意自定义符号）
@@ -2019,17 +2035,17 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <div>
-              <strong>《{gradeResult.title}》测验结果</strong>
+              <strong>{tx('《{{title}}》测验结果', '"{{title}}" Quiz Results', { title: gradeResult.title })}</strong>
               <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                目标位置：{targetLocationDesc} · 文件名：{((importedMeta?.title || gradeResult.title).replace(/\.md$/i, ''))}-测试结果-{localDateStamp()}
+                {tx('目标位置：', 'Target: ')}{targetLocationDesc} · {tx('文件名：', 'File: ')}{((importedMeta?.title || gradeResult.title).replace(/\.md$/i, ''))}-{tx('测试结果', 'Results')}-{localDateStamp()}
               </div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
               <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--accent)' }}>
-                {gradeResult.total_score.toFixed(1)} / {gradeResult.max_score.toFixed(1)} 分
+                {gradeResult.total_score.toFixed(1)} / {gradeResult.max_score.toFixed(1)} {tx('分', 'pts')}
               </div>
               <button className="btn btn-sm btn-primary" disabled={savingResult} onClick={() => void handleSaveResultDoc()}>
-                <FolderOutput size={13} /> {savingResult ? '保存中...' : '保存测试结果到同目录'}
+                <FolderOutput size={13} /> {savingResult ? tx('保存中...', 'Saving...') : tx('保存测试结果到同目录', 'Save Results to Folder')}
               </button>
             </div>
           </div>
@@ -2045,7 +2061,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                 lineHeight: 1.65,
               }}
             >
-              <strong style={{ color: 'var(--accent)' }}>AI 综合评价：</strong>
+              <strong style={{ color: 'var(--accent)' }}>{tx('AI 综合评价：', 'AI Overall Evaluation:')}</strong>
               <div style={{ marginTop: 4 }}>
                 <MarkdownLatexView content={gradeResult.overall_evaluation} theme={theme} />
               </div>
@@ -2058,14 +2074,14 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
 
       {!quizMd ? (
         <div className="msg-bubble" style={{ alignSelf: 'stretch', color: 'var(--text-muted)', textAlign: 'center', padding: '32px 16px' }}>
-          <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--text)', marginBottom: 6 }}>从知识库导入测验文档开始作答</div>
+          <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--text)', marginBottom: 6 }}>{tx('从知识库导入测验文档开始作答', 'Import a Quiz Document from Library to Begin')}</div>
           <div style={{ fontSize: 13 }}>
-            支持全页测验与分题实时测验，涵盖单选、多选、判断、填空、连线（非强制1对1）、M选N、排序与论述题，并支持自由调配题分与总分。
+            {tx('支持全页测验与分题实时测验，涵盖单选、多选、判断、填空、连线（非强制1对1）、M选N、排序与论述题，并支持自由调配题分与总分。', 'Supports full-page and step-by-step quizzes across 8 question types with custom point allocation.')}
           </div>
         </div>
       ) : effectiveQuestions.length === 0 ? (
         <div className="msg-bubble" style={{ alignSelf: 'stretch', color: 'var(--danger)' }}>
-          当前导入文档未识别出符合规范的题目。可点击上方「格式规范」确认题号（如 `## 1. [单选] ...`）与 `&gt; 答案:` 写法。
+          {tx('当前导入文档未识别出符合规范的题目。可点击上方「格式规范」确认题号（如 `## 1. [单选] ...`）与 `> 答案:` 写法。', 'No valid quiz questions found. Check Format Spec for heading & answer syntax.')}
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -2077,8 +2093,8 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span className="badge">{q.type_label}</span>
-                    <strong>第 {q.index} 题</strong>
-                    <span style={{ fontSize: 12, color: 'var(--text-faint)' }}>({q.points} 分)</span>
+                    <strong>{tx('第 {{idx}} 题', 'Question {{idx}}', { idx: q.index })}</strong>
+                    <span style={{ fontSize: 12, color: 'var(--text-faint)' }}>({q.points} {tx('分', 'pts')})</span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     {graded && (
@@ -2088,7 +2104,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                         }`}
                       >
                         {graded.verdict === 'correct' ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
-                        &nbsp;{graded.verdict === 'correct' ? '正确' : graded.verdict === 'partial' ? '部分正确' : '待改进'} ·{' '}
+                        &nbsp;{graded.verdict === 'correct' ? tx('正确', 'Correct') : graded.verdict === 'partial' ? tx('部分正确', 'Partial') : tx('待改进', 'Needs Work')} ·{' '}
                         {graded.score.toFixed(1)}/{graded.max_score}
                       </span>
                     )}
@@ -2168,7 +2184,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                             <span style={{ fontSize: 17, fontWeight: 700 }}>{choice.mark}</span>
                             {!redundantSub && (
                               <span style={{ fontSize: 12, color: selected ? 'var(--accent)' : 'var(--text-muted)', fontWeight: 500 }}>
-                                {choice.polarity === 'true' ? '正确' : '错误'}
+                                {choice.polarity === 'true' ? tx('正确', 'True') : tx('错误', 'False')}
                               </span>
                             )}
                           </button>
@@ -2243,7 +2259,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                     className="input mono"
                     value={val}
                     onChange={(e) => setAnswers((p) => ({ ...p, [q.id]: e.target.value }))}
-                    placeholder="请输入填空答案（支持公式如 mc^2）"
+                    placeholder={tx('请输入填空答案（支持公式如 mc^2）', 'Enter answer (LaTeX like mc^2 supported)')}
                   />
                 )}
 
@@ -2253,7 +2269,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                     rows={4}
                     value={val}
                     onChange={(e) => setAnswers((p) => ({ ...p, [q.id]: e.target.value }))}
-                    placeholder="请输入你的推导或论述过程，提交后 AI 将实时对照解析批改点评..."
+                    placeholder={tx('请输入你的推导或论述过程，提交后 AI 将实时对照解析批改点评...', 'Enter your solution or explanation; AI will grade it against the rubric...')}
                   />
                 )}
 
@@ -2269,18 +2285,18 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                     }}
                   >
                     <div style={{ marginBottom: 4 }}>
-                      <strong>参考答案：</strong>
-                      <span style={{ color: 'var(--accent)' }}>{graded.ref_answer || '详见解析'}</span>
+                      <strong>{tx('参考答案：', 'Reference Answer:')}</strong>
+                      <span style={{ color: 'var(--accent)' }}>{graded.ref_answer || tx('详见解析', 'See explanation')}</span>
                     </div>
                     {graded.ai_feedback && (
                       <div style={{ marginBottom: 6, color: 'var(--ok)' }}>
-                        <strong>AI 实时批改点评：</strong>
+                        <strong>{tx('AI 实时批改点评：', 'AI Grading Feedback:')}</strong>
                         {graded.ai_feedback}
                       </div>
                     )}
                     {graded.explanation && (
                       <div>
-                        <strong>详细解析：</strong>
+                        <strong>{tx('详细解析：', 'Detailed Explanation:')}</strong>
                         <MarkdownLatexView content={graded.explanation} theme={theme} />
                       </div>
                     )}
@@ -2295,10 +2311,10 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                       disabled={currentStepIdx <= 0}
                       onClick={() => setCurrentStepIdx((i) => Math.max(0, i - 1))}
                     >
-                      <ChevronLeft size={13} /> 上一题
+                      <ChevronLeft size={13} /> {tx('上一题', 'Previous')}
                     </button>
                     <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      第 {currentStepIdx + 1} / {effectiveQuestions.length} 题
+                      {tx('第 {{cur}} / {{total}} 题', 'Q {{cur}} / {{total}}', { cur: currentStepIdx + 1, total: effectiveQuestions.length })}
                     </span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <button
@@ -2308,7 +2324,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                         disabled={gradingOneId === q.id}
                         onClick={() => void handleGradeOne(q)}
                       >
-                        <Play size={12} /> {gradingOneId === q.id ? '批改中...' : graded ? '重新批改本题' : '立即批改本题'}
+                        <Play size={12} /> {gradingOneId === q.id ? tx('批改中...', 'Grading...') : graded ? tx('重新批改本题', 'Regrade') : tx('立即批改本题', 'Grade Question')}
                       </button>
                       {currentStepIdx < effectiveQuestions.length - 1 ? (
                         <button
@@ -2316,7 +2332,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                           className="btn btn-sm btn-primary"
                           onClick={() => setCurrentStepIdx((i) => Math.min(effectiveQuestions.length - 1, i + 1))}
                         >
-                          下一题 <ChevronRight size={13} />
+                          {tx('下一题', 'Next')} <ChevronRight size={13} />
                         </button>
                       ) : (
                         <button
@@ -2325,7 +2341,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                           disabled={grading}
                           onClick={() => void handleGrade()}
                         >
-                          <Play size={12} /> {grading ? '汇总中...' : '完成交卷与总结'}
+                          <Play size={12} /> {grading ? tx('汇总中...', 'Summarizing...') : tx('完成交卷与总结', 'Finish & Summarize')}
                         </button>
                       )}
                     </div>

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import jsQR from 'jsqr';
 import { Camera, ImagePlus, Link2, QrCode, RefreshCw, X } from 'lucide-react';
 import { parseQrActionValue } from '../api';
+import { useI18n } from '../i18n';
 
 export type QrScanAction =
   | { kind: 'friend'; userId: string }
@@ -19,6 +20,7 @@ declare global {
 }
 
 export const QRScannerModal: React.FC<Props> = ({ onClose, onDetected }) => {
+  const { tx } = useI18n();
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -29,7 +31,7 @@ export const QRScannerModal: React.FC<Props> = ({ onClose, onDetected }) => {
   const handledRef = useRef<boolean>(false);
 
   const [cameraState, setCameraState] = useState<'starting' | 'active' | 'fallback'>('starting');
-  const [statusMsg, setStatusMsg] = useState('正在启动摄像头扫描 Logos 二维码...');
+  const [statusMsg, setStatusMsg] = useState(() => tx('正在启动摄像头扫描 Logos 二维码...', 'Starting camera to scan QR code...'));
   const [manualText, setManualText] = useState('');
   const [errMsg, setErrMsg] = useState('');
 
@@ -62,10 +64,10 @@ export const QRScannerModal: React.FC<Props> = ({ onClose, onDetected }) => {
       }
       // Accept explicit user ID if manually typed without URL prefix
       if (/^[a-zA-Z0-9_-]{8,64}$/.test(clean) && !clean.includes('://')) {
-        setErrMsg('未识别为标准 Logos 二维码链接，若要通过用户 ID 添加好友，请在“好友”窗口搜索输入。');
+        setErrMsg(tx('未识别为标准 Logos 二维码链接，若要通过用户 ID 添加好友，请在“好友”窗口搜索输入。', 'Not a standard Logos QR link. Use the Friends modal to search by User ID.'));
         return false;
       }
-      setErrMsg(`已识别二维码内容，但非 Logos 好友或共享卡片链接：${clean.slice(0, 60)}`);
+      setErrMsg(tx('已识别二维码内容，但非 Logos 好友或共享卡片链接：{{preview}}', 'Unrecognized QR link: {{preview}}', { preview: clean.slice(0, 60) }));
       return false;
     },
     [onDetected, stopCamera],
@@ -81,7 +83,7 @@ export const QRScannerModal: React.FC<Props> = ({ onClose, onDetected }) => {
         let w = img.naturalWidth || img.width;
         let h = img.naturalHeight || img.height;
         if (w <= 0 || h <= 0) {
-          setErrMsg('无法读取图像尺寸');
+          setErrMsg(tx('无法读取图像尺寸', 'Failed to read image dimensions'));
           return;
         }
         if (Math.max(w, h) > maxDim) {
@@ -99,10 +101,10 @@ export const QRScannerModal: React.FC<Props> = ({ onClose, onDetected }) => {
         if (code?.data) {
           handleDecodedRaw(code.data);
         } else {
-          setErrMsg('图片中未检测到有效二维码，请尽量对准清晰二维码卡片或裁剪后重试');
+          setErrMsg(tx('图片中未检测到有效二维码，请尽量对准清晰二维码卡片或裁剪后重试', 'No valid QR code found in image'));
         }
       };
-      img.onerror = () => setErrMsg('无法加载所选图片进行解码');
+      img.onerror = () => setErrMsg(tx('无法加载所选图片进行解码', 'Failed to load image'));
       img.src = src;
     },
     [handleDecodedRaw],
@@ -112,11 +114,11 @@ export const QRScannerModal: React.FC<Props> = ({ onClose, onDetected }) => {
     stopCamera();
     setErrMsg('');
     setCameraState('starting');
-    setStatusMsg('正在请求摄像头权限...');
+    setStatusMsg(tx('正在请求摄像头权限...', 'Requesting camera permission...'));
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setCameraState('fallback');
-      setStatusMsg('当前环境不支持实时取景，可使用拍照、从相册选图或粘贴链接识别');
+      setStatusMsg(tx('当前环境不支持实时取景，可使用拍照、从相册选图或粘贴链接识别', 'Live camera unavailable. Take a photo, pick from album, or paste link.'));
       return;
     }
 
@@ -135,7 +137,7 @@ export const QRScannerModal: React.FC<Props> = ({ onClose, onDetected }) => {
       vid.srcObject = stream;
       await vid.play();
       setCameraState('active');
-      setStatusMsg('请将好友名片或共享空间二维码置于取景框内');
+      setStatusMsg(tx('请将好友名片或共享空间二维码置于取景框内', 'Place friend card or Shared Zone QR code inside the frame'));
 
       const scanFrame = (ts: number) => {
         if (handledRef.current) return;
@@ -166,7 +168,7 @@ export const QRScannerModal: React.FC<Props> = ({ onClose, onDetected }) => {
       rafRef.current = requestAnimationFrame(scanFrame);
     } catch {
       setCameraState('fallback');
-      setStatusMsg('未获取实时摄像头画面，可通过相机拍照、相册选图或粘贴链接识别');
+      setStatusMsg(tx('未获取实时摄像头画面，可通过相机拍照、相册选图或粘贴链接识别', 'Camera access unavailable. Take photo, pick image, or paste link.'));
     }
   }, [handleDecodedRaw, stopCamera]);
 
@@ -228,9 +230,9 @@ export const QRScannerModal: React.FC<Props> = ({ onClose, onDetected }) => {
         <div className="modal-head">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <QrCode size={18} color="var(--accent)" />
-            <span className="modal-title">扫一扫 · 添加好友 / 查看共享</span>
+            <span className="modal-title">{tx('扫一扫 · 添加好友 / 查看共享', 'Scan QR · Add Friend / Open Share')}</span>
           </div>
-          <button type="button" className="btn btn-icon" onClick={onClose} aria-label="关闭">
+          <button type="button" className="btn btn-icon" onClick={onClose} aria-label={tx('关闭', 'Close')}>
             <X size={16} />
           </button>
         </div>
@@ -261,7 +263,7 @@ export const QRScannerModal: React.FC<Props> = ({ onClose, onDetected }) => {
                 {statusMsg}
               </div>
               <button type="button" className="btn btn-sm" onClick={() => void startLiveCamera()}>
-                <RefreshCw size={13} /> 重试实时扫码
+                <RefreshCw size={13} /> {tx('重试实时扫码', 'Retry Camera')}
               </button>
             </div>
           )}
@@ -273,10 +275,10 @@ export const QRScannerModal: React.FC<Props> = ({ onClose, onDetected }) => {
 
         <div className="qr-scanner-actions">
           <button type="button" className="btn" onClick={triggerNativeCamera}>
-            <Camera size={14} /> 拍照识别
+            <Camera size={14} /> {tx('拍照识别', 'Take Photo')}
           </button>
           <button type="button" className="btn" onClick={() => fileInputRef.current?.click()}>
-            <ImagePlus size={14} /> 从相册选图
+            <ImagePlus size={14} /> {tx('从相册选图', 'Pick Image')}
           </button>
         </div>
 
@@ -304,11 +306,11 @@ export const QRScannerModal: React.FC<Props> = ({ onClose, onDetected }) => {
               style={{ paddingLeft: 30, width: '100%' }}
               value={manualText}
               onChange={(e) => setManualText(e.target.value)}
-              placeholder="也可粘贴好友名片链接或共享链接..."
+              placeholder={tx('也可粘贴好友名片链接或共享链接...', 'Or paste friend/share link...')}
             />
           </div>
           <button type="submit" className="btn btn-primary" disabled={!manualText.trim()}>
-            打开
+            {tx('打开', 'Open')}
           </button>
         </form>
       </div>

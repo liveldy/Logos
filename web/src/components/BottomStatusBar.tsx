@@ -13,7 +13,7 @@ interface Props {
 }
 
 export const BottomStatusBar: React.FC<Props> = ({ bookCount, docCount, cloudConnected, connError }) => {
-  const { t } = useI18n();
+  const { t, tx } = useI18n();
   const { active, recent } = useTaskStatus();
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [ttsState, setTtsState] = useState<TTSPlayerStatus>(() => ttsPlayer.getStatus());
@@ -92,7 +92,7 @@ export const BottomStatusBar: React.FC<Props> = ({ bookCount, docCount, cloudCon
             <div className="status-tasks-popover-head">
               <span>{t('status.taskCountTitle')} ({active.length})</span>
               <button type="button" className="btn btn-xs" onClick={() => setPopoverOpen(false)}>
-                收起
+                {tx('收起', 'Collapse')}
               </button>
             </div>
             <div className="status-tasks-popover-list">
@@ -124,17 +124,21 @@ export const BottomStatusBar: React.FC<Props> = ({ bookCount, docCount, cloudCon
 
       <div className="logos-status-right">
         {(ttsState.state === 'playing' || ttsState.state === 'loading') && (
-          <span className="logos-status-chip is-accent" title={ttsState.title || '朗读中'}>
+          <span className="logos-status-chip is-accent" title={ttsState.title || tx('朗读中', 'Reading aloud')}>
             <Volume2 size={11} />
             <span className="hide-xs-text">
-              {ttsState.state === 'loading' ? '语音合成中…' : ttsState.progress ? `朗读 ${ttsState.progress}` : '正在朗读'}
+              {ttsState.state === 'loading'
+                ? tx('语音合成中…', 'Synthesizing voice…')
+                : ttsState.progress
+                ? tx('朗读 {{progress}}', 'Reading {{progress}}', { progress: ttsState.progress })
+                : tx('正在朗读', 'Reading aloud')}
             </span>
           </span>
         )}
         <span className="logos-status-meta hide-xs-text">{t('status.booksDocs', { books: bookCount, docs: docCount })}</span>
         {!IS_PORTABLE_EDITION && (
           <span className={`logos-status-meta hide-xs-text ${connError ? 'is-danger' : cloudConnected ? 'is-ok' : ''}`}>
-            {connError ? '网络离线' : cloudConnected ? '云端已连接' : '本地模式'}
+            {connError ? tx('网络离线', 'Offline') : cloudConnected ? tx('云端已连接', 'Cloud connected') : tx('本地模式', 'Local mode')}
           </span>
         )}
         <span className="logos-status-meta">

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { getDiagramPalette } from '../utils/engineeringSvg';
 import { CustomSelect } from './CustomSelect';
+import { translateText, useI18n } from '../i18n';
 import {
   GEO_LINE_OPTIONS,
   GEO_LITHO_OPTIONS,
@@ -48,7 +49,7 @@ const GEO_QUICK_COLORS = ['#dc2626', '#ea580c', '#d97706', '#16a34a', '#0284c7',
 function fileToCompressedDataUrl(file: File, maxDim = 960): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('读取图片失败'));
+    reader.onerror = () => reject(new Error(translateText('读取图片失败', 'Failed to read image')));
     reader.onload = () => {
       const url = String(reader.result || '');
       if (file.type === 'image/svg+xml' || url.length < 180000) {
@@ -78,6 +79,50 @@ function fileToCompressedDataUrl(file: File, maxDim = 960): Promise<string> {
   });
 }
 
+const GEO_LABEL_EN: Record<string, string> = {
+  sandstone: 'Sandstone',
+  shale: 'Shale / Mudstone',
+  limestone: 'Limestone',
+  dolomite: 'Dolomite',
+  conglomerate: 'Conglomerate',
+  granite: 'Granite',
+  basalt: 'Basalt',
+  metamorphic: 'Metamorphic Rock',
+  coal: 'Coal Seam',
+  loess: 'Loess',
+  evaporite: 'Evaporite',
+  alluvium: 'Alluvium',
+  solid: 'Solid Lithology',
+  normal_fault: 'Normal Fault',
+  reverse_fault: 'Reverse Fault',
+  thrust: 'Thrust Fault',
+  strike_slip: 'Strike-Slip Fault',
+  fault: 'Measured Fault',
+  inferred: 'Inferred / Concealed Boundary',
+  anticline: 'Anticline Axis',
+  syncline: 'Syncline Axis',
+  unconformity: 'Unconformity',
+  contact: 'Geological Contact',
+  contour: 'Contour Line',
+  section_line: 'Cross-Section Line A-A′',
+  river: 'River / Drainage',
+  strike_dip: 'Strike & Dip ┬',
+  strike_vert: 'Vertical Bedding ┼',
+  strike_horiz: 'Horizontal Bedding ⊕',
+  overturned: 'Overturned Bedding',
+  well: 'Borehole ☉',
+  oil_well: 'Oil & Gas Well ◉',
+  dry_well: 'Dry Well ⊕',
+  volcano: 'Volcano ▲',
+  earthquake: 'Epicenter / Station ✦',
+  beachball: 'Focal Mechanism',
+  mine: 'Mining Sample ⚒',
+  fossil: 'Fossil Site',
+  sample: 'Rock Sample ◆',
+  spring: 'Spring',
+  city: 'Station / City ◎',
+};
+
 export const GeologyDiagramEditor: React.FC<Props> = ({
   code,
   theme,
@@ -88,7 +133,9 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
   onRedo,
   onClearAll,
 }) => {
+  const { tx } = useI18n();
   const pal = useMemo(() => getDiagramPalette(theme), [theme]);
+  const geoOptLabel = (opt: { value: string; label: string }) => tx(opt.label, GEO_LABEL_EN[opt.value] || opt.label);
   const doc = useMemo(() => parseGeology(code), [code]);
   const { defs, layers } = useMemo(() => renderGeoElements(doc, pal), [doc, pal]);
 
@@ -198,7 +245,7 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
     const seen = new Set<string>();
     for (const it of doc.items) {
       if ((it.cmd === 'strata_rect' || it.cmd === 'map_poly') && (it.litho || it.color)) {
-        const name = (it.label || it.litho || '地层').slice(0, 12);
+        const name = (it.label || it.litho || tx('地层', 'Stratum')).slice(0, 12);
         const kind = it.litho || 'solid';
         const col = it.color || geoDefaultFill(kind);
         const key = `${name}:${kind}`;
@@ -208,7 +255,7 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
         }
       } else if (it.cmd === 'geoline') {
         const meta = GEO_LINE_OPTIONS.find((l) => l.value === it.kind);
-        const name = (it.label || meta?.label || it.kind).slice(0, 12);
+        const name = (it.label || (meta ? geoOptLabel(meta) : it.kind)).slice(0, 12);
         const col = it.stroke || meta?.color || '#dc2626';
         const key = `${name}:${it.kind}`;
         if (!seen.has(key)) {
@@ -217,7 +264,7 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
         }
       } else if (it.cmd === 'map_marker') {
         const meta = GEO_MARKER_OPTIONS.find((m) => m.value === it.kind);
-        const name = (it.label || meta?.label || it.kind).slice(0, 12);
+        const name = (it.label || (meta ? geoOptLabel(meta) : it.kind)).slice(0, 12);
         const key = `${name}:${it.kind}`;
         if (!seen.has(key)) {
           seen.add(key);
@@ -226,14 +273,17 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
       }
       if (tokens.length >= 6) break;
     }
-    const itemsRaw = tokens.length > 0 ? tokens.join('; ') : '砂岩:sandstone:#fde68a; 灰岩:limestone:#bae6fd; 正断层:normal_fault:#dc2626';
+    const itemsRaw =
+      tokens.length > 0
+        ? tokens.join('; ')
+        : tx('砂岩:sandstone:#fde68a; 灰岩:limestone:#bae6fd; 正断层:normal_fault:#dc2626', 'Sandstone:sandstone:#fde68a; Limestone:limestone:#bae6fd; Normal Fault:normal_fault:#dc2626');
     const it: GeoItem = {
       ...makeItemBase('legend'),
       x: doc.canvasW - 175,
       y: doc.canvasH - 145,
       w: 155,
       h: 120,
-      label: '图例',
+      label: tx('图例', 'Legend'),
       itemsRaw,
     };
     commitDoc({ ...doc, items: [...doc.items, it] });
@@ -311,7 +361,7 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
     } else if (tool === 'legend') {
       insertLegendAuto();
     } else if (tool === 'label') {
-      const it: GeoItem = { ...makeItemBase('label'), x, y, label: '$J_2$ 地层', fs: 13 };
+      const it: GeoItem = { ...makeItemBase('label'), x, y, label: tx('$J_2$ 地层', '$J_2$ Stratum'), fs: 13 };
       commitDoc({ ...doc, items: [...doc.items, it] });
       setSelectedId(it.id);
       setTool('select');
@@ -373,7 +423,10 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
           h,
           litho: activeLitho,
           color: geoDefaultFill(activeLitho),
-          label: GEO_LITHO_OPTIONS.find((l) => l.value === activeLitho)?.label || '砂岩',
+          label: (() => {
+            const opt = GEO_LITHO_OPTIONS.find((l) => l.value === activeLitho);
+            return opt ? geoOptLabel(opt) : tx('砂岩', 'Sandstone');
+          })(),
         };
         commitDoc({ ...doc, items: [...doc.items, it] });
         setSelectedId(it.id);
@@ -399,31 +452,31 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
       <div className="sde-toolbar">
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
           <button type="button" className={`btn btn-sm ${tool === 'select' ? 'btn-primary' : ''}`} onClick={() => { setDraftPts([]); setTool('select'); }}>
-            <MousePointer2 size={13} /> 选择编辑
+            <MousePointer2 size={13} /> {tx('选择编辑', 'Select / Edit')}
           </button>
           <button type="button" className={`btn btn-sm ${tool === 'geoline' ? 'btn-primary' : ''}`} onClick={() => { setDraftPts([]); setTool('geoline'); }}>
-            断层/线条
+            {tx('断层/线条', 'Faults / Lines')}
           </button>
           <button type="button" className={`btn btn-sm ${tool === 'strata_rect' ? 'btn-primary' : ''}`} onClick={() => { setDraftPts([]); setTool('strata_rect'); }}>
-            地层柱/块
+            {tx('地层柱/块', 'Strata Column / Block')}
           </button>
           <button type="button" className={`btn btn-sm ${tool === 'map_poly' ? 'btn-primary' : ''}`} onClick={() => { setDraftPts([]); setTool('map_poly'); }}>
-            地质区多边形
+            {tx('地质区多边形', 'Geo Polygon')}
           </button>
           <button type="button" className={`btn btn-sm ${tool === 'map_marker' ? 'btn-primary' : ''}`} onClick={() => { setDraftPts([]); setTool('map_marker'); }}>
-            地质符号
+            {tx('地质符号', 'Geo Symbol')}
           </button>
           <button type="button" className={`btn btn-sm ${tool === 'compass' ? 'btn-primary' : ''}`} onClick={() => setTool('compass')}>
-            <Compass size={13} /> 指北针
+            <Compass size={13} /> {tx('指北针', 'Compass')}
           </button>
           <button type="button" className={`btn btn-sm ${tool === 'scalebar' ? 'btn-primary' : ''}`} onClick={() => setTool('scalebar')}>
-            比例尺
+            {tx('比例尺', 'Scale Bar')}
           </button>
           <button type="button" className="btn btn-sm" onClick={insertLegendAuto}>
-            + 图例
+            {tx('+ 图例', '+ Legend')}
           </button>
           <button type="button" className={`btn btn-sm ${tool === 'label' ? 'btn-primary' : ''}`} onClick={() => setTool('label')}>
-            <Type size={13} /> 标注
+            <Type size={13} /> {tx('标注', 'Label')}
           </button>
         </div>
 
@@ -431,29 +484,29 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
           {draftPts.length > 0 && (
             <>
               <button type="button" className="btn btn-sm btn-primary" onClick={() => finishDraftPoints()}>
-                <Check size={13} /> 完成绘制 ({draftPts.length})
+                <Check size={13} /> {tx('完成绘制', 'Finish')} ({draftPts.length})
               </button>
               <button type="button" className="btn btn-sm" onClick={() => setDraftPts([])}>
-                <X size={13} /> 取消
+                <X size={13} /> {tx('取消', 'Cancel')}
               </button>
             </>
           )}
-          <button type="button" className={`btn btn-sm ${snapGrid ? 'btn-primary' : ''}`} onClick={() => setSnapGrid(!snapGrid)} title="5px 网格吸附">
+          <button type="button" className={`btn btn-sm ${snapGrid ? 'btn-primary' : ''}`} onClick={() => setSnapGrid(!snapGrid)} title={tx('5px 网格吸附', '5px Grid Snap')}>
             <Grid size={13} />
           </button>
-          <button type="button" className="btn btn-sm" disabled={!canUndo} onClick={onUndo} title="撤销">
+          <button type="button" className="btn btn-sm" disabled={!canUndo} onClick={onUndo} title={tx('撤销', 'Undo')}>
             <Undo2 size={13} />
           </button>
-          <button type="button" className="btn btn-sm" disabled={!canRedo} onClick={onRedo} title="重做">
+          <button type="button" className="btn btn-sm" disabled={!canRedo} onClick={onRedo} title={tx('重做', 'Redo')}>
             <Redo2 size={13} />
           </button>
           <button
             type="button"
             className="btn btn-sm btn-danger"
             onClick={clearAllCanvas}
-            title="清空全部地质绘图与底图"
+            title={tx('清空全部地质绘图与底图', 'Clear all geology drawings & basemap')}
           >
-            <Trash2 size={13} /> 清空
+            <Trash2 size={13} /> {tx('清空', 'Clear')}
           </button>
         </div>
       </div>
@@ -463,11 +516,11 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
         <div className="sde-toolbox">
           <div className="sde-field" style={{ gap: 5 }}>
             <span style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>
-              <MapIcon size={12} /> 自行导入地图底图
+              <MapIcon size={12} /> {tx('自行导入地图底图', 'Import Basemap')}
             </span>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <label className="btn btn-sm btn-primary" style={{ justifyContent: 'center', cursor: 'pointer', fontSize: 11.5 }}>
-                <ImagePlus size={12} /> 导入图片/卫星底图
+                <ImagePlus size={12} /> {tx('导入图片/卫星底图', 'Import Image / Satellite Map')}
                 <input
                   type="file"
                   accept="image/*"
@@ -486,18 +539,18 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
                   style={{ justifyContent: 'center', fontSize: 11 }}
                   onClick={removeImportedBasemaps}
                 >
-                  移除已导入底图
+                  {tx('移除已导入底图', 'Remove Basemap')}
                 </button>
               )}
             </div>
           </div>
 
           <div className="sde-field" style={{ gap: 4, marginTop: 8 }}>
-            <span style={{ fontWeight: 600 }}>断层与地质线条</span>
+            <span style={{ fontWeight: 600 }}>{tx('断层与地质线条', 'Faults & Geological Lines')}</span>
             <CustomSelect
               className="select"
               style={{ fontSize: 11.5, padding: '4px 6px' }}
-              sheetTitle="选择断层与地质线条"
+              sheetTitle={tx('选择断层与地质线条', 'Select Fault / Line Type')}
               value={activeLineKind}
               onChange={(e) => {
                 setActiveLineKind(e.target.value);
@@ -506,39 +559,39 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
               }}
             >
               {GEO_LINE_OPTIONS.map((l) => (
-                <option key={l.value} value={l.value}>{l.label}</option>
+                <option key={l.value} value={l.value}>{geoOptLabel(l)}</option>
               ))}
             </CustomSelect>
             <button type="button" className="btn btn-sm" style={{ fontSize: 11 }} onClick={() => { setDraftPts([]); setTool('geoline'); }}>
-              在画布点选绘制线条
+              {tx('在画布点选绘制线条', 'Click Canvas to Draw Line')}
             </button>
           </div>
 
           <div className="sde-field" style={{ gap: 4, marginTop: 8 }}>
-            <span style={{ fontWeight: 600 }}>岩性花纹与地层填充</span>
+            <span style={{ fontWeight: 600 }}>{tx('岩性花纹与地层填充', 'Lithology & Strata Fill')}</span>
             <CustomSelect
               className="select"
               style={{ fontSize: 11.5, padding: '4px 6px' }}
-              sheetTitle="选择岩性花纹"
+              sheetTitle={tx('选择岩性花纹', 'Select Lithology Pattern')}
               value={activeLitho}
               onChange={(e) => setActiveLitho(e.target.value)}
             >
               {GEO_LITHO_OPTIONS.map((l) => (
-                <option key={l.value} value={l.value}>{l.label}</option>
+                <option key={l.value} value={l.value}>{geoOptLabel(l)}</option>
               ))}
             </CustomSelect>
             <div style={{ display: 'flex', gap: 4 }}>
-              <button type="button" className="btn btn-sm" style={{ flex: 1, fontSize: 11 }} onClick={() => setTool('strata_rect')}>框选层块</button>
-              <button type="button" className="btn btn-sm" style={{ flex: 1, fontSize: 11 }} onClick={() => { setDraftPts([]); setTool('map_poly'); }}>绘多边形</button>
+              <button type="button" className="btn btn-sm" style={{ flex: 1, fontSize: 11 }} onClick={() => setTool('strata_rect')}>{tx('框选层块', 'Box Stratum')}</button>
+              <button type="button" className="btn btn-sm" style={{ flex: 1, fontSize: 11 }} onClick={() => { setDraftPts([]); setTool('map_poly'); }}>{tx('绘多边形', 'Polygon')}</button>
             </div>
           </div>
 
           <div className="sde-field" style={{ gap: 4, marginTop: 8 }}>
-            <span style={{ fontWeight: 600 }}>地质点状符号</span>
+            <span style={{ fontWeight: 600 }}>{tx('地质点状符号', 'Geological Point Symbols')}</span>
             <CustomSelect
               className="select"
               style={{ fontSize: 11.5, padding: '4px 6px' }}
-              sheetTitle="选择地质点状符号"
+              sheetTitle={tx('选择地质点状符号', 'Select Geological Symbol')}
               value={activeMarker}
               onChange={(e) => {
                 setActiveMarker(e.target.value);
@@ -546,11 +599,11 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
               }}
             >
               {GEO_MARKER_OPTIONS.map((m) => (
-                <option key={m.value} value={m.value}>{m.label}</option>
+                <option key={m.value} value={m.value}>{geoOptLabel(m)}</option>
               ))}
             </CustomSelect>
             <button type="button" className="btn btn-sm" style={{ fontSize: 11 }} onClick={() => setTool('map_marker')}>
-              点击画布放置符号
+              {tx('点击画布放置符号', 'Click Canvas to Place Symbol')}
             </button>
           </div>
         </div>
@@ -686,12 +739,12 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
           </svg>
 
           <div className="sde-canvas-hud">
-            <span className="mono">坐标: ({cursorPt[0]}, {cursorPt[1]})</span>
-            <span>画布: {doc.canvasW}×{doc.canvasH}</span>
+            <span className="mono">{tx('坐标', 'Coords')}: ({cursorPt[0]}, {cursorPt[1]})</span>
+            <span>{tx('画布', 'Canvas')}: {doc.canvasW}×{doc.canvasH}</span>
             {(tool === 'geoline' || tool === 'map_poly') && (
-              <span style={{ color: 'var(--accent)' }}>单击添加控制点，双击或点顶部“完成绘制”结束</span>
+              <span style={{ color: 'var(--accent)' }}>{tx('单击添加控制点，双击或点顶部“完成绘制”结束', 'Click to add points; double-click or press "Finish"')}</span>
             )}
-            {tool === 'strata_rect' && <span style={{ color: 'var(--accent)' }}>按住拖拽绘制地层矩形框</span>}
+            {tool === 'strata_rect' && <span style={{ color: 'var(--accent)' }}>{tx('按住拖拽绘制地层矩形框', 'Drag to draw stratum rectangle')}</span>}
           </div>
         </div>
 
@@ -699,18 +752,18 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
         <div className="sde-inspector">
           {!selected ? (
             <div className="sde-insp-body">
-              <div className="sde-insp-head"><strong>地质图文档与图层 ({doc.items.length})</strong></div>
+              <div className="sde-insp-head"><strong>{tx(`地质图文档与图层 (${doc.items.length})`, `Geology Map & Layers (${doc.items.length})`)}</strong></div>
               <div className="sde-field">
-                <span>标题</span>
-                <input className="input" value={doc.title} onChange={(e) => commitDoc({ ...doc, title: e.target.value })} placeholder="图题" />
+                <span>{tx('标题', 'Title')}</span>
+                <input className="input" value={doc.title} onChange={(e) => commitDoc({ ...doc, title: e.target.value })} placeholder={tx('图题', 'Map title')} />
               </div>
               <div className="sde-coord-grid">
                 <div className="sde-field">
-                  <span>画布宽</span>
+                  <span>{tx('画布宽', 'Canvas W')}</span>
                   <input type="number" className="input mono" value={doc.canvasW} onChange={(e) => commitDoc({ ...doc, canvasW: Math.max(240, Number(e.target.value) || 680) })} />
                 </div>
                 <div className="sde-field">
-                  <span>画布高</span>
+                  <span>{tx('画布高', 'Canvas H')}</span>
                   <input type="number" className="input mono" value={doc.canvasH} onChange={(e) => commitDoc({ ...doc, canvasH: Math.max(180, Number(e.target.value) || 420) })} />
                 </div>
               </div>
@@ -728,8 +781,8 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
               <div className="sde-insp-head">
                 <strong>{selected.cmd} {selected.kind ? `(${selected.kind})` : ''}</strong>
                 <div style={{ display: 'flex', gap: 3 }}>
-                  <button type="button" className="btn btn-sm" onClick={() => moveSelectedOrder(-1)} title="下移图层"><ArrowDown size={11} /></button>
-                  <button type="button" className="btn btn-sm" onClick={() => moveSelectedOrder(1)} title="上移图层"><ArrowUp size={11} /></button>
+                  <button type="button" className="btn btn-sm" onClick={() => moveSelectedOrder(-1)} title={tx('下移图层', 'Move Down')}><ArrowDown size={11} /></button>
+                  <button type="button" className="btn btn-sm" onClick={() => moveSelectedOrder(1)} title={tx('上移图层', 'Move Up')}><ArrowUp size={11} /></button>
                   <button
                     type="button"
                     className="btn btn-sm"
@@ -738,7 +791,7 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
                       commitDoc({ ...doc, items: [...doc.items, clone] });
                       setSelectedId(clone.id);
                     }}
-                    title="复制"
+                    title={tx('复制', 'Duplicate')}
                   >
                     <Copy size={11} />
                   </button>
@@ -749,7 +802,7 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
                       commitDoc({ ...doc, items: doc.items.filter((x) => x.id !== selected.id) });
                       setSelectedId('');
                     }}
-                    title="删除"
+                    title={tx('删除', 'Delete')}
                   >
                     <Trash2 size={11} />
                   </button>
@@ -757,7 +810,7 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
               </div>
 
               <div className="sde-field">
-                <span>{selected.cmd === 'map_image' ? '地图图片链接 / DataURI' : '标签文字 (支持 LaTeX)'}</span>
+                <span>{selected.cmd === 'map_image' ? tx('地图图片链接 / DataURI', 'Map Image URL / DataURI') : tx('标签文字 (支持 LaTeX)', 'Label Text (supports LaTeX)')}</span>
                 <input className="input" value={selected.label} onChange={(e) => updateItem(selected.id, { label: e.target.value })} />
               </div>
 
@@ -765,13 +818,13 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
                 <>
                   <label className="sde-flag-chk">
                     <input type="checkbox" checked={selected.graticule} onChange={(e) => updateItem(selected.id, { graticule: e.target.checked })} />
-                    显示经纬网与分度图框
+                    {tx('显示经纬网与分度图框', 'Show Graticule & Graduated Frame')}
                   </label>
                   <div className="sde-coord-grid">
-                    <div className="sde-field"><span>起始经度 lon0</span><input type="number" className="input mono" value={selected.lon0} onChange={(e) => updateItem(selected.id, { lon0: Number(e.target.value) || 0 })} /></div>
-                    <div className="sde-field"><span>经度跨度 span</span><input type="number" className="input mono" value={selected.spanLon} onChange={(e) => updateItem(selected.id, { spanLon: Number(e.target.value) || 0 })} /></div>
-                    <div className="sde-field"><span>起始纬度 lat0</span><input type="number" className="input mono" value={selected.lat0} onChange={(e) => updateItem(selected.id, { lat0: Number(e.target.value) || 0 })} /></div>
-                    <div className="sde-field"><span>纬度跨度 span</span><input type="number" className="input mono" value={selected.spanLat} onChange={(e) => updateItem(selected.id, { spanLat: Number(e.target.value) || 0 })} /></div>
+                    <div className="sde-field"><span>{tx('起始经度 lon0', 'Start Lon lon0')}</span><input type="number" className="input mono" value={selected.lon0} onChange={(e) => updateItem(selected.id, { lon0: Number(e.target.value) || 0 })} /></div>
+                    <div className="sde-field"><span>{tx('经度跨度 span', 'Lon Span')}</span><input type="number" className="input mono" value={selected.spanLon} onChange={(e) => updateItem(selected.id, { spanLon: Number(e.target.value) || 0 })} /></div>
+                    <div className="sde-field"><span>{tx('起始纬度 lat0', 'Start Lat lat0')}</span><input type="number" className="input mono" value={selected.lat0} onChange={(e) => updateItem(selected.id, { lat0: Number(e.target.value) || 0 })} /></div>
+                    <div className="sde-field"><span>{tx('纬度跨度 span', 'Lat Span')}</span><input type="number" className="input mono" value={selected.spanLat} onChange={(e) => updateItem(selected.id, { spanLat: Number(e.target.value) || 0 })} /></div>
                   </div>
                 </>
               )}
@@ -779,20 +832,20 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
               {(selected.cmd === 'strata_rect' || selected.cmd === 'map_poly') && (
                 <>
                   <div className="sde-field">
-                    <span>岩性图案 (USGS Lithology)</span>
-                    <CustomSelect className="select" sheetTitle="选择岩性图案" value={selected.litho || 'solid'} onChange={(e) => updateItem(selected.id, { litho: e.target.value })}>
+                    <span>{tx('岩性图案 (USGS Lithology)', 'Lithology Pattern (USGS)')}</span>
+                    <CustomSelect className="select" sheetTitle={tx('选择岩性图案', 'Select Lithology Pattern')} value={selected.litho || 'solid'} onChange={(e) => updateItem(selected.id, { litho: e.target.value })}>
                       {GEO_LITHO_OPTIONS.map((l) => (
-                        <option key={l.value} value={l.value}>{l.label}</option>
+                        <option key={l.value} value={l.value}>{geoOptLabel(l)}</option>
                       ))}
                     </CustomSelect>
                   </div>
                   <div className="sde-coord-grid">
                     <div className="sde-field">
-                      <span>填充底色</span>
+                      <span>{tx('填充底色', 'Fill Color')}</span>
                       <input type="color" value={selected.color || geoDefaultFill(selected.litho)} onChange={(e) => updateItem(selected.id, { color: e.target.value })} style={{ width: '100%', height: 28 }} />
                     </div>
                     <div className="sde-field">
-                      <span>透明度 ({Math.round(selected.opacity * 100)}%)</span>
+                      <span>{tx(`透明度 (${Math.round(selected.opacity * 100)}%)`, `Opacity (${Math.round(selected.opacity * 100)}%)`)}</span>
                       <input type="range" min={0.1} max={1} step={0.05} value={selected.opacity} onChange={(e) => updateItem(selected.id, { opacity: Number(e.target.value) })} />
                     </div>
                   </div>
@@ -802,29 +855,29 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
               {selected.cmd === 'geoline' && (
                 <>
                   <div className="sde-field">
-                    <span>线条类型</span>
-                    <CustomSelect className="select" sheetTitle="选择线条类型" value={selected.kind} onChange={(e) => updateItem(selected.id, { kind: e.target.value })}>
+                    <span>{tx('线条类型', 'Line Type')}</span>
+                    <CustomSelect className="select" sheetTitle={tx('选择线条类型', 'Select Line Type')} value={selected.kind} onChange={(e) => updateItem(selected.id, { kind: e.target.value })}>
                       {GEO_LINE_OPTIONS.map((l) => (
-                        <option key={l.value} value={l.value}>{l.label}</option>
+                        <option key={l.value} value={l.value}>{geoOptLabel(l)}</option>
                       ))}
                     </CustomSelect>
                   </div>
                   <div className="sde-coord-grid">
                     <div className="sde-field">
-                      <span>线宽</span>
+                      <span>{tx('线宽', 'Stroke W')}</span>
                       <input type="number" step={0.5} min={0.5} max={8} className="input mono" value={selected.sw} onChange={(e) => updateItem(selected.id, { sw: Number(e.target.value) || 2 })} />
                     </div>
                     <div className="sde-field">
-                      <span>盘向/齿向</span>
-                      <CustomSelect className="select" sheetTitle="选择盘向/齿向" value={selected.side} onChange={(e) => updateItem(selected.id, { side: e.target.value as 'left' | 'right' })}>
-                        <option value="right">右/下盘</option>
-                        <option value="left">左/上盘</option>
+                      <span>{tx('盘向/齿向', 'Wall / Tick Side')}</span>
+                      <CustomSelect className="select" sheetTitle={tx('选择盘向/齿向', 'Select Wall / Tick Side')} value={selected.side} onChange={(e) => updateItem(selected.id, { side: e.target.value as 'left' | 'right' })}>
+                        <option value="right">{tx('右/下盘', 'Right / Footwall')}</option>
+                        <option value="left">{tx('左/上盘', 'Left / Hanging')}</option>
                       </CustomSelect>
                     </div>
                   </div>
                   <label className="sde-flag-chk">
                     <input type="checkbox" checked={selected.dashed} onChange={(e) => updateItem(selected.id, { dashed: e.target.checked })} />
-                    虚线样式 (推测/隐伏)
+                    {tx('虚线样式 (推测/隐伏)', 'Dashed Style (Inferred/Concealed)')}
                   </label>
                 </>
               )}
@@ -832,30 +885,30 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
               {selected.cmd === 'map_marker' && (
                 <>
                   <div className="sde-field">
-                    <span>符号类别</span>
-                    <CustomSelect className="select" sheetTitle="选择符号类别" value={selected.kind} onChange={(e) => updateItem(selected.id, { kind: e.target.value })}>
+                    <span>{tx('符号类别', 'Symbol Category')}</span>
+                    <CustomSelect className="select" sheetTitle={tx('选择符号类别', 'Select Symbol Category')} value={selected.kind} onChange={(e) => updateItem(selected.id, { kind: e.target.value })}>
                       {GEO_MARKER_OPTIONS.map((m) => (
-                        <option key={m.value} value={m.value}>{m.label}</option>
+                        <option key={m.value} value={m.value}>{geoOptLabel(m)}</option>
                       ))}
                     </CustomSelect>
                   </div>
                   <div className="sde-coord-grid">
-                    <div className="sde-field"><span>走向角 strike°</span><input type="number" className="input mono" value={selected.strike} onChange={(e) => updateItem(selected.id, { strike: Number(e.target.value) || 0 })} /></div>
-                    <div className="sde-field"><span>倾角 dip°</span><input type="number" className="input mono" value={selected.dip} onChange={(e) => updateItem(selected.id, { dip: Number(e.target.value) || 0 })} /></div>
-                    <div className="sde-field"><span>缩放 size</span><input type="number" step={0.1} min={0.5} max={3} className="input mono" value={selected.size} onChange={(e) => updateItem(selected.id, { size: Number(e.target.value) || 1 })} /></div>
+                    <div className="sde-field"><span>{tx('走向角 strike°', 'Strike°')}</span><input type="number" className="input mono" value={selected.strike} onChange={(e) => updateItem(selected.id, { strike: Number(e.target.value) || 0 })} /></div>
+                    <div className="sde-field"><span>{tx('倾角 dip°', 'Dip°')}</span><input type="number" className="input mono" value={selected.dip} onChange={(e) => updateItem(selected.id, { dip: Number(e.target.value) || 0 })} /></div>
+                    <div className="sde-field"><span>{tx('缩放 size', 'Scale')}</span><input type="number" step={0.1} min={0.5} max={3} className="input mono" value={selected.size} onChange={(e) => updateItem(selected.id, { size: Number(e.target.value) || 1 })} /></div>
                   </div>
                 </>
               )}
 
               {selected.cmd === 'legend' && (
                 <div className="sde-field">
-                  <span>图例项 (`名称:类型:颜色; ...`)</span>
+                  <span>{tx('图例项 (`名称:类型:颜色; ...`)', 'Legend Items (`Name:Type:Color; ...`)')}</span>
                   <textarea className="textarea mono" rows={3} value={selected.itemsRaw} onChange={(e) => updateItem(selected.id, { itemsRaw: e.target.value })} />
                 </div>
               )}
 
               <div className="sde-field">
-                <span>快捷配色</span>
+                <span>{tx('快捷配色', 'Quick Palette')}</span>
                 <div className="sde-color-row">
                   {GEO_QUICK_COLORS.map((c) => (
                     <button
@@ -873,8 +926,8 @@ export const GeologyDiagramEditor: React.FC<Props> = ({
                 <div className="sde-coord-grid">
                   <div className="sde-field"><span>X</span><input type="number" className="input mono" value={selected.x} onChange={(e) => updateItem(selected.id, { x: Number(e.target.value) || 0 })} /></div>
                   <div className="sde-field"><span>Y</span><input type="number" className="input mono" value={selected.y} onChange={(e) => updateItem(selected.id, { y: Number(e.target.value) || 0 })} /></div>
-                  <div className="sde-field"><span>宽 W</span><input type="number" className="input mono" value={selected.w} onChange={(e) => updateItem(selected.id, { w: Math.max(10, Number(e.target.value) || 40) })} /></div>
-                  <div className="sde-field"><span>高 H</span><input type="number" className="input mono" value={selected.h} onChange={(e) => updateItem(selected.id, { h: Math.max(10, Number(e.target.value) || 30) })} /></div>
+                  <div className="sde-field"><span>{tx('宽 W', 'Width W')}</span><input type="number" className="input mono" value={selected.w} onChange={(e) => updateItem(selected.id, { w: Math.max(10, Number(e.target.value) || 40) })} /></div>
+                  <div className="sde-field"><span>{tx('高 H', 'Height H')}</span><input type="number" className="input mono" value={selected.h} onChange={(e) => updateItem(selected.id, { h: Math.max(10, Number(e.target.value) || 30) })} /></div>
                 </div>
               )}
             </div>

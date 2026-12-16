@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { BrainCircuit, Cpu } from 'lucide-react';
 import { loadFeatureModelRoutesPrefs, loadModelLibraryPrefs } from '../api';
 import { FeatureModelKey, FeatureModelRoute, ModelLibraryProfile, ThinkingLevel } from '../types';
-import { getDefaultProfileFromList, getModelsForProfile, THINKING_LEVEL_OPTIONS } from '../utils/modelLibrary';
+import { getDefaultProfileFromList, getModelsForProfile, getThinkingLevelOptions } from '../utils/modelLibrary';
+import { useI18n } from '../i18n';
 import { CustomSelect } from './CustomSelect';
 
 interface Props {
@@ -26,6 +27,7 @@ export const ModelRoutePicker: React.FC<Props> = ({
   inheritLabel,
   compact = false,
 }) => {
+  const { tx } = useI18n();
   const uid = ownerKey === 'guest' ? '' : ownerKey;
   const [localLibs, setLocalLibs] = useState<ModelLibraryProfile[]>(() => libraries || loadModelLibraryPrefs(null, uid));
   const [featureDefaults, setFeatureDefaults] = useState(() => loadFeatureModelRoutesPrefs(null, uid));
@@ -64,12 +66,12 @@ export const ModelRoutePicker: React.FC<Props> = ({
 
   return (
     <div className={`model-route-picker${compact ? ' is-compact' : ''}`}>
-      <div className="model-route-field" title="选择模型库">
+      <div className="model-route-field" title={tx('选择模型库', 'Model Library')}>
         {!compact && <Cpu size={13} color="var(--text-muted)" style={{ flexShrink: 0 }} />}
         <CustomSelect
           className={clsSelect}
-          aria-label="选择模型库"
-          sheetTitle="选择模型库"
+          aria-label={tx('选择模型库', 'Model Library')}
+          sheetTitle={tx('选择模型库', 'Select Model Library')}
           value={allowInherit ? value.profile_id || '' : selectedProfile?.id || ''}
           onChange={(e) => {
             const pid = e.target.value;
@@ -91,22 +93,22 @@ export const ModelRoutePicker: React.FC<Props> = ({
         >
           {allowInherit && (
             <option value="">
-              {inheritLabel || `跟随默认模型库（${defaultLib?.name || '默认'}）`}
+              {inheritLabel || tx(`跟随默认模型库（${defaultLib?.name || '默认'}）`, `Follow Default Library (${defaultLib?.name || 'Default'})`)}
             </option>
           )}
           {libs.map((lib) => (
             <option key={lib.id} value={lib.id}>
-              {lib.name}{!allowInherit && lib.is_default ? ' · 默认' : ''}
+              {lib.name}{!allowInherit && lib.is_default ? ` · ${tx('默认', 'Default')}` : ''}
             </option>
           ))}
         </CustomSelect>
       </div>
 
-      <div className="model-route-field" title="选择模型">
+      <div className="model-route-field" title={tx('选择模型', 'Select Model')}>
         <CustomSelect
           className={clsSelect}
-          aria-label="选择模型"
-          sheetTitle="选择模型"
+          aria-label={tx('选择模型', 'Select Model')}
+          sheetTitle={tx('选择模型', 'Select Model')}
           value={allowInherit ? value.model || '' : effectiveModel}
           onChange={(e) => {
             const m = e.target.value;
@@ -119,7 +121,7 @@ export const ModelRoutePicker: React.FC<Props> = ({
         >
           {allowInherit && (
             <option value="">
-              跟随库默认（{selectedProfile?.model || '未指定'}）
+              {tx(`跟随库默认（${selectedProfile?.model || '未指定'}）`, `Library Default (${selectedProfile?.model || 'Auto'})`)}
             </option>
           )}
           {effectiveModel && !modelsList.some((x) => x.id === effectiveModel) && (
@@ -133,12 +135,12 @@ export const ModelRoutePicker: React.FC<Props> = ({
         </CustomSelect>
       </div>
 
-      <div className="model-route-field is-thinking" title="思考等级">
+      <div className="model-route-field is-thinking" title={tx('思考等级', 'Thinking Level')}>
         {!compact && <BrainCircuit size={13} color="var(--text-muted)" style={{ flexShrink: 0 }} />}
         <CustomSelect
           className={clsSelect}
-          aria-label="思考等级"
-          sheetTitle="选择思考等级"
+          aria-label={tx('思考等级', 'Thinking Level')}
+          sheetTitle={tx('选择思考等级', 'Thinking Level')}
           value={effectiveThinking}
           onChange={(e) => {
             const tl = e.target.value as ThinkingLevel;
@@ -149,7 +151,7 @@ export const ModelRoutePicker: React.FC<Props> = ({
             });
           }}
         >
-          {THINKING_LEVEL_OPTIONS.map((opt) => (
+          {getThinkingLevelOptions().map((opt) => (
             <option key={opt.value} value={opt.value}>
               {compact ? opt.shortLabel : opt.label}
             </option>

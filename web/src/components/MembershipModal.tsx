@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { api, getAuthToken } from '../api';
 import { CloudUser, MembershipStats, MembershipTierInfo } from '../types';
+import { translateText, useI18n } from '../i18n';
 import { useDialog } from './DialogContext';
 
 interface MembershipModalProps {
@@ -32,141 +33,145 @@ interface TierPresentation {
   requirementNote: string;
 }
 
-const DEFAULT_TIERS: MembershipTierInfo[] = [
-  {
-    id: 'arche',
-    level: 1,
-    name_zh: '启蒙',
-    name_en: 'Arche',
-    full_name: '启蒙（Arche）',
-    storage_bytes: 64 * 1024 * 1024,
-    daily_tool_limit: 500,
-    unlock_rule: '登录后自动解锁',
-    unlocked: true,
-    current: false,
-  },
-  {
-    id: 'paideia',
-    level: 2,
-    name_zh: '博学',
-    name_en: 'Paideia',
-    full_name: '博学（Paideia）',
-    storage_bytes: 128 * 1024 * 1024,
-    daily_tool_limit: 1000,
-    unlock_rule: '累计登录满 3 天解锁',
-    unlocked: false,
-    current: false,
-  },
-  {
-    id: 'dianoia',
-    level: 3,
-    name_zh: '明辨',
-    name_en: 'Dianoia',
-    full_name: '明辨（Dianoia）',
-    storage_bytes: 256 * 1024 * 1024,
-    daily_tool_limit: 2000,
-    unlock_rule: '累计登录满 7 天解锁',
-    unlocked: false,
-    current: false,
-  },
-  {
-    id: 'noesis',
-    level: 4,
-    name_zh: '哲思',
-    name_en: 'Noesis',
-    full_name: '哲思（Noesis）',
-    storage_bytes: 512 * 1024 * 1024,
-    daily_tool_limit: 5000,
-    unlock_rule: '审核共享满 3 本书籍或 10 篇文档解锁',
-    unlocked: false,
-    current: false,
-  },
-  {
-    id: 'ergon',
-    level: 5,
-    name_zh: '笃行',
-    name_en: 'Ergon',
-    full_name: '笃行（Ergon）',
-    storage_bytes: 1024 * 1024 * 1024,
-    daily_tool_limit: -1,
-    unlock_rule: '审核共享满 5 本书籍或 20 篇文档解锁',
-    unlocked: false,
-    current: false,
-  },
-];
+function getDefaultTiers(): MembershipTierInfo[] {
+  return [
+    {
+      id: 'arche',
+      level: 1,
+      name_zh: '启蒙',
+      name_en: 'Arche',
+      full_name: translateText('启蒙（Arche）', 'Arche (Level 1)'),
+      storage_bytes: 64 * 1024 * 1024,
+      daily_tool_limit: 500,
+      unlock_rule: translateText('登录后自动解锁', 'Unlocked on sign-in'),
+      unlocked: true,
+      current: false,
+    },
+    {
+      id: 'paideia',
+      level: 2,
+      name_zh: '博学',
+      name_en: 'Paideia',
+      full_name: translateText('博学（Paideia）', 'Paideia (Level 2)'),
+      storage_bytes: 128 * 1024 * 1024,
+      daily_tool_limit: 1000,
+      unlock_rule: translateText('累计登录满 3 天解锁', '3 total login days to unlock'),
+      unlocked: false,
+      current: false,
+    },
+    {
+      id: 'dianoia',
+      level: 3,
+      name_zh: '明辨',
+      name_en: 'Dianoia',
+      full_name: translateText('明辨（Dianoia）', 'Dianoia (Level 3)'),
+      storage_bytes: 256 * 1024 * 1024,
+      daily_tool_limit: 2000,
+      unlock_rule: translateText('累计登录满 7 天解锁', '7 total login days to unlock'),
+      unlocked: false,
+      current: false,
+    },
+    {
+      id: 'noesis',
+      level: 4,
+      name_zh: '哲思',
+      name_en: 'Noesis',
+      full_name: translateText('哲思（Noesis）', 'Noesis (Level 4)'),
+      storage_bytes: 512 * 1024 * 1024,
+      daily_tool_limit: 5000,
+      unlock_rule: translateText('审核共享满 3 本书籍或 10 篇文档解锁', '3 shared books or 10 shared docs'),
+      unlocked: false,
+      current: false,
+    },
+    {
+      id: 'ergon',
+      level: 5,
+      name_zh: '笃行',
+      name_en: 'Ergon',
+      full_name: translateText('笃行（Ergon）', 'Ergon (Level 5)'),
+      storage_bytes: 1024 * 1024 * 1024,
+      daily_tool_limit: -1,
+      unlock_rule: translateText('审核共享满 5 本书籍或 20 篇文档解锁', '5 shared books or 20 shared docs'),
+      unlocked: false,
+      current: false,
+    },
+  ];
+}
 
-const TIER_PRESENTATION: Record<string, TierPresentation> = {
-  arche: {
-    id: 'arche',
-    zhName: '启蒙',
-    enName: 'Arche',
-    track: 'growth',
-    perks: [
-      { icon: <HardDrive size={14} />, text: '64 MB 云端空间' },
-      { icon: <Zap size={14} />, text: '每日 500 次工具调用额度' },
-    ],
-    requirements: () => [],
-    requirementNote: '登录后自动解锁',
-  },
-  paideia: {
-    id: 'paideia',
-    zhName: '博学',
-    enName: 'Paideia',
-    track: 'growth',
-    perks: [
-      { icon: <HardDrive size={14} />, text: '128 MB 云端空间' },
-      { icon: <Zap size={14} />, text: '每日 1,000 次工具调用额度' },
-    ],
-    requirements: (st) => [
-      { label: '累计登录', current: st?.login_days || 0, target: 3, unit: '天' },
-    ],
-    requirementNote: '累计登录满 3 天解锁',
-  },
-  dianoia: {
-    id: 'dianoia',
-    zhName: '明辨',
-    enName: 'Dianoia',
-    track: 'growth',
-    perks: [
-      { icon: <HardDrive size={14} />, text: '256 MB 云端空间' },
-      { icon: <Zap size={14} />, text: '每日 2,000 次工具调用额度' },
-    ],
-    requirements: (st) => [
-      { label: '累计登录', current: st?.login_days || 0, target: 7, unit: '天' },
-    ],
-    requirementNote: '累计登录满 7 天解锁',
-  },
-  noesis: {
-    id: 'noesis',
-    zhName: '哲思',
-    enName: 'Noesis',
-    track: 'community',
-    perks: [
-      { icon: <HardDrive size={14} />, text: '512 MB 云端空间' },
-      { icon: <Zap size={14} />, text: '每日 5,000 次工具调用额度' },
-    ],
-    requirements: (st) => [
-      { label: '审核共享书籍', current: st?.shared_books_total || 0, target: 3, unit: '本' },
-      { label: '审核共享文档', current: st?.shared_docs_total || 0, target: 10, unit: '篇' },
-    ],
-    requirementNote: '审核共享满 3 本书籍或 10 篇文档解锁',
-  },
-  ergon: {
-    id: 'ergon',
-    zhName: '笃行',
-    enName: 'Ergon',
-    track: 'community',
-    perks: [
-      { icon: <HardDrive size={14} />, text: '1 GB 云端空间' },
-      { icon: <InfinityIcon size={14} />, text: '每日无限次工具调用额度' },
-    ],
-    requirements: (st) => [
-      { label: '审核共享书籍', current: st?.shared_books_total || 0, target: 5, unit: '本' },
-      { label: '审核共享文档', current: st?.shared_docs_total || 0, target: 20, unit: '篇' },
-    ],
-    requirementNote: '审核共享满 5 本书籍或 20 篇文档解锁',
-  },
-};
+function getTierPresentation(): Record<string, TierPresentation> {
+  return {
+    arche: {
+      id: 'arche',
+      zhName: '启蒙',
+      enName: 'Arche',
+      track: 'growth',
+      perks: [
+        { icon: <HardDrive size={14} />, text: translateText('64 MB 云端空间', '64 MB Cloud Storage') },
+        { icon: <Zap size={14} />, text: translateText('每日 500 次工具调用额度', '500 Daily Tool Calls') },
+      ],
+      requirements: () => [],
+      requirementNote: translateText('登录后自动解锁', 'Unlocked on sign-in'),
+    },
+    paideia: {
+      id: 'paideia',
+      zhName: '博学',
+      enName: 'Paideia',
+      track: 'growth',
+      perks: [
+        { icon: <HardDrive size={14} />, text: translateText('128 MB 云端空间', '128 MB Cloud Storage') },
+        { icon: <Zap size={14} />, text: translateText('每日 1,000 次工具调用额度', '1,000 Daily Tool Calls') },
+      ],
+      requirements: (st) => [
+        { label: translateText('累计登录', 'Login Days'), current: st?.login_days || 0, target: 3, unit: translateText('天', 'days') },
+      ],
+      requirementNote: translateText('累计登录满 3 天解锁', '3 total login days to unlock'),
+    },
+    dianoia: {
+      id: 'dianoia',
+      zhName: '明辨',
+      enName: 'Dianoia',
+      track: 'growth',
+      perks: [
+        { icon: <HardDrive size={14} />, text: translateText('256 MB 云端空间', '256 MB Cloud Storage') },
+        { icon: <Zap size={14} />, text: translateText('每日 2,000 次工具调用额度', '2,000 Daily Tool Calls') },
+      ],
+      requirements: (st) => [
+        { label: translateText('累计登录', 'Login Days'), current: st?.login_days || 0, target: 7, unit: translateText('天', 'days') },
+      ],
+      requirementNote: translateText('累计登录满 7 天解锁', '7 total login days to unlock'),
+    },
+    noesis: {
+      id: 'noesis',
+      zhName: '哲思',
+      enName: 'Noesis',
+      track: 'community',
+      perks: [
+        { icon: <HardDrive size={14} />, text: translateText('512 MB 云端空间', '512 MB Cloud Storage') },
+        { icon: <Zap size={14} />, text: translateText('每日 5,000 次工具调用额度', '5,000 Daily Tool Calls') },
+      ],
+      requirements: (st) => [
+        { label: translateText('审核共享书籍', 'Approved Books'), current: st?.shared_books_total || 0, target: 3, unit: translateText('本', 'books') },
+        { label: translateText('审核共享文档', 'Approved Docs'), current: st?.shared_docs_total || 0, target: 10, unit: translateText('篇', 'docs') },
+      ],
+      requirementNote: translateText('审核共享满 3 本书籍或 10 篇文档解锁', '3 shared books or 10 shared docs'),
+    },
+    ergon: {
+      id: 'ergon',
+      zhName: '笃行',
+      enName: 'Ergon',
+      track: 'community',
+      perks: [
+        { icon: <HardDrive size={14} />, text: translateText('1 GB 云端空间', '1 GB Cloud Storage') },
+        { icon: <InfinityIcon size={14} />, text: translateText('每日无限次工具调用额度', 'Unlimited Daily Tool Calls') },
+      ],
+      requirements: (st) => [
+        { label: translateText('审核共享书籍', 'Approved Books'), current: st?.shared_books_total || 0, target: 5, unit: translateText('本', 'books') },
+        { label: translateText('审核共享文档', 'Approved Docs'), current: st?.shared_docs_total || 0, target: 20, unit: translateText('篇', 'docs') },
+      ],
+      requirementNote: translateText('审核共享满 5 本书籍或 20 篇文档解锁', '5 shared books or 20 shared docs'),
+    },
+  };
+}
 
 export const MembershipModal: React.FC<MembershipModalProps> = ({
   user,
@@ -176,6 +181,7 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
   onJumpToShare,
   onUserUpdated,
 }) => {
+  const { lang, tx } = useI18n();
   const dialog = useDialog();
   const [liveUser, setLiveUser] = useState<CloudUser | null>(user);
 
@@ -196,10 +202,12 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
 
   const membership = liveUser?.membership;
   const stats = membership?.stats || null;
-  const tiers = membership?.tiers && membership.tiers.length > 0 ? membership.tiers : DEFAULT_TIERS;
+  const defaultTiers = getDefaultTiers();
+  const tierPresentation = getTierPresentation();
+  const tiers = membership?.tiers && membership.tiers.length > 0 ? membership.tiers : defaultTiers;
   const currentTier = membership?.current_tier;
 
-  const visibleTiers = tiers.filter((t) => !!TIER_PRESENTATION[t.id]);
+  const visibleTiers = tiers.filter((t) => !!tierPresentation[t.id]);
 
   const prevTierById = new Map<string, MembershipTierInfo>();
   tiers.forEach((t, idx) => {
@@ -214,11 +222,12 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
     }
     if (tier.current) return;
     if (tier.unlocked) {
-      dialog.toast(`当前已生效更高等级「${currentTier?.full_name || tier.full_name}」`, 'info');
+      const curDisp = currentTier ? (lang === 'en' ? currentTier.name_en : currentTier.full_name) : (lang === 'en' ? tier.name_en : tier.full_name);
+      dialog.toast(tx(`当前已生效更高等级「${curDisp}」`, `Higher tier "${curDisp}" is already active`), 'info');
       return;
     }
     if (prereqName) {
-      dialog.toast(`需按顺序先解锁上一等级「${prereqName}」`, 'info');
+      dialog.toast(tx(`需按顺序先解锁上一等级「${prereqName}」`, `Unlock prerequisite tier "${prereqName}" first`), 'info');
       return;
     }
     if (meta.track === 'community') {
@@ -237,33 +246,33 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
   return (
     <div className="modal-backdrop">
       <div className="modal-card membership-modal" onClick={(e) => e.stopPropagation()}>
-        <button className="btn btn-icon membership-close-btn" onClick={onClose} title="关闭" aria-label="关闭">
+        <button className="btn btn-icon membership-close-btn" onClick={onClose} title={tx('关闭', 'Close')} aria-label={tx('关闭', 'Close')}>
           <X size={17} />
         </button>
 
         <div className="membership-hero">
-          <h2>会员权益</h2>
+          <h2>{tx('会员权益', 'Membership Tiers')}</h2>
 
           {liveUser && membership && currentTier && stats ? (
             <div className="membership-live-bar">
               <span>
-                当前：<strong>{currentTier.full_name}</strong>
+                {tx('当前：', 'Current: ')}<strong>{lang === 'en' ? currentTier.name_en : currentTier.full_name}</strong>
               </span>
               <span className="membership-bar-dot" />
               <span>
-                今日工具：<strong>{stats.today_tool_calls}</strong> /{' '}
-                {currentTier.daily_tool_limit < 0 ? '无限次' : `${currentTier.daily_tool_limit} 次`}
+                {tx('今日工具：', 'Tools today: ')}<strong>{stats.today_tool_calls}</strong> /{' '}
+                {currentTier.daily_tool_limit < 0 ? tx('无限次', 'Unlimited') : `${currentTier.daily_tool_limit}${tx(' 次', '')}`}
               </span>
               <span className="membership-bar-dot" />
-              <span>累计登录 {stats.login_days} 天</span>
+              <span>{tx(`累计登录 ${stats.login_days} 天`, `${stats.login_days} login days`)}</span>
               <span className="membership-bar-dot" />
               <span>
-                审核共享 {stats.shared_books_total} 书 · {stats.shared_docs_total} 篇
+                {tx(`审核共享 ${stats.shared_books_total} 书 · ${stats.shared_docs_total} 篇`, `Shared ${stats.shared_books_total} books · ${stats.shared_docs_total} docs`)}
               </span>
             </div>
           ) : (
             <div className="membership-live-bar">
-              <span>登录 Holos 账号自动同步权益与解锁进度</span>
+              <span>{tx('登录 Holos 账号自动同步权益与解锁进度', 'Sign in with Holos to sync tier benefits & unlock progress')}</span>
               <button
                 type="button"
                 className="btn btn-sm btn-primary"
@@ -272,7 +281,7 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
                   onRequireAuth();
                 }}
               >
-                Holos 登录
+                {tx('Holos 登录', 'Holos Sign In')}
               </button>
             </div>
           )}
@@ -280,21 +289,22 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
 
         <div className={`membership-cards-grid cols-${visibleTiers.length}`}>
           {visibleTiers.map((tier) => {
-            const meta = TIER_PRESENTATION[tier.id];
+            const meta = tierPresentation[tier.id];
             if (!meta) return null;
             const prevTier = prevTierById.get(tier.id);
-            const prevMeta = prevTier ? TIER_PRESENTATION[prevTier.id] : undefined;
+            const prevMeta = prevTier ? tierPresentation[prevTier.id] : undefined;
             const prereqLocked = !!liveUser && !tier.unlocked && !!prevTier && !prevTier.unlocked;
             const reqRows = meta.requirements(stats);
             const isHighlighted = !!liveUser ? tier.current : !!meta.featured;
+            const tierDisplayTitle = lang === 'en' ? meta.enName : meta.zhName;
 
-            let ctaText = '未解锁';
-            if (!liveUser) ctaText = '登录后启用';
-            else if (tier.current) ctaText = '当前等级';
-            else if (tier.unlocked) ctaText = '已解锁';
-            else if (prereqLocked && prevMeta) ctaText = `需先解锁${prevMeta.zhName}`;
-            else if (meta.track === 'community') ctaText = '前往共享区';
-            else ctaText = '未解锁';
+            let ctaText = tx('未解锁', 'Locked');
+            if (!liveUser) ctaText = tx('登录后启用', 'Sign in to enable');
+            else if (tier.current) ctaText = tx('当前等级', 'Current Tier');
+            else if (tier.unlocked) ctaText = tx('已解锁', 'Unlocked');
+            else if (prereqLocked && prevMeta) ctaText = tx(`需先解锁${prevMeta.zhName}`, `Unlock ${prevMeta.enName} first`);
+            else if (meta.track === 'community') ctaText = tx('前往共享区', 'Go to Shared');
+            else ctaText = tx('未解锁', 'Locked');
 
             return (
               <article
@@ -305,12 +315,12 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
                   <span className="plan-en-tag">{meta.enName}</span>
                   {(tier.current || (tier.unlocked && liveUser)) && (
                     <span className={`plan-status-tag ${tier.current ? 'is-current' : 'is-unlocked'}`}>
-                      {tier.current ? '当前生效' : '已解锁'}
+                      {tier.current ? tx('当前生效', 'Active') : tx('已解锁', 'Unlocked')}
                     </span>
                   )}
                 </div>
 
-                <h3 className="plan-card-title">{meta.zhName}</h3>
+                <h3 className="plan-card-title">{tierDisplayTitle}</h3>
 
                 <button
                   type="button"
@@ -352,7 +362,7 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
                       {liveUser ? <Lock size={12} /> : <Check size={12} />}
                       <span>
                         {prereqLocked && prevMeta
-                          ? `先解锁「${prevMeta.zhName}」，且${meta.requirementNote}`
+                          ? tx(`先解锁「${prevMeta.zhName}」，且${meta.requirementNote}`, `Unlock "${prevMeta.enName}" first, and ${meta.requirementNote}`)
                           : meta.requirementNote}
                       </span>
                     </div>

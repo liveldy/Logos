@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { EXTRA_EN, EXTRA_ZH_CN } from './extra_dicts';
 import { storagePrefix } from '../config/edition';
 
 export type BuiltinLocale = 'zh-CN' | 'en';
@@ -98,6 +99,7 @@ export const ZH_CN_DICT: Record<string, string> = {
   'status.taskCountTitle': '当前任务队列',
   'status.empty': '暂无运行中的后台任务',
   'status.booksDocs': '{books} 书籍 · {docs} 文档',
+  ...EXTRA_ZH_CN,
 };
 
 export const EN_DICT: Record<string, string> = {
@@ -184,6 +186,7 @@ export const EN_DICT: Record<string, string> = {
   'status.taskCountTitle': 'Task Queue',
   'status.empty': 'No active background tasks',
   'status.booksDocs': '{books} books · {docs} docs',
+  ...EXTRA_EN,
 };
 
 export function getStoredLocale(): LocaleChoice {
@@ -248,13 +251,32 @@ export function translateKey(
   return tpl;
 }
 
-interface I18nCtxValue {
+export function translateText(
+  zh: string,
+  en?: string,
+  lang: LocaleChoice = getStoredLocale(),
+  customPack: CustomLanguagePack | null = getCustomLanguagePack(),
+  params?: Record<string, string | number>,
+): string {
+  let tpl =
+    (lang === 'custom' && (customPack?.strings?.[zh] || (en && customPack?.strings?.[en]))) ||
+    (lang === 'en' ? (en || zh) : zh);
+  if (params) {
+    for (const [pk, pv] of Object.entries(params)) {
+      tpl = tpl.split(`{${pk}}`).join(String(pv));
+    }
+  }
+  return tpl;
+}
+
+export interface I18nCtxValue {
   lang: LocaleChoice;
   setLang: (next: LocaleChoice) => void;
   customPack: CustomLanguagePack | null;
   importCustomPack: (pack: CustomLanguagePack) => void;
   clearCustomPack: () => void;
   t: (key: string, params?: Record<string, string | number>) => string;
+  tx: (zh: string, en?: string, params?: Record<string, string | number>) => string;
 }
 
 const I18nContext = createContext<I18nCtxValue>({
@@ -264,6 +286,7 @@ const I18nContext = createContext<I18nCtxValue>({
   importCustomPack: () => {},
   clearCustomPack: () => {},
   t: (k) => ZH_CN_DICT[k] || k,
+  tx: (zh) => zh,
 });
 
 export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -312,9 +335,15 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [lang, customPack],
   );
 
+  const tx = useCallback(
+    (zh: string, en?: string, params?: Record<string, string | number>) =>
+      translateText(zh, en, lang, customPack, params),
+    [lang, customPack],
+  );
+
   return React.createElement(
     I18nContext.Provider,
-    { value: { lang, setLang, customPack, importCustomPack, clearCustomPack, t } },
+    { value: { lang, setLang, customPack, importCustomPack, clearCustomPack, t, tx } },
     children,
   );
 };

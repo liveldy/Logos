@@ -30,11 +30,12 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { api, DEFAULT_WORKBENCH_TOOLS, handlePDFExportDelivery, isAbortError, loadMetaSearchPrefs, resolveArtifactUrl } from '../api';
+import { api, DEFAULT_WORKBENCH_TOOLS, getEffectiveMetaSearchPresets, handlePDFExportDelivery, isAbortError, loadMetaSearchPrefs, resolveArtifactUrl } from '../api';
 import { IS_PORTABLE_EDITION } from '../config/edition';
+import { translateText, useI18n } from '../i18n';
 import { parseLockError } from '../services/localLock';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
-import { Book, CloudUser, DiagramReplaceSource, DocSummary, Document, FeatureModelRoute, LockDescriptor, ToolExecutionRecord, ToolJob, ToolMeta, ToolResult, ToolWorkbenchTab, WorkbenchToolsConfig } from '../types';
+import { Book, CloudUser, DiagramReplaceSource, DocSummary, Document, FeatureModelRoute, LockDescriptor, MetaSearchPrefs, ToolExecutionRecord, ToolJob, ToolMeta, ToolResult, ToolWorkbenchTab, WorkbenchToolsConfig } from '../types';
 import { isDocEffectivelyArchived } from '../utils/bookUtils';
 import { taskStatus } from '../utils/taskStatus';
 import { CollabPanel } from './CollabPanel';
@@ -48,34 +49,40 @@ import { TeachingPanel } from './TeachingPanel';
 import { PasswordModal } from './PasswordModal';
 import { convertBlockToSFG, convertSFGToBlock, simplifyControlDiagram } from '../utils/controlDiagram';
 
-const DIAGRAM_ENGINE_GROUPS: Array<Array<{ value: string; label: string }>> = [
-  [
-    { value: 'd2', label: 'D2Go · 方框图' },
-    { value: 'mermaid', label: 'Mermaid · 流程图' },
-  ],
-  [
-    { value: 'mathplot', label: 'MathPlot2D · 2D函数图像' },
-    { value: 'plot3d', label: 'MathPlot3D · 3D函数图像' },
-    { value: 'geometry', label: 'Geometry · 欧氏几何作图' },
-    { value: 'vega-lite', label: 'VegaLite · 统计图表' },
-  ],
-  [
-    { value: 'mechanics', label: 'Mechanics · 电学-力学图' },
-    { value: 'vectorfield', label: 'Vectorfield · 电磁向量场' },
-    { value: 'wavedrom', label: 'WaveDrom · 数字逻辑时序' },
-    { value: 'chemistry', label: 'Chemistry · 化学实验装置' },
-    { value: 'geology', label: 'Geology · 地质学绘图' },
-    { value: 'block', label: 'Block · 控制学方框图' },
-    { value: 'sfg', label: 'SFG · 信号流图' },
-  ],
-  [
-    { value: 'draw', label: 'Draw · 自定义绘图' },
-  ],
-];
+function getDiagramEngineGroups(): Array<Array<{ value: string; label: string }>> {
+  return [
+    [
+      { value: 'd2', label: translateText('D2Go · 方框图', 'D2Go · Block Diagram') },
+      { value: 'mermaid', label: translateText('Mermaid · 流程图', 'Mermaid · Flowchart') },
+    ],
+    [
+      { value: 'mathplot', label: translateText('MathPlot2D · 2D函数图像', 'MathPlot2D · 2D Function Plot') },
+      { value: 'plot3d', label: translateText('MathPlot3D · 3D函数图像', 'MathPlot3D · 3D Surface Plot') },
+      { value: 'geometry', label: translateText('Geometry · 欧氏几何作图', 'Geometry · Euclidean Construction') },
+      { value: 'vega-lite', label: translateText('VegaLite · 统计图表', 'VegaLite · Statistical Chart') },
+    ],
+    [
+      { value: 'mechanics', label: translateText('Mechanics · 电学-力学图', 'Mechanics · Circuit & Mechanics') },
+      { value: 'vectorfield', label: translateText('Vectorfield · 电磁向量场', 'Vectorfield · EM Vector Field') },
+      { value: 'wavedrom', label: translateText('WaveDrom · 数字逻辑时序', 'WaveDrom · Timing Diagram') },
+      { value: 'chemistry', label: translateText('Chemistry · 化学实验装置', 'Chemistry · Lab Apparatus') },
+      { value: 'geology', label: translateText('Geology · 地质学绘图', 'Geology · Geological Profile') },
+      { value: 'block', label: translateText('Block · 控制学方框图', 'Block · Control Block Diagram') },
+      { value: 'sfg', label: translateText('SFG · 信号流图', 'SFG · Signal Flow Graph') },
+    ],
+    [
+      { value: 'draw', label: translateText('Draw · 自定义绘图', 'Draw · Freehand & Vector') },
+    ],
+  ];
+}
 
-const DIAGRAM_ENGINE_LABEL_MAP = new Map<string, string>(
-  DIAGRAM_ENGINE_GROUPS.flat().map((it) => [it.value, it.label]),
-);
+function getDiagramEngineLabel(val: string): string {
+  for (const grp of getDiagramEngineGroups()) {
+    const hit = grp.find((x) => x.value === val);
+    if (hit) return hit.label;
+  }
+  return val;
+}
 
 interface DiagramPreset {
   label: string;
@@ -484,6 +491,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   onOpenKBDoc,
   onKBRefresh,
 }) => {
+  const { tx } = useI18n();
   const [teachingFriendPrefill, setTeachingFriendPrefill] = useState('');
   const [collabFriendPrefill, setCollabFriendPrefill] = useState('');
   // 1. Document Converter (Import & PDF Export)
@@ -513,11 +521,15 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
       }
       const pageDesc =
         job.total_pages > 0
-          ? `${job.stage || '转换中'} (${job.processed_pages}/${job.total_pages} 页)`
-          : job.stage || '正在转换处理…';
+          ? tx('{{stage}} ({{done}}/{{total}} 页)', '{{stage}} ({{done}}/{{total}} pages)', {
+              stage: job.stage || tx('转换中', 'Converting'),
+              done: job.processed_pages,
+              total: job.total_pages,
+            })
+          : job.stage || tx('正在转换处理…', 'Converting…');
       if (!convTaskIdRef.current) {
         convTaskIdRef.current = taskStatus.start({
-          title: `文档转换：${job.filename || '处理中'}`,
+          title: tx('文档转换：{{name}}', 'Convert Doc: {{name}}', { name: job.filename || tx('处理中', 'Processing') }),
           detail: pageDesc,
           progress: job.progress,
         });
@@ -628,6 +640,8 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
 
   // 2. MetaSearch state
   const [searchQ, setSearchQ] = useState('');
+  const [msPrefsState, setMsPrefsState] = useState<MetaSearchPrefs>(() => loadMetaSearchPrefs());
+  const searchPresets = getEffectiveMetaSearchPresets(msPrefsState);
   const [searchPreset, setSearchPreset] = useState<string>(() => loadMetaSearchPrefs().default_preset);
   const [searchBusy, setSearchBusy] = useState(false);
   const [searchRes, setSearchRes] = useState<ToolResult | null>(null);
@@ -635,7 +649,9 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
 
   useEffect(() => {
     const syncSearchPrefs = () => {
-      setSearchPreset(loadMetaSearchPrefs().default_preset);
+      const next = loadMetaSearchPrefs();
+      setMsPrefsState(next);
+      setSearchPreset(next.default_preset);
     };
     window.addEventListener('logos-metasearch-prefs-changed', syncSearchPrefs);
     return () => window.removeEventListener('logos-metasearch-prefs-changed', syncSearchPrefs);
@@ -1213,10 +1229,13 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     const taskId = taskStatus.start({ title: '聚合检索', detail: `正在检索：${searchQ.trim()}` });
     try {
       const msPrefs = loadMetaSearchPrefs();
+      const presetsList = getEffectiveMetaSearchPresets(msPrefs);
+      const activeCombo = presetsList.find((p) => p.id === searchPreset);
       const res = await api.executeTool('meta_search', {
         query: searchQ.trim(),
         preset: searchPreset,
-        limit: msPrefs.default_limit,
+        limit: activeCombo?.limit || msPrefs.default_limit,
+        metasearch: msPrefs,
       });
       setSearchRes(res);
       taskStatus.finish(taskId, `聚合检索完成：${searchQ.trim()}`);
@@ -1346,26 +1365,26 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           className={`btn btn-sm ${activeTab === 'doc_convert' ? 'btn-primary' : ''}`}
           onClick={() => onTabChange('doc_convert')}
         >
-          <FileText size={14} /> 文档转换器
+          <FileText size={14} /> {tx('文档转换器', 'Doc Converter')}
         </button>
         <button
           className={`btn btn-sm ${activeTab === 'meta_search' ? 'btn-primary' : ''}`}
           onClick={() => onTabChange('meta_search')}
         >
-          <Globe size={14} /> 聚合搜索
+          <Globe size={14} /> {tx('聚合搜索', 'MetaSearch')}
         </button>
         <button
           className={`btn btn-sm ${activeTab === 'diagram_render' ? 'btn-primary' : ''}`}
           onClick={() => onTabChange('diagram_render')}
         >
-          <PenTool size={14} /> 科学绘图
+          <PenTool size={14} /> {tx('科学绘图', 'Diagrams')}
         </button>
         {workbenchTools.quiz && (
           <button
             className={`btn btn-sm ${activeTab === 'quiz' ? 'btn-primary' : ''}`}
             onClick={() => onTabChange('quiz')}
           >
-            <ClipboardCheck size={14} /> 测验
+            <ClipboardCheck size={14} /> {tx('测验', 'Quiz')}
           </button>
         )}
         {workbenchTools.memory && (
@@ -1373,7 +1392,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             className={`btn btn-sm ${activeTab === 'memory' ? 'btn-primary' : ''}`}
             onClick={() => onTabChange('memory')}
           >
-            <Brain size={14} /> 记忆
+            <Brain size={14} /> {tx('记忆', 'Memory')}
           </button>
         )}
         {!IS_PORTABLE_EDITION && workbenchTools.teaching && (
@@ -1381,7 +1400,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             className={`btn btn-sm ${activeTab === 'teaching' ? 'btn-primary' : ''}`}
             onClick={() => onTabChange('teaching')}
           >
-            <GraduationCap size={14} /> 教学 <span className="tool-beta-badge">测试</span>
+            <GraduationCap size={14} /> {tx('教学', 'Teaching')}
           </button>
         )}
         {!IS_PORTABLE_EDITION && workbenchTools.collab && (
@@ -1389,7 +1408,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             className={`btn btn-sm ${activeTab === 'collab' ? 'btn-primary' : ''}`}
             onClick={() => onTabChange('collab')}
           >
-            <Users size={14} /> 协作 <span className="tool-beta-badge">测试</span>
+            <Users size={14} /> {tx('协作', 'Collab')} <span className="tool-beta-badge">{tx('测试', 'Beta')}</span>
           </button>
         )}
         {customTools.length > 0 && (
@@ -1397,14 +1416,14 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             className={`btn btn-sm ${activeTab === 'custom' ? 'btn-primary' : ''}`}
             onClick={() => onTabChange('custom')}
           >
-            <Sparkles size={14} /> 扩展工具 ({customTools.length})
+            <Sparkles size={14} /> {tx(`扩展工具 (${customTools.length})`, `Extensions (${customTools.length})`)}
           </button>
         )}
         <button
           className={`btn btn-sm ${activeTab === 'history' ? 'btn-primary' : ''}`}
           onClick={() => onTabChange('history')}
         >
-          <History size={14} /> 调用记录
+          <History size={14} /> {tx('调用记录', 'History')}
         </button>
       </div>
 
@@ -1443,32 +1462,32 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                     className={`btn btn-sm ${convDir === 'import' ? 'btn-primary' : ''}`}
                     onClick={() => { setConvDir('import'); setConvRes(null); setConvErr(''); }}
                   >
-                    <FileUp size={13} /> 导入转换
+                    <FileUp size={13} /> {tx('导入转换', 'Import & Convert')}
                   </button>
                   <button
                     className={`btn btn-sm ${convDir === 'export_pdf' ? 'btn-primary' : ''}`}
                     onClick={() => { setConvDir('export_pdf'); setConvRes(null); setConvErr(''); }}
                   >
-                    <FileDown size={13} /> 导出 PDF
+                    <FileDown size={13} /> {tx('导出 PDF', 'Export PDF')}
                   </button>
                 </div>
 
                 {convDir === 'import' && (
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <CustomSelect className="select" style={{ width: 'auto', minWidth: 148 }} sheetTitle="选择识别模式" value={convMode} onChange={(e) => setConvMode(e.target.value)}>
-                      <option value="auto">智能混合</option>
-                      <option value="formula">纯公式识别</option>
-                      <option value="fast_ocr">纯文字 OCR</option>
-                      <option value="fast">PDF 原生提取</option>
-                      <option value="ocr_all">PDF 深度 OCR</option>
+                    <CustomSelect className="select" style={{ width: 'auto', minWidth: 148 }} sheetTitle={tx('选择识别模式', 'Recognition Mode')} value={convMode} onChange={(e) => setConvMode(e.target.value)}>
+                      <option value="auto">{tx('智能混合', 'Auto Hybrid')}</option>
+                      <option value="formula">{tx('纯公式识别', 'Formulas Only')}</option>
+                      <option value="fast_ocr">{tx('纯文字 OCR', 'Fast Text OCR')}</option>
+                      <option value="fast">{tx('PDF 原生提取', 'PDF Native Extract')}</option>
+                      <option value="ocr_all">{tx('PDF 深度 OCR', 'PDF Deep OCR')}</option>
                     </CustomSelect>
                     <input
                       className="input"
                       style={{ width: 150 }}
                       value={pageRange}
                       onChange={(e) => setPageRange(e.target.value)}
-                      placeholder="页码区间 如 1-5,8"
-                      title="仅 PDF 生效，支持如 1-3,5 或 4-"
+                      placeholder={tx('页码区间 如 1-5,8', 'Pages e.g. 1-5,8')}
+                      title={tx('仅 PDF 生效，支持如 1-3,5 或 4-', 'PDF page range, e.g. 1-3,5')}
                     />
                   </div>
                 )}
@@ -1477,7 +1496,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
               {convDir === 'import' ? (
                 <div style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap', alignItems: 'center' }}>
                   <label className="btn btn-primary" style={{ cursor: 'pointer' }}>
-                    <FileUp size={15} /> 选择图像 / PDF / Word / PPT / Excel
+                    <FileUp size={15} /> {tx('选择图像 / PDF / Word / PPT / Excel', 'Select Image / PDF / Office')}
                     <input
                       type="file"
                       hidden
@@ -1491,7 +1510,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
 
                   {window.LogosAndroidBridge?.takePhoto && (
                     <button className="btn" onClick={() => window.LogosAndroidBridge?.takePhoto?.()}>
-                      <Camera size={15} /> 拍照识题
+                      <Camera size={15} /> {tx('拍照识题', 'Camera OCR')}
                     </button>
                   )}
 
@@ -1510,10 +1529,10 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                           })
                         }
                       >
-                        <Eye size={14} /> 预览源文件
+                        <Eye size={14} /> {tx('预览源文件', 'Preview Source')}
                       </button>
                       <button className="btn" disabled={convBusy} onClick={runConvert}>
-                        <Play size={14} /> {convBusy ? '识别转换中...' : `重新转换: ${convFile.filename}`}
+                        <Play size={14} /> {convBusy ? tx('识别转换中...', 'Converting...') : `${tx('重新转换:', 'Re-convert:')} ${convFile.filename}`}
                       </button>
                     </>
                   )}
@@ -1526,28 +1545,28 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                       style={{ flex: 1, minWidth: 160 }}
                       value={pdfTitle}
                       onChange={(e) => setPdfTitle(e.target.value)}
-                      placeholder="PDF 文档标题"
+                      placeholder={tx('PDF 文档标题', 'PDF Title')}
                     />
                     <input
                       className="input"
                       style={{ width: 140 }}
                       value={pdfAuthor}
                       onChange={(e) => setPdfAuthor(e.target.value)}
-                      placeholder="作者"
+                      placeholder={tx('作者', 'Author')}
                     />
                     {hasActiveDoc && activeDocContent && (
                       <button
                         className="btn btn-sm"
                         onClick={() => {
-                          setPdfTitle(activeDocTitle || 'Logos 文档');
+                          setPdfTitle(activeDocTitle || 'Logos Document');
                           setPdfMarkdown(activeDocContent);
                         }}
                       >
-                        载入当前知识库文档
+                        {tx('载入当前知识库文档', 'Load Active Doc')}
                       </button>
                     )}
                     <button className="btn btn-primary" disabled={convBusy} onClick={runExportPDF}>
-                      <FileDown size={14} /> {convBusy ? '正在排版生成 PDF...' : '导出为 PDF'}
+                      <FileDown size={14} /> {convBusy ? tx('正在排版生成 PDF...', 'Generating PDF...') : tx('导出为 PDF', 'Export PDF')}
                     </button>
                   </div>
                   <textarea
@@ -1555,7 +1574,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                     rows={8}
                     value={pdfMarkdown}
                     onChange={(e) => setPdfMarkdown(e.target.value)}
-                    placeholder="输入 Markdown + LaTeX + 图形代码块内容，一键导出 A4 排版 PDF..."
+                    placeholder={tx('输入 Markdown + LaTeX + 图形代码块内容，一键导出 A4 排版 PDF...', 'Enter Markdown + LaTeX + diagram blocks to export formatted A4 PDF...')}
                   />
                 </div>
               )}
@@ -1686,18 +1705,25 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                 <input
                   className="input"
                   style={{ flex: 1, minWidth: 220 }}
-                  placeholder="输入关键词进行多引擎检索..."
+                  placeholder={tx('输入关键词进行多引擎检索...', 'Enter keywords for multi-engine search...')}
                   value={searchQ}
                   onChange={(e) => setSearchQ(e.target.value)}
                 />
-                <CustomSelect className="select" style={{ width: 150 }} sheetTitle="选择搜索范围" value={searchPreset} onChange={(e) => setSearchPreset(e.target.value)}>
-                  <option value="all">全引擎聚合</option>
-                  <option value="web">通用网页</option>
-                  <option value="academic">学术论文 & 百科</option>
-                  <option value="code">GitHub & 技术</option>
+                <CustomSelect
+                  className="select"
+                  style={{ width: 'auto', minWidth: 165 }}
+                  sheetTitle={tx('选择搜索引擎组合', 'Select Engine Combination')}
+                  value={searchPresets.some((p) => p.id === searchPreset) ? searchPreset : searchPresets[0]?.id || 'all'}
+                  onChange={(e) => setSearchPreset(e.target.value)}
+                >
+                  {searchPresets.map((pr) => (
+                    <option key={pr.id} value={pr.id}>
+                      {pr.name} ({pr.engines.length})
+                    </option>
+                  ))}
                 </CustomSelect>
                 <button className="btn btn-primary" type="submit" disabled={searchBusy}>
-                  <Search size={15} /> {searchBusy ? '检索中...' : '聚合搜索'}
+                  <Search size={15} /> {searchBusy ? tx('检索中...', 'Searching...') : tx('聚合搜索', 'Search')}
                 </button>
               </div>
               {searchErr && <div style={{ color: 'var(--danger)', fontSize: 13 }}>{searchErr}</div>}
@@ -1710,9 +1736,9 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                     <span
                       key={st.engine}
                       className={`badge ${st.error ? 'badge-warn' : 'badge-ok'}`}
-                      title={st.error || `${st.count} 条 · ${st.duration_ms}ms`}
+                      title={st.error || tx('{{count}} 条 · {{ms}}ms', '{{count}} items · {{ms}}ms', { count: st.count, ms: st.duration_ms })}
                     >
-                      {st.engine}: {st.error ? '跳过' : `${st.count}条 (${st.duration_ms}ms)`}
+                      {st.engine}: {st.error ? tx('跳过', 'Skipped') : `${st.count}${tx('条', '')} (${st.duration_ms}ms)`}
                     </span>
                   ))}
                   <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
@@ -1721,7 +1747,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                         className="btn btn-sm"
                         onClick={() => onInsertToDoc('\n\n' + (searchRes.markdown_snippet || ''))}
                       >
-                        插入引用至笔记
+                        {tx('插入引用至笔记', 'Insert Citations')}
                       </button>
                     )}
                     <button
@@ -1732,7 +1758,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                         )
                       }
                     >
-                      <Sparkles size={13} /> 让助手深度总结
+                      <Sparkles size={13} /> {tx('让助手深度总结', 'Summarize with AI')}
                     </button>
                   </div>
                 </div>
@@ -1803,19 +1829,19 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                     className={`btn btn-sm ${diagMode === 'visual' ? 'btn-primary' : ''}`}
                     onClick={() => setDiagMode('visual')}
                   >
-                    <PenTool size={13} /> 可视化
+                    <PenTool size={13} /> {tx('可视化', 'Visual')}
                   </button>
                   <button
                     className={`btn btn-sm ${diagMode === 'code' ? 'btn-primary' : ''}`}
                     onClick={() => setDiagMode('code')}
                   >
-                    <Code2 size={13} /> 源码
+                    <Code2 size={13} /> {tx('源码', 'Code')}
                   </button>
                   <button
                     className={`btn btn-sm ${diagMode === 'from_image' ? 'btn-primary' : ''}`}
                     onClick={() => setDiagMode('from_image')}
                   >
-                    <ImageIcon size={13} /> 图片转码
+                    <ImageIcon size={13} /> {tx('图片转码', 'From Image')}
                   </button>
                 </div>
 
@@ -1827,7 +1853,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                       <button
                         type="button"
                         onClick={() => setDiagReplaceSource(null)}
-                        title="解除原图关联"
+                        title={tx('解除原图关联', 'Unlink source diagram')}
                       >
                         <X size={11} />
                       </button>
@@ -1837,7 +1863,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                       disabled={diagReplaceBusy}
                       onClick={() => void saveReplaceDocDiagram()}
                     >
-                      <Save size={13} /> {diagReplaceBusy ? '保存中...' : '保存替换原图'}
+                      <Save size={13} /> {diagReplaceBusy ? tx('保存中...', 'Saving...') : tx('保存替换原图', 'Replace in Doc')}
                     </button>
                   </div>
                 ) : diagMode === 'from_image' && diagImgSummary ? (
@@ -1849,7 +1875,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                 <div className="diag-img-dropzone">
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                     <label className="btn btn-primary btn-sm" style={{ cursor: 'pointer' }}>
-                      <FileUp size={13} /> 选择图片
+                      <FileUp size={13} /> {tx('选择图片', 'Choose Image')}
                       <input
                         type="file"
                         hidden
@@ -1865,33 +1891,33 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                       className="btn btn-sm"
                       disabled={diagImgBusy}
                       onClick={() => void handleDiagClipboardPaste()}
-                      title="粘贴图片 (Ctrl+V)"
+                      title={tx('粘贴图片 (Ctrl+V)', 'Paste image (Ctrl+V)')}
                     >
-                      <ClipboardPaste size={13} /> 粘贴
+                      <ClipboardPaste size={13} /> {tx('粘贴', 'Paste')}
                     </button>
                     {window.LogosAndroidBridge?.takePhoto && (
                       <button className="btn btn-sm" onClick={() => window.LogosAndroidBridge?.takePhoto?.()}>
-                        <Camera size={13} /> 拍照
+                        <Camera size={13} /> {tx('拍照', 'Camera')}
                       </button>
                     )}
                     <CustomSelect
                       className="select"
                       style={{ width: 'auto', minWidth: 156 }}
-                      sheetTitle="选择目标图形引擎"
+                      sheetTitle={tx('选择目标图形引擎', 'Select Target Engine')}
                       value={diagImgTarget}
                       onChange={(e) => setDiagImgTarget(e.target.value)}
                     >
-                      <option value="auto">自动识别</option>
-                      <option value="d2">D2Go · 方框图</option>
-                      <option value="mermaid">Mermaid · 流程图</option>
-                      <option value="mathplot">MathPlot2D · 2D函数</option>
-                      <option value="geometry">Geometry · 几何作图</option>
-                      <option value="mechanics">Mechanics · 电学-力学图</option>
-                      <option value="chemistry">Chemistry · 化学实验装置</option>
-                      <option value="geology">Geology · 地质学绘图</option>
-                      <option value="block">Block · 控制学方框图</option>
-                      <option value="sfg">SFG · 信号流图</option>
-                      <option value="draw">Draw · 自定义绘图</option>
+                      <option value="auto">{tx('自动识别', 'Auto Detect')}</option>
+                      <option value="d2">{tx('D2Go · 方框图', 'D2Go · Block Diagram')}</option>
+                      <option value="mermaid">{tx('Mermaid · 流程图', 'Mermaid · Flowchart')}</option>
+                      <option value="mathplot">{tx('MathPlot2D · 2D函数', 'MathPlot2D · 2D Plot')}</option>
+                      <option value="geometry">{tx('Geometry · 几何作图', 'Geometry · Construction')}</option>
+                      <option value="mechanics">{tx('Mechanics · 电学-力学图', 'Mechanics · Circuit/Mech')}</option>
+                      <option value="chemistry">{tx('Chemistry · 化学实验装置', 'Chemistry · Apparatus')}</option>
+                      <option value="geology">{tx('Geology · 地质学绘图', 'Geology · Profile')}</option>
+                      <option value="block">{tx('Block · 控制学方框图', 'Block · Control Block')}</option>
+                      <option value="sfg">{tx('SFG · 信号流图', 'SFG · Signal Flow')}</option>
+                      <option value="draw">{tx('Draw · 自定义绘图', 'Draw · Freehand')}</option>
                     </CustomSelect>
                     <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: 'var(--text-muted)', cursor: 'pointer' }}>
                       <input
@@ -1899,7 +1925,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                         checked={diagImgUseLLM}
                         onChange={(e) => setDiagImgUseLLM(e.target.checked)}
                       />
-                      AI 识图
+                      {tx('AI 识图', 'AI Vision')}
                     </label>
                     {diagImgUseLLM && (
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -1918,7 +1944,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                             setDiagImgVisionModel(e.target.value);
                             localStorage.setItem('logos_diag_vision_model', e.target.value);
                           }}
-                          placeholder="或覆盖视觉模型ID"
+                          placeholder={tx('或覆盖视觉模型ID', 'Override vision model ID')}
                         />
                       </div>
                     )}
@@ -1930,11 +1956,11 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                       style={{ flex: 1, minWidth: 180 }}
                       value={diagImgHints}
                       onChange={(e) => setDiagImgHints(e.target.value)}
-                      placeholder="补充说明（可选）"
+                      placeholder={tx('补充说明（可选）', 'Additional notes (optional)')}
                     />
                     {diagImgFile && (
                       <button className="btn btn-sm btn-primary" disabled={diagImgBusy} onClick={() => void rerunDiagImage()}>
-                        <Play size={13} /> {diagImgBusy ? '识别中...' : '重新识别'}
+                        <Play size={13} /> {diagImgBusy ? tx('识别中...', 'Recognizing...') : tx('重新识别', 'Recognize Again')}
                       </button>
                     )}
                   </div>
@@ -1947,14 +1973,14 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                         style={{ maxHeight: 110, maxWidth: '100%', borderRadius: 6, border: '1px solid var(--border)', background: '#fff' }}
                       />
                       <span className="mono" style={{ fontSize: 12, color: diagErr ? 'var(--danger)' : 'var(--text-muted)' }}>
-                        {diagImgBusy ? '识别中...' : diagErr || diagImgFile.filename}
+                        {diagImgBusy ? tx('识别中...', 'Recognizing...') : diagErr || diagImgFile.filename}
                       </span>
                       {diagImgSummary && !diagImgBusy && (
                         <button
                           className="btn btn-sm btn-primary"
                           onClick={() => setDiagMode('visual')}
                         >
-                          <PenTool size={13} /> 可视化编辑
+                          <PenTool size={13} /> {tx('可视化编辑', 'Visual Edit')}
                         </button>
                       )}
                     </div>
@@ -1971,12 +1997,12 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                     aria-expanded={engineMenuOpen}
                     onClick={() => setEngineMenuOpen((v) => !v)}
                   >
-                    <span>{DIAGRAM_ENGINE_LABEL_MAP.get(diagEngine) || diagEngine}</span>
+                    <span>{getDiagramEngineLabel(diagEngine)}</span>
                     <ChevronDown size={14} style={{ flexShrink: 0, color: 'var(--text-muted)' }} />
                   </button>
                   {engineMenuOpen && (
                     <div className="doc-ctx-menu diag-engine-menu" role="listbox">
-                      {DIAGRAM_ENGINE_GROUPS.map((grp, gIdx) => (
+                      {getDiagramEngineGroups().map((grp, gIdx) => (
                         <React.Fragment key={gIdx}>
                           {gIdx > 0 && <div className="doc-ctx-sep" />}
                           {grp.map((opt) => (
@@ -2013,7 +2039,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                   style={{ flex: 1, minWidth: 160 }}
                   value={diagTitle}
                   onChange={(e) => setDiagTitle(e.target.value)}
-                  placeholder="标题"
+                  placeholder={tx('标题', 'Title')}
                 />
                 {(diagEngine === 'block' || diagEngine === 'sfg') && (
                   <>
@@ -2025,15 +2051,15 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                         if (diagEngine === 'block') {
                           const r = convertBlockToSFG(diagCode);
                           setDiagCode(r.code, 'sfg');
-                          setDiagCtrlNote(`信号流图 · ${r.model.nodes.length} 节点 / ${r.model.edges.length} 支路`);
+                          setDiagCtrlNote(tx('信号流图 · {{n}} 节点 / {{e}} 支路', 'Signal Flow Graph · {{n}} nodes / {{e}} branches', { n: r.model.nodes.length, e: r.model.edges.length }));
                         } else {
                           const r = convertSFGToBlock(diagCode);
                           setDiagCode(r.code, 'block');
-                          setDiagCtrlNote(`控制方框图 · ${r.model.nodes.length} 元素`);
+                          setDiagCtrlNote(tx('控制方框图 · {{n}} 元素', 'Control Block Diagram · {{n}} blocks', { n: r.model.nodes.length }));
                         }
                       }}
                     >
-                      <ArrowLeftRight size={13} /> {diagEngine === 'block' ? '转为信号流图' : '转为方框图'}
+                      <ArrowLeftRight size={13} /> {diagEngine === 'block' ? tx('转为信号流图', 'Convert to SFG') : tx('转为方框图', 'Convert to Block')}
                     </button>
                     <button
                       type="button"
@@ -2042,14 +2068,14 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                         setDiagErr('');
                         const sr = simplifyControlDiagram(diagEngine as 'block' | 'sfg', diagCode);
                         setDiagCode(sr.simplifiedCode, diagEngine);
-                        const fpList = sr.forwardPaths.map((p, i) => `$P_{${i + 1}}=${p.gain}$ ($\\Delta_{${i + 1}}=${p.cofactor}$)`).join('； ') || '无';
-                        const loopList = sr.loops.map((l, i) => `$L_{${i + 1}}=${l.gain}$`).join('； ') || '无';
+                        const fpList = sr.forwardPaths.map((p, i) => `$P_{${i + 1}}=${p.gain}$ ($\\Delta_{${i + 1}}=${p.cofactor}$)`).join('; ') || tx('无', 'None');
+                        const loopList = sr.loops.map((l, i) => `$L_{${i + 1}}=${l.gain}$`).join('; ') || tx('无', 'None');
                         setDiagCtrlNote(
-                          `$$T(s) = ${sr.transferFunction}$$\n- **前向通路 (${sr.forwardPaths.length})：** ${fpList}\n- **特征回路 (${sr.loops.length})：** ${loopList}，$\\Delta = ${sr.delta}$`,
+                          `$$T(s) = ${sr.transferFunction}$$\n- **${tx('前向通路', 'Forward Paths')} (${sr.forwardPaths.length}):** ${fpList}\n- **${tx('特征回路', 'Feedback Loops')} (${sr.loops.length}):** ${loopList}, $\\Delta = ${sr.delta}$`,
                         );
                       }}
                     >
-                      <Sparkles size={13} /> 化简·梅森求解
+                      <Sparkles size={13} /> {tx('化简·梅森求解', 'Simplify · Mason')}
                     </button>
                   </>
                 )}
@@ -2068,16 +2094,16 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                       setDiagCode('');
                     }
                   }}
-                  title="清空当前绘图源码与画布内容"
+                  title={tx('清空当前绘图源码与画布内容', 'Clear diagram code and canvas')}
                 >
-                  <Trash2 size={13} /> 清空画布
+                  <Trash2 size={13} /> {tx('清空画布', 'Clear')}
                 </button>
                 <button
                   type="button"
                   className="btn btn-sm"
                   onClick={() => diagPreviewCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })}
                 >
-                  <ArrowDown size={13} /> 即时预览
+                  <ArrowDown size={13} /> {tx('即时预览', 'Live Preview')}
                 </button>
               </div>
               {diagCtrlNote && (
@@ -2124,21 +2150,21 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
 
             <div ref={diagPreviewCardRef} className="diagram-card" style={{ margin: 0 }}>
               <div className="diagram-card-head" style={{ flexWrap: 'wrap', gap: 6 }}>
-                <span>即时预览 · {diagEngine.toUpperCase()}</span>
+                <span>{tx('即时预览', 'Live Preview')} · {diagEngine.toUpperCase()}</span>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   <button className="btn btn-sm" onClick={() => void downloadSVG()}>
-                    <Download size={13} /> 导出 SVG
+                    <Download size={13} /> {tx('导出 SVG', 'Export SVG')}
                   </button>
                   <button className="btn btn-sm" onClick={() => void downloadPNG()}>
-                    <ImageIcon size={13} /> 导出 PNG
+                    <ImageIcon size={13} /> {tx('导出 PNG', 'Export PNG')}
                   </button>
                   {onShareImageBlob && (
                     <button
                       className="btn btn-sm"
                       onClick={() => void sharePNGToZone()}
-                      title="发布该图像到共享区"
+                      title={tx('发布该图像到共享区', 'Share diagram to Shared Zone')}
                     >
-                      <Share2 size={13} /> 共享图像
+                      <Share2 size={13} /> {tx('共享图像', 'Share Image')}
                     </button>
                   )}
                   {diagReplaceSource && onReplaceInDoc && (
@@ -2147,7 +2173,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                       disabled={diagReplaceBusy}
                       onClick={() => void saveReplaceDocDiagram()}
                     >
-                      <Save size={13} /> {diagReplaceBusy ? '保存中...' : '保存替换原图'}
+                      <Save size={13} /> {diagReplaceBusy ? tx('保存中...', 'Saving...') : tx('保存替换原图', 'Replace in Doc')}
                     </button>
                   )}
                   {hasActiveDoc && (
@@ -2155,7 +2181,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                       className={`btn btn-sm ${diagReplaceSource ? '' : 'btn-primary'}`}
                       onClick={() => onInsertToDoc(`\n\n\`\`\`${diagEngine}\n${diagCode}\n\`\`\`\n`)}
                     >
-                      <PlusCircle size={13} /> 插入当前文档
+                      <PlusCircle size={13} /> {tx('插入当前文档', 'Insert into Doc')}
                     </button>
                   )}
                 </div>
@@ -2244,10 +2270,21 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
               }}
               onOpenQuizDoc={(docId, ctx) => {
                 if (!workbenchTools.quiz) return;
-                void api
-                  .getCloudDoc(docId)
-                  .then((d) => {
-                    setQuizImportMd(d.content);
+                const fetchQuizContent = async (): Promise<{ title: string; content: string }> => {
+                  if (ctx?.courseId) {
+                    try {
+                      const cd = await api.getTeachingCourseDoc(ctx.courseId, docId);
+                      return { title: cd.title, content: cd.content_md };
+                    } catch {
+                      // fallback to legacy external KB doc if created prior to v1.9.0
+                    }
+                  }
+                  const d = await api.getCloudDoc(docId);
+                  return { title: d.title, content: d.content };
+                };
+                void fetchQuizContent()
+                  .then((qDoc) => {
+                    setQuizImportMd(qDoc.content);
                     setQuizImportNonce((n) => n + 1);
                     setTeachingQuizSession(
                       ctx
@@ -2257,7 +2294,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                             lessonId: ctx.lessonId,
                             lessonTitle: ctx.lessonTitle,
                             quizDocId: docId,
-                            quizTitle: ctx.quizTitle || d.title,
+                            quizTitle: ctx.quizTitle || qDoc.title,
                             mode: 'per_question',
                           }
                         : null,
@@ -2287,18 +2324,18 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
         {activeTab === 'history' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>工具调用历史</span>
-              <button className="btn btn-sm" onClick={loadHistory}>刷新</button>
+              <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>{tx('工具调用历史', 'Tool Execution History')}</span>
+              <button className="btn btn-sm" onClick={loadHistory}>{tx('刷新', 'Refresh')}</button>
             </div>
             {history.length === 0 ? (
-              <div style={{ padding: 30, textAlign: 'center', color: 'var(--text-muted)' }}>暂无调用记录</div>
+              <div style={{ padding: 30, textAlign: 'center', color: 'var(--text-muted)' }}>{tx('暂无调用记录', 'No tool history yet')}</div>
             ) : (
               history.map((h) => (
                 <div key={h.id} className="msg-bubble" style={{ alignSelf: 'stretch' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <span className={`badge ${h.caller === 'assistant' ? 'badge-warn' : 'badge-ok'}`}>
-                        {h.caller === 'assistant' ? '🤖 助手调用' : '👤 用户调用'}
+                        {h.caller === 'assistant' ? tx('🤖 助手调用', '🤖 Assistant') : tx('👤 用户调用', '👤 User')}
                       </span>
                       <strong>{h.tool_id}</strong>
                       <span style={{ fontSize: 12, color: 'var(--text-faint)' }}>{h.duration_ms}ms</span>
@@ -2327,7 +2364,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                           }
                         }}
                       >
-                        在工具台打开
+                        {tx('在工具台打开', 'Open in Workbench')}
                       </button>
                     )}
                   </div>
@@ -2344,7 +2381,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {customTools.length === 0 ? (
               <div style={{ padding: 30, textAlign: 'center', color: 'var(--text-muted)' }}>
-                暂无 Holos 扩展自定义工具，管理员可在 Holos 控制台新增工具链。
+                {tx('暂无 Holos 扩展自定义工具，管理员可在 Holos 控制台新增工具链。', 'No Holos custom tools configured yet.')}
               </div>
             ) : (
               (() => {
@@ -2356,12 +2393,12 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                     const txt = customArgsJson.trim() || '{}';
                     const v = JSON.parse(txt);
                     if (!v || typeof v !== 'object' || Array.isArray(v)) {
-                      setCustomErr('参数必须为 JSON 对象');
+                      setCustomErr(tx('参数必须为 JSON 对象', 'Arguments must be a JSON object'));
                       return;
                     }
                     parsed = v;
                   } catch {
-                    setCustomErr('JSON 参数格式错误');
+                    setCustomErr(tx('JSON 参数格式错误', 'Invalid JSON arguments'));
                     return;
                   }
                   setCustomBusy(true);
@@ -2370,13 +2407,13 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                   try {
                     const res = await api.executeTool(cur.id, parsed);
                     setCustomRes(res);
-                    if (!res.ok) setCustomErr(res.summary || '执行失败');
+                    if (!res.ok) setCustomErr(res.summary || tx('执行失败', 'Execution failed'));
                   } catch (e: any) {
                     const lock = parseLockError(e, 'cloud');
                     if (lock) {
                       setToolPwdModal({ lock, retry: runCustomTool });
                     }
-                    setCustomErr(e?.message || '工具执行失败');
+                    setCustomErr(e?.message || tx('工具执行失败', 'Tool execution failed'));
                   } finally {
                     setCustomBusy(false);
                   }
@@ -2387,7 +2424,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                         <CustomSelect
                           className="select"
-                          sheetTitle="选择自定义工具"
+                          sheetTitle={tx('选择自定义工具', 'Select Custom Tool')}
                           value={cur.id}
                           onChange={(e) => {
                             setSelectedCustomToolId(e.target.value);
@@ -2409,11 +2446,11 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                       )}
                       {cur.schema && (
                         <div style={{ fontSize: 11.5, color: 'var(--text-faint)' }}>
-                          参数 Schema：<code>{JSON.stringify(cur.schema)}</code>
+                          {tx('参数 Schema：', 'Parameter Schema: ')}<code>{JSON.stringify(cur.schema)}</code>
                         </div>
                       )}
                       <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5 }}>
-                        <span style={{ color: 'var(--text-muted)' }}>调用参数 (JSON)</span>
+                        <span style={{ color: 'var(--text-muted)' }}>{tx('调用参数 (JSON)', 'Arguments (JSON)')}</span>
                         <textarea
                           rows={5}
                           value={customArgsJson}
@@ -2424,7 +2461,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                       </label>
                       <div style={{ display: 'flex', gap: 8 }}>
                         <button className="btn btn-primary" disabled={customBusy} onClick={runCustomTool}>
-                          <Play size={14} /> {customBusy ? '执行中...' : '运行工具'}
+                          <Play size={14} /> {customBusy ? tx('执行中...', 'Running...') : tx('运行工具', 'Run Tool')}
                         </button>
                       </div>
                       {customErr && <div style={{ color: 'var(--danger)', fontSize: 12.5 }}>{customErr}</div>}

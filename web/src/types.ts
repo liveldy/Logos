@@ -734,23 +734,40 @@ export interface NotificationSettings {
   background_run: boolean;
 }
 
-export type MetaSearchEngineId =
-  | 'searxng'
-  | 'bing'
-  | 'baidu'
-  | 'sogou'
-  | 'wikipedia'
-  | 'github'
-  | 'openalex'
-  | 'arxiv';
+export type MetaSearchEngineKind = 'builtin' | 'searxng' | 'json_api' | 'rss' | 'html_generic';
 
-export type MetaSearchPreset = 'all' | 'web' | 'academic' | 'code';
+export type MetaSearchEngineId = string;
+
+export type MetaSearchPreset = string;
+
+export interface MetaSearchEngineSpec {
+  id: string;
+  name: string;
+  group?: string;
+  kind: MetaSearchEngineKind;
+  url_template?: string;
+  enabled: boolean;
+  builtin?: boolean;
+  json_results_path?: string;
+  json_title_field?: string;
+  json_url_field?: string;
+  json_snippet_field?: string;
+}
+
+export interface MetaSearchPresetSpec {
+  id: string;
+  name: string;
+  engines: string[];
+  limit?: number;
+}
 
 export interface MetaSearchPrefs {
   enabled_engines: MetaSearchEngineId[];
   default_preset: MetaSearchPreset;
   default_limit: number;
   searxng_url: string;
+  custom_engines?: MetaSearchEngineSpec[];
+  presets?: MetaSearchPresetSpec[];
 }
 
 export interface TranslatePair {
@@ -957,10 +974,52 @@ export interface TeachingResource {
   created_at: string;
 }
 
+export interface TeachingCourseBook {
+  id: string;
+  course_id: string;
+  section: 'syllabus' | 'lectures' | 'quizzes' | 'notes' | 'custom' | string;
+  title: string;
+  description: string;
+  sort_order: number;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TeachingCourseDoc {
+  id: string;
+  course_id: string;
+  book_id: string;
+  lesson_id: string;
+  doc_kind: 'plan' | 'lecture' | 'exercise' | 'quiz' | 'note' | 'report' | string;
+  title: string;
+  content_md: string;
+  summary: string;
+  sort_order: number;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TeachingSubAgentReport {
+  id: string;
+  lesson_id: string;
+  lesson_title: string;
+  status?: string;
+  grasp_score?: number;
+  summary: string;
+  strengths?: string[];
+  blockers?: string[];
+  suggested_plan_adjust?: string;
+  reported_by: string;
+  created_at: string;
+}
+
 export interface TeachingMessage {
   id: string;
   course_id: string;
   lesson_id: string;
+  thread_type?: 'coordinator' | 'lesson' | string;
   sender_id: string;
   sender_type: 'human' | 'ai';
   sender_name: string;
@@ -973,6 +1032,8 @@ export interface TeachingMessage {
 export interface TeachingCourseDetail {
   course: TeachingCourse;
   lessons: TeachingLesson[];
+  books?: TeachingCourseBook[];
+  docs?: TeachingCourseDoc[];
   resources: TeachingResource[];
   messages: TeachingMessage[];
 }

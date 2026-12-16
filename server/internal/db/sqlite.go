@@ -667,8 +667,44 @@ func migrate(db *sql.DB) error {
 		`ALTER TABLE reading_insights ADD COLUMN study_minutes INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE reading_insights ADD COLUMN study_note TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE reading_insights ADD COLUMN study_generated_at TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE teaching_messages ADD COLUMN thread_type TEXT NOT NULL DEFAULT 'lesson'`,
 	} {
 		_, _ = db.Exec(alt)
+	}
+	for _, stmt := range []string{
+		`CREATE TABLE IF NOT EXISTS teaching_books (
+			id TEXT PRIMARY KEY,
+			course_id TEXT NOT NULL,
+			section TEXT NOT NULL DEFAULT 'notes',
+			title TEXT NOT NULL,
+			description TEXT NOT NULL DEFAULT '',
+			sort_order INTEGER NOT NULL DEFAULT 0,
+			created_by TEXT NOT NULL DEFAULT 'ai',
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_teach_books_course ON teaching_books(course_id, sort_order ASC, created_at ASC);`,
+		`CREATE TABLE IF NOT EXISTS teaching_docs (
+			id TEXT PRIMARY KEY,
+			course_id TEXT NOT NULL,
+			book_id TEXT NOT NULL,
+			lesson_id TEXT NOT NULL DEFAULT '',
+			doc_kind TEXT NOT NULL DEFAULT 'note',
+			title TEXT NOT NULL,
+			content_md TEXT NOT NULL DEFAULT '',
+			summary TEXT NOT NULL DEFAULT '',
+			sort_order INTEGER NOT NULL DEFAULT 0,
+			created_by TEXT NOT NULL DEFAULT 'ai',
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_teach_docs_course ON teaching_docs(course_id, book_id, sort_order ASC, created_at ASC);`,
+		`CREATE INDEX IF NOT EXISTS idx_teach_msgs_thread ON teaching_messages(course_id, thread_type, lesson_id, created_at ASC);`,
+		`UPDATE teaching_messages SET thread_type = 'coordinator' WHERE lesson_id = '' AND thread_type <> 'coordinator'`,
+	} {
+		if _, err := db.Exec(stmt); err != nil {
+			return fmt.Errorf("migration v1.9.0 teaching failed: %w", err)
+		}
 	}
 	return nil
 }

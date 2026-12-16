@@ -32,6 +32,7 @@ import { CustomSelect } from './CustomSelect';
 import { isDocEffectivelyArchived } from '../utils/bookUtils';
 import { MarkdownLatexView } from './MarkdownLatexView';
 import { ModelRoutePicker } from './ModelRoutePicker';
+import { useI18n } from '../i18n';
 
 interface Props {
   cloudUser: CloudUser | null;
@@ -73,6 +74,7 @@ export const CollabPanel: React.FC<Props> = ({
   onKBRefresh,
 }) => {
   const dialog = useDialog();
+  const { tx } = useI18n();
 
   const [projects, setProjects] = useState<CollabProject[]>([]);
   const [friends, setFriends] = useState<FriendEntry[]>([]);
@@ -121,7 +123,7 @@ export const CollabPanel: React.FC<Props> = ({
       if (fOv?.friends) setFriends(fOv.friends);
       if (!activeId && pList.length > 0) setActiveId(pList[0].id);
     } catch (e: any) {
-      dialog.toast(e?.message || '加载协作项目失败', 'error');
+      dialog.toast(e?.message || tx('加载协作项目失败', 'Failed to load collaboration projects'), 'error');
     } finally {
       setLoadingList(false);
     }
@@ -146,7 +148,7 @@ export const CollabPanel: React.FC<Props> = ({
           }
         }
       } catch (e: any) {
-        dialog.toast(e?.message || '加载协作详情失败', 'error');
+        dialog.toast(e?.message || tx('加载协作详情失败', 'Failed to load collaboration details'), 'error');
       }
     },
     [cloudUser?.id, activeDocId, draftDirty],
@@ -195,12 +197,12 @@ export const CollabPanel: React.FC<Props> = ({
     return (
       <div style={{ padding: 30, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
         <Users size={34} color="var(--accent)" />
-        <strong style={{ fontSize: 16 }}>多人与多 AI 协作工坊</strong>
+        <strong style={{ fontSize: 16 }}>{tx('多人与多 AI 协作工坊', 'Multi-User & Multi-AI Collaboration')}</strong>
         <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)', maxWidth: 440, lineHeight: 1.6 }}>
-          邀请好友共同编写知识库书籍与文档，各位好友配置的大模型 AI 也可作为团队协作者加入讨论、审校一致性、并生成可对比合并的章节提案。
+          {tx('邀请好友共同编写知识库书籍与文档，各位好友配置的大模型 AI 也可作为团队协作者加入讨论、审校一致性、并生成可对比合并的章节提案。', 'Collaborate with friends and each member\'s configured AI to co-author Library books, review consistency, and merge diff proposals.')}
         </p>
         <button type="button" className="btn btn-primary" onClick={onRequireAuth}>
-          通过 Holos 登录启用
+          {tx('通过 Holos 登录启用', 'Sign In with Holos')}
         </button>
       </div>
     );
@@ -229,9 +231,9 @@ export const CollabPanel: React.FC<Props> = ({
       await loadAll();
       setActiveId(det.project.id);
       setDetail(det);
-      dialog.toast('协作空间已创建并通知受邀好友', 'success');
+      dialog.toast(tx('协作空间已创建并通知受邀好友', 'Workspace created and invitations sent'), 'success');
     } catch (err: any) {
-      dialog.toast(err?.message || '创建协作项目失败', 'error');
+      dialog.toast(err?.message || tx('创建协作项目失败', 'Failed to create project'), 'error');
     } finally {
       setCreating(false);
     }
@@ -248,9 +250,9 @@ export const CollabPanel: React.FC<Props> = ({
     if (!detail || !activeDoc) return;
     if (asProposal || !canDirectEdit || lockedByOther) {
       const summary = await dialog.prompt({
-        title: '提交变更提案',
-        message: '请输入本次协同修订摘要：',
-        defaultValue: `${cloudUser.display_name || cloudUser.username} 的协同修订`,
+        title: tx('提交变更提案', 'Submit Proposal'),
+        message: tx('请输入本次协同修订摘要：', 'Describe your revision:'),
+        defaultValue: `${cloudUser.display_name || cloudUser.username} - ${tx('协同修订', 'Revision')}`,
       });
       if (summary === null) return;
       try {
@@ -260,10 +262,10 @@ export const CollabPanel: React.FC<Props> = ({
           summary,
         });
         setDraftDirty(false);
-        dialog.toast('已提交变更提案，等待创建者或编辑审核合并', 'success');
+        dialog.toast(tx('已提交变更提案，等待创建者或编辑审核合并', 'Proposal submitted for review'), 'success');
         await loadDetail(detail.project.id);
       } catch (e: any) {
-        dialog.toast(e?.message || '提交提案失败', 'error');
+        dialog.toast(e?.message || tx('提交提案失败', 'Failed to submit proposal'), 'error');
       }
       return;
     }
@@ -274,14 +276,14 @@ export const CollabPanel: React.FC<Props> = ({
         doc_id: activeDoc.id,
         title: draftTitle,
         content: draftContent,
-        summary: `多人协同保存 (${cloudUser.display_name || cloudUser.username})`,
+        summary: `Collab save (${cloudUser.display_name || cloudUser.username})`,
       });
       setDraftDirty(false);
       onKBRefresh?.();
-      dialog.toast('正文已同步保存并记录版本快照', 'success');
+      dialog.toast(tx('正文已同步保存并记录版本快照', 'Saved & synced snapshot'), 'success');
       await loadDetail(detail.project.id);
     } catch (e: any) {
-      dialog.toast(e?.message || '保存失败', 'error');
+      dialog.toast(e?.message || tx('保存失败', 'Save failed'), 'error');
     } finally {
       setSavingDoc(false);
     }
@@ -302,10 +304,10 @@ export const CollabPanel: React.FC<Props> = ({
       await loadDetail(detail.project.id);
       if (res.proposal) {
         setSubTab('proposals');
-        dialog.toast('你的 AI 协作者已提交章节变更提案，可前往对比合并！', 'success');
+        dialog.toast(tx('你的 AI 协作者已提交章节变更提案，可前往对比合并！', 'AI submitted a chapter proposal! Check Proposals to merge.'), 'success');
       }
     } catch (e: any) {
-      dialog.toast(e?.message || 'AI 协作者执行失败', 'error');
+      dialog.toast(e?.message || tx('AI 协作者执行失败', 'AI collaborator failed'), 'error');
     } finally {
       setAiBusy(false);
     }
@@ -316,13 +318,13 @@ export const CollabPanel: React.FC<Props> = ({
       {/* Left Column: Collab Projects */}
       <aside className="split-studio-side">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <strong style={{ fontSize: 13 }}>协作项目 ({projects.length})</strong>
+          <strong style={{ fontSize: 13 }}>{tx('协作项目 ({{count}})', 'Projects ({{count}})', { count: projects.length })}</strong>
           <div style={{ display: 'flex', gap: 4 }}>
-            <button type="button" className="btn btn-sm" onClick={() => void loadAll()} title="刷新">
+            <button type="button" className="btn btn-sm" onClick={() => void loadAll()} title={tx('刷新', 'Refresh')}>
               <RefreshCw size={12} className={loadingList ? 'spin' : ''} />
             </button>
             <button type="button" className="btn btn-sm btn-primary" onClick={() => setShowCreate(true)}>
-              <Plus size={13} /> 新建协作
+              <Plus size={13} /> {tx('新建协作', 'New')}
             </button>
           </div>
         </div>
@@ -337,15 +339,15 @@ export const CollabPanel: React.FC<Props> = ({
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                 <span className="badge" style={{ fontSize: 10 }}>
-                  {p.my_status === 'invited' ? '待接受邀请' : p.target_kind === 'book' ? '书籍协作' : '文档协作'}
+                  {p.my_status === 'invited' ? tx('待接受邀请', 'Invited') : p.target_kind === 'book' ? tx('书籍协作', 'Book Collab') : tx('文档协作', 'Doc Collab')}
                 </span>
-                <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{p.member_count ?? 1} 人</span>
+                <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{p.member_count ?? 1} {tx('人', 'members')}</span>
               </div>
               <div style={{ fontWeight: 600, fontSize: 13, marginTop: 4 }}>{p.title}</div>
             </button>
           ))}
           {projects.length === 0 && !showCreate && (
-            <div className="storage-empty-row">点击上方「+ 新建」邀请好友共创书籍或文档</div>
+            <div className="storage-empty-row">{tx('点击上方「+ 新建」邀请好友共创书籍或文档', 'Click "+ New" above to invite friends')}</div>
           )}
         </div>
       </aside>
@@ -355,7 +357,7 @@ export const CollabPanel: React.FC<Props> = ({
         {!detail ? (
           <div style={{ margin: 'auto', textAlign: 'center', color: 'var(--text-muted)', padding: 24 }}>
             <Users size={30} color="var(--accent)" />
-            <div style={{ marginTop: 8, fontWeight: 600 }}>选择或新建协作项目</div>
+            <div style={{ marginTop: 8, fontWeight: 600 }}>{tx('选择或新建协作项目', 'Select or Create a Collab Project')}</div>
           </div>
         ) : (
           <>
@@ -374,7 +376,8 @@ export const CollabPanel: React.FC<Props> = ({
                 }}
               >
                 <span style={{ fontSize: 12.5 }}>
-                  <strong>{detail.project.owner_user?.display_name || '好友'}</strong> 邀请你加入《{detail.project.title}》共同创作与调度 AI 协助
+                  <strong>{detail.project.owner_user?.display_name || tx('好友', 'Friend')}</strong>{' '}
+                  {tx('邀请你加入《{{title}}》共同创作与调度 AI 协助', 'invited you to collaborate on "{{title}}"', { title: detail.project.title })}
                 </span>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button
@@ -386,7 +389,7 @@ export const CollabPanel: React.FC<Props> = ({
                       await loadDetail(detail.project.id);
                     }}
                   >
-                    接受加入
+                    {tx('接受加入', 'Accept')}
                   </button>
                   <button
                     type="button"
@@ -398,7 +401,7 @@ export const CollabPanel: React.FC<Props> = ({
                       await loadAll();
                     }}
                   >
-                    婉拒
+                    {tx('婉拒', 'Decline')}
                   </button>
                 </div>
               </div>
@@ -415,7 +418,7 @@ export const CollabPanel: React.FC<Props> = ({
                         key={m.id}
                         className={`badge ${m.status === 'active' ? 'badge-ok' : ''}`}
                         style={{ fontSize: 10.5 }}
-                        title={`${m.role} · AI: ${m.ai_enabled ? m.ai_alias : '关闭'}`}
+                        title={`${m.role} · AI: ${m.ai_enabled ? m.ai_alias : tx('关闭', 'Off')}`}
                       >
                         {m.user?.display_name || m.user_id}
                         {m.ai_enabled ? ' + AI' : ''}
@@ -431,11 +434,11 @@ export const CollabPanel: React.FC<Props> = ({
                     <CustomSelect
                       className="select"
                       style={{ width: 'auto', fontSize: 11.5, padding: '4px 6px' }}
-                      sheetTitle="邀请好友加入协作"
+                      sheetTitle={tx('邀请好友加入协作', 'Invite Friend')}
                       value={inviteFriendId}
                       onChange={(e) => setInviteFriendId(e.target.value)}
                     >
-                      <option value="">邀请好友…</option>
+                      <option value="">{tx('邀请好友…', 'Invite Friend...')}</option>
                       {friends
                         .filter((f) => !detail.members.some((m) => m.user_id === f.friend_id))
                         .map((f) => (
@@ -447,12 +450,12 @@ export const CollabPanel: React.FC<Props> = ({
                         <CustomSelect
                           className="select"
                           style={{ width: 'auto', fontSize: 11.5, padding: '4px 6px' }}
-                          sheetTitle="选择成员权限"
+                          sheetTitle={tx('选择成员权限', 'Member Role')}
                           value={inviteRole}
                           onChange={(e) => setInviteRole(e.target.value as any)}
                         >
-                          <option value="editor">编辑</option>
-                          <option value="reviewer">审阅</option>
+                          <option value="editor">{tx('编辑', 'Editor')}</option>
+                          <option value="reviewer">{tx('审阅', 'Reviewer')}</option>
                         </CustomSelect>
                         <button
                           type="button"
@@ -460,7 +463,7 @@ export const CollabPanel: React.FC<Props> = ({
                           onClick={async () => {
                             await api.inviteCollabMember(detail.project.id, { friend_id: inviteFriendId, role: inviteRole });
                             setInviteFriendId('');
-                            dialog.toast('已发送协作邀请', 'success');
+                            dialog.toast(tx('已发送协作邀请', 'Invitation sent'), 'success');
                             await loadDetail(detail.project.id);
                           }}
                         >
@@ -479,10 +482,10 @@ export const CollabPanel: React.FC<Props> = ({
                       void api
                         .exportBookPDF({ book_id: detail.book!.id, title: detail.book!.title })
                         .then((r) => handlePDFExportDelivery(r))
-                        .catch((e: any) => dialog.toast(e?.message || '导出 PDF 失败', 'error'))
+                        .catch((e: any) => dialog.toast(e?.message || tx('导出 PDF 失败', 'PDF export failed'), 'error'))
                     }
                   >
-                    <FileDown size={13} /> 导出 PDF
+                    <FileDown size={13} /> {tx('导出 PDF', 'Export PDF')}
                   </button>
                 )}
               </div>
@@ -491,16 +494,16 @@ export const CollabPanel: React.FC<Props> = ({
             {/* Workspace Sub-tabs */}
             <div className="settings-tabs-bar" style={{ marginBottom: 8 }}>
               <button type="button" className={`settings-tab-btn ${subTab === 'editor' ? 'active' : ''}`} onClick={() => setSubTab('editor')}>
-                协同正文 ({detail.docs.length} 章)
+                {tx('协同正文 ({{count}} 章)', 'Editor ({{count}})', { count: detail.docs.length })}
               </button>
               <button type="button" className={`settings-tab-btn ${subTab === 'proposals' ? 'active' : ''}`} onClick={() => setSubTab('proposals')}>
-                变更提案与 Diff {pendingPropsCount > 0 && <span className="badge badge-danger" style={{ marginLeft: 4 }}>{pendingPropsCount}</span>}
+                {tx('变更提案与 Diff', 'Proposals & Diff')} {pendingPropsCount > 0 && <span className="badge badge-danger" style={{ marginLeft: 4 }}>{pendingPropsCount}</span>}
               </button>
               <button type="button" className={`settings-tab-btn ${subTab === 'comments' ? 'active' : ''}`} onClick={() => setSubTab('comments')}>
-                审阅批注 ({detail.comments.length})
+                {tx('审阅批注', 'Comments')} ({detail.comments.length})
               </button>
               <button type="button" className={`settings-tab-btn ${subTab === 'ai_room' ? 'active' : ''}`} onClick={() => setSubTab('ai_room')}>
-                好友与多 AI 协同室 ({detail.messages.length})
+                {tx('好友与多 AI 协同室', 'Team & AI Room')} ({detail.messages.length})
               </button>
             </div>
 
@@ -511,7 +514,7 @@ export const CollabPanel: React.FC<Props> = ({
                   <CustomSelect
                     className="select"
                     style={{ width: 'auto', minWidth: 180, fontSize: 12.5, padding: '5px 8px' }}
-                    sheetTitle="切换协同章节"
+                    sheetTitle={tx('切换协同章节', 'Switch Chapter')}
                     value={activeDoc?.id || ''}
                     onChange={(e) => {
                       const next = detail.docs.find((d) => d.id === e.target.value);
@@ -533,7 +536,7 @@ export const CollabPanel: React.FC<Props> = ({
                       type="button"
                       className="btn btn-sm"
                       onClick={async () => {
-                        const t = await dialog.prompt({ title: '新建协同章节', message: '请输入新章节标题：', placeholder: '第 X 章 ...' });
+                        const t = await dialog.prompt({ title: tx('新建协同章节', 'New Chapter'), message: tx('请输入新章节标题：', 'Chapter title:'), placeholder: tx('第 X 章 ...', 'Chapter ...') });
                         if (!t?.trim()) return;
                         const doc = await api.createCollabChapter(detail.project.id, t.trim(), `# ${t.trim()}\n\n`);
                         setActiveDocId(doc.id);
@@ -543,7 +546,7 @@ export const CollabPanel: React.FC<Props> = ({
                         await loadDetail(detail.project.id);
                       }}
                     >
-                      <FilePlus size={12} /> 新建章节
+                      <FilePlus size={12} /> {tx('新建章节', 'New Chapter')}
                     </button>
                   )}
 
@@ -557,7 +560,7 @@ export const CollabPanel: React.FC<Props> = ({
                           await loadDetail(detail.project.id);
                         }}
                       >
-                        <Unlock size={12} /> 释放编辑锁
+                        <Unlock size={12} /> {tx('释放编辑锁', 'Unlock')}
                       </button>
                     ) : (
                       <button
@@ -567,14 +570,14 @@ export const CollabPanel: React.FC<Props> = ({
                         onClick={async () => {
                           try {
                             await api.toggleCollabDocLock(detail.project.id, activeDoc.id, 'acquire');
-                            dialog.toast('已独占锁定当前章节，其他成员将提交提案而不覆盖你的正文', 'info');
+                            dialog.toast(tx('已独占锁定当前章节，其他成员将提交提案而不覆盖你的正文', 'Chapter locked for exclusive editing'), 'info');
                             await loadDetail(detail.project.id);
                           } catch (e: any) {
-                            dialog.toast(e?.message || '加锁失败', 'error');
+                            dialog.toast(e?.message || tx('加锁失败', 'Lock failed'), 'error');
                           }
                         }}
                       >
-                        <Lock size={12} /> {lockedByOther ? `${activeLock?.holder_name} 锁定编辑中` : '锁定本章'}
+                        <Lock size={12} /> {lockedByOther ? tx('{{name}} 锁定编辑中', 'Locked by {{name}}', { name: activeLock?.holder_name || '' }) : tx('锁定本章', 'Lock Chapter')}
                       </button>
                     )
                   )}
@@ -586,7 +589,7 @@ export const CollabPanel: React.FC<Props> = ({
                       disabled={!activeDoc}
                       onClick={() => void handleSaveOrPropose(true)}
                     >
-                      <GitPullRequest size={12} /> 提交为修改提案
+                      <GitPullRequest size={12} /> {tx('提交为修改提案', 'Submit Proposal')}
                     </button>
                     {canDirectEdit && !lockedByOther && (
                       <button
@@ -595,7 +598,7 @@ export const CollabPanel: React.FC<Props> = ({
                         disabled={savingDoc || !draftDirty}
                         onClick={() => void handleSaveOrPropose(false)}
                       >
-                        <Save size={12} /> {savingDoc ? '保存中...' : draftDirty ? '保存并同步知识库' : '已同步'}
+                        <Save size={12} /> {savingDoc ? tx('保存中...', 'Saving...') : draftDirty ? tx('保存并同步知识库', 'Save & Sync') : tx('已同步', 'Synced')}
                       </button>
                     )}
                   </div>
@@ -624,7 +627,7 @@ export const CollabPanel: React.FC<Props> = ({
             {subTab === 'proposals' && (
               <div style={{ overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {detail.proposals.length === 0 ? (
-                  <div className="storage-empty-row">暂无协作变更提案，可在正文编辑或「多 AI 协同室」中生成章节修订提案</div>
+                  <div className="storage-empty-row">{tx('暂无协作变更提案，可在正文编辑或「多 AI 协同室」中生成章节修订提案', 'No proposals yet. Create one in Editor or Team & AI Room.')}</div>
                 ) : (
                   detail.proposals.map((pr) => {
                     const diffLines = renderSimpleDiff(pr.base_content, pr.proposed_content);
@@ -634,11 +637,11 @@ export const CollabPanel: React.FC<Props> = ({
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                             <strong style={{ fontSize: 13.5 }}>{pr.summary}</strong>
                             <span className="badge" style={{ fontSize: 10.5 }}>
-                              {pr.author_type === 'ai' ? 'AI 提案' : '人工提案'} · {pr.author_name}
+                              {pr.author_type === 'ai' ? tx('AI 提案', 'AI Proposal') : tx('人工提案', 'Manual Proposal')} · {pr.author_name}
                             </span>
                             <span className="badge" style={{ fontSize: 10.5 }}>《{pr.doc_title}》</span>
                             <span className={`badge ${pr.status === 'merged' ? 'badge-ok' : pr.status === 'rejected' ? 'badge-danger' : ''}`}>
-                              {pr.status === 'merged' ? '已合并' : pr.status === 'rejected' ? '已驳回' : '待审阅'}
+                              {pr.status === 'merged' ? tx('已合并', 'Merged') : pr.status === 'rejected' ? tx('已驳回', 'Rejected') : tx('待审阅', 'Pending')}
                             </span>
                           </div>
                           {pr.status === 'pending' && canDirectEdit && (
@@ -649,12 +652,12 @@ export const CollabPanel: React.FC<Props> = ({
                                 onClick={async () => {
                                   await api.resolveCollabProposal(detail.project.id, pr.id, 'merge');
                                   onKBRefresh?.();
-                                  dialog.toast('已将提案内容合并到知识库正文', 'success');
+                                  dialog.toast(tx('已将提案内容合并到知识库正文', 'Merged proposal into document'), 'success');
                                   setDraftDirty(false);
                                   await loadDetail(detail.project.id);
                                 }}
                               >
-                                <Check size={12} /> 合并入正文
+                                <Check size={12} /> {tx('合并入正文', 'Merge')}
                               </button>
                               <button
                                 type="button"
@@ -664,7 +667,7 @@ export const CollabPanel: React.FC<Props> = ({
                                   await loadDetail(detail.project.id);
                                 }}
                               >
-                                <X size={12} /> 驳回
+                                <X size={12} /> {tx('驳回', 'Reject')}
                               </button>
                             </div>
                           )}
@@ -706,16 +709,16 @@ export const CollabPanel: React.FC<Props> = ({
                     className="input"
                     value={anchorDraft}
                     onChange={(e) => setAnchorDraft(e.target.value)}
-                    placeholder="引用的原文句段（可选）"
+                    placeholder={tx('引用的原文句段（可选）', 'Quoted excerpt (optional)')}
                   />
                   <div style={{ display: 'flex', gap: 6 }}>
                     <input
                       className="input"
                       value={commentDraft}
                       onChange={(e) => setCommentDraft(e.target.value)}
-                      placeholder="输入针对当前章节的审阅批注或修改建议..."
+                      placeholder={tx('输入针对当前章节的审阅批注或修改建议...', 'Enter review comment or suggestion...')}
                     />
-                    <button type="submit" className="btn btn-sm btn-primary">发表批注</button>
+                    <button type="submit" className="btn btn-sm btn-primary">{tx('发表批注', 'Comment')}</button>
                   </div>
                 </form>
 
@@ -726,7 +729,7 @@ export const CollabPanel: React.FC<Props> = ({
                         {cm.author_name} · <span style={{ color: 'var(--text-faint)', fontWeight: 400 }}>{new Date(cm.created_at).toLocaleString()}</span>
                       </div>
                       {cm.anchor_text && (
-                        <div style={{ fontSize: 11.5, color: 'var(--accent)', marginTop: 2 }}>引用：“{cm.anchor_text}”</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--accent)', marginTop: 2 }}>{tx('引用：“{{text}}”', 'Quote: "{{text}}"', { text: cm.anchor_text })}</div>
                       )}
                       <div style={{ fontSize: 13, marginTop: 4 }}>{cm.content}</div>
                     </div>
@@ -738,7 +741,7 @@ export const CollabPanel: React.FC<Props> = ({
                         await loadDetail(detail.project.id);
                       }}
                     >
-                      {cm.resolved ? '已解决' : '标为已解决'}
+                      {cm.resolved ? tx('已解决', 'Resolved') : tx('标为已解决', 'Resolve')}
                     </button>
                   </div>
                 ))}
@@ -750,7 +753,7 @@ export const CollabPanel: React.FC<Props> = ({
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1, minHeight: 0 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '6px 10px', borderRadius: 8, background: 'var(--bg-elevated)', border: '1px solid var(--border)', fontSize: 12 }}>
                   <span>
-                    每位协作者调用各自配置的 AI 加入共识协作（我方 AI 别名：<strong>{myMember?.ai_alias || '我的 AI'}</strong>）
+                    {tx('每位协作者调用各自配置的 AI 加入共识协作（我方 AI 别名：', 'Each collaborator brings their own AI (My AI: ')}<strong>{myMember?.ai_alias || tx('我的 AI', 'My AI')}</strong>)
                   </span>
                   {myMember && (
                     <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
@@ -762,7 +765,7 @@ export const CollabPanel: React.FC<Props> = ({
                           await loadDetail(detail.project.id);
                         }}
                       />
-                      允许我的 AI 参与本项目
+                      {tx('允许我的 AI 参与本项目', 'Enable my AI in this project')}
                     </label>
                   )}
                 </div>
@@ -794,16 +797,16 @@ export const CollabPanel: React.FC<Props> = ({
                   />
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     <button type="button" className="btn btn-sm" disabled={aiBusy} onClick={() => void handleAIAction('discuss')}>
-                      <Bot size={12} /> 让我的 AI 发言讨论
+                      <Bot size={12} /> {tx('让我的 AI 发言讨论', 'My AI Discuss')}
                     </button>
                     <button type="button" className="btn btn-sm" disabled={aiBusy} onClick={() => void handleAIAction('coordinate')}>
-                      <Users size={12} /> 协调多方意见与分工
+                      <Users size={12} /> {tx('协调多方意见与分工', 'Coordinate Team')}
                     </button>
                     <button type="button" className="btn btn-sm btn-primary" disabled={aiBusy} onClick={() => void handleAIAction('draft_chapter')}>
-                      <Sparkles size={12} /> AI 撰稿并提交变更提案
+                      <Sparkles size={12} /> {tx('AI 撰稿并提交变更提案', 'AI Draft Proposal')}
                     </button>
                     <button type="button" className="btn btn-sm" disabled={aiBusy} onClick={() => void handleAIAction('review_consistency')}>
-                      <Check size={12} /> 全书一致性审校
+                      <Check size={12} /> {tx('全书一致性审校', 'Consistency Review')}
                     </button>
                   </div>
                   <form
@@ -820,10 +823,10 @@ export const CollabPanel: React.FC<Props> = ({
                       className="input"
                       value={msgDraft}
                       onChange={(e) => setMsgDraft(e.target.value)}
-                      placeholder="在多方协同讨论室发言（或输入给我的 AI 的协同指令）..."
+                      placeholder={tx('在多方协同讨论室发言（或输入给我的 AI 的协同指令）...', 'Discuss in room or instruct your AI...')}
                     />
                     <button type="submit" className="btn btn-primary" disabled={!msgDraft.trim()}>
-                      <Send size={14} /> 发送
+                      <Send size={14} /> {tx('发送', 'Send')}
                     </button>
                   </form>
                 </div>
@@ -843,9 +846,9 @@ export const CollabPanel: React.FC<Props> = ({
             <div className="modal-head">
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Users size={18} color="var(--accent)" />
-                <span className="modal-title">新建协同文档 / 书籍项目</span>
+                <span className="modal-title">{tx('新建协同文档 / 书籍项目', 'New Collaborative Project')}</span>
               </div>
-              <button type="button" className="btn btn-icon" onClick={() => setShowCreate(false)} aria-label="关闭">
+              <button type="button" className="btn btn-icon" onClick={() => setShowCreate(false)} aria-label={tx('关闭', 'Close')}>
                 <X size={16} />
               </button>
             </div>
@@ -853,28 +856,28 @@ export const CollabPanel: React.FC<Props> = ({
             <form onSubmit={handleCreateProject} style={{ display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto', paddingRight: 2 }}>
               <div className="form-grid-2">
                 <div>
-                  <label className="field-label">协作载体类型</label>
-                  <CustomSelect className="select" sheetTitle="选择协作载体类型" value={targetKind} onChange={(e) => { setTargetKind(e.target.value as any); setTargetId(''); }}>
-                    <option value="new_book">新建协同书籍（推荐）</option>
-                    <option value="book">关联已有云端书籍</option>
-                    <option value="doc">关联已有云端文档</option>
+                  <label className="field-label">{tx('协作载体类型', 'Target Type')}</label>
+                  <CustomSelect className="select" sheetTitle={tx('选择协作载体类型', 'Select Target Type')} value={targetKind} onChange={(e) => { setTargetKind(e.target.value as any); setTargetId(''); }}>
+                    <option value="new_book">{tx('新建协同书籍（推荐）', 'New Collaborative Book (Recommended)')}</option>
+                    <option value="book">{tx('关联已有云端书籍', 'Existing Cloud Book')}</option>
+                    <option value="doc">{tx('关联已有云端文档', 'Existing Cloud Doc')}</option>
                   </CustomSelect>
                 </div>
                 <div>
-                  <label className="field-label">团队 AI 协作权限策略</label>
-                  <CustomSelect className="select" sheetTitle="选择 AI 协作权限策略" value={newAiPolicy} onChange={(e) => setNewAiPolicy(e.target.value as any)}>
-                    <option value="all_members">全员 AI 协同（所有成员及其 AI 可参与）</option>
-                    <option value="editors_only">仅编辑权限成员 AI 参与</option>
-                    <option value="owner_only">仅发起者 AI 协调参与</option>
+                  <label className="field-label">{tx('团队 AI 协作权限策略', 'Team AI Policy')}</label>
+                  <CustomSelect className="select" sheetTitle={tx('选择 AI 协作权限策略', 'Select AI Policy')} value={newAiPolicy} onChange={(e) => setNewAiPolicy(e.target.value as any)}>
+                    <option value="all_members">{tx('全员 AI 协同（所有成员及其 AI 可参与）', 'All Members & Their AIs')}</option>
+                    <option value="editors_only">{tx('仅编辑权限成员 AI 参与', 'Editors\' AIs Only')}</option>
+                    <option value="owner_only">{tx('仅发起者 AI 协调参与', 'Owner\'s AI Only')}</option>
                   </CustomSelect>
                 </div>
               </div>
 
               {targetKind === 'book' && (
                 <div>
-                  <label className="field-label">选择云端书籍</label>
-                  <CustomSelect className="select" sheetTitle="选择云端书籍" required value={targetId} onChange={(e) => setTargetId(e.target.value)}>
-                    <option value="">请选择云端书籍…</option>
+                  <label className="field-label">{tx('选择云端书籍', 'Select Cloud Book')}</label>
+                  <CustomSelect className="select" sheetTitle={tx('选择云端书籍', 'Select Cloud Book')} required value={targetId} onChange={(e) => setTargetId(e.target.value)}>
+                    <option value="">{tx('请选择云端书籍…', 'Select a Cloud book...')}</option>
                     {cloudBooks.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}
                   </CustomSelect>
                 </div>
@@ -882,48 +885,48 @@ export const CollabPanel: React.FC<Props> = ({
 
               {targetKind === 'doc' && (
                 <div>
-                  <label className="field-label">选择云端文档</label>
-                  <CustomSelect className="select" sheetTitle="选择云端文档" required value={targetId} onChange={(e) => setTargetId(e.target.value)}>
-                    <option value="">请选择云端文档…</option>
+                  <label className="field-label">{tx('选择云端文档', 'Select Cloud Doc')}</label>
+                  <CustomSelect className="select" sheetTitle={tx('选择云端文档', 'Select Cloud Doc')} required value={targetId} onChange={(e) => setTargetId(e.target.value)}>
+                    <option value="">{tx('请选择云端文档…', 'Select a Cloud doc...')}</option>
                     {cloudDocs.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}
                   </CustomSelect>
                 </div>
               )}
 
               <div>
-                <label className="field-label">{targetKind === 'new_book' ? '协同书籍标题（必填）' : '协作项目名称（可选）'}</label>
+                <label className="field-label">{targetKind === 'new_book' ? tx('协同书籍标题（必填）', 'Book Title (Required)') : tx('协作项目名称（可选）', 'Project Title (Optional)')}</label>
                 <input
                   className="input"
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder={targetKind === 'new_book' ? '如：《非线性动力学研究合集》' : '留空将沿用所选书籍/文档原标题'}
+                  placeholder={targetKind === 'new_book' ? tx('如：《非线性动力学研究合集》', 'e.g., Nonlinear Dynamics Study') : tx('留空将沿用所选书籍/文档原标题', 'Leave blank to use selected title')}
                   required={targetKind === 'new_book'}
                 />
               </div>
 
               <div>
-                <label className="field-label">协作目标与分工说明</label>
+                <label className="field-label">{tx('协作目标与分工说明', 'Goals & Division of Work')}</label>
                 <textarea
                   className="input"
                   rows={3}
                   value={newDesc}
                   onChange={(e) => setNewDesc(e.target.value)}
-                  placeholder="描述整体结构约定、各协作者与 AI 助手负责章节及审校标准..."
+                  placeholder={tx('描述整体结构约定、各协作者与 AI 助手负责章节及审校标准...', 'Outline structure, roles, and review standards...')}
                 />
               </div>
 
               <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                  <strong style={{ fontSize: 12.5 }}>邀请好友加入（已选 {selectedFriends.length} 位）</strong>
+                  <strong style={{ fontSize: 12.5 }}>{tx('邀请好友加入（已选 {{count}} 位）', 'Invite Friends ({{count}} selected)', { count: selectedFriends.length })}</strong>
                   {onOpenFriends && (
                     <button type="button" className="btn btn-sm" onClick={onOpenFriends}>
-                      好友列表管理
+                      {tx('好友列表管理', 'Manage Friends')}
                     </button>
                   )}
                 </div>
                 <div className="ref-picker-list">
                   {friends.length === 0 ? (
-                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>暂无好友，可先在「好友」中添加或创建后单独邀请</span>
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{tx('暂无好友，可先在「好友」中添加或创建后单独邀请', 'No friends yet. Add friends first or invite later.')}</span>
                   ) : (
                     friends.map((f) => {
                       const sel = selectedFriends.includes(f.friend_id);
@@ -946,9 +949,9 @@ export const CollabPanel: React.FC<Props> = ({
               </div>
 
               <div className="modal-actions-end">
-                <button type="button" className="btn" onClick={() => setShowCreate(false)}>取消</button>
+                <button type="button" className="btn" onClick={() => setShowCreate(false)}>{tx('取消', 'Cancel')}</button>
                 <button type="submit" className="btn btn-primary" disabled={creating}>
-                  {creating ? '创建中...' : '创建协作空间'}
+                  {creating ? tx('创建中...', 'Creating...') : tx('创建协作空间', 'Create Workspace')}
                 </button>
               </div>
             </form>
