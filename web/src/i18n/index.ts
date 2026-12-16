@@ -245,7 +245,7 @@ export function translateKey(
     key;
   if (params) {
     for (const [pk, pv] of Object.entries(params)) {
-      tpl = tpl.split(`{${pk}}`).join(String(pv));
+      tpl = tpl.split(`{{${pk}}}`).join(String(pv)).split(`{${pk}}`).join(String(pv));
     }
   }
   return tpl;
@@ -263,7 +263,7 @@ export function translateText(
     (lang === 'en' ? (en || zh) : zh);
   if (params) {
     for (const [pk, pv] of Object.entries(params)) {
-      tpl = tpl.split(`{${pk}}`).join(String(pv));
+      tpl = tpl.split(`{{${pk}}}`).join(String(pv)).split(`{${pk}}`).join(String(pv));
     }
   }
   return tpl;

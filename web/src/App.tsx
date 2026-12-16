@@ -373,6 +373,10 @@ export const App: React.FC = () => {
   }, [activeDoc]);
 
   useEffect(() => {
+    document.title = tx('Logos — 知识库 · 工作台 · 共享区', 'Logos — Library · Workbench · Shared');
+  }, [tx]);
+
+  useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('logos_theme', theme);
     window.LogosAndroidBridge?.setThemeMode?.(theme === 'dark');

@@ -5,6 +5,7 @@ import {
   DEFAULT_METASEARCH_PRESETS,
   getEffectiveMetaSearchEngines,
   getEffectiveMetaSearchPresets,
+  localizeMetaSearchLabel,
 } from '../api';
 import { useI18n } from '../i18n';
 import { MetaSearchEngineKind, MetaSearchEngineSpec, MetaSearchPrefs, MetaSearchPresetSpec } from '../types';
@@ -216,9 +217,9 @@ export const MetaSearchSettingsSection: React.FC<Props> = ({ msPrefs, setMsPrefs
           <form onSubmit={saveEngineForm} className="metasearch-manage-box" style={{ marginBottom: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <strong style={{ fontSize: 12.5 }}>
-                {editingEngine.isNew ? t('metasearch.add_engine') : `${t('metasearch.edit_engine')}: ${editingEngine.name}`}
+                {editingEngine.isNew ? t('metasearch.add_engine') : `${t('metasearch.edit_engine')}: ${localizeMetaSearchLabel(editingEngine.name)}`}
               </strong>
-              <button type="button" className="btn-icon" onClick={() => setEditingEngine(null)}>
+              <button type="button" className="btn btn-icon" onClick={() => setEditingEngine(null)} aria-label={t('common.close')}>
                 <X size={14} />
               </button>
             </div>
@@ -320,7 +321,7 @@ export const MetaSearchSettingsSection: React.FC<Props> = ({ msPrefs, setMsPrefs
                 />
                 <div style={{ minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <span style={{ fontWeight: 600, fontSize: 13 }}>{eng.name}</span>
+                    <span style={{ fontWeight: 600, fontSize: 13 }}>{localizeMetaSearchLabel(eng.name)}</span>
                     <span className="badge mono" style={{ fontSize: 10 }}>{eng.id}</span>
                     <span className="badge" style={{ fontSize: 10 }}>{eng.kind}</span>
                   </div>
@@ -377,9 +378,9 @@ export const MetaSearchSettingsSection: React.FC<Props> = ({ msPrefs, setMsPrefs
           <form onSubmit={savePresetForm} className="metasearch-manage-box" style={{ marginBottom: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <strong style={{ fontSize: 12.5 }}>
-                {editingPreset.isNew ? t('metasearch.add_preset') : `${t('metasearch.edit_preset')}: ${editingPreset.name}`}
+                {editingPreset.isNew ? t('metasearch.add_preset') : `${t('metasearch.edit_preset')}: ${localizeMetaSearchLabel(editingPreset.name)}`}
               </strong>
-              <button type="button" className="btn-icon" onClick={() => setEditingPreset(null)}>
+              <button type="button" className="btn btn-icon" onClick={() => setEditingPreset(null)} aria-label={t('common.close')}>
                 <X size={14} />
               </button>
             </div>
@@ -431,7 +432,7 @@ export const MetaSearchSettingsSection: React.FC<Props> = ({ msPrefs, setMsPrefs
                           })
                         }
                       />
-                      <span style={{ fontWeight: 500 }}>{eng.name}</span>
+                      <span style={{ fontWeight: 500 }}>{localizeMetaSearchLabel(eng.name)}</span>
                     </label>
                   );
                 })}
@@ -451,7 +452,7 @@ export const MetaSearchSettingsSection: React.FC<Props> = ({ msPrefs, setMsPrefs
             <div key={pr.id} className="metasearch-item-row">
               <div style={{ flex: 1, minWidth: 160 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <strong style={{ fontSize: 13 }}>{pr.name}</strong>
+                  <strong style={{ fontSize: 13 }}>{localizeMetaSearchLabel(pr.name)}</strong>
                   <span className="badge mono" style={{ fontSize: 10 }}>{pr.id}</span>
                   {msPrefs.default_preset === pr.id && <span className="badge badge-ok" style={{ fontSize: 10 }}>{t('common.default')}</span>}
                 </div>
@@ -493,7 +494,7 @@ export const MetaSearchSettingsSection: React.FC<Props> = ({ msPrefs, setMsPrefs
             onChange={(e) => setMsPrefs((p) => ({ ...p, default_preset: e.target.value }))}
           >
             {presets.map((pr) => (
-              <option key={pr.id} value={pr.id}>{pr.name} ({pr.id})</option>
+              <option key={pr.id} value={pr.id}>{localizeMetaSearchLabel(pr.name)} ({pr.id})</option>
             ))}
           </CustomSelect>
         </div>

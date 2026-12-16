@@ -121,6 +121,105 @@ interface Props {
   onClearAll?: () => void;
 }
 
+const DIAG_LABEL_EN: Record<string, string> = {
+  // Common / Wiring
+  '导线': 'Wire',
+  '折线': 'Polyline',
+  '连接节点': 'Junction Node',
+  '空心端钮': 'Terminal',
+  '接地': 'Earth Ground',
+  '文字标注': 'Text Label',
+  // Circuit
+  '锯齿电阻': 'Resistor (Zigzag)',
+  '矩形电阻': 'Resistor (Box)',
+  '电感': 'Inductor',
+  '电容': 'Capacitor',
+  '二极管': 'Diode',
+  '开关': 'Switch',
+  '直流电压源': 'DC Voltage Source',
+  '交流电压源': 'AC Voltage Source',
+  '电流源': 'Current Source',
+  '受控源': 'Controlled Source',
+  '运算放大器': 'Op-Amp',
+  '仪表': 'Meter',
+  '电流箭头': 'Current Arrow',
+  '电压标尺': 'Voltage Arrow',
+  '正负极性': 'Polarity (+/-)',
+  '网络框': 'Network Block',
+  // Mechanics
+  '弹簧': 'Spring',
+  '阻尼器': 'Damper',
+  '质量块': 'Mass Block',
+  '顶板墙': 'Ceiling Wall',
+  '地面墙': 'Ground Wall',
+  '力矢量': 'Force Vector',
+  '位移标尺': 'Displacement',
+  '滑轮 / 圆': 'Pulley / Circle',
+  '矩形框': 'Rectangle Box',
+  // Flags & Terminal Directions
+  '矩形框样式': 'Box Style',
+  '虚线': 'Dashed',
+  '加粗': 'Thick',
+  '圆角': 'Rounded',
+  '闭合': 'Closed',
+  '双向箭头': 'Bidirectional',
+  '受控电流源': 'Controlled Current',
+  '末端箭头': 'End Arrow',
+  '内部填充': 'Filled',
+  '正上方': 'Top',
+  '右上': 'Top-Right',
+  '正右方': 'Right',
+  '右下': 'Bottom-Right',
+  '正下方': 'Bottom',
+  '左下': 'Bottom-Left',
+  '正左方': 'Left',
+  '左上': 'Top-Left',
+  '朝下': 'Downward',
+  // Chemistry Apparatus
+  '烧杯': 'Beaker',
+  '锥形瓶': 'Erlenmeyer Flask',
+  '圆底烧瓶': 'Round-Bottom Flask',
+  '量筒': 'Graduated Cylinder',
+  '试管': 'Test Tube',
+  '滴定管': 'Burette',
+  '漏斗': 'Funnel',
+  '集气瓶': 'Gas Jar',
+  '水槽': 'Water Trough',
+  '培养皿': 'Petri Dish',
+  '坩埚': 'Crucible',
+  '酒精灯 / 本生灯': 'Alcohol / Bunsen Burner',
+  '三脚架': 'Tripod',
+  '铁架台': 'Retort Stand',
+  '铁夹': 'Clamp',
+  '冷凝管': 'Condenser',
+  '温度计': 'Thermometer',
+  '天平': 'Balance',
+  '导气管': 'Delivery Tube',
+  '止水夹': 'Pinchcock / Valve',
+  '气流箭头': 'Flow Arrow',
+  '气泡': 'Bubbles',
+  '滴液': 'Drop',
+  '化学标注': 'Chem Equation',
+  // Chemistry Flags
+  '沸腾气泡': 'Boiling Bubbles',
+  '固体粉末': 'Solid Powder',
+  '玻璃棒': 'Stirring Rod',
+  '塞子': 'Stopper',
+  '蒸馏支管': 'Side Arm',
+  '滴液落下': 'Dropping',
+  '过滤漏斗': 'Filter Funnel',
+  '分液漏斗': 'Separatory Funnel',
+  '玻璃片/盖': 'Glass Lid',
+  '倒置瓶': 'Inverted',
+  '气相填充': 'Gas Fill',
+  '点亮火焰': 'Flame On',
+  '无火焰': 'No Flame',
+  '本生灯': 'Bunsen Style',
+  '石棉网': 'Wire Gauze',
+  '关闭夹紧': 'Closed Valve',
+  '高亮色': 'Accent Color',
+};
+
 const CHEM_LABEL_CHIPS = ['H_2O', 'O_2↑', 'CO_2↑', 'HCl', 'NaOH', 'KMnO_4', 'CuSO_4', '2H_2O -> 2H_2↑ + O_2↑'];
 const FREQ_MC_LABELS_KEY = 'logos_diag_freq_labels_mc';
 const TERMINAL_DIR_FLAG_SET = new Set(['top', 'tr', 'right', 'br', 'bottom', 'bl', 'left', 'tl', 'top-left', 'top-right', 'bottom-left', 'bottom-right']);
@@ -311,6 +410,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
   onClearAll,
 }) => {
   const { tx } = useI18n();
+  const diagLabel = useCallback((raw: string) => tx(raw, DIAG_LABEL_EN[raw] || raw), [tx]);
   const isMC = engine === 'circuit' || engine === 'mechanics';
   const isChem = engine === 'chemistry';
   const isGeo = engine === 'geometry';
@@ -1575,7 +1675,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                       className="sde-pal-pick"
                       onClick={() => setTool(m.cmd)}
                     >
-                      {m.label}
+                      {diagLabel(m.label)}
                     </button>
                     <button
                       type="button"
@@ -1612,7 +1712,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                       className="sde-pal-pick"
                       onClick={() => setTool(m.cmd)}
                     >
-                      {m.label}
+                      {diagLabel(m.label)}
                     </button>
                     <button
                       type="button"
@@ -2336,7 +2436,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
             return (
               <div className="sde-insp-body">
                 <div className="sde-insp-head">
-                  <strong>{selMeta.label}</strong>
+                  <strong>{diagLabel(selMeta.label)}</strong>
                   <button type="button" className="btn btn-sm btn-danger" onClick={deleteSelected}><Trash2 size={12} /></button>
                 </div>
                 <CustomSelect
@@ -2350,7 +2450,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                   }}
                 >
                   {MECH_CIRCUIT_CATALOG.filter((m) => m.shapeKind === getMechShapeKind(selMC.cmd)).map((m) => (
-                    <option key={m.cmd} value={m.cmd}>{m.label}</option>
+                    <option key={m.cmd} value={m.cmd}>{diagLabel(m.label)}</option>
                   ))}
                 </CustomSelect>
 
@@ -2441,7 +2541,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                           type="button"
                           className={`btn btn-sm ${curTermDir === d.value ? 'btn-primary' : ''}`}
                           onClick={() => setMCTerminalDir(d.value)}
-                          title={d.label}
+                          title={diagLabel(d.label)}
                         >
                           {d.glyph}
                         </button>
@@ -2469,7 +2569,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                           type="button"
                           className={`btn btn-sm ${curTermDir === d.value ? 'btn-primary' : ''}`}
                           onClick={() => setMCTerminalDir(d.value)}
-                          title={d.label}
+                          title={diagLabel(d.label)}
                         >
                           {d.glyph}
                         </button>
@@ -2611,7 +2711,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                             onCommitCode(serializeMechanicsCircuit({ ...mcModel, items: nextItems }));
                           }}
                         />
-                        <span>{FLAG_LABELS[fl] || fl}</span>
+                        <span>{diagLabel(FLAG_LABELS[fl] || fl)}</span>
                       </label>
                     ))}
                   </div>
@@ -2639,7 +2739,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
             return (
               <div className="sde-insp-body">
                 <div className="sde-insp-head">
-                  <strong>{cMeta.label}</strong>
+                  <strong>{diagLabel(cMeta.label)}</strong>
                   <button type="button" className="btn btn-sm btn-danger" onClick={deleteSelected}><Trash2 size={12} /></button>
                 </div>
                 <CustomSelect
@@ -2653,7 +2753,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                   }}
                 >
                   {CHEM_CATALOG.filter((m) => m.shapeKind === cShape).map((m) => (
-                    <option key={m.cmd} value={m.cmd}>{m.label}</option>
+                    <option key={m.cmd} value={m.cmd}>{diagLabel(m.label)}</option>
                   ))}
                 </CustomSelect>
 
@@ -2837,7 +2937,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                             onCommitCode(serializeChemistry({ ...chemModel, items: nextItems }));
                           }}
                         />
-                        <span>{CHEM_FLAG_LABELS[fl] || fl}</span>
+                        <span>{diagLabel(CHEM_FLAG_LABELS[fl] || fl)}</span>
                       </label>
                     ))}
                   </div>
@@ -3129,7 +3229,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                     className={`sde-outline-item ${selectedIds.includes(it.id) ? 'active' : ''}`}
                     onClick={() => setSelectedIds([it.id])}
                   >
-                    <span>{getMechElementMeta(it.cmd).label}</span>
+                    <span>{diagLabel(getMechElementMeta(it.cmd).label)}</span>
                     <span className="mono" style={{ color: 'var(--text-faint)' }}>{it.label || `(${fmtNum(it.x1)},${fmtNum(it.y1)})`}</span>
                   </button>
                 ))}
@@ -3140,7 +3240,7 @@ const VectorTopologyStudio: React.FC<StudioProps> = ({
                     className={`sde-outline-item ${selectedIds.includes(it.id) ? 'active' : ''}`}
                     onClick={() => setSelectedIds([it.id])}
                   >
-                    <span>{getChemElementMeta(it.kind).label}</span>
+                    <span>{diagLabel(getChemElementMeta(it.kind).label)}</span>
                     <span className="mono" style={{ color: 'var(--text-faint)' }}>{it.label || `(${fmtNum(it.x1)},${fmtNum(it.y1)})`}</span>
                   </button>
                 ))}

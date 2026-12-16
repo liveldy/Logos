@@ -63,6 +63,7 @@ import {
   WorkbenchToolsConfig,
 } from './types';
 import { EDITION_APP_VERSION, IS_PORTABLE_EDITION, storagePrefix } from './config/edition';
+import { translateText } from './i18n';
 import { getStoredLocale } from './i18n';
 import { LogosLockError } from './services/localLock';
 import {
@@ -994,6 +995,32 @@ export const ALL_METASEARCH_ENGINES: Array<{ id: string; label: string; group: s
   { id: 'openalex', label: 'OpenAlex 学术', group: '学术论文' },
   { id: 'arxiv', label: 'arXiv 预印本', group: '学术论文' },
 ];
+
+const METASEARCH_LABEL_EN: Record<string, string> = {
+  'SearXNG 实例': 'SearXNG Instance',
+  'Bing 网页': 'Bing Web',
+  '百度搜索': 'Baidu Search',
+  '搜狗搜索': 'Sogou Search',
+  'Wikipedia 百科': 'Wikipedia',
+  'GitHub 开源仓库': 'GitHub Repos',
+  'OpenAlex 学术': 'OpenAlex Scholar',
+  'arXiv 预印本': 'arXiv Preprints',
+  '聚合节点': 'Aggregator Node',
+  '通用检索': 'General Web',
+  '知识百科': 'Encyclopedia',
+  '代码技术': 'Code & Tech',
+  '学术论文': 'Academic Papers',
+  '全引擎聚合': 'All Engines',
+  '通用网页检索': 'General Web Search',
+  '学术论文与百科': 'Academic & Wiki',
+  'GitHub 与技术': 'GitHub & Tech',
+};
+
+export function localizeMetaSearchLabel(raw: string): string {
+  const s = (raw || '').trim();
+  const en = METASEARCH_LABEL_EN[s];
+  return en ? translateText(s, en) : raw;
+}
 
 export const DEFAULT_METASEARCH_ENGINE_SPECS: MetaSearchEngineSpec[] = ALL_METASEARCH_ENGINES.map((e) => ({
   id: e.id,

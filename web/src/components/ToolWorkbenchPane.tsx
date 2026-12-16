@@ -30,7 +30,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { api, DEFAULT_WORKBENCH_TOOLS, getEffectiveMetaSearchPresets, handlePDFExportDelivery, isAbortError, loadMetaSearchPrefs, resolveArtifactUrl } from '../api';
+import { api, DEFAULT_WORKBENCH_TOOLS, getEffectiveMetaSearchPresets, handlePDFExportDelivery, isAbortError, loadMetaSearchPrefs, localizeMetaSearchLabel, resolveArtifactUrl } from '../api';
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { translateText, useI18n } from '../i18n';
 import { parseLockError } from '../services/localLock';
@@ -1617,7 +1617,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                   <span>
                     {convRes.summary} · {convRes.duration_ms}ms
                     {Array.isArray(convRes.data?.extracted_figures) && convRes.data.extracted_figures.length > 0
-                      ? ` · 已识别转换 ${convRes.data.extracted_figures.length} 张内嵌插图`
+                      ? tx(` · 已识别转换 ${convRes.data.extracted_figures.length} 张内嵌插图`, ` · Extracted ${convRes.data.extracted_figures.length} embedded figures`)
                       : ''}
                   </span>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -1638,7 +1638,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                             })
                           }
                         >
-                          <Eye size={13} /> 在程序内查看
+                          <Eye size={13} /> {tx('在程序内查看', 'Preview in App')}
                         </button>
                         <button
                           className="btn btn-sm"
@@ -1650,7 +1650,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                             })
                           }
                         >
-                          <FolderOpen size={13} /> 保存到本地
+                          <FolderOpen size={13} /> {tx('保存到本地', 'Save Locally')}
                         </button>
                       </>
                     ) : (
@@ -1659,30 +1659,33 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                           className="btn btn-sm btn-primary"
                           onClick={() =>
                             onCreateDocFromTool(
-                              (convFile?.filename || '转换文档').replace(/\.[^.]+$/, ''),
+                              (convFile?.filename || tx('转换文档', 'Converted Document')).replace(/\.[^.]+$/, ''),
                               convRes.markdown_snippet || '',
                             )
                           }
                         >
-                          <PlusCircle size={13} /> 存为知识库文档
+                          <PlusCircle size={13} /> {tx('存为知识库文档', 'Save as KB Doc')}
                         </button>
                         {hasActiveDoc && (
                           <button
                             className="btn btn-sm"
                             onClick={() => onInsertToDoc('\n\n' + (convRes.markdown_snippet || ''))}
                           >
-                            插入当前文档
+                            {tx('插入当前文档', 'Insert into Doc')}
                           </button>
                         )}
                         <button
                           className="btn btn-sm"
                           onClick={() =>
                             onSendToAssistant(
-                              `请帮我校验并整理以下通过文档转换器提取的 Markdown+LaTeX 内容：\n\n${convRes.markdown_snippet || ''}`,
+                              tx(
+                                `请帮我校验并整理以下通过文档转换器提取的 Markdown+LaTeX 内容：\n\n${convRes.markdown_snippet || ''}`,
+                                `Please review and organize the following Markdown+LaTeX content extracted by Doc Converter:\n\n${convRes.markdown_snippet || ''}`,
+                              ),
                             )
                           }
                         >
-                          <MessageSquarePlus size={13} /> 发给助手整理
+                          <MessageSquarePlus size={13} /> {tx('发给助手整理', 'Send to Assistant')}
                         </button>
                       </>
                     )}
@@ -1718,7 +1721,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                 >
                   {searchPresets.map((pr) => (
                     <option key={pr.id} value={pr.id}>
-                      {pr.name} ({pr.engines.length})
+                      {localizeMetaSearchLabel(pr.name)} ({pr.engines.length})
                     </option>
                   ))}
                 </CustomSelect>

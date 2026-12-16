@@ -550,11 +550,11 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
           await api.updateConfig(payload);
         }
       }
-      setMsg(uid ? '已保存并同步至云端账号' : '已保存（本地模式）');
+      setMsg(uid ? tx('已保存并同步至云端账号', 'Saved and synced to account') : tx('已保存（本地模式）', 'Saved locally'));
       onReconnected();
-      dialog.toast(uid ? '设置已保存并同步至账号' : '设置已保存在本地', 'success');
+      dialog.toast(uid ? tx('设置已保存并同步至账号', 'Settings saved & synced') : tx('设置已保存在本地', 'Settings saved locally'), 'success');
     } catch (e: any) {
-      setErr(e.message || '保存失败');
+      setErr(e.message || tx('保存失败', 'Failed to save'));
     } finally {
       setSaving(false);
     }
