@@ -3176,7 +3176,7 @@ body,
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 60;
+  z-index: 300;
   padding: 16px;
 }
 .modal-card {
@@ -3203,7 +3203,7 @@ body,
   position: fixed;
   top: 64px;
   right: 16px;
-  z-index: 90;
+  z-index: 950;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -5130,7 +5130,7 @@ body,
 
 /* Built-in In-App File Preview Modal */
 .modal-backdrop.file-preview-backdrop {
-  z-index: 75;
+  z-index: 650;
   padding: 14px;
 }
 
@@ -9694,6 +9694,10 @@ button.tool-artifact-link {
 
 .resume-edit-grid-table td {
   padding: 3px;
+}
+
+.resume-edit-grid-table .input {
+  min-width: 96px;
 }
 
 .resume-edit-grid-table tr.is-hdr-row td .input {

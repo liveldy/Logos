@@ -46,7 +46,7 @@ interface Props {
   books: Book[];
   allowArchivedTools?: boolean;
   onLoadDocContent: (doc: DocSummary) => Promise<Document | null>;
-  onCreateDocFromTool: (title: string, markdown: string) => void | Promise<void>;
+  onCreateDocFromTool: (title: string, markdown: string) => Promise<boolean | void> | boolean | void;
   onUpdateKBDoc?: (docId: string, title: string, markdown: string) => Promise<void>;
   onOpenKBDoc?: (docId: string) => void;
   onSendToAssistant: (prompt: string) => void;
@@ -267,7 +267,8 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
         await onUpdateKBDoc(linkedDocId, ttl, wrapped);
         dialog.toast(tx(`已同步更新知识库简历《${ttl}》`, `Updated KB resume "${ttl}"`), 'success');
       } else {
-        await onCreateDocFromTool(ttl, wrapped);
+        const res = await onCreateDocFromTool(ttl, wrapped);
+        if (res === false) return;
         dialog.toast(tx(`已保存纯格式简历《${ttl}》至知识库`, `Saved pure resume "${ttl}" to Knowledge Base`), 'success');
       }
     } catch (e: any) {

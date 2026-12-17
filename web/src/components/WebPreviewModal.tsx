@@ -160,8 +160,8 @@ export const WebPreviewProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const titleHint = (anchor.getAttribute('title') || anchor.textContent || '').trim().slice(0, 120);
       navigateTo(interceptedUrl, titleHint || undefined, 'proxy');
     };
-    document.addEventListener('click', onDocumentClick, false);
-    return () => document.removeEventListener('click', onDocumentClick, false);
+    document.addEventListener('click', onDocumentClick, true);
+    return () => document.removeEventListener('click', onDocumentClick, true);
   }, [navigateTo]);
 
   // Listen for bridge messages from sandboxed proxy iframe

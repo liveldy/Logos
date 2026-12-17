@@ -2502,15 +2502,15 @@ export const App: React.FC = () => {
     return true;
   };
 
-  const handleCreateDocFromTool = async (title: string, markdown: string) => {
-    if (!ensureCloudWriteAllowed(webCloudOnly ? 'cloud' : cloudUser ? 'cloud' : 'local')) return;
+  const handleCreateDocFromTool = async (title: string, markdown: string): Promise<boolean> => {
+    if (!ensureCloudWriteAllowed(webCloudOnly ? 'cloud' : cloudUser ? 'cloud' : 'local')) return false;
     const isResume = isResumeMarkdownDoc(markdown || '');
     let normalizedContent = markdown || '';
     if (isResume) {
       const check = validateStrictResumeDoc(markdown);
       if (!check.valid || !check.body) {
         dialog.toast(check.error || '简历文档格式不符合规范', 'error');
-        return;
+        return false;
       }
       normalizedContent = wrapResumeDocument(check.body);
     } else {
@@ -2541,6 +2541,7 @@ export const App: React.FC = () => {
     }
     setCenterMode('kb');
     setMobilePane('center');
+    return true;
   };
 
   const handleUpdateKBDocFromTool = async (docId: string, title: string, markdown: string) => {
@@ -3694,7 +3695,7 @@ export const App: React.FC = () => {
                 onSaveQuizResultDoc={handleSaveQuizResultDoc}
                 onInsertToDoc={(snip) => void handleInsertToActiveDoc(snip)}
                 onReplaceInDoc={handleReplaceDiagramInDoc}
-                onCreateDocFromTool={(title, md) => void handleCreateDocFromTool(title, md)}
+                onCreateDocFromTool={(title, md) => handleCreateDocFromTool(title, md)}
                 onUpdateKBDoc={handleUpdateKBDocFromTool}
                 onSendToAssistant={(prompt) => {
                   setExternalPrompt(prompt);

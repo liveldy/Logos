@@ -452,7 +452,7 @@ interface Props {
     nextEngine: string,
     nextCode: string,
   ) => Promise<boolean>;
-  onCreateDocFromTool: (title: string, markdown: string) => void;
+  onCreateDocFromTool: (title: string, markdown: string) => Promise<boolean | void> | boolean | void;
   onUpdateKBDoc?: (docId: string, title: string, markdown: string) => Promise<void>;
   onSendToAssistant: (prompt: string) => void;
   onShareImageBlob?: (file: File, previewUrl: string, title: string) => void;
