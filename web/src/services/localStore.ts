@@ -1,6 +1,6 @@
 import { Book, DocSummary, Document, DocVersion } from '../types';
 import { storagePrefix } from '../config/edition';
-import { deriveUnifiedDocMeta, sanitizeCoverValue } from '../utils/bookUtils';
+import { deriveUnifiedDocMeta, sanitizeCoverValue, splitDerivedDocExt } from '../utils/bookUtils';
 import { isResumeMarkdownDoc, validateStrictResumeDoc } from '../utils/resumeModel';
 import {
   LogosLockError,
@@ -382,9 +382,9 @@ $$
     content: string;
     tags?: string[];
   }): Promise<Document> {
-    const check = validateStrictResumeDoc(payload.content || '');
+    const check = validateStrictResumeDoc(payload.content || '', payload.path);
     if (!check.valid) {
-      throw new Error(check.error || '简历属于特殊格式文档，只能保存单个 ```resume 代码块');
+      throw new Error(check.error || '简历文档（.resume.md）格式不完整');
     }
     const books = await this.listBooks().catch(() => readBooks());
     const targetBook = books.find((b) => b.id === payload.book_id);
@@ -412,7 +412,8 @@ $$
     const docs = readDocs();
     let cleanPath = derived.path;
     if (docs.some((ex) => ex.path === cleanPath)) {
-      cleanPath = cleanPath.replace(/\.md$/i, `-${Date.now().toString(36).slice(-4)}.md`);
+      const sp = splitDerivedDocExt(cleanPath);
+      cleanPath = `${sp.stem}-${Date.now().toString(36).slice(-4)}${sp.ext}`;
     }
     const maxOrd = docs.reduce((mx, d) => (d.book_id === (payload.book_id || '') ? Math.max(mx, d.sort_order || 0) : mx), 0);
     const d: Document = {
@@ -439,16 +440,17 @@ $$
     id: string,
     payload: { book_id?: string; group_name?: string; path?: string; title?: string; content: string; tags?: string[]; summary?: string },
   ): Promise<Document> {
-    const check = validateStrictResumeDoc(payload.content || '');
-    if (!check.valid) {
-      throw new Error(check.error || '简历属于特殊格式文档，只能保存单个 ```resume 代码块');
-    }
     const existingList = await this.listDocs('').catch(() => []);
     const existingDoc = existingList.find((d) => d.id === id);
+    const targetDocPath = payload.path || existingDoc?.path || '';
+    const check = validateStrictResumeDoc(payload.content || '', targetDocPath);
+    if (!check.valid) {
+      throw new Error(check.error || '简历文档（.resume.md）格式不完整');
+    }
     if (!getWailsApp()?.LocalUpdateDoc) {
       const rawExisting = readDocs().find((d) => d.id === id);
-      if (rawExisting && isResumeMarkdownDoc(rawExisting.content || '') && !isResumeMarkdownDoc(payload.content || '')) {
-        throw new Error('简历文档只能保存纯净的 ```resume 代码块，不能混杂或改为其他文本');
+      if (rawExisting && isResumeMarkdownDoc(rawExisting.content || '', rawExisting.path) && !isResumeMarkdownDoc(payload.content || '', targetDocPath)) {
+        throw new Error('简历文档（.resume.md）必须保留有效的简历指令');
       }
     }
     const books = await this.listBooks().catch(() => readBooks());
@@ -489,7 +491,8 @@ $$
     const nextGroup = nextBookId ? (payload.group_name !== undefined ? payload.group_name.trim() : docs[idx].group_name || '') : '';
     let finalPath = derived.path;
     if (docs.some((ex, i) => i !== idx && ex.path === finalPath)) {
-      finalPath = finalPath.replace(/\.md$/i, `-${docs[idx].id.slice(-4)}.md`);
+      const sp = splitDerivedDocExt(finalPath);
+      finalPath = `${sp.stem}-${docs[idx].id.slice(-4)}${sp.ext}`;
     }
     const updated: LocalDocRecord = {
       ...docs[idx],

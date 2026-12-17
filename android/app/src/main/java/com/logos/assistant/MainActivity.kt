@@ -118,6 +118,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        LogosSchedulerStore.setCompletelyExited(this, false)
+        LogosSchedulerStore.scheduleNextAlarm(this)
 
         webView = WebView(this)
         setContentView(webView)
@@ -166,7 +168,36 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             ): WebResourceResponse? {
                 val uri = request?.url ?: return null
                 if (uri.host == "logos.local") {
-                    val rel = (uri.path ?: "/index.html").trimStart('/').ifEmpty { "index.html" }
+                    val rawPath = uri.path ?: "/index.html"
+                    if (rawPath.startsWith("/__local_toolbox/")) {
+                        val sub = rawPath.removePrefix("/__local_toolbox/").trimStart('/')
+                        val slashIdx = sub.indexOf('/')
+                        if (slashIdx > 0) {
+                            val toolId = sub.substring(0, slashIdx).lowercase()
+                            val relFile = sub.substring(slashIdx + 1).ifEmpty { "index.js" }
+                            if (toolId.matches(Regex("^[a-z0-9_-]{1,48}$")) && !relFile.contains("..")) {
+                                val f = File(File(filesDir, "toolbox/$toolId"), relFile)
+                                if (f.exists() && f.isFile) {
+                                    return try {
+                                        val mime = if (relFile.endsWith(".js") || relFile.endsWith(".mjs")) {
+                                            "application/javascript"
+                                        } else {
+                                            guessMime(relFile)
+                                        }
+                                        WebResourceResponse(mime, "UTF-8", f.inputStream())
+                                    } catch (_: Exception) {
+                                        null
+                                    }
+                                }
+                            }
+                        }
+                        return WebResourceResponse(
+                            "text/plain",
+                            "UTF-8",
+                            ByteArrayInputStream("Plugin not found locally".toByteArray())
+                        )
+                    }
+                    val rel = rawPath.trimStart('/').ifEmpty { "index.html" }
                     val assetPath = "web/$rel"
                     return try {
                         val stream = assets.open(assetPath)
@@ -765,14 +796,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 .apply()
             runOnUiThread {
                 try {
+                    val hasSched = LogosSchedulerStore.hasEnabledTasks(this@MainActivity)
+                    val wantBg = !LogosSchedulerStore.isCompletelyExited(this@MainActivity) && ((bgEnabled && authToken.isNotBlank()) || hasSched)
                     val intent = Intent(this@MainActivity, LogosBackgroundService::class.java).apply {
-                        action = if (bgEnabled && authToken.isNotBlank()) {
+                        action = if (wantBg) {
                             LogosBackgroundService.ACTION_SYNC
                         } else {
                             LogosBackgroundService.ACTION_STOP
                         }
                     }
-                    if (bgEnabled && authToken.isNotBlank()) {
+                    if (wantBg) {
                         ContextCompat.startForegroundService(this@MainActivity, intent)
                     } else {
                         startService(intent)
@@ -785,6 +818,195 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         @JavascriptInterface
         fun showNativeNotification(title: String, body: String, kind: String, targetId: String) {
             LogosBackgroundService.postAlertNotification(this@MainActivity, title, body, kind, targetId)
+        }
+
+        @JavascriptInterface
+        fun getLocalToolboxStatus(): String {
+            return try {
+                val root = File(filesDir, "toolbox")
+                val out = JSONObject()
+                val dirs = root.listFiles() ?: emptyArray()
+                for (d in dirs) {
+                    if (!d.isDirectory) continue
+                    val tid = d.name
+                    val entry = File(d, "index.js")
+                    if (!entry.exists() || !entry.isFile || entry.length() <= 0L) continue
+                    val obj = JSONObject()
+                    obj.put("installed", true)
+                    obj.put("size_bytes", entry.length())
+                    val manFile = File(d, "manifest.json")
+                    if (manFile.exists()) {
+                        try {
+                            val man = JSONObject(manFile.readText(Charsets.UTF_8))
+                            obj.put("version", man.optString("version", ""))
+                            obj.put("sha256", man.optString("sha256", ""))
+                        } catch (_: Exception) {}
+                    }
+                    out.put(tid, obj)
+                }
+                out.toString()
+            } catch (_: Exception) {
+                "{}"
+            }
+        }
+
+        @JavascriptInterface
+        fun installToolboxPackage(toolId: String, downloadUrl: String, version: String, expectedSha256: String, authToken: String): String {
+            val tid = toolId.trim().lowercase(Locale.ROOT)
+            if (!tid.matches(Regex("^[a-z0-9_-]{1,48}$"))) {
+                return JSONObject().apply { put("ok", false); put("error", "invalid tool id") }.toString()
+            }
+            var conn: HttpURLConnection? = null
+            return try {
+                val target = if (downloadUrl.startsWith("http://") || downloadUrl.startsWith("https://")) {
+                    downloadUrl
+                } else {
+                    getServerUrl().trimEnd('/') + "/" + downloadUrl.trimStart('/')
+                }
+                conn = (URL(target).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 15000
+                    readTimeout = 45000
+                    if (authToken.isNotBlank()) {
+                        setRequestProperty("Authorization", "Bearer $authToken")
+                    }
+                }
+                if (conn.responseCode >= 400) {
+                    return JSONObject().apply { put("ok", false); put("error", "HTTP ${conn.responseCode}") }.toString()
+                }
+                val bytes = conn.inputStream.use { it.readBytes() }
+                if (bytes.isEmpty()) {
+                    return JSONObject().apply { put("ok", false); put("error", "empty package") }.toString()
+                }
+                val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+                val shaHex = digest.joinToString("") { "%02x".format(it) }
+                val exp = expectedSha256.trim().lowercase(Locale.ROOT)
+                if (exp.isNotEmpty() && shaHex != exp) {
+                    return JSONObject().apply { put("ok", false); put("error", "checksum mismatch") }.toString()
+                }
+                val dir = File(File(filesDir, "toolbox"), tid)
+                if (!dir.exists()) dir.mkdirs()
+                val tmp = File(dir, "index.js.tmp")
+                val dst = File(dir, "index.js")
+                tmp.writeBytes(bytes)
+                if (dst.exists()) dst.delete()
+                tmp.renameTo(dst)
+                val man = JSONObject().apply {
+                    put("tool_id", tid)
+                    put("version", version)
+                    put("sha256", shaHex)
+                    put("size_bytes", bytes.size)
+                }
+                File(dir, "manifest.json").writeText(man.toString(), Charsets.UTF_8)
+                JSONObject().apply {
+                    put("ok", true)
+                    put("tool_id", tid)
+                    put("version", version)
+                    put("sha256", shaHex)
+                    put("size_bytes", bytes.size)
+                }.toString()
+            } catch (e: Exception) {
+                JSONObject().apply { put("ok", false); put("error", e.message ?: "download failed") }.toString()
+            } finally {
+                try { conn?.disconnect() } catch (_: Exception) {}
+            }
+        }
+
+        @JavascriptInterface
+        fun uninstallToolboxPackage(toolId: String): Boolean {
+            val tid = toolId.trim().lowercase(Locale.ROOT)
+            if (!tid.matches(Regex("^[a-z0-9_-]{1,48}$"))) return false
+            return try {
+                File(File(filesDir, "toolbox"), tid).deleteRecursively()
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        @JavascriptInterface
+        fun syncSchedulerTasks(tasksJson: String, serverUrl: String, authToken: String, stoppedFlag: Boolean) {
+            LogosSchedulerStore.saveSyncPayload(this@MainActivity, tasksJson, serverUrl, authToken, stoppedFlag)
+            runOnUiThread {
+                try {
+                    if (stoppedFlag) {
+                        val stopIntent = Intent(this@MainActivity, LogosBackgroundService::class.java).apply {
+                            action = LogosBackgroundService.ACTION_COMPLETE_EXIT
+                        }
+                        startService(stopIntent)
+                    } else if (LogosSchedulerStore.hasEnabledTasks(this@MainActivity) || (serverUrl.isNotBlank() && authToken.isNotBlank())) {
+                        val syncIntent = Intent(this@MainActivity, LogosBackgroundService::class.java).apply {
+                            action = LogosBackgroundService.ACTION_SYNC
+                        }
+                        ContextCompat.startForegroundService(this@MainActivity, syncIntent)
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun getAndroidSchedulerLogs(): String {
+            return LogosSchedulerStore.getLogsJson(this@MainActivity)
+        }
+
+        @JavascriptInterface
+        fun testAndroidRingtone(ringtone: String, title: String, body: String) {
+            if (title.isNotBlank() || body.isNotBlank()) {
+                LogosBackgroundService.postAlertNotification(this@MainActivity, title, body, "scheduler_alert", "")
+            }
+            LogosSchedulerStore.playRingtoneSound(this@MainActivity, ringtone)
+        }
+
+        @JavascriptInterface
+        fun requestBatteryOptimizationExemption() {
+            runOnUiThread {
+                try {
+                    val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+                    if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+                        val intent = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                            data = android.net.Uri.parse("package:$packageName")
+                        }
+                        startActivity(intent)
+                        return@runOnUiThread
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        val am = getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+                        if (!am.canScheduleExactAlarms()) {
+                            val alarmIntent = Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                data = android.net.Uri.parse("package:$packageName")
+                            }
+                            startActivity(alarmIntent)
+                            return@runOnUiThread
+                        }
+                    }
+                    Toast.makeText(this@MainActivity, "后台保活与精确闹钟权限已就绪", Toast.LENGTH_SHORT).show()
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun completeExitProgram() {
+            LogosSchedulerStore.setCompletelyExited(this@MainActivity, true)
+            LogosSchedulerStore.cancelAllAlarms(this@MainActivity)
+            runOnUiThread {
+                try {
+                    val stopIntent = Intent(this@MainActivity, LogosBackgroundService::class.java).apply {
+                        action = LogosBackgroundService.ACTION_COMPLETE_EXIT
+                    }
+                    startService(stopIntent)
+                } catch (_: Exception) {
+                }
+                try {
+                    finishAndRemoveTask()
+                } catch (_: Exception) {
+                    finish()
+                }
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    kotlin.system.exitProcess(0)
+                }, 150L)
+            }
         }
     }
 }

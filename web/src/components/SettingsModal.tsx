@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Archive, Bell, Check, Cloud, Copy, Cpu, Download, FileUp, Github, Globe, Info, Languages, Play, Plus, RefreshCw, Search, Sliders, Sparkles, Square, Star, Trash2, Volume2, X } from 'lucide-react';
+import { Archive, Bell, Check, Cloud, Copy, Cpu, Download, FileUp, Github, Globe, Info, Languages, Play, Plus, RefreshCw, Search, Sparkles, Square, Star, Trash2, Volume2, Wallet, X } from 'lucide-react';
 import {
   api,
   CLIENT_APP_VERSION,
@@ -16,7 +16,6 @@ import {
   loadNotificationPrefs,
   loadReadingPrefs,
   loadUserLinguisticsPrefs,
-  loadWorkbenchToolsPrefs,
   parseSkillFileToItems,
   sanitizeReadingWPM,
   saveLocalArchivePolicyPrefs,
@@ -28,7 +27,6 @@ import {
   saveLocalModelLibraryPrefs,
   saveLocalNotificationPrefs,
   saveLocalReadingPrefs,
-  saveLocalWorkbenchToolsPrefs,
   saveUserLLM,
 } from '../api';
 import {
@@ -41,6 +39,7 @@ import {
   LinguisticsDisplayMode,
   LLMModelInfo,
   MetaSearchPrefs,
+  ModelBalanceInfo,
   ModelLibraryProfile,
   NotificationSettings,
   PinyinToneStyle,
@@ -51,7 +50,6 @@ import {
   TTSEngineMode,
   UpdateManifest,
   UserLinguisticsPrefs,
-  WorkbenchToolsConfig,
 } from '../types';
 import {
   getDefaultProfileFromList,
@@ -111,6 +109,8 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
   const [modelsList, setModelsList] = useState<LLMModelInfo[]>([]);
   const [fetchingModels, setFetchingModels] = useState(false);
   const [showModelMenu, setShowModelMenu] = useState(false);
+  const [checkingBalance, setCheckingBalance] = useState(false);
+  const [balanceByLib, setBalanceByLib] = useState<Record<string, ModelBalanceInfo>>({});
 
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [downloadingUpdate, setDownloadingUpdate] = useState(false);
@@ -172,13 +172,12 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     };
   }, [dialog, tx]);
 
-  type SettingsSectionId = 'general' | 'models' | 'assistant' | 'archive' | 'linguistics' | 'speech' | 'search' | 'workbench' | 'notifications' | 'about';
+  type SettingsSectionId = 'general' | 'models' | 'assistant' | 'archive' | 'linguistics' | 'speech' | 'search' | 'notifications' | 'about';
   const [activeTab, setActiveTab] = useState<SettingsSectionId>('general');
   const [settingsSearch, setSettingsSearch] = useState('');
   const [isMobileDevice, setIsMobileDevice] = useState<boolean>(() => isMobileViewportOrDevice());
   const [lingPrefs, setLingPrefs] = useState<UserLinguisticsPrefs>(() => loadUserLinguisticsPrefs(null, uid));
   const [msPrefs, setMsPrefs] = useState<MetaSearchPrefs>(() => loadMetaSearchPrefs(null, uid));
-  const [wbTools, setWbTools] = useState<WorkbenchToolsConfig>(() => loadWorkbenchToolsPrefs(null, uid));
   const [notifyPrefs, setNotifyPrefs] = useState<NotificationSettings>(() => loadNotificationPrefs(null, uid));
   const [archivePolicy, setArchivePolicy] = useState<ArchivePolicy>(() => loadArchivePolicyPrefs(null, uid));
   const [readingPrefs, setReadingPrefs] = useState<ReadingPrefs>(() => loadReadingPrefs(null, uid));
@@ -203,7 +202,6 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     linguistics: null,
     speech: null,
     search: null,
-    workbench: null,
     notifications: null,
     about: null,
   });
@@ -221,7 +219,6 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     setFeatureModels(loadFeatureModelRoutesPrefs(null, uid));
     setLingPrefs(loadUserLinguisticsPrefs(null, uid));
     setMsPrefs(loadMetaSearchPrefs(null, uid));
-    setWbTools(loadWorkbenchToolsPrefs(null, uid));
     setNotifyPrefs(loadNotificationPrefs(null, uid));
     setArchivePolicy(loadArchivePolicyPrefs(null, uid));
     setReadingPrefs(loadReadingPrefs(null, uid));
@@ -233,7 +230,6 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     const syncLocal = () => {
       setLingPrefs(loadUserLinguisticsPrefs(null, uid));
       setMsPrefs(loadMetaSearchPrefs(null, uid));
-      setWbTools(loadWorkbenchToolsPrefs(null, uid));
       setNotifyPrefs(loadNotificationPrefs(null, uid));
       setArchivePolicy(loadArchivePolicyPrefs(null, uid));
       setReadingPrefs(loadReadingPrefs(null, uid));
@@ -282,7 +278,6 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             setFeatureModels(nextRoutes);
             setLingPrefs(loadUserLinguisticsPrefs(mergedServerPrefs, uid));
             setMsPrefs(loadMetaSearchPrefs(mergedServerPrefs, uid));
-            setWbTools(loadWorkbenchToolsPrefs(mergedServerPrefs, uid));
             setNotifyPrefs(loadNotificationPrefs(mergedServerPrefs, uid));
             setArchivePolicy(loadArchivePolicyPrefs(mergedServerPrefs, uid));
             setReadingPrefs(loadReadingPrefs(mergedServerPrefs, uid));
@@ -325,7 +320,6 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
           }
           setLingPrefs(loadUserLinguisticsPrefs(c.prefs, uid));
           setMsPrefs(loadMetaSearchPrefs(c.prefs, uid));
-          setWbTools(loadWorkbenchToolsPrefs(c.prefs, uid));
           setNotifyPrefs(loadNotificationPrefs(c.prefs, uid));
           setArchivePolicy(loadArchivePolicyPrefs(c.prefs, uid));
           setReadingPrefs(loadReadingPrefs(c.prefs, uid));
@@ -429,6 +423,29 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
       setErr(e.message || tx('获取模型列表失败', 'Failed to fetch models'));
     } finally {
       setFetchingModels(false);
+    }
+  };
+
+  const checkActiveLibBalance = async () => {
+    if (!activeLib) return;
+    setErr('');
+    setCheckingBalance(true);
+    try {
+      const effectiveKey = activeLib.api_key && !activeLib.api_key.includes('****') ? activeLib.api_key : '';
+      const info = await api.checkModelBalance({
+        profileId: uid ? activeLib.id : undefined,
+        provider,
+        baseUrl,
+        apiKey: effectiveKey,
+      });
+      setBalanceByLib((prev) => ({ ...prev, [activeLib.id]: info }));
+      if (!info.supported && info.message) {
+        dialog.toast(info.message, 'info');
+      }
+    } catch (e: any) {
+      dialog.toast(e?.message || tx('查询模型余额失败', 'Failed to query model balance'), 'warn');
+    } finally {
+      setCheckingBalance(false);
     }
   };
 
@@ -596,7 +613,6 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     setErr('');
     saveLocalLinguisticsPrefs(lingPrefs, uid);
     const savedMs = saveLocalMetaSearchPrefs(msPrefs, uid);
-    saveLocalWorkbenchToolsPrefs(wbTools, uid);
     const cleanReadingPrefs = {
       immersive_enabled: readingPrefs.immersive_enabled,
       words_per_minute: sanitizeReadingWPM(readingPrefs.words_per_minute),
@@ -617,7 +633,6 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
       ...lingPrefs,
       language: lang,
       metasearch: savedMs,
-      workbench_tools: wbTools,
       notifications: notifyPrefs,
       archive_policy: archivePolicy,
       immersive_reading: {
@@ -751,8 +766,8 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
   };
 
   const allSectionsOrder: SettingsSectionId[] = IS_PORTABLE_EDITION
-    ? ['general', 'models', 'assistant', 'archive', 'linguistics', 'speech', 'search', 'workbench', 'about']
-    : ['general', 'models', 'assistant', 'archive', 'linguistics', 'speech', 'search', 'workbench', 'notifications', 'about'];
+    ? ['general', 'models', 'assistant', 'archive', 'linguistics', 'speech', 'search', 'about']
+    : ['general', 'models', 'assistant', 'archive', 'linguistics', 'speech', 'search', 'notifications', 'about'];
 
   const searchTerms = settingsSearch
     .trim()
@@ -762,13 +777,12 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
 
   const staticSectionKeywords: Record<SettingsSectionId, string> = {
     general: `语言与常规 language locale 简体中文 english 自定义语言包 导入 导出 一分钟阅读文字量 阅读速度 字数 时间估计 估算 reading wpm speed${isMobileDevice ? ' 沉浸阅读模式 隐藏栏位 immersive' : ''}`,
-    models: '模型配置 模型库 列表 新增 复制 默认 思考等级 reasoning thinking 功能专属 右键 ai 润色 翻译 注音 学习时间 测验 教学 协作 识图 llm api key base url model deepseek tokendance grok openai qwen kimi ollama 审批 策略 default policy',
+    models: '模型配置 模型库 列表 新增 复制 默认 思考等级 reasoning thinking 功能专属 右键 ai 润色 翻译 注音 学习时间 测验 教学 协作 识图 llm api key base url model deepseek tokendance grok openai qwen kimi ollama 审批 策略 default policy 余额 balance',
     assistant: '助手规则与技能 logos assistant global prompt 前置提示词 全局规则 skill 技能 安装 命令 slash /',
     archive: '已归档文档权限 archive policy 搜索 引用 阅读 编辑 测验 工具 转换',
     linguistics: '翻译与标音 translate phonetic 免费翻译 ai翻译 拼音 国际音标 ipa 对照 气泡 颜色 highlight',
     speech: '朗读配置 tts speech 语音 音色 语速 浏览器 edge voice speed',
     search: '聚合搜索 metasearch 引擎 engine 结果数 百度 必应 google arxiv 自定义 组合 预设 rss json',
-    workbench: '工作台 workbench 可选模块 简历 resume 测验 quiz 记忆 词汇库 memory curve 教学 teaching 协作 collab',
     notifications: '通知与后台 notifications background 后台运行 最小化 托盘 tray 系统通知 好友消息 助手完成',
     about: '关于与更新 about version update 版本 检查更新 下载 更新日志 github nars holos 月印万川',
   };
@@ -991,16 +1005,6 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             onClick={() => jumpToSection('search')}
           >
             <Globe size={14} /> {t('settings.tab.search')}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'workbench'}
-            className={`settings-tab-btn ${activeTab === 'workbench' ? 'active' : ''}`}
-            hidden={!sectionMatchesSearch('workbench')}
-            onClick={() => jumpToSection('workbench')}
-          >
-            <Sliders size={14} /> {t('settings.tab.workbench')}
           </button>
           {!IS_PORTABLE_EDITION && (
             <button
@@ -1490,6 +1494,45 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                       </CustomSelect>
                     </div>
                   </div>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '8px 10px', borderRadius: 10, background: 'var(--bg)', border: '1px solid var(--border)', marginTop: 4 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12 }}>
+                    <Wallet size={14} color="var(--accent)" />
+                    <span style={{ fontWeight: 600 }}>{tx('接口余额', 'API Balance')}</span>
+                    {(() => {
+                      const bal = activeLib ? balanceByLib[activeLib.id] : undefined;
+                      if (!bal) {
+                        return <span style={{ color: 'var(--text-faint)' }}>{tx('点击右侧查询当前 Key 剩余额度', 'Query remaining balance for active key')}</span>;
+                      }
+                      if (!bal.supported) {
+                        return <span style={{ color: 'var(--text-muted)' }}>{bal.message || tx('平台未提供余额接口', 'Balance API unavailable')}</span>;
+                      }
+                      return (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span className="badge badge-ok mono" style={{ fontSize: 11.5 }}>
+                            {bal.currency ? `${bal.currency} ` : ''}{bal.total ?? '—'}
+                          </span>
+                          {(bal.topped_up || bal.granted || bal.used) && (
+                            <span className="mono" style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+                              {bal.topped_up ? tx(`充值 ${bal.topped_up}`, `Top-up ${bal.topped_up}`) : ''}
+                              {bal.topped_up && bal.granted ? ' · ' : ''}
+                              {bal.granted ? tx(`赠送 ${bal.granted}`, `Granted ${bal.granted}`) : ''}
+                              {bal.used ? tx(` · 已用 ${bal.used}`, ` · Used ${bal.used}`) : ''}
+                            </span>
+                          )}
+                        </span>
+                      );
+                    })()}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={checkingBalance}
+                    onClick={() => void checkActiveLibBalance()}
+                  >
+                    <RefreshCw size={12} className={checkingBalance ? 'spin' : ''} /> {checkingBalance ? tx('查询中…', 'Checking…') : tx('查询余额', 'Check Balance')}
+                  </button>
                 </div>
               </div>
 
@@ -2004,127 +2047,6 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               <Globe size={14} color="var(--accent)" /> <span>{tx('聚合搜索引擎', 'MetaSearch Engines')}</span>
             </div>
             <MetaSearchSettingsSection msPrefs={msPrefs} setMsPrefs={setMsPrefs} />
-          </section>
-
-          <section
-            ref={(el) => {
-              sectionRefs.current.workbench = el;
-            }}
-            data-sec="workbench"
-            className={`settings-anchor-section${sectionMatchesSearch('workbench') ? '' : ' is-search-hidden'}`}
-          >
-            <div className="settings-section-heading">
-              <Sliders size={14} color="var(--accent)" /> <span>{tx('工作台模块', 'Workbench Modules')}</span>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <strong>{tx('核心工具（始终启用）', 'Core Tools (Always Enabled)')}</strong>
-                <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                  {tx('以下基础工具对文档导入、科学绘编与资料检索至关重要，系统保持始终启用：', 'Essential tools always available across your workspace:')}
-                </div>
-                <div style={{ display: 'grid', gap: 8 }}>
-                  {[
-                    { name: tx('文档转换器', 'Doc Converter'), desc: tx('PDF/Word/PPT/Excel/网页转 Markdown，支持 OCR 与公式/绘图识别', 'Convert PDF/Word/PPT/Excel/Web into Logos Markdown') },
-                    { name: tx('科学绘图', 'Scientific Diagrams'), desc: tx('D2、物理/电路/几何/3D 绘图生成及图像逆向转码', 'D2, physics, circuits, geometry, 3D plots & reverse diagramming') },
-                    { name: tx('聚合搜索', 'MetaSearch'), desc: tx('多引擎实时联网检索与参考资料导入', 'Multi-engine concurrent search with custom sources') },
-                  ].map((item) => (
-                    <div key={item.name} className="settings-toggle-row is-locked">
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: 13 }}>{item.name}</div>
-                        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{item.desc}</div>
-                      </div>
-                      <span className="badge badge-ok" style={{ flexShrink: 0 }}>{tx('始终启用', 'Enabled')}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <strong>{tx('可选工作台模块（可自由启用或禁用）', 'Optional Modules')}</strong>
-                <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.5 }}>
-                  {tx('默认关闭以保持界面专注。启用对应模块后，Logos 助手将自动同步感知并启用对应交互工具；禁用后助手亦立即停用对应工具。', 'Toggle optional study and collaboration tools dynamically for both UI tabs and AI assistant capabilities.')}
-                </div>
-
-                <label className="settings-toggle-row">
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 13 }}>{tx('简历（预设排版、AI 定制与 PDF 生成）', 'Resume Studio & AI Layout')}</div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      {tx('提供多套精选预设简历框架，支持填表与 AI 助手结构定制、固定 A4 预览与 PDF 导出', 'Curated resume presets with AI layout customization, strict KB archive, and fixed A4 PDF export')}
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={wbTools.resume}
-                    onChange={(e) => setWbTools((p) => ({ ...p, resume: e.target.checked }))}
-                  />
-                </label>
-
-                <label className="settings-toggle-row">
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 13 }}>{tx('测验（随堂与专题测评）', 'Quiz Workbench')}</div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      {tx('启用后显示「测验」工作台标签，并向 Logos 助手开放出题工具', 'Interactive quizzes with instant grading and AI review')}
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={wbTools.quiz}
-                    onChange={(e) => setWbTools((p) => ({ ...p, quiz: e.target.checked }))}
-                  />
-                </label>
-
-                <label className="settings-toggle-row">
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 13 }}>{tx('记忆（多列词表与记忆曲线）', 'Vocabulary Memory')}</div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      {tx('启用后显示「记忆」工作台标签，支持多天计划曲线、随机选词与默写/复写/汉译选择', 'Spaced-repetition vocabulary training, focus mode, and Oxford/Collins lookup')}
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={wbTools.memory}
-                    onChange={(e) => setWbTools((p) => ({ ...p, memory: e.target.checked }))}
-                  />
-                </label>
-
-                {!IS_PORTABLE_EDITION && (
-                  <>
-                    <label className="settings-toggle-row">
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span>{tx('教学（1 对 1 教学课程）', '1-on-1 Teaching Studio')}</span>
-                        </div>
-                        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                          {tx('支持总控规划与分讲子智能体联动授课，课程内书籍与资料严格隔离保存', 'Coordinator + per-lesson sub-agent tutoring with isolated course Books & Docs')}
-                        </div>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={wbTools.teaching}
-                        onChange={(e) => setWbTools((p) => ({ ...p, teaching: e.target.checked }))}
-                      />
-                    </label>
-
-                    <label className="settings-toggle-row">
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span>{tx('协作（多人与人机共创）', 'Collaborative Authoring')}</span>
-                          <span className="tool-beta-badge">{tx('测试', 'Beta')}</span>
-                        </div>
-                        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                          {tx('启用后显示「协作」工作台标签，Logos 助手也可直接创建、管理与协助编辑协作项目', 'Multi-user & AI co-authoring proposals, locks, and comments')}
-                        </div>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={wbTools.collab}
-                        onChange={(e) => setWbTools((p) => ({ ...p, collab: e.target.checked }))}
-                      />
-                    </label>
-                  </>
-                )}
-              </div>
-            </div>
           </section>
 
           {!IS_PORTABLE_EDITION && (

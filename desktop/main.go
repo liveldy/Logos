@@ -3,6 +3,7 @@ package main
 import (
 	"embed"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 
@@ -16,6 +17,16 @@ import (
 var embeddedAssets embed.FS
 
 func main() {
+	if hasSchedulerDaemonArg(os.Args[1:]) {
+		runSchedulerDaemonMain()
+		return
+	}
+	if st := loadDaemonState(); st.Stopped {
+		st.Stopped = false
+		_ = saveDaemonState(st)
+	}
+	go ensureSchedulerDaemonIfNeeded()
+
 	app := NewApp()
 	subFS, err := fs.Sub(embeddedAssets, "assets")
 	if err != nil {
@@ -56,7 +67,8 @@ func main() {
 			},
 		},
 		AssetServer: &assetserver.Options{
-			Assets: subFS,
+			Assets:  subFS,
+			Handler: http.HandlerFunc(app.handleCustomAssets),
 		},
 		BackgroundColour: &options.RGBA{R: 7, G: 12, B: 20, A: 255},
 		OnStartup:        app.startup,

@@ -31,7 +31,7 @@ Assert-Ok "generate_icons"
 Write-Host "=== [2/7] 构建正式版前端 v$FormalVer ==="
 Set-Location (Join-Path $Root "web")
 if (Test-Path Env:VITE_LOGOS_PORTABLE) { Remove-Item Env:VITE_LOGOS_PORTABLE }
-npm run build
+npm run build:all
 Assert-Ok "web formal build"
 
 Write-Host "=== [3/7] 构建 Windows 正式版桌面端 (LogosDesktop.exe) ==="
@@ -86,7 +86,7 @@ Assert-Ok "desktop portable build"
 
 Write-Host "=== [7/7] 恢复工作区为正式版前端资源 ==="
 Set-Location (Join-Path $Root "web")
-npm run build
+npm run build:all
 Assert-Ok "web formal restore build"
 Copy-WebDistToDesktopAssets
 Set-Location (Join-Path $Root "desktop")

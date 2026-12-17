@@ -43,11 +43,14 @@ func (s *Server) ensureSocialStack() {
 			s.assistant.SetWorkbenchResolver(func(ownerID string) ai.WorkbenchToolsConfig {
 				w := s.authSvc.ResolveUserWorkbenchTools(ownerID)
 				return ai.WorkbenchToolsConfig{
-					Quiz:     w.Quiz,
-					Memory:   w.Memory,
-					Resume:   w.Resume,
-					Teaching: w.Teaching,
-					Collab:   w.Collab,
+					Quiz:       w.Quiz,
+					Memory:     w.Memory,
+					Resume:     w.Resume,
+					Teaching:   w.Teaching,
+					Collab:     w.Collab,
+					Scheduler:  w.Scheduler,
+					Planner:    w.Planner,
+					Calculator: w.Calculator,
 				}
 			})
 			s.assistant.SetMetaSearchResolver(s.authSvc.ResolveUserMetaSearchConfig)

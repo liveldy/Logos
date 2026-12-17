@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"syscall"
 	"unsafe"
@@ -725,7 +726,7 @@ func (tm *trayManager) openContextMenu(hwnd uintptr) {
 
 	lblOpen, _ := syscall.UTF16PtrFromString("打开 Logos 主窗口")
 	lblToggle, _ := syscall.UTF16PtrFromString("关闭窗口时最小化到托盘后台运行")
-	lblQuit, _ := syscall.UTF16PtrFromString("完全退出 Logos")
+	lblQuit, _ := syscall.UTF16PtrFromString("关闭主窗口与托盘")
 
 	_, _, _ = procAppendMenuW.Call(menu, mfString, trayCmdOpen, uintptr(unsafe.Pointer(lblOpen)))
 	toggleFlags := uintptr(mfString)
@@ -777,4 +778,45 @@ func (a *App) emitUpdateDownloadProgress(filename string, received, total int64,
 		"done":     done,
 		"error":    errMsg,
 	})
+}
+
+func pushHeadlessDesktopNotification(title, body string) {
+	if strings.TrimSpace(title) == "" {
+		title = "知明 Logos 定时提醒"
+	}
+	iconPath := ""
+	if len(embeddedToastIcon) > 0 {
+		p := filepath.Join(os.TempDir(), "logos_toast_icon.png")
+		if _, err := os.Stat(p); err != nil {
+			_ = os.WriteFile(p, embeddedToastIcon, 0o644)
+		}
+		iconPath = p
+	}
+	ensureWindowsToastAUMID(iconPath)
+	n := toast.Notification{
+		AppID: desktopAppUserModelID,
+		Title: title,
+		Body:  body,
+		Icon:  iconPath,
+		Audio: toast.Default,
+	}
+	_ = n.Push()
+}
+
+func (a *App) forceShutdownDesktopWindow() {
+	if a == nil {
+		return
+	}
+	a.notifyMu.Lock()
+	tm := a.tray
+	a.notifyMu.Unlock()
+	if tm != nil {
+		tm.mu.Lock()
+		tm.forceQuit = true
+		hwnd := tm.hwnd
+		tm.mu.Unlock()
+		if hwnd != 0 {
+			_, _, _ = procPostMessageW.Call(hwnd, wmClose, 0, 0)
+		}
+	}
 }

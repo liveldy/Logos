@@ -35,6 +35,7 @@ import {
   Unlock,
   Wrench,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   api,
@@ -923,6 +924,18 @@ export const ChatAssistantPane: React.FC<Props> = ({
           onAssistantSettingsPatch?.(evt.data);
           window.dispatchEvent(new CustomEvent('logos-assistant-settings-patch', { detail: evt.data }));
         }
+      } else if (evt.type === 'toolbox_changed') {
+        if (evt.data && typeof evt.data === 'object') {
+          window.dispatchEvent(new CustomEvent('logos-toolbox-changed', { detail: evt.data }));
+        }
+      } else if (evt.type === 'planner_command') {
+        if (evt.data && typeof evt.data === 'object') {
+          window.dispatchEvent(new CustomEvent('logos-planner-command', { detail: evt.data }));
+        }
+      } else if (evt.type === 'scheduler_command') {
+        if (evt.data && typeof evt.data === 'object') {
+          window.dispatchEvent(new CustomEvent('logos-scheduler-command', { detail: evt.data }));
+        }
       } else if (evt.type === 'memory_command') {
         if (evt.data && typeof evt.data === 'object') {
           const cmd = evt.data as Record<string, any>;
@@ -1404,6 +1417,18 @@ export const ChatAssistantPane: React.FC<Props> = ({
             } else {
               void browserLocalStore.relockDoc(String(cmd.target_id)).then(() => onRefreshKnowledge?.()).catch(() => {});
             }
+          }
+        } else if (evt.type === 'toolbox_changed') {
+          if (evt.data && typeof evt.data === 'object') {
+            window.dispatchEvent(new CustomEvent('logos-toolbox-changed', { detail: evt.data }));
+          }
+        } else if (evt.type === 'planner_command') {
+          if (evt.data && typeof evt.data === 'object') {
+            window.dispatchEvent(new CustomEvent('logos-planner-command', { detail: evt.data }));
+          }
+        } else if (evt.type === 'scheduler_command') {
+          if (evt.data && typeof evt.data === 'object') {
+            window.dispatchEvent(new CustomEvent('logos-scheduler-command', { detail: evt.data }));
           }
         } else if (evt.type === 'memory_command') {
           if (evt.data && typeof evt.data === 'object') {
@@ -2245,6 +2270,18 @@ export const ChatAssistantPane: React.FC<Props> = ({
                     <span className="msg-metric-item" aria-label={tx('输出 Token', 'Output tokens')}>
                       <ArrowDown size={12} /> {formatCompactTokens(metrics?.completion_tokens)}
                     </span>
+                    {typeof metrics?.cache_hit_rate === 'number' && metrics.cache_hit_rate >= 0 && (
+                      <span
+                        className="msg-metric-item"
+                        title={tx(
+                          `提示词缓存命中：${formatCompactTokens(metrics.cached_prompt_tokens)} / ${formatCompactTokens(metrics.prompt_tokens)} tokens`,
+                          `Prompt cache hit: ${formatCompactTokens(metrics.cached_prompt_tokens)} / ${formatCompactTokens(metrics.prompt_tokens)} tokens`,
+                        )}
+                        aria-label={tx('缓存命中率', 'Cache hit rate')}
+                      >
+                        <Zap size={12} /> {metrics.cache_hit_rate.toFixed(1)}%
+                      </span>
+                    )}
                     <span className="msg-metric-item" aria-label={tx('生成速度', 'Throughput')}>
                       <Gauge size={12} /> {(metrics?.tokens_per_sec || 0).toFixed(1)} tok/s
                     </span>

@@ -43,6 +43,7 @@ type Config struct {
 	SMTPAddr          string `json:"smtp_addr"`
 	SMTPFrom          string `json:"smtp_from"`
 	DownloadsDir      string `json:"downloads_dir"`
+	ToolboxDir        string `json:"toolbox_dir,omitempty"`
 	PublicURL         string `json:"public_url,omitempty"`
 	HolosBaseURL      string `json:"holos_base_url,omitempty"`
 	HolosClientID     string `json:"holos_client_id,omitempty"`
@@ -96,6 +97,7 @@ func Load(baseDir string) (*Config, error) {
 		SMTPAddr:            envOr("LOGOS_SMTP_ADDR", ""),
 		SMTPFrom:            envOr("LOGOS_SMTP_FROM", ""),
 		DownloadsDir:        envOr("LOGOS_DOWNLOADS_DIR", filepath.Join(baseDir, "dist")),
+		ToolboxDir:          envOr("LOGOS_TOOLBOX_DIR", filepath.Join(baseDir, "toolbox-plugins")),
 		PublicURL:           envOr("LOGOS_PUBLIC_URL", "https://logos.lmliheng.work"),
 		HolosBaseURL:        strings.TrimRight(envOr("HOLOS_BASE_URL", "https://holos.lmliheng.work"), "/"),
 		HolosClientID:       envOr("HOLOS_CLIENT_ID", ""),
@@ -132,6 +134,9 @@ func Load(baseDir string) (*Config, error) {
 	}
 	if v := os.Getenv("LOGOS_DOWNLOADS_DIR"); v != "" {
 		cfg.DownloadsDir = v
+	}
+	if v := os.Getenv("LOGOS_TOOLBOX_DIR"); v != "" {
+		cfg.ToolboxDir = v
 	}
 	if v := os.Getenv("LOGOS_PUBLIC_URL"); v != "" {
 		cfg.PublicURL = strings.TrimRight(strings.TrimSpace(v), "/")
@@ -190,6 +195,27 @@ func (c *Config) detectTools(baseDir string) {
 	}
 
 	roots := []string{baseDir, filepath.Dir(baseDir), exeDir, filepath.Dir(exeDir)}
+
+	if c.ToolboxDir == "" || !fileExists(c.ToolboxDir) {
+		for _, r := range roots {
+			if r == "" {
+				continue
+			}
+			for _, rel := range []string{
+				"toolbox-plugins",
+				filepath.Join("web", "dist-toolbox"),
+			} {
+				cand := filepath.Join(r, rel)
+				if st, err := os.Stat(cand); err == nil && st.IsDir() {
+					c.ToolboxDir = cand
+					break
+				}
+			}
+			if c.ToolboxDir != "" && fileExists(c.ToolboxDir) {
+				break
+			}
+		}
+	}
 
 	if c.PythonExe == "" || !fileExists(c.PythonExe) || !strings.Contains(filepath.ToSlash(c.PythonExe), "/.venv/") {
 		venvPython := ""
@@ -434,6 +460,7 @@ func (c *Config) Snapshot() Config {
 		SMTPAddr:            c.SMTPAddr,
 		SMTPFrom:            c.SMTPFrom,
 		DownloadsDir:        c.DownloadsDir,
+		ToolboxDir:          c.ToolboxDir,
 		PublicURL:           c.PublicURL,
 		HolosBaseURL:        c.HolosBaseURL,
 		HolosClientID:       c.HolosClientID,

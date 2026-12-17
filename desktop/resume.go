@@ -15,10 +15,26 @@ import (
 var (
 	deskReFenceResume = regexp.MustCompile(`(?i)^` + "`{3,}" + `\s*resume(?:\s+.*)?$`)
 	deskReFenceClose  = regexp.MustCompile(`^` + "`{3,}" + `\s*$`)
+	deskReRawDirective = regexp.MustCompile(`(?m)^\s*@(?:resume|profile|table|split|section|image)(?:\s|$)`)
 )
 
+func desktopHasResumeSuffix(p string) bool {
+	return strings.HasSuffix(strings.ToLower(strings.TrimSpace(p)), ".resume.md")
+}
+
+func desktopSplitDerivedDocExt(p string) (string, string) {
+	low := strings.ToLower(p)
+	for _, suf := range []string{".resume.md", ".plan.md", ".markdown", ".md"} {
+		if strings.HasSuffix(low, suf) {
+			return p[:len(p)-len(suf)], p[len(p)-len(suf):]
+		}
+	}
+	ext := filepath.Ext(p)
+	return strings.TrimSuffix(p, ext), ext
+}
+
 func desktopExtractResumeBlock(markdown string) (body string, isResume bool, err error) {
-	norm := strings.ReplaceAll(strings.ReplaceAll(markdown, "\r\n", "\n"), "\r", "\n")
+	norm := strings.TrimPrefix(strings.ReplaceAll(strings.ReplaceAll(markdown, "\r\n", "\n"), "\r", "\n"), "\uFEFF")
 	lines := strings.Split(norm, "\n")
 
 	openIdx := -1
@@ -36,31 +52,38 @@ func desktopExtractResumeBlock(markdown string) (body string, isResume bool, err
 			break
 		}
 	}
-	if openIdx < 0 {
-		return "", false, nil
+	if openIdx >= 0 {
+		if closeIdx < 0 {
+			closeIdx = len(lines)
+		}
+		inner := strings.TrimSpace(strings.Join(lines[openIdx+1:closeIdx], "\n"))
+		if inner == "" {
+			return "", true, fmt.Errorf("简历文档内容不能为空")
+		}
+		return inner, true, nil
 	}
-	if closeIdx < 0 {
-		return "", true, fmt.Errorf("简历文档格式错误：```resume 代码块缺少闭合标记 ```")
+	if deskReRawDirective.MatchString(norm) {
+		trimmed := strings.TrimSpace(norm)
+		if trimmed == "" {
+			return "", true, fmt.Errorf("简历文档内容不能为空")
+		}
+		return trimmed, true, nil
 	}
-	if strings.TrimSpace(strings.Join(lines[:openIdx], "\n")) != "" {
-		return "", true, fmt.Errorf("简历属于特殊格式文档，只能保存简历代码块（```resume），不能包含任何前置文本")
-	}
-	if strings.TrimSpace(strings.Join(lines[closeIdx+1:], "\n")) != "" {
-		return "", true, fmt.Errorf("简历属于特殊格式文档，只能保存单一简历代码块（```resume），不能包含其他文本或额外内容")
-	}
-	inner := strings.TrimSpace(strings.Join(lines[openIdx+1:closeIdx], "\n"))
-	if inner == "" {
-		return "", true, fmt.Errorf("简历代码块内容不能为空")
-	}
-	return inner, true, nil
+	return "", false, nil
 }
 
-func desktopValidateResumeKBDocument(markdown string) error {
-	_, isRes, err := desktopExtractResumeBlock(markdown)
-	if !isRes {
+func desktopValidateResumeKBDocument(docPath, markdown string) error {
+	body, isRes, err := desktopExtractResumeBlock(markdown)
+	if !isRes && !desktopHasResumeSuffix(docPath) {
 		return nil
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(body) == "" {
+		return fmt.Errorf("简历内容不能为空")
+	}
+	return nil
 }
 
 func findDesktopHeadlessBrowser() string {

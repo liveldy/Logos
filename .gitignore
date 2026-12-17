@@ -12,6 +12,7 @@ logos.config.json
 # Node / Web
 web/node_modules/
 web/dist/
+web/dist-toolbox/
 
 # Python
 worker/.venv/

@@ -713,16 +713,16 @@ func (a *App) LocalCreateDoc(bookID, groupName, docPath, title, content string, 
 	cleanPath := sanitizeVaultPath(docPath)
 	for _, ex := range st.Docs {
 		if ex.Path == cleanPath {
-			ext := filepath.Ext(cleanPath)
-			cleanPath = strings.TrimSuffix(cleanPath, ext) + "-" + newShortID("")[:4] + ext
+			stem, ext := desktopSplitDerivedDocExt(cleanPath)
+			cleanPath = stem + "-" + newShortID("")[:4] + ext
 			break
 		}
 	}
-	if rErr := desktopValidateResumeKBDocument(content); rErr != nil {
+	if rErr := desktopValidateResumeKBDocument(cleanPath, content); rErr != nil {
 		return nil, rErr
 	}
 	if strings.TrimSpace(title) == "" {
-		title = strings.TrimSuffix(filepath.Base(cleanPath), filepath.Ext(cleanPath))
+		title, _ = desktopSplitDerivedDocExt(filepath.Base(cleanPath))
 	}
 	maxOrder := 0
 	for _, ex := range st.Docs {
@@ -821,22 +821,22 @@ func (a *App) LocalUpdateDoc(id, bookID, groupName, docPath, title, content stri
 	if targetPath != old.Path {
 		for _, ex := range st.Docs {
 			if ex.ID != old.ID && ex.Path == targetPath {
-				ext := filepath.Ext(targetPath)
-				targetPath = strings.TrimSuffix(targetPath, ext) + "-" + newShortID("")[:4] + ext
+				stem, ext := desktopSplitDerivedDocExt(targetPath)
+				targetPath = stem + "-" + newShortID("")[:4] + ext
 				break
 			}
 		}
 	}
-	if rErr := desktopValidateResumeKBDocument(content); rErr != nil {
+	if rErr := desktopValidateResumeKBDocument(targetPath, content); rErr != nil {
 		return nil, rErr
 	}
-	if _, wasResume, _ := desktopExtractResumeBlock(old.Content); wasResume {
+	if desktopHasResumeSuffix(old.Path) {
 		if _, isStillResume, _ := desktopExtractResumeBlock(content); !isStillResume {
-			return nil, fmt.Errorf("简历属于特殊格式文档，只能保存纯净的 ```resume 代码块，不能混杂或改为其他文本")
+			return nil, fmt.Errorf("简历专用文档（.resume.md）内容必须保留有效简历指令")
 		}
 	}
 	if strings.TrimSpace(title) == "" {
-		title = strings.TrimSuffix(filepath.Base(targetPath), filepath.Ext(targetPath))
+		title, _ = desktopSplitDerivedDocExt(filepath.Base(targetPath))
 	}
 	if tags == nil {
 		tags = old.Tags

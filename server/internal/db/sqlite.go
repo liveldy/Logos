@@ -585,6 +585,57 @@ func migrate(db *sql.DB) error {
 			PRIMARY KEY (owner_id, target_kind, target_key)
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_unlock_cooldowns_exp ON unlock_cooldowns(owner_id, unlocked_until);`,
+		`CREATE TABLE IF NOT EXISTS scheduler_tasks (
+			id TEXT PRIMARY KEY,
+			owner_id TEXT NOT NULL,
+			title TEXT NOT NULL,
+			description TEXT NOT NULL DEFAULT '',
+			enabled INTEGER NOT NULL DEFAULT 1,
+			trigger_type TEXT NOT NULL DEFAULT 'time',
+			schedule_mode TEXT NOT NULL DEFAULT 'daily',
+			cron_expr TEXT NOT NULL DEFAULT '',
+			run_at TEXT NOT NULL DEFAULT '',
+			time_of_day TEXT NOT NULL DEFAULT '09:00',
+			weekdays_json TEXT NOT NULL DEFAULT '[]',
+			interval_minutes INTEGER NOT NULL DEFAULT 60,
+			timezone TEXT NOT NULL DEFAULT 'Asia/Shanghai',
+			event_type TEXT NOT NULL DEFAULT '',
+			event_filter TEXT NOT NULL DEFAULT '',
+			action_type TEXT NOT NULL DEFAULT 'notify_only',
+			action_config_json TEXT NOT NULL DEFAULT '{}',
+			notify_enabled INTEGER NOT NULL DEFAULT 1,
+			notify_title TEXT NOT NULL DEFAULT '',
+			notify_body TEXT NOT NULL DEFAULT '',
+			sound_enabled INTEGER NOT NULL DEFAULT 1,
+			ringtone TEXT NOT NULL DEFAULT 'chime',
+			linked_plan_doc_id TEXT NOT NULL DEFAULT '',
+			linked_plan_item_id TEXT NOT NULL DEFAULT '',
+			next_run_at TEXT NOT NULL DEFAULT '',
+			last_run_at TEXT NOT NULL DEFAULT '',
+			last_status TEXT NOT NULL DEFAULT '',
+			run_count INTEGER NOT NULL DEFAULT 0,
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_scheduler_tasks_owner ON scheduler_tasks(owner_id, enabled, next_run_at);`,
+		`CREATE TABLE IF NOT EXISTS scheduler_logs (
+			id TEXT PRIMARY KEY,
+			task_id TEXT NOT NULL,
+			owner_id TEXT NOT NULL,
+			task_title TEXT NOT NULL DEFAULT '',
+			trigger_source TEXT NOT NULL DEFAULT 'time',
+			occurrence_key TEXT NOT NULL DEFAULT '',
+			status TEXT NOT NULL DEFAULT 'success',
+			summary TEXT NOT NULL DEFAULT '',
+			output_text TEXT NOT NULL DEFAULT '',
+			error_text TEXT NOT NULL DEFAULT '',
+			duration_ms INTEGER NOT NULL DEFAULT 0,
+			executed_by TEXT NOT NULL DEFAULT 'server',
+			triggered_at DATETIME NOT NULL,
+			finished_at DATETIME NOT NULL DEFAULT ''
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_scheduler_logs_owner ON scheduler_logs(owner_id, triggered_at DESC);`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_scheduler_occ ON scheduler_logs(owner_id, occurrence_key) WHERE occurrence_key <> '';`,
 	} {
 		if _, err := db.Exec(lockStmt); err != nil {
 			return fmt.Errorf("migration lock table failed: %w", err)
@@ -668,6 +719,8 @@ func migrate(db *sql.DB) error {
 		`ALTER TABLE reading_insights ADD COLUMN study_note TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE reading_insights ADD COLUMN study_generated_at TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE teaching_messages ADD COLUMN thread_type TEXT NOT NULL DEFAULT 'lesson'`,
+		`ALTER TABLE chat_usage_events ADD COLUMN cached_prompt_tokens INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE chat_usage_events ADD COLUMN cache_hit_rate REAL NOT NULL DEFAULT -1`,
 	} {
 		_, _ = db.Exec(alt)
 	}
@@ -701,6 +754,16 @@ func migrate(db *sql.DB) error {
 		`CREATE INDEX IF NOT EXISTS idx_teach_docs_course ON teaching_docs(course_id, book_id, sort_order ASC, created_at ASC);`,
 		`CREATE INDEX IF NOT EXISTS idx_teach_msgs_thread ON teaching_messages(course_id, thread_type, lesson_id, created_at ASC);`,
 		`UPDATE teaching_messages SET thread_type = 'coordinator' WHERE lesson_id = '' AND thread_type <> 'coordinator'`,
+		`CREATE TABLE IF NOT EXISTS toolbox_installs (
+			user_id TEXT NOT NULL,
+			tool_id TEXT NOT NULL,
+			version TEXT NOT NULL DEFAULT '2.0.0',
+			enabled INTEGER NOT NULL DEFAULT 1,
+			installed_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL,
+			PRIMARY KEY (user_id, tool_id)
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_toolbox_user ON toolbox_installs(user_id);`,
 	} {
 		if _, err := db.Exec(stmt); err != nil {
 			return fmt.Errorf("migration v1.9.0 teaching failed: %w", err)

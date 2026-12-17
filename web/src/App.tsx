@@ -28,10 +28,13 @@ import {
   clearHolosOAuthTx,
   CLIENT_APP_VERSION,
   compareSemver,
+  ensureNativeToolboxPackages,
   getActiveAccountId,
   getAuthToken,
   getDefaultServerUrl,
+  getLocalToolboxStatusMap,
   getSavedUserLLM,
+  hasNativeToolboxCache,
   isAbortError,
   loadArchivePolicyPrefs,
   isMobileViewportOrDevice,
@@ -71,20 +74,36 @@ import {
   DocSummary,
   Document,
   FeatureModelKey,
+  LocalToolboxPackageStatus,
   NotificationSettings,
   Proposal,
   ReadingPrefs,
   ServerMaintenanceStatus,
   ShareItem,
   ShareRefItem,
+  ToolboxCatalogItem,
   ToolResult,
   ToolWorkbenchTab,
   UserNotification,
   WorkbenchToolsConfig,
 } from './types';
-import { deriveUnifiedDocMeta, groupAndOrderBookDocs, isDocEffectivelyArchived, nextUntitledDocTitle } from './utils/bookUtils';
+import { deriveUnifiedDocMeta, groupAndOrderBookDocs, hasPlanDocSuffix, hasResumeDocSuffix, isDocEffectivelyArchived, nextUntitledDocTitle } from './utils/bookUtils';
+import { defaultPlanDocumentContent } from './utils/plannerModel';
+import { buildPresetResumeDSL } from './utils/resumeModel';
 import { replaceDiagramOrImageInMarkdown } from './utils/diagramModel';
 import { inspectDataTransferEntries, isAllMarkdownDirectory, isMarkdownFilename } from './utils/folderDrop';
+import { playRingtone, unlockRingtoneAudio } from './utils/ringtone';
+import {
+  appendLocalSchedulerLog,
+  buildTaskFromPlanBindDetail,
+  clearSchedulerStoppedFlag,
+  computeLocalNextRunAt,
+  isSchedulerStoppedByUser,
+  loadLocalSchedulerTasks,
+  removeLocalSchedulerTask,
+  syncTasksToNativeHost,
+  upsertLocalSchedulerTask,
+} from './utils/schedulerLocal';
 import { taskStatus } from './utils/taskStatus';
 import { BottomStatusBar } from './components/BottomStatusBar';
 import {
@@ -262,6 +281,9 @@ export const App: React.FC = () => {
   const [workbenchTools, setWorkbenchTools] = useState<WorkbenchToolsConfig>(() =>
     loadWorkbenchToolsPrefs(null, getActiveAccountId()),
   );
+  const [toolboxCatalog, setToolboxCatalog] = useState<ToolboxCatalogItem[]>([]);
+  const [localToolboxStatus, setLocalToolboxStatus] = useState<Record<string, LocalToolboxPackageStatus>>({});
+  const [toolboxLoading, setToolboxLoading] = useState(false);
   const [notifyPrefs, setNotifyPrefs] = useState<NotificationSettings>(() =>
     loadNotificationPrefs(null, getActiveAccountId()),
   );
@@ -563,6 +585,82 @@ export const App: React.FC = () => {
     }
   }, [docs, books, archivePolicy.allow_read_edit, archivePolicy.allow_reference]);
 
+  const refreshToolboxCatalog = useCallback(async (syncMissingOnDevice = false) => {
+    const uid = cloudUserRef.current?.id || '';
+    setToolboxLoading(true);
+    try {
+      const res = await api.getToolboxCatalog();
+      setToolboxCatalog(res.catalog || []);
+      const nextWb = saveLocalWorkbenchToolsPrefs(res.workbench_tools, uid);
+      setWorkbenchTools(nextWb);
+
+      if (syncMissingOnDevice && !IS_PORTABLE_EDITION && uid && hasNativeToolboxCache()) {
+        const installedIds = res.installed_tools || [];
+        if (installedIds.length > 0) {
+          await ensureNativeToolboxPackages(installedIds, res.catalog || []).catch((err) => {
+            console.warn('Auto sync toolbox packages failed:', err);
+          });
+        }
+      }
+      if (hasNativeToolboxCache()) {
+        const localMap = await getLocalToolboxStatusMap();
+        setLocalToolboxStatus(localMap);
+      }
+    } catch {
+      // tolerate offline state cleanly
+    } finally {
+      setToolboxLoading(false);
+    }
+  }, []);
+
+  const handleInstallToolboxTool = useCallback(
+    async (toolId: string) => {
+      try {
+        const res = await api.installToolboxTools([toolId], toolboxCatalog);
+        setToolboxCatalog(res.catalog || []);
+        setWorkbenchTools(res.workbench_tools);
+        if (hasNativeToolboxCache()) {
+          setLocalToolboxStatus(await getLocalToolboxStatusMap());
+        }
+        const label = toolboxCatalog.find((c) => c.id === toolId)?.name || toolId;
+        dialog.toast(`已安装并加载「${label}」`, 'success');
+      } catch (e: any) {
+        dialog.toast(e?.message || '安装工具失败', 'error');
+      }
+    },
+    [toolboxCatalog, dialog],
+  );
+
+  const handleUninstallToolboxTool = useCallback(
+    async (toolId: string) => {
+      try {
+        const res = await api.uninstallToolboxTools([toolId]);
+        setToolboxCatalog(res.catalog || []);
+        setWorkbenchTools(res.workbench_tools);
+        if (hasNativeToolboxCache()) {
+          setLocalToolboxStatus(await getLocalToolboxStatusMap());
+        }
+        const label = toolboxCatalog.find((c) => c.id === toolId)?.name || toolId;
+        dialog.toast(`已卸载「${label}」`, 'info');
+      } catch (e: any) {
+        dialog.toast(e?.message || '卸载工具失败', 'error');
+      }
+    },
+    [toolboxCatalog, dialog],
+  );
+
+  useEffect(() => {
+    void refreshToolboxCatalog(true);
+  }, [cloudUser?.id, refreshToolboxCatalog]);
+
+  useEffect(() => {
+    const onToolboxChanged = () => {
+      void refreshToolboxCatalog(true);
+    };
+    window.addEventListener('logos-toolbox-changed', onToolboxChanged);
+    return () => window.removeEventListener('logos-toolbox-changed', onToolboxChanged);
+  }, [refreshToolboxCatalog]);
+
   useEffect(() => {
     const onWbChange = (ev: Event) => {
       const d = (ev as CustomEvent<WorkbenchToolsConfig>).detail;
@@ -640,9 +738,17 @@ export const App: React.FC = () => {
           switchCenterMode('tools');
           setMobilePane('center');
         }
+        return;
+      }
+      if (kind === 'scheduler_alert') {
+        if (workbenchTools.scheduler) {
+          setToolTab('scheduler');
+          switchCenterMode('tools');
+          setMobilePane('center');
+        }
       }
     },
-    [workbenchTools.collab, switchCenterMode],
+    [workbenchTools.collab, workbenchTools.scheduler, switchCenterMode],
   );
 
   const isAppInBackground = useCallback(async (): Promise<boolean> => {
@@ -747,11 +853,19 @@ export const App: React.FC = () => {
       if (seenNotifyIdsRef.current.has(n.id)) return;
       seenNotifyIdsRef.current.add(n.id);
 
-      const targetId = String(n.payload?.friend_id || n.payload?.session_id || n.payload?.req_id || '');
+      const targetId = String(n.payload?.friend_id || n.payload?.session_id || n.payload?.req_id || n.payload?.task_id || '');
       void isAppInBackground().then((isHidden) => {
         // Do not notify when Assistant finishes while the user is actively viewing the foreground window.
         if (n.kind === 'assistant_done' && !isHidden) {
           return;
+        }
+        if (n.kind === 'scheduler_alert') {
+          if (n.payload?.sound_enabled) {
+            playRingtone(String(n.payload?.ringtone || 'chime'));
+          }
+          if (!isHidden) {
+            dialog.toast(`${n.title}${n.body ? `：${n.body}` : ''}`, 'info');
+          }
         }
         if (window.go?.main?.App && isHidden) {
           if (window.go.main.App.PushDesktopAlertIfUnseen) {
@@ -1547,8 +1661,38 @@ export const App: React.FC = () => {
             parsed.type === 'friend_message' ||
             parsed.type === 'notification' ||
             parsed.type === 'teaching_updated' ||
-            parsed.type === 'collab_updated'
+            parsed.type === 'collab_updated' ||
+            parsed.type === 'toolbox_changed' ||
+            parsed.type === 'scheduler_alert' ||
+            parsed.type === 'scheduler_updated'
           ) {
+            if (parsed.type === 'toolbox_changed') {
+              void refreshToolboxCatalog(true);
+            }
+            if (parsed.type === 'convert_job_updated' && parsed.data?.status === 'completed') {
+              window.dispatchEvent(new CustomEvent('logos-local-task-event', { detail: { event_type: 'doc_convert_done', summary: parsed.data?.filename || '' } }));
+            }
+            if (parsed.type === 'scheduler_updated') {
+              window.dispatchEvent(new CustomEvent('logos-scheduler-command', { detail: { action: 'refresh', ...parsed.data } }));
+              void api.listSchedulerTasks().then((list) => syncTasksToNativeHost(list, getAuthToken(), isSchedulerStoppedByUser())).catch(() => {});
+            }
+            if (parsed.type === 'scheduler_alert') {
+              const d = (parsed.data || {}) as Record<string, any>;
+              const dedupId = `salert_${String(d.log_id || d.task_id || '')}`;
+              if (!seenNotifyIdsRef.current.has(dedupId)) {
+                seenNotifyIdsRef.current.add(dedupId);
+                if (d.sound_enabled !== false) {
+                  playRingtone(String(d.ringtone || 'chime'));
+                }
+                const title = String(d.title || d.task_title || '定时任务提醒');
+                const body = String(d.body || '');
+                dialog.toast(`${title}${body ? `：${body}` : ''}`, d.status === 'failed' ? 'error' : 'info');
+                if (window.go?.main?.App?.PushDesktopAlertIfUnseen) {
+                  void window.go.main.App.PushDesktopAlertIfUnseen(dedupId, title, body);
+                }
+              }
+              window.dispatchEvent(new CustomEvent('logos-scheduler-command', { detail: { action: 'alert', ...d } }));
+            }
             if (parsed.type === 'friends_updated' || parsed.type === 'friend_message') {
               void api.getFriendsOverview().then((ov) => {
                 setPendingFriendCount(ov.pending_count || 0);
@@ -1664,12 +1808,27 @@ export const App: React.FC = () => {
     [webCloudOnly, cloudUser, dialog],
   );
 
-  const handleNewDoc = async (bookId?: string, storage: 'local' | 'cloud' = 'local', groupName = '') => {
+  const handleNewDoc = async (
+    bookId?: string,
+    storage: 'local' | 'cloud' = 'local',
+    groupName = '',
+    docKind: 'markdown' | 'resume' | 'plan' = 'markdown',
+  ) => {
     const effectiveStorage: 'local' | 'cloud' = webCloudOnly ? 'cloud' : storage;
     if (!ensureCloudWriteAllowed(effectiveStorage)) return;
-    const nextTitle = nextUntitledDocTitle(docs);
-    const content = `# ${nextTitle}\n\n在这里输入 Markdown 与公式 $E = mc^2$。\n`;
-    const unified = deriveUnifiedDocMeta(content, '', nextTitle);
+    let nextTitle = nextUntitledDocTitle(docs);
+    let content = `# ${nextTitle}\n\n在这里输入 Markdown 与公式 $E = mc^2$。\n`;
+    let forceExt: '.md' | '.resume.md' | '.plan.md' = '.md';
+    if (docKind === 'plan') {
+      nextTitle = '新计划表';
+      content = defaultPlanDocumentContent(nextTitle);
+      forceExt = '.plan.md';
+    } else if (docKind === 'resume') {
+      nextTitle = '个人简历';
+      content = wrapResumeDocument(buildPresetResumeDSL('classic_grid', undefined, 'charcoal'));
+      forceExt = '.resume.md';
+    }
+    const unified = deriveUnifiedDocMeta(content, '', undefined, nextTitle, forceExt);
     const payload = {
       book_id: bookId || '',
       group_name: groupName || '',
@@ -1708,7 +1867,7 @@ export const App: React.FC = () => {
   ): Promise<boolean> => {
     const effectiveStorage: 'local' | 'cloud' = webCloudOnly ? 'cloud' : storage;
     if (!ensureCloudWriteAllowed(effectiveStorage)) return false;
-    const unified = deriveUnifiedDocMeta(content, path, title);
+    const unified = deriveUnifiedDocMeta(content, path, undefined, title);
     try {
       let updated: Document;
       if (effectiveStorage === 'cloud') {
@@ -2499,10 +2658,11 @@ export const App: React.FC = () => {
 
   const handleCreateDocFromTool = async (title: string, markdown: string): Promise<boolean> => {
     if (!ensureCloudWriteAllowed(webCloudOnly ? 'cloud' : cloudUser ? 'cloud' : 'local')) return false;
-    const isResume = isResumeMarkdownDoc(markdown || '');
+    const isPlan = hasPlanDocSuffix(title);
+    const isResume = !isPlan && isResumeMarkdownDoc(markdown || '', title);
     let normalizedContent = markdown || '';
     if (isResume) {
-      const check = validateStrictResumeDoc(markdown);
+      const check = validateStrictResumeDoc(markdown, title);
       if (!check.valid || !check.body) {
         dialog.toast(check.error || '简历文档格式不符合规范', 'error');
         return false;
@@ -2512,9 +2672,17 @@ export const App: React.FC = () => {
       const hasH1 = /^\s*#\s+[^\r\n]+/m.test(markdown || '');
       normalizedContent = hasH1 ? markdown : `# ${(title || '工具生成文档').trim()}\n\n${markdown || ''}`;
     }
-    const unified = deriveUnifiedDocMeta(normalizedContent, '', title || (isResume ? '个人简历' : '工具生成文档'));
+    const forceExt: '.md' | '.resume.md' | '.plan.md' = isResume ? '.resume.md' : isPlan ? '.plan.md' : '.md';
+    const unified = deriveUnifiedDocMeta(
+      normalizedContent,
+      '',
+      undefined,
+      title || (isResume ? '个人简历' : isPlan ? '计划表' : '工具生成文档'),
+      forceExt,
+    );
+    const dirPrefix = isResume ? '简历' : isPlan ? '计划' : '转换与输出';
     const payload = {
-      path: `${isResume ? '简历' : '转换与输出'}/${unified.path}`,
+      path: `${dirPrefix}/${unified.path}`,
       title: unified.title,
       content: normalizedContent,
     };
@@ -2542,16 +2710,16 @@ export const App: React.FC = () => {
   const handleUpdateKBDocFromTool = async (docId: string, title: string, markdown: string) => {
     const useCloud = webCloudOnly || !!cloudUser;
     if (!ensureCloudWriteAllowed(useCloud ? 'cloud' : 'local')) return;
-    const check = validateStrictResumeDoc(markdown);
+    const existingSummary = docs.find((d) => d.id === docId);
+    const check = validateStrictResumeDoc(markdown, existingSummary?.path);
     if (!check.valid) {
       throw new Error(check.error || '简历文档格式不符合规范');
     }
-    const existingSummary = docs.find((d) => d.id === docId);
     const useDocCloud = existingSummary ? existingSummary.storage === 'cloud' : useCloud;
     const payload = {
       title: title || existingSummary?.title || '个人简历',
       content: check.isResume && check.body ? wrapResumeDocument(check.body) : markdown,
-      summary: '在简历工坊同步更新',
+      summary: existingSummary && hasPlanDocSuffix(existingSummary.path) ? '在计划表工坊同步更新' : '在简历工坊同步更新',
     };
     const updated = useDocCloud
       ? await api.updateCloudDoc(docId, payload)
@@ -2569,7 +2737,7 @@ export const App: React.FC = () => {
     const dir = parts.length > 1 ? parts.slice(0, -1).join('/') : '';
     const hasH1 = /^\s*#\s+[^\r\n]+/m.test(markdown || '');
     const normalizedContent = hasH1 ? markdown : `# ${(resultTitle || '测验结果').trim()}\n\n${markdown || ''}`;
-    const unified = deriveUnifiedDocMeta(normalizedContent, '', resultTitle);
+    const unified = deriveUnifiedDocMeta(normalizedContent, '', undefined, resultTitle);
     const nextPath = dir ? `${dir}/${unified.path}` : unified.path;
 
     const payload = {
@@ -2648,7 +2816,148 @@ export const App: React.FC = () => {
     }
   }, [loadDocContent, refreshAccount, refreshBooks, refreshDocs, refreshProposals]);
 
+  useEffect(() => {
+    clearSchedulerStoppedFlag();
+    const unlockOnce = () => {
+      unlockRingtoneAudio();
+    };
+    window.addEventListener('pointerdown', unlockOnce, { once: true, passive: true });
+    return () => window.removeEventListener('pointerdown', unlockOnce);
+  }, []);
+
+  useEffect(() => {
+    if (!workbenchTools.scheduler) {
+      syncTasksToNativeHost([], '', false);
+      return;
+    }
+    const ownerKey = cloudUser?.id || 'guest';
+    const useCloudSched = !IS_PORTABLE_EDITION && Boolean(cloudUser?.id);
+
+    const refreshNativeSync = async () => {
+      try {
+        const list = useCloudSched ? await api.listSchedulerTasks() : loadLocalSchedulerTasks(ownerKey);
+        syncTasksToNativeHost(list, useCloudSched ? getAuthToken() : '', isSchedulerStoppedByUser());
+      } catch {}
+    };
+    void refreshNativeSync();
+
+    const onBindPlan = async (ev: Event) => {
+      const detail = (ev as CustomEvent).detail;
+      if (!detail) return;
+      const input = buildTaskFromPlanBindDetail(detail);
+      try {
+        if (useCloudSched) {
+          await api.saveSchedulerTask(input);
+        } else {
+          upsertLocalSchedulerTask(ownerKey, input);
+        }
+        window.dispatchEvent(new CustomEvent('logos-scheduler-command', { detail: { action: 'refresh' } }));
+        await refreshNativeSync();
+      } catch (e: any) {
+        dialog.toast(e?.message || '绑定定时任务失败', 'error');
+      }
+    };
+
+    const onUnbindPlan = async (ev: Event) => {
+      const schedId = String((ev as CustomEvent).detail?.sched_id || '').trim();
+      if (!schedId) return;
+      try {
+        if (useCloudSched) {
+          await api.deleteSchedulerTask(schedId);
+        } else {
+          removeLocalSchedulerTask(ownerKey, schedId);
+        }
+        window.dispatchEvent(new CustomEvent('logos-scheduler-command', { detail: { action: 'refresh' } }));
+        await refreshNativeSync();
+      } catch {}
+    };
+
+    const fireLocalTask = async (task: any, source: string, occKey = '') => {
+      const nowIso = new Date().toISOString();
+      const title = task.notify_title || task.title || '定时任务提醒';
+      let summary = task.notify_body || task.description || title;
+      if (task.action_type === 'run_assistant') {
+        const prompt = task.action_config?.prompt || `请执行定时任务「${task.title}」`;
+        setExternalPrompt(prompt);
+        summary = `已派发至 AI 助手：${prompt.slice(0, 60)}`;
+      }
+      appendLocalSchedulerLog(ownerKey, {
+        id: `slog_${Date.now().toString(36)}`,
+        task_id: task.id,
+        task_title: task.title,
+        trigger_source: source,
+        occurrence_key: occKey,
+        status: 'success',
+        summary,
+        output_text: '',
+        error_text: '',
+        duration_ms: 1,
+        executed_by: 'local_web',
+        triggered_at: nowIso,
+        finished_at: nowIso,
+      });
+      upsertLocalSchedulerTask(ownerKey, {
+        ...task,
+        last_run_at: nowIso,
+        last_status: 'success',
+        run_count: (task.run_count || 0) + 1,
+        enabled: task.schedule_mode === 'once' ? false : task.enabled,
+        next_run_at: task.schedule_mode === 'once' ? '' : computeLocalNextRunAt({ ...task, enabled: task.enabled }),
+      });
+      if (task.notify_enabled) {
+        if (task.sound_enabled && task.ringtone !== 'silent') playRingtone(task.ringtone);
+        dialog.toast(`${title}: ${summary}`, 'info');
+        if (window.go?.main?.App?.TestDesktopAlert) {
+          void window.go.main.App.TestDesktopAlert(title, summary, task.sound_enabled ? task.ringtone : 'silent');
+        } else if (window.LogosAndroidBridge?.testAndroidRingtone) {
+          window.LogosAndroidBridge.testAndroidRingtone(task.sound_enabled ? task.ringtone : 'silent', title, summary);
+        }
+      }
+      window.dispatchEvent(new CustomEvent('logos-scheduler-command', { detail: { action: 'refresh' } }));
+    };
+
+    const onLocalTaskEvent = (ev: Event) => {
+      if (useCloudSched || isSchedulerStoppedByUser()) return;
+      const d = (ev as CustomEvent).detail || {};
+      const evtType = String(d.event_type || '');
+      if (!evtType) return;
+      const hay = `${d.summary || ''} ${JSON.stringify(d)}`.toLowerCase();
+      for (const task of loadLocalSchedulerTasks(ownerKey)) {
+        if (!task.enabled || task.trigger_type !== 'event' || task.event_type !== evtType) continue;
+        if (task.event_filter && !hay.includes(task.event_filter.toLowerCase())) continue;
+        void fireLocalTask(task, 'event');
+      }
+    };
+
+    window.addEventListener('logos-scheduler-bind-plan', onBindPlan as EventListener);
+    window.addEventListener('logos-scheduler-unbind-plan', onUnbindPlan as EventListener);
+    window.addEventListener('logos-local-task-event', onLocalTaskEvent as EventListener);
+
+    let timer: number | undefined;
+    if (!useCloudSched) {
+      timer = window.setInterval(() => {
+        if (isSchedulerStoppedByUser()) return;
+        const nowMs = Date.now();
+        for (const task of loadLocalSchedulerTasks(ownerKey)) {
+          if (!task.enabled || task.trigger_type !== 'time' || !task.next_run_at) continue;
+          const dueMs = new Date(task.next_run_at).getTime();
+          if (!Number.isNaN(dueMs) && dueMs <= nowMs) {
+            void fireLocalTask(task, 'time', `${task.id}@${task.next_run_at}`);
+          }
+        }
+      }, 15_000);
+    }
+
+    return () => {
+      window.removeEventListener('logos-scheduler-bind-plan', onBindPlan as EventListener);
+      window.removeEventListener('logos-scheduler-unbind-plan', onUnbindPlan as EventListener);
+      window.removeEventListener('logos-local-task-event', onLocalTaskEvent as EventListener);
+      if (timer !== undefined) window.clearInterval(timer);
+    };
+  }, [cloudUser?.id, dialog, workbenchTools.scheduler]);
+
   const handleTurnFinished = useCallback(async () => {
+    window.dispatchEvent(new CustomEvent('logos-local-task-event', { detail: { event_type: 'assistant_done', summary: 'AI 助手回复完成' } }));
     localSnapRef.current = null;
     await refreshProposals();
     const latestBooks = await refreshBooks();
@@ -3405,9 +3714,9 @@ export const App: React.FC = () => {
               switchCenterMode('kb');
               void selectDoc(id, storage);
             }}
-            onNewDoc={(bookId, storage, groupName) => {
+            onNewDoc={(bookId, storage, groupName, docKind) => {
               switchCenterMode('kb');
-              void handleNewDoc(bookId, storage, groupName);
+              void handleNewDoc(bookId, storage, groupName, docKind);
             }}
             onCreateBook={handleCreateBook}
             onUpdateBook={handleUpdateBook}
@@ -3590,7 +3899,7 @@ export const App: React.FC = () => {
                 onOpenToolWithDoc={(toolId, doc) => {
                   if (toolId === 'quiz') {
                     if (!workbenchTools.quiz) {
-                      dialog.toast('请先在“设置 → 工作台”中启用测验工具', 'warn');
+                      dialog.toast('请先在「百宝箱」安装互动测验工具', 'warn');
                       return;
                     }
                     setPrefillTool({ toolId: 'quiz_engine', input: { markdown_content: doc.content, title: doc.title }, nonce: Date.now() });
@@ -3598,6 +3907,13 @@ export const App: React.FC = () => {
                   } else if (toolId === 'resume') {
                     setPrefillTool({ toolId: 'resume', input: { action: 'load_resume', title: doc.title, dsl: doc.content, doc_id: doc.id }, nonce: Date.now() });
                     setToolTab('resume');
+                  } else if (toolId === 'planner') {
+                    if (!workbenchTools.planner) {
+                      dialog.toast('请先在「百宝箱」安装计划表工具', 'warn');
+                      return;
+                    }
+                    setPrefillTool({ toolId: 'planner', input: { doc_id: doc.id, title: doc.title }, nonce: Date.now() });
+                    setToolTab('planner');
                   } else {
                     setPrefillTool({ toolId: 'doc_convert', input: { mode: 'export_pdf', markdown_content: doc.content, title: doc.title }, nonce: Date.now() });
                     setToolTab('doc_convert');
@@ -3666,6 +3982,12 @@ export const App: React.FC = () => {
                 cloudUser={cloudUser}
                 workbenchTools={workbenchTools}
                 allowArchivedTools={archivePolicy.allow_tools}
+                toolboxCatalog={toolboxCatalog}
+                localToolboxStatus={localToolboxStatus}
+                toolboxLoading={toolboxLoading}
+                onRefreshToolbox={() => refreshToolboxCatalog(true)}
+                onInstallTool={handleInstallToolboxTool}
+                onUninstallTool={handleUninstallToolboxTool}
                 onRequireAuth={() => setShowAuth(true)}
                 onOpenFriends={() => setShowFriends(true)}
                 onOpenKBDoc={(docId) => {

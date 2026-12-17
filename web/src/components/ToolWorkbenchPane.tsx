@@ -3,6 +3,9 @@ import {
   ArrowDown,
   ArrowLeftRight,
   Brain,
+  Calculator,
+  CalendarClock,
+  CalendarDays,
   Camera,
   ChevronDown,
   ClipboardCheck,
@@ -19,6 +22,7 @@ import {
   History,
   Image as ImageIcon,
   MessageSquarePlus,
+  Package,
   PenTool,
   Play,
   PlusCircle,
@@ -36,19 +40,17 @@ import { IS_PORTABLE_EDITION } from '../config/edition';
 import { translateText, useI18n } from '../i18n';
 import { parseLockError } from '../services/localLock';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
-import { Book, CloudUser, DiagramReplaceSource, DocSummary, Document, FeatureModelRoute, LockDescriptor, MetaSearchPrefs, ToolExecutionRecord, ToolJob, ToolResult, ToolWorkbenchTab, WorkbenchToolsConfig } from '../types';
+import { Book, CloudUser, DiagramReplaceSource, DocSummary, Document, FeatureModelRoute, LocalToolboxPackageStatus, LockDescriptor, MetaSearchPrefs, ToolboxCatalogItem, ToolExecutionRecord, ToolJob, ToolResult, ToolWorkbenchTab, WorkbenchToolsConfig } from '../types';
 import { isDocEffectivelyArchived } from '../utils/bookUtils';
 import { taskStatus } from '../utils/taskStatus';
-import { CollabPanel } from './CollabPanel';
 import { CustomSelect } from './CustomSelect';
 import { MarkdownLatexView, renderDiagramToSVGString } from './MarkdownLatexView';
-import { QuizSourceMeta, QuizWorkbenchPanel, TeachingQuizContextMeta } from './QuizWorkbenchPanel';
-import { MemoryWorkbenchPanel } from './MemoryWorkbenchPanel';
+import type { QuizSourceMeta, TeachingQuizContextMeta } from './QuizWorkbenchPanel';
 import { ModelRoutePicker } from './ModelRoutePicker';
-import { ResumeWorkbenchPanel } from './ResumeWorkbenchPanel';
 import { ScientificDiagramEditor } from './ScientificDiagramEditor';
-import { TeachingPanel } from './TeachingPanel';
 import { PasswordModal } from './PasswordModal';
+import { ToolboxPanel } from './ToolboxPanel';
+import { ToolboxPluginMount } from '../toolbox/pluginLoader';
 import { convertBlockToSFG, convertSFGToBlock, simplifyControlDiagram } from '../utils/controlDiagram';
 
 function getDiagramEngineGroups(): Array<Array<{ value: string; label: string }>> {
@@ -462,6 +464,12 @@ interface Props {
   onOpenFriends?: () => void;
   onOpenKBDoc?: (docId: string) => void;
   onKBRefresh?: () => void;
+  toolboxCatalog?: ToolboxCatalogItem[];
+  localToolboxStatus?: Record<string, LocalToolboxPackageStatus>;
+  toolboxLoading?: boolean;
+  onRefreshToolbox?: () => Promise<any> | void;
+  onInstallTool?: (toolId: string) => Promise<void>;
+  onUninstallTool?: (toolId: string) => Promise<void>;
 }
 
 export const ToolWorkbenchPane: React.FC<Props> = ({
@@ -492,6 +500,12 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   onOpenFriends,
   onOpenKBDoc,
   onKBRefresh,
+  toolboxCatalog = [],
+  localToolboxStatus = {},
+  toolboxLoading = false,
+  onRefreshToolbox,
+  onInstallTool,
+  onUninstallTool,
 }) => {
   const { tx } = useI18n();
   const [teachingFriendPrefill, setTeachingFriendPrefill] = useState('');
@@ -855,6 +869,14 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     } else if (toolId === 'collab') {
       onTabChange('collab');
       if (input.friend_id) setCollabFriendPrefill(String(input.friend_id));
+    } else if (toolId === 'calculator') {
+      onTabChange('calculator');
+    } else if (toolId === 'planner') {
+      onTabChange('planner');
+    } else if (toolId === 'scheduler') {
+      onTabChange('scheduler');
+    } else if (toolId === 'toolbox') {
+      onTabChange('toolbox');
     } else {
       onTabChange('history');
     }
@@ -1342,15 +1364,29 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   useEffect(() => {
     if (
       (activeTab as string) === 'custom' ||
+      (activeTab === 'calculator' && !workbenchTools.calculator) ||
+      (activeTab === 'planner' && !workbenchTools.planner) ||
+      (activeTab === 'scheduler' && !workbenchTools.scheduler) ||
       (activeTab === 'resume' && !workbenchTools.resume) ||
       (activeTab === 'quiz' && !workbenchTools.quiz) ||
       (activeTab === 'memory' && !workbenchTools.memory) ||
       (activeTab === 'teaching' && (IS_PORTABLE_EDITION || !workbenchTools.teaching)) ||
       (activeTab === 'collab' && (IS_PORTABLE_EDITION || !workbenchTools.collab))
     ) {
-      onTabChange('doc_convert');
+      onTabChange('toolbox');
     }
-  }, [activeTab, workbenchTools.resume, workbenchTools.quiz, workbenchTools.memory, workbenchTools.teaching, workbenchTools.collab, onTabChange]);
+  }, [
+    activeTab,
+    workbenchTools.calculator,
+    workbenchTools.planner,
+    workbenchTools.scheduler,
+    workbenchTools.resume,
+    workbenchTools.quiz,
+    workbenchTools.memory,
+    workbenchTools.teaching,
+    workbenchTools.collab,
+    onTabChange,
+  ]);
 
   return (
     <div className="tool-workbench">
@@ -1373,6 +1409,30 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
         >
           <PenTool size={14} /> {tx('科学绘图', 'Diagrams')}
         </button>
+        {workbenchTools.calculator && (
+          <button
+            className={`btn btn-sm ${activeTab === 'calculator' ? 'btn-primary' : ''}`}
+            onClick={() => onTabChange('calculator')}
+          >
+            <Calculator size={14} /> {tx('计算器', 'Calculator')}
+          </button>
+        )}
+        {workbenchTools.planner && (
+          <button
+            className={`btn btn-sm ${activeTab === 'planner' ? 'btn-primary' : ''}`}
+            onClick={() => onTabChange('planner')}
+          >
+            <CalendarDays size={14} /> {tx('计划表', 'Planner')}
+          </button>
+        )}
+        {workbenchTools.scheduler && (
+          <button
+            className={`btn btn-sm ${activeTab === 'scheduler' ? 'btn-primary' : ''}`}
+            onClick={() => onTabChange('scheduler')}
+          >
+            <CalendarClock size={14} /> {tx('定时任务', 'Scheduler')}
+          </button>
+        )}
         {workbenchTools.resume && (
           <button
             className={`btn btn-sm ${activeTab === 'resume' ? 'btn-primary' : ''}`}
@@ -1410,9 +1470,15 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             className={`btn btn-sm ${activeTab === 'collab' ? 'btn-primary' : ''}`}
             onClick={() => onTabChange('collab')}
           >
-            <Users size={14} /> {tx('协作', 'Collab')} <span className="tool-beta-badge">{tx('测试', 'Beta')}</span>
+            <Users size={14} /> {tx('协作', 'Collab')}
           </button>
         )}
+        <button
+          className={`btn btn-sm ${activeTab === 'toolbox' ? 'btn-primary' : ''}`}
+          onClick={() => onTabChange('toolbox')}
+        >
+          <Package size={14} /> {tx('百宝箱', 'Toolbox')}
+        </button>
         <button
           className={`btn btn-sm ${activeTab === 'history' ? 'btn-primary' : ''}`}
           onClick={() => onTabChange('history')}
@@ -2190,83 +2256,188 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           </>
         )}
 
+        {activeTab === 'toolbox' && (
+          <ToolboxPanel
+            cloudUser={cloudUser}
+            catalog={toolboxCatalog}
+            localStatus={localToolboxStatus}
+            loading={toolboxLoading}
+            onRefresh={() => void onRefreshToolbox?.()}
+            onInstall={async (id) => {
+              if (onInstallTool) await onInstallTool(id);
+            }}
+            onUninstall={async (id) => {
+              if (onUninstallTool) await onUninstallTool(id);
+            }}
+            onOpenTool={(tab) => onTabChange(tab)}
+            onRequireAuth={onRequireAuth}
+          />
+        )}
+
+        {activeTab === 'calculator' && workbenchTools.calculator && (
+          <ToolboxPluginMount
+            toolId="calculator"
+            catalog={toolboxCatalog}
+            onRefreshCatalog={onRefreshToolbox}
+            pluginProps={{
+              ownerKey,
+              theme,
+              hasActiveDoc,
+              onInsertToDoc,
+              onSendToAssistant,
+              onPlotInDiagram: (engine: string, code: string, title?: string) => {
+                setDiagCode(code, engine);
+                if (title) setDiagTitle(title);
+                setDiagMode('code');
+                onTabChange('diagram_render');
+              },
+              prefill: prefillTool?.toolId === 'calculator' ? prefillTool.input : undefined,
+            }}
+          />
+        )}
+
+        {activeTab === 'planner' && workbenchTools.planner && (
+          <ToolboxPluginMount
+            toolId="planner"
+            catalog={toolboxCatalog}
+            onRefreshCatalog={onRefreshToolbox}
+            pluginProps={{
+              ownerKey,
+              cloudUser,
+              docs,
+              books,
+              allowArchivedTools,
+              schedulerInstalled: workbenchTools.scheduler,
+              onLoadDocContent,
+              onCreateDocFromTool,
+              onUpdateKBDoc,
+              onOpenKBDoc,
+              onOpenToolbox: () => onTabChange('toolbox'),
+              onOpenScheduler: () => onTabChange('scheduler'),
+              onSendToAssistant,
+              prefill: prefillTool?.toolId === 'planner' ? prefillTool.input : undefined,
+            }}
+          />
+        )}
+
+        {workbenchTools.scheduler && (
+          <ToolboxPluginMount
+            toolId="scheduler"
+            catalog={toolboxCatalog}
+            keepMounted
+            active={activeTab === 'scheduler'}
+            onRefreshCatalog={onRefreshToolbox}
+            pluginProps={{
+              ownerKey,
+              cloudUser,
+              docs,
+              books,
+              allowArchivedTools,
+              plannerInstalled: workbenchTools.planner,
+              onOpenKBDoc,
+              onSendToAssistant,
+              prefill: prefillTool?.toolId === 'scheduler' ? prefillTool.input : undefined,
+            }}
+          />
+        )}
+
         {activeTab === 'quiz' && workbenchTools.quiz && (
-          <QuizWorkbenchPanel
-            ownerKey={cloudUser?.id || 'guest'}
-            theme={theme}
-            initialMarkdown={quizImportMd}
-            initialImportNonce={quizImportNonce}
-            docs={allowArchivedTools ? docs : docs.filter((d) => !isDocEffectivelyArchived(d, books))}
-            books={allowArchivedTools ? books : books.filter((b) => !b.archived)}
-            activeDoc={activeDoc && (allowArchivedTools || !isDocEffectivelyArchived(activeDoc, books)) ? activeDoc : null}
-            allowArchivedTools={allowArchivedTools}
-            onLoadDocContent={onLoadDocContent}
-            onSaveQuizResultDoc={onSaveQuizResultDoc}
-            onSendToAssistant={onSendToAssistant}
-            teachingSession={teachingQuizSession}
-            onReturnToTeaching={() => onTabChange('teaching')}
-            onTeachingQuizGraded={async (cbPayload, sess) => {
-              try {
-                const res = await api.submitTeachingQuizCallback(sess.courseId, cbPayload);
-                setTeachingQuizSession(null);
-                setTeachingAnalyzeTrigger((prev) => ({
-                  courseId: sess.courseId,
-                  lessonId: sess.lessonId,
-                  prompt: res.ai_prompt,
-                  seq: (prev?.seq || 0) + 1,
-                }));
-                onTabChange('teaching');
-              } catch (e: any) {
-                console.warn('submitTeachingQuizCallback failed:', e);
-              }
+          <ToolboxPluginMount
+            toolId="quiz"
+            catalog={toolboxCatalog}
+            onRefreshCatalog={onRefreshToolbox}
+            pluginProps={{
+              ownerKey: cloudUser?.id || 'guest',
+              theme,
+              initialMarkdown: quizImportMd,
+              initialImportNonce: quizImportNonce,
+              docs: allowArchivedTools ? docs : docs.filter((d) => !isDocEffectivelyArchived(d, books)),
+              books: allowArchivedTools ? books : books.filter((b) => !b.archived),
+              activeDoc: activeDoc && (allowArchivedTools || !isDocEffectivelyArchived(activeDoc, books)) ? activeDoc : null,
+              allowArchivedTools,
+              onLoadDocContent,
+              onSaveQuizResultDoc,
+              onSendToAssistant,
+              teachingSession: teachingQuizSession,
+              onReturnToTeaching: () => onTabChange('teaching'),
+              onTeachingQuizGraded: async (cbPayload: any, sess: TeachingQuizContextMeta) => {
+                try {
+                  const res = await api.submitTeachingQuizCallback(sess.courseId, cbPayload);
+                  setTeachingQuizSession(null);
+                  setTeachingAnalyzeTrigger((prev) => ({
+                    courseId: sess.courseId,
+                    lessonId: sess.lessonId,
+                    prompt: res.ai_prompt,
+                    seq: (prev?.seq || 0) + 1,
+                  }));
+                  onTabChange('teaching');
+                } catch (e: any) {
+                  console.warn('submitTeachingQuizCallback failed:', e);
+                }
+              },
             }}
           />
         )}
 
         {activeTab === 'resume' && workbenchTools.resume && (
-          <ResumeWorkbenchPanel
-            ownerKey={ownerKey}
-            cloudUser={cloudUser}
-            docs={docs}
-            books={books}
-            allowArchivedTools={allowArchivedTools}
-            onLoadDocContent={onLoadDocContent}
-            onCreateDocFromTool={onCreateDocFromTool}
-            onUpdateKBDoc={onUpdateKBDoc}
-            onOpenKBDoc={onOpenKBDoc}
-            onSendToAssistant={onSendToAssistant}
-            aiCommand={resumeAiCmd}
+          <ToolboxPluginMount
+            toolId="resume"
+            catalog={toolboxCatalog}
+            onRefreshCatalog={onRefreshToolbox}
+            pluginProps={{
+              ownerKey,
+              cloudUser,
+              docs,
+              books,
+              allowArchivedTools,
+              onLoadDocContent,
+              onCreateDocFromTool,
+              onUpdateKBDoc,
+              onOpenKBDoc,
+              onSendToAssistant,
+              aiCommand: resumeAiCmd,
+            }}
           />
         )}
 
         {activeTab === 'memory' && workbenchTools.memory && (
-          <MemoryWorkbenchPanel
-            ownerKey={ownerKey}
-            isMobileDevice={isMobileDevice}
-            docs={docs}
-            books={books}
-            allowArchivedTools={allowArchivedTools}
-            onLoadDocContent={onLoadDocContent}
-            aiCommand={memoryAiCmd}
-            onSendToAssistant={onSendToAssistant}
+          <ToolboxPluginMount
+            toolId="memory"
+            catalog={toolboxCatalog}
+            onRefreshCatalog={onRefreshToolbox}
+            pluginProps={{
+              ownerKey,
+              isMobileDevice,
+              docs,
+              books,
+              allowArchivedTools,
+              onLoadDocContent,
+              aiCommand: memoryAiCmd,
+              onSendToAssistant,
+            }}
           />
         )}
 
         {!IS_PORTABLE_EDITION && workbenchTools.teaching && (
-          <div style={{ display: activeTab === 'teaching' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-            <TeachingPanel
-              cloudUser={cloudUser}
-              theme={theme}
-              docs={allowArchivedTools ? docs : docs.filter((d) => !isDocEffectivelyArchived(d, books))}
-              books={allowArchivedTools ? books : books.filter((b) => !b.archived)}
-              prefillFriendId={teachingFriendPrefill}
-              onConsumePrefillFriend={() => setTeachingFriendPrefill('')}
-              onRequireAuth={() => onRequireAuth?.()}
-              onOpenFriends={onOpenFriends}
-              onOpenKBDoc={onOpenKBDoc}
-              onKBRefresh={onKBRefresh}
-              autoAnalyzeTrigger={teachingAnalyzeTrigger}
-              onLaunchTeachingQuiz={(launch, courseTitle) => {
+          <ToolboxPluginMount
+            toolId="teaching"
+            catalog={toolboxCatalog}
+            keepMounted
+            active={activeTab === 'teaching'}
+            onRefreshCatalog={onRefreshToolbox}
+            pluginProps={{
+              cloudUser,
+              theme,
+              docs: allowArchivedTools ? docs : docs.filter((d) => !isDocEffectivelyArchived(d, books)),
+              books: allowArchivedTools ? books : books.filter((b) => !b.archived),
+              prefillFriendId: teachingFriendPrefill,
+              onConsumePrefillFriend: () => setTeachingFriendPrefill(''),
+              onRequireAuth: () => onRequireAuth?.(),
+              onOpenFriends,
+              onOpenKBDoc,
+              onKBRefresh,
+              autoAnalyzeTrigger: teachingAnalyzeTrigger,
+              onLaunchTeachingQuiz: (launch: any, courseTitle: string) => {
                 if (!workbenchTools.quiz) return;
                 setQuizImportMd(launch.markdown);
                 setQuizImportNonce((n) => n + 1);
@@ -2280,8 +2451,8 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                   mode: launch.mode,
                 });
                 onTabChange('quiz');
-              }}
-              onOpenQuizDoc={(docId, ctx) => {
+              },
+              onOpenQuizDoc: (docId: string, ctx?: any) => {
                 if (!workbenchTools.quiz) return;
                 const fetchQuizContent = async (): Promise<{ title: string; content: string }> => {
                   if (ctx?.courseId) {
@@ -2315,22 +2486,27 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                     onTabChange('quiz');
                   })
                   .catch(() => {});
-              }}
-            />
-          </div>
+              },
+            }}
+          />
         )}
 
         {!IS_PORTABLE_EDITION && activeTab === 'collab' && workbenchTools.collab && (
-          <CollabPanel
-            cloudUser={cloudUser}
-            theme={theme}
-            docs={allowArchivedTools ? docs : docs.filter((d) => !isDocEffectivelyArchived(d, books))}
-            books={allowArchivedTools ? books : books.filter((b) => !b.archived)}
-            prefillFriendId={collabFriendPrefill}
-            onConsumePrefillFriend={() => setCollabFriendPrefill('')}
-            onRequireAuth={() => onRequireAuth?.()}
-            onOpenFriends={onOpenFriends}
-            onKBRefresh={onKBRefresh}
+          <ToolboxPluginMount
+            toolId="collab"
+            catalog={toolboxCatalog}
+            onRefreshCatalog={onRefreshToolbox}
+            pluginProps={{
+              cloudUser,
+              theme,
+              docs: allowArchivedTools ? docs : docs.filter((d) => !isDocEffectivelyArchived(d, books)),
+              books: allowArchivedTools ? books : books.filter((b) => !b.archived),
+              prefillFriendId: collabFriendPrefill,
+              onConsumePrefillFriend: () => setCollabFriendPrefill(''),
+              onRequireAuth: () => onRequireAuth?.(),
+              onOpenFriends,
+              onKBRefresh,
+            }}
           />
         )}
 

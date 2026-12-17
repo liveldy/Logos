@@ -274,8 +274,10 @@ export async function inlineResumeImagesForDesktopPDF(htmlDoc: string): Promise<
   });
 }
 
-export function extractResumeBlock(markdown: string): { isResume: boolean; body: string; error?: string } {
-  const norm = String(markdown || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+const RE_UNWRAPPED_DIRECTIVE = /^\s*@(?:resume|profile|table|split|section|image)(?:\s|$)/m;
+
+export function extractResumeBlock(markdown: string, docPath?: string): { isResume: boolean; body: string; error?: string } {
+  const norm = String(markdown || '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   const lines = norm.split('\n');
   let openIdx = -1;
   let closeIdx = -1;
@@ -290,53 +292,64 @@ export function extractResumeBlock(markdown: string): { isResume: boolean; body:
       break;
     }
   }
-  if (openIdx < 0) {
-    return { isResume: false, body: '' };
+  if (openIdx >= 0) {
+    const end = closeIdx >= 0 ? closeIdx : lines.length;
+    const body = lines.slice(openIdx + 1, end).join('\n').trim();
+    if (!body) {
+      return { isResume: true, body: '', error: '简历文档内容不能为空' };
+    }
+    return { isResume: true, body };
   }
-  if (closeIdx < 0) {
-    return { isResume: true, body: '', error: '简历文档格式错误：```resume 代码块缺少闭合标记 ```' };
+  const hasSuffix = String(docPath || '').trim().toLowerCase().endsWith('.resume.md');
+  if (hasSuffix || RE_UNWRAPPED_DIRECTIVE.test(norm)) {
+    const body = norm.trim();
+    if (!body) {
+      return { isResume: true, body: '', error: '简历文档内容不能为空' };
+    }
+    return { isResume: true, body };
   }
-  const before = lines.slice(0, openIdx).join('\n').trim();
-  if (before) {
-    return {
-      isResume: true,
-      body: '',
-      error: '简历属于特殊格式文档，只能保存简历代码块（```resume），不能包含任何前置文本',
-    };
+  const trimmed = norm.trim();
+  if (trimmed.startsWith('{') && trimmed.includes('"profile"') && trimmed.includes('"blocks"')) {
+    return { isResume: true, body: trimmed };
   }
-  const after = lines.slice(closeIdx + 1).join('\n').trim();
-  if (after) {
-    return {
-      isResume: true,
-      body: '',
-      error: '简历属于特殊格式文档，只能保存单一简历代码块（```resume），不能包含其他文本或额外内容',
-    };
-  }
-  const body = lines.slice(openIdx + 1, closeIdx).join('\n').trim();
-  if (!body) {
-    return { isResume: true, body: '', error: '简历代码块内容不能为空' };
-  }
-  return { isResume: true, body };
+  return { isResume: false, body: '' };
 }
 
-export function isResumeMarkdownDoc(markdown: string): boolean {
+export function isResumeMarkdownDoc(markdown: string, docPath?: string): boolean {
+  if (String(docPath || '').trim().toLowerCase().endsWith('.resume.md')) {
+    return true;
+  }
   const norm = String(markdown || '').replace(/\r\n/g, '\n');
-  return norm.split('\n').some((ln) => RE_FENCE_RESUME.test(ln.trim()));
+  return RE_UNWRAPPED_DIRECTIVE.test(norm) || norm.split('\n').some((ln) => RE_FENCE_RESUME.test(ln.trim()));
 }
 
 export function wrapResumeDocument(dslBody: string): string {
-  const clean = String(dslBody || '').replace(/\r\n/g, '\n').trim();
-  return `\`\`\`resume\n${clean}\n\`\`\``;
+  const norm = String(dslBody || '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const lines = norm.split('\n');
+  if (lines.length >= 2 && RE_FENCE_RESUME.test(lines[0].trim())) {
+    let close = lines.length;
+    for (let i = 1; i < lines.length; i += 1) {
+      if (RE_FENCE_CLOSE.test(lines[i].trim())) {
+        close = i;
+        break;
+      }
+    }
+    return lines.slice(1, close).join('\n').trim();
+  }
+  return norm.trim();
 }
 
-export function validateStrictResumeDoc(markdown: string): {
+export function validateStrictResumeDoc(
+  markdown: string,
+  docPath?: string,
+): {
   valid: boolean;
   isResume: boolean;
   error?: string;
   spec?: ResumeSpec;
   body?: string;
 } {
-  const ex = extractResumeBlock(markdown);
+  const ex = extractResumeBlock(markdown, docPath);
   if (!ex.isResume) {
     return { valid: true, isResume: false };
   }

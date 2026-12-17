@@ -83,6 +83,7 @@ export const NotificationCenterModal: React.FC<Props> = ({
 
   const renderIcon = (kind: string) => {
     if (kind === 'assistant_done') return <Sparkles size={14} color="var(--accent)" />;
+    if (kind === 'scheduler_alert') return <Bell size={14} color="var(--accent)" />;
     if (kind === 'friend_message') return <MessageSquare size={14} color="var(--ok)" />;
     if (kind === 'friend_request' || kind === 'friend_accepted') return <UserPlus size={14} color="var(--accent)" />;
     if (kind === 'collab_update') return <Users size={14} color="var(--accent)" />;

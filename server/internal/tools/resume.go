@@ -223,11 +223,34 @@ var (
 	reBrTag        = regexp.MustCompile(`(?i)<br\s*/?>`)
 )
 
-// ExtractResumeBlock inspects markdown for a ```resume fenced block.
-// If present, it enforces strict resume-only KB document rules: there may be ONLY ONE
-// closed ```resume block and NO non-whitespace prose outside it.
+// HasResumeSuffix reports whether a KB/vault filename uses the dedicated .resume.md derived suffix.
+func HasResumeSuffix(path string) bool {
+	return strings.HasSuffix(strings.ToLower(strings.TrimSpace(path)), ".resume.md")
+}
+
+// HasPlanSuffix reports whether a KB/vault filename uses the dedicated .plan.md derived suffix.
+func HasPlanSuffix(path string) bool {
+	return strings.HasSuffix(strings.ToLower(strings.TrimSpace(path)), ".plan.md")
+}
+
+// SplitDerivedDocExt splits a path into (stem, ext) preserving compound .resume.md and .plan.md suffixes.
+func SplitDerivedDocExt(p string) (string, string) {
+	low := strings.ToLower(p)
+	for _, suf := range []string{".resume.md", ".plan.md", ".markdown", ".md"} {
+		if strings.HasSuffix(low, suf) {
+			return p[:len(p)-len(suf)], p[len(p)-len(suf):]
+		}
+	}
+	ext := filepath.Ext(p)
+	return strings.TrimSuffix(p, ext), ext
+}
+
+var reUnwrappedResumeDirective = regexp.MustCompile(`(?m)^\s*@(?:resume|profile|table|split|section|image)(?:\s|$)`)
+
+// ExtractResumeBlock extracts Logos Resume DSL either from a legacy ```resume block
+// or directly from an unwrapped .resume.md document (unexpected stray text is ignored).
 func ExtractResumeBlock(markdown string) (resumeBody string, isResume bool, err error) {
-	norm := strings.ReplaceAll(strings.ReplaceAll(markdown, "\r\n", "\n"), "\r", "\n")
+	norm := strings.TrimPrefix(strings.ReplaceAll(strings.ReplaceAll(markdown, "\r\n", "\n"), "\r", "\n"), "\uFEFF")
 	lines := strings.Split(norm, "\n")
 
 	openIdx := -1
@@ -246,38 +269,47 @@ func ExtractResumeBlock(markdown string) (resumeBody string, isResume bool, err 
 		}
 	}
 
-	if openIdx < 0 {
-		return "", false, nil
-	}
-	if closeIdx < 0 {
-		return "", true, fmt.Errorf("简历文档格式错误：```resume 代码块缺少闭合标记 ```")
-	}
-
-	before := strings.TrimSpace(strings.Join(lines[:openIdx], "\n"))
-	if before != "" {
-		return "", true, fmt.Errorf("简历属于特殊格式文档，只能保存简历代码块（```resume），不能包含任何其他前置文本")
-	}
-	after := strings.TrimSpace(strings.Join(lines[closeIdx+1:], "\n"))
-	if after != "" {
-		return "", true, fmt.Errorf("简历属于特殊格式文档，只能保存单一简历代码块（```resume），不能包含其他文本或额外内容")
+	if openIdx >= 0 {
+		if closeIdx < 0 {
+			closeIdx = len(lines)
+		}
+		body := strings.TrimSpace(strings.Join(lines[openIdx+1:closeIdx], "\n"))
+		if body == "" {
+			return "", true, fmt.Errorf("简历文档内容不能为空")
+		}
+		return body, true, nil
 	}
 
-	body := strings.TrimSpace(strings.Join(lines[openIdx+1:closeIdx], "\n"))
-	if body == "" {
-		return "", true, fmt.Errorf("简历代码块内容不能为空")
+	if reUnwrappedResumeDirective.MatchString(norm) {
+		body := strings.TrimSpace(norm)
+		if body == "" {
+			return "", true, fmt.Errorf("简历文档内容不能为空")
+		}
+		return body, true, nil
 	}
-	return body, true, nil
+	trimmed := strings.TrimSpace(norm)
+	if strings.HasPrefix(trimmed, "{") && strings.Contains(trimmed, `"profile"`) && strings.Contains(trimmed, `"blocks"`) {
+		return trimmed, true, nil
+	}
+	return "", false, nil
 }
 
-// ValidateResumeKBDocument enforces strict KB storage constraints whenever a document
-// contains or represents a resume block. Normal Markdown documents without ```resume pass through.
+// ValidateResumeKBDocument validates legacy/explicit resume content; unexpected non-directive lines are ignored cleanly.
 func ValidateResumeKBDocument(markdown string) error {
+	return ValidateResumeKBDocumentForPath("", markdown)
+}
+
+// ValidateResumeKBDocumentForPath validates a document when its path has .resume.md or its content uses Resume DSL.
+func ValidateResumeKBDocumentForPath(docPath, markdown string) error {
 	body, isResume, err := ExtractResumeBlock(markdown)
-	if !isResume {
+	if !isResume && !HasResumeSuffix(docPath) {
 		return nil
 	}
 	if err != nil {
 		return err
+	}
+	if strings.TrimSpace(body) == "" {
+		body = strings.TrimSpace(markdown)
 	}
 	spec, pErr := ParseResumeDSL(body)
 	if pErr != nil {
@@ -289,9 +321,21 @@ func ValidateResumeKBDocument(markdown string) error {
 	return nil
 }
 
+// WrapResumeDocument normalizes raw Resume DSL cleanly without any outer markdown code fence.
 func WrapResumeDocument(dslBody string) string {
-	clean := strings.TrimSpace(strings.ReplaceAll(dslBody, "\r\n", "\n"))
-	return "```resume\n" + clean + "\n```"
+	norm := strings.TrimPrefix(strings.ReplaceAll(strings.ReplaceAll(dslBody, "\r\n", "\n"), "\r", "\n"), "\uFEFF")
+	lines := strings.Split(norm, "\n")
+	if len(lines) >= 2 && reFenceResume.MatchString(strings.TrimSpace(lines[0])) {
+		end := len(lines)
+		for i := 1; i < len(lines); i++ {
+			if reFenceClose.MatchString(strings.TrimSpace(lines[i])) {
+				end = i
+				break
+			}
+		}
+		norm = strings.Join(lines[1:end], "\n")
+	}
+	return strings.TrimSpace(norm)
 }
 
 func parseDirectiveAttrs(s string) map[string]string {
@@ -2426,7 +2470,7 @@ func (t *ResumeTool) Execute(ctx context.Context, caller string, params json.Raw
 		md := strings.TrimSpace(p.DSL)
 		if md == "" {
 			md = WrapResumeDocument(BuildPresetResumeDSL(p.Template, p.Profile, p.Theme))
-		} else if !strings.Contains(md, "```resume") {
+		} else {
 			md = WrapResumeDocument(md)
 		}
 		ttl := strings.TrimSpace(p.Title)

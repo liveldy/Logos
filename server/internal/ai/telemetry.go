@@ -16,15 +16,30 @@ import (
 )
 
 type TurnMetrics struct {
-	PromptTokens     int64   `json:"prompt_tokens"`
-	CompletionTokens int64   `json:"completion_tokens"`
-	TotalTokens      int64   `json:"total_tokens"`
-	TokensPerSec     float64 `json:"tokens_per_sec"`
-	Cost             float64 `json:"cost"`
-	DurationMs       int64   `json:"duration_ms"`
-	ToolCallsCount   int     `json:"tool_calls_count"`
-	Model            string  `json:"model,omitempty"`
-	CreatedAt        string  `json:"created_at,omitempty"`
+	PromptTokens       int64   `json:"prompt_tokens"`
+	CachedPromptTokens int64   `json:"cached_prompt_tokens,omitempty"`
+	CacheHitRate       float64 `json:"cache_hit_rate"`
+	CompletionTokens   int64   `json:"completion_tokens"`
+	TotalTokens        int64   `json:"total_tokens"`
+	TokensPerSec       float64 `json:"tokens_per_sec"`
+	Cost               float64 `json:"cost"`
+	DurationMs         int64   `json:"duration_ms"`
+	ToolCallsCount     int     `json:"tool_calls_count"`
+	Model              string  `json:"model,omitempty"`
+	CreatedAt          string  `json:"created_at,omitempty"`
+}
+
+func computeCacheHitRate(sumPrompt, sumCached int64, cacheReported bool) float64 {
+	if !cacheReported || sumPrompt <= 0 {
+		return -1
+	}
+	if sumCached < 0 {
+		sumCached = 0
+	}
+	if sumCached > sumPrompt {
+		sumCached = sumPrompt
+	}
+	return math.Round((float64(sumCached)/float64(sumPrompt))*1000) / 10
 }
 
 type SessionStats struct {
@@ -131,10 +146,10 @@ func (a *Assistant) recordTurnUsage(ownerID, sessionID, messageID, runID string,
 	}
 	_, _ = a.store.DB.Exec(`
 		INSERT INTO chat_usage_events
-		  (id, owner_id, session_id, message_id, run_id, model, prompt_tokens, completion_tokens, tokens_per_sec, cost, duration_ms, tool_calls_count, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		  (id, owner_id, session_id, message_id, run_id, model, prompt_tokens, cached_prompt_tokens, cache_hit_rate, completion_tokens, tokens_per_sec, cost, duration_ms, tool_calls_count, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, uuid.NewString(), ownerID, sessionID, messageID, runID, tm.Model,
-		tm.PromptTokens, tm.CompletionTokens, tm.TokensPerSec, tm.Cost, tm.DurationMs, tm.ToolCallsCount, ts)
+		tm.PromptTokens, tm.CachedPromptTokens, tm.CacheHitRate, tm.CompletionTokens, tm.TokensPerSec, tm.Cost, tm.DurationMs, tm.ToolCallsCount, ts)
 }
 
 func (a *Assistant) ArchiveSessionFor(ownerID, sessionID string, archived bool) (*Session, error) {

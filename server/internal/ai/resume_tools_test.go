@@ -65,18 +65,18 @@ role: 首席架构师
 		t.Fatalf("resume_build_and_preview failed: err=%v out=%s", err, bOut)
 	}
 
-	// 3. Reject mixed text + resume fence on BOTH resume_save_kb and kb_propose_create
-	mixedPayload := `{"title":"非法混合","path":"mixed.md","content":"说明文字\n\n` + "```" + `resume\n@profile\nname: X\n@end\n` + "```" + `"}`
-	if _, _, _, err := asst.executeAssistantTool(ctxOn, "client_local", sess, "tc_r3", "kb_propose_create", mixedPayload, emit, nil); err == nil {
-		t.Fatalf("expected kb_propose_create to reject mixed prose + resume doc")
+	// 3. Noise in stray text is ignored without crashing in .resume.md; empty .resume.md still rejected
+	emptyResumePayload := `{"title":"空简历","path":"简历/empty.resume.md","content":"没有任何简历指令的杂散文本"}`
+	if _, _, _, err := asst.executeAssistantTool(ctxOn, "client_local", sess, "tc_r3", "kb_propose_create", emptyResumePayload, emit, nil); err == nil {
+		t.Fatalf("expected kb_propose_create to reject .resume.md with zero resume directives")
 	}
 
-	mixedResumeArgs := `{"title":"非法保存","dsl":"前缀文字\n` + "```" + `resume\n@profile\nname: X\n@end\n` + "```" + `"}`
-	if _, _, _, err := asst.executeAssistantTool(ctxOn, "client_local", sess, "tc_r4", "resume_save_kb", mixedResumeArgs, emit, nil); err == nil {
-		t.Fatalf("expected resume_save_kb to reject mixed prose + resume doc")
+	noisyResumeArgs := `{"title":"带杂音保存","dsl":"意外前缀字符\n\n` + strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(customDSL, `\`, `\\`), `"`, `\"`), "\n", `\n`) + `"}`
+	if _, _, _, err := asst.executeAssistantTool(ctxOn, "client_local", sess, "tc_r4", "resume_save_kb", noisyResumeArgs, emit, nil); err != nil {
+		t.Fatalf("expected resume_save_kb to tolerate/ignore unexpected stray characters cleanly, got: %v", err)
 	}
 
-	// 4. Valid strict resume save to KB -> stored cleanly as pure ```resume block with ZERO extra text
+	// 4. Valid resume save to KB -> stored cleanly as .resume.md without ```resume wrapper
 	saveArgs := `{"title":"陈默简历","dsl":` + `"` + strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(customDSL, `\`, `\\`), `"`, `\"`), "\n", `\n`) + `"` + `}`
 	sOut, _, _, err := asst.executeAssistantTool(ctxOn, "client_local", sess, "tc_r5", "resume_save_kb", saveArgs, emit, nil)
 	if err != nil || !strings.Contains(sOut, `"status":"approved"`) {
@@ -84,15 +84,24 @@ role: 首席架构师
 	}
 
 	docs, err := kbMgr.SearchFor("client_local", "", 20)
-	if err != nil || len(docs) != 1 {
-		t.Fatalf("expected 1 saved resume doc in KB, got %d (%v)", len(docs), err)
+	if err != nil || len(docs) < 1 {
+		t.Fatalf("expected saved resume docs in KB, got %d (%v)", len(docs), err)
 	}
-	fullDoc, gErr := kbMgr.GetFor("client_local", docs[0].ID)
-	if gErr != nil {
-		t.Fatalf("GetFor: %v", gErr)
+	var foundRes *kb.Document
+	for _, d := range docs {
+		if strings.HasSuffix(d.Path, ".resume.md") && strings.Contains(d.Title, "陈默") {
+			g, gErr := kbMgr.GetFor("client_local", d.ID)
+			if gErr == nil {
+				foundRes = g
+				break
+			}
+		}
 	}
-	if !strings.HasPrefix(fullDoc.Content, "```resume\n") || !strings.HasSuffix(fullDoc.Content, "\n```") {
-		t.Fatalf("expected strict pure ```resume KB document, got: %q", fullDoc.Content)
+	if foundRes == nil {
+		t.Fatalf("expected .resume.md doc saved in KB, got docs: %+v", docs)
+	}
+	if strings.Contains(foundRes.Content, "```resume") {
+		t.Fatalf("expected .resume.md document without outer ```resume fence, got: %q", foundRes.Content)
 	}
 
 	resumeCmdCount := 0
@@ -101,7 +110,7 @@ role: 首席架构师
 			resumeCmdCount++
 		}
 	}
-	if resumeCmdCount != 2 {
-		t.Fatalf("expected 2 resume_command events, got %d", resumeCmdCount)
+	if resumeCmdCount != 3 {
+		t.Fatalf("expected 3 resume_command events, got %d", resumeCmdCount)
 	}
 }

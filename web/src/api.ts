@@ -28,17 +28,21 @@ import {
   FriendUserProfile,
   HolosPublicConfig,
   LLMModelInfo,
+  LocalToolboxPackageStatus,
   LockDescriptor,
   MetaSearchEngineId,
   MetaSearchEngineSpec,
   MetaSearchPrefs,
   MetaSearchPreset,
   MetaSearchPresetSpec,
+  ModelBalanceInfo,
   ModelLibraryProfile,
   NotificationSettings,
   Proposal,
   ReadingInsightRecord,
   ReadingPrefs,
+  SchedulerLogEntry,
+  SchedulerTask,
   ShareChapter,
   ShareItem,
   ShareKind,
@@ -56,6 +60,8 @@ import {
   ToolExecutionRecord,
   ToolJob,
   ToolResult,
+  ThinkingLevel,
+  ToolboxCatalogItem,
   TranslateResult,
   UpdateManifest,
   UserLinguisticsPrefs,
@@ -79,6 +85,7 @@ import {
   readCachedDictionaryResult,
   saveCachedDictionaryResult,
 } from './utils/offlineStarterDict';
+import { taskStatus } from './utils/taskStatus';
 
 declare global {
   interface Window {
@@ -103,6 +110,14 @@ declare global {
       requestNotificationPermission?: () => void;
       syncNotificationSession?: (notifyEnabled: boolean, bgEnabled: boolean, serverUrl: string, authToken: string) => void;
       showNativeNotification?: (title: string, body: string, kind: string, targetId: string) => void;
+      getLocalToolboxStatus?: () => string;
+      installToolboxPackage?: (toolId: string, downloadUrl: string, version: string, expectedSha256: string, authToken: string) => string;
+      uninstallToolboxPackage?: (toolId: string) => boolean;
+      completeExitProgram?: () => void;
+      syncSchedulerTasks?: (tasksJson: string, serverUrl: string, authToken: string, stoppedFlag: boolean) => void;
+      getAndroidSchedulerLogs?: () => string;
+      requestBatteryOptimizationExemption?: () => void;
+      testAndroidRingtone?: (ringtone: string, title: string, body: string) => void;
     };
     go?: {
       main?: {
@@ -166,6 +181,13 @@ declare global {
           LocalRelockDoc?: (id: string) => Promise<Document>;
           LocalIsShareProtected?: (kind: string, id: string) => Promise<boolean>;
           GetEditionInfo?: () => Promise<{ edition: string; portable: boolean; version: string; data_dir: string }>;
+          GetLocalToolboxStatus?: () => Promise<Record<string, LocalToolboxPackageStatus>>;
+          InstallToolboxPackage?: (toolId: string, downloadUrl: string, version: string, expectedSha256: string, authToken: string) => Promise<Record<string, any>>;
+          UninstallToolboxPackage?: (toolId: string) => Promise<void>;
+          CompleteShutdownProgram?: () => Promise<void>;
+          SyncDesktopSchedulerTasks?: (tasksJson: string, serverUrl: string, authToken: string) => Promise<void>;
+          GetDesktopSchedulerLogs?: () => Promise<string>;
+          TestDesktopAlert?: (title: string, body: string, ringtone: string) => Promise<void>;
         };
       };
     };
@@ -617,16 +639,71 @@ export function saveLocalLinguisticsPrefs(prefs: Partial<UserLinguisticsPrefs>, 
   return next;
 }
 
-export const DEFAULT_WORKBENCH_TOOLS: WorkbenchToolsConfig = {
-  quiz: false,
-  memory: false,
-  resume: true,
-  teaching: false,
-  collab: false,
-};
+export const OPTIONAL_TOOL_KEYS: Array<keyof WorkbenchToolsConfig> = [
+  'calculator',
+  'planner',
+  'scheduler',
+  'resume',
+  'quiz',
+  'memory',
+  'teaching',
+  'collab',
+];
+
+export const DEFAULT_WORKBENCH_TOOLS: WorkbenchToolsConfig = IS_PORTABLE_EDITION
+  ? {
+      calculator: true,
+      planner: true,
+      scheduler: true,
+      resume: true,
+      quiz: true,
+      memory: true,
+      teaching: false,
+      collab: false,
+    }
+  : {
+      calculator: false,
+      planner: false,
+      scheduler: false,
+      resume: false,
+      quiz: false,
+      memory: false,
+      teaching: false,
+      collab: false,
+    };
+
+export const PORTABLE_BUILTIN_CATALOG: ToolboxCatalogItem[] = [
+  { id: 'doc_convert', name: '文档转换器', name_en: 'Doc Converter', category: 'core', description: '本地文档转换、图文混排编辑与 PDF 导出', description_en: 'Local document conversion and PDF export', version: EDITION_APP_VERSION, preset: true, uninstallable: false, installed: true, size_bytes: 0, package_available: true },
+  { id: 'diagram_render', name: '科学绘图', name_en: 'Scientific Diagrams', category: 'core', description: 'D2、物理电学、几何、函数图像与控制流图即时渲染', description_en: 'Instant D2, physics, circuits, geometry, 2D/3D plots & control diagrams', version: EDITION_APP_VERSION, preset: true, uninstallable: false, installed: true, size_bytes: 0, package_available: true },
+  { id: 'meta_search', name: '聚合搜索', name_en: 'MetaSearch', category: 'core', description: '多引擎聚合检索（需外部网络环境）', description_en: 'Concurrent multi-engine search when connected', version: EDITION_APP_VERSION, preset: true, uninstallable: false, installed: true, size_bytes: 0, package_available: true },
+  { id: 'calculator', name: '科学计算器', name_en: 'Scientific Calculator', category: 'science', description: '科学计算、符号微积分、矩阵分解、统计回归与科学绘图联动', description_en: 'Scientific & symbolic CAS, matrices, stats, units & plot linkage', version: EDITION_APP_VERSION, preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
+  { id: 'planner', name: '计划表', name_en: 'Planner', category: 'productivity', description: '.plan.md 衍生格式日程计划，支持 Markdown 混排与定时联动', description_en: '.plan.md mixed Markdown planner with timeline views & scheduler links', version: EDITION_APP_VERSION, preset: false, uninstallable: true, dependencies: ['scheduler'], installed: true, size_bytes: 0, package_available: true },
+  { id: 'scheduler', name: '定时任务', name_en: 'Scheduled Tasks', category: 'automation', description: '时间与事件触发器、后台独立运行提醒、响铃与自动执行工作流', description_en: 'Time & task triggers with persistent alerts, ringtones and workflows', version: EDITION_APP_VERSION, preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
+  { id: 'resume', name: '简历工具', name_en: 'Resume Studio', category: 'productivity', description: '.resume.md 专用格式、精选预设版式、AI 定制与固定 A4 导出', description_en: '.resume.md resume builder with curated layouts & fixed A4 PDF export', version: EDITION_APP_VERSION, preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
+  { id: 'quiz', name: '互动测验', name_en: 'Interactive Quiz', category: 'learning', description: '多题型互动测验练习、即时批改与 AI 解析', description_en: 'Multi-type interactive quizzes with instant grading and AI review', version: EDITION_APP_VERSION, preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
+  { id: 'memory', name: '词汇记忆', name_en: 'Vocabulary Memory', category: 'learning', description: '多列词表、艾宾浩斯遗忘曲线、专用键盘、专注模式与词典查询', description_en: 'Spaced-repetition vocabulary decks, focus mode & Oxford/Collins lookup', version: EDITION_APP_VERSION, preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
+];
 
 function scopedWorkbenchToolsKey(uid = activeAccountId): string {
-  return storagePrefix(uid ? `logos_workbench_tools_v1_u_${uid}` : 'logos_workbench_tools_v1_guest');
+  return storagePrefix(uid ? `logos_workbench_tools_v2_u_${uid}` : 'logos_workbench_tools_v2_guest');
+}
+
+export function workbenchFromInstalledIDs(ids: string[]): WorkbenchToolsConfig {
+  const set = new Set((ids || []).map((x) => String(x || '').toLowerCase().trim()));
+  return {
+    calculator: set.has('calculator'),
+    planner: set.has('planner'),
+    scheduler: set.has('scheduler'),
+    resume: set.has('resume'),
+    quiz: set.has('quiz'),
+    memory: set.has('memory'),
+    teaching: IS_PORTABLE_EDITION ? false : set.has('teaching'),
+    collab: IS_PORTABLE_EDITION ? false : set.has('collab'),
+  };
+}
+
+export function workbenchToInstalledIDs(tools: Partial<WorkbenchToolsConfig>): string[] {
+  return OPTIONAL_TOOL_KEYS.filter((k) => Boolean(tools[k]));
 }
 
 export function loadWorkbenchToolsPrefs(serverPrefs?: Record<string, any> | null, uid = activeAccountId): WorkbenchToolsConfig {
@@ -638,19 +715,20 @@ export function loadWorkbenchToolsPrefs(serverPrefs?: Record<string, any> | null
     // ignore storage parse error
   }
   const merged: WorkbenchToolsConfig = { ...DEFAULT_WORKBENCH_TOOLS };
-  if (typeof local.quiz === 'boolean') merged.quiz = local.quiz;
-  if (typeof local.memory === 'boolean') merged.memory = local.memory;
-  if (typeof local.resume === 'boolean') merged.resume = local.resume;
-  if (typeof local.teaching === 'boolean') merged.teaching = local.teaching;
-  if (typeof local.collab === 'boolean') merged.collab = local.collab;
+  for (const k of OPTIONAL_TOOL_KEYS) {
+    if (typeof local[k] === 'boolean') merged[k] = Boolean(local[k]);
+  }
 
-  const srvObj = serverPrefs && typeof serverPrefs === 'object' ? serverPrefs.workbench_tools : null;
-  if (srvObj && typeof srvObj === 'object') {
-    if (typeof srvObj.quiz === 'boolean') merged.quiz = srvObj.quiz;
-    if (typeof srvObj.memory === 'boolean') merged.memory = srvObj.memory;
-    if (typeof srvObj.resume === 'boolean') merged.resume = srvObj.resume;
-    if (typeof srvObj.teaching === 'boolean') merged.teaching = srvObj.teaching;
-    if (typeof srvObj.collab === 'boolean') merged.collab = srvObj.collab;
+  if (serverPrefs && typeof serverPrefs === 'object') {
+    if (Array.isArray(serverPrefs.installed_tools)) {
+      const fromList = workbenchFromInstalledIDs(serverPrefs.installed_tools as string[]);
+      for (const k of OPTIONAL_TOOL_KEYS) merged[k] = fromList[k];
+    } else if (serverPrefs.workbench_tools && typeof serverPrefs.workbench_tools === 'object') {
+      const srvObj = serverPrefs.workbench_tools as Record<string, unknown>;
+      for (const k of OPTIONAL_TOOL_KEYS) {
+        if (typeof srvObj[k] === 'boolean') merged[k] = Boolean(srvObj[k]);
+      }
+    }
   }
   if (IS_PORTABLE_EDITION) {
     merged.teaching = false;
@@ -661,13 +739,14 @@ export function loadWorkbenchToolsPrefs(serverPrefs?: Record<string, any> | null
 
 export function saveLocalWorkbenchToolsPrefs(tools: Partial<WorkbenchToolsConfig>, uid = activeAccountId): WorkbenchToolsConfig {
   const cur = loadWorkbenchToolsPrefs(null, uid);
-  const next: WorkbenchToolsConfig = {
-    quiz: typeof tools.quiz === 'boolean' ? tools.quiz : cur.quiz,
-    memory: typeof tools.memory === 'boolean' ? tools.memory : cur.memory,
-    resume: typeof tools.resume === 'boolean' ? tools.resume : cur.resume,
-    teaching: IS_PORTABLE_EDITION ? false : typeof tools.teaching === 'boolean' ? tools.teaching : cur.teaching,
-    collab: IS_PORTABLE_EDITION ? false : typeof tools.collab === 'boolean' ? tools.collab : cur.collab,
-  };
+  const next: WorkbenchToolsConfig = { ...cur };
+  for (const k of OPTIONAL_TOOL_KEYS) {
+    if (typeof tools[k] === 'boolean') next[k] = Boolean(tools[k]);
+  }
+  if (IS_PORTABLE_EDITION) {
+    next.teaching = false;
+    next.collab = false;
+  }
   try {
     localStorage.setItem(scopedWorkbenchToolsKey(uid), JSON.stringify(next));
   } catch {
@@ -1471,6 +1550,93 @@ export const api = {
     });
     return res.models || [];
   },
+  async checkModelBalance(params: {
+    profileId?: string;
+    provider?: string;
+    baseUrl?: string;
+    apiKey?: string;
+  }): Promise<ModelBalanceInfo> {
+    try {
+      const res = await req<{ balance: ModelBalanceInfo }>('/api/llm/balance', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...(params.profileId ? { profile_id: params.profileId } : {}),
+          ...(params.provider ? { provider: params.provider } : {}),
+          ...(params.baseUrl ? { base_url: params.baseUrl } : {}),
+          ...(params.apiKey ? { api_key: params.apiKey } : {}),
+        }),
+      });
+      if (res.balance) return res.balance;
+    } catch (err: any) {
+      if (!IS_PORTABLE_EDITION) throw err;
+    }
+    const base = (params.baseUrl || '').trim().replace(/\/+$/, '');
+    const key = (params.apiKey || '').trim();
+    const prov = (params.provider || '').toLowerCase();
+    const checkedAt = new Date().toISOString();
+    if (!base || !key) {
+      return {
+        supported: false,
+        provider: prov,
+        available: false,
+        message: translateText('请先填写 Base URL 与 API Key', 'Enter Base URL and API Key first'),
+        checked_at: checkedAt,
+      };
+    }
+    const root = base.replace(/\/v1$/i, '');
+    const ep =
+      prov === 'deepseek' || base.toLowerCase().includes('deepseek.com')
+        ? `${root}/user/balance`
+        : prov === 'kimi' || base.toLowerCase().includes('moonshot')
+          ? `${root}/v1/users/me/balance`
+          : `${root}/user/balance`;
+    try {
+      const r = await fetch(ep, { headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' } });
+      if (!r.ok) {
+        return {
+          supported: false,
+          provider: prov,
+          available: false,
+          message: `HTTP ${r.status}`,
+          checked_at: checkedAt,
+        };
+      }
+      const d = (await r.json()) as any;
+      if (Array.isArray(d?.balance_infos) && d.balance_infos.length > 0) {
+        const first = d.balance_infos[0];
+        return {
+          supported: true,
+          provider: prov,
+          available: Boolean(d.is_available),
+          currency: String(first.currency || ''),
+          total: String(first.total_balance ?? ''),
+          granted: String(first.granted_balance ?? ''),
+          topped_up: String(first.topped_up_balance ?? ''),
+          checked_at: checkedAt,
+          infos: d.balance_infos,
+        };
+      }
+      if (d?.data?.available_balance !== undefined) {
+        return {
+          supported: true,
+          provider: prov,
+          available: true,
+          currency: 'CNY',
+          total: String(d.data.available_balance),
+          checked_at: checkedAt,
+        };
+      }
+    } catch {
+      // Fall through cleanly
+    }
+    return {
+      supported: false,
+      provider: prov,
+      available: false,
+      message: translateText('该平台暂未提供浏览器端直连余额查询接口', 'Balance endpoint unavailable for direct check'),
+      checked_at: checkedAt,
+    };
+  },
 
   // Cloud Auth (Holos Unified OAuth2/OIDC SSO)
   async holosConfig(): Promise<HolosPublicConfig> {
@@ -1807,6 +1973,13 @@ export const api = {
       headers: { 'X-Caller': caller },
       body: JSON.stringify(bodyParams),
     });
+    if (typeof window !== 'undefined' && res.result?.ok) {
+      if (toolId === 'doc_convert') {
+        window.dispatchEvent(new CustomEvent('logos-local-task-event', { detail: { event_type: 'doc_convert_done', summary: res.result.summary } }));
+      } else if (toolId === 'diagram_render') {
+        window.dispatchEvent(new CustomEvent('logos-local-task-event', { detail: { event_type: 'diagram_render_done', summary: res.result.summary } }));
+      }
+    }
     return res.result;
   },
   async toolHistory(signal?: AbortSignal): Promise<ToolExecutionRecord[]> {
@@ -2875,7 +3048,245 @@ export const api = {
       body: JSON.stringify(payload),
     });
   },
+  async getToolboxCatalog(): Promise<{
+    catalog: ToolboxCatalogItem[];
+    installed_tools: string[];
+    workbench_tools: WorkbenchToolsConfig;
+  }> {
+    if (IS_PORTABLE_EDITION) {
+      const localWb = loadWorkbenchToolsPrefs(null, activeAccountId);
+      const installedIDs = workbenchToInstalledIDs(localWb);
+      const set = new Set(installedIDs);
+      return {
+        catalog: PORTABLE_BUILTIN_CATALOG.map((it) => ({
+          ...it,
+          installed: it.preset || set.has(it.id),
+        })),
+        installed_tools: installedIDs,
+        workbench_tools: localWb,
+      };
+    }
+    const res = await req<{
+      catalog: ToolboxCatalogItem[];
+      installed_tools?: string[];
+      workbench_tools: WorkbenchToolsConfig;
+    }>('/api/toolbox/catalog');
+    return {
+      catalog: res.catalog || [],
+      installed_tools: res.installed_tools || workbenchToInstalledIDs(res.workbench_tools || DEFAULT_WORKBENCH_TOOLS),
+      workbench_tools: res.workbench_tools || DEFAULT_WORKBENCH_TOOLS,
+    };
+  },
+  async installToolboxTools(toolIds: string[], catalogHints?: ToolboxCatalogItem[]): Promise<{
+    catalog: ToolboxCatalogItem[];
+    installed_tools: string[];
+    workbench_tools: WorkbenchToolsConfig;
+  }> {
+    const clean = Array.from(new Set((toolIds || []).map((s) => String(s || '').trim().toLowerCase()).filter(Boolean)));
+    if (IS_PORTABLE_EDITION) {
+      const patch: Partial<WorkbenchToolsConfig> = {};
+      for (const id of clean) {
+        if (OPTIONAL_TOOL_KEYS.includes(id as keyof WorkbenchToolsConfig)) {
+          patch[id as keyof WorkbenchToolsConfig] = true;
+        }
+      }
+      saveLocalWorkbenchToolsPrefs(patch, activeAccountId);
+      return this.getToolboxCatalog();
+    }
+    const res = await req<{
+      catalog: ToolboxCatalogItem[];
+      installed_tools?: string[];
+      workbench_tools: WorkbenchToolsConfig;
+    }>('/api/toolbox/install', {
+      method: 'POST',
+      body: JSON.stringify({ tool_ids: clean }),
+    });
+    const nextCatalog = res.catalog || catalogHints || [];
+    await ensureNativeToolboxPackages(clean, nextCatalog);
+    const nextWb = saveLocalWorkbenchToolsPrefs(res.workbench_tools || workbenchFromInstalledIDs(clean), activeAccountId);
+    return {
+      catalog: nextCatalog,
+      installed_tools: res.installed_tools || workbenchToInstalledIDs(nextWb),
+      workbench_tools: nextWb,
+    };
+  },
+  async uninstallToolboxTools(toolIds: string[]): Promise<{
+    catalog: ToolboxCatalogItem[];
+    installed_tools: string[];
+    workbench_tools: WorkbenchToolsConfig;
+  }> {
+    const clean = Array.from(new Set((toolIds || []).map((s) => String(s || '').trim().toLowerCase()).filter(Boolean)));
+    if (IS_PORTABLE_EDITION) {
+      const patch: Partial<WorkbenchToolsConfig> = {};
+      for (const id of clean) {
+        if (OPTIONAL_TOOL_KEYS.includes(id as keyof WorkbenchToolsConfig)) {
+          patch[id as keyof WorkbenchToolsConfig] = false;
+        }
+      }
+      saveLocalWorkbenchToolsPrefs(patch, activeAccountId);
+      return this.getToolboxCatalog();
+    }
+    const res = await req<{
+      catalog: ToolboxCatalogItem[];
+      installed_tools?: string[];
+      workbench_tools: WorkbenchToolsConfig;
+    }>('/api/toolbox/uninstall', {
+      method: 'POST',
+      body: JSON.stringify({ tool_ids: clean }),
+    });
+    await removeNativeToolboxPackages(clean);
+    const nextWb = saveLocalWorkbenchToolsPrefs(res.workbench_tools || DEFAULT_WORKBENCH_TOOLS, activeAccountId);
+    return {
+      catalog: res.catalog || [],
+      installed_tools: res.installed_tools || workbenchToInstalledIDs(nextWb),
+      workbench_tools: nextWb,
+    };
+  },
+  async evaluateCalculator(payload: Record<string, any>): Promise<Record<string, any>> {
+    const res = await req<{ result: Record<string, any> }>('/api/tools/calculator/eval', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.result || res;
+  },
+  async listSchedulerTasks(): Promise<SchedulerTask[]> {
+    const res = await req<{ tasks?: SchedulerTask[] }>('/api/scheduler/tasks');
+    return Array.isArray(res.tasks) ? res.tasks : [];
+  },
+  async saveSchedulerTask(task: Partial<SchedulerTask>): Promise<SchedulerTask> {
+    const hasId = Boolean(task.id && !String(task.id).startsWith('local_') && String(task.id).startsWith('sch_'));
+    const path = hasId ? `/api/scheduler/tasks/${encodeURIComponent(String(task.id))}` : '/api/scheduler/tasks';
+    const res = await req<{ task: SchedulerTask }>(path, {
+      method: hasId ? 'PUT' : 'POST',
+      body: JSON.stringify(task),
+    });
+    return res.task;
+  },
+  async toggleSchedulerTask(id: string, enabled: boolean): Promise<SchedulerTask> {
+    const res = await req<{ task: SchedulerTask }>(`/api/scheduler/tasks/${encodeURIComponent(id)}/toggle`, {
+      method: 'POST',
+      body: JSON.stringify({ enabled }),
+    });
+    return res.task;
+  },
+  async deleteSchedulerTask(id: string): Promise<void> {
+    await req(`/api/scheduler/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+  async runSchedulerTask(id: string): Promise<SchedulerLogEntry> {
+    const res = await req<{ log: SchedulerLogEntry }>(`/api/scheduler/tasks/${encodeURIComponent(id)}/run`, {
+      method: 'POST',
+    });
+    return res.log;
+  },
+  async listSchedulerLogs(taskId = '', limit = 80): Promise<SchedulerLogEntry[]> {
+    const qs = new URLSearchParams();
+    if (taskId) qs.set('task_id', taskId);
+    qs.set('limit', String(limit));
+    const res = await req<{ logs?: SchedulerLogEntry[] }>(`/api/scheduler/logs?${qs.toString()}`);
+    return Array.isArray(res.logs) ? res.logs : [];
+  },
+  async claimSchedulerTask(
+    taskId: string,
+    occurrenceKey: string,
+    executedBy: string,
+    summary = '',
+    status = 'success',
+  ): Promise<{ claimed: boolean; log?: SchedulerLogEntry }> {
+    return req('/api/scheduler/claim', {
+      method: 'POST',
+      body: JSON.stringify({ task_id: taskId, occurrence_key: occurrenceKey, executed_by: executedBy, summary, status }),
+    });
+  },
 };
+
+export function hasNativeToolboxCache(): boolean {
+  if (typeof window === 'undefined' || IS_PORTABLE_EDITION) return false;
+  return Boolean(window.go?.main?.App?.InstallToolboxPackage || window.LogosAndroidBridge?.installToolboxPackage);
+}
+
+export async function getLocalToolboxStatusMap(): Promise<Record<string, LocalToolboxPackageStatus>> {
+  if (typeof window === 'undefined' || IS_PORTABLE_EDITION) return {};
+  try {
+    if (window.go?.main?.App?.GetLocalToolboxStatus) {
+      return (await window.go.main.App.GetLocalToolboxStatus()) || {};
+    }
+    if (window.LogosAndroidBridge?.getLocalToolboxStatus) {
+      return JSON.parse(window.LogosAndroidBridge.getLocalToolboxStatus() || '{}') || {};
+    }
+  } catch {
+    // ignore parse or IPC errors
+  }
+  return {};
+}
+
+export async function ensureNativeToolboxPackages(toolIds: string[], catalog: ToolboxCatalogItem[]): Promise<void> {
+  if (typeof window === 'undefined' || IS_PORTABLE_EDITION) return;
+  const isDesktop = Boolean(window.go?.main?.App?.InstallToolboxPackage);
+  const isAndroid = Boolean(window.LogosAndroidBridge?.installToolboxPackage);
+  if (!isDesktop && !isAndroid) return;
+
+  const localMap = await getLocalToolboxStatusMap();
+  const token = getAuthToken();
+  const missing: ToolboxCatalogItem[] = [];
+  for (const tid of toolIds) {
+    const item = catalog.find((c) => c.id === tid);
+    if (!item || item.preset || !item.download_url) continue;
+    const local = localMap[tid];
+    const hashMatch = !item.sha256 || !local?.sha256 || local.sha256 === item.sha256;
+    const verMatch = !item.version || !local?.version || local.version === item.version;
+    if (!local?.installed || !hashMatch || !verMatch) {
+      missing.push(item);
+    }
+  }
+  if (missing.length === 0) return;
+
+  const tidTask = taskStatus.start({
+    title: translateText('下载百宝箱工具模块', 'Download Toolbox Modules'),
+    detail: translateText(`准备下载 ${missing.length} 个组件…`, `Preparing ${missing.length} modules…`),
+    total: missing.length,
+    current: 0,
+    progress: 0,
+  });
+  try {
+    for (let i = 0; i < missing.length; i++) {
+      const item = missing[i];
+      taskStatus.update(tidTask, {
+        current: i,
+        progress: Math.round((i * 100) / missing.length),
+        detail: `${item.name} (${item.version})`,
+      });
+      const dlUrl = item.download_url || `/api/toolbox/packages/${item.id}/index.js`;
+      if (isDesktop && window.go?.main?.App?.InstallToolboxPackage) {
+        await window.go.main.App.InstallToolboxPackage(item.id, dlUrl, item.version, item.sha256 || '', token);
+      } else if (isAndroid && window.LogosAndroidBridge?.installToolboxPackage) {
+        const rawRes = window.LogosAndroidBridge.installToolboxPackage(item.id, dlUrl, item.version, item.sha256 || '', token);
+        const parsed = JSON.parse(rawRes || '{}');
+        if (!parsed.ok) {
+          throw new Error(parsed.error || `Failed to install ${item.id}`);
+        }
+      }
+    }
+    taskStatus.finish(tidTask, translateText(`已加载 ${missing.length} 个工具包至本机`, `Loaded ${missing.length} local tool packages`));
+  } catch (err: any) {
+    taskStatus.fail(tidTask, err?.message || translateText('百宝箱工具下载失败', 'Toolbox package download failed'));
+    throw err;
+  }
+}
+
+export async function removeNativeToolboxPackages(toolIds: string[]): Promise<void> {
+  if (typeof window === 'undefined' || IS_PORTABLE_EDITION) return;
+  for (const tid of toolIds) {
+    try {
+      if (window.go?.main?.App?.UninstallToolboxPackage) {
+        await window.go.main.App.UninstallToolboxPackage(tid);
+      } else if (window.LogosAndroidBridge?.uninstallToolboxPackage) {
+        window.LogosAndroidBridge.uninstallToolboxPackage(tid);
+      }
+    } catch {
+      // ignore local cleanup failures
+    }
+  }
+}
 
 export async function downloadSharedItemFile(itemId: string, fallbackFilename: string): Promise<{ savedPath?: string; filename: string }> {
   const base = getDefaultServerUrl().replace(/\/+$/, '');

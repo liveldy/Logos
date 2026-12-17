@@ -13,6 +13,7 @@ import (
 	"logos-server/internal/config"
 	"logos-server/internal/kb"
 	"logos-server/internal/locks"
+	"logos-server/internal/toolbox"
 	"logos-server/internal/tools"
 )
 
@@ -268,10 +269,14 @@ func assistantSettingsAndAskToolsDef() []map[string]any {
 						"workbench_tools": map[string]any{
 							"type": "object",
 							"properties": map[string]any{
-								"quiz":     map[string]any{"type": "boolean"},
-								"memory":   map[string]any{"type": "boolean"},
-								"teaching": map[string]any{"type": "boolean"},
-								"collab":   map[string]any{"type": "boolean"},
+								"calculator": map[string]any{"type": "boolean"},
+								"planner":    map[string]any{"type": "boolean"},
+								"scheduler":  map[string]any{"type": "boolean"},
+								"resume":     map[string]any{"type": "boolean"},
+								"quiz":       map[string]any{"type": "boolean"},
+								"memory":     map[string]any{"type": "boolean"},
+								"teaching":   map[string]any{"type": "boolean"},
+								"collab":     map[string]any{"type": "boolean"},
 							},
 						},
 						"notifications": map[string]any{
@@ -1047,18 +1052,9 @@ summary: 个人总结（多段可用 <br> 分隔）
 		if raw == "" {
 			return "", nil, nil, fmt.Errorf("dsl 参数不能为空")
 		}
-		if _, isRes, exErr := tools.ExtractResumeBlock(raw); isRes {
-			if exErr != nil {
-				return "", nil, nil, exErr
-			}
-		} else {
-			if _, pErr := tools.ParseResumeDSL(raw); pErr != nil {
-				return "", nil, nil, pErr
-			}
-			raw = tools.WrapResumeDocument(raw)
-		}
-		if vErr := tools.ValidateResumeKBDocument(raw); vErr != nil {
-			return "", nil, nil, vErr
+		raw = tools.WrapResumeDocument(raw)
+		if _, pErr := tools.ParseResumeDSL(raw); pErr != nil {
+			return "", nil, nil, pErr
 		}
 		ttl := strings.TrimSpace(p.Title)
 		if ttl == "" {
@@ -1066,7 +1062,13 @@ summary: 个人总结（多段可用 <br> 分隔）
 		}
 		savePath := strings.TrimSpace(p.Path)
 		if savePath == "" {
-			savePath = "简历/" + ttl + ".md"
+			savePath = "简历/" + ttl + ".resume.md"
+		} else if !tools.HasResumeSuffix(savePath) {
+			stem, _ := tools.SplitDerivedDocExt(savePath)
+			savePath = stem + ".resume.md"
+		}
+		if vErr := tools.ValidateResumeKBDocumentForPath(savePath, raw); vErr != nil {
+			return "", nil, nil, vErr
 		}
 		target := savePath
 		if p.BookID != "" || p.GroupName != "" {
@@ -1507,4 +1509,220 @@ func (a *Assistant) executeProtectTool(ctx context.Context, ownerID, sessionID, 
 	default:
 		return "", nil, fmt.Errorf("不支持的操作类型：%s", p.Action)
 	}
+}
+
+func toolboxAssistantToolsDef() []map[string]any {
+	return []map[string]any{
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "toolbox_list",
+				"description": "查看知明 Logos 百宝箱中的全部工作台工具列表及当前安装状态（含内置预设核心工具：doc_convert、diagram_render、meta_search，以及可按需安装/卸载的独立解耦工具：calculator、planner、scheduler、resume、quiz、memory、teaching、collab）。",
+				"parameters":  map[string]any{"type": "object", "properties": map[string]any{}},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "toolbox_install",
+				"description": "在「百宝箱」中安装并启用指定的扩展工具（支持单个 tool_id 或批量 tool_ids：calculator / planner / scheduler / resume / quiz / memory / teaching / collab），安装记录会随账号云端同步并在所有已登录端自动下载加载。",
+				"parameters": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"tool_id":  map[string]any{"type": "string", "description": "要安装的工具 ID，例如 calculator / planner / scheduler / resume / quiz / memory / teaching / collab"},
+						"tool_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "批量安装的工具 ID 列表"},
+					},
+				},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "toolbox_uninstall",
+				"description": "从「百宝箱」卸载指定的已安装扩展工具（内置预设核心工具 doc_convert / diagram_render / meta_search 不可卸载）。",
+				"parameters": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"tool_id":  map[string]any{"type": "string", "description": "要卸载的工具 ID"},
+						"tool_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "批量卸载的工具 ID 列表"},
+					},
+				},
+			},
+		},
+	}
+}
+
+func (a *Assistant) executeToolboxTool(ctx context.Context, ownerID, name, argsJSON string, emit func(StreamEvent)) (string, *tools.Result, WorkbenchToolsConfig, bool, error) {
+	wb, hasWB := WorkbenchToolsFromContext(ctx)
+	if !hasWB {
+		wb = a.resolveWorkbenchForRequest(ownerID, nil)
+	}
+	installedSet := map[string]bool{
+		"calculator": wb.Calculator,
+		"planner":    wb.Planner,
+		"scheduler":  wb.Scheduler,
+		"resume":     wb.Resume,
+		"quiz":       wb.Quiz,
+		"memory":     wb.Memory,
+		"teaching":   wb.Teaching,
+		"collab":     wb.Collab,
+	}
+	toolboxDir := ""
+	if a.cfg != nil {
+		toolboxDir = a.cfg.Snapshot().ToolboxDir
+	}
+
+	if name == "toolbox_list" {
+		items := toolbox.BuildCatalog(toolboxDir, installedSet)
+		b, _ := json.Marshal(map[string]any{"ok": true, "catalog": items})
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("列出百宝箱 %d 款工具", len(items))}, wb, false, nil
+	}
+
+	var p struct {
+		ToolID  string   `json:"tool_id"`
+		ToolIDs []string `json:"tool_ids"`
+	}
+	_ = json.Unmarshal([]byte(argsJSON), &p)
+	ids := make([]string, 0, len(p.ToolIDs)+1)
+	if s := strings.TrimSpace(p.ToolID); s != "" {
+		ids = append(ids, s)
+	}
+	ids = append(ids, p.ToolIDs...)
+	if len(ids) == 0 {
+		return "", nil, wb, false, fmt.Errorf("请指定至少一个 tool_id")
+	}
+
+	install := name == "toolbox_install"
+	versionMap := map[string]string{}
+	var validIDs []string
+	var validNames []string
+	for _, rawID := range ids {
+		norm := strings.ToLower(strings.TrimSpace(rawID))
+		spec, ok := toolbox.FindSpec(norm)
+		if !ok {
+			return "", nil, wb, false, fmt.Errorf("未知百宝箱工具：%s", rawID)
+		}
+		if spec.Preset {
+			if !install {
+				return "", nil, wb, false, fmt.Errorf("核心预设工具「%s」为系统内置工具，不可卸载", spec.Name)
+			}
+			continue
+		}
+		validIDs = append(validIDs, spec.ID)
+		validNames = append(validNames, spec.Name)
+		versionMap[spec.ID] = spec.Version
+	}
+
+	isReg := ownerID != "" && !strings.HasPrefix(ownerID, "client_")
+	if a.authSvc != nil && isReg && len(validIDs) > 0 {
+		authCfg, _, err := a.authSvc.SetToolsInstalled(ownerID, validIDs, versionMap, install)
+		if err != nil {
+			return "", nil, wb, false, err
+		}
+		wb = WorkbenchToolsConfig{
+			Quiz:       authCfg.Quiz,
+			Memory:     authCfg.Memory,
+			Resume:     authCfg.Resume,
+			Teaching:   authCfg.Teaching,
+			Collab:     authCfg.Collab,
+			Scheduler:  authCfg.Scheduler,
+			Planner:    authCfg.Planner,
+			Calculator: authCfg.Calculator,
+		}
+	} else {
+		for _, id := range validIDs {
+			switch id {
+			case "calculator":
+				wb.Calculator = install
+			case "planner":
+				wb.Planner = install
+			case "scheduler":
+				wb.Scheduler = install
+			case "resume":
+				wb.Resume = install
+			case "quiz":
+				wb.Quiz = install
+			case "memory":
+				wb.Memory = install
+			case "teaching":
+				wb.Teaching = install
+			case "collab":
+				wb.Collab = install
+			}
+		}
+	}
+
+	var curIDs []string
+	for _, sp := range toolbox.AllSpecs() {
+		if sp.Preset {
+			continue
+		}
+		switch sp.ID {
+		case "calculator":
+			if wb.Calculator {
+				curIDs = append(curIDs, sp.ID)
+			}
+		case "planner":
+			if wb.Planner {
+				curIDs = append(curIDs, sp.ID)
+			}
+		case "scheduler":
+			if wb.Scheduler {
+				curIDs = append(curIDs, sp.ID)
+			}
+		case "resume":
+			if wb.Resume {
+				curIDs = append(curIDs, sp.ID)
+			}
+		case "quiz":
+			if wb.Quiz {
+				curIDs = append(curIDs, sp.ID)
+			}
+		case "memory":
+			if wb.Memory {
+				curIDs = append(curIDs, sp.ID)
+			}
+		case "teaching":
+			if wb.Teaching {
+				curIDs = append(curIDs, sp.ID)
+			}
+		case "collab":
+			if wb.Collab {
+				curIDs = append(curIDs, sp.ID)
+			}
+		}
+	}
+
+	actionName := "install"
+	actionZh := "安装"
+	if !install {
+		actionName = "uninstall"
+		actionZh = "卸载"
+	}
+	payload := map[string]any{
+		"action":          actionName,
+		"tool_ids":        validIDs,
+		"installed_tools": curIDs,
+		"workbench_tools": wb,
+	}
+	if emit != nil {
+		emit(StreamEvent{Type: "toolbox_changed", Data: payload})
+	}
+	if a.eventHook != nil && isReg {
+		a.eventHook(ownerID, "toolbox_changed", map[string]any{
+			"user_id":         ownerID,
+			"action":          actionName,
+			"tool_ids":        validIDs,
+			"installed_tools": curIDs,
+		})
+	}
+	b, _ := json.Marshal(map[string]any{
+		"ok":              true,
+		"action":          actionName,
+		"tool_ids":        validIDs,
+		"installed_tools": curIDs,
+		"workbench_tools": wb,
+		"message":         fmt.Sprintf("已%s：%s", actionZh, strings.Join(validNames, "、")),
+	})
+	return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("百宝箱已%s %s", actionZh, strings.Join(validNames, "、"))}, wb, true, nil
 }

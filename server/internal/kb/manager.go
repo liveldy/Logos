@@ -365,7 +365,8 @@ func inferTitle(path, content string) string {
 		}
 	}
 	base := filepath.Base(path)
-	return strings.TrimSuffix(base, filepath.Ext(base))
+	stem, _ := tools.SplitDerivedDocExt(base)
+	return stem
 }
 
 func extractTags(content string) []string {
@@ -1463,12 +1464,11 @@ func (m *Manager) createLockedWithPolicy(ownerID, bookID, groupName, path, title
 
 	cleanPath := m.sanitizePath(path)
 	if existing, err := m.getLocked(ownerID, cleanPath); err == nil && existing != nil {
-		ext := filepath.Ext(cleanPath)
-		stem := strings.TrimSuffix(cleanPath, ext)
+		stem, ext := tools.SplitDerivedDocExt(cleanPath)
 		cleanPath = fmt.Sprintf("%s-%s%s", stem, uuid.NewString()[:4], ext)
 	}
 
-	if rErr := tools.ValidateResumeKBDocument(content); rErr != nil {
+	if rErr := tools.ValidateResumeKBDocumentForPath(cleanPath, content); rErr != nil {
 		return nil, fmt.Errorf("%w: %s", ErrInvalidResumeDoc, rErr.Error())
 	}
 	if strings.TrimSpace(title) == "" {
@@ -1645,18 +1645,17 @@ func (m *Manager) updateLockedWithPrev(ownerID, idOrPath, bookID, groupName, new
 	}
 	if targetPath != oldDoc.Path {
 		if existing, gErr := m.getLocked(ownerID, targetPath); gErr == nil && existing != nil && existing.ID != oldDoc.ID {
-			ext := filepath.Ext(targetPath)
-			stem := strings.TrimSuffix(targetPath, ext)
+			stem, ext := tools.SplitDerivedDocExt(targetPath)
 			targetPath = fmt.Sprintf("%s-%s%s", stem, oldDoc.ID[:min(4, len(oldDoc.ID))], ext)
 		}
 	}
 	if content != "__KEEP__" {
-		if rErr := tools.ValidateResumeKBDocument(content); rErr != nil {
+		if rErr := tools.ValidateResumeKBDocumentForPath(targetPath, content); rErr != nil {
 			return nil, "", fmt.Errorf("%w: %s", ErrInvalidResumeDoc, rErr.Error())
 		}
-		if _, wasResume, _ := tools.ExtractResumeBlock(oldDoc.Content); wasResume {
+		if tools.HasResumeSuffix(oldDoc.Path) {
 			if _, isStillResume, _ := tools.ExtractResumeBlock(content); !isStillResume {
-				return nil, "", fmt.Errorf("%w: 已保存的简历文档只能包含纯净的 ```resume 代码块，不能混杂或改为其他文本", ErrInvalidResumeDoc)
+				return nil, "", fmt.Errorf("%w: 简历专用文档（.resume.md）内容必须保留有效简历指令", ErrInvalidResumeDoc)
 			}
 		}
 	}

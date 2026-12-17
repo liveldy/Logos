@@ -31,6 +31,7 @@ import (
 	"logos-server/internal/locks"
 	"logos-server/internal/monitor"
 	"logos-server/internal/ops"
+	"logos-server/internal/scheduler"
 	"logos-server/internal/share"
 	"logos-server/internal/social"
 	"logos-server/internal/teaching"
@@ -90,6 +91,7 @@ type Server struct {
 	assistant   *ai.Assistant
 	pyWorker    *tools.PyWorker
 	pdfExporter *tools.PDFExporter
+	schedSvc    *scheduler.Service
 	bus         *Broadcaster
 	webDir      string
 
@@ -204,7 +206,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.9.3"
+const CurrentAppVersion = "2.0.0"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -243,6 +245,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/system/update", s.handleSystemUpdate)
 	mux.HandleFunc("POST /api/system/reveal", s.handleRevealPath)
 	mux.HandleFunc("POST /api/llm/models", s.handleFetchModels)
+	mux.HandleFunc("POST /api/llm/balance", s.handleCheckModelBalance)
 	mux.HandleFunc("GET /api/config", s.handleGetConfig)
 	mux.HandleFunc("PUT /api/config", s.handleUpdateConfig)
 	mux.HandleFunc("GET /api/events", s.handleGlobalEvents)
@@ -299,6 +302,20 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/tools/doc_convert/jobs/active", s.handleGetActiveConvertJob)
 	mux.HandleFunc("GET /api/tools/doc_convert/jobs/{id}", s.handleGetConvertJob)
 	mux.HandleFunc("POST /api/tools/doc_convert/jobs/{id}/cancel", s.handleCancelConvertJob)
+	mux.HandleFunc("POST /api/tools/calculator/eval", s.handleCalculatorEval)
+	mux.HandleFunc("GET /api/toolbox/catalog", s.handleToolboxCatalog)
+	mux.HandleFunc("POST /api/toolbox/install", s.handleToolboxInstall)
+	mux.HandleFunc("POST /api/toolbox/uninstall", s.handleToolboxUninstall)
+	mux.HandleFunc("GET /api/toolbox/packages/{toolId}/{file...}", s.handleToolboxPackageFile)
+	mux.HandleFunc("GET /toolbox-plugins/{toolId}/{file...}", s.handleToolboxPackageFile)
+	mux.HandleFunc("GET /api/scheduler/tasks", s.handleSchedulerListTasks)
+	mux.HandleFunc("POST /api/scheduler/tasks", s.handleSchedulerSaveTask)
+	mux.HandleFunc("PUT /api/scheduler/tasks/{id}", s.handleSchedulerSaveTask)
+	mux.HandleFunc("POST /api/scheduler/tasks/{id}/toggle", s.handleSchedulerToggleTask)
+	mux.HandleFunc("POST /api/scheduler/tasks/{id}/run", s.handleSchedulerRunTask)
+	mux.HandleFunc("DELETE /api/scheduler/tasks/{id}", s.handleSchedulerDeleteTask)
+	mux.HandleFunc("GET /api/scheduler/logs", s.handleSchedulerListLogs)
+	mux.HandleFunc("POST /api/scheduler/claim", s.handleSchedulerClaim)
 	mux.HandleFunc("POST /api/upload", s.handleUpload)
 	mux.HandleFunc("GET /api/web_preview", s.handleWebPreview)
 
@@ -1664,7 +1681,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.0.20"
+	portableVer := "1.3.0"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1673,7 +1690,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 彻底移除工作台「扩展工具」用户交互页签与执行面板，所有自定义/扩展工具仅限 Logos AI 助手内置调度使用\n2. 全新重构 5 套精选内置简历模板：经典方格表格式（classic_grid）、雅致居中双线版（editorial_center）、极简灰阶首部版（slate_band）、深蓝学术科研版（academic_navy）、清爽海蓝通用版（clean_azure）\n3. 全新「Gemini」角色预设简历示例与内置头像 `/gemini.jpg`（含桌面/移动端预览、服务端 PDF 无头渲染全自动 Base64 嵌入）\n4. 同步更新离线便携版 v1.0.20（Logos-Portable-v1.0.20.exe）",
+		"changelog":               "1. 全新「百宝箱」解耦系统：正式版可选工具按需云端下载与账号自动同步；离线便携版内置全量离线工具开关\n2. 新增万能「科学计算器」（支持 SymPy 符号微积分/方程/ODE/线性代数 + mathjs + 科学绘图联动），AI 助手优先调用以节省 Token\n3. 新增衍生文档格式：简历（.resume.md）纯指令渲染与计划表（.plan.md）混排规划\n4. 新增「定时任务」与全平台持久化后台守护（时间与事件条件、响铃提醒、自动化助手/文档处理）\n5. 模型库支持 API 余额查询，助手消息底部新增 Prompt 缓存命中率显示\n6. 规范离线便携版大版本号并同步发布 Portable v1.3.0",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,
@@ -1768,6 +1785,24 @@ func hydrateLLMOverride(ov *ai.LLMOverride, eff auth.ResolvedLLM) *ai.LLMOverrid
 	return ov
 }
 
+func (s *Server) resolveLLMQueryCredential(r *http.Request, profileID, reqProvider, reqBaseURL, reqAPIKey string) (provider, baseURL, apiKey string) {
+	regUID := auth.UserIDFromContext(r.Context())
+	saved := s.resolveLLMWithFields(regUID, profileID, reqProvider, "", "", "", "")
+	provider = strings.ToLower(strings.TrimSpace(reqProvider))
+	if provider == "" {
+		provider = strings.ToLower(strings.TrimSpace(saved.Provider))
+	}
+	baseURL = strings.TrimRight(strings.TrimSpace(reqBaseURL), "/")
+	if baseURL == "" {
+		baseURL = strings.TrimRight(strings.TrimSpace(saved.BaseURL), "/")
+	}
+	apiKey = strings.TrimSpace(reqAPIKey)
+	if strings.Contains(apiKey, "****") || (apiKey == "" && (strings.TrimSpace(reqBaseURL) == "" || strings.EqualFold(baseURL, strings.TrimRight(strings.TrimSpace(saved.BaseURL), "/")))) {
+		apiKey = saved.APIKey
+	}
+	return provider, baseURL, apiKey
+}
+
 func (s *Server) handleFetchModels(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		ProfileID string `json:"profile_id"`
@@ -1775,17 +1810,7 @@ func (s *Server) handleFetchModels(w http.ResponseWriter, r *http.Request) {
 		APIKey    string `json:"api_key"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
-	regUID := auth.UserIDFromContext(r.Context())
-	saved := s.resolveLLMWithFields(regUID, body.ProfileID, "", "", "", "", "")
-
-	baseURL := strings.TrimRight(strings.TrimSpace(body.BaseURL), "/")
-	if baseURL == "" {
-		baseURL = saved.BaseURL
-	}
-	apiKey := strings.TrimSpace(body.APIKey)
-	if strings.Contains(apiKey, "****") || (apiKey == "" && (strings.TrimSpace(body.BaseURL) == "" || strings.EqualFold(baseURL, saved.BaseURL))) {
-		apiKey = saved.APIKey
-	}
+	_, baseURL, apiKey := s.resolveLLMQueryCredential(r, body.ProfileID, "", body.BaseURL, body.APIKey)
 	if baseURL == "" {
 		writeErr(w, 400, "请先填写模型 Base URL")
 		return
@@ -1860,6 +1885,219 @@ func (s *Server) handleFetchModels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "models": models})
+}
+
+type modelBalanceResult struct {
+	Supported bool             `json:"supported"`
+	Provider  string           `json:"provider"`
+	Available bool             `json:"available"`
+	Currency  string           `json:"currency,omitempty"`
+	Total     string           `json:"total,omitempty"`
+	Granted   string           `json:"granted,omitempty"`
+	ToppedUp  string           `json:"topped_up,omitempty"`
+	Used      string           `json:"used,omitempty"`
+	Message   string           `json:"message,omitempty"`
+	CheckedAt string           `json:"checked_at"`
+	Infos     []map[string]any `json:"infos,omitempty"`
+}
+
+func formatBalanceValue(v any) string {
+	switch x := v.(type) {
+	case string:
+		return strings.TrimSpace(x)
+	case float64:
+		return fmt.Sprintf("%.4f", x)
+	case int64:
+		return strconv.FormatInt(x, 10)
+	case int:
+		return strconv.Itoa(x)
+	default:
+		return ""
+	}
+}
+
+func (s *Server) handleCheckModelBalance(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		ProfileID string `json:"profile_id"`
+		Provider  string `json:"provider"`
+		BaseURL   string `json:"base_url"`
+		APIKey    string `json:"api_key"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	provider, baseURL, apiKey := s.resolveLLMQueryCredential(r, body.ProfileID, body.Provider, body.BaseURL, body.APIKey)
+	if baseURL == "" {
+		writeErr(w, 400, "请先填写模型 Base URL")
+		return
+	}
+	lowURL := strings.ToLower(baseURL)
+	checkedAt := time.Now().UTC().Format(time.RFC3339)
+
+	if provider == "ollama" || strings.Contains(lowURL, "11434") {
+		writeJSON(w, 200, map[string]any{"ok": true, "balance": modelBalanceResult{
+			Supported: false,
+			Provider:  "ollama",
+			Available: true,
+			Message:   "Ollama 本地推理无需账户余额",
+			CheckedAt: checkedAt,
+		}})
+		return
+	}
+	if apiKey == "" {
+		writeErr(w, 400, "请先填写或保存 API Key 再查询余额")
+		return
+	}
+
+	rootURL := strings.TrimSuffix(baseURL, "/v1")
+	v1URL := baseURL
+	if !strings.HasSuffix(strings.ToLower(v1URL), "/v1") {
+		v1URL = rootURL + "/v1"
+	}
+
+	client := &http.Client{Timeout: 10 * time.Second}
+	fetchJSON := func(endpoint string) (map[string]any, int, error) {
+		req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, endpoint, nil)
+		if err != nil {
+			return nil, 0, err
+		}
+		req.Header.Set("Authorization", "Bearer "+apiKey)
+		req.Header.Set("Accept", "application/json")
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil, 0, err
+		}
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		if resp.StatusCode >= 400 {
+			return nil, resp.StatusCode, fmt.Errorf("HTTP %d", resp.StatusCode)
+		}
+		var out map[string]any
+		if err := json.Unmarshal(raw, &out); err != nil {
+			return nil, resp.StatusCode, err
+		}
+		return out, resp.StatusCode, nil
+	}
+
+	var candidates []string
+	switch {
+	case provider == "deepseek" || strings.Contains(lowURL, "deepseek.com"):
+		candidates = []string{rootURL + "/user/balance", baseURL + "/user/balance"}
+	case provider == "kimi" || strings.Contains(lowURL, "moonshot"):
+		candidates = []string{v1URL + "/users/me/balance", rootURL + "/users/me/balance"}
+	case provider == "siliconflow" || strings.Contains(lowURL, "siliconflow"):
+		candidates = []string{v1URL + "/user/info", rootURL + "/user/info"}
+	default:
+		candidates = []string{
+			rootURL + "/user/balance",
+			v1URL + "/dashboard/billing/credit_grants",
+			rootURL + "/dashboard/billing/credit_grants",
+			v1URL + "/users/me/balance",
+			v1URL + "/user/info",
+		}
+	}
+
+	var lastStatus int
+	for _, ep := range candidates {
+		data, status, err := fetchJSON(ep)
+		if status > 0 {
+			lastStatus = status
+		}
+		if err != nil || data == nil {
+			continue
+		}
+		// DeepSeek / NewAPI style: balance_infos[] + is_available
+		if rawInfos, ok := data["balance_infos"].([]any); ok && len(rawInfos) > 0 {
+			infos := make([]map[string]any, 0, len(rawInfos))
+			for _, it := range rawInfos {
+				if m, ok := it.(map[string]any); ok {
+					infos = append(infos, m)
+				}
+			}
+			first := map[string]any{}
+			if len(infos) > 0 {
+				first = infos[0]
+			}
+			avail, _ := data["is_available"].(bool)
+			writeJSON(w, 200, map[string]any{"ok": true, "balance": modelBalanceResult{
+				Supported: true,
+				Provider:  provider,
+				Available: avail,
+				Currency:  formatBalanceValue(first["currency"]),
+				Total:     formatBalanceValue(first["total_balance"]),
+				Granted:   formatBalanceValue(first["granted_balance"]),
+				ToppedUp:  formatBalanceValue(first["topped_up_balance"]),
+				Infos:     infos,
+				CheckedAt: checkedAt,
+			}})
+			return
+		}
+		// Moonshot / SiliconFlow style: data.{available_balance|totalBalance|balance}
+		if sub, ok := data["data"].(map[string]any); ok {
+			if av := formatBalanceValue(sub["available_balance"]); av != "" {
+				writeJSON(w, 200, map[string]any{"ok": true, "balance": modelBalanceResult{
+					Supported: true,
+					Provider:  provider,
+					Available: true,
+					Currency:  "CNY",
+					Total:     av,
+					Granted:   formatBalanceValue(sub["voucher_balance"]),
+					ToppedUp:  formatBalanceValue(sub["cash_balance"]),
+					CheckedAt: checkedAt,
+				}})
+				return
+			}
+			if tb := formatBalanceValue(sub["totalBalance"]); tb != "" {
+				writeJSON(w, 200, map[string]any{"ok": true, "balance": modelBalanceResult{
+					Supported: true,
+					Provider:  provider,
+					Available: true,
+					Currency:  "CNY",
+					Total:     tb,
+					Granted:   formatBalanceValue(sub["balance"]),
+					ToppedUp:  formatBalanceValue(sub["chargeBalance"]),
+					CheckedAt: checkedAt,
+				}})
+				return
+			}
+		}
+		// OpenAI billing credit_grants style
+		if ta := formatBalanceValue(data["total_available"]); ta != "" {
+			writeJSON(w, 200, map[string]any{"ok": true, "balance": modelBalanceResult{
+				Supported: true,
+				Provider:  provider,
+				Available: true,
+				Currency:  "USD",
+				Total:     ta,
+				Granted:   formatBalanceValue(data["total_granted"]),
+				Used:      formatBalanceValue(data["total_used"]),
+				CheckedAt: checkedAt,
+			}})
+			return
+		}
+		// Flat balance field
+		if b := formatBalanceValue(data["balance"]); b != "" {
+			writeJSON(w, 200, map[string]any{"ok": true, "balance": modelBalanceResult{
+				Supported: true,
+				Provider:  provider,
+				Available: true,
+				Currency:  formatBalanceValue(data["currency"]),
+				Total:     b,
+				CheckedAt: checkedAt,
+			}})
+			return
+		}
+	}
+
+	msg := "该模型平台暂未开放公开 API 余额查询接口（请前往平台控制台查看额度）"
+	if lastStatus == 401 || lastStatus == 403 {
+		msg = "API Key 权限不足或无效，无法查询账户余额（HTTP " + strconv.Itoa(lastStatus) + "）"
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "balance": modelBalanceResult{
+		Supported: false,
+		Provider:  provider,
+		Available: false,
+		Message:   msg,
+		CheckedAt: checkedAt,
+	}})
 }
 
 // --- Books Endpoints ---
@@ -2702,6 +2940,14 @@ func (s *Server) handleToolExecute(w http.ResponseWriter, r *http.Request) {
 			sum = fmt.Sprintf("[%s] %s", toolID, res.Summary)
 		}
 		s.auditLog(r, audit.LevelInfo, "tools", wsUID, "tool_execute", sum, fmt.Sprintf("caller=%s", caller))
+		if res != nil && res.OK && s.schedSvc != nil && wsUID != "" && !strings.HasPrefix(wsUID, "client_") {
+			switch toolID {
+			case "doc_convert":
+				go s.schedSvc.EmitEvent(s.backgroundContext(), wsUID, "doc_convert_done", uuid.NewString()[:8], sum, nil)
+			case "diagram_render":
+				go s.schedSvc.EmitEvent(s.backgroundContext(), wsUID, "diagram_render_done", uuid.NewString()[:8], sum, nil)
+			}
+		}
 		return map[string]any{"ok": true, "result": res}, nil
 	})
 }

@@ -17,3 +17,5 @@ func (a *App) ShowMainWindow()                   {}
 func (a *App) IsWindowBackgroundOrUnfocused() bool        { return false }
 func (a *App) SendDesktopNotification(_, _ string) bool { return false }
 func (a *App) emitUpdateDownloadProgress(_ string, _, _ int64, _ int, _ bool, _ string) {}
+func pushHeadlessDesktopNotification(_, _ string)                                           {}
+func (a *App) forceShutdownDesktopWindow()                                                {}

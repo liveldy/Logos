@@ -365,16 +365,16 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
   const handleLoadKBDoc = async (d: DocSummary) => {
     const loaded = await onLoadDocContent(d);
     if (!loaded) return;
-    if (!isResumeMarkdownDoc(loaded.content || '')) {
+    if (!isResumeMarkdownDoc(loaded.content || '', loaded.path || d.path)) {
       dialog.toast(
-        tx('该文档不是专用简历格式文档（缺少 ```resume 代码块）', 'Selected doc is not a dedicated resume document'),
+        tx('该文档不是专用简历格式文档（.resume.md）', 'Selected doc is not a .resume.md resume document'),
         'warn',
       );
       return;
     }
-    const ex = extractResumeBlock(loaded.content || '');
+    const ex = extractResumeBlock(loaded.content || '', loaded.path || d.path);
     if (ex.error || !ex.body) {
-      dialog.toast(ex.error || tx('简历代码块解析失败', 'Failed to parse resume block'), 'error');
+      dialog.toast(ex.error || tx('简历内容解析失败', 'Failed to parse resume content'), 'error');
       return;
     }
     setResumeTitle(loaded.title || d.title || '个人简历');

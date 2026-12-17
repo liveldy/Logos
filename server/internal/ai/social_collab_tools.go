@@ -10,15 +10,18 @@ import (
 	"logos-server/internal/tools"
 )
 
-// WorkbenchToolsConfig mirrors user-selected optional workbench modules.
-// Core tools (doc_convert, diagram_render, meta_search) are always enabled;
-// quiz, teaching, and collab default to false.
+// WorkbenchToolsConfig mirrors user-installed optional workbench modules.
+// Core preset tools (doc_convert, diagram_render, meta_search) are always enabled;
+// all optional modules default to false unless installed via Toolbox.
 type WorkbenchToolsConfig struct {
-	Quiz     bool `json:"quiz"`
-	Memory   bool `json:"memory"`
-	Resume   bool `json:"resume"`
-	Teaching bool `json:"teaching"`
-	Collab   bool `json:"collab"`
+	Quiz       bool `json:"quiz"`
+	Memory     bool `json:"memory"`
+	Resume     bool `json:"resume"`
+	Teaching   bool `json:"teaching"`
+	Collab     bool `json:"collab"`
+	Scheduler  bool `json:"scheduler"`
+	Planner    bool `json:"planner"`
+	Calculator bool `json:"calculator"`
 }
 
 type wbCtxKey string
@@ -31,7 +34,7 @@ func WithWorkbenchTools(ctx context.Context, wb WorkbenchToolsConfig) context.Co
 
 func WorkbenchToolsFromContext(ctx context.Context) (WorkbenchToolsConfig, bool) {
 	if ctx == nil {
-		return WorkbenchToolsConfig{Resume: true}, false
+		return WorkbenchToolsConfig{}, false
 	}
 	wb, ok := ctx.Value(workbenchCtxKey).(WorkbenchToolsConfig)
 	return wb, ok
@@ -161,7 +164,7 @@ func (a *Assistant) resolveWorkbenchForRequest(ownerID string, override *Workben
 	if a.wbResolver != nil {
 		return a.wbResolver(ownerID)
 	}
-	return WorkbenchToolsConfig{Resume: true}
+	return WorkbenchToolsConfig{}
 }
 
 func friendAssistantToolsDef() []map[string]any {
@@ -511,7 +514,7 @@ func (a *Assistant) executeSocialOrCollabTool(ctx context.Context, ownerID, name
 
 	if strings.HasPrefix(name, "collab_") {
 		if !wb.Collab {
-			return "", nil, true, fmt.Errorf("当前在设置中禁用了工作台「协作」工具，请用户先在「设置 -> 工作台」启用「协作」后再让助手协作管理项目")
+			return "", nil, true, fmt.Errorf("当前尚未在「百宝箱」安装「协作圈」工具，请用户先在「工作台 -> 百宝箱」安装或由助手调用 toolbox_install 安装「collab」后再操作")
 		}
 		if a.collabMgr == nil {
 			return "", nil, true, fmt.Errorf("协作服务尚未初始化或当前处于未登录模式")

@@ -16,24 +16,27 @@ func TestValidateResumeKBDocumentStrictRules(t *testing.T) {
 	}
 
 	validDSL := BuildPresetResumeDSL(ResumeTemplateClassicGrid, &ResumeProfile{Name: "Gemini", Role: "AI 智能体架构师"}, "charcoal")
-	validDoc := WrapResumeDocument(validDSL)
-	if err := ValidateResumeKBDocument(validDoc); err != nil {
-		t.Fatalf("expected pure resume doc to pass, got %v", err)
+	normalizedDoc := WrapResumeDocument(validDSL)
+	if strings.Contains(normalizedDoc, "```resume") {
+		t.Fatalf("expected canonical .resume.md content to be unwrapped DSL without ```resume fence, got: %q", normalizedDoc)
+	}
+	if err := ValidateResumeKBDocumentForPath("简历/Gemini.resume.md", normalizedDoc); err != nil {
+		t.Fatalf("expected pure .resume.md doc to pass, got %v", err)
 	}
 
-	// Leading prose must be rejected
-	if err := ValidateResumeKBDocument("我的说明\n\n" + validDoc); err == nil {
-		t.Fatalf("expected leading text outside resume fence to be rejected")
+	// Unexpected stray prose around/inside .resume.md is silently ignored without crashing or failing
+	withNoise := "意外混入的杂散字符 / free prose\n\n" + normalizedDoc + "\n\n结尾杂散字符"
+	if err := ValidateResumeKBDocumentForPath("简历/Gemini.resume.md", withNoise); err != nil {
+		t.Fatalf("expected unexpected stray prose in .resume.md to be ignored cleanly, got %v", err)
+	}
+	parsedNoise, pErr := ParseResumeDSL(withNoise)
+	if pErr != nil || parsedNoise == nil || parsedNoise.Profile.Name != "Gemini" {
+		t.Fatalf("expected stray prose ignored while profile remains intact: err=%v spec=%+v", pErr, parsedNoise)
 	}
 
-	// Trailing prose must be rejected
-	if err := ValidateResumeKBDocument(validDoc + "\n\n附注信息"); err == nil {
-		t.Fatalf("expected trailing text outside resume fence to be rejected")
-	}
-
-	// Unclosed fence must be rejected
-	if err := ValidateResumeKBDocument("```resume\n@profile\nname: A\n@end"); err == nil {
-		t.Fatalf("expected unclosed resume fence to be rejected")
+	// Empty .resume.md with only meaningless characters fails validation
+	if err := ValidateResumeKBDocumentForPath("简历/空.resume.md", "只有无意义普通字符"); err == nil {
+		t.Fatalf("expected empty .resume.md with zero resume directives to fail")
 	}
 }
 

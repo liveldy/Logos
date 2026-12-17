@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import 'katex/dist/katex.min.css';
 import 'prosemirror-view/style/prosemirror.css';
 import './styles.css';
+import './toolbox/hostBridge';
 import { App } from './App';
 import { DialogProvider } from './components/DialogContext';
 import { I18nProvider, translateText } from './i18n';

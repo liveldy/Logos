@@ -1,11 +1,13 @@
 {
   "name": "logos-web",
   "private": true,
-  "version": "1.9.3",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:plugins": "node scripts/build-toolbox-plugins.mjs",
+    "build:all": "tsc && vite build && node scripts/build-toolbox-plugins.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -26,13 +28,16 @@
     "@tiptap/starter-kit": "^3.35.1",
     "@types/node": "^26.6.11",
     "cmu-pronouncing-dictionary": "^3.0.0",
+    "croner": "^11.2.0",
     "function-plot": "^1.25.0",
     "highlight.js": "^11.10.0",
     "jsqr": "^1.4.0",
     "katex": "^0.16.21",
     "lucide-react": "^0.469.0",
     "marked": "^15.0.0",
+    "mathjs": "^15.3.0",
     "mermaid": "^11.4.1",
+    "nerdamer": "^2.1.0",
     "pdfjs-dist": "^4.10.38",
     "pinyin-pro": "^3.29.5",
     "qrcode.react": "^4.2.0",

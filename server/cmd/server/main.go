@@ -22,6 +22,7 @@ import (
 	"logos-server/internal/kb"
 	"logos-server/internal/monitor"
 	"logos-server/internal/ops"
+	"logos-server/internal/scheduler"
 	"logos-server/internal/share"
 	"logos-server/internal/tools"
 )
@@ -125,11 +126,30 @@ func main() {
 
 	asst := ai.NewAssistant(cfg, store, kbMgr, reg)
 	asst.SetAuditLogger(auditLogger)
+	asst.SetPyWorker(pyWorker)
+	bgCtx, bgCancel := context.WithCancel(context.Background())
+	defer bgCancel()
+
+	schedSvc := scheduler.NewService(store)
+	asst.SetSchedulerService(schedSvc)
+	asst.SetSchedulerBinder(schedSvc.BindPlanItem)
+
 	asst.SetEventHook(func(ownerID, evtType string, payload any) {
 		switch m := payload.(type) {
 		case map[string]any:
 			m["owner_id"] = ownerID
 			bus.Publish(evtType, m)
+			if evtType == "assistant_done" || evtType == "doc_convert_done" || evtType == "diagram_render_done" {
+				evtID := fmt.Sprintf("%v", m["run_id"])
+				if evtID == "" || evtID == "<nil>" {
+					evtID = fmt.Sprintf("%v", m["tc_id"])
+				}
+				sum := fmt.Sprintf("%v", m["session_title"])
+				if s2, ok := m["summary"].(string); ok && s2 != "" {
+					sum = s2
+				}
+				go schedSvc.EmitEvent(bgCtx, ownerID, evtType, evtID, sum, m)
+			}
 		default:
 			bus.Publish(evtType, map[string]any{"owner_id": ownerID, "payload": payload})
 		}
@@ -148,6 +168,13 @@ func main() {
 			"stage":           job.Stage,
 			"error":           job.Error,
 		})
+		if job.Status == "completed" {
+			go schedSvc.EmitEvent(bgCtx, ownerID, "doc_convert_done", job.ID, job.Filename, map[string]any{
+				"job_id":   job.ID,
+				"filename": job.Filename,
+				"mode":     job.Mode,
+			})
+		}
 	})
 
 	shareMgr := share.NewManager(store, cfg, kbMgr, authSvc, bus.Publish)
@@ -157,9 +184,6 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-
-	bgCtx, bgCancel := context.WithCancel(context.Background())
-	defer bgCancel()
 
 	opsCtrl := ops.NewMaintenanceController(api.CurrentAppVersion)
 	opsCtrl.SetCounters(asst.ActiveRunCount, convJobs.ActiveJobCount)
@@ -300,6 +324,8 @@ func main() {
 	srv.SetConvertJobManager(convJobs)
 	srv.SetOpsController(opsCtrl)
 	srv.SetBackgroundContext(bgCtx)
+	srv.SetSchedulerService(schedSvc)
+	schedSvc.Start(bgCtx)
 
 	addr := fmt.Sprintf("%s:%d", snap.Host, snap.Port)
 	httpServer := &http.Server{

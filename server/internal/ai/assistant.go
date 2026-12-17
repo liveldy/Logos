@@ -26,6 +26,7 @@ import (
 	"logos-server/internal/db"
 	"logos-server/internal/kb"
 	"logos-server/internal/locks"
+	"logos-server/internal/scheduler"
 	"logos-server/internal/tools"
 )
 
@@ -144,6 +145,9 @@ type Assistant struct {
 	wbResolver   func(ownerID string) WorkbenchToolsConfig
 	msResolver   func(ownerID string) auth.MetaSearchConfig
 	archResolver func(ownerID string) auth.ArchivePolicy
+	schedBinder  func(ownerID, docID string, item tools.PlanItem) (string, error)
+	schedulerSvc *scheduler.Service
+	pyWorker     *tools.PyWorker
 	registry     *tools.Registry
 	audit       *audit.Logger
 	eventHook   func(ownerID, evtType string, payload any)
@@ -827,7 +831,8 @@ type ChatRequest struct {
 	MemoryDecks    []map[string]any       `json:"memory_decks,omitempty"`
 	LocalCatalog   []LocalCatalogItem     `json:"local_catalog,omitempty"`
 	SkipUserSave   bool                   `json:"-"`
-	ResumePartial  string                `json:"-"`
+	ResumePartial  string                 `json:"-"`
+	Source         string                 `json:"-"`
 }
 
 type turnTracker struct {
@@ -1611,6 +1616,8 @@ func (a *Assistant) executeChatSession(
 	var loopErr error
 	turnStart := time.Now()
 	var accPromptTok, accCompletionTok int64
+	var accSumPromptTok, accSumCachedTok int64
+	var anyCacheReported bool
 	var accCost float64
 	var accGenMs int64
 
@@ -1640,16 +1647,19 @@ func (a *Assistant) executeChatSession(
 			tps = math.Round((float64(outTok)/(float64(genMs)/1000.0))*10) / 10
 		}
 		cost := EstimateModelCostCNY(snap.LLMModel, inTok, outTok, accCost)
+		cacheRate := computeCacheHitRate(accSumPromptTok, accSumCachedTok, anyCacheReported)
 		return TurnMetrics{
-			PromptTokens:     inTok,
-			CompletionTokens: outTok,
-			TotalTokens:      inTok + outTok,
-			TokensPerSec:     tps,
-			Cost:             cost,
-			DurationMs:       durMs,
-			ToolCallsCount:   toolCnt,
-			Model:            snap.LLMModel,
-			CreatedAt:        time.Now().UTC().Format(time.RFC3339),
+			PromptTokens:       inTok,
+			CachedPromptTokens: accSumCachedTok,
+			CacheHitRate:       cacheRate,
+			CompletionTokens:   outTok,
+			TotalTokens:        inTok + outTok,
+			TokensPerSec:       tps,
+			Cost:               cost,
+			DurationMs:         durMs,
+			ToolCallsCount:     toolCnt,
+			Model:              snap.LLMModel,
+			CreatedAt:          time.Now().UTC().Format(time.RFC3339),
 		}
 	}
 
@@ -1848,6 +1858,11 @@ func (a *Assistant) executeChatSession(
 		}
 		if usage.PromptTokens > 0 {
 			accPromptTok = usage.PromptTokens
+			accSumPromptTok += usage.PromptTokens
+		}
+		if usage.CacheReported {
+			anyCacheReported = true
+			accSumCachedTok += usage.CachedPromptTokens
 		}
 		accCompletionTok += usage.CompletionTokens
 		accCost += usage.Cost
@@ -1933,6 +1948,11 @@ func (a *Assistant) executeChatSession(
 		if loopErr != nil {
 			break
 		}
+		if updatedWB := a.resolveWorkbenchForRequest(ownerID, req.WorkbenchTools); updatedWB != wb {
+			wb = updatedWB
+			loopCtx = WithWorkbenchTools(loopCtx, wb)
+			toolsDef = a.assistantToolsForWorkbench(ownerID, wb)
+		}
 		flushInterjections()
 		if round == maxAgentRounds-1 {
 			reachedRoundCap = true
@@ -1948,6 +1968,11 @@ func (a *Assistant) executeChatSession(
 		sumText, sumReason, _, _, sumUsage, sumErr := a.streamOneTurnWithRetry(loopCtx, &snap, oaiMsgs, nil, segEmit)
 		if sumUsage.PromptTokens > 0 {
 			accPromptTok = sumUsage.PromptTokens
+			accSumPromptTok += sumUsage.PromptTokens
+		}
+		if sumUsage.CacheReported {
+			anyCacheReported = true
+			accSumCachedTok += sumUsage.CachedPromptTokens
 		}
 		accCompletionTok += sumUsage.CompletionTokens
 		accCost += sumUsage.Cost
@@ -2024,18 +2049,31 @@ func (a *Assistant) executeChatSession(
 	a.recordTurnUsage(ownerID, sess.ID, asstMsg.ID, runID, tm)
 	if !isServerSuspended {
 		emit(StreamEvent{Type: "done", Data: asstMsg})
-		if loopErr == nil && ctx.Err() == nil && a.socialMgr != nil && ownerID != "" && !strings.HasPrefix(ownerID, "client_") {
+		if loopErr == nil && ctx.Err() == nil && ownerID != "" && !strings.HasPrefix(ownerID, "client_") {
 			preview := strings.Join(strings.Fields(strings.TrimSpace(asstMsg.Content)), " ")
 			pr := []rune(preview)
 			if len(pr) > 90 {
 				preview = string(pr[:90]) + "..."
 			}
-			a.socialMgr.NotifyEphemeral(ownerID, "assistant_done", fmt.Sprintf("Logos 助手已完成对话：%s", sess.Title), preview, map[string]any{
-				"session_id":    sess.ID,
-				"session_title": sess.Title,
-				"run_id":        runID,
-				"message_id":    asstMsg.ID,
-			})
+			if a.socialMgr != nil && req.Source != "scheduler" {
+				a.socialMgr.NotifyEphemeral(ownerID, "assistant_done", fmt.Sprintf("Logos 助手已完成对话：%s", sess.Title), preview, map[string]any{
+					"session_id":    sess.ID,
+					"session_title": sess.Title,
+					"run_id":        runID,
+					"message_id":    asstMsg.ID,
+					"source":        req.Source,
+				})
+			}
+			if a.eventHook != nil {
+				a.eventHook(ownerID, "assistant_done", map[string]any{
+					"session_id":    sess.ID,
+					"session_title": sess.Title,
+					"run_id":        runID,
+					"message_id":    asstMsg.ID,
+					"preview":       preview,
+					"source":        req.Source,
+				})
+			}
 		}
 	}
 	return asstMsg, nil
@@ -2414,10 +2452,12 @@ func compactOaiToolHistory(oaiMsgs []map[string]any, keepRecentToolMsgs int) []m
 }
 
 type streamUsage struct {
-	PromptTokens     int64
-	CompletionTokens int64
-	Cost             float64
-	GenDurationMs    int64
+	PromptTokens       int64
+	CachedPromptTokens int64
+	CacheReported      bool
+	CompletionTokens   int64
+	Cost               float64
+	GenDurationMs      int64
 }
 
 func (a *Assistant) streamOneTurnWithRetry(
@@ -2597,21 +2637,37 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID 
    - 仅当（a）附件是 PDF/Word（.doc/.docx）/PPT（.ppt/.pptx）/Excel（.xls/.xlsx）等非图片文档，（b）用户明确要求使用图像转换工作台/OCR 工具，或（c）大图细节密集、自身视觉看图仍不确定需要补充 OCR/结构化转换时，才调用 image_to_diagram 或 doc_convert。`
 	}
 
-	quizLine := "   - quiz_engine: 【当前已在工作台设置中禁用】请勿调用；如用户请求出题/生成测验交互卷，请提示用户前往「设置 -> 工作台」开启「测验」。"
+	quizLine := "   - quiz_engine: 【当前尚未在百宝箱安装】请勿直接调用；可建议用户在「百宝箱」安装「互动测验」，或在用户明确同意后由你调用 toolbox_install(tool_id=\"quiz\") 安装。"
 	if wb.Quiz {
-		quizLine = fmt.Sprintf("   - quiz_engine: 【当前已在工作台启用】Markdown 测验工具（支持全页/分题双模式、自定义分值与总分调配，支持 [单选] / [多选] / [判断]（顶部或题内支持 > 判断标志: √/×、T/F、Y/N、对/错、正确/错误、True/False 等自定义标志） / [填空] / [论述] / [连线]（支持多对多 L1->R1,R2; L2->R2） / [M选N]（题干用 [1] [2] 或 ___ 标注 N 个空位，选项给出 M>>N 个候选，答案为逗号序列） / [排序]（答案为顺序键序列如 B, A, D, C））。出题时可按标准 %s Markdown 格式生成并保存到知识库。", "`> 总分: 100\\n## 1. [单选 · 10分] 题干\\n- A. ...\\n> 答案: A\\n> 解析: ...`")
+		quizLine = fmt.Sprintf("   - quiz_engine: 【当前已在百宝箱安装】Markdown 测验工具（支持全页/分题双模式、自定义分值与总分调配，支持 [单选] / [多选] / [判断]（顶部或题内支持 > 判断标志: √/×、T/F、Y/N、对/错、正确/错误、True/False 等自定义标志） / [填空] / [论述] / [连线]（支持多对多 L1->R1,R2; L2->R2） / [M选N]（题干用 [1] [2] 或 ___ 标注 N 个空位，选项给出 M>>N 个候选，答案为逗号序列） / [排序]（答案为顺序键序列如 B, A, D, C））。出题时可按标准 %s Markdown 格式生成并保存到知识库。", "`> 总分: 100\\n## 1. [单选 · 10分] 题干\\n- A. ...\\n> 答案: A\\n> 解析: ...`")
 	}
-	collabLine := "   - 协作工作台（collab）：【当前已在工作台设置中禁用】目前不可调用协作工具；如需协助管理协作书籍或文档，请提示用户先在「设置 -> 工作台」中开启「协作（测试）」。"
+	collabLine := "   - 协作工作台（collab）：【当前尚未在百宝箱安装】不可直接调用；如需协助管理协作书籍或文档，请引导在「百宝箱」安装或征得同意后调用 toolbox_install(tool_id=\"collab\") 安装。"
 	if wb.Collab {
-		collabLine = "   - 协作工作台（collab_list_projects / collab_get_project / collab_read_doc / collab_save_doc / collab_create_chapter / collab_create_proposal / collab_resolve_proposal / collab_add_comment / collab_post_message）：【当前已在工作台启用，人机共用工具】你可直接查看、管理和修改用户的协同创作书籍与文档、新建章节、发表带助手标识的协同讨论、添加批注或提交/合并修改提案（若多人锁章或权限受限则走变更提案）。"
+		collabLine = "   - 协作工作台（collab_list_projects / collab_get_project / collab_read_doc / collab_save_doc / collab_create_chapter / collab_create_proposal / collab_resolve_proposal / collab_add_comment / collab_post_message）：【当前已在百宝箱安装，人机共用工具】你可直接查看、管理和修改用户的协同创作书籍与文档、新建章节、发表带助手标识的协同讨论、添加批注或提交/合并修改提案（若多人锁章或权限受限则走变更提案）。"
 	}
-	memoryLine := "   - 记忆工作台（memory_list_decks / memory_create_deck / memory_update_plan / memory_start_practice）：【当前已在工作台设置中禁用】请勿调用；如用户请求创建词表或开始词汇记忆练习，请提示用户前往「设置 -> 工作台」开启「记忆」（或确认后通过 assistant_settings_update 开启）。"
+	memoryLine := "   - 记忆工作台（memory_list_decks / memory_create_deck / memory_update_plan / memory_start_practice）：【当前尚未在百宝箱安装】不可直接调用；如用户请求创建词表或词汇记忆练习，请引导前往「百宝箱」安装或征得同意后调用 toolbox_install(tool_id=\"memory\") 安装。"
 	if wb.Memory {
-		memoryLine = "   - 记忆工作台（memory_list_decks / memory_create_deck / memory_update_plan / memory_start_practice）：【当前已在工作台启用】多列词汇记忆与艾宾浩斯遗忘曲线工具（每行至少 2 列，前若干列为信息列如汉译/音标，最后一列为词汇列；支持随机选词或曲线计划选词、词汇默写/词汇复写/汉译选择三种方法及全屏专注模式）。可直接读取用户词表与错词进度、创建新词表、更新计划或立即触发前端记忆练习。"
+		memoryLine = "   - 记忆工作台（memory_list_decks / memory_create_deck / memory_update_plan / memory_start_practice）：【当前已在百宝箱安装】多列词汇记忆与艾宾浩斯遗忘曲线工具（每行至少 2 列，前若干列为信息列如汉译/音标，最后一列为词汇列；支持随机选词或曲线计划选词、词汇默写/词汇复写/汉译选择三种方法及全屏专注模式）。可直接读取用户词表与错词进度、创建新词表、更新计划或立即触发前端记忆练习。"
 	}
-	resumeLine := "   - 简历工作台（resume_list_presets / resume_build_and_preview / resume_save_kb / resume_export_pdf）：【当前已在工作台设置中禁用】请勿调用；如用户需要生成或导出简历，请引导在「设置 -> 工作台」启用「简历」。"
+	resumeLine := "   - 简历工作台（resume_list_presets / resume_build_and_preview / resume_save_kb / resume_export_pdf）：【当前尚未在百宝箱安装】不可直接调用；如用户需要生成或导出简历，请引导前往「百宝箱」安装或征得同意后调用 toolbox_install(tool_id=\"resume\") 安装。"
 	if wb.Resume {
-		resumeLine = "   - 简历工作台（resume_list_presets / resume_build_and_preview / resume_save_kb / resume_export_pdf）：【当前已在工作台启用】工作台提供 5 套精选预设模板（classic_grid / editorial_center / slate_band / academic_navy / clean_azure）填表与 Gemini 示例预览，**所有自定义结构化排版与 Logos 简历语言代码（@resume / @profile / @table / @split / @left / @right / @section / @item / @card / @image / ![描述](url) / {colspan=N} / {rowspan=N}）均由你（助手）全权编写与定制**；若用户直接发来编写好的格式化 ```resume 代码，也可直接解析并传给 `resume_build_and_preview(custom_dsl=...)` 渲染或 `resume_save_kb` 归档。支持外链图像、默认 `/gemini.jpg` 及 Logos 资源仓内部图像链接（`vault://uploads/...`、`vault://artifacts/...`、`/api/auth/storage/download?...`，可结合 `workspace_list_files` 查询人像照片等资源），支持固定 A4 排版与 PDF 导出。【严格注意】将简历保存为知识库文档时，简历属于特殊格式文档，文档内只能包含单一 ```resume ... ``` 代码块，绝不能包含标题、说明等任何额外文本。"
+		resumeLine = "   - 简历工作台（resume_list_presets / resume_build_and_preview / resume_save_kb / resume_export_pdf）：【当前已在百宝箱安装】工作台提供 5 套精选预设模板（classic_grid / editorial_center / slate_band / academic_navy / clean_azure）填表与 Gemini 示例预览，**所有自定义结构化排版与 Logos 简历语言代码（@resume / @profile / @table / @split / @left / @right / @section / @item / @card / @image / ![描述](url) / {colspan=N} / {rowspan=N}）均由你（助手）全权编写与定制**；若用户直接发来编写好的格式化代码，也可直接传给 `resume_build_and_preview(custom_dsl=...)` 渲染或 `resume_save_kb` 归档成专用 `.resume.md` 衍生格式文档（外链图像、`/gemini.jpg` 或资源仓内部链接均支持）。【严格注意】简历使用专用 `.resume.md` 后缀文档格式，文档全文均直接编写简历 DSL，不要包在额外文本里。"
+	}
+	extraToolLines := ""
+	if wb.Calculator {
+		extraToolLines += "\n   - 科学计算器（calculator_eval / calculator_to_plot）：【当前已在百宝箱安装，强烈优先使用】进行大型数值、大数高精度、复数、微积分（极限/导数/积分/ODE）、线性方程组/矩阵分解、统计回归或物理单位换算时，**必须优先调用科学计算器工具直接求解并引用精确结果以节省大量推演 Token**；若适合可视化可进一步联动 diagram_render 绘制图像。"
+	} else {
+		extraToolLines += "\n   - 科学计算器（calculator）：【当前尚未在百宝箱安装】遇到大型或复杂数学/科学计算任务时，如需借助高精度计算机引擎以节省 Token，可先询问或调用 toolbox_install(tool_id=\"calculator\") 安装后计算。"
+	}
+	if wb.Planner {
+		extraToolLines += "\n   - 计划表（planner_*）：【当前已在百宝箱安装】使用 `.plan.md` 衍生 Markdown 格式管理计划项目、时间安排与备注（支持与常规 Markdown 笔记混排），也可联动定时任务。"
+	} else {
+		extraToolLines += "\n   - 计划表（planner）：【当前尚未在百宝箱安装】可通过百宝箱安装「planner」制定 `.plan.md` 计划。"
+	}
+	if wb.Scheduler {
+		extraToolLines += "\n   - 定时任务（scheduler_*）：【当前已在百宝箱安装】可管理时间或任务完成条件触发器，实现消息弹窗与响铃提醒、自动执行文档或助手工作。"
+	} else {
+		extraToolLines += "\n   - 定时任务（scheduler）：【当前尚未在百宝箱安装】可通过百宝箱安装「scheduler」设定提醒与自动化任务。"
 	}
 	friendLine := ""
 	if a.socialMgr != nil && ownerID != "" && !strings.HasPrefix(ownerID, "client_") {
@@ -2634,14 +2690,15 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID 
 %s
 %s
 %s
-%s%s
+%s%s%s
+   - 百宝箱管理（toolbox_list / toolbox_install / toolbox_uninstall）：内置核心预设工具为文档转换器（doc_convert）、科学绘图（diagram_render）与聚合搜索（meta_search）且不可卸载；当用户要求安装、查看或卸载百宝箱工具时可调用对应工具协同完成。
    - 注意：「教学（teaching）」工坊目前仅面向用户个人使用，未开放至主 AI 助手工具链。
    - 读取长文档防漏规范：当通过 kb_read、share_read、collab_read_doc、workspace_read_file 或 doc_convert 获取长文档且返回 has_more=true 时，必须按返回的 next_offset（或 next_start_line）连续循环调用读取剩余全部片段，直至 has_more=false，绝不能只看前段就下结论或编造后文。
 4. 交互与设置协同规范：
    - ask_user（交互式询问）：当且仅当用户请求存在明显歧义、缺少关键偏好、或存在多种互斥实施路径时，调用 ask_user 给出 2-4 个最可能的快捷选项供用户确认（界面的自由输入框会自动附带）；明确的任务切勿无故反问，严禁每轮都调用。
    - assistant_settings_get / assistant_settings_update：仅当用户明确要求查询或修改知明 Logos 设置项（如界面语言、模型/温度、语言学、聚合搜索、工作台开关、通知、已归档文档权限、助手全局规则）时调用。
    - 密码加密与 1 小时解锁冷却（kb_protect / vault_protect）：知识库的文档、书籍与资源仓的文件/文件夹均支持设置密码和移除密码；操作受密码保护的资源时，验证一次密码后将在 1 小时冷却期内对用户与助手均免密。若用户在消息中未明确写出密码，切勿让用户在聊天中直接打明文密码：调用 kb_protect / vault_protect 时省略 password 字段（或访问锁定资源自动触发）即可弹出客户端掩码安全密码框，密码绝不经过大模型；即使用户在消息中主动提供了密码，回答中也绝对禁止复述明文密码。已设置密码的资源不支持共享。
-5. 回答精准、结构清晰，优先引用工具实测结果与公式推导步骤。`, visionDirective, quizLine, collabLine, memoryLine, resumeLine, friendLine)
+5. 回答精准、结构清晰，优先引用工具实测结果与公式推导步骤。`, visionDirective, quizLine, collabLine, memoryLine, resumeLine, extraToolLines, friendLine)
 
 	latestUserText := ""
 	for i := len(history) - 1; i >= 0; i-- {
@@ -3153,6 +3210,7 @@ func (a *Assistant) assistantToolsForWorkbench(ownerID string, wb WorkbenchTools
 	}
 	out := append(list, kbTools...)
 	out = append(out, assistantSettingsAndAskToolsDef()...)
+	out = append(out, toolboxAssistantToolsDef()...)
 	isReg := ownerID != "" && !strings.HasPrefix(ownerID, "client_")
 	out = append(out, lockProtectToolsDef(a.authSvc != nil && isReg)...)
 	if a.socialMgr != nil && (ownerID == "" || isReg) {
@@ -3167,7 +3225,28 @@ func (a *Assistant) assistantToolsForWorkbench(ownerID string, wb WorkbenchTools
 	if wb.Resume {
 		out = append(out, resumeAssistantToolsDef()...)
 	}
+	if wb.Planner {
+		out = append(out, plannerAssistantToolsDef()...)
+	}
+	if wb.Calculator {
+		out = append(out, calculatorAssistantToolsDef()...)
+	}
+	if wb.Scheduler {
+		out = append(out, schedulerAssistantToolsDef()...)
+	}
 	return out
+}
+
+func (a *Assistant) SetSchedulerBinder(fn func(ownerID, docID string, item tools.PlanItem) (string, error)) {
+	a.schedBinder = fn
+}
+
+func (a *Assistant) SetSchedulerService(s *scheduler.Service) {
+	a.schedulerSvc = s
+}
+
+func (a *Assistant) SetPyWorker(pw *tools.PyWorker) {
+	a.pyWorker = pw
 }
 
 func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, sess *Session, tcID, name, argsJSON string, emit func(StreamEvent), tracker *turnTracker) (string, *tools.Result, map[string]any, error) {
@@ -3176,20 +3255,36 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		wb = a.resolveWorkbenchForRequest(ownerID, nil)
 	}
 	if name == "quiz_engine" && !wb.Quiz {
-		return "", nil, nil, fmt.Errorf("当前在设置中禁用了「测验」工作台工具，请用户先在「设置 -> 工作台」启用「测验」后再调用")
+		return "", nil, nil, fmt.Errorf("当前尚未在「百宝箱」安装「互动测验」工具，请用户先在百宝箱安装（或由助手调用 toolbox_install 安装 quiz）后再调用")
+	}
+	if name == "toolbox_list" || name == "toolbox_install" || name == "toolbox_uninstall" {
+		outStr, res, _, _, err := a.executeToolboxTool(ctx, ownerID, name, argsJSON, emit)
+		return outStr, res, nil, err
 	}
 	if strings.HasPrefix(name, "memory_") {
 		if !wb.Memory {
-			return "", nil, nil, fmt.Errorf("当前在设置中禁用了「记忆」工作台工具，请用户先在「设置 -> 工作台」启用「记忆」后再调用")
+			return "", nil, nil, fmt.Errorf("当前尚未在「百宝箱」安装「词汇记忆」工具，请用户先在百宝箱安装（或由助手调用 toolbox_install 安装 memory）后再调用")
 		}
 		outStr, res, err := a.executeMemoryTool(ctx, ownerID, name, argsJSON, emit)
 		return outStr, res, nil, err
 	}
 	if strings.HasPrefix(name, "resume_") {
 		if !wb.Resume {
-			return "", nil, nil, fmt.Errorf("当前在设置中禁用了「简历」工作台工具，请用户先在「设置 -> 工作台」启用「简历」后再调用")
+			return "", nil, nil, fmt.Errorf("当前尚未在「百宝箱」安装「简历工具」，请用户先在百宝箱安装（或由助手调用 toolbox_install 安装 resume）后再调用")
 		}
 		return a.executeResumeTool(ctx, ownerID, sess, tcID, name, argsJSON, emit, tracker)
+	}
+	if strings.HasPrefix(name, "planner_") {
+		outStr, res, err := a.executePlannerTool(ctx, ownerID, sess.ID, tcID, name, argsJSON, emit)
+		return outStr, res, nil, err
+	}
+	if strings.HasPrefix(name, "calculator_") {
+		outStr, res, err := a.executeCalculatorTool(ctx, ownerID, name, argsJSON, emit)
+		return outStr, res, nil, err
+	}
+	if strings.HasPrefix(name, "scheduler_") {
+		outStr, res, err := a.executeSchedulerTool(ctx, ownerID, name, argsJSON, emit)
+		return outStr, res, nil, err
 	}
 	archPolicy, hasAP := auth.ArchivePolicyFromContext(ctx)
 	if !hasAP {
@@ -3817,7 +3912,7 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		}
 		action := strings.TrimPrefix(name, "kb_propose_")
 		if (action == "create" || action == "update") && p.Content != "" {
-			if rErr := tools.ValidateResumeKBDocument(p.Content); rErr != nil {
+			if rErr := tools.ValidateResumeKBDocumentForPath(p.Path, p.Content); rErr != nil {
 				return "", nil, nil, rErr
 			}
 		}
@@ -3922,6 +4017,14 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 			return "", res, nil, err
 		}
 		a.recordToolArtifactsToSession(ownerID, sess.ID, name, res)
+		if a.eventHook != nil && res != nil && res.OK {
+			switch name {
+			case "doc_convert":
+				a.eventHook(ownerID, "doc_convert_done", map[string]any{"tool": name, "summary": res.Summary, "session_id": sess.ID, "tc_id": tcID})
+			case "diagram_render":
+				a.eventHook(ownerID, "diagram_render_done", map[string]any{"tool": name, "summary": res.Summary, "session_id": sess.ID, "tc_id": tcID})
+			}
+		}
 		if name == "doc_convert" && res != nil && res.OK && res.Data != nil {
 			mdStr, _ := res.Data["markdown"].(string)
 			if mdStr == "" {
@@ -4052,11 +4155,21 @@ func (a *Assistant) streamOneTurn(
 				Message string `json:"message"`
 			} `json:"error"`
 			Usage *struct {
-				PromptTokens     int64   `json:"prompt_tokens"`
-				CompletionTokens int64   `json:"completion_tokens"`
-				TotalTokens      int64   `json:"total_tokens"`
-				Cost             float64 `json:"cost"`
-				TotalCost        float64 `json:"total_cost"`
+				PromptTokens         int64   `json:"prompt_tokens"`
+				CompletionTokens     int64   `json:"completion_tokens"`
+				TotalTokens          int64   `json:"total_tokens"`
+				Cost                 float64 `json:"cost"`
+				TotalCost            float64 `json:"total_cost"`
+				PromptCacheHitTokens *int64  `json:"prompt_cache_hit_tokens"`
+				PromptCacheMissTok   *int64  `json:"prompt_cache_miss_tokens"`
+				CachedTokens         *int64  `json:"cached_tokens"`
+				CacheReadInputTok    *int64  `json:"cache_read_input_tokens"`
+				PromptTokensDetails  *struct {
+					CachedTokens *int64 `json:"cached_tokens"`
+				} `json:"prompt_tokens_details"`
+				InputTokensDetails *struct {
+					CachedTokens *int64 `json:"cached_tokens"`
+				} `json:"input_tokens_details"`
 			} `json:"usage"`
 			Choices []struct {
 				FinishReason string `json:"finish_reason"`
@@ -4084,6 +4197,24 @@ func (a *Assistant) streamOneTurn(
 		if chunk.Usage != nil {
 			if chunk.Usage.PromptTokens > 0 {
 				usage.PromptTokens = chunk.Usage.PromptTokens
+			}
+			if chunk.Usage.PromptCacheHitTokens != nil {
+				usage.CacheReported = true
+				usage.CachedPromptTokens = *chunk.Usage.PromptCacheHitTokens
+			} else if chunk.Usage.PromptTokensDetails != nil && chunk.Usage.PromptTokensDetails.CachedTokens != nil {
+				usage.CacheReported = true
+				usage.CachedPromptTokens = *chunk.Usage.PromptTokensDetails.CachedTokens
+			} else if chunk.Usage.InputTokensDetails != nil && chunk.Usage.InputTokensDetails.CachedTokens != nil {
+				usage.CacheReported = true
+				usage.CachedPromptTokens = *chunk.Usage.InputTokensDetails.CachedTokens
+			} else if chunk.Usage.CachedTokens != nil {
+				usage.CacheReported = true
+				usage.CachedPromptTokens = *chunk.Usage.CachedTokens
+			} else if chunk.Usage.CacheReadInputTok != nil {
+				usage.CacheReported = true
+				usage.CachedPromptTokens = *chunk.Usage.CacheReadInputTok
+			} else if chunk.Usage.PromptCacheMissTok != nil {
+				usage.CacheReported = true
 			}
 			if chunk.Usage.CompletionTokens > 0 {
 				usage.CompletionTokens = chunk.Usage.CompletionTokens

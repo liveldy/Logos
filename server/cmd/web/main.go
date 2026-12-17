@@ -38,6 +38,7 @@ func main() {
 	mux.HandleFunc("/api/", apiProxy.ServeHTTP)
 	mux.HandleFunc("/artifacts/", apiProxy.ServeHTTP)
 	mux.HandleFunc("/downloads/", apiProxy.ServeHTTP)
+	mux.HandleFunc("/toolbox-plugins/", apiProxy.ServeHTTP)
 
 	// Convenience redirect if /app is visited
 	mux.HandleFunc("/app", func(w http.ResponseWriter, r *http.Request) {

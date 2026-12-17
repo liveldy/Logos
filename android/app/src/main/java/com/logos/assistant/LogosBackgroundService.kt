@@ -1,5 +1,6 @@
 package com.logos.assistant
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -10,6 +11,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -23,6 +25,7 @@ class LogosBackgroundService : Service() {
     companion object {
         const val ACTION_SYNC = "com.logos.assistant.ACTION_SYNC_BG"
         const val ACTION_STOP = "com.logos.assistant.ACTION_STOP_BG"
+        const val ACTION_COMPLETE_EXIT = "com.logos.assistant.ACTION_COMPLETE_EXIT"
         const val CHANNEL_BG_ID = "logos_bg_channel"
         const val CHANNEL_ALERT_ID = "logos_alerts_channel"
         const val BG_NOTIF_ID = 1001
@@ -78,13 +81,19 @@ class LogosBackgroundService : Service() {
 
     private val running = AtomicBoolean(false)
     private var sseThread: Thread? = null
+    private var schedThread: Thread? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
+        val action = intent?.action ?: ""
+        if (action == ACTION_COMPLETE_EXIT || action == ACTION_STOP || LogosSchedulerStore.isCompletelyExited(this)) {
             running.set(false)
             sseThread?.interrupt()
+            schedThread?.interrupt()
+            if (action == ACTION_COMPLETE_EXIT) {
+                LogosSchedulerStore.cancelAllAlarms(this)
+            }
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -116,14 +125,61 @@ class LogosBackgroundService : Service() {
 
         if (running.compareAndSet(false, true)) {
             sseThread = Thread({ runEventStreamLoop() }, "LogosBgSSE").apply { start() }
+            schedThread = Thread({ runSchedulerTickLoop() }, "LogosBgSched").apply { start() }
         }
         return START_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (!LogosSchedulerStore.isCompletelyExited(this)) {
+            val prefs = getSharedPreferences("logos_prefs", Context.MODE_PRIVATE)
+            val wantBg = prefs.getBoolean("bg_service_enabled", true) &&
+                (prefs.getString("bg_auth_token", "") ?: "").isNotBlank()
+            if (wantBg || LogosSchedulerStore.hasEnabledTasks(this)) {
+                try {
+                    val restartIntent = Intent(this, LogosSchedulerReceiver::class.java).apply {
+                        action = LogosSchedulerReceiver.ACTION_RESTART_SERVICE
+                    }
+                    val pi = PendingIntent.getBroadcast(
+                        this,
+                        4209,
+                        restartIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    )
+                    val am = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                    am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + 1200L, pi)
+                } catch (_: Exception) {
+                }
+            }
+        }
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
         running.set(false)
         sseThread?.interrupt()
+        schedThread?.interrupt()
         super.onDestroy()
+    }
+
+    private fun runSchedulerTickLoop() {
+        while (running.get() && !Thread.currentThread().isInterrupted) {
+            try {
+                if (LogosSchedulerStore.isCompletelyExited(this)) {
+                    break
+                }
+                LogosSchedulerStore.checkAndFireDueTasks(this)
+                Thread.sleep(15_000L)
+            } catch (_: InterruptedException) {
+                break
+            } catch (_: Exception) {
+                try {
+                    Thread.sleep(15_000L)
+                } catch (_: InterruptedException) {
+                    break
+                }
+            }
+        }
     }
 
     private fun runEventStreamLoop() {
@@ -186,13 +242,38 @@ class LogosBackgroundService : Service() {
     private fun handleSsePayload(rawJson: String) {
         try {
             val env = JSONObject(rawJson)
-            if (env.optString("type") != "notification") return
+            val envType = env.optString("type")
             val data = env.optJSONObject("data") ?: return
+            if (envType == "scheduler_alert") {
+                val taskId = data.optString("task_id", "")
+                val logId = data.optString("log_id", "")
+                val title = data.optString("title", "").ifBlank { data.optString("task_title", "定时任务提醒") }
+                val body = data.optString("body", "")
+                val ringtone = data.optString("ringtone", "chime")
+                val soundOn = data.optBoolean("sound_enabled", true)
+                val trigAt = data.optString("triggered_at", "")
+                if (LogosSchedulerStore.markSeenAndRecordServerAlert(this, taskId, logId, title, body, ringtone, soundOn, trigAt)) {
+                    postAlertNotification(this, title, body, "scheduler_alert", taskId)
+                }
+                return
+            }
+            if (envType != "notification") return
             val notif = data.optJSONObject("notification") ?: return
             val kind = notif.optString("kind", "system")
             val title = notif.optString("title", "知明 Logos 通知")
             val body = notif.optString("body", "")
             val payload = notif.optJSONObject("payload")
+            if (kind == "scheduler_alert") {
+                val taskId = payload?.optString("task_id", "") ?: ""
+                val logId = payload?.optString("log_id", "") ?: ""
+                val ringtone = payload?.optString("ringtone", "chime") ?: "chime"
+                val soundOn = payload?.optBoolean("sound_enabled", true) ?: true
+                val trigAt = payload?.optString("triggered_at", "") ?: ""
+                if (LogosSchedulerStore.markSeenAndRecordServerAlert(this, taskId, logId, title, body, ringtone, soundOn, trigAt)) {
+                    postAlertNotification(this, title, body, "scheduler_alert", taskId)
+                }
+                return
+            }
             val targetId = when (kind) {
                 "assistant_done" -> payload?.optString("session_id", "") ?: ""
                 "friend_message", "friend_accepted" -> payload?.optString("friend_id", "") ?: ""

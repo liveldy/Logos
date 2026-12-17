@@ -290,6 +290,8 @@ export interface ChatSession {
 
 export interface TurnMetrics {
   prompt_tokens: number;
+  cached_prompt_tokens?: number;
+  cache_hit_rate?: number;
   completion_tokens: number;
   total_tokens: number;
   tokens_per_sec: number;
@@ -298,6 +300,20 @@ export interface TurnMetrics {
   tool_calls_count: number;
   model?: string;
   created_at?: string;
+}
+
+export interface ModelBalanceInfo {
+  supported: boolean;
+  provider: string;
+  available: boolean;
+  currency?: string;
+  total?: string;
+  granted?: string;
+  topped_up?: string;
+  used?: string;
+  message?: string;
+  checked_at: string;
+  infos?: Array<Record<string, unknown>>;
 }
 
 export interface ChatSessionStats extends ChatSession {
@@ -595,11 +611,15 @@ export type ToolWorkbenchTab =
   | 'doc_convert'
   | 'meta_search'
   | 'diagram_render'
+  | 'calculator'
+  | 'planner'
+  | 'scheduler'
   | 'resume'
   | 'quiz'
   | 'memory'
   | 'teaching'
   | 'collab'
+  | 'toolbox'
   | 'history';
 
 export interface DiagramEditTarget {
@@ -704,11 +724,42 @@ export interface UserLinguisticsPrefs {
 }
 
 export interface WorkbenchToolsConfig {
+  calculator: boolean;
+  planner: boolean;
+  scheduler: boolean;
+  resume: boolean;
   quiz: boolean;
   memory: boolean;
-  resume: boolean;
   teaching: boolean;
   collab: boolean;
+}
+
+export interface ToolboxCatalogItem {
+  id: string;
+  name: string;
+  name_en: string;
+  category: string;
+  description: string;
+  description_en: string;
+  version: string;
+  preset: boolean;
+  uninstallable: boolean;
+  requires_network?: boolean;
+  dependencies?: string[];
+  entry_file?: string;
+  installed: boolean;
+  size_bytes: number;
+  sha256?: string;
+  entry_url?: string;
+  download_url?: string;
+  package_available: boolean;
+}
+
+export interface LocalToolboxPackageStatus {
+  installed: boolean;
+  version?: string;
+  sha256?: string;
+  size_bytes?: number;
 }
 
 export interface ArchivePolicy {
@@ -1246,4 +1297,70 @@ export interface DictionaryLookupResult {
   }>;
   sources_used: string[];
   cached?: boolean;
+}
+
+export type SchedulerTriggerType = 'time' | 'event';
+export type SchedulerScheduleMode = 'once' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'interval' | 'cron';
+export type SchedulerEventType = 'assistant_done' | 'doc_convert_done' | 'diagram_render_done' | 'planner_due';
+export type SchedulerActionType = 'notify_only' | 'run_assistant' | 'process_doc';
+export type SchedulerRingtone = 'chime' | 'bell' | 'pulse' | 'radar' | 'silent';
+
+export interface SchedulerActionConfig {
+  session_id?: string;
+  session_mode?: 'new' | 'existing';
+  prompt?: string;
+  model_profile_id?: string;
+  doc_target?: string;
+  doc_operation?: 'summarize' | 'translate' | 'polish' | 'custom';
+  save_back?: boolean;
+}
+
+export interface SchedulerTask {
+  id: string;
+  owner_id?: string;
+  title: string;
+  description: string;
+  enabled: boolean;
+  trigger_type: SchedulerTriggerType;
+  schedule_mode: SchedulerScheduleMode;
+  cron_expr: string;
+  run_at: string;
+  time_of_day: string;
+  weekdays: number[];
+  interval_minutes: number;
+  timezone: string;
+  event_type: SchedulerEventType | '';
+  event_filter: string;
+  action_type: SchedulerActionType;
+  action_config: SchedulerActionConfig;
+  notify_enabled: boolean;
+  notify_title: string;
+  notify_body: string;
+  sound_enabled: boolean;
+  ringtone: SchedulerRingtone;
+  linked_plan_doc_id?: string;
+  linked_plan_item_id?: string;
+  next_run_at: string;
+  last_run_at: string;
+  last_status: string;
+  run_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SchedulerLogEntry {
+  id: string;
+  task_id: string;
+  owner_id?: string;
+  task_title: string;
+  trigger_source: string;
+  occurrence_key?: string;
+  status: string;
+  summary: string;
+  output_text: string;
+  error_text: string;
+  duration_ms: number;
+  executed_by: string;
+  triggered_at: string;
+  finished_at: string;
 }

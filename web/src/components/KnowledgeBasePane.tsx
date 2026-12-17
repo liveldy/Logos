@@ -8,6 +8,7 @@ import {
   BookOpen,
   BookPlus,
   BookType,
+  CalendarDays,
   Check,
   CheckSquare,
   ChevronDown,
@@ -49,6 +50,7 @@ import {
   RefreshCw,
   Save,
   Scissors,
+  ScrollText,
   Search,
   Share2,
   ShieldOff,
@@ -84,11 +86,14 @@ import { browserLocalStore } from '../services/localStore';
 import {
   deriveUnifiedDocMeta,
   groupAndOrderBookDocs,
+  hasPlanDocSuffix,
+  hasResumeDocSuffix,
   isCustomImageCover,
   isDocEffectivelyArchived,
   nextUntitledDocTitle,
   sortDocsList,
 } from '../utils/bookUtils';
+import { parsePlanDocument } from '../utils/plannerModel';
 import { findLinkedPublishedShare, hasRemoteShareUpdate } from '../utils/shareSync';
 import { BookCoverPicker, BookCoverThumb } from './BookCoverPicker';
 import { useDialog } from './DialogContext';
@@ -429,7 +434,7 @@ interface SidebarProps {
   onRequireAuth: () => void;
   onSearchChange: (q: string) => void;
   onSelectDoc: (id: string, storage?: 'local' | 'cloud') => void;
-  onNewDoc: (bookId?: string, storage?: 'local' | 'cloud', groupName?: string) => void;
+  onNewDoc: (bookId?: string, storage?: 'local' | 'cloud', groupName?: string, docKind?: 'markdown' | 'resume' | 'plan') => void;
   onCreateBook: (p: { title: string; author: string; cover: string; description: string; storage: 'local' | 'cloud' }) => Promise<void>;
   onUpdateBook: (id: string, p: { title: string; author: string; cover: string; description: string }, storage?: 'local' | 'cloud') => Promise<void>;
   onDeleteBook: (id: string, deleteDocs: boolean, storage?: 'local' | 'cloud') => Promise<void>;
@@ -511,6 +516,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   const [draftFlags, setDraftFlags] = useState<Record<string, boolean>>(() => listDraftFlags());
   const [scope, setScope] = useState<'all' | 'local' | 'cloud'>(webCloudOnly ? 'cloud' : 'all');
   const [showNewBook, setShowNewBook] = useState(false);
+  const [newDocMenuOpen, setNewDocMenuOpen] = useState(false);
   const [editingBook, setEditingBook] = useState<Book | null>(null);
   const [dragDoc, setDragDoc] = useState<{ bookId: string; docId: string } | null>(null);
   const [dragOverId, setDragOverId] = useState<string>('');
@@ -965,6 +971,12 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
               )}
               <div className="doc-item-title">
                 {d.title}
+                {hasResumeDocSuffix(d.path) && (
+                  <span className="badge badge-ok" style={{ fontSize: 9.5, padding: '0 4px', marginLeft: 5 }}>{tx('简历', 'CV')}</span>
+                )}
+                {hasPlanDocSuffix(d.path) && (
+                  <span className="badge" style={{ fontSize: 9.5, padding: '0 4px', marginLeft: 5 }}>{tx('计划', 'Plan')}</span>
+                )}
                 {draftFlags[dKey] && <span className="doc-draft-dot" title={tx('存在未保存内容', 'Unsaved changes')} />}
               </div>
             </div>
@@ -1082,22 +1094,62 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
           >
             <BookPlus size={14} />
           </button>
-          <button
-            type="button"
-            className="btn btn-sm btn-icon btn-primary"
-            onClick={() => {
-              if ((webCloudOnly || targetStorage === 'cloud') && !cloudUser) {
-                if (webCloudOnly) dialog.toast(tx('网页端游客无法新建或保存文档，请先登录 Holos 账号', 'Web guests cannot create or save documents. Please sign in with Holos.'), 'warn');
-                onRequireAuth();
-                return;
-              }
-              onNewDoc('', targetStorage);
-            }}
-            title={tx('新建文档', 'New Document')}
-            aria-label={tx('新建文档', 'New Document')}
-          >
-            <FilePlus size={14} />
-          </button>
+          <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+            <button
+              type="button"
+              className="btn btn-sm btn-icon btn-primary"
+              onClick={() => {
+                if ((webCloudOnly || targetStorage === 'cloud') && !cloudUser) {
+                  if (webCloudOnly) dialog.toast(tx('网页端游客无法新建或保存文档，请先登录 Holos 账号', 'Web guests cannot create or save documents. Please sign in with Holos.'), 'warn');
+                  onRequireAuth();
+                  return;
+                }
+                setNewDocMenuOpen((v) => !v);
+              }}
+              title={tx('新建文档（常规 / 简历 / 计划表）', 'New Document (.md / .resume.md / .plan.md)')}
+              aria-label={tx('新建文档', 'New Document')}
+            >
+              <FilePlus size={14} />
+            </button>
+            {newDocMenuOpen && (
+              <div
+                className="doc-ctx-menu"
+                style={{ right: 0, top: '110%', minWidth: 170, zIndex: 80 }}
+                onMouseLeave={() => setNewDocMenuOpen(false)}
+              >
+                <button
+                  type="button"
+                  className="doc-ctx-item"
+                  onClick={() => {
+                    setNewDocMenuOpen(false);
+                    onNewDoc('', targetStorage, '', 'markdown');
+                  }}
+                >
+                  <span className="doc-ctx-item-left"><FileText size={13} /> {tx('常规文档 (.md)', 'Markdown (.md)')}</span>
+                </button>
+                <button
+                  type="button"
+                  className="doc-ctx-item"
+                  onClick={() => {
+                    setNewDocMenuOpen(false);
+                    onNewDoc('', targetStorage, '', 'plan');
+                  }}
+                >
+                  <span className="doc-ctx-item-left"><CalendarDays size={13} /> {tx('计划表 (.plan.md)', 'Planner (.plan.md)')}</span>
+                </button>
+                <button
+                  type="button"
+                  className="doc-ctx-item"
+                  onClick={() => {
+                    setNewDocMenuOpen(false);
+                    onNewDoc('', targetStorage, '', 'resume');
+                  }}
+                >
+                  <span className="doc-ctx-item-left"><ScrollText size={13} /> {tx('简历文档 (.resume.md)', 'Resume (.resume.md)')}</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -2412,7 +2464,7 @@ interface EditorProps {
   onSyncDocStorage?: (doc: Document, target: 'local' | 'cloud') => Promise<void>;
   onReferenceInChat: (doc: Document) => void;
   onAskAssistant?: (prompt: string, doc?: Document, featureKey?: 'doc_context' | 'assistant') => void;
-  onOpenToolWithDoc?: (toolId: 'quiz' | 'doc_convert' | 'resume', doc: Document) => void;
+  onOpenToolWithDoc?: (toolId: 'quiz' | 'doc_convert' | 'resume' | 'planner', doc: Document) => void;
   quizEnabled?: boolean;
   onEditDiagramInWorkbench?: (target: DiagramEditTarget) => void;
   onShareDoc?: (doc: Document) => void;
@@ -3229,7 +3281,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
           draft.bookId !== (doc.book_id || '') ||
           draft.groupName !== (doc.group_name || ''));
       if (hasUsefulDraft && draft) {
-        const derived = deriveUnifiedDocMeta(draft.content, doc.path, doc.title);
+        const derived = deriveUnifiedDocMeta(draft.content, doc.path, undefined, doc.title);
         setBookId(draft.bookId);
         setGroupName(draft.groupName);
         setTitle(derived.title);
@@ -3835,18 +3887,19 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   );
 
   const handleSave = async () => {
-    const resumeCheck = validateStrictResumeDoc(content);
+    const curDocPath = doc.path || path;
+    const resumeCheck = validateStrictResumeDoc(content, curDocPath);
     if (!resumeCheck.valid) {
-      dialog.toast(resumeCheck.error || tx('简历属于特殊格式文档，只能保存简历代码块（```resume），不能包含其他文本', 'Invalid strict resume document format'), 'error');
+      dialog.toast(resumeCheck.error || tx('简历文档格式不正确（.resume.md）', 'Invalid resume document format (.resume.md)'), 'error');
       return;
     }
-    if (isResumeMarkdownDoc(doc.content || '') && !isResumeMarkdownDoc(content)) {
-      dialog.toast(tx('简历文档只能保存纯 ```resume 简历内容，不能混杂或改为其他文本', 'Resume documents can only contain a single ```resume block with no extra text.'), 'error');
+    if (isResumeMarkdownDoc(doc.content || '', curDocPath) && !isResumeMarkdownDoc(content, curDocPath)) {
+      dialog.toast(tx('简历文档（.resume.md）必须保留有效的简历指令', 'Resume documents (.resume.md) must keep valid resume directives.'), 'error');
       return;
     }
     setSaving(true);
     try {
-      const unified = deriveUnifiedDocMeta(content, doc.path || path, title || doc.title);
+      const unified = deriveUnifiedDocMeta(content, doc.path || path, undefined, title || doc.title);
       setTitle(unified.title);
       setPath(unified.path);
       const ok = await onSave(doc.id, bookId, bookId ? groupName.trim() : '', unified.title, unified.path, content, docStorage);
@@ -3865,22 +3918,23 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   };
 
   const handleDownloadLocalFile = () => {
-    const unified = deriveUnifiedDocMeta(content, doc.path || path, title || doc.title);
+    const unified = deriveUnifiedDocMeta(content, doc.path || path, undefined, title || doc.title);
     const fname = downloadMarkdownFile(unified.title, unified.path, content);
     dialog.toast(tx('已下载 {{name}}', 'Downloaded {{name}}', { name: fname }), 'success');
   };
 
   const handleExportPDF = async () => {
-    const resumeCheck = validateStrictResumeDoc(content);
+    const curDocPath = doc.path || path;
+    const resumeCheck = validateStrictResumeDoc(content, curDocPath);
     if (!resumeCheck.valid) {
       dialog.toast(resumeCheck.error || tx('简历语法不合法，无法导出 PDF', 'Invalid resume format'), 'error');
       return;
     }
     setExporting(true);
-    const unified = deriveUnifiedDocMeta(content, doc.path || path, title || doc.title);
+    const unified = deriveUnifiedDocMeta(content, doc.path || path, undefined, title || doc.title);
     const taskId = taskStatus.start({ title: tx('导出 PDF《{{title}}》', 'Export PDF "{{title}}"', { title: unified.title }), detail: tx('正在排版生成 PDF…', 'Typesetting PDF...') });
     try {
-      if (!webCloudOnly && !cloudUser && isResumeMarkdownDoc(content) && resumeCheck.body && window.go?.main?.App?.DesktopExportHTMLToPDF) {
+      if (!webCloudOnly && !cloudUser && isResumeMarkdownDoc(content, curDocPath) && resumeCheck.body && window.go?.main?.App?.DesktopExportHTMLToPDF) {
         const p = parseResumeDSL(resumeCheck.body, true);
         if (p.spec) {
           const resolvedHtml = await inlineResumeImagesForDesktopPDF(renderResumeStandaloneHTML(unified.title, p.spec));
@@ -4631,7 +4685,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 if (docProtected) return null;
                 const linked = findLinkedPublishedShare(myShares, docStorage, 'doc', doc.id);
                 if (!linked || !onPushDocShareUpdate) return null;
-                const unified = deriveUnifiedDocMeta(content, doc.path || path, title || doc.title);
+                const unified = deriveUnifiedDocMeta(content, doc.path || path, undefined, title || doc.title);
                 return (
                   <button
                     className="btn btn-sm btn-icon-only icon-tip-btn"
@@ -4663,7 +4717,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                   data-tip={tx('发布共享', 'Share')}
                   aria-label={tx('发布共享', 'Share')}
                   onClick={() => {
-                    const unified = deriveUnifiedDocMeta(content, doc.path || path, title || doc.title);
+                    const unified = deriveUnifiedDocMeta(content, doc.path || path, undefined, title || doc.title);
                     onShareDoc({
                       ...doc,
                       book_id: bookId,
@@ -4819,7 +4873,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                       type="button"
                       onClick={() => {
                         setMobileMoreOpen(false);
-                        const unified = deriveUnifiedDocMeta(content, doc.path || path, title || doc.title);
+                        const unified = deriveUnifiedDocMeta(content, doc.path || path, undefined, title || doc.title);
                         onShareDoc({ ...doc, book_id: bookId, group_name: groupName, title: unified.title, path: unified.path, content });
                       }}
                     >
@@ -4986,11 +5040,11 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             style={viewMode === 'split' ? { width: `${splitPct}%` } : { flex: '1 1 0%', minWidth: 0 }}
           >
             {viewMode === 'visual' ? (
-              isResumeMarkdownDoc(content) ? (
+              isResumeMarkdownDoc(content, doc.path || path) ? (
                 <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
                   <div className="resume-kb-guard-bar">
                     <span>
-                      {tx('专用简历文档（仅可保存单一 ```resume 模块，禁止混杂普通文本）', 'Dedicated Resume Document (single ```resume block only, no extra text)')}
+                      {tx('专用简历衍生文档（.resume.md · 仅解析简历指令，自动忽略意外杂散字符）', 'Dedicated Resume Document (.resume.md · non-resume noise ignored)')}
                     </span>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                       {onOpenToolWithDoc && (
@@ -5100,7 +5154,31 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               }}
               onContextMenu={(e) => openDocContextMenu(e, 'preview')}
             >
-              <MarkdownLatexView content={deferredContent} theme={theme} onOpenWikiLink={onOpenWikiLink} />
+              {hasPlanDocSuffix(doc.path || path) && (
+                <div className="resume-kb-guard-bar" style={{ marginBottom: 10, borderRadius: 8 }}>
+                  <span>
+                    {(() => {
+                      const items = parsePlanDocument(deferredContent);
+                      const doneCount = items.filter((x) => x.status === 'done').length;
+                      return tx(`计划表衍生文档（.plan.md）· 共 ${items.length} 项计划（已完成 ${doneCount} 项）`, `Planner (.plan.md) · ${doneCount}/${items.length} completed`);
+                    })()}
+                  </span>
+                  {onOpenToolWithDoc && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      onClick={() => onOpenToolWithDoc('planner', { ...doc, title: title || doc.title, content })}
+                    >
+                      {tx('在计划表工坊管理日程', 'Open in Planner')}
+                    </button>
+                  )}
+                </div>
+              )}
+              {isResumeMarkdownDoc(deferredContent, doc.path || path) ? (
+                <ResumeRenderer code={deferredContent} />
+              ) : (
+                <MarkdownLatexView content={deferredContent} theme={theme} onOpenWikiLink={onOpenWikiLink} />
+              )}
             </div>
           </div>
         )}
@@ -5295,7 +5373,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
           >
             <span className="doc-ctx-item-left"><AtSign size={13} /> {tx('引用到对话', 'Reference in Chat')}</span>
           </button>
-          {onOpenToolWithDoc && isResumeMarkdownDoc(content) && (
+          {onOpenToolWithDoc && isResumeMarkdownDoc(content, doc.path || path) && (
             <button
               className="doc-ctx-item"
               onClick={() => {

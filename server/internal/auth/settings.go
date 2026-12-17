@@ -64,21 +64,87 @@ type UserSettingsUpdate struct {
 	Prefs         map[string]any `json:"prefs"`
 }
 
-// WorkbenchToolsConfig tracks user-selectable optional workbench modules.
-// Core tools (doc_convert, diagram_render, meta_search) are always enabled;
-// quiz, teaching, and collab default to false unless explicitly enabled.
+// WorkbenchToolsConfig tracks user-installed decoupled optional workbench modules.
+// Core preset tools (doc_convert, diagram_render, meta_search) are always enabled;
+// all optional tools default to false unless explicitly installed via Toolbox.
 type WorkbenchToolsConfig struct {
-	Quiz     bool `json:"quiz"`
-	Memory   bool `json:"memory"`
-	Resume   bool `json:"resume"`
-	Teaching bool `json:"teaching"`
-	Collab   bool `json:"collab"`
+	Quiz       bool `json:"quiz"`
+	Memory     bool `json:"memory"`
+	Resume     bool `json:"resume"`
+	Teaching   bool `json:"teaching"`
+	Collab     bool `json:"collab"`
+	Scheduler  bool `json:"scheduler"`
+	Planner    bool `json:"planner"`
+	Calculator bool `json:"calculator"`
+}
+
+func (w WorkbenchToolsConfig) ToInstalledIDs() []string {
+	var out []string
+	if w.Calculator {
+		out = append(out, "calculator")
+	}
+	if w.Planner {
+		out = append(out, "planner")
+	}
+	if w.Scheduler {
+		out = append(out, "scheduler")
+	}
+	if w.Resume {
+		out = append(out, "resume")
+	}
+	if w.Quiz {
+		out = append(out, "quiz")
+	}
+	if w.Memory {
+		out = append(out, "memory")
+	}
+	if w.Teaching {
+		out = append(out, "teaching")
+	}
+	if w.Collab {
+		out = append(out, "collab")
+	}
+	return out
+}
+
+func WorkbenchToolsFromInstalledIDs(ids []string) WorkbenchToolsConfig {
+	var cfg WorkbenchToolsConfig
+	for _, raw := range ids {
+		switch strings.ToLower(strings.TrimSpace(raw)) {
+		case "quiz":
+			cfg.Quiz = true
+		case "memory":
+			cfg.Memory = true
+		case "resume":
+			cfg.Resume = true
+		case "teaching":
+			cfg.Teaching = true
+		case "collab":
+			cfg.Collab = true
+		case "scheduler":
+			cfg.Scheduler = true
+		case "planner":
+			cfg.Planner = true
+		case "calculator":
+			cfg.Calculator = true
+		}
+	}
+	return cfg
 }
 
 func ParseWorkbenchToolsMap(prefs map[string]any) WorkbenchToolsConfig {
-	cfg := WorkbenchToolsConfig{Resume: true}
+	cfg := WorkbenchToolsConfig{}
 	if prefs == nil {
 		return cfg
+	}
+	if rawList, ok := prefs["installed_tools"].([]any); ok {
+		var ids []string
+		for _, v := range rawList {
+			if s, ok := v.(string); ok {
+				ids = append(ids, s)
+			}
+		}
+		return WorkbenchToolsFromInstalledIDs(ids)
 	}
 	raw, ok := prefs["workbench_tools"]
 	if !ok || raw == nil {
@@ -101,19 +167,132 @@ func ParseWorkbenchToolsMap(prefs map[string]any) WorkbenchToolsConfig {
 		if v, ok := m["collab"].(bool); ok {
 			cfg.Collab = v
 		}
+		if v, ok := m["scheduler"].(bool); ok {
+			cfg.Scheduler = v
+		}
+		if v, ok := m["planner"].(bool); ok {
+			cfg.Planner = v
+		}
+		if v, ok := m["calculator"].(bool); ok {
+			cfg.Calculator = v
+		}
 	case WorkbenchToolsConfig:
 		return m
 	}
 	return cfg
 }
 
-func (s *Service) ResolveUserWorkbenchTools(uid string) WorkbenchToolsConfig {
-	if s != nil && uid != "" && !strings.HasPrefix(uid, "client_") {
-		if us, _, _, err := s.loadRawUserSettings(uid); err == nil && us != nil && us.Prefs != nil {
-			if _, hasExplicit := us.Prefs["workbench_tools"]; hasExplicit {
-				return ParseWorkbenchToolsMap(us.Prefs)
+var validOptionalToolSet = map[string]bool{
+	"quiz":       true,
+	"memory":     true,
+	"resume":     true,
+	"teaching":   true,
+	"collab":     true,
+	"scheduler":  true,
+	"planner":    true,
+	"calculator": true,
+}
+
+func (s *Service) ListInstalledTools(uid string) ([]string, error) {
+	if s == nil || s.store == nil || s.store.DB == nil || !isRegisteredUserID(uid) {
+		return nil, nil
+	}
+	rows, err := s.store.DB.Query(`SELECT tool_id FROM toolbox_installs WHERE user_id = ? AND enabled = 1 ORDER BY tool_id ASC`, uid)
+	if err == nil {
+		var ids []string
+		for rows.Next() {
+			var id string
+			if rows.Scan(&id) == nil && validOptionalToolSet[id] {
+				ids = append(ids, id)
 			}
 		}
+		rows.Close()
+		if len(ids) > 0 {
+			return ids, nil
+		}
+	}
+	if us, _, exists, err := s.loadRawUserSettings(uid); err == nil && exists && us != nil && us.Prefs != nil {
+		migrated, _ := us.Prefs["toolbox_migrated"].(bool)
+		if !migrated {
+			var legacy WorkbenchToolsConfig
+			if _, has := us.Prefs["workbench_tools"]; has {
+				legacy = ParseWorkbenchToolsMap(us.Prefs)
+			} else if _, has := us.Prefs["installed_tools"]; has {
+				legacy = ParseWorkbenchToolsMap(us.Prefs)
+			}
+			legacyIDs := legacy.ToInstalledIDs()
+			if len(legacyIDs) > 0 {
+				_, synced, _ := s.SetToolsInstalled(uid, legacyIDs, nil, true)
+				return synced, nil
+			}
+			// Mark migrated cleanly with empty install list (preset-only default)
+			_, _ = s.UpdateUserSettings(uid, UserSettingsUpdate{Prefs: map[string]any{"toolbox_migrated": true}})
+		}
+	}
+	return []string{}, nil
+}
+
+func (s *Service) SetToolsInstalled(uid string, toolIDs []string, versionMap map[string]string, install bool) (WorkbenchToolsConfig, []string, error) {
+	if !isRegisteredUserID(uid) {
+		return WorkbenchToolsConfig{}, nil, ErrUnauthorized
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	for _, raw := range toolIDs {
+		id := strings.ToLower(strings.TrimSpace(raw))
+		if !validOptionalToolSet[id] {
+			continue
+		}
+		if install {
+			ver := "2.0.0"
+			if versionMap != nil && strings.TrimSpace(versionMap[id]) != "" {
+				ver = strings.TrimSpace(versionMap[id])
+			}
+			_, err := s.store.DB.Exec(`
+				INSERT INTO toolbox_installs (user_id, tool_id, version, enabled, installed_at, updated_at)
+				VALUES (?, ?, ?, 1, ?, ?)
+				ON CONFLICT(user_id, tool_id) DO UPDATE SET
+					version = excluded.version,
+					enabled = 1,
+					updated_at = excluded.updated_at
+			`, uid, id, ver, now, now)
+			if err != nil {
+				return WorkbenchToolsConfig{}, nil, err
+			}
+		} else {
+			if _, err := s.store.DB.Exec(`DELETE FROM toolbox_installs WHERE user_id = ? AND tool_id = ?`, uid, id); err != nil {
+				return WorkbenchToolsConfig{}, nil, err
+			}
+		}
+	}
+
+	rows, err := s.store.DB.Query(`SELECT tool_id FROM toolbox_installs WHERE user_id = ? AND enabled = 1 ORDER BY tool_id ASC`, uid)
+	if err != nil {
+		return WorkbenchToolsConfig{}, nil, err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil && validOptionalToolSet[id] {
+			ids = append(ids, id)
+		}
+	}
+	rows.Close()
+
+	cfg := WorkbenchToolsFromInstalledIDs(ids)
+	_, _ = s.UpdateUserSettings(uid, UserSettingsUpdate{
+		Prefs: map[string]any{
+			"toolbox_migrated": true,
+			"installed_tools":  ids,
+			"workbench_tools":  cfg,
+		},
+	})
+	return cfg, ids, nil
+}
+
+func (s *Service) ResolveUserWorkbenchTools(uid string) WorkbenchToolsConfig {
+	if s != nil && isRegisteredUserID(uid) {
+		ids, _ := s.ListInstalledTools(uid)
+		return WorkbenchToolsFromInstalledIDs(ids)
 	}
 	if s != nil && s.cfg != nil {
 		if snap := s.cfg.Snapshot(); snap.Prefs != nil {
@@ -122,7 +301,7 @@ func (s *Service) ResolveUserWorkbenchTools(uid string) WorkbenchToolsConfig {
 			}
 		}
 	}
-	return WorkbenchToolsConfig{Resume: true}
+	return WorkbenchToolsConfig{}
 }
 
 const metaSearchCfgKey ctxKey = "logos_auth_metasearch_cfg"

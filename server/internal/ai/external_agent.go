@@ -165,6 +165,8 @@ func (a *Assistant) RunExternalAgent(ctx context.Context, req ExternalAgentReque
 
 	var visibleOut strings.Builder
 	var accPromptTok, accCompletionTok int64
+	var accSumPromptTok, accSumCachedTok int64
+	var anyCacheReported bool
 	var accCost float64
 	var accGenMs int64
 	toolCallsCount := 0
@@ -220,6 +222,11 @@ func (a *Assistant) RunExternalAgent(ctx context.Context, req ExternalAgentReque
 
 		if usage.PromptTokens > 0 {
 			accPromptTok = usage.PromptTokens
+			accSumPromptTok += usage.PromptTokens
+		}
+		if usage.CacheReported {
+			anyCacheReported = true
+			accSumCachedTok += usage.CachedPromptTokens
 		}
 		accCompletionTok += usage.CompletionTokens
 		accCost += usage.Cost
@@ -311,6 +318,11 @@ func (a *Assistant) RunExternalAgent(ctx context.Context, req ExternalAgentReque
 			}
 			if sumUsage.PromptTokens > 0 {
 				accPromptTok = sumUsage.PromptTokens
+				accSumPromptTok += sumUsage.PromptTokens
+			}
+			if sumUsage.CacheReported {
+				anyCacheReported = true
+				accSumCachedTok += sumUsage.CachedPromptTokens
 			}
 			accCompletionTok += sumUsage.CompletionTokens
 			accCost += sumUsage.Cost
@@ -348,15 +360,17 @@ func (a *Assistant) RunExternalAgent(ctx context.Context, req ExternalAgentReque
 		tps = math.Round((float64(outTok)/(float64(genMs)/1000.0))*10) / 10
 	}
 	metrics := TurnMetrics{
-		PromptTokens:     inTok,
-		CompletionTokens: outTok,
-		TotalTokens:      inTok + outTok,
-		TokensPerSec:     tps,
-		Cost:             EstimateModelCostCNY(snap.LLMModel, inTok, outTok, accCost),
-		DurationMs:       durMs,
-		ToolCallsCount:   toolCallsCount,
-		Model:            snap.LLMModel,
-		CreatedAt:        time.Now().UTC().Format(time.RFC3339),
+		PromptTokens:       inTok,
+		CachedPromptTokens: accSumCachedTok,
+		CacheHitRate:       computeCacheHitRate(accSumPromptTok, accSumCachedTok, anyCacheReported),
+		CompletionTokens:   outTok,
+		TotalTokens:        inTok + outTok,
+		TokensPerSec:       tps,
+		Cost:               EstimateModelCostCNY(snap.LLMModel, inTok, outTok, accCost),
+		DurationMs:         durMs,
+		ToolCallsCount:     toolCallsCount,
+		Model:              snap.LLMModel,
+		CreatedAt:          time.Now().UTC().Format(time.RFC3339),
 	}
 
 	return &ExternalAgentResult{

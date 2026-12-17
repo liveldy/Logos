@@ -12,6 +12,7 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from calculator_engine import eval_calculator
 from diagram_worker import render_mathplot_py, render_schemdraw
 from doc_converter import convert_document, get_pdf_info
 from image_diagram import convert_image_to_diagram
@@ -136,6 +137,11 @@ class WorkerHandler(BaseHTTPRequestHandler):
                 target_engine = str(data.get("target_engine", "auto") or "auto")
                 hints = str(data.get("hints", "") or "")
                 res = convert_image_to_diagram(file_path, target_engine=target_engine, hints=hints)
+                self._send_json(200, {"ok": True, **res})
+                return
+
+            if self.path == "/calculator/eval":
+                res = eval_calculator(data)
                 self._send_json(200, {"ok": True, **res})
                 return
 
