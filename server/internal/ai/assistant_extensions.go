@@ -945,22 +945,26 @@ phone: 电话
 email: 邮箱
 location: 城市
 website: 主页链接
+avatar: 照片URL或资源仓链接(https://... 或 vault://uploads/xxx.jpg)
 summary: 个人总结
 @end
 @split cols="34%,66%" ... @left ... @right ... @end
 @table title="表格标题" cols="20%,30%,20%,30%" border="solid"
 @header 列1 | 列2 | 列3 | 列4
-| {bold}字段 | {{profile.name}} | {colspan=2}自定义合并单元格内容 |
+| {bold}字段 | {{profile.name}} | {rowspan=3;align=center}![证件照]({{profile.avatar}}) |
+| {bold}核心成果 | {colspan=2}自定义合并单元格内容 |
 @end
+@image src="vault://uploads/avatar.jpg" alt="证件照" width="110px" align="center" caption="照片"
 @section title="章节标题" layout="cards|timeline|grid|table|kv_table|bullets|text" cols="50%,50%"
 @item title="单位" subtitle="职位" period="时间" badge="标签" ... @end
 @card title="卡片" tag="指标" ... @end
 @end`
 		out := map[string]any{
-			"ok":            true,
-			"presets":       presets,
-			"dsl_syntax":    dslSyntax,
-			"kb_strict_tip": "知识库简历文档只能包含单个 ```resume 代码块，块前后不能有任何字符。",
+			"ok":               true,
+			"presets":          presets,
+			"dsl_syntax":       dslSyntax,
+			"vault_image_tip":  "支持外链 https://... 与 Logos 资源仓内部链接 vault://uploads/<路径>、vault://artifacts/<路径> 或 /api/auth/storage/download?scope=...&path=...；可先调用 workspace_list_files 查找用户资源仓图片文件。也可直接接收用户粘贴的 ```resume 代码并传给 resume_build_and_preview(custom_dsl=...)。",
+			"kb_strict_tip":    "知识库简历文档只能包含单个 ```resume 代码块，块前后不能有任何字符。",
 		}
 		b, _ := json.Marshal(out)
 		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("返回 %d 种简历预设模板与 DSL 规范", len(presets))}, nil, nil

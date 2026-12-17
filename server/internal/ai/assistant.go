@@ -2611,7 +2611,7 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID 
 	}
 	resumeLine := "   - 简历工作台（resume_list_presets / resume_build_and_preview / resume_save_kb / resume_export_pdf）：【当前已在工作台设置中禁用】请勿调用；如用户需要生成或导出简历，请引导在「设置 -> 工作台」启用「简历」。"
 	if wb.Resume {
-		resumeLine = "   - 简历工作台（resume_list_presets / resume_build_and_preview / resume_save_kb / resume_export_pdf）：【当前已在工作台启用】支持预设框架模板（classic_table / modern_split / academic_cv / executive_grid / compact_onepage）填表与自定义 Logos 简历语言 DSL（@resume / @profile / @table / @split / @left / @right / @section / @item / @card / {colspan=N} / {rowspan=N}）制作独特表格简历并导出 A4 PDF。【严格注意】将简历保存为知识库文档时，简历属于特殊格式文档，文档内只能包含单一 ```resume ... ``` 代码块，绝不能包含标题、说明等任何额外文本。"
+		resumeLine = "   - 简历工作台（resume_list_presets / resume_build_and_preview / resume_save_kb / resume_export_pdf）：【当前已在工作台启用】工作台仅用于模板/主题选用与表单填表，**所有自定义结构化排版与 Logos 简历语言代码（@resume / @profile / @table / @split / @left / @right / @section / @item / @card / @image / ![描述](url) / {colspan=N} / {rowspan=N}）均由你（助手）全权编写与定制**；若用户直接发来编写好的格式化 ```resume 代码，也可直接解析并传给 `resume_build_and_preview(custom_dsl=...)` 渲染或 `resume_save_kb` 归档。支持外链图像及 Logos 资源仓内部图像链接（`vault://uploads/...`、`vault://artifacts/...`、`/api/auth/storage/download?...`，可结合 `workspace_list_files` 查询人像照片等资源），支持固定 A4 排版与 PDF 导出。【严格注意】将简历保存为知识库文档时，简历属于特殊格式文档，文档内只能包含单一 ```resume ... ``` 代码块，绝不能包含标题、说明等任何额外文本。"
 	}
 	friendLine := ""
 	if a.socialMgr != nil && ownerID != "" && !strings.HasPrefix(ownerID, "client_") {

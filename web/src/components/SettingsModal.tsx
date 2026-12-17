@@ -70,6 +70,7 @@ import { ttsPlayer } from '../utils/ttsPlayer';
 import { CustomSelect } from './CustomSelect';
 import { useDialog } from './DialogContext';
 import { MetaSearchSettingsSection } from './MetaSearchSettingsSection';
+import { dispatchOpenWebPreview } from './WebPreviewModal';
 
 interface Props {
   cloudUser: CloudUser | null;
@@ -113,7 +114,63 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
 
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [downloadingUpdate, setDownloadingUpdate] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState<{
+    filename: string;
+    received: number;
+    total: number;
+    percent: number;
+  } | null>(null);
+  const downloadTaskIdRef = useRef<string>('');
   const [updateInfo, setUpdateInfo] = useState<UpdateManifest | null>(null);
+
+  useEffect(() => {
+    const handleProgressPayload = (d: any) => {
+      if (!d || typeof d !== 'object') return;
+      const fname = String(d.filename || '');
+      const received = Number(d.received || 0);
+      const total = Number(d.total || 0);
+      const pct = Number(d.percent || (total > 0 ? Math.round((received * 100) / total) : 0));
+      const done = Boolean(d.done);
+      const errMsg = String(d.error || '');
+
+      if (downloadTaskIdRef.current) {
+        if (done) {
+          if (errMsg) {
+            taskStatus.fail(downloadTaskIdRef.current, errMsg);
+          } else {
+            taskStatus.finish(downloadTaskIdRef.current, tx(`更新包下载完成：${fname}`, `Download completed: ${fname}`));
+          }
+          downloadTaskIdRef.current = '';
+        } else {
+          taskStatus.update(downloadTaskIdRef.current, {
+            progress: pct,
+            detail: `${fname} · ${pct}%`,
+          });
+        }
+      }
+
+      if (done) {
+        setDownloadingUpdate(false);
+        setDownloadProgress(null);
+        if (errMsg) {
+          dialog.toast(errMsg, 'error');
+        }
+      } else {
+        setDownloadProgress({ filename: fname, received, total, percent: pct });
+      }
+    };
+
+    const onDomEvt = (e: Event) => {
+      handleProgressPayload((e as CustomEvent)?.detail);
+    };
+    window.addEventListener('logos-update-download-progress', onDomEvt);
+    const rt = (window as any).runtime;
+    const unsubWails = rt?.EventsOn ? rt.EventsOn('logos-update-download-progress', handleProgressPayload) : undefined;
+    return () => {
+      window.removeEventListener('logos-update-download-progress', onDomEvt);
+      if (typeof unsubWails === 'function') unsubWails();
+    };
+  }, [dialog, tx]);
 
   type SettingsSectionId = 'general' | 'models' | 'assistant' | 'archive' | 'linguistics' | 'speech' | 'search' | 'workbench' | 'notifications' | 'about';
   const [activeTab, setActiveTab] = useState<SettingsSectionId>('general');
@@ -412,7 +469,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     const targetVer = IS_PORTABLE_EDITION
       ? updateInfo.portable?.version || updateInfo.portable_latest_version || updateInfo.latest_version
       : updateInfo.latest_version;
-    const targetUrl = asset?.url || updateInfo.github_releases_url;
+    const targetUrl = asset?.url || '';
     const filename =
       asset?.filename ||
       (IS_PORTABLE_EDITION
@@ -421,26 +478,116 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
           ? `Logos-v${targetVer}.apk`
           : `Logos-v${targetVer}-Setup.exe`);
 
-    if (window.go?.main?.App?.DownloadAndOpenUpdate && asset?.url) {
-      setDownloadingUpdate(true);
-      const taskId = taskStatus.start({ title: tx(`下载更新 v${targetVer}`, `Download Update v${targetVer}`), detail: filename });
-      try {
-        const out = await window.go.main.App.DownloadAndOpenUpdate(asset.url, filename);
-        taskStatus.finish(taskId, tx(`更新包下载完成：${filename}`, `Download completed: ${filename}`));
-        dialog.toast(IS_PORTABLE_EDITION ? tx(`便携版新包已下载并定位：${out}`, `Portable package ready: ${out}`) : tx(`已下载并启动安装程序：${out}`, `Installer downloaded and launched: ${out}`), 'success');
-      } catch (e: any) {
-        taskStatus.fail(taskId, e?.message || tx('更新下载失败', 'Update download failed'));
-        dialog.toast(e.message || tx('更新下载失败', 'Update download failed'), 'error');
-      } finally {
-        setDownloadingUpdate(false);
+    if (!targetUrl) {
+      if (updateInfo.github_releases_url) {
+        dispatchOpenWebPreview({
+          url: updateInfo.github_releases_url,
+          title: tx(`Logos v${targetVer} 发行说明`, `Logos v${targetVer} Releases`),
+        });
+      } else {
+        dialog.toast(tx('暂未检测到直连更新包地址', 'No direct update package URL available'), 'warn');
       }
       return;
     }
-    if (window.LogosAndroidBridge?.openExternalUrl) {
-      window.LogosAndroidBridge.openExternalUrl(targetUrl);
+
+    if (window.go?.main?.App?.DownloadAndOpenUpdate) {
+      setDownloadingUpdate(true);
+      setDownloadProgress({ filename, received: 0, total: asset?.size_bytes || 0, percent: 0 });
+      const taskId = taskStatus.start({ title: tx(`下载更新 v${targetVer}`, `Download Update v${targetVer}`), detail: filename });
+      downloadTaskIdRef.current = taskId;
+      try {
+        const out = await window.go.main.App.DownloadAndOpenUpdate(targetUrl, filename);
+        taskStatus.finish(taskId, tx(`更新包下载完成：${filename}`, `Download completed: ${filename}`));
+        downloadTaskIdRef.current = '';
+        dialog.toast(
+          IS_PORTABLE_EDITION
+            ? tx(`便携版新包已下载并定位：${out}`, `Portable package ready: ${out}`)
+            : tx(`已下载并启动安装程序：${out}`, `Installer downloaded and launched: ${out}`),
+          'success',
+        );
+      } catch (e: any) {
+        taskStatus.fail(taskId, e?.message || tx('更新下载失败', 'Update download failed'));
+        downloadTaskIdRef.current = '';
+        dialog.toast(e?.message || tx('更新下载失败', 'Update download failed'), 'error');
+      } finally {
+        setDownloadingUpdate(false);
+        setDownloadProgress(null);
+      }
       return;
     }
-    window.open(targetUrl, '_blank', 'noopener');
+
+    if (window.LogosAndroidBridge?.downloadAndInstallUpdate) {
+      setDownloadingUpdate(true);
+      setDownloadProgress({ filename, received: 0, total: asset?.size_bytes || 0, percent: 0 });
+      downloadTaskIdRef.current = taskStatus.start({
+        title: tx(`应用内下载更新 v${targetVer}`, `In-app Update v${targetVer}`),
+        detail: filename,
+      });
+      window.LogosAndroidBridge.downloadAndInstallUpdate(targetUrl, filename);
+      return;
+    }
+
+    // In-app browser streaming download with progress (never jumps external tab)
+    setDownloadingUpdate(true);
+    setDownloadProgress({ filename, received: 0, total: asset?.size_bytes || 0, percent: 0 });
+    const taskId = taskStatus.start({
+      title: tx(`应用内下载安装包 v${targetVer}`, `Downloading v${targetVer}`),
+      detail: filename,
+    });
+    downloadTaskIdRef.current = taskId;
+    try {
+      const resp = await fetch(targetUrl);
+      if (!resp.ok) {
+        throw new Error(`HTTP ${resp.status}`);
+      }
+      const total = Number(resp.headers.get('Content-Length') || asset?.size_bytes || 0);
+      let blob: Blob;
+      if (resp.body && typeof resp.body.getReader === 'function') {
+        const reader = resp.body.getReader();
+        const chunks: BlobPart[] = [];
+        let received = 0;
+        let lastUi = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) {
+            chunks.push(value);
+            received += value.byteLength;
+            const now = Date.now();
+            if (now - lastUi >= 100) {
+              const pct = total > 0 ? Math.min(100, Math.round((received * 100) / total)) : 0;
+              setDownloadProgress({ filename, received, total, percent: pct });
+              taskStatus.update(taskId, { progress: pct, detail: `${filename} · ${pct}%` });
+              lastUi = now;
+            }
+          }
+        }
+        blob = new Blob(chunks, { type: resp.headers.get('Content-Type') || 'application/octet-stream' });
+      } else {
+        blob = await resp.blob();
+      }
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objUrl;
+      a.download = filename;
+      a.dataset.allowExternal = 'true';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        a.remove();
+        URL.revokeObjectURL(objUrl);
+      }, 1500);
+      taskStatus.finish(taskId, tx(`下载完成：${filename}`, `Downloaded: ${filename}`));
+      dialog.toast(tx(`更新包已下载至本地：${filename}`, `Update package downloaded: ${filename}`), 'success');
+    } catch (e: any) {
+      taskStatus.fail(taskId, e?.message || tx('更新下载失败', 'Update download failed'));
+      dialog.toast(e?.message || tx('更新下载失败', 'Update download failed'), 'error');
+    } finally {
+      downloadTaskIdRef.current = '';
+      setDownloadingUpdate(false);
+      setDownloadProgress(null);
+    }
   };
 
   const saveConfig = async () => {
@@ -2188,6 +2335,24 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                       </a>
                     </div>
                   </div>
+                  {downloadProgress && (
+                    <div style={{ marginTop: 8, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg-elevated)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 5 }}>
+                        <span className="mono">{downloadProgress.filename}</span>
+                        <span>
+                          {downloadProgress.percent}%
+                          {downloadProgress.total > 0
+                            ? ` (${(downloadProgress.received / 1048576).toFixed(1)} / ${(downloadProgress.total / 1048576).toFixed(1)} MB)`
+                            : downloadProgress.received > 0
+                              ? ` (${(downloadProgress.received / 1048576).toFixed(1)} MB)`
+                              : ''}
+                        </span>
+                      </div>
+                      <div className="reading-info-progress-track">
+                        <div className="reading-info-progress-fill" style={{ width: `${downloadProgress.percent}%` }} />
+                      </div>
+                    </div>
+                  )}
                   {updateInfo.changelog && (
                     <div style={{ marginTop: 8, color: 'var(--text-muted)', whiteSpace: 'pre-line', lineHeight: 1.55 }}>
                       {updateInfo.changelog}

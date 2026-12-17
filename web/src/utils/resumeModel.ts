@@ -1,3 +1,5 @@
+import { api, getAuthToken, getClientId, getDefaultServerUrl, resolveArtifactUrl } from '../api';
+
 export interface ResumePresetInfo {
   id: 'classic_table' | 'modern_split' | 'academic_cv' | 'executive_grid' | 'compact_onepage';
   name: string;
@@ -123,12 +125,18 @@ export interface ResumeCardEntry {
 export type ResumeBlockLayout = 'cards' | 'timeline' | 'grid' | 'table' | 'kv_table' | 'bullets' | 'text';
 
 export interface ResumeBlock {
-  kind: 'table' | 'section' | 'split';
+  kind: 'table' | 'section' | 'split' | 'image';
   title?: string;
   layout?: ResumeBlockLayout;
   cols?: string[];
   border?: string;
   compact?: boolean;
+  src?: string;
+  alt?: string;
+  width?: string;
+  height?: string;
+  align?: 'left' | 'center' | 'right';
+  caption?: string;
   rows?: ResumeTableRow[];
   items?: ResumeItemEntry[];
   cards?: ResumeCardEntry[];
@@ -159,6 +167,98 @@ export function resolveResumePalette(theme?: string, customAccent?: string) {
     ...base,
     primary: RE_SAFE_HEX.test(acc) ? acc : base.primary,
   };
+}
+
+export function isSafeResumeImageURL(raw?: string): boolean {
+  const u = (raw || '').trim();
+  if (!u) return false;
+  const low = u.toLowerCase();
+  return (
+    low.startsWith('http://') ||
+    low.startsWith('https://') ||
+    low.startsWith('data:image/') ||
+    low.startsWith('vault://') ||
+    low.startsWith('/api/auth/storage/download') ||
+    low.startsWith('/uploads/') ||
+    low.startsWith('/artifacts/')
+  );
+}
+
+export function resolveResumeImageUrl(raw?: string): string {
+  const u = (raw || '').trim();
+  if (!u || !isSafeResumeImageURL(u)) return '';
+  const low = u.toLowerCase();
+  if (low.startsWith('data:image/')) return u;
+  if (low.startsWith('vault://')) {
+    const rest = u.slice('vault://'.length).replace(/^\/+/, '');
+    const slash = rest.indexOf('/');
+    if (slash > 0) {
+      const scope = rest.slice(0, slash).toLowerCase() === 'artifacts' ? 'artifacts' : 'uploads';
+      const rel = rest.slice(slash + 1);
+      if (rel) return api.getCloudStorageDownloadUrl(scope, rel, false);
+    }
+    return '';
+  }
+  if (u.includes('/api/auth/storage/download')) {
+    try {
+      const base = getDefaultServerUrl();
+      const parsed = new URL(u, base);
+      const q = new URLSearchParams(parsed.search);
+      const tok = getAuthToken();
+      if (tok) {
+        q.set('token', tok);
+        q.delete('client_id');
+      } else if (!q.get('client_id')) {
+        q.set('client_id', getClientId());
+      }
+      return `${base.replace(/\/+$/, '')}/api/auth/storage/download?${q.toString()}`;
+    } catch {
+      return resolveArtifactUrl(u);
+    }
+  }
+  if (low.startsWith('/artifacts/') || low.startsWith('/uploads/')) {
+    return resolveArtifactUrl(u);
+  }
+  return u;
+}
+
+const RE_MD_IMG = /!\[([^\]]*)\]\(([^\s)]+)\)/g;
+
+export async function inlineResumeImagesForDesktopPDF(htmlDoc: string): Promise<string> {
+  const imgSrcMatches = Array.from(htmlDoc.matchAll(/<img([^>]*)\ssrc="([^"]+)"([^>]*)>/gi));
+  if (imgSrcMatches.length === 0) return htmlDoc;
+  const cache = new Map<string, string>();
+  await Promise.all(
+    Array.from(new Set(imgSrcMatches.map((m) => m[2]))).map(async (srcUrl) => {
+      if (!srcUrl || srcUrl.startsWith('data:')) return;
+      const decodedUrl = srcUrl.replace(/&amp;/g, '&');
+      const ctrl = new AbortController();
+      const t = window.setTimeout(() => ctrl.abort(), 5000);
+      try {
+        const resp = await fetch(decodedUrl, { signal: ctrl.signal });
+        if (!resp.ok) return;
+        const blob = await resp.blob();
+        if (blob.size > 8 * 1024 * 1024) return;
+        const dataUrl = await new Promise<string>((resolve) => {
+          const fr = new FileReader();
+          fr.onload = () => resolve(typeof fr.result === 'string' ? fr.result : '');
+          fr.onerror = () => resolve('');
+          fr.readAsDataURL(blob);
+        });
+        if (dataUrl) cache.set(srcUrl, dataUrl);
+      } catch {
+        // leave src intact if fetch blocked
+      } finally {
+        window.clearTimeout(t);
+      }
+    }),
+  );
+  if (cache.size === 0) return htmlDoc;
+  return htmlDoc.replace(/<img([^>]*)\ssrc="([^"]+)"([^>]*)>/gi, (full, pre, srcUrl, post) => {
+    const dataUri = cache.get(srcUrl);
+    if (!dataUri) return full;
+    return `<img${pre} src="${escapeHTMLText(dataUri)}"${post}>`;
+  });
 }
 
 export function extractResumeBlock(markdown: string): { isResume: boolean; body: string; error?: string } {
@@ -548,6 +648,32 @@ export function parseResumeDSL(raw: string, resolveVars = true): { spec: ResumeS
       mode = 'table';
       continue;
     }
+    if (ln === '@image' || ln.startsWith('@image ')) {
+      flushBlock();
+      const attrs = parseDirectiveAttrs(ln.slice(6));
+      const imgBlk: ResumeBlock = {
+        kind: 'image',
+        title: attrs.title || '',
+        src: maybeInterp(attrs.src || ''),
+        alt: attrs.alt || '',
+        width: attrs.width || '',
+        height: attrs.height || '',
+        align: (attrs.align as 'left' | 'center' | 'right') || 'center',
+        caption: attrs.caption || '',
+      };
+      if (inSplit && curSplit) {
+        if (splitSide === 'left') {
+          curSplit.left_blocks = curSplit.left_blocks || [];
+          curSplit.left_blocks.push(imgBlk);
+        } else {
+          curSplit.right_blocks = curSplit.right_blocks || [];
+          curSplit.right_blocks.push(imgBlk);
+        }
+      } else {
+        spec.blocks.push(imgBlk);
+      }
+      continue;
+    }
     if (ln === '@section' || ln.startsWith('@section ')) {
       flushBlock();
       const attrs = parseDirectiveAttrs(ln.slice(8));
@@ -884,6 +1010,17 @@ function serializeCell(cell: ResumeTableCell): string {
 }
 
 function serializeBlock(blk: ResumeBlock): string {
+  if (blk.kind === 'image') {
+    const attrs: string[] = [];
+    if (blk.title) attrs.push(`title="${escapeAttr(blk.title)}"`);
+    if (blk.src) attrs.push(`src="${escapeAttr(blk.src)}"`);
+    if (blk.alt) attrs.push(`alt="${escapeAttr(blk.alt)}"`);
+    if (blk.width) attrs.push(`width="${escapeAttr(blk.width)}"`);
+    if (blk.height) attrs.push(`height="${escapeAttr(blk.height)}"`);
+    if (blk.align) attrs.push(`align="${blk.align}"`);
+    if (blk.caption) attrs.push(`caption="${escapeAttr(blk.caption)}"`);
+    return `@image ${attrs.join(' ')}`.trim();
+  }
   if (blk.kind === 'split') {
     const cols = blk.cols?.length ? ` cols="${blk.cols.join(',')}"` : '';
     const leftStr = (blk.left_blocks || []).map(serializeBlock).join('\n\n');
@@ -967,11 +1104,22 @@ export function escapeHTMLText(s: string): string {
 }
 
 export function formatResumeInlineHTML(raw: string): string {
-  let s = escapeHTMLText(raw);
+  const imgs: string[] = [];
+  const withPlaceholders = String(raw || '').replace(RE_MD_IMG, (tok, altRaw: string, srcRaw: string) => {
+    const resolved = resolveResumeImageUrl(srcRaw);
+    if (!resolved) return tok;
+    const idx = imgs.length;
+    imgs.push(`<img class="rs-inline-img" src="${escapeHTMLText(resolved)}" alt="${escapeHTMLText(altRaw)}" />`);
+    return `@@LOGOS_RS_IMG_${idx}@@`;
+  });
+  let s = escapeHTMLText(withPlaceholders);
   s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>');
   s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
   s = s.replace(/\*\*([^\n*]+)\*\*/g, '<strong>$1</strong>');
   s = s.replace(/\*([^\n*]+)\*/g, '<em>$1</em>');
+  for (let i = 0; i < imgs.length; i += 1) {
+    s = s.replace(`@@LOGOS_RS_IMG_${i}@@`, imgs[i]);
+  }
   return s;
 }
 
@@ -1027,6 +1175,19 @@ export function buildResumeSheetHTML(spec: ResumeSpec): string {
   };
 
   const renderBlock = (b: ResumeBlock): string => {
+    if (b.kind === 'image') {
+      const resolvedSrc = resolveResumeImageUrl(b.src);
+      if (!resolvedSrc) return '';
+      const alignCls = b.align === 'left' || b.align === 'right' || b.align === 'center' ? b.align : 'center';
+      const st: string[] = [];
+      if (b.width && RE_SAFE_DIM.test(b.width)) st.push(`width:${escapeHTMLText(b.width)}`);
+      if (b.height && RE_SAFE_DIM.test(b.height)) st.push(`height:${escapeHTMLText(b.height)}`);
+      const styleAttr = st.length ? ` style="${st.join(';')}"` : '';
+      return `<figure class="rs-figure rs-align-${alignCls}">
+        <img class="rs-block-img" src="${escapeHTMLText(resolvedSrc)}" alt="${escapeHTMLText(b.alt || '')}"${styleAttr} />
+        ${b.caption ? `<figcaption class="rs-fig-cap">${escapeHTMLText(b.caption)}</figcaption>` : ''}
+      </figure>`;
+    }
     if (b.kind === 'split') {
       const cols = b.cols?.length ? b.cols.join(' ') : '34% 66%';
       return `<div class="rs-split" style="grid-template-columns:${escapeHTMLText(cols)};">
@@ -1074,8 +1235,20 @@ export function buildResumeSheetHTML(spec: ResumeSpec): string {
 
   const showSummary =
     spec.profile.summary && spec.meta.header_style !== 'table' && spec.meta.template !== 'modern_split';
-  const avatarSafe =
-    spec.profile.avatar && /^(https?:\/\/|data:image\/)/i.test(spec.profile.avatar) ? spec.profile.avatar : '';
+  const rawAvatar = (spec.profile.avatar || '').trim();
+  const blockContainsImageUrl = (b: ResumeBlock, target: string): boolean => {
+    if (!target) return false;
+    if (b.kind === 'image' && (b.src || '').trim() === target) return true;
+    if (b.rows?.some((r) => r.cells.some((c) => c.text.includes(target)))) return true;
+    if (b.lines?.some((l) => l.includes(target))) return true;
+    if (b.items?.some((it) => it.lines?.some((l) => l.includes(target)))) return true;
+    if (b.cards?.some((cd) => Boolean(cd.body && cd.body.includes(target)))) return true;
+    if (b.left_blocks?.some((cb) => blockContainsImageUrl(cb, target))) return true;
+    if (b.right_blocks?.some((cb) => blockContainsImageUrl(cb, target))) return true;
+    return false;
+  };
+  const showHeaderAvatar = Boolean(rawAvatar) && !spec.blocks.some((b) => blockContainsImageUrl(b, rawAvatar));
+  const avatarSafe = showHeaderAvatar ? resolveResumeImageUrl(rawAvatar) : '';
 
   return `<div class="logos-resume-sheet tpl-${escapeHTMLText(spec.meta.template)}" style="--rs-accent:${escapeHTMLText(pal.primary)};--rs-soft:${escapeHTMLText(pal.softBg)};--rs-border:${escapeHTMLText(pal.border)};--rs-ink:${escapeHTMLText(pal.ink)};--rs-font:${escapeHTMLText(spec.meta.font_size || '10pt')};">
     <header class="rs-header rs-hdr-${escapeHTMLText(spec.meta.header_style || 'banner')}">
@@ -1142,6 +1315,13 @@ export const RESUME_STANDALONE_CSS = `
   .rs-card-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 3px; }
   .rs-card-body { font-size: 8.9pt; color: #334155; line-height: 1.45; }
   .logos-resume-sheet code { font-family: ui-monospace, Consolas, monospace; font-size: 8.5pt; background: #f1f5f9; padding: 0 3px; border-radius: 3px; }
+  .logos-resume-sheet .rs-inline-img { display: block; max-width: 100%; max-height: 112px; width: auto; height: auto; object-fit: cover; border-radius: 4px; margin: 2px auto; }
+  .logos-resume-sheet .rs-figure { margin: 2px 0; display: flex; flex-direction: column; gap: 4px; }
+  .logos-resume-sheet .rs-align-left { align-items: flex-start; }
+  .logos-resume-sheet .rs-align-center { align-items: center; }
+  .logos-resume-sheet .rs-align-right { align-items: flex-end; }
+  .logos-resume-sheet .rs-block-img { max-width: 100%; object-fit: cover; border-radius: 4px; border: 1px solid var(--rs-border, #e2e8f0); }
+  .logos-resume-sheet .rs-fig-cap { font-size: 8.5pt; color: #64748b; }
 `;
 
 export function renderResumeStandaloneHTML(title: string, spec: ResumeSpec): string {

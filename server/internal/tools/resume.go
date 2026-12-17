@@ -2,9 +2,13 @@ package tools
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"html"
+	"mime"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,6 +19,7 @@ import (
 	"github.com/google/uuid"
 
 	"logos-server/internal/auth"
+	"logos-server/internal/config"
 )
 
 // Preset IDs supported by Logos Resume DSL & Workbench.
@@ -139,12 +144,18 @@ type ResumeCardEntry struct {
 }
 
 type ResumeBlock struct {
-	Kind        string            `json:"kind"` // "table" | "section" | "split"
+	Kind        string            `json:"kind"` // "table" | "section" | "split" | "image"
 	Title       string            `json:"title,omitempty"`
 	Layout      string            `json:"layout,omitempty"` // cards | timeline | grid | table | kv_table | bullets | text
 	Cols        []string          `json:"cols,omitempty"`
 	Border      string            `json:"border,omitempty"`
 	Compact     bool              `json:"compact,omitempty"`
+	Src         string            `json:"src,omitempty"`
+	Alt         string            `json:"alt,omitempty"`
+	Width       string            `json:"width,omitempty"`
+	Height      string            `json:"height,omitempty"`
+	Align       string            `json:"align,omitempty"`
+	Caption     string            `json:"caption,omitempty"`
 	Rows        []ResumeTableRow  `json:"rows,omitempty"`
 	Items       []ResumeItemEntry `json:"items,omitempty"`
 	Cards       []ResumeCardEntry `json:"cards,omitempty"`
@@ -198,6 +209,7 @@ var (
 	reMdBold       = regexp.MustCompile(`\*\*([^\n*]+)\*\*`)
 	reMdItalic     = regexp.MustCompile(`\*([^\n*]+)\*`)
 	reMdCode       = regexp.MustCompile("`([^`\\n]+)`")
+	reMdImage      = regexp.MustCompile(`!\[([^\]]*)\]\(([^\s)]+)\)`)
 	reMdLink       = regexp.MustCompile(`\[([^\]]+)\]\((https?://[^\s)]+)\)`)
 )
 
@@ -612,6 +624,30 @@ func ParseResumeDSL(raw string) (*ResumeSpec, error) {
 				Compact: attrs["compact"] == "true" || attrs["compact"] == "1",
 			}
 			mode = modeTable
+			continue
+		}
+		if ln == "@image" || strings.HasPrefix(ln, "@image ") {
+			flushBlock()
+			attrs := parseDirectiveAttrs(strings.TrimPrefix(ln, "@image"))
+			imgBlk := ResumeBlock{
+				Kind:    "image",
+				Title:   attrs["title"],
+				Src:     interpolateProfileVars(attrs["src"], &spec.Profile),
+				Alt:     attrs["alt"],
+				Width:   attrs["width"],
+				Height:  attrs["height"],
+				Align:   attrs["align"],
+				Caption: attrs["caption"],
+			}
+			if inSplit && curSplit != nil {
+				if splitSide == "left" {
+					curSplit.LeftBlocks = append(curSplit.LeftBlocks, imgBlk)
+				} else {
+					curSplit.RightBlocks = append(curSplit.RightBlocks, imgBlk)
+				}
+			} else {
+				spec.Blocks = append(spec.Blocks, imgBlk)
+			}
 			continue
 		}
 		if ln == "@section" || strings.HasPrefix(ln, "@section ") {
@@ -1039,8 +1075,168 @@ func BuildPresetResumeDSL(templateID string, profile *ResumeProfile, themeOverri
 	return strings.TrimSpace(b.String())
 }
 
+func isSafeResumeImageURL(raw string) bool {
+	u := strings.TrimSpace(raw)
+	if u == "" {
+		return false
+	}
+	low := strings.ToLower(u)
+	return strings.HasPrefix(low, "http://") ||
+		strings.HasPrefix(low, "https://") ||
+		strings.HasPrefix(low, "data:image/") ||
+		strings.HasPrefix(low, "vault://") ||
+		strings.HasPrefix(low, "/api/auth/storage/download") ||
+		strings.HasPrefix(low, "/uploads/") ||
+		strings.HasPrefix(low, "/artifacts/")
+}
+
+func resolveServerVaultImageDataURI(cfg *config.Config, ownerID, rawSrc string) string {
+	u := strings.TrimSpace(rawSrc)
+	if u == "" || cfg == nil {
+		return rawSrc
+	}
+	low := strings.ToLower(u)
+	if strings.HasPrefix(low, "data:image/") {
+		return u
+	}
+
+	var scope, rel string
+	if strings.HasPrefix(low, "vault://") {
+		rest := strings.TrimPrefix(u[len("vault://"):], "/")
+		parts := strings.SplitN(rest, "/", 2)
+		if len(parts) == 2 {
+			scope = strings.ToLower(strings.TrimSpace(parts[0]))
+			rel = parts[1]
+		}
+	} else if parsed, err := url.Parse(u); err == nil {
+		p := parsed.Path
+		switch {
+		case p == "/api/auth/storage/download":
+			scope = strings.ToLower(strings.TrimSpace(parsed.Query().Get("scope")))
+			rel = strings.TrimSpace(parsed.Query().Get("path"))
+		case strings.HasPrefix(p, "/uploads/"):
+			scope = "uploads"
+			rel = strings.TrimPrefix(p, "/uploads/")
+		case strings.HasPrefix(p, "/artifacts/"):
+			scope = "artifacts"
+			rel = strings.TrimPrefix(p, "/artifacts/")
+		}
+	}
+	if scope == "" || rel == "" {
+		return u
+	}
+
+	_, uploadsDir, artifactsDir := cfg.UserDirs(ownerID)
+	var baseDir string
+	switch scope {
+	case "uploads":
+		baseDir = uploadsDir
+	case "artifacts":
+		baseDir = artifactsDir
+		if ownerID != "" && strings.HasPrefix(rel, ownerID+"/") {
+			rel = strings.TrimPrefix(rel, ownerID+"/")
+		}
+	default:
+		return u
+	}
+	cleanRel := filepath.Clean(filepath.FromSlash(rel))
+	if cleanRel == "." || strings.HasPrefix(cleanRel, "..") || filepath.IsAbs(cleanRel) {
+		return u
+	}
+	absPath := filepath.Join(baseDir, cleanRel)
+	relCheck, rErr := filepath.Rel(baseDir, absPath)
+	if rErr != nil || strings.HasPrefix(relCheck, "..") {
+		return u
+	}
+	info, err := os.Stat(absPath)
+	if err != nil || info.IsDir() || info.Size() > (8<<20) {
+		return u
+	}
+	data, err := os.ReadFile(absPath)
+	if err != nil || len(data) == 0 {
+		return u
+	}
+	mt := mime.TypeByExtension(strings.ToLower(filepath.Ext(absPath)))
+	if mt == "" {
+		if strings.HasSuffix(strings.ToLower(absPath), ".svg") {
+			mt = "image/svg+xml"
+		} else {
+			mt = http.DetectContentType(data)
+		}
+	}
+	if !strings.HasPrefix(strings.ToLower(mt), "image/") {
+		return u
+	}
+	return "data:" + mt + ";base64," + base64.StdEncoding.EncodeToString(data)
+}
+
+func resolveResumeSpecImages(spec *ResumeSpec, cfg *config.Config, ownerID string) {
+	if spec == nil || cfg == nil {
+		return
+	}
+	if spec.Profile.Avatar != "" {
+		spec.Profile.Avatar = resolveServerVaultImageDataURI(cfg, ownerID, spec.Profile.Avatar)
+	}
+	var walkText func(s string) string
+	walkText = func(s string) string {
+		if !strings.Contains(s, "![") {
+			return s
+		}
+		return reMdImage.ReplaceAllStringFunc(s, func(tok string) string {
+			m := reMdImage.FindStringSubmatch(tok)
+			if len(m) != 3 {
+				return tok
+			}
+			return "![" + m[1] + "](" + resolveServerVaultImageDataURI(cfg, ownerID, m[2]) + ")"
+		})
+	}
+	var walkBlock func(b *ResumeBlock)
+	walkBlock = func(b *ResumeBlock) {
+		if b.Src != "" {
+			b.Src = resolveServerVaultImageDataURI(cfg, ownerID, b.Src)
+		}
+		for ri := range b.Rows {
+			for ci := range b.Rows[ri].Cells {
+				b.Rows[ri].Cells[ci].Text = walkText(b.Rows[ri].Cells[ci].Text)
+			}
+		}
+		for ii := range b.Items {
+			for li := range b.Items[ii].Lines {
+				b.Items[ii].Lines[li] = walkText(b.Items[ii].Lines[li])
+			}
+		}
+		for ci := range b.Cards {
+			b.Cards[ci].Body = walkText(b.Cards[ci].Body)
+		}
+		for li := range b.Lines {
+			b.Lines[li] = walkText(b.Lines[li])
+		}
+		for i := range b.LeftBlocks {
+			walkBlock(&b.LeftBlocks[i])
+		}
+		for i := range b.RightBlocks {
+			walkBlock(&b.RightBlocks[i])
+		}
+	}
+	for i := range spec.Blocks {
+		walkBlock(&spec.Blocks[i])
+	}
+}
+
 func formatResumeInlineHTML(raw string) string {
-	safe := html.EscapeString(raw)
+	var imgs []string
+	replaced := reMdImage.ReplaceAllStringFunc(raw, func(tok string) string {
+		m := reMdImage.FindStringSubmatch(tok)
+		if len(m) != 3 || !isSafeResumeImageURL(m[2]) {
+			return tok
+		}
+		idx := len(imgs)
+		alt := html.EscapeString(m[1])
+		src := html.EscapeString(strings.TrimSpace(m[2]))
+		imgs = append(imgs, `<img class="rs-inline-img" src="`+src+`" alt="`+alt+`" />`)
+		return fmt.Sprintf("@@LOGOS_RS_IMG_%d@@", idx)
+	})
+	safe := html.EscapeString(replaced)
 	safe = reMdLink.ReplaceAllStringFunc(safe, func(tok string) string {
 		m := reMdLink.FindStringSubmatch(tok)
 		if len(m) < 3 {
@@ -1051,6 +1247,9 @@ func formatResumeInlineHTML(raw string) string {
 	safe = reMdCode.ReplaceAllString(safe, `<code>$1</code>`)
 	safe = reMdBold.ReplaceAllString(safe, `<strong>$1</strong>`)
 	safe = reMdItalic.ReplaceAllString(safe, `<em>$1</em>`)
+	for i, imgHTML := range imgs {
+		safe = strings.ReplaceAll(safe, fmt.Sprintf("@@LOGOS_RS_IMG_%d@@", i), imgHTML)
+	}
 	return safe
 }
 
@@ -1078,10 +1277,64 @@ func RenderResumeInnerHTML(spec *ResumeSpec) string {
 	))
 
 	// Render Header unless pure classic_table explicitly keeps compact banner
+	avatarTarget := strings.TrimSpace(spec.Profile.Avatar)
+	var blockHasImageURL func(b ResumeBlock) bool
+	blockHasImageURL = func(b ResumeBlock) bool {
+		if avatarTarget == "" {
+			return false
+		}
+		if b.Kind == "image" && strings.TrimSpace(b.Src) == avatarTarget {
+			return true
+		}
+		for _, r := range b.Rows {
+			for _, c := range r.Cells {
+				if strings.Contains(c.Text, avatarTarget) {
+					return true
+				}
+			}
+		}
+		for _, l := range b.Lines {
+			if strings.Contains(l, avatarTarget) {
+				return true
+			}
+		}
+		for _, it := range b.Items {
+			for _, l := range it.Lines {
+				if strings.Contains(l, avatarTarget) {
+					return true
+				}
+			}
+		}
+		for _, cd := range b.Cards {
+			if strings.Contains(cd.Body, avatarTarget) {
+				return true
+			}
+		}
+		for _, cb := range b.LeftBlocks {
+			if blockHasImageURL(cb) {
+				return true
+			}
+		}
+		for _, cb := range b.RightBlocks {
+			if blockHasImageURL(cb) {
+				return true
+			}
+		}
+		return false
+	}
+	showHeaderAvatar := isSafeResumeImageURL(avatarTarget)
+	if showHeaderAvatar {
+		for _, b := range spec.Blocks {
+			if blockHasImageURL(b) {
+				showHeaderAvatar = false
+				break
+			}
+		}
+	}
 	hdrCls := "rs-header rs-hdr-" + html.EscapeString(spec.Meta.HeaderStyle)
 	out.WriteString(`<header class="` + hdrCls + `">`)
-	if spec.Profile.Avatar != "" && (strings.HasPrefix(spec.Profile.Avatar, "http://") || strings.HasPrefix(spec.Profile.Avatar, "https://") || strings.HasPrefix(spec.Profile.Avatar, "data:image/")) {
-		out.WriteString(`<img class="rs-avatar" src="` + html.EscapeString(spec.Profile.Avatar) + `" alt="avatar" />`)
+	if showHeaderAvatar {
+		out.WriteString(`<img class="rs-avatar" src="` + html.EscapeString(avatarTarget) + `" alt="avatar" />`)
 	}
 	out.WriteString(`<div class="rs-hdr-main">`)
 	if spec.Profile.Name != "" {
@@ -1215,6 +1468,34 @@ func RenderResumeInnerHTML(spec *ResumeSpec) string {
 			}
 			sb.WriteString(`</div></div>`)
 			return sb.String()
+		}
+		if b.Kind == "image" {
+			if !isSafeResumeImageURL(b.Src) {
+				return ""
+			}
+			alignCls := "center"
+			if b.Align == "left" || b.Align == "right" || b.Align == "center" {
+				alignCls = b.Align
+			}
+			var st []string
+			if b.Width != "" && reSafeCSSDim.MatchString(b.Width) {
+				st = append(st, "width:"+html.EscapeString(b.Width))
+			}
+			if b.Height != "" && reSafeCSSDim.MatchString(b.Height) {
+				st = append(st, "height:"+html.EscapeString(b.Height))
+			}
+			styleAttr := ""
+			if len(st) > 0 {
+				styleAttr = ` style="` + strings.Join(st, ";") + `"`
+			}
+			var ib strings.Builder
+			ib.WriteString(`<figure class="rs-figure rs-align-` + alignCls + `">`)
+			ib.WriteString(`<img class="rs-block-img" src="` + html.EscapeString(strings.TrimSpace(b.Src)) + `" alt="` + html.EscapeString(b.Alt) + `"` + styleAttr + ` />`)
+			if b.Caption != "" {
+				ib.WriteString(`<figcaption class="rs-fig-cap">` + html.EscapeString(b.Caption) + `</figcaption>`)
+			}
+			ib.WriteString(`</figure>`)
+			return ib.String()
 		}
 
 		var sb strings.Builder
@@ -1520,6 +1801,35 @@ const ResumePrintCSS = `
     padding: 0 3px;
     border-radius: 3px;
   }
+  .logos-resume-sheet .rs-inline-img {
+    display: block;
+    max-width: 100%;
+    max-height: 112px;
+    width: auto;
+    height: auto;
+    object-fit: cover;
+    border-radius: 4px;
+    margin: 2px auto;
+  }
+  .logos-resume-sheet .rs-figure {
+    margin: 2px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .logos-resume-sheet .rs-align-left { align-items: flex-start; }
+  .logos-resume-sheet .rs-align-center { align-items: center; }
+  .logos-resume-sheet .rs-align-right { align-items: flex-end; }
+  .logos-resume-sheet .rs-block-img {
+    max-width: 100%;
+    object-fit: cover;
+    border-radius: 4px;
+    border: 1px solid var(--rs-border, #e2e8f0);
+  }
+  .logos-resume-sheet .rs-fig-cap {
+    font-size: 8.5pt;
+    color: #64748b;
+  }
 `
 
 // RenderResumeStandaloneHTML wraps the rendered resume inside a print-ready A4 HTML document.
@@ -1690,6 +2000,7 @@ func (e *PDFExporter) exportResumePDF(ctx context.Context, title, resumeBody str
 		return "", "", err
 	}
 	ownerID := auth.UserIDFromContext(ctx)
+	resolveResumeSpecImages(spec, e.cfg, ownerID)
 	_, _, artifactsDir := e.cfg.UserDirs(ownerID)
 	browser := findHeadlessBrowser()
 	if browser == "" {

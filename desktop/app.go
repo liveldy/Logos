@@ -1317,11 +1317,41 @@ func (a *App) DownloadAndOpenUpdate(url, filename string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if _, err := io.Copy(out, resp.Body); err != nil {
-		_ = out.Close()
-		return "", err
+	totalBytes := resp.ContentLength
+	var received int64
+	lastEmit := time.Time{}
+	buf := make([]byte, 32*1024)
+	for {
+		n, rErr := resp.Body.Read(buf)
+		if n > 0 {
+			if _, wErr := out.Write(buf[:n]); wErr != nil {
+				_ = out.Close()
+				return "", wErr
+			}
+			received += int64(n)
+			if time.Since(lastEmit) >= 120*time.Millisecond {
+				pct := 0
+				if totalBytes > 0 {
+					pct = int((received * 100) / totalBytes)
+					if pct > 100 {
+						pct = 100
+					}
+				}
+				a.emitUpdateDownloadProgress(clean, received, totalBytes, pct, false, "")
+				lastEmit = time.Now()
+			}
+		}
+		if rErr == io.EOF {
+			break
+		}
+		if rErr != nil {
+			_ = out.Close()
+			a.emitUpdateDownloadProgress(clean, received, totalBytes, 0, true, rErr.Error())
+			return "", rErr
+		}
 	}
 	_ = out.Close()
+	a.emitUpdateDownloadProgress(clean, received, totalBytes, 100, true, "")
 
 	if !isPortableEdition && strings.HasSuffix(strings.ToLower(outPath), ".exe") {
 		launch := exec.Command(outPath)

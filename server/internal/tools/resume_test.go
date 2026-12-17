@@ -1,6 +1,10 @@
 package tools
 
 import (
+	"encoding/base64"
+	"logos-server/internal/config"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -92,5 +96,58 @@ func TestAllResumePresetsBuildParseAndValidate(t *testing.T) {
 		if spec.Meta.Template != preset.ID || spec.Profile.Name != "李恒" || len(spec.Blocks) == 0 {
 			t.Fatalf("preset %s parsed unexpectedly: %+v", preset.ID, spec)
 		}
+	}
+}
+
+func TestResumeVaultImageResolutionAndImageBlock(t *testing.T) {
+	dataRoot := t.TempDir()
+	cfg := &config.Config{DataDir: dataRoot}
+	ownerID := "resume-vault-test"
+	_, uploadsDir, _ := cfg.UserDirs(ownerID)
+	if err := os.MkdirAll(uploadsDir, 0o755); err != nil {
+		t.Fatalf("mkdir uploads failed: %v", err)
+	}
+	pngBytes, _ := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+	if err := os.WriteFile(filepath.Join(uploadsDir, "avatar.png"), pngBytes, 0o644); err != nil {
+		t.Fatalf("write avatar.png failed: %v", err)
+	}
+
+	dsl := `@resume
+template: custom
+theme: cobalt
+header_style: table
+table_border: solid
+@end
+
+@profile
+name: 林晚晴
+role: 视觉架构师
+avatar: vault://uploads/avatar.png
+@end
+
+@table title="基本信息" cols="22%,48%,30%" border="solid"
+| {bold}姓名 | {{profile.name}} | {align=center}![个人照片]({{profile.avatar}}) |
+@end
+
+@image src="https://example.com/portfolio.jpg" alt="作品集" width="160px" align="center" caption="代表作品预览"
+`
+
+	spec, err := ParseResumeDSL(dsl)
+	if err != nil {
+		t.Fatalf("ParseResumeDSL failed: %v", err)
+	}
+	resolveResumeSpecImages(spec, cfg, ownerID)
+	if !strings.HasPrefix(spec.Profile.Avatar, "data:image/png;base64,") {
+		t.Fatalf("expected vault avatar to resolve to data URI, got: %q", spec.Profile.Avatar)
+	}
+	htmlOut := RenderResumeStandaloneHTML("林晚晴", spec)
+	if !strings.Contains(htmlOut, `data:image/png;base64,`) {
+		t.Fatalf("expected resolved base64 data URI inside rendered HTML")
+	}
+	if strings.Contains(htmlOut, `class="rs-avatar"`) {
+		t.Fatalf("expected header .rs-avatar not to duplicate inline table avatar")
+	}
+	if !strings.Contains(htmlOut, `https://example.com/portfolio.jpg`) || !strings.Contains(htmlOut, `class="rs-block-img"`) || !strings.Contains(htmlOut, `class="rs-inline-img"`) {
+		t.Fatalf("expected both @image block and inline table image in rendered HTML")
 	}
 }

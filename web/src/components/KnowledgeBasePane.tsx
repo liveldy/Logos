@@ -99,6 +99,7 @@ import { MarkdownLatexView } from './MarkdownLatexView';
 import { ResumeRenderer } from './ResumeRenderer';
 import { VisualMarkdownEditor, VisualMarkdownEditorHandle } from './VisualMarkdownEditor';
 import {
+  inlineResumeImagesForDesktopPDF,
   isResumeMarkdownDoc,
   parseResumeDSL,
   renderResumeStandaloneHTML,
@@ -3882,7 +3883,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       if (!webCloudOnly && !cloudUser && isResumeMarkdownDoc(content) && resumeCheck.body && window.go?.main?.App?.DesktopExportHTMLToPDF) {
         const p = parseResumeDSL(resumeCheck.body, true);
         if (p.spec) {
-          const outPath = await window.go.main.App.DesktopExportHTMLToPDF(`${unified.title || 'resume'}.pdf`, renderResumeStandaloneHTML(unified.title, p.spec));
+          const resolvedHtml = await inlineResumeImagesForDesktopPDF(renderResumeStandaloneHTML(unified.title, p.spec));
+          const outPath = await window.go.main.App.DesktopExportHTMLToPDF(`${unified.title || 'resume'}.pdf`, resolvedHtml);
           taskStatus.finish(taskId, tx('本地简历 PDF《{{title}}》导出完成', 'Local Resume PDF "{{title}}" exported', { title: unified.title }));
           dialog.toast(tx(`已导出至本地：${outPath}`, `Saved locally: ${outPath}`), 'success');
           return;

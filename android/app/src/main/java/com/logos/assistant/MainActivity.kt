@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Base64
@@ -38,6 +39,8 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Locale
 
 class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
@@ -256,8 +259,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             initialFriend != null -> "https://logos.local/index.html?add_friend=${Uri.encode(initialFriend)}"
             else -> "https://logos.local/index.html"
         }
-        webView.setDownloadListener { url, _, _, _, _ ->
-            if (url.startsWith("http://") || url.startsWith("https://")) {
+        webView.setDownloadListener { url, _, contentDisposition, _, _ ->
+            if (url.startsWith("https://logos.lmliheng.work/downloads/") || url.lowercase().endsWith(".apk")) {
+                val guessed = android.webkit.URLUtil.guessFileName(url, contentDisposition, "application/vnd.android.package-archive")
+                LogosBridge().downloadAndInstallUpdate(url, guessed)
+            } else if (url.startsWith("http://") || url.startsWith("https://")) {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
             }
         }
@@ -421,6 +427,113 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             if (url.startsWith("http://") || url.startsWith("https://")) {
                 runOnUiThread {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun downloadAndInstallUpdate(url: String, filename: String) {
+            val cleanUrl = url.trim()
+            if (!cleanUrl.startsWith("https://logos.lmliheng.work/downloads/") && !cleanUrl.startsWith("https://github.com/liveldy/Logos/")) {
+                emitUpdateProgress(filename, 0L, 0L, 0, true, "不受信任的更新下载地址")
+                return
+            }
+            val safeName = filename.replace(Regex("[^a-zA-Z0-9.\\u4e00-\\u9fa5_-]+"), "_").ifBlank { "Logos-update.apk" }
+            Thread {
+                try {
+                    var currentUrl = cleanUrl
+                    var conn: HttpURLConnection? = null
+                    for (hop in 0 until 6) {
+                        val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                            instanceFollowRedirects = false
+                            connectTimeout = 15000
+                            readTimeout = 120000
+                            setRequestProperty("User-Agent", "LogosAndroidUpdater/1.9.2")
+                        }
+                        c.connect()
+                        val code = c.responseCode
+                        if (code in 300..399) {
+                            val loc = c.getHeaderField("Location") ?: ""
+                            c.disconnect()
+                            if (loc.isBlank()) throw IllegalStateException("重定向地址为空")
+                            currentUrl = URL(URL(currentUrl), loc).toString()
+                            continue
+                        }
+                        conn = c
+                        break
+                    }
+                    val activeConn = conn ?: throw IllegalStateException("重定向次数过多")
+                    try {
+                        if (activeConn.responseCode >= 400) {
+                            throw IllegalStateException("下载更新失败: HTTP ${activeConn.responseCode}")
+                        }
+                        val total = activeConn.contentLengthLong.coerceAtLeast(0L)
+                        val updatesDir = File(filesDir, "updates").apply { mkdirs() }
+                        val apkFile = File(updatesDir, safeName)
+                        var received = 0L
+                        var lastNotifyMs = 0L
+                        activeConn.inputStream.use { input ->
+                            FileOutputStream(apkFile).use { output ->
+                                val buf = ByteArray(32 * 1024)
+                                while (true) {
+                                    val n = input.read(buf)
+                                    if (n <= 0) break
+                                    output.write(buf, 0, n)
+                                    received += n
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastNotifyMs >= 150L) {
+                                        val pct = if (total > 0) ((received * 100L) / total).toInt().coerceIn(0, 100) else 0
+                                        emitUpdateProgress(safeName, received, total, pct, false, "")
+                                        lastNotifyMs = now
+                                    }
+                                }
+                            }
+                        }
+                        emitUpdateProgress(safeName, received, total, 100, true, "")
+                        runOnUiThread {
+                            try {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                                    Toast.makeText(this@MainActivity, "请先授予 Logos 安装应用权限后再安装", Toast.LENGTH_LONG).show()
+                                    val permIntent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    startActivity(permIntent)
+                                } else {
+                                    val apkUri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", apkFile)
+                                    val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(apkUri, "application/vnd.android.package-archive")
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    startActivity(installIntent)
+                                }
+                            } catch (ie: Exception) {
+                                Toast.makeText(this@MainActivity, "拉起安装器失败: ${ie.message}", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    } finally {
+                        activeConn.disconnect()
+                    }
+                } catch (e: Exception) {
+                    emitUpdateProgress(safeName, 0L, 0L, 0, true, e.message ?: "下载失败")
+                }
+            }.start()
+        }
+
+        private fun emitUpdateProgress(filename: String, received: Long, total: Long, percent: Int, done: Boolean, error: String) {
+            val payload = JSONObject().apply {
+                put("filename", filename)
+                put("received", received)
+                put("total", total)
+                put("percent", percent)
+                put("done", done)
+                put("error", error)
+            }.toString()
+            runOnUiThread {
+                if (::webView.isInitialized) {
+                    webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('logos-update-download-progress',{detail:$payload}));",
+                        null
+                    )
                 }
             }
         }

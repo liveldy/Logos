@@ -204,7 +204,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.9.1"
+const CurrentAppVersion = "1.9.2"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -439,6 +439,7 @@ func corsMiddleware(next http.Handler) http.Handler {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Caller, X-Client-ID, X-Share-API-Token, X-API-Key, X-Holos-Callback-Token, X-Holos-Actor-Id, X-Holos-Actor-Name")
+		w.Header().Set("Access-Control-Expose-Headers", "Content-Length, Content-Disposition")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -1663,7 +1664,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.0.18"
+	portableVer := "1.0.19"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1672,7 +1673,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 优化移动端教学工具与顶部菜单布局：解决教学课程列表与聊天区垂直挤压及顶栏更多菜单层叠遮挡问题，支持教学课程列表/详情翻页切换与课程详情收起\n2. 新增程序内网页浏览窗口（WebPreviewModal）：点击程序内外链均在应用内独立窗口加载浏览（支持兼容代理与直连模式），避免页面跳转覆盖主程序；Android 子框架同步适配留驻应用内加载\n3. 全新「简历（Resume）」工作台工具：提供多套预设表格与分栏框架，并自研可定制布局与合并单元格表格的 Logos 简历代码语言（DSL）；全面打通 Logos 助手生成/填写、A4 PDF 导出及知识库专用格式归档（严格限定纯简历格式，禁止混杂其他文本）\n4. 同步更新离线便携版 v1.0.18（Logos-Portable-v1.0.18.exe）",
+		"changelog":               "1. 新增程序内更新下载体验：Windows 桌面端（标准版与便携版）、Android 移动端与网页端更新均在程序内部流式下载并实时展示下载进度，不再跳转外部浏览器\n2. 全面精简升级「简历（Resume）」工作台：移除结构化代码编辑模块与语法输入，所有布局代码定制全面交由 Logos AI 助手完成（也支持粘贴格式化代码直接发送给助手应用）\n3. 简历预览改为严格固定 A4 排版布局，确保桌面分栏、全屏浏览、移动端缩放查看与导出 PDF 版式及断行绝对一致\n4. 简历支持插入人像写真与附图：打通外部图像 URL 与 Logos 个人资源仓内部链接（vault://uploads/... / 选图弹窗直选与上传），并在导出 PDF 时自动内联嵌入\n5. 同步更新离线便携版 v1.0.19（Logos-Portable-v1.0.19.exe）",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

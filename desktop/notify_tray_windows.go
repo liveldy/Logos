@@ -764,3 +764,17 @@ func (tm *trayManager) openContextMenu(hwnd uintptr) {
 		}
 	}
 }
+
+func (a *App) emitUpdateDownloadProgress(filename string, received, total int64, percent int, done bool, errMsg string) {
+	if a == nil || a.ctx == nil {
+		return
+	}
+	wailsrt.EventsEmit(a.ctx, "logos-update-download-progress", map[string]any{
+		"filename": filename,
+		"received": received,
+		"total":    total,
+		"percent":  percent,
+		"done":     done,
+		"error":    errMsg,
+	})
+}

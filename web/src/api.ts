@@ -86,6 +86,7 @@ declare global {
     LogosAndroidBridge?: {
       getServerUrl?: () => string;
       openExternalUrl?: (url: string) => void;
+      downloadAndInstallUpdate?: (url: string, filename: string) => void;
       pickFile?: (accept: string) => void;
       takePhoto?: () => void;
       launchHolosAuth?: (holosBaseUrl: string, query: string) => string;
