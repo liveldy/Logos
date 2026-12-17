@@ -15,7 +15,7 @@ func TestValidateResumeKBDocumentStrictRules(t *testing.T) {
 		t.Fatalf("expected normal markdown to pass, got %v", err)
 	}
 
-	validDSL := BuildPresetResumeDSL(ResumeTemplateClassicTable, &ResumeProfile{Name: "测试候选人", Role: "Go工程师"}, "slate")
+	validDSL := BuildPresetResumeDSL(ResumeTemplateClassicGrid, &ResumeProfile{Name: "Gemini", Role: "AI 智能体架构师"}, "charcoal")
 	validDoc := WrapResumeDocument(validDSL)
 	if err := ValidateResumeKBDocument(validDoc); err != nil {
 		t.Fatalf("expected pure resume doc to pass, got %v", err)
@@ -83,8 +83,12 @@ email: chen@example.com
 }
 
 func TestAllResumePresetsBuildParseAndValidate(t *testing.T) {
-	for _, preset := range ListResumePresets() {
-		dsl := BuildPresetResumeDSL(preset.ID, &ResumeProfile{Name: "李恒", Role: "全栈架构师"}, preset.Theme)
+	presets := ListResumePresets()
+	if len(presets) != 5 {
+		t.Fatalf("expected 5 curated presets, got %d", len(presets))
+	}
+	for _, preset := range presets {
+		dsl := BuildPresetResumeDSL(preset.ID, nil, preset.Theme)
 		wrapped := WrapResumeDocument(dsl)
 		if err := ValidateResumeKBDocument(wrapped); err != nil {
 			t.Fatalf("preset %s failed strict KB validation: %v", preset.ID, err)
@@ -93,8 +97,13 @@ func TestAllResumePresetsBuildParseAndValidate(t *testing.T) {
 		if err != nil {
 			t.Fatalf("preset %s failed parse: %v", preset.ID, err)
 		}
-		if spec.Meta.Template != preset.ID || spec.Profile.Name != "李恒" || len(spec.Blocks) == 0 {
+		if spec.Meta.Template != preset.ID || spec.Profile.Name != "Gemini" || spec.Profile.Avatar != "/gemini.jpg" || len(spec.Blocks) == 0 {
 			t.Fatalf("preset %s parsed unexpectedly: %+v", preset.ID, spec)
+		}
+		resolveResumeSpecImages(spec, nil, "")
+		htmlOut := RenderResumeStandaloneHTML("Gemini", spec)
+		if !strings.Contains(htmlOut, "data:image/jpeg;base64,") {
+			t.Fatalf("preset %s expected embedded gemini avatar data URI in rendered HTML", preset.ID)
 		}
 	}
 }

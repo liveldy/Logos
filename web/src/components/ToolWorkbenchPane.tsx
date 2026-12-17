@@ -36,7 +36,7 @@ import { IS_PORTABLE_EDITION } from '../config/edition';
 import { translateText, useI18n } from '../i18n';
 import { parseLockError } from '../services/localLock';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
-import { Book, CloudUser, DiagramReplaceSource, DocSummary, Document, FeatureModelRoute, LockDescriptor, MetaSearchPrefs, ToolExecutionRecord, ToolJob, ToolMeta, ToolResult, ToolWorkbenchTab, WorkbenchToolsConfig } from '../types';
+import { Book, CloudUser, DiagramReplaceSource, DocSummary, Document, FeatureModelRoute, LockDescriptor, MetaSearchPrefs, ToolExecutionRecord, ToolJob, ToolResult, ToolWorkbenchTab, WorkbenchToolsConfig } from '../types';
 import { isDocEffectivelyArchived } from '../utils/bookUtils';
 import { taskStatus } from '../utils/taskStatus';
 import { CollabPanel } from './CollabPanel';
@@ -433,7 +433,6 @@ text (270,320) : 自由画笔与公式标注 $y = f(x)$ | color=#dc2626,fs=14,bo
 interface Props {
   ownerKey?: string;
   isMobileDevice?: boolean;
-  toolsMeta?: ToolMeta[];
   activeTab: ToolWorkbenchTab;
   onTabChange: (t: ToolWorkbenchTab) => void;
   theme: 'dark' | 'light';
@@ -468,7 +467,6 @@ interface Props {
 export const ToolWorkbenchPane: React.FC<Props> = ({
   ownerKey = 'guest',
   isMobileDevice = false,
-  toolsMeta = [],
   activeTab,
   onTabChange,
   theme,
@@ -760,24 +758,6 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   const historyAbortRef = useRef<AbortController | null>(null);
   const prevOwnerRef = useRef<string>(ownerKey);
 
-  // 6. Custom Holos-Managed Tools
-  const customTools = toolsMeta.filter(
-    (t) =>
-      (t.kind && t.kind !== 'builtin') ||
-      !['doc_convert', 'web_download', 'meta_search', 'diagram_render', 'image_to_diagram', 'control_diagram_transform', 'quiz_engine'].includes(t.id),
-  );
-  const [selectedCustomToolId, setSelectedCustomToolId] = useState('');
-  const [customArgsJson, setCustomArgsJson] = useState('{}');
-  const [customBusy, setCustomBusy] = useState(false);
-  const [customErr, setCustomErr] = useState('');
-  const [customRes, setCustomRes] = useState<ToolResult | null>(null);
-
-  useEffect(() => {
-    if (customTools.length > 0 && !customTools.some((t) => t.id === selectedCustomToolId)) {
-      setSelectedCustomToolId(customTools[0].id);
-    }
-  }, [customTools, selectedCustomToolId]);
-
   useEffect(() => {
     if (!prefillTool) return;
     const { toolId, input, output } = prefillTool;
@@ -875,6 +855,8 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     } else if (toolId === 'collab') {
       onTabChange('collab');
       if (input.friend_id) setCollabFriendPrefill(String(input.friend_id));
+    } else {
+      onTabChange('history');
     }
   }, [prefillTool]);
 
@@ -1359,6 +1341,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
 
   useEffect(() => {
     if (
+      (activeTab as string) === 'custom' ||
       (activeTab === 'resume' && !workbenchTools.resume) ||
       (activeTab === 'quiz' && !workbenchTools.quiz) ||
       (activeTab === 'memory' && !workbenchTools.memory) ||
@@ -1428,14 +1411,6 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             onClick={() => onTabChange('collab')}
           >
             <Users size={14} /> {tx('协作', 'Collab')} <span className="tool-beta-badge">{tx('测试', 'Beta')}</span>
-          </button>
-        )}
-        {customTools.length > 0 && (
-          <button
-            className={`btn btn-sm ${activeTab === 'custom' ? 'btn-primary' : ''}`}
-            onClick={() => onTabChange('custom')}
-          >
-            <Sparkles size={14} /> {tx(`扩展工具 (${customTools.length})`, `Extensions (${customTools.length})`)}
           </button>
         )}
         <button
@@ -2411,112 +2386,6 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                   </div>
                 </div>
               ))
-            )}
-          </div>
-        )}
-
-        {activeTab === 'custom' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {customTools.length === 0 ? (
-              <div style={{ padding: 30, textAlign: 'center', color: 'var(--text-muted)' }}>
-                {tx('暂无 Holos 扩展自定义工具，管理员可在 Holos 控制台新增工具链。', 'No Holos custom tools configured yet.')}
-              </div>
-            ) : (
-              (() => {
-                const cur = customTools.find((t) => t.id === selectedCustomToolId) || customTools[0];
-                const runCustomTool = async () => {
-                  if (!cur) return;
-                  let parsed: Record<string, any> = {};
-                  try {
-                    const txt = customArgsJson.trim() || '{}';
-                    const v = JSON.parse(txt);
-                    if (!v || typeof v !== 'object' || Array.isArray(v)) {
-                      setCustomErr(tx('参数必须为 JSON 对象', 'Arguments must be a JSON object'));
-                      return;
-                    }
-                    parsed = v;
-                  } catch {
-                    setCustomErr(tx('JSON 参数格式错误', 'Invalid JSON arguments'));
-                    return;
-                  }
-                  setCustomBusy(true);
-                  setCustomErr('');
-                  setCustomRes(null);
-                  try {
-                    const res = await api.executeTool(cur.id, parsed);
-                    setCustomRes(res);
-                    if (!res.ok) setCustomErr(res.summary || tx('执行失败', 'Execution failed'));
-                  } catch (e: any) {
-                    const lock = parseLockError(e, 'cloud');
-                    if (lock) {
-                      setToolPwdModal({ lock, retry: runCustomTool });
-                    }
-                    setCustomErr(e?.message || tx('工具执行失败', 'Tool execution failed'));
-                  } finally {
-                    setCustomBusy(false);
-                  }
-                };
-                return (
-                  <>
-                    <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                        <CustomSelect
-                          className="select"
-                          sheetTitle={tx('选择自定义工具', 'Select Custom Tool')}
-                          value={cur.id}
-                          onChange={(e) => {
-                            setSelectedCustomToolId(e.target.value);
-                            setCustomRes(null);
-                            setCustomErr('');
-                          }}
-                          style={{ flex: 1, minWidth: 200 }}
-                        >
-                          {customTools.map((ct) => (
-                            <option key={ct.id} value={ct.id}>
-                              {ct.zh_name || ct.name || ct.id} ({ct.id})
-                            </option>
-                          ))}
-                        </CustomSelect>
-                        <span className="badge">{cur.kind}</span>
-                      </div>
-                      {cur.description && (
-                        <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>{cur.description}</div>
-                      )}
-                      {cur.schema && (
-                        <div style={{ fontSize: 11.5, color: 'var(--text-faint)' }}>
-                          {tx('参数 Schema：', 'Parameter Schema: ')}<code>{JSON.stringify(cur.schema)}</code>
-                        </div>
-                      )}
-                      <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5 }}>
-                        <span style={{ color: 'var(--text-muted)' }}>{tx('调用参数 (JSON)', 'Arguments (JSON)')}</span>
-                        <textarea
-                          rows={5}
-                          value={customArgsJson}
-                          onChange={(e) => setCustomArgsJson(e.target.value)}
-                          placeholder='{"query": "example"}'
-                          style={{ fontFamily: 'monospace', fontSize: 12 }}
-                        />
-                      </label>
-                      <div style={{ display: 'flex', gap: 8 }}>
-                        <button className="btn btn-primary" disabled={customBusy} onClick={runCustomTool}>
-                          <Play size={14} /> {customBusy ? tx('执行中...', 'Running...') : tx('运行工具', 'Run Tool')}
-                        </button>
-                      </div>
-                      {customErr && <div style={{ color: 'var(--danger)', fontSize: 12.5 }}>{customErr}</div>}
-                    </div>
-                    {customRes && (
-                      <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                        <div style={{ fontSize: 13, fontWeight: 600 }}>{customRes.summary}</div>
-                        {customRes.data && (
-                          <pre style={{ margin: 0, maxHeight: 280, overflow: 'auto', fontSize: 12, background: 'var(--bg-elevated)', padding: 10, borderRadius: 6 }}>
-                            {JSON.stringify(customRes.data, null, 2)}
-                          </pre>
-                        )}
-                      </div>
-                    )}
-                  </>
-                );
-              })()
             )}
           </div>
         )}

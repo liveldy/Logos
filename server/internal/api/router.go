@@ -204,7 +204,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.9.2"
+const CurrentAppVersion = "1.9.3"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1664,7 +1664,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.0.19"
+	portableVer := "1.0.20"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1673,7 +1673,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 新增程序内更新下载体验：Windows 桌面端（标准版与便携版）、Android 移动端与网页端更新均在程序内部流式下载并实时展示下载进度，不再跳转外部浏览器\n2. 全面精简升级「简历（Resume）」工作台：移除结构化代码编辑模块与语法输入，所有布局代码定制全面交由 Logos AI 助手完成（也支持粘贴格式化代码直接发送给助手应用）\n3. 简历预览改为严格固定 A4 排版布局，确保桌面分栏、全屏浏览、移动端缩放查看与导出 PDF 版式及断行绝对一致\n4. 简历支持插入人像写真与附图：打通外部图像 URL 与 Logos 个人资源仓内部链接（vault://uploads/... / 选图弹窗直选与上传），并在导出 PDF 时自动内联嵌入\n5. 同步更新离线便携版 v1.0.19（Logos-Portable-v1.0.19.exe）",
+		"changelog":               "1. 彻底移除工作台「扩展工具」用户交互页签与执行面板，所有自定义/扩展工具仅限 Logos AI 助手内置调度使用\n2. 全新重构 5 套精选内置简历模板：经典方格表格式（classic_grid）、雅致居中双线版（editorial_center）、极简灰阶首部版（slate_band）、深蓝学术科研版（academic_navy）、清爽海蓝通用版（clean_azure）\n3. 全新「Gemini」角色预设简历示例与内置头像 `/gemini.jpg`（含桌面/移动端预览、服务端 PDF 无头渲染全自动 Base64 嵌入）\n4. 同步更新离线便携版 v1.0.20（Logos-Portable-v1.0.20.exe）",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

@@ -60,7 +60,7 @@ interface Props {
 }
 
 function getDraftStorageKey(ownerKey: string) {
-  return storagePrefix(`logos_resume_draft_v1_${ownerKey || 'guest'}`);
+  return storagePrefix(`logos_resume_draft_v2_${ownerKey || 'guest'}`);
 }
 
 const IMAGE_FILE_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i;
@@ -91,7 +91,7 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
         if (typeof p?.dsl === 'string' && p.dsl.trim()) return p.dsl;
       }
     } catch {}
-    return buildPresetResumeDSL('classic_table');
+    return buildPresetResumeDSL('classic_grid');
   });
   const [linkedDocId, setLinkedDocId] = useState('');
   const [mobilePane, setMobilePane] = useState<'edit' | 'preview'>('edit');
@@ -123,7 +123,7 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
       }
     } catch {}
     setResumeTitle(tx('个人简历', 'Curriculum Vitae'));
-    setDslCode(buildPresetResumeDSL('classic_table'));
+    setDslCode(buildPresetResumeDSL('classic_grid'));
     setLinkedDocId('');
   }, [ownerKey]);
 
@@ -619,25 +619,57 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
                 <tbody>
                   {(blk.rows || []).map((row, rIdx) => (
                     <tr key={rIdx} className={row.is_header ? 'is-hdr-row' : ''}>
-                      {row.cells.map((cell, cIdx) => (
-                        <td key={cIdx}>
-                          <input
-                            className="input"
-                            style={{ padding: '4px 6px', fontSize: 12, fontWeight: cell.bold || row.is_header ? 700 : 400 }}
-                            value={cell.text}
-                            placeholder={row.is_header ? tx('表头', 'Header') : tx('填写内容', 'Content')}
-                            onChange={(e) =>
-                              mutateTargetBlock((b) => {
-                                const rows = [...(b.rows || [])];
-                                const cells = [...rows[rIdx].cells];
-                                cells[cIdx] = { ...cells[cIdx], text: e.target.value };
-                                rows[rIdx] = { ...rows[rIdx], cells };
-                                return { ...b, rows };
-                              })
-                            }
-                          />
-                        </td>
-                      ))}
+                      {row.cells.map((cell, cIdx) => {
+                        const isRich = cell.text.includes('\n') || (cell.colspan || 1) >= 2 || cell.text.length > 36;
+                        return (
+                          <td
+                            key={cIdx}
+                            colSpan={cell.colspan && cell.colspan > 1 ? Math.min(cell.colspan, 4) : undefined}
+                          >
+                            {isRich ? (
+                              <textarea
+                                className="input"
+                                rows={Math.min(7, Math.max(2, cell.text.split('\n').length))}
+                                style={{
+                                  width: '100%',
+                                  padding: '4px 6px',
+                                  fontSize: 12,
+                                  lineHeight: 1.4,
+                                  resize: 'vertical',
+                                  fontWeight: cell.bold || row.is_header ? 700 : 400,
+                                }}
+                                value={cell.text}
+                                placeholder={row.is_header ? tx('表头', 'Header') : tx('填写内容', 'Content')}
+                                onChange={(e) =>
+                                  mutateTargetBlock((b) => {
+                                    const rows = [...(b.rows || [])];
+                                    const cells = [...rows[rIdx].cells];
+                                    cells[cIdx] = { ...cells[cIdx], text: e.target.value };
+                                    rows[rIdx] = { ...rows[rIdx], cells };
+                                    return { ...b, rows };
+                                  })
+                                }
+                              />
+                            ) : (
+                              <input
+                                className="input"
+                                style={{ padding: '4px 6px', fontSize: 12, fontWeight: cell.bold || row.is_header ? 700 : 400 }}
+                                value={cell.text}
+                                placeholder={row.is_header ? tx('表头', 'Header') : tx('填写内容', 'Content')}
+                                onChange={(e) =>
+                                  mutateTargetBlock((b) => {
+                                    const rows = [...(b.rows || [])];
+                                    const cells = [...rows[rIdx].cells];
+                                    cells[cIdx] = { ...cells[cIdx], text: e.target.value };
+                                    rows[rIdx] = { ...rows[rIdx], cells };
+                                    return { ...b, rows };
+                                  })
+                                }
+                              />
+                            )}
+                          </td>
+                        );
+                      })}
                       <td style={{ width: 32, textAlign: 'center' }}>
                         <button
                           type="button"
@@ -876,7 +908,7 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
             placeholder={tx('简历名称', 'Resume Title')}
           />
           <CustomSelect
-            value={parsedForm.spec?.meta.template || 'classic_table'}
+            value={parsedForm.spec?.meta.template || 'classic_grid'}
             onChange={(e) => void applyPreset(e.target.value)}
             options={[
               ...RESUME_PRESETS.map((p) => ({
@@ -890,7 +922,7 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
             style={{ minWidth: 165 }}
           />
           <CustomSelect
-            value={parsedForm.spec?.meta.theme || 'cobalt'}
+            value={parsedForm.spec?.meta.theme || 'charcoal'}
             onChange={(e) =>
               applySpecUpdate((sp) => ({
                 ...sp,
@@ -1115,9 +1147,9 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
                 <button
                   type="button"
                   className="btn btn-sm"
-                  onClick={() => setDslCode(buildPresetResumeDSL('classic_table'))}
+                  onClick={() => setDslCode(buildPresetResumeDSL('classic_grid'))}
                 >
-                  {tx('重置为标准表格式', 'Reset Classic Table')}
+                  {tx('重置为标准方格表', 'Reset Classic Grid')}
                 </button>
                 <button type="button" className="btn btn-sm btn-primary" onClick={handleOpenAIModal}>
                   <Sparkles size={13} /> {tx('交由助手修复', 'Ask Assistant')}

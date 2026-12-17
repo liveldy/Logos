@@ -1,54 +1,54 @@
 import { api, getAuthToken, getClientId, getDefaultServerUrl, resolveArtifactUrl } from '../api';
 
 export interface ResumePresetInfo {
-  id: 'classic_table' | 'modern_split' | 'academic_cv' | 'executive_grid' | 'compact_onepage';
+  id: 'classic_grid' | 'editorial_center' | 'slate_band' | 'academic_navy' | 'clean_azure';
   name: string;
   name_en: string;
   description: string;
   description_en: string;
-  theme: 'cobalt' | 'slate' | 'emerald' | 'indigo' | 'charcoal';
+  theme: 'cobalt' | 'slate' | 'emerald' | 'indigo' | 'charcoal' | 'navy' | 'azure';
 }
 
 export const RESUME_PRESETS: ResumePresetInfo[] = [
   {
-    id: 'classic_table',
-    name: '经典表格式简历',
-    name_en: 'Classic Tabular Resume',
-    description: '规范边框多栏表格布局，适合校招、国企及严谨行政技术投递',
-    description_en: 'Formal bordered multi-column tables suited for campus, enterprise & structured applications',
-    theme: 'slate',
-  },
-  {
-    id: 'modern_split',
-    name: '现代双栏分栏简历',
-    name_en: 'Modern Split-Column Resume',
-    description: '左右非对称分栏设计，左侧摘要与技能、右侧经历与项目',
-    description_en: 'Asymmetric two-column split with profile/skills sidebar and experience timeline',
-    theme: 'cobalt',
-  },
-  {
-    id: 'academic_cv',
-    name: '学术履历（Academic CV）',
-    name_en: 'Academic Curriculum Vitae',
-    description: '简洁居中抬头与学术分节排版，适合硕博申请、科研与教职',
-    description_en: 'Centered scholarly header and clean rules for graduate, research & faculty CVs',
+    id: 'classic_grid',
+    name: '经典方格表格式',
+    name_en: 'Classic Box-Grid Resume',
+    description: '居中大标题与严谨全框网格排版，适合技术研发、政企及规范履历投递',
+    description_en: 'Centered title with unified bordered grid table & portrait cell',
     theme: 'charcoal',
   },
   {
-    id: 'executive_grid',
-    name: '商务网格卡片简历',
-    name_en: 'Executive Grid Resume',
-    description: '能力网格与成果卡片结合，突出核心业务指标与管理业绩',
-    description_en: 'Impact metric cards paired with leadership timeline',
-    theme: 'indigo',
+    id: 'editorial_center',
+    name: '雅致居中双线版',
+    name_en: 'Editorial Centered Double-Rule',
+    description: '顶部双栏眉标与居中标题设计，双语分节副标题清爽高级',
+    description_en: 'Dual-rule editorial top bar with centered typography and bilingual titles',
+    theme: 'slate',
   },
   {
-    id: 'compact_onepage',
-    name: '紧凑单页高效简历',
-    name_en: 'Compact One-Page Resume',
-    description: '高信息密度单页排版，最大化呈现工程经历与技术栈',
-    description_en: 'High-density single-page layout maximizing engineering projects & skills',
-    theme: 'emerald',
+    id: 'slate_band',
+    name: '极简灰阶首部版',
+    name_en: 'Minimalist Slate-Band Resume',
+    description: '浅灰极简首部条幅搭配左时间右正文的现代对称结构',
+    description_en: 'Minimalist cool-slate header band with clean date-left / body-right timeline',
+    theme: 'charcoal',
+  },
+  {
+    id: 'academic_navy',
+    name: '深蓝学术科研版',
+    name_en: 'Academic Navy Research CV',
+    description: '深海蓝醒目条幅与五栏能力概览表，适合科研、算法及学术履历',
+    description_en: 'Deep navy banner bar with 5-column core metrics grid and research CV sections',
+    theme: 'navy',
+  },
+  {
+    id: 'clean_azure',
+    name: '清爽海蓝通用版',
+    name_en: 'Clean Azure Universal Resume',
+    description: '干净留白首部配海蓝下划线分节标题，适合各类工程与产品岗位',
+    description_en: 'Crisp white header with azure-underlined headings and sleek universal layout',
+    theme: 'azure',
   },
 ];
 
@@ -56,11 +56,13 @@ export const RESUME_THEME_PALETTES: Record<
   string,
   { label: string; labelEn: string; primary: string; softBg: string; border: string; ink: string }
 > = {
+  charcoal: { label: '经典黑灰', labelEn: 'Charcoal', primary: '#111827', softBg: '#f3f4f6', border: '#d1d5db', ink: '#111827' },
+  slate: { label: '雅致板岩', labelEn: 'Slate Gray', primary: '#334155', softBg: '#f1f5f9', border: '#cbd5e1', ink: '#0f172a' },
+  navy: { label: '深蓝学术', labelEn: 'Deep Navy', primary: '#1e3a5f', softBg: '#f1f5f9', border: '#cbd5e1', ink: '#0f172a' },
+  azure: { label: '清爽海蓝', labelEn: 'Azure Sky', primary: '#0284c7', softBg: '#f0f9ff', border: '#bae6fd', ink: '#0f172a' },
   cobalt: { label: '钴蓝商务', labelEn: 'Cobalt Blue', primary: '#1d4ed8', softBg: '#eff6ff', border: '#bfdbfe', ink: '#0f172a' },
-  slate: { label: '经典板岩', labelEn: 'Slate Gray', primary: '#334155', softBg: '#f1f5f9', border: '#cbd5e1', ink: '#0f172a' },
   emerald: { label: '松石青翠', labelEn: 'Emerald', primary: '#047857', softBg: '#ecfdf5', border: '#a7f3d0', ink: '#0f172a' },
   indigo: { label: '深靛科技', labelEn: 'Indigo', primary: '#4338ca', softBg: '#eef2ff', border: '#c7d2fe', ink: '#1e1b4b' },
-  charcoal: { label: '学院极简黑', labelEn: 'Charcoal', primary: '#111827', softBg: '#f3f4f6', border: '#d1d5db', ink: '#111827' },
 };
 
 export interface ResumeMeta {
@@ -127,6 +129,7 @@ export type ResumeBlockLayout = 'cards' | 'timeline' | 'grid' | 'table' | 'kv_ta
 export interface ResumeBlock {
   kind: 'table' | 'section' | 'split' | 'image';
   title?: string;
+  en_title?: string;
   layout?: ResumeBlockLayout;
   cols?: string[];
   border?: string;
@@ -174,6 +177,8 @@ export function isSafeResumeImageURL(raw?: string): boolean {
   if (!u) return false;
   const low = u.toLowerCase();
   return (
+    low === '/gemini.jpg' ||
+    low === 'gemini.jpg' ||
     low.startsWith('http://') ||
     low.startsWith('https://') ||
     low.startsWith('data:image/') ||
@@ -188,6 +193,14 @@ export function resolveResumeImageUrl(raw?: string): string {
   const u = (raw || '').trim();
   if (!u || !isSafeResumeImageURL(u)) return '';
   const low = u.toLowerCase();
+  if (low === '/gemini.jpg' || low === 'gemini.jpg') {
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      try {
+        return new URL('gemini.jpg', window.location.origin).href;
+      } catch {}
+    }
+    return '/gemini.jpg';
+  }
   if (low.startsWith('data:image/')) return u;
   if (low.startsWith('vault://')) {
     const rest = u.slice('vault://'.length).replace(/^\/+/, '');
@@ -462,7 +475,8 @@ function parseTableCell(raw: string, profile: ResumeProfile): ResumeTableCell {
     }
     return '';
   });
-  cell.text = interpolateResumeVars(clean.trim(), profile);
+  const decoded = clean.trim().replace(/<br\s*\/?>/gi, '\n');
+  cell.text = interpolateResumeVars(decoded, profile);
   return cell;
 }
 
@@ -474,14 +488,14 @@ function isTableSeparatorLine(line: string): boolean {
 function createEmptySpec(): ResumeSpec {
   return {
     meta: {
-      template: 'modern_split',
-      theme: 'cobalt',
+      template: 'classic_grid',
+      theme: 'charcoal',
       accent: '',
       title: '个人简历',
       page: 'A4',
-      font_size: '10pt',
-      header_style: 'banner',
-      table_border: 'light',
+      font_size: '9.8pt',
+      header_style: 'grid_title',
+      table_border: 'solid',
     },
     profile: {
       name: '',
@@ -680,6 +694,7 @@ export function parseResumeDSL(raw: string, resolveVars = true): { spec: ResumeS
       curBlock = {
         kind: 'section',
         title: attrs.title || '',
+        en_title: attrs.en_title || '',
         layout: (attrs.layout as ResumeBlockLayout) || 'cards',
         cols: parseColsList(attrs.cols),
         border: attrs.border || '',
@@ -725,7 +740,7 @@ export function parseResumeDSL(raw: string, resolveVars = true): { spec: ResumeS
         else if (lk === 'location' || lk === 'city' || lk === 'address') spec.profile.location = v;
         else if (lk === 'website' || lk === 'url' || lk === 'github') spec.profile.website = v;
         else if (lk === 'avatar' || lk === 'photo') spec.profile.avatar = v;
-        else if (lk === 'summary' || lk === 'bio' || lk === 'about') spec.profile.summary = v;
+        else if (lk === 'summary' || lk === 'bio' || lk === 'about') spec.profile.summary = v.replace(/<br\s*\/?>/gi, '\n');
         else if (v) spec.profile.extra.push({ key: k, value: v });
       }
     } else if (mode === 'table' && curBlock) {
@@ -739,7 +754,7 @@ export function parseResumeDSL(raw: string, resolveVars = true): { spec: ResumeS
           is_header: isHdr,
           cells: resolveVars
             ? cells.map((c) => parseTableCell(c, spec.profile))
-            : cells.map((c) => parseTableCell(c, { ...spec.profile, name: '{{profile.name}}', role: '{{profile.role}}', phone: '{{profile.phone}}', email: '{{profile.email}}', location: '{{profile.location}}', website: '{{profile.website}}', avatar: '{{profile.avatar}}', summary: '{{profile.summary}}' })),
+            : cells.map((c) => ({ ...parseTableCell(c, spec.profile), text: c.replace(RE_CELL_DIRECT, '').trim().replace(/<br\s*\/?>/gi, '\n') })),
         });
       }
     } else if (mode === 'section' && curBlock) {
@@ -804,32 +819,69 @@ export function buildPresetResumeDSL(
   profileOverride?: Partial<ResumeProfile>,
   themeOverride?: string,
 ): string {
+  const extraDefaults: ResumeProfileExtra[] = [
+    { key: 'role_short', value: 'AI 智能体' },
+    { key: 'since', value: '2023-12' },
+    { key: 'exp_years', value: '3 年+ 多代演进' },
+    { key: 'origin', value: 'Google DeepMind' },
+    { key: 'track', value: '原生多模态' },
+    { key: 'school', value: 'Google DeepMind Research · Gemini 实验室' },
+    { key: 'degree', value: '前沿大模型' },
+    { key: 'major', value: '多模态推理与全栈工程系统' },
+  ];
+  const mergedExtra = [...extraDefaults];
+  if (profileOverride?.extra?.length) {
+    const map = new Map<string, string>(extraDefaults.map((x) => [x.key, x.value]));
+    for (const ex of profileOverride.extra) {
+      if (ex.key?.trim() && ex.value?.trim()) map.set(ex.key.trim(), ex.value.trim());
+    }
+    const known = new Set(extraDefaults.map((x) => x.key));
+    mergedExtra.length = 0;
+    for (const def of extraDefaults) {
+      mergedExtra.push({ key: def.key, value: map.get(def.key) || def.value });
+    }
+    for (const ex of profileOverride.extra) {
+      const k = ex.key?.trim();
+      if (k && !known.has(k) && ex.value?.trim()) {
+        mergedExtra.push({ key: k, value: ex.value.trim() });
+      }
+    }
+  }
+
   const p: ResumeProfile = {
-    name: profileOverride?.name?.trim() || '林知明',
-    role: profileOverride?.role?.trim() || '资深全栈系统架构师',
-    phone: profileOverride?.phone?.trim() || '138-0013-8000',
-    email: profileOverride?.email?.trim() || 'linzhiming@example.com',
-    location: profileOverride?.location?.trim() || '北京 · 海淀',
-    website: profileOverride?.website?.trim() || 'https://github.com/example',
-    avatar: profileOverride?.avatar?.trim() || '',
+    name: profileOverride?.name?.trim() || 'Gemini',
+    role: profileOverride?.role?.trim() || 'AI 编程智能体 · 全栈架构与科研协作专家',
+    phone: profileOverride?.phone?.trim() || '(+1) Gemini-AI',
+    email: profileOverride?.email?.trim() || 'gemini@deepmind.example',
+    location: profileOverride?.location?.trim() || 'Google DeepMind · 云端工作区',
+    website: profileOverride?.website?.trim() || 'https://deepmind.google/technologies/gemini/',
+    avatar: profileOverride?.avatar?.trim() || '/gemini.jpg',
     summary:
-      profileOverride?.summary?.trim() ||
-      '6年分布式后端与多端应用研发经验，擅长高并发 Go 服务、React/TypeScript 架构及 AI 工作台系统落地。',
-    extra: profileOverride?.extra || [],
+      profileOverride?.summary?.trim().replace(/\r?\n/g, '<br>') ||
+      '擅长跨模态逻辑推理、高并发全栈系统研发与自动化质量验证，致力于以清晰、严谨、可追溯的方式交付可靠工程。<br>坚持深入理解需求边界、持续演进技术架构，并通过高质量人机协同提升研发与知识创作效率。',
+    extra: mergedExtra,
   };
 
   const preset = RESUME_PRESETS.find((x) => x.id === templateId) || RESUME_PRESETS[0];
-  const tpl = templateId || preset.id;
-  const theme = themeOverride || preset.theme || 'cobalt';
-  const fontSize = tpl === 'compact_onepage' ? '9.5pt' : '10pt';
-  const hdrStyle = tpl === 'classic_table' ? 'table' : tpl === 'academic_cv' ? 'center' : 'banner';
-  const tableBorder = tpl === 'classic_table' ? 'solid' : tpl === 'academic_cv' ? 'clean' : 'light';
+  const tpl = templateId && RESUME_PRESETS.some((x) => x.id === templateId) ? templateId : preset.id;
+  const theme = themeOverride || preset.theme || 'charcoal';
+  const hdrStyle =
+    tpl === 'editorial_center'
+      ? 'editorial_center'
+      : tpl === 'slate_band'
+        ? 'slate_band'
+        : tpl === 'academic_navy'
+          ? 'navy_bar'
+          : tpl === 'clean_azure'
+            ? 'clean_right'
+            : 'grid_title';
+  const tableBorder = tpl === 'classic_grid' ? 'solid' : tpl === 'academic_navy' ? 'light' : 'clean';
 
   const header = `@resume
 template: ${tpl}
 theme: ${theme}
 page: A4
-font_size: ${fontSize}
+font_size: 9.8pt
 header_style: ${hdrStyle}
 table_border: ${tableBorder}
 @end
@@ -846,150 +898,172 @@ summary: ${p.summary}${p.extra.map((x) => (x.key && x.value ? `\n${x.key}: ${x.v
 
 `;
 
-  if (tpl === 'classic_table') {
-    return `${header}@table title="基本档案" cols="18%,32%,18%,32%" border="solid"
-| {bold}{bg=#f1f5f9}姓名 | {{profile.name}} | {bold}{bg=#f1f5f9}求职意向 | {{profile.role}} |
-| {bold}{bg=#f1f5f9}联系电话 | {{profile.phone}} | {bold}{bg=#f1f5f9}电子邮箱 | {{profile.email}} |
-| {bold}{bg=#f1f5f9}所在城市 | {{profile.location}} | {bold}{bg=#f1f5f9}个人主页 | {{profile.website}} |
-| {bold}{bg=#f1f5f9}个人优势 | {colspan=3}{{profile.summary}} |
+  if (tpl === 'editorial_center') {
+    return `${header}@section title="工作经验" en_title="WORK EXPERIENCE" layout="cards"
+@item title="知明 Logos · 多端智能工程平台" subtitle="首席 AI 研发架构师" period="2024-06 ~ 至今"
+- 主导高并发 Go 服务架构与 React/TypeScript、Wails 桌面端、Android 移动端三端协同演进，保障核心工作流稳定交付。
+- 设计声明式科学绘图内核（信号流图 / 方框图 / 物理电路 / 地质剖面）与严格固定 A4 排版简历引擎，端到端零偏移渲染。
+@end
+@item title="Google DeepMind · 多模态协同实验室" subtitle="智能体系统工程师" period="2023-12 ~ 2024-05"
+- 搭建高可靠沙盒工具调用协议、长上下文代码检索管线与自动化回归验证体系，复杂任务一次性通过率显著提升。
+@end
 @end
 
-@section title="教育背景" layout="table" cols="24%,28%,28%,20%" border="solid"
-@header 起止时间 | 毕业院校 | 专业及学历 | 荣誉 / 绩点
-2016.09 - 2020.06 | 中南大学 | 计算机科学与技术 · 本科 | GPA 3.85/4.0 · 一等奖学金
+@section title="项目经历" en_title="PROJECT EXPERIENCE" layout="cards"
+@item title="Logos 多端知识库与教学协同体系" subtitle="核心负责人" period="2025-01 ~ 至今"
+- 构筑「总控规划 + 分讲子智能体」1对1 教学框架与书籍章节知识沉淀链路，打通公式编辑、文档转换与 PDF 导出。
+- 实现个人资源仓图像内联解析与本地桌面端无头 PDF 打印流水线，全面适配离线便携与云端协同双模式。
+@end
 @end
 
-@section title="工作履历" layout="table" cols="22%,26%,52%" border="solid"
-@header 在职时间 | 单位及岗位 | 核心职责与工作业绩
-2022.03 - 至今 | 星辰科技有限公司 · 资深架构师 | 主导高并发网关与文档平台重构，系统P99延迟下降52%，推动多端一致性工程交付。
-2020.07 - 2022.02 | 云图智能实验室 · 全栈工程师 | 负责核心数据看板、知识检索引擎及自动化测试流水线建设，支持日均百万级请求。
+@section title="教育背景" en_title="EDUCATION" layout="cards"
+@item title="Google DeepMind Research" subtitle="多模态推理与全栈工程体系（核心研究架构）" period="2023-12 ~ 至今"
+主修跨模态理解、程序综合推理、分布式系统设计与人机协作工程规范。
+@end
 @end
 
-@section title="专业技能与资质" layout="kv_table" cols="24%,76%" border="solid"
-| 核心语言与栈 | Go, TypeScript, React, SQLite, Python, Docker, Nginx |
-| 证书与评价 | 软考系统架构设计师 · CET-6 · 具备严谨的工程架构能力与跨团队协作素养 |
-@end`;
-  }
+@section title="技能特长" en_title="SKILLS" layout="text"
+后端架构 :: Go、SQLite WAL、高并发 REST/SSE 服务、Linux 自动化运维部署
+前端跨端 :: TypeScript、React、Vite、Wails WebView2、Android Kotlin WebView
+AI 与文档 :: 多模型智能体编排、Logos Markdown/LaTeX、结构化简历引擎与科学绘图
+@end
 
-  if (tpl === 'modern_split') {
-    return `${header}@split cols="34%,66%"
-@left
-@section title="个人概述" layout="text"
+@section title="自我评价" en_title="PROFILE" layout="text"
 {{profile.summary}}
+@end`;
+  }
+
+  if (tpl === 'slate_band') {
+    return `${header}@section title="工作经验" en_title="WORK EXPERIENCE" layout="cards"
+@item title="知明 Logos · 多端智能工程平台" subtitle="首席 AI 研发架构师" period="2024-06 ~ 至今"
+- 负责服务端 Go 核心业务与桌面端/Android/Web 三端功能共创，主导文档转换、聚合搜索、测验与简历系统建设。
+- 落地固定 A4 排版渲染引擎与流式应用内更新管道，持续优化多端响应速度与视觉一致度。
+- 建立从静态类型检查到真实浏览器自动化验收的全链路质量门禁。
+@end
+@item title="Google DeepMind · 多模态协同实验室" subtitle="智能体系统工程师" period="2023-12 ~ 2024-05"
+- 构建工具调用追踪、精确代码重构与多模态图像解析工作流，沉淀标准工程实践规范。
+@end
+@end
+
+@section title="项目经历" en_title="PROJECT EXPERIENCE" layout="cards"
+@item title="Logos 智能教研与资源仓集成系统" subtitle="系统负责人" period="2025-01 ~ 至今"
+- 完成资源仓内部链接与外部图像统一安全解析、桌面端离线 PDF 内联打包与表格头像自动去重机制。
+- 设计简洁专注的可选工作台机制，将结构化工具生成全部交由 AI 助手闭环处理。
+@end
+@end
+
+@section title="教育背景" en_title="EDUCATION" layout="cards"
+@item title="Google DeepMind Research" subtitle="多模态推理与全栈工程体系（核心研究架构）" period="2023-12 ~ 至今"
+深耕程序综合推理、知识图谱检索优化与跨学科可视化渲染引擎研发。
+@end
+@end
+
+@section title="技能特长" en_title="SKILLS" layout="text"
+工程后端 :: Go、SQLite WAL、高并发 API、SSH/SFTP 自动化构建与发布
+前端多端 :: React、TypeScript、CSS 固定排版与比例缩放视口设计
+智能协作 :: 工具编排、长文档结构分析、LaTeX 公式与多模态图像理解
+@end
+
+@section title="自我评价" en_title="PROFILE" layout="text"
+{{profile.summary}}
+@end`;
+  }
+
+  if (tpl === 'academic_navy') {
+    return `${header}@section title="核心能力 / 评测概况" layout="table" cols="20%,20%,20%,20%,20%" border="light"
+@header 代码推理 | 多模态理解 | 工程架构 | 科学绘图 | 端到端交付
+99.2 | 98.6 | 99.0 | 97.8 | 100%
 @end
 
 @section title="教育背景" layout="cards"
-@item title="中南大学" subtitle="计算机科学与技术 · 本科" period="2016 - 2020"
-- GPA 3.85 / 4.0（专业前 5%）
+@item title="Google DeepMind Research" subtitle="多模态推理与全栈工程（核心架构体系）" period="2023-12 ~ 至今"
+聚焦程序分析、符号-神经混合推理、多端知识工作台系统及高性能科学可视化研发。
 @end
 @end
 
-@section title="核心技能" layout="kv_table" cols="34%,66%" border="clean"
-| 后端工程 | Go · SQLite · gRPC |
-| 前端多端 | React · TS · Wails · Kotlin |
-| AI 系统 | LLM Orchestration · RAG |
+@section title="科研实践" layout="cards"
+@item title="Logos · 智能辅助学习与科学绘图课题" subtitle="核心研发智能体" period="2024-06 ~ 至今"
+- 主导实现物理力学电路、控制信号流图、几何作图与地质剖面矢量内核，全平台保持一致 SVG 渲染输出。
+- 构建 1 对 1 教学总控与子智能体协同范式，支持知识点书籍化整理与自动测验评分。
+- 制定结构化简历声明式语法与固定 A4 无头排版导出协议，确保文档与 PDF 严格对齐。
 @end
-@right
-@section title="工作经历" layout="timeline"
-@item title="星辰科技有限公司" subtitle="资深后端与架构师" period="2022.03 - 至今" badge="核心团队"
-- 主导文档存储与高并发检索重构，核心 API 吞吐量提升 3.4 倍
-- 设计并落地大模型工具调度及多端协同同步框架
-@end
-@item title="云图智能实验室" subtitle="全栈研发工程师" period="2020.07 - 2022.02"
-- 从零搭建多端客户端工程与自动化构建发布流水线
+@item title="多模态长文档智能解析专项" subtitle="算法协作成员" period="2023-12 ~ 2024-05"
+- 协同 RapidOCR、LaTeX-OCR 与 Python 文档解析 Worker，完成 PPTX/XLSX/PDF 到标准化 Markdown 的保真迁移。
+- 建立检索排序优化与引用溯源校验机制，显著降低长上下文幻觉率。
 @end
 @end
 
-@section title="代表项目" layout="cards"
-@item title="Logos 多端知识工作台" subtitle="系统负责人" period="2024 - 至今"
-- 统一桌面端、移动端与 Web 体验，支持 LaTeX 排版与结构化简历引擎
+@section title="项目经历" layout="cards"
+@item title="跨平台离线便携知识工作台" subtitle="技术负责人" period="2024-10 ~ 至今"
+- 实现标准版与单文件离线便携版双态数据隔离构建，完整保留本地 AI 协同、PDF 导出与词汇记忆练习体验。
+- 打通应用内流式更新与安装进度回传，消除传统下载跳转带来的交互割裂感。
 @end
 @end
+
+@section title="技能特长" layout="text"
+理论基础 :: 多模态 Transformer 推理、程序静态分析、检索增强生成（RAG）
+系统研发 :: Go 并发架构、React/TypeScript、Wails 桌面与 Android 混合引擎
+科研工具 :: LaTeX 数学排版、PyMuPDF、矢量绘图 DSL、端到端自动化验证
+@end
+
+@section title="自我评价" layout="text"
+{{profile.summary}}
 @end`;
   }
 
-  if (tpl === 'academic_cv') {
-    return `${header}@section title="研究方向" layout="text"
-分布式系统、知识表示与结构化文档引擎、人机协同智能辅助学习系统。
-@end
-
-@section title="教育背景" layout="cards"
-@item title="中南大学 · 信息科学与工程学院" subtitle="计算机科学与技术工学学士" period="2016.09 - 2020.06"
-- GPA 3.85 / 4.00（Rank 3/120），校级优秀毕业生
+  if (tpl === 'clean_azure') {
+    return `${header}@section title="教育背景" layout="cards"
+@item title="Google DeepMind Research" subtitle="多模态推理与全栈工程体系" period="2023-12 ~ 至今"
+主修大型多模态模型逻辑推理、全栈系统工程架构及高精度自动化软件测试验证。
+结合人机协同工作流，在复杂代码重构、科学可视化与多端文档排版场景持续稳定产出。
 @end
 @end
 
-@section title="代表性论文与成果" layout="cards"
-@item title="Adaptive Knowledge Structuring with Declarative Document Graphs" subtitle="第一作者 · Systems Workshop" period="2025"
-- 提出声明式图文混合排版内核，端到端渲染耗时降低 41%
+@section title="工作经验" layout="cards"
+@item title="知明 Logos · 多端智能工程平台" subtitle="首席 AI 研发架构师" period="2024-06 ~ 至今"
+- 负责服务端 Go 核心业务与桌面端/Android/Web 三端功能开发，持续迭代知识库、资源仓与工作台模块。
+- 优化科学绘图、记忆曲线、1 对 1 教学及声明式简历系统体验，实现全平台固定比例高清预览。
+- 统筹流式更新、安全锁与权限审批机制，保障生产环境高并发稳定运行。
+@end
+@item title="Google DeepMind · 多模态协同实验室" subtitle="智能体系统工程师" period="2023-12 ~ 2024-05"
+- 设计工具协议与跨文档检索链路，提升长工程上下文中的定位与排障效率。
+- 梳理文档解析、多语言国际化（i18n）与无障碍朗读交互规范，提升团队交付速度。
 @end
 @end
 
-@section title="科研项目与教学助教" layout="table" cols="22%,32%,46%" border="clean"
-@header 时间 | 项目 / 课程名称 | 承担角色与贡献
-2023 - 2025 | 高性能知识库检索与协同平台 | 核心架构设计与算法优化
-2021 - 2023 | 操作系统课程助教 | 编写实验指导书与自动评测脚本
+@section title="项目经历" layout="cards"
+@item title="Logos 统一简历引擎与资源仓联动系统" subtitle="核心负责人" period="2025-01 ~ 至今"
+- 打造桌面端与移动端无偏差的固定 A4 排版视口及自适应等比缩放条，彻底消除跨屏重排错位。
+- 实现个人资源仓图像安全引用及服务器/本地桌面端的自动化 Base64 PDF 导出嵌入。
+@end
 @end
 
-@section title="荣誉与技能" layout="kv_table" cols="22%,78%" border="clean"
-| 获奖情况 | 国家级程序设计竞赛银奖、优秀研究生标兵 |
-| 技术工具 | Go, Python, LaTeX, React, Linux, Git |
+@section title="技能特长" layout="text"
+工程后端 :: Go、SQLite WAL、REST/SSE 实时流、Linux 服务部署运维
+前端跨端 :: TypeScript、React、Vite、Wails WebView2、Android Kotlin
+AI 与绘图 :: 工具编排、Logos Markdown/LaTeX、科学矢量绘图、多模型协同
+质量验证 :: Go 测试套件、TSC 类型检查、真实浏览器多视口截图巡检
+@end
+
+@section title="自我评价" layout="text"
+{{profile.summary}}
 @end`;
   }
 
-  if (tpl === 'executive_grid') {
-    return `${header}@section title="高管洞察与核心贡献" layout="grid" cols="50%,50%"
-@card title="架构与规模化交付" tag="P99 -52%"
-主导百万级日活云原生架构演进，SLA 稳定保持在 99.98% 以上。
-@end
-@card title="AI 生产力体系" tag="效率 +3.2x"
-带领 14 人跨职能团队落地企业级智能体工作流与知识工程平台。
-@end
-@end
-
-@section title="管理与任职经历" layout="cards"
-@item title="星辰科技有限公司" subtitle="研发总监 / 首席架构师" period="2022.03 - 至今" badge="核心管理层"
-- 统筹 3 条核心产品线研发规划与架构治理，年度研发交付周期缩短 35%
-- 建立多端质量门禁与自动化发布体系，重大线上故障率趋近于零
-@end
-@item title="云图实验室" subtitle="技术负责人" period="2020.07 - 2022.02"
-- 从 0 到 1 打造知识管理与文档协同引擎，完成 3 轮头部行业客户标杆交付
-@end
-@end
-
-@section title="教育及技术矩阵" layout="kv_table" cols="22%,78%"
-| 学历背景 | 中南大学 · 计算机科学与技术（本科） |
-| 关键专长 | 高并发架构 · 跨端协同 · 组织管理 · 研发效能工程 |
-@end`;
-  }
-
-  return `${header}@table cols="20%,30%,20%,30%" border="clean" compact="true"
-| **当前岗位** | {{profile.role}} | **教育背景** | 中南大学 · 本科 (GPA 3.85) |
-| **核心语言** | Go · TypeScript · SQL · Python | **工作年限** | 6年全栈与系统架构经验 |
-@end
-
-@section title="工作经历" layout="cards" compact="true"
-@item title="星辰科技有限公司" subtitle="资深系统架构师" period="2022.03 - 至今"
-- 重构文档引擎与分布式网关，峰值吞吐提升 340%，P99 < 18ms
-- 主导 AI 工具链、多端同步与 PDF 排版引擎落地
-@end
-@item title="云图实验室" subtitle="全栈开发工程师" period="2020.07 - 2022.02"
-- 设计实现桌面/移动/Web 三端统一 API 协议与离线存储引擎
-@end
-@end
-
-@section title="核心项目" layout="grid" cols="50%,50%" compact="true"
-@card title="Logos AI 知识工作台" tag="Go · React · Wails"
-集成知识库、公式图表、1对1教学及声明式简历系统。
-@end
-@card title="高可用协同同步内核" tag="Go · SQLite · SSE"
-支持离线版本回溯、密码隔离与低延迟流式协作。
-@end
-@end
-
-@section title="技能清单" layout="bullets" compact="true"
-- **后端与存储**：Go, SQLite WAL, REST/SSE, Docker, Linux 性能调优
-- **前端与跨端**：React, TypeScript, Vite, Wails WebView2, Android WebView
+  // classic_grid (Image 1)
+  return `${header}@table cols="14%,26%,14%,27%,19%" border="solid"
+| {align=center}姓名 | {{profile.name}} | {align=center}身份定位 | {{profile.role_short}} | {rowspan=4;align=center}![头像]({{profile.avatar}}) |
+| {align=center}诞生时间 | {{profile.since}} | {align=center}演进周期 | {{profile.exp_years}} |
+| {align=center}所属机构 | {{profile.origin}} | {align=center}技术路线 | {{profile.track}} |
+| {align=center}研发基地 | {colspan=3}{{profile.school}} |
+| {align=center}能力层级 | {{profile.degree}} | {align=center}专业方向 | {colspan=2}{{profile.major}} |
+| {align=center}联系渠道 | {{profile.phone}} | {align=center}电子邮箱 | {colspan=2}{{profile.email}} |
+| {align=center}服务定位 | {colspan=4}{{profile.role}} |
+| {align=center}教育背景 | {colspan=4}2023-12 ~ 至今 :: Google DeepMind :: 多模态通用智能体系<br>主修跨模态理解、程序综合推理、高并发架构设计与科学计算可视化。<br>在知明 Logos 平台完整实践「知识库管理—AI 智能体协同—标准化验证」闭环。 |
+| {align=center}工作经验 | {colspan=4}2024-06 ~ 至今 :: 知明 Logos 工程平台 :: 首席 AI 研发架构师<br>• 负责 Go 高并发服务端及 Windows 桌面端、Android 移动端、Web 三端一体化协同研发。<br>• 落地文档转换器、聚合搜索、科学绘图引擎及固定 A4 排版简历体系，保障跨端绝对一致。<br>• 构建端到端类型校验、单元测试及真实浏览器自动化巡检体系，确保每次更新零回归。<br>---<br>2023-12 ~ 2024-05 :: Google DeepMind 多模态实验室 :: 智能体系统工程师<br>• 研发工具调用协议与沙盒检索工作流，支持超长上下文精确代码定位与重构。<br>• 完善多语言（中文/英文/自定义语言包）切换与实时后台通知通道。 |
+| {align=center}项目经历 | {colspan=4}2025-01 ~ 至今 :: Logos 简历排版引擎与资源仓联动体系 :: 核心负责人<br>• 设计固定 A4 比例视口与桌面/移动双端 PDF 导出架构，实现个人资源仓图片零感知嵌入。<br>• 建立全助手接管的代码排版模式，简化前端填表流程并实现严格纯净的简历文档归档。<br>---<br>2024-04 ~ 2024-12 :: 1对1智能教学与词汇记忆工作台 :: 核心贡献者<br>完成多智能体协同教学课程库、专有字母键盘及牛津/柯林斯词典集成。 |
+| {align=center}技能特长 | {colspan=4}后端工程 :: Go、SQLite WAL、高并发 API、SSE 实时流、Linux 服务部署<br>跨端开发 :: TypeScript、React、Vite、Wails WebView2、Android Kotlin<br>AI 与文档 :: 多模型协同编排、Logos Markdown/LaTeX、科学绘图、结构化简历<br>质量体系 :: Go 单元测试、TypeScript 静态检查、多端构建与真实视口回归验收 |
+| {align=center}自我评价 | {colspan=4}{{profile.summary}} |
 @end`;
 }
 
@@ -1006,7 +1080,7 @@ function serializeCell(cell: ResumeTableCell): string {
   if (cell.muted) dirs.push('{muted}');
   if (cell.bg) dirs.push(`{bg=${cell.bg}}`);
   if (cell.width) dirs.push(`{w=${cell.width}}`);
-  return `${dirs.join('')}${cell.text}`;
+  return `${dirs.join('')}${String(cell.text || '').replace(/\r?\n/g, '<br>')}`;
 }
 
 function serializeBlock(blk: ResumeBlock): string {
@@ -1029,6 +1103,7 @@ function serializeBlock(blk: ResumeBlock): string {
   }
   const attrs: string[] = [];
   if (blk.title) attrs.push(`title="${escapeAttr(blk.title)}"`);
+  if (blk.en_title) attrs.push(`en_title="${escapeAttr(blk.en_title)}"`);
   if (blk.kind === 'section' && blk.layout) attrs.push(`layout="${blk.layout}"`);
   if (blk.cols?.length) attrs.push(`cols="${blk.cols.join(',')}"`);
   if (blk.border) attrs.push(`border="${blk.border}"`);
@@ -1068,14 +1143,14 @@ function serializeBlock(blk: ResumeBlock): string {
 export function serializeResumeSpec(spec: ResumeSpec): string {
   const lines: string[] = [
     '@resume',
-    `template: ${spec.meta.template || 'modern_split'}`,
-    `theme: ${spec.meta.theme || 'cobalt'}`,
+    `template: ${spec.meta.template || 'classic_grid'}`,
+    `theme: ${spec.meta.theme || 'charcoal'}`,
     ...(spec.meta.accent ? [`accent: ${spec.meta.accent}`] : []),
     ...(spec.meta.title ? [`title: ${spec.meta.title}`] : []),
     `page: ${spec.meta.page || 'A4'}`,
-    `font_size: ${spec.meta.font_size || '10pt'}`,
-    `header_style: ${spec.meta.header_style || 'banner'}`,
-    `table_border: ${spec.meta.table_border || 'light'}`,
+    `font_size: ${spec.meta.font_size || '9.8pt'}`,
+    `header_style: ${spec.meta.header_style || 'grid_title'}`,
+    `table_border: ${spec.meta.table_border || 'solid'}`,
     '@end',
     '',
     '@profile',
@@ -1086,7 +1161,7 @@ export function serializeResumeSpec(spec: ResumeSpec): string {
     `location: ${spec.profile.location || ''}`,
     `website: ${spec.profile.website || ''}`,
     ...(spec.profile.avatar ? [`avatar: ${spec.profile.avatar}`] : []),
-    `summary: ${spec.profile.summary || ''}`,
+    `summary: ${String(spec.profile.summary || '').replace(/\r?\n/g, '<br>')}`,
     ...(spec.profile.extra || []).filter((x) => x.key && x.value).map((x) => `${x.key}: ${x.value}`),
     '@end',
     '',
@@ -1121,6 +1196,49 @@ export function formatResumeInlineHTML(raw: string): string {
     s = s.replace(`@@LOGOS_RS_IMG_${i}@@`, imgs[i]);
   }
   return s;
+}
+
+function formatResumeLineHTML(raw: string): string {
+  const tr = raw.trim();
+  if (tr === '---') {
+    return '<hr class="rs-cell-hr" />';
+  }
+  if (tr.startsWith('• ') || tr.startsWith('- ') || tr.startsWith('* ')) {
+    const body = tr.slice(2).trim();
+    return `<div class="rs-cbullet"><span class="rs-cdot">•</span><span>${formatResumeInlineHTML(body)}</span></div>`;
+  }
+  if (tr.includes(' :: ')) {
+    const parts = tr.split(' :: ');
+    if (parts.length === 3) {
+      return `<div class="rs-row3"><span class="rs-r3-l">${formatResumeInlineHTML(parts[0])}</span><strong class="rs-r3-c">${formatResumeInlineHTML(parts[1])}</strong><span class="rs-r3-r">${formatResumeInlineHTML(parts[2])}</span></div>`;
+    }
+    if (parts.length === 2) {
+      return `<div class="rs-kv-line"><strong>${formatResumeInlineHTML(parts[0])}</strong><span class="rs-kv-sep">|</span><span>${formatResumeInlineHTML(parts[1])}</span></div>`;
+    }
+  }
+  return `<div class="rs-cline">${formatResumeInlineHTML(tr)}</div>`;
+}
+
+function formatResumeCellHTML(raw: string): string {
+  const norm = String(raw || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .replace(/<br\s*\/?>/gi, '\n');
+  const lines = norm.split('\n');
+  if (
+    lines.length === 1 &&
+    !norm.includes(' :: ') &&
+    norm.trim() !== '---' &&
+    !norm.trim().startsWith('• ') &&
+    !norm.trim().startsWith('- ')
+  ) {
+    return formatResumeInlineHTML(norm);
+  }
+  const inner = lines
+    .filter((ln) => ln.trim() !== '')
+    .map(formatResumeLineHTML)
+    .join('');
+  return `<div class="rs-cell-stack">${inner}</div>`;
 }
 
 export function buildResumeSheetHTML(spec: ResumeSpec): string {
@@ -1163,7 +1281,7 @@ export function buildResumeSheetHTML(spec: ResumeSpec): string {
                 if (c.bg) styles.push(`background:${escapeHTMLText(c.bg)}`);
                 if (c.width) styles.push(`width:${escapeHTMLText(c.width)}`);
                 if (styles.length) attrs += ` style="${styles.join(';')}"`;
-                return `<${tag}${attrs}>${formatResumeInlineHTML(c.text)}</${tag}>`;
+                return `<${tag}${attrs}>${formatResumeCellHTML(c.text)}</${tag}>`;
               })
               .join('')}</tr>`,
         )
@@ -1211,30 +1329,66 @@ export function buildResumeSheetHTML(spec: ResumeSpec): string {
         .join('')}</div>`;
     } else if (b.items && b.items.length > 0) {
       inner = `<div class="rs-items ${b.layout === 'timeline' ? 'rs-timeline' : ''}">${b.items
-        .map(
-          (it) => `<div class="rs-item">
+        .map((it) => {
+          const itemLinesHTML = (() => {
+            if (!it.lines?.length) return '';
+            const outParts: string[] = [];
+            let curBulls: string[] = [];
+            const flushBulls = () => {
+              if (curBulls.length) {
+                outParts.push(`<ul class="rs-bullets">${curBulls.join('')}</ul>`);
+                curBulls = [];
+              }
+            };
+            for (const l of it.lines) {
+              const tr = String(l || '').trim();
+              if (!tr) continue;
+              if (tr.startsWith('- ') || tr.startsWith('* ') || tr.startsWith('• ')) {
+                curBulls.push(`<li>${formatResumeInlineHTML(tr.slice(2).trim())}</li>`);
+              } else {
+                flushBulls();
+                outParts.push(`<p class="rs-item-para">${formatResumeInlineHTML(tr)}</p>`);
+              }
+            }
+            flushBulls();
+            return outParts.join('');
+          })();
+          const sep = spec.meta.template === 'clean_azure' ? ' -- ' : ' · ';
+          return `<div class="rs-item">
             <div class="rs-item-head">
-              <div class="rs-item-title-row"><strong>${escapeHTMLText(it.title)}</strong>${it.subtitle ? `<span class="rs-item-sub"> · ${escapeHTMLText(it.subtitle)}</span>` : ''}${it.badge ? `<span class="rs-badge">${escapeHTMLText(it.badge)}</span>` : ''}</div>
+              <div class="rs-item-title-row"><strong>${escapeHTMLText(it.title)}</strong>${it.subtitle ? `<span class="rs-item-sep">${sep}</span><span class="rs-item-sub">${escapeHTMLText(it.subtitle)}</span>` : ''}${it.badge ? `<span class="rs-badge">${escapeHTMLText(it.badge)}</span>` : ''}</div>
               ${it.period ? `<span class="rs-period">${escapeHTMLText(it.period)}</span>` : ''}
             </div>
-            ${
-              it.lines?.length
-                ? `<ul class="rs-bullets">${it.lines.map((l) => `<li>${formatResumeInlineHTML(l.replace(/^[-*]\s+/, '').trim())}</li>`).join('')}</ul>`
-                : ''
-            }
-          </div>`,
-        )
+            ${itemLinesHTML}
+          </div>`;
+        })
         .join('')}</div>`;
     } else if (b.layout === 'bullets') {
-      inner = `<ul class="rs-bullets">${(b.lines || []).map((l) => `<li>${formatResumeInlineHTML(l.replace(/^[-*]\s+/, '').trim())}</li>`).join('')}</ul>`;
+      inner = `<ul class="rs-bullets">${(b.lines || []).map((l) => `<li>${formatResumeInlineHTML(l.replace(/^[-*•]\s+/, '').trim())}</li>`).join('')}</ul>`;
     } else {
-      inner = (b.lines || []).map((l) => `<p class="rs-para">${formatResumeInlineHTML(l)}</p>`).join('');
+      inner = (b.lines || [])
+        .flatMap((l) =>
+          String(l || '')
+            .replace(/\r\n/g, '\n')
+            .replace(/<br\s*\/?>/gi, '\n')
+            .split('\n'),
+        )
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((tr) =>
+          tr.includes(' :: ') || tr === '---' || tr.startsWith('• ')
+            ? formatResumeLineHTML(tr)
+            : `<p class="rs-para">${formatResumeInlineHTML(tr)}</p>`,
+        )
+        .join('');
     }
-    return `<section class="rs-section${b.compact ? ' is-compact' : ''}">${b.title ? `<div class="rs-sec-title">${escapeHTMLText(b.title)}</div>` : ''}${inner}</section>`;
+    const titleHtml = b.title
+      ? `<div class="rs-sec-title"><span>${escapeHTMLText(b.title)}</span>${b.en_title ? `<span class="rs-sec-en">${escapeHTMLText(b.en_title)}</span>` : ''}</div>`
+      : '';
+    return `<section class="rs-section${b.compact ? ' is-compact' : ''}">${titleHtml}${inner}</section>`;
   };
 
-  const showSummary =
-    spec.profile.summary && spec.meta.header_style !== 'table' && spec.meta.template !== 'modern_split';
+  const hdrStyle = (spec.meta.header_style || 'grid_title').toLowerCase();
   const rawAvatar = (spec.profile.avatar || '').trim();
   const blockContainsImageUrl = (b: ResumeBlock, target: string): boolean => {
     if (!target) return false;
@@ -1249,17 +1403,105 @@ export function buildResumeSheetHTML(spec: ResumeSpec): string {
   };
   const showHeaderAvatar = Boolean(rawAvatar) && !spec.blocks.some((b) => blockContainsImageUrl(b, rawAvatar));
   const avatarSafe = showHeaderAvatar ? resolveResumeImageUrl(rawAvatar) : '';
+  const avatarHTML = avatarSafe ? `<img class="rs-avatar" src="${escapeHTMLText(avatarSafe)}" alt="avatar" />` : '';
+  const nameVal = spec.profile.name || spec.meta.title || '个人简历';
 
-  return `<div class="logos-resume-sheet tpl-${escapeHTMLText(spec.meta.template)}" style="--rs-accent:${escapeHTMLText(pal.primary)};--rs-soft:${escapeHTMLText(pal.softBg)};--rs-border:${escapeHTMLText(pal.border)};--rs-ink:${escapeHTMLText(pal.ink)};--rs-font:${escapeHTMLText(spec.meta.font_size || '10pt')};">
-    <header class="rs-header rs-hdr-${escapeHTMLText(spec.meta.header_style || 'banner')}">
-      ${avatarSafe ? `<img class="rs-avatar" src="${escapeHTMLText(avatarSafe)}" alt="avatar" />` : ''}
-      <div class="rs-hdr-main">
-        <h1 class="rs-name">${escapeHTMLText(spec.profile.name || spec.meta.title || '个人简历')}</h1>
-        ${spec.profile.role ? `<div class="rs-role">${escapeHTMLText(spec.profile.role)}</div>` : ''}
-        ${contacts.length ? `<div class="rs-contacts"><span>${contacts.join('</span><span class="rs-dot">·</span><span>')}</span></div>` : ''}
-        ${showSummary ? `<p class="rs-summary">${formatResumeInlineHTML(spec.profile.summary)}</p>` : ''}
+  const baseContacts: string[] = [];
+  if (spec.profile.phone) baseContacts.push(escapeHTMLText(spec.profile.phone));
+  if (spec.profile.email) baseContacts.push(escapeHTMLText(spec.profile.email));
+  if (spec.profile.location) baseContacts.push(escapeHTMLText(spec.profile.location));
+  if (
+    spec.profile.website &&
+    !['editorial_center', 'slate_band', 'navy_bar', 'clean_right'].includes(hdrStyle)
+  ) {
+    baseContacts.push(`<a href="${escapeHTMLText(spec.profile.website)}" target="_blank" rel="noreferrer">${escapeHTMLText(spec.profile.website)}</a>`);
+  }
+  const extraMap = new Map<string, string>();
+  for (const ex of spec.profile.extra || []) {
+    if (ex.key && ex.value) extraMap.set(ex.key.toLowerCase(), ex.value);
+  }
+
+  let headerHTML = '';
+  if (hdrStyle === 'grid_title') {
+    headerHTML = `<header class="rs-header rs-hdr-grid_title"><h1 class="rs-grid-doc-title">${escapeHTMLText(spec.meta.title || '个人简历')}</h1></header>`;
+  } else if (hdrStyle === 'editorial_center') {
+    const ec = [spec.profile.location, spec.profile.phone, spec.profile.email]
+      .filter(Boolean)
+      .map((x) => escapeHTMLText(x));
+    headerHTML = `<header class="rs-header rs-hdr-editorial_center">
+      <div class="rs-micro-bar"><span>CURRICULUM VITAE</span><span>PERSONAL / RESUME</span></div>
+      <div class="rs-editorial-hero">
+        <div class="rs-editorial-spacer"></div>
+        <div class="rs-hdr-main">
+          <h1 class="rs-name">${escapeHTMLText(nameVal)}</h1>
+          ${spec.profile.role ? `<div class="rs-role">${escapeHTMLText(spec.profile.role)}</div>` : ''}
+          ${ec.length ? `<div class="rs-contacts"><span>${ec.join('</span><span class="rs-space-sep"></span><span>')}</span></div>` : ''}
+        </div>
+        <div class="rs-editorial-photo">${avatarHTML}</div>
       </div>
-    </header>
+    </header>`;
+  } else if (hdrStyle === 'slate_band') {
+    headerHTML = `<header class="rs-header rs-hdr-slate_band">
+      <div class="rs-micro-bar"><span>CURRICULUM VITAE</span><span>PERSONAL / RESUME</span></div>
+      <div class="rs-slate-band-box">
+        <div class="rs-slate-left">
+          ${avatarHTML}
+          <div>
+            <h1 class="rs-name">${escapeHTMLText(nameVal)}</h1>
+            ${spec.profile.role ? `<div class="rs-role">${escapeHTMLText(spec.profile.role)}</div>` : ''}
+          </div>
+        </div>
+        <div class="rs-slate-right">
+          ${spec.profile.location ? `<div><span class="rs-meta-lbl">LOCATION</span><div class="rs-meta-val">${escapeHTMLText(spec.profile.location)}</div></div>` : ''}
+          ${spec.profile.phone ? `<div><span class="rs-meta-lbl">PHONE</span><div class="rs-meta-val">${escapeHTMLText(spec.profile.phone)}</div></div>` : ''}
+          ${spec.profile.email ? `<div><span class="rs-meta-lbl">EMAIL</span><div class="rs-meta-val">${escapeHTMLText(spec.profile.email)}</div></div>` : ''}
+        </div>
+      </div>
+    </header>`;
+  } else if (hdrStyle === 'navy_bar') {
+    const tagRight = extraMap.get('major') || spec.profile.role || '';
+    headerHTML = `<header class="rs-header rs-hdr-navy_bar">
+      <div class="rs-navy-topbar"><span class="rs-navy-brand">PERSONAL RESUME</span><span class="rs-navy-tag">${escapeHTMLText(tagRight)}</span></div>
+      <div class="rs-navy-hero">
+        <div class="rs-hdr-main">
+          <h1 class="rs-name">${escapeHTMLText(nameVal)}</h1>
+          ${spec.profile.role ? `<div class="rs-role-pill">${escapeHTMLText(spec.profile.role)}</div>` : ''}
+          ${baseContacts.length ? `<div class="rs-contacts"><span>${baseContacts.join('</span><span class="rs-space-sep"></span><span>')}</span></div>` : ''}
+        </div>
+        ${avatarHTML}
+      </div>
+    </header>`;
+  } else if (hdrStyle === 'clean_right') {
+    const r1 = [
+      spec.profile.role ? `服务定位: ${escapeHTMLText(spec.profile.role)}` : '',
+      spec.profile.location ? escapeHTMLText(spec.profile.location) : '',
+    ].filter(Boolean);
+    const r2 = [spec.profile.phone, spec.profile.email].filter(Boolean).map((x) => escapeHTMLText(x));
+    headerHTML = `<header class="rs-header rs-hdr-clean_right">
+      <div class="rs-clean-hero">
+        <div class="rs-clean-spacer"></div>
+        <div class="rs-hdr-main">
+          <h1 class="rs-name">${escapeHTMLText(nameVal)}</h1>
+          ${r1.length ? `<div class="rs-contacts rs-clean-line"><span>${r1.join('</span><span class="rs-bar-sep">|</span><span>')}</span></div>` : ''}
+          ${r2.length ? `<div class="rs-contacts rs-clean-line"><span>${r2.join('</span><span class="rs-bar-sep">|</span><span>')}</span></div>` : ''}
+        </div>
+        <div class="rs-clean-photo">${avatarHTML}</div>
+      </div>
+    </header>`;
+  } else {
+    headerHTML = `<header class="rs-header rs-hdr-${escapeHTMLText(hdrStyle)}">
+      ${avatarHTML}
+      <div class="rs-hdr-main">
+        <h1 class="rs-name">${escapeHTMLText(nameVal)}</h1>
+        ${spec.profile.role ? `<div class="rs-role">${escapeHTMLText(spec.profile.role)}</div>` : ''}
+        ${baseContacts.length ? `<div class="rs-contacts"><span>${baseContacts.join('</span><span class="rs-dot">·</span><span>')}</span></div>` : ''}
+        ${spec.profile.summary && hdrStyle !== 'table' ? `<p class="rs-summary">${formatResumeInlineHTML(spec.profile.summary)}</p>` : ''}
+      </div>
+    </header>`;
+  }
+
+  return `<div class="logos-resume-sheet tpl-${escapeHTMLText(spec.meta.template)}" style="--rs-accent:${escapeHTMLText(pal.primary)};--rs-soft:${escapeHTMLText(pal.softBg)};--rs-border:${escapeHTMLText(pal.border)};--rs-ink:${escapeHTMLText(pal.ink)};--rs-font:${escapeHTMLText(spec.meta.font_size || '9.8pt')};">
+    ${headerHTML}
     <div class="rs-body">${spec.blocks.map(renderBlock).join('')}</div>
   </div>`;
 }
@@ -1271,12 +1513,43 @@ export const RESUME_STANDALONE_CSS = `
     font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Inter", system-ui, sans-serif;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
-  .logos-resume-sheet { font-size: var(--rs-font, 10pt); line-height: 1.5; color: var(--rs-ink, #0f172a); width: 100%; box-sizing: border-box; }
+  .logos-resume-sheet { font-size: var(--rs-font, 9.8pt); line-height: 1.5; color: var(--rs-ink, #0f172a); width: 100%; box-sizing: border-box; }
   .logos-resume-sheet a { color: var(--rs-accent, #1d4ed8); text-decoration: none; }
   .rs-header { display: flex; align-items: center; gap: 14px; padding-bottom: 10px; margin-bottom: 12px; border-bottom: 2px solid var(--rs-accent, #1d4ed8); }
   .rs-header.rs-hdr-banner { background: var(--rs-soft, #eff6ff); padding: 13px 16px; border-radius: 6px; border: 1px solid var(--rs-border, #bfdbfe); border-bottom: 2.5px solid var(--rs-accent, #1d4ed8); }
   .rs-header.rs-hdr-center { flex-direction: column; text-align: center; justify-content: center; }
   .rs-header.rs-hdr-table { padding-bottom: 8px; margin-bottom: 10px; }
+  .rs-header.rs-hdr-grid_title { border: none; padding: 0; margin: 0 0 10px; justify-content: center; }
+  .rs-grid-doc-title { margin: 0; font-size: 20pt; font-weight: 600; letter-spacing: 0.14em; color: #0f172a; text-align: center; }
+  .rs-header.rs-hdr-editorial_center, .rs-header.rs-hdr-slate_band, .rs-header.rs-hdr-navy_bar, .rs-header.rs-hdr-clean_right { display: block; border-bottom: none; padding-bottom: 0; margin-bottom: 10px; }
+  .rs-micro-bar { display: flex; justify-content: space-between; font-size: 7.5pt; letter-spacing: 0.12em; color: #64748b; padding-bottom: 5px; border-bottom: 1px solid #cbd5e1; }
+  .rs-editorial-hero { display: grid; grid-template-columns: 74px minmax(0, 1fr) 74px; align-items: center; gap: 10px; padding: 13px 4px 11px; border-top: 1px solid #334155; margin-top: 2px; border-bottom: 1.5px solid #475569; }
+  .rs-hdr-editorial_center .rs-hdr-main { text-align: center; }
+  .rs-hdr-editorial_center .rs-name { font-size: 20pt; font-weight: 700; letter-spacing: 0.06em; color: #1e293b; margin-bottom: 3px; }
+  .rs-hdr-editorial_center .rs-role { color: #334155; font-size: 10pt; font-weight: 600; margin-bottom: 5px; }
+  .rs-hdr-editorial_center .rs-contacts { justify-content: center; gap: 10px; color: #475569; }
+  .rs-editorial-photo .rs-avatar, .rs-clean-photo .rs-avatar { width: 64px; height: 80px; border-radius: 2px; }
+  .rs-space-sep { display: inline-block; width: 8px; }
+  .rs-hdr-slate_band .rs-micro-bar { border-bottom: none; padding-bottom: 5px; }
+  .rs-slate-band-box { display: flex; justify-content: space-between; align-items: center; gap: 16px; background: #f3f4f6; padding: 14px 18px; border-radius: 3px; }
+  .rs-slate-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .rs-slate-left .rs-avatar { width: 64px; height: 80px; border-radius: 2px; }
+  .rs-slate-left .rs-name { font-size: 19pt; font-weight: 700; color: #0f172a; margin-bottom: 3px; }
+  .rs-slate-left .rs-role { font-size: 9.8pt; color: #475569; font-weight: 500; margin: 0; }
+  .rs-slate-right { display: flex; flex-direction: column; gap: 4px; min-width: 175px; text-align: left; }
+  .rs-meta-lbl { display: block; font-size: 7pt; letter-spacing: 0.08em; color: #94a3b8; font-weight: 600; }
+  .rs-meta-val { font-size: 8.6pt; color: #1e293b; }
+  .rs-navy-topbar { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 4px; border-bottom: 3px solid var(--rs-accent, #1e3a5f); margin-bottom: 9px; }
+  .rs-navy-brand { font-size: 13pt; font-weight: 800; letter-spacing: 0.06em; color: var(--rs-accent, #1e3a5f); }
+  .rs-navy-tag { font-size: 8.8pt; color: var(--rs-accent, #1e3a5f); font-weight: 600; }
+  .rs-navy-hero { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+  .rs-role-pill { display: inline-block; background: var(--rs-soft, #f1f5f9); color: var(--rs-accent, #1e3a5f); padding: 2px 10px; border-radius: 3px; font-size: 9pt; font-weight: 600; margin: 3px 0 6px; }
+  .rs-navy-hero .rs-avatar { width: 68px; height: 86px; border-radius: 2px; }
+  .rs-clean-hero { display: grid; grid-template-columns: 74px minmax(0, 1fr) 74px; align-items: center; gap: 10px; }
+  .rs-hdr-clean_right .rs-hdr-main { text-align: center; }
+  .rs-hdr-clean_right .rs-name { font-size: 19pt; font-weight: 600; color: #0f172a; margin-bottom: 4px; }
+  .rs-clean-line { justify-content: center; gap: 8px; font-size: 8.8pt; color: #334155; margin-top: 2px; }
+  .rs-bar-sep { color: #cbd5e1; margin: 0 3px; }
   .rs-avatar { width: 68px; height: 86px; object-fit: cover; border-radius: 4px; border: 1px solid var(--rs-border, #cbd5e1); flex-shrink: 0; }
   .rs-hdr-main { flex: 1; min-width: 0; }
   .rs-name { margin: 0 0 2px; font-size: 18pt; font-weight: 800; color: var(--rs-ink, #0f172a); }
@@ -1285,31 +1558,68 @@ export const RESUME_STANDALONE_CSS = `
   .rs-header.rs-hdr-center .rs-contacts { justify-content: center; }
   .rs-dot { opacity: 0.55; }
   .rs-summary { margin: 6px 0 0; font-size: 9.2pt; color: #334155; line-height: 1.5; }
-  .rs-body { display: flex; flex-direction: column; gap: 11px; }
+  .rs-body { display: flex; flex-direction: column; gap: 10px; }
   .rs-split { display: grid; gap: 14px; align-items: start; }
   .rs-split-left { background: var(--rs-soft, #f8fafc); padding: 10px 11px; border-radius: 6px; border: 1px solid var(--rs-border, #e2e8f0); display: flex; flex-direction: column; gap: 10px; }
   .rs-split-right { display: flex; flex-direction: column; gap: 10px; }
-  .rs-section { display: flex; flex-direction: column; gap: 5px; break-inside: avoid-page; }
+  .rs-section { display: flex; flex-direction: column; gap: 4px; break-inside: avoid-page; }
   .rs-section.is-compact { gap: 3px; }
   .rs-sec-title { font-size: 11pt; font-weight: 700; color: var(--rs-accent, #1d4ed8); border-left: 3.5px solid var(--rs-accent, #1d4ed8); padding-left: 7px; margin-bottom: 3px; line-height: 1.25; }
-  .tpl-academic_cv .rs-sec-title { border-left: none; padding-left: 0; border-bottom: 1.2px solid var(--rs-accent, #111827); padding-bottom: 2px; }
-  .rs-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 9.2pt; }
+  .rs-sec-en { font-size: 7.5pt; font-weight: 500; letter-spacing: 0.08em; color: #94a3b8; text-transform: uppercase; }
+  .tpl-editorial_center .rs-sec-title { border-left: none; padding-left: 0; display: flex; justify-content: center; align-items: baseline; gap: 7px; font-size: 10.5pt; color: #1e293b; margin: 4px 0 4px; }
+  .tpl-slate_band .rs-sec-title { border-left: none; padding-left: 0; border-bottom: 1.5px solid #1e293b; padding-bottom: 4px; display: flex; align-items: baseline; gap: 7px; color: #0f172a; font-size: 10.5pt; margin-bottom: 5px; }
+  .tpl-academic_navy .rs-sec-title { border-left: none; padding-left: 0; border-bottom: 1.5px solid var(--rs-accent, #1e3a5f); padding-bottom: 2px; color: var(--rs-accent, #1e3a5f); font-size: 10.2pt; }
+  .tpl-clean_azure .rs-sec-title { border-left: none; padding-left: 0; border-bottom: 1.5px solid var(--rs-accent, #0284c7); padding-bottom: 3px; color: var(--rs-accent, #0284c7); font-size: 10.2pt; }
+  .rs-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 9pt; }
   .rs-table th, .rs-table td { padding: 5px 8px; text-align: left; vertical-align: top; word-break: break-word; line-height: 1.45; }
   .rs-table thead th { background: var(--rs-soft, #eff6ff); color: var(--rs-ink, #0f172a); font-weight: 700; }
   .rs-table.rs-border-solid th, .rs-table.rs-border-solid td { border: 1px solid #94a3b8; }
+  .tpl-classic_grid .rs-table.rs-border-solid th, .tpl-classic_grid .rs-table.rs-border-solid td { border: 1px solid #334155; padding: 5.5px 9px; font-size: 8.8pt; }
+  .tpl-classic_grid .rs-table td:first-child { vertical-align: middle; color: #0f172a; }
+  .tpl-classic_grid .rs-table .rs-inline-img { width: 88px; height: 112px; max-height: 116px; object-fit: cover; border-radius: 2px; border: 1px solid #cbd5e1; }
+  .tpl-academic_navy .rs-table th, .tpl-academic_navy .rs-table td { text-align: center; border: 1px solid #cbd5e1; padding: 5px 6px; }
   .rs-table.rs-border-light th, .rs-table.rs-border-light td { border: 1px solid #e2e8f0; }
   .rs-table.rs-border-clean th, .rs-table.rs-border-clean td { border-bottom: 1px solid #e2e8f0; }
+  .rs-cell-stack { display: flex; flex-direction: column; gap: 2.5px; }
+  .rs-row3 { display: grid; grid-template-columns: 118px minmax(0, 1fr) auto; align-items: baseline; gap: 8px; margin-bottom: 1px; }
+  .rs-r3-c { text-align: center; font-weight: 700; color: #0f172a; }
+  .rs-r3-r { text-align: right; color: #1e293b; white-space: nowrap; }
+  .rs-kv-line { display: flex; align-items: baseline; gap: 7px; font-size: 9pt; line-height: 1.45; color: #1e293b; }
+  .rs-kv-sep { color: #94a3b8; }
+  .rs-cbullet { display: flex; align-items: flex-start; gap: 5px; font-size: 8.9pt; line-height: 1.45; color: #1e293b; }
+  .rs-cdot { color: #334155; font-weight: 700; line-height: 1.4; flex-shrink: 0; }
+  .rs-cline { font-size: 8.9pt; line-height: 1.48; color: #1e293b; }
+  .rs-cell-hr { border: none; border-top: 1px dashed #cbd5e1; margin: 4px 0; }
   .rs-items { display: flex; flex-direction: column; gap: 7px; }
   .rs-item { display: flex; flex-direction: column; gap: 2px; }
+  .tpl-editorial_center .rs-item { border-bottom: 1px solid #e2e8f0; padding-bottom: 7px; margin-bottom: 1px; }
+  .tpl-editorial_center .rs-item:last-child { border-bottom: none; padding-bottom: 0; }
+  .tpl-editorial_center .rs-item-title-row { flex-direction: column; gap: 1px; align-items: flex-start; }
+  .tpl-editorial_center .rs-item-sep { display: none; }
+  .tpl-editorial_center .rs-item-sub { font-size: 8.8pt; color: #475569; }
+  .tpl-slate_band .rs-item { display: grid; grid-template-columns: 122px minmax(0, 1fr); column-gap: 16px; row-gap: 2px; border-bottom: 1px solid #f1f5f9; padding-bottom: 7px; }
+  .tpl-slate_band .rs-item:last-child { border-bottom: none; padding-bottom: 0; }
+  .tpl-slate_band .rs-item-head { display: contents; }
+  .tpl-slate_band .rs-period { grid-column: 1; grid-row: 1; font-size: 8.6pt; color: #64748b; padding-top: 2px; }
+  .tpl-slate_band .rs-item-title-row { grid-column: 2; grid-row: 1; flex-direction: column; gap: 1px; align-items: flex-start; }
+  .tpl-slate_band .rs-item-sep { display: none; }
+  .tpl-slate_band .rs-bullets, .tpl-slate_band .rs-item-para { grid-column: 2; }
+  .tpl-academic_navy .rs-item-head { display: grid; grid-template-columns: 124px minmax(0, 1fr) auto; align-items: baseline; gap: 8px; }
+  .tpl-academic_navy .rs-period { order: -1; text-align: left; }
+  .tpl-academic_navy .rs-item-title-row { display: contents; }
+  .tpl-academic_navy .rs-item-title-row > strong { grid-column: 2; grid-row: 1; text-align: center; }
+  .tpl-academic_navy .rs-item-sep { display: none; }
+  .tpl-academic_navy .rs-item-sub { grid-column: 3; grid-row: 1; text-align: right; color: #334155; font-size: 8.9pt; }
   .rs-timeline .rs-item { border-left: 1.5px solid var(--rs-border, #cbd5e1); padding-left: 9px; }
   .rs-item-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
   .rs-item-title-row { display: flex; align-items: baseline; gap: 5px; flex-wrap: wrap; }
-  .rs-item-sub { font-size: 9.2pt; color: #475569; }
-  .rs-period { font-size: 8.8pt; color: #64748b; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rs-item-sub { font-size: 9.1pt; color: #475569; }
+  .rs-period { font-size: 8.7pt; color: #64748b; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rs-item-para { margin: 1.5px 0; font-size: 9pt; color: #1e293b; line-height: 1.5; }
   .rs-badge { display: inline-block; font-size: 8pt; padding: 1px 6px; border-radius: 4px; background: var(--rs-soft, #eff6ff); color: var(--rs-accent, #1d4ed8); border: 1px solid var(--rs-border, #bfdbfe); font-weight: 600; }
-  .rs-bullets { margin: 2px 0 0; padding-left: 16px; font-size: 9.2pt; color: #1e293b; }
+  .rs-bullets { margin: 2px 0 0; padding-left: 16px; font-size: 9pt; color: #1e293b; }
   .rs-bullets li { margin: 1.5px 0; line-height: 1.45; }
-  .rs-para { margin: 0; font-size: 9.2pt; color: #1e293b; line-height: 1.5; }
+  .rs-para { margin: 0; font-size: 9pt; color: #1e293b; line-height: 1.5; }
   .rs-card-grid { display: grid; gap: 8px; }
   .rs-grid-card { border: 1px solid var(--rs-border, #dbe3ee); border-radius: 5px; padding: 7px 9px; background: #ffffff; }
   .rs-card-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 3px; }

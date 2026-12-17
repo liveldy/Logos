@@ -77,7 +77,6 @@ import {
   ServerMaintenanceStatus,
   ShareItem,
   ShareRefItem,
-  ToolMeta,
   ToolResult,
   ToolWorkbenchTab,
   UserNotification,
@@ -291,7 +290,6 @@ export const App: React.FC = () => {
     output?: ToolResult;
     nonce?: number;
   } | null>(null);
-  const [toolsMeta, setToolsMeta] = useState<ToolMeta[]>([]);
   const [engineCaps, setEngineCaps] = useState<Record<string, boolean>>({});
   const [maintenance, setMaintenance] = useState<ServerMaintenanceStatus | null>(null);
   const [readingInfoTarget, setReadingInfoTarget] = useState<ReadingInfoTarget | null>(null);
@@ -1467,7 +1465,6 @@ export const App: React.FC = () => {
 
   // Real-time SSE sync + Engine Capabilities + Server Maintenance Guard
   useEffect(() => {
-    void api.listTools().then(setToolsMeta).catch(() => {});
     void api.getEngines().then((res) => setEngineCaps(res.capabilities || {})).catch(() => {});
     void api.getMaintenanceStatus().then((st) => {
       if (st && st.state && st.state !== 'normal') setMaintenance(st);
@@ -1522,7 +1519,6 @@ export const App: React.FC = () => {
               void refreshAccount();
             }
           } else if (parsed.type === 'tools_updated' || parsed.type === 'engines_updated') {
-            void api.listTools().then(setToolsMeta).catch(() => {});
             void api.getEngines().then((res) => setEngineCaps(res.capabilities || {})).catch(() => {});
             window.dispatchEvent(new CustomEvent('logos-sse-event', { detail: parsed }));
           } else if (parsed.type === 'server_maintenance') {
@@ -1595,7 +1591,6 @@ export const App: React.FC = () => {
         if (st.state === 'normal') {
           setMaintenance(null);
           dialog.toast('服务器更新已完成，已自动恢复服务', 'success');
-          void api.listTools().then(setToolsMeta).catch(() => {});
           void api.getEngines().then((res) => setEngineCaps(res.capabilities || {})).catch(() => {});
         } else {
           setMaintenance(st);
@@ -3658,7 +3653,6 @@ export const App: React.FC = () => {
               <ToolWorkbenchPane
                 ownerKey={cloudUser?.id || 'guest'}
                 isMobileDevice={isMobileDevice}
-                toolsMeta={toolsMeta}
                 activeTab={toolTab}
                 onTabChange={setToolTab}
                 theme={theme}

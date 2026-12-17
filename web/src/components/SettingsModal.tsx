@@ -768,7 +768,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     linguistics: '翻译与标音 translate phonetic 免费翻译 ai翻译 拼音 国际音标 ipa 对照 气泡 颜色 highlight',
     speech: '朗读配置 tts speech 语音 音色 语速 浏览器 edge voice speed',
     search: '聚合搜索 metasearch 引擎 engine 结果数 百度 必应 google arxiv 自定义 组合 预设 rss json',
-    workbench: '工作台 workbench 扩展模块 测验 quiz 记忆 词汇库 memory curve 教学 teaching 协作 collab',
+    workbench: '工作台 workbench 可选模块 简历 resume 测验 quiz 记忆 词汇库 memory curve 教学 teaching 协作 collab',
     notifications: '通知与后台 notifications background 后台运行 最小化 托盘 tray 系统通知 好友消息 助手完成',
     about: '关于与更新 about version update 版本 检查更新 下载 更新日志 github nars holos 月印万川',
   };
@@ -2040,16 +2040,16 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
               </div>
 
               <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <strong>{tx('扩展工作台模块（可自由启用或禁用）', 'Optional Modules')}</strong>
+                <strong>{tx('可选工作台模块（可自由启用或禁用）', 'Optional Modules')}</strong>
                 <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.5 }}>
-                  {tx('默认关闭以保持界面专注。启用「测验」或「协作」后，Logos 助手将自动同步感知并启用对应交互工具；禁用后助手亦立即停用对应工具。', 'Toggle optional study and collaboration tools dynamically for both UI tabs and AI assistant capabilities.')}
+                  {tx('默认关闭以保持界面专注。启用对应模块后，Logos 助手将自动同步感知并启用对应交互工具；禁用后助手亦立即停用对应工具。', 'Toggle optional study and collaboration tools dynamically for both UI tabs and AI assistant capabilities.')}
                 </div>
 
                 <label className="settings-toggle-row">
                   <div>
-                    <div style={{ fontWeight: 600, fontSize: 13 }}>{tx('简历（框架填表、DSL 代码定制与 PDF 生成）', 'Resume Builder & DSL')}</div>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}>{tx('简历（预设排版、AI 定制与 PDF 生成）', 'Resume Studio & AI Layout')}</div>
                     <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      {tx('提供预设表格与自定义简历代码语言，支持 AI 填写、知识库专用格式归档与 A4 PDF 导出', 'Preset tables & custom Resume DSL with AI integration, strict KB docs, and A4 PDF export')}
+                      {tx('提供多套精选预设简历框架，支持填表与 AI 助手结构定制、固定 A4 预览与 PDF 导出', 'Curated resume presets with AI layout customization, strict KB archive, and fixed A4 PDF export')}
                     </div>
                   </div>
                   <input

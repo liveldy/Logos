@@ -40,7 +40,7 @@ func TestResumeAssistantToolsAndStrictKBEnforcement(t *testing.T) {
 
 	// 1. List presets & DSL reference
 	listOut, _, _, err := asst.executeAssistantTool(ctxOn, "client_local", sess, "tc_r1", "resume_list_presets", "{}", emit, nil)
-	if err != nil || !strings.Contains(listOut, "classic_table") || !strings.Contains(listOut, "dsl_syntax") {
+	if err != nil || !strings.Contains(listOut, "classic_grid") || !strings.Contains(listOut, "editorial_center") || !strings.Contains(listOut, "dsl_syntax") {
 		t.Fatalf("resume_list_presets failed: err=%v out=%s", err, listOut)
 	}
 

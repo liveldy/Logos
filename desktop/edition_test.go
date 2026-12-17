@@ -69,15 +69,15 @@ func TestDesktopEditionIsolationAndArchivePolicy(t *testing.T) {
 		if !strings.Contains(editionSingleInstanceID, "portable") {
 			t.Fatalf("expected portable single instance id, got %s", editionSingleInstanceID)
 		}
-		if editionClientVersion != "1.0.19" {
-			t.Fatalf("expected portable 1.0.19, got %s", editionClientVersion)
+		if editionClientVersion != "1.0.20" {
+			t.Fatalf("expected portable 1.0.20, got %s", editionClientVersion)
 		}
 	} else {
 		if editionAppDataFolder != "Logos" {
 			t.Fatalf("expected Logos folder, got %s", editionAppDataFolder)
 		}
-		if editionClientVersion != "1.9.2" {
-			t.Fatalf("expected standard 1.9.2, got %s", editionClientVersion)
+		if editionClientVersion != "1.9.3" {
+			t.Fatalf("expected standard 1.9.3, got %s", editionClientVersion)
 		}
 	}
 

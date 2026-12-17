@@ -600,7 +600,6 @@ export type ToolWorkbenchTab =
   | 'memory'
   | 'teaching'
   | 'collab'
-  | 'custom'
   | 'history';
 
 export interface DiagramEditTarget {

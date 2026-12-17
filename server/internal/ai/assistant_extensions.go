@@ -871,9 +871,9 @@ func resumeAssistantToolsDef() []map[string]any {
 					"type": "object",
 					"properties": map[string]any{
 						"title":      map[string]any{"type": "string", "description": "简历标题（如 个人简历 - 后端架构师）"},
-						"template":   map[string]any{"type": "string", "description": "预设模板：classic_table | modern_split | academic_cv | executive_grid | compact_onepage | custom"},
-						"theme":      map[string]any{"type": "string", "description": "配色主题：cobalt | slate | emerald | indigo | charcoal"},
-						"profile":    map[string]any{"type": "object", "description": "个人信息对象 {name, role, phone, email, location, website, summary}"},
+						"template":   map[string]any{"type": "string", "description": "预设模板：classic_grid | editorial_center | slate_band | academic_navy | clean_azure | custom"},
+						"theme":      map[string]any{"type": "string", "description": "配色主题：charcoal | slate | navy | azure | cobalt | emerald | indigo"},
+						"profile":    map[string]any{"type": "object", "description": "个人信息对象 {name, role, phone, email, location, website, avatar, summary}"},
 						"custom_dsl": map[string]any{"type": "string", "description": "自定义或修改后的完整 Logos 简历 DSL 源码（无需重复外层 ```resume 围栏）"},
 						"open_tool":  map[string]any{"type": "boolean", "description": "是否在工作台界面自动打开「简历」面板，默认 true"},
 					},
@@ -933,9 +933,9 @@ func (a *Assistant) executeResumeTool(
 	case "resume_list_presets":
 		presets := tools.ListResumePresets()
 		dslSyntax := `@resume
-template: classic_table | modern_split | academic_cv | executive_grid | compact_onepage | custom
-theme: cobalt | slate | emerald | indigo | charcoal
-header_style: banner | table | center | clean
+template: classic_grid | editorial_center | slate_band | academic_navy | clean_azure | custom
+theme: charcoal | slate | navy | azure | cobalt | emerald | indigo
+header_style: grid_title | editorial_center | slate_band | navy_bar | clean_right | banner | table | center | clean
 table_border: solid | light | clean
 @end
 @profile
@@ -945,17 +945,17 @@ phone: 电话
 email: 邮箱
 location: 城市
 website: 主页链接
-avatar: 照片URL或资源仓链接(https://... 或 vault://uploads/xxx.jpg)
-summary: 个人总结
+avatar: 照片URL或资源仓链接(/gemini.jpg、https://... 或 vault://uploads/xxx.jpg)
+summary: 个人总结（多段可用 <br> 分隔）
 @end
 @split cols="34%,66%" ... @left ... @right ... @end
-@table title="表格标题" cols="20%,30%,20%,30%" border="solid"
+@table title="表格标题" cols="14%,26%,14%,27%,19%" border="solid"
 @header 列1 | 列2 | 列3 | 列4
-| {bold}字段 | {{profile.name}} | {rowspan=3;align=center}![证件照]({{profile.avatar}}) |
-| {bold}核心成果 | {colspan=2}自定义合并单元格内容 |
+| {bold}字段 | {{profile.name}} | {rowspan=4;align=center}![证件照]({{profile.avatar}}) |
+| {bold}核心成果 | {colspan=2}时间 :: 单位 :: 职位<br>• 要点一<br>---<br>分类 :: 技能详情 |
 @end
 @image src="vault://uploads/avatar.jpg" alt="证件照" width="110px" align="center" caption="照片"
-@section title="章节标题" layout="cards|timeline|grid|table|kv_table|bullets|text" cols="50%,50%"
+@section title="章节标题" en_title="ENGLISH SUBTITLE" layout="cards|timeline|grid|table|kv_table|bullets|text" cols="50%,50%"
 @item title="单位" subtitle="职位" period="时间" badge="标签" ... @end
 @card title="卡片" tag="指标" ... @end
 @end`
