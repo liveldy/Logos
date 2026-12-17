@@ -1900,6 +1900,20 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
 
                 <label className="settings-toggle-row">
                   <div>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}>{tx('简历（框架填表、DSL 代码定制与 PDF 生成）', 'Resume Builder & DSL')}</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      {tx('提供预设表格与自定义简历代码语言，支持 AI 填写、知识库专用格式归档与 A4 PDF 导出', 'Preset tables & custom Resume DSL with AI integration, strict KB docs, and A4 PDF export')}
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={wbTools.resume}
+                    onChange={(e) => setWbTools((p) => ({ ...p, resume: e.target.checked }))}
+                  />
+                </label>
+
+                <label className="settings-toggle-row">
+                  <div>
                     <div style={{ fontWeight: 600, fontSize: 13 }}>{tx('测验（随堂与专题测评）', 'Quiz Workbench')}</div>
                     <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                       {tx('启用后显示「测验」工作台标签，并向 Logos 助手开放出题工具', 'Interactive quizzes with instant grading and AI review')}

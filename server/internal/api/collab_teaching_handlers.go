@@ -45,6 +45,7 @@ func (s *Server) ensureSocialStack() {
 				return ai.WorkbenchToolsConfig{
 					Quiz:     w.Quiz,
 					Memory:   w.Memory,
+					Resume:   w.Resume,
 					Teaching: w.Teaching,
 					Collab:   w.Collab,
 				}

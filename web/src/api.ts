@@ -109,6 +109,7 @@ declare global {
           GetServerURL?: () => Promise<string>;
           HolosDesktopLogin?: (holosBaseUrl: string, clientId: string, codeChallenge: string, state: string) => Promise<Record<string, string>>;
           SaveAndRevealPDF?: (filename: string, b64Data: string) => Promise<string>;
+          DesktopExportHTMLToPDF?: (filename: string, htmlDoc: string) => Promise<string>;
           SaveFileAndReveal?: (filename: string, b64Data: string) => Promise<string>;
           DownloadAndOpenUpdate?: (url: string, filename: string) => Promise<string>;
           SetBackgroundMode?: (enabled: boolean) => Promise<void>;
@@ -146,6 +147,13 @@ declare global {
           LocalRevealPath?: (kind: string, id: string) => Promise<string>;
           LocalReadClipboardImage?: () => Promise<string>;
           LocalCopyClipboardImage?: (b64Data: string) => Promise<void>;
+          FetchWebPreview?: (url: string) => Promise<{
+            final_url: string;
+            title: string;
+            content_type: string;
+            html?: string;
+            is_direct_embed?: boolean;
+          }>;
           LocalSetArchivePolicy?: (allowSearch: boolean, allowRef: boolean, allowReadEdit: boolean, allowTools: boolean) => Promise<void>;
           LocalSetBookPassword?: (id: string, password: string, currentPassword: string) => Promise<Book>;
           LocalRemoveBookPassword?: (id: string, password: string) => Promise<Book>;
@@ -611,6 +619,7 @@ export function saveLocalLinguisticsPrefs(prefs: Partial<UserLinguisticsPrefs>, 
 export const DEFAULT_WORKBENCH_TOOLS: WorkbenchToolsConfig = {
   quiz: false,
   memory: false,
+  resume: true,
   teaching: false,
   collab: false,
 };
@@ -630,6 +639,7 @@ export function loadWorkbenchToolsPrefs(serverPrefs?: Record<string, any> | null
   const merged: WorkbenchToolsConfig = { ...DEFAULT_WORKBENCH_TOOLS };
   if (typeof local.quiz === 'boolean') merged.quiz = local.quiz;
   if (typeof local.memory === 'boolean') merged.memory = local.memory;
+  if (typeof local.resume === 'boolean') merged.resume = local.resume;
   if (typeof local.teaching === 'boolean') merged.teaching = local.teaching;
   if (typeof local.collab === 'boolean') merged.collab = local.collab;
 
@@ -637,6 +647,7 @@ export function loadWorkbenchToolsPrefs(serverPrefs?: Record<string, any> | null
   if (srvObj && typeof srvObj === 'object') {
     if (typeof srvObj.quiz === 'boolean') merged.quiz = srvObj.quiz;
     if (typeof srvObj.memory === 'boolean') merged.memory = srvObj.memory;
+    if (typeof srvObj.resume === 'boolean') merged.resume = srvObj.resume;
     if (typeof srvObj.teaching === 'boolean') merged.teaching = srvObj.teaching;
     if (typeof srvObj.collab === 'boolean') merged.collab = srvObj.collab;
   }
@@ -652,6 +663,7 @@ export function saveLocalWorkbenchToolsPrefs(tools: Partial<WorkbenchToolsConfig
   const next: WorkbenchToolsConfig = {
     quiz: typeof tools.quiz === 'boolean' ? tools.quiz : cur.quiz,
     memory: typeof tools.memory === 'boolean' ? tools.memory : cur.memory,
+    resume: typeof tools.resume === 'boolean' ? tools.resume : cur.resume,
     teaching: IS_PORTABLE_EDITION ? false : typeof tools.teaching === 'boolean' ? tools.teaching : cur.teaching,
     collab: IS_PORTABLE_EDITION ? false : typeof tools.collab === 'boolean' ? tools.collab : cur.collab,
   };

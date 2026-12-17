@@ -204,7 +204,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "1.9.0"
+const CurrentAppVersion = "1.9.1"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -300,6 +300,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/tools/doc_convert/jobs/{id}", s.handleGetConvertJob)
 	mux.HandleFunc("POST /api/tools/doc_convert/jobs/{id}/cancel", s.handleCancelConvertJob)
 	mux.HandleFunc("POST /api/upload", s.handleUpload)
+	mux.HandleFunc("GET /api/web_preview", s.handleWebPreview)
 
 	// AI Assistant Chat Sessions & Cloud-Persistent SSE Streaming
 	mux.HandleFunc("GET /api/sessions", s.handleListSessions)
@@ -544,6 +545,10 @@ func writeKBError(w http.ResponseWriter, fallbackStatus int, err error) {
 	}
 	if errors.Is(err, kb.ErrArchived) {
 		writeErr(w, http.StatusForbidden, err.Error())
+		return
+	}
+	if errors.Is(err, kb.ErrInvalidResumeDoc) {
+		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if errors.Is(err, auth.ErrQuotaExceeded) || strings.Contains(err.Error(), "64 MB") || strings.Contains(err.Error(), "配额") || strings.Contains(err.Error(), "quota exceeded") {
@@ -1658,7 +1663,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.0.17"
+	portableVer := "1.0.18"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1667,7 +1672,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 桌面端 NSIS 安装与卸载流程新增自动检测并提示解除 LogosDesktop.exe 进程占用，避免覆盖安装报文件被占用失败\n2. 全面升级 1 对 1 教学体系：移除「测试」标签；教学资料全部收拢于课程内部书籍-文档结构（大纲方案、分讲讲义、测验卷集、笔记汇报），不再写入外部知识库；升级总控规划智能体与分讲授课子智能体分工协同机制，支持分讲汇报联动与全维度学情管控\n3. 完善全局多语言（i18n）覆盖，系统设置、工作台、教学中心、会员面板与绘图/可视化编辑器全面支持中英文切换与自定义语言包\n4. 聚合搜索引擎全面支持自由配置：支持自定义增删编辑各类搜索引擎（HTML/JSON API/RSS/SearXNG）及自定义搜索组合，工作台检索可直接按组合切换；同步全面优化移动端适配\n5. 同步更新离线便携版 v1.0.17（Logos-Portable-v1.0.17.exe）",
+		"changelog":               "1. 优化移动端教学工具与顶部菜单布局：解决教学课程列表与聊天区垂直挤压及顶栏更多菜单层叠遮挡问题，支持教学课程列表/详情翻页切换与课程详情收起\n2. 新增程序内网页浏览窗口（WebPreviewModal）：点击程序内外链均在应用内独立窗口加载浏览（支持兼容代理与直连模式），避免页面跳转覆盖主程序；Android 子框架同步适配留驻应用内加载\n3. 全新「简历（Resume）」工作台工具：提供多套预设表格与分栏框架，并自研可定制布局与合并单元格表格的 Logos 简历代码语言（DSL）；全面打通 Logos 助手生成/填写、A4 PDF 导出及知识库专用格式归档（严格限定纯简历格式，禁止混杂其他文本）\n4. 同步更新离线便携版 v1.0.18（Logos-Portable-v1.0.18.exe）",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

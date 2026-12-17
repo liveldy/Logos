@@ -70,12 +70,13 @@ type UserSettingsUpdate struct {
 type WorkbenchToolsConfig struct {
 	Quiz     bool `json:"quiz"`
 	Memory   bool `json:"memory"`
+	Resume   bool `json:"resume"`
 	Teaching bool `json:"teaching"`
 	Collab   bool `json:"collab"`
 }
 
 func ParseWorkbenchToolsMap(prefs map[string]any) WorkbenchToolsConfig {
-	cfg := WorkbenchToolsConfig{}
+	cfg := WorkbenchToolsConfig{Resume: true}
 	if prefs == nil {
 		return cfg
 	}
@@ -90,6 +91,9 @@ func ParseWorkbenchToolsMap(prefs map[string]any) WorkbenchToolsConfig {
 		}
 		if v, ok := m["memory"].(bool); ok {
 			cfg.Memory = v
+		}
+		if v, ok := m["resume"].(bool); ok {
+			cfg.Resume = v
 		}
 		if v, ok := m["teaching"].(bool); ok {
 			cfg.Teaching = v
@@ -118,7 +122,7 @@ func (s *Service) ResolveUserWorkbenchTools(uid string) WorkbenchToolsConfig {
 			}
 		}
 	}
-	return WorkbenchToolsConfig{}
+	return WorkbenchToolsConfig{Resume: true}
 }
 
 const metaSearchCfgKey ctxKey = "logos_auth_metasearch_cfg"

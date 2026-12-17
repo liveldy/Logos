@@ -324,6 +324,9 @@ const pdfCommonCSS = `
 `
 
 func (e *PDFExporter) Export(ctx context.Context, title, author, markdown string) (string, string, error) {
+	if resumeBody, isRes, rErr := ExtractResumeBlock(markdown); isRes {
+		return e.exportResumePDF(ctx, title, resumeBody, rErr)
+	}
 	if strings.TrimSpace(markdown) == "" {
 		return "", "", fmt.Errorf("导出 PDF 的 Markdown 内容不能为空")
 	}

@@ -1,6 +1,7 @@
 import { Book, DocSummary, Document, DocVersion } from '../types';
 import { storagePrefix } from '../config/edition';
 import { deriveUnifiedDocMeta, sanitizeCoverValue } from '../utils/bookUtils';
+import { isResumeMarkdownDoc, validateStrictResumeDoc } from '../utils/resumeModel';
 import {
   LogosLockError,
   getBrowserLocalCooldownUntil,
@@ -381,6 +382,10 @@ $$
     content: string;
     tags?: string[];
   }): Promise<Document> {
+    const check = validateStrictResumeDoc(payload.content || '');
+    if (!check.valid) {
+      throw new Error(check.error || '简历属于特殊格式文档，只能保存单个 ```resume 代码块');
+    }
     const books = await this.listBooks().catch(() => readBooks());
     const targetBook = books.find((b) => b.id === payload.book_id);
     const derived = deriveUnifiedDocMeta(payload.content || '', payload.path || '', targetBook ? targetBook.slug : '', payload.title || '');
@@ -434,8 +439,18 @@ $$
     id: string,
     payload: { book_id?: string; group_name?: string; path?: string; title?: string; content: string; tags?: string[]; summary?: string },
   ): Promise<Document> {
+    const check = validateStrictResumeDoc(payload.content || '');
+    if (!check.valid) {
+      throw new Error(check.error || '简历属于特殊格式文档，只能保存单个 ```resume 代码块');
+    }
     const existingList = await this.listDocs('').catch(() => []);
     const existingDoc = existingList.find((d) => d.id === id);
+    if (!getWailsApp()?.LocalUpdateDoc) {
+      const rawExisting = readDocs().find((d) => d.id === id);
+      if (rawExisting && isResumeMarkdownDoc(rawExisting.content || '') && !isResumeMarkdownDoc(payload.content || '')) {
+        throw new Error('简历文档只能保存纯净的 ```resume 代码块，不能混杂或改为其他文本');
+      }
+    }
     const books = await this.listBooks().catch(() => readBooks());
     const effBookId = payload.book_id !== undefined ? payload.book_id : existingDoc?.book_id || '';
     const effBook = books.find((b) => b.id === effBookId);

@@ -2609,6 +2609,10 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID 
 	if wb.Memory {
 		memoryLine = "   - 记忆工作台（memory_list_decks / memory_create_deck / memory_update_plan / memory_start_practice）：【当前已在工作台启用】多列词汇记忆与艾宾浩斯遗忘曲线工具（每行至少 2 列，前若干列为信息列如汉译/音标，最后一列为词汇列；支持随机选词或曲线计划选词、词汇默写/词汇复写/汉译选择三种方法及全屏专注模式）。可直接读取用户词表与错词进度、创建新词表、更新计划或立即触发前端记忆练习。"
 	}
+	resumeLine := "   - 简历工作台（resume_list_presets / resume_build_and_preview / resume_save_kb / resume_export_pdf）：【当前已在工作台设置中禁用】请勿调用；如用户需要生成或导出简历，请引导在「设置 -> 工作台」启用「简历」。"
+	if wb.Resume {
+		resumeLine = "   - 简历工作台（resume_list_presets / resume_build_and_preview / resume_save_kb / resume_export_pdf）：【当前已在工作台启用】支持预设框架模板（classic_table / modern_split / academic_cv / executive_grid / compact_onepage）填表与自定义 Logos 简历语言 DSL（@resume / @profile / @table / @split / @left / @right / @section / @item / @card / {colspan=N} / {rowspan=N}）制作独特表格简历并导出 A4 PDF。【严格注意】将简历保存为知识库文档时，简历属于特殊格式文档，文档内只能包含单一 ```resume ... ``` 代码块，绝不能包含标题、说明等任何额外文本。"
+	}
 	friendLine := ""
 	if a.socialMgr != nil && ownerID != "" && !strings.HasPrefix(ownerID, "client_") {
 		friendLine = "\n   - 好友交互工具（friends_list / friends_search / friends_send_request / friends_respond_request / friends_manage / friends_get_messages / friends_send_message）：你可以帮用户查找或添加好友、处理好友申请、设置好友备注/管理好友列表，查看好友历史聊天以及使用 `friends_send_message` 发送支持 Logos Markdown 与 LaTeX 格式的消息（接收方会看到「Logos AI 助手」明确代发标识）。"
@@ -2629,6 +2633,7 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID 
    - image_to_diagram: 【始终启用】科学图像转绘图源码工具
 %s
 %s
+%s
 %s%s
    - 注意：「教学（teaching）」工坊目前仅面向用户个人使用，未开放至主 AI 助手工具链。
    - 读取长文档防漏规范：当通过 kb_read、share_read、collab_read_doc、workspace_read_file 或 doc_convert 获取长文档且返回 has_more=true 时，必须按返回的 next_offset（或 next_start_line）连续循环调用读取剩余全部片段，直至 has_more=false，绝不能只看前段就下结论或编造后文。
@@ -2636,7 +2641,7 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID 
    - ask_user（交互式询问）：当且仅当用户请求存在明显歧义、缺少关键偏好、或存在多种互斥实施路径时，调用 ask_user 给出 2-4 个最可能的快捷选项供用户确认（界面的自由输入框会自动附带）；明确的任务切勿无故反问，严禁每轮都调用。
    - assistant_settings_get / assistant_settings_update：仅当用户明确要求查询或修改知明 Logos 设置项（如界面语言、模型/温度、语言学、聚合搜索、工作台开关、通知、已归档文档权限、助手全局规则）时调用。
    - 密码加密与 1 小时解锁冷却（kb_protect / vault_protect）：知识库的文档、书籍与资源仓的文件/文件夹均支持设置密码和移除密码；操作受密码保护的资源时，验证一次密码后将在 1 小时冷却期内对用户与助手均免密。若用户在消息中未明确写出密码，切勿让用户在聊天中直接打明文密码：调用 kb_protect / vault_protect 时省略 password 字段（或访问锁定资源自动触发）即可弹出客户端掩码安全密码框，密码绝不经过大模型；即使用户在消息中主动提供了密码，回答中也绝对禁止复述明文密码。已设置密码的资源不支持共享。
-5. 回答精准、结构清晰，优先引用工具实测结果与公式推导步骤。`, visionDirective, quizLine, collabLine, memoryLine, friendLine)
+5. 回答精准、结构清晰，优先引用工具实测结果与公式推导步骤。`, visionDirective, quizLine, collabLine, memoryLine, resumeLine, friendLine)
 
 	latestUserText := ""
 	for i := len(history) - 1; i >= 0; i-- {
@@ -2840,7 +2845,7 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID 
 }
 
 func (a *Assistant) allAssistantTools() []map[string]any {
-	return a.assistantToolsForWorkbench("", WorkbenchToolsConfig{Quiz: true, Memory: true, Teaching: false, Collab: true})
+	return a.assistantToolsForWorkbench("", WorkbenchToolsConfig{Quiz: true, Memory: true, Resume: true, Teaching: false, Collab: true})
 }
 
 func (a *Assistant) assistantToolsForWorkbench(ownerID string, wb WorkbenchToolsConfig) []map[string]any {
@@ -2850,6 +2855,9 @@ func (a *Assistant) assistantToolsForWorkbench(ownerID string, wb WorkbenchTools
 		fn, _ := t["function"].(map[string]any)
 		tName, _ := fn["name"].(string)
 		if tName == "quiz_engine" && !wb.Quiz {
+			continue
+		}
+		if tName == "resume_builder" {
 			continue
 		}
 		list = append(list, t)
@@ -3156,6 +3164,9 @@ func (a *Assistant) assistantToolsForWorkbench(ownerID string, wb WorkbenchTools
 	if wb.Memory {
 		out = append(out, memoryAssistantToolsDef()...)
 	}
+	if wb.Resume {
+		out = append(out, resumeAssistantToolsDef()...)
+	}
 	return out
 }
 
@@ -3173,6 +3184,12 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		}
 		outStr, res, err := a.executeMemoryTool(ctx, ownerID, name, argsJSON, emit)
 		return outStr, res, nil, err
+	}
+	if strings.HasPrefix(name, "resume_") {
+		if !wb.Resume {
+			return "", nil, nil, fmt.Errorf("当前在设置中禁用了「简历」工作台工具，请用户先在「设置 -> 工作台」启用「简历」后再调用")
+		}
+		return a.executeResumeTool(ctx, ownerID, sess, tcID, name, argsJSON, emit, tracker)
 	}
 	archPolicy, hasAP := auth.ArchivePolicyFromContext(ctx)
 	if !hasAP {
@@ -3799,6 +3816,11 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 			return "", nil, nil, err
 		}
 		action := strings.TrimPrefix(name, "kb_propose_")
+		if (action == "create" || action == "update") && p.Content != "" {
+			if rErr := tools.ValidateResumeKBDocument(p.Content); rErr != nil {
+				return "", nil, nil, rErr
+			}
+		}
 		target := p.Target
 		if action == "create" {
 			if p.BookID != "" || p.GroupName != "" {

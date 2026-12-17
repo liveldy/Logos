@@ -18,11 +18,13 @@ import (
 	"logos-server/internal/config"
 	"logos-server/internal/db"
 	"logos-server/internal/locks"
+	"logos-server/internal/tools"
 )
 
 var (
-	ErrNotFound = errors.New("document not found")
-	ErrArchived = errors.New("该文档或所属书籍已归档，请先在知识库中解除归档后再浏览、修改或引用")
+	ErrNotFound         = errors.New("document not found")
+	ErrArchived         = errors.New("该文档或所属书籍已归档，请先在知识库中解除归档后再浏览、修改或引用")
+	ErrInvalidResumeDoc = errors.New("简历文档格式不符合规范")
 )
 
 type Book struct {
@@ -1466,6 +1468,9 @@ func (m *Manager) createLockedWithPolicy(ownerID, bookID, groupName, path, title
 		cleanPath = fmt.Sprintf("%s-%s%s", stem, uuid.NewString()[:4], ext)
 	}
 
+	if rErr := tools.ValidateResumeKBDocument(content); rErr != nil {
+		return nil, fmt.Errorf("%w: %s", ErrInvalidResumeDoc, rErr.Error())
+	}
 	if strings.TrimSpace(title) == "" {
 		title = inferTitle(cleanPath, content)
 	}
@@ -1643,6 +1648,16 @@ func (m *Manager) updateLockedWithPrev(ownerID, idOrPath, bookID, groupName, new
 			ext := filepath.Ext(targetPath)
 			stem := strings.TrimSuffix(targetPath, ext)
 			targetPath = fmt.Sprintf("%s-%s%s", stem, oldDoc.ID[:min(4, len(oldDoc.ID))], ext)
+		}
+	}
+	if content != "__KEEP__" {
+		if rErr := tools.ValidateResumeKBDocument(content); rErr != nil {
+			return nil, "", fmt.Errorf("%w: %s", ErrInvalidResumeDoc, rErr.Error())
+		}
+		if _, wasResume, _ := tools.ExtractResumeBlock(oldDoc.Content); wasResume {
+			if _, isStillResume, _ := tools.ExtractResumeBlock(content); !isStillResume {
+				return nil, "", fmt.Errorf("%w: 已保存的简历文档只能包含纯净的 ```resume 代码块，不能混杂或改为其他文本", ErrInvalidResumeDoc)
+			}
 		}
 	}
 	if strings.TrimSpace(title) == "" {

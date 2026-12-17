@@ -115,6 +115,7 @@ func main() {
 	reg.Register(imgDiagTool, snap.MaxConcurrentOCR)
 	reg.Register(tools.NewControlTransformTool(cfg), snap.MaxConcurrentAI)
 	reg.Register(tools.NewQuizTool(cfg), snap.MaxConcurrentAI)
+	reg.Register(tools.NewResumeTool(pdfExporter), snap.MaxConcurrentAI)
 	if err := reg.InitManagedTools(); err != nil {
 		log.Printf("[warn] init managed tools failed: %v", err)
 	}

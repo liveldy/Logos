@@ -10,6 +10,8 @@ import (
 	"github.com/google/uuid"
 
 	"logos-server/internal/auth"
+	"logos-server/internal/config"
+	"logos-server/internal/kb"
 	"logos-server/internal/locks"
 	"logos-server/internal/tools"
 )
@@ -848,6 +850,294 @@ func (a *Assistant) executeMemoryTool(ctx context.Context, ownerID, name, argsJS
 		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已在工作台启动记忆练习 (%s · %s)", sel, meth)}, nil
 	}
 	return "", nil, fmt.Errorf("未知的记忆工具：%s", name)
+}
+
+func resumeAssistantToolsDef() []map[string]any {
+	return []map[string]any{
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "resume_list_presets",
+				"description": "获取 Logos 简历工作台的内置预设模板清单与 Logos 简历代码语言（DSL）完整语法规范，便于按预设填写或定制独特多栏表格布局。",
+				"parameters":  map[string]any{"type": "object", "properties": map[string]any{}},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "resume_build_and_preview",
+				"description": "使用预设模板填充个人信息，或传入自定义 Logos 简历 DSL 代码，校验后同步推送到用户的「简历工作台」实时渲染预览。",
+				"parameters": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"title":      map[string]any{"type": "string", "description": "简历标题（如 个人简历 - 后端架构师）"},
+						"template":   map[string]any{"type": "string", "description": "预设模板：classic_table | modern_split | academic_cv | executive_grid | compact_onepage | custom"},
+						"theme":      map[string]any{"type": "string", "description": "配色主题：cobalt | slate | emerald | indigo | charcoal"},
+						"profile":    map[string]any{"type": "object", "description": "个人信息对象 {name, role, phone, email, location, website, summary}"},
+						"custom_dsl": map[string]any{"type": "string", "description": "自定义或修改后的完整 Logos 简历 DSL 源码（无需重复外层 ```resume 围栏）"},
+						"open_tool":  map[string]any{"type": "boolean", "description": "是否在工作台界面自动打开「简历」面板，默认 true"},
+					},
+				},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "resume_save_kb",
+				"description": "将纯简历代码（严格以单一 ```resume 代码块保存，绝不能附带任何外围文本）保存为知识库专属简历文档。",
+				"parameters": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"title":      map[string]any{"type": "string", "description": "文档标题（如 张三_全栈简历）"},
+						"path":       map[string]any{"type": "string", "description": "可选知识库保存路径（如 简历/张三简历.md）"},
+						"book_id":    map[string]any{"type": "string", "description": "可选所属书籍 ID"},
+						"group_name": map[string]any{"type": "string", "description": "可选所属分组名"},
+						"dsl":        map[string]any{"type": "string", "description": "完整的简历 DSL 源码（或单一 ```resume 代码块，不能包含代码块之外的任何文字）"},
+						"reason":     map[string]any{"type": "string", "description": "保存变更说明"},
+					},
+					"required": []string{"title", "dsl"},
+				},
+			},
+		},
+		{
+			"type": "function",
+			"function": map[string]any{
+				"name":        "resume_export_pdf",
+				"description": "将指定的预设简历或自定义 DSL 直接排版渲染为 A4 简历 PDF 文件供用户预览与下载。",
+				"parameters": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"title":    map[string]any{"type": "string", "description": "导出的 PDF 标题 / 文件名"},
+						"template": map[string]any{"type": "string"},
+						"theme":    map[string]any{"type": "string"},
+						"profile":  map[string]any{"type": "object"},
+						"dsl":      map[string]any{"type": "string", "description": "简历 DSL 源码"},
+					},
+				},
+			},
+		},
+	}
+}
+
+func (a *Assistant) executeResumeTool(
+	ctx context.Context,
+	ownerID string,
+	sess *Session,
+	tcID string,
+	name string,
+	argsJSON string,
+	emit func(StreamEvent),
+	tracker *turnTracker,
+) (string, *tools.Result, map[string]any, error) {
+	switch name {
+	case "resume_list_presets":
+		presets := tools.ListResumePresets()
+		dslSyntax := `@resume
+template: classic_table | modern_split | academic_cv | executive_grid | compact_onepage | custom
+theme: cobalt | slate | emerald | indigo | charcoal
+header_style: banner | table | center | clean
+table_border: solid | light | clean
+@end
+@profile
+name: 姓名
+role: 求职岗位
+phone: 电话
+email: 邮箱
+location: 城市
+website: 主页链接
+summary: 个人总结
+@end
+@split cols="34%,66%" ... @left ... @right ... @end
+@table title="表格标题" cols="20%,30%,20%,30%" border="solid"
+@header 列1 | 列2 | 列3 | 列4
+| {bold}字段 | {{profile.name}} | {colspan=2}自定义合并单元格内容 |
+@end
+@section title="章节标题" layout="cards|timeline|grid|table|kv_table|bullets|text" cols="50%,50%"
+@item title="单位" subtitle="职位" period="时间" badge="标签" ... @end
+@card title="卡片" tag="指标" ... @end
+@end`
+		out := map[string]any{
+			"ok":            true,
+			"presets":       presets,
+			"dsl_syntax":    dslSyntax,
+			"kb_strict_tip": "知识库简历文档只能包含单个 ```resume 代码块，块前后不能有任何字符。",
+		}
+		b, _ := json.Marshal(out)
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("返回 %d 种简历预设模板与 DSL 规范", len(presets))}, nil, nil
+
+	case "resume_build_and_preview":
+		var p struct {
+			Title     string               `json:"title"`
+			Template  string               `json:"template"`
+			Theme     string               `json:"theme"`
+			Profile   *tools.ResumeProfile `json:"profile"`
+			CustomDSL string               `json:"custom_dsl"`
+			OpenTool  *bool                `json:"open_tool"`
+		}
+		if err := json.Unmarshal([]byte(argsJSON), &p); err != nil {
+			return "", nil, nil, err
+		}
+		dsl := strings.TrimSpace(p.CustomDSL)
+		if dsl != "" {
+			if body, isRes, exErr := tools.ExtractResumeBlock(dsl); isRes {
+				if exErr != nil {
+					return "", nil, nil, exErr
+				}
+				dsl = body
+			}
+		} else {
+			dsl = tools.BuildPresetResumeDSL(p.Template, p.Profile, p.Theme)
+		}
+		spec, err := tools.ParseResumeDSL(dsl)
+		if err != nil {
+			return "", nil, nil, fmt.Errorf("简历 DSL 解析失败: %w", err)
+		}
+		title := strings.TrimSpace(p.Title)
+		if title == "" {
+			if spec.Profile.Name != "" {
+				title = spec.Profile.Name + " - 简历"
+			} else {
+				title = "个人简历"
+			}
+		}
+		openTool := true
+		if p.OpenTool != nil {
+			openTool = *p.OpenTool
+		}
+		cmd := map[string]any{
+			"action":    "load_resume",
+			"title":     title,
+			"template":  spec.Meta.Template,
+			"dsl":       dsl,
+			"open_tool": openTool,
+		}
+		if emit != nil {
+			emit(StreamEvent{Type: "resume_command", Data: cmd})
+		}
+		wrapped := tools.WrapResumeDocument(dsl)
+		out := map[string]any{
+			"ok":       true,
+			"title":    title,
+			"template": spec.Meta.Template,
+			"blocks":   len(spec.Blocks),
+			"dsl":      dsl,
+			"markdown": wrapped,
+			"message":  "已生成结构化简历并同步打开「简历工作台」实时预览。",
+		}
+		b, _ := json.Marshal(out)
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已在简历工作台加载《%s》(%s)", title, spec.Meta.Template), MarkdownSnippet: wrapped}, nil, nil
+
+	case "resume_save_kb":
+		var p struct {
+			Title     string `json:"title"`
+			Path      string `json:"path"`
+			BookID    string `json:"book_id"`
+			GroupName string `json:"group_name"`
+			DSL       string `json:"dsl"`
+			Reason    string `json:"reason"`
+		}
+		if err := json.Unmarshal([]byte(argsJSON), &p); err != nil {
+			return "", nil, nil, err
+		}
+		raw := strings.TrimSpace(p.DSL)
+		if raw == "" {
+			return "", nil, nil, fmt.Errorf("dsl 参数不能为空")
+		}
+		if _, isRes, exErr := tools.ExtractResumeBlock(raw); isRes {
+			if exErr != nil {
+				return "", nil, nil, exErr
+			}
+		} else {
+			if _, pErr := tools.ParseResumeDSL(raw); pErr != nil {
+				return "", nil, nil, pErr
+			}
+			raw = tools.WrapResumeDocument(raw)
+		}
+		if vErr := tools.ValidateResumeKBDocument(raw); vErr != nil {
+			return "", nil, nil, vErr
+		}
+		ttl := strings.TrimSpace(p.Title)
+		if ttl == "" {
+			ttl = "个人简历"
+		}
+		savePath := strings.TrimSpace(p.Path)
+		if savePath == "" {
+			savePath = "简历/" + ttl + ".md"
+		}
+		target := savePath
+		if p.BookID != "" || p.GroupName != "" {
+			metaBytes, _ := json.Marshal(map[string]string{
+				"book_id":    p.BookID,
+				"group_name": p.GroupName,
+				"path":       savePath,
+			})
+			target = string(metaBytes)
+		}
+		archPolicy, hasAP := auth.ArchivePolicyFromContext(ctx)
+		if !hasAP {
+			archPolicy = a.resolveArchivePolicyForRequest(ownerID, nil)
+		}
+		var prop *kb.Proposal
+		sessID := ""
+		if sess != nil {
+			sessID = sess.ID
+		}
+		if err := a.withLockRetry(ctx, ownerID, sessID, tcID, emit, func() error {
+			var cErr error
+			prop, cErr = a.kbMgr.CreateProposalFor(ownerID, sessID, "", "create", target, ttl, p.Reason, raw)
+			return cErr
+		}); err != nil {
+			return "", nil, nil, err
+		}
+		policy := string(config.PolicyAskAlways)
+		if sess != nil {
+			policy = a.currentSessionPolicy(ownerID, sess.ID, sess.PermissionPolicy)
+			sess.PermissionPolicy = policy
+		}
+		if policy == string(config.PolicySessionAuto) || policy == string(config.PolicyAskModify) {
+			approved, doc, aErr := a.kbMgr.ApproveProposalWithPolicyFor(ownerID, prop.ID, nil, "简历保存至知识库", archPolicy.AllowReadEdit)
+			if aErr == nil {
+				prop = approved
+				if tracker != nil && doc != nil {
+					tracker.createdDocIDs = append(tracker.createdDocIDs, doc.ID)
+				}
+				emit(StreamEvent{Type: "proposal", Data: prop})
+				docID := ""
+				if doc != nil {
+					docID = doc.ID
+				}
+				emit(StreamEvent{Type: "resume_command", Data: map[string]any{"action": "saved_kb", "doc_id": docID, "title": ttl}})
+				b, _ := json.Marshal(map[string]any{"ok": true, "status": "approved", "doc_id": docID, "title": ttl, "message": "纯格式简历已保存至知识库。"})
+				return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已将简历《%s》保存到知识库", ttl)}, map[string]any{"proposal": prop}, nil
+			}
+		}
+		emit(StreamEvent{Type: "proposal", Data: prop})
+		b, _ := json.Marshal(map[string]any{"ok": true, "status": "pending_user_approval", "proposal_id": prop.ID, "title": ttl, "message": "简历保存提案已提交，请用户在页面确认保存。"})
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("等待用户确认保存简历《%s》", ttl)}, map[string]any{"proposal": prop}, nil
+
+	case "resume_export_pdf":
+		if a.registry == nil {
+			return "", nil, nil, fmt.Errorf("工具注册表未就绪")
+		}
+		var rawMap map[string]any
+		_ = json.Unmarshal([]byte(argsJSON), &rawMap)
+		if rawMap == nil {
+			rawMap = map[string]any{}
+		}
+		rawMap["action"] = "export_pdf"
+		execBytes, _ := json.Marshal(rawMap)
+		sessID := ""
+		if sess != nil {
+			sessID = sess.ID
+		}
+		res, err := a.registry.Execute(ctx, "assistant", sessID, "resume_builder", execBytes)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		b, _ := json.Marshal(res.Data)
+		return string(b), res, nil, nil
+	}
+	return "", nil, nil, fmt.Errorf("未知的简历工具：%s", name)
 }
 
 func findLocalCatalogItem(ctx context.Context, targetType, query string) (LocalCatalogItem, bool) {

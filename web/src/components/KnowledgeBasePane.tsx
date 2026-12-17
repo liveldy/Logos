@@ -96,7 +96,14 @@ import { ActiveLinguisticsBubble, LinguisticsBubblePanel } from './LinguisticsOv
 import { buildBilingualTranslationMarkdown, generatePhoneticAnnotation } from '../utils/linguistics';
 import { ttsPlayer } from '../utils/ttsPlayer';
 import { MarkdownLatexView } from './MarkdownLatexView';
+import { ResumeRenderer } from './ResumeRenderer';
 import { VisualMarkdownEditor, VisualMarkdownEditorHandle } from './VisualMarkdownEditor';
+import {
+  isResumeMarkdownDoc,
+  parseResumeDSL,
+  renderResumeStandaloneHTML,
+  validateStrictResumeDoc,
+} from '../utils/resumeModel';
 import {
   clearDocDraft,
   DocDraftRecord,
@@ -2404,7 +2411,7 @@ interface EditorProps {
   onSyncDocStorage?: (doc: Document, target: 'local' | 'cloud') => Promise<void>;
   onReferenceInChat: (doc: Document) => void;
   onAskAssistant?: (prompt: string, doc?: Document, featureKey?: 'doc_context' | 'assistant') => void;
-  onOpenToolWithDoc?: (toolId: 'quiz' | 'doc_convert', doc: Document) => void;
+  onOpenToolWithDoc?: (toolId: 'quiz' | 'doc_convert' | 'resume', doc: Document) => void;
   quizEnabled?: boolean;
   onEditDiagramInWorkbench?: (target: DiagramEditTarget) => void;
   onShareDoc?: (doc: Document) => void;
@@ -3827,6 +3834,15 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   );
 
   const handleSave = async () => {
+    const resumeCheck = validateStrictResumeDoc(content);
+    if (!resumeCheck.valid) {
+      dialog.toast(resumeCheck.error || tx('简历属于特殊格式文档，只能保存简历代码块（```resume），不能包含其他文本', 'Invalid strict resume document format'), 'error');
+      return;
+    }
+    if (isResumeMarkdownDoc(doc.content || '') && !isResumeMarkdownDoc(content)) {
+      dialog.toast(tx('简历文档只能保存纯 ```resume 简历内容，不能混杂或改为其他文本', 'Resume documents can only contain a single ```resume block with no extra text.'), 'error');
+      return;
+    }
     setSaving(true);
     try {
       const unified = deriveUnifiedDocMeta(content, doc.path || path, title || doc.title);
@@ -3854,10 +3870,24 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   };
 
   const handleExportPDF = async () => {
+    const resumeCheck = validateStrictResumeDoc(content);
+    if (!resumeCheck.valid) {
+      dialog.toast(resumeCheck.error || tx('简历语法不合法，无法导出 PDF', 'Invalid resume format'), 'error');
+      return;
+    }
     setExporting(true);
     const unified = deriveUnifiedDocMeta(content, doc.path || path, title || doc.title);
     const taskId = taskStatus.start({ title: tx('导出 PDF《{{title}}》', 'Export PDF "{{title}}"', { title: unified.title }), detail: tx('正在排版生成 PDF…', 'Typesetting PDF...') });
     try {
+      if (!webCloudOnly && !cloudUser && isResumeMarkdownDoc(content) && resumeCheck.body && window.go?.main?.App?.DesktopExportHTMLToPDF) {
+        const p = parseResumeDSL(resumeCheck.body, true);
+        if (p.spec) {
+          const outPath = await window.go.main.App.DesktopExportHTMLToPDF(`${unified.title || 'resume'}.pdf`, renderResumeStandaloneHTML(unified.title, p.spec));
+          taskStatus.finish(taskId, tx('本地简历 PDF《{{title}}》导出完成', 'Local Resume PDF "{{title}}" exported', { title: unified.title }));
+          dialog.toast(tx(`已导出至本地：${outPath}`, `Saved locally: ${outPath}`), 'success');
+          return;
+        }
+      }
       const book = books.find((b) => b.id === bookId);
       const res = await api.exportPDF({
         title: unified.title,
@@ -4954,29 +4984,56 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             style={viewMode === 'split' ? { width: `${splitPct}%` } : { flex: '1 1 0%', minWidth: 0 }}
           >
             {viewMode === 'visual' ? (
-              <div
-                style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
-                onPointerDown={clearDocTouchState}
-              >
-                <VisualMarkdownEditor
-                  ref={visualEditorRef}
-                  docId={doc?.id}
-                  value={content}
-                  scrollContainerRef={visualScrollRef}
-                  onScrollChange={() => scheduleScrollSave('visual')}
-                  onReady={handleVisualReady}
-                  onTouchStartSurface={(e) => recordDocSurfaceTouchStart(e, 'visual')}
-                  onContextMenuRequest={(e, sel, range) => openDocContextMenu(e, 'visual', sel, range)}
-                  onChange={(nextMd) => {
-                    setContent(nextMd);
-                    setDirty(true);
-                    scheduleDraftPersistence(bookId, groupName, nextMd);
-                  }}
-                  onSaveShortcut={() => {
-                    if (dirty && !saving) void handleSave();
-                  }}
-                />
-              </div>
+              isResumeMarkdownDoc(content) ? (
+                <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                  <div className="resume-kb-guard-bar">
+                    <span>
+                      {tx('专用简历文档（仅可保存单一 ```resume 模块，禁止混杂普通文本）', 'Dedicated Resume Document (single ```resume block only, no extra text)')}
+                    </span>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {onOpenToolWithDoc && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          onClick={() => onOpenToolWithDoc('resume', { ...doc, title: title || doc.title, content })}
+                        >
+                          {tx('在简历工坊填写/定制', 'Edit in Resume Studio')}
+                        </button>
+                      )}
+                      <button type="button" className="btn btn-sm" onClick={() => setViewMode('edit')}>
+                        {tx('源码模式', 'Source Code')}
+                      </button>
+                    </div>
+                  </div>
+                  <div ref={visualScrollRef} className="preview-scroll" style={{ flex: 1, minHeight: 0, padding: 14 }}>
+                    <ResumeRenderer code={content} />
+                  </div>
+                </div>
+              ) : (
+                <div
+                  style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
+                  onPointerDown={clearDocTouchState}
+                >
+                  <VisualMarkdownEditor
+                    ref={visualEditorRef}
+                    docId={doc?.id}
+                    value={content}
+                    scrollContainerRef={visualScrollRef}
+                    onScrollChange={() => scheduleScrollSave('visual')}
+                    onReady={handleVisualReady}
+                    onTouchStartSurface={(e) => recordDocSurfaceTouchStart(e, 'visual')}
+                    onContextMenuRequest={(e, sel, range) => openDocContextMenu(e, 'visual', sel, range)}
+                    onChange={(nextMd) => {
+                      setContent(nextMd);
+                      setDirty(true);
+                      scheduleDraftPersistence(bookId, groupName, nextMd);
+                    }}
+                    onSaveShortcut={() => {
+                      if (dirty && !saving) void handleSave();
+                    }}
+                  />
+                </div>
+              )
             ) : (
               <textarea
                 ref={editorRef}
@@ -5236,6 +5293,17 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
           >
             <span className="doc-ctx-item-left"><AtSign size={13} /> {tx('引用到对话', 'Reference in Chat')}</span>
           </button>
+          {onOpenToolWithDoc && isResumeMarkdownDoc(content) && (
+            <button
+              className="doc-ctx-item"
+              onClick={() => {
+                setCtxMenu(null);
+                onOpenToolWithDoc('resume', { ...doc, title: title || doc.title, content });
+              }}
+            >
+              <span className="doc-ctx-item-left"><FileText size={13} /> {tx('在简历工坊填写/定制', 'Open in Resume Studio')}</span>
+            </button>
+          )}
           {onOpenToolWithDoc && quizEnabled && (
             <button
               className="doc-ctx-item"

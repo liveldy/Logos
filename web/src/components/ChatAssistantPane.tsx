@@ -216,6 +216,7 @@ interface Props {
   onTurnFinished?: () => Promise<void> | void;
   onAssistantSettingsPatch?: (patch: Record<string, any>) => void;
   onAssistantMemoryCommand?: (cmd: Record<string, any>) => void;
+  onAssistantResumeCommand?: (cmd: Record<string, any>) => void;
   externalPrompt?: string | null;
   externalPromptFeatureKey?: FeatureModelKey | null;
   onConsumeExternalPrompt?: () => void;
@@ -248,6 +249,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
   onTurnFinished,
   onAssistantSettingsPatch,
   onAssistantMemoryCommand,
+  onAssistantResumeCommand,
   externalPrompt,
   externalPromptFeatureKey,
   onConsumeExternalPrompt,
@@ -927,6 +929,10 @@ export const ChatAssistantPane: React.FC<Props> = ({
           applyAssistantMemoryCommand(ownerKey, cmd);
           onAssistantMemoryCommand?.(cmd);
         }
+      } else if (evt.type === 'resume_command') {
+        if (evt.data && typeof evt.data === 'object') {
+          onAssistantResumeCommand?.(evt.data as Record<string, any>);
+        }
       } else if (evt.type === 'interject_turn') {
         const d = evt.data as { assistant_msg?: ChatMessage; user_msg?: ChatMessage };
         setMessages((prev) => {
@@ -1404,6 +1410,10 @@ export const ChatAssistantPane: React.FC<Props> = ({
             const cmd = evt.data as Record<string, any>;
             applyAssistantMemoryCommand(ownerKey, cmd);
             onAssistantMemoryCommand?.(cmd);
+          }
+        } else if (evt.type === 'resume_command') {
+          if (evt.data && typeof evt.data === 'object') {
+            onAssistantResumeCommand?.(evt.data as Record<string, any>);
           }
         } else if (evt.type === 'done' && evt.data) {
           const finalMsg = evt.data as ChatMessage;

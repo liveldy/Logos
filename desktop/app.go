@@ -718,6 +718,9 @@ func (a *App) LocalCreateDoc(bookID, groupName, docPath, title, content string, 
 			break
 		}
 	}
+	if rErr := desktopValidateResumeKBDocument(content); rErr != nil {
+		return nil, rErr
+	}
 	if strings.TrimSpace(title) == "" {
 		title = strings.TrimSuffix(filepath.Base(cleanPath), filepath.Ext(cleanPath))
 	}
@@ -822,6 +825,14 @@ func (a *App) LocalUpdateDoc(id, bookID, groupName, docPath, title, content stri
 				targetPath = strings.TrimSuffix(targetPath, ext) + "-" + newShortID("")[:4] + ext
 				break
 			}
+		}
+	}
+	if rErr := desktopValidateResumeKBDocument(content); rErr != nil {
+		return nil, rErr
+	}
+	if _, wasResume, _ := desktopExtractResumeBlock(old.Content); wasResume {
+		if _, isStillResume, _ := desktopExtractResumeBlock(content); !isStillResume {
+			return nil, fmt.Errorf("简历属于特殊格式文档，只能保存纯净的 ```resume 代码块，不能混杂或改为其他文本")
 		}
 	}
 	if strings.TrimSpace(title) == "" {

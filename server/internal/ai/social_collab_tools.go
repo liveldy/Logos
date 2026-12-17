@@ -16,6 +16,7 @@ import (
 type WorkbenchToolsConfig struct {
 	Quiz     bool `json:"quiz"`
 	Memory   bool `json:"memory"`
+	Resume   bool `json:"resume"`
 	Teaching bool `json:"teaching"`
 	Collab   bool `json:"collab"`
 }
@@ -30,7 +31,7 @@ func WithWorkbenchTools(ctx context.Context, wb WorkbenchToolsConfig) context.Co
 
 func WorkbenchToolsFromContext(ctx context.Context) (WorkbenchToolsConfig, bool) {
 	if ctx == nil {
-		return WorkbenchToolsConfig{}, false
+		return WorkbenchToolsConfig{Resume: true}, false
 	}
 	wb, ok := ctx.Value(workbenchCtxKey).(WorkbenchToolsConfig)
 	return wb, ok
@@ -160,7 +161,7 @@ func (a *Assistant) resolveWorkbenchForRequest(ownerID string, override *Workben
 	if a.wbResolver != nil {
 		return a.wbResolver(ownerID)
 	}
-	return WorkbenchToolsConfig{}
+	return WorkbenchToolsConfig{Resume: true}
 }
 
 func friendAssistantToolsDef() []map[string]any {

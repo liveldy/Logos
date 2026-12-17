@@ -23,6 +23,7 @@ import {
   Play,
   PlusCircle,
   Save,
+  ScrollText,
   Search,
   Share2,
   Sparkles,
@@ -44,6 +45,7 @@ import { MarkdownLatexView, renderDiagramToSVGString } from './MarkdownLatexView
 import { QuizSourceMeta, QuizWorkbenchPanel, TeachingQuizContextMeta } from './QuizWorkbenchPanel';
 import { MemoryWorkbenchPanel } from './MemoryWorkbenchPanel';
 import { ModelRoutePicker } from './ModelRoutePicker';
+import { ResumeWorkbenchPanel } from './ResumeWorkbenchPanel';
 import { ScientificDiagramEditor } from './ScientificDiagramEditor';
 import { TeachingPanel } from './TeachingPanel';
 import { PasswordModal } from './PasswordModal';
@@ -451,6 +453,7 @@ interface Props {
     nextCode: string,
   ) => Promise<boolean>;
   onCreateDocFromTool: (title: string, markdown: string) => void;
+  onUpdateKBDoc?: (docId: string, title: string, markdown: string) => Promise<void>;
   onSendToAssistant: (prompt: string) => void;
   onShareImageBlob?: (file: File, previewUrl: string, title: string) => void;
   cloudUser?: CloudUser | null;
@@ -481,6 +484,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   onInsertToDoc,
   onReplaceInDoc,
   onCreateDocFromTool,
+  onUpdateKBDoc,
   onSendToAssistant,
   onShareImageBlob,
   cloudUser = null,
@@ -742,6 +746,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   const [quizImportMd, setQuizImportMd] = useState<string | undefined>(undefined);
   const [quizImportNonce, setQuizImportNonce] = useState<number>(0);
   const [memoryAiCmd, setMemoryAiCmd] = useState<{ cmd: Record<string, any>; nonce: number } | null>(null);
+  const [resumeAiCmd, setResumeAiCmd] = useState<{ cmd: Record<string, any>; nonce: number } | null>(null);
   const [teachingQuizSession, setTeachingQuizSession] = useState<TeachingQuizContextMeta | null>(null);
   const [teachingAnalyzeTrigger, setTeachingAnalyzeTrigger] = useState<{
     courseId: string;
@@ -858,6 +863,11 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
       onTabChange('memory');
       if (input && Object.keys(input).length > 0) {
         setMemoryAiCmd({ cmd: input, nonce: prefillTool.nonce || Date.now() });
+      }
+    } else if (toolId === 'resume') {
+      onTabChange('resume');
+      if (input && Object.keys(input).length > 0) {
+        setResumeAiCmd({ cmd: input, nonce: prefillTool.nonce || Date.now() });
       }
     } else if (toolId === 'teaching') {
       onTabChange('teaching');
@@ -1349,6 +1359,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
 
   useEffect(() => {
     if (
+      (activeTab === 'resume' && !workbenchTools.resume) ||
       (activeTab === 'quiz' && !workbenchTools.quiz) ||
       (activeTab === 'memory' && !workbenchTools.memory) ||
       (activeTab === 'teaching' && (IS_PORTABLE_EDITION || !workbenchTools.teaching)) ||
@@ -1356,7 +1367,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     ) {
       onTabChange('doc_convert');
     }
-  }, [activeTab, workbenchTools.quiz, workbenchTools.memory, workbenchTools.teaching, workbenchTools.collab, onTabChange]);
+  }, [activeTab, workbenchTools.resume, workbenchTools.quiz, workbenchTools.memory, workbenchTools.teaching, workbenchTools.collab, onTabChange]);
 
   return (
     <div className="tool-workbench">
@@ -1379,6 +1390,14 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
         >
           <PenTool size={14} /> {tx('科学绘图', 'Diagrams')}
         </button>
+        {workbenchTools.resume && (
+          <button
+            className={`btn btn-sm ${activeTab === 'resume' ? 'btn-primary' : ''}`}
+            onClick={() => onTabChange('resume')}
+          >
+            <ScrollText size={14} /> {tx('简历', 'Resume')}
+          </button>
+        )}
         {workbenchTools.quiz && (
           <button
             className={`btn btn-sm ${activeTab === 'quiz' ? 'btn-primary' : ''}`}
@@ -2226,6 +2245,22 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                 console.warn('submitTeachingQuizCallback failed:', e);
               }
             }}
+          />
+        )}
+
+        {activeTab === 'resume' && workbenchTools.resume && (
+          <ResumeWorkbenchPanel
+            ownerKey={ownerKey}
+            cloudUser={cloudUser}
+            docs={docs}
+            books={books}
+            allowArchivedTools={allowArchivedTools}
+            onLoadDocContent={onLoadDocContent}
+            onCreateDocFromTool={onCreateDocFromTool}
+            onUpdateKBDoc={onUpdateKBDoc}
+            onOpenKBDoc={onOpenKBDoc}
+            onSendToAssistant={onSendToAssistant}
+            aiCommand={resumeAiCmd}
           />
         )}
 

@@ -539,6 +539,7 @@ export const AuthModal: React.FC<Props> = ({
                   href={manualTabUrl}
                   target="_blank"
                   rel="opener"
+                  data-allow-external="true"
                   style={{ fontSize: 12.5, color: 'var(--accent)', display: 'inline-flex', alignItems: 'center', gap: 4 }}
                 >
                   {tx('点此在新标签页打开 Holos 授权页', 'Open Holos sign-in page in new tab')} <ExternalLink size={12} />

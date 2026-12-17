@@ -11,6 +11,7 @@ import { api, resolveArtifactUrl } from '../api';
 import { translateText, useI18n } from '../i18n';
 import { renderInstantVectorSVG } from '../utils/engineeringSvg';
 import { dispatchOpenFilePreview, isPreviewableFileHref } from './FilePreviewModal';
+import { ResumeRenderer } from './ResumeRenderer';
 
 mermaid.initialize({
   startOnLoad: false,
@@ -973,7 +974,7 @@ function renderMarkdownWithMath(raw: string, isStreaming = false): Segment[] {
 
   let text = replaceFencedBlocks(raw, isStreaming, (infoRaw, body, unclosed) => {
     const { lang } = parseCodeFenceInfo(infoRaw);
-    if (!unclosed && (SERVER_DIAGRAM_LANGS.has(lang) || CLIENT_DIAGRAM_LANGS.has(lang))) {
+    if (!unclosed && (SERVER_DIAGRAM_LANGS.has(lang) || CLIENT_DIAGRAM_LANGS.has(lang) || lang === 'resume')) {
       const idx = diagramTokens.length;
       diagramTokens.push({ lang, code: body.trim() });
       return `\n\n@@LOGOS_DIAGRAM_${idx}@@\n\n`;
@@ -1116,7 +1117,9 @@ export const MarkdownLatexView: React.FC<Props> = React.memo(({
     <MarkdownErrorBoundary raw={content || ''}>
       <div className="md-body" onClick={handleClick}>
         {segments.map((seg, i) =>
-          seg.kind === 'diagram' && seg.lang && seg.code ? (
+          seg.kind === 'diagram' && seg.lang === 'resume' && seg.code ? (
+            <ResumeRenderer key={`${i}-resume`} code={seg.code} />
+          ) : seg.kind === 'diagram' && seg.lang && seg.code ? (
             <DiagramBlock key={`${i}-${seg.lang}`} lang={seg.lang} code={seg.code} theme={theme} />
           ) : (
             <div key={i} dangerouslySetInnerHTML={{ __html: seg.html || '' }} />

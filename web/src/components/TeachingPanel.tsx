@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   BookOpen,
   Bot,
   Check,
   ChevronDown,
   ChevronRight,
+  ChevronUp,
   ClipboardCheck,
   Edit3,
   Eye,
@@ -15,6 +17,8 @@ import {
   Layers,
   Loader2,
   Lock,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   RefreshCw,
   Send,
@@ -123,6 +127,11 @@ export const TeachingPanel: React.FC<Props> = ({
   const [loadingDet, setLoadingDet] = useState(false);
 
   const [showPerfModal, setShowPerfModal] = useState(false);
+  const [sideCollapsed, setSideCollapsed] = useState(false);
+  const [courseHeaderCollapsed, setCourseHeaderCollapsed] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth <= 900,
+  );
+  const [mobileView, setMobileView] = useState<'list' | 'detail'>('list');
 
   // Create course state
   const [showCreate, setShowCreate] = useState(false);
@@ -206,6 +215,9 @@ export const TeachingPanel: React.FC<Props> = ({
       if (st?.files) setVaultFiles(st.files.filter((f) => !f.is_dir));
       if (!activeId && cList.length > 0) {
         setActiveId(cList[0].id);
+        setMobileView('detail');
+      } else if (cList.length === 0) {
+        setMobileView('list');
       }
     } catch (e: any) {
       dialog.toast(e?.message || tx('加载教学课程失败', 'Failed to load teaching courses'), 'error');
@@ -307,6 +319,7 @@ export const TeachingPanel: React.FC<Props> = ({
     if (autoAnalyzeTrigger.seq === lastAnalyzeSeqRef.current) return;
     lastAnalyzeSeqRef.current = autoAnalyzeTrigger.seq;
     setActiveId(autoAnalyzeTrigger.courseId);
+    setMobileView('detail');
     setSubTab('classroom');
     void handleAITurnRef.current?.(
       'analyze_quiz',
@@ -367,6 +380,7 @@ export const TeachingPanel: React.FC<Props> = ({
       setActiveId(det.course.id);
       setActiveLessonId('');
       setDetail(det);
+      setMobileView('detail');
       dialog.toast(
         shouldAutoGen
           ? tx('课程已创建，总控规划智能体正在生成大纲与课程书籍...', 'Course created; Coordinator Agent is generating syllabus & course books...')
@@ -615,7 +629,11 @@ export const TeachingPanel: React.FC<Props> = ({
   const studentPerf: TeachingStudentPerformance | undefined = detail?.course.metadata?.student_performance;
 
   return (
-    <div className="split-studio-grid">
+    <div
+      className={`split-studio-grid teaching-studio-grid ${sideCollapsed ? 'is-side-collapsed' : ''} ${
+        mobileView === 'detail' && (activeId || detail) ? 'is-mobile-detail' : 'is-mobile-list'
+      }`}
+    >
       {/* Left Course Column */}
       <aside className="split-studio-side">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 8 }}>
@@ -627,6 +645,14 @@ export const TeachingPanel: React.FC<Props> = ({
             <button type="button" className="btn btn-sm btn-primary" onClick={() => setShowCreate(true)}>
               <Plus size={13} /> {tx('新建课程', 'New Course')}
             </button>
+            <button
+              type="button"
+              className="btn btn-sm teaching-desktop-collapse-btn"
+              onClick={() => setSideCollapsed(true)}
+              title={tx('收起课程列表', 'Collapse course list')}
+            >
+              <PanelLeftClose size={13} />
+            </button>
           </div>
         </div>
 
@@ -636,7 +662,10 @@ export const TeachingPanel: React.FC<Props> = ({
               key={c.id}
               type="button"
               className={`studio-list-card ${activeId === c.id ? 'is-active' : ''}`}
-              onClick={() => setActiveId(c.id)}
+              onClick={() => {
+                setActiveId(c.id);
+                setMobileView('detail');
+              }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                 <span className="badge" style={{ fontSize: 10 }}>
@@ -658,6 +687,17 @@ export const TeachingPanel: React.FC<Props> = ({
 
       {/* Main Course Workspace */}
       <div className="split-studio-main">
+        {sideCollapsed && !detail && (
+          <div className="teaching-course-topbar">
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setSideCollapsed(false)}
+            >
+              <PanelLeftOpen size={13} /> {tx('展开课程列表', 'Show Courses')} ({courses.length})
+            </button>
+          </div>
+        )}
         {!detail ? (
           <div style={{ margin: 'auto', textAlign: 'center', color: 'var(--text-muted)', padding: 24 }}>
             <GraduationCap size={30} color="var(--accent)" />
@@ -666,7 +706,42 @@ export const TeachingPanel: React.FC<Props> = ({
         ) : (
           <>
             {/* Course Header */}
-            <div className="studio-header-bar">
+            <div className="teaching-course-topbar">
+              <div className="teaching-course-topbar-left">
+                <button
+                  type="button"
+                  className="btn btn-sm teaching-mobile-back-btn"
+                  onClick={() => setMobileView('list')}
+                  title={tx('返回课程列表', 'Back to courses')}
+                >
+                  <ArrowLeft size={13} /> {tx('课程', 'Courses')} ({courses.length})
+                </button>
+                {sideCollapsed && (
+                  <button
+                    type="button"
+                    className="btn btn-sm teaching-desktop-expand-btn"
+                    onClick={() => setSideCollapsed(false)}
+                    title={tx('展开左侧课程列表', 'Expand course list')}
+                  >
+                    <PanelLeftOpen size={13} /> {tx('课程列表', 'Courses')} ({courses.length})
+                  </button>
+                )}
+                <span className="teaching-course-topbar-title">{detail.course.title}</span>
+                <span className="pill" style={{ fontSize: 10.5, padding: '1px 7px' }}>
+                  {detail.course.progress_pct}%
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setCourseHeaderCollapsed((v) => !v)}
+                title={courseHeaderCollapsed ? tx('展开课程详情与操作', 'Expand course details & actions') : tx('收起课程详情以扩大空间', 'Collapse course details')}
+              >
+                {courseHeaderCollapsed ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
+                <span>{courseHeaderCollapsed ? tx('展开详情', 'Details') : tx('收起', 'Collapse')}</span>
+              </button>
+            </div>
+            <div className={`studio-header-bar${courseHeaderCollapsed ? ' is-collapsed' : ''}`}>
               <div style={{ minWidth: 0, flex: 1 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <strong style={{ fontSize: 15.5 }}>{detail.course.title}</strong>
@@ -718,6 +793,7 @@ export const TeachingPanel: React.FC<Props> = ({
                       if (!ok) return;
                       await api.deleteTeachingCourse(detail.course.id);
                       setActiveId('');
+                      setMobileView('list');
                       setDetail(null);
                       await loadCoursesAndFriends();
                     }}

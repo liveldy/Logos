@@ -119,10 +119,12 @@ import { ResourceVaultPane } from './components/ResourceVaultPane';
 import { TTSFloatingBar } from './components/LinguisticsOverlay';
 import { useDialog } from './components/DialogContext';
 import { dispatchOpenFilePreview, FilePreviewProvider } from './components/FilePreviewModal';
+import { WebPreviewProvider } from './components/WebPreviewModal';
 import { PasswordModal, PasswordModalMode } from './components/PasswordModal';
 import { ReadingInfoModal, ReadingInfoTarget } from './components/ReadingInfoModal';
 import { pullReadingInsightsFromServer } from './utils/readingStore';
 import { syncMemoryDecksWithServer } from './utils/memoryStore';
+import { isResumeMarkdownDoc, validateStrictResumeDoc, wrapResumeDocument } from './utils/resumeModel';
 import { QuizSourceMeta } from './components/QuizWorkbenchPanel';
 
 function parseInitialShareId(): string {
@@ -904,6 +906,28 @@ export const App: React.FC = () => {
       return merged;
     },
     [webCloudOnly],
+  );
+
+  const handleAssistantResumeCommand = useCallback(
+    (cmd: Record<string, any>) => {
+      const action = String(cmd?.action || '').trim();
+      if (!action) return;
+      setToolTab('resume');
+      setPrefillTool({ toolId: 'resume', input: cmd, nonce: Date.now() });
+      if (action === 'load_resume' && cmd.open_tool !== false) {
+        switchCenterMode('tools');
+        setMobilePane('center');
+      }
+      if (action === 'load_resume' && cmd.title) {
+        dialog.toast(`Logos 助手已生成简历《${String(cmd.title)}》`, 'success');
+      } else if (action === 'saved_kb') {
+        void refreshDocs('', true);
+        if (cmd.title) {
+          dialog.toast(`Logos 助手已保存纯格式简历《${String(cmd.title)}》至知识库`, 'success');
+        }
+      }
+    },
+    [dialog, refreshDocs, switchCenterMode],
   );
 
   const refreshProposals = useCallback(async () => {
@@ -2480,11 +2504,22 @@ export const App: React.FC = () => {
 
   const handleCreateDocFromTool = async (title: string, markdown: string) => {
     if (!ensureCloudWriteAllowed(webCloudOnly ? 'cloud' : cloudUser ? 'cloud' : 'local')) return;
-    const hasH1 = /^\s*#\s+[^\r\n]+/m.test(markdown || '');
-    const normalizedContent = hasH1 ? markdown : `# ${(title || '工具生成文档').trim()}\n\n${markdown || ''}`;
-    const unified = deriveUnifiedDocMeta(normalizedContent, '', title || '工具生成文档');
+    const isResume = isResumeMarkdownDoc(markdown || '');
+    let normalizedContent = markdown || '';
+    if (isResume) {
+      const check = validateStrictResumeDoc(markdown);
+      if (!check.valid || !check.body) {
+        dialog.toast(check.error || '简历文档格式不符合规范', 'error');
+        return;
+      }
+      normalizedContent = wrapResumeDocument(check.body);
+    } else {
+      const hasH1 = /^\s*#\s+[^\r\n]+/m.test(markdown || '');
+      normalizedContent = hasH1 ? markdown : `# ${(title || '工具生成文档').trim()}\n\n${markdown || ''}`;
+    }
+    const unified = deriveUnifiedDocMeta(normalizedContent, '', title || (isResume ? '个人简历' : '工具生成文档'));
     const payload = {
-      path: `转换与输出/${unified.path}`,
+      path: `${isResume ? '简历' : '转换与输出'}/${unified.path}`,
       title: unified.title,
       content: normalizedContent,
     };
@@ -2497,8 +2532,37 @@ export const App: React.FC = () => {
     }
     await refreshDocs('');
     setActiveDoc(created);
+    if (isResume) {
+      setPrefillTool({
+        toolId: 'resume',
+        input: { action: 'saved_kb', doc_id: created.id, title: created.title },
+        nonce: Date.now(),
+      });
+    }
     setCenterMode('kb');
     setMobilePane('center');
+  };
+
+  const handleUpdateKBDocFromTool = async (docId: string, title: string, markdown: string) => {
+    const useCloud = webCloudOnly || !!cloudUser;
+    if (!ensureCloudWriteAllowed(useCloud ? 'cloud' : 'local')) return;
+    const check = validateStrictResumeDoc(markdown);
+    if (!check.valid) {
+      throw new Error(check.error || '简历文档格式不符合规范');
+    }
+    const existingSummary = docs.find((d) => d.id === docId);
+    const useDocCloud = existingSummary ? existingSummary.storage === 'cloud' : useCloud;
+    const payload = {
+      title: title || existingSummary?.title || '个人简历',
+      content: check.isResume && check.body ? wrapResumeDocument(check.body) : markdown,
+      summary: '在简历工坊同步更新',
+    };
+    const updated = useDocCloud
+      ? await api.updateCloudDoc(docId, payload)
+      : await browserLocalStore.updateDoc(docId, payload);
+    if (useDocCloud) await refreshAccount();
+    await refreshDocs('');
+    if (activeDoc?.id === docId) setActiveDoc(updated);
   };
 
   const handleSaveQuizResultDoc = async (source: QuizSourceMeta, resultTitle: string, markdown: string) => {
@@ -3015,6 +3079,7 @@ export const App: React.FC = () => {
   }, [immersiveActive, exitImmersiveMode]);
 
   return (
+    <WebPreviewProvider>
     <FilePreviewProvider
       theme={theme}
       onCreateKBDoc={(docTitle, docMd) => {
@@ -3534,6 +3599,9 @@ export const App: React.FC = () => {
                     }
                     setPrefillTool({ toolId: 'quiz_engine', input: { markdown_content: doc.content, title: doc.title }, nonce: Date.now() });
                     setToolTab('quiz');
+                  } else if (toolId === 'resume') {
+                    setPrefillTool({ toolId: 'resume', input: { action: 'load_resume', title: doc.title, dsl: doc.content, doc_id: doc.id }, nonce: Date.now() });
+                    setToolTab('resume');
                   } else {
                     setPrefillTool({ toolId: 'doc_convert', input: { mode: 'export_pdf', markdown_content: doc.content, title: doc.title }, nonce: Date.now() });
                     setToolTab('doc_convert');
@@ -3607,7 +3675,8 @@ export const App: React.FC = () => {
                 onOpenFriends={() => setShowFriends(true)}
                 onOpenKBDoc={(docId) => {
                   switchCenterMode('kb');
-                  void selectDoc(docId, 'cloud');
+                  const targetDoc = docs.find((d) => d.id === docId);
+                  void selectDoc(docId, targetDoc?.storage || (cloudUser ? 'cloud' : 'local'));
                 }}
                 onKBRefresh={() => {
                   void refreshBooks(true);
@@ -3626,6 +3695,7 @@ export const App: React.FC = () => {
                 onInsertToDoc={(snip) => void handleInsertToActiveDoc(snip)}
                 onReplaceInDoc={handleReplaceDiagramInDoc}
                 onCreateDocFromTool={(title, md) => void handleCreateDocFromTool(title, md)}
+                onUpdateKBDoc={handleUpdateKBDocFromTool}
                 onSendToAssistant={(prompt) => {
                   setExternalPrompt(prompt);
                   setRightCollapsed(false);
@@ -3659,7 +3729,8 @@ export const App: React.FC = () => {
                 }}
                 onOpenKBDoc={(docId) => {
                   switchCenterMode('kb');
-                  void selectDoc(docId, 'cloud');
+                  const targetDoc = docs.find((d) => d.id === docId);
+                  void selectDoc(docId, targetDoc?.storage || (cloudUser ? 'cloud' : 'local'));
                 }}
                 onOpenMembership={() => setShowMembership(true)}
                 onSendToAssistant={(prompt) => {
@@ -3758,6 +3829,7 @@ export const App: React.FC = () => {
             onTurnFinished={handleTurnFinished}
             onAssistantSettingsPatch={handleAssistantSettingsPatch}
             onAssistantMemoryCommand={handleAssistantMemoryCommand}
+            onAssistantResumeCommand={handleAssistantResumeCommand}
             externalPrompt={externalPrompt}
             externalPromptFeatureKey={externalPromptFeatureKey}
             onConsumeExternalPrompt={() => {
@@ -4031,5 +4103,6 @@ export const App: React.FC = () => {
       )}
     </div>
     </FilePreviewProvider>
+    </WebPreviewProvider>
   );
 };

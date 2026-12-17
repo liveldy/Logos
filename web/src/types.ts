@@ -595,6 +595,7 @@ export type ToolWorkbenchTab =
   | 'doc_convert'
   | 'meta_search'
   | 'diagram_render'
+  | 'resume'
   | 'quiz'
   | 'memory'
   | 'teaching'
@@ -706,6 +707,7 @@ export interface UserLinguisticsPrefs {
 export interface WorkbenchToolsConfig {
   quiz: boolean;
   memory: boolean;
+  resume: boolean;
   teaching: boolean;
   collab: boolean;
 }

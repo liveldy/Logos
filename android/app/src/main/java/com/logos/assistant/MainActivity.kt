@@ -187,6 +187,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val url = request?.url?.toString() ?: return false
                 if (url.startsWith("https://logos.local")) return false
+                if (request?.isForMainFrame != true && (url.startsWith("http://") || url.startsWith("https://"))) {
+                    return false
+                }
                 if (url.startsWith("holos://") || url.startsWith("http://") || url.startsWith("https://")) {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     return true

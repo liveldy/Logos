@@ -335,7 +335,7 @@ func (t *WebDownloadTool) ExecuteProgress(
 	}, nil
 }
 
-func validatePublicURLHost(ctx context.Context, host string) error {
+func ValidatePublicURLHost(ctx context.Context, host string) error {
 	h := strings.TrimSpace(strings.Trim(host, "[]"))
 	if h == "" {
 		return fmt.Errorf("链接缺少有效主机名")
@@ -345,7 +345,7 @@ func validatePublicURLHost(ctx context.Context, host string) error {
 		return fmt.Errorf("出于安全限制，禁止访问内网或本地地址: %s", h)
 	}
 	if ip := net.ParseIP(h); ip != nil {
-		if isBlockedIP(ip) {
+		if IsBlockedIP(ip) {
 			return fmt.Errorf("出于安全限制，禁止下载内网/保留 IP 资源: %s", ip.String())
 		}
 		return nil
@@ -358,14 +358,18 @@ func validatePublicURLHost(ctx context.Context, host string) error {
 		return fmt.Errorf("未解析到有效服务器地址: %s", h)
 	}
 	for _, a := range addrs {
-		if isBlockedIP(a.IP) {
+		if IsBlockedIP(a.IP) {
 			return fmt.Errorf("出于安全限制，目标域名 %s 解析到了内网或保留地址", h)
 		}
 	}
 	return nil
 }
 
-func isBlockedIP(ip net.IP) bool {
+func validatePublicURLHost(ctx context.Context, host string) error {
+	return ValidatePublicURLHost(ctx, host)
+}
+
+func IsBlockedIP(ip net.IP) bool {
 	if ip == nil {
 		return true
 	}
@@ -379,6 +383,63 @@ func isBlockedIP(ip net.IP) bool {
 		}
 	}
 	return false
+}
+
+func isBlockedIP(ip net.IP) bool {
+	return IsBlockedIP(ip)
+}
+
+// NewSafePublicHTTPClient creates an HTTP client that rejects loopback, private, link-local,
+// and metadata network ranges both before resolving redirects and at TCP dial time.
+func NewSafePublicHTTPClient(timeout time.Duration) *http.Client {
+	dialer := &net.Dialer{Timeout: 8 * time.Second, KeepAlive: 30 * time.Second}
+	tr := &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			host, port, err := net.SplitHostPort(addr)
+			if err != nil {
+				return nil, fmt.Errorf("无效地址: %w", err)
+			}
+			if err := ValidatePublicURLHost(ctx, host); err != nil {
+				return nil, err
+			}
+			if ip := net.ParseIP(strings.Trim(host, "[]")); ip != nil {
+				return dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+			}
+			ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+			if err != nil || len(ips) == 0 {
+				return nil, fmt.Errorf("无法解析目标主机 %s: %w", host, err)
+			}
+			for _, a := range ips {
+				if IsBlockedIP(a.IP) {
+					return nil, fmt.Errorf("出于安全限制，目标域名 %s 解析到了内网或保留地址", host)
+				}
+			}
+			var lastErr error
+			for _, a := range ips {
+				conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(a.IP.String(), port))
+				if err == nil {
+					return conn, nil
+				}
+				lastErr = err
+			}
+			return nil, lastErr
+		},
+		TLSHandshakeTimeout: 8 * time.Second,
+	}
+	return &http.Client{
+		Timeout:   timeout,
+		Transport: tr,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 6 {
+				return fmt.Errorf("重定向次数过多")
+			}
+			if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
+				return fmt.Errorf("禁止重定向到非 HTTP/HTTPS 协议")
+			}
+			return ValidatePublicURLHost(req.Context(), req.URL.Hostname())
+		},
+	}
 }
 
 var unsafeDlFileRe = regexp.MustCompile(`[<>:"/\\|?*\x00-\x1f]+`)
