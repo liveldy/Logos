@@ -182,6 +182,33 @@ func (a *App) UninstallToolboxPackage(toolID string) error {
 }
 
 func (a *App) handleCustomAssets(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/__local_preview/") {
+		tok := strings.TrimSpace(strings.TrimPrefix(r.URL.Path, "/__local_preview/"))
+		if !validToolIDRe.MatchString(tok) {
+			http.NotFound(w, r)
+			return
+		}
+		target, ok := a.lookupLocalPreviewFile(tok)
+		if !ok || strings.TrimSpace(target) == "" {
+			http.NotFound(w, r)
+			return
+		}
+		st, err := os.Stat(target)
+		if err != nil || st.IsDir() {
+			http.NotFound(w, r)
+			return
+		}
+		f, err := os.Open(target)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		defer f.Close()
+		w.Header().Set("Content-Type", detectPreviewMimeType(target))
+		w.Header().Set("Cache-Control", "no-store")
+		http.ServeContent(w, r, filepath.Base(target), st.ModTime(), f)
+		return
+	}
 	if !strings.HasPrefix(r.URL.Path, "/__local_toolbox/") {
 		http.NotFound(w, r)
 		return

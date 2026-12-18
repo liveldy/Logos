@@ -2,6 +2,7 @@ package com.logos.assistant
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
@@ -70,8 +71,25 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val cb = fileChooserCallback
             fileChooserCallback = null
             if (cb == null) return@registerForActivityResult
-            val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
-            cb.onReceiveValue(uris)
+            val uris: Array<Uri>? = if (result.resultCode == Activity.RESULT_OK) {
+                val data = result.data
+                val clip = data?.clipData
+                when {
+                    clip != null && clip.itemCount > 0 -> Array(clip.itemCount) { i -> clip.getItemAt(i).uri }
+                    data?.data != null -> arrayOf(data.data!!)
+                    else -> try {
+                        WebChromeClient.FileChooserParams.parseResult(result.resultCode, data)
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+            } else {
+                null
+            }
+            try {
+                cb.onReceiveValue(uris)
+            } catch (_: Exception) {
+            }
         }
 
     private val cameraLauncher =
@@ -260,14 +278,49 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 filePathCallback: ValueCallback<Array<Uri>>?,
                 fileChooserParams: FileChooserParams?
             ): Boolean {
-                fileChooserCallback?.onReceiveValue(null)
+                try {
+                    fileChooserCallback?.onReceiveValue(null)
+                } catch (_: Exception) {
+                }
                 fileChooserCallback = filePathCallback
-                val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                if (filePathCallback == null) return false
+
+                val allowMulti = fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE
+                val baseIntent = try {
+                    fileChooserParams?.createIntent()
+                } catch (_: Exception) {
+                    null
+                }
+                val intent = (baseIntent ?: Intent(Intent.ACTION_GET_CONTENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "*/*"
+                }).apply {
+                    if (type.isNullOrBlank()) type = "*/*"
+                    if (allowMulti) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 }
-                filePickerLauncher.launch(intent)
-                return true
+
+                try {
+                    filePickerLauncher.launch(intent)
+                    return true
+                } catch (_: Exception) {
+                    try {
+                        val fallback = Intent(Intent.ACTION_GET_CONTENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                            if (allowMulti) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                        }
+                        filePickerLauncher.launch(fallback)
+                        return true
+                    } catch (_: Exception) {
+                        val cb = fileChooserCallback
+                        fileChooserCallback = null
+                        try {
+                            cb?.onReceiveValue(null)
+                        } catch (_: Exception) {
+                        }
+                        return false
+                    }
+                }
             }
         }
 
@@ -324,6 +377,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         isAppInForeground = false
+        try {
+            fileChooserCallback?.onReceiveValue(null)
+        } catch (_: Exception) {
+        }
+        fileChooserCallback = null
         tts?.stop()
         tts?.shutdown()
         super.onDestroy()
@@ -480,7 +538,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             instanceFollowRedirects = false
                             connectTimeout = 15000
                             readTimeout = 120000
-                            setRequestProperty("User-Agent", "LogosAndroidUpdater/2.0.1")
+                            setRequestProperty("User-Agent", "LogosAndroidUpdater/2.0.2")
                         }
                         c.connect()
                         val code = c.responseCode

@@ -593,6 +593,8 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   const [batchBusy, setBatchBusy] = useState(false);
   const { tx } = useI18n();
   const docListRef = useRef<HTMLDivElement>(null);
+  const localPreviewInputRef = useRef<HTMLInputElement>(null);
+  const previewBusyRef = useRef(false);
   const bookCtxTimerRef = useRef<number | null>(null);
   const docCtxTimerRef = useRef<number | null>(null);
 
@@ -1129,15 +1131,55 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
 
   const targetStorage: 'local' | 'cloud' = webCloudOnly ? 'cloud' : scope === 'cloud' ? 'cloud' : 'local';
 
+  useEffect(() => {
+    const input = localPreviewInputRef.current;
+    if (!input) return;
+    const onCancel = () => {
+      input.value = '';
+    };
+    input.addEventListener('cancel', onCancel);
+    return () => input.removeEventListener('cancel', onCancel);
+  }, []);
+
   const handleOpenPreviewFiles = (files: FileList | null) => {
-    const first = files?.[0];
-    if (!first) return;
-    dispatchOpenFilePreview({
-      filename: first.name,
-      file: first,
-      mimeType: first.type,
-      sizeBytes: first.size,
-    });
+    try {
+      const first = files?.[0];
+      if (!first) return;
+      dispatchOpenFilePreview({
+        filename: first.name,
+        file: first,
+        mimeType: first.type,
+        sizeBytes: first.size,
+      });
+    } catch {
+    }
+  };
+
+  const handleTriggerLocalPreview = async () => {
+    if (previewBusyRef.current) return;
+    const pickFn = (window as any)?.go?.main?.App?.PickLocalPreviewFile;
+    if (typeof pickFn === 'function') {
+      previewBusyRef.current = true;
+      try {
+        const res = await pickFn();
+        if (res && !res.cancelled && res.url && res.filename) {
+          dispatchOpenFilePreview({
+            filename: String(res.filename),
+            url: String(res.url),
+            mimeType: typeof res.mimeType === 'string' ? res.mimeType : undefined,
+            sizeBytes: typeof res.sizeBytes === 'number' ? res.sizeBytes : undefined,
+          });
+        }
+      } catch {
+      } finally {
+        previewBusyRef.current = false;
+      }
+      return;
+    }
+    if (localPreviewInputRef.current) {
+      localPreviewInputRef.current.value = '';
+      localPreviewInputRef.current.click();
+    }
   };
 
   return (
@@ -1274,23 +1316,28 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
               onChange={(e) => onSearchChange(e.target.value)}
             />
           </div>
-          <label
+          <button
+            type="button"
             className="btn btn-sm btn-icon"
-            style={{ cursor: 'pointer', flexShrink: 0 }}
+            style={{ flexShrink: 0 }}
+            onClick={() => void handleTriggerLocalPreview()}
             title={tx('在程序内打开本地文件预览 (PDF / Word / PPT / Excel / Markdown / 图片 / 文本)', 'Preview local file (PDF / Word / PPT / Excel / Markdown / Image / Text)')}
             aria-label={tx('打开文件预览', 'Open File Preview')}
           >
             <Eye size={14} />
-            <input
-              type="file"
-              hidden
-              accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.md,.markdown,.txt,.csv,.json,.log,.yaml,.yml,.xml,.tex,.png,.jpg,.jpeg,.webp,.svg,.gif,.mp3,.mp4"
-              onChange={(e) => {
-                handleOpenPreviewFiles(e.target.files);
-                e.target.value = '';
-              }}
-            />
-          </label>
+          </button>
+          <input
+            ref={localPreviewInputRef}
+            type="file"
+            tabIndex={-1}
+            aria-hidden="true"
+            style={{ position: 'fixed', left: -9999, top: -9999, width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
+            accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.md,.markdown,.txt,.csv,.json,.log,.yaml,.yml,.xml,.tex,.png,.jpg,.jpeg,.webp,.svg,.gif,.mp3,.mp4,application/pdf,text/*,image/*,audio/*,video/*"
+            onChange={(e) => {
+              handleOpenPreviewFiles(e.target.files);
+              e.target.value = '';
+            }}
+          />
         </div>
         {!webCloudOnly && !IS_PORTABLE_EDITION && (
           <div style={{ display: 'flex', gap: 4 }}>

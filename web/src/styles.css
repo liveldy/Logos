@@ -9253,12 +9253,11 @@ button.tool-artifact-link {
   padding: 6px 0 10px;
   cursor: grab;
   user-select: none;
-  touch-action: pan-y;
+  touch-action: pan-x pan-y;
 }
 
-.resume-paper-scroll-outer.is-scrollable {
-  justify-content: flex-start;
-  overflow-x: auto;
+.resume-paper-scroll-outer.is-zoomed {
+  touch-action: none;
 }
 
 .resume-paper-scroll-outer.is-dragging {

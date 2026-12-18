@@ -116,6 +116,9 @@ type App struct {
 	winWatchStop  chan struct{}
 	archivePolicy localArchivePolicy
 	lockNowFn     func() time.Time
+	previewMu     sync.Mutex
+	previewFiles  map[string]string
+	previewOrder  []string
 }
 
 func NewApp() *App {

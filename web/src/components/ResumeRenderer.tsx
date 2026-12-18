@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FileWarning, Move, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
+import { FileWarning, Move, RotateCcw } from 'lucide-react';
 import { useI18n } from '../i18n';
 import {
   buildResumeSheetHTML,
@@ -21,6 +21,7 @@ interface Props {
 export const ResumeRenderer: React.FC<Props> = ({ code, spec: specProp, compactPreview, className }) => {
   const { tx } = useI18n();
   const frameRef = useRef<HTMLDivElement>(null);
+  const outerRef = useRef<HTMLDivElement>(null);
   const paperRef = useRef<HTMLDivElement>(null);
   const [frameWidth, setFrameWidth] = useState<number>(FIXED_A4_WIDTH_PX);
   const [paperHeight, setPaperHeight] = useState<number>(FIXED_A4_MIN_HEIGHT_PX);
@@ -28,6 +29,7 @@ export const ResumeRenderer: React.FC<Props> = ({ code, spec: specProp, compactP
   const [customScale, setCustomScale] = useState<number>(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [dragging, setDragging] = useState<boolean>(false);
+  const [pinching, setPinching] = useState<boolean>(false);
   const dragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -35,6 +37,14 @@ export const ResumeRenderer: React.FC<Props> = ({ code, spec: specProp, compactP
     origX: number;
     origY: number;
     moved: boolean;
+  } | null>(null);
+  const pinchRef = useRef<{
+    startDist: number;
+    startScale: number;
+    startMidX: number;
+    startMidY: number;
+    origPanX: number;
+    origPanY: number;
   } | null>(null);
 
   const resolved = useMemo(() => {
@@ -93,16 +103,93 @@ export const ResumeRenderer: React.FC<Props> = ({ code, spec: specProp, compactP
   const scaledW = Math.round(FIXED_A4_WIDTH_PX * scale);
   const scaledH = Math.round(paperHeight * scale);
   const isPanned = Math.abs(pan.x) > 1 || Math.abs(pan.y) > 1;
+  const isZoomed = zoomMode === 'custom' && Math.abs(scale - fitScale) > 0.015;
 
-  const setStepScale = useCallback(
-    (delta: number) => {
-      const base = zoomMode === 'fit' ? fitScale : customScale;
-      const next = Math.min(2.2, Math.max(0.35, Number((base + delta).toFixed(2))));
+  const scaleRef = useRef(scale);
+  scaleRef.current = scale;
+  const panRef = useRef(pan);
+  panRef.current = pan;
+
+  const clampScale = (v: number) => Math.min(2.4, Math.max(0.35, Number(v.toFixed(3))));
+
+  useEffect(() => {
+    const outerEl = outerRef.current;
+    if (!outerEl) return;
+
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const clampedDelta = Math.max(-140, Math.min(140, e.deltaY));
+      if (Math.abs(clampedDelta) < 0.01) return;
+      const factor = Math.exp(-clampedDelta * 0.0018);
+      const next = clampScale(scaleRef.current * factor);
       setZoomMode('custom');
       setCustomScale(next);
-    },
-    [zoomMode, fitScale, customScale],
-  );
+    };
+
+    const getTouchPair = (touches: TouchList) => {
+      const a = touches[0];
+      const b = touches[1];
+      const dist = Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY);
+      const midX = (a.clientX + b.clientX) / 2;
+      const midY = (a.clientY + b.clientY) / 2;
+      return { dist: Math.max(12, dist), midX, midY };
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        dragRef.current = null;
+        setDragging(false);
+        setPinching(true);
+        const { dist, midX, midY } = getTouchPair(e.touches);
+        pinchRef.current = {
+          startDist: dist,
+          startScale: scaleRef.current,
+          startMidX: midX,
+          startMidY: midY,
+          origPanX: panRef.current.x,
+          origPanY: panRef.current.y,
+        };
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length >= 2 && pinchRef.current) {
+        e.preventDefault();
+        e.stopPropagation();
+        const st = pinchRef.current;
+        const { dist, midX, midY } = getTouchPair(e.touches);
+        const nextScale = clampScale(st.startScale * (dist / st.startDist));
+        setZoomMode('custom');
+        setCustomScale(nextScale);
+        setPan({
+          x: st.origPanX + (midX - st.startMidX),
+          y: st.origPanY + (midY - st.startMidY),
+        });
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2 && pinchRef.current) {
+        pinchRef.current = null;
+        setPinching(false);
+      }
+    };
+
+    outerEl.addEventListener('wheel', onWheel, { passive: false });
+    outerEl.addEventListener('touchstart', onTouchStart, { passive: false });
+    outerEl.addEventListener('touchmove', onTouchMove, { passive: false });
+    outerEl.addEventListener('touchend', onTouchEnd);
+    outerEl.addEventListener('touchcancel', onTouchEnd);
+    return () => {
+      outerEl.removeEventListener('wheel', onWheel);
+      outerEl.removeEventListener('touchstart', onTouchStart);
+      outerEl.removeEventListener('touchmove', onTouchMove);
+      outerEl.removeEventListener('touchend', onTouchEnd);
+      outerEl.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, [sheetHTML]);
 
   const resetView = useCallback(() => {
     setZoomMode('fit');
@@ -119,7 +206,9 @@ export const ResumeRenderer: React.FC<Props> = ({ code, spec: specProp, compactP
   }
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    if (pinchRef.current || pinching) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.pointerType === 'touch' && !isZoomed && !isPanned) return;
     const targetEl = e.target as HTMLElement | null;
     if (targetEl?.closest('a, button, input')) return;
     dragRef.current = {
@@ -133,6 +222,7 @@ export const ResumeRenderer: React.FC<Props> = ({ code, spec: specProp, compactP
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pinchRef.current || pinching) return;
     const st = dragRef.current;
     if (!st || st.pointerId !== e.pointerId) return;
     const dx = e.clientX - st.startX;
@@ -169,7 +259,7 @@ export const ResumeRenderer: React.FC<Props> = ({ code, spec: specProp, compactP
       <div className="resume-paper-zoom-bar">
         <span style={{ fontSize: 11.5, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
           <Move size={12} />
-          {tx(`固定 A4 · ${Math.round(scale * 100)}%（支持拖动与放缩）`, `Fixed A4 · ${Math.round(scale * 100)}% (Drag & Zoom)`)}
+          {tx(`固定 A4 · ${Math.round(scale * 100)}%（滚轮/双指缩放 · 拖动平移）`, `Fixed A4 · ${Math.round(scale * 100)}% (Wheel / Pinch Zoom · Drag)`)}
         </span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
           <button
@@ -179,37 +269,6 @@ export const ResumeRenderer: React.FC<Props> = ({ code, spec: specProp, compactP
             title={tx('恢复自适应宽度与居中位置', 'Fit width & reset position')}
           >
             {tx('适应', 'Fit')}
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm btn-icon"
-            onClick={() => setStepScale(-0.15)}
-            title={tx('缩小', 'Zoom out')}
-            aria-label={tx('缩小', 'Zoom out')}
-          >
-            <ZoomOut size={13} />
-          </button>
-          <input
-            type="range"
-            min={35}
-            max={220}
-            step={5}
-            value={Math.round(scale * 100)}
-            onChange={(e) => {
-              setZoomMode('custom');
-              setCustomScale(Number(e.target.value) / 100);
-            }}
-            style={{ width: 76, accentColor: 'var(--accent)', cursor: 'pointer' }}
-            aria-label={tx('简历缩放比例', 'Resume zoom percentage')}
-          />
-          <button
-            type="button"
-            className="btn btn-sm btn-icon"
-            onClick={() => setStepScale(0.15)}
-            title={tx('放大', 'Zoom in')}
-            aria-label={tx('放大', 'Zoom in')}
-          >
-            <ZoomIn size={13} />
           </button>
           <button
             type="button"
@@ -235,18 +294,13 @@ export const ResumeRenderer: React.FC<Props> = ({ code, spec: specProp, compactP
       </div>
 
       <div
-        className={`resume-paper-scroll-outer ${zoomMode === 'custom' && scaledW > availableW ? 'is-scrollable' : ''} ${dragging ? 'is-dragging' : ''}`}
+        ref={outerRef}
+        className={`resume-paper-scroll-outer ${isZoomed ? 'is-zoomed' : ''} ${dragging ? 'is-dragging' : ''}`}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        onDoubleClick={() => setPan({ x: 0, y: 0 })}
-        onWheel={(e) => {
-          if (e.ctrlKey || e.metaKey) {
-            e.preventDefault();
-            setStepScale(e.deltaY < 0 ? 0.1 : -0.1);
-          }
-        }}
+        onDoubleClick={resetView}
       >
         <div
           className="resume-paper-viewport"

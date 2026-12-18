@@ -206,7 +206,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.0.1"
+const CurrentAppVersion = "2.0.2"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1737,7 +1737,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.3.1"
+	portableVer := "1.3.2"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1746,7 +1746,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 优化程序内更新安装流程与缓存清理：分离更新安装进程避免连带退出，统一至 updates 独立缓存目录并支持启动自动清理低版本残留安装包（设置页展示缓存路径）\n2. 知识库与共享区新增「合集（Collection）」层级容器（支持多书籍与独立文档归类、封面、归档与级联密码锁定），并在百宝箱提供平面列表与「Logos 官方文档」合集直达跳转\n3. 接入 Holos 管理员/顶级管理员实时身份权限：管理员发布免审，支持在共享区直接覆盖更新任意合集/书籍/文档及其结构\n4. 修复科学计算器函数/3D 绘图 JSON 联动、线上与离线矩阵秩（RANK）/迹（TRACE）运算，新增默认关闭的「显示中文标识」选项\n5. 修复简历经典方格表（classic_grid）多指令合并（{rowspan=4;align=center}）导致的 PDF 边框缺失，简历预览新增自由放缩与拖动平移\n6. 统一工作台各工具面板无冗余标题样式与独立版本号（1.0.0 起按模块独立递增）；移除计划表默认示范任务；完善定时任务弹窗与铃声交互，调用记录新增精确时间显示",
+		"changelog":               "1. 修复程序内打开本地文件预览时未选择文件直接关闭引发的闪退问题（桌面端独立安全文件选择器与流式预览，Android WebView 与 Web 端全面加固取消回调）\n2. 简历预览界面优化：移除缩放滑动条，改为桌面端鼠标滚轮直接放缩、移动端双指捏合放缩，并保留视图快速复位控制\n3. 科学计算器全面融合重构：删除多分页 UI 统一为单页 LaTeX 数学工作台；直接支持物理单位、CODATA 常数简写与目标/常用单位自动输出；融合微积分 CAS 算符、矩阵、统计、进制与金融于统一公式；新增「设置」弹窗并移入「显示中文标识」（补充 RAD/DEG/GRAD 中文标识）及默认不勾选的「显示计算过程」（逐行分步展示 LaTeX 推导）",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

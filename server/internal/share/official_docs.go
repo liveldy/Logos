@@ -28,6 +28,31 @@ func (m *Manager) EnsureOfficialDocsCollection() (string, error) {
 		OfficialDocsCollectionTitle,
 	).Scan(&existingID)
 	if err == nil && strings.TrimSpace(existingID) != "" {
+		if existing, gErr := m.GetItem(existingID, "", true); gErr == nil && existing != nil && existing.CollectionMeta != nil {
+			changed := false
+			for bi := range existing.CollectionMeta.Books {
+				for ci := range existing.CollectionMeta.Books[bi].Chapters {
+					ch := &existing.CollectionMeta.Books[bi].Chapters[ci]
+					switch ch.Path {
+					case "calculator-guide.md":
+						if strings.Contains(ch.Content, "## 1. 常用计算模式") {
+							ch.Content = bt(rawDocCalculatorGuide)
+							changed = true
+						}
+					case "resume-spec.md":
+						if strings.Contains(ch.Content, "支持滚轮/滑块放缩") {
+							ch.Content = bt(rawDocResumeSpec)
+							changed = true
+						}
+					}
+				}
+			}
+			if changed {
+				_, _ = m.UpdateOwnedItemWithOptions(existingID, existing.AuthorID, UpdateOwnedShareInput{
+					CollectionMeta: existing.CollectionMeta,
+				}, CreateOptions{AutoApprove: true, IsAdmin: true})
+			}
+		}
 		return existingID, nil
 	}
 	if err != nil && err != sql.ErrNoRows {
@@ -322,7 +347,7 @@ __BT____BT____BT____BT__
   - __BT__{rowspan=4;align=center}{{avatar}}__BT__：右侧证件照纵向跨 4 行并居中对齐
   - __BT__{colspan=4}南方理工大学__BT__：横向跨 4 列显示
 - **图片资源**：__BT__profile.avatar__BT__ 与内嵌画像支持 __BT__https://...__BT__ 外链、相对/服务端资源路径，以及 Logos 资源仓链接（__BT__logos-vault://...__BT__）。
-- **固定 A4 排版与浏览**：简历预览与 PDF 导出锁定标准 A4 物理比例与边框像素网格；预览区支持滚轮/滑块放缩及鼠标按住拖动画布查看细节。
+- **固定 A4 排版与浏览**：简历预览与 PDF 导出锁定标准 A4 物理比例与边框像素网格；桌面端支持鼠标滚轮自由放缩、按住画布拖动平移，移动端支持双指捏合缩放，并提供「适应 / 1:1 / 归位」快捷视图重置。
 `
 
 const rawDocQuizSpec = `# 互动测验 Markdown 出题规范
@@ -415,16 +440,22 @@ __BT____BT____BT__
 
 const rawDocCalculatorGuide = `# 科学计算器、符号 CAS 与绘图联动指南
 
-> 知明 Logos 科学计算器融合高精度数值求值、Python SymPy 符号微积分/方程/ODE、完整线性代数矩阵运算、统计回归、单位换算与财务分析，并与「科学绘图」直接联通。
+> 知明 Logos 科学计算器采用 **单页统一 LaTeX 数学工作台** 设计：将高精度求值、物理单位与常数、微积分与方程 CAS、矩阵线性代数、统计回归、进制转换与金融复利全部融合在同一计算式引擎中，并与「科学绘图」直接联通。
 
-## 1. 常用计算模式
+## 1. 统一表达式与设置项
 
-- **科学求值**：支持三角/双曲函数、对数、阶乘、复数、排列组合以及多行变量赋值；开启 **「显示中文标识」** 后，会在常用数学算子与规则处展示清晰中文释义（默认关闭以保持极简数学界面）。
-- **符号微积分 CAS**：连接服务端 __BT__SymPy__BT__ 引擎执行解析化简、极限（__BT__limit__BT__）、高阶求导（__BT__diff__BT__）、不定/定积分（__BT__integrate__BT__）、代数方程求解（__BT__solve__BT__）、泰勒级数（__BT__series__BT__）与常微分方程（__BT__ode__BT__）。
-- **矩阵线性代数**：支持矩阵 __BT__RANK__BT__（求秩）、__BT__DET__BT__（行列式）、__BT__INV__BT__（逆矩阵）、__BT__RREF__BT__（行最简形）、__BT__EIG__BT__（特征值/特征向量）、线性方程组求解（__BT__SOLVE__BT__）与矩阵加减乘转置；在线优先直连服务端精确计算，离线时亦内置本地回退求解。
+- **单页融合、LaTeX 统一表达**：实时公式预览、最终结论、分步推导及计算历史均以规范 LaTeX 渲染呈现。
+- **角度制与「设置」面板**：支持 __BT__RAD__BT__（弧度）/ __BT__DEG__BT__（角度）/ __BT__GRAD__BT__（百分度）快速切换；点击右上角 **「设置」** 可开关 **「显示中文标识」**（默认关闭，开启后在 __BT__RAD/DEG/GRAD__、CAS 算符、矩阵算符与按键显示中文标识）以及 **「显示计算过程」**（默认关闭，勾选后逐行分步显示每一步推导过程与 LaTeX 公式），还可调整数值精度、单位输出策略等。
 
-## 2. 一键联动「科学绘图」
+## 2. 物理单位、CODATA 常数与核心算符
 
-- 输入含单自变量 __BT__x__BT__ 的表达式（如 __BT__y = sin(x) * exp(-0.2*x)__BT__）或双变量表达式（如 __BT__z = sin(sqrt(x^2 + y^2))__BT__），系统自动生成规范 __BT__mathplot__BT__（2D）或 __BT__plot3d__BT__（3D）JSON 描述；
-- 点击 **「示例函数图像」** 或结果卡片上的 **「发送到科学绘图」**，即可直接在「科学绘图」工作台渲染高清晰矢量/3D 图像并插入当前文档。
+- **物理单位与常数直算**：表达式直接支持常见物理单位与 CODATA 常数简写（如 __BT__120 km/h__BT__、__BT__m_e * c^2 -> MeV__BT__、__BT__h * c / (500 nm) -> eV__BT__、__BT__25 degC -> K__BT__）；可在右上角「结果单位」框或式尾用 __BT__-> 单位__BT__ 指定输出单位（或指定 __BT__hex / bin / oct__BT__ 进制），留空时自动选用常用单位输出。
+- **微积分、矩阵、统计与金融统一函数**：
+  - 微积分与方程：__BT__diff(f, x)__BT__、__BT__integrate(f, x [, a, b])__BT__、__BT__limit(f, x, pt)__BT__、__BT__sum(expr, k, a, b)__BT__、__BT__prod(...)__BT__、__BT__taylor(...)__BT__、__BT__solve(eq, x)__BT__、__BT__dsolve(ode, y(x))__BT__、__BT__laplace(...)__BT__
+  - 矩阵线性代数：__BT__det(A)__BT__、__BT__inv(A)__BT__、__BT__transpose(A)__BT__、__BT__rank(A)__BT__、__BT__trace(A)__BT__、__BT__rref(A)__BT__、__BT__eigen(A)__BT__、__BT__lu(A)__BT__、__BT__qr(A)__BT__、__BT__linsolve(A, b)__BT__（亦可用工具栏「矩阵输入」一键构造二维方阵）
+  - 统计回归与金融：__BT__stats([...])__BT__、__BT__linreg([x...], [y...])__BT__、__BT__fv(P, r, y, n)__BT__、__BT__emi(P, r, y)__BT__
+
+## 3. 一键联动「科学绘图」
+
+- 输入含单自变量 __BT__x__BT__（如 __BT__sin(x) * exp(-0.15*x)__BT__）、双变量 __BT__x, y__BT__，或微积分/线性回归表达式时，自动生成标准 __BT__mathplot__BT__ / __BT__plot3d__BT__ / __BT__vega-lite__BT__ 图像并支持一键发送至「科学绘图」工作台。
 `

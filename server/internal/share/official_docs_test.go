@@ -2,6 +2,7 @@ package share
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"logos-server/internal/config"
@@ -65,5 +66,17 @@ func TestEnsureOfficialDocsCollection(t *testing.T) {
 	reloaded, _ := mgr.GetItem(id1, "", true)
 	if reloaded.Description != newDesc {
 		t.Fatalf("expected admin edit preserved, got %q", reloaded.Description)
+	}
+	// Verify updated built-in calculator guide mentions unified single-page LaTeX & step-by-step derivations
+	foundCalcStep := false
+	for _, b := range reloaded.CollectionMeta.Books {
+		for _, ch := range b.Chapters {
+			if ch.Path == "calculator-guide.md" && strings.Contains(ch.Content, "显示计算过程") {
+				foundCalcStep = true
+			}
+		}
+	}
+	if !foundCalcStep {
+		t.Fatalf("expected calculator-guide.md in official docs to document step-by-step process")
 	}
 }

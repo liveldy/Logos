@@ -12,22 +12,26 @@ import (
 )
 
 type CalculatorPayload struct {
-	Op        string      `json:"op"`                  // eval | diff | integrate | limit | taylor | solve | ode | laplace | inv_laplace | simplify | factor | expand | apart | trigsimp | matrix | stats
-	Expr      string      `json:"expr,omitempty"`
-	Variable  string      `json:"variable,omitempty"`
-	Variables []string    `json:"vars,omitempty"`
-	Equations []string    `json:"equations,omitempty"`
-	Point     string      `json:"point,omitempty"`
-	Direction string      `json:"direction,omitempty"`
-	Lower     string      `json:"lower,omitempty"`
-	Upper     string      `json:"upper,omitempty"`
-	Order     int         `json:"order,omitempty"`
-	Precision int         `json:"precision,omitempty"`
-	MatrixOp  string      `json:"matrix_op,omitempty"`
-	MatrixA   [][]string  `json:"matrix_a,omitempty"`
-	MatrixB   [][]string  `json:"matrix_b,omitempty"`
-	DataX     []float64   `json:"data_x,omitempty"`
-	DataY     []float64   `json:"data_y,omitempty"`
+	Op         string      `json:"op"`                  // eval | diff | integrate | limit | sum | prod | taylor | solve | ode | laplace | inv_laplace | simplify | factor | expand | apart | trigsimp | matrix | stats
+	Expr       string      `json:"expr,omitempty"`
+	Variable   string      `json:"variable,omitempty"`
+	Variables  []string    `json:"vars,omitempty"`
+	Equations  []string    `json:"equations,omitempty"`
+	Point      string      `json:"point,omitempty"`
+	Direction  string      `json:"direction,omitempty"`
+	Lower      string      `json:"lower,omitempty"`
+	Upper      string      `json:"upper,omitempty"`
+	Order      int         `json:"order,omitempty"`
+	Precision  int         `json:"precision,omitempty"`
+	AngleUnit  string      `json:"angle_unit,omitempty"`
+	TargetUnit string      `json:"target_unit,omitempty"`
+	UnitMode   string      `json:"unit_mode,omitempty"`
+	ShowSteps  bool        `json:"show_steps,omitempty"`
+	MatrixOp   string      `json:"matrix_op,omitempty"`
+	MatrixA    [][]string  `json:"matrix_a,omitempty"`
+	MatrixB    [][]string  `json:"matrix_b,omitempty"`
+	DataX      []float64   `json:"data_x,omitempty"`
+	DataY      []float64   `json:"data_y,omitempty"`
 }
 
 // EvaluateCalculator executes high-precision & symbolic CAS computations via SymPy worker,
