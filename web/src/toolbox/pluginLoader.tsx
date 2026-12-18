@@ -143,8 +143,15 @@ export const ToolboxPluginMount: React.FC<ToolboxMountProps> = ({
     };
   }, [toolId, ck, nonce]);
 
+  const fillHeightTool = toolId === 'teaching' || toolId === 'scheduler';
   const wrapperStyle: React.CSSProperties | undefined = keepMounted
-    ? { display: active ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }
+    ? {
+        display: active ? 'flex' : 'none',
+        flexDirection: 'column',
+        gap: 14,
+        width: '100%',
+        ...(fillHeightTool ? { flex: 1, minHeight: 0 } : { flex: '0 0 auto' }),
+      }
     : undefined;
 
   if (loading && !Comp) {

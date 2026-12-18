@@ -90,7 +90,12 @@ npm run build:all
 Assert-Ok "web formal restore build"
 Copy-WebDistToDesktopAssets
 Set-Location (Join-Path $Root "desktop")
-& go-winres make --in winres/winres.json --out rsrc --arch amd64
+for ($attempt = 1; $attempt -le 4; $attempt++) {
+    Start-Sleep -Seconds 1
+    & go-winres make --in winres/winres.json --out rsrc --arch amd64
+    if ($LASTEXITCODE -eq 0) { break }
+    Write-Warning "go-winres restore attempt $attempt hit lock, retrying..."
+}
 Assert-Ok "go-winres restore"
 
 Write-Host "=== 构建完成，产物列表 ==="

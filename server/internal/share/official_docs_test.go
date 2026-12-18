@@ -67,11 +67,15 @@ func TestEnsureOfficialDocsCollection(t *testing.T) {
 	if reloaded.Description != newDesc {
 		t.Fatalf("expected admin edit preserved, got %q", reloaded.Description)
 	}
-	// Verify updated built-in calculator guide mentions unified single-page LaTeX & step-by-step derivations
+	// Verify updated built-in calculator guide mentions unified single-page LaTeX, step-by-step derivations & complete function/unit reference
 	foundCalcStep := false
 	for _, b := range reloaded.CollectionMeta.Books {
 		for _, ch := range b.Chapters {
-			if ch.Path == "calculator-guide.md" && strings.Contains(ch.Content, "显示计算过程") {
+			if ch.Path == "calculator-guide.md" &&
+				strings.Contains(ch.Content, "显示计算过程") &&
+				strings.Contains(ch.Content, "## 7. 完整内置函数") &&
+				strings.Contains(ch.Content, "mmHg") &&
+				strings.Contains(ch.Content, "DiracDelta") {
 				foundCalcStep = true
 			}
 		}

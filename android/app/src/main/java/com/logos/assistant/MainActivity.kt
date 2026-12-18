@@ -538,7 +538,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             instanceFollowRedirects = false
                             connectTimeout = 15000
                             readTimeout = 120000
-                            setRequestProperty("User-Agent", "LogosAndroidUpdater/2.0.2")
+                            setRequestProperty("User-Agent", "LogosAndroidUpdater/2.0.3")
                         }
                         c.connect()
                         val code = c.responseCode

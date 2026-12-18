@@ -620,7 +620,18 @@ export function evaluateUnifiedLocally(
   const nextScope: Record<string, any> = {
     ...scopeIn,
     ans: scopeIn.ans ?? 0,
+    oo: Infinity,
+    inf: Infinity,
+    phi: (1 + Math.sqrt(5)) / 2,
+    E: Math.E,
     ln: (v: any) => mathEngine.log(v),
+    cbrt: (v: any) => mathEngine.cbrt(v),
+    log2: (v: any) => mathEngine.log(v, 2),
+    ceiling: (v: any) => mathEngine.ceil(v),
+    Abs: (v: any) => mathEngine.abs(v),
+    nCr: (n: number, r: number) => mathEngine.combinations(n, r),
+    nPr: (n: number, r: number) => mathEngine.permutations(n, r),
+    binomial: (n: number, r: number) => mathEngine.combinations(n, r),
   };
   if (settings.angleUnit !== 'rad') {
     const factor = settings.angleUnit === 'deg' ? Math.PI / 180 : Math.PI / 200;
@@ -628,6 +639,9 @@ export function evaluateUnifiedLocally(
     nextScope.sin = (x: number) => Math.sin(Number(x) * factor);
     nextScope.cos = (x: number) => Math.cos(Number(x) * factor);
     nextScope.tan = (x: number) => Math.tan(Number(x) * factor);
+    nextScope.cot = (x: number) => 1 / Math.tan(Number(x) * factor);
+    nextScope.sec = (x: number) => 1 / Math.cos(Number(x) * factor);
+    nextScope.csc = (x: number) => 1 / Math.sin(Number(x) * factor);
     nextScope.asin = (x: number) => Math.asin(Number(x)) * inv;
     nextScope.acos = (x: number) => Math.acos(Number(x)) * inv;
     nextScope.atan = (x: number) => Math.atan(Number(x)) * inv;
@@ -835,8 +849,8 @@ export function evaluateUnifiedLocally(
       return { output: formatBaseNOutput(bi, fl, settings.showSteps), nextScope };
     }
 
-    // 5. Nerdamer Symbolic CAS fallback (diff, integrate, limit, taylor, solve, laplace, inv_laplace, factor, simplify, apart, sum, prod)
-    if (['diff', 'integrate', 'int', 'limit', 'lim', 'taylor', 'solve', 'laplace', 'inv_laplace', 'ilaplace', 'factor', 'simplify', 'expand', 'apart', 'sum', 'prod'].includes(fl)) {
+    // 5. Nerdamer Symbolic CAS fallback (diff, integrate, limit, taylor, solve, laplace, inv_laplace, factor, simplify, apart, trigsimp, sum, prod)
+    if (['diff', 'integrate', 'int', 'limit', 'lim', 'taylor', 'solve', 'laplace', 'inv_laplace', 'ilaplace', 'factor', 'simplify', 'expand', 'apart', 'trigsimp', 'sum', 'prod'].includes(fl)) {
       const fArg = args[0] || '';
       const vName = (args[1] || (fl.includes('laplace') ? (fl === 'laplace' ? 't' : 's') : fl === 'sum' || fl === 'prod' ? 'k' : 'x')).trim();
       let ndRes: any;
@@ -976,7 +990,7 @@ export function evaluateUnifiedLocally(
     ltxOut = `${node.toTex()} = ${String(formatted)}`;
   } catch {}
   if (settings.showSteps) {
-    if (settings.angleUnit !== 'rad' && /\b(?:sin|cos|tan|asin|acos|atan)\b/.test(expr)) {
+    if (settings.angleUnit !== 'rad' && /\b(?:sin|cos|tan|cot|sec|csc|asin|acos|atan)\b/.test(expr)) {
       steps.unshift({
         title: `按 ${settings.angleUnit.toUpperCase()} (${ANGLE_ZH_LABELS[settings.angleUnit]}) 角度制转换`,
         latex: `\\theta_{\\mathrm{rad}} = \\theta \\cdot \\frac{\\pi}{${settings.angleUnit === 'deg' ? 180 : 200}}`,

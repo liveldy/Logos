@@ -206,7 +206,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.0.2"
+const CurrentAppVersion = "2.0.3"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1737,7 +1737,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.3.2"
+	portableVer := "1.3.3"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1746,7 +1746,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 修复程序内打开本地文件预览时未选择文件直接关闭引发的闪退问题（桌面端独立安全文件选择器与流式预览，Android WebView 与 Web 端全面加固取消回调）\n2. 简历预览界面优化：移除缩放滑动条，改为桌面端鼠标滚轮直接放缩、移动端双指捏合放缩，并保留视图快速复位控制\n3. 科学计算器全面融合重构：删除多分页 UI 统一为单页 LaTeX 数学工作台；直接支持物理单位、CODATA 常数简写与目标/常用单位自动输出；融合微积分 CAS 算符、矩阵、统计、进制与金融于统一公式；新增「设置」弹窗并移入「显示中文标识」（补充 RAD/DEG/GRAD 中文标识）及默认不勾选的「显示计算过程」（逐行分步展示 LaTeX 推导）",
+		"changelog":               "1. 科学计算器布局与矩阵升级：将「分步计算过程」与「最终计算结果」统一置于计算器最底部全宽输出区；矩阵输入支持任意自定义行数与列数（1×1 ~ 12×12）并适配矩形矩阵运算\n2. 全面补全科学计算器内置文档：完整收录全部数学常量、CODATA 物理常数、初等/三角双曲/数论组合函数、微积分 CAS 算符、矩阵线性代数、统计回归、进制转换、金融公式与全部物理单位速查表\n3. 修复工作台切换工具页时测验工具内容被清除的问题：在切换工具标签或页面后完整保留互动测验试卷、答题进度与批改状态，同步保持各已打开工具标签状态",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

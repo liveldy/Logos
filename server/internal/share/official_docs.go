@@ -35,12 +35,12 @@ func (m *Manager) EnsureOfficialDocsCollection() (string, error) {
 					ch := &existing.CollectionMeta.Books[bi].Chapters[ci]
 					switch ch.Path {
 					case "calculator-guide.md":
-						if strings.Contains(ch.Content, "## 1. 常用计算模式") {
+						if !strings.Contains(ch.Content, "## 7. 完整内置函数") {
 							ch.Content = bt(rawDocCalculatorGuide)
 							changed = true
 						}
 					case "resume-spec.md":
-						if strings.Contains(ch.Content, "支持滚轮/滑块放缩") {
+						if strings.Contains(ch.Content, "支持滚轮/滑块放缩") || strings.Contains(ch.Content, "包裹单一") {
 							ch.Content = bt(rawDocResumeSpec)
 							changed = true
 						}
@@ -310,7 +310,7 @@ const rawDocResumeSpec = `# 简历文档 (.resume.md) 规范与版式指南
 
 ## 1. 基本结构
 
-__BT__.resume.md__BT__ 文档包裹单一 __BT____BT____BT__resume__BT____BT____BT__ JSON 结构块，由核心元信息与分区模块（__BT__sections__BT__）组成：
+__BT__.resume.md__BT__ 文档使用单个 __BT__resume__BT__ 围栏代码段存放结构化 JSON，由核心元信息与分区模块（__BT__sections__BT__）组成：
 
 __BT____BT____BT____BT__markdown
 __BT____BT____BT__resume
@@ -440,22 +440,99 @@ __BT____BT____BT__
 
 const rawDocCalculatorGuide = `# 科学计算器、符号 CAS 与绘图联动指南
 
-> 知明 Logos 科学计算器采用 **单页统一 LaTeX 数学工作台** 设计：将高精度求值、物理单位与常数、微积分与方程 CAS、矩阵线性代数、统计回归、进制转换与金融复利全部融合在同一计算式引擎中，并与「科学绘图」直接联通。
+> 知明 Logos 科学计算器采用 **单页统一 LaTeX 数学工作台** 设计：将高精度求值、物理单位与 CODATA 常数、微积分与方程 CAS、自定义维度矩阵线性代数、统计回归、进制转换与金融复利全部融合在同一表达式引擎中，并将结果与分步推导统一放在页面最底部输出、与「科学绘图」直接联通。
 
-## 1. 统一表达式与设置项
+## 1. 界面布局与「设置」面板
 
-- **单页融合、LaTeX 统一表达**：实时公式预览、最终结论、分步推导及计算历史均以规范 LaTeX 渲染呈现。
-- **角度制与「设置」面板**：支持 __BT__RAD__BT__（弧度）/ __BT__DEG__BT__（角度）/ __BT__GRAD__BT__（百分度）快速切换；点击右上角 **「设置」** 可开关 **「显示中文标识」**（默认关闭，开启后在 __BT__RAD/DEG/GRAD__、CAS 算符、矩阵算符与按键显示中文标识）以及 **「显示计算过程」**（默认关闭，勾选后逐行分步显示每一步推导过程与 LaTeX 公式），还可调整数值精度、单位输出策略等。
+- **单页统一、实时 LaTeX**：顶部为模式/单位/工具抽屉栏，中间为 CAS/矩阵算符条、实时公式预览、输入区、6 列科学键盘与绘图/历史联动面板，**「分步计算过程」与「最终计算结果」统一展示在计算器最底部全宽输出区**。
+- **角度制切换**：顶部支持 __BT__RAD__BT__（弧度）/ __BT__DEG__BT__（角度）/ __BT__GRAD__BT__（百分度）切换，三角函数与反三角函数按所选角度制自动换算。
+- **「设置」弹窗**：点击顶部 **「设置」** 可开关：
+  - **显示中文标识**（默认关闭）：为 __BT__RAD/DEG/GRAD__BT__、微积分与矩阵算符、物理常数及按键标注中文名称。
+  - **显示计算过程**（默认关闭）：勾选后在底部输出区逐步展示详细推导步骤与 LaTeX 公式（支持一键「插入文档」写入全部步骤）。
+  - **精度与单位输出策略**：支持开启/关闭 BigNumber 高精度模式、调整 12~64 位有效数字，以及「常用单位自动 / 国际标准单位 (SI) / 保持原始单位」。
 
-## 2. 物理单位、CODATA 常数与核心算符
+## 2. 内置运算符、多语句与转换语法
 
-- **物理单位与常数直算**：表达式直接支持常见物理单位与 CODATA 常数简写（如 __BT__120 km/h__BT__、__BT__m_e * c^2 -> MeV__BT__、__BT__h * c / (500 nm) -> eV__BT__、__BT__25 degC -> K__BT__）；可在右上角「结果单位」框或式尾用 __BT__-> 单位__BT__ 指定输出单位（或指定 __BT__hex / bin / oct__BT__ 进制），留空时自动选用常用单位输出。
-- **微积分、矩阵、统计与金融统一函数**：
-  - 微积分与方程：__BT__diff(f, x)__BT__、__BT__integrate(f, x [, a, b])__BT__、__BT__limit(f, x, pt)__BT__、__BT__sum(expr, k, a, b)__BT__、__BT__prod(...)__BT__、__BT__taylor(...)__BT__、__BT__solve(eq, x)__BT__、__BT__dsolve(ode, y(x))__BT__、__BT__laplace(...)__BT__
-  - 矩阵线性代数：__BT__det(A)__BT__、__BT__inv(A)__BT__、__BT__transpose(A)__BT__、__BT__rank(A)__BT__、__BT__trace(A)__BT__、__BT__rref(A)__BT__、__BT__eigen(A)__BT__、__BT__lu(A)__BT__、__BT__qr(A)__BT__、__BT__linsolve(A, b)__BT__（亦可用工具栏「矩阵输入」一键构造二维方阵）
-  - 统计回归与金融：__BT__stats([...])__BT__、__BT__linreg([x...], [y...])__BT__、__BT__fv(P, r, y, n)__BT__、__BT__emi(P, r, y)__BT__
+| 符号 / 写法 | 说明与示例 |
+| :--- | :--- |
+| __BT__+__BT__ / __BT__-__BT__ / __BT__*__BT__ / __BT__/__BT__ | 四则运算（亦兼容 __BT__×__BT__、__BT__÷__BT__、__BT__−__BT__、__BT__√__BT__ 及隐式乘法如 __BT__2pi__BT__） |
+| __BT__^__BT__ / __BT__**__BT__ | 幂次运算（如 __BT__2^10__BT__、__BT__x**(1/2)__BT__） |
+| __BT__!__BT__ | 阶乘符号（如 __BT__6! = 720__BT__） |
+| __BT__%__BT__ | 百分比字面值（如 __BT__15% = 0.15__BT__，或用于金融函数利率） |
+| __BT__;__BT__ / 换行 / __BT__=__BT__ | 分号或换行分隔多语句赋值（如 __BT__a = 3; b = 4; sqrt(a^2 + b^2)__BT__）；方程中 __BT__=__BT__ 表示等式 |
+| __BT__-> 单位__BT__ / __BT__in 单位__BT__ | 显式指定目标输出单位或进制（如 __BT__120 km/h -> m/s__BT__、__BT__25 degC -> K__BT__、__BT__255 -> hex__BT__） |
+| __BT__MC__BT__ / __BT__MR__BT__ / __BT__M+__BT__ / __BT__ans__BT__ | 清除记忆 M、读取记忆值、结果累加到 M，或在算式中通过 __BT__ans__BT__ 引用上轮数值 |
 
-## 3. 一键联动「科学绘图」
+## 3. 数学常量与 CODATA 物理常数
 
-- 输入含单自变量 __BT__x__BT__（如 __BT__sin(x) * exp(-0.15*x)__BT__）、双变量 __BT__x, y__BT__，或微积分/线性回归表达式时，自动生成标准 __BT__mathplot__BT__ / __BT__plot3d__BT__ / __BT__vega-lite__BT__ 图像并支持一键发送至「科学绘图」工作台。
+- **数学常量与符号**：__BT__pi__BT__ / __BT__π__BT__（圆周率）、__BT__e__BT__ / __BT__E__BT__（自然常数）、__BT__i__BT__ / __BT__I__BT__（虚数单位）、__BT__phi__BT__（黄金比例）、__BT__oo__BT__ / __BT__inf__BT__（正无穷 $\infty$）、__BT__ans__BT__（上轮结果）
+- **CODATA 物理常数**（直接输入字母或简写参与量纲运算）：
+
+| 符号（及别名） | 物理意义 | 标准参考值 |
+| :--- | :--- | :--- |
+| __BT__c__BT__ / __BT__c_0__BT__ | 真空光速 | __BT__299792458 m/s__BT__ |
+| __BT__h__BT__ | 普朗克常数 | __BT__6.62607015e-34 J*s__BT__ |
+| __BT__hbar__BT__ | 约化普朗克常数 $\hbar$ | __BT__1.054571817e-34 J*s__BT__ |
+| __BT__G__BT__ | 万有引力常数 | __BT__6.67430e-11 m^3/(kg*s^2)__BT__ |
+| __BT__g_0__BT__ | 标准重力加速度 | __BT__9.80665 m/s^2__BT__ |
+| __BT__k_B__BT__ / __BT__kB__BT__ | 玻尔兹曼常数 | __BT__1.380649e-23 J/K__BT__ |
+| __BT__N_A__BT__ / __BT__NA__BT__ | 阿伏伽德罗常数 | __BT__6.02214076e23 mol^-1__BT__ |
+| __BT__R__BT__ | 摩尔气体常数 | __BT__8.314462618 J/(mol*K)__BT__ |
+| __BT__e_q__BT__ / __BT__q_e__BT__ | 元电荷 | __BT__1.602176634e-19 C__BT__ |
+| __BT__m_e__BT__ / __BT__me__BT__ | 电子静质量 | __BT__9.1093837015e-31 kg__BT__ |
+| __BT__m_p__BT__ / __BT__mp__BT__ | 质子静质量 | __BT__1.67262192369e-27 kg__BT__ |
+| __BT__eps_0__BT__ / __BT__epsilon_0__BT__ | 真空介电常数 $\varepsilon_0$ | __BT__8.8541878128e-12 F/m__BT__ |
+| __BT__mu_0__BT__ | 真空磁导率 $\mu_0$ | __BT__1.25663706212e-6 N/A^2__BT__ |
+| __BT__sigma_sb__BT__ | 斯特藩-玻尔兹曼常数（在线 SymPy） | __BT__5.670374419e-8 W/(m^2*K^4)__BT__ |
+
+## 4. 内置初等、三角/双曲、数论与特殊函数
+
+- **幂指对数**：__BT__sqrt(x)__BT__（平方根）、__BT__cbrt(x)__BT__（立方根）、__BT__exp(x)__BT__（$e^x$）、__BT__ln(x)__BT__ / __BT__log(x)__BT__（自然对数）、__BT__log10(x)__BT__（常用对数）、__BT__log2(x)__BT__（二进制对数）
+- **三角与反三角**：__BT__sin(x)__BT__、__BT__cos(x)__BT__、__BT__tan(x)__BT__、__BT__cot(x)__BT__、__BT__sec(x)__BT__、__BT__csc(x)__BT__、__BT__asin(x)__BT__、__BT__acos(x)__BT__、__BT__atan(x)__BT__、__BT__atan2(y, x)__BT__
+- **双曲与反双曲**：__BT__sinh(x)__BT__、__BT__cosh(x)__BT__、__BT__tanh(x)__BT__、__BT__asinh(x)__BT__、__BT__acosh(x)__BT__、__BT__atanh(x)__BT__
+- **取整与符号**：__BT__abs(x)__BT__ / __BT__Abs(x)__BT__、__BT__sign(x)__BT__（符号函数）、__BT__floor(x)__BT__（向下取整）、__BT__ceil(x)__BT__ / __BT__ceiling(x)__BT__（向上取整）
+- **组合、数论与广义函数**：__BT__factorial(n)__BT__（阶乘）、__BT__gamma(x)__BT__（$\Gamma$ 函数）、__BT__binomial(n, k)__BT__ / __BT__nCr(n, r)__BT__（组合数）、__BT__nPr(n, r)__BT__（排列数）、__BT__gcd(a, b)__BT__（最大公约数）、__BT__lcm(a, b)__BT__（最小公倍数）、__BT__Heaviside(t)__BT__（单位阶跃函数，在线）、__BT__DiracDelta(t)__BT__（单位冲激 $\delta$ 函数，在线）
+
+## 5. 微积分、方程求解与符号变换（CAS）
+
+| 函数语法 | 用途与说明 | 示例 |
+| :--- | :--- | :--- |
+| __BT__diff(f, x [, order, point])__BT__ | 求一阶或高阶导数（可选在 __BT__point__BT__ 处求值） | __BT__diff(x^2 * sin(x), x, 2)__BT__ |
+| __BT__integrate(f, x [, a, b])__BT__ / __BT__int(...)__BT__ | 不定积分（含 $+C$）或定积分 $[a, b]$ | __BT__integrate(sin(x), x, 0, pi)__BT__ |
+| __BT__limit(f, x, pt [, dir])__BT__ / __BT__lim(...)__BT__ | 求极限（方向可选 __BT__+__BT__ / __BT__-__BT__ / __BT__+-__BT__） | __BT__limit(sin(x)/x, x, 0)__BT__ |
+| __BT__sum(expr, k, a, b)__BT__ | 离散级数求和 $\sum_{k=a}^{b}$ | __BT__sum(k^2, k, 1, 10)__BT__ |
+| __BT__prod(expr, k, a, b)__BT__ | 连乘积 $\prod_{k=a}^{b}$ | __BT__prod(k, k, 1, 6)__BT__ |
+| __BT__taylor(f, x [, pt, order])__BT__ | 在指定点展开泰勒多项式 | __BT__taylor(exp(x), x, 0, 5)__BT__ |
+| __BT__solve(eq, x)__BT__ | 代数方程或分号分隔方程组求根 | __BT__solve(x^2 - 5*x + 6 = 0, x)__BT__ |
+| __BT__dsolve(ode, y(x))__BT__ / __BT__ode(...)__BT__ | 常微分方程通解（支持 __BT__y'(x)__BT__、__BT__y''(x)__BT__，在线 SymPy） | __BT__dsolve(y''(x) + 4*y(x) = cos(2*x), y(x))__BT__ |
+| __BT__laplace(f, t)__BT__ / __BT__inv_laplace(F, s)__BT__ / __BT__ilaplace(...)__BT__ | 拉普拉斯正变换与逆变换 | __BT__laplace(t * exp(-2*t), t)__BT__ |
+| __BT__simplify(e)__BT__ / __BT__factor(e)__BT__ / __BT__expand(e)__BT__ / __BT__apart(e, x)__BT__ / __BT__trigsimp(e)__BT__ | 代数化简、因式分解、展开、部分分式分解与三角化简 | __BT__apart(1/(x^2 - 1), x)__BT__ |
+
+## 6. 矩阵、统计回归、进制转换与金融函数
+
+- **矩阵线性代数**（支持在工具栏「矩阵输入」自由设置 **1×1 ~ 12×12 任意自定义行数与列数**，标准写法为二维数组 __BT__[[a,b],[c,d]]__BT__）：
+  - __BT__det(A)__BT__（行列式）、__BT__inv(A)__BT__（逆矩阵）、__BT__transpose(A)__BT__ / __BT__t(A)__BT__（转置 $A^{\mathsf{T}}$）、__BT__rank(A)__BT__（秩）、__BT__trace(A)__BT__ / __BT__tr(A)__BT__（迹）
+  - __BT__rref(A)__BT__（行最简阶梯形）、__BT__eigen(A)__BT__ / __BT__eig(A)__BT__（特征值与特征向量）、__BT__lu(A)__BT__（LU 分解，在线）、__BT__qr(A)__BT__（QR 分解，在线）、__BT__linsolve(A, b)__BT__（求解线性方程组 $Ax=b$）
+- **统计与线性回归**：__BT__mean(X)__BT__（均值）、__BT__median(X)__BT__（中位数）、__BT__std(X)__BT__（样本标准差）、__BT__var(X)__BT__（样本方差）、__BT__stats(X)__BT__（分布汇总与柱状图预览）、__BT__linreg(X, Y)__BT__（最小二乘回归方程、$R^2$ 与拟合散点图）
+- **进制转换**：__BT__hex(n)__BT__（十六进制）、__BT__bin(n)__BT__（二进制）、__BT__oct(n)__BT__（八进制）、__BT__dec(n)__BT__（十进制），亦支持 __BT__表达式 -> hex / bin / oct / dec__BT__
+- **金融复利与贷款**：__BT__fv(P, r, years [, n])__BT__（复利终值）、__BT__pv(FV, r, years [, n])__BT__（现值折现）、__BT__emi(P, r, years)__BT__（等额本息月供与总利息）
+
+## 7. 完整内置函数与物理单位速查
+
+| 物理量纲 | 支持的单位标识 |
+| :--- | :--- |
+| **长度** | __BT__m__BT__, __BT__meter__BT__, __BT__km__BT__, __BT__cm__BT__, __BT__mm__BT__, __BT__um__BT__, __BT__nm__BT__, __BT__inch__BT__, __BT__ft__BT__, __BT__yard__BT__, __BT__mile__BT__ |
+| **质量** | __BT__kg__BT__, __BT__g__BT__, __BT__mg__BT__, __BT__tonne__BT__, __BT__lb__BT__, __BT__oz__BT__ |
+| **时间** | __BT__s__BT__, __BT__sec__BT__, __BT__ms__BT__, __BT__us__BT__, __BT__min__BT__, __BT__minute__BT__, __BT__hour__BT__, __BT__h__BT__, __BT__day__BT__, __BT__week__BT__ |
+| **速度** | __BT__m/s__BT__, __BT__km/h__BT__, __BT__mph__BT__, __BT__knot__BT__ |
+| **温度** | __BT__degC__BT__（摄氏度）, __BT__degF__BT__（华氏度）, __BT__K__BT__（开尔文） |
+| **能量与功** | __BT__J__BT__, __BT__kJ__BT__, __BT__MJ__BT__, __BT__cal__BT__, __BT__kcal__BT__, __BT__Wh__BT__, __BT__kWh__BT__, __BT__eV__BT__, __BT__keV__BT__, __BT__MeV__BT__, __BT__GeV__BT__ |
+| **功率与力** | 功率：__BT__W__BT__, __BT__kW__BT__, __BT__MW__BT__, __BT__hp__BT__；力：__BT__N__BT__, __BT__kN__BT__, __BT__mN__BT__, __BT__lbf__BT__, __BT__dyn__BT__ |
+| **压强与容积** | 压强：__BT__Pa__BT__, __BT__kPa__BT__, __BT__MPa__BT__, __BT__bar__BT__, __BT__atm__BT__, __BT__psi__BT__, __BT__mmHg__BT__；容积：__BT__L__BT__, __BT__mL__BT__ |
+| **电学、频率与角度** | 电学：__BT__V__BT__, __BT__mV__BT__, __BT__kV__BT__, __BT__A__BT__, __BT__mA__BT__, __BT__ohm__BT__, __BT__F__BT__；频率：__BT__Hz__BT__, __BT__kHz__BT__, __BT__MHz__BT__, __BT__GHz__BT__；角度：__BT__rad__BT__, __BT__deg__BT__ |
+| **数据存储** | __BT__bit__BT__, __BT__byte__BT__, __BT__B__BT__, __BT__KB__BT__, __BT__MB__BT__, __BT__GB__BT__, __BT__TB__BT__ |
+
+## 8. 一键联动「科学绘图」
+
+- 输入含单自变量 __BT__x__BT__（如 __BT__sin(x) * exp(-0.15*x)__BT__）、双变量 __BT__x, y__BT__，或微积分（__BT__diff__BT__ / __BT__integrate__BT__ / __BT__taylor__BT__）/ 统计回归（__BT__stats__BT__ / __BT__linreg__BT__）表达式时，自动生成标准 __BT__mathplot__BT__ / __BT__plot3d__BT__ / __BT__vega-lite__BT__ 预览图并支持一键发送至「科学绘图」工作台。
 `

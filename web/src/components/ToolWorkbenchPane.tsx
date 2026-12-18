@@ -756,6 +756,12 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     };
   }, [engineMenuOpen]);
 
+  // Keep opened workbench plugin panels mounted so switching tabs preserves state (e.g. Quiz, Calculator)
+  const [visitedTools, setVisitedTools] = useState<Record<string, boolean>>(() => ({ [activeTab]: true }));
+  useEffect(() => {
+    setVisitedTools((prev) => (prev[activeTab] ? prev : { ...prev, [activeTab]: true }));
+  }, [activeTab]);
+
   // 4. Quiz & Memory AI state & Teaching->Quiz round-trip state
   const [quizImportMd, setQuizImportMd] = useState<string | undefined>(undefined);
   const [quizImportNonce, setQuizImportNonce] = useState<number>(0);
@@ -854,7 +860,10 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
       }
     } else if (toolId === 'quiz_engine') {
       onTabChange('quiz');
-      if (input.markdown_content) setQuizImportMd(input.markdown_content);
+      if (input.markdown_content) {
+        setQuizImportMd(input.markdown_content);
+        setQuizImportNonce((n) => n + 1);
+      }
     } else if (toolId === 'memory') {
       onTabChange('memory');
       if (input && Object.keys(input).length > 0) {
@@ -2277,10 +2286,12 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           />
         )}
 
-        {activeTab === 'calculator' && workbenchTools.calculator && (
+        {workbenchTools.calculator && (visitedTools.calculator || activeTab === 'calculator') && (
           <ToolboxPluginMount
             toolId="calculator"
             catalog={toolboxCatalog}
+            keepMounted
+            active={activeTab === 'calculator'}
             onRefreshCatalog={onRefreshToolbox}
             pluginProps={{
               ownerKey,
@@ -2299,10 +2310,12 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           />
         )}
 
-        {activeTab === 'planner' && workbenchTools.planner && (
+        {workbenchTools.planner && (visitedTools.planner || activeTab === 'planner') && (
           <ToolboxPluginMount
             toolId="planner"
             catalog={toolboxCatalog}
+            keepMounted
+            active={activeTab === 'planner'}
             onRefreshCatalog={onRefreshToolbox}
             pluginProps={{
               ownerKey,
@@ -2344,10 +2357,12 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           />
         )}
 
-        {activeTab === 'quiz' && workbenchTools.quiz && (
+        {workbenchTools.quiz && (visitedTools.quiz || activeTab === 'quiz') && (
           <ToolboxPluginMount
             toolId="quiz"
             catalog={toolboxCatalog}
+            keepMounted
+            active={activeTab === 'quiz'}
             onRefreshCatalog={onRefreshToolbox}
             pluginProps={{
               ownerKey: cloudUser?.id || 'guest',
@@ -2382,10 +2397,12 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           />
         )}
 
-        {activeTab === 'resume' && workbenchTools.resume && (
+        {workbenchTools.resume && (visitedTools.resume || activeTab === 'resume') && (
           <ToolboxPluginMount
             toolId="resume"
             catalog={toolboxCatalog}
+            keepMounted
+            active={activeTab === 'resume'}
             onRefreshCatalog={onRefreshToolbox}
             pluginProps={{
               ownerKey,
@@ -2403,10 +2420,12 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           />
         )}
 
-        {activeTab === 'memory' && workbenchTools.memory && (
+        {workbenchTools.memory && (visitedTools.memory || activeTab === 'memory') && (
           <ToolboxPluginMount
             toolId="memory"
             catalog={toolboxCatalog}
+            keepMounted
+            active={activeTab === 'memory'}
             onRefreshCatalog={onRefreshToolbox}
             pluginProps={{
               ownerKey,
@@ -2494,10 +2513,12 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           />
         )}
 
-        {!IS_PORTABLE_EDITION && activeTab === 'collab' && workbenchTools.collab && (
+        {!IS_PORTABLE_EDITION && workbenchTools.collab && (visitedTools.collab || activeTab === 'collab') && (
           <ToolboxPluginMount
             toolId="collab"
             catalog={toolboxCatalog}
+            keepMounted
+            active={activeTab === 'collab'}
             onRefreshCatalog={onRefreshToolbox}
             pluginProps={{
               cloudUser,

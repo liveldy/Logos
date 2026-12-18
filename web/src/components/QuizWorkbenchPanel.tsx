@@ -18,6 +18,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { api } from '../api';
+import { storagePrefix } from '../config/edition';
 import { Book, DocSummary, Document, FeatureModelRoute, QuizGradeItem, QuizMatchItem, QuizQuestion, TeachingQuizCallbackPayload } from '../types';
 import { isDocEffectivelyArchived } from '../utils/bookUtils';
 import { taskStatus } from '../utils/taskStatus';
@@ -1138,6 +1139,59 @@ interface Props {
   ownerKey?: string;
 }
 
+interface QuizDraftSnapshot {
+  selectedDocId?: string;
+  importedMeta?: QuizSourceMeta | null;
+  quizMd?: string;
+  quizMode?: 'full' | 'step';
+  currentStepIdx?: number;
+  targetTotalPoints?: string;
+  pointOverrides?: Record<string, number>;
+  judgePresetId?: string;
+  customTrueMark?: string;
+  customFalseMark?: string;
+  answers?: Record<string, string>;
+  stepGrades?: Record<string, QuizGradeItem>;
+  gradeResult?: {
+    title: string;
+    total_score: number;
+    max_score: number;
+    items: QuizGradeItem[];
+    overall_evaluation: string;
+  } | null;
+  savedNotice?: string;
+  consumedImportNonce?: number;
+}
+
+function quizDraftStorageKey(ownerKey: string): string {
+  return storagePrefix(`logos_quiz_draft_v1_${ownerKey || 'guest'}`);
+}
+
+function loadQuizDraft(ownerKey: string): QuizDraftSnapshot | null {
+  try {
+    const raw = localStorage.getItem(quizDraftStorageKey(ownerKey));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function getConsumedImportNonce(ownerKey: string): number {
+  try {
+    return Number(sessionStorage.getItem(storagePrefix(`logos_quiz_import_nonce_${ownerKey || 'guest'}`)) || '0') || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function saveConsumedImportNonce(ownerKey: string, nonce: number) {
+  try {
+    sessionStorage.setItem(storagePrefix(`logos_quiz_import_nonce_${ownerKey || 'guest'}`), String(nonce));
+  } catch {}
+}
+
 export const QuizWorkbenchPanel: React.FC<Props> = ({
   theme,
   initialMarkdown,
@@ -1155,28 +1209,34 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
   ownerKey = 'guest',
 }) => {
   const dialog = useDialog();
+  const initialDraft = useMemo(() => loadQuizDraft(ownerKey), [ownerKey]);
+  const consumedImportNonceRef = useRef<number>(getConsumedImportNonce(ownerKey));
+  const hasNewIncomingQuiz = Boolean(
+    initialMarkdown && ((initialImportNonce || 0) > consumedImportNonceRef.current || !initialDraft?.quizMd),
+  );
+
   const [modelRoute, setModelRoute] = useState<FeatureModelRoute>(() => ({}));
-  const [selectedDocId, setSelectedDocId] = useState('');
+  const [selectedDocId, setSelectedDocId] = useState(() => (hasNewIncomingQuiz ? '' : initialDraft?.selectedDocId || ''));
   const [verifiedQuizDocs, setVerifiedQuizDocs] = useState<Record<string, boolean>>({});
   const [checkingQuizDocs, setCheckingQuizDocs] = useState(false);
-  const [importedMeta, setImportedMeta] = useState<QuizSourceMeta | null>(null);
-  const [quizMd, setQuizMd] = useState(initialMarkdown || '');
+  const [importedMeta, setImportedMeta] = useState<QuizSourceMeta | null>(() => (hasNewIncomingQuiz ? null : initialDraft?.importedMeta || null));
+  const [quizMd, setQuizMd] = useState(() => (hasNewIncomingQuiz ? initialMarkdown || '' : initialDraft?.quizMd || initialMarkdown || ''));
   const [loadingDoc, setLoadingDoc] = useState(false);
   const [showSpec, setShowSpec] = useState(false);
-  const [quizMode, setQuizMode] = useState<'full' | 'step'>('full');
-  const [currentStepIdx, setCurrentStepIdx] = useState(0);
+  const [quizMode, setQuizMode] = useState<'full' | 'step'>(() => (hasNewIncomingQuiz ? 'full' : initialDraft?.quizMode || 'full'));
+  const [currentStepIdx, setCurrentStepIdx] = useState(() => (hasNewIncomingQuiz ? 0 : Number(initialDraft?.currentStepIdx || 0)));
   const [showPointsConfig, setShowPointsConfig] = useState(false);
-  const [targetTotalPoints, setTargetTotalPoints] = useState<string>('');
-  const [pointOverrides, setPointOverrides] = useState<Record<string, number>>({});
-  const [judgePresetId, setJudgePresetId] = useState<string>('check');
-  const [customTrueMark, setCustomTrueMark] = useState<string>('✓');
-  const [customFalseMark, setCustomFalseMark] = useState<string>('✗');
-  const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [stepGrades, setStepGrades] = useState<Record<string, QuizGradeItem>>({});
+  const [targetTotalPoints, setTargetTotalPoints] = useState<string>(() => (hasNewIncomingQuiz ? '' : initialDraft?.targetTotalPoints || ''));
+  const [pointOverrides, setPointOverrides] = useState<Record<string, number>>(() => (hasNewIncomingQuiz ? {} : initialDraft?.pointOverrides || {}));
+  const [judgePresetId, setJudgePresetId] = useState<string>(() => (hasNewIncomingQuiz ? 'check' : initialDraft?.judgePresetId || 'check'));
+  const [customTrueMark, setCustomTrueMark] = useState<string>(() => (hasNewIncomingQuiz ? '✓' : initialDraft?.customTrueMark || '✓'));
+  const [customFalseMark, setCustomFalseMark] = useState<string>(() => (hasNewIncomingQuiz ? '✗' : initialDraft?.customFalseMark || '✗'));
+  const [answers, setAnswers] = useState<Record<string, string>>(() => (hasNewIncomingQuiz ? {} : initialDraft?.answers || {}));
+  const [stepGrades, setStepGrades] = useState<Record<string, QuizGradeItem>>(() => (hasNewIncomingQuiz ? {} : initialDraft?.stepGrades || {}));
   const [gradingOneId, setGradingOneId] = useState('');
   const [grading, setGrading] = useState(false);
   const [savingResult, setSavingResult] = useState(false);
-  const [savedNotice, setSavedNotice] = useState('');
+  const [savedNotice, setSavedNotice] = useState(() => (hasNewIncomingQuiz ? '' : initialDraft?.savedNotice || ''));
   const [gradeErr, setGradeErr] = useState('');
   const [gradeResult, setGradeResult] = useState<{
     title: string;
@@ -1184,31 +1244,115 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
     max_score: number;
     items: QuizGradeItem[];
     overall_evaluation: string;
-  } | null>(null);
+  } | null>(() => (hasNewIncomingQuiz ? null : initialDraft?.gradeResult || null));
 
+  const prevOwnerKeyRef = useRef<string>(ownerKey);
   useEffect(() => {
-    if (initialMarkdown) {
-      setQuizMd(initialMarkdown);
+    if (prevOwnerKeyRef.current === ownerKey) return;
+    prevOwnerKeyRef.current = ownerKey;
+    const saved = loadQuizDraft(ownerKey);
+    if (saved) {
+      consumedImportNonceRef.current = saved.consumedImportNonce || 0;
+      setSelectedDocId(saved.selectedDocId || '');
+      setImportedMeta(saved.importedMeta || null);
+      setQuizMd(saved.quizMd || '');
+      setQuizMode(saved.quizMode || 'full');
+      setCurrentStepIdx(Number(saved.currentStepIdx || 0));
+      setTargetTotalPoints(saved.targetTotalPoints || '');
+      setPointOverrides(saved.pointOverrides || {});
+      setJudgePresetId(saved.judgePresetId || 'check');
+      setCustomTrueMark(saved.customTrueMark || '✓');
+      setCustomFalseMark(saved.customFalseMark || '✗');
+      setAnswers(saved.answers || {});
+      setStepGrades(saved.stepGrades || {});
+      setGradeResult(saved.gradeResult || null);
+      setSavedNotice(saved.savedNotice || '');
+    } else {
+      consumedImportNonceRef.current = 0;
+      setSelectedDocId('');
+      setImportedMeta(null);
+      setQuizMd('');
+      setQuizMode('full');
+      setCurrentStepIdx(0);
+      setTargetTotalPoints('');
+      setPointOverrides({});
+      setJudgePresetId('check');
+      setCustomTrueMark('✓');
+      setCustomFalseMark('✗');
       setAnswers({});
       setStepGrades({});
-      setPointOverrides({});
-      setTargetTotalPoints('');
-      setCurrentStepIdx(0);
       setGradeResult(null);
-      setGradeErr('');
       setSavedNotice('');
-      if (activeDoc) {
-        setImportedMeta({
-          id: activeDoc.id,
-          title: activeDoc.title,
-          book_id: activeDoc.book_id,
-          group_name: activeDoc.group_name,
-          path: activeDoc.path,
-          storage: activeDoc.storage,
-        });
-      }
+    }
+  }, [ownerKey]);
+
+  useEffect(() => {
+    if (!initialMarkdown) return;
+    const incomingNonce = initialImportNonce || 0;
+    if (incomingNonce <= consumedImportNonceRef.current && quizMd) {
+      return;
+    }
+    consumedImportNonceRef.current = incomingNonce;
+    saveConsumedImportNonce(ownerKey, incomingNonce);
+    setQuizMd(initialMarkdown);
+    setAnswers({});
+    setStepGrades({});
+    setPointOverrides({});
+    setTargetTotalPoints('');
+    setCurrentStepIdx(0);
+    setGradeResult(null);
+    setGradeErr('');
+    setSavedNotice('');
+    if (activeDoc) {
+      setImportedMeta({
+        id: activeDoc.id,
+        title: activeDoc.title,
+        book_id: activeDoc.book_id,
+        group_name: activeDoc.group_name,
+        path: activeDoc.path,
+        storage: activeDoc.storage,
+      });
     }
   }, [initialMarkdown, initialImportNonce]);
+
+  useEffect(() => {
+    try {
+      const snap: QuizDraftSnapshot = {
+        selectedDocId,
+        importedMeta,
+        quizMd,
+        quizMode,
+        currentStepIdx,
+        targetTotalPoints,
+        pointOverrides,
+        judgePresetId,
+        customTrueMark,
+        customFalseMark,
+        answers,
+        stepGrades,
+        gradeResult,
+        savedNotice,
+        consumedImportNonce: consumedImportNonceRef.current,
+      };
+      localStorage.setItem(quizDraftStorageKey(ownerKey), JSON.stringify(snap));
+    } catch {}
+  }, [
+    ownerKey,
+    selectedDocId,
+    importedMeta,
+    quizMd,
+    quizMode,
+    currentStepIdx,
+    targetTotalPoints,
+    pointOverrides,
+    judgePresetId,
+    customTrueMark,
+    customFalseMark,
+    answers,
+    stepGrades,
+    gradeResult,
+    savedNotice,
+  ]);
 
   const parsed = useMemo(
     () =>

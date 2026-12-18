@@ -78,6 +78,7 @@ export const CalculatorWorkbenchPanel: React.FC<Props> = ({
   const { tx, lang } = useI18n();
   const dialog = useDialog();
   const exprRef = useRef<HTMLTextAreaElement>(null);
+  const resultSectionRef = useRef<HTMLDivElement>(null);
 
   const settingsKey = storagePrefix(`logos_calc_settings_v2_${ownerKey}`);
   const [settings, setSettings] = useState<CalcSettings>(() => {
@@ -275,6 +276,9 @@ export const CalculatorWorkbenchPanel: React.FC<Props> = ({
       setCalcErr(e?.message || tx('计算表达式解析失败，请检查语法', 'Evaluation failed'));
     } finally {
       setCalcBusy(false);
+      requestAnimationFrame(() => {
+        resultSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
     }
   };
 
@@ -285,9 +289,14 @@ export const CalculatorWorkbenchPanel: React.FC<Props> = ({
     }
   };
 
-  const resizeMatrixGrid = (r: number, c: number) => {
+  const resizeMatrixGrid = (nextR: number, nextC: number) => {
+    const r = Math.max(1, Math.min(12, Math.round(nextR) || 1));
+    const c = Math.max(1, Math.min(12, Math.round(nextC) || 1));
     setMatRows(r);
     setMatCols(c);
+    if (r !== c && ['det', 'inv', 'trace', 'eigen'].includes(matFunc)) {
+      setMatFunc('rref');
+    }
     setMatGrid((prev) =>
       Array.from({ length: r }, (_, ri) =>
         Array.from({ length: c }, (_, ci) => prev[ri]?.[ci] ?? (ri === ci ? '1' : '0')),
@@ -518,16 +527,91 @@ export const CalculatorWorkbenchPanel: React.FC<Props> = ({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 <strong style={{ fontSize: 12.5 }}>{tx('矩阵快捷输入', 'Matrix Builder')}</strong>
-                {[2, 3, 4, 5].map((dim) => (
+                {[
+                  [2, 2],
+                  [3, 3],
+                  [4, 4],
+                  [2, 3],
+                  [3, 4],
+                ].map(([r, c]) => (
                   <button
-                    key={dim}
+                    key={`${r}x${c}`}
                     type="button"
-                    className={`btn btn-sm ${matRows === dim && matCols === dim ? 'btn-primary' : ''}`}
-                    onClick={() => resizeMatrixGrid(dim, dim)}
+                    className={`btn btn-sm ${matRows === r && matCols === c ? 'btn-primary' : ''}`}
+                    onClick={() => resizeMatrixGrid(r, c)}
                   >
-                    {dim}×{dim}
+                    {r}×{c}
                   </button>
                 ))}
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 6px', borderRadius: 8, background: 'var(--bg-panel)', border: '1px solid var(--border)' }}>
+                  <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{tx('行', 'R')}</span>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ padding: '0 6px', height: 24, minWidth: 24 }}
+                    onClick={() => resizeMatrixGrid(matRows - 1, matCols)}
+                    aria-label={tx('减少行数', 'Decrease rows')}
+                  >
+                    −
+                  </button>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={12}
+                    className="input mono"
+                    style={{ width: 44, height: 24, padding: '0 4px', textAlign: 'center', fontSize: 12 }}
+                    value={matRows}
+                    aria-label={tx('自定义矩阵行数', 'Custom matrix rows')}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value, 10);
+                      if (!Number.isNaN(val)) resizeMatrixGrid(val, matCols);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ padding: '0 6px', height: 24, minWidth: 24 }}
+                    onClick={() => resizeMatrixGrid(matRows + 1, matCols)}
+                    aria-label={tx('增加行数', 'Increase rows')}
+                  >
+                    +
+                  </button>
+                  <span className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', padding: '0 2px' }}>×</span>
+                  <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{tx('列', 'C')}</span>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ padding: '0 6px', height: 24, minWidth: 24 }}
+                    onClick={() => resizeMatrixGrid(matRows, matCols - 1)}
+                    aria-label={tx('减少列数', 'Decrease columns')}
+                  >
+                    −
+                  </button>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={12}
+                    className="input mono"
+                    style={{ width: 44, height: 24, padding: '0 4px', textAlign: 'center', fontSize: 12 }}
+                    value={matCols}
+                    aria-label={tx('自定义矩阵列数', 'Custom matrix columns')}
+                    onChange={(e) => {
+                      const val = parseInt(e.target.value, 10);
+                      if (!Number.isNaN(val)) resizeMatrixGrid(matRows, val);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ padding: '0 6px', height: 24, minWidth: 24 }}
+                    onClick={() => resizeMatrixGrid(matRows, matCols + 1)}
+                    aria-label={tx('增加列数', 'Increase columns')}
+                  >
+                    +
+                  </button>
+                </div>
                 <CustomSelect
                   className="select"
                   style={{ width: 145, height: 28, fontSize: 12 }}
@@ -558,7 +642,8 @@ export const CalculatorWorkbenchPanel: React.FC<Props> = ({
                   type="button"
                   className="btn btn-sm btn-primary"
                   onClick={() => {
-                    const formula = buildMatrixFormulaString(matFunc || 'det');
+                    const defaultOp = matRows === matCols ? 'det' : 'rref';
+                    const formula = buildMatrixFormulaString(matFunc || defaultOp);
                     setExpr(formula);
                     setActivePopover(null);
                     void evaluateUnified(formula);
@@ -571,23 +656,31 @@ export const CalculatorWorkbenchPanel: React.FC<Props> = ({
                 </button>
               </div>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: `repeat(${matCols}, minmax(0, 1fr))`, gap: 5, maxWidth: 420 }}>
-              {matGrid.map((row, ri) =>
-                row.map((val, ci) => (
-                  <input
-                    key={`${ri}-${ci}`}
-                    className="input mono"
-                    style={{ textAlign: 'center', padding: '4px 6px', fontSize: 12.5 }}
-                    value={val}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setMatGrid((prev) =>
-                        prev.map((pr, rIdx) => (rIdx === ri ? pr.map((pc, cIdx) => (cIdx === ci ? v : pc)) : pr)),
-                      );
-                    }}
-                  />
-                )),
-              )}
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+              {tx(`当前维度：${matRows} × ${matCols}`, `Dimensions: ${matRows} × ${matCols}`)}
+              {matRows !== matCols
+                ? tx('（非方阵支持 transpose / rank / rref / lu / qr）', ' (Rectangular supports transpose/rank/rref/lu/qr)')
+                : ''}
+            </div>
+            <div style={{ overflowX: 'auto', maxWidth: '100%' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${matCols}, minmax(48px, 1fr))`, gap: 5, width: matCols > 5 ? 'max-content' : '100%', maxWidth: matCols > 5 ? 'none' : 520 }}>
+                {matGrid.map((row, ri) =>
+                  row.map((val, ci) => (
+                    <input
+                      key={`${ri}-${ci}`}
+                      className="input mono"
+                      style={{ textAlign: 'center', padding: '4px 6px', fontSize: 12.5, minWidth: 48 }}
+                      value={val}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setMatGrid((prev) =>
+                          prev.map((pr, rIdx) => (rIdx === ri ? pr.map((pc, cIdx) => (cIdx === ci ? v : pc)) : pr)),
+                        );
+                      }}
+                    />
+                  )),
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -726,100 +819,6 @@ export const CalculatorWorkbenchPanel: React.FC<Props> = ({
             )}
             style={{ width: '100%', fontSize: 13.5 }}
           />
-
-          {calcErr && <div style={{ color: 'var(--danger)', fontSize: 12.5 }}>{calcErr}</div>}
-
-          {/* Unified LaTeX Result Card + Optional Step-by-Step Derivation */}
-          {calcOut && (
-            <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--bg)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span className="badge badge-ok">{calcOut.engine}</span>
-                  {settings.showSteps && (
-                    <span className="badge" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <ListChecks size={11} /> {tx('详细过程已开启', 'Steps ON')}
-                    </span>
-                  )}
-                </div>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(calcOut.latex ? `$$${calcOut.latex}$$` : calcOut.result);
-                      dialog.toast(tx('已复制 LaTeX 结果', 'Copied LaTeX result'), 'success');
-                    }}
-                  >
-                    <Copy size={12} /> {tx('复制 LaTeX', 'Copy LaTeX')}
-                  </button>
-                  {hasActiveDoc && onInsertToDoc && (
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => {
-                        const stepsMd =
-                          settings.showSteps && calcOut.steps?.length
-                            ? calcOut.steps.map((s, idx) => `${idx + 1}. **${s.title}**\n\n$$${s.latex}$$`).join('\n\n')
-                            : `$$${calcOut.latex || calcOut.result}$$`;
-                        onInsertToDoc(`\n\n${stepsMd}\n`);
-                      }}
-                    >
-                      <PlusCircle size={12} /> {tx('插入文档', 'Insert')}
-                    </button>
-                  )}
-                  {onPlotInDiagram && (calcOut.plotHint || /\bx\b/.test(expr)) && (
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-primary"
-                      onClick={() => {
-                        const h = calcOut.plotHint || inferPlotHintFromExpr(expr);
-                        if (h) sendPlotHint(h);
-                      }}
-                    >
-                      <PenTool size={12} /> {tx('发送绘图', 'Plot')}
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Step-by-Step Detailed Calculation Process (when enabled in Settings) */}
-              {settings.showSteps && calcOut.steps && calcOut.steps.length > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '6px 8px', borderRadius: 8, background: 'var(--bg-panel)', border: '1px solid var(--border)' }}>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: 5 }}>
-                    <BookOpenCheck size={13} /> {tx('分步计算过程', 'Step-by-Step Derivation')}
-                  </div>
-                  {calcOut.steps.map((st, idx) => (
-                    <div
-                      key={`${idx}-${st.title}`}
-                      style={{
-                        padding: '6px 8px',
-                        borderRadius: 6,
-                        background: 'var(--bg)',
-                        border: '1px solid var(--border)',
-                      }}
-                    >
-                      <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4 }}>
-                        {tx(`步骤 ${idx + 1}：${st.title}`, `Step ${idx + 1}: ${st.title}`)}
-                      </div>
-                      <div style={{ overflowX: 'auto' }}>
-                        <MarkdownLatexView content={`$$${st.latex}$$`} theme={theme} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Final Highlighted LaTeX Result */}
-              <div style={{ overflowX: 'auto' }}>
-                <MarkdownLatexView content={`$$${calcOut.latex || calcOut.result}$$`} theme={theme} />
-              </div>
-              {calcOut.numeric && calcOut.numeric !== calcOut.result && (
-                <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', wordBreak: 'break-all' }}>
-                  ≈ {calcOut.numeric}{calcOut.unit ? ` ${calcOut.unit}` : ''}
-                </div>
-              )}
-            </div>
-          )}
 
           {/* 6-Column Keypad */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 6 }}>
@@ -1002,6 +1001,112 @@ export const CalculatorWorkbenchPanel: React.FC<Props> = ({
             )}
           </div>
         </div>
+      </div>
+
+      {/* Bottom Unified Output Section: Step-by-Step Derivation & Calculation Result */}
+      <div ref={resultSectionRef} className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {calcErr && <div style={{ color: 'var(--danger)', fontSize: 12.5 }}>{calcErr}</div>}
+
+        {calcOut ? (
+          <>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <strong style={{ fontSize: 13 }}>{tx('计算结果与过程', 'Result & Derivation')}</strong>
+                <span className="badge badge-ok">{calcOut.engine}</span>
+                {settings.showSteps && (
+                  <span className="badge" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <ListChecks size={11} /> {tx('分步计算已开启', 'Steps ON')}
+                  </span>
+                )}
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(calcOut.latex ? `$$${calcOut.latex}$$` : calcOut.result);
+                    dialog.toast(tx('已复制 LaTeX 结果', 'Copied LaTeX result'), 'success');
+                  }}
+                >
+                  <Copy size={12} /> {tx('复制 LaTeX', 'Copy LaTeX')}
+                </button>
+                {hasActiveDoc && onInsertToDoc && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      const stepsMd =
+                        settings.showSteps && calcOut.steps?.length
+                          ? calcOut.steps.map((s, idx) => `${idx + 1}. **${s.title}**\n\n$$${s.latex}$$`).join('\n\n')
+                          : `$$${calcOut.latex || calcOut.result}$$`;
+                      onInsertToDoc(`\n\n${stepsMd}\n`);
+                    }}
+                  >
+                    <PlusCircle size={12} /> {tx('插入文档', 'Insert')}
+                  </button>
+                )}
+                {onPlotInDiagram && (calcOut.plotHint || /\bx\b/.test(expr)) && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => {
+                      const h = calcOut.plotHint || inferPlotHintFromExpr(expr);
+                      if (h) sendPlotHint(h);
+                    }}
+                  >
+                    <PenTool size={12} /> {tx('发送绘图', 'Plot')}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Step-by-Step Detailed Calculation Process (when enabled in Settings) */}
+            {settings.showSteps && calcOut.steps && calcOut.steps.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '8px 10px', borderRadius: 8, background: 'var(--bg)', border: '1px solid var(--border)' }}>
+                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--accent)', display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <BookOpenCheck size={13} /> {tx('分步计算过程', 'Step-by-Step Derivation')}
+                </div>
+                {calcOut.steps.map((st, idx) => (
+                  <div
+                    key={`${idx}-${st.title}`}
+                    style={{
+                      padding: '6px 8px',
+                      borderRadius: 6,
+                      background: 'var(--bg-panel)',
+                      border: '1px solid var(--border)',
+                    }}
+                  >
+                    <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4 }}>
+                      {tx(`步骤 ${idx + 1}：${st.title}`, `Step ${idx + 1}: ${st.title}`)}
+                    </div>
+                    <div style={{ overflowX: 'auto' }}>
+                      <MarkdownLatexView content={`$$${st.latex}$$`} theme={theme} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Final Highlighted LaTeX Result */}
+            <div style={{ padding: '10px 12px', borderRadius: 8, background: 'var(--bg)', border: '1px solid var(--accent-dim)' }}>
+              <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4 }}>
+                {tx('计算结果', 'Final Result')}
+              </div>
+              <div style={{ overflowX: 'auto' }}>
+                <MarkdownLatexView content={`$$${calcOut.latex || calcOut.result}$$`} theme={theme} />
+              </div>
+              {calcOut.numeric && calcOut.numeric !== calcOut.result && (
+                <div className="mono" style={{ fontSize: 12, color: 'var(--text-muted)', wordBreak: 'break-all', marginTop: 4 }}>
+                  ≈ {calcOut.numeric}{calcOut.unit ? ` ${calcOut.unit}` : ''}
+                </div>
+              )}
+            </div>
+          </>
+        ) : !calcErr ? (
+          <div style={{ fontSize: 12, color: 'var(--text-faint)', textAlign: 'center', padding: '6px 8px' }}>
+            {tx('计算结果与分步计算过程将在点击「= 计算执行」后显示于此处（底部输出区）', 'Calculation result and step-by-step derivation will appear at the bottom here after evaluation')}
+          </div>
+        ) : null}
       </div>
 
       {/* Calculator Settings Modal */}
