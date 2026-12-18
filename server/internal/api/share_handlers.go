@@ -154,18 +154,21 @@ func (s *Server) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 
 	r.Body = http.MaxBytesReader(w, r.Body, share.MaxShareBytes+(1<<20))
 	var payload struct {
-		Kind         string               `json:"kind"`
-		Title        string               `json:"title"`
-		Author       string               `json:"author"`
-		Cover        string               `json:"cover"`
-		Description  string               `json:"description"`
-		Tags         []string             `json:"tags"`
-		SourceDocID      string               `json:"source_doc_id"`
-		SourceBookID     string               `json:"source_book_id"`
-		VaultScope       string               `json:"vault_scope"`
-		VaultPath        string               `json:"vault_path"`
-		Content          string               `json:"content"`
-		Chapters         []share.ShareChapter `json:"chapters"`
+		Kind               string                      `json:"kind"`
+		Title              string                      `json:"title"`
+		Author             string                      `json:"author"`
+		Cover              string                      `json:"cover"`
+		Description        string                      `json:"description"`
+		Tags               []string                    `json:"tags"`
+		SourceCollectionID string                      `json:"source_collection_id"`
+		SourceDocID        string                      `json:"source_doc_id"`
+		SourceBookID       string                      `json:"source_book_id"`
+		VaultScope         string                      `json:"vault_scope"`
+		VaultPath          string                      `json:"vault_path"`
+		Content            string                      `json:"content"`
+		Chapters           []share.ShareChapter        `json:"chapters"`
+		Books              []share.ShareCollectionBook `json:"books"`
+		Docs               []share.ShareCollectionDoc  `json:"docs"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "too large") {
@@ -200,8 +203,19 @@ func (s *Server) handleCreateShare(w http.ResponseWriter, r *http.Request) {
 			Tags:         payload.Tags,
 			Chapters:     payload.Chapters,
 		}, opts)
+	case share.KindCollection:
+		item, err = s.shareMgr.CreateCollectionWithOptions(uid, authorName, share.CreateCollectionInput{
+			SourceCollectionID: payload.SourceCollectionID,
+			Title:              payload.Title,
+			Author:             payload.Author,
+			Cover:              payload.Cover,
+			Description:        payload.Description,
+			Tags:               payload.Tags,
+			Books:              payload.Books,
+			Docs:               payload.Docs,
+		}, opts)
 	default:
-		writeErr(w, http.StatusBadRequest, "请选择有效共享类型：book、doc 或 image")
+		writeErr(w, http.StatusBadRequest, "请选择有效共享类型：collection、book、doc 或 image")
 		return
 	}
 	if err != nil {
@@ -225,6 +239,7 @@ func (s *Server) shareCreateOptionsForUser(ctx context.Context, uid, vaultScope,
 		isAdmin, isTopAdmin, _, displayName := s.authSvc.ResolveHolosAdminStatus(ctx, uid)
 		if isAdmin || isTopAdmin {
 			opts.AutoApprove = true
+			opts.IsAdmin = true
 			if isTopAdmin {
 				opts.ReviewerID = "holos_top_admin:" + uid
 				if displayName != "" {
@@ -266,13 +281,18 @@ func (s *Server) handleUpdateShare(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, share.MaxShareBytes+(2<<20))
 	var payload struct {
-		Title       *string              `json:"title"`
-		Author      *string              `json:"author"`
-		Cover       *string              `json:"cover"`
-		Description *string              `json:"description"`
-		Tags        []string             `json:"tags"`
-		Content     *string              `json:"content"`
-		Chapters    []share.ShareChapter `json:"chapters"`
+		Kind               *string                    `json:"kind"`
+		Title              *string                    `json:"title"`
+		Author             *string                    `json:"author"`
+		Cover              *string                    `json:"cover"`
+		Description        *string                    `json:"description"`
+		Tags               []string                   `json:"tags"`
+		Content            *string                    `json:"content"`
+		Chapters           []share.ShareChapter       `json:"chapters"`
+		CollectionMeta     *share.ShareCollectionMeta `json:"collection_meta"`
+		SourceCollectionID string                     `json:"source_collection_id"`
+		SourceBookID       string                     `json:"source_book_id"`
+		SourceDocID        string                     `json:"source_doc_id"`
 	}
 	rawBody, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -286,20 +306,31 @@ func (s *Server) handleUpdateShare(w http.ResponseWriter, r *http.Request) {
 	var rawMap map[string]any
 	_ = json.Unmarshal(rawBody, &rawMap)
 	_, hasTags := rawMap["tags"]
+	_, hasChapters := rawMap["chapters"]
 
+	opts := s.shareCreateOptionsForUser(r.Context(), uid, "", "")
 	item, err := s.shareMgr.UpdateOwnedItemWithOptions(r.PathValue("id"), uid, share.UpdateOwnedShareInput{
-		Title:       payload.Title,
-		Author:      payload.Author,
-		Cover:       payload.Cover,
-		Description: payload.Description,
-		Tags:        payload.Tags,
-		HasTags:     hasTags,
-		Content:     payload.Content,
-		Chapters:    payload.Chapters,
-	}, s.shareCreateOptionsForUser(r.Context(), uid, "", ""))
+		Kind:               payload.Kind,
+		Title:              payload.Title,
+		Author:             payload.Author,
+		Cover:              payload.Cover,
+		Description:        payload.Description,
+		Tags:               payload.Tags,
+		HasTags:            hasTags,
+		Content:            payload.Content,
+		Chapters:           payload.Chapters,
+		HasChapters:        hasChapters,
+		CollectionMeta:     payload.CollectionMeta,
+		SourceCollectionID: payload.SourceCollectionID,
+		SourceBookID:       payload.SourceBookID,
+		SourceDocID:        payload.SourceDocID,
+	}, opts)
 	if err != nil {
 		writeShareErr(w, err)
 		return
+	}
+	if opts.IsAdmin {
+		s.auditLog(r, audit.LevelInfo, "share", uid, "share_admin_overwrite", fmt.Sprintf("管理员覆盖修改共享《%s》", item.Title), fmt.Sprintf("share_id=%s kind=%s", item.ID, item.Kind))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "item": item})
 }
@@ -312,7 +343,8 @@ func (s *Server) handleDeleteShare(w http.ResponseWriter, r *http.Request) {
 	if uid == "" {
 		uid = s.workspaceOwner(r)
 	}
-	if err := s.shareMgr.DeleteItem(r.PathValue("id"), uid, false); err != nil {
+	opts := s.shareCreateOptionsForUser(r.Context(), uid, "", "")
+	if err := s.shareMgr.DeleteItem(r.PathValue("id"), uid, opts.IsAdmin); err != nil {
 		writeShareErr(w, err)
 		return
 	}
@@ -362,8 +394,8 @@ func (s *Server) handleExportSharePDF(w http.ResponseWriter, r *http.Request) {
 		writeShareErr(w, err)
 		return
 	}
-	if item.Kind != share.KindDoc && item.Kind != share.KindBook {
-		writeErr(w, http.StatusBadRequest, "仅支持将共享书籍或文档导出为 PDF")
+	if item.Kind != share.KindDoc && item.Kind != share.KindBook && item.Kind != share.KindCollection {
+		writeErr(w, http.StatusBadRequest, "仅支持将共享合集、书籍或文档导出为 PDF")
 		return
 	}
 
@@ -403,7 +435,32 @@ func (s *Server) handleExportSharePDF(w http.ResponseWriter, r *http.Request) {
 	bookAuthor := ""
 	cover := strings.TrimSpace(item.Cover)
 	var chapters []tools.BookExportDoc
-	if item.BookMeta != nil {
+	if item.Kind == share.KindCollection && item.CollectionMeta != nil {
+		bookAuthor = strings.TrimSpace(item.CollectionMeta.Author)
+		if cover == "" {
+			cover = strings.TrimSpace(item.CollectionMeta.Cover)
+		}
+		for _, bk := range item.CollectionMeta.Books {
+			for _, ch := range bk.Chapters {
+				grp := strings.TrimSpace(bk.Title)
+				if strings.TrimSpace(ch.GroupName) != "" {
+					grp += " · " + strings.TrimSpace(ch.GroupName)
+				}
+				chapters = append(chapters, tools.BookExportDoc{
+					Title:     ch.Title,
+					GroupName: grp,
+					Markdown:  ch.Content,
+				})
+			}
+		}
+		for _, d := range item.CollectionMeta.Docs {
+			chapters = append(chapters, tools.BookExportDoc{
+				Title:     d.Title,
+				GroupName: "独立文档",
+				Markdown:  d.Content,
+			})
+		}
+	} else if item.BookMeta != nil {
 		bookAuthor = strings.TrimSpace(item.BookMeta.Author)
 		if cover == "" {
 			cover = strings.TrimSpace(item.BookMeta.Cover)
@@ -417,7 +474,7 @@ func (s *Server) handleExportSharePDF(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(chapters) == 0 {
-		writeErr(w, http.StatusBadRequest, "该共享书籍内暂无章节可导出")
+		writeErr(w, http.StatusBadRequest, "该共享条目内暂无章节可导出")
 		return
 	}
 	displayAuthor := pubName
@@ -468,11 +525,12 @@ func (s *Server) handleImportShare(w http.ResponseWriter, r *http.Request) {
 		uid = s.workspaceOwner(r)
 	}
 	var body struct {
-		TargetBookID string `json:"target_book_id"`
-		TargetDocID  string `json:"target_doc_id"`
+		TargetCollectionID string `json:"target_collection_id"`
+		TargetBookID       string `json:"target_book_id"`
+		TargetDocID        string `json:"target_doc_id"`
 	}
 	_ = json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body)
-	res, err := s.shareMgr.ImportToCloudKBWithTarget(r.PathValue("id"), uid, strings.TrimSpace(body.TargetBookID), strings.TrimSpace(body.TargetDocID))
+	res, err := s.shareMgr.ImportToCloudKBWithTargetCollection(r.PathValue("id"), uid, strings.TrimSpace(body.TargetCollectionID), strings.TrimSpace(body.TargetBookID), strings.TrimSpace(body.TargetDocID))
 	if err != nil {
 		writeShareErr(w, err)
 		return

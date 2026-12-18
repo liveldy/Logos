@@ -292,6 +292,5 @@ func DefaultPlanDocTemplate(title string) string {
 
 ## 日程计划
 
-- [ ] **规划本周学习与研发重点** | @priority high | @note 整理核心目标并在完成后复盘
 `, ttl)
 }

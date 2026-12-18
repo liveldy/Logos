@@ -9249,8 +9249,11 @@ button.tool-artifact-link {
   width: 100%;
   display: flex;
   justify-content: center;
-  overflow-x: hidden;
-  padding-bottom: 4px;
+  overflow: hidden;
+  padding: 6px 0 10px;
+  cursor: grab;
+  user-select: none;
+  touch-action: pan-y;
 }
 
 .resume-paper-scroll-outer.is-scrollable {
@@ -9258,10 +9261,15 @@ button.tool-artifact-link {
   overflow-x: auto;
 }
 
+.resume-paper-scroll-outer.is-dragging {
+  cursor: grabbing;
+}
+
 .resume-paper-viewport {
   position: relative;
   flex-shrink: 0;
-  overflow: hidden;
+  overflow: visible;
+  will-change: transform;
 }
 
 .resume-paper-a4 {
@@ -9706,11 +9714,13 @@ button.tool-artifact-link {
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
+  box-sizing: border-box;
   font-size: 9.2pt;
 }
 
 .logos-resume-sheet .rs-table th,
 .logos-resume-sheet .rs-table td {
+  box-sizing: border-box;
   padding: 5px 8px;
   text-align: left;
   vertical-align: top;
@@ -9725,9 +9735,17 @@ button.tool-artifact-link {
   font-weight: 700;
 }
 
+.logos-resume-sheet .rs-table.rs-border-solid {
+  border: 1px solid #94a3b8;
+}
+
 .logos-resume-sheet .rs-table.rs-border-solid th,
 .logos-resume-sheet .rs-table.rs-border-solid td {
   border: 1px solid #94a3b8;
+}
+
+.logos-resume-sheet.tpl-classic_grid .rs-table.rs-border-solid {
+  border: 1px solid #334155;
 }
 
 .logos-resume-sheet.tpl-classic_grid .rs-table.rs-border-solid th,
@@ -9737,13 +9755,17 @@ button.tool-artifact-link {
   font-size: 8.8pt;
 }
 
-.logos-resume-sheet.tpl-classic_grid .rs-table td:first-child {
+.logos-resume-sheet.tpl-classic_grid .rs-table td:first-child,
+.logos-resume-sheet.tpl-classic_grid .rs-table td[rowspan] {
   vertical-align: middle;
   color: #0f172a;
 }
 
 .logos-resume-sheet.tpl-classic_grid .rs-table .rs-inline-img {
+  display: block;
+  margin: 0 auto;
   width: 88px;
+  max-width: 100%;
   height: 112px;
   max-height: 116px;
   object-fit: cover;

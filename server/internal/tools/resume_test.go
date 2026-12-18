@@ -163,3 +163,37 @@ avatar: vault://uploads/avatar.png
 		t.Fatalf("expected both @image block and inline table image in rendered HTML")
 	}
 }
+
+func TestClassicGridMultiDirectiveRowspanAndBorders(t *testing.T) {
+	dsl := BuildPresetResumeDSL(ResumeTemplateClassicGrid, nil, "charcoal")
+	spec, err := ParseResumeDSL(dsl)
+	if err != nil {
+		t.Fatalf("ParseResumeDSL failed: %v", err)
+	}
+	if len(spec.Blocks) == 0 || spec.Blocks[0].Kind != "table" || len(spec.Blocks[0].Rows) == 0 {
+		t.Fatalf("expected classic_grid table block, got %+v", spec.Blocks)
+	}
+	firstRow := spec.Blocks[0].Rows[0]
+	if len(firstRow.Cells) != 5 {
+		t.Fatalf("expected 5 cells in row 1, got %d", len(firstRow.Cells))
+	}
+	photoCell := firstRow.Cells[4]
+	if photoCell.RowSpan != 4 || photoCell.Align != "center" {
+		t.Fatalf("expected multi-directive {rowspan=4;align=center} parsed -> RowSpan=4 Align=center, got RowSpan=%d Align=%q", photoCell.RowSpan, photoCell.Align)
+	}
+	if strings.Contains(photoCell.Text, "rowspan=") || strings.Contains(photoCell.Text, "align=") {
+		t.Fatalf("expected directive stripped cleanly from photoCell.Text, got %q", photoCell.Text)
+	}
+
+	resolveResumeSpecImages(spec, nil, "")
+	htmlOut := RenderResumeStandaloneHTML("Gemini", spec)
+	if !strings.Contains(htmlOut, `rowspan="4"`) || !strings.Contains(htmlOut, `text-align:center`) {
+		t.Fatalf("expected rendered classic_grid HTML to include rowspan=\"4\" and text-align:center")
+	}
+	if !strings.Contains(htmlOut, `.tpl-classic_grid .rs-table.rs-border-solid {`) {
+		t.Fatalf("expected explicit outer table border CSS for classic_grid PDF export")
+	}
+	if strings.Contains(htmlOut, `{rowspan=4;align=center}`) {
+		t.Fatalf("unexpected raw directive marker leaked into HTML")
+	}
+}

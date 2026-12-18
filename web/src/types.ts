@@ -1,4 +1,4 @@
-export interface Book {
+export interface Collection {
   id: string;
   slug: string;
   title: string;
@@ -7,6 +7,7 @@ export interface Book {
   description: string;
   tags: string[];
   sort_mode?: 'manual' | 'name' | 'date';
+  book_count: number;
   doc_count: number;
   storage?: 'local' | 'cloud';
   source_share_id?: string;
@@ -20,9 +21,34 @@ export interface Book {
   updated_at: string;
 }
 
+export interface Book {
+  id: string;
+  slug: string;
+  collection_id?: string;
+  title: string;
+  author: string;
+  cover: string;
+  description: string;
+  tags: string[];
+  sort_mode?: 'manual' | 'name' | 'date';
+  doc_count: number;
+  storage?: 'local' | 'cloud';
+  source_share_id?: string;
+  source_share_updated_at?: string;
+  archived?: boolean;
+  archived_at?: string;
+  has_password?: boolean;
+  collection_has_password?: boolean;
+  locked?: boolean;
+  unlocked_until?: number;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface DocSummary {
   id: string;
   book_id: string;
+  collection_id?: string;
   group_name?: string;
   sort_order?: number;
   path: string;
@@ -39,6 +65,7 @@ export interface DocSummary {
   archived_at?: string;
   has_password?: boolean;
   book_has_password?: boolean;
+  collection_has_password?: boolean;
   locked?: boolean;
   unlocked_until?: number;
 }
@@ -378,7 +405,7 @@ export interface AskUserPrompt {
 }
 
 export interface LockDescriptor {
-  target_type: 'doc' | 'book' | 'vault';
+  target_type: 'collection' | 'doc' | 'book' | 'vault';
   target_id: string;
   scope?: 'uploads' | 'artifacts' | string;
   rel_path?: string;
@@ -390,7 +417,7 @@ export interface PasswordPrompt {
   id: string;
   tool_call_id?: string;
   mode: 'unlock' | 'set_password' | 'remove_password';
-  target_type: 'doc' | 'book' | 'vault';
+  target_type: 'collection' | 'doc' | 'book' | 'vault';
   target_id?: string;
   scope?: string;
   rel_path?: string;
@@ -644,8 +671,33 @@ export interface DiagramReplaceSource {
   imgOccurrenceIndex?: number;
 }
 
-export type ShareKind = 'book' | 'doc' | 'image';
+export type ShareKind = 'collection' | 'book' | 'doc' | 'image';
 export type ShareStatus = 'pending' | 'approved' | 'rejected';
+
+export interface ShareCollectionDoc {
+  title: string;
+  path?: string;
+  content: string;
+  tags?: string[];
+  word_count?: number;
+}
+
+export interface ShareCollectionBook {
+  title: string;
+  author?: string;
+  cover?: string;
+  description?: string;
+  tags?: string[];
+  chapters: ShareChapter[];
+}
+
+export interface ShareCollectionMeta {
+  cover?: string;
+  author?: string;
+  tags?: string[];
+  books: ShareCollectionBook[];
+  docs: ShareCollectionDoc[];
+}
 
 export interface ShareChapter {
   title: string;
@@ -679,8 +731,10 @@ export interface ShareItem {
   size_bytes: number;
   mime_type: string;
   file_ext: string;
+  book_count?: number;
   chapter_count: number;
   cover: string;
+  source_collection_id?: string;
   source_book_id?: string;
   source_doc_id?: string;
   downloads: number;
@@ -688,6 +742,7 @@ export interface ShareItem {
   updated_at: string;
   content?: string;
   book_meta?: ShareBookMeta;
+  collection_meta?: ShareCollectionMeta;
   comment_count?: number;
 }
 
@@ -753,6 +808,8 @@ export interface ToolboxCatalogItem {
   entry_url?: string;
   download_url?: string;
   package_available: boolean;
+  doc_slug?: string;
+  doc_title?: string;
 }
 
 export interface LocalToolboxPackageStatus {

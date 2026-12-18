@@ -1262,8 +1262,6 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
           <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Brain size={16} color="var(--accent)" />
-                <strong>{tx('词汇记忆库', 'Vocabulary Memory')}</strong>
                 {activeDeck && <span className="badge">{activeDeck.cards.length} {tx('词', 'words')}</span>}
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>

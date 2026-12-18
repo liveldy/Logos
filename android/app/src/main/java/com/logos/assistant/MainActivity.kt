@@ -120,6 +120,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         LogosSchedulerStore.setCompletelyExited(this, false)
         LogosSchedulerStore.scheduleNextAlarm(this)
+        cleanupStaleApkUpdates()
 
         webView = WebView(this)
         setContentView(webView)
@@ -479,7 +480,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             instanceFollowRedirects = false
                             connectTimeout = 15000
                             readTimeout = 120000
-                            setRequestProperty("User-Agent", "LogosAndroidUpdater/1.9.2")
+                            setRequestProperty("User-Agent", "LogosAndroidUpdater/2.0.1")
                         }
                         c.connect()
                         val code = c.responseCode
@@ -951,6 +952,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         @JavascriptInterface
+        fun getUpdateDownloadDir(): String {
+            return File(filesDir, "updates").apply { mkdirs() }.absolutePath
+        }
+
+        @JavascriptInterface
         fun testAndroidRingtone(ringtone: String, title: String, body: String) {
             if (title.isNotBlank() || body.isNotBlank()) {
                 LogosBackgroundService.postAlertNotification(this@MainActivity, title, body, "scheduler_alert", "")
@@ -1008,5 +1014,35 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 }, 150L)
             }
         }
+    }
+
+    private fun cleanupStaleApkUpdates() {
+        Thread({
+            try {
+                val curVer = packageManager.getPackageInfo(packageName, 0).versionName ?: ""
+                val updatesDir = File(filesDir, "updates")
+                val files = updatesDir.listFiles() ?: return@Thread
+                val verRe = Regex("""^Logos-v([0-9]+\.[0-9]+\.[0-9]+)\.apk$""", RegexOption.IGNORE_CASE)
+                for (f in files) {
+                    if (!f.isFile) continue
+                    val m = verRe.find(f.name) ?: continue
+                    if (compareSemverStrings(m.groupValues[1], curVer) <= 0) {
+                        f.delete()
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }, "LogosUpdateCleanup").start()
+    }
+
+    private fun compareSemverStrings(a: String, b: String): Int {
+        val pa = a.trim().removePrefix("v").split(".")
+        val pb = b.trim().removePrefix("v").split(".")
+        for (i in 0 until 3) {
+            val va = pa.getOrNull(i)?.toIntOrNull() ?: 0
+            val vb = pb.getOrNull(i)?.toIntOrNull() ?: 0
+            if (va != vb) return if (va > vb) 1 else -1
+        }
+        return 0
     }
 }

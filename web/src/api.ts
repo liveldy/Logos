@@ -9,6 +9,7 @@ import {
   CloudUserSettings,
   CloudStorageOverview,
   CollabComment,
+  Collection,
   CollabDocLock,
   CollabMember,
   CollabMessage,
@@ -44,6 +45,9 @@ import {
   SchedulerLogEntry,
   SchedulerTask,
   ShareChapter,
+  ShareCollectionBook,
+  ShareCollectionDoc,
+  ShareCollectionMeta,
   ShareItem,
   ShareKind,
   SystemConfig,
@@ -116,6 +120,7 @@ declare global {
       completeExitProgram?: () => void;
       syncSchedulerTasks?: (tasksJson: string, serverUrl: string, authToken: string, stoppedFlag: boolean) => void;
       getAndroidSchedulerLogs?: () => string;
+      getUpdateDownloadDir?: () => string;
       requestBatteryOptimizationExemption?: () => void;
       testAndroidRingtone?: (ringtone: string, title: string, body: string) => void;
     };
@@ -128,6 +133,7 @@ declare global {
           DesktopExportHTMLToPDF?: (filename: string, htmlDoc: string) => Promise<string>;
           SaveFileAndReveal?: (filename: string, b64Data: string) => Promise<string>;
           DownloadAndOpenUpdate?: (url: string, filename: string) => Promise<string>;
+          GetUpdateDownloadDir?: () => Promise<string>;
           SetBackgroundMode?: (enabled: boolean) => Promise<void>;
           GetBackgroundMode?: () => Promise<boolean>;
           ShowMainWindow?: () => Promise<void>;
@@ -142,6 +148,20 @@ declare global {
             serverURL: string,
             authToken: string,
           ) => Promise<void>;
+          LocalListCollections?: () => Promise<Collection[]>;
+          LocalCreateCollection?: (title: string, author: string, cover: string, description: string) => Promise<Collection>;
+          LocalUpdateCollection?: (id: string, title: string, author: string, cover: string, description: string) => Promise<Collection>;
+          LocalDeleteCollection?: (id: string, deleteContents: boolean) => Promise<void>;
+          LocalSetCollectionArchived?: (id: string, archived: boolean) => Promise<Collection>;
+          LocalLinkCollectionShare?: (colId: string, shareId: string, shareUpdatedAt: string) => Promise<Collection>;
+          LocalCreateBookInCollection?: (collectionId: string, title: string, author: string, cover: string, description: string) => Promise<Book>;
+          LocalMoveBookToCollection?: (bookId: string, collectionId: string) => Promise<Book>;
+          LocalCreateDocInCollection?: (collectionId: string, bookId: string, groupName: string, docPath: string, title: string, content: string, tags: string[]) => Promise<Document>;
+          LocalMoveDocsToCollection?: (docIds: string[], collectionId: string) => Promise<Document[]>;
+          LocalSetCollectionPassword?: (id: string, password: string, currentPassword: string) => Promise<Collection>;
+          LocalRemoveCollectionPassword?: (id: string, password: string) => Promise<Collection>;
+          LocalUnlockCollection?: (id: string, password: string) => Promise<Collection>;
+          LocalRelockCollection?: (id: string) => Promise<Collection>;
           LocalListBooks?: () => Promise<Book[]>;
           LocalCreateBook?: (title: string, author: string, cover: string, description: string) => Promise<Book>;
           LocalUpdateBook?: (id: string, title: string, author: string, cover: string, description: string) => Promise<Book>;
@@ -673,15 +693,15 @@ export const DEFAULT_WORKBENCH_TOOLS: WorkbenchToolsConfig = IS_PORTABLE_EDITION
     };
 
 export const PORTABLE_BUILTIN_CATALOG: ToolboxCatalogItem[] = [
-  { id: 'doc_convert', name: '文档转换器', name_en: 'Doc Converter', category: 'core', description: '本地文档转换、图文混排编辑与 PDF 导出', description_en: 'Local document conversion and PDF export', version: EDITION_APP_VERSION, preset: true, uninstallable: false, installed: true, size_bytes: 0, package_available: true },
-  { id: 'diagram_render', name: '科学绘图', name_en: 'Scientific Diagrams', category: 'core', description: 'D2、物理电学、几何、函数图像与控制流图即时渲染', description_en: 'Instant D2, physics, circuits, geometry, 2D/3D plots & control diagrams', version: EDITION_APP_VERSION, preset: true, uninstallable: false, installed: true, size_bytes: 0, package_available: true },
-  { id: 'meta_search', name: '聚合搜索', name_en: 'MetaSearch', category: 'core', description: '多引擎聚合检索（需外部网络环境）', description_en: 'Concurrent multi-engine search when connected', version: EDITION_APP_VERSION, preset: true, uninstallable: false, installed: true, size_bytes: 0, package_available: true },
-  { id: 'calculator', name: '科学计算器', name_en: 'Scientific Calculator', category: 'science', description: '科学计算、符号微积分、矩阵分解、统计回归与科学绘图联动', description_en: 'Scientific & symbolic CAS, matrices, stats, units & plot linkage', version: EDITION_APP_VERSION, preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
-  { id: 'planner', name: '计划表', name_en: 'Planner', category: 'productivity', description: '.plan.md 衍生格式日程计划，支持 Markdown 混排与定时联动', description_en: '.plan.md mixed Markdown planner with timeline views & scheduler links', version: EDITION_APP_VERSION, preset: false, uninstallable: true, dependencies: ['scheduler'], installed: true, size_bytes: 0, package_available: true },
-  { id: 'scheduler', name: '定时任务', name_en: 'Scheduled Tasks', category: 'automation', description: '时间与事件触发器、后台独立运行提醒、响铃与自动执行工作流', description_en: 'Time & task triggers with persistent alerts, ringtones and workflows', version: EDITION_APP_VERSION, preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
-  { id: 'resume', name: '简历工具', name_en: 'Resume Studio', category: 'productivity', description: '.resume.md 专用格式、精选预设版式、AI 定制与固定 A4 导出', description_en: '.resume.md resume builder with curated layouts & fixed A4 PDF export', version: EDITION_APP_VERSION, preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
-  { id: 'quiz', name: '互动测验', name_en: 'Interactive Quiz', category: 'learning', description: '多题型互动测验练习、即时批改与 AI 解析', description_en: 'Multi-type interactive quizzes with instant grading and AI review', version: EDITION_APP_VERSION, preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
-  { id: 'memory', name: '词汇记忆', name_en: 'Vocabulary Memory', category: 'learning', description: '多列词表、艾宾浩斯遗忘曲线、专用键盘、专注模式与词典查询', description_en: 'Spaced-repetition vocabulary decks, focus mode & Oxford/Collins lookup', version: EDITION_APP_VERSION, preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
+  { id: 'doc_convert', name: '文档转换器', name_en: 'Doc Converter', category: 'core', description: '本地文档转换、图文混排编辑与 PDF 导出', description_en: 'Local document conversion and PDF export', version: '1.0.0', preset: true, uninstallable: false, installed: true, size_bytes: 0, package_available: true, doc_slug: 'logos_markdown', doc_title: 'Logos Markdown 完整语法与文档规范' },
+  { id: 'diagram_render', name: '科学绘图', name_en: 'Scientific Diagrams', category: 'core', description: 'D2、物理电学、几何、函数图像与控制流图即时渲染', description_en: 'Instant D2, physics, circuits, geometry, 2D/3D plots & control diagrams', version: '1.0.0', preset: true, uninstallable: false, installed: true, size_bytes: 0, package_available: true, doc_slug: 'diagram_syntax', doc_title: 'Logos 科学绘图语法指南' },
+  { id: 'meta_search', name: '聚合搜索', name_en: 'MetaSearch', category: 'core', description: '多引擎聚合检索（需外部网络环境）', description_en: 'Concurrent multi-engine search when connected', version: '1.0.0', preset: true, uninstallable: false, installed: true, size_bytes: 0, package_available: true },
+  { id: 'calculator', name: '科学计算器', name_en: 'Scientific Calculator', category: 'science', description: '科学计算、符号微积分、矩阵分解、统计回归与科学绘图联动', description_en: 'Scientific & symbolic CAS, matrices, stats, units & plot linkage', version: '1.0.1', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'calculator_guide', doc_title: '科学计算器、符号 CAS 与绘图联动指南' },
+  { id: 'planner', name: '计划表', name_en: 'Planner', category: 'productivity', description: '.plan.md 衍生格式日程计划，支持 Markdown 混排与定时联动', description_en: '.plan.md mixed Markdown planner with timeline views & scheduler links', version: '1.0.1', preset: false, uninstallable: true, dependencies: ['scheduler'], installed: true, size_bytes: 0, package_available: true, doc_slug: 'planner_spec', doc_title: '计划表 (.plan.md) 规范与语法指南' },
+  { id: 'scheduler', name: '定时任务', name_en: 'Scheduled Tasks', category: 'automation', description: '时间与事件触发器、后台独立运行提醒、响铃与自动执行工作流', description_en: 'Time & task triggers with persistent alerts, ringtones and workflows', version: '1.0.1', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
+  { id: 'resume', name: '简历工具', name_en: 'Resume Studio', category: 'productivity', description: '.resume.md 专用格式、精选预设版式、AI 定制与固定 A4 导出', description_en: '.resume.md resume builder with curated layouts & fixed A4 PDF export', version: '1.0.1', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'resume_spec', doc_title: '简历文档 (.resume.md) 规范与版式指南' },
+  { id: 'quiz', name: '互动测验', name_en: 'Interactive Quiz', category: 'learning', description: '多题型互动测验练习、即时批改与 AI 解析', description_en: 'Multi-type interactive quizzes with instant grading and AI review', version: '1.0.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'quiz_spec', doc_title: '互动测验 Markdown 出题规范' },
+  { id: 'memory', name: '词汇记忆', name_en: 'Vocabulary Memory', category: 'learning', description: '多列词表、艾宾浩斯遗忘曲线、专用键盘、专注模式与词典查询', description_en: 'Spaced-repetition vocabulary decks, focus mode & Oxford/Collins lookup', version: '1.0.1', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'memory_spec', doc_title: '词汇记忆多列词表规范与曲线说明' },
 ];
 
 function scopedWorkbenchToolsKey(uid = activeAccountId): string {
@@ -1780,6 +1800,49 @@ export const api = {
     });
   },
 
+  async listCloudCollections(signal?: AbortSignal): Promise<Collection[]> {
+    const res = await req<{ collections: Collection[] }>('/api/kb/collections', { signal });
+    return (res.collections || []).map((c) => ({ ...c, storage: 'cloud' as const }));
+  },
+  async createCloudCollection(payload: { title: string; author?: string; cover?: string; description?: string; tags?: string[] }): Promise<Collection> {
+    const res = await req<{ collection: Collection }>('/api/kb/collections', { method: 'POST', body: JSON.stringify(payload) });
+    return { ...res.collection, storage: 'cloud' };
+  },
+  async updateCloudCollection(id: string, payload: { title?: string; author?: string; cover?: string; description?: string; tags?: string[] }): Promise<Collection> {
+    const res = await req<{ collection: Collection }>(`/api/kb/collections/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) });
+    return { ...res.collection, storage: 'cloud' };
+  },
+  async deleteCloudCollection(id: string, deleteContents = false): Promise<void> {
+    await req(`/api/kb/collections/${encodeURIComponent(id)}?delete_contents=${deleteContents}`, { method: 'DELETE' });
+  },
+  async setCloudCollectionArchived(id: string, archived: boolean): Promise<Collection> {
+    const res = await req<{ collection: Collection }>(`/api/kb/collections/${encodeURIComponent(id)}/archive`, {
+      method: 'POST',
+      body: JSON.stringify({ archived }),
+    });
+    return { ...res.collection, storage: 'cloud' };
+  },
+  async batchArchiveCloudCollections(collectionIds: string[], archived: boolean): Promise<Collection[]> {
+    const res = await req<{ collections: Collection[] }>('/api/kb/collections/batch-archive', {
+      method: 'POST',
+      body: JSON.stringify({ collection_ids: collectionIds, archived }),
+    });
+    return (res.collections || []).map((c) => ({ ...c, storage: 'cloud' as const }));
+  },
+  async moveCloudBookToCollection(bookId: string, collectionId: string): Promise<Book> {
+    const res = await req<{ book: Book }>(`/api/kb/books/${encodeURIComponent(bookId)}/collection`, {
+      method: 'POST',
+      body: JSON.stringify({ collection_id: collectionId }),
+    });
+    return { ...res.book, storage: 'cloud' };
+  },
+  async batchMoveCloudDocsToCollection(docIds: string[], collectionId: string): Promise<DocSummary[]> {
+    const res = await req<{ docs: DocSummary[] }>('/api/kb/docs/batch-move-collection', {
+      method: 'POST',
+      body: JSON.stringify({ doc_ids: docIds, collection_id: collectionId }),
+    });
+    return (res.docs || []).map((d) => ({ ...d, storage: 'cloud' as const }));
+  },
   // Cloud Books & Docs (per-user Holos quota remote vault)
   async listCloudBooks(signal?: AbortSignal): Promise<Book[]> {
     const cacheKey = `${CACHE_BOOKS_KEY}_cloud_${activeAccountId || 'anon'}`;
@@ -1797,7 +1860,7 @@ export const api = {
       throw e;
     }
   },
-  async createCloudBook(payload: { title: string; author?: string; cover?: string; description?: string; tags?: string[] }): Promise<Book> {
+  async createCloudBook(payload: { collection_id?: string; title: string; author?: string; cover?: string; description?: string; tags?: string[] }): Promise<Book> {
     const res = await req<{ book: Book }>('/api/kb/books', { method: 'POST', body: JSON.stringify(payload) });
     return { ...res.book, storage: 'cloud' };
   },
@@ -1841,7 +1904,7 @@ export const api = {
     const res = await req<{ doc: Document }>(`/api/kb/docs/${encodeURIComponent(id)}`, { signal });
     return { ...res.doc, storage: 'cloud' };
   },
-  async createCloudDoc(payload: { book_id?: string; group_name?: string; path: string; title?: string; content: string; tags?: string[] }): Promise<Document> {
+  async createCloudDoc(payload: { collection_id?: string; book_id?: string; group_name?: string; path: string; title?: string; content: string; tags?: string[] }): Promise<Document> {
     const res = await req<{ doc: Document }>('/api/kb/docs', { method: 'POST', body: JSON.stringify(payload) });
     return { ...res.doc, storage: 'cloud' };
   },
@@ -2146,7 +2209,7 @@ export const api = {
     path?: string;
     password: string;
     current_password?: string;
-  }): Promise<{ book?: Book; doc?: Document; storage?: CloudStorageOverview }> {
+  }): Promise<{ collection?: Collection; book?: Book; doc?: Document; storage?: CloudStorageOverview }> {
     return req('/api/security/lock', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -2158,7 +2221,7 @@ export const api = {
     scope?: string;
     path?: string;
     password: string;
-  }): Promise<{ book?: Book; doc?: Document; unlocked_until?: number; storage?: CloudStorageOverview }> {
+  }): Promise<{ collection?: Collection; book?: Book; doc?: Document; unlocked_until?: number; storage?: CloudStorageOverview }> {
     return req('/api/security/unlock', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -2170,7 +2233,7 @@ export const api = {
     scope?: string;
     path?: string;
     password: string;
-  }): Promise<{ book?: Book; doc?: Document; storage?: CloudStorageOverview }> {
+  }): Promise<{ collection?: Collection; book?: Book; doc?: Document; storage?: CloudStorageOverview }> {
     return req('/api/security/remove-password', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -2181,7 +2244,7 @@ export const api = {
     target_id?: string;
     scope?: string;
     path?: string;
-  }): Promise<{ book?: Book; doc?: Document; storage?: CloudStorageOverview }> {
+  }): Promise<{ collection?: Collection; book?: Book; doc?: Document; storage?: CloudStorageOverview }> {
     return req('/api/security/relock', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -2376,6 +2439,23 @@ export const api = {
     return res.item;
   },
 
+  async createCollectionShare(payload: {
+    source_collection_id?: string;
+    title: string;
+    author?: string;
+    cover?: string;
+    description?: string;
+    tags?: string[];
+    books?: ShareCollectionBook[];
+    docs?: ShareCollectionDoc[];
+  }): Promise<ShareItem> {
+    const res = await req<{ item: ShareItem }>('/api/share/items', {
+      method: 'POST',
+      body: JSON.stringify({ kind: 'collection', ...payload }),
+    });
+    return res.item;
+  },
+
   async createBookShare(payload: {
     source_book_id?: string;
     title: string;
@@ -2403,6 +2483,7 @@ export const api = {
   async updateShareItem(
     id: string,
     payload: {
+      kind?: ShareKind;
       title?: string;
       author?: string;
       cover?: string;
@@ -2410,6 +2491,10 @@ export const api = {
       tags?: string[];
       content?: string;
       chapters?: ShareChapter[];
+      collection_meta?: ShareCollectionMeta;
+      source_collection_id?: string;
+      source_book_id?: string;
+      source_doc_id?: string;
     },
   ): Promise<ShareItem> {
     const res = await req<{ item: ShareItem }>(`/api/share/items/${encodeURIComponent(id)}`, {
@@ -2461,11 +2546,17 @@ export const api = {
 
   async importShareItem(
     id: string,
-    target?: { target_book_id?: string; target_doc_id?: string },
+    target?: { target_collection_id?: string; target_book_id?: string; target_doc_id?: string },
   ): Promise<Record<string, any>> {
     return req<Record<string, any>>(`/api/share/items/${encodeURIComponent(id)}/import`, {
       method: 'POST',
       body: target ? JSON.stringify(target) : undefined,
+    });
+  },
+
+  async syncKBCollectionFromShare(colId: string): Promise<Record<string, any>> {
+    return req<Record<string, any>>(`/api/kb/collections/${encodeURIComponent(colId)}/sync-share`, {
+      method: 'POST',
     });
   },
 
@@ -3052,6 +3143,7 @@ export const api = {
     catalog: ToolboxCatalogItem[];
     installed_tools: string[];
     workbench_tools: WorkbenchToolsConfig;
+    official_docs_share_id?: string;
   }> {
     if (IS_PORTABLE_EDITION) {
       const localWb = loadWorkbenchToolsPrefs(null, activeAccountId);
@@ -3070,17 +3162,20 @@ export const api = {
       catalog: ToolboxCatalogItem[];
       installed_tools?: string[];
       workbench_tools: WorkbenchToolsConfig;
+      official_docs_share_id?: string;
     }>('/api/toolbox/catalog');
     return {
       catalog: res.catalog || [],
       installed_tools: res.installed_tools || workbenchToInstalledIDs(res.workbench_tools || DEFAULT_WORKBENCH_TOOLS),
       workbench_tools: res.workbench_tools || DEFAULT_WORKBENCH_TOOLS,
+      official_docs_share_id: res.official_docs_share_id || '',
     };
   },
   async installToolboxTools(toolIds: string[], catalogHints?: ToolboxCatalogItem[]): Promise<{
     catalog: ToolboxCatalogItem[];
     installed_tools: string[];
     workbench_tools: WorkbenchToolsConfig;
+    official_docs_share_id?: string;
   }> {
     const clean = Array.from(new Set((toolIds || []).map((s) => String(s || '').trim().toLowerCase()).filter(Boolean)));
     if (IS_PORTABLE_EDITION) {
@@ -3097,6 +3192,7 @@ export const api = {
       catalog: ToolboxCatalogItem[];
       installed_tools?: string[];
       workbench_tools: WorkbenchToolsConfig;
+      official_docs_share_id?: string;
     }>('/api/toolbox/install', {
       method: 'POST',
       body: JSON.stringify({ tool_ids: clean }),
@@ -3108,12 +3204,14 @@ export const api = {
       catalog: nextCatalog,
       installed_tools: res.installed_tools || workbenchToInstalledIDs(nextWb),
       workbench_tools: nextWb,
+      official_docs_share_id: res.official_docs_share_id || '',
     };
   },
   async uninstallToolboxTools(toolIds: string[]): Promise<{
     catalog: ToolboxCatalogItem[];
     installed_tools: string[];
     workbench_tools: WorkbenchToolsConfig;
+    official_docs_share_id?: string;
   }> {
     const clean = Array.from(new Set((toolIds || []).map((s) => String(s || '').trim().toLowerCase()).filter(Boolean)));
     if (IS_PORTABLE_EDITION) {
@@ -3130,6 +3228,7 @@ export const api = {
       catalog: ToolboxCatalogItem[];
       installed_tools?: string[];
       workbench_tools: WorkbenchToolsConfig;
+      official_docs_share_id?: string;
     }>('/api/toolbox/uninstall', {
       method: 'POST',
       body: JSON.stringify({ tool_ids: clean }),
@@ -3140,6 +3239,7 @@ export const api = {
       catalog: res.catalog || [],
       installed_tools: res.installed_tools || workbenchToInstalledIDs(nextWb),
       workbench_tools: nextWb,
+      official_docs_share_id: res.official_docs_share_id || '',
     };
   },
   async evaluateCalculator(payload: Record<string, any>): Promise<Record<string, any>> {

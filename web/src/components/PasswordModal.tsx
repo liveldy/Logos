@@ -26,6 +26,7 @@ export interface PasswordModalProps {
     scope?: string;
     relPath?: string;
     unlockedUntil?: number;
+    collection?: any;
     book?: any;
     doc?: any;
     storageOverview?: any;
@@ -33,6 +34,7 @@ export interface PasswordModalProps {
 }
 
 const TARGET_LABEL: Record<LockDescriptor['target_type'], { zh: string; en: string }> = {
+  collection: { zh: '合集', en: 'Collection' },
   doc: { zh: '文档', en: 'Document' },
   book: { zh: '书籍', en: 'Book' },
   vault: { zh: '资源仓条目', en: 'Vault Item' },
@@ -123,9 +125,12 @@ export const PasswordModal: React.FC<PasswordModalProps> = ({
     setSubmitting(true);
     try {
       let result: any = {};
-      if (effStorage === 'local' && (targetType === 'doc' || targetType === 'book')) {
+      if (effStorage === 'local' && (targetType === 'collection' || targetType === 'doc' || targetType === 'book')) {
         if (mode === 'unlock') {
-          if (targetType === 'book') {
+          if (targetType === 'collection') {
+            const r = await browserLocalStore.unlockCollection(targetId, password);
+            result = { collection: r.collection, unlockedUntil: r.unlocked_until };
+          } else if (targetType === 'book') {
             const r = await browserLocalStore.unlockBook(targetId, password);
             result = { book: r.book, unlockedUntil: r.unlocked_until };
           } else {
@@ -133,7 +138,10 @@ export const PasswordModal: React.FC<PasswordModalProps> = ({
             result = { doc: r.doc, unlockedUntil: r.unlocked_until };
           }
         } else if (mode === 'set') {
-          if (targetType === 'book') {
+          if (targetType === 'collection') {
+            const c = await browserLocalStore.setCollectionPassword(targetId, password, currentPassword);
+            result = { collection: c };
+          } else if (targetType === 'book') {
             const b = await browserLocalStore.setBookPassword(targetId, password, currentPassword);
             result = { book: b };
           } else {
@@ -141,7 +149,10 @@ export const PasswordModal: React.FC<PasswordModalProps> = ({
             result = { doc: d };
           }
         } else {
-          if (targetType === 'book') {
+          if (targetType === 'collection') {
+            const c = await browserLocalStore.removeCollectionPassword(targetId, password);
+            result = { collection: c };
+          } else if (targetType === 'book') {
             const b = await browserLocalStore.removeBookPassword(targetId, password);
             result = { book: b };
           } else {
@@ -160,13 +171,13 @@ export const PasswordModal: React.FC<PasswordModalProps> = ({
         };
         if (mode === 'unlock') {
           const r = await api.securityUnlock(reqPayload);
-          result = { book: r.book, doc: r.doc, storageOverview: r.storage, unlockedUntil: r.unlocked_until };
+          result = { collection: r.collection, book: r.book, doc: r.doc, storageOverview: r.storage, unlockedUntil: r.unlocked_until };
         } else if (mode === 'set') {
           const r = await api.securityLock(reqPayload);
-          result = { book: r.book, doc: r.doc, storageOverview: r.storage };
+          result = { collection: r.collection, book: r.book, doc: r.doc, storageOverview: r.storage };
         } else {
           const r = await api.securityRemovePassword(reqPayload);
-          result = { book: r.book, doc: r.doc, storageOverview: r.storage };
+          result = { collection: r.collection, book: r.book, doc: r.doc, storageOverview: r.storage };
         }
       }
 

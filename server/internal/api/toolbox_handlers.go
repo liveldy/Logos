@@ -27,11 +27,18 @@ func (s *Server) buildToolboxCatalogResponse(uid string) map[string]any {
 	}
 	snap := s.cfg.Snapshot()
 	items := toolbox.BuildCatalog(snap.ToolboxDir, installedMap)
+	officialDocsID := ""
+	if s.shareMgr != nil {
+		if id, err := s.shareMgr.EnsureOfficialDocsCollection(); err == nil {
+			officialDocsID = id
+		}
+	}
 	return map[string]any{
-		"ok":              true,
-		"catalog":         items,
-		"installed_tools": installedIDs,
-		"workbench_tools": s.authSvc.ResolveUserWorkbenchTools(uid),
+		"ok":                     true,
+		"catalog":                items,
+		"installed_tools":        installedIDs,
+		"workbench_tools":        s.authSvc.ResolveUserWorkbenchTools(uid),
+		"official_docs_share_id": officialDocsID,
 	}
 }
 

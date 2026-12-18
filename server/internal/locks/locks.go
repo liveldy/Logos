@@ -20,9 +20,10 @@ import (
 const UnlockCooldown = time.Hour
 
 const (
-	TargetDoc   = "doc"
-	TargetBook  = "book"
-	TargetVault = "vault"
+	TargetDoc        = "doc"
+	TargetBook       = "book"
+	TargetCollection = "collection"
+	TargetVault      = "vault"
 )
 
 var (
@@ -34,7 +35,7 @@ var (
 
 // LockedError carries structured metadata so HTTP handlers and AI tools can prompt the user directly.
 type LockedError struct {
-	TargetType string `json:"target_type"` // doc | book | vault
+	TargetType string `json:"target_type"` // doc | book | collection | vault
 	TargetID   string `json:"target_id"`
 	Scope      string `json:"scope,omitempty"`
 	RelPath    string `json:"rel_path,omitempty"`
@@ -268,17 +269,57 @@ func (m *Manager) RevokeUnlock(ownerID, kind, key string) {
 
 // EvalDocState computes effective lock status for a document considering its own hash and parent book hash.
 func EvalDocState(docID string, docHasPw bool, bookID string, bookHasPw bool, cooldowns map[string]int64) (hasPw bool, locked bool, unlockedUntil int64) {
-	hasPw = docHasPw
-	if !docHasPw && !bookHasPw {
+	return EvalDocStateWithCollection(docID, docHasPw, bookID, bookHasPw, "", false, cooldowns)
+}
+
+// EvalBookState computes effective lock status for a book considering its own hash and parent collection hash.
+func EvalBookState(bookID string, bookHasPw bool, colID string, colHasPw bool, cooldowns map[string]int64) (hasPw bool, locked bool, unlockedUntil int64) {
+	hasPw = bookHasPw
+	if !bookHasPw && !colHasPw {
 		return false, false, 0
 	}
 	var minUntil int64
+	if colHasPw && colID != "" {
+		u := cooldowns[TargetCollection+":"+colID]
+		if u <= 0 {
+			return hasPw, true, 0
+		}
+		minUntil = u
+	}
 	if bookHasPw && bookID != "" {
 		u := cooldowns[TargetBook+":"+bookID]
 		if u <= 0 {
 			return hasPw, true, 0
 		}
+		if minUntil == 0 || u < minUntil {
+			minUntil = u
+		}
+	}
+	return hasPw, false, minUntil
+}
+
+// EvalDocStateWithCollection computes effective lock status for a document considering its own hash, parent book hash, and ancestor collection hash.
+func EvalDocStateWithCollection(docID string, docHasPw bool, bookID string, bookHasPw bool, colID string, colHasPw bool, cooldowns map[string]int64) (hasPw bool, locked bool, unlockedUntil int64) {
+	hasPw = docHasPw
+	if !docHasPw && !bookHasPw && !colHasPw {
+		return false, false, 0
+	}
+	var minUntil int64
+	if colHasPw && colID != "" {
+		u := cooldowns[TargetCollection+":"+colID]
+		if u <= 0 {
+			return hasPw, true, 0
+		}
 		minUntil = u
+	}
+	if bookHasPw && bookID != "" {
+		u := cooldowns[TargetBook+":"+bookID]
+		if u <= 0 {
+			return hasPw, true, 0
+		}
+		if minUntil == 0 || u < minUntil {
+			minUntil = u
+		}
 	}
 	if docHasPw && docID != "" {
 		u := cooldowns[TargetDoc+":"+docID]
@@ -290,6 +331,21 @@ func EvalDocState(docID string, docHasPw bool, bookID string, bookHasPw bool, co
 		}
 	}
 	return hasPw, false, minUntil
+}
+
+// CheckCollectionUnlocked ensures a collection is unlocked if it has a password hash.
+func (m *Manager) CheckCollectionUnlocked(ownerID, colID, colTitle, colPwHash string) error {
+	if strings.TrimSpace(colPwHash) == "" {
+		return nil
+	}
+	if ok, _ := m.IsUnlocked(ownerID, TargetCollection, colID); ok {
+		return nil
+	}
+	return &LockedError{
+		TargetType: TargetCollection,
+		TargetID:   colID,
+		Title:      colTitle,
+	}
 }
 
 // CheckBookUnlocked ensures a book is unlocked if it has a password hash.

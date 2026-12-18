@@ -562,7 +562,7 @@ e.Braces;
 e.BracesIcon;
 e.Brackets;
 e.BracketsIcon;
-const Fi = e.Brain;
+e.Brain;
 e.BrainCircuit;
 e.BrainCircuitIcon;
 e.BrainCog;
@@ -606,7 +606,7 @@ e.CakeSlice;
 e.CakeSliceIcon;
 e.Calculator;
 e.CalculatorIcon;
-const Bi = e.Calendar;
+const Fi = e.Calendar;
 e.Calendar1;
 e.Calendar1Icon;
 e.CalendarArrowDown;
@@ -742,7 +742,7 @@ const Io = e.Check;
 e.CheckCheck;
 e.CheckCheckIcon;
 e.CheckCircle;
-const Ti = e.CheckCircle2;
+const Bi = e.CheckCircle2;
 e.CheckCircle2Icon;
 e.CheckCircleIcon;
 e.CheckIcon;
@@ -1250,7 +1250,7 @@ e.Euro;
 e.EuroIcon;
 e.Expand;
 e.ExpandIcon;
-const Ri = e.ExternalLink;
+const Ti = e.ExternalLink;
 e.ExternalLinkIcon;
 const To = e.Eye;
 e.EyeClosed;
@@ -1390,7 +1390,7 @@ e.FileType;
 e.FileType2;
 e.FileType2Icon;
 e.FileTypeIcon;
-const xi = e.FileUp;
+const Ri = e.FileUp;
 e.FileUpIcon;
 e.FileUser;
 e.FileUserIcon;
@@ -1586,7 +1586,7 @@ e.Ghost;
 e.GhostIcon;
 e.Gift;
 e.GiftIcon;
-const qi = e.GitBranch;
+const xi = e.GitBranch;
 e.GitBranchIcon;
 e.GitBranchPlus;
 e.GitBranchPlusIcon;
@@ -1740,7 +1740,7 @@ e.Hexagon;
 e.HexagonIcon;
 e.Highlighter;
 e.HighlighterIcon;
-const Oi = e.History;
+const qi = e.History;
 e.HistoryIcon;
 e.Home;
 e.HomeIcon;
@@ -1833,7 +1833,7 @@ e.KeyRound;
 e.KeyRoundIcon;
 e.KeySquare;
 e.KeySquareIcon;
-const Ui = e.Keyboard;
+const Oi = e.Keyboard;
 e.KeyboardIcon;
 e.KeyboardMusic;
 e.KeyboardMusicIcon;
@@ -3883,7 +3883,7 @@ e.MilkIcon;
 e.MilkOff;
 e.MilkOffIcon;
 e.Minimize;
-const Ni = e.Minimize2;
+const Ui = e.Minimize2;
 e.Minimize2Icon;
 e.MinimizeIcon;
 e.Minus;
@@ -4150,7 +4150,7 @@ e.PenSquare;
 e.PenSquareIcon;
 e.PenTool;
 e.PenToolIcon;
-const Hi = e.Pencil;
+const Ni = e.Pencil;
 e.PencilIcon;
 e.PencilLine;
 e.PencilLineIcon;
@@ -4228,7 +4228,7 @@ e.PlaneLanding;
 e.PlaneLandingIcon;
 e.PlaneTakeoff;
 e.PlaneTakeoffIcon;
-const Ei = e.Play;
+const Hi = e.Play;
 e.PlayCircle;
 e.PlayCircleIcon;
 e.PlayIcon;
@@ -4570,7 +4570,7 @@ e.Shrink;
 e.ShrinkIcon;
 e.Shrub;
 e.ShrubIcon;
-const zi = e.Shuffle;
+const Ei = e.Shuffle;
 e.ShuffleIcon;
 e.Sidebar;
 e.SidebarClose;
@@ -4798,7 +4798,7 @@ e.Squirrel;
 e.SquirrelIcon;
 e.Stamp;
 e.StampIcon;
-const _i = e.Star;
+const zi = e.Star;
 e.StarHalf;
 e.StarHalfIcon;
 e.StarIcon;
@@ -5252,7 +5252,7 @@ e.WrapText;
 e.WrapTextIcon;
 e.Wrench;
 e.WrenchIcon;
-const No = e.X, Wi = e.XCircle;
+const No = e.X, _i = e.XCircle;
 e.XCircleIcon;
 e.XIcon;
 e.XOctagon;
@@ -5272,7 +5272,7 @@ e.ZoomOutIcon;
 e.createLucideIcon;
 e.icons;
 var Ko;
-const Gi = ((Ko = globalThis.__LOGOS_HOST__) == null ? void 0 : Ko["src/components/CustomSelect"]) || {}, ho = Gi.CustomSelect;
+const Wi = ((Ko = globalThis.__LOGOS_HOST__) == null ? void 0 : Ko["src/components/CustomSelect"]) || {}, ho = Wi.CustomSelect;
 var $o;
 const L = (($o = globalThis.__LOGOS_HOST__) == null ? void 0 : $o["src/api"]) || {};
 L.ALL_METASEARCH_ENGINES;
@@ -5289,7 +5289,7 @@ L.MAX_SHARE_BYTES;
 L.OPTIONAL_TOOL_KEYS;
 L.PORTABLE_BUILTIN_CATALOG;
 L.UNIFIED_SERVER_URL;
-const Vi = L.api;
+const Gi = L.api;
 L.clearHolosOAuthTx;
 L.compareSemver;
 L.createHolosPKCE;
@@ -5350,7 +5350,7 @@ L.setAuthToken;
 L.workbenchFromInstalledIDs;
 L.workbenchToInstalledIDs;
 var Zo;
-const Xi = ((Zo = globalThis.__LOGOS_HOST__) == null ? void 0 : Zo["src/utils/wordAudio"]) || {}, ii = Xi.playWordPronunciation;
+const Vi = ((Zo = globalThis.__LOGOS_HOST__) == null ? void 0 : Zo["src/utils/wordAudio"]) || {}, ii = Vi.playWordPronunciation;
 var Jo;
 const ni = ((Jo = globalThis.__LOGOS_HOST__) == null ? void 0 : Jo["src/components/DialogContext"]) || {};
 ni.DialogProvider;
@@ -5374,7 +5374,7 @@ function eo(y, V, z) {
     accent: z === "en-GB" ? "uk" : "us"
   });
 }
-const Ki = ({
+const Xi = ({
   initialWord: y = "",
   onClose: V,
   onAddWordToDeck: z,
@@ -5390,7 +5390,7 @@ const Ki = ({
     }
     D(s), X(!0), ce("");
     try {
-      const w = await Vi.lookupDictionary({
+      const w = await Gi.lookupDictionary({
         word: s,
         refresh: !!(m != null && m.refresh),
         mode: (m == null ? void 0 : m.mode) || "auto"
@@ -5501,7 +5501,7 @@ const Ki = ({
             U > 0 && /* @__PURE__ */ n("span", { className: "dict-collins-stars", title: p("柯林斯 {{n}} 星高频词", "Collins {{n}}-star frequency", { n: U }), children: [
               /* @__PURE__ */ o("span", { style: { fontSize: 11, color: "var(--text-muted)", marginRight: 3 }, children: p("柯林斯", "Collins") }),
               Array.from({ length: 5 }, (l, m) => /* @__PURE__ */ o(
-                _i,
+                zi,
                 {
                   size: 12,
                   fill: m < U ? "var(--accent)" : "none",
@@ -5767,7 +5767,7 @@ const Ki = ({
       (B === "all" || B === "relations") && /* @__PURE__ */ n(ne, { children: [
         u.phrases && u.phrases.length > 0 && /* @__PURE__ */ n("div", { className: "dict-section-card", children: [
           /* @__PURE__ */ n("div", { className: "dict-section-title", children: [
-            /* @__PURE__ */ o(Ri, { size: 14, color: "var(--accent)" }),
+            /* @__PURE__ */ o(Ti, { size: 14, color: "var(--accent)" }),
             /* @__PURE__ */ o("span", { children: p("常用词组与固定搭配", "Common Phrases & Collocations") })
           ] }),
           /* @__PURE__ */ o("div", { className: "dict-phrases-grid", children: u.phrases.map((l, m) => /* @__PURE__ */ n("div", { className: "dict-phrase-item", children: [
@@ -5777,7 +5777,7 @@ const Ki = ({
         ] }),
         u.synonyms && u.synonyms.length > 0 && /* @__PURE__ */ n("div", { className: "dict-section-card", children: [
           /* @__PURE__ */ n("div", { className: "dict-section-title", children: [
-            /* @__PURE__ */ o(qi, { size: 14, color: "var(--accent)" }),
+            /* @__PURE__ */ o(xi, { size: 14, color: "var(--accent)" }),
             /* @__PURE__ */ o("span", { children: p("同义词与词族派生", "Synonyms & Derivatives") })
           ] }),
           /* @__PURE__ */ o("div", { className: "dict-sense-list", children: u.synonyms.map((l, m) => /* @__PURE__ */ n("div", { className: "dict-chip-row", children: [
@@ -5836,7 +5836,7 @@ const Ki = ({
         ] }),
         u.etymology && u.etymology.length > 0 && /* @__PURE__ */ n("div", { className: "dict-section-card", children: [
           /* @__PURE__ */ n("div", { className: "dict-section-title", children: [
-            /* @__PURE__ */ o(Oi, { size: 14, color: "var(--accent)" }),
+            /* @__PURE__ */ o(qi, { size: 14, color: "var(--accent)" }),
             /* @__PURE__ */ o("span", { children: p("词源演变 · Etymology", "Etymology") })
           ] }),
           u.etymology.map((l, m) => /* @__PURE__ */ n("div", { className: "dict-origin-box", style: { whiteSpace: "pre-wrap" }, children: [
@@ -5908,7 +5908,7 @@ A.groupConsecutiveDocs;
 A.hasPlanDocSuffix;
 A.hasResumeDocSuffix;
 A.isCustomImageCover;
-const $i = A.isDocEffectivelyArchived;
+const Ki = A.isDocEffectivelyArchived;
 A.nextUntitledDocTitle;
 A.sanitizeCoverValue;
 A.sanitizeDocFileStem;
@@ -5916,11 +5916,11 @@ A.sortDocsList;
 A.splitDerivedDocExt;
 A.stripDerivedDocExt;
 var Yo;
-const b = ((Yo = globalThis.__LOGOS_HOST__) == null ? void 0 : Yo["src/utils/memoryStore"]) || {}, oo = b.CURVE_DAYS, Ho = b.MEMORY_DECKS_CHANGED_EVENT, Zi = b.SAMPLE_VOCAB_RAW, Ji = b.addDaysToDateKey;
+const b = ((Yo = globalThis.__LOGOS_HOST__) == null ? void 0 : Yo["src/utils/memoryStore"]) || {}, oo = b.CURVE_DAYS, Ho = b.MEMORY_DECKS_CHANGED_EVENT, $i = b.SAMPLE_VOCAB_RAW, Zi = b.addDaysToDateKey;
 b.applyAssistantMemoryCommand;
 b.buildMemoryCardsFromRows;
 b.buildMemoryDecksAISnapshot;
-const Qi = b.buildPracticeQueue;
+const Ji = b.buildPracticeQueue;
 b.decksStorageKey;
 b.deletedDecksStorageKey;
 b.detectMeaningColIndex;
@@ -5929,16 +5929,16 @@ b.loadDeletedTombstones;
 b.loadLocalDecksRaw;
 const Ie = b.localDateKey;
 b.makeDefaultSampleDeck;
-const ji = b.mergeEditedDeckContent, he = b.parseVocabularyMultiColumn, Yi = b.recordDeletedDecks, po = b.resolveTargetDeck, Co = b.saveDecks;
+const Qi = b.mergeEditedDeckContent, he = b.parseVocabularyMultiColumn, ji = b.recordDeletedDecks, po = b.resolveTargetDeck, Co = b.saveDecks;
 b.schedulePushMemoryDecks;
-const Eo = b.serializeDeckToMarkdown, zo = b.shuffleArray, en = b.syncMemoryDecksWithServer;
+const Eo = b.serializeDeckToMarkdown, zo = b.shuffleArray, Yi = b.syncMemoryDecksWithServer;
 var ei;
 const ai = ((ei = globalThis.__LOGOS_HOST__) == null ? void 0 : ei["src/utils/taskStatus"]) || {}, pe = ai.taskStatus;
 ai.useTaskStatus;
 function Ce(y) {
   ii(y);
 }
-const on = [
+const en = [
   ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
   ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
   ["z", "x", "c", "v", "b", "n", "m"]
@@ -5950,7 +5950,7 @@ function Wo() {
   var y, V;
   return typeof window > "u" ? !1 : window.innerWidth <= 768 || !!((V = (y = window.matchMedia) == null ? void 0 : y.call(window, "(pointer: coarse)")) != null && V.matches && window.innerWidth <= 960);
 }
-const cn = ({
+const nn = ({
   ownerKey: y = "guest",
   isMobileDevice: V,
   docs: z,
@@ -5972,7 +5972,7 @@ const cn = ({
   }, []), ie(() => {
     var c;
     const i = _e(y);
-    K(i), u(((c = i[0]) == null ? void 0 : c.id) || ""), Y(null), y && y !== "guest" && en(y);
+    K(i), u(((c = i[0]) == null ? void 0 : c.id) || ""), Y(null), y && y !== "guest" && Yi(y);
   }, [y]);
   const bo = ze(0);
   ie(() => {
@@ -5992,7 +5992,7 @@ const cn = ({
     () => X.find((i) => i.id === ce) || X[0] || null,
     [X, ce]
   ), Ao = Ee(
-    () => Xe ? z : z.filter((i) => !$i(i, Ve)),
+    () => Xe ? z : z.filter((i) => !Ki(i, Ve)),
     [z, Ve, Xe]
   ), Ae = (i, c) => {
     K((t) => {
@@ -6067,7 +6067,7 @@ const cn = ({
       }
       i = d.headers, c = d.meaningColIdx, t = d.cards;
     }
-    const a = ji(I, R, i, c, t);
+    const a = Qi(I, R, i, c, t);
     if (a.cards.length === 0) {
       D.toast(r("至少需要保留一条同时包含信息列和目标词汇的词条", "At least one entry with both info and word is required"), "warn");
       return;
@@ -6136,7 +6136,7 @@ const cn = ({
       confirmText: r("确认删除", "Delete"),
       danger: !0
     }) && (K((t) => {
-      Yi(y, [i.id]);
+      ji(y, [i.id]);
       const a = t.filter((d) => d.id !== i.id);
       return Co(y, a), ce === i.id && a[0] && u(a[0].id), a;
     }), (h == null ? void 0 : h.deckId) === i.id && Y(null));
@@ -6185,7 +6185,7 @@ const cn = ({
     if (C && C.length > 0)
       k = [...C];
     else {
-      const Me = Qi(i, c, a, g);
+      const Me = Ji(i, c, a, g);
       k = Me.queue, q = Me.usedFallbackEarlyReview, q && k.length > 0 && D.toast(r("今日计划已完成，已自动加载最近待巩固的 {{count}} 词", "Today's plan complete! Loaded {{count}} review word(s).", { count: k.length }), "info");
     }
     if (k.length === 0) {
@@ -6245,7 +6245,7 @@ const cn = ({
           ...a.progress,
           [i.id]: {
             stage: C,
-            nextReviewDate: Ji(t, g),
+            nextReviewDate: Zi(t, g),
             lastReviewedAt: (/* @__PURE__ */ new Date()).toISOString(),
             correct: d.correct + (c ? 1 : 0),
             wrong: d.wrong + (c ? 0 : 1)
@@ -6412,7 +6412,7 @@ const cn = ({
       if (h.finished) {
         const c = h.roundResults.filter((d) => d.ok).length, t = h.roundResults.filter((d) => !d.ok).map((d) => d.card), a = h.roundResults.length > 0 ? Math.round(c / h.roundResults.length * 100) : 0;
         return /* @__PURE__ */ n("div", { className: "memory-stage-card", children: [
-          /* @__PURE__ */ o(Ti, { size: 38, color: "var(--ok)" }),
+          /* @__PURE__ */ o(Bi, { size: 38, color: "var(--ok)" }),
           /* @__PURE__ */ o("h3", { style: { margin: "8px 0 4px" }, children: r("本轮记忆完成", "Session Complete") }),
           /* @__PURE__ */ n("div", { style: { fontSize: 13.5, color: "var(--text-muted)" }, children: [
             r("共练习 ", "Practiced "),
@@ -6519,7 +6519,7 @@ ${d}`
                 onClick: () => ve(!T),
                 title: T ? r("退出专注模式 (Esc)", "Exit Focus Mode (Esc)") : r("进入全屏专注模式", "Enter Focus Mode"),
                 children: [
-                  T ? /* @__PURE__ */ o(Ni, { size: 13 }) : /* @__PURE__ */ o(qo, { size: 13 }),
+                  T ? /* @__PURE__ */ o(Ui, { size: 13 }) : /* @__PURE__ */ o(qo, { size: 13 }),
                   /* @__PURE__ */ o("span", { children: T ? r("退出专注", "Exit Focus") : r("专注模式", "Focus Mode") })
                 ]
               }
@@ -6616,7 +6616,7 @@ ${d}`
                   r("查看完整拼写", "Reveal Spelling")
                 ] })
               ] }),
-              di && !N && /* @__PURE__ */ o("div", { className: "memory-alpha-keyboard", role: "group", "aria-label": r("26字母拼写键盘", "A-Z Letter Keyboard"), children: on.map((c, t) => /* @__PURE__ */ o("div", { className: "memory-alpha-row", children: c.map((a) => /* @__PURE__ */ o(
+              di && !N && /* @__PURE__ */ o("div", { className: "memory-alpha-keyboard", role: "group", "aria-label": r("26字母拼写键盘", "A-Z Letter Keyboard"), children: en.map((c, t) => /* @__PURE__ */ o("div", { className: "memory-alpha-row", children: c.map((a) => /* @__PURE__ */ o(
                 "button",
                 {
                   type: "button",
@@ -6682,7 +6682,7 @@ ${d}`
                     /* @__PURE__ */ o("span", { className: "memory-choice-key", children: t + 1 }),
                     /* @__PURE__ */ o("span", { style: { flex: 1, textAlign: "left" }, children: c.label }),
                     C && c.isCorrect && /* @__PURE__ */ o(Io, { size: 15, color: "var(--ok)" }),
-                    (d || C && a && !c.isCorrect) && /* @__PURE__ */ o(Wi, { size: 15, color: "var(--danger)" })
+                    (d || C && a && !c.isCorrect) && /* @__PURE__ */ o(_i, { size: 15, color: "var(--danger)" })
                   ]
                 },
                 t
@@ -6694,15 +6694,11 @@ ${d}`
     })() : /* @__PURE__ */ n("div", { className: "memory-setup-layout", children: [
       /* @__PURE__ */ n("div", { className: "msg-bubble", style: { alignSelf: "stretch", display: "flex", flexDirection: "column", gap: 10 }, children: [
         /* @__PURE__ */ n("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
-          /* @__PURE__ */ n("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
-            /* @__PURE__ */ o(Fi, { size: 16, color: "var(--accent)" }),
-            /* @__PURE__ */ o("strong", { children: r("词汇记忆库", "Vocabulary Memory") }),
-            I && /* @__PURE__ */ n("span", { className: "badge", children: [
-              I.cards.length,
-              " ",
-              r("词", "words")
-            ] })
-          ] }),
+          /* @__PURE__ */ o("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: I && /* @__PURE__ */ n("span", { className: "badge", children: [
+            I.cards.length,
+            " ",
+            r("词", "words")
+          ] }) }),
           /* @__PURE__ */ n("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" }, children: [
             _ && /* @__PURE__ */ n(
               "button",
@@ -6744,7 +6740,7 @@ ${d}`
                   m ? s(!1) : Ii(I);
                 },
                 children: [
-                  /* @__PURE__ */ o(Hi, { size: 13 }),
+                  /* @__PURE__ */ o(Ni, { size: 13 }),
                   " ",
                   m ? r("收起编辑", "Close Editor") : r("编辑词表", "Edit Deck")
                 ]
@@ -6884,7 +6880,7 @@ ${d}`
                   return (i = Te.current) == null ? void 0 : i.click();
                 },
                 children: [
-                  /* @__PURE__ */ o(xi, { size: 13 }),
+                  /* @__PURE__ */ o(Ri, { size: 13 }),
                   " ",
                   r("上传文件", "Upload File")
                 ]
@@ -6896,7 +6892,7 @@ ${d}`
                 type: "button",
                 className: "btn btn-sm",
                 onClick: () => {
-                  re.trim() || M(r("学术词汇演示表", "Academic Sample Deck")), U(Zi);
+                  re.trim() || M(r("学术词汇演示表", "Academic Sample Deck")), U($i);
                 },
                 children: [
                   /* @__PURE__ */ o(Ge, { size: 13 }),
@@ -7175,7 +7171,7 @@ ${d}`
               className: `btn btn-sm ${te === "plan" ? "btn-primary" : ""}`,
               onClick: () => ge("plan"),
               children: [
-                /* @__PURE__ */ o(Bi, { size: 14 }),
+                /* @__PURE__ */ o(Fi, { size: 14 }),
                 " ",
                 r("计划选词（记忆曲线）", "Spaced Plan (Memory Curve)")
               ]
@@ -7188,7 +7184,7 @@ ${d}`
               className: `btn btn-sm ${te === "random" ? "btn-primary" : ""}`,
               onClick: () => ge("random"),
               children: [
-                /* @__PURE__ */ o(zi, { size: 14 }),
+                /* @__PURE__ */ o(Ei, { size: 14 }),
                 " ",
                 r("随机选词", "Random")
               ]
@@ -7314,7 +7310,7 @@ ${d}`
               onClick: () => ue("dictation"),
               children: [
                 /* @__PURE__ */ n("div", { style: { display: "flex", alignItems: "center", gap: 6, fontWeight: 600, fontSize: 13 }, children: [
-                  /* @__PURE__ */ o(Ui, { size: 14 }),
+                  /* @__PURE__ */ o(Oi, { size: 14 }),
                   " ",
                   r("词汇默写", "Dictation")
                 ] }),
@@ -7376,7 +7372,7 @@ ${d}`
               onClick: () => uo(),
               disabled: !I || I.cards.length === 0,
               children: [
-                /* @__PURE__ */ o(Ei, { size: 14 }),
+                /* @__PURE__ */ o(Hi, { size: 14 }),
                 " ",
                 r("开始记忆练习", "Start Practice")
               ]
@@ -7397,7 +7393,7 @@ ${d}`
             className: "modal-card dict-modal-card",
             onClick: (i) => i.stopPropagation(),
             children: /* @__PURE__ */ o(
-              Ki,
+              Xi,
               {
                 initialWord: ui,
                 hasActiveDeck: !!I,
@@ -7413,5 +7409,5 @@ ${d}`
   ] });
 };
 export {
-  cn as default
+  nn as default
 };

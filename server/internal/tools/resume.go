@@ -213,7 +213,7 @@ var (
 	reFenceResume  = regexp.MustCompile(`(?i)^` + "`{3,}" + `\s*resume(?:\s+.*)?$`)
 	reFenceClose   = regexp.MustCompile(`^` + "`{3,}" + `\s*$`)
 	reAttrPair     = regexp.MustCompile(`([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))`)
-	reCellDirect   = regexp.MustCompile(`\{([a-zA-Z_][a-zA-Z0-9_]*)(?:=([^}\s]+))?\}`)
+	reCellDirect   = regexp.MustCompile(`\{([^\n}]+)\}`)
 	reProfileVar   = regexp.MustCompile(`\{\{\s*profile\.([a-zA-Z0-9_\-\p{Han}]+)\s*\}\}`)
 	reMdBold       = regexp.MustCompile(`\*\*([^\n*]+)\*\*`)
 	reMdItalic     = regexp.MustCompile(`\*([^\n*]+)\*`)
@@ -401,45 +401,74 @@ func splitPipeRow(line string) []string {
 	return cells
 }
 
+func applyCellDirectiveToken(cell *ResumeTableCell, key, val string) bool {
+	k := strings.ToLower(strings.TrimSpace(key))
+	v := strings.TrimSpace(val)
+	switch k {
+	case "colspan", "cs":
+		if n, err := strconv.Atoi(v); err == nil && n > 1 && n <= 12 && cell != nil {
+			cell.ColSpan = n
+		}
+		return true
+	case "rowspan", "rs":
+		if n, err := strconv.Atoi(v); err == nil && n > 1 && n <= 12 && cell != nil {
+			cell.RowSpan = n
+		}
+		return true
+	case "align":
+		if (v == "left" || v == "center" || v == "right") && cell != nil {
+			cell.Align = v
+		}
+		return true
+	case "bold", "b":
+		if cell != nil {
+			cell.Bold = v == "" || v == "true" || v == "1"
+		}
+		return true
+	case "muted":
+		if cell != nil {
+			cell.Muted = v == "" || v == "true" || v == "1"
+		}
+		return true
+	case "bg":
+		if reSafeHexColor.MatchString(v) && cell != nil {
+			cell.Bg = v
+		}
+		return true
+	case "w", "width":
+		if reSafeCSSDim.MatchString(v) && cell != nil {
+			cell.Width = v
+		}
+		return true
+	default:
+		return false
+	}
+}
+
 func parseTableCell(raw string, p *ResumeProfile) ResumeTableCell {
 	cell := ResumeTableCell{}
 	clean := reCellDirect.ReplaceAllStringFunc(raw, func(tok string) string {
-		m := reCellDirect.FindStringSubmatch(tok)
-		if len(m) < 2 {
+		inner := strings.TrimSpace(tok[1 : len(tok)-1])
+		if inner == "" {
 			return tok
 		}
-		k := strings.ToLower(m[1])
-		v := ""
-		if len(m) >= 3 {
-			v = strings.TrimSpace(m[2])
-		}
-		switch k {
-		case "colspan", "cs":
-			if n, err := strconv.Atoi(v); err == nil && n > 1 && n <= 12 {
-				cell.ColSpan = n
-			}
-		case "rowspan", "rs":
-			if n, err := strconv.Atoi(v); err == nil && n > 1 && n <= 12 {
-				cell.RowSpan = n
-			}
-		case "align":
-			if v == "left" || v == "center" || v == "right" {
-				cell.Align = v
-			}
-		case "bold", "b":
-			cell.Bold = v == "" || v == "true" || v == "1"
-		case "muted":
-			cell.Muted = v == "" || v == "true" || v == "1"
-		case "bg":
-			if reSafeHexColor.MatchString(v) {
-				cell.Bg = v
-			}
-		case "w", "width":
-			if reSafeCSSDim.MatchString(v) {
-				cell.Width = v
-			}
-		default:
+		parts := strings.FieldsFunc(inner, func(r rune) bool {
+			return r == ';' || r == ' ' || r == '\t'
+		})
+		if len(parts) == 0 {
 			return tok
+		}
+		type kvPair struct{ k, v string }
+		parsed := make([]kvPair, 0, len(parts))
+		for _, part := range parts {
+			k, v, _ := strings.Cut(part, "=")
+			if !applyCellDirectiveToken(nil, k, v) {
+				return tok
+			}
+			parsed = append(parsed, kvPair{k: k, v: v})
+		}
+		for _, pr := range parsed {
+			applyCellDirectiveToken(&cell, pr.k, pr.v)
 		}
 		return ""
 	})
@@ -2166,9 +2195,11 @@ const ResumePrintCSS = `
     width: 100%;
     border-collapse: collapse;
     table-layout: fixed;
+    box-sizing: border-box;
     font-size: 9pt;
   }
   .rs-table th, .rs-table td {
+    box-sizing: border-box;
     padding: 5px 8px;
     text-align: left;
     vertical-align: top;
@@ -2180,9 +2211,15 @@ const ResumePrintCSS = `
     color: var(--rs-ink, #0f172a);
     font-weight: 700;
   }
+  .rs-table.rs-border-solid {
+    border: 1px solid #94a3b8;
+  }
   .rs-table.rs-border-solid th,
   .rs-table.rs-border-solid td {
     border: 1px solid #94a3b8;
+  }
+  .tpl-classic_grid .rs-table.rs-border-solid {
+    border: 1px solid #334155;
   }
   .tpl-classic_grid .rs-table.rs-border-solid th,
   .tpl-classic_grid .rs-table.rs-border-solid td {
@@ -2190,9 +2227,13 @@ const ResumePrintCSS = `
     padding: 5.5px 9px;
     font-size: 8.8pt;
   }
-  .tpl-classic_grid .rs-table td:first-child { vertical-align: middle; color: #0f172a; }
+  .tpl-classic_grid .rs-table td:first-child,
+  .tpl-classic_grid .rs-table td[rowspan] { vertical-align: middle; color: #0f172a; }
   .tpl-classic_grid .rs-table .rs-inline-img {
+    display: block;
+    margin: 0 auto;
     width: 88px;
+    max-width: 100%;
     height: 112px;
     max-height: 116px;
     object-fit: cover;

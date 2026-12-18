@@ -346,13 +346,25 @@ func (s *Service) ValidateHolosSession(ctx context.Context, uid string) error {
 		return nil
 	}
 
-	active, reached, err := introspectHolosToken(ctx, base, accessTok)
+	active, reached, fallbackRole, fallbackAdmin, fallbackTop, err := introspectHolosToken(ctx, base, accessTok)
 	if err != nil || !reached {
 		// Transient network reachability issue to Holos should not unexpectedly lock out users
 		return nil
 	}
 	if active {
-		s.syncHolosUserProfileRole(ctx, base, uid, accessTok)
+		if !s.syncHolosUserProfileRole(ctx, base, uid, accessTok) && (fallbackRole != "" || fallbackAdmin || fallbackTop) {
+			if fallbackTop {
+				fallbackAdmin = true
+			}
+			_, _ = s.store.DB.Exec(`
+				UPDATE users
+				SET holos_role = CASE WHEN ? <> '' THEN ? ELSE holos_role END,
+				    holos_is_admin = ?,
+				    holos_is_top_admin = ?,
+				    updated_at = ?
+				WHERE id = ?
+			`, fallbackRole, fallbackRole, holosBoolToInt(fallbackAdmin), holosBoolToInt(fallbackTop), time.Now().UTC().Format(time.RFC3339), uid)
+		}
 		return nil
 	}
 
@@ -425,29 +437,42 @@ func (s *Service) ResolveHolosAdminStatus(ctx context.Context, uid string) (isAd
 	return u.IsAdmin || u.HasShareBypassPrivilege(), u.IsTopAdmin, u.HolosRole, dn
 }
 
-func introspectHolosToken(ctx context.Context, base, token string) (active bool, reached bool, err error) {
+func introspectHolosToken(ctx context.Context, base, token string) (active bool, reached bool, role string, isAdmin bool, isTopAdmin bool, err error) {
 	form := url.Values{"token": {token}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/oauth2/introspect", strings.NewReader(form.Encode()))
 	if err != nil {
-		return false, false, err
+		return false, false, "", false, false, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := holosHTTPClient().Do(req)
 	if err != nil {
-		return false, false, err
+		return false, false, "", false, false, err
 	}
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 256*1024))
 	_ = resp.Body.Close()
 	if resp.StatusCode >= 500 {
-		return false, false, fmt.Errorf("holos introspect HTTP %d", resp.StatusCode)
+		return false, false, "", false, false, fmt.Errorf("holos introspect HTTP %d", resp.StatusCode)
 	}
 	var out struct {
-		Active bool `json:"active"`
+		Active     bool   `json:"active"`
+		Role       string `json:"role"`
+		IsAdmin    bool   `json:"is_admin"`
+		IsTopAdmin bool   `json:"is_top_admin"`
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
-		return false, false, err
+		return false, false, "", false, false, err
 	}
-	return out.Active, true, nil
+	r := strings.ToLower(strings.TrimSpace(out.Role))
+	top := out.IsTopAdmin || r == "top_admin"
+	adm := out.IsAdmin || top || r == "admin"
+	if r == "" {
+		if top {
+			r = "top_admin"
+		} else if adm {
+			r = "admin"
+		}
+	}
+	return out.Active, true, r, adm, top, nil
 }
 
 func (s *Service) refreshHolosTokens(ctx context.Context, base, cid, csec, uid, refreshTok string) (*holosTokenPayload, bool) {

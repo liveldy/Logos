@@ -159,7 +159,7 @@ const RE_SAFE_DIM = /^[0-9]+(\.[0-9]+)?(px|pt|mm|%|fr|em|rem)?$/;
 const RE_FENCE_RESUME = /^`{3,}\s*resume(?:\s+.*)?$/i;
 const RE_FENCE_CLOSE = /^`{3,}\s*$/;
 const RE_ATTR_PAIR = /([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))/g;
-const RE_CELL_DIRECT = /\{([a-zA-Z_][a-zA-Z0-9_]*)(?:=([^}\s]+))?\}/g;
+const RE_CELL_DIRECT = /\{([^\n}]+)\}/g;
 const RE_PROFILE_VAR = /\{\{\s*profile\.([a-zA-Z0-9_\-\u4e00-\u9fa5]+)\s*\}\}/g;
 
 export function resolveResumePalette(theme?: string, customAccent?: string) {
@@ -448,46 +448,68 @@ export function interpolateResumeVars(text: string, profile?: ResumeProfile): st
   });
 }
 
-function parseTableCell(raw: string, profile: ResumeProfile): ResumeTableCell {
-  const cell: ResumeTableCell = { text: '' };
-  const clean = raw.replace(RE_CELL_DIRECT, (tok, kRaw: string, vRaw?: string) => {
-    const k = kRaw.toLowerCase();
-    const v = (vRaw || '').trim();
-    switch (k) {
-      case 'colspan':
-      case 'cs': {
-        const n = parseInt(v, 10);
-        if (n > 1 && n <= 12) cell.colspan = n;
-        break;
-      }
-      case 'rowspan':
-      case 'rs': {
-        const n = parseInt(v, 10);
-        if (n > 1 && n <= 12) cell.rowspan = n;
-        break;
-      }
-      case 'align':
-        if (v === 'left' || v === 'center' || v === 'right') cell.align = v;
-        break;
-      case 'bold':
-      case 'b':
-        cell.bold = !v || v === 'true' || v === '1';
-        break;
-      case 'muted':
-        cell.muted = !v || v === 'true' || v === '1';
-        break;
-      case 'bg':
-        if (RE_SAFE_HEX.test(v)) cell.bg = v;
-        break;
-      case 'w':
-      case 'width':
-        if (RE_SAFE_DIM.test(v)) cell.width = v;
-        break;
-      default:
-        return tok;
+function applyCellDirectiveToken(cell: ResumeTableCell | null, key: string, val: string): boolean {
+  const k = key.trim().toLowerCase();
+  const v = val.trim();
+  switch (k) {
+    case 'colspan':
+    case 'cs': {
+      const n = parseInt(v, 10);
+      if (n > 1 && n <= 12 && cell) cell.colspan = n;
+      return true;
+    }
+    case 'rowspan':
+    case 'rs': {
+      const n = parseInt(v, 10);
+      if (n > 1 && n <= 12 && cell) cell.rowspan = n;
+      return true;
+    }
+    case 'align':
+      if ((v === 'left' || v === 'center' || v === 'right') && cell) cell.align = v;
+      return true;
+    case 'bold':
+    case 'b':
+      if (cell) cell.bold = !v || v === 'true' || v === '1';
+      return true;
+    case 'muted':
+      if (cell) cell.muted = !v || v === 'true' || v === '1';
+      return true;
+    case 'bg':
+      if (RE_SAFE_HEX.test(v) && cell) cell.bg = v;
+      return true;
+    case 'w':
+    case 'width':
+      if (RE_SAFE_DIM.test(v) && cell) cell.width = v;
+      return true;
+    default:
+      return false;
+  }
+}
+
+function stripAndParseCellDirectives(raw: string, cell: ResumeTableCell | null): string {
+  return raw.replace(RE_CELL_DIRECT, (tok, innerRaw: string) => {
+    const inner = String(innerRaw || '').trim();
+    if (!inner) return tok;
+    const parts = inner.split(/[;\s]+/).filter(Boolean);
+    if (parts.length === 0) return tok;
+    const parsed: Array<{ k: string; v: string }> = [];
+    for (const part of parts) {
+      const eq = part.indexOf('=');
+      const k = eq >= 0 ? part.slice(0, eq) : part;
+      const v = eq >= 0 ? part.slice(eq + 1) : '';
+      if (!applyCellDirectiveToken(null, k, v)) return tok;
+      parsed.push({ k, v });
+    }
+    for (const pr of parsed) {
+      applyCellDirectiveToken(cell, pr.k, pr.v);
     }
     return '';
   });
+}
+
+function parseTableCell(raw: string, profile: ResumeProfile): ResumeTableCell {
+  const cell: ResumeTableCell = { text: '' };
+  const clean = stripAndParseCellDirectives(raw, cell);
   const decoded = clean.trim().replace(/<br\s*\/?>/gi, '\n');
   cell.text = interpolateResumeVars(decoded, profile);
   return cell;
@@ -767,7 +789,10 @@ export function parseResumeDSL(raw: string, resolveVars = true): { spec: ResumeS
           is_header: isHdr,
           cells: resolveVars
             ? cells.map((c) => parseTableCell(c, spec.profile))
-            : cells.map((c) => ({ ...parseTableCell(c, spec.profile), text: c.replace(RE_CELL_DIRECT, '').trim().replace(/<br\s*\/?>/gi, '\n') })),
+            : cells.map((c) => ({
+                ...parseTableCell(c, spec.profile),
+                text: stripAndParseCellDirectives(c, null).trim().replace(/<br\s*\/?>/gi, '\n'),
+              })),
         });
       }
     } else if (mode === 'section' && curBlock) {
@@ -1583,13 +1608,15 @@ export const RESUME_STANDALONE_CSS = `
   .tpl-slate_band .rs-sec-title { border-left: none; padding-left: 0; border-bottom: 1.5px solid #1e293b; padding-bottom: 4px; display: flex; align-items: baseline; gap: 7px; color: #0f172a; font-size: 10.5pt; margin-bottom: 5px; }
   .tpl-academic_navy .rs-sec-title { border-left: none; padding-left: 0; border-bottom: 1.5px solid var(--rs-accent, #1e3a5f); padding-bottom: 2px; color: var(--rs-accent, #1e3a5f); font-size: 10.2pt; }
   .tpl-clean_azure .rs-sec-title { border-left: none; padding-left: 0; border-bottom: 1.5px solid var(--rs-accent, #0284c7); padding-bottom: 3px; color: var(--rs-accent, #0284c7); font-size: 10.2pt; }
-  .rs-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 9pt; }
-  .rs-table th, .rs-table td { padding: 5px 8px; text-align: left; vertical-align: top; word-break: break-word; line-height: 1.45; }
+  .rs-table { width: 100%; border-collapse: collapse; table-layout: fixed; box-sizing: border-box; font-size: 9pt; }
+  .rs-table th, .rs-table td { box-sizing: border-box; padding: 5px 8px; text-align: left; vertical-align: top; word-break: break-word; line-height: 1.45; }
   .rs-table thead th { background: var(--rs-soft, #eff6ff); color: var(--rs-ink, #0f172a); font-weight: 700; }
+  .rs-table.rs-border-solid { border: 1px solid #94a3b8; }
   .rs-table.rs-border-solid th, .rs-table.rs-border-solid td { border: 1px solid #94a3b8; }
+  .tpl-classic_grid .rs-table.rs-border-solid { border: 1px solid #334155; }
   .tpl-classic_grid .rs-table.rs-border-solid th, .tpl-classic_grid .rs-table.rs-border-solid td { border: 1px solid #334155; padding: 5.5px 9px; font-size: 8.8pt; }
-  .tpl-classic_grid .rs-table td:first-child { vertical-align: middle; color: #0f172a; }
-  .tpl-classic_grid .rs-table .rs-inline-img { width: 88px; height: 112px; max-height: 116px; object-fit: cover; border-radius: 2px; border: 1px solid #cbd5e1; }
+  .tpl-classic_grid .rs-table td:first-child, .tpl-classic_grid .rs-table td[rowspan] { vertical-align: middle; color: #0f172a; }
+  .tpl-classic_grid .rs-table .rs-inline-img { display: block; margin: 0 auto; width: 88px; max-width: 100%; height: 112px; max-height: 116px; object-fit: cover; border-radius: 2px; border: 1px solid #cbd5e1; }
   .tpl-academic_navy .rs-table th, .tpl-academic_navy .rs-table td { text-align: center; border: 1px solid #cbd5e1; padding: 5px 6px; }
   .rs-table.rs-border-light th, .rs-table.rs-border-light td { border: 1px solid #e2e8f0; }
   .rs-table.rs-border-clean th, .rs-table.rs-border-clean td { border-bottom: 1px solid #e2e8f0; }

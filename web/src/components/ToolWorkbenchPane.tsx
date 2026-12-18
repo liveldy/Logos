@@ -470,6 +470,7 @@ interface Props {
   onRefreshToolbox?: () => Promise<any> | void;
   onInstallTool?: (toolId: string) => Promise<void>;
   onUninstallTool?: (toolId: string) => Promise<void>;
+  onOpenToolDocs?: (item: ToolboxCatalogItem) => void;
 }
 
 export const ToolWorkbenchPane: React.FC<Props> = ({
@@ -506,6 +507,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   onRefreshToolbox,
   onInstallTool,
   onUninstallTool,
+  onOpenToolDocs,
 }) => {
   const { tx } = useI18n();
   const [teachingFriendPrefill, setTeachingFriendPrefill] = useState('');
@@ -2270,6 +2272,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
               if (onUninstallTool) await onUninstallTool(id);
             }}
             onOpenTool={(tab) => onTabChange(tab)}
+            onOpenDocs={onOpenToolDocs}
             onRequireAuth={onRequireAuth}
           />
         )}
@@ -2528,6 +2531,11 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                       </span>
                       <strong>{h.tool_id}</strong>
                       <span style={{ fontSize: 12, color: 'var(--text-faint)' }}>{h.duration_ms}ms</span>
+                      {h.created_at && (
+                        <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }} title={h.created_at}>
+                          {new Date(h.created_at).toLocaleString()}
+                        </span>
+                      )}
                     </div>
                     {h.tool_id !== 'web_download' && (
                       <button

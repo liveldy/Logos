@@ -28,71 +28,77 @@ var (
 )
 
 type Book struct {
-	ID                   string   `json:"id"`
-	Slug                 string   `json:"slug"`
-	Title                string   `json:"title"`
-	Author               string   `json:"author"`
-	Cover                string   `json:"cover"` // preset motif, image URL, or raster data URI
-	Description          string   `json:"description"`
-	Tags                 []string `json:"tags"`
-	SortMode             string   `json:"sort_mode"` // manual | name | date
-	DocCount             int      `json:"doc_count"`
-	SourceShareID        string   `json:"source_share_id,omitempty"`
-	SourceShareUpdatedAt string   `json:"source_share_updated_at,omitempty"`
-	Archived             bool     `json:"archived,omitempty"`
-	ArchivedAt           string   `json:"archived_at,omitempty"`
-	HasPassword          bool     `json:"has_password,omitempty"`
-	Locked               bool     `json:"locked,omitempty"`
-	UnlockedUntil        int64    `json:"unlocked_until,omitempty"`
-	passwordHash         string
-	CreatedAt            string   `json:"created_at"`
-	UpdatedAt            string   `json:"updated_at"`
+	ID                    string   `json:"id"`
+	Slug                  string   `json:"slug"`
+	CollectionID          string   `json:"collection_id,omitempty"`
+	Title                 string   `json:"title"`
+	Author                string   `json:"author"`
+	Cover                 string   `json:"cover"` // preset motif, image URL, or raster data URI
+	Description           string   `json:"description"`
+	Tags                  []string `json:"tags"`
+	SortMode              string   `json:"sort_mode"` // manual | name | date
+	DocCount              int      `json:"doc_count"`
+	SourceShareID         string   `json:"source_share_id,omitempty"`
+	SourceShareUpdatedAt  string   `json:"source_share_updated_at,omitempty"`
+	Archived              bool     `json:"archived,omitempty"`
+	ArchivedAt            string   `json:"archived_at,omitempty"`
+	HasPassword           bool     `json:"has_password,omitempty"`
+	CollectionHasPassword bool     `json:"collection_has_password,omitempty"`
+	Locked                bool     `json:"locked,omitempty"`
+	UnlockedUntil         int64    `json:"unlocked_until,omitempty"`
+	passwordHash          string
+	CreatedAt             string   `json:"created_at"`
+	UpdatedAt             string   `json:"updated_at"`
 }
 
 type Document struct {
-	ID                   string   `json:"id"`
-	BookID               string   `json:"book_id"`
-	GroupName            string   `json:"group_name"`
-	SortOrder            int      `json:"sort_order"`
-	Path                 string   `json:"path"`
-	Title                string   `json:"title"`
-	Content              string   `json:"content"`
-	Tags                 []string `json:"tags"`
-	WordCount            int      `json:"word_count"`
-	UpdatedBy            string   `json:"updated_by"`
-	SourceShareID        string   `json:"source_share_id,omitempty"`
-	SourceShareUpdatedAt string   `json:"source_share_updated_at,omitempty"`
-	Archived             bool     `json:"archived,omitempty"`
-	ArchivedAt           string   `json:"archived_at,omitempty"`
-	HasPassword          bool     `json:"has_password,omitempty"`
-	BookHasPassword      bool     `json:"book_has_password,omitempty"`
-	Locked               bool     `json:"locked,omitempty"`
-	UnlockedUntil        int64    `json:"unlocked_until,omitempty"`
-	passwordHash         string
-	CreatedAt            string   `json:"created_at"`
-	UpdatedAt            string   `json:"updated_at"`
+	ID                    string   `json:"id"`
+	BookID                string   `json:"book_id"`
+	CollectionID          string   `json:"collection_id,omitempty"`
+	GroupName             string   `json:"group_name"`
+	SortOrder             int      `json:"sort_order"`
+	Path                  string   `json:"path"`
+	Title                 string   `json:"title"`
+	Content               string   `json:"content"`
+	Tags                  []string `json:"tags"`
+	WordCount             int      `json:"word_count"`
+	UpdatedBy             string   `json:"updated_by"`
+	SourceShareID         string   `json:"source_share_id,omitempty"`
+	SourceShareUpdatedAt  string   `json:"source_share_updated_at,omitempty"`
+	Archived              bool     `json:"archived,omitempty"`
+	ArchivedAt            string   `json:"archived_at,omitempty"`
+	HasPassword           bool     `json:"has_password,omitempty"`
+	BookHasPassword       bool     `json:"book_has_password,omitempty"`
+	CollectionHasPassword bool     `json:"collection_has_password,omitempty"`
+	Locked                bool     `json:"locked,omitempty"`
+	UnlockedUntil         int64    `json:"unlocked_until,omitempty"`
+	passwordHash          string
+	CreatedAt             string   `json:"created_at"`
+	UpdatedAt             string   `json:"updated_at"`
 }
 
 type DocSummary struct {
-	ID                   string   `json:"id"`
-	BookID               string   `json:"book_id"`
-	GroupName            string   `json:"group_name"`
-	SortOrder            int      `json:"sort_order"`
-	Path                 string   `json:"path"`
-	Title                string   `json:"title"`
-	Tags                 []string `json:"tags"`
-	WordCount            int      `json:"word_count"`
-	Snippet              string   `json:"snippet,omitempty"`
-	UpdatedBy            string   `json:"updated_by"`
-	SourceShareID        string   `json:"source_share_id,omitempty"`
-	SourceShareUpdatedAt string   `json:"source_share_updated_at,omitempty"`
-	Archived             bool     `json:"archived,omitempty"`
-	ArchivedAt           string   `json:"archived_at,omitempty"`
-	HasPassword          bool     `json:"has_password,omitempty"`
-	BookHasPassword      bool     `json:"book_has_password,omitempty"`
-	Locked               bool     `json:"locked,omitempty"`
-	UnlockedUntil        int64    `json:"unlocked_until,omitempty"`
-	UpdatedAt            string   `json:"updated_at"`
+	ID                    string   `json:"id"`
+	BookID                string   `json:"book_id"`
+	CollectionID          string   `json:"collection_id,omitempty"`
+	GroupName             string   `json:"group_name"`
+	SortOrder             int      `json:"sort_order"`
+	Path                  string   `json:"path"`
+	Title                 string   `json:"title"`
+	Tags                  []string `json:"tags"`
+	WordCount             int      `json:"word_count"`
+	Snippet               string   `json:"snippet,omitempty"`
+	UpdatedBy             string   `json:"updated_by"`
+	SourceShareID         string   `json:"source_share_id,omitempty"`
+	SourceShareUpdatedAt  string   `json:"source_share_updated_at,omitempty"`
+	Archived              bool     `json:"archived,omitempty"`
+	ArchivedAt            string   `json:"archived_at,omitempty"`
+	HasPassword           bool     `json:"has_password,omitempty"`
+	BookHasPassword       bool     `json:"book_has_password,omitempty"`
+	CollectionHasPassword bool     `json:"collection_has_password,omitempty"`
+	Locked                bool     `json:"locked,omitempty"`
+	UnlockedUntil         int64    `json:"unlocked_until,omitempty"`
+	UpdatedAt             string   `json:"updated_at"`
 }
 
 type DocVersion struct {
@@ -197,47 +203,61 @@ func (m *Manager) bookPasswordMetaMapLocked(ownerID string) (map[string]string, 
 	return hashes, titles
 }
 
-func (m *Manager) populateBookLockState(b *Book, cooldowns map[string]int64) {
+func (m *Manager) populateBookLockState(b *Book, ctx lockMetaCtx, cooldowns map[string]int64) {
 	if b == nil {
 		return
 	}
-	b.HasPassword = strings.TrimSpace(b.passwordHash) != ""
-	if !b.HasPassword {
-		b.Locked = false
-		b.UnlockedUntil = 0
-		return
-	}
-	u := cooldowns[locks.TargetBook+":"+b.ID]
-	if u > 0 {
-		b.Locked = false
-		b.UnlockedUntil = u
-	} else {
-		b.Locked = true
-		b.UnlockedUntil = 0
-	}
+	bookHasPw := strings.TrimSpace(b.passwordHash) != ""
+	colHasPw := b.CollectionID != "" && strings.TrimSpace(ctx.colHashes[b.CollectionID]) != ""
+	hasPw, locked, until := locks.EvalBookState(b.ID, bookHasPw, b.CollectionID, colHasPw, cooldowns)
+	b.HasPassword = hasPw
+	b.CollectionHasPassword = colHasPw
+	b.Locked = locked
+	b.UnlockedUntil = until
 }
 
-func (m *Manager) populateDocLockState(d *Document, bookHashes map[string]string, cooldowns map[string]int64) {
+func (m *Manager) populateDocLockState(d *Document, ctx lockMetaCtx, cooldowns map[string]int64) {
 	if d == nil {
 		return
 	}
 	docHasPw := strings.TrimSpace(d.passwordHash) != ""
-	bookHasPw := d.BookID != "" && strings.TrimSpace(bookHashes[d.BookID]) != ""
-	hasPw, locked, until := locks.EvalDocState(d.ID, docHasPw, d.BookID, bookHasPw, cooldowns)
+	effColID := strings.TrimSpace(d.CollectionID)
+	if strings.TrimSpace(d.BookID) != "" {
+		if bc := strings.TrimSpace(ctx.bookCols[d.BookID]); bc != "" {
+			effColID = bc
+			d.CollectionID = bc
+		}
+	}
+	bookHasPw := d.BookID != "" && strings.TrimSpace(ctx.bookHashes[d.BookID]) != ""
+	colHasPw := effColID != "" && strings.TrimSpace(ctx.colHashes[effColID]) != ""
+	hasPw, locked, until := locks.EvalDocStateWithCollection(d.ID, docHasPw, d.BookID, bookHasPw, effColID, colHasPw, cooldowns)
 	d.HasPassword = hasPw
 	d.BookHasPassword = bookHasPw
+	d.CollectionHasPassword = colHasPw
 	d.Locked = locked
 	d.UnlockedUntil = until
+	if d.Locked {
+		d.Content = ""
+	}
 }
 
-func (m *Manager) populateSummaryLockState(d *DocSummary, docHasPw bool, bookHashes map[string]string, cooldowns map[string]int64) {
+func (m *Manager) populateSummaryLockState(d *DocSummary, docHasPw bool, ctx lockMetaCtx, cooldowns map[string]int64) {
 	if d == nil {
 		return
 	}
-	bookHasPw := d.BookID != "" && strings.TrimSpace(bookHashes[d.BookID]) != ""
-	hasPw, locked, until := locks.EvalDocState(d.ID, docHasPw, d.BookID, bookHasPw, cooldowns)
+	effColID := strings.TrimSpace(d.CollectionID)
+	if strings.TrimSpace(d.BookID) != "" {
+		if bc := strings.TrimSpace(ctx.bookCols[d.BookID]); bc != "" {
+			effColID = bc
+			d.CollectionID = bc
+		}
+	}
+	bookHasPw := d.BookID != "" && strings.TrimSpace(ctx.bookHashes[d.BookID]) != ""
+	colHasPw := effColID != "" && strings.TrimSpace(ctx.colHashes[effColID]) != ""
+	hasPw, locked, until := locks.EvalDocStateWithCollection(d.ID, docHasPw, d.BookID, bookHasPw, effColID, colHasPw, cooldowns)
 	d.HasPassword = hasPw
 	d.BookHasPassword = bookHasPw
+	d.CollectionHasPassword = colHasPw
 	d.Locked = locked
 	d.UnlockedUntil = until
 }
@@ -246,6 +266,13 @@ func (m *Manager) checkBookUnlockedLocked(ownerID string, b *Book) error {
 	if b == nil || m.lockMgr == nil {
 		return nil
 	}
+	if strings.TrimSpace(b.CollectionID) != "" {
+		if c, cErr := m.getCollectionLocked(ownerID, b.CollectionID); cErr == nil && c != nil {
+			if err := m.checkCollectionUnlockedLocked(ownerID, c); err != nil {
+				return err
+			}
+		}
+	}
 	return m.lockMgr.CheckBookUnlocked(ownerID, b.ID, b.Title, b.passwordHash)
 }
 
@@ -253,14 +280,23 @@ func (m *Manager) checkDocUnlockedLocked(ownerID string, d *Document) error {
 	if d == nil || m.lockMgr == nil {
 		return nil
 	}
-	var bookTitle, bookPwHash string
+	colChecked := ""
 	if strings.TrimSpace(d.BookID) != "" {
 		if b, err := m.getBookLocked(ownerID, d.BookID); err == nil && b != nil {
-			bookTitle = b.Title
-			bookPwHash = b.passwordHash
+			if lErr := m.checkBookUnlockedLocked(ownerID, b); lErr != nil {
+				return lErr
+			}
+			colChecked = b.CollectionID
 		}
 	}
-	return m.lockMgr.CheckDocUnlocked(ownerID, d.ID, d.Title, d.passwordHash, d.BookID, bookTitle, bookPwHash)
+	if strings.TrimSpace(d.CollectionID) != "" && d.CollectionID != colChecked {
+		if c, cErr := m.getCollectionLocked(ownerID, d.CollectionID); cErr == nil && c != nil {
+			if lErr := m.checkCollectionUnlockedLocked(ownerID, c); lErr != nil {
+				return lErr
+			}
+		}
+	}
+	return m.lockMgr.CheckDocUnlocked(ownerID, d.ID, d.Title, d.passwordHash, "", "", "")
 }
 
 func lockedDocMatchesMetadataQuery(title, path, q string) bool {
@@ -672,9 +708,10 @@ func (m *Manager) ListBooksFor(ownerID string) ([]Book, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
+	ctx := m.loadLockMetaCtxLocked(ownerID)
 	cooldowns := m.lockMgr.ListUnlockCooldowns(ownerID)
 	rows, err := m.store.DB.Query(`
-		SELECT b.id, b.slug, b.title, b.author, b.cover, b.description, b.tags_json, COALESCE(b.sort_mode, 'manual'),
+		SELECT b.id, b.slug, COALESCE(b.collection_id, ''), b.title, b.author, b.cover, b.description, b.tags_json, COALESCE(b.sort_mode, 'manual'),
 		       COALESCE(b.source_share_id, ''), COALESCE(b.source_share_updated_at, ''),
 		       COALESCE(b.archived, 0), COALESCE(b.archived_at, ''), COALESCE(b.password_hash, ''), b.created_at, b.updated_at,
 		       (SELECT COUNT(*) FROM documents d WHERE d.book_id = b.id AND d.owner_id = b.owner_id) AS doc_count
@@ -692,7 +729,7 @@ func (m *Manager) ListBooksFor(ownerID string) ([]Book, error) {
 		var b Book
 		var tagsRaw string
 		var archInt int
-		if err := rows.Scan(&b.ID, &b.Slug, &b.Title, &b.Author, &b.Cover, &b.Description, &tagsRaw, &b.SortMode, &b.SourceShareID, &b.SourceShareUpdatedAt, &archInt, &b.ArchivedAt, &b.passwordHash, &b.CreatedAt, &b.UpdatedAt, &b.DocCount); err != nil {
+		if err := rows.Scan(&b.ID, &b.Slug, &b.CollectionID, &b.Title, &b.Author, &b.Cover, &b.Description, &tagsRaw, &b.SortMode, &b.SourceShareID, &b.SourceShareUpdatedAt, &archInt, &b.ArchivedAt, &b.passwordHash, &b.CreatedAt, &b.UpdatedAt, &b.DocCount); err != nil {
 			return nil, err
 		}
 		b.Archived = archInt != 0
@@ -703,7 +740,7 @@ func (m *Manager) ListBooksFor(ownerID string) ([]Book, error) {
 		if b.Tags == nil {
 			b.Tags = []string{}
 		}
-		m.populateBookLockState(&b, cooldowns)
+		m.populateBookLockState(&b, ctx, cooldowns)
 		out = append(out, b)
 	}
 	if out == nil {
@@ -727,7 +764,7 @@ func (m *Manager) getBookLocked(ownerID, idOrTitle string) (*Book, error) {
 	var tagsRaw string
 	var archInt int
 	err := m.store.DB.QueryRow(`
-		SELECT b.id, b.slug, b.title, b.author, b.cover, b.description, b.tags_json, COALESCE(b.sort_mode, 'manual'),
+		SELECT b.id, b.slug, COALESCE(b.collection_id, ''), b.title, b.author, b.cover, b.description, b.tags_json, COALESCE(b.sort_mode, 'manual'),
 		       COALESCE(b.source_share_id, ''), COALESCE(b.source_share_updated_at, ''),
 		       COALESCE(b.archived, 0), COALESCE(b.archived_at, ''), COALESCE(b.password_hash, ''), b.created_at, b.updated_at,
 		       (SELECT COUNT(*) FROM documents d WHERE d.book_id = b.id AND d.owner_id = b.owner_id) AS doc_count
@@ -735,7 +772,7 @@ func (m *Manager) getBookLocked(ownerID, idOrTitle string) (*Book, error) {
 		WHERE b.owner_id = ? AND (b.id = ? OR b.slug = ? OR b.title = ?)
 		LIMIT 1
 	`, ownerID, idOrTitle, idOrTitle, idOrTitle).Scan(
-		&b.ID, &b.Slug, &b.Title, &b.Author, &b.Cover, &b.Description, &tagsRaw, &b.SortMode, &b.SourceShareID, &b.SourceShareUpdatedAt, &archInt, &b.ArchivedAt, &b.passwordHash, &b.CreatedAt, &b.UpdatedAt, &b.DocCount,
+		&b.ID, &b.Slug, &b.CollectionID, &b.Title, &b.Author, &b.Cover, &b.Description, &tagsRaw, &b.SortMode, &b.SourceShareID, &b.SourceShareUpdatedAt, &archInt, &b.ArchivedAt, &b.passwordHash, &b.CreatedAt, &b.UpdatedAt, &b.DocCount,
 	)
 	if err == sql.ErrNoRows {
 		return nil, fmt.Errorf("book not found")
@@ -751,7 +788,7 @@ func (m *Manager) getBookLocked(ownerID, idOrTitle string) (*Book, error) {
 	if b.Tags == nil {
 		b.Tags = []string{}
 	}
-	m.populateBookLockState(&b, m.lockMgr.ListUnlockCooldowns(ownerID))
+	m.populateBookLockState(&b, m.loadLockMetaCtxLocked(ownerID), m.lockMgr.ListUnlockCooldowns(ownerID))
 	return &b, nil
 }
 
@@ -759,13 +796,39 @@ func (m *Manager) CreateBook(title, author, cover, description string, tags []st
 	return m.CreateBookFor("", title, author, cover, description, tags)
 }
 
+func (m *Manager) CreateBookInCollectionFor(ownerID, collectionID, title, author, cover, description string, tags []string) (*Book, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cleanCol := strings.TrimSpace(collectionID)
+	if cleanCol != "" {
+		c, cErr := m.getCollectionLocked(ownerID, cleanCol)
+		if cErr != nil {
+			return nil, fmt.Errorf("目标合集不存在: %s", cleanCol)
+		}
+		if c.Archived {
+			return nil, ErrArchived
+		}
+		if lErr := m.checkCollectionUnlockedLocked(ownerID, c); lErr != nil {
+			return nil, lErr
+		}
+		cleanCol = c.ID
+	}
+	b, err := m.createBookLocked(ownerID, cleanCol, title, author, cover, description, tags)
+	if err != nil {
+		return nil, err
+	}
+	ctx := m.loadLockMetaCtxLocked(ownerID)
+	m.populateBookLockState(b, ctx, m.lockMgr.ListUnlockCooldowns(ownerID))
+	return b, nil
+}
+
 func (m *Manager) CreateBookFor(ownerID, title, author, cover, description string, tags []string) (*Book, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.createBookLocked(ownerID, title, author, cover, description, tags)
+	return m.createBookLocked(ownerID, "", title, author, cover, description, tags)
 }
 
-func (m *Manager) createBookLocked(ownerID, title, author, cover, description string, tags []string) (*Book, error) {
+func (m *Manager) createBookLocked(ownerID, collectionID, title, author, cover, description string, tags []string) (*Book, error) {
 	title = strings.TrimSpace(title)
 	if title == "" {
 		return nil, fmt.Errorf("书名不能为空")
@@ -788,22 +851,23 @@ func (m *Manager) createBookLocked(ownerID, title, author, cover, description st
 
 	now := time.Now().UTC().Format(time.RFC3339)
 	b := &Book{
-		ID:          uuid.NewString(),
-		Slug:        slug,
-		Title:       title,
-		Author:      strings.TrimSpace(author),
-		Cover:       cover,
-		Description: strings.TrimSpace(description),
-		Tags:        tags,
-		SortMode:    "manual",
-		CreatedAt:   now,
-		UpdatedAt:   now,
+		ID:           uuid.NewString(),
+		Slug:         slug,
+		CollectionID: strings.TrimSpace(collectionID),
+		Title:        title,
+		Author:       strings.TrimSpace(author),
+		Cover:        cover,
+		Description:  strings.TrimSpace(description),
+		Tags:         tags,
+		SortMode:     "manual",
+		CreatedAt:    now,
+		UpdatedAt:    now,
 	}
 	tagsBytes, _ := json.Marshal(b.Tags)
 	_, err := m.store.DB.Exec(`
-		INSERT INTO books (id, owner_id, slug, title, author, cover, description, tags_json, sort_mode, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, b.ID, ownerID, b.Slug, b.Title, b.Author, b.Cover, b.Description, string(tagsBytes), b.SortMode, b.CreatedAt, b.UpdatedAt)
+		INSERT INTO books (id, owner_id, slug, collection_id, title, author, cover, description, tags_json, sort_mode, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, b.ID, ownerID, b.Slug, b.CollectionID, b.Title, b.Author, b.Cover, b.Description, string(tagsBytes), b.SortMode, b.CreatedAt, b.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -1001,9 +1065,14 @@ func (m *Manager) isDocArchivedLocked(ownerID string, d *Document) bool {
 		return true
 	}
 	if strings.TrimSpace(d.BookID) != "" {
-		if b, err := m.getBookLocked(ownerID, d.BookID); err == nil && b != nil && b.Archived {
-			return true
+		if b, err := m.getBookLocked(ownerID, d.BookID); err == nil && b != nil {
+			if b.Archived || (b.CollectionID != "" && m.isCollectionArchivedLocked(ownerID, b.CollectionID)) {
+				return true
+			}
 		}
+	}
+	if strings.TrimSpace(d.CollectionID) != "" && m.isCollectionArchivedLocked(ownerID, d.CollectionID) {
+		return true
 	}
 	return false
 }
@@ -1080,11 +1149,8 @@ func (m *Manager) getBookDocsOrderedLocked(ownerID, bookID string, allowArchived
 	if err := m.checkBookUnlockedLocked(ownerID, b); err != nil {
 		return nil, nil, err
 	}
+	ctx := m.loadLockMetaCtxLocked(ownerID)
 	cooldowns := m.lockMgr.ListUnlockCooldowns(ownerID)
-	bookHashes := map[string]string{}
-	if strings.TrimSpace(b.passwordHash) != "" {
-		bookHashes[b.ID] = b.passwordHash
-	}
 	orderSQL := `COALESCE(sort_order, 0) ASC, created_at ASC`
 	switch b.SortMode {
 	case "name":
@@ -1093,7 +1159,7 @@ func (m *Manager) getBookDocsOrderedLocked(ownerID, bookID string, allowArchived
 		orderSQL = `updated_at DESC`
 	}
 	rows, err := m.store.DB.Query(`
-		SELECT id, book_id, COALESCE(group_name, ''), COALESCE(sort_order, 0), path, title, content, tags_json, word_count, updated_by,
+		SELECT id, book_id, COALESCE(collection_id, ''), COALESCE(group_name, ''), COALESCE(sort_order, 0), path, title, content, tags_json, word_count, updated_by,
 		       COALESCE(source_share_id, ''), COALESCE(source_share_updated_at, ''), COALESCE(archived, 0), COALESCE(archived_at, ''), COALESCE(password_hash, ''), created_at, updated_at
 		FROM documents
 		WHERE owner_id = ? AND book_id = ?
@@ -1108,7 +1174,7 @@ func (m *Manager) getBookDocsOrderedLocked(ownerID, bookID string, allowArchived
 		var d Document
 		var tagsRaw string
 		var archInt int
-		if err := rows.Scan(&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &d.Content, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &archInt, &d.ArchivedAt, &d.passwordHash, &d.CreatedAt, &d.UpdatedAt); err != nil {
+		if err := rows.Scan(&d.ID, &d.BookID, &d.CollectionID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &d.Content, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &archInt, &d.ArchivedAt, &d.passwordHash, &d.CreatedAt, &d.UpdatedAt); err != nil {
 			return nil, nil, err
 		}
 		d.Archived = archInt != 0
@@ -1119,7 +1185,7 @@ func (m *Manager) getBookDocsOrderedLocked(ownerID, bookID string, allowArchived
 		if d.Tags == nil {
 			d.Tags = []string{}
 		}
-		m.populateDocLockState(&d, bookHashes, cooldowns)
+		m.populateDocLockState(&d, ctx, cooldowns)
 		docs = append(docs, d)
 	}
 	_ = rows.Close()
@@ -1154,11 +1220,11 @@ func (m *Manager) ListFor(ownerID string) ([]DocSummary, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
-	bookHashes, _ := m.bookPasswordMetaMapLocked(ownerID)
+	ctx := m.loadLockMetaCtxLocked(ownerID)
 	cooldowns := m.lockMgr.ListUnlockCooldowns(ownerID)
 
 	rows, err := m.store.DB.Query(`
-		SELECT id, book_id, COALESCE(group_name, ''), COALESCE(sort_order, 0), path, title, tags_json, word_count, updated_by,
+		SELECT id, book_id, COALESCE(collection_id, ''), COALESCE(group_name, ''), COALESCE(sort_order, 0), path, title, tags_json, word_count, updated_by,
 		       COALESCE(source_share_id, ''), COALESCE(source_share_updated_at, ''), COALESCE(archived, 0), COALESCE(archived_at, ''), COALESCE(password_hash, ''), updated_at
 		FROM documents
 		WHERE owner_id = ?
@@ -1174,7 +1240,7 @@ func (m *Manager) ListFor(ownerID string) ([]DocSummary, error) {
 		var d DocSummary
 		var tagsRaw, pwHash string
 		var archInt int
-		if err := rows.Scan(&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &archInt, &d.ArchivedAt, &pwHash, &d.UpdatedAt); err != nil {
+		if err := rows.Scan(&d.ID, &d.BookID, &d.CollectionID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &archInt, &d.ArchivedAt, &pwHash, &d.UpdatedAt); err != nil {
 			return nil, err
 		}
 		d.Archived = archInt != 0
@@ -1182,7 +1248,7 @@ func (m *Manager) ListFor(ownerID string) ([]DocSummary, error) {
 		if d.Tags == nil {
 			d.Tags = []string{}
 		}
-		m.populateSummaryLockState(&d, strings.TrimSpace(pwHash) != "", bookHashes, cooldowns)
+		m.populateSummaryLockState(&d, strings.TrimSpace(pwHash) != "", ctx, cooldowns)
 		list = append(list, d)
 	}
 	if list == nil {
@@ -1209,17 +1275,25 @@ func (m *Manager) SearchForFiltered(ownerID, query string, limit int, includeArc
 		if err != nil || includeArchived {
 			return all, err
 		}
+		archivedColIDs := map[string]bool{}
+		if cols, cErr := m.ListCollectionsFor(ownerID); cErr == nil {
+			for _, c := range cols {
+				if c.Archived {
+					archivedColIDs[c.ID] = true
+				}
+			}
+		}
 		archivedBookIDs := map[string]bool{}
 		if books, bErr := m.ListBooksFor(ownerID); bErr == nil {
 			for _, b := range books {
-				if b.Archived {
+				if b.Archived || (b.CollectionID != "" && archivedColIDs[b.CollectionID]) {
 					archivedBookIDs[b.ID] = true
 				}
 			}
 		}
 		filtered := make([]DocSummary, 0, len(all))
 		for _, d := range all {
-			if d.Archived || (d.BookID != "" && archivedBookIDs[d.BookID]) {
+			if d.Archived || (d.BookID != "" && archivedBookIDs[d.BookID]) || (d.CollectionID != "" && archivedColIDs[d.CollectionID]) {
 				continue
 			}
 			filtered = append(filtered, d)
@@ -1230,20 +1304,20 @@ func (m *Manager) SearchForFiltered(ownerID, query string, limit int, includeArc
 		limit = 20
 	}
 
-	bookHashes, _ := m.bookPasswordMetaMapLocked(ownerID)
+	ctx := m.loadLockMetaCtxLocked(ownerID)
 	cooldowns := m.lockMgr.ListUnlockCooldowns(ownerID)
 
 	seen := map[string]bool{}
 	var results []DocSummary
 	archiveFilter := ""
 	if !includeArchived {
-		archiveFilter = ` AND COALESCE(d.archived, 0) = 0 AND (d.book_id = '' OR NOT EXISTS (SELECT 1 FROM books b WHERE b.id = d.book_id AND b.owner_id = d.owner_id AND COALESCE(b.archived, 0) = 1))`
+		archiveFilter = ` AND COALESCE(d.archived, 0) = 0 AND (d.book_id = '' OR NOT EXISTS (SELECT 1 FROM books b WHERE b.id = d.book_id AND b.owner_id = d.owner_id AND (COALESCE(b.archived, 0) = 1 OR (b.collection_id <> '' AND EXISTS (SELECT 1 FROM collections c WHERE c.id = b.collection_id AND c.owner_id = b.owner_id AND COALESCE(c.archived, 0) = 1))))) AND (d.collection_id = '' OR NOT EXISTS (SELECT 1 FROM collections c WHERE c.id = d.collection_id AND c.owner_id = d.owner_id AND COALESCE(c.archived, 0) = 1))`
 	}
 
 	ftsQuery := buildFTSQuery(q)
 	if ftsQuery != "" {
 		rows, err := m.store.DB.Query(`
-			SELECT d.id, d.book_id, COALESCE(d.group_name, ''), COALESCE(d.sort_order, 0), d.path, d.title, d.tags_json, d.word_count,
+			SELECT d.id, d.book_id, COALESCE(d.collection_id, ''), COALESCE(d.group_name, ''), COALESCE(d.sort_order, 0), d.path, d.title, d.tags_json, d.word_count,
 			       snippet(docs_fts, 3, '【', '】', '…', 24) as snip,
 			       d.updated_by, COALESCE(d.source_share_id, ''), COALESCE(d.source_share_updated_at, ''), COALESCE(d.archived, 0), COALESCE(d.archived_at, ''), COALESCE(d.password_hash, ''), d.updated_at
 			FROM docs_fts
@@ -1257,10 +1331,10 @@ func (m *Manager) SearchForFiltered(ownerID, query string, limit int, includeArc
 				var d DocSummary
 				var tagsRaw, pwHash string
 				var archInt int
-				if sErr := rows.Scan(&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &d.Snippet, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &archInt, &d.ArchivedAt, &pwHash, &d.UpdatedAt); sErr == nil {
+				if sErr := rows.Scan(&d.ID, &d.BookID, &d.CollectionID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &d.Snippet, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &archInt, &d.ArchivedAt, &pwHash, &d.UpdatedAt); sErr == nil {
 					d.Archived = archInt != 0
 					_ = json.Unmarshal([]byte(tagsRaw), &d.Tags)
-					m.populateSummaryLockState(&d, strings.TrimSpace(pwHash) != "", bookHashes, cooldowns)
+					m.populateSummaryLockState(&d, strings.TrimSpace(pwHash) != "", ctx, cooldowns)
 					if d.Locked {
 						d.Snippet = ""
 						if !lockedDocMatchesMetadataQuery(d.Title, d.Path, q) {
@@ -1278,7 +1352,7 @@ func (m *Manager) SearchForFiltered(ownerID, query string, limit int, includeArc
 	if len(results) < limit {
 		like := "%" + q + "%"
 		rows, err := m.store.DB.Query(`
-			SELECT d.id, d.book_id, COALESCE(d.group_name, ''), COALESCE(d.sort_order, 0), d.path, d.title, d.tags_json, d.word_count, d.content, d.updated_by,
+			SELECT d.id, d.book_id, COALESCE(d.collection_id, ''), COALESCE(d.group_name, ''), COALESCE(d.sort_order, 0), d.path, d.title, d.tags_json, d.word_count, d.content, d.updated_by,
 			       COALESCE(d.source_share_id, ''), COALESCE(d.source_share_updated_at, ''), COALESCE(d.archived, 0), COALESCE(d.archived_at, ''), COALESCE(d.password_hash, ''), d.updated_at
 			FROM documents d
 			WHERE d.owner_id = ? AND (d.title LIKE ? OR d.path LIKE ? OR d.content LIKE ?)`+archiveFilter+`
@@ -1290,13 +1364,13 @@ func (m *Manager) SearchForFiltered(ownerID, query string, limit int, includeArc
 				var d DocSummary
 				var tagsRaw, content, pwHash string
 				var archInt int
-				if sErr := rows.Scan(&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &content, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &archInt, &d.ArchivedAt, &pwHash, &d.UpdatedAt); sErr == nil {
+				if sErr := rows.Scan(&d.ID, &d.BookID, &d.CollectionID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &tagsRaw, &d.WordCount, &content, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &archInt, &d.ArchivedAt, &pwHash, &d.UpdatedAt); sErr == nil {
 					if seen[d.ID] {
 						continue
 					}
 					d.Archived = archInt != 0
 					_ = json.Unmarshal([]byte(tagsRaw), &d.Tags)
-					m.populateSummaryLockState(&d, strings.TrimSpace(pwHash) != "", bookHashes, cooldowns)
+					m.populateSummaryLockState(&d, strings.TrimSpace(pwHash) != "", ctx, cooldowns)
 					if d.Locked {
 						d.Snippet = ""
 						if !lockedDocMatchesMetadataQuery(d.Title, d.Path, q) {
@@ -1381,13 +1455,13 @@ func (m *Manager) getLocked(ownerID, idOrPath string) (*Document, error) {
 	var tagsRaw string
 	var archInt int
 	err := m.store.DB.QueryRow(`
-		SELECT id, book_id, COALESCE(group_name, ''), COALESCE(sort_order, 0), path, title, content, tags_json, word_count, updated_by,
+		SELECT id, book_id, COALESCE(collection_id, ''), COALESCE(group_name, ''), COALESCE(sort_order, 0), path, title, content, tags_json, word_count, updated_by,
 		       COALESCE(source_share_id, ''), COALESCE(source_share_updated_at, ''), COALESCE(archived, 0), COALESCE(archived_at, ''), COALESCE(password_hash, ''), created_at, updated_at
 		FROM documents
 		WHERE owner_id = ? AND (id = ? OR path = ?)
 		LIMIT 1
 	`, ownerID, idOrPath, strings.TrimLeft(strings.ReplaceAll(idOrPath, "\\", "/"), "/")).Scan(
-		&d.ID, &d.BookID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &d.Content, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &archInt, &d.ArchivedAt, &d.passwordHash, &d.CreatedAt, &d.UpdatedAt,
+		&d.ID, &d.BookID, &d.CollectionID, &d.GroupName, &d.SortOrder, &d.Path, &d.Title, &d.Content, &tagsRaw, &d.WordCount, &d.UpdatedBy, &d.SourceShareID, &d.SourceShareUpdatedAt, &archInt, &d.ArchivedAt, &d.passwordHash, &d.CreatedAt, &d.UpdatedAt,
 	)
 	if err == sql.ErrNoRows {
 		return nil, ErrNotFound
@@ -1400,9 +1474,9 @@ func (m *Manager) getLocked(ownerID, idOrPath string) (*Document, error) {
 	if d.Tags == nil {
 		d.Tags = []string{}
 	}
-	bookHashes, _ := m.bookPasswordMetaMapLocked(ownerID)
+	ctx := m.loadLockMetaCtxLocked(ownerID)
 	cooldowns := m.lockMgr.ListUnlockCooldowns(ownerID)
-	m.populateDocLockState(&d, bookHashes, cooldowns)
+	m.populateDocLockState(&d, ctx, cooldowns)
 	return &d, nil
 }
 
@@ -1412,6 +1486,16 @@ func (m *Manager) Create(bookID, path, title, content string, tags []string, aut
 
 func (m *Manager) CreateFor(ownerID, bookID, path, title, content string, tags []string, author string) (*Document, error) {
 	return m.CreateDocFor(ownerID, bookID, "", path, title, content, tags, author)
+}
+
+func (m *Manager) CreateDocInCollectionFor(ownerID, collectionID, bookID, groupName, path, title, content string, tags []string, author string) (*Document, error) {
+	m.mu.Lock()
+	doc, err := m.createLockedWithCollection(ownerID, collectionID, bookID, groupName, path, title, content, tags, author, false)
+	m.mu.Unlock()
+	if err == nil && doc != nil {
+		m.notifyEditTracked(ownerID, "", doc.Content)
+	}
+	return doc, err
 }
 
 func (m *Manager) CreateDocFor(ownerID, bookID, groupName, path, title, content string, tags []string, author string) (*Document, error) {
@@ -1439,7 +1523,12 @@ func (m *Manager) createLocked(ownerID, bookID, groupName, path, title, content 
 }
 
 func (m *Manager) createLockedWithPolicy(ownerID, bookID, groupName, path, title, content string, tags []string, author string, allowArchived bool) (*Document, error) {
+	return m.createLockedWithCollection(ownerID, "", bookID, groupName, path, title, content, tags, author, allowArchived)
+}
+
+func (m *Manager) createLockedWithCollection(ownerID, collectionID, bookID, groupName, path, title, content string, tags []string, author string, allowArchived bool) (*Document, error) {
 	groupName = strings.TrimSpace(groupName)
+	cleanCol := strings.TrimSpace(collectionID)
 	var parentBook *Book
 	if bookID != "" {
 		if b, err := m.getBookLocked(ownerID, bookID); err == nil {
@@ -1451,6 +1540,7 @@ func (m *Manager) createLockedWithPolicy(ownerID, bookID, groupName, path, title
 			}
 			parentBook = b
 			bookID = b.ID
+			cleanCol = strings.TrimSpace(b.CollectionID)
 			if !strings.Contains(path, "/") && !strings.HasPrefix(path, b.Slug+"/") {
 				path = b.Slug + "/" + path
 			}
@@ -1460,6 +1550,19 @@ func (m *Manager) createLockedWithPolicy(ownerID, bookID, groupName, path, title
 		}
 	} else {
 		groupName = ""
+		if cleanCol != "" {
+			c, cErr := m.getCollectionLocked(ownerID, cleanCol)
+			if cErr != nil {
+				return nil, fmt.Errorf("目标合集不存在: %s", cleanCol)
+			}
+			if c.Archived && !allowArchived {
+				return nil, ErrArchived
+			}
+			if lErr := m.checkCollectionUnlockedLocked(ownerID, c); lErr != nil {
+				return nil, lErr
+			}
+			cleanCol = c.ID
+		}
 	}
 
 	cleanPath := m.sanitizePath(path)
@@ -1501,9 +1604,9 @@ func (m *Manager) createLockedWithPolicy(ownerID, bookID, groupName, path, title
 	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.Exec(`
-		INSERT INTO documents (id, owner_id, book_id, group_name, sort_order, path, title, content, tags_json, word_count, updated_by, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, id, ownerID, bookID, groupName, sortOrder, cleanPath, title, content, string(tagsBytes), wc, author, now, now); err != nil {
+		INSERT INTO documents (id, owner_id, book_id, collection_id, group_name, sort_order, path, title, content, tags_json, word_count, updated_by, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, id, ownerID, bookID, cleanCol, groupName, sortOrder, cleanPath, title, content, string(tagsBytes), wc, author, now, now); err != nil {
 		return nil, err
 	}
 	if _, err := tx.Exec(`INSERT INTO docs_fts (id, path, title, content) VALUES (?, ?, ?, ?)`, id, cleanPath, title, content); err != nil {
@@ -1524,23 +1627,23 @@ func (m *Manager) createLockedWithPolicy(ownerID, bookID, groupName, path, title
 	}
 
 	doc := &Document{
-		ID:        id,
-		BookID:    bookID,
-		GroupName: groupName,
-		SortOrder: sortOrder,
-		Path:      cleanPath,
-		Title:     title,
-		Content:   content,
-		Tags:      tags,
-		WordCount: wc,
-		UpdatedBy: author,
-		CreatedAt: now,
-		UpdatedAt: now,
+		ID:           id,
+		BookID:       bookID,
+		CollectionID: cleanCol,
+		GroupName:    groupName,
+		SortOrder:    sortOrder,
+		Path:         cleanPath,
+		Title:        title,
+		Content:      content,
+		Tags:         tags,
+		WordCount:    wc,
+		UpdatedBy:    author,
+		CreatedAt:    now,
+		UpdatedAt:    now,
 	}
-	if parentBook != nil && parentBook.HasPassword {
-		doc.BookHasPassword = true
-		doc.UnlockedUntil = parentBook.UnlockedUntil
-	}
+	ctx := m.loadLockMetaCtxLocked(ownerID)
+	m.populateDocLockState(doc, ctx, m.lockMgr.ListUnlockCooldowns(ownerID))
+	_ = parentBook
 	m.emit("kb_updated", map[string]any{"action": "create", "doc": doc, "owner_id": ownerID})
 	return doc, nil
 }
@@ -1589,6 +1692,7 @@ func (m *Manager) updateLockedWithPrev(ownerID, idOrPath, bookID, groupName, new
 	}
 
 	targetBookID := oldDoc.BookID
+	targetColID := oldDoc.CollectionID
 	bookChanged := false
 	var targetBookSlug string
 	if bookID != "__KEEP__" {
@@ -1598,6 +1702,7 @@ func (m *Manager) updateLockedWithPrev(ownerID, idOrPath, bookID, groupName, new
 				bookChanged = true
 			}
 			targetBookID = ""
+			targetColID = ""
 		} else if b, bErr := m.getBookLocked(ownerID, trimmedBook); bErr == nil && b != nil {
 			if b.Archived && !allowArchived {
 				return nil, "", ErrArchived
@@ -1609,6 +1714,7 @@ func (m *Manager) updateLockedWithPrev(ownerID, idOrPath, bookID, groupName, new
 				bookChanged = true
 			}
 			targetBookID = b.ID
+			targetColID = b.CollectionID
 			targetBookSlug = b.Slug
 		} else {
 			return nil, "", fmt.Errorf("目标书籍不存在: %s", trimmedBook)
@@ -1616,6 +1722,7 @@ func (m *Manager) updateLockedWithPrev(ownerID, idOrPath, bookID, groupName, new
 	} else if targetBookID != "" {
 		if b, bErr := m.getBookLocked(ownerID, targetBookID); bErr == nil && b != nil {
 			targetBookSlug = b.Slug
+			targetColID = b.CollectionID
 		}
 	}
 	targetGroup := oldDoc.GroupName
@@ -1694,9 +1801,9 @@ func (m *Manager) updateLockedWithPrev(ownerID, idOrPath, bookID, groupName, new
 	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.Exec(`
-		UPDATE documents SET book_id = ?, group_name = ?, path = ?, title = ?, content = ?, tags_json = ?, word_count = ?, updated_by = ?, updated_at = ?
+		UPDATE documents SET book_id = ?, collection_id = ?, group_name = ?, path = ?, title = ?, content = ?, tags_json = ?, word_count = ?, updated_by = ?, updated_at = ?
 		WHERE id = ? AND owner_id = ?
-	`, targetBookID, targetGroup, targetPath, title, content, string(tagsBytes), wc, author, now, oldDoc.ID, ownerID); err != nil {
+	`, targetBookID, targetColID, targetGroup, targetPath, title, content, string(tagsBytes), wc, author, now, oldDoc.ID, ownerID); err != nil {
 		return nil, "", err
 	}
 	if _, err := tx.Exec(`DELETE FROM docs_fts WHERE id = ?`, oldDoc.ID); err != nil {
@@ -1725,6 +1832,7 @@ func (m *Manager) updateLockedWithPrev(ownerID, idOrPath, bookID, groupName, new
 	doc := &Document{
 		ID:                   oldDoc.ID,
 		BookID:               targetBookID,
+		CollectionID:         targetColID,
 		GroupName:            targetGroup,
 		SortOrder:            oldDoc.SortOrder,
 		Path:                 targetPath,
@@ -1741,8 +1849,8 @@ func (m *Manager) updateLockedWithPrev(ownerID, idOrPath, bookID, groupName, new
 		CreatedAt:            oldDoc.CreatedAt,
 		UpdatedAt:            now,
 	}
-	bookHashes, _ := m.bookPasswordMetaMapLocked(ownerID)
-	m.populateDocLockState(doc, bookHashes, m.lockMgr.ListUnlockCooldowns(ownerID))
+	ctx := m.loadLockMetaCtxLocked(ownerID)
+	m.populateDocLockState(doc, ctx, m.lockMgr.ListUnlockCooldowns(ownerID))
 	m.emit("kb_updated", map[string]any{"action": "update", "doc": doc, "owner_id": ownerID})
 	return doc, oldDoc.Content, nil
 }
@@ -2074,19 +2182,17 @@ func (m *Manager) ListVersions(docID string) ([]DocVersion, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
-	var ownerID, bookID, title, pwHash string
-	if err := m.store.DB.QueryRow(`SELECT owner_id, book_id, title, COALESCE(password_hash, '') FROM documents WHERE id = ? LIMIT 1`, docID).
-		Scan(&ownerID, &bookID, &title, &pwHash); err == nil {
-		var bookTitle, bookPwHash string
-		if bookID != "" {
-			if b, bErr := m.getBookLocked(ownerID, bookID); bErr == nil && b != nil {
-				bookTitle = b.Title
-				bookPwHash = b.passwordHash
+	var ownerID, bookID, colID, title, pwHash string
+	if err := m.store.DB.QueryRow(`SELECT owner_id, book_id, COALESCE(collection_id, ''), title, COALESCE(password_hash, '') FROM documents WHERE id = ? LIMIT 1`, docID).
+		Scan(&ownerID, &bookID, &colID, &title, &pwHash); err == nil {
+		if docObj, dErr := m.getLocked(ownerID, docID); dErr == nil && docObj != nil {
+			if lErr := m.checkDocUnlockedLocked(ownerID, docObj); lErr != nil {
+				return nil, lErr
 			}
-		}
-		if lErr := m.lockMgr.CheckDocUnlocked(ownerID, docID, title, pwHash, bookID, bookTitle, bookPwHash); lErr != nil {
+		} else if lErr := m.lockMgr.CheckDocUnlocked(ownerID, docID, title, pwHash, bookID, "", ""); lErr != nil {
 			return nil, lErr
 		}
+		_ = colID
 	}
 
 	rows, err := m.store.DB.Query(`
@@ -2495,7 +2601,7 @@ func (m *Manager) ApproveProposalWithPolicyFor(ownerID, id string, editedContent
 			err = jErr
 		} else {
 			var b *Book
-			b, err = m.createBookLocked(ownerID, bp.Title, bp.Author, bp.Cover, bp.Description, bp.Tags)
+			b, err = m.createBookLocked(ownerID, "", bp.Title, bp.Author, bp.Cover, bp.Description, bp.Tags)
 			if b != nil {
 				p.DocID = b.ID
 			}
@@ -2768,7 +2874,7 @@ func (m *Manager) SetBookPasswordFor(ownerID, bookID, newPassword, currentPasswo
 	// Locking immediately invalidates any prior unlock cooldown so protection activates right away.
 	m.lockMgr.RevokeUnlock(ownerID, locks.TargetBook, b.ID)
 	b.passwordHash = hashed
-	m.populateBookLockState(b, m.lockMgr.ListUnlockCooldowns(ownerID))
+	m.populateBookLockState(b, m.loadLockMetaCtxLocked(ownerID), m.lockMgr.ListUnlockCooldowns(ownerID))
 	m.emit("kb_updated", map[string]any{"action": "book_lock", "book_id": b.ID, "has_password": true, "owner_id": ownerID})
 	return b, nil
 }
@@ -2792,7 +2898,7 @@ func (m *Manager) RemoveBookPasswordFor(ownerID, bookID, currentPassword string)
 	}
 	m.lockMgr.RevokeUnlock(ownerID, locks.TargetBook, b.ID)
 	b.passwordHash = ""
-	m.populateBookLockState(b, m.lockMgr.ListUnlockCooldowns(ownerID))
+	m.populateBookLockState(b, m.loadLockMetaCtxLocked(ownerID), m.lockMgr.ListUnlockCooldowns(ownerID))
 	m.emit("kb_updated", map[string]any{"action": "book_lock", "book_id": b.ID, "has_password": false, "owner_id": ownerID})
 	return b, nil
 }
@@ -2805,14 +2911,26 @@ func (m *Manager) UnlockBookFor(ownerID, bookID, password string) (*Book, int64,
 	if err != nil {
 		return nil, 0, err
 	}
+	ctx := m.loadLockMetaCtxLocked(ownerID)
 	if strings.TrimSpace(b.passwordHash) == "" {
+		if b.CollectionID != "" && strings.TrimSpace(ctx.colHashes[b.CollectionID]) != "" {
+			if c, cErr := m.getCollectionLocked(ownerID, b.CollectionID); cErr == nil && c != nil {
+				if !locks.VerifyPassword(password, c.passwordHash) {
+					return nil, 0, locks.ErrInvalidPassword
+				}
+				until := m.lockMgr.GrantUnlock(ownerID, locks.TargetCollection, c.ID)
+				m.populateBookLockState(b, ctx, m.lockMgr.ListUnlockCooldowns(ownerID))
+				m.emit("kb_updated", map[string]any{"action": "collection_unlock", "collection_id": c.ID, "unlocked_until": until, "owner_id": ownerID})
+				return b, until, nil
+			}
+		}
 		return b, 0, nil
 	}
 	if !locks.VerifyPassword(password, b.passwordHash) {
 		return nil, 0, locks.ErrInvalidPassword
 	}
 	until := m.lockMgr.GrantUnlock(ownerID, locks.TargetBook, b.ID)
-	m.populateBookLockState(b, m.lockMgr.ListUnlockCooldowns(ownerID))
+	m.populateBookLockState(b, ctx, m.lockMgr.ListUnlockCooldowns(ownerID))
 	m.emit("kb_updated", map[string]any{"action": "book_unlock", "book_id": b.ID, "unlocked_until": until, "owner_id": ownerID})
 	return b, until, nil
 }
@@ -2826,7 +2944,7 @@ func (m *Manager) RelockBookFor(ownerID, bookID string) (*Book, error) {
 		return nil, err
 	}
 	m.lockMgr.RevokeUnlock(ownerID, locks.TargetBook, b.ID)
-	m.populateBookLockState(b, m.lockMgr.ListUnlockCooldowns(ownerID))
+	m.populateBookLockState(b, m.loadLockMetaCtxLocked(ownerID), m.lockMgr.ListUnlockCooldowns(ownerID))
 	m.emit("kb_updated", map[string]any{"action": "book_relock", "book_id": b.ID, "owner_id": ownerID})
 	return b, nil
 }
@@ -2864,8 +2982,8 @@ func (m *Manager) SetDocPasswordFor(ownerID, docID, newPassword, currentPassword
 	m.lockMgr.RevokeUnlock(ownerID, locks.TargetDoc, d.ID)
 	d.passwordHash = hashed
 	d.Content = ""
-	bookHashes, _ := m.bookPasswordMetaMapLocked(ownerID)
-	m.populateDocLockState(d, bookHashes, m.lockMgr.ListUnlockCooldowns(ownerID))
+	ctx := m.loadLockMetaCtxLocked(ownerID)
+	m.populateDocLockState(d, ctx, m.lockMgr.ListUnlockCooldowns(ownerID))
 	m.emit("kb_updated", map[string]any{"action": "doc_lock", "doc_id": d.ID, "has_password": true, "owner_id": ownerID})
 	return d, nil
 }
@@ -2899,8 +3017,8 @@ func (m *Manager) RemoveDocPasswordFor(ownerID, docID, currentPassword string) (
 	}
 	m.lockMgr.RevokeUnlock(ownerID, locks.TargetDoc, d.ID)
 	d.passwordHash = ""
-	bookHashes, _ := m.bookPasswordMetaMapLocked(ownerID)
-	m.populateDocLockState(d, bookHashes, m.lockMgr.ListUnlockCooldowns(ownerID))
+	ctx := m.loadLockMetaCtxLocked(ownerID)
+	m.populateDocLockState(d, ctx, m.lockMgr.ListUnlockCooldowns(ownerID))
 	if d.Locked {
 		d.Content = ""
 	}
@@ -2923,9 +3041,27 @@ func (m *Manager) UnlockDocFor(ownerID, docID, password string) (*Document, int6
 					return nil, 0, locks.ErrInvalidPassword
 				}
 				until := m.lockMgr.GrantUnlock(ownerID, locks.TargetBook, b.ID)
-				bookHashes, _ := m.bookPasswordMetaMapLocked(ownerID)
-				m.populateDocLockState(d, bookHashes, m.lockMgr.ListUnlockCooldowns(ownerID))
+				ctx := m.loadLockMetaCtxLocked(ownerID)
+				m.populateDocLockState(d, ctx, m.lockMgr.ListUnlockCooldowns(ownerID))
 				m.emit("kb_updated", map[string]any{"action": "book_unlock", "book_id": b.ID, "unlocked_until": until, "owner_id": ownerID})
+				return d, until, nil
+			}
+		}
+		effColID := strings.TrimSpace(d.CollectionID)
+		if effColID == "" && strings.TrimSpace(d.BookID) != "" {
+			if b, bErr := m.getBookLocked(ownerID, d.BookID); bErr == nil && b != nil {
+				effColID = strings.TrimSpace(b.CollectionID)
+			}
+		}
+		if effColID != "" {
+			if c, cErr := m.getCollectionLocked(ownerID, effColID); cErr == nil && c != nil && strings.TrimSpace(c.passwordHash) != "" {
+				if !locks.VerifyPassword(password, c.passwordHash) {
+					return nil, 0, locks.ErrInvalidPassword
+				}
+				until := m.lockMgr.GrantUnlock(ownerID, locks.TargetCollection, c.ID)
+				ctx := m.loadLockMetaCtxLocked(ownerID)
+				m.populateDocLockState(d, ctx, m.lockMgr.ListUnlockCooldowns(ownerID))
+				m.emit("kb_updated", map[string]any{"action": "collection_unlock", "collection_id": c.ID, "unlocked_until": until, "owner_id": ownerID})
 				return d, until, nil
 			}
 		}
@@ -2935,8 +3071,8 @@ func (m *Manager) UnlockDocFor(ownerID, docID, password string) (*Document, int6
 		return nil, 0, locks.ErrInvalidPassword
 	}
 	until := m.lockMgr.GrantUnlock(ownerID, locks.TargetDoc, d.ID)
-	bookHashes, _ := m.bookPasswordMetaMapLocked(ownerID)
-	m.populateDocLockState(d, bookHashes, m.lockMgr.ListUnlockCooldowns(ownerID))
+	ctx := m.loadLockMetaCtxLocked(ownerID)
+	m.populateDocLockState(d, ctx, m.lockMgr.ListUnlockCooldowns(ownerID))
 	if d.Locked {
 		d.Content = ""
 	}
@@ -2954,13 +3090,13 @@ func (m *Manager) RelockDocFor(ownerID, docID string) (*Document, error) {
 	}
 	m.lockMgr.RevokeUnlock(ownerID, locks.TargetDoc, d.ID)
 	d.Content = ""
-	bookHashes, _ := m.bookPasswordMetaMapLocked(ownerID)
-	m.populateDocLockState(d, bookHashes, m.lockMgr.ListUnlockCooldowns(ownerID))
+	ctx := m.loadLockMetaCtxLocked(ownerID)
+	m.populateDocLockState(d, ctx, m.lockMgr.ListUnlockCooldowns(ownerID))
 	m.emit("kb_updated", map[string]any{"action": "doc_relock", "doc_id": d.ID, "owner_id": ownerID})
 	return d, nil
 }
 
-// IsDocShareProtected reports whether the document or its parent book has password protection (cannot be shared).
+// IsDocShareProtected reports whether the document, its parent book, or its ancestor collection has password protection (cannot be shared).
 func (m *Manager) IsDocShareProtected(ownerID, idOrPath string) (bool, string) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -2972,15 +3108,26 @@ func (m *Manager) IsDocShareProtected(ownerID, idOrPath string) (bool, string) {
 	if strings.TrimSpace(d.passwordHash) != "" {
 		return true, fmt.Sprintf("文档《%s》已设置密码，不能共享", d.Title)
 	}
+	colID := strings.TrimSpace(d.CollectionID)
 	if strings.TrimSpace(d.BookID) != "" {
-		if b, bErr := m.getBookLocked(ownerID, d.BookID); bErr == nil && b != nil && strings.TrimSpace(b.passwordHash) != "" {
-			return true, fmt.Sprintf("所属书籍《%s》已设置密码，文档不能共享", b.Title)
+		if b, bErr := m.getBookLocked(ownerID, d.BookID); bErr == nil && b != nil {
+			if strings.TrimSpace(b.passwordHash) != "" {
+				return true, fmt.Sprintf("所属书籍《%s》已设置密码，文档不能共享", b.Title)
+			}
+			if colID == "" {
+				colID = strings.TrimSpace(b.CollectionID)
+			}
+		}
+	}
+	if colID != "" {
+		if c, cErr := m.getCollectionLocked(ownerID, colID); cErr == nil && c != nil && strings.TrimSpace(c.passwordHash) != "" {
+			return true, fmt.Sprintf("所属合集《%s》已设置密码，文档不能共享", c.Title)
 		}
 	}
 	return false, ""
 }
 
-// IsBookShareProtected reports whether the book or any chapter within it has password protection (cannot be shared).
+// IsBookShareProtected reports whether the book, its parent collection, or any chapter within it has password protection (cannot be shared).
 func (m *Manager) IsBookShareProtected(ownerID, bookID string) (bool, string) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -2992,6 +3139,11 @@ func (m *Manager) IsBookShareProtected(ownerID, bookID string) (bool, string) {
 	if strings.TrimSpace(b.passwordHash) != "" {
 		return true, fmt.Sprintf("书籍《%s》已设置密码，不能共享", b.Title)
 	}
+	if strings.TrimSpace(b.CollectionID) != "" {
+		if c, cErr := m.getCollectionLocked(ownerID, b.CollectionID); cErr == nil && c != nil && strings.TrimSpace(c.passwordHash) != "" {
+			return true, fmt.Sprintf("所属合集《%s》已设置密码，书籍不能共享", c.Title)
+		}
+	}
 	var lockedChapters int
 	_ = m.store.DB.QueryRow(`SELECT COUNT(*) FROM documents WHERE owner_id = ? AND book_id = ? AND COALESCE(password_hash, '') != ''`, ownerID, b.ID).Scan(&lockedChapters)
 	if lockedChapters > 0 {
@@ -3000,7 +3152,7 @@ func (m *Manager) IsBookShareProtected(ownerID, bookID string) (bool, string) {
 	return false, ""
 }
 
-// LookupLockTargetFor resolves a doc/book metadata target (ID, path, slug, or title) even while locked, without returning content.
+// LookupLockTargetFor resolves a doc/book/collection metadata target (ID, path, slug, or title) even while locked, without returning content.
 func (m *Manager) LookupLockTargetFor(ownerID, targetType, idOrPathOrTitle string) (targetID string, title string, hasPassword bool, bookID string, err error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -3010,6 +3162,12 @@ func (m *Manager) LookupLockTargetFor(ownerID, targetType, idOrPathOrTitle strin
 		return "", "", false, "", fmt.Errorf("未指定目标对象")
 	}
 	switch strings.ToLower(strings.TrimSpace(targetType)) {
+	case locks.TargetCollection:
+		c, cErr := m.getCollectionLocked(ownerID, q)
+		if cErr != nil {
+			return "", "", false, "", cErr
+		}
+		return c.ID, c.Title, c.HasPassword, "", nil
 	case locks.TargetBook:
 		b, bErr := m.getBookLocked(ownerID, q)
 		if bErr != nil {

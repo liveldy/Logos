@@ -1,4 +1,4 @@
-import { Book, DocSummary, Document, DocVersion } from '../types';
+import { Book, Collection, DocSummary, Document, DocVersion } from '../types';
 import { storagePrefix } from '../config/edition';
 import { deriveUnifiedDocMeta, sanitizeCoverValue, splitDerivedDocExt } from '../utils/bookUtils';
 import { isResumeMarkdownDoc, validateStrictResumeDoc } from '../utils/resumeModel';
@@ -12,6 +12,7 @@ import {
   verifyBrowserLocalPassword,
 } from './localLock';
 
+type LocalCollectionRecord = Collection & { password_hash?: string };
 type LocalBookRecord = Book & { password_hash?: string };
 type LocalDocRecord = Document & { password_hash?: string };
 
@@ -23,6 +24,7 @@ async function wrapWails<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+const LOCAL_COLLECTIONS_KEY = storagePrefix('logos_local_collections_v1');
 const LOCAL_BOOKS_KEY = storagePrefix('logos_local_books_v1');
 const LOCAL_DOCS_KEY = storagePrefix('logos_local_docs_v1');
 const LOCAL_SEEDED_KEY = storagePrefix('logos_local_seeded_v1');
@@ -55,6 +57,19 @@ function replacePrimaryH1(content: string, newTitle: string): string {
   return content;
 }
 
+function readCollections(): LocalCollectionRecord[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_COLLECTIONS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCollections(cols: LocalCollectionRecord[]) {
+  localStorage.setItem(LOCAL_COLLECTIONS_KEY, JSON.stringify(cols));
+}
+
 function readBooks(): LocalBookRecord[] {
   try {
     const raw = localStorage.getItem(LOCAL_BOOKS_KEY);
@@ -81,9 +96,45 @@ function writeDocs(docs: LocalDocRecord[]) {
   localStorage.setItem(LOCAL_DOCS_KEY, JSON.stringify(docs));
 }
 
-function sanitizeBook(b: LocalBookRecord, docs: LocalDocRecord[]): Book {
+function sanitizeCollection(c: LocalCollectionRecord, books: LocalBookRecord[], docs: LocalDocRecord[]): Collection {
+  const hasPwd = !!(c.password_hash || '').trim();
+  const until = hasPwd ? getBrowserLocalCooldownUntil('collection', c.id) : 0;
+  const { password_hash: _ph, ...rest } = c;
+  return {
+    ...rest,
+    sort_mode: rest.sort_mode || 'manual',
+    storage: 'local' as const,
+    book_count: books.filter((b) => b.collection_id === c.id).length,
+    doc_count: docs.filter((d) => d.collection_id === c.id && !d.book_id).length,
+    has_password: hasPwd,
+    locked: hasPwd ? until === 0 : false,
+    unlocked_until: hasPwd ? until : 0,
+  };
+}
+
+function sanitizeBook(b: LocalBookRecord, docs: LocalDocRecord[], cols: LocalCollectionRecord[] = readCollections()): Book {
   const hasPwd = !!(b.password_hash || '').trim();
-  const until = hasPwd ? getBrowserLocalCooldownUntil('book', b.id) : 0;
+  const parentCol = cols.find((c) => c.id === b.collection_id);
+  const colHasPwd = !!(parentCol?.password_hash || '').trim();
+  let locked = false;
+  let minUntil = 0;
+  if (colHasPwd && parentCol) {
+    const cu = getBrowserLocalCooldownUntil('collection', parentCol.id);
+    if (!cu) {
+      locked = true;
+    } else {
+      minUntil = cu;
+    }
+  }
+  if (hasPwd) {
+    const bu = getBrowserLocalCooldownUntil('book', b.id);
+    if (!bu) {
+      locked = true;
+      minUntil = 0;
+    } else if (!locked && (!minUntil || bu < minUntil)) {
+      minUntil = bu;
+    }
+  }
   const { password_hash: _ph, ...rest } = b;
   return {
     ...rest,
@@ -91,23 +142,41 @@ function sanitizeBook(b: LocalBookRecord, docs: LocalDocRecord[]): Book {
     storage: 'local' as const,
     doc_count: docs.filter((d) => d.book_id === b.id).length,
     has_password: hasPwd,
-    locked: hasPwd ? until === 0 : false,
-    unlocked_until: hasPwd ? until : 0,
+    collection_has_password: colHasPwd,
+    locked,
+    unlocked_until: locked ? 0 : minUntil,
   };
 }
 
-function sanitizeDoc(d: LocalDocRecord, books: LocalBookRecord[], stripLockedContent: boolean): Document {
+function sanitizeDoc(
+  d: LocalDocRecord,
+  books: LocalBookRecord[],
+  stripLockedContent: boolean,
+  cols: LocalCollectionRecord[] = readCollections(),
+): Document {
   const docHasPwd = !!(d.password_hash || '').trim();
   const parentBook = books.find((b) => b.id === d.book_id);
   const bookHasPwd = !!(parentBook?.password_hash || '').trim();
+  const effColId = (parentBook?.collection_id || d.collection_id || '').trim();
+  const parentCol = cols.find((c) => c.id === effColId);
+  const colHasPwd = !!(parentCol?.password_hash || '').trim();
   let locked = false;
   let minUntil = 0;
 
+  if (colHasPwd && parentCol) {
+    const cu = getBrowserLocalCooldownUntil('collection', parentCol.id);
+    if (!cu) {
+      locked = true;
+    } else {
+      minUntil = cu;
+    }
+  }
   if (bookHasPwd && parentBook) {
     const bu = getBrowserLocalCooldownUntil('book', parentBook.id);
     if (!bu) {
       locked = true;
-    } else {
+      minUntil = 0;
+    } else if (!locked && (!minUntil || bu < minUntil)) {
       minUntil = bu;
     }
   }
@@ -124,17 +193,35 @@ function sanitizeDoc(d: LocalDocRecord, books: LocalBookRecord[], stripLockedCon
   const { password_hash: _ph, ...rest } = d;
   return {
     ...rest,
+    collection_id: effColId || undefined,
     content: locked && stripLockedContent ? '' : rest.content,
     storage: 'local' as const,
     has_password: docHasPwd,
     book_has_password: bookHasPwd,
+    collection_has_password: colHasPwd,
     locked,
     unlocked_until: locked ? 0 : minUntil,
   };
 }
 
-function checkBrowserBookUnlocked(book: LocalBookRecord | undefined) {
-  if (!book || !(book.password_hash || '').trim()) return;
+function checkBrowserCollectionUnlocked(col: LocalCollectionRecord | undefined) {
+  if (!col || !(col.password_hash || '').trim()) return;
+  if (!getBrowserLocalCooldownUntil('collection', col.id)) {
+    throw new LogosLockError(`「${col.title}」已设置密码锁定，请先输入密码解锁（解锁后 1 小时内免密）`, {
+      target_type: 'collection',
+      target_id: col.id,
+      title: col.title,
+      storage: 'local',
+    });
+  }
+}
+
+function checkBrowserBookUnlocked(book: LocalBookRecord | undefined, cols: LocalCollectionRecord[] = readCollections()) {
+  if (!book) return;
+  if (book.collection_id) {
+    checkBrowserCollectionUnlocked(cols.find((c) => c.id === book.collection_id));
+  }
+  if (!(book.password_hash || '').trim()) return;
   if (!getBrowserLocalCooldownUntil('book', book.id)) {
     throw new LogosLockError(`「${book.title}」已设置密码锁定，请先输入密码解锁（解锁后 1 小时内免密）`, {
       target_type: 'book',
@@ -145,9 +232,17 @@ function checkBrowserBookUnlocked(book: LocalBookRecord | undefined) {
   }
 }
 
-function checkBrowserDocUnlocked(doc: LocalDocRecord, books: LocalBookRecord[]) {
+function checkBrowserDocUnlocked(
+  doc: LocalDocRecord,
+  books: LocalBookRecord[],
+  cols: LocalCollectionRecord[] = readCollections(),
+) {
   const parentBook = books.find((b) => b.id === doc.book_id);
-  checkBrowserBookUnlocked(parentBook);
+  if (parentBook) {
+    checkBrowserBookUnlocked(parentBook, cols);
+  } else if (doc.collection_id) {
+    checkBrowserCollectionUnlocked(cols.find((c) => c.id === doc.collection_id));
+  }
   if ((doc.password_hash || '').trim() && !getBrowserLocalCooldownUntil('doc', doc.id)) {
     throw new LogosLockError(`「${doc.title}」已设置密码锁定，请先输入密码解锁（解锁后 1 小时内免密）`, {
       target_type: 'doc',
@@ -217,6 +312,181 @@ $$
     localStorage.setItem(LOCAL_SEEDED_KEY, '1');
   },
 
+  async listCollections(): Promise<Collection[]> {
+    const native = getWailsApp();
+    if (native?.LocalListCollections) {
+      const list = await wrapWails(() => native.LocalListCollections!());
+      return list.map((c) => ({ ...c, storage: 'local' as const }));
+    }
+    if (isWebCloudOnlyClient()) return [];
+    this.seedIfEmpty();
+    const books = readBooks();
+    const docs = readDocs();
+    return readCollections().map((c) => sanitizeCollection(c, books, docs));
+  },
+
+  async createCollection(payload: { title: string; author?: string; cover?: string; description?: string; tags?: string[] }): Promise<Collection> {
+    const cleanCover = sanitizeCoverValue(payload.cover, '');
+    const native = getWailsApp();
+    if (native?.LocalCreateCollection) {
+      const c = await wrapWails(() => native.LocalCreateCollection!(payload.title, payload.author || '', cleanCover, payload.description || ''));
+      return { ...c, storage: 'local' };
+    }
+    const now = new Date().toISOString();
+    const cols = readCollections();
+    const title = (payload.title || '').trim() || '未命名合集';
+    const c: Collection = {
+      id: 'local_col_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      slug: title.replace(/[<>:"/\\|?*]+/g, '_'),
+      title,
+      author: (payload.author || '本地用户').trim(),
+      cover: cleanCover,
+      description: (payload.description || '').trim(),
+      tags: payload.tags || [],
+      sort_mode: 'manual',
+      book_count: 0,
+      doc_count: 0,
+      storage: 'local',
+      created_at: now,
+      updated_at: now,
+    };
+    writeCollections([c, ...cols]);
+    localStorage.setItem(LOCAL_SEEDED_KEY, '1');
+    return c;
+  },
+
+  async updateCollection(id: string, payload: { title?: string; author?: string; cover?: string; description?: string }): Promise<Collection> {
+    const native = getWailsApp();
+    if (native?.LocalUpdateCollection) {
+      const c = await wrapWails(() => native.LocalUpdateCollection!(id, payload.title || '', payload.author || '', payload.cover || '', payload.description || ''));
+      return { ...c, storage: 'local' };
+    }
+    const cols = readCollections();
+    const idx = cols.findIndex((c) => c.id === id);
+    if (idx < 0) throw new Error('本地合集不存在');
+    checkBrowserCollectionUnlocked(cols[idx]);
+    const updated: LocalCollectionRecord = {
+      ...cols[idx],
+      title: payload.title !== undefined ? payload.title : cols[idx].title,
+      author: payload.author !== undefined ? payload.author : cols[idx].author,
+      cover: payload.cover !== undefined ? payload.cover : cols[idx].cover,
+      description: payload.description !== undefined ? payload.description : cols[idx].description,
+      updated_at: new Date().toISOString(),
+      storage: 'local',
+    };
+    cols[idx] = updated;
+    writeCollections(cols);
+    return sanitizeCollection(updated, readBooks(), readDocs());
+  },
+
+  async deleteCollection(id: string, deleteContents: boolean): Promise<void> {
+    const native = getWailsApp();
+    if (native?.LocalDeleteCollection) {
+      await wrapWails(() => native.LocalDeleteCollection!(id, deleteContents));
+      return;
+    }
+    const cols = readCollections();
+    const target = cols.find((c) => c.id === id);
+    checkBrowserCollectionUnlocked(target);
+    const books = readBooks();
+    const docs = readDocs();
+    if (deleteContents) {
+      for (const b of books) {
+        if (b.collection_id === id) checkBrowserBookUnlocked(b, cols);
+      }
+      for (const d of docs) {
+        if (d.collection_id === id || books.some((b) => b.id === d.book_id && b.collection_id === id)) {
+          checkBrowserDocUnlocked(d, books, cols);
+        }
+      }
+      const removedBookIds = new Set(books.filter((b) => b.collection_id === id).map((b) => b.id));
+      removedBookIds.forEach((bid) => revokeBrowserLocalCooldown('book', bid));
+      docs
+        .filter((d) => d.collection_id === id || removedBookIds.has(d.book_id))
+        .forEach((d) => revokeBrowserLocalCooldown('doc', d.id));
+      writeBooks(books.filter((b) => b.collection_id !== id));
+      writeDocs(docs.filter((d) => d.collection_id !== id && !removedBookIds.has(d.book_id)));
+    } else {
+      writeBooks(books.map((b) => (b.collection_id === id ? { ...b, collection_id: '' } : b)));
+      writeDocs(docs.map((d) => (d.collection_id === id ? { ...d, collection_id: '' } : d)));
+    }
+    writeCollections(cols.filter((c) => c.id !== id));
+    revokeBrowserLocalCooldown('collection', id);
+  },
+
+  async setCollectionArchived(id: string, archived: boolean): Promise<Collection> {
+    const native = getWailsApp();
+    if (native?.LocalSetCollectionArchived) {
+      const c = await wrapWails(() => native.LocalSetCollectionArchived!(id, archived));
+      return { ...c, storage: 'local' };
+    }
+    const cols = readCollections();
+    const idx = cols.findIndex((c) => c.id === id);
+    if (idx < 0) throw new Error('本地合集不存在');
+    checkBrowserCollectionUnlocked(cols[idx]);
+    const now = new Date().toISOString();
+    const updated: LocalCollectionRecord = {
+      ...cols[idx],
+      archived,
+      archived_at: archived ? now : '',
+      updated_at: now,
+    };
+    cols[idx] = updated;
+    writeCollections(cols);
+    return sanitizeCollection(updated, readBooks(), readDocs());
+  },
+
+  async moveBookToCollection(bookId: string, collectionId: string): Promise<Book> {
+    const native = getWailsApp();
+    if (native?.LocalMoveBookToCollection) {
+      const b = await wrapWails(() => native.LocalMoveBookToCollection!(bookId, collectionId));
+      return { ...b, storage: 'local' };
+    }
+    const cols = readCollections();
+    if (collectionId) {
+      const targetCol = cols.find((c) => c.id === collectionId);
+      if (!targetCol) throw new Error('目标本地合集不存在');
+      checkBrowserCollectionUnlocked(targetCol);
+    }
+    const books = readBooks();
+    const idx = books.findIndex((b) => b.id === bookId);
+    if (idx < 0) throw new Error('本地书籍不存在');
+    checkBrowserBookUnlocked(books[idx], cols);
+    const updated: LocalBookRecord = { ...books[idx], collection_id: collectionId || '', updated_at: new Date().toISOString() };
+    books[idx] = updated;
+    writeBooks(books);
+    const docs = readDocs();
+    writeDocs(docs.map((d) => (d.book_id === bookId ? { ...d, collection_id: collectionId || '' } : d)));
+    return sanitizeBook(updated, docs, cols);
+  },
+
+  async batchMoveDocsToCollection(docIds: string[], collectionId: string): Promise<DocSummary[]> {
+    const native = getWailsApp();
+    if (native?.LocalMoveDocsToCollection) {
+      const list = await wrapWails(() => native.LocalMoveDocsToCollection!(docIds, collectionId));
+      return (list || []).map((d) => ({ ...d, storage: 'local' as const }));
+    }
+    const cols = readCollections();
+    if (collectionId) {
+      const targetCol = cols.find((c) => c.id === collectionId);
+      if (!targetCol) throw new Error('目标本地合集不存在');
+      checkBrowserCollectionUnlocked(targetCol);
+    }
+    const books = readBooks();
+    const docs = readDocs();
+    const set = new Set(docIds);
+    const moved: DocSummary[] = [];
+    const nextDocs = docs.map((d) => {
+      if (!set.has(d.id)) return d;
+      checkBrowserDocUnlocked(d, books, cols);
+      const upd: LocalDocRecord = { ...d, book_id: '', group_name: '', collection_id: collectionId || '', updated_at: new Date().toISOString() };
+      moved.push(sanitizeDoc(upd, books, true, cols));
+      return upd;
+    });
+    writeDocs(nextDocs);
+    return moved;
+  },
+
   async listBooks(): Promise<Book[]> {
     const native = getWailsApp();
     if (native?.LocalListBooks) {
@@ -226,22 +496,36 @@ $$
     if (isWebCloudOnlyClient()) return [];
     this.seedIfEmpty();
     const docs = readDocs();
-    return readBooks().map((b) => sanitizeBook(b, docs));
+    const cols = readCollections();
+    return readBooks().map((b) => sanitizeBook(b, docs, cols));
   },
 
-  async createBook(payload: { title: string; author?: string; cover?: string; description?: string; tags?: string[] }): Promise<Book> {
+  async createBook(payload: { collection_id?: string; title: string; author?: string; cover?: string; description?: string; tags?: string[] }): Promise<Book> {
     const cleanCover = sanitizeCoverValue(payload.cover, '');
     const native = getWailsApp();
+    if (payload.collection_id && native?.LocalCreateBookInCollection) {
+      const b = await wrapWails(() => native.LocalCreateBookInCollection!(payload.collection_id || '', payload.title, payload.author || '', cleanCover, payload.description || ''));
+      return { ...b, storage: 'local' };
+    }
     if (native?.LocalCreateBook) {
       const b = await wrapWails(() => native.LocalCreateBook!(payload.title, payload.author || '', cleanCover, payload.description || ''));
+      if (payload.collection_id && native?.LocalMoveBookToCollection) {
+        const moved = await wrapWails(() => native.LocalMoveBookToCollection!(b.id, payload.collection_id!));
+        return { ...moved, storage: 'local' };
+      }
       return { ...b, storage: 'local' };
     }
     const now = new Date().toISOString();
+    const cols = readCollections();
+    if (payload.collection_id) {
+      checkBrowserCollectionUnlocked(cols.find((c) => c.id === payload.collection_id));
+    }
     const books = readBooks();
     const title = (payload.title || '').trim() || '未命名书籍';
     const b: Book = {
       id: 'local_book_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       slug: title.replace(/[<>:"/\\|?*]+/g, '_'),
+      collection_id: payload.collection_id || undefined,
       title,
       author: (payload.author || '本地用户').trim(),
       cover: cleanCover,
@@ -375,6 +659,7 @@ $$
   },
 
   async createDoc(payload: {
+    collection_id?: string;
     book_id?: string;
     group_name?: string;
     path: string;
@@ -391,6 +676,20 @@ $$
     const derived = deriveUnifiedDocMeta(payload.content || '', payload.path || '', targetBook ? targetBook.slug : '', payload.title || '');
 
     const native = getWailsApp();
+    if (payload.collection_id && native?.LocalCreateDocInCollection) {
+      const d = await wrapWails(() =>
+        native.LocalCreateDocInCollection!(
+          payload.collection_id || '',
+          payload.book_id || '',
+          payload.group_name || '',
+          derived.path,
+          derived.title,
+          payload.content || '',
+          payload.tags || [],
+        ),
+      );
+      return { ...d, storage: 'local' };
+    }
     if (native?.LocalCreateDoc) {
       const d = await wrapWails(() =>
         native.LocalCreateDoc!(
@@ -402,11 +701,18 @@ $$
           payload.tags || [],
         ),
       );
+      if (payload.collection_id && !payload.book_id && native?.LocalMoveDocsToCollection) {
+        await wrapWails(() => native.LocalMoveDocsToCollection!([d.id], payload.collection_id!));
+        return { ...d, collection_id: payload.collection_id, storage: 'local' };
+      }
       return { ...d, storage: 'local' };
     }
+    const cols = readCollections();
     const rawBooks = readBooks();
     if (payload.book_id) {
-      checkBrowserBookUnlocked(rawBooks.find((b) => b.id === payload.book_id));
+      checkBrowserBookUnlocked(rawBooks.find((b) => b.id === payload.book_id), cols);
+    } else if (payload.collection_id) {
+      checkBrowserCollectionUnlocked(cols.find((c) => c.id === payload.collection_id));
     }
     const now = new Date().toISOString();
     const docs = readDocs();
@@ -419,6 +725,7 @@ $$
     const d: Document = {
       id: 'local_doc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       book_id: targetBook ? targetBook.id : '',
+      collection_id: targetBook ? targetBook.collection_id : (payload.collection_id || undefined),
       group_name: targetBook ? (payload.group_name || '').trim() : '',
       sort_order: maxOrd + 1,
       path: cleanPath,
@@ -433,7 +740,7 @@ $$
     };
     writeDocs([d, ...docs]);
     localStorage.setItem(LOCAL_SEEDED_KEY, '1');
-    return sanitizeDoc(d, rawBooks, true);
+    return sanitizeDoc(d, rawBooks, true, cols);
   },
 
   async updateDoc(
@@ -494,9 +801,13 @@ $$
       const sp = splitDerivedDocExt(finalPath);
       finalPath = `${sp.stem}-${docs[idx].id.slice(-4)}${sp.ext}`;
     }
+    const effBookObj = rawBooks.find((b) => b.id === nextBookId);
+    const wasInBook = !!(docs[idx].book_id || '').trim();
+    const nextColId = nextBookId ? (effBookObj?.collection_id || '') : (payload.book_id === '' && wasInBook ? '' : (docs[idx].collection_id || ''));
     const updated: LocalDocRecord = {
       ...docs[idx],
       book_id: nextBookId,
+      collection_id: nextColId,
       group_name: nextGroup,
       path: finalPath,
       title: derived.title,
@@ -698,6 +1009,26 @@ $$
     return out;
   },
 
+  async linkCollectionShare(colId: string, shareId: string, shareUpdatedAt: string): Promise<Collection> {
+    const native = getWailsApp();
+    if (native?.LocalLinkCollectionShare) {
+      const c = await wrapWails(() => native.LocalLinkCollectionShare!(colId, shareId, shareUpdatedAt));
+      return { ...c, storage: 'local' };
+    }
+    const cols = readCollections();
+    const idx = cols.findIndex((c) => c.id === colId);
+    if (idx < 0) throw new Error('本地合集不存在');
+    const updated: LocalCollectionRecord = {
+      ...cols[idx],
+      source_share_id: shareId,
+      source_share_updated_at: shareUpdatedAt,
+      storage: 'local',
+    };
+    cols[idx] = updated;
+    writeCollections(cols);
+    return sanitizeCollection(updated, readBooks(), readDocs());
+  },
+
   async linkBookShare(bookId: string, shareId: string, shareUpdatedAt: string): Promise<Book> {
     const native = getWailsApp();
     if (native?.LocalLinkBookShare) {
@@ -792,19 +1123,31 @@ $$
     const native = getWailsApp();
     if (native?.LocalUnlockBook) {
       const res = await wrapWails(() => native.LocalUnlockBook!(id, password));
-      return { book: { ...res.book, storage: 'local' }, unlocked_until: res.unlocked_until };
+      const b = ((res as any)?.book || res) as Book;
+      return { book: { ...b, storage: 'local' }, unlocked_until: b.unlocked_until || (res as any)?.unlocked_until || 0 };
     }
+    const cols = readCollections();
     const books = readBooks();
     const b = books.find((x) => x.id === id);
     if (!b) throw new Error('本地书籍不存在');
     const docs = readDocs();
     const existingHash = (b.password_hash || '').trim();
-    if (!existingHash) return { book: sanitizeBook(b, docs), unlocked_until: 0 };
+    if (!existingHash) {
+      const parentCol = cols.find((c) => c.id === b.collection_id);
+      if (parentCol && (parentCol.password_hash || '').trim()) {
+        if (!(await verifyBrowserLocalPassword(password, parentCol.password_hash || ''))) {
+          throw new Error('密码错误');
+        }
+        const until = grantBrowserLocalCooldown('collection', parentCol.id);
+        return { book: sanitizeBook(b, docs, cols), unlocked_until: until };
+      }
+      return { book: sanitizeBook(b, docs, cols), unlocked_until: 0 };
+    }
     if (!(await verifyBrowserLocalPassword(password, existingHash))) {
       throw new Error('密码错误');
     }
     const until = grantBrowserLocalCooldown('book', id);
-    return { book: sanitizeBook(b, docs), unlocked_until: until };
+    return { book: sanitizeBook(b, docs, cols), unlocked_until: until };
   },
 
   async relockBook(id: string): Promise<Book> {
@@ -870,8 +1213,10 @@ $$
     const native = getWailsApp();
     if (native?.LocalUnlockDoc) {
       const res = await wrapWails(() => native.LocalUnlockDoc!(id, password));
-      return { doc: { ...res.doc, storage: 'local' }, unlocked_until: res.unlocked_until };
+      const d = ((res as any)?.doc || res) as Document;
+      return { doc: { ...d, storage: 'local' }, unlocked_until: d.unlocked_until || (res as any)?.unlocked_until || 0 };
     }
+    const cols = readCollections();
     const books = readBooks();
     const docs = readDocs();
     const d = docs.find((x) => x.id === id);
@@ -879,15 +1224,21 @@ $$
     const existingHash = (d.password_hash || '').trim();
     if (existingHash && (await verifyBrowserLocalPassword(password, existingHash))) {
       const until = grantBrowserLocalCooldown('doc', id);
-      return { doc: sanitizeDoc(d, books, true), unlocked_until: until };
+      return { doc: sanitizeDoc(d, books, true, cols), unlocked_until: until };
     }
     const parentBook = books.find((b) => b.id === d.book_id);
     if (parentBook && (parentBook.password_hash || '').trim() && (await verifyBrowserLocalPassword(password, parentBook.password_hash || ''))) {
       const until = grantBrowserLocalCooldown('book', parentBook.id);
-      return { doc: sanitizeDoc(d, books, true), unlocked_until: until };
+      return { doc: sanitizeDoc(d, books, true, cols), unlocked_until: until };
     }
-    if (!existingHash && !(parentBook?.password_hash || '').trim()) {
-      return { doc: sanitizeDoc(d, books, true), unlocked_until: 0 };
+    const effColId = parentBook?.collection_id || d.collection_id || '';
+    const parentCol = cols.find((c) => c.id === effColId);
+    if (parentCol && (parentCol.password_hash || '').trim() && (await verifyBrowserLocalPassword(password, parentCol.password_hash || ''))) {
+      const until = grantBrowserLocalCooldown('collection', parentCol.id);
+      return { doc: sanitizeDoc(d, books, true, cols), unlocked_until: until };
+    }
+    if (!existingHash && !(parentBook?.password_hash || '').trim() && !(parentCol?.password_hash || '').trim()) {
+      return { doc: sanitizeDoc(d, books, true, cols), unlocked_until: 0 };
     }
     throw new Error('密码错误');
   },
@@ -905,17 +1256,106 @@ $$
     return sanitizeDoc(d, books, true);
   },
 
+  async setCollectionPassword(id: string, password: string, currentPassword = ''): Promise<Collection> {
+    const native = getWailsApp();
+    if (native?.LocalSetCollectionPassword) {
+      const c = await wrapWails(() => native.LocalSetCollectionPassword!(id, password, currentPassword));
+      return { ...c, storage: 'local' };
+    }
+    const cols = readCollections();
+    const idx = cols.findIndex((c) => c.id === id);
+    if (idx < 0) throw new Error('本地合集不存在');
+    const existingHash = (cols[idx].password_hash || '').trim();
+    if (existingHash && !(await verifyBrowserLocalPassword(currentPassword, existingHash))) {
+      throw new Error('原密码错误，无法修改合集密码');
+    }
+    const newHash = await hashBrowserLocalPassword(password);
+    revokeBrowserLocalCooldown('collection', id);
+    const updated: LocalCollectionRecord = { ...cols[idx], password_hash: newHash, updated_at: new Date().toISOString() };
+    cols[idx] = updated;
+    writeCollections(cols);
+    return sanitizeCollection(updated, readBooks(), readDocs());
+  },
+
+  async removeCollectionPassword(id: string, password: string): Promise<Collection> {
+    const native = getWailsApp();
+    if (native?.LocalRemoveCollectionPassword) {
+      const c = await wrapWails(() => native.LocalRemoveCollectionPassword!(id, password));
+      return { ...c, storage: 'local' };
+    }
+    const cols = readCollections();
+    const idx = cols.findIndex((c) => c.id === id);
+    if (idx < 0) throw new Error('本地合集不存在');
+    const existingHash = (cols[idx].password_hash || '').trim();
+    if (existingHash && !(await verifyBrowserLocalPassword(password, existingHash))) {
+      throw new Error('密码错误，无法移除合集密码');
+    }
+    revokeBrowserLocalCooldown('collection', id);
+    const updated: LocalCollectionRecord = { ...cols[idx], password_hash: '', updated_at: new Date().toISOString() };
+    cols[idx] = updated;
+    writeCollections(cols);
+    return sanitizeCollection(updated, readBooks(), readDocs());
+  },
+
+  async unlockCollection(id: string, password: string): Promise<{ collection: Collection; unlocked_until: number }> {
+    const native = getWailsApp();
+    if (native?.LocalUnlockCollection) {
+      const res = await wrapWails(() => native.LocalUnlockCollection!(id, password));
+      const c = ((res as any)?.collection || res) as Collection;
+      return { collection: { ...c, storage: 'local' }, unlocked_until: c.unlocked_until || 0 };
+    }
+    const cols = readCollections();
+    const c = cols.find((x) => x.id === id);
+    if (!c) throw new Error('本地合集不存在');
+    const existingHash = (c.password_hash || '').trim();
+    if (!existingHash) return { collection: sanitizeCollection(c, readBooks(), readDocs()), unlocked_until: 0 };
+    if (!(await verifyBrowserLocalPassword(password, existingHash))) {
+      throw new Error('密码错误');
+    }
+    const until = grantBrowserLocalCooldown('collection', id);
+    return { collection: sanitizeCollection(c, readBooks(), readDocs()), unlocked_until: until };
+  },
+
+  async relockCollection(id: string): Promise<Collection> {
+    const native = getWailsApp();
+    if (native?.LocalRelockCollection) {
+      const c = await wrapWails(() => native.LocalRelockCollection!(id));
+      return { ...c, storage: 'local' };
+    }
+    revokeBrowserLocalCooldown('collection', id);
+    const c = readCollections().find((x) => x.id === id);
+    if (!c) throw new Error('本地合集不存在');
+    return sanitizeCollection(c, readBooks(), readDocs());
+  },
+
+  async isCollectionShareProtected(id: string): Promise<boolean> {
+    const native = getWailsApp();
+    if (native?.LocalIsShareProtected) {
+      return wrapWails(() => native.LocalIsShareProtected!('collection', id));
+    }
+    const c = readCollections().find((x) => x.id === id);
+    if (c && (c.password_hash || '').trim()) return true;
+    const books = readBooks().filter((b) => b.collection_id === id);
+    if (books.some((b) => !!(b.password_hash || '').trim())) return true;
+    const bSet = new Set(books.map((b) => b.id));
+    return readDocs().some((d) => (d.collection_id === id || bSet.has(d.book_id)) && !!(d.password_hash || '').trim());
+  },
+
   async isDocShareProtected(id: string): Promise<boolean> {
     const native = getWailsApp();
     if (native?.LocalIsShareProtected) {
       return wrapWails(() => native.LocalIsShareProtected!('doc', id));
     }
+    const cols = readCollections();
     const books = readBooks();
     const d = readDocs().find((x) => x.id === id);
     if (!d) return false;
     if ((d.password_hash || '').trim()) return true;
     const parent = books.find((b) => b.id === d.book_id);
-    return !!(parent?.password_hash || '').trim();
+    if ((parent?.password_hash || '').trim()) return true;
+    const effColId = parent?.collection_id || d.collection_id || '';
+    const parentCol = cols.find((c) => c.id === effColId);
+    return !!(parentCol?.password_hash || '').trim();
   },
 
   async isBookShareProtected(id: string): Promise<boolean> {
@@ -923,8 +1363,13 @@ $$
     if (native?.LocalIsShareProtected) {
       return wrapWails(() => native.LocalIsShareProtected!('book', id));
     }
+    const cols = readCollections();
     const b = readBooks().find((x) => x.id === id);
     if (b && (b.password_hash || '').trim()) return true;
+    if (b?.collection_id) {
+      const pc = cols.find((c) => c.id === b.collection_id);
+      if ((pc?.password_hash || '').trim()) return true;
+    }
     return readDocs().some((d) => d.book_id === id && !!(d.password_hash || '').trim());
   },
 

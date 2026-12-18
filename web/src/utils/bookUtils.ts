@@ -1,4 +1,4 @@
-import { Book, DocSummary } from '../types';
+import { Book, Collection, DocSummary } from '../types';
 
 export const SIDEBAR_PAGE_SIZE = 12;
 export const BOOK_DOC_PAGE_SIZE = 12;
@@ -16,15 +16,26 @@ export function isCustomImageCover(cover?: string): boolean {
 }
 
 export function isDocEffectivelyArchived(
-  doc: { archived?: boolean; book_id?: string; storage?: string } | null | undefined,
+  doc: { archived?: boolean; book_id?: string; collection_id?: string; storage?: string } | null | undefined,
   books: Book[],
+  collections?: Collection[],
 ): boolean {
   if (!doc) return false;
   if (doc.archived) return true;
-  if (!doc.book_id) return false;
   const docStore = doc.storage || '';
-  const parent = books.find((b) => b.id === doc.book_id && (!docStore || !b.storage || b.storage === docStore));
-  return !!parent?.archived;
+  if (doc.book_id) {
+    const parent = books.find((b) => b.id === doc.book_id && (!docStore || !b.storage || b.storage === docStore));
+    if (parent?.archived) return true;
+    if (parent?.collection_id && collections?.length) {
+      const col = collections.find((c) => c.id === parent.collection_id && (!docStore || !c.storage || c.storage === docStore));
+      if (col?.archived) return true;
+    }
+  }
+  if (doc.collection_id && collections?.length) {
+    const col = collections.find((c) => c.id === doc.collection_id && (!docStore || !c.storage || c.storage === docStore));
+    if (col?.archived) return true;
+  }
+  return false;
 }
 
 export function sanitizeCoverValue(cover?: string, fallback = ''): string {

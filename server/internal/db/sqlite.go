@@ -764,10 +764,37 @@ func migrate(db *sql.DB) error {
 			PRIMARY KEY (user_id, tool_id)
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_toolbox_user ON toolbox_installs(user_id);`,
+		`CREATE TABLE IF NOT EXISTS collections (
+			id TEXT PRIMARY KEY,
+			owner_id TEXT NOT NULL DEFAULT '',
+			slug TEXT NOT NULL,
+			title TEXT NOT NULL,
+			author TEXT NOT NULL DEFAULT '',
+			cover TEXT NOT NULL DEFAULT '',
+			description TEXT NOT NULL DEFAULT '',
+			tags_json TEXT NOT NULL DEFAULT '[]',
+			sort_mode TEXT NOT NULL DEFAULT 'manual',
+			source_share_id TEXT NOT NULL DEFAULT '',
+			source_share_updated_at TEXT NOT NULL DEFAULT '',
+			archived INTEGER NOT NULL DEFAULT 0,
+			archived_at TEXT NOT NULL DEFAULT '',
+			password_hash TEXT NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_collections_owner ON collections(owner_id, archived, updated_at DESC);`,
 	} {
 		if _, err := db.Exec(stmt); err != nil {
 			return fmt.Errorf("migration v1.9.0 teaching failed: %w", err)
 		}
+	}
+	for _, alt := range []string{
+		`ALTER TABLE books ADD COLUMN collection_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE documents ADD COLUMN collection_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE share_items ADD COLUMN source_collection_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE share_items ADD COLUMN book_count INTEGER NOT NULL DEFAULT 0`,
+	} {
+		_, _ = db.Exec(alt)
 	}
 	return nil
 }

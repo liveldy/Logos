@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -24,51 +25,55 @@ import (
 const unifiedCloudServerURL = "https://logos.lmliheng.work"
 
 type LocalBook struct {
-	ID                   string   `json:"id"`
-	Slug                 string   `json:"slug"`
-	Title                string   `json:"title"`
-	Author               string   `json:"author"`
-	Cover                string   `json:"cover"`
-	Description          string   `json:"description"`
-	Tags                 []string `json:"tags"`
-	SortMode             string   `json:"sort_mode"`
-	DocCount             int      `json:"doc_count"`
-	Storage              string   `json:"storage"`
-	SourceShareID        string   `json:"source_share_id,omitempty"`
-	SourceShareUpdatedAt string   `json:"source_share_updated_at,omitempty"`
-	Archived             bool     `json:"archived,omitempty"`
-	ArchivedAt           string   `json:"archived_at,omitempty"`
-	HasPassword          bool     `json:"has_password,omitempty"`
-	Locked               bool     `json:"locked,omitempty"`
-	UnlockedUntil        int64    `json:"unlocked_until,omitempty"`
-	PasswordHash         string   `json:"password_hash,omitempty"`
-	CreatedAt            string   `json:"created_at"`
-	UpdatedAt            string   `json:"updated_at"`
+	ID                    string   `json:"id"`
+	Slug                  string   `json:"slug"`
+	CollectionID          string   `json:"collection_id,omitempty"`
+	Title                 string   `json:"title"`
+	Author                string   `json:"author"`
+	Cover                 string   `json:"cover"`
+	Description           string   `json:"description"`
+	Tags                  []string `json:"tags"`
+	SortMode              string   `json:"sort_mode"`
+	DocCount              int      `json:"doc_count"`
+	Storage               string   `json:"storage"`
+	SourceShareID         string   `json:"source_share_id,omitempty"`
+	SourceShareUpdatedAt  string   `json:"source_share_updated_at,omitempty"`
+	Archived              bool     `json:"archived,omitempty"`
+	ArchivedAt            string   `json:"archived_at,omitempty"`
+	HasPassword           bool     `json:"has_password,omitempty"`
+	CollectionHasPassword bool     `json:"collection_has_password,omitempty"`
+	Locked                bool     `json:"locked,omitempty"`
+	UnlockedUntil         int64    `json:"unlocked_until,omitempty"`
+	PasswordHash          string   `json:"password_hash,omitempty"`
+	CreatedAt             string   `json:"created_at"`
+	UpdatedAt             string   `json:"updated_at"`
 }
 
 type LocalDoc struct {
-	ID                   string   `json:"id"`
-	BookID               string   `json:"book_id"`
-	GroupName            string   `json:"group_name"`
-	SortOrder            int      `json:"sort_order"`
-	Path                 string   `json:"path"`
-	Title                string   `json:"title"`
-	Content              string   `json:"content"`
-	Tags                 []string `json:"tags"`
-	WordCount            int      `json:"word_count"`
-	UpdatedBy            string   `json:"updated_by"`
-	Storage              string   `json:"storage"`
-	SourceShareID        string   `json:"source_share_id,omitempty"`
-	SourceShareUpdatedAt string   `json:"source_share_updated_at,omitempty"`
-	Archived             bool     `json:"archived,omitempty"`
-	ArchivedAt           string   `json:"archived_at,omitempty"`
-	HasPassword          bool     `json:"has_password,omitempty"`
-	BookHasPassword      bool     `json:"book_has_password,omitempty"`
-	Locked               bool     `json:"locked,omitempty"`
-	UnlockedUntil        int64    `json:"unlocked_until,omitempty"`
-	PasswordHash         string   `json:"password_hash,omitempty"`
-	CreatedAt            string   `json:"created_at"`
-	UpdatedAt            string   `json:"updated_at"`
+	ID                    string   `json:"id"`
+	BookID                string   `json:"book_id"`
+	CollectionID          string   `json:"collection_id,omitempty"`
+	GroupName             string   `json:"group_name"`
+	SortOrder             int      `json:"sort_order"`
+	Path                  string   `json:"path"`
+	Title                 string   `json:"title"`
+	Content               string   `json:"content"`
+	Tags                  []string `json:"tags"`
+	WordCount             int      `json:"word_count"`
+	UpdatedBy             string   `json:"updated_by"`
+	Storage               string   `json:"storage"`
+	SourceShareID         string   `json:"source_share_id,omitempty"`
+	SourceShareUpdatedAt  string   `json:"source_share_updated_at,omitempty"`
+	Archived              bool     `json:"archived,omitempty"`
+	ArchivedAt            string   `json:"archived_at,omitempty"`
+	HasPassword           bool     `json:"has_password,omitempty"`
+	BookHasPassword       bool     `json:"book_has_password,omitempty"`
+	CollectionHasPassword bool     `json:"collection_has_password,omitempty"`
+	Locked                bool     `json:"locked,omitempty"`
+	UnlockedUntil         int64    `json:"unlocked_until,omitempty"`
+	PasswordHash          string   `json:"password_hash,omitempty"`
+	CreatedAt             string   `json:"created_at"`
+	UpdatedAt             string   `json:"updated_at"`
 }
 
 type LocalDocVersion struct {
@@ -81,11 +86,12 @@ type LocalDocVersion struct {
 }
 
 type vaultState struct {
-	Seeded    bool                         `json:"seeded"`
-	Books     []LocalBook                  `json:"books"`
-	Docs      []LocalDoc                   `json:"docs"`
-	Versions  map[string][]LocalDocVersion `json:"versions"`
-	Cooldowns map[string]int64             `json:"cooldowns,omitempty"`
+	Seeded      bool                         `json:"seeded"`
+	Collections []LocalCollection            `json:"collections,omitempty"`
+	Books       []LocalBook                  `json:"books"`
+	Docs        []LocalDoc                   `json:"docs"`
+	Versions    map[string][]LocalDocVersion `json:"versions"`
+	Cooldowns   map[string]int64             `json:"cooldowns,omitempty"`
 }
 
 type localArchivePolicy struct {
@@ -122,6 +128,7 @@ func (a *App) startup(ctx context.Context) {
 	a.winStatePath = resolveWindowStateFilePath()
 	a.lastWinState = loadSavedWindowStateFrom(a.winStatePath)
 	a.startWindowStateWatcher()
+	go a.cleanupStaleUpdateInstallers()
 	if !isPortableEdition {
 		a.initTrayAndNotify()
 	}
@@ -445,9 +452,19 @@ func isLocalDocArchived(st *vaultState, d LocalDoc) bool {
 	}
 	if st != nil && d.BookID != "" {
 		for _, b := range st.Books {
-			if b.ID == d.BookID && b.Archived {
-				return true
+			if b.ID == d.BookID {
+				if b.Archived {
+					return true
+				}
+				if b.CollectionID != "" && findLocalCollectionByID(st, b.CollectionID) != nil && findLocalCollectionByID(st, b.CollectionID).Archived {
+					return true
+				}
 			}
+		}
+	}
+	if st != nil && d.CollectionID != "" {
+		if c := findLocalCollectionByID(st, d.CollectionID); c != nil && c.Archived {
+			return true
 		}
 	}
 	return false
@@ -791,8 +808,10 @@ func (a *App) LocalUpdateDoc(id, bookID, groupName, docPath, title, content stri
 		return nil, lErr
 	}
 	targetBookID := old.BookID
+	targetColID := old.CollectionID
 	if bookID != "__KEEP__" {
 		targetBookID = bookID
+		targetColID = ""
 		if targetBookID != "" {
 			for _, b := range st.Books {
 				if b.ID == targetBookID {
@@ -803,8 +822,13 @@ func (a *App) LocalUpdateDoc(id, bookID, groupName, docPath, title, content stri
 					if lErr := a.checkLocalBookUnlockedLocked(st, &bCopy); lErr != nil {
 						return nil, lErr
 					}
+					targetColID = b.CollectionID
 				}
 			}
+		}
+	} else if targetBookID != "" {
+		if pb := findLocalBookByID(st, targetBookID); pb != nil {
+			targetColID = pb.CollectionID
 		}
 	}
 	targetGroup := old.GroupName
@@ -858,6 +882,7 @@ func (a *App) LocalUpdateDoc(id, bookID, groupName, docPath, title, content stri
 	updated := LocalDoc{
 		ID:                   old.ID,
 		BookID:               targetBookID,
+		CollectionID:         targetColID,
 		GroupName:            targetGroup,
 		SortOrder:            old.SortOrder,
 		Path:                 targetPath,
@@ -1287,17 +1312,87 @@ func (a *App) SaveFileAndReveal(filename string, b64Data string) (string, error)
 	return a.saveDownloadFile(filename, "logos_share.bin", false, b64Data)
 }
 
-// DownloadAndOpenUpdate downloads the latest desktop installer from the unified server or GitHub Releases and launches/reveals it (#13).
+func (a *App) updateDownloadDir() string {
+	base, err := os.UserConfigDir()
+	if err != nil || base == "" {
+		base = os.TempDir()
+	}
+	dir := filepath.Join(base, editionAppDataFolder, "updates")
+	_ = os.MkdirAll(dir, 0o755)
+	return dir
+}
+
+// GetUpdateDownloadDir returns the directory where in-app desktop update installers are cached.
+func (a *App) GetUpdateDownloadDir() string {
+	return a.updateDownloadDir()
+}
+
+var reUpdateInstallerVer = regexp.MustCompile(`(?i)^Logos-(?:Portable-)?v([0-9]+\.[0-9]+\.[0-9]+)(?:-Setup)?\.exe$`)
+
+func compareSimpleSemver(a, b string) int {
+	pa := strings.Split(strings.TrimPrefix(strings.TrimSpace(a), "v"), ".")
+	pb := strings.Split(strings.TrimPrefix(strings.TrimSpace(b), "v"), ".")
+	for i := 0; i < 3; i++ {
+		var va, vb int
+		if i < len(pa) {
+			va, _ = strconv.Atoi(strings.TrimSpace(pa[i]))
+		}
+		if i < len(pb) {
+			vb, _ = strconv.Atoi(strings.TrimSpace(pb[i]))
+		}
+		if va != vb {
+			if va > vb {
+				return 1
+			}
+			return -1
+		}
+	}
+	return 0
+}
+
+func (a *App) cleanupStaleUpdateInstallers() {
+	selfExe, _ := os.Executable()
+	selfAbs, _ := filepath.Abs(selfExe)
+
+	dirs := []string{a.updateDownloadDir()}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		dirs = append(dirs, filepath.Join(home, "Downloads", "Logos"))
+	}
+	for _, dir := range dirs {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, ent := range entries {
+			if ent.IsDir() {
+				continue
+			}
+			name := ent.Name()
+			m := reUpdateInstallerVer.FindStringSubmatch(name)
+			if len(m) < 2 {
+				continue
+			}
+			isPortFile := strings.Contains(strings.ToLower(name), "portable")
+			if isPortFile != isPortableEdition {
+				continue
+			}
+			if compareSimpleSemver(m[1], editionClientVersion) <= 0 {
+				cand := filepath.Join(dir, name)
+				if candAbs, err := filepath.Abs(cand); err == nil && selfAbs != "" && strings.EqualFold(candAbs, selfAbs) {
+					continue
+				}
+				_ = os.Remove(cand)
+			}
+		}
+	}
+}
+
+// DownloadAndOpenUpdate downloads the latest desktop installer from the unified server or GitHub Releases and launches/reveals it cleanly.
 func (a *App) DownloadAndOpenUpdate(url, filename string) (string, error) {
 	if !strings.HasPrefix(url, unifiedCloudServerURL+"/downloads/") && !strings.HasPrefix(url, "https://github.com/liveldy/Logos/") {
 		return "", fmt.Errorf("不受信任的更新下载地址")
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		home = os.TempDir()
-	}
-	dlDir := filepath.Join(home, "Downloads", "Logos")
-	_ = os.MkdirAll(dlDir, 0o755)
+	dlDir := a.updateDownloadDir()
 	clean := filepath.Base(strings.TrimSpace(filename))
 	if clean == "" || clean == "." {
 		clean = "Logos-vlatest-Setup.exe"
@@ -1354,8 +1449,10 @@ func (a *App) DownloadAndOpenUpdate(url, filename string) (string, error) {
 	a.emitUpdateDownloadProgress(clean, received, totalBytes, 100, true, "")
 
 	if !isPortableEdition && strings.HasSuffix(strings.ToLower(outPath), ".exe") {
-		launch := exec.Command(outPath)
-		_ = launch.Start()
+		if lErr := launchDetachedExecutable(outPath); lErr != nil {
+			_, _ = revealInWindowsExplorer(outPath, false)
+			return outPath, lErr
+		}
 	} else {
 		_, _ = revealInWindowsExplorer(outPath, false)
 	}

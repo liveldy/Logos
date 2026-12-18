@@ -67,7 +67,7 @@ import {
 import { api, DEFAULT_ARCHIVE_POLICY, loadReadingPrefs, loadUserLinguisticsPrefs, resolveArtifactUrl } from '../api';
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { formatCooldownRemaining } from '../services/localLock';
-import { ArchivePolicy, Book, CloudUser, DiagramEditTarget, DocSummary, Document, DocVersion, LinguisticsDisplayMode, ShareItem } from '../types';
+import { ArchivePolicy, Book, CloudUser, Collection, DiagramEditTarget, DocSummary, Document, DocVersion, LinguisticsDisplayMode, ShareItem } from '../types';
 import { CustomSelect } from './CustomSelect';
 import { ReadingInfoTarget } from './ReadingInfoModal';
 import {
@@ -282,7 +282,8 @@ export const MdDropImportModal: React.FC<MdDropImportModalProps> = ({
 };
 
 interface BookModalProps {
-  book?: Book | null;
+  entityKind?: 'book' | 'collection';
+  book?: Book | Collection | null;
   cloudUser?: CloudUser | null;
   defaultStorage?: 'local' | 'cloud';
   webCloudOnly?: boolean;
@@ -293,6 +294,7 @@ interface BookModalProps {
 }
 
 const BookModal: React.FC<BookModalProps> = ({
+  entityKind = 'book',
   book,
   cloudUser,
   defaultStorage = 'local',
@@ -302,6 +304,7 @@ const BookModal: React.FC<BookModalProps> = ({
   onSave,
   onDelete,
 }) => {
+  const isCol = entityKind === 'collection';
   const dialog = useDialog();
   const { tx } = useI18n();
   const [title, setTitle] = useState(book?.title || '');
@@ -331,11 +334,20 @@ const BookModal: React.FC<BookModalProps> = ({
   const askDeleteBook = async () => {
     if (!book || !onDelete) return;
     const picked = await dialog.choice({
-      title: tx('删除书籍', 'Delete Book'),
-      message: tx('删除《{{title}}》时，如何处理书籍内的文档？', 'How should documents inside "{{title}}" be handled?', { title: book.title }),
+      title: isCol ? tx('删除合集', 'Delete Collection') : tx('删除书籍', 'Delete Book'),
+      message: isCol
+        ? tx('删除合集《{{title}}》时，如何处理其中的书籍与文档？', 'How should books and documents inside "{{title}}" be handled?', { title: book.title })
+        : tx('删除《{{title}}》时，如何处理书籍内的文档？', 'How should documents inside "{{title}}" be handled?', { title: book.title }),
       options: [
-        { label: tx('仅删除书籍，保留内部文档', 'Delete book only and keep documents'), value: 'keep' },
-        { label: tx('递归删除书籍及所有内部文档', 'Delete book and all its documents'), value: 'recursive', variant: 'danger' },
+        {
+          label: isCol ? tx('仅删除合集，保留内部书籍与文档（移至根目录）', 'Delete collection only and move contents to root') : tx('仅删除书籍，保留内部文档', 'Delete book only and keep documents'),
+          value: 'keep',
+        },
+        {
+          label: isCol ? tx('递归删除合集及所有内部书籍与文档', 'Delete collection and all its books/docs') : tx('递归删除书籍及所有内部文档', 'Delete book and all its documents'),
+          value: 'recursive',
+          variant: 'danger',
+        },
       ],
     });
     if (picked === 'keep') {
@@ -351,7 +363,15 @@ const BookModal: React.FC<BookModalProps> = ({
     <div className="modal-backdrop">
       <div className="modal-card" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <h3 style={{ margin: 0 }}>{book ? tx('书籍属性', 'Book Properties') : tx('新建书籍', 'New Book')}</h3>
+          <h3 style={{ margin: 0 }}>
+            {book
+              ? isCol
+                ? tx('合集属性', 'Collection Properties')
+                : tx('书籍属性', 'Book Properties')
+              : isCol
+                ? tx('新建合集', 'New Collection')
+                : tx('新建书籍', 'New Book')}
+          </h3>
           <button className="btn btn-icon" onClick={onClose} title={tx('关闭', 'Close')} aria-label={tx('关闭', 'Close')}>
             <X size={16} />
           </button>
@@ -385,8 +405,8 @@ const BookModal: React.FC<BookModalProps> = ({
             </div>
           )}
           <div>
-            <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>{tx('书名', 'Title')}</label>
-            <input className="input" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder={tx('书籍名称', 'Book title')} />
+            <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>{isCol ? tx('合集名称', 'Collection Name') : tx('书名', 'Title')}</label>
+            <input className="input" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder={isCol ? tx('合集名称', 'Collection name') : tx('书籍名称', 'Book title')} />
           </div>
           <div>
             <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>{tx('作者', 'Author')}</label>
@@ -394,17 +414,17 @@ const BookModal: React.FC<BookModalProps> = ({
           </div>
           <div>
             <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>{tx('封面', 'Cover')}</label>
-            <BookCoverPicker cover={cover} title={title || tx('书籍', 'Book')} onChange={setCover} />
+            <BookCoverPicker cover={cover} title={title || (isCol ? tx('合集', 'Collection') : tx('书籍', 'Book'))} onChange={setCover} />
           </div>
           <div>
             <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>{tx('简介', 'Description')}</label>
-            <textarea className="textarea" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder={tx('书籍简介', 'Book description')} />
+            <textarea className="textarea" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder={isCol ? tx('合集简介', 'Collection description') : tx('书籍简介', 'Book description')} />
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
             {book && onDelete ? (
               <button type="button" className="btn btn-sm btn-danger" onClick={askDeleteBook}>
-                <Trash2 size={13} /> {tx('删除书籍', 'Delete Book')}
+                <Trash2 size={13} /> {isCol ? tx('删除合集', 'Delete Collection') : tx('删除书籍', 'Delete Book')}
               </button>
             ) : (
               <span />
@@ -420,6 +440,7 @@ const BookModal: React.FC<BookModalProps> = ({
 };
 
 interface SidebarProps {
+  collections?: Collection[];
   books: Book[];
   docs: DocSummary[];
   activeId: string;
@@ -429,13 +450,24 @@ interface SidebarProps {
   webCloudOnly?: boolean;
   myShares?: ShareItem[];
   shareItemsById?: Map<string, ShareItem>;
+  syncingCollectionId?: string;
   syncingBookId?: string;
   archivePolicy?: ArchivePolicy;
   onRequireAuth: () => void;
   onSearchChange: (q: string) => void;
   onSelectDoc: (id: string, storage?: 'local' | 'cloud') => void;
-  onNewDoc: (bookId?: string, storage?: 'local' | 'cloud', groupName?: string, docKind?: 'markdown' | 'resume' | 'plan') => void;
-  onCreateBook: (p: { title: string; author: string; cover: string; description: string; storage: 'local' | 'cloud' }) => Promise<void>;
+  onNewDoc: (bookId?: string, storage?: 'local' | 'cloud', groupName?: string, docKind?: 'markdown' | 'resume' | 'plan', collectionId?: string) => void;
+  onCreateCollection?: (p: { title: string; author: string; cover: string; description: string; storage: 'local' | 'cloud' }) => Promise<void>;
+  onUpdateCollection?: (id: string, p: { title: string; author: string; cover: string; description: string }, storage?: 'local' | 'cloud') => Promise<void>;
+  onDeleteCollection?: (id: string, deleteContents: boolean, storage?: 'local' | 'cloud') => Promise<void>;
+  onArchiveCollection?: (id: string, archived: boolean, storage?: 'local' | 'cloud') => Promise<void>;
+  onMoveBookToCollection?: (bookId: string, collectionId: string, storage?: 'local' | 'cloud') => Promise<void>;
+  onBatchMoveDocsToCollection?: (docs: DocSummary[], collectionId: string) => Promise<void>;
+  onManageCollectionPassword?: (col: Collection, mode: 'unlock' | 'set' | 'remove' | 'relock') => void;
+  onShareCollection?: (col: Collection) => void;
+  onPullCollectionShareUpdate?: (col: Collection) => Promise<void>;
+  onPushCollectionShareUpdate?: (col: Collection, linkedShare: ShareItem) => Promise<void>;
+  onCreateBook: (p: { collection_id?: string; title: string; author: string; cover: string; description: string; storage: 'local' | 'cloud' }) => Promise<void>;
   onUpdateBook: (id: string, p: { title: string; author: string; cover: string; description: string }, storage?: 'local' | 'cloud') => Promise<void>;
   onDeleteBook: (id: string, deleteDocs: boolean, storage?: 'local' | 'cloud') => Promise<void>;
   onReorderBookDocs: (bookId: string, docIds: string[], sortMode: 'manual' | 'name' | 'date', storage?: 'local' | 'cloud') => Promise<void>;
@@ -465,6 +497,7 @@ interface SidebarProps {
 }
 
 export const KnowledgeSidebar: React.FC<SidebarProps> = ({
+  collections = [],
   books,
   docs,
   activeId,
@@ -474,12 +507,23 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   webCloudOnly,
   myShares = [],
   shareItemsById,
+  syncingCollectionId,
   syncingBookId,
   archivePolicy = DEFAULT_ARCHIVE_POLICY,
   onRequireAuth,
   onSearchChange,
   onSelectDoc,
   onNewDoc,
+  onCreateCollection,
+  onUpdateCollection,
+  onDeleteCollection,
+  onArchiveCollection,
+  onMoveBookToCollection,
+  onBatchMoveDocsToCollection,
+  onManageCollectionPassword,
+  onShareCollection,
+  onPullCollectionShareUpdate,
+  onPushCollectionShareUpdate,
   onCreateBook,
   onUpdateBook,
   onDeleteBook,
@@ -515,6 +559,12 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   const [archivedOpen, setArchivedOpen] = useState<boolean>(() => loadArchivedDrawerOpen());
   const [draftFlags, setDraftFlags] = useState<Record<string, boolean>>(() => listDraftFlags());
   const [scope, setScope] = useState<'all' | 'local' | 'cloud'>(webCloudOnly ? 'cloud' : 'all');
+  const [showNewCollection, setShowNewCollection] = useState(false);
+  const [editingCollection, setEditingCollection] = useState<Collection | null>(null);
+  const [collectionCtxMenu, setCollectionCtxMenu] = useState<{ x: number; y: number; col: Collection } | null>(null);
+  const [newBookCollectionId, setNewBookCollectionId] = useState<string>('');
+  const [moveBookTarget, setMoveBookTarget] = useState<{ book: Book; collectionId: string } | null>(null);
+  const [moveCollectionChoice, setMoveCollectionChoice] = useState<string>('');
   const [showNewBook, setShowNewBook] = useState(false);
   const [newDocMenuOpen, setNewDocMenuOpen] = useState(false);
   const [editingBook, setEditingBook] = useState<Book | null>(null);
@@ -547,8 +597,9 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   const docCtxTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!bookCtxMenu && !groupCtxMenu && !docCtxMenu) return;
+    if (!collectionCtxMenu && !bookCtxMenu && !groupCtxMenu && !docCtxMenu) return;
     const close = () => {
+      setCollectionCtxMenu(null);
       setBookCtxMenu(null);
       setGroupCtxMenu(null);
       setDocCtxMenu(null);
@@ -562,7 +613,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
       window.removeEventListener('click', close);
       window.removeEventListener('keydown', onKey);
     };
-  }, [bookCtxMenu, groupCtxMenu, docCtxMenu]);
+  }, [collectionCtxMenu, bookCtxMenu, groupCtxMenu, docCtxMenu]);
 
   useEffect(() => {
     setExpanded(loadExpandedBooksMap());
@@ -588,10 +639,12 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
 
   const effectiveScope = IS_PORTABLE_EDITION ? 'local' : scope;
   const searching = !!searchQuery.trim();
+  const baseCollections = webCloudOnly ? collections : collections.filter((c) => effectiveScope === 'all' || (c.storage || 'local') === effectiveScope);
   const baseBooks = webCloudOnly ? books : books.filter((b) => effectiveScope === 'all' || (b.storage || 'local') === effectiveScope);
   const baseDocs = webCloudOnly ? docs : docs.filter((d) => effectiveScope === 'all' || (d.storage || 'local') === effectiveScope);
+  const filteredCollections = searching && !archivePolicy.allow_search ? baseCollections.filter((c) => !c.archived) : baseCollections;
   const filteredBooks = searching && !archivePolicy.allow_search ? baseBooks.filter((b) => !b.archived) : baseBooks;
-  const filteredDocs = searching && !archivePolicy.allow_search ? baseDocs.filter((d) => !isDocEffectivelyArchived(d, books)) : baseDocs;
+  const filteredDocs = searching && !archivePolicy.allow_search ? baseDocs.filter((d) => !isDocEffectivelyArchived(d, books, collections)) : baseDocs;
 
   const itemKey = (storage: string | undefined, id: string) => `${storage || 'local'}:${id}`;
   const selectedBooks = books.filter((b) => selectedBookKeys[itemKey(b.storage, b.id)]);
@@ -741,14 +794,38 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
     }
   };
 
+  const allColsByKey = new Map<string, Collection>();
+  for (const c of filteredCollections) {
+    allColsByKey.set(itemKey(c.storage, c.id), c);
+  }
+  const activeCollections = filteredCollections.filter((c) => !c.archived);
+  const archivedCollections = filteredCollections.filter((c) => !!c.archived);
+
   const allBooksByKey = new Map<string, Book>();
   for (const b of filteredBooks) {
     allBooksByKey.set(itemKey(b.storage, b.id), b);
   }
-  const activeBooks = filteredBooks.filter((b) => !b.archived);
-  const archivedBooks = filteredBooks.filter((b) => !!b.archived);
+  const booksByCollection = new Map<string, Book[]>();
+  const activeBooks: Book[] = [];
+  const archivedBooks: Book[] = [];
+  for (const b of filteredBooks) {
+    if (b.archived) {
+      archivedBooks.push(b);
+      continue;
+    }
+    const parentCol = b.collection_id ? allColsByKey.get(itemKey(b.storage, b.collection_id)) : undefined;
+    if (parentCol && !parentCol.archived) {
+      const ck = itemKey(parentCol.storage, parentCol.id);
+      const arr = booksByCollection.get(ck) || [];
+      arr.push(b);
+      booksByCollection.set(ck, arr);
+    } else if (!parentCol) {
+      activeBooks.push(b);
+    }
+  }
 
   const docsByBook = new Map<string, DocSummary[]>();
+  const docsByCollection = new Map<string, DocSummary[]>();
   const standaloneDocs: DocSummary[] = [];
   const archivedLooseDocs: DocSummary[] = [];
   for (const d of filteredDocs) {
@@ -768,10 +845,20 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
     } else if (d.archived) {
       archivedLooseDocs.push(d);
     } else {
-      standaloneDocs.push(d);
+      const parentCol = d.collection_id ? allColsByKey.get(itemKey(d.storage, d.collection_id)) : undefined;
+      if (parentCol) {
+        if (!parentCol.archived) {
+          const ck = itemKey(parentCol.storage, parentCol.id);
+          const arr = docsByCollection.get(ck) || [];
+          arr.push(d);
+          docsByCollection.set(ck, arr);
+        }
+      } else {
+        standaloneDocs.push(d);
+      }
     }
   }
-  const archivedTotalCount = archivedBooks.length + archivedLooseDocs.length;
+  const archivedTotalCount = archivedCollections.length + archivedBooks.length + archivedLooseDocs.length;
 
   const commitReorderMove = async (book: Book, orderedAll: DocSummary[], fromId: string, toId: string) => {
     if (!fromId || !toId || fromId === toId) return;
@@ -858,8 +945,8 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
     await onRenameBookGroup(b.id, oldName, next.trim(), b.storage || 'local');
   };
 
-  const renderCover = (book: Book) =>
-    isCustomImageCover(book.cover) ? <BookCoverThumb cover={book.cover} title={book.title} /> : null;
+  const renderCover = (book: { cover?: string; title: string }) =>
+    isCustomImageCover(book.cover) ? <BookCoverThumb cover={book.cover!} title={book.title} /> : null;
 
   const renderDocBtn = (
     d: DocSummary,
@@ -1078,6 +1165,24 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
           >
             <CheckSquare size={14} />
           </button>
+          {onCreateCollection && (
+            <button
+              type="button"
+              className="btn btn-sm btn-icon"
+              onClick={() => {
+                if (webCloudOnly && !cloudUser) {
+                  dialog.toast(tx('网页端游客无法新建合集，请先登录 Holos 账号', 'Web guests cannot create collections. Please sign in with Holos.'), 'warn');
+                  onRequireAuth();
+                  return;
+                }
+                setShowNewCollection(true);
+              }}
+              title={tx('新建合集', 'New Collection')}
+              aria-label={tx('新建合集', 'New Collection')}
+            >
+              <FolderPlus size={14} />
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-sm btn-icon"
@@ -1087,6 +1192,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 onRequireAuth();
                 return;
               }
+              setNewBookCollectionId('');
               setShowNewBook(true);
             }}
             title={tx('新建书籍', 'New Book')}
@@ -1466,10 +1572,113 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
               </div>
             );
           };
+          const renderCollectionCard = (c: Collection) => {
+            const cStorage = c.storage || 'local';
+            const cKey = itemKey(cStorage, c.id);
+            const colBooks = booksByCollection.get(cKey) || [];
+            const colDocs = docsByCollection.get(cKey) || [];
+            const open = isExpanded(`col:${c.id}`) || searching;
+            const remoteColShare = c.source_share_id ? shareItemsById?.get(c.source_share_id) : undefined;
+            const remoteColHasUpdate =
+              !!c.source_share_id &&
+              !!remoteColShare &&
+              hasRemoteShareUpdate(c.source_share_updated_at, remoteColShare.updated_at);
+            const openColMenuAt = (cx: number, cy: number) => {
+              const menuW = 220;
+              const menuH = 360;
+              setBookCtxMenu(null);
+              setGroupCtxMenu(null);
+              setDocCtxMenu(null);
+              setCollectionCtxMenu({
+                x: Math.min(cx, Math.max(8, window.innerWidth - menuW - 8)),
+                y: Math.min(cy, Math.max(8, window.innerHeight - menuH - 8)),
+                col: c,
+              });
+            };
+            return (
+              <div key={`col_${cKey}`} className={`book-card kb-collection-card ${c.archived ? 'kb-book-archived' : ''}`}>
+                <div
+                  className="book-card-head"
+                  onClick={() => {
+                    if (c.archived && !archivePolicy.allow_read_edit) {
+                      dialog.toast(tx('已归档合集禁止浏览或修改，请先取消归档', 'Archived collection cannot be opened. Unarchive it first.'), 'warn');
+                      return;
+                    }
+                    toggleBook(`col:${c.id}`);
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    openColMenuAt(e.clientX, e.clientY);
+                  }}
+                >
+                  {open ? <ChevronDown size={14} style={{ flexShrink: 0 }} /> : <ChevronRight size={14} style={{ flexShrink: 0 }} />}
+                  {isCustomImageCover(c.cover) ? renderCover(c) : <FolderOpen size={15} color="var(--accent)" style={{ flexShrink: 0 }} />}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                      <span style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {c.title}
+                      </span>
+                      {remoteColHasUpdate && (
+                        <span
+                          title={tx('共享区有新版本可同步（右键菜单更新）', 'Update available from Shared Zone (right-click to sync)')}
+                          style={{ width: 6, height: 6, borderRadius: 99, background: 'var(--accent)', flexShrink: 0 }}
+                        />
+                      )}
+                      {c.has_password && (
+                        <span
+                          className={`logos-lock-pill ${c.locked ? 'is-locked' : 'is-unlocked'}`}
+                          title={c.locked ? tx('合集已设密码锁定', 'Collection password locked') : formatCooldownRemaining(c.unlocked_until) || tx('已解锁（1小时内免密）', 'Unlocked (1h cooldown)')}
+                        >
+                          {c.locked ? <Lock size={10} /> : <Unlock size={10} />}
+                        </span>
+                      )}
+                      {!webCloudOnly && !IS_PORTABLE_EDITION && (
+                        <span style={{ fontSize: 10, color: cStorage === 'cloud' ? 'var(--accent)' : 'var(--text-faint)', display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
+                          {cStorage === 'cloud' ? <Cloud size={11} /> : <Laptop size={11} />}
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: 11, color: 'var(--text-faint)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {tx('合集 · {{b}} 书 {{d}} 篇', 'Collection · {{b}} books {{d}} docs', { b: colBooks.length || c.book_count || 0, d: colDocs.length || c.doc_count || 0 })}
+                    </div>
+                  </div>
+                  {c.archived && onArchiveCollection && (
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      className="kb-inline-restore-btn"
+                      title={tx('取消归档', 'Unarchive')}
+                      aria-label={tx('取消归档', 'Unarchive')}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void onArchiveCollection(c.id, false, cStorage);
+                      }}
+                    >
+                      <ArchiveRestore size={12} />
+                    </span>
+                  )}
+                </div>
+                {open && (
+                  <div className="kb-collection-children" style={{ paddingLeft: 12, paddingBottom: 4 }}>
+                    {colBooks.map((cb) => renderBookCard(cb))}
+                    {colDocs.map((cd) => renderDocBtn(cd))}
+                    {colBooks.length === 0 && colDocs.length === 0 && (
+                      <div style={{ fontSize: 11.5, color: 'var(--text-faint)', padding: '6px 10px' }}>
+                        {tx('空合集（右键可新建书籍或文档）', 'Empty collection (right-click to add book/doc)')}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          };
+
           const showArchivedDrawer = archivedTotalCount > 0;
           const isArchiveExpanded = archivedOpen || (searching && archivedTotalCount > 0);
           return (
             <>
+              {activeCollections.map((c) => renderCollectionCard(c))}
               {activeBooks.map((b) => renderBookCard(b))}
 
               {standaloneDocs.length > 0 && (
@@ -1479,7 +1688,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 </div>
               )}
 
-              {activeBooks.length === 0 && standaloneDocs.length === 0 && archivedTotalCount === 0 && (
+              {activeCollections.length === 0 && activeBooks.length === 0 && standaloneDocs.length === 0 && archivedTotalCount === 0 && (
                 <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-muted)', fontSize: 12.5 }}>
                   {(webCloudOnly || scope === 'cloud') && !cloudUser ? (
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
@@ -1514,6 +1723,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   </button>
                   {isArchiveExpanded && (
                     <div className="kb-archived-list">
+                      {archivedCollections.map((c) => renderCollectionCard(c))}
                       {archivedBooks.map((b) => renderBookCard(b))}
                       {archivedLooseDocs.map((d) => {
                         const pb = d.book_id ? allBooksByKey.get(itemKey(d.storage, d.book_id)) : undefined;
@@ -1531,12 +1741,175 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
         })()}
       </div>
 
+      {collectionCtxMenu && (() => {
+        const c = collectionCtxMenu.col;
+        const cStorage = c.storage || 'local';
+        const cKey = itemKey(cStorage, c.id);
+        const colBooks = booksByCollection.get(cKey) || [];
+        const colDocs = docsByCollection.get(cKey) || [];
+        const hasAnyContent = colBooks.length > 0 || colDocs.length > 0;
+        const linkedShare = findLinkedPublishedShare(myShares, cStorage, 'collection', c.id);
+        const colShareProtected = !!(
+          c.has_password ||
+          colBooks.some((cb) => cb.has_password || (docsByBook.get(cb.id) || []).some((ch) => ch.has_password)) ||
+          colDocs.some((cd) => cd.has_password)
+        );
+        const closeColMenu = () => setCollectionCtxMenu(null);
+        return (
+          <div
+            className="doc-ctx-menu"
+            style={{ position: 'fixed', left: collectionCtxMenu.x, top: collectionCtxMenu.y, zIndex: 1200 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {!c.archived && (
+              <>
+                <button
+                  type="button"
+                  className="doc-ctx-item"
+                  onClick={() => {
+                    closeColMenu();
+                    setNewBookCollectionId(c.id);
+                    setShowNewBook(true);
+                  }}
+                >
+                  <span className="doc-ctx-item-left"><BookPlus size={13} /> {tx('新建书籍到此合集', 'New Book in Collection')}</span>
+                </button>
+                <button
+                  type="button"
+                  className="doc-ctx-item"
+                  onClick={() => {
+                    closeColMenu();
+                    onNewDoc('', cStorage, '', 'markdown', c.id);
+                  }}
+                >
+                  <span className="doc-ctx-item-left"><FilePlus size={13} /> {tx('新建文档到此合集', 'New Doc in Collection')}</span>
+                </button>
+                {onUpdateCollection && (
+                  <button
+                    type="button"
+                    className="doc-ctx-item"
+                    onClick={() => {
+                      closeColMenu();
+                      setEditingCollection(c);
+                    }}
+                  >
+                    <span className="doc-ctx-item-left"><Edit3 size={13} /> {tx('编辑合集', 'Edit Collection')}</span>
+                  </button>
+                )}
+              </>
+            )}
+            {onArchiveCollection && (
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => {
+                  closeColMenu();
+                  void onArchiveCollection(c.id, !c.archived, cStorage);
+                }}
+              >
+                <span className="doc-ctx-item-left">
+                  {c.archived ? <ArchiveRestore size={13} /> : <Archive size={13} />}
+                  {c.archived ? ` ${tx('取消归档', 'Unarchive')}` : ` ${tx('归档合集', 'Archive Collection')}`}
+                </span>
+              </button>
+            )}
+            {!c.archived && !colShareProtected && onShareCollection && hasAnyContent && (
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => {
+                  closeColMenu();
+                  onShareCollection(c);
+                }}
+              >
+                <span className="doc-ctx-item-left"><Share2 size={13} /> {linkedShare ? tx('发布 / 更新共享', 'Publish / Update Share') : tx('发布共享', 'Share Collection')}</span>
+              </button>
+            )}
+            {!c.archived && !colShareProtected && linkedShare && onPushCollectionShareUpdate && hasAnyContent && (
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => {
+                  closeColMenu();
+                  void onPushCollectionShareUpdate(c, linkedShare);
+                }}
+              >
+                <span className="doc-ctx-item-left"><Upload size={13} /> {tx('同步更新原共享', 'Push Share Update')}</span>
+              </button>
+            )}
+            {onManageCollectionPassword && (
+              <>
+                <div className="doc-ctx-sep" />
+                {c.locked && (
+                  <button
+                    type="button"
+                    className="doc-ctx-item"
+                    onClick={() => {
+                      closeColMenu();
+                      onManageCollectionPassword(c, 'unlock');
+                    }}
+                  >
+                    <span className="doc-ctx-item-left"><Unlock size={13} /> {tx('输入密码解锁', 'Unlock Collection')}</span>
+                  </button>
+                )}
+                {c.has_password && !c.locked && (
+                  <button
+                    type="button"
+                    className="doc-ctx-item"
+                    onClick={() => {
+                      closeColMenu();
+                      onManageCollectionPassword(c, 'relock');
+                    }}
+                  >
+                    <span className="doc-ctx-item-left"><Lock size={13} /> {tx('立即锁定', 'Lock Now')}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="doc-ctx-item"
+                  onClick={() => {
+                    closeColMenu();
+                    onManageCollectionPassword(c, 'set');
+                  }}
+                >
+                  <span className="doc-ctx-item-left"><Lock size={13} /> {c.has_password ? tx('修改合集密码', 'Change Collection Password') : tx('设置合集密码', 'Set Collection Password')}</span>
+                </button>
+                {c.has_password && (
+                  <button
+                    type="button"
+                    className="doc-ctx-item"
+                    onClick={() => {
+                      closeColMenu();
+                      onManageCollectionPassword(c, 'remove');
+                    }}
+                  >
+                    <span className="doc-ctx-item-left"><ShieldOff size={13} /> {tx('移除合集密码', 'Remove Collection Password')}</span>
+                  </button>
+                )}
+              </>
+            )}
+            {!c.archived && c.source_share_id && onPullCollectionShareUpdate && (
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => {
+                  closeColMenu();
+                  void onPullCollectionShareUpdate(c);
+                }}
+              >
+                <span className="doc-ctx-item-left"><RefreshCw size={13} /> {tx('从共享区拉取更新', 'Pull Update from Share')}</span>
+              </button>
+            )}
+          </div>
+        );
+      })()}
+
       {bookCtxMenu && (() => {
         const b = bookCtxMenu.book;
         const bStorage = b.storage || 'local';
         const orderedAll = bookCtxMenu.orderedAll;
         const linkedShare = findLinkedPublishedShare(myShares, bStorage, 'book', b.id);
-        const bookShareProtected = !!(b.has_password || orderedAll.some((ch) => ch.has_password));
+        const bookShareProtected = !!(b.has_password || b.collection_has_password || orderedAll.some((ch) => ch.has_password));
         const closeMenu = () => setBookCtxMenu(null);
         return (
           <div
@@ -1576,6 +1949,18 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 >
                   <span className="doc-ctx-item-left"><Edit3 size={13} /> {tx('编辑书籍', 'Edit Book')}</span>
                 </button>
+                {onMoveBookToCollection && collections.some((c) => !c.archived && (c.storage || 'local') === bStorage) || b.collection_id ? (
+                  <button
+                    type="button"
+                    className="doc-ctx-item"
+                    onClick={() => {
+                      closeMenu();
+                      setMoveBookTarget({ book: b, collectionId: b.collection_id || '' });
+                    }}
+                  >
+                    <span className="doc-ctx-item-left"><FolderInput size={13} /> {tx('移动到合集', 'Move to Collection')}</span>
+                  </button>
+                ) : null}
               </>
             )}
             {onArchiveBook && (
@@ -1863,16 +2248,86 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
         );
       })()}
 
+      {showNewCollection && onCreateCollection && (
+        <BookModal
+          entityKind="collection"
+          cloudUser={cloudUser}
+          defaultStorage={targetStorage}
+          webCloudOnly={webCloudOnly}
+          onRequireAuth={onRequireAuth}
+          onClose={() => setShowNewCollection(false)}
+          onSave={onCreateCollection}
+        />
+      )}
+      {editingCollection && onUpdateCollection && (
+        <BookModal
+          entityKind="collection"
+          book={editingCollection}
+          cloudUser={cloudUser}
+          webCloudOnly={webCloudOnly}
+          onRequireAuth={onRequireAuth}
+          onClose={() => setEditingCollection(null)}
+          onSave={(p) => onUpdateCollection(editingCollection.id, p, editingCollection.storage || 'local')}
+          onDelete={onDeleteCollection ? (delContents) => onDeleteCollection(editingCollection.id, delContents, editingCollection.storage || 'local') : undefined}
+        />
+      )}
       {showNewBook && (
         <BookModal
           cloudUser={cloudUser}
           defaultStorage={targetStorage}
           webCloudOnly={webCloudOnly}
           onRequireAuth={onRequireAuth}
-          onClose={() => setShowNewBook(false)}
-          onSave={onCreateBook}
+          onClose={() => {
+            setShowNewBook(false);
+            setNewBookCollectionId('');
+          }}
+          onSave={(p) => onCreateBook({ ...p, collection_id: newBookCollectionId || undefined })}
         />
       )}
+      {moveBookTarget && onMoveBookToCollection && (() => {
+        const mb = moveBookTarget.book;
+        const mbStorage = mb.storage || 'local';
+        const candCols = collections.filter((c) => !c.archived && (webCloudOnly ? 'cloud' : c.storage || 'local') === mbStorage);
+        return (
+          <div className="modal-backdrop">
+            <div className="modal-card" style={{ width: 'min(420px, 92vw)' }} onClick={(e) => e.stopPropagation()}>
+              <div className="modal-head">
+                <span className="modal-title">{tx('移动书籍到合集', 'Move Book to Collection')}</span>
+                <button className="btn btn-icon" onClick={() => setMoveBookTarget(null)} aria-label={tx('关闭', 'Close')}><X size={16} /></button>
+              </div>
+              <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div>
+                  <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>{tx('目标合集', 'Target Collection')}</label>
+                  <CustomSelect
+                    className="select"
+                    sheetTitle={tx('选择目标合集', 'Select Collection')}
+                    value={moveBookTarget.collectionId}
+                    onChange={(e) => setMoveBookTarget({ book: mb, collectionId: e.target.value })}
+                  >
+                    <option value="">{tx('移出合集（根目录）', 'Remove from Collection (Root)')}</option>
+                    {candCols.map((c) => (
+                      <option key={c.id} value={c.id}>{c.title}</option>
+                    ))}
+                  </CustomSelect>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                  <button type="button" className="btn" onClick={() => setMoveBookTarget(null)}>{tx('取消', 'Cancel')}</button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={async () => {
+                      await onMoveBookToCollection(mb.id, moveBookTarget.collectionId, mbStorage);
+                      setMoveBookTarget(null);
+                    }}
+                  >
+                    {tx('确认移动', 'Confirm Move')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
       {editingBook && (
         <BookModal
           book={editingBook}
@@ -1888,8 +2343,8 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
       {docCtxMenu && (() => {
         const d = docCtxMenu.doc;
         const dStorage = d.storage || 'local';
-        const dLocked = isDocEffectivelyArchived(d, books) && !archivePolicy.allow_read_edit;
-        const docShareProtected = !!(d.has_password || d.book_has_password);
+        const dLocked = isDocEffectivelyArchived(d, books, collections) && !archivePolicy.allow_read_edit;
+        const docShareProtected = !!(d.has_password || d.book_has_password || d.collection_has_password);
         const linkedShare = findLinkedPublishedShare(myShares, dStorage, 'doc', d.id);
         const closeDocMenu = () => setDocCtxMenu(null);
         return (
@@ -2152,7 +2607,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                     ))}
                   </CustomSelect>
                 </div>
-                {moveBookChoice !== '' && (
+                {moveBookChoice !== '' ? (
                   <div>
                     <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
                       {tx('目标分组（留空表示散篇章节，不填或保留则输入分组名）', 'Target group (leave empty for ungrouped chapters)')}
@@ -2170,6 +2625,25 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                       ))}
                     </datalist>
                   </div>
+                ) : onBatchMoveDocsToCollection && !mixedStorage && (
+                  <div>
+                    <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>
+                      {tx('所属合集（可选）', 'Target Collection (Optional)')}
+                    </label>
+                    <CustomSelect
+                      className="select"
+                      sheetTitle={tx('选择目标合集', 'Select Target Collection')}
+                      value={moveCollectionChoice}
+                      onChange={(e) => setMoveCollectionChoice(e.target.value)}
+                    >
+                      <option value="">{tx('根目录（不放入合集）', 'Root (No Collection)')}</option>
+                      {collections
+                        .filter((c) => !c.archived && (webCloudOnly ? 'cloud' : c.storage || 'local') === singleStorage)
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>{c.title}</option>
+                        ))}
+                    </CustomSelect>
+                  </div>
                 )}
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
                   <button type="button" className="btn" disabled={batchBusy} onClick={() => setMoveTargetDocs(null)}>
@@ -2180,13 +2654,18 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                     className="btn btn-primary"
                     disabled={batchBusy}
                     onClick={async () => {
-                      if (!onBatchMoveDocs) return;
                       setBatchBusy(true);
                       try {
-                        const targetBookArg = moveBookChoice === '__KEEP__' ? undefined : moveBookChoice;
-                        const targetGroupArg = moveBookChoice === '' ? '' : moveGroupName.trim();
-                        await onBatchMoveDocs(moveTargetDocs, targetBookArg, targetGroupArg);
-                        setMoveTargetDocs(null);
+                        if (moveBookChoice === '' && onBatchMoveDocsToCollection) {
+                          await onBatchMoveDocsToCollection(moveTargetDocs, moveCollectionChoice);
+                          setMoveTargetDocs(null);
+                          setMoveCollectionChoice('');
+                        } else if (onBatchMoveDocs) {
+                          const targetBookArg = moveBookChoice === '__KEEP__' ? undefined : moveBookChoice;
+                          const targetGroupArg = moveBookChoice === '' ? '' : moveGroupName.trim();
+                          await onBatchMoveDocs(moveTargetDocs, targetBookArg, targetGroupArg);
+                          setMoveTargetDocs(null);
+                        }
                       } finally {
                         setBatchBusy(false);
                       }
@@ -4711,7 +5190,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                   </button>
                 );
               })()}
-              {!IS_PORTABLE_EDITION && onShareDoc && !doc.has_password && !doc.book_has_password && !books.find((b) => b.id === (bookId || doc.book_id))?.has_password && (
+              {!IS_PORTABLE_EDITION && onShareDoc && !doc.has_password && !doc.book_has_password && !doc.collection_has_password && !books.find((b) => b.id === (bookId || doc.book_id))?.has_password && !books.find((b) => b.id === (bookId || doc.book_id))?.collection_has_password && (
                 <button
                   className="btn btn-sm btn-icon-only icon-tip-btn"
                   data-tip={tx('发布共享', 'Share')}
@@ -4868,7 +5347,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                       <AtSign size={14} /> {tx('引用至助手', 'Reference in Chat')}
                     </button>
                   )}
-                  {!IS_PORTABLE_EDITION && onShareDoc && !doc.has_password && !doc.book_has_password && !books.find((b) => b.id === (bookId || doc.book_id))?.has_password && (
+                  {!IS_PORTABLE_EDITION && onShareDoc && !doc.has_password && !doc.book_has_password && !doc.collection_has_password && !books.find((b) => b.id === (bookId || doc.book_id))?.has_password && !books.find((b) => b.id === (bookId || doc.book_id))?.collection_has_password && (
                     <button
                       type="button"
                       onClick={() => {

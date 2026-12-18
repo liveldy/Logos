@@ -179,6 +179,9 @@ func main() {
 
 	shareMgr := share.NewManager(store, cfg, kbMgr, authSvc, bus.Publish)
 	_ = shareMgr.EnsureShareAPIToken()
+	if _, err := shareMgr.EnsureOfficialDocsCollection(); err != nil {
+		log.Printf("[share] warning: ensure official docs collection: %v", err)
+	}
 	shareMgr.SyncAllApprovedContributions()
 	asst.SetShareManager(aiShareAdapter{mgr: shareMgr})
 

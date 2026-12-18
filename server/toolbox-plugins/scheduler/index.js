@@ -618,7 +618,7 @@ e.CalendarCheck;
 e.CalendarCheck2;
 e.CalendarCheck2Icon;
 e.CalendarCheckIcon;
-const xo = e.CalendarClock;
+e.CalendarClock;
 e.CalendarClockIcon;
 e.CalendarCog;
 e.CalendarCogIcon;
@@ -743,7 +743,7 @@ e.Check;
 e.CheckCheck;
 e.CheckCheckIcon;
 e.CheckCircle;
-const Eo = e.CheckCircle2;
+const xo = e.CheckCircle2;
 e.CheckCircle2Icon;
 e.CheckCircleIcon;
 e.CheckIcon;
@@ -927,7 +927,7 @@ e.ClipboardType;
 e.ClipboardTypeIcon;
 e.ClipboardX;
 e.ClipboardXIcon;
-const Go = e.Clock;
+const Eo = e.Clock;
 e.Clock1;
 e.Clock10;
 e.Clock10Icon;
@@ -1222,7 +1222,7 @@ e.EclipseIcon;
 e.Edit;
 e.Edit2;
 e.Edit2Icon;
-const No = e.Edit3;
+const Go = e.Edit3;
 e.Edit3Icon;
 e.EditIcon;
 e.Egg;
@@ -1741,7 +1741,7 @@ e.Hexagon;
 e.HexagonIcon;
 e.Highlighter;
 e.HighlighterIcon;
-const zo = e.History;
+const No = e.History;
 e.HistoryIcon;
 e.Home;
 e.HomeIcon;
@@ -4229,7 +4229,7 @@ e.PlaneLanding;
 e.PlaneLandingIcon;
 e.PlaneTakeoff;
 e.PlaneTakeoffIcon;
-const Wo = e.Play;
+const zo = e.Play;
 e.PlayCircle;
 e.PlayCircleIcon;
 e.PlayIcon;
@@ -4265,7 +4265,7 @@ e.Popsicle;
 e.PopsicleIcon;
 e.PoundSterling;
 e.PoundSterlingIcon;
-const Vo = e.Power;
+const Wo = e.Power;
 e.PowerCircle;
 e.PowerCircleIcon;
 e.PowerIcon;
@@ -4351,7 +4351,7 @@ e.RefreshCcw;
 e.RefreshCcwDot;
 e.RefreshCcwDotIcon;
 e.RefreshCcwIcon;
-const Xo = e.RefreshCw;
+const Vo = e.RefreshCw;
 e.RefreshCwIcon;
 e.RefreshCwOff;
 e.RefreshCwOffIcon;
@@ -4528,7 +4528,7 @@ e.SheetIcon;
 e.Shell;
 e.ShellIcon;
 e.Shield;
-const $o = e.ShieldAlert;
+const Xo = e.ShieldAlert;
 e.ShieldAlertIcon;
 e.ShieldBan;
 e.ShieldBanIcon;
@@ -4649,7 +4649,7 @@ e.Spade;
 e.SpadeIcon;
 e.Sparkle;
 e.SparkleIcon;
-const Ko = e.Sparkles;
+const $o = e.Sparkles;
 e.SparklesIcon;
 e.Speaker;
 e.SpeakerIcon;
@@ -5000,7 +5000,7 @@ e.TrainTrackIcon;
 e.TramFront;
 e.TramFrontIcon;
 e.Trash;
-const Zo = e.Trash2;
+const Ko = e.Trash2;
 e.Trash2Icon;
 e.TrashIcon;
 e.TreeDeciduous;
@@ -5181,7 +5181,7 @@ e.Volume2Icon;
 e.VolumeIcon;
 e.VolumeOff;
 e.VolumeOffIcon;
-const Jo = e.VolumeX;
+e.VolumeX;
 e.VolumeXIcon;
 e.Vote;
 e.VoteIcon;
@@ -5253,7 +5253,7 @@ e.WrapText;
 e.WrapTextIcon;
 e.Wrench;
 e.WrenchIcon;
-const Qo = e.X;
+const Zo = e.X;
 e.XCircle;
 e.XCircleIcon;
 e.XIcon;
@@ -5298,7 +5298,7 @@ r.downloadUrlAsFile;
 r.ensureNativeToolboxPackages;
 r.getActiveAccountId;
 r.getAuthHeaders;
-const Yo = r.getAuthToken;
+const Jo = r.getAuthToken;
 r.getClientId;
 r.getDefaultServerUrl;
 r.getEffectiveMetaSearchEngines;
@@ -5315,7 +5315,7 @@ r.loadAssistantGlobalPrompt;
 r.loadAssistantSkills;
 r.loadFeatureModelRoutesPrefs;
 r.loadMetaSearchPrefs;
-const jo = r.loadModelLibraryPrefs;
+const Qo = r.loadModelLibraryPrefs;
 r.loadNotificationPrefs;
 r.loadReadingPrefs;
 r.loadUserLinguisticsPrefs;
@@ -5326,7 +5326,7 @@ r.parseSkillFileToItems;
 r.peekHolosOAuthTx;
 r.removeNativeToolboxPackages;
 r.resolveArtifactUrl;
-const ei = r.resolveLLMForFeature;
+const Yo = r.resolveLLMForFeature;
 r.resolvePublicAddFriendUrl;
 r.resolvePublicOrigin;
 r.resolvePublicShareUrl;
@@ -5353,7 +5353,7 @@ var no;
 const H = ((no = globalThis.__LOGOS_HOST__) == null ? void 0 : no["src/config/edition"]) || {};
 H.EDITION_APP_VERSION;
 H.FORMAL_APP_VERSION;
-const oi = H.IS_PORTABLE_EDITION;
+const jo = H.IS_PORTABLE_EDITION;
 H.PORTABLE_APP_VERSION;
 H.storagePrefix;
 var ao;
@@ -5367,19 +5367,19 @@ b.saveCustomLanguagePack;
 b.saveStoredLocale;
 b.translateKey;
 b.translateText;
-const ii = b.useI18n;
+const ei = b.useI18n;
 var ro;
 const ce = ((ro = globalThis.__LOGOS_HOST__) == null ? void 0 : ro["src/utils/ringtone"]) || {}, Je = ce.RINGTONE_META, j = ce.playRingtone, ee = ce.unlockRingtoneAudio;
 var to;
-const p = ((to = globalThis.__LOGOS_HOST__) == null ? void 0 : to["src/utils/schedulerLocal"]) || {}, ci = p.appendLocalSchedulerLog;
+const p = ((to = globalThis.__LOGOS_HOST__) == null ? void 0 : to["src/utils/schedulerLocal"]) || {}, oi = p.appendLocalSchedulerLog;
 p.buildTaskFromPlanBindDetail;
-const Qe = p.clearSchedulerStoppedFlag, ni = p.computeLocalNextRunAt;
+const Qe = p.clearSchedulerStoppedFlag, ii = p.computeLocalNextRunAt;
 p.deriveCronExprFromTask;
-const ai = p.isSchedulerStoppedByUser, ri = p.loadLocalSchedulerLogs, ti = p.loadLocalSchedulerTasks;
+const ci = p.isSchedulerStoppedByUser, ni = p.loadLocalSchedulerLogs, ai = p.loadLocalSchedulerTasks;
 p.normalizeLocalTask;
-const li = p.removeLocalSchedulerTask;
+const ri = p.removeLocalSchedulerTask;
 p.saveLocalSchedulerTasks;
-const di = p.syncTasksToNativeHost, ui = p.triggerCompleteProgramExit, oe = p.upsertLocalSchedulerTask, si = p.validateCronExpr;
+const ti = p.syncTasksToNativeHost, li = p.triggerCompleteProgramExit, oe = p.upsertLocalSchedulerTask, di = p.validateCronExpr;
 var lo;
 const s = ((lo = globalThis.__LOGOS_HOST__) == null ? void 0 : lo["src/utils/bookUtils"]) || {};
 s.BOOK_DOC_PAGE_SIZE;
@@ -5397,7 +5397,7 @@ s.groupConsecutiveDocs;
 s.hasPlanDocSuffix;
 s.hasResumeDocSuffix;
 s.isCustomImageCover;
-const Li = s.isDocEffectivelyArchived;
+const ui = s.isDocEffectivelyArchived;
 s.nextUntitledDocTitle;
 s.sanitizeCoverValue;
 s.sanitizeDocFileStem;
@@ -5409,22 +5409,22 @@ const ne = ((uo = globalThis.__LOGOS_HOST__) == null ? void 0 : uo["src/services
 ne.hasDesktopNativeVault;
 ne.isWebCloudOnlyClient;
 var so;
-const Ii = ((so = globalThis.__LOGOS_HOST__) == null ? void 0 : so["src/components/CustomSelect"]) || {}, y = Ii.CustomSelect;
+const si = ((so = globalThis.__LOGOS_HOST__) == null ? void 0 : so["src/components/CustomSelect"]) || {}, y = si.CustomSelect;
 var Lo;
 const Io = ((Lo = globalThis.__LOGOS_HOST__) == null ? void 0 : Lo["src/components/DialogContext"]) || {};
 Io.DialogProvider;
-const Ci = Io.useDialog, gi = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"], pi = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], je = [
+const Li = Io.useDialog, Ii = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"], Ci = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], je = [
   { id: "assistant_done", zh: "Logos AI 助手完成工作时", en: "When Logos Assistant Finishes" },
   { id: "doc_convert_done", zh: "文档转换任务完成时", en: "When Document Conversion Completes" },
   { id: "diagram_render_done", zh: "科学绘图渲染完成时", en: "When Diagram Render Completes" },
   { id: "planner_due", zh: "计划表关联项目到期时", en: "When Linked Plan Item Is Due" }
-], hi = [
+], gi = [
   { value: "Asia/Shanghai", label: "Asia/Shanghai (UTC+8)" },
   { value: "UTC", label: "UTC (GMT+0)" },
   { value: "Asia/Tokyo", label: "Asia/Tokyo (UTC+9)" },
   { value: "America/New_York", label: "America/New_York" },
   { value: "Europe/London", label: "Europe/London" }
-], Si = () => ({
+], pi = () => ({
   title: "",
   description: "",
   enabled: !0,
@@ -5464,7 +5464,7 @@ function U(g) {
     minute: "2-digit"
   });
 }
-const fi = ({
+const hi = ({
   ownerKey: g = "guest",
   cloudUser: O,
   docs: ae,
@@ -5474,8 +5474,8 @@ const fi = ({
   onSendToAssistant: x
 }) => {
   var ke, we, Pe, Ae, ye, be, De, Be, Fe, Te, Me, ve, Re, qe;
-  const { lang: de } = ii(), i = V((o, t) => de === "zh-CN" ? o : t, [de]), I = Ci(), P = !oi && !!(O != null && O.id), [E, ue] = f("tasks"), [F, Co] = f([]), [$, go] = f([]), [se, Le] = f(!1), [Ie, Ce] = f(""), [T, po] = f(""), [G, K] = f(() => ai()), [n, d] = f(null), [ge, pe] = f(!1), [he, ho] = f([]), [Se, So] = f([]), [fo, mo] = f(""), fe = typeof window < "u" && !!((ke = window.LogosAndroidBridge) != null && ke.syncSchedulerTasks), ko = typeof window < "u" && !!((Ae = (Pe = (we = window.go) == null ? void 0 : we.main) == null ? void 0 : Pe.App) != null && Ae.SyncDesktopSchedulerTasks), N = X(
-    () => ae.filter((o) => !(!te && Li(o, re))),
+  const { lang: de } = ei(), i = V((o, t) => de === "zh-CN" ? o : t, [de]), I = Li(), P = !jo && !!(O != null && O.id), [E, ue] = f("tasks"), [F, Co] = f([]), [$, go] = f([]), [se, Le] = f(!1), [Ie, Ce] = f(""), [T, po] = f(""), [G, K] = f(() => ci()), [n, d] = f(null), [ge, pe] = f(!1), [he, ho] = f([]), [Se, So] = f([]), [fo, mo] = f(""), fe = typeof window < "u" && !!((ke = window.LogosAndroidBridge) != null && ke.syncSchedulerTasks), ko = typeof window < "u" && !!((Ae = (Pe = (we = window.go) == null ? void 0 : we.main) == null ? void 0 : Pe.App) != null && Ae.SyncDesktopSchedulerTasks), N = X(
+    () => ae.filter((o) => !(!te && ui(o, re))),
     [te, re, ae]
   ), D = V(async () => {
     var o, t, u, S;
@@ -5489,8 +5489,8 @@ const fi = ({
         ]);
         L = C, A = m;
       } else {
-        L = ti(g);
-        const C = ri(g);
+        L = ai(g);
+        const C = ni(g);
         A = T ? C.filter((m) => m.task_id === T) : C;
       }
       const M = [];
@@ -5517,7 +5517,7 @@ const fi = ({
       const z = [...v, ...A].sort(
         (C, m) => String(m.triggered_at || "").localeCompare(String(C.triggered_at || ""))
       );
-      Co(L), go(z.slice(0, 150)), di(L, P ? Yo() : "", G);
+      Co(L), go(z.slice(0, 150)), ti(L, P ? Jo() : "", G);
     } catch (L) {
       I.toast((L == null ? void 0 : L.message) || i("读取定时任务失败", "Failed to load scheduler"), "error");
     } finally {
@@ -5534,7 +5534,7 @@ const fi = ({
   }, [D]);
   const wo = V(async () => {
     try {
-      So(jo());
+      So(Qo());
     } catch {
     }
     if (P)
@@ -5556,7 +5556,7 @@ const fi = ({
         }
       });
     else {
-      const u = Si();
+      const u = pi();
       (t = N[0]) != null && t.id && (u.action_config = { ...u.action_config || {}, doc_target: N[0].id }), d(u);
     }
   }, Po = async (o) => {
@@ -5567,7 +5567,7 @@ const fi = ({
         return;
       }
       if (n.trigger_type === "time" && n.schedule_mode === "cron") {
-        const u = si(n.cron_expr || "");
+        const u = di(n.cron_expr || "");
         if (!u.valid) {
           I.toast(i(`Cron 表达式无效: ${u.error}`, `Invalid Cron: ${u.error}`), "error");
           return;
@@ -5599,7 +5599,7 @@ const fi = ({
       danger: !0
     }))
       try {
-        P ? await q.deleteSchedulerTask(o.id) : li(g, o.id), I.toast(i("已删除任务", "Task deleted"), "success"), await D();
+        P ? await q.deleteSchedulerTask(o.id) : ri(g, o.id), I.toast(i("已删除任务", "Task deleted"), "success"), await D();
       } catch (u) {
         I.toast((u == null ? void 0 : u.message) || i("删除失败", "Failed to delete"), "error");
       }
@@ -5615,7 +5615,7 @@ const fi = ({
         } else if (o.action_type === "process_doc") {
           const h = ((k = o.action_config) == null ? void 0 : k.doc_target) || "", w = await Ye.getDoc(h);
           if (!w) throw new Error(i("未找到目标本地文档", "Local document not found"));
-          const B = ei("assistant", (_ = o.action_config) != null && _.model_profile_id ? { profile_id: o.action_config.model_profile_id } : void 0);
+          const B = Yo("assistant", (_ = o.action_config) != null && _.model_profile_id ? { profile_id: o.action_config.model_profile_id } : void 0);
           if (!(B != null && B.api_key) || !(B != null && B.base_url))
             throw new Error(i("尚未配置本地模型 API 密钥", "No AI API key configured"));
           const R = ((Oe = o.action_config) == null ? void 0 : Oe.doc_operation) || "summarize", qo = R === "translate" ? "请高质量翻译以下 Markdown 文档并保留结构与数学/图表块，直接输出译文。" : R === "polish" ? "请润色以下 Markdown 文档逻辑与表达并直接输出全文。" : R === "custom" ? "请按要求处理下列 Markdown 文档并输出最终内容。" : "请提炼下列 Markdown 文档的核心要点与待办清单，输出精炼摘要。", Oo = ((_e = o.action_config) != null && _e.prompt ? `附加指令：${o.action_config.prompt}
@@ -5672,12 +5672,12 @@ ${W}
         triggered_at: S,
         finished_at: (/* @__PURE__ */ new Date()).toISOString()
       };
-      if (ci(g, z), oe(g, {
+      if (oi(g, z), oe(g, {
         ...o,
         last_run_at: S,
         last_status: v,
         run_count: (o.run_count || 0) + 1,
-        next_run_at: o.schedule_mode === "once" ? "" : ni({ ...o, enabled: o.enabled }),
+        next_run_at: o.schedule_mode === "once" ? "" : ii({ ...o, enabled: o.enabled }),
         enabled: o.schedule_mode === "once" && t !== "manual" ? !1 : o.enabled
       }), o.notify_enabled) {
         o.sound_enabled && o.ringtone !== "silent" && j(o.ringtone);
@@ -5718,7 +5718,7 @@ ${W}
         "Closing the window/tray or swiping away the mobile card keeps scheduled tasks running in the background. Completely exiting terminates the background daemon and closes the app until next launch. Continue?"
       ),
       danger: !0
-    }) && (K(!0), I.toast(i("正在停止后台定时守护并退出程序…", "Stopping background daemon and exiting…"), "info"), await ui());
+    }) && (K(!0), I.toast(i("正在停止后台定时守护并退出程序…", "Stopping background daemon and exiting…"), "info"), await li());
   }, Fo = (o) => {
     var u, S;
     if (o.trigger_type === "event") {
@@ -5779,14 +5779,12 @@ ${W}
         children: [
           /* @__PURE__ */ a("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }, children: [
             /* @__PURE__ */ a("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
-              /* @__PURE__ */ c(xo, { size: 18, color: "var(--accent)" }),
-              /* @__PURE__ */ c("strong", { style: { fontSize: 15 }, children: i("定时任务与后台自动化", "Scheduled Tasks") }),
               /* @__PURE__ */ c("span", { className: `badge ${G ? "" : "badge-ok"}`, children: G ? i("已完全停止", "Stopped") : P ? i("云端 + 本地双端守护中", "Cloud + Device Guarded") : i("本地定时引擎守护中", "Local Guarded") }),
               /* @__PURE__ */ c("span", { className: "badge", children: i(`${F.filter((o) => o.enabled).length}/${F.length} 启用`, `${F.filter((o) => o.enabled).length}/${F.length} Active`) })
             ] }),
             /* @__PURE__ */ a("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }, children: [
               /* @__PURE__ */ a("button", { type: "button", className: "btn btn-sm", onClick: () => void D(), disabled: se, children: [
-                /* @__PURE__ */ c(Xo, { size: 13, className: se ? "spin" : "" }),
+                /* @__PURE__ */ c(Vo, { size: 13, className: se ? "spin" : "" }),
                 " ",
                 i("刷新", "Refresh")
               ] }),
@@ -5804,7 +5802,7 @@ ${W}
                   onClick: () => void Bo(),
                   title: i("停止所有后台定时任务守护并彻底退出程序", "Stop background scheduler daemon and completely exit"),
                   children: [
-                    /* @__PURE__ */ c(Vo, { size: 13 }),
+                    /* @__PURE__ */ c(Wo, { size: 13 }),
                     " ",
                     i("完全退出程序", "Exit Completely")
                   ]
@@ -5821,7 +5819,7 @@ ${W}
                   className: `btn btn-sm ${E === "tasks" ? "btn-primary" : ""}`,
                   onClick: () => ue("tasks"),
                   children: [
-                    /* @__PURE__ */ c(Go, { size: 13 }),
+                    /* @__PURE__ */ c(Eo, { size: 13 }),
                     " ",
                     i("任务列表", "Tasks"),
                     " (",
@@ -5837,7 +5835,7 @@ ${W}
                   className: `btn btn-sm ${E === "logs" ? "btn-primary" : ""}`,
                   onClick: () => ue("logs"),
                   children: [
-                    /* @__PURE__ */ c(zo, { size: 13 }),
+                    /* @__PURE__ */ c(No, { size: 13 }),
                     " ",
                     i("执行日志", "Execution Logs"),
                     " (",
@@ -5857,7 +5855,7 @@ ${W}
                   return (t = (o = window.LogosAndroidBridge) == null ? void 0 : o.requestBatteryOptimizationExemption) == null ? void 0 : t.call(o);
                 },
                 children: [
-                  /* @__PURE__ */ c($o, { size: 13 }),
+                  /* @__PURE__ */ c(Xo, { size: 13 }),
                   " ",
                   i("允许 Android 后台保活与精确闹钟", "Allow Background & Exact Alarm")
                 ]
@@ -5961,14 +5959,14 @@ ${W}
                 disabled: Ie === o.id,
                 title: i("立即运行一次并测试提醒/工作", "Run once now"),
                 children: [
-                  /* @__PURE__ */ c(Wo, { size: 13 }),
+                  /* @__PURE__ */ c(zo, { size: 13 }),
                   " ",
                   Ie === o.id ? i("运行中…", "Running…") : i("立即测试", "Run Now")
                 ]
               }
             ),
             /* @__PURE__ */ a("button", { type: "button", className: "btn btn-sm", onClick: () => Z(o), children: [
-              /* @__PURE__ */ c(No, { size: 13 }),
+              /* @__PURE__ */ c(Go, { size: 13 }),
               " ",
               i("编辑", "Edit")
             ] }),
@@ -5979,7 +5977,7 @@ ${W}
                 className: "btn btn-sm",
                 style: { color: "#dc2626" },
                 onClick: () => void yo(o),
-                children: /* @__PURE__ */ c(Zo, { size: 13 })
+                children: /* @__PURE__ */ c(Ko, { size: 13 })
               }
             )
           ] })
@@ -6012,7 +6010,7 @@ ${W}
               /* @__PURE__ */ a("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
                 /* @__PURE__ */ a("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
                   /* @__PURE__ */ c(
-                    Eo,
+                    xo,
                     {
                       size: 14,
                       color: o.status === "failed" ? "#dc2626" : o.status === "running" ? "#2563eb" : "#16a34a"
@@ -6087,7 +6085,17 @@ ${W}
             children: [
               /* @__PURE__ */ a("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" }, children: [
                 /* @__PURE__ */ c("strong", { style: { fontSize: 15 }, children: n.id ? i("编辑定时任务", "Edit Scheduled Task") : i("新建定时任务", "New Scheduled Task") }),
-                /* @__PURE__ */ c("button", { type: "button", className: "icon-btn", onClick: () => d(null), children: /* @__PURE__ */ c(Qo, { size: 16 }) })
+                /* @__PURE__ */ c(
+                  "button",
+                  {
+                    type: "button",
+                    className: "btn btn-icon",
+                    onClick: () => d(null),
+                    title: i("关闭", "Close"),
+                    "aria-label": i("关闭", "Close"),
+                    children: /* @__PURE__ */ c(Zo, { size: 16 })
+                  }
+                )
               ] }),
               /* @__PURE__ */ a("div", { style: { display: "grid", gridTemplateColumns: "1fr auto", gap: 10, alignItems: "end" }, children: [
                 /* @__PURE__ */ a("div", { children: [
@@ -6215,12 +6223,12 @@ ${W}
                           className: "select",
                           value: n.timezone || "Asia/Shanghai",
                           onValueChange: (o) => d({ ...n, timezone: o }),
-                          options: hi
+                          options: gi
                         }
                       )
                     ] })
                   ] }),
-                  n.schedule_mode === "weekly" && /* @__PURE__ */ c("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" }, children: gi.map((o, t) => {
+                  n.schedule_mode === "weekly" && /* @__PURE__ */ c("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" }, children: Ii.map((o, t) => {
                     const u = (n.weekdays || []).includes(t);
                     return /* @__PURE__ */ c(
                       "button",
@@ -6231,7 +6239,7 @@ ${W}
                           const S = new Set(n.weekdays || []);
                           S.has(t) ? S.delete(t) : S.add(t), d({ ...n, weekdays: Array.from(S).sort() });
                         },
-                        children: i(o, pi[t])
+                        children: i(o, Ci[t])
                       },
                       t
                     );
@@ -6290,7 +6298,7 @@ ${W}
                     className: `btn btn-sm ${n.action_type === o ? "btn-primary" : ""}`,
                     onClick: () => d({ ...n, action_type: o }),
                     children: [
-                      o === "run_assistant" && /* @__PURE__ */ c(Ko, { size: 13 }),
+                      o === "run_assistant" && /* @__PURE__ */ c($o, { size: 13 }),
                       o === "process_doc" && /* @__PURE__ */ c($e, { size: 13 }),
                       o === "notify_only" && /* @__PURE__ */ c(Y, { size: 13 }),
                       me(o)
@@ -6494,7 +6502,7 @@ ${W}
                         y,
                         {
                           className: "select",
-                          value: n.ringtone || "chime",
+                          value: n.ringtone && n.ringtone !== "silent" ? n.ringtone : "chime",
                           onValueChange: (o) => d({ ...n, ringtone: o }),
                           options: Je.map((o) => ({ value: o.id, label: i(o.zh, o.en) }))
                         }
@@ -6505,10 +6513,10 @@ ${W}
                           type: "button",
                           className: "btn btn-sm",
                           onClick: () => {
-                            ee(), j(n.ringtone || "chime");
+                            ee(), j(n.ringtone && n.ringtone !== "silent" ? n.ringtone : "chime");
                           },
                           children: [
-                            n.ringtone === "silent" ? /* @__PURE__ */ c(Jo, { size: 13 }) : /* @__PURE__ */ c(Ze, { size: 13 }),
+                            /* @__PURE__ */ c(Ze, { size: 13 }),
                             i("试听铃声", "Preview")
                           ]
                         }
@@ -6528,9 +6536,9 @@ ${W}
     )
   ] });
 };
-function mi(g) {
-  return /* @__PURE__ */ c(fi, { ...g });
+function Si(g) {
+  return /* @__PURE__ */ c(hi, { ...g });
 }
 export {
-  mi as default
+  Si as default
 };

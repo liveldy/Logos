@@ -1182,7 +1182,13 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
                   {tx('发送至助手定制 / 提交格式化代码', 'Customize via Assistant / Send Resume Code')}
                 </strong>
               </div>
-              <button type="button" className="icon-btn" onClick={() => setShowAIModal(false)}>
+              <button
+                type="button"
+                className="btn btn-icon"
+                onClick={() => setShowAIModal(false)}
+                title={tx('关闭', 'Close')}
+                aria-label={tx('关闭', 'Close')}
+              >
                 <X size={16} />
               </button>
             </div>

@@ -622,7 +622,7 @@ const Ze = e.CalendarClock;
 e.CalendarClockIcon;
 e.CalendarCog;
 e.CalendarCogIcon;
-const Je = e.CalendarDays;
+e.CalendarDays;
 e.CalendarDaysIcon;
 e.CalendarFold;
 e.CalendarFoldIcon;
@@ -743,7 +743,7 @@ e.Check;
 e.CheckCheck;
 e.CheckCheckIcon;
 e.CheckCircle;
-const Qe = e.CheckCircle2;
+const Je = e.CheckCircle2;
 e.CheckCircle2Icon;
 e.CheckCircleIcon;
 e.CheckIcon;
@@ -809,7 +809,7 @@ e.Cigarette;
 e.CigaretteIcon;
 e.CigaretteOff;
 e.CigaretteOffIcon;
-const je = e.Circle;
+const Qe = e.Circle;
 e.CircleAlert;
 e.CircleAlertIcon;
 e.CircleArrowDown;
@@ -927,7 +927,7 @@ e.ClipboardType;
 e.ClipboardTypeIcon;
 e.ClipboardX;
 e.ClipboardXIcon;
-const Ye = e.Clock;
+const je = e.Clock;
 e.Clock1;
 e.Clock10;
 e.Clock10Icon;
@@ -1222,7 +1222,7 @@ e.EclipseIcon;
 e.Edit;
 e.Edit2;
 e.Edit2Icon;
-const ei = e.Edit3;
+const Ye = e.Edit3;
 e.Edit3Icon;
 e.EditIcon;
 e.Egg;
@@ -1253,7 +1253,7 @@ e.Expand;
 e.ExpandIcon;
 e.ExternalLink;
 e.ExternalLinkIcon;
-const ii = e.Eye;
+const ei = e.Eye;
 e.EyeClosed;
 e.EyeClosedIcon;
 e.EyeIcon;
@@ -1385,7 +1385,7 @@ e.FileSymlink;
 e.FileSymlinkIcon;
 e.FileTerminal;
 e.FileTerminalIcon;
-const oi = e.FileText;
+const ii = e.FileText;
 e.FileTextIcon;
 e.FileType;
 e.FileType2;
@@ -1505,7 +1505,7 @@ e.FolderLock;
 e.FolderLockIcon;
 e.FolderMinus;
 e.FolderMinusIcon;
-const ci = e.FolderOpen;
+const oi = e.FolderOpen;
 e.FolderOpenDot;
 e.FolderOpenDotIcon;
 e.FolderOpenIcon;
@@ -4351,7 +4351,7 @@ e.RefreshCcw;
 e.RefreshCcwDot;
 e.RefreshCcwDotIcon;
 e.RefreshCcwIcon;
-const ni = e.RefreshCw;
+const ci = e.RefreshCw;
 e.RefreshCwIcon;
 e.RefreshCwOff;
 e.RefreshCwOffIcon;
@@ -4427,7 +4427,7 @@ e.Satellite;
 e.SatelliteDish;
 e.SatelliteDishIcon;
 e.SatelliteIcon;
-const ri = e.Save;
+const ni = e.Save;
 e.SaveAll;
 e.SaveAllIcon;
 e.SaveIcon;
@@ -4649,7 +4649,7 @@ e.Spade;
 e.SpadeIcon;
 e.Sparkle;
 e.SparkleIcon;
-const ai = e.Sparkles;
+const ri = e.Sparkles;
 e.SparklesIcon;
 e.Speaker;
 e.SpeakerIcon;
@@ -4881,7 +4881,7 @@ e.TabletSmartphone;
 e.TabletSmartphoneIcon;
 e.Tablets;
 e.TabletsIcon;
-const ti = e.Tag;
+const ai = e.Tag;
 e.TagIcon;
 e.Tags;
 e.TagsIcon;
@@ -5000,7 +5000,7 @@ e.TrainTrackIcon;
 e.TramFront;
 e.TramFrontIcon;
 e.Trash;
-const ui = e.Trash2;
+const ti = e.Trash2;
 e.Trash2Icon;
 e.TrashIcon;
 e.TreeDeciduous;
@@ -5253,7 +5253,7 @@ e.WrapText;
 e.WrapTextIcon;
 e.Wrench;
 e.WrenchIcon;
-const li = e.X;
+const ui = e.X;
 e.XCircle;
 e.XCircleIcon;
 e.XIcon;
@@ -5291,7 +5291,7 @@ b.saveCustomLanguagePack;
 b.saveStoredLocale;
 b.translateKey;
 b.translateText;
-const di = b.useI18n;
+const li = b.useI18n;
 var ve;
 const C = ((ve = globalThis.__LOGOS_HOST__) == null ? void 0 : ve["src/utils/bookUtils"]) || {};
 C.BOOK_DOC_PAGE_SIZE;
@@ -5306,27 +5306,27 @@ C.extractPrimaryH1;
 C.formatDataUrlSize;
 C.groupAndOrderBookDocs;
 C.groupConsecutiveDocs;
-const si = C.hasPlanDocSuffix;
+const di = C.hasPlanDocSuffix;
 C.hasResumeDocSuffix;
 C.isCustomImageCover;
-const Li = C.isDocEffectivelyArchived;
+const si = C.isDocEffectivelyArchived;
 C.nextUntitledDocTitle;
 C.sanitizeCoverValue;
 C.sanitizeDocFileStem;
 C.sortDocsList;
 C.splitDerivedDocExt;
 C.stripDerivedDocExt;
-const Ii = /^\s*[-*+]\s+\[([ xX~-])\]\s+(.+)$/, Ci = /^\s*(?:`{3,}|~{3,})/;
-function hi(r) {
+const Li = /^\s*[-*+]\s+\[([ xX~-])\]\s+(.+)$/, Ii = /^\s*(?:`{3,}|~{3,})/;
+function Ci(r) {
   let c = 2166136261;
   for (let I = 0; I < r.length; I += 1)
     c ^= r.charCodeAt(I), c = Math.imul(c, 16777619);
   return (c >>> 0).toString(16).padStart(8, "0");
 }
-function gi(r, c) {
-  return `pl_${hi(`${r}:${c.trim()}`)}`;
+function hi(r, c) {
+  return `pl_${Ci(`${r}:${c.trim()}`)}`;
 }
-function pi(r) {
+function gi(r) {
   let c = r.trim();
   return c.startsWith("**") && c.endsWith("**") && c.length >= 4 && (c = c.slice(2, -2).trim()), c;
 }
@@ -5334,7 +5334,7 @@ function ae(r) {
   const c = String(r || "").trim().toLowerCase();
   return c === "x" || c === "done" || c === "completed" ? "done" : c === "~" || c === "-" || c === "doing" || c === "in_progress" ? "doing" : "todo";
 }
-function Si(r) {
+function pi(r) {
   return r === "done" ? "x" : r === "doing" ? "~" : " ";
 }
 function G(r) {
@@ -5345,14 +5345,14 @@ function G(r) {
   let l = !1;
   for (let u = 0; u < I.length; u += 1) {
     const d = I[u];
-    if (Ci.test(d)) {
+    if (Ii.test(d)) {
       l = !l;
       continue;
     }
     if (l) continue;
-    const m = Ii.exec(d);
+    const m = Li.exec(d);
     if (!m) continue;
-    const f = ae(m[1]), F = m[2].split("|"), R = pi(F[0] || "");
+    const f = ae(m[1]), F = m[2].split("|"), R = gi(F[0] || "");
     if (!R) continue;
     const p = {
       id: "",
@@ -5366,14 +5366,14 @@ function G(r) {
       const o = g.toLowerCase();
       o.startsWith("@time ") ? p.time = g.slice(6).trim() : o.startsWith("@end ") ? p.end_time = g.slice(5).trim() : o.startsWith("@repeat ") ? p.repeat = g.slice(8).trim().toLowerCase() : o.startsWith("@priority ") ? p.priority = g.slice(10).trim().toLowerCase() : o.startsWith("@tags ") ? p.tags = g.slice(6).split(",").map((q) => q.trim()).filter(Boolean) : o.startsWith("@note ") ? p.note = g.slice(6).trim() : o.startsWith("@sched ") ? p.sched_id = g.slice(7).trim() : o.startsWith("@id ") && (p.id = g.slice(4).trim());
     }
-    p.id || (p.id = gi(u, p.title)), h.push(p);
+    p.id || (p.id = hi(u, p.title)), h.push(p);
   }
   return h;
 }
 function X(r) {
   var I, h, l, u, d, m, f;
   const c = [
-    `- [${Si(r.status)}] **${String(r.title || "").trim().replace(/\|/g, "/")}**`
+    `- [${pi(r.status)}] **${String(r.title || "").trim().replace(/\|/g, "/")}**`
   ];
   return (I = r.time) != null && I.trim() && c.push(`@time ${r.time.trim()}`), (h = r.end_time) != null && h.trim() && c.push(`@end ${r.end_time.trim()}`), (l = r.repeat) != null && l.trim() && r.repeat !== "once" && c.push(`@repeat ${r.repeat.trim()}`), (u = r.priority) != null && u.trim() && c.push(`@priority ${r.priority.trim()}`), r.tags && r.tags.length > 0 && c.push(`@tags ${r.tags.map((F) => F.trim()).filter(Boolean).join(",")}`), (d = r.note) != null && d.trim() && c.push(`@note ${r.note.trim().replace(/\n+/g, " ").replace(/\|/g, "/")}`), (m = r.sched_id) != null && m.trim() && c.push(`@sched ${r.sched_id.trim()}`), (f = r.id) != null && f.trim() && c.push(`@id ${r.id.trim()}`), c.join(" | ");
 }
@@ -5384,10 +5384,9 @@ function te(r = "我的计划表") {
 
 ## 日程计划
 
-- [ ] **整理核心待办与日程安排** | @priority high | @note 可点击右侧编辑时间或绑定定时任务 | @id pl_starter
 `;
 }
-function mi(r, c) {
+function Si(r, c) {
   var F, R, p, T, g, o, q;
   const I = String(r || "").replace(/\r\n/g, `
 `).replace(/\r/g, `
@@ -5423,7 +5422,7 @@ function mi(r, c) {
 `), item: d }) : (l.length > 0 && l[l.length - 1].trim() !== "" && l.push(""), d.line_index = l.length, l.push(m), { content: l.join(`
 `), item: d });
 }
-function fi(r, c, I) {
+function mi(r, c, I) {
   const h = String(r || "").replace(/\r\n/g, `
 `).replace(/\r/g, `
 `), l = G(h), u = h.split(`
@@ -5431,7 +5430,7 @@ function fi(r, c, I) {
   return d && d.line_index >= 0 && d.line_index < u.length && (u[d.line_index] = X({ ...d, status: I })), u.join(`
 `);
 }
-function wi(r, c) {
+function fi(r, c) {
   const I = String(r || "").replace(/\r\n/g, `
 `).replace(/\r/g, `
 `), h = G(I), l = I.split(`
@@ -5448,13 +5447,13 @@ function Be(r, c, I) {
 `);
 }
 var Oe;
-const Pi = ((Oe = globalThis.__LOGOS_HOST__) == null ? void 0 : Oe["src/components/CustomSelect"]) || {}, re = Pi.CustomSelect;
+const wi = ((Oe = globalThis.__LOGOS_HOST__) == null ? void 0 : Oe["src/components/CustomSelect"]) || {}, re = wi.CustomSelect;
 var Ue;
 const xe = ((Ue = globalThis.__LOGOS_HOST__) == null ? void 0 : Ue["src/components/DialogContext"]) || {};
 xe.DialogProvider;
-const ki = xe.useDialog;
+const Pi = xe.useDialog;
 var He;
-const K = ((He = globalThis.__LOGOS_HOST__) == null ? void 0 : He["src/components/MarkdownLatexView"]) || {}, Ai = K.MarkdownLatexView;
+const K = ((He = globalThis.__LOGOS_HOST__) == null ? void 0 : He["src/components/MarkdownLatexView"]) || {}, ki = K.MarkdownLatexView;
 K.formatPlainMathText;
 K.renderDiagramToSVGString;
 K.renderInlineMarkdownLatexHtml;
@@ -5469,7 +5468,7 @@ const Fe = {
   { value: "weekly", zh: "每周", en: "Weekly" },
   { value: "monthly", zh: "每月", en: "Monthly" },
   { value: "hourly", zh: "每小时", en: "Hourly" }
-], Di = ({
+], Ai = ({
   ownerKey: r = "guest",
   cloudUser: c,
   docs: I,
@@ -5485,9 +5484,9 @@ const Fe = {
   onSendToAssistant: T,
   prefill: g
 }) => {
-  const { tx: o, lang: q } = di(), k = ki(), M = N(
+  const { tx: o, lang: q } = li(), k = Pi(), M = N(
     () => I.filter(
-      (i) => si(i.path) && (l || !Li(i, h))
+      (i) => di(i.path) && (l || !si(i, h))
     ),
     [I, h, l]
   ), [A, E] = S(() => {
@@ -5555,7 +5554,7 @@ const Fe = {
       k.toast(o("请填写计划内容", "Enter plan item title"), "warn");
       return;
     }
-    const s = ge.split(/[,，\s]+/).map((P) => P.trim()).filter(Boolean), { content: L } = mi(y, {
+    const s = ge.split(/[,，\s]+/).map((P) => P.trim()).filter(Boolean), { content: L } = Si(y, {
       id: H || void 0,
       title: J.trim(),
       time: Le.trim() || void 0,
@@ -5580,12 +5579,12 @@ const Fe = {
       we(!1);
     }
   }, Ve = async (i) => {
-    const s = i.status === "todo" ? "doing" : i.status === "doing" ? "done" : "todo", L = fi(y, i.id, s);
+    const s = i.status === "todo" ? "doing" : i.status === "doing" ? "done" : "todo", L = mi(y, i.id, s);
     await U(L);
   }, _e = (i) => {
     se(i.id), Q(i.title), j(i.time || ""), Y(i.end_time || ""), ee(i.repeat || "once"), ie(i.priority || "medium"), oe((i.tags || []).join(", ")), ce(i.note || ""), W("agenda");
   }, Ne = async (i) => {
-    const s = wi(y, i.id);
+    const s = fi(y, i.id);
     await U(s, o("已移除计划项", "Plan item removed"));
   }, Xe = async (i) => {
     var B;
@@ -5619,8 +5618,6 @@ const Fe = {
     /* @__PURE__ */ t("div", { className: "msg-bubble", style: { alignSelf: "stretch", display: "flex", flexDirection: "column", gap: 10 }, children: [
       /* @__PURE__ */ t("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
         /* @__PURE__ */ t("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
-          /* @__PURE__ */ n(Je, { size: 18, color: "var(--accent)" }),
-          /* @__PURE__ */ n("strong", { style: { fontSize: 15 }, children: o("计划表（.plan.md）", "Planner (.plan.md)") }),
           /* @__PURE__ */ n("span", { className: "badge", children: o(`${w.done}/${w.total} 已完成`, `${w.done}/${w.total} Done`) }),
           w.bound > 0 && /* @__PURE__ */ t("span", { className: "badge badge-ok", style: { display: "inline-flex", alignItems: "center", gap: 4 }, children: [
             /* @__PURE__ */ n(ne, { size: 11 }),
@@ -5635,17 +5632,17 @@ const Fe = {
             o("日程视图", "Agenda")
           ] }),
           /* @__PURE__ */ t("button", { type: "button", className: `btn btn-sm ${v === "preview" ? "btn-primary" : ""}`, onClick: () => W("preview"), children: [
-            /* @__PURE__ */ n(ii, { size: 13 }),
+            /* @__PURE__ */ n(ei, { size: 13 }),
             " ",
             o("混合文档预览", "Mixed Preview")
           ] }),
           /* @__PURE__ */ t("button", { type: "button", className: `btn btn-sm ${v === "source" ? "btn-primary" : ""}`, onClick: () => W("source"), children: [
-            /* @__PURE__ */ n(oi, { size: 13 }),
+            /* @__PURE__ */ n(ii, { size: 13 }),
             " ",
             o("源码", "Source")
           ] }),
           D && F && /* @__PURE__ */ t("button", { type: "button", className: "btn btn-sm", onClick: () => F(D.id), children: [
-            /* @__PURE__ */ n(ci, { size: 13 }),
+            /* @__PURE__ */ n(oi, { size: 13 }),
             " ",
             o("在知识库打开", "Open in KB")
           ] }),
@@ -5658,7 +5655,7 @@ const Fe = {
                 D ? o(`请帮我梳理并优化当前计划表《${D.title}》中的日程安排与优先级。`, `Help me review and optimize my planner "${D.title}".`) : o("请帮我创建一份本周高效学习与工作的 .plan.md 计划表。", "Help me create a weekly .plan.md planner.")
               ),
               children: [
-                /* @__PURE__ */ n(ai, { size: 13 }),
+                /* @__PURE__ */ n(ri, { size: 13 }),
                 " ",
                 o("助手规划", "AI Plan")
               ]
@@ -5706,7 +5703,7 @@ const Fe = {
         /* @__PURE__ */ t("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" }, children: [
           /* @__PURE__ */ n("strong", { style: { fontSize: 13 }, children: H ? o("编辑计划项", "Edit Plan Item") : o("新增计划项", "Add Plan Item") }),
           H && /* @__PURE__ */ t("button", { type: "button", className: "btn btn-sm", onClick: ke, children: [
-            /* @__PURE__ */ n(li, { size: 12 }),
+            /* @__PURE__ */ n(ui, { size: 12 }),
             " ",
             o("取消编辑", "Cancel")
           ] })
@@ -5796,7 +5793,7 @@ const Fe = {
         ] })
       ] }),
       Ge ? /* @__PURE__ */ t("div", { style: { padding: 28, textAlign: "center", color: "var(--text-muted)" }, children: [
-        /* @__PURE__ */ n(ni, { size: 15, className: "spin" }),
+        /* @__PURE__ */ n(ci, { size: 15, className: "spin" }),
         " ",
         o("正在读取计划表…", "Loading planner…")
       ] }) : Pe.length === 0 ? /* @__PURE__ */ n("div", { className: "msg-bubble", style: { alignSelf: "stretch", textAlign: "center", padding: 28, color: "var(--text-muted)" }, children: o("当前筛选下暂无计划项，请在上方新增计划项或切换到源码自由混写 Markdown。", "No plan items match filter. Add one above or switch to Source mode.") }) : /* @__PURE__ */ n("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: Pe.map((i) => {
@@ -5824,7 +5821,7 @@ const Fe = {
                     onClick: () => void Ve(i),
                     title: o("点击切换状态（待办 → 进行中 → 已完成）", "Cycle status"),
                     style: { marginTop: 2 },
-                    children: i.status === "done" ? /* @__PURE__ */ n(Qe, { size: 15, color: "var(--success)" }) : i.status === "doing" ? /* @__PURE__ */ n(Ye, { size: 15, color: "var(--accent)" }) : /* @__PURE__ */ n(je, { size: 15 })
+                    children: i.status === "done" ? /* @__PURE__ */ n(Je, { size: 15, color: "var(--success)" }) : i.status === "doing" ? /* @__PURE__ */ n(je, { size: 15, color: "var(--accent)" }) : /* @__PURE__ */ n(Qe, { size: 15 })
                   }
                 ),
                 /* @__PURE__ */ t("div", { style: { minWidth: 0, flex: 1 }, children: [
@@ -5837,7 +5834,7 @@ const Fe = {
                     ] }),
                     i.repeat && i.repeat !== "once" && /* @__PURE__ */ n("span", { className: "badge", style: { fontSize: 10.5, padding: "1px 6px" }, children: ((L = Me.find((P) => P.value === i.repeat)) == null ? void 0 : L[q === "en" ? "en" : "zh"]) || i.repeat }),
                     (i.tags || []).map((P) => /* @__PURE__ */ t("span", { className: "badge", style: { fontSize: 10.5, padding: "1px 5px", display: "inline-flex", alignItems: "center", gap: 2 }, children: [
-                      /* @__PURE__ */ n(ti, { size: 9 }),
+                      /* @__PURE__ */ n(ai, { size: 9 }),
                       " ",
                       P
                     ] }, P))
@@ -5860,8 +5857,8 @@ const Fe = {
                     ]
                   }
                 ),
-                /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm btn-icon", onClick: () => _e(i), title: o("编辑", "Edit"), children: /* @__PURE__ */ n(ei, { size: 12 }) }),
-                /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm btn-icon btn-danger", onClick: () => void Ne(i), title: o("删除", "Delete"), children: /* @__PURE__ */ n(ui, { size: 12 }) })
+                /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm btn-icon", onClick: () => _e(i), title: o("编辑", "Edit"), children: /* @__PURE__ */ n(Ye, { size: 12 }) }),
+                /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm btn-icon btn-danger", onClick: () => void Ne(i), title: o("删除", "Delete"), children: /* @__PURE__ */ n(ti, { size: 12 }) })
               ] })
             ]
           },
@@ -5869,7 +5866,7 @@ const Fe = {
         );
       }) })
     ] }),
-    v === "preview" && /* @__PURE__ */ n("div", { className: "msg-bubble", style: { alignSelf: "stretch", padding: 16 }, children: /* @__PURE__ */ n(Ai, { content: y, theme: "light" }) }),
+    v === "preview" && /* @__PURE__ */ n("div", { className: "msg-bubble", style: { alignSelf: "stretch", padding: 16 }, children: /* @__PURE__ */ n(ki, { content: y, theme: "light" }) }),
     v === "source" && /* @__PURE__ */ t("div", { className: "msg-bubble", style: { alignSelf: "stretch", display: "flex", flexDirection: "column", gap: 8 }, children: [
       /* @__PURE__ */ t("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" }, children: [
         /* @__PURE__ */ n("span", { style: { fontSize: 12, color: "var(--text-muted)" }, children: o("可将常规 Markdown 笔记与 `- [ ] **计划** | @time YYYY-MM-DD HH:mm | @note 备注` 混排编写", "Mix regular Markdown seamlessly with plan item lines.") }),
@@ -5881,7 +5878,7 @@ const Fe = {
             disabled: Z,
             onClick: () => void U(y, o("计划表源码已保存", "Planner source saved")),
             children: [
-              /* @__PURE__ */ n(ri, { size: 13 }),
+              /* @__PURE__ */ n(ni, { size: 13 }),
               " ",
               Z ? o("保存中…", "Saving…") : o("保存源码", "Save Source")
             ]
@@ -5902,5 +5899,5 @@ const Fe = {
   ] });
 };
 export {
-  Di as default
+  Ai as default
 };

@@ -122,6 +122,22 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
   } | null>(null);
   const downloadTaskIdRef = useRef<string>('');
   const [updateInfo, setUpdateInfo] = useState<UpdateManifest | null>(null);
+  const [updateCacheDir, setUpdateCacheDir] = useState('');
+
+  useEffect(() => {
+    let alive = true;
+    if (window.go?.main?.App?.GetUpdateDownloadDir) {
+      void window.go.main.App.GetUpdateDownloadDir()
+        .then((dir) => { if (alive && dir) setUpdateCacheDir(dir); })
+        .catch(() => {});
+    } else if (window.LogosAndroidBridge?.getUpdateDownloadDir) {
+      try {
+        const d = window.LogosAndroidBridge.getUpdateDownloadDir();
+        if (d) setUpdateCacheDir(d);
+      } catch {}
+    }
+    return () => { alive = false; };
+  }, []);
 
   useEffect(() => {
     const handleProgressPayload = (d: any) => {
@@ -2280,6 +2296,12 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                       {updateInfo.changelog}
                     </div>
                   )}
+                </div>
+              )}
+              {updateCacheDir && (
+                <div style={{ fontSize: 11.5, color: 'var(--text-faint)', wordBreak: 'break-all' }}>
+                  {tx('更新包缓存目录（重启将自动清理已安装或过低版本安装包）：', 'Update cache folder (older installers auto-clean on startup): ')}
+                  <span className="mono">{updateCacheDir}</span>
                 </div>
               )}
             </div>

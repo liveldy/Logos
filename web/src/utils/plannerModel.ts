@@ -133,7 +133,7 @@ export function serializePlanItemLine(it: PlanItem): string {
 
 export function defaultPlanDocumentContent(title = '我的计划表'): string {
   const safe = (title || '我的计划表').trim();
-  return `# ${safe}\n\n> 计划表（.plan.md）支持与常规 Markdown 笔记、公式、绘图自由混用；支持为计划项设定时间、重复周期、备注与绑定定时任务。\n\n## 日程计划\n\n- [ ] **整理核心待办与日程安排** | @priority high | @note 可点击右侧编辑时间或绑定定时任务 | @id pl_starter\n`;
+  return `# ${safe}\n\n> 计划表（.plan.md）支持与常规 Markdown 笔记、公式、绘图自由混用；支持为计划项设定时间、重复周期、备注与绑定定时任务。\n\n## 日程计划\n\n`;
 }
 
 export function upsertPlanItemInDoc(docContent: string, draft: Partial<PlanItem> & { title: string }): { content: string; item: PlanItem } {

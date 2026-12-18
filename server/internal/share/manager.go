@@ -33,9 +33,10 @@ import (
 const MaxShareBytes int64 = 32 * 1024 * 1024
 
 const (
-	KindBook  = "book"
-	KindDoc   = "doc"
-	KindImage = "image"
+	KindCollection = "collection"
+	KindBook       = "book"
+	KindDoc        = "doc"
+	KindImage      = "image"
 
 	StatusPending  = "pending"
 	StatusApproved = "approved"
@@ -66,31 +67,34 @@ type ShareBookMeta struct {
 }
 
 type ShareItem struct {
-	ID           string         `json:"id"`
-	Kind         string         `json:"kind"`
-	Title        string         `json:"title"`
-	Description  string         `json:"description"`
-	Tags         []string       `json:"tags"`
-	AuthorID      string         `json:"author_id"`
-	AuthorName    string         `json:"author_name"`
-	PublisherName string         `json:"publisher_name,omitempty"`
-	Status        string         `json:"status"`
-	ReviewNote   string         `json:"review_note"`
-	ReviewedBy   string         `json:"reviewed_by"`
-	ReviewedAt   string         `json:"reviewed_at"`
-	SizeBytes    int64          `json:"size_bytes"`
-	MimeType     string         `json:"mime_type"`
-	FileExt      string         `json:"file_ext"`
-	ChapterCount int            `json:"chapter_count"`
-	Cover        string         `json:"cover"`
-	SourceBookID string         `json:"source_book_id,omitempty"`
-	SourceDocID  string         `json:"source_doc_id,omitempty"`
-	Downloads    int            `json:"downloads"`
-	CreatedAt    string         `json:"created_at"`
-	UpdatedAt    string         `json:"updated_at"`
-	Content      string         `json:"content,omitempty"`
-	BookMeta     *ShareBookMeta `json:"book_meta,omitempty"`
-	CommentCount int            `json:"comment_count"`
+	ID                 string               `json:"id"`
+	Kind               string               `json:"kind"`
+	Title              string               `json:"title"`
+	Description        string               `json:"description"`
+	Tags               []string             `json:"tags"`
+	AuthorID           string               `json:"author_id"`
+	AuthorName         string               `json:"author_name"`
+	PublisherName      string               `json:"publisher_name,omitempty"`
+	Status             string               `json:"status"`
+	ReviewNote         string               `json:"review_note"`
+	ReviewedBy         string               `json:"reviewed_by"`
+	ReviewedAt         string               `json:"reviewed_at"`
+	SizeBytes          int64                `json:"size_bytes"`
+	MimeType           string               `json:"mime_type"`
+	FileExt            string               `json:"file_ext"`
+	BookCount          int                  `json:"book_count,omitempty"`
+	ChapterCount       int                  `json:"chapter_count"`
+	Cover              string               `json:"cover"`
+	SourceCollectionID string               `json:"source_collection_id,omitempty"`
+	SourceBookID       string               `json:"source_book_id,omitempty"`
+	SourceDocID        string               `json:"source_doc_id,omitempty"`
+	Downloads          int                  `json:"downloads"`
+	CreatedAt          string               `json:"created_at"`
+	UpdatedAt          string               `json:"updated_at"`
+	Content            string               `json:"content,omitempty"`
+	BookMeta           *ShareBookMeta       `json:"book_meta,omitempty"`
+	CollectionMeta     *ShareCollectionMeta `json:"collection_meta,omitempty"`
+	CommentCount       int                  `json:"comment_count"`
 }
 
 type CreateDocInput struct {
@@ -140,6 +144,7 @@ type HolosPanelAction struct {
 
 type CreateOptions struct {
 	AutoApprove      bool
+	IsAdmin          bool
 	ReviewerID       string
 	ReviewerName     string
 	SourceVaultScope string
@@ -147,27 +152,36 @@ type CreateOptions struct {
 }
 
 type HolosShareEditInput struct {
-	Title       *string        `json:"title,omitempty"`
-	Description *string        `json:"description,omitempty"`
-	Tags        []string       `json:"-"`
-	HasTags     bool           `json:"-"`
-	AuthorName  *string        `json:"author_name,omitempty"`
-	Cover       *string        `json:"cover,omitempty"`
-	Status      *string        `json:"status,omitempty"`
-	ReviewNote  *string        `json:"review_note,omitempty"`
-	Content     *string        `json:"content,omitempty"`
-	Chapters    []ShareChapter `json:"chapters,omitempty"`
+	Kind           *string              `json:"kind,omitempty"`
+	Title          *string              `json:"title,omitempty"`
+	Description    *string              `json:"description,omitempty"`
+	Tags           []string             `json:"-"`
+	HasTags        bool                 `json:"-"`
+	AuthorName     *string              `json:"author_name,omitempty"`
+	Cover          *string              `json:"cover,omitempty"`
+	Status         *string              `json:"status,omitempty"`
+	ReviewNote     *string              `json:"review_note,omitempty"`
+	Content        *string              `json:"content,omitempty"`
+	Chapters       []ShareChapter       `json:"chapters,omitempty"`
+	HasChapters    bool                 `json:"-"`
+	CollectionMeta *ShareCollectionMeta `json:"collection_meta,omitempty"`
 }
 
 type UpdateOwnedShareInput struct {
-	Title       *string        `json:"title,omitempty"`
-	Author      *string        `json:"author,omitempty"`
-	Cover       *string        `json:"cover,omitempty"`
-	Description *string        `json:"description,omitempty"`
-	Tags        []string       `json:"tags,omitempty"`
-	HasTags     bool           `json:"-"`
-	Content     *string        `json:"content,omitempty"`
-	Chapters    []ShareChapter `json:"chapters,omitempty"`
+	Kind               *string              `json:"kind,omitempty"`
+	Title              *string              `json:"title,omitempty"`
+	Author             *string              `json:"author,omitempty"`
+	Cover              *string              `json:"cover,omitempty"`
+	Description        *string              `json:"description,omitempty"`
+	Tags               []string             `json:"tags,omitempty"`
+	HasTags            bool                 `json:"-"`
+	Content            *string              `json:"content,omitempty"`
+	Chapters           []ShareChapter       `json:"chapters,omitempty"`
+	HasChapters        bool                 `json:"-"`
+	CollectionMeta     *ShareCollectionMeta `json:"collection_meta,omitempty"`
+	SourceCollectionID string               `json:"source_collection_id,omitempty"`
+	SourceBookID       string               `json:"source_book_id,omitempty"`
+	SourceDocID        string               `json:"source_doc_id,omitempty"`
 }
 
 type HolosPanel struct {
@@ -225,6 +239,28 @@ func countItemChars(item *ShareItem) int64 {
 			}
 		}
 		return total
+	case KindCollection:
+		if item.CollectionMeta == nil {
+			return 0
+		}
+		var total int64
+		for _, b := range item.CollectionMeta.Books {
+			for _, ch := range b.Chapters {
+				if n := int64(utf8.RuneCountInString(ch.Content)); n > 0 {
+					total += n
+				} else if ch.WordCount > 0 {
+					total += int64(ch.WordCount)
+				}
+			}
+		}
+		for _, d := range item.CollectionMeta.Docs {
+			if n := int64(utf8.RuneCountInString(d.Content)); n > 0 {
+				total += n
+			} else if d.WordCount > 0 {
+				total += int64(d.WordCount)
+			}
+		}
+		return total
 	default:
 		return 0
 	}
@@ -234,7 +270,7 @@ func (m *Manager) recordApprovedContribution(item *ShareItem) {
 	if m == nil || m.authSvc == nil || item == nil || item.Status != StatusApproved || item.AuthorID == "" {
 		return
 	}
-	if (item.Kind == KindDoc && item.Content == "") || (item.Kind == KindBook && item.BookMeta == nil) {
+	if (item.Kind == KindDoc && item.Content == "") || (item.Kind == KindBook && item.BookMeta == nil) || (item.Kind == KindCollection && item.CollectionMeta == nil) {
 		m.loadItemPayload(item)
 	}
 	_ = m.authSvc.RecordApprovedShare(item.AuthorID, item.ID, item.Kind, countItemChars(item))
@@ -543,12 +579,12 @@ func (m *Manager) insertRow(item *ShareItem) error {
 		INSERT INTO share_items (
 			id, kind, title, description, tags_json, author_id, author_name,
 			status, reject_reason, reviewer_id, reviewer_name, reviewed_at, size_bytes, mime_type,
-			file_ext, chapter_count, cover, source_book_id, source_doc_id, download_count,
+			file_ext, book_count, chapter_count, cover, source_collection_id, source_book_id, source_doc_id, download_count,
 			created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		item.ID, item.Kind, item.Title, item.Description, string(tagsJSON), item.AuthorID, item.AuthorName,
 		item.Status, item.ReviewNote, "", item.ReviewedBy, item.ReviewedAt, item.SizeBytes, item.MimeType,
-		item.FileExt, item.ChapterCount, item.Cover, item.SourceBookID, item.SourceDocID, item.Downloads,
+		item.FileExt, item.BookCount, item.ChapterCount, item.Cover, item.SourceCollectionID, item.SourceBookID, item.SourceDocID, item.Downloads,
 		item.CreatedAt, item.UpdatedAt,
 	)
 	return err
@@ -996,7 +1032,7 @@ func (m *Manager) ListItems(f ListFilter) ([]ShareItem, error) {
 	query := fmt.Sprintf(`
 		SELECT id, kind, title, description, tags_json, author_id, author_name,
 		       status, reject_reason, reviewer_name, reviewed_at, size_bytes, mime_type,
-		       file_ext, chapter_count, cover, source_book_id, source_doc_id, download_count,
+		       file_ext, COALESCE(book_count, 0), chapter_count, cover, COALESCE(source_collection_id, ''), source_book_id, source_doc_id, download_count,
 		       created_at, updated_at
 		FROM share_items
 		WHERE %s
@@ -1029,7 +1065,7 @@ func (m *Manager) getRaw(id string) (*ShareItem, error) {
 	row := m.store.DB.QueryRow(`
 		SELECT id, kind, title, description, tags_json, author_id, author_name,
 		       status, reject_reason, reviewer_name, reviewed_at, size_bytes, mime_type,
-		       file_ext, chapter_count, cover, source_book_id, source_doc_id, download_count,
+		       file_ext, COALESCE(book_count, 0), chapter_count, cover, COALESCE(source_collection_id, ''), source_book_id, source_doc_id, download_count,
 		       created_at, updated_at
 		FROM share_items WHERE id = ?`, strings.TrimSpace(id))
 	item, err := scanShareItem(row)
@@ -1058,6 +1094,14 @@ func (m *Manager) loadItemPayload(item *ShareItem) {
 			var meta ShareBookMeta
 			if json.Unmarshal(b, &meta) == nil {
 				item.BookMeta = &meta
+			}
+		}
+	case KindCollection:
+		b, err := os.ReadFile(filepath.Join(m.itemDir(item.ID), "collection.json"))
+		if err == nil {
+			var meta ShareCollectionMeta
+			if json.Unmarshal(b, &meta) == nil {
+				item.CollectionMeta = &meta
 			}
 		}
 	}
@@ -1113,7 +1157,7 @@ func (m *Manager) ListAllItemsForHolos(kind, status, q string, limit int) ([]Sha
 	sqlQ := fmt.Sprintf(`
 		SELECT id, kind, title, description, tags_json, author_id, author_name,
 		       status, reject_reason, reviewer_name, reviewed_at, size_bytes, mime_type,
-		       file_ext, chapter_count, cover, source_book_id, source_doc_id, download_count,
+		       file_ext, COALESCE(book_count, 0), chapter_count, cover, COALESCE(source_collection_id, ''), source_book_id, source_doc_id, download_count,
 		       created_at, updated_at
 		FROM share_items
 		WHERE %s
@@ -1143,6 +1187,33 @@ func (m *Manager) ListAllItemsForHolos(kind, status, q string, limit int) ([]Sha
 func (m *Manager) applySharePatchAndSave(item *ShareItem, snapshotOwnerID string, in HolosShareEditInput, dbReviewerID string, snapshotAssets bool) error {
 	now := time.Now().Format(time.RFC3339)
 
+	if in.Kind != nil {
+		nextKind := strings.ToLower(strings.TrimSpace(*in.Kind))
+		if nextKind != "" && nextKind != item.Kind {
+			if nextKind != KindDoc && nextKind != KindBook && nextKind != KindCollection {
+				return fmt.Errorf("%w: 不支持转换为共享类型 %s", ErrInvalid, nextKind)
+			}
+			item.Kind = nextKind
+			if nextKind == KindDoc {
+				item.MimeType = "text/markdown; charset=utf-8"
+				item.FileExt = ".md"
+				item.BookCount = 0
+				item.ChapterCount = 0
+				item.BookMeta = nil
+				item.CollectionMeta = nil
+			} else {
+				item.MimeType = "application/zip"
+				item.FileExt = ".zip"
+				item.Content = ""
+				if nextKind == KindBook {
+					item.BookCount = 0
+					item.CollectionMeta = nil
+				} else {
+					item.BookMeta = nil
+				}
+			}
+		}
+	}
 	if in.Title != nil {
 		t := strings.TrimSpace(*in.Title)
 		if t == "" {
@@ -1215,7 +1286,7 @@ func (m *Manager) applySharePatchAndSave(item *ShareItem, snapshotOwnerID string
 				item.Cover = extracted
 			}
 		}
-	} else if item.Kind == KindBook && len(in.Chapters) > 0 {
+	} else if item.Kind == KindBook && (in.HasChapters || len(in.Chapters) > 0) {
 		outCh := make([]ShareChapter, 0, len(in.Chapters))
 		copied := map[string]string{}
 		runningBytes := assetsBytes
@@ -1288,19 +1359,53 @@ func (m *Manager) applySharePatchAndSave(item *ShareItem, snapshotOwnerID string
 			_ = os.WriteFile(filepath.Join(m.itemDir(item.ID), "book.json"), metaJSON, 0o644)
 			item.SizeBytes = int64(len(metaJSON)) + assetsBytes
 		}
+	} else if item.Kind == KindCollection && in.CollectionMeta != nil {
+		colMetaIn := *in.CollectionMeta
+		if strings.TrimSpace(colMetaIn.Cover) == "" {
+			colMetaIn.Cover = item.Cover
+		}
+		if strings.TrimSpace(colMetaIn.Author) == "" {
+			colMetaIn.Author = item.AuthorName
+		}
+		if len(colMetaIn.Tags) == 0 && len(item.Tags) > 0 {
+			colMetaIn.Tags = item.Tags
+		}
+		snapUID := ""
+		if snapshotAssets {
+			snapUID = snapshotOwnerID
+		}
+		outMeta, bookCount, totalDocs, totalBytes, err := m.normalizeAndSnapshotCollection(item.ID, snapUID, colMetaIn, assetsBytes)
+		if err != nil {
+			return err
+		}
+		item.CollectionMeta = outMeta
+		item.BookCount = bookCount
+		item.ChapterCount = totalDocs
+		item.SizeBytes = totalBytes
+		if item.Cover == "" && outMeta.Cover != "" {
+			item.Cover = outMeta.Cover
+		}
+	} else if item.Kind == KindCollection && item.CollectionMeta != nil && (in.Cover != nil || in.AuthorName != nil || in.HasTags) {
+		item.CollectionMeta.Cover = item.Cover
+		item.CollectionMeta.Author = item.AuthorName
+		item.CollectionMeta.Tags = item.Tags
+		if metaJSON, err := json.Marshal(item.CollectionMeta); err == nil {
+			_ = os.WriteFile(filepath.Join(m.itemDir(item.ID), "collection.json"), metaJSON, 0o644)
+			item.SizeBytes = int64(len(metaJSON)) + assetsBytes
+		}
 	}
 
 	item.UpdatedAt = now
 	tagsJSON, _ := json.Marshal(item.Tags)
 	_, err := m.store.DB.Exec(`
 		UPDATE share_items
-		SET title = ?, description = ?, tags_json = ?, author_name = ?, cover = ?,
+		SET kind = ?, title = ?, description = ?, tags_json = ?, author_name = ?, cover = ?,
 		    status = ?, reject_reason = ?, reviewer_id = ?, reviewer_name = ?, reviewed_at = ?,
-		    size_bytes = ?, chapter_count = ?, updated_at = ?
+		    size_bytes = ?, mime_type = ?, file_ext = ?, book_count = ?, chapter_count = ?, updated_at = ?
 		WHERE id = ?`,
-		item.Title, item.Description, string(tagsJSON), item.AuthorName, item.Cover,
+		item.Kind, item.Title, item.Description, string(tagsJSON), item.AuthorName, item.Cover,
 		item.Status, item.ReviewNote, dbReviewerID, item.ReviewedBy, item.ReviewedAt,
-		item.SizeBytes, item.ChapterCount, item.UpdatedAt, item.ID,
+		item.SizeBytes, item.MimeType, item.FileExt, item.BookCount, item.ChapterCount, item.UpdatedAt, item.ID,
 	)
 	return err
 }
@@ -1352,32 +1457,162 @@ func (m *Manager) UpdateOwnedItem(itemID, actorID string, in UpdateOwnedShareInp
 	return m.UpdateOwnedItemWithOptions(itemID, actorID, in, CreateOptions{})
 }
 
-// UpdateOwnedItemWithOptions updates a shared item in place while honoring AutoApprove for privileged publishers.
+// UpdateOwnedItemWithOptions updates a shared item in place while honoring AutoApprove and Admin structural overwrite privileges.
 func (m *Manager) UpdateOwnedItemWithOptions(itemID, actorID string, in UpdateOwnedShareInput, opts CreateOptions) (*ShareItem, error) {
 	item, err := m.getRaw(itemID)
 	if err != nil {
 		return nil, err
 	}
-	if actorID == "" || item.AuthorID != actorID {
+	isOwner := actorID != "" && item.AuthorID == actorID
+	if actorID == "" || (!isOwner && !opts.IsAdmin) {
 		return nil, ErrForbidden
 	}
-	if item.Kind == KindDoc && item.SourceDocID != "" && m.kbMgr != nil {
-		if protected, _ := m.kbMgr.IsDocShareProtected(actorID, item.SourceDocID); protected {
-			return nil, locks.ErrShareLockedForbidden
+
+	effectiveKind := item.Kind
+	if in.Kind != nil {
+		k := strings.ToLower(strings.TrimSpace(*in.Kind))
+		if k != "" {
+			if k != KindDoc && k != KindBook && k != KindCollection {
+				return nil, fmt.Errorf("%w: 不支持的共享类型 %s", ErrInvalid, k)
+			}
+			effectiveKind = k
 		}
 	}
-	if item.Kind == KindBook && item.SourceBookID != "" && m.kbMgr != nil {
-		if protected, _ := m.kbMgr.IsBookShareProtected(actorID, item.SourceBookID); protected {
-			return nil, locks.ErrShareLockedForbidden
+
+	// Verify password protection on the uploader's referenced KB sources
+	if m.kbMgr != nil {
+		if in.SourceDocID != "" {
+			if protected, _ := m.kbMgr.IsDocShareProtected(actorID, in.SourceDocID); protected {
+				return nil, locks.ErrShareLockedForbidden
+			}
+		} else if isOwner && effectiveKind == KindDoc && item.SourceDocID != "" {
+			if protected, _ := m.kbMgr.IsDocShareProtected(actorID, item.SourceDocID); protected {
+				return nil, locks.ErrShareLockedForbidden
+			}
+		}
+		if in.SourceBookID != "" {
+			if protected, _ := m.kbMgr.IsBookShareProtected(actorID, in.SourceBookID); protected {
+				return nil, locks.ErrShareLockedForbidden
+			}
+		} else if isOwner && effectiveKind == KindBook && item.SourceBookID != "" {
+			if protected, _ := m.kbMgr.IsBookShareProtected(actorID, item.SourceBookID); protected {
+				return nil, locks.ErrShareLockedForbidden
+			}
+		}
+		if in.SourceCollectionID != "" {
+			if protected, _ := m.kbMgr.IsCollectionShareProtected(actorID, in.SourceCollectionID); protected {
+				return nil, locks.ErrShareLockedForbidden
+			}
+		} else if isOwner && effectiveKind == KindCollection && item.SourceCollectionID != "" {
+			if protected, _ := m.kbMgr.IsCollectionShareProtected(actorID, item.SourceCollectionID); protected {
+				return nil, locks.ErrShareLockedForbidden
+			}
 		}
 	}
+
+	// If overwriting from a KB item in actorID's library (e.g. Admin downloaded, modified structure, and re-uploaded),
+	// hydrate full payload & structure directly from actorID's KB when explicit chapters/content/collection_meta weren't passed.
+	hasChapters := in.HasChapters || len(in.Chapters) > 0
+	if m.kbMgr != nil {
+		switch effectiveKind {
+		case KindDoc:
+			if in.SourceDocID != "" && in.Content == nil {
+				doc, dErr := m.kbMgr.GetActiveFor(actorID, in.SourceDocID)
+				if dErr != nil {
+					return nil, dErr
+				}
+				c := doc.Content
+				in.Content = &c
+				if in.Title == nil && strings.TrimSpace(doc.Title) != "" {
+					t := doc.Title
+					in.Title = &t
+				}
+				if !in.HasTags && len(doc.Tags) > 0 {
+					in.Tags = doc.Tags
+					in.HasTags = true
+				}
+			}
+		case KindBook:
+			if in.SourceBookID != "" && !hasChapters {
+				book, docs, bErr := m.kbMgr.GetActiveBookDocsOrdered(actorID, in.SourceBookID)
+				if bErr != nil {
+					return nil, bErr
+				}
+				chapters := make([]ShareChapter, 0, len(docs))
+				for _, d := range docs {
+					chapters = append(chapters, ShareChapter{
+						Title:     d.Title,
+						GroupName: d.GroupName,
+						Path:      d.Path,
+						Content:   d.Content,
+						Tags:      normalizeTags(d.Tags),
+						WordCount: d.WordCount,
+					})
+				}
+				if len(chapters) == 0 {
+					return nil, fmt.Errorf("%w: book must contain at least one chapter", ErrInvalid)
+				}
+				in.Chapters = chapters
+				hasChapters = true
+				if in.Title == nil && strings.TrimSpace(book.Title) != "" {
+					t := book.Title
+					in.Title = &t
+				}
+				if in.Author == nil && strings.TrimSpace(book.Author) != "" {
+					a := book.Author
+					in.Author = &a
+				}
+				if in.Cover == nil && strings.TrimSpace(book.Cover) != "" {
+					cv := book.Cover
+					in.Cover = &cv
+				}
+				if in.Description == nil && strings.TrimSpace(book.Description) != "" {
+					desc := book.Description
+					in.Description = &desc
+				}
+				if !in.HasTags && len(book.Tags) > 0 {
+					in.Tags = book.Tags
+					in.HasTags = true
+				}
+			}
+		case KindCollection:
+			if in.SourceCollectionID != "" && in.CollectionMeta == nil {
+				col, kbMeta, cErr := m.loadCollectionFromKB(actorID, in.SourceCollectionID)
+				if cErr != nil {
+					return nil, cErr
+				}
+				in.CollectionMeta = kbMeta
+				if in.Title == nil && strings.TrimSpace(col.Title) != "" {
+					t := col.Title
+					in.Title = &t
+				}
+				if in.Author == nil && strings.TrimSpace(col.Author) != "" {
+					a := col.Author
+					in.Author = &a
+				}
+				if in.Cover == nil && strings.TrimSpace(col.Cover) != "" {
+					cv := col.Cover
+					in.Cover = &cv
+				}
+				if in.Description == nil && strings.TrimSpace(col.Description) != "" {
+					desc := col.Description
+					in.Description = &desc
+				}
+				if !in.HasTags && len(col.Tags) > 0 {
+					in.Tags = col.Tags
+					in.HasTags = true
+				}
+			}
+		}
+	}
+
 	m.loadItemPayload(item)
 
 	wasApproved := item.Status == StatusApproved
 	dbReviewerID := ""
-	// Updating a shared book or resubmitting a rejected item normally enters the Holos moderation queue,
+	// Updating a shared book/collection or resubmitting a rejected item normally enters the Holos moderation queue,
 	// unless published/updated by a Holos admin or top_admin.
-	if opts.AutoApprove {
+	if opts.AutoApprove || opts.IsAdmin {
 		item.Status = StatusApproved
 		item.ReviewNote = ""
 		dbReviewerID = strings.TrimSpace(opts.ReviewerID)
@@ -1390,7 +1625,7 @@ func (m *Manager) UpdateOwnedItemWithOptions(itemID, actorID string, in UpdateOw
 		}
 		item.ReviewedBy = reviewedBy
 		item.ReviewedAt = time.Now().UTC().Format(time.RFC3339)
-	} else if item.Kind == KindBook || item.Status == StatusRejected {
+	} else if effectiveKind == KindBook || effectiveKind == KindCollection || item.Status == StatusRejected {
 		item.Status = StatusPending
 		item.ReviewNote = ""
 		item.ReviewedBy = ""
@@ -1398,14 +1633,17 @@ func (m *Manager) UpdateOwnedItemWithOptions(itemID, actorID string, in UpdateOw
 	}
 
 	patch := HolosShareEditInput{
-		Title:       in.Title,
-		AuthorName:  in.Author,
-		Cover:       in.Cover,
-		Description: in.Description,
-		Tags:        in.Tags,
-		HasTags:     in.HasTags,
-		Content:     in.Content,
-		Chapters:    in.Chapters,
+		Kind:           in.Kind,
+		Title:          in.Title,
+		AuthorName:     in.Author,
+		Cover:          in.Cover,
+		Description:    in.Description,
+		Tags:           in.Tags,
+		HasTags:        in.HasTags,
+		Content:        in.Content,
+		Chapters:       in.Chapters,
+		HasChapters:    hasChapters,
+		CollectionMeta: in.CollectionMeta,
 	}
 	if err := m.applySharePatchAndSave(item, actorID, patch, dbReviewerID, true); err != nil {
 		return nil, err
@@ -1479,6 +1717,13 @@ func (m *Manager) BuildDownloadPayload(id, viewerID string) (data []byte, filena
 
 	case KindBook:
 		zipBytes, err := m.buildBookZip(item)
+		if err != nil {
+			return nil, "", "", nil, err
+		}
+		return zipBytes, safeTitle + ".zip", "application/zip", item, nil
+
+	case KindCollection:
+		zipBytes, err := m.buildCollectionZip(item)
 		if err != nil {
 			return nil, "", "", nil, err
 		}
@@ -1608,6 +1853,10 @@ func (m *Manager) ImportToCloudKB(id, targetUserID string) (map[string]any, erro
 
 // ImportToCloudKBWithTarget either imports as a new KB entry or updates targetBookID/targetDocID in place.
 func (m *Manager) ImportToCloudKBWithTarget(id, targetUserID, targetBookID, targetDocID string) (map[string]any, error) {
+	return m.ImportToCloudKBWithTargetCollection(id, targetUserID, "", targetBookID, targetDocID)
+}
+
+func (m *Manager) ImportToCloudKBWithTargetCollection(id, targetUserID, targetCollectionID, targetBookID, targetDocID string) (map[string]any, error) {
 	if targetUserID == "" {
 		return nil, ErrForbidden
 	}
@@ -1857,6 +2106,9 @@ func (m *Manager) ImportToCloudKBWithTarget(id, targetUserID, targetBookID, targ
 		newBook.SourceShareID = item.ID
 		newBook.SourceShareUpdatedAt = item.UpdatedAt
 		return map[string]any{"kind": KindBook, "book": newBook, "chapters_imported": createdDocs}, nil
+
+	case KindCollection:
+		return m.importCollectionToCloudKB(item, targetUserID, targetCollectionID, remapAssets)
 
 	default:
 		return nil, ErrInvalid
@@ -2215,7 +2467,7 @@ func scanShareItem(row rowScanner) (*ShareItem, error) {
 	err := row.Scan(
 		&item.ID, &item.Kind, &item.Title, &item.Description, &tagsJSON, &item.AuthorID, &item.AuthorName,
 		&item.Status, &item.ReviewNote, &item.ReviewedBy, &item.ReviewedAt, &item.SizeBytes, &item.MimeType,
-		&item.FileExt, &item.ChapterCount, &item.Cover, &item.SourceBookID, &item.SourceDocID, &item.Downloads,
+		&item.FileExt, &item.BookCount, &item.ChapterCount, &item.Cover, &item.SourceCollectionID, &item.SourceBookID, &item.SourceDocID, &item.Downloads,
 		&item.CreatedAt, &item.UpdatedAt,
 	)
 	if err != nil {

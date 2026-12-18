@@ -70,6 +70,7 @@ import {
   Book,
   CloudUser,
   CloudUserSettings,
+  Collection,
   DiagramReplaceSource,
   DocSummary,
   Document,
@@ -109,6 +110,7 @@ import { BottomStatusBar } from './components/BottomStatusBar';
 import {
   rememberPublishedShareLink,
   syncShareToLocalBook,
+  syncShareToLocalCollection,
   syncShareToLocalDoc,
 } from './utils/shareSync';
 import {
@@ -123,7 +125,7 @@ import {
   KnowledgeSidebar,
   MdDropImportModal,
 } from './components/KnowledgeBasePane';
-import { SharedZonePane, SharePrefill, SharePublishModal } from './components/SharedZonePane';
+import { SharedZonePane, ShareJumpTarget, SharePrefill, SharePublishModal } from './components/SharedZonePane';
 import { ToolWorkbenchPane } from './components/ToolWorkbenchPane';
 import { ChatAssistantPane } from './components/ChatAssistantPane';
 import { ApprovalQueueModal } from './components/ApprovalQueuePanel';
@@ -218,6 +220,7 @@ export const App: React.FC = () => {
   const [myShares, setMyShares] = useState<ShareItem[]>([]);
   const [shareItemsById, setShareItemsById] = useState<Map<string, ShareItem>>(() => new Map());
   const [syncingBookId, setSyncingBookId] = useState('');
+  const [syncingCollectionId, setSyncingCollectionId] = useState('');
   const [syncingDocShare, setSyncingDocShare] = useState(false);
 
   const [leftWidth, setLeftWidth] = useState<number>(() => Number(localStorage.getItem('logos_left_w') || 275));
@@ -245,6 +248,11 @@ export const App: React.FC = () => {
     });
   }, []);
 
+  const [collections, setCollections] = useState<Collection[]>([]);
+  const collectionsRef = useRef<Collection[]>([]);
+  useEffect(() => {
+    collectionsRef.current = collections;
+  }, [collections]);
   const [books, setBooks] = useState<Book[]>([]);
   const [docs, setDocs] = useState<DocSummary[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -282,6 +290,8 @@ export const App: React.FC = () => {
     loadWorkbenchToolsPrefs(null, getActiveAccountId()),
   );
   const [toolboxCatalog, setToolboxCatalog] = useState<ToolboxCatalogItem[]>([]);
+  const [officialDocsShareId, setOfficialDocsShareId] = useState<string>('');
+  const [shareJumpTarget, setShareJumpTarget] = useState<ShareJumpTarget | null>(null);
   const [localToolboxStatus, setLocalToolboxStatus] = useState<Record<string, LocalToolboxPackageStatus>>({});
   const [toolboxLoading, setToolboxLoading] = useState(false);
   const [notifyPrefs, setNotifyPrefs] = useState<NotificationSettings>(() =>
@@ -324,7 +334,7 @@ export const App: React.FC = () => {
   const [kbPwdModal, setKbPwdModal] = useState<{
     open: boolean;
     mode: PasswordModalMode;
-    targetType: 'doc' | 'book';
+    targetType: 'collection' | 'doc' | 'book';
     targetId: string;
     title: string;
     storage: 'local' | 'cloud';
@@ -569,21 +579,21 @@ export const App: React.FC = () => {
     if (!archivePolicy.allow_read_edit && activeDocRef.current) {
       const cur = activeDocRef.current;
       const summaryMatch = docs.find((x) => x.id === cur.id && (x.storage || 'local') === (cur.storage || 'local'));
-      if (isDocEffectivelyArchived(cur, books) || (summaryMatch && isDocEffectivelyArchived(summaryMatch, books))) {
+      if (isDocEffectivelyArchived(cur, books, collections) || (summaryMatch && isDocEffectivelyArchived(summaryMatch, books, collections))) {
         setActiveDoc(null);
       }
     }
     if (!archivePolicy.allow_reference) {
       setDocRefs((prev) => {
         const next = prev.filter((ref) => {
-          if (isDocEffectivelyArchived(ref, books)) return false;
+          if (isDocEffectivelyArchived(ref, books, collections)) return false;
           const matched = docs.find((x) => x.id === ref.id && (x.storage || 'local') === (ref.storage || 'local'));
-          return !matched || !isDocEffectivelyArchived(matched, books);
+          return !matched || !isDocEffectivelyArchived(matched, books, collections);
         });
         return next.length === prev.length ? prev : next;
       });
     }
-  }, [docs, books, archivePolicy.allow_read_edit, archivePolicy.allow_reference]);
+  }, [docs, books, collections, archivePolicy.allow_read_edit, archivePolicy.allow_reference]);
 
   const refreshToolboxCatalog = useCallback(async (syncMissingOnDevice = false) => {
     const uid = cloudUserRef.current?.id || '';
@@ -591,6 +601,7 @@ export const App: React.FC = () => {
     try {
       const res = await api.getToolboxCatalog();
       setToolboxCatalog(res.catalog || []);
+      if (res.official_docs_share_id) setOfficialDocsShareId(res.official_docs_share_id);
       const nextWb = saveLocalWorkbenchToolsPrefs(res.workbench_tools, uid);
       setWorkbenchTools(nextWb);
 
@@ -618,6 +629,7 @@ export const App: React.FC = () => {
       try {
         const res = await api.installToolboxTools([toolId], toolboxCatalog);
         setToolboxCatalog(res.catalog || []);
+        if (res.official_docs_share_id) setOfficialDocsShareId(res.official_docs_share_id);
         setWorkbenchTools(res.workbench_tools);
         if (hasNativeToolboxCache()) {
           setLocalToolboxStatus(await getLocalToolboxStatusMap());
@@ -636,6 +648,7 @@ export const App: React.FC = () => {
       try {
         const res = await api.uninstallToolboxTools([toolId]);
         setToolboxCatalog(res.catalog || []);
+        if (res.official_docs_share_id) setOfficialDocsShareId(res.official_docs_share_id);
         setWorkbenchTools(res.workbench_tools);
         if (hasNativeToolboxCache()) {
           setLocalToolboxStatus(await getLocalToolboxStatusMap());
@@ -1042,6 +1055,24 @@ export const App: React.FC = () => {
     [dialog, refreshDocs, switchCenterMode],
   );
 
+  const refreshCollections = useCallback(async (hasUser = Boolean(cloudUserRef.current)) => {
+    try {
+      const [cloudCols, localCols] = await Promise.all([
+        hasUser ? api.listCloudCollections().catch(() => []) : Promise.resolve<Collection[]>([]),
+        webCloudOnly ? Promise.resolve<Collection[]>([]) : browserLocalStore.listCollections(),
+      ]);
+      const merged: Collection[] = [
+        ...localCols.map((c) => ({ ...c, storage: 'local' as const })),
+        ...cloudCols.map((c) => ({ ...c, storage: 'cloud' as const })),
+      ];
+      setCollections(merged);
+      collectionsRef.current = merged;
+      return merged;
+    } catch {
+      return collectionsRef.current;
+    }
+  }, [webCloudOnly]);
+
   const refreshProposals = useCallback(async () => {
     if (!getAuthToken()) {
       setProposals([]);
@@ -1059,7 +1090,8 @@ export const App: React.FC = () => {
     (err: unknown, defaultStorage: 'local' | 'cloud' = 'local', retry?: () => Promise<void> | void): boolean => {
       const lock = parseLockError(err, defaultStorage);
       if (!lock) return false;
-      const targetType: 'doc' | 'book' = lock.target_type === 'book' ? 'book' : 'doc';
+      const targetType: 'collection' | 'doc' | 'book' =
+        lock.target_type === 'collection' ? 'collection' : lock.target_type === 'book' ? 'book' : 'doc';
       const targetStorage: 'local' | 'cloud' = lock.storage || defaultStorage;
       if (targetType === 'doc' && lock.target_id) {
         docCacheRef.current.delete(`${targetStorage}:${lock.target_id}`);
@@ -1110,8 +1142,8 @@ export const App: React.FC = () => {
 
   const selectDoc = useCallback(async (id: string, storage: 'local' | 'cloud' = 'local') => {
     const matchedSummary = docsRef.current.find((x) => x.id === id && (x.storage || 'local') === storage);
-    if (!archivePolicyRef.current.allow_read_edit && matchedSummary && isDocEffectivelyArchived(matchedSummary, booksRef.current)) {
-      dialog.toast('已归档文档或书籍禁止浏览或修改，请在设置中开启或先取消归档', 'warn');
+    if (!archivePolicyRef.current.allow_read_edit && matchedSummary && isDocEffectivelyArchived(matchedSummary, booksRef.current, collectionsRef.current)) {
+      dialog.toast('已归档合集、书籍或文档禁止浏览或修改，请在设置中开启或先取消归档', 'warn');
       return;
     }
 
@@ -1127,7 +1159,7 @@ export const App: React.FC = () => {
     setMobilePane('center');
 
     const cached = matchedSummary?.locked ? undefined : docCacheRef.current.get(cacheKey);
-    if (cached && (archivePolicyRef.current.allow_read_edit || !isDocEffectivelyArchived(cached, booksRef.current))) {
+    if (cached && (archivePolicyRef.current.allow_read_edit || !isDocEffectivelyArchived(cached, booksRef.current, collectionsRef.current))) {
       setActiveDoc(cached);
     }
 
@@ -1144,8 +1176,8 @@ export const App: React.FC = () => {
     if (docSelectSeqRef.current !== seq || ctrl.signal.aborted || !fresh) {
       return;
     }
-    if (!archivePolicyRef.current.allow_read_edit && isDocEffectivelyArchived(fresh, booksRef.current)) {
-      dialog.toast('已归档文档或书籍禁止浏览或修改，请在设置中开启或先取消归档', 'warn');
+    if (!archivePolicyRef.current.allow_read_edit && isDocEffectivelyArchived(fresh, booksRef.current, collectionsRef.current)) {
+      dialog.toast('已归档合集、书籍或文档禁止浏览或修改，请在设置中开启或先取消归档', 'warn');
       if (activeDocRef.current?.id === id) setActiveDoc(null);
       return;
     }
@@ -1170,13 +1202,14 @@ export const App: React.FC = () => {
         .then(() => setConnError(''))
         .catch((e: any) => setConnError(e?.message || '离线模式'));
       const u = await refreshAccount();
-      const [loadedBooks, list] = await Promise.all([
+      const [loadedCols, loadedBooks, list] = await Promise.all([
+        refreshCollections(!!u),
         refreshBooks(!!u),
         refreshDocs('', !!u),
         refreshProposals(),
         statusPromise,
       ]);
-      const activeList = list.filter((d) => !isDocEffectivelyArchived(d, loadedBooks));
+      const activeList = list.filter((d) => !isDocEffectivelyArchived(d, loadedBooks, loadedCols));
       if (activeList.length > 0 && !activeDocRef.current) {
         const target = pickInitialDoc(activeList) || activeList[0];
         await selectDoc(target.id, target.storage || 'local');
@@ -1184,7 +1217,7 @@ export const App: React.FC = () => {
     } finally {
       setAppBooting(false);
     }
-  }, [refreshAccount, refreshBooks, refreshDocs, refreshProposals, selectDoc]);
+  }, [refreshAccount, refreshBooks, refreshCollections, refreshDocs, refreshProposals, selectDoc]);
 
   useEffect(() => {
     const safetyTimer = window.setTimeout(() => setAppBooting(false), 12000);
@@ -1218,15 +1251,15 @@ export const App: React.FC = () => {
         void refreshProposals();
       }
       void (async () => {
-        const [loadedBooks, list] = await Promise.all([refreshBooks(!!u), refreshDocs('', !!u)]);
-        const activeList = list.filter((d) => !isDocEffectivelyArchived(d, loadedBooks));
+        const [loadedCols, loadedBooks, list] = await Promise.all([refreshCollections(!!u), refreshBooks(!!u), refreshDocs('', !!u)]);
+        const activeList = list.filter((d) => !isDocEffectivelyArchived(d, loadedBooks, loadedCols));
         if ((!activeDocRef.current || (switched && activeDocRef.current.storage === 'cloud')) && activeList.length > 0) {
           const target = pickInitialDoc(activeList) || activeList[0];
           await selectDoc(target.id, target.storage || 'local');
         }
       })();
     },
-    [applyAccountSettings, refreshBooks, refreshDocs, refreshProposals, selectDoc],
+    [applyAccountSettings, refreshBooks, refreshCollections, refreshDocs, refreshProposals, selectDoc],
   );
 
   // Handle Web new-tab/redirect callback (?code=...&state=...) & Android deep-link callback (logos://oauth/callback)
@@ -1412,6 +1445,93 @@ export const App: React.FC = () => {
     };
   }, [cloudUser, shareRefreshSignal, refreshShareMetadata]);
 
+  const collectCollectionSharePayload = useCallback(async (col: Collection) => {
+    const cStorage: 'local' | 'cloud' = col.storage || 'local';
+    const colBooks = booksRef.current.filter(
+      (b) => !b.archived && b.collection_id === col.id && (b.storage || 'local') === cStorage,
+    );
+    const colDocs = docsRef.current.filter(
+      (d) => !d.archived && !d.book_id && d.collection_id === col.id && (d.storage || 'local') === cStorage,
+    );
+    const loadFull = (d: DocSummary) =>
+      cStorage === 'local' ? browserLocalStore.getDoc(d.id) : api.getCloudDoc(d.id);
+    const booksPayload = await Promise.all(
+      colBooks.map(async (b) => {
+        const { orderedAll } = groupAndOrderBookDocs(
+          b,
+          docsRef.current.filter((d) => d.book_id === b.id && !d.archived && (d.storage || 'local') === cStorage),
+        );
+        const chapters = await Promise.all(
+          orderedAll.map(async (ds) => {
+            const full = await loadFull(ds);
+            return {
+              title: full.title,
+              group_name: full.group_name,
+              path: full.path,
+              content: full.content,
+              tags: full.tags,
+              word_count: full.word_count,
+            };
+          }),
+        );
+        return {
+          title: b.title,
+          author: b.author || col.author || '',
+          cover: b.cover || '',
+          description: b.description || '',
+          chapters,
+        };
+      }),
+    );
+    const docsPayload = await Promise.all(
+      colDocs.map(async (ds) => {
+        const full = await loadFull(ds);
+        return {
+          title: full.title,
+          path: full.path,
+          content: full.content,
+          tags: full.tags,
+          word_count: full.word_count,
+        };
+      }),
+    );
+    return { booksPayload, docsPayload, colBooks, colDocs };
+  }, []);
+
+  const handlePullCollectionShareUpdate = async (col: Collection) => {
+    if (!col.source_share_id) return;
+    setSyncingCollectionId(col.id);
+    try {
+      const st = col.storage || 'local';
+      if (st === 'cloud') {
+        await api.syncKBCollectionFromShare(col.id);
+        await refreshAccount();
+      } else {
+        const full = await api.getShareItem(col.source_share_id);
+        await syncShareToLocalCollection(col, full);
+      }
+      const nextDocs = await refreshDocs();
+      const nextBooks = await refreshBooks();
+      await refreshCollections();
+      if (activeDoc) {
+        const belongsToCol =
+          activeDoc.collection_id === col.id ||
+          nextBooks.some((b) => b.id === activeDoc.book_id && b.collection_id === col.id);
+        if (belongsToCol) {
+          const refreshed = nextDocs.find((d) => d.id === activeDoc.id);
+          if (refreshed) {
+            await selectDoc(refreshed.id, st);
+          }
+        }
+      }
+      dialog.toast(`已同步更新合集《${col.title}》的共享区最新版本`, 'success');
+    } catch (e: any) {
+      dialog.toast(e?.message || '同步共享合集更新失败', 'error');
+    } finally {
+      setSyncingCollectionId('');
+    }
+  };
+
   const handlePullBookShareUpdate = async (book: Book) => {
     if (!book.source_share_id) return;
     setSyncingBookId(book.id);
@@ -1548,6 +1668,62 @@ export const App: React.FC = () => {
     }
   };
 
+  const handlePushCollectionShareUpdate = async (col: Collection, linkedShare: ShareItem) => {
+    if (!cloudUser) {
+      dialog.toast('请先登录 Holos 账号后再同步更新共享内容', 'warn');
+      setShowAuth(true);
+      return;
+    }
+    const cStorage = col.storage || 'local';
+    const colBooksAll = booksRef.current.filter((b) => b.collection_id === col.id && (b.storage || 'local') === cStorage);
+    const colBookIds = new Set(colBooksAll.map((b) => b.id));
+    const colDocsAll = docsRef.current.filter(
+      (d) => (d.storage || 'local') === cStorage && (d.collection_id === col.id || (d.book_id && colBookIds.has(d.book_id))),
+    );
+    if (
+      col.has_password ||
+      colBooksAll.some((b) => b.has_password) ||
+      colDocsAll.some((d) => d.has_password) ||
+      (cStorage === 'local' && (await browserLocalStore.isCollectionShareProtected(col.id)))
+    ) {
+      dialog.toast('包含密码保护的合集、下属书籍或文档禁止发布或同步到共享区', 'warn');
+      return;
+    }
+    setSyncingCollectionId(col.id);
+    try {
+      const { booksPayload, docsPayload } = await collectCollectionSharePayload(col);
+      const effectiveAuthor = col.author || cloudUser.display_name || cloudUser.username;
+      const updated = await api.updateShareItem(linkedShare.id, {
+        title: col.title,
+        author: effectiveAuthor,
+        cover: col.cover || '',
+        description: col.description || '',
+        tags: col.tags || [],
+        collection_meta: {
+          cover: col.cover || '',
+          author: effectiveAuthor,
+          tags: col.tags || [],
+          books: booksPayload,
+          docs: docsPayload,
+        },
+      });
+      rememberPublishedShareLink(cStorage, 'collection', col.id, updated.id);
+      setShareRefreshSignal((n) => n + 1);
+      dialog.toast(
+        updated.status === 'pending'
+          ? `已同步更新合集《${col.title}》并提交 Holos 审核，审核通过后对所有人可见（链接与二维码保持不变）`
+          : `已在共享区原位置同步更新合集《${col.title}》（链接与二维码保持不变）`,
+        'success',
+      );
+    } catch (e: any) {
+      if (!handleKBLockError(e, cStorage)) {
+        dialog.toast(e?.message || '同步更新已发布共享合集失败', 'error');
+      }
+    } finally {
+      setSyncingCollectionId('');
+    }
+  };
+
   const handlePushDocShareUpdate = async (doc: Document, linkedShare: ShareItem) => {
     if (!cloudUser) {
       dialog.toast('请先登录 Holos 账号后再同步更新共享内容', 'warn');
@@ -1611,11 +1787,12 @@ export const App: React.FC = () => {
         try {
           const parsed = JSON.parse(ev.data);
           if (parsed.type === 'kb_updated') {
+            void refreshCollections();
             void refreshBooks();
             void refreshDocs();
             const updatedDoc = parsed.data?.doc as Document | undefined;
             if (updatedDoc && activeDocRef.current?.id === updatedDoc.id) {
-              if (!archivePolicyRef.current.allow_read_edit && isDocEffectivelyArchived(updatedDoc, booksRef.current)) {
+              if (!archivePolicyRef.current.allow_read_edit && isDocEffectivelyArchived(updatedDoc, booksRef.current, collectionsRef.current)) {
                 setActiveDoc(null);
               } else {
                 setActiveDoc({ ...updatedDoc, storage: activeDocRef.current.storage || 'cloud' });
@@ -1623,6 +1800,7 @@ export const App: React.FC = () => {
             }
           } else if (parsed.type === 'proposal_created' || parsed.type === 'proposal_resolved') {
             void refreshProposals();
+            void refreshCollections();
             void refreshBooks();
             void refreshDocs();
           } else if (parsed.type === 'share_updated') {
@@ -1813,6 +1991,7 @@ export const App: React.FC = () => {
     storage: 'local' | 'cloud' = 'local',
     groupName = '',
     docKind: 'markdown' | 'resume' | 'plan' = 'markdown',
+    collectionId = '',
   ) => {
     const effectiveStorage: 'local' | 'cloud' = webCloudOnly ? 'cloud' : storage;
     if (!ensureCloudWriteAllowed(effectiveStorage)) return;
@@ -1830,6 +2009,7 @@ export const App: React.FC = () => {
     }
     const unified = deriveUnifiedDocMeta(content, '', undefined, nextTitle, forceExt);
     const payload = {
+      collection_id: !bookId && collectionId ? collectionId : undefined,
       book_id: bookId || '',
       group_name: groupName || '',
       path: unified.path,
@@ -1844,13 +2024,14 @@ export const App: React.FC = () => {
       } else {
         created = await browserLocalStore.createDoc(payload);
       }
+      await refreshCollections();
       await refreshBooks();
       await refreshDocs('');
       setActiveDoc(created);
       setCenterMode('kb');
       setMobilePane('center');
     } catch (e: any) {
-      if (!handleKBLockError(e, effectiveStorage, () => handleNewDoc(bookId, storage, groupName))) {
+      if (!handleKBLockError(e, effectiveStorage, () => handleNewDoc(bookId, storage, groupName, docKind, collectionId))) {
         dialog.toast(e.message || '新建文档失败', 'error');
       }
     }
@@ -1891,6 +2072,7 @@ export const App: React.FC = () => {
         });
       }
       setActiveDoc(updated);
+      await refreshCollections();
       await refreshBooks();
       await refreshDocs();
       dialog.toast('文档已保存', 'success');
@@ -1916,10 +2098,11 @@ export const App: React.FC = () => {
         await browserLocalStore.deleteDoc(id);
       }
       clearDocDraft(makeDocMemoryKey(id, effectiveStorage));
+      await refreshCollections();
       await refreshBooks();
       const list = await refreshDocs();
       if (activeDoc?.id === id) {
-        const activeList = list.filter((d) => !isDocEffectivelyArchived(d, booksRef.current));
+        const activeList = list.filter((d) => !isDocEffectivelyArchived(d, booksRef.current, collectionsRef.current));
         if (activeList.length > 0) {
           const next = pickInitialDoc(activeList) || activeList[0];
           await selectDoc(next.id, next.storage || (webCloudOnly ? 'cloud' : 'local'));
@@ -1936,6 +2119,7 @@ export const App: React.FC = () => {
   };
 
   const handleCreateBook = async (payload: {
+    collection_id?: string;
     title: string;
     author: string;
     cover: string;
@@ -1949,6 +2133,7 @@ export const App: React.FC = () => {
     try {
       if (effectiveStorage === 'cloud') {
         await api.createCloudBook({
+          collection_id: payload.collection_id || undefined,
           title: payload.title,
           author: payload.author,
           cover: payload.cover,
@@ -1958,9 +2143,12 @@ export const App: React.FC = () => {
       } else {
         await browserLocalStore.createBook(payload);
       }
+      await refreshCollections();
       await refreshBooks();
     } catch (e: any) {
-      dialog.toast(e.message || '创建书籍失败', 'error');
+      if (!handleKBLockError(e, effectiveStorage, () => handleCreateBook(payload))) {
+        dialog.toast(e.message || '创建书籍失败', 'error');
+      }
       throw e;
     }
   };
@@ -2294,11 +2482,234 @@ export const App: React.FC = () => {
           setActiveDoc(null);
         }
       }
+      await refreshCollections();
       await refreshBooks();
       await refreshDocs();
       dialog.toast(archived ? `已归档 ${count} 本书籍` : `已恢复 ${count} 本书籍`, 'success');
     } catch (e: any) {
       dialog.toast(e?.message || '批量归档书籍失败', 'error');
+    }
+  };
+
+  const handleCreateCollection = async (payload: {
+    title: string;
+    author: string;
+    cover: string;
+    description: string;
+    storage: 'local' | 'cloud';
+  }) => {
+    const effectiveStorage: 'local' | 'cloud' = webCloudOnly ? 'cloud' : payload.storage;
+    if (!ensureCloudWriteAllowed(effectiveStorage)) {
+      throw new Error('请先登录 Holos 账号');
+    }
+    try {
+      if (effectiveStorage === 'cloud') {
+        await api.createCloudCollection({
+          title: payload.title,
+          author: payload.author,
+          cover: payload.cover,
+          description: payload.description,
+        });
+        await refreshAccount();
+      } else {
+        await browserLocalStore.createCollection(payload);
+      }
+      await refreshCollections();
+    } catch (e: any) {
+      dialog.toast(e?.message || '创建合集失败', 'error');
+      throw e;
+    }
+  };
+
+  const handleUpdateCollection = async (
+    id: string,
+    payload: { title: string; author: string; cover: string; description: string },
+    storage: 'local' | 'cloud' = 'local',
+  ) => {
+    const effectiveStorage: 'local' | 'cloud' = webCloudOnly ? 'cloud' : storage;
+    if (!ensureCloudWriteAllowed(effectiveStorage)) return;
+    try {
+      if (effectiveStorage === 'cloud') {
+        await api.updateCloudCollection(id, payload);
+        await refreshAccount();
+      } else {
+        await browserLocalStore.updateCollection(id, payload);
+      }
+      await refreshCollections();
+      dialog.toast('合集信息已更新', 'success');
+    } catch (e: any) {
+      if (!handleKBLockError(e, effectiveStorage, () => handleUpdateCollection(id, payload, storage))) {
+        dialog.toast(e?.message || '更新合集失败', 'error');
+      }
+    }
+  };
+
+  const handleDeleteCollection = async (id: string, deleteContents: boolean, storage: 'local' | 'cloud' = 'local') => {
+    const effectiveStorage: 'local' | 'cloud' = webCloudOnly ? 'cloud' : storage;
+    if (!ensureCloudWriteAllowed(effectiveStorage)) return;
+    try {
+      const removedBookIds = new Set(booksRef.current.filter((b) => b.collection_id === id && (b.storage || 'local') === effectiveStorage).map((b) => b.id));
+      if (effectiveStorage === 'cloud') {
+        await api.deleteCloudCollection(id, deleteContents);
+        await refreshAccount();
+      } else {
+        await browserLocalStore.deleteCollection(id, deleteContents);
+      }
+      await refreshCollections();
+      await refreshBooks();
+      const list = await refreshDocs();
+      if (
+        deleteContents &&
+        activeDocRef.current &&
+        (activeDocRef.current.storage || 'local') === effectiveStorage &&
+        (activeDocRef.current.collection_id === id || (activeDocRef.current.book_id && removedBookIds.has(activeDocRef.current.book_id)))
+      ) {
+        const activeList = list.filter((d) => !isDocEffectivelyArchived(d, booksRef.current, collectionsRef.current));
+        if (activeList.length > 0) {
+          const next = pickInitialDoc(activeList) || activeList[0];
+          await selectDoc(next.id, next.storage || (webCloudOnly ? 'cloud' : 'local'));
+        } else {
+          setActiveDoc(null);
+        }
+      }
+      dialog.toast(deleteContents ? '合集及内部书籍文档已删除' : '合集已解散（内部书籍文档已移出到根目录）', 'info');
+    } catch (e: any) {
+      if (!handleKBLockError(e, effectiveStorage, () => handleDeleteCollection(id, deleteContents, storage))) {
+        dialog.toast(e?.message || '删除合集失败', 'error');
+      }
+    }
+  };
+
+  const handleArchiveCollection = async (id: string, archived: boolean, storage: 'local' | 'cloud' = 'local') => {
+    const effectiveStorage: 'local' | 'cloud' = webCloudOnly ? 'cloud' : storage;
+    if (!ensureCloudWriteAllowed(effectiveStorage)) return;
+    try {
+      if (effectiveStorage === 'cloud') {
+        await api.setCloudCollectionArchived(id, archived);
+        await refreshAccount();
+      } else {
+        await browserLocalStore.setCollectionArchived(id, archived);
+      }
+      if (archived) {
+        const colBookIds = new Set(booksRef.current.filter((b) => b.collection_id === id && (b.storage || 'local') === effectiveStorage).map((b) => b.id));
+        setDocRefs((prev) =>
+          prev.filter((x) => {
+            if ((x.storage || 'local') !== effectiveStorage) return true;
+            return x.collection_id !== id && (!x.book_id || !colBookIds.has(x.book_id));
+          }),
+        );
+        if (
+          activeDocRef.current &&
+          (activeDocRef.current.storage || 'local') === effectiveStorage &&
+          (activeDocRef.current.collection_id === id || (activeDocRef.current.book_id && colBookIds.has(activeDocRef.current.book_id)))
+        ) {
+          setActiveDoc(null);
+        }
+      }
+      await refreshCollections();
+      await refreshBooks();
+      await refreshDocs();
+      dialog.toast(archived ? '合集已归档（含下属书籍与文档禁止浏览与引用）' : '合集已取消归档', 'success');
+    } catch (e: any) {
+      if (!handleKBLockError(e, effectiveStorage, () => handleArchiveCollection(id, archived, storage))) {
+        dialog.toast(e?.message || '合集归档操作失败', 'error');
+      }
+    }
+  };
+
+  const handleMoveBookToCollection = async (bookId: string, collectionId: string, storage: 'local' | 'cloud' = 'local') => {
+    const effectiveStorage: 'local' | 'cloud' = webCloudOnly ? 'cloud' : storage;
+    if (!ensureCloudWriteAllowed(effectiveStorage)) return;
+    try {
+      if (effectiveStorage === 'cloud') {
+        await api.moveCloudBookToCollection(bookId, collectionId);
+        await refreshAccount();
+      } else {
+        await browserLocalStore.moveBookToCollection(bookId, collectionId);
+      }
+      await refreshCollections();
+      await refreshBooks();
+      await refreshDocs();
+      if (activeDocRef.current?.book_id === bookId) {
+        const reloaded = await loadDocContent(activeDocRef.current);
+        if (reloaded) setActiveDoc(reloaded);
+      }
+      dialog.toast(collectionId ? '已将书籍移入合集' : '已将书籍移出合集', 'success');
+    } catch (e: any) {
+      if (!handleKBLockError(e, effectiveStorage, () => handleMoveBookToCollection(bookId, collectionId, storage))) {
+        dialog.toast(e?.message || '移动书籍所属合集失败', 'error');
+      }
+    }
+  };
+
+  const handleBatchMoveDocsToCollection = async (targetDocs: DocSummary[], collectionId: string) => {
+    if (targetDocs.length === 0) return;
+    const cloudIds = targetDocs.filter((d) => (d.storage || 'local') === 'cloud' || webCloudOnly).map((d) => d.id);
+    const localIds = webCloudOnly ? [] : targetDocs.filter((d) => (d.storage || 'local') !== 'cloud').map((d) => d.id);
+    if (cloudIds.length > 0 && !ensureCloudWriteAllowed('cloud')) return;
+    try {
+      if (cloudIds.length > 0) {
+        await api.batchMoveCloudDocsToCollection(cloudIds, collectionId);
+        await refreshAccount();
+      }
+      if (localIds.length > 0) {
+        await browserLocalStore.batchMoveDocsToCollection(localIds, collectionId);
+      }
+      await refreshCollections();
+      await refreshBooks();
+      await refreshDocs();
+      if (activeDocRef.current && targetDocs.some((d) => d.id === activeDocRef.current?.id)) {
+        const reloaded = await loadDocContent(activeDocRef.current);
+        if (reloaded) setActiveDoc(reloaded);
+      }
+      dialog.toast(collectionId ? '已将所选文档移入合集' : '已将所选文档移至根目录', 'success');
+    } catch (e: any) {
+      const errStorage: 'local' | 'cloud' = cloudIds.length > 0 && localIds.length === 0 ? 'cloud' : 'local';
+      if (!handleKBLockError(e, errStorage, () => handleBatchMoveDocsToCollection(targetDocs, collectionId))) {
+        dialog.toast(e?.message || '移动文档至合集失败', 'error');
+      }
+    }
+  };
+
+  const handleShareCollection = async (col: Collection) => {
+    if (!cloudUser) {
+      dialog.toast('请先登录 Holos 账号后再发布合集到共享区', 'warn');
+      setShowAuth(true);
+      return;
+    }
+    const cStorage = col.storage || 'local';
+    const colBooksAll = booksRef.current.filter((b) => b.collection_id === col.id && (b.storage || 'local') === cStorage);
+    const colBookIds = new Set(colBooksAll.map((b) => b.id));
+    const colDocsAll = docsRef.current.filter(
+      (d) => (d.storage || 'local') === cStorage && (d.collection_id === col.id || (d.book_id && colBookIds.has(d.book_id))),
+    );
+    if (
+      col.has_password ||
+      colBooksAll.some((b) => b.has_password) ||
+      colDocsAll.some((d) => d.has_password) ||
+      (cStorage === 'local' && (await browserLocalStore.isCollectionShareProtected(col.id)))
+    ) {
+      dialog.toast('包含密码保护的合集、下属书籍或文档不允许发布到共享区', 'warn');
+      return;
+    }
+    try {
+      const { booksPayload, docsPayload } = await collectCollectionSharePayload(col);
+      setQuickSharePrefill({
+        kind: 'collection',
+        sourceCollectionId: col.id,
+        sourceStorage: cStorage,
+        title: col.title,
+        author: col.author || cloudUser.display_name || cloudUser.username,
+        cover: col.cover || '',
+        description: col.description || '',
+        tags: col.tags || [],
+        collectionBooks: booksPayload,
+        collectionDocs: docsPayload,
+      });
+    } catch (e: any) {
+      if (!handleKBLockError(e, cStorage)) {
+        dialog.toast(e?.message || '读取合集内容失败', 'error');
+      }
     }
   };
 
@@ -2309,13 +2720,18 @@ export const App: React.FC = () => {
       return;
     }
     const dStorage = d.storage || 'local';
+    const parentBook = booksRef.current.find((b) => b.id === d.book_id);
+    const effColId = d.collection_id || parentBook?.collection_id || '';
+    const parentCol = collectionsRef.current.find((c) => c.id === effColId && (c.storage || 'local') === dStorage);
     if (
       d.has_password ||
       d.book_has_password ||
-      booksRef.current.find((b) => b.id === d.book_id)?.has_password ||
+      d.collection_has_password ||
+      parentBook?.has_password ||
+      parentCol?.has_password ||
       (dStorage === 'local' && (await browserLocalStore.isDocShareProtected(d.id)))
     ) {
-      dialog.toast('已设置密码保护的文档（含所属书籍设密）不允许发布到共享区', 'warn');
+      dialog.toast('已设置密码保护的文档（含所属书籍/合集设密）不允许发布到共享区', 'warn');
       return;
     }
     let full: Document | null = null;
@@ -2436,6 +2852,52 @@ export const App: React.FC = () => {
       });
     },
     [dialog, ensureCloudWriteAllowed, refreshBooks, refreshDocs, webCloudOnly],
+  );
+
+  const handleManageCollectionPassword = useCallback(
+    async (col: Collection, mode: 'unlock' | 'set' | 'remove' | 'relock') => {
+      const storage: 'local' | 'cloud' = webCloudOnly ? 'cloud' : col.storage || 'local';
+      if (!ensureCloudWriteAllowed(storage)) return;
+      if (mode === 'relock') {
+        try {
+          if (storage === 'cloud') await api.securityRelock({ target_type: 'collection', target_id: col.id });
+          else await browserLocalStore.relockCollection(col.id);
+          const colBookIds = new Set(
+            booksRef.current.filter((b) => b.collection_id === col.id && (b.storage || 'local') === storage).map((b) => b.id),
+          );
+          for (const [k, d] of docCacheRef.current.entries()) {
+            if ((d.storage || 'local') === storage && (d.collection_id === col.id || (d.book_id && colBookIds.has(d.book_id)))) {
+              docCacheRef.current.delete(k);
+            }
+          }
+          if (
+            activeDocRef.current &&
+            (activeDocRef.current.storage || 'local') === storage &&
+            (activeDocRef.current.collection_id === col.id ||
+              (activeDocRef.current.book_id && colBookIds.has(activeDocRef.current.book_id)))
+          ) {
+            setActiveDoc(null);
+          }
+          await refreshCollections();
+          await refreshBooks();
+          await refreshDocs();
+          dialog.toast(`已立即锁定合集《${col.title}》`, 'info');
+        } catch (e: any) {
+          dialog.toast(e?.message || '锁定失败', 'error');
+        }
+        return;
+      }
+      setKbPwdModal({
+        open: true,
+        mode,
+        targetType: 'collection',
+        targetId: col.id,
+        title: col.title,
+        storage,
+        hasExisting: !!col.has_password,
+      });
+    },
+    [dialog, ensureCloudWriteAllowed, refreshBooks, refreshCollections, refreshDocs, webCloudOnly],
   );
 
   const handleManageDocPassword = useCallback(
@@ -2594,6 +3056,7 @@ export const App: React.FC = () => {
   const handleApproveProposal = async (id: string, edited?: string) => {
     const res = await api.approveProposal(id, edited);
     await refreshProposals();
+    await refreshCollections();
     await refreshBooks();
     await refreshDocs();
     await refreshAccount();
@@ -2762,7 +3225,7 @@ export const App: React.FC = () => {
   const handleOpenWikiLink = async (target: string) => {
     const match = docs.find((d) => d.title === target || d.path === target || d.path.endsWith(`/${target}.md`));
     if (match) {
-      if (isDocEffectivelyArchived(match, books)) {
+      if (isDocEffectivelyArchived(match, books, collections)) {
         dialog.toast(`《${match.title}》已归档，请先在知识库取消归档后再打开`, 'warn');
         return;
       }
@@ -2807,6 +3270,7 @@ export const App: React.FC = () => {
       localSnapRef.current = null;
     }
     await refreshProposals();
+    await refreshCollections();
     await refreshBooks();
     await refreshDocs();
     await refreshAccount();
@@ -2960,12 +3424,12 @@ export const App: React.FC = () => {
     window.dispatchEvent(new CustomEvent('logos-local-task-event', { detail: { event_type: 'assistant_done', summary: 'AI 助手回复完成' } }));
     localSnapRef.current = null;
     await refreshProposals();
-    const latestBooks = await refreshBooks();
+    const [latestCols, latestBooks] = await Promise.all([refreshCollections(), refreshBooks()]);
     await refreshDocs();
     await refreshAccount();
     if (activeDocRef.current) {
       const reloaded = await loadDocContent(activeDocRef.current);
-      if (reloaded && (archivePolicyRef.current.allow_read_edit || !isDocEffectivelyArchived(reloaded, latestBooks))) {
+      if (reloaded && (archivePolicyRef.current.allow_read_edit || !isDocEffectivelyArchived(reloaded, latestBooks, latestCols))) {
         setActiveDoc(reloaded);
       } else {
         setActiveDoc(null);
@@ -3697,6 +4161,7 @@ export const App: React.FC = () => {
             </div>
           )}
           <KnowledgeSidebar
+            collections={collections}
             books={books}
             docs={docs}
             activeId={activeDoc?.id || ''}
@@ -3706,6 +4171,7 @@ export const App: React.FC = () => {
             webCloudOnly={webCloudOnly}
             myShares={myShares}
             shareItemsById={shareItemsById}
+            syncingCollectionId={syncingCollectionId}
             syncingBookId={syncingBookId}
             archivePolicy={archivePolicy}
             onRequireAuth={() => setShowAuth(true)}
@@ -3714,10 +4180,20 @@ export const App: React.FC = () => {
               switchCenterMode('kb');
               void selectDoc(id, storage);
             }}
-            onNewDoc={(bookId, storage, groupName, docKind) => {
+            onNewDoc={(bookId, storage, groupName, docKind, collectionId) => {
               switchCenterMode('kb');
-              void handleNewDoc(bookId, storage, groupName, docKind);
+              void handleNewDoc(bookId, storage, groupName, docKind, collectionId);
             }}
+            onCreateCollection={handleCreateCollection}
+            onUpdateCollection={handleUpdateCollection}
+            onDeleteCollection={handleDeleteCollection}
+            onArchiveCollection={handleArchiveCollection}
+            onMoveBookToCollection={handleMoveBookToCollection}
+            onBatchMoveDocsToCollection={handleBatchMoveDocsToCollection}
+            onManageCollectionPassword={(c, mode) => void handleManageCollectionPassword(c, mode)}
+            onShareCollection={IS_PORTABLE_EDITION ? undefined : (c) => void handleShareCollection(c)}
+            onPullCollectionShareUpdate={IS_PORTABLE_EDITION ? undefined : handlePullCollectionShareUpdate}
+            onPushCollectionShareUpdate={IS_PORTABLE_EDITION ? undefined : handlePushCollectionShareUpdate}
             onCreateBook={handleCreateBook}
             onUpdateBook={handleUpdateBook}
             onDeleteBook={handleDeleteBook}
@@ -3862,8 +4338,11 @@ export const App: React.FC = () => {
                     return;
                   }
                   const dStorage = d.storage || 'local';
-                  if (d.has_password || d.book_has_password || booksRef.current.find((b) => b.id === d.book_id)?.has_password) {
-                    dialog.toast('已设置密码保护的文档（含所属书籍设密）不允许发布到共享区', 'warn');
+                  const pBook = booksRef.current.find((b) => b.id === d.book_id);
+                  const effCol = d.collection_id || pBook?.collection_id || '';
+                  const pCol = collectionsRef.current.find((c) => c.id === effCol && (c.storage || 'local') === dStorage);
+                  if (d.has_password || d.book_has_password || d.collection_has_password || pBook?.has_password || pCol?.has_password) {
+                    dialog.toast('已设置密码保护的文档（含所属书籍/合集设密）不允许发布到共享区', 'warn');
                     return;
                   }
                   void (async () => {
@@ -3988,6 +4467,16 @@ export const App: React.FC = () => {
                 onRefreshToolbox={() => refreshToolboxCatalog(true)}
                 onInstallTool={handleInstallToolboxTool}
                 onUninstallTool={handleUninstallToolboxTool}
+                onOpenToolDocs={(item) => {
+                  setShareJumpTarget({
+                    shareId: officialDocsShareId || undefined,
+                    fallbackTitle: 'Logos 官方文档',
+                    entryTitle: item.doc_title || item.name,
+                    nonce: Date.now(),
+                  });
+                  switchCenterMode('share');
+                  setMobilePane('center');
+                }}
                 onRequireAuth={() => setShowAuth(true)}
                 onOpenFriends={() => setShowFriends(true)}
                 onOpenKBDoc={(docId) => {
@@ -3996,6 +4485,7 @@ export const App: React.FC = () => {
                   void selectDoc(docId, targetDoc?.storage || (cloudUser ? 'cloud' : 'local'));
                 }}
                 onKBRefresh={() => {
+                  void refreshCollections(true);
                   void refreshBooks(true);
                   void refreshDocs('', true);
                 }}
@@ -4041,6 +4531,7 @@ export const App: React.FC = () => {
                 onRequireAuth={() => setShowAuth(true)}
                 onStorageChanged={(u) => {
                   if (u) setCloudUser(u);
+                  void refreshCollections(true);
                   void refreshBooks(true);
                   void refreshDocs('', true);
                 }}
@@ -4081,10 +4572,12 @@ export const App: React.FC = () => {
                 theme={theme}
                 cloudUser={cloudUser}
                 webCloudOnly={webCloudOnly}
+                collections={collections}
                 books={books}
                 docs={docs}
                 myShares={myShares}
                 initialShareId={initialShareId}
+                jumpTarget={shareJumpTarget}
                 refreshSignal={shareRefreshSignal}
                 onRequireAuth={() => setShowAuth(true)}
                 onOpenFriendChat={(friendId) => {
@@ -4092,6 +4585,7 @@ export const App: React.FC = () => {
                   setShowFriends(true);
                 }}
                 onKBUpdated={(target) => {
+                  void refreshCollections(!!cloudUser);
                   void refreshBooks(!!cloudUser);
                   void refreshDocs('', !!cloudUser);
                   if (target?.docId) {
@@ -4117,17 +4611,18 @@ export const App: React.FC = () => {
             onRemoveShareRef={IS_PORTABLE_EDITION ? undefined : handleRemoveShareRef}
             shareCatalog={IS_PORTABLE_EDITION ? [] : Array.from(shareItemsById.values())}
             ownerKey={cloudUser?.id || 'guest'}
-            docs={archivePolicy.allow_reference ? docs : docs.filter((d) => !isDocEffectivelyArchived(d, books))}
+            docs={archivePolicy.allow_reference ? docs : docs.filter((d) => !isDocEffectivelyArchived(d, books, collections))}
             books={books}
-            docRefs={archivePolicy.allow_reference ? docRefs : docRefs.filter((d) => !isDocEffectivelyArchived(d, books))}
+            docRefs={archivePolicy.allow_reference ? docRefs : docRefs.filter((d) => !isDocEffectivelyArchived(d, books, collections))}
             onRefreshKnowledge={async () => {
+              await refreshCollections();
               await refreshBooks();
               await refreshDocs();
             }}
             onRemoveDocRef={(id) => setDocRefs((prev) => prev.filter((d) => d.id !== id))}
             onAddDocRef={(doc) => {
-              if (!archivePolicy.allow_reference && isDocEffectivelyArchived(doc, books)) {
-                dialog.toast('已归档文档或书籍禁止引用，请在设置中开启或先取消归档', 'warn');
+              if (!archivePolicy.allow_reference && isDocEffectivelyArchived(doc, books, collections)) {
+                dialog.toast('已归档合集、书籍或文档禁止引用，请在设置中开启或先取消归档', 'warn');
                 return;
               }
               setDocRefs((prev) => (prev.some((x) => x.id === doc.id) ? prev : [...prev, doc]));
@@ -4221,6 +4716,7 @@ export const App: React.FC = () => {
 
       {!IS_PORTABLE_EDITION && quickSharePrefill && (
         <SharePublishModal
+          collections={collections}
           books={books}
           docs={docs}
           cloudUser={cloudUser}
@@ -4364,6 +4860,10 @@ export const App: React.FC = () => {
           onClose={() => setKbPwdModal(null)}
           onSuccess={async (res) => {
             if (res.mode === 'set' || res.mode === 'remove') {
+              const colBookIds =
+                res.targetType === 'collection' && res.targetId
+                  ? new Set(booksRef.current.filter((b) => b.collection_id === res.targetId && (b.storage || 'local') === kbPwdModal.storage).map((b) => b.id))
+                  : null;
               if (res.targetType === 'doc' && res.targetId) {
                 docCacheRef.current.delete(`${kbPwdModal.storage}:${res.targetId}`);
               } else if (res.targetType === 'book' && res.targetId) {
@@ -4372,12 +4872,26 @@ export const App: React.FC = () => {
                     docCacheRef.current.delete(k);
                   }
                 }
+              } else if (res.targetType === 'collection' && res.targetId && colBookIds) {
+                for (const [k, d] of docCacheRef.current.entries()) {
+                  if (
+                    (d.storage || 'local') === kbPwdModal.storage &&
+                    (d.collection_id === res.targetId || (d.book_id && colBookIds.has(d.book_id)))
+                  ) {
+                    docCacheRef.current.delete(k);
+                  }
+                }
               }
               if (res.mode === 'set') {
                 if (
                   activeDocRef.current &&
+                  (activeDocRef.current.storage || 'local') === kbPwdModal.storage &&
                   ((res.targetType === 'doc' && activeDocRef.current.id === res.targetId) ||
-                    (res.targetType === 'book' && activeDocRef.current.book_id === res.targetId))
+                    (res.targetType === 'book' && activeDocRef.current.book_id === res.targetId) ||
+                    (res.targetType === 'collection' &&
+                      colBookIds &&
+                      (activeDocRef.current.collection_id === res.targetId ||
+                        (activeDocRef.current.book_id && colBookIds.has(activeDocRef.current.book_id)))))
                 ) {
                   setActiveDoc(null);
                 }
@@ -4392,6 +4906,7 @@ export const App: React.FC = () => {
             dialog.toast(msg, 'success');
             const retry = kbPwdModal.retry;
             setKbPwdModal(null);
+            await refreshCollections();
             await refreshBooks();
             await refreshDocs();
             if (activeDocRef.current && res.mode !== 'set') {

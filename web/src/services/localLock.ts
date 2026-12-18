@@ -143,14 +143,14 @@ function writeCooldowns(map: Record<string, number>) {
   }
 }
 
-export function getBrowserLocalCooldownUntil(kind: 'book' | 'doc', id: string): number {
+export function getBrowserLocalCooldownUntil(kind: 'collection' | 'book' | 'doc', id: string): number {
   if (!id) return 0;
   const cd = readCooldowns();
   const u = cd[`${kind}:${id}`] || 0;
   return u > Date.now() ? u : 0;
 }
 
-export function grantBrowserLocalCooldown(kind: 'book' | 'doc', id: string, nowMs = Date.now()): number {
+export function grantBrowserLocalCooldown(kind: 'collection' | 'book' | 'doc', id: string, nowMs = Date.now()): number {
   const cd = readCooldowns();
   const until = nowMs + LOCAL_UNLOCK_COOLDOWN_MS;
   cd[`${kind}:${id}`] = until;
@@ -158,7 +158,7 @@ export function grantBrowserLocalCooldown(kind: 'book' | 'doc', id: string, nowM
   return until;
 }
 
-export function revokeBrowserLocalCooldown(kind: 'book' | 'doc', id: string) {
+export function revokeBrowserLocalCooldown(kind: 'collection' | 'book' | 'doc', id: string) {
   const cd = readCooldowns();
   delete cd[`${kind}:${id}`];
   writeCooldowns(cd);

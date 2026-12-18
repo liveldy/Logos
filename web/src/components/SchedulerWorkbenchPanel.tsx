@@ -17,7 +17,6 @@ import {
   Sparkles,
   Trash2,
   Volume2,
-  VolumeX,
   X,
 } from 'lucide-react';
 import { api, getAuthToken, loadModelLibraryPrefs, resolveLLMForFeature } from '../api';
@@ -577,8 +576,6 @@ export const SchedulerWorkbenchPanel: React.FC<Props> = ({
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <CalendarClock size={18} color="var(--accent)" />
-            <strong style={{ fontSize: 15 }}>{tx('定时任务与后台自动化', 'Scheduled Tasks')}</strong>
             <span className={`badge ${stoppedByUser ? '' : 'badge-ok'}`}>
               {stoppedByUser
                 ? tx('已完全停止', 'Stopped')
@@ -852,7 +849,13 @@ export const SchedulerWorkbenchPanel: React.FC<Props> = ({
               <strong style={{ fontSize: 15 }}>
                 {editingTask.id ? tx('编辑定时任务', 'Edit Scheduled Task') : tx('新建定时任务', 'New Scheduled Task')}
               </strong>
-              <button type="button" className="icon-btn" onClick={() => setEditingTask(null)}>
+              <button
+                type="button"
+                className="btn btn-icon"
+                onClick={() => setEditingTask(null)}
+                title={tx('关闭', 'Close')}
+                aria-label={tx('关闭', 'Close')}
+              >
                 <X size={16} />
               </button>
             </div>
@@ -1262,7 +1265,7 @@ export const SchedulerWorkbenchPanel: React.FC<Props> = ({
                         <div style={{ minWidth: 190 }}>
                           <CustomSelect
                             className="select"
-                            value={editingTask.ringtone || 'chime'}
+                            value={editingTask.ringtone && editingTask.ringtone !== 'silent' ? editingTask.ringtone : 'chime'}
                             onValueChange={(v) => setEditingTask({ ...editingTask, ringtone: v as SchedulerRingtone })}
                             options={RINGTONE_META.map((r) => ({ value: r.id, label: tx(r.zh, r.en) }))}
                           />
@@ -1272,10 +1275,10 @@ export const SchedulerWorkbenchPanel: React.FC<Props> = ({
                           className="btn btn-sm"
                           onClick={() => {
                             unlockRingtoneAudio();
-                            playRingtone(editingTask.ringtone || 'chime');
+                            playRingtone(editingTask.ringtone && editingTask.ringtone !== 'silent' ? editingTask.ringtone : 'chime');
                           }}
                         >
-                          {editingTask.ringtone === 'silent' ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                          <Volume2 size={13} />
                           {tx('试听铃声', 'Preview')}
                         </button>
                       </>

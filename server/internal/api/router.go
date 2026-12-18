@@ -206,7 +206,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.0.0"
+const CurrentAppVersion = "2.0.1"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -250,10 +250,18 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/config", s.handleUpdateConfig)
 	mux.HandleFunc("GET /api/events", s.handleGlobalEvents)
 
-	// Knowledge Base Books & Documents (Markdown + LaTeX)
+	// Knowledge Base Collections, Books & Documents (Markdown + LaTeX)
+	mux.HandleFunc("GET /api/kb/collections", s.handleListCollections)
+	mux.HandleFunc("POST /api/kb/collections", s.handleCreateCollection)
+	mux.HandleFunc("PUT /api/kb/collections/{id}", s.handleUpdateCollection)
+	mux.HandleFunc("POST /api/kb/collections/{id}/archive", s.handleArchiveCollection)
+	mux.HandleFunc("POST /api/kb/collections/{id}/sync-share", s.handleSyncKBCollectionShare)
+	mux.HandleFunc("POST /api/kb/collections/batch-archive", s.handleBatchArchiveCollections)
+	mux.HandleFunc("DELETE /api/kb/collections/{id}", s.handleDeleteCollection)
 	mux.HandleFunc("GET /api/kb/books", s.handleListBooks)
 	mux.HandleFunc("POST /api/kb/books", s.handleCreateBook)
 	mux.HandleFunc("PUT /api/kb/books/{id}", s.handleUpdateBook)
+	mux.HandleFunc("POST /api/kb/books/{id}/collection", s.handleMoveBookCollection)
 	mux.HandleFunc("POST /api/kb/books/{id}/archive", s.handleArchiveBook)
 	mux.HandleFunc("POST /api/kb/books/{id}/reorder", s.handleReorderBookDocs)
 	mux.HandleFunc("POST /api/kb/books/{id}/groups/rename", s.handleRenameBookGroup)
@@ -266,6 +274,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/kb/docs", s.handleKBCreate)
 	mux.HandleFunc("POST /api/kb/docs/batch-archive", s.handleBatchArchiveDocs)
 	mux.HandleFunc("POST /api/kb/docs/batch-move", s.handleBatchMoveDocs)
+	mux.HandleFunc("POST /api/kb/docs/batch-move-collection", s.handleBatchMoveDocsCollection)
 	mux.HandleFunc("POST /api/kb/docs/batch-rename", s.handleBatchRenameDocs)
 	mux.HandleFunc("POST /api/kb/docs/batch-delete", s.handleBatchDeleteDocs)
 	mux.HandleFunc("GET /api/kb/docs/{id}", s.handleKBGet)
@@ -643,6 +652,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = s.authSvc.RecordLoginDay(uid)
+	_, _, _, _ = s.authSvc.ResolveHolosAdminStatus(r.Context(), uid)
 	user, err := s.authSvc.GetUser(uid)
 	if err != nil {
 		writeErr(w, 401, err.Error())
@@ -1062,6 +1072,18 @@ func (s *Server) handleSecurityLock(w http.ResponseWriter, r *http.Request) {
 	}
 	targetType := strings.ToLower(strings.TrimSpace(body.TargetType))
 	switch targetType {
+	case locks.TargetCollection:
+		uid, ok := s.requireCloudUser(w, r)
+		if !ok {
+			return
+		}
+		col, err := s.kbMgr.SetCollectionPasswordFor(uid, body.TargetID, body.Password, body.CurrentPassword)
+		if err != nil {
+			writeKBError(w, 400, err)
+			return
+		}
+		s.auditLog(r, audit.LevelInfo, "security", uid, "collection_lock", fmt.Sprintf("设置合集密码《%s》", col.Title), "collection_id="+col.ID)
+		writeJSON(w, 200, map[string]any{"ok": true, "collection": col})
 	case locks.TargetBook:
 		uid, ok := s.requireCloudUser(w, r)
 		if !ok {
@@ -1112,6 +1134,17 @@ func (s *Server) handleSecurityUnlock(w http.ResponseWriter, r *http.Request) {
 	}
 	targetType := strings.ToLower(strings.TrimSpace(body.TargetType))
 	switch targetType {
+	case locks.TargetCollection:
+		uid, ok := s.requireCloudUser(w, r)
+		if !ok {
+			return
+		}
+		col, until, err := s.kbMgr.UnlockCollectionFor(uid, body.TargetID, body.Password)
+		if err != nil {
+			writeKBError(w, 400, err)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "collection": col, "unlocked_until": until})
 	case locks.TargetBook:
 		uid, ok := s.requireCloudUser(w, r)
 		if !ok {
@@ -1160,6 +1193,18 @@ func (s *Server) handleSecurityRemovePassword(w http.ResponseWriter, r *http.Req
 	}
 	targetType := strings.ToLower(strings.TrimSpace(body.TargetType))
 	switch targetType {
+	case locks.TargetCollection:
+		uid, ok := s.requireCloudUser(w, r)
+		if !ok {
+			return
+		}
+		col, err := s.kbMgr.RemoveCollectionPasswordFor(uid, body.TargetID, body.Password)
+		if err != nil {
+			writeKBError(w, 400, err)
+			return
+		}
+		s.auditLog(r, audit.LevelInfo, "security", uid, "collection_unlock_remove", fmt.Sprintf("移除合集密码《%s》", col.Title), "collection_id="+col.ID)
+		writeJSON(w, 200, map[string]any{"ok": true, "collection": col})
 	case locks.TargetBook:
 		uid, ok := s.requireCloudUser(w, r)
 		if !ok {
@@ -1210,6 +1255,17 @@ func (s *Server) handleSecurityRelock(w http.ResponseWriter, r *http.Request) {
 	}
 	targetType := strings.ToLower(strings.TrimSpace(body.TargetType))
 	switch targetType {
+	case locks.TargetCollection:
+		uid, ok := s.requireCloudUser(w, r)
+		if !ok {
+			return
+		}
+		col, err := s.kbMgr.RelockCollectionFor(uid, body.TargetID)
+		if err != nil {
+			writeKBError(w, 400, err)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "collection": col})
 	case locks.TargetBook:
 		uid, ok := s.requireCloudUser(w, r)
 		if !ok {
@@ -1681,7 +1737,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.3.0"
+	portableVer := "1.3.1"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1690,7 +1746,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 全新「百宝箱」解耦系统：正式版可选工具按需云端下载与账号自动同步；离线便携版内置全量离线工具开关\n2. 新增万能「科学计算器」（支持 SymPy 符号微积分/方程/ODE/线性代数 + mathjs + 科学绘图联动），AI 助手优先调用以节省 Token\n3. 新增衍生文档格式：简历（.resume.md）纯指令渲染与计划表（.plan.md）混排规划\n4. 新增「定时任务」与全平台持久化后台守护（时间与事件条件、响铃提醒、自动化助手/文档处理）\n5. 模型库支持 API 余额查询，助手消息底部新增 Prompt 缓存命中率显示\n6. 规范离线便携版大版本号并同步发布 Portable v1.3.0",
+		"changelog":               "1. 优化程序内更新安装流程与缓存清理：分离更新安装进程避免连带退出，统一至 updates 独立缓存目录并支持启动自动清理低版本残留安装包（设置页展示缓存路径）\n2. 知识库与共享区新增「合集（Collection）」层级容器（支持多书籍与独立文档归类、封面、归档与级联密码锁定），并在百宝箱提供平面列表与「Logos 官方文档」合集直达跳转\n3. 接入 Holos 管理员/顶级管理员实时身份权限：管理员发布免审，支持在共享区直接覆盖更新任意合集/书籍/文档及其结构\n4. 修复科学计算器函数/3D 绘图 JSON 联动、线上与离线矩阵秩（RANK）/迹（TRACE）运算，新增默认关闭的「显示中文标识」选项\n5. 修复简历经典方格表（classic_grid）多指令合并（{rowspan=4;align=center}）导致的 PDF 边框缺失，简历预览新增自由放缩与拖动平移\n6. 统一工作台各工具面板无冗余标题样式与独立版本号（1.0.0 起按模块独立递增）；移除计划表默认示范任务；完善定时任务弹窗与铃声交互，调用记录新增精确时间显示",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,
@@ -2121,17 +2177,26 @@ func (s *Server) handleCreateBook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Title       string   `json:"title"`
-		Author      string   `json:"author"`
-		Cover       string   `json:"cover"`
-		Description string   `json:"description"`
-		Tags        []string `json:"tags"`
+		CollectionID string   `json:"collection_id"`
+		Title        string   `json:"title"`
+		Author       string   `json:"author"`
+		Cover        string   `json:"cover"`
+		Description  string   `json:"description"`
+		Tags         []string `json:"tags"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	b, err := s.kbMgr.CreateBookFor(uid, body.Title, body.Author, body.Cover, body.Description, body.Tags)
+	var (
+		b   *kb.Book
+		err error
+	)
+	if strings.TrimSpace(body.CollectionID) != "" {
+		b, err = s.kbMgr.CreateBookInCollectionFor(uid, body.CollectionID, body.Title, body.Author, body.Cover, body.Description, body.Tags)
+	} else {
+		b, err = s.kbMgr.CreateBookFor(uid, body.Title, body.Author, body.Cover, body.Description, body.Tags)
+	}
 	if err != nil {
 		writeKBError(w, 400, err)
 		return
@@ -2456,18 +2521,27 @@ func (s *Server) handleKBCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		BookID    string   `json:"book_id"`
-		GroupName string   `json:"group_name"`
-		Path      string   `json:"path"`
-		Title     string   `json:"title"`
-		Content   string   `json:"content"`
-		Tags      []string `json:"tags"`
+		CollectionID string   `json:"collection_id"`
+		BookID       string   `json:"book_id"`
+		GroupName    string   `json:"group_name"`
+		Path         string   `json:"path"`
+		Title        string   `json:"title"`
+		Content      string   `json:"content"`
+		Tags         []string `json:"tags"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	doc, err := s.kbMgr.CreateDocFor(uid, body.BookID, body.GroupName, body.Path, body.Title, body.Content, body.Tags, "user")
+	var (
+		doc *kb.Document
+		err error
+	)
+	if strings.TrimSpace(body.CollectionID) != "" || strings.TrimSpace(body.BookID) != "" {
+		doc, err = s.kbMgr.CreateDocInCollectionFor(uid, body.CollectionID, body.BookID, body.GroupName, body.Path, body.Title, body.Content, body.Tags, "user")
+	} else {
+		doc, err = s.kbMgr.CreateDocFor(uid, body.BookID, body.GroupName, body.Path, body.Title, body.Content, body.Tags, "user")
+	}
 	if err != nil {
 		writeKBError(w, 500, err)
 		return

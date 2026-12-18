@@ -124,16 +124,40 @@ func findLocalBookByID(st *vaultState, bookID string) *LocalBook {
 }
 
 func (a *App) sanitizeLocalBookLocked(st *vaultState, b LocalBook) LocalBook {
-	b.HasPassword = strings.TrimSpace(b.PasswordHash) != ""
+	bookHasPw := strings.TrimSpace(b.PasswordHash) != ""
+	parentCol := findLocalCollectionByID(st, b.CollectionID)
+	colHasPw := parentCol != nil && strings.TrimSpace(parentCol.PasswordHash) != ""
+	b.HasPassword = bookHasPw
+	b.CollectionHasPassword = colHasPw
 	b.PasswordHash = ""
-	if b.HasPassword {
-		ok, until := a.isCooldownActiveLocked(st, "book", b.ID)
-		b.Locked = !ok
-		b.UnlockedUntil = until
-	} else {
+	if !bookHasPw && !colHasPw {
 		b.Locked = false
 		b.UnlockedUntil = 0
+		return b
 	}
+	var minUntil int64
+	if colHasPw && parentCol != nil {
+		ok, u := a.isCooldownActiveLocked(st, "collection", parentCol.ID)
+		if !ok {
+			b.Locked = true
+			b.UnlockedUntil = 0
+			return b
+		}
+		minUntil = u
+	}
+	if bookHasPw {
+		ok, u := a.isCooldownActiveLocked(st, "book", b.ID)
+		if !ok {
+			b.Locked = true
+			b.UnlockedUntil = 0
+			return b
+		}
+		if minUntil == 0 || u < minUntil {
+			minUntil = u
+		}
+	}
+	b.Locked = false
+	b.UnlockedUntil = minUntil
 	return b
 }
 
@@ -141,16 +165,36 @@ func (a *App) sanitizeLocalDocLocked(st *vaultState, d LocalDoc, stripLockedCont
 	docHasPw := strings.TrimSpace(d.PasswordHash) != ""
 	parentBook := findLocalBookByID(st, d.BookID)
 	bookHasPw := parentBook != nil && strings.TrimSpace(parentBook.PasswordHash) != ""
+	effColID := strings.TrimSpace(d.CollectionID)
+	if parentBook != nil && strings.TrimSpace(parentBook.CollectionID) != "" {
+		effColID = strings.TrimSpace(parentBook.CollectionID)
+		d.CollectionID = effColID
+	}
+	parentCol := findLocalCollectionByID(st, effColID)
+	colHasPw := parentCol != nil && strings.TrimSpace(parentCol.PasswordHash) != ""
 	d.HasPassword = docHasPw
 	d.BookHasPassword = bookHasPw
+	d.CollectionHasPassword = colHasPw
 	d.PasswordHash = ""
 
-	if !docHasPw && !bookHasPw {
+	if !docHasPw && !bookHasPw && !colHasPw {
 		d.Locked = false
 		d.UnlockedUntil = 0
 		return d
 	}
 	var minUntil int64
+	if colHasPw && parentCol != nil {
+		ok, u := a.isCooldownActiveLocked(st, "collection", parentCol.ID)
+		if !ok {
+			d.Locked = true
+			d.UnlockedUntil = 0
+			if stripLockedContent {
+				d.Content = ""
+			}
+			return d
+		}
+		minUntil = u
+	}
 	if bookHasPw {
 		ok, u := a.isCooldownActiveLocked(st, "book", parentBook.ID)
 		if !ok {
@@ -183,7 +227,17 @@ func (a *App) sanitizeLocalDocLocked(st *vaultState, d LocalDoc, stripLockedCont
 }
 
 func (a *App) checkLocalBookUnlockedLocked(st *vaultState, b *LocalBook) error {
-	if b == nil || strings.TrimSpace(b.PasswordHash) == "" {
+	if b == nil {
+		return nil
+	}
+	if strings.TrimSpace(b.CollectionID) != "" {
+		if pc := findLocalCollectionByID(st, b.CollectionID); pc != nil {
+			if err := a.checkLocalCollectionUnlockedLocked(st, pc); err != nil {
+				return err
+			}
+		}
+	}
+	if strings.TrimSpace(b.PasswordHash) == "" {
 		return nil
 	}
 	if ok, _ := a.isCooldownActiveLocked(st, "book", b.ID); ok {
@@ -199,6 +253,12 @@ func (a *App) checkLocalDocUnlockedLocked(st *vaultState, d *LocalDoc) error {
 	if parentBook := findLocalBookByID(st, d.BookID); parentBook != nil {
 		if err := a.checkLocalBookUnlockedLocked(st, parentBook); err != nil {
 			return err
+		}
+	} else if strings.TrimSpace(d.CollectionID) != "" {
+		if pc := findLocalCollectionByID(st, d.CollectionID); pc != nil {
+			if err := a.checkLocalCollectionUnlockedLocked(st, pc); err != nil {
+				return err
+			}
 		}
 	}
 	if strings.TrimSpace(d.PasswordHash) != "" {
@@ -411,10 +471,37 @@ func (a *App) LocalIsShareProtected(kind, id string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	st := a.loadStateLocked()
+	if kind == "collection" {
+		c := findLocalCollectionByID(st, id)
+		if c != nil && strings.TrimSpace(c.PasswordHash) != "" {
+			return true
+		}
+		for _, b := range st.Books {
+			if b.CollectionID == id && strings.TrimSpace(b.PasswordHash) != "" {
+				return true
+			}
+		}
+		for _, d := range st.Docs {
+			if d.CollectionID == id && strings.TrimSpace(d.PasswordHash) != "" {
+				return true
+			}
+			if d.BookID != "" {
+				if pb := findLocalBookByID(st, d.BookID); pb != nil && pb.CollectionID == id && strings.TrimSpace(d.PasswordHash) != "" {
+					return true
+				}
+			}
+		}
+		return false
+	}
 	if kind == "book" {
 		b := findLocalBookByID(st, id)
 		if b != nil && strings.TrimSpace(b.PasswordHash) != "" {
 			return true
+		}
+		if b != nil && b.CollectionID != "" {
+			if pc := findLocalCollectionByID(st, b.CollectionID); pc != nil && strings.TrimSpace(pc.PasswordHash) != "" {
+				return true
+			}
 		}
 		for _, d := range st.Docs {
 			if d.BookID == id && strings.TrimSpace(d.PasswordHash) != "" {
@@ -428,8 +515,19 @@ func (a *App) LocalIsShareProtected(kind, id string) bool {
 			if strings.TrimSpace(d.PasswordHash) != "" {
 				return true
 			}
-			if pb := findLocalBookByID(st, d.BookID); pb != nil && strings.TrimSpace(pb.PasswordHash) != "" {
-				return true
+			effColID := strings.TrimSpace(d.CollectionID)
+			if pb := findLocalBookByID(st, d.BookID); pb != nil {
+				if strings.TrimSpace(pb.PasswordHash) != "" {
+					return true
+				}
+				if effColID == "" {
+					effColID = strings.TrimSpace(pb.CollectionID)
+				}
+			}
+			if effColID != "" {
+				if pc := findLocalCollectionByID(st, effColID); pc != nil && strings.TrimSpace(pc.PasswordHash) != "" {
+					return true
+				}
 			}
 			return false
 		}

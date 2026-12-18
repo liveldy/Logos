@@ -6,7 +6,9 @@ matrix linear algebra, statistical regressions, and high-precision arithmetic us
 
 from __future__ import annotations
 
+import json
 import math
+import re
 import statistics
 from typing import Any
 
@@ -122,25 +124,73 @@ def _format_sym(expr_obj: Any, prec: int = 16) -> dict[str, Any]:
     }
 
 
+def _sympy_expr_to_plot(expr_obj: Any) -> str:
+    s = str(expr_obj).replace("**", "^")
+    s = re.sub(r"\bAbs\(", "abs(", s)
+    s = re.sub(r"\bE\b", "e", s)
+    return s
+
+
+def _make_mathplot_hint(
+    title: str,
+    curves: list[dict[str, Any]],
+    x_domain: tuple[float, float] = (-8.0, 8.0),
+    caption: str = "",
+    points: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    spec: dict[str, Any] = {
+        "title": title,
+        "xDomain": [x_domain[0], x_domain[1]],
+        "grid": True,
+        "data": curves,
+    }
+    if caption:
+        spec["caption"] = caption
+    if points:
+        spec["points"] = points
+    return {
+        "engine": "mathplot",
+        "title": title,
+        "code": json.dumps(spec, ensure_ascii=False, indent=2),
+    }
+
+
+def _make_plot3d_hint(
+    title: str,
+    expr_str: str,
+    xlim: tuple[float, float] = (-4.0, 4.0),
+    ylim: tuple[float, float] = (-4.0, 4.0),
+) -> dict[str, Any]:
+    spec = {
+        "kind": "3d",
+        "title": title,
+        "expr": expr_str,
+        "xlim": [xlim[0], xlim[1]],
+        "ylim": [ylim[0], ylim[1]],
+    }
+    return {
+        "engine": "plot3d",
+        "title": title,
+        "code": json.dumps(spec, ensure_ascii=False, indent=2),
+    }
+
+
 def _build_plot_hint(op: str, expr_obj: Any, expr_raw: str, variable: str) -> dict[str, Any] | None:
     try:
         if not hasattr(expr_obj, "free_symbols"):
             return None
         syms = sorted([str(s) for s in expr_obj.free_symbols])
         if syms == ["x"] or (variable == "x" and len(syms) <= 1):
-            expr_clean = str(expr_obj).replace("**", "^")
-            return {
-                "engine": "mathplot",
-                "title": f"y = {expr_clean}",
-                "code": f"title: y = {expr_clean}\nxrange: -10, 10\ny: {expr_clean}",
-            }
+            expr_clean = _sympy_expr_to_plot(expr_obj)
+            return _make_mathplot_hint(
+                title=f"y = {expr_clean}",
+                curves=[{"fn": expr_clean, "color": "#0284c7"}],
+                x_domain=(-10.0, 10.0),
+                caption=f"y = {expr_clean}",
+            )
         if set(syms) == {"x", "y"}:
-            expr_clean = str(expr_obj).replace("**", "^")
-            return {
-                "engine": "plot3d",
-                "title": f"z = {expr_clean}",
-                "code": f"title: z = {expr_clean}\nxrange: -4, 4\nyrange: -4, 4\nz: {expr_clean}",
-            }
+            expr_clean = _sympy_expr_to_plot(expr_obj)
+            return _make_plot3d_hint(title=f"z = {expr_clean}", expr_str=expr_clean)
     except Exception:
         return None
     return None
@@ -197,13 +247,17 @@ def eval_calculator(payload: dict[str, Any]) -> dict[str, Any]:
             info["at_point"] = _format_sym(val, prec)
         # Plot both f(x) and f'(x) together if univariate
         if [str(s) for s in ex.free_symbols] == [variable] and variable == "x":
-            f1 = str(ex).replace("**", "^")
-            f2 = str(res_obj).replace("**", "^")
-            info["plot_hint"] = {
-                "engine": "mathplot",
-                "title": f"f(x) vs f'({order})(x)",
-                "code": f"title: f(x) 与 {order} 阶导数对比\nxrange: -8, 8\ny1: {f1} | label=f(x)\ny2: {f2} | label=f'({order})(x)",
-            }
+            f1 = _sympy_expr_to_plot(ex)
+            f2 = _sympy_expr_to_plot(res_obj)
+            info["plot_hint"] = _make_mathplot_hint(
+                title=f"f(x) vs f'({order})(x)",
+                curves=[
+                    {"fn": f1, "color": "#0284c7"},
+                    {"fn": f2, "color": "#ef4444"},
+                ],
+                x_domain=(-8.0, 8.0),
+                caption=f"f(x) = {f1}（蓝）与 {order} 阶导数（红）",
+            )
         return info
 
     if op == "integrate":
@@ -220,12 +274,13 @@ def eval_calculator(payload: dict[str, Any]) -> dict[str, Any]:
             except Exception:
                 pass
             if [str(s) for s in ex.free_symbols] <= [variable] and variable == "x":
-                f_str = str(ex).replace("**", "^")
-                info["plot_hint"] = {
-                    "engine": "mathplot",
-                    "title": f"定积分 [{low_s}, {up_s}]",
-                    "code": f"title: ∫ ({f_str}) dx [{low_s} .. {up_s}]\nxrange: -8, 8\ny: {f_str}",
-                }
+                f_str = _sympy_expr_to_plot(ex)
+                info["plot_hint"] = _make_mathplot_hint(
+                    title=f"定积分 [{low_s}, {up_s}]",
+                    curves=[{"fn": f_str, "color": "#0284c7"}],
+                    x_domain=(-8.0, 8.0),
+                    caption=f"∫ ({f_str}) dx [{low_s} .. {up_s}]",
+                )
             return info
         res_obj = sp.integrate(ex, var_sym)
         info = _format_sym(res_obj, prec)
@@ -255,11 +310,17 @@ def eval_calculator(payload: dict[str, Any]) -> dict[str, Any]:
         res_obj = sp.series(ex, var_sym, pt_v, order + 1).removeO()
         info = _format_sym(res_obj, prec)
         if [str(s) for s in ex.free_symbols] <= [variable] and variable == "x":
-            info["plot_hint"] = {
-                "engine": "mathplot",
-                "title": f"Taylor 展开 (阶={order})",
-                "code": f"title: 原函数与 {order} 阶泰勒逼近\nxrange: -5, 5\ny1: {str(ex).replace('**','^')} | label=原函数\ny2: {str(res_obj).replace('**','^')} | label=Taylor",
-            }
+            f1 = _sympy_expr_to_plot(ex)
+            f2 = _sympy_expr_to_plot(res_obj)
+            info["plot_hint"] = _make_mathplot_hint(
+                title=f"Taylor 展开 (阶={order})",
+                curves=[
+                    {"fn": f1, "color": "#0284c7"},
+                    {"fn": f2, "color": "#10b981"},
+                ],
+                x_domain=(-5.0, 5.0),
+                caption=f"原函数（蓝）与 {order} 阶泰勒逼近（绿）",
+            )
         return info
 
     if op == "solve":
@@ -424,11 +485,14 @@ def eval_calculator(payload: dict[str, Any]) -> dict[str, Any]:
             }
             xmin, xmax = min(xs), max(xs)
             pad = (xmax - xmin) * 0.15 or 2.0
-            res["plot_hint"] = {
-                "engine": "mathplot",
-                "title": res["regression"]["equation"],
-                "code": f"title: 线性回归 {res['regression']['equation']} (R²={res['regression']['r2']:.4f})\nxrange: {xmin - pad:.4g}, {xmax + pad:.4g}\ny: {slope:.8g}*x + ({intercept:.8g})",
-            }
+            pts = [{"x": float(x_v), "y": float(y_v), "color": "#ef4444"} for x_v, y_v in zip(xs, ys)]
+            res["plot_hint"] = _make_mathplot_hint(
+                title=res["regression"]["equation"],
+                curves=[{"fn": f"{slope:.8g}*x + ({intercept:.8g})", "color": "#0284c7"}],
+                x_domain=(xmin - pad, xmax + pad),
+                caption=f"线性回归 {res['regression']['equation']} (R²={res['regression']['r2']:.4f})",
+                points=pts,
+            )
         else:
             vals_json = ", ".join(f'{{"index": {i + 1}, "value": {v}}}' for i, v in enumerate(xs))
             res["plot_hint"] = {

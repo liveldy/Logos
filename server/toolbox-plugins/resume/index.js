@@ -6359,7 +6359,17 @@ ${D}
               /* @__PURE__ */ c(te, { size: 16, color: "var(--accent)" }),
               /* @__PURE__ */ c("strong", { style: { fontSize: 15 }, children: n("发送至助手定制 / 提交格式化代码", "Customize via Assistant / Send Resume Code") })
             ] }),
-            /* @__PURE__ */ c("button", { type: "button", className: "icon-btn", onClick: () => G(!1), children: /* @__PURE__ */ c(le, { size: 16 }) })
+            /* @__PURE__ */ c(
+              "button",
+              {
+                type: "button",
+                className: "btn btn-icon",
+                onClick: () => G(!1),
+                title: n("关闭", "Close"),
+                "aria-label": n("关闭", "Close"),
+                children: /* @__PURE__ */ c(le, { size: 16 })
+              }
+            )
           ] }),
           /* @__PURE__ */ c(
             "textarea",

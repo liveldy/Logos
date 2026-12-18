@@ -5,7 +5,6 @@ export const RINGTONE_META: Array<{ id: RingtoneId; zh: string; en: string }> = 
   { id: 'bell', zh: '清脆钟声 (Bell)', en: 'Clear Bell' },
   { id: 'pulse', zh: '节奏三音 (Pulse)', en: 'Crisp Pulse' },
   { id: 'radar', zh: '清晰雷达 (Radar)', en: 'Radar Sweep' },
-  { id: 'silent', zh: '静音（不响铃）', en: 'Silent' },
 ];
 
 let sharedAudioCtx: AudioContext | null = null;

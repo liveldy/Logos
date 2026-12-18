@@ -3,7 +3,7 @@ Unicode True
 !include "MUI2.nsh"
 
 !define APP_NAME "Logos"
-!define APP_VERSION "2.0.0"
+!define APP_VERSION "2.0.1"
 !define APP_PUBLISHER "Logos"
 !define APP_EXE "LogosDesktop.exe"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Logos"
@@ -46,7 +46,7 @@ Function ${FN_PREFIX}onInit
     MessageBox MB_YESNO|MB_ICONEXCLAMATION "检测到「${APP_NAME}」客户端（含系统托盘后台进程）正在运行，若不关闭将导致文件被占用而无法${ACTION_LABEL}。$\r$\n$\r$\n是否立即自动关闭运行中的程序以解除文件占用并继续${ACTION_LABEL}？" /SD IDYES IDYES lbl_${LABEL_PREFIX}_kill
       Abort
   lbl_${LABEL_PREFIX}_kill:
-    nsExec::ExecToStack 'taskkill /F /T /IM "${APP_EXE}"'
+    nsExec::ExecToStack 'taskkill /F /IM "${APP_EXE}"'
     Pop $0
     Pop $1
     Sleep 700
@@ -54,7 +54,7 @@ Function ${FN_PREFIX}onInit
     Pop $2
     Pop $3
     StrCmp $2 "0" 0 lbl_${LABEL_PREFIX}_done
-      nsExec::ExecToStack 'taskkill /F /T /IM "${APP_EXE}"'
+      nsExec::ExecToStack 'taskkill /F /IM "${APP_EXE}"'
       Pop $2
       Pop $3
       Sleep 800

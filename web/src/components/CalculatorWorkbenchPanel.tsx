@@ -81,6 +81,80 @@ const UNIT_GROUPS: Record<string, { labelZh: string; labelEn: string; units: str
   data: { labelZh: '信息存储', labelEn: 'Data', units: ['bit', 'byte', 'KB', 'MB', 'GB', 'TB'] },
 };
 
+const SCI_ZH_LABELS: Record<string, string> = {
+  '^': '幂次',
+  'sqrt(': '开方',
+  'pi': '圆周率',
+  'e': '自然常数',
+  'sin(': '正弦',
+  'cos(': '余弦',
+  'tan(': '正切',
+  'ln(': '自然对数',
+  'log10(': '常用对数',
+  '!': '阶乘',
+  'abs(': '绝对值',
+  'factorial(': '阶乘',
+  'ans': '上轮结果',
+  'i': '虚数单位',
+  '%': '取余',
+};
+
+const MATRIX_OP_ZH: Record<string, string> = {
+  det: '行列式',
+  inv: '逆矩阵',
+  transpose: '转置',
+  trace: '迹',
+  rank: '秩',
+  rref: '行最简形',
+  eigen: '特征值',
+  lu: 'LU分解',
+  qr: 'QR分解',
+  add: '矩阵加',
+  sub: '矩阵减',
+  mul: '矩阵乘',
+  solve: '解方程组',
+};
+
+function computeLocalMatrixRrefAndRank(mat: number[][]): { rref: number[][]; rank: number; pivots: number[] } {
+  const rows = mat.length;
+  const cols = mat[0]?.length || 0;
+  const work = mat.map((r) => r.map((v) => (Math.abs(v) < 1e-12 ? 0 : Number(v))));
+  const pivots: number[] = [];
+  let r = 0;
+  for (let c = 0; c < cols && r < rows; c++) {
+    let pivotRow = r;
+    let maxAbs = Math.abs(work[r][c]);
+    for (let i = r + 1; i < rows; i++) {
+      if (Math.abs(work[i][c]) > maxAbs) {
+        maxAbs = Math.abs(work[i][c]);
+        pivotRow = i;
+      }
+    }
+    if (maxAbs < 1e-10) continue;
+    if (pivotRow !== r) {
+      const tmp = work[r];
+      work[r] = work[pivotRow];
+      work[pivotRow] = tmp;
+    }
+    const pv = work[r][c];
+    for (let j = c; j < cols; j++) {
+      work[r][j] = Math.abs(work[r][j] / pv) < 1e-12 ? 0 : Number((work[r][j] / pv).toFixed(10));
+    }
+    for (let i = 0; i < rows; i++) {
+      if (i === r) continue;
+      const factor = work[i][c];
+      if (Math.abs(factor) < 1e-12) continue;
+      for (let j = c; j < cols; j++) {
+        const nextVal = work[i][j] - factor * work[r][j];
+        work[i][j] = Math.abs(nextVal) < 1e-12 ? 0 : Number(nextVal.toFixed(10));
+      }
+    }
+    pivots.push(c);
+    r += 1;
+  }
+  return { rref: work, rank: pivots.length, pivots };
+}
+
 function inferPlotHintFromExpr(rawExpr: string): { engine: string; code: string; title: string } | undefined {
   const s = (rawExpr || '').trim();
   if (!s || s.length > 180) return undefined;
@@ -93,14 +167,34 @@ function inferPlotHintFromExpr(rawExpr: string): { engine: string; code: string;
     return {
       engine: 'plot3d',
       title: `z = ${exprNorm}`,
-      code: `title: z = ${exprNorm}\nxrange: -4, 4\nyrange: -4, 4\nz: ${exprNorm}`,
+      code: JSON.stringify(
+        {
+          kind: '3d',
+          title: `z = ${exprNorm}`,
+          expr: exprNorm,
+          xlim: [-4, 4],
+          ylim: [-4, 4],
+        },
+        null,
+        2,
+      ),
     };
   }
   if (hasX) {
     return {
       engine: 'mathplot',
       title: `y = ${exprNorm}`,
-      code: `title: y = ${exprNorm}\nxrange: -10, 10\ny: ${exprNorm}`,
+      code: JSON.stringify(
+        {
+          title: `y = ${exprNorm}`,
+          caption: `y = ${exprNorm}`,
+          xDomain: [-8, 8],
+          grid: true,
+          data: [{ fn: exprNorm, color: '#0284c7' }],
+        },
+        null,
+        2,
+      ),
     };
   }
   return undefined;
@@ -122,6 +216,7 @@ export const CalculatorWorkbenchPanel: React.FC<Props> = ({
   const [angleUnit, setAngleUnit] = useState<'rad' | 'deg' | 'grad'>('rad');
   const [bigNumberMode, setBigNumberMode] = useState<boolean>(true);
   const [precisionDigits, setPrecisionDigits] = useState<number>(32);
+  const [showZhLabels, setShowZhLabels] = useState<boolean>(false);
 
   // Math.js instance configured cleanly per precision settings
   const mathEngine: MathJsInstance = useMemo(
@@ -223,6 +318,15 @@ export const CalculatorWorkbenchPanel: React.FC<Props> = ({
         plotHint: pHint,
       });
     } catch (e: any) {
+      const lastLine = input.split(/\n|;/).map((s) => s.trim()).filter(Boolean).pop() || '';
+      const pHint = inferPlotHintFromExpr(lastLine);
+      if (pHint) {
+        setInlinePlot(pHint);
+        setSciResult(pHint.title);
+        setSciLatex('');
+        setSciErr('');
+        return;
+      }
       setSciErr(e?.message || tx('表达式计算失败', 'Evaluation failed'));
     }
   };
@@ -369,8 +473,8 @@ export const CalculatorWorkbenchPanel: React.FC<Props> = ({
   const runMatrixOp = async (op: string) => {
     setMatErr('');
     try {
-      // Server SymPy excels for RREF / LU / exact rational matrices
-      if (!IS_PORTABLE_EDITION && ['rref', 'eigen', 'lu', 'qr'].includes(op)) {
+      // Connect online server SymPy first for exact rational/symbolic matrices (rank, trace, rref, eigen, lu, qr, det, inv, solve, ...)
+      if (!IS_PORTABLE_EDITION) {
         try {
           const srv = await api.evaluateCalculator({
             op: 'matrix',
@@ -379,13 +483,14 @@ export const CalculatorWorkbenchPanel: React.FC<Props> = ({
             matrix_b: matB,
           });
           setMatOut({
-            title: op.toUpperCase(),
+            title: showZhLabels && MATRIX_OP_ZH[op] ? `${op.toUpperCase()} (${MATRIX_OP_ZH[op]})` : op.toUpperCase(),
             text: String(srv.result || ''),
             latex: srv.latex ? String(srv.latex) : undefined,
           });
+          pushHistory({ mode: 'matrix', input: `Matrix ${op}(${matRows}x${matCols})`, output: String(srv.result || '') });
           return;
         } catch {
-          // fallback to mathjs cleanly
+          // fallback cleanly to local math.js / Gaussian solver when offline
         }
       }
 
@@ -398,22 +503,30 @@ export const CalculatorWorkbenchPanel: React.FC<Props> = ({
       else if (op === 'inv') res = mathEngine.inv(aNums);
       else if (op === 'transpose') res = mathEngine.transpose(aNums);
       else if (op === 'trace') res = mathEngine.trace(aNums);
-      else if (op === 'add') res = mathEngine.add(aNums, bNums);
+      else if (op === 'rank') {
+        res = computeLocalMatrixRrefAndRank(aNums).rank;
+      } else if (op === 'rref') {
+        const rr = computeLocalMatrixRrefAndRank(aNums);
+        res = rr.rref;
+      } else if (op === 'add') res = mathEngine.add(aNums, bNums);
       else if (op === 'sub') res = mathEngine.subtract(aNums, bNums);
       else if (op === 'mul') res = mathEngine.multiply(aNums, bNums);
       else if (op === 'eigen') {
         const eig = mathEngine.eigs(aNums);
         const vals = mathEngine.format(eig.values, { precision: 8 });
-        setMatOut({ title: 'EIGENVALUES', text: vals });
+        setMatOut({ title: showZhLabels ? 'EIGENVALUES (特征值)' : 'EIGENVALUES', text: vals });
         return;
       } else if (op === 'solve') {
         const vecB = bNums.map((r) => [r[0] ?? 0]);
         res = mathEngine.lusolve(aNums, vecB);
       } else {
-        throw new Error(tx(`本地计算暂不支持 ${op}（请连接服务端或使用 det/inv/transpose/eigen/mul/solve）`, `Local matrix op ${op} unavailable offline`));
+        throw new Error(tx(`离线模式暂不支持 ${op}（请连接服务端后使用）`, `Matrix op ${op} requires server connection`));
       }
       const txt = mathEngine.format(res, { precision: 8 });
-      setMatOut({ title: op.toUpperCase(), text: txt });
+      setMatOut({
+        title: showZhLabels && MATRIX_OP_ZH[op] ? `${op.toUpperCase()} (${MATRIX_OP_ZH[op]})` : op.toUpperCase(),
+        text: txt,
+      });
       pushHistory({ mode: 'matrix', input: `Matrix ${op}(${matRows}x${matCols})`, output: txt });
     } catch (e: any) {
       setMatErr(e?.message || tx('矩阵运算失败（检查矩阵维度或奇异性）', 'Matrix operation error'));
@@ -591,15 +704,49 @@ export const CalculatorWorkbenchPanel: React.FC<Props> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 16 }}>
-      {/* Top Mode Bar */}
+      {/* Top Mode Bar (headerless layout + Chinese labels toggle) */}
       <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Calculator size={18} color="var(--accent)" />
-            <strong style={{ fontSize: 15 }}>{tx('全能科学计算器', 'Scientific Calculator & CAS')}</strong>
-            <span className="badge badge-ok">{tx('Math.js + Nerdamer + SymPy', 'Math.js + Nerdamer + SymPy')}</span>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            {[
+              { id: 'scientific', icon: <Calculator size={13} />, label: tx('科学高精度', 'Scientific') },
+              { id: 'symbolic', icon: <FunctionSquare size={13} />, label: tx('微积分与方程 CAS', 'Symbolic CAS') },
+              { id: 'matrix', icon: <Grid3x3 size={13} />, label: tx('矩阵线性代数', 'Matrix') },
+              { id: 'stats', icon: <LineChart size={13} />, label: tx('统计与回归', 'Statistics') },
+              { id: 'programmer', icon: <Binary size={13} />, label: tx('程序员进制', 'Programmer') },
+              { id: 'units', icon: <Scale size={13} />, label: tx('单位与常数', 'Units & Constants') },
+              { id: 'finance', icon: <DollarSign size={13} />, label: tx('金融复利', 'Finance') },
+            ].map((tItem) => (
+              <button
+                key={tItem.id}
+                type="button"
+                className={`btn btn-sm ${mode === tItem.id ? 'btn-primary' : ''}`}
+                onClick={() => setMode(tItem.id as CalcMode)}
+              >
+                {tItem.icon} {tItem.label}
+              </button>
+            ))}
           </div>
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginLeft: 'auto' }}>
+            <label
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                fontSize: 12,
+                color: 'var(--text-muted)',
+                cursor: 'pointer',
+                userSelect: 'none',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={showZhLabels}
+                onChange={(e) => setShowZhLabels(e.target.checked)}
+              />
+              {tx('显示中文标识', 'Chinese Labels')}
+            </label>
             <button
               type="button"
               className="btn btn-sm"
@@ -608,27 +755,6 @@ export const CalculatorWorkbenchPanel: React.FC<Props> = ({
               <Sparkles size={13} /> {tx('助手协同求解', 'Ask AI + Calc')}
             </button>
           </div>
-        </div>
-
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {[
-            { id: 'scientific', icon: <Calculator size={13} />, label: tx('科学高精度', 'Scientific') },
-            { id: 'symbolic', icon: <FunctionSquare size={13} />, label: tx('微积分与方程 CAS', 'Symbolic CAS') },
-            { id: 'matrix', icon: <Grid3x3 size={13} />, label: tx('矩阵线性代数', 'Matrix') },
-            { id: 'stats', icon: <LineChart size={13} />, label: tx('统计与回归', 'Statistics') },
-            { id: 'programmer', icon: <Binary size={13} />, label: tx('程序员进制', 'Programmer') },
-            { id: 'units', icon: <Scale size={13} />, label: tx('单位与常数', 'Units & Constants') },
-            { id: 'finance', icon: <DollarSign size={13} />, label: tx('金融复利', 'Finance') },
-          ].map((tItem) => (
-            <button
-              key={tItem.id}
-              type="button"
-              className={`btn btn-sm ${mode === tItem.id ? 'btn-primary' : ''}`}
-              onClick={() => setMode(tItem.id as CalcMode)}
-            >
-              {tItem.icon} {tItem.label}
-            </button>
-          ))}
         </div>
       </div>
 
@@ -732,23 +858,65 @@ export const CalculatorWorkbenchPanel: React.FC<Props> = ({
 
             {/*Keypad Grid*/}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 6 }}>
-              {sciButtons.flat().map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`btn btn-sm mono ${key === '=' ? 'btn-primary' : ''}`}
-                  style={{ height: 34, fontSize: 13 }}
-                  onClick={() => {
-                    if (key === '=') {
-                      evalScientific();
-                    } else {
-                      setSciExpr((p) => `${p}${key}`);
-                    }
-                  }}
-                >
-                  {key}
-                </button>
-              ))}
+              {sciButtons.flat().map((key) => {
+                const zhSub = showZhLabels ? SCI_ZH_LABELS[key] : '';
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`btn btn-sm mono ${key === '=' ? 'btn-primary' : ''}`}
+                    title={zhSub ? `${key} · ${zhSub}` : key}
+                    style={{
+                      minHeight: showZhLabels ? 44 : 34,
+                      height: 'auto',
+                      padding: showZhLabels && zhSub ? '3px 2px' : '0 4px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 1,
+                      minWidth: 0,
+                      overflow: 'hidden',
+                    }}
+                    onClick={() => {
+                      if (key === '=') {
+                        evalScientific();
+                      } else {
+                        setSciExpr((p) => `${p}${key}`);
+                      }
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: showZhLabels && zhSub ? 11.5 : 13,
+                        lineHeight: 1.15,
+                        maxWidth: '100%',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {key}
+                    </span>
+                    {zhSub && (
+                      <span
+                        style={{
+                          fontSize: 9.5,
+                          lineHeight: 1.1,
+                          fontFamily: 'var(--font-sans, sans-serif)',
+                          color: key === '=' ? 'rgba(255,255,255,0.88)' : 'var(--text-muted)',
+                          maxWidth: '100%',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {zhSub}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
             <div style={{ display: 'flex', gap: 6, justifyContent: 'space-between', flexWrap: 'wrap' }}>
@@ -872,17 +1040,17 @@ export const CalculatorWorkbenchPanel: React.FC<Props> = ({
             <div>
               <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>{tx('符号运算类型', 'Operation')}</label>
               <CustomSelect className="select" sheetTitle={tx('符号运算类型', 'Operation')} value={casOp} onChange={(e) => setCasOp(e.target.value as any)}>
-                <option value="diff">{tx('求导数 (diff)', 'Derivative')}</option>
-                <option value="integrate">{tx('不定/定积分 (integrate)', 'Integral')}</option>
-                <option value="limit">{tx('极限 (limit)', 'Limit')}</option>
-                <option value="taylor">{tx('泰勒展开 (taylor)', 'Taylor Series')}</option>
-                <option value="solve">{tx('解方程 / 方程组 (solve)', 'Solve Equations')}</option>
-                <option value="ode">{tx('常微分方程 (ODE dsolve)', 'Differential Equation')}</option>
-                <option value="laplace">{tx('拉普拉斯变换 (Laplace)', 'Laplace Transform')}</option>
-                <option value="inv_laplace">{tx('逆拉普拉斯变换 (Inv Laplace)', 'Inverse Laplace')}</option>
-                <option value="simplify">{tx('化简 (simplify)', 'Simplify')}</option>
-                <option value="factor">{tx('因式分解 (factor)', 'Factor')}</option>
-                <option value="apart">{tx('部分分式展开 (apart)', 'Partial Fractions')}</option>
+                <option value="diff">{showZhLabels ? '求导数 (diff)' : 'diff(f, x)'}</option>
+                <option value="integrate">{showZhLabels ? '不定/定积分 (integrate)' : 'integrate(f, x)'}</option>
+                <option value="limit">{showZhLabels ? '极限 (limit)' : 'limit(f, x → a)'}</option>
+                <option value="taylor">{showZhLabels ? '泰勒展开 (taylor)' : 'taylor(f, x)'}</option>
+                <option value="solve">{showZhLabels ? '解方程 / 方程组 (solve)' : 'solve(eq, x)'}</option>
+                <option value="ode">{showZhLabels ? '常微分方程 (ODE dsolve)' : 'dsolve (ODE)'}</option>
+                <option value="laplace">{showZhLabels ? '拉普拉斯变换 (Laplace)' : 'laplace(f, t → s)'}</option>
+                <option value="inv_laplace">{showZhLabels ? '逆拉普拉斯变换 (Inv Laplace)' : 'inv_laplace(F, s → t)'}</option>
+                <option value="simplify">{showZhLabels ? '化简 (simplify)' : 'simplify(expr)'}</option>
+                <option value="factor">{showZhLabels ? '因式分解 (factor)' : 'factor(expr)'}</option>
+                <option value="apart">{showZhLabels ? '部分分式展开 (apart)' : 'apart(expr, x)'}</option>
               </CustomSelect>
             </div>
             <div>
@@ -928,10 +1096,10 @@ export const CalculatorWorkbenchPanel: React.FC<Props> = ({
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               {[
-                { lbl: '∫ x²sin(x)', op: 'integrate', ex: 'x^2 * sin(x)' },
-                { lbl: 'lim sin(x)/x', op: 'limit', ex: 'sin(x)/x' },
-                { lbl: "y''+4y=cos(2x)", op: 'ode', ex: "y''(x) + 4*y(x) = cos(2*x)" },
-                { lbl: 'Taylor e^x', op: 'taylor', ex: 'exp(x)' },
+                { lbl: showZhLabels ? '积分 ∫ x²sin(x)' : '∫ x²sin(x)', op: 'integrate', ex: 'x^2 * sin(x)' },
+                { lbl: showZhLabels ? '极限 lim sin(x)/x' : 'lim sin(x)/x', op: 'limit', ex: 'sin(x)/x' },
+                { lbl: showZhLabels ? "微分方程 y''+4y=cos(2x)" : "y''+4y=cos(2x)", op: 'ode', ex: "y''(x) + 4*y(x) = cos(2*x)" },
+                { lbl: showZhLabels ? '泰勒展开 Taylor e^x' : 'Taylor e^x', op: 'taylor', ex: 'exp(x)' },
               ].map((pr) => (
                 <button
                   key={pr.lbl}
@@ -991,11 +1159,24 @@ export const CalculatorWorkbenchPanel: React.FC<Props> = ({
               ))}
             </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {['det', 'inv', 'transpose', 'rank', 'rref', 'eigen', 'lu', 'qr', 'add', 'sub', 'mul', 'solve'].map((op) => (
-                <button key={op} type="button" className="btn btn-sm" onClick={() => void runMatrixOp(op)}>
-                  {op.toUpperCase()}
-                </button>
-              ))}
+              {['det', 'inv', 'transpose', 'trace', 'rank', 'rref', 'eigen', 'lu', 'qr', 'add', 'sub', 'mul', 'solve'].map((op) => {
+                const zh = MATRIX_OP_ZH[op];
+                return (
+                  <button
+                    key={op}
+                    type="button"
+                    className="btn btn-sm"
+                    title={zh ? `${op.toUpperCase()} · ${zh}` : op.toUpperCase()}
+                    style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                    onClick={() => void runMatrixOp(op)}
+                  >
+                    <span>{op.toUpperCase()}</span>
+                    {showZhLabels && zh && (
+                      <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 500 }}>· {zh}</span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
 

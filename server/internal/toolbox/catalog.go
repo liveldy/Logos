@@ -23,6 +23,8 @@ type ToolSpec struct {
 	RequiresNetwork bool     `json:"requires_network,omitempty"`
 	Dependencies    []string `json:"dependencies,omitempty"`
 	EntryFile       string   `json:"entry_file,omitempty"`
+	DocSlug         string   `json:"doc_slug,omitempty"`
+	DocTitle        string   `json:"doc_title,omitempty"`
 }
 
 // ToolCatalogItem enriches ToolSpec with per-user install state and live package integrity metadata.
@@ -36,10 +38,8 @@ type ToolCatalogItem struct {
 	Available   bool   `json:"package_available"`
 }
 
-const CurrentToolPackageVersion = "2.0.0"
-
 var allSpecs = []ToolSpec{
-	// Core preset tools (built-in, always active, cannot be uninstalled)
+	// Core preset tools
 	{
 		ID:            "doc_convert",
 		Name:          "文档转换器",
@@ -47,9 +47,11 @@ var allSpecs = []ToolSpec{
 		Category:      "core",
 		Description:   "PDF/Word/PPT/Excel/网页转 Markdown，支持 OCR 与公式/绘图识别及 PDF 导出",
 		DescriptionEn: "Convert PDF/Word/PPT/Excel/Web into Logos Markdown with OCR, formulas & PDF export",
-		Version:       CurrentToolPackageVersion,
+		Version:       "1.0.0",
 		Preset:        true,
 		Uninstallable: false,
+		DocSlug:       "logos_markdown",
+		DocTitle:      "Logos Markdown 完整语法与文档规范",
 	},
 	{
 		ID:            "diagram_render",
@@ -58,9 +60,11 @@ var allSpecs = []ToolSpec{
 		Category:      "core",
 		Description:   "D2、物理电学、几何作图、2D/3D 函数图像、控制流图与图像逆向转码",
 		DescriptionEn: "D2, physics/circuits, Euclidean geometry, 2D/3D math plots, control & image vectorization",
-		Version:       CurrentToolPackageVersion,
+		Version:       "1.0.0",
 		Preset:        true,
 		Uninstallable: false,
+		DocSlug:       "diagram_syntax",
+		DocTitle:      "Logos 科学绘图语法指南",
 	},
 	{
 		ID:            "meta_search",
@@ -69,12 +73,12 @@ var allSpecs = []ToolSpec{
 		Category:      "core",
 		Description:   "多引擎实时联网学术/技术检索、自定义搜索源组合与一键导入参考资料",
 		DescriptionEn: "Concurrent multi-engine search with custom sources and reference extraction",
-		Version:       CurrentToolPackageVersion,
+		Version:       "1.0.0",
 		Preset:        true,
 		Uninstallable: false,
 	},
 
-	// Decoupled installable tools (hosted on server, synced per user account)
+	// Decoupled installable tools (hosted on server, synced per user account, independently versioned)
 	{
 		ID:            "calculator",
 		Name:          "科学计算器",
@@ -82,10 +86,12 @@ var allSpecs = []ToolSpec{
 		Category:      "science",
 		Description:   "全能科学计算、符号微积分（极限/导数/积分/ODE）、矩阵分解、统计回归与科学绘图直连",
 		DescriptionEn: "Scientific & symbolic CAS (calculus, ODE, matrices, stats, units, programmer) linked with Scientific Diagrams",
-		Version:       CurrentToolPackageVersion,
+		Version:       "1.0.1",
 		Preset:        false,
 		Uninstallable: true,
 		EntryFile:     "index.js",
+		DocSlug:       "calculator_guide",
+		DocTitle:      "科学计算器、符号 CAS 与绘图联动指南",
 	},
 	{
 		ID:            "planner",
@@ -94,11 +100,13 @@ var allSpecs = []ToolSpec{
 		Category:      "productivity",
 		Description:   "使用 .plan.md 衍生格式混合笔记与日程，支持时间轴/列表视图并与定时任务联动提醒",
 		DescriptionEn: "Mix Markdown notes with schedules in .plan.md files; timeline views and Scheduler alert binding",
-		Version:       CurrentToolPackageVersion,
+		Version:       "1.0.1",
 		Preset:        false,
 		Uninstallable: true,
 		Dependencies:  []string{"scheduler"},
 		EntryFile:     "index.js",
+		DocSlug:       "planner_spec",
+		DocTitle:      "计划表 (.plan.md) 规范与语法指南",
 	},
 	{
 		ID:            "scheduler",
@@ -107,7 +115,7 @@ var allSpecs = []ToolSpec{
 		Category:      "automation",
 		Description:   "支持时间条件与任务完成触发，桌面/移动后台常驻弹窗与响铃提醒、自动运行助手或处理文档",
 		DescriptionEn: "Time & task-completion triggers with persistent OS alerts, ringtones, AI/doc actions and logs",
-		Version:       CurrentToolPackageVersion,
+		Version:       "1.0.1",
 		Preset:        false,
 		Uninstallable: true,
 		EntryFile:     "index.js",
@@ -119,10 +127,12 @@ var allSpecs = []ToolSpec{
 		Category:      "productivity",
 		Description:   "使用专用 .resume.md 衍生格式与多套预设版式，支持助手定制与固定 A4 PDF 导出",
 		DescriptionEn: "Dedicated .resume.md format with curated templates, AI tailoring, and fixed A4 PDF export",
-		Version:       CurrentToolPackageVersion,
+		Version:       "1.0.1",
 		Preset:        false,
 		Uninstallable: true,
 		EntryFile:     "index.js",
+		DocSlug:       "resume_spec",
+		DocTitle:      "简历文档 (.resume.md) 规范与版式指南",
 	},
 	{
 		ID:            "quiz",
@@ -131,10 +141,12 @@ var allSpecs = []ToolSpec{
 		Category:      "learning",
 		Description:   "基于知识库或书籍生成多题型测验、即时批改与错题 AI 解析",
 		DescriptionEn: "Generate multi-type quizzes from KB docs with instant grading and AI review",
-		Version:       CurrentToolPackageVersion,
+		Version:       "1.0.0",
 		Preset:        false,
 		Uninstallable: true,
 		EntryFile:     "index.js",
+		DocSlug:       "quiz_spec",
+		DocTitle:      "互动测验 Markdown 出题规范",
 	},
 	{
 		ID:            "memory",
@@ -143,10 +155,12 @@ var allSpecs = []ToolSpec{
 		Category:      "learning",
 		Description:   "多列词表、艾宾浩斯计划选词曲线、专用字母键盘、专注模式与牛津/柯林斯词典查询",
 		DescriptionEn: "Spaced-repetition memory curves, spelling/typing modes, custom keyboard, and Oxford/Collins lookup",
-		Version:       CurrentToolPackageVersion,
+		Version:       "1.0.1",
 		Preset:        false,
 		Uninstallable: true,
 		EntryFile:     "index.js",
+		DocSlug:       "memory_spec",
+		DocTitle:      "词汇记忆多列词表规范与曲线说明",
 	},
 	{
 		ID:              "teaching",
@@ -155,7 +169,7 @@ var allSpecs = []ToolSpec{
 		Category:        "learning",
 		Description:     "总控规划与分讲子智能体协同授课，课程书籍资料独立隔离管理与学情评估",
 		DescriptionEn:   "Coordinator + per-lesson AI tutoring sub-agents with isolated course Books and learning mastery",
-		Version:         CurrentToolPackageVersion,
+		Version:         "1.0.0",
 		Preset:          false,
 		Uninstallable:   true,
 		RequiresNetwork: true,
@@ -168,7 +182,7 @@ var allSpecs = []ToolSpec{
 		Category:        "collaboration",
 		Description:     "多人与多 AI 协同编写书籍/文档、段落锁控制、修订提案审阅与协作讨论",
 		DescriptionEn:   "Multi-user & AI co-authoring with edit locks, proposals, and comments",
-		Version:         CurrentToolPackageVersion,
+		Version:         "1.0.0",
 		Preset:          false,
 		Uninstallable:   true,
 		RequiresNetwork: true,

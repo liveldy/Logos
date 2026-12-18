@@ -336,8 +336,6 @@ export const PlannerWorkbenchPanel: React.FC<Props> = ({
       <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <CalendarDays size={18} color="var(--accent)" />
-            <strong style={{ fontSize: 15 }}>{tx('计划表（.plan.md）', 'Planner (.plan.md)')}</strong>
             <span className="badge">{tx(`${counts.done}/${counts.total} 已完成`, `${counts.done}/${counts.total} Done`)}</span>
             {counts.bound > 0 && (
               <span className="badge badge-ok" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
