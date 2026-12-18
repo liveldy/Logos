@@ -271,7 +271,13 @@ export const MathFormulaKeyboard: React.FC<MathFormulaKeyboardProps> = ({
     const el = getTarget();
     const cur = value ?? '';
     const pos = el && typeof el.selectionStart === 'number' ? el.selectionStart : cur.length;
-    const nextPos = Math.max(0, Math.min(cur.length, pos + delta));
+    let step = delta;
+    if (delta === 1 && cur.slice(pos, pos + 2) === '}{') {
+      step = 2;
+    } else if (delta === -1 && pos >= 2 && cur.slice(pos - 2, pos) === '}{') {
+      step = -2;
+    }
+    const nextPos = Math.max(0, Math.min(cur.length, pos + step));
     window.requestAnimationFrame(() => {
       const targetAfter = getTarget();
       if (!targetAfter) return;
@@ -305,10 +311,10 @@ export const MathFormulaKeyboard: React.FC<MathFormulaKeyboardProps> = ({
           {(
             [
               { id: 'basic', zh: '常用', en: 'Basic' },
-              { id: 'template', zh: '公式模板', en: 'Templates' },
-              { id: 'func', zh: '函数', en: 'Funcs' },
-              { id: 'symbol', zh: '希腊/逻辑', en: 'Symbols' },
-              { id: 'alpha', zh: '字母', en: 'A-Z' },
+              { id: 'template', zh: '模板', en: 'Tpl' },
+              { id: 'func', zh: '函数', en: 'Fn' },
+              { id: 'symbol', zh: '符号', en: 'Sym' },
+              { id: 'alpha', zh: 'A-Z', en: 'A-Z' },
             ] as const
           ).map((t) => (
             <button
@@ -353,7 +359,7 @@ export const MathFormulaKeyboard: React.FC<MathFormulaKeyboardProps> = ({
               }}
             >
               <Keyboard size={12} />
-              <span>{suppressSystemKeyboard ? tx('仅数学', 'Math') : tx('系统', 'Sys')}</span>
+              <span>{suppressSystemKeyboard ? tx('仅数', 'IME') : tx('系统', 'Sys')}</span>
             </button>
           )}
 
@@ -373,122 +379,124 @@ export const MathFormulaKeyboard: React.FC<MathFormulaKeyboardProps> = ({
         </div>
       </div>
 
-      {tab === 'basic' && (
-        <div className="math-ime-grid is-cols-7">
-          {BASIC_KEYS.map((item, idx) => (
-            <button
-              key={idx}
-              type="button"
-              className={`math-ime-key ${item.accent ? 'is-accent' : ''}`}
-              title={item.title || item.latex || item.label}
-              onPointerDown={(e) => noStealMouse(e, () => handleInsertItem(item))}
-              onClick={(e) => {
-                if (e.detail === 0) handleInsertItem(item);
-              }}
-            >
-              <span>{item.label}</span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {tab === 'template' && (
-        <div className="math-ime-grid is-cols-4">
-          {TEMPLATE_KEYS.map((item, idx) => (
-            <button
-              key={idx}
-              type="button"
-              className={`math-ime-key is-template ${item.accent ? 'is-accent' : ''}`}
-              title={item.latex || item.label}
-              onPointerDown={(e) => noStealMouse(e, () => handleInsertItem(item))}
-              onClick={(e) => {
-                if (e.detail === 0) handleInsertItem(item);
-              }}
-            >
-              <span className="math-ime-key-main">{item.label}</span>
-              {item.hint && <span className="math-ime-key-hint">{item.hint}</span>}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {tab === 'func' && (
-        <div className="math-ime-grid is-cols-4">
-          {FUNC_KEYS.map((item, idx) => (
-            <button
-              key={idx}
-              type="button"
-              className="math-ime-key is-func"
-              title={item.latex || item.label}
-              onPointerDown={(e) => noStealMouse(e, () => handleInsertItem(item))}
-              onClick={(e) => {
-                if (e.detail === 0) handleInsertItem(item);
-              }}
-            >
-              <span>{item.label}</span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {tab === 'symbol' && (
-        <div className="math-ime-grid is-cols-7">
-          {SYMBOL_KEYS.map((item, idx) => (
-            <button
-              key={idx}
-              type="button"
-              className="math-ime-key"
-              title={outputMode === 'latex' ? item.latex || item.label : item.unicode || item.label}
-              onPointerDown={(e) => noStealMouse(e, () => handleInsertItem(item))}
-              onClick={(e) => {
-                if (e.detail === 0) handleInsertItem(item);
-              }}
-            >
-              <span>{item.label}</span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {tab === 'alpha' && (
-        <div className="math-ime-alpha-wrap">
-          {ALPHA_ROWS_LOWER.map((row, rIdx) => (
-            <div key={rIdx} className="math-ime-grid is-cols-7">
-              {row.map((ch) => {
-                const charOut = upperAlpha && /^[a-z]$/.test(ch) ? ch.toUpperCase() : ch;
-                return (
-                  <button
-                    key={ch}
-                    type="button"
-                    className="math-ime-key"
-                    onPointerDown={(e) => noStealMouse(e, () => handleInsertPlain(charOut))}
-                    onClick={(e) => {
-                      if (e.detail === 0) handleInsertPlain(charOut);
-                    }}
-                  >
-                    <span>{charOut}</span>
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginTop: 4 }}>
-            <button
-              type="button"
-              className={`math-ime-pill-btn ${upperAlpha ? 'is-active' : ''}`}
-              onPointerDown={(e) => noStealMouse(e, () => setUpperAlpha((v) => !v))}
-              onClick={(e) => {
-                if (e.detail === 0) setUpperAlpha((v) => !v);
-              }}
-            >
-              {upperAlpha ? tx('切换小写 a-z', 'Lowercase a-z') : tx('切换大写 A-Z', 'Uppercase A-Z')}
-            </button>
-            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-              {tx('严格英文半角输出，避免全角误判', 'Strict half-width ASCII output')}
-            </span>
+      <div className="math-ime-body">
+        {tab === 'basic' && (
+          <div className="math-ime-grid is-cols-7">
+            {BASIC_KEYS.map((item, idx) => (
+              <button
+                key={idx}
+                type="button"
+                className={`math-ime-key ${item.accent ? 'is-accent' : ''}`}
+                title={item.title || item.latex || item.label}
+                onPointerDown={(e) => noStealMouse(e, () => handleInsertItem(item))}
+                onClick={(e) => {
+                  if (e.detail === 0) handleInsertItem(item);
+                }}
+              >
+                <span>{item.label}</span>
+              </button>
+            ))}
           </div>
-        </div>
-      )}
+        )}
+
+        {tab === 'template' && (
+          <div className="math-ime-grid is-cols-4">
+            {TEMPLATE_KEYS.map((item, idx) => (
+              <button
+                key={idx}
+                type="button"
+                className={`math-ime-key is-template ${item.accent ? 'is-accent' : ''}`}
+                title={item.latex || item.label}
+                onPointerDown={(e) => noStealMouse(e, () => handleInsertItem(item))}
+                onClick={(e) => {
+                  if (e.detail === 0) handleInsertItem(item);
+                }}
+              >
+                <span className="math-ime-key-main">{item.label}</span>
+                {item.hint && <span className="math-ime-key-hint">{item.hint}</span>}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {tab === 'func' && (
+          <div className="math-ime-grid is-cols-4">
+            {FUNC_KEYS.map((item, idx) => (
+              <button
+                key={idx}
+                type="button"
+                className="math-ime-key is-func"
+                title={item.latex || item.label}
+                onPointerDown={(e) => noStealMouse(e, () => handleInsertItem(item))}
+                onClick={(e) => {
+                  if (e.detail === 0) handleInsertItem(item);
+                }}
+              >
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {tab === 'symbol' && (
+          <div className="math-ime-grid is-cols-7">
+            {SYMBOL_KEYS.map((item, idx) => (
+              <button
+                key={idx}
+                type="button"
+                className="math-ime-key"
+                title={outputMode === 'latex' ? item.latex || item.label : item.unicode || item.label}
+                onPointerDown={(e) => noStealMouse(e, () => handleInsertItem(item))}
+                onClick={(e) => {
+                  if (e.detail === 0) handleInsertItem(item);
+                }}
+              >
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {tab === 'alpha' && (
+          <div className="math-ime-alpha-wrap">
+            {ALPHA_ROWS_LOWER.map((row, rIdx) => (
+              <div key={rIdx} className="math-ime-grid is-cols-7">
+                {row.map((ch) => {
+                  const charOut = upperAlpha && /^[a-z]$/.test(ch) ? ch.toUpperCase() : ch;
+                  return (
+                    <button
+                      key={ch}
+                      type="button"
+                      className="math-ime-key"
+                      onPointerDown={(e) => noStealMouse(e, () => handleInsertPlain(charOut))}
+                      onClick={(e) => {
+                        if (e.detail === 0) handleInsertPlain(charOut);
+                      }}
+                    >
+                      <span>{charOut}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginTop: 4 }}>
+              <button
+                type="button"
+                className={`math-ime-pill-btn ${upperAlpha ? 'is-active' : ''}`}
+                onPointerDown={(e) => noStealMouse(e, () => setUpperAlpha((v) => !v))}
+                onClick={(e) => {
+                  if (e.detail === 0) setUpperAlpha((v) => !v);
+                }}
+              >
+                {upperAlpha ? tx('切换小写 a-z', 'Lowercase a-z') : tx('切换大写 A-Z', 'Uppercase A-Z')}
+              </button>
+              <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                {tx('严格英文半角输出，避免全角误判', 'Strict half-width ASCII output')}
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
 
       <div className="math-ime-footer">
         <button

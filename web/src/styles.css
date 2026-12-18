@@ -9162,6 +9162,18 @@ button.tool-artifact-link {
     flex-direction: column;
     align-items: stretch !important;
   }
+  .teaching-chat-composer.has-math-ime .teaching-composer-model-wrap,
+  .teaching-chat-composer.has-math-ime .teaching-ai-action-strip {
+    display: none !important;
+  }
+  .teaching-chat-composer.has-math-ime .teaching-composer-head-row {
+    justify-content: flex-end !important;
+  }
+  .teaching-chat-composer.has-math-ime textarea.input {
+    min-height: 36px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
 }
 
 .teaching-chat-composer {
@@ -10484,7 +10496,15 @@ button.tool-artifact-link {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+}
+
+.math-ime-body {
+  max-height: 185px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  padding-right: 1px;
 }
 
 .math-ime-tabs {
@@ -10646,57 +10666,81 @@ button.tool-artifact-link {
 
 .math-ime-action-key {
   flex: 1 1 0;
-  min-width: 34px;
+  min-width: 30px;
   height: 36px;
-  padding: 0 8px;
+  padding: 0 5px;
   border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--bg-surface);
   color: var(--text);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
 .math-ime-action-key.is-space {
-  flex: 2 1 0;
+  flex: 1.35 1 0;
 }
 
 .math-ime-action-key.is-submit {
-  flex: 1.6 1 0;
+  flex: 1.55 1 0;
   background: var(--accent);
   border-color: var(--accent);
   color: #ffffff;
 }
 
 @media (max-width: 640px) {
+  .math-ime-dock {
+    padding: 7px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+    gap: 5px;
+  }
+  .math-ime-tabs {
+    gap: 3px;
+  }
+  .math-ime-tab {
+    height: 26px;
+    padding: 0 5.5px;
+    font-size: 11px;
+  }
+  .math-ime-pill-btn {
+    height: 26px;
+    padding: 0 5px;
+    font-size: 10.5px;
+  }
+  .math-ime-body {
+    max-height: 168px;
+  }
+  .teaching-chat-composer .math-ime-body {
+    max-height: 152px;
+  }
   .math-ime-key {
-    height: 44px;
-    font-size: 15px;
+    height: 40px;
+    font-size: 14.5px;
   }
   .teaching-chat-composer .math-ime-key {
-    height: 36px;
+    height: 35px;
     font-size: 14px;
   }
   .teaching-chat-composer .math-ime-key.is-template {
-    height: 40px;
+    height: 38px;
   }
   .teaching-chat-composer .math-ime-action-key {
-    height: 34px;
+    height: 33px;
   }
   .math-ime-key.is-template {
-    height: 46px;
+    height: 42px;
   }
   .math-ime-key.is-func {
-    height: 42px;
+    height: 38px;
     font-size: 12px;
   }
   .math-ime-action-key {
-    height: 40px;
+    height: 36px;
   }
 }

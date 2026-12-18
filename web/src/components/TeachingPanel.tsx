@@ -1072,15 +1072,17 @@ export const TeachingPanel: React.FC<Props> = ({
                     )}
                   </div>
                 ) : (
-                  <form onSubmit={handleSendChat} className="teaching-chat-composer">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <ModelRoutePicker
-                        compact
-                        ownerKey={cloudUser?.id || 'guest'}
-                        featureKey="teaching"
-                        value={modelRoute}
-                        onChange={setModelRoute}
-                      />
+                  <form onSubmit={handleSendChat} className={`teaching-chat-composer ${mathImeTarget === 'classroom' ? 'has-math-ime' : ''}`}>
+                    <div className="teaching-composer-head-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <div className="teaching-composer-model-wrap">
+                        <ModelRoutePicker
+                          compact
+                          ownerKey={cloudUser?.id || 'guest'}
+                          featureKey="teaching"
+                          value={modelRoute}
+                          onChange={setModelRoute}
+                        />
+                      </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         <button
                           type="button"
