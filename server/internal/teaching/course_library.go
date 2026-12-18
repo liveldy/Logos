@@ -488,6 +488,27 @@ func loadSubAgentReportsFromMeta(meta map[string]any) []SubAgentReport {
 	return out
 }
 
+func cleanSubAgentSenderName(sortOrder int, lessonTitle string) string {
+	t := strings.TrimSpace(lessonTitle)
+	if t == "" || t == "未指定讲次" {
+		if sortOrder > 0 {
+			return fmt.Sprintf("子智能体汇报 · 第 %d 讲", sortOrder)
+		}
+		return "子智能体汇报 · 分讲"
+	}
+	// Strip accidental legacy wrapping if already present
+	for strings.HasPrefix(t, "第第") && strings.HasSuffix(t, "讲") {
+		t = strings.TrimSuffix(strings.TrimPrefix(t, "第"), "讲")
+	}
+	if strings.HasPrefix(t, "第") && strings.Contains(t, "讲") {
+		return fmt.Sprintf("子智能体汇报 · %s", t)
+	}
+	if sortOrder > 0 {
+		return fmt.Sprintf("子智能体汇报 · 第 %d 讲 · %s", sortOrder, t)
+	}
+	return fmt.Sprintf("子智能体汇报 · %s", t)
+}
+
 // ReportLessonToCoordinator delivers a structured sub-agent report into the course Coordinator conversation
 // and appends it to the course's internal 《课堂笔记与学情汇报》 book.
 func (s *Service) ReportLessonToCoordinator(uid, courseID, lessonID string, rep SubAgentReport) (*Message, *CourseDoc, error) {
@@ -495,13 +516,18 @@ func (s *Service) ReportLessonToCoordinator(uid, courseID, lessonID string, rep 
 	if err != nil {
 		return nil, nil, err
 	}
-	var lessonTitle string
+	var lessonOrder int
+	var lessonTitle, lessonOutline, lessonObj string
 	if lessonID != "" {
-		_ = s.store.DB.QueryRow(`SELECT title FROM teaching_lessons WHERE id = ? AND course_id = ?`, lessonID, c.ID).Scan(&lessonTitle)
+		_ = s.store.DB.QueryRow(`SELECT sort_order, title, outline_md, objectives FROM teaching_lessons WHERE id = ? AND course_id = ?`, lessonID, c.ID).
+			Scan(&lessonOrder, &lessonTitle, &lessonOutline, &lessonObj)
+		if strings.TrimSpace(lessonTitle) == "" && lessonOrder > 0 {
+			lessonTitle = deriveLessonTitle(lessonOrder, "", lessonOutline, lessonObj)
+		}
 	}
 	rep.ID = uuid.NewString()
 	rep.LessonID = strings.TrimSpace(lessonID)
-	rep.LessonTitle = firstNonEmpty(strings.TrimSpace(rep.LessonTitle), lessonTitle, "未指定讲次")
+	rep.LessonTitle = firstNonEmpty(strings.TrimSpace(rep.LessonTitle), strings.TrimSpace(lessonTitle), "未指定讲次")
 	rep.ReportedBy = firstNonEmpty(strings.TrimSpace(rep.ReportedBy), "ai_subagent")
 	now := time.Now().UTC().Format(time.RFC3339)
 	rep.CreatedAt = now
@@ -551,7 +577,7 @@ func (s *Service) ReportLessonToCoordinator(uid, courseID, lessonID string, rep 
 		ThreadType: "coordinator",
 		SenderID:   "lesson_subagent",
 		SenderType: "ai",
-		SenderName: fmt.Sprintf("第%s讲 · 子智能体汇报", firstNonEmpty(rep.LessonTitle, "分讲")),
+		SenderName: cleanSubAgentSenderName(lessonOrder, rep.LessonTitle),
 		Role:       "ai_tutor",
 		Content:    md.String(),
 		Metadata:   msgMeta,

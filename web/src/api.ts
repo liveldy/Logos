@@ -57,6 +57,7 @@ import {
   TeachingCourseDetail,
   TeachingCourseDoc,
   TeachingLesson,
+  TeachingLessonSwitch,
   TeachingMessage,
   TeachingQuizCallbackPayload,
   TeachingQuizLaunch,
@@ -2841,11 +2842,16 @@ export const api = {
       model_route?: FeatureModelRoute;
     },
     onEvent: (evt: {
-      type: 'connected' | 'user_message' | 'delta' | 'teaching_quiz' | 'done' | 'error' | string;
+      type: 'connected' | 'user_message' | 'delta' | 'teaching_quiz' | 'teaching_lesson_switch' | 'done' | 'error' | string;
       data: any;
     }) => void,
     signal?: AbortSignal,
-  ): Promise<{ detail?: TeachingCourseDetail; message?: TeachingMessage; quiz_launch?: TeachingQuizLaunch } | null> {
+  ): Promise<{
+    detail?: TeachingCourseDetail;
+    message?: TeachingMessage;
+    quiz_launch?: TeachingQuizLaunch;
+    switch_lesson?: TeachingLessonSwitch;
+  } | null> {
     const { model_route, ...rest } = payload;
     const userLLM = resolveLLMForFeature('teaching', model_route);
     const hasCustomLLM = userLLM && (userLLM.profile_id || userLLM.api_key || userLLM.base_url || userLLM.model || (userLLM.thinking_level && userLLM.thinking_level !== 'auto'));
@@ -2862,7 +2868,12 @@ export const api = {
       headers,
       body: JSON.stringify(hasCustomLLM ? { ...rest, llm: userLLM } : rest),
     });
-    let finalDone: { detail?: TeachingCourseDetail; message?: TeachingMessage; quiz_launch?: TeachingQuizLaunch } | null = null;
+    let finalDone: {
+      detail?: TeachingCourseDetail;
+      message?: TeachingMessage;
+      quiz_launch?: TeachingQuizLaunch;
+      switch_lesson?: TeachingLessonSwitch;
+    } | null = null;
     await consumeChatSSE(res, (evt) => {
       if (evt.type === 'error') {
         const msg = evt.data?.error || 'AI 教学导师响应失败';

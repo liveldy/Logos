@@ -1,44 +1,44 @@
-var bo;
-const to = ((bo = globalThis.__LOGOS_HOST__) == null ? void 0 : bo["react/jsx-runtime"]) || {}, $o = to.Fragment, n = to.jsx, a = to.jsxs;
-var yo;
-const M = ((yo = globalThis.__LOGOS_HOST__) == null ? void 0 : yo.react) || {};
-M.default;
-M.Children;
-M.Component;
-M.Fragment;
-M.Profiler;
-M.PureComponent;
-M.StrictMode;
-M.Suspense;
-M.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED;
-M.act;
-M.cloneElement;
-M.createContext;
-M.createElement;
-M.createFactory;
-M.createRef;
-M.forwardRef;
-M.isValidElement;
-M.lazy;
-M.memo;
-M.startTransition;
-M.unstable_act;
-M.useCallback;
-M.useContext;
-M.useDebugValue;
-M.useDeferredValue;
-const Te = M.useEffect;
-M.useId;
-M.useImperativeHandle;
-M.useInsertionEffect;
-const Xo = M.useLayoutEffect, J = M.useMemo;
-M.useReducer;
-const $e = M.useRef, U = M.useState;
-M.useSyncExternalStore;
-M.useTransition;
-M.version;
-var Ao;
-const e = ((Ao = globalThis.__LOGOS_HOST__) == null ? void 0 : Ao["lucide-react"]) || {};
+var Fo;
+const lo = ((Fo = globalThis.__LOGOS_HOST__) == null ? void 0 : Fo["react/jsx-runtime"]) || {}, Jo = lo.Fragment, i = lo.jsx, a = lo.jsxs;
+var vo;
+const T = ((vo = globalThis.__LOGOS_HOST__) == null ? void 0 : vo.react) || {};
+T.default;
+T.Children;
+T.Component;
+T.Fragment;
+T.Profiler;
+T.PureComponent;
+T.StrictMode;
+T.Suspense;
+T.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED;
+T.act;
+T.cloneElement;
+T.createContext;
+T.createElement;
+T.createFactory;
+T.createRef;
+T.forwardRef;
+T.isValidElement;
+T.lazy;
+T.memo;
+T.startTransition;
+T.unstable_act;
+T.useCallback;
+T.useContext;
+T.useDebugValue;
+T.useDeferredValue;
+const Oe = T.useEffect;
+T.useId;
+T.useImperativeHandle;
+T.useInsertionEffect;
+const Yo = T.useLayoutEffect, re = T.useMemo;
+T.useReducer;
+const Ve = T.useRef, U = T.useState;
+T.useSyncExternalStore;
+T.useTransition;
+T.version;
+var Do;
+const e = ((Do = globalThis.__LOGOS_HOST__) == null ? void 0 : Do["lucide-react"]) || {};
 e.AArrowDown;
 e.AArrowDownIcon;
 e.AArrowUp;
@@ -185,7 +185,7 @@ e.ArrowBigUp;
 e.ArrowBigUpDash;
 e.ArrowBigUpDashIcon;
 e.ArrowBigUpIcon;
-const jo = e.ArrowDown;
+const ei = e.ArrowDown;
 e.ArrowDown01;
 e.ArrowDown01Icon;
 e.ArrowDown10;
@@ -255,7 +255,7 @@ e.ArrowRightSquare;
 e.ArrowRightSquareIcon;
 e.ArrowRightToLine;
 e.ArrowRightToLineIcon;
-const Ko = e.ArrowUp;
+const oi = e.ArrowUp;
 e.ArrowUp01;
 e.ArrowUp01Icon;
 e.ArrowUp10;
@@ -737,11 +737,11 @@ e.ChartScatter;
 e.ChartScatterIcon;
 e.ChartSpline;
 e.ChartSplineIcon;
-e.Check;
+const ii = e.Check;
 e.CheckCheck;
 e.CheckCheckIcon;
 e.CheckCircle;
-const Qo = e.CheckCircle2;
+const ni = e.CheckCircle2;
 e.CheckCircle2Icon;
 e.CheckCircleIcon;
 e.CheckIcon;
@@ -763,13 +763,13 @@ e.ChevronFirst;
 e.ChevronFirstIcon;
 e.ChevronLast;
 e.ChevronLastIcon;
-const fo = e.ChevronLeft;
+const wo = e.ChevronLeft;
 e.ChevronLeftCircle;
 e.ChevronLeftCircleIcon;
 e.ChevronLeftIcon;
 e.ChevronLeftSquare;
 e.ChevronLeftSquareIcon;
-const Jo = e.ChevronRight;
+const ci = e.ChevronRight;
 e.ChevronRightCircle;
 e.ChevronRightCircleIcon;
 e.ChevronRightIcon;
@@ -900,7 +900,7 @@ e.CitrusIcon;
 e.Clapperboard;
 e.ClapperboardIcon;
 e.Clipboard;
-const Zo = e.ClipboardCheck;
+const ri = e.ClipboardCheck;
 e.ClipboardCheckIcon;
 e.ClipboardCopy;
 e.ClipboardCopyIcon;
@@ -1069,7 +1069,7 @@ e.Copyleft;
 e.CopyleftIcon;
 e.Copyright;
 e.CopyrightIcon;
-e.CornerDownLeft;
+const ti = e.CornerDownLeft;
 e.CornerDownLeftIcon;
 e.CornerDownRight;
 e.CornerDownRightIcon;
@@ -1119,7 +1119,7 @@ e.DatabaseBackupIcon;
 e.DatabaseIcon;
 e.DatabaseZap;
 e.DatabaseZapIcon;
-e.Delete;
+const ai = e.Delete;
 e.DeleteIcon;
 e.Dessert;
 e.DessertIcon;
@@ -1383,7 +1383,7 @@ e.FileSymlink;
 e.FileSymlinkIcon;
 e.FileTerminal;
 e.FileTerminalIcon;
-const Yo = e.FileText;
+const li = e.FileText;
 e.FileTextIcon;
 e.FileType;
 e.FileType2;
@@ -1507,7 +1507,7 @@ e.FolderOpen;
 e.FolderOpenDot;
 e.FolderOpenDotIcon;
 e.FolderOpenIcon;
-const ei = e.FolderOutput;
+const ui = e.FolderOutput;
 e.FolderOutputIcon;
 e.FolderPen;
 e.FolderPenIcon;
@@ -1731,7 +1731,7 @@ e.HeartPulse;
 e.HeartPulseIcon;
 e.Heater;
 e.HeaterIcon;
-const oi = e.HelpCircle;
+const di = e.HelpCircle;
 e.HelpCircleIcon;
 e.HelpingHand;
 e.HelpingHandIcon;
@@ -1832,7 +1832,7 @@ e.KeyRound;
 e.KeyRoundIcon;
 e.KeySquare;
 e.KeySquareIcon;
-e.Keyboard;
+const si = e.Keyboard;
 e.KeyboardIcon;
 e.KeyboardMusic;
 e.KeyboardMusicIcon;
@@ -1915,7 +1915,7 @@ e.LightbulbOffIcon;
 e.LineChart;
 e.LineChartIcon;
 e.Link;
-const ii = e.Link2;
+const Li = e.Link2;
 e.Link2Icon;
 e.Link2Off;
 e.Link2OffIcon;
@@ -4227,7 +4227,7 @@ e.PlaneLanding;
 e.PlaneLandingIcon;
 e.PlaneTakeoff;
 e.PlaneTakeoffIcon;
-const io = e.Play;
+const co = e.Play;
 e.PlayCircle;
 e.PlayCircleIcon;
 e.PlayIcon;
@@ -4387,7 +4387,7 @@ e.Rotate3D;
 e.Rotate3DIcon;
 e.Rotate3d;
 e.Rotate3dIcon;
-const ni = e.RotateCcw;
+const pi = e.RotateCcw;
 e.RotateCcwIcon;
 e.RotateCcwSquare;
 e.RotateCcwSquareIcon;
@@ -4491,7 +4491,7 @@ e.SearchX;
 e.SearchXIcon;
 e.Section;
 e.SectionIcon;
-e.Send;
+const Ii = e.Send;
 e.SendHorizonal;
 e.SendHorizonalIcon;
 e.SendHorizontal;
@@ -4614,7 +4614,7 @@ e.SlashSquareIcon;
 e.Slice;
 e.SliceIcon;
 e.Sliders;
-const ci = e.SlidersHorizontal;
+const hi = e.SlidersHorizontal;
 e.SlidersHorizontalIcon;
 e.SlidersIcon;
 e.SlidersVertical;
@@ -4647,7 +4647,7 @@ e.Spade;
 e.SpadeIcon;
 e.Sparkle;
 e.SparkleIcon;
-const ri = e.Sparkles;
+const gi = e.Sparkles;
 e.SparklesIcon;
 e.Speaker;
 e.SpeakerIcon;
@@ -4998,7 +4998,7 @@ e.TrainTrackIcon;
 e.TramFront;
 e.TramFrontIcon;
 e.Trash;
-const ti = e.Trash2;
+const Ci = e.Trash2;
 e.Trash2Icon;
 e.TrashIcon;
 e.TreeDeciduous;
@@ -5251,8 +5251,7 @@ e.WrapText;
 e.WrapTextIcon;
 e.Wrench;
 e.WrenchIcon;
-e.X;
-const ai = e.XCircle;
+const fi = e.X, mi = e.XCircle;
 e.XCircleIcon;
 e.XIcon;
 e.XOctagon;
@@ -5271,242 +5270,727 @@ e.ZoomOut;
 e.ZoomOutIcon;
 e.createLucideIcon;
 e.icons;
-var Mo;
-const d = ((Mo = globalThis.__LOGOS_HOST__) == null ? void 0 : Mo["src/api"]) || {};
-d.ALL_METASEARCH_ENGINES;
-d.CLIENT_APP_VERSION;
-d.DEFAULT_ARCHIVE_POLICY;
-d.DEFAULT_LINGUISTICS_PREFS;
-d.DEFAULT_METASEARCH_ENGINE_SPECS;
-d.DEFAULT_METASEARCH_PREFS;
-d.DEFAULT_METASEARCH_PRESETS;
-d.DEFAULT_NOTIFICATION_PREFS;
-d.DEFAULT_READING_PREFS;
-d.DEFAULT_WORKBENCH_TOOLS;
-d.MAX_SHARE_BYTES;
-d.OPTIONAL_TOOL_KEYS;
-d.PORTABLE_BUILTIN_CATALOG;
-d.UNIFIED_SERVER_URL;
-const So = d.api;
-d.clearHolosOAuthTx;
-d.compareSemver;
-d.createHolosPKCE;
-d.downloadSharedItemFile;
-d.downloadUrlAsFile;
-d.ensureNativeToolboxPackages;
-d.getActiveAccountId;
-d.getAuthHeaders;
-d.getAuthToken;
-d.getClientId;
-d.getDefaultServerUrl;
-d.getEffectiveMetaSearchEngines;
-d.getEffectiveMetaSearchPresets;
-d.getLegacyGuestLLM;
-d.getLocalToolboxStatusMap;
-d.getSavedUserLLM;
-d.handlePDFExportDelivery;
-d.hasNativeToolboxCache;
-d.isAbortError;
-d.isMobileViewportOrDevice;
-d.loadArchivePolicyPrefs;
-d.loadAssistantGlobalPrompt;
-d.loadAssistantSkills;
-d.loadFeatureModelRoutesPrefs;
-d.loadMetaSearchPrefs;
-d.loadModelLibraryPrefs;
-d.loadNotificationPrefs;
-d.loadReadingPrefs;
-d.loadUserLinguisticsPrefs;
-d.loadWorkbenchToolsPrefs;
-d.localizeMetaSearchLabel;
-d.parseQrActionValue;
-d.parseSkillFileToItems;
-d.peekHolosOAuthTx;
-d.removeNativeToolboxPackages;
-d.resolveArtifactUrl;
-d.resolveLLMForFeature;
-d.resolvePublicAddFriendUrl;
-d.resolvePublicOrigin;
-d.resolvePublicShareUrl;
-d.resolveWebOAuthRedirectUri;
-d.sanitizeReadingWPM;
-d.saveBlobToDevice;
-d.saveHolosOAuthTx;
-d.saveLocalArchivePolicyPrefs;
-d.saveLocalAssistantGlobalPrompt;
-d.saveLocalAssistantSkills;
-d.saveLocalFeatureModelRoutesPrefs;
-d.saveLocalLinguisticsPrefs;
-d.saveLocalMetaSearchPrefs;
-d.saveLocalModelLibraryPrefs;
-d.saveLocalNotificationPrefs;
-d.saveLocalReadingPrefs;
-d.saveLocalWorkbenchToolsPrefs;
-d.saveUserLLM;
-d.setActiveAccountId;
-d.setAuthToken;
-d.workbenchFromInstalledIDs;
-d.workbenchToInstalledIDs;
-var Fo;
-const Xe = ((Fo = globalThis.__LOGOS_HOST__) == null ? void 0 : Fo["src/config/edition"]) || {};
-Xe.EDITION_APP_VERSION;
-Xe.FORMAL_APP_VERSION;
-Xe.IS_PORTABLE_EDITION;
-Xe.PORTABLE_APP_VERSION;
-const ao = Xe.storagePrefix;
-var Bo;
-const V = ((Bo = globalThis.__LOGOS_HOST__) == null ? void 0 : Bo["src/utils/bookUtils"]) || {};
-V.BOOK_DOC_PAGE_SIZE;
-V.SHARE_TOC_PAGE_SIZE;
-V.SIDEBAR_PAGE_SIZE;
-V.blobToBookCoverDataUrl;
-V.buildSmartGroupedPages;
-V.computeSmartRowBudget;
-V.deriveUnifiedDocMeta;
-V.detectDocKind;
-V.extractPrimaryH1;
-V.formatDataUrlSize;
-V.groupAndOrderBookDocs;
-V.groupConsecutiveDocs;
-V.hasPlanDocSuffix;
-V.hasResumeDocSuffix;
-V.isCustomImageCover;
-const no = V.isDocEffectivelyArchived;
-V.nextUntitledDocTitle;
-V.sanitizeCoverValue;
-V.sanitizeDocFileStem;
-V.sortDocsList;
-V.splitDerivedDocExt;
-V.stripDerivedDocExt;
-var vo;
-const Uo = ((vo = globalThis.__LOGOS_HOST__) == null ? void 0 : vo["src/utils/taskStatus"]) || {}, Ee = Uo.taskStatus;
-Uo.useTaskStatus;
-var Do;
-const li = ((Do = globalThis.__LOGOS_HOST__) == null ? void 0 : Do["src/components/CustomSelect"]) || {}, mo = li.CustomSelect;
 var To;
-const qo = ((To = globalThis.__LOGOS_HOST__) == null ? void 0 : To["src/components/DialogContext"]) || {};
-qo.DialogProvider;
-const ui = qo.useDialog;
+const p = ((To = globalThis.__LOGOS_HOST__) == null ? void 0 : To["src/api"]) || {};
+p.ALL_METASEARCH_ENGINES;
+p.CLIENT_APP_VERSION;
+p.DEFAULT_ARCHIVE_POLICY;
+p.DEFAULT_LINGUISTICS_PREFS;
+p.DEFAULT_METASEARCH_ENGINE_SPECS;
+p.DEFAULT_METASEARCH_PREFS;
+p.DEFAULT_METASEARCH_PRESETS;
+p.DEFAULT_NOTIFICATION_PREFS;
+p.DEFAULT_READING_PREFS;
+p.DEFAULT_WORKBENCH_TOOLS;
+p.MAX_SHARE_BYTES;
+p.OPTIONAL_TOOL_KEYS;
+p.PORTABLE_BUILTIN_CATALOG;
+p.UNIFIED_SERVER_URL;
+const yo = p.api;
+p.clearHolosOAuthTx;
+p.compareSemver;
+p.createHolosPKCE;
+p.downloadSharedItemFile;
+p.downloadUrlAsFile;
+p.ensureNativeToolboxPackages;
+p.getActiveAccountId;
+p.getAuthHeaders;
+p.getAuthToken;
+p.getClientId;
+p.getDefaultServerUrl;
+p.getEffectiveMetaSearchEngines;
+p.getEffectiveMetaSearchPresets;
+p.getLegacyGuestLLM;
+p.getLocalToolboxStatusMap;
+p.getSavedUserLLM;
+p.handlePDFExportDelivery;
+p.hasNativeToolboxCache;
+p.isAbortError;
+p.isMobileViewportOrDevice;
+p.loadArchivePolicyPrefs;
+p.loadAssistantGlobalPrompt;
+p.loadAssistantSkills;
+p.loadFeatureModelRoutesPrefs;
+p.loadMetaSearchPrefs;
+p.loadModelLibraryPrefs;
+p.loadNotificationPrefs;
+p.loadReadingPrefs;
+p.loadUserLinguisticsPrefs;
+p.loadWorkbenchToolsPrefs;
+p.localizeMetaSearchLabel;
+p.parseQrActionValue;
+p.parseSkillFileToItems;
+p.peekHolosOAuthTx;
+p.removeNativeToolboxPackages;
+p.resolveArtifactUrl;
+p.resolveLLMForFeature;
+p.resolvePublicAddFriendUrl;
+p.resolvePublicOrigin;
+p.resolvePublicShareUrl;
+p.resolveWebOAuthRedirectUri;
+p.sanitizeReadingWPM;
+p.saveBlobToDevice;
+p.saveHolosOAuthTx;
+p.saveLocalArchivePolicyPrefs;
+p.saveLocalAssistantGlobalPrompt;
+p.saveLocalAssistantSkills;
+p.saveLocalFeatureModelRoutesPrefs;
+p.saveLocalLinguisticsPrefs;
+p.saveLocalMetaSearchPrefs;
+p.saveLocalModelLibraryPrefs;
+p.saveLocalNotificationPrefs;
+p.saveLocalReadingPrefs;
+p.saveLocalWorkbenchToolsPrefs;
+p.saveUserLLM;
+p.setActiveAccountId;
+p.setAuthToken;
+p.workbenchFromInstalledIDs;
+p.workbenchToInstalledIDs;
 var Ro;
-const Ze = ((Ro = globalThis.__LOGOS_HOST__) == null ? void 0 : Ro["src/components/MarkdownLatexView"]) || {}, ge = Ze.MarkdownLatexView;
-Ze.formatPlainMathText;
-Ze.renderDiagramToSVGString;
-Ze.renderInlineMarkdownLatexHtml;
-var xo;
-const di = ((xo = globalThis.__LOGOS_HOST__) == null ? void 0 : xo["src/components/ModelRoutePicker"]) || {}, si = di.ModelRoutePicker;
+const je = ((Ro = globalThis.__LOGOS_HOST__) == null ? void 0 : Ro["src/config/edition"]) || {};
+je.EDITION_APP_VERSION;
+je.FORMAL_APP_VERSION;
+je.IS_PORTABLE_EDITION;
+je.PORTABLE_APP_VERSION;
+const uo = je.storagePrefix;
 var Oo;
-const he = ((Oo = globalThis.__LOGOS_HOST__) == null ? void 0 : Oo["src/i18n"]) || {};
-he.EN_DICT;
-he.I18nProvider;
-he.ZH_CN_DICT;
-he.getCustomLanguagePack;
-he.getStoredLocale;
-he.saveCustomLanguagePack;
-he.saveStoredLocale;
-he.translateKey;
-const De = he.translateText, Ye = he.useI18n;
-function lo(h) {
-  const s = (h || "").trim();
-  if (!s) return [];
-  if (s.startsWith("["))
-    try {
-      const t = JSON.parse(s);
-      if (Array.isArray(t))
-        return t.map((f) => String(f || "").trim().toUpperCase()).filter(Boolean);
-    } catch {
-    }
-  return s.toUpperCase().replace(/->|=>|→|，|;|；|\|/g, ",").split(/[\s,]+/).map((t) => t.trim()).filter(Boolean);
-}
-const Li = /^>\s*(?:总分|判断标志)\s*[:：]/m, Ii = /^>\s*(?:答案|标准答案|参考答案|解析)\s*[:：]/m, pi = /\[(?:单选|单选题|多选|多选题|判断|判断题|填空|填空题|连线|连线题|匹配|排序|排序题|M\s*选\s*N|选词填空|论述|简答|计算|解答)[^\]]*\]/i, gi = /_{3,}|（\s*）|\(\s*\)/;
-function ko(h, s = "") {
-  const t = (h || "").trim();
-  if (!t || s && s.includes("· 测试结果") || t.includes("- **原测验文档**：") && t.includes("- **测验模式**：") && t.includes("- **最终得分**："))
-    return !1;
-  const f = _o(t);
-  if (!f.questions || f.questions.length === 0) return !1;
-  const F = Li.test(t), C = Ii.test(t), w = pi.test(t), m = f.questions.some(
-    (i) => {
-      var u, v, G;
-      return i.type !== "essay" || (((u = i.options) == null ? void 0 : u.length) || 0) >= 2 || (((v = i.left_items) == null ? void 0 : v.length) || 0) > 0 || (((G = i.right_items) == null ? void 0 : G.length) || 0) > 0 || gi.test(i.prompt || "");
+const Z = ((Oo = globalThis.__LOGOS_HOST__) == null ? void 0 : Oo["src/utils/bookUtils"]) || {};
+Z.BOOK_DOC_PAGE_SIZE;
+Z.SHARE_TOC_PAGE_SIZE;
+Z.SIDEBAR_PAGE_SIZE;
+Z.blobToBookCoverDataUrl;
+Z.buildSmartGroupedPages;
+Z.computeSmartRowBudget;
+Z.deriveUnifiedDocMeta;
+Z.detectDocKind;
+Z.extractPrimaryH1;
+Z.formatDataUrlSize;
+Z.groupAndOrderBookDocs;
+Z.groupConsecutiveDocs;
+Z.hasPlanDocSuffix;
+Z.hasResumeDocSuffix;
+Z.isCustomImageCover;
+const ro = Z.isDocEffectivelyArchived;
+Z.nextUntitledDocTitle;
+Z.sanitizeCoverValue;
+Z.sanitizeDocFileStem;
+Z.sortDocsList;
+Z.splitDerivedDocExt;
+Z.stripDerivedDocExt;
+var Uo;
+const No = ((Uo = globalThis.__LOGOS_HOST__) == null ? void 0 : Uo["src/utils/taskStatus"]) || {}, We = No.taskStatus;
+No.useTaskStatus;
+var _o;
+const Si = ((_o = globalThis.__LOGOS_HOST__) == null ? void 0 : _o["src/components/CustomSelect"]) || {}, Po = Si.CustomSelect;
+var qo;
+const Go = ((qo = globalThis.__LOGOS_HOST__) == null ? void 0 : qo["src/components/DialogContext"]) || {};
+Go.DialogProvider;
+const ki = Go.useDialog;
+var Eo;
+const oo = ((Eo = globalThis.__LOGOS_HOST__) == null ? void 0 : Eo["src/components/MarkdownLatexView"]) || {}, Fe = oo.MarkdownLatexView;
+oo.formatPlainMathText;
+oo.renderDiagramToSVGString;
+oo.renderInlineMarkdownLatexHtml;
+var Ho;
+const bi = ((Ho = globalThis.__LOGOS_HOST__) == null ? void 0 : Ho["src/components/ModelRoutePicker"]) || {}, wi = bi.ModelRoutePicker;
+var zo;
+const ve = ((zo = globalThis.__LOGOS_HOST__) == null ? void 0 : zo["src/i18n"]) || {};
+ve.EN_DICT;
+ve.I18nProvider;
+ve.ZH_CN_DICT;
+ve.getCustomLanguagePack;
+ve.getStoredLocale;
+ve.saveCustomLanguagePack;
+ve.saveStoredLocale;
+ve.translateKey;
+const Ee = ve.translateText, Ke = ve.useI18n, yi = [
+  { label: "7" },
+  { label: "8" },
+  { label: "9" },
+  { label: "+" },
+  { label: "-" },
+  { label: "*" },
+  { label: "/" },
+  { label: "4" },
+  { label: "5" },
+  { label: "6" },
+  { label: "^" },
+  { label: "(", wrapPrefix: "(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
+  { label: ")" },
+  { label: "=" },
+  { label: "1" },
+  { label: "2" },
+  { label: "3" },
+  { label: "x" },
+  { label: "y" },
+  { label: "z" },
+  { label: "," },
+  { label: "0" },
+  { label: "." },
+  { label: "π", latex: "\\pi", unicode: "π" },
+  { label: "e" },
+  { label: "∞", latex: "\\infty", unicode: "∞" },
+  { label: "√", latex: "\\sqrt{}", unicode: "√()", caretBack: 1, wrapPrefix: "\\sqrt{", wrapSuffix: "}", wrapCaretBackIfEmpty: 1 },
+  { label: "|" },
+  { label: "{" },
+  { label: "}" },
+  { label: "_" },
+  { label: "n" },
+  { label: "t" },
+  { label: "C" },
+  { label: "$·$", latex: "$$", unicode: "$$", caretBack: 1, wrapPrefix: "$", wrapSuffix: "$", wrapCaretBackIfEmpty: 1, accent: !0, title: "行内 LaTeX 定界符 $...$" }
+], Pi = [
+  { label: "a/b", hint: "分式", latex: "\\frac{}{}", unicode: "()/( )", caretBack: 3, wrapPrefix: "\\frac{", wrapSuffix: "}{}", wrapCaretBackIfEmpty: 3 },
+  { label: "xⁿ", hint: "上标", latex: "^{}", unicode: "^()", caretBack: 1, wrapPrefix: "^{", wrapSuffix: "}", wrapCaretBackIfEmpty: 1 },
+  { label: "xₙ", hint: "下标", latex: "_{}", unicode: "_()", caretBack: 1, wrapPrefix: "_{", wrapSuffix: "}", wrapCaretBackIfEmpty: 1 },
+  { label: "√x", hint: "平方根", latex: "\\sqrt{}", unicode: "sqrt()", caretBack: 1, wrapPrefix: "\\sqrt{", wrapSuffix: "}", wrapCaretBackIfEmpty: 1 },
+  { label: "ⁿ√x", hint: "n次根", latex: "\\sqrt[]{}", unicode: "^(1/)", caretBack: 3 },
+  { label: "∫ₐᵇ", hint: "定积分", latex: "\\int_{}^{}\\,\\mathrm{d}x", unicode: "∫", caretBack: 15 },
+  { label: "∮", hint: "环路积分", latex: "\\oint ", unicode: "∮" },
+  { label: "lim", hint: "极限", latex: "\\lim_{x \\to } ", unicode: "lim(x->)", caretBack: 2 },
+  { label: "∑", hint: "求和", latex: "\\sum_{}^{} ", unicode: "∑", caretBack: 4 },
+  { label: "∏", hint: "连乘", latex: "\\prod_{}^{} ", unicode: "∏", caretBack: 4 },
+  { label: "d/dx", hint: "导数", latex: "\\frac{\\mathrm{d}}{\\mathrm{d}x}", unicode: "d/dx", caretBack: 14 },
+  { label: "∂/∂x", hint: "偏导", latex: "\\frac{\\partial }{\\partial }", unicode: "∂/∂x", caretBack: 12 },
+  { label: "| x |", hint: "绝对值", latex: "\\left|  \\right|", unicode: "||", caretBack: 8, wrapPrefix: "\\left| ", wrapSuffix: " \\right|", wrapCaretBackIfEmpty: 8 },
+  { label: "( x )", hint: "大括号", latex: "\\left(  \\right)", unicode: "()", caretBack: 8, wrapPrefix: "\\left( ", wrapSuffix: " \\right)", wrapCaretBackIfEmpty: 8 },
+  { label: "[ · ]", hint: "矩阵", latex: "\\begin{pmatrix}  &  \\\\  &  \\end{pmatrix}", unicode: "[[, ], [, ]]", caretBack: 21 },
+  { label: "{ 分段", hint: "多分支", latex: "\\begin{cases}  \\\\  \\end{cases}", unicode: "{ ; }", caretBack: 14 },
+  { label: "Cₙᵏ", hint: "组合数", latex: "\\binom{}{}", unicode: "C(,)", caretBack: 3 },
+  { label: "x̄", hint: "共轭/均值", latex: "\\overline{}", unicode: "x̄", caretBack: 1, wrapPrefix: "\\overline{", wrapSuffix: "}", wrapCaretBackIfEmpty: 1 },
+  { label: "x⃗", hint: "向量", latex: "\\vec{}", unicode: "x⃗", caretBack: 1, wrapPrefix: "\\vec{", wrapSuffix: "}", wrapCaretBackIfEmpty: 1 },
+  { label: "f'(x)", hint: "一阶导", latex: "f'(x)", unicode: "f'(x)" },
+  { label: "f''(x)", hint: "二阶导", latex: "f''(x)", unicode: "f''(x)" },
+  { label: "dx", hint: "微分元", latex: "\\mathrm{d}x", unicode: "dx" },
+  { label: "$·$", hint: "行内公式", latex: "$$", unicode: "$$", caretBack: 1, wrapPrefix: "$", wrapSuffix: "$", wrapCaretBackIfEmpty: 1, accent: !0 },
+  { label: "$$·$$", hint: "块级公式", latex: "$$$$", unicode: "$$$$", caretBack: 2, wrapPrefix: "$$", wrapSuffix: "$$", wrapCaretBackIfEmpty: 2, accent: !0 }
+], xi = [
+  { label: "sin(", wrapPrefix: "sin(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
+  { label: "cos(", wrapPrefix: "cos(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
+  { label: "tan(", wrapPrefix: "tan(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
+  { label: "cot(", wrapPrefix: "cot(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
+  { label: "sec(", wrapPrefix: "sec(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
+  { label: "csc(", wrapPrefix: "csc(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
+  { label: "arcsin(", wrapPrefix: "arcsin(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
+  { label: "arccos(", wrapPrefix: "arccos(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
+  { label: "arctan(", wrapPrefix: "arctan(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
+  { label: "sinh(", wrapPrefix: "sinh(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
+  { label: "cosh(", wrapPrefix: "cosh(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
+  { label: "tanh(", wrapPrefix: "tanh(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
+  { label: "ln(", wrapPrefix: "ln(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
+  { label: "log(", wrapPrefix: "log(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
+  { label: "exp(", wrapPrefix: "exp(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
+  { label: "sqrt(", wrapPrefix: "sqrt(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
+  { label: "abs(", wrapPrefix: "abs(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
+  { label: "max(", wrapPrefix: "max(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
+  { label: "min(", wrapPrefix: "min(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
+  { label: "det(", wrapPrefix: "det(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
+  { label: "rank(", wrapPrefix: "rank(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
+  { label: "tr(", wrapPrefix: "tr(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
+  { label: "dt", latex: "dt", unicode: "dt" },
+  { label: "du", latex: "du", unicode: "du" }
+], Ai = [
+  { label: "α", latex: "\\alpha", unicode: "α" },
+  { label: "β", latex: "\\beta", unicode: "β" },
+  { label: "γ", latex: "\\gamma", unicode: "γ" },
+  { label: "δ", latex: "\\delta", unicode: "δ" },
+  { label: "ε", latex: "\\varepsilon", unicode: "ε" },
+  { label: "θ", latex: "\\theta", unicode: "θ" },
+  { label: "λ", latex: "\\lambda", unicode: "λ" },
+  { label: "μ", latex: "\\mu", unicode: "μ" },
+  { label: "ξ", latex: "\\xi", unicode: "ξ" },
+  { label: "ρ", latex: "\\rho", unicode: "ρ" },
+  { label: "σ", latex: "\\sigma", unicode: "σ" },
+  { label: "φ", latex: "\\varphi", unicode: "φ" },
+  { label: "ψ", latex: "\\psi", unicode: "ψ" },
+  { label: "ω", latex: "\\omega", unicode: "ω" },
+  { label: "Γ", latex: "\\Gamma", unicode: "Γ" },
+  { label: "Δ", latex: "\\Delta", unicode: "Δ" },
+  { label: "Θ", latex: "\\Theta", unicode: "Θ" },
+  { label: "Λ", latex: "\\Lambda", unicode: "Λ" },
+  { label: "Σ", latex: "\\Sigma", unicode: "Σ" },
+  { label: "Φ", latex: "\\Phi", unicode: "Φ" },
+  { label: "Ω", latex: "\\Omega", unicode: "Ω" },
+  { label: "≤", latex: "\\le ", unicode: "≤" },
+  { label: "≥", latex: "\\ge ", unicode: "≥" },
+  { label: "≠", latex: "\\ne ", unicode: "≠" },
+  { label: "≈", latex: "\\approx ", unicode: "≈" },
+  { label: "≡", latex: "\\equiv ", unicode: "≡" },
+  { label: "±", latex: "\\pm ", unicode: "±" },
+  { label: "∓", latex: "\\mp ", unicode: "∓" },
+  { label: "→", latex: "\\to ", unicode: "→" },
+  { label: "⇒", latex: "\\Rightarrow ", unicode: "⇒" },
+  { label: "⇔", latex: "\\Leftrightarrow ", unicode: "⇔" },
+  { label: "∀", latex: "\\forall ", unicode: "∀" },
+  { label: "∃", latex: "\\exists ", unicode: "∃" },
+  { label: "∈", latex: "\\in ", unicode: "∈" },
+  { label: "∉", latex: "\\notin ", unicode: "∉" },
+  { label: "⊂", latex: "\\subset ", unicode: "⊂" },
+  { label: "⊆", latex: "\\subseteq ", unicode: "⊆" },
+  { label: "∪", latex: "\\cup ", unicode: "∪" },
+  { label: "∩", latex: "\\cap ", unicode: "∩" },
+  { label: "∅", latex: "\\emptyset ", unicode: "∅" },
+  { label: "∂", latex: "\\partial ", unicode: "∂" },
+  { label: "∇", latex: "\\nabla ", unicode: "∇" },
+  { label: "·", latex: "\\cdot ", unicode: "·" },
+  { label: "×", latex: "\\times ", unicode: "×" },
+  { label: "÷", latex: "\\div ", unicode: "÷" },
+  { label: "⊥", latex: "\\perp ", unicode: "⊥" },
+  { label: "∥", latex: "\\parallel ", unicode: "∥" },
+  { label: "°", latex: "^\\circ", unicode: "°" },
+  { label: "∞", latex: "\\infty", unicode: "∞" }
+], Mi = [
+  ["a", "b", "c", "d", "e", "f", "g"],
+  ["h", "i", "j", "k", "l", "m", "n"],
+  ["o", "p", "q", "r", "s", "t", "u"],
+  ["v", "w", "x", "y", "z", ";", ":"]
+], xo = ({
+  open: C,
+  value: L,
+  onChange: l,
+  targetRef: S,
+  targetElement: F,
+  defaultTab: m = "basic",
+  defaultOutputMode: P = "latex",
+  allowMultiline: w = !1,
+  suppressSystemKeyboard: n = !1,
+  onToggleSuppressSystemKeyboard: s,
+  onClose: M,
+  onSubmit: W,
+  submitLabel: ne,
+  compact: V = !1,
+  title: le
+}) => {
+  const { tx: r } = Ke(), [y, x] = U(m), [K, ge] = U(P), [g, v] = U(!1);
+  if (Oe(() => {
+    ge(P);
+  }, [P]), !C) return null;
+  const H = () => F ?? (S == null ? void 0 : S.current) ?? null, E = (c) => {
+    const f = H(), b = L ?? "", ee = f && typeof f.selectionStart == "number" ? f.selectionStart : b.length, oe = f && typeof f.selectionEnd == "number" ? f.selectionEnd : b.length, $ = Math.max(0, Math.min(b.length, ee)), fe = Math.max($, Math.min(b.length, oe)), { nextVal: he, nextCaret: ue } = c(b, $, fe);
+    l(he), window.requestAnimationFrame(() => {
+      const be = H();
+      if (be)
+        try {
+          be.focus({ preventScroll: !0 }), be.setSelectionRange(ue, ue);
+        } catch {
+        }
+    });
+  }, ae = (c) => {
+    E((f, b, ee) => {
+      const oe = f.slice(b, ee), $ = K === "latex";
+      if (c.wrapPrefix !== void 0 && (oe.length > 0 || $ && !c.latex)) {
+        const _e = c.wrapPrefix, me = c.wrapSuffix ?? "", we = f.slice(0, b) + _e + oe + me + f.slice(ee), ye = oe.length > 0 ? b + _e.length + oe.length + me.length : b + _e.length + me.length - (c.wrapCaretBackIfEmpty ?? 0);
+        return { nextVal: we, nextCaret: Math.max(0, ye) };
+      }
+      const fe = $ ? c.latex ?? c.label : c.unicode ?? c.label, he = f.slice(0, b) + fe + f.slice(ee), ue = $ ? c.caretBack ?? 0 : c.unicode && c.unicode.endsWith("()") ? 1 : 0, be = Math.max(0, b + fe.length - ue);
+      return { nextVal: he, nextCaret: be };
+    });
+  }, Ie = (c) => {
+    E((f, b, ee) => ({
+      nextVal: f.slice(0, b) + c + f.slice(ee),
+      nextCaret: b + c.length
+    }));
+  }, z = () => {
+    E((c, f, b) => f !== b ? {
+      nextVal: c.slice(0, f) + c.slice(b),
+      nextCaret: f
+    } : f <= 0 ? { nextVal: c, nextCaret: 0 } : { nextVal: c.slice(0, f - 1) + c.slice(b), nextCaret: f - 1 });
+  }, Ce = (c) => {
+    const f = H(), b = L ?? "", ee = f && typeof f.selectionStart == "number" ? f.selectionStart : b.length, oe = Math.max(0, Math.min(b.length, ee + c));
+    window.requestAnimationFrame(() => {
+      const $ = H();
+      if ($)
+        try {
+          $.setSelectionRange(oe, oe);
+        } catch {
+        }
+    });
+  }, _ = (c, f) => {
+    c.pointerType === "mouse" && c.button !== 0 || (c.preventDefault(), f());
+  };
+  return /* @__PURE__ */ a(
+    "div",
+    {
+      className: `math-ime-dock ${V ? "is-compact" : ""}`,
+      role: "group",
+      "aria-label": le || r("数学公式与符号专用输入法", "Dedicated Math Formula & Symbol IME"),
+      onPointerDown: (c) => {
+        c.target.tagName !== "BUTTON" && c.preventDefault();
+      },
+      children: [
+        /* @__PURE__ */ a("div", { className: "math-ime-head", children: [
+          /* @__PURE__ */ i("div", { className: "math-ime-tabs", children: [
+            { id: "basic", zh: "常用", en: "Basic" },
+            { id: "template", zh: "公式模板", en: "Templates" },
+            { id: "func", zh: "函数", en: "Funcs" },
+            { id: "symbol", zh: "希腊/逻辑", en: "Symbols" },
+            { id: "alpha", zh: "字母", en: "A-Z" }
+          ].map((c) => /* @__PURE__ */ i(
+            "button",
+            {
+              type: "button",
+              className: `math-ime-tab ${y === c.id ? "is-active" : ""}`,
+              onPointerDown: (f) => _(f, () => x(c.id)),
+              onClick: (f) => {
+                f.detail === 0 && x(c.id);
+              },
+              children: r(c.zh, c.en)
+            },
+            c.id
+          )) }),
+          /* @__PURE__ */ a("div", { className: "math-ime-head-actions", children: [
+            /* @__PURE__ */ i(
+              "button",
+              {
+                type: "button",
+                className: "math-ime-pill-btn",
+                title: r("切换输出格式：LaTeX 公式代码（如 \\frac、\\alpha）或直观符号（如 α、≤）", "Toggle output mode: LaTeX syntax vs Unicode symbols"),
+                onPointerDown: (c) => _(c, () => ge((f) => f === "latex" ? "unicode" : "latex")),
+                onClick: (c) => {
+                  c.detail === 0 && ge((f) => f === "latex" ? "unicode" : "latex");
+                },
+                children: K === "latex" ? "LaTeX" : r("符号", "Sym")
+              }
+            ),
+            s && /* @__PURE__ */ a(
+              "button",
+              {
+                type: "button",
+                className: `math-ime-pill-btn ${n ? "is-active" : ""}`,
+                title: n ? r("当前屏蔽系统键盘（点此恢复呼出系统键盘）", "System keyboard suppressed (click to allow)") : r("点此屏蔽系统键盘，专注用数学面板输入", "Suppress system OS keyboard while using Math IME"),
+                onPointerDown: (c) => _(c, s),
+                onClick: (c) => {
+                  c.detail === 0 && s();
+                },
+                children: [
+                  /* @__PURE__ */ i(si, { size: 12 }),
+                  /* @__PURE__ */ i("span", { children: n ? r("仅数学", "Math") : r("系统", "Sys") })
+                ]
+              }
+            ),
+            M && /* @__PURE__ */ i(
+              "button",
+              {
+                type: "button",
+                className: "math-ime-pill-btn",
+                "aria-label": r("收起数学输入法", "Hide Math Keyboard"),
+                onPointerDown: (c) => _(c, M),
+                onClick: (c) => {
+                  c.detail === 0 && M();
+                },
+                children: /* @__PURE__ */ i(fi, { size: 13 })
+              }
+            )
+          ] })
+        ] }),
+        y === "basic" && /* @__PURE__ */ i("div", { className: "math-ime-grid is-cols-7", children: yi.map((c, f) => /* @__PURE__ */ i(
+          "button",
+          {
+            type: "button",
+            className: `math-ime-key ${c.accent ? "is-accent" : ""}`,
+            title: c.title || c.latex || c.label,
+            onPointerDown: (b) => _(b, () => ae(c)),
+            onClick: (b) => {
+              b.detail === 0 && ae(c);
+            },
+            children: /* @__PURE__ */ i("span", { children: c.label })
+          },
+          f
+        )) }),
+        y === "template" && /* @__PURE__ */ i("div", { className: "math-ime-grid is-cols-4", children: Pi.map((c, f) => /* @__PURE__ */ a(
+          "button",
+          {
+            type: "button",
+            className: `math-ime-key is-template ${c.accent ? "is-accent" : ""}`,
+            title: c.latex || c.label,
+            onPointerDown: (b) => _(b, () => ae(c)),
+            onClick: (b) => {
+              b.detail === 0 && ae(c);
+            },
+            children: [
+              /* @__PURE__ */ i("span", { className: "math-ime-key-main", children: c.label }),
+              c.hint && /* @__PURE__ */ i("span", { className: "math-ime-key-hint", children: c.hint })
+            ]
+          },
+          f
+        )) }),
+        y === "func" && /* @__PURE__ */ i("div", { className: "math-ime-grid is-cols-4", children: xi.map((c, f) => /* @__PURE__ */ i(
+          "button",
+          {
+            type: "button",
+            className: "math-ime-key is-func",
+            title: c.latex || c.label,
+            onPointerDown: (b) => _(b, () => ae(c)),
+            onClick: (b) => {
+              b.detail === 0 && ae(c);
+            },
+            children: /* @__PURE__ */ i("span", { children: c.label })
+          },
+          f
+        )) }),
+        y === "symbol" && /* @__PURE__ */ i("div", { className: "math-ime-grid is-cols-7", children: Ai.map((c, f) => /* @__PURE__ */ i(
+          "button",
+          {
+            type: "button",
+            className: "math-ime-key",
+            title: K === "latex" ? c.latex || c.label : c.unicode || c.label,
+            onPointerDown: (b) => _(b, () => ae(c)),
+            onClick: (b) => {
+              b.detail === 0 && ae(c);
+            },
+            children: /* @__PURE__ */ i("span", { children: c.label })
+          },
+          f
+        )) }),
+        y === "alpha" && /* @__PURE__ */ a("div", { className: "math-ime-alpha-wrap", children: [
+          Mi.map((c, f) => /* @__PURE__ */ i("div", { className: "math-ime-grid is-cols-7", children: c.map((b) => {
+            const ee = g && /^[a-z]$/.test(b) ? b.toUpperCase() : b;
+            return /* @__PURE__ */ i(
+              "button",
+              {
+                type: "button",
+                className: "math-ime-key",
+                onPointerDown: (oe) => _(oe, () => Ie(ee)),
+                onClick: (oe) => {
+                  oe.detail === 0 && Ie(ee);
+                },
+                children: /* @__PURE__ */ i("span", { children: ee })
+              },
+              b
+            );
+          }) }, f)),
+          /* @__PURE__ */ a("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginTop: 4 }, children: [
+            /* @__PURE__ */ i(
+              "button",
+              {
+                type: "button",
+                className: `math-ime-pill-btn ${g ? "is-active" : ""}`,
+                onPointerDown: (c) => _(c, () => v((f) => !f)),
+                onClick: (c) => {
+                  c.detail === 0 && v((f) => !f);
+                },
+                children: g ? r("切换小写 a-z", "Lowercase a-z") : r("切换大写 A-Z", "Uppercase A-Z")
+              }
+            ),
+            /* @__PURE__ */ i("span", { style: { fontSize: 11, color: "var(--text-muted)" }, children: r("严格英文半角输出，避免全角误判", "Strict half-width ASCII output") })
+          ] })
+        ] }),
+        /* @__PURE__ */ a("div", { className: "math-ime-footer", children: [
+          /* @__PURE__ */ i(
+            "button",
+            {
+              type: "button",
+              className: "math-ime-action-key",
+              title: r("光标左移", "Move caret left"),
+              onPointerDown: (c) => _(c, () => Ce(-1)),
+              onClick: (c) => {
+                c.detail === 0 && Ce(-1);
+              },
+              children: "←"
+            }
+          ),
+          /* @__PURE__ */ i(
+            "button",
+            {
+              type: "button",
+              className: "math-ime-action-key",
+              title: r("光标右移", "Move caret right"),
+              onPointerDown: (c) => _(c, () => Ce(1)),
+              onClick: (c) => {
+                c.detail === 0 && Ce(1);
+              },
+              children: "→"
+            }
+          ),
+          /* @__PURE__ */ i(
+            "button",
+            {
+              type: "button",
+              className: "math-ime-action-key is-space",
+              onPointerDown: (c) => _(c, () => Ie(" ")),
+              onClick: (c) => {
+                c.detail === 0 && Ie(" ");
+              },
+              children: r("空格", "Space")
+            }
+          ),
+          w && /* @__PURE__ */ i(
+            "button",
+            {
+              type: "button",
+              className: "math-ime-action-key",
+              title: r("换行", "New Line"),
+              onPointerDown: (c) => _(c, () => Ie(`
+`)),
+              onClick: (c) => {
+                c.detail === 0 && Ie(`
+`);
+              },
+              children: /* @__PURE__ */ i(ti, { size: 14 })
+            }
+          ),
+          /* @__PURE__ */ i(
+            "button",
+            {
+              type: "button",
+              className: "math-ime-action-key",
+              title: r("退格删除", "Backspace"),
+              onPointerDown: (c) => _(c, z),
+              onClick: (c) => {
+                c.detail === 0 && z();
+              },
+              children: /* @__PURE__ */ i(ai, { size: 14 })
+            }
+          ),
+          /* @__PURE__ */ i(
+            "button",
+            {
+              type: "button",
+              className: "math-ime-action-key",
+              title: r("清空当前输入", "Clear input"),
+              onPointerDown: (c) => _(c, () => l("")),
+              onClick: (c) => {
+                c.detail === 0 && l("");
+              },
+              children: r("清空", "Clear")
+            }
+          ),
+          W ? /* @__PURE__ */ a(
+            "button",
+            {
+              type: "button",
+              className: "math-ime-action-key is-submit",
+              onPointerDown: (c) => _(c, W),
+              onClick: (c) => {
+                c.detail === 0 && W();
+              },
+              children: [
+                /* @__PURE__ */ i(Ii, { size: 13 }),
+                /* @__PURE__ */ i("span", { children: ne || r("发送", "Send") })
+              ]
+            }
+          ) : M ? /* @__PURE__ */ a(
+            "button",
+            {
+              type: "button",
+              className: "math-ime-action-key is-submit",
+              onPointerDown: (c) => _(c, M),
+              onClick: (c) => {
+                c.detail === 0 && M();
+              },
+              children: [
+                /* @__PURE__ */ i(ii, { size: 13 }),
+                /* @__PURE__ */ i("span", { children: r("完成", "Done") })
+              ]
+            }
+          ) : null
+        ] })
+      ]
     }
   );
-  return F || w || C || m;
-}
-function ro(h, s) {
-  const t = (h || "").trim().toUpperCase().replace(/左/g, "L").replace(/右/g, "R");
-  return s && !t.startsWith("L") && /^\d+$/.test(t) ? `L${t}` : !s && !t.startsWith("R") && /^\d+$/.test(t) ? `R${t}` : t;
-}
-function hi(h) {
-  const s = {}, t = (h || "").trim();
-  if (!t) return s;
-  const f = (F, C) => {
-    const w = ro(F, !0), m = (C || "").trim().toUpperCase().replace(/右/g, "R");
-    !w || !m || (s[w] || (s[w] = []), s[w].includes(m) || s[w].push(m));
-  };
-  if (t.startsWith("{"))
+};
+function so(C) {
+  const L = (C || "").trim();
+  if (!L) return [];
+  if (L.startsWith("["))
     try {
-      const F = JSON.parse(t);
-      return Object.entries(F).forEach(([C, w]) => {
-        Array.isArray(w) ? w.forEach((m) => f(C, String(m))) : String(w || "").split(",").forEach((m) => f(C, m));
-      }), s;
+      const l = JSON.parse(L);
+      if (Array.isArray(l))
+        return l.map((S) => String(S || "").trim().toUpperCase()).filter(Boolean);
     } catch {
     }
-  return t.split(/[;\n；]+/).forEach((F) => {
-    const C = F.trim();
-    if (!C) return;
-    const w = C.match(/^(.+?)\s*(?:->|=>|→|:|：)\s*(.+)$/);
-    if (!w) return;
-    const m = w[1].trim();
-    w[2].trim().split(/[\s,，/]+/).forEach((u) => f(m, u));
-  }), s;
+  return L.toUpperCase().replace(/->|=>|→|，|;|；|\|/g, ",").split(/[\s,]+/).map((l) => l.trim()).filter(Boolean);
 }
-function Ci(h) {
-  return Object.keys(h).sort((s, t) => s.localeCompare(t, void 0, { numeric: !0 })).filter((s) => h[s] && h[s].length > 0).map((s) => `${s}->${[...h[s]].sort().join(",")}`).join("; ");
+const Bi = /^>\s*(?:总分|判断标志)\s*[:：]/m, Fi = /^>\s*(?:答案|标准答案|参考答案|解析)\s*[:：]/m, vi = /\[(?:单选|单选题|多选|多选题|判断|判断题|填空|填空题|连线|连线题|匹配|排序|排序题|M\s*选\s*N|选词填空|论述|简答|计算|解答)[^\]]*\]/i, Di = /_{3,}|（\s*）|\(\s*\)/;
+function Ao(C, L = "") {
+  const l = (C || "").trim();
+  if (!l || L && L.includes("· 测试结果") || l.includes("- **原测验文档**：") && l.includes("- **测验模式**：") && l.includes("- **最终得分**："))
+    return !1;
+  const S = Wo(l);
+  if (!S.questions || S.questions.length === 0) return !1;
+  const F = Bi.test(l), m = Fi.test(l), P = vi.test(l), w = S.questions.some(
+    (n) => {
+      var s, M, W;
+      return n.type !== "essay" || (((s = n.options) == null ? void 0 : s.length) || 0) >= 2 || (((M = n.left_items) == null ? void 0 : M.length) || 0) > 0 || (((W = n.right_items) == null ? void 0 : W.length) || 0) > 0 || Di.test(n.prompt || "");
+    }
+  );
+  return F || P || m || w;
 }
-function Ae(h, s = "√", t = "×", f) {
-  const F = (h || "").trim();
+function ao(C, L) {
+  const l = (C || "").trim().toUpperCase().replace(/左/g, "L").replace(/右/g, "R");
+  return L && !l.startsWith("L") && /^\d+$/.test(l) ? `L${l}` : !L && !l.startsWith("R") && /^\d+$/.test(l) ? `R${l}` : l;
+}
+function Ti(C) {
+  const L = {}, l = (C || "").trim();
+  if (!l) return L;
+  const S = (F, m) => {
+    const P = ao(F, !0), w = (m || "").trim().toUpperCase().replace(/右/g, "R");
+    !P || !w || (L[P] || (L[P] = []), L[P].includes(w) || L[P].push(w));
+  };
+  if (l.startsWith("{"))
+    try {
+      const F = JSON.parse(l);
+      return Object.entries(F).forEach(([m, P]) => {
+        Array.isArray(P) ? P.forEach((w) => S(m, String(w))) : String(P || "").split(",").forEach((w) => S(m, w));
+      }), L;
+    } catch {
+    }
+  return l.split(/[;\n；]+/).forEach((F) => {
+    const m = F.trim();
+    if (!m) return;
+    const P = m.match(/^(.+?)\s*(?:->|=>|→|:|：)\s*(.+)$/);
+    if (!P) return;
+    const w = P[1].trim();
+    P[2].trim().split(/[\s,，/]+/).forEach((s) => S(w, s));
+  }), L;
+}
+function Ri(C) {
+  return Object.keys(C).sort((L, l) => L.localeCompare(l, void 0, { numeric: !0 })).filter((L) => C[L] && C[L].length > 0).map((L) => `${L}->${[...C[L]].sort().join(",")}`).join("; ");
+}
+function Ue(C, L = "√", l = "×", S) {
+  const F = (C || "").trim();
   if (!F) return "";
-  if (s && F.toLowerCase() === s.trim().toLowerCase()) return "true";
-  if (t && F.toLowerCase() === t.trim().toLowerCase()) return "false";
-  const C = F.toUpperCase();
-  if (["√", "✓", "✔", "☑", "✅", "对", "正确", "是", "真", "T", "TRUE", "Y", "YES", "1"].includes(C)) return "true";
-  if (["×", "✗", "✘", "❌", "错", "错误", "否", "假", "F", "FALSE", "N", "NO", "0"].includes(C)) return "false";
-  if (f && f.length > 0) {
-    const w = f.findIndex((m) => m.key.trim().toUpperCase() === C);
-    if (w >= 0) {
-      const m = Ae(f[w].text, s, t);
-      if (m) return m;
-      if (f.length === 2) return w === 0 ? "true" : "false";
+  if (L && F.toLowerCase() === L.trim().toLowerCase()) return "true";
+  if (l && F.toLowerCase() === l.trim().toLowerCase()) return "false";
+  const m = F.toUpperCase();
+  if (["√", "✓", "✔", "☑", "✅", "对", "正确", "是", "真", "T", "TRUE", "Y", "YES", "1"].includes(m)) return "true";
+  if (["×", "✗", "✘", "❌", "错", "错误", "否", "假", "F", "FALSE", "N", "NO", "0"].includes(m)) return "false";
+  if (S && S.length > 0) {
+    const P = S.findIndex((w) => w.key.trim().toUpperCase() === m);
+    if (P >= 0) {
+      const w = Ue(S[P].text, L, l);
+      if (w) return w;
+      if (S.length === 2) return P === 0 ? "true" : "false";
     }
   }
   return "";
 }
-function co(h) {
-  const s = (h || "").trim();
-  if (!s) return null;
-  const t = s.toLowerCase();
-  if (["√/×", "√ / ×", "check", "对勾叉"].includes(t)) return ["√", "×"];
-  if (["t/f", "t / f", "tf"].includes(t)) return ["T", "F"];
-  if (["y/n", "y / n", "yn"].includes(t)) return ["Y", "N"];
-  if (["true/false", "true / false"].includes(t)) return ["True", "False"];
-  if (["yes/no", "yes / no"].includes(t)) return ["Yes", "No"];
-  if (["对/错", "对 / 错", "对错"].includes(t)) return ["对", "错"];
-  if (["正确/错误", "正确 / 错误"].includes(t)) return ["正确", "错误"];
-  if (["是/否", "是 / 否"].includes(t)) return ["是", "否"];
-  const f = s.split(/[\/|｜,，;；\s]+/).map((F) => F.trim()).filter(Boolean);
-  return f.length >= 2 ? [f[0], f[1]] : null;
+function to(C) {
+  const L = (C || "").trim();
+  if (!L) return null;
+  const l = L.toLowerCase();
+  if (["√/×", "√ / ×", "check", "对勾叉"].includes(l)) return ["√", "×"];
+  if (["t/f", "t / f", "tf"].includes(l)) return ["T", "F"];
+  if (["y/n", "y / n", "yn"].includes(l)) return ["Y", "N"];
+  if (["true/false", "true / false"].includes(l)) return ["True", "False"];
+  if (["yes/no", "yes / no"].includes(l)) return ["Yes", "No"];
+  if (["对/错", "对 / 错", "对错"].includes(l)) return ["对", "错"];
+  if (["正确/错误", "正确 / 错误"].includes(l)) return ["正确", "错误"];
+  if (["是/否", "是 / 否"].includes(l)) return ["是", "否"];
+  const S = L.split(/[\/|｜,，;；\s]+/).map((F) => F.trim()).filter(Boolean);
+  return S.length >= 2 ? [S[0], S[1]] : null;
 }
-function fi(h, s) {
-  if (s && s.length >= 2) {
-    if (Ae(s[0].key) === "true" && Ae(s[1].key) === "false")
-      return [s[0].key.trim(), s[1].key.trim()];
-    if (Ae(s[0].text) === "true" && Ae(s[1].text) === "false")
-      return [s[0].text.trim(), s[1].text.trim()];
+function Oi(C, L) {
+  if (L && L.length >= 2) {
+    if (Ue(L[0].key) === "true" && Ue(L[1].key) === "false")
+      return [L[0].key.trim(), L[1].key.trim()];
+    if (Ue(L[0].text) === "true" && Ue(L[1].text) === "false")
+      return [L[0].text.trim(), L[1].text.trim()];
   }
-  const t = (h || "").trim(), f = t.toUpperCase();
-  return f === "T" || f === "F" ? ["T", "F"] : f === "Y" || f === "N" ? ["Y", "N"] : t === "对" || t === "错" ? ["对", "错"] : t === "正确" || t === "错误" ? ["正确", "错误"] : t === "是" || t === "否" ? ["是", "否"] : f === "TRUE" || f === "FALSE" ? ["True", "False"] : f === "YES" || f === "NO" ? ["Yes", "No"] : t === "✓" || t === "✗" ? ["✓", "✗"] : t === "✔" || t === "✘" ? ["✔", "✘"] : ["√", "×"];
+  const l = (C || "").trim(), S = l.toUpperCase();
+  return S === "T" || S === "F" ? ["T", "F"] : S === "Y" || S === "N" ? ["Y", "N"] : l === "对" || l === "错" ? ["对", "错"] : l === "正确" || l === "错误" ? ["正确", "错误"] : l === "是" || l === "否" ? ["是", "否"] : S === "TRUE" || S === "FALSE" ? ["True", "False"] : S === "YES" || S === "NO" ? ["Yes", "No"] : l === "✓" || l === "✗" ? ["✓", "✗"] : l === "✔" || l === "✘" ? ["✔", "✘"] : ["√", "×"];
 }
-const Je = [
+const eo = [
   { id: "check", label: "√ / ×", trueMark: "√", falseMark: "×" },
   { id: "tf", label: "T / F", trueMark: "T", falseMark: "F" },
   { id: "yn", label: "Y / N", trueMark: "Y", falseMark: "N" },
@@ -5514,331 +5998,331 @@ const Je = [
   { id: "valid", label: "正确 / 错误", trueMark: "正确", falseMark: "错误" },
   { id: "truefalse", label: "True / False", trueMark: "True", falseMark: "False" }
 ];
-function Si(h, s) {
-  const t = Je.find((f) => f.trueMark === h && f.falseMark === s);
-  return t ? t.id : "custom";
+function Ui(C, L) {
+  const l = eo.find((S) => S.trueMark === C && S.falseMark === L);
+  return l ? l.id : "custom";
 }
-function _o(h) {
-  var me, ae, le, Ge, je, Be, ke, we, Pe, Le;
-  let s = "Markdown 测验", t = 0, f = "√", F = "×", C = !1;
-  const w = h.replace(/\r\n/g, `
+function Wo(C) {
+  var fe, he, ue, be, _e, me, we, ye, De, xe;
+  let L = "Markdown 测验", l = 0, S = "√", F = "×", m = !1;
+  const P = C.replace(/\r\n/g, `
 `).split(`
-`), m = [];
-  let i = null, u = "prompt", v = !1;
-  const G = /^(?:#{1,4}\s*)?(?:第?\s*(\d+)\s*[题.、)]|(\d+)\s*[.、)])\s*(?:\[([^\]]+)\]|【([^】]+)】)?\s*(.*)$/, Y = /^(?:\[([^\]]+)\]|【([^】]+)】)\s*(.*)$/, E = /(\d+(?:\.\d+)?)\s*分/, ne = /[（(]\s*(\d+(?:\.\d+)?)\s*分\s*[)）]\s*$/, l = /^(?:[-*+]\s*)?([A-Z])[.、):：]\s*(.+)$/, y = /^(?:[-*+]\s*)?(√|×|✓|✗|✔|✘|对|错|是|否|正确|错误|True|False|TRUE|FALSE|Yes|No|YES|NO|T|F|Y|N)(?:[.、):：]\s*(.*))?$/, P = /^(?:[-*+]\s*)?(L\d+|左\d+)[.、):：]\s*(.+)$/i, K = /^(?:[-*+]\s*)?(R\d+|右\d+)[.、):：]\s*(.+)$/i, de = /^(?:>\s*)?(?:\*\*)?(?:空位(?:数)?|slots?)(?:\*\*)?\s*[:：]\s*(.+)$/i, g = /^(?:>\s*)?(?:\*\*)?(?:分值|本题分值|points?)(?:\*\*)?\s*[:：]\s*(\d+(?:\.\d+)?)\s*分?\s*$/i, B = /^(?:>\s*)?(?:\*\*)?(?:总分|满分|total(?:\s*points?)?)(?:\*\*)?\s*[:：]\s*(\d+(?:\.\d+)?)\s*分?\s*$/i, H = /^(?:>\s*)?(?:\*\*)?(?:判断标志|判断符号|判断题标志|judge[_\s]*(?:marks?|labels?|style))(?:\*\*)?\s*[:：]\s*(.+)$/i, q = /^(?:>\s*)?(?:\*\*)?(?:左侧|左栏|Left)(?:\*\*)?\s*[:：]?\s*$/i, Me = /^(?:>\s*)?(?:\*\*)?(?:右侧|右栏|Right)(?:\*\*)?\s*[:：]?\s*$/i, Fe = /^(?:>\s*)?(?:\*\*)?(?:参考)?答案(?:\*\*)?\s*[:：]\s*(.+)$/, _ = /^(?:>\s*)?(?:\*\*)?(?:详细)?解析(?:\*\*)?\s*[:：]\s*(.+)$/, Ce = /\[(\d+)\]|___+/g, re = (x) => {
-    const L = x.toLowerCase();
-    return L.includes("连线") || L.includes("配对") || L.includes("matching") ? "matching" : L.includes("m选n") || L.includes("选词") || L.includes("m_choose_n") || L.includes("选择填空") ? "m_choose_n" : L.includes("排序") || L.includes("order") ? "ordering" : L.includes("单选") || L.includes("single") ? "single" : L.includes("多选") || L.includes("multiple") ? "multiple" : L.includes("判断") || L.includes("judge") ? "judge" : L.includes("填空") || L.includes("blank") ? "blank" : L.includes("论述") || L.includes("简答") || L.includes("计算") || L.includes("essay") ? "essay" : "";
-  }, se = (x) => {
-    switch (x) {
+`), w = [];
+  let n = null, s = "prompt", M = !1;
+  const W = /^(?:#{1,4}\s*)?(?:第?\s*(\d+)\s*[题.、)]|(\d+)\s*[.、)])\s*(?:\[([^\]]+)\]|【([^】]+)】)?\s*(.*)$/, ne = /^(?:\[([^\]]+)\]|【([^】]+)】)\s*(.*)$/, V = /(\d+(?:\.\d+)?)\s*分/, le = /[（(]\s*(\d+(?:\.\d+)?)\s*分\s*[)）]\s*$/, r = /^(?:[-*+]\s*)?([A-Z])[.、):：]\s*(.+)$/, y = /^(?:[-*+]\s*)?(√|×|✓|✗|✔|✘|对|错|是|否|正确|错误|True|False|TRUE|FALSE|Yes|No|YES|NO|T|F|Y|N)(?:[.、):：]\s*(.*))?$/, x = /^(?:[-*+]\s*)?(L\d+|左\d+)[.、):：]\s*(.+)$/i, K = /^(?:[-*+]\s*)?(R\d+|右\d+)[.、):：]\s*(.+)$/i, ge = /^(?:>\s*)?(?:\*\*)?(?:空位(?:数)?|slots?)(?:\*\*)?\s*[:：]\s*(.+)$/i, g = /^(?:>\s*)?(?:\*\*)?(?:分值|本题分值|points?)(?:\*\*)?\s*[:：]\s*(\d+(?:\.\d+)?)\s*分?\s*$/i, v = /^(?:>\s*)?(?:\*\*)?(?:总分|满分|total(?:\s*points?)?)(?:\*\*)?\s*[:：]\s*(\d+(?:\.\d+)?)\s*分?\s*$/i, H = /^(?:>\s*)?(?:\*\*)?(?:判断标志|判断符号|判断题标志|judge[_\s]*(?:marks?|labels?|style))(?:\*\*)?\s*[:：]\s*(.+)$/i, E = /^(?:>\s*)?(?:\*\*)?(?:左侧|左栏|Left)(?:\*\*)?\s*[:：]?\s*$/i, ae = /^(?:>\s*)?(?:\*\*)?(?:右侧|右栏|Right)(?:\*\*)?\s*[:：]?\s*$/i, Ie = /^(?:>\s*)?(?:\*\*)?(?:参考)?答案(?:\*\*)?\s*[:：]\s*(.+)$/, z = /^(?:>\s*)?(?:\*\*)?(?:详细)?解析(?:\*\*)?\s*[:：]\s*(.+)$/, Ce = /\[(\d+)\]|___+/g, _ = (N) => {
+    const I = N.toLowerCase();
+    return I.includes("连线") || I.includes("配对") || I.includes("matching") ? "matching" : I.includes("m选n") || I.includes("选词") || I.includes("m_choose_n") || I.includes("选择填空") ? "m_choose_n" : I.includes("排序") || I.includes("order") ? "ordering" : I.includes("单选") || I.includes("single") ? "single" : I.includes("多选") || I.includes("multiple") ? "multiple" : I.includes("判断") || I.includes("judge") ? "judge" : I.includes("填空") || I.includes("blank") ? "blank" : I.includes("论述") || I.includes("简答") || I.includes("计算") || I.includes("essay") ? "essay" : "";
+  }, c = (N) => {
+    switch (N) {
       case "single":
-        return De("单选题", "Single Choice");
+        return Ee("单选题", "Single Choice");
       case "multiple":
-        return De("多选题", "Multiple Choice");
+        return Ee("多选题", "Multiple Choice");
       case "judge":
-        return De("判断题", "True / False");
+        return Ee("判断题", "True / False");
       case "blank":
-        return De("填空题", "Fill Blank");
+        return Ee("填空题", "Fill Blank");
       case "matching":
-        return De("连线题", "Matching");
+        return Ee("连线题", "Matching");
       case "m_choose_n":
-        return De("M选N题", "M Choose N");
+        return Ee("M选N题", "M Choose N");
       case "ordering":
-        return De("排序题", "Ordering");
+        return Ee("排序题", "Ordering");
       default:
-        return De("论述题", "Essay");
+        return Ee("论述题", "Essay");
     }
-  }, fe = (x) => {
-    if (!i) return;
-    const L = x.replace(/^>\s?/, "");
-    u === "prompt" ? i.prompt = i.prompt ? `${i.prompt}
-${x}` : x : u === "ans" ? i.answer = i.answer ? `${i.answer}
-${L.trim()}` : L.trim() : u === "exp" && (i.explanation = i.explanation ? `${i.explanation}
-${L}` : L);
-  }, Se = () => {
-    var x, L, Q, ee, te;
-    if (i) {
-      if (i.prompt = i.prompt.trim(), i.answer = i.answer.trim(), i.explanation = i.explanation.trim(), !i.type)
-        if ((((x = i.left_items) == null ? void 0 : x.length) || 0) > 0 && (((L = i.right_items) == null ? void 0 : L.length) || 0) > 0)
-          i.type = "matching";
-        else if (i.answer.includes("->") && /[;；]/.test(i.answer))
-          i.type = "matching";
-        else if ((((Q = i.options) == null ? void 0 : Q.length) || 0) === 2 && Ae(i.options[0].key, "", "", i.options) === "true" && Ae(i.options[1].key, "", "", i.options) === "false")
-          i.type = "judge";
-        else if ((((ee = i.options) == null ? void 0 : ee.length) || 0) > 0) {
-          const Z = i.prompt.match(Ce) || [];
-          if ((i.slot_count || 0) > 0 || Z.length >= 2)
-            i.type = "m_choose_n";
+  }, f = (N) => {
+    if (!n) return;
+    const I = N.replace(/^>\s?/, "");
+    s === "prompt" ? n.prompt = n.prompt ? `${n.prompt}
+${N}` : N : s === "ans" ? n.answer = n.answer ? `${n.answer}
+${I.trim()}` : I.trim() : s === "exp" && (n.explanation = n.explanation ? `${n.explanation}
+${I}` : I);
+  }, b = () => {
+    var N, I, ce, de, Se;
+    if (n) {
+      if (n.prompt = n.prompt.trim(), n.answer = n.answer.trim(), n.explanation = n.explanation.trim(), !n.type)
+        if ((((N = n.left_items) == null ? void 0 : N.length) || 0) > 0 && (((I = n.right_items) == null ? void 0 : I.length) || 0) > 0)
+          n.type = "matching";
+        else if (n.answer.includes("->") && /[;；]/.test(n.answer))
+          n.type = "matching";
+        else if ((((ce = n.options) == null ? void 0 : ce.length) || 0) === 2 && Ue(n.options[0].key, "", "", n.options) === "true" && Ue(n.options[1].key, "", "", n.options) === "false")
+          n.type = "judge";
+        else if ((((de = n.options) == null ? void 0 : de.length) || 0) > 0) {
+          const te = n.prompt.match(Ce) || [];
+          if ((n.slot_count || 0) > 0 || te.length >= 2)
+            n.type = "m_choose_n";
           else {
-            const N = i.answer.toUpperCase().match(/[A-Z]/g) || [];
-            i.type = N.length > 1 ? "multiple" : "single";
+            const X = n.answer.toUpperCase().match(/[A-Z]/g) || [];
+            n.type = X.length > 1 ? "multiple" : "single";
           }
-        } else !i.prompt.includes("___") && Ae(i.answer, i.judge_true_label, i.judge_false_label) !== "" ? i.type = "judge" : i.prompt.includes("___") || i.answer && i.answer.length < 60 && !i.answer.includes(`
-`) ? i.type = "blank" : i.type = "essay";
-      if (i.type === "judge") {
-        if (!i.judge_true_label || !i.judge_false_label) {
-          const [Z, N] = C ? [f, F] : fi(i.answer, i.options);
-          i.judge_true_label = Z, i.judge_false_label = N;
+        } else !n.prompt.includes("___") && Ue(n.answer, n.judge_true_label, n.judge_false_label) !== "" ? n.type = "judge" : n.prompt.includes("___") || n.answer && n.answer.length < 60 && !n.answer.includes(`
+`) ? n.type = "blank" : n.type = "essay";
+      if (n.type === "judge") {
+        if (!n.judge_true_label || !n.judge_false_label) {
+          const [te, X] = m ? [S, F] : Oi(n.answer, n.options);
+          n.judge_true_label = te, n.judge_false_label = X;
         }
-        (!i.options || i.options.length === 0) && (i.options = [
-          { key: i.judge_true_label, text: ["正确", "对", "是", "true"].includes(i.judge_true_label.toLowerCase()) ? i.judge_true_label : "正确" },
-          { key: i.judge_false_label, text: ["错误", "错", "否", "false"].includes(i.judge_false_label.toLowerCase()) ? i.judge_false_label : "错误" }
+        (!n.options || n.options.length === 0) && (n.options = [
+          { key: n.judge_true_label, text: ["正确", "对", "是", "true"].includes(n.judge_true_label.toLowerCase()) ? n.judge_true_label : "正确" },
+          { key: n.judge_false_label, text: ["错误", "错", "否", "false"].includes(n.judge_false_label.toLowerCase()) ? n.judge_false_label : "错误" }
         ]);
       }
-      if (i.type === "m_choose_n") {
-        const Z = i.prompt.match(Ce) || [], N = lo(i.answer);
-        for ((!i.slot_count || i.slot_count <= 0) && (i.slot_count = Z.length || ((te = i.slots) == null ? void 0 : te.length) || N.length || 2), i.slots || (i.slots = []); i.slots.length < i.slot_count; )
-          i.slots.push(`空位 ${i.slots.length + 1}`);
+      if (n.type === "m_choose_n") {
+        const te = n.prompt.match(Ce) || [], X = so(n.answer);
+        for ((!n.slot_count || n.slot_count <= 0) && (n.slot_count = te.length || ((Se = n.slots) == null ? void 0 : Se.length) || X.length || 2), n.slots || (n.slots = []); n.slots.length < n.slot_count; )
+          n.slots.push(`空位 ${n.slots.length + 1}`);
       }
-      i.type_label = se(i.type), (!i.points || i.points <= 0) && (i.points = i.type === "essay" ? 20 : 10), m.push(i), i = null;
+      n.type_label = c(n.type), (!n.points || n.points <= 0) && (n.points = n.type === "essay" ? 20 : 10), w.push(n), n = null;
     }
   };
-  for (const x of w) {
-    const L = x.trim();
-    if (L.startsWith("```")) {
-      v = !v, i && fe(x);
+  for (const N of P) {
+    const I = N.trim();
+    if (I.startsWith("```")) {
+      M = !M, n && f(N);
       continue;
     }
-    if (v) {
-      i && fe(x);
+    if (M) {
+      n && f(N);
       continue;
     }
-    if (!i) {
-      if (L.startsWith("# ")) {
-        s = L.slice(2).trim();
+    if (!n) {
+      if (I.startsWith("# ")) {
+        L = I.slice(2).trim();
         continue;
       }
-      const D = B.exec(L);
-      if (D) {
-        const z = Number(D[1]);
-        z > 0 && (t = z);
+      const R = v.exec(I);
+      if (R) {
+        const j = Number(R[1]);
+        j > 0 && (l = j);
         continue;
       }
-      const j = H.exec(L);
-      if (j) {
-        const z = co(j[1]);
-        z && (f = z[0], F = z[1], C = !0);
+      const ie = H.exec(I);
+      if (ie) {
+        const j = to(ie[1]);
+        j && (S = j[0], F = j[1], m = !0);
         continue;
       }
     }
-    const Q = G.exec(L);
-    if (Q) {
-      let D = Q[3] || Q[4] || "", j = Q[5] || "";
-      if (!D) {
-        const z = Y.exec(j);
-        z && (D = z[1] || z[2] || "", j = z[3] || "");
+    const ce = W.exec(I);
+    if (ce) {
+      let R = ce[3] || ce[4] || "", ie = ce[5] || "";
+      if (!R) {
+        const j = ne.exec(ie);
+        j && (R = j[1] || j[2] || "", ie = j[3] || "");
       }
-      if (L.startsWith("#") || D || L.startsWith("第")) {
-        Se();
-        const z = Number(Q[1] || Q[2]) || m.length + 1;
-        let $ = 0, oe = "", Re = "";
-        if (D) {
-          const xe = E.exec(D);
-          xe && ($ = Number(xe[1]) || 0);
-          for (const be of D.split(/[·|｜;；]+/)) {
-            const qe = co(be);
-            if (qe) {
-              oe = qe[0], Re = qe[1];
+      if (I.startsWith("#") || R || I.startsWith("第")) {
+        b();
+        const j = Number(ce[1] || ce[2]) || w.length + 1;
+        let J = 0, se = "", Le = "";
+        if (R) {
+          const He = V.exec(R);
+          He && (J = Number(He[1]) || 0);
+          for (const Qe of R.split(/[·|｜;；]+/)) {
+            const Ae = to(Qe);
+            if (Ae) {
+              se = Ae[0], Le = Ae[1];
               break;
             }
           }
         }
-        const Ne = ne.exec(j);
-        Ne && ($ <= 0 && ($ = Number(Ne[1]) || 0), j = j.replace(ne, "").trim()), i = {
-          id: `q${m.length + 1}`,
-          index: z,
-          type: re(D) || "",
+        const Te = le.exec(ie);
+        Te && (J <= 0 && (J = Number(Te[1]) || 0), ie = ie.replace(le, "").trim()), n = {
+          id: `q${w.length + 1}`,
+          index: j,
+          type: _(R) || "",
           type_label: "",
-          prompt: j,
+          prompt: ie,
           options: [],
           left_items: [],
           right_items: [],
           slots: [],
-          judge_true_label: oe || void 0,
-          judge_false_label: Re || void 0,
+          judge_true_label: se || void 0,
+          judge_false_label: Le || void 0,
           answer: "",
           explanation: "",
-          points: $
-        }, u = "prompt";
+          points: J
+        }, s = "prompt";
         continue;
       }
     }
-    if (!i) continue;
-    const ee = g.exec(L);
-    if (ee) {
-      const D = Number(ee[1]);
-      D > 0 && (i.points = D);
+    if (!n) continue;
+    const de = g.exec(I);
+    if (de) {
+      const R = Number(de[1]);
+      R > 0 && (n.points = R);
       continue;
     }
-    const te = H.exec(L);
+    const Se = H.exec(I);
+    if (Se) {
+      const R = to(Se[1]);
+      R && (n.judge_true_label = R[0], n.judge_false_label = R[1]);
+      continue;
+    }
+    const te = ge.exec(I);
     if (te) {
-      const D = co(te[1]);
-      D && (i.judge_true_label = D[0], i.judge_false_label = D[1]);
-      continue;
-    }
-    const Z = de.exec(L);
-    if (Z) {
-      const D = Z[1].trim();
-      if (/^\d+$/.test(D))
-        i.slot_count = Number(D);
+      const R = te[1].trim();
+      if (/^\d+$/.test(R))
+        n.slot_count = Number(R);
       else {
-        const j = D.split(/[|｜;；]+/).map((z) => z.trim()).filter(Boolean);
-        j.length > 0 && (i.slots = j, i.slot_count = j.length);
+        const ie = R.split(/[|｜;；]+/).map((j) => j.trim()).filter(Boolean);
+        ie.length > 0 && (n.slots = ie, n.slot_count = ie.length);
       }
       continue;
     }
-    const N = Fe.exec(L);
-    if (N) {
-      i.answer = N[1], u = "ans";
+    const X = Ie.exec(I);
+    if (X) {
+      n.answer = X[1], s = "ans";
       continue;
     }
-    const ve = _.exec(L);
-    if (ve) {
-      i.explanation = ve[1], u = "exp";
+    const qe = z.exec(I);
+    if (qe) {
+      n.explanation = qe[1], s = "exp";
       continue;
     }
-    if (u === "prompt" || u === "left" || u === "right") {
-      if (q.test(L)) {
-        u = "left";
+    if (s === "prompt" || s === "left" || s === "right") {
+      if (E.test(I)) {
+        s = "left";
         continue;
       }
-      if (Me.test(L)) {
-        u = "right";
+      if (ae.test(I)) {
+        s = "right";
         continue;
       }
-      const D = P.exec(L);
-      if (D) {
-        (me = i.left_items) == null || me.push({ key: ro(D[1], !0), text: D[2].trim() });
+      const R = x.exec(I);
+      if (R) {
+        (fe = n.left_items) == null || fe.push({ key: ao(R[1], !0), text: R[2].trim() });
         continue;
       }
-      const j = K.exec(L);
+      const ie = K.exec(I);
+      if (ie) {
+        (he = n.right_items) == null || he.push({ key: ao(ie[1], !1), text: ie[2].trim() });
+        continue;
+      }
+      if (s === "left" && I) {
+        const J = r.exec(I);
+        if (J) {
+          (ue = n.left_items) == null || ue.push({ key: J[1].toUpperCase(), text: J[2].trim() });
+          continue;
+        }
+        const se = /^(?:[-*+]\s*)?(\d+)[.、):：]\s*(.+)$/.exec(I);
+        if (se) {
+          (be = n.left_items) == null || be.push({ key: `L${se[1]}`, text: se[2].trim() });
+          continue;
+        }
+      }
+      if (s === "right" && I) {
+        const J = r.exec(I);
+        if (J) {
+          (_e = n.right_items) == null || _e.push({ key: J[1].toUpperCase(), text: J[2].trim() });
+          continue;
+        }
+        const se = /^(?:[-*+]\s*)?(\d+)[.、):：]\s*(.+)$/.exec(I);
+        if (se) {
+          (me = n.right_items) == null || me.push({ key: `R${se[1]}`, text: se[2].trim() });
+          continue;
+        }
+      }
+      const j = r.exec(I);
       if (j) {
-        (ae = i.right_items) == null || ae.push({ key: ro(j[1], !1), text: j[2].trim() });
+        n.type === "matching" && (((we = n.left_items) == null ? void 0 : we.length) || 0) > 0 ? (ye = n.right_items) == null || ye.push({ key: j[1].toUpperCase(), text: j[2].trim() }) : (De = n.options) == null || De.push({ key: j[1].toUpperCase(), text: j[2].trim() });
         continue;
       }
-      if (u === "left" && L) {
-        const $ = l.exec(L);
-        if ($) {
-          (le = i.left_items) == null || le.push({ key: $[1].toUpperCase(), text: $[2].trim() });
-          continue;
-        }
-        const oe = /^(?:[-*+]\s*)?(\d+)[.、):：]\s*(.+)$/.exec(L);
-        if (oe) {
-          (Ge = i.left_items) == null || Ge.push({ key: `L${oe[1]}`, text: oe[2].trim() });
-          continue;
-        }
-      }
-      if (u === "right" && L) {
-        const $ = l.exec(L);
-        if ($) {
-          (je = i.right_items) == null || je.push({ key: $[1].toUpperCase(), text: $[2].trim() });
-          continue;
-        }
-        const oe = /^(?:[-*+]\s*)?(\d+)[.、):：]\s*(.+)$/.exec(L);
-        if (oe) {
-          (Be = i.right_items) == null || Be.push({ key: `R${oe[1]}`, text: oe[2].trim() });
-          continue;
-        }
-      }
-      const z = l.exec(L);
-      if (z) {
-        i.type === "matching" && (((ke = i.left_items) == null ? void 0 : ke.length) || 0) > 0 ? (we = i.right_items) == null || we.push({ key: z[1].toUpperCase(), text: z[2].trim() }) : (Pe = i.options) == null || Pe.push({ key: z[1].toUpperCase(), text: z[2].trim() });
-        continue;
-      }
-      if (i.type === "judge" || !i.type) {
-        const $ = y.exec(L);
-        if ($) {
-          const oe = $[1].trim(), Re = ($[2] || "").trim() || oe;
-          (Le = i.options) == null || Le.push({ key: oe, text: Re });
+      if (n.type === "judge" || !n.type) {
+        const J = y.exec(I);
+        if (J) {
+          const se = J[1].trim(), Le = (J[2] || "").trim() || se;
+          (xe = n.options) == null || xe.push({ key: se, text: Le });
           continue;
         }
       }
     }
-    if (!L) {
-      u === "prompt" && i.prompt && (i.prompt += `
+    if (!I) {
+      s === "prompt" && n.prompt && (n.prompt += `
 `);
       continue;
     }
-    fe(x);
+    f(N);
   }
-  if (Se(), t > 0 && m.length > 0) {
-    const x = m.reduce((L, Q) => L + Q.points, 0);
-    if (x > 0 && Math.abs(x - t) > 0.05) {
-      const L = t / x;
-      let Q = 0;
-      m.forEach((ee, te) => {
-        te === m.length - 1 ? ee.points = Math.max(0.5, Math.round((t - Q) * 10) / 10) : (ee.points = Math.max(0.5, Math.round(ee.points * L * 10) / 10), Q += ee.points);
+  if (b(), l > 0 && w.length > 0) {
+    const N = w.reduce((I, ce) => I + ce.points, 0);
+    if (N > 0 && Math.abs(N - l) > 0.05) {
+      const I = l / N;
+      let ce = 0;
+      w.forEach((de, Se) => {
+        Se === w.length - 1 ? de.points = Math.max(0.5, Math.round((l - ce) * 10) / 10) : (de.points = Math.max(0.5, Math.round(de.points * I * 10) / 10), ce += de.points);
       });
     }
   }
-  const ze = Math.round(m.reduce((x, L) => x + L.points, 0) * 10) / 10;
-  let Ue = f, ce = F;
-  if (!C) {
-    const x = m.find((L) => L.type === "judge" && L.judge_true_label && L.judge_false_label);
-    x && (Ue = x.judge_true_label, ce = x.judge_false_label);
+  const ee = Math.round(w.reduce((N, I) => N + I.points, 0) * 10) / 10;
+  let oe = S, $ = F;
+  if (!m) {
+    const N = w.find((I) => I.type === "judge" && I.judge_true_label && I.judge_false_label);
+    N && (oe = N.judge_true_label, $ = N.judge_false_label);
   }
   return {
-    title: s,
-    total_points: t || ze,
-    judge_true_label: Ue,
-    judge_false_label: ce,
-    questions: m
+    title: L,
+    total_points: l || ee,
+    judge_true_label: oe,
+    judge_false_label: $,
+    questions: w
   };
 }
-function wo(h = /* @__PURE__ */ new Date()) {
-  const s = h.getFullYear(), t = String(h.getMonth() + 1).padStart(2, "0"), f = String(h.getDate()).padStart(2, "0");
-  return `${s}-${t}-${f}`;
+function Mo(C = /* @__PURE__ */ new Date()) {
+  const L = C.getFullYear(), l = String(C.getMonth() + 1).padStart(2, "0"), S = String(C.getDate()).padStart(2, "0");
+  return `${L}-${l}-${S}`;
 }
-const mi = ({
-  leftItems: h,
-  rightItems: s,
-  value: t,
-  theme: f,
+const _i = ({
+  leftItems: C,
+  rightItems: L,
+  value: l,
+  theme: S,
   onChange: F
 }) => {
-  const { tx: C } = Ye(), [w, m] = U(""), i = $e(null), u = $e({}), v = $e({}), [G, Y] = U([]), [E, ne] = U({ w: 0, h: 0 }), l = J(() => hi(t), [t]), y = () => {
-    const g = i.current;
+  const { tx: m } = Ke(), [P, w] = U(""), n = Ve(null), s = Ve({}), M = Ve({}), [W, ne] = U([]), [V, le] = U({ w: 0, h: 0 }), r = re(() => Ti(l), [l]), y = () => {
+    const g = n.current;
     if (!g) return;
-    const B = g.getBoundingClientRect(), H = [];
-    Object.entries(l).forEach(([q, Me]) => {
-      const Fe = u.current[q];
-      if (!Fe) return;
-      const _ = Fe.getBoundingClientRect(), Ce = _.right - B.left, re = _.top + _.height / 2 - B.top;
-      (Me || []).forEach((se) => {
-        const fe = v.current[se];
-        if (!fe) return;
-        const Se = fe.getBoundingClientRect(), ze = Se.left - B.left, Ue = Se.top + Se.height / 2 - B.top;
-        H.push({ key: `${q}->${se}`, x1: Ce, y1: re, x2: ze, y2: Ue, lKey: q, rKey: se });
+    const v = g.getBoundingClientRect(), H = [];
+    Object.entries(r).forEach(([E, ae]) => {
+      const Ie = s.current[E];
+      if (!Ie) return;
+      const z = Ie.getBoundingClientRect(), Ce = z.right - v.left, _ = z.top + z.height / 2 - v.top;
+      (ae || []).forEach((c) => {
+        const f = M.current[c];
+        if (!f) return;
+        const b = f.getBoundingClientRect(), ee = b.left - v.left, oe = b.top + b.height / 2 - v.top;
+        H.push({ key: `${E}->${c}`, x1: Ce, y1: _, x2: ee, y2: oe, lKey: E, rKey: c });
       });
-    }), ne({ w: B.width, h: B.height }), Y(H);
+    }), le({ w: v.width, h: v.height }), ne(H);
   };
-  Xo(() => {
+  Yo(() => {
     y();
-  }, [t, h.length, s.length]), Te(() => {
-    const g = i.current;
+  }, [l, C.length, L.length]), Oe(() => {
+    const g = n.current;
     if (!g || typeof ResizeObserver > "u") return;
-    const B = new ResizeObserver(() => y());
-    return B.observe(g), () => B.disconnect();
-  }, [t]);
-  const P = (g, B) => {
-    const H = { ...l }, q = [...H[g] || []], Me = q.indexOf(B);
-    Me >= 0 ? (q.splice(Me, 1), q.length === 0 ? delete H[g] : H[g] = q) : H[g] = [...q, B], F(Ci(H));
+    const v = new ResizeObserver(() => y());
+    return v.observe(g), () => v.disconnect();
+  }, [l]);
+  const x = (g, v) => {
+    const H = { ...r }, E = [...H[g] || []], ae = E.indexOf(v);
+    ae >= 0 ? (E.splice(ae, 1), E.length === 0 ? delete H[g] : H[g] = E) : H[g] = [...E, v], F(Ri(H));
   }, K = (g) => {
-    if (!w) {
-      h.length > 0 && (m(h[0].key), P(h[0].key, g));
+    if (!P) {
+      C.length > 0 && (w(C[0].key), x(C[0].key, g));
       return;
     }
-    P(w, g);
-  }, de = J(() => {
+    x(P, g);
+  }, ge = re(() => {
     const g = [];
-    return Object.entries(l).forEach(([B, H]) => {
-      (H || []).forEach((q) => g.push({ lk: B, rk: q }));
+    return Object.entries(r).forEach(([v, H]) => {
+      (H || []).forEach((E) => g.push({ lk: v, rk: E }));
     }), g;
-  }, [l]);
+  }, [r]);
   return /* @__PURE__ */ a("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
     /* @__PURE__ */ a(
       "div",
       {
-        ref: i,
+        ref: n,
         className: "quiz-match-grid",
         style: {
           position: "relative",
@@ -5848,16 +6332,16 @@ const mi = ({
           alignItems: "stretch"
         },
         children: [
-          /* @__PURE__ */ n("div", { style: { display: "flex", flexDirection: "column", gap: 8, zIndex: 2 }, children: h.map((g) => {
-            const B = w === g.key, H = (l[g.key] || []).length;
+          /* @__PURE__ */ i("div", { style: { display: "flex", flexDirection: "column", gap: 8, zIndex: 2 }, children: C.map((g) => {
+            const v = P === g.key, H = (r[g.key] || []).length;
             return /* @__PURE__ */ a(
               "button",
               {
                 type: "button",
-                ref: (q) => {
-                  u.current[g.key] = q;
+                ref: (E) => {
+                  s.current[g.key] = E;
                 },
-                onClick: () => m(g.key),
+                onClick: () => w(g.key),
                 style: {
                   display: "flex",
                   alignItems: "center",
@@ -5866,31 +6350,31 @@ const mi = ({
                   padding: "8px 10px",
                   borderRadius: 9,
                   textAlign: "left",
-                  border: `1.5px solid ${B ? "var(--accent)" : H > 0 ? "rgba(37, 99, 235, 0.45)" : "var(--border)"}`,
-                  background: B ? "var(--accent-dim)" : "var(--bg-elevated)",
+                  border: `1.5px solid ${v ? "var(--accent)" : H > 0 ? "rgba(37, 99, 235, 0.45)" : "var(--border)"}`,
+                  background: v ? "var(--accent-dim)" : "var(--bg-elevated)",
                   color: "var(--text)",
                   cursor: "pointer"
                 },
                 children: [
                   /* @__PURE__ */ a("div", { style: { display: "flex", alignItems: "center", gap: 6, flex: 1, minWidth: 0 }, children: [
-                    /* @__PURE__ */ n("span", { className: "badge", style: { flexShrink: 0 }, children: g.key }),
-                    /* @__PURE__ */ n("div", { style: { flex: 1, fontSize: 13 }, children: /* @__PURE__ */ n(ge, { content: g.text, theme: f }) })
+                    /* @__PURE__ */ i("span", { className: "badge", style: { flexShrink: 0 }, children: g.key }),
+                    /* @__PURE__ */ i("div", { style: { flex: 1, fontSize: 13 }, children: /* @__PURE__ */ i(Fe, { content: g.text, theme: S }) })
                   ] }),
-                  H > 0 && /* @__PURE__ */ n("span", { className: "badge badge-ok", style: { flexShrink: 0 }, children: H })
+                  H > 0 && /* @__PURE__ */ i("span", { className: "badge badge-ok", style: { flexShrink: 0 }, children: H })
                 ]
               },
               g.key
             );
           }) }),
-          /* @__PURE__ */ n("div", { "aria-hidden": "true", style: { minHeight: 40 } }),
-          /* @__PURE__ */ n("div", { style: { display: "flex", flexDirection: "column", gap: 8, zIndex: 2 }, children: s.map((g) => {
-            const B = w ? (l[w] || []).includes(g.key) : !1, H = Object.values(l).some((q) => q.includes(g.key));
+          /* @__PURE__ */ i("div", { "aria-hidden": "true", style: { minHeight: 40 } }),
+          /* @__PURE__ */ i("div", { style: { display: "flex", flexDirection: "column", gap: 8, zIndex: 2 }, children: L.map((g) => {
+            const v = P ? (r[P] || []).includes(g.key) : !1, H = Object.values(r).some((E) => E.includes(g.key));
             return /* @__PURE__ */ a(
               "button",
               {
                 type: "button",
-                ref: (q) => {
-                  v.current[g.key] = q;
+                ref: (E) => {
+                  M.current[g.key] = E;
                 },
                 onClick: () => K(g.key),
                 style: {
@@ -5900,40 +6384,40 @@ const mi = ({
                   padding: "8px 10px",
                   borderRadius: 9,
                   textAlign: "left",
-                  border: `1.5px solid ${B ? "var(--accent)" : H ? "rgba(52, 211, 153, 0.45)" : "var(--border)"}`,
-                  background: B ? "var(--accent-dim)" : "var(--bg-elevated)",
+                  border: `1.5px solid ${v ? "var(--accent)" : H ? "rgba(52, 211, 153, 0.45)" : "var(--border)"}`,
+                  background: v ? "var(--accent-dim)" : "var(--bg-elevated)",
                   color: "var(--text)",
                   cursor: "pointer"
                 },
                 children: [
-                  /* @__PURE__ */ n("span", { className: "badge", style: { flexShrink: 0 }, children: g.key }),
-                  /* @__PURE__ */ n("div", { style: { flex: 1, fontSize: 13 }, children: /* @__PURE__ */ n(ge, { content: g.text, theme: f }) })
+                  /* @__PURE__ */ i("span", { className: "badge", style: { flexShrink: 0 }, children: g.key }),
+                  /* @__PURE__ */ i("div", { style: { flex: 1, fontSize: 13 }, children: /* @__PURE__ */ i(Fe, { content: g.text, theme: S }) })
                 ]
               },
               g.key
             );
           }) }),
-          E.w > 0 && E.h > 0 && G.length > 0 && /* @__PURE__ */ n(
+          V.w > 0 && V.h > 0 && W.length > 0 && /* @__PURE__ */ i(
             "svg",
             {
-              width: E.w,
-              height: E.h,
+              width: V.w,
+              height: V.h,
               style: { position: "absolute", inset: 0, pointerEvents: "none", zIndex: 1, overflow: "visible" },
-              children: G.map((g) => {
-                const B = Math.max(20, Math.abs(g.x2 - g.x1) * 0.52), H = `M ${g.x1} ${g.y1} C ${g.x1 + B} ${g.y1}, ${g.x2 - B} ${g.y2}, ${g.x2} ${g.y2}`, q = w === g.lKey;
+              children: W.map((g) => {
+                const v = Math.max(20, Math.abs(g.x2 - g.x1) * 0.52), H = `M ${g.x1} ${g.y1} C ${g.x1 + v} ${g.y1}, ${g.x2 - v} ${g.y2}, ${g.x2} ${g.y2}`, E = P === g.lKey;
                 return /* @__PURE__ */ a("g", { children: [
-                  /* @__PURE__ */ n(
+                  /* @__PURE__ */ i(
                     "path",
                     {
                       d: H,
                       fill: "none",
-                      stroke: q ? "var(--accent)" : "rgba(59, 130, 246, 0.65)",
-                      strokeWidth: q ? 2.5 : 1.9,
+                      stroke: E ? "var(--accent)" : "rgba(59, 130, 246, 0.65)",
+                      strokeWidth: E ? 2.5 : 1.9,
                       strokeLinecap: "round"
                     }
                   ),
-                  /* @__PURE__ */ n("circle", { cx: g.x1, cy: g.y1, r: 3.5, fill: q ? "var(--accent)" : "#3b82f6" }),
-                  /* @__PURE__ */ n("circle", { cx: g.x2, cy: g.y2, r: 3.5, fill: q ? "var(--accent)" : "#3b82f6" })
+                  /* @__PURE__ */ i("circle", { cx: g.x1, cy: g.y1, r: 3.5, fill: E ? "var(--accent)" : "#3b82f6" }),
+                  /* @__PURE__ */ i("circle", { cx: g.x2, cy: g.y2, r: 3.5, fill: E ? "var(--accent)" : "#3b82f6" })
                 ] }, g.key);
               })
             }
@@ -5943,73 +6427,73 @@ const mi = ({
     ),
     /* @__PURE__ */ a("div", { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, fontSize: 12 }, children: [
       /* @__PURE__ */ a("span", { style: { color: "var(--text-muted)", display: "inline-flex", alignItems: "center", gap: 4 }, children: [
-        /* @__PURE__ */ n(ii, { size: 12 }),
+        /* @__PURE__ */ i(Li, { size: 12 }),
         " ",
-        w ? C("当前左项 {{left}}，点击右项可自由连线或取消（支持多对多）", "Selected {{left}}; click any right item to toggle link (many-to-many)", { left: w }) : C("先点击左栏任意一项，再点击右栏对应项连线（不限1对1）", "Click a left item, then click a right item to connect")
+        P ? m("当前左项 {{left}}，点击右项可自由连线或取消（支持多对多）", "Selected {{left}}; click any right item to toggle link (many-to-many)", { left: P }) : m("先点击左栏任意一项，再点击右栏对应项连线（不限1对1）", "Click a left item, then click a right item to connect")
       ] }),
-      de.map(({ lk: g, rk: B }) => /* @__PURE__ */ a(
+      ge.map(({ lk: g, rk: v }) => /* @__PURE__ */ a(
         "button",
         {
           type: "button",
           className: "badge",
           style: { cursor: "pointer" },
-          onClick: () => P(g, B),
-          title: C("点击移除此连线", "Click to remove link"),
+          onClick: () => x(g, v),
+          title: m("点击移除此连线", "Click to remove link"),
           children: [
             g,
             " → ",
-            B,
+            v,
             " ×"
           ]
         },
-        `${g}-${B}`
+        `${g}-${v}`
       )),
-      de.length > 0 && /* @__PURE__ */ a("button", { type: "button", className: "btn btn-sm btn-ghost", onClick: () => F(""), children: [
-        /* @__PURE__ */ n(ti, { size: 12 }),
+      ge.length > 0 && /* @__PURE__ */ a("button", { type: "button", className: "btn btn-sm btn-ghost", onClick: () => F(""), children: [
+        /* @__PURE__ */ i(Ci, { size: 12 }),
         " ",
-        C("清空连线", "Clear Links")
+        m("清空连线", "Clear Links")
       ] })
     ] })
   ] });
-}, ki = ({
-  options: h,
-  slotCount: s,
-  slots: t,
-  value: f,
+}, qi = ({
+  options: C,
+  slotCount: L,
+  slots: l,
+  value: S,
   theme: F,
-  onChange: C
+  onChange: m
 }) => {
-  const { tx: w } = Ye(), m = Math.max(1, s || t.length || 2), i = J(() => {
-    const l = [];
-    for (let y = 0; y < m; y++) l.push(t[y] || w("空位 {{n}}", "Slot {{n}}", { n: y + 1 }));
-    return l;
-  }, [m, t, w]), u = J(() => {
-    const l = lo(f), y = new Array(m).fill("");
-    for (let P = 0; P < m && P < l.length; P++) y[P] = l[P];
+  const { tx: P } = Ke(), w = Math.max(1, L || l.length || 2), n = re(() => {
+    const r = [];
+    for (let y = 0; y < w; y++) r.push(l[y] || P("空位 {{n}}", "Slot {{n}}", { n: y + 1 }));
+    return r;
+  }, [w, l, P]), s = re(() => {
+    const r = so(S), y = new Array(w).fill("");
+    for (let x = 0; x < w && x < r.length; x++) y[x] = r[x];
     return y;
-  }, [f, m]), [v, G] = U(0), Y = J(() => {
-    const l = /* @__PURE__ */ new Map();
-    return h.forEach((y) => l.set(y.key, y.text)), l;
-  }, [h]), E = (l) => {
-    C(l.join(", "));
-  }, ne = (l) => {
-    const y = [...u], P = Math.min(Math.max(0, v), m - 1);
-    y[P] = l, E(y);
-    const K = y.findIndex((de, g) => g > P && !de);
-    K >= 0 ? G(K) : P + 1 < m && G(P + 1);
+  }, [S, w]), [M, W] = U(0), ne = re(() => {
+    const r = /* @__PURE__ */ new Map();
+    return C.forEach((y) => r.set(y.key, y.text)), r;
+  }, [C]), V = (r) => {
+    m(r.join(", "));
+  }, le = (r) => {
+    const y = [...s], x = Math.min(Math.max(0, M), w - 1);
+    y[x] = r, V(y);
+    const K = y.findIndex((ge, g) => g > x && !ge);
+    K >= 0 ? W(K) : x + 1 < w && W(x + 1);
   };
   return /* @__PURE__ */ a("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
-    /* @__PURE__ */ n("div", { style: { display: "flex", flexWrap: "wrap", gap: 8 }, children: i.map((l, y) => {
-      const P = u[y], K = v === y;
+    /* @__PURE__ */ i("div", { style: { display: "flex", flexWrap: "wrap", gap: 8 }, children: n.map((r, y) => {
+      const x = s[y], K = M === y;
       return /* @__PURE__ */ a(
         "div",
         {
-          onClick: () => G(y),
+          onClick: () => W(y),
           style: {
             minWidth: 120,
             padding: "7px 10px",
             borderRadius: 9,
-            border: `1.5px solid ${K ? "var(--accent)" : P ? "rgba(52, 211, 153, 0.5)" : "var(--border)"}`,
+            border: `1.5px solid ${K ? "var(--accent)" : x ? "rgba(52, 211, 153, 0.5)" : "var(--border)"}`,
             background: K ? "var(--accent-dim)" : "var(--bg-elevated)",
             cursor: "pointer",
             display: "flex",
@@ -6019,19 +6503,19 @@ const mi = ({
           },
           children: [
             /* @__PURE__ */ a("div", { style: { display: "flex", flexDirection: "column", gap: 2 }, children: [
-              /* @__PURE__ */ n("span", { style: { fontSize: 11, color: "var(--text-faint)" }, children: l }),
-              /* @__PURE__ */ n("strong", { style: { fontSize: 13, color: P ? "var(--accent)" : "var(--text-muted)" }, children: P ? `${P}. ${(Y.get(P) || "").slice(0, 18)}` : w("待选择", "Select") })
+              /* @__PURE__ */ i("span", { style: { fontSize: 11, color: "var(--text-faint)" }, children: r }),
+              /* @__PURE__ */ i("strong", { style: { fontSize: 13, color: x ? "var(--accent)" : "var(--text-muted)" }, children: x ? `${x}. ${(ne.get(x) || "").slice(0, 18)}` : P("待选择", "Select") })
             ] }),
-            P && /* @__PURE__ */ n(
+            x && /* @__PURE__ */ i(
               "button",
               {
                 type: "button",
                 className: "btn btn-sm btn-ghost",
                 style: { padding: "2px 5px" },
-                onClick: (de) => {
-                  de.stopPropagation();
-                  const g = [...u];
-                  g[y] = "", E(g), G(y);
+                onClick: (ge) => {
+                  ge.stopPropagation();
+                  const g = [...s];
+                  g[y] = "", V(g), W(y);
                 },
                 children: "×"
               }
@@ -6041,7 +6525,7 @@ const mi = ({
         y
       );
     }) }),
-    /* @__PURE__ */ n(
+    /* @__PURE__ */ i(
       "div",
       {
         style: {
@@ -6049,13 +6533,13 @@ const mi = ({
           gridTemplateColumns: "repeat(auto-fill, minmax(175px, 1fr))",
           gap: 6
         },
-        children: h.map((l) => {
-          const y = u.findIndex((P) => P === l.key);
+        children: C.map((r) => {
+          const y = s.findIndex((x) => x === r.key);
           return /* @__PURE__ */ a(
             "button",
             {
               type: "button",
-              onClick: () => ne(l.key),
+              onClick: () => le(r.key),
               style: {
                 display: "flex",
                 alignItems: "center",
@@ -6070,33 +6554,33 @@ const mi = ({
               },
               children: [
                 /* @__PURE__ */ a("strong", { style: { minWidth: 18, color: "var(--accent)" }, children: [
-                  l.key,
+                  r.key,
                   "."
                 ] }),
-                /* @__PURE__ */ n("div", { style: { flex: 1, fontSize: 12.5 }, children: /* @__PURE__ */ n(ge, { content: l.text, theme: F }) }),
+                /* @__PURE__ */ i("div", { style: { flex: 1, fontSize: 12.5 }, children: /* @__PURE__ */ i(Fe, { content: r.text, theme: F }) }),
                 y >= 0 && /* @__PURE__ */ a("span", { className: "badge", children: [
                   "#",
                   y + 1
                 ] })
               ]
             },
-            l.key
+            r.key
           );
         })
       }
     )
   ] });
-}, wi = ({ options: h, value: s, theme: t, onChange: f }) => {
-  const { tx: F } = Ye(), C = J(() => lo(s), [s]), w = J(() => {
-    const u = /* @__PURE__ */ new Map();
-    return h.forEach((v) => u.set(v.key, v.text)), u;
-  }, [h]), m = (u, v) => {
-    const G = [...C], Y = u + v;
-    if (Y < 0 || Y >= G.length) return;
-    const E = G[u];
-    G[u] = G[Y], G[Y] = E, f(G.join(", "));
-  }, i = (u) => {
-    C.includes(u) ? f(C.filter((v) => v !== u).join(", ")) : f([...C, u].join(", "));
+}, Ei = ({ options: C, value: L, theme: l, onChange: S }) => {
+  const { tx: F } = Ke(), m = re(() => so(L), [L]), P = re(() => {
+    const s = /* @__PURE__ */ new Map();
+    return C.forEach((M) => s.set(M.key, M.text)), s;
+  }, [C]), w = (s, M) => {
+    const W = [...m], ne = s + M;
+    if (ne < 0 || ne >= W.length) return;
+    const V = W[s];
+    W[s] = W[ne], W[ne] = V, S(W.join(", "));
+  }, n = (s) => {
+    m.includes(s) ? S(m.filter((M) => M !== s).join(", ")) : S([...m, s].join(", "));
   };
   return /* @__PURE__ */ a("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
     /* @__PURE__ */ a(
@@ -6113,10 +6597,10 @@ const mi = ({
         },
         children: [
           /* @__PURE__ */ a("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, color: "var(--text-muted)" }, children: [
-            /* @__PURE__ */ n("span", { children: F("已排顺序（{{cur}} / {{total}}）", "Ordered ({{cur}} / {{total}})", { cur: C.length, total: h.length }) }),
-            C.length > 0 && /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm btn-ghost", onClick: () => f(""), children: F("清空重排", "Reset Order") })
+            /* @__PURE__ */ i("span", { children: F("已排顺序（{{cur}} / {{total}}）", "Ordered ({{cur}} / {{total}})", { cur: m.length, total: C.length }) }),
+            m.length > 0 && /* @__PURE__ */ i("button", { type: "button", className: "btn btn-sm btn-ghost", onClick: () => S(""), children: F("清空重排", "Reset Order") })
           ] }),
-          C.length === 0 ? /* @__PURE__ */ n("div", { style: { fontSize: 12.5, color: "var(--text-faint)", padding: "4px 0" }, children: F("点击下方候选条目的顺序依次加入排列", "Click options below in order") }) : C.map((u, v) => /* @__PURE__ */ a(
+          m.length === 0 ? /* @__PURE__ */ i("div", { style: { fontSize: 12.5, color: "var(--text-faint)", padding: "4px 0" }, children: F("点击下方候选条目的顺序依次加入排列", "Click options below in order") }) : m.map((s, M) => /* @__PURE__ */ a(
             "div",
             {
               style: {
@@ -6129,31 +6613,31 @@ const mi = ({
                 background: "var(--accent-dim)"
               },
               children: [
-                /* @__PURE__ */ n("span", { className: "badge", style: { minWidth: 24, justifyContent: "center" }, children: v + 1 }),
+                /* @__PURE__ */ i("span", { className: "badge", style: { minWidth: 24, justifyContent: "center" }, children: M + 1 }),
                 /* @__PURE__ */ a("strong", { style: { minWidth: 20 }, children: [
-                  u,
+                  s,
                   "."
                 ] }),
-                /* @__PURE__ */ n("div", { style: { flex: 1, fontSize: 13 }, children: /* @__PURE__ */ n(ge, { content: w.get(u) || "", theme: t }) }),
+                /* @__PURE__ */ i("div", { style: { flex: 1, fontSize: 13 }, children: /* @__PURE__ */ i(Fe, { content: P.get(s) || "", theme: l }) }),
                 /* @__PURE__ */ a("div", { style: { display: "flex", gap: 4 }, children: [
-                  /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm btn-ghost", disabled: v === 0, onClick: () => m(v, -1), children: /* @__PURE__ */ n(Ko, { size: 12 }) }),
-                  /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm btn-ghost", disabled: v === C.length - 1, onClick: () => m(v, 1), children: /* @__PURE__ */ n(jo, { size: 12 }) }),
-                  /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm btn-ghost", onClick: () => i(u), children: "×" })
+                  /* @__PURE__ */ i("button", { type: "button", className: "btn btn-sm btn-ghost", disabled: M === 0, onClick: () => w(M, -1), children: /* @__PURE__ */ i(oi, { size: 12 }) }),
+                  /* @__PURE__ */ i("button", { type: "button", className: "btn btn-sm btn-ghost", disabled: M === m.length - 1, onClick: () => w(M, 1), children: /* @__PURE__ */ i(ei, { size: 12 }) }),
+                  /* @__PURE__ */ i("button", { type: "button", className: "btn btn-sm btn-ghost", onClick: () => n(s), children: "×" })
                 ] })
               ]
             },
-            `${u}-${v}`
+            `${s}-${M}`
           ))
         ]
       }
     ),
-    /* @__PURE__ */ n("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: h.map((u) => {
-      const v = C.indexOf(u.key);
+    /* @__PURE__ */ i("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: C.map((s) => {
+      const M = m.indexOf(s.key);
       return /* @__PURE__ */ a(
         "button",
         {
           type: "button",
-          onClick: () => i(u.key),
+          onClick: () => n(s.key),
           style: {
             display: "flex",
             alignItems: "center",
@@ -6161,404 +6645,406 @@ const mi = ({
             padding: "6px 10px",
             borderRadius: 8,
             textAlign: "left",
-            border: `1px solid ${v >= 0 ? "var(--accent)" : "var(--border)"}`,
-            background: v >= 0 ? "var(--accent-dim)" : "transparent",
+            border: `1px solid ${M >= 0 ? "var(--accent)" : "var(--border)"}`,
+            background: M >= 0 ? "var(--accent-dim)" : "transparent",
             color: "var(--text)",
             cursor: "pointer"
           },
           children: [
             /* @__PURE__ */ a("strong", { style: { minWidth: 18 }, children: [
-              u.key,
+              s.key,
               "."
             ] }),
-            /* @__PURE__ */ n("div", { style: { flex: 1, fontSize: 13 }, children: /* @__PURE__ */ n(ge, { content: u.text, theme: t }) }),
-            v >= 0 && /* @__PURE__ */ n("span", { className: "badge", children: F("第 {{n}} 位", "#{{n}}", { n: v + 1 }) })
+            /* @__PURE__ */ i("div", { style: { flex: 1, fontSize: 13 }, children: /* @__PURE__ */ i(Fe, { content: s.text, theme: l }) }),
+            M >= 0 && /* @__PURE__ */ i("span", { className: "badge", children: F("第 {{n}} 位", "#{{n}}", { n: M + 1 }) })
           ]
         },
-        u.key
+        s.key
       );
     }) })
   ] });
 };
-function Ho(h) {
-  return ao(`logos_quiz_draft_v1_${h || "guest"}`);
+function Vo(C) {
+  return uo(`logos_quiz_draft_v1_${C || "guest"}`);
 }
-function Po(h) {
+function Bo(C) {
   try {
-    const s = localStorage.getItem(Ho(h));
-    if (!s) return null;
-    const t = JSON.parse(s);
-    return t && typeof t == "object" ? t : null;
+    const L = localStorage.getItem(Vo(C));
+    if (!L) return null;
+    const l = JSON.parse(L);
+    return l && typeof l == "object" ? l : null;
   } catch {
     return null;
   }
 }
-function Pi(h) {
+function Hi(C) {
   try {
-    return Number(sessionStorage.getItem(ao(`logos_quiz_import_nonce_${h || "guest"}`)) || "0") || 0;
+    return Number(sessionStorage.getItem(uo(`logos_quiz_import_nonce_${C || "guest"}`)) || "0") || 0;
   } catch {
     return 0;
   }
 }
-function bi(h, s) {
+function zi(C, L) {
   try {
-    sessionStorage.setItem(ao(`logos_quiz_import_nonce_${h || "guest"}`), String(s));
+    sessionStorage.setItem(uo(`logos_quiz_import_nonce_${C || "guest"}`), String(L));
   } catch {
   }
 }
-const yi = ({
-  theme: h,
-  initialMarkdown: s,
-  initialImportNonce: t,
-  docs: f,
+const Ni = ({
+  theme: C,
+  initialMarkdown: L,
+  initialImportNonce: l,
+  docs: S,
   books: F,
-  activeDoc: C,
-  onLoadDocContent: w,
-  onSaveQuizResultDoc: m,
-  onSendToAssistant: i,
-  teachingSession: u,
-  onTeachingQuizGraded: v,
-  onReturnToTeaching: G,
-  allowArchivedTools: Y = !1,
-  ownerKey: E = "guest"
+  activeDoc: m,
+  onLoadDocContent: P,
+  onSaveQuizResultDoc: w,
+  onSendToAssistant: n,
+  teachingSession: s,
+  onTeachingQuizGraded: M,
+  onReturnToTeaching: W,
+  allowArchivedTools: ne = !1,
+  ownerKey: V = "guest"
 }) => {
-  const ne = ui(), l = J(() => Po(E), [E]), y = $e(Pi(E)), P = !!(s && ((t || 0) > y.current || !(l != null && l.quizMd))), [K, de] = U(() => ({})), [g, B] = U(() => P ? "" : (l == null ? void 0 : l.selectedDocId) || ""), [H, q] = U({}), [Me, Fe] = U(!1), [_, Ce] = U(() => P ? null : (l == null ? void 0 : l.importedMeta) || null), [re, se] = U(() => P ? s || "" : (l == null ? void 0 : l.quizMd) || s || ""), [fe, Se] = U(!1), [ze, Ue] = U(!1), [ce, me] = U(() => P ? "full" : (l == null ? void 0 : l.quizMode) || "full"), [ae, le] = U(() => P ? 0 : Number((l == null ? void 0 : l.currentStepIdx) || 0)), [Ge, je] = U(!1), [Be, ke] = U(() => P ? "" : (l == null ? void 0 : l.targetTotalPoints) || ""), [we, Pe] = U(() => P ? {} : (l == null ? void 0 : l.pointOverrides) || {}), [Le, x] = U(() => P ? "check" : (l == null ? void 0 : l.judgePresetId) || "check"), [L, Q] = U(() => P ? "✓" : (l == null ? void 0 : l.customTrueMark) || "✓"), [ee, te] = U(() => P ? "✗" : (l == null ? void 0 : l.customFalseMark) || "✗"), [Z, N] = U(() => P ? {} : (l == null ? void 0 : l.answers) || {}), [ve, D] = U(() => P ? {} : (l == null ? void 0 : l.stepGrades) || {}), [j, z] = U(""), [$, oe] = U(!1), [Re, Ne] = U(!1), [xe, be] = U(() => P ? "" : (l == null ? void 0 : l.savedNotice) || ""), [qe, Oe] = U(""), [T, _e] = U(() => P ? null : (l == null ? void 0 : l.gradeResult) || null), uo = $e(E);
-  Te(() => {
-    if (uo.current === E) return;
-    uo.current = E;
-    const o = Po(E);
-    o ? (y.current = o.consumedImportNonce || 0, B(o.selectedDocId || ""), Ce(o.importedMeta || null), se(o.quizMd || ""), me(o.quizMode || "full"), le(Number(o.currentStepIdx || 0)), ke(o.targetTotalPoints || ""), Pe(o.pointOverrides || {}), x(o.judgePresetId || "check"), Q(o.customTrueMark || "✓"), te(o.customFalseMark || "✗"), N(o.answers || {}), D(o.stepGrades || {}), _e(o.gradeResult || null), be(o.savedNotice || "")) : (y.current = 0, B(""), Ce(null), se(""), me("full"), le(0), ke(""), Pe({}), x("check"), Q("✓"), te("✗"), N({}), D({}), _e(null), be(""));
-  }, [E]), Te(() => {
-    if (!s) return;
-    const o = t || 0;
-    o <= y.current && re || (y.current = o, bi(E, o), se(s), N({}), D({}), Pe({}), ke(""), le(0), _e(null), Oe(""), be(""), C && Ce({
-      id: C.id,
-      title: C.title,
-      book_id: C.book_id,
-      group_name: C.group_name,
-      path: C.path,
-      storage: C.storage
+  const le = ki(), r = re(() => Bo(V), [V]), y = Ve(Hi(V)), x = !!(L && ((l || 0) > y.current || !(r != null && r.quizMd))), [K, ge] = U(() => ({})), [g, v] = U(() => x ? "" : (r == null ? void 0 : r.selectedDocId) || ""), [H, E] = U({}), [ae, Ie] = U(!1), [z, Ce] = U(() => x ? null : (r == null ? void 0 : r.importedMeta) || null), [_, c] = U(() => x ? L || "" : (r == null ? void 0 : r.quizMd) || L || ""), [f, b] = U(!1), [ee, oe] = U(!1), [$, fe] = U(() => x ? "full" : (r == null ? void 0 : r.quizMode) || "full"), [he, ue] = U(() => x ? 0 : Number((r == null ? void 0 : r.currentStepIdx) || 0)), [be, _e] = U(!1), [me, we] = U(() => x ? "" : (r == null ? void 0 : r.targetTotalPoints) || ""), [ye, De] = U(() => x ? {} : (r == null ? void 0 : r.pointOverrides) || {}), [xe, N] = U(() => x ? "check" : (r == null ? void 0 : r.judgePresetId) || "check"), [I, ce] = U(() => x ? "✓" : (r == null ? void 0 : r.customTrueMark) || "✓"), [de, Se] = U(() => x ? "✗" : (r == null ? void 0 : r.customFalseMark) || "✗"), [te, X] = U(() => x ? {} : (r == null ? void 0 : r.answers) || {}), [qe, R] = U(() => x ? {} : (r == null ? void 0 : r.stepGrades) || {}), [ie, j] = U(""), [J, se] = U(!1), [Le, Te] = U(null), [He, Qe] = U(
+    () => typeof window < "u" && window.innerWidth <= 900
+  ), Ae = Ve({}), [Lo, po] = U(!1), [Ze, ze] = U(() => x ? "" : (r == null ? void 0 : r.savedNotice) || ""), [Io, Ne] = U(""), [O, Ge] = U(() => x ? null : (r == null ? void 0 : r.gradeResult) || null), ho = Ve(V);
+  Oe(() => {
+    if (ho.current === V) return;
+    ho.current = V;
+    const o = Bo(V);
+    o ? (y.current = o.consumedImportNonce || 0, v(o.selectedDocId || ""), Ce(o.importedMeta || null), c(o.quizMd || ""), fe(o.quizMode || "full"), ue(Number(o.currentStepIdx || 0)), we(o.targetTotalPoints || ""), De(o.pointOverrides || {}), N(o.judgePresetId || "check"), ce(o.customTrueMark || "✓"), Se(o.customFalseMark || "✗"), X(o.answers || {}), R(o.stepGrades || {}), Ge(o.gradeResult || null), ze(o.savedNotice || "")) : (y.current = 0, v(""), Ce(null), c(""), fe("full"), ue(0), we(""), De({}), N("check"), ce("✓"), Se("✗"), X({}), R({}), Ge(null), ze(""));
+  }, [V]), Oe(() => {
+    if (!L) return;
+    const o = l || 0;
+    o <= y.current && _ || (y.current = o, zi(V, o), c(L), X({}), R({}), De({}), we(""), ue(0), Ge(null), Ne(""), ze(""), m && Ce({
+      id: m.id,
+      title: m.title,
+      book_id: m.book_id,
+      group_name: m.group_name,
+      path: m.path,
+      storage: m.storage
     }));
-  }, [s, t]), Te(() => {
+  }, [L, l]), Oe(() => {
     try {
       const o = {
         selectedDocId: g,
-        importedMeta: _,
-        quizMd: re,
-        quizMode: ce,
-        currentStepIdx: ae,
-        targetTotalPoints: Be,
-        pointOverrides: we,
-        judgePresetId: Le,
-        customTrueMark: L,
-        customFalseMark: ee,
-        answers: Z,
-        stepGrades: ve,
-        gradeResult: T,
-        savedNotice: xe,
+        importedMeta: z,
+        quizMd: _,
+        quizMode: $,
+        currentStepIdx: he,
+        targetTotalPoints: me,
+        pointOverrides: ye,
+        judgePresetId: xe,
+        customTrueMark: I,
+        customFalseMark: de,
+        answers: te,
+        stepGrades: qe,
+        gradeResult: O,
+        savedNotice: Ze,
         consumedImportNonce: y.current
       };
-      localStorage.setItem(Ho(E), JSON.stringify(o));
+      localStorage.setItem(Vo(V), JSON.stringify(o));
     } catch {
     }
   }, [
-    E,
+    V,
     g,
+    z,
     _,
-    re,
-    ce,
-    ae,
-    Be,
-    we,
-    Le,
-    L,
-    ee,
-    Z,
-    ve,
-    T,
-    xe
+    $,
+    he,
+    me,
+    ye,
+    xe,
+    I,
+    de,
+    te,
+    qe,
+    O,
+    Ze
   ]);
-  const ye = J(
-    () => re ? _o(re) : { title: "", total_points: 0, judge_true_label: "√", judge_false_label: "×", questions: [] },
-    [re]
-  ), { tx: c } = Ye();
-  Te(() => {
-    (u == null ? void 0 : u.mode) === "per_question" ? me("step") : (u == null ? void 0 : u.mode) === "full_page" && me("full");
-  }, [u == null ? void 0 : u.courseId, u == null ? void 0 : u.quizDocId, u == null ? void 0 : u.quizTitle, u == null ? void 0 : u.mode]), Te(() => {
-    const o = (ye.judge_true_label || "").trim(), r = (ye.judge_false_label || "").trim();
-    if (!o || !r) return;
-    const I = Si(o, r);
-    x(I), I === "custom" && (Q(o), te(r));
-  }, [ye.judge_true_label, ye.judge_false_label]);
-  const Ie = J(() => {
-    if (Le === "custom")
+  const Re = re(
+    () => _ ? Wo(_) : { title: "", total_points: 0, judge_true_label: "√", judge_false_label: "×", questions: [] },
+    [_]
+  ), { tx: t } = Ke();
+  Oe(() => {
+    (s == null ? void 0 : s.mode) === "per_question" ? fe("step") : (s == null ? void 0 : s.mode) === "full_page" && fe("full");
+  }, [s == null ? void 0 : s.courseId, s == null ? void 0 : s.quizDocId, s == null ? void 0 : s.quizTitle, s == null ? void 0 : s.mode]), Oe(() => {
+    const o = (Re.judge_true_label || "").trim(), u = (Re.judge_false_label || "").trim();
+    if (!o || !u) return;
+    const h = Ui(o, u);
+    N(h), h === "custom" && (ce(o), Se(u));
+  }, [Re.judge_true_label, Re.judge_false_label]);
+  const Me = re(() => {
+    if (xe === "custom")
       return {
-        trueMark: L.trim() || "√",
-        falseMark: ee.trim() || "×"
+        trueMark: I.trim() || "√",
+        falseMark: de.trim() || "×"
       };
-    const o = Je.find((r) => r.id === Le) || Je[0];
+    const o = eo.find((u) => u.id === xe) || eo[0];
     return { trueMark: o.trueMark, falseMark: o.falseMark };
-  }, [Le, L, ee]), R = J(() => ye.questions.map((o) => ({
+  }, [xe, I, de]), q = re(() => Re.questions.map((o) => ({
     ...o,
-    points: we[o.id] && we[o.id] > 0 ? we[o.id] : o.points
-  })), [ye.questions, we]), pe = J(() => Math.round(R.reduce((o, r) => o + r.points, 0) * 10) / 10, [R]);
-  Te(() => {
-    pe > 0 && !Be && ke(String(pe));
-  }, [pe]);
-  const so = J(() => Y ? F : F.filter((o) => !o.archived), [F, Y]), We = J(
-    () => Y ? f : f.filter((o) => !no(o, F)),
-    [f, F, Y]
-  ), Ve = (o) => `${o.storage || "local"}:${o.id}:${o.updated_at || ""}:${o.locked ? "L" : "O"}`;
-  Te(() => {
+    points: ye[o.id] && ye[o.id] > 0 ? ye[o.id] : o.points
+  })), [Re.questions, ye]), Be = re(() => Math.round(q.reduce((o, u) => o + u.points, 0) * 10) / 10, [q]);
+  Oe(() => {
+    Be > 0 && !me && we(String(Be));
+  }, [Be]);
+  const go = re(() => ne ? F : F.filter((o) => !o.archived), [F, ne]), $e = re(
+    () => ne ? S : S.filter((o) => !ro(o, F)),
+    [S, F, ne]
+  ), Xe = (o) => `${o.storage || "local"}:${o.id}:${o.updated_at || ""}:${o.locked ? "L" : "O"}`;
+  Oe(() => {
     let o = !1;
-    const r = We.filter((A) => !A.locked && H[Ve(A)] === void 0);
-    if (r.length === 0) {
-      Fe(!1);
+    const u = $e.filter((D) => !D.locked && H[Xe(D)] === void 0);
+    if (u.length === 0) {
+      Ie(!1);
       return;
     }
-    return Fe(!0), (async () => {
-      const A = {};
-      for (let b = 0; b < r.length && !o; b += 4) {
-        const k = r.slice(b, b + 4);
+    return Ie(!0), (async () => {
+      const D = {};
+      for (let B = 0; B < u.length && !o; B += 4) {
+        const A = u.slice(B, B + 4);
         await Promise.all(
-          k.map(async (p) => {
+          A.map(async (d) => {
             try {
-              const S = await w(p);
-              A[Ve(p)] = !!S && ko(S.content || "", S.title || p.title);
+              const k = await P(d);
+              D[Xe(d)] = !!k && Ao(k.content || "", k.title || d.title);
             } catch {
-              A[Ve(p)] = !1;
+              D[Xe(d)] = !1;
             }
           })
         );
       }
-      !o && Object.keys(A).length > 0 && q((b) => ({ ...b, ...A })), o || Fe(!1);
+      !o && Object.keys(D).length > 0 && E((B) => ({ ...B, ...D })), o || Ie(!1);
     })(), () => {
       o = !0;
     };
-  }, [We, w]);
-  const Ke = J(
-    () => We.filter((o) => H[Ve(o)] === !0),
-    [We, H]
-  ), eo = J(() => {
+  }, [$e, P]);
+  const Je = re(
+    () => $e.filter((o) => H[Xe(o)] === !0),
+    [$e, H]
+  ), io = re(() => {
     const o = /* @__PURE__ */ new Map();
-    return so.forEach((r) => o.set(r.id, r.title)), o;
-  }, [so]), Lo = async (o) => {
-    if (!Y && no(o, F)) {
-      ne.toast(c("已归档的文档或书籍无法导入，请先解除归档", "Archived document/book cannot be imported"), "warn");
+    return go.forEach((u) => o.set(u.id, u.title)), o;
+  }, [go]), Co = async (o) => {
+    if (!ne && ro(o, F)) {
+      le.toast(t("已归档的文档或书籍无法导入，请先解除归档", "Archived document/book cannot be imported"), "warn");
       return;
     }
-    Se(!0), Oe(""), be("");
+    b(!0), Ne(""), ze("");
     try {
-      const r = await w(o);
-      if (!r) {
-        o.locked ? ne.toast(c("该文档已设置密码锁定，请在解锁弹窗完成验证后重试导入", "Document is locked; unlock first and retry"), "info") : ne.toast(c("未能读取选中文档内容", "Failed to read document"), "error");
+      const u = await P(o);
+      if (!u) {
+        o.locked ? le.toast(t("该文档已设置密码锁定，请在解锁弹窗完成验证后重试导入", "Document is locked; unlock first and retry"), "info") : le.toast(t("未能读取选中文档内容", "Failed to read document"), "error");
         return;
       }
-      if (!ko(r.content || "", r.title || o.title)) {
-        ne.toast(c("当前文档不符合测验格式规范，请点击「格式规范」查看要求或由助手生成标准测验文档", "Document does not match quiz format spec"), "warn"), B("");
+      if (!Ao(u.content || "", u.title || o.title)) {
+        le.toast(t("当前文档不符合测验格式规范，请点击「格式规范」查看要求或由助手生成标准测验文档", "Document does not match quiz format spec"), "warn"), v("");
         return;
       }
-      q((I) => ({ ...I, [Ve(o)]: !0 })), B(r.id), Ce({
-        id: r.id,
-        title: r.title,
-        book_id: r.book_id,
-        group_name: r.group_name,
-        path: r.path,
-        storage: r.storage
-      }), se(r.content || ""), N({}), D({}), Pe({}), ke(""), le(0), _e(null);
+      E((h) => ({ ...h, [Xe(o)]: !0 })), v(u.id), Ce({
+        id: u.id,
+        title: u.title,
+        book_id: u.book_id,
+        group_name: u.group_name,
+        path: u.path,
+        storage: u.storage
+      }), c(u.content || ""), X({}), R({}), De({}), we(""), ue(0), Ge(null);
     } finally {
-      Se(!1);
+      b(!1);
     }
-  }, Eo = async (o) => {
-    if (B(o), !o) return;
-    const r = We.find((I) => I.id === o);
-    r && await Lo(r);
-  }, zo = (o, r) => {
-    const I = (Z[o] || "").split(",").map((b) => b.trim()).filter(Boolean), W = I.includes(r) ? I.filter((b) => b !== r) : [...I, r].sort();
-    N((b) => ({ ...b, [o]: W.join(",") }));
-  }, Io = () => {
+  }, $o = async (o) => {
+    if (v(o), !o) return;
+    const u = $e.find((h) => h.id === o);
+    u && await Co(u);
+  }, Xo = (o, u) => {
+    const h = (te[o] || "").split(",").map((B) => B.trim()).filter(Boolean), Q = h.includes(u) ? h.filter((B) => B !== u) : [...h, u].sort();
+    X((B) => ({ ...B, [o]: Q.join(",") }));
+  }, fo = () => {
     const o = {};
-    return R.forEach((r) => {
-      o[r.id] = r.points;
+    return q.forEach((u) => {
+      o[u.id] = u.points;
     }), o;
-  }, po = (o) => {
-    const r = Number(Be) || pe || 100;
-    if (r <= 0 || R.length === 0) return;
-    const I = {};
+  }, mo = (o) => {
+    const u = Number(me) || Be || 100;
+    if (u <= 0 || q.length === 0) return;
+    const h = {};
     if (o) {
-      const A = Math.round(r / R.length * 10) / 10;
-      let W = 0;
-      R.forEach((b, k) => {
-        k === R.length - 1 ? I[b.id] = Math.max(0.5, Math.round((r - W) * 10) / 10) : (I[b.id] = Math.max(0.5, A), W += I[b.id]);
+      const D = Math.round(u / q.length * 10) / 10;
+      let Q = 0;
+      q.forEach((B, A) => {
+        A === q.length - 1 ? h[B.id] = Math.max(0.5, Math.round((u - Q) * 10) / 10) : (h[B.id] = Math.max(0.5, D), Q += h[B.id]);
       });
     } else {
-      const A = R.reduce((k, p) => k + p.points, 0) || R.length, W = r / A;
-      let b = 0;
-      R.forEach((k, p) => {
-        p === R.length - 1 ? I[k.id] = Math.max(0.5, Math.round((r - b) * 10) / 10) : (I[k.id] = Math.max(0.5, Math.round(k.points * W * 10) / 10), b += I[k.id]);
+      const D = q.reduce((A, d) => A + d.points, 0) || q.length, Q = u / D;
+      let B = 0;
+      q.forEach((A, d) => {
+        d === q.length - 1 ? h[A.id] = Math.max(0.5, Math.round((u - B) * 10) / 10) : (h[A.id] = Math.max(0.5, Math.round(A.points * Q * 10) / 10), B += h[A.id]);
       });
     }
-    Pe(I), ne.toast(c("已重新调配各题分值，当前总分 {{total}} 分", "Rescaled points to {{total}} total", { total: r }), "success");
-  }, go = async () => {
-    oe(!0), Oe(""), be("");
-    const o = Ee.start({ title: c("AI 测验评阅", "AI Quiz Grading"), detail: c("正在批改 {{count}} 道题目…", "Grading {{count}} question(s)...", { count: R.length }) });
+    De(h), le.toast(t("已重新调配各题分值，当前总分 {{total}} 分", "Rescaled points to {{total}} total", { total: u }), "success");
+  }, So = async () => {
+    se(!0), Ne(""), ze("");
+    const o = We.start({ title: t("AI 测验评阅", "AI Quiz Grading"), detail: t("正在批改 {{count}} 道题目…", "Grading {{count}} question(s)...", { count: q.length }) });
     try {
-      const r = !!(K.profile_id || K.model || K.thinking_level), I = await So.executeTool("quiz_engine", {
+      const u = !!(K.profile_id || K.model || K.thinking_level), h = await yo.executeTool("quiz_engine", {
         mode: "grade",
-        markdown_content: re,
-        answers: Z,
-        judge_true_label: Ie.trueMark,
-        judge_false_label: Ie.falseMark,
-        total_points: pe,
-        point_overrides: Io(),
-        ...r ? { llm: K } : {}
+        markdown_content: _,
+        answers: te,
+        judge_true_label: Me.trueMark,
+        judge_false_label: Me.falseMark,
+        total_points: Be,
+        point_overrides: fo(),
+        ...u ? { llm: K } : {}
       });
-      if (I.data) {
-        const A = I.data.items || [];
-        _e({
-          title: I.data.title || ye.title || (_ == null ? void 0 : _.title) || "测验",
-          total_score: Number(I.data.total_score || 0),
-          max_score: Number(I.data.max_score || 0),
-          items: A,
-          overall_evaluation: String(I.data.overall_evaluation || "")
+      if (h.data) {
+        const D = h.data.items || [];
+        Ge({
+          title: h.data.title || Re.title || (z == null ? void 0 : z.title) || "测验",
+          total_score: Number(h.data.total_score || 0),
+          max_score: Number(h.data.max_score || 0),
+          items: D,
+          overall_evaluation: String(h.data.overall_evaluation || "")
         });
-        const W = {};
-        if (A.forEach((b) => {
-          W[b.id] = b;
-        }), D(W), u && v) {
-          const b = Number(I.data.total_score || 0), k = Number(I.data.max_score || 0), p = k > 0 ? Math.round(b / k * 1e3) / 10 : 0;
-          let S = 0, He = 0, ue = 0;
-          const ie = R.map((X) => {
-            const O = W[X.id];
-            return O ? O.verdict === "correct" ? S++ : He++ : ue++, {
-              index: X.index,
-              type: X.type_label || X.type || "题目",
-              prompt: X.prompt,
-              user_answer: (Z[X.id] || "").trim(),
-              expected_answer: (O == null ? void 0 : O.ref_answer) || X.answer || "",
-              is_correct: (O == null ? void 0 : O.verdict) === "correct" ? !0 : (O == null ? void 0 : O.verdict) === "wrong" || (O == null ? void 0 : O.verdict) === "partial" ? !1 : void 0,
-              earned_score: (O == null ? void 0 : O.score) || 0,
-              max_score: (O == null ? void 0 : O.max_score) || X.points,
-              analysis: (O == null ? void 0 : O.ai_feedback) || (O == null ? void 0 : O.explanation) || X.explanation || ""
+        const Q = {};
+        if (D.forEach((B) => {
+          Q[B.id] = B;
+        }), R(Q), s && M) {
+          const B = Number(h.data.total_score || 0), A = Number(h.data.max_score || 0), d = A > 0 ? Math.round(B / A * 1e3) / 10 : 0;
+          let k = 0, ke = 0, Pe = 0;
+          const pe = q.map((Y) => {
+            const G = Q[Y.id];
+            return G ? G.verdict === "correct" ? k++ : ke++ : Pe++, {
+              index: Y.index,
+              type: Y.type_label || Y.type || "题目",
+              prompt: Y.prompt,
+              user_answer: (te[Y.id] || "").trim(),
+              expected_answer: (G == null ? void 0 : G.ref_answer) || Y.answer || "",
+              is_correct: (G == null ? void 0 : G.verdict) === "correct" ? !0 : (G == null ? void 0 : G.verdict) === "wrong" || (G == null ? void 0 : G.verdict) === "partial" ? !1 : void 0,
+              earned_score: (G == null ? void 0 : G.score) || 0,
+              max_score: (G == null ? void 0 : G.max_score) || Y.points,
+              analysis: (G == null ? void 0 : G.ai_feedback) || (G == null ? void 0 : G.explanation) || Y.explanation || ""
             };
-          }), oo = ie.map((X) => {
-            const O = X.is_correct === !0 ? "正确" : X.is_correct === !1 ? "错误" : "待评";
-            return `- 第${X.index}题 [${X.type}] ${O} (${X.earned_score}/${X.max_score}分)：${X.prompt}
-  学生作答：${X.user_answer || "（未作答）"} | 参考答案：${X.expected_answer}`;
+          }), no = pe.map((Y) => {
+            const G = Y.is_correct === !0 ? "正确" : Y.is_correct === !1 ? "错误" : "待评";
+            return `- 第${Y.index}题 [${Y.type}] ${G} (${Y.earned_score}/${Y.max_score}分)：${Y.prompt}
+  学生作答：${Y.user_answer || "（未作答）"} | 参考答案：${Y.expected_answer}`;
           });
-          await v(
+          await M(
             {
-              lesson_id: u.lessonId || "",
-              quiz_doc_id: u.quizDocId || (_ == null ? void 0 : _.id) || "",
-              quiz_title: I.data.title || u.quizTitle || ye.title || "随堂测验",
-              quiz_mode: ce === "step" ? "per_question" : "full_page",
-              earned_score: b,
-              total_score: k,
-              percent: p,
-              correct_count: S,
-              wrong_count: He,
-              manual_count: ue,
-              total_questions: R.length,
-              items: ie,
-              summary_md: oo.join(`
+              lesson_id: s.lessonId || "",
+              quiz_doc_id: s.quizDocId || (z == null ? void 0 : z.id) || "",
+              quiz_title: h.data.title || s.quizTitle || Re.title || "随堂测验",
+              quiz_mode: $ === "step" ? "per_question" : "full_page",
+              earned_score: B,
+              total_score: A,
+              percent: d,
+              correct_count: k,
+              wrong_count: ke,
+              manual_count: Pe,
+              total_questions: q.length,
+              items: pe,
+              summary_md: no.join(`
 `)
             },
-            u
+            s
           );
         }
       }
-      Ee.finish(o, "测验批改完成");
-    } catch (r) {
-      Ee.fail(o, (r == null ? void 0 : r.message) || "批改失败"), Oe(r.message || "批改失败");
+      We.finish(o, "测验批改完成");
+    } catch (u) {
+      We.fail(o, (u == null ? void 0 : u.message) || "批改失败"), Ne(u.message || "批改失败");
     } finally {
-      oe(!1);
+      se(!1);
     }
-  }, Go = async (o) => {
-    var I;
-    z(o.id), Oe("");
-    const r = Ee.start({ title: "AI 单题评阅", detail: `正在批改第 ${o.index} 题…` });
+  }, jo = async (o) => {
+    var h;
+    j(o.id), Ne("");
+    const u = We.start({ title: "AI 单题评阅", detail: `正在批改第 ${o.index} 题…` });
     try {
-      const A = !!(K.profile_id || K.model || K.thinking_level), b = (I = (await So.executeTool("quiz_engine", {
+      const D = !!(K.profile_id || K.model || K.thinking_level), B = (h = (await yo.executeTool("quiz_engine", {
         mode: "grade_one",
-        markdown_content: re,
+        markdown_content: _,
         question_id: o.id,
-        answers: { [o.id]: Z[o.id] || "" },
-        judge_true_label: Ie.trueMark,
-        judge_false_label: Ie.falseMark,
-        total_points: pe,
-        point_overrides: Io(),
-        ...A ? { llm: K } : {}
-      })).data) == null ? void 0 : I.item;
-      b && D((k) => ({ ...k, [o.id]: b })), Ee.finish(r, c("第 {{idx}} 题批改完成", "Graded question #{{idx}}", { idx: o.index }));
-    } catch (A) {
-      Ee.fail(r, (A == null ? void 0 : A.message) || c("单题批改失败", "Question grading failed")), Oe(A.message || c("单题批改失败", "Question grading failed"));
+        answers: { [o.id]: te[o.id] || "" },
+        judge_true_label: Me.trueMark,
+        judge_false_label: Me.falseMark,
+        total_points: Be,
+        point_overrides: fo(),
+        ...D ? { llm: K } : {}
+      })).data) == null ? void 0 : h.item;
+      B && R((A) => ({ ...A, [o.id]: B })), We.finish(u, t("第 {{idx}} 题批改完成", "Graded question #{{idx}}", { idx: o.index }));
+    } catch (D) {
+      We.fail(u, (D == null ? void 0 : D.message) || t("单题批改失败", "Question grading failed")), Ne(D.message || t("单题批改失败", "Question grading failed"));
     } finally {
-      z("");
+      j("");
     }
-  }, No = () => {
-    const o = _ || (C ? {
-      id: C.id,
-      title: C.title,
-      book_id: C.book_id,
-      group_name: C.group_name,
-      path: C.path,
-      storage: C.storage
+  }, Ko = () => {
+    const o = z || (m ? {
+      id: m.id,
+      title: m.title,
+      book_id: m.book_id,
+      group_name: m.group_name,
+      path: m.path,
+      storage: m.storage
     } : {
-      title: (T == null ? void 0 : T.title) || ye.title || "测验试题",
+      title: (O == null ? void 0 : O.title) || Re.title || "测验试题",
       book_id: "",
       group_name: "",
       path: "",
       storage: "local"
-    }), r = (o.title || "测验").replace(/\.md$/i, ""), I = wo(), A = `${r}-测试结果-${I}`, W = /* @__PURE__ */ new Map();
-    T == null || T.items.forEach((p) => W.set(p.id, p));
-    const b = T && T.max_score > 0 ? (T.total_score / T.max_score * 100).toFixed(1) : "0.0", k = [
-      `# ${A}`,
+    }), u = (o.title || "测验").replace(/\.md$/i, ""), h = Mo(), D = `${u}-测试结果-${h}`, Q = /* @__PURE__ */ new Map();
+    O == null || O.items.forEach((d) => Q.set(d.id, d));
+    const B = O && O.max_score > 0 ? (O.total_score / O.max_score * 100).toFixed(1) : "0.0", A = [
+      `# ${D}`,
       "",
-      `- **原测验文档**：${r}`,
-      `- **测验模式**：${ce === "step" ? "分题实时测验" : "全页集中测验"}`,
+      `- **原测验文档**：${u}`,
+      `- **测验模式**：${$ === "step" ? "分题实时测验" : "全页集中测验"}`,
       `- **测试时间**：${(/* @__PURE__ */ new Date()).toLocaleString("zh-CN", { hour12: !1 })}`,
-      `- **最终得分**：**${T == null ? void 0 : T.total_score.toFixed(1)} / ${T == null ? void 0 : T.max_score.toFixed(1)}**（得分率 ${b}%）`,
+      `- **最终得分**：**${O == null ? void 0 : O.total_score.toFixed(1)} / ${O == null ? void 0 : O.max_score.toFixed(1)}**（得分率 ${B}%）`,
       ""
     ];
-    return T != null && T.overall_evaluation && k.push("## AI 综合评价", "", T.overall_evaluation.trim(), ""), k.push("## 逐题作答记录与解析", ""), R.forEach((p) => {
-      const S = W.get(p.id), He = S ? S.verdict === "correct" ? "正确" : S.verdict === "partial" ? "部分正确" : "待改进" : "未判分", ue = (Z[p.id] || "").trim() || "（未作答）";
-      k.push(`### 第 ${p.index} 题 · [${p.type_label}] · ${He}（${S ? `${S.score.toFixed(1)}/${S.max_score}` : `${p.points}分`}）`), k.push(""), k.push(p.prompt), p.left_items && p.left_items.length > 0 && (k.push(""), p.left_items.forEach((ie) => k.push(`- ${ie.key}. ${ie.text}`))), p.right_items && p.right_items.length > 0 && p.right_items.forEach((ie) => k.push(`- ${ie.key}. ${ie.text}`)), p.options && p.options.length > 0 && (k.push(""), p.options.forEach((ie) => k.push(`- ${ie.key}. ${ie.text}`))), k.push(""), k.push(`- **你的作答**：${ue}`), k.push(`- **参考答案**：${(S == null ? void 0 : S.ref_answer) || p.answer || "详见解析"}`), S != null && S.ai_feedback && k.push(`- **AI 评分点评**：${S.ai_feedback}`), (S != null && S.explanation || p.explanation) && k.push(`- **详细解析**：${(S == null ? void 0 : S.explanation) || p.explanation}`), k.push("");
-    }), { resultTitle: A, md: k.join(`
+    return O != null && O.overall_evaluation && A.push("## AI 综合评价", "", O.overall_evaluation.trim(), ""), A.push("## 逐题作答记录与解析", ""), q.forEach((d) => {
+      const k = Q.get(d.id), ke = k ? k.verdict === "correct" ? "正确" : k.verdict === "partial" ? "部分正确" : "待改进" : "未判分", Pe = (te[d.id] || "").trim() || "（未作答）";
+      A.push(`### 第 ${d.index} 题 · [${d.type_label}] · ${ke}（${k ? `${k.score.toFixed(1)}/${k.max_score}` : `${d.points}分`}）`), A.push(""), A.push(d.prompt), d.left_items && d.left_items.length > 0 && (A.push(""), d.left_items.forEach((pe) => A.push(`- ${pe.key}. ${pe.text}`))), d.right_items && d.right_items.length > 0 && d.right_items.forEach((pe) => A.push(`- ${pe.key}. ${pe.text}`)), d.options && d.options.length > 0 && (A.push(""), d.options.forEach((pe) => A.push(`- ${pe.key}. ${pe.text}`))), A.push(""), A.push(`- **你的作答**：${Pe}`), A.push(`- **参考答案**：${(k == null ? void 0 : k.ref_answer) || d.answer || "详见解析"}`), k != null && k.ai_feedback && A.push(`- **AI 评分点评**：${k.ai_feedback}`), (k != null && k.explanation || d.explanation) && A.push(`- **详细解析**：${(k == null ? void 0 : k.explanation) || d.explanation}`), A.push("");
+    }), { resultTitle: D, md: A.join(`
 `), source: o };
-  }, Wo = async () => {
-    if (T) {
-      Ne(!0);
+  }, Qo = async () => {
+    if (O) {
+      po(!0);
       try {
-        const { resultTitle: o, md: r, source: I } = No();
-        await m(I, o, r), be(c("已保存至同目录：《{{title}}》", 'Saved to same folder: "{{title}}"', { title: o })), ne.toast(c("测试结果已保存到同目录：《{{title}}》", 'Quiz results saved: "{{title}}"', { title: o }), "success");
+        const { resultTitle: o, md: u, source: h } = Ko();
+        await w(h, o, u), ze(t("已保存至同目录：《{{title}}》", 'Saved to same folder: "{{title}}"', { title: o })), le.toast(t("测试结果已保存到同目录：《{{title}}》", 'Quiz results saved: "{{title}}"', { title: o }), "success");
       } catch (o) {
-        ne.toast(o.message || c("保存测试结果失败", "Failed to save quiz results"), "error");
+        le.toast(o.message || t("保存测试结果失败", "Failed to save quiz results"), "error");
       } finally {
-        Ne(!1);
+        po(!1);
       }
     }
-  }, Qe = /* @__PURE__ */ new Map();
-  Object.values(ve).forEach((o) => Qe.set(o.id, o)), T == null || T.items.forEach((o) => Qe.set(o.id, o));
-  const ho = J(() => {
-    const o = Object.values(ve), r = o.reduce((I, A) => I + A.score, 0);
+  }, Ye = /* @__PURE__ */ new Map();
+  Object.values(qe).forEach((o) => Ye.set(o.id, o)), O == null || O.items.forEach((o) => Ye.set(o.id, o));
+  const ko = re(() => {
+    const o = Object.values(qe), u = o.reduce((h, D) => h + D.score, 0);
     return {
       gradedCount: o.length,
-      earned: Math.round(r * 10) / 10
+      earned: Math.round(u * 10) / 10
     };
-  }, [ve]), Co = J(() => {
-    const o = c("云端", "Cloud"), r = c("本地", "Local");
-    if (!_) return C ? c("当前目录（{{storage}}）", "Current folder ({{storage}})", { storage: C.storage === "cloud" ? o : r }) : c("本地根目录", "Local Root");
-    const I = _.book_id ? eo.get(_.book_id) || c("所属书籍", "Book") : c("根目录", "Root"), A = _.group_name ? ` / ${_.group_name}` : "";
-    return `${_.storage === "cloud" ? o : r} · ${I}${A}`;
-  }, [_, C, eo, c]), Vo = J(() => {
-    if (ce === "step" && R.length > 0) {
-      const o = Math.min(Math.max(0, ae), R.length - 1);
-      return [R[o]];
+  }, [qe]), bo = re(() => {
+    const o = t("云端", "Cloud"), u = t("本地", "Local");
+    if (!z) return m ? t("当前目录（{{storage}}）", "Current folder ({{storage}})", { storage: m.storage === "cloud" ? o : u }) : t("本地根目录", "Local Root");
+    const h = z.book_id ? io.get(z.book_id) || t("所属书籍", "Book") : t("根目录", "Root"), D = z.group_name ? ` / ${z.group_name}` : "";
+    return `${z.storage === "cloud" ? o : u} · ${h}${D}`;
+  }, [z, m, io, t]), Zo = re(() => {
+    if ($ === "step" && q.length > 0) {
+      const o = Math.min(Math.max(0, he), q.length - 1);
+      return [q[o]];
     }
-    return R;
-  }, [ce, R, ae]);
-  return /* @__PURE__ */ a($o, { children: [
-    u && /* @__PURE__ */ a(
+    return q;
+  }, [$, q, he]);
+  return /* @__PURE__ */ a(Jo, { children: [
+    s && /* @__PURE__ */ a(
       "div",
       {
         className: "msg-bubble",
@@ -6575,15 +7061,15 @@ const yi = ({
         },
         children: [
           /* @__PURE__ */ a("span", { style: { fontSize: 12.5 }, children: [
-            c("正在作答来自 1对1 教学课程《", 'Taking quiz for 1-on-1 course "'),
-            /* @__PURE__ */ n("strong", { children: u.courseTitle }),
-            u.lessonTitle ? ` · ${u.lessonTitle}` : "",
-            c("》的随堂测验，交卷批改后将自动回传结果并由 AI 导师流式逐题诊断。", '". Results will be sent back to your AI tutor upon submission.')
+            t("正在作答来自 1对1 教学课程《", 'Taking quiz for 1-on-1 course "'),
+            /* @__PURE__ */ i("strong", { children: s.courseTitle }),
+            s.lessonTitle ? ` · ${s.lessonTitle}` : "",
+            t("》的随堂测验，交卷批改后将自动回传结果并由 AI 导师流式逐题诊断。", '". Results will be sent back to your AI tutor upon submission.')
           ] }),
-          G && /* @__PURE__ */ a("button", { type: "button", className: "btn btn-sm", onClick: G, children: [
-            /* @__PURE__ */ n(fo, { size: 13 }),
+          W && /* @__PURE__ */ a("button", { type: "button", className: "btn btn-sm", onClick: W, children: [
+            /* @__PURE__ */ i(wo, { size: 13 }),
             " ",
-            c("返回 1对1 课堂", "Back to Teaching")
+            t("返回 1对1 课堂", "Back to Teaching")
           ] })
         ]
       }
@@ -6591,127 +7077,127 @@ const yi = ({
     /* @__PURE__ */ a("div", { className: "msg-bubble", style: { alignSelf: "stretch", display: "flex", flexDirection: "column", gap: 10 }, children: [
       /* @__PURE__ */ a("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }, children: [
         /* @__PURE__ */ a("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", flex: "1 1 280px" }, children: [
-          /* @__PURE__ */ n(Zo, { size: 16, color: "var(--accent)" }),
+          /* @__PURE__ */ i(ri, { size: 16, color: "var(--accent)" }),
           /* @__PURE__ */ a(
-            mo,
+            Po,
             {
               className: "select",
               style: { flex: "1 1 210px", maxWidth: 340 },
-              sheetTitle: c("导入知识库测验文档", "Import Quiz from Library"),
+              sheetTitle: t("导入知识库测验文档", "Import Quiz from Library"),
               value: g,
-              disabled: fe,
-              onChange: (o) => void Eo(o.target.value),
+              disabled: f,
+              onChange: (o) => void $o(o.target.value),
               children: [
-                /* @__PURE__ */ n("option", { value: "", children: Me && Ke.length === 0 ? c("正在筛选符合测验规范的文档...", "Scanning quiz documents...") : Ke.length === 0 ? c("暂无符合测验格式规范的文档...", "No matching quiz documents found...") : c("选择知识库测验文档导入 ({{count}})...", "Select quiz document ({{count}})...", { count: Ke.length }) }),
-                Ke.map((o) => {
-                  const r = o.book_id ? eo.get(o.book_id) : "", I = o.storage === "cloud" ? c("云端", "Cloud") : c("本地", "Local"), A = r ? `${r}${o.group_name ? `/${o.group_name}` : ""} · ` : "";
+                /* @__PURE__ */ i("option", { value: "", children: ae && Je.length === 0 ? t("正在筛选符合测验规范的文档...", "Scanning quiz documents...") : Je.length === 0 ? t("暂无符合测验格式规范的文档...", "No matching quiz documents found...") : t("选择知识库测验文档导入 ({{count}})...", "Select quiz document ({{count}})...", { count: Je.length }) }),
+                Je.map((o) => {
+                  const u = o.book_id ? io.get(o.book_id) : "", h = o.storage === "cloud" ? t("云端", "Cloud") : t("本地", "Local"), D = u ? `${u}${o.group_name ? `/${o.group_name}` : ""} · ` : "";
                   return /* @__PURE__ */ a("option", { value: o.id, children: [
                     "[",
-                    I,
+                    h,
                     "] ",
-                    A,
+                    D,
                     o.title
                   ] }, o.id);
                 })
               ]
             }
           ),
-          C && (Y || !no(C, F)) && /* @__PURE__ */ a("button", { className: "btn btn-sm", disabled: fe, onClick: () => void Lo(C), children: [
-            /* @__PURE__ */ n(Yo, { size: 13 }),
+          m && (ne || !ro(m, F)) && /* @__PURE__ */ a("button", { className: "btn btn-sm", disabled: f, onClick: () => void Co(m), children: [
+            /* @__PURE__ */ i(li, { size: 13 }),
             " ",
-            c("导入当前文档", "Import Current")
+            t("导入当前文档", "Import Current")
           ] }),
           /* @__PURE__ */ a(
             "button",
             {
               className: "btn btn-sm",
-              onClick: () => i(
-                `请在知识库中帮我创建一份符合测验格式规范的 Markdown+LaTeX 测验文档（顶部标注 \`> 总分: 100\` 与 \`> 判断标志: ${Ie.trueMark}/${Ie.falseMark}\`，题型可涵盖 \`[单选 · 10分]\`、\`[多选]\`、\`[判断 · 10分]\`（使用 ${Ie.trueMark} 与 ${Ie.falseMark} 作为答案）、\`[填空]\`、\`[连线]\`（多对多 \`L1->R1,R2\`）、\`[M选N]\`、\`[排序]\`、\`[论述]\`，附 \`> 答案:\` 与 \`> 解析:\`）。`
+              onClick: () => n(
+                `请在知识库中帮我创建一份符合测验格式规范的 Markdown+LaTeX 测验文档（顶部标注 \`> 总分: 100\` 与 \`> 判断标志: ${Me.trueMark}/${Me.falseMark}\`，题型可涵盖 \`[单选 · 10分]\`、\`[多选]\`、\`[判断 · 10分]\`（使用 ${Me.trueMark} 与 ${Me.falseMark} 作为答案）、\`[填空]\`、\`[连线]\`（多对多 \`L1->R1,R2\`）、\`[M选N]\`、\`[排序]\`、\`[论述]\`，附 \`> 答案:\` 与 \`> 解析:\`）。`
               ),
               children: [
-                /* @__PURE__ */ n(ri, { size: 13 }),
+                /* @__PURE__ */ i(gi, { size: 13 }),
                 " ",
-                c("AI 出题", "AI Generate Quiz")
+                t("AI 出题", "AI Generate Quiz")
               ]
             }
           ),
           /* @__PURE__ */ a(
-            mo,
+            Po,
             {
               className: "select",
               style: { width: "auto", minWidth: 126, fontSize: 12.5, padding: "4px 8px" },
-              sheetTitle: c("判断题判断标志", "True/False Labels"),
-              value: Le,
-              onChange: (o) => x(o.target.value),
-              title: c("自定义判断题判断标志", "Customize True/False labels"),
-              "aria-label": c("判断题判断标志", "True/False Labels"),
+              sheetTitle: t("判断题判断标志", "True/False Labels"),
+              value: xe,
+              onChange: (o) => N(o.target.value),
+              title: t("自定义判断题判断标志", "Customize True/False labels"),
+              "aria-label": t("判断题判断标志", "True/False Labels"),
               children: [
-                Je.map((o) => /* @__PURE__ */ n("option", { value: o.id, children: c("判断：{{label}}", "Judge: {{label}}", { label: c(o.label) }) }, o.id)),
-                /* @__PURE__ */ n("option", { value: "custom", children: c("判断：自定义", "Judge: Custom") })
+                eo.map((o) => /* @__PURE__ */ i("option", { value: o.id, children: t("判断：{{label}}", "Judge: {{label}}", { label: t(o.label) }) }, o.id)),
+                /* @__PURE__ */ i("option", { value: "custom", children: t("判断：自定义", "Judge: Custom") })
               ]
             }
           ),
-          Le === "custom" && /* @__PURE__ */ a("div", { style: { display: "inline-flex", alignItems: "center", gap: 4 }, children: [
-            /* @__PURE__ */ n(
+          xe === "custom" && /* @__PURE__ */ a("div", { style: { display: "inline-flex", alignItems: "center", gap: 4 }, children: [
+            /* @__PURE__ */ i(
               "input",
               {
                 className: "input mono",
                 style: { width: 58, padding: "4px 6px", fontSize: 12, textAlign: "center" },
-                value: L,
+                value: I,
                 maxLength: 12,
-                onChange: (o) => Q(o.target.value),
-                placeholder: c("真(✓)", "True"),
-                title: c("“正确/真”自定义标志", "Custom True label")
+                onChange: (o) => ce(o.target.value),
+                placeholder: t("真(✓)", "True"),
+                title: t("“正确/真”自定义标志", "Custom True label")
               }
             ),
-            /* @__PURE__ */ n("span", { style: { fontSize: 12, color: "var(--text-faint)" }, children: "/" }),
-            /* @__PURE__ */ n(
+            /* @__PURE__ */ i("span", { style: { fontSize: 12, color: "var(--text-faint)" }, children: "/" }),
+            /* @__PURE__ */ i(
               "input",
               {
                 className: "input mono",
                 style: { width: 58, padding: "4px 6px", fontSize: 12, textAlign: "center" },
-                value: ee,
+                value: de,
                 maxLength: 12,
-                onChange: (o) => te(o.target.value),
-                placeholder: c("假(✗)", "False"),
-                title: c("“错误/假”自定义标志", "Custom False label")
+                onChange: (o) => Se(o.target.value),
+                placeholder: t("假(✗)", "False"),
+                title: t("“错误/假”自定义标志", "Custom False label")
               }
             )
           ] }),
-          /* @__PURE__ */ a("button", { className: "btn btn-sm btn-ghost", onClick: () => Ue((o) => !o), children: [
-            /* @__PURE__ */ n(oi, { size: 13 }),
+          /* @__PURE__ */ a("button", { className: "btn btn-sm btn-ghost", onClick: () => oe((o) => !o), children: [
+            /* @__PURE__ */ i(di, { size: 13 }),
             " ",
-            c("格式规范", "Format Spec")
+            t("格式规范", "Format Spec")
           ] })
         ] }),
-        R.length > 0 && /* @__PURE__ */ a("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }, children: [
-          /* @__PURE__ */ n(
-            si,
+        q.length > 0 && /* @__PURE__ */ a("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }, children: [
+          /* @__PURE__ */ i(
+            wi,
             {
               compact: !0,
-              ownerKey: E,
+              ownerKey: V,
               featureKey: "quiz",
               value: K,
-              onChange: de
+              onChange: ge
             }
           ),
           /* @__PURE__ */ a("div", { className: "segmented-tabs", style: { display: "inline-flex", background: "var(--bg-elevated)", padding: 2, borderRadius: 8, border: "1px solid var(--border)" }, children: [
-            /* @__PURE__ */ n(
+            /* @__PURE__ */ i(
               "button",
               {
                 type: "button",
-                className: `btn btn-sm ${ce === "full" ? "btn-primary" : "btn-ghost"}`,
-                onClick: () => me("full"),
-                children: c("全页测验", "Full Page")
+                className: `btn btn-sm ${$ === "full" ? "btn-primary" : "btn-ghost"}`,
+                onClick: () => fe("full"),
+                children: t("全页测验", "Full Page")
               }
             ),
-            /* @__PURE__ */ n(
+            /* @__PURE__ */ i(
               "button",
               {
                 type: "button",
-                className: `btn btn-sm ${ce === "step" ? "btn-primary" : "btn-ghost"}`,
-                onClick: () => me("step"),
-                children: c("分题测验", "Step-by-Step")
+                className: `btn btn-sm ${$ === "step" ? "btn-primary" : "btn-ghost"}`,
+                onClick: () => fe("step"),
+                children: t("分题测验", "Step-by-Step")
               }
             )
           ] }),
@@ -6719,12 +7205,12 @@ const yi = ({
             "button",
             {
               type: "button",
-              className: `btn btn-sm ${Ge ? "btn-primary" : ""}`,
-              onClick: () => je((o) => !o),
+              className: `btn btn-sm ${be ? "btn-primary" : ""}`,
+              onClick: () => _e((o) => !o),
               children: [
-                /* @__PURE__ */ n(ci, { size: 13 }),
+                /* @__PURE__ */ i(hi, { size: 13 }),
                 " ",
-                c("分数调配 ({{pts}}分)", "Points ({{pts}})", { pts: pe })
+                t("分数调配 ({{pts}}分)", "Points ({{pts}})", { pts: Be })
               ]
             }
           ),
@@ -6734,23 +7220,23 @@ const yi = ({
               type: "button",
               className: "btn btn-sm",
               onClick: () => {
-                N({}), D({}), _e(null), Oe(""), be(""), le(0);
+                X({}), R({}), Ge(null), Ne(""), ze(""), ue(0);
               },
               children: [
-                /* @__PURE__ */ n(ni, { size: 13 }),
+                /* @__PURE__ */ i(pi, { size: 13 }),
                 " ",
-                c("重做", "Reset")
+                t("重做", "Reset")
               ]
             }
           ),
-          /* @__PURE__ */ a("button", { type: "button", className: "btn btn-sm btn-primary", disabled: $, onClick: () => void go(), children: [
-            /* @__PURE__ */ n(io, { size: 13 }),
+          /* @__PURE__ */ a("button", { type: "button", className: "btn btn-sm btn-primary", disabled: J, onClick: () => void So(), children: [
+            /* @__PURE__ */ i(co, { size: 13 }),
             " ",
-            $ ? c("批改评阅中...", "Grading...") : ce === "step" ? c("汇总整卷总结", "Summarize Quiz") : c("提交交卷 ({{count}} 题)", "Submit ({{count}} Qs)", { count: R.length })
+            J ? t("批改评阅中...", "Grading...") : $ === "step" ? t("汇总整卷总结", "Summarize Quiz") : t("提交交卷 ({{count}} 题)", "Submit ({{count}} Qs)", { count: q.length })
           ] })
         ] })
       ] }),
-      Ge && R.length > 0 && /* @__PURE__ */ a(
+      be && q.length > 0 && /* @__PURE__ */ a(
         "div",
         {
           style: {
@@ -6764,8 +7250,8 @@ const yi = ({
           },
           children: [
             /* @__PURE__ */ a("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
-              /* @__PURE__ */ n("span", { style: { fontSize: 12.5, fontWeight: 600 }, children: c("试卷总分调配", "Total Score Allocation") }),
-              /* @__PURE__ */ n(
+              /* @__PURE__ */ i("span", { style: { fontSize: 12.5, fontWeight: 600 }, children: t("试卷总分调配", "Total Score Allocation") }),
+              /* @__PURE__ */ i(
                 "input",
                 {
                   type: "number",
@@ -6773,21 +7259,21 @@ const yi = ({
                   step: 1,
                   className: "input mono",
                   style: { width: 92, padding: "4px 8px" },
-                  value: Be,
-                  onChange: (o) => ke(o.target.value),
+                  value: me,
+                  onChange: (o) => we(o.target.value),
                   placeholder: "100"
                 }
               ),
-              /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", onClick: () => po(!1), children: c("按权重缩放到总分", "Scale Proportionally") }),
-              /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", onClick: () => po(!0), children: c("全部题目均分", "Distribute Equally") }),
+              /* @__PURE__ */ i("button", { type: "button", className: "btn btn-sm", onClick: () => mo(!1), children: t("按权重缩放到总分", "Scale Proportionally") }),
+              /* @__PURE__ */ i("button", { type: "button", className: "btn btn-sm", onClick: () => mo(!0), children: t("全部题目均分", "Distribute Equally") }),
               /* @__PURE__ */ a("span", { style: { fontSize: 12, color: "var(--text-muted)", marginLeft: "auto" }, children: [
-                c("当前合计：", "Current total: "),
-                /* @__PURE__ */ n("strong", { children: pe }),
+                t("当前合计：", "Current total: "),
+                /* @__PURE__ */ i("strong", { children: Be }),
                 " ",
-                c("分", "pts")
+                t("分", "pts")
               ] })
             ] }),
-            /* @__PURE__ */ n("div", { style: { display: "flex", flexWrap: "wrap", gap: 6 }, children: R.map((o) => /* @__PURE__ */ a(
+            /* @__PURE__ */ i("div", { style: { display: "flex", flexWrap: "wrap", gap: 6 }, children: q.map((o) => /* @__PURE__ */ a(
               "label",
               {
                 style: {
@@ -6805,21 +7291,21 @@ const yi = ({
                     "#",
                     o.index
                   ] }),
-                  /* @__PURE__ */ n(
+                  /* @__PURE__ */ i(
                     "input",
                     {
                       type: "number",
                       min: 0.5,
                       step: 0.5,
                       value: o.points,
-                      onChange: (r) => {
-                        const I = Number(r.target.value);
-                        I > 0 && Pe((A) => ({ ...A, [o.id]: I }));
+                      onChange: (u) => {
+                        const h = Number(u.target.value);
+                        h > 0 && De((D) => ({ ...D, [o.id]: h }));
                       },
                       style: { width: 50, background: "transparent", border: "none", color: "var(--accent)", fontWeight: 600, textAlign: "right" }
                     }
                   ),
-                  /* @__PURE__ */ n("span", { children: c("分", "pts") })
+                  /* @__PURE__ */ i("span", { children: t("分", "pts") })
                 ]
               },
               o.id
@@ -6827,32 +7313,32 @@ const yi = ({
           ]
         }
       ),
-      _ && /* @__PURE__ */ a("div", { style: { fontSize: 12, color: "var(--text-muted)", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }, children: [
+      z && /* @__PURE__ */ a("div", { style: { fontSize: 12, color: "var(--text-muted)", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }, children: [
         /* @__PURE__ */ a("span", { children: [
-          c("已导入试题：", "Imported: "),
-          /* @__PURE__ */ n("strong", { style: { color: "var(--text)" }, children: _.title }),
+          t("已导入试题：", "Imported: "),
+          /* @__PURE__ */ i("strong", { style: { color: "var(--text)" }, children: z.title }),
           " · ",
-          c("{{q}} 道题目 · 总分 {{pts}} 分", "{{q}} questions · {{pts}} pts", { q: R.length, pts: pe })
+          t("{{q}} 道题目 · 总分 {{pts}} 分", "{{q}} questions · {{pts}} pts", { q: q.length, pts: Be })
         ] }),
-        /* @__PURE__ */ n("span", { children: c("结果保存目录：{{loc}}", "Save location: {{loc}}", { loc: Co }) })
+        /* @__PURE__ */ i("span", { children: t("结果保存目录：{{loc}}", "Save location: {{loc}}", { loc: bo }) })
       ] }),
-      ce === "step" && R.length > 0 && /* @__PURE__ */ a("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, paddingTop: 4, borderTop: "1px solid var(--border)" }, children: [
-        /* @__PURE__ */ n("div", { style: { display: "flex", flexWrap: "wrap", gap: 5 }, children: R.map((o, r) => {
-          const I = Qe.get(o.id), A = !!(Z[o.id] || "").trim(), W = r === ae;
-          let b = "transparent", k = W ? "var(--accent)" : "var(--border)", p = "var(--text)";
-          return (I == null ? void 0 : I.verdict) === "correct" ? (b = "var(--ok-dim)", k = "var(--ok)", p = "var(--ok)") : (I == null ? void 0 : I.verdict) === "partial" ? (b = "var(--accent-dim)", k = "var(--accent)", p = "var(--accent)") : (I == null ? void 0 : I.verdict) === "wrong" ? (b = "var(--danger-dim)", k = "var(--danger)", p = "var(--danger)") : A && (b = "var(--accent-dim)"), /* @__PURE__ */ n(
+      $ === "step" && q.length > 0 && /* @__PURE__ */ a("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, paddingTop: 4, borderTop: "1px solid var(--border)" }, children: [
+        /* @__PURE__ */ i("div", { style: { display: "flex", flexWrap: "wrap", gap: 5 }, children: q.map((o, u) => {
+          const h = Ye.get(o.id), D = !!(te[o.id] || "").trim(), Q = u === he;
+          let B = "transparent", A = Q ? "var(--accent)" : "var(--border)", d = "var(--text)";
+          return (h == null ? void 0 : h.verdict) === "correct" ? (B = "var(--ok-dim)", A = "var(--ok)", d = "var(--ok)") : (h == null ? void 0 : h.verdict) === "partial" ? (B = "var(--accent-dim)", A = "var(--accent)", d = "var(--accent)") : (h == null ? void 0 : h.verdict) === "wrong" ? (B = "var(--danger-dim)", A = "var(--danger)", d = "var(--danger)") : D && (B = "var(--accent-dim)"), /* @__PURE__ */ i(
             "button",
             {
               type: "button",
-              onClick: () => le(r),
+              onClick: () => ue(u),
               style: {
                 minWidth: 28,
                 height: 28,
                 padding: "0 7px",
                 borderRadius: 7,
-                border: `1.5px solid ${k}`,
-                background: W && !I ? "var(--accent)" : b,
-                color: W && !I ? "#fff" : p,
+                border: `1.5px solid ${A}`,
+                background: Q && !h ? "var(--accent)" : B,
+                color: Q && !h ? "#fff" : d,
                 fontWeight: 600,
                 fontSize: 12,
                 cursor: "pointer"
@@ -6863,23 +7349,23 @@ const yi = ({
           );
         }) }),
         /* @__PURE__ */ a("div", { style: { fontSize: 12.5, color: "var(--text-muted)" }, children: [
-          c("分题进度：", "Progress: "),
+          t("分题进度：", "Progress: "),
           /* @__PURE__ */ a("strong", { style: { color: "var(--accent)" }, children: [
-            ho.gradedCount,
+            ko.gradedCount,
             "/",
-            R.length
+            q.length
           ] }),
           " ",
-          c("已判分 · 已得", "graded · Earned"),
+          t("已判分 · 已得", "graded · Earned"),
           " ",
-          /* @__PURE__ */ n("strong", { style: { color: "var(--ok)" }, children: ho.earned.toFixed(1) }),
+          /* @__PURE__ */ i("strong", { style: { color: "var(--ok)" }, children: ko.earned.toFixed(1) }),
           " / ",
-          pe,
+          Be,
           " ",
-          c("分", "pts")
+          t("分", "pts")
         ] })
       ] }),
-      ze && /* @__PURE__ */ a(
+      ee && /* @__PURE__ */ a(
         "div",
         {
           style: {
@@ -6891,8 +7377,8 @@ const yi = ({
             lineHeight: 1.6
           },
           children: [
-            /* @__PURE__ */ n("div", { style: { fontWeight: 600, marginBottom: 4 }, children: c("知识库测验文档格式规范（支持 8 类题型、自定义分值与总分）", "Quiz Markdown Format Spec (8 question types & custom scoring)") }),
-            /* @__PURE__ */ n("pre", { className: "mono", style: { margin: 0, whiteSpace: "pre-wrap", fontSize: 11.5 }, children: `# 测验标题
+            /* @__PURE__ */ i("div", { style: { fontWeight: 600, marginBottom: 4 }, children: t("知识库测验文档格式规范（支持 8 类题型、自定义分值与总分）", "Quiz Markdown Format Spec (8 question types & custom scoring)") }),
+            /* @__PURE__ */ i("pre", { className: "mono", style: { margin: 0, whiteSpace: "pre-wrap", fontSize: 11.5 }, children: `# 测验标题
 > 总分: 100
 > 判断标志: √ / ×    （可选 T/F、Y/N、对/错、正确/错误、True/False 或任意自定义符号）
 
@@ -6922,8 +7408,8 @@ const yi = ({
         }
       )
     ] }),
-    qe && /* @__PURE__ */ n("div", { style: { color: "var(--danger)", fontSize: 13 }, children: qe }),
-    T && /* @__PURE__ */ a(
+    Io && /* @__PURE__ */ i("div", { style: { color: "var(--danger)", fontSize: 13 }, children: Io }),
+    O && /* @__PURE__ */ a(
       "div",
       {
         className: "msg-bubble",
@@ -6937,35 +7423,35 @@ const yi = ({
         children: [
           /* @__PURE__ */ a("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }, children: [
             /* @__PURE__ */ a("div", { children: [
-              /* @__PURE__ */ n("strong", { children: c("《{{title}}》测验结果", '"{{title}}" Quiz Results', { title: T.title }) }),
+              /* @__PURE__ */ i("strong", { children: t("《{{title}}》测验结果", '"{{title}}" Quiz Results', { title: O.title }) }),
               /* @__PURE__ */ a("div", { style: { fontSize: 12.5, color: "var(--text-muted)", marginTop: 2 }, children: [
-                c("目标位置：", "Target: "),
-                Co,
+                t("目标位置：", "Target: "),
+                bo,
                 " · ",
-                c("文件名：", "File: "),
-                ((_ == null ? void 0 : _.title) || T.title).replace(/\.md$/i, ""),
+                t("文件名：", "File: "),
+                ((z == null ? void 0 : z.title) || O.title).replace(/\.md$/i, ""),
                 "-",
-                c("测试结果", "Results"),
+                t("测试结果", "Results"),
                 "-",
-                wo()
+                Mo()
               ] })
             ] }),
             /* @__PURE__ */ a("div", { style: { display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }, children: [
               /* @__PURE__ */ a("div", { style: { fontSize: 20, fontWeight: 700, color: "var(--accent)" }, children: [
-                T.total_score.toFixed(1),
+                O.total_score.toFixed(1),
                 " / ",
-                T.max_score.toFixed(1),
+                O.max_score.toFixed(1),
                 " ",
-                c("分", "pts")
+                t("分", "pts")
               ] }),
-              /* @__PURE__ */ a("button", { className: "btn btn-sm btn-primary", disabled: Re, onClick: () => void Wo(), children: [
-                /* @__PURE__ */ n(ei, { size: 13 }),
+              /* @__PURE__ */ a("button", { className: "btn btn-sm btn-primary", disabled: Lo, onClick: () => void Qo(), children: [
+                /* @__PURE__ */ i(ui, { size: 13 }),
                 " ",
-                Re ? c("保存中...", "Saving...") : c("保存测试结果到同目录", "Save Results to Folder")
+                Lo ? t("保存中...", "Saving...") : t("保存测试结果到同目录", "Save Results to Folder")
               ] })
             ] })
           ] }),
-          T.overall_evaluation && /* @__PURE__ */ a(
+          O.overall_evaluation && /* @__PURE__ */ a(
             "div",
             {
               style: {
@@ -6977,50 +7463,50 @@ const yi = ({
                 lineHeight: 1.65
               },
               children: [
-                /* @__PURE__ */ n("strong", { style: { color: "var(--accent)" }, children: c("AI 综合评价：", "AI Overall Evaluation:") }),
-                /* @__PURE__ */ n("div", { style: { marginTop: 4 }, children: /* @__PURE__ */ n(ge, { content: T.overall_evaluation, theme: h }) })
+                /* @__PURE__ */ i("strong", { style: { color: "var(--accent)" }, children: t("AI 综合评价：", "AI Overall Evaluation:") }),
+                /* @__PURE__ */ i("div", { style: { marginTop: 4 }, children: /* @__PURE__ */ i(Fe, { content: O.overall_evaluation, theme: C }) })
               ]
             }
           ),
-          xe && /* @__PURE__ */ n("div", { style: { fontSize: 12.5, color: "var(--ok)" }, children: xe })
+          Ze && /* @__PURE__ */ i("div", { style: { fontSize: 12.5, color: "var(--ok)" }, children: Ze })
         ]
       }
     ),
-    re ? R.length === 0 ? /* @__PURE__ */ n("div", { className: "msg-bubble", style: { alignSelf: "stretch", color: "var(--danger)" }, children: c("当前导入文档未识别出符合规范的题目。可点击上方「格式规范」确认题号（如 `## 1. [单选] ...`）与 `> 答案:` 写法。", "No valid quiz questions found. Check Format Spec for heading & answer syntax.") }) : /* @__PURE__ */ n("div", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: Vo.map((o) => {
-      var A, W, b, k;
-      const r = Qe.get(o.id), I = Z[o.id] || "";
+    _ ? q.length === 0 ? /* @__PURE__ */ i("div", { className: "msg-bubble", style: { alignSelf: "stretch", color: "var(--danger)" }, children: t("当前导入文档未识别出符合规范的题目。可点击上方「格式规范」确认题号（如 `## 1. [单选] ...`）与 `> 答案:` 写法。", "No valid quiz questions found. Check Format Spec for heading & answer syntax.") }) : /* @__PURE__ */ i("div", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: Zo.map((o) => {
+      var D, Q, B, A;
+      const u = Ye.get(o.id), h = te[o.id] || "";
       return /* @__PURE__ */ a("div", { className: "msg-bubble", style: { alignSelf: "stretch" }, children: [
         /* @__PURE__ */ a("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, flexWrap: "wrap", gap: 8 }, children: [
           /* @__PURE__ */ a("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
-            /* @__PURE__ */ n("span", { className: "badge", children: o.type_label }),
-            /* @__PURE__ */ n("strong", { children: c("第 {{idx}} 题", "Question {{idx}}", { idx: o.index }) }),
+            /* @__PURE__ */ i("span", { className: "badge", children: o.type_label }),
+            /* @__PURE__ */ i("strong", { children: t("第 {{idx}} 题", "Question {{idx}}", { idx: o.index }) }),
             /* @__PURE__ */ a("span", { style: { fontSize: 12, color: "var(--text-faint)" }, children: [
               "(",
               o.points,
               " ",
-              c("分", "pts"),
+              t("分", "pts"),
               ")"
             ] })
           ] }),
-          /* @__PURE__ */ n("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: r && /* @__PURE__ */ a(
+          /* @__PURE__ */ i("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: u && /* @__PURE__ */ a(
             "span",
             {
-              className: `badge ${r.verdict === "correct" ? "badge-ok" : r.verdict === "partial" ? "" : "badge-danger"}`,
+              className: `badge ${u.verdict === "correct" ? "badge-ok" : u.verdict === "partial" ? "" : "badge-danger"}`,
               children: [
-                r.verdict === "correct" ? /* @__PURE__ */ n(Qo, { size: 12 }) : /* @__PURE__ */ n(ai, { size: 12 }),
+                u.verdict === "correct" ? /* @__PURE__ */ i(ni, { size: 12 }) : /* @__PURE__ */ i(mi, { size: 12 }),
                 " ",
-                r.verdict === "correct" ? c("正确", "Correct") : r.verdict === "partial" ? c("部分正确", "Partial") : c("待改进", "Needs Work"),
+                u.verdict === "correct" ? t("正确", "Correct") : u.verdict === "partial" ? t("部分正确", "Partial") : t("待改进", "Needs Work"),
                 " ·",
                 " ",
-                r.score.toFixed(1),
+                u.score.toFixed(1),
                 "/",
-                r.max_score
+                u.max_score
               ]
             }
           ) })
         ] }),
-        /* @__PURE__ */ n("div", { style: { marginBottom: 10 }, children: /* @__PURE__ */ n(ge, { content: o.prompt, theme: h }) }),
-        o.type === "single" && o.options && o.options.length > 0 && /* @__PURE__ */ n("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: o.options.map((p) => /* @__PURE__ */ a(
+        /* @__PURE__ */ i("div", { style: { marginBottom: 10 }, children: /* @__PURE__ */ i(Fe, { content: o.prompt, theme: C }) }),
+        o.type === "single" && o.options && o.options.length > 0 && /* @__PURE__ */ i("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: o.options.map((d) => /* @__PURE__ */ a(
           "label",
           {
             style: {
@@ -7029,43 +7515,43 @@ const yi = ({
               gap: 8,
               padding: "6px 10px",
               borderRadius: 8,
-              border: `1px solid ${I === p.key ? "var(--accent)" : "var(--border)"}`,
-              background: I === p.key ? "var(--accent-dim)" : "transparent",
+              border: `1px solid ${h === d.key ? "var(--accent)" : "var(--border)"}`,
+              background: h === d.key ? "var(--accent-dim)" : "transparent",
               cursor: "pointer"
             },
             children: [
-              /* @__PURE__ */ n(
+              /* @__PURE__ */ i(
                 "input",
                 {
                   type: "radio",
                   name: `quiz_${o.id}`,
-                  checked: I === p.key,
-                  onChange: () => N((S) => ({ ...S, [o.id]: p.key }))
+                  checked: h === d.key,
+                  onChange: () => X((k) => ({ ...k, [o.id]: d.key }))
                 }
               ),
               /* @__PURE__ */ a("strong", { style: { minWidth: 18 }, children: [
-                p.key,
+                d.key,
                 "."
               ] }),
-              /* @__PURE__ */ n("div", { style: { flex: 1 }, children: /* @__PURE__ */ n(ge, { content: p.text, theme: h }) })
+              /* @__PURE__ */ i("div", { style: { flex: 1 }, children: /* @__PURE__ */ i(Fe, { content: d.text, theme: C }) })
             ]
           },
-          p.key
+          d.key
         )) }),
         o.type === "judge" && (() => {
-          const p = Ie.trueMark, S = Ie.falseMark, He = Ae(I, p, S, o.options);
-          return /* @__PURE__ */ n("div", { style: { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }, children: [
-            { polarity: "true", mark: p, sub: "正确 / True" },
-            { polarity: "false", mark: S, sub: "错误 / False" }
-          ].map((ue) => {
-            const ie = He === ue.polarity, oo = ["正确", "错误", "对", "错", "是", "否", "true", "false"].includes(
-              ue.mark.toLowerCase()
+          const d = Me.trueMark, k = Me.falseMark, ke = Ue(h, d, k, o.options);
+          return /* @__PURE__ */ i("div", { style: { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }, children: [
+            { polarity: "true", mark: d, sub: "正确 / True" },
+            { polarity: "false", mark: k, sub: "错误 / False" }
+          ].map((Pe) => {
+            const pe = ke === Pe.polarity, no = ["正确", "错误", "对", "错", "是", "否", "true", "false"].includes(
+              Pe.mark.toLowerCase()
             );
             return /* @__PURE__ */ a(
               "button",
               {
                 type: "button",
-                onClick: () => N((X) => ({ ...X, [o.id]: ue.mark })),
+                onClick: () => X((Y) => ({ ...Y, [o.id]: Pe.mark })),
                 style: {
                   display: "flex",
                   alignItems: "center",
@@ -7073,25 +7559,25 @@ const yi = ({
                   gap: 10,
                   padding: "10px 14px",
                   borderRadius: 10,
-                  border: `1.5px solid ${ie ? "var(--accent)" : "var(--border)"}`,
-                  background: ie ? "var(--accent-dim)" : "var(--bg-elevated)",
-                  color: ie ? "var(--accent)" : "var(--text)",
+                  border: `1.5px solid ${pe ? "var(--accent)" : "var(--border)"}`,
+                  background: pe ? "var(--accent-dim)" : "var(--bg-elevated)",
+                  color: pe ? "var(--accent)" : "var(--text)",
                   fontWeight: 600,
                   fontSize: 15,
                   cursor: "pointer",
                   transition: "border-color 0.15s ease, background 0.15s ease"
                 },
                 children: [
-                  /* @__PURE__ */ n("span", { style: { fontSize: 17, fontWeight: 700 }, children: ue.mark }),
-                  !oo && /* @__PURE__ */ n("span", { style: { fontSize: 12, color: ie ? "var(--accent)" : "var(--text-muted)", fontWeight: 500 }, children: ue.polarity === "true" ? c("正确", "True") : c("错误", "False") })
+                  /* @__PURE__ */ i("span", { style: { fontSize: 17, fontWeight: 700 }, children: Pe.mark }),
+                  !no && /* @__PURE__ */ i("span", { style: { fontSize: 12, color: pe ? "var(--accent)" : "var(--text-muted)", fontWeight: 500 }, children: Pe.polarity === "true" ? t("正确", "True") : t("错误", "False") })
                 ]
               },
-              ue.polarity
+              Pe.polarity
             );
           }) });
         })(),
-        o.type === "multiple" && o.options && o.options.length > 0 && /* @__PURE__ */ n("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: o.options.map((p) => {
-          const S = I.split(",").includes(p.key);
+        o.type === "multiple" && o.options && o.options.length > 0 && /* @__PURE__ */ i("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: o.options.map((d) => {
+          const k = h.split(",").includes(d.key);
           return /* @__PURE__ */ a(
             "label",
             {
@@ -7101,73 +7587,169 @@ const yi = ({
                 gap: 8,
                 padding: "6px 10px",
                 borderRadius: 8,
-                border: `1px solid ${S ? "var(--accent)" : "var(--border)"}`,
-                background: S ? "var(--accent-dim)" : "transparent",
+                border: `1px solid ${k ? "var(--accent)" : "var(--border)"}`,
+                background: k ? "var(--accent-dim)" : "transparent",
                 cursor: "pointer"
               },
               children: [
-                /* @__PURE__ */ n("input", { type: "checkbox", checked: S, onChange: () => zo(o.id, p.key) }),
+                /* @__PURE__ */ i("input", { type: "checkbox", checked: k, onChange: () => Xo(o.id, d.key) }),
                 /* @__PURE__ */ a("strong", { style: { minWidth: 18 }, children: [
-                  p.key,
+                  d.key,
                   "."
                 ] }),
-                /* @__PURE__ */ n("div", { style: { flex: 1 }, children: /* @__PURE__ */ n(ge, { content: p.text, theme: h }) })
+                /* @__PURE__ */ i("div", { style: { flex: 1 }, children: /* @__PURE__ */ i(Fe, { content: d.text, theme: C }) })
               ]
             },
-            p.key
+            d.key
           );
         }) }),
-        o.type === "matching" && (((A = o.left_items) == null ? void 0 : A.length) || 0) > 0 && (((W = o.right_items) == null ? void 0 : W.length) || 0) > 0 && /* @__PURE__ */ n(
-          mi,
+        o.type === "matching" && (((D = o.left_items) == null ? void 0 : D.length) || 0) > 0 && (((Q = o.right_items) == null ? void 0 : Q.length) || 0) > 0 && /* @__PURE__ */ i(
+          _i,
           {
             questionId: o.id,
             leftItems: o.left_items || [],
             rightItems: o.right_items || [],
-            value: I,
-            theme: h,
-            onChange: (p) => N((S) => ({ ...S, [o.id]: p }))
+            value: h,
+            theme: C,
+            onChange: (d) => X((k) => ({ ...k, [o.id]: d }))
           }
         ),
-        o.type === "m_choose_n" && (((b = o.options) == null ? void 0 : b.length) || 0) > 0 && /* @__PURE__ */ n(
-          ki,
+        o.type === "m_choose_n" && (((B = o.options) == null ? void 0 : B.length) || 0) > 0 && /* @__PURE__ */ i(
+          qi,
           {
             options: o.options || [],
             slotCount: o.slot_count || 2,
             slots: o.slots || [],
-            value: I,
-            theme: h,
-            onChange: (p) => N((S) => ({ ...S, [o.id]: p }))
+            value: h,
+            theme: C,
+            onChange: (d) => X((k) => ({ ...k, [o.id]: d }))
           }
         ),
-        o.type === "ordering" && (((k = o.options) == null ? void 0 : k.length) || 0) > 0 && /* @__PURE__ */ n(
-          wi,
+        o.type === "ordering" && (((A = o.options) == null ? void 0 : A.length) || 0) > 0 && /* @__PURE__ */ i(
+          Ei,
           {
             options: o.options || [],
-            value: I,
-            theme: h,
-            onChange: (p) => N((S) => ({ ...S, [o.id]: p }))
+            value: h,
+            theme: C,
+            onChange: (d) => X((k) => ({ ...k, [o.id]: d }))
           }
         ),
-        o.type === "blank" && /* @__PURE__ */ n(
-          "input",
-          {
-            className: "input mono",
-            value: I,
-            onChange: (p) => N((S) => ({ ...S, [o.id]: p.target.value })),
-            placeholder: c("请输入填空答案（支持公式如 mc^2）", "Enter answer (LaTeX like mc^2 supported)")
-          }
-        ),
-        o.type === "essay" && /* @__PURE__ */ n(
-          "textarea",
-          {
-            className: "textarea",
-            rows: 4,
-            value: I,
-            onChange: (p) => N((S) => ({ ...S, [o.id]: p.target.value })),
-            placeholder: c("请输入你的推导或论述过程，提交后 AI 将实时对照解析批改点评...", "Enter your solution or explanation; AI will grade it against the rubric...")
-          }
-        ),
-        r && /* @__PURE__ */ a(
+        o.type === "blank" && /* @__PURE__ */ a("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
+          /* @__PURE__ */ a("div", { style: { display: "flex", gap: 6, alignItems: "center" }, children: [
+            /* @__PURE__ */ i(
+              "input",
+              {
+                ref: (d) => {
+                  Ae.current[o.id] = d;
+                },
+                className: "input mono",
+                style: { flex: 1, minWidth: 0 },
+                inputMode: Le === o.id && He ? "none" : "text",
+                value: h,
+                onFocus: () => {
+                  Le && Le !== o.id && Te(o.id);
+                },
+                onChange: (d) => X((k) => ({ ...k, [o.id]: d.target.value })),
+                placeholder: t("请输入填空答案（可点右侧数学键盘输公式与符号）", "Enter answer (tap Σ math IME for formulas & symbols)")
+              }
+            ),
+            /* @__PURE__ */ a(
+              "button",
+              {
+                type: "button",
+                className: `btn btn-sm ${Le === o.id ? "btn-primary" : ""}`,
+                style: { flexShrink: 0 },
+                title: t("打开/收起数学公式专用输入法", "Toggle dedicated math formula keyboard"),
+                onClick: () => {
+                  Te((d) => {
+                    const k = d === o.id ? null : o.id;
+                    return k && window.setTimeout(() => {
+                      var ke;
+                      return (ke = Ae.current[o.id]) == null ? void 0 : ke.focus({ preventScroll: !0 });
+                    }, 20), k;
+                  });
+                },
+                children: [
+                  "Σ ",
+                  t("公式", "Math")
+                ]
+              }
+            )
+          ] }),
+          Le === o.id && /* @__PURE__ */ i(
+            xo,
+            {
+              open: !0,
+              compact: !0,
+              value: h,
+              onChange: (d) => X((k) => ({ ...k, [o.id]: d })),
+              targetElement: Ae.current[o.id] || null,
+              defaultOutputMode: "latex",
+              allowMultiline: !1,
+              suppressSystemKeyboard: He,
+              onToggleSuppressSystemKeyboard: () => Qe((d) => !d),
+              onClose: () => Te(null)
+            }
+          )
+        ] }),
+        o.type === "essay" && /* @__PURE__ */ a("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
+          /* @__PURE__ */ a("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
+            /* @__PURE__ */ i("span", { style: { fontSize: 11.5, color: "var(--text-muted)" }, children: t("支持 Markdown + LaTeX 公式输入", "Supports Markdown + LaTeX formulas") }),
+            /* @__PURE__ */ a(
+              "button",
+              {
+                type: "button",
+                className: `btn btn-xs ${Le === o.id ? "btn-primary" : ""}`,
+                onClick: () => {
+                  Te((d) => {
+                    const k = d === o.id ? null : o.id;
+                    return k && window.setTimeout(() => {
+                      var ke;
+                      return (ke = Ae.current[o.id]) == null ? void 0 : ke.focus({ preventScroll: !0 });
+                    }, 20), k;
+                  });
+                },
+                children: [
+                  "Σ ",
+                  Le === o.id ? t("收起数学键盘", "Hide Math IME") : t("数学公式键盘", "Math IME")
+                ]
+              }
+            )
+          ] }),
+          /* @__PURE__ */ i(
+            "textarea",
+            {
+              ref: (d) => {
+                Ae.current[o.id] = d;
+              },
+              className: "textarea",
+              rows: 4,
+              inputMode: Le === o.id && He ? "none" : "text",
+              value: h,
+              onFocus: () => {
+                Le && Le !== o.id && Te(o.id);
+              },
+              onChange: (d) => X((k) => ({ ...k, [o.id]: d.target.value })),
+              placeholder: t("请输入你的推导或论述过程，提交后 AI 将实时对照解析批改点评...", "Enter your solution or explanation; AI will grade it against the rubric...")
+            }
+          ),
+          Le === o.id && /* @__PURE__ */ i(
+            xo,
+            {
+              open: !0,
+              compact: !0,
+              value: h,
+              onChange: (d) => X((k) => ({ ...k, [o.id]: d })),
+              targetElement: Ae.current[o.id] || null,
+              defaultOutputMode: "latex",
+              allowMultiline: !0,
+              suppressSystemKeyboard: He,
+              onToggleSuppressSystemKeyboard: () => Qe((d) => !d),
+              onClose: () => Te(null)
+            }
+          )
+        ] }),
+        u && /* @__PURE__ */ a(
           "div",
           {
             style: {
@@ -7180,36 +7762,36 @@ const yi = ({
             },
             children: [
               /* @__PURE__ */ a("div", { style: { marginBottom: 4 }, children: [
-                /* @__PURE__ */ n("strong", { children: c("参考答案：", "Reference Answer:") }),
-                /* @__PURE__ */ n("span", { style: { color: "var(--accent)" }, children: r.ref_answer || c("详见解析", "See explanation") })
+                /* @__PURE__ */ i("strong", { children: t("参考答案：", "Reference Answer:") }),
+                /* @__PURE__ */ i("span", { style: { color: "var(--accent)" }, children: u.ref_answer || t("详见解析", "See explanation") })
               ] }),
-              r.ai_feedback && /* @__PURE__ */ a("div", { style: { marginBottom: 6, color: "var(--ok)" }, children: [
-                /* @__PURE__ */ n("strong", { children: c("AI 实时批改点评：", "AI Grading Feedback:") }),
-                r.ai_feedback
+              u.ai_feedback && /* @__PURE__ */ a("div", { style: { marginBottom: 6, color: "var(--ok)" }, children: [
+                /* @__PURE__ */ i("strong", { children: t("AI 实时批改点评：", "AI Grading Feedback:") }),
+                u.ai_feedback
               ] }),
-              r.explanation && /* @__PURE__ */ a("div", { children: [
-                /* @__PURE__ */ n("strong", { children: c("详细解析：", "Detailed Explanation:") }),
-                /* @__PURE__ */ n(ge, { content: r.explanation, theme: h })
+              u.explanation && /* @__PURE__ */ a("div", { children: [
+                /* @__PURE__ */ i("strong", { children: t("详细解析：", "Detailed Explanation:") }),
+                /* @__PURE__ */ i(Fe, { content: u.explanation, theme: C })
               ] })
             ]
           }
         ),
-        ce === "step" && /* @__PURE__ */ a("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--border)" }, children: [
+        $ === "step" && /* @__PURE__ */ a("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--border)" }, children: [
           /* @__PURE__ */ a(
             "button",
             {
               type: "button",
               className: "btn btn-sm",
-              disabled: ae <= 0,
-              onClick: () => le((p) => Math.max(0, p - 1)),
+              disabled: he <= 0,
+              onClick: () => ue((d) => Math.max(0, d - 1)),
               children: [
-                /* @__PURE__ */ n(fo, { size: 13 }),
+                /* @__PURE__ */ i(wo, { size: 13 }),
                 " ",
-                c("上一题", "Previous")
+                t("上一题", "Previous")
               ]
             }
           ),
-          /* @__PURE__ */ n("span", { style: { fontSize: 12, color: "var(--text-muted)" }, children: c("第 {{cur}} / {{total}} 题", "Q {{cur}} / {{total}}", { cur: ae + 1, total: R.length }) }),
+          /* @__PURE__ */ i("span", { style: { fontSize: 12, color: "var(--text-muted)" }, children: t("第 {{cur}} / {{total}} 题", "Q {{cur}} / {{total}}", { cur: he + 1, total: q.length }) }),
           /* @__PURE__ */ a("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
             /* @__PURE__ */ a(
               "button",
@@ -7217,25 +7799,25 @@ const yi = ({
                 type: "button",
                 className: "btn btn-sm",
                 style: { borderColor: "var(--accent)", color: "var(--accent)" },
-                disabled: j === o.id,
-                onClick: () => void Go(o),
+                disabled: ie === o.id,
+                onClick: () => void jo(o),
                 children: [
-                  /* @__PURE__ */ n(io, { size: 12 }),
+                  /* @__PURE__ */ i(co, { size: 12 }),
                   " ",
-                  j === o.id ? c("批改中...", "Grading...") : r ? c("重新批改本题", "Regrade") : c("立即批改本题", "Grade Question")
+                  ie === o.id ? t("批改中...", "Grading...") : u ? t("重新批改本题", "Regrade") : t("立即批改本题", "Grade Question")
                 ]
               }
             ),
-            ae < R.length - 1 ? /* @__PURE__ */ a(
+            he < q.length - 1 ? /* @__PURE__ */ a(
               "button",
               {
                 type: "button",
                 className: "btn btn-sm btn-primary",
-                onClick: () => le((p) => Math.min(R.length - 1, p + 1)),
+                onClick: () => ue((d) => Math.min(q.length - 1, d + 1)),
                 children: [
-                  c("下一题", "Next"),
+                  t("下一题", "Next"),
                   " ",
-                  /* @__PURE__ */ n(Jo, { size: 13 })
+                  /* @__PURE__ */ i(ci, { size: 13 })
                 ]
               }
             ) : /* @__PURE__ */ a(
@@ -7243,12 +7825,12 @@ const yi = ({
               {
                 type: "button",
                 className: "btn btn-sm btn-primary",
-                disabled: $,
-                onClick: () => void go(),
+                disabled: J,
+                onClick: () => void So(),
                 children: [
-                  /* @__PURE__ */ n(io, { size: 12 }),
+                  /* @__PURE__ */ i(co, { size: 12 }),
                   " ",
-                  $ ? c("汇总中...", "Summarizing...") : c("完成交卷与总结", "Finish & Summarize")
+                  J ? t("汇总中...", "Summarizing...") : t("完成交卷与总结", "Finish & Summarize")
                 ]
               }
             )
@@ -7256,11 +7838,11 @@ const yi = ({
         ] })
       ] }, o.id);
     }) }) : /* @__PURE__ */ a("div", { className: "msg-bubble", style: { alignSelf: "stretch", color: "var(--text-muted)", textAlign: "center", padding: "32px 16px" }, children: [
-      /* @__PURE__ */ n("div", { style: { fontSize: 15, fontWeight: 600, color: "var(--text)", marginBottom: 6 }, children: c("从知识库导入测验文档开始作答", "Import a Quiz Document from Library to Begin") }),
-      /* @__PURE__ */ n("div", { style: { fontSize: 13 }, children: c("支持全页测验与分题实时测验，涵盖单选、多选、判断、填空、连线（非强制1对1）、M选N、排序与论述题，并支持自由调配题分与总分。", "Supports full-page and step-by-step quizzes across 8 question types with custom point allocation.") })
+      /* @__PURE__ */ i("div", { style: { fontSize: 15, fontWeight: 600, color: "var(--text)", marginBottom: 6 }, children: t("从知识库导入测验文档开始作答", "Import a Quiz Document from Library to Begin") }),
+      /* @__PURE__ */ i("div", { style: { fontSize: 13 }, children: t("支持全页测验与分题实时测验，涵盖单选、多选、判断、填空、连线（非强制1对1）、M选N、排序与论述题，并支持自由调配题分与总分。", "Supports full-page and step-by-step quizzes across 8 question types with custom point allocation.") })
     ] })
   ] });
 };
 export {
-  yi as default
+  Ni as default
 };

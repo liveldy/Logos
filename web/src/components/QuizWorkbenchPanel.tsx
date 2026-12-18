@@ -26,6 +26,7 @@ import { CustomSelect } from './CustomSelect';
 import { useDialog } from './DialogContext';
 import { MarkdownLatexView } from './MarkdownLatexView';
 import { ModelRoutePicker } from './ModelRoutePicker';
+import { MathFormulaKeyboard } from './MathFormulaKeyboard';
 import { translateText, useI18n } from '../i18n';
 
 function parseSequenceKeysClient(raw: string): string[] {
@@ -1235,6 +1236,11 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
   const [stepGrades, setStepGrades] = useState<Record<string, QuizGradeItem>>(() => (hasNewIncomingQuiz ? {} : initialDraft?.stepGrades || {}));
   const [gradingOneId, setGradingOneId] = useState('');
   const [grading, setGrading] = useState(false);
+  const [mathImeQid, setMathImeQid] = useState<string | null>(null);
+  const [mathImeSuppressOS, setMathImeSuppressOS] = useState<boolean>(
+    () => typeof window !== 'undefined' && window.innerWidth <= 900,
+  );
+  const mathInputRefs = useRef<Record<string, HTMLInputElement | HTMLTextAreaElement | null>>({});
   const [savingResult, setSavingResult] = useState(false);
   const [savedNotice, setSavedNotice] = useState(() => (hasNewIncomingQuiz ? '' : initialDraft?.savedNotice || ''));
   const [gradeErr, setGradeErr] = useState('');
@@ -2399,22 +2405,112 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
                 )}
 
                 {q.type === 'blank' && (
-                  <input
-                    className="input mono"
-                    value={val}
-                    onChange={(e) => setAnswers((p) => ({ ...p, [q.id]: e.target.value }))}
-                    placeholder={tx('请输入填空答案（支持公式如 mc^2）', 'Enter answer (LaTeX like mc^2 supported)')}
-                  />
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <input
+                        ref={(el) => {
+                          mathInputRefs.current[q.id] = el;
+                        }}
+                        className="input mono"
+                        style={{ flex: 1, minWidth: 0 }}
+                        inputMode={mathImeQid === q.id && mathImeSuppressOS ? 'none' : 'text'}
+                        value={val}
+                        onFocus={() => {
+                          if (mathImeQid && mathImeQid !== q.id) {
+                            setMathImeQid(q.id);
+                          }
+                        }}
+                        onChange={(e) => setAnswers((p) => ({ ...p, [q.id]: e.target.value }))}
+                        placeholder={tx('请输入填空答案（可点右侧数学键盘输公式与符号）', 'Enter answer (tap Σ math IME for formulas & symbols)')}
+                      />
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${mathImeQid === q.id ? 'btn-primary' : ''}`}
+                        style={{ flexShrink: 0 }}
+                        title={tx('打开/收起数学公式专用输入法', 'Toggle dedicated math formula keyboard')}
+                        onClick={() => {
+                          setMathImeQid((prev) => {
+                            const next = prev === q.id ? null : q.id;
+                            if (next) {
+                              window.setTimeout(() => mathInputRefs.current[q.id]?.focus({ preventScroll: true }), 20);
+                            }
+                            return next;
+                          });
+                        }}
+                      >
+                        Σ {tx('公式', 'Math')}
+                      </button>
+                    </div>
+                    {mathImeQid === q.id && (
+                      <MathFormulaKeyboard
+                        open
+                        compact
+                        value={val}
+                        onChange={(nextVal) => setAnswers((p) => ({ ...p, [q.id]: nextVal }))}
+                        targetElement={mathInputRefs.current[q.id] || null}
+                        defaultOutputMode="latex"
+                        allowMultiline={false}
+                        suppressSystemKeyboard={mathImeSuppressOS}
+                        onToggleSuppressSystemKeyboard={() => setMathImeSuppressOS((v) => !v)}
+                        onClose={() => setMathImeQid(null)}
+                      />
+                    )}
+                  </div>
                 )}
 
                 {q.type === 'essay' && (
-                  <textarea
-                    className="textarea"
-                    rows={4}
-                    value={val}
-                    onChange={(e) => setAnswers((p) => ({ ...p, [q.id]: e.target.value }))}
-                    placeholder={tx('请输入你的推导或论述过程，提交后 AI 将实时对照解析批改点评...', 'Enter your solution or explanation; AI will grade it against the rubric...')}
-                  />
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                        {tx('支持 Markdown + LaTeX 公式输入', 'Supports Markdown + LaTeX formulas')}
+                      </span>
+                      <button
+                        type="button"
+                        className={`btn btn-xs ${mathImeQid === q.id ? 'btn-primary' : ''}`}
+                        onClick={() => {
+                          setMathImeQid((prev) => {
+                            const next = prev === q.id ? null : q.id;
+                            if (next) {
+                              window.setTimeout(() => mathInputRefs.current[q.id]?.focus({ preventScroll: true }), 20);
+                            }
+                            return next;
+                          });
+                        }}
+                      >
+                        Σ {mathImeQid === q.id ? tx('收起数学键盘', 'Hide Math IME') : tx('数学公式键盘', 'Math IME')}
+                      </button>
+                    </div>
+                    <textarea
+                      ref={(el) => {
+                        mathInputRefs.current[q.id] = el;
+                      }}
+                      className="textarea"
+                      rows={4}
+                      inputMode={mathImeQid === q.id && mathImeSuppressOS ? 'none' : 'text'}
+                      value={val}
+                      onFocus={() => {
+                        if (mathImeQid && mathImeQid !== q.id) {
+                          setMathImeQid(q.id);
+                        }
+                      }}
+                      onChange={(e) => setAnswers((p) => ({ ...p, [q.id]: e.target.value }))}
+                      placeholder={tx('请输入你的推导或论述过程，提交后 AI 将实时对照解析批改点评...', 'Enter your solution or explanation; AI will grade it against the rubric...')}
+                    />
+                    {mathImeQid === q.id && (
+                      <MathFormulaKeyboard
+                        open
+                        compact
+                        value={val}
+                        onChange={(nextVal) => setAnswers((p) => ({ ...p, [q.id]: nextVal }))}
+                        targetElement={mathInputRefs.current[q.id] || null}
+                        defaultOutputMode="latex"
+                        allowMultiline
+                        suppressSystemKeyboard={mathImeSuppressOS}
+                        onToggleSuppressSystemKeyboard={() => setMathImeSuppressOS((v) => !v)}
+                        onClose={() => setMathImeQid(null)}
+                      />
+                    )}
+                  </div>
                 )}
 
                 {graded && (

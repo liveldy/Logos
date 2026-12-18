@@ -999,6 +999,15 @@ export interface TeachingQuizLaunch {
   auto_start?: boolean;
 }
 
+export interface TeachingLessonSwitch {
+  course_id: string;
+  from_lesson_id?: string;
+  to_lesson_id: string;
+  to_lesson_title: string;
+  to_sort_order: number;
+  handoff_note?: string;
+}
+
 export interface TeachingQuizCallbackItem {
   index: number;
   type: string;

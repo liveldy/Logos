@@ -62,6 +62,7 @@ func (s *Server) ensureSocialStack() {
 		}
 		if s.teachSvc != nil {
 			s.teachSvc.SetArchivePolicyResolver(allowToolsArchive)
+			s.teachSvc.SetLLMResolver(s.resolveLLMWithOverride)
 		}
 		if s.collabSvc != nil {
 			s.collabSvc.SetArchivePolicyResolver(allowToolsArchive)
@@ -625,6 +626,10 @@ func (s *Server) handleTeachingReportToCoordinator(w http.ResponseWriter, r *htt
 	if err != nil {
 		writeErr(w, 400, err.Error())
 		return
+	}
+	if s.teachSvc != nil {
+		eff := s.resolveLLMWithOverride(uid, nil)
+		s.teachSvc.TriggerCoordinatorSync(uid, r.PathValue("id"), in.LessonID, in.Summary, eff)
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "message": msg, "doc": doc})
 }

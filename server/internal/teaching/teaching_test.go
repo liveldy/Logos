@@ -441,3 +441,212 @@ func TestCreateCourseWithKBResourcesAndArchivePolicyNoDeadlock(t *testing.T) {
 		t.Fatalf("ListCourses failed after CreateCourse: err=%v list=%#v", err, list)
 	}
 }
+
+func TestTeachingCoordinatorSubAgentHandoffAndBlankTitleGuard(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("LOGOS_DATA_DIR", tmp)
+	store, err := db.Open(tmp)
+	if err != nil {
+		t.Fatalf("db.Open failed: %v", err)
+	}
+	defer store.Close()
+
+	cfg, err := config.Load(tmp)
+	if err != nil {
+		t.Fatalf("config.Load failed: %v", err)
+	}
+	cfg.CloudMode = true
+	kbMgr, err := kb.NewManager(store, cfg, nil)
+	if err != nil {
+		t.Fatalf("kb.NewManager failed: %v", err)
+	}
+	reg := tools.NewRegistry(store)
+	asst := ai.NewAssistant(cfg, store, kbMgr, reg)
+
+	seedUser(t, store, "stu_coord")
+	soc := social.NewService(store, nil)
+	svc := NewService(store, kbMgr, soc, nil)
+	svc.SetAgent(asst)
+
+	det, err := svc.CreateCourse("stu_coord", CreateCourseInput{
+		Title:   "高等数学双语测试",
+		Subject: "数学",
+		Goal:    "验证总控与子智能体衔接",
+		Mode:    "ai_to_human",
+	})
+	if err != nil || len(det.Lessons) == 0 {
+		t.Fatalf("CreateCourse failed: err=%v", err)
+	}
+
+	// 1. Verify teaching_update_syllabus derives titles instead of inserting blanks AND preserves IDs on replace_all
+	origL1ID := det.Lessons[0].ID
+	outSyl, err := svc.executeTeachingControlTool("stu_coord", det.Course.ID, nil, "teaching_update_syllabus", fmt.Sprintf(`{
+		"syllabus_summary": "第1讲进行中",
+		"lesson_plan_md": "## 初始规划\n第1讲、第2讲",
+		"replace_all": true,
+		"lessons": [
+			{"id": %q, "sort_order": 1, "title": "第 1 讲 · 极限与连续", "status": "in_progress", "grasp_score": 65},
+			{"sort_order": 2, "title": "", "outline_md": "## 第 2 讲 · 导数与中值定理\n核心定理讲解", "status": "pending"}
+		]
+	}`, origL1ID))
+	if err != nil || !outSyl.mutated {
+		t.Fatalf("teaching_update_syllabus failed: err=%v", err)
+	}
+
+	detAfterSyl, err := svc.GetCourseDetail("stu_coord", det.Course.ID)
+	if err != nil || len(detAfterSyl.Lessons) != 2 {
+		t.Fatalf("expected 2 lessons after syllabus update, got %d (err=%v)", len(detAfterSyl.Lessons), err)
+	}
+	if detAfterSyl.Lessons[0].ID != origL1ID {
+		t.Fatalf("expected Lesson 1 ID %s to be preserved across replace_all, got %s", origL1ID, detAfterSyl.Lessons[0].ID)
+	}
+	if detAfterSyl.Lessons[1].Title != "第 2 讲 · 导数与中值定理" {
+		t.Fatalf("expected derived title for blank Lesson 2, got %q", detAfterSyl.Lessons[1].Title)
+	}
+
+	// Verify ReportLessonToCoordinator does not produce "第第...讲"
+	repMsg, _, err := svc.ReportLessonToCoordinator("stu_coord", det.Course.ID, origL1ID, SubAgentReport{
+		Status:     "in_progress",
+		GraspScore: 70,
+		Summary:    "已完成基础极限演练",
+	})
+	if err != nil || strings.Contains(repMsg.SenderName, "第第") {
+		t.Fatalf("unexpected sub-agent report sender name %q (err=%v)", repMsg.SenderName, err)
+	}
+
+	// 2. Mock SSE server:
+	// Call 1 & 2: Sub-Agent in Lesson 1 calls teaching_handoff_lesson -> closing message in Lesson 1
+	// Call 3 & 4 (background Coordinator sync triggered automatically): Coordinator updates syllabus + posts coord sync note
+	var step int32
+	coordDone := make(chan struct{}, 1)
+	sseSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := atomic.AddInt32(&step, 1)
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher, _ := w.(http.Flusher)
+		send := func(line string) {
+			_, _ = fmt.Fprintf(w, "data: %s\n\n", line)
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+		switch n {
+		case 1:
+			argsHandoff, _ := json.Marshal(map[string]any{
+				"from_lesson_id":     origL1ID,
+				"mark_from_mastered": true,
+				"from_grasp_score":   90,
+				"to_sort_order":      2,
+				"handoff_summary":    "第1讲极限与连续已达标掌握（90分），准备切入第2讲导数定义与中值定理。",
+				"next_focus":         "差商极限定义与罗尔定理三条件",
+			})
+			rawDelta, _ := json.Marshal(map[string]any{
+				"choices": []map[string]any{{
+					"delta": map[string]any{
+						"tool_calls": []map[string]any{{
+							"index": 0,
+							"id":    "call_handoff_1",
+							"function": map[string]any{
+								"name":      "teaching_handoff_lesson",
+								"arguments": string(argsHandoff),
+							},
+						}},
+					},
+				}},
+			})
+			send(string(rawDelta))
+			send(`{"choices":[{"finish_reason":"tool_calls"}]}`)
+		case 2:
+			send(`{"choices":[{"delta":{"content":"第1讲学习非常棒！已为你无缝切换至第2讲子智能体继续学习。"}}]}`)
+			send(`{"choices":[{"finish_reason":"stop"}]}`)
+		case 3:
+			// Coordinator background sync invokes teaching_update_syllabus(replace_all=false)
+			argsCoord, _ := json.Marshal(map[string]any{
+				"syllabus_summary": "第1讲已掌握(90)；第2讲进行中（导数与中值定理）",
+				"lesson_plan_md":   "## 总控同步更新\n- 第1讲已结课(90分)\n- 第2讲已开讲：差商极限与罗尔定理",
+				"replace_all":      false,
+				"lessons": []map[string]any{{
+					"id":        detAfterSyl.Lessons[1].ID,
+					"sort_order": 2,
+					"title":     "第 2 讲 · 导数与中值定理",
+					"outline_md": "## 第 2 讲 · 导数与中值定理\n1. 差商极限定义\n2. 罗尔定理三条件",
+				}},
+			})
+			rawDelta, _ := json.Marshal(map[string]any{
+				"choices": []map[string]any{{
+					"delta": map[string]any{
+						"tool_calls": []map[string]any{{
+							"index": 0,
+							"id":    "call_coord_sync",
+							"function": map[string]any{
+								"name":      "teaching_update_syllabus",
+								"arguments": string(argsCoord),
+							},
+						}},
+					},
+				}},
+			})
+			send(string(rawDelta))
+			send(`{"choices":[{"finish_reason":"tool_calls"}]}`)
+		default:
+			send(`{"choices":[{"delta":{"content":"总控已确认第1讲结课并同步更新第2讲大纲与教学方案。"}}]}`)
+			send(`{"choices":[{"finish_reason":"stop"}]}`)
+			select {
+			case coordDone <- struct{}{}:
+			default:
+			}
+		}
+		_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer sseSrv.Close()
+
+	llmCfg := auth.ResolvedLLM{BaseURL: sseSrv.URL + "/v1", APIKey: "sk-test", Model: "test-model"}
+	var gotSwitch *LessonSwitchPayload
+	turnRes, err := svc.StreamAITutor(context.Background(), "stu_coord", det.Course.ID, llmCfg, nil, "teach", origL1ID, "进入下一讲", func(evt ai.StreamEvent) {
+		if evt.Type == "teaching_lesson_switch" {
+			if sw, ok := evt.Data.(*LessonSwitchPayload); ok {
+				gotSwitch = sw
+			}
+		}
+	})
+	if err != nil || turnRes == nil || gotSwitch == nil {
+		t.Fatalf("expected StreamAITutor handoff switch event, err=%v gotSwitch=%#v", err, gotSwitch)
+	}
+	if gotSwitch.ToLessonID != detAfterSyl.Lessons[1].ID || gotSwitch.ToSortOrder != 2 {
+		t.Fatalf("unexpected switch payload: %#v", gotSwitch)
+	}
+	if turnRes.SwitchLesson == nil || turnRes.SwitchLesson.ToLessonID != detAfterSyl.Lessons[1].ID {
+		t.Fatalf("expected SwitchLesson in StreamTurnResult, got %#v", turnRes.SwitchLesson)
+	}
+
+	// Wait briefly for background Coordinator sync turn to persist
+	select {
+	case <-coordDone:
+		time.Sleep(150 * time.Millisecond)
+	case <-time.After(4 * time.Second):
+		t.Fatalf("timed out waiting for background Coordinator sync turn")
+	}
+
+	finalDet, err := svc.GetCourseDetail("stu_coord", det.Course.ID)
+	if err != nil {
+		t.Fatalf("GetCourseDetail failed: %v", err)
+	}
+	if finalDet.Lessons[0].Status != "mastered" || finalDet.Lessons[1].Status != "in_progress" {
+		t.Fatalf("unexpected lesson statuses after handoff: L1=%s L2=%s", finalDet.Lessons[0].Status, finalDet.Lessons[1].Status)
+	}
+	if !strings.Contains(finalDet.Course.SyllabusSummary, "第2讲进行中") {
+		t.Fatalf("expected Coordinator sync to update syllabus_summary, got %q", finalDet.Course.SyllabusSummary)
+	}
+	hasHandoffInL2 := false
+	hasCoordSyncMsg := false
+	for _, m := range finalDet.Messages {
+		if m.LessonID == detAfterSyl.Lessons[1].ID && m.SenderName == "总控调度衔接" {
+			hasHandoffInL2 = true
+		}
+		if m.ThreadType == "coordinator" && m.SenderName == "总控规划智能体" && strings.Contains(m.Content, "总控已确认第1讲结课") {
+			hasCoordSyncMsg = true
+		}
+	}
+	if !hasHandoffInL2 || !hasCoordSyncMsg {
+		t.Fatalf("expected both handoff card in L2 (%v) and Coordinator sync reply (%v)", hasHandoffInL2, hasCoordSyncMsg)
+	}
+}

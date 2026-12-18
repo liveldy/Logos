@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -109,6 +110,13 @@ type CreateCourseInput struct {
 	AutoGeneratePlan bool     `json:"auto_generate_plan"`
 }
 
+type coordSyncPending struct {
+	uid     string
+	lesson  string
+	summary string
+	llm     auth.ResolvedLLM
+}
+
 type Service struct {
 	store              *db.Store
 	kbMgr              *kb.Manager
@@ -117,15 +125,21 @@ type Service struct {
 	notify             func(evt string, users []string, data map[string]any)
 	client             *http.Client
 	allowArchivedTools func(uid string) bool
+	llmResolver        func(uid string, ov *ai.LLMOverride) auth.ResolvedLLM
+	coordSyncMu        sync.Mutex
+	coordSyncBusy      map[string]bool
+	coordSyncPend      map[string]coordSyncPending
 }
 
 func NewService(store *db.Store, kbMgr *kb.Manager, soc *social.Service, notify func(evt string, users []string, data map[string]any)) *Service {
 	return &Service{
-		store:  store,
-		kbMgr:  kbMgr,
-		social: soc,
-		notify: notify,
-		client: &http.Client{Timeout: 60 * time.Second},
+		store:         store,
+		kbMgr:         kbMgr,
+		social:        soc,
+		notify:        notify,
+		client:        &http.Client{Timeout: 60 * time.Second},
+		coordSyncBusy: map[string]bool{},
+		coordSyncPend: map[string]coordSyncPending{},
 	}
 }
 
@@ -135,6 +149,10 @@ func (s *Service) SetAgent(a *ai.Assistant) {
 
 func (s *Service) SetArchivePolicyResolver(fn func(uid string) bool) {
 	s.allowArchivedTools = fn
+}
+
+func (s *Service) SetLLMResolver(fn func(uid string, ov *ai.LLMOverride) auth.ResolvedLLM) {
+	s.llmResolver = fn
 }
 
 func (s *Service) isArchivedToolsAllowed(uid string) bool {
@@ -531,6 +549,7 @@ func (s *Service) GetCourseDetail(uid, courseID string) (*CourseDetail, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.normalizeCourseLessonTitles(courseID)
 
 	lessons := make([]Lesson, 0)
 	lRows, lErr := s.store.DB.Query(`
@@ -632,6 +651,7 @@ func (s *Service) UpdateCourse(uid, courseID string, title, subject, goal, level
 	if err != nil {
 		return nil, err
 	}
+	s.normalizeCourseLessonTitles(courseID)
 	if !isHumanCurriculumEditable(c, uid) {
 		mutatingControlled := (status != nil && *status != c.Status) ||
 			(syllabusSummary != nil && strings.TrimSpace(*syllabusSummary) != c.SyllabusSummary) ||
@@ -734,6 +754,7 @@ func (s *Service) UpsertLesson(uid, courseID string, in Lesson) (*Lesson, error)
 	if err != nil {
 		return nil, err
 	}
+	s.normalizeCourseLessonTitles(courseID)
 	if !isHumanCurriculumEditable(c, uid) {
 		if c.Mode == "ai_to_human" {
 			return nil, fmt.Errorf("AI 教学模式下，课时内容、掌握度与状态由 AI 导师掌控，请与 AI 导师交流提出调整需求")
@@ -743,10 +764,78 @@ func (s *Service) UpsertLesson(uid, courseID string, in Lesson) (*Lesson, error)
 	return s.upsertLessonInternal(c, in)
 }
 
+func deriveLessonTitle(sortOrder int, rawTitle, outlineMD, objectives string) string {
+	if t := strings.TrimSpace(rawTitle); t != "" {
+		return truncateRunes(t, 80)
+	}
+	for _, line := range strings.Split(strings.ReplaceAll(outlineMD, "\r\n", "\n"), "\n") {
+		clean := strings.TrimSpace(line)
+		clean = strings.TrimLeft(clean, "#*-•> \t")
+		clean = strings.TrimSpace(clean)
+		if clean == "" {
+			continue
+		}
+		clean = strings.ReplaceAll(clean, "**", "")
+		clean = strings.TrimSpace(clean)
+		if clean != "" {
+			return truncateRunes(clean, 80)
+		}
+	}
+	for _, line := range strings.Split(strings.ReplaceAll(objectives, "\r\n", "\n"), "\n") {
+		clean := strings.TrimSpace(strings.TrimLeft(line, "#*-•>1234567890.、)） \t"))
+		if clean != "" {
+			return truncateRunes(clean, 72)
+		}
+	}
+	if sortOrder > 0 {
+		return fmt.Sprintf("第 %d 讲", sortOrder)
+	}
+	return "未命名讲次"
+}
+
+func (s *Service) normalizeCourseLessonTitles(courseID string) {
+	type blankRow struct {
+		id         string
+		sortOrder  int
+		outlineMD  string
+		objectives string
+	}
+	rows, err := s.store.DB.Query(`
+		SELECT id, sort_order, outline_md, objectives
+		FROM teaching_lessons
+		WHERE course_id = ? AND TRIM(title) = ''
+		ORDER BY sort_order ASC, created_at ASC
+	`, courseID)
+	if err != nil {
+		return
+	}
+	var fixes []blankRow
+	for rows.Next() {
+		var r blankRow
+		if rows.Scan(&r.id, &r.sortOrder, &r.outlineMD, &r.objectives) == nil {
+			fixes = append(fixes, r)
+		}
+	}
+	_ = rows.Close()
+	if len(fixes) == 0 {
+		return
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	for _, fx := range fixes {
+		derived := deriveLessonTitle(fx.sortOrder, "", fx.outlineMD, fx.objectives)
+		_, _ = s.store.DB.Exec(`UPDATE teaching_lessons SET title = ?, updated_at = ? WHERE id = ? AND TRIM(title) = ''`, derived, now, fx.id)
+	}
+}
+
 func (s *Service) upsertLessonInternal(c *Course, in Lesson) (*Lesson, error) {
 	courseID := c.ID
-	title := strings.TrimSpace(in.Title)
-	if title == "" {
+	if in.ID == "" && in.SortOrder <= 0 {
+		var maxOrd int
+		_ = s.store.DB.QueryRow(`SELECT COALESCE(MAX(sort_order), 0) FROM teaching_lessons WHERE course_id = ?`, courseID).Scan(&maxOrd)
+		in.SortOrder = maxOrd + 1
+	}
+	title := deriveLessonTitle(in.SortOrder, in.Title, in.OutlineMD, in.Objectives)
+	if strings.TrimSpace(title) == "" {
 		return nil, fmt.Errorf("课时标题不能为空")
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -828,6 +917,7 @@ func (s *Service) AddResource(uid, courseID string, in Resource) (*Resource, err
 	if err != nil {
 		return nil, err
 	}
+	s.normalizeCourseLessonTitles(courseID)
 	kind := strings.TrimSpace(in.Kind)
 	if kind == "" {
 		kind = "note"
@@ -911,6 +1001,7 @@ func (s *Service) PostMessage(uid, courseID, lessonID, content string) (*Message
 	if err != nil {
 		return nil, err
 	}
+	s.normalizeCourseLessonTitles(courseID)
 	content = strings.TrimSpace(content)
 	if content == "" {
 		return nil, fmt.Errorf("消息内容不能为空")

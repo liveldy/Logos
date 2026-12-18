@@ -17,6 +17,7 @@ import {
   Layers,
   Loader2,
   Lock,
+  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -42,6 +43,7 @@ import {
   TeachingCourseDetail,
   TeachingCourseDoc,
   TeachingLesson,
+  TeachingLessonSwitch,
   TeachingQuizLaunch,
   TeachingResource,
   TeachingStudentPerformance,
@@ -53,6 +55,7 @@ import { CustomSelect } from './CustomSelect';
 import { useDialog } from './DialogContext';
 import { useFilePreview } from './FilePreviewModal';
 import { MarkdownLatexView } from './MarkdownLatexView';
+import { MathFormulaKeyboard } from './MathFormulaKeyboard';
 import { ModelRoutePicker } from './ModelRoutePicker';
 
 interface Props {
@@ -151,6 +154,7 @@ export const TeachingPanel: React.FC<Props> = ({
 
   // Classroom & Lesson state
   const [activeLessonId, setActiveLessonId] = useState('');
+  const activeLessonIdRef = useRef('');
   const [msgDraft, setMsgDraft] = useState('');
   const [adjustDraft, setAdjustDraft] = useState('');
   const [sendingMsg, setSendingMsg] = useState(false);
@@ -158,9 +162,15 @@ export const TeachingPanel: React.FC<Props> = ({
   const [streamingText, setStreamingText] = useState('');
   const [planBusy, setPlanBusy] = useState(false);
   const [modelRoute, setModelRoute] = useState<FeatureModelRoute>(() => ({}));
+  const [composerOpen, setComposerOpen] = useState(true);
+  const [mathImeTarget, setMathImeTarget] = useState<'classroom' | 'plan' | null>(null);
+  const [mathImeSuppressOS, setMathImeSuppressOS] = useState<boolean>(
+    () => typeof window !== 'undefined' && window.innerWidth <= 900,
+  );
   const streamAbortRef = useRef<AbortController | null>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const msgInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const adjustInputRef = useRef<HTMLInputElement | null>(null);
   const lastAnalyzeSeqRef = useRef<number>(0);
   const handleAITurnRef = useRef<((action: 'teach' | 'socratic' | 'check_answer' | 'generate_quiz' | 'generate_plan' | 'adjust_plan' | 'analyze_quiz', overridePrompt?: string, overrideCourseId?: string, overrideLessonId?: string) => Promise<void>) | null>(null);
 
@@ -226,6 +236,36 @@ export const TeachingPanel: React.FC<Props> = ({
     }
   }, [cloudUser?.id]);
 
+  const updateActiveLessonId = useCallback((nextId: string) => {
+    activeLessonIdRef.current = nextId;
+    setActiveLessonId(nextId);
+  }, []);
+
+  const openChatDialog = useCallback(
+    (opts?: { prefill?: string; openMathIme?: boolean }) => {
+      setSubTab('classroom');
+      setMobileView('detail');
+      setComposerOpen(true);
+      if (typeof window !== 'undefined' && window.innerWidth <= 900) {
+        setCourseHeaderCollapsed(true);
+      }
+      if (opts?.prefill !== undefined) {
+        setMsgDraft(opts.prefill);
+      }
+      if (opts?.openMathIme !== undefined) {
+        setMathImeTarget(opts.openMathIme ? 'classroom' : null);
+      }
+      window.setTimeout(() => {
+        if (chatScrollRef.current) {
+          chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+        }
+        msgInputRef.current?.focus({ preventScroll: false });
+        msgInputRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }, 40);
+    },
+    [],
+  );
+
   const loadDetail = useCallback(
     async (id: string) => {
       if (!cloudUser || !id) {
@@ -238,8 +278,9 @@ export const TeachingPanel: React.FC<Props> = ({
         setDetail(d);
         setPlanDraft(d.course.lesson_plan_md || '');
         setSummaryDraft(d.course.syllabus_summary || '');
-        if (activeLessonId && !d.lessons.some((l) => l.id === activeLessonId)) {
-          setActiveLessonId('');
+        const curLid = activeLessonIdRef.current;
+        if (curLid && !d.lessons.some((l) => l.id === curLid)) {
+          updateActiveLessonId('');
         }
         setExpandedBookIds((prev) => {
           if (Object.keys(prev).length > 0 || !(d.books && d.books.length > 0)) return prev;
@@ -255,7 +296,7 @@ export const TeachingPanel: React.FC<Props> = ({
         setLoadingDet(false);
       }
     },
-    [cloudUser?.id, activeLessonId],
+    [cloudUser?.id, updateActiveLessonId],
   );
 
   useEffect(() => {
@@ -312,7 +353,7 @@ export const TeachingPanel: React.FC<Props> = ({
   useEffect(() => {
     if (!cloudUser || !chatScrollRef.current) return;
     chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
-  }, [cloudUser, detail?.messages?.length, streamingText]);
+  }, [cloudUser, detail?.messages?.length, streamingText, activeLessonId, composerOpen, mathImeTarget]);
 
   useEffect(() => {
     if (!cloudUser || !autoAnalyzeTrigger || !autoAnalyzeTrigger.seq) return;
@@ -378,7 +419,7 @@ export const TeachingPanel: React.FC<Props> = ({
       setNewLessonCount(newMode === 'ai_to_human' ? 0 : 5);
       await loadCoursesAndFriends();
       setActiveId(det.course.id);
-      setActiveLessonId('');
+      updateActiveLessonId('');
       setDetail(det);
       setMobileView('detail');
       dialog.toast(
@@ -451,6 +492,7 @@ export const TeachingPanel: React.FC<Props> = ({
     const ctrl = new AbortController();
     streamAbortRef.current = ctrl;
     let launchedQuiz: TeachingQuizLaunch | null = null;
+    let switchedLesson: TeachingLessonSwitch | null = null;
     try {
       const doneRes = await api.streamTeachingAITurn(
         targetCourseId,
@@ -476,17 +518,32 @@ export const TeachingPanel: React.FC<Props> = ({
             setStreamingText((prev) => prev + evt.data);
           } else if (evt.type === 'teaching_quiz' && evt.data) {
             launchedQuiz = evt.data as TeachingQuizLaunch;
+          } else if (evt.type === 'teaching_lesson_switch' && evt.data) {
+            switchedLesson = evt.data as TeachingLessonSwitch;
           }
         },
         ctrl.signal,
       );
       setStreamingText('');
+      const sw = doneRes?.switch_lesson || switchedLesson;
+      if (sw?.to_lesson_id) {
+        updateActiveLessonId(sw.to_lesson_id);
+      }
       if (doneRes?.detail) {
         setDetail(doneRes.detail);
         setPlanDraft(doneRes.detail.course.lesson_plan_md || '');
         setSummaryDraft(doneRes.detail.course.syllabus_summary || '');
       } else {
         await loadDetail(targetCourseId);
+      }
+      if (sw?.to_lesson_id) {
+        updateActiveLessonId(sw.to_lesson_id);
+        setSubTab('classroom');
+        setMobileView('detail');
+        dialog.toast(
+          tx(`已协同切换至第 ${sw.to_sort_order} 讲《${sw.to_lesson_title}》`, `Switched to Lesson ${sw.to_sort_order}: ${sw.to_lesson_title}`),
+          'success',
+        );
       }
       await loadCoursesAndFriends();
       onKBRefresh?.();
@@ -664,6 +721,7 @@ export const TeachingPanel: React.FC<Props> = ({
               className={`studio-list-card ${activeId === c.id ? 'is-active' : ''}`}
               onClick={() => {
                 setActiveId(c.id);
+                updateActiveLessonId('');
                 setMobileView('detail');
               }}
             >
@@ -832,10 +890,10 @@ export const TeachingPanel: React.FC<Props> = ({
                     </span>
                     <CustomSelect
                       className="select"
-                      style={{ width: 'auto', flex: 1, minWidth: 185, maxWidth: 320, padding: '4px 8px', fontSize: 12.5 }}
+                      style={{ width: 'auto', flex: 1, minWidth: 165, maxWidth: 320, padding: '4px 8px', fontSize: 12.5 }}
                       sheetTitle={tx('切换教学智能体对话（总控 / 各讲子智能体）', 'Switch Agent Thread')}
                       value={activeLesson?.id || ''}
-                      onChange={(e) => setActiveLessonId(e.target.value)}
+                      onChange={(e) => updateActiveLessonId(e.target.value)}
                     >
                       <option value="">{tx('🎯 总控规划智能体（统筹大纲与方案）', '🎯 Coordinator Agent (Syllabus & Planning)')}</option>
                       {detail.lessons.map((l) => (
@@ -847,7 +905,7 @@ export const TeachingPanel: React.FC<Props> = ({
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                     {isCoordinatorThread ? (
-                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                      <span className="teaching-agent-coord-hint" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                         {tx('统筹大纲、全局方案与各分讲子智能体情况汇报', 'Manages syllabus, plan & receives reports from lesson sub-agents')}
                       </span>
                     ) : (
@@ -862,10 +920,11 @@ export const TeachingPanel: React.FC<Props> = ({
                               type="button"
                               className="btn btn-sm"
                               title={tx('进度由 AI 导师掌控，点击可向总控或本讲提出调整请求', 'AI tracks progress; click to request pacing adjustment')}
-                              onClick={() => {
-                                setMsgDraft(tx(`我希望调整当前课时《${activeLesson.title}》的进度/节奏：`, `I would like to adjust the pacing for "${activeLesson.title}": `));
-                                msgInputRef.current?.focus();
-                              }}
+                              onClick={() =>
+                                openChatDialog({
+                                  prefill: tx(`我希望调整当前课时《${activeLesson.title}》的进度/节奏：`, `I would like to adjust the pacing for "${activeLesson.title}": `),
+                                })
+                              }
                             >
                               <Lock size={12} /> {tx(`掌握度 ${Math.round(activeLesson.grasp_score || 0)}%`, `Mastery ${Math.round(activeLesson.grasp_score || 0)}%`)}
                             </button>
@@ -883,7 +942,7 @@ export const TeachingPanel: React.FC<Props> = ({
                           >
                             <Layers size={12} /> {tx('汇报情况给总控', 'Report to Coordinator')}
                           </button>
-                          <button type="button" className="btn btn-sm" onClick={() => setActiveLessonId('')}>
+                          <button type="button" className="btn btn-sm" onClick={() => updateActiveLessonId('')}>
                             {tx('返回总控对话', 'Back to Coordinator')}
                           </button>
                           {activeLesson.quiz_doc_id && onOpenQuizDoc && (
@@ -989,87 +1048,173 @@ export const TeachingPanel: React.FC<Props> = ({
                 </div>
 
                 {/* Classroom Input & AI Co-Teaching Action Bar */}
-                <form onSubmit={handleSendChat} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <ModelRoutePicker
-                      compact
-                      ownerKey={cloudUser?.id || 'guest'}
-                      featureKey="teaching"
-                      value={modelRoute}
-                      onChange={setModelRoute}
-                    />
-                  </div>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                    {isCoordinatorThread ? (
-                      <>
-                        <button type="button" className="btn btn-sm" disabled={aiBusy} onClick={() => void handleAITurn('teach')}>
-                          <Sparkles size={12} /> {tx('AI 总控规划与解答', 'Ask Coordinator')}
-                        </button>
-                        <button type="button" className="btn btn-sm btn-primary" disabled={aiBusy} onClick={() => void handleAITurn('generate_plan')}>
-                          <Layers size={12} /> {tx('重新生成/优化总纲与方案', 'Regenerate Syllabus & Plan')}
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <button type="button" className="btn btn-sm" disabled={aiBusy} onClick={() => void handleAITurn('teach')}>
-                          <Sparkles size={12} /> {detail.course.mode === 'ai_to_human' ? tx('子智能体精讲本讲', 'Explain Lesson') : tx('请 AI 助教讲解', 'Ask AI TA')}
-                        </button>
-                        <button type="button" className="btn btn-sm" disabled={aiBusy} onClick={() => void handleAITurn('socratic')}>
-                          <HelpCircle size={12} /> {tx('苏格拉底启发追问', 'Socratic Prompt')}
-                        </button>
-                        <button type="button" className="btn btn-sm" disabled={aiBusy} onClick={() => void handleAITurn('check_answer')}>
-                          <Check size={12} /> {tx('AI 批改并点评', 'Check Work')}
-                        </button>
-                        <button type="button" className="btn btn-sm btn-primary" disabled={aiBusy} onClick={() => void handleAITurn('generate_quiz')}>
-                          <ClipboardCheck size={12} /> {tx('生成随堂测验（存课内卷集）', 'Create Lesson Quiz')}
-                        </button>
-                      </>
-                    )}
+                {!composerOpen ? (
+                  <div className="teaching-mobile-composer-bar">
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      style={{ flex: 1, justifyContent: 'center' }}
+                      onClick={() => openChatDialog()}
+                    >
+                      <MessageSquare size={14} /> {tx('呼出教学对话框 / 提问与交流', 'Open Teaching Dialog / Ask Tutor')}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => openChatDialog({ openMathIme: true })}
+                    >
+                      Σ {tx('公式键盘', 'Math')}
+                    </button>
                     {aiBusy && (
                       <button type="button" className="btn btn-sm btn-danger" onClick={handleStopAIStream}>
-                        <Square size={11} /> {tx('停止输出', 'Stop')}
+                        <Square size={11} /> {tx('停止', 'Stop')}
                       </button>
                     )}
                   </div>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <textarea
-                      ref={msgInputRef}
-                      className="input"
-                      rows={2}
-                      value={msgDraft}
-                      onChange={(e) => setMsgDraft(e.target.value)}
-                      placeholder={
-                        detail.course.mode === 'human_to_human'
-                          ? tx('向好友发送课堂发言或讲解要点（也可配合上方按钮召唤 AI 助教）…', 'Send a message to your study partner (or invoke AI Assistant above)…')
-                          : tx('输入你的疑问、解题思路，或向 AI 导师沟通调整进度与难度…', 'Ask a question, share your reasoning, or adjust pace & difficulty…')
-                      }
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) {
-                          e.preventDefault();
-                          if (detail.course.mode === 'ai_to_human') {
-                            void handleAITurn('teach');
-                          } else {
-                            void handleSendChat();
+                ) : (
+                  <form onSubmit={handleSendChat} className="teaching-chat-composer">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <ModelRoutePicker
+                        compact
+                        ownerKey={cloudUser?.id || 'guest'}
+                        featureKey="teaching"
+                        value={modelRoute}
+                        onChange={setModelRoute}
+                      />
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <button
+                          type="button"
+                          className={`btn btn-xs ${mathImeTarget === 'classroom' ? 'btn-primary' : ''}`}
+                          onClick={() => {
+                            const nextOpen = mathImeTarget !== 'classroom';
+                            setMathImeTarget(nextOpen ? 'classroom' : null);
+                            if (nextOpen && typeof window !== 'undefined' && window.innerWidth <= 900) {
+                              setCourseHeaderCollapsed(true);
+                            }
+                            window.setTimeout(() => msgInputRef.current?.focus({ preventScroll: false }), 25);
+                          }}
+                          title={tx('打开或收起数学公式与符号专用输入法', 'Toggle Math Formula & Symbol IME')}
+                        >
+                          Σ {mathImeTarget === 'classroom' ? tx('收起公式', 'Hide Math') : tx('公式键盘', 'Math IME')}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-xs"
+                          onClick={() => {
+                            setMathImeTarget(null);
+                            setComposerOpen(false);
+                          }}
+                          title={tx('收起输入栏以扩大消息阅读区', 'Collapse dialog bar to expand message reader')}
+                        >
+                          <ChevronDown size={12} /> {tx('收起', 'Hide')}
+                        </button>
+                      </div>
+                    </div>
+                    <div className="teaching-ai-action-strip" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                      {isCoordinatorThread ? (
+                        <>
+                          <button type="button" className="btn btn-sm" disabled={aiBusy} onClick={() => void handleAITurn('teach')}>
+                            <Sparkles size={12} /> {tx('AI 总控规划与解答', 'Ask Coordinator')}
+                          </button>
+                          <button type="button" className="btn btn-sm btn-primary" disabled={aiBusy} onClick={() => void handleAITurn('generate_plan')}>
+                            <Layers size={12} /> {tx('重新生成/优化总纲与方案', 'Regenerate Syllabus & Plan')}
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button type="button" className="btn btn-sm" disabled={aiBusy} onClick={() => void handleAITurn('teach')}>
+                            <Sparkles size={12} /> {detail.course.mode === 'ai_to_human' ? tx('子智能体精讲本讲', 'Explain Lesson') : tx('请 AI 助教讲解', 'Ask AI TA')}
+                          </button>
+                          <button type="button" className="btn btn-sm" disabled={aiBusy} onClick={() => void handleAITurn('socratic')}>
+                            <HelpCircle size={12} /> {tx('苏格拉底启发追问', 'Socratic Prompt')}
+                          </button>
+                          <button type="button" className="btn btn-sm" disabled={aiBusy} onClick={() => void handleAITurn('check_answer')}>
+                            <Check size={12} /> {tx('AI 批改并点评', 'Check Work')}
+                          </button>
+                          <button type="button" className="btn btn-sm btn-primary" disabled={aiBusy} onClick={() => void handleAITurn('generate_quiz')}>
+                            <ClipboardCheck size={12} /> {tx('生成随堂测验（存课内卷集）', 'Create Lesson Quiz')}
+                          </button>
+                        </>
+                      )}
+                      {aiBusy && (
+                        <button type="button" className="btn btn-sm btn-danger" onClick={handleStopAIStream}>
+                          <Square size={11} /> {tx('停止输出', 'Stop')}
+                        </button>
+                      )}
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end' }}>
+                      <textarea
+                        ref={msgInputRef}
+                        className="input"
+                        style={{ flex: 1, minWidth: 0 }}
+                        rows={2}
+                        inputMode={mathImeTarget === 'classroom' && mathImeSuppressOS ? 'none' : 'text'}
+                        value={msgDraft}
+                        onFocus={() => {
+                          if (typeof window !== 'undefined' && window.innerWidth <= 900) {
+                            setCourseHeaderCollapsed(true);
                           }
+                          window.setTimeout(() => {
+                            if (chatScrollRef.current) {
+                              chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+                            }
+                          }, 60);
+                        }}
+                        onChange={(e) => setMsgDraft(e.target.value)}
+                        placeholder={
+                          detail.course.mode === 'human_to_human'
+                            ? tx('向好友发送课堂发言或讲解要点（也可配合上方按钮召唤 AI 助教）…', 'Send a message to your study partner (or invoke AI Assistant above)…')
+                            : tx('输入你的疑问、公式解题思路，或向 AI 导师沟通推进/调整节奏…', 'Ask a question, enter formulas, or advance/adjust pacing…')
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault();
+                            if (detail.course.mode === 'ai_to_human') {
+                              void handleAITurn('teach');
+                            } else {
+                              void handleSendChat();
+                            }
+                          }
+                        }}
+                      />
+                      <button
+                        type="submit"
+                        className="btn btn-primary"
+                        style={{ flexShrink: 0, height: 'fit-content', minHeight: 38 }}
+                        disabled={sendingMsg || aiBusy || !msgDraft.trim()}
+                        title={detail.course.mode === 'ai_to_human' ? tx('发送并由 AI 导师实时回复', 'Send to AI Tutor') : tx('发送纯文本课堂发言', 'Send message')}
+                        onClick={(e) => {
+                          if (detail.course.mode === 'ai_to_human') {
+                            e.preventDefault();
+                            void handleAITurn('teach');
+                          }
+                        }}
+                      >
+                        <Send size={14} /> {tx('发送', 'Send')}
+                      </button>
+                    </div>
+                    <MathFormulaKeyboard
+                      open={mathImeTarget === 'classroom'}
+                      compact
+                      value={msgDraft}
+                      onChange={setMsgDraft}
+                      targetRef={msgInputRef}
+                      defaultOutputMode="latex"
+                      allowMultiline
+                      suppressSystemKeyboard={mathImeSuppressOS}
+                      onToggleSuppressSystemKeyboard={() => setMathImeSuppressOS((v) => !v)}
+                      onClose={() => setMathImeTarget(null)}
+                      onSubmit={() => {
+                        if (!msgDraft.trim() || sendingMsg || aiBusy) return;
+                        if (detail.course.mode === 'ai_to_human') {
+                          void handleAITurn('teach');
+                        } else {
+                          void handleSendChat();
                         }
                       }}
                     />
-                    <button
-                      type="submit"
-                      className="btn btn-primary"
-                      disabled={sendingMsg || aiBusy || !msgDraft.trim()}
-                      title={detail.course.mode === 'ai_to_human' ? tx('发送并由 AI 导师实时回复', 'Send to AI Tutor') : tx('发送纯文本课堂发言', 'Send message')}
-                      onClick={(e) => {
-                        if (detail.course.mode === 'ai_to_human') {
-                          e.preventDefault();
-                          void handleAITurn('teach');
-                        }
-                      }}
-                    >
-                      <Send size={14} /> {tx('发送', 'Send')}
-                    </button>
-                  </div>
-                </form>
+                  </form>
+                )}
               </div>
             )}
 
@@ -1171,8 +1316,10 @@ export const TeachingPanel: React.FC<Props> = ({
                           type="button"
                           className="btn btn-sm"
                           onClick={() => {
-                            setActiveLessonId(l.id);
+                            updateActiveLessonId(l.id);
                             setSubTab('classroom');
+                            setMobileView('detail');
+                            setComposerOpen(true);
                           }}
                         >
                           {tx('进入讲课', 'Teach Lesson')}
@@ -1244,25 +1391,58 @@ export const TeachingPanel: React.FC<Props> = ({
                     <div style={{ overflowY: 'auto', flex: 1, padding: 14, border: '1px solid var(--border)', borderRadius: 10, background: 'var(--bg-elevated)' }}>
                       <MarkdownLatexView content={planDraft || detail.course.lesson_plan_md} theme={theme} />
                     </div>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <input
-                        className="input"
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <div className="teaching-plan-adjust-row" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        <input
+                          ref={adjustInputRef}
+                          className="input"
+                          style={{ flex: 1, minWidth: 0 }}
+                          inputMode={mathImeTarget === 'plan' && mathImeSuppressOS ? 'none' : 'text'}
+                          value={adjustDraft}
+                          onChange={(e) => setAdjustDraft(e.target.value)}
+                          placeholder={tx('向 AI 导师提出方案调整意见（例如：增加几何直观例题、把第3讲拆细）…', 'Suggest plan adjustments to AI Tutor (e.g. add more examples, split Lesson 3)...')}
+                        />
+                        <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            className={`btn btn-sm ${mathImeTarget === 'plan' ? 'btn-primary' : ''}`}
+                            onClick={() => {
+                              const nextOpen = mathImeTarget !== 'plan';
+                              setMathImeTarget(nextOpen ? 'plan' : null);
+                              if (nextOpen) {
+                                window.setTimeout(() => adjustInputRef.current?.focus({ preventScroll: false }), 25);
+                              }
+                            }}
+                          >
+                            Σ {tx('公式', 'Math')}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            disabled={aiBusy || !adjustDraft.trim()}
+                            onClick={() => {
+                              const req = adjustDraft.trim();
+                              setAdjustDraft('');
+                              setMathImeTarget(null);
+                              void handleAITurn('adjust_plan', req);
+                            }}
+                          >
+                            <Sparkles size={13} /> {tx('请 AI 调整方案', 'Ask AI to Adjust')}
+                          </button>
+                        </div>
+                      </div>
+                      <MathFormulaKeyboard
+                        open={mathImeTarget === 'plan'}
+                        compact
                         value={adjustDraft}
-                        onChange={(e) => setAdjustDraft(e.target.value)}
-                        placeholder={tx('向 AI 导师提出方案调整意见（例如：增加几何直观例题、把第3讲拆细）…', 'Suggest plan adjustments to AI Tutor (e.g. add more examples, split Lesson 3)...')}
+                        onChange={setAdjustDraft}
+                        targetRef={adjustInputRef}
+                        defaultOutputMode="latex"
+                        allowMultiline={false}
+                        suppressSystemKeyboard={mathImeSuppressOS}
+                        onToggleSuppressSystemKeyboard={() => setMathImeSuppressOS((v) => !v)}
+                        onClose={() => setMathImeTarget(null)}
                       />
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        disabled={aiBusy || !adjustDraft.trim()}
-                        onClick={() => {
-                          const req = adjustDraft.trim();
-                          setAdjustDraft('');
-                          void handleAITurn('adjust_plan', req);
-                        }}
-                      >
-                        <Sparkles size={13} /> {tx('请 AI 调整方案', 'Ask AI to Adjust')}
-                      </button>
                     </div>
                   </>
                 )}
@@ -1767,9 +1947,9 @@ export const TeachingPanel: React.FC<Props> = ({
                   className="btn btn-primary"
                   onClick={() => {
                     setShowPerfModal(false);
-                    setSubTab('classroom');
-                    setMsgDraft(tx('我想结合当前表现与你沟通调整后续学习节奏和重点：', 'Based on my current performance, I would like to adjust our upcoming pacing and focus: '));
-                    window.setTimeout(() => msgInputRef.current?.focus(), 30);
+                    openChatDialog({
+                      prefill: tx('我想结合当前表现与你沟通调整后续学习节奏和重点：', 'Based on my current performance, I would like to adjust our upcoming pacing and focus: '),
+                    });
                   }}
                 >
                   <Sparkles size={14} /> {tx('与 AI 协商调整', 'Negotiate Adjustment with AI')}

@@ -206,7 +206,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.0.3"
+const CurrentAppVersion = "2.0.4"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1737,7 +1737,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.3.3"
+	portableVer := "1.3.4"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1746,7 +1746,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 科学计算器布局与矩阵升级：将「分步计算过程」与「最终计算结果」统一置于计算器最底部全宽输出区；矩阵输入支持任意自定义行数与列数（1×1 ~ 12×12）并适配矩形矩阵运算\n2. 全面补全科学计算器内置文档：完整收录全部数学常量、CODATA 物理常数、初等/三角双曲/数论组合函数、微积分 CAS 算符、矩阵线性代数、统计回归、进制转换、金融公式与全部物理单位速查表\n3. 修复工作台切换工具页时测验工具内容被清除的问题：在切换工具标签或页面后完整保留互动测验试卷、答题进度与批改状态，同步保持各已打开工具标签状态",
+		"changelog":               "1. 记忆工具专用输入法键盘重构：采用等宽网格与更大触控热区布局，解决移动端按键偏小及宽窄不一导致的误触问题\n2. 教学工具移动端对话框与布局协调升级：修复移动端课堂输入对话框被裁切无法呼出的问题，优化顶栏折叠联动并支持一键呼出/收起教学对话\n3. 教学工具与互动测验新增专用数学公式输入法：内置常用半角运算符、LaTeX 公式模板（分式/微积分/极限/矩阵/分段函数等）、常用函数与希腊/集合符号，兼容屏蔽系统键盘以避免全角标点误判\n4. 教学总控规划智能体与分讲子智能体协同重构：新增子智能体汇报自动唤醒总控同步机制（teaching_handoff_lesson 自动切换讲次线程与衔接备忘）、修复空讲次标题与重复前缀，确保双向衔接流畅",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,
