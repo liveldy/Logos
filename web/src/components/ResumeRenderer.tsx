@@ -83,11 +83,18 @@ export const ResumeRenderer: React.FC<Props> = ({ code, spec: specProp, compactP
     return () => ro.disconnect();
   }, []);
 
+  const pageDims = useMemo(() => {
+    const pg = resolved.spec?.meta.page;
+    if (pg === 'A4-landscape') return { w: 1123, h: 794 };
+    if (pg === 'card') return { w: 640, h: 400 };
+    return { w: FIXED_A4_WIDTH_PX, h: FIXED_A4_MIN_HEIGHT_PX };
+  }, [resolved.spec?.meta.page]);
+
   useEffect(() => {
     const paper = paperRef.current;
     if (!paper) return;
     const measure = () => {
-      const h = Math.max(FIXED_A4_MIN_HEIGHT_PX, paper.scrollHeight);
+      const h = Math.max(pageDims.h, paper.scrollHeight);
       setPaperHeight(h);
     };
     measure();
@@ -95,12 +102,12 @@ export const ResumeRenderer: React.FC<Props> = ({ code, spec: specProp, compactP
     const ro = new ResizeObserver(measure);
     ro.observe(paper);
     return () => ro.disconnect();
-  }, [sheetHTML]);
+  }, [sheetHTML, pageDims.h]);
 
   const availableW = Math.max(240, frameWidth - (compactPreview ? 8 : 16));
-  const fitScale = Math.min(1, availableW / FIXED_A4_WIDTH_PX);
+  const fitScale = Math.min(1, availableW / pageDims.w);
   const scale = zoomMode === 'fit' ? fitScale : customScale;
-  const scaledW = Math.round(FIXED_A4_WIDTH_PX * scale);
+  const scaledW = Math.round(pageDims.w * scale);
   const scaledH = Math.round(paperHeight * scale);
   const isPanned = Math.abs(pan.x) > 1 || Math.abs(pan.y) > 1;
   const isZoomed = zoomMode === 'custom' && Math.abs(scale - fitScale) > 0.015;
@@ -259,7 +266,10 @@ export const ResumeRenderer: React.FC<Props> = ({ code, spec: specProp, compactP
       <div className="resume-paper-zoom-bar">
         <span style={{ fontSize: 11.5, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
           <Move size={12} />
-          {tx(`固定 A4 · ${Math.round(scale * 100)}%（滚轮/双指缩放 · 拖动平移）`, `Fixed A4 · ${Math.round(scale * 100)}% (Wheel / Pinch Zoom · Drag)`)}
+          {tx(
+            `固定${resolved.spec?.meta.page === 'A4-landscape' ? '横版 A4' : resolved.spec?.meta.page === 'card' ? '卡片' : ' A4'} · ${Math.round(scale * 100)}%（滚轮/双指缩放 · 拖动平移）`,
+            `Fixed ${resolved.spec?.meta.page === 'A4-landscape' ? 'Landscape A4' : resolved.spec?.meta.page === 'card' ? 'Card' : 'A4'} · ${Math.round(scale * 100)}% (Wheel / Pinch · Drag)`,
+          )}
         </span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
           <button
@@ -314,8 +324,8 @@ export const ResumeRenderer: React.FC<Props> = ({ code, spec: specProp, compactP
             ref={paperRef}
             className="resume-paper-a4"
             style={{
-              width: FIXED_A4_WIDTH_PX,
-              minHeight: FIXED_A4_MIN_HEIGHT_PX,
+              width: pageDims.w,
+              minHeight: pageDims.h,
               transform: `scale(${scale})`,
               transformOrigin: 'top left',
             }}

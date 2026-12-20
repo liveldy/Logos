@@ -232,7 +232,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.1.3"
+const CurrentAppVersion = "2.1.4"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1776,7 +1776,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.4.3"
+	portableVer := "1.4.4"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1785,7 +1785,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 手写识别全面升级为多模态视觉模型 + 智能排版引擎：支持中文/英文多行手写、KaTeX 公式、代码与手绘简图识别；根据当前输入位置自动包裹 $...$ / $$...$$ / 代码块围栏（单行输入框与公式内部不重复包裹）\n2. 改进本地 OCR 回退策略：auto 模式不再将文字强行送入公式模型误判为乱码公式，支持按行自然排序\n3. 修复公式输入法在输入法窗口缩放时保持固定尺寸的问题，内部按键网格随宽高自适应缩放；切换至设为「系统默认」的输入区域时自动收起输入法窗口\n4. 字母输入法（全局输入法、词汇记忆 v1.0.4、公式输入法 A-Z 页）统一改为 QWERTY 键盘顺序并保持等宽\n5. 新增独立手写文档格式（.lhw，不隶属 Markdown）：提供多页画布、钢笔/荧光笔/橡皮擦、空白/横线/方格/点阵纸张、撤销重做、导出 PNG/.lhw 以及一键智能转换生成 Markdown 文档",
+		"changelog":               "1. 统一规范全部 GitHub Release 标题格式为 Logos vx (Portable vx)\n2. 修复 .lhw 手写文档因服务端/桌面端自动追加 .md 后缀导致专用画布编辑器未生效的问题\n3. 手写输入法支持图像逆向识别为科学绘图代码并插入；修复富文本可视化模式下的公式智能包裹；提高输入法窗口最小尺寸限制\n4. 预览模式右键公式新增「跳转到工作台计算」，右键图像/绘图文案统一为「跳转到工作台编辑」\n5. 新增可安装工作台工具「智者知明」（v1.0.0）与独立 .quotes.md 语录文档格式，支持图文音播浏览与编辑\n6. 工作台工具卸载支持可选「同时删除该工具的用户数据」，工具列表/网格清晰分组显示已安装与未安装工具\n7. 原简历工具升级为「格式化文档」（v1.1.0）与 .fdoc.md 格式（兼容读取旧 .resume.md），新增商业发票、荣誉证书、身份凭证卡与正式通知函预设及 @stamp 签章协议\n8. 新增独立表格文档格式 .sheet.md 与 Excel 风格可视化编辑器（公式栏、SUM/AVERAGE/IF/ROUND 等安全公式求值、多工作表、样式、排序筛选、撤销重做、CSV 导入导出）",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

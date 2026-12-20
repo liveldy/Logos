@@ -473,7 +473,7 @@ interface Props {
   toolboxLoading?: boolean;
   onRefreshToolbox?: () => Promise<any> | void;
   onInstallTool?: (toolId: string) => Promise<void>;
-  onUninstallTool?: (toolId: string) => Promise<void>;
+  onUninstallTool?: (toolId: string, clearData?: boolean) => Promise<void>;
   onOpenToolDocs?: (item: ToolboxCatalogItem) => void;
 }
 
@@ -2193,8 +2193,8 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             onInstall={async (id) => {
               if (onInstallTool) await onInstallTool(id);
             }}
-            onUninstall={async (id) => {
-              if (onUninstallTool) await onUninstallTool(id);
+            onUninstall={async (id, clearData) => {
+              if (onUninstallTool) await onUninstallTool(id, clearData);
             }}
             onOpenTool={(tab) => onTabChange(tab)}
             onOpenDocs={onOpenToolDocs}
@@ -2349,6 +2349,25 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
               onOpenKBDoc,
               onSendToAssistant,
               aiCommand: resumeAiCmd,
+            }}
+          />
+        )}
+
+        {workbenchTools.sage_quotes && (visitedTools.sage_quotes || activeTab === 'sage_quotes') && (
+          <ToolboxPluginMount
+            toolId="sage_quotes"
+            catalog={toolboxCatalog}
+            keepMounted
+            active={activeTab === 'sage_quotes'}
+            onRefreshCatalog={onRefreshToolbox}
+            pluginProps={{
+              ownerKey,
+              docs,
+              onLoadDocContent,
+              onCreateDocFromTool,
+              onUpdateKBDoc,
+              onOpenKBDoc,
+              prefill: prefillTool?.toolId === 'sage_quotes' ? prefillTool.input : undefined,
             }}
           />
         )}

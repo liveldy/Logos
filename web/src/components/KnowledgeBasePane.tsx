@@ -8,6 +8,7 @@ import {
   BookOpen,
   BookPlus,
   BookType,
+  Calculator,
   CalendarDays,
   Check,
   CheckSquare,
@@ -88,9 +89,13 @@ import { browserLocalStore } from '../services/localStore';
 import {
   deriveUnifiedDocMeta,
   groupAndOrderBookDocs,
+  hasFDocSuffix,
   hasHandwritingDocSuffix,
+  hasLegacyResumeDocSuffix,
   hasPlanDocSuffix,
+  hasQuotesDocSuffix,
   hasResumeDocSuffix,
+  hasSheetDocSuffix,
   isCustomImageCover,
   isDocEffectivelyArchived,
   nextUntitledDocTitle,
@@ -98,6 +103,10 @@ import {
 } from '../utils/bookUtils';
 import { parsePlanDocument } from '../utils/plannerModel';
 import { HandwritingDocEditor } from './HandwritingDocEditor';
+import { QuotesPlayerView } from './QuotesPlayerView';
+import { SheetDocEditor } from './SheetDocEditor';
+import { parseQuotesDoc } from '../utils/quotesDocModel';
+import { sheetDocToMarkdownPreview } from '../utils/sheetDocModel';
 import { findLinkedPublishedShare, hasRemoteShareUpdate } from '../utils/shareSync';
 import { BookCoverPicker, BookCoverThumb } from './BookCoverPicker';
 import { useDialog } from './DialogContext';
@@ -452,7 +461,7 @@ interface SidebarProps {
   onRequireAuth: () => void;
   onSearchChange: (q: string) => void;
   onSelectDoc: (id: string, storage?: 'local' | 'cloud') => void;
-  onNewDoc: (bookId?: string, storage?: 'local' | 'cloud', groupName?: string, docKind?: 'markdown' | 'resume' | 'plan' | 'handwriting', collectionId?: string) => void;
+  onNewDoc: (bookId?: string, storage?: 'local' | 'cloud', groupName?: string, docKind?: 'markdown' | 'fdoc' | 'resume' | 'sheet' | 'quotes' | 'plan' | 'handwriting', collectionId?: string) => void;
   onCreateCollection?: (p: { title: string; author: string; cover: string; description: string; storage: 'local' | 'cloud' }) => Promise<void>;
   onUpdateCollection?: (id: string, p: { title: string; author: string; cover: string; description: string }, storage?: 'local' | 'cloud') => Promise<void>;
   onDeleteCollection?: (id: string, deleteContents: boolean, storage?: 'local' | 'cloud') => Promise<void>;
@@ -1065,8 +1074,17 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
               )}
               <div className="doc-item-title">
                 {d.title}
-                {hasResumeDocSuffix(d.path) && (
+                {hasFDocSuffix(d.path) && (
+                  <span className="badge badge-ok" style={{ fontSize: 9.5, padding: '0 4px', marginLeft: 5 }}>{tx('格式', 'FD')}</span>
+                )}
+                {hasLegacyResumeDocSuffix(d.path) && (
                   <span className="badge badge-ok" style={{ fontSize: 9.5, padding: '0 4px', marginLeft: 5 }}>{tx('简历', 'CV')}</span>
+                )}
+                {hasSheetDocSuffix(d.path) && (
+                  <span className="badge" style={{ fontSize: 9.5, padding: '0 4px', marginLeft: 5 }}>{tx('表格', 'TBL')}</span>
+                )}
+                {hasQuotesDocSuffix(d.path) && (
+                  <span className="badge" style={{ fontSize: 9.5, padding: '0 4px', marginLeft: 5 }}>{tx('语录', 'QT')}</span>
                 )}
                 {hasPlanDocSuffix(d.path) && (
                   <span className="badge" style={{ fontSize: 9.5, padding: '0 4px', marginLeft: 5 }}>{tx('计划', 'Plan')}</span>
@@ -1263,7 +1281,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 }
                 setNewDocMenuOpen((v) => !v);
               }}
-              title={tx('新建文档（常规 / 简历 / 计划表）', 'New Document (.md / .resume.md / .plan.md)')}
+              title={tx('新建文档（常规 / 格式化 / 表格 / 语录 / 计划表 / 手写）', 'New Document (.md / .fdoc.md / .sheet.md / .quotes.md / .plan.md / .lhw)')}
               aria-label={tx('新建文档', 'New Document')}
             >
               <FilePlus size={14} />
@@ -1271,7 +1289,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             {newDocMenuOpen && (
               <div
                 className="doc-ctx-menu"
-                style={{ right: 0, top: '110%', minWidth: 170, zIndex: 80 }}
+                style={{ position: 'absolute', right: 0, top: 'calc(100% + 4px)', minWidth: 196, zIndex: 80 }}
                 onMouseLeave={() => setNewDocMenuOpen(false)}
               >
                 <button
@@ -1299,10 +1317,40 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                   className="doc-ctx-item"
                   onClick={() => {
                     setNewDocMenuOpen(false);
-                    onNewDoc('', targetStorage, '', 'resume');
+                    onNewDoc('', targetStorage, '', 'fdoc');
                   }}
                 >
-                  <span className="doc-ctx-item-left"><ScrollText size={13} /> {tx('简历文档 (.resume.md)', 'Resume (.resume.md)')}</span>
+                  <span className="doc-ctx-item-left"><ScrollText size={13} /> {tx('格式化文档 (.fdoc.md)', 'Formatted Doc (.fdoc.md)')}</span>
+                </button>
+                <button
+                  type="button"
+                  className="doc-ctx-item"
+                  onClick={() => {
+                    setNewDocMenuOpen(false);
+                    onNewDoc('', targetStorage, '', 'sheet');
+                  }}
+                >
+                  <span className="doc-ctx-item-left"><Columns size={13} /> {tx('表格文档 (.sheet.md)', 'Sheet (.sheet.md)')}</span>
+                </button>
+                <button
+                  type="button"
+                  className="doc-ctx-item"
+                  onClick={() => {
+                    setNewDocMenuOpen(false);
+                    onNewDoc('', targetStorage, '', 'quotes');
+                  }}
+                >
+                  <span className="doc-ctx-item-left"><Quote size={13} /> {tx('语录文档 (.quotes.md)', 'Quotes (.quotes.md)')}</span>
+                </button>
+                <button
+                  type="button"
+                  className="doc-ctx-item"
+                  onClick={() => {
+                    setNewDocMenuOpen(false);
+                    onNewDoc('', targetStorage, '', 'handwriting');
+                  }}
+                >
+                  <span className="doc-ctx-item-left"><PenTool size={13} /> {tx('手写文档 (.lhw)', 'Handwriting (.lhw)')}</span>
                 </button>
               </div>
             )}
@@ -2722,10 +2770,32 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
               onClick={() => {
                 closeBlank();
                 if (!requireAuthIfWebGuest()) return;
-                onNewDoc('', targetStorage, '', 'resume');
+                onNewDoc('', targetStorage, '', 'fdoc');
               }}
             >
-              <span className="doc-ctx-item-left"><ScrollText size={13} /> {tx('新建简历文档 (.resume.md)', 'New Resume (.resume.md)')}</span>
+              <span className="doc-ctx-item-left"><ScrollText size={13} /> {tx('新建格式化文档 (.fdoc.md)', 'New Formatted Doc (.fdoc.md)')}</span>
+            </button>
+            <button
+              type="button"
+              className="doc-ctx-item"
+              onClick={() => {
+                closeBlank();
+                if (!requireAuthIfWebGuest()) return;
+                onNewDoc('', targetStorage, '', 'sheet');
+              }}
+            >
+              <span className="doc-ctx-item-left"><Columns size={13} /> {tx('新建表格文档 (.sheet.md)', 'New Sheet (.sheet.md)')}</span>
+            </button>
+            <button
+              type="button"
+              className="doc-ctx-item"
+              onClick={() => {
+                closeBlank();
+                if (!requireAuthIfWebGuest()) return;
+                onNewDoc('', targetStorage, '', 'quotes');
+              }}
+            >
+              <span className="doc-ctx-item-left"><Quote size={13} /> {tx('新建语录文档 (.quotes.md)', 'New Quotes (.quotes.md)')}</span>
             </button>
             <button
               type="button"
@@ -3240,6 +3310,7 @@ interface EditorProps {
   onConvertHandwritingToMarkdown?: (mdTitle: string, markdown: string) => Promise<void> | void;
   quizEnabled?: boolean;
   onEditDiagramInWorkbench?: (target: DiagramEditTarget) => void;
+  onCalculateFormulaInWorkbench?: (latex: string) => void;
   onShareDoc?: (doc: Document) => void;
   myShares?: ShareItem[];
   shareItemsById?: Map<string, ShareItem>;
@@ -3421,6 +3492,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   onConvertHandwritingToMarkdown,
   quizEnabled = true,
   onEditDiagramInWorkbench,
+  onCalculateFormulaInWorkbench,
   onShareDoc,
   myShares = [],
   shareItemsById,
@@ -3457,6 +3529,14 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     const saved = loadEditorViewMode();
     if (saved) setViewMode(saved);
   }, [accountKey]);
+  useEffect(() => {
+    const dp = doc?.path || '';
+    if (hasSheetDocSuffix(dp)) {
+      setViewMode('visual');
+    } else if (hasQuotesDocSuffix(dp)) {
+      setViewMode('preview');
+    }
+  }, [doc?.id, doc?.path]);
   // mobile meta moved into action toolbar
   const [syncScrollLocked, setSyncScrollLocked] = useState<boolean>(() => localStorage.getItem('logos_editor_sync_lock') !== '0');
   const [bookId, setBookId] = useState('');
@@ -3496,6 +3576,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     selStart: number;
     selEnd: number;
     diagramTarget?: DiagramEditTarget;
+    formulaLatex?: string;
   } | null>(null);
   const [subMenu, setSubMenu] = useState<{ kind: 'insert' | 'translate' | 'phonetic'; x: number; y: number } | null>(null);
   const [thirdMenu, setThirdMenu] = useState<{ kind: 'translate-free' | 'translate-ai'; x: number; y: number } | null>(null);
@@ -4896,6 +4977,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     let selStart = 0;
     let selEnd = 0;
     let diagramTarget: DiagramEditTarget | undefined;
+    let formulaLatex: string | undefined;
     if (source === 'editor' && editorRef.current) {
       selStart = editorRef.current.selectionStart ?? 0;
       selEnd = editorRef.current.selectionEnd ?? selStart;
@@ -4909,6 +4991,14 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     } else {
       selectedText = window.getSelection()?.toString() || '';
       const hitEl = e.target as HTMLElement | null;
+      const formulaEl = hitEl?.closest?.('.katex, .katex-display') as HTMLElement | null;
+      if (formulaEl) {
+        const texAnn = formulaEl.querySelector('annotation[encoding="application/x-tex"]');
+        const rawTex = (texAnn?.textContent || '').trim();
+        if (rawTex) {
+          formulaLatex = rawTex;
+        }
+      }
       const diagFig = hitEl?.closest?.('[data-diagram-lang]') as HTMLElement | null;
       const pvRoot = previewScrollRef.current;
       if (diagFig?.dataset?.diagramLang) {
@@ -4945,6 +5035,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       selStart,
       selEnd,
       diagramTarget,
+      formulaLatex,
     });
   };
 
@@ -5804,7 +5895,11 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
         />
       ) : (
       <div ref={splitRef} className={`editor-split mode-${viewMode}`}>
-        {viewMode !== 'split' && outlineOpen && (
+        {viewMode !== 'split' &&
+          outlineOpen &&
+          !hasSheetDocSuffix(doc.path || path) &&
+          !hasQuotesDocSuffix(doc.path || path) &&
+          !isResumeMarkdownDoc(content, doc.path || path) && (
           <aside className="doc-outline-pane" aria-label={tx('文档大纲', 'Outline')}>
             <div className="doc-outline-head">
               <span className="doc-outline-title">
@@ -5854,11 +5949,26 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             style={viewMode === 'split' ? { width: `${splitPct}%` } : { flex: '1 1 0%', minWidth: 0 }}
           >
             {viewMode === 'visual' ? (
-              isResumeMarkdownDoc(content, doc.path || path) ? (
+              hasSheetDocSuffix(doc.path || path) ? (
+                <SheetDocEditor
+                  title={title || doc.title}
+                  content={content}
+                  onChangeContent={(nextRaw) => {
+                    setContent(nextRaw);
+                    setDirty(true);
+                    contentRef.current = nextRaw;
+                    scheduleDraftPersistence(bookId, groupName, nextRaw);
+                  }}
+                />
+              ) : hasQuotesDocSuffix(doc.path || path) ? (
+                <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: 14 }}>
+                  <QuotesPlayerView spec={parseQuotesDoc(content).spec} />
+                </div>
+              ) : isResumeMarkdownDoc(content, doc.path || path) ? (
                 <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
                   <div className="resume-kb-guard-bar">
                     <span>
-                      {tx('专用简历衍生文档（.resume.md · 仅解析简历指令，自动忽略意外杂散字符）', 'Dedicated Resume Document (.resume.md · non-resume noise ignored)')}
+                      {tx('专用格式化文档（.fdoc.md · 仅解析 @doc 指令协议）', 'Dedicated Formatted Doc (.fdoc.md · @doc protocol only)')}
                     </span>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                       {onOpenToolWithDoc && (
@@ -5867,7 +5977,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                           className="btn btn-sm btn-primary"
                           onClick={() => onOpenToolWithDoc('resume', { ...doc, title: title || doc.title, content })}
                         >
-                          {tx('在简历工坊填写/定制', 'Edit in Resume Studio')}
+                          {tx('在格式化文档工坊编辑', 'Edit in Formatted Docs')}
                         </button>
                       )}
                       <button type="button" className="btn btn-sm" onClick={() => setViewMode('edit')}>
@@ -5988,7 +6098,11 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                   )}
                 </div>
               )}
-              {isResumeMarkdownDoc(deferredContent, doc.path || path) ? (
+              {hasQuotesDocSuffix(doc.path || path) ? (
+                <QuotesPlayerView spec={parseQuotesDoc(deferredContent).spec} compact />
+              ) : hasSheetDocSuffix(doc.path || path) ? (
+                <MarkdownLatexView content={sheetDocToMarkdownPreview(deferredContent)} theme={theme} onOpenWikiLink={onOpenWikiLink} />
+              ) : isResumeMarkdownDoc(deferredContent, doc.path || path) ? (
                 <ResumeRenderer code={deferredContent} />
               ) : (
                 <MarkdownLatexView content={deferredContent} theme={theme} onOpenWikiLink={onOpenWikiLink} />
@@ -6146,6 +6260,21 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               </>
             )}
 
+          {ctxMenu.source === 'preview' && ctxMenu.formulaLatex && onCalculateFormulaInWorkbench && (
+            <>
+              <div className="doc-ctx-sep" />
+              <button
+                className="doc-ctx-item"
+                onClick={() => {
+                  const tex = ctxMenu.formulaLatex!;
+                  setCtxMenu(null);
+                  onCalculateFormulaInWorkbench(tex);
+                }}
+              >
+                <span className="doc-ctx-item-left"><Calculator size={13} /> {tx('跳转到工作台计算', 'Calculate in Workbench')}</span>
+              </button>
+            </>
+          )}
           {ctxMenu.source === 'preview' && ctxMenu.diagramTarget && onEditDiagramInWorkbench && (
             <>
               <div className="doc-ctx-sep" />
@@ -6157,7 +6286,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                   onEditDiagramInWorkbench(target);
                 }}
               >
-                <span className="doc-ctx-item-left"><PenTool size={13} /> {tx('跳转到工具台编辑', 'Edit in Workbench')}</span>
+                <span className="doc-ctx-item-left"><PenTool size={13} /> {tx('跳转到工作台编辑', 'Edit in Workbench')}</span>
               </button>
             </>
           )}

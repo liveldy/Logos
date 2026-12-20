@@ -488,6 +488,53 @@ func (s *Server) handleHandwritingRecognize(w http.ResponseWriter, r *http.Reque
 	if kind == "formula" && txt != "" && !strings.Contains(txt, "$$") && !strings.HasPrefix(txt, "$") {
 		md = "$$\n" + txt + "\n$$"
 	}
+
+	// If diagram mode OR auto mode returned empty text, fall back to local /image_to_diagram converter
+	// so hand-drawn sketches convert into real Logos scientific diagram code blocks (d2/mermaid/circuit/etc.)!
+	if mode == "diagram" || (mode == "auto" && txt == "") {
+		diagPayload, _ := json.Marshal(map[string]any{
+			"image_data_url": body.ImageDataURL,
+			"target_engine":  "auto",
+			"hints":          body.ContextHint,
+		})
+		diagURL := strings.TrimRight(s.pyWorker.BaseURL(), "/") + "/image_to_diagram"
+		if dReq, dErr := http.NewRequestWithContext(r.Context(), http.MethodPost, diagURL, bytes.NewReader(diagPayload)); dErr == nil {
+			dReq.Header.Set("Content-Type", "application/json")
+			if dResp, doErr := client.Do(dReq); doErr == nil {
+				dRaw, _ := io.ReadAll(io.LimitReader(dResp.Body, 2<<20))
+				_ = dResp.Body.Close()
+				if dResp.StatusCode == http.StatusOK {
+					var dOut struct {
+						OK     bool   `json:"ok"`
+						Engine string `json:"engine"`
+						Code   string `json:"code"`
+						Block  string `json:"markdown"`
+					}
+					if json.Unmarshal(dRaw, &dOut) == nil && (strings.TrimSpace(dOut.Block) != "" || strings.TrimSpace(dOut.Code) != "") {
+						eng := strings.TrimSpace(dOut.Engine)
+						if eng == "" {
+							eng = "d2"
+						}
+						code := strings.TrimSpace(dOut.Code)
+						block := strings.TrimSpace(dOut.Block)
+						if block == "" {
+							block = fmt.Sprintf("```%s\n%s\n```", eng, code)
+						}
+						writeJSON(w, http.StatusOK, handwritingRecognizeResult{
+							OK:       true,
+							Text:     code,
+							Markdown: block,
+							Kind:     "diagram",
+							Engine:   "image_to_diagram",
+							Note:     "已通过本地图像逆向引擎转为 Logos 科学绘图代码（" + eng + "）",
+						})
+						return
+					}
+				}
+			}
+		}
+	}
+
 	note := "当前使用本地 OCR 引擎；配置支持视觉能力的 AI 模型后可获得更强手写体、多行排版与简图识别效果"
 	if visionNote != "" {
 		note = "视觉模型未响应（" + visionNote + "），已自动回退到本地 OCR"

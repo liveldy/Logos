@@ -211,7 +211,8 @@ func sanitizeVaultPath(p string) string {
 		return "未命名笔记.md"
 	}
 	joined := strings.Join(clean, "/")
-	if !strings.HasSuffix(strings.ToLower(joined), ".md") {
+	low := strings.ToLower(joined)
+	if !strings.HasSuffix(low, ".md") && !strings.HasSuffix(low, ".lhw") {
 		joined += ".md"
 	}
 	return joined

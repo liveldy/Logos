@@ -666,6 +666,7 @@ export const OPTIONAL_TOOL_KEYS: Array<keyof WorkbenchToolsConfig> = [
   'scheduler',
   'infovault',
   'resume',
+  'sage_quotes',
   'quiz',
   'memory',
   'teaching',
@@ -679,6 +680,7 @@ export const DEFAULT_WORKBENCH_TOOLS: WorkbenchToolsConfig = IS_PORTABLE_EDITION
       scheduler: true,
       infovault: true,
       resume: true,
+      sage_quotes: true,
       quiz: true,
       memory: true,
       teaching: false,
@@ -690,6 +692,7 @@ export const DEFAULT_WORKBENCH_TOOLS: WorkbenchToolsConfig = IS_PORTABLE_EDITION
       scheduler: false,
       infovault: false,
       resume: false,
+      sage_quotes: false,
       quiz: false,
       memory: false,
       teaching: false,
@@ -704,7 +707,8 @@ export const PORTABLE_BUILTIN_CATALOG: ToolboxCatalogItem[] = [
   { id: 'planner', name: '计划表', name_en: 'Planner', category: 'productivity', description: '.plan.md 衍生格式日程计划，支持 Markdown 混排与定时联动', description_en: '.plan.md mixed Markdown planner with timeline views & scheduler links', version: '1.0.2', preset: false, uninstallable: true, dependencies: ['scheduler'], installed: true, size_bytes: 0, package_available: true, doc_slug: 'planner_spec', doc_title: '计划表 (.plan.md) 规范与语法指南' },
   { id: 'scheduler', name: '定时任务', name_en: 'Scheduled Tasks', category: 'automation', description: '时间与事件触发器、后台独立运行提醒、响铃与自动执行工作流', description_en: 'Time & task triggers with persistent alerts, ringtones and workflows', version: '1.0.1', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
   { id: 'infovault', name: '信息匣', name_en: 'InfoVault', category: 'productivity', description: '安全管理个人资料、证件卡片与证书奖项，支持标签分类、浏览快拷、密码锁定与简历一键填充', description_en: 'Secure personal info, cards/IDs, certificates, quick copy & Resume auto-fill', version: '1.0.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
-  { id: 'resume', name: '简历工具', name_en: 'Resume Studio', category: 'productivity', description: '.resume.md 专用格式、精选预设版式、AI 定制、信息匣填充与固定 A4 导出', description_en: '.resume.md resume builder with curated layouts, InfoVault auto-fill & fixed A4 PDF export', version: '1.0.3', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'resume_spec', doc_title: '简历文档 (.resume.md) 规范与版式指南' },
+  { id: 'resume', name: '格式化文档', name_en: 'Formatted Docs', category: 'productivity', description: '.fdoc.md 专用独立格式：简历、发票、证书、证件卡片与函件模板，支持信息匣填充与固定版面 PDF 导出', description_en: '.fdoc.md DSL with resume, invoice, certificate, ID card & letter templates + fixed PDF export', version: '1.1.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'fdoc_spec', doc_title: '格式化文档 (.fdoc.md) 协议规范与版式指南' },
+  { id: 'sage_quotes', name: '智者知明', name_en: 'Sage Quotes', category: 'learning', description: '.quotes.md 专用语录格式：文本、可选语音与图像、沉浸播放浏览与卡片编辑', description_en: '.quotes.md quotes gallery with optional audio & imagery, playback & editor', version: '1.0.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'quotes_spec', doc_title: '智者知明 (.quotes.md) 语录格式规范' },
   { id: 'quiz', name: '互动测验', name_en: 'Interactive Quiz', category: 'learning', description: '多题型互动测验练习、即时批改、AI 解析与页面清空', description_en: 'Multi-type interactive quizzes with instant grading, AI review & quick clear', version: '1.0.3', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'quiz_spec', doc_title: '互动测验 Markdown 出题规范' },
   { id: 'memory', name: '词汇记忆', name_en: 'Vocabulary Memory', category: 'learning', description: '多列词表、艾宾浩斯遗忘曲线、专用键盘、专注模式与词典查询', description_en: 'Spaced-repetition vocabulary decks, focus mode & Oxford/Collins lookup', version: '1.0.2', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'memory_spec', doc_title: '词汇记忆多列词表规范与曲线说明' },
 ];
@@ -721,6 +725,7 @@ export function workbenchFromInstalledIDs(ids: string[]): WorkbenchToolsConfig {
     scheduler: set.has('scheduler'),
     infovault: set.has('infovault'),
     resume: set.has('resume'),
+    sage_quotes: set.has('sage_quotes'),
     quiz: set.has('quiz'),
     memory: set.has('memory'),
     teaching: IS_PORTABLE_EDITION ? false : set.has('teaching'),
@@ -3365,13 +3370,17 @@ export const api = {
       official_docs_share_id: res.official_docs_share_id || '',
     };
   },
-  async uninstallToolboxTools(toolIds: string[]): Promise<{
+  async uninstallToolboxTools(toolIds: string[], opts?: { clearData?: boolean }): Promise<{
     catalog: ToolboxCatalogItem[];
     installed_tools: string[];
     workbench_tools: WorkbenchToolsConfig;
     official_docs_share_id?: string;
   }> {
     const clean = Array.from(new Set((toolIds || []).map((s) => String(s || '').trim().toLowerCase()).filter(Boolean)));
+    const clearData = Boolean(opts?.clearData);
+    if (clearData) {
+      clearLocalToolUserData(clean, activeAccountId);
+    }
     if (IS_PORTABLE_EDITION) {
       const patch: Partial<WorkbenchToolsConfig> = {};
       for (const id of clean) {
@@ -3389,7 +3398,7 @@ export const api = {
       official_docs_share_id?: string;
     }>('/api/toolbox/uninstall', {
       method: 'POST',
-      body: JSON.stringify({ tool_ids: clean }),
+      body: JSON.stringify({ tool_ids: clean, clear_data: clearData }),
     });
     await removeNativeToolboxPackages(clean);
     const nextWb = saveLocalWorkbenchToolsPrefs(res.workbench_tools || DEFAULT_WORKBENCH_TOOLS, activeAccountId);
@@ -3529,6 +3538,36 @@ export async function ensureNativeToolboxPackages(toolIds: string[], catalog: To
     taskStatus.fail(tidTask, err?.message || translateText('工作台工具下载失败', 'Workbench tool download failed'));
     throw err;
   }
+}
+
+export function clearLocalToolUserData(toolIds: string[], accountId = activeAccountId): void {
+  try {
+    const prefixes: Record<string, string[]> = {
+      infovault: ['logos_infovault_', 'portable_logos_infovault_'],
+      memory: ['logos_memory_', 'portable_logos_memory_'],
+      scheduler: ['logos_scheduler_', 'portable_logos_scheduler_'],
+      calculator: ['logos_calc_', 'portable_logos_calc_'],
+      planner: ['logos_planner_', 'portable_logos_planner_'],
+      resume: ['logos_resume_', 'logos_fdoc_', 'portable_logos_resume_', 'portable_logos_fdoc_'],
+      sage_quotes: ['logos_quotes_', 'portable_logos_quotes_'],
+      quiz: ['logos_quiz_', 'portable_logos_quiz_'],
+      teaching: ['logos_teaching_'],
+    };
+    const matchers = toolIds.flatMap((id) => prefixes[id] || [`logos_${id}_`]);
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k) continue;
+      if (matchers.some((p) => k.startsWith(p))) {
+        if (!accountId || k.includes(accountId) || !k.includes('_u_')) {
+          keysToRemove.push(k);
+        }
+      }
+    }
+    for (const k of keysToRemove) {
+      localStorage.removeItem(k);
+    }
+  } catch {}
 }
 
 export async function removeNativeToolboxPackages(toolIds: string[]): Promise<void> {

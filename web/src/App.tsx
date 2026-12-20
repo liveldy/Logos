@@ -96,9 +96,20 @@ import {
   UserNotification,
   WorkbenchToolsConfig,
 } from './types';
-import { deriveUnifiedDocMeta, groupAndOrderBookDocs, hasPlanDocSuffix, hasResumeDocSuffix, isDocEffectivelyArchived, nextUntitledDocTitle } from './utils/bookUtils';
+import {
+  deriveUnifiedDocMeta,
+  groupAndOrderBookDocs,
+  hasPlanDocSuffix,
+  hasQuotesDocSuffix,
+  hasResumeDocSuffix,
+  hasSheetDocSuffix,
+  isDocEffectivelyArchived,
+  nextUntitledDocTitle,
+} from './utils/bookUtils';
 import { defaultPlanDocumentContent } from './utils/plannerModel';
 import { createEmptyHandwritingDoc, serializeHandwritingDoc } from './utils/handwritingDocModel';
+import { createEmptyQuotesDoc, serializeQuotesDoc } from './utils/quotesDocModel';
+import { createEmptySheetDoc, serializeSheetDoc } from './utils/sheetDocModel';
 import { buildPresetResumeDSL } from './utils/resumeModel';
 import { replaceDiagramOrImageInMarkdown } from './utils/diagramModel';
 import { inspectDataTransferEntries, isAllMarkdownDirectory, isMarkdownFilename } from './utils/folderDrop';
@@ -663,9 +674,9 @@ export const App: React.FC = () => {
   );
 
   const handleUninstallToolboxTool = useCallback(
-    async (toolId: string) => {
+    async (toolId: string, clearData?: boolean) => {
       try {
-        const res = await api.uninstallToolboxTools([toolId]);
+        const res = await api.uninstallToolboxTools([toolId], { clearData });
         setToolboxCatalog(res.catalog || []);
         if (res.official_docs_share_id) setOfficialDocsShareId(res.official_docs_share_id);
         setWorkbenchTools(res.workbench_tools);
@@ -673,7 +684,10 @@ export const App: React.FC = () => {
           setLocalToolboxStatus(await getLocalToolboxStatusMap());
         }
         const label = toolboxCatalog.find((c) => c.id === toolId)?.name || toolId;
-        dialog.toast(`已卸载「${label}」`, 'info');
+        dialog.toast(
+          clearData ? `已卸载「${label}」并清理相关数据` : `已卸载「${label}」`,
+          'info',
+        );
       } catch (e: any) {
         dialog.toast(e?.message || '卸载工具失败', 'error');
       }
@@ -2016,22 +2030,30 @@ export const App: React.FC = () => {
     bookId?: string,
     storage: 'local' | 'cloud' = 'local',
     groupName = '',
-    docKind: 'markdown' | 'resume' | 'plan' | 'handwriting' = 'markdown',
+    docKind: 'markdown' | 'fdoc' | 'resume' | 'sheet' | 'quotes' | 'plan' | 'handwriting' = 'markdown',
     collectionId = '',
   ) => {
     const effectiveStorage: 'local' | 'cloud' = webCloudOnly ? 'cloud' : storage;
     if (!ensureCloudWriteAllowed(effectiveStorage)) return;
     let nextTitle = nextUntitledDocTitle(docs);
     let content = `# ${nextTitle}\n\n在这里输入 Markdown 与公式 $E = mc^2$。\n`;
-    let forceExt: '.md' | '.resume.md' | '.plan.md' | '.lhw' = '.md';
+    let forceExt: '.md' | '.fdoc.md' | '.resume.md' | '.sheet.md' | '.quotes.md' | '.plan.md' | '.lhw' = '.md';
     if (docKind === 'plan') {
       nextTitle = '新计划表';
       content = defaultPlanDocumentContent(nextTitle);
       forceExt = '.plan.md';
-    } else if (docKind === 'resume') {
-      nextTitle = '个人简历';
+    } else if (docKind === 'fdoc' || docKind === 'resume') {
+      nextTitle = '格式化文档';
       content = wrapResumeDocument(buildPresetResumeDSL('classic_grid', undefined, 'charcoal'));
-      forceExt = '.resume.md';
+      forceExt = '.fdoc.md';
+    } else if (docKind === 'sheet') {
+      nextTitle = '数据表格';
+      content = serializeSheetDoc(createEmptySheetDoc(nextTitle));
+      forceExt = '.sheet.md';
+    } else if (docKind === 'quotes') {
+      nextTitle = '智者知明';
+      content = serializeQuotesDoc(createEmptyQuotesDoc(nextTitle));
+      forceExt = '.quotes.md';
     } else if (docKind === 'handwriting') {
       nextTitle = '手写笔记';
       content = serializeHandwritingDoc(createEmptyHandwritingDoc(nextTitle));
@@ -3152,28 +3174,40 @@ export const App: React.FC = () => {
   const handleCreateDocFromTool = async (title: string, markdown: string): Promise<boolean> => {
     if (!ensureCloudWriteAllowed(webCloudOnly ? 'cloud' : cloudUser ? 'cloud' : 'local')) return false;
     const isPlan = hasPlanDocSuffix(title);
-    const isResume = !isPlan && isResumeMarkdownDoc(markdown || '', title);
+    const isSheet = !isPlan && hasSheetDocSuffix(title);
+    const isQuotes = !isPlan && !isSheet && hasQuotesDocSuffix(title);
+    const isResume = !isPlan && !isSheet && !isQuotes && isResumeMarkdownDoc(markdown || '', title);
     let normalizedContent = markdown || '';
     if (isResume) {
       const check = validateStrictResumeDoc(markdown, title);
       if (!check.valid || !check.body) {
-        dialog.toast(check.error || '简历文档格式不符合规范', 'error');
+        dialog.toast(check.error || '格式化文档格式不符合规范', 'error');
         return false;
       }
       normalizedContent = wrapResumeDocument(check.body);
+    } else if (isSheet || isQuotes || isPlan) {
+      normalizedContent = markdown || '';
     } else {
       const hasH1 = /^\s*#\s+[^\r\n]+/m.test(markdown || '');
       normalizedContent = hasH1 ? markdown : `# ${(title || '工具生成文档').trim()}\n\n${markdown || ''}`;
     }
-    const forceExt: '.md' | '.resume.md' | '.plan.md' = isResume ? '.resume.md' : isPlan ? '.plan.md' : '.md';
+    const forceExt: '.md' | '.fdoc.md' | '.sheet.md' | '.quotes.md' | '.plan.md' = isResume
+      ? '.fdoc.md'
+      : isSheet
+        ? '.sheet.md'
+        : isQuotes
+          ? '.quotes.md'
+          : isPlan
+            ? '.plan.md'
+            : '.md';
     const unified = deriveUnifiedDocMeta(
       normalizedContent,
       '',
       undefined,
-      title || (isResume ? '个人简历' : isPlan ? '计划表' : '工具生成文档'),
+      title || (isResume ? '格式化文档' : isSheet ? '数据表格' : isQuotes ? '智者知明' : isPlan ? '计划表' : '工具生成文档'),
       forceExt,
     );
-    const dirPrefix = isResume ? '简历' : isPlan ? '计划' : '转换与输出';
+    const dirPrefix = isResume ? '格式化文档' : isSheet ? '表格' : isQuotes ? '语录' : isPlan ? '计划' : '转换与输出';
     const payload = {
       path: `${dirPrefix}/${unified.path}`,
       title: unified.title,
@@ -4489,6 +4523,23 @@ export const App: React.FC = () => {
                     });
                   }
                   setToolTab('diagram_render');
+                  switchCenterMode('tools');
+                  setMobilePane('center');
+                }}
+                onCalculateFormulaInWorkbench={(latex) => {
+                  if (!workbenchTools.calculator) {
+                    dialog.toast('请先在「工作台」安装科学计算器', 'warn');
+                    setToolTab('toolbox');
+                    switchCenterMode('tools');
+                    setMobilePane('center');
+                    return;
+                  }
+                  setPrefillTool({
+                    toolId: 'calculator',
+                    input: { expr: latex },
+                    nonce: Date.now(),
+                  });
+                  setToolTab('calculator');
                   switchCenterMode('tools');
                   setMobilePane('center');
                 }}

@@ -899,7 +899,7 @@ func resumeAssistantToolsDef() []map[string]any {
 			"type": "function",
 			"function": map[string]any{
 				"name":        "resume_list_presets",
-				"description": "获取 Logos 简历工作台的内置预设模板清单与 Logos 简历代码语言（DSL）完整语法规范，便于按预设填写或定制独特多栏表格布局。",
+				"description": "获取 Logos「格式化文档」工作台的全部内置预设模板（涵盖简历、商业发票、荣誉证书、身份凭证卡、正式通知函）与 @doc 代码协议规范。",
 				"parameters":  map[string]any{"type": "object", "properties": map[string]any{}},
 			},
 		},
@@ -907,16 +907,16 @@ func resumeAssistantToolsDef() []map[string]any {
 			"type": "function",
 			"function": map[string]any{
 				"name":        "resume_build_and_preview",
-				"description": "使用预设模板填充个人信息，或传入自定义 Logos 简历 DSL 代码，校验后同步推送到用户的「简历工作台」实时渲染预览。",
+				"description": "使用预设模板填充信息，或传入自定义 @doc 协议代码，校验后同步推送到用户的「格式化文档」工作台实时渲染预览。",
 				"parameters": map[string]any{
 					"type": "object",
 					"properties": map[string]any{
-						"title":      map[string]any{"type": "string", "description": "简历标题（如 个人简历 - 后端架构师）"},
-						"template":   map[string]any{"type": "string", "description": "预设模板：classic_grid | editorial_center | slate_band | academic_navy | clean_azure | custom"},
+						"title":      map[string]any{"type": "string", "description": "文档标题（如 个人简历 - 后端架构师 / 商业结算发票 / 荣誉证书）"},
+						"template":   map[string]any{"type": "string", "description": "预设模板：classic_grid | editorial_center | slate_band | academic_navy | clean_azure | commercial_invoice | honor_certificate | id_badge_card | formal_letter | custom"},
 						"theme":      map[string]any{"type": "string", "description": "配色主题：charcoal | slate | navy | azure | cobalt | emerald | indigo"},
-						"profile":    map[string]any{"type": "object", "description": "个人信息对象 {name, role, phone, email, location, website, avatar, summary}"},
-						"custom_dsl": map[string]any{"type": "string", "description": "自定义或修改后的完整 Logos 简历 DSL 源码（无需重复外层 ```resume 围栏）"},
-						"open_tool":  map[string]any{"type": "boolean", "description": "是否在工作台界面自动打开「简历」面板，默认 true"},
+						"profile":    map[string]any{"type": "object", "description": "基础主体信息对象 {name, role, phone, email, location, website, avatar, summary}"},
+						"custom_dsl": map[string]any{"type": "string", "description": "自定义或修改后的完整 @doc 协议源码（直接编写指令文本，无需外层代码块围栏）"},
+						"open_tool":  map[string]any{"type": "boolean", "description": "是否在工作台界面自动打开「格式化文档」面板，默认 true"},
 					},
 				},
 			},
@@ -925,15 +925,15 @@ func resumeAssistantToolsDef() []map[string]any {
 			"type": "function",
 			"function": map[string]any{
 				"name":        "resume_save_kb",
-				"description": "将纯简历代码（严格以单一 ```resume 代码块保存，绝不能附带任何外围文本）保存为知识库专属简历文档。",
+				"description": "将纯净 @doc 协议代码保存为知识库专属格式化文档（默认后缀 .fdoc.md，全文件直接使用 @doc/@profile/@table/@section/@stamp 指令，禁止混入普通散文或代码围栏）。",
 				"parameters": map[string]any{
 					"type": "object",
 					"properties": map[string]any{
-						"title":      map[string]any{"type": "string", "description": "文档标题（如 张三_全栈简历）"},
-						"path":       map[string]any{"type": "string", "description": "可选知识库保存路径（如 简历/张三简历.md）"},
+						"title":      map[string]any{"type": "string", "description": "文档标题（如 张三_全栈简历 或 Q4_商业发票）"},
+						"path":       map[string]any{"type": "string", "description": "可选知识库保存路径（默认自动补全 .fdoc.md 后缀）"},
 						"book_id":    map[string]any{"type": "string", "description": "可选所属书籍 ID"},
 						"group_name": map[string]any{"type": "string", "description": "可选所属分组名"},
-						"dsl":        map[string]any{"type": "string", "description": "完整的简历 DSL 源码（或单一 ```resume 代码块，不能包含代码块之外的任何文字）"},
+						"dsl":        map[string]any{"type": "string", "description": "完整的 @doc 协议源码"},
 						"reason":     map[string]any{"type": "string", "description": "保存变更说明"},
 					},
 					"required": []string{"title", "dsl"},
@@ -944,7 +944,7 @@ func resumeAssistantToolsDef() []map[string]any {
 			"type": "function",
 			"function": map[string]any{
 				"name":        "resume_export_pdf",
-				"description": "将指定的预设简历或自定义 DSL 直接排版渲染为 A4 简历 PDF 文件供用户预览与下载。",
+				"description": "将指定的格式化文档预设或自定义 @doc 代码排版渲染为对应页面规格（A4/横版A4/卡片）的 PDF 文件供用户预览与导出。",
 				"parameters": map[string]any{
 					"type": "object",
 					"properties": map[string]any{
@@ -952,7 +952,7 @@ func resumeAssistantToolsDef() []map[string]any {
 						"template": map[string]any{"type": "string"},
 						"theme":    map[string]any{"type": "string"},
 						"profile":  map[string]any{"type": "object"},
-						"dsl":      map[string]any{"type": "string", "description": "简历 DSL 源码"},
+						"dsl":      map[string]any{"type": "string", "description": "@doc 协议源码"},
 					},
 				},
 			},
@@ -973,42 +973,47 @@ func (a *Assistant) executeResumeTool(
 	switch name {
 	case "resume_list_presets":
 		presets := tools.ListResumePresets()
-		dslSyntax := `@resume
-template: classic_grid | editorial_center | slate_band | academic_navy | clean_azure | custom
+		dslSyntax := `@doc type="resume|invoice|certificate|id_card|letter"
+template: classic_grid | editorial_center | slate_band | academic_navy | clean_azure | commercial_invoice | honor_certificate | id_badge_card | formal_letter | custom
 theme: charcoal | slate | navy | azure | cobalt | emerald | indigo
-header_style: grid_title | editorial_center | slate_band | navy_bar | clean_right | banner | table | center | clean
+title: 文档标题
+page: A4 | A4-landscape | card
+header_style: grid_title | editorial_center | slate_band | navy_bar | clean_right | invoice_head | cert_frame | card_split | letter_head
 table_border: solid | light | clean
 @end
 @profile
-name: 姓名
-role: 求职岗位
-phone: 电话
-email: 邮箱
-location: 城市
-website: 主页链接
+name: 主体名称
+role: 岗位 / 副标题 / 函件编号
+phone: 电话 / 证件号 / 颁发日期
+email: 邮箱 / 日期
+location: 城市 / 机构 / 部门
+website: 链接 / 发票号 / 有效期
 avatar: 照片URL或资源仓链接(/gemini.jpg、https://... 或 vault://uploads/xxx.jpg)
-summary: 个人总结（多段可用 <br> 分隔）
+summary: 摘要或说明（多段可用 <br> 分隔）
 @end
-@split cols="34%,66%" ... @left ... @right ... @end
+@split cols="50%,50%" ... @left ... @right ... @end
 @table title="表格标题" cols="14%,26%,14%,27%,19%" border="solid"
 @header 列1 | 列2 | 列3 | 列4
 | {bold}字段 | {{profile.name}} | {rowspan=4;align=center}![证件照]({{profile.avatar}}) |
 | {bold}核心成果 | {colspan=2}时间 :: 单位 :: 职位<br>• 要点一<br>---<br>分类 :: 技能详情 |
 @end
-@image src="vault://uploads/avatar.jpg" alt="证件照" width="110px" align="center" caption="照片"
+@image src="vault://uploads/avatar.jpg" alt="附图" width="110px" align="center" caption="说明"
+@stamp text="核验签章" sub="LOGOS 2026" color="#1e3a5f" align="right"
+@divider
+@spacer height="16px"
 @section title="章节标题" en_title="ENGLISH SUBTITLE" layout="cards|timeline|grid|table|kv_table|bullets|text" cols="50%,50%"
 @item title="单位" subtitle="职位" period="时间" badge="标签" ... @end
 @card title="卡片" tag="指标" ... @end
 @end`
 		out := map[string]any{
-			"ok":               true,
-			"presets":          presets,
-			"dsl_syntax":       dslSyntax,
-			"vault_image_tip":  "支持外链 https://... 与 Logos 资源仓内部链接 vault://uploads/<路径>、vault://artifacts/<路径> 或 /api/auth/storage/download?scope=...&path=...；可先调用 workspace_list_files 查找用户资源仓图片文件。也可直接接收用户粘贴的 ```resume 代码并传给 resume_build_and_preview(custom_dsl=...)。",
-			"kb_strict_tip":    "知识库简历文档只能包含单个 ```resume 代码块，块前后不能有任何字符。",
+			"ok":              true,
+			"presets":         presets,
+			"dsl_syntax":      dslSyntax,
+			"vault_image_tip": "支持外链 https://... 与 Logos 资源仓内部链接 vault://uploads/<路径>、vault://artifacts/<路径>；可先调用 workspace_list_files 查找用户资源仓图片文件。",
+			"kb_strict_tip":   "知识库格式化文档默认使用 .fdoc.md 后缀（兼容读取旧 .resume.md），全文件直接采用 @doc 指令协议，禁止使用外层 Markdown 代码块包裹。",
 		}
 		b, _ := json.Marshal(out)
-		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("返回 %d 种简历预设模板与 DSL 规范", len(presets))}, nil, nil
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("返回 %d 种格式化文档预设模板与 @doc 协议规范", len(presets))}, nil, nil
 
 	case "resume_build_and_preview":
 		var p struct {
@@ -1098,10 +1103,10 @@ summary: 个人总结（多段可用 <br> 分隔）
 		}
 		savePath := strings.TrimSpace(p.Path)
 		if savePath == "" {
-			savePath = "简历/" + ttl + ".resume.md"
+			savePath = "格式化文档/" + ttl + ".fdoc.md"
 		} else if !tools.HasResumeSuffix(savePath) {
 			stem, _ := tools.SplitDerivedDocExt(savePath)
-			savePath = stem + ".resume.md"
+			savePath = stem + ".fdoc.md"
 		}
 		if vErr := tools.ValidateResumeKBDocumentForPath(savePath, raw); vErr != nil {
 			return "", nil, nil, vErr
@@ -1596,9 +1601,11 @@ func (a *Assistant) executeToolboxTool(ctx context.Context, ownerID, name, argsJ
 	installedSet := map[string]bool{
 		"calculator": wb.Calculator,
 		"planner":    wb.Planner,
-		"scheduler":  wb.Scheduler,
-		"resume":     wb.Resume,
-		"quiz":       wb.Quiz,
+		"scheduler":   wb.Scheduler,
+		"infovault":   wb.InfoVault,
+		"resume":      wb.Resume,
+		"sage_quotes": wb.SageQuotes,
+		"quiz":        wb.Quiz,
 		"memory":     wb.Memory,
 		"teaching":   wb.Teaching,
 		"collab":     wb.Collab,
@@ -1659,11 +1666,13 @@ func (a *Assistant) executeToolboxTool(ctx context.Context, ownerID, name, argsJ
 			Quiz:       authCfg.Quiz,
 			Memory:     authCfg.Memory,
 			Resume:     authCfg.Resume,
+			SageQuotes: authCfg.SageQuotes,
 			Teaching:   authCfg.Teaching,
 			Collab:     authCfg.Collab,
 			Scheduler:  authCfg.Scheduler,
 			Planner:    authCfg.Planner,
 			Calculator: authCfg.Calculator,
+			InfoVault:  authCfg.InfoVault,
 		}
 	} else {
 		for _, id := range validIDs {
@@ -1674,8 +1683,12 @@ func (a *Assistant) executeToolboxTool(ctx context.Context, ownerID, name, argsJ
 				wb.Planner = install
 			case "scheduler":
 				wb.Scheduler = install
+			case "infovault":
+				wb.InfoVault = install
 			case "resume":
 				wb.Resume = install
+			case "sage_quotes":
+				wb.SageQuotes = install
 			case "quiz":
 				wb.Quiz = install
 			case "memory":
@@ -1706,8 +1719,16 @@ func (a *Assistant) executeToolboxTool(ctx context.Context, ownerID, name, argsJ
 			if wb.Scheduler {
 				curIDs = append(curIDs, sp.ID)
 			}
+		case "infovault":
+			if wb.InfoVault {
+				curIDs = append(curIDs, sp.ID)
+			}
 		case "resume":
 			if wb.Resume {
+				curIDs = append(curIDs, sp.ID)
+			}
+		case "sage_quotes":
+			if wb.SageQuotes {
 				curIDs = append(curIDs, sp.ID)
 			}
 		case "quiz":

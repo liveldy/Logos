@@ -643,6 +643,7 @@ export type ToolWorkbenchTab =
   | 'scheduler'
   | 'infovault'
   | 'resume'
+  | 'sage_quotes'
   | 'quiz'
   | 'memory'
   | 'teaching'
@@ -789,6 +790,7 @@ export interface WorkbenchToolsConfig {
   scheduler: boolean;
   infovault: boolean;
   resume: boolean;
+  sage_quotes: boolean;
   quiz: boolean;
   memory: boolean;
   teaching: boolean;

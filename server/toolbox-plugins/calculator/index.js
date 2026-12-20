@@ -34507,6 +34507,7 @@ xt.PORTABLE_BUILTIN_CATALOG;
 xt.UNIFIED_SERVER_URL;
 const cZ = xt.api;
 xt.clearHolosOAuthTx;
+xt.clearLocalToolUserData;
 xt.compareSemver;
 xt.createHolosPKCE;
 xt.downloadSharedItemFile;

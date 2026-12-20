@@ -12,11 +12,13 @@ import * as MarkdownViewMod from '../components/MarkdownLatexView';
 import * as ModelPickerMod from '../components/ModelRoutePicker';
 import * as FilePreviewMod from '../components/FilePreviewModal';
 import * as ResumeRendererMod from '../components/ResumeRenderer';
+import * as QuotesPlayerViewMod from '../components/QuotesPlayerView';
 import * as BookUtilsMod from '../utils/bookUtils';
 import * as TaskStatusMod from '../utils/taskStatus';
 import * as TtsPlayerMod from '../utils/ttsPlayer';
 import * as WordAudioMod from '../utils/wordAudio';
 import * as ResumeModelMod from '../utils/resumeModel';
+import * as QuotesDocModelMod from '../utils/quotesDocModel';
 import * as MemoryStoreMod from '../utils/memoryStore';
 import * as RingtoneMod from '../utils/ringtone';
 import * as SchedulerLocalMod from '../utils/schedulerLocal';
@@ -42,11 +44,13 @@ const hostRegistry: Record<string, any> = {
   'src/components/ModelRoutePicker': ModelPickerMod,
   'src/components/FilePreviewModal': FilePreviewMod,
   'src/components/ResumeRenderer': ResumeRendererMod,
+  'src/components/QuotesPlayerView': QuotesPlayerViewMod,
   'src/utils/bookUtils': BookUtilsMod,
   'src/utils/taskStatus': TaskStatusMod,
   'src/utils/ttsPlayer': TtsPlayerMod,
   'src/utils/wordAudio': WordAudioMod,
   'src/utils/resumeModel': ResumeModelMod,
+  'src/utils/quotesDocModel': QuotesDocModelMod,
   'src/utils/memoryStore': MemoryStoreMod,
   'src/utils/ringtone': RingtoneMod,
   'src/utils/schedulerLocal': SchedulerLocalMod,

@@ -101,8 +101,9 @@ func (s *Server) handleToolboxInstall(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleToolboxUninstall(w http.ResponseWriter, r *http.Request) {
 	uid := auth.UserIDFromContext(r.Context())
 	var body struct {
-		ToolID  string   `json:"tool_id"`
-		ToolIDs []string `json:"tool_ids"`
+		ToolID    string   `json:"tool_id"`
+		ToolIDs   []string `json:"tool_ids"`
+		ClearData bool     `json:"clear_data"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, 400, err.Error())
@@ -136,11 +137,33 @@ func (s *Server) handleToolboxUninstall(w http.ResponseWriter, r *http.Request) 
 			writeErr(w, 400, err.Error())
 			return
 		}
+		if body.ClearData && s.authSvc.Store() != nil && s.authSvc.Store().DB != nil {
+			db := s.authSvc.Store().DB
+			for _, rawID := range ids {
+				switch strings.ToLower(strings.TrimSpace(rawID)) {
+				case "infovault":
+					_, _ = db.Exec(`DELETE FROM user_infovaults WHERE owner_id = ?`, uid)
+				case "memory":
+					_, _ = db.Exec(`DELETE FROM memory_decks WHERE user_id = ?`, uid)
+				case "scheduler":
+					_, _ = db.Exec(`DELETE FROM scheduler_logs WHERE owner_id = ?`, uid)
+					_, _ = db.Exec(`DELETE FROM scheduler_tasks WHERE owner_id = ?`, uid)
+				case "teaching":
+					_, _ = db.Exec(`DELETE FROM teaching_docs WHERE course_id IN (SELECT id FROM teaching_courses WHERE owner_id = ?)`, uid)
+					_, _ = db.Exec(`DELETE FROM teaching_books WHERE course_id IN (SELECT id FROM teaching_courses WHERE owner_id = ?)`, uid)
+					_, _ = db.Exec(`DELETE FROM teaching_messages WHERE course_id IN (SELECT id FROM teaching_courses WHERE owner_id = ?)`, uid)
+					_, _ = db.Exec(`DELETE FROM teaching_resources WHERE course_id IN (SELECT id FROM teaching_courses WHERE owner_id = ?)`, uid)
+					_, _ = db.Exec(`DELETE FROM teaching_lessons WHERE course_id IN (SELECT id FROM teaching_courses WHERE owner_id = ?)`, uid)
+					_, _ = db.Exec(`DELETE FROM teaching_courses WHERE owner_id = ?`, uid)
+				}
+			}
+		}
 		if s.bus != nil {
 			s.bus.Publish("toolbox_changed", map[string]any{
 				"user_id":         uid,
 				"action":          "uninstall",
 				"tool_ids":        ids,
+				"clear_data":      body.ClearData,
 				"installed_tools": func() []string { out, _ := s.authSvc.ListInstalledTools(uid); return out }(),
 			})
 		}

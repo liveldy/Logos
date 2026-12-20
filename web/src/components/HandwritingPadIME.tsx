@@ -93,9 +93,16 @@ export function formatHandwritingForTarget(
   if (targetEl instanceof HTMLInputElement || targetEl instanceof HTMLTextAreaElement) {
     const pos = typeof targetEl.selectionStart === 'number' ? targetEl.selectionStart : targetEl.value.length;
     before = targetEl.value.slice(0, pos);
+  } else if (targetEl && targetEl.isContentEditable) {
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0 && sel.anchorNode) {
+      const txt = sel.anchorNode.textContent || '';
+      before = txt.slice(0, sel.anchorOffset);
+    }
   }
   const insideMath = isCaretInsideMath(before);
-  const atLineStart = before.length === 0 || before.endsWith('\n');
+  const trimmedBeforeLine = before.split('\n').pop() || '';
+  const atLineStart = trimmedBeforeLine.trim().length === 0;
 
   if (kind === 'formula') {
     const inner = stripOuterMathOrFence(rawText);
@@ -103,8 +110,8 @@ export function formatHandwritingForTarget(
     if (insideMath) return inner;
     const isBlock =
       inner.includes('\n') ||
-      /\\begin\{|\\int|\\sum|\\prod|\\lim|\\frac\{[^}]*\\frac|\\matrix|\\cases/.test(inner) ||
-      (atLineStart && inner.length > 26);
+      /\\begin\{|\\int|\\sum|\\prod|\\lim|\\matrix|\\cases|\\\\/.test(inner) ||
+      (atLineStart && inner.length > 22);
     if (isBlock) {
       const lead = before.length > 0 && !before.endsWith('\n') ? '\n' : '';
       return `${lead}$$\n${inner}\n$$\n`;
@@ -115,7 +122,7 @@ export function formatHandwritingForTarget(
   if (kind === 'code') {
     if (rawMd.includes('```')) {
       const lead = before.length > 0 && !before.endsWith('\n') ? '\n' : '';
-      return `${lead}${rawMd}\n`;
+      return `${lead}${rawMd.trim()}\n`;
     }
     const lead = before.length > 0 && !before.endsWith('\n') ? '\n' : '';
     return `${lead}\`\`\`\n${rawText}\n\`\`\`\n`;
@@ -124,10 +131,10 @@ export function formatHandwritingForTarget(
   if (kind === 'diagram') {
     if (rawMd.includes('```')) {
       const lead = before.length > 0 && !before.endsWith('\n') ? '\n' : '';
-      return `${lead}${rawMd}\n`;
+      return `${lead}${rawMd.trim()}\n`;
     }
     const lead = before.length > 0 && !before.endsWith('\n') ? '\n' : '';
-    const langTag = /<svg/i.test(rawMd) ? 'svg' : 'mermaid';
+    const langTag = /<svg/i.test(rawMd) ? 'svg' : /->|--/.test(rawMd) ? 'd2' : 'mermaid';
     return `${lead}\`\`\`${langTag}\n${rawMd}\n\`\`\`\n`;
   }
 
@@ -424,7 +431,11 @@ export const HandwritingPadIME: React.FC<Props> = ({
             <span className="hw-ime-ok" title={lastResult.note || ''}>
               {lastResult.engine === 'vision_llm' && <Sparkles size={11} />}
               <span>
-                {lastResult.engine === 'vision_llm' ? tx('视觉识别', 'Vision') : tx('本地 OCR', 'Local OCR')}
+                {lastResult.engine === 'vision_llm'
+                ? tx('视觉识别', 'Vision')
+                : lastResult.engine === 'image_to_diagram'
+                  ? tx('绘图逆向', 'Diagram')
+                  : tx('本地 OCR', 'Local OCR')}
                 {' · '}
               </span>
               <code className="mono">{lastResult.text.replace(/\n/g, ' ↵ ')}</code>

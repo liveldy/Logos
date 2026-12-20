@@ -4,6 +4,7 @@ import PlannerPlugin from '../toolbox-plugins/planner';
 import SchedulerPlugin from '../toolbox-plugins/scheduler';
 import InfoVaultPlugin from '../toolbox-plugins/infovault';
 import ResumePlugin from '../toolbox-plugins/resume';
+import SageQuotesPlugin from '../toolbox-plugins/sage_quotes';
 import QuizPlugin from '../toolbox-plugins/quiz';
 import MemoryPlugin from '../toolbox-plugins/memory';
 
@@ -14,6 +15,7 @@ const builtinPortablePlugins: Record<string, React.ComponentType<any>> = {
   scheduler: SchedulerPlugin,
   infovault: InfoVaultPlugin,
   resume: ResumePlugin,
+  sage_quotes: SageQuotesPlugin,
   quiz: QuizPlugin,
   memory: MemoryPlugin,
 };

@@ -133,11 +133,31 @@ class WorkerHandler(BaseHTTPRequestHandler):
                 return
 
             if self.path == "/image_to_diagram":
+                import base64
+                import os
+                import tempfile
+
                 file_path = str(data.get("file_path", "") or "")
+                raw_url = str(data.get("image_data_url", "") or "").strip()
                 target_engine = str(data.get("target_engine", "auto") or "auto")
                 hints = str(data.get("hints", "") or "")
-                res = convert_image_to_diagram(file_path, target_engine=target_engine, hints=hints)
-                self._send_json(200, {"ok": True, **res})
+                tmp_path = ""
+                try:
+                    if not file_path and raw_url:
+                        b64 = raw_url.split(",", 1)[1] if "," in raw_url else raw_url
+                        tf = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
+                        tmp_path = tf.name
+                        tf.write(base64.b64decode(b64))
+                        tf.close()
+                        file_path = tmp_path
+                    res = convert_image_to_diagram(file_path, target_engine=target_engine, hints=hints)
+                    self._send_json(200, {"ok": True, **res})
+                finally:
+                    if tmp_path:
+                        try:
+                            os.remove(tmp_path)
+                        except OSError:
+                            pass
                 return
 
             if self.path == "/calculator/eval":

@@ -387,7 +387,8 @@ func (m *Manager) sanitizePath(p string) string {
 		return "未命名笔记.md"
 	}
 	joined := strings.Join(clean, "/")
-	if !strings.HasSuffix(strings.ToLower(joined), ".md") {
+	low := strings.ToLower(joined)
+	if !strings.HasSuffix(low, ".md") && !strings.HasSuffix(low, ".lhw") {
 		joined += ".md"
 	}
 	return joined
@@ -448,9 +449,12 @@ func (m *Manager) syncFromVaultOrSeed() error {
 	vault := m.cfg.Snapshot().VaultDir
 	var mdFiles []string
 	_ = filepath.WalkDir(vault, func(p string, d os.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && strings.HasSuffix(strings.ToLower(d.Name()), ".md") {
-			if rel, rErr := filepath.Rel(vault, p); rErr == nil {
-				mdFiles = append(mdFiles, filepath.ToSlash(rel))
+		if err == nil && !d.IsDir() {
+			lowName := strings.ToLower(d.Name())
+			if strings.HasSuffix(lowName, ".md") || strings.HasSuffix(lowName, ".lhw") {
+				if rel, rErr := filepath.Rel(vault, p); rErr == nil {
+					mdFiles = append(mdFiles, filepath.ToSlash(rel))
+				}
 			}
 		}
 		return nil
@@ -1941,8 +1945,15 @@ func (m *Manager) BatchRenameDocsFor(ownerID string, items []BatchRenameItem) ([
 		if err != nil {
 			return nil, err
 		}
-		newContent := replacePrimaryH1(oldDoc.Content, newTitle)
-		newPath := sanitizeDocFilenameStem(newTitle) + ".md"
+		_, oldExt := tools.SplitDerivedDocExt(oldDoc.Path)
+		if oldExt == "" {
+			oldExt = ".md"
+		}
+		newContent := oldDoc.Content
+		if oldExt == ".md" || oldExt == ".plan.md" || oldExt == ".quotes.md" || oldExt == ".sheet.md" {
+			newContent = replacePrimaryH1(oldDoc.Content, newTitle)
+		}
+		newPath := sanitizeDocFilenameStem(newTitle) + oldExt
 		if oldDoc.BookID != "" {
 			if bk, bErr := m.getBookLocked(ownerID, oldDoc.BookID); bErr == nil && bk != nil {
 				newPath = bk.Slug + "/" + newPath

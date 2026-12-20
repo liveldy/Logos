@@ -431,7 +431,7 @@ e.BellElectricIcon;
 e.BellIcon;
 e.BellMinus;
 e.BellMinusIcon;
-const Ho = e.BellOff;
+const xo = e.BellOff;
 e.BellOffIcon;
 e.BellPlus;
 e.BellPlusIcon;
@@ -743,7 +743,7 @@ e.Check;
 e.CheckCheck;
 e.CheckCheckIcon;
 e.CheckCircle;
-const xo = e.CheckCircle2;
+const Ho = e.CheckCircle2;
 e.CheckCircle2Icon;
 e.CheckCircleIcon;
 e.CheckIcon;
@@ -5291,6 +5291,7 @@ r.PORTABLE_BUILTIN_CATALOG;
 r.UNIFIED_SERVER_URL;
 const q = r.api;
 r.clearHolosOAuthTx;
+r.clearLocalToolUserData;
 r.compareSemver;
 r.createHolosPKCE;
 r.downloadSharedItemFile;
@@ -5352,12 +5353,12 @@ r.setAuthToken;
 r.workbenchFromInstalledIDs;
 r.workbenchToInstalledIDs;
 var no;
-const H = ((no = globalThis.__LOGOS_HOST__) == null ? void 0 : no["src/config/edition"]) || {};
-H.EDITION_APP_VERSION;
-H.FORMAL_APP_VERSION;
-const jo = H.IS_PORTABLE_EDITION;
-H.PORTABLE_APP_VERSION;
-H.storagePrefix;
+const x = ((no = globalThis.__LOGOS_HOST__) == null ? void 0 : no["src/config/edition"]) || {};
+x.EDITION_APP_VERSION;
+x.FORMAL_APP_VERSION;
+const jo = x.IS_PORTABLE_EDITION;
+x.PORTABLE_APP_VERSION;
+x.storagePrefix;
 var ao;
 const b = ((ao = globalThis.__LOGOS_HOST__) == null ? void 0 : ao["src/i18n"]) || {};
 b.EN_DICT;
@@ -5396,9 +5397,13 @@ s.extractPrimaryH1;
 s.formatDataUrlSize;
 s.groupAndOrderBookDocs;
 s.groupConsecutiveDocs;
+s.hasFDocSuffix;
 s.hasHandwritingDocSuffix;
+s.hasLegacyResumeDocSuffix;
 s.hasPlanDocSuffix;
+s.hasQuotesDocSuffix;
 s.hasResumeDocSuffix;
+s.hasSheetDocSuffix;
 s.isCustomImageCover;
 const ui = s.isDocEffectivelyArchived;
 s.nextUntitledDocTitle;
@@ -5474,7 +5479,7 @@ const hi = ({
   books: re,
   allowArchivedTools: te = !1,
   onOpenKBDoc: le,
-  onSendToAssistant: x
+  onSendToAssistant: H
 }) => {
   var ke, we, Pe, Ae, ye, be, De, Be, Fe, Te, Me, ve, Re, qe;
   const { lang: de } = ei(), i = V((o, t) => de === "zh-CN" ? o : t, [de]), I = Li(), P = !jo && !!(O != null && O.id), [E, ue] = f("tasks"), [F, Co] = f([]), [$, go] = f([]), [se, Le] = f(!1), [Ie, Ce] = f(""), [T, po] = f(""), [G, K] = f(() => ci()), [n, d] = f(null), [ge, pe] = f(!1), [he, ho] = f([]), [Se, So] = f([]), [fo, mo] = f(""), fe = typeof window < "u" && !!((ke = window.LogosAndroidBridge) != null && ke.syncSchedulerTasks), ko = typeof window < "u" && !!((Ae = (Pe = (we = window.go) == null ? void 0 : we.main) == null ? void 0 : Pe.App) != null && Ae.SyncDesktopSchedulerTasks), N = X(
@@ -5608,13 +5613,13 @@ const hi = ({
       }
   }, bo = V(
     async (o, t) => {
-      var C, m, k, _, Oe, _e, Ue, He, xe, Ee, Ge, Ne, ze, We;
+      var C, m, k, _, Oe, _e, Ue, xe, He, Ee, Ge, Ne, ze, We;
       const u = Date.now(), S = (/* @__PURE__ */ new Date()).toISOString();
       let L = o.notify_title || o.title, A = o.notify_body || o.description || "", M = "", v = "success";
       try {
         if (o.action_type === "run_assistant") {
           const h = ((m = (C = o.action_config) == null ? void 0 : C.prompt) == null ? void 0 : m.trim()) || `请执行定时任务「${o.title}」`;
-          x == null || x(h), L = i(`已投递指令至 AI 助手：${h.slice(0, 60)}`, `Dispatched to AI Assistant: ${h.slice(0, 60)}`);
+          H == null || H(h), L = i(`已投递指令至 AI 助手：${h.slice(0, 60)}`, `Dispatched to AI Assistant: ${h.slice(0, 60)}`);
         } else if (o.action_type === "process_doc") {
           const h = ((k = o.action_config) == null ? void 0 : k.doc_target) || "", w = await Ye.getDoc(h);
           if (!w) throw new Error(i("未找到目标本地文档", "Local document not found"));
@@ -5639,7 +5644,7 @@ const hi = ({
             })
           });
           if (!J.ok) throw new Error(`LLM HTTP ${J.status}`);
-          const Q = await J.json(), W = String(((xe = (He = (Ue = Q == null ? void 0 : Q.choices) == null ? void 0 : Ue[0]) == null ? void 0 : He.message) == null ? void 0 : xe.content) || "").trim();
+          const Q = await J.json(), W = String(((He = (xe = (Ue = Q == null ? void 0 : Q.choices) == null ? void 0 : Ue[0]) == null ? void 0 : xe.message) == null ? void 0 : He.content) || "").trim();
           if (!W) throw new Error("模型未返回有效内容");
           if (A = W, ((Ee = o.action_config) == null ? void 0 : Ee.save_back) !== !1) {
             const _o = R === "summarize" ? `${w.content.trimEnd()}
@@ -5693,7 +5698,7 @@ ${W}
       }
       return z;
     },
-    [I, x, g, i]
+    [I, H, g, i]
   ), Do = async (o) => {
     ee(), Ce(o.id);
     try {
@@ -5948,7 +5953,7 @@ ${W}
                 onClick: () => void Ao(o),
                 title: o.enabled ? i("点击暂停", "Pause") : i("点击启用", "Enable"),
                 children: [
-                  o.enabled ? /* @__PURE__ */ c(Y, { size: 13, color: "var(--accent)" }) : /* @__PURE__ */ c(Ho, { size: 13 }),
+                  o.enabled ? /* @__PURE__ */ c(Y, { size: 13, color: "var(--accent)" }) : /* @__PURE__ */ c(xo, { size: 13 }),
                   o.enabled ? i("启用中", "On") : i("已暂停", "Off")
                 ]
               }
@@ -6013,7 +6018,7 @@ ${W}
               /* @__PURE__ */ a("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
                 /* @__PURE__ */ a("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
                   /* @__PURE__ */ c(
-                    xo,
+                    Ho,
                     {
                       size: 14,
                       color: o.status === "failed" ? "#dc2626" : o.status === "running" ? "#2563eb" : "#16a34a"

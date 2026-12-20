@@ -50,16 +50,16 @@ export const GlobalIMEDock: React.FC<Props> = ({ ownerKey = 'guest', onSavePrefs
   const [dockWidth, setDockWidth] = useState<number>(() => {
     try {
       const v = Number(localStorage.getItem('logos_ime_dock_w_v1'));
-      if (Number.isFinite(v) && v >= 340 && v <= 1200) return v;
+      if (Number.isFinite(v) && v >= 520 && v <= 1200) return v;
     } catch {}
-    return 680;
+    return 700;
   });
   const [dockBodyHeight, setDockBodyHeight] = useState<number>(() => {
     try {
       const v = Number(localStorage.getItem('logos_ime_dock_h_v1'));
-      if (Number.isFinite(v) && v >= 150 && v <= 640) return v;
+      if (Number.isFinite(v) && v >= 260 && v <= 640) return v;
     } catch {}
-    return 240;
+    return 300;
   });
   const savedInputModesRef = useRef<WeakMap<HTMLElement, string | null>>(new WeakMap());
   const resizeStateRef = useRef<{
@@ -90,8 +90,9 @@ export const GlobalIMEDock: React.FC<Props> = ({ ownerKey = 'guest', onSavePrefs
       const dx = ev.clientX - st.startX;
       const dy = st.startY - ev.clientY; // dragging upward increases height
       if (st.axis === 'n' || st.axis === 'ne' || st.axis === 'nw') {
-        const maxH = Math.max(220, Math.round(window.innerHeight * 0.68));
-        const nextH = Math.max(150, Math.min(maxH, Math.round(st.startH + dy)));
+        const minH = window.innerWidth <= 640 ? 230 : 260;
+        const maxH = Math.max(300, Math.round(window.innerHeight * 0.72));
+        const nextH = Math.max(minH, Math.min(maxH, Math.round(st.startH + dy)));
         setDockBodyHeight(nextH);
         try {
           localStorage.setItem('logos_ime_dock_h_v1', String(nextH));
@@ -99,9 +100,9 @@ export const GlobalIMEDock: React.FC<Props> = ({ ownerKey = 'guest', onSavePrefs
       }
       if (st.axis === 'e' || st.axis === 'ne' || st.axis === 'w' || st.axis === 'nw') {
         const signedDx = st.axis === 'w' || st.axis === 'nw' ? -dx : dx;
-        const maxW = Math.max(360, Math.min(1160, window.innerWidth - 20));
+        const maxW = Math.max(520, Math.min(1160, window.innerWidth - 20));
         // Centered panel: dragging one side moves half-width, so multiply by 2 for symmetric tracking
-        const nextW = Math.max(340, Math.min(maxW, Math.round(st.startW + signedDx * 2)));
+        const nextW = Math.max(520, Math.min(maxW, Math.round(st.startW + signedDx * 2)));
         setDockWidth(nextW);
         try {
           localStorage.setItem('logos_ime_dock_w_v1', String(nextW));

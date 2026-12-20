@@ -5274,83 +5274,84 @@ e.icons;
 var Ko;
 const Wi = ((Ko = globalThis.__LOGOS_HOST__) == null ? void 0 : Ko["src/components/CustomSelect"]) || {}, ho = Wi.CustomSelect;
 var $o;
-const L = (($o = globalThis.__LOGOS_HOST__) == null ? void 0 : $o["src/api"]) || {};
-L.ALL_METASEARCH_ENGINES;
-L.CLIENT_APP_VERSION;
-L.DEFAULT_ARCHIVE_POLICY;
-L.DEFAULT_LINGUISTICS_PREFS;
-L.DEFAULT_METASEARCH_ENGINE_SPECS;
-L.DEFAULT_METASEARCH_PREFS;
-L.DEFAULT_METASEARCH_PRESETS;
-L.DEFAULT_NOTIFICATION_PREFS;
-L.DEFAULT_READING_PREFS;
-L.DEFAULT_WORKBENCH_TOOLS;
-L.MAX_SHARE_BYTES;
-L.OPTIONAL_TOOL_KEYS;
-L.PORTABLE_BUILTIN_CATALOG;
-L.UNIFIED_SERVER_URL;
-const Gi = L.api;
-L.clearHolosOAuthTx;
-L.compareSemver;
-L.createHolosPKCE;
-L.downloadSharedItemFile;
-L.downloadUrlAsFile;
-L.ensureNativeToolboxPackages;
-L.getActiveAccountId;
-L.getAuthHeaders;
-L.getAuthToken;
-L.getClientId;
-L.getDefaultServerUrl;
-L.getEffectiveMetaSearchEngines;
-L.getEffectiveMetaSearchPresets;
-L.getLegacyGuestLLM;
-L.getLocalToolboxStatusMap;
-L.getSavedUserLLM;
-L.handlePDFExportDelivery;
-L.hasNativeToolboxCache;
-L.isAbortError;
-L.isMobileViewportOrDevice;
-L.loadArchivePolicyPrefs;
-L.loadAssistantGlobalPrompt;
-L.loadAssistantSkills;
-L.loadFeatureModelRoutesPrefs;
-L.loadMetaSearchPrefs;
-L.loadModelLibraryPrefs;
-L.loadNotificationPrefs;
-L.loadReadingPrefs;
-L.loadUserLinguisticsPrefs;
-L.loadWorkbenchToolsPrefs;
-L.localizeMetaSearchLabel;
-L.parseQrActionValue;
-L.parseSkillFileToItems;
-L.peekHolosOAuthTx;
-L.removeNativeToolboxPackages;
-L.resolveArtifactUrl;
-L.resolveLLMForFeature;
-L.resolvePublicAddFriendUrl;
-L.resolvePublicOrigin;
-L.resolvePublicShareUrl;
-L.resolveWebOAuthRedirectUri;
-L.sanitizeReadingWPM;
-L.saveBlobToDevice;
-L.saveDataUrlToDevice;
-L.saveHolosOAuthTx;
-L.saveLocalArchivePolicyPrefs;
-L.saveLocalAssistantGlobalPrompt;
-L.saveLocalAssistantSkills;
-L.saveLocalFeatureModelRoutesPrefs;
-L.saveLocalLinguisticsPrefs;
-L.saveLocalMetaSearchPrefs;
-L.saveLocalModelLibraryPrefs;
-L.saveLocalNotificationPrefs;
-L.saveLocalReadingPrefs;
-L.saveLocalWorkbenchToolsPrefs;
-L.saveTextToDevice;
-L.saveUserLLM;
-L.setActiveAccountId;
-L.setAuthToken;
-L.workbenchFromInstalledIDs;
-L.workbenchToInstalledIDs;
+const s = (($o = globalThis.__LOGOS_HOST__) == null ? void 0 : $o["src/api"]) || {};
+s.ALL_METASEARCH_ENGINES;
+s.CLIENT_APP_VERSION;
+s.DEFAULT_ARCHIVE_POLICY;
+s.DEFAULT_LINGUISTICS_PREFS;
+s.DEFAULT_METASEARCH_ENGINE_SPECS;
+s.DEFAULT_METASEARCH_PREFS;
+s.DEFAULT_METASEARCH_PRESETS;
+s.DEFAULT_NOTIFICATION_PREFS;
+s.DEFAULT_READING_PREFS;
+s.DEFAULT_WORKBENCH_TOOLS;
+s.MAX_SHARE_BYTES;
+s.OPTIONAL_TOOL_KEYS;
+s.PORTABLE_BUILTIN_CATALOG;
+s.UNIFIED_SERVER_URL;
+const Gi = s.api;
+s.clearHolosOAuthTx;
+s.clearLocalToolUserData;
+s.compareSemver;
+s.createHolosPKCE;
+s.downloadSharedItemFile;
+s.downloadUrlAsFile;
+s.ensureNativeToolboxPackages;
+s.getActiveAccountId;
+s.getAuthHeaders;
+s.getAuthToken;
+s.getClientId;
+s.getDefaultServerUrl;
+s.getEffectiveMetaSearchEngines;
+s.getEffectiveMetaSearchPresets;
+s.getLegacyGuestLLM;
+s.getLocalToolboxStatusMap;
+s.getSavedUserLLM;
+s.handlePDFExportDelivery;
+s.hasNativeToolboxCache;
+s.isAbortError;
+s.isMobileViewportOrDevice;
+s.loadArchivePolicyPrefs;
+s.loadAssistantGlobalPrompt;
+s.loadAssistantSkills;
+s.loadFeatureModelRoutesPrefs;
+s.loadMetaSearchPrefs;
+s.loadModelLibraryPrefs;
+s.loadNotificationPrefs;
+s.loadReadingPrefs;
+s.loadUserLinguisticsPrefs;
+s.loadWorkbenchToolsPrefs;
+s.localizeMetaSearchLabel;
+s.parseQrActionValue;
+s.parseSkillFileToItems;
+s.peekHolosOAuthTx;
+s.removeNativeToolboxPackages;
+s.resolveArtifactUrl;
+s.resolveLLMForFeature;
+s.resolvePublicAddFriendUrl;
+s.resolvePublicOrigin;
+s.resolvePublicShareUrl;
+s.resolveWebOAuthRedirectUri;
+s.sanitizeReadingWPM;
+s.saveBlobToDevice;
+s.saveDataUrlToDevice;
+s.saveHolosOAuthTx;
+s.saveLocalArchivePolicyPrefs;
+s.saveLocalAssistantGlobalPrompt;
+s.saveLocalAssistantSkills;
+s.saveLocalFeatureModelRoutesPrefs;
+s.saveLocalLinguisticsPrefs;
+s.saveLocalMetaSearchPrefs;
+s.saveLocalModelLibraryPrefs;
+s.saveLocalNotificationPrefs;
+s.saveLocalReadingPrefs;
+s.saveLocalWorkbenchToolsPrefs;
+s.saveTextToDevice;
+s.saveUserLLM;
+s.setActiveAccountId;
+s.setAuthToken;
+s.workbenchFromInstalledIDs;
+s.workbenchToInstalledIDs;
 var Zo;
 const Vi = ((Zo = globalThis.__LOGOS_HOST__) == null ? void 0 : Zo["src/utils/wordAudio"]) || {}, ii = Vi.playWordPronunciation;
 var Jo;
@@ -5384,16 +5385,16 @@ const Xi = ({
   deckTitle: Xe
 }) => {
   var $e, Fe, Ze, Be, Te, te, ge, le, Se, de, ue, fe, Je, T, Qe, Re;
-  const co = ci(), { tx: p } = ri(), [_, D] = S(y), [r, X] = S(!1), [K, ce] = S(""), [u, Ke] = S(null), [B, re] = S("all"), M = async (l, m) => {
-    const s = l.trim();
-    if (!s) {
+  const co = ci(), { tx: p } = ri(), [_, A] = S(y), [r, X] = S(!1), [K, ce] = S(""), [u, Ke] = S(null), [B, re] = S("all"), M = async (l, m) => {
+    const L = l.trim();
+    if (!L) {
       co.toast(p("请输入需要查询的英文词汇或短语", "Please enter a word or phrase to look up"), "warn");
       return;
     }
-    D(s), X(!0), ce("");
+    A(L), X(!0), ce("");
     try {
       const w = await Gi.lookupDictionary({
-        word: s,
+        word: L,
         refresh: !!(m != null && m.refresh),
         mode: (m == null ? void 0 : m.mode) || "auto"
       });
@@ -5408,9 +5409,9 @@ const Xi = ({
     y.trim() && M(y.trim());
   }, [y]);
   const ae = () => {
-    var s, w, P, R, $, v, Q, we, se, j, E, W, ke, xe, ye;
+    var L, w, b, R, $, v, Q, we, se, j, E, W, ke, xe, ye;
     if (!u || !z) return;
-    const l = u.summary_cn && u.summary_cn.length > 0 ? u.summary_cn.slice(0, 3).map((h) => `${h.pos ? h.pos + " " : ""}${h.tran}`).join("；") : ((R = (P = (w = (s = u.oxford) == null ? void 0 : s[0]) == null ? void 0 : w.senses) == null ? void 0 : P[0]) == null ? void 0 : R.def_cn) || ((we = (Q = (v = ($ = u.oxford) == null ? void 0 : $[0]) == null ? void 0 : v.senses) == null ? void 0 : Q[0]) == null ? void 0 : we.def_en) || ((ke = (W = (E = (j = (se = u.collins) == null ? void 0 : se.entries) == null ? void 0 : j[0]) == null ? void 0 : E.senses) == null ? void 0 : W[0]) == null ? void 0 : ke.def_text) || "", m = ((xe = u.phonetic) == null ? void 0 : xe.uk_ipa) || ((ye = u.phonetic) == null ? void 0 : ye.us_ipa) || "";
+    const l = u.summary_cn && u.summary_cn.length > 0 ? u.summary_cn.slice(0, 3).map((h) => `${h.pos ? h.pos + " " : ""}${h.tran}`).join("；") : ((R = (b = (w = (L = u.oxford) == null ? void 0 : L[0]) == null ? void 0 : w.senses) == null ? void 0 : b[0]) == null ? void 0 : R.def_cn) || ((we = (Q = (v = ($ = u.oxford) == null ? void 0 : $[0]) == null ? void 0 : v.senses) == null ? void 0 : Q[0]) == null ? void 0 : we.def_en) || ((ke = (W = (E = (j = (se = u.collins) == null ? void 0 : se.entries) == null ? void 0 : j[0]) == null ? void 0 : E.senses) == null ? void 0 : W[0]) == null ? void 0 : ke.def_text) || "", m = ((xe = u.phonetic) == null ? void 0 : xe.uk_ipa) || ((ye = u.phonetic) == null ? void 0 : ye.us_ipa) || "";
     z(u.word || u.query, l, m);
   }, U = Math.min(5, Math.max(0, (($e = u == null ? void 0 : u.collins) == null ? void 0 : $e.star_rating) || 0));
   return /* @__PURE__ */ n("div", { className: "dict-lookup-shell", children: [
@@ -5438,7 +5439,7 @@ const Xi = ({
                 type: "text",
                 className: "input dict-search-input",
                 value: _,
-                onChange: (l) => D(l.target.value),
+                onChange: (l) => A(l.target.value),
                 placeholder: p("输入英文单词或短语（如 empirical、set、mitigate）…", "Enter English word or phrase (e.g., empirical, mitigate)...")
               }
             ),
@@ -5447,7 +5448,7 @@ const Xi = ({
               {
                 type: "button",
                 className: "custom-select-clear",
-                onClick: () => D(""),
+                onClick: () => A(""),
                 "aria-label": p("清空", "Clear"),
                 children: /* @__PURE__ */ o(No, { size: 13 })
               }
@@ -5643,36 +5644,36 @@ const Xi = ({
             p("词形：", "Forms: "),
             l.inflections.join(" · ")
           ] }),
-          /* @__PURE__ */ o("div", { className: "dict-sense-list", children: l.senses.map((s, w) => /* @__PURE__ */ n("div", { className: "dict-sense-item", children: [
-            s.section && /* @__PURE__ */ o("div", { className: "dict-sense-section", children: s.section }),
+          /* @__PURE__ */ o("div", { className: "dict-sense-list", children: l.senses.map((L, w) => /* @__PURE__ */ n("div", { className: "dict-sense-item", children: [
+            L.section && /* @__PURE__ */ o("div", { className: "dict-sense-section", children: L.section }),
             /* @__PURE__ */ n("div", { className: "dict-sense-main", children: [
               /* @__PURE__ */ n("span", { className: "dict-sense-num", children: [
-                s.number || w + 1,
+                L.number || w + 1,
                 "."
               ] }),
               /* @__PURE__ */ n("div", { style: { flex: 1, minWidth: 0 }, children: [
                 /* @__PURE__ */ n("div", { className: "dict-sense-badges", children: [
-                  s.cefr && /* @__PURE__ */ o("span", { className: "badge", children: s.cefr }),
-                  s.labels && /* @__PURE__ */ o("span", { className: "dict-grammar-tag", children: s.labels }),
-                  s.pattern && /* @__PURE__ */ o("span", { className: "dict-pattern-tag", children: s.pattern })
+                  L.cefr && /* @__PURE__ */ o("span", { className: "badge", children: L.cefr }),
+                  L.labels && /* @__PURE__ */ o("span", { className: "dict-grammar-tag", children: L.labels }),
+                  L.pattern && /* @__PURE__ */ o("span", { className: "dict-pattern-tag", children: L.pattern })
                 ] }),
-                /* @__PURE__ */ o("div", { className: "dict-def-en", children: s.def_en }),
-                s.def_cn && /* @__PURE__ */ o("div", { className: "dict-def-cn", children: s.def_cn }),
-                s.examples && s.examples.length > 0 && /* @__PURE__ */ o("ul", { className: "dict-example-list", children: s.examples.map((P, R) => /* @__PURE__ */ n("li", { children: [
-                  /* @__PURE__ */ o("div", { className: "dict-ex-en", children: P.en }),
-                  P.cn && /* @__PURE__ */ o("div", { className: "dict-ex-cn", children: P.cn })
+                /* @__PURE__ */ o("div", { className: "dict-def-en", children: L.def_en }),
+                L.def_cn && /* @__PURE__ */ o("div", { className: "dict-def-cn", children: L.def_cn }),
+                L.examples && L.examples.length > 0 && /* @__PURE__ */ o("ul", { className: "dict-example-list", children: L.examples.map((b, R) => /* @__PURE__ */ n("li", { children: [
+                  /* @__PURE__ */ o("div", { className: "dict-ex-en", children: b.en }),
+                  b.cn && /* @__PURE__ */ o("div", { className: "dict-ex-cn", children: b.cn })
                 ] }, R)) }),
-                s.synonyms && s.synonyms.length > 0 && /* @__PURE__ */ n("div", { className: "dict-chip-row", children: [
+                L.synonyms && L.synonyms.length > 0 && /* @__PURE__ */ n("div", { className: "dict-chip-row", children: [
                   /* @__PURE__ */ o("span", { className: "dict-chip-label", children: p("同义：", "Synonyms: ") }),
-                  s.synonyms.map((P) => /* @__PURE__ */ o(
+                  L.synonyms.map((b) => /* @__PURE__ */ o(
                     "button",
                     {
                       type: "button",
                       className: "dict-word-link",
-                      onClick: () => void M(P),
-                      children: P
+                      onClick: () => void M(b),
+                      children: b
                     },
-                    P
+                    b
                   ))
                 ] })
               ] })
@@ -5680,16 +5681,16 @@ const Xi = ({
           ] }, w)) }),
           l.idioms && l.idioms.length > 0 && /* @__PURE__ */ n("div", { className: "dict-subblock", children: [
             /* @__PURE__ */ o("div", { className: "dict-subblock-title", children: p("牛津习语 · Idioms", "Idioms") }),
-            l.idioms.map((s, w) => {
-              var P;
+            l.idioms.map((L, w) => {
+              var b;
               return /* @__PURE__ */ n("div", { className: "dict-idiom-item", children: [
                 /* @__PURE__ */ n("div", { style: { fontWeight: 600 }, children: [
-                  s.idiom,
+                  L.idiom,
                   " ",
-                  s.labels && /* @__PURE__ */ o("span", { className: "dict-grammar-tag", children: s.labels })
+                  L.labels && /* @__PURE__ */ o("span", { className: "dict-grammar-tag", children: L.labels })
                 ] }),
-                /* @__PURE__ */ o("div", { className: "dict-def-en", children: s.def_en }),
-                (P = s.examples) == null ? void 0 : P.map((R, $) => /* @__PURE__ */ n("div", { className: "dict-ex-en", style: { paddingLeft: 10 }, children: [
+                /* @__PURE__ */ o("div", { className: "dict-def-en", children: L.def_en }),
+                (b = L.examples) == null ? void 0 : b.map((R, $) => /* @__PURE__ */ n("div", { className: "dict-ex-en", style: { paddingLeft: 10 }, children: [
                   "· ",
                   R
                 ] }, $))
@@ -5698,7 +5699,7 @@ const Xi = ({
           ] }),
           l.phrasal_verbs && l.phrasal_verbs.length > 0 && /* @__PURE__ */ n("div", { className: "dict-chip-row", style: { marginTop: 8 }, children: [
             /* @__PURE__ */ o("span", { className: "dict-chip-label", children: p("短语动词：", "Phrasal Verbs: ") }),
-            l.phrasal_verbs.map((s) => /* @__PURE__ */ o("button", { type: "button", className: "dict-word-link", onClick: () => void M(s), children: s }, s))
+            l.phrasal_verbs.map((L) => /* @__PURE__ */ o("button", { type: "button", className: "dict-word-link", onClick: () => void M(L), children: L }, L))
           ] }),
           l.word_origin && /* @__PURE__ */ n("div", { className: "dict-origin-box", children: [
             /* @__PURE__ */ o("strong", { children: p("Word Origin：", "Word Origin: ") }),
@@ -5709,14 +5710,14 @@ const Xi = ({
         u.oxford_bilingual && u.oxford_bilingual.length > 0 && /* @__PURE__ */ n("div", { className: "dict-subblock", style: { marginTop: 12 }, children: [
           /* @__PURE__ */ o("div", { className: "dict-subblock-title", children: p("牛津双语精解与考纲例句", "Oxford Bilingual & Corpus Examples") }),
           /* @__PURE__ */ o("div", { className: "dict-sense-list", children: u.oxford_bilingual.slice(0, 10).map((l, m) => {
-            var s;
+            var L;
             return /* @__PURE__ */ n("div", { className: "dict-sense-item", children: [
               /* @__PURE__ */ n("div", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }, children: [
                 l.pos && /* @__PURE__ */ o("span", { className: "dict-pos-chip", children: l.detail_pos || l.pos }),
                 /* @__PURE__ */ o("strong", { children: l.mean }),
-                (s = l.exam_tags) == null ? void 0 : s.map((w) => /* @__PURE__ */ o("span", { className: "badge", children: w }, w))
+                (L = l.exam_tags) == null ? void 0 : L.map((w) => /* @__PURE__ */ o("span", { className: "badge", children: w }, w))
               ] }),
-              l.examples && l.examples.length > 0 && /* @__PURE__ */ o("ul", { className: "dict-example-list", children: l.examples.map((w, P) => /* @__PURE__ */ n("li", { children: [
+              l.examples && l.examples.length > 0 && /* @__PURE__ */ o("ul", { className: "dict-example-list", children: l.examples.map((w, b) => /* @__PURE__ */ n("li", { children: [
                 /* @__PURE__ */ n("div", { className: "dict-ex-en", children: [
                   w.en,
                   " ",
@@ -5727,7 +5728,7 @@ const Xi = ({
                   ] })
                 ] }),
                 w.cn && /* @__PURE__ */ o("div", { className: "dict-ex-cn", children: w.cn })
-              ] }, P)) })
+              ] }, b)) })
             ] }, m);
           }) })
         ] })
@@ -5744,23 +5745,23 @@ const Xi = ({
             l.headword && /* @__PURE__ */ o("strong", { className: "mono", children: l.headword }),
             l.phonetic && /* @__PURE__ */ o("span", { className: "mono", style: { color: "var(--text-muted)" }, children: l.phonetic })
           ] }),
-          /* @__PURE__ */ o("div", { className: "dict-sense-list", children: l.senses.map((s, w) => /* @__PURE__ */ o("div", { className: "dict-sense-item", children: /* @__PURE__ */ n("div", { className: "dict-sense-main", children: [
+          /* @__PURE__ */ o("div", { className: "dict-sense-list", children: l.senses.map((L, w) => /* @__PURE__ */ o("div", { className: "dict-sense-item", children: /* @__PURE__ */ n("div", { className: "dict-sense-main", children: [
             /* @__PURE__ */ n("span", { className: "dict-sense-num", children: [
-              s.index,
+              L.index,
               "."
             ] }),
             /* @__PURE__ */ n("div", { style: { flex: 1, minWidth: 0 }, children: [
               /* @__PURE__ */ n("div", { className: "dict-sense-badges", children: [
-                s.pos && /* @__PURE__ */ n("span", { className: "dict-pos-chip", children: [
-                  s.pos,
-                  s.pos_tips ? ` · ${s.pos_tips}` : ""
+                L.pos && /* @__PURE__ */ n("span", { className: "dict-pos-chip", children: [
+                  L.pos,
+                  L.pos_tips ? ` · ${L.pos_tips}` : ""
                 ] }),
-                s.register && /* @__PURE__ */ o("span", { className: "badge", children: s.register })
+                L.register && /* @__PURE__ */ o("span", { className: "badge", children: L.register })
               ] }),
-              /* @__PURE__ */ o("div", { className: "dict-def-en", children: s.def_text }),
-              s.examples && s.examples.length > 0 && /* @__PURE__ */ o("ul", { className: "dict-example-list", children: s.examples.map((P, R) => /* @__PURE__ */ n("li", { children: [
-                /* @__PURE__ */ o("div", { className: "dict-ex-en", children: P.en }),
-                P.cn && /* @__PURE__ */ o("div", { className: "dict-ex-cn", children: P.cn })
+              /* @__PURE__ */ o("div", { className: "dict-def-en", children: L.def_text }),
+              L.examples && L.examples.length > 0 && /* @__PURE__ */ o("ul", { className: "dict-example-list", children: L.examples.map((b, R) => /* @__PURE__ */ n("li", { children: [
+                /* @__PURE__ */ o("div", { className: "dict-ex-en", children: b.en }),
+                b.cn && /* @__PURE__ */ o("div", { className: "dict-ex-cn", children: b.cn })
               ] }, R)) })
             ] })
           ] }) }, w)) })
@@ -5788,25 +5789,25 @@ const Xi = ({
               l.tran,
               "："
             ] }),
-            l.words.map((s) => /* @__PURE__ */ o("button", { type: "button", className: "dict-word-link", onClick: () => void M(s), children: s }, s))
+            l.words.map((L) => /* @__PURE__ */ o("button", { type: "button", className: "dict-word-link", onClick: () => void M(L), children: L }, L))
           ] }, m)) }),
           u.derivatives && u.derivatives.length > 0 && /* @__PURE__ */ n("div", { className: "dict-subblock", style: { marginTop: 10 }, children: [
             /* @__PURE__ */ o("div", { className: "dict-subblock-title", children: p("同根派生词", "Derivatives") }),
             u.derivatives.map((l, m) => /* @__PURE__ */ n("div", { className: "dict-chip-row", style: { marginBottom: 4 }, children: [
               l.pos && /* @__PURE__ */ o("span", { className: "dict-pos-chip", children: l.pos }),
-              l.words.map((s) => /* @__PURE__ */ n(
+              l.words.map((L) => /* @__PURE__ */ n(
                 "button",
                 {
                   type: "button",
                   className: "dict-word-link",
-                  onClick: () => void M(s.word),
-                  title: s.tran,
+                  onClick: () => void M(L.word),
+                  title: L.tran,
                   children: [
-                    s.word,
-                    s.tran ? ` (${s.tran})` : ""
+                    L.word,
+                    L.tran ? ` (${L.tran})` : ""
                   ]
                 },
-                s.word
+                L.word
               ))
             ] }, m))
           ] })
@@ -5821,18 +5822,18 @@ const Xi = ({
               p("辨析主题：", "Topic: "),
               l.title
             ] }),
-            l.usages.map((s, w) => /* @__PURE__ */ n("div", { className: "dict-origin-box", children: [
+            l.usages.map((L, w) => /* @__PURE__ */ n("div", { className: "dict-origin-box", children: [
               /* @__PURE__ */ o(
                 "button",
                 {
                   type: "button",
                   className: "dict-word-link mono",
                   style: { marginRight: 6 },
-                  onClick: () => void M(s.word),
-                  children: s.word
+                  onClick: () => void M(L.word),
+                  children: L.word
                 }
               ),
-              /* @__PURE__ */ o("span", { children: s.usage })
+              /* @__PURE__ */ o("span", { children: L.usage })
             ] }, w))
           ] }, m))
         ] }),
@@ -5873,14 +5874,14 @@ const Xi = ({
           ] }),
           u.wordnet_en.map((l, m) => /* @__PURE__ */ n("div", { className: "dict-pos-block", children: [
             l.pos && /* @__PURE__ */ o("span", { className: "dict-pos-chip", children: l.pos }),
-            l.senses.map((s, w) => {
-              var P;
+            l.senses.map((L, w) => {
+              var b;
               return /* @__PURE__ */ n("div", { style: { marginTop: 4, fontSize: 13 }, children: [
                 /* @__PURE__ */ n("div", { children: [
                   "• ",
-                  s.def
+                  L.def
                 ] }),
-                (P = s.examples) == null ? void 0 : P.map((R, $) => /* @__PURE__ */ n("div", { className: "dict-ex-en", style: { paddingLeft: 12 }, children: [
+                (b = L.examples) == null ? void 0 : b.map((R, $) => /* @__PURE__ */ n("div", { className: "dict-ex-en", style: { paddingLeft: 12 }, children: [
                   '"',
                   R,
                   '"'
@@ -5894,47 +5895,51 @@ const Xi = ({
   ] });
 };
 var jo;
-const A = ((jo = globalThis.__LOGOS_HOST__) == null ? void 0 : jo["src/utils/bookUtils"]) || {};
-A.BOOK_DOC_PAGE_SIZE;
-A.SHARE_TOC_PAGE_SIZE;
-A.SIDEBAR_PAGE_SIZE;
-A.blobToBookCoverDataUrl;
-A.buildSmartGroupedPages;
-A.computeSmartRowBudget;
-A.deriveUnifiedDocMeta;
-A.detectDocKind;
-A.extractPrimaryH1;
-A.formatDataUrlSize;
-A.groupAndOrderBookDocs;
-A.groupConsecutiveDocs;
-A.hasHandwritingDocSuffix;
-A.hasPlanDocSuffix;
-A.hasResumeDocSuffix;
-A.isCustomImageCover;
-const Ki = A.isDocEffectivelyArchived;
-A.nextUntitledDocTitle;
-A.sanitizeCoverValue;
-A.sanitizeDocFileStem;
-A.sortDocsList;
-A.splitDerivedDocExt;
-A.stripDerivedDocExt;
+const P = ((jo = globalThis.__LOGOS_HOST__) == null ? void 0 : jo["src/utils/bookUtils"]) || {};
+P.BOOK_DOC_PAGE_SIZE;
+P.SHARE_TOC_PAGE_SIZE;
+P.SIDEBAR_PAGE_SIZE;
+P.blobToBookCoverDataUrl;
+P.buildSmartGroupedPages;
+P.computeSmartRowBudget;
+P.deriveUnifiedDocMeta;
+P.detectDocKind;
+P.extractPrimaryH1;
+P.formatDataUrlSize;
+P.groupAndOrderBookDocs;
+P.groupConsecutiveDocs;
+P.hasFDocSuffix;
+P.hasHandwritingDocSuffix;
+P.hasLegacyResumeDocSuffix;
+P.hasPlanDocSuffix;
+P.hasQuotesDocSuffix;
+P.hasResumeDocSuffix;
+P.hasSheetDocSuffix;
+P.isCustomImageCover;
+const Ki = P.isDocEffectivelyArchived;
+P.nextUntitledDocTitle;
+P.sanitizeCoverValue;
+P.sanitizeDocFileStem;
+P.sortDocsList;
+P.splitDerivedDocExt;
+P.stripDerivedDocExt;
 var Yo;
-const b = ((Yo = globalThis.__LOGOS_HOST__) == null ? void 0 : Yo["src/utils/memoryStore"]) || {}, oo = b.CURVE_DAYS, Ho = b.MEMORY_DECKS_CHANGED_EVENT, $i = b.SAMPLE_VOCAB_RAW, Zi = b.addDaysToDateKey;
-b.applyAssistantMemoryCommand;
-b.buildMemoryCardsFromRows;
-b.buildMemoryDecksAISnapshot;
-const Ji = b.buildPracticeQueue;
-b.decksStorageKey;
-b.deletedDecksStorageKey;
-b.detectMeaningColIndex;
-const _e = b.loadDecks;
-b.loadDeletedTombstones;
-b.loadLocalDecksRaw;
-const Ie = b.localDateKey;
-b.makeDefaultSampleDeck;
-const Qi = b.mergeEditedDeckContent, he = b.parseVocabularyMultiColumn, ji = b.recordDeletedDecks, po = b.resolveTargetDeck, Co = b.saveDecks;
-b.schedulePushMemoryDecks;
-const Eo = b.serializeDeckToMarkdown, zo = b.shuffleArray, Yi = b.syncMemoryDecksWithServer;
+const D = ((Yo = globalThis.__LOGOS_HOST__) == null ? void 0 : Yo["src/utils/memoryStore"]) || {}, oo = D.CURVE_DAYS, Ho = D.MEMORY_DECKS_CHANGED_EVENT, $i = D.SAMPLE_VOCAB_RAW, Zi = D.addDaysToDateKey;
+D.applyAssistantMemoryCommand;
+D.buildMemoryCardsFromRows;
+D.buildMemoryDecksAISnapshot;
+const Ji = D.buildPracticeQueue;
+D.decksStorageKey;
+D.deletedDecksStorageKey;
+D.detectMeaningColIndex;
+const _e = D.loadDecks;
+D.loadDeletedTombstones;
+D.loadLocalDecksRaw;
+const Ie = D.localDateKey;
+D.makeDefaultSampleDeck;
+const Qi = D.mergeEditedDeckContent, he = D.parseVocabularyMultiColumn, ji = D.recordDeletedDecks, po = D.resolveTargetDeck, Co = D.saveDecks;
+D.schedulePushMemoryDecks;
+const Eo = D.serializeDeckToMarkdown, zo = D.shuffleArray, Yi = D.syncMemoryDecksWithServer;
 var ei;
 const ai = ((ei = globalThis.__LOGOS_HOST__) == null ? void 0 : ei["src/utils/taskStatus"]) || {}, pe = ai.taskStatus;
 ai.useTaskStatus;
@@ -5963,10 +5968,10 @@ const nn = ({
   aiCommand: p,
   onSendToAssistant: _
 }) => {
-  const D = ci(), { tx: r } = ri(), [X, K] = S(() => _e(y)), [ce, u] = S(() => {
+  const A = ci(), { tx: r } = ri(), [X, K] = S(() => _e(y)), [ce, u] = S(() => {
     var i;
     return ((i = _e(y)[0]) == null ? void 0 : i.id) || "";
-  }), [Ke, B] = S(!1), [re, M] = S(""), [ae, U] = S(""), [$e, Fe] = S(""), [Ze, Be] = S(!1), Te = ze(null), [te, ge] = S("plan"), [le, Se] = S(15), [de, ue] = S("dictation"), [fe, Je] = S(!1), [T, Qe] = S(!1), [Re, l] = S(!1), [m, s] = S(!1), [w, P] = S("table"), [R, $] = S(""), [v, Q] = S(() => [r("汉译", "Meaning"), r("词汇", "Word")]), [we, se] = S(0), [j, E] = S([]), [W, ke] = S(""), [xe, ye] = S(""), [h, Y] = S(null), [go, je] = S(""), Pe = ze(""), [So, qe] = S(!1), [Z, Oe] = S(null), x = ze(null), ee = ze(0), [N, ro] = S(null), [ti, li] = S(() => Wo()), di = !!(V ?? ti), [Ye, fo] = S([]), [be, ao] = S(null), [wo, ko] = S([]), [yo, to] = S(!1), [ui, si] = S(""), [Po, Li] = S("");
+  }), [Ke, B] = S(!1), [re, M] = S(""), [ae, U] = S(""), [$e, Fe] = S(""), [Ze, Be] = S(!1), Te = ze(null), [te, ge] = S("plan"), [le, Se] = S(15), [de, ue] = S("dictation"), [fe, Je] = S(!1), [T, Qe] = S(!1), [Re, l] = S(!1), [m, L] = S(!1), [w, b] = S("table"), [R, $] = S(""), [v, Q] = S(() => [r("汉译", "Meaning"), r("词汇", "Word")]), [we, se] = S(0), [j, E] = S([]), [W, ke] = S(""), [xe, ye] = S(""), [h, Y] = S(null), [go, je] = S(""), Pe = ze(""), [So, qe] = S(!1), [Z, Oe] = S(null), x = ze(null), ee = ze(0), [N, ro] = S(null), [ti, li] = S(() => Wo()), di = !!(V ?? ti), [Ye, fo] = S([]), [be, ao] = S(null), [wo, ko] = S([]), [yo, to] = S(!1), [ui, si] = S(""), [Po, Li] = S("");
   ie(() => {
     const i = () => li(Wo());
     return window.addEventListener("resize", i), () => {
@@ -5994,10 +5999,10 @@ const nn = ({
   const I = Ee(
     () => X.find((i) => i.id === ce) || X[0] || null,
     [X, ce]
-  ), Ao = Ee(
+  ), Do = Ee(
     () => Xe ? z : z.filter((i) => !Ki(i, Ve)),
     [z, Ve, Xe]
-  ), Ae = (i, c) => {
+  ), De = (i, c) => {
     K((t) => {
       const a = t.map((d) => d.id === i ? c(d) : d);
       return Co(y, a), a;
@@ -6036,15 +6041,15 @@ const nn = ({
       learningCount: g,
       schedule7Days: Me
     };
-  }, [I]), De = Ee(() => ae.trim() ? he(ae) : null, [ae]), lo = Ee(() => W.trim() ? he(W) : null, [W]), Ii = (i) => {
-    $(i.title), Q([...i.headers]), se(i.meaningColIdx || 0), E(i.cards.map((c) => ({ ...c, infoCols: [...c.infoCols] }))), ke(Eo(i.headers, i.cards)), ye(""), P("table"), B(!1), l(!1), s(!0);
-  }, Do = (i) => {
+  }, [I]), Ae = Ee(() => ae.trim() ? he(ae) : null, [ae]), lo = Ee(() => W.trim() ? he(W) : null, [W]), Ii = (i) => {
+    $(i.title), Q([...i.headers]), se(i.meaningColIdx || 0), E(i.cards.map((c) => ({ ...c, infoCols: [...c.infoCols] }))), ke(Eo(i.headers, i.cards)), ye(""), b("table"), B(!1), l(!1), L(!0);
+  }, Ao = (i) => {
     if (i !== w)
       if (i === "text")
-        ke(Eo(v, j)), P("text");
+        ke(Eo(v, j)), b("text");
       else {
         const c = he(W);
-        (c.cards.length > 0 || !W.trim()) && c.headers.length >= 2 && (Q(c.headers), se(c.meaningColIdx), E(c.cards)), P("table");
+        (c.cards.length > 0 || !W.trim()) && c.headers.length >= 2 && (Q(c.headers), se(c.meaningColIdx), E(c.cards)), b("table");
       }
   }, hi = () => {
     const i = Math.max(0, v.length - 1), c = [...v];
@@ -6065,20 +6070,20 @@ const nn = ({
     if (w === "text") {
       const d = he(W);
       if (d.cards.length === 0) {
-        D.toast(r("批量文本中未识别到有效的双列或多列词汇行（每行至少 2 列，最后一列为词汇）", "No valid multi-column word rows found (at least 2 columns per row, word in last column)"), "warn");
+        A.toast(r("批量文本中未识别到有效的双列或多列词汇行（每行至少 2 列，最后一列为词汇）", "No valid multi-column word rows found (at least 2 columns per row, word in last column)"), "warn");
         return;
       }
       i = d.headers, c = d.meaningColIdx, t = d.cards;
     }
     const a = Qi(I, R, i, c, t);
     if (a.cards.length === 0) {
-      D.toast(r("至少需要保留一条同时包含信息列和目标词汇的词条", "At least one entry with both info and word is required"), "warn");
+      A.toast(r("至少需要保留一条同时包含信息列和目标词汇的词条", "At least one entry with both info and word is required"), "warn");
       return;
     }
-    Ae(I.id, () => a), s(!1), D.toast(r("已保存词表《{{title}}》（共 {{count}} 词）", 'Saved deck "{{title}}" ({{count}} words)', { title: a.title, count: a.cards.length }), "success");
+    De(I.id, () => a), L(!1), A.toast(r("已保存词表《{{title}}》（共 {{count}} 词）", 'Saved deck "{{title}}" ({{count}} words)', { title: a.title, count: a.cards.length }), "success");
   }, gi = async (i) => {
     if (Fe(i), !i) return;
-    const c = Ao.find((a) => a.id === i);
+    const c = Do.find((a) => a.id === i);
     if (!c) return;
     Be(!0);
     const t = pe.start({ title: r("导入记忆词表", "Import Memory Deck"), detail: r("正在读取文档《{{title}}》…", 'Reading "{{title}}"...', { title: c.title }) });
@@ -6091,7 +6096,7 @@ const nn = ({
       } else
         pe.fail(t, c.locked ? r("文档已设置密码锁定，请先解锁", "Document is password locked; unlock first") : r("无法加载文档正文", "Failed to load document"));
     } catch (a) {
-      pe.fail(t, (a == null ? void 0 : a.message) || r("读取文档失败", "Failed to read document")), D.toast((a == null ? void 0 : a.message) || r("读取文档失败", "Failed to read document"), "error");
+      pe.fail(t, (a == null ? void 0 : a.message) || r("读取文档失败", "Failed to read document")), A.toast((a == null ? void 0 : a.message) || r("读取文档失败", "Failed to read document"), "error");
     } finally {
       Be(!1);
     }
@@ -6105,12 +6110,12 @@ const nn = ({
       const d = he(a);
       pe.finish(t, r("已解析 {{count}} 条词卡", "Parsed {{count}} cards", { count: d.cards.length }));
     } catch (a) {
-      pe.fail(t, (a == null ? void 0 : a.message) || r("读取文件失败", "Failed to read file")), D.toast((a == null ? void 0 : a.message) || r("读取文件失败", "Failed to read file"), "error");
+      pe.fail(t, (a == null ? void 0 : a.message) || r("读取文件失败", "Failed to read file")), A.toast((a == null ? void 0 : a.message) || r("读取文件失败", "Failed to read file"), "error");
     }
   }, fi = () => {
     const i = he(ae);
     if (i.cards.length === 0) {
-      D.toast(r("未解析到有效的双列或多列词汇行（每行至少 2 列，最后一列为词汇）", "No valid multi-column word rows found (min 2 columns, word last)"), "warn");
+      A.toast(r("未解析到有效的双列或多列词汇行（每行至少 2 列，最后一列为词汇）", "No valid multi-column word rows found (min 2 columns, word last)"), "warn");
       return;
     }
     const c = re.trim() || `${r("词表", "Deck")}_${(/* @__PURE__ */ new Date()).toLocaleDateString()}`, t = (/* @__PURE__ */ new Date()).toISOString(), a = {
@@ -6127,13 +6132,13 @@ const nn = ({
     K((d) => {
       const C = [a, ...d];
       return Co(y, C), C;
-    }), u(a.id), B(!1), M(""), U(""), Fe(""), D.toast(r("已创建词表《{{title}}》（{{count}} 词）", 'Created deck "{{title}}" ({{count}} words)', { title: a.title, count: a.cards.length }), "success");
+    }), u(a.id), B(!1), M(""), U(""), Fe(""), A.toast(r("已创建词表《{{title}}》（{{count}} 词）", 'Created deck "{{title}}" ({{count}} words)', { title: a.title, count: a.cards.length }), "success");
   }, wi = async (i) => {
     if (X.length <= 1) {
-      D.toast(r("至少保留一个词表，可先导入新词表后再删除旧词表", "Keep at least one deck; import a new deck before deleting this one"), "warn");
+      A.toast(r("至少保留一个词表，可先导入新词表后再删除旧词表", "Keep at least one deck; import a new deck before deleting this one"), "warn");
       return;
     }
-    await D.confirm({
+    await A.confirm({
       title: r("删除记忆词表", "Delete Deck"),
       message: r("确认删除《{{title}}》及其全部记忆进度记录？", 'Delete "{{title}}" and all its study progress?', { title: i.title }),
       confirmText: r("确认删除", "Delete"),
@@ -6181,7 +6186,7 @@ const nn = ({
     x.current && (window.clearTimeout(x.current), x.current = null), Pe.current = "", ee.current = 0, je(""), qe(!1), Oe(null), ro(null), ao(null), ko([]), fo(c && t === "choice" ? ki(i, c) : []);
   }, Mo = (i, c, t, a, d, C, g) => {
     if (!i || i.cards.length === 0) {
-      D.toast(r("当前词表为空，请先导入多列词表", "Deck is empty. Import words first."), "warn");
+      A.toast(r("当前词表为空，请先导入多列词表", "Deck is empty. Import words first."), "warn");
       return;
     }
     let k = [], q = !1;
@@ -6189,10 +6194,10 @@ const nn = ({
       k = [...C];
     else {
       const Me = Ji(i, c, a, g);
-      k = Me.queue, q = Me.usedFallbackEarlyReview, q && k.length > 0 && D.toast(r("今日计划已完成，已自动加载最近待巩固的 {{count}} 词", "Today's plan complete! Loaded {{count}} review word(s).", { count: k.length }), "info");
+      k = Me.queue, q = Me.usedFallbackEarlyReview, q && k.length > 0 && A.toast(r("今日计划已完成，已自动加载最近待巩固的 {{count}} 词", "Today's plan complete! Loaded {{count}} review word(s).", { count: k.length }), "info");
     }
     if (k.length === 0) {
-      D.toast(r("未匹配到可练习词汇", "No practice words matched"), "warn");
+      A.toast(r("未匹配到可练习词汇", "No practice words matched"), "warn");
       return;
     }
     const O = {
@@ -6208,7 +6213,7 @@ const nn = ({
     u(i.id), ge(c), ue(t), Y(O), vo(i, k[0], t), d && ve(!0);
   }, uo = (i) => {
     if (!I) {
-      D.toast(r("当前词表为空，请先导入多列词表", "Deck is empty. Import words first."), "warn");
+      A.toast(r("当前词表为空，请先导入多列词表", "Deck is empty. Import words first."), "warn");
       return;
     }
     Mo(I, te, de, le, fe, i);
@@ -6239,7 +6244,7 @@ const nn = ({
   const yi = (i, c) => {
     if (!I) return;
     const t = Ie(0);
-    Ae(I.id, (a) => {
+    De(I.id, (a) => {
       const d = a.progress[i.id] || { stage: 0, correct: 0, wrong: 0 }, C = c ? Math.min(oo.length, (d.stage || 0) + 1) : 0, g = c ? oo[Math.max(0, C - 1)] : 1;
       return {
         ...a,
@@ -6347,7 +6352,7 @@ const nn = ({
     };
     return window.addEventListener("keydown", i), () => window.removeEventListener("keydown", i);
   });
-  const Ai = () => {
+  const Di = () => {
     if (!h || h.finished || N) return;
     const i = h.queue[h.index];
     i && (ee.current = Math.max(2, ee.current + 1), Pe.current = i.word, je(i.word), Oe(null), ro("revealed"), Ce(i.word));
@@ -6374,12 +6379,12 @@ const nn = ({
   }, Ne = (i) => {
     const c = (i || "").trim();
     si(c), to(!0);
-  }, Di = (i, c, t) => {
+  }, Ai = (i, c, t) => {
     if (!I) return;
     const a = i.trim();
     if (!a) return;
     if (I.cards.some((k) => k.word.toLowerCase() === a.toLowerCase())) {
-      D.toast(r("词汇「{{word}}」已在《{{title}}》词表中", '"{{word}}" is already in "{{title}}"', { word: a, title: I.title }), "info");
+      A.toast(r("词汇「{{word}}」已在《{{title}}》词表中", '"{{word}}" is already in "{{title}}"', { word: a, title: I.title }), "info");
       return;
     }
     const d = Math.max(1, I.headers.length - 1), C = Array.from({ length: d }, (k, q) => {
@@ -6393,11 +6398,11 @@ const nn = ({
       word: a,
       infoCols: C
     };
-    Ae(I.id, (k) => ({
+    De(I.id, (k) => ({
       ...k,
       updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
       cards: [g, ...k.cards]
-    })), D.toast(r("已将「{{word}}」加入词表《{{title}}》", 'Added "{{word}}" to "{{title}}"', { word: a, title: I.title }), "success");
+    })), A.toast(r("已将「{{word}}」加入词表《{{title}}》", 'Added "{{word}}" to "{{title}}"', { word: a, title: I.title }), "success");
   };
   ie(() => {
     if (!h || h.finished || h.method !== "choice" || be !== null) return;
@@ -6613,7 +6618,7 @@ ${d}`
                     ]
                   }
                 ),
-                N ? N === "revealed" ? /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => Ue(!1), children: r("记住并进入下一词 →", "Got it, Next →") }) : null : /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", onClick: Ai, children: [
+                N ? N === "revealed" ? /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => Ue(!1), children: r("记住并进入下一词 →", "Got it, Next →") }) : null : /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", onClick: Di, children: [
                   /* @__PURE__ */ o(To, { size: 13 }),
                   " ",
                   r("查看完整拼写", "Reveal Spelling")
@@ -6725,7 +6730,7 @@ ${d}`
                 type: "button",
                 className: "btn btn-sm",
                 onClick: () => {
-                  s(!1), l((i) => !i);
+                  L(!1), l((i) => !i);
                 },
                 children: [
                   /* @__PURE__ */ o(To, { size: 13 }),
@@ -6740,7 +6745,7 @@ ${d}`
                 type: "button",
                 className: `btn btn-sm ${m ? "btn-primary" : ""}`,
                 onClick: () => {
-                  m ? s(!1) : Ii(I);
+                  m ? L(!1) : Ii(I);
                 },
                 children: [
                   /* @__PURE__ */ o(Ni, { size: 13 }),
@@ -6755,7 +6760,7 @@ ${d}`
                 type: "button",
                 className: "btn btn-sm btn-primary",
                 onClick: () => {
-                  s(!1), B((i) => !i);
+                  L(!1), B((i) => !i);
                 },
                 children: [
                   /* @__PURE__ */ o(io, { size: 13 }),
@@ -6775,7 +6780,7 @@ ${d}`
               sheetTitle: r("选择记忆词表", "Select Deck"),
               value: (I == null ? void 0 : I.id) || "",
               onChange: (i) => {
-                u(i.target.value), s(!1);
+                u(i.target.value), L(!1);
               },
               children: X.map((i) => /* @__PURE__ */ n("option", { value: i.id, children: [
                 i.title,
@@ -6798,7 +6803,7 @@ ${d}`
                 value: String(I.meaningColIdx || 0),
                 onChange: (i) => {
                   const c = Number(i.target.value) || 0;
-                  Ae(I.id, (t) => ({ ...t, meaningColIdx: c }));
+                  De(I.id, (t) => ({ ...t, meaningColIdx: c }));
                 },
                 children: Lo.map((i, c) => /* @__PURE__ */ o("option", { value: c, children: i }, c))
               }
@@ -6869,7 +6874,7 @@ ${d}`
                 onChange: (i) => void gi(i.target.value),
                 children: [
                   /* @__PURE__ */ o("option", { value: "", children: r("从知识库文档导入…", "Import from Library doc...") }),
-                  Ao.map((i) => /* @__PURE__ */ o("option", { value: i.id, children: i.title }, i.id))
+                  Do.map((i) => /* @__PURE__ */ o("option", { value: i.id, children: i.title }, i.id))
                 ]
               }
             ),
@@ -6931,11 +6936,11 @@ ${d}`
             }
           ),
           /* @__PURE__ */ n("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }, children: [
-            /* @__PURE__ */ o("span", { style: { fontSize: 12, color: "var(--text-muted)" }, children: De ? r("已识别 {{cards}} 条词卡 · {{cols}} 列（信息列：{{info}} → 词汇列：{{word}}）", "Detected {{cards}} cards · {{cols}} columns ({{info}} -> {{word}})", {
-              cards: De.cards.length,
-              cols: De.headers.length,
-              info: De.headers.slice(0, -1).join(" / "),
-              word: De.headers[De.headers.length - 1]
+            /* @__PURE__ */ o("span", { style: { fontSize: 12, color: "var(--text-muted)" }, children: Ae ? r("已识别 {{cards}} 条词卡 · {{cols}} 列（信息列：{{info}} → 词汇列：{{word}}）", "Detected {{cards}} cards · {{cols}} columns ({{info}} -> {{word}})", {
+              cards: Ae.cards.length,
+              cols: Ae.headers.length,
+              info: Ae.headers.slice(0, -1).join(" / "),
+              word: Ae.headers[Ae.headers.length - 1]
             }) : r("粘贴或导入文本后将实时预览解析结果", "Paste or import text to preview") }),
             /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm btn-primary", onClick: fi, children: [
               /* @__PURE__ */ o(Io, { size: 13 }),
@@ -6992,7 +6997,7 @@ ${d}`
                 {
                   type: "button",
                   className: `btn btn-sm ${w === "table" ? "btn-primary" : "btn-ghost"}`,
-                  onClick: () => Do("table"),
+                  onClick: () => Ao("table"),
                   children: r("表格逐行编辑", "Table Editor")
                 }
               ),
@@ -7001,7 +7006,7 @@ ${d}`
                 {
                   type: "button",
                   className: `btn btn-sm ${w === "text" ? "btn-primary" : "btn-ghost"}`,
-                  onClick: () => Do("text"),
+                  onClick: () => Ao("text"),
                   children: r("批量文本编辑", "Bulk Text")
                 }
               )
@@ -7154,7 +7159,7 @@ ${d}`
               cols: lo.headers.length
             }) : r("请输入多列词表文本", "Enter multi-column word list") }),
             /* @__PURE__ */ n("div", { style: { display: "flex", gap: 6 }, children: [
-              /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => s(!1), children: r("取消", "Cancel") }),
+              /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => L(!1), children: r("取消", "Cancel") }),
               /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm btn-primary", onClick: mi, children: [
                 /* @__PURE__ */ o(Io, { size: 13 }),
                 " ",
@@ -7237,7 +7242,7 @@ ${d}`
                   value: oe.quota,
                   onChange: (i) => {
                     const c = Math.max(1, Math.min(500, Number(i.target.value) || 10));
-                    Ae(I.id, (t) => {
+                    De(I.id, (t) => {
                       var a;
                       return {
                         ...t,
@@ -7255,11 +7260,11 @@ ${d}`
                 type: "button",
                 className: "btn btn-xs",
                 onClick: () => {
-                  Ae(I.id, (i) => ({
+                  De(I.id, (i) => ({
                     ...i,
                     progress: {},
                     plan: { ...i.plan, startDate: Ie(0) }
-                  })), D.toast(r("已重置本词表记忆曲线进度，今天将重新开始第 1 天计划", "Plan progress reset to Day 1"), "info");
+                  })), A.toast(r("已重置本词表记忆曲线进度，今天将重新开始第 1 天计划", "Plan progress reset to Day 1"), "info");
                 },
                 children: [
                   /* @__PURE__ */ o(Oo, { size: 12 }),
@@ -7401,7 +7406,7 @@ ${d}`
                 initialWord: ui,
                 hasActiveDeck: !!I,
                 deckTitle: I == null ? void 0 : I.title,
-                onAddWordToDeck: Di,
+                onAddWordToDeck: Ai,
                 onClose: () => to(!1)
               }
             )

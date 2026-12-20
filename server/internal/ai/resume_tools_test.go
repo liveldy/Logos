@@ -89,7 +89,7 @@ role: 首席架构师
 	}
 	var foundRes *kb.Document
 	for _, d := range docs {
-		if strings.HasSuffix(d.Path, ".resume.md") && strings.Contains(d.Title, "陈默") {
+		if strings.HasSuffix(d.Path, ".fdoc.md") && strings.Contains(d.Title, "陈默") {
 			g, gErr := kbMgr.GetFor("client_local", d.ID)
 			if gErr == nil {
 				foundRes = g
@@ -98,10 +98,10 @@ role: 首席架构师
 		}
 	}
 	if foundRes == nil {
-		t.Fatalf("expected .resume.md doc saved in KB, got docs: %+v", docs)
+		t.Fatalf("expected .fdoc.md doc saved in KB, got docs: %+v", docs)
 	}
 	if strings.Contains(foundRes.Content, "```resume") {
-		t.Fatalf("expected .resume.md document without outer ```resume fence, got: %q", foundRes.Content)
+		t.Fatalf("expected .fdoc.md document without outer ```resume fence, got: %q", foundRes.Content)
 	}
 
 	resumeCmdCount := 0

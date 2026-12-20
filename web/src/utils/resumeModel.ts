@@ -1,54 +1,117 @@
 import { api, getAuthToken, getClientId, getDefaultServerUrl, resolveArtifactUrl } from '../api';
 
+export type FormattedDocType = 'resume' | 'invoice' | 'certificate' | 'id_card' | 'letter';
+
 export interface ResumePresetInfo {
-  id: 'classic_grid' | 'editorial_center' | 'slate_band' | 'academic_navy' | 'clean_azure';
+  id:
+    | 'classic_grid'
+    | 'editorial_center'
+    | 'slate_band'
+    | 'academic_navy'
+    | 'clean_azure'
+    | 'commercial_invoice'
+    | 'honor_certificate'
+    | 'id_badge_card'
+    | 'formal_letter';
+  doc_type: FormattedDocType;
   name: string;
   name_en: string;
   description: string;
   description_en: string;
   theme: 'cobalt' | 'slate' | 'emerald' | 'indigo' | 'charcoal' | 'navy' | 'azure';
+  page?: 'A4' | 'A4-landscape' | 'card';
 }
 
 export const RESUME_PRESETS: ResumePresetInfo[] = [
   {
     id: 'classic_grid',
-    name: '经典方格表格式',
-    name_en: 'Classic Box-Grid Resume',
+    doc_type: 'resume',
+    name: '简历 · 经典方格表格式',
+    name_en: 'Resume · Classic Box-Grid',
     description: '居中大标题与严谨全框网格排版，适合技术研发、政企及规范履历投递',
     description_en: 'Centered title with unified bordered grid table & portrait cell',
     theme: 'charcoal',
+    page: 'A4',
   },
   {
     id: 'editorial_center',
-    name: '雅致居中双线版',
-    name_en: 'Editorial Centered Double-Rule',
+    doc_type: 'resume',
+    name: '简历 · 雅致居中双线版',
+    name_en: 'Resume · Editorial Centered',
     description: '顶部双栏眉标与居中标题设计，双语分节副标题清爽高级',
     description_en: 'Dual-rule editorial top bar with centered typography and bilingual titles',
     theme: 'slate',
+    page: 'A4',
   },
   {
     id: 'slate_band',
-    name: '极简灰阶首部版',
-    name_en: 'Minimalist Slate-Band Resume',
+    doc_type: 'resume',
+    name: '简历 · 极简灰阶首部版',
+    name_en: 'Resume · Slate-Band',
     description: '浅灰极简首部条幅搭配左时间右正文的现代对称结构',
     description_en: 'Minimalist cool-slate header band with clean date-left / body-right timeline',
     theme: 'charcoal',
+    page: 'A4',
   },
   {
     id: 'academic_navy',
-    name: '深蓝学术科研版',
-    name_en: 'Academic Navy Research CV',
+    doc_type: 'resume',
+    name: '简历 · 深蓝学术科研版',
+    name_en: 'Resume · Academic Navy CV',
     description: '深海蓝醒目条幅与五栏能力概览表，适合科研、算法及学术履历',
     description_en: 'Deep navy banner bar with 5-column core metrics grid and research CV sections',
     theme: 'navy',
+    page: 'A4',
   },
   {
     id: 'clean_azure',
-    name: '清爽海蓝通用版',
-    name_en: 'Clean Azure Universal Resume',
+    doc_type: 'resume',
+    name: '简历 · 清爽海蓝通用版',
+    name_en: 'Resume · Clean Azure',
     description: '干净留白首部配海蓝下划线分节标题，适合各类工程与产品岗位',
     description_en: 'Crisp white header with azure-underlined headings and sleek universal layout',
     theme: 'azure',
+    page: 'A4',
+  },
+  {
+    id: 'commercial_invoice',
+    doc_type: 'invoice',
+    name: '发票 · 商业结算发票',
+    name_en: 'Invoice · Commercial Billing',
+    description: '开票方/收票方双栏抬头、明细金额表、税额小计及对公付款说明',
+    description_en: 'Dual-party billing header, itemized table, tax totals and payment terms',
+    theme: 'cobalt',
+    page: 'A4',
+  },
+  {
+    id: 'honor_certificate',
+    doc_type: 'certificate',
+    name: '证书 · 横版荣誉奖状',
+    name_en: 'Certificate · Honor Award',
+    description: '横版 A4 双框礼仪版式、受奖人焦点排版与核验签章栏',
+    description_en: 'Landscape A4 double-border frame with recipient spotlight and official seal',
+    theme: 'navy',
+    page: 'A4-landscape',
+  },
+  {
+    id: 'id_badge_card',
+    doc_type: 'id_card',
+    name: '卡片 · 证件与身份卡片',
+    name_en: 'Card · ID & Credential Badge',
+    description: '固定比例横版证件卡面，含证件照、身份编号、部门与核验印章',
+    description_en: 'Fixed-ratio credential badge card with portrait, ID number and seal',
+    theme: 'slate',
+    page: 'card',
+  },
+  {
+    id: 'formal_letter',
+    doc_type: 'letter',
+    name: '函件 · 正式证明与通知函',
+    name_en: 'Letter · Official Notice',
+    description: '标准公文信头、发文字号、正文段落、落款签章一体排版',
+    description_en: 'Formal letterhead, reference metadata, body text and stamped signature',
+    theme: 'charcoal',
+    page: 'A4',
   },
 ];
 
@@ -66,6 +129,7 @@ export const RESUME_THEME_PALETTES: Record<
 };
 
 export interface ResumeMeta {
+  doc_type?: FormattedDocType;
   template: string;
   theme: string;
   accent: string;
@@ -127,7 +191,7 @@ export interface ResumeCardEntry {
 export type ResumeBlockLayout = 'cards' | 'timeline' | 'grid' | 'table' | 'kv_table' | 'bullets' | 'text';
 
 export interface ResumeBlock {
-  kind: 'table' | 'section' | 'split' | 'image';
+  kind: 'table' | 'section' | 'split' | 'image' | 'stamp' | 'divider' | 'spacer';
   title?: string;
   en_title?: string;
   layout?: ResumeBlockLayout;
@@ -140,6 +204,9 @@ export interface ResumeBlock {
   height?: string;
   align?: 'left' | 'center' | 'right';
   caption?: string;
+  stamp_text?: string;
+  stamp_sub?: string;
+  stamp_color?: string;
   rows?: ResumeTableRow[];
   items?: ResumeItemEntry[];
   cards?: ResumeCardEntry[];
@@ -156,7 +223,7 @@ export interface ResumeSpec {
 
 const RE_SAFE_HEX = /^#[0-9a-fA-F]{3,8}$/;
 const RE_SAFE_DIM = /^[0-9]+(\.[0-9]+)?(px|pt|mm|%|fr|em|rem)?$/;
-const RE_FENCE_RESUME = /^`{3,}\s*resume(?:\s+.*)?$/i;
+const RE_FENCE_RESUME = /^`{3,}\s*(?:resume|fdoc)(?:\s+.*)?$/i;
 const RE_FENCE_CLOSE = /^`{3,}\s*$/;
 const RE_ATTR_PAIR = /([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))/g;
 const RE_CELL_DIRECT = /\{([^\n}]+)\}/g;
@@ -274,7 +341,12 @@ export async function inlineResumeImagesForDesktopPDF(htmlDoc: string): Promise<
   });
 }
 
-const RE_UNWRAPPED_DIRECTIVE = /^\s*@(?:resume|profile|table|split|section|image)(?:\s|$)/m;
+const RE_UNWRAPPED_DIRECTIVE = /^\s*@(?:doc|resume|profile|table|split|section|image|stamp)(?:\s|$)/m;
+
+export function hasFDocSuffix(docPath?: string): boolean {
+  const low = String(docPath || '').trim().toLowerCase();
+  return low.endsWith('.fdoc.md') || low.endsWith('.resume.md');
+}
 
 export function extractResumeBlock(markdown: string, docPath?: string): { isResume: boolean; body: string; error?: string } {
   const norm = String(markdown || '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
@@ -296,15 +368,15 @@ export function extractResumeBlock(markdown: string, docPath?: string): { isResu
     const end = closeIdx >= 0 ? closeIdx : lines.length;
     const body = lines.slice(openIdx + 1, end).join('\n').trim();
     if (!body) {
-      return { isResume: true, body: '', error: '简历文档内容不能为空' };
+      return { isResume: true, body: '', error: '格式化文档内容不能为空' };
     }
     return { isResume: true, body };
   }
-  const hasSuffix = String(docPath || '').trim().toLowerCase().endsWith('.resume.md');
+  const hasSuffix = hasFDocSuffix(docPath);
   if (hasSuffix || RE_UNWRAPPED_DIRECTIVE.test(norm)) {
     const body = norm.trim();
     if (!body) {
-      return { isResume: true, body: '', error: '简历文档内容不能为空' };
+      return { isResume: true, body: '', error: '格式化文档内容不能为空' };
     }
     return { isResume: true, body };
   }
@@ -316,7 +388,7 @@ export function extractResumeBlock(markdown: string, docPath?: string): { isResu
 }
 
 export function isResumeMarkdownDoc(markdown: string, docPath?: string): boolean {
-  if (String(docPath || '').trim().toLowerCase().endsWith('.resume.md')) {
+  if (hasFDocSuffix(docPath)) {
     return true;
   }
   const norm = String(markdown || '').replace(/\r\n/g, '\n');
@@ -647,13 +719,57 @@ export function parseResumeDSL(raw: string, resolveVars = true): { spec: ResumeS
       continue;
     }
 
-    if (ln === '@resume' || ln.startsWith('@resume ')) {
+    if (ln === '@doc' || ln.startsWith('@doc ') || ln === '@resume' || ln.startsWith('@resume ')) {
       flushBlock();
       mode = 'meta';
-      const attrs = parseDirectiveAttrs(ln.slice(7));
+      const attrs = parseDirectiveAttrs(ln.replace(/^@(?:doc|resume)\s*/i, ''));
+      if (attrs.type && ['resume', 'invoice', 'certificate', 'id_card', 'letter'].includes(attrs.type)) {
+        spec.meta.doc_type = attrs.type as FormattedDocType;
+      }
       if (attrs.template) spec.meta.template = attrs.template;
       if (attrs.theme) spec.meta.theme = attrs.theme;
       if (attrs.accent) spec.meta.accent = attrs.accent;
+      if (attrs.title) spec.meta.title = attrs.title;
+      if (attrs.page) spec.meta.page = attrs.page;
+      if (attrs.header_style) spec.meta.header_style = attrs.header_style;
+      if (attrs.table_border) spec.meta.table_border = attrs.table_border;
+      continue;
+    }
+    if (ln === '@stamp' || ln.startsWith('@stamp ')) {
+      flushBlock();
+      const attrs = parseDirectiveAttrs(ln.slice(6));
+      const stampBlk: ResumeBlock = {
+        kind: 'stamp',
+        stamp_text: maybeInterp(attrs.text || '核验签章'),
+        stamp_sub: maybeInterp(attrs.sub || ''),
+        stamp_color: attrs.color && RE_SAFE_HEX.test(attrs.color) ? attrs.color : '',
+        align: (attrs.align as 'left' | 'center' | 'right') || 'right',
+      };
+      if (inSplit && curSplit) {
+        if (splitSide === 'left') (curSplit.left_blocks = curSplit.left_blocks || []).push(stampBlk);
+        else (curSplit.right_blocks = curSplit.right_blocks || []).push(stampBlk);
+      } else {
+        spec.blocks.push(stampBlk);
+      }
+      continue;
+    }
+    if (ln === '@divider' || ln.startsWith('@divider ')) {
+      flushBlock();
+      const blk: ResumeBlock = { kind: 'divider' };
+      if (inSplit && curSplit) {
+        if (splitSide === 'left') (curSplit.left_blocks = curSplit.left_blocks || []).push(blk);
+        else (curSplit.right_blocks = curSplit.right_blocks || []).push(blk);
+      } else spec.blocks.push(blk);
+      continue;
+    }
+    if (ln === '@spacer' || ln.startsWith('@spacer ')) {
+      flushBlock();
+      const attrs = parseDirectiveAttrs(ln.slice(7));
+      const blk: ResumeBlock = { kind: 'spacer', height: attrs.height && RE_SAFE_DIM.test(attrs.height) ? attrs.height : '14px' };
+      if (inSplit && curSplit) {
+        if (splitSide === 'left') (curSplit.left_blocks = curSplit.left_blocks || []).push(blk);
+        else (curSplit.right_blocks = curSplit.right_blocks || []).push(blk);
+      } else spec.blocks.push(blk);
       continue;
     }
     if (ln === '@profile') {
@@ -751,7 +867,11 @@ export function parseResumeDSL(raw: string, resolveVars = true): { spec: ResumeS
         let v = ln.slice(idx + 1).trim();
         const commentIdx = v.indexOf(' #');
         if (commentIdx >= 0) v = v.slice(0, commentIdx).trim();
-        if (k === 'template') spec.meta.template = v;
+        if (k === 'doc_type' || k === 'type') {
+          if (['resume', 'invoice', 'certificate', 'id_card', 'letter'].includes(v)) {
+            spec.meta.doc_type = v as FormattedDocType;
+          }
+        } else if (k === 'template') spec.meta.template = v;
         else if (k === 'theme') spec.meta.theme = v;
         else if (k === 'accent') spec.meta.accent = v;
         else if (k === 'title') spec.meta.title = v;
@@ -935,6 +1055,170 @@ summary: ${p.summary}${p.extra.map((x) => (x.key && x.value ? `\n${x.key}: ${x.v
 @end
 
 `;
+
+  if (tpl === 'commercial_invoice') {
+    return `@doc type="invoice"
+template: commercial_invoice
+theme: ${themeOverride || 'cobalt'}
+title: 商业结算发票
+page: A4
+font_size: 9.6pt
+header_style: invoice_head
+table_border: light
+@end
+
+@profile
+name: 知明 Logos 科技有限公司
+role: Commercial Invoice · 商业发票
+phone: 400-800-2026
+email: billing@logos.example
+location: 上海市浦东新区张江科技园
+website: INV-2026-1221
+summary: 发票编号：INV-2026-1221 | 开票日期：2026-12-21 | 付款期限：15日内
+@end
+
+@split cols="50%,50%"
+@left
+@section title="开票方 / SELLER" layout="text"
+**知明 Logos 科技有限公司**
+税号 :: 91310115MA1K8XXXX
+地址 :: 上海市浦东新区张江科技园 A 座
+银行 :: 招商银行上海分行 · 1219 XXXX 8801
+@end
+@right
+@section title="收票方 / BILL TO" layout="text"
+**星图智能研究院**
+税号 :: 91110108MA01GXXXX
+地址 :: 北京市海淀区中关村创新中心
+联系人 :: 财务结算部 · finance@example.com
+@end
+@end
+
+@table title="费用明细" cols="38%,12%,16%,14%,20%" border="solid"
+@header 服务 / 商品项目 | 数量 | 单价 (¥) | 税率 | 金额 (¥)
+| Logos 团队知识库年度授权 | {align=center} 1 | {align=right} 12,000.00 | {align=center} 6% | {align=right} 12,720.00 |
+| 多端私有化部署与运维支持 | {align=center} 1 | {align=right} 6,000.00 | {align=center} 6% | {align=right} 6,360.00 |
+| AI 科研协作与培训工作坊 | {align=center} 2 | {align=right} 2,000.00 | {align=center} 6% | {align=right} 4,240.00 |
+| {colspan=4 align=right bold} 不含税小计 | {align=right bold} ¥22,000.00 |
+| {colspan=4 align=right bold} 增值税合计 (6%) | {align=right bold} ¥1,320.00 |
+| {colspan=4 align=right bold bg="#eff6ff"} 应付总额 (含税) | {align=right bold bg="#eff6ff"} ¥23,320.00 |
+@end
+
+@section title="备注与结算条款" layout="text"
+- 请于收到本发票后 15 个工作日内汇款至上述对公账户，并备注发票编号 INV-2026-1221。
+- 本单据由知明 Logos 格式化文档引擎生成。
+@end
+
+@stamp text="财务核验" sub="2026-12-21" color="#1d4ed8" align="right"`;
+  }
+
+  if (tpl === 'honor_certificate') {
+    return `@doc type="certificate"
+template: honor_certificate
+theme: ${themeOverride || 'navy'}
+title: 荣誉证书
+page: A4-landscape
+font_size: 11pt
+header_style: cert_frame
+table_border: clean
+@end
+
+@profile
+name: ${p.name}
+role: 年度卓越架构与创新奖
+phone: 证书编号：LG-2026-0088
+email: 2026 年 12 月 21 日
+location: 知明 Logos 技术委员会
+website:
+summary: 在 2026 年度知明 Logos 多端平台建设中表现卓越，以严谨的工程设计与高质量交付推动系统演进，特颁此证，以资鼓励。
+@end
+
+@spacer height="12px"
+
+@section title="" layout="text"
+兹授予 **{{profile.name}}** 「**{{profile.role}}**」荣誉称号。
+{{profile.summary}}
+@end
+
+@spacer height="24px"
+
+@split cols="55%,45%"
+@left
+@section title="" layout="text"
+颁发机构 :: {{profile.location}}
+颁发日期 :: {{profile.email}}
+核验编号 :: {{profile.phone}}
+@end
+@right
+@stamp text="核验签章" sub="LOGOS 2026" color="#1e3a5f" align="right"
+@end`;
+  }
+
+  if (tpl === 'id_badge_card') {
+    return `@doc type="id_card"
+template: id_badge_card
+theme: ${themeOverride || 'slate'}
+title: 知明 Logos 身份凭证卡
+page: card
+font_size: 9.6pt
+header_style: card_split
+table_border: clean
+@end
+
+@profile
+name: ${p.name}
+role: ${p.role}
+phone: ID: LG-2026-042
+email: ${p.email}
+location: 核心架构与研发中心
+website: 有效期至 2028-12-31
+avatar: ${p.avatar || '/gemini.jpg'}
+summary:
+@end
+
+@table cols="30%,70%" border="clean"
+| {bold muted} 证件编号 | LG-2026-042 |
+| {bold muted} 所属部门 | {{profile.location}} |
+| {bold muted} 电子邮箱 | {{profile.email}} |
+| {bold muted} 有效期限 | {{profile.website}} |
+@end
+
+@stamp text="在册有效" sub="LOGOS PASS" color="#047857" align="right"`;
+  }
+
+  if (tpl === 'formal_letter') {
+    return `@doc type="letter"
+template: formal_letter
+theme: ${themeOverride || 'charcoal'}
+title: 正式通知函
+page: A4
+font_size: 10.2pt
+header_style: letter_head
+table_border: clean
+@end
+
+@profile
+name: 知明 Logos 平台办公室
+role: 函件编号：LG-N-2026-102
+phone: 2026 年 12 月 21 日
+email: contact@logos.example
+location: 上海市浦东新区
+website:
+summary:
+@end
+
+@section title="致：相关协作团队与项目成员" layout="text"
+现就知明 Logos 平台文档规范升级与多端协同发布事宜通知如下：
+
+- 自 v2.1.4 版本起，原简历文档格式统一升级为 **格式化文档（.fdoc.md）**，完整支持简历、商业发票、荣誉证书、身份卡片及正式函件五类结构化预设。
+- 历史 \`.resume.md\` 文档仍可正常打开与导出，新建与另存文档将默认保存为 \`.fdoc.md\`。
+- 请各协作方及时同步工作台工具与最新模板规范，如有疑问请联系平台办公室。
+@end
+
+@spacer height="28px"
+
+@stamp text="正式签发" sub="2026-12-21" color="#334155" align="right"`;
+  }
 
   if (tpl === 'editorial_center') {
     return `${header}@section title="工作经验" en_title="WORK EXPERIENCE" layout="cards"
@@ -1133,6 +1417,15 @@ function serializeBlock(blk: ResumeBlock): string {
     if (blk.caption) attrs.push(`caption="${escapeAttr(blk.caption)}"`);
     return `@image ${attrs.join(' ')}`.trim();
   }
+  if (blk.kind === 'stamp') {
+    const attrs: string[] = [`text="${escapeAttr(blk.stamp_text || '核验签章')}"`];
+    if (blk.stamp_sub) attrs.push(`sub="${escapeAttr(blk.stamp_sub)}"`);
+    if (blk.stamp_color) attrs.push(`color="${escapeAttr(blk.stamp_color)}"`);
+    if (blk.align) attrs.push(`align="${blk.align}"`);
+    return `@stamp ${attrs.join(' ')}`;
+  }
+  if (blk.kind === 'divider') return '@divider';
+  if (blk.kind === 'spacer') return `@spacer height="${escapeAttr(blk.height || '14px')}"`;
   if (blk.kind === 'split') {
     const cols = blk.cols?.length ? ` cols="${blk.cols.join(',')}"` : '';
     const leftStr = (blk.left_blocks || []).map(serializeBlock).join('\n\n');
@@ -1179,8 +1472,9 @@ function serializeBlock(blk: ResumeBlock): string {
 }
 
 export function serializeResumeSpec(spec: ResumeSpec): string {
+  const docType = spec.meta.doc_type || 'resume';
   const lines: string[] = [
-    '@resume',
+    `@doc type="${docType}"`,
     `template: ${spec.meta.template || 'classic_grid'}`,
     `theme: ${spec.meta.theme || 'charcoal'}`,
     ...(spec.meta.accent ? [`accent: ${spec.meta.accent}`] : []),
@@ -1331,6 +1625,18 @@ export function buildResumeSheetHTML(spec: ResumeSpec): string {
   };
 
   const renderBlock = (b: ResumeBlock): string => {
+    if (b.kind === 'divider') {
+      return '<hr class="rs-divider" />';
+    }
+    if (b.kind === 'spacer') {
+      const h = b.height && RE_SAFE_DIM.test(b.height) ? b.height : '14px';
+      return `<div class="rs-spacer" style="height:${escapeHTMLText(h)}"></div>`;
+    }
+    if (b.kind === 'stamp') {
+      const alignCls = b.align === 'left' || b.align === 'center' ? b.align : 'right';
+      const clr = b.stamp_color && RE_SAFE_HEX.test(b.stamp_color) ? b.stamp_color : pal.primary;
+      return `<div class="rs-stamp-wrap rs-align-${alignCls}"><div class="rs-stamp" style="--stamp-c:${escapeHTMLText(clr)}"><div class="rs-stamp-main">${escapeHTMLText(b.stamp_text || '核验签章')}</div>${b.stamp_sub ? `<div class="rs-stamp-sub">${escapeHTMLText(b.stamp_sub)}</div>` : ''}</div></div>`;
+    }
     if (b.kind === 'image') {
       const resolvedSrc = resolveResumeImageUrl(b.src);
       if (!resolvedSrc) return '';
@@ -1460,7 +1766,43 @@ export function buildResumeSheetHTML(spec: ResumeSpec): string {
   }
 
   let headerHTML = '';
-  if (hdrStyle === 'grid_title') {
+  if (hdrStyle === 'invoice_head') {
+    headerHTML = `<header class="rs-header rs-hdr-invoice_head">
+      <div>
+        <div class="rs-inv-kicker">COMMERCIAL INVOICE</div>
+        <h1 class="rs-inv-title">${escapeHTMLText(spec.meta.title || '商业结算发票')}</h1>
+        ${spec.profile.name ? `<div class="rs-inv-org">${escapeHTMLText(spec.profile.name)}</div>` : ''}
+      </div>
+      <div class="rs-inv-meta">
+        ${spec.profile.website ? `<div class="rs-inv-no">${escapeHTMLText(spec.profile.website)}</div>` : ''}
+        ${spec.profile.summary ? `<div class="rs-inv-sub">${escapeHTMLText(spec.profile.summary)}</div>` : ''}
+      </div>
+    </header>`;
+  } else if (hdrStyle === 'cert_frame') {
+    headerHTML = `<header class="rs-header rs-hdr-cert_frame">
+      <div class="rs-cert-kicker">CERTIFICATE OF HONOR</div>
+      <h1 class="rs-cert-title">${escapeHTMLText(spec.meta.title || '荣誉证书')}</h1>
+      <div class="rs-cert-ornament"></div>
+    </header>`;
+  } else if (hdrStyle === 'card_split') {
+    headerHTML = `<header class="rs-header rs-hdr-card_split">
+      ${avatarHTML}
+      <div class="rs-hdr-main">
+        <div class="rs-card-org">${escapeHTMLText(spec.meta.title || '身份凭证卡')}</div>
+        <h1 class="rs-name">${escapeHTMLText(nameVal)}</h1>
+        ${spec.profile.role ? `<div class="rs-role-pill">${escapeHTMLText(spec.profile.role)}</div>` : ''}
+      </div>
+    </header>`;
+  } else if (hdrStyle === 'letter_head') {
+    headerHTML = `<header class="rs-header rs-hdr-letter_head">
+      <div class="rs-letter-top">
+        <span class="rs-letter-org">${escapeHTMLText(spec.profile.name || spec.meta.title || '正式函件')}</span>
+        <span class="rs-letter-ref">${escapeHTMLText(spec.profile.role || '')}</span>
+      </div>
+      <h1 class="rs-letter-title">${escapeHTMLText(spec.meta.title || '正式通知函')}</h1>
+      <div class="rs-letter-date">${escapeHTMLText([spec.profile.location, spec.profile.phone].filter(Boolean).join(' · '))}</div>
+    </header>`;
+  } else if (hdrStyle === 'grid_title') {
     headerHTML = `<header class="rs-header rs-hdr-grid_title"><h1 class="rs-grid-doc-title">${escapeHTMLText(spec.meta.title || '个人简历')}</h1></header>`;
   } else if (hdrStyle === 'editorial_center') {
     const ec = [spec.profile.location, spec.profile.phone, spec.profile.email]
@@ -1538,7 +1880,8 @@ export function buildResumeSheetHTML(spec: ResumeSpec): string {
     </header>`;
   }
 
-  return `<div class="logos-resume-sheet tpl-${escapeHTMLText(spec.meta.template)}" style="--rs-accent:${escapeHTMLText(pal.primary)};--rs-soft:${escapeHTMLText(pal.softBg)};--rs-border:${escapeHTMLText(pal.border)};--rs-ink:${escapeHTMLText(pal.ink)};--rs-font:${escapeHTMLText(spec.meta.font_size || '9.8pt')};">
+  const pageCls = spec.meta.page === 'A4-landscape' ? ' page-landscape' : spec.meta.page === 'card' ? ' page-card' : '';
+  return `<div class="logos-resume-sheet tpl-${escapeHTMLText(spec.meta.template)}${pageCls}" style="--rs-accent:${escapeHTMLText(pal.primary)};--rs-soft:${escapeHTMLText(pal.softBg)};--rs-border:${escapeHTMLText(pal.border)};--rs-ink:${escapeHTMLText(pal.ink)};--rs-font:${escapeHTMLText(spec.meta.font_size || '9.8pt')};">
     ${headerHTML}
     <div class="rs-body">${spec.blocks.map(renderBlock).join('')}</div>
   </div>`;
@@ -1672,9 +2015,45 @@ export const RESUME_STANDALONE_CSS = `
   .logos-resume-sheet .rs-align-right { align-items: flex-end; }
   .logos-resume-sheet .rs-block-img { max-width: 100%; object-fit: cover; border-radius: 4px; border: 1px solid var(--rs-border, #e2e8f0); }
   .logos-resume-sheet .rs-fig-cap { font-size: 8.5pt; color: #64748b; }
+  .rs-divider { border: none; border-top: 1px solid var(--rs-border, #cbd5e1); margin: 6px 0; }
+  .rs-spacer { width: 100%; }
+  .rs-stamp-wrap { display: flex; margin: 6px 0; }
+  .rs-stamp-wrap.rs-align-left { justify-content: flex-start; }
+  .rs-stamp-wrap.rs-align-center { justify-content: center; }
+  .rs-stamp-wrap.rs-align-right { justify-content: flex-end; }
+  .rs-stamp { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 108px; height: 108px; border-radius: 50%; border: 2.5px solid var(--stamp-c, #1e3a5f); color: var(--stamp-c, #1e3a5f); box-shadow: inset 0 0 0 3px #ffffff, inset 0 0 0 4px var(--stamp-c, #1e3a5f); transform: rotate(-10deg); text-align: center; padding: 8px; box-sizing: border-box; font-weight: 700; letter-spacing: 0.08em; }
+  .rs-stamp-main { font-size: 11pt; line-height: 1.2; }
+  .rs-stamp-sub { font-size: 7.2pt; font-weight: 600; margin-top: 3px; opacity: 0.85; letter-spacing: 0.06em; }
+  .rs-header.rs-hdr-invoice_head { justify-content: space-between; align-items: flex-start; border-bottom: 2.5px solid var(--rs-accent, #1d4ed8); padding-bottom: 12px; }
+  .rs-inv-kicker { font-size: 7.5pt; letter-spacing: 0.14em; color: var(--rs-accent, #1d4ed8); font-weight: 700; }
+  .rs-inv-title { margin: 2px 0 4px; font-size: 20pt; font-weight: 800; color: #0f172a; }
+  .rs-inv-org { font-size: 10pt; color: #334155; font-weight: 600; }
+  .rs-inv-meta { text-align: right; }
+  .rs-inv-no { font-family: ui-monospace, Consolas, monospace; font-size: 11pt; font-weight: 700; color: var(--rs-accent, #1d4ed8); }
+  .rs-inv-sub { font-size: 8.5pt; color: #475569; margin-top: 4px; }
+  .logos-resume-sheet.page-landscape.tpl-honor_certificate { border: 3px double var(--rs-accent, #1e3a5f); padding: 28px 36px; min-height: 690px; display: flex; flex-direction: column; justify-content: center; }
+  .rs-header.rs-hdr-cert_frame { flex-direction: column; text-align: center; border-bottom: none; margin-bottom: 12px; gap: 4px; }
+  .rs-cert-kicker { font-size: 9pt; letter-spacing: 0.24em; color: var(--rs-accent, #1e3a5f); font-weight: 600; }
+  .rs-cert-title { margin: 0; font-size: 28pt; font-weight: 700; letter-spacing: 0.22em; color: #0f172a; font-family: "Noto Serif SC", "Source Han Serif SC", "Georgia", serif; }
+  .rs-cert-ornament { width: 140px; height: 2px; background: var(--rs-accent, #1e3a5f); margin: 6px auto 0; }
+  .tpl-honor_certificate .rs-para { text-align: center; font-size: 13pt; line-height: 1.9; color: #1e293b; margin: 4px 0; }
+  .logos-resume-sheet.page-card { padding: 18px 20px; border: 1.5px solid #cbd5e1; border-radius: 12px; background: linear-gradient(155deg, #f8fafc 0%, #ffffff 55%, #eff6ff 100%); }
+  .rs-header.rs-hdr-card_split { border-bottom: 1.5px solid var(--rs-border, #cbd5e1); padding-bottom: 12px; margin-bottom: 10px; }
+  .rs-card-org { font-size: 8pt; font-weight: 700; letter-spacing: 0.1em; color: #64748b; text-transform: uppercase; margin-bottom: 3px; }
+  .rs-header.rs-hdr-letter_head { display: block; border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 16px; }
+  .rs-letter-top { display: flex; justify-content: space-between; font-size: 8.8pt; color: #475569; margin-bottom: 8px; }
+  .rs-letter-org { font-weight: 700; color: #0f172a; }
+  .rs-letter-title { margin: 0; font-size: 20pt; font-weight: 700; text-align: center; letter-spacing: 0.12em; color: #0f172a; }
+  .rs-letter-date { text-align: right; font-size: 8.8pt; color: #64748b; margin-top: 6px; }
 `;
 
 export function renderResumeStandaloneHTML(title: string, spec: ResumeSpec): string {
-  const ttl = title.trim() || [spec.profile.name, spec.profile.role].filter(Boolean).join(' - ') || 'Logos Resume';
-  return `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>${escapeHTMLText(ttl)}</title><style>${RESUME_STANDALONE_CSS}</style></head><body>${buildResumeSheetHTML(spec)}</body></html>`;
+  const ttl = title.trim() || spec.meta.title || [spec.profile.name, spec.profile.role].filter(Boolean).join(' - ') || 'Logos Formatted Document';
+  const pageRule =
+    spec.meta.page === 'A4-landscape'
+      ? '@page { size: A4 landscape; margin: 10mm 12mm; }'
+      : spec.meta.page === 'card'
+        ? '@page { size: 170mm 106mm; margin: 4mm; }'
+        : '';
+  return `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>${escapeHTMLText(ttl)}</title><style>${RESUME_STANDALONE_CSS}${pageRule}</style></head><body>${buildResumeSheetHTML(spec)}</body></html>`;
 }

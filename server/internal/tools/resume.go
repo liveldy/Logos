@@ -33,53 +33,33 @@ const (
 	ResumeTemplateSlateBand        = "slate_band"
 	ResumeTemplateAcademicNavy     = "academic_navy"
 	ResumeTemplateCleanAzure       = "clean_azure"
+	ResumeTemplateInvoice          = "commercial_invoice"
+	ResumeTemplateCertificate      = "honor_certificate"
+	ResumeTemplateIDCard           = "id_badge_card"
+	ResumeTemplateLetter           = "formal_letter"
 	ResumeTemplateCustom           = "custom"
 )
 
 type ResumePresetInfo struct {
 	ID          string `json:"id"`
+	DocType     string `json:"doc_type,omitempty"`
 	Name        string `json:"name"`
 	NameEn      string `json:"name_en"`
 	Description string `json:"description"`
 	Theme       string `json:"theme"`
+	Page        string `json:"page,omitempty"`
 }
 
 var builtinResumePresets = []ResumePresetInfo{
-	{
-		ID:          ResumeTemplateClassicGrid,
-		Name:        "经典方格表格式",
-		NameEn:      "Classic Box-Grid Resume",
-		Description: "居中大标题与严谨全框网格排版，适合技术研发、政企及规范履历投递",
-		Theme:       "charcoal",
-	},
-	{
-		ID:          ResumeTemplateEditorialCenter,
-		Name:        "雅致居中双线版",
-		NameEn:      "Editorial Centered Double-Rule",
-		Description: "顶部双栏眉标与居中标题设计，双语分节副标题清爽高级",
-		Theme:       "slate",
-	},
-	{
-		ID:          ResumeTemplateSlateBand,
-		Name:        "极简灰阶首部版",
-		NameEn:      "Minimalist Slate-Band Resume",
-		Description: "浅灰极简首部条幅搭配左时间右正文的现代对称结构",
-		Theme:       "charcoal",
-	},
-	{
-		ID:          ResumeTemplateAcademicNavy,
-		Name:        "深蓝学术科研版",
-		NameEn:      "Academic Navy Research CV",
-		Description: "深海蓝醒目条幅与五栏能力概览表，适合科研、算法及学术履历",
-		Theme:       "navy",
-	},
-	{
-		ID:          ResumeTemplateCleanAzure,
-		Name:        "清爽海蓝通用版",
-		NameEn:      "Clean Azure Universal Resume",
-		Description: "干净留白首部配海蓝下划线分节标题，适合各类工程与产品岗位",
-		Theme:       "azure",
-	},
+	{ID: ResumeTemplateClassicGrid, DocType: "resume", Name: "简历 · 经典方格表格式", NameEn: "Resume · Classic Box-Grid", Description: "居中大标题与严谨全框网格排版，适合技术研发、政企及规范履历投递", Theme: "charcoal", Page: "A4"},
+	{ID: ResumeTemplateEditorialCenter, DocType: "resume", Name: "简历 · 雅致居中双线版", NameEn: "Resume · Editorial Centered", Description: "顶部双栏眉标与居中标题设计，双语分节副标题清爽高级", Theme: "slate", Page: "A4"},
+	{ID: ResumeTemplateSlateBand, DocType: "resume", Name: "简历 · 极简灰阶首部版", NameEn: "Resume · Slate-Band", Description: "浅灰极简首部条幅搭配左时间右正文的现代对称结构", Theme: "charcoal", Page: "A4"},
+	{ID: ResumeTemplateAcademicNavy, DocType: "resume", Name: "简历 · 深蓝学术科研版", NameEn: "Resume · Academic Navy CV", Description: "深海蓝醒目条幅与五栏能力概览表，适合科研、算法及学术履历", Theme: "navy", Page: "A4"},
+	{ID: ResumeTemplateCleanAzure, DocType: "resume", Name: "简历 · 清爽海蓝通用版", NameEn: "Resume · Clean Azure", Description: "干净留白首部配海蓝下划线分节标题，适合各类工程与产品岗位", Theme: "azure", Page: "A4"},
+	{ID: ResumeTemplateInvoice, DocType: "invoice", Name: "发票 · 商业结算发票", NameEn: "Invoice · Commercial Billing", Description: "开票方/收票方双栏抬头、明细金额表、税额小计及对公付款说明", Theme: "cobalt", Page: "A4"},
+	{ID: ResumeTemplateCertificate, DocType: "certificate", Name: "证书 · 横版荣誉奖状", NameEn: "Certificate · Honor Award", Description: "横版 A4 双框礼仪版式、受奖人焦点排版与核验签章栏", Theme: "navy", Page: "A4-landscape"},
+	{ID: ResumeTemplateIDCard, DocType: "id_card", Name: "卡片 · 证件与身份卡片", NameEn: "Card · ID & Credential Badge", Description: "固定比例横版证件卡面，含证件照、身份编号、部门与核验印章", Theme: "slate", Page: "card"},
+	{ID: ResumeTemplateLetter, DocType: "letter", Name: "函件 · 正式证明与通知函", NameEn: "Letter · Official Notice", Description: "标准公文信头、发文字号、正文段落、落款签章一体排版", Theme: "charcoal", Page: "A4"},
 }
 
 func ListResumePresets() []ResumePresetInfo {
@@ -89,6 +69,7 @@ func ListResumePresets() []ResumePresetInfo {
 }
 
 type ResumeMeta struct {
+	DocType     string `json:"doc_type,omitempty"`
 	Template    string `json:"template"`
 	Theme       string `json:"theme"`
 	Accent      string `json:"accent"`
@@ -148,7 +129,7 @@ type ResumeCardEntry struct {
 }
 
 type ResumeBlock struct {
-	Kind        string            `json:"kind"` // "table" | "section" | "split" | "image"
+	Kind        string            `json:"kind"` // "table" | "section" | "split" | "image" | "stamp" | "divider" | "spacer"
 	Title       string            `json:"title,omitempty"`
 	EnTitle     string            `json:"en_title,omitempty"`
 	Layout      string            `json:"layout,omitempty"` // cards | timeline | grid | table | kv_table | bullets | text
@@ -161,6 +142,9 @@ type ResumeBlock struct {
 	Height      string            `json:"height,omitempty"`
 	Align       string            `json:"align,omitempty"`
 	Caption     string            `json:"caption,omitempty"`
+	StampText   string            `json:"stamp_text,omitempty"`
+	StampSub    string            `json:"stamp_sub,omitempty"`
+	StampColor  string            `json:"stamp_color,omitempty"`
 	Rows        []ResumeTableRow  `json:"rows,omitempty"`
 	Items       []ResumeItemEntry `json:"items,omitempty"`
 	Cards       []ResumeCardEntry `json:"cards,omitempty"`
@@ -210,7 +194,7 @@ func resolveResumePalette(theme, customAccent string) resumeThemePalette {
 var (
 	reSafeHexColor = regexp.MustCompile(`^#[0-9a-fA-F]{3,8}$`)
 	reSafeCSSDim   = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?(px|pt|mm|%|fr|em|rem)?$`)
-	reFenceResume  = regexp.MustCompile(`(?i)^` + "`{3,}" + `\s*resume(?:\s+.*)?$`)
+	reFenceResume  = regexp.MustCompile(`(?i)^` + "`{3,}" + `\s*(?:resume|fdoc)(?:\s+.*)?$`)
 	reFenceClose   = regexp.MustCompile(`^` + "`{3,}" + `\s*$`)
 	reAttrPair     = regexp.MustCompile(`([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))`)
 	reCellDirect   = regexp.MustCompile(`\{([^\n}]+)\}`)
@@ -223,9 +207,10 @@ var (
 	reBrTag        = regexp.MustCompile(`(?i)<br\s*/?>`)
 )
 
-// HasResumeSuffix reports whether a KB/vault filename uses the dedicated .resume.md derived suffix.
+// HasResumeSuffix reports whether a KB/vault filename uses .fdoc.md or legacy .resume.md derived suffix.
 func HasResumeSuffix(path string) bool {
-	return strings.HasSuffix(strings.ToLower(strings.TrimSpace(path)), ".resume.md")
+	low := strings.ToLower(strings.TrimSpace(path))
+	return strings.HasSuffix(low, ".fdoc.md") || strings.HasSuffix(low, ".resume.md")
 }
 
 // HasPlanSuffix reports whether a KB/vault filename uses the dedicated .plan.md derived suffix.
@@ -233,10 +218,10 @@ func HasPlanSuffix(path string) bool {
 	return strings.HasSuffix(strings.ToLower(strings.TrimSpace(path)), ".plan.md")
 }
 
-// SplitDerivedDocExt splits a path into (stem, ext) preserving compound .resume.md and .plan.md suffixes.
+// SplitDerivedDocExt splits a path into (stem, ext) preserving compound Logos derived suffixes and .lhw.
 func SplitDerivedDocExt(p string) (string, string) {
 	low := strings.ToLower(p)
-	for _, suf := range []string{".resume.md", ".plan.md", ".markdown", ".md"} {
+	for _, suf := range []string{".fdoc.md", ".sheet.md", ".quotes.md", ".resume.md", ".plan.md", ".lhw", ".markdown", ".md"} {
 		if strings.HasSuffix(low, suf) {
 			return p[:len(p)-len(suf)], p[len(p)-len(suf):]
 		}
@@ -245,7 +230,7 @@ func SplitDerivedDocExt(p string) (string, string) {
 	return strings.TrimSuffix(p, ext), ext
 }
 
-var reUnwrappedResumeDirective = regexp.MustCompile(`(?m)^\s*@(?:resume|profile|table|split|section|image)(?:\s|$)`)
+var reUnwrappedResumeDirective = regexp.MustCompile(`(?m)^\s*@(?:doc|resume|profile|table|split|section|image|stamp)(?:\s|$)`)
 
 // ExtractResumeBlock extracts Logos Resume DSL either from a legacy ```resume block
 // or directly from an unwrapped .resume.md document (unexpected stray text is ignored).
@@ -648,10 +633,17 @@ func ParseResumeDSL(raw string) (*ResumeSpec, error) {
 		}
 
 		// Top-level or split-level opening tags
-		if ln == "@resume" || strings.HasPrefix(ln, "@resume ") {
+		if ln == "@doc" || strings.HasPrefix(ln, "@doc ") || ln == "@resume" || strings.HasPrefix(ln, "@resume ") {
 			flushBlock()
 			mode = modeMeta
-			attrs := parseDirectiveAttrs(strings.TrimPrefix(ln, "@resume"))
+			attrSrc := strings.TrimPrefix(ln, "@doc")
+			if strings.HasPrefix(ln, "@resume") {
+				attrSrc = strings.TrimPrefix(ln, "@resume")
+			}
+			attrs := parseDirectiveAttrs(attrSrc)
+			if v := attrs["type"]; v != "" {
+				spec.Meta.DocType = v
+			}
 			if v := attrs["template"]; v != "" {
 				spec.Meta.Template = v
 			}
@@ -660,6 +652,75 @@ func ParseResumeDSL(raw string) (*ResumeSpec, error) {
 			}
 			if v := attrs["accent"]; v != "" {
 				spec.Meta.Accent = v
+			}
+			if v := attrs["title"]; v != "" {
+				spec.Meta.Title = v
+			}
+			if v := attrs["page"]; v != "" {
+				spec.Meta.Page = v
+			}
+			if v := attrs["header_style"]; v != "" {
+				spec.Meta.HeaderStyle = v
+			}
+			if v := attrs["table_border"]; v != "" {
+				spec.Meta.TableBorder = v
+			}
+			continue
+		}
+		if ln == "@stamp" || strings.HasPrefix(ln, "@stamp ") {
+			flushBlock()
+			attrs := parseDirectiveAttrs(strings.TrimPrefix(ln, "@stamp"))
+			blk := ResumeBlock{
+				Kind:       "stamp",
+				StampText:  attrs["text"],
+				StampSub:   attrs["sub"],
+				StampColor: attrs["color"],
+				Align:      attrs["align"],
+			}
+			if blk.StampText == "" {
+				blk.StampText = "核验签章"
+			}
+			if inSplit && curSplit != nil {
+				if splitSide == "left" {
+					curSplit.LeftBlocks = append(curSplit.LeftBlocks, blk)
+				} else {
+					curSplit.RightBlocks = append(curSplit.RightBlocks, blk)
+				}
+			} else {
+				spec.Blocks = append(spec.Blocks, blk)
+			}
+			continue
+		}
+		if ln == "@divider" || strings.HasPrefix(ln, "@divider ") {
+			flushBlock()
+			blk := ResumeBlock{Kind: "divider"}
+			if inSplit && curSplit != nil {
+				if splitSide == "left" {
+					curSplit.LeftBlocks = append(curSplit.LeftBlocks, blk)
+				} else {
+					curSplit.RightBlocks = append(curSplit.RightBlocks, blk)
+				}
+			} else {
+				spec.Blocks = append(spec.Blocks, blk)
+			}
+			continue
+		}
+		if ln == "@spacer" || strings.HasPrefix(ln, "@spacer ") {
+			flushBlock()
+			attrs := parseDirectiveAttrs(strings.TrimPrefix(ln, "@spacer"))
+			h := attrs["height"]
+			if h == "" || !reSafeCSSDim.MatchString(h) {
+				h = "14px"
+			}
+			blk := ResumeBlock{Kind: "spacer", Height: h}
+			if inSplit && curSplit != nil {
+				if splitSide == "left" {
+					curSplit.LeftBlocks = append(curSplit.LeftBlocks, blk)
+				} else {
+					curSplit.RightBlocks = append(curSplit.RightBlocks, blk)
+				}
+			} else {
+				spec.Blocks = append(spec.Blocks, blk)
 			}
 			continue
 		}
@@ -1013,8 +1074,153 @@ func BuildPresetResumeDSL(templateID string, profile *ResumeProfile, themeOverri
 		theme = "charcoal"
 	}
 
+	switch tpl {
+	case ResumeTemplateInvoice:
+		return fmt.Sprintf(`@doc type="invoice"
+template: commercial_invoice
+theme: %s
+title: 商业结算发票
+page: A4
+font_size: 9.6pt
+header_style: invoice_head
+table_border: light
+@end
+
+@profile
+name: 知明 Logos 科技有限公司
+role: Commercial Invoice · 商业发票
+phone: 400-800-2026
+email: billing@logos.example
+location: 上海市浦东新区张江科技园
+website: INV-2026-1221
+summary: 发票编号：INV-2026-1221 | 开票日期：2026-12-21 | 付款期限：15日内
+@end
+
+@split cols="50%%,50%%"
+@left
+@section title="开票方 / SELLER" layout="text"
+**知明 Logos 科技有限公司**
+税号 :: 91310115MA1K8XXXX
+地址 :: 上海市浦东新区张江科技园 A 座
+银行 :: 招商银行上海分行 · 1219 XXXX 8801
+@end
+@right
+@section title="收票方 / BILL TO" layout="text"
+**星图智能研究院**
+税号 :: 91110108MA01GXXXX
+地址 :: 北京市海淀区中关村创新中心
+联系人 :: 财务结算部 · finance@example.com
+@end
+@end
+
+@table title="费用明细" cols="38%%,12%%,16%%,14%%,20%%" border="solid"
+@header 服务 / 商品项目 | 数量 | 单价 (¥) | 税率 | 金额 (¥)
+| Logos 团队知识库年度授权 | {align=center} 1 | {align=right} 12,000.00 | {align=center} 6%% | {align=right} 12,720.00 |
+| 多端私有化部署与运维支持 | {align=center} 1 | {align=right} 6,000.00 | {align=center} 6%% | {align=right} 6,360.00 |
+| {colspan=4 align=right bold bg="#eff6ff"} 应付总额 (含税) | {align=right bold bg="#eff6ff"} ¥19,080.00 |
+@end
+
+@stamp text="财务核验" sub="2026-12-21" color="#1d4ed8" align="right"`, theme)
+	case ResumeTemplateCertificate:
+		return fmt.Sprintf(`@doc type="certificate"
+template: honor_certificate
+theme: %s
+title: 荣誉证书
+page: A4-landscape
+font_size: 11pt
+header_style: cert_frame
+table_border: clean
+@end
+
+@profile
+name: %s
+role: 年度卓越架构与创新奖
+phone: 证书编号：LG-2026-0088
+email: 2026 年 12 月 21 日
+location: 知明 Logos 技术委员会
+summary: 在 2026 年度知明 Logos 多端平台建设中表现卓越，特颁此证，以资鼓励。
+@end
+
+@spacer height="12px"
+
+@section title="" layout="text"
+兹授予 **{{profile.name}}** 「**{{profile.role}}**」荣誉称号。
+{{profile.summary}}
+@end
+
+@spacer height="24px"
+
+@split cols="55%%,45%%"
+@left
+@section title="" layout="text"
+颁发机构 :: {{profile.location}}
+颁发日期 :: {{profile.email}}
+核验编号 :: {{profile.phone}}
+@end
+@right
+@stamp text="核验签章" sub="LOGOS 2026" color="#1e3a5f" align="right"
+@end`, theme, p.Name)
+	case ResumeTemplateIDCard:
+		return fmt.Sprintf(`@doc type="id_card"
+template: id_badge_card
+theme: %s
+title: 知明 Logos 身份凭证卡
+page: card
+font_size: 9.6pt
+header_style: card_split
+table_border: clean
+@end
+
+@profile
+name: %s
+role: %s
+phone: ID: LG-2026-042
+email: %s
+location: 核心架构与研发中心
+website: 有效期至 2028-12-31
+avatar: %s
+@end
+
+@table cols="30%%,70%%" border="clean"
+| {bold muted} 证件编号 | LG-2026-042 |
+| {bold muted} 所属部门 | {{profile.location}} |
+| {bold muted} 电子邮箱 | {{profile.email}} |
+| {bold muted} 有效期限 | {{profile.website}} |
+@end
+
+@stamp text="在册有效" sub="LOGOS PASS" color="#047857" align="right"`, theme, p.Name, p.Role, p.Email, p.Avatar)
+	case ResumeTemplateLetter:
+		return fmt.Sprintf(`@doc type="letter"
+template: formal_letter
+theme: %s
+title: 正式通知函
+page: A4
+font_size: 10.2pt
+header_style: letter_head
+table_border: clean
+@end
+
+@profile
+name: 知明 Logos 平台办公室
+role: 函件编号：LG-N-2026-102
+phone: 2026 年 12 月 21 日
+location: 上海市浦东新区
+@end
+
+@section title="致：相关协作团队与项目成员" layout="text"
+现就知明 Logos 平台格式化文档规范升级事宜通知如下：
+
+- 原简历文档格式统一升级为 **格式化文档（.fdoc.md）**，完整支持简历、发票、证书、证件卡片及正式函件五类结构化预设。
+- 历史 .resume.md 文档仍可正常打开与导出，新建与另存文档将默认保存为 .fdoc.md。
+@end
+
+@spacer height="28px"
+
+@stamp text="正式签发" sub="2026-12-21" color="#334155" align="right"`, theme)
+	}
+
 	var b strings.Builder
-	b.WriteString("@resume\n")
+	b.WriteString("@doc type=\"resume\"\n")
 	b.WriteString("template: " + tpl + "\n")
 	b.WriteString("theme: " + theme + "\n")
 	b.WriteString("page: A4\n")
@@ -1564,6 +1770,14 @@ func RenderResumeInnerHTML(spec *ResumeSpec) string {
 	}
 
 	switch hdrStyle {
+	case "invoice_head":
+		out.WriteString(`<header class="rs-header rs-hdr-invoice_head"><div><div class="rs-inv-kicker">COMMERCIAL INVOICE</div><h1 class="rs-inv-title">` + html.EscapeString(spec.Meta.Title) + `</h1><div class="rs-inv-org">` + html.EscapeString(spec.Profile.Name) + `</div></div><div class="rs-inv-meta"><div class="rs-inv-no">` + html.EscapeString(spec.Profile.Website) + `</div><div class="rs-inv-sub">` + html.EscapeString(spec.Profile.Summary) + `</div></div></header>`)
+	case "cert_frame":
+		out.WriteString(`<header class="rs-header rs-hdr-cert_frame"><div class="rs-cert-kicker">CERTIFICATE OF HONOR</div><h1 class="rs-cert-title">` + html.EscapeString(spec.Meta.Title) + `</h1><div class="rs-cert-ornament"></div></header>`)
+	case "card_split":
+		out.WriteString(`<header class="rs-header rs-hdr-card_split">` + avatarHTML + `<div class="rs-hdr-main"><div class="rs-card-org">` + html.EscapeString(spec.Meta.Title) + `</div><h1 class="rs-name">` + html.EscapeString(nameVal) + `</h1><div class="rs-role-pill">` + html.EscapeString(spec.Profile.Role) + `</div></div></header>`)
+	case "letter_head":
+		out.WriteString(`<header class="rs-header rs-hdr-letter_head"><div class="rs-letter-top"><span class="rs-letter-org">` + html.EscapeString(spec.Profile.Name) + `</span><span class="rs-letter-ref">` + html.EscapeString(spec.Profile.Role) + `</span></div><h1 class="rs-letter-title">` + html.EscapeString(spec.Meta.Title) + `</h1><div class="rs-letter-date">` + html.EscapeString(strings.Trim(spec.Profile.Location+" · "+spec.Profile.Phone, " ·")) + `</div></header>`)
 	case "grid_title":
 		docHdr := strings.TrimSpace(spec.Meta.Title)
 		if docHdr == "" {
@@ -1774,6 +1988,31 @@ func RenderResumeInnerHTML(spec *ResumeSpec) string {
 			}
 			sb.WriteString(`</div></div>`)
 			return sb.String()
+		}
+		if b.Kind == "divider" {
+			return `<hr class="rs-divider" />`
+		}
+		if b.Kind == "spacer" {
+			h := b.Height
+			if h == "" || !reSafeCSSDim.MatchString(h) {
+				h = "14px"
+			}
+			return `<div class="rs-spacer" style="height:` + html.EscapeString(h) + `"></div>`
+		}
+		if b.Kind == "stamp" {
+			alignCls := "right"
+			if b.Align == "left" || b.Align == "center" {
+				alignCls = b.Align
+			}
+			clr := pal.Primary
+			if reSafeHexColor.MatchString(b.StampColor) {
+				clr = b.StampColor
+			}
+			subHTML := ""
+			if b.StampSub != "" {
+				subHTML = `<div class="rs-stamp-sub">` + html.EscapeString(b.StampSub) + `</div>`
+			}
+			return `<div class="rs-stamp-wrap rs-align-` + alignCls + `"><div class="rs-stamp" style="--stamp-c:` + html.EscapeString(clr) + `"><div class="rs-stamp-main">` + html.EscapeString(b.StampText) + `</div>` + subHTML + `</div></div>`
 		}
 		if b.Kind == "image" {
 			if !isSafeResumeImageURL(b.Src) {
@@ -2383,10 +2622,37 @@ const ResumePrintCSS = `
     border-radius: 4px;
     border: 1px solid var(--rs-border, #e2e8f0);
   }
-  .logos-resume-sheet .rs-fig-cap {
+	.logos-resume-sheet .rs-fig-cap {
     font-size: 8.5pt;
     color: #64748b;
   }
+  .rs-divider { border: none; border-top: 1px solid var(--rs-border, #cbd5e1); margin: 6px 0; }
+  .rs-spacer { width: 100%; }
+  .rs-stamp-wrap { display: flex; margin: 6px 0; }
+  .rs-stamp-wrap.rs-align-left { justify-content: flex-start; }
+  .rs-stamp-wrap.rs-align-center { justify-content: center; }
+  .rs-stamp-wrap.rs-align-right { justify-content: flex-end; }
+  .rs-stamp { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 108px; height: 108px; border-radius: 50%; border: 2.5px solid var(--stamp-c, #1e3a5f); color: var(--stamp-c, #1e3a5f); box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 4px var(--stamp-c, #1e3a5f); transform: rotate(-10deg); text-align: center; padding: 8px; box-sizing: border-box; font-weight: 700; letter-spacing: 0.08em; }
+  .rs-stamp-main { font-size: 11pt; line-height: 1.2; }
+  .rs-stamp-sub { font-size: 7.2pt; font-weight: 600; margin-top: 3px; opacity: 0.85; }
+  .rs-header.rs-hdr-invoice_head { justify-content: space-between; align-items: flex-start; border-bottom: 2.5px solid var(--rs-accent, #1d4ed8); padding-bottom: 12px; }
+  .rs-inv-kicker { font-size: 7.5pt; letter-spacing: 0.14em; color: var(--rs-accent, #1d4ed8); font-weight: 700; }
+  .rs-inv-title { margin: 2px 0 4px; font-size: 20pt; font-weight: 800; color: #0f172a; }
+  .rs-inv-org { font-size: 10pt; color: #334155; font-weight: 600; }
+  .rs-inv-meta { text-align: right; }
+  .rs-inv-no { font-family: ui-monospace, Consolas, monospace; font-size: 11pt; font-weight: 700; color: var(--rs-accent, #1d4ed8); }
+  .rs-inv-sub { font-size: 8.5pt; color: #475569; margin-top: 4px; }
+  .rs-header.rs-hdr-cert_frame { flex-direction: column; text-align: center; border-bottom: none; margin-bottom: 12px; gap: 4px; }
+  .rs-cert-kicker { font-size: 9pt; letter-spacing: 0.24em; color: var(--rs-accent, #1e3a5f); font-weight: 600; }
+  .rs-cert-title { margin: 0; font-size: 28pt; font-weight: 700; letter-spacing: 0.22em; color: #0f172a; }
+  .rs-cert-ornament { width: 140px; height: 2px; background: var(--rs-accent, #1e3a5f); margin: 6px auto 0; }
+  .rs-header.rs-hdr-card_split { border-bottom: 1.5px solid var(--rs-border, #cbd5e1); padding-bottom: 12px; margin-bottom: 10px; }
+  .rs-card-org { font-size: 8pt; font-weight: 700; letter-spacing: 0.1em; color: #64748b; }
+  .rs-header.rs-hdr-letter_head { display: block; border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 16px; }
+  .rs-letter-top { display: flex; justify-content: space-between; font-size: 8.8pt; color: #475569; margin-bottom: 8px; }
+  .rs-letter-org { font-weight: 700; color: #0f172a; }
+  .rs-letter-title { margin: 0; font-size: 20pt; font-weight: 700; text-align: center; letter-spacing: 0.12em; color: #0f172a; }
+  .rs-letter-date { text-align: right; font-size: 8.8pt; color: #64748b; margin-top: 6px; }
 `
 
 // RenderResumeStandaloneHTML wraps the rendered resume inside a print-ready A4 HTML document.
@@ -2401,9 +2667,18 @@ func RenderResumeStandaloneHTML(title string, spec *ResumeSpec) string {
 	if docTitle == "" {
 		docTitle = "Logos Resume"
 	}
+	pageRule := ""
+	if spec != nil {
+		switch spec.Meta.Page {
+		case "A4-landscape":
+			pageRule = "@page { size: A4 landscape; margin: 10mm 12mm; }"
+		case "card":
+			pageRule = "@page { size: 170mm 106mm; margin: 4mm; }"
+		}
+	}
 	return "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><title>" +
 		html.EscapeString(docTitle) +
-		"</title><style>" + ResumePrintCSS + "</style></head><body>" +
+		"</title><style>" + ResumePrintCSS + pageRule + "</style></head><body>" +
 		RenderResumeInnerHTML(spec) +
 		"</body></html>"
 }

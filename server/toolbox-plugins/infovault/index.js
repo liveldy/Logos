@@ -5290,6 +5290,7 @@ r.PORTABLE_BUILTIN_CATALOG;
 r.UNIFIED_SERVER_URL;
 const H = r.api;
 r.clearHolosOAuthTx;
+r.clearLocalToolUserData;
 r.compareSemver;
 r.createHolosPKCE;
 r.downloadSharedItemFile;

@@ -5288,6 +5288,7 @@ p.PORTABLE_BUILTIN_CATALOG;
 p.UNIFIED_SERVER_URL;
 const xo = p.api;
 p.clearHolosOAuthTx;
+p.clearLocalToolUserData;
 p.compareSemver;
 p.createHolosPKCE;
 p.downloadSharedItemFile;
@@ -5356,30 +5357,34 @@ je.IS_PORTABLE_EDITION;
 je.PORTABLE_APP_VERSION;
 const Lo = je.storagePrefix;
 var _o;
-const Z = ((_o = globalThis.__LOGOS_HOST__) == null ? void 0 : _o["src/utils/bookUtils"]) || {};
-Z.BOOK_DOC_PAGE_SIZE;
-Z.SHARE_TOC_PAGE_SIZE;
-Z.SIDEBAR_PAGE_SIZE;
-Z.blobToBookCoverDataUrl;
-Z.buildSmartGroupedPages;
-Z.computeSmartRowBudget;
-Z.deriveUnifiedDocMeta;
-Z.detectDocKind;
-Z.extractPrimaryH1;
-Z.formatDataUrlSize;
-Z.groupAndOrderBookDocs;
-Z.groupConsecutiveDocs;
-Z.hasHandwritingDocSuffix;
-Z.hasPlanDocSuffix;
-Z.hasResumeDocSuffix;
-Z.isCustomImageCover;
-const ro = Z.isDocEffectivelyArchived;
-Z.nextUntitledDocTitle;
-Z.sanitizeCoverValue;
-Z.sanitizeDocFileStem;
-Z.sortDocsList;
-Z.splitDerivedDocExt;
-Z.stripDerivedDocExt;
+const X = ((_o = globalThis.__LOGOS_HOST__) == null ? void 0 : _o["src/utils/bookUtils"]) || {};
+X.BOOK_DOC_PAGE_SIZE;
+X.SHARE_TOC_PAGE_SIZE;
+X.SIDEBAR_PAGE_SIZE;
+X.blobToBookCoverDataUrl;
+X.buildSmartGroupedPages;
+X.computeSmartRowBudget;
+X.deriveUnifiedDocMeta;
+X.detectDocKind;
+X.extractPrimaryH1;
+X.formatDataUrlSize;
+X.groupAndOrderBookDocs;
+X.groupConsecutiveDocs;
+X.hasFDocSuffix;
+X.hasHandwritingDocSuffix;
+X.hasLegacyResumeDocSuffix;
+X.hasPlanDocSuffix;
+X.hasQuotesDocSuffix;
+X.hasResumeDocSuffix;
+X.hasSheetDocSuffix;
+X.isCustomImageCover;
+const ro = X.isDocEffectivelyArchived;
+X.nextUntitledDocTitle;
+X.sanitizeCoverValue;
+X.sanitizeDocFileStem;
+X.sortDocsList;
+X.splitDerivedDocExt;
+X.stripDerivedDocExt;
 var qo;
 const Vo = ((qo = globalThis.__LOGOS_HOST__) == null ? void 0 : qo["src/utils/taskStatus"]) || {}, We = Vo.taskStatus;
 Vo.useTaskStatus;
@@ -5558,7 +5563,7 @@ const ze = Te.translateText, Ke = Te.useI18n, yi = [
   suppressSystemKeyboard: c = !1,
   onToggleSuppressSystemKeyboard: u,
   onClose: B,
-  onSubmit: X,
+  onSubmit: j,
   submitLabel: re,
   compact: $ = !1,
   title: ue,
@@ -5571,7 +5576,7 @@ const ze = Te.translateText, Ke = Te.useI18n, yi = [
     G(y);
   }, [y]), !f) return null;
   const me = () => D ?? (k == null ? void 0 : k.current) ?? null, O = (n) => {
-    const S = me(), C = L ?? "", N = S && typeof S.selectionStart == "number" ? S.selectionStart : C.length, j = S && typeof S.selectionEnd == "number" ? S.selectionEnd : C.length, Y = Math.max(0, Math.min(C.length, N)), Se = Math.max(Y, Math.min(C.length, j)), { nextVal: _e, nextCaret: ke } = n(C, Y, Se);
+    const S = me(), C = L ?? "", N = S && typeof S.selectionStart == "number" ? S.selectionStart : C.length, K = S && typeof S.selectionEnd == "number" ? S.selectionEnd : C.length, Y = Math.max(0, Math.min(C.length, N)), Se = Math.max(Y, Math.min(C.length, K)), { nextVal: _e, nextCaret: ke } = n(C, Y, Se);
     l(_e), window.requestAnimationFrame(() => {
       const se = me();
       if (se)
@@ -5587,9 +5592,9 @@ const ze = Te.translateText, Ke = Te.useI18n, yi = [
       return;
     }
     O((S, C, N) => {
-      const j = S.slice(C, N), Y = A === "latex";
-      if (n.wrapPrefix !== void 0 && (j.length > 0 || Y && !n.latex)) {
-        const be = n.wrapPrefix, fe = n.wrapSuffix ?? "", we = S.slice(0, C) + be + j + fe + S.slice(N), H = j.length > 0 ? C + be.length + j.length + fe.length : C + be.length + fe.length - (n.wrapCaretBackIfEmpty ?? 0);
+      const K = S.slice(C, N), Y = A === "latex";
+      if (n.wrapPrefix !== void 0 && (K.length > 0 || Y && !n.latex)) {
+        const be = n.wrapPrefix, fe = n.wrapSuffix ?? "", we = S.slice(0, C) + be + K + fe + S.slice(N), H = K.length > 0 ? C + be.length + K.length + fe.length : C + be.length + fe.length - (n.wrapCaretBackIfEmpty ?? 0);
         return { nextVal: we, nextCaret: Math.max(0, H) };
       }
       const Se = Y ? n.latex ?? n.label : n.unicode ?? n.label, _e = S.slice(0, C) + Se + S.slice(N), ke = Y ? n.caretBack ?? 0 : n.unicode && n.unicode.endsWith("()") ? 1 : 0, se = Math.max(0, C + Se.length - ke);
@@ -5615,9 +5620,9 @@ const ze = Te.translateText, Ke = Te.useI18n, yi = [
     } : S <= 0 ? { nextVal: n, nextCaret: 0 } : { nextVal: n.slice(0, S - 1) + n.slice(C), nextCaret: S - 1 });
   }, Ce = (n) => {
     const S = me(), C = L ?? "", N = S && typeof S.selectionStart == "number" ? S.selectionStart : C.length;
-    let j = n;
-    n === 1 && C.slice(N, N + 2) === "}{" ? j = 2 : n === -1 && N >= 2 && C.slice(N - 2, N) === "}{" && (j = -2);
-    const Y = Math.max(0, Math.min(C.length, N + j));
+    let K = n;
+    n === 1 && C.slice(N, N + 2) === "}{" ? K = 2 : n === -1 && N >= 2 && C.slice(N - 2, N) === "}{" && (K = -2);
+    const Y = Math.max(0, Math.min(C.length, N + K));
     window.requestAnimationFrame(() => {
       const Se = me();
       if (Se)
@@ -5772,9 +5777,9 @@ const ze = Te.translateText, Ke = Te.useI18n, yi = [
                 {
                   type: "button",
                   className: "math-ime-key",
-                  onPointerDown: (j) => W(j, () => ne(N)),
-                  onClick: (j) => {
-                    j.detail === 0 && ne(N);
+                  onPointerDown: (K) => W(K, () => ne(N)),
+                  onClick: (K) => {
+                    K.detail === 0 && ne(N);
                   },
                   children: /* @__PURE__ */ i("span", { children: N })
                 },
@@ -5878,14 +5883,14 @@ const ze = Te.translateText, Ke = Te.useI18n, yi = [
               children: F("清空", "Clear")
             }
           ),
-          X ? /* @__PURE__ */ t(
+          j ? /* @__PURE__ */ t(
             "button",
             {
               type: "button",
               className: "math-ime-action-key is-submit",
-              onPointerDown: (n) => W(n, X),
+              onPointerDown: (n) => W(n, j),
               onClick: (n) => {
-                n.detail === 0 && X();
+                n.detail === 0 && j();
               },
               children: [
                 /* @__PURE__ */ i(hi, { size: 13 }),
@@ -5933,8 +5938,8 @@ function Bo(f, L = "") {
   if (!k.questions || k.questions.length === 0) return !1;
   const D = Bi.test(l), m = Fi.test(l), y = vi.test(l), w = k.questions.some(
     (c) => {
-      var u, B, X;
-      return c.type !== "essay" || (((u = c.options) == null ? void 0 : u.length) || 0) >= 2 || (((B = c.left_items) == null ? void 0 : B.length) || 0) > 0 || (((X = c.right_items) == null ? void 0 : X.length) || 0) > 0 || Di.test(c.prompt || "");
+      var u, B, j;
+      return c.type !== "essay" || (((u = c.options) == null ? void 0 : u.length) || 0) >= 2 || (((B = c.left_items) == null ? void 0 : B.length) || 0) > 0 || (((j = c.right_items) == null ? void 0 : j.length) || 0) > 0 || Di.test(c.prompt || "");
     }
   );
   return D || y || m || w;
@@ -6026,13 +6031,13 @@ function Ui(f, L) {
   return l ? l.id : "custom";
 }
 function lo(f) {
-  var N, j, Y, Se, _e, ke, se, be, fe, we;
+  var N, K, Y, Se, _e, ke, se, be, fe, we;
   let L = "Markdown 测验", l = 0, k = "√", D = "×", m = !1;
   const y = f.replace(/\r\n/g, `
 `).split(`
 `), w = [];
   let c = null, u = "prompt", B = !1;
-  const X = /^(?:#{1,4}\s*)?(?:第?\s*(\d+)\s*[题.、)]|(\d+)\s*[.、)])\s*(?:\[([^\]]+)\]|【([^】]+)】)?\s*(.*)$/, re = /^(?:\[([^\]]+)\]|【([^】]+)】)\s*(.*)$/, $ = /(\d+(?:\.\d+)?)\s*分/, ue = /[（(]\s*(\d+(?:\.\d+)?)\s*分\s*[)）]\s*$/, s = /^(?:[-*+]\s*)?([A-Z])[.、):：]\s*(.+)$/, P = /^(?:[-*+]\s*)?(√|×|✓|✗|✔|✘|对|错|是|否|正确|错误|True|False|TRUE|FALSE|Yes|No|YES|NO|T|F|Y|N)(?:[.、):：]\s*(.*))?$/, x = /^(?:[-*+]\s*)?(L\d+|左\d+)[.、):：]\s*(.+)$/i, F = /^(?:[-*+]\s*)?(R\d+|右\d+)[.、):：]\s*(.+)$/i, de = /^(?:>\s*)?(?:\*\*)?(?:空位(?:数)?|slots?)(?:\*\*)?\s*[:：]\s*(.+)$/i, g = /^(?:>\s*)?(?:\*\*)?(?:分值|本题分值|points?)(?:\*\*)?\s*[:：]\s*(\d+(?:\.\d+)?)\s*分?\s*$/i, A = /^(?:>\s*)?(?:\*\*)?(?:总分|满分|total(?:\s*points?)?)(?:\*\*)?\s*[:：]\s*(\d+(?:\.\d+)?)\s*分?\s*$/i, G = /^(?:>\s*)?(?:\*\*)?(?:判断标志|判断符号|判断题标志|judge[_\s]*(?:marks?|labels?|style))(?:\*\*)?\s*[:：]\s*(.+)$/i, z = /^(?:>\s*)?(?:\*\*)?(?:左侧|左栏|Left)(?:\*\*)?\s*[:：]?\s*$/i, xe = /^(?:>\s*)?(?:\*\*)?(?:右侧|右栏|Right)(?:\*\*)?\s*[:：]?\s*$/i, me = /^(?:>\s*)?(?:\*\*)?(?:参考)?答案(?:\*\*)?\s*[:：]\s*(.+)$/, O = /^(?:>\s*)?(?:\*\*)?(?:详细)?解析(?:\*\*)?\s*[:：]\s*(.+)$/, J = /\[(\d+)\]|___+/g, ne = (H) => {
+  const j = /^(?:#{1,4}\s*)?(?:第?\s*(\d+)\s*[题.、)]|(\d+)\s*[.、)])\s*(?:\[([^\]]+)\]|【([^】]+)】)?\s*(.*)$/, re = /^(?:\[([^\]]+)\]|【([^】]+)】)\s*(.*)$/, $ = /(\d+(?:\.\d+)?)\s*分/, ue = /[（(]\s*(\d+(?:\.\d+)?)\s*分\s*[)）]\s*$/, s = /^(?:[-*+]\s*)?([A-Z])[.、):：]\s*(.+)$/, P = /^(?:[-*+]\s*)?(√|×|✓|✗|✔|✘|对|错|是|否|正确|错误|True|False|TRUE|FALSE|Yes|No|YES|NO|T|F|Y|N)(?:[.、):：]\s*(.*))?$/, x = /^(?:[-*+]\s*)?(L\d+|左\d+)[.、):：]\s*(.+)$/i, F = /^(?:[-*+]\s*)?(R\d+|右\d+)[.、):：]\s*(.+)$/i, de = /^(?:>\s*)?(?:\*\*)?(?:空位(?:数)?|slots?)(?:\*\*)?\s*[:：]\s*(.+)$/i, g = /^(?:>\s*)?(?:\*\*)?(?:分值|本题分值|points?)(?:\*\*)?\s*[:：]\s*(\d+(?:\.\d+)?)\s*分?\s*$/i, A = /^(?:>\s*)?(?:\*\*)?(?:总分|满分|total(?:\s*points?)?)(?:\*\*)?\s*[:：]\s*(\d+(?:\.\d+)?)\s*分?\s*$/i, G = /^(?:>\s*)?(?:\*\*)?(?:判断标志|判断符号|判断题标志|judge[_\s]*(?:marks?|labels?|style))(?:\*\*)?\s*[:：]\s*(.+)$/i, z = /^(?:>\s*)?(?:\*\*)?(?:左侧|左栏|Left)(?:\*\*)?\s*[:：]?\s*$/i, xe = /^(?:>\s*)?(?:\*\*)?(?:右侧|右栏|Right)(?:\*\*)?\s*[:：]?\s*$/i, me = /^(?:>\s*)?(?:\*\*)?(?:参考)?答案(?:\*\*)?\s*[:：]\s*(.+)$/, O = /^(?:>\s*)?(?:\*\*)?(?:详细)?解析(?:\*\*)?\s*[:：]\s*(.+)$/, J = /\[(\d+)\]|___+/g, ne = (H) => {
     const I = H.toLowerCase();
     return I.includes("连线") || I.includes("配对") || I.includes("matching") ? "matching" : I.includes("m选n") || I.includes("选词") || I.includes("m_choose_n") || I.includes("选择填空") ? "m_choose_n" : I.includes("排序") || I.includes("order") ? "ordering" : I.includes("单选") || I.includes("single") ? "single" : I.includes("多选") || I.includes("multiple") ? "multiple" : I.includes("判断") || I.includes("judge") ? "judge" : I.includes("填空") || I.includes("blank") ? "blank" : I.includes("论述") || I.includes("简答") || I.includes("计算") || I.includes("essay") ? "essay" : "";
   }, ge = (H) => {
@@ -6076,15 +6081,15 @@ ${I}` : I);
           if ((c.slot_count || 0) > 0 || le.length >= 2)
             c.type = "m_choose_n";
           else {
-            const K = c.answer.toUpperCase().match(/[A-Z]/g) || [];
-            c.type = K.length > 1 ? "multiple" : "single";
+            const Q = c.answer.toUpperCase().match(/[A-Z]/g) || [];
+            c.type = Q.length > 1 ? "multiple" : "single";
           }
         } else !c.prompt.includes("___") && Ue(c.answer, c.judge_true_label, c.judge_false_label) !== "" ? c.type = "judge" : c.prompt.includes("___") || c.answer && c.answer.length < 60 && !c.answer.includes(`
 `) ? c.type = "blank" : c.type = "essay";
       if (c.type === "judge") {
         if (!c.judge_true_label || !c.judge_false_label) {
-          const [le, K] = m ? [k, D] : Oi(c.answer, c.options);
-          c.judge_true_label = le, c.judge_false_label = K;
+          const [le, Q] = m ? [k, D] : Oi(c.answer, c.options);
+          c.judge_true_label = le, c.judge_false_label = Q;
         }
         (!c.options || c.options.length === 0) && (c.options = [
           { key: c.judge_true_label, text: ["正确", "对", "是", "true"].includes(c.judge_true_label.toLowerCase()) ? c.judge_true_label : "正确" },
@@ -6092,8 +6097,8 @@ ${I}` : I);
         ]);
       }
       if (c.type === "m_choose_n") {
-        const le = c.prompt.match(J) || [], K = po(c.answer);
-        for ((!c.slot_count || c.slot_count <= 0) && (c.slot_count = le.length || ((ye = c.slots) == null ? void 0 : ye.length) || K.length || 2), c.slots || (c.slots = []); c.slots.length < c.slot_count; )
+        const le = c.prompt.match(J) || [], Q = po(c.answer);
+        for ((!c.slot_count || c.slot_count <= 0) && (c.slot_count = le.length || ((ye = c.slots) == null ? void 0 : ye.length) || Q.length || 2), c.slots || (c.slots = []); c.slots.length < c.slot_count; )
           c.slots.push(`空位 ${c.slots.length + 1}`);
       }
       c.type_label = ge(c.type), (!c.points || c.points <= 0) && (c.points = c.type === "essay" ? 20 : 10), w.push(c), c = null;
@@ -6116,27 +6121,27 @@ ${I}` : I);
       }
       const U = A.exec(I);
       if (U) {
-        const Q = Number(U[1]);
-        Q > 0 && (l = Q);
+        const Z = Number(U[1]);
+        Z > 0 && (l = Z);
         continue;
       }
       const ce = G.exec(I);
       if (ce) {
-        const Q = to(ce[1]);
-        Q && (k = Q[0], D = Q[1], m = !0);
+        const Z = to(ce[1]);
+        Z && (k = Z[0], D = Z[1], m = !0);
         continue;
       }
     }
-    const te = X.exec(I);
+    const te = j.exec(I);
     if (te) {
       let U = te[3] || te[4] || "", ce = te[5] || "";
       if (!U) {
-        const Q = re.exec(ce);
-        Q && (U = Q[1] || Q[2] || "", ce = Q[3] || "");
+        const Z = re.exec(ce);
+        Z && (U = Z[1] || Z[2] || "", ce = Z[3] || "");
       }
       if (I.startsWith("#") || U || I.startsWith("第")) {
         W();
-        const Q = Number(te[1] || te[2]) || w.length + 1;
+        const Z = Number(te[1] || te[2]) || w.length + 1;
         let oe = 0, pe = "", Ie = "";
         if (U) {
           const Ne = $.exec(U);
@@ -6152,7 +6157,7 @@ ${I}` : I);
         const Re = ue.exec(ce);
         Re && (oe <= 0 && (oe = Number(Re[1]) || 0), ce = ce.replace(ue, "").trim()), c = {
           id: `q${w.length + 1}`,
-          index: Q,
+          index: Z,
           type: ne(U) || "",
           type_label: "",
           prompt: ce,
@@ -6188,14 +6193,14 @@ ${I}` : I);
       if (/^\d+$/.test(U))
         c.slot_count = Number(U);
       else {
-        const ce = U.split(/[|｜;；]+/).map((Q) => Q.trim()).filter(Boolean);
+        const ce = U.split(/[|｜;；]+/).map((Z) => Z.trim()).filter(Boolean);
         ce.length > 0 && (c.slots = ce, c.slot_count = ce.length);
       }
       continue;
     }
-    const K = me.exec(I);
-    if (K) {
-      c.answer = K[1], u = "ans";
+    const Q = me.exec(I);
+    if (Q) {
+      c.answer = Q[1], u = "ans";
       continue;
     }
     const qe = O.exec(I);
@@ -6219,7 +6224,7 @@ ${I}` : I);
       }
       const ce = F.exec(I);
       if (ce) {
-        (j = c.right_items) == null || j.push({ key: ao(ce[1], !1), text: ce[2].trim() });
+        (K = c.right_items) == null || K.push({ key: ao(ce[1], !1), text: ce[2].trim() });
         continue;
       }
       if (u === "left" && I) {
@@ -6246,9 +6251,9 @@ ${I}` : I);
           continue;
         }
       }
-      const Q = s.exec(I);
-      if (Q) {
-        c.type === "matching" && (((se = c.left_items) == null ? void 0 : se.length) || 0) > 0 ? (be = c.right_items) == null || be.push({ key: Q[1].toUpperCase(), text: Q[2].trim() }) : (fe = c.options) == null || fe.push({ key: Q[1].toUpperCase(), text: Q[2].trim() });
+      const Z = s.exec(I);
+      if (Z) {
+        c.type === "matching" && (((se = c.left_items) == null ? void 0 : se.length) || 0) > 0 ? (be = c.right_items) == null || be.push({ key: Z[1].toUpperCase(), text: Z[2].trim() }) : (fe = c.options) == null || fe.push({ key: Z[1].toUpperCase(), text: Z[2].trim() });
         continue;
       }
       if (c.type === "judge" || !c.type) {
@@ -6302,7 +6307,7 @@ const _i = ({
   theme: k,
   onChange: D
 }) => {
-  const { tx: m } = Ke(), [y, w] = E(""), c = Ve(null), u = Ve({}), B = Ve({}), [X, re] = E([]), [$, ue] = E({ w: 0, h: 0 }), s = ae(() => Ti(l), [l]), P = () => {
+  const { tx: m } = Ke(), [y, w] = E(""), c = Ve(null), u = Ve({}), B = Ve({}), [j, re] = E([]), [$, ue] = E({ w: 0, h: 0 }), s = ae(() => Ti(l), [l]), P = () => {
     const g = c.current;
     if (!g) return;
     const A = g.getBoundingClientRect(), G = [];
@@ -6420,13 +6425,13 @@ const _i = ({
               g.key
             );
           }) }),
-          $.w > 0 && $.h > 0 && X.length > 0 && /* @__PURE__ */ i(
+          $.w > 0 && $.h > 0 && j.length > 0 && /* @__PURE__ */ i(
             "svg",
             {
               width: $.w,
               height: $.h,
               style: { position: "absolute", inset: 0, pointerEvents: "none", zIndex: 1, overflow: "visible" },
-              children: X.map((g) => {
+              children: j.map((g) => {
                 const A = Math.max(20, Math.abs(g.x2 - g.x1) * 0.52), G = `M ${g.x1} ${g.y1} C ${g.x1 + A} ${g.y1}, ${g.x2 - A} ${g.y2}, ${g.x2} ${g.y2}`, z = y === g.lKey;
                 return /* @__PURE__ */ t("g", { children: [
                   /* @__PURE__ */ i(
@@ -6494,7 +6499,7 @@ const _i = ({
     const s = po(k), P = new Array(w).fill("");
     for (let x = 0; x < w && x < s.length; x++) P[x] = s[x];
     return P;
-  }, [k, w]), [B, X] = E(0), re = ae(() => {
+  }, [k, w]), [B, j] = E(0), re = ae(() => {
     const s = /* @__PURE__ */ new Map();
     return f.forEach((P) => s.set(P.key, P.text)), s;
   }, [f]), $ = (s) => {
@@ -6503,7 +6508,7 @@ const _i = ({
     const P = [...u], x = Math.min(Math.max(0, B), w - 1);
     P[x] = s, $(P);
     const F = P.findIndex((de, g) => g > x && !de);
-    F >= 0 ? X(F) : x + 1 < w && X(x + 1);
+    F >= 0 ? j(F) : x + 1 < w && j(x + 1);
   };
   return /* @__PURE__ */ t("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
     /* @__PURE__ */ i("div", { style: { display: "flex", flexWrap: "wrap", gap: 8 }, children: c.map((s, P) => {
@@ -6511,7 +6516,7 @@ const _i = ({
       return /* @__PURE__ */ t(
         "div",
         {
-          onClick: () => X(P),
+          onClick: () => j(P),
           style: {
             minWidth: 120,
             padding: "7px 10px",
@@ -6538,7 +6543,7 @@ const _i = ({
                 onClick: (de) => {
                   de.stopPropagation();
                   const g = [...u];
-                  g[P] = "", $(g), X(P);
+                  g[P] = "", $(g), j(P);
                 },
                 children: "×"
               }
@@ -6598,10 +6603,10 @@ const _i = ({
     const u = /* @__PURE__ */ new Map();
     return f.forEach((B) => u.set(B.key, B.text)), u;
   }, [f]), w = (u, B) => {
-    const X = [...m], re = u + B;
-    if (re < 0 || re >= X.length) return;
-    const $ = X[u];
-    X[u] = X[re], X[re] = $, k(X.join(", "));
+    const j = [...m], re = u + B;
+    if (re < 0 || re >= j.length) return;
+    const $ = j[u];
+    j[u] = j[re], j[re] = $, k(j.join(", "));
   }, c = (u) => {
     m.includes(u) ? k(m.filter((B) => B !== u).join(", ")) : k([...m, u].join(", "));
   };
@@ -6725,24 +6730,24 @@ const Ni = ({
   onSendToAssistant: c,
   teachingSession: u,
   onTeachingQuizGraded: B,
-  onReturnToTeaching: X,
+  onReturnToTeaching: j,
   allowArchivedTools: re = !1,
   ownerKey: $ = "guest"
 }) => {
-  const ue = ki(), s = ae(() => vo($), [$]), P = Ve(Hi($)), x = !!(L && ((l || 0) > P.current || !(s != null && s.quizMd))), [F, de] = E(() => ({})), [g, A] = E(() => x ? "" : (s == null ? void 0 : s.selectedDocId) || ""), [G, z] = E({}), [xe, me] = E(!1), [O, J] = E(() => x ? null : (s == null ? void 0 : s.importedMeta) || null), [ne, ge] = E(() => x ? L || "" : (s == null ? void 0 : s.quizMd) || L || ""), [Ce, W] = E(!1), [n, S] = E(!1), [C, N] = E(() => x ? "full" : (s == null ? void 0 : s.quizMode) || "full"), [j, Y] = E(() => x ? 0 : Number((s == null ? void 0 : s.currentStepIdx) || 0)), [Se, _e] = E(!1), [ke, se] = E(() => x ? "" : (s == null ? void 0 : s.targetTotalPoints) || ""), [be, fe] = E(() => x ? {} : (s == null ? void 0 : s.pointOverrides) || {}), [we, H] = E(() => x ? "check" : (s == null ? void 0 : s.judgePresetId) || "check"), [I, te] = E(() => x ? "✓" : (s == null ? void 0 : s.customTrueMark) || "✓"), [Le, ye] = E(() => x ? "✗" : (s == null ? void 0 : s.customFalseMark) || "✗"), [le, K] = E(() => x ? {} : (s == null ? void 0 : s.answers) || {}), [qe, U] = E(() => x ? {} : (s == null ? void 0 : s.stepGrades) || {}), [ce, Q] = E(""), [oe, pe] = E(!1), [Ie, Re] = E(null), [Ne, Qe] = E(
+  const ue = ki(), s = ae(() => vo($), [$]), P = Ve(Hi($)), x = !!(L && ((l || 0) > P.current || !(s != null && s.quizMd))), [F, de] = E(() => ({})), [g, A] = E(() => x ? "" : (s == null ? void 0 : s.selectedDocId) || ""), [G, z] = E({}), [xe, me] = E(!1), [O, J] = E(() => x ? null : (s == null ? void 0 : s.importedMeta) || null), [ne, ge] = E(() => x ? L || "" : (s == null ? void 0 : s.quizMd) || L || ""), [Ce, W] = E(!1), [n, S] = E(!1), [C, N] = E(() => x ? "full" : (s == null ? void 0 : s.quizMode) || "full"), [K, Y] = E(() => x ? 0 : Number((s == null ? void 0 : s.currentStepIdx) || 0)), [Se, _e] = E(!1), [ke, se] = E(() => x ? "" : (s == null ? void 0 : s.targetTotalPoints) || ""), [be, fe] = E(() => x ? {} : (s == null ? void 0 : s.pointOverrides) || {}), [we, H] = E(() => x ? "check" : (s == null ? void 0 : s.judgePresetId) || "check"), [I, te] = E(() => x ? "✓" : (s == null ? void 0 : s.customTrueMark) || "✓"), [Le, ye] = E(() => x ? "✗" : (s == null ? void 0 : s.customFalseMark) || "✗"), [le, Q] = E(() => x ? {} : (s == null ? void 0 : s.answers) || {}), [qe, U] = E(() => x ? {} : (s == null ? void 0 : s.stepGrades) || {}), [ce, Z] = E(""), [oe, pe] = E(!1), [Ie, Re] = E(null), [Ne, Qe] = E(
     () => typeof window < "u" && window.innerWidth <= 900
   ), Me = Ve({}), [Io, ho] = E(!1), [Ze, Ee] = E(() => x ? "" : (s == null ? void 0 : s.savedNotice) || ""), [go, He] = E(""), [_, Ge] = E(() => x ? null : (s == null ? void 0 : s.gradeResult) || null), Co = Ve($);
   Oe(() => {
     if (Co.current === $) return;
     Co.current = $;
     const o = vo($);
-    o ? (P.current = o.consumedImportNonce || 0, A(o.selectedDocId || ""), J(o.importedMeta || null), ge(o.quizMd || ""), N(o.quizMode || "full"), Y(Number(o.currentStepIdx || 0)), se(o.targetTotalPoints || ""), fe(o.pointOverrides || {}), H(o.judgePresetId || "check"), te(o.customTrueMark || "✓"), ye(o.customFalseMark || "✗"), K(o.answers || {}), U(o.stepGrades || {}), Ge(o.gradeResult || null), Ee(o.savedNotice || "")) : (P.current = 0, A(""), J(null), ge(""), N("full"), Y(0), se(""), fe({}), H("check"), te("✓"), ye("✗"), K({}), U({}), Ge(null), Ee(""));
+    o ? (P.current = o.consumedImportNonce || 0, A(o.selectedDocId || ""), J(o.importedMeta || null), ge(o.quizMd || ""), N(o.quizMode || "full"), Y(Number(o.currentStepIdx || 0)), se(o.targetTotalPoints || ""), fe(o.pointOverrides || {}), H(o.judgePresetId || "check"), te(o.customTrueMark || "✓"), ye(o.customFalseMark || "✗"), Q(o.answers || {}), U(o.stepGrades || {}), Ge(o.gradeResult || null), Ee(o.savedNotice || "")) : (P.current = 0, A(""), J(null), ge(""), N("full"), Y(0), se(""), fe({}), H("check"), te("✓"), ye("✗"), Q({}), U({}), Ge(null), Ee(""));
   }, [$]), Oe(() => {
     if (!L) return;
     const o = l || 0;
     if (o <= P.current && ne)
       return;
-    P.current = o, zi($, o), ge(L), K({}), U({}), fe({}), se(""), Y(0), Ge(null), He(""), Ee("");
+    P.current = o, zi($, o), ge(L), Q({}), U({}), fe({}), se(""), Y(0), Ge(null), He(""), Ee("");
     const a = lo(L);
     u != null && u.quizTitle ? J({
       id: u.quizDocId || "",
@@ -6768,7 +6773,7 @@ const Ni = ({
         importedMeta: O,
         quizMd: ne,
         quizMode: C,
-        currentStepIdx: j,
+        currentStepIdx: K,
         targetTotalPoints: ke,
         pointOverrides: be,
         judgePresetId: we,
@@ -6789,7 +6794,7 @@ const Ni = ({
     O,
     ne,
     C,
-    j,
+    K,
     ke,
     be,
     we,
@@ -6887,7 +6892,7 @@ const Ni = ({
         group_name: a.group_name,
         path: a.path,
         storage: a.storage
-      }), ge(a.content || ""), K({}), U({}), fe({}), se(""), Y(0), Ge(null);
+      }), ge(a.content || ""), Q({}), U({}), fe({}), se(""), Y(0), Ge(null);
     } finally {
       W(!1);
     }
@@ -6897,7 +6902,7 @@ const Ni = ({
     a && await mo(a);
   }, jo = (o, a) => {
     const h = (le[o] || "").split(",").map((v) => v.trim()).filter(Boolean), ee = h.includes(a) ? h.filter((v) => v !== a) : [...h, a].sort();
-    K((v) => ({ ...v, [o]: ee.join(",") }));
+    Q((v) => ({ ...v, [o]: ee.join(",") }));
   }, So = () => {
     const o = {};
     return q.forEach((a) => {
@@ -6997,7 +7002,7 @@ const Ni = ({
     }
   }, Ko = async (o) => {
     var h;
-    Q(o.id), He("");
+    Z(o.id), He("");
     const a = We.start({ title: "AI 单题评阅", detail: `正在批改第 ${o.index} 题…` });
     try {
       const T = !!(F.profile_id || F.model || F.thinking_level), v = (h = (await xo.executeTool("quiz_engine", {
@@ -7015,7 +7020,7 @@ const Ni = ({
     } catch (T) {
       We.fail(a, (T == null ? void 0 : T.message) || r("单题批改失败", "Question grading failed")), He(T.message || r("单题批改失败", "Question grading failed"));
     } finally {
-      Q("");
+      Z("");
     }
   }, Qo = () => {
     const o = O || (m ? {
@@ -7074,11 +7079,11 @@ const Ni = ({
     return `${O.storage === "cloud" ? o : a} · ${h}${T}`;
   }, [O, m, io, r]), Jo = ae(() => {
     if (C === "step" && q.length > 0) {
-      const o = Math.min(Math.max(0, j), q.length - 1);
+      const o = Math.min(Math.max(0, K), q.length - 1);
       return [q[o]];
     }
     return q;
-  }, [C, q, j]);
+  }, [C, q, K]);
   return /* @__PURE__ */ t(Yo, { children: [
     u && /* @__PURE__ */ t(
       "div",
@@ -7102,7 +7107,7 @@ const Ni = ({
             u.lessonTitle ? ` · ${u.lessonTitle}` : "",
             r("》的随堂测验，交卷批改后将自动回传结果并由 AI 导师流式逐题诊断。", '". Results will be sent back to your AI tutor upon submission.')
           ] }),
-          X && /* @__PURE__ */ t("button", { type: "button", className: "btn btn-sm", onClick: X, children: [
+          j && /* @__PURE__ */ t("button", { type: "button", className: "btn btn-sm", onClick: j, children: [
             /* @__PURE__ */ i(Po, { size: 13 }),
             " ",
             r("返回 1对1 课堂", "Back to Teaching")
@@ -7256,7 +7261,7 @@ const Ni = ({
               type: "button",
               className: "btn btn-sm",
               onClick: () => {
-                K({}), U({}), Ge(null), He(""), Ee(""), Y(0);
+                Q({}), U({}), Ge(null), He(""), Ee(""), Y(0);
               },
               children: [
                 /* @__PURE__ */ i(Ii, { size: 13 }),
@@ -7277,7 +7282,7 @@ const Ni = ({
                   confirmText: r("清空页面", "Clear"),
                   danger: !0
                 })) {
-                  A(""), J(null), ge(""), Y(0), se(""), fe({}), K({}), U({}), Ge(null), He(""), Ee("");
+                  A(""), J(null), ge(""), Y(0), se(""), fe({}), Q({}), U({}), Ge(null), He(""), Ee("");
                   try {
                     localStorage.removeItem(uo($));
                   } catch {
@@ -7386,7 +7391,7 @@ const Ni = ({
       ] }),
       C === "step" && q.length > 0 && /* @__PURE__ */ t("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, paddingTop: 4, borderTop: "1px solid var(--border)" }, children: [
         /* @__PURE__ */ i("div", { style: { display: "flex", flexWrap: "wrap", gap: 5 }, children: q.map((o, a) => {
-          const h = Ye.get(o.id), T = !!(le[o.id] || "").trim(), ee = a === j;
+          const h = Ye.get(o.id), T = !!(le[o.id] || "").trim(), ee = a === K;
           let v = "transparent", M = ee ? "var(--accent)" : "var(--border)", d = "var(--text)";
           return (h == null ? void 0 : h.verdict) === "correct" ? (v = "var(--ok-dim)", M = "var(--ok)", d = "var(--ok)") : (h == null ? void 0 : h.verdict) === "partial" ? (v = "var(--accent-dim)", M = "var(--accent)", d = "var(--accent)") : (h == null ? void 0 : h.verdict) === "wrong" ? (v = "var(--danger-dim)", M = "var(--danger)", d = "var(--danger)") : T && (v = "var(--accent-dim)"), /* @__PURE__ */ i(
             "button",
@@ -7588,7 +7593,7 @@ const Ni = ({
                   type: "radio",
                   name: `quiz_${o.id}`,
                   checked: h === d.key,
-                  onChange: () => K((b) => ({ ...b, [o.id]: d.key }))
+                  onChange: () => Q((b) => ({ ...b, [o.id]: d.key }))
                 }
               ),
               /* @__PURE__ */ t("strong", { style: { minWidth: 18 }, children: [
@@ -7613,7 +7618,7 @@ const Ni = ({
               "button",
               {
                 type: "button",
-                onClick: () => K((ie) => ({ ...ie, [o.id]: Ae.mark })),
+                onClick: () => Q((ie) => ({ ...ie, [o.id]: Ae.mark })),
                 style: {
                   display: "flex",
                   alignItems: "center",
@@ -7673,7 +7678,7 @@ const Ni = ({
             rightItems: o.right_items || [],
             value: h,
             theme: f,
-            onChange: (d) => K((b) => ({ ...b, [o.id]: d }))
+            onChange: (d) => Q((b) => ({ ...b, [o.id]: d }))
           }
         ),
         o.type === "m_choose_n" && (((v = o.options) == null ? void 0 : v.length) || 0) > 0 && /* @__PURE__ */ i(
@@ -7684,7 +7689,7 @@ const Ni = ({
             slots: o.slots || [],
             value: h,
             theme: f,
-            onChange: (d) => K((b) => ({ ...b, [o.id]: d }))
+            onChange: (d) => Q((b) => ({ ...b, [o.id]: d }))
           }
         ),
         o.type === "ordering" && (((M = o.options) == null ? void 0 : M.length) || 0) > 0 && /* @__PURE__ */ i(
@@ -7693,7 +7698,7 @@ const Ni = ({
             options: o.options || [],
             value: h,
             theme: f,
-            onChange: (d) => K((b) => ({ ...b, [o.id]: d }))
+            onChange: (d) => Q((b) => ({ ...b, [o.id]: d }))
           }
         ),
         o.type === "blank" && /* @__PURE__ */ t("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
@@ -7711,7 +7716,7 @@ const Ni = ({
                 onFocus: () => {
                   Ie && Ie !== o.id && Re(o.id);
                 },
-                onChange: (d) => K((b) => ({ ...b, [o.id]: d.target.value })),
+                onChange: (d) => Q((b) => ({ ...b, [o.id]: d.target.value })),
                 placeholder: r("请输入填空答案（可点右侧数学键盘输公式与符号）", "Enter answer (tap Σ math IME for formulas & symbols)")
               }
             ),
@@ -7744,7 +7749,7 @@ const Ni = ({
               open: !0,
               compact: !0,
               value: h,
-              onChange: (d) => K((b) => ({ ...b, [o.id]: d })),
+              onChange: (d) => Q((b) => ({ ...b, [o.id]: d })),
               targetElement: Me.current[o.id] || null,
               defaultOutputMode: "latex",
               allowMultiline: !1,
@@ -7791,7 +7796,7 @@ const Ni = ({
               onFocus: () => {
                 Ie && Ie !== o.id && Re(o.id);
               },
-              onChange: (d) => K((b) => ({ ...b, [o.id]: d.target.value })),
+              onChange: (d) => Q((b) => ({ ...b, [o.id]: d.target.value })),
               placeholder: r("请输入你的推导或论述过程，提交后 AI 将实时对照解析批改点评...", "Enter your solution or explanation; AI will grade it against the rubric...")
             }
           ),
@@ -7801,7 +7806,7 @@ const Ni = ({
               open: !0,
               compact: !0,
               value: h,
-              onChange: (d) => K((b) => ({ ...b, [o.id]: d })),
+              onChange: (d) => Q((b) => ({ ...b, [o.id]: d })),
               targetElement: Me.current[o.id] || null,
               defaultOutputMode: "latex",
               allowMultiline: !0,
@@ -7844,7 +7849,7 @@ const Ni = ({
             {
               type: "button",
               className: "btn btn-sm",
-              disabled: j <= 0,
+              disabled: K <= 0,
               onClick: () => Y((d) => Math.max(0, d - 1)),
               children: [
                 /* @__PURE__ */ i(Po, { size: 13 }),
@@ -7853,7 +7858,7 @@ const Ni = ({
               ]
             }
           ),
-          /* @__PURE__ */ i("span", { style: { fontSize: 12, color: "var(--text-muted)" }, children: r("第 {{cur}} / {{total}} 题", "Q {{cur}} / {{total}}", { cur: j + 1, total: q.length }) }),
+          /* @__PURE__ */ i("span", { style: { fontSize: 12, color: "var(--text-muted)" }, children: r("第 {{cur}} / {{total}} 题", "Q {{cur}} / {{total}}", { cur: K + 1, total: q.length }) }),
           /* @__PURE__ */ t("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
             /* @__PURE__ */ t(
               "button",
@@ -7870,7 +7875,7 @@ const Ni = ({
                 ]
               }
             ),
-            j < q.length - 1 ? /* @__PURE__ */ t(
+            K < q.length - 1 ? /* @__PURE__ */ t(
               "button",
               {
                 type: "button",

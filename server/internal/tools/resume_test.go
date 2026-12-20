@@ -87,8 +87,8 @@ email: chen@example.com
 
 func TestAllResumePresetsBuildParseAndValidate(t *testing.T) {
 	presets := ListResumePresets()
-	if len(presets) != 5 {
-		t.Fatalf("expected 5 curated presets, got %d", len(presets))
+	if len(presets) != 9 {
+		t.Fatalf("expected 9 curated presets, got %d", len(presets))
 	}
 	for _, preset := range presets {
 		dsl := BuildPresetResumeDSL(preset.ID, nil, preset.Theme)
@@ -100,13 +100,24 @@ func TestAllResumePresetsBuildParseAndValidate(t *testing.T) {
 		if err != nil {
 			t.Fatalf("preset %s failed parse: %v", preset.ID, err)
 		}
-		if spec.Meta.Template != preset.ID || spec.Profile.Name != "Gemini" || spec.Profile.Avatar != "/gemini.jpg" || len(spec.Blocks) == 0 {
+		if spec.Meta.Template != preset.ID || len(spec.Blocks) == 0 {
 			t.Fatalf("preset %s parsed unexpectedly: %+v", preset.ID, spec)
 		}
-		resolveResumeSpecImages(spec, nil, "")
-		htmlOut := RenderResumeStandaloneHTML("Gemini", spec)
-		if !strings.Contains(htmlOut, "data:image/jpeg;base64,") {
-			t.Fatalf("preset %s expected embedded gemini avatar data URI in rendered HTML", preset.ID)
+		if preset.DocType == "resume" {
+			if spec.Profile.Name != "Gemini" || spec.Profile.Avatar != "/gemini.jpg" {
+				t.Fatalf("resume preset %s expected Gemini profile + avatar: %+v", preset.ID, spec.Profile)
+			}
+			resolveResumeSpecImages(spec, nil, "")
+			htmlOut := RenderResumeStandaloneHTML("Gemini", spec)
+			if !strings.Contains(htmlOut, "data:image/jpeg;base64,") {
+				t.Fatalf("preset %s expected embedded gemini avatar data URI in rendered HTML", preset.ID)
+			}
+		} else {
+			resolveResumeSpecImages(spec, nil, "")
+			htmlOut := RenderResumeStandaloneHTML(preset.Name, spec)
+			if !strings.Contains(htmlOut, "logos-resume-sheet") {
+				t.Fatalf("preset %s expected valid formatted doc HTML", preset.ID)
+			}
 		}
 	}
 }

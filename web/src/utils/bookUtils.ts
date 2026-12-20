@@ -73,10 +73,27 @@ export function extractPrimaryH1(markdown: string): string {
   return '';
 }
 
-export type DerivedDocKind = 'markdown' | 'resume' | 'plan' | 'handwriting';
+export type DerivedDocKind = 'markdown' | 'fdoc' | 'resume' | 'sheet' | 'quotes' | 'plan' | 'handwriting';
+
+export function hasFDocSuffix(docPath?: string): boolean {
+  return String(docPath || '').trim().toLowerCase().endsWith('.fdoc.md');
+}
 
 export function hasResumeDocSuffix(docPath?: string): boolean {
+  const low = String(docPath || '').trim().toLowerCase();
+  return low.endsWith('.resume.md') || low.endsWith('.fdoc.md');
+}
+
+export function hasLegacyResumeDocSuffix(docPath?: string): boolean {
   return String(docPath || '').trim().toLowerCase().endsWith('.resume.md');
+}
+
+export function hasSheetDocSuffix(docPath?: string): boolean {
+  return String(docPath || '').trim().toLowerCase().endsWith('.sheet.md');
+}
+
+export function hasQuotesDocSuffix(docPath?: string): boolean {
+  return String(docPath || '').trim().toLowerCase().endsWith('.quotes.md');
 }
 
 export function hasPlanDocSuffix(docPath?: string): boolean {
@@ -90,7 +107,7 @@ export function hasHandwritingDocSuffix(docPath?: string): boolean {
 export function splitDerivedDocExt(p: string): { stem: string; ext: string } {
   const s = String(p || '');
   const low = s.toLowerCase();
-  for (const suf of ['.resume.md', '.plan.md', '.lhw', '.markdown', '.md']) {
+  for (const suf of ['.fdoc.md', '.sheet.md', '.quotes.md', '.resume.md', '.plan.md', '.lhw', '.markdown', '.md']) {
     if (low.endsWith(suf)) {
       return { stem: s.slice(0, s.length - suf.length), ext: s.slice(s.length - suf.length) };
     }
@@ -104,12 +121,17 @@ export function stripDerivedDocExt(nameOrPath: string): string {
 
 export function detectDocKind(docPath?: string, content?: string): DerivedDocKind {
   if (hasHandwritingDocSuffix(docPath)) return 'handwriting';
-  if (hasResumeDocSuffix(docPath)) return 'resume';
+  if (hasSheetDocSuffix(docPath)) return 'sheet';
+  if (hasQuotesDocSuffix(docPath)) return 'quotes';
+  if (hasFDocSuffix(docPath)) return 'fdoc';
+  if (hasLegacyResumeDocSuffix(docPath)) return 'resume';
   if (hasPlanDocSuffix(docPath)) return 'plan';
   const norm = String(content || '').trim();
   if (norm.startsWith('{') && norm.includes('"logos-handwriting"')) return 'handwriting';
-  if (/^\s*@(?:resume|profile|table|split|section|image)(?:\s|$)/m.test(norm) || /^`{3,}\s*resume(?:\s|$)/im.test(norm)) {
-    return 'resume';
+  if (/^\s*@(?:sheet|tab)(?:\s|$)/m.test(norm)) return 'sheet';
+  if (/^\s*@quotes?(?:\s|$)/m.test(norm)) return 'quotes';
+  if (/^\s*@(?:doc|resume|profile|table|split|section|image|stamp)(?:\s|$)/m.test(norm) || /^`{3,}\s*(?:resume|fdoc)(?:\s|$)/im.test(norm)) {
+    return 'fdoc';
   }
   return 'markdown';
 }
@@ -127,7 +149,7 @@ export function deriveUnifiedDocMeta(
   currentPath = '',
   targetBookSlug?: string,
   fallbackTitle = '',
-  forceExt?: '.md' | '.resume.md' | '.plan.md' | '.lhw',
+  forceExt?: '.md' | '.fdoc.md' | '.resume.md' | '.sheet.md' | '.quotes.md' | '.plan.md' | '.lhw',
 ): { title: string; path: string } {
   const normalizedPath = (currentPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
   const rawBase = normalizedPath.split('/').pop() || '';
@@ -137,15 +159,36 @@ export function deriveUnifiedDocMeta(
   let resolvedExt: string = forceExt || '';
   if (!resolvedExt) {
     if (hasHandwritingDocSuffix(normalizedPath)) resolvedExt = '.lhw';
-    else if (hasResumeDocSuffix(normalizedPath)) resolvedExt = '.resume.md';
+    else if (hasSheetDocSuffix(normalizedPath)) resolvedExt = '.sheet.md';
+    else if (hasQuotesDocSuffix(normalizedPath)) resolvedExt = '.quotes.md';
+    else if (hasFDocSuffix(normalizedPath)) resolvedExt = '.fdoc.md';
+    else if (hasLegacyResumeDocSuffix(normalizedPath)) resolvedExt = '.resume.md';
     else if (hasPlanDocSuffix(normalizedPath)) resolvedExt = '.plan.md';
-    else if (detectDocKind('', content) === 'handwriting') resolvedExt = '.lhw';
-    else if (detectDocKind('', content) === 'resume') resolvedExt = '.resume.md';
-    else resolvedExt = '.md';
+    else {
+      const detected = detectDocKind('', content);
+      if (detected === 'handwriting') resolvedExt = '.lhw';
+      else if (detected === 'sheet') resolvedExt = '.sheet.md';
+      else if (detected === 'quotes') resolvedExt = '.quotes.md';
+      else if (detected === 'fdoc' || detected === 'resume') resolvedExt = '.fdoc.md';
+      else resolvedExt = '.md';
+    }
   }
 
-  const h1 = resolvedExt === '.resume.md' || resolvedExt === '.lhw' ? '' : extractPrimaryH1(content);
-  const title = h1 || stripDerivedDocExt((fallbackTitle || '').trim()) || pathStem || (resolvedExt === '.lhw' ? '手写笔记' : resolvedExt === '.resume.md' ? '个人简历' : resolvedExt === '.plan.md' ? '计划表' : '未命名笔记');
+  const isSpecialStructured = ['.fdoc.md', '.resume.md', '.sheet.md', '.quotes.md', '.lhw'].includes(resolvedExt);
+  const h1 = isSpecialStructured ? '' : extractPrimaryH1(content);
+  const defaultTitle =
+    resolvedExt === '.lhw'
+      ? '手写笔记'
+      : resolvedExt === '.sheet.md'
+        ? '数据表格'
+        : resolvedExt === '.quotes.md'
+          ? '智者知明'
+          : resolvedExt === '.fdoc.md' || resolvedExt === '.resume.md'
+            ? '格式化文档'
+            : resolvedExt === '.plan.md'
+              ? '计划表'
+              : '未命名笔记';
+  const title = h1 || stripDerivedDocExt((fallbackTitle || '').trim()) || pathStem || defaultTitle;
   const safeStem = sanitizeDocFileStem(title);
 
   let dir = '';

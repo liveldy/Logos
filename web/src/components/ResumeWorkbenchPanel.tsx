@@ -250,17 +250,21 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
   };
 
   const applyPreset = async (tplId: string) => {
+    const presetInfo = RESUME_PRESETS.find((x) => x.id === tplId);
     const ok = await dialog.confirm({
-      title: tx('切换简历模板', 'Switch Resume Template'),
+      title: tx('切换文档模板', 'Switch Document Template'),
       message: tx(
-        `切换为「${RESUME_PRESETS.find((x) => x.id === tplId)?.name || tplId}」模板并保留当前已填个人基础信息？`,
-        `Switch to "${RESUME_PRESETS.find((x) => x.id === tplId)?.name_en || tplId}" while preserving profile details?`,
+        `切换为「${presetInfo?.name || tplId}」预设并保留当前基础信息？`,
+        `Switch to "${presetInfo?.name_en || tplId}" while preserving profile details?`,
       ),
     });
     if (!ok) return;
     const curProf = parsedForm.spec?.profile;
-    const presetInfo = RESUME_PRESETS.find((x) => x.id === tplId);
     setDslCode(buildPresetResumeDSL(tplId, curProf, presetInfo?.theme));
+    if (presetInfo?.doc_type === 'invoice') setResumeTitle(tx('商业结算发票', 'Commercial Invoice'));
+    else if (presetInfo?.doc_type === 'certificate') setResumeTitle(tx('荣誉证书', 'Honor Certificate'));
+    else if (presetInfo?.doc_type === 'id_card') setResumeTitle(tx('身份凭证卡', 'ID Credential Card'));
+    else if (presetInfo?.doc_type === 'letter') setResumeTitle(tx('正式通知函', 'Formal Notice'));
   };
 
   const loadVaultImages = async () => {
@@ -433,9 +437,10 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
         await onUpdateKBDoc(linkedDocId, ttl, wrapped);
         dialog.toast(tx(`已同步更新知识库简历《${ttl}》`, `Updated KB resume "${ttl}"`), 'success');
       } else {
-        const res = await onCreateDocFromTool(ttl, wrapped);
+        const docName = ttl.toLowerCase().endsWith('.fdoc.md') ? ttl : `${ttl}.fdoc.md`;
+        const res = await onCreateDocFromTool(docName, wrapped);
         if (res === false) return;
-        dialog.toast(tx(`已保存纯格式简历《${ttl}》至知识库`, `Saved pure resume "${ttl}" to Knowledge Base`), 'success');
+        dialog.toast(tx(`已保存格式化文档《${ttl}》至知识库`, `Saved formatted doc "${ttl}" to Knowledge Base`), 'success');
       }
     } catch (e: any) {
       dialog.toast(e?.message || tx('保存简历至知识库失败', 'Failed to save resume to KB'), 'error');
@@ -449,7 +454,7 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
     if (!loaded) return;
     if (!isResumeMarkdownDoc(loaded.content || '', loaded.path || d.path)) {
       dialog.toast(
-        tx('该文档不是专用简历格式文档（.resume.md）', 'Selected doc is not a .resume.md resume document'),
+        tx('该文档不是专用格式化文档（.fdoc.md）', 'Selected doc is not a .fdoc.md formatted document'),
         'warn',
       );
       return;
@@ -475,16 +480,17 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
     const raw = aiInputText.trim();
     const looksLikeResumeCode =
       raw.includes('```resume') ||
-      /(?:^|\n)@(?:resume|profile|table|split|section|image)\b/.test(raw);
+      raw.includes('```fdoc') ||
+      /(?:^|\n)@(?:doc|resume|profile|table|split|section|image|stamp)\b/.test(raw);
 
     let promptText = '';
     if (looksLikeResumeCode) {
       const ex = extractResumeBlock(raw);
       const cleanBody = ex.isResume && !ex.error && ex.body ? ex.body : raw;
-      promptText = `请直接解析我提供的格式化简历代码，调用 \`resume_build_and_preview(custom_dsl=..., title="${resumeTitle}")\` 将其渲染并加载到简历工作台；若无语法错误，请保持原有表格与版式结构不变：\n\n\`\`\`resume\n${cleanBody}\n\`\`\``;
+      promptText = `请直接解析我提供的格式化文档代码（@doc 协议），调用 \`resume_build_and_preview(custom_dsl=..., title="${resumeTitle}")\` 将其渲染并加载到「格式化文档」工作台；若无语法错误，请保持原有表格与版式结构不变：\n\n${cleanBody}`;
     } else {
-      const req = raw || '请帮我设计/优化简历版式结构并润色内容';
-      promptText = `请调用 \`resume_list_presets\` 与 \`resume_build_and_preview\` 工具，全权为我编写或定制简历结构化代码并加载到工作台。当前简历名称「${resumeTitle}」，需求：${req}。\n（如涉及人像或附图，支持外链 URL 或先调用 \`workspace_list_files\` 获取 Logos 资源仓图像路径并写入 \`@profile avatar:\` / \`@image\` / \`![alt](url)\`）\n\n当前工作台草稿参考：\n\`\`\`resume\n${dslCode}\n\`\`\``;
+      const req = raw || '请帮我设计/优化文档版式结构并润色内容';
+      promptText = `请调用 \`resume_list_presets\` 与 \`resume_build_and_preview\` 工具，全权为我编写或定制格式化文档（支持简历、商业发票、荣誉证书、身份卡片、正式通知函等 @doc 协议）并加载到工作台。当前文档名称「${resumeTitle}」，需求：${req}。\n（如涉及人像、印章或附图，支持外链 URL 或先调用 \`workspace_list_files\` 获取 Logos 资源仓图像路径并写入 \`@profile avatar:\` / \`@image\` / \`@stamp\`）\n\n当前工作台草稿参考：\n${dslCode}`;
     }
     setShowAIModal(false);
     setAiInputText('');
@@ -987,7 +993,7 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
             style={{ width: 165, fontWeight: 600, fontSize: 13, padding: '5px 9px' }}
             value={resumeTitle}
             onChange={(e) => setResumeTitle(e.target.value)}
-            placeholder={tx('简历名称', 'Resume Title')}
+            placeholder={tx('文档名称', 'Document Title')}
           />
           <CustomSelect
             value={parsedForm.spec?.meta.template || 'classic_grid'}
@@ -1025,7 +1031,7 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
             className="btn btn-sm resume-mobile-toggle-btn"
             onClick={() => setMobilePane((m) => (m === 'edit' ? 'preview' : 'edit'))}
           >
-            <Eye size={13} /> {mobilePane === 'edit' ? tx('预览简历', 'Preview A4') : tx('返回填写', 'Back to Fill')}
+            <Eye size={13} /> {mobilePane === 'edit' ? tx('预览', 'Preview') : tx('返回填写', 'Back to Fill')}
           </button>
           <button type="button" className="btn btn-sm" onClick={() => setShowKBPicker((v) => !v)}>
             <FolderOpen size={13} /> {tx('从知识库载入', 'Load KB')}
@@ -1043,11 +1049,11 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
             <Sparkles size={13} /> {tx('助手定制 / 发代码', 'AI Layout / Code')}
           </button>
           <button type="button" className="btn btn-sm" disabled={saving} onClick={() => void handleSaveToKB(false)}>
-            <Save size={13} /> {linkedDocId ? tx('更新知识库简历', 'Update KB Resume') : tx('存至知识库', 'Save to KB')}
+            <Save size={13} /> {linkedDocId ? tx('更新知识库文档', 'Update KB Doc') : tx('存至知识库', 'Save to KB')}
           </button>
           <button type="button" className="btn btn-sm btn-primary" disabled={exporting} onClick={() => void handleExportPDF()}>
             {exporting ? <Loader2 size={13} className="spin" /> : <Download size={13} />}
-            <span>{tx('生成简历 PDF', 'Export PDF')}</span>
+            <span>{tx('导出 PDF', 'Export PDF')}</span>
           </button>
         </div>
       </div>
@@ -1055,7 +1061,7 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
       {linkedDocId && (
         <div className="resume-linked-bar">
           <span>
-            {tx('已关联知识库简历文档（仅含纯净 ```resume 格式）', 'Linked KB Resume Document (strict ```resume only)')}
+            {tx('已关联知识库格式化文档（.fdoc.md 专用协议）', 'Linked KB Formatted Document (.fdoc.md DSL)')}
           </span>
           <div style={{ display: 'flex', gap: 6 }}>
             {onOpenKBDoc && (
@@ -1064,7 +1070,7 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
               </button>
             )}
             <button type="button" className="btn btn-sm" onClick={() => void handleSaveToKB(true)}>
-              <FilePlus2 size={12} /> {tx('另存新简历', 'Save as New')}
+              <FilePlus2 size={12} /> {tx('另存新文档', 'Save as New')}
             </button>
           </div>
         </div>
