@@ -88,7 +88,11 @@ type ShareItem struct {
 	SourceCollectionID string               `json:"source_collection_id,omitempty"`
 	SourceBookID       string               `json:"source_book_id,omitempty"`
 	SourceDocID        string               `json:"source_doc_id,omitempty"`
+	Views              int                  `json:"views"`
 	Downloads          int                  `json:"downloads"`
+	Shares             int                  `json:"shares"`
+	Likes              int                  `json:"likes"`
+	LikedByMe          bool                 `json:"liked_by_me,omitempty"`
 	CreatedAt          string               `json:"created_at"`
 	UpdatedAt          string               `json:"updated_at"`
 	Content            string               `json:"content,omitempty"`
@@ -121,6 +125,7 @@ type ListFilter struct {
 	Kind     string
 	Status   string
 	Query    string
+	Sort     string // time | views | downloads | shares | likes
 	MineOnly bool
 	Limit    int
 }
@@ -1028,16 +1033,31 @@ func (m *Manager) ListItems(f ListFilter) ([]ShareItem, error) {
 		args = append(args, like, like, like, like, like, like)
 	}
 
+	orderBy := "created_at DESC"
+	switch strings.ToLower(strings.TrimSpace(f.Sort)) {
+	case "views", "view":
+		orderBy = "COALESCE(view_count, 0) DESC, created_at DESC"
+	case "downloads", "download":
+		orderBy = "COALESCE(download_count, 0) DESC, created_at DESC"
+	case "shares", "share":
+		orderBy = "COALESCE(share_count, 0) DESC, created_at DESC"
+	case "likes", "like":
+		orderBy = "COALESCE(like_count, 0) DESC, created_at DESC"
+	case "time", "latest", "newest", "":
+		orderBy = "created_at DESC"
+	}
+
 	args = append(args, limit)
 	query := fmt.Sprintf(`
 		SELECT id, kind, title, description, tags_json, author_id, author_name,
 		       status, reject_reason, reviewer_name, reviewed_at, size_bytes, mime_type,
-		       file_ext, COALESCE(book_count, 0), chapter_count, cover, COALESCE(source_collection_id, ''), source_book_id, source_doc_id, download_count,
+		       file_ext, COALESCE(book_count, 0), chapter_count, cover, COALESCE(source_collection_id, ''), source_book_id, source_doc_id,
+		       COALESCE(view_count, 0), download_count, COALESCE(share_count, 0), COALESCE(like_count, 0),
 		       created_at, updated_at
 		FROM share_items
 		WHERE %s
-		ORDER BY created_at DESC
-		LIMIT ?`, strings.Join(conds, " AND "))
+		ORDER BY %s
+		LIMIT ?`, strings.Join(conds, " AND "), orderBy)
 
 	rows, err := m.store.DB.Query(query, args...)
 	if err != nil {
@@ -1058,6 +1078,7 @@ func (m *Manager) ListItems(f ListFilter) ([]ShareItem, error) {
 	}
 	m.attachCommentCounts(out)
 	m.attachPublisherNames(out)
+	m.attachLikedByMe(out, f.ViewerID)
 	return out, nil
 }
 
@@ -1065,7 +1086,8 @@ func (m *Manager) getRaw(id string) (*ShareItem, error) {
 	row := m.store.DB.QueryRow(`
 		SELECT id, kind, title, description, tags_json, author_id, author_name,
 		       status, reject_reason, reviewer_name, reviewed_at, size_bytes, mime_type,
-		       file_ext, COALESCE(book_count, 0), chapter_count, cover, COALESCE(source_collection_id, ''), source_book_id, source_doc_id, download_count,
+		       file_ext, COALESCE(book_count, 0), chapter_count, cover, COALESCE(source_collection_id, ''), source_book_id, source_doc_id,
+		       COALESCE(view_count, 0), download_count, COALESCE(share_count, 0), COALESCE(like_count, 0),
 		       created_at, updated_at
 		FROM share_items WHERE id = ?`, strings.TrimSpace(id))
 	item, err := scanShareItem(row)
@@ -1120,6 +1142,7 @@ func (m *Manager) GetItem(id, viewerID string, includePayload bool) (*ShareItem,
 	}
 	m.attachCommentCount(item)
 	m.attachPublisherName(item)
+	m.attachLikedByMeOne(item, viewerID)
 	return item, nil
 }
 
@@ -1157,7 +1180,8 @@ func (m *Manager) ListAllItemsForHolos(kind, status, q string, limit int) ([]Sha
 	sqlQ := fmt.Sprintf(`
 		SELECT id, kind, title, description, tags_json, author_id, author_name,
 		       status, reject_reason, reviewer_name, reviewed_at, size_bytes, mime_type,
-		       file_ext, COALESCE(book_count, 0), chapter_count, cover, COALESCE(source_collection_id, ''), source_book_id, source_doc_id, download_count,
+		       file_ext, COALESCE(book_count, 0), chapter_count, cover, COALESCE(source_collection_id, ''), source_book_id, source_doc_id,
+		       COALESCE(view_count, 0), download_count, COALESCE(share_count, 0), COALESCE(like_count, 0),
 		       created_at, updated_at
 		FROM share_items
 		WHERE %s
@@ -1688,6 +1712,84 @@ func (m *Manager) ResolveAsset(id, viewerID, assetName string) (string, error) {
 
 func (m *Manager) IncrementDownloads(id string) {
 	_, _ = m.store.DB.Exec(`UPDATE share_items SET download_count = download_count + 1 WHERE id = ?`, id)
+}
+
+func (m *Manager) IncrementViews(id string) {
+	_, _ = m.store.DB.Exec(`UPDATE share_items SET view_count = COALESCE(view_count, 0) + 1 WHERE id = ?`, strings.TrimSpace(id))
+}
+
+func (m *Manager) IncrementShares(id string) {
+	_, _ = m.store.DB.Exec(`UPDATE share_items SET share_count = COALESCE(share_count, 0) + 1 WHERE id = ?`, strings.TrimSpace(id))
+}
+
+func (m *Manager) ToggleLike(id, userID string) (liked bool, count int, err error) {
+	id = strings.TrimSpace(id)
+	userID = strings.TrimSpace(userID)
+	if id == "" || userID == "" {
+		return false, 0, ErrForbidden
+	}
+	item, err := m.getRaw(id)
+	if err != nil {
+		return false, 0, err
+	}
+	if item.Status != StatusApproved && item.AuthorID != userID {
+		return false, 0, ErrForbidden
+	}
+	var exists int
+	_ = m.store.DB.QueryRow(`SELECT COUNT(*) FROM share_likes WHERE share_id = ? AND user_id = ?`, id, userID).Scan(&exists)
+	if exists > 0 {
+		if _, err := m.store.DB.Exec(`DELETE FROM share_likes WHERE share_id = ? AND user_id = ?`, id, userID); err != nil {
+			return false, 0, err
+		}
+		liked = false
+	} else {
+		now := time.Now().UTC().Format(time.RFC3339)
+		if _, err := m.store.DB.Exec(`INSERT OR IGNORE INTO share_likes (share_id, user_id, created_at) VALUES (?, ?, ?)`, id, userID, now); err != nil {
+			return false, 0, err
+		}
+		liked = true
+	}
+	_ = m.store.DB.QueryRow(`SELECT COUNT(*) FROM share_likes WHERE share_id = ?`, id).Scan(&count)
+	_, _ = m.store.DB.Exec(`UPDATE share_items SET like_count = ? WHERE id = ?`, count, id)
+	return liked, count, nil
+}
+
+func (m *Manager) attachLikedByMe(items []ShareItem, viewerID string) {
+	if m == nil || m.store == nil || len(items) == 0 || strings.TrimSpace(viewerID) == "" {
+		return
+	}
+	placeholders := make([]string, len(items))
+	args := make([]any, 0, len(items)+1)
+	args = append(args, strings.TrimSpace(viewerID))
+	for i := range items {
+		placeholders[i] = "?"
+		args = append(args, items[i].ID)
+	}
+	q := fmt.Sprintf(`SELECT share_id FROM share_likes WHERE user_id = ? AND share_id IN (%s)`, strings.Join(placeholders, ","))
+	rows, err := m.store.DB.Query(q, args...)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	likedSet := make(map[string]bool, len(items))
+	for rows.Next() {
+		var sid string
+		if rows.Scan(&sid) == nil {
+			likedSet[sid] = true
+		}
+	}
+	for i := range items {
+		items[i].LikedByMe = likedSet[items[i].ID]
+	}
+}
+
+func (m *Manager) attachLikedByMeOne(item *ShareItem, viewerID string) {
+	if item == nil || strings.TrimSpace(viewerID) == "" {
+		return
+	}
+	tmp := []ShareItem{*item}
+	m.attachLikedByMe(tmp, viewerID)
+	item.LikedByMe = tmp[0].LikedByMe
 }
 
 func (m *Manager) BuildDownloadPayload(id, viewerID string) (data []byte, filename string, mimeType string, item *ShareItem, err error) {
@@ -2467,7 +2569,8 @@ func scanShareItem(row rowScanner) (*ShareItem, error) {
 	err := row.Scan(
 		&item.ID, &item.Kind, &item.Title, &item.Description, &tagsJSON, &item.AuthorID, &item.AuthorName,
 		&item.Status, &item.ReviewNote, &item.ReviewedBy, &item.ReviewedAt, &item.SizeBytes, &item.MimeType,
-		&item.FileExt, &item.BookCount, &item.ChapterCount, &item.Cover, &item.SourceCollectionID, &item.SourceBookID, &item.SourceDocID, &item.Downloads,
+		&item.FileExt, &item.BookCount, &item.ChapterCount, &item.Cover, &item.SourceCollectionID, &item.SourceBookID, &item.SourceDocID,
+		&item.Views, &item.Downloads, &item.Shares, &item.Likes,
 		&item.CreatedAt, &item.UpdatedAt,
 	)
 	if err != nil {

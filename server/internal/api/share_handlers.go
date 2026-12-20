@@ -61,6 +61,7 @@ func (s *Server) handleListShares(w http.ResponseWriter, r *http.Request) {
 		Kind:     strings.TrimSpace(q.Get("kind")),
 		Status:   strings.TrimSpace(q.Get("status")),
 		Query:    strings.TrimSpace(q.Get("q")),
+		Sort:     strings.TrimSpace(q.Get("sort")),
 		MineOnly: mine,
 		Limit:    limit,
 	})
@@ -236,9 +237,13 @@ func (s *Server) shareCreateOptionsForUser(ctx context.Context, uid, vaultScope,
 		SourceVaultPath:  strings.TrimSpace(vaultPath),
 	}
 	if s.authSvc != nil && strings.TrimSpace(uid) != "" {
+		allowAuto := true
+		if mgr := s.ensureRuntimeCfg(); mgr != nil {
+			allowAuto = mgr.AppInternal().AdminShareAutoApprove
+		}
 		isAdmin, isTopAdmin, _, displayName := s.authSvc.ResolveHolosAdminStatus(ctx, uid)
 		if isAdmin || isTopAdmin {
-			opts.AutoApprove = true
+			opts.AutoApprove = allowAuto
 			opts.IsAdmin = true
 			if isTopAdmin {
 				opts.ReviewerID = "holos_top_admin:" + uid
@@ -268,7 +273,49 @@ func (s *Server) handleGetShare(w http.ResponseWriter, r *http.Request) {
 		writeShareErr(w, err)
 		return
 	}
+	if r.URL.Query().Get("skip_view") != "1" && item.Status == share.StatusApproved {
+		s.shareMgr.IncrementViews(id)
+		item.Views++
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "item": item})
+}
+
+func (s *Server) handleToggleShareLike(w http.ResponseWriter, r *http.Request) {
+	uid, ok := s.requireCloudUser(w, r)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	liked, count, err := s.shareMgr.ToggleLike(id, uid)
+	if err != nil {
+		writeShareErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "liked": liked, "likes": count})
+}
+
+func (s *Server) handleTrackShareEvent(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, err := s.shareMgr.GetItem(id, auth.UserIDFromContext(r.Context()), false); err != nil {
+		writeShareErr(w, err)
+		return
+	}
+	var body struct {
+		Event string `json:"event"`
+	}
+	_ = json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body)
+	switch strings.ToLower(strings.TrimSpace(body.Event)) {
+	case "share":
+		s.shareMgr.IncrementShares(id)
+	case "download":
+		s.shareMgr.IncrementDownloads(id)
+	case "view":
+		s.shareMgr.IncrementViews(id)
+	default:
+		writeErr(w, http.StatusBadRequest, "unsupported share event")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (s *Server) handleUpdateShare(w http.ResponseWriter, r *http.Request) {
@@ -535,6 +582,7 @@ func (s *Server) handleImportShare(w http.ResponseWriter, r *http.Request) {
 		writeShareErr(w, err)
 		return
 	}
+	s.shareMgr.IncrementDownloads(r.PathValue("id"))
 	s.auditLog(r, audit.LevelInfo, "share", uid, "share_import", "从共享区移入个人知识库", fmt.Sprintf("share_id=%s", r.PathValue("id")))
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "imported": res})
 }
@@ -945,6 +993,16 @@ func (s *Server) handleHolosAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, resp)
+		return
+	}
+	if req.PanelID == "agent_assistant_cfg" || req.PanelID == "agent_teaching_cfg" || req.PanelID == "app_internal_cfg" {
+		resp, status, cErr := s.handleHolosRuntimeConfigAction(req.PanelID, req.ActionID, req.ItemID, extra, actorID, actorName)
+		if cErr != nil {
+			writeErr(w, status, cErr.Error())
+			return
+		}
+		s.auditLog(r, audit.LevelInfo, "config", actorID, "holos_cfg_"+req.ActionID, fmt.Sprint(resp["message"]), fmt.Sprintf("panel=%s actor=%s", req.PanelID, actorName))
+		writeJSON(w, status, resp)
 		return
 	}
 	resp, err := s.shareMgr.ApplyHolosActionWithExtra(req.PanelID, req.ActionID, req.ItemID, req.InputValue, extra, actorID, actorName)

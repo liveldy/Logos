@@ -80,6 +80,7 @@ import {
   recordReadingActivity,
 } from '../utils/readingStore';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
+import { UIVisibilityConfig } from '../utils/uiVisibility';
 import { useI18n } from '../i18n';
 import { taskStatus } from '../utils/taskStatus';
 import { browserLocalStore } from '../services/localStore';
@@ -494,6 +495,8 @@ interface SidebarProps {
   onManageBookPassword?: (book: Book, mode: 'unlock' | 'set' | 'remove' | 'relock') => void;
   onManageDocPassword?: (doc: DocSummary, mode: 'unlock' | 'set' | 'remove' | 'relock') => void;
   onOpenReadingInfo?: (target: ReadingInfoTarget) => void;
+  uiVis?: UIVisibilityConfig;
+  onRefreshKB?: () => void;
 }
 
 export const KnowledgeSidebar: React.FC<SidebarProps> = ({
@@ -551,6 +554,8 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   onManageBookPassword,
   onManageDocPassword,
   onOpenReadingInfo,
+  uiVis,
+  onRefreshKB,
 }) => {
   const dialog = useDialog();
   const accountKey = cloudUser?.id || 'guest';
@@ -574,6 +579,8 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   const [bookCtxMenu, setBookCtxMenu] = useState<{ x: number; y: number; book: Book; orderedAll: DocSummary[] } | null>(null);
   const [groupCtxMenu, setGroupCtxMenu] = useState<{ x: number; y: number; book: Book; groupName: string } | null>(null);
   const [docCtxMenu, setDocCtxMenu] = useState<{ x: number; y: number; doc: DocSummary } | null>(null);
+  const [kbBlankCtxMenu, setKbBlankCtxMenu] = useState<{ x: number; y: number } | null>(null);
+  const blankCtxTimerRef = useRef<number | null>(null);
   const [sortingBookId, setSortingBookId] = useState<string>('');
   const [sortDragDocId, setSortDragDocId] = useState<string>('');
   const [sortOverDocId, setSortOverDocId] = useState<string>('');
@@ -599,12 +606,13 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   const docCtxTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!collectionCtxMenu && !bookCtxMenu && !groupCtxMenu && !docCtxMenu) return;
+    if (!collectionCtxMenu && !bookCtxMenu && !groupCtxMenu && !docCtxMenu && !kbBlankCtxMenu) return;
     const close = () => {
       setCollectionCtxMenu(null);
       setBookCtxMenu(null);
       setGroupCtxMenu(null);
       setDocCtxMenu(null);
+      setKbBlankCtxMenu(null);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close();
@@ -615,7 +623,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
       window.removeEventListener('click', close);
       window.removeEventListener('keydown', onKey);
     };
-  }, [collectionCtxMenu, bookCtxMenu, groupCtxMenu, docCtxMenu]);
+  }, [collectionCtxMenu, bookCtxMenu, groupCtxMenu, docCtxMenu, kbBlankCtxMenu]);
 
   useEffect(() => {
     setExpanded(loadExpandedBooksMap());
@@ -1189,6 +1197,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
           <BookOpen size={15} color="var(--accent)" />
           <span>{tx('知识库', 'Library')}</span>
         </div>
+        {(!uiVis || uiVis.kb_top_menu) && (
         <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
           <button
             type="button"
@@ -1299,6 +1308,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             )}
           </div>
         </div>
+        )}
       </div>
 
       <div className="kb-search-box" style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
@@ -1423,7 +1433,62 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
         )}
       </div>
 
-      <div className="doc-list" ref={docListRef}>
+      <div
+        className="doc-list"
+        ref={docListRef}
+        onContextMenu={(e) => {
+          const hit = e.target as HTMLElement | null;
+          if (hit?.closest('.collection-card, .book-card, .doc-item, .kb-group-head, .kb-archived-drawer, button, input, select, textarea, a')) {
+            return;
+          }
+          e.preventDefault();
+          e.stopPropagation();
+          setCollectionCtxMenu(null);
+          setBookCtxMenu(null);
+          setGroupCtxMenu(null);
+          setDocCtxMenu(null);
+          const menuW = 212;
+          const menuH = 440;
+          setKbBlankCtxMenu({
+            x: Math.min(e.clientX, Math.max(8, window.innerWidth - menuW - 8)),
+            y: Math.min(e.clientY, Math.max(8, window.innerHeight - menuH - 8)),
+          });
+        }}
+        onTouchStart={(e) => {
+          if (e.touches.length !== 1) return;
+          const hit = e.target as HTMLElement | null;
+          if (hit?.closest('.collection-card, .book-card, .doc-item, .kb-group-head, .kb-archived-drawer, button, input, select, textarea, a')) {
+            return;
+          }
+          const t = e.touches[0];
+          const cx = t.clientX;
+          const cy = t.clientY;
+          if (blankCtxTimerRef.current) window.clearTimeout(blankCtxTimerRef.current);
+          blankCtxTimerRef.current = window.setTimeout(() => {
+            blankCtxTimerRef.current = null;
+            setCollectionCtxMenu(null);
+            setBookCtxMenu(null);
+            setGroupCtxMenu(null);
+            setDocCtxMenu(null);
+            setKbBlankCtxMenu({
+              x: Math.min(cx, Math.max(8, window.innerWidth - 212 - 8)),
+              y: Math.min(cy, Math.max(8, window.innerHeight - 440 - 8)),
+            });
+          }, 520);
+        }}
+        onTouchMove={() => {
+          if (blankCtxTimerRef.current) {
+            window.clearTimeout(blankCtxTimerRef.current);
+            blankCtxTimerRef.current = null;
+          }
+        }}
+        onTouchEnd={() => {
+          if (blankCtxTimerRef.current) {
+            window.clearTimeout(blankCtxTimerRef.current);
+            blankCtxTimerRef.current = null;
+          }
+        }}
+      >
         {(() => {
           const renderBookCard = (b: Book) => {
             const rawList = docsByBook.get(b.id) || [];
@@ -2600,6 +2665,172 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
         );
       })()}
 
+      {kbBlankCtxMenu && (() => {
+        const closeBlank = () => setKbBlankCtxMenu(null);
+        const requireAuthIfWebGuest = () => {
+          if ((webCloudOnly || targetStorage === 'cloud') && !cloudUser) {
+            if (webCloudOnly) {
+              dialog.toast(tx('网页端游客无法创建内容，请先登录 Holos 账号', 'Web guests cannot create items. Please sign in with Holos.'), 'warn');
+            }
+            onRequireAuth();
+            return false;
+          }
+          return true;
+        };
+        const toggleExpandAll = (expandVal: boolean) => {
+          const next: Record<string, boolean> = {};
+          books.forEach((bk) => { next[bk.id] = expandVal; });
+          collections.forEach((col) => { next[col.id] = expandVal; });
+          setExpanded(next);
+          saveExpandedBooksMap(next);
+        };
+        return (
+          <div
+            className="doc-ctx-menu"
+            style={{ position: 'fixed', left: kbBlankCtxMenu.x, top: kbBlankCtxMenu.y, zIndex: 1200, minWidth: 204, maxHeight: 'calc(100vh - 28px)', overflowY: 'auto' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="doc-ctx-item"
+              onClick={() => {
+                closeBlank();
+                if (!requireAuthIfWebGuest()) return;
+                onNewDoc('', targetStorage, '', 'markdown');
+              }}
+            >
+              <span className="doc-ctx-item-left"><FileText size={13} /> {tx('新建常规文档 (.md)', 'New Markdown (.md)')}</span>
+            </button>
+            <button
+              type="button"
+              className="doc-ctx-item"
+              onClick={() => {
+                closeBlank();
+                if (!requireAuthIfWebGuest()) return;
+                onNewDoc('', targetStorage, '', 'plan');
+              }}
+            >
+              <span className="doc-ctx-item-left"><CalendarDays size={13} /> {tx('新建计划表 (.plan.md)', 'New Planner (.plan.md)')}</span>
+            </button>
+            <button
+              type="button"
+              className="doc-ctx-item"
+              onClick={() => {
+                closeBlank();
+                if (!requireAuthIfWebGuest()) return;
+                onNewDoc('', targetStorage, '', 'resume');
+              }}
+            >
+              <span className="doc-ctx-item-left"><ScrollText size={13} /> {tx('新建简历文档 (.resume.md)', 'New Resume (.resume.md)')}</span>
+            </button>
+            <div className="doc-ctx-sep" />
+            <button
+              type="button"
+              className="doc-ctx-item"
+              onClick={() => {
+                closeBlank();
+                if (webCloudOnly && !cloudUser) {
+                  dialog.toast(tx('网页端游客无法新建书籍，请先登录 Holos 账号', 'Web guests cannot create books. Please sign in with Holos.'), 'warn');
+                  onRequireAuth();
+                  return;
+                }
+                setNewBookCollectionId('');
+                setShowNewBook(true);
+              }}
+            >
+              <span className="doc-ctx-item-left"><BookPlus size={13} /> {tx('新建书籍', 'New Book')}</span>
+            </button>
+            {onCreateCollection && (
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => {
+                  closeBlank();
+                  if (webCloudOnly && !cloudUser) {
+                    dialog.toast(tx('网页端游客无法新建合集，请先登录 Holos 账号', 'Web guests cannot create collections. Please sign in with Holos.'), 'warn');
+                    onRequireAuth();
+                    return;
+                  }
+                  setShowNewCollection(true);
+                }}
+              >
+                <span className="doc-ctx-item-left"><FolderPlus size={13} /> {tx('新建合集', 'New Collection')}</span>
+              </button>
+            )}
+            <div className="doc-ctx-sep" />
+            <button
+              type="button"
+              className="doc-ctx-item"
+              onClick={() => {
+                closeBlank();
+                void handleTriggerLocalPreview();
+              }}
+            >
+              <span className="doc-ctx-item-left"><Eye size={13} /> {tx('打开本地文件预览', 'Preview Local File')}</span>
+            </button>
+            <button
+              type="button"
+              className="doc-ctx-item"
+              onClick={() => {
+                closeBlank();
+                if (multiSelect) {
+                  setMultiSelect(false);
+                  clearSelection();
+                } else {
+                  setMultiSelect(true);
+                }
+              }}
+            >
+              <span className="doc-ctx-item-left"><CheckSquare size={13} /> {multiSelect ? tx('退出多选模式', 'Exit Multi-Select') : tx('开启多选模式', 'Multi-Select Mode')}</span>
+            </button>
+            <button
+              type="button"
+              className="doc-ctx-item"
+              onClick={() => {
+                closeBlank();
+                toggleExpandAll(true);
+              }}
+            >
+              <span className="doc-ctx-item-left"><ChevronDown size={13} /> {tx('展开全部目录', 'Expand All')}</span>
+            </button>
+            <button
+              type="button"
+              className="doc-ctx-item"
+              onClick={() => {
+                closeBlank();
+                toggleExpandAll(false);
+              }}
+            >
+              <span className="doc-ctx-item-left"><ChevronRight size={13} /> {tx('折叠全部目录', 'Collapse All')}</span>
+            </button>
+            <button
+              type="button"
+              className="doc-ctx-item"
+              onClick={() => {
+                closeBlank();
+                const next = !archivedOpen;
+                setArchivedOpen(next);
+                saveArchivedDrawerOpen(next);
+              }}
+            >
+              <span className="doc-ctx-item-left"><Archive size={13} /> {archivedOpen ? tx('隐藏已归档区域', 'Hide Archived') : tx('显示已归档区域', 'Show Archived')}</span>
+            </button>
+            {onRefreshKB && (
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => {
+                  closeBlank();
+                  onRefreshKB();
+                }}
+              >
+                <span className="doc-ctx-item-left"><RefreshCw size={13} /> {tx('刷新知识库', 'Refresh Library')}</span>
+              </button>
+            )}
+          </div>
+        );
+      })()}
+
       {moveTargetDocs && (() => {
         const storages = new Set(moveTargetDocs.map((d) => (webCloudOnly ? 'cloud' : d.storage || 'local')));
         const mixedStorage = storages.size > 1;
@@ -3009,6 +3240,7 @@ interface EditorProps {
   mobileShowBack?: boolean;
   onMobileBack?: () => void;
   onOpenWikiLink: (target: string) => void;
+  uiVis?: UIVisibilityConfig;
 }
 
 function isCoarseOrMobileViewport(): boolean {
@@ -3188,6 +3420,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   mobileShowBack,
   onMobileBack,
   onOpenWikiLink,
+  uiVis,
 }) => {
   const dialog = useDialog();
   const resolveDefaultViewMode = (): EditorViewMode => {
@@ -4317,6 +4550,12 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       }
     };
     const onSelectionChange = () => {
+      const innerMode = uiVis?.doc_inner_menu ?? 'all';
+      if (innerMode === 'off' || innerMode === 'blank_only') {
+        pendingTouchSelRef.current = null;
+        clearTimer();
+        return;
+      }
       const pending = pendingTouchSelRef.current;
       if (!pending) return;
       if (Date.now() - pending.armedAt > 15000) {
@@ -4591,6 +4830,11 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       (touchRecent && isCoarseOrMobileViewport() && e.button === 0);
 
     if (isMobileTouch) {
+      const innerMode = uiVis?.doc_inner_menu ?? 'all';
+      if (innerMode === 'off') {
+        pendingTouchSelRef.current = null;
+        return;
+      }
       const ptX = e.clientX || recentTouch?.x || 0;
       const ptY = e.clientY || recentTouch?.y || 0;
       let onText = false;
@@ -4600,6 +4844,11 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
         onText = isDomContainerPointOnText(visualScrollRef.current, ptX, ptY);
       } else if (source === 'preview' && previewScrollRef.current) {
         onText = isDomContainerPointOnText(previewScrollRef.current, ptX, ptY);
+      }
+      const hasSel = Boolean(readCurrentSelection(source).selectedText.trim());
+      if (innerMode === 'blank_only' && (onText || hasSel)) {
+        pendingTouchSelRef.current = null;
+        return;
       }
       if (onText) {
         // Mobile long-press over text: allow native word selection & handles; show menu only after handle drag.
@@ -5036,7 +5285,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 <ArrowLeft size={14} />
               </button>
             )}
-            {docStorage === 'local' && canRevealLocal && (
+            {(!uiVis || uiVis.doc_top_menu) && docStorage === 'local' && canRevealLocal && (
               <button
                 className="btn btn-sm btn-icon-only icon-tip-btn desktop-only-control"
                 data-tip={tx('打开所在目录', 'Reveal in Folder')}
@@ -5047,7 +5296,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 <FolderOpen size={13} />
               </button>
             )}
-            {(webCloudOnly || (!IS_PORTABLE_EDITION && onSyncDocStorage)) && (
+            {(!uiVis || uiVis.doc_top_menu) && (webCloudOnly || (!IS_PORTABLE_EDITION && onSyncDocStorage)) && (
               <button
                 className="btn btn-sm btn-icon-only icon-tip-btn desktop-only-control"
                 data-tip={webCloudOnly ? tx('存本地（下载 .md）', 'Download .md') : docStorage === 'cloud' ? tx('存本地', 'Save to Local') : tx('存云端', 'Upload to Cloud')}
@@ -5189,6 +5438,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
           </div>
 
           <div className="editor-action-group" style={{ position: 'relative' }}>
+            {(!uiVis || uiVis.doc_top_menu) && (
             <div className="editor-secondary-desktop">
               {doc.source_share_id && onSyncDocFromShare && (() => {
                 const remoteShare = shareItemsById?.get(doc.source_share_id);
@@ -5321,6 +5571,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 <History size={13} />
               </button>
             </div>
+            )}
             <button
               className={`btn btn-sm btn-icon-only icon-tip-btn ${dirty ? 'btn-primary' : 'is-muted'}`}
               data-tip={dirty ? tx('保存', 'Save') : tx('已保存', 'Saved')}
@@ -5333,6 +5584,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             >
               {saving ? <Loader2 size={13} className="spin" /> : <Save size={13} />}
             </button>
+            {(!uiVis || uiVis.doc_top_menu) && (
             <div className="editor-secondary-desktop">
               {onToggleArchive && (
                 <button
@@ -5355,7 +5607,9 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 <Trash2 size={13} />
               </button>
             </div>
+            )}
 
+            {(!uiVis || uiVis.doc_top_menu) && (
             <div ref={mobileMoreRef} className="mobile-only-btn" style={{ position: 'relative' }}>
               <button
                 type="button"
@@ -5368,12 +5622,12 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               </button>
               {mobileMoreOpen && (
                 <div className="editor-mobile-more-menu" onClick={(e) => e.stopPropagation()}>
-                  {docStorage === 'local' && canRevealLocal && (
+                  {(!uiVis || uiVis.doc_top_menu) && docStorage === 'local' && canRevealLocal && (
                     <button type="button" onClick={() => { setMobileMoreOpen(false); onRevealDoc(doc); }}>
                       <FolderOpen size={14} /> {tx('打开所在目录', 'Reveal in Folder')}
                     </button>
                   )}
-                  {(webCloudOnly || (!IS_PORTABLE_EDITION && onSyncDocStorage)) && (
+                  {(!uiVis || uiVis.doc_top_menu) && (webCloudOnly || (!IS_PORTABLE_EDITION && onSyncDocStorage)) && (
                     <button
                       type="button"
                       onClick={() => {
@@ -5459,6 +5713,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 </div>
               )}
             </div>
+            )}
           </div>
         </div>
       </div>

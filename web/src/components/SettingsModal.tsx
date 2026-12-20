@@ -69,6 +69,15 @@ import { CustomSelect } from './CustomSelect';
 import { useDialog } from './DialogContext';
 import { MetaSearchSettingsSection } from './MetaSearchSettingsSection';
 import { dispatchOpenWebPreview } from './WebPreviewModal';
+import {
+  DEFAULT_UI_VISIBILITY,
+  detectUIDeviceProfile,
+  DocInnerMenuMode,
+  extractAccountUIVisibility,
+  loadLocalUIVisibility,
+  saveLocalUIVisibility,
+  UIVisibilityConfig,
+} from '../utils/uiVisibility';
 
 interface Props {
   cloudUser: CloudUser | null;
@@ -197,6 +206,8 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
   const [notifyPrefs, setNotifyPrefs] = useState<NotificationSettings>(() => loadNotificationPrefs(null, uid));
   const [archivePolicy, setArchivePolicy] = useState<ArchivePolicy>(() => loadArchivePolicyPrefs(null, uid));
   const [readingPrefs, setReadingPrefs] = useState<ReadingPrefs>(() => loadReadingPrefs(null, uid));
+  const uiDeviceProfile = detectUIDeviceProfile();
+  const [uiVisPrefs, setUiVisPrefs] = useState<UIVisibilityConfig>(() => loadLocalUIVisibility(uid, uiDeviceProfile));
   const [globalPrompt, setGlobalPrompt] = useState<string>(() => loadAssistantGlobalPrompt(null, uid));
   const [skills, setSkills] = useState<AssistantSkill[]>(() => loadAssistantSkills(null, uid));
   const [newSkillOpen, setNewSkillOpen] = useState(false);
@@ -297,6 +308,13 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             setNotifyPrefs(loadNotificationPrefs(mergedServerPrefs, uid));
             setArchivePolicy(loadArchivePolicyPrefs(mergedServerPrefs, uid));
             setReadingPrefs(loadReadingPrefs(mergedServerPrefs, uid));
+            {
+              const remoteUiVis = extractAccountUIVisibility(mergedServerPrefs, uiDeviceProfile);
+              if (remoteUiVis) {
+                setUiVisPrefs(remoteUiVis);
+                saveLocalUIVisibility(uid, uiDeviceProfile, remoteUiVis);
+              }
+            }
             setGlobalPrompt(loadAssistantGlobalPrompt(mergedServerPrefs, uid));
             setSkills(loadAssistantSkills(mergedServerPrefs, uid));
             const defLib = getDefaultProfileFromList(nextLibs);
@@ -637,6 +655,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     saveLocalNotificationPrefs(notifyPrefs, uid);
     saveLocalArchivePolicyPrefs(archivePolicy, uid);
     saveLocalReadingPrefs(cleanReadingPrefs, uid);
+    saveLocalUIVisibility(uid, uiDeviceProfile, uiVisPrefs);
     saveLocalAssistantGlobalPrompt(globalPrompt, uid);
     saveLocalAssistantSkills(skills, uid);
     if (!IS_PORTABLE_EDITION && window.go?.main?.App?.SetBackgroundMode) {
@@ -654,6 +673,9 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
       immersive_reading: {
         enabled: cleanReadingPrefs.immersive_enabled,
         words_per_minute: cleanReadingPrefs.words_per_minute,
+      },
+      ui_visibility: {
+        [uiDeviceProfile]: uiVisPrefs,
       },
       assistant_global_prompt: globalPrompt,
       assistant_skills: skills,
@@ -1189,6 +1211,135 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                 </label>
               </div>
             )}
+
+            <div
+              className={`msg-bubble${cardMatchesSearch('语言与常规 general', '界面简化 文档区内部菜单 仅在空白区可用 知识库目录顶部菜单 文档区顶部菜单 助手模型选择 ui simplify menu') ? '' : ' is-search-hidden'}`}
+              style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <strong style={{ fontSize: 13 }}>{tx('界面简化', 'Interface Simplification')}</strong>
+                <span className="badge" style={{ fontSize: 10.5 }}>
+                  {uiDeviceProfile === 'mobile'
+                    ? tx('仅同步移动端', 'Mobile Profile Sync')
+                    : tx('仅同步桌面端', 'Desktop Profile Sync')}
+                </span>
+              </div>
+
+              {isMobileDevice && (
+                <div className="ui-pref-row">
+                  <div className="ui-pref-label-wrap">
+                    <span className="ui-pref-title">{tx('文档区内部菜单', 'Doc Inner Menu')}</span>
+                    <button
+                      type="button"
+                      className="ui-pref-info-btn"
+                      aria-label={tx('查看详情', 'Details')}
+                    >
+                      <Info size={13} />
+                      <span className="ui-pref-tooltip">
+                        {tx('控制移动端文档区内长按菜单：可设为开启、关闭或仅在空白区可用（在文本区或选中文本后不显示）。', 'Controls mobile long-press menu in document area: Enabled, Blank Area Only, or Disabled.')}
+                      </span>
+                    </button>
+                  </div>
+                  <CustomSelect
+                    className="select"
+                    style={{ width: 'auto', minWidth: 148, height: 30, fontSize: 12.5 }}
+                    sheetTitle={tx('文档区内部菜单', 'Doc Inner Menu')}
+                    value={uiVisPrefs.doc_inner_menu}
+                    onChange={(e) => {
+                      const next: UIVisibilityConfig = {
+                        ...uiVisPrefs,
+                        doc_inner_menu: e.target.value as DocInnerMenuMode,
+                      };
+                      setUiVisPrefs(next);
+                      saveLocalUIVisibility(uid, uiDeviceProfile, next);
+                    }}
+                  >
+                    <option value="all">{tx('开启', 'Enabled')}</option>
+                    <option value="blank_only">{tx('仅在空白区可用', 'Blank Area Only')}</option>
+                    <option value="off">{tx('关闭', 'Disabled')}</option>
+                  </CustomSelect>
+                </div>
+              )}
+
+              <div className="ui-pref-row">
+                <div className="ui-pref-label-wrap">
+                  <span className="ui-pref-title">{tx('知识库目录顶部菜单', 'Library Header Menu')}</span>
+                  <button type="button" className="ui-pref-info-btn" aria-label={tx('查看详情', 'Details')}>
+                    <Info size={13} />
+                    <span className="ui-pref-tooltip">
+                      {tx('显示或隐藏知识库目录顶栏的四个图标按钮（多选、新建合集、新建书籍、新建文档）；隐藏后仍可在目录空白区右键/长按操作。', 'Show or hide the 4 topbar icon buttons in Library header; still reachable via blank-area context menu.')}
+                    </span>
+                  </button>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={uiVisPrefs.kb_top_menu}
+                  onChange={(e) => {
+                    const next: UIVisibilityConfig = { ...uiVisPrefs, kb_top_menu: e.target.checked };
+                    setUiVisPrefs(next);
+                    saveLocalUIVisibility(uid, uiDeviceProfile, next);
+                  }}
+                />
+              </div>
+
+              <div className="ui-pref-row">
+                <div className="ui-pref-label-wrap">
+                  <span className="ui-pref-title">{tx('文档区顶部菜单', 'Document Top Menu')}</span>
+                  <button type="button" className="ui-pref-info-btn" aria-label={tx('查看详情', 'Details')}>
+                    <Info size={13} />
+                    <span className="ui-pref-tooltip">
+                      {tx('显示或隐藏文档编辑/预览区顶栏的扩展菜单按钮（保留返回、视图切换与保存）。', 'Show or hide secondary action buttons inside the document top bar.')}
+                    </span>
+                  </button>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={uiVisPrefs.doc_top_menu}
+                  onChange={(e) => {
+                    const next: UIVisibilityConfig = { ...uiVisPrefs, doc_top_menu: e.target.checked };
+                    setUiVisPrefs(next);
+                    saveLocalUIVisibility(uid, uiDeviceProfile, next);
+                  }}
+                />
+              </div>
+
+              <div className="ui-pref-row">
+                <div className="ui-pref-label-wrap">
+                  <span className="ui-pref-title">{tx('助手模型选择', 'Assistant Model Pickers')}</span>
+                  <button type="button" className="ui-pref-info-btn" aria-label={tx('查看详情', 'Details')}>
+                    <Info size={13} />
+                    <span className="ui-pref-tooltip">
+                      {tx('显示或隐藏助手输入框上方的模型库、模型与思考等级三个选择框。', 'Show or hide the 3 model library/model/thinking dropdowns above the assistant composer.')}
+                    </span>
+                  </button>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={uiVisPrefs.assistant_model_picker}
+                  onChange={(e) => {
+                    const next: UIVisibilityConfig = { ...uiVisPrefs, assistant_model_picker: e.target.checked };
+                    setUiVisPrefs(next);
+                    saveLocalUIVisibility(uid, uiDeviceProfile, next);
+                  }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5, color: 'var(--text-faint)' }}>
+                <span>{tx('桌面端与移动端配置按账号独立同步，互不干扰', 'Desktop and mobile settings sync independently per account')}</span>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ height: 24, fontSize: 11, padding: '0 8px' }}
+                  onClick={() => {
+                    const def = { ...DEFAULT_UI_VISIBILITY };
+                    setUiVisPrefs(def);
+                    saveLocalUIVisibility(uid, uiDeviceProfile, def);
+                  }}
+                >
+                  {tx('全部恢复显示', 'Reset')}
+                </button>
+              </div>
+            </div>
           </section>
 
           <section

@@ -20,6 +20,9 @@ import * as ResumeModelMod from '../utils/resumeModel';
 import * as MemoryStoreMod from '../utils/memoryStore';
 import * as RingtoneMod from '../utils/ringtone';
 import * as SchedulerLocalMod from '../utils/schedulerLocal';
+import * as ClipboardMod from '../utils/clipboard';
+import * as InfoVaultModelMod from '../utils/infovaultModel';
+import * as ToolNamesMod from '../toolbox/toolNames';
 import * as LocalStoreMod from '../services/localStore';
 
 const hostRegistry: Record<string, any> = {
@@ -45,6 +48,9 @@ const hostRegistry: Record<string, any> = {
   'src/utils/memoryStore': MemoryStoreMod,
   'src/utils/ringtone': RingtoneMod,
   'src/utils/schedulerLocal': SchedulerLocalMod,
+  'src/utils/clipboard': ClipboardMod,
+  'src/utils/infovaultModel': InfoVaultModelMod,
+  'src/toolbox/toolNames': ToolNamesMod,
   'src/services/localStore': LocalStoreMod,
 };
 

@@ -24,6 +24,11 @@ import { useI18n } from '../i18n';
 import { Book, CloudStorageFile, CloudUser, DocSummary, Document } from '../types';
 import { isDocEffectivelyArchived } from '../utils/bookUtils';
 import {
+  extractResumeFillFromVault,
+  loadLocalInfoVault,
+  normalizeInfoVaultData,
+} from '../utils/infovaultModel';
+import {
   buildPresetResumeDSL,
   extractResumeBlock,
   inlineResumeImagesForDesktopPDF,
@@ -98,6 +103,7 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
   const [showKBPicker, setShowKBPicker] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [fillingFromVault, setFillingFromVault] = useState(false);
 
   // Resource Vault image picker state (target: 'avatar' | 'block:<pathKey>')
   const [vaultPickerTarget, setVaultPickerTarget] = useState<string | null>(null);
@@ -165,6 +171,82 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
     const clone: ResumeSpec = JSON.parse(JSON.stringify(parsedForm.spec));
     const next = mutator(clone);
     setDslCode(serializeResumeSpec(next));
+  };
+
+  const handleFillFromInfoVault = async () => {
+    setFillingFromVault(true);
+    try {
+      let vaultData = loadLocalInfoVault(ownerKey);
+      if (!IS_PORTABLE_EDITION && cloudUser) {
+        const view = await api.getInfoVault();
+        if (view.locked) {
+          dialog.toast(tx('信息匣已设置密码锁定，请先前往「工作台 → 信息匣」输入密码解锁', 'InfoVault is locked. Please unlock it in Toolbox → InfoVault first.'), 'warn');
+          return;
+        }
+        if (view.data) {
+          vaultData = normalizeInfoVaultData(view.data);
+        }
+      }
+      const cand = extractResumeFillFromVault(vaultData);
+      const filledKeys: string[] = [];
+      if (!parsedForm.spec) {
+        dialog.toast(tx('当前简历结构异常，无法自动填充', 'Resume structure cannot be filled automatically'), 'warn');
+        return;
+      }
+      applySpecUpdate((spec) => {
+        if (cand.name) { spec.profile.name = cand.name; filledKeys.push(tx('姓名', 'Name')); }
+        if (cand.title) { spec.profile.role = cand.title; filledKeys.push(tx('意向/职称', 'Role')); }
+        if (cand.phone) { spec.profile.phone = cand.phone; filledKeys.push(tx('电话', 'Phone')); }
+        if (cand.email) { spec.profile.email = cand.email; filledKeys.push(tx('邮箱', 'Email')); }
+        if (cand.location) { spec.profile.location = cand.location; filledKeys.push(tx('地点', 'Location')); }
+        if (cand.summary) { spec.profile.summary = cand.summary; filledKeys.push(tx('简介', 'Summary')); }
+        if (cand.avatar && !spec.profile.avatar) { spec.profile.avatar = cand.avatar; filledKeys.push(tx('头像', 'Avatar')); }
+        const extraMap: Record<string, string | undefined> = {
+          '姓名': cand.name,
+          '性别': cand.gender,
+          '出生日期': cand.birthdate,
+          '电话': cand.phone,
+          '手机': cand.phone,
+          '电子邮箱': cand.email,
+          '邮箱': cand.email,
+          '毕业院校': cand.school,
+          '学校': cand.school,
+          '学历': cand.degree,
+          '专业': cand.major,
+          '求职意向': cand.title,
+        };
+        const fillRows = (blk: ResumeBlock) => {
+          if (blk.rows && Array.isArray(blk.rows)) {
+            for (const row of blk.rows) {
+              for (let i = 0; i + 1 < row.cells.length; i++) {
+                const lbl = (row.cells[i]?.text || '').trim();
+                const hit = extraMap[lbl];
+                if (hit && row.cells[i + 1]) {
+                  row.cells[i + 1].text = hit;
+                }
+              }
+            }
+          }
+          if (blk.left_blocks) blk.left_blocks.forEach(fillRows);
+          if (blk.right_blocks) blk.right_blocks.forEach(fillRows);
+          if (blk.kind === 'section' && (blk.title || '').includes('技能') && cand.skills && blk.lines !== undefined && blk.lines.length === 0) {
+            blk.lines.push(cand.skills);
+          }
+        };
+        spec.blocks.forEach(fillRows);
+        if (cand.skills) filledKeys.push(tx('技能特长', 'Skills'));
+        return spec;
+      });
+      if (filledKeys.length === 0) {
+        dialog.toast(tx('信息匣中暂未检测到可填充的非空资料，请先在「信息匣」填写个人信息', 'No non-empty personal fields found in InfoVault'), 'warn');
+      } else {
+        dialog.toast(tx(`已从信息匣填充：${Array.from(new Set(filledKeys)).join('、')}`, `Filled from InfoVault: ${Array.from(new Set(filledKeys)).join(', ')}`), 'info');
+      }
+    } catch (e: any) {
+      dialog.toast(e?.message || tx('读取信息匣失败', 'Failed to read InfoVault'), 'error');
+    } finally {
+      setFillingFromVault(false);
+    }
   };
 
   const applyPreset = async (tplId: string) => {
@@ -947,6 +1029,15 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
           </button>
           <button type="button" className="btn btn-sm" onClick={() => setShowKBPicker((v) => !v)}>
             <FolderOpen size={13} /> {tx('从知识库载入', 'Load KB')}
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={fillingFromVault}
+            onClick={() => void handleFillFromInfoVault()}
+            title={tx('读取「信息匣」中已保存的个人资料与证书一键填充', 'Auto-fill fields from InfoVault')}
+          >
+            <User size={13} /> {fillingFromVault ? tx('填充中…', 'Filling…') : tx('从信息匣填充', 'Fill from InfoVault')}
           </button>
           <button type="button" className="btn btn-sm" onClick={handleOpenAIModal}>
             <Sparkles size={13} /> {tx('助手定制 / 发代码', 'AI Layout / Code')}

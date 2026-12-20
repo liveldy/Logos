@@ -1309,7 +1309,16 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
     setGradeResult(null);
     setGradeErr('');
     setSavedNotice('');
-    if (activeDoc) {
+    // Derive source metadata accurately; never attach an unrelated open KB doc!
+    const parsedIncoming = parseQuizMarkdownClient(initialMarkdown);
+    if (teachingSession?.quizTitle) {
+      setImportedMeta({
+        id: teachingSession.quizDocId || '',
+        title: teachingSession.quizTitle,
+        book_id: '',
+        path: `${teachingSession.courseTitle} / ${teachingSession.quizTitle}`,
+      });
+    } else if (activeDoc && activeDoc.content && activeDoc.content.trim() === initialMarkdown.trim()) {
       setImportedMeta({
         id: activeDoc.id,
         title: activeDoc.title,
@@ -1318,7 +1327,16 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
         path: activeDoc.path,
         storage: activeDoc.storage,
       });
+    } else if (parsedIncoming.title) {
+      setImportedMeta({
+        title: parsedIncoming.title,
+        book_id: '',
+        path: parsedIncoming.title,
+      });
+    } else {
+      setImportedMeta(null);
     }
+    setSelectedDocId('');
   }, [initialMarkdown, initialImportNonce]);
 
   useEffect(() => {
@@ -1984,6 +2002,35 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
               >
                 <RotateCcw size={13} /> {tx('重做', 'Reset')}
               </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-danger"
+                onClick={async () => {
+                  const ok = await dialog.confirm({
+                    title: tx('清空当前测验页面', 'Clear Quiz Page'),
+                    message: tx('确定清空当前导入的试卷、已作答内容和批改结果吗？不会删除知识库原文档。', 'Clear the loaded quiz, answers, and grading results from this page? Source documents in your KB will not be deleted.'),
+                    confirmText: tx('清空页面', 'Clear'),
+                    danger: true,
+                  });
+                  if (!ok) return;
+                  setSelectedDocId('');
+                  setImportedMeta(null);
+                  setQuizMd('');
+                  setCurrentStepIdx(0);
+                  setTargetTotalPoints('');
+                  setPointOverrides({});
+                  setAnswers({});
+                  setStepGrades({});
+                  setGradeResult(null);
+                  setGradeErr('');
+                  setSavedNotice('');
+                  try {
+                    localStorage.removeItem(quizDraftStorageKey(ownerKey));
+                  } catch {}
+                }}
+              >
+                <Trash2 size={13} /> {tx('清空', 'Clear')}
+              </button>
               <button type="button" className="btn btn-sm btn-primary" disabled={grading} onClick={() => void handleGrade()}>
                 <Play size={13} />{' '}
                 {grading
@@ -2064,12 +2111,15 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
           </div>
         )}
 
-        {importedMeta && (
+        {(importedMeta || effectiveQuestions.length > 0) && (
           <div style={{ fontSize: 12, color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
             <span>
-              {tx('已导入试题：', 'Imported: ')}<strong style={{ color: 'var(--text)' }}>{importedMeta.title}</strong> · {tx('{{q}} 道题目 · 总分 {{pts}} 分', '{{q}} questions · {{pts}} pts', { q: effectiveQuestions.length, pts: effectiveTotalPoints })}
+              {importedMeta
+                ? `${tx('已导入试题：', 'Imported: ')}`
+                : `${tx('当前试卷：', 'Current quiz: ')}`}
+              <strong style={{ color: 'var(--text)' }}>{importedMeta?.title || parsed.title || tx('未命名试卷', 'Untitled Quiz')}</strong> · {tx('{{q}} 道题目 · 总分 {{pts}} 分', '{{q}} questions · {{pts}} pts', { q: effectiveQuestions.length, pts: effectiveTotalPoints })}
             </span>
-            <span>{tx('结果保存目录：{{loc}}', 'Save location: {{loc}}', { loc: targetLocationDesc })}</span>
+            {importedMeta && <span>{tx('结果保存目录：{{loc}}', 'Save location: {{loc}}', { loc: targetLocationDesc })}</span>}
           </div>
         )}
 

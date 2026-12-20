@@ -5,12 +5,14 @@ import {
   Clock,
   Download,
   Edit3,
+  Eye,
   FileDown,
   FileText,
   Folder,
   FolderInput,
   FolderOpen,
   Globe,
+  Heart,
   Image as ImageIcon,
   Layers,
   LayoutGrid,
@@ -1061,6 +1063,7 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
   const [items, setItems] = useState<ShareItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [kindFilter, setKindFilter] = useState<ShareKind | 'all'>('all');
+  const [sortBy, setSortBy] = useState<'time' | 'views' | 'downloads' | 'shares' | 'likes'>('time');
   const [mineOnly, setMineOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -1149,7 +1152,7 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
 
   const loadList = useCallback(async (forceRefresh = false) => {
     const qNorm = debouncedQuery.trim();
-    const cacheKey = `${kindFilter}|${mineOnly && !!cloudUser ? cloudUser.id : 'pub'}|${qNorm}`;
+    const cacheKey = `${kindFilter}|${sortBy}|${mineOnly && !!cloudUser ? cloudUser.id : 'pub'}|${qNorm}`;
     if (forceRefresh) {
       listCacheRef.current.clear();
       detailCacheRef.current.clear();
@@ -1167,6 +1170,7 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
     try {
       const res = await api.listShareItems({
         kind: kindFilter,
+        sort: sortBy,
         q: qNorm || undefined,
         mine: mineOnly && !!cloudUser,
       }, ctrl.signal);
@@ -1184,7 +1188,38 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
         setLoading(false);
       }
     }
-  }, [kindFilter, debouncedQuery, mineOnly, cloudUser?.id]);
+  }, [kindFilter, sortBy, debouncedQuery, mineOnly, cloudUser?.id]);
+
+  const handleToggleLike = async (item: ShareItem) => {
+    if (!cloudUser) {
+      dialog.toast(tx('请先登录 Holos 账号后再点赞', 'Please sign in with Holos to like items'), 'warn');
+      onRequireAuth();
+      return;
+    }
+    try {
+      const res = await api.toggleShareLike(item.id);
+      setItems((prev) =>
+        prev.map((it) => (it.id === item.id ? { ...it, liked_by_me: res.liked, likes: res.likes } : it)),
+      );
+      setSelectedItem((prev) =>
+        prev && prev.id === item.id ? { ...prev, liked_by_me: res.liked, likes: res.likes } : prev,
+      );
+      listCacheRef.current.clear();
+    } catch (e: any) {
+      dialog.toast(e?.message || tx('点赞失败', 'Failed to like'), 'error');
+    }
+  };
+
+  const openShareAndTrack = (item: ShareItem) => {
+    setQrItem(item);
+    void api.trackShareEvent(item.id, 'share');
+    setItems((prev) =>
+      prev.map((it) => (it.id === item.id ? { ...it, shares: (it.shares ?? 0) + 1 } : it)),
+    );
+    setSelectedItem((prev) =>
+      prev && prev.id === item.id ? { ...prev, shares: (prev.shares ?? 0) + 1 } : prev,
+    );
+  };
 
   useEffect(() => {
     const forced = lastRefreshSigRef.current !== refreshSignal;
@@ -1809,6 +1844,19 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
             </div>
+            <CustomSelect
+              className="select"
+              style={{ width: 'auto', minWidth: 108, height: 32, fontSize: 12.5 }}
+              sheetTitle={tx('共享区排序', 'Sort Shared Zone')}
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as 'time' | 'views' | 'downloads' | 'shares' | 'likes')}
+            >
+              <option value="time">{tx('最新时间', 'Newest')}</option>
+              <option value="views">{tx('最多浏览', 'Most Viewed')}</option>
+              <option value="downloads">{tx('最多下载', 'Most Downloaded')}</option>
+              <option value="shares">{tx('最多分享', 'Most Shared')}</option>
+              <option value="likes">{tx('最多点赞', 'Most Liked')}</option>
+            </CustomSelect>
             <button
               type="button"
               className="btn btn-icon"
@@ -1917,7 +1965,16 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
                         <AtSign size={14} /> {tx('引用到助手', 'Reference in Chat')}
                       </button>
                     )}
-                    <button className="btn btn-sm" onClick={() => setQrItem(selectedItem)}>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${selectedItem.liked_by_me ? 'btn-primary' : ''}`}
+                      onClick={() => void handleToggleLike(selectedItem)}
+                      title={selectedItem.liked_by_me ? tx('取消点赞', 'Unlike') : tx('点赞', 'Like')}
+                    >
+                      <Heart size={14} fill={selectedItem.liked_by_me ? 'currentColor' : 'none'} />
+                      <span>{selectedItem.likes ?? 0}</span>
+                    </button>
+                    <button className="btn btn-sm" onClick={() => openShareAndTrack(selectedItem)}>
                       <QrCode size={14} /> {tx('链接 / 二维码', 'Link / QR')}
                     </button>
                     {selectedItem.kind === 'collection' || selectedItem.kind === 'book' || selectedItem.kind === 'doc' ? (
@@ -2071,7 +2128,13 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
                     <span>·</span>
                     <span>{formatBytes(selectedItem.size_bytes)}</span>
                     <span>·</span>
-                    <span>{selectedItem.kind === 'image' ? tx('下载', 'Downloads') : tx('导出', 'Exports')} {selectedItem.downloads}</span>
+                    <span><Eye size={11} style={{ verticalAlign: -1, marginRight: 2 }} />{selectedItem.views ?? 0}</span>
+                    <span>·</span>
+                    <span>{selectedItem.kind === 'image' ? tx('下载', 'DL') : tx('下载/导出', 'DL/PDF')} {selectedItem.downloads}</span>
+                    <span>·</span>
+                    <span>{tx('分享', 'Shares')} {selectedItem.shares ?? 0}</span>
+                    <span>·</span>
+                    <span>{tx('点赞', 'Likes')} {selectedItem.likes ?? 0}</span>
                     {selectedItem.kind === 'collection' && (
                       <>
                         <span>·</span>
@@ -2380,7 +2443,13 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
                     <span>·</span>
                     <span>{formatBytes(item.size_bytes)}</span>
                     <span>·</span>
-                    <span>{item.downloads} {item.kind === 'image' ? tx('次下载', 'downloads') : tx('次导出', 'exports')}</span>
+                    <span>{item.views ?? 0} {tx('浏览', 'views')}</span>
+                    <span>·</span>
+                    <span>{item.downloads} {tx('下载', 'DL')}</span>
+                    <span>·</span>
+                    <span>{item.shares ?? 0} {tx('分享', 'shares')}</span>
+                    <span>·</span>
+                    <span>{item.likes ?? 0} {tx('点赞', 'likes')}</span>
                     <span>·</span>
                     <span>{tx('{{count}} 条评论', '{{count}} comments', { count: item.comment_count ?? 0 })}</span>
                     <span>·</span>
@@ -2390,8 +2459,16 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
 
                 <div className="share-list-actions" onClick={(e) => e.stopPropagation()}>
                   <button
+                    type="button"
+                    className={`btn btn-sm ${item.liked_by_me ? 'btn-primary' : ''}`}
+                    onClick={() => void handleToggleLike(item)}
+                    title={item.liked_by_me ? tx('取消点赞', 'Unlike') : tx('点赞', 'Like')}
+                  >
+                    <Heart size={13} fill={item.liked_by_me ? 'currentColor' : 'none'} /> {item.likes ?? 0}
+                  </button>
+                  <button
                     className="btn btn-sm"
-                    onClick={() => setQrItem(item)}
+                    onClick={() => openShareAndTrack(item)}
                     title={tx('生成浏览链接或二维码', 'View link or QR code')}
                   >
                     <Link2 size={13} /> {tx('分享', 'Share')}
@@ -2493,15 +2570,23 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
                       <span>{tx('发布者：{{name}}', 'Publisher: {{name}}', { name: getPublisherName(item) })}</span>
                     </span>
                     <span>
-                      {formatBytes(item.size_bytes)} · {item.downloads} {item.kind === 'image' ? tx('下载', 'DL') : tx('导出', 'PDF')} · {item.comment_count ?? 0} {tx('评论', 'cmts')}
+                      {formatBytes(item.size_bytes)} · {item.views ?? 0} {tx('浏览', 'views')} · {item.downloads} {tx('下载', 'DL')} · {item.likes ?? 0} {tx('赞', 'likes')} · {item.comment_count ?? 0} {tx('评', 'cmts')}
                     </span>
                   </div>
                 </div>
 
                 <div className="share-card-footer" onClick={(e) => e.stopPropagation()}>
                   <button
+                    type="button"
+                    className={`btn btn-sm ${item.liked_by_me ? 'btn-primary' : ''}`}
+                    onClick={() => void handleToggleLike(item)}
+                    title={item.liked_by_me ? tx('取消点赞', 'Unlike') : tx('点赞', 'Like')}
+                  >
+                    <Heart size={13} fill={item.liked_by_me ? 'currentColor' : 'none'} /> {item.likes ?? 0}
+                  </button>
+                  <button
                     className="btn btn-sm"
-                    onClick={() => setQrItem(item)}
+                    onClick={() => openShareAndTrack(item)}
                     title={tx('生成浏览链接或二维码', 'View link or QR code')}
                   >
                     <Link2 size={13} /> {tx('分享', 'Share')}

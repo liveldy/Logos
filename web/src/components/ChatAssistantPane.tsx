@@ -48,6 +48,8 @@ import {
 import { applyAssistantMemoryCommand, buildMemoryDecksAISnapshot } from '../utils/memoryStore';
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { translateText, useI18n } from '../i18n';
+import { copyTextReliable } from '../utils/clipboard';
+import { UIVisibilityConfig } from '../utils/uiVisibility';
 import { browserLocalStore } from '../services/localStore';
 import { taskStatus } from '../utils/taskStatus';
 import { CustomSelect } from './CustomSelect';
@@ -224,6 +226,7 @@ interface Props {
   externalSessionId?: string | null;
   onConsumeExternalSession?: () => void;
   workbenchTools?: WorkbenchToolsConfig;
+  uiVis?: UIVisibilityConfig;
   onMobileBack?: () => void;
   theme: 'dark' | 'light';
 }
@@ -257,6 +260,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
   externalSessionId,
   onConsumeExternalSession,
   workbenchTools = DEFAULT_WORKBENCH_TOOLS,
+  uiVis,
   onMobileBack,
   theme,
 }) => {
@@ -1296,11 +1300,11 @@ export const ChatAssistantPane: React.FC<Props> = ({
   };
 
   const handleCopyMessage = async (id: string, content: string) => {
-    try {
-      await navigator.clipboard.writeText(content || '');
+    const ok = await copyTextReliable(content || '');
+    if (ok) {
       setCopiedId(id);
       window.setTimeout(() => setCopiedId((prev) => (prev === id ? '' : prev)), 1500);
-    } catch {
+    } else {
       dialog.toast(tx('复制失败，请手动选中复制', 'Copy failed, please copy manually'), 'error');
     }
   };
@@ -2624,15 +2628,17 @@ export const ChatAssistantPane: React.FC<Props> = ({
           placeholder={streaming ? t('chat.interjectPlaceholder') : t('chat.placeholder')}
         />
 
-        <div className="chat-composer-model-row">
-          <ModelRoutePicker
-            compact
-            ownerKey={ownerKey}
-            featureKey="assistant"
-            value={modelRoute}
-            onChange={setModelRoute}
-          />
-        </div>
+        {(!uiVis || uiVis.assistant_model_picker) && (
+          <div className="chat-composer-model-row">
+            <ModelRoutePicker
+              compact
+              ownerKey={ownerKey}
+              featureKey="assistant"
+              value={modelRoute}
+              onChange={setModelRoute}
+            />
+          </div>
+        )}
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ display: 'flex', gap: 6 }}>

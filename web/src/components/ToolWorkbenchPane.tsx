@@ -20,6 +20,7 @@ import {
   Globe,
   GraduationCap,
   History,
+  IdCard,
   Image as ImageIcon,
   MessageSquarePlus,
   Package,
@@ -38,6 +39,7 @@ import {
 import { api, DEFAULT_WORKBENCH_TOOLS, getEffectiveMetaSearchPresets, handlePDFExportDelivery, isAbortError, loadMetaSearchPrefs, localizeMetaSearchLabel, resolveArtifactUrl } from '../api';
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { translateText, useI18n } from '../i18n';
+import { getCanonicalToolName } from '../toolbox/toolNames';
 import { parseLockError } from '../services/localLock';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
 import { Book, CloudUser, DiagramReplaceSource, DocSummary, Document, FeatureModelRoute, LocalToolboxPackageStatus, LockDescriptor, MetaSearchPrefs, ToolboxCatalogItem, ToolExecutionRecord, ToolJob, ToolResult, ToolWorkbenchTab, WorkbenchToolsConfig } from '../types';
@@ -509,7 +511,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   onUninstallTool,
   onOpenToolDocs,
 }) => {
-  const { tx } = useI18n();
+  const { tx, lang } = useI18n();
   const [teachingFriendPrefill, setTeachingFriendPrefill] = useState('');
   const [collabFriendPrefill, setCollabFriendPrefill] = useState('');
   // 1. Document Converter (Import & PDF Export)
@@ -1378,6 +1380,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
       (activeTab === 'calculator' && !workbenchTools.calculator) ||
       (activeTab === 'planner' && !workbenchTools.planner) ||
       (activeTab === 'scheduler' && !workbenchTools.scheduler) ||
+      (activeTab === 'infovault' && !workbenchTools.infovault) ||
       (activeTab === 'resume' && !workbenchTools.resume) ||
       (activeTab === 'quiz' && !workbenchTools.quiz) ||
       (activeTab === 'memory' && !workbenchTools.memory) ||
@@ -1391,6 +1394,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     workbenchTools.calculator,
     workbenchTools.planner,
     workbenchTools.scheduler,
+    workbenchTools.infovault,
     workbenchTools.resume,
     workbenchTools.quiz,
     workbenchTools.memory,
@@ -1406,26 +1410,26 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           className={`btn btn-sm ${activeTab === 'doc_convert' ? 'btn-primary' : ''}`}
           onClick={() => onTabChange('doc_convert')}
         >
-          <FileText size={14} /> {tx('文档转换器', 'Doc Converter')}
+          <FileText size={14} /> {getCanonicalToolName('doc_convert', lang)}
         </button>
         <button
           className={`btn btn-sm ${activeTab === 'meta_search' ? 'btn-primary' : ''}`}
           onClick={() => onTabChange('meta_search')}
         >
-          <Globe size={14} /> {tx('聚合搜索', 'MetaSearch')}
+          <Globe size={14} /> {getCanonicalToolName('meta_search', lang)}
         </button>
         <button
           className={`btn btn-sm ${activeTab === 'diagram_render' ? 'btn-primary' : ''}`}
           onClick={() => onTabChange('diagram_render')}
         >
-          <PenTool size={14} /> {tx('科学绘图', 'Diagrams')}
+          <PenTool size={14} /> {getCanonicalToolName('diagram_render', lang)}
         </button>
         {workbenchTools.calculator && (
           <button
             className={`btn btn-sm ${activeTab === 'calculator' ? 'btn-primary' : ''}`}
             onClick={() => onTabChange('calculator')}
           >
-            <Calculator size={14} /> {tx('计算器', 'Calculator')}
+            <Calculator size={14} /> {getCanonicalToolName('calculator', lang)}
           </button>
         )}
         {workbenchTools.planner && (
@@ -1433,7 +1437,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             className={`btn btn-sm ${activeTab === 'planner' ? 'btn-primary' : ''}`}
             onClick={() => onTabChange('planner')}
           >
-            <CalendarDays size={14} /> {tx('计划表', 'Planner')}
+            <CalendarDays size={14} /> {getCanonicalToolName('planner', lang)}
           </button>
         )}
         {workbenchTools.scheduler && (
@@ -1441,7 +1445,15 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             className={`btn btn-sm ${activeTab === 'scheduler' ? 'btn-primary' : ''}`}
             onClick={() => onTabChange('scheduler')}
           >
-            <CalendarClock size={14} /> {tx('定时任务', 'Scheduler')}
+            <CalendarClock size={14} /> {getCanonicalToolName('scheduler', lang)}
+          </button>
+        )}
+        {workbenchTools.infovault && (
+          <button
+            className={`btn btn-sm ${activeTab === 'infovault' ? 'btn-primary' : ''}`}
+            onClick={() => onTabChange('infovault')}
+          >
+            <IdCard size={14} /> {getCanonicalToolName('infovault', lang)}
           </button>
         )}
         {workbenchTools.resume && (
@@ -1449,7 +1461,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             className={`btn btn-sm ${activeTab === 'resume' ? 'btn-primary' : ''}`}
             onClick={() => onTabChange('resume')}
           >
-            <ScrollText size={14} /> {tx('简历', 'Resume')}
+            <ScrollText size={14} /> {getCanonicalToolName('resume', lang)}
           </button>
         )}
         {workbenchTools.quiz && (
@@ -1457,7 +1469,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             className={`btn btn-sm ${activeTab === 'quiz' ? 'btn-primary' : ''}`}
             onClick={() => onTabChange('quiz')}
           >
-            <ClipboardCheck size={14} /> {tx('测验', 'Quiz')}
+            <ClipboardCheck size={14} /> {getCanonicalToolName('quiz', lang)}
           </button>
         )}
         {workbenchTools.memory && (
@@ -1465,7 +1477,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             className={`btn btn-sm ${activeTab === 'memory' ? 'btn-primary' : ''}`}
             onClick={() => onTabChange('memory')}
           >
-            <Brain size={14} /> {tx('记忆', 'Memory')}
+            <Brain size={14} /> {getCanonicalToolName('memory', lang)}
           </button>
         )}
         {!IS_PORTABLE_EDITION && workbenchTools.teaching && (
@@ -1473,7 +1485,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             className={`btn btn-sm ${activeTab === 'teaching' ? 'btn-primary' : ''}`}
             onClick={() => onTabChange('teaching')}
           >
-            <GraduationCap size={14} /> {tx('教学', 'Teaching')}
+            <GraduationCap size={14} /> {getCanonicalToolName('teaching', lang)}
           </button>
         )}
         {!IS_PORTABLE_EDITION && workbenchTools.collab && (
@@ -1481,20 +1493,20 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             className={`btn btn-sm ${activeTab === 'collab' ? 'btn-primary' : ''}`}
             onClick={() => onTabChange('collab')}
           >
-            <Users size={14} /> {tx('协作', 'Collab')}
+            <Users size={14} /> {getCanonicalToolName('collab', lang)}
           </button>
         )}
         <button
           className={`btn btn-sm ${activeTab === 'toolbox' ? 'btn-primary' : ''}`}
           onClick={() => onTabChange('toolbox')}
         >
-          <Package size={14} /> {tx('百宝箱', 'Toolbox')}
+          <Package size={14} /> {getCanonicalToolName('toolbox', lang)}
         </button>
         <button
           className={`btn btn-sm ${activeTab === 'history' ? 'btn-primary' : ''}`}
           onClick={() => onTabChange('history')}
         >
-          <History size={14} /> {tx('调用记录', 'History')}
+          <History size={14} /> {getCanonicalToolName('history', lang)}
         </button>
       </div>
 
@@ -2332,6 +2344,22 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
               onOpenScheduler: () => onTabChange('scheduler'),
               onSendToAssistant,
               prefill: prefillTool?.toolId === 'planner' ? prefillTool.input : undefined,
+            }}
+          />
+        )}
+
+        {workbenchTools.infovault && (visitedTools.infovault || activeTab === 'infovault') && (
+          <ToolboxPluginMount
+            toolId="infovault"
+            catalog={toolboxCatalog}
+            keepMounted
+            active={activeTab === 'infovault'}
+            onRefreshCatalog={onRefreshToolbox}
+            pluginProps={{
+              ownerKey,
+              cloudUser,
+              onSendToAssistant,
+              onOpenResume: workbenchTools.resume ? () => onTabChange('resume') : undefined,
             }}
           />
         )}

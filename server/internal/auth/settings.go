@@ -76,6 +76,7 @@ type WorkbenchToolsConfig struct {
 	Scheduler  bool `json:"scheduler"`
 	Planner    bool `json:"planner"`
 	Calculator bool `json:"calculator"`
+	InfoVault  bool `json:"infovault"`
 }
 
 func (w WorkbenchToolsConfig) ToInstalledIDs() []string {
@@ -88,6 +89,9 @@ func (w WorkbenchToolsConfig) ToInstalledIDs() []string {
 	}
 	if w.Scheduler {
 		out = append(out, "scheduler")
+	}
+	if w.InfoVault {
+		out = append(out, "infovault")
 	}
 	if w.Resume {
 		out = append(out, "resume")
@@ -127,6 +131,8 @@ func WorkbenchToolsFromInstalledIDs(ids []string) WorkbenchToolsConfig {
 			cfg.Planner = true
 		case "calculator":
 			cfg.Calculator = true
+		case "infovault":
+			cfg.InfoVault = true
 		}
 	}
 	return cfg
@@ -176,6 +182,9 @@ func ParseWorkbenchToolsMap(prefs map[string]any) WorkbenchToolsConfig {
 		if v, ok := m["calculator"].(bool); ok {
 			cfg.Calculator = v
 		}
+		if v, ok := m["infovault"].(bool); ok {
+			cfg.InfoVault = v
+		}
 	case WorkbenchToolsConfig:
 		return m
 	}
@@ -191,6 +200,7 @@ var validOptionalToolSet = map[string]bool{
 	"scheduler":  true,
 	"planner":    true,
 	"calculator": true,
+	"infovault":  true,
 }
 
 func (s *Service) ListInstalledTools(uid string) ([]string, error) {
@@ -1015,6 +1025,36 @@ func (s *Service) UpdateUserSettings(uid string, in UserSettingsUpdate) (*UserSe
 				delete(cur.Prefs, k)
 			} else if k == "model_library" {
 				cur.Prefs[k] = s.sanitizeAndEncryptModelLibrary(v, cur.Prefs["model_library"], curKey, cur.LLMBaseURL)
+			} else if k == "ui_visibility" {
+				// Deep-merge per device profile ("desktop" vs "mobile") so saving on one device never overwrites the other.
+				if incoming, ok := v.(map[string]any); ok {
+					existing, _ := cur.Prefs["ui_visibility"].(map[string]any)
+					merged := map[string]any{}
+					for ek, ev := range existing {
+						merged[ek] = ev
+					}
+					for devKey, devVal := range incoming {
+						if devKey != "desktop" && devKey != "mobile" {
+							continue
+						}
+						if dm, ok := devVal.(map[string]any); ok {
+							prevDev, _ := merged[devKey].(map[string]any)
+							nextDev := map[string]any{}
+							for pk, pv := range prevDev {
+								nextDev[pk] = pv
+							}
+							for pk, pv := range dm {
+								if pv == nil {
+									delete(nextDev, pk)
+								} else {
+									nextDev[pk] = pv
+								}
+							}
+							merged[devKey] = nextDev
+						}
+					}
+					cur.Prefs[k] = merged
+				}
 			} else {
 				cur.Prefs[k] = v
 			}

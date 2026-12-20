@@ -437,6 +437,7 @@ func (a *Assistant) BuildHolosChatTelemetryPanel() monitor.Panel {
 			COALESCE((SELECT COUNT(*) FROM chat_sessions cs WHERE cs.owner_id = e.owner_id), 0) AS sess_cnt,
 			COUNT(*) AS turn_cnt,
 			COALESCE(SUM(e.prompt_tokens), 0) AS in_tok,
+			COALESCE(SUM(e.cached_prompt_tokens), 0) AS cached_tok,
 			COALESCE(SUM(e.completion_tokens), 0) AS out_tok,
 			COALESCE(AVG(CASE WHEN e.tokens_per_sec > 0 THEN e.tokens_per_sec END), 0) AS avg_tps,
 			COALESCE(SUM(e.cost), 0) AS sum_cost,
@@ -452,7 +453,7 @@ func (a *Assistant) BuildHolosChatTelemetryPanel() monitor.Panel {
 
 	var items []monitor.PanelItem
 	var totTurns int
-	var totIn, totOut, totTools, totDur int64
+	var totIn, totCached, totOut, totTools, totDur int64
 	var totCost float64
 
 	if err == nil {
@@ -461,18 +462,26 @@ func (a *Assistant) BuildHolosChatTelemetryPanel() monitor.Panel {
 		for rows.Next() {
 			var uid, label, lastAt string
 			var sessCnt, turnCnt int
-			var inTok, outTok, sumDur, sumTools int64
+			var inTok, cachedTok, outTok, sumDur, sumTools int64
 			var avgTPS, sumCost float64
-			if rows.Scan(&uid, &label, &sessCnt, &turnCnt, &inTok, &outTok, &avgTPS, &sumCost, &sumDur, &sumTools, &lastAt) == nil {
+			if rows.Scan(&uid, &label, &sessCnt, &turnCnt, &inTok, &cachedTok, &outTok, &avgTPS, &sumCost, &sumDur, &sumTools, &lastAt) == nil {
 				totTurns += turnCnt
 				totIn += inTok
+				totCached += cachedTok
 				totOut += outTok
 				totCost += sumCost
 				totDur += sumDur
 				totTools += sumTools
 
-				sub := fmt.Sprintf("会话 %d · 轮次 %d · ↑%s / ↓%s · %.1f tok/s · 费用 ¥%.4f · 工具 %d 次",
-					sessCnt, turnCnt, compactTokCount(inTok), compactTokCount(outTok), avgTPS, sumCost, sumTools)
+				cachePct := 0.0
+				if inTok > 0 && cachedTok > 0 {
+					cachePct = float64(cachedTok) * 100.0 / float64(inTok)
+					if cachePct > 100 {
+						cachePct = 100
+					}
+				}
+				sub := fmt.Sprintf("会话 %d · 轮次 %d · ↑%s / ↓%s · 缓存 %.1f%% · %.1f tok/s · 费用 ¥%.4f · 工具 %d 次",
+					sessCnt, turnCnt, compactTokCount(inTok), compactTokCount(outTok), cachePct, avgTPS, sumCost, sumTools)
 				itemID := "user:" + uid
 				if uid == "" {
 					itemID = "user:__local__"
@@ -485,10 +494,17 @@ func (a *Assistant) BuildHolosChatTelemetryPanel() monitor.Panel {
 				})
 			}
 		}
+		totCachePct := 0.0
+		if totIn > 0 && totCached > 0 {
+			totCachePct = float64(totCached) * 100.0 / float64(totIn)
+			if totCachePct > 100 {
+				totCachePct = 100
+			}
+		}
 		items = append(items, monitor.PanelItem{
 			ID:       "__all__",
 			Title:    "全站 AI 助手用量汇总",
-			Subtitle: fmt.Sprintf("总轮次 %d · ↑%s / ↓%s · 累计费用 ¥%.4f · 耗时 %s · 工具调用 %d 次", totTurns, compactTokCount(totIn), compactTokCount(totOut), totCost, compactDur(totDur), totTools),
+			Subtitle: fmt.Sprintf("总轮次 %d · ↑%s / ↓%s · 缓存命中 %.1f%% · 累计费用 ¥%.4f · 耗时 %s · 工具调用 %d 次", totTurns, compactTokCount(totIn), compactTokCount(totOut), totCachePct, totCost, compactDur(totDur), totTools),
 			Status:   fmt.Sprintf("%d 轮", totTurns),
 		})
 		items = append(items, userItems...)

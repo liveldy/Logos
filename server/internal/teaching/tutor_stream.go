@@ -568,6 +568,14 @@ func (s *Service) StreamAITutor(
 	if c.Mode == "human_to_human" {
 		sysPrompt += "\n\n注意：当前课程为「好友 1 对 1 共学」，你是协同 AI 助教，可根据师生讨论讲解难点、绘制图示并出题，同时尊重人类教师与同学沟通的大纲安排。"
 	}
+	if s.runtimeCfg != nil {
+		tc := s.runtimeCfg.Teaching()
+		if isCoordinator && strings.TrimSpace(tc.CoordinatorPrompt) != "" {
+			sysPrompt += "\n\n## 管理员附加/自定义总控指令\n" + strings.TrimSpace(tc.CoordinatorPrompt)
+		} else if !isCoordinator && strings.TrimSpace(tc.SubAgentPrompt) != "" {
+			sysPrompt += "\n\n## 管理员附加/自定义分讲子智能体指令\n" + strings.TrimSpace(tc.SubAgentPrompt)
+		}
+	}
 	if cleanPrompt != "" && (action == "socratic" || action == "check_answer" || action == "adjust_plan") {
 		if hint := buildTeachingActionInstruction(action, cleanPrompt, activeLesson, c.Metadata); hint != "" {
 			sysPrompt += "\n\n## 本轮授课模式要求\n" + hint
@@ -648,12 +656,23 @@ func (s *Service) StreamAITutor(
 				}
 			}
 			if !isCoordinator && outRes.shouldSyncCoord {
-				shouldSyncCoord = true
-				if outRes.syncSummary != "" {
-					syncSummary = outRes.syncSummary
+				allowSync := true
+				if s.runtimeCfg != nil {
+					tc := s.runtimeCfg.Teaching()
+					if name == "teaching_report_to_coordinator" {
+						allowSync = tc.AutoSyncOnReport
+					} else if name == "teaching_handoff_lesson" {
+						allowSync = tc.AutoSyncOnHandoff
+					}
 				}
-				if outRes.syncLessonID != "" {
-					syncLessonID = outRes.syncLessonID
+				if allowSync {
+					shouldSyncCoord = true
+					if outRes.syncSummary != "" {
+						syncSummary = outRes.syncSummary
+					}
+					if outRes.syncLessonID != "" {
+						syncLessonID = outRes.syncLessonID
+					}
 				}
 			}
 			return outRes.output, true, hErr
@@ -687,6 +706,10 @@ func (s *Service) StreamAITutor(
 	if activeLesson != nil {
 		sessSuffix = "_lesson_" + activeLesson.ID
 	}
+	teachMaxRounds := 18
+	if s.runtimeCfg != nil && s.runtimeCfg.Teaching().MaxRounds >= 2 {
+		teachMaxRounds = s.runtimeCfg.Teaching().MaxRounds
+	}
 	res, runErr := s.agent.RunExternalAgent(ctx, ai.ExternalAgentRequest{
 		OwnerID:          uid,
 		SessionID:        "teach_" + courseID + sessSuffix,
@@ -695,7 +718,7 @@ func (s *Service) StreamAITutor(
 		ExcludeTools:     ai.NonTeachingAssistantToolNames(),
 		ExtraTools:       teachingControlToolsDef(),
 		ExtraToolHandler: extraHandler,
-		MaxRounds:        18,
+		MaxRounds:        teachMaxRounds,
 	}, func(evt ai.StreamEvent) {
 		if evt.Type == "delta" && emit != nil {
 			emit(evt)
@@ -1767,6 +1790,9 @@ func (s *Service) runCoordinatorSyncOnce(uid, courseID, triggerLessonID, trigger
 		firstNonEmpty(strings.TrimSpace(triggerSummary), "分讲进度与汇报已更新，请同步总纲与方案"),
 		c.SyllabusSummary, truncateRunes(c.LessonPlanMD, 900),
 		lessonsList.String(), firstNonEmpty(repBuf.String(), "暂无"), string(spJSON))
+	if s.runtimeCfg != nil && strings.TrimSpace(s.runtimeCfg.Teaching().CoordinatorSyncPrompt) != "" {
+		sysPrompt += "\n\n## 管理员附加/自定义同步指令\n" + strings.TrimSpace(s.runtimeCfg.Teaching().CoordinatorSyncPrompt)
+	}
 
 	effOv := &ai.LLMOverride{
 		Provider:      llmCfg.Provider,
@@ -1805,7 +1831,12 @@ func (s *Service) runCoordinatorSyncOnce(uid, courseID, triggerLessonID, trigger
 				return "", false, nil
 			}
 		},
-		MaxRounds: 6,
+		MaxRounds: func() int {
+			if s.runtimeCfg != nil && s.runtimeCfg.Teaching().SyncMaxRounds >= 1 {
+				return s.runtimeCfg.Teaching().SyncMaxRounds
+			}
+			return 6
+		}(),
 	}, nil)
 	if runErr != nil {
 		return runErr

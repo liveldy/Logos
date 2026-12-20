@@ -185,13 +185,24 @@ func (a *Assistant) RunExternalAgent(ctx context.Context, req ExternalAgentReque
 		}
 	}
 
+	budgetChars := 140000
+	enableCacheKey := true
+	if a.runtimeCfg != nil {
+		ac := a.runtimeCfg.Assistant()
+		if ac.CompactBudgetChars > 0 {
+			budgetChars = ac.CompactBudgetChars
+		}
+		enableCacheKey = ac.EnablePromptCacheKey
+	}
+	if enableCacheKey && strings.TrimSpace(req.SessionID) != "" {
+		loopCtx = WithPromptCacheKey(loopCtx, derivePromptCacheKey(req.OwnerID, req.SessionID))
+	}
+
 	for round := 0; round < maxRounds; round++ {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		if round >= 4 {
-			oaiMsgs = compactOaiToolHistory(oaiMsgs, 6)
-		}
+		oaiMsgs = compactOaiToolHistoryIfNeeded(oaiMsgs, budgetChars, 10)
 
 		needRoundSeparator := round > 0 && visibleOut.Len() > 0 && !strings.HasSuffix(visibleOut.String(), "\n")
 		roundStreamEmit := func(evt StreamEvent) {

@@ -19,9 +19,11 @@ import (
 	"logos-server/internal/auth"
 	"logos-server/internal/config"
 	"logos-server/internal/db"
+	"logos-server/internal/infovault"
 	"logos-server/internal/kb"
 	"logos-server/internal/monitor"
 	"logos-server/internal/ops"
+	"logos-server/internal/runtimecfg"
 	"logos-server/internal/scheduler"
 	"logos-server/internal/share"
 	"logos-server/internal/tools"
@@ -192,6 +194,12 @@ func main() {
 	opsCtrl.SetCounters(asst.ActiveRunCount, convJobs.ActiveJobCount)
 
 	// Report live telemetry, OAuth redirects & Shared Zone moderation panels to Holos Monitor.
+	var srv *api.Server
+	runtimeCfg := runtimecfg.NewManager(store)
+	infoVaultSvc := infovault.NewService(store)
+	asst.SetRuntimeConfig(runtimeCfg)
+	asst.SetInfoVaultService(infoVaultSvc)
+
 	holosCtrl := monitor.StartHolosReporter(ctx, cfg, store, api.CurrentAppVersion, func(mCtx context.Context) monitor.MetricsSnapshot {
 		ms := monitor.MetricsSnapshot{
 			PythonWorkerUp: pyWorker.Healthy(mCtx),
@@ -306,6 +314,9 @@ func main() {
 			})
 		}
 		panels = append(panels, opsCtrl.BuildHolosPanel(), reg.BuildEnginesHolosPanel(), reg.BuildHolosPanel(), asst.BuildHolosChatTelemetryPanel())
+		if srv != nil {
+			panels = append(panels, srv.BuildHolosRuntimeConfigPanels()...)
+		}
 		ms.HolosPanels = panels
 		ms.UserAccounts = api.CollectHolosUserAccounts(store, authSvc, 100)
 		return ms
@@ -321,7 +332,9 @@ func main() {
 		holosCtrl.SyncNow()
 	})
 
-	srv := api.NewServer(cfg, authSvc, kbMgr, shareMgr, holosCtrl, reg, asst, pyWorker, pdfExporter, bus, webDir)
+	srv = api.NewServer(cfg, authSvc, kbMgr, shareMgr, holosCtrl, reg, asst, pyWorker, pdfExporter, bus, webDir)
+	srv.SetRuntimeConfig(runtimeCfg)
+	srv.SetInfoVaultService(infoVaultSvc)
 	holosCtrl.SetEntriesBuilder(srv.BuildAppCenterEntries)
 	srv.SetAuditLogger(auditLogger)
 	srv.SetConvertJobManager(convJobs)

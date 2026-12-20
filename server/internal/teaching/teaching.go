@@ -16,6 +16,7 @@ import (
 	"logos-server/internal/auth"
 	"logos-server/internal/db"
 	"logos-server/internal/kb"
+	"logos-server/internal/runtimecfg"
 	"logos-server/internal/social"
 	"logos-server/internal/tools"
 )
@@ -126,6 +127,7 @@ type Service struct {
 	client             *http.Client
 	allowArchivedTools func(uid string) bool
 	llmResolver        func(uid string, ov *ai.LLMOverride) auth.ResolvedLLM
+	runtimeCfg         *runtimecfg.Manager
 	coordSyncMu        sync.Mutex
 	coordSyncBusy      map[string]bool
 	coordSyncPend      map[string]coordSyncPending
@@ -153,6 +155,10 @@ func (s *Service) SetArchivePolicyResolver(fn func(uid string) bool) {
 
 func (s *Service) SetLLMResolver(fn func(uid string, ov *ai.LLMOverride) auth.ResolvedLLM) {
 	s.llmResolver = fn
+}
+
+func (s *Service) SetRuntimeConfig(mgr *runtimecfg.Manager) {
+	s.runtimeCfg = mgr
 }
 
 func (s *Service) isArchivedToolsAllowed(uid string) bool {

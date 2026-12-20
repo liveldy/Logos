@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -24,8 +26,10 @@ import (
 	"logos-server/internal/auth"
 	"logos-server/internal/config"
 	"logos-server/internal/db"
+	"logos-server/internal/infovault"
 	"logos-server/internal/kb"
 	"logos-server/internal/locks"
+	"logos-server/internal/runtimecfg"
 	"logos-server/internal/scheduler"
 	"logos-server/internal/tools"
 )
@@ -147,6 +151,8 @@ type Assistant struct {
 	archResolver func(ownerID string) auth.ArchivePolicy
 	schedBinder  func(ownerID, docID string, item tools.PlanItem) (string, error)
 	schedulerSvc *scheduler.Service
+	infoVaultSvc *infovault.Service
+	runtimeCfg   *runtimecfg.Manager
 	pyWorker     *tools.PyWorker
 	registry     *tools.Registry
 	audit       *audit.Logger
@@ -226,6 +232,34 @@ func (a *Assistant) SetAuditLogger(l *audit.Logger) {
 
 func (a *Assistant) SetEventHook(fn func(ownerID, evtType string, payload any)) {
 	a.eventHook = fn
+}
+
+func (a *Assistant) SetRuntimeConfig(mgr *runtimecfg.Manager) {
+	a.runtimeCfg = mgr
+}
+
+type promptCacheCtxKey string
+
+const promptCacheKeyCtx promptCacheCtxKey = "logos_prompt_cache_key"
+
+func WithPromptCacheKey(ctx context.Context, key string) context.Context {
+	if strings.TrimSpace(key) == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, promptCacheKeyCtx, strings.TrimSpace(key))
+}
+
+func promptCacheKeyFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	v, _ := ctx.Value(promptCacheKeyCtx).(string)
+	return strings.TrimSpace(v)
+}
+
+func derivePromptCacheKey(ownerID, sessionID string) string {
+	sum := sha256.Sum256([]byte("logos-pcache-v1:" + ownerID + ":" + sessionID))
+	return "logos_" + hex.EncodeToString(sum[:12])
 }
 
 func (a *Assistant) markStaleRunsInterrupted() {
@@ -1837,7 +1871,22 @@ func (a *Assistant) executeChatSession(
 		emit(evt)
 	}
 
-	const maxAgentRounds = 64
+	maxAgentRounds := 64
+	compactBudgetChars := 140000
+	enableCacheKey := true
+	if a.runtimeCfg != nil {
+		ac := a.runtimeCfg.Assistant()
+		if ac.MaxAgentRounds >= 4 {
+			maxAgentRounds = ac.MaxAgentRounds
+		}
+		if ac.CompactBudgetChars >= 20000 {
+			compactBudgetChars = ac.CompactBudgetChars
+		}
+		enableCacheKey = ac.EnablePromptCacheKey
+	}
+	if enableCacheKey && sess.ID != "" {
+		loopCtx = WithPromptCacheKey(loopCtx, derivePromptCacheKey(ownerID, sess.ID))
+	}
 	continuations := 0
 	reachedRoundCap := false
 	for round := 0; round < maxAgentRounds; round++ {
@@ -1846,9 +1895,8 @@ func (a *Assistant) executeChatSession(
 			break
 		}
 		flushInterjections()
-		if round >= 4 {
-			oaiMsgs = compactOaiToolHistory(oaiMsgs, 6)
-		}
+		// Epoch-based compaction: preserve prefix byte-for-byte while under budget so KV prompt cache hits stay high.
+		oaiMsgs = compactOaiToolHistoryIfNeeded(oaiMsgs, compactBudgetChars, 10)
 		deltaText, deltaReason, roundCalls, finishReason, usage, err := a.streamOneTurnWithRetry(loopCtx, &snap, oaiMsgs, toolsDef, segEmit)
 		if err != nil && usedNativeVision && round == 0 && deltaText == "" && deltaReason == "" && len(roundCalls) == 0 && strings.Contains(err.Error(), "LLM API HTTP 400") {
 			// Upstream endpoint/model rejected native image_url; fall back to text + diagram/doc tools seamlessly.
@@ -1942,7 +1990,7 @@ func (a *Assistant) executeChatSession(
 			oaiMsgs = append(oaiMsgs, map[string]any{
 				"role":         "tool",
 				"tool_call_id": tc.ID,
-				"content":      toolOutStr,
+				"content":      capFreshToolOutput(tc.Name, toolOutStr),
 			})
 		}
 		if loopErr != nil {
@@ -2383,6 +2431,53 @@ func (a *Assistant) lookupCachedLocalDoc(ownerID, sessionID, target string) (Loc
 	return LocalDocRef{}, false
 }
 
+func estimateOaiMsgsChars(oaiMsgs []map[string]any) int {
+	total := 0
+	for _, m := range oaiMsgs {
+		switch c := m["content"].(type) {
+		case string:
+			total += utf8.RuneCountInString(c)
+		default:
+			if raw, err := json.Marshal(c); err == nil {
+				total += len(raw)
+			}
+		}
+	}
+	return total
+}
+
+// compactOaiToolHistoryIfNeeded only compacts when total chars exceed budgetChars, preventing per-round KV cache invalidation.
+func compactOaiToolHistoryIfNeeded(oaiMsgs []map[string]any, budgetChars, keepRecentToolMsgs int) []map[string]any {
+	if budgetChars <= 0 {
+		budgetChars = 140000
+	}
+	if estimateOaiMsgsChars(oaiMsgs) <= budgetChars {
+		return oaiMsgs
+	}
+	return compactOaiToolHistory(oaiMsgs, keepRecentToolMsgs)
+}
+
+func capFreshToolOutput(toolName, raw string) string {
+	isDocReader := toolName == "kb_read" || toolName == "share_read" || toolName == "workspace_read_file" || toolName == "doc_convert"
+	limit := 28000
+	headLen := 14000
+	tailLen := 6000
+	if isDocReader {
+		limit = 48000
+		headLen = 28000
+		tailLen = 10000
+	}
+	runes := []rune(raw)
+	if len(runes) <= limit {
+		return raw
+	}
+	hint := "结果过长已做首尾截断，如需更多请缩小查询范围或分段读取"
+	if isDocReader {
+		hint = fmt.Sprintf("如需完整细节请用 %s 按 offset/limit 分段续读", toolName)
+	}
+	return fmt.Sprintf("%s\n... [单次工具输出超长已于写入时固定截断，原长 %d 字符，%s] ...\n%s", string(runes[:headLen]), len(runes), hint, string(runes[len(runes)-tailLen:]))
+}
+
 // compactOaiToolHistory trims oversized tool outputs from earlier rounds so long multi-step tasks stay within context limits while preserving document-reading fidelity.
 func compactOaiToolHistory(oaiMsgs []map[string]any, keepRecentToolMsgs int) []map[string]any {
 	if keepRecentToolMsgs < 10 {
@@ -2669,6 +2764,11 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID 
 	} else {
 		extraToolLines += "\n   - 定时任务（scheduler）：【当前尚未在百宝箱安装】可通过百宝箱安装「scheduler」设定提醒与自动化任务。"
 	}
+	if wb.InfoVault {
+		extraToolLines += "\n   - 信息匣（infovault_get / infovault_upsert_section / infovault_delete_section / infovault_upsert_item / infovault_delete_item）：【当前已在百宝箱安装】用于安全管理个人资料、卡片与证件、证书与奖项；若用户已设密码且当前处于锁定状态，请先提示用户在工作台解锁。"
+	} else {
+		extraToolLines += "\n   - 信息匣（infovault）：【当前尚未在百宝箱安装】可通过百宝箱安装「infovault」安全管理个人信息与证件。"
+	}
 	friendLine := ""
 	if a.socialMgr != nil && ownerID != "" && !strings.HasPrefix(ownerID, "client_") {
 		friendLine = "\n   - 好友交互工具（friends_list / friends_search / friends_send_request / friends_respond_request / friends_manage / friends_get_messages / friends_send_message）：你可以帮用户查找或添加好友、处理好友申请、设置好友备注/管理好友列表，查看好友历史聊天以及使用 `friends_send_message` 发送支持 Logos Markdown 与 LaTeX 格式的消息（接收方会看到「Logos AI 助手」明确代发标识）。"
@@ -2707,7 +2807,30 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID 
 			break
 		}
 	}
-	sysPrompt += buildCustomRulesAndSkillsSection(opts.GlobalPrompt, opts.Skills, latestUserText)
+	if a.runtimeCfg != nil {
+		ac := a.runtimeCfg.Assistant()
+		if strings.TrimSpace(ac.SystemPromptOverride) != "" {
+			sysPrompt = strings.TrimSpace(ac.SystemPromptOverride)
+		}
+		if strings.TrimSpace(ac.ToolUsageGuide) != "" {
+			sysPrompt += "\n\n[管理员附加工具调用与行为规范]:\n" + strings.TrimSpace(ac.ToolUsageGuide)
+		}
+	}
+	// Keep system prompt prefix 100% static across turns (triggered /skill instructions move to the latest user turn).
+	sysPrompt += buildStaticRulesAndSkillsSection(opts.GlobalPrompt, opts.Skills)
+	triggeredSkillNote := buildTriggeredSkillsNote(opts.Skills, latestUserText)
+
+	effInlineDocLimit := inlineDocRefLimit
+	effInlineShareLimit := inlineShareDocLimit
+	if a.runtimeCfg != nil {
+		appC := a.runtimeCfg.AppInternal()
+		if appC.InlineDocRefLimit >= 2000 {
+			effInlineDocLimit = appC.InlineDocRefLimit
+		}
+		if appC.InlineShareDocLimit >= 2000 {
+			effInlineShareLimit = appC.InlineShareDocLimit
+		}
+	}
 
 	msgs := []map[string]any{
 		{"role": "system", "content": sysPrompt},
@@ -2736,8 +2859,8 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID 
 			if m.Role == "assistant" && strings.TrimSpace(content) == "" {
 				continue
 			}
-			// Preserve uploaded file context across earlier historical turns so follow-ups retain exact file paths.
-			if m.Role == "user" && i < len(history)-1 && m.Metadata != nil {
+			// Keep historical user turn formatting byte-for-byte consistent across turns so prefix KV caching stays intact.
+			if m.Role == "user" && m.Metadata != nil {
 				var pastPaths []string
 				switch rawAtts := m.Metadata["attachments"].(type) {
 				case []string:
@@ -2755,13 +2878,16 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID 
 						}
 					}
 				}
-				if len(pastPaths) > 0 {
+				if len(pastPaths) > 0 && i < len(history)-1 {
 					content += "\n\n[该轮随附文件真实路径]: " + strings.Join(pastPaths, ", ")
 				}
 			}
 			var imgParts []map[string]any
 			if i == len(history)-1 && m.Role == "user" {
 				var ctxExtra strings.Builder
+				if triggeredSkillNote != "" {
+					ctxExtra.WriteString(triggeredSkillNote)
+				}
 				if len(sessionFiles) > 0 {
 					ctxExtra.WriteString("\n\n[当前对话已保留文件清单（全部中间产物与输出文件均已随本对话持久化保存，调用 doc_convert / image_to_diagram 等工具时必须使用下列真实 file_path，切勿使用 /mnt/data/ 等虚构路径）]:")
 					for _, sf := range sessionFiles {
@@ -2774,7 +2900,7 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID 
 				}
 				for _, ref := range docRefs {
 					if d, err := a.kbMgr.GetDocForWithPolicy(ownerID, ref, archPolicy.AllowReference); err == nil {
-						sl := sliceMarkdownWithCursor(d.Content, 0, inlineDocRefLimit, 0, 0)
+						sl := sliceMarkdownWithCursor(d.Content, 0, effInlineDocLimit, 0, 0)
 						truncNote := ""
 						if sl.HasMore && sl.NextOffset != nil {
 							truncNote = fmt.Sprintf("\n（以上为第 1~%d 字预览，全文共 %d 字；请务必调用 kb_read(target=%q, offset=%d) 读取其余全部内容，切勿遗漏。）", sl.ReturnedEnd, sl.TotalChars, d.ID, *sl.NextOffset)
@@ -2786,7 +2912,7 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID 
 						if ld.Locked {
 							ctxExtra.WriteString(fmt.Sprintf("\n\n[引用本地知识库文档《%s》(%s, id=%s) 已设置密码锁定 — 如需读取内容，请调用 kb_read(target=%q) 触发本地安全密码解锁弹窗（验证后 1 小时内免密）]", ld.Title, ld.Path, ld.ID, ld.ID))
 						} else {
-							sl := sliceMarkdownWithCursor(ld.Content, 0, inlineDocRefLimit, 0, 0)
+							sl := sliceMarkdownWithCursor(ld.Content, 0, effInlineDocLimit, 0, 0)
 							truncNote := ""
 							if sl.HasMore && sl.NextOffset != nil {
 								truncNote = fmt.Sprintf("\n（以上为第 1~%d 字预览，全文共 %d 字；请调用 kb_read(target=%q, offset=%d) 读取其余全部内容，切勿遗漏。）", sl.ReturnedEnd, sl.TotalChars, ld.ID, *sl.NextOffset)
@@ -2803,7 +2929,7 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID 
 						}
 						switch itemCtx.Kind {
 						case "doc":
-							sl := sliceMarkdownWithCursor(itemCtx.Content, 0, inlineShareDocLimit, 0, 0)
+							sl := sliceMarkdownWithCursor(itemCtx.Content, 0, effInlineShareLimit, 0, 0)
 							truncNote := ""
 							if sl.HasMore && sl.NextOffset != nil {
 								truncNote = fmt.Sprintf("\n（以上为第 1~%d 字，全文共 %d 字；请调用 share_read(share_id=%q, offset=%d) 续读全文。）", sl.ReturnedEnd, sl.TotalChars, itemCtx.ID, *sl.NextOffset)
@@ -3234,6 +3360,28 @@ func (a *Assistant) assistantToolsForWorkbench(ownerID string, wb WorkbenchTools
 	if wb.Scheduler {
 		out = append(out, schedulerAssistantToolsDef()...)
 	}
+	if wb.InfoVault && a.infoVaultSvc != nil {
+		out = append(out, infovaultToolsDef()...)
+	}
+	if a.runtimeCfg != nil {
+		disabled := a.runtimeCfg.Assistant().DisabledTools
+		if len(disabled) > 0 {
+			disSet := make(map[string]bool, len(disabled))
+			for _, dn := range disabled {
+				disSet[strings.TrimSpace(dn)] = true
+			}
+			filtered := make([]map[string]any, 0, len(out))
+			for _, t := range out {
+				if fn, ok := t["function"].(map[string]any); ok {
+					if nm, _ := fn["name"].(string); disSet[nm] {
+						continue
+					}
+				}
+				filtered = append(filtered, t)
+			}
+			out = filtered
+		}
+	}
 	return out
 }
 
@@ -3285,6 +3433,16 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 	if strings.HasPrefix(name, "scheduler_") {
 		outStr, res, err := a.executeSchedulerTool(ctx, ownerID, name, argsJSON, emit)
 		return outStr, res, nil, err
+	}
+	if isInfoVaultToolName(name) {
+		if !wb.InfoVault {
+			return "", nil, nil, fmt.Errorf("当前尚未在「百宝箱」安装「信息匣」，请用户先在百宝箱安装（或由助手调用 toolbox_install 安装 infovault）后再调用")
+		}
+		outStr, err := a.handleInfoVaultToolCall(ownerID, name, argsJSON)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		return outStr, &tools.Result{OK: true, ToolID: name, Summary: "信息匣操作已完成"}, nil, nil
 	}
 	archPolicy, hasAP := auth.ArchivePolicyFromContext(ctx)
 	if !hasAP {
@@ -4076,15 +4234,51 @@ func (a *Assistant) streamOneTurn(
 	emit func(StreamEvent),
 ) (string, string, []ToolCallRecord, string, streamUsage, error) {
 	endpoint := strings.TrimRight(snap.LLMBaseURL, "/") + "/chat/completions"
-	doRequest := func(includeUsage, includeThinking bool) (*http.Response, func(), error) {
+	cacheKey := promptCacheKeyFromContext(ctx)
+	lowerBase := strings.ToLower(snap.LLMBaseURL)
+	useCacheControl := strings.Contains(lowerBase, "openrouter.ai") || strings.Contains(lowerBase, "anthropic.com")
+	buildCachedMessages := func(enableCC bool) []map[string]any {
+		if !enableCC || len(messages) == 0 {
+			return messages
+		}
+		cloned := make([]map[string]any, len(messages))
+		copy(cloned, messages)
+		if role, _ := cloned[0]["role"].(string); role == "system" {
+			if txt, ok := cloned[0]["content"].(string); ok && len(txt) > 512 {
+				sysClone := make(map[string]any, len(cloned[0]))
+				for k, v := range cloned[0] {
+					sysClone[k] = v
+				}
+				sysClone["content"] = []map[string]any{
+					{
+						"type":          "text",
+						"text":          txt,
+						"cache_control": map[string]string{"type": "ephemeral"},
+					},
+				}
+				cloned[0] = sysClone
+			}
+		}
+		return cloned
+	}
+	doRequest := func(includeUsage, includeThinking, includeCacheHints bool) (*http.Response, func(), error) {
+		tempVal := snap.Temperature
+		if a.runtimeCfg != nil {
+			if dt := a.runtimeCfg.Assistant().DefaultTemperature; dt != nil && *dt >= 0 && *dt <= 2 {
+				tempVal = *dt
+			}
+		}
 		reqBody := map[string]any{
 			"model":       snap.LLMModel,
-			"messages":    messages,
-			"temperature": snap.Temperature,
+			"messages":    buildCachedMessages(includeCacheHints && useCacheControl),
+			"temperature": tempVal,
 			"stream":      true,
 		}
 		if includeUsage {
 			reqBody["stream_options"] = map[string]any{"include_usage": true}
+		}
+		if includeCacheHints && cacheKey != "" && !useCacheControl {
+			reqBody["prompt_cache_key"] = cacheKey
 		}
 		if includeThinking {
 			tools.ApplyThinkingToPayload(reqBody, snap.LLMBaseURL, snap.LLMModel, snap.ThinkingLevel)
@@ -4108,12 +4302,16 @@ func (a *Assistant) streamOneTurn(
 	}
 
 	wantThinking := tools.NormalizeThinkingLevel(snap.ThinkingLevel) != "" && tools.NormalizeThinkingLevel(snap.ThinkingLevel) != "auto"
-	resp, releaseSlot, err := doRequest(true, true)
+	wantCacheHints := cacheKey != "" || useCacheControl
+	resp, releaseSlot, err := doRequest(true, true, wantCacheHints)
+	if err != nil && strings.Contains(err.Error(), "LLM API HTTP 400") && wantCacheHints {
+		resp, releaseSlot, err = doRequest(true, true, false)
+	}
 	if err != nil && strings.Contains(err.Error(), "LLM API HTTP 400") && wantThinking {
-		resp, releaseSlot, err = doRequest(true, false)
+		resp, releaseSlot, err = doRequest(true, false, false)
 	}
 	if err != nil && strings.Contains(err.Error(), "LLM API HTTP 400") {
-		resp, releaseSlot, err = doRequest(false, false)
+		resp, releaseSlot, err = doRequest(false, false, false)
 	}
 	if err != nil {
 		return "", "", nil, "", streamUsage{}, err

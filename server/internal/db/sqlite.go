@@ -565,6 +565,8 @@ func migrate(db *sql.DB) error {
 		`ALTER TABLE users ADD COLUMN holos_role TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE users ADD COLUMN holos_is_admin INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE users ADD COLUMN holos_is_top_admin INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE share_items ADD COLUMN share_count INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE share_items ADD COLUMN like_count INTEGER NOT NULL DEFAULT 0`,
 	} {
 		_, _ = db.Exec(alt)
 	}
@@ -585,6 +587,19 @@ func migrate(db *sql.DB) error {
 			PRIMARY KEY (owner_id, target_kind, target_key)
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_unlock_cooldowns_exp ON unlock_cooldowns(owner_id, unlocked_until);`,
+		`CREATE TABLE IF NOT EXISTS share_likes (
+			share_id TEXT NOT NULL,
+			user_id TEXT NOT NULL,
+			created_at DATETIME NOT NULL,
+			PRIMARY KEY (share_id, user_id)
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_share_likes_user ON share_likes(user_id, share_id);`,
+		`CREATE TABLE IF NOT EXISTS user_infovaults (
+			owner_id TEXT PRIMARY KEY,
+			data_json TEXT NOT NULL,
+			password_hash TEXT NOT NULL DEFAULT '',
+			updated_at DATETIME NOT NULL
+		);`,
 		`CREATE TABLE IF NOT EXISTS scheduler_tasks (
 			id TEXT PRIMARY KEY,
 			owner_id TEXT NOT NULL,

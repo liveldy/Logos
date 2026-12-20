@@ -23,6 +23,14 @@ import {
   Wrench,
 } from 'lucide-react';
 import logosIcon from './assets/logos.png';
+import { beginGlobalLoading, endGlobalLoading, GlobalLoadingOverlay } from './components/GlobalLoadingOverlay';
+import {
+  detectUIDeviceProfile,
+  extractAccountUIVisibility,
+  loadLocalUIVisibility,
+  saveLocalUIVisibility,
+  UIVisibilityConfig,
+} from './utils/uiVisibility';
 import {
   api,
   clearHolosOAuthTx,
@@ -315,6 +323,8 @@ export const App: React.FC = () => {
   const [appBooting, setAppBooting] = useState(true);
   const [cloudUser, setCloudUser] = useState<CloudUser | null>(null);
   const [syncedSplitPct, setSyncedSplitPct] = useState<number | undefined>(undefined);
+  const uiDeviceProfile = detectUIDeviceProfile();
+  const [uiVis, setUiVis] = useState<UIVisibilityConfig>(() => loadLocalUIVisibility('guest', detectUIDeviceProfile()));
 
   const [prefillTool, setPrefillTool] = useState<{
     toolId: string;
@@ -468,6 +478,13 @@ export const App: React.FC = () => {
       setArchivePolicy(nextArch);
       const nextRp = loadReadingPrefs(us.prefs, u.id);
       saveLocalReadingPrefs(nextRp, u.id);
+      const nextUiVis = extractAccountUIVisibility(us.prefs, uiDeviceProfile);
+      if (nextUiVis) {
+        saveLocalUIVisibility(u.id, uiDeviceProfile, nextUiVis);
+        setUiVis(nextUiVis);
+      } else {
+        setUiVis(loadLocalUIVisibility(u.id, uiDeviceProfile));
+      }
       setReadingPrefs(nextRp);
       if (typeof us.prefs.assistant_global_prompt === 'string') {
         saveLocalAssistantGlobalPrompt(us.prefs.assistant_global_prompt, u.id);
@@ -1164,6 +1181,7 @@ export const App: React.FC = () => {
     }
 
     let fresh: Document | null = null;
+    const loadTok = beginGlobalLoading(tx('正在加载文档…', 'Loading document…'), 150);
     try {
       fresh = await loadDocContent({ id, storage }, ctrl.signal, true);
     } catch (e) {
@@ -1172,6 +1190,8 @@ export const App: React.FC = () => {
         return;
       }
       return;
+    } finally {
+      endGlobalLoading(loadTok);
     }
     if (docSelectSeqRef.current !== seq || ctrl.signal.aborted || !fresh) {
       return;
@@ -1842,8 +1862,12 @@ export const App: React.FC = () => {
             parsed.type === 'collab_updated' ||
             parsed.type === 'toolbox_changed' ||
             parsed.type === 'scheduler_alert' ||
-            parsed.type === 'scheduler_updated'
+            parsed.type === 'scheduler_updated' ||
+            parsed.type === 'infovault_updated'
           ) {
+            if (parsed.type === 'infovault_updated') {
+              window.dispatchEvent(new CustomEvent('logos:infovault-updated', { detail: parsed.data }));
+            }
             if (parsed.type === 'toolbox_changed') {
               void refreshToolboxCatalog(true);
             }
@@ -4162,6 +4186,12 @@ export const App: React.FC = () => {
           )}
           <KnowledgeSidebar
             collections={collections}
+            uiVis={uiVis}
+            onRefreshKB={() => {
+              void refreshCollections();
+              void refreshBooks();
+              void refreshDocs();
+            }}
             books={books}
             docs={docs}
             activeId={activeDoc?.id || ''}
@@ -4294,6 +4324,7 @@ export const App: React.FC = () => {
             <div className={`center-pane-slot ${centerMode === 'kb' ? 'is-active' : 'is-hidden'}`} aria-hidden={centerMode !== 'kb'}>
               <KnowledgeEditorPane
                 doc={activeDoc}
+                uiVis={uiVis}
                 books={books}
                 allDocs={docs}
                 accountKey={cloudUser?.id || 'guest'}
@@ -4606,6 +4637,7 @@ export const App: React.FC = () => {
           aria-hidden={rightCollapsed}
         >
           <ChatAssistantPane
+            uiVis={uiVis}
             shareRefs={IS_PORTABLE_EDITION ? [] : shareRefs}
             onAddShareRef={IS_PORTABLE_EDITION ? undefined : handleAddShareRef}
             onRemoveShareRef={IS_PORTABLE_EDITION ? undefined : handleRemoveShareRef}
@@ -4751,9 +4783,11 @@ export const App: React.FC = () => {
           onReconnected={() => void initialLoad()}
           onSettingsSynced={(us) => {
             if (cloudUser) applyAccountSettings(cloudUser, us);
+            else setUiVis(loadLocalUIVisibility('guest', uiDeviceProfile));
           }}
         />
       )}
+      <GlobalLoadingOverlay />
 
       {!IS_PORTABLE_EDITION && showMembership && (
         <MembershipModal

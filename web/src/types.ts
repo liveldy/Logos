@@ -641,6 +641,7 @@ export type ToolWorkbenchTab =
   | 'calculator'
   | 'planner'
   | 'scheduler'
+  | 'infovault'
   | 'resume'
   | 'quiz'
   | 'memory'
@@ -737,7 +738,11 @@ export interface ShareItem {
   source_collection_id?: string;
   source_book_id?: string;
   source_doc_id?: string;
+  views?: number;
   downloads: number;
+  shares?: number;
+  likes?: number;
+  liked_by_me?: boolean;
   created_at: string;
   updated_at: string;
   content?: string;
@@ -782,6 +787,7 @@ export interface WorkbenchToolsConfig {
   calculator: boolean;
   planner: boolean;
   scheduler: boolean;
+  infovault: boolean;
   resume: boolean;
   quiz: boolean;
   memory: boolean;

@@ -2,6 +2,7 @@ import type React from 'react';
 import CalculatorPlugin from '../toolbox-plugins/calculator';
 import PlannerPlugin from '../toolbox-plugins/planner';
 import SchedulerPlugin from '../toolbox-plugins/scheduler';
+import InfoVaultPlugin from '../toolbox-plugins/infovault';
 import ResumePlugin from '../toolbox-plugins/resume';
 import QuizPlugin from '../toolbox-plugins/quiz';
 import MemoryPlugin from '../toolbox-plugins/memory';
@@ -11,6 +12,7 @@ const builtinPortablePlugins: Record<string, React.ComponentType<any>> = {
   calculator: CalculatorPlugin,
   planner: PlannerPlugin,
   scheduler: SchedulerPlugin,
+  infovault: InfoVaultPlugin,
   resume: ResumePlugin,
   quiz: QuizPlugin,
   memory: MemoryPlugin,

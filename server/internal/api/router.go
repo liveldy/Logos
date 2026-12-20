@@ -28,9 +28,11 @@ import (
 	"logos-server/internal/collab"
 	"logos-server/internal/config"
 	"logos-server/internal/kb"
+	"logos-server/internal/infovault"
 	"logos-server/internal/locks"
 	"logos-server/internal/monitor"
 	"logos-server/internal/ops"
+	"logos-server/internal/runtimecfg"
 	"logos-server/internal/scheduler"
 	"logos-server/internal/share"
 	"logos-server/internal/social"
@@ -92,6 +94,8 @@ type Server struct {
 	pyWorker    *tools.PyWorker
 	pdfExporter *tools.PDFExporter
 	schedSvc    *scheduler.Service
+	infoVaultSvc *infovault.Service
+	runtimeCfg  *runtimecfg.Manager
 	bus         *Broadcaster
 	webDir      string
 
@@ -139,6 +143,23 @@ func (s *Server) SetConvertJobManager(m *tools.ConvertJobManager) {
 
 func (s *Server) SetOpsController(c *ops.MaintenanceController) {
 	s.opsCtrl = c
+}
+
+func (s *Server) SetRuntimeConfig(m *runtimecfg.Manager) {
+	s.runtimeCfg = m
+	if s.assistant != nil {
+		s.assistant.SetRuntimeConfig(m)
+	}
+	if s.teachSvc != nil {
+		s.teachSvc.SetRuntimeConfig(m)
+	}
+}
+
+func (s *Server) SetInfoVaultService(svc *infovault.Service) {
+	s.infoVaultSvc = svc
+	if s.assistant != nil {
+		s.assistant.SetInfoVaultService(svc)
+	}
 }
 
 func (s *Server) SetBackgroundContext(ctx context.Context) {
@@ -206,7 +227,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.0.4"
+const CurrentAppVersion = "2.1.0"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -363,8 +384,18 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/share/items/{id}/comments", s.handleListShareComments)
 	mux.HandleFunc("POST /api/share/items/{id}/comments", s.handleCreateShareComment)
 	mux.HandleFunc("DELETE /api/share/items/{id}/comments/{commentId}", s.handleDeleteShareComment)
+	mux.HandleFunc("POST /api/share/items/{id}/like", s.handleToggleShareLike)
+	mux.HandleFunc("POST /api/share/items/{id}/track", s.handleTrackShareEvent)
+	mux.HandleFunc("GET /api/infovault", s.handleGetInfoVault)
+	mux.HandleFunc("PUT /api/infovault", s.handleSaveInfoVault)
+	mux.HandleFunc("POST /api/infovault/unlock", s.handleUnlockInfoVault)
+	mux.HandleFunc("POST /api/infovault/password", s.handleSetInfoVaultPassword)
+	mux.HandleFunc("DELETE /api/infovault/password", s.handleRemoveInfoVaultPassword)
+	mux.HandleFunc("POST /api/infovault/lock", s.handleLockInfoVault)
 	mux.HandleFunc("GET /api/holos/app-center", s.handleHolosAppCenter)
 	mux.HandleFunc("POST /api/holos/actions", s.handleHolosAction)
+	mux.HandleFunc("GET /api/holos/configs/{key}", s.handleHolosGetRuntimeConfig)
+	mux.HandleFunc("PUT /api/holos/configs/{key}", s.handleHolosUpdateRuntimeConfig)
 	mux.HandleFunc("GET /api/holos/shares", s.handleHolosListShares)
 	mux.HandleFunc("GET /api/holos/shares/{id}", s.handleHolosGetShare)
 	mux.HandleFunc("PUT /api/holos/shares/{id}", s.handleHolosUpdateShare)
@@ -1737,7 +1768,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.3.4"
+	portableVer := "1.4.0"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1746,7 +1777,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 记忆工具专用输入法键盘重构：采用等宽网格与更大触控热区布局，解决移动端按键偏小及宽窄不一导致的误触问题\n2. 教学工具移动端对话框与布局协调升级：修复移动端课堂输入对话框被裁切无法呼出的问题，优化顶栏折叠联动并支持一键呼出/收起教学对话\n3. 教学工具与互动测验新增专用数学公式输入法：内置常用半角运算符、LaTeX 公式模板（分式/微积分/极限/矩阵/分段函数等）、常用函数与希腊/集合符号，兼容屏蔽系统键盘以避免全角标点误判\n4. 教学总控规划智能体与分讲子智能体协同重构：新增子智能体汇报自动唤醒总控同步机制（teaching_handoff_lesson 自动切换讲次线程与衔接备忘）、修复空讲次标题与重复前缀，确保双向衔接流畅",
+		"changelog":               "1. 修复移动端助手消息按钮无法复制的问题，增加多层剪贴板兼容回退\n2. 新增界面简化设置（桌面端与移动端按账号独立同步，互不干扰）：支持【文档区内部菜单】（含【仅在空白区可用】）、【知识库目录顶部菜单】、【文档区顶部菜单】与【助手模型选择】\n3. 知识库目录空白区新增右键/移动端长按菜单，支持快速新建常规/计划表/简历文档、书籍、合集与目录操作\n4. 打开大型文档或慢网络加载时显示与启动动画一致的半透明全遮罩加载界面\n5. 修复 AI 助手高费用与低缓存命中率根因：静态化系统提示词并按周期压缩历史、隔离触发技能指令与增加 prompt_cache_key / cache_control 路由提示\n6. 共享区新增点赞功能及按时间/浏览/下载（含导出 PDF 与移入知识库）/分享/点赞排序\n7. 百宝箱工具依赖名统一中文化并移除多余的「需联网」标签，工作台顶栏标签与百宝箱列表名称全局统一\n8. 新增可安装百宝箱工具「信息匣」（v1.0.0）：支持自定义标签与分栏、编辑/浏览快拷模式、证件图片与分项复制、密码锁、简历工具一键填充及助手工具接口\n9. 互动测验新增「清空」页面按钮并修复「已导入试题：」来源显示异常\n10. 新增 Holos 回调配置面板：支持实时管理 Logos 助手智能体、教学工具智能体与程序内部参数配置",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

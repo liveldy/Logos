@@ -664,6 +664,7 @@ export const OPTIONAL_TOOL_KEYS: Array<keyof WorkbenchToolsConfig> = [
   'calculator',
   'planner',
   'scheduler',
+  'infovault',
   'resume',
   'quiz',
   'memory',
@@ -676,6 +677,7 @@ export const DEFAULT_WORKBENCH_TOOLS: WorkbenchToolsConfig = IS_PORTABLE_EDITION
       calculator: true,
       planner: true,
       scheduler: true,
+      infovault: true,
       resume: true,
       quiz: true,
       memory: true,
@@ -686,6 +688,7 @@ export const DEFAULT_WORKBENCH_TOOLS: WorkbenchToolsConfig = IS_PORTABLE_EDITION
       calculator: false,
       planner: false,
       scheduler: false,
+      infovault: false,
       resume: false,
       quiz: false,
       memory: false,
@@ -698,11 +701,12 @@ export const PORTABLE_BUILTIN_CATALOG: ToolboxCatalogItem[] = [
   { id: 'diagram_render', name: '科学绘图', name_en: 'Scientific Diagrams', category: 'core', description: 'D2、物理电学、几何、函数图像与控制流图即时渲染', description_en: 'Instant D2, physics, circuits, geometry, 2D/3D plots & control diagrams', version: '1.0.0', preset: true, uninstallable: false, installed: true, size_bytes: 0, package_available: true, doc_slug: 'diagram_syntax', doc_title: 'Logos 科学绘图语法指南' },
   { id: 'meta_search', name: '聚合搜索', name_en: 'MetaSearch', category: 'core', description: '多引擎聚合检索（需外部网络环境）', description_en: 'Concurrent multi-engine search when connected', version: '1.0.0', preset: true, uninstallable: false, installed: true, size_bytes: 0, package_available: true },
   { id: 'calculator', name: '科学计算器', name_en: 'Scientific Calculator', category: 'science', description: '统一单页 LaTeX 计算引擎：融合物理单位与常数、微积分与方程 CAS、矩阵分析、统计回归、分步推导与绘图联动', description_en: 'Unified single-page LaTeX calculator: units/constants, CAS, matrices, stats, steps & plot linkage', version: '1.0.3', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'calculator_guide', doc_title: '科学计算器、符号 CAS 与绘图联动指南' },
-  { id: 'planner', name: '计划表', name_en: 'Planner', category: 'productivity', description: '.plan.md 衍生格式日程计划，支持 Markdown 混排与定时联动', description_en: '.plan.md mixed Markdown planner with timeline views & scheduler links', version: '1.0.1', preset: false, uninstallable: true, dependencies: ['scheduler'], installed: true, size_bytes: 0, package_available: true, doc_slug: 'planner_spec', doc_title: '计划表 (.plan.md) 规范与语法指南' },
+  { id: 'planner', name: '计划表', name_en: 'Planner', category: 'productivity', description: '.plan.md 衍生格式日程计划，支持 Markdown 混排与定时联动', description_en: '.plan.md mixed Markdown planner with timeline views & scheduler links', version: '1.0.2', preset: false, uninstallable: true, dependencies: ['scheduler'], installed: true, size_bytes: 0, package_available: true, doc_slug: 'planner_spec', doc_title: '计划表 (.plan.md) 规范与语法指南' },
   { id: 'scheduler', name: '定时任务', name_en: 'Scheduled Tasks', category: 'automation', description: '时间与事件触发器、后台独立运行提醒、响铃与自动执行工作流', description_en: 'Time & task triggers with persistent alerts, ringtones and workflows', version: '1.0.1', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
-  { id: 'resume', name: '简历工具', name_en: 'Resume Studio', category: 'productivity', description: '.resume.md 专用格式、精选预设版式、AI 定制与固定 A4 导出', description_en: '.resume.md resume builder with curated layouts & fixed A4 PDF export', version: '1.0.2', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'resume_spec', doc_title: '简历文档 (.resume.md) 规范与版式指南' },
-  { id: 'quiz', name: '互动测验', name_en: 'Interactive Quiz', category: 'learning', description: '多题型互动测验练习、即时批改与 AI 解析', description_en: 'Multi-type interactive quizzes with instant grading and AI review', version: '1.0.1', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'quiz_spec', doc_title: '互动测验 Markdown 出题规范' },
-  { id: 'memory', name: '词汇记忆', name_en: 'Vocabulary Memory', category: 'learning', description: '多列词表、艾宾浩斯遗忘曲线、专用键盘、专注模式与词典查询', description_en: 'Spaced-repetition vocabulary decks, focus mode & Oxford/Collins lookup', version: '1.0.1', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'memory_spec', doc_title: '词汇记忆多列词表规范与曲线说明' },
+  { id: 'infovault', name: '信息匣', name_en: 'InfoVault', category: 'productivity', description: '安全管理个人资料、证件卡片与证书奖项，支持标签分类、浏览快拷、密码锁定与简历一键填充', description_en: 'Secure personal info, cards/IDs, certificates, quick copy & Resume auto-fill', version: '1.0.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
+  { id: 'resume', name: '简历工具', name_en: 'Resume Studio', category: 'productivity', description: '.resume.md 专用格式、精选预设版式、AI 定制、信息匣填充与固定 A4 导出', description_en: '.resume.md resume builder with curated layouts, InfoVault auto-fill & fixed A4 PDF export', version: '1.0.3', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'resume_spec', doc_title: '简历文档 (.resume.md) 规范与版式指南' },
+  { id: 'quiz', name: '互动测验', name_en: 'Interactive Quiz', category: 'learning', description: '多题型互动测验练习、即时批改、AI 解析与页面清空', description_en: 'Multi-type interactive quizzes with instant grading, AI review & quick clear', version: '1.0.3', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'quiz_spec', doc_title: '互动测验 Markdown 出题规范' },
+  { id: 'memory', name: '词汇记忆', name_en: 'Vocabulary Memory', category: 'learning', description: '多列词表、艾宾浩斯遗忘曲线、专用键盘、专注模式与词典查询', description_en: 'Spaced-repetition vocabulary decks, focus mode & Oxford/Collins lookup', version: '1.0.2', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'memory_spec', doc_title: '词汇记忆多列词表规范与曲线说明' },
 ];
 
 function scopedWorkbenchToolsKey(uid = activeAccountId): string {
@@ -715,6 +719,7 @@ export function workbenchFromInstalledIDs(ids: string[]): WorkbenchToolsConfig {
     calculator: set.has('calculator'),
     planner: set.has('planner'),
     scheduler: set.has('scheduler'),
+    infovault: set.has('infovault'),
     resume: set.has('resume'),
     quiz: set.has('quiz'),
     memory: set.has('memory'),
@@ -2409,6 +2414,7 @@ export const api = {
     q?: string;
     mine?: boolean;
     status?: string;
+    sort?: 'time' | 'views' | 'downloads' | 'shares' | 'likes';
     limit?: number;
   }, signal?: AbortSignal): Promise<{ items: ShareItem[]; max_share_bytes: number }> {
     const sp = new URLSearchParams();
@@ -2416,9 +2422,68 @@ export const api = {
     if (params?.q) sp.set('q', params.q);
     if (params?.mine) sp.set('mine', '1');
     if (params?.status) sp.set('status', params.status);
+    if (params?.sort) sp.set('sort', params.sort);
     if (params?.limit) sp.set('limit', String(params.limit));
     const qs = sp.toString();
     return req<{ items: ShareItem[]; max_share_bytes: number }>(`/api/share/items${qs ? `?${qs}` : ''}`, { signal });
+  },
+
+  async toggleShareLike(id: string): Promise<{ ok: boolean; liked: boolean; likes: number }> {
+    return req<{ ok: boolean; liked: boolean; likes: number }>(`/api/share/items/${encodeURIComponent(id)}/like`, {
+      method: 'POST',
+    });
+  },
+
+  async trackShareEvent(id: string, event: 'share' | 'download' | 'view'): Promise<void> {
+    try {
+      await req(`/api/share/items/${encodeURIComponent(id)}/track`, {
+        method: 'POST',
+        body: JSON.stringify({ event }),
+      });
+    } catch {
+      // Telemetry failures should never break sharing UX.
+    }
+  },
+
+  async getInfoVault(): Promise<import('./utils/infovaultModel').InfoVaultStatusView> {
+    const res = await req<{ ok: boolean; vault: import('./utils/infovaultModel').InfoVaultStatusView }>('/api/infovault');
+    return res.vault;
+  },
+
+  async saveInfoVault(data: import('./utils/infovaultModel').InfoVaultData): Promise<import('./utils/infovaultModel').InfoVaultStatusView> {
+    const res = await req<{ ok: boolean; vault: import('./utils/infovaultModel').InfoVaultStatusView }>('/api/infovault', {
+      method: 'PUT',
+      body: JSON.stringify({ data }),
+    });
+    return res.vault;
+  },
+
+  async unlockInfoVault(password: string): Promise<import('./utils/infovaultModel').InfoVaultStatusView> {
+    const res = await req<{ ok: boolean; vault: import('./utils/infovaultModel').InfoVaultStatusView }>('/api/infovault/unlock', {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    });
+    return res.vault;
+  },
+
+  async setInfoVaultPassword(oldPassword: string, newPassword: string): Promise<import('./utils/infovaultModel').InfoVaultStatusView> {
+    const res = await req<{ ok: boolean; vault: import('./utils/infovaultModel').InfoVaultStatusView }>('/api/infovault/password', {
+      method: 'POST',
+      body: JSON.stringify({ old_password: oldPassword, new_password: newPassword }),
+    });
+    return res.vault;
+  },
+
+  async removeInfoVaultPassword(password: string): Promise<import('./utils/infovaultModel').InfoVaultStatusView> {
+    const res = await req<{ ok: boolean; vault: import('./utils/infovaultModel').InfoVaultStatusView }>('/api/infovault/password', {
+      method: 'DELETE',
+      body: JSON.stringify({ password }),
+    });
+    return res.vault;
+  },
+
+  async lockInfoVault(): Promise<void> {
+    await req('/api/infovault/lock', { method: 'POST' });
   },
 
   async getShareItem(id: string, signal?: AbortSignal): Promise<ShareItem> {

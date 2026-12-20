@@ -12,6 +12,7 @@ import {
   Globe,
   GraduationCap,
   HardDriveDownload,
+  IdCard,
   Package,
   PenTool,
   RefreshCw,
@@ -22,6 +23,7 @@ import {
 } from 'lucide-react';
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { useI18n } from '../i18n';
+import { getCanonicalToolName } from '../toolbox/toolNames';
 import { CloudUser, LocalToolboxPackageStatus, ToolboxCatalogItem, ToolWorkbenchTab } from '../types';
 
 interface Props {
@@ -51,6 +53,8 @@ function getToolIcon(id: string) {
       return <CalendarDays size={18} />;
     case 'scheduler':
       return <CalendarClock size={18} />;
+    case 'infovault':
+      return <IdCard size={18} />;
     case 'resume':
       return <ScrollText size={18} />;
     case 'quiz':
@@ -200,18 +204,18 @@ export const ToolboxPanel: React.FC<Props> = ({
                   </div>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <strong style={{ fontSize: 13.5 }}>{lang === 'en' ? it.name_en : it.name}</strong>
+                      <strong style={{ fontSize: 13.5 }}>{getCanonicalToolName(it.id, lang)}</strong>
                       <span className="badge mono" style={{ fontSize: 10.5 }}>v{it.version}</span>
                       <span className={`badge ${it.installed ? 'badge-ok' : ''}`} style={{ fontSize: 10.5 }}>
                         {it.installed ? <><CheckCircle2 size={10} /> {statusText}</> : statusText}
                       </span>
                       {sizeLabel && <span className="badge mono" style={{ fontSize: 10.5 }}>{sizeLabel}</span>}
-                      {it.requires_network && (
-                        <span className="badge" style={{ fontSize: 10.5 }}>{tx('需联网', 'Online')}</span>
-                      )}
                       {it.dependencies && it.dependencies.length > 0 && (
                         <span className="badge" style={{ fontSize: 10.5 }}>
-                          {tx(`依赖: ${it.dependencies.join(', ')}`, `Requires: ${it.dependencies.join(', ')}`)}
+                          {(() => {
+                            const depLabels = it.dependencies.map((d) => getCanonicalToolName(d, lang));
+                            return tx(`依赖: ${depLabels.join('、')}`, `Requires: ${depLabels.join(', ')}`);
+                          })()}
                         </span>
                       )}
                     </div>

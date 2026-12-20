@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -165,28 +166,28 @@ func (a *Assistant) resolvePromptAndSkills(ownerID string, req ChatRequest) (str
 	return gp, skills
 }
 
-func buildCustomRulesAndSkillsSection(globalPrompt string, skills []auth.AssistantSkill, latestUserMsg string) string {
+func buildStaticRulesAndSkillsSection(globalPrompt string, skills []auth.AssistantSkill) string {
 	var b strings.Builder
 	if strings.TrimSpace(globalPrompt) != "" {
 		b.WriteString("\n\n[用户前置全局规则（最高优先级遵循）]:\n")
 		b.WriteString(strings.TrimSpace(globalPrompt))
 	}
 	var enabled []auth.AssistantSkill
-	var triggered []auth.AssistantSkill
-	trimmedMsg := strings.TrimSpace(latestUserMsg)
 	for _, sk := range skills {
 		if !sk.Enabled {
 			continue
 		}
 		enabled = append(enabled, sk)
-		cmd := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(sk.Command)), "/")
-		if cmd != "" && strings.HasPrefix(strings.ToLower(trimmedMsg), "/"+cmd) {
-			rest := trimmedMsg[len("/"+cmd):]
-			if rest == "" || rest[0] == ' ' || rest[0] == '\t' || rest[0] == '\n' {
-				triggered = append(triggered, sk)
-			}
-		}
 	}
+	// Sort deterministically so skill order never shifts and invalidates KV prompt caches.
+	sort.Slice(enabled, func(i, j int) bool {
+		ci := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(enabled[i].Command)), "/")
+		cj := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(enabled[j].Command)), "/")
+		if ci != cj {
+			return ci < cj
+		}
+		return enabled[i].Name < enabled[j].Name
+	})
 	if len(enabled) > 0 {
 		b.WriteString("\n\n[已启用技能列表（当用户需求高度匹配某技能或通过 /command 显式触发时遵循对应技能规范）]:")
 		for _, sk := range enabled {
@@ -195,11 +196,46 @@ func buildCustomRulesAndSkillsSection(globalPrompt string, skills []auth.Assista
 			b.WriteString(fmt.Sprintf("\n- /%s (%s): %s", cmd, sk.Name, desc))
 		}
 	}
+	return b.String()
+}
+
+func buildTriggeredSkillsNote(skills []auth.AssistantSkill, latestUserMsg string) string {
+	var triggered []auth.AssistantSkill
+	trimmedMsg := strings.TrimSpace(latestUserMsg)
+	if trimmedMsg == "" {
+		return ""
+	}
+	for _, sk := range skills {
+		if !sk.Enabled {
+			continue
+		}
+		cmd := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(sk.Command)), "/")
+		if cmd != "" && strings.HasPrefix(strings.ToLower(trimmedMsg), "/"+cmd) {
+			rest := trimmedMsg[len("/"+cmd):]
+			if rest == "" || rest[0] == ' ' || rest[0] == '\t' || rest[0] == '\n' {
+				triggered = append(triggered, sk)
+			}
+		}
+	}
+	if len(triggered) == 0 {
+		return ""
+	}
+	sort.Slice(triggered, func(i, j int) bool {
+		return strings.ToLower(triggered[i].Command) < strings.ToLower(triggered[j].Command)
+	})
+	var b strings.Builder
 	for _, sk := range triggered {
 		cmd := strings.TrimPrefix(strings.TrimSpace(sk.Command), "/")
 		b.WriteString(fmt.Sprintf("\n\n[当前用户已触发技能 /%s — %s 完整指令]:\n%s", cmd, sk.Name, strings.TrimSpace(sk.Prompt)))
 	}
 	return b.String()
+}
+
+// buildCustomRulesAndSkillsSection combines static rules/skills and triggered skill prompts.
+// The main assistant loop calls buildStaticRulesAndSkillsSection in system prompt and
+// buildTriggeredSkillsNote on the latest user turn to preserve prefix KV caching.
+func buildCustomRulesAndSkillsSection(globalPrompt string, skills []auth.AssistantSkill, latestUserMsg string) string {
+	return buildStaticRulesAndSkillsSection(globalPrompt, skills) + buildTriggeredSkillsNote(skills, latestUserMsg)
 }
 
 func assistantSettingsAndAskToolsDef() []map[string]any {
