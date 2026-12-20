@@ -5396,6 +5396,7 @@ s.extractPrimaryH1;
 s.formatDataUrlSize;
 s.groupAndOrderBookDocs;
 s.groupConsecutiveDocs;
+s.hasHandwritingDocSuffix;
 s.hasPlanDocSuffix;
 s.hasResumeDocSuffix;
 s.isCustomImageCover;

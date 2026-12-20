@@ -231,22 +231,46 @@ class WorkerHandler(BaseHTTPRequestHandler):
                                 except Exception:
                                     text_out = ""
                     else:
-                        # auto: try Pix2Text if installed, otherwise RapidOCR -> RapidLaTeXOCR (ONNX, zero torch)
+                        # auto / document / code / diagram local fallback:
+                        # try Pix2Text mixed text+formula if available; otherwise RapidOCR ONLY
+                        # (do NOT run RapidLaTeXOCR blindly on text, which hallucinates formulas over words!).
                         p2t = _safe_p2t()
                         if p2t is not None:
                             try:
                                 out_mixed = p2t.recognize_text_formula(tmp_path, resized_shape=608, return_text=True)
                                 text_out = str(out_mixed or "").strip()
-                                kind = "formula" if ("$" in text_out or "\\" in text_out) else "text"
+                                kind = "mixed" if ("\n" in text_out) else ("formula" if ("$" in text_out or "\\" in text_out) else "text")
                             except Exception:
                                 text_out = ""
                         if not text_out:
-                            text_out = _run_rapid_ocr(tmp_path)
-                            kind = "text"
-                        if not text_out:
-                            text_out = _run_rapid_latex(tmp_path)
-                            if text_out:
-                                kind = "formula"
+                            ocr = _safe_rapid_ocr()
+                            if ocr is not None:
+                                res_ocr, _ = ocr(tmp_path)
+                                if res_ocr:
+                                    # Sort detected boxes top-to-bottom into natural lines
+                                    items = []
+                                    for item in res_ocr:
+                                        if len(item) >= 2 and str(item[1]).strip():
+                                            box = item[0]
+                                            y_mid = sum(pt[1] for pt in box) / max(1, len(box)) if isinstance(box, (list, tuple)) else 0
+                                            x_left = min(pt[0] for pt in box) if isinstance(box, (list, tuple)) else 0
+                                            items.append((y_mid, x_left, str(item[1]).strip()))
+                                    items.sort(key=lambda t: (round(t[0] / 24), t[1]))
+                                    lines = []
+                                    cur_line = []
+                                    cur_y = None
+                                    for y_mid, _, txt in items:
+                                        if cur_y is None or abs(y_mid - cur_y) <= 22:
+                                            cur_line.append(txt)
+                                            cur_y = y_mid if cur_y is None else (cur_y + y_mid) / 2
+                                        else:
+                                            lines.append(" ".join(cur_line))
+                                            cur_line = [txt]
+                                            cur_y = y_mid
+                                    if cur_line:
+                                        lines.append(" ".join(cur_line))
+                                    text_out = "\n".join(lines).strip()
+                            kind = "code" if mode == "code" else "text"
                     self._send_json(200, {"ok": True, "text": text_out, "kind": kind})
                 finally:
                     try:

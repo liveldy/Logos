@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -188,18 +189,225 @@ func (s *Server) isOfficialRequest(ov *ai.LLMOverride) bool {
 	return ov != nil && strings.EqualFold(strings.TrimSpace(ov.ProfileID), OfficialProfileID)
 }
 
-// handleHandwritingRecognize delegates handwriting PNG ink to the local Python worker
-// (reusing RapidOCR for text and Pix2Text/RapidLaTeXOCR for formulas).
-func (s *Server) handleHandwritingRecognize(w http.ResponseWriter, r *http.Request) {
-	if s.pyWorker == nil {
-		writeErr(w, http.StatusServiceUnavailable, "识别引擎未启动")
-		return
+type handwritingRecognizeResult struct {
+	OK       bool   `json:"ok"`
+	Text     string `json:"text"`
+	Markdown string `json:"markdown"`
+	Kind     string `json:"kind"` // text | formula | code | diagram | mixed
+	Engine   string `json:"engine"`
+	Note     string `json:"note,omitempty"`
+}
+
+func stripCodeFenceWrapper(s string) string {
+	t := strings.TrimSpace(s)
+	if strings.HasPrefix(t, "```") {
+		if idx := strings.Index(t, "\n"); idx >= 0 {
+			t = t[idx+1:]
+		}
+		t = strings.TrimSuffix(strings.TrimSpace(t), "```")
 	}
+	return strings.TrimSpace(t)
+}
+
+func (s *Server) tryVisionHandwritingRecognize(ctx context.Context, r *http.Request, imageDataURL, mode, profileID, model, provider, baseURL, apiKey, contextHint string) (*handwritingRecognizeResult, bool, error) {
+	uid := auth.UserIDFromContext(r.Context())
+	if s.authSvc == nil {
+		return nil, false, nil
+	}
+	usedOfficial := false
+	var llm auth.ResolvedLLM
+
+	if strings.EqualFold(strings.TrimSpace(profileID), OfficialProfileID) {
+		off, _, err := s.resolveOfficialLLMForUser(uid, model, "off")
+		if err != nil {
+			return nil, true, err
+		}
+		llm = off
+		usedOfficial = true
+	} else {
+		// 1) Respect explicit caller profile/key, else try user's configured diagram_vision -> default profile
+		llm = s.resolveLLMWithFields(uid, profileID, provider, baseURL, apiKey, model, "off")
+		// 2) If user has no usable key/model configured, fall back to Holos Official AI if enabled & quota > 0
+		if strings.TrimSpace(llm.APIKey) == "" || strings.TrimSpace(llm.BaseURL) == "" || strings.TrimSpace(llm.Model) == "" {
+			if off, isOff, err := s.resolveOfficialLLMForUser(uid, "", "off"); isOff && err == nil {
+				llm = off
+				usedOfficial = true
+			}
+		}
+	}
+
+	if strings.TrimSpace(llm.BaseURL) == "" || strings.TrimSpace(llm.Model) == "" || (strings.TrimSpace(llm.APIKey) == "" && !strings.EqualFold(llm.Provider, "ollama")) {
+		return nil, false, nil
+	}
+
+	modeInstruction := "智能识别图片中的全部手写或手绘内容，精准区分中文/英文文字、数学公式、代码、表格与简图/流程图/几何图/电路图。"
+	switch mode {
+	case "text":
+		modeInstruction = "优先将图片识别为自然语言文字（中文/英文/数字），保留段落与列表换行，不要误判成 LaTeX 公式；只有非常明确的数学式子才用 $...$。"
+	case "formula":
+		modeInstruction = "优先识别为标准的 KaTeX/LaTeX 数学公式。text 字段只放纯净内部 LaTeX（不要外包 $$ 或 $，不要编造无意义符号），markdown 字段用 $$...$$ 或多行 align 规范排版。"
+	case "code":
+		modeInstruction = "识别为程序代码，保留缩进与换行。markdown 字段用带语言标识的 ```lang ... ``` 代码块包裹。"
+	case "diagram":
+		modeInstruction = "识别手绘简图、流程图、函数图像、电路图或结构图。若能表达为 Mermaid 或 D2，markdown 字段输出对应 ```mermaid / ```d2 代码块；否则输出清晰的 ```svg 矢量代码或图文说明。"
+	case "document":
+		modeInstruction = "这是一页完整的手写笔记文档。请忠实完整地识别全部内容并进行智能排版：合理使用 #/## 标题、无序/有序列表、表格、行内公式 $...$、块级公式 $$...$$、代码块 ```lang ... ``` 与手绘图表代码块 ```mermaid / ```d2 / ```svg，保持阅读顺序与段落结构。"
+	}
+
+	sysPrompt := "你是知明 Logos 的高精度手写识别与智能排版引擎。\n" +
+		"严格输出一个 JSON 对象，不要包含多余解释文字，结构如下：\n" +
+		"{\n" +
+		"  \"kind\": \"text | formula | code | diagram | mixed\",\n" +
+		"  \"text\": \"纯文本或不含外层$$/围栏的纯净LaTeX/代码（用于单行输入框或已在公式内时直接插入）\",\n" +
+		"  \"markdown\": \"智能排版后的完整 Logos Markdown（多行、保留段落/列表/标题、独立公式用 $$...$$ 块、行内公式用 $...$、代码用 ```lang ... ```、简图用 ```mermaid / ```d2 / ```svg）\"\n" +
+		"}\n" +
+		"规则：\n" +
+		"1. 绝对不要把普通中文或英文手写句子强行识别成 LaTeX 公式。\n" +
+		"2. 数学公式必须为合法 KaTeX 语法（\\frac{a}{b}、\\int_{a}^{b}、\\sum、\\sqrt{}、\\alpha 等），禁止输出损坏括号或未闭合环境。\n" +
+		"3. 多行/混合内容（例如文字中夹杂公式或图解）时 kind 必须为 \"mixed\"，并把每一行合理排版到 markdown。\n" +
+		"4. 若图片空白或完全无法辨认，text 与 markdown 均返回空字符串 \"\"。"
+
+	userText := modeInstruction
+	if strings.TrimSpace(contextHint) != "" {
+		userText += "\n当前输入位置提示：" + strings.TrimSpace(contextHint)
+	}
+
+	reqBody := map[string]any{
+		"model": llm.Model,
+		"messages": []map[string]any{
+			{"role": "system", "content": sysPrompt},
+			{
+				"role": "user",
+				"content": []map[string]any{
+					{"type": "text", "text": userText},
+					{"type": "image_url", "image_url": map[string]string{"url": imageDataURL, "detail": "high"}},
+				},
+			},
+		},
+		"temperature": 0.1,
+		"max_tokens":  2048,
+	}
+	rawReq, _ := json.Marshal(reqBody)
+	endpoint := strings.TrimRight(llm.BaseURL, "/") + "/chat/completions"
+	hreq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(rawReq))
+	if err != nil {
+		return nil, usedOfficial, err
+	}
+	hreq.Header.Set("Content-Type", "application/json")
+	if strings.TrimSpace(llm.APIKey) != "" {
+		hreq.Header.Set("Authorization", "Bearer "+llm.APIKey)
+	}
+	client := &http.Client{Timeout: 45 * time.Second}
+	resp, err := client.Do(hreq)
+	if err != nil {
+		return nil, usedOfficial, err
+	}
+	defer resp.Body.Close()
+	rawResp, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, usedOfficial, fmt.Errorf("视觉模型响应 %d", resp.StatusCode)
+	}
+	var parsed struct {
+		Choices []struct {
+			Message struct {
+				Content any `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+		Usage struct {
+			TotalTokens int64 `json:"total_tokens"`
+		} `json:"usage"`
+	}
+	if err := json.Unmarshal(rawResp, &parsed); err != nil || len(parsed.Choices) == 0 {
+		return nil, usedOfficial, fmt.Errorf("视觉模型返回解析失败")
+	}
+	if usedOfficial && parsed.Usage.TotalTokens > 0 {
+		s.recordOfficialAIUsage(uid, parsed.Usage.TotalTokens)
+	}
+
+	contentStr := ""
+	switch v := parsed.Choices[0].Message.Content.(type) {
+	case string:
+		contentStr = v
+	case []any:
+		var sb strings.Builder
+		for _, part := range v {
+			if m, ok := part.(map[string]any); ok {
+				if t, _ := m["text"].(string); t != "" {
+					sb.WriteString(t)
+				}
+			}
+		}
+		contentStr = sb.String()
+	}
+	contentStr = strings.TrimSpace(contentStr)
+	if contentStr == "" {
+		return &handwritingRecognizeResult{OK: true, Text: "", Markdown: "", Kind: "text", Engine: "vision_llm"}, usedOfficial, nil
+	}
+
+	cleaned := stripCodeFenceWrapper(contentStr)
+	var structured struct {
+		Kind     string `json:"kind"`
+		Text     string `json:"text"`
+		Markdown string `json:"markdown"`
+	}
+	if err := json.Unmarshal([]byte(cleaned), &structured); err == nil && (structured.Text != "" || structured.Markdown != "" || structured.Kind != "") {
+		k := strings.ToLower(strings.TrimSpace(structured.Kind))
+		switch k {
+		case "text", "formula", "code", "diagram", "mixed":
+		default:
+			k = "mixed"
+		}
+		txt := strings.TrimSpace(structured.Text)
+		md := strings.TrimSpace(structured.Markdown)
+		if txt == "" {
+			txt = md
+		}
+		if md == "" {
+			md = txt
+		}
+		return &handwritingRecognizeResult{
+			OK:       true,
+			Text:     txt,
+			Markdown: md,
+			Kind:     k,
+			Engine:   "vision_llm",
+		}, usedOfficial, nil
+	}
+
+	// Fallback if model replied directly with markdown instead of strict JSON
+	k := "mixed"
+	if mode == "formula" {
+		k = "formula"
+	} else if mode == "code" {
+		k = "code"
+	} else if mode == "diagram" {
+		k = "diagram"
+	} else if mode == "text" {
+		k = "text"
+	}
+	return &handwritingRecognizeResult{
+		OK:       true,
+		Text:     contentStr,
+		Markdown: contentStr,
+		Kind:     k,
+		Engine:   "vision_llm",
+	}, usedOfficial, nil
+}
+
+// handleHandwritingRecognize tries multimodal Vision LLM first for accurate Chinese/English/formula/code/diagram
+// handwriting understanding & smart layout, then falls back cleanly to local ONNX RapidOCR / RapidLaTeXOCR.
+func (s *Server) handleHandwritingRecognize(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		ImageDataURL string `json:"image_data_url"`
-		Mode         string `json:"mode"` // auto | text | formula
+		Mode         string `json:"mode"` // auto | text | formula | code | diagram | document
+		ProfileID    string `json:"profile_id"`
+		Model        string `json:"model"`
+		Provider     string `json:"provider"`
+		BaseURL      string `json:"base_url"`
+		APIKey       string `json:"api_key"`
+		ContextHint  string `json:"context_hint"`
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 8<<20)).Decode(&body); err != nil {
+	if err := json.NewDecoder(io.LimitReader(r.Body, 12<<20)).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "无效的手写图像请求")
 		return
 	}
@@ -207,9 +415,37 @@ func (s *Server) handleHandwritingRecognize(w http.ResponseWriter, r *http.Reque
 		writeErr(w, http.StatusBadRequest, "手写画布为空")
 		return
 	}
+	mode := strings.ToLower(strings.TrimSpace(body.Mode))
+	if mode == "" {
+		mode = "auto"
+	}
+
+	// 1) Try Vision LLM first (supports real cursive handwriting, mixed layouts, formulas, code & diagrams!)
+	vCtx, cancel := context.WithTimeout(r.Context(), 48*time.Second)
+	defer cancel()
+	visionNote := ""
+	if vRes, _, vErr := s.tryVisionHandwritingRecognize(
+		vCtx, r, body.ImageDataURL, mode,
+		body.ProfileID, body.Model, body.Provider, body.BaseURL, body.APIKey, body.ContextHint,
+	); vErr == nil && vRes != nil {
+		writeJSON(w, http.StatusOK, vRes)
+		return
+	} else if vErr != nil {
+		visionNote = vErr.Error()
+	}
+
+	// 2) Fallback to local Python ONNX worker (RapidOCR for text/auto, RapidLaTeXOCR only when explicitly formula)
+	if s.pyWorker == nil {
+		if visionNote != "" {
+			writeErr(w, http.StatusBadGateway, "手写识别失败："+visionNote)
+			return
+		}
+		writeErr(w, http.StatusServiceUnavailable, "识别引擎未启动")
+		return
+	}
 	payload, _ := json.Marshal(map[string]any{
 		"image_data_url": body.ImageDataURL,
-		"mode":           strings.TrimSpace(body.Mode),
+		"mode":           mode,
 	})
 	workerURL := strings.TrimRight(s.pyWorker.BaseURL(), "/") + "/handwriting_ocr"
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, workerURL, bytes.NewReader(payload))
@@ -226,7 +462,42 @@ func (s *Server) handleHandwritingRecognize(w http.ResponseWriter, r *http.Reque
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(resp.StatusCode)
-	_, _ = w.Write(raw)
+	if resp.StatusCode != http.StatusOK {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(resp.StatusCode)
+		_, _ = w.Write(raw)
+		return
+	}
+	var wOut struct {
+		OK   bool   `json:"ok"`
+		Text string `json:"text"`
+		Kind string `json:"kind"`
+	}
+	if err := json.Unmarshal(raw, &wOut); err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(resp.StatusCode)
+		_, _ = w.Write(raw)
+		return
+	}
+	txt := strings.TrimSpace(wOut.Text)
+	kind := strings.TrimSpace(wOut.Kind)
+	if kind == "" {
+		kind = "text"
+	}
+	md := txt
+	if kind == "formula" && txt != "" && !strings.Contains(txt, "$$") && !strings.HasPrefix(txt, "$") {
+		md = "$$\n" + txt + "\n$$"
+	}
+	note := "当前使用本地 OCR 引擎；配置支持视觉能力的 AI 模型后可获得更强手写体、多行排版与简图识别效果"
+	if visionNote != "" {
+		note = "视觉模型未响应（" + visionNote + "），已自动回退到本地 OCR"
+	}
+	writeJSON(w, http.StatusOK, handwritingRecognizeResult{
+		OK:       wOut.OK,
+		Text:     txt,
+		Markdown: md,
+		Kind:     kind,
+		Engine:   "local_ocr",
+		Note:     note,
+	})
 }

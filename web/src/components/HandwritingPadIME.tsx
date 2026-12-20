@@ -1,16 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import getStroke from 'perfect-freehand';
-import { CornerDownLeft, Loader2, PenTool, RotateCcw, Trash2 } from 'lucide-react';
-import { api } from '../api';
+import { CornerDownLeft, Loader2, PenTool, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
+import { api, loadFeatureModelRoutesPrefs, loadModelLibraryPrefs } from '../api';
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { useI18n } from '../i18n';
+import { getDefaultProfileFromList } from '../utils/modelLibrary';
+import { IMEAreaKey } from '../utils/imePrefs';
 
 type InkPoint = [number, number, number];
-type RecognizeMode = 'auto' | 'text' | 'formula';
+export type HandwritingRecognizeMode = 'auto' | 'text' | 'formula' | 'code' | 'diagram';
 
 interface Props {
   onInsert: (text: string) => void;
   onRecognized?: (text: string, kind: string) => void;
+  targetEl?: HTMLElement | null;
+  area?: IMEAreaKey;
+  ownerKey?: string;
   compact?: boolean;
 }
 
@@ -36,16 +41,122 @@ const STROKE_OPTS = {
   simulatePressure: true,
 };
 
-export const HandwritingPadIME: React.FC<Props> = ({ onInsert, onRecognized, compact = false }) => {
+function stripOuterMathOrFence(raw: string): string {
+  let s = raw.trim();
+  if (s.startsWith('```') && s.endsWith('```')) {
+    const nl = s.indexOf('\n');
+    if (nl >= 0) s = s.slice(nl + 1, -3).trim();
+  }
+  if (s.startsWith('$$') && s.endsWith('$$') && s.length >= 4) {
+    s = s.slice(2, -2).trim();
+  } else if (s.startsWith('$') && s.endsWith('$') && s.length >= 2) {
+    s = s.slice(1, -1).trim();
+  }
+  return s;
+}
+
+function isCaretInsideMath(prefix: string): boolean {
+  // Check unclosed $$ blocks first
+  const ddMatches = prefix.match(/\$\$/g);
+  if (ddMatches && ddMatches.length % 2 === 1) return true;
+  // Strip $$ pairs then count lone unescaped $
+  const cleaned = prefix.replace(/\$\$/g, '');
+  let count = 0;
+  for (let i = 0; i < cleaned.length; i++) {
+    if (cleaned[i] === '$' && cleaned[i - 1] !== '\\') count++;
+  }
+  return count % 2 === 1;
+}
+
+export function formatHandwritingForTarget(
+  res: { text: string; markdown?: string; kind?: string },
+  targetEl?: HTMLElement | null,
+  area?: IMEAreaKey,
+): string {
+  const rawText = (res.text || '').trim();
+  const rawMd = (res.markdown || rawText).trim();
+  const kind = (res.kind || 'text').toLowerCase();
+  if (!rawText && !rawMd) return '';
+
+  const isSingleLineInput =
+    targetEl instanceof HTMLInputElement ||
+    area === 'memory' ||
+    area === 'infovault' ||
+    area === 'general';
+
+  // In single-line inputs (search, quiz short input, calculator, InfoVault), emit clean un-fenced text/LaTeX
+  if (isSingleLineInput && area !== 'assistant' && area !== 'editor' && area !== 'teaching') {
+    return stripOuterMathOrFence(rawText);
+  }
+
+  let before = '';
+  if (targetEl instanceof HTMLInputElement || targetEl instanceof HTMLTextAreaElement) {
+    const pos = typeof targetEl.selectionStart === 'number' ? targetEl.selectionStart : targetEl.value.length;
+    before = targetEl.value.slice(0, pos);
+  }
+  const insideMath = isCaretInsideMath(before);
+  const atLineStart = before.length === 0 || before.endsWith('\n');
+
+  if (kind === 'formula') {
+    const inner = stripOuterMathOrFence(rawText);
+    if (!inner) return '';
+    if (insideMath) return inner;
+    const isBlock =
+      inner.includes('\n') ||
+      /\\begin\{|\\int|\\sum|\\prod|\\lim|\\frac\{[^}]*\\frac|\\matrix|\\cases/.test(inner) ||
+      (atLineStart && inner.length > 26);
+    if (isBlock) {
+      const lead = before.length > 0 && !before.endsWith('\n') ? '\n' : '';
+      return `${lead}$$\n${inner}\n$$\n`;
+    }
+    return `$${inner}$`;
+  }
+
+  if (kind === 'code') {
+    if (rawMd.includes('```')) {
+      const lead = before.length > 0 && !before.endsWith('\n') ? '\n' : '';
+      return `${lead}${rawMd}\n`;
+    }
+    const lead = before.length > 0 && !before.endsWith('\n') ? '\n' : '';
+    return `${lead}\`\`\`\n${rawText}\n\`\`\`\n`;
+  }
+
+  if (kind === 'diagram') {
+    if (rawMd.includes('```')) {
+      const lead = before.length > 0 && !before.endsWith('\n') ? '\n' : '';
+      return `${lead}${rawMd}\n`;
+    }
+    const lead = before.length > 0 && !before.endsWith('\n') ? '\n' : '';
+    const langTag = /<svg/i.test(rawMd) ? 'svg' : 'mermaid';
+    return `${lead}\`\`\`${langTag}\n${rawMd}\n\`\`\`\n`;
+  }
+
+  if (kind === 'mixed') {
+    const lead = before.length > 0 && !before.endsWith('\n') && rawMd.includes('\n') ? '\n' : '';
+    return `${lead}${rawMd}`;
+  }
+
+  // Plain text
+  return rawMd || rawText;
+}
+
+export const HandwritingPadIME: React.FC<Props> = ({
+  onInsert,
+  onRecognized,
+  targetEl,
+  area = 'general',
+  ownerKey = 'guest',
+  compact = false,
+}) => {
   const { tx } = useI18n();
   const svgRef = useRef<SVGSVGElement>(null);
   const [strokes, setStrokes] = useState<InkPoint[][]>([]);
   const [activeStroke, setActiveStroke] = useState<InkPoint[] | null>(null);
   const activeStrokeRef = useRef<InkPoint[] | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
-  const [mode, setMode] = useState<RecognizeMode>('auto');
+  const [mode, setMode] = useState<HandwritingRecognizeMode>('auto');
   const [busy, setBusy] = useState(false);
-  const [lastResult, setLastResult] = useState<{ text: string; kind: string } | null>(null);
+  const [lastResult, setLastResult] = useState<{ text: string; kind: string; engine?: string; note?: string } | null>(null);
   const [errMsg, setErrMsg] = useState('');
 
   const allStrokes = useMemo(
@@ -132,7 +243,6 @@ export const HandwritingPadIME: React.FC<Props> = ({ onInsert, onRecognized, com
     const w = Math.max(320, Math.round(rect.width));
     const h = Math.max(140, Math.round(rect.height));
 
-    // Compute tight bounding box with generous margin for crisp OCR accuracy
     let minX = w;
     let minY = h;
     let maxX = 0;
@@ -145,11 +255,11 @@ export const HandwritingPadIME: React.FC<Props> = ({ onInsert, onRecognized, com
         if (y > maxY) maxY = y;
       }
     }
-    const pad = 28;
+    const pad = 32;
     const cropX = Math.max(0, minX - pad);
     const cropY = Math.max(0, minY - pad);
-    const cropW = Math.max(80, Math.min(w, maxX + pad) - cropX);
-    const cropH = Math.max(60, Math.min(h, maxY + pad) - cropY);
+    const cropW = Math.max(100, Math.min(w, maxX + pad) - cropX);
+    const cropH = Math.max(80, Math.min(h, maxY + pad) - cropY);
     const scale = 2;
 
     const canvas = document.createElement('canvas');
@@ -167,8 +277,7 @@ export const HandwritingPadIME: React.FC<Props> = ({ onInsert, onRecognized, com
     for (const s of strokes) {
       const d = getSvgPathFromStroke(getStroke(s, { ...STROKE_OPTS, size: 6 }));
       if (!d) continue;
-      const p2d = new Path2D(d);
-      ctx.fill(p2d);
+      ctx.fill(new Path2D(d));
     }
     ctx.restore();
     return canvas.toDataURL('image/png');
@@ -177,7 +286,7 @@ export const HandwritingPadIME: React.FC<Props> = ({ onInsert, onRecognized, com
   const handleRecognize = async () => {
     if (strokes.length === 0 || busy) return;
     if (IS_PORTABLE_EDITION) {
-      setErrMsg(tx('离线版暂未内置手写 OCR 模型，请切换至公式或字母输入法', 'Offline edition does not bundle handwriting OCR. Use Formula or Alpha mode.'));
+      setErrMsg(tx('离线版暂未内置云端视觉识别，请切换至公式或字母输入法', 'Offline edition does not include handwriting recognition.'));
       return;
     }
     const dataUrl = exportCanvasDataUrl();
@@ -185,17 +294,42 @@ export const HandwritingPadIME: React.FC<Props> = ({ onInsert, onRecognized, com
     setBusy(true);
     setErrMsg('');
     try {
-      const res = await api.recognizeHandwriting(dataUrl, mode);
-      const txt = (res?.text || '').trim();
-      if (!txt) {
-        setErrMsg(tx('未识别到清晰内容，请放大书写后重试', 'No clear characters detected. Write larger and retry.'));
+      const uid = ownerKey === 'guest' ? '' : ownerKey;
+      const routes = loadFeatureModelRoutesPrefs(null, uid);
+      const libs = loadModelLibraryPrefs(null, uid);
+      const visionRoute = routes.diagram_vision || routes.assistant;
+      const pickedProf =
+        (visionRoute?.profile_id ? libs.find((x) => x.id === visionRoute.profile_id) : undefined) ||
+        getDefaultProfileFromList(libs);
+
+      const isSingle = targetEl instanceof HTMLInputElement && area !== 'editor' && area !== 'assistant';
+      const contextHint = `位置=${area}; 单行输入=${isSingle ? '是' : '否'}`;
+
+      const res = await api.recognizeHandwriting(dataUrl, mode, {
+        profile_id: visionRoute?.profile_id || pickedProf?.id,
+        model: visionRoute?.model || pickedProf?.model,
+        provider: pickedProf?.provider,
+        base_url: pickedProf?.base_url,
+        api_key: pickedProf?.api_key && !pickedProf.api_key.includes('****') ? pickedProf.api_key : undefined,
+        context_hint: contextHint,
+      });
+
+      const formatted = formatHandwritingForTarget(res, targetEl, area);
+      if (!formatted) {
+        setErrMsg(tx('未识别到清晰内容，请放大书写后重试', 'No clear content detected. Write larger and retry.'));
         return;
       }
-      setLastResult({ text: txt, kind: res.kind || mode });
-      onInsert(txt);
-      onRecognized?.(txt, res.kind || mode);
+      setLastResult({
+        text: formatted,
+        kind: res.kind || mode,
+        engine: res.engine,
+        note: res.note,
+      });
+      onInsert(formatted);
+      onRecognized?.(formatted, res.kind || mode);
       setStrokes([]);
       setActiveStroke(null);
+      activeStrokeRef.current = null;
     } catch (e: any) {
       setErrMsg(e?.message || tx('手写识别失败，请检查网络连接', 'Handwriting recognition failed'));
     } finally {
@@ -211,7 +345,9 @@ export const HandwritingPadIME: React.FC<Props> = ({ onInsert, onRecognized, com
             ['auto', tx('智能', 'Auto')],
             ['text', tx('文字', 'Text')],
             ['formula', tx('公式', 'Formula')],
-          ] as Array<[RecognizeMode, string]>).map(([m, label]) => (
+            ['code', tx('代码', 'Code')],
+            ['diagram', tx('简图', 'Diagram')],
+          ] as Array<[HandwritingRecognizeMode, string]>).map(([m, label]) => (
             <button
               key={m}
               type="button"
@@ -240,6 +376,7 @@ export const HandwritingPadIME: React.FC<Props> = ({ onInsert, onRecognized, com
             onClick={() => {
               setStrokes([]);
               setActiveStroke(null);
+              activeStrokeRef.current = null;
               setErrMsg('');
             }}
             title={tx('清空画布', 'Clear pad')}
@@ -274,7 +411,7 @@ export const HandwritingPadIME: React.FC<Props> = ({ onInsert, onRecognized, com
         {allStrokes.length === 0 && (
           <div className="hw-ime-placeholder">
             <PenTool size={16} />
-            <span>{tx('鼠标、触控笔或手指在此书写文字、英文或数学公式', 'Write Chinese, English, or math formulas with mouse, stylus, or touch')}</span>
+            <span>{tx('支持多行文字、公式、代码与手绘简图，智能识别并自动排版插入', 'Write multi-line text, formulas, code, or sketches for smart layout insertion')}</span>
           </div>
         )}
       </div>
@@ -284,8 +421,13 @@ export const HandwritingPadIME: React.FC<Props> = ({ onInsert, onRecognized, com
           {errMsg ? (
             <span className="hw-ime-err">{errMsg}</span>
           ) : lastResult ? (
-            <span className="hw-ime-ok">
-              {tx('已插入：', 'Inserted: ')}<code className="mono">{lastResult.text}</code>
+            <span className="hw-ime-ok" title={lastResult.note || ''}>
+              {lastResult.engine === 'vision_llm' && <Sparkles size={11} />}
+              <span>
+                {lastResult.engine === 'vision_llm' ? tx('视觉识别', 'Vision') : tx('本地 OCR', 'Local OCR')}
+                {' · '}
+              </span>
+              <code className="mono">{lastResult.text.replace(/\n/g, ' ↵ ')}</code>
             </span>
           ) : null}
         </div>

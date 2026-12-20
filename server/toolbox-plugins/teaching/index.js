@@ -5366,6 +5366,7 @@ k.extractPrimaryH1;
 k.formatDataUrlSize;
 k.groupAndOrderBookDocs;
 k.groupConsecutiveDocs;
+k.hasHandwritingDocSuffix;
 k.hasPlanDocSuffix;
 k.hasResumeDocSuffix;
 k.isCustomImageCover;
@@ -5542,10 +5543,9 @@ const Jn = [
   { label: "°", latex: "^\\circ", unicode: "°" },
   { label: "∞", latex: "\\infty", unicode: "∞" }
 ], ic = [
-  ["a", "b", "c", "d", "e", "f", "g"],
-  ["h", "i", "j", "k", "l", "m", "n"],
-  ["o", "p", "q", "r", "s", "t", "u"],
-  ["v", "w", "x", "y", "z", ";", ":"]
+  ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
+  ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
+  ["z", "x", "c", "v", "b", "n", "m", ";", ":"]
 ], Ko = ({
   open: C,
   value: $,
@@ -5765,7 +5765,7 @@ const Jn = [
             u
           )) }),
           ie === "alpha" && /* @__PURE__ */ c("div", { className: "math-ime-alpha-wrap", children: [
-            ic.map((a, u) => /* @__PURE__ */ o("div", { className: "math-ime-grid is-cols-7", children: a.map((I) => {
+            ic.map((a, u) => /* @__PURE__ */ o("div", { className: "math-ime-alpha-row", children: a.map((I) => {
               const f = E && /^[a-z]$/.test(I) ? I.toUpperCase() : I;
               return /* @__PURE__ */ o(
                 "button",

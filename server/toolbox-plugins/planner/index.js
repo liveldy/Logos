@@ -5293,34 +5293,35 @@ b.translateKey;
 b.translateText;
 const li = b.useI18n;
 var ve;
-const C = ((ve = globalThis.__LOGOS_HOST__) == null ? void 0 : ve["src/utils/bookUtils"]) || {};
-C.BOOK_DOC_PAGE_SIZE;
-C.SHARE_TOC_PAGE_SIZE;
-C.SIDEBAR_PAGE_SIZE;
-C.blobToBookCoverDataUrl;
-C.buildSmartGroupedPages;
-C.computeSmartRowBudget;
-C.deriveUnifiedDocMeta;
-C.detectDocKind;
-C.extractPrimaryH1;
-C.formatDataUrlSize;
-C.groupAndOrderBookDocs;
-C.groupConsecutiveDocs;
-const di = C.hasPlanDocSuffix;
-C.hasResumeDocSuffix;
-C.isCustomImageCover;
-const si = C.isDocEffectivelyArchived;
-C.nextUntitledDocTitle;
-C.sanitizeCoverValue;
-C.sanitizeDocFileStem;
-C.sortDocsList;
-C.splitDerivedDocExt;
-C.stripDerivedDocExt;
+const I = ((ve = globalThis.__LOGOS_HOST__) == null ? void 0 : ve["src/utils/bookUtils"]) || {};
+I.BOOK_DOC_PAGE_SIZE;
+I.SHARE_TOC_PAGE_SIZE;
+I.SIDEBAR_PAGE_SIZE;
+I.blobToBookCoverDataUrl;
+I.buildSmartGroupedPages;
+I.computeSmartRowBudget;
+I.deriveUnifiedDocMeta;
+I.detectDocKind;
+I.extractPrimaryH1;
+I.formatDataUrlSize;
+I.groupAndOrderBookDocs;
+I.groupConsecutiveDocs;
+I.hasHandwritingDocSuffix;
+const di = I.hasPlanDocSuffix;
+I.hasResumeDocSuffix;
+I.isCustomImageCover;
+const si = I.isDocEffectivelyArchived;
+I.nextUntitledDocTitle;
+I.sanitizeCoverValue;
+I.sanitizeDocFileStem;
+I.sortDocsList;
+I.splitDerivedDocExt;
+I.stripDerivedDocExt;
 const Li = /^\s*[-*+]\s+\[([ xX~-])\]\s+(.+)$/, Ii = /^\s*(?:`{3,}|~{3,})/;
 function Ci(r) {
   let c = 2166136261;
-  for (let I = 0; I < r.length; I += 1)
-    c ^= r.charCodeAt(I), c = Math.imul(c, 16777619);
+  for (let C = 0; C < r.length; C += 1)
+    c ^= r.charCodeAt(C), c = Math.imul(c, 16777619);
   return (c >>> 0).toString(16).padStart(8, "0");
 }
 function hi(r, c) {
@@ -5338,13 +5339,13 @@ function pi(r) {
   return r === "done" ? "x" : r === "doing" ? "~" : " ";
 }
 function G(r) {
-  const I = String(r || "").replace(/\r\n/g, `
+  const C = String(r || "").replace(/\r\n/g, `
 `).replace(/\r/g, `
 `).split(`
 `), h = [];
   let l = !1;
-  for (let u = 0; u < I.length; u += 1) {
-    const d = I[u];
+  for (let u = 0; u < C.length; u += 1) {
+    const d = C[u];
     if (Ii.test(d)) {
       l = !l;
       continue;
@@ -5371,11 +5372,11 @@ function G(r) {
   return h;
 }
 function X(r) {
-  var I, h, l, u, d, m, f;
+  var C, h, l, u, d, m, f;
   const c = [
     `- [${pi(r.status)}] **${String(r.title || "").trim().replace(/\|/g, "/")}**`
   ];
-  return (I = r.time) != null && I.trim() && c.push(`@time ${r.time.trim()}`), (h = r.end_time) != null && h.trim() && c.push(`@end ${r.end_time.trim()}`), (l = r.repeat) != null && l.trim() && r.repeat !== "once" && c.push(`@repeat ${r.repeat.trim()}`), (u = r.priority) != null && u.trim() && c.push(`@priority ${r.priority.trim()}`), r.tags && r.tags.length > 0 && c.push(`@tags ${r.tags.map((F) => F.trim()).filter(Boolean).join(",")}`), (d = r.note) != null && d.trim() && c.push(`@note ${r.note.trim().replace(/\n+/g, " ").replace(/\|/g, "/")}`), (m = r.sched_id) != null && m.trim() && c.push(`@sched ${r.sched_id.trim()}`), (f = r.id) != null && f.trim() && c.push(`@id ${r.id.trim()}`), c.join(" | ");
+  return (C = r.time) != null && C.trim() && c.push(`@time ${r.time.trim()}`), (h = r.end_time) != null && h.trim() && c.push(`@end ${r.end_time.trim()}`), (l = r.repeat) != null && l.trim() && r.repeat !== "once" && c.push(`@repeat ${r.repeat.trim()}`), (u = r.priority) != null && u.trim() && c.push(`@priority ${r.priority.trim()}`), r.tags && r.tags.length > 0 && c.push(`@tags ${r.tags.map((F) => F.trim()).filter(Boolean).join(",")}`), (d = r.note) != null && d.trim() && c.push(`@note ${r.note.trim().replace(/\n+/g, " ").replace(/\|/g, "/")}`), (m = r.sched_id) != null && m.trim() && c.push(`@sched ${r.sched_id.trim()}`), (f = r.id) != null && f.trim() && c.push(`@id ${r.id.trim()}`), c.join(" | ");
 }
 function te(r = "我的计划表") {
   return `# ${(r || "我的计划表").trim()}
@@ -5388,9 +5389,9 @@ function te(r = "我的计划表") {
 }
 function Si(r, c) {
   var F, R, p, T, g, o, q;
-  const I = String(r || "").replace(/\r\n/g, `
+  const C = String(r || "").replace(/\r\n/g, `
 `).replace(/\r/g, `
-`) || te(), h = G(I), l = I.split(`
+`) || te(), h = G(C), l = C.split(`
 `), u = c.id ? h.find((k) => k.id === c.id) : void 0;
   if (u && u.line_index >= 0 && u.line_index < l.length) {
     const k = {
@@ -5422,28 +5423,28 @@ function Si(r, c) {
 `), item: d }) : (l.length > 0 && l[l.length - 1].trim() !== "" && l.push(""), d.line_index = l.length, l.push(m), { content: l.join(`
 `), item: d });
 }
-function mi(r, c, I) {
+function mi(r, c, C) {
   const h = String(r || "").replace(/\r\n/g, `
 `).replace(/\r/g, `
 `), l = G(h), u = h.split(`
 `), d = l.find((m) => m.id === c);
-  return d && d.line_index >= 0 && d.line_index < u.length && (u[d.line_index] = X({ ...d, status: I })), u.join(`
+  return d && d.line_index >= 0 && d.line_index < u.length && (u[d.line_index] = X({ ...d, status: C })), u.join(`
 `);
 }
 function fi(r, c) {
-  const I = String(r || "").replace(/\r\n/g, `
+  const C = String(r || "").replace(/\r\n/g, `
 `).replace(/\r/g, `
-`), h = G(I), l = I.split(`
+`), h = G(C), l = C.split(`
 `), u = h.find((d) => d.id === c);
   return u && u.line_index >= 0 && u.line_index < l.length && l.splice(u.line_index, 1), l.join(`
 `);
 }
-function Be(r, c, I) {
+function Be(r, c, C) {
   const h = String(r || "").replace(/\r\n/g, `
 `).replace(/\r/g, `
 `), l = G(h), u = h.split(`
 `), d = l.find((m) => m.id === c);
-  return d && d.line_index >= 0 && d.line_index < u.length && (u[d.line_index] = X({ ...d, sched_id: I || void 0 })), u.join(`
+  return d && d.line_index >= 0 && d.line_index < u.length && (u[d.line_index] = X({ ...d, sched_id: C || void 0 })), u.join(`
 `);
 }
 var Oe;
@@ -5471,7 +5472,7 @@ const Fe = {
 ], Ai = ({
   ownerKey: r = "guest",
   cloudUser: c,
-  docs: I,
+  docs: C,
   books: h,
   allowArchivedTools: l = !1,
   schedulerInstalled: u = !1,
@@ -5485,10 +5486,10 @@ const Fe = {
   prefill: g
 }) => {
   const { tx: o, lang: q } = li(), k = Pi(), M = N(
-    () => I.filter(
+    () => C.filter(
       (i) => di(i.path) && (l || !si(i, h))
     ),
-    [I, h, l]
+    [C, h, l]
   ), [A, E] = S(() => {
     try {
       return localStorage.getItem(De(`logos_planner_last_doc_${r}`)) || "";

@@ -5372,29 +5372,30 @@ R.translateKey;
 R.translateText;
 const Wo = R.useI18n;
 var to;
-const g = ((to = globalThis.__LOGOS_HOST__) == null ? void 0 : to["src/utils/bookUtils"]) || {};
-g.BOOK_DOC_PAGE_SIZE;
-g.SHARE_TOC_PAGE_SIZE;
-g.SIDEBAR_PAGE_SIZE;
-g.blobToBookCoverDataUrl;
-g.buildSmartGroupedPages;
-g.computeSmartRowBudget;
-g.deriveUnifiedDocMeta;
-g.detectDocKind;
-g.extractPrimaryH1;
-g.formatDataUrlSize;
-g.groupAndOrderBookDocs;
-g.groupConsecutiveDocs;
-g.hasPlanDocSuffix;
-g.hasResumeDocSuffix;
-g.isCustomImageCover;
-const Xo = g.isDocEffectivelyArchived;
-g.nextUntitledDocTitle;
-g.sanitizeCoverValue;
-g.sanitizeDocFileStem;
-g.sortDocsList;
-g.splitDerivedDocExt;
-g.stripDerivedDocExt;
+const h = ((to = globalThis.__LOGOS_HOST__) == null ? void 0 : to["src/utils/bookUtils"]) || {};
+h.BOOK_DOC_PAGE_SIZE;
+h.SHARE_TOC_PAGE_SIZE;
+h.SIDEBAR_PAGE_SIZE;
+h.blobToBookCoverDataUrl;
+h.buildSmartGroupedPages;
+h.computeSmartRowBudget;
+h.deriveUnifiedDocMeta;
+h.detectDocKind;
+h.extractPrimaryH1;
+h.formatDataUrlSize;
+h.groupAndOrderBookDocs;
+h.groupConsecutiveDocs;
+h.hasHandwritingDocSuffix;
+h.hasPlanDocSuffix;
+h.hasResumeDocSuffix;
+h.isCustomImageCover;
+const Xo = h.isDocEffectivelyArchived;
+h.nextUntitledDocTitle;
+h.sanitizeCoverValue;
+h.sanitizeDocFileStem;
+h.sortDocsList;
+h.splitDerivedDocExt;
+h.stripDerivedDocExt;
 var lo;
 const A = ((lo = globalThis.__LOGOS_HOST__) == null ? void 0 : lo["src/utils/infovaultModel"]) || {};
 A.INFOVAULT_FIELD_TYPES;
@@ -5531,7 +5532,7 @@ const eo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ai = ({
           学历: o.degree,
           专业: o.major,
           求职意向: o.title
-        }, h = (r) => {
+        }, g = (r) => {
           var u;
           if (r.rows && Array.isArray(r.rows))
             for (const d of r.rows)
@@ -5539,9 +5540,9 @@ const eo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ai = ({
                 const I = (((u = d.cells[s]) == null ? void 0 : u.text) || "").trim(), M = p[I];
                 M && d.cells[s + 1] && (d.cells[s + 1].text = M);
               }
-          r.left_blocks && r.left_blocks.forEach(h), r.right_blocks && r.right_blocks.forEach(h), r.kind === "section" && (r.title || "").includes("技能") && o.skills && r.lines !== void 0 && r.lines.length === 0 && r.lines.push(o.skills);
+          r.left_blocks && r.left_blocks.forEach(g), r.right_blocks && r.right_blocks.forEach(g), r.kind === "section" && (r.title || "").includes("技能") && o.skills && r.lines !== void 0 && r.lines.length === 0 && r.lines.push(o.skills);
         };
-        return t.blocks.forEach(h), o.skills && L.push(n("技能特长", "Skills")), t;
+        return t.blocks.forEach(g), o.skills && L.push(n("技能特长", "Skills")), t;
       }), L.length === 0 ? S.toast(n("信息匣中暂未检测到可填充的非空资料，请先在「信息匣」填写个人信息", "No non-empty personal fields found in InfoVault"), "warn") : S.toast(n(`已从信息匣填充：${Array.from(new Set(L)).join("、")}`, `Filled from InfoVault: ${Array.from(new Set(L)).join(", ")}`), "info");
     } catch (i) {
       S.toast((i == null ? void 0 : i.message) || n("读取信息匣失败", "Failed to read InfoVault"), "error");
@@ -5549,12 +5550,12 @@ const eo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ai = ({
       Fe(!1);
     }
   }, Fo = async (i) => {
-    var p, h, r;
+    var p, g, r;
     if (!await S.confirm({
       title: n("切换简历模板", "Switch Resume Template"),
       message: n(
         `切换为「${((p = Q.find((u) => u.id === i)) == null ? void 0 : p.name) || i}」模板并保留当前已填个人基础信息？`,
-        `Switch to "${((h = Q.find((u) => u.id === i)) == null ? void 0 : h.name_en) || i}" while preserving profile details?`
+        `Switch to "${((g = Q.find((u) => u.id === i)) == null ? void 0 : g.name_en) || i}" while preserving profile details?`
       )
     })) return;
     const L = (r = f.spec) == null ? void 0 : r.profile, t = Q.find((u) => u.id === i);
@@ -5584,10 +5585,10 @@ const eo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ai = ({
     if (i === "avatar")
       w((t) => ({ ...t, profile: { ...t.profile, avatar: L } }));
     else if (i.startsWith("block:")) {
-      const t = i.slice(6).split("|").map((r) => r.trim()), p = t[0].split("-").map((r) => Number(r)), h = t[1] === "left" || t[1] === "right" ? t[1] : void 0;
+      const t = i.slice(6).split("|").map((r) => r.trim()), p = t[0].split("-").map((r) => Number(r)), g = t[1] === "left" || t[1] === "right" ? t[1] : void 0;
       w((r) => {
-        if (h && p.length === 2) {
-          const u = r.blocks[p[0]], d = h === "left" ? u.left_blocks || [] : u.right_blocks || [];
+        if (g && p.length === 2) {
+          const u = r.blocks[p[0]], d = g === "left" ? u.left_blocks || [] : u.right_blocks || [];
           d[p[1]] && (d[p[1]] = { ...d[p[1]], src: L });
         } else r.blocks[p[0]] && (r.blocks[p[0]] = { ...r.blocks[p[0]], src: L });
         return r;
@@ -5602,8 +5603,8 @@ const eo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ai = ({
       try {
         const t = await z.uploadCloudStorageFile(o, "uploads"), p = ((t == null ? void 0 : t.files) || []).filter((r) => !r.is_dir && eo.test(r.name || r.rel_path));
         Re(p);
-        const h = p.find((r) => r.name === o.name || r.rel_path.endsWith(o.name));
-        h && Z && Ue(Z, h), S.toast(n("图像已上传至资源仓", "Image uploaded to Resource Vault"), "success");
+        const g = p.find((r) => r.name === o.name || r.rel_path.endsWith(o.name));
+        g && Z && Ue(Z, g), S.toast(n("图像已上传至资源仓", "Image uploaded to Resource Vault"), "success");
       } catch (t) {
         S.toast((t == null ? void 0 : t.message) || n("上传至资源仓失败", "Failed to upload image"), "error");
       } finally {
@@ -5611,7 +5612,7 @@ const eo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ai = ({
       }
     }
   }, Ro = async () => {
-    var t, p, h, r, u, d, s, I, M, q, D, B;
+    var t, p, g, r, u, d, s, I, M, q, D, B;
     if (!v.spec) {
       S.toast(v.error || n("当前简历内容存在解析问题，无法导出 PDF", "Resume parsing failed before exporting PDF"), "warn");
       return;
@@ -5627,7 +5628,7 @@ const eo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ai = ({
       detail: n("正在排版 A4 简历…", "Typesetting A4 Resume…")
     });
     try {
-      const O = Yo(o, v.spec), yo = !!ee || !((h = (p = (t = window.go) == null ? void 0 : t.main) == null ? void 0 : p.App) != null && h.DesktopExportHTMLToPDF) && !window.LogosAndroidBridge;
+      const O = Yo(o, v.spec), yo = !!ee || !((g = (p = (t = window.go) == null ? void 0 : t.main) == null ? void 0 : p.App) != null && g.DesktopExportHTMLToPDF) && !window.LogosAndroidBridge;
       if (ee || yo && typeof ((d = (u = (r = window.go) == null ? void 0 : r.main) == null ? void 0 : u.App) == null ? void 0 : d.DesktopExportHTMLToPDF) != "function")
         try {
           const P = await z.exportPDF({
@@ -5690,8 +5691,8 @@ const eo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ai = ({
         if (await fo(t, o) === !1) return;
         S.toast(n(`已保存纯格式简历《${t}》至知识库`, `Saved pure resume "${t}" to Knowledge Base`), "success");
       }
-    } catch (h) {
-      S.toast((h == null ? void 0 : h.message) || n("保存简历至知识库失败", "Failed to save resume to KB"), "error");
+    } catch (g) {
+      S.toast((g == null ? void 0 : g.message) || n("保存简历至知识库失败", "Failed to save resume to KB"), "error");
     } finally {
       Ae(!1);
     }
@@ -5879,7 +5880,7 @@ ${F}
         _e(r)
       ] }, o.join("-"));
     }
-    const h = i.kind === "table" || i.layout === "table" || i.layout === "kv_table";
+    const g = i.kind === "table" || i.layout === "table" || i.layout === "kv_table";
     return /* @__PURE__ */ l("div", { className: "resume-form-card", children: [
       /* @__PURE__ */ l("div", { className: "resume-form-card-head", children: [
         /* @__PURE__ */ l("div", { style: { display: "flex", alignItems: "center", gap: 6, flex: 1, minWidth: 0 }, children: [
@@ -5897,7 +5898,7 @@ ${F}
         ] }),
         /* @__PURE__ */ c("button", { type: "button", className: "icon-btn", onClick: p, title: n("移除模块", "Remove section"), children: /* @__PURE__ */ c(N, { size: 13 }) })
       ] }),
-      h ? /* @__PURE__ */ l("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
+      g ? /* @__PURE__ */ l("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
         /* @__PURE__ */ c("div", { style: { overflowX: "auto" }, children: /* @__PURE__ */ c("table", { className: "resume-edit-grid-table", children: /* @__PURE__ */ c("tbody", { children: (i.rows || []).map((r, u) => /* @__PURE__ */ l("tr", { className: r.is_header ? "is-hdr-row" : "", children: [
           r.cells.map((d, s) => {
             const I = d.text.includes(`

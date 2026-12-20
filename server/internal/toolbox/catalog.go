@@ -167,7 +167,7 @@ var allSpecs = []ToolSpec{
 		Category:      "learning",
 		Description:   "多列词表、艾宾浩斯计划选词曲线、等宽防误触字母键盘、专注模式与牛津/柯林斯词典查询",
 		DescriptionEn: "Spaced-repetition memory curves, equal-width custom letter keyboard, focus mode, and Oxford/Collins lookup",
-		Version:       "1.0.3",
+		Version:       "1.0.4",
 		Preset:        false,
 		Uninstallable: true,
 		EntryFile:     "index.js",

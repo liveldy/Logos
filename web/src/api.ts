@@ -2545,11 +2545,26 @@ export const api = {
     return res.official;
   },
 
-  async recognizeHandwriting(imageDataUrl: string, mode: 'auto' | 'text' | 'formula' = 'auto'): Promise<{ ok: boolean; text: string; kind: string }> {
+  async recognizeHandwriting(
+    imageDataUrl: string,
+    mode: 'auto' | 'text' | 'formula' | 'code' | 'diagram' | 'document' = 'auto',
+    opts?: {
+      profile_id?: string;
+      model?: string;
+      provider?: string;
+      base_url?: string;
+      api_key?: string;
+      context_hint?: string;
+    },
+  ): Promise<{ ok: boolean; text: string; markdown?: string; kind: string; engine?: string; note?: string }> {
     return req('/api/tools/handwriting/recognize', {
       method: 'POST',
-      body: JSON.stringify({ image_data_url: imageDataUrl, mode }),
-      timeoutMs: 45000,
+      body: JSON.stringify({
+        image_data_url: imageDataUrl,
+        mode,
+        ...(opts || {}),
+      }),
+      timeoutMs: 55000,
     });
   },
 

@@ -232,7 +232,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.1.2"
+const CurrentAppVersion = "2.1.3"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1776,7 +1776,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.4.2"
+	portableVer := "1.4.3"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1785,7 +1785,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 信息匣工具（infovault v1.0.2）导出的 PNG 信息卡片支持弹窗预览，可切换钴蓝/石板灰样式与敏感明文/脱敏后再保存\n2. 桌面端所有导出与下载操作统一弹出原生 Windows「另存为」对话框供选择保存位置，不再出现 Edge 风格下载列表\n3. 修复手写输入法识别报错（No module named 'pix2text'）：服务端改用轻量 ONNX 双引擎（RapidOCR + RapidLaTeXOCR）并增加全链路异常回退，兼容 Python 3.13\n4. 全局输入法窗口支持调整大小：桌面端支持拖动顶边、左右边及双上角自由缩放宽高，移动端支持拖动顶部抓手调整高度并自动记忆\n5. 移除信息匣自定义接口中的境内银行不支持 API 提示文本\n6. 会员权益页隐藏具体 token 数值，设置页与模型选择器中的官方 AI 每日余量改为百分比与进度条展示\n7. 修复移动端设置页面选择框宽度溢出问题",
+		"changelog":               "1. 手写识别全面升级为多模态视觉模型 + 智能排版引擎：支持中文/英文多行手写、KaTeX 公式、代码与手绘简图识别；根据当前输入位置自动包裹 $...$ / $$...$$ / 代码块围栏（单行输入框与公式内部不重复包裹）\n2. 改进本地 OCR 回退策略：auto 模式不再将文字强行送入公式模型误判为乱码公式，支持按行自然排序\n3. 修复公式输入法在输入法窗口缩放时保持固定尺寸的问题，内部按键网格随宽高自适应缩放；切换至设为「系统默认」的输入区域时自动收起输入法窗口\n4. 字母输入法（全局输入法、词汇记忆 v1.0.4、公式输入法 A-Z 页）统一改为 QWERTY 键盘顺序并保持等宽\n5. 新增独立手写文档格式（.lhw，不隶属 Markdown）：提供多页画布、钢笔/荧光笔/橡皮擦、空白/横线/方格/点阵纸张、撤销重做、导出 PNG/.lhw 以及一键智能转换生成 Markdown 文档",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

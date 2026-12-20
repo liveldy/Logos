@@ -5371,6 +5371,7 @@ L.extractPrimaryH1;
 L.formatDataUrlSize;
 L.groupAndOrderBookDocs;
 L.groupConsecutiveDocs;
+L.hasHandwritingDocSuffix;
 L.hasPlanDocSuffix;
 L.hasResumeDocSuffix;
 L.isCustomImageCover;

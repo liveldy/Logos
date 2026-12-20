@@ -33,10 +33,9 @@ interface Props {
 }
 
 const EQUAL_ALPHA_ROWS: readonly string[][] = [
-  ['a', 'b', 'c', 'd', 'e', 'f', 'g'],
-  ['h', 'i', 'j', 'k', 'l', 'm', 'n'],
-  ['o', 'p', 'q', 'r', 's', 't', 'u'],
-  ['v', 'w', 'x', 'y', 'z'],
+  ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
+  ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
+  ['z', 'x', 'c', 'v', 'b', 'n', 'm'],
 ];
 
 export const GlobalIMEDock: React.FC<Props> = ({ ownerKey = 'guest', onSavePrefs }) => {
@@ -182,9 +181,16 @@ export const GlobalIMEDock: React.FC<Props> = ({ ownerKey = 'guest', onSavePrefs
           setActiveMode(areaDefault);
           setDockOpen(true);
           suppressSystemKeyboard(t, true);
+        } else {
+          setDockOpen(false);
+          setActiveMode(areaDefault);
+          suppressSystemKeyboard(t, false);
         }
       } else {
+        // Switching to a system-default area must collapse the floating IME panel (never show an empty window).
         setActiveMode(areaDefault);
+        setDockOpen(false);
+        suppressSystemKeyboard(t, false);
       }
     };
     document.addEventListener('focusin', onFocusIn, true);
@@ -257,14 +263,16 @@ export const GlobalIMEDock: React.FC<Props> = ({ ownerKey = 'guest', onSavePrefs
   const areaLabel = lang === 'en' ? areaSpec.labelEn : areaSpec.labelZh;
   const isPinned = prefs.defaults[area] === activeMode;
 
-  if (!targetEl && !dockOpen) return null;
+  const panelVisible = dockOpen && activeMode !== 'system';
+
+  if (!targetEl && !panelVisible) return null;
 
   return (
     <div
-      className={`global-ime-dock${dockOpen ? ' is-open' : ' is-pill'}`}
+      className={`global-ime-dock${panelVisible ? ' is-open' : ' is-pill'}`}
       data-ime-ignore="true"
       style={
-        dockOpen
+        panelVisible
           ? ({
               '--ime-dock-w': `${dockWidth}px`,
               '--ime-dock-body-h': `${dockBodyHeight}px`,
@@ -272,7 +280,7 @@ export const GlobalIMEDock: React.FC<Props> = ({ ownerKey = 'guest', onSavePrefs
           : undefined
       }
     >
-      {!dockOpen ? (
+      {!panelVisible ? (
         <button
           type="button"
           className="global-ime-fab"
@@ -451,6 +459,9 @@ export const GlobalIMEDock: React.FC<Props> = ({ ownerKey = 'guest', onSavePrefs
             {activeMode === 'handwriting' && (
               <HandwritingPadIME
                 compact
+                targetEl={targetEl}
+                area={area}
+                ownerKey={ownerKey}
                 onInsert={(txt) => handleInsert(txt)}
               />
             )}

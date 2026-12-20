@@ -7103,8 +7103,8 @@ button.tool-artifact-link {
 
 /* Custom Dedicated 26-Letter Alpha Keyboard (Mobile Only) */
 .memory-alpha-keyboard {
-  --alpha-cols: 7;
-  --alpha-gap: 6px;
+  --alpha-cols: 10;
+  --alpha-gap: 4px;
   width: 100%;
   max-width: 560px;
   margin: 0 auto;
@@ -7711,14 +7711,14 @@ button.tool-artifact-link {
     justify-content: space-between;
   }
   .memory-alpha-keyboard {
-    --alpha-gap: 6px;
+    --alpha-gap: 3px;
     max-width: 100%;
-    padding: 9px 6px calc(8px + env(safe-area-inset-bottom, 0px));
+    padding: 9px 4px calc(8px + env(safe-area-inset-bottom, 0px));
   }
   .memory-alpha-key {
-    height: 52px;
-    font-size: 18px;
-    border-radius: 10px;
+    height: 50px;
+    font-size: 16px;
+    border-radius: 8px;
   }
   .memory-focus-fullscreen .memory-alpha-key {
     height: 56px;
@@ -10589,6 +10589,17 @@ button.tool-artifact-link {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  flex: 1 1 auto;
+}
+.math-ime-alpha-row {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  flex: 1 1 0;
+}
+.math-ime-alpha-row .math-ime-key {
+  flex: 0 0 calc((100% - 36px) / 10);
+  min-width: 0;
 }
 
 .math-ime-key {
@@ -11476,6 +11487,55 @@ button.tool-artifact-link {
   min-height: 100px;
   height: auto;
 }
+.global-ime-body > .math-ime-dock {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.global-ime-body > .math-ime-dock .math-ime-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+.global-ime-body > .math-ime-dock .math-ime-grid {
+  flex: 1 1 auto;
+  grid-auto-rows: minmax(32px, 1fr);
+}
+.global-ime-body > .math-ime-dock .math-ime-key,
+.global-ime-body > .math-ime-dock .math-ime-key.is-template,
+.global-ime-body > .math-ime-dock .math-ime-key.is-func {
+  height: 100%;
+  min-height: 32px;
+}
+.global-ime-body > .math-ime-dock .math-ime-footer {
+  flex-shrink: 0;
+}
+.global-ime-body > .global-alpha-board {
+  flex: 1 1 auto;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: stretch;
+  gap: 6px;
+}
+.global-ime-body > .global-alpha-board .global-alpha-row {
+  flex: 1 1 0;
+  min-height: 34px;
+}
+.global-ime-body > .global-alpha-board .global-alpha-key {
+  height: 100%;
+  min-height: 34px;
+}
 
 .global-alpha-board {
   display: flex;
@@ -11492,7 +11552,7 @@ button.tool-artifact-link {
   gap: 6px;
 }
 .global-alpha-row.is-letter-row .global-alpha-key {
-  flex: 0 0 calc((100% - 36px) / 7);
+  flex: 0 0 calc((100% - 54px) / 10);
 }
 .global-alpha-actions {
   grid-template-columns: 1.2fr 2.4fr 1.2fr 1.2fr;
@@ -11819,5 +11879,114 @@ button.tool-artifact-link {
     align-items: stretch !important;
     gap: 6px !important;
   }
+  .global-alpha-row.is-letter-row {
+    gap: 3px;
+  }
+  .global-alpha-row.is-letter-row .global-alpha-key {
+    flex: 0 0 calc((100% - 27px) / 10);
+    font-size: 13.5px;
+    padding: 0;
+  }
+}
+
+/* ===== v2.1.3 Standalone Handwriting Document Editor (.lhw) ===== */
+.lhw-editor-root {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  overflow: hidden;
+}
+.lhw-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elevated);
+  flex-shrink: 0;
+}
+.lhw-tool-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+.lhw-color-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+}
+.lhw-color-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.lhw-color-dot.is-active {
+  transform: scale(1.16);
+  box-shadow: 0 0 0 2px var(--bg-elevated), 0 0 0 4px var(--accent);
+}
+.lhw-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 22px 16px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  background: var(--bg);
+}
+.lhw-paper {
+  position: relative;
+  flex-shrink: 0;
+  background: #ffffff;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong, var(--border));
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+  overflow: hidden;
+}
+.lhw-paper.is-ruled {
+  background-image: linear-gradient(to bottom, transparent 31px, rgba(148, 163, 184, 0.32) 32px);
+  background-size: 100% 32px;
+}
+.lhw-paper.is-grid {
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.24) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.24) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+.lhw-paper.is-dot {
+  background-image: radial-gradient(rgba(148, 163, 184, 0.5) 1.3px, transparent 1.3px);
+  background-size: 32px 32px;
+}
+.lhw-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+.lhw-svg.is-eraser {
+  cursor: cell;
+}
+.lhw-pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-elevated);
+  flex-shrink: 0;
+  flex-wrap: wrap;
 }
 

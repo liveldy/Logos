@@ -88,6 +88,7 @@ import { browserLocalStore } from '../services/localStore';
 import {
   deriveUnifiedDocMeta,
   groupAndOrderBookDocs,
+  hasHandwritingDocSuffix,
   hasPlanDocSuffix,
   hasResumeDocSuffix,
   isCustomImageCover,
@@ -96,6 +97,7 @@ import {
   sortDocsList,
 } from '../utils/bookUtils';
 import { parsePlanDocument } from '../utils/plannerModel';
+import { HandwritingDocEditor } from './HandwritingDocEditor';
 import { findLinkedPublishedShare, hasRemoteShareUpdate } from '../utils/shareSync';
 import { BookCoverPicker, BookCoverThumb } from './BookCoverPicker';
 import { useDialog } from './DialogContext';
@@ -450,7 +452,7 @@ interface SidebarProps {
   onRequireAuth: () => void;
   onSearchChange: (q: string) => void;
   onSelectDoc: (id: string, storage?: 'local' | 'cloud') => void;
-  onNewDoc: (bookId?: string, storage?: 'local' | 'cloud', groupName?: string, docKind?: 'markdown' | 'resume' | 'plan', collectionId?: string) => void;
+  onNewDoc: (bookId?: string, storage?: 'local' | 'cloud', groupName?: string, docKind?: 'markdown' | 'resume' | 'plan' | 'handwriting', collectionId?: string) => void;
   onCreateCollection?: (p: { title: string; author: string; cover: string; description: string; storage: 'local' | 'cloud' }) => Promise<void>;
   onUpdateCollection?: (id: string, p: { title: string; author: string; cover: string; description: string }, storage?: 'local' | 'cloud') => Promise<void>;
   onDeleteCollection?: (id: string, deleteContents: boolean, storage?: 'local' | 'cloud') => Promise<void>;
@@ -1068,6 +1070,9 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                 )}
                 {hasPlanDocSuffix(d.path) && (
                   <span className="badge" style={{ fontSize: 9.5, padding: '0 4px', marginLeft: 5 }}>{tx('计划', 'Plan')}</span>
+                )}
+                {hasHandwritingDocSuffix(d.path) && (
+                  <span className="badge" style={{ fontSize: 9.5, padding: '0 4px', marginLeft: 5 }}>{tx('手写', 'LHW')}</span>
                 )}
                 {draftFlags[dKey] && <span className="doc-draft-dot" title={tx('存在未保存内容', 'Unsaved changes')} />}
               </div>
@@ -2722,6 +2727,17 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             >
               <span className="doc-ctx-item-left"><ScrollText size={13} /> {tx('新建简历文档 (.resume.md)', 'New Resume (.resume.md)')}</span>
             </button>
+            <button
+              type="button"
+              className="doc-ctx-item"
+              onClick={() => {
+                closeBlank();
+                if (!requireAuthIfWebGuest()) return;
+                onNewDoc('', targetStorage, '', 'handwriting');
+              }}
+            >
+              <span className="doc-ctx-item-left"><PenTool size={13} /> {tx('新建手写文档 (.lhw)', 'New Handwriting Doc (.lhw)')}</span>
+            </button>
             <div className="doc-ctx-sep" />
             <button
               type="button"
@@ -3221,6 +3237,7 @@ interface EditorProps {
   onReferenceInChat: (doc: Document) => void;
   onAskAssistant?: (prompt: string, doc?: Document, featureKey?: 'doc_context' | 'assistant') => void;
   onOpenToolWithDoc?: (toolId: 'quiz' | 'doc_convert' | 'resume' | 'planner', doc: Document) => void;
+  onConvertHandwritingToMarkdown?: (mdTitle: string, markdown: string) => Promise<void> | void;
   quizEnabled?: boolean;
   onEditDiagramInWorkbench?: (target: DiagramEditTarget) => void;
   onShareDoc?: (doc: Document) => void;
@@ -3401,6 +3418,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   onReferenceInChat,
   onAskAssistant,
   onOpenToolWithDoc,
+  onConvertHandwritingToMarkdown,
   quizEnabled = true,
   onEditDiagramInWorkbench,
   onShareDoc,
@@ -5772,6 +5790,19 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
         </div>
       )}
 
+      {hasHandwritingDocSuffix(doc.path || path) ? (
+        <HandwritingDocEditor
+          title={title || doc.title}
+          content={content}
+          ownerKey={accountKey}
+          onChangeContent={(nextJson) => {
+            setContent(nextJson);
+            setDirty(true);
+            contentRef.current = nextJson;
+          }}
+          onConvertToMarkdown={onConvertHandwritingToMarkdown}
+        />
+      ) : (
       <div ref={splitRef} className={`editor-split mode-${viewMode}`}>
         {viewMode !== 'split' && outlineOpen && (
           <aside className="doc-outline-pane" aria-label={tx('文档大纲', 'Outline')}>
@@ -5966,6 +5997,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
           </div>
         )}
       </div>
+      )}
 
       {ctxMenu && (
         <>

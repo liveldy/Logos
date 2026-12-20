@@ -98,6 +98,7 @@ import {
 } from './types';
 import { deriveUnifiedDocMeta, groupAndOrderBookDocs, hasPlanDocSuffix, hasResumeDocSuffix, isDocEffectivelyArchived, nextUntitledDocTitle } from './utils/bookUtils';
 import { defaultPlanDocumentContent } from './utils/plannerModel';
+import { createEmptyHandwritingDoc, serializeHandwritingDoc } from './utils/handwritingDocModel';
 import { buildPresetResumeDSL } from './utils/resumeModel';
 import { replaceDiagramOrImageInMarkdown } from './utils/diagramModel';
 import { inspectDataTransferEntries, isAllMarkdownDirectory, isMarkdownFilename } from './utils/folderDrop';
@@ -2015,14 +2016,14 @@ export const App: React.FC = () => {
     bookId?: string,
     storage: 'local' | 'cloud' = 'local',
     groupName = '',
-    docKind: 'markdown' | 'resume' | 'plan' = 'markdown',
+    docKind: 'markdown' | 'resume' | 'plan' | 'handwriting' = 'markdown',
     collectionId = '',
   ) => {
     const effectiveStorage: 'local' | 'cloud' = webCloudOnly ? 'cloud' : storage;
     if (!ensureCloudWriteAllowed(effectiveStorage)) return;
     let nextTitle = nextUntitledDocTitle(docs);
     let content = `# ${nextTitle}\n\n在这里输入 Markdown 与公式 $E = mc^2$。\n`;
-    let forceExt: '.md' | '.resume.md' | '.plan.md' = '.md';
+    let forceExt: '.md' | '.resume.md' | '.plan.md' | '.lhw' = '.md';
     if (docKind === 'plan') {
       nextTitle = '新计划表';
       content = defaultPlanDocumentContent(nextTitle);
@@ -2031,6 +2032,10 @@ export const App: React.FC = () => {
       nextTitle = '个人简历';
       content = wrapResumeDocument(buildPresetResumeDSL('classic_grid', undefined, 'charcoal'));
       forceExt = '.resume.md';
+    } else if (docKind === 'handwriting') {
+      nextTitle = '手写笔记';
+      content = serializeHandwritingDoc(createEmptyHandwritingDoc(nextTitle));
+      forceExt = '.lhw';
     }
     const unified = deriveUnifiedDocMeta(content, '', undefined, nextTitle, forceExt);
     const payload = {
@@ -4363,6 +4368,28 @@ export const App: React.FC = () => {
                 onSyncDocFromShare={IS_PORTABLE_EDITION ? undefined : handlePullDocShareUpdate}
                 onPushDocShareUpdate={IS_PORTABLE_EDITION ? undefined : handlePushDocShareUpdate}
                 onManageDocPassword={(d, mode) => void handleManageDocPassword(d, mode)}
+                onConvertHandwritingToMarkdown={async (mdTitle, markdown) => {
+                  const st: 'local' | 'cloud' = webCloudOnly ? 'cloud' : (activeDoc?.storage || 'local');
+                  const unified = deriveUnifiedDocMeta(markdown, '', undefined, mdTitle, '.md');
+                  const payload = {
+                    book_id: activeDoc?.book_id || '',
+                    group_name: activeDoc?.group_name || '',
+                    path: unified.path,
+                    title: unified.title,
+                    content: markdown,
+                  };
+                  try {
+                    const created =
+                      st === 'cloud'
+                        ? await api.createCloudDoc(payload)
+                        : await browserLocalStore.createDoc(payload);
+                    if (st === 'cloud') await refreshAccount();
+                    await refreshDocs();
+                    setActiveDoc({ ...created, storage: st });
+                  } catch (e: any) {
+                    dialog.toast(e?.message || '创建转换后的 Markdown 文档失败', 'error');
+                  }
+                }}
                 onShareDoc={IS_PORTABLE_EDITION ? undefined : (d) => {
                   if (!cloudUser) {
                     dialog.toast('请先登录 Holos 账号后再发布文档到共享区', 'warn');

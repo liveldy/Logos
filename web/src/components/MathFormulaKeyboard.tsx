@@ -163,10 +163,9 @@ const SYMBOL_KEYS: readonly MathKeyItem[] = [
 ];
 
 const ALPHA_ROWS_LOWER: readonly string[][] = [
-  ['a', 'b', 'c', 'd', 'e', 'f', 'g'],
-  ['h', 'i', 'j', 'k', 'l', 'm', 'n'],
-  ['o', 'p', 'q', 'r', 's', 't', 'u'],
-  ['v', 'w', 'x', 'y', 'z', ';', ':'],
+  ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
+  ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
+  ['z', 'x', 'c', 'v', 'b', 'n', 'm', ';', ':'],
 ];
 
 export const MathFormulaKeyboard: React.FC<MathFormulaKeyboardProps> = ({
@@ -481,7 +480,7 @@ export const MathFormulaKeyboard: React.FC<MathFormulaKeyboardProps> = ({
         {tab === 'alpha' && (
           <div className="math-ime-alpha-wrap">
             {ALPHA_ROWS_LOWER.map((row, rIdx) => (
-              <div key={rIdx} className="math-ime-grid is-cols-7">
+              <div key={rIdx} className="math-ime-alpha-row">
                 {row.map((ch) => {
                   const charOut = upperAlpha && /^[a-z]$/.test(ch) ? ch.toUpperCase() : ch;
                   return (
