@@ -322,7 +322,20 @@ export const ResumeRenderer: React.FC<Props> = ({ code, spec: specProp, compactP
         >
           <div
             ref={paperRef}
-            className="resume-paper-a4"
+            className={`resume-paper-a4${
+              resolved.spec?.meta.page === 'A4-landscape'
+                ? ' is-landscape'
+                : resolved.spec?.meta.page === 'card'
+                  ? ' is-card'
+                  : ''
+            }${
+              resolved.spec?.meta.header_style === 'cn_invoice' ||
+              resolved.spec?.meta.header_style === 'cn_certificate' ||
+              resolved.spec?.meta.template === 'honor_certificate' ||
+              resolved.spec?.meta.page === 'card'
+                ? ' is-full-bleed'
+                : ''
+            }`}
             style={{
               width: pageDims.w,
               minHeight: pageDims.h,

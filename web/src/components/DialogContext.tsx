@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 
@@ -99,13 +99,27 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
   }, []);
 
-  const dismissModal = () => {
+  const dismissModal = useCallback(() => {
+    setModal((prev) => {
+      if (!prev) return null;
+      if (prev.kind === 'alert') prev.resolve();
+      else if (prev.kind === 'confirm') prev.resolve(false);
+      else prev.resolve(null);
+      return null;
+    });
+  }, []);
+
+  useEffect(() => {
     if (!modal) return;
-    if (modal.kind === 'alert') modal.resolve();
-    else if (modal.kind === 'confirm') modal.resolve(false);
-    else modal.resolve(null);
-    setModal(null);
-  };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        dismissModal();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [modal, dismissModal]);
 
   return (
     <DialogContext.Provider value={{ toast, alert, confirm, choice, prompt }}>

@@ -232,7 +232,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.1.4"
+const CurrentAppVersion = "2.1.5"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1776,7 +1776,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.4.4"
+	portableVer := "1.4.5"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1785,7 +1785,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 统一规范全部 GitHub Release 标题格式为 Logos vx (Portable vx)\n2. 修复 .lhw 手写文档因服务端/桌面端自动追加 .md 后缀导致专用画布编辑器未生效的问题\n3. 手写输入法支持图像逆向识别为科学绘图代码并插入；修复富文本可视化模式下的公式智能包裹；提高输入法窗口最小尺寸限制\n4. 预览模式右键公式新增「跳转到工作台计算」，右键图像/绘图文案统一为「跳转到工作台编辑」\n5. 新增可安装工作台工具「智者知明」（v1.0.0）与独立 .quotes.md 语录文档格式，支持图文音播浏览与编辑\n6. 工作台工具卸载支持可选「同时删除该工具的用户数据」，工具列表/网格清晰分组显示已安装与未安装工具\n7. 原简历工具升级为「格式化文档」（v1.1.0）与 .fdoc.md 格式（兼容读取旧 .resume.md），新增商业发票、荣誉证书、身份凭证卡与正式通知函预设及 @stamp 签章协议\n8. 新增独立表格文档格式 .sheet.md 与 Excel 风格可视化编辑器（公式栏、SUM/AVERAGE/IF/ROUND 等安全公式求值、多工作表、样式、排序筛选、撤销重做、CSV 导入导出）",
+		"changelog":               "1. 信息匣（v1.1.0）：图片支持点击全屏查看；新增预设条目（支持快捷套用与增删改）；修复图片裁切二次拖动选框缩小跳转问题\n2. 表格文档（.sheet.md）：升级 Excel 级可视化交互（单元格/行/列右键菜单、双击自定义表头、多选框选与底部统计栏、冻结首行/首列、合并/取消合并、隐藏行列、批注提示、查找替换、数字格式、更多公式与行列插入删除）\n3. 知识库空白处右键菜单将全部新建文档格式收敛至二级菜单「创建文档……」\n4. 手写文档（.lhw）：移除顶部无用的编辑/预览/大纲/锁定按钮并将撤销/前进上移至顶栏；笔宽与纸张改为图标选择；取消分页改为底部无限动态续增画布\n5. 格式化文档（v1.2.0）：按标准版式重构横版「电子发票（普通发票）」与「荣誉证书」预设（使用虚构演示数据，含二维码、椭圆税章水印、竖排栏标、双红框角花、顶徽章与双重叠公章）\n6. 手写输入法：修复图像/流程图模式返回空结果未回退本地 /image_to_diagram 的问题；修复代码块内嵌套围栏并优化代码语言检测与多行空行排版",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

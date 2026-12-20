@@ -9382,6 +9382,25 @@ button.tool-artifact-link {
   overflow: hidden;
 }
 
+.resume-paper-a4.is-landscape {
+  width: 1123px;
+  min-width: 1123px;
+  max-width: 1123px;
+  min-height: 794px;
+}
+
+.resume-paper-a4.is-card {
+  width: 640px;
+  min-width: 640px;
+  max-width: 640px;
+  min-height: 400px;
+}
+
+.resume-paper-a4.is-full-bleed,
+.resume-paper-frame.is-compact .resume-paper-a4.is-full-bleed {
+  padding: 0;
+}
+
 .resume-paper-frame.is-compact .resume-paper-a4 {
   padding: 42px 45px;
 }
@@ -10211,6 +10230,89 @@ button.tool-artifact-link {
   font-size: 8.5pt;
   color: #64748b;
 }
+
+/* Formatted Docs v1.2.0: stamps, dividers, cards, invoices & honor certificates */
+.logos-resume-sheet .rs-divider { border: none; border-top: 1px solid var(--rs-border, #cbd5e1); margin: 6px 0; }
+.logos-resume-sheet .rs-spacer { width: 100%; }
+.logos-resume-sheet .rs-stamp-wrap { display: flex; margin: 6px 0; }
+.logos-resume-sheet .rs-stamp-wrap.rs-align-left { justify-content: flex-start; }
+.logos-resume-sheet .rs-stamp-wrap.rs-align-center { justify-content: center; }
+.logos-resume-sheet .rs-stamp-wrap.rs-align-right { justify-content: flex-end; }
+.logos-resume-sheet .rs-stamp { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 108px; height: 108px; border-radius: 50%; border: 2.5px solid var(--stamp-c, #1e3a5f); color: var(--stamp-c, #1e3a5f); box-shadow: inset 0 0 0 3px #ffffff, inset 0 0 0 4px var(--stamp-c, #1e3a5f); transform: rotate(-10deg); text-align: center; padding: 8px; box-sizing: border-box; font-weight: 700; letter-spacing: 0.08em; }
+.logos-resume-sheet .rs-stamp-main { font-size: 11pt; line-height: 1.2; }
+.logos-resume-sheet .rs-stamp-sub { font-size: 7.2pt; font-weight: 600; margin-top: 3px; opacity: 0.85; letter-spacing: 0.06em; }
+.logos-resume-sheet .rs-header.rs-hdr-invoice_head { justify-content: space-between; align-items: flex-start; border-bottom: 2.5px solid var(--rs-accent, #1d4ed8); padding-bottom: 12px; }
+.logos-resume-sheet .rs-inv-kicker { font-size: 7.5pt; letter-spacing: 0.14em; color: var(--rs-accent, #1d4ed8); font-weight: 700; }
+.logos-resume-sheet .rs-inv-title { margin: 2px 0 4px; font-size: 20pt; font-weight: 800; color: #0f172a; }
+.logos-resume-sheet .rs-inv-org { font-size: 10pt; color: #334155; font-weight: 600; }
+.logos-resume-sheet .rs-inv-meta { text-align: right; }
+.logos-resume-sheet .rs-inv-no { font-family: ui-monospace, Consolas, monospace; font-size: 11pt; font-weight: 700; color: var(--rs-accent, #1d4ed8); }
+.logos-resume-sheet .rs-inv-sub { font-size: 8.5pt; color: #475569; margin-top: 4px; }
+.logos-resume-sheet.page-landscape.tpl-honor_certificate { border: 3px double var(--rs-accent, #1e3a5f); padding: 28px 36px; min-height: 690px; display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; }
+.logos-resume-sheet .rs-header.rs-hdr-cert_frame { flex-direction: column; text-align: center; border-bottom: none; margin-bottom: 12px; gap: 4px; }
+.logos-resume-sheet .rs-cert-kicker { font-size: 9pt; letter-spacing: 0.24em; color: var(--rs-accent, #1e3a5f); font-weight: 600; }
+.logos-resume-sheet .rs-cert-title { margin: 0; font-size: 28pt; font-weight: 700; letter-spacing: 0.22em; color: #0f172a; font-family: "Noto Serif SC", "Source Han Serif SC", "Georgia", serif; }
+.logos-resume-sheet .rs-cert-ornament { width: 140px; height: 2px; background: var(--rs-accent, #1e3a5f); margin: 6px auto 0; }
+.logos-resume-sheet.tpl-honor_certificate .rs-para { text-align: center; font-size: 13pt; line-height: 1.9; color: #1e293b; margin: 4px 0; }
+.logos-resume-sheet.page-card { padding: 18px 20px; border: 1.5px solid #cbd5e1; border-radius: 12px; background: linear-gradient(155deg, #f8fafc 0%, #ffffff 55%, #eff6ff 100%); min-height: 400px; box-sizing: border-box; }
+.logos-resume-sheet .rs-header.rs-hdr-card_split { border-bottom: 1.5px solid var(--rs-border, #cbd5e1); padding-bottom: 12px; margin-bottom: 10px; }
+.logos-resume-sheet .rs-card-org { font-size: 8pt; font-weight: 700; letter-spacing: 0.1em; color: #64748b; text-transform: uppercase; margin-bottom: 3px; }
+.logos-resume-sheet .rs-header.rs-hdr-letter_head { display: block; border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 16px; }
+.logos-resume-sheet .rs-letter-top { display: flex; justify-content: space-between; font-size: 8.8pt; color: #475569; margin-bottom: 8px; }
+.logos-resume-sheet .rs-letter-org { font-weight: 700; color: #0f172a; }
+.logos-resume-sheet .rs-letter-title { margin: 0; font-size: 20pt; font-weight: 700; text-align: center; letter-spacing: 0.12em; color: #0f172a; }
+.logos-resume-sheet .rs-letter-date { text-align: right; font-size: 8.8pt; color: #64748b; margin-top: 6px; }
+
+/* Authentic Chinese E-Invoice (cn_invoice) */
+.logos-resume-sheet.tpl-cn-invoice { padding: 26px 34px 20px; background: #fff; font-family: "SimSun", "Songti SC", "Noto Serif SC", "Microsoft YaHei", serif; color: #0f172a; min-height: 794px; box-sizing: border-box; }
+.rs-cn-inv-top { display: grid; grid-template-columns: 150px minmax(0, 1fr) 270px; align-items: center; gap: 16px; margin-bottom: 14px; }
+.rs-cn-qr { width: 88px; height: 88px; display: block; }
+.rs-cn-inv-center { position: relative; text-align: center; padding: 14px 0 8px; }
+.rs-cn-oval-seal { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -52%); width: 176px; height: 102px; pointer-events: none; }
+.rs-cn-inv-title { position: relative; z-index: 1; margin: 0; font-size: 24pt; font-weight: 700; color: #9b2c2c; letter-spacing: 0.14em; }
+.rs-cn-inv-double-rule { position: relative; z-index: 1; height: 5px; margin: 8px auto 0; width: 92%; border-top: 1.5px solid #9b2c2c; border-bottom: 1.5px solid #9b2c2c; }
+.rs-cn-inv-meta { display: flex; flex-direction: column; gap: 10px; font-size: 11pt; justify-self: end; }
+.rs-cn-red-lbl { color: #9b2c2c; font-weight: 600; }
+.rs-cn-inv-frame { border: 1.6px solid #9b2c2c; display: flex; flex-direction: column; }
+.rs-cn-inv-parties { display: grid; grid-template-columns: 34px 1fr 34px 1fr; border-bottom: 1.4px solid #9b2c2c; min-height: 92px; }
+.rs-cn-inv-vlabel { border-right: 1.2px solid #9b2c2c; color: #9b2c2c; font-weight: 600; font-size: 10pt; display: flex; align-items: center; justify-content: center; text-align: center; writing-mode: vertical-rl; letter-spacing: 0.25em; padding: 6px 0; }
+.rs-cn-inv-party-body { padding: 12px 14px; display: flex; flex-direction: column; justify-content: space-between; font-size: 10.5pt; border-right: 1.2px solid #9b2c2c; }
+.rs-cn-inv-party-body:last-child { border-right: none; }
+.rs-cn-inv-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 10pt; }
+.rs-cn-inv-table thead th { color: #9b2c2c; font-weight: 600; padding: 8px 6px; border-bottom: 1px solid rgba(155, 44, 44, 0.24); text-align: center; }
+.rs-cn-inv-table tbody td { padding: 9px 8px; vertical-align: top; }
+.rs-cn-inv-filler td { height: 220px; }
+.rs-cn-inv-table tfoot td { padding: 8px 10px; border-top: 1px solid rgba(155, 44, 44, 0.28); border-bottom: 1.4px solid #9b2c2c; font-size: 10.5pt; }
+.rs-cn-inv-total-row { display: grid; grid-template-columns: 220px 1fr; border-bottom: 1.4px solid #9b2c2c; min-height: 44px; align-items: center; }
+.rs-cn-inv-total-lbl { height: 100%; display: flex; align-items: center; justify-content: center; color: #9b2c2c; font-weight: 600; border-right: 1.2px solid #9b2c2c; font-size: 10.5pt; }
+.rs-cn-inv-total-val { display: flex; justify-content: space-between; align-items: center; padding: 0 24px 0 18px; font-size: 11.5pt; }
+.rs-cn-inv-note-row { display: grid; grid-template-columns: 34px 1fr; min-height: 82px; }
+.rs-cn-inv-note-body { padding: 10px 14px; font-size: 9.8pt; color: #334155; }
+.rs-cn-inv-footer { margin-top: 12px; padding-left: 28px; font-size: 10.8pt; }
+
+/* Authentic Chinese Landscape Honor Certificate (cn_certificate) */
+.logos-resume-sheet.tpl-cn-certificate { padding: 20px; background: #fbfbfa; min-height: 794px; display: flex; box-sizing: border-box; }
+.rs-cn-cert-outer { position: relative; flex: 1; border: 2px solid #9b2c2c; padding: 14px; display: flex; background: #ffffff; }
+.rs-cn-cert-inner { flex: 1; border: 1.2px solid #9b2c2c; padding: 36px 68px 42px; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
+.rs-cn-corner { width: 76px; height: 76px; display: block; }
+.rs-c-tl, .rs-c-tr, .rs-c-bl, .rs-c-br { position: absolute; width: 76px; height: 76px; pointer-events: none; z-index: 2; }
+.rs-c-tl { top: 4px; left: 4px; }
+.rs-c-tr { top: 4px; right: 4px; transform: scaleX(-1); }
+.rs-c-bl { bottom: 4px; left: 4px; transform: scaleY(-1); }
+.rs-c-br { bottom: 4px; right: 4px; transform: scale(-1, -1); }
+.rs-cn-emblem { width: 68px; height: 68px; margin-bottom: 14px; }
+.rs-cn-cert-event { margin: 0 0 6px; font-size: 28pt; font-weight: 800; color: #9b2c2c; letter-spacing: 0.08em; text-align: center; }
+.rs-cn-cert-main-title { margin: 0 0 28px; font-size: 32pt; font-weight: 800; color: #9b2c2c; letter-spacing: 0.28em; text-align: center; }
+.rs-cn-cert-recipient { width: 100%; max-width: 780px; font-size: 17pt; font-family: "KaiTi", "STKaiti", "Noto Serif SC", serif; color: #1e293b; margin-bottom: 18px; display: flex; align-items: baseline; gap: 10px; }
+.rs-cn-cert-name-line { display: inline-block; min-width: 240px; padding: 0 18px 4px; border-bottom: 1.8px solid #1e293b; text-align: center; font-weight: 600; letter-spacing: 0.14em; }
+.rs-cn-cert-body { width: 100%; max-width: 780px; margin: 0 0 14px; text-indent: 2em; font-size: 17pt; line-height: 1.85; font-family: "KaiTi", "STKaiti", "Noto Serif SC", serif; color: #1e293b; }
+.rs-cn-cert-closing { width: 100%; max-width: 780px; margin: 0 0 36px; text-indent: 2em; font-size: 17pt; font-family: "KaiTi", "STKaiti", "Noto Serif SC", serif; color: #1e293b; }
+.rs-cn-cert-signoff { width: 100%; max-width: 780px; position: relative; display: flex; justify-content: flex-end; padding-right: 28px; min-height: 120px; }
+.rs-cn-cert-orgs { position: relative; z-index: 2; text-align: center; font-size: 14pt; line-height: 1.95; font-family: "KaiTi", "STKaiti", "Noto Serif SC", serif; color: #0f172a; }
+.rs-cn-cert-date { margin-top: 6px; letter-spacing: 0.08em; }
+.rs-cn-cert-seal { position: absolute; width: 132px; height: 132px; top: -18px; pointer-events: none; z-index: 1; }
+.rs-cn-cert-seal.seal-left { right: 136px; }
+.rs-cn-cert-seal.seal-right { right: 0; }
 
 /* Resume Workbench Panel & Guard Bar (v1.9.1) */
 .resume-workbench {
@@ -11671,6 +11773,43 @@ button.tool-artifact-link {
   background: var(--bg);
   color: var(--text);
   font: inherit;
+}
+.sheet-cell.is-in-range {
+  background: rgba(59, 130, 246, 0.11);
+}
+.sheet-note-dot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0 7px 7px 0;
+  border-color: transparent var(--accent) transparent transparent;
+  pointer-events: none;
+}
+.sheet-frozen-row td,
+.sheet-frozen-row th {
+  position: sticky;
+  top: 26px;
+  z-index: 2;
+  border-bottom: 2px solid var(--accent);
+}
+.sheet-col-head.is-sticky-col,
+.sheet-cell.is-sticky-col {
+  position: sticky;
+  left: 42px;
+  z-index: 1;
+}
+.sheet-status-stats {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  padding-left: 10px;
+  padding-right: 112px;
 }
 .sheet-tabs-bar {
   display: flex;

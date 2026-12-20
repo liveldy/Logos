@@ -56,7 +56,7 @@ var builtinResumePresets = []ResumePresetInfo{
 	{ID: ResumeTemplateSlateBand, DocType: "resume", Name: "简历 · 极简灰阶首部版", NameEn: "Resume · Slate-Band", Description: "浅灰极简首部条幅搭配左时间右正文的现代对称结构", Theme: "charcoal", Page: "A4"},
 	{ID: ResumeTemplateAcademicNavy, DocType: "resume", Name: "简历 · 深蓝学术科研版", NameEn: "Resume · Academic Navy CV", Description: "深海蓝醒目条幅与五栏能力概览表，适合科研、算法及学术履历", Theme: "navy", Page: "A4"},
 	{ID: ResumeTemplateCleanAzure, DocType: "resume", Name: "简历 · 清爽海蓝通用版", NameEn: "Resume · Clean Azure", Description: "干净留白首部配海蓝下划线分节标题，适合各类工程与产品岗位", Theme: "azure", Page: "A4"},
-	{ID: ResumeTemplateInvoice, DocType: "invoice", Name: "发票 · 商业结算发票", NameEn: "Invoice · Commercial Billing", Description: "开票方/收票方双栏抬头、明细金额表、税额小计及对公付款说明", Theme: "cobalt", Page: "A4"},
+	{ID: ResumeTemplateInvoice, DocType: "invoice", Name: "发票 · 商业结算发票", NameEn: "Invoice · Commercial Billing", Description: "标准电子发票（普通发票）横版版式：二维码、红章监制、购销方竖栏、8列明细与价税合计", Theme: "charcoal", Page: "A4-landscape"},
 	{ID: ResumeTemplateCertificate, DocType: "certificate", Name: "证书 · 横版荣誉奖状", NameEn: "Certificate · Honor Award", Description: "横版 A4 双框礼仪版式、受奖人焦点排版与核验签章栏", Theme: "navy", Page: "A4-landscape"},
 	{ID: ResumeTemplateIDCard, DocType: "id_card", Name: "卡片 · 证件与身份卡片", NameEn: "Card · ID & Credential Badge", Description: "固定比例横版证件卡面，含证件照、身份编号、部门与核验印章", Theme: "slate", Page: "card"},
 	{ID: ResumeTemplateLetter, DocType: "letter", Name: "函件 · 正式证明与通知函", NameEn: "Letter · Official Notice", Description: "标准公文信头、发文字号、正文段落、落款签章一体排版", Theme: "charcoal", Page: "A4"},
@@ -1076,90 +1076,59 @@ func BuildPresetResumeDSL(templateID string, profile *ResumeProfile, themeOverri
 
 	switch tpl {
 	case ResumeTemplateInvoice:
-		return fmt.Sprintf(`@doc type="invoice"
+		return `@doc type="invoice"
 template: commercial_invoice
-theme: %s
-title: 商业结算发票
-page: A4
-font_size: 9.6pt
-header_style: invoice_head
-table_border: light
+theme: charcoal
+title: 电子发票（普通发票）
+page: A4-landscape
+font_size: 9.8pt
+header_style: cn_invoice
+table_border: solid
 @end
 
 @profile
 name: 知明 Logos 科技有限公司
-role: Commercial Invoice · 商业发票
-phone: 400-800-2026
-email: billing@logos.example
-location: 上海市浦东新区张江科技园
-website: INV-2026-1221
-summary: 发票编号：INV-2026-1221 | 开票日期：2026-12-21 | 付款期限：15日内
+role: 26310000000100248861
+phone: 2026年12月21日
+email: 示例开票员
+location: 示例采购单位 | 91000000MA00TEST01
+website: 知明 Logos 科技有限公司 | 91000000MA00LOGO02
+summary: ⊗ 壹佰零陆圆整 | ¥106.00 | ¥100.00 | ¥6.00
 @end
 
-@split cols="50%%,50%%"
-@left
-@section title="开票方 / SELLER" layout="text"
-**知明 Logos 科技有限公司**
-税号 :: 91310115MA1K8XXXX
-地址 :: 上海市浦东新区张江科技园 A 座
-银行 :: 招商银行上海分行 · 1219 XXXX 8801
-@end
-@right
-@section title="收票方 / BILL TO" layout="text"
-**星图智能研究院**
-税号 :: 91110108MA01GXXXX
-地址 :: 北京市海淀区中关村创新中心
-联系人 :: 财务结算部 · finance@example.com
-@end
+@table title="电子发票明细" cols="24%,15%,7%,8%,11%,12%,11%,12%" border="clean"
+@header 项目名称 | 规格型号 | 单位 | 数量 | 单价 | 金额 | 税率/征收率 | 税额
+| *软件服务*云端知识库授权 | Standard | 套 | {align=right} 1 | {align=right} 80.00 | {align=right} 80.00 | {align=center} 6% | {align=right} 4.80 |
+| *技术服务*部署与培训支持 | Online | 次 | {align=right} 1 | {align=right} 20.00 | {align=right} 20.00 | {align=center} 6% | {align=right} 1.20 |
 @end
 
-@table title="费用明细" cols="38%%,12%%,16%%,14%%,20%%" border="solid"
-@header 服务 / 商品项目 | 数量 | 单价 (¥) | 税率 | 金额 (¥)
-| Logos 团队知识库年度授权 | {align=center} 1 | {align=right} 12,000.00 | {align=center} 6%% | {align=right} 12,720.00 |
-| 多端私有化部署与运维支持 | {align=center} 1 | {align=right} 6,000.00 | {align=center} 6%% | {align=right} 6,360.00 |
-| {colspan=4 align=right bold bg="#eff6ff"} 应付总额 (含税) | {align=right bold bg="#eff6ff"} ¥19,080.00 |
-@end
-
-@stamp text="财务核验" sub="2026-12-21" color="#1d4ed8" align="right"`, theme)
+@section title="备注" layout="text"
+本样本为知明 Logos 格式化文档内置演示数据，无真实税务效力。
+@end`
 	case ResumeTemplateCertificate:
 		return fmt.Sprintf(`@doc type="certificate"
 template: honor_certificate
-theme: %s
+theme: navy
 title: 荣誉证书
 page: A4-landscape
-font_size: 11pt
-header_style: cert_frame
+font_size: 13pt
+header_style: cn_certificate
 table_border: clean
 @end
 
 @profile
 name: %s
-role: 年度卓越架构与创新奖
-phone: 证书编号：LG-2026-0088
-email: 2026 年 12 月 21 日
-location: 知明 Logos 技术委员会
-summary: 在 2026 年度知明 Logos 多端平台建设中表现卓越，特颁此证，以资鼓励。
+role: 2026年知明平台创新年会
+phone: 知明 Logos 创新研究院
+email: 2026年12月
+location: 知明平台用户协作中心
+website: 同学
+summary: 你完成的创新实践项目“知明 Logos 多端智能协同知识平台”荣获2026年知明平台创新年会“优秀案例”，指导导师：知明技术委员会。
 @end
-
-@spacer height="12px"
 
 @section title="" layout="text"
-兹授予 **{{profile.name}}** 「**{{profile.role}}**」荣誉称号。
-{{profile.summary}}
-@end
-
-@spacer height="24px"
-
-@split cols="55%%,45%%"
-@left
-@section title="" layout="text"
-颁发机构 :: {{profile.location}}
-颁发日期 :: {{profile.email}}
-核验编号 :: {{profile.phone}}
-@end
-@right
-@stamp text="核验签章" sub="LOGOS 2026" color="#1e3a5f" align="right"
-@end`, theme, p.Name)
+特发此证，以资鼓励。
+@end`, p.Name)
 	case ResumeTemplateIDCard:
 		return fmt.Sprintf(`@doc type="id_card"
 template: id_badge_card
@@ -1767,6 +1736,69 @@ func RenderResumeInnerHTML(spec *ResumeSpec) string {
 		if ex.Key != "" && ex.Value != "" {
 			extraMap[strings.ToLower(ex.Key)] = ex.Value
 		}
+	}
+
+	if hdrStyle == "cn_invoice" {
+		bParts := strings.Split(spec.Profile.Location, "|")
+		buyerName, buyerTax := "示例采购单位", "91000000MA00TEST01"
+		if len(bParts) > 0 && strings.TrimSpace(bParts[0]) != "" {
+			buyerName = strings.TrimSpace(bParts[0])
+		}
+		if len(bParts) > 1 && strings.TrimSpace(bParts[1]) != "" {
+			buyerTax = strings.TrimSpace(bParts[1])
+		}
+		sParts := strings.Split(spec.Profile.Website, "|")
+		sellerName, sellerTax := spec.Profile.Name, "91000000MA00LOGO02"
+		if len(sParts) > 0 && strings.TrimSpace(sParts[0]) != "" {
+			sellerName = strings.TrimSpace(sParts[0])
+		}
+		if len(sParts) > 1 && strings.TrimSpace(sParts[1]) != "" {
+			sellerTax = strings.TrimSpace(sParts[1])
+		}
+		tParts := strings.Split(spec.Profile.Summary, "|")
+		capTotal, lowTotal, sumAmt, sumTax := "⊗ 壹佰零陆圆整", "¥106.00", "¥100.00", "¥6.00"
+		if len(tParts) >= 4 {
+			capTotal, lowTotal, sumAmt, sumTax = strings.TrimSpace(tParts[0]), strings.TrimSpace(tParts[1]), strings.TrimSpace(tParts[2]), strings.TrimSpace(tParts[3])
+		}
+		var rowsHTML strings.Builder
+		var notesTxt string
+		for _, blk := range spec.Blocks {
+			if blk.Kind == "table" || blk.Layout == "table" {
+				for _, r := range blk.Rows {
+					if r.IsHeader {
+						continue
+					}
+					rowsHTML.WriteString("<tr>")
+					for _, c := range r.Cells {
+						al := c.Align
+						if al == "" {
+							al = "left"
+						}
+						rowsHTML.WriteString(`<td style="text-align:` + al + `">` + formatResumeCellHTML(c.Text) + `</td>`)
+					}
+					rowsHTML.WriteString("</tr>")
+				}
+			}
+			if blk.Kind == "section" && strings.Contains(blk.Title, "备注") {
+				notesTxt = html.EscapeString(strings.Join(blk.Lines, " "))
+			}
+		}
+		return `<div class="logos-resume-sheet page-landscape tpl-cn-invoice"><div class="rs-cn-inv-top"><div class="rs-cn-inv-qrbox"><svg class="rs-cn-qr" viewBox="0 0 21 21"><rect width="21" height="21" fill="#fff"/><path d="M1 1h7v7H1zM2 2v5h5V2zM3 3h3v3H3zM13 1h7v7h-7zM14 2v5h5V2zM15 3h3v3h-3zM1 13h7v7H1zM2 14v5h5v-5zM3 15h3v3H3z" fill="#0f172a"/><path d="M10 1h1v2h-1zM10 5h2v2h-2zM9 9h3v1H9zM1 10h3v1H1zM6 10h2v2H6zM13 10h2v1h-2zM17 10h3v2h-3zM10 13h2v3h-2zM14 13h2v2h-2zM18 14h2v2h-2zM12 17h3v2h-3zM17 17h3v3h-3z" fill="#0f172a"/></svg></div><div class="rs-cn-inv-center"><svg class="rs-cn-oval-seal" viewBox="0 0 180 110"><ellipse cx="90" cy="55" rx="82" ry="48" fill="none" stroke="#b91c1c" stroke-width="3.2" opacity="0.76"/><ellipse cx="90" cy="55" rx="76" ry="42" fill="none" stroke="#b91c1c" stroke-width="1.2" opacity="0.65"/><text x="90" y="39" text-anchor="middle" fill="#b91c1c" font-size="13" font-weight="700" opacity="0.82">电子发票监制</text><text x="90" y="61" text-anchor="middle" fill="#b91c1c" font-size="12" font-weight="700" opacity="0.82">演示专用章</text><text x="90" y="81" text-anchor="middle" fill="#b91c1c" font-size="11" font-weight="600" opacity="0.78">知明 LOGOS</text></svg><h1 class="rs-cn-inv-title">` + html.EscapeString(spec.Meta.Title) + `</h1><div class="rs-cn-inv-double-rule"></div></div><div class="rs-cn-inv-meta"><div><span class="rs-cn-red-lbl">发票号码：</span><span class="mono">` + html.EscapeString(spec.Profile.Role) + `</span></div><div><span class="rs-cn-red-lbl">开票日期：</span><span>` + html.EscapeString(spec.Profile.Phone) + `</span></div></div></div><div class="rs-cn-inv-frame"><div class="rs-cn-inv-parties"><div class="rs-cn-inv-vlabel">购买方信息</div><div class="rs-cn-inv-party-body"><div><span class="rs-cn-red-lbl">名　称：</span>` + html.EscapeString(buyerName) + `</div><div><span class="rs-cn-red-lbl">统一社会信用代码/纳税人识别号：</span><span class="mono">` + html.EscapeString(buyerTax) + `</span></div></div><div class="rs-cn-inv-vlabel">销售方信息</div><div class="rs-cn-inv-party-body"><div><span class="rs-cn-red-lbl">名　称：</span>` + html.EscapeString(sellerName) + `</div><div><span class="rs-cn-red-lbl">统一社会信用代码/纳税人识别号：</span><span class="mono">` + html.EscapeString(sellerTax) + `</span></div></div></div><table class="rs-cn-inv-table"><thead><tr><th>项目名称</th><th>规格型号</th><th>单位</th><th>数量</th><th>单价</th><th>金额</th><th>税率/征收率</th><th>税额</th></tr></thead><tbody>` + rowsHTML.String() + `<tr class="rs-cn-inv-filler"><td colspan="8"></td></tr></tbody><tfoot><tr><td colspan="5" style="text-align:center;color:#9b2c2c;letter-spacing:1.4em;font-weight:600">合计</td><td style="text-align:right;font-weight:600">` + html.EscapeString(sumAmt) + `</td><td></td><td style="text-align:right;font-weight:600">` + html.EscapeString(sumTax) + `</td></tr></tfoot></table><div class="rs-cn-inv-total-row"><div class="rs-cn-inv-total-lbl">价税合计（大写）</div><div class="rs-cn-inv-total-val"><span>` + html.EscapeString(capTotal) + `</span><span><em class="rs-cn-red-lbl" style="font-style:normal">（小写）</em><strong>` + html.EscapeString(lowTotal) + `</strong></span></div></div><div class="rs-cn-inv-note-row"><div class="rs-cn-inv-vlabel">备<br/>注</div><div class="rs-cn-inv-note-body">` + notesTxt + `</div></div></div><div class="rs-cn-inv-footer"><span class="rs-cn-red-lbl">开票人：</span><span>` + html.EscapeString(spec.Profile.Email) + `</span></div></div>`
+	}
+	if hdrStyle == "cn_certificate" {
+		corner := `<svg viewBox="0 0 88 88" class="rs-cn-corner"><path d="M4 84V16C4 9 9 4 16 4h68" fill="none" stroke="#9b2c2c" stroke-width="2.4"/><path d="M12 76V22C12 16 16 12 22 12h54" fill="none" stroke="#9b2c2c" stroke-width="1.2"/><path d="M16 16c10 0 18 8 18 18-10 0-18-8-18-18zM16 16c0 16-6 26-10 34 8-4 16-12 16-24M16 16c16 0 26-6 34-10-4 8-12 16-24 16" fill="none" stroke="#b91c1c" stroke-width="1.6" stroke-linecap="round"/><circle cx="24" cy="24" r="3" fill="#b91c1c" opacity="0.8"/></svg>`
+		emblem := `<svg viewBox="0 0 80 80" class="rs-cn-emblem"><circle cx="40" cy="40" r="34" fill="none" stroke="#1e3a5f" stroke-width="3.2"/><circle cx="40" cy="40" r="26" fill="none" stroke="#1e3a5f" stroke-width="1.2"/><path d="M27 52V28h7v18h14v6H27z" fill="#1e3a5f"/><circle cx="48" cy="32" r="5" fill="#1e3a5f" opacity="0.85"/></svg>`
+		closing := "特发此证，以资鼓励。"
+		for _, blk := range spec.Blocks {
+			if blk.Kind == "section" && len(blk.Lines) > 0 {
+				closing = strings.Join(blk.Lines, " ")
+				break
+			}
+		}
+		mkSeal := func(org, sub, cls string) string {
+			return `<svg class="rs-cn-cert-seal ` + cls + `" viewBox="0 0 140 140"><circle cx="70" cy="70" r="62" fill="none" stroke="#dc2626" stroke-width="4" opacity="0.72"/><circle cx="70" cy="70" r="56" fill="none" stroke="#dc2626" stroke-width="1.2" opacity="0.58"/><polygon points="70,48 75,63 91,63 78,72 83,87 70,78 57,87 62,72 49,63 65,63" fill="#dc2626" opacity="0.76"/><text x="70" y="34" text-anchor="middle" fill="#dc2626" font-size="11.5" font-weight="700" opacity="0.82">` + html.EscapeString(org) + `</text><text x="70" y="114" text-anchor="middle" fill="#dc2626" font-size="11" font-weight="700" opacity="0.82">` + html.EscapeString(sub) + `</text></svg>`
+		}
+		return `<div class="logos-resume-sheet page-landscape tpl-cn-certificate"><div class="rs-cn-cert-outer"><span class="rs-c-tl">` + corner + `</span><span class="rs-c-tr">` + corner + `</span><span class="rs-c-bl">` + corner + `</span><span class="rs-c-br">` + corner + `</span><div class="rs-cn-cert-inner"><div class="rs-cn-cert-emblem-wrap">` + emblem + `</div><h2 class="rs-cn-cert-event">` + html.EscapeString(spec.Profile.Role) + `</h2><h1 class="rs-cn-cert-main-title">` + html.EscapeString(spec.Meta.Title) + `</h1><div class="rs-cn-cert-recipient"><span class="rs-cn-cert-name-line">` + html.EscapeString(spec.Profile.Name) + `</span><span>` + html.EscapeString(spec.Profile.Website) + `：</span></div><p class="rs-cn-cert-body">` + formatResumeInlineHTML(spec.Profile.Summary) + `</p><p class="rs-cn-cert-closing">` + html.EscapeString(closing) + `</p><div class="rs-cn-cert-signoff"><div class="rs-cn-cert-orgs"><div>` + html.EscapeString(spec.Profile.Phone) + `</div><div>` + html.EscapeString(spec.Profile.Location) + `</div><div class="rs-cn-cert-date">` + html.EscapeString(spec.Profile.Email) + `</div></div>` + mkSeal("知明创新院", "荣誉专用章", "seal-left") + mkSeal("协作指导中心", "认证专用章", "seal-right") + `</div></div></div></div>`
 	}
 
 	switch hdrStyle {
@@ -2653,6 +2685,53 @@ const ResumePrintCSS = `
   .rs-letter-org { font-weight: 700; color: #0f172a; }
   .rs-letter-title { margin: 0; font-size: 20pt; font-weight: 700; text-align: center; letter-spacing: 0.12em; color: #0f172a; }
   .rs-letter-date { text-align: right; font-size: 8.8pt; color: #64748b; margin-top: 6px; }
+  .logos-resume-sheet.tpl-cn-invoice { padding: 26px 34px 20px; background: #fff; font-family: "SimSun", "Songti SC", "Noto Serif SC", "Microsoft YaHei", serif; color: #0f172a; }
+  .rs-cn-inv-top { display: grid; grid-template-columns: 150px minmax(0, 1fr) 270px; align-items: center; gap: 16px; margin-bottom: 14px; }
+  .rs-cn-qr { width: 88px; height: 88px; display: block; }
+  .rs-cn-inv-center { position: relative; text-align: center; padding: 14px 0 8px; }
+  .rs-cn-oval-seal { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -52%); width: 176px; height: 102px; pointer-events: none; }
+  .rs-cn-inv-title { position: relative; z-index: 1; margin: 0; font-size: 24pt; font-weight: 700; color: #9b2c2c; letter-spacing: 0.14em; }
+  .rs-cn-inv-double-rule { position: relative; z-index: 1; height: 5px; margin: 8px auto 0; width: 92%; border-top: 1.5px solid #9b2c2c; border-bottom: 1.5px solid #9b2c2c; }
+  .rs-cn-inv-meta { display: flex; flex-direction: column; gap: 10px; font-size: 11pt; justify-self: end; }
+  .rs-cn-red-lbl { color: #9b2c2c; font-weight: 600; }
+  .rs-cn-inv-frame { border: 1.6px solid #9b2c2c; display: flex; flex-direction: column; }
+  .rs-cn-inv-parties { display: grid; grid-template-columns: 34px 1fr 34px 1fr; border-bottom: 1.4px solid #9b2c2c; min-height: 92px; }
+  .rs-cn-inv-vlabel { border-right: 1.2px solid #9b2c2c; color: #9b2c2c; font-weight: 600; font-size: 10pt; display: flex; align-items: center; justify-content: center; text-align: center; writing-mode: vertical-rl; letter-spacing: 0.25em; padding: 6px 0; }
+  .rs-cn-inv-party-body { padding: 12px 14px; display: flex; flex-direction: column; justify-content: space-between; font-size: 10.5pt; border-right: 1.2px solid #9b2c2c; }
+  .rs-cn-inv-party-body:last-child { border-right: none; }
+  .rs-cn-inv-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 10pt; }
+  .rs-cn-inv-table thead th { color: #9b2c2c; font-weight: 600; padding: 8px 6px; border-bottom: 1px solid rgba(155, 44, 44, 0.24); text-align: center; }
+  .rs-cn-inv-table tbody td { padding: 9px 8px; vertical-align: top; }
+  .rs-cn-inv-filler td { height: 180px; }
+  .rs-cn-inv-table tfoot td { padding: 8px 10px; border-top: 1px solid rgba(155, 44, 44, 0.28); border-bottom: 1.4px solid #9b2c2c; font-size: 10.5pt; }
+  .rs-cn-inv-total-row { display: grid; grid-template-columns: 220px 1fr; border-bottom: 1.4px solid #9b2c2c; min-height: 44px; align-items: center; }
+  .rs-cn-inv-total-lbl { height: 100%; display: flex; align-items: center; justify-content: center; color: #9b2c2c; font-weight: 600; border-right: 1.2px solid #9b2c2c; font-size: 10.5pt; }
+  .rs-cn-inv-total-val { display: flex; justify-content: space-between; align-items: center; padding: 0 24px 0 18px; font-size: 11.5pt; }
+  .rs-cn-inv-note-row { display: grid; grid-template-columns: 34px 1fr; min-height: 82px; }
+  .rs-cn-inv-note-body { padding: 10px 14px; font-size: 9.8pt; color: #334155; }
+  .rs-cn-inv-footer { margin-top: 12px; padding-left: 28px; font-size: 10.8pt; }
+  .logos-resume-sheet.tpl-cn-certificate { padding: 20px; background: #fbfbfa; min-height: 794px; display: flex; }
+  .rs-cn-cert-outer { position: relative; flex: 1; border: 2px solid #9b2c2c; padding: 14px; display: flex; background: #ffffff; }
+  .rs-cn-cert-inner { flex: 1; border: 1.2px solid #9b2c2c; padding: 36px 68px 42px; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
+  .rs-cn-corner { width: 76px; height: 76px; display: block; }
+  .rs-c-tl, .rs-c-tr, .rs-c-bl, .rs-c-br { position: absolute; width: 76px; height: 76px; pointer-events: none; z-index: 2; }
+  .rs-c-tl { top: 4px; left: 4px; }
+  .rs-c-tr { top: 4px; right: 4px; transform: scaleX(-1); }
+  .rs-c-bl { bottom: 4px; left: 4px; transform: scaleY(-1); }
+  .rs-c-br { bottom: 4px; right: 4px; transform: scale(-1, -1); }
+  .rs-cn-emblem { width: 68px; height: 68px; margin-bottom: 14px; }
+  .rs-cn-cert-event { margin: 0 0 6px; font-size: 28pt; font-weight: 800; color: #9b2c2c; letter-spacing: 0.08em; text-align: center; }
+  .rs-cn-cert-main-title { margin: 0 0 28px; font-size: 32pt; font-weight: 800; color: #9b2c2c; letter-spacing: 0.28em; text-align: center; }
+  .rs-cn-cert-recipient { width: 100%; max-width: 780px; font-size: 17pt; font-family: "KaiTi", "STKaiti", "Noto Serif SC", serif; color: #1e293b; margin-bottom: 18px; display: flex; align-items: baseline; gap: 10px; }
+  .rs-cn-cert-name-line { display: inline-block; min-width: 240px; padding: 0 18px 4px; border-bottom: 1.8px solid #1e293b; text-align: center; font-weight: 600; letter-spacing: 0.14em; }
+  .rs-cn-cert-body { width: 100%; max-width: 780px; margin: 0 0 14px; text-indent: 2em; font-size: 17pt; line-height: 1.85; font-family: "KaiTi", "STKaiti", "Noto Serif SC", serif; color: #1e293b; }
+  .rs-cn-cert-closing { width: 100%; max-width: 780px; margin: 0 0 36px; text-indent: 2em; font-size: 17pt; font-family: "KaiTi", "STKaiti", "Noto Serif SC", serif; color: #1e293b; }
+  .rs-cn-cert-signoff { width: 100%; max-width: 780px; position: relative; display: flex; justify-content: flex-end; padding-right: 28px; min-height: 120px; }
+  .rs-cn-cert-orgs { position: relative; z-index: 2; text-align: center; font-size: 14pt; line-height: 1.95; font-family: "KaiTi", "STKaiti", "Noto Serif SC", serif; color: #0f172a; }
+  .rs-cn-cert-date { margin-top: 6px; letter-spacing: 0.08em; }
+  .rs-cn-cert-seal { position: absolute; width: 132px; height: 132px; top: -18px; pointer-events: none; z-index: 1; }
+  .rs-cn-cert-seal.seal-left { right: 136px; }
+  .rs-cn-cert-seal.seal-right { right: 0; }
 `
 
 // RenderResumeStandaloneHTML wraps the rendered resume inside a print-ready A4 HTML document.

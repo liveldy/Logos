@@ -1,7 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
-  ChevronLeft,
-  ChevronRight,
   Download,
   Eraser,
   FileText,
@@ -9,10 +7,7 @@ import {
   Image as ImageIcon,
   Loader2,
   PenTool,
-  Plus,
-  Redo2,
   Trash2,
-  Undo2,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -21,6 +16,8 @@ import { IS_PORTABLE_EDITION } from '../config/edition';
 import { useI18n } from '../i18n';
 import {
   createLHWId,
+  LHW_DEFAULT_HEIGHT,
+  LHW_DEFAULT_WIDTH,
   LHWDocument,
   LHWPaper,
   LHWPoint,
@@ -34,11 +31,19 @@ import {
 import { getDefaultProfileFromList } from '../utils/modelLibrary';
 import { useDialog } from './DialogContext';
 
+export interface HandwritingDocEditorHandle {
+  undo: () => void;
+  redo: () => void;
+  canUndo: () => boolean;
+  canRedo: () => boolean;
+}
+
 interface Props {
   title: string;
   content: string;
   ownerKey?: string;
   onChangeContent: (nextJson: string) => void;
+  onHistoryStateChange?: (canUndo: boolean, canRedo: boolean) => void;
   onConvertToMarkdown?: (mdTitle: string, markdown: string) => Promise<boolean | void> | boolean | void;
 }
 
@@ -51,10 +56,88 @@ const INK_COLORS = [
 ] as const;
 
 const WIDTH_PRESETS = [
-  { label: '细', val: 2.5 },
-  { label: '中', val: 4.5 },
-  { label: '粗', val: 8 },
+  { label: '细', val: 2.5, r: 2.1 },
+  { label: '中', val: 4.5, r: 3.6 },
+  { label: '粗', val: 8, r: 5.4 },
 ] as const;
+
+function PaperIcon({ paper }: { paper: LHWPaper }) {
+  if (paper === 'blank') {
+    return (
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.2">
+        <rect x="2" y="1.5" width="10" height="11" rx="1.5" />
+      </svg>
+    );
+  }
+  if (paper === 'ruled') {
+    return (
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.2">
+        <rect x="2" y="1.5" width="10" height="11" rx="1.5" />
+        <path d="M4 5h6M4 7.5h6M4 10h6" strokeWidth="1" />
+      </svg>
+    );
+  }
+  if (paper === 'grid') {
+    return (
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.2">
+        <rect x="2" y="1.5" width="10" height="11" rx="1.5" />
+        <path d="M2 5.2h10M2 8.8h10M5.5 1.5v11M8.5 1.5v11" strokeWidth="0.9" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" stroke="currentColor" strokeWidth="1.2">
+      <rect x="2" y="1.5" width="10" height="11" rx="1.5" fill="none" />
+      <circle cx="5" cy="4.8" r="0.7" stroke="none" />
+      <circle cx="9" cy="4.8" r="0.7" stroke="none" />
+      <circle cx="5" cy="7.5" r="0.7" stroke="none" />
+      <circle cx="9" cy="7.5" r="0.7" stroke="none" />
+      <circle cx="5" cy="10.2" r="0.7" stroke="none" />
+      <circle cx="9" cy="10.2" r="0.7" stroke="none" />
+    </svg>
+  );
+}
+
+function flattenToContinuousDoc(doc: LHWDocument): LHWDocument {
+  if (doc.pages.length <= 1) {
+    const p0 = doc.pages[0] || { id: createLHWId('p'), strokes: [] };
+    let maxY = 0;
+    for (const s of p0.strokes) {
+      for (const [, y] of s.points) {
+        if (y > maxY) maxY = y;
+      }
+    }
+    const h = Math.max(LHW_DEFAULT_HEIGHT, doc.page.height || LHW_DEFAULT_HEIGHT, Math.ceil((maxY + 460) / 200) * 200);
+    return {
+      ...doc,
+      page: { ...doc.page, width: Math.max(400, doc.page.width || LHW_DEFAULT_WIDTH), height: h },
+      pages: [p0],
+    };
+  }
+  // Backward compat: stack legacy multi-page strokes vertically into one seamless canvas
+  const stepH = Math.max(LHW_DEFAULT_HEIGHT, doc.page.height || LHW_DEFAULT_HEIGHT);
+  const merged: LHWStroke[] = [];
+  doc.pages.forEach((p, idx) => {
+    const yOff = idx * stepH;
+    for (const s of p.strokes) {
+      merged.push({
+        ...s,
+        points: s.points.map(([x, y, pr]): LHWPoint => [x, y + yOff, pr]),
+      });
+    }
+  });
+  let maxY = 0;
+  for (const s of merged) {
+    for (const [, y] of s.points) {
+      if (y > maxY) maxY = y;
+    }
+  }
+  return {
+    ...doc,
+    page: { ...doc.page, width: Math.max(400, doc.page.width || LHW_DEFAULT_WIDTH), height: Math.max(stepH, Math.ceil((maxY + 460) / 200) * 200) },
+    pages: [{ id: doc.pages[0]?.id || createLHWId('p'), strokes: merged }],
+  };
+}
 
 function pointNearStroke(x: number, y: number, stroke: LHWStroke, radius: number): boolean {
   const r2 = radius * radius;
@@ -66,17 +149,17 @@ function pointNearStroke(x: number, y: number, stroke: LHWStroke, radius: number
   return false;
 }
 
-export const HandwritingDocEditor: React.FC<Props> = ({
+export const HandwritingDocEditor = forwardRef<HandwritingDocEditorHandle, Props>(({
   title,
   content,
   ownerKey = 'guest',
   onChangeContent,
+  onHistoryStateChange,
   onConvertToMarkdown,
-}) => {
+}, ref) => {
   const { tx } = useI18n();
   const dialog = useDialog();
-  const [lhw, setLhw] = useState<LHWDocument>(() => parseHandwritingDoc(content, title));
-  const [pageIdx, setPageIdx] = useState(0);
+  const [lhw, setLhw] = useState<LHWDocument>(() => flattenToContinuousDoc(parseHandwritingDoc(content, title)));
   const [tool, setTool] = useState<LHWTool | 'eraser'>('pen');
   const [color, setColor] = useState('#0f172a');
   const [strokeWidth, setStrokeWidth] = useState(4.5);
@@ -86,35 +169,45 @@ export const HandwritingDocEditor: React.FC<Props> = ({
   const [activeStroke, setActiveStroke] = useState<LHWStroke | null>(null);
   const activeStrokeRef = useRef<LHWStroke | null>(null);
   const activePointerRef = useRef<number | null>(null);
-  const undoStackRef = useRef<Record<string, LHWStroke[][]>>({});
-  const redoStackRef = useRef<Record<string, LHWStroke[][]>>({});
+  const undoStackRef = useRef<LHWStroke[][]>([]);
+  const redoStackRef = useRef<LHWStroke[][]>([]);
   const svgRef = useRef<SVGSVGElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const lhwRef = useRef<LHWDocument>(lhw);
+  lhwRef.current = lhw;
+  const onHistoryStateChangeRef = useRef(onHistoryStateChange);
+  onHistoryStateChangeRef.current = onHistoryStateChange;
+  const onChangeContentRef = useRef(onChangeContent);
+  onChangeContentRef.current = onChangeContent;
   const lastEmittedRef = useRef<string>(content);
 
-  // Sync when switching to another .lhw document externally
+  const emitHistoryState = useCallback(() => {
+    onHistoryStateChangeRef.current?.(undoStackRef.current.length > 0, redoStackRef.current.length > 0);
+  }, []);
+
   useEffect(() => {
     if (content === lastEmittedRef.current) return;
     lastEmittedRef.current = content;
-    const parsed = parseHandwritingDoc(content, title);
+    undoStackRef.current = [];
+    redoStackRef.current = [];
+    const parsed = flattenToContinuousDoc(parseHandwritingDoc(content, title));
+    lhwRef.current = parsed;
     setLhw(parsed);
-    setPageIdx(0);
-  }, [content, title]);
+    emitHistoryState();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [content]);
 
-  const commitDoc = useCallback(
-    (updater: (prev: LHWDocument) => LHWDocument) => {
-      setLhw((prev) => {
-        const next = updater(prev);
-        const serialized = serializeHandwritingDoc(next);
-        lastEmittedRef.current = serialized;
-        onChangeContent(serialized);
-        return next;
-      });
-    },
-    [onChangeContent],
-  );
+  const commitDoc = useCallback((updater: (prev: LHWDocument) => LHWDocument) => {
+    const next = updater(lhwRef.current);
+    if (next === lhwRef.current) return;
+    lhwRef.current = next;
+    const serialized = serializeHandwritingDoc(next);
+    lastEmittedRef.current = serialized;
+    setLhw(next);
+    onChangeContentRef.current(serialized);
+  }, []);
 
-  const safeIdx = Math.max(0, Math.min(lhw.pages.length - 1, pageIdx));
-  const currentPage = lhw.pages[safeIdx] || lhw.pages[0];
+  const currentPage = lhw.pages[0] || { id: 'p_main', strokes: [] };
 
   const getLogicalPoint = (e: React.PointerEvent<SVGSVGElement> | PointerEvent): LHWPoint => {
     const svg = svgRef.current;
@@ -123,26 +216,25 @@ export const HandwritingDocEditor: React.FC<Props> = ({
     const scaleX = lhw.page.width / Math.max(1, rect.width);
     const scaleY = lhw.page.height / Math.max(1, rect.height);
     const x = Math.max(0, Math.min(lhw.page.width, (e.clientX - rect.left) * scaleX));
-    const y = Math.max(0, Math.min(lhw.page.height, (e.clientY - rect.top) * scaleY));
+    const y = Math.max(0, (e.clientY - rect.top) * scaleY);
     const pressure = e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 0.5;
     return [Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round(pressure * 100) / 100];
   };
 
-  const pushUndo = (pageId: string, strokesSnap: LHWStroke[]) => {
-    const stack = undoStackRef.current[pageId] || [];
-    undoStackRef.current[pageId] = [...stack.slice(-39), strokesSnap];
-    redoStackRef.current[pageId] = [];
-  };
+  const pushUndo = useCallback((strokesSnap: LHWStroke[]) => {
+    undoStackRef.current = [...undoStackRef.current.slice(-49), strokesSnap];
+    redoStackRef.current = [];
+    emitHistoryState();
+  }, [emitHistoryState]);
 
   const handleEraseAt = (x: number, y: number) => {
-    const hitIdx = currentPage.strokes.findIndex((s) => pointNearStroke(x, y, s, Math.max(14, s.width * 2)));
+    const strokesNow = (lhwRef.current.pages[0] || { strokes: [] }).strokes;
+    const hitIdx = strokesNow.findIndex((s) => pointNearStroke(x, y, s, Math.max(14, s.width * 2)));
     if (hitIdx < 0) return;
-    pushUndo(currentPage.id, currentPage.strokes);
+    pushUndo(strokesNow);
     commitDoc((prev) => ({
       ...prev,
-      pages: prev.pages.map((p, idx) =>
-        idx === safeIdx ? { ...p, strokes: p.strokes.filter((_, i) => i !== hitIdx) } : p,
-      ),
+      pages: [{ ...prev.pages[0], strokes: prev.pages[0].strokes.filter((_, i) => i !== hitIdx) }],
     }));
   };
 
@@ -199,16 +291,24 @@ export const HandwritingDocEditor: React.FC<Props> = ({
       activeStrokeRef.current = null;
       setActiveStroke(null);
       if (done && done.points.length > 0) {
-        pushUndo(currentPage.id, currentPage.strokes);
-        commitDoc((prev) => ({
-          ...prev,
-          pages: prev.pages.map((p, idx) =>
-            idx === safeIdx ? { ...p, strokes: [...p.strokes, done] } : p,
-          ),
-        }));
+        const strokesBefore = (lhwRef.current.pages[0] || { strokes: [] }).strokes;
+        pushUndo(strokesBefore);
+        let maxY = 0;
+        for (const [, y] of done.points) {
+          if (y > maxY) maxY = y;
+        }
+        commitDoc((prev) => {
+          const curH = prev.page.height || LHW_DEFAULT_HEIGHT;
+          const nextH = maxY > curH - 320 ? Math.max(curH + 560, Math.ceil((maxY + 560) / 200) * 200) : curH;
+          return {
+            ...prev,
+            page: { ...prev.page, height: nextH },
+            pages: [{ ...prev.pages[0], strokes: [...prev.pages[0].strokes, done] }],
+          };
+        });
       }
     },
-    [commitDoc, currentPage, safeIdx],
+    [commitDoc, pushUndo],
   );
 
   useEffect(() => {
@@ -221,79 +321,83 @@ export const HandwritingDocEditor: React.FC<Props> = ({
     };
   }, [finishStroke]);
 
-  const handleUndo = () => {
-    const stack = undoStackRef.current[currentPage.id] || [];
+  // Dynamic immersive vertical expansion when scrolling near the bottom
+  const handleStageScroll = () => {
+    const el = stageRef.current;
+    if (!el) return;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 160) {
+      commitDoc((prev) => {
+        if ((prev.page.height || LHW_DEFAULT_HEIGHT) > 20000) return prev;
+        return {
+          ...prev,
+          page: { ...prev.page, height: (prev.page.height || LHW_DEFAULT_HEIGHT) + 520 },
+        };
+      });
+    }
+  };
+
+  const handleUndo = useCallback(() => {
+    const stack = undoStackRef.current;
     if (!stack.length) return;
     const prevStrokes = stack[stack.length - 1];
-    undoStackRef.current[currentPage.id] = stack.slice(0, -1);
-    redoStackRef.current[currentPage.id] = [...(redoStackRef.current[currentPage.id] || []), currentPage.strokes];
+    const strokesNow = (lhwRef.current.pages[0] || { strokes: [] }).strokes;
+    undoStackRef.current = stack.slice(0, -1);
+    redoStackRef.current = [...redoStackRef.current, strokesNow];
+    emitHistoryState();
     commitDoc((prev) => ({
       ...prev,
-      pages: prev.pages.map((p, idx) => (idx === safeIdx ? { ...p, strokes: prevStrokes } : p)),
+      pages: [{ ...prev.pages[0], strokes: prevStrokes }],
     }));
-  };
+  }, [commitDoc, emitHistoryState]);
 
-  const handleRedo = () => {
-    const stack = redoStackRef.current[currentPage.id] || [];
+  const handleRedo = useCallback(() => {
+    const stack = redoStackRef.current;
     if (!stack.length) return;
     const nextStrokes = stack[stack.length - 1];
-    redoStackRef.current[currentPage.id] = stack.slice(0, -1);
-    undoStackRef.current[currentPage.id] = [...(undoStackRef.current[currentPage.id] || []), currentPage.strokes];
+    const strokesNow = (lhwRef.current.pages[0] || { strokes: [] }).strokes;
+    redoStackRef.current = stack.slice(0, -1);
+    undoStackRef.current = [...undoStackRef.current, strokesNow];
+    emitHistoryState();
     commitDoc((prev) => ({
       ...prev,
-      pages: prev.pages.map((p, idx) => (idx === safeIdx ? { ...p, strokes: nextStrokes } : p)),
+      pages: [{ ...prev.pages[0], strokes: nextStrokes }],
     }));
-  };
+  }, [commitDoc, emitHistoryState]);
 
-  const handleClearPage = async () => {
+  useImperativeHandle(
+    ref,
+    () => ({
+      undo: handleUndo,
+      redo: handleRedo,
+      canUndo: () => undoStackRef.current.length > 0,
+      canRedo: () => redoStackRef.current.length > 0,
+    }),
+    [handleUndo, handleRedo],
+  );
+
+  const handleClearCanvas = async () => {
     if (!currentPage.strokes.length) return;
     const ok = await dialog.confirm({
-      title: tx('清空当前页', 'Clear Page'),
-      message: tx('确定清空当前手写页的全部笔迹吗？清空后仍可通过撤销恢复。', 'Clear all strokes on this page?'),
+      title: tx('清空画布', 'Clear Canvas'),
+      message: tx('确定清空全部笔迹吗？清空后仍可通过顶部撤销恢复。', 'Clear all strokes? You can undo from the top toolbar.'),
       danger: true,
     });
     if (!ok) return;
-    pushUndo(currentPage.id, currentPage.strokes);
+    pushUndo(currentPage.strokes);
     commitDoc((prev) => ({
       ...prev,
-      pages: prev.pages.map((p, idx) => (idx === safeIdx ? { ...p, strokes: [] } : p)),
+      page: { ...prev.page, height: LHW_DEFAULT_HEIGHT },
+      pages: [{ ...prev.pages[0], strokes: [] }],
     }));
   };
 
-  const handleAddPage = () => {
-    const newPageId = createLHWId('p');
-    commitDoc((prev) => ({
-      ...prev,
-      pages: [...prev.pages, { id: newPageId, strokes: [] }],
-    }));
-    setPageIdx(lhw.pages.length);
-  };
-
-  const handleDeletePage = async () => {
-    if (lhw.pages.length <= 1) {
-      dialog.toast(tx('至少保留 1 页', 'Keep at least 1 page'), 'warn');
-      return;
-    }
-    const ok = await dialog.confirm({
-      title: tx('删除当前页', 'Delete Page'),
-      message: tx(`确定删除第 ${safeIdx + 1} 页吗？`, `Delete page ${safeIdx + 1}?`),
-      danger: true,
-    });
-    if (!ok) return;
-    commitDoc((prev) => ({
-      ...prev,
-      pages: prev.pages.filter((_, idx) => idx !== safeIdx),
-    }));
-    setPageIdx(Math.max(0, safeIdx - 1));
-  };
-
-  const handleExportPagePNG = async () => {
+  const handleExportPNG = async () => {
     const dataUrl = renderLHWPageToDataURL(currentPage, lhw.page.width, lhw.page.height, lhw.page.paper, {
       includePaperPattern: true,
       scale: 2,
     });
     if (!dataUrl) return;
-    const res = await saveDataUrlToDevice(dataUrl, `${lhw.title || title}_第${safeIdx + 1}页.png`);
+    const res = await saveDataUrlToDevice(dataUrl, `${lhw.title || title}.png`);
     if (!res.cancelled) {
       dialog.toast(
         res.savedPath ? tx(`已保存至：${res.savedPath}`, `Saved to: ${res.savedPath}`) : tx('已导出 PNG', 'Exported PNG'),
@@ -321,10 +425,7 @@ export const HandwritingDocEditor: React.FC<Props> = ({
       dialog.toast(tx('离线版暂不支持云端手写转 Markdown', 'Offline edition does not support cloud handwriting conversion'), 'warn');
       return;
     }
-    const nonEmptyPages = lhw.pages
-      .map((p, idx) => ({ page: p, num: idx + 1 }))
-      .filter((x) => x.page.strokes.length > 0);
-    if (nonEmptyPages.length === 0) {
+    if (currentPage.strokes.length === 0) {
       dialog.toast(tx('当前文档没有任何笔迹', 'No strokes to convert'), 'warn');
       return;
     }
@@ -338,33 +439,49 @@ export const HandwritingDocEditor: React.FC<Props> = ({
         (visionRoute?.profile_id ? libs.find((x) => x.id === visionRoute.profile_id) : undefined) ||
         getDefaultProfileFromList(libs);
 
-      const pageMds: string[] = [];
-      for (const { page, num } of nonEmptyPages) {
-        const pngUrl = renderLHWPageToDataURL(page, lhw.page.width, lhw.page.height, lhw.page.paper, {
-          includePaperPattern: false,
-          scale: 1.75,
-        });
+      // Slice continuous vertical canvas into readable horizontal bands
+      const bandH = LHW_DEFAULT_HEIGHT;
+      const maxY = Math.max(...currentPage.strokes.flatMap((s) => s.points.map((pt) => pt[1])), 0);
+      const totalBands = Math.max(1, Math.ceil((maxY + 40) / bandH));
+      const bandMds: string[] = [];
+
+      for (let b = 0; b < totalBands; b += 1) {
+        const y0 = b * bandH;
+        const y1 = y0 + bandH;
+        const bandStrokes = currentPage.strokes
+          .filter((s) => s.points.some(([, y]) => y >= y0 && y <= y1))
+          .map((s) => ({
+            ...s,
+            points: s.points.map(([x, y, pr]): LHWPoint => [x, y - y0, pr]),
+          }));
+        if (bandStrokes.length === 0) continue;
+        const pngUrl = renderLHWPageToDataURL(
+          { id: `${currentPage.id}_b${b}`, strokes: bandStrokes },
+          lhw.page.width,
+          bandH,
+          lhw.page.paper,
+          { includePaperPattern: false, scale: 1.75 },
+        );
         const res = await api.recognizeHandwriting(pngUrl, 'document', {
           profile_id: visionRoute?.profile_id || pickedProf?.id,
           model: visionRoute?.model || pickedProf?.model,
           provider: pickedProf?.provider,
           base_url: pickedProf?.base_url,
           api_key: pickedProf?.api_key && !pickedProf.api_key.includes('****') ? pickedProf.api_key : undefined,
-          context_hint: `手写文档 .lhw 第 ${num}/${lhw.pages.length} 页`,
+          context_hint: `手写文档 .lhw 第 ${b + 1}/${totalBands} 段`,
         });
         const md = (res.markdown || res.text || '').trim();
-        if (md) {
-          pageMds.push(nonEmptyPages.length > 1 ? `<!-- Page ${num} -->\n\n${md}` : md);
-        }
+        if (md) bandMds.push(md);
       }
-      if (pageMds.length === 0) {
+
+      if (bandMds.length === 0) {
         dialog.toast(tx('未识别到有效文字或公式内容', 'No recognizable content found'), 'warn');
         return;
       }
       const cleanTitle = (lhw.title || title).replace(/\.lhw$/i, '').trim() || '手写文档';
-      const fullMd = `# ${cleanTitle}\n\n${pageMds.join('\n\n---\n\n')}\n`;
+      const fullMd = `# ${cleanTitle}\n\n${bandMds.join('\n\n')}\n`;
       if (onConvertToMarkdown) {
-        await onConvertToMarkdown(`${cleanTitle}`, fullMd);
+        await onConvertToMarkdown(cleanTitle, fullMd);
         dialog.toast(tx('已转换为 Markdown 文档并保存到知识库', 'Converted to Markdown doc'), 'success');
       } else {
         await saveTextToDevice(fullMd, `${cleanTitle}.md`, 'text/markdown;charset=utf-8');
@@ -391,13 +508,13 @@ export const HandwritingDocEditor: React.FC<Props> = ({
     <div className="lhw-editor-root" data-ime-ignore="true">
       <div className="lhw-toolbar">
         <div className="lhw-tool-group">
-          <button type="button" className={`btn btn-sm ${tool === 'pen' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setTool('pen')} title={tx('钢笔', 'Pen')}>
+          <button type="button" className={`btn btn-sm btn-icon ${tool === 'pen' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setTool('pen')} title={tx('钢笔', 'Pen')}>
             <PenTool size={13} />
           </button>
-          <button type="button" className={`btn btn-sm ${tool === 'highlighter' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setTool('highlighter')} title={tx('荧光笔', 'Highlighter')}>
+          <button type="button" className={`btn btn-sm btn-icon ${tool === 'highlighter' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setTool('highlighter')} title={tx('荧光笔', 'Highlighter')}>
             <Highlighter size={13} />
           </button>
-          <button type="button" className={`btn btn-sm ${tool === 'eraser' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setTool('eraser')} title={tx('橡皮擦（按笔迹擦除）', 'Stroke Eraser')}>
+          <button type="button" className={`btn btn-sm btn-icon ${tool === 'eraser' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setTool('eraser')} title={tx('橡皮擦（按笔迹擦除）', 'Stroke Eraser')}>
             <Eraser size={13} />
           </button>
         </div>
@@ -418,56 +535,64 @@ export const HandwritingDocEditor: React.FC<Props> = ({
           ))}
         </div>
 
-        <div className="lhw-tool-group">
+        <div className="lhw-tool-group" aria-label={tx('笔锋粗细', 'Stroke Width')}>
           {WIDTH_PRESETS.map((w) => (
             <button
               key={w.val}
               type="button"
-              className={`btn btn-sm ${strokeWidth === w.val ? 'btn-primary' : 'btn-ghost'}`}
-              style={{ padding: '0 7px', fontSize: 11.5 }}
+              className={`btn btn-sm btn-icon ${strokeWidth === w.val ? 'btn-primary' : 'btn-ghost'}`}
+              title={w.label}
+              aria-label={w.label}
               onClick={() => setStrokeWidth(w.val)}
             >
-              {w.label}
+              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                <circle cx="7" cy="7" r={w.r} fill="currentColor" />
+              </svg>
             </button>
           ))}
         </div>
 
-        <div className="lhw-tool-group">
+        <div className="lhw-tool-group" aria-label={tx('纸张样式', 'Paper Style')}>
           {([
-            ['blank', tx('白', 'Blank')],
-            ['ruled', tx('横', 'Ruled')],
-            ['grid', tx('格', 'Grid')],
-            ['dot', tx('点', 'Dot')],
+            ['blank', tx('空白', 'Blank')],
+            ['ruled', tx('横线', 'Ruled')],
+            ['grid', tx('方格', 'Grid')],
+            ['dot', tx('点阵', 'Dot')],
           ] as Array<[LHWPaper, string]>).map(([pKey, label]) => (
             <button
               key={pKey}
               type="button"
-              className={`btn btn-sm ${lhw.page.paper === pKey ? 'btn-primary' : 'btn-ghost'}`}
-              style={{ padding: '0 7px', fontSize: 11.5 }}
+              className={`btn btn-sm btn-icon ${lhw.page.paper === pKey ? 'btn-primary' : 'btn-ghost'}`}
+              title={label}
+              aria-label={label}
               onClick={() => commitDoc((prev) => ({ ...prev, page: { ...prev.page, paper: pKey } }))}
             >
-              {label}
+              <PaperIcon paper={pKey} />
             </button>
           ))}
         </div>
 
         <div className="lhw-tool-group">
-          <button type="button" className="btn btn-sm btn-icon" onClick={handleUndo} title={tx('撤销', 'Undo')}><Undo2 size={13} /></button>
-          <button type="button" className="btn btn-sm btn-icon" onClick={handleRedo} title={tx('重做', 'Redo')}><Redo2 size={13} /></button>
-          <button type="button" className="btn btn-sm btn-icon" onClick={() => void handleClearPage()} title={tx('清空当前页', 'Clear Page')}><Trash2 size={13} /></button>
-        </div>
-
-        <div className="lhw-tool-group">
-          <button type="button" className="btn btn-sm btn-icon" onClick={() => setZoom((z) => Math.max(0.5, Math.round((z - 0.15) * 100) / 100))}><ZoomOut size={13} /></button>
+          <button type="button" className="btn btn-sm btn-icon" onClick={() => void handleClearCanvas()} title={tx('清空画布', 'Clear Canvas')}>
+            <Trash2 size={13} />
+          </button>
+          <button type="button" className="btn btn-sm btn-icon" onClick={() => setZoom((z) => Math.max(0.5, Math.round((z - 0.15) * 100) / 100))} title={tx('缩小', 'Zoom Out')}>
+            <ZoomOut size={13} />
+          </button>
           <span className="mono" style={{ fontSize: 11.5, minWidth: 38, textAlign: 'center' }}>{Math.round(zoom * 100)}%</span>
-          <button type="button" className="btn btn-sm btn-icon" onClick={() => setZoom((z) => Math.min(2, Math.round((z + 0.15) * 100) / 100))}><ZoomIn size={13} /></button>
+          <button type="button" className="btn btn-sm btn-icon" onClick={() => setZoom((z) => Math.min(2, Math.round((z + 0.15) * 100) / 100))} title={tx('放大', 'Zoom In')}>
+            <ZoomIn size={13} />
+          </button>
         </div>
 
-        <div style={{ display: 'inline-flex', gap: 6, marginLeft: 'auto', flexWrap: 'wrap' }}>
-          <button type="button" className="btn btn-sm" onClick={() => void handleExportPagePNG()} title={tx('导出当前页 PNG', 'Export PNG')}>
+        <div style={{ display: 'inline-flex', gap: 6, marginLeft: 'auto', alignItems: 'center', flexWrap: 'wrap' }}>
+          <span className="badge mono" style={{ fontSize: 10.5 }}>
+            {currentPage.strokes.length} {tx('笔', 'strokes')}
+          </span>
+          <button type="button" className="btn btn-sm" onClick={() => void handleExportPNG()} title={tx('导出 PNG', 'Export PNG')}>
             <ImageIcon size={13} /> PNG
           </button>
-          <button type="button" className="btn btn-sm" onClick={() => void handleExportLHW()} title={tx('导出 .lhw 手写文档', 'Export .lhw')}>
+          <button type="button" className="btn btn-sm" onClick={() => void handleExportLHW()} title={tx('导出 .lhw', 'Export .lhw')}>
             <Download size={13} /> .lhw
           </button>
           <button type="button" className="btn btn-sm btn-primary" disabled={converting} onClick={() => void handleConvertToMarkdown()}>
@@ -477,7 +602,7 @@ export const HandwritingDocEditor: React.FC<Props> = ({
         </div>
       </div>
 
-      <div className="lhw-stage">
+      <div ref={stageRef} className="lhw-stage" onScroll={handleStageScroll}>
         <div
           className={`lhw-paper is-${lhw.page.paper}`}
           style={{
@@ -500,29 +625,6 @@ export const HandwritingDocEditor: React.FC<Props> = ({
           </svg>
         </div>
       </div>
-
-      <div className="lhw-pager">
-        <button type="button" className="btn btn-sm btn-icon" disabled={safeIdx <= 0} onClick={() => setPageIdx((i) => Math.max(0, i - 1))}>
-          <ChevronLeft size={14} />
-        </button>
-        <span className="mono" style={{ fontSize: 12 }}>
-          {safeIdx + 1} / {lhw.pages.length}
-        </span>
-        <button type="button" className="btn btn-sm btn-icon" disabled={safeIdx >= lhw.pages.length - 1} onClick={() => setPageIdx((i) => Math.min(lhw.pages.length - 1, i + 1))}>
-          <ChevronRight size={14} />
-        </button>
-        <button type="button" className="btn btn-sm" onClick={handleAddPage}>
-          <Plus size={12} /> {tx('新增页', 'Add Page')}
-        </button>
-        {lhw.pages.length > 1 && (
-          <button type="button" className="btn btn-sm btn-danger" onClick={() => void handleDeletePage()}>
-            <Trash2 size={12} /> {tx('删页', 'Delete')}
-          </button>
-        )}
-        <span className="badge" style={{ marginLeft: 'auto', fontSize: 11 }}>
-          .lhw · {lhw.pages.reduce((n, p) => n + p.strokes.length, 0)} {tx('笔', 'strokes')}
-        </span>
-      </div>
     </div>
   );
-};
+});

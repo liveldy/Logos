@@ -79,13 +79,22 @@ export const ImageScanCropModal: React.FC<Props> = ({
     cropperRef.current?.destroy();
     const cropper = new Cropper(imgRef.current, {
       viewMode: 1,
-      autoCropArea: 0.94,
+      dragMode: 'move',
+      autoCropArea: 0.9,
       responsive: true,
       background: false,
       guides: true,
+      center: true,
+      highlight: false,
       rotatable: true,
       scalable: true,
       zoomable: true,
+      cropBoxMovable: true,
+      cropBoxResizable: true,
+      toggleDragModeOnDblclick: false,
+      checkOrientation: false,
+      minCropBoxWidth: 48,
+      minCropBoxHeight: 48,
     });
     cropperRef.current = cropper;
     return () => {
@@ -198,6 +207,9 @@ export const ImageScanCropModal: React.FC<Props> = ({
               </button>
               <button type="button" className="btn btn-sm" onClick={() => cropperRef.current?.rotate(90)}>
                 <RotateCw size={13} /> {tx('右旋 90°', 'Rotate Right')}
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => cropperRef.current?.reset()}>
+                {tx('重置选框', 'Reset')}
               </button>
               <span style={{ width: 1, height: 18, background: 'var(--border)', margin: '0 4px' }} />
               <button type="button" className={`btn btn-sm ${scanFilter === 'none' ? 'btn-primary' : ''}`} onClick={() => setScanFilter('none')}>

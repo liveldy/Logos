@@ -263,9 +263,11 @@ func (s *Server) tryVisionHandwritingRecognize(ctx context.Context, r *http.Requ
 		"}\n" +
 		"规则：\n" +
 		"1. 绝对不要把普通中文或英文手写句子强行识别成 LaTeX 公式。\n" +
-		"2. 数学公式必须为合法 KaTeX 语法（\\frac{a}{b}、\\int_{a}^{b}、\\sum、\\sqrt{}、\\alpha 等），禁止输出损坏括号或未闭合环境。\n" +
-		"3. 多行/混合内容（例如文字中夹杂公式或图解）时 kind 必须为 \"mixed\"，并把每一行合理排版到 markdown。\n" +
-		"4. 若图片空白或完全无法辨认，text 与 markdown 均返回空字符串 \"\"。"
+		"2. 数学公式必须为合法 KaTeX 语法（\\frac{a}{b}、\\int_{a}^{b}、\\sum、\\sqrt{}、\\alpha 等），块级公式独占一行并前后空行用 $$ 包裹。\n" +
+		"3. 程序代码必须准确识别语言并保留缩进，用 ```python / ```cpp / ```java / ```go / ```js / ```sql 等代码块包裹且前后空行。\n" +
+		"4. 只要图片中有方框、箭头、圆、折线、坐标系、电路或流程简图，必须识别为 kind=\"diagram\"，输出合法 ```mermaid（flowchart LR/TD）或 ```d2 或 ```svg 代码块，绝不能返回空字符串。\n" +
+		"5. 多行/混合内容时 kind 为 \"mixed\"，合理使用换行、段落空行、列表（- / 1.）与标题排版。\n" +
+		"6. 仅在图片完全空白时，text 与 markdown 才返回空字符串 \"\"。"
 
 	userText := modeInstruction
 	if strings.TrimSpace(contextHint) != "" {
@@ -428,8 +430,13 @@ func (s *Server) handleHandwritingRecognize(w http.ResponseWriter, r *http.Reque
 		vCtx, r, body.ImageDataURL, mode,
 		body.ProfileID, body.Model, body.Provider, body.BaseURL, body.APIKey, body.ContextHint,
 	); vErr == nil && vRes != nil {
-		writeJSON(w, http.StatusOK, vRes)
-		return
+		hasContent := strings.TrimSpace(vRes.Text) != "" || strings.TrimSpace(vRes.Markdown) != ""
+		// Never return early with empty content — fall through to local OCR / image_to_diagram!
+		if hasContent {
+			writeJSON(w, http.StatusOK, vRes)
+			return
+		}
+		visionNote = "视觉模型未返回有效文本，已回退本地识别与绘图逆向"
 	} else if vErr != nil {
 		visionNote = vErr.Error()
 	}
@@ -443,6 +450,70 @@ func (s *Server) handleHandwritingRecognize(w http.ResponseWriter, r *http.Reque
 		writeErr(w, http.StatusServiceUnavailable, "识别引擎未启动")
 		return
 	}
+	client := &http.Client{Timeout: 45 * time.Second}
+	tryLocalDiagramFallback := func() (*handwritingRecognizeResult, bool) {
+		diagPayload, _ := json.Marshal(map[string]any{
+			"image_data_url": body.ImageDataURL,
+			"target_engine":  "auto",
+			"hints":          body.ContextHint,
+		})
+		diagURL := strings.TrimRight(s.pyWorker.BaseURL(), "/") + "/image_to_diagram"
+		dReq, dErr := http.NewRequestWithContext(r.Context(), http.MethodPost, diagURL, bytes.NewReader(diagPayload))
+		if dErr != nil {
+			return nil, false
+		}
+		dReq.Header.Set("Content-Type", "application/json")
+		dResp, doErr := client.Do(dReq)
+		if doErr != nil {
+			return nil, false
+		}
+		dRaw, _ := io.ReadAll(io.LimitReader(dResp.Body, 2<<20))
+		_ = dResp.Body.Close()
+		if dResp.StatusCode != http.StatusOK {
+			return nil, false
+		}
+		var dOut struct {
+			OK     bool   `json:"ok"`
+			Engine string `json:"engine"`
+			Code   string `json:"code"`
+			Block  string `json:"markdown"`
+		}
+		if json.Unmarshal(dRaw, &dOut) != nil {
+			return nil, false
+		}
+		eng := strings.TrimSpace(dOut.Engine)
+		if eng == "" {
+			eng = "mermaid"
+		}
+		code := strings.TrimSpace(dOut.Code)
+		block := strings.TrimSpace(dOut.Block)
+		if code == "" && block == "" {
+			return nil, false
+		}
+		if block == "" {
+			block = fmt.Sprintf("```%s\n%s\n```", eng, code)
+		}
+		if code == "" {
+			code = stripCodeFenceWrapper(block)
+		}
+		return &handwritingRecognizeResult{
+			OK:       true,
+			Text:     code,
+			Markdown: block,
+			Kind:     "diagram",
+			Engine:   "image_to_diagram",
+			Note:     "已通过本地图像逆向引擎转为 Logos 科学绘图代码（" + eng + "）",
+		}, true
+	}
+
+	// Explicit diagram mode tries local diagram vectorizer first before empty OCR
+	if mode == "diagram" {
+		if dRes, ok := tryLocalDiagramFallback(); ok {
+			writeJSON(w, http.StatusOK, dRes)
+			return
+		}
+	}
+
 	payload, _ := json.Marshal(map[string]any{
 		"image_data_url": body.ImageDataURL,
 		"mode":           mode,
@@ -454,7 +525,6 @@ func (s *Server) handleHandwritingRecognize(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	req.Header.Set("Content-Type", "application/json")
-	client := &http.Client{Timeout: 45 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, "手写识别服务暂不可用："+err.Error())
@@ -463,6 +533,10 @@ func (s *Server) handleHandwritingRecognize(w http.ResponseWriter, r *http.Reque
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
 	if resp.StatusCode != http.StatusOK {
+		if dRes, ok := tryLocalDiagramFallback(); ok && (mode == "diagram" || mode == "auto") {
+			writeJSON(w, http.StatusOK, dRes)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(resp.StatusCode)
 		_, _ = w.Write(raw)
@@ -489,49 +563,12 @@ func (s *Server) handleHandwritingRecognize(w http.ResponseWriter, r *http.Reque
 		md = "$$\n" + txt + "\n$$"
 	}
 
-	// If diagram mode OR auto mode returned empty text, fall back to local /image_to_diagram converter
+	// If diagram mode OR auto mode returned empty/short garbled text, fall back to local /image_to_diagram converter
 	// so hand-drawn sketches convert into real Logos scientific diagram code blocks (d2/mermaid/circuit/etc.)!
 	if mode == "diagram" || (mode == "auto" && txt == "") {
-		diagPayload, _ := json.Marshal(map[string]any{
-			"image_data_url": body.ImageDataURL,
-			"target_engine":  "auto",
-			"hints":          body.ContextHint,
-		})
-		diagURL := strings.TrimRight(s.pyWorker.BaseURL(), "/") + "/image_to_diagram"
-		if dReq, dErr := http.NewRequestWithContext(r.Context(), http.MethodPost, diagURL, bytes.NewReader(diagPayload)); dErr == nil {
-			dReq.Header.Set("Content-Type", "application/json")
-			if dResp, doErr := client.Do(dReq); doErr == nil {
-				dRaw, _ := io.ReadAll(io.LimitReader(dResp.Body, 2<<20))
-				_ = dResp.Body.Close()
-				if dResp.StatusCode == http.StatusOK {
-					var dOut struct {
-						OK     bool   `json:"ok"`
-						Engine string `json:"engine"`
-						Code   string `json:"code"`
-						Block  string `json:"markdown"`
-					}
-					if json.Unmarshal(dRaw, &dOut) == nil && (strings.TrimSpace(dOut.Block) != "" || strings.TrimSpace(dOut.Code) != "") {
-						eng := strings.TrimSpace(dOut.Engine)
-						if eng == "" {
-							eng = "d2"
-						}
-						code := strings.TrimSpace(dOut.Code)
-						block := strings.TrimSpace(dOut.Block)
-						if block == "" {
-							block = fmt.Sprintf("```%s\n%s\n```", eng, code)
-						}
-						writeJSON(w, http.StatusOK, handwritingRecognizeResult{
-							OK:       true,
-							Text:     code,
-							Markdown: block,
-							Kind:     "diagram",
-							Engine:   "image_to_diagram",
-							Note:     "已通过本地图像逆向引擎转为 Logos 科学绘图代码（" + eng + "）",
-						})
-						return
-					}
-				}
-			}
+		if dRes, ok := tryLocalDiagramFallback(); ok {
+			writeJSON(w, http.StatusOK, dRes)
+			return
 		}
 	}
 

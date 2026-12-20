@@ -30,11 +30,29 @@ func NewService(store *db.Store) *Service {
 }
 
 type Field struct {
-	ID        string `json:"id"`
+	ID        string          `json:"id"`
+	Label     string          `json:"label"`
+	Value     string          `json:"value"`
+	FieldType string          `json:"field_type,omitempty"`
+	Sensitive bool            `json:"sensitive,omitempty"`
+	LiveAPI   json.RawMessage `json:"live_api,omitempty"`
+	ResumeKey string          `json:"resume_key,omitempty"`
+}
+
+type PresetField struct {
 	Label     string `json:"label"`
-	Value     string `json:"value"`
+	FieldType string `json:"field_type,omitempty"`
 	Sensitive bool   `json:"sensitive,omitempty"`
 	ResumeKey string `json:"resume_key,omitempty"`
+}
+
+type Preset struct {
+	ID          string        `json:"id"`
+	Name        string        `json:"name"`
+	Subtitle    string        `json:"subtitle,omitempty"`
+	SectionKind string        `json:"section_kind,omitempty"`
+	Tags        []string      `json:"tags"`
+	Fields      []PresetField `json:"fields"`
 }
 
 type Attachment struct {
@@ -67,6 +85,7 @@ type Data struct {
 	Version     int       `json:"version"`
 	Sections    []Section `json:"sections"`
 	TagsLibrary []string  `json:"tags_library"`
+	Presets     []Preset  `json:"presets,omitempty"`
 	UpdatedAt   string    `json:"updated_at"`
 }
 

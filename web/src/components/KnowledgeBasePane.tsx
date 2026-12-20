@@ -102,7 +102,7 @@ import {
   sortDocsList,
 } from '../utils/bookUtils';
 import { parsePlanDocument } from '../utils/plannerModel';
-import { HandwritingDocEditor } from './HandwritingDocEditor';
+import { HandwritingDocEditor, HandwritingDocEditorHandle } from './HandwritingDocEditor';
 import { QuotesPlayerView } from './QuotesPlayerView';
 import { SheetDocEditor } from './SheetDocEditor';
 import { parseQuotesDoc } from '../utils/quotesDocModel';
@@ -584,6 +584,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   const [groupCtxMenu, setGroupCtxMenu] = useState<{ x: number; y: number; book: Book; groupName: string } | null>(null);
   const [docCtxMenu, setDocCtxMenu] = useState<{ x: number; y: number; doc: DocSummary } | null>(null);
   const [kbBlankCtxMenu, setKbBlankCtxMenu] = useState<{ x: number; y: number } | null>(null);
+  const [kbBlankSubOpen, setKbBlankSubOpen] = useState(false);
   const blankCtxTimerRef = useRef<number | null>(null);
   const [sortingBookId, setSortingBookId] = useState<string>('');
   const [sortDragDocId, setSortDragDocId] = useState<string>('');
@@ -2718,7 +2719,10 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
       })()}
 
       {kbBlankCtxMenu && (() => {
-        const closeBlank = () => setKbBlankCtxMenu(null);
+        const closeBlank = () => {
+          setKbBlankCtxMenu(null);
+          setKbBlankSubOpen(false);
+        };
         const requireAuthIfWebGuest = () => {
           if ((webCloudOnly || targetStorage === 'cloud') && !cloudUser) {
             if (webCloudOnly) {
@@ -2736,7 +2740,10 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
           setExpanded(next);
           saveExpandedBooksMap(next);
         };
+        const subLeft = Math.min(kbBlankCtxMenu.x + 196, Math.max(8, window.innerWidth - 222));
+        const subTop = Math.min(kbBlankCtxMenu.y, Math.max(8, window.innerHeight - 280));
         return (
+          <>
           <div
             className="doc-ctx-menu"
             style={{ position: 'fixed', left: kbBlankCtxMenu.x, top: kbBlankCtxMenu.y, zIndex: 1200, minWidth: 204, maxHeight: 'calc(100vh - 28px)', overflowY: 'auto' }}
@@ -2745,68 +2752,11 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             <button
               type="button"
               className="doc-ctx-item"
-              onClick={() => {
-                closeBlank();
-                if (!requireAuthIfWebGuest()) return;
-                onNewDoc('', targetStorage, '', 'markdown');
-              }}
+              onMouseEnter={() => setKbBlankSubOpen(true)}
+              onClick={() => setKbBlankSubOpen((v) => !v)}
             >
-              <span className="doc-ctx-item-left"><FileText size={13} /> {tx('新建常规文档 (.md)', 'New Markdown (.md)')}</span>
-            </button>
-            <button
-              type="button"
-              className="doc-ctx-item"
-              onClick={() => {
-                closeBlank();
-                if (!requireAuthIfWebGuest()) return;
-                onNewDoc('', targetStorage, '', 'plan');
-              }}
-            >
-              <span className="doc-ctx-item-left"><CalendarDays size={13} /> {tx('新建计划表 (.plan.md)', 'New Planner (.plan.md)')}</span>
-            </button>
-            <button
-              type="button"
-              className="doc-ctx-item"
-              onClick={() => {
-                closeBlank();
-                if (!requireAuthIfWebGuest()) return;
-                onNewDoc('', targetStorage, '', 'fdoc');
-              }}
-            >
-              <span className="doc-ctx-item-left"><ScrollText size={13} /> {tx('新建格式化文档 (.fdoc.md)', 'New Formatted Doc (.fdoc.md)')}</span>
-            </button>
-            <button
-              type="button"
-              className="doc-ctx-item"
-              onClick={() => {
-                closeBlank();
-                if (!requireAuthIfWebGuest()) return;
-                onNewDoc('', targetStorage, '', 'sheet');
-              }}
-            >
-              <span className="doc-ctx-item-left"><Columns size={13} /> {tx('新建表格文档 (.sheet.md)', 'New Sheet (.sheet.md)')}</span>
-            </button>
-            <button
-              type="button"
-              className="doc-ctx-item"
-              onClick={() => {
-                closeBlank();
-                if (!requireAuthIfWebGuest()) return;
-                onNewDoc('', targetStorage, '', 'quotes');
-              }}
-            >
-              <span className="doc-ctx-item-left"><Quote size={13} /> {tx('新建语录文档 (.quotes.md)', 'New Quotes (.quotes.md)')}</span>
-            </button>
-            <button
-              type="button"
-              className="doc-ctx-item"
-              onClick={() => {
-                closeBlank();
-                if (!requireAuthIfWebGuest()) return;
-                onNewDoc('', targetStorage, '', 'handwriting');
-              }}
-            >
-              <span className="doc-ctx-item-left"><PenTool size={13} /> {tx('新建手写文档 (.lhw)', 'New Handwriting Doc (.lhw)')}</span>
+              <span className="doc-ctx-item-left"><FilePlus size={13} /> {tx('创建文档……', 'Create Document…')}</span>
+              <ChevronRight size={13} style={{ color: 'var(--text-faint)' }} />
             </button>
             <div className="doc-ctx-sep" />
             <button
@@ -2913,6 +2863,81 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
               </button>
             )}
           </div>
+          {kbBlankSubOpen && (
+            <div
+              className="doc-ctx-menu"
+              style={{ position: 'fixed', left: subLeft, top: subTop, zIndex: 1210, minWidth: 208 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => {
+                  closeBlank();
+                  if (!requireAuthIfWebGuest()) return;
+                  onNewDoc('', targetStorage, '', 'markdown');
+                }}
+              >
+                <span className="doc-ctx-item-left"><FileText size={13} /> {tx('常规文档 (.md)', 'Markdown (.md)')}</span>
+              </button>
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => {
+                  closeBlank();
+                  if (!requireAuthIfWebGuest()) return;
+                  onNewDoc('', targetStorage, '', 'plan');
+                }}
+              >
+                <span className="doc-ctx-item-left"><CalendarDays size={13} /> {tx('计划表 (.plan.md)', 'Planner (.plan.md)')}</span>
+              </button>
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => {
+                  closeBlank();
+                  if (!requireAuthIfWebGuest()) return;
+                  onNewDoc('', targetStorage, '', 'fdoc');
+                }}
+              >
+                <span className="doc-ctx-item-left"><ScrollText size={13} /> {tx('格式化文档 (.fdoc.md)', 'Formatted Doc (.fdoc.md)')}</span>
+              </button>
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => {
+                  closeBlank();
+                  if (!requireAuthIfWebGuest()) return;
+                  onNewDoc('', targetStorage, '', 'sheet');
+                }}
+              >
+                <span className="doc-ctx-item-left"><Columns size={13} /> {tx('表格文档 (.sheet.md)', 'Sheet (.sheet.md)')}</span>
+              </button>
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => {
+                  closeBlank();
+                  if (!requireAuthIfWebGuest()) return;
+                  onNewDoc('', targetStorage, '', 'quotes');
+                }}
+              >
+                <span className="doc-ctx-item-left"><Quote size={13} /> {tx('语录文档 (.quotes.md)', 'Quotes (.quotes.md)')}</span>
+              </button>
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => {
+                  closeBlank();
+                  if (!requireAuthIfWebGuest()) return;
+                  onNewDoc('', targetStorage, '', 'handwriting');
+                }}
+              >
+                <span className="doc-ctx-item-left"><PenTool size={13} /> {tx('手写文档 (.lhw)', 'Handwriting (.lhw)')}</span>
+              </button>
+            </div>
+          )}
+          </>
         );
       })()}
 
@@ -3591,6 +3616,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
   const splitRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const visualEditorRef = useRef<VisualMarkdownEditorHandle>(null);
+  const lhwEditorRef = useRef<HandwritingDocEditorHandle>(null);
+  const [lhwHist, setLhwHist] = useState<{ canUndo: boolean; canRedo: boolean }>({ canUndo: false, canRedo: false });
   const previewScrollRef = useRef<HTMLDivElement>(null);
   const visualScrollRef = useRef<HTMLDivElement>(null);
   const ctxMenuRef = useRef<HTMLDivElement>(null);
@@ -5425,78 +5452,96 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               </button>
             )}
             <div className="editor-view-switch">
-              <button
-                className={`btn btn-sm btn-icon-only icon-tip-btn ${viewMode === 'edit' ? 'btn-primary' : ''}`}
-                data-tip={tx('编辑', 'Edit')}
-                data-tip-align="left"
-                aria-label={tx('编辑', 'Edit')}
-                onClick={() => changeViewMode('edit')}
-              >
-                <Edit size={13} />
-              </button>
-              <button
-                className={`btn btn-sm btn-icon-only icon-tip-btn desktop-only-control ${viewMode === 'split' ? 'btn-primary' : ''}`}
-                data-tip={tx('双栏', 'Split')}
-                aria-label={tx('双栏', 'Split')}
-                onClick={() => changeViewMode('split')}
-              >
-                <Columns size={13} />
-              </button>
-              <button
-                className={`btn btn-sm btn-icon-only icon-tip-btn ${viewMode === 'preview' ? 'btn-primary' : ''}`}
-                data-tip={tx('预览', 'Preview')}
-                aria-label={tx('预览', 'Preview')}
-                onClick={() => changeViewMode('preview')}
-              >
-                <Eye size={13} />
-              </button>
-              {visualEditorEnabled && (
-                <button
-                  className={`btn btn-sm btn-icon-only icon-tip-btn ${viewMode === 'visual' ? 'btn-primary' : ''}`}
-                  data-tip={tx('可视化', 'Visual')}
-                  aria-label={tx('可视化', 'Visual')}
-                  onClick={() => changeViewMode('visual')}
-                >
-                  <PenLine size={13} />
-                </button>
+              {!hasHandwritingDocSuffix(doc.path || path) && (
+                <>
+                  <button
+                    className={`btn btn-sm btn-icon-only icon-tip-btn ${viewMode === 'edit' ? 'btn-primary' : ''}`}
+                    data-tip={tx('编辑', 'Edit')}
+                    data-tip-align="left"
+                    aria-label={tx('编辑', 'Edit')}
+                    onClick={() => changeViewMode('edit')}
+                  >
+                    <Edit size={13} />
+                  </button>
+                  <button
+                    className={`btn btn-sm btn-icon-only icon-tip-btn desktop-only-control ${viewMode === 'split' ? 'btn-primary' : ''}`}
+                    data-tip={tx('双栏', 'Split')}
+                    aria-label={tx('双栏', 'Split')}
+                    onClick={() => changeViewMode('split')}
+                  >
+                    <Columns size={13} />
+                  </button>
+                  <button
+                    className={`btn btn-sm btn-icon-only icon-tip-btn ${viewMode === 'preview' ? 'btn-primary' : ''}`}
+                    data-tip={tx('预览', 'Preview')}
+                    aria-label={tx('预览', 'Preview')}
+                    onClick={() => changeViewMode('preview')}
+                  >
+                    <Eye size={13} />
+                  </button>
+                  {visualEditorEnabled && (
+                    <button
+                      className={`btn btn-sm btn-icon-only icon-tip-btn ${viewMode === 'visual' ? 'btn-primary' : ''}`}
+                      data-tip={tx('可视化', 'Visual')}
+                      aria-label={tx('可视化', 'Visual')}
+                      onClick={() => changeViewMode('visual')}
+                    >
+                      <PenLine size={13} />
+                    </button>
+                  )}
+                  {viewMode !== 'split' && (
+                    <button
+                      type="button"
+                      className={`btn btn-sm btn-icon-only icon-tip-btn ${outlineOpen ? 'btn-primary' : ''}`}
+                      data-tip={outlineOpen ? tx('隐藏大纲', 'Hide Outline') : tx('显示大纲', 'Show Outline')}
+                      aria-label={tx('文档大纲', 'Outline')}
+                      onClick={toggleOutlinePanel}
+                    >
+                      <ListTree size={13} />
+                    </button>
+                  )}
+                  <button
+                    className={`btn btn-sm btn-icon-only icon-tip-btn desktop-only-control ${syncScrollLocked ? 'btn-primary' : ''}`}
+                    data-testid="sync-scroll-lock"
+                    data-tip={tx('锁定', 'Lock Scroll')}
+                    aria-label={tx('锁定', 'Lock Scroll')}
+                    onClick={toggleSyncScrollLock}
+                  >
+                    {syncScrollLocked ? <Lock size={13} /> : <Unlock size={13} />}
+                  </button>
+                </>
               )}
-              {viewMode !== 'split' && (
-                <button
-                  type="button"
-                  className={`btn btn-sm btn-icon-only icon-tip-btn ${outlineOpen ? 'btn-primary' : ''}`}
-                  data-tip={outlineOpen ? tx('隐藏大纲', 'Hide Outline') : tx('显示大纲', 'Show Outline')}
-                  aria-label={tx('文档大纲', 'Outline')}
-                  onClick={toggleOutlinePanel}
-                >
-                  <ListTree size={13} />
-                </button>
-              )}
-              <button
-                className={`btn btn-sm btn-icon-only icon-tip-btn desktop-only-control ${syncScrollLocked ? 'btn-primary' : ''}`}
-                data-testid="sync-scroll-lock"
-                data-tip={tx('锁定', 'Lock Scroll')}
-                aria-label={tx('锁定', 'Lock Scroll')}
-                onClick={toggleSyncScrollLock}
-              >
-                {syncScrollLocked ? <Lock size={13} /> : <Unlock size={13} />}
-              </button>
               <button
                 type="button"
-                className={`btn btn-sm btn-icon-only icon-tip-btn ${viewMode === 'preview' ? 'desktop-only-control' : ''}`}
+                className={`btn btn-sm btn-icon-only icon-tip-btn ${!hasHandwritingDocSuffix(doc.path || path) && viewMode === 'preview' ? 'desktop-only-control' : ''}`}
                 data-tip={tx('撤销 (Ctrl+Z)', 'Undo (Ctrl+Z)')}
                 aria-label={tx('撤销', 'Undo')}
-                disabled={viewMode !== 'visual' && undoStackRef.current.length === 0 && historyVersion >= 0}
-                onClick={handleUndo}
+                disabled={
+                  hasHandwritingDocSuffix(doc.path || path)
+                    ? !lhwHist.canUndo
+                    : viewMode !== 'visual' && undoStackRef.current.length === 0 && historyVersion >= 0
+                }
+                onClick={() => {
+                  if (hasHandwritingDocSuffix(doc.path || path)) lhwEditorRef.current?.undo();
+                  else handleUndo();
+                }}
               >
                 <Undo2 size={13} />
               </button>
               <button
                 type="button"
-                className={`btn btn-sm btn-icon-only icon-tip-btn ${viewMode === 'preview' ? 'desktop-only-control' : ''}`}
-                data-tip={tx('重做 (Ctrl+Y)', 'Redo (Ctrl+Y)')}
-                aria-label={tx('重做', 'Redo')}
-                disabled={viewMode !== 'visual' && redoStackRef.current.length === 0 && historyVersion >= 0}
-                onClick={handleRedo}
+                className={`btn btn-sm btn-icon-only icon-tip-btn ${!hasHandwritingDocSuffix(doc.path || path) && viewMode === 'preview' ? 'desktop-only-control' : ''}`}
+                data-tip={tx('前进 / 重做 (Ctrl+Y)', 'Redo (Ctrl+Y)')}
+                aria-label={tx('前进', 'Redo')}
+                disabled={
+                  hasHandwritingDocSuffix(doc.path || path)
+                    ? !lhwHist.canRedo
+                    : viewMode !== 'visual' && redoStackRef.current.length === 0 && historyVersion >= 0
+                }
+                onClick={() => {
+                  if (hasHandwritingDocSuffix(doc.path || path)) lhwEditorRef.current?.redo();
+                  else handleRedo();
+                }}
               >
                 <Redo2 size={13} />
               </button>
@@ -5883,6 +5928,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
 
       {hasHandwritingDocSuffix(doc.path || path) ? (
         <HandwritingDocEditor
+          ref={lhwEditorRef}
           title={title || doc.title}
           content={content}
           ownerKey={accountKey}
@@ -5891,6 +5937,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             setDirty(true);
             contentRef.current = nextJson;
           }}
+          onHistoryStateChange={(canUndo, canRedo) => setLhwHist({ canUndo, canRedo })}
           onConvertToMarkdown={onConvertHandwritingToMarkdown}
         />
       ) : (

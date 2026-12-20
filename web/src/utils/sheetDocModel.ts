@@ -1,4 +1,5 @@
 export type SheetAlign = 'left' | 'center' | 'right';
+export type SheetNumberFormat = 'general' | 'number' | 'currency' | 'percent';
 
 export interface SheetCell {
   raw: string;
@@ -7,6 +8,10 @@ export interface SheetCell {
   align?: SheetAlign;
   fg?: string;
   bg?: string;
+  numFmt?: SheetNumberFormat;
+  note?: string;
+  colSpan?: number;
+  rowSpan?: number;
 }
 
 export interface SheetTab {
@@ -15,6 +20,11 @@ export interface SheetTab {
   cols: number;
   rows: number;
   colWidths: Record<number, number>;
+  colHeaders?: Record<number, string>;
+  freezeRow?: boolean;
+  freezeCol?: boolean;
+  hiddenRows?: number[];
+  hiddenCols?: number[];
   cells: Record<string, SheetCell>; // key: "A1", "B2", ...
 }
 
@@ -158,12 +168,35 @@ export function parseSheetDoc(raw: string): { spec: SheetDocSpec; error?: string
           if (Number.isFinite(w) && w >= 48 && w <= 600) colWidths[idx] = w;
         });
       }
+      const colHeaders: Record<number, string> = {};
+      if (attrs.colheaders) {
+        attrs.colheaders.split(',').forEach((pair) => {
+          const ci = pair.indexOf(':');
+          if (ci > 0) {
+            const idx = parseInt(pair.slice(0, ci).trim(), 10);
+            const label = decodeURIComponent(pair.slice(ci + 1).trim());
+            if (Number.isFinite(idx) && idx >= 0 && label) colHeaders[idx] = label;
+          }
+        });
+      }
+      const parseIdxList = (v?: string) =>
+        v
+          ? v
+              .split(',')
+              .map((x) => parseInt(x.trim(), 10))
+              .filter((n) => Number.isFinite(n) && n >= 0)
+          : [];
       curTab = {
         id: attrs.id || `s${spec.tabs.length + 1}`,
         name: attrs.name || `工作表${spec.tabs.length + 1}`,
         cols,
         rows,
         colWidths,
+        colHeaders: Object.keys(colHeaders).length > 0 ? colHeaders : undefined,
+        freezeRow: attrs.freezerow === '1' || attrs.freezerow === 'true',
+        freezeCol: attrs.freezecol === '1' || attrs.freezecol === 'true',
+        hiddenRows: parseIdxList(attrs.hiddenrows),
+        hiddenCols: parseIdxList(attrs.hiddencols),
         cells: {},
       };
       continue;
@@ -196,6 +229,20 @@ export function parseSheetDoc(raw: string): { spec: SheetDocSpec; error?: string
         else if (k === 'align' && (v === 'left' || v === 'center' || v === 'right')) cell.align = v;
         else if (k === 'fg' && RE_SAFE_HEX.test(v)) cell.fg = v;
         else if (k === 'bg' && RE_SAFE_HEX.test(v)) cell.bg = v;
+        else if (k === 'fmt' && ['general', 'number', 'currency', 'percent'].includes(v)) cell.numFmt = v as SheetNumberFormat;
+        else if (k === 'cs') {
+          const n = parseInt(v, 10);
+          if (Number.isFinite(n) && n > 1 && n <= 30) cell.colSpan = n;
+        } else if (k === 'rs') {
+          const n = parseInt(v, 10);
+          if (Number.isFinite(n) && n > 1 && n <= 100) cell.rowSpan = n;
+        } else if (k === 'note') {
+          try {
+            cell.note = decodeURIComponent(v);
+          } catch {
+            cell.note = v;
+          }
+        }
       }
       curTab.cells[addr] = cell;
     }
@@ -229,9 +276,15 @@ export function serializeSheetDoc(spec: SheetDocSpec): string {
       cwArr.push(Math.round(tab.colWidths[c] || 110));
     }
     const cwAttr = cwArr.length > 0 ? ` colWidths="${cwArr.join(',')}"` : '';
+    const hdrEntries = Object.entries(tab.colHeaders || {}).filter(([, v]) => String(v || '').trim());
+    const chAttr = hdrEntries.length > 0 ? ` colHeaders="${hdrEntries.map(([k, v]) => `${k}:${encodeURIComponent(String(v).trim())}`).join(',')}"` : '';
+    const frAttr = tab.freezeRow ? ' freezeRow=1' : '';
+    const fcAttr = tab.freezeCol ? ' freezeCol=1' : '';
+    const hrAttr = tab.hiddenRows && tab.hiddenRows.length > 0 ? ` hiddenRows="${tab.hiddenRows.join(',')}"` : '';
+    const hcAttr = tab.hiddenCols && tab.hiddenCols.length > 0 ? ` hiddenCols="${tab.hiddenCols.join(',')}"` : '';
     lines.push('');
-    lines.push(`@tab id="${escapeAttr(tab.id)}" name="${escapeAttr(tab.name)}" cols="${tab.cols}" rows="${tab.rows}"${cwAttr}`);
-    const entries = Object.entries(tab.cells).filter(([, c]) => c && (c.raw !== '' || c.bold || c.italic || c.align || c.fg || c.bg));
+    lines.push(`@tab id="${escapeAttr(tab.id)}" name="${escapeAttr(tab.name)}" cols="${tab.cols}" rows="${tab.rows}"${cwAttr}${chAttr}${frAttr}${fcAttr}${hrAttr}${hcAttr}`);
+    const entries = Object.entries(tab.cells).filter(([, c]) => c && (c.raw !== '' || c.bold || c.italic || c.align || c.fg || c.bg || c.numFmt || c.note || (c.colSpan && c.colSpan > 1) || (c.rowSpan && c.rowSpan > 1)));
     entries.sort(([a], [b]) => {
       const pa = parseCellAddr(a);
       const pb = parseCellAddr(b);
@@ -246,6 +299,10 @@ export function serializeSheetDoc(spec: SheetDocSpec): string {
       if (c.align) attrs.push(`align=${c.align}`);
       if (c.fg && RE_SAFE_HEX.test(c.fg)) attrs.push(`fg="${c.fg}"`);
       if (c.bg && RE_SAFE_HEX.test(c.bg)) attrs.push(`bg="${c.bg}"`);
+      if (c.numFmt && c.numFmt !== 'general') attrs.push(`fmt=${c.numFmt}`);
+      if (c.colSpan && c.colSpan > 1) attrs.push(`cs=${c.colSpan}`);
+      if (c.rowSpan && c.rowSpan > 1) attrs.push(`rs=${c.rowSpan}`);
+      if (c.note?.trim()) attrs.push(`note="${encodeURIComponent(c.note.trim())}"`);
       const attrStr = attrs.length ? ' ' + attrs.join(' ') : '';
       lines.push(`@cell ${addr}${attrStr} | ${String(c.raw || '').replace(/\r?\n/g, '\\n')}`);
     }
@@ -454,6 +511,18 @@ export function evaluateSheetCell(
         case 'AVERAGE':
         case 'AVG':
           return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : 0;
+        case 'MEDIAN': {
+          if (!nums.length) return 0;
+          const sorted = [...nums].sort((a, b) => a - b);
+          const mid = Math.floor(sorted.length / 2);
+          return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+        }
+        case 'STDEV': {
+          if (nums.length < 2) return 0;
+          const mean = nums.reduce((a, b) => a + b, 0) / nums.length;
+          const variance = nums.reduce((s, x) => s + (x - mean) * (x - mean), 0) / (nums.length - 1);
+          return Math.sqrt(variance);
+        }
         case 'MIN':
           return nums.length ? Math.min(...nums) : 0;
         case 'MAX':
@@ -462,6 +531,13 @@ export function evaluateSheetCell(
           return nums.length;
         case 'ABS':
           return Math.abs(toNum(rawArgs[0]?.[0] ?? 0));
+        case 'SQRT': {
+          const x = toNum(rawArgs[0]?.[0] ?? 0);
+          if (x < 0) throw new Error('#NUM!');
+          return Math.sqrt(x);
+        }
+        case 'POWER':
+          return Math.pow(toNum(rawArgs[0]?.[0] ?? 0), toNum(rawArgs[1]?.[0] ?? 1));
         case 'ROUND': {
           const x = toNum(rawArgs[0]?.[0] ?? 0);
           const d = Math.max(0, Math.min(8, Math.round(toNum(rawArgs[1]?.[0] ?? 0))));
@@ -472,6 +548,16 @@ export function evaluateSheetCell(
           const cond = toNum(rawArgs[0]?.[0] ?? 0) !== 0;
           return cond ? (rawArgs[1]?.[0] ?? '') : (rawArgs[2]?.[0] ?? '');
         }
+        case 'UPPER':
+          return String(rawArgs[0]?.[0] ?? '').toUpperCase();
+        case 'LOWER':
+          return String(rawArgs[0]?.[0] ?? '').toLowerCase();
+        case 'LEN':
+          return String(rawArgs[0]?.[0] ?? '').length;
+        case 'CONCAT':
+          return flatArgs.map((v) => String(v ?? '')).join('');
+        case 'TODAY':
+          return new Date().toISOString().slice(0, 10);
         default:
           throw new Error('#NAME?');
       }
@@ -556,6 +642,79 @@ export function parseCSVRows(csv: string): string[][] {
     rows.push(row);
   }
   return rows;
+}
+
+export function formatSheetDisplayValue(val: string, fmt?: SheetNumberFormat): string {
+  if (!fmt || fmt === 'general' || !val || val.startsWith('#')) return val;
+  const num = Number(String(val).replace(/,/g, ''));
+  if (!Number.isFinite(num)) return val;
+  if (fmt === 'number') {
+    return num.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  if (fmt === 'currency') {
+    return `¥${num.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+  if (fmt === 'percent') {
+    return `${(num * 100).toFixed(2)}%`;
+  }
+  return val;
+}
+
+export function insertRowInTab(tab: SheetTab, atRow: number): SheetTab {
+  const nextCells: Record<string, SheetCell> = {};
+  for (const [addr, cell] of Object.entries(tab.cells)) {
+    const p = parseCellAddr(addr);
+    if (!p) continue;
+    const nr = p.row >= atRow ? p.row + 1 : p.row;
+    nextCells[makeCellAddr(p.col, nr)] = { ...cell };
+  }
+  return { ...tab, rows: Math.min(500, tab.rows + 1), cells: nextCells };
+}
+
+export function deleteRowInTab(tab: SheetTab, atRow: number): SheetTab {
+  if (tab.rows <= 2) return tab;
+  const nextCells: Record<string, SheetCell> = {};
+  for (const [addr, cell] of Object.entries(tab.cells)) {
+    const p = parseCellAddr(addr);
+    if (!p || p.row === atRow) continue;
+    const nr = p.row > atRow ? p.row - 1 : p.row;
+    nextCells[makeCellAddr(p.col, nr)] = { ...cell };
+  }
+  return { ...tab, rows: tab.rows - 1, cells: nextCells };
+}
+
+export function insertColInTab(tab: SheetTab, atCol: number): SheetTab {
+  const nextCells: Record<string, SheetCell> = {};
+  for (const [addr, cell] of Object.entries(tab.cells)) {
+    const p = parseCellAddr(addr);
+    if (!p) continue;
+    const nc = p.col >= atCol ? p.col + 1 : p.col;
+    nextCells[makeCellAddr(nc, p.row)] = { ...cell };
+  }
+  const nextHeaders: Record<number, string> = {};
+  for (const [k, v] of Object.entries(tab.colHeaders || {})) {
+    const idx = Number(k);
+    nextHeaders[idx >= atCol ? idx + 1 : idx] = v;
+  }
+  return { ...tab, cols: Math.min(40, tab.cols + 1), colHeaders: nextHeaders, cells: nextCells };
+}
+
+export function deleteColInTab(tab: SheetTab, atCol: number): SheetTab {
+  if (tab.cols <= 2) return tab;
+  const nextCells: Record<string, SheetCell> = {};
+  for (const [addr, cell] of Object.entries(tab.cells)) {
+    const p = parseCellAddr(addr);
+    if (!p || p.col === atCol) continue;
+    const nc = p.col > atCol ? p.col - 1 : p.col;
+    nextCells[makeCellAddr(nc, p.row)] = { ...cell };
+  }
+  const nextHeaders: Record<number, string> = {};
+  for (const [k, v] of Object.entries(tab.colHeaders || {})) {
+    const idx = Number(k);
+    if (idx === atCol) continue;
+    nextHeaders[idx > atCol ? idx - 1 : idx] = v;
+  }
+  return { ...tab, cols: tab.cols - 1, colHeaders: nextHeaders, cells: nextCells };
 }
 
 export function sheetDocToMarkdownPreview(raw: string): string {

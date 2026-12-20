@@ -1,9 +1,9 @@
-var oo;
-const Ie = ((oo = globalThis.__LOGOS_HOST__) == null ? void 0 : oo["react/jsx-runtime"]) || {};
-Ie.Fragment;
-const n = Ie.jsx, l = Ie.jsxs;
 var io;
-const C = ((io = globalThis.__LOGOS_HOST__) == null ? void 0 : io.react) || {};
+const Ce = ((io = globalThis.__LOGOS_HOST__) == null ? void 0 : io["react/jsx-runtime"]) || {};
+Ce.Fragment;
+const n = Ce.jsx, l = Ce.jsxs;
+var co;
+const C = ((co = globalThis.__LOGOS_HOST__) == null ? void 0 : co.react) || {};
 C.default;
 C.Children;
 C.Component;
@@ -29,19 +29,19 @@ C.useCallback;
 C.useContext;
 C.useDebugValue;
 C.useDeferredValue;
-const re = C.useEffect;
+const ae = C.useEffect;
 C.useId;
 C.useImperativeHandle;
 C.useInsertionEffect;
 C.useLayoutEffect;
-const ae = C.useMemo;
+const te = C.useMemo;
 C.useReducer;
-const To = C.useRef, k = C.useState;
+const vo = C.useRef, A = C.useState;
 C.useSyncExternalStore;
 C.useTransition;
 C.version;
-var co;
-const e = ((co = globalThis.__LOGOS_HOST__) == null ? void 0 : co["lucide-react"]) || {};
+var no;
+const e = ((no = globalThis.__LOGOS_HOST__) == null ? void 0 : no["lucide-react"]) || {};
 e.AArrowDown;
 e.AArrowDownIcon;
 e.AArrowUp;
@@ -1018,7 +1018,7 @@ e.Cog;
 e.CogIcon;
 e.Coins;
 e.CoinsIcon;
-const vo = e.Columns;
+const qo = e.Columns;
 e.Columns2;
 e.Columns2Icon;
 e.Columns3;
@@ -1186,7 +1186,7 @@ e.Dot;
 e.DotIcon;
 e.DotSquare;
 e.DotSquareIcon;
-const qo = e.Download;
+const Oo = e.Download;
 e.DownloadCloud;
 e.DownloadCloudIcon;
 e.DownloadIcon;
@@ -1254,7 +1254,7 @@ e.Expand;
 e.ExpandIcon;
 e.ExternalLink;
 e.ExternalLinkIcon;
-const Oo = e.Eye;
+const Uo = e.Eye;
 e.EyeClosed;
 e.EyeClosedIcon;
 e.EyeIcon;
@@ -1363,7 +1363,7 @@ e.FilePenLineIcon;
 e.FilePieChart;
 e.FilePieChartIcon;
 e.FilePlus;
-const Uo = e.FilePlus2;
+const Ho = e.FilePlus2;
 e.FilePlus2Icon;
 e.FilePlusIcon;
 e.FileQuestion;
@@ -1506,7 +1506,7 @@ e.FolderLock;
 e.FolderLockIcon;
 e.FolderMinus;
 e.FolderMinusIcon;
-const Ho = e.FolderOpen;
+const xo = e.FolderOpen;
 e.FolderOpenDot;
 e.FolderOpenDotIcon;
 e.FolderOpenIcon;
@@ -1773,7 +1773,7 @@ e.IceCreamIcon;
 e.Icon;
 e.IdCard;
 e.IdCardIcon;
-const j = e.Image;
+const Q = e.Image;
 e.ImageDown;
 e.ImageDownIcon;
 e.ImageIcon;
@@ -1960,7 +1960,7 @@ e.ListVideoIcon;
 e.ListX;
 e.ListXIcon;
 e.Loader;
-const Ke = e.Loader2;
+const $e = e.Loader2;
 e.Loader2Icon;
 e.LoaderCircle;
 e.LoaderCircleIcon;
@@ -4244,7 +4244,7 @@ e.PlugZap;
 e.PlugZap2;
 e.PlugZap2Icon;
 e.PlugZapIcon;
-const te = e.Plus;
+const le = e.Plus;
 e.PlusCircle;
 e.PlusCircleIcon;
 e.PlusIcon;
@@ -4352,7 +4352,7 @@ e.RefreshCcw;
 e.RefreshCcwDot;
 e.RefreshCcwDotIcon;
 e.RefreshCcwIcon;
-const xo = e.RefreshCw;
+const Eo = e.RefreshCw;
 e.RefreshCwIcon;
 e.RefreshCwOff;
 e.RefreshCwOffIcon;
@@ -4428,7 +4428,7 @@ e.Satellite;
 e.SatelliteDish;
 e.SatelliteDishIcon;
 e.SatelliteIcon;
-const Eo = e.Save;
+const _o = e.Save;
 e.SaveAll;
 e.SaveAllIcon;
 e.SaveIcon;
@@ -4494,7 +4494,7 @@ e.SearchX;
 e.SearchXIcon;
 e.Section;
 e.SectionIcon;
-const _o = e.Send;
+const No = e.Send;
 e.SendHorizonal;
 e.SendHorizonalIcon;
 e.SendHorizontal;
@@ -4650,7 +4650,7 @@ e.Spade;
 e.SpadeIcon;
 e.Sparkle;
 e.SparkleIcon;
-const le = e.Sparkles;
+const ue = e.Sparkles;
 e.SparklesIcon;
 e.Speaker;
 e.SpeakerIcon;
@@ -4861,7 +4861,7 @@ e.SwordsIcon;
 e.Syringe;
 e.SyringeIcon;
 e.Table;
-const No = e.Table2;
+const Vo = e.Table2;
 e.Table2Icon;
 e.TableCellsMerge;
 e.TableCellsMergeIcon;
@@ -5078,7 +5078,7 @@ e.UnlockKeyhole;
 e.UnlockKeyholeIcon;
 e.Unplug;
 e.UnplugIcon;
-const Vo = e.Upload;
+const Go = e.Upload;
 e.UploadCloud;
 e.UploadCloudIcon;
 e.UploadIcon;
@@ -5254,7 +5254,7 @@ e.WrapText;
 e.WrapTextIcon;
 e.Wrench;
 e.WrenchIcon;
-const ue = e.X;
+const de = e.X;
 e.XCircle;
 e.XCircleIcon;
 e.XIcon;
@@ -5274,8 +5274,8 @@ e.ZoomOut;
 e.ZoomOutIcon;
 e.createLucideIcon;
 e.icons;
-var no;
-const a = ((no = globalThis.__LOGOS_HOST__) == null ? void 0 : no["src/api"]) || {};
+var ro;
+const a = ((ro = globalThis.__LOGOS_HOST__) == null ? void 0 : ro["src/api"]) || {};
 a.ALL_METASEARCH_ENGINES;
 a.CLIENT_APP_VERSION;
 a.DEFAULT_ARCHIVE_POLICY;
@@ -5327,7 +5327,7 @@ a.parseQrActionValue;
 a.parseSkillFileToItems;
 a.peekHolosOAuthTx;
 a.removeNativeToolboxPackages;
-const Go = a.resolveArtifactUrl;
+const zo = a.resolveArtifactUrl;
 a.resolveLLMForFeature;
 a.resolvePublicAddFriendUrl;
 a.resolvePublicOrigin;
@@ -5353,27 +5353,27 @@ a.setActiveAccountId;
 a.setAuthToken;
 a.workbenchFromInstalledIDs;
 a.workbenchToInstalledIDs;
-var ro;
-const X = ((ro = globalThis.__LOGOS_HOST__) == null ? void 0 : ro["src/config/edition"]) || {};
+var ao;
+const X = ((ao = globalThis.__LOGOS_HOST__) == null ? void 0 : ao["src/config/edition"]) || {};
 X.EDITION_APP_VERSION;
 X.FORMAL_APP_VERSION;
 const _ = X.IS_PORTABLE_EDITION;
 X.PORTABLE_APP_VERSION;
-const zo = X.storagePrefix;
-var ao;
-const y = ((ao = globalThis.__LOGOS_HOST__) == null ? void 0 : ao["src/i18n"]) || {};
-y.EN_DICT;
-y.I18nProvider;
-y.ZH_CN_DICT;
-y.getCustomLanguagePack;
-y.getStoredLocale;
-y.saveCustomLanguagePack;
-y.saveStoredLocale;
-y.translateKey;
-y.translateText;
-const Wo = y.useI18n;
+const Wo = X.storagePrefix;
 var to;
-const h = ((to = globalThis.__LOGOS_HOST__) == null ? void 0 : to["src/utils/bookUtils"]) || {};
+const R = ((to = globalThis.__LOGOS_HOST__) == null ? void 0 : to["src/i18n"]) || {};
+R.EN_DICT;
+R.I18nProvider;
+R.ZH_CN_DICT;
+R.getCustomLanguagePack;
+R.getStoredLocale;
+R.saveCustomLanguagePack;
+R.saveStoredLocale;
+R.translateKey;
+R.translateText;
+const Xo = R.useI18n;
+var lo;
+const h = ((lo = globalThis.__LOGOS_HOST__) == null ? void 0 : lo["src/utils/bookUtils"]) || {};
 h.BOOK_DOC_PAGE_SIZE;
 h.SHARE_TOC_PAGE_SIZE;
 h.SIDEBAR_PAGE_SIZE;
@@ -5394,93 +5394,94 @@ h.hasQuotesDocSuffix;
 h.hasResumeDocSuffix;
 h.hasSheetDocSuffix;
 h.isCustomImageCover;
-const Xo = h.isDocEffectivelyArchived;
+const Ko = h.isDocEffectivelyArchived;
 h.nextUntitledDocTitle;
 h.sanitizeCoverValue;
 h.sanitizeDocFileStem;
 h.sortDocsList;
 h.splitDerivedDocExt;
 h.stripDerivedDocExt;
-var lo;
-const A = ((lo = globalThis.__LOGOS_HOST__) == null ? void 0 : lo["src/utils/infovaultModel"]) || {};
-A.INFOVAULT_FIELD_TYPES;
-A.LIVE_API_PRESETS;
-A.createDefaultInfoVaultData;
-A.createInfoVaultId;
-A.extractJsonPath;
-const Ko = A.extractResumeFillFromVault;
-A.getInfoVaultCooldownKey;
-A.getInfoVaultLocalKey;
-A.getInfoVaultLocalLockKey;
-const Zo = A.loadLocalInfoVault, $o = A.normalizeInfoVaultData;
-A.saveLocalInfoVault;
-A.sectionToMarkdown;
-A.sha256Hex;
 var uo;
-const m = ((uo = globalThis.__LOGOS_HOST__) == null ? void 0 : uo["src/utils/resumeModel"]) || {}, $e = m.RESUME_PRESETS;
+const k = ((uo = globalThis.__LOGOS_HOST__) == null ? void 0 : uo["src/utils/infovaultModel"]) || {};
+k.INFOVAULT_FIELD_TYPES;
+k.LIVE_API_PRESETS;
+k.createDefaultInfoVaultData;
+k.createDefaultInfoVaultPresets;
+k.createInfoVaultId;
+k.extractJsonPath;
+const $o = k.extractResumeFillFromVault;
+k.getInfoVaultCooldownKey;
+k.getInfoVaultLocalKey;
+k.getInfoVaultLocalLockKey;
+const Zo = k.loadLocalInfoVault, Jo = k.normalizeInfoVaultData;
+k.saveLocalInfoVault;
+k.sectionToMarkdown;
+k.sha256Hex;
+var so;
+const m = ((so = globalThis.__LOGOS_HOST__) == null ? void 0 : so["src/utils/resumeModel"]) || {}, Je = m.RESUME_PRESETS;
 m.RESUME_STANDALONE_CSS;
-const Jo = m.RESUME_THEME_PALETTES, Q = m.buildPresetResumeDSL;
+const jo = m.RESUME_THEME_PALETTES, Y = m.buildPresetResumeDSL;
 m.buildResumeSheetHTML;
 m.escapeHTMLText;
-const Je = m.extractResumeBlock;
+const je = m.extractResumeBlock;
 m.formatResumeInlineHTML;
 m.hasFDocSuffix;
-const jo = m.inlineResumeImagesForDesktopPDF;
+const Qo = m.inlineResumeImagesForDesktopPDF;
 m.interpolateResumeVars;
-const Qo = m.isResumeMarkdownDoc;
+const Yo = m.isResumeMarkdownDoc;
 m.isSafeResumeImageURL;
-const je = m.parseResumeDSL, Yo = m.renderResumeStandaloneHTML, Qe = m.resolveResumeImageUrl;
+const Qe = m.parseResumeDSL, ei = m.renderResumeStandaloneHTML, Ye = m.resolveResumeImageUrl;
 m.resolveResumePalette;
-const ei = m.serializeResumeSpec, Ye = m.validateStrictResumeDoc, de = m.wrapResumeDocument;
-var so;
-const ho = ((so = globalThis.__LOGOS_HOST__) == null ? void 0 : so["src/utils/taskStatus"]) || {}, W = ho.taskStatus;
-ho.useTaskStatus;
+const oi = m.serializeResumeSpec, eo = m.validateStrictResumeDoc, se = m.wrapResumeDocument;
 var Lo;
-const oi = ((Lo = globalThis.__LOGOS_HOST__) == null ? void 0 : Lo["src/components/CustomSelect"]) || {}, se = oi.CustomSelect;
+const go = ((Lo = globalThis.__LOGOS_HOST__) == null ? void 0 : Lo["src/utils/taskStatus"]) || {}, W = go.taskStatus;
+go.useTaskStatus;
 var Io;
-const go = ((Io = globalThis.__LOGOS_HOST__) == null ? void 0 : Io["src/components/DialogContext"]) || {};
-go.DialogProvider;
-const ii = go.useDialog;
+const ii = ((Io = globalThis.__LOGOS_HOST__) == null ? void 0 : Io["src/components/CustomSelect"]) || {}, Le = ii.CustomSelect;
 var Co;
-const K = ((Co = globalThis.__LOGOS_HOST__) == null ? void 0 : Co["src/components/FilePreviewModal"]) || {};
+const So = ((Co = globalThis.__LOGOS_HOST__) == null ? void 0 : Co["src/components/DialogContext"]) || {};
+So.DialogProvider;
+const ci = So.useDialog;
+var po;
+const K = ((po = globalThis.__LOGOS_HOST__) == null ? void 0 : po["src/components/FilePreviewModal"]) || {};
 K.FilePreviewProvider;
 K.OPEN_FILE_PREVIEW_EVENT;
-const ci = K.dispatchOpenFilePreview;
+const ni = K.dispatchOpenFilePreview;
 K.isPreviewableFileHref;
 K.useFilePreview;
-var po;
-const ni = ((po = globalThis.__LOGOS_HOST__) == null ? void 0 : po["src/components/ResumeRenderer"]) || {}, ri = ni.ResumeRenderer;
-function Le(T) {
-  return zo(`logos_resume_draft_v2_${T || "guest"}`);
+var ho;
+const ri = ((ho = globalThis.__LOGOS_HOST__) == null ? void 0 : ho["src/components/ResumeRenderer"]) || {}, ai = ri.ResumeRenderer;
+function Ie(v) {
+  return Wo(`logos_resume_draft_v2_${v || "guest"}`);
 }
-const eo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ai = ({
-  ownerKey: T = "guest",
-  cloudUser: Y,
-  docs: ee,
-  books: Ce,
-  allowArchivedTools: pe = !1,
-  onLoadDocContent: So,
-  onCreateDocFromTool: fo,
-  onUpdateKBDoc: he,
-  onOpenKBDoc: ge,
-  onSendToAssistant: mo,
+const oo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ti = ({
+  ownerKey: v = "guest",
+  cloudUser: ee,
+  docs: oe,
+  books: pe,
+  allowArchivedTools: he = !1,
+  onLoadDocContent: fo,
+  onCreateDocFromTool: mo,
+  onUpdateKBDoc: ge,
+  onOpenKBDoc: Se,
+  onSendToAssistant: Po,
   aiCommand: H
 }) => {
-  var Ne, Ve, Ge, ze;
-  const S = ii(), { tx: c, lang: Po } = Wo(), Se = Po === "en", [x, B] = k("个人简历"), [F, E] = k(() => {
+  var Ve, Ge, ze, We;
+  const g = ci(), { tx: c, lang: wo } = Xo(), fe = wo === "en", [x, B] = A("个人简历"), [F, E] = A(() => {
     try {
-      const i = localStorage.getItem(Le(T));
+      const i = localStorage.getItem(Ie(v));
       if (i) {
         const o = JSON.parse(i);
         if (typeof (o == null ? void 0 : o.dsl) == "string" && o.dsl.trim()) return o.dsl;
       }
     } catch {
     }
-    return Q("classic_grid");
-  }), [v, V] = k(""), [fe, me] = k("edit"), [wo, oe] = k(!1), [Pe, we] = k(!1), [ko, ke] = k(!1), [Ae, De] = k(!1), [Z, $] = k(null), [Fe, Be] = k([]), [ie, Re] = k(!1), [ye, Me] = k(!1), be = To(null), [Ao, G] = k(!1), [Te, ce] = k("");
-  re(() => {
+    return Y("classic_grid");
+  }), [q, V] = A(""), [me, Pe] = A("edit"), [ko, ie] = A(!1), [we, ke] = A(!1), [Ao, Ae] = A(!1), [De, Fe] = A(!1), [$, Z] = A(null), [Be, ye] = A([]), [ce, Re] = A(!1), [Me, be] = A(!1), Te = vo(null), [Do, G] = A(!1), [ve, ne] = A("");
+  ae(() => {
     try {
-      const i = localStorage.getItem(Le(T));
+      const i = localStorage.getItem(Ie(v));
       if (i) {
         const o = JSON.parse(i);
         typeof (o == null ? void 0 : o.title) == "string" && o.title.trim() && B(o.title), typeof (o == null ? void 0 : o.dsl) == "string" && o.dsl.trim() && E(o.dsl), typeof (o == null ? void 0 : o.linkedDocId) == "string" && V(o.linkedDocId);
@@ -5488,39 +5489,39 @@ const eo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ai = ({
       }
     } catch {
     }
-    B(c("个人简历", "Curriculum Vitae")), E(Q("classic_grid")), V("");
-  }, [T]), re(() => {
+    B(c("个人简历", "Curriculum Vitae")), E(Y("classic_grid")), V("");
+  }, [v]), ae(() => {
     try {
       localStorage.setItem(
-        Le(T),
-        JSON.stringify({ title: x, dsl: F, linkedDocId: v })
+        Ie(v),
+        JSON.stringify({ title: x, dsl: F, linkedDocId: q })
       );
     } catch {
     }
-  }, [T, x, F, v]), re(() => {
+  }, [v, x, F, q]), ae(() => {
     if (!(H != null && H.cmd)) return;
     const i = H.cmd;
-    i.action === "load" && typeof i.dsl == "string" && i.dsl.trim() ? (E(i.dsl), typeof i.title == "string" && i.title.trim() && B(i.title.trim()), typeof i.doc_id == "string" && V(i.doc_id), me("preview")) : i.action === "saved" && typeof i.doc_id == "string" && (V(i.doc_id), typeof i.title == "string" && i.title.trim() && B(i.title.trim()));
+    i.action === "load" && typeof i.dsl == "string" && i.dsl.trim() ? (E(i.dsl), typeof i.title == "string" && i.title.trim() && B(i.title.trim()), typeof i.doc_id == "string" && V(i.doc_id), Pe("preview")) : i.action === "saved" && typeof i.doc_id == "string" && (V(i.doc_id), typeof i.title == "string" && i.title.trim() && B(i.title.trim()));
   }, [H == null ? void 0 : H.nonce]);
-  const f = ae(() => je(F, !1), [F]), q = ae(() => je(F, !0), [F]), w = (i) => {
-    if (!f.spec) return;
-    const o = JSON.parse(JSON.stringify(f.spec)), L = i(o);
-    E(ei(L));
-  }, Do = async () => {
-    De(!0);
+  const S = te(() => Qe(F, !1), [F]), M = te(() => Qe(F, !0), [F]), w = (i) => {
+    if (!S.spec) return;
+    const o = JSON.parse(JSON.stringify(S.spec)), L = i(o);
+    E(oi(L));
+  }, Fo = async () => {
+    Fe(!0);
     try {
-      let i = Zo(T);
-      if (!_ && Y) {
+      let i = Zo(v);
+      if (!_ && ee) {
         const t = await z.getInfoVault();
         if (t.locked) {
-          S.toast(c("信息匣已设置密码锁定，请先前往「工作台 → 信息匣」输入密码解锁", "InfoVault is locked. Please unlock it in Toolbox → InfoVault first."), "warn");
+          g.toast(c("信息匣已设置密码锁定，请先前往「工作台 → 信息匣」输入密码解锁", "InfoVault is locked. Please unlock it in Toolbox → InfoVault first."), "warn");
           return;
         }
-        t.data && (i = $o(t.data));
+        t.data && (i = Jo(t.data));
       }
-      const o = Ko(i), L = [];
-      if (!f.spec) {
-        S.toast(c("当前简历结构异常，无法自动填充", "Resume structure cannot be filled automatically"), "warn");
+      const o = $o(i), L = [];
+      if (!S.spec) {
+        g.toast(c("当前简历结构异常，无法自动填充", "Resume structure cannot be filled automatically"), "warn");
         return;
       }
       w((t) => {
@@ -5538,195 +5539,198 @@ const eo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ai = ({
           学历: o.degree,
           专业: o.major,
           求职意向: o.title
-        }, g = (r) => {
+        }, f = (r) => {
           var d;
           if (r.rows && Array.isArray(r.rows))
             for (const u of r.rows)
               for (let s = 0; s + 1 < u.cells.length; s++) {
-                const I = (((d = u.cells[s]) == null ? void 0 : d.text) || "").trim(), M = p[I];
-                M && u.cells[s + 1] && (u.cells[s + 1].text = M);
+                const I = (((d = u.cells[s]) == null ? void 0 : d.text) || "").trim(), b = p[I];
+                b && u.cells[s + 1] && (u.cells[s + 1].text = b);
               }
-          r.left_blocks && r.left_blocks.forEach(g), r.right_blocks && r.right_blocks.forEach(g), r.kind === "section" && (r.title || "").includes("技能") && o.skills && r.lines !== void 0 && r.lines.length === 0 && r.lines.push(o.skills);
+          r.left_blocks && r.left_blocks.forEach(f), r.right_blocks && r.right_blocks.forEach(f), r.kind === "section" && (r.title || "").includes("技能") && o.skills && r.lines !== void 0 && r.lines.length === 0 && r.lines.push(o.skills);
         };
-        return t.blocks.forEach(g), o.skills && L.push(c("技能特长", "Skills")), t;
-      }), L.length === 0 ? S.toast(c("信息匣中暂未检测到可填充的非空资料，请先在「信息匣」填写个人信息", "No non-empty personal fields found in InfoVault"), "warn") : S.toast(c(`已从信息匣填充：${Array.from(new Set(L)).join("、")}`, `Filled from InfoVault: ${Array.from(new Set(L)).join(", ")}`), "info");
+        return t.blocks.forEach(f), o.skills && L.push(c("技能特长", "Skills")), t;
+      }), L.length === 0 ? g.toast(c("信息匣中暂未检测到可填充的非空资料，请先在「信息匣」填写个人信息", "No non-empty personal fields found in InfoVault"), "warn") : g.toast(c(`已从信息匣填充：${Array.from(new Set(L)).join("、")}`, `Filled from InfoVault: ${Array.from(new Set(L)).join(", ")}`), "info");
     } catch (i) {
-      S.toast((i == null ? void 0 : i.message) || c("读取信息匣失败", "Failed to read InfoVault"), "error");
+      g.toast((i == null ? void 0 : i.message) || c("读取信息匣失败", "Failed to read InfoVault"), "error");
     } finally {
-      De(!1);
+      Fe(!1);
     }
-  }, Fo = async (i) => {
-    var p;
-    const o = $e.find((g) => g.id === i);
-    if (!await S.confirm({
+  }, Bo = async (i) => {
+    var d, u;
+    const o = Je.find((s) => s.id === i), L = ((d = S.spec) == null ? void 0 : d.meta.doc_type) || "resume", t = (o == null ? void 0 : o.doc_type) || "resume", p = L === t;
+    if (!await g.confirm({
       title: c("切换文档模板", "Switch Document Template"),
-      message: c(
+      message: p ? c(
         `切换为「${(o == null ? void 0 : o.name) || i}」预设并保留当前基础信息？`,
         `Switch to "${(o == null ? void 0 : o.name_en) || i}" while preserving profile details?`
+      ) : c(
+        `切换为「${(o == null ? void 0 : o.name) || i}」预设并使用该文档类型的示例内容？`,
+        `Switch to "${(o == null ? void 0 : o.name_en) || i}" with sample content for this document type?`
       )
     })) return;
-    const t = (p = f.spec) == null ? void 0 : p.profile;
-    E(Q(i, t, o == null ? void 0 : o.theme)), (o == null ? void 0 : o.doc_type) === "invoice" ? B(c("商业结算发票", "Commercial Invoice")) : (o == null ? void 0 : o.doc_type) === "certificate" ? B(c("荣誉证书", "Honor Certificate")) : (o == null ? void 0 : o.doc_type) === "id_card" ? B(c("身份凭证卡", "ID Credential Card")) : (o == null ? void 0 : o.doc_type) === "letter" && B(c("正式通知函", "Formal Notice"));
-  }, ve = async () => {
+    const r = p ? (u = S.spec) == null ? void 0 : u.profile : void 0;
+    E(Y(i, r, o == null ? void 0 : o.theme)), t === "invoice" ? B(c("商业结算发票", "Commercial Invoice")) : t === "certificate" ? B(c("荣誉证书", "Honor Certificate")) : t === "id_card" ? B(c("身份凭证卡", "ID Credential Card")) : t === "letter" && B(c("正式通知函", "Formal Notice"));
+  }, qe = async () => {
     if (!_) {
       Re(!0);
       try {
-        const i = await z.getCloudStorage(), o = ((i == null ? void 0 : i.files) || []).filter((L) => !L.is_dir && eo.test(L.name || L.rel_path));
-        Be(o);
+        const i = await z.getCloudStorage(), o = ((i == null ? void 0 : i.files) || []).filter((L) => !L.is_dir && oo.test(L.name || L.rel_path));
+        ye(o);
       } catch (i) {
-        S.toast((i == null ? void 0 : i.message) || c("读取资源仓图像失败", "Failed to load Resource Vault images"), "warn");
+        g.toast((i == null ? void 0 : i.message) || c("读取资源仓图像失败", "Failed to load Resource Vault images"), "warn");
       } finally {
         Re(!1);
       }
     }
-  }, qe = (i) => {
+  }, Oe = (i) => {
     if (!_) {
-      if (Z === i) {
-        $(null);
+      if ($ === i) {
+        Z(null);
         return;
       }
-      $(i), ve();
+      Z(i), qe();
     }
-  }, Oe = (i, o) => {
+  }, Ue = (i, o) => {
     const L = `vault://${o.scope}/${o.rel_path}`;
     if (i === "avatar")
       w((t) => ({ ...t, profile: { ...t.profile, avatar: L } }));
     else if (i.startsWith("block:")) {
-      const t = i.slice(6).split("|").map((r) => r.trim()), p = t[0].split("-").map((r) => Number(r)), g = t[1] === "left" || t[1] === "right" ? t[1] : void 0;
+      const t = i.slice(6).split("|").map((r) => r.trim()), p = t[0].split("-").map((r) => Number(r)), f = t[1] === "left" || t[1] === "right" ? t[1] : void 0;
       w((r) => {
-        if (g && p.length === 2) {
-          const d = r.blocks[p[0]], u = g === "left" ? d.left_blocks || [] : d.right_blocks || [];
+        if (f && p.length === 2) {
+          const d = r.blocks[p[0]], u = f === "left" ? d.left_blocks || [] : d.right_blocks || [];
           u[p[1]] && (u[p[1]] = { ...u[p[1]], src: L });
         } else r.blocks[p[0]] && (r.blocks[p[0]] = { ...r.blocks[p[0]], src: L });
         return r;
       });
     }
-    $(null);
-  }, Bo = async (i) => {
+    Z(null);
+  }, yo = async (i) => {
     var L;
     const o = (L = i.target.files) == null ? void 0 : L[0];
     if (i.target.value = "", !(!o || _)) {
-      Me(!0);
+      be(!0);
       try {
-        const t = await z.uploadCloudStorageFile(o, "uploads"), p = ((t == null ? void 0 : t.files) || []).filter((r) => !r.is_dir && eo.test(r.name || r.rel_path));
-        Be(p);
-        const g = p.find((r) => r.name === o.name || r.rel_path.endsWith(o.name));
-        g && Z && Oe(Z, g), S.toast(c("图像已上传至资源仓", "Image uploaded to Resource Vault"), "success");
+        const t = await z.uploadCloudStorageFile(o, "uploads"), p = ((t == null ? void 0 : t.files) || []).filter((r) => !r.is_dir && oo.test(r.name || r.rel_path));
+        ye(p);
+        const f = p.find((r) => r.name === o.name || r.rel_path.endsWith(o.name));
+        f && $ && Ue($, f), g.toast(c("图像已上传至资源仓", "Image uploaded to Resource Vault"), "success");
       } catch (t) {
-        S.toast((t == null ? void 0 : t.message) || c("上传至资源仓失败", "Failed to upload image"), "error");
+        g.toast((t == null ? void 0 : t.message) || c("上传至资源仓失败", "Failed to upload image"), "error");
       } finally {
-        Me(!1);
+        be(!1);
       }
     }
   }, Ro = async () => {
-    var t, p, g, r, d, u, s, I, M, O, D, R;
-    if (!q.spec) {
-      S.toast(q.error || c("当前简历内容存在解析问题，无法导出 PDF", "Resume parsing failed before exporting PDF"), "warn");
+    var t, p, f, r, d, u, s, I, b, O, D, y;
+    if (!M.spec) {
+      g.toast(M.error || c("当前简历内容存在解析问题，无法导出 PDF", "Resume parsing failed before exporting PDF"), "warn");
       return;
     }
-    const i = Ye(de(F));
+    const i = eo(se(F));
     if (!i.valid) {
-      S.toast(i.error || c("简历格式检验未通过", "Invalid resume format"), "error");
+      g.toast(i.error || c("简历格式检验未通过", "Invalid resume format"), "error");
       return;
     }
-    we(!0);
-    const o = x.trim() || q.spec.profile.name || c("个人简历", "Resume"), L = W.start({
+    ke(!0);
+    const o = x.trim() || M.spec.profile.name || c("个人简历", "Resume"), L = W.start({
       title: c(`生成简历 PDF《${o}》`, `Exporting Resume PDF "${o}"`),
       detail: c("正在排版 A4 简历…", "Typesetting A4 Resume…")
     });
     try {
-      const U = Yo(o, q.spec), bo = !!Y || !((g = (p = (t = window.go) == null ? void 0 : t.main) == null ? void 0 : p.App) != null && g.DesktopExportHTMLToPDF) && !window.LogosAndroidBridge;
-      if (Y || bo && typeof ((u = (d = (r = window.go) == null ? void 0 : r.main) == null ? void 0 : d.App) == null ? void 0 : u.DesktopExportHTMLToPDF) != "function")
+      const U = ei(o, M.spec), To = !!ee || !((f = (p = (t = window.go) == null ? void 0 : t.main) == null ? void 0 : p.App) != null && f.DesktopExportHTMLToPDF) && !window.LogosAndroidBridge;
+      if (ee || To && typeof ((u = (d = (r = window.go) == null ? void 0 : r.main) == null ? void 0 : d.App) == null ? void 0 : u.DesktopExportHTMLToPDF) != "function")
         try {
           const P = await z.exportPDF({
             title: o,
-            author: q.spec.profile.name || "Logos Resume",
-            markdown: de(F)
+            author: M.spec.profile.name || "Logos Resume",
+            markdown: se(F)
           });
           if (P != null && P.pdf_url) {
-            ci({
+            ni({
               filename: P.filename || `${o}.pdf`,
-              url: Go(P.pdf_url),
+              url: zo(P.pdf_url),
               mimeType: "application/pdf",
               exportPdfMeta: {
                 pdf_url: P.pdf_url,
                 pdf_path: P.pdf_path,
                 filename: P.filename || `${o}.pdf`
               }
-            }), W.finish(L, c("简历 PDF 导出成功", "Resume PDF exported")), S.toast(c("A4 简历 PDF 已生成并在预览窗打开", "A4 Resume PDF ready"), "success");
+            }), W.finish(L, c("简历 PDF 导出成功", "Resume PDF exported")), g.toast(c("A4 简历 PDF 已生成并在预览窗打开", "A4 Resume PDF ready"), "success");
             return;
           }
         } catch (P) {
-          if (!((M = (I = (s = window.go) == null ? void 0 : s.main) == null ? void 0 : I.App) != null && M.DesktopExportHTMLToPDF))
+          if (!((b = (I = (s = window.go) == null ? void 0 : s.main) == null ? void 0 : I.App) != null && b.DesktopExportHTMLToPDF))
             throw P;
         }
-      const We = await jo(U);
-      if ((R = (D = (O = window.go) == null ? void 0 : O.main) == null ? void 0 : D.App) != null && R.DesktopExportHTMLToPDF) {
-        const P = await window.go.main.App.DesktopExportHTMLToPDF(`${o}.pdf`, We);
-        W.finish(L, c("本地简历 PDF 导出完成", "Local Resume PDF exported")), S.toast(c(`已导出至本地：${P}`, `Saved locally: ${P}`), "success");
+      const Xe = await Qo(U);
+      if ((y = (D = (O = window.go) == null ? void 0 : O.main) == null ? void 0 : D.App) != null && y.DesktopExportHTMLToPDF) {
+        const P = await window.go.main.App.DesktopExportHTMLToPDF(`${o}.pdf`, Xe);
+        W.finish(L, c("本地简历 PDF 导出完成", "Local Resume PDF exported")), g.toast(c(`已导出至本地：${P}`, `Saved locally: ${P}`), "success");
         return;
       }
-      const b = document.createElement("iframe");
-      b.style.position = "fixed", b.style.right = "-9999px", b.style.width = "794px", b.style.height = "1123px", document.body.appendChild(b);
-      const J = b.contentDocument;
-      J && (J.open(), J.write(We), J.close(), setTimeout(() => {
-        var P, Xe;
+      const T = document.createElement("iframe"), J = M.spec.meta.page;
+      T.style.position = "fixed", T.style.right = "-9999px", T.style.width = J === "A4-landscape" ? "1123px" : J === "card" ? "640px" : "794px", T.style.height = J === "A4-landscape" ? "794px" : J === "card" ? "400px" : "1123px", document.body.appendChild(T);
+      const j = T.contentDocument;
+      j && (j.open(), j.write(Xe), j.close(), setTimeout(() => {
+        var P, Ke;
         try {
-          (P = b.contentWindow) == null || P.focus(), (Xe = b.contentWindow) == null || Xe.print();
+          (P = T.contentWindow) == null || P.focus(), (Ke = T.contentWindow) == null || Ke.print();
         } finally {
-          setTimeout(() => b.remove(), 1200);
+          setTimeout(() => T.remove(), 1200);
         }
       }, 300)), W.finish(L, c("已呼出系统打印导出", "Opened print dialog"));
     } catch (U) {
-      W.fail(L, (U == null ? void 0 : U.message) || c("导出简历 PDF 失败", "Resume PDF export failed")), S.toast((U == null ? void 0 : U.message) || c("导出简历 PDF 失败", "Resume PDF export failed"), "error");
-    } finally {
-      we(!1);
-    }
-  }, Ue = async (i = !1) => {
-    var p;
-    const o = de(F), L = Ye(o);
-    if (!L.valid) {
-      S.toast(L.error || c("简历格式不符合知识库保存规范", "Invalid resume document format"), "error");
-      return;
-    }
-    const t = x.trim() || ((p = q.spec) == null ? void 0 : p.profile.name) || c("个人简历", "Curriculum Vitae");
-    ke(!0);
-    try {
-      if (!i && v && he)
-        await he(v, t, o), S.toast(c(`已同步更新知识库简历《${t}》`, `Updated KB resume "${t}"`), "success");
-      else {
-        const g = t.toLowerCase().endsWith(".fdoc.md") ? t : `${t}.fdoc.md`;
-        if (await fo(g, o) === !1) return;
-        S.toast(c(`已保存格式化文档《${t}》至知识库`, `Saved formatted doc "${t}" to Knowledge Base`), "success");
-      }
-    } catch (g) {
-      S.toast((g == null ? void 0 : g.message) || c("保存简历至知识库失败", "Failed to save resume to KB"), "error");
+      W.fail(L, (U == null ? void 0 : U.message) || c("导出简历 PDF 失败", "Resume PDF export failed")), g.toast((U == null ? void 0 : U.message) || c("导出简历 PDF 失败", "Resume PDF export failed"), "error");
     } finally {
       ke(!1);
     }
-  }, yo = async (i) => {
-    const o = await So(i);
+  }, He = async (i = !1) => {
+    var p;
+    const o = se(F), L = eo(o);
+    if (!L.valid) {
+      g.toast(L.error || c("简历格式不符合知识库保存规范", "Invalid resume document format"), "error");
+      return;
+    }
+    const t = x.trim() || ((p = M.spec) == null ? void 0 : p.profile.name) || c("个人简历", "Curriculum Vitae");
+    Ae(!0);
+    try {
+      if (!i && q && ge)
+        await ge(q, t, o), g.toast(c(`已同步更新知识库简历《${t}》`, `Updated KB resume "${t}"`), "success");
+      else {
+        const f = t.toLowerCase().endsWith(".fdoc.md") ? t : `${t}.fdoc.md`;
+        if (await mo(f, o) === !1) return;
+        g.toast(c(`已保存格式化文档《${t}》至知识库`, `Saved formatted doc "${t}" to Knowledge Base`), "success");
+      }
+    } catch (f) {
+      g.toast((f == null ? void 0 : f.message) || c("保存简历至知识库失败", "Failed to save resume to KB"), "error");
+    } finally {
+      Ae(!1);
+    }
+  }, Mo = async (i) => {
+    const o = await fo(i);
     if (!o) return;
-    if (!Qo(o.content || "", o.path || i.path)) {
-      S.toast(
+    if (!Yo(o.content || "", o.path || i.path)) {
+      g.toast(
         c("该文档不是专用格式化文档（.fdoc.md）", "Selected doc is not a .fdoc.md formatted document"),
         "warn"
       );
       return;
     }
-    const L = Je(o.content || "", o.path || i.path);
+    const L = je(o.content || "", o.path || i.path);
     if (L.error || !L.body) {
-      S.toast(L.error || c("简历内容解析失败", "Failed to parse resume content"), "error");
+      g.toast(L.error || c("简历内容解析失败", "Failed to parse resume content"), "error");
       return;
     }
-    B(o.title || i.title || "个人简历"), E(L.body), V(o.id), oe(!1), S.toast(c(`已载入简历《${o.title}》`, `Loaded resume "${o.title}"`), "success");
-  }, He = () => {
-    ce(""), G(!0);
-  }, Mo = () => {
-    const i = Te.trim(), o = i.includes("```resume") || i.includes("```fdoc") || /(?:^|\n)@(?:doc|resume|profile|table|split|section|image|stamp)\b/.test(i);
+    B(o.title || i.title || "个人简历"), E(L.body), V(o.id), ie(!1), g.toast(c(`已载入简历《${o.title}》`, `Loaded resume "${o.title}"`), "success");
+  }, xe = () => {
+    ne(""), G(!0);
+  }, bo = () => {
+    const i = ve.trim(), o = i.includes("```resume") || i.includes("```fdoc") || /(?:^|\n)@(?:doc|resume|profile|table|split|section|image|stamp)\b/.test(i);
     let L = "";
     if (o) {
-      const t = Je(i), p = t.isResume && !t.error && t.body ? t.body : i;
+      const t = je(i), p = t.isResume && !t.error && t.body ? t.body : i;
       L = `请直接解析我提供的格式化文档代码（@doc 协议），调用 \`resume_build_and_preview(custom_dsl=..., title="${x}")\` 将其渲染并加载到「格式化文档」工作台；若无语法错误，请保持原有表格与版式结构不变：
 
 ${p}`;
@@ -5736,22 +5740,22 @@ ${p}`;
 
 当前工作台草稿参考：
 ${F}`;
-    G(!1), ce(""), mo(L);
-  }, xe = ae(
-    () => pe ? ee : ee.filter((i) => !Xo(i, Ce)),
-    [ee, Ce, pe]
-  ), Ee = (i) => Z !== i || _ ? null : /* @__PURE__ */ l("div", { className: "resume-vault-picker", children: [
+    G(!1), ne(""), Po(L);
+  }, Ee = te(
+    () => he ? oe : oe.filter((i) => !Ko(i, pe)),
+    [oe, pe, he]
+  ), _e = (i) => $ !== i || _ ? null : /* @__PURE__ */ l("div", { className: "resume-vault-picker", children: [
     /* @__PURE__ */ l("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
       /* @__PURE__ */ n("strong", { style: { fontSize: 12.5 }, children: c("从 Logos 资源仓选择图像", "Select Image from Resource Vault") }),
       /* @__PURE__ */ l("div", { style: { display: "flex", gap: 6 }, children: [
         /* @__PURE__ */ n(
           "input",
           {
-            ref: be,
+            ref: Te,
             type: "file",
             accept: "image/*",
             style: { display: "none" },
-            onChange: (o) => void Bo(o)
+            onChange: (o) => void yo(o)
           }
         ),
         /* @__PURE__ */ l(
@@ -5759,29 +5763,29 @@ ${F}`;
           {
             type: "button",
             className: "btn btn-sm",
-            disabled: ye,
+            disabled: Me,
             onClick: () => {
               var o;
-              return (o = be.current) == null ? void 0 : o.click();
+              return (o = Te.current) == null ? void 0 : o.click();
             },
             children: [
-              ye ? /* @__PURE__ */ n(Ke, { size: 12, className: "spin" }) : /* @__PURE__ */ n(Vo, { size: 12 }),
+              Me ? /* @__PURE__ */ n($e, { size: 12, className: "spin" }) : /* @__PURE__ */ n(Go, { size: 12 }),
               /* @__PURE__ */ n("span", { children: c("上传图像", "Upload") })
             ]
           }
         ),
-        /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", disabled: ie, onClick: () => void ve(), children: /* @__PURE__ */ n(xo, { size: 12, className: ie ? "spin" : "" }) }),
-        /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", onClick: () => $(null), children: /* @__PURE__ */ n(ue, { size: 12 }) })
+        /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", disabled: ce, onClick: () => void qe(), children: /* @__PURE__ */ n(Eo, { size: 12, className: ce ? "spin" : "" }) }),
+        /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", onClick: () => Z(null), children: /* @__PURE__ */ n(de, { size: 12 }) })
       ] })
     ] }),
-    ie ? /* @__PURE__ */ n("div", { style: { fontSize: 12, color: "var(--text-muted)", padding: "6px 0" }, children: c("正在读取资源仓文件…", "Loading Resource Vault files…") }) : Fe.length === 0 ? /* @__PURE__ */ n("div", { style: { fontSize: 12, color: "var(--text-muted)", padding: "6px 0" }, children: c("资源仓暂无图像，点击上方「上传图像」或直接填入外链即可", "No images in Vault yet. Upload one above or enter an external URL.") }) : /* @__PURE__ */ n("div", { className: "resume-vault-grid", children: Fe.map((o) => {
+    ce ? /* @__PURE__ */ n("div", { style: { fontSize: 12, color: "var(--text-muted)", padding: "6px 0" }, children: c("正在读取资源仓文件…", "Loading Resource Vault files…") }) : Be.length === 0 ? /* @__PURE__ */ n("div", { style: { fontSize: 12, color: "var(--text-muted)", padding: "6px 0" }, children: c("资源仓暂无图像，点击上方「上传图像」或直接填入外链即可", "No images in Vault yet. Upload one above or enter an external URL.") }) : /* @__PURE__ */ n("div", { className: "resume-vault-grid", children: Be.map((o) => {
       const L = z.getCloudStorageDownloadUrl(o.scope, o.rel_path);
       return /* @__PURE__ */ l(
         "button",
         {
           type: "button",
           className: "resume-vault-item",
-          onClick: () => Oe(i, o),
+          onClick: () => Ue(i, o),
           title: `vault://${o.scope}/${o.rel_path}`,
           children: [
             /* @__PURE__ */ n("img", { src: L, alt: o.name }),
@@ -5791,7 +5795,7 @@ ${F}`;
         `${o.scope}:${o.rel_path}`
       );
     }) })
-  ] }), ne = (i, o, L) => {
+  ] }), re = (i, o, L) => {
     const t = (r) => {
       w((d) => {
         if (L && o.length === 2) {
@@ -5815,30 +5819,30 @@ ${F}`;
       return /* @__PURE__ */ l("div", { className: "resume-form-card", children: [
         /* @__PURE__ */ l("div", { className: "resume-form-card-head", children: [
           /* @__PURE__ */ l("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
-            /* @__PURE__ */ n(vo, { size: 14, color: "var(--accent)" }),
+            /* @__PURE__ */ n(qo, { size: 14, color: "var(--accent)" }),
             /* @__PURE__ */ n("strong", { children: c("双栏分栏排版", "Two-Column Layout") })
           ] }),
           /* @__PURE__ */ n("button", { type: "button", className: "icon-btn", onClick: p, title: c("移除分栏", "Remove split"), children: /* @__PURE__ */ n(N, { size: 13 }) })
         ] }),
         /* @__PURE__ */ l("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
           /* @__PURE__ */ n("div", { style: { fontSize: 11.5, fontWeight: 700, color: "var(--accent)" }, children: c("左侧内容栏", "Left Column") }),
-          (i.left_blocks || []).map((r, d) => ne(r, [o[0], d], "left")),
+          (i.left_blocks || []).map((r, d) => re(r, [o[0], d], "left")),
           /* @__PURE__ */ n("div", { style: { fontSize: 11.5, fontWeight: 700, color: "var(--accent)", marginTop: 4 }, children: c("右侧内容栏", "Right Column") }),
-          (i.right_blocks || []).map((r, d) => ne(r, [o[0], d], "right"))
+          (i.right_blocks || []).map((r, d) => re(r, [o[0], d], "right"))
         ] })
       ] }, o.join("-"));
     if (i.kind === "image") {
-      const r = `block:${o.join("-")}|${L || ""}`, d = Qe(i.src);
+      const r = `block:${o.join("-")}|${L || ""}`, d = Ye(i.src);
       return /* @__PURE__ */ l("div", { className: "resume-form-card", children: [
         /* @__PURE__ */ l("div", { className: "resume-form-card-head", children: [
           /* @__PURE__ */ l("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
-            /* @__PURE__ */ n(j, { size: 14, color: "var(--accent)" }),
+            /* @__PURE__ */ n(Q, { size: 14, color: "var(--accent)" }),
             /* @__PURE__ */ n("strong", { children: i.caption || i.alt || c("简历图像", "Resume Image") })
           ] }),
           /* @__PURE__ */ n("button", { type: "button", className: "icon-btn", onClick: p, title: c("删除图像", "Remove image"), children: /* @__PURE__ */ n(N, { size: 13 }) })
         ] }),
         /* @__PURE__ */ l("div", { className: "resume-avatar-row", children: [
-          d ? /* @__PURE__ */ n("img", { className: "resume-avatar-thumb", src: d, alt: i.alt || "image" }) : /* @__PURE__ */ n("div", { className: "resume-avatar-thumb", style: { display: "flex", alignItems: "center", justifyContent: "center" }, children: /* @__PURE__ */ n(j, { size: 18, color: "var(--text-muted)" }) }),
+          d ? /* @__PURE__ */ n("img", { className: "resume-avatar-thumb", src: d, alt: i.alt || "image" }) : /* @__PURE__ */ n("div", { className: "resume-avatar-thumb", style: { display: "flex", alignItems: "center", justifyContent: "center" }, children: /* @__PURE__ */ n(Q, { size: 18, color: "var(--text-muted)" }) }),
           /* @__PURE__ */ n(
             "input",
             {
@@ -5849,8 +5853,8 @@ ${F}`;
               onChange: (u) => t((s) => ({ ...s, src: u.target.value }))
             }
           ),
-          !_ && /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm", onClick: () => qe(r), children: [
-            /* @__PURE__ */ n(j, { size: 13 }),
+          !_ && /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm", onClick: () => Oe(r), children: [
+            /* @__PURE__ */ n(Q, { size: 13 }),
             " ",
             c("资源仓选图", "Vault")
           ] })
@@ -5866,7 +5870,7 @@ ${F}`;
             }
           ),
           /* @__PURE__ */ n(
-            se,
+            Le,
             {
               value: i.align || "center",
               onChange: (u) => t((s) => ({
@@ -5881,14 +5885,14 @@ ${F}`;
             }
           )
         ] }),
-        Ee(r)
+        _e(r)
       ] }, o.join("-"));
     }
-    const g = i.kind === "table" || i.layout === "table" || i.layout === "kv_table";
+    const f = i.kind === "table" || i.layout === "table" || i.layout === "kv_table";
     return /* @__PURE__ */ l("div", { className: "resume-form-card", children: [
       /* @__PURE__ */ l("div", { className: "resume-form-card-head", children: [
         /* @__PURE__ */ l("div", { style: { display: "flex", alignItems: "center", gap: 6, flex: 1, minWidth: 0 }, children: [
-          /* @__PURE__ */ n(No, { size: 14, color: "var(--accent)", style: { flexShrink: 0 } }),
+          /* @__PURE__ */ n(Vo, { size: 14, color: "var(--accent)", style: { flexShrink: 0 } }),
           /* @__PURE__ */ n(
             "input",
             {
@@ -5902,7 +5906,7 @@ ${F}`;
         ] }),
         /* @__PURE__ */ n("button", { type: "button", className: "icon-btn", onClick: p, title: c("移除模块", "Remove section"), children: /* @__PURE__ */ n(N, { size: 13 }) })
       ] }),
-      g ? /* @__PURE__ */ l("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
+      f ? /* @__PURE__ */ l("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
         /* @__PURE__ */ n("div", { style: { overflowX: "auto" }, children: /* @__PURE__ */ n("table", { className: "resume-edit-grid-table", children: /* @__PURE__ */ n("tbody", { children: (i.rows || []).map((r, d) => /* @__PURE__ */ l("tr", { className: r.is_header ? "is-hdr-row" : "", children: [
           r.cells.map((u, s) => {
             const I = u.text.includes(`
@@ -5927,9 +5931,9 @@ ${F}`;
                     },
                     value: u.text,
                     placeholder: r.is_header ? c("表头", "Header") : c("填写内容", "Content"),
-                    onChange: (M) => t((O) => {
-                      const D = [...O.rows || []], R = [...D[d].cells];
-                      return R[s] = { ...R[s], text: M.target.value }, D[d] = { ...D[d], cells: R }, { ...O, rows: D };
+                    onChange: (b) => t((O) => {
+                      const D = [...O.rows || []], y = [...D[d].cells];
+                      return y[s] = { ...y[s], text: b.target.value }, D[d] = { ...D[d], cells: y }, { ...O, rows: D };
                     })
                   }
                 ) : /* @__PURE__ */ n(
@@ -5939,9 +5943,9 @@ ${F}`;
                     style: { padding: "4px 6px", fontSize: 12, fontWeight: u.bold || r.is_header ? 700 : 400 },
                     value: u.text,
                     placeholder: r.is_header ? c("表头", "Header") : c("填写内容", "Content"),
-                    onChange: (M) => t((O) => {
-                      const D = [...O.rows || []], R = [...D[d].cells];
-                      return R[s] = { ...R[s], text: M.target.value }, D[d] = { ...D[d], cells: R }, { ...O, rows: D };
+                    onChange: (b) => t((O) => {
+                      const D = [...O.rows || []], y = [...D[d].cells];
+                      return y[s] = { ...y[s], text: b.target.value }, D[d] = { ...D[d], cells: y }, { ...O, rows: D };
                     })
                   }
                 )
@@ -5977,7 +5981,7 @@ ${F}`;
               }), { ...r, rows: u };
             }),
             children: [
-              /* @__PURE__ */ n(te, { size: 12 }),
+              /* @__PURE__ */ n(le, { size: 12 }),
               " ",
               c("添加行", "Add Row")
             ]
@@ -6051,7 +6055,7 @@ ${F}`;
               cards: [...r.cards || [], { title: c("新增亮点", "Highlight"), tag: "", body: "" }]
             })),
             children: [
-              /* @__PURE__ */ n(te, { size: 12 }),
+              /* @__PURE__ */ n(le, { size: 12 }),
               " ",
               c("添加卡片", "Add Card")
             ]
@@ -6151,7 +6155,7 @@ ${F}`;
               ]
             })),
             children: [
-              /* @__PURE__ */ n(te, { size: 12 }),
+              /* @__PURE__ */ n(le, { size: 12 }),
               " ",
               c("新增经历条目", "Add Entry")
             ]
@@ -6170,7 +6174,7 @@ ${F}`;
         }
       )
     ] }, o.join("-"));
-  }, _e = Qe((Ne = f.spec) == null ? void 0 : Ne.profile.avatar);
+  }, Ne = Ye((Ve = S.spec) == null ? void 0 : Ve.profile.avatar);
   return /* @__PURE__ */ l("div", { className: "resume-workbench", children: [
     /* @__PURE__ */ l("div", { className: "resume-wb-toolbar", children: [
       /* @__PURE__ */ l("div", { className: "resume-wb-toolbar-group", children: [
@@ -6185,31 +6189,31 @@ ${F}`;
           }
         ),
         /* @__PURE__ */ n(
-          se,
+          Le,
           {
-            value: ((Ve = f.spec) == null ? void 0 : Ve.meta.template) || "classic_grid",
-            onChange: (i) => void Fo(i.target.value),
+            value: ((Ge = S.spec) == null ? void 0 : Ge.meta.template) || "classic_grid",
+            onChange: (i) => void Bo(i.target.value),
             options: [
-              ...$e.map((i) => ({
+              ...Je.map((i) => ({
                 value: i.id,
-                label: Se ? i.name_en : i.name
+                label: fe ? i.name_en : i.name
               })),
-              ...((Ge = f.spec) == null ? void 0 : Ge.meta.template) === "custom" ? [{ value: "custom", label: c("助手定制版式", "AI Custom Layout") }] : []
+              ...((ze = S.spec) == null ? void 0 : ze.meta.template) === "custom" ? [{ value: "custom", label: c("助手定制版式", "AI Custom Layout") }] : []
             ],
             style: { minWidth: 165 }
           }
         ),
         /* @__PURE__ */ n(
-          se,
+          Le,
           {
-            value: ((ze = f.spec) == null ? void 0 : ze.meta.theme) || "charcoal",
+            value: ((We = S.spec) == null ? void 0 : We.meta.theme) || "charcoal",
             onChange: (i) => w((o) => ({
               ...o,
               meta: { ...o.meta, theme: i.target.value }
             })),
-            options: Object.entries(Jo).map(([i, o]) => ({
+            options: Object.entries(jo).map(([i, o]) => ({
               value: i,
-              label: Se ? o.labelEn : o.label
+              label: fe ? o.labelEn : o.label
             })),
             style: { minWidth: 118 }
           }
@@ -6221,16 +6225,16 @@ ${F}`;
           {
             type: "button",
             className: "btn btn-sm resume-mobile-toggle-btn",
-            onClick: () => me((i) => i === "edit" ? "preview" : "edit"),
+            onClick: () => Pe((i) => i === "edit" ? "preview" : "edit"),
             children: [
-              /* @__PURE__ */ n(Oo, { size: 13 }),
+              /* @__PURE__ */ n(Uo, { size: 13 }),
               " ",
-              fe === "edit" ? c("预览", "Preview") : c("返回填写", "Back to Fill")
+              me === "edit" ? c("预览", "Preview") : c("返回填写", "Back to Fill")
             ]
           }
         ),
-        /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm", onClick: () => oe((i) => !i), children: [
-          /* @__PURE__ */ n(Ho, { size: 13 }),
+        /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm", onClick: () => ie((i) => !i), children: [
+          /* @__PURE__ */ n(xo, { size: 13 }),
           " ",
           c("从知识库载入", "Load KB")
         ] }),
@@ -6239,61 +6243,61 @@ ${F}`;
           {
             type: "button",
             className: "btn btn-sm",
-            disabled: Ae,
-            onClick: () => void Do(),
+            disabled: De,
+            onClick: () => void Fo(),
             title: c("读取「信息匣」中已保存的个人资料与证书一键填充", "Auto-fill fields from InfoVault"),
             children: [
               /* @__PURE__ */ n(Ze, { size: 13 }),
               " ",
-              Ae ? c("填充中…", "Filling…") : c("从信息匣填充", "Fill from InfoVault")
+              De ? c("填充中…", "Filling…") : c("从信息匣填充", "Fill from InfoVault")
             ]
           }
         ),
-        /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm", onClick: He, children: [
-          /* @__PURE__ */ n(le, { size: 13 }),
+        /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm", onClick: xe, children: [
+          /* @__PURE__ */ n(ue, { size: 13 }),
           " ",
           c("助手定制 / 发代码", "AI Layout / Code")
         ] }),
-        /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm", disabled: ko, onClick: () => void Ue(!1), children: [
-          /* @__PURE__ */ n(Eo, { size: 13 }),
+        /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm", disabled: Ao, onClick: () => void He(!1), children: [
+          /* @__PURE__ */ n(_o, { size: 13 }),
           " ",
-          v ? c("更新知识库文档", "Update KB Doc") : c("存至知识库", "Save to KB")
+          q ? c("更新知识库文档", "Update KB Doc") : c("存至知识库", "Save to KB")
         ] }),
-        /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm btn-primary", disabled: Pe, onClick: () => void Ro(), children: [
-          Pe ? /* @__PURE__ */ n(Ke, { size: 13, className: "spin" }) : /* @__PURE__ */ n(qo, { size: 13 }),
+        /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm btn-primary", disabled: we, onClick: () => void Ro(), children: [
+          we ? /* @__PURE__ */ n($e, { size: 13, className: "spin" }) : /* @__PURE__ */ n(Oo, { size: 13 }),
           /* @__PURE__ */ n("span", { children: c("导出 PDF", "Export PDF") })
         ] })
       ] })
     ] }),
-    v && /* @__PURE__ */ l("div", { className: "resume-linked-bar", children: [
+    q && /* @__PURE__ */ l("div", { className: "resume-linked-bar", children: [
       /* @__PURE__ */ n("span", { children: c("已关联知识库格式化文档（.fdoc.md 专用协议）", "Linked KB Formatted Document (.fdoc.md DSL)") }),
       /* @__PURE__ */ l("div", { style: { display: "flex", gap: 6 }, children: [
-        ge && /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", onClick: () => ge(v), children: c("在知识库打开", "Open in KB") }),
-        /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm", onClick: () => void Ue(!0), children: [
-          /* @__PURE__ */ n(Uo, { size: 12 }),
+        Se && /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", onClick: () => Se(q), children: c("在知识库打开", "Open in KB") }),
+        /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm", onClick: () => void He(!0), children: [
+          /* @__PURE__ */ n(Ho, { size: 12 }),
           " ",
           c("另存新文档", "Save as New")
         ] })
       ] })
     ] }),
-    wo && /* @__PURE__ */ l("div", { className: "resume-kb-picker-panel", children: [
+    ko && /* @__PURE__ */ l("div", { className: "resume-kb-picker-panel", children: [
       /* @__PURE__ */ l("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }, children: [
         /* @__PURE__ */ n("strong", { style: { fontSize: 13 }, children: c("选择知识库中的简历文档", "Select a Resume Document from Knowledge Base") }),
-        /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", onClick: () => oe(!1), children: c("关闭", "Close") })
+        /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", onClick: () => ie(!1), children: c("关闭", "Close") })
       ] }),
-      xe.length === 0 ? /* @__PURE__ */ n("div", { style: { fontSize: 12.5, color: "var(--text-muted)" }, children: c("知识库暂无可用文档", "No eligible documents found") }) : /* @__PURE__ */ n("div", { className: "ref-picker-list", children: xe.map((i) => /* @__PURE__ */ n(
+      Ee.length === 0 ? /* @__PURE__ */ n("div", { style: { fontSize: 12.5, color: "var(--text-muted)" }, children: c("知识库暂无可用文档", "No eligible documents found") }) : /* @__PURE__ */ n("div", { className: "ref-picker-list", children: Ee.map((i) => /* @__PURE__ */ n(
         "button",
         {
           type: "button",
-          className: `ref-picker-chip ${v === i.id ? "is-selected" : ""}`,
-          onClick: () => void yo(i),
+          className: `ref-picker-chip ${q === i.id ? "is-selected" : ""}`,
+          onClick: () => void Mo(i),
           children: i.title || i.path
         },
         i.id
       )) })
     ] }),
-    /* @__PURE__ */ l("div", { className: `resume-wb-split ${fe === "preview" ? "is-mobile-preview" : "is-mobile-edit"}`, children: [
-      /* @__PURE__ */ n("div", { className: "resume-wb-left", children: f.spec ? /* @__PURE__ */ l("div", { className: "resume-form-scroll", children: [
+    /* @__PURE__ */ l("div", { className: `resume-wb-split ${me === "preview" ? "is-mobile-preview" : "is-mobile-edit"}`, children: [
+      /* @__PURE__ */ n("div", { className: "resume-wb-left", children: S.spec ? /* @__PURE__ */ l("div", { className: "resume-form-scroll", children: [
         /* @__PURE__ */ l("div", { className: "resume-form-card", children: [
           /* @__PURE__ */ n("div", { className: "resume-form-card-head", children: /* @__PURE__ */ n("strong", { children: c("基础个人档案", "Profile Details") }) }),
           /* @__PURE__ */ l("div", { className: "resume-profile-grid", children: [
@@ -6303,7 +6307,7 @@ ${F}`;
                 "input",
                 {
                   className: "input",
-                  value: f.spec.profile.name,
+                  value: S.spec.profile.name,
                   onChange: (i) => w((o) => ({ ...o, profile: { ...o.profile, name: i.target.value } }))
                 }
               )
@@ -6314,7 +6318,7 @@ ${F}`;
                 "input",
                 {
                   className: "input",
-                  value: f.spec.profile.role,
+                  value: S.spec.profile.role,
                   onChange: (i) => w((o) => ({ ...o, profile: { ...o.profile, role: i.target.value } }))
                 }
               )
@@ -6325,7 +6329,7 @@ ${F}`;
                 "input",
                 {
                   className: "input",
-                  value: f.spec.profile.phone,
+                  value: S.spec.profile.phone,
                   onChange: (i) => w((o) => ({ ...o, profile: { ...o.profile, phone: i.target.value } }))
                 }
               )
@@ -6336,7 +6340,7 @@ ${F}`;
                 "input",
                 {
                   className: "input",
-                  value: f.spec.profile.email,
+                  value: S.spec.profile.email,
                   onChange: (i) => w((o) => ({ ...o, profile: { ...o.profile, email: i.target.value } }))
                 }
               )
@@ -6347,7 +6351,7 @@ ${F}`;
                 "input",
                 {
                   className: "input",
-                  value: f.spec.profile.location,
+                  value: S.spec.profile.location,
                   onChange: (i) => w((o) => ({ ...o, profile: { ...o.profile, location: i.target.value } }))
                 }
               )
@@ -6358,7 +6362,7 @@ ${F}`;
                 "input",
                 {
                   className: "input",
-                  value: f.spec.profile.website,
+                  value: S.spec.profile.website,
                   onChange: (i) => w((o) => ({ ...o, profile: { ...o.profile, website: i.target.value } }))
                 }
               )
@@ -6367,36 +6371,36 @@ ${F}`;
           /* @__PURE__ */ l("div", { className: "resume-field", style: { marginTop: 4 }, children: [
             /* @__PURE__ */ n("span", { children: c("人像照片（支持外链或资源仓内部链接）", "Portrait Photo (External URL or Vault link)") }),
             /* @__PURE__ */ l("div", { className: "resume-avatar-row", children: [
-              _e ? /* @__PURE__ */ n("img", { className: "resume-avatar-thumb", src: _e, alt: "avatar" }) : /* @__PURE__ */ n("div", { className: "resume-avatar-thumb", style: { display: "flex", alignItems: "center", justifyContent: "center" }, children: /* @__PURE__ */ n(Ze, { size: 18, color: "var(--text-muted)" }) }),
+              Ne ? /* @__PURE__ */ n("img", { className: "resume-avatar-thumb", src: Ne, alt: "avatar" }) : /* @__PURE__ */ n("div", { className: "resume-avatar-thumb", style: { display: "flex", alignItems: "center", justifyContent: "center" }, children: /* @__PURE__ */ n(Ze, { size: 18, color: "var(--text-muted)" }) }),
               /* @__PURE__ */ n(
                 "input",
                 {
                   className: "input",
                   style: { flex: 1, minWidth: 160 },
-                  value: f.spec.profile.avatar || "",
+                  value: S.spec.profile.avatar || "",
                   placeholder: c("外链 https://... 或 vault://uploads/photo.jpg", "https://... or vault://uploads/photo.jpg"),
                   onChange: (i) => w((o) => ({ ...o, profile: { ...o.profile, avatar: i.target.value } }))
                 }
               ),
               /* @__PURE__ */ l("div", { className: "resume-avatar-actions", children: [
-                !_ && /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm", onClick: () => qe("avatar"), children: [
-                  /* @__PURE__ */ n(j, { size: 13 }),
+                !_ && /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm", onClick: () => Oe("avatar"), children: [
+                  /* @__PURE__ */ n(Q, { size: 13 }),
                   " ",
                   c("从资源仓选择", "Resource Vault")
                 ] }),
-                f.spec.profile.avatar && /* @__PURE__ */ n(
+                S.spec.profile.avatar && /* @__PURE__ */ n(
                   "button",
                   {
                     type: "button",
                     className: "btn btn-sm",
                     onClick: () => w((i) => ({ ...i, profile: { ...i.profile, avatar: "" } })),
                     title: c("移除照片", "Clear photo"),
-                    children: /* @__PURE__ */ n(ue, { size: 13 })
+                    children: /* @__PURE__ */ n(de, { size: 13 })
                   }
                 )
               ] })
             ] }),
-            Ee("avatar")
+            _e("avatar")
           ] }),
           /* @__PURE__ */ l("label", { className: "resume-field", style: { marginTop: 4 }, children: [
             /* @__PURE__ */ n("span", { children: c("个人简介 / 优势综述", "Summary") }),
@@ -6405,35 +6409,35 @@ ${F}`;
               {
                 className: "input",
                 rows: 2,
-                value: f.spec.profile.summary,
+                value: S.spec.profile.summary,
                 onChange: (i) => w((o) => ({ ...o, profile: { ...o.profile, summary: i.target.value } }))
               }
             )
           ] })
         ] }),
-        f.spec.blocks.map((i, o) => ne(i, [o]))
+        S.spec.blocks.map((i, o) => re(i, [o]))
       ] }) : /* @__PURE__ */ l("div", { style: { padding: 12, display: "flex", flexDirection: "column", gap: 8 }, children: [
-        /* @__PURE__ */ n("div", { className: "resume-error-box", children: f.error || c("当前简历解析异常，请重置为预设模板或交由助手修正", "Resume parse issue; reset preset or send to AI Assistant") }),
+        /* @__PURE__ */ n("div", { className: "resume-error-box", children: S.error || c("当前简历解析异常，请重置为预设模板或交由助手修正", "Resume parse issue; reset preset or send to AI Assistant") }),
         /* @__PURE__ */ l("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" }, children: [
           /* @__PURE__ */ n(
             "button",
             {
               type: "button",
               className: "btn btn-sm",
-              onClick: () => E(Q("classic_grid")),
+              onClick: () => E(Y("classic_grid")),
               children: c("重置为标准方格表", "Reset Classic Grid")
             }
           ),
-          /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm btn-primary", onClick: He, children: [
-            /* @__PURE__ */ n(le, { size: 13 }),
+          /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm btn-primary", onClick: xe, children: [
+            /* @__PURE__ */ n(ue, { size: 13 }),
             " ",
             c("交由助手修复", "Ask Assistant")
           ] })
         ] })
       ] }) }),
-      /* @__PURE__ */ n("div", { className: "resume-wb-right", children: /* @__PURE__ */ n("div", { className: "resume-preview-scroll", children: /* @__PURE__ */ n(ri, { spec: q.spec, code: q.error ? F : void 0 }) }) })
+      /* @__PURE__ */ n("div", { className: "resume-wb-right", children: /* @__PURE__ */ n("div", { className: "resume-preview-scroll", children: /* @__PURE__ */ n(ai, { spec: M.spec, code: M.error ? F : void 0 }) }) })
     ] }),
-    Ao && /* @__PURE__ */ n("div", { className: "modal-backdrop", onClick: () => G(!1), children: /* @__PURE__ */ l(
+    Do && /* @__PURE__ */ n("div", { className: "modal-backdrop", onClick: () => G(!1), children: /* @__PURE__ */ l(
       "div",
       {
         className: "modal-card",
@@ -6442,7 +6446,7 @@ ${F}`;
         children: [
           /* @__PURE__ */ l("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" }, children: [
             /* @__PURE__ */ l("div", { style: { display: "flex", alignItems: "center", gap: 7 }, children: [
-              /* @__PURE__ */ n(le, { size: 16, color: "var(--accent)" }),
+              /* @__PURE__ */ n(ue, { size: 16, color: "var(--accent)" }),
               /* @__PURE__ */ n("strong", { style: { fontSize: 15 }, children: c("发送至助手定制 / 提交格式化代码", "Customize via Assistant / Send Resume Code") })
             ] }),
             /* @__PURE__ */ n(
@@ -6453,7 +6457,7 @@ ${F}`;
                 onClick: () => G(!1),
                 title: c("关闭", "Close"),
                 "aria-label": c("关闭", "Close"),
-                children: /* @__PURE__ */ n(ue, { size: 16 })
+                children: /* @__PURE__ */ n(de, { size: 16 })
               }
             )
           ] }),
@@ -6461,8 +6465,8 @@ ${F}`;
             "textarea",
             {
               className: "input mono resume-ai-modal-textarea",
-              value: Te,
-              onChange: (i) => ce(i.target.value),
+              value: ve,
+              onChange: (i) => ne(i.target.value),
               placeholder: c(
                 "输入版式定制要求（如“改为三栏个人档案+跨行证件照单元格”），或直接粘贴已写好的格式化 ```resume 代码发送给助手应用…",
                 "Describe your custom layout request, or paste pre-formatted ```resume code directly for the Assistant to apply…"
@@ -6471,8 +6475,8 @@ ${F}`;
           ),
           /* @__PURE__ */ l("div", { style: { display: "flex", justifyContent: "flex-end", gap: 8 }, children: [
             /* @__PURE__ */ n("button", { type: "button", className: "btn", onClick: () => G(!1), children: c("取消", "Cancel") }),
-            /* @__PURE__ */ l("button", { type: "button", className: "btn btn-primary", onClick: Mo, children: [
-              /* @__PURE__ */ n(_o, { size: 13 }),
+            /* @__PURE__ */ l("button", { type: "button", className: "btn btn-primary", onClick: bo, children: [
+              /* @__PURE__ */ n(No, { size: 13 }),
               " ",
               c("发送给助手", "Send to Assistant")
             ] })
@@ -6483,5 +6487,5 @@ ${F}`;
   ] });
 };
 export {
-  ai as default
+  ti as default
 };

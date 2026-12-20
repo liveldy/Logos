@@ -68,14 +68,61 @@ function isCaretInsideMath(prefix: string): boolean {
   return count % 2 === 1;
 }
 
+function isCaretInsideCodeFence(prefix: string): boolean {
+  let inFence = false;
+  let fenceChar = '';
+  for (const raw of prefix.split('\n')) {
+    const m = /^\s*(`{3,}|~{3,})/.exec(raw);
+    if (!m) continue;
+    const ch = m[1][0];
+    if (!inFence) {
+      inFence = true;
+      fenceChar = ch;
+    } else if (ch === fenceChar) {
+      inFence = false;
+      fenceChar = '';
+    }
+  }
+  return inFence;
+}
+
+function detectCodeLanguage(raw: string): string {
+  const s = raw.trim();
+  if (/^\s*(flowchart|graph|sequenceDiagram|classDiagram|stateDiagram|erDiagram)\b/m.test(s)) return 'mermaid';
+  if (/<svg[\s>]/i.test(s)) return 'svg';
+  if (/\bconsole\.(log|error|warn|info)\s*\(|\b(for|while)\s*\(\s*(let|const|var)\s+|^\s*(export\s+)?(const|let|var|async\s+function|function)\s+|=>/m.test(s) || /^\s*import\s+[\w{},\s*]+\s+from\s+['"]/m.test(s)) return 'javascript';
+  if (/^\s*def\s+\w+\s*\(|^\s*import\s+\w+|^\s*from\s+\w+\s+import\b|\bprint\s*\(/m.test(s)) return 'python';
+  if (/^\s*#include\s*<|std::/m.test(s)) return 'cpp';
+  if (/^\s*package\s+\w+|^\s*func\s+\w+\s*\(|fmt\.Print/m.test(s)) return 'go';
+  if (/^\s*public\s+class\s+|System\.out\.print/m.test(s)) return 'java';
+  if (/^\s*(SELECT|INSERT|UPDATE|DELETE|CREATE\s+TABLE)\b/im.test(s)) return 'sql';
+  return '';
+}
+
+function looksLikeCodeSnippet(raw: string): boolean {
+  const s = raw.trim();
+  if (!s || s.includes('```')) return false;
+  return /^\s*(def|class|func|function|const|let|var|import|#include|package|public\s+class|SELECT|CREATE\s+TABLE)\b/im.test(s) ||
+    (s.includes('\n') && /[{};]\s*$/m.test(s) && !/[\u4e00-\u9fff]{4,}/.test(s));
+}
+
+function normalizeMarkdownSpacing(md: string): string {
+  return md
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 export function formatHandwritingForTarget(
   res: { text: string; markdown?: string; kind?: string },
   targetEl?: HTMLElement | null,
   area?: IMEAreaKey,
 ): string {
   const rawText = (res.text || '').trim();
-  const rawMd = (res.markdown || rawText).trim();
-  const kind = (res.kind || 'text').toLowerCase();
+  const rawMd = normalizeMarkdownSpacing(res.markdown || rawText);
+  let kind = (res.kind || 'text').toLowerCase();
   if (!rawText && !rawMd) return '';
 
   const isSingleLineInput =
@@ -95,14 +142,33 @@ export function formatHandwritingForTarget(
     before = targetEl.value.slice(0, pos);
   } else if (targetEl && targetEl.isContentEditable) {
     const sel = window.getSelection();
-    if (sel && sel.rangeCount > 0 && sel.anchorNode) {
-      const txt = sel.anchorNode.textContent || '';
-      before = txt.slice(0, sel.anchorOffset);
+    if (sel && sel.rangeCount > 0) {
+      try {
+        const range = sel.getRangeAt(0).cloneRange();
+        const pre = document.createRange();
+        pre.selectNodeContents(targetEl);
+        pre.setEnd(range.startContainer, range.startOffset);
+        before = pre.toString();
+      } catch {
+        before = sel.anchorNode?.textContent?.slice(0, sel.anchorOffset) || '';
+      }
     }
   }
+
   const insideMath = isCaretInsideMath(before);
+  const insideCode = isCaretInsideCodeFence(before);
   const trimmedBeforeLine = before.split('\n').pop() || '';
   const atLineStart = trimmedBeforeLine.trim().length === 0;
+  const blockLead = !before ? '' : before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
+
+  // If already inside a fenced code block, never nest another ``` fence inside it
+  if (insideCode) {
+    return stripOuterMathOrFence(rawText || rawMd);
+  }
+
+  if (kind === 'text' && looksLikeCodeSnippet(rawMd)) {
+    kind = 'code';
+  }
 
   if (kind === 'formula') {
     const inner = stripOuterMathOrFence(rawText);
@@ -113,38 +179,40 @@ export function formatHandwritingForTarget(
       /\\begin\{|\\int|\\sum|\\prod|\\lim|\\matrix|\\cases|\\\\/.test(inner) ||
       (atLineStart && inner.length > 22);
     if (isBlock) {
-      const lead = before.length > 0 && !before.endsWith('\n') ? '\n' : '';
-      return `${lead}$$\n${inner}\n$$\n`;
+      return `${blockLead}$$\n${inner}\n$$\n\n`;
     }
     return `$${inner}$`;
   }
 
   if (kind === 'code') {
     if (rawMd.includes('```')) {
-      const lead = before.length > 0 && !before.endsWith('\n') ? '\n' : '';
-      return `${lead}${rawMd.trim()}\n`;
+      return `${blockLead}${rawMd}\n\n`;
     }
-    const lead = before.length > 0 && !before.endsWith('\n') ? '\n' : '';
-    return `${lead}\`\`\`\n${rawText}\n\`\`\`\n`;
+    const lang = detectCodeLanguage(rawText);
+    return `${blockLead}\`\`\`${lang}\n${rawText}\n\`\`\`\n\n`;
   }
 
   if (kind === 'diagram') {
     if (rawMd.includes('```')) {
-      const lead = before.length > 0 && !before.endsWith('\n') ? '\n' : '';
-      return `${lead}${rawMd.trim()}\n`;
+      return `${blockLead}${rawMd}\n\n`;
     }
-    const lead = before.length > 0 && !before.endsWith('\n') ? '\n' : '';
-    const langTag = /<svg/i.test(rawMd) ? 'svg' : /->|--/.test(rawMd) ? 'd2' : 'mermaid';
-    return `${lead}\`\`\`${langTag}\n${rawMd}\n\`\`\`\n`;
+    const langTag = /<svg/i.test(rawMd)
+      ? 'svg'
+      : /^(flowchart|graph|sequenceDiagram|classDiagram|stateDiagram|erDiagram)\b/m.test(rawMd)
+        ? 'mermaid'
+        : /->|--/.test(rawMd)
+          ? 'd2'
+          : 'mermaid';
+    return `${blockLead}\`\`\`${langTag}\n${rawMd}\n\`\`\`\n\n`;
   }
 
   if (kind === 'mixed') {
-    const lead = before.length > 0 && !before.endsWith('\n') && rawMd.includes('\n') ? '\n' : '';
+    const lead = rawMd.includes('\n') || rawMd.includes('```') || rawMd.includes('$$') ? blockLead : '';
     return `${lead}${rawMd}`;
   }
 
-  // Plain text
-  return rawMd || rawText;
+  // Plain multi-line text
+  return rawMd.includes('\n') ? `${blockLead}${rawMd}\n` : rawMd;
 }
 
 export const HandwritingPadIME: React.FC<Props> = ({

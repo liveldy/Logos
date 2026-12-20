@@ -251,20 +251,28 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
 
   const applyPreset = async (tplId: string) => {
     const presetInfo = RESUME_PRESETS.find((x) => x.id === tplId);
+    const curType = parsedForm.spec?.meta.doc_type || 'resume';
+    const nextType = presetInfo?.doc_type || 'resume';
+    const keepProfile = curType === nextType;
     const ok = await dialog.confirm({
       title: tx('切换文档模板', 'Switch Document Template'),
-      message: tx(
-        `切换为「${presetInfo?.name || tplId}」预设并保留当前基础信息？`,
-        `Switch to "${presetInfo?.name_en || tplId}" while preserving profile details?`,
-      ),
+      message: keepProfile
+        ? tx(
+            `切换为「${presetInfo?.name || tplId}」预设并保留当前基础信息？`,
+            `Switch to "${presetInfo?.name_en || tplId}" while preserving profile details?`,
+          )
+        : tx(
+            `切换为「${presetInfo?.name || tplId}」预设并使用该文档类型的示例内容？`,
+            `Switch to "${presetInfo?.name_en || tplId}" with sample content for this document type?`,
+          ),
     });
     if (!ok) return;
-    const curProf = parsedForm.spec?.profile;
+    const curProf = keepProfile ? parsedForm.spec?.profile : undefined;
     setDslCode(buildPresetResumeDSL(tplId, curProf, presetInfo?.theme));
-    if (presetInfo?.doc_type === 'invoice') setResumeTitle(tx('商业结算发票', 'Commercial Invoice'));
-    else if (presetInfo?.doc_type === 'certificate') setResumeTitle(tx('荣誉证书', 'Honor Certificate'));
-    else if (presetInfo?.doc_type === 'id_card') setResumeTitle(tx('身份凭证卡', 'ID Credential Card'));
-    else if (presetInfo?.doc_type === 'letter') setResumeTitle(tx('正式通知函', 'Formal Notice'));
+    if (nextType === 'invoice') setResumeTitle(tx('商业结算发票', 'Commercial Invoice'));
+    else if (nextType === 'certificate') setResumeTitle(tx('荣誉证书', 'Honor Certificate'));
+    else if (nextType === 'id_card') setResumeTitle(tx('身份凭证卡', 'ID Credential Card'));
+    else if (nextType === 'letter') setResumeTitle(tx('正式通知函', 'Formal Notice'));
   };
 
   const loadVaultImages = async () => {
@@ -395,10 +403,11 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
 
       // Offline browser print fallback
       const printIframe = document.createElement('iframe');
+      const pg = parsedPreview.spec.meta.page;
       printIframe.style.position = 'fixed';
       printIframe.style.right = '-9999px';
-      printIframe.style.width = '794px';
-      printIframe.style.height = '1123px';
+      printIframe.style.width = pg === 'A4-landscape' ? '1123px' : pg === 'card' ? '640px' : '794px';
+      printIframe.style.height = pg === 'A4-landscape' ? '794px' : pg === 'card' ? '400px' : '1123px';
       document.body.appendChild(printIframe);
       const docRef = printIframe.contentDocument;
       if (docRef) {

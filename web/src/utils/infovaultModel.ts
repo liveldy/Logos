@@ -140,11 +140,89 @@ export interface InfoVaultSection {
   items: InfoVaultItem[];
 }
 
+export interface InfoVaultPresetField {
+  label: string;
+  field_type?: InfoVaultFieldType;
+  sensitive?: boolean;
+  resume_key?: InfoVaultField['resume_key'];
+}
+
+export interface InfoVaultPreset {
+  id: string;
+  name: string;
+  subtitle?: string;
+  section_kind?: InfoVaultSection['kind'];
+  tags: string[];
+  fields: InfoVaultPresetField[];
+}
+
 export interface InfoVaultData {
   version: number;
   sections: InfoVaultSection[];
   tags_library: string[];
+  presets?: InfoVaultPreset[];
   updated_at: string;
+}
+
+export function createDefaultInfoVaultPresets(): InfoVaultPreset[] {
+  return [
+    {
+      id: 'preset_id_card',
+      name: '居民身份证',
+      subtitle: '正反面拍照归档并分项快速复制',
+      section_kind: 'cards',
+      tags: ['身份', '常用'],
+      fields: [
+        { label: '姓名', field_type: 'text', resume_key: 'name' },
+        { label: '证件号码', field_type: 'phone', sensitive: true },
+        { label: '签发机关', field_type: 'text' },
+        { label: '有效期限', field_type: 'text' },
+        { label: '户籍地址', field_type: 'multiline' },
+      ],
+    },
+    {
+      id: 'preset_bank_card',
+      name: '银行卡',
+      subtitle: '储蓄卡 / 信用卡信息',
+      section_kind: 'cards',
+      tags: ['银行', '常用'],
+      fields: [
+        { label: '开户行', field_type: 'text' },
+        { label: '卡号', field_type: 'phone', sensitive: true },
+        { label: '开户支行', field_type: 'text' },
+        { label: '预留手机号', field_type: 'phone' },
+        { label: '有效期', field_type: 'text' },
+      ],
+    },
+    {
+      id: 'preset_passport',
+      name: '护照 / 通行证',
+      subtitle: '出入境证件记录',
+      section_kind: 'cards',
+      tags: ['身份'],
+      fields: [
+        { label: '英文姓名', field_type: 'text' },
+        { label: '证件号码', field_type: 'phone', sensitive: true },
+        { label: '签发日期', field_type: 'date' },
+        { label: '有效期至', field_type: 'date' },
+        { label: '签发地', field_type: 'text' },
+      ],
+    },
+    {
+      id: 'preset_cert',
+      name: '证书与奖项',
+      subtitle: '竞赛、职业资格或荣誉证书',
+      section_kind: 'certs',
+      tags: ['竞赛', '学历'],
+      fields: [
+        { label: '证书名称', field_type: 'text' },
+        { label: '颁发机构', field_type: 'text' },
+        { label: '获奖/颁发日期', field_type: 'date' },
+        { label: '证书编号', field_type: 'text' },
+        { label: '级别/等次', field_type: 'text' },
+      ],
+    },
+  ];
 }
 
 export interface InfoVaultStatusView {
@@ -278,10 +356,37 @@ export function normalizeInfoVaultData(raw: any): InfoVaultData {
       : [],
   );
   sections.forEach((s) => s.items.forEach((it) => it.tags.forEach((t) => tagSet.add(t))));
+  const presets: InfoVaultPreset[] = Array.isArray(raw.presets)
+    ? raw.presets
+        .filter((p: any) => p && typeof p === 'object' && String(p.name || '').trim())
+        .map((p: any, idx: number) => ({
+          id: String(p.id || createInfoVaultId(`preset${idx}`)),
+          name: String(p.name || '未命名预设').trim(),
+          subtitle: typeof p.subtitle === 'string' ? p.subtitle : '',
+          section_kind:
+            p.section_kind === 'personal' || p.section_kind === 'cards' || p.section_kind === 'certs'
+              ? p.section_kind
+              : 'custom',
+          tags: Array.isArray(p.tags) ? p.tags.map((t: any) => String(t).trim()).filter(Boolean) : [],
+          fields: Array.isArray(p.fields)
+            ? p.fields
+                .filter((f: any) => f && typeof f === 'object' && String(f.label || '').trim())
+                .map((f: any) => ({
+                  label: String(f.label).trim(),
+                  field_type: (['text', 'date', 'number', 'currency', 'phone', 'email', 'url', 'multiline', 'live_api'].includes(f.field_type)
+                    ? f.field_type
+                    : 'text') as InfoVaultFieldType,
+                  sensitive: Boolean(f.sensitive),
+                  resume_key: typeof f.resume_key === 'string' ? f.resume_key : '',
+                }))
+            : [],
+        }))
+    : createDefaultInfoVaultPresets();
   return {
     version: 1,
     sections: sections.length > 0 ? sections : createDefaultInfoVaultData().sections,
     tags_library: Array.from(tagSet),
+    presets,
     updated_at: typeof raw.updated_at === 'string' ? raw.updated_at : new Date().toISOString(),
   };
 }

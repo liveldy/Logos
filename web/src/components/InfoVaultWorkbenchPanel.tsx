@@ -29,6 +29,8 @@ import {
   Unlock,
   User,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { api, saveDataUrlToDevice, saveTextToDevice } from '../api';
 import { IS_PORTABLE_EDITION } from '../config/edition';
@@ -36,6 +38,7 @@ import { useI18n } from '../i18n';
 import { CloudUser } from '../types';
 import { copyTextReliable } from '../utils/clipboard';
 import {
+  createDefaultInfoVaultPresets,
   createInfoVaultId,
   extractJsonPath,
   getInfoVaultCooldownKey,
@@ -45,6 +48,7 @@ import {
   InfoVaultField,
   InfoVaultFieldType,
   InfoVaultItem,
+  InfoVaultPreset,
   InfoVaultSection,
   LIVE_API_PRESETS,
   loadLocalInfoVault,
@@ -220,6 +224,10 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
     includeSensitive: boolean;
     themeStyle: 'cobalt' | 'slate';
   } | null>(null);
+  const [imagePreview, setImagePreview] = useState<{ url: string; name: string } | null>(null);
+  const [imageZoom, setImageZoom] = useState(1);
+  const [showPresetModal, setShowPresetModal] = useState<boolean>(false);
+  const [editingPresetId, setEditingPresetId] = useState<string | null>(null);
 
   const saveTimerRef = useRef<number | null>(null);
   const imgInputTargetRef = useRef<{ secId: string; itemId: string } | null>(null);
@@ -847,6 +855,7 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
                 <option value="certs">{tx('证书与奖项', 'Certificates')}</option>
                 <option value="custom">{tx('自定义分栏', 'Custom')}</option>
               </CustomSelect>
+              <button type="button" className="btn btn-sm" onClick={() => { setEditingPresetId(null); setShowPresetModal(true); }}><Plus size={13} /> {tx('预设条目', 'Presets')}</button>
               <button type="button" className="btn btn-sm btn-primary" onClick={() => handleAddItem(activeSection)}><Plus size={13} /> {tx('新增条目', 'Add Entry')}</button>
               <button type="button" className="btn btn-sm btn-danger" style={{ marginLeft: 'auto' }} onClick={() => void handleDeleteSection(activeSection)}><Trash2 size={13} /> {tx('删除分栏', 'Delete Section')}</button>
             </div>
@@ -883,8 +892,13 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
                   {(it.attachments.length > 0 || mode === 'edit') && (
                     <div className="infovault-att-row">
                       {it.attachments.map((att) => (
-                        <div key={att.id} className="infovault-att-thumb">
-                          <img src={att.url} alt={att.name} />
+                        <div key={att.id} className="infovault-att-thumb" style={{ cursor: 'zoom-in' }}>
+                          <img
+                            src={att.url}
+                            alt={att.name}
+                            title={tx('点击查看大图', 'Click to view')}
+                            onClick={() => setImagePreview({ url: att.url, name: att.name })}
+                          />
                           {mode === 'edit' && (
                             <button
                               type="button"
@@ -1227,6 +1241,241 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
           </div>
         </div>
       )}
+
+      {/* Attachment Fullscreen Image Lightbox */}
+      {imagePreview && (
+        <div className="modal-backdrop" style={{ zIndex: 2500 }} onClick={() => { setImagePreview(null); setImageZoom(1); }}>
+          <div className="modal-card" style={{ width: 'min(94vw, 940px)', maxHeight: '92vh', display: 'flex', flexDirection: 'column' }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{imagePreview.name || tx('附件预览', 'Image Preview')}</strong>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-icon"
+                  title={tx('缩小', 'Zoom Out')}
+                  onClick={() => setImageZoom((z) => Math.max(0.4, Math.round((z - 0.2) * 100) / 100))}
+                >
+                  <ZoomOut size={13} />
+                </button>
+                <span className="mono" style={{ fontSize: 11.5, minWidth: 42, textAlign: 'center' }}>{Math.round(imageZoom * 100)}%</span>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-icon"
+                  title={tx('放大', 'Zoom In')}
+                  onClick={() => setImageZoom((z) => Math.min(4, Math.round((z + 0.2) * 100) / 100))}
+                >
+                  <ZoomIn size={13} />
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setImageZoom(1)}
+                >
+                  {tx('适应', 'Fit')}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => void saveDataUrlToDevice(imagePreview.url, imagePreview.name || `infovault_${Date.now()}.jpg`)}
+                >
+                  <Download size={13} /> {tx('保存', 'Save')}
+                </button>
+                <button type="button" className="btn btn-sm btn-icon" onClick={() => { setImagePreview(null); setImageZoom(1); }}><X size={14} /></button>
+              </div>
+            </div>
+            <div
+              className="modal-body"
+              style={{ flex: 1, minHeight: 280, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0f172a', borderRadius: 10, padding: 14, overflow: 'auto' }}
+              onWheel={(e) => {
+                if (e.ctrlKey || Math.abs(e.deltaY) > 0) {
+                  e.preventDefault();
+                  const delta = e.deltaY < 0 ? 0.15 : -0.15;
+                  setImageZoom((z) => Math.min(4, Math.max(0.4, Math.round((z + delta) * 100) / 100)));
+                }
+              }}
+              onDoubleClick={() => setImageZoom((z) => (Math.abs(z - 1) < 0.05 ? 1.8 : 1))}
+            >
+              <img
+                src={imagePreview.url}
+                alt={imagePreview.name}
+                style={{
+                  maxWidth: imageZoom <= 1 ? '100%' : 'none',
+                  maxHeight: imageZoom <= 1 ? '72vh' : 'none',
+                  transform: imageZoom === 1 ? undefined : `scale(${imageZoom})`,
+                  transformOrigin: 'center center',
+                  objectFit: 'contain',
+                  borderRadius: 6,
+                  transition: 'transform 0.12s ease',
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Preset Entries Manager & Quick Insert Modal */}
+      {showPresetModal && (() => {
+        const presetsList = data.presets || createDefaultInfoVaultPresets();
+        const editingPreset = presetsList.find((p) => p.id === editingPresetId) || null;
+        const setPresets = (next: InfoVaultPreset[]) => persistData({ ...data, presets: next });
+        const applyPreset = (p: InfoVaultPreset) => {
+          if (!activeSection) return;
+          const newItem: InfoVaultItem = {
+            id: createInfoVaultId('it'),
+            title: p.name,
+            subtitle: p.subtitle || '',
+            tags: [...(p.tags || [])],
+            attachments: [],
+            updated_at: new Date().toISOString(),
+            fields: (p.fields || []).map((f) => ({
+              id: createInfoVaultId('fld'),
+              label: f.label,
+              value: '',
+              field_type: f.field_type || 'text',
+              sensitive: Boolean(f.sensitive),
+              resume_key: f.resume_key || '',
+            })),
+          };
+          updateSection(activeSection.id, (s) => ({ ...s, items: [...s.items, newItem] }));
+          setShowPresetModal(false);
+          setMode('edit');
+          dialog.toast(tx(`已根据预设「${p.name}」新增条目`, `Created entry from "${p.name}"`), 'success');
+        };
+        return (
+          <div className="modal-backdrop" style={{ zIndex: 2300 }} onClick={() => setShowPresetModal(false)}>
+            <div className="modal-card" style={{ width: 'min(94vw, 680px)', maxHeight: '86vh', display: 'flex', flexDirection: 'column' }} onClick={(e) => e.stopPropagation()}>
+              <div className="modal-head">
+                <strong>{editingPreset ? tx(`编辑预设：${editingPreset.name}`, `Edit Preset: ${editingPreset.name}`) : tx('预设条目管理', 'Entry Presets')}</strong>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  {!editingPreset && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      onClick={() => {
+                        const created: InfoVaultPreset = {
+                          id: createInfoVaultId('preset'),
+                          name: tx('自定义预设', 'Custom Preset'),
+                          subtitle: '',
+                          section_kind: activeSection?.kind || 'custom',
+                          tags: [],
+                          fields: [{ label: tx('名称', 'Name'), field_type: 'text' }, { label: tx('编号', 'Number'), field_type: 'text' }],
+                        };
+                        setPresets([...presetsList, created]);
+                        setEditingPresetId(created.id);
+                      }}
+                    >
+                      <Plus size={12} /> {tx('新建预设', 'New Preset')}
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-sm btn-icon" onClick={() => setShowPresetModal(false)}><X size={14} /></button>
+                </div>
+              </div>
+              <div className="modal-body" style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {editingPreset ? (
+                  <>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                      <input
+                        className="input"
+                        value={editingPreset.name}
+                        placeholder={tx('预设名称', 'Preset name')}
+                        onChange={(e) => setPresets(presetsList.map((p) => p.id === editingPreset.id ? { ...p, name: e.target.value } : p))}
+                      />
+                      <input
+                        className="input"
+                        value={editingPreset.subtitle || ''}
+                        placeholder={tx('副标题说明', 'Subtitle')}
+                        onChange={(e) => setPresets(presetsList.map((p) => p.id === editingPreset.id ? { ...p, subtitle: e.target.value } : p))}
+                      />
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {editingPreset.fields.map((pf, idx) => (
+                        <div key={idx} style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                          <input
+                            className="input"
+                            style={{ flex: 1, minWidth: 120, height: 28, fontSize: 12 }}
+                            value={pf.label}
+                            placeholder={tx('字段名', 'Field label')}
+                            onChange={(e) => {
+                              const nextF = editingPreset.fields.map((x, i) => i === idx ? { ...x, label: e.target.value } : x);
+                              setPresets(presetsList.map((p) => p.id === editingPreset.id ? { ...p, fields: nextF } : p));
+                            }}
+                          />
+                          <CustomSelect
+                            className="select"
+                            style={{ width: 104, height: 28, fontSize: 11.5 }}
+                            value={pf.field_type || 'text'}
+                            onChange={(e) => {
+                              const nextF = editingPreset.fields.map((x, i) => i === idx ? { ...x, field_type: e.target.value as InfoVaultFieldType } : x);
+                              setPresets(presetsList.map((p) => p.id === editingPreset.id ? { ...p, fields: nextF } : p));
+                            }}
+                          >
+                            {INFOVAULT_FIELD_TYPES.map((tp) => <option key={tp.value} value={tp.value}>{tp.zh}</option>)}
+                          </CustomSelect>
+                          <button
+                            type="button"
+                            className={`btn btn-sm btn-icon ${pf.sensitive ? 'btn-primary' : ''}`}
+                            title={tx('敏感掩码', 'Mask')}
+                            onClick={() => {
+                              const nextF = editingPreset.fields.map((x, i) => i === idx ? { ...x, sensitive: !x.sensitive } : x);
+                              setPresets(presetsList.map((p) => p.id === editingPreset.id ? { ...p, fields: nextF } : p));
+                            }}
+                          >
+                            {pf.sensitive ? <EyeOff size={12} /> : <Eye size={12} />}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-icon"
+                            onClick={() => {
+                              const nextF = editingPreset.fields.filter((_, i) => i !== idx);
+                              setPresets(presetsList.map((p) => p.id === editingPreset.id ? { ...p, fields: nextF } : p));
+                            }}
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        style={{ alignSelf: 'flex-start' }}
+                        onClick={() => {
+                          const nextF = [...editingPreset.fields, { label: tx('新字段', 'New Field'), field_type: 'text' as InfoVaultFieldType }];
+                          setPresets(presetsList.map((p) => p.id === editingPreset.id ? { ...p, fields: nextF } : p));
+                        }}
+                      >
+                        <Plus size={12} /> {tx('添加字段', 'Add Field')}
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  presetsList.map((p) => (
+                    <div key={p.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--bg)' }}>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ fontWeight: 600, fontSize: 13 }}>{p.name}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                          {p.fields.map((f) => f.label).join(' · ') || tx('暂无字段', 'No fields')}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                        <button type="button" className="btn btn-sm btn-primary" onClick={() => applyPreset(p)}>{tx('套用', 'Use')}</button>
+                        <button type="button" className="btn btn-sm btn-icon" title={tx('编辑预设', 'Edit')} onClick={() => setEditingPresetId(p.id)}><Edit3 size={12} /></button>
+                        <button type="button" className="btn btn-sm btn-icon btn-danger" title={tx('删除预设', 'Delete')} onClick={() => setPresets(presetsList.filter((x) => x.id !== p.id))}><Trash2 size={12} /></button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+              <div className="modal-foot">
+                {editingPreset ? (
+                  <button type="button" className="btn btn-sm btn-primary" onClick={() => setEditingPresetId(null)}>{tx('返回列表', 'Back')}</button>
+                ) : (
+                  <button type="button" className="btn btn-sm" onClick={() => setShowPresetModal(false)}>{tx('关闭', 'Close')}</button>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Set / Remove password modal */}
       {pwModal && (
