@@ -127,7 +127,7 @@ var allSpecs = []ToolSpec{
 		Category:      "productivity",
 		Description:   "安全管理个人资料、证件卡片与证书奖项，支持标签分类、浏览快拷、密码锁定与简历一键填充",
 		DescriptionEn: "Securely store personal profiles, cards/IDs, and certificates with tags, quick-copy browse mode, password lock & Resume auto-fill",
-		Version:       "1.0.1",
+		Version:       "1.0.2",
 		Preset:        false,
 		Uninstallable: true,
 		EntryFile:     "index.js",

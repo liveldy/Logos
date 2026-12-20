@@ -64,7 +64,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { api, DEFAULT_ARCHIVE_POLICY, loadReadingPrefs, loadUserLinguisticsPrefs, resolveArtifactUrl } from '../api';
+import { api, DEFAULT_ARCHIVE_POLICY, loadReadingPrefs, loadUserLinguisticsPrefs, resolveArtifactUrl, saveTextToDevice } from '../api';
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { formatCooldownRemaining } from '../services/localLock';
 import { ArchivePolicy, Book, CloudUser, Collection, DiagramEditTarget, DocSummary, Document, DocVersion, LinguisticsDisplayMode, ShareItem } from '../types';
@@ -140,15 +140,7 @@ export function downloadMarkdownFile(title: string, docPath: string, content: st
   const rawName = (pathBase || title || '未命名笔记').trim();
   const safeBase = rawName.replace(/[<>:"/\\|?*]+/g, '_');
   const filename = /\.(md|markdown)$/i.test(safeBase) ? safeBase : `${safeBase}.md`;
-  const blob = new Blob([content || ''], { type: 'text/markdown;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  void saveTextToDevice(content || '', filename, 'text/markdown;charset=utf-8');
   return filename;
 }
 

@@ -3,6 +3,7 @@ import { Check, Copy, Download, ExternalLink, QrCode, X } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import logosIcon from '../assets/logos.png';
 import { translateText, useI18n } from '../i18n';
+import { saveBlobToDevice } from '../api';
 import { useDialog } from './DialogContext';
 
 export interface LogosQRCardContentProps {
@@ -369,13 +370,17 @@ export const LogosQRCardContent: React.FC<LogosQRCardContentProps> = ({
       setTimeout(() => setCopied(false), 1800);
     } catch {}
     if (png) {
-      const pu = URL.createObjectURL(png);
-      const a = document.createElement('a');
-      a.href = pu;
-      a.download = cardFilename;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(pu), 1200);
-      dialog.toast(tx('已保存卡片 PNG 并复制链接', 'Card PNG saved and link copied'), 'info');
+      const res = await saveBlobToDevice(png, cardFilename);
+      if (res.cancelled) {
+        dialog.toast(tx('已复制链接', 'Link copied'), 'info');
+        return;
+      }
+      dialog.toast(
+        res.savedPath
+          ? tx(`已保存卡片 PNG 至 ${res.savedPath} 并复制链接`, `Card PNG saved to ${res.savedPath}`)
+          : tx('已保存卡片 PNG 并复制链接', 'Card PNG saved and link copied'),
+        'info',
+      );
       return;
     }
     dialog.toast(tx('已复制链接', 'Link copied'), 'info');
@@ -384,23 +389,18 @@ export const LogosQRCardContent: React.FC<LogosQRCardContentProps> = ({
   const handleDownloadQR = async () => {
     const png = await renderCardBlob();
     if (!png) return;
-    if (window.LogosAndroidBridge?.downloadBase64File) {
-      try {
-        const b64 = await blobToBase64(png);
-        const savedPath = window.LogosAndroidBridge.downloadBase64File(cardFilename, 'image/png', b64);
-        dialog.toast(tx('已保存卡片到 {{path}}', 'Card saved to {{path}}', { path: savedPath }), 'success');
-        return;
-      } catch (e: any) {
-        dialog.toast(e?.message || tx('保存图片失败', 'Failed to save image'), 'error');
-        return;
-      }
+    try {
+      const res = await saveBlobToDevice(png, cardFilename);
+      if (res.cancelled) return;
+      dialog.toast(
+        res.savedPath
+          ? tx('已保存卡片到 {{path}}', 'Card saved to {{path}}', { path: res.savedPath })
+          : tx('已保存卡片 PNG', 'Card PNG saved'),
+        'success',
+      );
+    } catch (e: any) {
+      dialog.toast(e?.message || tx('保存图片失败', 'Failed to save image'), 'error');
     }
-    const pu = URL.createObjectURL(png);
-    const a = document.createElement('a');
-    a.href = pu;
-    a.download = cardFilename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(pu), 1200);
   };
 
   return (

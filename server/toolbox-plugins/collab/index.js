@@ -5274,81 +5274,83 @@ e.ZoomOutIcon;
 e.createLucideIcon;
 e.icons;
 var Ne;
-const a = ((Ne = globalThis.__LOGOS_HOST__) == null ? void 0 : Ne["src/api"]) || {};
-a.ALL_METASEARCH_ENGINES;
-a.CLIENT_APP_VERSION;
-a.DEFAULT_ARCHIVE_POLICY;
-a.DEFAULT_LINGUISTICS_PREFS;
-a.DEFAULT_METASEARCH_ENGINE_SPECS;
-a.DEFAULT_METASEARCH_PREFS;
-a.DEFAULT_METASEARCH_PRESETS;
-a.DEFAULT_NOTIFICATION_PREFS;
-a.DEFAULT_READING_PREFS;
-a.DEFAULT_WORKBENCH_TOOLS;
-a.MAX_SHARE_BYTES;
-a.OPTIONAL_TOOL_KEYS;
-a.PORTABLE_BUILTIN_CATALOG;
-a.UNIFIED_SERVER_URL;
-const I = a.api;
-a.clearHolosOAuthTx;
-a.compareSemver;
-a.createHolosPKCE;
-a.downloadSharedItemFile;
-a.downloadUrlAsFile;
-a.ensureNativeToolboxPackages;
-a.getActiveAccountId;
-a.getAuthHeaders;
-a.getAuthToken;
-a.getClientId;
-a.getDefaultServerUrl;
-a.getEffectiveMetaSearchEngines;
-a.getEffectiveMetaSearchPresets;
-a.getLegacyGuestLLM;
-a.getLocalToolboxStatusMap;
-a.getSavedUserLLM;
-const So = a.handlePDFExportDelivery;
-a.hasNativeToolboxCache;
-a.isAbortError;
-a.isMobileViewportOrDevice;
-a.loadArchivePolicyPrefs;
-a.loadAssistantGlobalPrompt;
-a.loadAssistantSkills;
-a.loadFeatureModelRoutesPrefs;
-a.loadMetaSearchPrefs;
-a.loadModelLibraryPrefs;
-a.loadNotificationPrefs;
-a.loadReadingPrefs;
-a.loadUserLinguisticsPrefs;
-a.loadWorkbenchToolsPrefs;
-a.localizeMetaSearchLabel;
-a.parseQrActionValue;
-a.parseSkillFileToItems;
-a.peekHolosOAuthTx;
-a.removeNativeToolboxPackages;
-a.resolveArtifactUrl;
-a.resolveLLMForFeature;
-a.resolvePublicAddFriendUrl;
-a.resolvePublicOrigin;
-a.resolvePublicShareUrl;
-a.resolveWebOAuthRedirectUri;
-a.sanitizeReadingWPM;
-a.saveBlobToDevice;
-a.saveHolosOAuthTx;
-a.saveLocalArchivePolicyPrefs;
-a.saveLocalAssistantGlobalPrompt;
-a.saveLocalAssistantSkills;
-a.saveLocalFeatureModelRoutesPrefs;
-a.saveLocalLinguisticsPrefs;
-a.saveLocalMetaSearchPrefs;
-a.saveLocalModelLibraryPrefs;
-a.saveLocalNotificationPrefs;
-a.saveLocalReadingPrefs;
-a.saveLocalWorkbenchToolsPrefs;
-a.saveUserLLM;
-a.setActiveAccountId;
-a.setAuthToken;
-a.workbenchFromInstalledIDs;
-a.workbenchToInstalledIDs;
+const r = ((Ne = globalThis.__LOGOS_HOST__) == null ? void 0 : Ne["src/api"]) || {};
+r.ALL_METASEARCH_ENGINES;
+r.CLIENT_APP_VERSION;
+r.DEFAULT_ARCHIVE_POLICY;
+r.DEFAULT_LINGUISTICS_PREFS;
+r.DEFAULT_METASEARCH_ENGINE_SPECS;
+r.DEFAULT_METASEARCH_PREFS;
+r.DEFAULT_METASEARCH_PRESETS;
+r.DEFAULT_NOTIFICATION_PREFS;
+r.DEFAULT_READING_PREFS;
+r.DEFAULT_WORKBENCH_TOOLS;
+r.MAX_SHARE_BYTES;
+r.OPTIONAL_TOOL_KEYS;
+r.PORTABLE_BUILTIN_CATALOG;
+r.UNIFIED_SERVER_URL;
+const I = r.api;
+r.clearHolosOAuthTx;
+r.compareSemver;
+r.createHolosPKCE;
+r.downloadSharedItemFile;
+r.downloadUrlAsFile;
+r.ensureNativeToolboxPackages;
+r.getActiveAccountId;
+r.getAuthHeaders;
+r.getAuthToken;
+r.getClientId;
+r.getDefaultServerUrl;
+r.getEffectiveMetaSearchEngines;
+r.getEffectiveMetaSearchPresets;
+r.getLegacyGuestLLM;
+r.getLocalToolboxStatusMap;
+r.getSavedUserLLM;
+const So = r.handlePDFExportDelivery;
+r.hasNativeToolboxCache;
+r.isAbortError;
+r.isMobileViewportOrDevice;
+r.loadArchivePolicyPrefs;
+r.loadAssistantGlobalPrompt;
+r.loadAssistantSkills;
+r.loadFeatureModelRoutesPrefs;
+r.loadMetaSearchPrefs;
+r.loadModelLibraryPrefs;
+r.loadNotificationPrefs;
+r.loadReadingPrefs;
+r.loadUserLinguisticsPrefs;
+r.loadWorkbenchToolsPrefs;
+r.localizeMetaSearchLabel;
+r.parseQrActionValue;
+r.parseSkillFileToItems;
+r.peekHolosOAuthTx;
+r.removeNativeToolboxPackages;
+r.resolveArtifactUrl;
+r.resolveLLMForFeature;
+r.resolvePublicAddFriendUrl;
+r.resolvePublicOrigin;
+r.resolvePublicShareUrl;
+r.resolveWebOAuthRedirectUri;
+r.sanitizeReadingWPM;
+r.saveBlobToDevice;
+r.saveDataUrlToDevice;
+r.saveHolosOAuthTx;
+r.saveLocalArchivePolicyPrefs;
+r.saveLocalAssistantGlobalPrompt;
+r.saveLocalAssistantSkills;
+r.saveLocalFeatureModelRoutesPrefs;
+r.saveLocalLinguisticsPrefs;
+r.saveLocalMetaSearchPrefs;
+r.saveLocalModelLibraryPrefs;
+r.saveLocalNotificationPrefs;
+r.saveLocalReadingPrefs;
+r.saveLocalWorkbenchToolsPrefs;
+r.saveTextToDevice;
+r.saveUserLLM;
+r.setActiveAccountId;
+r.setAuthToken;
+r.workbenchFromInstalledIDs;
+r.workbenchToInstalledIDs;
 var ze;
 const Ze = ((ze = globalThis.__LOGOS_HOST__) == null ? void 0 : ze["src/components/DialogContext"]) || {};
 Ze.DialogProvider;
@@ -5422,7 +5424,7 @@ const Do = ({
   onKBRefresh: f
 }) => {
   var Te;
-  const h = fo(), { tx: i } = Ao(), [Q, ue] = s([]), [$, se] = s([]), [m, _] = s(""), [r, R] = s(null), [w, q] = s("editor"), [Je, Le] = s(!1), [Ie, O] = s(!1), [Ce, he] = s(""), [pe, ge] = s(""), [P, Qe] = s("new_book"), [Y, ee] = s(""), [Se, $e] = s("all_members"), [oe, ie] = s([]), [fe, me] = s(!1), [N, ce] = s(""), [Ye, ne] = s(""), [z, W] = s(""), [V, k] = s(!1), [we, Pe] = s(!1), [re, ke] = s(""), [Ae, eo] = s("editor"), [U, ae] = s(""), [H, be] = s(!1), [De, oo] = s(() => ({})), [te, ye] = s(""), [Fe, Be] = s(""), A = qe(async () => {
+  const h = fo(), { tx: i } = Ao(), [Q, ue] = s([]), [$, se] = s([]), [m, _] = s(""), [a, R] = s(null), [w, q] = s("editor"), [Je, Le] = s(!1), [Ie, O] = s(!1), [Ce, he] = s(""), [pe, ge] = s(""), [P, Qe] = s("new_book"), [Y, ee] = s(""), [Se, $e] = s("all_members"), [oe, ie] = s([]), [fe, me] = s(!1), [N, ce] = s(""), [Ye, ne] = s(""), [z, W] = s(""), [V, k] = s(!1), [we, Pe] = s(!1), [re, ke] = s(""), [Ae, eo] = s("editor"), [U, ae] = s(""), [H, be] = s(!1), [De, oo] = s(() => ({})), [te, ye] = s(""), [Fe, Be] = s(""), A = qe(async () => {
     if (u) {
       Le(!0);
       try {
@@ -5492,8 +5494,8 @@ const Do = ({
     } finally {
       me(!1);
     }
-  }, C = (r == null ? void 0 : r.docs.find((o) => o.id === N)) || (r == null ? void 0 : r.docs[0]), b = r == null ? void 0 : r.locks.find((o) => C && o.doc_id === C.id), X = !!(b && b.holder_id !== u.id), x = r == null ? void 0 : r.members.find((o) => o.user_id === u.id), M = ((r == null ? void 0 : r.project.my_role) === "owner" || (r == null ? void 0 : r.project.my_role) === "editor") && (r == null ? void 0 : r.project.my_status) === "active", Me = ((r == null ? void 0 : r.proposals) || []).filter((o) => o.status === "pending").length, ve = async (o = !1) => {
-    if (!(!r || !C)) {
+  }, C = (a == null ? void 0 : a.docs.find((o) => o.id === N)) || (a == null ? void 0 : a.docs[0]), b = a == null ? void 0 : a.locks.find((o) => C && o.doc_id === C.id), X = !!(b && b.holder_id !== u.id), x = a == null ? void 0 : a.members.find((o) => o.user_id === u.id), M = ((a == null ? void 0 : a.project.my_role) === "owner" || (a == null ? void 0 : a.project.my_role) === "editor") && (a == null ? void 0 : a.project.my_status) === "active", Me = ((a == null ? void 0 : a.proposals) || []).filter((o) => o.status === "pending").length, ve = async (o = !1) => {
+    if (!(!a || !C)) {
       if (o || !M || X) {
         const t = await h.prompt({
           title: i("提交变更提案", "Submit Proposal"),
@@ -5502,11 +5504,11 @@ const Do = ({
         });
         if (t === null) return;
         try {
-          await I.createCollabProposal(r.project.id, {
+          await I.createCollabProposal(a.project.id, {
             doc_id: C.id,
             proposed_content: z,
             summary: t
-          }), k(!1), h.toast(i("已提交变更提案，等待创建者或编辑审核合并", "Proposal submitted for review"), "success"), await p(r.project.id);
+          }), k(!1), h.toast(i("已提交变更提案，等待创建者或编辑审核合并", "Proposal submitted for review"), "success"), await p(a.project.id);
         } catch (d) {
           h.toast((d == null ? void 0 : d.message) || i("提交提案失败", "Failed to submit proposal"), "error");
         }
@@ -5514,12 +5516,12 @@ const Do = ({
       }
       Pe(!0);
       try {
-        await I.saveCollabDoc(r.project.id, {
+        await I.saveCollabDoc(a.project.id, {
           doc_id: C.id,
           title: Ye,
           content: z,
           summary: `Collab save (${u.display_name || u.username})`
-        }), k(!1), f == null || f(), h.toast(i("正文已同步保存并记录版本快照", "Saved & synced snapshot"), "success"), await p(r.project.id);
+        }), k(!1), f == null || f(), h.toast(i("正文已同步保存并记录版本快照", "Saved & synced snapshot"), "success"), await p(a.project.id);
       } catch (t) {
         h.toast((t == null ? void 0 : t.message) || i("保存失败", "Save failed"), "error");
       } finally {
@@ -5527,18 +5529,18 @@ const Do = ({
       }
     }
   }, j = async (o) => {
-    if (!r || H) return;
+    if (!a || H) return;
     be(!0);
     const t = U.trim();
     t && o === "discuss" && ae("");
     try {
-      const d = await I.invokeCollabAITurn(r.project.id, {
+      const d = await I.invokeCollabAITurn(a.project.id, {
         action: o,
         doc_id: (C == null ? void 0 : C.id) || "",
         prompt: t,
         model_route: De
       });
-      await p(r.project.id), d.proposal && (q("proposals"), h.toast(i("你的 AI 协作者已提交章节变更提案，可前往对比合并！", "AI submitted a chapter proposal! Check Proposals to merge."), "success"));
+      await p(a.project.id), d.proposal && (q("proposals"), h.toast(i("你的 AI 协作者已提交章节变更提案，可前往对比合并！", "AI submitted a chapter proposal! Check Proposals to merge."), "success"));
     } catch (d) {
       h.toast((d == null ? void 0 : d.message) || i("AI 协作者执行失败", "AI collaborator failed"), "error");
     } finally {
@@ -5582,8 +5584,8 @@ const Do = ({
         Q.length === 0 && !Ie && /* @__PURE__ */ c("div", { className: "storage-empty-row", children: i("点击上方「+ 新建」邀请好友共创书籍或文档", 'Click "+ New" above to invite friends') })
       ] })
     ] }),
-    /* @__PURE__ */ c("div", { className: "split-studio-main", children: r ? /* @__PURE__ */ n(Re, { children: [
-      r.project.my_status === "invited" && /* @__PURE__ */ n(
+    /* @__PURE__ */ c("div", { className: "split-studio-main", children: a ? /* @__PURE__ */ n(Re, { children: [
+      a.project.my_status === "invited" && /* @__PURE__ */ n(
         "div",
         {
           style: {
@@ -5599,9 +5601,9 @@ const Do = ({
           },
           children: [
             /* @__PURE__ */ n("span", { style: { fontSize: 12.5 }, children: [
-              /* @__PURE__ */ c("strong", { children: ((Te = r.project.owner_user) == null ? void 0 : Te.display_name) || i("好友", "Friend") }),
+              /* @__PURE__ */ c("strong", { children: ((Te = a.project.owner_user) == null ? void 0 : Te.display_name) || i("好友", "Friend") }),
               " ",
-              i("邀请你加入《{{title}}》共同创作与调度 AI 协助", 'invited you to collaborate on "{{title}}"', { title: r.project.title })
+              i("邀请你加入《{{title}}》共同创作与调度 AI 协助", 'invited you to collaborate on "{{title}}"', { title: a.project.title })
             ] }),
             /* @__PURE__ */ n("div", { style: { display: "flex", gap: 6 }, children: [
               /* @__PURE__ */ c(
@@ -5610,7 +5612,7 @@ const Do = ({
                   type: "button",
                   className: "btn btn-sm btn-primary",
                   onClick: async () => {
-                    await I.respondCollabInvite(r.project.id, !0), await A(), await p(r.project.id);
+                    await I.respondCollabInvite(a.project.id, !0), await A(), await p(a.project.id);
                   },
                   children: i("接受加入", "Accept")
                 }
@@ -5621,7 +5623,7 @@ const Do = ({
                   type: "button",
                   className: "btn btn-sm",
                   onClick: async () => {
-                    await I.respondCollabInvite(r.project.id, !1), _(""), R(null), await A();
+                    await I.respondCollabInvite(a.project.id, !1), _(""), R(null), await A();
                   },
                   children: i("婉拒", "Decline")
                 }
@@ -5632,8 +5634,8 @@ const Do = ({
       ),
       /* @__PURE__ */ n("div", { className: "studio-header-bar", children: [
         /* @__PURE__ */ c("div", { style: { minWidth: 0, flex: 1 }, children: /* @__PURE__ */ n("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
-          /* @__PURE__ */ c("strong", { style: { fontSize: 15.5 }, children: r.project.title }),
-          /* @__PURE__ */ c("div", { style: { display: "flex", gap: 4, flexWrap: "wrap" }, children: r.members.map((o) => {
+          /* @__PURE__ */ c("strong", { style: { fontSize: 15.5 }, children: a.project.title }),
+          /* @__PURE__ */ c("div", { style: { display: "flex", gap: 4, flexWrap: "wrap" }, children: a.members.map((o) => {
             var t;
             return /* @__PURE__ */ n(
               "span",
@@ -5662,7 +5664,7 @@ const Do = ({
                 onChange: (o) => ke(o.target.value),
                 children: [
                   /* @__PURE__ */ c("option", { value: "", children: i("邀请好友…", "Invite Friend...") }),
-                  $.filter((o) => !r.members.some((t) => t.user_id === o.friend_id)).map((o) => /* @__PURE__ */ c("option", { value: o.friend_id, children: o.remark || o.display_name }, o.friend_id))
+                  $.filter((o) => !a.members.some((t) => t.user_id === o.friend_id)).map((o) => /* @__PURE__ */ c("option", { value: o.friend_id, children: o.remark || o.display_name }, o.friend_id))
                 ]
               }
             ),
@@ -5687,19 +5689,19 @@ const Do = ({
                   type: "button",
                   className: "btn btn-sm btn-primary",
                   onClick: async () => {
-                    await I.inviteCollabMember(r.project.id, { friend_id: re, role: Ae }), ke(""), h.toast(i("已发送协作邀请", "Invitation sent"), "success"), await p(r.project.id);
+                    await I.inviteCollabMember(a.project.id, { friend_id: re, role: Ae }), ke(""), h.toast(i("已发送协作邀请", "Invitation sent"), "success"), await p(a.project.id);
                   },
                   children: /* @__PURE__ */ c(go, { size: 12 })
                 }
               )
             ] })
           ] }),
-          r.book && /* @__PURE__ */ n(
+          a.book && /* @__PURE__ */ n(
             "button",
             {
               type: "button",
               className: "btn btn-sm",
-              onClick: () => void I.exportBookPDF({ book_id: r.book.id, title: r.book.title }).then((o) => So(o)).catch((o) => h.toast((o == null ? void 0 : o.message) || i("导出 PDF 失败", "PDF export failed"), "error")),
+              onClick: () => void I.exportBookPDF({ book_id: a.book.id, title: a.book.title }).then((o) => So(o)).catch((o) => h.toast((o == null ? void 0 : o.message) || i("导出 PDF 失败", "PDF export failed"), "error")),
               children: [
                 /* @__PURE__ */ c(ao, { size: 13 }),
                 " ",
@@ -5710,7 +5712,7 @@ const Do = ({
         ] })
       ] }),
       /* @__PURE__ */ n("div", { className: "settings-tabs-bar", style: { marginBottom: 8 }, children: [
-        /* @__PURE__ */ c("button", { type: "button", className: `settings-tab-btn ${w === "editor" ? "active" : ""}`, onClick: () => q("editor"), children: i("协同正文 ({{count}} 章)", "Editor ({{count}})", { count: r.docs.length }) }),
+        /* @__PURE__ */ c("button", { type: "button", className: `settings-tab-btn ${w === "editor" ? "active" : ""}`, onClick: () => q("editor"), children: i("协同正文 ({{count}} 章)", "Editor ({{count}})", { count: a.docs.length }) }),
         /* @__PURE__ */ n("button", { type: "button", className: `settings-tab-btn ${w === "proposals" ? "active" : ""}`, onClick: () => q("proposals"), children: [
           i("变更提案与 Diff", "Proposals & Diff"),
           " ",
@@ -5719,13 +5721,13 @@ const Do = ({
         /* @__PURE__ */ n("button", { type: "button", className: `settings-tab-btn ${w === "comments" ? "active" : ""}`, onClick: () => q("comments"), children: [
           i("审阅批注", "Comments"),
           " (",
-          r.comments.length,
+          a.comments.length,
           ")"
         ] }),
         /* @__PURE__ */ n("button", { type: "button", className: `settings-tab-btn ${w === "ai_room" ? "active" : ""}`, onClick: () => q("ai_room"), children: [
           i("好友与多 AI 协同室", "Team & AI Room"),
           " (",
-          r.messages.length,
+          a.messages.length,
           ")"
         ] })
       ] }),
@@ -5739,13 +5741,13 @@ const Do = ({
               sheetTitle: i("切换协同章节", "Switch Chapter"),
               value: (C == null ? void 0 : C.id) || "",
               onChange: (o) => {
-                const t = r.docs.find((d) => d.id === o.target.value);
+                const t = a.docs.find((d) => d.id === o.target.value);
                 t && (ce(t.id), ne(t.title), W(t.content), k(!1));
               },
-              children: r.docs.map((o) => /* @__PURE__ */ c("option", { value: o.id, children: o.title }, o.id))
+              children: a.docs.map((o) => /* @__PURE__ */ c("option", { value: o.id, children: o.title }, o.id))
             }
           ),
-          r.project.target_kind === "book" && M && /* @__PURE__ */ n(
+          a.project.target_kind === "book" && M && /* @__PURE__ */ n(
             "button",
             {
               type: "button",
@@ -5753,10 +5755,10 @@ const Do = ({
               onClick: async () => {
                 const o = await h.prompt({ title: i("新建协同章节", "New Chapter"), message: i("请输入新章节标题：", "Chapter title:"), placeholder: i("第 X 章 ...", "Chapter ...") });
                 if (!(o != null && o.trim())) return;
-                const t = await I.createCollabChapter(r.project.id, o.trim(), `# ${o.trim()}
+                const t = await I.createCollabChapter(a.project.id, o.trim(), `# ${o.trim()}
 
 `);
-                ce(t.id), ne(t.title), W(t.content), k(!1), await p(r.project.id);
+                ce(t.id), ne(t.title), W(t.content), k(!1), await p(a.project.id);
               },
               children: [
                 /* @__PURE__ */ c(to, { size: 12 }),
@@ -5771,7 +5773,7 @@ const Do = ({
               type: "button",
               className: "btn btn-sm",
               onClick: async () => {
-                await I.toggleCollabDocLock(r.project.id, C.id, "release"), await p(r.project.id);
+                await I.toggleCollabDocLock(a.project.id, C.id, "release"), await p(a.project.id);
               },
               children: [
                 /* @__PURE__ */ c(po, { size: 12 }),
@@ -5787,7 +5789,7 @@ const Do = ({
               disabled: X,
               onClick: async () => {
                 try {
-                  await I.toggleCollabDocLock(r.project.id, C.id, "acquire"), h.toast(i("已独占锁定当前章节，其他成员将提交提案而不覆盖你的正文", "Chapter locked for exclusive editing"), "info"), await p(r.project.id);
+                  await I.toggleCollabDocLock(a.project.id, C.id, "acquire"), h.toast(i("已独占锁定当前章节，其他成员将提交提案而不覆盖你的正文", "Chapter locked for exclusive editing"), "info"), await p(a.project.id);
                 } catch (o) {
                   h.toast((o == null ? void 0 : o.message) || i("加锁失败", "Lock failed"), "error");
                 }
@@ -5845,7 +5847,7 @@ const Do = ({
           /* @__PURE__ */ c("div", { style: { overflowY: "auto", padding: 12, border: "1px solid var(--border)", borderRadius: 10, background: "var(--bg-elevated)" }, children: /* @__PURE__ */ c(xe, { content: z, theme: E }) })
         ] })
       ] }),
-      w === "proposals" && /* @__PURE__ */ c("div", { style: { overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: 10 }, children: r.proposals.length === 0 ? /* @__PURE__ */ c("div", { className: "storage-empty-row", children: i("暂无协作变更提案，可在正文编辑或「多 AI 协同室」中生成章节修订提案", "No proposals yet. Create one in Editor or Team & AI Room.") }) : r.proposals.map((o) => {
+      w === "proposals" && /* @__PURE__ */ c("div", { style: { overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: 10 }, children: a.proposals.length === 0 ? /* @__PURE__ */ c("div", { className: "storage-empty-row", children: i("暂无协作变更提案，可在正文编辑或「多 AI 协同室」中生成章节修订提案", "No proposals yet. Create one in Editor or Team & AI Room.") }) : a.proposals.map((o) => {
         const t = bo(o.base_content, o.proposed_content);
         return /* @__PURE__ */ n("div", { className: "msg-bubble", style: { alignSelf: "stretch" }, children: [
           /* @__PURE__ */ n("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
@@ -5870,7 +5872,7 @@ const Do = ({
                   type: "button",
                   className: "btn btn-sm btn-primary",
                   onClick: async () => {
-                    await I.resolveCollabProposal(r.project.id, o.id, "merge"), f == null || f(), h.toast(i("已将提案内容合并到知识库正文", "Merged proposal into document"), "success"), k(!1), await p(r.project.id);
+                    await I.resolveCollabProposal(a.project.id, o.id, "merge"), f == null || f(), h.toast(i("已将提案内容合并到知识库正文", "Merged proposal into document"), "success"), k(!1), await p(a.project.id);
                   },
                   children: [
                     /* @__PURE__ */ c(le, { size: 12 }),
@@ -5885,7 +5887,7 @@ const Do = ({
                   type: "button",
                   className: "btn btn-sm btn-danger",
                   onClick: async () => {
-                    await I.resolveCollabProposal(r.project.id, o.id, "reject"), await p(r.project.id);
+                    await I.resolveCollabProposal(a.project.id, o.id, "reject"), await p(a.project.id);
                   },
                   children: [
                     /* @__PURE__ */ c(He, { size: 12 }),
@@ -5907,11 +5909,11 @@ const Do = ({
           "form",
           {
             onSubmit: async (o) => {
-              o.preventDefault(), te.trim() && (await I.addCollabComment(r.project.id, {
+              o.preventDefault(), te.trim() && (await I.addCollabComment(a.project.id, {
                 doc_id: C == null ? void 0 : C.id,
                 anchor_text: Fe.trim(),
                 content: te.trim()
-              }), ye(""), Be(""), await p(r.project.id));
+              }), ye(""), Be(""), await p(a.project.id));
             },
             className: "studio-inline-form",
             children: [
@@ -5939,7 +5941,7 @@ const Do = ({
             ]
           }
         ),
-        r.comments.map((o) => /* @__PURE__ */ n("div", { className: "storage-item-row", style: { opacity: o.resolved ? 0.65 : 1 }, children: [
+        a.comments.map((o) => /* @__PURE__ */ n("div", { className: "storage-item-row", style: { opacity: o.resolved ? 0.65 : 1 }, children: [
           /* @__PURE__ */ n("div", { style: { minWidth: 0, flex: 1 }, children: [
             /* @__PURE__ */ n("div", { style: { fontWeight: 600, fontSize: 12.5 }, children: [
               o.author_name,
@@ -5955,7 +5957,7 @@ const Do = ({
               type: "button",
               className: `btn btn-sm ${o.resolved ? "badge-ok" : ""}`,
               onClick: async () => {
-                await I.resolveCollabComment(r.project.id, o.id, !o.resolved), await p(r.project.id);
+                await I.resolveCollabComment(a.project.id, o.id, !o.resolved), await p(a.project.id);
               },
               children: o.resolved ? i("已解决", "Resolved") : i("标为已解决", "Resolve")
             }
@@ -5976,14 +5978,14 @@ const Do = ({
                 type: "checkbox",
                 checked: x.ai_enabled,
                 onChange: async (o) => {
-                  await I.updateCollabMember(r.project.id, u.id, { ai_enabled: o.target.checked }), await p(r.project.id);
+                  await I.updateCollabMember(a.project.id, u.id, { ai_enabled: o.target.checked }), await p(a.project.id);
                 }
               }
             ),
             i("允许我的 AI 参与本项目", "Enable my AI in this project")
           ] })
         ] }),
-        /* @__PURE__ */ c("div", { className: "studio-chat-scroll", children: r.messages.map((o) => /* @__PURE__ */ n(
+        /* @__PURE__ */ c("div", { className: "studio-chat-scroll", children: a.messages.map((o) => /* @__PURE__ */ n(
           "div",
           {
             className: `msg-bubble ${o.sender_type === "human" && o.sender_id === u.id ? "user" : "assistant"}`,
@@ -6036,7 +6038,7 @@ const Do = ({
             "form",
             {
               onSubmit: async (o) => {
-                o.preventDefault(), U.trim() && (await I.postCollabMessage(r.project.id, U.trim()), ae(""), await p(r.project.id));
+                o.preventDefault(), U.trim() && (await I.postCollabMessage(a.project.id, U.trim()), ae(""), await p(a.project.id));
               },
               style: { display: "flex", gap: 6 },
               children: [

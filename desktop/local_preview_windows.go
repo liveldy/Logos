@@ -19,6 +19,7 @@ import (
 var (
 	modComdlg32              = syscall.NewLazyDLL("comdlg32.dll")
 	procGetOpenFileNameW     = modComdlg32.NewProc("GetOpenFileNameW")
+	procGetSaveFileNameW     = modComdlg32.NewProc("GetSaveFileNameW")
 	procCommDlgExtendedError = modComdlg32.NewProc("CommDlgExtendedError")
 
 	ofnHookOnce sync.Once
@@ -28,13 +29,14 @@ var (
 const (
 	wmInitDialog = 0x0110
 
-	ofnHideReadOnly  = 0x00000004
-	ofnNoChangedDir  = 0x00000008
-	ofnEnableHook    = 0x00000020
-	ofnPathMustExist = 0x00000800
-	ofnFileMustExist = 0x00001000
-	ofnExplorer      = 0x00080000
-	ofnEnableSizing  = 0x00800000
+	ofnHideReadOnly    = 0x00000004
+	ofnOverwritePrompt = 0x00000002
+	ofnNoChangedDir    = 0x00000008
+	ofnEnableHook      = 0x00000020
+	ofnPathMustExist   = 0x00000800
+	ofnFileMustExist   = 0x00001000
+	ofnExplorer        = 0x00080000
+	ofnEnableSizing    = 0x00800000
 )
 
 type openFileNameW struct {
@@ -310,4 +312,141 @@ func (a *App) PickImageDataURL() (map[string]any, error) {
 		"mimeType":  mimeType,
 		"dataUrl":   "data:" + mimeType + ";base64," + base64.StdEncoding.EncodeToString(raw),
 	}, nil
+}
+
+func buildWin32SaveFilter(defaultFilename string) ([]uint16, string) {
+	ext := strings.ToLower(filepath.Ext(defaultFilename))
+	var pairs []string
+	defExt := strings.TrimPrefix(ext, ".")
+	switch ext {
+	case ".pdf":
+		pairs = []string{"PDF 文档 (*.pdf)", "*.pdf", "所有文件 (*.*)", "*.*"}
+	case ".png":
+		pairs = []string{"PNG 图片 (*.png)", "*.png", "所有文件 (*.*)", "*.*"}
+	case ".svg":
+		pairs = []string{"SVG 矢量图 (*.svg)", "*.svg", "所有文件 (*.*)", "*.*"}
+	case ".md", ".markdown":
+		pairs = []string{"Markdown 文档 (*.md)", "*.md;*.markdown", "所有文件 (*.*)", "*.*"}
+	case ".json":
+		pairs = []string{"JSON 文件 (*.json)", "*.json", "所有文件 (*.*)", "*.*"}
+	case ".zip":
+		pairs = []string{"ZIP 压缩包 (*.zip)", "*.zip", "所有文件 (*.*)", "*.*"}
+	default:
+		if defExt != "" {
+			label := fmt.Sprintf("%s 文件 (*%s)", strings.ToUpper(defExt), ext)
+			pairs = []string{label, "*" + ext, "所有文件 (*.*)", "*.*"}
+		} else {
+			pairs = []string{"所有文件 (*.*)", "*.*"}
+		}
+	}
+	joined := strings.Join(pairs, "\x00") + "\x00\x00"
+	return utf16.Encode([]rune(joined)), defExt
+}
+
+// pickNativeSaveFilePath opens a crash-safe Win32 Save As dialog so desktop exports let the user
+// choose the exact destination path instead of triggering Edge/WebView2's download bar.
+func pickNativeSaveFilePath(defaultFilename string) (selected string, cancelled bool, retErr error) {
+	defer func() {
+		if r := recover(); r != nil {
+			selected = ""
+			cancelled = true
+			retErr = fmt.Errorf("打开保存文件对话框异常: %v", r)
+		}
+	}()
+
+	clean := filepath.Base(strings.TrimSpace(defaultFilename))
+	if clean == "" || clean == "." {
+		clean = "logos_export.bin"
+	}
+
+	done := make(chan struct {
+		path      string
+		cancelled bool
+		err       error
+	}, 1)
+
+	go func() {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+
+		ofnHookOnce.Do(func() {
+			ofnHookCB = syscall.NewCallback(previewOpenFileHookProc)
+		})
+
+		fileBuf := make([]uint16, 4096)
+		initU16 := utf16.Encode([]rune(clean))
+		if len(initU16) < len(fileBuf)-1 {
+			copy(fileBuf, initU16)
+		}
+		filterBuf, defExt := buildWin32SaveFilter(clean)
+		titlePtr, _ := syscall.UTF16PtrFromString("选择导出保存位置")
+		var defExtPtr *uint16
+		if defExt != "" {
+			defExtPtr, _ = syscall.UTF16PtrFromString(defExt)
+		}
+
+		var ofn openFileNameW
+		ofn.lStructSize = uint32(unsafe.Sizeof(ofn))
+		ofn.hwndOwner = 0
+		ofn.lpstrFilter = &filterBuf[0]
+		ofn.nFilterIndex = 1
+		ofn.lpstrFile = &fileBuf[0]
+		ofn.nMaxFile = uint32(len(fileBuf))
+		ofn.lpstrTitle = titlePtr
+		ofn.lpstrDefExt = defExtPtr
+		ofn.flags = ofnExplorer | ofnOverwritePrompt | ofnPathMustExist | ofnNoChangedDir | ofnEnableSizing | ofnEnableHook
+		ofn.lpfnHook = ofnHookCB
+
+		r1, _, _ := procGetSaveFileNameW.Call(uintptr(unsafe.Pointer(&ofn)))
+		if r1 == 0 {
+			extErr, _, _ := procCommDlgExtendedError.Call()
+			if extErr != 0 {
+				done <- struct {
+					path      string
+					cancelled bool
+					err       error
+				}{path: "", cancelled: true, err: fmt.Errorf("保存对话框错误码: 0x%x", extErr)}
+				return
+			}
+			done <- struct {
+				path      string
+				cancelled bool
+				err       error
+			}{path: "", cancelled: true, err: nil}
+			return
+		}
+
+		chosen := strings.TrimSpace(syscall.UTF16ToString(fileBuf))
+		if chosen == "" {
+			done <- struct {
+				path      string
+				cancelled bool
+				err       error
+			}{path: "", cancelled: true, err: nil}
+			return
+		}
+		done <- struct {
+			path      string
+			cancelled bool
+			err       error
+		}{path: chosen, cancelled: false, err: nil}
+	}()
+
+	res := <-done
+	return res.path, res.cancelled, res.err
+}
+
+func (a *App) restoreMainWindowForeground() {
+	a.notifyMu.Lock()
+	tm := a.tray
+	a.notifyMu.Unlock()
+	var trayHwnd uintptr
+	if tm != nil {
+		tm.mu.Lock()
+		trayHwnd = tm.hwnd
+		tm.mu.Unlock()
+	}
+	if mainHwnd := findProcessMainWindow(trayHwnd); mainHwnd != 0 {
+		_, _, _ = procSetForegroundWin.Call(mainHwnd)
+	}
 }

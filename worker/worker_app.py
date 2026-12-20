@@ -149,7 +149,47 @@ class WorkerHandler(BaseHTTPRequestHandler):
                 import base64
                 import tempfile
                 import os
-                from doc_converter import _get_rapid_ocr, _get_pix2text
+                import doc_converter
+
+                def _safe_p2t():
+                    try:
+                        return doc_converter._get_pix2text()
+                    except Exception:
+                        return None
+
+                def _safe_rapid_latex():
+                    try:
+                        return doc_converter._get_rapid_latex()
+                    except Exception:
+                        return None
+
+                def _safe_rapid_ocr():
+                    try:
+                        return doc_converter._get_rapid_ocr()
+                    except Exception:
+                        return None
+
+                def _run_rapid_ocr(img_p: str) -> str:
+                    ocr = _safe_rapid_ocr()
+                    if ocr is None:
+                        return ""
+                    res_ocr, _ = ocr(img_p)
+                    if not res_ocr:
+                        return ""
+                    return " ".join(
+                        str(item[1]).strip()
+                        for item in res_ocr
+                        if len(item) >= 2 and str(item[1]).strip()
+                    )
+
+                def _run_rapid_latex(img_p: str) -> str:
+                    ltx = _safe_rapid_latex()
+                    if ltx is None:
+                        return ""
+                    out_ltx = ltx(img_p)
+                    if isinstance(out_ltx, (tuple, list)) and len(out_ltx) >= 1:
+                        return str(out_ltx[0] or "").strip()
+                    return str(out_ltx or "").strip()
 
                 raw_url = str(data.get("image_data_url", "") or "").strip()
                 mode = str(data.get("mode", "auto") or "auto").strip().lower()
@@ -164,21 +204,35 @@ class WorkerHandler(BaseHTTPRequestHandler):
                     text_out = ""
                     kind = "text"
                     if mode == "formula":
-                        p2t = _get_pix2text()
+                        p2t = _safe_p2t()
                         if p2t is not None:
-                            mf = p2t.recognize_formula(tmp_path)
-                            text_out = str(mf or "").strip()
-                            kind = "formula"
-                    elif mode == "text":
-                        ocr = _get_rapid_ocr()
-                        if ocr is not None:
-                            res_ocr, _ = ocr(tmp_path)
-                            if res_ocr:
-                                text_out = " ".join(str(item[1]).strip() for item in res_ocr if len(item) >= 2 and str(item[1]).strip())
+                            try:
+                                mf = p2t.recognize_formula(tmp_path)
+                                text_out = str(mf or "").strip()
+                                kind = "formula"
+                            except Exception:
+                                text_out = ""
+                        if not text_out:
+                            text_out = _run_rapid_latex(tmp_path)
+                            if text_out:
+                                kind = "formula"
+                        if not text_out:
+                            text_out = _run_rapid_ocr(tmp_path)
                             kind = "text"
+                    elif mode == "text":
+                        text_out = _run_rapid_ocr(tmp_path)
+                        kind = "text"
+                        if not text_out:
+                            p2t = _safe_p2t()
+                            if p2t is not None:
+                                try:
+                                    text_out = str(p2t.recognize_text_formula(tmp_path, resized_shape=608, return_text=True) or "").strip()
+                                    kind = "text"
+                                except Exception:
+                                    text_out = ""
                     else:
-                        # auto: try Pix2Text mixed text+formula first, then fall back to RapidOCR
-                        p2t = _get_pix2text()
+                        # auto: try Pix2Text if installed, otherwise RapidOCR -> RapidLaTeXOCR (ONNX, zero torch)
+                        p2t = _safe_p2t()
                         if p2t is not None:
                             try:
                                 out_mixed = p2t.recognize_text_formula(tmp_path, resized_shape=608, return_text=True)
@@ -187,12 +241,12 @@ class WorkerHandler(BaseHTTPRequestHandler):
                             except Exception:
                                 text_out = ""
                         if not text_out:
-                            ocr = _get_rapid_ocr()
-                            if ocr is not None:
-                                res_ocr, _ = ocr(tmp_path)
-                                if res_ocr:
-                                    text_out = " ".join(str(item[1]).strip() for item in res_ocr if len(item) >= 2 and str(item[1]).strip())
-                                kind = "text"
+                            text_out = _run_rapid_ocr(tmp_path)
+                            kind = "text"
+                        if not text_out:
+                            text_out = _run_rapid_latex(tmp_path)
+                            if text_out:
+                                kind = "formula"
                     self._send_json(200, {"ok": True, "text": text_out, "kind": kind})
                 finally:
                     try:

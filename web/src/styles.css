@@ -11325,9 +11325,10 @@ button.tool-artifact-link {
   left: 50%;
   transform: translateX(-50%);
   bottom: 34px;
-  width: min(680px, calc(100vw - 16px));
+  width: min(var(--ime-dock-w, 680px), calc(100vw - 16px));
 }
 .global-ime-panel {
+  position: relative;
   pointer-events: auto;
   border: 1px solid var(--border-strong, var(--border));
   border-radius: 14px;
@@ -11336,6 +11337,59 @@ button.tool-artifact-link {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+.global-ime-resize-top {
+  height: 12px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: ns-resize;
+  touch-action: none;
+  background: var(--bg);
+  user-select: none;
+}
+.global-ime-grab-bar {
+  width: 44px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-strong, #94a3b8);
+  opacity: 0.72;
+}
+.global-ime-resize-top:hover .global-ime-grab-bar {
+  background: var(--accent);
+  opacity: 1;
+}
+.global-ime-resize-side {
+  position: absolute;
+  top: 16px;
+  bottom: 12px;
+  width: 8px;
+  cursor: ew-resize;
+  touch-action: none;
+  z-index: 4;
+}
+.global-ime-resize-side.is-left {
+  left: 0;
+}
+.global-ime-resize-side.is-right {
+  right: 0;
+}
+.global-ime-resize-corner {
+  position: absolute;
+  top: 0;
+  width: 14px;
+  height: 14px;
+  z-index: 6;
+  touch-action: none;
+}
+.global-ime-resize-corner.is-nw {
+  left: 0;
+  cursor: nwse-resize;
+}
+.global-ime-resize-corner.is-ne {
+  right: 0;
+  cursor: nesw-resize;
 }
 .global-ime-bar {
   display: flex;
@@ -11407,8 +11461,20 @@ button.tool-artifact-link {
 }
 .global-ime-body {
   padding: 8px 10px 10px;
-  max-height: 310px;
+  height: var(--ime-dock-body-h, 240px);
+  max-height: 68vh;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.global-ime-body > .hw-ime-root {
+  flex: 1 1 auto;
+  min-height: 140px;
+}
+.global-ime-body > .hw-ime-root > .hw-ime-canvas-wrap {
+  flex: 1 1 auto;
+  min-height: 100px;
+  height: auto;
 }
 
 .global-alpha-board {
@@ -11628,6 +11694,13 @@ button.tool-artifact-link {
     width: calc(100vw - 8px);
     bottom: 62px;
   }
+  .global-ime-resize-side,
+  .global-ime-resize-corner {
+    display: none;
+  }
+  .global-ime-resize-top {
+    height: 16px;
+  }
   .global-ime-dock.is-pill {
     right: 12px;
     bottom: 66px;
@@ -11639,11 +11712,112 @@ button.tool-artifact-link {
     height: 42px;
   }
   .hw-ime-canvas-wrap {
-    height: 170px;
+    height: 150px;
   }
   .ime-settings-row {
     flex-direction: column;
     align-items: stretch;
+  }
+  .ime-settings-row .select,
+  .ime-settings-row .custom-select-trigger {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+}
+
+/* ===== v2.1.2 InfoVault Card PNG Preview Modal ===== */
+.modal-card.iv-card-preview-modal {
+  width: min(860px, 95vw);
+  max-width: min(860px, 95vw);
+  max-height: 90dvh;
+  display: flex;
+  flex-direction: column;
+}
+.iv-card-preview-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+  min-height: 0;
+}
+.iv-card-preview-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.iv-style-switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+.iv-card-preview-stage {
+  flex: 1 1 auto;
+  min-height: 220px;
+  max-height: 62dvh;
+  overflow: auto;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  padding: 12px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+.iv-card-preview-img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.14);
+}
+
+/* ===== v2.1.2 Mobile Settings Select Width Fix ===== */
+@media (max-width: 768px) {
+  .settings-single-scroll {
+    overflow-x: hidden;
+    padding-right: 2px;
+  }
+  .settings-single-scroll .msg-bubble,
+  .settings-single-scroll .form-grid-2,
+  .settings-single-scroll .feature-model-route-row,
+  .settings-single-scroll .ui-pref-row,
+  .settings-single-scroll .ime-settings-row {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .settings-single-scroll .form-grid-2 {
+    grid-template-columns: 1fr;
+  }
+  .settings-single-scroll .select,
+  .settings-single-scroll .custom-select-wrap,
+  .settings-single-scroll .custom-select-trigger,
+  .settings-single-scroll .model-picker-select,
+  .settings-single-scroll .model-route-field {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box;
+  }
+  .settings-single-scroll .model-route-picker {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .settings-single-scroll .ui-pref-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .settings-single-scroll label:has(> .select),
+  .settings-single-scroll label:has(> .custom-select-wrap) {
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 6px !important;
   }
 }
 

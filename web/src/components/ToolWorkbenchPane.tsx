@@ -37,7 +37,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { api, DEFAULT_WORKBENCH_TOOLS, getEffectiveMetaSearchPresets, handlePDFExportDelivery, isAbortError, loadMetaSearchPrefs, localizeMetaSearchLabel, resolveArtifactUrl } from '../api';
+import { api, DEFAULT_WORKBENCH_TOOLS, getEffectiveMetaSearchPresets, handlePDFExportDelivery, isAbortError, loadMetaSearchPrefs, localizeMetaSearchLabel, resolveArtifactUrl, saveBlobToDevice } from '../api';
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { translateText, useI18n } from '../i18n';
 import { getCanonicalToolName } from '../toolbox/toolNames';
@@ -47,6 +47,7 @@ import { Book, CloudUser, DiagramReplaceSource, DocSummary, Document, FeatureMod
 import { isDocEffectivelyArchived } from '../utils/bookUtils';
 import { taskStatus } from '../utils/taskStatus';
 import { CustomSelect } from './CustomSelect';
+import { useDialog } from './DialogContext';
 import { MarkdownLatexView, renderDiagramToSVGString } from './MarkdownLatexView';
 import type { QuizSourceMeta, TeachingQuizContextMeta } from './QuizWorkbenchPanel';
 import { ModelRoutePicker } from './ModelRoutePicker';
@@ -513,6 +514,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   onOpenToolDocs,
 }) => {
   const { tx, lang } = useI18n();
+  const dialog = useDialog();
   const [teachingFriendPrefill, setTeachingFriendPrefill] = useState('');
   const [collabFriendPrefill, setCollabFriendPrefill] = useState('');
   // 1. Document Converter (Import & PDF Export)
@@ -1280,12 +1282,8 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     try {
       const xml = await renderDiagramToSVGString(diagEngine, diagCode, theme, diagTitle);
       const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${diagTitle || diagEngine}.svg`;
-      a.click();
-      URL.revokeObjectURL(url);
+      const res = await saveBlobToDevice(blob, `${diagTitle || diagEngine}.svg`);
+      if (res.savedPath) dialog.toast(`已保存 SVG：${res.savedPath}`, 'success');
     } catch (e: any) {
       setDiagErr(e?.message || '导出 SVG 失败');
     }
@@ -1335,12 +1333,8 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     try {
       const pngBlob = await renderDiagramPNGBlob();
       if (!pngBlob) return;
-      const pUrl = URL.createObjectURL(pngBlob);
-      const a = document.createElement('a');
-      a.href = pUrl;
-      a.download = `${diagTitle || diagEngine}.png`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(pUrl), 1200);
+      const res = await saveBlobToDevice(pngBlob, `${diagTitle || diagEngine}.png`);
+      if (res.savedPath) dialog.toast(`已保存 PNG：${res.savedPath}`, 'success');
     } catch (e: any) {
       setDiagErr(e?.message || '导出 PNG 失败');
     }

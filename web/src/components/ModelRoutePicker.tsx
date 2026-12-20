@@ -243,17 +243,22 @@ export const ModelRoutePicker: React.FC<Props> = ({
           ))}
         </CustomSelect>
       </div>
-      {isOfficialSelected && officialAI && !compact && (
-        <span
-          className={`badge ${officialAI.multiplier > 0 && officialAI.remaining_tokens > 0 ? 'badge-ok' : ''}`}
-          style={{ fontSize: 10.5, whiteSpace: 'nowrap' }}
-          title={officialAI.message || tx('官方 AI 今日剩余额度', 'Official AI remaining daily quota')}
-        >
-          {officialAI.multiplier > 0
-            ? tx(`余 ${officialAI.remaining_tokens.toLocaleString()} tok`, `${officialAI.remaining_tokens.toLocaleString()} left`)
-            : tx('需明辨+', 'Dianoia+')}
-        </span>
-      )}
+      {isOfficialSelected && officialAI && !compact && (() => {
+        const pct = officialAI.daily_limit_tokens > 0
+          ? Math.max(0, Math.min(100, Math.round((officialAI.remaining_tokens * 100) / officialAI.daily_limit_tokens)))
+          : 0;
+        return (
+          <span
+            className={`badge ${officialAI.multiplier > 0 && pct > 0 ? 'badge-ok' : ''}`}
+            style={{ fontSize: 10.5, whiteSpace: 'nowrap' }}
+            title={officialAI.message || tx('官方 AI 今日剩余额度百分比', 'Official AI remaining daily quota %')}
+          >
+            {officialAI.multiplier > 0
+              ? tx(`余 ${pct}%`, `${pct}% left`)
+              : tx('需明辨+', 'Dianoia+')}
+          </span>
+        );
+      })()}
     </div>
   );
 };

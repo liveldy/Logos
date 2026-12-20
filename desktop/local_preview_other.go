@@ -50,3 +50,9 @@ func (a *App) PickLocalPreviewFile() (map[string]any, error) {
 func (a *App) PickImageDataURL() (map[string]any, error) {
 	return map[string]any{"cancelled": true}, nil
 }
+
+func pickNativeSaveFilePath(defaultFilename string) (string, bool, error) {
+	return "", true, nil
+}
+
+func (a *App) restoreMainWindowForeground() {}

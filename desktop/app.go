@@ -1284,12 +1284,6 @@ func (a *App) saveDownloadFile(filename, defaultName string, requirePDFExt bool,
 	if err != nil {
 		return "", err
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		home = os.TempDir()
-	}
-	dlDir := filepath.Join(home, "Downloads", "Logos")
-	_ = os.MkdirAll(dlDir, 0o755)
 	clean := filepath.Base(strings.TrimSpace(filename))
 	if clean == "" || clean == "." {
 		clean = defaultName
@@ -1297,11 +1291,31 @@ func (a *App) saveDownloadFile(filename, defaultName string, requirePDFExt bool,
 	if requirePDFExt && !strings.HasSuffix(strings.ToLower(clean), ".pdf") {
 		clean += ".pdf"
 	}
+	// On desktop GUI, always prompt the user for destination path via native Save As dialog.
+	if a.ctx != nil {
+		chosen, cancelled, dlgErr := pickNativeSaveFilePath(clean)
+		a.restoreMainWindowForeground()
+		if dlgErr != nil {
+			return "", dlgErr
+		}
+		if cancelled || strings.TrimSpace(chosen) == "" {
+			return "", nil
+		}
+		if err := os.WriteFile(chosen, raw, 0o644); err != nil {
+			return "", err
+		}
+		return chosen, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		home = os.TempDir()
+	}
+	dlDir := filepath.Join(home, "Downloads", "Logos")
+	_ = os.MkdirAll(dlDir, 0o755)
 	outPath := filepath.Join(dlDir, clean)
 	if err := os.WriteFile(outPath, raw, 0o644); err != nil {
 		return "", err
 	}
-	_, _ = revealInWindowsExplorer(outPath, false)
 	return outPath, nil
 }
 

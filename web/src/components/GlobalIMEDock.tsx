@@ -48,7 +48,77 @@ export const GlobalIMEDock: React.FC<Props> = ({ ownerKey = 'guest', onSavePrefs
   const [activeMode, setActiveMode] = useState<IMEMode>('system');
   const [dockOpen, setDockOpen] = useState(false);
   const [upperCase, setUpperCase] = useState(false);
+  const [dockWidth, setDockWidth] = useState<number>(() => {
+    try {
+      const v = Number(localStorage.getItem('logos_ime_dock_w_v1'));
+      if (Number.isFinite(v) && v >= 340 && v <= 1200) return v;
+    } catch {}
+    return 680;
+  });
+  const [dockBodyHeight, setDockBodyHeight] = useState<number>(() => {
+    try {
+      const v = Number(localStorage.getItem('logos_ime_dock_h_v1'));
+      if (Number.isFinite(v) && v >= 150 && v <= 640) return v;
+    } catch {}
+    return 240;
+  });
   const savedInputModesRef = useRef<WeakMap<HTMLElement, string | null>>(new WeakMap());
+  const resizeStateRef = useRef<{
+    axis: 'n' | 'e' | 'w' | 'ne' | 'nw';
+    startX: number;
+    startY: number;
+    startW: number;
+    startH: number;
+  } | null>(null);
+
+  const startDockResize = (
+    axis: 'n' | 'e' | 'w' | 'ne' | 'nw',
+    e: React.PointerEvent<HTMLDivElement>,
+  ) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    resizeStateRef.current = {
+      axis,
+      startX: e.clientX,
+      startY: e.clientY,
+      startW: dockWidth,
+      startH: dockBodyHeight,
+    };
+    const onMove = (ev: PointerEvent) => {
+      const st = resizeStateRef.current;
+      if (!st) return;
+      const dx = ev.clientX - st.startX;
+      const dy = st.startY - ev.clientY; // dragging upward increases height
+      if (st.axis === 'n' || st.axis === 'ne' || st.axis === 'nw') {
+        const maxH = Math.max(220, Math.round(window.innerHeight * 0.68));
+        const nextH = Math.max(150, Math.min(maxH, Math.round(st.startH + dy)));
+        setDockBodyHeight(nextH);
+        try {
+          localStorage.setItem('logos_ime_dock_h_v1', String(nextH));
+        } catch {}
+      }
+      if (st.axis === 'e' || st.axis === 'ne' || st.axis === 'w' || st.axis === 'nw') {
+        const signedDx = st.axis === 'w' || st.axis === 'nw' ? -dx : dx;
+        const maxW = Math.max(360, Math.min(1160, window.innerWidth - 20));
+        // Centered panel: dragging one side moves half-width, so multiply by 2 for symmetric tracking
+        const nextW = Math.max(340, Math.min(maxW, Math.round(st.startW + signedDx * 2)));
+        setDockWidth(nextW);
+        try {
+          localStorage.setItem('logos_ime_dock_w_v1', String(nextW));
+        } catch {}
+      }
+    };
+    const onUp = () => {
+      resizeStateRef.current = null;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
 
   useEffect(() => {
     setPrefs(loadIMEPrefs(null, uid));
@@ -190,7 +260,18 @@ export const GlobalIMEDock: React.FC<Props> = ({ ownerKey = 'guest', onSavePrefs
   if (!targetEl && !dockOpen) return null;
 
   return (
-    <div className={`global-ime-dock${dockOpen ? ' is-open' : ' is-pill'}`} data-ime-ignore="true">
+    <div
+      className={`global-ime-dock${dockOpen ? ' is-open' : ' is-pill'}`}
+      data-ime-ignore="true"
+      style={
+        dockOpen
+          ? ({
+              '--ime-dock-w': `${dockWidth}px`,
+              '--ime-dock-body-h': `${dockBodyHeight}px`,
+            } as React.CSSProperties)
+          : undefined
+      }
+    >
       {!dockOpen ? (
         <button
           type="button"
@@ -208,6 +289,33 @@ export const GlobalIMEDock: React.FC<Props> = ({ ownerKey = 'guest', onSavePrefs
         </button>
       ) : (
         <div className="global-ime-panel" role="region" aria-label={tx('全局输入法面板', 'Global Input Method Panel')}>
+          <div
+            className="global-ime-resize-top"
+            title={tx('拖动调整输入法高度', 'Drag to resize height')}
+            onPointerDown={(e) => startDockResize('n', e)}
+          >
+            <span className="global-ime-grab-bar" />
+          </div>
+          <div
+            className="global-ime-resize-side is-left"
+            title={tx('拖动调整宽度', 'Drag to resize width')}
+            onPointerDown={(e) => startDockResize('w', e)}
+          />
+          <div
+            className="global-ime-resize-side is-right"
+            title={tx('拖动调整宽度', 'Drag to resize width')}
+            onPointerDown={(e) => startDockResize('e', e)}
+          />
+          <div
+            className="global-ime-resize-corner is-nw"
+            title={tx('拖动调整大小', 'Drag to resize')}
+            onPointerDown={(e) => startDockResize('nw', e)}
+          />
+          <div
+            className="global-ime-resize-corner is-ne"
+            title={tx('拖动调整大小', 'Drag to resize')}
+            onPointerDown={(e) => startDockResize('ne', e)}
+          />
           <div className="global-ime-bar">
             <div className="global-ime-switcher">
               {([

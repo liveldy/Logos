@@ -1459,7 +1459,7 @@ export function getAuthHeaders(): Record<string, string> {
   return headers;
 }
 
-export async function saveBlobToDevice(blob: Blob, filename: string): Promise<{ savedPath?: string; filename: string }> {
+export async function saveBlobToDevice(blob: Blob, filename: string): Promise<{ savedPath?: string; cancelled?: boolean; filename: string }> {
   const cleanName = filename || 'logos_file';
   const mimeType = blob.type || 'application/octet-stream';
   const arrayBufToBase64 = (buf: ArrayBuffer): string => {
@@ -1475,6 +1475,9 @@ export async function saveBlobToDevice(blob: Blob, filename: string): Promise<{ 
   if (window.go?.main?.App?.SaveFileAndReveal) {
     const b64 = arrayBufToBase64(await blob.arrayBuffer());
     const savedPath = await window.go.main.App.SaveFileAndReveal(cleanName, b64);
+    if (!savedPath) {
+      return { cancelled: true, filename: cleanName };
+    }
     return { savedPath, filename: cleanName };
   }
   if (window.LogosAndroidBridge?.downloadBase64File) {
@@ -1493,7 +1496,25 @@ export async function saveBlobToDevice(blob: Blob, filename: string): Promise<{ 
   return { filename: cleanName };
 }
 
-export async function downloadUrlAsFile(url: string, fallbackFilename: string): Promise<{ savedPath?: string; filename: string }> {
+export async function saveDataUrlToDevice(
+  dataUrl: string,
+  filename: string,
+): Promise<{ savedPath?: string; cancelled?: boolean; filename: string }> {
+  const resp = await fetch(dataUrl);
+  const blob = await resp.blob();
+  return saveBlobToDevice(blob, filename);
+}
+
+export async function saveTextToDevice(
+  text: string,
+  filename: string,
+  mimeType = 'text/plain;charset=utf-8',
+): Promise<{ savedPath?: string; cancelled?: boolean; filename: string }> {
+  const blob = new Blob([text], { type: mimeType });
+  return saveBlobToDevice(blob, filename);
+}
+
+export async function downloadUrlAsFile(url: string, fallbackFilename: string): Promise<{ savedPath?: string; cancelled?: boolean; filename: string }> {
   const res = await fetch(url, { headers: getAuthHeaders() });
   if (!res.ok) {
     let errBody: any = null;
@@ -1533,10 +1554,14 @@ export async function handlePDFExportDelivery(res: { pdf_url: string; pdf_path?:
       binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     }
     const localOut = await window.go.main.App.SaveAndRevealPDF(filename, btoa(binary));
-    return `已导出 PDF 并打开所在位置：${localOut}`;
+    if (!localOut) {
+      return '已取消保存 PDF';
+    }
+    return `已导出 PDF 至：${localOut}`;
   }
 
   const saved = await downloadUrlAsFile(fullUrl, filename);
+  if (saved.cancelled) return '已取消保存 PDF';
   return saved.savedPath ? `已保存 PDF：${saved.savedPath}` : `已下载 PDF：${saved.filename}`;
 }
 

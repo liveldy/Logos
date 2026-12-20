@@ -18,6 +18,7 @@ import {
   loadUserLinguisticsPrefs,
   parseSkillFileToItems,
   sanitizeReadingWPM,
+  saveBlobToDevice,
   saveLocalArchivePolicyPrefs,
   saveLocalAssistantGlobalPrompt,
   saveLocalAssistantSkills,
@@ -27,6 +28,7 @@ import {
   saveLocalModelLibraryPrefs,
   saveLocalNotificationPrefs,
   saveLocalReadingPrefs,
+  saveTextToDevice,
   saveUserLLM,
 } from '../api';
 import {
@@ -654,20 +656,18 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
       } else {
         blob = await resp.blob();
       }
-      const objUrl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = objUrl;
-      a.download = filename;
-      a.dataset.allowExternal = 'true';
-      a.style.display = 'none';
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => {
-        a.remove();
-        URL.revokeObjectURL(objUrl);
-      }, 1500);
+      const saved = await saveBlobToDevice(blob, filename);
+      if (saved.cancelled) {
+        taskStatus.finish(taskId, tx('已取消保存', 'Save cancelled'));
+        return;
+      }
       taskStatus.finish(taskId, tx(`下载完成：${filename}`, `Downloaded: ${filename}`));
-      dialog.toast(tx(`更新包已下载至本地：${filename}`, `Update package downloaded: ${filename}`), 'success');
+      dialog.toast(
+        saved.savedPath
+          ? tx(`更新包已保存至：${saved.savedPath}`, `Update saved to: ${saved.savedPath}`)
+          : tx(`更新包已下载至本地：${filename}`, `Update package downloaded: ${filename}`),
+        'success',
+      );
     } catch (e: any) {
       taskStatus.fail(taskId, e?.message || tx('更新下载失败', 'Update download failed'));
       dialog.toast(e?.message || tx('更新下载失败', 'Update download failed'), 'error');
@@ -898,13 +898,19 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
       author: '',
       strings: lang === 'en' ? { ...EN_DICT } : { ...ZH_CN_DICT },
     };
-    const blob = new Blob([JSON.stringify(tpl, null, 2)], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `logos-lang-template-${lang === 'en' ? 'en' : 'zh-CN'}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    void saveTextToDevice(
+      JSON.stringify(tpl, null, 2),
+      `logos-lang-template-${lang === 'en' ? 'en' : 'zh-CN'}.json`,
+      'application/json;charset=utf-8',
+    ).then((res) => {
+      if (res.cancelled) return;
+      dialog.toast(
+        res.savedPath
+          ? tx(`语言模板已保存至：${res.savedPath}`, `Language template saved to: ${res.savedPath}`)
+          : tx('语言模板已导出', 'Language template exported'),
+        'success',
+      );
+    });
   };
 
   const handleImportLangFile = async (file: File | undefined) => {
@@ -1477,19 +1483,36 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                       {' · '}
                       {officialAI.multiplier > 0
                         ? tx(
-                            `每日 ${officialAI.multiplier} 倍额度（${officialAI.daily_limit_tokens.toLocaleString()} tok）`,
-                            `${officialAI.multiplier}× daily (${officialAI.daily_limit_tokens.toLocaleString()} tok)`,
+                            `每日 ${officialAI.multiplier} 倍额度`,
+                            `${officialAI.multiplier}× daily quota`,
                           )
                         : tx('需解锁「明辨」及以上等级后使用', 'Requires Dianoia tier or above')}
                     </div>
-                    {officialAI.multiplier > 0 && (
-                      <div>
-                        {tx(
-                          `今日（${officialAI.day_date}）已用 ${officialAI.used_tokens.toLocaleString()} · 剩余 ${officialAI.remaining_tokens.toLocaleString()} token`,
-                          `Today (${officialAI.day_date}): used ${officialAI.used_tokens.toLocaleString()} · remaining ${officialAI.remaining_tokens.toLocaleString()} tokens`,
-                        )}
-                      </div>
-                    )}
+                    {officialAI.multiplier > 0 && (() => {
+                      const pct = officialAI.daily_limit_tokens > 0
+                        ? Math.max(0, Math.min(100, Math.round((officialAI.remaining_tokens * 100) / officialAI.daily_limit_tokens)))
+                        : 0;
+                      return (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                          <div>
+                            {tx(
+                              `今日（${officialAI.day_date}）剩余额度：${pct}%`,
+                              `Today (${officialAI.day_date}) remaining: ${pct}%`,
+                            )}
+                          </div>
+                          <div style={{ height: 6, borderRadius: 999, background: 'var(--bg)', border: '1px solid var(--border)', overflow: 'hidden' }}>
+                            <div
+                              style={{
+                                height: '100%',
+                                width: `${pct}%`,
+                                background: pct <= 15 ? '#dc2626' : 'var(--accent)',
+                                transition: 'width 0.25s ease',
+                              }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })()}
                     {officialAI.models?.length > 0 && (
                       <div className="mono" style={{ fontSize: 11.5 }}>
                         {tx('可用模型：', 'Models: ')}{officialAI.models.join(', ')}

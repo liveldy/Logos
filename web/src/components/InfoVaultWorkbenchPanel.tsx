@@ -30,7 +30,7 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { api } from '../api';
+import { api, saveDataUrlToDevice, saveTextToDevice } from '../api';
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { useI18n } from '../i18n';
 import { CloudUser } from '../types';
@@ -78,7 +78,11 @@ const SECTION_ICON = (kind: InfoVaultSection['kind']) => {
   }
 };
 
-function renderSectionCardPNG(sec: InfoVaultSection, includeSensitive: boolean): string {
+function renderSectionCardPNG(
+  sec: InfoVaultSection,
+  includeSensitive: boolean,
+  themeStyle: 'cobalt' | 'slate' = 'cobalt',
+): string {
   const width = 960;
   const pad = 44;
   let estHeight = 148;
@@ -99,7 +103,7 @@ function renderSectionCardPNG(sec: InfoVaultSection, includeSensitive: boolean):
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, width, height);
 
-  ctx.fillStyle = '#1d4ed8';
+  ctx.fillStyle = themeStyle === 'slate' ? '#334155' : '#1d4ed8';
   ctx.fillRect(0, 0, width, 8);
 
   ctx.fillStyle = '#0f172a';
@@ -158,13 +162,8 @@ function renderSectionCardPNG(sec: InfoVaultSection, includeSensitive: boolean):
   return canvas.toDataURL('image/png');
 }
 
-function triggerDownload(url: string, filename: string) {
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+function triggerDownload(_url: string, _filename: string) {
+  // Replaced by saveDataUrlToDevice / saveTextToDevice so desktop prompts native Save As dialog.
 }
 
 export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
@@ -214,6 +213,13 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
   // Export modal state
   const [showExportModal, setShowExportModal] = useState<boolean>(false);
   const [exportIncludeSensitive, setExportIncludeSensitive] = useState<boolean>(false);
+  const [cardPreview, setCardPreview] = useState<{
+    dataUrl: string;
+    filename: string;
+    section: InfoVaultSection;
+    includeSensitive: boolean;
+    themeStyle: 'cobalt' | 'slate';
+  } | null>(null);
 
   const saveTimerRef = useRef<number | null>(null);
   const imgInputTargetRef = useRef<{ secId: string; itemId: string } | null>(null);
@@ -542,10 +548,31 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
 
   const handleExportSectionCard = () => {
     if (!activeSection) return;
-    const pngUrl = renderSectionCardPNG(activeSection, exportIncludeSensitive);
-    triggerDownload(pngUrl, `${activeSection.title}_信息卡片.png`);
-    dialog.toast(tx('已导出信息卡片 PNG', 'Exported card PNG'), 'info');
+    const pngUrl = renderSectionCardPNG(activeSection, exportIncludeSensitive, 'cobalt');
+    setCardPreview({
+      dataUrl: pngUrl,
+      filename: `${activeSection.title}_信息卡片.png`,
+      section: activeSection,
+      includeSensitive: exportIncludeSensitive,
+      themeStyle: 'cobalt',
+    });
     setShowExportModal(false);
+  };
+
+  const handleSavePreviewCard = async () => {
+    if (!cardPreview) return;
+    try {
+      const res = await saveDataUrlToDevice(cardPreview.dataUrl, cardPreview.filename);
+      if (res.cancelled) return;
+      dialog.toast(
+        res.savedPath
+          ? tx(`信息卡片已保存至：${res.savedPath}`, `Card saved to: ${res.savedPath}`)
+          : tx('已保存信息卡片 PNG', 'Saved card PNG'),
+        'success',
+      );
+    } catch (e: any) {
+      dialog.toast(e?.message || tx('保存卡片失败', 'Failed to save card'), 'error');
+    }
   };
 
   const handleExportSectionMarkdown = async () => {
@@ -555,10 +582,13 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
       await onCreateDocFromTool(`信息匣 · ${activeSection.title}`, md);
       dialog.toast(tx('已导出单栏为知识库文档', 'Exported section to KB doc'), 'info');
     } else {
-      const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      triggerDownload(url, `${activeSection.title}.md`);
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const res = await saveTextToDevice(md, `${activeSection.title}.md`, 'text/markdown;charset=utf-8');
+      if (!res.cancelled) {
+        dialog.toast(
+          res.savedPath ? tx(`已保存至：${res.savedPath}`, `Saved to: ${res.savedPath}`) : tx('已导出 Markdown 文档', 'Exported Markdown doc'),
+          'success',
+        );
+      }
     }
     setShowExportModal(false);
   };
@@ -570,14 +600,22 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
       '',
       ...data.sections.map((s) => sectionToMarkdown(s, exportIncludeSensitive)),
     ].join('\n---\n\n');
-    const blob = new Blob([bookMd], { type: 'text/markdown;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    triggerDownload(url, `信息匣全集_${new Date().toISOString().slice(0, 10)}.md`);
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const res = await saveTextToDevice(
+      bookMd,
+      `信息匣全集_${new Date().toISOString().slice(0, 10)}.md`,
+      'text/markdown;charset=utf-8',
+    );
     if (onCreateDocFromTool) {
       await onCreateDocFromTool('信息匣全集汇编', bookMd);
     }
-    dialog.toast(tx('已导出全部信息汇编书籍 Markdown', 'Exported all sections as book Markdown'), 'info');
+    if (!res.cancelled) {
+      dialog.toast(
+        res.savedPath
+          ? tx(`书籍汇编已保存至：${res.savedPath}`, `Book Markdown saved to: ${res.savedPath}`)
+          : tx('已导出全部信息汇编书籍 Markdown', 'Exported all sections as book Markdown'),
+        'success',
+      );
+    }
     setShowExportModal(false);
   };
 
@@ -1070,13 +1108,82 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
                 <span>{tx('包含敏感掩码字段明文（默认脱敏）', 'Include plaintext sensitive fields')}</span>
               </label>
               <button type="button" className="btn btn-primary" onClick={handleExportSectionCard}>
-                <IdCard size={14} /> {tx(`导出当前栏「${activeSection?.title || ''}」为信息卡片 (PNG)`, 'Export Section Card (PNG)')}
+                <IdCard size={14} /> {tx(`预览并导出当前栏「${activeSection?.title || ''}」信息卡片 (PNG)`, 'Preview & Export Section Card (PNG)')}
               </button>
               <button type="button" className="btn" onClick={() => void handleExportSectionMarkdown()}>
                 <FileText size={14} /> {tx(`导出当前栏「${activeSection?.title || ''}」为 Markdown 文档`, 'Export Section as Doc')}
               </button>
               <button type="button" className="btn" onClick={() => void handleExportAllAsBook()}>
                 <ScrollText size={14} /> {tx('导出全部分栏为书籍汇编 (.md)', 'Export All as Book (.md)')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Card PNG Preview Modal */}
+      {cardPreview && (
+        <div className="modal-backdrop" onClick={() => setCardPreview(null)}>
+          <div className="modal-card iv-card-preview-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <strong>{tx(`信息卡片预览 · ${cardPreview.section.title}`, `Card Preview · ${cardPreview.section.title}`)}</strong>
+              <button type="button" className="btn btn-sm btn-icon" onClick={() => setCardPreview(null)}><X size={14} /></button>
+            </div>
+            <div className="modal-body iv-card-preview-body">
+              <div className="iv-card-preview-controls">
+                <div className="iv-style-switch">
+                  {([
+                    ['cobalt', tx('钴蓝', 'Cobalt')],
+                    ['slate', tx('石板灰', 'Slate')],
+                  ] as const).map(([stKey, label]) => (
+                    <button
+                      key={stKey}
+                      type="button"
+                      className={`btn btn-sm ${cardPreview.themeStyle === stKey ? 'btn-primary' : 'btn-ghost'}`}
+                      onClick={() =>
+                        setCardPreview((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                themeStyle: stKey,
+                                dataUrl: renderSectionCardPNG(prev.section, prev.includeSensitive, stKey),
+                              }
+                            : null,
+                        )
+                      }
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={cardPreview.includeSensitive}
+                    onChange={(e) => {
+                      const inc = e.target.checked;
+                      setCardPreview((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              includeSensitive: inc,
+                              dataUrl: renderSectionCardPNG(prev.section, inc, prev.themeStyle),
+                            }
+                          : null,
+                      );
+                    }}
+                  />
+                  <span>{tx('显示敏感明文', 'Show sensitive fields')}</span>
+                </label>
+              </div>
+              <div className="iv-card-preview-stage">
+                <img src={cardPreview.dataUrl} alt={cardPreview.section.title} className="iv-card-preview-img" />
+              </div>
+            </div>
+            <div className="modal-foot">
+              <button type="button" className="btn btn-sm" onClick={() => setCardPreview(null)}>{tx('关闭', 'Close')}</button>
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => void handleSavePreviewCard()}>
+                <Download size={13} /> {tx('保存 PNG', 'Save PNG')}
               </button>
             </div>
           </div>

@@ -74,7 +74,7 @@ export const LIVE_API_PRESETS: Record<
     endpoint: '',
     method: 'GET',
     jsonPath: 'data.balance',
-    note: '中国境内工农中建招等银行暂不开放个人自助查余额 API（需企业银企直连或香港子公司 IADS TSP 资质）；此处可接自建代理或开放接口',
+    note: '',
   },
 };
 

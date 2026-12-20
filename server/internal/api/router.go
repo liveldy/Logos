@@ -232,7 +232,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.1.1"
+const CurrentAppVersion = "2.1.2"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1776,7 +1776,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.4.1"
+	portableVer := "1.4.2"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1785,7 +1785,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. Holos 回调管理面板改为直接展示并预填程序内部真实默认提示词（助手、教学总控、分讲子智能体与同步指令），不再为空白覆写\n2. 工作台主页面重构：移除顶部横向工具栏与「百宝箱」字样，工具目录与调用记录统一集成于工作台首页，支持列表与仅图标名称的网格视图及右键/长按菜单\n3. 新增全局右键/长按菜单互斥总线，任意新菜单打开时自动关闭所有已展开菜单\n4. 修复信息匣选择图片闪退问题（改用原生 Win32 对话框），内置相机拍摄扫描与 cropperjs 裁切/旋转/黑白增强处理\n5. 信息匣升级：支持拖动与上下调序、多种字段类型（文本/日期/数字/货币/号码/邮箱/链接/多行/即时接口，不新增密码类型）、按栏生成 PNG 信息卡及单栏文档/全量书籍 Markdown 导出\n6. 信息匣新增即时接口字段（Wise/PayPal/Stripe/自定义 JSON），通过防 SSRF 服务端代理安全查询实时数据\n7. 新增全局输入法体系（字母/公式/手写/系统默认），支持按区域配置默认输入法、自动弹出与即时切换，并基于 perfect-freehand 与 Pix2Text/RapidOCR 实现跨端手写识别（文字/英文/公式）\n8. 新增「官方 AI 接口」提供商，由 Holos 回调配置密钥、模型列表与 1 倍日额度基准，助手与教学工具可直接选用\n9. 会员权益新增官方 AI 每日额度：明辨（1×）、哲思（2×）、笃行（5×），支持在 Holos 管理端动态调整基准值",
+		"changelog":               "1. 信息匣工具（infovault v1.0.2）导出的 PNG 信息卡片支持弹窗预览，可切换钴蓝/石板灰样式与敏感明文/脱敏后再保存\n2. 桌面端所有导出与下载操作统一弹出原生 Windows「另存为」对话框供选择保存位置，不再出现 Edge 风格下载列表\n3. 修复手写输入法识别报错（No module named 'pix2text'）：服务端改用轻量 ONNX 双引擎（RapidOCR + RapidLaTeXOCR）并增加全链路异常回退，兼容 Python 3.13\n4. 全局输入法窗口支持调整大小：桌面端支持拖动顶边、左右边及双上角自由缩放宽高，移动端支持拖动顶部抓手调整高度并自动记忆\n5. 移除信息匣自定义接口中的境内银行不支持 API 提示文本\n6. 会员权益页隐藏具体 token 数值，设置页与模型选择器中的官方 AI 每日余量改为百分比与进度条展示\n7. 修复移动端设置页面选择框宽度溢出问题",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,
