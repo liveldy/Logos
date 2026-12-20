@@ -8,8 +8,11 @@ import (
 	"strconv"
 	"strings"
 
+	"logos-server/internal/ai"
+	"logos-server/internal/auth"
 	"logos-server/internal/monitor"
 	"logos-server/internal/runtimecfg"
+	"logos-server/internal/teaching"
 )
 
 func (s *Server) ensureRuntimeCfg() *runtimecfg.Manager {
@@ -29,14 +32,12 @@ func (s *Server) ensureRuntimeCfg() *runtimecfg.Manager {
 // and internal server configuration panels for Holos admin management (Section 6.6 dynamic forms).
 func (s *Server) BuildHolosRuntimeConfigPanels() []monitor.Panel {
 	mgr := s.ensureRuntimeCfg()
-	asst := runtimecfg.DefaultAssistantAgentConfig()
-	teach := runtimecfg.DefaultTeachingAgentConfig()
-	appCfg := runtimecfg.DefaultAppInternalConfig()
-	if mgr != nil {
-		asst = mgr.Assistant()
-		teach = mgr.Teaching()
-		appCfg = mgr.AppInternal()
+	if mgr == nil {
+		return nil
 	}
+	asst := mgr.Assistant()
+	teach := mgr.Teaching()
+	appCfg := mgr.AppInternal()
 
 	toolCount := 0
 	if s.registry != nil {
@@ -119,43 +120,75 @@ func (s *Server) BuildHolosRuntimeConfigPanels() []monitor.Panel {
 				},
 			},
 		},
-		{
-			ID:          "app_internal_cfg",
-			Title:       "程序内部运行参数配置",
-			Description: "管理引用文档内联长度、共享预览内联上限、文档转换 LLM 截断字符、管理员免审策略与公告文案。",
-			Items: []monitor.PanelItem{
-				{
-					ID:       "app_internal",
-					Title:    "核心阈值与运营策略",
-					Subtitle: fmt.Sprintf("文档引用上限 %d 字 · 共享引用上限 %d 字 · 转换模型上限 %d 字 · 管理员免审=%v", appCfg.InlineDocRefLimit, appCfg.InlineShareDocLimit, appCfg.DocConvertLLMChars, appCfg.AdminShareAutoApprove),
-					Status:   "运行中",
+			{
+				ID:          "app_internal_cfg",
+				Title:       "程序内部运行参数配置",
+				Description: "管理引用文档内联长度、共享预览内联上限、文档转换 LLM 截断字符、管理员免审策略与公告文案。",
+				Items: []monitor.PanelItem{
+					{
+						ID:       "app_internal",
+						Title:    "核心阈值与运营策略",
+						Subtitle: fmt.Sprintf("文档引用上限 %d 字 · 共享引用上限 %d 字 · 转换模型上限 %d 字 · 管理员免审=%v", appCfg.InlineDocRefLimit, appCfg.InlineShareDocLimit, appCfg.DocConvertLLMChars, appCfg.AdminShareAutoApprove),
+						Status:   "运行中",
+					},
+				},
+				Actions: []monitor.PanelAction{
+					{
+						ID:               "edit_app_internal_cfg",
+						Label:            "编辑内部参数",
+						Style:            "primary",
+						Scope:            "panel",
+						ModalFetchAction: "get_app_internal_cfg",
+					},
+					{
+						ID:      "reset_app_internal_cfg",
+						Label:   "恢复默认",
+						Style:   "ghost",
+						Scope:   "panel",
+						Confirm: "确认将程序内部运行参数恢复为系统默认值？",
+					},
 				},
 			},
-			Actions: []monitor.PanelAction{
-				{
-					ID:               "edit_app_internal_cfg",
-					Label:            "编辑内部参数",
-					Style:            "primary",
-					Scope:            "panel",
-					ModalFetchAction: "get_app_internal_cfg",
-				},
-				{
-					ID:      "reset_app_internal_cfg",
-					Label:   "恢复默认",
-					Style:   "ghost",
-					Scope:   "panel",
-					Confirm: "确认将程序内部运行参数恢复为系统默认值？",
-				},
-			},
-		},
+			func() monitor.Panel {
+				off := mgr.OfficialAI()
+				keySet := strings.TrimSpace(off.APIKeyEnc) != ""
+				stLabel := "未启用"
+				if off.Enabled && keySet && off.BaseURL != "" && off.DefaultModel != "" {
+					stLabel = "已启用"
+				} else if off.Enabled {
+					stLabel = "待补全密钥"
+				}
+				return monitor.Panel{
+					ID:          "official_ai_cfg",
+					Title:       "官方 AI 接口与会员额度配置",
+					Description: "管理向「明辨(1×)/哲思(2×)/笃行(5×)」会员提供的官方 AI API 接口及每日 1 倍额度（默认 10000 tokens）。",
+					Items: []monitor.PanelItem{
+						{
+							ID:       "official_ai",
+							Title:    "官方 AI 提供商与每日额度",
+							Subtitle: fmt.Sprintf("厂商 %s · 默认模型 %s · 1×额度 %d tokens/日（明辨 %d / 哲思 %d / 笃行 %d）", off.Provider, firstNonEmpty(off.DefaultModel, "未设置"), off.BaseDailyTokens, off.BaseDailyTokens, off.BaseDailyTokens*2, off.BaseDailyTokens*5),
+							Status:   stLabel,
+						},
+					},
+					Actions: []monitor.PanelAction{
+						{
+							ID:               "edit_official_ai_cfg",
+							Label:            "配置官方 AI 接口",
+							Style:            "primary",
+							Scope:            "panel",
+							ModalFetchAction: "get_official_ai_cfg",
+						},
+					},
+				}
+			}(),
 	}
 }
 
 func (s *Server) assistantToolSummaryText() string {
 	lines := []string{
 		"核心常驻工具（注册表 + 内置）：doc_convert, meta_search, web_download, diagram_render, control_diagram_transform, image_to_diagram, kb_*, share_*, workspace_*, ask_user, assistant_settings_*, toolbox_*",
-		"百宝箱按需解锁工具：calculator_*, planner_*, scheduler_*, infovault_*, resume_*, quiz_engine, memory_*, collab_*",
-		"机制说明：系统提示词中按当前用户的百宝箱安装状态动态拼接可用工具规范与调用方法；同时启用稳定前缀（静态启用技能摘要 + 周期式历史压缩 + prompt_cache_key）以保持高缓存命中率。",
+		"工作台按需安装工具：calculator_*, planner_*, scheduler_*, infovault_*, resume_*, quiz_engine, memory_*, collab_*",
+		"机制说明：系统提示词中按当前用户的工作台工具安装状态动态拼接可用工具规范与调用方法；同时启用稳定前缀（静态启用技能摘要 + 周期式历史压缩 + prompt_cache_key）以保持高缓存命中率。",
 	}
 	if s.registry != nil {
 		raw := s.registry.OpenAITools()
@@ -191,15 +224,21 @@ func (s *Server) handleHolosRuntimeConfigAction(panelID, actionID, itemID string
 			if cur.DefaultTemperature != nil {
 				tempStr = fmt.Sprintf("%.2f", *cur.DefaultTemperature)
 			}
+			defaultPrompt := ai.DefaultAssistantSystemPromptReference()
+			shownPrompt := defaultPrompt
+			if strings.TrimSpace(cur.SystemPromptOverride) != "" {
+				shownPrompt = cur.SystemPromptOverride
+			}
 			fields := []monitor.PanelActionField{
 				{Name: "tool_mechanism_info", Label: "当前工具编排与调用机制说明（只读）", Type: "textarea", Value: s.assistantToolSummaryText()},
-				{Name: "system_prompt_override", Label: "主助手系统提示词覆写（留空使用内置默认提示词）", Type: "textarea", Value: cur.SystemPromptOverride, Placeholder: "留空则保留 Logos 内置三维协同系统提示词"},
+				{Name: "default_system_prompt_ref", Label: "程序内置默认系统提示词（只读参考）", Type: "textarea", Value: defaultPrompt},
+				{Name: "system_prompt_override", Label: "当前生效系统提示词（已预填内置默认，可直接修改；与默认一致则保持默认策略）", Type: "textarea", Value: shownPrompt},
 				{Name: "tool_usage_guide", Label: "附加工具使用规范（追加至系统提示词末尾）", Type: "textarea", Value: cur.ToolUsageGuide, Placeholder: "例如：优先调用科学计算器验证复杂方程..."},
 				{Name: "max_agent_rounds", Label: "单轮最大工具调用轮数 (4~96)", Type: "number", Value: cur.MaxAgentRounds},
 				{Name: "compact_budget_chars", Label: "周期压缩预算字符阈值 (20000~600000)", Type: "number", Value: cur.CompactBudgetChars},
 				{Name: "enable_prompt_cache_key", Label: "启用 prompt_cache_key 与提示词前缀缓存路由", Type: "boolean", Value: cur.EnablePromptCacheKey},
 				{Name: "default_temperature", Label: "全局默认温度覆盖（留空跟随用户设置，范围 0~2）", Type: "text", Value: tempStr, Placeholder: "例如 0.3"},
-				{Name: "disabled_tools", Label: "全局禁用工具名（逗号分隔，如 collab_post_message）", Type: "text", Value: disabledStr, Placeholder: "留空表示全部按用户百宝箱状态启用"},
+				{Name: "disabled_tools", Label: "全局禁用工具名（逗号分隔，如 collab_post_message）", Type: "text", Value: disabledStr, Placeholder: "留空表示全部按用户工具安装状态启用"},
 			}
 			return map[string]any{
 				"ok":          true,
@@ -212,7 +251,11 @@ func (s *Server) handleHolosRuntimeConfigAction(panelID, actionID, itemID string
 		case "save_assistant_cfg":
 			cur := mgr.Assistant()
 			if v, ok := extraString(extra, "system_prompt_override"); ok {
-				cur.SystemPromptOverride = v
+				if strings.TrimSpace(v) == strings.TrimSpace(ai.DefaultAssistantSystemPromptReference()) {
+					cur.SystemPromptOverride = ""
+				} else {
+					cur.SystemPromptOverride = v
+				}
 			}
 			if v, ok := extraString(extra, "tool_usage_guide"); ok {
 				cur.ToolUsageGuide = v
@@ -269,10 +312,16 @@ func (s *Server) handleHolosRuntimeConfigAction(panelID, actionID, itemID string
 		switch actionID {
 		case "get_teaching_cfg":
 			cur := mgr.Teaching()
+			defCoord := teaching.DefaultCoordinatorPromptReference()
+			defSub := teaching.DefaultSubAgentPromptReference()
+			defSync := teaching.DefaultCoordinatorSyncPromptReference()
 			fields := []monitor.PanelActionField{
-				{Name: "coordinator_prompt", Label: "总控规划智能体附加/覆写提示词（留空用内置默认）", Type: "textarea", Value: cur.CoordinatorPrompt, Placeholder: "管理大纲规划、课时分配与跨分讲统筹策略"},
-				{Name: "subagent_prompt", Label: "分讲授课子智能体附加/覆写提示词（留空用内置默认）", Type: "textarea", Value: cur.SubAgentPrompt, Placeholder: "管理单讲授课风格、测验联动与汇报触发策略"},
-				{Name: "coordinator_sync_prompt", Label: "分讲汇报后总控自动同步提示词（留空用内置默认）", Type: "textarea", Value: cur.CoordinatorSyncPrompt, Placeholder: "指导总控收到汇报/结课交接后如何更新后续学习计划"},
+				{Name: "default_coordinator_prompt_ref", Label: "内置默认：总控规划智能体提示词（只读）", Type: "textarea", Value: defCoord},
+				{Name: "coordinator_prompt", Label: "总控规划智能体附加/修改提示词（留空或与默认相同则使用内置默认）", Type: "textarea", Value: firstNonEmpty(cur.CoordinatorPrompt, defCoord)},
+				{Name: "default_subagent_prompt_ref", Label: "内置默认：分讲授课子智能体提示词（只读）", Type: "textarea", Value: defSub},
+				{Name: "subagent_prompt", Label: "分讲授课子智能体附加/修改提示词（留空或与默认相同则使用内置默认）", Type: "textarea", Value: firstNonEmpty(cur.SubAgentPrompt, defSub)},
+				{Name: "default_sync_prompt_ref", Label: "内置默认：总控自动同步提示词（只读）", Type: "textarea", Value: defSync},
+				{Name: "coordinator_sync_prompt", Label: "分讲汇报后总控自动同步提示词（留空或与默认相同则使用内置默认）", Type: "textarea", Value: firstNonEmpty(cur.CoordinatorSyncPrompt, defSync)},
 				{Name: "max_rounds", Label: "授课对话最大工具轮数 (2~48)", Type: "number", Value: cur.MaxRounds},
 				{Name: "sync_max_rounds", Label: "总控同步最大工具轮数 (1~24)", Type: "number", Value: cur.SyncMaxRounds},
 				{Name: "auto_sync_on_report", Label: "分讲子智能体汇报时自动触发总控同步", Type: "boolean", Value: cur.AutoSyncOnReport},
@@ -289,13 +338,25 @@ func (s *Server) handleHolosRuntimeConfigAction(panelID, actionID, itemID string
 		case "save_teaching_cfg":
 			cur := mgr.Teaching()
 			if v, ok := extraString(extra, "coordinator_prompt"); ok {
-				cur.CoordinatorPrompt = v
+				if strings.TrimSpace(v) == strings.TrimSpace(teaching.DefaultCoordinatorPromptReference()) {
+					cur.CoordinatorPrompt = ""
+				} else {
+					cur.CoordinatorPrompt = v
+				}
 			}
 			if v, ok := extraString(extra, "subagent_prompt"); ok {
-				cur.SubAgentPrompt = v
+				if strings.TrimSpace(v) == strings.TrimSpace(teaching.DefaultSubAgentPromptReference()) {
+					cur.SubAgentPrompt = ""
+				} else {
+					cur.SubAgentPrompt = v
+				}
 			}
 			if v, ok := extraString(extra, "coordinator_sync_prompt"); ok {
-				cur.CoordinatorSyncPrompt = v
+				if strings.TrimSpace(v) == strings.TrimSpace(teaching.DefaultCoordinatorSyncPromptReference()) {
+					cur.CoordinatorSyncPrompt = ""
+				} else {
+					cur.CoordinatorSyncPrompt = v
+				}
 			}
 			if v, ok := extraInt(extra, "max_rounds"); ok {
 				cur.MaxRounds = v
@@ -383,6 +444,71 @@ func (s *Server) handleHolosRuntimeConfigAction(panelID, actionID, itemID string
 				s.holosCtrl.SyncNow()
 			}
 			return map[string]any{"ok": true, "message": "程序内部运行参数已恢复默认值", "config": saved}, http.StatusOK, nil
+		}
+
+	case "official_ai_cfg":
+		switch actionID {
+		case "get_official_ai_cfg":
+			cur := mgr.OfficialAI()
+			masked := ""
+			if s.authSvc != nil && cur.APIKeyEnc != "" {
+				masked = auth.MaskAPIKey(s.authSvc.DecryptSecret(cur.APIKeyEnc))
+			}
+			fields := []monitor.PanelActionField{
+				{Name: "enabled", Label: "启用官方 AI 接口供给（向明辨/哲思/笃行会员开放）", Type: "boolean", Value: cur.Enabled},
+				{Name: "provider", Label: "厂商标识（如 openai / deepseek / gemini / groq / openrouter）", Type: "text", Value: cur.Provider},
+				{Name: "base_url", Label: "OpenAI 兼容接口 Base URL（例如 https://api.groq.com/openai/v1）", Type: "text", Value: cur.BaseURL},
+				{Name: "api_key", Label: fmt.Sprintf("API Key（当前：%s；留空则保留原密钥）", firstNonEmpty(masked, "未配置")), Type: "text", Value: "", Placeholder: "输入新密钥以更新，留空保留原密钥"},
+				{Name: "models", Label: "可用模型列表（逗号分隔）", Type: "text", Value: strings.Join(cur.Models, ", "), Placeholder: "例如 gemini-2.5-flash, llama-3.3-70b-versatile"},
+				{Name: "default_model", Label: "默认模型 ID", Type: "text", Value: cur.DefaultModel},
+				{Name: "thinking_level", Label: "默认思考等级（auto/off/low/medium/high）", Type: "text", Value: cur.ThinkingLevel},
+				{Name: "base_daily_tokens", Label: "1 倍每日额度定义（tokens；明辨=1×、哲思=2×、笃行=5×）", Type: "number", Value: cur.BaseDailyTokens},
+			}
+			return map[string]any{
+				"ok":          true,
+				"title":       "官方 AI 接口与会员额度配置",
+				"save_action": "save_official_ai_cfg",
+				"fields":      fields,
+			}, http.StatusOK, nil
+
+		case "save_official_ai_cfg":
+			cur := mgr.OfficialAI()
+			if v, ok := extraBool(extra, "enabled"); ok {
+				cur.Enabled = v
+			}
+			if v, ok := extraString(extra, "provider"); ok {
+				cur.Provider = v
+			}
+			if v, ok := extraString(extra, "base_url"); ok {
+				cur.BaseURL = v
+			}
+			if v, ok := extraString(extra, "api_key"); ok {
+				k := strings.TrimSpace(v)
+				if k != "" && !strings.Contains(k, "****") && s.authSvc != nil {
+					if enc, err := s.authSvc.EncryptSecret(k); err == nil {
+						cur.APIKeyEnc = enc
+					}
+				}
+			}
+			if v, ok := extraString(extra, "models"); ok {
+				cur.Models = splitCommaList(v)
+			}
+			if v, ok := extraString(extra, "default_model"); ok {
+				cur.DefaultModel = strings.TrimSpace(v)
+			}
+			if v, ok := extraString(extra, "thinking_level"); ok {
+				cur.ThinkingLevel = strings.TrimSpace(v)
+			}
+			if v, ok := extraInt(extra, "base_daily_tokens"); ok && v >= 100 {
+				cur.BaseDailyTokens = int64(v)
+			}
+			if _, err := mgr.SetOfficialAI(cur, actor); err != nil {
+				return nil, http.StatusInternalServerError, err
+			}
+			if s.holosCtrl != nil {
+				s.holosCtrl.SyncNow()
+			}
+			return map[string]any{"ok": true, "message": "官方 AI 接口配置已保存并实时生效"}, http.StatusOK, nil
 		}
 	}
 

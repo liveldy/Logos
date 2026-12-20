@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Brain,
@@ -8,11 +8,15 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Download,
+  ExternalLink,
   FileText,
   Globe,
   GraduationCap,
   HardDriveDownload,
+  History,
   IdCard,
+  LayoutGrid,
+  List as ListIcon,
   Package,
   PenTool,
   RefreshCw,
@@ -25,6 +29,7 @@ import { IS_PORTABLE_EDITION } from '../config/edition';
 import { useI18n } from '../i18n';
 import { getCanonicalToolName } from '../toolbox/toolNames';
 import { CloudUser, LocalToolboxPackageStatus, ToolboxCatalogItem, ToolWorkbenchTab } from '../types';
+import { claimContextMenu, registerContextMenu } from '../utils/contextMenuBus';
 
 interface Props {
   cloudUser: CloudUser | null;
@@ -39,34 +44,38 @@ interface Props {
   onRequireAuth?: () => void;
 }
 
-function getToolIcon(id: string) {
+const VIEW_MODE_KEY = 'logos_workbench_view_mode_v1';
+
+function getToolIcon(id: string, size = 18) {
   switch (id) {
     case 'doc_convert':
-      return <FileText size={18} />;
+      return <FileText size={size} />;
     case 'diagram_render':
-      return <PenTool size={18} />;
+      return <PenTool size={size} />;
     case 'meta_search':
-      return <Globe size={18} />;
+      return <Globe size={size} />;
     case 'calculator':
-      return <Calculator size={18} />;
+      return <Calculator size={size} />;
     case 'planner':
-      return <CalendarDays size={18} />;
+      return <CalendarDays size={size} />;
     case 'scheduler':
-      return <CalendarClock size={18} />;
+      return <CalendarClock size={size} />;
     case 'infovault':
-      return <IdCard size={18} />;
+      return <IdCard size={size} />;
     case 'resume':
-      return <ScrollText size={18} />;
+      return <ScrollText size={size} />;
     case 'quiz':
-      return <ClipboardCheck size={18} />;
+      return <ClipboardCheck size={size} />;
     case 'memory':
-      return <Brain size={18} />;
+      return <Brain size={size} />;
     case 'teaching':
-      return <GraduationCap size={18} />;
+      return <GraduationCap size={size} />;
     case 'collab':
-      return <Users size={18} />;
+      return <Users size={size} />;
+    case 'history':
+      return <History size={size} />;
     default:
-      return <Package size={18} />;
+      return <Package size={size} />;
   }
 }
 
@@ -92,16 +101,66 @@ export const ToolboxPanel: React.FC<Props> = ({
   const { tx, lang } = useI18n();
   const [query, setQuery] = useState('');
   const [busyId, setBusyId] = useState<string>('');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
+    try {
+      return localStorage.getItem(VIEW_MODE_KEY) === 'list' ? 'list' : 'grid';
+    } catch {
+      return 'grid';
+    }
+  });
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; item: ToolboxCatalogItem } | null>(null);
+  const touchTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const unregister = registerContextMenu('workbench_tool_ctx', () => setCtxMenu(null));
+    const onWinClick = () => setCtxMenu(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCtxMenu(null);
+    };
+    window.addEventListener('click', onWinClick);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      unregister();
+      window.removeEventListener('click', onWinClick);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, []);
+
+  const changeViewMode = (next: 'grid' | 'list') => {
+    setViewMode(next);
+    try {
+      localStorage.setItem(VIEW_MODE_KEY, next);
+    } catch {}
+  };
 
   const qNorm = query.trim().toLowerCase();
 
   const visibleTools = useMemo(() => {
-    const filtered = catalog.filter((it) => {
+    const historyItem: ToolboxCatalogItem = {
+      id: 'history',
+      name: '调用记录',
+      name_en: 'History',
+      category: 'core',
+      description: '查看工具与自动化任务的执行历史、耗时与调用状态',
+      description_en: 'Inspect execution logs, timing, and statuses for all tools',
+      version: '1.0.0',
+      preset: true,
+      uninstallable: false,
+      installed: true,
+      size_bytes: 0,
+      package_available: true,
+    };
+    const merged = catalog.some((x) => x.id === 'history') ? catalog : [...catalog, historyItem];
+    const filtered = merged.filter((it) => {
       if (IS_PORTABLE_EDITION && it.requires_network) return false;
       if (!qNorm) return true;
       return `${it.id} ${it.name} ${it.name_en} ${it.description} ${it.description_en}`.toLowerCase().includes(qNorm);
     });
-    return filtered.sort((a, b) => Number(b.preset) - Number(a.preset));
+    return filtered.sort((a, b) => {
+      if (a.id === 'history') return 1;
+      if (b.id === 'history') return -1;
+      return Number(b.preset) - Number(a.preset);
+    });
   }, [catalog, qNorm]);
 
   const triggerAction = async (item: ToolboxCatalogItem) => {
@@ -122,41 +181,121 @@ export const ToolboxPanel: React.FC<Props> = ({
     }
   };
 
+  const openMenuAt = (cx: number, cy: number, item: ToolboxCatalogItem) => {
+    claimContextMenu('workbench_tool_ctx');
+    const menuW = 196;
+    const menuH = 210;
+    setCtxMenu({
+      x: Math.min(cx, Math.max(8, window.innerWidth - menuW - 8)),
+      y: Math.min(cy, Math.max(8, window.innerHeight - menuH - 8)),
+      item,
+    });
+  };
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 16 }}>
-      {/* Search + Refresh bar without inner header title */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          flexWrap: 'wrap',
-        }}
-      >
-        <div style={{ position: 'relative', flex: 1, minWidth: 180 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingBottom: 20 }}>
+      {/* Slim search + view switcher + refresh bar */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ position: 'relative', flex: 1, minWidth: 160 }}>
           <Search
             size={14}
             style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-faint)' }}
           />
           <input
             className="input"
-            style={{ paddingLeft: 30 }}
-            placeholder={tx('搜索工具名称或功能…', 'Search tools...')}
+            style={{ paddingLeft: 30, height: 34 }}
+            placeholder={tx('搜索工具…', 'Search tools...')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        <button type="button" className="btn btn-sm" disabled={loading} onClick={onRefresh}>
-          <RefreshCw size={13} className={loading ? 'spin' : ''} /> {tx('刷新', 'Refresh')}
+        <div className="workbench-view-switch" role="group" aria-label={tx('视图切换', 'View mode')}>
+          <button
+            type="button"
+            className={`btn btn-sm btn-icon ${viewMode === 'grid' ? 'btn-primary' : 'btn-ghost'}`}
+            onClick={() => changeViewMode('grid')}
+            title={tx('网格视图', 'Grid View')}
+            aria-label={tx('网格视图', 'Grid View')}
+          >
+            <LayoutGrid size={14} />
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm btn-icon ${viewMode === 'list' ? 'btn-primary' : 'btn-ghost'}`}
+            onClick={() => changeViewMode('list')}
+            title={tx('列表视图', 'List View')}
+            aria-label={tx('列表视图', 'List View')}
+          >
+            <ListIcon size={14} />
+          </button>
+        </div>
+        <button type="button" className="btn btn-sm btn-icon" style={{ height: 34, width: 34 }} disabled={loading} onClick={onRefresh} title={tx('刷新工具列表', 'Refresh')} aria-label={tx('刷新', 'Refresh')}>
+          <RefreshCw size={14} className={loading ? 'spin' : ''} />
         </button>
       </div>
 
-      {/* Unified flat list of all tools */}
       {visibleTools.length === 0 ? (
         <div className="msg-bubble" style={{ alignSelf: 'stretch', textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>
-          {tx('未找到匹配的工具模块', 'No matching tool found')}
+          {tx('未找到匹配的工具', 'No matching tool found')}
+        </div>
+      ) : viewMode === 'grid' ? (
+        /* Grid view: ONLY icon and tool name; right-click or long-press opens actions */
+        <div className="wb-home-grid">
+          {visibleTools.map((it) => {
+            const busy = busyId === it.id;
+            const title = getCanonicalToolName(it.id, lang);
+            return (
+              <button
+                key={it.id}
+                type="button"
+                className={`wb-grid-tile ${it.installed ? 'is-installed' : 'is-uninstalled'}`}
+                onClick={() => {
+                  if (busy) return;
+                  if (it.installed) {
+                    onOpenTool(it.id as ToolWorkbenchTab);
+                  } else {
+                    void triggerAction(it);
+                  }
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  openMenuAt(e.clientX, e.clientY, it);
+                }}
+                onTouchStart={(e) => {
+                  if (e.touches.length !== 1) return;
+                  const t = e.touches[0];
+                  const cx = t.clientX;
+                  const cy = t.clientY;
+                  if (touchTimerRef.current) window.clearTimeout(touchTimerRef.current);
+                  touchTimerRef.current = window.setTimeout(() => {
+                    touchTimerRef.current = null;
+                    openMenuAt(cx, cy, it);
+                  }, 520);
+                }}
+                onTouchMove={() => {
+                  if (touchTimerRef.current) {
+                    window.clearTimeout(touchTimerRef.current);
+                    touchTimerRef.current = null;
+                  }
+                }}
+                onTouchEnd={() => {
+                  if (touchTimerRef.current) {
+                    window.clearTimeout(touchTimerRef.current);
+                    touchTimerRef.current = null;
+                  }
+                }}
+              >
+                <span className={`wb-grid-icon ${it.installed ? 'is-active' : ''}`}>
+                  {busy ? <RefreshCw size={24} className="spin" /> : getToolIcon(it.id, 24)}
+                </span>
+                <span className="wb-grid-label">{title}</span>
+              </button>
+            );
+          })}
         </div>
       ) : (
+        /* Detailed list view */
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {visibleTools.map((it) => {
             const busy = busyId === it.id;
@@ -184,8 +323,13 @@ export const ToolboxPanel: React.FC<Props> = ({
                   flexWrap: 'wrap',
                   borderColor: !it.preset && it.installed ? 'var(--accent)' : undefined,
                 }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  openMenuAt(e.clientX, e.clientY, it);
+                }}
               >
-                <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', flex: '1 1 280px', minWidth: 0 }}>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', flex: '1 1 260px', minWidth: 0 }}>
                   <div
                     style={{
                       width: 34,
@@ -236,7 +380,7 @@ export const ToolboxPanel: React.FC<Props> = ({
                       type="button"
                       className="btn btn-sm"
                       onClick={() => onOpenDocs(it)}
-                      title={it.doc_title || tx('前往共享区查看官方说明文档', 'Open official documentation in Shared Zone')}
+                      title={it.doc_title || tx('查看说明文档', 'Open documentation')}
                     >
                       <BookOpen size={13} /> {tx('说明文档', 'Docs')}
                     </button>
@@ -278,6 +422,66 @@ export const ToolboxPanel: React.FC<Props> = ({
           })}
         </div>
       )}
+
+      {ctxMenu && (() => {
+        const it = ctxMenu.item;
+        const busy = busyId === it.id;
+        return (
+          <div
+            className="doc-ctx-menu"
+            style={{ position: 'fixed', left: ctxMenu.x, top: ctxMenu.y, zIndex: 1300, minWidth: 186 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ padding: '6px 10px', fontSize: 11.5, fontWeight: 600, color: 'var(--text-muted)' }}>
+              {getCanonicalToolName(it.id, lang)} <span className="mono" style={{ opacity: 0.7 }}>v{it.version}</span>
+            </div>
+            <div className="doc-ctx-sep" />
+            {it.installed && (
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => {
+                  setCtxMenu(null);
+                  onOpenTool(it.id as ToolWorkbenchTab);
+                }}
+              >
+                <span className="doc-ctx-item-left"><ExternalLink size={13} /> {tx('启动工具', 'Open Tool')}</span>
+              </button>
+            )}
+            {!IS_PORTABLE_EDITION && it.doc_slug && onOpenDocs && (
+              <button
+                type="button"
+                className="doc-ctx-item"
+                onClick={() => {
+                  setCtxMenu(null);
+                  onOpenDocs(it);
+                }}
+              >
+                <span className="doc-ctx-item-left"><BookOpen size={13} /> {tx('查看说明文档', 'View Docs')}</span>
+              </button>
+            )}
+            {!it.preset && (
+              <button
+                type="button"
+                className="doc-ctx-item"
+                disabled={busy}
+                style={it.installed ? { color: 'var(--danger)' } : undefined}
+                onClick={() => {
+                  setCtxMenu(null);
+                  void triggerAction(it);
+                }}
+              >
+                <span className="doc-ctx-item-left">
+                  {it.installed ? <Trash2 size={13} /> : <Download size={13} />}
+                  {it.installed
+                    ? IS_PORTABLE_EDITION ? tx('禁用工具', 'Disable') : tx('卸载工具', 'Uninstall')
+                    : IS_PORTABLE_EDITION ? tx('启用工具', 'Enable') : tx('安装并加载', 'Install')}
+                </span>
+              </button>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 };

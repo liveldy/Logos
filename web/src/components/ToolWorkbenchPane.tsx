@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
+  ArrowLeft,
   ArrowLeftRight,
   Brain,
   Calculator,
@@ -1405,110 +1406,19 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
 
   return (
     <div className="tool-workbench">
-      <div className="tool-tabs">
-        <button
-          className={`btn btn-sm ${activeTab === 'doc_convert' ? 'btn-primary' : ''}`}
-          onClick={() => onTabChange('doc_convert')}
-        >
-          <FileText size={14} /> {getCanonicalToolName('doc_convert', lang)}
-        </button>
-        <button
-          className={`btn btn-sm ${activeTab === 'meta_search' ? 'btn-primary' : ''}`}
-          onClick={() => onTabChange('meta_search')}
-        >
-          <Globe size={14} /> {getCanonicalToolName('meta_search', lang)}
-        </button>
-        <button
-          className={`btn btn-sm ${activeTab === 'diagram_render' ? 'btn-primary' : ''}`}
-          onClick={() => onTabChange('diagram_render')}
-        >
-          <PenTool size={14} /> {getCanonicalToolName('diagram_render', lang)}
-        </button>
-        {workbenchTools.calculator && (
+      {activeTab !== 'toolbox' && (
+        <div className="wb-active-topbar">
           <button
-            className={`btn btn-sm ${activeTab === 'calculator' ? 'btn-primary' : ''}`}
-            onClick={() => onTabChange('calculator')}
+            type="button"
+            className="btn btn-sm"
+            onClick={() => onTabChange('toolbox')}
+            aria-label={tx('返回工作台', 'Back to Workbench')}
           >
-            <Calculator size={14} /> {getCanonicalToolName('calculator', lang)}
+            <ArrowLeft size={14} /> {tx('工作台', 'Workbench')}
           </button>
-        )}
-        {workbenchTools.planner && (
-          <button
-            className={`btn btn-sm ${activeTab === 'planner' ? 'btn-primary' : ''}`}
-            onClick={() => onTabChange('planner')}
-          >
-            <CalendarDays size={14} /> {getCanonicalToolName('planner', lang)}
-          </button>
-        )}
-        {workbenchTools.scheduler && (
-          <button
-            className={`btn btn-sm ${activeTab === 'scheduler' ? 'btn-primary' : ''}`}
-            onClick={() => onTabChange('scheduler')}
-          >
-            <CalendarClock size={14} /> {getCanonicalToolName('scheduler', lang)}
-          </button>
-        )}
-        {workbenchTools.infovault && (
-          <button
-            className={`btn btn-sm ${activeTab === 'infovault' ? 'btn-primary' : ''}`}
-            onClick={() => onTabChange('infovault')}
-          >
-            <IdCard size={14} /> {getCanonicalToolName('infovault', lang)}
-          </button>
-        )}
-        {workbenchTools.resume && (
-          <button
-            className={`btn btn-sm ${activeTab === 'resume' ? 'btn-primary' : ''}`}
-            onClick={() => onTabChange('resume')}
-          >
-            <ScrollText size={14} /> {getCanonicalToolName('resume', lang)}
-          </button>
-        )}
-        {workbenchTools.quiz && (
-          <button
-            className={`btn btn-sm ${activeTab === 'quiz' ? 'btn-primary' : ''}`}
-            onClick={() => onTabChange('quiz')}
-          >
-            <ClipboardCheck size={14} /> {getCanonicalToolName('quiz', lang)}
-          </button>
-        )}
-        {workbenchTools.memory && (
-          <button
-            className={`btn btn-sm ${activeTab === 'memory' ? 'btn-primary' : ''}`}
-            onClick={() => onTabChange('memory')}
-          >
-            <Brain size={14} /> {getCanonicalToolName('memory', lang)}
-          </button>
-        )}
-        {!IS_PORTABLE_EDITION && workbenchTools.teaching && (
-          <button
-            className={`btn btn-sm ${activeTab === 'teaching' ? 'btn-primary' : ''}`}
-            onClick={() => onTabChange('teaching')}
-          >
-            <GraduationCap size={14} /> {getCanonicalToolName('teaching', lang)}
-          </button>
-        )}
-        {!IS_PORTABLE_EDITION && workbenchTools.collab && (
-          <button
-            className={`btn btn-sm ${activeTab === 'collab' ? 'btn-primary' : ''}`}
-            onClick={() => onTabChange('collab')}
-          >
-            <Users size={14} /> {getCanonicalToolName('collab', lang)}
-          </button>
-        )}
-        <button
-          className={`btn btn-sm ${activeTab === 'toolbox' ? 'btn-primary' : ''}`}
-          onClick={() => onTabChange('toolbox')}
-        >
-          <Package size={14} /> {getCanonicalToolName('toolbox', lang)}
-        </button>
-        <button
-          className={`btn btn-sm ${activeTab === 'history' ? 'btn-primary' : ''}`}
-          onClick={() => onTabChange('history')}
-        >
-          <History size={14} /> {getCanonicalToolName('history', lang)}
-        </button>
-      </div>
+          <span className="wb-active-title">{getCanonicalToolName(activeTab, lang)}</span>
+        </div>
+      )}
 
       <div className="tool-body">
         {activeTab === 'doc_convert' && (
@@ -2359,6 +2269,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
               ownerKey,
               cloudUser,
               onSendToAssistant,
+              onCreateDocFromTool,
               onOpenResume: workbenchTools.resume ? () => onTabChange('resume') : undefined,
             }}
           />

@@ -42,6 +42,7 @@ import { api, downloadUrlAsFile, getDefaultServerUrl } from '../api';
 import { formatCooldownRemaining, parseLockError } from '../services/localLock';
 import { CloudStorageDoc, CloudStorageFile, CloudStorageOverview, CloudUser } from '../types';
 import { taskStatus } from '../utils/taskStatus';
+import { claimContextMenu, registerContextMenu } from '../utils/contextMenuBus';
 import { CustomSelect } from './CustomSelect';
 import { useDialog } from './DialogContext';
 import { useFilePreview } from './FilePreviewModal';
@@ -182,6 +183,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
 
   useEffect(() => {
     if (!ctxMenu) return;
+    const unregister = registerContextMenu('rv_file_ctx', () => setCtxMenu(null));
     const closeOnMouse = (ev: MouseEvent) => {
       if (ctxMenuRef.current?.contains(ev.target as Node)) return;
       setCtxMenu(null);
@@ -192,6 +194,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
     window.addEventListener('mousedown', closeOnMouse);
     window.addEventListener('keydown', closeOnKey);
     return () => {
+      unregister();
       window.removeEventListener('mousedown', closeOnMouse);
       window.removeEventListener('keydown', closeOnKey);
     };
@@ -524,6 +527,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
   const openFileMenuAt = (e: React.MouseEvent, item: CloudStorageFile | null) => {
     e.preventDefault();
     e.stopPropagation();
+    claimContextMenu('rv_file_ctx');
     const x = Math.min(e.clientX, Math.max(8, window.innerWidth - 236));
     const y = Math.min(e.clientY, Math.max(8, window.innerHeight - 310));
     setCtxMenu({ x, y, item });

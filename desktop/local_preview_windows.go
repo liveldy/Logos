@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"fmt"
 	"mime"
 	"os"
@@ -263,5 +264,50 @@ func (a *App) PickLocalPreviewFile() (map[string]any, error) {
 		"mimeType":  detectPreviewMimeType(selected),
 		"sizeBytes": st.Size(),
 		"url":       "/__local_preview/" + tok,
+	}, nil
+}
+
+// PickImageDataURL opens the crash-safe native Win32 file dialog for InfoVault/Resume image uploads,
+// avoiding WebView2 <input type="file"> crashes on Windows Desktop.
+func (a *App) PickImageDataURL() (map[string]any, error) {
+	selected, cancelled, err := openNativePreviewFileDialog()
+	a.notifyMu.Lock()
+	tm := a.tray
+	a.notifyMu.Unlock()
+	var trayHwnd uintptr
+	if tm != nil {
+		tm.mu.Lock()
+		trayHwnd = tm.hwnd
+		tm.mu.Unlock()
+	}
+	if mainHwnd := findProcessMainWindow(trayHwnd); mainHwnd != 0 {
+		_, _, _ = procSetForegroundWin.Call(mainHwnd)
+	}
+	if err != nil {
+		return map[string]any{"cancelled": true, "error": err.Error()}, nil
+	}
+	if cancelled || strings.TrimSpace(selected) == "" {
+		return map[string]any{"cancelled": true}, nil
+	}
+	st, stErr := os.Stat(selected)
+	if stErr != nil || st.IsDir() {
+		return map[string]any{"cancelled": true}, nil
+	}
+	if st.Size() > 5*1024*1024 {
+		return map[string]any{"cancelled": false, "error": "图片大小请控制在 5MB 以内"}, nil
+	}
+	mimeType := detectPreviewMimeType(selected)
+	if !strings.HasPrefix(strings.ToLower(mimeType), "image/") {
+		return map[string]any{"cancelled": false, "error": "请选择图片文件（PNG/JPG/WEBP/GIF/BMP）"}, nil
+	}
+	raw, rErr := os.ReadFile(selected)
+	if rErr != nil {
+		return map[string]any{"cancelled": false, "error": rErr.Error()}, nil
+	}
+	return map[string]any{
+		"cancelled": false,
+		"filename":  filepath.Base(selected),
+		"mimeType":  mimeType,
+		"dataUrl":   "data:" + mimeType + ";base64," + base64.StdEncoding.EncodeToString(raw),
 	}, nil
 }

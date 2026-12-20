@@ -320,7 +320,22 @@ func (s *Server) handleTeachingGeneratePlan(w http.ResponseWriter, r *http.Reque
 		LLM       *ai.LLMOverride `json:"llm,omitempty"`
 	}
 	_ = json.NewDecoder(io.LimitReader(r.Body, 512<<10)).Decode(&body)
-	eff := s.resolveLLMWithOverride(uid, body.LLM)
+	var eff auth.ResolvedLLM
+	if s.isOfficialRequest(body.LLM) {
+		var oErr error
+		eff, _, oErr = s.resolveOfficialLLMForUser(uid, body.LLM.Model, body.LLM.ThinkingLevel)
+		if oErr != nil {
+			writeErr(w, http.StatusForbidden, oErr.Error())
+			return
+		}
+		body.LLM.Provider = eff.Provider
+		body.LLM.BaseURL = eff.BaseURL
+		body.LLM.APIKey = eff.APIKey
+		body.LLM.Model = eff.Model
+		body.LLM.ThinkingLevel = eff.ThinkingLevel
+	} else {
+		eff = s.resolveLLMWithOverride(uid, body.LLM)
+	}
 	if err := s.authSvc.CheckAndConsumeToolCall(uid, "teaching_plan"); err != nil {
 		writeErr(w, 429, err.Error())
 		return
@@ -405,7 +420,22 @@ func (s *Server) handleTeachingAITurn(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 429, err.Error())
 		return
 	}
-	eff := s.resolveLLMWithOverride(uid, body.LLM)
+	var eff auth.ResolvedLLM
+	if s.isOfficialRequest(body.LLM) {
+		var oErr error
+		eff, _, oErr = s.resolveOfficialLLMForUser(uid, body.LLM.Model, body.LLM.ThinkingLevel)
+		if oErr != nil {
+			writeErr(w, http.StatusForbidden, oErr.Error())
+			return
+		}
+		body.LLM.Provider = eff.Provider
+		body.LLM.BaseURL = eff.BaseURL
+		body.LLM.APIKey = eff.APIKey
+		body.LLM.Model = eff.Model
+		body.LLM.ThinkingLevel = eff.ThinkingLevel
+	} else {
+		eff = s.resolveLLMWithOverride(uid, body.LLM)
+	}
 	courseID := r.PathValue("id")
 	runJSONWithKeepalive(w, r, func() (map[string]any, error) {
 		msg, quizDoc, err := s.teachSvc.InvokeAITutor(r.Context(), uid, courseID, eff, body.Action, body.LessonID, body.Prompt)
@@ -456,7 +486,22 @@ func (s *Server) handleTeachingAITurnStream(w http.ResponseWriter, r *http.Reque
 		writeErr(w, 429, err.Error())
 		return
 	}
-	eff := s.resolveLLMWithOverride(uid, body.LLM)
+	var eff auth.ResolvedLLM
+	if s.isOfficialRequest(body.LLM) {
+		var oErr error
+		eff, _, oErr = s.resolveOfficialLLMForUser(uid, body.LLM.Model, body.LLM.ThinkingLevel)
+		if oErr != nil {
+			writeErr(w, http.StatusForbidden, oErr.Error())
+			return
+		}
+		body.LLM.Provider = eff.Provider
+		body.LLM.BaseURL = eff.BaseURL
+		body.LLM.APIKey = eff.APIKey
+		body.LLM.Model = eff.Model
+		body.LLM.ThinkingLevel = eff.ThinkingLevel
+	} else {
+		eff = s.resolveLLMWithOverride(uid, body.LLM)
+	}
 	courseID := r.PathValue("id")
 
 	w.Header().Set("Content-Type", "text/event-stream")

@@ -29,7 +29,9 @@ const HOST_MODULES = [
   { key: 'src/utils/ringtone', file: path.join(webRoot, 'src/utils/ringtone.ts') },
   { key: 'src/utils/schedulerLocal', file: path.join(webRoot, 'src/utils/schedulerLocal.ts') },
   { key: 'src/utils/clipboard', file: path.join(webRoot, 'src/utils/clipboard.ts') },
+  { key: 'src/utils/contextMenuBus', file: path.join(webRoot, 'src/utils/contextMenuBus.ts') },
   { key: 'src/utils/infovaultModel', file: path.join(webRoot, 'src/utils/infovaultModel.ts') },
+  { key: 'src/components/ImageScanCropModal', file: path.join(webRoot, 'src/components/ImageScanCropModal.tsx') },
   { key: 'src/toolbox/toolNames', file: path.join(webRoot, 'src/toolbox/toolNames.ts') },
   { key: 'src/services/localStore', file: path.join(webRoot, 'src/services/localStore.ts') },
 ];

@@ -899,6 +899,14 @@ func (s *Service) aesKey() []byte {
 	return sum[:]
 }
 
+func (s *Service) EncryptSecret(plain string) (string, error) {
+	return s.encryptSecret(plain)
+}
+
+func (s *Service) DecryptSecret(enc string) string {
+	return s.decryptSecret(enc)
+}
+
 func (s *Service) encryptSecret(plain string) (string, error) {
 	plain = strings.TrimSpace(plain)
 	if plain == "" {

@@ -1,7 +1,7 @@
 {
   "name": "logos-web",
   "private": true,
-  "version": "2.1.0",
+  "version": "2.1.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -29,6 +29,7 @@
     "@types/node": "^26.6.11",
     "cmu-pronouncing-dictionary": "^3.0.0",
     "croner": "^11.2.0",
+    "cropperjs": "^1.6.2",
     "function-plot": "^1.25.0",
     "highlight.js": "^11.10.0",
     "jsqr": "^1.4.0",
@@ -39,6 +40,7 @@
     "mermaid": "^11.4.1",
     "nerdamer": "^2.1.0",
     "pdfjs-dist": "^4.10.38",
+    "perfect-freehand": "^1.2.3",
     "pinyin-pro": "^3.29.5",
     "qrcode.react": "^4.2.0",
     "react": "^18.3.1",

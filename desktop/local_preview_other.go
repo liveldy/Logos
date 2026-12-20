@@ -46,3 +46,7 @@ func (a *App) lookupLocalPreviewFile(token string) (string, bool) {
 func (a *App) PickLocalPreviewFile() (map[string]any, error) {
 	return map[string]any{"cancelled": true}, nil
 }
+
+func (a *App) PickImageDataURL() (map[string]any, error) {
+	return map[string]any{"cancelled": true}, nil
+}

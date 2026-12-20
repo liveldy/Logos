@@ -515,7 +515,7 @@ func (a *Assistant) executeSocialOrCollabTool(ctx context.Context, ownerID, name
 
 	if strings.HasPrefix(name, "collab_") {
 		if !wb.Collab {
-			return "", nil, true, fmt.Errorf("当前尚未在「百宝箱」安装「协作圈」工具，请用户先在「工作台 -> 百宝箱」安装或由助手调用 toolbox_install 安装「collab」后再操作")
+			return "", nil, true, fmt.Errorf("当前尚未在「工作台」安装「协作圈」工具，请用户先在「工作台 -> 工作台」安装或由助手调用 toolbox_install 安装「collab」后再操作")
 		}
 		if a.collabMgr == nil {
 			return "", nil, true, fmt.Errorf("协作服务尚未初始化或当前处于未登录模式")

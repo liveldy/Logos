@@ -149,6 +149,11 @@ func (s *Server) SetRuntimeConfig(m *runtimecfg.Manager) {
 	s.runtimeCfg = m
 	if s.assistant != nil {
 		s.assistant.SetRuntimeConfig(m)
+		s.assistant.SetUsageHook(func(ownerID, profileID string, totalTokens int64) {
+			if profileID == OfficialProfileID {
+				s.recordOfficialAIUsage(ownerID, totalTokens)
+			}
+		})
 	}
 	if s.teachSvc != nil {
 		s.teachSvc.SetRuntimeConfig(m)
@@ -227,7 +232,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.1.0"
+const CurrentAppVersion = "2.1.1"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -333,6 +338,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/tools/doc_convert/jobs/{id}", s.handleGetConvertJob)
 	mux.HandleFunc("POST /api/tools/doc_convert/jobs/{id}/cancel", s.handleCancelConvertJob)
 	mux.HandleFunc("POST /api/tools/calculator/eval", s.handleCalculatorEval)
+	mux.HandleFunc("POST /api/tools/handwriting/recognize", s.handleHandwritingRecognize)
+	mux.HandleFunc("GET /api/official-ai/status", s.handleGetOfficialAIStatus)
 	mux.HandleFunc("GET /api/toolbox/catalog", s.handleToolboxCatalog)
 	mux.HandleFunc("POST /api/toolbox/install", s.handleToolboxInstall)
 	mux.HandleFunc("POST /api/toolbox/uninstall", s.handleToolboxUninstall)
@@ -392,6 +399,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/infovault/password", s.handleSetInfoVaultPassword)
 	mux.HandleFunc("DELETE /api/infovault/password", s.handleRemoveInfoVaultPassword)
 	mux.HandleFunc("POST /api/infovault/lock", s.handleLockInfoVault)
+	mux.HandleFunc("POST /api/infovault/live-api", s.handleInfoVaultLiveAPI)
 	mux.HandleFunc("GET /api/holos/app-center", s.handleHolosAppCenter)
 	mux.HandleFunc("POST /api/holos/actions", s.handleHolosAction)
 	mux.HandleFunc("GET /api/holos/configs/{key}", s.handleHolosGetRuntimeConfig)
@@ -1768,7 +1776,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.4.0"
+	portableVer := "1.4.1"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1777,7 +1785,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 修复移动端助手消息按钮无法复制的问题，增加多层剪贴板兼容回退\n2. 新增界面简化设置（桌面端与移动端按账号独立同步，互不干扰）：支持【文档区内部菜单】（含【仅在空白区可用】）、【知识库目录顶部菜单】、【文档区顶部菜单】与【助手模型选择】\n3. 知识库目录空白区新增右键/移动端长按菜单，支持快速新建常规/计划表/简历文档、书籍、合集与目录操作\n4. 打开大型文档或慢网络加载时显示与启动动画一致的半透明全遮罩加载界面\n5. 修复 AI 助手高费用与低缓存命中率根因：静态化系统提示词并按周期压缩历史、隔离触发技能指令与增加 prompt_cache_key / cache_control 路由提示\n6. 共享区新增点赞功能及按时间/浏览/下载（含导出 PDF 与移入知识库）/分享/点赞排序\n7. 百宝箱工具依赖名统一中文化并移除多余的「需联网」标签，工作台顶栏标签与百宝箱列表名称全局统一\n8. 新增可安装百宝箱工具「信息匣」（v1.0.0）：支持自定义标签与分栏、编辑/浏览快拷模式、证件图片与分项复制、密码锁、简历工具一键填充及助手工具接口\n9. 互动测验新增「清空」页面按钮并修复「已导入试题：」来源显示异常\n10. 新增 Holos 回调配置面板：支持实时管理 Logos 助手智能体、教学工具智能体与程序内部参数配置",
+		"changelog":               "1. Holos 回调管理面板改为直接展示并预填程序内部真实默认提示词（助手、教学总控、分讲子智能体与同步指令），不再为空白覆写\n2. 工作台主页面重构：移除顶部横向工具栏与「百宝箱」字样，工具目录与调用记录统一集成于工作台首页，支持列表与仅图标名称的网格视图及右键/长按菜单\n3. 新增全局右键/长按菜单互斥总线，任意新菜单打开时自动关闭所有已展开菜单\n4. 修复信息匣选择图片闪退问题（改用原生 Win32 对话框），内置相机拍摄扫描与 cropperjs 裁切/旋转/黑白增强处理\n5. 信息匣升级：支持拖动与上下调序、多种字段类型（文本/日期/数字/货币/号码/邮箱/链接/多行/即时接口，不新增密码类型）、按栏生成 PNG 信息卡及单栏文档/全量书籍 Markdown 导出\n6. 信息匣新增即时接口字段（Wise/PayPal/Stripe/自定义 JSON），通过防 SSRF 服务端代理安全查询实时数据\n7. 新增全局输入法体系（字母/公式/手写/系统默认），支持按区域配置默认输入法、自动弹出与即时切换，并基于 perfect-freehand 与 Pix2Text/RapidOCR 实现跨端手写识别（文字/英文/公式）\n8. 新增「官方 AI 接口」提供商，由 Holos 回调配置密钥、模型列表与 1 倍日额度基准，助手与教学工具可直接选用\n9. 会员权益新增官方 AI 每日额度：明辨（1×）、哲思（2×）、笃行（5×），支持在 Holos 管理端动态调整基准值",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,
@@ -3732,7 +3740,22 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	eff := s.resolveLLMWithOverride(regUID, req.LLM)
+	var eff auth.ResolvedLLM
+	if s.isOfficialRequest(req.LLM) {
+		var oErr error
+		eff, _, oErr = s.resolveOfficialLLMForUser(regUID, req.LLM.Model, req.LLM.ThinkingLevel)
+		if oErr != nil {
+			writeErr(w, http.StatusForbidden, oErr.Error())
+			return
+		}
+		req.LLM.Provider = eff.Provider
+		req.LLM.BaseURL = eff.BaseURL
+		req.LLM.APIKey = eff.APIKey
+		req.LLM.Model = eff.Model
+		req.LLM.ThinkingLevel = eff.ThinkingLevel
+	} else {
+		eff = s.resolveLLMWithOverride(regUID, req.LLM)
+	}
 	if req.DefaultPolicy == "" {
 		req.DefaultPolicy = eff.DefaultPolicy
 	}
@@ -3771,7 +3794,22 @@ func (s *Server) handleResumeChatRun(w http.ResponseWriter, r *http.Request) {
 		LLM *ai.LLMOverride `json:"llm,omitempty"`
 	}
 	_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req)
-	eff := s.resolveLLMWithOverride(regUID, req.LLM)
+	var eff auth.ResolvedLLM
+	if s.isOfficialRequest(req.LLM) {
+		var oErr error
+		eff, _, oErr = s.resolveOfficialLLMForUser(regUID, req.LLM.Model, req.LLM.ThinkingLevel)
+		if oErr != nil {
+			writeErr(w, http.StatusForbidden, oErr.Error())
+			return
+		}
+		req.LLM.Provider = eff.Provider
+		req.LLM.BaseURL = eff.BaseURL
+		req.LLM.APIKey = eff.APIKey
+		req.LLM.Model = eff.Model
+		req.LLM.ThinkingLevel = eff.ThinkingLevel
+	} else {
+		eff = s.resolveLLMWithOverride(regUID, req.LLM)
+	}
 	llm := hydrateLLMOverride(req.LLM, eff)
 
 	lr, _, err := s.assistant.ResumeSuspendedRun(s.backgroundContext(), wsUID, clientIPFromReq(r), runID, llm)

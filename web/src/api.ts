@@ -2486,6 +2486,48 @@ export const api = {
     await req('/api/infovault/lock', { method: 'POST' });
   },
 
+  async queryInfoVaultLiveAPI(payload: {
+    endpoint: string;
+    method?: 'GET' | 'POST';
+    auth_token?: string;
+    json_path?: string;
+  }): Promise<{ ok: boolean; status: number; value: string; data?: any }> {
+    return req('/api/infovault/live-api', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async getOfficialAIStatus(): Promise<{
+    enabled: boolean;
+    configured: boolean;
+    provider: string;
+    models: string[];
+    default_model: string;
+    thinking_level: string;
+    tier_id: string;
+    tier_name: string;
+    multiplier: number;
+    base_daily_tokens: number;
+    daily_limit_tokens: number;
+    used_tokens: number;
+    remaining_tokens: number;
+    requests_today: number;
+    day_date: string;
+    message?: string;
+  }> {
+    const res = await req<{ ok: boolean; official: any }>('/api/official-ai/status');
+    return res.official;
+  },
+
+  async recognizeHandwriting(imageDataUrl: string, mode: 'auto' | 'text' | 'formula' = 'auto'): Promise<{ ok: boolean; text: string; kind: string }> {
+    return req('/api/tools/handwriting/recognize', {
+      method: 'POST',
+      body: JSON.stringify({ image_data_url: imageDataUrl, mode }),
+      timeoutMs: 45000,
+    });
+  },
+
   async getShareItem(id: string, signal?: AbortSignal): Promise<ShareItem> {
     const res = await req<{ item: ShareItem }>(`/api/share/items/${encodeURIComponent(id)}`, { signal });
     return res.item;
@@ -3417,7 +3459,7 @@ export async function ensureNativeToolboxPackages(toolIds: string[], catalog: To
   if (missing.length === 0) return;
 
   const tidTask = taskStatus.start({
-    title: translateText('下载百宝箱工具模块', 'Download Toolbox Modules'),
+    title: translateText('下载工作台工具模块', 'Download Workbench Tool Modules'),
     detail: translateText(`准备下载 ${missing.length} 个组件…`, `Preparing ${missing.length} modules…`),
     total: missing.length,
     current: 0,
@@ -3444,7 +3486,7 @@ export async function ensureNativeToolboxPackages(toolIds: string[], catalog: To
     }
     taskStatus.finish(tidTask, translateText(`已加载 ${missing.length} 个工具包至本机`, `Loaded ${missing.length} local tool packages`));
   } catch (err: any) {
-    taskStatus.fail(tidTask, err?.message || translateText('百宝箱工具下载失败', 'Toolbox package download failed'));
+    taskStatus.fail(tidTask, err?.message || translateText('工作台工具下载失败', 'Workbench tool download failed'));
     throw err;
   }
 }

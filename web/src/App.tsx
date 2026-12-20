@@ -145,6 +145,7 @@ import { NotificationCenterModal } from './components/NotificationCenterModal';
 import { QrScanAction, QRScannerModal } from './components/QRScannerModal';
 import { ResourceVaultPane } from './components/ResourceVaultPane';
 import { TTSFloatingBar } from './components/LinguisticsOverlay';
+import { GlobalIMEDock } from './components/GlobalIMEDock';
 import { useDialog } from './components/DialogContext';
 import { dispatchOpenFilePreview, FilePreviewProvider } from './components/FilePreviewModal';
 import { WebPreviewProvider } from './components/WebPreviewModal';
@@ -219,7 +220,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     setVisitedPanes((prev) => (prev[centerMode] ? prev : { ...prev, [centerMode]: true }));
   }, [centerMode]);
-  const [toolTab, setToolTab] = useState<ToolWorkbenchTab>('doc_convert');
+  const [toolTab, setToolTab] = useState<ToolWorkbenchTab>('toolbox');
   const [mobilePane, setMobilePane] = useState<'sidebar' | 'center' | 'chat'>(() =>
     parseInitialTab() !== 'kb' ? 'center' : 'sidebar',
   );
@@ -4409,7 +4410,7 @@ export const App: React.FC = () => {
                 onOpenToolWithDoc={(toolId, doc) => {
                   if (toolId === 'quiz') {
                     if (!workbenchTools.quiz) {
-                      dialog.toast('请先在「百宝箱」安装互动测验工具', 'warn');
+                      dialog.toast('请先在「工作台」安装互动测验工具', 'warn');
                       return;
                     }
                     setPrefillTool({ toolId: 'quiz_engine', input: { markdown_content: doc.content, title: doc.title }, nonce: Date.now() });
@@ -4419,7 +4420,7 @@ export const App: React.FC = () => {
                     setToolTab('resume');
                   } else if (toolId === 'planner') {
                     if (!workbenchTools.planner) {
-                      dialog.toast('请先在「百宝箱」安装计划表工具', 'warn');
+                      dialog.toast('请先在「工作台」安装计划表工具', 'warn');
                       return;
                     }
                     setPrefillTool({ toolId: 'planner', input: { doc_id: doc.id, title: doc.title }, nonce: Date.now() });
@@ -4870,6 +4871,14 @@ export const App: React.FC = () => {
         />
       )}
       <TTSFloatingBar accountKey={cloudUser?.id || ''} />
+      <GlobalIMEDock
+        ownerKey={cloudUser?.id || 'guest'}
+        onSavePrefs={(nextIme) => {
+          if (cloudUser?.id) {
+            void api.updateUserSettings({ prefs: { ime_prefs: nextIme } }).catch(() => {});
+          }
+        }}
+      />
       {pendingMdDrop && (
         <MdDropImportModal
           files={pendingMdDrop}

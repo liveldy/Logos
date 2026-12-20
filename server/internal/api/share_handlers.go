@@ -995,7 +995,7 @@ func (s *Server) handleHolosAction(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, resp)
 		return
 	}
-	if req.PanelID == "agent_assistant_cfg" || req.PanelID == "agent_teaching_cfg" || req.PanelID == "app_internal_cfg" {
+	if req.PanelID == "agent_assistant_cfg" || req.PanelID == "agent_teaching_cfg" || req.PanelID == "app_internal_cfg" || req.PanelID == "official_ai_cfg" {
 		resp, status, cErr := s.handleHolosRuntimeConfigAction(req.PanelID, req.ActionID, req.ItemID, extra, actorID, actorName)
 		if cErr != nil {
 			writeErr(w, status, cErr.Error())

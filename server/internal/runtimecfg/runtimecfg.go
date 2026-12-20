@@ -13,7 +13,34 @@ const (
 	MetaKeyAssistantAgent = "runtime_cfg_agent_assistant"
 	MetaKeyTeachingAgent  = "runtime_cfg_agent_teaching"
 	MetaKeyAppInternal    = "runtime_cfg_app_internal"
+	MetaKeyOfficialAI     = "runtime_cfg_official_ai"
 )
+
+// OfficialAIConfig holds the Holos-managed server-side official AI provider & daily 1x quota definition.
+type OfficialAIConfig struct {
+	Enabled         bool     `json:"enabled"`
+	Provider        string   `json:"provider"`
+	BaseURL         string   `json:"base_url"`
+	APIKeyEnc       string   `json:"api_key_enc,omitempty"`
+	Models          []string `json:"models"`
+	DefaultModel    string   `json:"default_model"`
+	ThinkingLevel   string   `json:"thinking_level"`
+	BaseDailyTokens int64    `json:"base_daily_tokens"` // 1x quota unit (default 10000 tokens/day)
+	UpdatedAt       string   `json:"updated_at,omitempty"`
+	UpdatedBy       string   `json:"updated_by,omitempty"`
+}
+
+func DefaultOfficialAIConfig() OfficialAIConfig {
+	return OfficialAIConfig{
+		Enabled:         false,
+		Provider:        "openai",
+		BaseURL:         "",
+		Models:          []string{},
+		DefaultModel:    "",
+		ThinkingLevel:   "auto",
+		BaseDailyTokens: 10000,
+	}
+}
 
 // AssistantAgentConfig governs how the main Logos AI Assistant operates and uses configured tools.
 type AssistantAgentConfig struct {
@@ -86,19 +113,21 @@ func DefaultAppInternalConfig() AppInternalConfig {
 }
 
 type Manager struct {
-	store *db.Store
-	mu    sync.RWMutex
-	asst  AssistantAgentConfig
-	teach TeachingAgentConfig
-	app   AppInternalConfig
+	store    *db.Store
+	mu       sync.RWMutex
+	asst     AssistantAgentConfig
+	teach    TeachingAgentConfig
+	app      AppInternalConfig
+	official OfficialAIConfig
 }
 
 func NewManager(store *db.Store) *Manager {
 	m := &Manager{
-		store: store,
-		asst:  DefaultAssistantAgentConfig(),
-		teach: DefaultTeachingAgentConfig(),
-		app:   DefaultAppInternalConfig(),
+		store:    store,
+		asst:     DefaultAssistantAgentConfig(),
+		teach:    DefaultTeachingAgentConfig(),
+		app:      DefaultAppInternalConfig(),
+		official: DefaultOfficialAIConfig(),
 	}
 	m.Reload()
 	return m
@@ -116,6 +145,68 @@ func (m *Manager) Reload() {
 	normalizeTeachingCfg(&m.teach)
 	m.loadJSONLocked(MetaKeyAppInternal, &m.app)
 	normalizeAppInternalCfg(&m.app)
+	m.loadJSONLocked(MetaKeyOfficialAI, &m.official)
+	normalizeOfficialAICfg(&m.official)
+}
+
+func normalizeOfficialAICfg(c *OfficialAIConfig) {
+	c.Provider = strings.ToLower(strings.TrimSpace(c.Provider))
+	if c.Provider == "" {
+		c.Provider = "openai"
+	}
+	c.BaseURL = strings.TrimRight(strings.TrimSpace(c.BaseURL), "/")
+	c.DefaultModel = strings.TrimSpace(c.DefaultModel)
+	c.ThinkingLevel = strings.ToLower(strings.TrimSpace(c.ThinkingLevel))
+	if c.ThinkingLevel == "" {
+		c.ThinkingLevel = "auto"
+	}
+	if c.BaseDailyTokens < 100 {
+		c.BaseDailyTokens = 10000
+	} else if c.BaseDailyTokens > 10000000 {
+		c.BaseDailyTokens = 10000000
+	}
+	clean := make([]string, 0, len(c.Models))
+	seen := map[string]bool{}
+	for _, mdl := range c.Models {
+		mdl = strings.TrimSpace(mdl)
+		if mdl != "" && !seen[mdl] {
+			seen[mdl] = true
+			clean = append(clean, mdl)
+		}
+	}
+	if c.DefaultModel != "" && !seen[c.DefaultModel] {
+		clean = append([]string{c.DefaultModel}, clean...)
+	}
+	if c.DefaultModel == "" && len(clean) > 0 {
+		c.DefaultModel = clean[0]
+	}
+	c.Models = clean
+}
+
+func (m *Manager) OfficialAI() OfficialAIConfig {
+	if m == nil {
+		return DefaultOfficialAIConfig()
+	}
+	m.mu.RLock()
+	cp := m.official
+	if cp.Models != nil {
+		cp.Models = append([]string(nil), cp.Models...)
+	}
+	m.mu.RUnlock()
+	return cp
+}
+
+func (m *Manager) SetOfficialAI(cfg OfficialAIConfig, actor string) (OfficialAIConfig, error) {
+	normalizeOfficialAICfg(&cfg)
+	cfg.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	cfg.UpdatedBy = strings.TrimSpace(actor)
+	if err := m.saveJSON(MetaKeyOfficialAI, cfg); err != nil {
+		return cfg, err
+	}
+	m.mu.Lock()
+	m.official = cfg
+	m.mu.Unlock()
+	return cfg, nil
 }
 
 func (m *Manager) loadJSONLocked(key string, dst any) {

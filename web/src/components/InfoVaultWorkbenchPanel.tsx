@@ -1,19 +1,26 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   Award,
+  Camera,
   Check,
   Copy,
   CreditCard,
+  Download,
   Edit3,
   Eye,
   EyeOff,
+  FileText,
   Folder,
   FolderPlus,
+  GripVertical,
   IdCard,
   ImagePlus,
   KeyRound,
   Lock,
   Plus,
+  RefreshCw,
   ScrollText,
   Search,
   Send,
@@ -30,24 +37,31 @@ import { CloudUser } from '../types';
 import { copyTextReliable } from '../utils/clipboard';
 import {
   createInfoVaultId,
+  extractJsonPath,
   getInfoVaultCooldownKey,
   getInfoVaultLocalLockKey,
+  INFOVAULT_FIELD_TYPES,
   InfoVaultData,
   InfoVaultField,
+  InfoVaultFieldType,
   InfoVaultItem,
   InfoVaultSection,
+  LIVE_API_PRESETS,
   loadLocalInfoVault,
   normalizeInfoVaultData,
   saveLocalInfoVault,
+  sectionToMarkdown,
   sha256Hex,
 } from '../utils/infovaultModel';
 import { CustomSelect } from './CustomSelect';
 import { useDialog } from './DialogContext';
+import { ImageScanCropModal } from './ImageScanCropModal';
 
 interface Props {
   ownerKey?: string;
   cloudUser?: CloudUser | null;
   onSendToAssistant?: (prompt: string) => void;
+  onCreateDocFromTool?: (title: string, markdown: string) => Promise<boolean | void> | boolean | void;
   onOpenResume?: () => void;
 }
 
@@ -64,10 +78,100 @@ const SECTION_ICON = (kind: InfoVaultSection['kind']) => {
   }
 };
 
+function renderSectionCardPNG(sec: InfoVaultSection, includeSensitive: boolean): string {
+  const width = 960;
+  const pad = 44;
+  let estHeight = 148;
+  sec.items.forEach((it) => {
+    estHeight += 64 + Math.max(1, it.fields.length) * 42 + 24;
+  });
+  const height = Math.max(360, estHeight);
+  const canvas = document.createElement('canvas');
+  canvas.width = width * 2;
+  canvas.height = height * 2;
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(2, 2);
+
+  // Clean slate/cobalt palette
+  const bgGrad = ctx.createLinearGradient(0, 0, width, height);
+  bgGrad.addColorStop(0, '#f8fafc');
+  bgGrad.addColorStop(1, '#eef2f6');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.fillStyle = '#1d4ed8';
+  ctx.fillRect(0, 0, width, 8);
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = '700 30px "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.fillText(sec.title, pad, 64);
+
+  ctx.fillStyle = '#64748b';
+  ctx.font = '400 14px "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.fillText(`知明 Logos · 信息匣卡片导出 · ${new Date().toLocaleDateString()}`, pad, 92);
+
+  let y = 122;
+  sec.items.forEach((it) => {
+    const cardH = 56 + Math.max(1, it.fields.length) * 40 + 18;
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#dbe4f0';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(pad, y, width - pad * 2, cardH, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '600 19px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillText(it.title, pad + 22, y + 34);
+    if (it.subtitle) {
+      ctx.fillStyle = '#64748b';
+      ctx.font = '400 13px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(it.subtitle, pad + 22, y + 54);
+    }
+
+    let fy = y + (it.subtitle ? 76 : 62);
+    it.fields.forEach((f) => {
+      const val =
+        f.sensitive && !includeSensitive
+          ? '••••••••'
+          : f.field_type === 'live_api'
+            ? f.live_api?.last_result || f.value || '未查询'
+            : f.value || '未填写';
+      ctx.fillStyle = '#f1f5f9';
+      ctx.beginPath();
+      ctx.roundRect(pad + 20, fy - 20, width - pad * 2 - 40, 32, 7);
+      ctx.fill();
+
+      ctx.fillStyle = '#475569';
+      ctx.font = '500 13.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(f.label.slice(0, 14), pad + 32, fy + 1);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '400 14px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(String(val).replace(/\n/g, ' ').slice(0, 56), pad + 200, fy + 1);
+      fy += 40;
+    });
+    y += cardH + 20;
+  });
+
+  return canvas.toDataURL('image/png');
+}
+
+function triggerDownload(url: string, filename: string) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
 export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
   ownerKey = 'guest',
   cloudUser,
   onSendToAssistant,
+  onCreateDocFromTool,
   onOpenResume,
 }) => {
   const { tx } = useI18n();
@@ -82,6 +186,7 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
   const [revealedFields, setRevealedFields] = useState<Record<string, boolean>>({});
   const [copiedKey, setCopiedKey] = useState<string>('');
   const [saving, setSaving] = useState<boolean>(false);
+  const [fetchingApiKey, setFetchingApiKey] = useState<string>('');
 
   const [hasPassword, setHasPassword] = useState<boolean>(false);
   const [locked, setLocked] = useState<boolean>(false);
@@ -95,9 +200,25 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
   const [secDraftTitle, setSecDraftTitle] = useState<string>('');
   const [secDraftKind, setSecDraftKind] = useState<InfoVaultSection['kind']>('custom');
 
+  // Crash-safe image picker + camera scan/crop modal state
+  const [scanModal, setScanModal] = useState<{
+    secId: string;
+    itemId: string;
+    initialUrl: string | null;
+    startCamera: boolean;
+  } | null>(null);
+
+  // Drag reorder state
+  const [dragField, setDragField] = useState<{ itemId: string; index: number } | null>(null);
+
+  // Export modal state
+  const [showExportModal, setShowExportModal] = useState<boolean>(false);
+  const [exportIncludeSensitive, setExportIncludeSensitive] = useState<boolean>(false);
+
   const saveTimerRef = useRef<number | null>(null);
   const imgInputTargetRef = useRef<{ secId: string; itemId: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const filePickBusyRef = useRef(false);
 
   const loadVault = useCallback(async () => {
     if (useServerVault) {
@@ -193,9 +314,7 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
       } else {
         const stored = localStorage.getItem(getInfoVaultLocalLockKey(ownerKey)) || '';
         const hashed = await sha256Hex(unlockInput);
-        if (hashed !== stored) {
-          throw new Error(tx('密码不正确', 'Wrong password'));
-        }
+        if (hashed !== stored) throw new Error(tx('密码不正确', 'Wrong password'));
         localStorage.setItem(getInfoVaultCooldownKey(ownerKey), String(Date.now() + 3600 * 1000));
         setLocked(false);
         setData(loadLocalInfoVault(ownerKey));
@@ -209,11 +328,8 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
   };
 
   const handleLockNow = async () => {
-    if (useServerVault) {
-      await api.lockInfoVault();
-    } else {
-      localStorage.removeItem(getInfoVaultCooldownKey(ownerKey));
-    }
+    if (useServerVault) await api.lockInfoVault();
+    else localStorage.removeItem(getInfoVaultCooldownKey(ownerKey));
     setLocked(true);
   };
 
@@ -230,9 +346,7 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
           setHasPassword(Boolean(view.has_password));
           setLocked(Boolean(view.locked));
         } else {
-          if (hasPassword && !locked) {
-            // already unlocked
-          } else if (hasPassword) {
+          if (hasPassword && locked) {
             const cur = await sha256Hex(oldPwInput);
             if (cur !== (localStorage.getItem(getInfoVaultLocalLockKey(ownerKey)) || '')) {
               throw new Error(tx('原密码不正确', 'Current password incorrect'));
@@ -299,6 +413,174 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
     });
   };
 
+  const appendImageToItem = (secId: string, itemId: string, dataUrl: string, name: string) => {
+    updateSection(secId, (sec) => ({
+      ...sec,
+      items: sec.items.map((it) =>
+        it.id === itemId
+          ? {
+              ...it,
+              attachments: [...it.attachments, { id: createInfoVaultId('att'), name, url: dataUrl, kind: 'image' }],
+            }
+          : it,
+      ),
+    }));
+  };
+
+  // Crash-safe image picker: uses Win32 native dialog via Wails on Windows Desktop to avoid WebView2 file input crashes!
+  const handlePickImage = async (secId: string, itemId: string) => {
+    imgInputTargetRef.current = { secId, itemId };
+    const nativePick = (window as any)?.go?.main?.App?.PickImageDataURL;
+    if (typeof nativePick === 'function') {
+      if (filePickBusyRef.current) return;
+      filePickBusyRef.current = true;
+      try {
+        const res = await nativePick();
+        if (res?.cancelled) return;
+        if (res?.error) {
+          dialog.toast(String(res.error), 'warn');
+          return;
+        }
+        if (typeof res?.dataUrl === 'string' && res.dataUrl) {
+          setScanModal({ secId, itemId, initialUrl: res.dataUrl, startCamera: false });
+        }
+      } catch (err: any) {
+        dialog.toast(err?.message || tx('打开图片选择器失败', 'Failed to pick image'), 'error');
+      } finally {
+        filePickBusyRef.current = false;
+      }
+      return;
+    }
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+      fileInputRef.current.click();
+    }
+  };
+
+  const handleWebFileSelected = (files: FileList | null) => {
+    const target = imgInputTargetRef.current;
+    if (!files || !files.length || !target) return;
+    const file = files[0];
+    if (file.size > 5 * 1024 * 1024) {
+      dialog.toast(tx('图片请控制在 5MB 以内', 'Image must be <= 5MB'), 'warn');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = typeof reader.result === 'string' ? reader.result : '';
+      if (url) {
+        setScanModal({ secId: target.secId, itemId: target.itemId, initialUrl: url, startCamera: false });
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleReorderField = (secId: string, itemId: string, fromIdx: number, toIdx: number) => {
+    if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0) return;
+    updateSection(secId, (sec) => ({
+      ...sec,
+      items: sec.items.map((it) => {
+        if (it.id !== itemId) return it;
+        if (toIdx >= it.fields.length) return it;
+        const arr = [...it.fields];
+        const [moved] = arr.splice(fromIdx, 1);
+        arr.splice(toIdx, 0, moved);
+        return { ...it, fields: arr };
+      }),
+    }));
+  };
+
+  const handleQueryLiveAPI = async (secId: string, itemId: string, fld: InfoVaultField) => {
+    const cfg = fld.live_api;
+    if (!cfg || !cfg.endpoint.trim()) {
+      dialog.toast(tx('请先在编辑模式下配置接口地址', 'Configure API endpoint in Edit mode first'), 'warn');
+      return;
+    }
+    const fKey = `${itemId}:${fld.id}`;
+    setFetchingApiKey(fKey);
+    try {
+      let val = '';
+      if (!IS_PORTABLE_EDITION) {
+        const res = await api.queryInfoVaultLiveAPI({
+          endpoint: cfg.endpoint.trim(),
+          method: cfg.method || 'GET',
+          auth_token: cfg.auth_token || '',
+          json_path: cfg.json_path || '',
+        });
+        val = res.value || '';
+      } else {
+        const resp = await fetch(cfg.endpoint.trim(), {
+          method: cfg.method || 'GET',
+          headers: cfg.auth_token ? { Authorization: cfg.auth_token.includes(' ') ? cfg.auth_token : `Bearer ${cfg.auth_token}` } : undefined,
+        });
+        const json = await resp.json();
+        val = extractJsonPath(json, cfg.json_path || '');
+      }
+      const fetchedAt = new Date().toLocaleString();
+      updateSection(secId, (sec) => ({
+        ...sec,
+        items: sec.items.map((it) =>
+          it.id === itemId
+            ? {
+                ...it,
+                fields: it.fields.map((f) =>
+                  f.id === fld.id
+                    ? { ...f, value: val, live_api: { ...cfg, last_result: val, last_fetched_at: fetchedAt } }
+                    : f,
+                ),
+              }
+            : it,
+        ),
+      }));
+      dialog.toast(tx('即时接口查询成功', 'Live API updated'), 'info');
+    } catch (e: any) {
+      dialog.toast(e?.message || tx('即时接口查询失败', 'Live API failed'), 'error');
+    } finally {
+      setFetchingApiKey('');
+    }
+  };
+
+  const handleExportSectionCard = () => {
+    if (!activeSection) return;
+    const pngUrl = renderSectionCardPNG(activeSection, exportIncludeSensitive);
+    triggerDownload(pngUrl, `${activeSection.title}_信息卡片.png`);
+    dialog.toast(tx('已导出信息卡片 PNG', 'Exported card PNG'), 'info');
+    setShowExportModal(false);
+  };
+
+  const handleExportSectionMarkdown = async () => {
+    if (!activeSection) return;
+    const md = sectionToMarkdown(activeSection, exportIncludeSensitive);
+    if (onCreateDocFromTool) {
+      await onCreateDocFromTool(`信息匣 · ${activeSection.title}`, md);
+      dialog.toast(tx('已导出单栏为知识库文档', 'Exported section to KB doc'), 'info');
+    } else {
+      const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      triggerDownload(url, `${activeSection.title}.md`);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    setShowExportModal(false);
+  };
+
+  const handleExportAllAsBook = async () => {
+    const bookMd = [
+      '# 知明 Logos · 信息匣档案汇编',
+      `> 导出时间：${new Date().toLocaleString()} · 共 ${data.sections.length} 个分栏`,
+      '',
+      ...data.sections.map((s) => sectionToMarkdown(s, exportIncludeSensitive)),
+    ].join('\n---\n\n');
+    const blob = new Blob([bookMd], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    triggerDownload(url, `信息匣全集_${new Date().toISOString().slice(0, 10)}.md`);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (onCreateDocFromTool) {
+      await onCreateDocFromTool('信息匣全集汇编', bookMd);
+    }
+    dialog.toast(tx('已导出全部信息汇编书籍 Markdown', 'Exported all sections as book Markdown'), 'info');
+    setShowExportModal(false);
+  };
+
   const handleAddSection = () => {
     const title = secDraftTitle.trim();
     if (!title) return;
@@ -338,18 +620,18 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
     const defaultFields: InfoVaultField[] =
       sec.kind === 'cards'
         ? [
-            { id: createInfoVaultId('fld'), label: '证件/卡号', value: '', sensitive: true },
-            { id: createInfoVaultId('fld'), label: '持卡人/姓名', value: '', resume_key: 'name' },
-            { id: createInfoVaultId('fld'), label: '有效期', value: '' },
+            { id: createInfoVaultId('fld'), label: '证件/卡号', value: '', field_type: 'phone', sensitive: true },
+            { id: createInfoVaultId('fld'), label: '持卡人/姓名', value: '', field_type: 'text', resume_key: 'name' },
+            { id: createInfoVaultId('fld'), label: '有效期', value: '', field_type: 'date' },
           ]
         : sec.kind === 'certs'
           ? [
-              { id: createInfoVaultId('fld'), label: '证书/奖项名称', value: '' },
-              { id: createInfoVaultId('fld'), label: '颁发机构', value: '' },
-              { id: createInfoVaultId('fld'), label: '获得时间', value: '' },
-              { id: createInfoVaultId('fld'), label: '编号/链接', value: '' },
+              { id: createInfoVaultId('fld'), label: '证书/奖项名称', value: '', field_type: 'text' },
+              { id: createInfoVaultId('fld'), label: '颁发机构', value: '', field_type: 'text' },
+              { id: createInfoVaultId('fld'), label: '获得时间', value: '', field_type: 'date' },
+              { id: createInfoVaultId('fld'), label: '编号/链接', value: '', field_type: 'url' },
             ]
-          : [{ id: createInfoVaultId('fld'), label: '字段名称', value: '' }];
+          : [{ id: createInfoVaultId('fld'), label: '字段名称', value: '', field_type: 'text' }];
     const item: InfoVaultItem = {
       id: createInfoVaultId('item'),
       title: sec.kind === 'cards' ? tx('新卡片/证件', 'New Card / ID') : sec.kind === 'certs' ? tx('新证书/奖项', 'New Certificate') : tx('新信息条目', 'New Entry'),
@@ -364,75 +646,15 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
     setMode('edit');
   };
 
-  const handleUploadImage = (files: FileList | null) => {
-    const target = imgInputTargetRef.current;
-    if (!files || !files.length || !target) return;
-    const file = files[0];
-    if (file.size > 2.5 * 1024 * 1024) {
-      dialog.toast(tx('图片请控制在 2.5MB 以内', 'Image must be <= 2.5MB'), 'warn');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const url = typeof reader.result === 'string' ? reader.result : '';
-      if (!url) return;
-      updateSection(target.secId, (sec) => ({
-        ...sec,
-        items: sec.items.map((it) =>
-          it.id === target.itemId
-            ? {
-                ...it,
-                attachments: [
-                  ...it.attachments,
-                  { id: createInfoVaultId('att'), name: file.name, url, kind: 'image' },
-                ],
-              }
-            : it,
-        ),
-      }));
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleAddGlobalTag = () => {
-    const tg = newTagInput.trim();
-    if (!tg) return;
-    if (!data.tags_library.includes(tg)) {
-      persistData({ ...data, tags_library: [...data.tags_library, tg] });
-    }
-    setNewTagInput('');
-  };
-
-  const handleRemoveGlobalTag = (tg: string) => {
-    persistData({
-      ...data,
-      tags_library: data.tags_library.filter((x) => x !== tg),
-      sections: data.sections.map((s) => ({
-        ...s,
-        items: s.items.map((it) => ({ ...it, tags: it.tags.filter((x) => x !== tg) })),
-      })),
-    });
-    if (tagFilter === tg) setTagFilter('');
-  };
-
   if (locked) {
     return (
       <div className="infovault-lock-screen">
         <div className="infovault-lock-card">
-          <div className="infovault-lock-icon">
-            <Lock size={28} />
-          </div>
+          <div className="infovault-lock-icon"><Lock size={28} /></div>
           <h3>{tx('信息匣已锁定', 'InfoVault Locked')}</h3>
-          <p>{tx('输入密码以浏览或编辑您的个人信息、证件卡片与证书奖项。解锁后 1 小时内免密。', 'Enter your password to access your saved records. Unlocked for 1 hour.')}</p>
+          <p>{tx('输入密码以浏览或编辑您的个人信息、证件卡片与证书奖项。解锁后 1 小时内免密。', 'Enter your password to access saved records.')}</p>
           <form onSubmit={(e) => void handleUnlock(e)} style={{ display: 'flex', flexDirection: 'column', gap: 10, width: '100%' }}>
-            <input
-              type="password"
-              className="input"
-              placeholder={tx('请输入信息匣密码', 'Password')}
-              value={unlockInput}
-              onChange={(e) => setUnlockInput(e.target.value)}
-              autoFocus
-            />
+            <input type="password" className="input" placeholder={tx('请输入信息匣密码', 'Password')} value={unlockInput} onChange={(e) => setUnlockInput(e.target.value)} autoFocus />
             <button type="submit" className="btn btn-primary" disabled={pwBusy || !unlockInput.trim()}>
               <Unlock size={14} /> {pwBusy ? tx('验证中…', 'Unlocking…') : tx('解锁信息匣', 'Unlock')}
             </button>
@@ -448,121 +670,95 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
         ref={fileInputRef}
         type="file"
         accept="image/*"
-        style={{ display: 'none' }}
+        style={{ position: 'fixed', left: -9999, top: -9999, width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
         onChange={(e) => {
-          handleUploadImage(e.target.files);
+          handleWebFileSelected(e.target.files);
           e.target.value = '';
         }}
       />
 
-      {/* Top controls bar (no redundant inner tool title) */}
+      {/* Toolbar */}
       <div className="infovault-toolbar">
         <div className="infovault-mode-toggle">
-          <button
-            type="button"
-            className={`btn btn-sm ${mode === 'browse' ? 'btn-primary' : 'btn-ghost'}`}
-            onClick={() => setMode('browse')}
-          >
+          <button type="button" className={`btn btn-sm ${mode === 'browse' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setMode('browse')}>
             <Eye size={13} /> {tx('浏览', 'Browse')}
           </button>
-          <button
-            type="button"
-            className={`btn btn-sm ${mode === 'edit' ? 'btn-primary' : 'btn-ghost'}`}
-            onClick={() => setMode('edit')}
-          >
+          <button type="button" className={`btn btn-sm ${mode === 'edit' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setMode('edit')}>
             <Edit3 size={13} /> {tx('编辑', 'Edit')}
           </button>
         </div>
 
-        <div style={{ position: 'relative', flex: '1 1 180px', minWidth: 140 }}>
+        <div style={{ position: 'relative', flex: '1 1 160px', minWidth: 130 }}>
           <Search size={13} style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-faint)' }} />
-          <input
-            className="input"
-            style={{ paddingLeft: 28, height: 30, fontSize: 12.5 }}
-            placeholder={tx('搜索信息、卡号或标签…', 'Search records or tags...')}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
+          <input className="input" style={{ paddingLeft: 28, height: 30, fontSize: 12.5 }} placeholder={tx('搜索信息、卡号或标签…', 'Search records...')} value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
 
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
           {saving && <span className="badge" style={{ fontSize: 11 }}>{tx('保存中…', 'Saving…')}</span>}
+          <button type="button" className="btn btn-sm" onClick={() => setShowExportModal(true)}>
+            <Download size={13} /> {tx('导出', 'Export')}
+          </button>
           {onOpenResume && (
-            <button type="button" className="btn btn-sm" onClick={onOpenResume} title={tx('前往简历工具并从信息匣一键填充', 'Open Resume Studio')}>
+            <button type="button" className="btn btn-sm" onClick={onOpenResume}>
               <ScrollText size={13} /> {tx('去简历填充', 'Fill Resume')}
             </button>
           )}
           {onSendToAssistant && (
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() =>
-                onSendToAssistant(tx('请读取我的信息匣内容，并帮我整理一份结构清晰的信息概览或补充待完善项。', 'Please inspect my InfoVault and summarize or help complete missing entries.'))
-              }
-            >
+            <button type="button" className="btn btn-sm" onClick={() => onSendToAssistant(tx('请读取我的信息匣内容，并帮我整理一份结构清晰的信息概览。', 'Inspect my InfoVault and summarize.'))}>
               <Send size={13} /> {tx('助手协作', 'Ask AI')}
             </button>
           )}
           {hasPassword ? (
             <>
-              <button type="button" className="btn btn-sm" onClick={() => void handleLockNow()} title={tx('立即锁定', 'Lock now')}>
-                <Lock size={13} /> {tx('锁定', 'Lock')}
-              </button>
-              <button type="button" className="btn btn-sm" onClick={() => { setOldPwInput(''); setNewPwInput(''); setPwModal('remove'); }}>
-                <KeyRound size={13} /> {tx('移除密码', 'Remove PW')}
-              </button>
+              <button type="button" className="btn btn-sm" onClick={() => void handleLockNow()}><Lock size={13} /> {tx('锁定', 'Lock')}</button>
+              <button type="button" className="btn btn-sm" onClick={() => { setOldPwInput(''); setNewPwInput(''); setPwModal('remove'); }}><KeyRound size={13} /> {tx('移除密码', 'Remove PW')}</button>
             </>
           ) : (
-            <button type="button" className="btn btn-sm" onClick={() => { setOldPwInput(''); setNewPwInput(''); setPwModal('set'); }}>
-              <KeyRound size={13} /> {tx('设置密码', 'Set Password')}
-            </button>
+            <button type="button" className="btn btn-sm" onClick={() => { setOldPwInput(''); setNewPwInput(''); setPwModal('set'); }}><KeyRound size={13} /> {tx('设置密码', 'Set PW')}</button>
           )}
         </div>
       </div>
 
-      {/* Sections tabs */}
+      {/* Sections */}
       <div className="infovault-sections-bar">
         {data.sections.map((sec) => {
           const active = activeSection?.id === sec.id;
           return (
-            <button
-              key={sec.id}
-              type="button"
-              className={`infovault-sec-tab ${active ? 'active' : ''}`}
-              onClick={() => setActiveSecId(sec.id)}
-            >
+            <button key={sec.id} type="button" className={`infovault-sec-tab ${active ? 'active' : ''}`} onClick={() => setActiveSecId(sec.id)}>
               {SECTION_ICON(sec.kind)}
               <span>{sec.title}</span>
               <span className="infovault-sec-count">{sec.items.length}</span>
             </button>
           );
         })}
-        <button
-          type="button"
-          className="infovault-sec-tab infovault-sec-add"
-          onClick={() => setShowSecModal(true)}
-          title={tx('新增分栏', 'Add Section')}
-        >
+        <button type="button" className="infovault-sec-tab infovault-sec-add" onClick={() => setShowSecModal(true)}>
           <FolderPlus size={14} /> {tx('新增分栏', 'New Section')}
         </button>
       </div>
 
-      {/* Tag filter & management bar */}
+      {/* Tags */}
       <div className="infovault-tags-bar">
-        <button
-          type="button"
-          className={`infovault-tag-chip ${!tagFilter ? 'active' : ''}`}
-          onClick={() => setTagFilter('')}
-        >
+        <button type="button" className={`infovault-tag-chip ${!tagFilter ? 'active' : ''}`} onClick={() => setTagFilter('')}>
           <Tag size={11} /> {tx('全部', 'All')}
         </button>
         {data.tags_library.map((tg) => (
           <span key={tg} className={`infovault-tag-chip ${tagFilter === tg ? 'active' : ''}`}>
-            <button type="button" className="infovault-tag-btn" onClick={() => setTagFilter((p) => (p === tg ? '' : tg))}>
-              {tg}
-            </button>
+            <button type="button" className="infovault-tag-btn" onClick={() => setTagFilter((p) => (p === tg ? '' : tg))}>{tg}</button>
             {mode === 'edit' && (
-              <button type="button" className="infovault-tag-del" onClick={() => handleRemoveGlobalTag(tg)} aria-label={tx('删除标签', 'Delete tag')}>
+              <button
+                type="button"
+                className="infovault-tag-del"
+                onClick={() =>
+                  persistData({
+                    ...data,
+                    tags_library: data.tags_library.filter((x) => x !== tg),
+                    sections: data.sections.map((s) => ({
+                      ...s,
+                      items: s.items.map((it) => ({ ...it, tags: it.tags.filter((x) => x !== tg) })),
+                    })),
+                  })
+                }
+              >
                 <X size={10} />
               </button>
             )}
@@ -572,63 +768,49 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
             <input
               className="input"
-              style={{ width: 92, height: 24, fontSize: 11.5, padding: '0 7px' }}
+              style={{ width: 88, height: 24, fontSize: 11.5, padding: '0 7px' }}
               placeholder={tx('新标签…', 'New tag')}
               value={newTagInput}
               onChange={(e) => setNewTagInput(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') {
+                if (e.key === 'Enter' && newTagInput.trim()) {
                   e.preventDefault();
-                  handleAddGlobalTag();
+                  const tg = newTagInput.trim();
+                  if (!data.tags_library.includes(tg)) persistData({ ...data, tags_library: [...data.tags_library, tg] });
+                  setNewTagInput('');
                 }
               }}
             />
-            <button type="button" className="btn btn-sm" style={{ height: 24, padding: '0 7px' }} onClick={handleAddGlobalTag}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ height: 24, padding: '0 7px' }}
+              onClick={() => {
+                const tg = newTagInput.trim();
+                if (!tg) return;
+                if (!data.tags_library.includes(tg)) persistData({ ...data, tags_library: [...data.tags_library, tg] });
+                setNewTagInput('');
+              }}
+            >
               <Plus size={12} />
             </button>
           </span>
         )}
       </div>
 
-      {/* Active section body */}
       {activeSection && (
         <div className="infovault-body">
           {mode === 'edit' && (
             <div className="infovault-sec-edit-row">
-              <input
-                className="input"
-                style={{ maxWidth: 220, height: 30, fontSize: 13 }}
-                value={activeSection.title}
-                onChange={(e) => updateSection(activeSection.id, (s) => ({ ...s, title: e.target.value }))}
-                aria-label={tx('分栏名称', 'Section title')}
-              />
-              <CustomSelect
-                className="select"
-                style={{ width: 'auto', minWidth: 120, height: 30, fontSize: 12.5 }}
-                value={activeSection.kind}
-                onChange={(e) =>
-                  updateSection(activeSection.id, (s) => ({
-                    ...s,
-                    kind: e.target.value as InfoVaultSection['kind'],
-                  }))
-                }
-              >
+              <input className="input" style={{ maxWidth: 220, height: 30, fontSize: 13 }} value={activeSection.title} onChange={(e) => updateSection(activeSection.id, (s) => ({ ...s, title: e.target.value }))} />
+              <CustomSelect className="select" style={{ width: 'auto', minWidth: 120, height: 30, fontSize: 12.5 }} value={activeSection.kind} onChange={(e) => updateSection(activeSection.id, (s) => ({ ...s, kind: e.target.value as InfoVaultSection['kind'] }))}>
                 <option value="personal">{tx('个人信息', 'Personal')}</option>
                 <option value="cards">{tx('卡片与证件', 'Cards & IDs')}</option>
                 <option value="certs">{tx('证书与奖项', 'Certificates')}</option>
                 <option value="custom">{tx('自定义分栏', 'Custom')}</option>
               </CustomSelect>
-              <button type="button" className="btn btn-sm btn-primary" onClick={() => handleAddItem(activeSection)}>
-                <Plus size={13} /> {tx('新增条目', 'Add Entry')}
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm btn-danger"
-                style={{ marginLeft: 'auto' }}
-                onClick={() => void handleDeleteSection(activeSection)}
-              >
-                <Trash2 size={13} /> {tx('删除分栏', 'Delete Section')}
-              </button>
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => handleAddItem(activeSection)}><Plus size={13} /> {tx('新增条目', 'Add Entry')}</button>
+              <button type="button" className="btn btn-sm btn-danger" style={{ marginLeft: 'auto' }} onClick={() => void handleDeleteSection(activeSection)}><Trash2 size={13} /> {tx('删除分栏', 'Delete Section')}</button>
             </div>
           )}
 
@@ -636,9 +818,7 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
             <div className="infovault-empty">
               <IdCard size={30} color="var(--text-faint)" />
               <div>{tx('当前分栏暂无匹配条目', 'No entries in this section')}</div>
-              <button type="button" className="btn btn-sm btn-primary" onClick={() => handleAddItem(activeSection)}>
-                <Plus size={13} /> {tx('新建条目', 'Add Entry')}
-              </button>
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => handleAddItem(activeSection)}><Plus size={13} /> {tx('新建条目', 'Add Entry')}</button>
             </div>
           ) : (
             <div className="infovault-grid">
@@ -647,30 +827,8 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
                   <div className="infovault-card-head">
                     {mode === 'edit' ? (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 5, flex: 1, minWidth: 0 }}>
-                        <input
-                          className="input"
-                          style={{ height: 28, fontWeight: 600, fontSize: 13 }}
-                          value={it.title}
-                          placeholder={tx('条目标题', 'Title')}
-                          onChange={(e) =>
-                            updateSection(activeSection.id, (s) => ({
-                              ...s,
-                              items: s.items.map((x) => (x.id === it.id ? { ...x, title: e.target.value } : x)),
-                            }))
-                          }
-                        />
-                        <input
-                          className="input"
-                          style={{ height: 26, fontSize: 12 }}
-                          value={it.subtitle || ''}
-                          placeholder={tx('副标题/备注说明', 'Subtitle')}
-                          onChange={(e) =>
-                            updateSection(activeSection.id, (s) => ({
-                              ...s,
-                              items: s.items.map((x) => (x.id === it.id ? { ...x, subtitle: e.target.value } : x)),
-                            }))
-                          }
-                        />
+                        <input className="input" style={{ height: 28, fontWeight: 600, fontSize: 13 }} value={it.title} onChange={(e) => updateSection(activeSection.id, (s) => ({ ...s, items: s.items.map((x) => (x.id === it.id ? { ...x, title: e.target.value } : x)) }))} />
+                        <input className="input" style={{ height: 26, fontSize: 12 }} value={it.subtitle || ''} placeholder={tx('副标题/说明', 'Subtitle')} onChange={(e) => updateSection(activeSection.id, (s) => ({ ...s, items: s.items.map((x) => (x.id === it.id ? { ...x, subtitle: e.target.value } : x)) }))} />
                       </div>
                     ) : (
                       <div style={{ minWidth: 0, flex: 1 }}>
@@ -679,23 +837,11 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
                       </div>
                     )}
                     {mode === 'edit' && (
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-icon btn-danger"
-                        title={tx('删除条目', 'Delete entry')}
-                        onClick={() =>
-                          updateSection(activeSection.id, (s) => ({
-                            ...s,
-                            items: s.items.filter((x) => x.id !== it.id),
-                          }))
-                        }
-                      >
-                        <Trash2 size={13} />
-                      </button>
+                      <button type="button" className="btn btn-sm btn-icon btn-danger" onClick={() => updateSection(activeSection.id, (s) => ({ ...s, items: s.items.filter((x) => x.id !== it.id) }))}><Trash2 size={13} /></button>
                     )}
                   </div>
 
-                  {/* Card / Cert images */}
+                  {/* Attachments: Safe native picker + Camera Scan/Crop (Cropper.js) */}
                   {(it.attachments.length > 0 || mode === 'edit') && (
                     <div className="infovault-att-row">
                       {it.attachments.map((att) => (
@@ -709,9 +855,7 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
                                 updateSection(activeSection.id, (s) => ({
                                   ...s,
                                   items: s.items.map((x) =>
-                                    x.id === it.id
-                                      ? { ...x, attachments: x.attachments.filter((a) => a.id !== att.id) }
-                                      : x,
+                                    x.id === it.id ? { ...x, attachments: x.attachments.filter((a) => a.id !== att.id) } : x,
                                   ),
                                 }))
                               }
@@ -722,17 +866,16 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
                         </div>
                       ))}
                       {mode === 'edit' && (
-                        <button
-                          type="button"
-                          className="infovault-att-add"
-                          onClick={() => {
-                            imgInputTargetRef.current = { secId: activeSection.id, itemId: it.id };
-                            fileInputRef.current?.click();
-                          }}
-                        >
-                          <ImagePlus size={15} />
-                          <span>{tx('上传图片', 'Add Image')}</span>
-                        </button>
+                        <>
+                          <button type="button" className="infovault-att-add" onClick={() => void handlePickImage(activeSection.id, it.id)}>
+                            <ImagePlus size={15} />
+                            <span>{tx('选择图片', 'Pick Image')}</span>
+                          </button>
+                          <button type="button" className="infovault-att-add" onClick={() => setScanModal({ secId: activeSection.id, itemId: it.id, initialUrl: null, startCamera: true })}>
+                            <Camera size={15} />
+                            <span>{tx('拍摄扫描', 'Scan')}</span>
+                          </button>
+                        </>
                       )}
                     </div>
                   )}
@@ -751,9 +894,7 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
                                 updateSection(activeSection.id, (s) => ({
                                   ...s,
                                   items: s.items.map((x) =>
-                                    x.id === it.id
-                                      ? { ...x, tags: has ? x.tags.filter((t) => t !== tg) : [...x.tags, tg] }
-                                      : x,
+                                    x.id === it.id ? { ...x, tags: has ? x.tags.filter((t) => t !== tg) : [...x.tags, tg] } : x,
                                   ),
                                 }))
                               }
@@ -762,120 +903,140 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
                             </button>
                           );
                         })
-                      : it.tags.map((tg) => (
-                          <span key={tg} className="badge" style={{ fontSize: 10.5 }}>
-                            {tg}
-                          </span>
-                        ))}
+                      : it.tags.map((tg) => <span key={tg} className="badge" style={{ fontSize: 10.5 }}>{tg}</span>)}
                   </div>
 
-                  {/* Structured fields with step-by-step quick copy in Browse mode */}
+                  {/* Fields with drag reorder + field types + live API */}
                   <div className="infovault-fields">
-                    {it.fields.map((fld) => {
+                    {it.fields.map((fld, fIdx) => {
                       const fKey = `${it.id}:${fld.id}`;
+                      const fType: InfoVaultFieldType = fld.field_type || 'text';
+                      const displayVal = fType === 'live_api' ? (fld.live_api?.last_result ?? fld.value) : fld.value;
                       const isRevealed = !fld.sensitive || Boolean(revealedFields[fKey]);
+                      const patchField = (patch: Partial<InfoVaultField>) =>
+                        updateSection(activeSection.id, (s) => ({
+                          ...s,
+                          items: s.items.map((x) =>
+                            x.id === it.id ? { ...x, fields: x.fields.map((f) => (f.id === fld.id ? { ...f, ...patch } : f)) } : x,
+                          ),
+                        }));
                       return mode === 'edit' ? (
-                        <div key={fld.id} className="infovault-field-edit">
-                          <input
-                            className="input"
-                            style={{ width: 112, height: 28, fontSize: 12 }}
-                            value={fld.label}
-                            placeholder={tx('字段名', 'Label')}
-                            onChange={(e) =>
-                              updateSection(activeSection.id, (s) => ({
-                                ...s,
-                                items: s.items.map((x) =>
-                                  x.id === it.id
-                                    ? {
-                                        ...x,
-                                        fields: x.fields.map((f) => (f.id === fld.id ? { ...f, label: e.target.value } : f)),
-                                      }
-                                    : x,
-                                ),
-                              }))
+                        <div
+                          key={fld.id}
+                          className="infovault-field-edit-card"
+                          draggable
+                          onDragStart={() => setDragField({ itemId: it.id, index: fIdx })}
+                          onDragOver={(e) => {
+                            if (dragField && dragField.itemId === it.id) e.preventDefault();
+                          }}
+                          onDrop={() => {
+                            if (dragField && dragField.itemId === it.id) {
+                              handleReorderField(activeSection.id, it.id, dragField.index, fIdx);
                             }
-                          />
-                          <input
-                            className="input"
-                            style={{ flex: 1, minWidth: 100, height: 28, fontSize: 12.5 }}
-                            value={fld.value}
-                            placeholder={tx('内容', 'Value')}
-                            onChange={(e) =>
-                              updateSection(activeSection.id, (s) => ({
-                                ...s,
-                                items: s.items.map((x) =>
-                                  x.id === it.id
-                                    ? {
-                                        ...x,
-                                        fields: x.fields.map((f) => (f.id === fld.id ? { ...f, value: e.target.value } : f)),
-                                      }
-                                    : x,
-                                ),
-                              }))
-                            }
-                          />
-                          <button
-                            type="button"
-                            className={`btn btn-sm btn-icon ${fld.sensitive ? 'btn-primary' : ''}`}
-                            title={tx('切换敏感掩码显示', 'Toggle sensitive masking')}
-                            onClick={() =>
-                              updateSection(activeSection.id, (s) => ({
-                                ...s,
-                                items: s.items.map((x) =>
-                                  x.id === it.id
-                                    ? {
-                                        ...x,
-                                        fields: x.fields.map((f) => (f.id === fld.id ? { ...f, sensitive: !f.sensitive } : f)),
-                                      }
-                                    : x,
-                                ),
-                              }))
-                            }
-                          >
-                            {fld.sensitive ? <EyeOff size={12} /> : <Eye size={12} />}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-icon"
-                            title={tx('删除字段', 'Remove field')}
-                            onClick={() =>
-                              updateSection(activeSection.id, (s) => ({
-                                ...s,
-                                items: s.items.map((x) =>
-                                  x.id === it.id ? { ...x, fields: x.fields.filter((f) => f.id !== fld.id) } : x,
-                                ),
-                              }))
-                            }
-                          >
-                            <X size={12} />
-                          </button>
+                            setDragField(null);
+                          }}
+                        >
+                          <div className="infovault-field-edit">
+                            <span className="infovault-drag-handle" title={tx('拖动排序', 'Drag to reorder')}><GripVertical size={13} /></span>
+                            <input className="input" style={{ width: 96, height: 28, fontSize: 12 }} value={fld.label} placeholder={tx('字段名', 'Label')} onChange={(e) => patchField({ label: e.target.value })} />
+                            <CustomSelect
+                              className="select"
+                              style={{ width: 92, height: 28, fontSize: 11.5 }}
+                              value={fType}
+                              onChange={(e) => {
+                                const nt = e.target.value as InfoVaultFieldType;
+                                patchField({
+                                  field_type: nt,
+                                  ...(nt === 'live_api' && !fld.live_api
+                                    ? { live_api: { preset: 'wise', endpoint: LIVE_API_PRESETS.wise.endpoint, method: 'GET', json_path: LIVE_API_PRESETS.wise.jsonPath } }
+                                    : {}),
+                                });
+                              }}
+                            >
+                              {INFOVAULT_FIELD_TYPES.map((tp) => (
+                                <option key={tp.value} value={tp.value}>{tp.zh}</option>
+                              ))}
+                            </CustomSelect>
+                            <button type="button" className="btn btn-sm btn-icon" disabled={fIdx === 0} onClick={() => handleReorderField(activeSection.id, it.id, fIdx, fIdx - 1)} title={tx('上移', 'Move Up')}><ArrowUp size={11} /></button>
+                            <button type="button" className="btn btn-sm btn-icon" disabled={fIdx === it.fields.length - 1} onClick={() => handleReorderField(activeSection.id, it.id, fIdx, fIdx + 1)} title={tx('下移', 'Move Down')}><ArrowDown size={11} /></button>
+                            <button type="button" className={`btn btn-sm btn-icon ${fld.sensitive ? 'btn-primary' : ''}`} title={tx('切换敏感掩码', 'Mask')} onClick={() => patchField({ sensitive: !fld.sensitive })}>
+                              {fld.sensitive ? <EyeOff size={12} /> : <Eye size={12} />}
+                            </button>
+                            <button type="button" className="btn btn-sm btn-icon" onClick={() => updateSection(activeSection.id, (s) => ({ ...s, items: s.items.map((x) => (x.id === it.id ? { ...x, fields: x.fields.filter((f) => f.id !== fld.id) } : x)) }))}><X size={12} /></button>
+                          </div>
+
+                          {fType === 'multiline' ? (
+                            <textarea className="textarea" rows={2} style={{ fontSize: 12.5, width: '100%' }} value={fld.value} placeholder={tx('输入多行内容', 'Multiline content')} onChange={(e) => patchField({ value: e.target.value })} />
+                          ) : fType === 'live_api' ? (
+                            <div className="infovault-live-api-box">
+                              <CustomSelect
+                                className="select"
+                                style={{ height: 28, fontSize: 12 }}
+                                value={fld.live_api?.preset || 'custom'}
+                                onChange={(e) => {
+                                  const pr = e.target.value as 'wise' | 'paypal' | 'stripe' | 'custom';
+                                  const meta = LIVE_API_PRESETS[pr];
+                                  patchField({
+                                    live_api: {
+                                      preset: pr,
+                                      endpoint: meta.endpoint,
+                                      method: meta.method,
+                                      json_path: meta.jsonPath,
+                                      auth_token: fld.live_api?.auth_token || '',
+                                    },
+                                  });
+                                }}
+                              >
+                                <option value="wise">Wise 多币种余额 API</option>
+                                <option value="paypal">PayPal 商户余额 API</option>
+                                <option value="stripe">Stripe 账户余额 API</option>
+                                <option value="custom">自定义 JSON 接口</option>
+                              </CustomSelect>
+                              <input className="input mono" style={{ height: 28, fontSize: 11.5 }} placeholder="https://..." value={fld.live_api?.endpoint || ''} onChange={(e) => patchField({ live_api: { ...(fld.live_api || { preset: 'custom', endpoint: '' }), endpoint: e.target.value } })} />
+                              <input className="input mono" style={{ height: 28, fontSize: 11.5 }} placeholder={tx('Bearer Token / API Key（可选，不记录日志）', 'Bearer Token / API Key')} value={fld.live_api?.auth_token || ''} onChange={(e) => patchField({ live_api: { ...(fld.live_api || { preset: 'custom', endpoint: '' }), auth_token: e.target.value } })} />
+                              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                                <input className="input mono" style={{ height: 28, fontSize: 11.5, flex: 1 }} placeholder={tx('JSON 提取路径，如 available.0.amount', 'JSON path')} value={fld.live_api?.json_path || ''} onChange={(e) => patchField({ live_api: { ...(fld.live_api || { preset: 'custom', endpoint: '' }), json_path: e.target.value } })} />
+                                <button type="button" className="btn btn-sm btn-primary" disabled={fetchingApiKey === fKey} onClick={() => void handleQueryLiveAPI(activeSection.id, it.id, fld)}>
+                                  <RefreshCw size={12} className={fetchingApiKey === fKey ? 'spin' : ''} /> {tx('测试查询', 'Test')}
+                                </button>
+                              </div>
+                              <div style={{ fontSize: 11, color: 'var(--text-faint)', lineHeight: 1.45 }}>
+                                {LIVE_API_PRESETS[fld.live_api?.preset || 'custom'].note}
+                              </div>
+                            </div>
+                          ) : (
+                            <input
+                              className="input"
+                              type={fType === 'date' ? 'date' : fType === 'number' || fType === 'currency' ? 'number' : fType === 'email' ? 'email' : fType === 'url' ? 'url' : fType === 'phone' ? 'tel' : 'text'}
+                              step={fType === 'currency' ? '0.01' : undefined}
+                              style={{ height: 28, fontSize: 12.5, width: '100%' }}
+                              value={fld.value}
+                              placeholder={tx('内容', 'Value')}
+                              onChange={(e) => patchField({ value: e.target.value })}
+                            />
+                          )}
                         </div>
                       ) : (
                         <div key={fld.id} className="infovault-field-row">
                           <span className="infovault-field-label">{fld.label}</span>
                           <span className="infovault-field-val">
-                            {fld.value ? (isRevealed ? fld.value : '••••••••') : <em className="infovault-empty-val">{tx('未填写', 'Empty')}</em>}
+                            {displayVal ? (isRevealed ? displayVal : '••••••••') : <em className="infovault-empty-val">{fType === 'live_api' ? tx('点击右侧刷新查询', 'Click refresh') : tx('未填写', 'Empty')}</em>}
+                            {fType === 'live_api' && fld.live_api?.last_fetched_at && (
+                              <span style={{ fontSize: 10.5, color: 'var(--text-faint)', marginLeft: 6 }}>{fld.live_api.last_fetched_at}</span>
+                            )}
                           </span>
                           <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
-                            {fld.sensitive && fld.value && (
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-icon"
-                                title={isRevealed ? tx('隐藏', 'Hide') : tx('显示', 'Reveal')}
-                                onClick={() =>
-                                  setRevealedFields((prev) => ({ ...prev, [fKey]: !prev[fKey] }))
-                                }
-                              >
+                            {fType === 'live_api' && (
+                              <button type="button" className="btn btn-sm btn-icon" disabled={fetchingApiKey === fKey} title={tx('即时查询余额/接口', 'Query Live API')} onClick={() => void handleQueryLiveAPI(activeSection.id, it.id, fld)}>
+                                <RefreshCw size={12} className={fetchingApiKey === fKey ? 'spin' : ''} />
+                              </button>
+                            )}
+                            {fld.sensitive && displayVal && (
+                              <button type="button" className="btn btn-sm btn-icon" onClick={() => setRevealedFields((prev) => ({ ...prev, [fKey]: !prev[fKey] }))}>
                                 {isRevealed ? <EyeOff size={12} /> : <Eye size={12} />}
                               </button>
                             )}
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-icon"
-                              disabled={!fld.value}
-                              title={tx('复制该字段', 'Copy value')}
-                              onClick={() => void handleCopy(fKey, fld.value)}
-                            >
+                            <button type="button" className="btn btn-sm btn-icon" disabled={!displayVal} onClick={() => void handleCopy(fKey, displayVal)}>
                               {copiedKey === fKey ? <Check size={12} color="var(--ok)" /> : <Copy size={12} />}
                             </button>
                           </div>
@@ -883,24 +1044,7 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
                       );
                     })}
                     {mode === 'edit' && (
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        style={{ alignSelf: 'flex-start' }}
-                        onClick={() =>
-                          updateSection(activeSection.id, (s) => ({
-                            ...s,
-                            items: s.items.map((x) =>
-                              x.id === it.id
-                                ? {
-                                    ...x,
-                                    fields: [...x.fields, { id: createInfoVaultId('fld'), label: '', value: '' }],
-                                  }
-                                : x,
-                            ),
-                          }))
-                        }
-                      >
+                      <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => updateSection(activeSection.id, (s) => ({ ...s, items: s.items.map((x) => (x.id === it.id ? { ...x, fields: [...x.fields, { id: createInfoVaultId('fld'), label: '', value: '', field_type: 'text' }] } : x)) }))}>
                         <Plus size={12} /> {tx('新增字段', 'Add Field')}
                       </button>
                     )}
@@ -912,29 +1056,57 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
         </div>
       )}
 
+      {/* Export Modal */}
+      {showExportModal && (
+        <div className="modal-backdrop" onClick={() => setShowExportModal(false)}>
+          <div className="modal-card" style={{ maxWidth: 410 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <strong>{tx('导出信息匣内容', 'Export InfoVault')}</strong>
+              <button type="button" className="btn btn-sm btn-icon" onClick={() => setShowExportModal(false)}><X size={14} /></button>
+            </div>
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
+                <input type="checkbox" checked={exportIncludeSensitive} onChange={(e) => setExportIncludeSensitive(e.target.checked)} />
+                <span>{tx('包含敏感掩码字段明文（默认脱敏）', 'Include plaintext sensitive fields')}</span>
+              </label>
+              <button type="button" className="btn btn-primary" onClick={handleExportSectionCard}>
+                <IdCard size={14} /> {tx(`导出当前栏「${activeSection?.title || ''}」为信息卡片 (PNG)`, 'Export Section Card (PNG)')}
+              </button>
+              <button type="button" className="btn" onClick={() => void handleExportSectionMarkdown()}>
+                <FileText size={14} /> {tx(`导出当前栏「${activeSection?.title || ''}」为 Markdown 文档`, 'Export Section as Doc')}
+              </button>
+              <button type="button" className="btn" onClick={() => void handleExportAllAsBook()}>
+                <ScrollText size={14} /> {tx('导出全部分栏为书籍汇编 (.md)', 'Export All as Book (.md)')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Scan & Crop Modal */}
+      {scanModal && (
+        <ImageScanCropModal
+          initialImageUrl={scanModal.initialUrl}
+          startWithCamera={scanModal.startCamera}
+          onConfirm={(url, name) => {
+            appendImageToItem(scanModal.secId, scanModal.itemId, url, name);
+            setScanModal(null);
+          }}
+          onClose={() => setScanModal(null)}
+        />
+      )}
+
       {/* Add section modal */}
       {showSecModal && (
         <div className="modal-backdrop" onClick={() => setShowSecModal(false)}>
           <div className="modal-card" style={{ maxWidth: 380 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <strong>{tx('新增信息匣分栏', 'New Section')}</strong>
-              <button type="button" className="btn btn-sm btn-icon" onClick={() => setShowSecModal(false)}>
-                <X size={14} />
-              </button>
+              <button type="button" className="btn btn-sm btn-icon" onClick={() => setShowSecModal(false)}><X size={14} /></button>
             </div>
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <input
-                className="input"
-                placeholder={tx('例如：常用地址、紧急联系人、银行账户…', 'e.g. Contacts, Bank Accounts')}
-                value={secDraftTitle}
-                onChange={(e) => setSecDraftTitle(e.target.value)}
-                autoFocus
-              />
-              <CustomSelect
-                className="select"
-                value={secDraftKind}
-                onChange={(e) => setSecDraftKind(e.target.value as InfoVaultSection['kind'])}
-              >
+              <input className="input" placeholder={tx('例如：常用地址、银行账户…', 'Section title')} value={secDraftTitle} onChange={(e) => setSecDraftTitle(e.target.value)} autoFocus />
+              <CustomSelect className="select" value={secDraftKind} onChange={(e) => setSecDraftKind(e.target.value as InfoVaultSection['kind'])}>
                 <option value="custom">{tx('自定义分栏', 'Custom')}</option>
                 <option value="personal">{tx('个人信息', 'Personal')}</option>
                 <option value="cards">{tx('卡片与证件', 'Cards & IDs')}</option>
@@ -943,9 +1115,7 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
             </div>
             <div className="modal-foot">
               <button type="button" className="btn btn-sm" onClick={() => setShowSecModal(false)}>{tx('取消', 'Cancel')}</button>
-              <button type="button" className="btn btn-sm btn-primary" disabled={!secDraftTitle.trim()} onClick={handleAddSection}>
-                {tx('创建', 'Create')}
-              </button>
+              <button type="button" className="btn btn-sm btn-primary" disabled={!secDraftTitle.trim()} onClick={handleAddSection}>{tx('创建', 'Create')}</button>
             </div>
           </div>
         </div>
@@ -956,37 +1126,20 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
         <div className="modal-backdrop" onClick={() => setPwModal(null)}>
           <div className="modal-card" style={{ maxWidth: 380 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
-              <strong>{pwModal === 'set' ? tx('设置信息匣密码', 'Set InfoVault Password') : tx('移除信息匣密码', 'Remove Password')}</strong>
-              <button type="button" className="btn btn-sm btn-icon" onClick={() => setPwModal(null)}>
-                <X size={14} />
-              </button>
+              <strong>{pwModal === 'set' ? tx('设置信息匣密码', 'Set Password') : tx('移除信息匣密码', 'Remove Password')}</strong>
+              <button type="button" className="btn btn-sm btn-icon" onClick={() => setPwModal(null)}><X size={14} /></button>
             </div>
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {hasPassword && (
-                <input
-                  type="password"
-                  className="input"
-                  placeholder={tx('请输入原密码', 'Current password')}
-                  value={oldPwInput}
-                  onChange={(e) => setOldPwInput(e.target.value)}
-                />
+                <input type="password" className="input" placeholder={tx('请输入原密码', 'Current password')} value={oldPwInput} onChange={(e) => setOldPwInput(e.target.value)} />
               )}
               {pwModal === 'set' && (
-                <input
-                  type="password"
-                  className="input"
-                  placeholder={tx('请输入新密码（至少 4 位）', 'New password (min 4 chars)')}
-                  value={newPwInput}
-                  onChange={(e) => setNewPwInput(e.target.value)}
-                  autoFocus
-                />
+                <input type="password" className="input" placeholder={tx('请输入新密码（至少 4 位）', 'New password (min 4 chars)')} value={newPwInput} onChange={(e) => setNewPwInput(e.target.value)} autoFocus />
               )}
             </div>
             <div className="modal-foot">
               <button type="button" className="btn btn-sm" onClick={() => setPwModal(null)}>{tx('取消', 'Cancel')}</button>
-              <button type="button" className="btn btn-sm btn-primary" disabled={pwBusy} onClick={() => void handleConfirmPasswordModal()}>
-                {pwBusy ? tx('处理中…', 'Working…') : tx('确认', 'Confirm')}
-              </button>
+              <button type="button" className="btn btn-sm btn-primary" disabled={pwBusy} onClick={() => void handleConfirmPasswordModal()}>{pwBusy ? tx('处理中…', 'Working…') : tx('确认', 'Confirm')}</button>
             </div>
           </div>
         </div>

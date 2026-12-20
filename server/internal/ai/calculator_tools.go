@@ -73,7 +73,7 @@ func (a *Assistant) executeCalculatorTool(ctx context.Context, ownerID, name, ar
 		wb = a.resolveWorkbenchForRequest(ownerID, nil)
 	}
 	if !wb.Calculator {
-		return "", nil, fmt.Errorf("当前尚未在「百宝箱」安装「科学计算器」，请先安装 calculator 后再计算")
+		return "", nil, fmt.Errorf("当前尚未在「工作台」安装「科学计算器」，请先安装 calculator 后再计算")
 	}
 
 	if name == "calculator_to_plot" {

@@ -21,7 +21,9 @@ import * as MemoryStoreMod from '../utils/memoryStore';
 import * as RingtoneMod from '../utils/ringtone';
 import * as SchedulerLocalMod from '../utils/schedulerLocal';
 import * as ClipboardMod from '../utils/clipboard';
+import * as ContextMenuBusMod from '../utils/contextMenuBus';
 import * as InfoVaultModelMod from '../utils/infovaultModel';
+import * as ImageScanCropMod from '../components/ImageScanCropModal';
 import * as ToolNamesMod from '../toolbox/toolNames';
 import * as LocalStoreMod from '../services/localStore';
 
@@ -49,7 +51,9 @@ const hostRegistry: Record<string, any> = {
   'src/utils/ringtone': RingtoneMod,
   'src/utils/schedulerLocal': SchedulerLocalMod,
   'src/utils/clipboard': ClipboardMod,
+  'src/utils/contextMenuBus': ContextMenuBusMod,
   'src/utils/infovaultModel': InfoVaultModelMod,
+  'src/components/ImageScanCropModal': ImageScanCropMod,
   'src/toolbox/toolNames': ToolNamesMod,
   'src/services/localStore': LocalStoreMod,
 };

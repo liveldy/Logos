@@ -26,6 +26,7 @@ type TurnMetrics struct {
 	DurationMs         int64   `json:"duration_ms"`
 	ToolCallsCount     int     `json:"tool_calls_count"`
 	Model              string  `json:"model,omitempty"`
+	ProfileID          string  `json:"profile_id,omitempty"`
 	CreatedAt          string  `json:"created_at,omitempty"`
 }
 
@@ -150,6 +151,12 @@ func (a *Assistant) recordTurnUsage(ownerID, sessionID, messageID, runID string,
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, uuid.NewString(), ownerID, sessionID, messageID, runID, tm.Model,
 		tm.PromptTokens, tm.CachedPromptTokens, tm.CacheHitRate, tm.CompletionTokens, tm.TokensPerSec, tm.Cost, tm.DurationMs, tm.ToolCallsCount, ts)
+	if a.usageHook != nil && tm.ProfileID != "" {
+		tot := tm.PromptTokens + tm.CompletionTokens
+		if tot > 0 {
+			a.usageHook(ownerID, tm.ProfileID, tot)
+		}
+	}
 }
 
 func (a *Assistant) ArchiveSessionFor(ownerID, sessionID string, archived bool) (*Session, error) {

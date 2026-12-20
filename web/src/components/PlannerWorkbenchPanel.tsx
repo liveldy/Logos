@@ -48,7 +48,7 @@ interface Props {
   onCreateDocFromTool: (title: string, markdown: string) => Promise<boolean | void> | boolean | void;
   onUpdateKBDoc?: (docId: string, title: string, markdown: string) => Promise<void>;
   onOpenKBDoc?: (docId: string) => void;
-  onOpenToolbox?: () => void;
+  onOpenWorkbench?: () => void;
   onOpenScheduler?: () => void;
   onSendToAssistant: (prompt: string) => void;
   prefill?: Record<string, any>;
@@ -80,7 +80,7 @@ export const PlannerWorkbenchPanel: React.FC<Props> = ({
   onCreateDocFromTool,
   onUpdateKBDoc,
   onOpenKBDoc,
-  onOpenToolbox,
+  onOpenWorkbench,
   onOpenScheduler,
   onSendToAssistant,
   prefill,
@@ -301,8 +301,8 @@ export const PlannerWorkbenchPanel: React.FC<Props> = ({
 
   const handleBindScheduler = async (it: PlanItem) => {
     if (!schedulerInstalled) {
-      dialog.toast(tx('请先在百宝箱安装「定时任务」后再绑定提醒', 'Install Scheduled Tasks in Toolbox first'), 'warn');
-      onOpenToolbox?.();
+      dialog.toast(tx('请先在工作台安装「定时任务」后再绑定提醒', 'Install Scheduled Tasks in Workbench first'), 'warn');
+      onOpenWorkbench?.();
       return;
     }
     if (it.sched_id) {
@@ -584,7 +584,7 @@ export const PlannerWorkbenchPanel: React.FC<Props> = ({
                             ? it.sched_id
                               ? tx('已绑定定时任务，点击解除', 'Bound to scheduler, click to unbind')
                               : tx('绑定到定时任务按时提醒', 'Bind to Scheduled Tasks')
-                            : tx('需先在百宝箱安装定时任务', 'Install Scheduled Tasks in Toolbox first')
+                            : tx('需先在工作台安装定时任务', 'Install Scheduled Tasks in Workbench first')
                         }
                       >
                         <AlarmClock size={12} /> {it.sched_id ? tx('已定时', 'Scheduled') : tx('定时提醒', 'Remind')}

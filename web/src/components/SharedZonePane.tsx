@@ -43,6 +43,7 @@ import {
   resolvePublicShareUrl,
 } from '../api';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
+import { claimContextMenu, registerContextMenu } from '../utils/contextMenuBus';
 import { browserLocalStore } from '../services/localStore';
 import {
   Book,
@@ -1135,8 +1136,8 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
   }, [loadFriendsIndex]);
 
   useEffect(() => {
-    if (!publisherCtxMenu) return;
     const close = () => setPublisherCtxMenu(null);
+    const unregister = registerContextMenu('share_pub_ctx', close);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setPublisherCtxMenu(null);
     };
@@ -1144,11 +1145,12 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
     window.addEventListener('scroll', close, true);
     window.addEventListener('keydown', onKey);
     return () => {
+      unregister();
       window.removeEventListener('mousedown', close);
       window.removeEventListener('scroll', close, true);
       window.removeEventListener('keydown', onKey);
     };
-  }, [publisherCtxMenu]);
+  }, []);
 
   const loadList = useCallback(async (forceRefresh = false) => {
     const qNorm = debouncedQuery.trim();
@@ -1383,6 +1385,7 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
     e.stopPropagation();
     const x = Math.min(Math.max(8, e.clientX), Math.max(8, window.innerWidth - 236));
     const y = Math.min(Math.max(8, e.clientY), Math.max(8, window.innerHeight - 150));
+    claimContextMenu('share_pub_ctx');
     setPublisherCtxMenu({ x, y, item });
   };
 

@@ -5479,7 +5479,7 @@ const Fe = {
   onCreateDocFromTool: m,
   onUpdateKBDoc: f,
   onOpenKBDoc: F,
-  onOpenToolbox: R,
+  onOpenWorkbench: R,
   onOpenScheduler: p,
   onSendToAssistant: T,
   prefill: g
@@ -5589,7 +5589,7 @@ const Fe = {
   }, Xe = async (i) => {
     var B;
     if (!u) {
-      k.toast(o("请先在百宝箱安装「定时任务」后再绑定提醒", "Install Scheduled Tasks in Toolbox first"), "warn"), R == null || R();
+      k.toast(o("请先在工作台安装「定时任务」后再绑定提醒", "Install Scheduled Tasks in Workbench first"), "warn"), R == null || R();
       return;
     }
     if (i.sched_id) {
@@ -5849,7 +5849,7 @@ const Fe = {
                     type: "button",
                     className: `btn btn-sm ${i.sched_id ? "btn-primary" : ""}`,
                     onClick: () => void Xe(i),
-                    title: u ? i.sched_id ? o("已绑定定时任务，点击解除", "Bound to scheduler, click to unbind") : o("绑定到定时任务按时提醒", "Bind to Scheduled Tasks") : o("需先在百宝箱安装定时任务", "Install Scheduled Tasks in Toolbox first"),
+                    title: u ? i.sched_id ? o("已绑定定时任务，点击解除", "Bound to scheduler, click to unbind") : o("绑定到定时任务按时提醒", "Bind to Scheduled Tasks") : o("需先在工作台安装定时任务", "Install Scheduled Tasks in Workbench first"),
                     children: [
                       /* @__PURE__ */ n(ne, { size: 12 }),
                       " ",

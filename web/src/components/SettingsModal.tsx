@@ -78,6 +78,13 @@ import {
   saveLocalUIVisibility,
   UIVisibilityConfig,
 } from '../utils/uiVisibility';
+import {
+  IME_AREA_SPECS,
+  IMEMode,
+  IMEPrefs,
+  loadIMEPrefs,
+  saveLocalIMEPrefs,
+} from '../utils/imePrefs';
 
 interface Props {
   cloudUser: CloudUser | null;
@@ -120,6 +127,25 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
   const [showModelMenu, setShowModelMenu] = useState(false);
   const [checkingBalance, setCheckingBalance] = useState(false);
   const [balanceByLib, setBalanceByLib] = useState<Record<string, ModelBalanceInfo>>({});
+  const [officialAI, setOfficialAI] = useState<{
+    enabled: boolean;
+    configured: boolean;
+    provider: string;
+    models: string[];
+    default_model: string;
+    thinking_level: string;
+    tier_id: string;
+    tier_name: string;
+    multiplier: number;
+    base_daily_tokens: number;
+    daily_limit_tokens: number;
+    used_tokens: number;
+    remaining_tokens: number;
+    requests_today: number;
+    day_date: string;
+    message?: string;
+  } | null>(null);
+  const [imePrefs, setImePrefs] = useState<IMEPrefs>(() => loadIMEPrefs(null, uid));
 
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [downloadingUpdate, setDownloadingUpdate] = useState(false);
@@ -251,6 +277,15 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     setReadingPrefs(loadReadingPrefs(null, uid));
     setGlobalPrompt(loadAssistantGlobalPrompt(null, uid));
     setSkills(loadAssistantSkills(null, uid));
+    setImePrefs(loadIMEPrefs(null, uid));
+  }, [uid]);
+
+  useEffect(() => {
+    if (IS_PORTABLE_EDITION) return;
+    api
+      .getOfficialAIStatus()
+      .then((st) => setOfficialAI(st))
+      .catch(() => setOfficialAI(null));
   }, [uid]);
 
   useEffect(() => {
@@ -262,6 +297,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
       setReadingPrefs(loadReadingPrefs(null, uid));
       setGlobalPrompt(loadAssistantGlobalPrompt(null, uid));
       setSkills(loadAssistantSkills(null, uid));
+      setImePrefs(loadIMEPrefs(null, uid));
     };
     window.addEventListener('logos-settings-synced', syncLocal);
     return () => window.removeEventListener('logos-settings-synced', syncLocal);
@@ -317,6 +353,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             }
             setGlobalPrompt(loadAssistantGlobalPrompt(mergedServerPrefs, uid));
             setSkills(loadAssistantSkills(mergedServerPrefs, uid));
+            setImePrefs(loadIMEPrefs(mergedServerPrefs, uid));
             const defLib = getDefaultProfileFromList(nextLibs);
             saveUserLLM(
               {
@@ -658,6 +695,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     saveLocalUIVisibility(uid, uiDeviceProfile, uiVisPrefs);
     saveLocalAssistantGlobalPrompt(globalPrompt, uid);
     saveLocalAssistantSkills(skills, uid);
+    saveLocalIMEPrefs(uid, imePrefs);
     if (!IS_PORTABLE_EDITION && window.go?.main?.App?.SetBackgroundMode) {
       void window.go.main.App.SetBackgroundMode(notifyPrefs.background_run).catch(() => {});
     }
@@ -685,6 +723,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
         model: lib.model.trim(),
       })),
       feature_models: savedRoutes,
+      ime_prefs: imePrefs,
     };
     try {
       const defRaw = modelLibrary.find((x) => x.id === defLib?.id) || defLib;
@@ -1340,6 +1379,57 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                 </button>
               </div>
             </div>
+
+            <div
+              className={`msg-bubble${cardMatchesSearch('输入法 ime keyboard handwriting alpha math', '默认输入法 字母 公式 手写 系统 自动弹出 区域') ? '' : ' is-search-hidden'}`}
+              style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <strong style={{ fontSize: 13 }}>{tx('全局输入法与默认分配', 'Global Input Methods')}</strong>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={imePrefs.auto_popup}
+                    onChange={(e) => {
+                      const next = { ...imePrefs, auto_popup: e.target.checked };
+                      setImePrefs(next);
+                      saveLocalIMEPrefs(uid, next);
+                    }}
+                  />
+                  <span>{tx('聚焦输入框自动弹出', 'Auto-popup on focus')}</span>
+                </label>
+              </div>
+              <div className="ime-settings-grid">
+                {IME_AREA_SPECS.map((spec) => (
+                  <div key={spec.key} className="ime-settings-row">
+                    <div>
+                      <div style={{ fontSize: 12.5, fontWeight: 600 }}>{lang === 'en' ? spec.labelEn : spec.labelZh}</div>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{lang === 'en' ? spec.descEn : spec.descZh}</div>
+                    </div>
+                    <CustomSelect
+                      className="select"
+                      style={{ width: 138, minWidth: 124 }}
+                      sheetTitle={lang === 'en' ? spec.labelEn : spec.labelZh}
+                      value={imePrefs.defaults[spec.key]}
+                      onChange={(e) => {
+                        const mode = e.target.value as IMEMode;
+                        const next: IMEPrefs = {
+                          ...imePrefs,
+                          defaults: { ...imePrefs.defaults, [spec.key]: mode },
+                        };
+                        setImePrefs(next);
+                        saveLocalIMEPrefs(uid, next);
+                      }}
+                    >
+                      <option value="system">{tx('系统默认', 'System')}</option>
+                      <option value="alpha">{tx('字母输入法', 'Alpha (A-Z)')}</option>
+                      <option value="math">{tx('公式输入法', 'Formula')}</option>
+                      <option value="handwriting">{tx('手写输入法', 'Handwriting')}</option>
+                    </CustomSelect>
+                  </div>
+                ))}
+              </div>
+            </div>
           </section>
 
           <section
@@ -1352,6 +1442,90 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
             <div className="settings-section-heading">
               <Cpu size={14} color="var(--accent)" /> <span>{tx('模型配置与模型库', 'Models & Profiles')}</span>
             </div>
+
+            {!IS_PORTABLE_EDITION && (
+              <div
+                className={`msg-bubble${cardMatchesSearch('官方 AI 接口 official ai quota 额度 明辨 哲思 笃行', '官方 模型 每日 token 配额') ? '' : ' is-search-hidden'}`}
+                style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 10 }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <strong style={{ fontSize: 13 }}>{tx('官方 AI 接口', 'Official AI Provider')}</strong>
+                    <span className={`badge ${officialAI?.enabled && officialAI?.configured ? 'badge-ok' : ''}`} style={{ fontSize: 11 }}>
+                      {officialAI?.enabled && officialAI?.configured
+                        ? tx('已开放', 'Available')
+                        : officialAI?.enabled
+                        ? tx('待管理端配置密钥', 'Key Pending')
+                        : tx('未启用', 'Disabled')}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      window.dispatchEvent(new Event('logos-official-ai-refresh'));
+                      api.getOfficialAIStatus().then(setOfficialAI).catch(() => {});
+                    }}
+                  >
+                    <RefreshCw size={12} /> {tx('刷新额度', 'Refresh')}
+                  </button>
+                </div>
+                {officialAI ? (
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <div>
+                      {tx('当前等级：', 'Tier: ')}<strong>{officialAI.tier_name || officialAI.tier_id}</strong>
+                      {' · '}
+                      {officialAI.multiplier > 0
+                        ? tx(
+                            `每日 ${officialAI.multiplier} 倍额度（${officialAI.daily_limit_tokens.toLocaleString()} tok）`,
+                            `${officialAI.multiplier}× daily (${officialAI.daily_limit_tokens.toLocaleString()} tok)`,
+                          )
+                        : tx('需解锁「明辨」及以上等级后使用', 'Requires Dianoia tier or above')}
+                    </div>
+                    {officialAI.multiplier > 0 && (
+                      <div>
+                        {tx(
+                          `今日（${officialAI.day_date}）已用 ${officialAI.used_tokens.toLocaleString()} · 剩余 ${officialAI.remaining_tokens.toLocaleString()} token`,
+                          `Today (${officialAI.day_date}): used ${officialAI.used_tokens.toLocaleString()} · remaining ${officialAI.remaining_tokens.toLocaleString()} tokens`,
+                        )}
+                      </div>
+                    )}
+                    {officialAI.models?.length > 0 && (
+                      <div className="mono" style={{ fontSize: 11.5 }}>
+                        {tx('可用模型：', 'Models: ')}{officialAI.models.join(', ')}
+                      </div>
+                    )}
+                    {officialAI.enabled && officialAI.configured && (
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          onClick={() => {
+                            const next: FeatureModelRoutes = {
+                              ...featureModels,
+                              assistant: {
+                                profile_id: 'official',
+                                model: officialAI.default_model || officialAI.models[0],
+                                thinking_level: (officialAI.thinking_level as ThinkingLevel) || 'auto',
+                              },
+                            };
+                            setFeatureModels(next);
+                            saveLocalFeatureModelRoutesPrefs(next, uid);
+                            dialog.toast(tx('已将助手默认切换为官方 AI 接口（点击「保存」同步账号）', 'Assistant set to Official AI (click Save to sync)'), 'success');
+                          }}
+                        >
+                          {tx('设为助手默认', 'Use for Assistant')}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 12, color: 'var(--text-faint)' }}>
+                    {tx('登录后可在助手与教学工具的模型选择器中直接使用官方 AI 接口。', 'Sign in to use the Official AI provider in Assistant and Teaching.')}
+                  </div>
+                )}
+              </div>
+            )}
 
             <div
               className={`msg-bubble${cardMatchesSearch('模型配置与模型库 models', '模型库 列表 新增 复制 删除 设为默认 平台 base url api key 思考等级 model') ? '' : ' is-search-hidden'}`}

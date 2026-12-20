@@ -1553,7 +1553,7 @@ func toolboxAssistantToolsDef() []map[string]any {
 			"type": "function",
 			"function": map[string]any{
 				"name":        "toolbox_list",
-				"description": "查看知明 Logos 百宝箱中的全部工作台工具列表及当前安装状态（含内置预设核心工具：doc_convert、diagram_render、meta_search，以及可按需安装/卸载的独立解耦工具：calculator、planner、scheduler、resume、quiz、memory、teaching、collab）。",
+				"description": "查看知明 Logos 工作台中的全部工作台工具列表及当前安装状态（含内置预设核心工具：doc_convert、diagram_render、meta_search，以及可按需安装/卸载的独立解耦工具：calculator、planner、scheduler、resume、quiz、memory、teaching、collab）。",
 				"parameters":  map[string]any{"type": "object", "properties": map[string]any{}},
 			},
 		},
@@ -1561,7 +1561,7 @@ func toolboxAssistantToolsDef() []map[string]any {
 			"type": "function",
 			"function": map[string]any{
 				"name":        "toolbox_install",
-				"description": "在「百宝箱」中安装并启用指定的扩展工具（支持单个 tool_id 或批量 tool_ids：calculator / planner / scheduler / resume / quiz / memory / teaching / collab），安装记录会随账号云端同步并在所有已登录端自动下载加载。",
+				"description": "在「工作台」中安装并启用指定的扩展工具（支持单个 tool_id 或批量 tool_ids：calculator / planner / scheduler / resume / quiz / memory / teaching / collab），安装记录会随账号云端同步并在所有已登录端自动下载加载。",
 				"parameters": map[string]any{
 					"type": "object",
 					"properties": map[string]any{
@@ -1575,7 +1575,7 @@ func toolboxAssistantToolsDef() []map[string]any {
 			"type": "function",
 			"function": map[string]any{
 				"name":        "toolbox_uninstall",
-				"description": "从「百宝箱」卸载指定的已安装扩展工具（内置预设核心工具 doc_convert / diagram_render / meta_search 不可卸载）。",
+				"description": "从「工作台」卸载指定的已安装扩展工具（内置预设核心工具 doc_convert / diagram_render / meta_search 不可卸载）。",
 				"parameters": map[string]any{
 					"type": "object",
 					"properties": map[string]any{
@@ -1611,7 +1611,7 @@ func (a *Assistant) executeToolboxTool(ctx context.Context, ownerID, name, argsJ
 	if name == "toolbox_list" {
 		items := toolbox.BuildCatalog(toolboxDir, installedSet)
 		b, _ := json.Marshal(map[string]any{"ok": true, "catalog": items})
-		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("列出百宝箱 %d 款工具", len(items))}, wb, false, nil
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("列出工作台 %d 款工具", len(items))}, wb, false, nil
 	}
 
 	var p struct {
@@ -1636,7 +1636,7 @@ func (a *Assistant) executeToolboxTool(ctx context.Context, ownerID, name, argsJ
 		norm := strings.ToLower(strings.TrimSpace(rawID))
 		spec, ok := toolbox.FindSpec(norm)
 		if !ok {
-			return "", nil, wb, false, fmt.Errorf("未知百宝箱工具：%s", rawID)
+			return "", nil, wb, false, fmt.Errorf("未知工作台工具：%s", rawID)
 		}
 		if spec.Preset {
 			if !install {
@@ -1760,5 +1760,5 @@ func (a *Assistant) executeToolboxTool(ctx context.Context, ownerID, name, argsJ
 		"workbench_tools": wb,
 		"message":         fmt.Sprintf("已%s：%s", actionZh, strings.Join(validNames, "、")),
 	})
-	return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("百宝箱已%s %s", actionZh, strings.Join(validNames, "、"))}, wb, true, nil
+	return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("工作台已%s %s", actionZh, strings.Join(validNames, "、"))}, wb, true, nil
 }

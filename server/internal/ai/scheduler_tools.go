@@ -115,7 +115,7 @@ func (a *Assistant) executeSchedulerTool(ctx context.Context, ownerID, name, arg
 		wb = a.resolveWorkbenchForRequest(ownerID, nil)
 	}
 	if !wb.Scheduler {
-		return "", nil, fmt.Errorf("工具「定时任务」当前未在百宝箱安装/启用，可先调用 toolbox_install 安装 scheduler 后使用")
+		return "", nil, fmt.Errorf("工具「定时任务」当前未在工作台安装/启用，可先调用 toolbox_install 安装 scheduler 后使用")
 	}
 	if a.schedulerSvc == nil {
 		return "", nil, fmt.Errorf("当前处于离线或无云端调度模式；请在客户端本地定时任务面板管理任务")

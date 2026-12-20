@@ -36,6 +36,9 @@ export interface MathFormulaKeyboardProps {
   submitLabel?: string;
   compact?: boolean;
   title?: string;
+  hideHeader?: boolean;
+  onDirectInsert?: (text: string, caretBack?: number) => void;
+  onDirectBackspace?: () => void;
 }
 
 const BASIC_KEYS: readonly MathKeyItem[] = [
@@ -182,6 +185,9 @@ export const MathFormulaKeyboard: React.FC<MathFormulaKeyboardProps> = ({
   submitLabel,
   compact = false,
   title,
+  hideHeader = false,
+  onDirectInsert,
+  onDirectBackspace,
 }) => {
   const { tx } = useI18n();
   const [tab, setTab] = useState<MathImeTab>(defaultTab);
@@ -222,6 +228,13 @@ export const MathFormulaKeyboard: React.FC<MathFormulaKeyboardProps> = ({
   };
 
   const handleInsertItem = (item: MathKeyItem) => {
+    if (onDirectInsert) {
+      const useLatex = outputMode === 'latex';
+      const rawInsert = useLatex ? (item.latex ?? item.label) : (item.unicode ?? item.label);
+      const back = useLatex ? (item.caretBack ?? 0) : (item.unicode && item.unicode.endsWith('()') ? 1 : 0);
+      onDirectInsert(rawInsert, back);
+      return;
+    }
     applyEdit((cur, start, end) => {
       const selected = cur.slice(start, end);
       const useLatex = outputMode === 'latex';
@@ -247,6 +260,10 @@ export const MathFormulaKeyboard: React.FC<MathFormulaKeyboardProps> = ({
   };
 
   const handleInsertPlain = (txt: string) => {
+    if (onDirectInsert) {
+      onDirectInsert(txt, 0);
+      return;
+    }
     applyEdit((cur, start, end) => ({
       nextVal: cur.slice(0, start) + txt + cur.slice(end),
       nextCaret: start + txt.length,
@@ -254,6 +271,10 @@ export const MathFormulaKeyboard: React.FC<MathFormulaKeyboardProps> = ({
   };
 
   const handleBackspace = () => {
+    if (onDirectBackspace) {
+      onDirectBackspace();
+      return;
+    }
     applyEdit((cur, start, end) => {
       if (start !== end) {
         return {
@@ -306,7 +327,7 @@ export const MathFormulaKeyboard: React.FC<MathFormulaKeyboardProps> = ({
         }
       }}
     >
-      <div className="math-ime-head">
+      {!hideHeader && <div className="math-ime-head">
         <div className="math-ime-tabs">
           {(
             [
@@ -377,7 +398,7 @@ export const MathFormulaKeyboard: React.FC<MathFormulaKeyboardProps> = ({
             </button>
           )}
         </div>
-      </div>
+      </div>}
 
       <div className="math-ime-body">
         {tab === 'basic' && (

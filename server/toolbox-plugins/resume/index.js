@@ -5358,17 +5358,17 @@ const E = X.IS_PORTABLE_EDITION;
 X.PORTABLE_APP_VERSION;
 const zo = X.storagePrefix;
 var ao;
-const B = ((ao = globalThis.__LOGOS_HOST__) == null ? void 0 : ao["src/i18n"]) || {};
-B.EN_DICT;
-B.I18nProvider;
-B.ZH_CN_DICT;
-B.getCustomLanguagePack;
-B.getStoredLocale;
-B.saveCustomLanguagePack;
-B.saveStoredLocale;
-B.translateKey;
-B.translateText;
-const Wo = B.useI18n;
+const R = ((ao = globalThis.__LOGOS_HOST__) == null ? void 0 : ao["src/i18n"]) || {};
+R.EN_DICT;
+R.I18nProvider;
+R.ZH_CN_DICT;
+R.getCustomLanguagePack;
+R.getStoredLocale;
+R.saveCustomLanguagePack;
+R.saveStoredLocale;
+R.translateKey;
+R.translateText;
+const Wo = R.useI18n;
 var to;
 const g = ((to = globalThis.__LOGOS_HOST__) == null ? void 0 : to["src/utils/bookUtils"]) || {};
 g.BOOK_DOC_PAGE_SIZE;
@@ -5394,16 +5394,20 @@ g.sortDocsList;
 g.splitDerivedDocExt;
 g.stripDerivedDocExt;
 var lo;
-const R = ((lo = globalThis.__LOGOS_HOST__) == null ? void 0 : lo["src/utils/infovaultModel"]) || {};
-R.createDefaultInfoVaultData;
-R.createInfoVaultId;
-const Ko = R.extractResumeFillFromVault;
-R.getInfoVaultCooldownKey;
-R.getInfoVaultLocalKey;
-R.getInfoVaultLocalLockKey;
-const Zo = R.loadLocalInfoVault, $o = R.normalizeInfoVaultData;
-R.saveLocalInfoVault;
-R.sha256Hex;
+const A = ((lo = globalThis.__LOGOS_HOST__) == null ? void 0 : lo["src/utils/infovaultModel"]) || {};
+A.INFOVAULT_FIELD_TYPES;
+A.LIVE_API_PRESETS;
+A.createDefaultInfoVaultData;
+A.createInfoVaultId;
+A.extractJsonPath;
+const Ko = A.extractResumeFillFromVault;
+A.getInfoVaultCooldownKey;
+A.getInfoVaultLocalKey;
+A.getInfoVaultLocalLockKey;
+const Zo = A.loadLocalInfoVault, $o = A.normalizeInfoVaultData;
+A.saveLocalInfoVault;
+A.sectionToMarkdown;
+A.sha256Hex;
 var uo;
 const m = ((uo = globalThis.__LOGOS_HOST__) == null ? void 0 : uo["src/utils/resumeModel"]) || {}, Q = m.RESUME_PRESETS;
 m.RESUME_STANDALONE_CSS;
@@ -5437,11 +5441,11 @@ K.isPreviewableFileHref;
 K.useFilePreview;
 var po;
 const ni = ((po = globalThis.__LOGOS_HOST__) == null ? void 0 : po["src/components/ResumeRenderer"]) || {}, ri = ni.ResumeRenderer;
-function Ie(M) {
-  return zo(`logos_resume_draft_v2_${M || "guest"}`);
+function Ie(y) {
+  return zo(`logos_resume_draft_v2_${y || "guest"}`);
 }
 const eo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ai = ({
-  ownerKey: M = "guest",
+  ownerKey: y = "guest",
   cloudUser: ee,
   docs: oe,
   books: pe,
@@ -5454,9 +5458,9 @@ const eo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ai = ({
   aiCommand: U
 }) => {
   var Ve, Ge, ze, We;
-  const S = ii(), { tx: n, lang: Po } = Wo(), fe = Po === "en", [H, _] = k("个人简历"), [D, x] = k(() => {
+  const S = ii(), { tx: n, lang: Po } = Wo(), fe = Po === "en", [H, _] = k("个人简历"), [F, x] = k(() => {
     try {
-      const i = localStorage.getItem(Ie(M));
+      const i = localStorage.getItem(Ie(y));
       if (i) {
         const o = JSON.parse(i);
         if (typeof (o == null ? void 0 : o.dsl) == "string" && o.dsl.trim()) return o.dsl;
@@ -5464,10 +5468,10 @@ const eo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ai = ({
     } catch {
     }
     return Y("classic_grid");
-  }), [T, V] = k(""), [me, Pe] = k("edit"), [wo, ie] = k(!1), [we, ke] = k(!1), [ko, Ae] = k(!1), [De, Fe] = k(!1), [Z, $] = k(null), [Be, Re] = k([]), [ce, be] = k(!1), [ye, Me] = k(!1), Te = To(null), [Ao, G] = k(!1), [ve, ne] = k("");
+  }), [T, V] = k(""), [me, Pe] = k("edit"), [wo, ie] = k(!1), [we, ke] = k(!1), [ko, Ae] = k(!1), [De, Fe] = k(!1), [Z, $] = k(null), [Be, Re] = k([]), [ce, Me] = k(!1), [be, ye] = k(!1), Te = To(null), [Ao, G] = k(!1), [ve, ne] = k("");
   ae(() => {
     try {
-      const i = localStorage.getItem(Ie(M));
+      const i = localStorage.getItem(Ie(y));
       if (i) {
         const o = JSON.parse(i);
         typeof (o == null ? void 0 : o.title) == "string" && o.title.trim() && _(o.title), typeof (o == null ? void 0 : o.dsl) == "string" && o.dsl.trim() && x(o.dsl), typeof (o == null ? void 0 : o.linkedDocId) == "string" && V(o.linkedDocId);
@@ -5476,27 +5480,27 @@ const eo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ai = ({
     } catch {
     }
     _(n("个人简历", "Curriculum Vitae")), x(Y("classic_grid")), V("");
-  }, [M]), ae(() => {
+  }, [y]), ae(() => {
     try {
       localStorage.setItem(
-        Ie(M),
-        JSON.stringify({ title: H, dsl: D, linkedDocId: T })
+        Ie(y),
+        JSON.stringify({ title: H, dsl: F, linkedDocId: T })
       );
     } catch {
     }
-  }, [M, H, D, T]), ae(() => {
+  }, [y, H, F, T]), ae(() => {
     if (!(U != null && U.cmd)) return;
     const i = U.cmd;
     i.action === "load" && typeof i.dsl == "string" && i.dsl.trim() ? (x(i.dsl), typeof i.title == "string" && i.title.trim() && _(i.title.trim()), typeof i.doc_id == "string" && V(i.doc_id), Pe("preview")) : i.action === "saved" && typeof i.doc_id == "string" && (V(i.doc_id), typeof i.title == "string" && i.title.trim() && _(i.title.trim()));
   }, [U == null ? void 0 : U.nonce]);
-  const f = te(() => je(D, !1), [D]), v = te(() => je(D, !0), [D]), w = (i) => {
+  const f = te(() => je(F, !1), [F]), v = te(() => je(F, !0), [F]), w = (i) => {
     if (!f.spec) return;
     const o = JSON.parse(JSON.stringify(f.spec)), L = i(o);
     x(ei(L));
   }, Do = async () => {
     Fe(!0);
     try {
-      let i = Zo(M);
+      let i = Zo(y);
       if (!E && ee) {
         const t = await z.getInfoVault();
         if (t.locked) {
@@ -5530,8 +5534,8 @@ const eo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ai = ({
           if (r.rows && Array.isArray(r.rows))
             for (const d of r.rows)
               for (let s = 0; s + 1 < d.cells.length; s++) {
-                const I = (((u = d.cells[s]) == null ? void 0 : u.text) || "").trim(), b = p[I];
-                b && d.cells[s + 1] && (d.cells[s + 1].text = b);
+                const I = (((u = d.cells[s]) == null ? void 0 : u.text) || "").trim(), M = p[I];
+                M && d.cells[s + 1] && (d.cells[s + 1].text = M);
               }
           r.left_blocks && r.left_blocks.forEach(h), r.right_blocks && r.right_blocks.forEach(h), r.kind === "section" && (r.title || "").includes("技能") && o.skills && r.lines !== void 0 && r.lines.length === 0 && r.lines.push(o.skills);
         };
@@ -5555,14 +5559,14 @@ const eo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ai = ({
     x(Y(i, L, t == null ? void 0 : t.theme));
   }, qe = async () => {
     if (!E) {
-      be(!0);
+      Me(!0);
       try {
         const i = await z.getCloudStorage(), o = ((i == null ? void 0 : i.files) || []).filter((L) => !L.is_dir && eo.test(L.name || L.rel_path));
         Re(o);
       } catch (i) {
         S.toast((i == null ? void 0 : i.message) || n("读取资源仓图像失败", "Failed to load Resource Vault images"), "warn");
       } finally {
-        be(!1);
+        Me(!1);
       }
     }
   }, Oe = (i) => {
@@ -5592,7 +5596,7 @@ const eo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ai = ({
     var L;
     const o = (L = i.target.files) == null ? void 0 : L[0];
     if (i.target.value = "", !(!o || E)) {
-      Me(!0);
+      ye(!0);
       try {
         const t = await z.uploadCloudStorageFile(o, "uploads"), p = ((t == null ? void 0 : t.files) || []).filter((r) => !r.is_dir && eo.test(r.name || r.rel_path));
         Re(p);
@@ -5601,16 +5605,16 @@ const eo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ai = ({
       } catch (t) {
         S.toast((t == null ? void 0 : t.message) || n("上传至资源仓失败", "Failed to upload image"), "error");
       } finally {
-        Me(!1);
+        ye(!1);
       }
     }
   }, Ro = async () => {
-    var t, p, h, r, u, d, s, I, b, q, A, F;
+    var t, p, h, r, u, d, s, I, M, q, D, B;
     if (!v.spec) {
       S.toast(v.error || n("当前简历内容存在解析问题，无法导出 PDF", "Resume parsing failed before exporting PDF"), "warn");
       return;
     }
-    const i = Ye(se(D));
+    const i = Ye(se(F));
     if (!i.valid) {
       S.toast(i.error || n("简历格式检验未通过", "Invalid resume format"), "error");
       return;
@@ -5621,13 +5625,13 @@ const eo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ai = ({
       detail: n("正在排版 A4 简历…", "Typesetting A4 Resume…")
     });
     try {
-      const O = Yo(o, v.spec), Mo = !!ee || !((h = (p = (t = window.go) == null ? void 0 : t.main) == null ? void 0 : p.App) != null && h.DesktopExportHTMLToPDF) && !window.LogosAndroidBridge;
-      if (ee || Mo && typeof ((d = (u = (r = window.go) == null ? void 0 : r.main) == null ? void 0 : u.App) == null ? void 0 : d.DesktopExportHTMLToPDF) != "function")
+      const O = Yo(o, v.spec), yo = !!ee || !((h = (p = (t = window.go) == null ? void 0 : t.main) == null ? void 0 : p.App) != null && h.DesktopExportHTMLToPDF) && !window.LogosAndroidBridge;
+      if (ee || yo && typeof ((d = (u = (r = window.go) == null ? void 0 : r.main) == null ? void 0 : u.App) == null ? void 0 : d.DesktopExportHTMLToPDF) != "function")
         try {
           const P = await z.exportPDF({
             title: o,
             author: v.spec.profile.name || "Logos Resume",
-            markdown: se(D)
+            markdown: se(F)
           });
           if (P != null && P.pdf_url) {
             ci({
@@ -5643,24 +5647,24 @@ const eo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ai = ({
             return;
           }
         } catch (P) {
-          if (!((b = (I = (s = window.go) == null ? void 0 : s.main) == null ? void 0 : I.App) != null && b.DesktopExportHTMLToPDF))
+          if (!((M = (I = (s = window.go) == null ? void 0 : s.main) == null ? void 0 : I.App) != null && M.DesktopExportHTMLToPDF))
             throw P;
         }
       const Xe = await jo(O);
-      if ((F = (A = (q = window.go) == null ? void 0 : q.main) == null ? void 0 : A.App) != null && F.DesktopExportHTMLToPDF) {
+      if ((B = (D = (q = window.go) == null ? void 0 : q.main) == null ? void 0 : D.App) != null && B.DesktopExportHTMLToPDF) {
         const P = await window.go.main.App.DesktopExportHTMLToPDF(`${o}.pdf`, Xe);
         W.finish(L, n("本地简历 PDF 导出完成", "Local Resume PDF exported")), S.toast(n(`已导出至本地：${P}`, `Saved locally: ${P}`), "success");
         return;
       }
-      const y = document.createElement("iframe");
-      y.style.position = "fixed", y.style.right = "-9999px", y.style.width = "794px", y.style.height = "1123px", document.body.appendChild(y);
-      const J = y.contentDocument;
+      const b = document.createElement("iframe");
+      b.style.position = "fixed", b.style.right = "-9999px", b.style.width = "794px", b.style.height = "1123px", document.body.appendChild(b);
+      const J = b.contentDocument;
       J && (J.open(), J.write(Xe), J.close(), setTimeout(() => {
         var P, Ke;
         try {
-          (P = y.contentWindow) == null || P.focus(), (Ke = y.contentWindow) == null || Ke.print();
+          (P = b.contentWindow) == null || P.focus(), (Ke = b.contentWindow) == null || Ke.print();
         } finally {
-          setTimeout(() => y.remove(), 1200);
+          setTimeout(() => b.remove(), 1200);
         }
       }, 300)), W.finish(L, n("已呼出系统打印导出", "Opened print dialog"));
     } catch (O) {
@@ -5670,7 +5674,7 @@ const eo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ai = ({
     }
   }, He = async (i = !1) => {
     var p;
-    const o = se(D), L = Ye(o);
+    const o = se(F), L = Ye(o);
     if (!L.valid) {
       S.toast(L.error || n("简历格式不符合知识库保存规范", "Invalid resume document format"), "error");
       return;
@@ -5689,7 +5693,7 @@ const eo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ai = ({
     } finally {
       Ae(!1);
     }
-  }, bo = async (i) => {
+  }, Mo = async (i) => {
     const o = await So(i);
     if (!o) return;
     if (!Qo(o.content || "", o.path || i.path)) {
@@ -5707,7 +5711,7 @@ const eo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ai = ({
     _(o.title || i.title || "个人简历"), x(L.body), V(o.id), ie(!1), S.toast(n(`已载入简历《${o.title}》`, `Loaded resume "${o.title}"`), "success");
   }, xe = () => {
     ne(""), G(!0);
-  }, yo = () => {
+  }, bo = () => {
     const i = ve.trim(), o = i.includes("```resume") || /(?:^|\n)@(?:resume|profile|table|split|section|image)\b/.test(i);
     let L = "";
     if (o) {
@@ -5723,7 +5727,7 @@ ${p}
 
 当前工作台草稿参考：
 \`\`\`resume
-${D}
+${F}
 \`\`\``;
     G(!1), ne(""), mo(L);
   }, Ee = te(
@@ -5748,13 +5752,13 @@ ${D}
           {
             type: "button",
             className: "btn btn-sm",
-            disabled: ye,
+            disabled: be,
             onClick: () => {
               var o;
               return (o = Te.current) == null ? void 0 : o.click();
             },
             children: [
-              ye ? /* @__PURE__ */ c(Ze, { size: 12, className: "spin" }) : /* @__PURE__ */ c(Vo, { size: 12 }),
+              be ? /* @__PURE__ */ c(Ze, { size: 12, className: "spin" }) : /* @__PURE__ */ c(Vo, { size: 12 }),
               /* @__PURE__ */ c("span", { children: n("上传图像", "Upload") })
             ]
           }
@@ -5916,9 +5920,9 @@ ${D}
                     },
                     value: d.text,
                     placeholder: r.is_header ? n("表头", "Header") : n("填写内容", "Content"),
-                    onChange: (b) => t((q) => {
-                      const A = [...q.rows || []], F = [...A[u].cells];
-                      return F[s] = { ...F[s], text: b.target.value }, A[u] = { ...A[u], cells: F }, { ...q, rows: A };
+                    onChange: (M) => t((q) => {
+                      const D = [...q.rows || []], B = [...D[u].cells];
+                      return B[s] = { ...B[s], text: M.target.value }, D[u] = { ...D[u], cells: B }, { ...q, rows: D };
                     })
                   }
                 ) : /* @__PURE__ */ c(
@@ -5928,9 +5932,9 @@ ${D}
                     style: { padding: "4px 6px", fontSize: 12, fontWeight: d.bold || r.is_header ? 700 : 400 },
                     value: d.text,
                     placeholder: r.is_header ? n("表头", "Header") : n("填写内容", "Content"),
-                    onChange: (b) => t((q) => {
-                      const A = [...q.rows || []], F = [...A[u].cells];
-                      return F[s] = { ...F[s], text: b.target.value }, A[u] = { ...A[u], cells: F }, { ...q, rows: A };
+                    onChange: (M) => t((q) => {
+                      const D = [...q.rows || []], B = [...D[u].cells];
+                      return B[s] = { ...B[s], text: M.target.value }, D[u] = { ...D[u], cells: B }, { ...q, rows: D };
                     })
                   }
                 )
@@ -6275,7 +6279,7 @@ ${D}
         {
           type: "button",
           className: `ref-picker-chip ${T === i.id ? "is-selected" : ""}`,
-          onClick: () => void bo(i),
+          onClick: () => void Mo(i),
           children: i.title || i.path
         },
         i.id
@@ -6420,7 +6424,7 @@ ${D}
           ] })
         ] })
       ] }) }),
-      /* @__PURE__ */ c("div", { className: "resume-wb-right", children: /* @__PURE__ */ c("div", { className: "resume-preview-scroll", children: /* @__PURE__ */ c(ri, { spec: v.spec, code: v.error ? D : void 0 }) }) })
+      /* @__PURE__ */ c("div", { className: "resume-wb-right", children: /* @__PURE__ */ c("div", { className: "resume-preview-scroll", children: /* @__PURE__ */ c(ri, { spec: v.spec, code: v.error ? F : void 0 }) }) })
     ] }),
     Ao && /* @__PURE__ */ c("div", { className: "modal-backdrop", onClick: () => G(!1), children: /* @__PURE__ */ l(
       "div",
@@ -6460,7 +6464,7 @@ ${D}
           ),
           /* @__PURE__ */ l("div", { style: { display: "flex", justifyContent: "flex-end", gap: 8 }, children: [
             /* @__PURE__ */ c("button", { type: "button", className: "btn", onClick: () => G(!1), children: n("取消", "Cancel") }),
-            /* @__PURE__ */ l("button", { type: "button", className: "btn btn-primary", onClick: yo, children: [
+            /* @__PURE__ */ l("button", { type: "button", className: "btn btn-primary", onClick: bo, children: [
               /* @__PURE__ */ c(_o, { size: 13 }),
               " ",
               n("发送给助手", "Send to Assistant")

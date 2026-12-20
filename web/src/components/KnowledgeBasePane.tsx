@@ -80,6 +80,7 @@ import {
   recordReadingActivity,
 } from '../utils/readingStore';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
+import { claimContextMenu, registerContextMenu } from '../utils/contextMenuBus';
 import { UIVisibilityConfig } from '../utils/uiVisibility';
 import { useI18n } from '../i18n';
 import { taskStatus } from '../utils/taskStatus';
@@ -606,7 +607,6 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
   const docCtxTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!collectionCtxMenu && !bookCtxMenu && !groupCtxMenu && !docCtxMenu && !kbBlankCtxMenu) return;
     const close = () => {
       setCollectionCtxMenu(null);
       setBookCtxMenu(null);
@@ -614,16 +614,18 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
       setDocCtxMenu(null);
       setKbBlankCtxMenu(null);
     };
+    const unregister = registerContextMenu('kb_sidebar_ctx', close);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close();
     };
     window.addEventListener('click', close);
     window.addEventListener('keydown', onKey);
     return () => {
+      unregister();
       window.removeEventListener('click', close);
       window.removeEventListener('keydown', onKey);
     };
-  }, [collectionCtxMenu, bookCtxMenu, groupCtxMenu, docCtxMenu, kbBlankCtxMenu]);
+  }, []);
 
   useEffect(() => {
     setExpanded(loadExpandedBooksMap());
@@ -969,6 +971,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
     const openDocMenuAt = (cx: number, cy: number) => {
       const menuW = 216;
       const menuH = 340;
+      claimContextMenu('kb_sidebar_ctx');
       setBookCtxMenu(null);
       setGroupCtxMenu(null);
       setDocCtxMenu({
@@ -1443,6 +1446,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
           }
           e.preventDefault();
           e.stopPropagation();
+          claimContextMenu('kb_sidebar_ctx');
           setCollectionCtxMenu(null);
           setBookCtxMenu(null);
           setGroupCtxMenu(null);
@@ -1503,6 +1507,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             const bKey = itemKey(bStorage, b.id);
             const isBookChecked = !!selectedBookKeys[bKey];
             const openBookMenuAt = (cx: number, cy: number) => {
+              claimContextMenu('kb_sidebar_ctx');
               const menuW = 210;
               const menuH = 340;
               setGroupCtxMenu(null);
@@ -1654,6 +1659,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
                               onContextMenu={(e) => {
                                 e.preventDefault();
                                 e.stopPropagation();
+                                claimContextMenu('kb_sidebar_ctx');
                                 setBookCtxMenu(null);
                                 setGroupCtxMenu({
                                   x: Math.min(e.clientX, Math.max(8, window.innerWidth - 190)),
@@ -1698,6 +1704,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
             const openColMenuAt = (cx: number, cy: number) => {
               const menuW = 220;
               const menuH = 360;
+              claimContextMenu('kb_sidebar_ctx');
               setBookCtxMenu(null);
               setGroupCtxMenu(null);
               setDocCtxMenu(null);
@@ -4390,6 +4397,12 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       setThirdMenu(null);
       return;
     }
+    const closeAll = () => {
+      setCtxMenu(null);
+      setSubMenu(null);
+      setThirdMenu(null);
+    };
+    const unregister = registerContextMenu('kb_editor_ctx', closeAll);
     const onDown = (ev: MouseEvent | TouchEvent) => {
       const tgt = ev.target as Node;
       if (
@@ -4399,27 +4412,22 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       ) {
         return;
       }
-      setCtxMenu(null);
-      setSubMenu(null);
-      setThirdMenu(null);
+      closeAll();
     };
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape') {
-        setCtxMenu(null);
-        setSubMenu(null);
-        setThirdMenu(null);
+        closeAll();
       }
     };
     const onBlur = () => {
-      setCtxMenu(null);
-      setSubMenu(null);
-      setThirdMenu(null);
+      closeAll();
     };
     window.addEventListener('mousedown', onDown);
     window.addEventListener('touchstart', onDown, { passive: true });
     window.addEventListener('keydown', onKey);
     window.addEventListener('blur', onBlur);
     return () => {
+      unregister();
       window.removeEventListener('mousedown', onDown);
       window.removeEventListener('touchstart', onDown);
       window.removeEventListener('keydown', onKey);
@@ -4607,6 +4615,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
           anchorX = Math.max(taRect.left + 16, anchorX);
           anchorY = Math.max(taRect.top + 24, Math.min(taRect.bottom - 120, anchorY + 24));
         }
+        claimContextMenu('kb_editor_ctx');
         setCtxMenu({
           x: Math.max(8, Math.min(anchorX, Math.max(8, window.innerWidth - 260))),
           y: Math.max(8, Math.min(anchorY, Math.max(8, window.innerHeight - 380))),
@@ -4917,6 +4926,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
         }
       }
     }
+    claimContextMenu('kb_editor_ctx');
     setCtxMenu({
       x: Math.max(8, Math.min(e.clientX, Math.max(8, window.innerWidth - 260))),
       y: Math.max(8, Math.min(e.clientY, Math.max(8, window.innerHeight - 480))),

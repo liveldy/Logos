@@ -4,11 +4,13 @@ import {
   HardDrive,
   Infinity as InfinityIcon,
   Lock,
+  Sparkles,
   Unlock,
   X,
   Zap,
 } from 'lucide-react';
 import { api, getAuthToken } from '../api';
+import { IS_PORTABLE_EDITION } from '../config/edition';
 import { CloudUser, MembershipStats, MembershipTierInfo } from '../types';
 import { translateText, useI18n } from '../i18n';
 import { useDialog } from './DialogContext';
@@ -98,7 +100,8 @@ function getDefaultTiers(): MembershipTierInfo[] {
   ];
 }
 
-function getTierPresentation(): Record<string, TierPresentation> {
+function getTierPresentation(baseDailyTokens = 10000): Record<string, TierPresentation> {
+  const fmtTok = (mult: number) => `${(baseDailyTokens * mult).toLocaleString()} token`;
   return {
     arche: {
       id: 'arche',
@@ -134,6 +137,7 @@ function getTierPresentation(): Record<string, TierPresentation> {
       perks: [
         { icon: <HardDrive size={14} />, text: translateText('256 MB 云端空间', '256 MB Cloud Storage') },
         { icon: <Zap size={14} />, text: translateText('每日 2,000 次工具调用额度', '2,000 Daily Tool Calls') },
+        { icon: <Sparkles size={14} />, text: translateText(`每日官方 AI 1 倍额度（${fmtTok(1)}）`, `Official AI 1× daily quota (${fmtTok(1)})`) },
       ],
       requirements: (st) => [
         { label: translateText('累计登录', 'Login Days'), current: st?.login_days || 0, target: 7, unit: translateText('天', 'days') },
@@ -148,6 +152,7 @@ function getTierPresentation(): Record<string, TierPresentation> {
       perks: [
         { icon: <HardDrive size={14} />, text: translateText('512 MB 云端空间', '512 MB Cloud Storage') },
         { icon: <Zap size={14} />, text: translateText('每日 5,000 次工具调用额度', '5,000 Daily Tool Calls') },
+        { icon: <Sparkles size={14} />, text: translateText(`每日官方 AI 2 倍额度（${fmtTok(2)}）`, `Official AI 2× daily quota (${fmtTok(2)})`) },
       ],
       requirements: (st) => [
         { label: translateText('审核共享书籍', 'Approved Books'), current: st?.shared_books_total || 0, target: 3, unit: translateText('本', 'books') },
@@ -163,6 +168,7 @@ function getTierPresentation(): Record<string, TierPresentation> {
       perks: [
         { icon: <HardDrive size={14} />, text: translateText('1 GB 云端空间', '1 GB Cloud Storage') },
         { icon: <InfinityIcon size={14} />, text: translateText('每日无限次工具调用额度', 'Unlimited Daily Tool Calls') },
+        { icon: <Sparkles size={14} />, text: translateText(`每日官方 AI 5 倍额度（${fmtTok(5)}）`, `Official AI 5× daily quota (${fmtTok(5)})`) },
       ],
       requirements: (st) => [
         { label: translateText('审核共享书籍', 'Approved Books'), current: st?.shared_books_total || 0, target: 5, unit: translateText('本', 'books') },
@@ -184,12 +190,23 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
   const { lang, tx } = useI18n();
   const dialog = useDialog();
   const [liveUser, setLiveUser] = useState<CloudUser | null>(user);
+  const [baseDailyTokens, setBaseDailyTokens] = useState<number>(10000);
 
   useEffect(() => {
     setLiveUser(user);
   }, [user]);
 
   useEffect(() => {
+    if (!IS_PORTABLE_EDITION) {
+      api
+        .getOfficialAIStatus()
+        .then((st) => {
+          if (st?.base_daily_tokens && st.base_daily_tokens > 0) {
+            setBaseDailyTokens(st.base_daily_tokens);
+          }
+        })
+        .catch(() => {});
+    }
     if (!getAuthToken()) return;
     api
       .cloudMe()
@@ -203,7 +220,7 @@ export const MembershipModal: React.FC<MembershipModalProps> = ({
   const membership = liveUser?.membership;
   const stats = membership?.stats || null;
   const defaultTiers = getDefaultTiers();
-  const tierPresentation = getTierPresentation();
+  const tierPresentation = getTierPresentation(baseDailyTokens);
   const tiers = membership?.tiers && membership.tiers.length > 0 ? membership.tiers : defaultTiers;
   const currentTier = membership?.current_tier;
 

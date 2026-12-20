@@ -600,6 +600,14 @@ func migrate(db *sql.DB) error {
 			password_hash TEXT NOT NULL DEFAULT '',
 			updated_at DATETIME NOT NULL
 		);`,
+		`CREATE TABLE IF NOT EXISTS official_ai_daily_usage (
+			user_id TEXT NOT NULL,
+			day_date TEXT NOT NULL,
+			tokens_used INTEGER NOT NULL DEFAULT 0,
+			requests_count INTEGER NOT NULL DEFAULT 0,
+			updated_at DATETIME NOT NULL,
+			PRIMARY KEY (user_id, day_date)
+		);`,
 		`CREATE TABLE IF NOT EXISTS scheduler_tasks (
 			id TEXT PRIMARY KEY,
 			owner_id TEXT NOT NULL,

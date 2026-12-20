@@ -1,12 +1,117 @@
 import { storagePrefix } from '../config/edition';
 
+export type InfoVaultFieldType =
+  | 'text'
+  | 'date'
+  | 'number'
+  | 'currency'
+  | 'phone'
+  | 'email'
+  | 'url'
+  | 'multiline'
+  | 'live_api';
+
+export interface InfoVaultLiveAPIConfig {
+  preset: 'wise' | 'paypal' | 'stripe' | 'custom';
+  endpoint: string;
+  method?: 'GET' | 'POST';
+  auth_token?: string;
+  json_path?: string;
+  last_result?: string;
+  last_fetched_at?: string;
+}
+
 export interface InfoVaultField {
   id: string;
   label: string;
   value: string;
+  field_type?: InfoVaultFieldType;
   sensitive?: boolean;
+  live_api?: InfoVaultLiveAPIConfig;
   /** Optional hint for Resume auto-fill mapping */
   resume_key?: 'name' | 'gender' | 'birthdate' | 'phone' | 'email' | 'location' | 'school' | 'degree' | 'major' | 'title' | 'summary' | 'skills' | 'website' | '';
+}
+
+export const INFOVAULT_FIELD_TYPES: Array<{ value: InfoVaultFieldType; zh: string; en: string }> = [
+  { value: 'text', zh: '文本型', en: 'Text' },
+  { value: 'date', zh: '日期型', en: 'Date' },
+  { value: 'number', zh: '数字型', en: 'Number' },
+  { value: 'currency', zh: '货币型', en: 'Currency' },
+  { value: 'phone', zh: '号码型', en: 'Number / Phone' },
+  { value: 'email', zh: '邮箱型', en: 'Email' },
+  { value: 'url', zh: '链接型', en: 'URL' },
+  { value: 'multiline', zh: '多行文本', en: 'Multiline' },
+  { value: 'live_api', zh: '即时接口', en: 'Live API' },
+];
+
+export const LIVE_API_PRESETS: Record<
+  'wise' | 'paypal' | 'stripe' | 'custom',
+  { label: string; endpoint: string; method: 'GET' | 'POST'; jsonPath: string; note: string }
+> = {
+  wise: {
+    label: 'Wise 多币种余额',
+    endpoint: 'https://api.wise.com/v4/profiles/{profileId}/balances?types=STANDARD',
+    method: 'GET',
+    jsonPath: '0.amount.value',
+    note: '支持个人或企业 Wise API Token（Bearer），可在账户设置 → Developer tools 生成',
+  },
+  paypal: {
+    label: 'PayPal 商户余额',
+    endpoint: 'https://api-m.paypal.com/v1/reporting/balances',
+    method: 'GET',
+    jsonPath: 'balances.0.total_balance.value',
+    note: '仅支持已验证 PayPal Business 账户 OAuth2 Access Token',
+  },
+  stripe: {
+    label: 'Stripe 账户余额',
+    endpoint: 'https://api.stripe.com/v1/balance',
+    method: 'GET',
+    jsonPath: 'available.0.amount',
+    note: '使用 Stripe Secret Key（Bearer sk_live_... 或 sk_test_...）',
+  },
+  custom: {
+    label: '自定义 JSON 接口',
+    endpoint: '',
+    method: 'GET',
+    jsonPath: 'data.balance',
+    note: '中国境内工农中建招等银行暂不开放个人自助查余额 API（需企业银企直连或香港子公司 IADS TSP 资质）；此处可接自建代理或开放接口',
+  },
+};
+
+export function extractJsonPath(obj: any, path: string): string {
+  const clean = (path || '').trim();
+  if (!clean) return typeof obj === 'string' ? obj : JSON.stringify(obj);
+  const parts = clean.split('.').filter(Boolean);
+  let cur: any = obj;
+  for (const p of parts) {
+    if (cur == null) return '';
+    cur = cur[p];
+  }
+  if (cur == null) return '';
+  return typeof cur === 'object' ? JSON.stringify(cur) : String(cur);
+}
+
+export function sectionToMarkdown(sec: InfoVaultSection, includeSensitive: boolean): string {
+  const lines: string[] = [`# ${sec.title}`, ''];
+  for (const it of sec.items) {
+    lines.push(`## ${it.title}`);
+    if (it.subtitle) lines.push(`> ${it.subtitle}`);
+    if (it.tags.length > 0) lines.push(`**标签**：${it.tags.map((t) => `\`${t}\``).join(' ')}`);
+    lines.push('');
+    if (it.fields.length > 0) {
+      lines.push('| 字段 | 内容 |');
+      lines.push('| --- | --- |');
+      for (const f of it.fields) {
+        const val = f.sensitive && !includeSensitive ? '••••••（已脱敏）' : (f.field_type === 'live_api' ? (f.live_api?.last_result || f.value) : f.value);
+        lines.push(`| ${f.label.replace(/\|/g, '\\|')} | ${(val || '').replace(/\r?\n/g, '<br>').replace(/\|/g, '\\|')} |`);
+      }
+      lines.push('');
+    }
+    if (it.notes) {
+      lines.push(it.notes, '');
+    }
+  }
+  return lines.join('\n');
 }
 
 export interface InfoVaultAttachment {
@@ -156,7 +261,11 @@ export function normalizeInfoVaultData(raw: any): InfoVaultData {
                 id: String(f?.id || createInfoVaultId('fld')),
                 label: String(f?.label || ''),
                 value: String(f?.value ?? ''),
+                field_type: (['text', 'date', 'number', 'currency', 'phone', 'email', 'url', 'multiline', 'live_api'].includes(f?.field_type)
+                  ? f.field_type
+                  : 'text') as InfoVaultFieldType,
                 sensitive: Boolean(f?.sensitive),
+                live_api: f?.live_api && typeof f.live_api === 'object' ? f.live_api : undefined,
                 resume_key: typeof f?.resume_key === 'string' ? f.resume_key : '',
               }))
             : [],

@@ -20,7 +20,7 @@ export const CANONICAL_TOOL_NAMES: Record<string, ToolNamePair> = {
   memory: { zh: '词汇记忆', en: 'Memory' },
   teaching: { zh: '1 对 1 教学', en: 'Teaching' },
   collab: { zh: '协作圈', en: 'Collab' },
-  toolbox: { zh: '百宝箱', en: 'Toolbox' },
+  toolbox: { zh: '工作台', en: 'Workbench' },
   history: { zh: '调用记录', en: 'History' },
 };
 

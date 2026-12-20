@@ -1,10 +1,60 @@
 import React, { useEffect, useState } from 'react';
 import { BrainCircuit, Cpu } from 'lucide-react';
-import { loadFeatureModelRoutesPrefs, loadModelLibraryPrefs } from '../api';
+import {
+  api,
+  loadFeatureModelRoutesPrefs,
+  loadModelLibraryPrefs,
+} from '../api';
+import { IS_PORTABLE_EDITION } from '../config/edition';
 import { FeatureModelKey, FeatureModelRoute, ModelLibraryProfile, ThinkingLevel } from '../types';
 import { getDefaultProfileFromList, getModelsForProfile, getThinkingLevelOptions } from '../utils/modelLibrary';
 import { useI18n } from '../i18n';
 import { CustomSelect } from './CustomSelect';
+
+const OFFICIAL_PROFILE_ID = 'official';
+
+interface OfficialAIState {
+  enabled: boolean;
+  configured: boolean;
+  provider: string;
+  models: string[];
+  default_model: string;
+  thinking_level: string;
+  tier_id: string;
+  tier_name: string;
+  multiplier: number;
+  base_daily_tokens: number;
+  daily_limit_tokens: number;
+  used_tokens: number;
+  remaining_tokens: number;
+  requests_today: number;
+  day_date: string;
+  message?: string;
+}
+
+let cachedOfficialAI: { data: OfficialAIState | null; ts: number } = { data: null, ts: 0 };
+let inflightOfficialAI: Promise<OfficialAIState | null> | null = null;
+
+async function fetchOfficialAICached(force = false): Promise<OfficialAIState | null> {
+  if (IS_PORTABLE_EDITION) return null;
+  const now = Date.now();
+  if (!force && now - cachedOfficialAI.ts < 30_000) return cachedOfficialAI.data;
+  if (inflightOfficialAI) return inflightOfficialAI;
+  inflightOfficialAI = api
+    .getOfficialAIStatus()
+    .then((res) => {
+      cachedOfficialAI = { data: res, ts: Date.now() };
+      return res;
+    })
+    .catch(() => {
+      cachedOfficialAI = { data: null, ts: Date.now() };
+      return null;
+    })
+    .finally(() => {
+      inflightOfficialAI = null;
+    });
+  return inflightOfficialAI;
+}
 
 interface Props {
   ownerKey?: string;
@@ -31,6 +81,25 @@ export const ModelRoutePicker: React.FC<Props> = ({
   const uid = ownerKey === 'guest' ? '' : ownerKey;
   const [localLibs, setLocalLibs] = useState<ModelLibraryProfile[]>(() => libraries || loadModelLibraryPrefs(null, uid));
   const [featureDefaults, setFeatureDefaults] = useState(() => loadFeatureModelRoutesPrefs(null, uid));
+  const [officialAI, setOfficialAI] = useState<OfficialAIState | null>(cachedOfficialAI.data);
+
+  useEffect(() => {
+    let alive = true;
+    const refreshOfficial = (force = false) => {
+      void fetchOfficialAICached(force).then((st) => {
+        if (alive) setOfficialAI(st);
+      });
+    };
+    refreshOfficial(false);
+    const onRefresh = () => refreshOfficial(true);
+    window.addEventListener('logos-settings-synced', onRefresh);
+    window.addEventListener('logos-official-ai-refresh', onRefresh);
+    return () => {
+      alive = false;
+      window.removeEventListener('logos-settings-synced', onRefresh);
+      window.removeEventListener('logos-official-ai-refresh', onRefresh);
+    };
+  }, [uid]);
 
   useEffect(() => {
     if (libraries) {
@@ -46,13 +115,29 @@ export const ModelRoutePicker: React.FC<Props> = ({
     return () => window.removeEventListener('logos-settings-synced', refresh);
   }, [libraries, uid]);
 
-  const libs = libraries || localLibs;
-  const defaultLib = getDefaultProfileFromList(libs);
+  const baseLibs = libraries || localLibs;
+  const officialProfile: ModelLibraryProfile | null =
+    !IS_PORTABLE_EDITION && officialAI && officialAI.enabled && officialAI.configured
+      ? {
+          id: OFFICIAL_PROFILE_ID,
+          name: tx('官方 AI 接口', 'Official AI API'),
+          provider: officialAI.provider || 'openai_compatible',
+          base_url: '',
+          model: officialAI.default_model || officialAI.models?.[0] || '',
+          models: (officialAI.models || []).map((id) => ({ id, capabilities: [] })),
+          thinking_level: (officialAI.thinking_level as ThinkingLevel) || 'auto',
+          api_key_set: true,
+        }
+      : null;
+  const libs = officialProfile ? [officialProfile, ...baseLibs] : baseLibs;
+  const defaultLib = getDefaultProfileFromList(baseLibs) || officialProfile;
   const featDef = featureKey ? featureDefaults[featureKey] : undefined;
 
   const effectiveProfileId = value.profile_id || (!allowInherit ? featDef?.profile_id || defaultLib?.id || '' : '');
   const selectedProfile =
-    (effectiveProfileId ? libs.find((x) => x.id === effectiveProfileId) : undefined) || defaultLib;
+    (effectiveProfileId === OFFICIAL_PROFILE_ID ? officialProfile : effectiveProfileId ? libs.find((x) => x.id === effectiveProfileId) : undefined) ||
+    defaultLib;
+  const isOfficialSelected = selectedProfile?.id === OFFICIAL_PROFILE_ID && (allowInherit ? value.profile_id === OFFICIAL_PROFILE_ID : true);
 
   const modelsList = getModelsForProfile(selectedProfile);
   const effectiveModel = value.model || (!allowInherit ? (value.profile_id ? selectedProfile?.model : featDef?.model || selectedProfile?.model) || '' : '');
@@ -158,6 +243,17 @@ export const ModelRoutePicker: React.FC<Props> = ({
           ))}
         </CustomSelect>
       </div>
+      {isOfficialSelected && officialAI && !compact && (
+        <span
+          className={`badge ${officialAI.multiplier > 0 && officialAI.remaining_tokens > 0 ? 'badge-ok' : ''}`}
+          style={{ fontSize: 10.5, whiteSpace: 'nowrap' }}
+          title={officialAI.message || tx('官方 AI 今日剩余额度', 'Official AI remaining daily quota')}
+        >
+          {officialAI.multiplier > 0
+            ? tx(`余 ${officialAI.remaining_tokens.toLocaleString()} tok`, `${officialAI.remaining_tokens.toLocaleString()} left`)
+            : tx('需明辨+', 'Dianoia+')}
+        </span>
+      )}
     </div>
   );
 };

@@ -381,7 +381,11 @@ func (a *Assistant) RunExternalAgent(ctx context.Context, req ExternalAgentReque
 		DurationMs:         durMs,
 		ToolCallsCount:     toolCallsCount,
 		Model:              snap.LLMModel,
+		ProfileID:          func() string { if req.LLM != nil { return strings.TrimSpace(req.LLM.ProfileID) }; return "" }(),
 		CreatedAt:          time.Now().UTC().Format(time.RFC3339),
+	}
+	if a.usageHook != nil && metrics.ProfileID != "" && metrics.TotalTokens > 0 {
+		a.usageHook(req.OwnerID, metrics.ProfileID, metrics.TotalTokens)
 	}
 
 	return &ExternalAgentResult{

@@ -145,6 +145,62 @@ class WorkerHandler(BaseHTTPRequestHandler):
                 self._send_json(200, {"ok": True, **res})
                 return
 
+            if self.path == "/handwriting_ocr":
+                import base64
+                import tempfile
+                import os
+                from doc_converter import _get_rapid_ocr, _get_pix2text
+
+                raw_url = str(data.get("image_data_url", "") or "").strip()
+                mode = str(data.get("mode", "auto") or "auto").strip().lower()
+                if "," in raw_url:
+                    raw_url = raw_url.split(",", 1)[1]
+                img_bytes = base64.b64decode(raw_url)
+                tf = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
+                tmp_path = tf.name
+                tf.write(img_bytes)
+                tf.close()
+                try:
+                    text_out = ""
+                    kind = "text"
+                    if mode == "formula":
+                        p2t = _get_pix2text()
+                        if p2t is not None:
+                            mf = p2t.recognize_formula(tmp_path)
+                            text_out = str(mf or "").strip()
+                            kind = "formula"
+                    elif mode == "text":
+                        ocr = _get_rapid_ocr()
+                        if ocr is not None:
+                            res_ocr, _ = ocr(tmp_path)
+                            if res_ocr:
+                                text_out = " ".join(str(item[1]).strip() for item in res_ocr if len(item) >= 2 and str(item[1]).strip())
+                            kind = "text"
+                    else:
+                        # auto: try Pix2Text mixed text+formula first, then fall back to RapidOCR
+                        p2t = _get_pix2text()
+                        if p2t is not None:
+                            try:
+                                out_mixed = p2t.recognize_text_formula(tmp_path, resized_shape=608, return_text=True)
+                                text_out = str(out_mixed or "").strip()
+                                kind = "formula" if ("$" in text_out or "\\" in text_out) else "text"
+                            except Exception:
+                                text_out = ""
+                        if not text_out:
+                            ocr = _get_rapid_ocr()
+                            if ocr is not None:
+                                res_ocr, _ = ocr(tmp_path)
+                                if res_ocr:
+                                    text_out = " ".join(str(item[1]).strip() for item in res_ocr if len(item) >= 2 and str(item[1]).strip())
+                                kind = "text"
+                    self._send_json(200, {"ok": True, "text": text_out, "kind": kind})
+                finally:
+                    try:
+                        os.remove(tmp_path)
+                    except OSError:
+                        pass
+                return
+
             self._send_json(404, {"error": "unknown endpoint"})
         except Exception as exc:
             self._send_json(400, {"ok": False, "error": str(exc)})

@@ -157,6 +157,7 @@ type Assistant struct {
 	registry     *tools.Registry
 	audit       *audit.Logger
 	eventHook   func(ownerID, evtType string, payload any)
+	usageHook   func(ownerID, profileID string, totalTokens int64)
 	client      *http.Client
 	sem         chan struct{}
 	runsMu         sync.Mutex
@@ -232,6 +233,10 @@ func (a *Assistant) SetAuditLogger(l *audit.Logger) {
 
 func (a *Assistant) SetEventHook(fn func(ownerID, evtType string, payload any)) {
 	a.eventHook = fn
+}
+
+func (a *Assistant) SetUsageHook(fn func(ownerID, profileID string, totalTokens int64)) {
+	a.usageHook = fn
 }
 
 func (a *Assistant) SetRuntimeConfig(mgr *runtimecfg.Manager) {
@@ -1633,8 +1638,12 @@ func (a *Assistant) executeChatSession(
 
 	// Multi-round agentic tool loop
 	msCfg := a.resolveMetaSearchForRequest(ownerID, req.MetaSearch)
+	activeProfileID := ""
+	if req.LLM != nil {
+		activeProfileID = strings.TrimSpace(req.LLM.ProfileID)
+	}
 	loopCtx := WithLocalCatalog(WithMemoryDecks(WithClientSettings(WithLiveRun(auth.WithArchivePolicy(auth.WithMetaSearchConfig(WithWorkbenchTools(auth.WithResolvedLLM(ctx, auth.ResolvedLLM{
-		ProfileID:     func() string { if req.LLM != nil { return req.LLM.ProfileID }; return "" }(),
+		ProfileID:     activeProfileID,
 		Provider:      snap.LLMProvider,
 		BaseURL:       snap.LLMBaseURL,
 		APIKey:        snap.LLMAPIKey,
@@ -1693,6 +1702,7 @@ func (a *Assistant) executeChatSession(
 			DurationMs:         durMs,
 			ToolCallsCount:     toolCnt,
 			Model:              snap.LLMModel,
+			ProfileID:          activeProfileID,
 			CreatedAt:          time.Now().UTC().Format(time.RFC3339),
 		}
 	}
@@ -2732,42 +2742,42 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID 
    - 仅当（a）附件是 PDF/Word（.doc/.docx）/PPT（.ppt/.pptx）/Excel（.xls/.xlsx）等非图片文档，（b）用户明确要求使用图像转换工作台/OCR 工具，或（c）大图细节密集、自身视觉看图仍不确定需要补充 OCR/结构化转换时，才调用 image_to_diagram 或 doc_convert。`
 	}
 
-	quizLine := "   - quiz_engine: 【当前尚未在百宝箱安装】请勿直接调用；可建议用户在「百宝箱」安装「互动测验」，或在用户明确同意后由你调用 toolbox_install(tool_id=\"quiz\") 安装。"
+	quizLine := "   - quiz_engine: 【当前尚未在工作台安装】请勿直接调用；可建议用户在「工作台」安装「互动测验」，或在用户明确同意后由你调用 toolbox_install(tool_id=\"quiz\") 安装。"
 	if wb.Quiz {
-		quizLine = fmt.Sprintf("   - quiz_engine: 【当前已在百宝箱安装】Markdown 测验工具（支持全页/分题双模式、自定义分值与总分调配，支持 [单选] / [多选] / [判断]（顶部或题内支持 > 判断标志: √/×、T/F、Y/N、对/错、正确/错误、True/False 等自定义标志） / [填空] / [论述] / [连线]（支持多对多 L1->R1,R2; L2->R2） / [M选N]（题干用 [1] [2] 或 ___ 标注 N 个空位，选项给出 M>>N 个候选，答案为逗号序列） / [排序]（答案为顺序键序列如 B, A, D, C））。出题时可按标准 %s Markdown 格式生成并保存到知识库。", "`> 总分: 100\\n## 1. [单选 · 10分] 题干\\n- A. ...\\n> 答案: A\\n> 解析: ...`")
+		quizLine = fmt.Sprintf("   - quiz_engine: 【当前已在工作台安装】Markdown 测验工具（支持全页/分题双模式、自定义分值与总分调配，支持 [单选] / [多选] / [判断]（顶部或题内支持 > 判断标志: √/×、T/F、Y/N、对/错、正确/错误、True/False 等自定义标志） / [填空] / [论述] / [连线]（支持多对多 L1->R1,R2; L2->R2） / [M选N]（题干用 [1] [2] 或 ___ 标注 N 个空位，选项给出 M>>N 个候选，答案为逗号序列） / [排序]（答案为顺序键序列如 B, A, D, C））。出题时可按标准 %s Markdown 格式生成并保存到知识库。", "`> 总分: 100\\n## 1. [单选 · 10分] 题干\\n- A. ...\\n> 答案: A\\n> 解析: ...`")
 	}
-	collabLine := "   - 协作工作台（collab）：【当前尚未在百宝箱安装】不可直接调用；如需协助管理协作书籍或文档，请引导在「百宝箱」安装或征得同意后调用 toolbox_install(tool_id=\"collab\") 安装。"
+	collabLine := "   - 协作工作台（collab）：【当前尚未在工作台安装】不可直接调用；如需协助管理协作书籍或文档，请引导在「工作台」安装或征得同意后调用 toolbox_install(tool_id=\"collab\") 安装。"
 	if wb.Collab {
-		collabLine = "   - 协作工作台（collab_list_projects / collab_get_project / collab_read_doc / collab_save_doc / collab_create_chapter / collab_create_proposal / collab_resolve_proposal / collab_add_comment / collab_post_message）：【当前已在百宝箱安装，人机共用工具】你可直接查看、管理和修改用户的协同创作书籍与文档、新建章节、发表带助手标识的协同讨论、添加批注或提交/合并修改提案（若多人锁章或权限受限则走变更提案）。"
+		collabLine = "   - 协作工作台（collab_list_projects / collab_get_project / collab_read_doc / collab_save_doc / collab_create_chapter / collab_create_proposal / collab_resolve_proposal / collab_add_comment / collab_post_message）：【当前已在工作台安装，人机共用工具】你可直接查看、管理和修改用户的协同创作书籍与文档、新建章节、发表带助手标识的协同讨论、添加批注或提交/合并修改提案（若多人锁章或权限受限则走变更提案）。"
 	}
-	memoryLine := "   - 记忆工作台（memory_list_decks / memory_create_deck / memory_update_plan / memory_start_practice）：【当前尚未在百宝箱安装】不可直接调用；如用户请求创建词表或词汇记忆练习，请引导前往「百宝箱」安装或征得同意后调用 toolbox_install(tool_id=\"memory\") 安装。"
+	memoryLine := "   - 记忆工作台（memory_list_decks / memory_create_deck / memory_update_plan / memory_start_practice）：【当前尚未在工作台安装】不可直接调用；如用户请求创建词表或词汇记忆练习，请引导前往「工作台」安装或征得同意后调用 toolbox_install(tool_id=\"memory\") 安装。"
 	if wb.Memory {
-		memoryLine = "   - 记忆工作台（memory_list_decks / memory_create_deck / memory_update_plan / memory_start_practice）：【当前已在百宝箱安装】多列词汇记忆与艾宾浩斯遗忘曲线工具（每行至少 2 列，前若干列为信息列如汉译/音标，最后一列为词汇列；支持随机选词或曲线计划选词、词汇默写/词汇复写/汉译选择三种方法及全屏专注模式）。可直接读取用户词表与错词进度、创建新词表、更新计划或立即触发前端记忆练习。"
+		memoryLine = "   - 记忆工作台（memory_list_decks / memory_create_deck / memory_update_plan / memory_start_practice）：【当前已在工作台安装】多列词汇记忆与艾宾浩斯遗忘曲线工具（每行至少 2 列，前若干列为信息列如汉译/音标，最后一列为词汇列；支持随机选词或曲线计划选词、词汇默写/词汇复写/汉译选择三种方法及全屏专注模式）。可直接读取用户词表与错词进度、创建新词表、更新计划或立即触发前端记忆练习。"
 	}
-	resumeLine := "   - 简历工作台（resume_list_presets / resume_build_and_preview / resume_save_kb / resume_export_pdf）：【当前尚未在百宝箱安装】不可直接调用；如用户需要生成或导出简历，请引导前往「百宝箱」安装或征得同意后调用 toolbox_install(tool_id=\"resume\") 安装。"
+	resumeLine := "   - 简历工作台（resume_list_presets / resume_build_and_preview / resume_save_kb / resume_export_pdf）：【当前尚未在工作台安装】不可直接调用；如用户需要生成或导出简历，请引导前往「工作台」安装或征得同意后调用 toolbox_install(tool_id=\"resume\") 安装。"
 	if wb.Resume {
-		resumeLine = "   - 简历工作台（resume_list_presets / resume_build_and_preview / resume_save_kb / resume_export_pdf）：【当前已在百宝箱安装】工作台提供 5 套精选预设模板（classic_grid / editorial_center / slate_band / academic_navy / clean_azure）填表与 Gemini 示例预览，**所有自定义结构化排版与 Logos 简历语言代码（@resume / @profile / @table / @split / @left / @right / @section / @item / @card / @image / ![描述](url) / {colspan=N} / {rowspan=N}）均由你（助手）全权编写与定制**；若用户直接发来编写好的格式化代码，也可直接传给 `resume_build_and_preview(custom_dsl=...)` 渲染或 `resume_save_kb` 归档成专用 `.resume.md` 衍生格式文档（外链图像、`/gemini.jpg` 或资源仓内部链接均支持）。【严格注意】简历使用专用 `.resume.md` 后缀文档格式，文档全文均直接编写简历 DSL，不要包在额外文本里。"
+		resumeLine = "   - 简历工作台（resume_list_presets / resume_build_and_preview / resume_save_kb / resume_export_pdf）：【当前已在工作台安装】工作台提供 5 套精选预设模板（classic_grid / editorial_center / slate_band / academic_navy / clean_azure）填表与 Gemini 示例预览，**所有自定义结构化排版与 Logos 简历语言代码（@resume / @profile / @table / @split / @left / @right / @section / @item / @card / @image / ![描述](url) / {colspan=N} / {rowspan=N}）均由你（助手）全权编写与定制**；若用户直接发来编写好的格式化代码，也可直接传给 `resume_build_and_preview(custom_dsl=...)` 渲染或 `resume_save_kb` 归档成专用 `.resume.md` 衍生格式文档（外链图像、`/gemini.jpg` 或资源仓内部链接均支持）。【严格注意】简历使用专用 `.resume.md` 后缀文档格式，文档全文均直接编写简历 DSL，不要包在额外文本里。"
 	}
 	extraToolLines := ""
 	if wb.Calculator {
-		extraToolLines += "\n   - 科学计算器（calculator_eval / calculator_to_plot）：【当前已在百宝箱安装，强烈优先使用】进行大型数值、大数高精度、复数、微积分（极限/导数/积分/ODE）、线性方程组/矩阵分解、统计回归或物理单位换算时，**必须优先调用科学计算器工具直接求解并引用精确结果以节省大量推演 Token**；若适合可视化可进一步联动 diagram_render 绘制图像。"
+		extraToolLines += "\n   - 科学计算器（calculator_eval / calculator_to_plot）：【当前已在工作台安装，强烈优先使用】进行大型数值、大数高精度、复数、微积分（极限/导数/积分/ODE）、线性方程组/矩阵分解、统计回归或物理单位换算时，**必须优先调用科学计算器工具直接求解并引用精确结果以节省大量推演 Token**；若适合可视化可进一步联动 diagram_render 绘制图像。"
 	} else {
-		extraToolLines += "\n   - 科学计算器（calculator）：【当前尚未在百宝箱安装】遇到大型或复杂数学/科学计算任务时，如需借助高精度计算机引擎以节省 Token，可先询问或调用 toolbox_install(tool_id=\"calculator\") 安装后计算。"
+		extraToolLines += "\n   - 科学计算器（calculator）：【当前尚未在工作台安装】遇到大型或复杂数学/科学计算任务时，如需借助高精度计算机引擎以节省 Token，可先询问或调用 toolbox_install(tool_id=\"calculator\") 安装后计算。"
 	}
 	if wb.Planner {
-		extraToolLines += "\n   - 计划表（planner_*）：【当前已在百宝箱安装】使用 `.plan.md` 衍生 Markdown 格式管理计划项目、时间安排与备注（支持与常规 Markdown 笔记混排），也可联动定时任务。"
+		extraToolLines += "\n   - 计划表（planner_*）：【当前已在工作台安装】使用 `.plan.md` 衍生 Markdown 格式管理计划项目、时间安排与备注（支持与常规 Markdown 笔记混排），也可联动定时任务。"
 	} else {
-		extraToolLines += "\n   - 计划表（planner）：【当前尚未在百宝箱安装】可通过百宝箱安装「planner」制定 `.plan.md` 计划。"
+		extraToolLines += "\n   - 计划表（planner）：【当前尚未在工作台安装】可通过工作台安装「planner」制定 `.plan.md` 计划。"
 	}
 	if wb.Scheduler {
-		extraToolLines += "\n   - 定时任务（scheduler_*）：【当前已在百宝箱安装】可管理时间或任务完成条件触发器，实现消息弹窗与响铃提醒、自动执行文档或助手工作。"
+		extraToolLines += "\n   - 定时任务（scheduler_*）：【当前已在工作台安装】可管理时间或任务完成条件触发器，实现消息弹窗与响铃提醒、自动执行文档或助手工作。"
 	} else {
-		extraToolLines += "\n   - 定时任务（scheduler）：【当前尚未在百宝箱安装】可通过百宝箱安装「scheduler」设定提醒与自动化任务。"
+		extraToolLines += "\n   - 定时任务（scheduler）：【当前尚未在工作台安装】可通过工作台安装「scheduler」设定提醒与自动化任务。"
 	}
 	if wb.InfoVault {
-		extraToolLines += "\n   - 信息匣（infovault_get / infovault_upsert_section / infovault_delete_section / infovault_upsert_item / infovault_delete_item）：【当前已在百宝箱安装】用于安全管理个人资料、卡片与证件、证书与奖项；若用户已设密码且当前处于锁定状态，请先提示用户在工作台解锁。"
+		extraToolLines += "\n   - 信息匣（infovault_get / infovault_upsert_section / infovault_delete_section / infovault_upsert_item / infovault_delete_item）：【当前已在工作台安装】用于安全管理个人资料、卡片与证件、证书与奖项；若用户已设密码且当前处于锁定状态，请先提示用户在工作台解锁。"
 	} else {
-		extraToolLines += "\n   - 信息匣（infovault）：【当前尚未在百宝箱安装】可通过百宝箱安装「infovault」安全管理个人信息与证件。"
+		extraToolLines += "\n   - 信息匣（infovault）：【当前尚未在工作台安装】可通过工作台安装「infovault」安全管理个人信息与证件。"
 	}
 	friendLine := ""
 	if a.socialMgr != nil && ownerID != "" && !strings.HasPrefix(ownerID, "client_") {
@@ -2791,7 +2801,7 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID 
 %s
 %s
 %s%s%s
-   - 百宝箱管理（toolbox_list / toolbox_install / toolbox_uninstall）：内置核心预设工具为文档转换器（doc_convert）、科学绘图（diagram_render）与聚合搜索（meta_search）且不可卸载；当用户要求安装、查看或卸载百宝箱工具时可调用对应工具协同完成。
+   - 工作台管理（toolbox_list / toolbox_install / toolbox_uninstall）：内置核心预设工具为文档转换器（doc_convert）、科学绘图（diagram_render）与聚合搜索（meta_search）且不可卸载；当用户要求安装、查看或卸载工作台工具时可调用对应工具协同完成。
    - 注意：「教学（teaching）」工坊目前仅面向用户个人使用，未开放至主 AI 助手工具链。
    - 读取长文档防漏规范：当通过 kb_read、share_read、collab_read_doc、workspace_read_file 或 doc_convert 获取长文档且返回 has_more=true 时，必须按返回的 next_offset（或 next_start_line）连续循环调用读取剩余全部片段，直至 has_more=false，绝不能只看前段就下结论或编造后文。
 4. 交互与设置协同规范：
@@ -3403,7 +3413,7 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		wb = a.resolveWorkbenchForRequest(ownerID, nil)
 	}
 	if name == "quiz_engine" && !wb.Quiz {
-		return "", nil, nil, fmt.Errorf("当前尚未在「百宝箱」安装「互动测验」工具，请用户先在百宝箱安装（或由助手调用 toolbox_install 安装 quiz）后再调用")
+		return "", nil, nil, fmt.Errorf("当前尚未在「工作台」安装「互动测验」工具，请用户先在工作台安装（或由助手调用 toolbox_install 安装 quiz）后再调用")
 	}
 	if name == "toolbox_list" || name == "toolbox_install" || name == "toolbox_uninstall" {
 		outStr, res, _, _, err := a.executeToolboxTool(ctx, ownerID, name, argsJSON, emit)
@@ -3411,14 +3421,14 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 	}
 	if strings.HasPrefix(name, "memory_") {
 		if !wb.Memory {
-			return "", nil, nil, fmt.Errorf("当前尚未在「百宝箱」安装「词汇记忆」工具，请用户先在百宝箱安装（或由助手调用 toolbox_install 安装 memory）后再调用")
+			return "", nil, nil, fmt.Errorf("当前尚未在「工作台」安装「词汇记忆」工具，请用户先在工作台安装（或由助手调用 toolbox_install 安装 memory）后再调用")
 		}
 		outStr, res, err := a.executeMemoryTool(ctx, ownerID, name, argsJSON, emit)
 		return outStr, res, nil, err
 	}
 	if strings.HasPrefix(name, "resume_") {
 		if !wb.Resume {
-			return "", nil, nil, fmt.Errorf("当前尚未在「百宝箱」安装「简历工具」，请用户先在百宝箱安装（或由助手调用 toolbox_install 安装 resume）后再调用")
+			return "", nil, nil, fmt.Errorf("当前尚未在「工作台」安装「简历工具」，请用户先在工作台安装（或由助手调用 toolbox_install 安装 resume）后再调用")
 		}
 		return a.executeResumeTool(ctx, ownerID, sess, tcID, name, argsJSON, emit, tracker)
 	}
@@ -3436,7 +3446,7 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 	}
 	if isInfoVaultToolName(name) {
 		if !wb.InfoVault {
-			return "", nil, nil, fmt.Errorf("当前尚未在「百宝箱」安装「信息匣」，请用户先在百宝箱安装（或由助手调用 toolbox_install 安装 infovault）后再调用")
+			return "", nil, nil, fmt.Errorf("当前尚未在「工作台」安装「信息匣」，请用户先在工作台安装（或由助手调用 toolbox_install 安装 infovault）后再调用")
 		}
 		outStr, err := a.handleInfoVaultToolCall(ownerID, name, argsJSON)
 		if err != nil {

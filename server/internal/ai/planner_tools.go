@@ -99,7 +99,7 @@ func (a *Assistant) executePlannerTool(ctx context.Context, ownerID, sessionID, 
 		wb = a.resolveWorkbenchForRequest(ownerID, nil)
 	}
 	if !wb.Planner {
-		return "", nil, fmt.Errorf("当前尚未在「百宝箱」安装「计划表」工具，请先安装 planner 后再操作")
+		return "", nil, fmt.Errorf("当前尚未在「工作台」安装「计划表」工具，请先安装 planner 后再操作")
 	}
 	archPolicy, hasAP := auth.ArchivePolicyFromContext(ctx)
 	if !hasAP {
@@ -241,7 +241,7 @@ func (a *Assistant) executePlannerTool(ctx context.Context, ownerID, sessionID, 
 		var schedMsg string
 		if p.BindScheduler {
 			if !wb.Scheduler {
-				schedMsg = "（尚未安装「定时任务」工具，未能自动绑定定时提醒，可在百宝箱安装定时任务后绑定）"
+				schedMsg = "（尚未安装「定时任务」工具，未能自动绑定定时提醒，可在工作台安装定时任务后绑定）"
 			} else if a.schedBinder != nil && strings.TrimSpace(savedItem.Time) != "" {
 				schedID, bErr := a.schedBinder(ownerID, doc.ID, savedItem)
 				if bErr == nil && schedID != "" {
