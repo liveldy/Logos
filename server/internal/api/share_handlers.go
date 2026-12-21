@@ -400,17 +400,16 @@ func (s *Server) handleDeleteShare(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleShareFile(w http.ResponseWriter, r *http.Request) {
 	viewerID := auth.UserIDFromContext(r.Context())
-	data, ct, _, err := s.shareMgr.ReadImageBytes(r.PathValue("id"), viewerID)
+	fp, item, err := s.shareMgr.ResolveImageFile(r.PathValue("id"), viewerID)
 	if err != nil {
 		writeShareErr(w, err)
 		return
 	}
-	if ct != "" {
-		w.Header().Set("Content-Type", ct)
+	if item.MimeType != "" {
+		w.Header().Set("Content-Type", item.MimeType)
 	}
 	w.Header().Set("Cache-Control", "public, max-age=300")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data)
+	http.ServeFile(w, r, fp)
 }
 
 func (s *Server) handleShareDownload(w http.ResponseWriter, r *http.Request) {
@@ -555,17 +554,13 @@ func (s *Server) handleExportSharePDF(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleShareAsset(w http.ResponseWriter, r *http.Request) {
 	viewerID := auth.UserIDFromContext(r.Context())
-	data, ct, err := s.shareMgr.ReadAssetBytes(r.PathValue("id"), viewerID, r.PathValue("filename"))
+	fp, err := s.shareMgr.ResolveAsset(r.PathValue("id"), viewerID, r.PathValue("filename"))
 	if err != nil {
 		writeShareErr(w, err)
 		return
 	}
-	if ct != "" {
-		w.Header().Set("Content-Type", ct)
-	}
 	w.Header().Set("Cache-Control", "public, max-age=300")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data)
+	http.ServeFile(w, r, fp)
 }
 
 func (s *Server) handleImportShare(w http.ResponseWriter, r *http.Request) {

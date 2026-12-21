@@ -1,14 +1,12 @@
 package api
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"logos-server/internal/ai"
 	"logos-server/internal/auth"
@@ -183,77 +181,6 @@ func (s *Server) BuildHolosRuntimeConfigPanels() []monitor.Panel {
 				},
 			}
 		}(),
-		func() monitor.Panel {
-			objStore := s.authSvc.ObjectStore()
-			if objStore == nil || !objStore.Enabled() {
-				return monitor.Panel{
-					ID:          "oss_storage_monitor",
-					Title:       "阿里云 OSS 对象存储监控",
-					Description: "当前未配置阿里云 OSS，服务端处于本地文件系统模式。",
-					Items: []monitor.PanelItem{
-						{
-							ID:       "oss_local_mode",
-							Title:    "本地文件系统模式",
-							Subtitle: "未检测到 LOGOS_OSS_* 环境变量配置",
-							Status:   "未启用",
-						},
-					},
-					Actions: []monitor.PanelAction{},
-				}
-			}
-			ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
-			defer cancel()
-			st := objStore.QueryBucketStats(ctx, false)
-			sysSharesBytes := s.authSvc.CalcSystemSharesBytes()
-			bucketSub := fmt.Sprintf(
-				"Bucket: %s · 前缀 %s/ 用量 %s (%d 对象) · 用户目录 %s (%d 对象) · 共享区 %s (%d 对象) · 系统官方文档 %s",
-				st.Bucket, st.Prefix,
-				auth.FormatBytes(st.LogosPrefixBytes), st.LogosPrefixObjects,
-				auth.FormatBytes(st.LogosUsersBytes), st.LogosUsersObjects,
-				auth.FormatBytes(st.LogosSharesBytes), st.LogosSharesObjects,
-				auth.FormatBytes(sysSharesBytes),
-			)
-			statusStr := "运行正常"
-			if st.BucketStatOK {
-				bucketSub = fmt.Sprintf(
-					"桶总用量 %s (%d 对象) · 标准 %s / 低频 %s / 归档 %s · 分片 %d · ",
-					auth.FormatBytes(st.TotalStorageBytes), st.TotalObjectCount,
-					auth.FormatBytes(st.StandardBytes), auth.FormatBytes(st.IABytes), auth.FormatBytes(st.ArchiveBytes),
-					st.MultipartUploads,
-				) + bucketSub
-			} else if st.BucketStatError != "" {
-				statusStr = "仅前缀统计"
-				bucketSub += "（GetBucketStat 待授权 oss:GetBucketStat）"
-			}
-			return monitor.Panel{
-				ID:          "oss_storage_monitor",
-				Title:       "阿里云 OSS 对象存储监控",
-				Description: "接入阿里云 OSS 官方 GetBucketStat / GetBucketInfo 接口，实时查询桶级存储容量、对象数、分片碎片与 Logos 前缀分类占用。",
-				Items: []monitor.PanelItem{
-					{
-						ID:       "oss_bucket_stats",
-						Title:    fmt.Sprintf("存储桶 %s (%s)", st.Bucket, firstNonEmpty(st.Region, "cn-chengdu")),
-						Subtitle: bucketSub,
-						Status:   statusStr,
-					},
-				},
-				Actions: []monitor.PanelAction{
-					{
-						ID:               "view_oss_stats_detail",
-						Label:            "查看 OSS 完整用量",
-						Style:            "primary",
-						Scope:            "panel",
-						ModalFetchAction: "get_oss_stats_detail",
-					},
-					{
-						ID:    "refresh_oss_stats",
-						Label: "立即刷新统计",
-						Style: "ghost",
-						Scope: "panel",
-					},
-				},
-			}
-		}(),
 	}
 }
 
@@ -288,63 +215,6 @@ func (s *Server) handleHolosRuntimeConfigAction(panelID, actionID, itemID string
 	actor := firstNonEmpty(actorName, actorID, "holos-admin")
 
 	switch panelID {
-	case "oss_storage_monitor":
-		objStore := s.authSvc.ObjectStore()
-		if objStore == nil || !objStore.Enabled() {
-			return map[string]any{"ok": true, "message": "当前服务端未启用阿里云 OSS 对象存储"}, http.StatusOK, nil
-		}
-		switch actionID {
-		case "refresh_oss_stats", "get_oss_stats_detail", "view_oss_stats_detail":
-			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			defer cancel()
-			st := objStore.QueryBucketStats(ctx, true)
-			sysSharesBytes := s.authSvc.CalcSystemSharesBytes()
-			reportLines := []string{
-				fmt.Sprintf("存储桶: %s (前缀: %s/)", st.Bucket, st.Prefix),
-				fmt.Sprintf("区域: %s | 存储类型: %s | 冗余: %s | ACL: %s | 版本控制: %s", firstNonEmpty(st.Region, "-"), firstNonEmpty(st.StorageClass, "-"), firstNonEmpty(st.DataRedundancyType, "-"), firstNonEmpty(st.ACL, "-"), firstNonEmpty(st.Versioning, "-")),
-				fmt.Sprintf("查询时间 (UTC): %s", st.QueriedAt),
-				"",
-				"--- 官方 GetBucketStat 桶级统计 ---",
-			}
-			if st.BucketStatOK {
-				reportLines = append(reportLines,
-					fmt.Sprintf("桶总容量: %s (%d bytes)", auth.FormatBytes(st.TotalStorageBytes), st.TotalStorageBytes),
-					fmt.Sprintf("桶总对象数: %d", st.TotalObjectCount),
-					fmt.Sprintf("标准存储: %s (%d 对象)", auth.FormatBytes(st.StandardBytes), st.StandardObjects),
-					fmt.Sprintf("低频访问 (IA): %s (%d 对象)", auth.FormatBytes(st.IABytes), st.IAObjects),
-					fmt.Sprintf("归档存储: %s (%d 对象)", auth.FormatBytes(st.ArchiveBytes), st.ArchiveObjects),
-					fmt.Sprintf("冷归档 / 深冷归档: %s / %s", auth.FormatBytes(st.ColdArchiveBytes), auth.FormatBytes(st.DeepColdBytes)),
-					fmt.Sprintf("未完成分片任务: %d (分片数 %d) | 删除标记: %d", st.MultipartUploads, st.MultipartParts, st.DeleteMarkers),
-					fmt.Sprintf("统计更新时间: %s", firstNonEmpty(st.StatLastModified, "-")),
-				)
-			} else {
-				reportLines = append(reportLines, "未获取（可能需为 RAM 子用户授权 oss:GetBucketStat）: "+st.BucketStatError)
-			}
-			if !st.BucketInfoOK && st.BucketInfoError != "" {
-				reportLines = append(reportLines, "GetBucketInfo 提示（需 oss:GetBucketInfo）: "+st.BucketInfoError)
-			}
-			reportLines = append(reportLines,
-				"",
-				fmt.Sprintf("--- Logos (%s/) 前缀实时统计 ---", st.Prefix),
-				fmt.Sprintf("Logos 总占用: %s (%d 对象)", auth.FormatBytes(st.LogosPrefixBytes), st.LogosPrefixObjects),
-				fmt.Sprintf("用户目录 (users/): %s (%d 对象)", auth.FormatBytes(st.LogosUsersBytes), st.LogosUsersObjects),
-				fmt.Sprintf("共享区 (shares/): %s (%d 对象)", auth.FormatBytes(st.LogosSharesBytes), st.LogosSharesObjects),
-				fmt.Sprintf("全局产物 (artifacts/): %s | 上传 (uploads/): %s", auth.FormatBytes(st.LogosArtifactsBytes), auth.FormatBytes(st.LogosUploadsBytes)),
-				fmt.Sprintf("系统官方文档独立统计: %s", auth.FormatBytes(sysSharesBytes)),
-			)
-			msg := strings.Join(reportLines, "\n")
-			return map[string]any{
-				"ok":                  true,
-				"title":               "阿里云 OSS 对象存储实时监控",
-				"message":             msg,
-				"stats":               st,
-				"system_shares_bytes": sysSharesBytes,
-				"fields": []monitor.PanelActionField{
-					{Name: "oss_report", Label: "OSS 存储与前缀统计明细（只读）", Type: "textarea", Value: msg},
-				},
-			}, http.StatusOK, nil
-		}
-
 	case "agent_assistant_cfg":
 		switch actionID {
 		case "get_assistant_cfg":
@@ -643,28 +513,6 @@ func (s *Server) handleHolosRuntimeConfigAction(panelID, actionID, itemID string
 	}
 
 	return nil, http.StatusBadRequest, fmt.Errorf("未知的配置面板或动作: %s/%s", panelID, actionID)
-}
-
-func (s *Server) handleHolosGetOSSStats(w http.ResponseWriter, r *http.Request) {
-	if !s.verifyHolosCallback(r) {
-		writeErr(w, http.StatusUnauthorized, "invalid Holos callback token")
-		return
-	}
-	objStore := s.authSvc.ObjectStore()
-	if objStore == nil || !objStore.Enabled() {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "enabled": false, "message": "当前未启用阿里云 OSS"})
-		return
-	}
-	force := r.URL.Query().Get("refresh") == "1" || r.URL.Query().Get("refresh") == "true"
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
-	defer cancel()
-	st := objStore.QueryBucketStats(ctx, force)
-	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":                  true,
-		"enabled":             true,
-		"stats":               st,
-		"system_shares_bytes": s.authSvc.CalcSystemSharesBytes(),
-	})
 }
 
 func (s *Server) handleHolosGetRuntimeConfig(w http.ResponseWriter, r *http.Request) {

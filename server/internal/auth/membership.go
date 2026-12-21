@@ -23,15 +23,15 @@ const (
 )
 
 type MembershipTierDef struct {
-	ID                       string `json:"id"`
-	Level                    int    `json:"level"`
-	NameZh                   string `json:"name_zh"`
-	NameEn                   string `json:"name_en"`
-	FullName                 string `json:"full_name"`
-	StorageBytes             int64  `json:"storage_bytes"`
-	DailyToolLimit           int    `json:"daily_tool_limit"` // -1 means unlimited
-	OfficialAIQuotaMultiplier int   `json:"official_ai_quota_multiplier"`
-	UnlockRule               string `json:"unlock_rule"`
+	ID                        string `json:"id"`
+	Level                     int    `json:"level"`
+	NameZh                    string `json:"name_zh"`
+	NameEn                    string `json:"name_en"`
+	FullName                  string `json:"full_name"`
+	StorageBytes              int64  `json:"storage_bytes"`
+	DailyToolLimit            int    `json:"daily_tool_limit"` // -1 means unlimited
+	OfficialAIQuotaMultiplier int    `json:"official_ai_quota_multiplier"`
+	UnlockRule                string `json:"unlock_rule"`
 }
 
 type MembershipTierInfo struct {
@@ -63,7 +63,7 @@ var AllMembershipTiers = []MembershipTierDef{
 		NameZh:         "启蒙",
 		NameEn:         "Arche",
 		FullName:       "启蒙（Arche）",
-		StorageBytes:   128 * 1024 * 1024,
+		StorageBytes:   64 * 1024 * 1024,
 		DailyToolLimit: 500,
 		UnlockRule:     "登录后自动解锁",
 	},
@@ -73,7 +73,7 @@ var AllMembershipTiers = []MembershipTierDef{
 		NameZh:         "博学",
 		NameEn:         "Paideia",
 		FullName:       "博学（Paideia）",
-		StorageBytes:   256 * 1024 * 1024,
+		StorageBytes:   128 * 1024 * 1024,
 		DailyToolLimit: 1000,
 		UnlockRule:     "累计登录满 3 天解锁",
 	},
@@ -83,7 +83,7 @@ var AllMembershipTiers = []MembershipTierDef{
 		NameZh:                    "明辨",
 		NameEn:                    "Dianoia",
 		FullName:                  "明辨（Dianoia）",
-		StorageBytes:              512 * 1024 * 1024,
+		StorageBytes:              256 * 1024 * 1024,
 		DailyToolLimit:            2000,
 		OfficialAIQuotaMultiplier: 1,
 		UnlockRule:                "累计登录满 7 天解锁",
@@ -94,7 +94,7 @@ var AllMembershipTiers = []MembershipTierDef{
 		NameZh:                    "哲思",
 		NameEn:                    "Noesis",
 		FullName:                  "哲思（Noesis）",
-		StorageBytes:              1024 * 1024 * 1024,
+		StorageBytes:              512 * 1024 * 1024,
 		DailyToolLimit:            5000,
 		OfficialAIQuotaMultiplier: 2,
 		UnlockRule:                "审核共享满 3 本书籍或 10 篇文档解锁",
@@ -105,7 +105,7 @@ var AllMembershipTiers = []MembershipTierDef{
 		NameZh:                    "笃行",
 		NameEn:                    "Ergon",
 		FullName:                  "笃行（Ergon）",
-		StorageBytes:              2048 * 1024 * 1024,
+		StorageBytes:              1024 * 1024 * 1024,
 		DailyToolLimit:            -1,
 		OfficialAIQuotaMultiplier: 5,
 		UnlockRule:                "审核共享满 5 本书籍或 20 篇文档解锁",

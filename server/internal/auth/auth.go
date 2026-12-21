@@ -29,14 +29,11 @@ import (
 	"logos-server/internal/config"
 	"logos-server/internal/db"
 	"logos-server/internal/locks"
-	"logos-server/internal/storage"
 )
 
-const DefaultQuotaBytes int64 = 128 * 1024 * 1024 // Default 128 MB per cloud user
+const DefaultQuotaBytes int64 = 64 * 1024 * 1024 // Default 64 MB per cloud user
 const MinQuotaBytes int64 = 1 * 1024 * 1024
 const MaxQuotaBytes int64 = 100 * 1024 * 1024 * 1024
-const OfficialDocsAuthorID = "u_logos_official"
-const OfficialDocsTitle = "Logos 官方文档"
 
 var (
 	ErrUnauthorized  = errors.New("未登录或登录状态已失效，请先登录")
@@ -63,15 +60,15 @@ func UserIDFromContext(ctx context.Context) string {
 }
 
 type User struct {
-	ID          string            `json:"id"`
-	HolosSub    string            `json:"holos_sub,omitempty"`
-	Username    string            `json:"username"`
-	DisplayName string            `json:"display_name,omitempty"`
-	AvatarURL   string            `json:"avatar_url,omitempty"`
-	Email       string            `json:"email"`
-	HolosRole   string            `json:"role,omitempty"`
-	IsAdmin     bool              `json:"is_admin,omitempty"`
-	IsTopAdmin  bool              `json:"is_top_admin,omitempty"`
+	ID             string            `json:"id"`
+	HolosSub       string            `json:"holos_sub,omitempty"`
+	Username       string            `json:"username"`
+	DisplayName    string            `json:"display_name,omitempty"`
+	AvatarURL      string            `json:"avatar_url,omitempty"`
+	Email          string            `json:"email"`
+	HolosRole      string            `json:"role,omitempty"`
+	IsAdmin        bool              `json:"is_admin,omitempty"`
+	IsTopAdmin     bool              `json:"is_top_admin,omitempty"`
 	QuotaBytes     int64             `json:"quota_bytes"`
 	QuotaUnlimited bool              `json:"quota_unlimited,omitempty"`
 	UsedBytes      int64             `json:"used_bytes"`
@@ -91,33 +88,6 @@ func (u *User) HasUnlimitedPrivilege() bool {
 	return u.HasShareBypassPrivilege()
 }
 
-type Service struct {
-	cfg      *config.Config
-	store    *db.Store
-	secret   []byte
-	lockMgr  *locks.Manager
-	objStore storage.Store
-	memMu    sync.Mutex
-}
-
-func (s *Service) SetObjectStore(st storage.Store) {
-	if s == nil {
-		return
-	}
-	s.objStore = st
-}
-
-func (s *Service) ObjectStore() storage.Store {
-	if s == nil {
-		return nil
-	}
-	return s.objStore
-}
-
-func (s *Service) useOSS() bool {
-	return s != nil && s.objStore != nil && s.objStore.Enabled()
-}
-
 func (s *Service) isUserUnlimited(uid string) bool {
 	if s == nil || s.store == nil || strings.TrimSpace(uid) == "" {
 		return false
@@ -132,6 +102,14 @@ func (s *Service) isUserUnlimited(uid string) bool {
 	}
 	r := strings.ToLower(strings.TrimSpace(role))
 	return isAdminInt != 0 || isTopAdminInt != 0 || r == "top_admin" || r == "super_admin" || isHolosAdminRole(r)
+}
+
+type Service struct {
+	cfg     *config.Config
+	store   *db.Store
+	secret  []byte
+	lockMgr *locks.Manager
+	memMu   sync.Mutex
 }
 
 func NewService(cfg *config.Config, store *db.Store) (*Service, error) {
@@ -482,77 +460,6 @@ func (s *Service) LookupUserByHolosOrUsername(holosSub, username string) (*User,
 	return nil, sql.ErrNoRows
 }
 
-// CalcUserShareBytes returns total bytes & item count for non-system shares published by uid.
-// Assets mapped via share_asset_refs live once in the publisher's vault and are NOT duplicated here.
-func (s *Service) CalcUserShareBytes(uid string) (int64, int) {
-	if s == nil || s.store == nil || strings.TrimSpace(uid) == "" {
-		return 0, 0
-	}
-	rows, err := s.store.DB.Query(`
-		SELECT id, COALESCE(size_bytes, 0) FROM share_items
-		WHERE author_id = ? AND author_id <> ? AND title <> ?
-	`, uid, OfficialDocsAuthorID, OfficialDocsTitle)
-	if err != nil {
-		return 0, 0
-	}
-	defer rows.Close()
-	var total int64
-	count := 0
-	ctx := context.Background()
-	for rows.Next() {
-		var id string
-		var sz int64
-		if rows.Scan(&id, &sz) == nil {
-			count++
-			if s.useOSS() {
-				ossBytes := s.objStore.SumBytesCached(ctx, s.objStore.Key("shares", id)+"/")
-				if ossBytes > 0 {
-					total += ossBytes
-				} else if sz > 0 {
-					total += sz
-				}
-			} else {
-				total += sz
-			}
-		}
-	}
-	return total, count
-}
-
-// CalcSystemSharesBytes returns total bytes occupied by system-published shared docs (accounted separately).
-func (s *Service) CalcSystemSharesBytes() int64 {
-	if s == nil || s.store == nil {
-		return 0
-	}
-	rows, err := s.store.DB.Query(`
-		SELECT id, COALESCE(size_bytes, 0) FROM share_items
-		WHERE author_id = ? OR title = ?
-	`, OfficialDocsAuthorID, OfficialDocsTitle)
-	if err != nil {
-		return 0
-	}
-	defer rows.Close()
-	var total int64
-	ctx := context.Background()
-	for rows.Next() {
-		var id string
-		var sz int64
-		if rows.Scan(&id, &sz) == nil {
-			if s.useOSS() {
-				ossBytes := s.objStore.SumBytesCached(ctx, s.objStore.Key("shares", id)+"/")
-				if ossBytes > 0 {
-					total += ossBytes
-				} else if sz > 0 {
-					total += sz
-				}
-			} else {
-				total += sz
-			}
-		}
-	}
-	return total
-}
-
 func (s *Service) CalcUsedBytes(uid string) int64 {
 	if uid == "" {
 		return 0
@@ -566,25 +473,18 @@ func (s *Service) CalcUsedBytes(uid string) int64 {
 	`, uid, uid, uid).Scan(&dbBytes)
 
 	var fileBytes int64
-	if s.useOSS() {
-		ctx := context.Background()
-		fileBytes += s.objStore.SumBytesCached(ctx, s.objStore.Key("users", uid, "uploads")+"/")
-		fileBytes += s.objStore.SumBytesCached(ctx, s.objStore.Key("users", uid, "artifacts")+"/")
-	} else {
-		_, upDir, artDir := s.cfg.UserDirs(uid)
-		for _, root := range []string{upDir, artDir} {
-			_ = filepath.WalkDir(root, func(_ string, d fs.DirEntry, err error) error {
-				if err == nil && !d.IsDir() {
-					if info, iErr := d.Info(); iErr == nil {
-						fileBytes += info.Size()
-					}
+	_, upDir, artDir := s.cfg.UserDirs(uid)
+	for _, root := range []string{upDir, artDir} {
+		_ = filepath.WalkDir(root, func(_ string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				if info, iErr := d.Info(); iErr == nil {
+					fileBytes += info.Size()
 				}
-				return nil
-			})
-		}
+			}
+			return nil
+		})
 	}
-	shareBytes, _ := s.CalcUserShareBytes(uid)
-	return dbBytes + fileBytes + shareBytes
+	return dbBytes + fileBytes
 }
 
 func (s *Service) CheckQuota(uid string, addBytes int64) error {
@@ -607,22 +507,19 @@ func (s *Service) CheckQuota(uid string, addBytes int64) error {
 }
 
 type QuotaBreakdown struct {
-	DocsBytes         int64 `json:"docs_bytes"`
-	DocCount          int   `json:"doc_count"`
-	VersionsBytes     int64 `json:"versions_bytes"`
-	VersionCount      int   `json:"version_count"`
-	BooksBytes        int64 `json:"books_bytes"`
-	BookCount         int   `json:"book_count"`
-	UploadsBytes      int64 `json:"uploads_bytes"`
-	UploadCount       int   `json:"upload_count"`
-	ArtifactsBytes    int64 `json:"artifacts_bytes"`
-	ArtifactCount     int   `json:"artifact_count"`
-	SharesBytes       int64 `json:"shares_bytes"`
-	ShareCount        int   `json:"share_count"`
-	SystemSharesBytes int64 `json:"system_shares_bytes"`
-	TotalBytes        int64 `json:"total_bytes"`
-	QuotaBytes        int64 `json:"quota_bytes"`
-	QuotaUnlimited    bool  `json:"quota_unlimited,omitempty"`
+	DocsBytes      int64 `json:"docs_bytes"`
+	DocCount       int   `json:"doc_count"`
+	VersionsBytes  int64 `json:"versions_bytes"`
+	VersionCount   int   `json:"version_count"`
+	BooksBytes     int64 `json:"books_bytes"`
+	BookCount      int   `json:"book_count"`
+	UploadsBytes   int64 `json:"uploads_bytes"`
+	UploadCount    int   `json:"upload_count"`
+	ArtifactsBytes int64 `json:"artifacts_bytes"`
+	ArtifactCount  int   `json:"artifact_count"`
+	TotalBytes     int64 `json:"total_bytes"`
+	QuotaBytes     int64 `json:"quota_bytes"`
+	QuotaUnlimited bool  `json:"quota_unlimited,omitempty"`
 }
 
 type StorageBookItem struct {
@@ -803,142 +700,54 @@ func (s *Service) GetStorageOverview(uid string) (*StorageOverview, error) {
 	var upBytes, artBytes int64
 	var upCount, artCount int
 
-	if s.useOSS() {
-		ctx := context.Background()
-		listOSSScope := func(scope string) {
-			prefix := s.objStore.Key("users", uid, scope) + "/"
-			objs, lErr := s.objStore.List(ctx, prefix)
-			if lErr != nil {
-				return
+	walkScope := func(scope, root string) {
+		_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, wErr error) error {
+			if wErr != nil || p == root {
+				return nil
 			}
-			dirsSeen := map[string]bool{}
-			addDir := func(dirRel string, mod time.Time) {
-				if dirRel == "" || dirsSeen[dirRel] {
-					return
-				}
-				dirsSeen[dirRel] = true
-				parent := ""
-				name := dirRel
-				if idx := strings.LastIndex(dirRel, "/"); idx > 0 {
-					parent = dirRel[:idx]
-					name = dirRel[idx+1:]
-				}
-				vst := locks.EvalVaultState(scope, dirRel, vaultLocks, cooldowns)
-				files = append(files, StorageFileItem{
-					Scope:          scope,
-					RelPath:        dirRel,
-					Name:           name,
-					Dir:            parent,
-					IsDir:          true,
-					ModifiedAt:     mod.UTC().Format(time.RFC3339),
-					OwnHasPassword: vst.OwnHasPassword,
-					HasPassword:    vst.HasPassword,
-					Locked:         vst.Locked,
-					UnlockedUntil:  vst.UnlockedUntil,
-				})
+			rel, rErr := filepath.Rel(root, p)
+			if rErr != nil {
+				return nil
 			}
-			for _, obj := range objs {
-				relSlash := strings.TrimPrefix(obj.Key, prefix)
-				relSlash = strings.Trim(relSlash, "/")
-				if relSlash == "" {
-					continue
-				}
-				if storage.IsDirMarker(relSlash) {
-					dRel := strings.TrimSuffix(relSlash, storage.DirMarkerName())
-					dRel = strings.TrimSuffix(dRel, "/")
-					segs := strings.Split(dRel, "/")
-					for i := 1; i <= len(segs); i++ {
-						addDir(strings.Join(segs[:i], "/"), obj.LastModified)
-					}
-					continue
-				}
-				dirPart := ""
-				name := relSlash
-				if idx := strings.LastIndex(relSlash, "/"); idx > 0 {
-					dirPart = relSlash[:idx]
-					name = relSlash[idx+1:]
-					segs := strings.Split(dirPart, "/")
-					for i := 1; i <= len(segs); i++ {
-						addDir(strings.Join(segs[:i], "/"), obj.LastModified)
-					}
-				}
-				vst := locks.EvalVaultState(scope, relSlash, vaultLocks, cooldowns)
-				item := StorageFileItem{
-					Scope:          scope,
-					RelPath:        relSlash,
-					Name:           name,
-					Dir:            dirPart,
-					IsDir:          false,
-					SizeBytes:      obj.Size,
-					ModifiedAt:     obj.LastModified.UTC().Format(time.RFC3339),
-					OwnHasPassword: vst.OwnHasPassword,
-					HasPassword:    vst.HasPassword,
-					Locked:         vst.Locked,
-					UnlockedUntil:  vst.UnlockedUntil,
-				}
+			relSlash := filepath.ToSlash(rel)
+			info, iErr := d.Info()
+			if iErr != nil {
+				return nil
+			}
+			dirPart := ""
+			if idx := strings.LastIndex(relSlash, "/"); idx > 0 {
+				dirPart = relSlash[:idx]
+			}
+			vst := locks.EvalVaultState(scope, relSlash, vaultLocks, cooldowns)
+			item := StorageFileItem{
+				Scope:          scope,
+				RelPath:        relSlash,
+				Name:           d.Name(),
+				Dir:            dirPart,
+				IsDir:          d.IsDir(),
+				ModifiedAt:     info.ModTime().UTC().Format(time.RFC3339),
+				OwnHasPassword: vst.OwnHasPassword,
+				HasPassword:    vst.HasPassword,
+				Locked:         vst.Locked,
+				UnlockedUntil:  vst.UnlockedUntil,
+			}
+			if !d.IsDir() {
+				item.SizeBytes = info.Size()
 				if scope == "uploads" {
-					upBytes += obj.Size
+					upBytes += info.Size()
 					upCount++
 				} else {
-					artBytes += obj.Size
+					artBytes += info.Size()
 					artCount++
 					item.DownloadURL = "/artifacts/" + uid + "/" + relSlash
 				}
-				files = append(files, item)
 			}
-		}
-		listOSSScope("uploads")
-		listOSSScope("artifacts")
-	} else {
-		walkScope := func(scope, root string) {
-			_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, wErr error) error {
-				if wErr != nil || p == root {
-					return nil
-				}
-				rel, rErr := filepath.Rel(root, p)
-				if rErr != nil {
-					return nil
-				}
-				relSlash := filepath.ToSlash(rel)
-				info, iErr := d.Info()
-				if iErr != nil {
-					return nil
-				}
-				dirPart := ""
-				if idx := strings.LastIndex(relSlash, "/"); idx > 0 {
-					dirPart = relSlash[:idx]
-				}
-				vst := locks.EvalVaultState(scope, relSlash, vaultLocks, cooldowns)
-				item := StorageFileItem{
-					Scope:          scope,
-					RelPath:        relSlash,
-					Name:           d.Name(),
-					Dir:            dirPart,
-					IsDir:          d.IsDir(),
-					ModifiedAt:     info.ModTime().UTC().Format(time.RFC3339),
-					OwnHasPassword: vst.OwnHasPassword,
-					HasPassword:    vst.HasPassword,
-					Locked:         vst.Locked,
-					UnlockedUntil:  vst.UnlockedUntil,
-				}
-				if !d.IsDir() {
-					item.SizeBytes = info.Size()
-					if scope == "uploads" {
-						upBytes += info.Size()
-						upCount++
-					} else {
-						artBytes += info.Size()
-						artCount++
-						item.DownloadURL = "/artifacts/" + uid + "/" + relSlash
-					}
-				}
-				files = append(files, item)
-				return nil
-			})
-		}
-		walkScope("uploads", upDir)
-		walkScope("artifacts", artDir)
+			files = append(files, item)
+			return nil
+		})
 	}
+	walkScope("uploads", upDir)
+	walkScope("artifacts", artDir)
 
 	sort.Slice(files, func(i, j int) bool {
 		if files[i].Scope != files[j].Scope {
@@ -950,29 +759,24 @@ func (s *Service) GetStorageOverview(uid string) (*StorageOverview, error) {
 		return files[i].RelPath < files[j].RelPath
 	})
 
-	shareBytes, shareCount := s.CalcUserShareBytes(uid)
-	sysShareBytes := s.CalcSystemSharesBytes()
-	total := docsBytes + versionsBytes + booksBytes + upBytes + artBytes + shareBytes
+	total := docsBytes + versionsBytes + booksBytes + upBytes + artBytes
 	user.UsedBytes = total
 	return &StorageOverview{
 		User: user,
 		Breakdown: QuotaBreakdown{
-			DocsBytes:         docsBytes,
-			DocCount:          len(docs),
-			VersionsBytes:     versionsBytes,
-			VersionCount:      versionTotal,
-			BooksBytes:        booksBytes,
-			BookCount:         len(books),
-			UploadsBytes:      upBytes,
-			UploadCount:       upCount,
-			ArtifactsBytes:    artBytes,
-			ArtifactCount:     artCount,
-			SharesBytes:       shareBytes,
-			ShareCount:        shareCount,
-			SystemSharesBytes: sysShareBytes,
-			TotalBytes:        total,
-			QuotaBytes:        user.QuotaBytes,
-			QuotaUnlimited:    user.QuotaUnlimited,
+			DocsBytes:      docsBytes,
+			DocCount:       len(docs),
+			VersionsBytes:  versionsBytes,
+			VersionCount:   versionTotal,
+			BooksBytes:     booksBytes,
+			BookCount:      len(books),
+			UploadsBytes:   upBytes,
+			UploadCount:    upCount,
+			ArtifactsBytes: artBytes,
+			ArtifactCount:  artCount,
+			TotalBytes:     total,
+			QuotaBytes:     user.QuotaBytes,
+			QuotaUnlimited: user.QuotaUnlimited,
 		},
 		Books: books,
 		Docs:  docs,
@@ -990,81 +794,7 @@ func (s *Service) CreateUserDir(uid, scope, relDir string) error {
 			return lErr
 		}
 	}
-	if s.useOSS() {
-		key := s.objStore.Key("users", uid, scope, cleanRel, storage.DirMarkerName())
-		return s.objStore.Put(context.Background(), key, []byte{}, "application/octet-stream")
-	}
 	return os.MkdirAll(absTarget, 0o755)
-}
-
-func (s *Service) ReadUserFile(uid, scope, relPath string) ([]byte, string, string, error) {
-	_, absTarget, cleanRel, err := s.resolveUserRelPath(uid, scope, relPath, false)
-	if err != nil {
-		return nil, "", "", err
-	}
-	if lm := s.LockManager(); lm != nil {
-		if lErr := lm.CheckVaultUnlocked(uid, scope, cleanRel); lErr != nil {
-			return nil, "", "", lErr
-		}
-	}
-	if s.useOSS() {
-		key := s.objStore.Key("users", uid, scope, cleanRel)
-		data, ct, gErr := s.objStore.Get(context.Background(), key)
-		if gErr != nil {
-			return nil, "", "", fmt.Errorf("文件不存在")
-		}
-		return data, filepath.Base(cleanRel), ct, nil
-	}
-	st, err := os.Stat(absTarget)
-	if err != nil {
-		return nil, "", "", fmt.Errorf("文件不存在")
-	}
-	if st.IsDir() {
-		return nil, "", "", fmt.Errorf("不能直接下载文件夹")
-	}
-	data, err := os.ReadFile(absTarget)
-	if err != nil {
-		return nil, "", "", err
-	}
-	return data, filepath.Base(cleanRel), storage.DetectContentType(cleanRel, data), nil
-}
-
-// MaterializeUserFile returns a local filesystem path for tools that require a file on disk.
-// When OSS is enabled, it downloads the object to a temporary file and returns a cleanup func.
-func (s *Service) MaterializeUserFile(uid, scope, relPath string) (string, string, func(), error) {
-	noop := func() {}
-	_, absTarget, cleanRel, err := s.resolveUserRelPath(uid, scope, relPath, false)
-	if err != nil {
-		return "", "", noop, err
-	}
-	if lm := s.LockManager(); lm != nil {
-		if lErr := lm.CheckVaultUnlocked(uid, scope, cleanRel); lErr != nil {
-			return "", "", noop, lErr
-		}
-	}
-	if s.useOSS() {
-		fname := filepath.Base(cleanRel)
-		tmpF, cErr := os.CreateTemp("", "logos_oss_*"+filepath.Ext(fname))
-		if cErr != nil {
-			return "", "", noop, cErr
-		}
-		tmpPath := tmpF.Name()
-		_ = tmpF.Close()
-		key := s.objStore.Key("users", uid, scope, cleanRel)
-		if gErr := s.objStore.GetToFile(context.Background(), key, tmpPath); gErr != nil {
-			_ = os.Remove(tmpPath)
-			return "", "", noop, fmt.Errorf("文件不存在")
-		}
-		return tmpPath, fname, func() { _ = os.Remove(tmpPath) }, nil
-	}
-	st, err := os.Stat(absTarget)
-	if err != nil {
-		return "", "", noop, fmt.Errorf("文件不存在")
-	}
-	if st.IsDir() {
-		return "", "", noop, fmt.Errorf("不能直接下载文件夹")
-	}
-	return absTarget, filepath.Base(cleanRel), noop, nil
 }
 
 func (s *Service) ResolveUserFilePath(uid, scope, relPath string) (string, string, error) {
@@ -1099,59 +829,7 @@ func (s *Service) RenameOrMoveUserFile(uid, scope, oldRel, newScope, newRel stri
 	if err != nil {
 		return err
 	}
-	if scope == newScope && srcClean == dstClean {
-		return nil
-	}
-	if s.useOSS() {
-		ctx := context.Background()
-		srcKey := s.objStore.Key("users", uid, scope, srcClean)
-		dstKey := s.objStore.Key("users", uid, newScope, dstClean)
-		isDir := false
-		if _, hErr := s.objStore.Head(ctx, srcKey); hErr != nil {
-			objs, lErr := s.objStore.List(ctx, srcKey+"/")
-			if lErr != nil || len(objs) == 0 {
-				return fmt.Errorf("源文件或目录不存在")
-			}
-			isDir = true
-			if lm := s.LockManager(); lm != nil {
-				if lErr := lm.CheckVaultTreeUnlocked(uid, scope, srcClean, true); lErr != nil {
-					return lErr
-				}
-				if lErr := lm.CheckVaultUnlocked(uid, newScope, dstClean); lErr != nil {
-					return lErr
-				}
-			}
-			if scope == newScope && strings.HasPrefix(dstClean+"/", srcClean+"/") {
-				return fmt.Errorf("不能将文件夹移动到自身子目录下")
-			}
-			for _, o := range objs {
-				suffix := strings.TrimPrefix(o.Key, srcKey+"/")
-				newKey := dstKey + "/" + suffix
-				if cErr := s.objStore.Copy(ctx, o.Key, newKey); cErr != nil {
-					return cErr
-				}
-				_ = s.objStore.Delete(ctx, o.Key)
-			}
-		} else {
-			if lm := s.LockManager(); lm != nil {
-				if lErr := lm.CheckVaultTreeUnlocked(uid, scope, srcClean, false); lErr != nil {
-					return lErr
-				}
-				if lErr := lm.CheckVaultUnlocked(uid, newScope, dstClean); lErr != nil {
-					return lErr
-				}
-			}
-			if _, dErr := s.objStore.Head(ctx, dstKey); dErr == nil {
-				return fmt.Errorf("目标路径已存在同名文件或目录")
-			}
-			if cErr := s.objStore.Copy(ctx, srcKey, dstKey); cErr != nil {
-				return cErr
-			}
-			_ = s.objStore.Delete(ctx, srcKey)
-		}
-		if lm := s.LockManager(); lm != nil {
-			lm.MoveVaultLock(uid, scope, srcClean, newScope, dstClean, isDir)
-		}
+	if srcAbs == dstAbs {
 		return nil
 	}
 	srcInfo, err := os.Stat(srcAbs)
@@ -1214,40 +892,6 @@ func (s *Service) DeleteUserFile(uid, scope, relPath string) error {
 	_, absTarget, cleanRel, err := s.resolveUserRelPath(uid, scope, relPath, false)
 	if err != nil {
 		return err
-	}
-	if s.useOSS() {
-		ctx := context.Background()
-		key := s.objStore.Key("users", uid, scope, cleanRel)
-		isDir := false
-		if _, hErr := s.objStore.Head(ctx, key); hErr != nil {
-			objs, lErr := s.objStore.List(ctx, key+"/")
-			if lErr != nil || len(objs) == 0 {
-				return fmt.Errorf("目标文件或目录不存在")
-			}
-			isDir = true
-			if lm := s.LockManager(); lm != nil {
-				if lErr := lm.CheckVaultTreeUnlocked(uid, scope, cleanRel, true); lErr != nil {
-					return lErr
-				}
-			}
-			if _, _, dErr := s.objStore.DeletePrefix(ctx, key+"/"); dErr != nil {
-				return dErr
-			}
-		} else {
-			if lm := s.LockManager(); lm != nil {
-				if lErr := lm.CheckVaultTreeUnlocked(uid, scope, cleanRel, false); lErr != nil {
-					return lErr
-				}
-			}
-			if dErr := s.objStore.Delete(ctx, key); dErr != nil {
-				return dErr
-			}
-		}
-		_, _ = s.store.DB.Exec(`DELETE FROM session_attachments WHERE owner_id = ? AND (file_path = ? OR file_path LIKE ?)`, uid, "oss://"+key, "oss://"+key+"/%")
-		if lm := s.LockManager(); lm != nil {
-			lm.DeleteVaultLock(uid, scope, cleanRel, isDir)
-		}
-		return nil
 	}
 	info, err := os.Stat(absTarget)
 	if err != nil {
@@ -1313,13 +957,6 @@ func (s *Service) SaveUserUploadedFile(uid, scope, dirRel, filename string, data
 			return "", lErr
 		}
 	}
-	if s.useOSS() {
-		key := s.objStore.Key("users", uid, scope, cleanRel)
-		if err := s.objStore.Put(context.Background(), key, data, storage.DetectContentType(cleanRel, data)); err != nil {
-			return "", err
-		}
-		return cleanRel, nil
-	}
 	if err := os.MkdirAll(filepath.Dir(absTarget), 0o755); err != nil {
 		return "", err
 	}
@@ -1384,20 +1021,6 @@ func (s *Service) ClearUserScope(uid, scope string) (int, int64, error) {
 		if lErr := lm.CheckScopeClearAllowed(uid, scope); lErr != nil {
 			return 0, 0, lErr
 		}
-	}
-	if s.useOSS() {
-		prefix := s.objStore.Key("users", uid, scope) + "/"
-		removed, freed, dErr := s.objStore.DeletePrefix(context.Background(), prefix)
-		if dErr != nil {
-			return removed, freed, dErr
-		}
-		if scope == "uploads" {
-			_, _ = s.store.DB.Exec(`DELETE FROM session_attachments WHERE owner_id = ? AND file_path LIKE ?`, uid, "oss://"+prefix+"%")
-		}
-		if lm := s.LockManager(); lm != nil {
-			lm.ClearVaultScopeLocks(uid, scope)
-		}
-		return removed, freed, nil
 	}
 	_ = os.MkdirAll(rootDir, 0o755)
 

@@ -208,14 +208,6 @@ func migrate(db *sql.DB) error {
 			updated_at DATETIME NOT NULL,
 			reviewed_at TEXT NOT NULL DEFAULT ''
 		);`,
-		`CREATE TABLE IF NOT EXISTS share_asset_refs (
-			share_id TEXT NOT NULL,
-			asset_name TEXT NOT NULL,
-			owner_id TEXT NOT NULL,
-			scope TEXT NOT NULL DEFAULT 'artifacts',
-			rel_path TEXT NOT NULL,
-			PRIMARY KEY (share_id, asset_name)
-		);`,
 		`CREATE TABLE IF NOT EXISTS cloud_logs (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			created_at DATETIME NOT NULL,

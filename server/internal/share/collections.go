@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -237,11 +238,15 @@ func (m *Manager) normalizeAndSnapshotCollection(shareID, snapshotOwnerID string
 	if err != nil {
 		return nil, 0, 0, 0, err
 	}
-	totalBytes := int64(len(metaJSON)) + m.sumShareAssetsBytes(shareID)
+	assetsDir := filepath.Join(m.itemDir(shareID), "assets")
+	totalBytes := int64(len(metaJSON)) + sumDirBytes(assetsDir)
 	if totalBytes > MaxShareBytes {
 		return nil, 0, 0, 0, ErrTooLarge
 	}
-	if err := m.writeShareFile(shareID, "collection.json", metaJSON, "application/json; charset=utf-8"); err != nil {
+	if err := os.MkdirAll(m.itemDir(shareID), 0o755); err != nil {
+		return nil, 0, 0, 0, err
+	}
+	if err := os.WriteFile(filepath.Join(m.itemDir(shareID), "collection.json"), metaJSON, 0o644); err != nil {
 		return nil, 0, 0, 0, err
 	}
 	return outMeta, len(outBooks), totalDocs, totalBytes, nil
@@ -295,6 +300,11 @@ func (m *Manager) CreateCollectionWithOptions(authorID, authorName string, in Cr
 	cover = cleanCover
 
 	id := "shr_" + strings.ReplaceAll(uuid.NewString(), "-", "")[:16]
+	dir := m.itemDir(id)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+
 	outMeta, bookCount, totalDocs, totalBytes, err := m.normalizeAndSnapshotCollection(id, authorID, ShareCollectionMeta{
 		Cover:  cover,
 		Author: colAuthor,
@@ -303,7 +313,7 @@ func (m *Manager) CreateCollectionWithOptions(authorID, authorName string, in Cr
 		Docs:   docs,
 	}, 0)
 	if err != nil {
-		m.deleteShareStorage(id)
+		_ = os.RemoveAll(dir)
 		return nil, err
 	}
 
@@ -343,7 +353,7 @@ func (m *Manager) CreateCollectionWithOptions(authorID, authorName string, in Cr
 		CollectionMeta:     outMeta,
 	}
 	if err := m.insertRow(item); err != nil {
-		m.deleteShareStorage(id)
+		_ = os.RemoveAll(dir)
 		return nil, err
 	}
 	m.recordApprovedContribution(item)
@@ -443,17 +453,23 @@ func (m *Manager) buildCollectionZip(item *ShareItem) ([]byte, error) {
 		return nil, err
 	}
 
-	for _, assetName := range m.listShareAssetNames(item.ID) {
-		b, _, err := m.readAssetBytesInternal(item.ID, assetName)
-		if err != nil {
-			continue
-		}
-		aw, err := zw.Create("assets/" + assetName)
-		if err != nil {
-			return nil, err
-		}
-		if _, err := aw.Write(b); err != nil {
-			return nil, err
+	assetsDir := filepath.Join(m.itemDir(item.ID), "assets")
+	if entries, err := os.ReadDir(assetsDir); err == nil {
+		for _, ent := range entries {
+			if ent.IsDir() {
+				continue
+			}
+			b, err := os.ReadFile(filepath.Join(assetsDir, ent.Name()))
+			if err != nil {
+				continue
+			}
+			aw, err := zw.Create("assets/" + ent.Name())
+			if err != nil {
+				return nil, err
+			}
+			if _, err := aw.Write(b); err != nil {
+				return nil, err
+			}
 		}
 	}
 

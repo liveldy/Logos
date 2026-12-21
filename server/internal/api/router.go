@@ -232,7 +232,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.2.1"
+const CurrentAppVersion = "2.2.2"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -404,7 +404,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/holos/actions", s.handleHolosAction)
 	mux.HandleFunc("GET /api/holos/configs/{key}", s.handleHolosGetRuntimeConfig)
 	mux.HandleFunc("PUT /api/holos/configs/{key}", s.handleHolosUpdateRuntimeConfig)
-	mux.HandleFunc("GET /api/holos/oss-stats", s.handleHolosGetOSSStats)
 	mux.HandleFunc("GET /api/holos/shares", s.handleHolosListShares)
 	mux.HandleFunc("GET /api/holos/shares/{id}", s.handleHolosGetShare)
 	mux.HandleFunc("PUT /api/holos/shares/{id}", s.handleHolosUpdateShare)
@@ -898,12 +897,12 @@ func (s *Server) handleStorageDownload(w http.ResponseWriter, r *http.Request) {
 	}
 	scope := r.URL.Query().Get("scope")
 	rel := r.URL.Query().Get("path")
-	data, fname, ct, err := s.authSvc.ReadUserFile(uid, scope, rel)
+	absPath, fname, err := s.authSvc.ResolveUserFilePath(uid, scope, rel)
 	if err != nil {
 		writeKBError(w, 404, err)
 		return
 	}
-	if ct != "" {
+	if ct := mime.TypeByExtension(strings.ToLower(filepath.Ext(fname))); ct != "" {
 		w.Header().Set("Content-Type", ct)
 	}
 	if r.URL.Query().Get("download") == "1" {
@@ -911,8 +910,7 @@ func (s *Server) handleStorageDownload(w http.ResponseWriter, r *http.Request) {
 	} else {
 		w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename*=UTF-8''%s", url.PathEscape(fname)))
 	}
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data)
+	http.ServeFile(w, r, absPath)
 }
 
 func (s *Server) handleFilesPreview(w http.ResponseWriter, r *http.Request) {
@@ -934,23 +932,19 @@ func (s *Server) handleFilesPreview(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var absPath, fname, cleanupPath string
-	var extraCleanup func()
 	defer func() {
 		if cleanupPath != "" {
 			_ = os.Remove(cleanupPath)
 		}
-		if extraCleanup != nil {
-			extraCleanup()
-		}
 	}()
 
 	if strings.TrimSpace(body.Scope) != "" && strings.TrimSpace(body.Path) != "" {
-		p, n, cleanFn, err := s.authSvc.MaterializeUserFile(uid, body.Scope, body.Path)
+		p, n, err := s.authSvc.ResolveUserFilePath(uid, body.Scope, body.Path)
 		if err != nil {
 			writeKBError(w, 404, err)
 			return
 		}
-		absPath, fname, extraCleanup = p, n, cleanFn
+		absPath, fname = p, n
 	} else if strings.TrimSpace(body.ArtifactURL) != "" {
 		resolved := tools.ResolveTenantFilePath(s.cfg, nil, uid, "", body.ArtifactURL)
 		if resolved == "" {
@@ -1786,7 +1780,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.5.1"
+	portableVer := "1.5.2"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1795,7 +1789,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. Holos 回调新增阿里云 OSS 存储监视接口（官方 GetBucketStat / GetBucketInfo + logos/ 子目录分项用量统计），支持面板刷新与 GET /api/holos/oss-stats 查询\n2. 全面补全传统蒙古文（胡都木蒙古文 mn-Mong）UI 翻译：覆盖工作台全部工具名称与说明、助手头部与写入权限、常用操作与模型选择等高频界面文本\n3. 排版切换按钮改为纯图标标识并将焦点提示统一为「切换排版」；修复竖排模式下鼠标滚轮无法滚动页面的问题，并支持双栏锁定同步水平滚动",
+		"changelog":               "1. 取消接入阿里云 OSS，彻底清理全部 OSS 模块、配置、映射表与回调监控接口，所有云端文件、资源仓与共享区文件完整还原至服务器本地文件系统，会员权益存储空间回退至 64MB / 128MB / 256MB / 512MB / 1GB\n2. 语言选项移除「（胡都木蒙古文）」括号说明，将蒙语选项文本修改为胡都木蒙古文「ᠮᠣᠩᠭᠣᠯ ᠬᠡᠯᠡ」\n3. 竖排模式下全面适配表格、有序/无序列表、任务列表、引用块、分割线与各级标题等格式化 Markdown 元素（支持竖列表格、竖向引用与竖向分割线）",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,
@@ -3313,17 +3307,12 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	objStore := s.authSvc.ObjectStore()
-	useOSS := objStore != nil && objStore.Enabled()
 	_, uploadsDir, _ := s.cfg.UserDirs(uid)
-	if !useOSS {
-		_ = os.MkdirAll(uploadsDir, 0o755)
-	}
+	_ = os.MkdirAll(uploadsDir, 0o755)
 
 	var (
 		cleanName string
 		dest      string
-		storedKey string
 		written   int64
 		sessID    string
 	)
@@ -3350,67 +3339,31 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 				cleanName = "upload.bin"
 			}
 			storedName := uuid.NewString()[:8] + "_" + cleanName
-			if useOSS {
-				tmpF, cErr := os.CreateTemp("", "logos_up_*"+filepath.Ext(cleanName))
-				if cErr != nil {
-					_ = part.Close()
-					writeErr(w, 500, cErr.Error())
-					return
-				}
-				tmpPath := tmpF.Name()
-				n, cpErr := io.Copy(tmpF, io.LimitReader(part, maxAllowed+1))
-				_ = tmpF.Close()
+			dest = filepath.Join(uploadsDir, storedName)
+			out, cErr := os.Create(dest)
+			if cErr != nil {
 				_ = part.Close()
-				if cpErr != nil {
-					_ = os.Remove(tmpPath)
-					writeErr(w, 500, "写入上传缓存失败: "+cpErr.Error())
-					return
-				}
-				if n > maxAllowed {
-					_ = os.Remove(tmpPath)
-					if uid != "" && !strings.HasPrefix(uid, "client_") {
-						writeKBError(w, 413, auth.ErrQuotaExceeded)
-					} else {
-						writeErr(w, http.StatusRequestEntityTooLarge, "上传文件超过 512MB 上限")
-					}
-					return
-				}
-				storedKey = objStore.Key("users", uid, "uploads", storedName)
-				if pErr := objStore.PutFile(r.Context(), storedKey, tmpPath, ""); pErr != nil {
-					_ = os.Remove(tmpPath)
-					writeErr(w, 500, "上传对象存储失败: "+pErr.Error())
-					return
-				}
-				_ = os.Remove(tmpPath)
-				dest = "oss://" + storedKey
-				written = n
-			} else {
-				dest = filepath.Join(uploadsDir, storedName)
-				out, cErr := os.Create(dest)
-				if cErr != nil {
-					_ = part.Close()
-					writeErr(w, 500, cErr.Error())
-					return
-				}
-				n, cpErr := io.Copy(out, io.LimitReader(part, maxAllowed+1))
-				_ = out.Close()
-				_ = part.Close()
-				if cpErr != nil {
-					_ = os.Remove(dest)
-					writeErr(w, 500, "写入上传文件失败: "+cpErr.Error())
-					return
-				}
-				if n > maxAllowed {
-					_ = os.Remove(dest)
-					if uid != "" && !strings.HasPrefix(uid, "client_") {
-						writeKBError(w, 413, auth.ErrQuotaExceeded)
-					} else {
-						writeErr(w, http.StatusRequestEntityTooLarge, "上传文件超过 512MB 上限")
-					}
-					return
-				}
-				written = n
+				writeErr(w, 500, cErr.Error())
+				return
 			}
+			n, cpErr := io.Copy(out, io.LimitReader(part, maxAllowed+1))
+			_ = out.Close()
+			_ = part.Close()
+			if cpErr != nil {
+				_ = os.Remove(dest)
+				writeErr(w, 500, "写入上传文件失败: "+cpErr.Error())
+				return
+			}
+			if n > maxAllowed {
+				_ = os.Remove(dest)
+				if uid != "" && !strings.HasPrefix(uid, "client_") {
+					writeKBError(w, 413, auth.ErrQuotaExceeded)
+				} else {
+					writeErr(w, http.StatusRequestEntityTooLarge, "上传文件超过 512MB 上限")
+				}
+				return
+			}
+			written = n
 		default:
 			_ = part.Close()
 		}
@@ -3881,10 +3834,13 @@ func (s *Server) handleArtifactFile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	snap := s.cfg.Snapshot()
-	objStore := s.authSvc.ObjectStore()
-	useOSS := objStore != nil && objStore.Enabled()
+	candRoot := filepath.Join(snap.ArtifactsDir, filepath.FromSlash(rel))
+	if st, err := os.Stat(candRoot); err == nil && !st.IsDir() {
+		http.ServeFile(w, r, candRoot)
+		return
+	}
 
-	// Check multi-tenant /artifacts/<userID>/<filename> password lock first
+	// Check multi-tenant /artifacts/<userID>/<filename>
 	parts := strings.SplitN(rel, "/", 2)
 	if len(parts) == 2 && parts[0] != "" && parts[1] != "" {
 		if s.authSvc != nil && s.authSvc.LockManager() != nil {
@@ -3893,38 +3849,6 @@ func (s *Server) handleArtifactFile(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if useOSS {
-			key := objStore.Key("users", parts[0], "artifacts", parts[1])
-			if data, ct, gErr := objStore.Get(r.Context(), key); gErr == nil {
-				if ct != "" {
-					w.Header().Set("Content-Type", ct)
-				}
-				w.Header().Set("Cache-Control", "public, max-age=300")
-				w.WriteHeader(http.StatusOK)
-				_, _ = w.Write(data)
-				return
-			}
-		}
-	}
-	if useOSS {
-		key := objStore.Key("artifacts", rel)
-		if data, ct, gErr := objStore.Get(r.Context(), key); gErr == nil {
-			if ct != "" {
-				w.Header().Set("Content-Type", ct)
-			}
-			w.Header().Set("Cache-Control", "public, max-age=300")
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write(data)
-			return
-		}
-	}
-
-	candRoot := filepath.Join(snap.ArtifactsDir, filepath.FromSlash(rel))
-	if st, err := os.Stat(candRoot); err == nil && !st.IsDir() {
-		http.ServeFile(w, r, candRoot)
-		return
-	}
-	if len(parts) == 2 && parts[0] != "" && parts[1] != "" {
 		candUser := filepath.Join(snap.DataDir, "users", filepath.FromSlash(parts[0]), "artifacts", filepath.FromSlash(parts[1]))
 		if st, err := os.Stat(candUser); err == nil && !st.IsDir() {
 			http.ServeFile(w, r, candUser)

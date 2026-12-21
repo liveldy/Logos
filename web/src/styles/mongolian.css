@@ -67,8 +67,151 @@
 }
 
 .md-body.mongolian-vertical > * {
-  margin-block: 0;
-  margin-inline: 0 18px;
+  margin-inline: 0;
+  margin-block: 0 18px;
+}
+
+/* Vertical adaptation for formatted Markdown elements (tables, lists, blockquotes, rules, headings) */
+.md-body.mongolian-vertical h1,
+.md-body.mongolian-vertical h2,
+.md-body.mongolian-vertical h3,
+.md-body.mongolian-vertical h4,
+.md-body.mongolian-vertical h5,
+.md-body.mongolian-vertical h6 {
+  margin-inline: 0;
+  margin-block: 0 16px;
+  line-height: 1.45;
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.md-body.mongolian-vertical h1 {
+  border-block-end: 1px solid var(--border);
+  padding-block-end: 8px;
+  margin-block-end: 18px;
+}
+
+.md-body.mongolian-vertical h2 {
+  border-block-end: 1px dashed var(--border);
+  padding-block-end: 6px;
+  margin-block-end: 16px;
+}
+
+.md-body.mongolian-vertical p {
+  margin-inline: 0;
+  margin-block: 0 12px;
+}
+
+.md-body.mongolian-vertical ul,
+.md-body.mongolian-vertical ol {
+  writing-mode: vertical-lr;
+  text-orientation: sideways;
+  margin-inline: 0;
+  margin-block: 0 18px;
+  padding-left: 0;
+  padding-inline-start: 1.6em;
+  padding-block: 0;
+}
+
+.md-body.mongolian-vertical ul ul,
+.md-body.mongolian-vertical ul ol,
+.md-body.mongolian-vertical ol ul,
+.md-body.mongolian-vertical ol ol {
+  margin-inline: 0;
+  margin-block: 0 8px;
+  padding-inline-start: 1.35em;
+}
+
+.md-body.mongolian-vertical li {
+  margin-inline: 0;
+  margin-block: 0 8px;
+}
+
+/* Task list items: hide disc bullet so only checkbox + text show */
+.md-body.mongolian-vertical li:has(> input[type="checkbox"]),
+.md-body.mongolian-vertical li:has(> p > input[type="checkbox"]) {
+  list-style: none;
+}
+
+.md-body.mongolian-vertical ul:has(> li > input[type="checkbox"]),
+.md-body.mongolian-vertical ul:has(> li > p > input[type="checkbox"]) {
+  padding-inline-start: 0.25em;
+}
+
+.md-body.mongolian-vertical li input[type="checkbox"] {
+  vertical-align: middle;
+  margin: 0 0 6px 0;
+}
+
+.md-body.mongolian-vertical blockquote {
+  writing-mode: vertical-lr;
+  text-orientation: sideways;
+  margin-inline: 0;
+  margin-block: 0 20px;
+  padding: 12px 10px;
+  border-left: none;
+  border-block-start: 3px solid var(--accent);
+  border-radius: 0 0 8px 8px;
+  background: var(--accent-dim);
+  color: var(--text-muted);
+}
+
+.md-body.mongolian-vertical hr {
+  display: block;
+  border: none;
+  background: var(--border);
+  width: 1px;
+  min-width: 1px;
+  height: 100%;
+  min-height: 120px;
+  margin: 0 20px 0 6px;
+}
+
+.md-body.mongolian-vertical table {
+  writing-mode: vertical-lr;
+  text-orientation: sideways;
+  border-collapse: collapse;
+  width: auto;
+  max-height: 100%;
+  margin-inline: 0;
+  margin-block: 0 22px;
+  font-size: 13px;
+  display: table;
+}
+
+.md-body.mongolian-vertical thead,
+.md-body.mongolian-vertical tbody,
+.md-body.mongolian-vertical tr {
+  writing-mode: vertical-lr;
+  text-orientation: sideways;
+}
+
+.md-body.mongolian-vertical th,
+.md-body.mongolian-vertical td {
+  writing-mode: vertical-lr;
+  text-orientation: sideways;
+  border: 1px solid var(--border);
+  padding: 10px 8px;
+  text-align: start;
+  vertical-align: top;
+}
+
+.md-body.mongolian-vertical th {
+  background: var(--bg-elevated);
+  font-weight: 600;
+}
+
+.md-body.mongolian-vertical img {
+  max-height: 82%;
+  max-width: none;
+  width: auto;
+  object-fit: contain;
+}
+
+.md-body.mongolian-vertical :not(pre) > code {
+  writing-mode: vertical-lr;
+  text-orientation: sideways;
+  padding: 4px 2px;
 }
 
 /* Keep technical embeds strictly horizontal inside vertical Mongolian text */
@@ -78,12 +221,18 @@
 .md-body.mongolian-vertical .katex-display,
 .md-body.mongolian-vertical .diagram-card,
 .md-body.mongolian-vertical svg,
-.md-body.mongolian-vertical table,
 .md-body.mongolian-vertical .resume-page,
 .md-body.mongolian-vertical .mongolian-doc-toggle {
   writing-mode: horizontal-tb;
   text-orientation: mixed;
   max-height: none;
+  margin-inline: 0;
+}
+
+.md-body.mongolian-vertical .logos-code-block,
+.md-body.mongolian-vertical .diagram-card,
+.md-body.mongolian-vertical .resume-page {
+  margin-left: 14px;
 }
 
 /* Dedicated Traditional Mongolian (Hudum) full-app layout */
