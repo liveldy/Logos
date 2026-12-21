@@ -331,9 +331,17 @@ class WorkerHandler(BaseHTTPRequestHandler):
                             kind = "code" if mode == "code" else "text"
 
                         # Smart auto detection: check if hand-drawn sketch looks like a scientific diagram
+                        # (Skip when OCR already produced a clear math expression, and ignore single glyph loops like '0'/'8'!)
                         if mode == "auto":
                             cjk_cnt = len(re.findall(r"[\u4e00-\u9fff]", text_out))
-                            sparse_labels = (not text_out) or (cjk_cnt <= 8 and len(ocr_items) <= 6 and avg_conf < 0.88)
+                            looks_like_text_eq = bool(
+                                text_out
+                                and cjk_cnt == 0
+                                and len(text_out) <= 64
+                                and re.search(r"[=<>+\-*/^_]", text_out)
+                                and re.search(r"[A-Za-z0-9]", text_out)
+                            )
+                            sparse_labels = (not text_out) or ((not looks_like_text_eq) and cjk_cnt <= 8 and len(ocr_items) <= 6 and avg_conf < 0.88)
                             if sparse_labels:
                                 try:
                                     diag_res = convert_image_to_diagram(tmp_path, target_engine="auto", hints="")
@@ -342,7 +350,15 @@ class WorkerHandler(BaseHTTPRequestHandler):
                                     circ_c = int(ss.get("circle_count") or 0)
                                     line_c = int(ss.get("line_count") or 0)
                                     poly_c = int(ss.get("polygon_count") or 0)
-                                    has_shapes = (rect_c >= 2) or (circ_c >= 2) or (rect_c >= 1 and circ_c >= 1) or (rect_c >= 1 and line_c >= 5) or (poly_c >= 1 and line_c >= 4) or (line_c >= 10 and cjk_cnt <= 4)
+                                    has_shapes = (
+                                        (rect_c >= 2)
+                                        or (rect_c >= 1 and circ_c >= 1)
+                                        or (rect_c >= 1 and line_c >= 5)
+                                        or (circ_c >= 3 and line_c >= 4)
+                                        or (circ_c >= 2 and line_c >= 6)
+                                        or (poly_c >= 1 and line_c >= 4)
+                                        or (line_c >= 10 and cjk_cnt <= 4)
+                                    )
                                     if has_shapes and diag_res.get("code"):
                                         diag_engine = str(diag_res.get("engine") or "mermaid")
                                         diag_code = str(diag_res.get("code") or "").strip()
