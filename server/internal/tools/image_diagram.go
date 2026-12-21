@@ -708,67 +708,180 @@ func buildVisionDiagramSpecPrompt(targetEngine, hints string) string {
 11. mermaid（流程图/时序/状态机；含括号节点加双引号 A["输入 x(t)"]，支持 $LaTeX$）
 12. d2（架构图，A -> B: label）
 13. geology（地质学绘图：仅支持用户自行导入地图图片 map_image (x,y) w h : <地图路径/DataURI> | opacity=0.9；以及 strata_rect (x,y) w h : 岩层 | litho=sandstone|shale|limestone|granite|basalt; map_poly (x1,y1),(x2,y2),(x3,y3) : 地质区; geoline <normal_fault|reverse_fault|thrust|strike_slip|anticline|syncline|unconformity|contact|contour> (x1,y1),(x2,y2); map_marker <strike_dip|well|oil_well|volcano|earthquake|beachball|mine> (x,y); compass; scalebar; legend）
-14. draw（自由自定义画图：canvas 640 400; pen/polyline/polygon (x1,y1),(x2,y2); line/arrow (x1,y1)->(x2,y2); rect/triangle/diamond (x,y) w h; ellipse (cx,cy) rx ry; circle/star (cx,cy) r; text (x,y) : 文字 | stroke=#...,fill=#...,sw=2）
+14. draw（自由自定义画图，**SVG 坐标系：左上角 (0,0)，x 向右增大，y 向下增大**；每行一条命令，禁止末尾加分号，禁止编造 axes/point 等不存在的命令；虚线直接加 | dashed，禁止拆成多段 line！）：
+    canvas 640 420
+    pen (x1,y1), (x2,y2), ... [| stroke=#...,sw=2]   （平滑曲线，用于拱形/抛物线/自由弧线）
+    polyline/polygon (x1,y1), (x2,y2), ... [| dashed,arrow,fill=#...,stroke=#...]
+    line/arrow (x1,y1) -> (x2,y2) [: 标签] [| dashed,both,sw=2,stroke=#...]
+    dashed_line (x1,y1) -> (x2,y2)
+    rect/round_rect/triangle/diamond (x,y) w h [: 标签] [| fill=#...,stroke=#...,dashed]
+    ellipse (cx,cy) rx ry [: 标签] | circle/star (cx,cy) r [: 标签] [| fill=#...,stroke=#...,dashed]
+    text (x,y) : 文字 [| fs=14,bold,stroke=#...]   （严格先坐标再冒号最后文字！）
+    示例（x-y 坐标系 + 拱形曲线 + 虚线）：
+    canvas 640 420
+    arrow (80,340) -> (80,50)
+    text (58,52) : y
+    arrow (80,340) -> (590,340)
+    text (596,348) : x
+    text (54,364) : O
+    pen (80,340), (140,210), (240,130), (340,210), (400,340)
+    line (240,130) -> (240,340) | dashed
+    circle (240,130) 4 | fill=#111827
+    text (234,114) : A | bold
 
-只输出严格单个 JSON 对象，不要 markdown 围栏或多余解释：
-{"engine":"...","title":"...","code":"..."}`, targetEngine, hints)
+请直接输出一个完整闭合的代码块（推荐，免 JSON 转义、更省 token、更完整）：
+` + "```" + `<engine>
+<完整源码>
+` + "```" + `
+或者输出严格单个 JSON 对象：{"engine":"...","title":"...","code":"..."}`, targetEngine, hints)
+}
+
+func extractDirectDiagramBlock(raw string) (engine, code string, ok bool) {
+	t := strings.TrimSpace(raw)
+	if !strings.Contains(t, "```") {
+		return "", "", false
+	}
+	start := strings.Index(t, "```")
+	if start < 0 {
+		return "", "", false
+	}
+	rest := t[start+3:]
+	nl := strings.Index(rest, "\n")
+	if nl < 0 {
+		return "", "", false
+	}
+	eng := strings.ToLower(strings.TrimSpace(rest[:nl]))
+	if eng == "circuit" {
+		eng = "mechanics"
+	}
+	switch eng {
+	case "mermaid", "d2", "svg", "mathplot", "plot3d", "vectorfield", "geometry", "mechanics", "chemistry", "sfg", "block", "wavedrom", "vega-lite", "geology", "draw":
+	default:
+		return "", "", false
+	}
+	inner := rest[nl+1:]
+	end := strings.Index(inner, "```")
+	if end < 0 {
+		return "", "", false
+	}
+	cd := strings.TrimSpace(inner[:end])
+	if cd == "" {
+		return "", "", false
+	}
+	return eng, cd, true
 }
 
 func (t *ImageToDiagramTool) callVisionJSON(
 	ctx context.Context,
 	baseURL, apiKey, model, thinkingLevel, sysPrompt, userText, dataURI string,
 ) (string, string, string, error) {
-	statusCode, raw, err := DoLLMChatJSON(ctx, t.client, baseURL, apiKey, thinkingLevel, 1024*1024, map[string]any{
-		"model":       model,
-		"temperature": 0.1,
-		"messages": []map[string]any{
-			{"role": "system", "content": sysPrompt},
-			{
-				"role": "user",
-				"content": []map[string]any{
-					{"type": "text", "text": userText},
-					{"type": "image_url", "image_url": map[string]string{"url": dataURI, "detail": "high"}},
-				},
+	doOnce := func(messages []map[string]any) (string, string, error) {
+		statusCode, raw, err := DoLLMChatJSON(ctx, t.client, baseURL, apiKey, thinkingLevel, 2*1024*1024, map[string]any{
+			"model":       model,
+			"temperature": 0.1,
+			"max_tokens":  8192,
+			"messages":    messages,
+		})
+		if err != nil {
+			if statusCode > 0 {
+				msg := strings.TrimSpace(string(raw))
+				if len(msg) > 140 {
+					msg = msg[:140]
+				}
+				return "", "", fmt.Errorf("视觉模型请求失败 HTTP %d: %s", statusCode, msg)
+			}
+			return "", "", err
+		}
+		var oai struct {
+			Choices []struct {
+				FinishReason string `json:"finish_reason"`
+				Message      struct {
+					Content any `json:"content"`
+				} `json:"message"`
+			} `json:"choices"`
+		}
+		if err := json.Unmarshal(raw, &oai); err != nil || len(oai.Choices) == 0 {
+			return "", "", fmt.Errorf("视觉模型返回空内容")
+		}
+		var sb strings.Builder
+		switch v := oai.Choices[0].Message.Content.(type) {
+		case string:
+			sb.WriteString(v)
+		case []any:
+			for _, part := range v {
+				if m, ok := part.(map[string]any); ok {
+					if tx, _ := m["text"].(string); tx != "" {
+						sb.WriteString(tx)
+					}
+				}
+			}
+		}
+		return strings.TrimSpace(sb.String()), strings.ToLower(strings.TrimSpace(oai.Choices[0].FinishReason)), nil
+	}
+
+	msgs := []map[string]any{
+		{"role": "system", "content": sysPrompt},
+		{
+			"role": "user",
+			"content": []map[string]any{
+				{"type": "text", "text": userText},
+				{"type": "image_url", "image_url": map[string]string{"url": dataURI, "detail": "high"}},
 			},
 		},
-	})
+	}
+	rawOut, finishReason, err := doOnce(msgs)
 	if err != nil {
-		if statusCode > 0 {
-			msg := strings.TrimSpace(string(raw))
-			if len(msg) > 140 {
-				msg = msg[:140]
-			}
-			return "", "", "", fmt.Errorf("视觉模型请求失败 HTTP %d: %s", statusCode, msg)
-		}
 		return "", "", "", err
 	}
-	var oai struct {
-		Choices []struct {
-			Message struct {
-				Content string `json:"content"`
-			} `json:"message"`
-		} `json:"choices"`
+
+	parseOut := func(s string) (string, string, string, bool) {
+		if eng, cd, ok := extractDirectDiagramBlock(s); ok {
+			return eng, cd, "", true
+		}
+		var parsed struct {
+			Engine string `json:"engine"`
+			Title  string `json:"title"`
+			Code   string `json:"code"`
+		}
+		if err := json.Unmarshal([]byte(ExtractJSONObject(s)), &parsed); err == nil {
+			eng := strings.ToLower(strings.TrimSpace(parsed.Engine))
+			if eng == "circuit" {
+				eng = "mechanics"
+			}
+			cd := strings.TrimSpace(parsed.Code)
+			if eng != "" && cd != "" {
+				return eng, cd, strings.TrimSpace(parsed.Title), true
+			}
+		}
+		return "", "", "", false
 	}
-	if err := json.Unmarshal(raw, &oai); err != nil || len(oai.Choices) == 0 {
-		return "", "", "", fmt.Errorf("视觉模型返回空内容")
+
+	if finishReason != "length" {
+		if eng, cd, ttl, ok := parseOut(rawOut); ok {
+			return eng, cd, ttl, nil
+		}
 	}
-	var parsed struct {
-		Engine string `json:"engine"`
-		Title  string `json:"title"`
-		Code   string `json:"code"`
+
+	// Automatic continuation / compact retry when truncated by token limit or malformed JSON
+	contMsgs := append(msgs,
+		map[string]any{"role": "assistant", "content": rawOut},
+		map[string]any{"role": "user", "content": "输出被截断或格式不完整。请精简重复命令（如虚线使用 `| dashed`，平滑曲线使用 `pen`），直接输出完整闭合的单个代码块（```<engine>\\n...\\n```），不要 JSON 包裹或多余说明。"},
+	)
+	rawOut2, finish2, err2 := doOnce(contMsgs)
+	if err2 == nil && rawOut2 != "" {
+		if eng, cd, ttl, ok := parseOut(rawOut2); ok {
+			return eng, cd, ttl, nil
+		}
+		// Try stitching if model returned only the missing tail
+		merged := rawOut + "\n" + rawOut2
+		if eng, cd, ttl, ok := parseOut(merged); ok {
+			return eng, cd, ttl, nil
+		}
+		if finish2 == "length" {
+			return "", "", "", fmt.Errorf("视觉模型输出超长被截断，请重试或指定更简洁的引擎（如 geometry / mathplot / mermaid）")
+		}
 	}
-	if err := json.Unmarshal([]byte(ExtractJSONObject(oai.Choices[0].Message.Content)), &parsed); err != nil {
-		return "", "", "", fmt.Errorf("视觉模型输出 JSON 解析失败: %w", err)
-	}
-	eng := strings.ToLower(strings.TrimSpace(parsed.Engine))
-	if eng == "circuit" {
-		eng = "mechanics"
-	}
-	cd := strings.TrimSpace(parsed.Code)
-	if eng == "" || cd == "" {
-		return "", "", "", fmt.Errorf("视觉模型未返回有效 engine 或 code")
-	}
-	return eng, cd, strings.TrimSpace(parsed.Title), nil
+	return "", "", "", fmt.Errorf("视觉模型未返回完整合法的绘图代码")
 }
 
 func (t *ImageToDiagramTool) recognizeDirectWithVisionLLM(
@@ -779,7 +892,7 @@ func (t *ImageToDiagramTool) recognizeDirectWithVisionLLM(
 	if err != nil {
 		return "", "", "", nil, err
 	}
-	sysPrompt := "你是精通科研与工程图像识别的专家。你必须直接阅读图像内容，并严格按 Logos 绘图引擎语法返回单个合法 JSON：{\"engine\":\"...\",\"title\":\"...\",\"code\":\"...\"}。"
+	sysPrompt := "你是精通科研与工程图像识别的专家。请直接观察图像内容，按 Logos 绘图引擎语法直接输出一个完整闭合的 ```<engine>\\n...\\n``` 代码块（推荐，免 JSON 转义且避免截断），或单个合法 JSON {\"engine\":\"...\",\"title\":\"...\",\"code\":\"...\"}。禁止输出多余说明。"
 	prompt := buildVisionDiagramSpecPrompt(targetEngine, hints)
 
 	eng, cd, ttl, err := t.callVisionJSON(ctx, baseURL, apiKey, model, thinkingLevel, sysPrompt, prompt, dataURI)

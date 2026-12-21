@@ -137,7 +137,7 @@ func renderDrawSVG(code, theme string) (string, error) {
 	lines := strings.Split(strings.ReplaceAll(code, "\r", ""), "\n")
 	seq := 1
 	for _, rawLine := range lines {
-		tr := strings.TrimSpace(rawLine)
+		tr := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(rawLine), ";"))
 		if tr == "" || strings.HasPrefix(tr, "//") || strings.HasPrefix(tr, "#") {
 			continue
 		}
@@ -412,6 +412,9 @@ func renderDrawSVG(code, theme string) (string, error) {
 		}
 	}
 
+	if len(items) == 0 {
+		return "", fmt.Errorf("draw 绘图未解析到任何有效图元（请检查语法：line/arrow/pen/circle/rect/text (x,y) : 标签）")
+	}
 	topPad := 0.0
 	if title != "" {
 		topPad = 28

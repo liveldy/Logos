@@ -232,8 +232,134 @@ var (
 	reBullet    = regexp.MustCompile(`^(\s*)[•·▪◦●]\s*`)
 	reCNNum     = regexp.MustCompile(`^(\s*)(\d+)[、．]\s*`)
 	reCNParen   = regexp.MustCompile(`^(\s*)[(（](\d+)[)）]\s*`)
-	reInlineLtx = regexp.MustCompile(`\\[a-zA-Z]+(?:\{[^{}]*\}|\^\{[^{}]*\}|_\{[^{}]*\}|[_\^][A-Za-z0-9])*`)
+	reInlineLtx = regexp.MustCompile(`(^|[\s,;:(\[（])(\\(?:frac|dfrac|tfrac|int|iint|oint|sum|prod|lim|sqrt|alpha|beta|gamma|delta|epsilon|varepsilon|theta|lambda|mu|nu|xi|pi|rho|sigma|tau|phi|varphi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Phi|Psi|Omega|partial|nabla|infty|approx|neq|leq|geq|le|ge|ll|gg|cdot|times|div|pm|mp|in|notin|subset|subseteq|cup|cap|forall|exists|rightarrow|leftarrow|Rightarrow|Leftrightarrow|to|mapsto|left|right|begin|end|vec|hat|bar|overline|underline|tilde|sin|cos|tan|cot|sec|csc|log|ln|exp|max|min|det|rank|tr|dim)(?:\{[^{}]*\}|\^\{[^{}]*\}|_\{[^{}]*\}|[_\^][A-Za-z0-9])*)`)
+	reRawJSONEnv = regexp.MustCompile(`(?s)^\s*\{\s*"(?:kind|engine|text|markdown)"\s*:`)
 )
+
+func looksLikeRawJSONEnvelope(s string) bool {
+	t := strings.TrimSpace(s)
+	return reRawJSONEnv.MatchString(t)
+}
+
+// extractPartialDiagramCode recovers an unclosed diagram code block even when wrapped in truncated JSON
+// (e.g. `{\n  "kind": "diagram",\n  "text": "\`\`\`draw\ncanvas 640 420\n...`).
+func extractPartialDiagramCode(raw string) (engine, partial string, ok bool) {
+	t := strings.TrimSpace(raw)
+	if t == "" {
+		return "", "", false
+	}
+	// First decode JSON string escapes when response started with a JSON envelope
+	if looksLikeRawJSONEnvelope(t) {
+		for _, field := range []string{`"markdown"`, `"code"`, `"text"`} {
+			idx := strings.Index(t, field)
+			if idx < 0 {
+				continue
+			}
+			rest := t[idx+len(field):]
+			colon := strings.Index(rest, ":")
+			if colon < 0 {
+				continue
+			}
+			rest = strings.TrimSpace(rest[colon+1:])
+			if !strings.HasPrefix(rest, `"`) {
+				continue
+			}
+			// Walk JSON string literal up to closing unescaped quote or EOF
+			var sb strings.Builder
+			escaped := false
+			for i := 1; i < len(rest); i++ {
+				ch := rest[i]
+				if escaped {
+					switch ch {
+					case 'n':
+						sb.WriteByte('\n')
+					case 'r':
+						sb.WriteByte('\r')
+					case 't':
+						sb.WriteByte('\t')
+					case '"':
+						sb.WriteByte('"')
+					case '\\':
+						sb.WriteByte('\\')
+					case '/':
+						sb.WriteByte('/')
+					default:
+						sb.WriteByte('\\')
+						sb.WriteByte(ch)
+					}
+					escaped = false
+					continue
+				}
+				if ch == '\\' {
+					escaped = true
+					continue
+				}
+				if ch == '"' {
+					break
+				}
+				sb.WriteByte(ch)
+			}
+			decoded := strings.TrimSpace(sb.String())
+			if eng, code, fOk := extractUnclosedDiagramFence(decoded); fOk {
+				return eng, code, true
+			}
+			if strings.Contains(t, `"engine"`) {
+				for _, cand := range []string{"draw", "mermaid", "d2", "mechanics", "circuit", "sfg", "block", "chemistry", "geometry", "mathplot", "plot3d", "vectorfield", "wavedrom", "vega-lite", "geology", "svg"} {
+					if strings.Contains(strings.ToLower(t[:idx]), `"`+cand+`"`) {
+						return isValidDiagramEngineName(cand), decoded, decoded != ""
+					}
+				}
+			}
+		}
+	}
+	return extractUnclosedDiagramFence(t)
+}
+
+func extractUnclosedDiagramFence(s string) (engine, partial string, ok bool) {
+	idx := strings.Index(s, "```")
+	if idx < 0 {
+		return "", "", false
+	}
+	rest := s[idx+3:]
+	nl := strings.Index(rest, "\n")
+	if nl < 0 {
+		return "", "", false
+	}
+	eng := isValidDiagramEngineName(rest[:nl])
+	if eng == "" {
+		return "", "", false
+	}
+	body := rest[nl+1:]
+	if end := strings.Index(body, "```"); end >= 0 {
+		body = body[:end]
+	}
+	body = strings.TrimSpace(body)
+	if body == "" {
+		return "", "", false
+	}
+	return eng, body, true
+}
+
+func validateDiagramRenderable(eng, inner string) bool {
+	inner = strings.TrimSpace(inner)
+	if inner == "" {
+		return false
+	}
+	switch eng {
+	case "mermaid":
+		return regexp.MustCompile(`(?im)\b(flowchart|graph|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|mindmap|gitGraph|journey|timeline)\b`).MatchString(inner)
+	case "d2":
+		return strings.Contains(inner, "->") || strings.Contains(inner, "<-") || strings.Contains(inner, "--") || strings.Contains(inner, ":")
+	case "svg":
+		low := strings.ToLower(inner)
+		return strings.Contains(low, "<svg") && strings.Contains(low, "</svg>")
+	case "draw", "geometry", "mechanics", "sfg", "block", "chemistry", "geology", "plot3d", "vectorfield":
+		svg, err := tools.RenderEngineeringSVG(eng, inner, "light")
+		return err == nil && strings.Contains(svg, "<svg")
+	default:
+		return true
+	}
+}
 
 func isValidDiagramEngineName(eng string) string {
 	switch strings.ToLower(strings.TrimSpace(eng)) {
@@ -256,18 +382,9 @@ func detectDiagramFenceOrDSL(s string) (engine string, fenced string, ok bool) {
 	if m := reDiagFence.FindStringSubmatch(t); len(m) >= 2 {
 		eng := isValidDiagramEngineName(m[1])
 		block := strings.TrimSpace(m[0])
-		// Reject degenerate prose mistakenly wrapped in a mermaid/d2 fence
+		// Reject degenerate prose or invalid DSL mistakenly wrapped in a diagram fence
 		inner := stripCodeFenceWrapper(block)
-		if inner == "" {
-			return "", "", false
-		}
-		if eng == "mermaid" && !regexp.MustCompile(`(?im)\b(flowchart|graph|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|mindmap|gitGraph|journey|timeline)\b`).MatchString(inner) {
-			return "", "", false
-		}
-		if eng == "d2" && !strings.Contains(inner, "->") && !strings.Contains(inner, "<-") && !strings.Contains(inner, "--") && !strings.Contains(inner, ":") {
-			return "", "", false
-		}
-		if eng == "svg" && !strings.Contains(strings.ToLower(inner), "<svg") {
+		if !validateDiagramRenderable(eng, inner) {
 			return "", "", false
 		}
 		return eng, block, true
@@ -372,6 +489,12 @@ func looksLikeServerFormulaLine(s string) bool {
 	if reURLOrMail.MatchString(t) || reDateOnly.MatchString(t) || reCodeStart.MatchString(t) {
 		return false
 	}
+	// Never classify arrows (->, <-, =>), Windows paths (C:\...), JSON envelopes, or escaped \n/\t/\r as formulas!
+	if strings.Contains(t, "->") || strings.Contains(t, "<-") || strings.Contains(t, "=>") ||
+		regexp.MustCompile(`[A-Za-z]:\\|\\n[a-zA-Z]|\\r[a-zA-Z]|\\t[a-zA-Z]`).MatchString(t) ||
+		looksLikeRawJSONEnvelope(t) {
+		return false
+	}
 	cjk := len(reCJK.FindAllString(t, -1))
 	if reLatexCmd.MatchString(t) {
 		return cjk <= 2
@@ -380,6 +503,10 @@ func looksLikeServerFormulaLine(s string) bool {
 		return false
 	}
 	if regexp.MustCompile(`^[#>\-*]|\d+\.\s`).MatchString(t) {
+		return false
+	}
+	// Reject prose containing multiple 4+ letter English words without LaTeX commands
+	if len(regexp.MustCompile(`\b[a-zA-Z]{4,}\b`).FindAllString(t, -1)) >= 3 {
 		return false
 	}
 	if regexp.MustCompile(`[=<>≤≥≠≈∫∑∏√∞±×÷^_∂∇α-ωΑ-Ω]`).MatchString(t) && regexp.MustCompile(`[A-Za-z0-9]`).MatchString(t) {
@@ -483,9 +610,14 @@ func autoTypesetMarkdown(raw string) string {
 			continue
 		}
 		// Wrap bare inline LaTeX commands in prose lines if the line has no $ delimiters
-		if !strings.Contains(line, "$") && reLatexCmd.MatchString(line) {
+		// (NEVER match JSON escape sequences like \n, \ncanvas, \narrow, \ntext, \nline!)
+		if !strings.Contains(line, "$") && reLatexCmd.MatchString(line) && !looksLikeRawJSONEnvelope(line) {
 			line = reInlineLtx.ReplaceAllStringFunc(line, func(tok string) string {
-				return "$" + tok + "$"
+				m := reInlineLtx.FindStringSubmatch(tok)
+				if len(m) < 3 {
+					return tok
+				}
+				return m[1] + "$" + m[2] + "$"
 			})
 		}
 		out = append(out, strings.TrimRight(line, " \t"))
@@ -581,6 +713,10 @@ func normalizeHandwritingResult(res *handwritingRecognizeResult, mode string) *h
 		return res
 	}
 
+	// Hard guard: never auto-typeset or emit raw/truncated JSON envelopes!
+	if looksLikeRawJSONEnvelope(rawMd) {
+		return res
+	}
 	// Smart text / mixed layout normalization
 	formatted := autoTypesetMarkdown(rawMd)
 	res.Markdown = formatted
@@ -619,45 +755,28 @@ func (s *Server) resolveVisionLLMForHandwriting(uid, profileID, model, provider,
 	return llm, false, nil
 }
 
-func (s *Server) callHandwritingVisionChat(ctx context.Context, uid string, llm auth.ResolvedLLM, usedOfficial bool, sysPrompt, userText, imageDataURL string) (string, error) {
-	reqBody := map[string]any{
-		"model": llm.Model,
-		"messages": []map[string]any{
-			{"role": "system", "content": sysPrompt},
-			{
-				"role": "user",
-				"content": []map[string]any{
-					{"type": "text", "text": userText},
-					{"type": "image_url", "image_url": map[string]string{"url": imageDataURL, "detail": "high"}},
-				},
-			},
-		},
+func (s *Server) callHandwritingVisionMessages(ctx context.Context, uid string, llm auth.ResolvedLLM, usedOfficial bool, messages []map[string]any, maxTokens int) (string, string, error) {
+	if maxTokens <= 0 {
+		maxTokens = 8192
+	}
+	payload := map[string]any{
+		"model":       llm.Model,
+		"messages":    messages,
 		"temperature": 0.1,
-		"max_tokens":  2048,
+		"max_tokens":  maxTokens,
 	}
-	rawReq, _ := json.Marshal(reqBody)
-	endpoint := strings.TrimRight(llm.BaseURL, "/") + "/chat/completions"
-	hreq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(rawReq))
+	client := &http.Client{Timeout: 90 * time.Second}
+	statusCode, rawResp, err := tools.DoLLMChatJSON(ctx, client, llm.BaseURL, llm.APIKey, "off", 4<<20, payload)
 	if err != nil {
-		return "", err
-	}
-	hreq.Header.Set("Content-Type", "application/json")
-	if strings.TrimSpace(llm.APIKey) != "" {
-		hreq.Header.Set("Authorization", "Bearer "+llm.APIKey)
-	}
-	client := &http.Client{Timeout: 45 * time.Second}
-	resp, err := client.Do(hreq)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	rawResp, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", fmt.Errorf("视觉模型响应 %d", resp.StatusCode)
+		if statusCode > 0 {
+			return "", "", fmt.Errorf("视觉模型响应 %d", statusCode)
+		}
+		return "", "", err
 	}
 	var parsed struct {
 		Choices []struct {
-			Message struct {
+			FinishReason string `json:"finish_reason"`
+			Message      struct {
 				Content any `json:"content"`
 			} `json:"message"`
 		} `json:"choices"`
@@ -666,7 +785,7 @@ func (s *Server) callHandwritingVisionChat(ctx context.Context, uid string, llm 
 		} `json:"usage"`
 	}
 	if err := json.Unmarshal(rawResp, &parsed); err != nil || len(parsed.Choices) == 0 {
-		return "", fmt.Errorf("视觉模型返回解析失败")
+		return "", "", fmt.Errorf("视觉模型返回解析失败")
 	}
 	if usedOfficial && parsed.Usage.TotalTokens > 0 {
 		s.recordOfficialAIUsage(uid, parsed.Usage.TotalTokens)
@@ -684,55 +803,140 @@ func (s *Server) callHandwritingVisionChat(ctx context.Context, uid string, llm 
 			}
 		}
 	}
-	return strings.TrimSpace(sb.String()), nil
+	return strings.TrimSpace(sb.String()), strings.ToLower(strings.TrimSpace(parsed.Choices[0].FinishReason)), nil
 }
 
-func (s *Server) tryVisionDiagramSpecPass(ctx context.Context, uid string, llm auth.ResolvedLLM, usedOfficial bool, imageDataURL, contextHint string) (*handwritingRecognizeResult, error) {
-	sysPrompt := "你是精通科研与工程图像识别的专家。严格只输出单个合法 JSON 对象：{\"engine\":\"...\",\"title\":\"...\",\"code\":\"...\"}。禁止输出任何文字说明、图文描述或多余解释。"
-	userPrompt := tools.BuildVisionDiagramSpecPrompt("auto", contextHint) +
-		"\n重要补充：如果图中是自由草图/示意图且难以用上述专用引擎表达，请优先选用 \"draw\"（画布语法）或 \"mermaid\"，严禁在 code 字段中写自然语言描述！"
-	contentStr, err := s.callHandwritingVisionChat(ctx, uid, llm, usedOfficial, sysPrompt, userPrompt, imageDataURL)
-	if err != nil {
-		return nil, err
+func (s *Server) callHandwritingVisionChat(ctx context.Context, uid string, llm auth.ResolvedLLM, usedOfficial bool, sysPrompt, userText, imageDataURL string) (string, string, error) {
+	msgs := []map[string]any{
+		{"role": "system", "content": sysPrompt},
+		{
+			"role": "user",
+			"content": []map[string]any{
+				{"type": "text", "text": userText},
+				{"type": "image_url", "image_url": map[string]string{"url": imageDataURL, "detail": "high"}},
+			},
+		},
 	}
-	cleaned := tools.ExtractJSONObject(contentStr)
+	return s.callHandwritingVisionMessages(ctx, uid, llm, usedOfficial, msgs, 8192)
+}
+
+func (s *Server) parseDiagramFromVisionOutput(raw string) (eng string, fenced string, ok bool) {
+	if e, f, fOk := detectDiagramFenceOrDSL(raw); fOk {
+		return e, f, true
+	}
+	cleaned := tools.ExtractJSONObject(raw)
 	var parsed struct {
 		Engine   string `json:"engine"`
 		Title    string `json:"title"`
 		Code     string `json:"code"`
 		Markdown string `json:"markdown"`
+		Text     string `json:"text"`
 	}
 	if err := json.Unmarshal([]byte(cleaned), &parsed); err == nil {
-		eng := isValidDiagramEngineName(parsed.Engine)
-		cd := strings.TrimSpace(parsed.Code)
-		if eng != "" && cd != "" {
-			cd = stripCodeFenceWrapper(cd)
-			fenced := fmt.Sprintf("```%s\n%s\n```", eng, cd)
-			if vEng, vFenced, ok := detectDiagramFenceOrDSL(fenced); ok {
-				return &handwritingRecognizeResult{
-					OK:       true,
-					Text:     vFenced,
-					Markdown: vFenced,
-					Kind:     "diagram",
-					Engine:   "vision_llm",
-					Note:     "已通过视觉模型按 Logos 科学绘图规范生成（" + vEng + "）",
-				}, nil
+		if e := isValidDiagramEngineName(parsed.Engine); e != "" && strings.TrimSpace(parsed.Code) != "" {
+			cd := stripCodeFenceWrapper(parsed.Code)
+			cand := fmt.Sprintf("```%s\n%s\n```", e, cd)
+			if vEng, vFenced, vOk := detectDiagramFenceOrDSL(cand); vOk {
+				return vEng, vFenced, true
 			}
 		}
-		if strings.TrimSpace(parsed.Markdown) != "" {
-			if vEng, vFenced, ok := detectDiagramFenceOrDSL(parsed.Markdown); ok {
-				return &handwritingRecognizeResult{
-					OK:       true,
-					Text:     vFenced,
-					Markdown: vFenced,
-					Kind:     "diagram",
-					Engine:   "vision_llm",
-					Note:     "已通过视觉模型按 Logos 科学绘图规范生成（" + vEng + "）",
-				}, nil
+		for _, cand := range []string{parsed.Markdown, parsed.Code, parsed.Text} {
+			if strings.TrimSpace(cand) == "" {
+				continue
+			}
+			if vEng, vFenced, vOk := detectDiagramFenceOrDSL(cand); vOk {
+				return vEng, vFenced, true
 			}
 		}
 	}
-	if vEng, vFenced, ok := detectDiagramFenceOrDSL(contentStr); ok {
+	return "", "", false
+}
+
+func (s *Server) tryVisionDiagramContinuation(ctx context.Context, uid string, llm auth.ResolvedLLM, usedOfficial bool, imageDataURL, eng, partialCode, contextHint string) (*handwritingRecognizeResult, error) {
+	tail := partialCode
+	if len(tail) > 500 {
+		tail = tail[len(tail)-500:]
+	}
+	sysPrompt := "你是 Logos 科学绘图代码续写专家。上次输出因长度限制中断，请对照原图从断点处继续输出剩余的 " + eng + " 绘图源码直至完整闭合（以 ``` 结尾），虚线请直接用 `| dashed` 简化，平滑曲线请用 `pen`。禁止输出 JSON 或任何文字解释。"
+	msgs := []map[string]any{
+		{"role": "system", "content": sysPrompt},
+		{
+			"role": "user",
+			"content": []map[string]any{
+				{"type": "text", "text": "请对照原图续写以下未完成的 `" + eng + "` 代码（只输出需要补充的后续行以及结尾 ```，不要重复前面已完成的行）：\n当前末尾片段：\n" + tail + "\n" + strings.TrimSpace(contextHint)},
+				{"type": "image_url", "image_url": map[string]string{"url": imageDataURL, "detail": "high"}},
+			},
+		},
+	}
+	contRaw, _, err := s.callHandwritingVisionMessages(ctx, uid, llm, usedOfficial, msgs, 8192)
+	if err != nil || strings.TrimSpace(contRaw) == "" {
+		return nil, fmt.Errorf("续写失败")
+	}
+	// If model returned a complete replacement block, prefer it directly
+	if vEng, vFenced, ok := s.parseDiagramFromVisionOutput(contRaw); ok {
+		return &handwritingRecognizeResult{
+			OK:       true,
+			Text:     vFenced,
+			Markdown: vFenced,
+			Kind:     "diagram",
+			Engine:   "vision_llm",
+			Note:     "已自动续写补全 Logos 科学绘图代码（" + vEng + "）",
+		}, nil
+	}
+	// Otherwise stitch partial + continuation tail (drop incomplete last line if it ends with `(` or unclosed token)
+	base := strings.TrimRight(partialCode, " \t\r\n")
+	if idx := strings.LastIndex(base, "\n"); idx >= 0 {
+		lastLine := strings.TrimSpace(base[idx+1:])
+		if lastLine == "" || strings.HasSuffix(lastLine, "(") || strings.HasSuffix(lastLine, "->") || strings.HasSuffix(lastLine, ",") || len(lastLine) <= 8 {
+			base = strings.TrimRight(base[:idx], " \t\r\n")
+		}
+	}
+	contClean := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(contRaw), "```"))
+	if strings.HasPrefix(contClean, "```") {
+		contClean = stripCodeFenceWrapper(contClean)
+	}
+	merged := fmt.Sprintf("```%s\n%s\n%s\n```", eng, base, contClean)
+	if vEng, vFenced, ok := detectDiagramFenceOrDSL(merged); ok {
+		return &handwritingRecognizeResult{
+			OK:       true,
+			Text:     vFenced,
+			Markdown: vFenced,
+			Kind:     "diagram",
+			Engine:   "vision_llm",
+			Note:     "已自动续写补全 Logos 科学绘图代码（" + vEng + "）",
+		}, nil
+	}
+	return nil, fmt.Errorf("续写后的绘图代码未通过校验")
+}
+
+func (s *Server) tryVisionDiagramSpecPass(ctx context.Context, uid string, llm auth.ResolvedLLM, usedOfficial bool, imageDataURL, contextHint string) (*handwritingRecognizeResult, error) {
+	sysPrompt := "你是精通科研与工程图像识别的专家。请直接输出一个完整闭合的 Logos 科学绘图代码块（```<engine>\\n...\\n```），不要用 JSON 包裹，禁止输出任何说明文字！画虚线必须用 `| dashed` 或 `dashed_line`，画平滑曲线/拱形必须用 `pen`，避免冗余重复短线段。"
+	userPrompt := tools.BuildVisionDiagramSpecPrompt("auto", contextHint) +
+		"\n重要补充：自由草图/示意图请优先选用 ```draw（虚线必须用 `line (x1,y1) -> (x2,y2) | dashed`，禁止拆成多个小线段！）或 ```mermaid。直接输出完整闭合代码块，不要 JSON 转义。"
+	contentStr, finishReason, err := s.callHandwritingVisionChat(ctx, uid, llm, usedOfficial, sysPrompt, userPrompt, imageDataURL)
+	if err != nil {
+		return nil, err
+	}
+	if finishReason != "length" {
+		if vEng, vFenced, ok := s.parseDiagramFromVisionOutput(contentStr); ok {
+			return &handwritingRecognizeResult{
+				OK:       true,
+				Text:     vFenced,
+				Markdown: vFenced,
+				Kind:     "diagram",
+				Engine:   "vision_llm",
+				Note:     "已通过视觉模型按 Logos 科学绘图规范生成（" + vEng + "）",
+			}, nil
+		}
+	}
+	// If truncated or unclosed, try automatic continuation pass from recovered code
+	if pEng, pCode, pOk := extractPartialDiagramCode(contentStr); pOk {
+		if cRes, cErr := s.tryVisionDiagramContinuation(ctx, uid, llm, usedOfficial, imageDataURL, pEng, pCode, contextHint); cErr == nil && cRes != nil {
+			return cRes, nil
+		}
+	}
+	// Even if finishReason was length, accept if somehow a valid closed block exists
+	if vEng, vFenced, ok := s.parseDiagramFromVisionOutput(contentStr); ok {
 		return &handwritingRecognizeResult{
 			OK:       true,
 			Text:     vFenced,
@@ -742,7 +946,7 @@ func (s *Server) tryVisionDiagramSpecPass(ctx context.Context, uid string, llm a
 			Note:     "已通过视觉模型按 Logos 科学绘图规范生成（" + vEng + "）",
 		}, nil
 	}
-	return nil, fmt.Errorf("视觉模型未返回合法的科学绘图代码")
+	return nil, fmt.Errorf("视觉模型未返回完整合法的科学绘图代码")
 }
 
 func (s *Server) tryVisionHandwritingRecognize(ctx context.Context, r *http.Request, imageDataURL, mode, profileID, model, provider, baseURL, apiKey, contextHint string) (*handwritingRecognizeResult, bool, error) {
@@ -761,35 +965,29 @@ func (s *Server) tryVisionHandwritingRecognize(ctx context.Context, r *http.Requ
 		return res, usedOfficial, err
 	}
 
-	modeInstruction := "【智能识别与排版模式】先判断图片整体内容类型（纯文字/公式/代码/简图/图文混合），严格输出 JSON：\n" +
-		"- 若含手绘图形/方框/箭头/圆/折线/电路/力学/信号流图/控制框图/几何图/坐标曲线/流程图/化学装置，请设 kind=\"diagram\"，markdown 直接输出 Logos 科学绘图代码块（mechanics / sfg / block / geometry / chemistry / mathplot / mermaid / d2 / draw），严禁输出任何文字描述！\n" +
-		"- 若为单独一个或多行数学公式/方程/推导，设 kind=\"formula\"，text 放纯净内部 LaTeX，markdown 必须用 $$\\n...\\n$$ 包裹。\n" +
-		"- 若为程序代码，设 kind=\"code\"，markdown 必须用 ```lang\\n...\\n``` 包裹并保留缩进。\n" +
-		"- 若为多行笔记（标题+正文+列表+公式+表格），设 kind=\"mixed\"，智能使用 #/## 标题、- / 1. 列表、表格、行内公式 $...$、块级公式 $$...$$、段落空行完成精美排版。\n" +
-		"- 若为纯自然语言文字，设 kind=\"text\"，忠实识别并保留段落与列表换行，切勿误判为公式。"
+	modeInstruction := "【智能识别与排版模式】先判断图片整体内容类型（纯文字/公式/代码/简图/图文混合）：\n" +
+		"- 若含手绘图形/方框/箭头/圆/折线/曲线/坐标轴/电路/力学/信号流图/控制框图/几何图/流程图/化学装置：**禁止用 JSON 重复输出！直接输出单个完整闭合的 Logos 科学绘图代码块**（```mechanics / ```sfg / ```block / ```geometry / ```chemistry / ```mathplot / ```mermaid / ```d2 / ```draw），严禁文字描述！画虚线必须用 `| dashed`，画平滑弧线/拱形用 `pen`。\n" +
+		"- 若为单独一个或多行数学公式/方程/推导：直接用 $$\\n...\\n$$ 包裹输出（多行用 \\begin{aligned}...\\end{aligned}），禁止 JSON 与解释。\n" +
+		"- 若为程序代码：直接输出完整闭合的 ```lang\\n...\\n``` 代码块。\n" +
+		"- 若为多行文字或图文混合笔记：直接输出排版精美的 Logos Markdown（# / ## 标题、- / 1. 列表、表格、行内公式 $...$、块级公式 $$...$$、代码/绘图代码块），禁止用 JSON 包裹！"
 	switch mode {
 	case "text":
-		modeInstruction = "优先将图片识别为自然语言文字（中文/英文/数字），保留段落与列表换行，不要误判成 LaTeX 公式；只有非常明确的数学式子才用 $...$。"
+		modeInstruction = "优先将图片识别为自然语言文字（中文/英文/数字），保留段落与列表换行，不要误判成 LaTeX 公式；只有非常明确的数学式子才用 $...$。直接输出纯文字或 Markdown，不要 JSON 包裹。"
 	case "formula":
-		modeInstruction = "严格识别为标准 KaTeX/LaTeX 数学公式。kind 必须为 \"formula\"，text 字段只放纯净内部 LaTeX（不含外层 $$ 或 $），markdown 字段必须用 $$\\n...\\n$$ 包裹（多行推导使用 \\begin{aligned}...\\end{aligned}），禁止输出任何解释。"
+		modeInstruction = "严格识别为标准 KaTeX/LaTeX 数学公式。直接输出 $$\\n<纯净LaTeX>\\n$$（多行推导使用 \\begin{aligned}...\\end{aligned}），禁止 JSON、禁止任何解释。"
 	case "code":
-		modeInstruction = "识别为程序代码，保留缩进与换行。kind 必须为 \"code\"，markdown 字段用带语言标识的 ```lang\\n...\\n``` 代码块包裹。"
+		modeInstruction = "识别为程序代码，保留缩进与换行。直接输出完整闭合的 ```lang\\n...\\n``` 代码块，不要 JSON 包裹。"
 	case "document":
-		modeInstruction = "这是一页完整的手写笔记文档。请忠实完整地识别全部内容并进行智能排版：合理使用 #/## 标题、无序/有序列表、表格、行内公式 $...$、块级公式 $$...$$、代码块 ```lang ... ``` 与 Logos 科学绘图代码块（```mechanics / ```sfg / ```block / ```geometry / ```mathplot / ```mermaid / ```d2 / ```draw），严禁把图形写成文字说明。"
+		modeInstruction = "这是一页完整的手写笔记文档。请忠实完整地识别全部内容并直接输出排版后的 Logos Markdown：合理使用 #/## 标题、无序/有序列表、表格、行内公式 $...$、块级公式 $$...$$、代码块 ```lang ... ``` 与 Logos 科学绘图代码块（```mechanics / ```sfg / ```block / ```geometry / ```mathplot / ```mermaid / ```d2 / ```draw；虚线用 `| dashed`，平滑曲线用 `pen`），严禁把图形写成文字说明，不要 JSON 包裹。"
 	}
 
 	sysPrompt := "你是知明 Logos 的高精度手写识别与智能排版引擎。\n" +
-		"严格输出单个合法 JSON 对象，不要包含任何多余解释文字：\n" +
-		"{\n" +
-		"  \"kind\": \"text | formula | code | diagram | mixed\",\n" +
-		"  \"text\": \"纯文本或不含外层$$/围栏的纯净LaTeX/代码（diagram 时放完整代码块）\",\n" +
-		"  \"markdown\": \"智能排版后的完整 Logos Markdown（多行保留结构、独立公式用 $$...$$、行内公式用 $...$、代码用 ```lang ... ```、图形用 Logos 科学绘图代码块）\"\n" +
-		"}\n" +
+		"请直接输出最终排版好的 Logos Markdown / 公式 / 代码 / 绘图代码块（**不要用 JSON 包裹，避免转义与重复输出截断**）。\n" +
 		"核心规则：\n" +
 		"1. 普通中文或英文句子绝不可强行识别成 LaTeX 公式。\n" +
-		"2. 数学公式必须使用合法 KaTeX 语法（\\frac{a}{b}、\\int_{a}^{b}、\\sum、\\sqrt{}、\\alpha 等），独立公式独占一行并用 $$ 包裹，行内公式用 $...$。\n" +
+		"2. 数学公式使用合法 KaTeX 语法（\\frac{a}{b}、\\int_{a}^{b}、\\sum、\\sqrt{}、\\alpha 等），独立公式用 $$\\n...\\n$$，行内公式用 $...$。\n" +
 		"3. 代码准确识别语言并保留缩进，使用 ```python / ```cpp / ```java / ```go / ```javascript / ```sql 等围栏。\n" +
-		"4. 简图必须输出可渲染科学绘图代码，严禁描述图像！可用语法速查：\n" +
+		"4. 简图必须输出完整闭合的可渲染科学绘图代码块，严禁描述图像！语法速查：\n" +
 		"   - mermaid: flowchart LR / TD（含括号节点加双引号 A[\"输入 x(t)\"]）\n" +
 		"   - d2: A -> B: 标签\n" +
 		"   - geometry: grid 380 260; point A (60,220) : A; triangle A B C; circle (160,160) 45 : O\n" +
@@ -797,15 +995,23 @@ func (s *Server) tryVisionHandwritingRecognize(ctx context.Context, r *http.Requ
 		"   - sfg: nodes: R(s), x1, Y(s); R(s) -> x1: G_1\n" +
 		"   - block: r: io R(s) @(0,0); sum1: sum @(1,0); g1: box G_1 @(2,0); r -> sum1\n" +
 		"   - mathplot: {\"title\":\"...\",\"xDomain\":[-6,6],\"yDomain\":[-4,4],\"data\":[{\"fn\":\"sin(x)\"}]}\n" +
-		"   - draw(自由草图): canvas 640 400; line/arrow/rect/circle/ellipse/triangle/polyline/text\n" +
-		"5. 仅在图片完全空白时返回空字符串 \"\"。"
+		"   - draw(自由草图，SVG 坐标系左上角(0,0)、y 向下增大；每行一条无分号；严格用 `text (x,y) : 文字`、`pen (x1,y1), (x2,y2), ...`、`line (x1,y1) -> (x2,y2) | dashed`，禁止编造 axes/point 或拆成多段短 line！示例：\n" +
+		"     canvas 640 420\n" +
+		"     arrow (80,340) -> (80,50)\n" +
+		"     text (58,52) : y\n" +
+		"     arrow (80,340) -> (590,340)\n" +
+		"     text (596,348) : x\n" +
+		"     text (54,364) : O\n" +
+		"     pen (80,340), (240,130), (400,340)\n" +
+		"     line (240,130) -> (240,340) | dashed)\n" +
+		"5. 仅在图片完全空白时输出空内容。"
 
 	userText := modeInstruction
 	if strings.TrimSpace(contextHint) != "" {
 		userText += "\n当前输入位置提示：" + strings.TrimSpace(contextHint)
 	}
 
-	contentStr, err := s.callHandwritingVisionChat(ctx, uid, llm, usedOfficial, sysPrompt, userText, imageDataURL)
+	contentStr, finishReason, err := s.callHandwritingVisionChat(ctx, uid, llm, usedOfficial, sysPrompt, userText, imageDataURL)
 	if err != nil {
 		return nil, usedOfficial, err
 	}
@@ -813,36 +1019,101 @@ func (s *Server) tryVisionHandwritingRecognize(ctx context.Context, r *http.Requ
 		return &handwritingRecognizeResult{OK: true, Text: "", Markdown: "", Kind: "text", Engine: "vision_llm"}, usedOfficial, nil
 	}
 
-	cleaned := tools.ExtractJSONObject(contentStr)
-	var res *handwritingRecognizeResult
-	var structured struct {
-		Kind     string `json:"kind"`
-		Text     string `json:"text"`
-		Markdown string `json:"markdown"`
+	// Detect truncated JSON or unclosed diagram fence immediately — NEVER return raw broken JSON!
+	isTruncated := finishReason == "length"
+	rawIsJSON := looksLikeRawJSONEnvelope(contentStr)
+
+	if isTruncated || rawIsJSON {
+		if pEng, pCode, pOk := extractPartialDiagramCode(contentStr); pOk {
+			if isTruncated {
+				if cRes, cErr := s.tryVisionDiagramContinuation(ctx, uid, llm, usedOfficial, imageDataURL, pEng, pCode, contextHint); cErr == nil && cRes != nil {
+					return cRes, usedOfficial, nil
+				}
+			} else {
+				fenced := fmt.Sprintf("```%s\n%s\n```", pEng, pCode)
+				if vEng, vFenced, vOk := detectDiagramFenceOrDSL(fenced); vOk {
+					return &handwritingRecognizeResult{
+						OK:       true,
+						Text:     vFenced,
+						Markdown: vFenced,
+						Kind:     "diagram",
+						Engine:   "vision_llm",
+						Note:     "已通过视觉模型按 Logos 科学绘图规范生成（" + vEng + "）",
+					}, usedOfficial, nil
+				}
+			}
+			// Fall back to clean direct diagram spec pass (zero JSON escaping!)
+			if dRes, dErr := s.tryVisionDiagramSpecPass(ctx, uid, llm, usedOfficial, imageDataURL, contextHint); dErr == nil && dRes != nil {
+				return dRes, usedOfficial, nil
+			}
+			return nil, usedOfficial, fmt.Errorf("图像转译代码未完整生成，请重试或切换至「简图」模式")
+		}
 	}
-	if err := json.Unmarshal([]byte(cleaned), &structured); err == nil && (structured.Text != "" || structured.Markdown != "" || structured.Kind != "") {
-		k := strings.ToLower(strings.TrimSpace(structured.Kind))
-		switch k {
-		case "text", "formula", "code", "diagram", "mixed":
-		default:
-			k = "mixed"
+
+	var res *handwritingRecognizeResult
+	if rawIsJSON {
+		cleaned := tools.ExtractJSONObject(contentStr)
+		var structured struct {
+			Kind     string `json:"kind"`
+			Text     string `json:"text"`
+			Markdown string `json:"markdown"`
 		}
-		txt := strings.TrimSpace(structured.Text)
-		md := strings.TrimSpace(structured.Markdown)
-		if txt == "" {
-			txt = md
+		if err := json.Unmarshal([]byte(cleaned), &structured); err == nil && (structured.Text != "" || structured.Markdown != "" || structured.Kind != "") {
+			k := strings.ToLower(strings.TrimSpace(structured.Kind))
+			switch k {
+			case "text", "formula", "code", "diagram", "mixed":
+			default:
+				k = "mixed"
+			}
+			txt := strings.TrimSpace(structured.Text)
+			md := strings.TrimSpace(structured.Markdown)
+			if txt == "" {
+				txt = md
+			}
+			if md == "" {
+				md = txt
+			}
+			res = &handwritingRecognizeResult{
+				OK:       true,
+				Text:     txt,
+				Markdown: md,
+				Kind:     k,
+				Engine:   "vision_llm",
+			}
+		} else {
+			// Truncated/malformed JSON envelope: if diagram hinted, run diagram spec pass; never return raw JSON!
+			low := strings.ToLower(contentStr)
+			if strings.Contains(low, `"diagram"`) || strings.Contains(low, "```draw") || strings.Contains(low, "```mermaid") || strings.Contains(low, "```mechanics") || strings.Contains(low, "```geometry") {
+				if dRes, dErr := s.tryVisionDiagramSpecPass(ctx, uid, llm, usedOfficial, imageDataURL, contextHint); dErr == nil && dRes != nil {
+					return dRes, usedOfficial, nil
+				}
+			}
+			// Retry once asking for plain Markdown (no JSON wrapper)
+			retryText := userText + "\n注意：直接输出纯 Markdown / LaTeX / 代码块，严禁输出 JSON！"
+			if retryStr, retryFinish, rErr := s.callHandwritingVisionChat(ctx, uid, llm, usedOfficial, sysPrompt, retryText, imageDataURL); rErr == nil && retryStr != "" && !looksLikeRawJSONEnvelope(retryStr) && retryFinish != "length" {
+				contentStr = retryStr
+			} else {
+				return nil, usedOfficial, fmt.Errorf("视觉模型输出被截断或格式异常，请重试")
+			}
 		}
-		if md == "" {
-			md = txt
+	}
+
+	if res == nil {
+		// Direct Markdown / LaTeX / code / diagram fence output (preferred path!)
+		if vEng, vFenced, vOk := detectDiagramFenceOrDSL(contentStr); vOk && mode != "text" && mode != "formula" && mode != "code" {
+			// Single diagram block without substantial surrounding prose
+			trimmedOutside := strings.TrimSpace(reDiagFence.ReplaceAllString(contentStr, ""))
+			if trimmedOutside == "" || !strings.Contains(contentStr, "```") {
+				return &handwritingRecognizeResult{
+					OK:       true,
+					Text:     vFenced,
+					Markdown: vFenced,
+					Kind:     "diagram",
+					Engine:   "vision_llm",
+					Note:     "已通过视觉模型按 Logos 科学绘图规范生成（" + vEng + "）",
+				}, usedOfficial, nil
+			}
 		}
-		res = &handwritingRecognizeResult{
-			OK:       true,
-			Text:     txt,
-			Markdown: md,
-			Kind:     k,
-			Engine:   "vision_llm",
-		}
-	} else {
 		k := "mixed"
 		switch mode {
 		case "formula":
@@ -907,7 +1178,7 @@ func (s *Server) handleHandwritingRecognize(w http.ResponseWriter, r *http.Reque
 	}
 
 	// 1) Try Vision LLM first (supports real cursive handwriting, mixed layouts, formulas, code & diagrams!)
-	vCtx, cancel := context.WithTimeout(r.Context(), 48*time.Second)
+	vCtx, cancel := context.WithTimeout(r.Context(), 95*time.Second)
 	defer cancel()
 	visionNote := ""
 	if vRes, _, vErr := s.tryVisionHandwritingRecognize(
@@ -915,12 +1186,15 @@ func (s *Server) handleHandwritingRecognize(w http.ResponseWriter, r *http.Reque
 		body.ProfileID, body.Model, body.Provider, body.BaseURL, body.APIKey, body.ContextHint,
 	); vErr == nil && vRes != nil {
 		hasContent := strings.TrimSpace(vRes.Text) != "" || strings.TrimSpace(vRes.Markdown) != ""
+		rawLeak := looksLikeRawJSONEnvelope(vRes.Markdown) || looksLikeRawJSONEnvelope(vRes.Text)
 		_, _, hasValidDiag := detectDiagramFenceOrDSL(vRes.Markdown)
 		if !hasValidDiag {
 			_, _, hasValidDiag = detectDiagramFenceOrDSL(vRes.Text)
 		}
-		// Never return raw prose text when diagram mode was requested or the model flagged a diagram!
-		if (mode == "diagram" || vRes.Kind == "diagram" || (mode == "auto" && looksLikeDiagramProse(vRes.Markdown))) && hasContent && !hasValidDiag {
+		// Never return raw truncated JSON envelopes or prose descriptions for diagrams!
+		if rawLeak {
+			visionNote = "视觉模型返回了未闭合的 JSON 封装，已回退本地识别引擎"
+		} else if (mode == "diagram" || vRes.Kind == "diagram" || (mode == "auto" && looksLikeDiagramProse(vRes.Markdown))) && hasContent && !hasValidDiag {
 			visionNote = "视觉模型未输出合法科学绘图代码，已回退本地科学绘图逆向引擎"
 		} else if hasContent {
 			vRes = normalizeHandwritingResult(vRes, mode)

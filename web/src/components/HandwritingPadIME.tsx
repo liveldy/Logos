@@ -145,11 +145,16 @@ function looksLikeFormulaLine(raw: string): boolean {
   if (!s || s.includes('```') || s.includes('$')) return false;
   if (/^(https?:\/\/|www\.|[\w.+-]+@)/i.test(s) || /^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$/.test(s)) return false;
   if (/^\s*(const|let|var|def|func|function|import|for|while|if|return|class|SELECT)\b/i.test(s)) return false;
+  // Never treat arrows (->, <-, =>), Windows paths, escaped \n/\t/\r tokens, or JSON envelopes as formulas
+  if (s.includes('->') || s.includes('<-') || s.includes('=>') || /[A-Za-z]:\\|\\[nrt][a-zA-Z]/.test(s) || /^\s*\{\s*"(?:kind|engine|text|markdown)"\s*:/.test(s)) {
+    return false;
+  }
   const cjkCount = (s.match(/[\u4e00-\u9fff]/g) || []).length;
-  const hasLatexCmd = /\\(frac|dfrac|tfrac|int|iint|oint|sum|prod|lim|sqrt|alpha|beta|gamma|delta|epsilon|varepsilon|theta|lambda|mu|nu|xi|pi|rho|sigma|tau|phi|varphi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Phi|Psi|Omega|partial|nabla|infty|approx|neq|leq|geq|le|ge|ll|gg|cdot|times|div|pm|mp|in|notin|subset|subseteq|cup|cap|forall|exists|rightarrow|leftarrow|Rightarrow|Leftrightarrow|to|mapsto|left|right|begin|end|vec|hat|bar|overline|underline|tilde|sin|cos|tan|cot|sec|csc|log|ln|exp|max|min|det|rank|tr|dim)\b/.test(s);
+  const hasLatexCmd = KNOWN_LATEX_TEST_RE.test(s);
   if (hasLatexCmd) return cjkCount <= 2;
   if (cjkCount > 0 || s.length > 120) return false;
   if (/^[#>\-*]|\d+\.\s/.test(s)) return false;
+  if ((s.match(/\b[a-zA-Z]{4,}\b/g) || []).length >= 3) return false;
   if (/[=<>≤≥≠≈∫∑∏√∞±×÷^_∂∇α-ωΑ-Ω]/.test(s) && /[a-zA-Z0-9]/.test(s)) return true;
   if (
     /^[A-Za-z0-9()+\-*/.,\s]{2,64}$/.test(s) &&
@@ -174,7 +179,13 @@ function looksLikeFormula(raw: string): boolean {
   return lines.every((l) => looksLikeFormulaLine(l) || l.includes('\\\\') || l.includes('&'));
 }
 
+const RAW_JSON_ENVELOPE_RE = /^\s*\{\s*"(?:kind|engine|text|markdown)"\s*:/s;
+const INLINE_LATEX_CMD_RE = /(^|[\s,;:(\[（])(\\(?:frac|dfrac|tfrac|int|iint|oint|sum|prod|lim|sqrt|alpha|beta|gamma|delta|epsilon|varepsilon|theta|lambda|mu|nu|xi|pi|rho|sigma|tau|phi|varphi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Phi|Psi|Omega|partial|nabla|infty|approx|neq|leq|geq|le|ge|ll|gg|cdot|times|div|pm|mp|in|notin|subset|subseteq|cup|cap|forall|exists|rightarrow|leftarrow|Rightarrow|Leftrightarrow|to|mapsto|left|right|begin|end|vec|hat|bar|overline|underline|tilde|sin|cos|tan|cot|sec|csc|log|ln|exp|max|min|det|rank|tr|dim)(?:\{[^{}]*\}|\^\{[^{}]*\}|_\{[^{}]*\}|[_^][A-Za-z0-9])*)/g;
+const KNOWN_LATEX_TEST_RE = /\\(?:frac|dfrac|tfrac|int|iint|oint|sum|prod|lim|sqrt|alpha|beta|gamma|delta|epsilon|varepsilon|theta|lambda|mu|nu|xi|pi|rho|sigma|tau|phi|varphi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Phi|Psi|Omega|partial|nabla|infty|approx|neq|leq|geq|le|ge|ll|gg|cdot|times|div|pm|mp|in|notin|subset|subseteq|cup|cap|forall|exists|rightarrow|leftarrow|Rightarrow|Leftrightarrow|to|mapsto|left|right|begin|end|vec|hat|bar|overline|underline|tilde|sin|cos|tan|cot|sec|csc|log|ln|exp|max|min|det|rank|tr|dim)\b/;
+
 function autoTypesetMixedMarkdown(raw: string): string {
+  // Never run Markdown/LaTeX auto-wrapping on a raw/truncated JSON envelope
+  if (RAW_JSON_ENVELOPE_RE.test(raw)) return raw.trim();
   const lines = normalizeMarkdownSpacing(raw).split('\n');
   const out: string[] = [];
   let inFence = false;
@@ -217,8 +228,9 @@ function autoTypesetMixedMarkdown(raw: string): string {
       out.push('$$', trimNorm, '$$', '');
       continue;
     }
-    if (!line.includes('$') && /\\[a-zA-Z]+/.test(line)) {
-      line = line.replace(/\\[a-zA-Z]+(?:\{[^{}]*\}|\^\{[^{}]*\}|_\{[^{}]*\}|[_^][A-Za-z0-9])*/g, (tok) => `$${tok}$`);
+    // Strict LaTeX command whitelist only — NEVER wrap JSON escapes like \n, \ncanvas, \narrow, \ntext, \nline!
+    if (!line.includes('$') && KNOWN_LATEX_TEST_RE.test(line)) {
+      line = line.replace(INLINE_LATEX_CMD_RE, '$1$$$2$$');
     }
     out.push(line.replace(/[ \t]+$/, ''));
   }
@@ -235,6 +247,10 @@ export function formatHandwritingForTarget(
   const rawMd = normalizeMarkdownSpacing(res.markdown || rawText);
   let kind = (res.kind || 'text').toLowerCase();
   if (!rawText && !rawMd) return '';
+  // Hard safety guard: never insert a raw/truncated JSON envelope into the user's document
+  if (RAW_JSON_ENVELOPE_RE.test(rawMd) || RAW_JSON_ENVELOPE_RE.test(rawText)) {
+    return '';
+  }
 
   // Only strip math/code delimiters for genuine single-line <input> fields or Memory/InfoVault slots.
   // Any <textarea> (including main KB editor, chat, comments, quiz) or contentEditable ALWAYS preserves full Logos Markdown!
@@ -322,6 +338,10 @@ export function formatHandwritingForTarget(
     }
     if (DIAGRAM_FENCE_RE.test(rawText)) {
       return `${blockLead}${rawText}\n\n`;
+    }
+    // Reject unclosed partial diagram fences instead of double-wrapping them in ```mermaid!
+    if (/^\s*```/.test(rawMd) || /^\s*```/.test(rawText)) {
+      return '';
     }
     const body = stripOuterMathOrFence(rawMd || rawText);
     const langTag = detectDiagramLanguage(body);
