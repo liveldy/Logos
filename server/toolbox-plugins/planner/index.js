@@ -5281,17 +5281,18 @@ x.IS_PORTABLE_EDITION;
 x.PORTABLE_APP_VERSION;
 const De = x.storagePrefix;
 var qe;
-const b = ((qe = globalThis.__LOGOS_HOST__) == null ? void 0 : qe["src/i18n"]) || {};
-b.EN_DICT;
-b.I18nProvider;
-b.ZH_CN_DICT;
-b.getCustomLanguagePack;
-b.getStoredLocale;
-b.saveCustomLanguagePack;
-b.saveStoredLocale;
-b.translateKey;
-b.translateText;
-const li = b.useI18n;
+const y = ((qe = globalThis.__LOGOS_HOST__) == null ? void 0 : qe["src/i18n"]) || {};
+y.EN_DICT;
+y.I18nProvider;
+y.ZH_CN_DICT;
+y.applyLocaleDocumentAttr;
+y.getCustomLanguagePack;
+y.getStoredLocale;
+y.saveCustomLanguagePack;
+y.saveStoredLocale;
+y.translateKey;
+y.translateText;
+const li = y.useI18n;
 var ve;
 const I = ((ve = globalThis.__LOGOS_HOST__) == null ? void 0 : ve["src/utils/bookUtils"]) || {};
 I.BOOK_DOC_PAGE_SIZE;
@@ -5500,7 +5501,7 @@ const Fe = {
     } catch {
       return "";
     }
-  }), [D, $] = S(null), [y, z] = S(() => te("我的计划表")), [Ge, le] = S(!1), [Z, de] = S(!1), [v, W] = S("agenda"), [V, Ee] = S("all"), [H, se] = S(""), [J, Q] = S(""), [Le, j] = S(""), [Ie, Y] = S(""), [Ce, ee] = S("once"), [he, ie] = S("medium"), [ge, oe] = S(""), [pe, ce] = S(""), [Se, me] = S(""), [fe, we] = S(!1);
+  }), [D, $] = S(null), [b, z] = S(() => te("我的计划表")), [Ge, le] = S(!1), [Z, de] = S(!1), [v, W] = S("agenda"), [V, Ee] = S("all"), [H, se] = S(""), [J, Q] = S(""), [Le, j] = S(""), [Ie, Y] = S(""), [Ce, ee] = S("once"), [he, ie] = S("medium"), [ge, oe] = S(""), [pe, ce] = S(""), [Se, me] = S(""), [fe, we] = S(!1);
   _(() => {
     g != null && g.doc_id && E(String(g.doc_id));
   }, [g == null ? void 0 : g.doc_id]), _(() => {
@@ -5536,7 +5537,7 @@ const Fe = {
     };
     return window.addEventListener("logos-planner-command", i), () => window.removeEventListener("logos-planner-command", i);
   }, [A, M, d]);
-  const O = N(() => G(y), [y]), Pe = N(() => V === "all" ? O : O.filter((i) => i.status === V), [O, V]), w = N(() => {
+  const O = N(() => G(b), [b]), Pe = N(() => V === "all" ? O : O.filter((i) => i.status === V), [O, V]), w = N(() => {
     let i = 0, s = 0, L = 0, P = 0;
     for (const B of O)
       B.status === "done" ? L += 1 : B.status === "doing" ? s += 1 : i += 1, B.sched_id && (P += 1);
@@ -5559,7 +5560,7 @@ const Fe = {
       k.toast(o("请填写计划内容", "Enter plan item title"), "warn");
       return;
     }
-    const s = ge.split(/[,，\s]+/).map((P) => P.trim()).filter(Boolean), { content: L } = Si(y, {
+    const s = ge.split(/[,，\s]+/).map((P) => P.trim()).filter(Boolean), { content: L } = Si(b, {
       id: H || void 0,
       title: J.trim(),
       time: Le.trim() || void 0,
@@ -5584,12 +5585,12 @@ const Fe = {
       we(!1);
     }
   }, Ve = async (i) => {
-    const s = i.status === "todo" ? "doing" : i.status === "doing" ? "done" : "todo", L = mi(y, i.id, s);
+    const s = i.status === "todo" ? "doing" : i.status === "doing" ? "done" : "todo", L = mi(b, i.id, s);
     await U(L);
   }, _e = (i) => {
     se(i.id), Q(i.title), j(i.time || ""), Y(i.end_time || ""), ee(i.repeat || "once"), ie(i.priority || "medium"), oe((i.tags || []).join(", ")), ce(i.note || ""), W("agenda");
   }, Ne = async (i) => {
-    const s = fi(y, i.id);
+    const s = fi(b, i.id);
     await U(s, o("已移除计划项", "Plan item removed"));
   }, Xe = async (i) => {
     var B;
@@ -5598,7 +5599,7 @@ const Fe = {
       return;
     }
     if (i.sched_id) {
-      const Ke = Be(y, i.id, "");
+      const Ke = Be(b, i.id, "");
       window.dispatchEvent(new CustomEvent("logos-scheduler-unbind-plan", { detail: { sched_id: i.sched_id } })), await U(Ke, o("已解除定时任务绑定", "Unbound scheduled task"));
       return;
     }
@@ -5616,7 +5617,7 @@ const Fe = {
         }
       })
     );
-    const P = Be(y, i.id, s);
+    const P = Be(b, i.id, s);
     await U(P, o("已创建并绑定定时任务提醒", "Bound to Scheduled Task"));
   };
   return /* @__PURE__ */ t("div", { style: { display: "flex", flexDirection: "column", gap: 12, paddingBottom: 16 }, children: [
@@ -5871,7 +5872,7 @@ const Fe = {
         );
       }) })
     ] }),
-    v === "preview" && /* @__PURE__ */ n("div", { className: "msg-bubble", style: { alignSelf: "stretch", padding: 16 }, children: /* @__PURE__ */ n(ki, { content: y, theme: "light" }) }),
+    v === "preview" && /* @__PURE__ */ n("div", { className: "msg-bubble", style: { alignSelf: "stretch", padding: 16 }, children: /* @__PURE__ */ n(ki, { content: b, theme: "light" }) }),
     v === "source" && /* @__PURE__ */ t("div", { className: "msg-bubble", style: { alignSelf: "stretch", display: "flex", flexDirection: "column", gap: 8 }, children: [
       /* @__PURE__ */ t("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" }, children: [
         /* @__PURE__ */ n("span", { style: { fontSize: 12, color: "var(--text-muted)" }, children: o("可将常规 Markdown 笔记与 `- [ ] **计划** | @time YYYY-MM-DD HH:mm | @note 备注` 混排编写", "Mix regular Markdown seamlessly with plan item lines.") }),
@@ -5881,7 +5882,7 @@ const Fe = {
             type: "button",
             className: "btn btn-sm btn-primary",
             disabled: Z,
-            onClick: () => void U(y, o("计划表源码已保存", "Planner source saved")),
+            onClick: () => void U(b, o("计划表源码已保存", "Planner source saved")),
             children: [
               /* @__PURE__ */ n(ni, { size: 13 }),
               " ",
@@ -5895,7 +5896,7 @@ const Fe = {
         {
           className: "textarea mono",
           rows: 16,
-          value: y,
+          value: b,
           onChange: (i) => z(i.target.value),
           style: { width: "100%", fontSize: 12.5, lineHeight: 1.55 }
         }

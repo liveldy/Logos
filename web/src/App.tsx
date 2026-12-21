@@ -1829,11 +1829,55 @@ export const App: React.FC = () => {
     }
 
     let es: EventSource | null = null;
-    try {
-      const tok = getAuthToken();
-      const qs = tok ? `?token=${encodeURIComponent(tok)}` : '';
-      es = new EventSource(`${getDefaultServerUrl()}/api/events${qs}`);
-      es.onmessage = (ev) => {
+    let reconnectTimer: number | null = null;
+    let disposed = false;
+    let retryDelayMs = 3000;
+
+    const closeES = () => {
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (es) {
+        es.onopen = null;
+        es.onmessage = null;
+        es.onerror = null;
+        es.close();
+        es = null;
+      }
+    };
+
+    const scheduleReconnect = () => {
+      if (disposed || reconnectTimer !== null) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      const delay = Math.min(60000, retryDelayMs);
+      retryDelayMs = Math.min(60000, Math.round(retryDelayMs * 1.8));
+      reconnectTimer = window.setTimeout(() => {
+        reconnectTimer = null;
+        if (!disposed) connectES();
+      }, delay);
+    };
+
+    const connectES = () => {
+      if (disposed) return;
+      closeES();
+      try {
+        const tok = getAuthToken();
+        const qs = tok ? `?token=${encodeURIComponent(tok)}` : '';
+        es = new EventSource(`${getDefaultServerUrl()}/api/events${qs}`);
+        es.onopen = () => {
+          retryDelayMs = 3000;
+          setConnError('');
+        };
+        es.onerror = () => {
+          // Close native tight 3s browser reconnect loop and apply exponential backoff (3s -> 60s)
+          if (es) {
+            es.close();
+            es = null;
+          }
+          scheduleReconnect();
+        };
+        es.onmessage = (ev) => {
         try {
           const parsed = JSON.parse(ev.data);
           if (parsed.type === 'kb_updated') {
@@ -1948,11 +1992,26 @@ export const App: React.FC = () => {
           // ignore
         }
       };
-    } catch {
-      // ignore
-    }
+      } catch {
+        scheduleReconnect();
+      }
+    };
+
+    const onOnline = () => {
+      retryDelayMs = 3000;
+      connectES();
+    };
+    const onOffline = () => {
+      closeES();
+    };
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    connectES();
     return () => {
-      es?.close();
+      disposed = true;
+      closeES();
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
       window.removeEventListener('logos-server-maintenance', onMaintEvt);
     };
   }, [refreshBooks, refreshDocs, refreshProposals, cloudUser?.id, dispatchDeviceNotification]);
@@ -4019,10 +4078,15 @@ export const App: React.FC = () => {
               onClick={() => setShowAuth(true)}
               title={
                 cloudUser
-                  ? tx(
-                      `Holos 统一账号与云端空间配额（${(cloudUser.used_bytes / (1024 * 1024)).toFixed(1)} MB / ${((cloudUser.quota_bytes > 0 ? cloudUser.quota_bytes : 64 * 1024 * 1024) / (1024 * 1024)).toFixed(0)} MB）`,
-                      `Holos Account & Cloud Quota (${(cloudUser.used_bytes / (1024 * 1024)).toFixed(1)} MB / ${((cloudUser.quota_bytes > 0 ? cloudUser.quota_bytes : 64 * 1024 * 1024) / (1024 * 1024)).toFixed(0)} MB)`,
-                    )
+                  ? (cloudUser.quota_unlimited || cloudUser.is_admin || cloudUser.is_top_admin
+                      ? tx(
+                          `Holos 统一账号与云端空间配额（${(cloudUser.used_bytes / (1024 * 1024)).toFixed(1)} MB / 无限制）`,
+                          `Holos Account & Cloud Quota (${(cloudUser.used_bytes / (1024 * 1024)).toFixed(1)} MB / Unlimited)`,
+                        )
+                      : tx(
+                          `Holos 统一账号与云端空间配额（${(cloudUser.used_bytes / (1024 * 1024)).toFixed(1)} MB / ${((cloudUser.quota_bytes > 0 ? cloudUser.quota_bytes : 128 * 1024 * 1024) / (1024 * 1024)).toFixed(0)} MB）`,
+                          `Holos Account & Cloud Quota (${(cloudUser.used_bytes / (1024 * 1024)).toFixed(1)} MB / ${((cloudUser.quota_bytes > 0 ? cloudUser.quota_bytes : 128 * 1024 * 1024) / (1024 * 1024)).toFixed(0)} MB)`,
+                        ))
                   : tx('Holos 统一账号与云端空间配额', 'Holos Account & Cloud Quota')
               }
             >
@@ -4040,7 +4104,10 @@ export const App: React.FC = () => {
               <span className="hide-xs-text topbar-account-label">
                 {cloudUser
                   ? (() => {
-                      const qBytes = cloudUser.quota_bytes > 0 ? cloudUser.quota_bytes : 64 * 1024 * 1024;
+                      if (cloudUser.quota_unlimited || cloudUser.is_admin || cloudUser.is_top_admin) {
+                        return `${cloudUser.display_name || cloudUser.username || cloudUser.email} (${(cloudUser.used_bytes / (1024 * 1024)).toFixed(1)}MB/${tx('不限', '∞')})`;
+                      }
+                      const qBytes = cloudUser.quota_bytes > 0 ? cloudUser.quota_bytes : 128 * 1024 * 1024;
                       const qLabel =
                         qBytes >= 1024 * 1024 * 1024
                           ? `${(qBytes / (1024 * 1024 * 1024)).toFixed(qBytes % (1024 * 1024 * 1024) === 0 ? 0 : 1)}GB`

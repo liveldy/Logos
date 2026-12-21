@@ -164,6 +164,7 @@ export interface MembershipStatus {
   current_tier: MembershipTierDef;
   stats: MembershipStats;
   tiers: MembershipTierInfo[];
+  is_unlimited?: boolean;
 }
 
 export interface CloudUser {
@@ -177,6 +178,7 @@ export interface CloudUser {
   is_admin?: boolean;
   is_top_admin?: boolean;
   quota_bytes: number;
+  quota_unlimited?: boolean;
   used_bytes: number;
   membership?: MembershipStatus;
   created_at: string;
@@ -567,8 +569,12 @@ export interface CloudQuotaBreakdown {
   upload_count: number;
   artifacts_bytes: number;
   artifact_count: number;
+  shares_bytes?: number;
+  share_count?: number;
+  system_shares_bytes?: number;
   total_bytes: number;
   quota_bytes: number;
+  quota_unlimited?: boolean;
 }
 
 export interface CloudStorageBook {

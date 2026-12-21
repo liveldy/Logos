@@ -5361,17 +5361,18 @@ const _ = X.IS_PORTABLE_EDITION;
 X.PORTABLE_APP_VERSION;
 const Wo = X.storagePrefix;
 var to;
-const b = ((to = globalThis.__LOGOS_HOST__) == null ? void 0 : to["src/i18n"]) || {};
-b.EN_DICT;
-b.I18nProvider;
-b.ZH_CN_DICT;
-b.getCustomLanguagePack;
-b.getStoredLocale;
-b.saveCustomLanguagePack;
-b.saveStoredLocale;
-b.translateKey;
-b.translateText;
-const Xo = b.useI18n;
+const B = ((to = globalThis.__LOGOS_HOST__) == null ? void 0 : to["src/i18n"]) || {};
+B.EN_DICT;
+B.I18nProvider;
+B.ZH_CN_DICT;
+B.applyLocaleDocumentAttr;
+B.getCustomLanguagePack;
+B.getStoredLocale;
+B.saveCustomLanguagePack;
+B.saveStoredLocale;
+B.translateKey;
+B.translateText;
+const Xo = B.useI18n;
 var lo;
 const h = ((lo = globalThis.__LOGOS_HOST__) == null ? void 0 : lo["src/utils/bookUtils"]) || {};
 h.BOOK_DOC_PAGE_SIZE;
@@ -5468,7 +5469,7 @@ const oo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ti = ({
   aiCommand: H
 }) => {
   var Ve, Ge, ze, We;
-  const S = ci(), { tx: i, lang: Po } = Xo(), me = Po === "en", [x, B] = A("个人简历"), [F, E] = A(() => {
+  const S = ci(), { tx: i, lang: Po } = Xo(), me = Po === "en", [x, y] = A("个人简历"), [F, E] = A(() => {
     try {
       const c = localStorage.getItem(Ie(T));
       if (c) {
@@ -5484,12 +5485,12 @@ const oo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ti = ({
       const c = localStorage.getItem(Ie(T));
       if (c) {
         const o = JSON.parse(c);
-        typeof (o == null ? void 0 : o.title) == "string" && o.title.trim() && B(o.title), typeof (o == null ? void 0 : o.dsl) == "string" && o.dsl.trim() && E(o.dsl), typeof (o == null ? void 0 : o.linkedDocId) == "string" && V(o.linkedDocId);
+        typeof (o == null ? void 0 : o.title) == "string" && o.title.trim() && y(o.title), typeof (o == null ? void 0 : o.dsl) == "string" && o.dsl.trim() && E(o.dsl), typeof (o == null ? void 0 : o.linkedDocId) == "string" && V(o.linkedDocId);
         return;
       }
     } catch {
     }
-    B(i("个人简历", "Curriculum Vitae")), E(Y("classic_grid")), V("");
+    y(i("个人简历", "Curriculum Vitae")), E(Y("classic_grid")), V("");
   }, [T]), ae(() => {
     try {
       localStorage.setItem(
@@ -5501,7 +5502,7 @@ const oo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ti = ({
   }, [T, x, F, q]), ae(() => {
     if (!(H != null && H.cmd)) return;
     const c = H.cmd;
-    c.action === "load" && typeof c.dsl == "string" && c.dsl.trim() ? (E(c.dsl), typeof c.title == "string" && c.title.trim() && B(c.title.trim()), typeof c.doc_id == "string" && V(c.doc_id), we("preview")) : c.action === "saved" && typeof c.doc_id == "string" && (V(c.doc_id), typeof c.title == "string" && c.title.trim() && B(c.title.trim()));
+    c.action === "load" && typeof c.dsl == "string" && c.dsl.trim() ? (E(c.dsl), typeof c.title == "string" && c.title.trim() && y(c.title.trim()), typeof c.doc_id == "string" && V(c.doc_id), we("preview")) : c.action === "saved" && typeof c.doc_id == "string" && (V(c.doc_id), typeof c.title == "string" && c.title.trim() && y(c.title.trim()));
   }, [H == null ? void 0 : H.nonce]);
   const g = te(() => Qe(F, !1), [F]), R = te(() => Qe(F, !0), [F]), P = (c) => {
     if (!g.spec) return;
@@ -5570,7 +5571,7 @@ const oo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ti = ({
       )
     })) return;
     const a = p ? (d = g.spec) == null ? void 0 : d.profile : void 0;
-    E(Y(c, a, o == null ? void 0 : o.theme)), r === "invoice" ? B(i("商业结算发票", "Commercial Invoice")) : r === "certificate" ? B(i("荣誉证书", "Honor Certificate")) : r === "id_card" ? B(i("身份凭证卡", "ID Credential Card")) : r === "letter" && B(i("正式通知函", "Formal Notice"));
+    E(Y(c, a, o == null ? void 0 : o.theme)), r === "invoice" ? y(i("商业结算发票", "Commercial Invoice")) : r === "certificate" ? y(i("荣誉证书", "Honor Certificate")) : r === "id_card" ? y(i("身份凭证卡", "ID Credential Card")) : r === "letter" && y(i("正式通知函", "Formal Notice"));
   }, qe = async () => {
     if (!_) {
       be(!0);
@@ -5623,7 +5624,7 @@ const oo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ti = ({
       }
     }
   }, bo = async () => {
-    var r, p, m, a, s, d, L, I, M, O, D, y;
+    var r, p, m, a, s, d, L, I, M, O, D, b;
     if (!R.spec) {
       S.toast(R.error || i("当前简历内容存在解析问题，无法导出 PDF", "Resume parsing failed before exporting PDF"), "warn");
       return;
@@ -5665,7 +5666,7 @@ const oo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ti = ({
             throw w;
         }
       const Xe = await Qo(U);
-      if ((y = (D = (O = window.go) == null ? void 0 : O.main) == null ? void 0 : D.App) != null && y.DesktopExportHTMLToPDF) {
+      if ((b = (D = (O = window.go) == null ? void 0 : O.main) == null ? void 0 : D.App) != null && b.DesktopExportHTMLToPDF) {
         const w = await window.go.main.App.DesktopExportHTMLToPDF(`${o}.pdf`, Xe);
         W.finish(l, i("本地简历 PDF 导出完成", "Local Resume PDF exported")), S.toast(i(`已导出至本地：${w}`, `Saved locally: ${w}`), "success");
         return;
@@ -5723,7 +5724,7 @@ const oo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ti = ({
       S.toast(l.error || i("简历内容解析失败", "Failed to parse resume content"), "error");
       return;
     }
-    B(o.title || c.title || "个人简历"), E(l.body), V(o.id), ie(!1), S.toast(i(`已载入简历《${o.title}》`, `Loaded resume "${o.title}"`), "success");
+    y(o.title || c.title || "个人简历"), E(l.body), V(o.id), ie(!1), S.toast(i(`已载入简历《${o.title}》`, `Loaded resume "${o.title}"`), "success");
   }, xe = () => {
     ne(""), G(!0);
   }, Mo = () => {
@@ -5932,8 +5933,8 @@ ${F}`;
                     value: d.text,
                     placeholder: a.is_header ? i("表头", "Header") : i("填写内容", "Content"),
                     onChange: (M) => r((O) => {
-                      const D = [...O.rows || []], y = [...D[s].cells];
-                      return y[L] = { ...y[L], text: M.target.value }, D[s] = { ...D[s], cells: y }, { ...O, rows: D };
+                      const D = [...O.rows || []], b = [...D[s].cells];
+                      return b[L] = { ...b[L], text: M.target.value }, D[s] = { ...D[s], cells: b }, { ...O, rows: D };
                     })
                   }
                 ) : /* @__PURE__ */ n(
@@ -5944,8 +5945,8 @@ ${F}`;
                     value: d.text,
                     placeholder: a.is_header ? i("表头", "Header") : i("填写内容", "Content"),
                     onChange: (M) => r((O) => {
-                      const D = [...O.rows || []], y = [...D[s].cells];
-                      return y[L] = { ...y[L], text: M.target.value }, D[s] = { ...D[s], cells: y }, { ...O, rows: D };
+                      const D = [...O.rows || []], b = [...D[s].cells];
+                      return b[L] = { ...b[L], text: M.target.value }, D[s] = { ...D[s], cells: b }, { ...O, rows: D };
                     })
                   }
                 )
@@ -6184,7 +6185,7 @@ ${F}`;
             className: "input",
             style: { width: 165, fontWeight: 600, fontSize: 13, padding: "5px 9px" },
             value: x,
-            onChange: (c) => B(c.target.value),
+            onChange: (c) => y(c.target.value),
             placeholder: i("文档名称", "Document Title")
           }
         ),

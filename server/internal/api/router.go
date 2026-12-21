@@ -232,7 +232,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.1.8"
+const CurrentAppVersion = "2.2.0"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -762,8 +762,12 @@ func (s *Server) handleStorageUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	maxRead := auth.DefaultQuotaBytes
-	if u, uErr := s.authSvc.GetUser(uid); uErr == nil && u.QuotaBytes > 0 {
-		maxRead = u.QuotaBytes
+	if u, uErr := s.authSvc.GetUser(uid); uErr == nil {
+		if u.QuotaUnlimited {
+			maxRead = 256 << 20 // Safe per-request ceiling for unlimited admins
+		} else if u.QuotaBytes > 0 {
+			maxRead = u.QuotaBytes
+		}
 	}
 	raw, err := io.ReadAll(io.LimitReader(file, maxRead+1))
 	if err != nil {
@@ -893,12 +897,12 @@ func (s *Server) handleStorageDownload(w http.ResponseWriter, r *http.Request) {
 	}
 	scope := r.URL.Query().Get("scope")
 	rel := r.URL.Query().Get("path")
-	absPath, fname, err := s.authSvc.ResolveUserFilePath(uid, scope, rel)
+	data, fname, ct, err := s.authSvc.ReadUserFile(uid, scope, rel)
 	if err != nil {
 		writeKBError(w, 404, err)
 		return
 	}
-	if ct := mime.TypeByExtension(strings.ToLower(filepath.Ext(fname))); ct != "" {
+	if ct != "" {
 		w.Header().Set("Content-Type", ct)
 	}
 	if r.URL.Query().Get("download") == "1" {
@@ -906,7 +910,8 @@ func (s *Server) handleStorageDownload(w http.ResponseWriter, r *http.Request) {
 	} else {
 		w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename*=UTF-8''%s", url.PathEscape(fname)))
 	}
-	http.ServeFile(w, r, absPath)
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
 }
 
 func (s *Server) handleFilesPreview(w http.ResponseWriter, r *http.Request) {
@@ -928,19 +933,23 @@ func (s *Server) handleFilesPreview(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var absPath, fname, cleanupPath string
+	var extraCleanup func()
 	defer func() {
 		if cleanupPath != "" {
 			_ = os.Remove(cleanupPath)
 		}
+		if extraCleanup != nil {
+			extraCleanup()
+		}
 	}()
 
 	if strings.TrimSpace(body.Scope) != "" && strings.TrimSpace(body.Path) != "" {
-		p, n, err := s.authSvc.ResolveUserFilePath(uid, body.Scope, body.Path)
+		p, n, cleanFn, err := s.authSvc.MaterializeUserFile(uid, body.Scope, body.Path)
 		if err != nil {
 			writeKBError(w, 404, err)
 			return
 		}
-		absPath, fname = p, n
+		absPath, fname, extraCleanup = p, n, cleanFn
 	} else if strings.TrimSpace(body.ArtifactURL) != "" {
 		resolved := tools.ResolveTenantFilePath(s.cfg, nil, uid, "", body.ArtifactURL)
 		if resolved == "" {
@@ -1776,7 +1785,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.4.8"
+	portableVer := "1.5.0"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1785,7 +1794,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 信息匣（v1.2.0）：支持导入/扫描图片后 AI 识图自动填入条目字段；支持将已有条目存为预设；彻底修复并发/防抖/4MB 体积限制与 SSE 覆盖导致的数据丢失；移动端图片点击自动横屏全图；全新四角透视拉伸矫正与去阴影/自适应黑白扫描增强（基于四点单应性矩阵矫正）\n2. 格式化文档（v1.3.0）：左侧信息栏标题与字段随文档类型动态切换；发票移除二维码与顶部印章；荣誉证书顶部图标替换为 Logos 官方图标并移除印章；身份卡与通知函预设移除模拟印章\n3. 智者知明（v1.1.0）：全面跟随程序深浅主题动态切换背景、卡片与强调色对比度\n4. 手写输入法：严禁简图模式输出纯文字描述并强制走科学绘图代码或本地逆向引擎；强化独立公式与 LaTeX 自动识别包裹（$...$/$$...$$）\n5. 文档脏状态与保存逻辑：按实质内容归一化比对（忽略 .lhw 时间戳与表格切页状态），增删还原不再误标待保存；修复保存竞态与 .lhw 草稿持久化\n6. 智能体架构升级（教学 v1.0.3）：新增 update_plan 实时任务清单（含前端步骤条）、kb_propose_patch 精准局部补丁、有界并行只读工具执行（max=4）、工具 JSON 修复与防死循环熔断、工具定义 cache_control 断点、教学子智能体隔离收紧并开放科学计算器及测验格式自检\n7. 启动检查更新弹窗：非网页端旧版启动时弹出非强制更新对话框，支持程序内直接下载安装与跳过版本；网页端隐藏更新检测 UI\n8. 共享区与移动端 UI 彻底修复：修复头部搜索/排序栏、发布弹窗 4 栏标签、列表/卡片操作栏、原共享切换按钮与评论区在窄屏手机下的溢出挤压",
+		"changelog":               "1. 修复窗口长期前台未激活时无限重复提示网络断开与响应卡顿问题（memoize DialogContext + toast 3.5s 去重 + 信息匣冷却防抖 + SSE 指数退避重连）\n2. 接入阿里云 OSS 对象存储架构（支持环境变量安全配置、prefixes 隔离、共享区资源仓映射表 share_asset_refs 与系统官方文档独立计费及幂等迁移工具 migrate-oss）\n3. 会员权益存储空间全面升级为 128MB / 256MB / 512MB / 1GB / 2GB；管理员（admin）与顶级管理员（top_admin）豁免存储空间、每日工具调用与官方 AI 每日额度限制\n4. 新增传统蒙古文（胡都木蒙古文 mn-Mong）全套多语言适配：包含本地离线字体 Noto Sans Mongolian、独立 vertical-lr 竖排布局（严格隔离不影响中文/英文布局）、文档自动识别与横竖排切换、公式/代码块水平嵌入保护，以及手写输入法「蒙文」Unicode 识别模式",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,
@@ -3289,10 +3298,10 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	const maxGeneralUpload int64 = 512 << 20 // 512MB streamed directly to disk
+	const maxGeneralUpload int64 = 512 << 20 // 512MB streamed directly to disk/OSS
 	maxAllowed := maxGeneralUpload
 	if uid != "" && !strings.HasPrefix(uid, "client_") && s.authSvc != nil {
-		if u, uErr := s.authSvc.GetUser(uid); uErr == nil && u.QuotaBytes > 0 {
+		if u, uErr := s.authSvc.GetUser(uid); uErr == nil && !u.QuotaUnlimited && u.QuotaBytes > 0 {
 			used := s.authSvc.CalcUsedBytes(uid)
 			rem := u.QuotaBytes - used
 			if rem <= 0 {
@@ -3303,12 +3312,17 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	objStore := s.authSvc.ObjectStore()
+	useOSS := objStore != nil && objStore.Enabled()
 	_, uploadsDir, _ := s.cfg.UserDirs(uid)
-	_ = os.MkdirAll(uploadsDir, 0o755)
+	if !useOSS {
+		_ = os.MkdirAll(uploadsDir, 0o755)
+	}
 
 	var (
 		cleanName string
 		dest      string
+		storedKey string
 		written   int64
 		sessID    string
 	)
@@ -3335,31 +3349,67 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 				cleanName = "upload.bin"
 			}
 			storedName := uuid.NewString()[:8] + "_" + cleanName
-			dest = filepath.Join(uploadsDir, storedName)
-			out, cErr := os.Create(dest)
-			if cErr != nil {
-				_ = part.Close()
-				writeErr(w, 500, cErr.Error())
-				return
-			}
-			n, cpErr := io.Copy(out, io.LimitReader(part, maxAllowed+1))
-			_ = out.Close()
-			_ = part.Close()
-			if cpErr != nil {
-				_ = os.Remove(dest)
-				writeErr(w, 500, "写入上传文件失败: "+cpErr.Error())
-				return
-			}
-			if n > maxAllowed {
-				_ = os.Remove(dest)
-				if uid != "" && !strings.HasPrefix(uid, "client_") {
-					writeKBError(w, 413, auth.ErrQuotaExceeded)
-				} else {
-					writeErr(w, http.StatusRequestEntityTooLarge, "上传文件超过 512MB 上限")
+			if useOSS {
+				tmpF, cErr := os.CreateTemp("", "logos_up_*"+filepath.Ext(cleanName))
+				if cErr != nil {
+					_ = part.Close()
+					writeErr(w, 500, cErr.Error())
+					return
 				}
-				return
+				tmpPath := tmpF.Name()
+				n, cpErr := io.Copy(tmpF, io.LimitReader(part, maxAllowed+1))
+				_ = tmpF.Close()
+				_ = part.Close()
+				if cpErr != nil {
+					_ = os.Remove(tmpPath)
+					writeErr(w, 500, "写入上传缓存失败: "+cpErr.Error())
+					return
+				}
+				if n > maxAllowed {
+					_ = os.Remove(tmpPath)
+					if uid != "" && !strings.HasPrefix(uid, "client_") {
+						writeKBError(w, 413, auth.ErrQuotaExceeded)
+					} else {
+						writeErr(w, http.StatusRequestEntityTooLarge, "上传文件超过 512MB 上限")
+					}
+					return
+				}
+				storedKey = objStore.Key("users", uid, "uploads", storedName)
+				if pErr := objStore.PutFile(r.Context(), storedKey, tmpPath, ""); pErr != nil {
+					_ = os.Remove(tmpPath)
+					writeErr(w, 500, "上传对象存储失败: "+pErr.Error())
+					return
+				}
+				_ = os.Remove(tmpPath)
+				dest = "oss://" + storedKey
+				written = n
+			} else {
+				dest = filepath.Join(uploadsDir, storedName)
+				out, cErr := os.Create(dest)
+				if cErr != nil {
+					_ = part.Close()
+					writeErr(w, 500, cErr.Error())
+					return
+				}
+				n, cpErr := io.Copy(out, io.LimitReader(part, maxAllowed+1))
+				_ = out.Close()
+				_ = part.Close()
+				if cpErr != nil {
+					_ = os.Remove(dest)
+					writeErr(w, 500, "写入上传文件失败: "+cpErr.Error())
+					return
+				}
+				if n > maxAllowed {
+					_ = os.Remove(dest)
+					if uid != "" && !strings.HasPrefix(uid, "client_") {
+						writeKBError(w, 413, auth.ErrQuotaExceeded)
+					} else {
+						writeErr(w, http.StatusRequestEntityTooLarge, "上传文件超过 512MB 上限")
+					}
+					return
+				}
+				written = n
 			}
-			written = n
 		default:
 			_ = part.Close()
 		}
@@ -3830,13 +3880,10 @@ func (s *Server) handleArtifactFile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	snap := s.cfg.Snapshot()
-	candRoot := filepath.Join(snap.ArtifactsDir, filepath.FromSlash(rel))
-	if st, err := os.Stat(candRoot); err == nil && !st.IsDir() {
-		http.ServeFile(w, r, candRoot)
-		return
-	}
+	objStore := s.authSvc.ObjectStore()
+	useOSS := objStore != nil && objStore.Enabled()
 
-	// Check multi-tenant /artifacts/<userID>/<filename>
+	// Check multi-tenant /artifacts/<userID>/<filename> password lock first
 	parts := strings.SplitN(rel, "/", 2)
 	if len(parts) == 2 && parts[0] != "" && parts[1] != "" {
 		if s.authSvc != nil && s.authSvc.LockManager() != nil {
@@ -3845,6 +3892,38 @@ func (s *Server) handleArtifactFile(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		if useOSS {
+			key := objStore.Key("users", parts[0], "artifacts", parts[1])
+			if data, ct, gErr := objStore.Get(r.Context(), key); gErr == nil {
+				if ct != "" {
+					w.Header().Set("Content-Type", ct)
+				}
+				w.Header().Set("Cache-Control", "public, max-age=300")
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write(data)
+				return
+			}
+		}
+	}
+	if useOSS {
+		key := objStore.Key("artifacts", rel)
+		if data, ct, gErr := objStore.Get(r.Context(), key); gErr == nil {
+			if ct != "" {
+				w.Header().Set("Content-Type", ct)
+			}
+			w.Header().Set("Cache-Control", "public, max-age=300")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(data)
+			return
+		}
+	}
+
+	candRoot := filepath.Join(snap.ArtifactsDir, filepath.FromSlash(rel))
+	if st, err := os.Stat(candRoot); err == nil && !st.IsDir() {
+		http.ServeFile(w, r, candRoot)
+		return
+	}
+	if len(parts) == 2 && parts[0] != "" && parts[1] != "" {
 		candUser := filepath.Join(snap.DataDir, "users", filepath.FromSlash(parts[0]), "artifacts", filepath.FromSlash(parts[1]))
 		if st, err := os.Stat(candUser); err == nil && !st.IsDir() {
 			http.ServeFile(w, r, candUser)

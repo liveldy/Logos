@@ -1120,6 +1120,25 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     return () => window.removeEventListener('logos-android-file', handler);
   }, [activeTab, convMode, diagImgTarget, diagImgHints, diagImgUseLLM, diagImgVisionModel, pageRange, theme]);
 
+  const pickDesktopFileAsFile = async (): Promise<File | null | 'fallback'> => {
+    const pickFn = (window as any)?.go?.main?.App?.PickLocalPreviewFile;
+    if (typeof pickFn !== 'function') return 'fallback';
+    try {
+      const res = await pickFn();
+      if (!res || res.cancelled || !res.url) {
+        if (res?.error) setConvErr(String(res.error));
+        return null;
+      }
+      const resp = await fetch(res.url);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const blob = await resp.blob();
+      return new File([blob], res.filename || 'document', { type: res.mimeType || blob.type || 'application/octet-stream' });
+    } catch (e: any) {
+      setConvErr(e?.message || tx('读取本地文件失败', 'Failed to read local file'));
+      return null;
+    }
+  };
+
   const handleFileUpload = async (file: File) => {
     setConvErr('');
     setConvRes(null);
@@ -1482,18 +1501,33 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
 
               {convDir === 'import' ? (
                 <div style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <label className="btn btn-primary" style={{ cursor: 'pointer' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={convBusy}
+                    onClick={async () => {
+                      const picked = await pickDesktopFileAsFile();
+                      if (picked === 'fallback') {
+                        const inp = document.getElementById('logos-doc-convert-file-input') as HTMLInputElement | null;
+                        inp?.click();
+                      } else if (picked) {
+                        void handleFileUpload(picked);
+                      }
+                    }}
+                  >
                     <FileUp size={15} /> {tx('选择图像 / PDF / Word / PPT / Excel', 'Select Image / PDF / Office')}
-                    <input
-                      type="file"
-                      hidden
-                      accept=".png,.jpg,.jpeg,.webp,.bmp,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) handleFileUpload(f);
-                      }}
-                    />
-                  </label>
+                  </button>
+                  <input
+                    id="logos-doc-convert-file-input"
+                    type="file"
+                    hidden
+                    accept=".png,.jpg,.jpeg,.webp,.bmp,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void handleFileUpload(f);
+                      e.target.value = '';
+                    }}
+                  />
 
                   {window.LogosAndroidBridge?.takePhoto && (
                     <button className="btn" onClick={() => window.LogosAndroidBridge?.takePhoto?.()}>
@@ -1864,19 +1898,33 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
               {diagMode === 'from_image' && (
                 <div className="diag-img-dropzone">
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <label className="btn btn-primary btn-sm" style={{ cursor: 'pointer' }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={diagImgBusy}
+                      onClick={async () => {
+                        const picked = await pickDesktopFileAsFile();
+                        if (picked === 'fallback') {
+                          const inp = document.getElementById('logos-diag-img-file-input') as HTMLInputElement | null;
+                          inp?.click();
+                        } else if (picked) {
+                          void handleDiagImageUpload(picked);
+                        }
+                      }}
+                    >
                       <FileUp size={13} /> {tx('选择图片', 'Choose Image')}
-                      <input
-                        type="file"
-                        hidden
-                        accept=".png,.jpg,.jpeg,.webp,.bmp"
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (f) void handleDiagImageUpload(f);
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
+                    </button>
+                    <input
+                      id="logos-diag-img-file-input"
+                      type="file"
+                      hidden
+                      accept=".png,.jpg,.jpeg,.webp,.bmp"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void handleDiagImageUpload(f);
+                        e.target.value = '';
+                      }}
+                    />
                     <button
                       className="btn btn-sm"
                       disabled={diagImgBusy}

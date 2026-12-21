@@ -7,6 +7,7 @@ import (
 )
 
 const OfficialDocsCollectionTitle = "Logos 官方文档"
+const OfficialDocsAuthorID = "u_logos_official"
 
 var officialDocsOnceMu sync.Mutex
 
@@ -28,6 +29,9 @@ func (m *Manager) EnsureOfficialDocsCollection() (string, error) {
 		OfficialDocsCollectionTitle,
 	).Scan(&existingID)
 	if err == nil && strings.TrimSpace(existingID) != "" {
+		// Ensure system-published official docs are always attributed to OfficialDocsAuthorID,
+		// keeping system storage completely separate from human admin personal quotas.
+		_, _ = m.store.DB.Exec(`UPDATE share_items SET author_id = ? WHERE id = ? AND author_id <> ?`, OfficialDocsAuthorID, existingID, OfficialDocsAuthorID)
 		if existing, gErr := m.GetItem(existingID, "", true); gErr == nil && existing != nil && existing.CollectionMeta != nil {
 			changed := false
 			for bi := range existing.CollectionMeta.Books {
@@ -59,18 +63,8 @@ func (m *Manager) EnsureOfficialDocsCollection() (string, error) {
 		return "", err
 	}
 
-	authorID := "u_logos_official"
+	authorID := OfficialDocsAuthorID
 	authorName := "Logos Official"
-	var admID, admName string
-	if uErr := m.store.DB.QueryRow(`
-		SELECT id, COALESCE(NULLIF(display_name,''), NULLIF(username,''), 'Logos Admin')
-		FROM users
-		WHERE LOWER(role) IN ('top_admin','admin') OR is_top_admin = 1 OR is_admin = 1
-		ORDER BY is_top_admin DESC, created_at ASC LIMIT 1`,
-	).Scan(&admID, &admName); uErr == nil && strings.TrimSpace(admID) != "" {
-		authorID = admID
-		authorName = admName
-	}
 
 	item, createErr := m.CreateCollectionWithOptions(
 		authorID,

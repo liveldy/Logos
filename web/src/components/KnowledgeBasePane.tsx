@@ -114,6 +114,7 @@ import { ActiveLinguisticsBubble, LinguisticsBubblePanel } from './LinguisticsOv
 import { buildBilingualTranslationMarkdown, generatePhoneticAnnotation } from '../utils/linguistics';
 import { ttsPlayer } from '../utils/ttsPlayer';
 import { MarkdownLatexView } from './MarkdownLatexView';
+import { extractDocLanguage, isDocVerticalMongolian, setDocLanguageDirective } from '../i18n/mn_mong';
 import { ResumeRenderer } from './ResumeRenderer';
 import { VisualMarkdownEditor, VisualMarkdownEditorHandle } from './VisualMarkdownEditor';
 import {
@@ -5542,6 +5543,30 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                     </button>
                   )}
                   <button
+                    type="button"
+                    className={`btn btn-sm btn-icon-only icon-tip-btn ${isDocVerticalMongolian(content) ? 'btn-primary' : ''}`}
+                    data-tip={
+                      isDocVerticalMongolian(content)
+                        ? tx('文档排版：传统蒙文竖排（点击切换横排）', 'Doc Layout: Vertical Mongolian (click for Horizontal)')
+                        : tx('文档排版：横排（点击切换传统蒙文竖排）', 'Doc Layout: Horizontal (click for Vertical Mongolian)')
+                    }
+                    aria-label={tx('切换文档横竖排语言', 'Toggle Document Script Layout')}
+                    onClick={() => {
+                      const cur = extractDocLanguage(content);
+                      const isVert = isDocVerticalMongolian(content);
+                      const next = isVert ? 'horizontal' : 'mn-Mong';
+                      if (cur === next) return;
+                      const updated = setDocLanguageDirective(content, next);
+                      setContent(updated);
+                      contentRef.current = updated;
+                      scheduleDraftPersistence(bookId, groupName, updated);
+                    }}
+                  >
+                    <span style={{ fontSize: 11, fontWeight: 700, lineHeight: 1 }}>
+                      {isDocVerticalMongolian(content) ? 'ᠮᠣ' : '横'}
+                    </span>
+                  </button>
+                  <button
                     className={`btn btn-sm btn-icon-only icon-tip-btn desktop-only-control ${syncScrollLocked ? 'btn-primary' : ''}`}
                     data-testid="sync-scroll-lock"
                     data-tip={tx('锁定', 'Lock Scroll')}
@@ -6102,7 +6127,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
             ) : (
               <textarea
                 ref={editorRef}
-                className="editor-area"
+                className={`editor-area${isDocVerticalMongolian(content) ? ' mongolian-vertical' : ''}`}
                 spellCheck={false}
                 value={content}
                 onPointerDown={clearDocTouchState}

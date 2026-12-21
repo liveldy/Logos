@@ -5399,6 +5399,7 @@ const g = ((Ke = globalThis.__LOGOS_HOST__) == null ? void 0 : Ke["src/i18n"]) |
 g.EN_DICT;
 g.I18nProvider;
 g.ZH_CN_DICT;
+g.applyLocaleDocumentAttr;
 g.getCustomLanguagePack;
 g.getStoredLocale;
 g.saveCustomLanguagePack;

@@ -50,6 +50,7 @@ type OfficialAIStatus struct {
 	UsedTokens       int64    `json:"used_tokens"`
 	RemainingTokens  int64    `json:"remaining_tokens"`
 	RequestsToday    int      `json:"requests_today"`
+	IsUnlimited      bool     `json:"is_unlimited,omitempty"`
 	DayDate          string   `json:"day_date"`
 	Message          string   `json:"message,omitempty"`
 }
@@ -86,6 +87,10 @@ func (s *Server) buildOfficialAIStatus(uid string) OfficialAIStatus {
 		st.Message = "请先登录 Holos 云端账号并达到「明辨」及以上会员等级以使用官方 AI 接口"
 		return st
 	}
+	isUnlimited := false
+	if u, uErr := s.authSvc.GetUser(uid); uErr == nil && u != nil && u.HasUnlimitedPrivilege() {
+		isUnlimited = true
+	}
 	if ms, err := s.authSvc.GetMembershipStatus(uid); err == nil && ms != nil {
 		st.TierID = ms.CurrentTier.ID
 		st.TierName = ms.CurrentTier.NameZh
@@ -97,6 +102,15 @@ func (s *Server) buildOfficialAIStatus(uid string) OfficialAIStatus {
 			`SELECT COALESCE(tokens_used, 0), COALESCE(requests_count, 0) FROM official_ai_daily_usage WHERE user_id = ? AND day_date = ?`,
 			uid, day,
 		).Scan(&st.UsedTokens, &st.RequestsToday)
+	}
+	if isUnlimited {
+		st.IsUnlimited = true
+		st.DailyLimitTokens = -1
+		st.RemainingTokens = -1
+		if !st.Enabled || !st.Configured {
+			st.Message = "官方 AI 接口暂未启用或未在 Holos 管理后台完成配置"
+		}
+		return st
 	}
 	if st.DailyLimitTokens > st.UsedTokens {
 		st.RemainingTokens = st.DailyLimitTokens - st.UsedTokens
@@ -125,11 +139,13 @@ func (s *Server) resolveOfficialLLMForUser(uid string, requestedModel, requested
 	if uid == "" || strings.HasPrefix(uid, "client_") {
 		return auth.ResolvedLLM{}, true, fmt.Errorf("请先登录 Holos 云端账号后再使用官方 AI 接口")
 	}
-	if st.Multiplier <= 0 {
-		return auth.ResolvedLLM{}, true, fmt.Errorf("当前等级「%s」暂不含官方 AI 额度，需达到「明辨（1×）」、「哲思（2×）」或「笃行（5×）」后方可使用", st.TierName)
-	}
-	if st.RemainingTokens <= 0 {
-		return auth.ResolvedLLM{}, true, fmt.Errorf("今日官方 AI 额度已用尽（%d / %d tokens），明日自动重置", st.UsedTokens, st.DailyLimitTokens)
+	if !st.IsUnlimited {
+		if st.Multiplier <= 0 {
+			return auth.ResolvedLLM{}, true, fmt.Errorf("当前等级「%s」暂不含官方 AI 额度，需达到「明辨（1×）」、「哲思（2×）」或「笃行（5×）」后方可使用", st.TierName)
+		}
+		if st.RemainingTokens <= 0 {
+			return auth.ResolvedLLM{}, true, fmt.Errorf("今日官方 AI 额度已用尽（%d / %d tokens），明日自动重置", st.UsedTokens, st.DailyLimitTokens)
+		}
 	}
 	cfg := s.ensureRuntimeCfg().OfficialAI()
 	apiKey := s.authSvc.DecryptSecret(cfg.APIKeyEnc)
@@ -225,6 +241,7 @@ var (
 	reDiagFence = regexp.MustCompile("(?is)```\\s*(mermaid|d2|svg|mathplot|plot3d|vectorfield|geometry|mechanics|circuit|chemistry|sfg|block|wavedrom|vega-lite|geology|draw)\\b[\\s\\S]*?```")
 	reDiagProse = regexp.MustCompile(`(图中(画|绘|包含|显示|展示|有|是|为)|手绘(了|出|的)|草图(显示|中|为|是)|示意图|图示如下|流程图如下|方框.{0,12}箭头|箭头.{0,12}连接|包含.{0,8}(方框|矩形|圆|节点|箭头)|这是一个.{0,16}(图|框|流程|电路|几何|草图)|the image shows|this diagram shows|flowchart containing)`)
 	reCJK       = regexp.MustCompile(`[\p{Han}]`)
+	reMong      = regexp.MustCompile("[\u1800-\u18AF]")
 	reLatexCmd  = regexp.MustCompile(`\\(frac|dfrac|tfrac|int|iint|oint|sum|prod|lim|sqrt|alpha|beta|gamma|delta|epsilon|varepsilon|theta|lambda|mu|nu|xi|pi|rho|sigma|tau|phi|varphi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Phi|Psi|Omega|partial|nabla|infty|approx|neq|leq|geq|le|ge|ll|gg|cdot|times|div|pm|mp|in|notin|subset|subseteq|cup|cap|forall|exists|rightarrow|leftarrow|Rightarrow|Leftrightarrow|to|mapsto|left|right|begin|end|vec|hat|bar|overline|underline|tilde|sin|cos|tan|cot|sec|csc|log|ln|exp|max|min|det|rank|tr|dim)\b`)
 	reCodeStart = regexp.MustCompile(`(?m)^\s*(def|class|func|function|const|let|var|import|from\s+\w+\s+import|#include|package|public\s+class|private\s+|SELECT\s+|INSERT\s+INTO|UPDATE\s+|DELETE\s+FROM|CREATE\s+TABLE)\b`)
 	reURLOrMail = regexp.MustCompile(`(?i)^(https?://|www\.|[\w.+-]+@)`)
@@ -489,8 +506,8 @@ func looksLikeServerFormulaLine(s string) bool {
 	if reURLOrMail.MatchString(t) || reDateOnly.MatchString(t) || reCodeStart.MatchString(t) {
 		return false
 	}
-	// Never classify arrows (->, <-, =>), Windows paths (C:\...), JSON envelopes, or escaped \n/\t/\r as formulas!
-	if strings.Contains(t, "->") || strings.Contains(t, "<-") || strings.Contains(t, "=>") ||
+	// Never classify Traditional Mongolian Unicode text (U+1800–U+18AF), arrows, paths, JSON envelopes, or escapes as formulas!
+	if reMong.MatchString(t) || strings.Contains(t, "->") || strings.Contains(t, "<-") || strings.Contains(t, "=>") ||
 		regexp.MustCompile(`[A-Za-z]:\\|\\n[a-zA-Z]|\\r[a-zA-Z]|\\t[a-zA-Z]`).MatchString(t) ||
 		looksLikeRawJSONEnvelope(t) {
 		return false
@@ -531,6 +548,9 @@ func looksLikeServerFormulaLine(s string) bool {
 func looksLikeWholeFormula(s string) bool {
 	t := stripOuterMathOrFence(s)
 	if t == "" || strings.Contains(s, "```") {
+		return false
+	}
+	if reMong.MatchString(t) {
 		return false
 	}
 	if reCJK.MatchString(t) {
@@ -649,6 +669,8 @@ func normalizeHandwritingResult(res *handwritingRecognizeResult, mode string) *h
 		kind = "code"
 	} else if mode == "diagram" {
 		kind = "diagram"
+	} else if mode == "mongolian" {
+		kind = "text"
 	}
 
 	if kind == "diagram" {
@@ -675,16 +697,18 @@ func normalizeHandwritingResult(res *handwritingRecognizeResult, mode string) *h
 		return res
 	}
 
-	// Even in auto/text/mixed mode, promote valid diagram blocks/DSL cleanly
-	if eng, fenced, ok := detectDiagramFenceOrDSL(rawMd); ok && (mode == "auto" || strings.HasPrefix(rawMd, "```")) {
-		if !strings.Contains(rawMd, "\n\n") || strings.TrimSpace(reDiagFence.ReplaceAllString(rawMd, "")) == "" {
-			res.Kind = "diagram"
-			res.Markdown = fenced
-			res.Text = fenced
-			if res.Note == "" {
-				res.Note = "已识别为科学绘图代码（" + eng + "）"
+	// Even in auto/text/mixed mode, promote valid diagram blocks/DSL cleanly (never in mongolian mode)
+	if mode != "mongolian" {
+		if eng, fenced, ok := detectDiagramFenceOrDSL(rawMd); ok && (mode == "auto" || strings.HasPrefix(rawMd, "```")) {
+			if !strings.Contains(rawMd, "\n\n") || strings.TrimSpace(reDiagFence.ReplaceAllString(rawMd, "")) == "" {
+				res.Kind = "diagram"
+				res.Markdown = fenced
+				res.Text = fenced
+				if res.Note == "" {
+					res.Note = "已识别为科学绘图代码（" + eng + "）"
+				}
+				return res
 			}
-			return res
 		}
 	}
 
@@ -972,7 +996,9 @@ func (s *Server) tryVisionHandwritingRecognize(ctx context.Context, r *http.Requ
 		"- 若为多行文字或图文混合笔记：直接输出排版精美的 Logos Markdown（# / ## 标题、- / 1. 列表、表格、行内公式 $...$、块级公式 $$...$$、代码/绘图代码块），禁止用 JSON 包裹！"
 	switch mode {
 	case "text":
-		modeInstruction = "优先将图片识别为自然语言文字（中文/英文/数字），保留段落与列表换行，不要误判成 LaTeX 公式；只有非常明确的数学式子才用 $...$。直接输出纯文字或 Markdown，不要 JSON 包裹。"
+		modeInstruction = "优先将图片识别为自然语言文字（中文/英文/传统蒙古文/数字），保留段落与列表换行，不要误判成 LaTeX 公式；只有非常明确的数学式子才用 $...$。直接输出纯文字或 Markdown，不要 JSON 包裹。"
+	case "mongolian":
+		modeInstruction = "【传统蒙古文（胡都木蒙古文 / Hudum Mongolian）识别模式】图中为从上到下、从左到右书写的传统蒙古文手写体。请严格输出 Unicode 传统蒙古文字符（码段 U+1800–U+18AF），保留必要的蒙古文元音分隔符 MVS (U+180E) 与自由变体选择符 FVS (U+180B–U+180D)；**严禁输出西里尔蒙古文（Cyrillic），严禁翻译成中文或英文，严禁误判为数学公式或简图！** 直接输出纯净传统蒙古文 Unicode 文本，不要 JSON 或任何解释。"
 	case "formula":
 		modeInstruction = "严格识别为标准 KaTeX/LaTeX 数学公式。直接输出 $$\\n<纯净LaTeX>\\n$$（多行推导使用 \\begin{aligned}...\\end{aligned}），禁止 JSON、禁止任何解释。"
 	case "code":
@@ -1136,7 +1162,7 @@ func (s *Server) tryVisionHandwritingRecognize(ctx context.Context, r *http.Requ
 
 	// If smart/auto/document mode spotted a diagram OR returned diagram prose without valid diagram code,
 	// immediately run the dedicated scientific diagram spec pass!
-	if mode != "text" && mode != "formula" && mode != "code" {
+	if mode != "text" && mode != "formula" && mode != "code" && mode != "mongolian" {
 		_, _, hasValidDiag := detectDiagramFenceOrDSL(res.Markdown)
 		if !hasValidDiag {
 			_, _, hasValidDiag = detectDiagramFenceOrDSL(res.Text)

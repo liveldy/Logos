@@ -536,8 +536,9 @@ export const ResourceVaultPane: React.FC<Props> = ({
   const effectiveUser = overview?.user || user;
   const bd = overview?.breakdown;
   const usedBytes = bd ? bd.total_bytes : effectiveUser?.used_bytes || 0;
-  const quotaBytes = bd ? bd.quota_bytes : effectiveUser?.quota_bytes || 64 * 1024 * 1024;
-  const quotaPct = effectiveUser ? Math.min(100, Math.round((usedBytes / Math.max(1, quotaBytes)) * 100)) : 0;
+  const quotaUnlimited = Boolean(bd?.quota_unlimited || effectiveUser?.quota_unlimited || effectiveUser?.is_admin || effectiveUser?.is_top_admin);
+  const quotaBytes = bd ? bd.quota_bytes : effectiveUser?.quota_bytes || 128 * 1024 * 1024;
+  const quotaPct = effectiveUser && !quotaUnlimited ? Math.min(100, Math.round((usedBytes / Math.max(1, quotaBytes)) * 100)) : 0;
   const currentTier = effectiveUser?.membership?.current_tier;
   const formatMB = (b: number) => (b / (1024 * 1024)).toFixed(2);
 
@@ -615,7 +616,9 @@ export const ResourceVaultPane: React.FC<Props> = ({
                 <span className="badge mono" style={{ fontSize: 10.5 }}>ID: {effectiveUser?.id}</span>
               </div>
               <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                {tx('已用 {{used}} MB / {{quota}} MB ({{pct}}%)', 'Used {{used}} MB / {{quota}} MB ({{pct}}%)', { used: formatMB(usedBytes), quota: formatMB(quotaBytes), pct: quotaPct })}
+                {quotaUnlimited
+                  ? tx('已用 {{used}} MB / 无限制', 'Used {{used}} MB / Unlimited', { used: formatMB(usedBytes) })
+                  : tx('已用 {{used}} MB / {{quota}} MB ({{pct}}%)', 'Used {{used}} MB / {{quota}} MB ({{pct}}%)', { used: formatMB(usedBytes), quota: formatMB(quotaBytes), pct: quotaPct })}
               </div>
             </div>
           </div>
@@ -655,6 +658,9 @@ export const ResourceVaultPane: React.FC<Props> = ({
           <div className="quota-breakdown-grid" style={{ marginTop: 8 }}>
             <span className="quota-pill"><i className="dot uploads" />uploads {bd.upload_count} {tx('项', 'items')} ({formatBytes(bd.uploads_bytes)})</span>
             <span className="quota-pill"><i className="dot artifacts" />artifacts {bd.artifact_count} {tx('项', 'items')} ({formatBytes(bd.artifacts_bytes)})</span>
+            {(bd.shares_bytes || 0) > 0 && (
+              <span className="quota-pill"><i className="dot books" />{tx('共享映射', 'Shared')} {bd.share_count || 0} {tx('项', 'items')} ({formatBytes(bd.shares_bytes || 0)})</span>
+            )}
             <span className="quota-pill"><i className="dot docs" />{tx('知识库', 'Library')} {bd.doc_count} {tx('篇', 'docs')} ({formatBytes(bd.docs_bytes)})</span>
             <span className="quota-pill"><i className="dot versions" />{tx('历史快照', 'Snapshots')} {bd.version_count} {tx('份', 'vers')} ({formatBytes(bd.versions_bytes)})</span>
           </div>

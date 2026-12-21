@@ -5359,33 +5359,34 @@ const ni = ((Jo = globalThis.__LOGOS_HOST__) == null ? void 0 : Jo["src/componen
 ni.DialogProvider;
 const ci = ni.useDialog;
 var Qo;
-const G = ((Qo = globalThis.__LOGOS_HOST__) == null ? void 0 : Qo["src/i18n"]) || {};
-G.EN_DICT;
-G.I18nProvider;
-G.ZH_CN_DICT;
-G.getCustomLanguagePack;
-G.getStoredLocale;
-G.saveCustomLanguagePack;
-G.saveStoredLocale;
-G.translateKey;
-G.translateText;
-const ri = G.useI18n;
-function eo(y, V, z) {
+const z = ((Qo = globalThis.__LOGOS_HOST__) == null ? void 0 : Qo["src/i18n"]) || {};
+z.EN_DICT;
+z.I18nProvider;
+z.ZH_CN_DICT;
+z.applyLocaleDocumentAttr;
+z.getCustomLanguagePack;
+z.getStoredLocale;
+z.saveCustomLanguagePack;
+z.saveStoredLocale;
+z.translateKey;
+z.translateText;
+const ri = z.useI18n;
+function eo(y, V, _) {
   ii(V, {
     audioUrl: y,
-    lang: z,
-    accent: z === "en-GB" ? "uk" : "us"
+    lang: _,
+    accent: _ === "en-GB" ? "uk" : "us"
   });
 }
 const Xi = ({
   initialWord: y = "",
   onClose: V,
-  onAddWordToDeck: z,
+  onAddWordToDeck: _,
   hasActiveDeck: Ve,
   deckTitle: Xe
 }) => {
   var $e, Fe, Ze, Be, Te, te, ge, le, Se, de, ue, fe, Je, T, Qe, Re;
-  const co = ci(), { tx: p } = ri(), [_, A] = S(y), [r, X] = S(!1), [K, ce] = S(""), [u, Ke] = S(null), [B, re] = S("all"), M = async (l, m) => {
+  const co = ci(), { tx: p } = ri(), [W, A] = S(y), [r, X] = S(!1), [K, ce] = S(""), [u, Ke] = S(null), [B, re] = S("all"), M = async (l, m) => {
     const L = l.trim();
     if (!L) {
       co.toast(p("请输入需要查询的英文词汇或短语", "Please enter a word or phrase to look up"), "warn");
@@ -5409,10 +5410,10 @@ const Xi = ({
     y.trim() && M(y.trim());
   }, [y]);
   const ae = () => {
-    var L, w, b, R, $, v, Q, we, se, j, E, W, ke, xe, ye;
-    if (!u || !z) return;
-    const l = u.summary_cn && u.summary_cn.length > 0 ? u.summary_cn.slice(0, 3).map((h) => `${h.pos ? h.pos + " " : ""}${h.tran}`).join("；") : ((R = (b = (w = (L = u.oxford) == null ? void 0 : L[0]) == null ? void 0 : w.senses) == null ? void 0 : b[0]) == null ? void 0 : R.def_cn) || ((we = (Q = (v = ($ = u.oxford) == null ? void 0 : $[0]) == null ? void 0 : v.senses) == null ? void 0 : Q[0]) == null ? void 0 : we.def_en) || ((ke = (W = (E = (j = (se = u.collins) == null ? void 0 : se.entries) == null ? void 0 : j[0]) == null ? void 0 : E.senses) == null ? void 0 : W[0]) == null ? void 0 : ke.def_text) || "", m = ((xe = u.phonetic) == null ? void 0 : xe.uk_ipa) || ((ye = u.phonetic) == null ? void 0 : ye.us_ipa) || "";
-    z(u.word || u.query, l, m);
+    var L, w, b, R, $, v, Q, we, se, j, E, G, ke, xe, ye;
+    if (!u || !_) return;
+    const l = u.summary_cn && u.summary_cn.length > 0 ? u.summary_cn.slice(0, 3).map((h) => `${h.pos ? h.pos + " " : ""}${h.tran}`).join("；") : ((R = (b = (w = (L = u.oxford) == null ? void 0 : L[0]) == null ? void 0 : w.senses) == null ? void 0 : b[0]) == null ? void 0 : R.def_cn) || ((we = (Q = (v = ($ = u.oxford) == null ? void 0 : $[0]) == null ? void 0 : v.senses) == null ? void 0 : Q[0]) == null ? void 0 : we.def_en) || ((ke = (G = (E = (j = (se = u.collins) == null ? void 0 : se.entries) == null ? void 0 : j[0]) == null ? void 0 : E.senses) == null ? void 0 : G[0]) == null ? void 0 : ke.def_text) || "", m = ((xe = u.phonetic) == null ? void 0 : xe.uk_ipa) || ((ye = u.phonetic) == null ? void 0 : ye.us_ipa) || "";
+    _(u.word || u.query, l, m);
   }, U = Math.min(5, Math.max(0, (($e = u == null ? void 0 : u.collins) == null ? void 0 : $e.star_rating) || 0));
   return /* @__PURE__ */ n("div", { className: "dict-lookup-shell", children: [
     /* @__PURE__ */ n("div", { className: "dict-lookup-header", children: [
@@ -5428,7 +5429,7 @@ const Xi = ({
       {
         className: "dict-search-bar",
         onSubmit: (l) => {
-          l.preventDefault(), M(_);
+          l.preventDefault(), M(W);
         },
         children: [
           /* @__PURE__ */ n("div", { className: "dict-search-input-wrap", children: [
@@ -5438,12 +5439,12 @@ const Xi = ({
               {
                 type: "text",
                 className: "input dict-search-input",
-                value: _,
+                value: W,
                 onChange: (l) => A(l.target.value),
                 placeholder: p("输入英文单词或短语（如 empirical、set、mitigate）…", "Enter English word or phrase (e.g., empirical, mitigate)...")
               }
             ),
-            _ && /* @__PURE__ */ o(
+            W && /* @__PURE__ */ o(
               "button",
               {
                 type: "button",
@@ -5465,7 +5466,7 @@ const Xi = ({
                 type: "button",
                 className: "btn btn-sm",
                 disabled: r,
-                onClick: () => void M(_, { refresh: !0 }),
+                onClick: () => void M(W, { refresh: !0 }),
                 title: p("强制在线刷新最新释义", "Force online refresh"),
                 children: /* @__PURE__ */ o(oi, { size: 13 })
               }
@@ -5476,7 +5477,7 @@ const Xi = ({
                 type: "button",
                 className: "btn btn-sm",
                 disabled: r,
-                onClick: () => void M(_, { refresh: !0, mode: "ai" }),
+                onClick: () => void M(W, { refresh: !0, mode: "ai" }),
                 title: p("使用配置模型生成深度双解解析", "Deep bilingual AI analysis"),
                 children: [
                   /* @__PURE__ */ o(Ge, { size: 13 }),
@@ -5514,7 +5515,7 @@ const Xi = ({
               ))
             ] })
           ] }),
-          Ve && z && /* @__PURE__ */ n(
+          Ve && _ && /* @__PURE__ */ n(
             "button",
             {
               type: "button",
@@ -5961,17 +5962,17 @@ function Wo() {
 const nn = ({
   ownerKey: y = "guest",
   isMobileDevice: V,
-  docs: z,
+  docs: _,
   books: Ve,
   allowArchivedTools: Xe = !1,
   onLoadDocContent: co,
   aiCommand: p,
-  onSendToAssistant: _
+  onSendToAssistant: W
 }) => {
   const A = ci(), { tx: r } = ri(), [X, K] = S(() => _e(y)), [ce, u] = S(() => {
     var i;
     return ((i = _e(y)[0]) == null ? void 0 : i.id) || "";
-  }), [Ke, B] = S(!1), [re, M] = S(""), [ae, U] = S(""), [$e, Fe] = S(""), [Ze, Be] = S(!1), Te = ze(null), [te, ge] = S("plan"), [le, Se] = S(15), [de, ue] = S("dictation"), [fe, Je] = S(!1), [T, Qe] = S(!1), [Re, l] = S(!1), [m, L] = S(!1), [w, b] = S("table"), [R, $] = S(""), [v, Q] = S(() => [r("汉译", "Meaning"), r("词汇", "Word")]), [we, se] = S(0), [j, E] = S([]), [W, ke] = S(""), [xe, ye] = S(""), [h, Y] = S(null), [go, je] = S(""), Pe = ze(""), [So, qe] = S(!1), [Z, Oe] = S(null), x = ze(null), ee = ze(0), [N, ro] = S(null), [ti, li] = S(() => Wo()), di = !!(V ?? ti), [Ye, fo] = S([]), [be, ao] = S(null), [wo, ko] = S([]), [yo, to] = S(!1), [ui, si] = S(""), [Po, Li] = S("");
+  }), [Ke, B] = S(!1), [re, M] = S(""), [ae, U] = S(""), [$e, Fe] = S(""), [Ze, Be] = S(!1), Te = ze(null), [te, ge] = S("plan"), [le, Se] = S(15), [de, ue] = S("dictation"), [fe, Je] = S(!1), [T, Qe] = S(!1), [Re, l] = S(!1), [m, L] = S(!1), [w, b] = S("table"), [R, $] = S(""), [v, Q] = S(() => [r("汉译", "Meaning"), r("词汇", "Word")]), [we, se] = S(0), [j, E] = S([]), [G, ke] = S(""), [xe, ye] = S(""), [h, Y] = S(null), [go, je] = S(""), Pe = ze(""), [So, qe] = S(!1), [Z, Oe] = S(null), x = ze(null), ee = ze(0), [N, ro] = S(null), [ti, li] = S(() => Wo()), di = !!(V ?? ti), [Ye, fo] = S([]), [be, ao] = S(null), [wo, ko] = S([]), [yo, to] = S(!1), [ui, si] = S(""), [Po, Li] = S("");
   ie(() => {
     const i = () => li(Wo());
     return window.addEventListener("resize", i), () => {
@@ -6000,8 +6001,8 @@ const nn = ({
     () => X.find((i) => i.id === ce) || X[0] || null,
     [X, ce]
   ), Do = Ee(
-    () => Xe ? z : z.filter((i) => !Ki(i, Ve)),
-    [z, Ve, Xe]
+    () => Xe ? _ : _.filter((i) => !Ki(i, Ve)),
+    [_, Ve, Xe]
   ), De = (i, c) => {
     K((t) => {
       const a = t.map((d) => d.id === i ? c(d) : d);
@@ -6041,15 +6042,15 @@ const nn = ({
       learningCount: g,
       schedule7Days: Me
     };
-  }, [I]), Ae = Ee(() => ae.trim() ? he(ae) : null, [ae]), lo = Ee(() => W.trim() ? he(W) : null, [W]), Ii = (i) => {
+  }, [I]), Ae = Ee(() => ae.trim() ? he(ae) : null, [ae]), lo = Ee(() => G.trim() ? he(G) : null, [G]), Ii = (i) => {
     $(i.title), Q([...i.headers]), se(i.meaningColIdx || 0), E(i.cards.map((c) => ({ ...c, infoCols: [...c.infoCols] }))), ke(Eo(i.headers, i.cards)), ye(""), b("table"), B(!1), l(!1), L(!0);
   }, Ao = (i) => {
     if (i !== w)
       if (i === "text")
         ke(Eo(v, j)), b("text");
       else {
-        const c = he(W);
-        (c.cards.length > 0 || !W.trim()) && c.headers.length >= 2 && (Q(c.headers), se(c.meaningColIdx), E(c.cards)), b("table");
+        const c = he(G);
+        (c.cards.length > 0 || !G.trim()) && c.headers.length >= 2 && (Q(c.headers), se(c.meaningColIdx), E(c.cards)), b("table");
       }
   }, hi = () => {
     const i = Math.max(0, v.length - 1), c = [...v];
@@ -6068,7 +6069,7 @@ const nn = ({
     if (!I) return;
     let i = v, c = we, t = j;
     if (w === "text") {
-      const d = he(W);
+      const d = he(G);
       if (d.cards.length === 0) {
         A.toast(r("批量文本中未识别到有效的双列或多列词汇行（每行至少 2 列，最后一列为词汇）", "No valid multi-column word rows found (at least 2 columns per row, word in last column)"), "warn");
         return;
@@ -6470,7 +6471,7 @@ const nn = ({
                 ]
               }
             ),
-            t.length > 0 && _ && /* @__PURE__ */ n(
+            t.length > 0 && W && /* @__PURE__ */ n(
               "button",
               {
                 type: "button",
@@ -6478,7 +6479,7 @@ const nn = ({
                 onClick: () => {
                   const d = t.map((C) => `- ${C.word}（${C.infoCols[I.meaningColIdx || 0] || C.infoCols.join(" · ")}）`).join(`
 `);
-                  T && ve(!1), _(
+                  T && ve(!1), W(
                     `我在记忆词表《${I.title}》本轮练习中错记了以下 ${t.length} 个词汇，请为我梳理词根词缀或高效助记法，并可根据需要帮我安排一轮错词专项练习：
 ${d}`
                   );
@@ -6708,12 +6709,12 @@ ${d}`
             r("词", "words")
           ] }) }),
           /* @__PURE__ */ n("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" }, children: [
-            _ && /* @__PURE__ */ n(
+            W && /* @__PURE__ */ n(
               "button",
               {
                 type: "button",
                 className: "btn btn-sm",
-                onClick: () => _(
+                onClick: () => W(
                   I ? `请查看我的记忆词表（当前词表《${I.title}》，共 ${I.cards.length} 词）。帮我分析学习进度、生成新的多列词汇表（如需要可先询问我主题和每日计划量），或帮我启动今日记忆练习。` : "请用记忆工具为我生成一份多列词汇表并制定多天记忆计划（请先询问我目标语言、主题和每日词数）。"
                 ),
                 title: r("让 Logos AI 助手帮你生成多列词表、调整记忆曲线或分析错词", "Ask AI to generate word lists or adjust study plan"),
@@ -7145,7 +7146,7 @@ ${d}`
               {
                 className: "textarea mono",
                 rows: 9,
-                value: W,
+                value: G,
                 onChange: (i) => ke(i.target.value)
               }
             )

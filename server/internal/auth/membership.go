@@ -53,6 +53,7 @@ type MembershipStatus struct {
 	CurrentTier MembershipTierDef    `json:"current_tier"`
 	Stats       MembershipStats      `json:"stats"`
 	Tiers       []MembershipTierInfo `json:"tiers"`
+	IsUnlimited bool                 `json:"is_unlimited,omitempty"`
 }
 
 var AllMembershipTiers = []MembershipTierDef{
@@ -62,7 +63,7 @@ var AllMembershipTiers = []MembershipTierDef{
 		NameZh:         "启蒙",
 		NameEn:         "Arche",
 		FullName:       "启蒙（Arche）",
-		StorageBytes:   64 * 1024 * 1024,
+		StorageBytes:   128 * 1024 * 1024,
 		DailyToolLimit: 500,
 		UnlockRule:     "登录后自动解锁",
 	},
@@ -72,7 +73,7 @@ var AllMembershipTiers = []MembershipTierDef{
 		NameZh:         "博学",
 		NameEn:         "Paideia",
 		FullName:       "博学（Paideia）",
-		StorageBytes:   128 * 1024 * 1024,
+		StorageBytes:   256 * 1024 * 1024,
 		DailyToolLimit: 1000,
 		UnlockRule:     "累计登录满 3 天解锁",
 	},
@@ -82,7 +83,7 @@ var AllMembershipTiers = []MembershipTierDef{
 		NameZh:                    "明辨",
 		NameEn:                    "Dianoia",
 		FullName:                  "明辨（Dianoia）",
-		StorageBytes:              256 * 1024 * 1024,
+		StorageBytes:              512 * 1024 * 1024,
 		DailyToolLimit:            2000,
 		OfficialAIQuotaMultiplier: 1,
 		UnlockRule:                "累计登录满 7 天解锁",
@@ -93,7 +94,7 @@ var AllMembershipTiers = []MembershipTierDef{
 		NameZh:                    "哲思",
 		NameEn:                    "Noesis",
 		FullName:                  "哲思（Noesis）",
-		StorageBytes:              512 * 1024 * 1024,
+		StorageBytes:              1024 * 1024 * 1024,
 		DailyToolLimit:            5000,
 		OfficialAIQuotaMultiplier: 2,
 		UnlockRule:                "审核共享满 3 本书籍或 10 篇文档解锁",
@@ -104,7 +105,7 @@ var AllMembershipTiers = []MembershipTierDef{
 		NameZh:                    "笃行",
 		NameEn:                    "Ergon",
 		FullName:                  "笃行（Ergon）",
-		StorageBytes:              1024 * 1024 * 1024,
+		StorageBytes:              2048 * 1024 * 1024,
 		DailyToolLimit:            -1,
 		OfficialAIQuotaMultiplier: 5,
 		UnlockRule:                "审核共享满 5 本书籍或 20 篇文档解锁",
@@ -252,9 +253,9 @@ func (s *Service) computeAndSyncMembership(uid string) (*MembershipStatus, error
 	targetQuota := status.CurrentTier.StorageBytes
 
 	// Preserve an explicit sub-64MB quota on base Arche users (e.g. unit test fixtures),
-	// while ensuring all standard users and unlocked higher tiers get their exact tier storage.
+	// while auto-upgrading legacy 64MB defaults and unlocked higher tiers to their exact tier storage.
 	effectiveQuota := targetQuota
-	if targetTier == TierArche && existingQuota > 0 && existingQuota < DefaultQuotaBytes {
+	if targetTier == TierArche && existingQuota > 0 && existingQuota < 64*1024*1024 {
 		effectiveQuota = existingQuota
 	}
 
@@ -384,6 +385,15 @@ func (s *Service) CheckAndConsumeToolCallOnDay(uid, toolID, dayDate string) erro
 	_ = s.store.DB.QueryRow(`
 		SELECT COALESCE(calls_count, 0) FROM user_daily_tool_usage WHERE user_id = ? AND day_date = ?
 	`, uid, dayDate).Scan(&usedToday)
+
+	if s.isUserUnlimited(uid) {
+		_, err = s.store.DB.Exec(`
+			INSERT INTO user_daily_tool_usage (user_id, day_date, calls_count)
+			VALUES (?, ?, 1)
+			ON CONFLICT(user_id, day_date) DO UPDATE SET calls_count = calls_count + 1
+		`, uid, dayDate)
+		return err
+	}
 
 	limit := status.CurrentTier.DailyToolLimit
 	if limit > 0 && usedToday >= limit {

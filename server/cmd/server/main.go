@@ -26,6 +26,7 @@ import (
 	"logos-server/internal/runtimecfg"
 	"logos-server/internal/scheduler"
 	"logos-server/internal/share"
+	"logos-server/internal/storage"
 	"logos-server/internal/tools"
 )
 
@@ -81,6 +82,17 @@ func main() {
 		log.Fatalf("init auth service failed: %v", err)
 	}
 
+	objStore, err := storage.NewFromConfig(cfg)
+	if err != nil {
+		log.Fatalf("init object storage failed: %v", err)
+	}
+	authSvc.SetObjectStore(objStore)
+	if objStore.Enabled() {
+		log.Printf("[Logos] 对象存储已启用: Aliyun OSS (bucket=%s, prefix=%s)", objStore.Bucket(), objStore.Prefix())
+	} else {
+		log.Printf("[Logos] 对象存储未配置 OSS，当前使用本地文件系统模式")
+	}
+
 	bus := api.NewBroadcaster()
 	kbMgr, err := kb.NewManager(store, cfg, bus.Publish)
 	if err != nil {
@@ -108,6 +120,7 @@ func main() {
 	docConvTool := tools.NewDocConverterTool(cfg, pyWorker, pdfExporter, diagTool)
 	docConvTool.SetRegistry(reg)
 	docConvTool.SetLockManager(authSvc.LockManager())
+	docConvTool.SetObjectStore(objStore)
 	diagTool.SetRegistry(reg)
 	imgDiagTool.SetRegistry(reg)
 	imgDiagTool.SetLockManager(authSvc.LockManager())
@@ -180,6 +193,7 @@ func main() {
 	})
 
 	shareMgr := share.NewManager(store, cfg, kbMgr, authSvc, bus.Publish)
+	shareMgr.SetObjectStore(objStore)
 	_ = shareMgr.EnsureShareAPIToken()
 	if _, err := shareMgr.EnsureOfficialDocsCollection(); err != nil {
 		log.Printf("[share] warning: ensure official docs collection: %v", err)

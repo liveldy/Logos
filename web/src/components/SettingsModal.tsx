@@ -66,6 +66,7 @@ import {
 import { ModelRoutePicker } from './ModelRoutePicker';
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { EN_DICT, LocaleChoice, useI18n, ZH_CN_DICT } from '../i18n';
+import { MN_MONG_DICT } from '../i18n/mn_mong';
 import { taskStatus } from '../utils/taskStatus';
 import { ttsPlayer } from '../utils/ttsPlayer';
 import { CustomSelect } from './CustomSelect';
@@ -145,6 +146,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     used_tokens: number;
     remaining_tokens: number;
     requests_today: number;
+    is_unlimited?: boolean;
     day_date: string;
     message?: string;
   } | null>(null);
@@ -897,7 +899,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     const tpl = {
       name: 'Custom Language',
       author: '',
-      strings: lang === 'en' ? { ...EN_DICT } : { ...ZH_CN_DICT },
+      strings: lang === 'en' ? { ...EN_DICT } : lang === 'mn-Mong' ? { ...MN_MONG_DICT } : { ...ZH_CN_DICT },
     };
     void saveTextToDevice(
       JSON.stringify(tpl, null, 2),
@@ -1148,6 +1150,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                 >
                   <option value="zh-CN">{t('settings.lang.zh')}</option>
                   <option value="en">{t('settings.lang.en')}</option>
+                  <option value="mn-Mong">{t('settings.lang.mn')}</option>
                   {customPack && (
                     <option value="custom">
                       {t('settings.lang.custom')} ({customPack.name})
@@ -1482,14 +1485,20 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                     <div>
                       {tx('当前等级：', 'Tier: ')}<strong>{officialAI.tier_name || officialAI.tier_id}</strong>
                       {' · '}
-                      {officialAI.multiplier > 0
+                      {officialAI.is_unlimited
+                        ? tx('管理员无限制额度', 'Admin unlimited quota')
+                        : officialAI.multiplier > 0
                         ? tx(
                             `每日 ${officialAI.multiplier} 倍额度`,
                             `${officialAI.multiplier}× daily quota`,
                           )
                         : tx('需解锁「明辨」及以上等级后使用', 'Requires Dianoia tier or above')}
                     </div>
-                    {officialAI.multiplier > 0 && (() => {
+                    {officialAI.is_unlimited ? (
+                      <div style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 600 }}>
+                        {tx(`今日（${officialAI.day_date}）无额度上限`, `Today (${officialAI.day_date}): Unlimited`)}
+                      </div>
+                    ) : officialAI.multiplier > 0 && (() => {
                       const pct = officialAI.daily_limit_tokens > 0
                         ? Math.max(0, Math.min(100, Math.round((officialAI.remaining_tokens * 100) / officialAI.daily_limit_tokens)))
                         : 0;

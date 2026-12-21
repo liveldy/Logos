@@ -81,8 +81,8 @@ func previewOpenFileHookProc(hdlg uintptr, msg uint32, _ uintptr, _ uintptr) uin
 
 func buildWin32PreviewFilter() []uint16 {
 	pairs := []string{
-		"支持预览的文件 (*.pdf;*.doc;*.docx;*.ppt;*.pptx;*.xls;*.xlsx;*.md;*.txt;*.png;*.jpg;*.mp3;*.mp4)",
-		"*.pdf;*.doc;*.docx;*.ppt;*.pptx;*.xls;*.xlsx;*.md;*.markdown;*.txt;*.csv;*.json;*.log;*.yaml;*.yml;*.xml;*.tex;*.png;*.jpg;*.jpeg;*.webp;*.svg;*.gif;*.mp3;*.mp4",
+		"支持的文件 (*.pdf;*.doc;*.docx;*.ppt;*.pptx;*.xls;*.xlsx;*.md;*.txt;*.png;*.jpg;*.bmp;*.mp3;*.mp4)",
+		"*.pdf;*.doc;*.docx;*.ppt;*.pptx;*.xls;*.xlsx;*.md;*.markdown;*.txt;*.csv;*.json;*.log;*.yaml;*.yml;*.xml;*.tex;*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.svg;*.gif;*.mp3;*.mp4",
 		"所有文件 (*.*)",
 		"*.*",
 	}
@@ -111,6 +111,20 @@ func detectPreviewMimeType(filePath string) string {
 		return "image/webp"
 	case ".gif":
 		return "image/gif"
+	case ".bmp":
+		return "image/bmp"
+	case ".doc":
+		return "application/msword"
+	case ".docx":
+		return "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+	case ".ppt":
+		return "application/vnd.ms-powerpoint"
+	case ".pptx":
+		return "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+	case ".xls":
+		return "application/vnd.ms-excel"
+	case ".xlsx":
+		return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 	case ".mp3":
 		return "audio/mpeg"
 	case ".mp4":

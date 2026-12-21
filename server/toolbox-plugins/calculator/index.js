@@ -291,7 +291,7 @@ function ZS(i) {
 function HS(i) {
   return i === void 0;
 }
-function la(i) {
+function ca(i) {
   return i && i.isAccessorNode === !0 && i.constructor.prototype.isNode === !0 || !1;
 }
 function hi(i) {
@@ -330,7 +330,7 @@ function ml(i) {
 function sn(i) {
   return i && i.isOperatorNode === !0 && i.constructor.prototype.isNode === !0 || !1;
 }
-function ca(i) {
+function fa(i) {
   return i && i.isParenthesisNode === !0 && i.constructor.prototype.isNode === !0 || !1;
 }
 function KS(i) {
@@ -1651,7 +1651,7 @@ var aA = function() {
     },
     {
       name: "AccessorNode",
-      test: la
+      test: ca
     },
     {
       name: "ArrayNode",
@@ -1699,7 +1699,7 @@ var aA = function() {
     },
     {
       name: "ParenthesisNode",
-      test: ca
+      test: fa
     },
     {
       name: "RangeNode",
@@ -2104,7 +2104,7 @@ ut.hyperbolicTangent = ut.tanh = function() {
 };
 ut.inverseCosine = ut.acos = function() {
   var i = this, s = i.constructor, f = i.abs().cmp(1), c = s.precision, m = s.rounding;
-  return f !== -1 ? f === 0 ? i.isNeg() ? ua(s, c, m) : new s(0) : new s(NaN) : i.isZero() ? ua(s, c + 4, m).times(0.5) : (s.precision = c + 6, s.rounding = 1, i = new s(1).minus(i).div(i.plus(1)).sqrt().atan(), s.precision = c, s.rounding = m, i.times(2));
+  return f !== -1 ? f === 0 ? i.isNeg() ? la(s, c, m) : new s(0) : new s(NaN) : i.isZero() ? la(s, c + 4, m).times(0.5) : (s.precision = c + 6, s.rounding = 1, i = new s(1).minus(i).div(i.plus(1)).sqrt().atan(), s.precision = c, s.rounding = m, i.times(2));
 };
 ut.inverseHyperbolicCosine = ut.acosh = function() {
   var i, s, f = this, c = f.constructor;
@@ -2120,7 +2120,7 @@ ut.inverseHyperbolicTangent = ut.atanh = function() {
 };
 ut.inverseSine = ut.asin = function() {
   var i, s, f, c, m = this, p = m.constructor;
-  return m.isZero() ? new p(m) : (s = m.abs().cmp(1), f = p.precision, c = p.rounding, s !== -1 ? s === 0 ? (i = ua(p, f + 4, c).times(0.5), i.s = m.s, i) : new p(NaN) : (p.precision = f + 6, p.rounding = 1, m = m.div(new p(1).minus(m.times(m)).sqrt().plus(1)).atan(), p.precision = f, p.rounding = c, m.times(2)));
+  return m.isZero() ? new p(m) : (s = m.abs().cmp(1), f = p.precision, c = p.rounding, s !== -1 ? s === 0 ? (i = la(p, f + 4, c).times(0.5), i.s = m.s, i) : new p(NaN) : (p.precision = f + 6, p.rounding = 1, m = m.div(new p(1).minus(m.times(m)).sqrt().plus(1)).atan(), p.precision = f, p.rounding = c, m.times(2)));
 };
 ut.inverseTangent = ut.atan = function() {
   var i, s, f, c, m, p, g, h, b, v = this, w = v.constructor, S = w.precision, C = w.rounding;
@@ -2128,11 +2128,11 @@ ut.inverseTangent = ut.atan = function() {
     if (v.isZero())
       return new w(v);
     if (v.abs().eq(1) && S + 4 <= jd)
-      return g = ua(w, S + 4, C).times(0.25), g.s = v.s, g;
+      return g = la(w, S + 4, C).times(0.25), g.s = v.s, g;
   } else {
     if (!v.s) return new w(NaN);
     if (S + 4 <= jd)
-      return g = ua(w, S + 4, C).times(0.5), g.s = v.s, g;
+      return g = la(w, S + 4, C).times(0.5), g.s = v.s, g;
   }
   for (w.precision = h = S + 10, w.rounding = 1, f = Math.min(28, h / zt + 2 | 0), i = f; i; --i) v = v.div(v.times(v).plus(1).sqrt().plus(1));
   for (Yt = !1, s = Math.ceil(h / zt), c = 1, b = v.times(v), g = new w(v), m = v; i !== -1; )
@@ -2312,11 +2312,11 @@ ut.toDecimalPlaces = ut.toDP = function(i, s) {
 };
 ut.toExponential = function(i, s) {
   var f, c = this, m = c.constructor;
-  return i === void 0 ? f = fa(c, !0) : (fi(i, 0, lo), s === void 0 ? s = m.rounding : fi(s, 0, 8), c = Rt(new m(c), i + 1, s), f = fa(c, !0, i + 1)), c.isNeg() && !c.isZero() ? "-" + f : f;
+  return i === void 0 ? f = ma(c, !0) : (fi(i, 0, lo), s === void 0 ? s = m.rounding : fi(s, 0, 8), c = Rt(new m(c), i + 1, s), f = ma(c, !0, i + 1)), c.isNeg() && !c.isZero() ? "-" + f : f;
 };
 ut.toFixed = function(i, s) {
   var f, c, m = this, p = m.constructor;
-  return i === void 0 ? f = fa(m) : (fi(i, 0, lo), s === void 0 ? s = p.rounding : fi(s, 0, 8), c = Rt(new p(m), i + m.e + 1, s), f = fa(c, !1, i + c.e + 1)), m.isNeg() && !m.isZero() ? "-" + f : f;
+  return i === void 0 ? f = ma(m) : (fi(i, 0, lo), s === void 0 ? s = p.rounding : fi(s, 0, 8), c = Rt(new p(m), i + m.e + 1, s), f = ma(c, !1, i + c.e + 1)), m.isNeg() && !m.isZero() ? "-" + f : f;
 };
 ut.toFraction = function(i) {
   var s, f, c, m, p, g, h, b, v, w, S, C, E = this, I = E.d, B = E.constructor;
@@ -2368,21 +2368,21 @@ ut.toPower = ut.pow = function(i) {
 };
 ut.toPrecision = function(i, s) {
   var f, c = this, m = c.constructor;
-  return i === void 0 ? f = fa(c, c.e <= m.toExpNeg || c.e >= m.toExpPos) : (fi(i, 1, lo), s === void 0 ? s = m.rounding : fi(s, 0, 8), c = Rt(new m(c), i, s), f = fa(c, i <= c.e || c.e <= m.toExpNeg, i)), c.isNeg() && !c.isZero() ? "-" + f : f;
+  return i === void 0 ? f = ma(c, c.e <= m.toExpNeg || c.e >= m.toExpPos) : (fi(i, 1, lo), s === void 0 ? s = m.rounding : fi(s, 0, 8), c = Rt(new m(c), i, s), f = ma(c, i <= c.e || c.e <= m.toExpNeg, i)), c.isNeg() && !c.isZero() ? "-" + f : f;
 };
 ut.toSignificantDigits = ut.toSD = function(i, s) {
   var f = this, c = f.constructor;
   return i === void 0 ? (i = c.precision, s = c.rounding) : (fi(i, 1, lo), s === void 0 ? s = c.rounding : fi(s, 0, 8)), Rt(new c(f), i, s);
 };
 ut.toString = function() {
-  var i = this, s = i.constructor, f = fa(i, i.e <= s.toExpNeg || i.e >= s.toExpPos);
+  var i = this, s = i.constructor, f = ma(i, i.e <= s.toExpNeg || i.e >= s.toExpPos);
   return i.isNeg() && !i.isZero() ? "-" + f : f;
 };
 ut.truncated = ut.trunc = function() {
   return Rt(new this.constructor(this), this.e + 1, 1);
 };
 ut.valueOf = ut.toJSON = function() {
-  var i = this, s = i.constructor, f = fa(i, i.e <= s.toExpNeg || i.e >= s.toExpPos);
+  var i = this, s = i.constructor, f = ma(i, i.e <= s.toExpNeg || i.e >= s.toExpPos);
   return i.isNeg() ? "-" + f : f;
 };
 function qn(i) {
@@ -2519,7 +2519,7 @@ function Rt(i, s, f, c) {
   }
   return Yt && (i.e > E.maxE ? (i.d = null, i.e = NaN) : i.e < E.minE && (i.e = 0, i.d = [0])), i;
 }
-function fa(i, s, f) {
+function ma(i, s, f) {
   if (!i.isFinite()) return dA(i);
   var c, m = i.e, p = qn(i.d), g = p.length;
   return s ? (f && (c = f - g) > 0 ? p = p.charAt(0) + "." + p.slice(1) + Qa(c) : g > 1 && (p = p.charAt(0) + "." + p.slice(1)), p = p + (i.e < 0 ? "e" : "e+") + i.e) : m < 0 ? (p = "0." + Qa(-m - 1) + p, f && (c = f - g) > 0 && (p += Qa(c))) : m >= g ? (p += Qa(m + 1 - g), f && (c = f - m - 1) > 0 && (p = p + "." + Qa(c))) : ((c = m + 1) < g && (p = p.slice(0, c) + "." + p.slice(c)), f && (c = f - g) > 0 && (m + 1 === g && (p += "."), p += Qa(c))), p;
@@ -2534,7 +2534,7 @@ function yf(i, s, f) {
     throw Yt = !0, f && (i.precision = f), Error(sA);
   return Rt(new i(hf), s, 1, !0);
 }
-function ua(i, s, f) {
+function la(i, s, f) {
   if (s > jd) throw Error(sA);
   return Rt(new i(vf), s, f, !0);
 }
@@ -2677,7 +2677,7 @@ function Vf(i, s) {
   return f;
 }
 function gA(i, s) {
-  var f, c = s.s < 0, m = ua(i, i.precision, 1), p = m.times(0.5);
+  var f, c = s.s < 0, m = la(i, i.precision, 1), p = m.times(0.5);
   if (s = s.abs(), s.lte(p))
     return La = c ? 4 : 1, s;
   if (f = s.divToInt(m), f.isZero())
@@ -2694,7 +2694,7 @@ function xg(i, s, f, c) {
   if (I ? (fi(f, 1, lo), c === void 0 ? c = E.rounding : fi(c, 0, 8)) : (f = E.precision, c = E.rounding), !i.isFinite())
     w = dA(i);
   else {
-    for (w = fa(i), g = w.indexOf("."), I ? (m = 2, s == 16 ? f = f * 4 - 3 : s == 8 && (f = f * 3 - 2)) : m = s, g >= 0 && (w = w.replace(".", ""), C = new E(1), C.e = w.length - g, C.d = af(fa(C), 10, m), C.e = C.d.length), S = af(w, 10, m), p = b = S.length; S[--b] == 0; ) S.pop();
+    for (w = ma(i), g = w.indexOf("."), I ? (m = 2, s == 16 ? f = f * 4 - 3 : s == 8 && (f = f * 3 - 2)) : m = s, g >= 0 && (w = w.replace(".", ""), C = new E(1), C.e = w.length - g, C.d = af(ma(C), 10, m), C.e = C.d.length), S = af(w, 10, m), p = b = S.length; S[--b] == 0; ) S.pop();
     if (!S[0])
       w = I ? "0p+0" : "0";
     else {
@@ -2753,7 +2753,7 @@ function CD(i) {
 function ED(i, s) {
   i = new this(i), s = new this(s);
   var f, c = this.precision, m = this.rounding, p = c + 4;
-  return !i.s || !s.s ? f = new this(NaN) : !i.d && !s.d ? (f = ua(this, p, 1).times(s.s > 0 ? 0.25 : 0.75), f.s = i.s) : !s.d || i.isZero() ? (f = s.s < 0 ? ua(this, c, m) : new this(0), f.s = i.s) : !i.d || s.isZero() ? (f = ua(this, p, 1).times(0.5), f.s = i.s) : s.s < 0 ? (this.precision = p, this.rounding = 1, f = this.atan(Vr(i, s, p, 1)), s = ua(this, p, 1), this.precision = c, this.rounding = m, f = i.s < 0 ? f.minus(s) : f.plus(s)) : f = this.atan(Vr(i, s, p, 1)), f;
+  return !i.s || !s.s ? f = new this(NaN) : !i.d && !s.d ? (f = la(this, p, 1).times(s.s > 0 ? 0.25 : 0.75), f.s = i.s) : !s.d || i.isZero() ? (f = s.s < 0 ? la(this, c, m) : new this(0), f.s = i.s) : !i.d || s.isZero() ? (f = la(this, p, 1).times(0.5), f.s = i.s) : s.s < 0 ? (this.precision = p, this.rounding = 1, f = this.atan(Vr(i, s, p, 1)), s = la(this, p, 1), this.precision = c, this.rounding = m, f = i.s < 0 ? f.minus(s) : f.plus(s)) : f = this.atan(Vr(i, s, p, 1)), f;
 }
 function MD(i) {
   return new this(i).cbrt();
@@ -7398,7 +7398,7 @@ var db = "addScalar", cF = ["typed"], fF = /* @__PURE__ */ ve(db, cF, (i) => {
     "number | Complex | Fraction | BigNumber, Array": s.referToSelf((E) => (I, B) => w(m(B), I, E, !0).valueOf()),
     "number | Complex | Fraction | BigNumber, Matrix": s.referToSelf((E) => (I, B) => p(I) ? g(B.size(), B.storage()) : B.storage() === "dense" ? w(B, I, E, !0) : v(B, I, E, !0))
   });
-}), kF = "matAlgo02xDS0", UF = ["typed"], ma = /* @__PURE__ */ ve(kF, UF, (i) => {
+}), kF = "matAlgo02xDS0", UF = ["typed"], pa = /* @__PURE__ */ ve(kF, UF, (i) => {
   var s = i.typed;
   return function(c, m, p, g) {
     var h = c._data, b = c._size, v = c._datatype || c.getDataType(), w = m._values, S = m._index, C = m._ptr, E = m._size, I = m._datatype || m._data === void 0 ? m._datatype : m.getDataType();
@@ -7564,7 +7564,7 @@ var KF = "matrixAlgorithmSuite", jF = ["typed", "matrix"], $r = /* @__PURE__ */ 
     isZero: p,
     zeros: g,
     DenseMatrix: h
-  }), v = ma({
+  }), v = pa({
     typed: s
   }), w = Tn({
     typed: s
@@ -7723,7 +7723,7 @@ var eP = /* @__PURE__ */ ve(xb, YF, (i) => {
     });
   };
 }), Ab = "lcm", nP = ["typed", "matrix"], iP = /* @__PURE__ */ ve(Ab, nP, (i) => {
-  var s = i.typed, f = i.matrix, c = ma({
+  var s = i.typed, f = i.matrix, c = pa({
     typed: s
   }), m = Wf({
     typed: s
@@ -8136,7 +8136,7 @@ var Nb = "log10", aP = ["typed", "config", "Complex"], oP = Nf(16), sP = /* @__P
 }), Mb = "nthRoot", vP = ["typed", "matrix", "BigNumber"], yP = /* @__PURE__ */ ve(Mb, vP, (i) => {
   var s = i.typed, f = i.matrix, c = i.BigNumber, m = Ys({
     typed: s
-  }), p = ma({
+  }), p = pa({
     typed: s
   }), g = Wf({
     typed: s
@@ -8397,7 +8397,7 @@ var Nb = "log10", aP = ["typed", "config", "Complex"], oP = Nf(16), sP = /* @__P
     });
   };
 }), Tb = "dotMultiply", RP = ["typed", "matrix", "multiplyScalar"], qP = /* @__PURE__ */ ve(Tb, RP, (i) => {
-  var s = i.typed, f = i.matrix, c = i.multiplyScalar, m = ma({
+  var s = i.typed, f = i.matrix, c = i.multiplyScalar, m = pa({
     typed: s
   }), p = xN({
     typed: s
@@ -8539,7 +8539,7 @@ function VP(i, s) {
   return i.isNaN() || s.isNaN() || s.isNegative() && !s.isZero() ? new f(NaN) : i.isZero() || s.isZero() ? i : s.isFinite() ? s.lt(55) ? i.div(Math.pow(2, s.toNumber()) + "").floor() : i.div(new f(2).pow(s)).floor() : i.isNegative() ? new f(-1) : i.isFinite() ? new f(0) : new f(NaN);
 }
 var Ob = "bitAnd", _P = ["typed", "matrix"], SN = /* @__PURE__ */ ve(Ob, _P, (i) => {
-  var s = i.typed, f = i.matrix, c = ma({
+  var s = i.typed, f = i.matrix, c = pa({
     typed: s
   }), m = Wf({
     typed: s
@@ -8623,7 +8623,7 @@ var Ob = "bitAnd", _P = ["typed", "matrix"], SN = /* @__PURE__ */ ve(Ob, _P, (i)
     DS: m,
     Ss: g
   }));
-}), KP = "matAlgo07xSSf", jP = ["typed", "SparseMatrix"], pa = /* @__PURE__ */ ve(KP, jP, (i) => {
+}), KP = "matAlgo07xSSf", jP = ["typed", "SparseMatrix"], da = /* @__PURE__ */ ve(KP, jP, (i) => {
   var s = i.typed, f = i.SparseMatrix;
   return function(p, g, h) {
     var b = p._size, v = p._datatype || p._data === void 0 ? p._datatype : p.getDataType(), w = g._size, S = g._datatype || g._data === void 0 ? g._datatype : g.getDataType();
@@ -8659,7 +8659,7 @@ var Ob = "bitAnd", _P = ["typed", "matrix"], SN = /* @__PURE__ */ ve(Ob, _P, (i)
 }), qb = "bitXor", JP = ["typed", "matrix", "DenseMatrix", "SparseMatrix"], YP = /* @__PURE__ */ ve(qb, JP, (i) => {
   var s = i.typed, f = i.matrix, c = i.DenseMatrix, m = i.SparseMatrix, p = Tn({
     typed: s
-  }), g = pa({
+  }), g = da({
     typed: s,
     SparseMatrix: m
   }), h = pn({
@@ -8793,7 +8793,7 @@ var Ob = "bitAnd", _P = ["typed", "matrix"], SN = /* @__PURE__ */ ve(Ob, _P, (i)
 }), Hb = "xor", fT = ["typed", "matrix", "DenseMatrix", "SparseMatrix"], mT = /* @__PURE__ */ ve(Hb, fT, (i) => {
   var s = i.typed, f = i.matrix, c = i.DenseMatrix, m = i.SparseMatrix, p = Tn({
     typed: s
-  }), g = pa({
+  }), g = da({
     typed: s,
     SparseMatrix: m
   }), h = pn({
@@ -10594,7 +10594,7 @@ var Mw = "to", $4 = ["typed", "matrix"], z4 = /* @__PURE__ */ ve(Mw, $4, (i) => 
 }), Rw = "dotPow", uO = ["typed", "matrix", "pow", "DenseMatrix", "SparseMatrix"], lO = /* @__PURE__ */ ve(Rw, uO, (i) => {
   var s = i.typed, f = i.matrix, c = i.pow, m = i.DenseMatrix, p = i.SparseMatrix, g = Tn({
     typed: s
-  }), h = pa({
+  }), h = da({
     typed: s,
     SparseMatrix: p
   }), b = pn({
@@ -10615,11 +10615,11 @@ var Mw = "to", $4 = ["typed", "matrix"], z4 = /* @__PURE__ */ ve(Mw, $4, (i) => 
     sS: b
   }));
 }), qw = "dotDivide", cO = ["typed", "matrix", "divideScalar", "DenseMatrix", "SparseMatrix"], fO = /* @__PURE__ */ ve(qw, cO, (i) => {
-  var s = i.typed, f = i.matrix, c = i.divideScalar, m = i.DenseMatrix, p = i.SparseMatrix, g = ma({
+  var s = i.typed, f = i.matrix, c = i.divideScalar, m = i.DenseMatrix, p = i.SparseMatrix, g = pa({
     typed: s
   }), h = Tn({
     typed: s
-  }), b = pa({
+  }), b = da({
     typed: s,
     SparseMatrix: p
   }), v = pn({
@@ -11041,7 +11041,7 @@ var kw = "lsolve", mO = ["typed", "matrix", "divideScalar", "multiplyScalar", "s
 }), Vw = "leftShift", SO = ["typed", "matrix", "isZero", "zeros", "DenseMatrix"], AO = /* @__PURE__ */ ve(Vw, SO, (i) => {
   var s = i.typed, f = i.matrix, c = i.isZero, m = i.zeros, p = i.DenseMatrix, g = Ys({
     typed: s
-  }), h = ma({
+  }), h = pa({
     typed: s
   }), b = $N({
     typed: s
@@ -11074,7 +11074,7 @@ var kw = "lsolve", mO = ["typed", "matrix", "divideScalar", "multiplyScalar", "s
 }), _w = "rightArithShift", NO = ["typed", "matrix", "isZero", "zeros", "DenseMatrix"], CO = /* @__PURE__ */ ve(_w, NO, (i) => {
   var s = i.typed, f = i.matrix, c = i.isZero, m = i.zeros, p = i.DenseMatrix, g = Ys({
     typed: s
-  }), h = ma({
+  }), h = pa({
     typed: s
   }), b = $N({
     typed: s
@@ -11105,7 +11105,7 @@ var kw = "lsolve", mO = ["typed", "matrix", "divideScalar", "multiplyScalar", "s
     SD: h
   }));
 }), Zw = "rightLogShift", EO = ["typed", "matrix", "isZero", "zeros", "DenseMatrix"], MO = /* @__PURE__ */ ve(Zw, EO, (i) => {
-  var s = i.typed, f = i.matrix, c = i.isZero, m = i.zeros, p = i.DenseMatrix, g = ma({
+  var s = i.typed, f = i.matrix, c = i.isZero, m = i.zeros, p = i.DenseMatrix, g = pa({
     typed: s
   }), h = Tn({
     typed: s
@@ -11142,7 +11142,7 @@ var kw = "lsolve", mO = ["typed", "matrix", "divideScalar", "multiplyScalar", "s
 }), Hw = "and", IO = ["typed", "matrix", "zeros", "not"], zN = /* @__PURE__ */ ve(Hw, IO, (i) => {
   var s = i.typed, f = i.matrix;
   i.isZero;
-  var c = i.zeros, m = i.not, p = ma({
+  var c = i.zeros, m = i.not, p = pa({
     typed: s
   }), g = Wf({
     typed: s
@@ -11337,7 +11337,7 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
 }), Lf = "equal", $O = ["typed", "matrix", "equalScalar", "DenseMatrix", "SparseMatrix"], zO = /* @__PURE__ */ ve(Lf, $O, (i) => {
   var s = i.typed, f = i.matrix, c = i.equalScalar, m = i.DenseMatrix, p = i.SparseMatrix, g = Tn({
     typed: s
-  }), h = pa({
+  }), h = da({
     typed: s,
     SparseMatrix: p
   }), b = pn({
@@ -11373,7 +11373,7 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
 }), Ff = "smaller", HO = ["typed", "config", "bignumber", "matrix", "DenseMatrix", "SparseMatrix"], WO = /* @__PURE__ */ ve(Ff, HO, (i) => {
   var s = i.typed, f = i.config, c = i.bignumber, m = i.matrix, p = i.DenseMatrix, g = i.SparseMatrix, h = Tn({
     typed: s
-  }), b = pa({
+  }), b = da({
     typed: s,
     SparseMatrix: g
   }), v = pn({
@@ -11420,7 +11420,7 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
 }), Pf = "smallerEq", XO = ["typed", "config", "matrix", "DenseMatrix", "SparseMatrix"], KO = /* @__PURE__ */ ve(Pf, XO, (i) => {
   var s = i.typed, f = i.config, c = i.matrix, m = i.DenseMatrix, p = i.SparseMatrix, g = Tn({
     typed: s
-  }), h = pa({
+  }), h = da({
     typed: s,
     SparseMatrix: p
   }), b = pn({
@@ -11460,7 +11460,7 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
 }), Tf = "larger", JO = ["typed", "config", "bignumber", "matrix", "DenseMatrix", "SparseMatrix"], YO = /* @__PURE__ */ ve(Tf, JO, (i) => {
   var s = i.typed, f = i.config, c = i.bignumber, m = i.matrix, p = i.DenseMatrix, g = i.SparseMatrix, h = Tn({
     typed: s
-  }), b = pa({
+  }), b = da({
     typed: s,
     SparseMatrix: g
   }), v = pn({
@@ -11507,7 +11507,7 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
 }), Of = "largerEq", eB = ["typed", "config", "matrix", "DenseMatrix", "SparseMatrix"], tB = /* @__PURE__ */ ve(Of, eB, (i) => {
   var s = i.typed, f = i.config, c = i.matrix, m = i.DenseMatrix, p = i.SparseMatrix, g = Tn({
     typed: s
-  }), h = pa({
+  }), h = da({
     typed: s,
     SparseMatrix: p
   }), b = pn({
@@ -11571,7 +11571,7 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
 }), Bf = "unequal", aB = ["typed", "equalScalar", "matrix", "DenseMatrix", "SparseMatrix"], oB = /* @__PURE__ */ ve(Bf, aB, (i) => {
   var s = i.typed, f = i.equalScalar, c = i.matrix, m = i.DenseMatrix, p = i.SparseMatrix, g = Tn({
     typed: s
-  }), h = pa({
+  }), h = da({
     typed: s,
     SparseMatrix: p
   }), b = pn({
@@ -16069,7 +16069,7 @@ var $c = "AccessorNode", w5 = ["subset", "Node"], x5 = /* @__PURE__ */ ve($c, w5
     subset: s
   });
   function m(g) {
-    return !(la(g) || hi(g) || dr(g) || Pa(g) || ml(g) || ca(g) || Cn(g));
+    return !(ca(g) || hi(g) || dr(g) || Pa(g) || ml(g) || fa(g) || Cn(g));
   }
   class p extends f {
     /**
@@ -16117,7 +16117,7 @@ var $c = "AccessorNode", w5 = ["subset", "Node"], x5 = /* @__PURE__ */ ve($c, w5
      *                        evalNode(scope: Object, args: Object, context: *)
      */
     _compile(h, b) {
-      var v = this.object._compile(h, b), w = this.index._compile(h, b), S = this.optionalChaining, C = la(this.object) && this.object.optionalChaining;
+      var v = this.object._compile(h, b), w = this.index._compile(h, b), S = this.optionalChaining, C = ca(this.object) && this.object.optionalChaining;
       if (this.index.isObjectProperty()) {
         var E = this.index.getObjectProperty();
         return function(B, $, R) {
@@ -16615,7 +16615,7 @@ var Ui = [{
 }];
 function Vc(i, s) {
   if (!s || s !== "auto") return i;
-  for (var f = i; ca(f); ) f = f.content;
+  for (var f = i; fa(f); ) f = f.content;
   return f;
 }
 function Or(i, s, f, c) {
@@ -16718,7 +16718,7 @@ var _c = "AssignmentNode", E5 = [
      *     The value to be assigned
      */
     constructor(v, w, S) {
-      if (super(), this.object = v, this.index = S ? w : null, this.value = S || w, !Cn(v) && !la(v))
+      if (super(), this.object = v, this.index = S ? w : null, this.value = S || w, !Cn(v) && !ca(v))
         throw new TypeError('SymbolNode or AccessorNode expected as "object"');
       if (Cn(v) && v.name === "end")
         throw new Error('Cannot assign to symbol "end"');
@@ -18320,7 +18320,7 @@ var jc = "OperatorNode", Z5 = ["Node"], H5 = /* @__PURE__ */ ve(jc, Z5, (i) => {
   function f(p, g) {
     var h = p;
     if (g === "auto")
-      for (; ca(h); ) h = h.content;
+      for (; fa(h); ) h = h.content;
     return dr(h) ? !0 : sn(h) ? f(h.args[0], g) : !1;
   }
   function c(p, g, h, b, v) {
@@ -18389,7 +18389,7 @@ var jc = "OperatorNode", Z5 = ["Node"], H5 = /* @__PURE__ */ ve(jc, Z5, (i) => {
     }
     if (b.length >= 2 && p.getIdentifier() === "OperatorNode:multiply" && p.implicit && g !== "all" && h === "hide")
       for (var V = 1; V < C.length; ++V)
-        f(b[V], g) && !C[V - 1] && (g !== "keep" || !ca(b[V - 1])) && (C[V] = !0);
+        f(b[V], g) && !C[V - 1] && (g !== "keep" || !fa(b[V - 1])) && (C[V] = !0);
     return C;
   }
   class m extends s {
@@ -19284,7 +19284,7 @@ var jc = "OperatorNode", Z5 = ["Node"], H5 = /* @__PURE__ */ ve(jc, Z5, (i) => {
      *                        evalNode(scope: Object, args: Object, context: *)
      */
     _compile(v, w) {
-      var S = this.args.map((V) => V._compile(v, w)), C = this.optional || la(this.fn) && this.fn.optionalChaining;
+      var S = this.args.map((V) => V._compile(v, w)), C = this.optional || ca(this.fn) && this.fn.optionalChaining;
       if (Cn(this.fn)) {
         var E = this.fn.name;
         if (w[E]) {
@@ -19357,7 +19357,7 @@ var jc = "OperatorNode", Z5 = ["Node"], H5 = /* @__PURE__ */ ve(jc, Z5, (i) => {
                 };
             }
         }
-      } else if (la(this.fn) && es(this.fn.index) && this.fn.index.isObjectProperty()) {
+      } else if (ca(this.fn) && es(this.fn.index) && this.fn.index.isObjectProperty()) {
         var T = this.fn.object._compile(v, w), U = this.fn.index.getObjectProperty(), F = this.args;
         return function(_, X, j) {
           var ae = T(_, X, j);
@@ -19801,7 +19801,7 @@ var jc = "OperatorNode", Z5 = ["Node"], H5 = /* @__PURE__ */ ve(jc, Z5, (i) => {
     if (Y.token === "=") {
       if (Cn($t))
         return Me = $t.name, be(Y), lt = se(Y), new g(new P(Me), lt);
-      if (la($t)) {
+      if (ca($t)) {
         if ($t.optionalChaining)
           throw Zt(Y, "Cannot assign to optional chain");
         return be(Y), lt = se(Y), new g($t.object, $t.index, lt);
@@ -20032,7 +20032,7 @@ var jc = "OperatorNode", Z5 = ["Node"], H5 = /* @__PURE__ */ ve(jc, Z5, (i) => {
       if (!(Tt || $t))
         break;
       if (lt = [], Y.token === "(")
-        if (Tt || Cn(Me) || la(Me)) {
+        if (Tt || Cn(Me) || ca(Me)) {
           if (Se(Y), ce(Y), Y.token !== ")")
             for (lt.push(se(Y)); Y.token === ","; )
               ce(Y), lt.push(se(Y));
@@ -25748,7 +25748,7 @@ function Y2(i) {
   return dr(i) || sn(i) && i.isUnary() && dr(i.args[0]);
 }
 function Rf(i) {
-  return !!(dr(i) || (Pa(i) || sn(i)) && i.args.every(Rf) || ca(i) && Rf(i.content));
+  return !!(dr(i) || (Pa(i) || sn(i)) && i.args.every(Rf) || fa(i) && Rf(i.content));
 }
 function Q2(i, s) {
   var f = Object.keys(i);
@@ -25842,7 +25842,7 @@ var D$ = "simplifyUtil", L$ = ["FunctionNode", "OperatorNode", "SymbolNode"], Tg
   };
   function w(T, U) {
     var F = arguments.length > 2 && arguments[2] !== void 0 ? arguments[2] : h, O = g;
-    if (typeof T == "string" ? O = T : sn(T) ? O = T.fn.toString() : Pa(T) ? O = T.name : ca(T) && (O = "paren"), Nt(F, O)) {
+    if (typeof T == "string" ? O = T : sn(T) ? O = T.fn.toString() : Pa(T) ? O = T.name : fa(T) && (O = "paren"), Nt(F, O)) {
       var Z = F[O];
       if (Nt(Z, U))
         return Z[U];
@@ -25963,7 +25963,7 @@ var D$ = "simplifyUtil", L$ = ["FunctionNode", "OperatorNode", "SymbolNode"], Tg
   }), ae.defaultContext = _, ae.realContext = X, ae.positiveContext = j;
   function le(ye) {
     return ye.transform(function(Ee) {
-      return ca(Ee) ? le(Ee.content) : Ee;
+      return fa(Ee) ? le(Ee.content) : Ee;
     });
   }
   var he = {
@@ -27056,7 +27056,7 @@ var D$ = "simplifyUtil", L$ = ["FunctionNode", "OperatorNode", "SymbolNode"], Tg
       return new w(_.op, _.fn, _.args.map((Le) => U(Le, O)));
     if (hi(_))
       return new p(_.items.map((Le) => U(Le, O)));
-    if (la(_))
+    if (ca(_))
       return new m(U(_.object, O), U(_.index, O));
     if (es(_))
       return new b(_.dimensions.map((Le) => U(Le, O)));
@@ -27094,7 +27094,7 @@ var D$ = "simplifyUtil", L$ = ["FunctionNode", "OperatorNode", "SymbolNode"], Tg
       });
       return new p(b.op, b.fn, I, b.implicit);
     } else {
-      if (ca(b))
+      if (fa(b))
         return new g(h(b.content, v, w));
       if (Pa(b)) {
         var B = b.args.map(function($) {
@@ -29203,7 +29203,7 @@ function rC(i, s) {
     isObjectWrappingMap: BI,
     isNull: ZS,
     isUndefined: HS,
-    isAccessorNode: la,
+    isAccessorNode: ca,
     isArrayNode: hi,
     isAssignmentNode: WS,
     isBlockNode: GS,
@@ -29215,7 +29215,7 @@ function rC(i, s) {
     isNode: Lr,
     isObjectNode: ml,
     isOperatorNode: sn,
-    isParenthesisNode: ca,
+    isParenthesisNode: fa,
     isRangeNode: KS,
     isRelationalNode: jS,
     isSymbolNode: Cn,
@@ -34576,17 +34576,18 @@ const fZ = vl.IS_PORTABLE_EDITION;
 vl.PORTABLE_APP_VERSION;
 const bS = vl.storagePrefix;
 var PS;
-const da = ((PS = globalThis.__LOGOS_HOST__) == null ? void 0 : PS["src/i18n"]) || {};
-da.EN_DICT;
-da.I18nProvider;
-da.ZH_CN_DICT;
-da.getCustomLanguagePack;
-da.getStoredLocale;
-da.saveCustomLanguagePack;
-da.saveStoredLocale;
-da.translateKey;
-da.translateText;
-const mZ = da.useI18n;
+const _i = ((PS = globalThis.__LOGOS_HOST__) == null ? void 0 : PS["src/i18n"]) || {};
+_i.EN_DICT;
+_i.I18nProvider;
+_i.ZH_CN_DICT;
+_i.applyLocaleDocumentAttr;
+_i.getCustomLanguagePack;
+_i.getStoredLocale;
+_i.saveCustomLanguagePack;
+_i.saveStoredLocale;
+_i.translateKey;
+_i.translateText;
+const mZ = _i.useI18n;
 var df = { exports: {} };
 /*! For license information please see bundle.js.LICENSE.txt */
 var pZ = df.exports, wS;
@@ -36421,7 +36422,7 @@ function dZ() {
         return a.join("");
       }
       const { NUM: NZ, VAR: CZ, EXP: EZ, FUN: MZ, GRP: Qg, PRD: IZ, SUM: eh, INF: DZ } = de;
-      function _i(r, e) {
+      function Zi(r, e) {
         let n;
         if (at.DEFER_SIMPLIFICATION) n = au(r, e, !1), n.deferred = !0;
         else {
@@ -36445,7 +36446,7 @@ function dZ() {
           else if (r.isInf() && e.isInf()) {
             const l = r.getMultiplier(), d = e.getMultiplier();
             if (l.isNegative() && !d.isNegative() || d.isNegative() && !l.isNegative()) throw new or(K("undefinedExpression", { expression: "Infinity-Infinity" }));
-          } else r.isInf() === e.isInf() || (r.isInf() ? e : r).variables().length !== 0 || (r.isInf() ? e : r).isComplex() ? ce[r.type] > ce[e.type] && (n = _i(e, r)) : n = (r.isInf() ? r : e).isNegInf() ? D.NegInf() : D.Inf();
+          } else r.isInf() === e.isInf() || (r.isInf() ? e : r).variables().length !== 0 || (r.isInf() ? e : r).isComplex() ? ce[r.type] > ce[e.type] && (n = Zi(e, r)) : n = (r.isInf() ? r : e).isNegInf() ? D.NegInf() : D.Inf();
           n = n || au(r, e, u);
         }
         return n;
@@ -36462,7 +36463,7 @@ function dZ() {
           const y = a.getElements();
           let x = !0, A = r.keyValue(x, !1);
           if (A in y || (x = !1, A = r.keyValue(x, n)), A in y) {
-            const N = _i(r, y[A]);
+            const N = Zi(r, y[A]);
             N.isZero() ? delete y[A] : y[A] = N;
           } else y[A] = r.copy();
           o = Object.values(y);
@@ -36472,7 +36473,7 @@ function dZ() {
           for (const A in x) {
             const N = x[A];
             if (A in y) {
-              const M = _i(N, y[A]);
+              const M = Zi(N, y[A]);
               M.isZero() ? delete y[A] : y[A] = M;
             } else y[A] = N.copy();
           }
@@ -36488,7 +36489,7 @@ function dZ() {
         } else o.length === 0 ? a = D.Number("0") : (a.type = u, a.updateValue());
         return a;
       }
-      const rh = "nextprime", Im = "gamma_incomplete", Dm = "gamma_incomplete_lower", wo = "heaviside", Lm = "conjugate", nh = "pfactor", ih = "pfactord", qa = "ilaplace", ah = "imagpart", Gn = "integrate", oh = "isprime", xo = "laplace", Fm = "product", sh = "realpart", TC = Object.freeze({ COS: "cos", SIN: "sin", TAN: "tan", SEC: "sec", CSC: "csc", COT: "cot", ACOS: "acos", ASIN: "asin", ATAN: "atan", ASEC: "asec", ACSC: "acsc", ACOT: "acot", ATAN2: "atan2", SINH: "sinh", COSH: "cosh", TANH: "tanh", SECH: "sech", CSCH: "csch", COTH: "coth", ACOSH: "acosh", ASINH: "asinh", ATANH: "atanh", ASECH: "asech", ACSCH: "acsch", ACOTH: "acoth" }), { COS: er, SIN: Ht, TAN: wn, ASIN: Li, ACOS: Zi, SEC: ri, CSC: ni, COT: gn, ATAN: Xn, ASEC: Fi, ACSC: va, ACOT: ka, ATAN2: uh, SINH: tn, COSH: cn, TANH: Hi, SECH: ou, CSCH: su, COTH: uu, ACOSH: lu, ASINH: is, ATANH: as, ASECH: Pm, ACSCH: Tm, ACOTH: Om } = TC, Nl = Object.freeze([er, Ht, wn, ri, ni, gn]), Bm = Object.freeze([Zi, Li, Xn, Fi, va, ka]), Cl = Object.freeze([cn, tn, Hi, ou, su, uu]), Rm = Object.freeze([lu, is, as, Pm, Tm, Om]), OC = Object.freeze(["mean", "median", "mode", "smpvar", "variance", "smpstdev", "stdev", "zscore"]), BC = Object.freeze([oh, rh, "gcd", "lcm", "mod", "modinv", "powmod", nh, ih]), RC = Object.freeze(["erf", "erfc", "gamma", Im, Dm, "sinc", "Shi", "Si", "Chi", "Ci", "Ei", "Li"]);
+      const rh = "nextprime", Im = "gamma_incomplete", Dm = "gamma_incomplete_lower", wo = "heaviside", Lm = "conjugate", nh = "pfactor", ih = "pfactord", qa = "ilaplace", ah = "imagpart", Gn = "integrate", oh = "isprime", xo = "laplace", Fm = "product", sh = "realpart", TC = Object.freeze({ COS: "cos", SIN: "sin", TAN: "tan", SEC: "sec", CSC: "csc", COT: "cot", ACOS: "acos", ASIN: "asin", ATAN: "atan", ASEC: "asec", ACSC: "acsc", ACOT: "acot", ATAN2: "atan2", SINH: "sinh", COSH: "cosh", TANH: "tanh", SECH: "sech", CSCH: "csch", COTH: "coth", ACOSH: "acosh", ASINH: "asinh", ATANH: "atanh", ASECH: "asech", ACSCH: "acsch", ACOTH: "acoth" }), { COS: er, SIN: Ht, TAN: wn, ASIN: Li, ACOS: Hi, SEC: ri, CSC: ni, COT: gn, ATAN: Xn, ASEC: Fi, ACSC: va, ACOT: ka, ATAN2: uh, SINH: tn, COSH: cn, TANH: Wi, SECH: ou, CSCH: su, COTH: uu, ACOSH: lu, ASINH: is, ATANH: as, ASECH: Pm, ACSCH: Tm, ACOTH: Om } = TC, Nl = Object.freeze([er, Ht, wn, ri, ni, gn]), Bm = Object.freeze([Hi, Li, Xn, Fi, va, ka]), Cl = Object.freeze([cn, tn, Wi, ou, su, uu]), Rm = Object.freeze([lu, is, as, Pm, Tm, Om]), OC = Object.freeze(["mean", "median", "mode", "smpvar", "variance", "smpstdev", "stdev", "zscore"]), BC = Object.freeze([oh, rh, "gcd", "lcm", "mod", "modinv", "powmod", nh, ih]), RC = Object.freeze(["erf", "erfc", "gamma", Im, Dm, "sinc", "Shi", "Si", "Chi", "Ci", "Ei", "Li"]);
       function Ft(r, e) {
         let n;
         if (at.DEFER_SIMPLIFICATION) n = qm(D.toFunction("", [r]), D.toFunction("", [e])), n.deferred = !0;
@@ -36703,7 +36704,7 @@ function dZ() {
           e = fe();
           const a = n.getElements();
           for (const o in a)
-            e = _i(e, ii(a[o]));
+            e = Zi(e, ii(a[o]));
         } else e = r.copy();
         else e = fe();
         return e;
@@ -36729,7 +36730,7 @@ function dZ() {
         else if (n.isSum()) {
           e = fe();
           const a = n.getElements();
-          for (const o in a) e = _i(e, Kn(a[o]));
+          for (const o in a) e = Zi(e, Kn(a[o]));
         } else if (n.isProduct()) if (n.isComplex()) {
           const a = D.fromRational(n.getMultiplier());
           let o, u = xe(), l = 0;
@@ -37208,7 +37209,7 @@ function dZ() {
         if (a === 1 && r.isFunction(Xn)) {
           const [, o, u] = ss(r, !0);
           e = o.div(u);
-        } else if (a === 1 && r.isFunction(Zi)) e = r.getArguments()[0];
+        } else if (a === 1 && r.isFunction(Hi)) e = r.getArguments()[0];
         else if (a === 1 && r.isFunction(Li)) {
           const [o, u] = ss(r);
           e = mr(u.sq().minus(o.sq())).div(u);
@@ -37256,7 +37257,7 @@ function dZ() {
           const [o, , u] = ss(r, !0);
           e = o.div(u).times(r.sign());
         } else if (a === 1 && r.isFunction(Li)) e = r.getArguments()[0].times(r.sign());
-        else if (a === 1 && r.isFunction(Zi)) {
+        else if (a === 1 && r.isFunction(Hi)) {
           const [o, u] = ss(r);
           e = mr(u.sq().minus(o.sq())).div(u).times(r.sign());
         } else {
@@ -37303,7 +37304,7 @@ function dZ() {
         else if (a === 1 && r.isFunction(Li)) {
           const [o, u] = ss(r);
           e = o.div(mr(u.sq().minus(o.sq()))).times(r.sign());
-        } else if (a === 1 && r.isFunction(Zi)) {
+        } else if (a === 1 && r.isFunction(Hi)) {
           const [o, u] = ss(r);
           e = mr(u.sq().minus(o.sq())).div(o).times(r.sign());
         } else {
@@ -37381,7 +37382,7 @@ function dZ() {
             break;
           }
         }
-        return e === void 0 && (e = D.toFunction(Zi, [r])), e;
+        return e === void 0 && (e = D.toFunction(Hi, [r])), e;
       }
       function Co(r) {
         if ((r = D.create(r)).isPosInf() || r.isNegInf()) throw new or(K("undefinedValue"));
@@ -37430,7 +37431,7 @@ function dZ() {
       function Zm(r) {
         if ((r = D.create(r)).isPosInf() || r.isNegInf()) return D.Pi().div(_e());
         const e = No(r.invert());
-        return e.isFunction(Zi) && e.getArguments()[0].eq(r.invert()) ? D.toFunction(Fi, [r]) : e;
+        return e.isFunction(Hi) && e.getArguments()[0].eq(r.invert()) ? D.toFunction(Fi, [r]) : e;
       }
       function Hm(r) {
         if ((r = D.create(r)).isPosInf() || r.isNegInf()) return fe();
@@ -37492,7 +37493,7 @@ function dZ() {
         else if (at.EVALUATE && r.isComplex()) {
           const a = r.realPart(), o = r.imagPart(), u = fn(a).times(Wt(o)).plus(rn(a).times(ar(o)).i()), l = rn(a).times(Wt(o)).plus(fn(a).times(ar(o)).i());
           e = u.div(l);
-        } else e = D.toFunction(Hi, [r]);
+        } else e = D.toFunction(Wi, [r]);
         return e;
       }
       function Bh(r) {
@@ -37510,7 +37511,7 @@ function dZ() {
         if ((r = D.create(r)).isPosInf() || r.isNegInf()) return r.isNegInf() ? xe().neg() : xe();
         if (r.isZero()) throw new or(K("cothUndefined"));
         const e = pu(r);
-        return e.isFunction(Hi) ? D.toFunction(uu, [r]) : xe().div(e);
+        return e.isFunction(Wi) ? D.toFunction(uu, [r]) : xe().div(e);
       }
       function du(r) {
         if ((r = D.create(r)).isPosInf() || r.isNegInf()) {
@@ -37588,7 +37589,7 @@ function dZ() {
         }
         return !0;
       }
-      function Wi(r) {
+      function Gi(r) {
         let e = r <= 2n ? 2n : r;
         for (e > 2n && e % 2n == 0n && e++; !$a(e); ) e += e === 2n ? 1n : 2n;
         return e;
@@ -37688,13 +37689,13 @@ function dZ() {
         return D.fromRational(r.getMultiplier()).pow(e).times(n).times(a.pow(e));
       }
       const kC = 32;
-      function Gi(r) {
+      function Xi(r) {
         let e = r;
         if (r.isProduct() && !r.getPower().isInteger()) {
-          const n = Gi(D.setPower(r.toUnitMultiplier(), xe()));
+          const n = Xi(D.setPower(r.toUnitMultiplier(), xe()));
           e = Uh(n, r.getPower()).times(r.getMultiplier());
         } else if (r.isProduct()) e = D.fromRational(r.getMultiplier()), r.each((n) => {
-          n = n.pow(r.getPower()), e = n.isSum() ? e.times(Gi(n)) : e.times(n);
+          n = n.pow(r.getPower()), e = n.isSum() ? e.times(Xi(n)) : e.times(n);
         });
         else if (r.isSum()) {
           if (r = (function(A) {
@@ -37727,13 +37728,13 @@ function dZ() {
             let x = o;
             for (; x.length > 1; ) {
               const N = [];
-              for (let M = 0; M < x.length; M += 2) N.push(M + 1 < x.length ? Gi(x[M].plus(x[M + 1])) : x[M]);
+              for (let M = 0; M < x.length; M += 2) N.push(M + 1 < x.length ? Xi(x[M].plus(x[M + 1])) : x[M]);
               x = N;
             }
-            const A = Gi(x[0]);
+            const A = Xi(x[0]);
             d = A.getNumerator(), y = A.getDenominator();
           } else for (const x of o) {
-            const A = Gi(x), N = A.getNumerator(), M = A.getDenominator();
+            const A = Xi(x), N = A.getNumerator(), M = A.getDenominator();
             x.getMultiplier().asDecimal && (N.getMultiplier().asDecimal = !0);
             const L = y.isProduct() ? y.elementsArray() : [y], k = M.isProduct() ? M.elementsArray() : [M];
             let q;
@@ -37832,8 +37833,8 @@ function dZ() {
       }
       function Va(r, e) {
         let n;
-        if (at.DEFER_SIMPLIFICATION) n = _i(r, e.neg()), n.deferred = !0;
-        else if (n = r.isNUM() && e.isNUM() ? D.fromRational(r.getMultiplier().minus(e.getMultiplier())) : _i(r, e.neg()), !n) throw new Error(K("subtractionNotDefined", { leftType: String(r.type), rightType: String(e.type), left: String(r), right: String(e) }));
+        if (at.DEFER_SIMPLIFICATION) n = Zi(r, e.neg()), n.deferred = !0;
+        else if (n = r.isNUM() && e.isNUM() ? D.fromRational(r.getMultiplier().minus(e.getMultiplier())) : Zi(r, e.neg()), !n) throw new Error(K("subtractionNotDefined", { leftType: String(r.type), rightType: String(e.type), left: String(r), right: String(e) }));
         return n;
       }
       const Pl = [1, 2, 4];
@@ -37841,7 +37842,7 @@ function dZ() {
       function zh(r) {
         let e;
         if (!r.isComplex() && r.getPower().isOne()) {
-          if (r.isVAR()) Yi(r.value) && (e = { coefficient: D.fromRational(r.getMultiplier()), constant: D.Number(0), symbol: r.value });
+          if (r.isVAR()) Qi(r.value) && (e = { coefficient: D.fromRational(r.getMultiplier()), constant: D.Number(0), symbol: r.value });
           else if (r.isSum()) {
             const n = r.elementsArray();
             let a, o = !0;
@@ -37851,7 +37852,7 @@ function dZ() {
                 break;
               }
               if (a === void 0) {
-                if (a = u.value, !Yi(a)) {
+                if (a = u.value, !Qi(a)) {
                   o = !1;
                   break;
                 }
@@ -37873,7 +37874,7 @@ function dZ() {
         const a = zh(r);
         let o;
         if (a) {
-          const u = Yi(a.symbol);
+          const u = Qi(a.symbol);
           if (u) {
             const l = e.minus(a.constant).div(a.coefficient);
             let d = n;
@@ -37899,7 +37900,7 @@ function dZ() {
           const o = r.getMultiplier(), u = o.isNegative() ? !e : e, l = r.getPower();
           let d;
           if (r.isVAR() && l.isInteger() && !l.isZero() && l.getMultiplier().abs().lte(D.Number(16).getMultiplier())) {
-            const y = Yi(r.value);
+            const y = Qi(r.value);
             if (y) {
               const x = l.isEven(), A = l.getMultiplier().isNegative(), N = y.lt(fe()) === !0, M = y.gt(fe()) === !0;
               if (!x || N || M || !u || A) {
@@ -37910,7 +37911,7 @@ function dZ() {
               } else d = { value: fe(), strict: !1 };
             }
           } else if (r.isVAR() && l.isHalf()) {
-            const y = Yi(r.value);
+            const y = Qi(r.value);
             if (y && y.gte(fe()) === !0) {
               const x = u ? y.getFiniteLowerBound() : y.getFiniteUpperBound();
               x && x.gte(fe()) && (d = { value: x.pow(l), strict: !(u ? y.start.inclusive : y.end.inclusive) });
@@ -37947,7 +37948,7 @@ function dZ() {
           else {
             if (!a.isOne() && a.isNUM()) {
               const u = r.toLinearAndUnitMultiplier(), l = xu(u);
-              if (a.isInteger() && (l !== 7 || Yi(u))) {
+              if (a.isInteger() && (l !== 7 || Qi(u))) {
                 const d = a.getMultiplier().isNegative();
                 d && 2 & l || (o = a.isEven() ? (2 & l && !d ? 2 : 0) | (5 & l ? 4 : 0) : l);
               } else !a.isHalf() || 1 & l || (o = l);
@@ -37959,7 +37960,7 @@ function dZ() {
                 for (const y of Pl) for (const x of Pl) o & y && l & x && (d |= y === 2 ? x : x === 2 || y === x ? y : 7);
                 if (o = d, o === 7) break;
               }
-              if (Ji()) {
+              if (Yi()) {
                 const u = (function(x) {
                   let A;
                   for (const N of [!0, !1]) {
@@ -37979,7 +37980,7 @@ function dZ() {
                   const A = zh(x);
                   let N;
                   if (A) {
-                    const M = Yi(A.symbol);
+                    const M = Qi(A.symbol);
                     if (M) {
                       const L = A.constant.neg().div(A.coefficient), k = A.coefficient.getMultiplier().isNegative(), q = k ? M.lt(L) : M.gt(L), z = k ? M.gt(L) : M.lt(L);
                       q === !0 ? N = 1 : z === !0 ? N = -1 : M.eq(L) === !0 && (N = 0);
@@ -37999,7 +38000,7 @@ function dZ() {
               }
             }
             if (a.isOne()) {
-              const u = Yi(r.toLinearAndUnitMultiplier());
+              const u = Qi(r.toLinearAndUnitMultiplier());
               u && (u.gt(fe()) === !0 ? o &= 4 : u.lt(fe()) === !0 ? o &= 1 : u.eq(fe()) === !0 ? o &= 2 : u.gte(fe()) === !0 ? o &= 6 : u.lte(fe()) === !0 && (o &= 3));
             }
             e = n.isNegative() ? (1 & o ? 4 : 0) | (2 & o ? 2 : 0) | (4 & o ? 1 : 0) : o;
@@ -38059,7 +38060,7 @@ function dZ() {
           if (l !== void 0) u = l;
           else {
             let d;
-            d = r.isNUM() && e.isNUM() ? Va(r, e) : Gi(Va(r = So(r), e = So(e)).expand()).expand(), u = d.isNUM() && d.getMultiplier().eq("0") || nu(r, e) === 0;
+            d = r.isNUM() && e.isNUM() ? Va(r, e) : Xi(Va(r = So(r), e = So(e)).expand()).expand(), u = d.isNUM() && d.getMultiplier().eq("0") || nu(r, e) === 0;
           }
         }
         return u;
@@ -38106,7 +38107,7 @@ function dZ() {
           return y === void 0 && Tl && (y = Tl(u, l, d)), y;
         })(r, e, n);
         if (a === void 0) {
-          const o = Yi(r), u = Yi(e);
+          const o = Qi(r), u = Qi(e);
           if (o && u) switch (n) {
             case "eq":
               a = o.eq(u);
@@ -38173,7 +38174,7 @@ function dZ() {
             const A = (function(M, L, k) {
               const q = M.isZero(), z = L.isZero(), G = k === "gt" || k === "lt";
               let W;
-              return !G && Ji() && (W = _h(M, L, k)), W === void 0 && (z ? W = Su(M, k) : q && (W = Su(L, k === "gt" ? "lt" : k === "gte" ? "lte" : k === "lt" ? "gt" : "gte"))), W === void 0 && G && Ji() && !q && !z && (W = _h(M, L, k)), W;
+              return !G && Yi() && (W = _h(M, L, k)), W === void 0 && (z ? W = Su(M, k) : q && (W = Su(L, k === "gt" ? "lt" : k === "gte" ? "lte" : k === "lt" ? "gt" : "gte"))), W === void 0 && G && Yi() && !q && !z && (W = _h(M, L, k)), W;
             })(a, o, n);
             if (A !== void 0) y = A;
             else if (u) {
@@ -38202,7 +38203,7 @@ function dZ() {
       function Kh(r, e) {
         return Ol(r, e, "lt");
       }
-      const jh = { [er]: ri, [ri]: er, [Ht]: ni, [ni]: Ht, [wn]: gn, [gn]: wn, [cn]: ou, [ou]: cn, [tn]: su, [su]: tn, [Hi]: uu, [uu]: Hi };
+      const jh = { [er]: ri, [ri]: er, [Ht]: ni, [ni]: Ht, [wn]: gn, [gn]: wn, [cn]: ou, [ou]: cn, [tn]: su, [su]: tn, [Wi]: uu, [uu]: Wi };
       function Er(r, e) {
         let n;
         if (r.isZero() && e.isZero()) throw new xm(K("undefinedExpression", { expression: "0^0" }));
@@ -38421,7 +38422,7 @@ function dZ() {
         if (r.isFunction(n) && e.isFunction(n) && r.name !== e.name && r.isLinear() && e.isLinear() && r.getMultiplier().eq(e.getMultiplier())) a = D.fromRational(r.getMultiplier());
         else {
           const o = Er(r, _e()), u = Er(e, _e());
-          a = Er(_i(o, u), Qt());
+          a = Er(Zi(o, u), Qt());
         }
         return a;
       }
@@ -38962,7 +38963,7 @@ function dZ() {
           return Array.from(e).sort((n, a) => n - a);
         }
       }
-      function Xi(r, e) {
+      function Ki(r, e) {
         const n = /* @__PURE__ */ new Set();
         for (const A of e) {
           if (n.has(A)) throw new RangeError(K("sparseAdapterVariablesUnique"));
@@ -39670,7 +39671,7 @@ function dZ() {
           const n = D.create(e), a = this.getExpression();
           let o;
           if (n.isNUM() && n.isInteger() && n.sign() >= 0 && !a.hasDecimal()) try {
-            const u = n.getMultiplier().numerator, l = [...this.variables], d = Xi(a, l), y = d.denominator ** u;
+            const u = n.getMultiplier().numerator, l = [...this.variables], d = Ki(a, l), y = d.denominator ** u;
             let x = fs(d.polynomial.pow(u), l);
             y !== 1n && (x = x.div(D.Number(y))), o = new rr(x, void 0, this.ordering);
           } catch {
@@ -39709,7 +39710,7 @@ function dZ() {
             const a = this.getExpression(), o = e.getExpression(), u = [.../* @__PURE__ */ new Set([...this.variables, ...e.variables])].sort();
             let l;
             if (!a.hasDecimal() && !o.hasDecimal()) try {
-              const d = Xi(a, u), y = Xi(o, u), x = d.denominator * y.denominator;
+              const d = Ki(a, u), y = Ki(o, u), x = d.denominator * y.denominator;
               let A = fs(d.polynomial.multiply(y.polynomial), u);
               x !== 1n && (A = A.div(D.Number(x))), l = new rr(A, void 0, this.ordering);
             } catch {
@@ -40629,7 +40630,7 @@ function dZ() {
       }
       function pv(r) {
         const e = D.create(r);
-        return e.isInteger() ? D.Number(Wi(e.getMultiplier().numerator + 1n)) : D.toFunction(rh, [e]);
+        return e.isInteger() ? D.Number(Gi(e.getMultiplier().numerator + 1n)) : D.toFunction(rh, [e]);
       }
       function dv(r, e) {
         const n = D.create(r), a = D.create(e);
@@ -40697,7 +40698,7 @@ function dZ() {
       function _r(r, e, n, a = !1) {
         let o;
         if (r = D.create(r), e = D.create(e), n = D.create(n), r.isNUM() && !a) o = r;
-        else if ((r.isVAR() || !e.isPlainVariable() || Ji()) && r.eq(e)) o = n;
+        else if ((r.isVAR() || !e.isPlainVariable() || Yi()) && r.eq(e)) o = n;
         else if (e.isVAR() && e.getPower().isOne() && e.getMultiplier().isOne() && r.isVAR() && r.value === e.value) {
           const u = _r(r.getPower(), e, n, a), l = r.getMultiplier();
           o = u.isNUM() && u.getMultiplier().isNegative() ? xe().div(n.copy().pow(u.abs())) : n.copy().pow(u), l.isOne() || (o = o.times(l));
@@ -41118,7 +41119,7 @@ function dZ() {
             for (const x of [d.left, d.right]) if (D.RESERVED.includes(x) || vo.includes(x) || x === D.imaginary) throw new Et(K("plainVariableExpected", { input: x }));
             const y = new Bv();
             for (const x of _a.getAll()) y.add(x);
-            y.add(d), Rv(y, ji), _a.add(d);
+            y.add(d), Rv(y, Ji), _a.add(d);
           })(u), r;
         }
         let a, o;
@@ -41272,7 +41273,7 @@ function dZ() {
         }
         return l && (M.precision = l), M;
       }
-      const vs = { plus: _i, minus: Va, times: Ft, div: Ao, pow: Er, mod: function(e, n) {
+      const vs = { plus: Zi, minus: Va, times: Ft, div: Ao, pow: Er, mod: function(e, n) {
         if (!D.isExpression(e) || !D.isExpression(n)) throw new At(K("unsupportedOperation"));
         return e.mod(n);
       }, percent: function(e) {
@@ -42179,7 +42180,7 @@ function dZ() {
         } else r.eq(n) ? o = 0 : r.isNaN() || n.isNaN() || (o = r.lt(n) ? -1 : 1);
         return o;
       }
-      function Ki(r, e, n) {
+      function ji(r, e, n) {
         let a;
         if (r.isNegInf()) a = e.eq(-1 / 0) ? 0 : -1;
         else if (r.isPosInf()) a = e.eq(1 / 0) ? 0 : 1;
@@ -42306,7 +42307,7 @@ function dZ() {
         eq(e) {
           let n;
           if (D.isExpression(e)) {
-            const a = Ki(e, this.start.value, this.startExact), o = Ki(e, this.end.value, this.endExact);
+            const a = ji(e, this.start.value, this.startExact), o = ji(e, this.end.value, this.endExact);
             a !== void 0 && o !== void 0 && (a < 0 || o > 0 || a === 0 && !this.start.inclusive || o === 0 && !this.end.inclusive ? n = !1 : this.isSingleton && (n = !0));
           } else if (this.isSingleton && e.isSingleton) {
             const a = An(this.start.value, this.startExact, e.start.value, e.startExact);
@@ -42329,7 +42330,7 @@ function dZ() {
         gt(e) {
           let n;
           if (D.isExpression(e)) {
-            const a = Ki(e, this.start.value, this.startExact), o = Ki(e, this.end.value, this.endExact);
+            const a = ji(e, this.start.value, this.startExact), o = ji(e, this.end.value, this.endExact);
             a !== void 0 && o !== void 0 && (a < 0 || a === 0 && !this.start.inclusive ? n = !0 : o >= 0 && (n = !1));
           } else {
             const a = An(this.start.value, this.startExact, e.end.value, e.endExact), o = An(this.end.value, this.endExact, e.start.value, e.startExact);
@@ -42340,7 +42341,7 @@ function dZ() {
         gte(e) {
           let n;
           if (D.isExpression(e)) {
-            const a = Ki(e, this.start.value, this.startExact), o = Ki(e, this.end.value, this.endExact);
+            const a = ji(e, this.start.value, this.startExact), o = ji(e, this.end.value, this.endExact);
             a !== void 0 && o !== void 0 && (a <= 0 ? n = !0 : (o > 0 || o === 0 && !this.end.inclusive) && (n = !1));
           } else {
             const a = An(this.start.value, this.startExact, e.end.value, e.endExact), o = An(this.end.value, this.endExact, e.start.value, e.startExact);
@@ -42361,7 +42362,7 @@ function dZ() {
         lt(e) {
           let n;
           if (D.isExpression(e)) {
-            const a = Ki(e, this.start.value, this.startExact), o = Ki(e, this.end.value, this.endExact);
+            const a = ji(e, this.start.value, this.startExact), o = ji(e, this.end.value, this.endExact);
             a !== void 0 && o !== void 0 && (o > 0 || o === 0 && !this.end.inclusive ? n = !0 : a <= 0 && (n = !1));
           } else {
             const a = An(this.end.value, this.endExact, e.start.value, e.startExact), o = An(this.start.value, this.startExact, e.end.value, e.endExact);
@@ -42372,7 +42373,7 @@ function dZ() {
         lte(e) {
           let n;
           if (D.isExpression(e)) {
-            const a = Ki(e, this.start.value, this.startExact), o = Ki(e, this.end.value, this.endExact);
+            const a = ji(e, this.start.value, this.startExact), o = ji(e, this.end.value, this.endExact);
             a !== void 0 && o !== void 0 && (o >= 0 ? n = !0 : (a < 0 || a === 0 && !this.start.inclusive) && (n = !1));
           } else {
             const a = An(this.end.value, this.endExact, e.start.value, e.startExact), o = An(this.start.value, this.startExact, e.end.value, e.endExact);
@@ -42482,7 +42483,7 @@ function dZ() {
           return o;
         }
       }
-      const ji = /* @__PURE__ */ new Map(), _a = new Bv();
+      const Ji = /* @__PURE__ */ new Map(), _a = new Bv();
       function Rv(r, e) {
         const n = [...e.keys()], a = [">", ">=", "="];
         if (n.some((o) => n.some((u) => o !== u && a.some((l) => {
@@ -42501,20 +42502,20 @@ function dZ() {
       function xa(r) {
         return _a.compare(r);
       }
-      function Ji() {
-        return ji.size !== 0;
+      function Yi() {
+        return Ji.size !== 0;
       }
       function wp(r, e) {
         if (D.RESERVED.includes(r) || vo.includes(r) || r === D.imaginary) throw new Et(K("plainVariableExpected", { input: r }));
-        const n = ji.get(r);
+        const n = Ji.get(r);
         let a = e;
         if (n) {
           const u = n.intersect(e);
           if (!u) throw new Et(K("inconsistentAssumptions"));
           a = u;
         }
-        const o = new Map(ji);
-        return o.set(r, a), Rv(_a, o), ji.set(r, a), a;
+        const o = new Map(Ji);
+        return o.set(r, a), Rv(_a, o), Ji.set(r, a), a;
       }
       function kv(r, e) {
         let n;
@@ -42537,21 +42538,21 @@ function dZ() {
       }
       function Uv(r) {
         let e;
-        return D.isExpression(r) && r.isPlainVariable() ? e = r.value : typeof r == "string" && (e = r), e === void 0 ? void 0 : ji.get(e);
+        return D.isExpression(r) && r.isPlainVariable() ? e = r.value : typeof r == "string" && (e = r), e === void 0 ? void 0 : Ji.get(e);
       }
-      function Yi(r) {
+      function Qi(r) {
         let e;
-        return D.isExpression(r) && r.isPlainVariable() ? e = r.value : typeof r == "string" && (e = r), e === void 0 ? void 0 : _a.getInterval(e, ji, an);
+        return D.isExpression(r) && r.isPlainVariable() ? e = r.value : typeof r == "string" && (e = r), e === void 0 ? void 0 : _a.getInterval(e, Ji, an);
       }
       function dE(r) {
         return r;
       }
       function gE(r) {
         return r.eq("all") ? (function() {
-          ji.clear(), _a.clear();
+          Ji.clear(), _a.clear();
         })() : (function(n) {
           let a;
-          D.isExpression(n) && n.isPlainVariable() ? a = n.value : typeof n == "string" && (a = n), a !== void 0 && (ji.delete(a), _a.forget(a));
+          D.isExpression(n) && n.isPlainVariable() ? a = n.value : typeof n == "string" && (a = n), a !== void 0 && (Ji.delete(a), _a.forget(a));
         })(r), r;
       }
       function xp(r, e) {
@@ -42806,7 +42807,7 @@ function dZ() {
       }
       function Jv(r) {
         let e;
-        const n = !r.isConstant() && !r.isComplex() && Ji();
+        const n = !r.isConstant() && !r.isComplex() && Yi();
         if (r.isPosInf() || r.isNegInf()) e = r.isNegInf() ? fe() : xe();
         else if (r.isNUM()) {
           const a = r.sign();
@@ -42815,7 +42816,7 @@ function dZ() {
         return e;
       }
       function Yv(r) {
-        const e = !(r = D.create(r)).isConstant() && !r.isComplex() && Ji();
+        const e = !(r = D.create(r)).isConstant() && !r.isComplex() && Yi();
         return r.isPosInf() || r.isNegInf() ? r.isNegInf() ? fe() : xe() : r.isNUM() ? r.sign() < 0 ? fe() : xe() : e && r.lt(fe()) ? fe() : e && r.gte(fe()) ? xe() : D.toFunction("step", [r]);
       }
       function Qv(r) {
@@ -42828,7 +42829,7 @@ function dZ() {
       }
       function t0(r) {
         let e;
-        const n = !r.isConstant() && !r.isComplex() && Ji();
+        const n = !r.isConstant() && !r.isComplex() && Yi();
         return e = r.isPosInf() || r.isNegInf() ? fe() : r.isNUM() ? r.isZero() ? D.toFunction("delta", [D.create(r)]) : fe() : n && (r.gt(fe()) || r.lt(fe())) ? fe() : D.toFunction("delta", [D.create(r)]), e;
       }
       function Po(r, e) {
@@ -42877,7 +42878,7 @@ function dZ() {
       }
       function r0(r) {
         let e;
-        return e = (r = D.create(r)).isComplex() ? $m(r) : r.isPosInf() || r.isNegInf() ? D.create(r.isNegInf() ? -1 : 1) : r.isConstant() ? D.create((r.isNUM() ? r : r.evaluate()).getMultiplier().sign()) : Ji() ? r.gt(fe()) ? xe() : r.lt(fe()) ? xe().neg() : r.eq(fe()) ? fe() : D.toFunction("sign", [r]) : D.toFunction("sign", [r]), e;
+        return e = (r = D.create(r)).isComplex() ? $m(r) : r.isPosInf() || r.isNegInf() ? D.create(r.isNegInf() ? -1 : 1) : r.isConstant() ? D.create((r.isNUM() ? r : r.evaluate()).getMultiplier().sign()) : Yi() ? r.gt(fe()) ? xe() : r.lt(fe()) ? xe().neg() : r.eq(fe()) ? fe() : D.toFunction("sign", [r]) : D.toFunction("sign", [r]), e;
       }
       function Tu(r) {
         let e;
@@ -42902,7 +42903,7 @@ function dZ() {
       function To(r) {
         if ((r = D.create(r)).isPosInf() || r.isNegInf()) return D.Inf();
         let e = r, n = !0;
-        const a = !r.isConstant() && Ji();
+        const a = !r.isConstant() && Yi();
         if (!r.isConstant() && r.getPower().isEven()) e = r, e.sign() === -1 && (e = e.neg()), n = !1;
         else if (r.isComplex()) e = Nu(r.realPart(), r.imagPart());
         else if (a && r.gte(fe())) e = r, n = !1;
@@ -43066,7 +43067,7 @@ function dZ() {
           }
           a = d;
         } else {
-          if (Ji() && o.every((d) => !d.isComplex()) && o.some((d) => d.variables().some((y) => Uv(y) !== void 0))) {
+          if (Yi() && o.every((d) => !d.isComplex()) && o.some((d) => d.variables().some((y) => Uv(y) !== void 0))) {
             for (const d of o) if (o.every((y) => n(d, y))) {
               a = d;
               break;
@@ -43947,7 +43948,7 @@ function dZ() {
           return this.toLinearAndUnitMultiplier();
         }
         plus(e) {
-          return _i(this, bt.create(e));
+          return Zi(this, bt.create(e));
         }
         pow(e) {
           return Er(this, bt.create(e));
@@ -44955,12 +44956,12 @@ function dZ() {
         if (l.divideExact(d) !== null) return d.scale(u);
         if (d.divideExact(l) !== null) return l.scale(u);
         const A = ln(y.coefficient, x.coefficient), N = n.map((z) => ln(O0(l, z), O0(d, z)));
-        let M = Wi(1000000007n), L = null, k = 1n, q = null;
+        let M = Gi(1000000007n), L = null, k = 1n, q = null;
         for (; ; ) {
-          for (; N.some((re) => re % M === 0n); ) M = Wi(M + 1n);
+          for (; N.some((re) => re % M === 0n); ) M = Gi(M + 1n);
           const z = AE(B0(l, M), B0(d, M), n);
           if (z === null) {
-            M = Wi(M + 1n);
+            M = Gi(M + 1n);
             continue;
           }
           if (z.isConstant() && !z.isZero()) return St.constant(r.variableCount, u);
@@ -44978,7 +44979,7 @@ function dZ() {
               }
             }
             if (re > 0) {
-              M = Wi(M + 1n);
+              M = Gi(M + 1n);
               continue;
             }
             re < 0 && (q = G, L = null, k = 1n);
@@ -44995,7 +44996,7 @@ function dZ() {
             const re = J.primitivePart().normalizeLeadingSign("lex").scale(u);
             if (r.divideExact(re) !== null && e.divideExact(re) !== null) return re;
           }
-          M = Wi(M + 1n);
+          M = Gi(M + 1n);
         }
       }
       function Pp(r, e) {
@@ -45032,17 +45033,17 @@ function dZ() {
         let n = r.content(), a = r.primitivePart();
         const o = a.leadingTerm("lex");
         if (o !== null && o.coefficient < 0n && (a = a.negate(), n = -n), a.isConstant()) return { content: n, factors: [] };
-        const u = e[0], l = e.slice(1), d = R0(a, u, l), y = Qi(a, d), x = /* @__PURE__ */ new Map(), A = y.degree(u);
+        const u = e[0], l = e.slice(1), d = R0(a, u, l), y = ea(a, d), x = /* @__PURE__ */ new Map(), A = y.degree(u);
         if (A !== null && A > 0n) {
           const M = y.derivative(u);
-          let L = Ga(y, M, e), k = Qi(y, L), q = Qi(M, L), z = 1n;
+          let L = Ga(y, M, e), k = ea(y, L), q = ea(M, L), z = 1n;
           for (; ; ) {
             const G = q.subtract(k.derivative(u));
             if (G.isZero()) {
               Tp(x, k, z);
               break;
             }
-            L = Ga(k, G, e), k = Qi(k, L), q = Qi(G, L), Tp(x, L, z), z++;
+            L = Ga(k, G, e), k = ea(k, L), q = ea(G, L), Tp(x, L, z), z++;
           }
         }
         const N = q0(d, l);
@@ -45050,7 +45051,7 @@ function dZ() {
         for (const M of N.factors) Tp(x, M.factor, M.multiplicity);
         return { content: n, factors: [...x.entries()].sort(([M], [L]) => M < L ? -1 : M > L ? 1 : 0).map(([M, L]) => ({ factor: L, multiplicity: M })) };
       }
-      function Qi(r, e) {
+      function ea(r, e) {
         const n = r.divideExact(e);
         if (n === null) throw new Error(K("polySquareFreeNonExactDivision"));
         return n;
@@ -45088,7 +45089,7 @@ function dZ() {
           const A = y.leadingTerm("lex");
           if (A === null) throw new RangeError(K("polyIntegerFactorPrimeZero"));
           const N = y.derivative(x);
-          let M, L = Wi(3n), k = 0;
+          let M, L = Gi(3n), k = 0;
           for (; ; ) {
             if (A.coefficient % L !== 0n) {
               const q = new Lt(y.variableCount, L, y.terms());
@@ -45098,7 +45099,7 @@ function dZ() {
                 if ((M === void 0 || z.length < M.modularFactors.length) && (M = G), k >= 4) return M;
               }
             }
-            L = Wi(L + 1n);
+            L = Gi(L + 1n);
           }
         })(a, e);
         if (o.modularFactors.length === 1) return [a];
@@ -45181,18 +45182,18 @@ function dZ() {
         }
         if (l !== null && l > 0n) {
           const L = new Array(a.variableCount).fill(0n);
-          L[e] = l, a = Qi(a, St.monomial(a.variableCount, 1n, L)), u.push({ factor: St.variable(a.variableCount, e), multiplicity: l });
+          L[e] = l, a = ea(a, St.monomial(a.variableCount, 1n, L)), u.push({ factor: St.variable(a.variableCount, e), multiplicity: l });
         }
         if (a.isConstant()) return { content: n, factors: u };
         const d = a.derivative(e), y = [e];
-        let x = Ga(a, d, y), A = Qi(a, x), N = Qi(d, x), M = 1n;
+        let x = Ga(a, d, y), A = ea(a, x), N = ea(d, x), M = 1n;
         for (; ; ) {
           const L = N.subtract(A.derivative(e));
           if (L.isZero()) {
             A.isConstant() || u.push({ factor: A.normalizeLeadingSign("lex"), multiplicity: M });
             break;
           }
-          x = Ga(A, L, y), A = Qi(A, x), N = Qi(L, x), x.isConstant() || u.push({ factor: x.normalizeLeadingSign("lex"), multiplicity: M }), M++;
+          x = Ga(A, L, y), A = ea(A, x), N = ea(L, x), x.isConstant() || u.push({ factor: x.normalizeLeadingSign("lex"), multiplicity: M }), M++;
         }
         return u.sort((L, k) => L.multiplicity < k.multiplicity ? -1 : L.multiplicity > k.multiplicity ? 1 : 0), { content: n, factors: u };
       }
@@ -45391,13 +45392,13 @@ function dZ() {
               G > k && (k = G);
             }
             let q = 2n * OE(L.polynomial, e) + 1n;
-            return q < z0 && (q = z0), q <= k && (q = k + 1n), x.push({ configuration: L, prime: Wi(q) }), !1;
+            return q < z0 && (q = z0), q <= k && (q = k + 1n), x.push({ configuration: L, prime: Gi(q) }), !1;
           }), A) return [r];
           const N = [];
           for (const M of x) {
             const L = $E(M.configuration, e, M.prime);
             if (L === null) {
-              N.push({ configuration: M.configuration, prime: Wi(M.prime + 1n) });
+              N.push({ configuration: M.configuration, prime: Gi(M.prime + 1n) });
               continue;
             }
             if (qp(L, r.variableCount).equals(r)) return L;
@@ -46125,9 +46126,9 @@ function dZ() {
             Mo(...r.elementsArray().map((x) => sr(x))).eq(y) && (r = y.pow(Qt()));
           }
         }
-        const u = (r = Gi(r = oc(r))).getNumerator();
+        const u = (r = Xi(r = oc(r))).getNumerator();
         if (u.isSum() && u.isPolynomialLike() && !r.getDenominator().isOne()) try {
-          Xi(u, u.variables()).polynomial.isZero() && (r = fe());
+          Ki(u, u.variables()).polynomial.isZero() && (r = fe());
         } catch (d) {
           if (!(d instanceof En)) throw d;
         }
@@ -46245,7 +46246,7 @@ function dZ() {
         if (r.isFunction()) {
           const u = r.getArguments().map((L) => sr(L)), l = u[0], d = r.name === "floor" || r.name === "ceil" || r.name === "trunc" || r.name === "round" && u.length === 2 && u[1].isZero(), y = l && l.getPower().isOne() && l.getMultiplier().isOne() && (l.isFunction("floor") || l.isFunction("ceil") || l.isFunction("trunc") || l.isFunction("round") && ((o = l.getArguments()[1]) == null ? void 0 : o.isZero()));
           e = d && y ? l : D.toFunction(r.name, u);
-          const x = r.name === Li && (l == null ? void 0 : l.isFunction(Ht)) || r.name === va && (l == null ? void 0 : l.isFunction(ni)), A = r.name === Zi && (l == null ? void 0 : l.isFunction(er)) || r.name === Fi && (l == null ? void 0 : l.isFunction(ri)), N = r.name === Xn && (l == null ? void 0 : l.isFunction(wn)), M = r.name === ka && (l == null ? void 0 : l.isFunction(gn));
+          const x = r.name === Li && (l == null ? void 0 : l.isFunction(Ht)) || r.name === va && (l == null ? void 0 : l.isFunction(ni)), A = r.name === Hi && (l == null ? void 0 : l.isFunction(er)) || r.name === Fi && (l == null ? void 0 : l.isFunction(ri)), N = r.name === Xn && (l == null ? void 0 : l.isFunction(wn)), M = r.name === ka && (l == null ? void 0 : l.isFunction(gn));
           if (l != null && l.getPower().isOne() && l.getMultiplier().isOne() && (x || A || N || M)) {
             const L = l.getArguments()[0];
             if (L.isNUM()) {
@@ -46548,7 +46549,7 @@ function dZ() {
         if (r.isZero()) return D.create(e);
         if (e.isZero()) return D.create(r);
         n ?? (n = Io([r, e]));
-        const a = Xi(r, n), o = Xi(e, n), u = n.map((x, A) => A), l = Ga(a.polynomial, o.polynomial, u), d = ln(a.denominator, o.denominator), y = fs(l, n);
+        const a = Ki(r, n), o = Ki(e, n), u = n.map((x, A) => A), l = Ga(a.polynomial, o.polynomial, u), d = ln(a.denominator, o.denominator), y = fs(l, n);
         return d === 1n ? y : y.div(D.Number(d));
       }
       class Jp extends Error {
@@ -46810,7 +46811,7 @@ function dZ() {
         });
       }
       function l1(r, e) {
-        const n = Mn(mt.isVector(r) ? r.elements : Array.isArray(r) ? r : [r]), a = e === void 0 ? Io(n) : (mt.isVector(e) ? e.elements : Array.isArray(e) ? e : [e]).map(String), o = n.map((u) => Xi(u, a).polynomial);
+        const n = Mn(mt.isVector(r) ? r.elements : Array.isArray(r) ? r : [r]), a = e === void 0 ? Io(n) : (mt.isVector(e) ? e.elements : Array.isArray(e) ? e : [e]).map(String), o = n.map((u) => Ki(u, a).polynomial);
         return new mt(u1(o).map((u) => fs(u, a)));
       }
       function zu(r, e) {
@@ -46953,7 +46954,7 @@ function dZ() {
         else {
           const d = D.create(r);
           try {
-            const y = d.variables().sort(), x = Xi(d, y);
+            const y = d.variables().sort(), x = Ki(d, y);
             let A;
             if (a === void 0) A = x.polynomial.totalDegree() ?? 0n;
             else {
@@ -46979,7 +46980,7 @@ function dZ() {
           try {
             if (n.isZero()) e = D.create(new ft(n).content());
             else {
-              const a = n.variables().sort(), o = Xi(n, a);
+              const a = n.variables().sort(), o = Ki(n, a);
               e = D.Number(o.polynomial.content()).div(D.Number(o.denominator)), e.getMultiplier().asDecimal = n.hasDecimal();
             }
           } catch {
@@ -47177,8 +47178,8 @@ function dZ() {
         }
       };
       Be(Yr, "GREEK_LETTERS", ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu", "nu", "xi", "omnikron", "pi", "rho", "sigma", "tau", "upsilon", "phi", "chi", "psi", "omega", "Gamma", "Delta", "Epsilon", "Theta", "Lambda", "Xi", "Pi", "Sigma", "Phi", "Psi", "Omega"]), Be(Yr, "modes", nd);
-      let ea = Yr;
-      const { TeX: id, TEXT: g1 } = ea.modes, zo = class zo extends ea {
+      let ta = Yr;
+      const { TeX: id, TEXT: g1 } = ta.modes, zo = class zo extends ta {
         constructor(n) {
           super();
           Be(this, "periodic");
@@ -47195,8 +47196,8 @@ function dZ() {
           if (!(o != null && o.convertRoots)) return [n, a];
           const u = n.getNumerator(), l = n.getDenominator();
           if (u.isOne() && !n.isOne()) {
-            if (this.mode === ea.modes.TEXT && l.eq(_e())) return [xe(), ea.convertSQRT(a)];
-            if (this.mode === ea.modes.TeX) return [xe(), ea.convertNtRoot(a, l)];
+            if (this.mode === ta.modes.TEXT && l.eq(_e())) return [xe(), ta.convertSQRT(a)];
+            if (this.mode === ta.modes.TeX) return [xe(), ta.convertNtRoot(a, l)];
           }
           return [n, a];
         }
@@ -47319,7 +47320,7 @@ function dZ() {
         formatVariable(n) {
           let a;
           if (this.periodic && (n === "_n" && this.periodic.name === "_n" ? a = "\\_n" : n === "_n" ? (this.periodic.substituted = !0, n = this.periodic.name) : n === this.periodic.name && (this.periodic.clash = !0)), a === void 0) {
-            const o = n.split("_").map((u) => this.mode === ea.modes.TeX && this.greek.includes(u) ? `\\${u}` : u);
+            const o = n.split("_").map((u) => this.mode === ta.modes.TeX && this.greek.includes(u) ? `\\${u}` : u);
             a = this.formatSubscripts(o.join("_"));
           }
           return a;
@@ -47489,7 +47490,7 @@ function dZ() {
         }
         return { constants: n, expression: r };
       }
-      class Ka extends ea {
+      class Ka extends ta {
         constructor(n, a = [], o) {
           super();
           Be(this, "allEqualArguments");
@@ -47720,13 +47721,13 @@ function dZ() {
         const k = r.get("x1").text(), q = r.fromPattern("1/(a6*(a7*x1^n4+a8)^n5+a9)"), z = r.fromPattern("1/((a6*(a7*x1^n4+a8)^n5+a9)^2)"), G = hc.lookup(new Ka(q, [k]), 0), W = hc.lookup(new Ka(z, [k]), 0);
         return G && W ? r.fromPattern("(a1*a2)/a6").times(G).plus(r.fromPattern("a1*(a5-(a2*a9)/a6)").times(W)) : void 0;
       } }, hc = new gc();
-      function ta(r, e, n) {
+      function ra(r, e, n) {
         let a;
         if (r = D.create(r), e = xn(D.create(e), !0), n = xn(D.create(n), !0), r.isSum() && r.isLinear()) {
           const d = r.elementsArray();
           a = fe();
           for (const y of d) {
-            const x = ta(y, e, n);
+            const x = ra(y, e, n);
             if (x.isFunction(qa)) {
               a = void 0;
               break;
@@ -47737,13 +47738,13 @@ function dZ() {
         }
         const o = D.fromRational(r.getMultiplier());
         if (!o.isOne()) {
-          const d = ta(r.toUnitMultiplier(), e, n);
+          const d = ra(r.toUnitMultiplier(), e, n);
           if (!d.isFunction(qa)) return o.times(d);
         }
         if (r.isProduct()) {
           const { constants: d, expression: y } = dc(r, e);
           if (!d.isOne()) {
-            const x = ta(y, e, n);
+            const x = ra(y, e, n);
             if (!x.isFunction(qa)) return d.times(x);
           }
         }
@@ -47755,7 +47756,7 @@ function dZ() {
             if (x.max() === 2 && A.max() <= 1) {
               const { h: N, expression: M } = lc(y, e), L = y.isSum() && y.elementsArray().some((k) => k.getPower().eq(_e()) && k.getBase().isSum());
               if (!N.isZero() && !L) {
-                const k = A.hasPower(0) ? A.getPower(0) : fe(), q = A.hasPower(1) ? A.getPower(1) : fe(), z = D.create(e).plus(N), G = k.minus(q.times(N)), W = q.isZero() ? fe() : ta(z.div(M), e, n), J = G.isZero() ? fe() : ta(M.invert(), e, n);
+                const k = A.hasPower(0) ? A.getPower(0) : fe(), q = A.hasPower(1) ? A.getPower(1) : fe(), z = D.create(e).plus(N), G = k.minus(q.times(N)), W = q.isZero() ? fe() : ra(z.div(M), e, n), J = G.isZero() ? fe() : ra(M.invert(), e, n);
                 if (!W.isFunction(qa) && !J.isFunction(qa)) return q.times(W).plus(G.times(J));
               }
             }
@@ -47774,7 +47775,7 @@ function dZ() {
             }
           })(r.getDenominator(), e);
           if (y) {
-            const x = ta(d.div(y.remainder), e, n);
+            const x = ra(d.div(y.remainder), e, n);
             if (!x.isFunction(qa)) {
               const A = y.coefficient, N = D.create(n).minus(A), M = x.subst(n, N);
               return D.toFunction(wo, [N]).times(M);
@@ -47785,7 +47786,7 @@ function dZ() {
         if (u.isPolynomialLike() && l.isPolynomialLike()) {
           const d = zu(r, e);
           if (d !== r) {
-            const y = ta(d, e, n);
+            const y = ra(d, e, n);
             if (!y.isFunction(qa)) return y;
           }
         }
@@ -47848,7 +47849,7 @@ function dZ() {
               case gn:
                 l = Cr(`-csc(${N})^2`);
                 break;
-              case Zi:
+              case Hi:
                 l = Cr(`-1/sqrt(1-(${N})^2)`);
                 break;
               case Li:
@@ -47877,7 +47878,7 @@ function dZ() {
               case tn:
                 l = Cr(`cosh(${N})`);
                 break;
-              case Hi:
+              case Wi:
                 l = Cr(`sech(${N})^2`);
                 break;
               case ou:
@@ -48933,7 +48934,7 @@ function dZ() {
           return d > 0 && bi("solve.iterationLimit", K("rootIterationWarning", { count: String(d), iterations: String(this.maxIters) })), Mn(u.sort((q, z) => q.cmp(z)));
         }
       }
-      const ra = new oe(2), ud = new oe(4), pM = new oe(6), D1 = new oe(15), Na = new oe(1), xs = new oe(0);
+      const na = new oe(2), ud = new oe(4), pM = new oe(6), D1 = new oe(15), Na = new oe(1), xs = new oe(0);
       function Zu(r) {
         return r instanceof oe ? r : new oe(r);
       }
@@ -48946,7 +48947,7 @@ function dZ() {
       function Hu(r, e, n, a, o) {
         return e.minus(r).div(pM).times(n.plus(a.times(ud)).plus(o));
       }
-      function na(r, e, n, a) {
+      function ia(r, e, n, a) {
         let o = e, u = n;
         if (o.eq(u)) return xs;
         let l = Na;
@@ -48961,7 +48962,7 @@ function dZ() {
           const z = r(q);
           if (a.singular === "strict" && !Ca(z)) throw new Error(K("defintNonFiniteValue", { x: q.toString() }));
           return z;
-        }, x = o.plus(u).div(ra), A = y(o), N = y(x), M = y(u);
+        }, x = o.plus(u).div(na), A = y(o), N = y(x), M = y(u);
         if (a.singular === "ignore" && (A.isNaN() || N.isNaN() || M.isNaN())) return new oe(NaN);
         if (!(a.singular !== "auto" || Ca(A) && Ca(N) && Ca(M))) {
           const q = x, z = F1(r, o, q, a), G = F1(r, q, u, a);
@@ -48972,11 +48973,11 @@ function dZ() {
         for (; L.length > 0; ) {
           const q = L[L.length - 1];
           L.pop();
-          const z = q.a, G = q.b, W = q.m, J = z.plus(W).div(ra), Q = W.plus(G).div(ra), ee = y(J), re = y(Q);
+          const z = q.a, G = q.b, W = q.m, J = z.plus(W).div(na), Q = W.plus(G).div(na), ee = y(J), re = y(Q);
           if (a.singular === "ignore" && (ee.isNaN() || re.isNaN() || q.fa.isNaN() || q.fm.isNaN() || q.fb.isNaN())) return new oe(NaN);
           if (a.singular === "auto" && !(Ca(ee) && Ca(re) && Ca(q.fa) && Ca(q.fm) && Ca(q.fb))) {
             if (q.depth >= a.maxDepth || q.singularTries >= 8) throw new Error(K("defintSingularity", { a: z.toString(), b: G.toString() }));
-            const Ze = q.depth + 1, Je = q.tolAbs.div(ra), it = q.tolRel.div(ra);
+            const Ze = q.depth + 1, Je = q.tolAbs.div(na), it = q.tolRel.div(na);
             L.push({ a: W, b: G, m: Q, fa: q.fm, fm: re, fb: q.fb, S: Hu(W, G, q.fm, re, q.fb), depth: Ze, tolAbs: Je, tolRel: it, singularTries: q.singularTries + 1 }), L.push({ a: z, b: W, m: J, fa: q.fa, fm: ee, fb: q.fm, S: Hu(z, W, q.fa, ee, q.fm), depth: Ze, tolAbs: Je, tolRel: it, singularTries: q.singularTries + 1 });
             continue;
           }
@@ -48986,14 +48987,14 @@ function dZ() {
             k = k.plus(Ze);
             continue;
           }
-          const Ne = q.depth + 1, ke = q.tolAbs.div(ra), Ye = q.tolRel.div(ra);
+          const Ne = q.depth + 1, ke = q.tolAbs.div(na), Ye = q.tolRel.div(na);
           L.push({ a: W, b: G, m: Q, fa: q.fm, fm: re, fb: q.fb, S: ue, depth: Ne, tolAbs: ke, tolRel: Ye, singularTries: q.singularTries }), L.push({ a: z, b: W, m: J, fa: q.fa, fm: ee, fb: q.fm, S: te, depth: Ne, tolAbs: ke, tolRel: Ye, singularTries: q.singularTries });
         }
         return k.times(l);
       }
       function F1(r, e, n, a) {
-        const o = e.plus(n).div(ra), u = e.plus(o).div(ra), l = o.plus(n).div(ra), d = a.tolAbs.div(ud), y = a.tolRel.div(ud);
-        return na(r, e, u, { ...a, tolAbs: d, tolRel: y }).plus(na(r, u, o, { ...a, tolAbs: d, tolRel: y })).plus(na(r, o, l, { ...a, tolAbs: d, tolRel: y })).plus(na(r, l, n, { ...a, tolAbs: d, tolRel: y }));
+        const o = e.plus(n).div(na), u = e.plus(o).div(na), l = o.plus(n).div(na), d = a.tolAbs.div(ud), y = a.tolRel.div(ud);
+        return ia(r, e, u, { ...a, tolAbs: d, tolRel: y }).plus(ia(r, u, o, { ...a, tolAbs: d, tolRel: y })).plus(ia(r, o, l, { ...a, tolAbs: d, tolRel: y })).plus(ia(r, l, n, { ...a, tolAbs: d, tolRel: y }));
       }
       function dM(r, e, n, a = {}) {
         const o = Zu(e), u = Zu(n);
@@ -49010,35 +49011,35 @@ function dZ() {
               const Ae = Na.minus(pe), Fe = re.plus(pe.div(Ae)), Ne = Na.div(Ae.times(Ae));
               return r(Fe).times(Ne);
             }, ue = new oe(10).pow(2 - (oe.precision ?? 20));
-            return na(te, xs, Na.minus(ue), z);
+            return ia(te, xs, Na.minus(ue), z);
           }
           if (k && o.isNeg() && !q) {
             const re = u, te = (pe) => {
               const Ae = Na.minus(pe), Fe = re.minus(pe.div(Ae)), Ne = Na.div(Ae.times(Ae));
               return r(Fe).times(Ne);
             }, ue = new oe(10).pow(2 - (oe.precision ?? 20));
-            return na(te, xs, Na.minus(ue), z);
+            return ia(te, xs, Na.minus(ue), z);
           }
           if (k && o.isNeg() && q && u.isPos()) {
             const re = oe.acos(-1), te = (pe) => {
               const Ae = re.times(pe.minus(new oe("0.5"))), Fe = oe.tan(Ae), Ne = Na.div(oe.cos(Ae).pow(2)), ke = re.times(Ne);
               return r(Fe).times(ke);
             }, ue = new oe(10).pow(2 - (oe.precision ?? 20));
-            return na(te, ue, Na.minus(ue), z);
+            return ia(te, ue, Na.minus(ue), z);
           }
           throw new Error(K("defintUnsupportedInfiniteBounds"));
         }
-        if (M.length === 0) return na(r, o, u, z);
+        if (M.length === 0) return ia(r, o, u, z);
         const G = M.length + 1, W = d.div(G), J = y;
         let Q = xs, ee = o;
-        for (const re of M) Q = Q.plus(na(r, ee, re, { ...z, tolAbs: W, tolRel: J })), ee = re;
-        return Q = Q.plus(na(r, ee, u, { ...z, tolAbs: W, tolRel: J })), Q;
+        for (const re of M) Q = Q.plus(ia(r, ee, re, { ...z, tolAbs: W, tolRel: J })), ee = re;
+        return Q = Q.plus(ia(r, ee, u, { ...z, tolAbs: W, tolRel: J })), Q;
       }
       const P1 = 1e-12, gM = 1e5;
       function Wu(r, e, n, a, o) {
         return (e - r) / 6 * (n + 4 * a + o);
       }
-      function ia(r, e, n, a, o, u, l, d, y) {
+      function aa(r, e, n, a, o, u, l, d, y) {
         let x = e, A = n;
         if (x === A) return 0;
         let N = 1;
@@ -49059,7 +49060,7 @@ function dZ() {
           const ee = !isFinite(q) && isFinite(z) && isFinite(G), re = isFinite(q) && isFinite(z) && !isFinite(G);
           if (ee || re) {
             const te = A - x, ue = Math.sqrt(Number.EPSILON), pe = ee;
-            return N * ia((Ae) => {
+            return N * aa((Ae) => {
               const Fe = Math.max(Ae, ue), Ne = pe ? x + te * Fe * Fe : A - te * Fe * Fe, ke = 2 * r(Ne) * te * Fe;
               if (!isFinite(ke)) throw new Error(K("defintEndpointSingularity", { x: String(Ne) }));
               return ke;
@@ -49067,7 +49068,7 @@ function dZ() {
           }
           return N * (function(ue, pe, Ae, Fe, Ne, ke, Ye, Ze, Je) {
             const it = (pe + Ae) / 2, ot = (pe + it) / 2, It = (it + Ae) / 2, Ot = Fe / 4;
-            return ia(ue, pe, ot, Ot, Ne, ke, Ye, Ze, Je) + ia(ue, ot, it, Ot, Ne, ke, Ye, Ze, Je) + ia(ue, it, It, Ot, Ne, ke, Ye, Ze, Je) + ia(ue, It, Ae, Ot, Ne, ke, Ye, Ze, Je);
+            return aa(ue, pe, ot, Ot, Ne, ke, Ye, Ze, Je) + aa(ue, ot, it, Ot, Ne, ke, Ye, Ze, Je) + aa(ue, it, It, Ot, Ne, ke, Ye, Ze, Je) + aa(ue, It, Ae, Ot, Ne, ke, Ye, Ze, Je);
           })(r, x, A, a, o, u, l, d, y);
         }
         const W = Wu(x, A, q, z, G), J = [{ a: x, b: A, m: k, fa: q, fm: z, fb: G, S: W, depth: 0, tolAbs: a, tolRel: o, singularTries: 0 }];
@@ -49101,30 +49102,30 @@ function dZ() {
           if (G && (W || J)) {
             if (!W && J && x > 0) {
               const ke = y;
-              return ia((Ye) => {
+              return aa((Ye) => {
                 const Ze = 1 - Ye;
                 return d(ke + Ye / Ze) / (Ze * Ze);
               }, 0, 1 - 1e-15, M, L, k, q, z, N);
             }
             if (W && y < 0 && !J) {
               const ke = x;
-              return ia((Ye) => {
+              return aa((Ye) => {
                 const Ze = 1 - Ye;
                 return d(ke - Ye / Ze) / (Ze * Ze);
               }, 0, 1 - 1e-15, M, L, k, q, z, N);
             }
             if (W && y < 0 && J && x > 0)
-              return ia((ke) => {
+              return aa((ke) => {
                 const Ye = Math.PI * (ke - 0.5), Ze = Math.cos(Ye);
                 return d(Math.tan(Ye)) * Math.PI / (Ze * Ze);
               }, 1e-15, 1 - 1e-15, M, L, k, q, z, N);
             throw new Error(K("defintUnsupportedInfiniteBounds"));
           }
           const Q = Math.min(y, x), ee = Math.max(y, x), re = (A.breakpoints ?? []).filter((Ne) => Ne > Q && Ne < ee).sort((Ne, ke) => Ne - ke);
-          if (re.length === 0) return ia(d, y, x, M, L, k, q, z, N);
+          if (re.length === 0) return aa(d, y, x, M, L, k, q, z, N);
           const te = re.length + 1, ue = M / te, pe = y <= x, Ae = pe ? [y, ...re, x] : [y, ...re.reverse(), x];
           let Fe = 0;
-          for (let Ne = 0; Ne < Ae.length - 1; Ne++) Fe += ia(d, Ae[Ne], Ae[Ne + 1], ue, L, k, q, z, N);
+          for (let Ne = 0; Ne < Ae.length - 1; Ne++) Fe += aa(d, Ae[Ne], Ae[Ne + 1], ue, L, k, q, z, N);
           return Fe;
         })(r, e, n, a, o);
         return o.depthExceeded && Number.isFinite(u) && bi("defint.depthLimit", K("defintAccuracyWarning", { depth: String(a.maxDepth ?? 50) })), u;
@@ -49361,7 +49362,7 @@ function dZ() {
           return [...o && !o.isOne() ? [D.fromRational(o)] : [], ...pd(a)];
         });
       }
-      function aa(r, e) {
+      function oa(r, e) {
         try {
           return new ft(r, [e]).toArray(!1, e);
         } catch {
@@ -49376,7 +49377,7 @@ function dZ() {
         }), n;
       }
       function Gu(r, e) {
-        return aa(r.getNumerator(), e) !== void 0 && aa(r.getDenominator(), e) !== void 0;
+        return oa(r.getNumerator(), e) !== void 0 && oa(r.getDenominator(), e) !== void 0;
       }
       function ko(r, e, n, a, o) {
         const u = o(r, e.text(), a);
@@ -49844,7 +49845,7 @@ function dZ() {
         if (!d) {
           const M = u[0];
           if (!M || !u.every((W) => W.eq(M))) return;
-          const L = aa(M, e);
+          const L = oa(M, e);
           if ((L == null ? void 0 : L.length) !== 2) return;
           const [k, q] = L, z = D.create(l), G = _r(r, D.create(e), z.minus(k).div(q)).div(q);
           return G.hasVariable(e) ? void 0 : ko(G, z, M, n, a);
@@ -49863,7 +49864,7 @@ function dZ() {
         if (!n.eq(Qt()) && !a) return;
         const o = r.getBase();
         if (zn(o, e)) return;
-        const u = aa(o, e);
+        const u = oa(o, e);
         if ((u == null ? void 0 : u.length) !== 3) return;
         const [l, d, y] = u, x = D.create(e).plus(d.div(_e().times(y))), A = l.minus(d.pow(_e()).div(bn().times(y))), N = a ? o.pow(Qt()) : r;
         if (A.isZero()) return;
@@ -49876,11 +49877,11 @@ function dZ() {
         if (u.length !== 1) return;
         const l = u[0], d = l.getPower().times(_e());
         if (!d.isInteger()) return;
-        const y = l.getBase(), x = aa(y, e);
+        const y = l.getBase(), x = oa(y, e);
         if ((x == null ? void 0 : x.length) !== 3) return;
         let A = xe();
         for (const te of o) te !== l && (A = A.times(te));
-        const N = d.lt(yn()) ? void 0 : aa(A.times(y.pow(d.plus(xe()).div(_e()))), e);
+        const N = d.lt(yn()) ? void 0 : oa(A.times(y.pow(d.plus(xe()).div(_e()))), e);
         if (!N) return d.eq(xe()) || d.eq(yn()) ? (function(ue, pe, Ae, Fe, Ne, ke, Ye) {
           if (ke >= 10 || !Gu(Fe, Ne)) return;
           const [Ze, Je, it] = pe, ot = D.create(Ne), It = ue.pow(Qt()), Ot = D.create(ba(Fe.times(ue))), _t = Ot.pow(_e());
@@ -49897,7 +49898,7 @@ function dZ() {
             vr = it.times(qi).minus(si.times(_t)).div(it.minus(_t)), Qr = vr.minus(si).times(Ot), hn = It.div(ot.minus(si));
           }
           if (!vr || !Qr || !hn) return;
-          const pr = Ot.text(), Tr = [_r(Fe, ot, vr), Qr.pow(Ae), Dr(vr, pr)], Wr = Tr.map((Gr) => Gi(Gr));
+          const pr = Ot.text(), Tr = [_r(Fe, ot, vr), Qr.pow(Ae), Dr(vr, pr)], Wr = Tr.map((Gr) => Xi(Gr));
           let Bn = xe(), oi = xe();
           for (const Gr of Wr) Bn = Bn.times(Gr.getNumerator()), oi = oi.times(Gr.getDenominator());
           const Ri = sr(Bn.expand().div(oi.expand()));
@@ -50364,7 +50365,7 @@ function dZ() {
           })(G), Q && J !== void 0) return J;
         })(o, e);
         if (!u) return;
-        const l = aa(u, e);
+        const l = oa(u, e);
         if ((l == null ? void 0 : l.length) !== 2) return;
         const d = l[1];
         for (const z of [ar(u), Wt(u)]) {
@@ -50455,7 +50456,7 @@ function dZ() {
           const ue = k.getNumerator(), pe = k.getDenominator();
           if (pe.hasVariable(e)) {
             let Ae;
-            const Fe = ((re = aa(ue, e)) == null ? void 0 : re.length) ?? 0, Ne = ((te = aa(pe, e)) == null ? void 0 : te.length) ?? 0;
+            const Fe = ((re = oa(ue, e)) == null ? void 0 : re.length) ?? 0, Ne = ((te = oa(pe, e)) == null ? void 0 : te.length) ?? 0;
             if (Ne > 0 && Fe >= Ne) try {
               const [ke, Ye] = Sn(ue, pe, void 0, [e]);
               Ae = [ke, D.create(Ye).div(pe)];
@@ -50876,7 +50877,7 @@ function dZ() {
           n.gt(fe()) ? e = r.fromPattern("(a1/sqrt(a3))*asinh(x1*sqrt(a3/a2))") : n.lt(fe()) && (e = r.fromPattern("(a1/sqrt(a3))*asinh(-x1*sqrt(a3/a2))"));
         }
         return e;
-      } }, oa = new gc();
+      } }, sa = new gc();
       function Jr(r, e, n = 0) {
         if (e === void 0) {
           const u = D.create(r), l = u.variables();
@@ -50902,7 +50903,7 @@ function dZ() {
               N = N.plus(o(M, l, n + 1));
             }), y = N;
           } else {
-            if (y = oa.lookup(new Ka(u, [l]), n + 1, o), !y && ((u.isProduct() ? u.elementsArray() : [u]).some((N) => N.isEXP() || N.isFunction([Ht, er, tn, cn])) && (y = AM(u, l)), !y && u.isEXP())) {
+            if (y = sa.lookup(new Ka(u, [l]), n + 1, o), !y && ((u.isProduct() ? u.elementsArray() : [u]).some((N) => N.isEXP() || N.isFunction([Ht, er, tn, cn])) && (y = AM(u, l)), !y && u.isEXP())) {
               const N = u.getBase(), M = u.getPower();
               N.isNUM() && N.gt(fe()) && M.isFunction("log") && ((x = M.getArguments()[0]) != null && x.eq(D.Variable(l))) && (y = D.Variable(l).times(u).div(xe().plus(Ar(N))));
             }
@@ -50912,7 +50913,7 @@ function dZ() {
               if (!z.isInteger() || !z.gt(xe())) return;
               const G = M.getArguments();
               if (G.length !== 1) return;
-              const W = aa(G[0], L);
+              const W = oa(G[0], L);
               if ((W == null ? void 0 : W.length) !== 2) return;
               const J = W[1], Q = q(M.getBase().pow(z.minus(xe())), L, k);
               if (!Q.isFunction(Gn))
@@ -50988,7 +50989,7 @@ function dZ() {
         let o = "both";
         return a && (o = xn(a)), mn(r, e, n, o);
       }
-      oa.addEntries(PM), oa.addEntries({ "a1*acos(a2*x1^n1)^n2": (r) => {
+      sa.addEntries(PM), sa.addEntries({ "a1*acos(a2*x1^n1)^n2": (r) => {
         if (r.get("n1").isOne() && r.get("n2").isOne()) return r.fromPattern("(a1*(a2*x1*acos(a2*x1)-sqrt(1-a2^2*x1^2)))/a2");
       }, "a1*asin(a2*x1^n1)^n2": (r) => {
         if (r.get("n1").isOne() && r.get("n2").isOne()) return r.fromPattern("(a1*(a2*x1*asin(a2*x1)+sqrt(1-a2^2*x1^2)))/a2");
@@ -51000,7 +51001,7 @@ function dZ() {
         if (r.get("n1").isOne() && r.get("n2").isOne()) return r.fromPattern("(a1*(a2*x1*acsc(a2*x1)+log(sqrt(1-1/(a2^2*x1^2))+1)/2-log(1-sqrt(1-1/(a2^2*x1^2)))/2))/a2");
       }, "a1*acot(a2*x1^n1)^n2": (r) => {
         if (r.get("n1").isOne() && r.get("n2").isOne()) return r.fromPattern("(a1*(log(a2^2*x1^2+1)/2+a2*x1*acot(a2*x1)))/a2");
-      } }), oa.addEntries(OM), oa.addEntries(BM), oa.addEntries(TM), oa.addEntries({ "a1*acosh(a2*x1^n1)^n2": (r) => {
+      } }), sa.addEntries(OM), sa.addEntries(BM), sa.addEntries(TM), sa.addEntries({ "a1*acosh(a2*x1^n1)^n2": (r) => {
         if (r.get("n1").isOne() && r.get("n2").isOne()) return r.fromPattern("(a1*(a2*x1*acosh(a2*x1)-sqrt(a2^2*x1^2-1)))/a2");
       }, "a1*asinh(a2*x1^n1)^n2": (r) => {
         if (r.get("n1").isOne() && r.get("n2").isOne()) return r.fromPattern("(a1*(a2*x1*asinh(a2*x1)-sqrt(a2^2*x1^2+1)))/a2");
@@ -51012,7 +51013,7 @@ function dZ() {
         if (r.get("n1").isOne() && r.get("n2").isOne()) return r.fromPattern("(a1*(a2*x1*acsch(a2*x1)+log(sqrt(1/(a2^2*x1^2)+1)+1)/2-log(sqrt(1/(a2^2*x1^2)+1)-1)/2))/a2");
       }, "a1*acoth(a2*x1^n1)^n2": (r) => {
         if (r.get("n1").isOne() && r.get("n2").isOne()) return r.fromPattern("(a1*(log(1-a2^2*x1^2)/2+a2*x1*acoth(a2*x1)))/a2");
-      } }), oa.addEntries(RM), oa.addEntries(kM), oa.addEntries(qM);
+      } }), sa.addEntries(RM), sa.addEntries(kM), sa.addEntries(qM);
       class On extends Hr {
         constructor(n) {
           super();
@@ -51767,7 +51768,7 @@ function dZ() {
           return this.finalize(a, e);
         }
       }
-      const WM = [Ht, er, wn, gn, tn, cn, Hi], gi = class gi {
+      const WM = [Ht, er, wn, gn, tn, cn, Wi], gi = class gi {
         constructor(e, n, a) {
           Be(this, "exact", !0);
           Be(this, "input");
@@ -51949,7 +51950,7 @@ function dZ() {
                     re.push(ke.times(it));
                   }
                 } else Q.isOne() || (ee = ee.pow(Q.invert()), re = [ee]);
-                const ue = D.Img(), pe = (ke) => (G === wn || G === gn) && (ke.eq(ue) || ke.eq(ue.neg())) || G === Hi && (ke.eq(xe()) || ke.eq(xe().neg()));
+                const ue = D.Img(), pe = (ke) => (G === wn || G === gn) && (ke.eq(ue) || ke.eq(ue.neg())) || G === Wi && (ke.eq(xe()) || ke.eq(xe().neg()));
                 (!WM.includes(G) || z.hasVariable(n) || !Q.isInteger() && !Q.isOne() || re.some(pe)) && (this.exact = !1);
                 const Ae = [], Fe = re.length > 1 || Q.isOne();
                 let Ne = !1;
@@ -52001,9 +52002,9 @@ function dZ() {
             return a(e.getArguments()[0], d);
           if (e.isFunction("log"))
             return a(e.getArguments()[0], xe());
-          if (e.isFunction(tn) || e.isFunction(Hi) || e.isFunction(Li))
+          if (e.isFunction(tn) || e.isFunction(Wi) || e.isFunction(Li))
             return a(e.getArguments()[0], fe());
-          if (e.isFunction(Zi))
+          if (e.isFunction(Hi))
             return a(e.getArguments()[0], xe());
           if (e.isFunction(Xn))
             return a(e.getArguments()[0], fe());
@@ -52047,11 +52048,11 @@ function dZ() {
               return [gu(n)];
             case cn:
               return [du(n)];
-            case Hi:
+            case Wi:
               return [hu(n)];
             case Li:
               return [ar(n)];
-            case Zi:
+            case Hi:
               return [Wt(n)];
             case Xn:
               return [us(n)];
@@ -52328,7 +52329,7 @@ function dZ() {
             const J = M || W ? new $o(x, A, u).solve() : void 0;
             let Q, ee;
             if (!x.isPolynomialLike()) try {
-              const te = Gi(x), ue = te.getNumerator().expand(), pe = te.getDenominator().expand();
+              const te = Xi(x), ue = te.getNumerator().expand(), pe = te.getDenominator().expand();
               !pe.isOne() && ue.isPolynomialLike() && pe.isPolynomialLike() && (Q = ue, ee = pe);
             } catch {
             }
@@ -52749,7 +52750,7 @@ function dZ() {
         for (const L of n) {
           let k = L;
           if (!L.isPolynomialLike()) {
-            const q = Gi(L), z = q.getNumerator().expand(), G = q.getDenominator().expand();
+            const q = Xi(L), z = q.getNumerator().expand(), G = q.getDenominator().expand();
             !G.isOne() && z.isPolynomialLike() && G.isPolynomialLike() && (k = z, u.push(G), l = !0);
           }
           o.push(k);
@@ -52775,7 +52776,7 @@ function dZ() {
         }
         const d = o.filter((L) => L.isPolynomialLike()), y = d.length === o.length, x = d.length >= a.length;
         if (y || x) try {
-          const L = u1(d.map((q) => Xi(q, a).polynomial), "LEX", !0);
+          const L = u1(d.map((q) => Ki(q, a).polynomial), "LEX", !0);
           if (L.length === 1 && L[0].isConstant() && L[0].constantTerm() !== 0n) return new mt([]);
           let k = (function(z, G) {
             let W = [{ assignment: /* @__PURE__ */ new Map(), basis: z }];
@@ -53060,7 +53061,7 @@ function dZ() {
         vy || (rI(), (function() {
           Object.assign(tr, { polyfactors: He({ fn: fc, minArgs: 1, maxArgs: 1, distElWise: !1 }), factor: He({ fn: cc, minArgs: 1, maxArgs: 1, distElWise: !0 }), [nh]: He({ fn: Q0, minArgs: 1, maxArgs: 1, distElWise: !1 }), [ih]: He({ fn: e1, minArgs: 1, maxArgs: 1, distElWise: !1 }), simplify: He({ fn: sr, minArgs: 1, maxArgs: 1, distElWise: !0 }), partfrac: He({ fn: zu, minArgs: 1, maxArgs: 2, distElWise: !0 }), gcd: He({ fn: jp, minArgs: 2, maxArgs: 2, distElWise: !0 }), lcm: He({ fn: i1, minArgs: 2, maxArgs: 2, distElWise: !0 }), groebner: He({ fn: l1, minArgs: 1, maxArgs: 2, distElWise: !1 }), sqcomp: He({ fn: lM, minArgs: 1, maxArgs: 2, distElWise: !0 }) });
         })(), (function() {
-          Object.assign(tr, { diff: He({ fn: Y1, minArgs: 1, maxArgs: 3, equationArgs: [0], distElWise: !0, deferArguments: !0, bound: { variable: 1, scope: [0] } }), integrate: He({ fn: Q1, minArgs: 1, maxArgs: 2, equationArgs: [0], distElWise: !0, deferArguments: !0, bound: { variable: 1, scope: [0] } }), limit: He({ fn: UM, minArgs: 3, maxArgs: 4, distElWise: !0, deferArguments: !0, bound: { variable: 1, scope: [0] } }), laplace: He({ fn: Ja, minArgs: 3, maxArgs: 3, distElWise: !0 }), ilaplace: He({ fn: ta, minArgs: 3, maxArgs: 3, distElWise: !0 }), sum: He({ fn: zv, minArgs: 4, maxArgs: 4, distElWise: !0, deferArguments: !0, bound: { variable: 1, scope: [0] } }), taylor: He({ fn: C1, minArgs: 4, maxArgs: 4, distElWise: !0, deferArguments: !0, bound: { variable: 1, scope: [0] } }), product: He({ fn: Vv, minArgs: 4, maxArgs: 4, distElWise: !0, deferArguments: !0, bound: { variable: 1, scope: [0] } }), defint: He({ fn: B1, minArgs: 4, maxArgs: 4, distElWise: !0, deferArguments: !0, bound: { variable: 1, scope: [0] } }), S: He({ fn: v1, minArgs: 1, maxArgs: 1, distElWise: !0 }), C: He({ fn: y1, minArgs: 1, maxArgs: 1, distElWise: !0 }) }), Oi("ilt", "ilaplace");
+          Object.assign(tr, { diff: He({ fn: Y1, minArgs: 1, maxArgs: 3, equationArgs: [0], distElWise: !0, deferArguments: !0, bound: { variable: 1, scope: [0] } }), integrate: He({ fn: Q1, minArgs: 1, maxArgs: 2, equationArgs: [0], distElWise: !0, deferArguments: !0, bound: { variable: 1, scope: [0] } }), limit: He({ fn: UM, minArgs: 3, maxArgs: 4, distElWise: !0, deferArguments: !0, bound: { variable: 1, scope: [0] } }), laplace: He({ fn: Ja, minArgs: 3, maxArgs: 3, distElWise: !0 }), ilaplace: He({ fn: ra, minArgs: 3, maxArgs: 3, distElWise: !0 }), sum: He({ fn: zv, minArgs: 4, maxArgs: 4, distElWise: !0, deferArguments: !0, bound: { variable: 1, scope: [0] } }), taylor: He({ fn: C1, minArgs: 4, maxArgs: 4, distElWise: !0, deferArguments: !0, bound: { variable: 1, scope: [0] } }), product: He({ fn: Vv, minArgs: 4, maxArgs: 4, distElWise: !0, deferArguments: !0, bound: { variable: 1, scope: [0] } }), defint: He({ fn: B1, minArgs: 4, maxArgs: 4, distElWise: !0, deferArguments: !0, bound: { variable: 1, scope: [0] } }), S: He({ fn: v1, minArgs: 1, maxArgs: 1, distElWise: !0 }), C: He({ fn: y1, minArgs: 1, maxArgs: 1, distElWise: !0 }) }), Oi("ilt", "ilaplace");
         })(), (function() {
           Object.assign(tr, { solve: He({ fn: Ma, minArgs: 1, maxArgs: 3, equationArgs: [0], distElWise: !1, deferArguments: !0, bound: { variable: 1, scope: [0] }, rejectsComparisons: !0 }), roots: He({ fn: oy, minArgs: 1, maxArgs: 3, distElWise: !1, rejectsComparisons: !0 }), solveeqs: He({ fn: Pc, minArgs: 1, maxArgs: 1, distElWise: !1, equationArgs: [0], rejectsComparisons: !0 }), realsolutions: He({ fn: YM, minArgs: 3, maxArgs: 4, distElWise: !1 }) }), Oi("solveEquations", "solveeqs", { deprecated: !0 });
         })(), vy = !0);
@@ -53218,10 +53219,10 @@ function dZ() {
       }, Re.taylor = C1, Re.integrate = function(e, n) {
         const a = [typeof e == "string" ? Dt.parse(e) : Al([e])[0]];
         return n !== void 0 && a.push(D.create(n)), wa("integrate", a);
-      }, Re.laplace = Ja, Re.ilaplace = ta;
-      const xI = ta;
+      }, Re.laplace = Ja, Re.ilaplace = ra;
+      const xI = ra;
       Re.ilt = xI, Re.sum = zv, Re.product = Vv, Re.limit = mn, Re.defint = B1, Re.S = v1, Re.C = y1, Re.matrix = hr("matrix", o0), Re.imatrix = hr("imatrix", E1), Re.determinant = hr("determinant", di("determinant", ad), ad), Re.invert = hr("invert", di("invert", od), od), Re.nullspace = hr("nullspace", di("nullspace", sd), sd), Re.trace = hr("trace", di("trace", (r) => r.trace())), Re.rank = hr("rank", di("rank", (r) => D.Number(r.rank()))), Re.dot = hr("dot", M1), Re.cross = hr("cross", I1), Re.line = hr("line", Yh), Re.deg = c1, Re.content = f1, Re.coeffs = m1, Re.assume = kv, Re.getAssumptions = function() {
-        return new Map(ji);
+        return new Map(Ji);
       };
       const SI = /* @__PURE__ */ new WeakMap(), AI = (r) => mt.isVector(r) || kt.isMatrix(r) || Hr.isValuesSet(r), Ms = Re, Fd = /* @__PURE__ */ new Map();
       for (const r of Object.keys(Ms)) {
@@ -53431,12 +53432,12 @@ function Kf(i) {
       return p === s.length - 1 ? { fn: f[1], args: sC(s.slice(c + 1, -1)) } : null;
   return null;
 }
-function sa(i) {
+function ua(i) {
   return `\\begin{bmatrix} ${i.map((f) => f.map((c) => String(c)).join(" & ")).join(" \\\\ ")} \\end{bmatrix}`;
 }
 function yZ(i) {
   var h;
-  const s = i.length, f = ((h = i[0]) == null ? void 0 : h.length) || 0, c = i.map((b) => b.map((v) => Math.abs(v) < 1e-12 ? 0 : Number(v))), m = [{ title: "初始矩阵 A", latex: `A = ${sa(c)}` }], p = [];
+  const s = i.length, f = ((h = i[0]) == null ? void 0 : h.length) || 0, c = i.map((b) => b.map((v) => Math.abs(v) < 1e-12 ? 0 : Number(v))), m = [{ title: "初始矩阵 A", latex: `A = ${ua(c)}` }], p = [];
   let g = 0;
   for (let b = 0; b < f && g < s; b += 1) {
     let v = g, w = Math.abs(c[g][b]);
@@ -53445,13 +53446,13 @@ function yZ(i) {
     if (w < 1e-10) continue;
     if (v !== g) {
       const E = c[g];
-      c[g] = c[v], c[v] = E, m.push({ title: `交换第 ${g + 1} 行与第 ${v + 1} 行`, latex: sa(c) });
+      c[g] = c[v], c[v] = E, m.push({ title: `交换第 ${g + 1} 行与第 ${v + 1} 行`, latex: ua(c) });
     }
     const S = c[g][b];
     if (Math.abs(S - 1) > 1e-10) {
       for (let E = b; E < f; E += 1)
         c[g][E] = Math.abs(c[g][E] / S) < 1e-12 ? 0 : Number((c[g][E] / S).toFixed(8));
-      m.push({ title: `第 ${g + 1} 行归一化`, latex: sa(c) });
+      m.push({ title: `第 ${g + 1} 行归一化`, latex: ua(c) });
     }
     let C = !1;
     for (let E = 0; E < s; E += 1) {
@@ -53465,7 +53466,7 @@ function yZ(i) {
         C = !0;
       }
     }
-    C && m.push({ title: `以第 ${g + 1} 行主元消去第 ${b + 1} 列`, latex: sa(c) }), p.push(b), g += 1;
+    C && m.push({ title: `以第 ${g + 1} 行主元消去第 ${b + 1} 列`, latex: ua(c) }), p.push(b), g += 1;
   }
   return { rref: c, rank: p.length, pivots: p, steps: m };
 }
@@ -53526,7 +53527,7 @@ function bZ(i) {
   try {
     const f = JSON.parse(s);
     if (Array.isArray(f) && Array.isArray(f[0]))
-      return sa(f);
+      return ua(f);
   } catch {
   }
   return null;
@@ -53701,17 +53702,17 @@ function xZ(i, s, f, c, m = {}) {
   if (b) {
     const R = b.fn.toLowerCase(), P = b.args;
     if (["det", "inv", "transpose", "t", "rank", "trace", "tr", "rref", "eigen", "eig", "linsolve"].includes(R)) {
-      const T = NS(P[0], s), U = P[1] && P[1].trim().startsWith("[") ? NS(P[1], s) : null, F = sa(T), O = f.showSteps ? [{ title: "解析输入矩阵 A", latex: `A = ${F}` }] : [];
+      const T = NS(P[0], s), U = P[1] && P[1].trim().startsWith("[") ? NS(P[1], s) : null, F = ua(T), O = f.showSteps ? [{ title: "解析输入矩阵 A", latex: `A = ${F}` }] : [];
       if (R === "det") {
         const Z = s.det(T), H = s.format(Z, { precision: 10 });
         return f.showSteps && O.push({ title: "计算方阵行列式", latex: `\\det(A) = ${H}` }), { output: { result: H, latex: `\\det(A) = ${H}`, engine: "mathjs-matrix", steps: f.showSteps ? O : void 0 }, nextScope: h };
       }
       if (R === "inv") {
-        const Z = s.inv(T), H = sa(Z.map((V) => V.map((_) => Number(Number(_).toFixed(8)))));
+        const Z = s.inv(T), H = ua(Z.map((V) => V.map((_) => Number(Number(_).toFixed(8)))));
         return f.showSteps && O.push({ title: "求得逆矩阵 A⁻¹", latex: `A^{-1} = ${H}` }), { output: { result: s.format(Z, { precision: 8 }), latex: `A^{-1} = ${H}`, engine: "mathjs-matrix", steps: f.showSteps ? O : void 0 }, nextScope: h };
       }
       if (R === "transpose" || R === "t") {
-        const Z = s.transpose(T), H = sa(Z);
+        const Z = s.transpose(T), H = ua(Z);
         return f.showSteps && O.push({ title: "矩阵行列互换转置", latex: `A^{\\mathsf{T}} = ${H}` }), { output: { result: s.format(Z, { precision: 8 }), latex: `A^{\\mathsf{T}} = ${H}`, engine: "mathjs-matrix", steps: f.showSteps ? O : void 0 }, nextScope: h };
       }
       if (R === "trace" || R === "tr") {
@@ -53728,7 +53729,7 @@ function xZ(i, s, f, c, m = {}) {
           const V = [...Z.steps, { title: `非零主元列数为 ${Z.rank}`, latex: `\\operatorname{rank}(A) = ${Z.rank}` }];
           return { output: { result: String(Z.rank), latex: `\\operatorname{rank}(A) = ${Z.rank}`, engine: "local-gaussian", steps: f.showSteps ? V : void 0 }, nextScope: h };
         }
-        const H = sa(Z.rref);
+        const H = ua(Z.rref);
         return { output: { result: `${JSON.stringify(Z.rref)} (pivots=${JSON.stringify(Z.pivots)})`, latex: `\\operatorname{rref}(A) = ${H}`, engine: "local-gaussian", steps: f.showSteps ? Z.steps : void 0 }, nextScope: h };
       }
       if (R === "eigen" || R === "eig") {
@@ -53736,7 +53737,7 @@ function xZ(i, s, f, c, m = {}) {
         return f.showSteps && O.push({ title: "数值特征值求解", latex: `\\lambda = ${H}` }), { output: { result: H, latex: `\\lambda \\in \\{${H}\\}`, engine: "mathjs-matrix", steps: f.showSteps ? O : void 0 }, nextScope: h };
       }
       if (R === "linsolve" && U) {
-        const Z = U.map((_) => [_[0] ?? 0]), H = s.lusolve(T, Z), V = sa(H.map((_) => [Number(Number(_[0]).toFixed(8))]));
+        const Z = U.map((_) => [_[0] ?? 0]), H = s.lusolve(T, Z), V = ua(H.map((_) => [Number(Number(_[0]).toFixed(8))]));
         return f.showSteps && O.push({ title: "LU 分解求解 Ax = b", latex: `x = ${V}` }), { output: { result: s.format(H, { precision: 8 }), latex: `x = ${V}`, engine: "mathjs-matrix", steps: f.showSteps ? O : void 0 }, nextScope: h };
       }
     }

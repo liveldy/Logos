@@ -54,6 +54,14 @@ type Config struct {
 	HolosCallbackTok  string `json:"-"`
 	ShareAPIToken     string `json:"-"`
 
+	// Alibaba Cloud OSS (env-only; NEVER persisted to logos.config.json or returned in Public())
+	OSSAccessKeyID     string `json:"-"`
+	OSSAccessKeySecret string `json:"-"`
+	OSSBucket          string `json:"-"`
+	OSSRegion          string `json:"-"`
+	OSSEndpoint        string `json:"-"`
+	OSSPrefix          string `json:"-"`
+
 	// LLM configuration (OpenAI-compatible: DeepSeek, OpenAI, Gemini Compat, Ollama, Qwen, etc.)
 	LLMProvider   string         `json:"llm_provider"`
 	LLMBaseURL    string         `json:"llm_base_url"`
@@ -107,6 +115,12 @@ func Load(baseDir string) (*Config, error) {
 		HolosCallbackURL:    strings.TrimRight(envOr("HOLOS_CALLBACK_URL", ""), "/"),
 		HolosCallbackTok:    strings.TrimSpace(envOr("HOLOS_CALLBACK_TOKEN", "")),
 		ShareAPIToken:       strings.TrimSpace(envOr("LOGOS_SHARE_API_TOKEN", "")),
+		OSSAccessKeyID:      strings.TrimSpace(envOr("LOGOS_OSS_ACCESS_KEY_ID", "")),
+		OSSAccessKeySecret:  strings.TrimSpace(envOr("LOGOS_OSS_ACCESS_KEY_SECRET", "")),
+		OSSBucket:           strings.TrimSpace(envOr("LOGOS_OSS_BUCKET", "")),
+		OSSRegion:           strings.TrimSpace(envOr("LOGOS_OSS_REGION", "")),
+		OSSEndpoint:         strings.TrimRight(strings.TrimSpace(envOr("LOGOS_OSS_ENDPOINT", "")), "/"),
+		OSSPrefix:           strings.Trim(strings.TrimSpace(envOr("LOGOS_OSS_PREFIX", "logos")), "/"),
 		LLMProvider:         envOr("LOGOS_LLM_PROVIDER", "deepseek"),
 		LLMBaseURL:          envOr("LOGOS_OPENAI_BASE_URL", "https://api.deepseek.com/v1"),
 		LLMAPIKey:           envOr("LOGOS_OPENAI_API_KEY", ""),
@@ -173,6 +187,27 @@ func Load(baseDir string) (*Config, error) {
 	}
 	if v := os.Getenv("LOGOS_SHARE_API_TOKEN"); v != "" {
 		cfg.ShareAPIToken = strings.TrimSpace(v)
+	}
+	if v := os.Getenv("LOGOS_OSS_ACCESS_KEY_ID"); v != "" {
+		cfg.OSSAccessKeyID = strings.TrimSpace(v)
+	}
+	if v := os.Getenv("LOGOS_OSS_ACCESS_KEY_SECRET"); v != "" {
+		cfg.OSSAccessKeySecret = strings.TrimSpace(v)
+	}
+	if v := os.Getenv("LOGOS_OSS_BUCKET"); v != "" {
+		cfg.OSSBucket = strings.TrimSpace(v)
+	}
+	if v := os.Getenv("LOGOS_OSS_REGION"); v != "" {
+		cfg.OSSRegion = strings.TrimSpace(v)
+	}
+	if v := os.Getenv("LOGOS_OSS_ENDPOINT"); v != "" {
+		cfg.OSSEndpoint = strings.TrimRight(strings.TrimSpace(v), "/")
+	}
+	if v := os.Getenv("LOGOS_OSS_PREFIX"); v != "" {
+		cfg.OSSPrefix = strings.Trim(strings.TrimSpace(v), "/")
+	}
+	if cfg.OSSPrefix == "" {
+		cfg.OSSPrefix = "logos"
 	}
 	if cfg.SharesDir == "" {
 		cfg.SharesDir = filepath.Join(cfg.DataDir, "shares")
@@ -470,7 +505,23 @@ func (c *Config) Snapshot() Config {
 		HolosCallbackURL:    c.HolosCallbackURL,
 		HolosCallbackTok:    c.HolosCallbackTok,
 		ShareAPIToken:       c.ShareAPIToken,
+		OSSAccessKeyID:      c.OSSAccessKeyID,
+		OSSAccessKeySecret:  c.OSSAccessKeySecret,
+		OSSBucket:           c.OSSBucket,
+		OSSRegion:           c.OSSRegion,
+		OSSEndpoint:         c.OSSEndpoint,
+		OSSPrefix:           c.OSSPrefix,
 	}
+}
+
+// OSSEnabled reports whether Alibaba Cloud OSS object storage credentials and bucket are configured.
+func (c *Config) OSSEnabled() bool {
+	if c == nil {
+		return false
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.OSSAccessKeyID != "" && c.OSSAccessKeySecret != "" && c.OSSBucket != "" && (c.OSSRegion != "" || c.OSSEndpoint != "")
 }
 
 // UserDirs returns per-user Vault/Uploads/Artifacts directories when ownerID is non-empty.

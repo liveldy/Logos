@@ -8,7 +8,7 @@ import { getDefaultProfileFromList } from '../utils/modelLibrary';
 import { IMEAreaKey } from '../utils/imePrefs';
 
 type InkPoint = [number, number, number];
-export type HandwritingRecognizeMode = 'auto' | 'text' | 'formula' | 'code' | 'diagram';
+export type HandwritingRecognizeMode = 'auto' | 'text' | 'mongolian' | 'formula' | 'code' | 'diagram';
 
 interface Props {
   onInsert: (text: string) => void;
@@ -145,8 +145,8 @@ function looksLikeFormulaLine(raw: string): boolean {
   if (!s || s.includes('```') || s.includes('$')) return false;
   if (/^(https?:\/\/|www\.|[\w.+-]+@)/i.test(s) || /^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$/.test(s)) return false;
   if (/^\s*(const|let|var|def|func|function|import|for|while|if|return|class|SELECT)\b/i.test(s)) return false;
-  // Never treat arrows (->, <-, =>), Windows paths, escaped \n/\t/\r tokens, or JSON envelopes as formulas
-  if (s.includes('->') || s.includes('<-') || s.includes('=>') || /[A-Za-z]:\\|\\[nrt][a-zA-Z]/.test(s) || /^\s*\{\s*"(?:kind|engine|text|markdown)"\s*:/.test(s)) {
+  // Never treat Traditional Mongolian Unicode text (U+1800–U+18AF), arrows (->, <-, =>), Windows paths, escaped \n/\t/\r tokens, or JSON envelopes as formulas
+  if (/[\u1800-\u18AF]/.test(s) || s.includes('->') || s.includes('<-') || s.includes('=>') || /[A-Za-z]:\\|\\[nrt][a-zA-Z]/.test(s) || /^\s*\{\s*"(?:kind|engine|text|markdown)"\s*:/.test(s)) {
     return false;
   }
   const cjkCount = (s.match(/[\u4e00-\u9fff]/g) || []).length;
@@ -295,6 +295,8 @@ export function formatHandwritingForTarget(
 
   if (requestedMode === 'diagram') {
     kind = 'diagram';
+  } else if (requestedMode === 'mongolian') {
+    return (rawMd || rawText).trim();
   } else if (requestedMode === 'formula') {
     kind = 'formula';
   } else if (requestedMode === 'code') {
@@ -560,6 +562,7 @@ export const HandwritingPadIME: React.FC<Props> = ({
           {([
             ['auto', tx('智能', 'Auto')],
             ['text', tx('文字', 'Text')],
+            ['mongolian', tx('蒙文', 'Hudum')],
             ['formula', tx('公式', 'Formula')],
             ['code', tx('代码', 'Code')],
             ['diagram', tx('简图', 'Diagram')],

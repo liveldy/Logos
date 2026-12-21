@@ -14,6 +14,7 @@ import (
 	"logos-server/internal/auth"
 	"logos-server/internal/config"
 	"logos-server/internal/locks"
+	"logos-server/internal/storage"
 )
 
 type DocConverterTool struct {
@@ -23,6 +24,11 @@ type DocConverterTool struct {
 	diag     *DiagramTool
 	reg      *Registry
 	lockMgr  *locks.Manager
+	objStore storage.Store
+}
+
+func (t *DocConverterTool) SetObjectStore(st storage.Store) {
+	t.objStore = st
 }
 
 func NewDocConverterTool(cfg *config.Config, worker *PyWorker, exporter *PDFExporter, diag *DiagramTool) *DocConverterTool {
@@ -225,7 +231,28 @@ func (t *DocConverterTool) ExecuteWithProgress(
 	}
 
 	targetPath := strings.TrimSpace(p.FilePath)
-	if targetPath == "" && p.FileBase64 != "" {
+	cleanupTmp := ""
+	defer func() {
+		if cleanupTmp != "" {
+			_ = os.Remove(cleanupTmp)
+		}
+	}()
+	if strings.HasPrefix(targetPath, "oss://") && t.objStore != nil && t.objStore.Enabled() {
+		key := strings.TrimPrefix(targetPath, "oss://")
+		base := filepath.Base(key)
+		tmpF, cErr := os.CreateTemp("", "logos_conv_*"+filepath.Ext(base))
+		if cErr != nil {
+			return nil, cErr
+		}
+		tmpPath := tmpF.Name()
+		_ = tmpF.Close()
+		if gErr := t.objStore.GetToFile(ctx, key, tmpPath); gErr != nil {
+			_ = os.Remove(tmpPath)
+			return nil, fmt.Errorf("从对象存储读取待转换文件失败: %w", gErr)
+		}
+		cleanupTmp = tmpPath
+		targetPath = tmpPath
+	} else if targetPath == "" && p.FileBase64 != "" {
 		name := filepath.Base(p.Filename)
 		if name == "" || name == "." {
 			name = "upload.png"
@@ -503,8 +530,23 @@ func (t *DocConverterTool) ExecuteWithProgress(
 		}
 		outMdName := fmt.Sprintf("%s_%s.md", baseStem, uuid.NewString()[:8])
 		outMdPath := filepath.Join(artifactsDir, outMdName)
-		if wErr := os.WriteFile(outMdPath, []byte(md), 0o644); wErr == nil {
-			outMdURL := BuildArtifactURL(ownerID, outMdName)
+		outMdURL := BuildArtifactURL(ownerID, outMdName)
+		savedOK := false
+		if t.objStore != nil && t.objStore.Enabled() {
+			var key string
+			if ownerID != "" {
+				key = t.objStore.Key("users", ownerID, "artifacts", outMdName)
+			} else {
+				key = t.objStore.Key("artifacts", outMdName)
+			}
+			if pErr := t.objStore.Put(ctx, key, []byte(md), "text/markdown; charset=utf-8"); pErr == nil {
+				outMdPath = "oss://" + key
+				savedOK = true
+			}
+		} else if wErr := os.WriteFile(outMdPath, []byte(md), 0o644); wErr == nil {
+			savedOK = true
+		}
+		if savedOK {
 			out["markdown_path"] = outMdPath
 			out["markdown_url"] = outMdURL
 			artifacts = append(artifacts, Artifact{

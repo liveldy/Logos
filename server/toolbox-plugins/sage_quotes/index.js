@@ -5280,6 +5280,7 @@ const h = (($ = globalThis.__LOGOS_HOST__) == null ? void 0 : $["src/i18n"]) || 
 h.EN_DICT;
 h.I18nProvider;
 h.ZH_CN_DICT;
+h.applyLocaleDocumentAttr;
 h.getCustomLanguagePack;
 h.getStoredLocale;
 h.saveCustomLanguagePack;

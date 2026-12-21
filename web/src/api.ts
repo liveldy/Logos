@@ -2543,6 +2543,7 @@ export const api = {
     used_tokens: number;
     remaining_tokens: number;
     requests_today: number;
+    is_unlimited?: boolean;
     day_date: string;
     message?: string;
   }> {
@@ -2552,7 +2553,7 @@ export const api = {
 
   async recognizeHandwriting(
     imageDataUrl: string,
-    mode: 'auto' | 'text' | 'formula' | 'code' | 'diagram' | 'document' = 'auto',
+    mode: 'auto' | 'text' | 'mongolian' | 'formula' | 'code' | 'diagram' | 'document' = 'auto',
     opts?: {
       profile_id?: string;
       model?: string;

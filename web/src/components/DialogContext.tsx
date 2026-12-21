@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 
@@ -66,10 +66,25 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [modal, setModal] = useState<ActiveModal | null>(null);
   const [promptVal, setPromptVal] = useState('');
 
+  const toastDedupRef = useRef<Map<string, number>>(new Map());
+
   const toast = useCallback((message: string, tone: ToastItem['tone'] = 'info') => {
-    const id = 't_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    setToasts((prev) => [...prev, { id, message, tone }]);
-    setTimeout(() => {
+    const cleanMsg = String(message || '').trim();
+    if (!cleanMsg) return;
+    const now = Date.now();
+    const key = `${tone}:${cleanMsg}`;
+    const last = toastDedupRef.current.get(key) || 0;
+    // Deduplicate identical toasts inside a 3.5s window to prevent storming/DOM bloat
+    if (now - last < 3500) return;
+    toastDedupRef.current.set(key, now);
+    if (toastDedupRef.current.size > 60) {
+      for (const [k, ts] of toastDedupRef.current) {
+        if (now - ts > 10000) toastDedupRef.current.delete(k);
+      }
+    }
+    const id = 't_' + now.toString(36) + Math.random().toString(36).slice(2, 6);
+    setToasts((prev) => [...prev.slice(-3), { id, message: cleanMsg, tone }]);
+    window.setTimeout(() => {
       setToasts((prev) => prev.filter((x) => x.id !== id));
     }, 3400);
   }, []);
@@ -121,8 +136,13 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return () => window.removeEventListener('keydown', onKey);
   }, [modal, dismissModal]);
 
+  const ctxValue = useMemo<DialogContextValue>(
+    () => ({ toast, alert, confirm, choice, prompt }),
+    [toast, alert, confirm, choice, prompt],
+  );
+
   return (
-    <DialogContext.Provider value={{ toast, alert, confirm, choice, prompt }}>
+    <DialogContext.Provider value={ctxValue}>
       {children}
 
       {toasts.length > 0 && (

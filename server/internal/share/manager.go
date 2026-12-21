@@ -3,6 +3,7 @@ package share
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"database/sql"
@@ -27,6 +28,7 @@ import (
 	"logos-server/internal/db"
 	"logos-server/internal/kb"
 	"logos-server/internal/locks"
+	"logos-server/internal/storage"
 )
 
 // MaxShareBytes enforces the 32 MB ceiling per shared book, document, or image.
@@ -209,9 +211,173 @@ type Manager struct {
 	cfg      *config.Config
 	kbMgr    *kb.Manager
 	authSvc  *auth.Service
+	objStore storage.Store
 	publish  func(string, any)
 	onChange func()
 	mu       sync.RWMutex
+}
+
+func (m *Manager) SetObjectStore(st storage.Store) {
+	if m == nil {
+		return
+	}
+	m.objStore = st
+}
+
+func (m *Manager) useOSS() bool {
+	return m != nil && m.objStore != nil && m.objStore.Enabled()
+}
+
+func (m *Manager) shareObjKey(shareID string, rel ...string) string {
+	parts := append([]string{"shares", sanitizeSingleSegment(shareID)}, rel...)
+	return m.objStore.Key(parts...)
+}
+
+func (m *Manager) writeShareFile(shareID, relPath string, data []byte, contentType string) error {
+	if m.useOSS() {
+		return m.objStore.Put(context.Background(), m.shareObjKey(shareID, relPath), data, contentType)
+	}
+	full := filepath.Join(m.itemDir(shareID), filepath.FromSlash(relPath))
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(full, data, 0o644)
+}
+
+func (m *Manager) readShareFile(shareID, relPath string) ([]byte, string, error) {
+	if m.useOSS() {
+		data, ct, err := m.objStore.Get(context.Background(), m.shareObjKey(shareID, relPath))
+		if err != nil {
+			return nil, "", ErrNotFound
+		}
+		return data, ct, nil
+	}
+	full := filepath.Join(m.itemDir(shareID), filepath.FromSlash(relPath))
+	b, err := os.ReadFile(full)
+	if err != nil {
+		return nil, "", ErrNotFound
+	}
+	return b, storage.DetectContentType(relPath, b), nil
+}
+
+func (m *Manager) deleteShareStorage(shareID string) {
+	_, _ = m.store.DB.Exec(`DELETE FROM share_asset_refs WHERE share_id = ?`, shareID)
+	if m.useOSS() {
+		_, _, _ = m.objStore.DeletePrefix(context.Background(), m.shareObjKey(shareID)+"/")
+		return
+	}
+	_ = os.RemoveAll(m.itemDir(shareID))
+}
+
+func (m *Manager) sumShareAssetsBytes(shareID string) int64 {
+	if m.useOSS() {
+		return m.objStore.SumBytesCached(context.Background(), m.shareObjKey(shareID, "assets")+"/")
+	}
+	return sumDirBytes(filepath.Join(m.itemDir(shareID), "assets"))
+}
+
+func (m *Manager) listShareAssetNames(shareID string) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0)
+	if rows, err := m.store.DB.Query(`SELECT asset_name FROM share_asset_refs WHERE share_id = ?`, shareID); err == nil {
+		for rows.Next() {
+			var n string
+			if rows.Scan(&n) == nil && n != "" && !seen[n] {
+				seen[n] = true
+				out = append(out, n)
+			}
+		}
+		_ = rows.Close()
+	}
+	if m.useOSS() {
+		prefix := m.shareObjKey(shareID, "assets") + "/"
+		if objs, err := m.objStore.List(context.Background(), prefix); err == nil {
+			for _, o := range objs {
+				name := strings.TrimPrefix(o.Key, prefix)
+				if name != "" && !strings.Contains(name, "/") && !storage.IsDirMarker(name) && !seen[name] {
+					seen[name] = true
+					out = append(out, name)
+				}
+			}
+		}
+	} else {
+		if entries, err := os.ReadDir(filepath.Join(m.itemDir(shareID), "assets")); err == nil {
+			for _, ent := range entries {
+				if !ent.IsDir() && !seen[ent.Name()] {
+					seen[ent.Name()] = true
+					out = append(out, ent.Name())
+				}
+			}
+		}
+	}
+	return out
+}
+
+func (m *Manager) ReadAssetBytes(id, viewerID, assetName string) ([]byte, string, error) {
+	if _, err := m.GetItem(id, viewerID, false); err != nil {
+		return nil, "", err
+	}
+	return m.readAssetBytesInternal(id, assetName)
+}
+
+func (m *Manager) readAssetBytesInternal(id, assetName string) ([]byte, string, error) {
+	clean := sanitizeFilename(assetName)
+	// First check true vault mapping in share_asset_refs (zero blob duplication!)
+	var ownerID, scope, relPath string
+	if err := m.store.DB.QueryRow(`
+		SELECT owner_id, scope, rel_path FROM share_asset_refs WHERE share_id = ? AND asset_name = ?
+	`, id, clean).Scan(&ownerID, &scope, &relPath); err == nil && relPath != "" {
+		if m.useOSS() {
+			var key string
+			if ownerID == "" {
+				key = m.objStore.Key("artifacts", relPath)
+			} else {
+				key = m.objStore.Key("users", ownerID, scope, relPath)
+			}
+			if data, ct, gErr := m.objStore.Get(context.Background(), key); gErr == nil {
+				return data, ct, nil
+			}
+		} else {
+			var fp string
+			if ownerID == "" {
+				fp = filepath.Join(m.cfg.Snapshot().ArtifactsDir, filepath.FromSlash(relPath))
+			} else {
+				_, upDir, artDir := m.cfg.UserDirs(ownerID)
+				if scope == "uploads" {
+					fp = filepath.Join(upDir, filepath.FromSlash(relPath))
+				} else {
+					fp = filepath.Join(artDir, filepath.FromSlash(relPath))
+				}
+			}
+			if b, rErr := os.ReadFile(fp); rErr == nil {
+				return b, storage.DetectContentType(clean, b), nil
+			}
+		}
+	}
+	// Fallback to own share asset object (migrated legacy or standalone share asset)
+	return m.readShareFile(id, "assets/"+clean)
+}
+
+func (m *Manager) ReadImageBytes(id, viewerID string) ([]byte, string, *ShareItem, error) {
+	item, err := m.GetItem(id, viewerID, false)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	if item.Kind != KindImage {
+		return nil, "", nil, fmt.Errorf("%w: not an image item", ErrInvalid)
+	}
+	ext := item.FileExt
+	if ext == "" {
+		ext = ".png"
+	}
+	b, ct, err := m.readShareFile(item.ID, "image"+ext)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	if item.MimeType != "" {
+		ct = item.MimeType
+	}
+	return b, ct, item, nil
 }
 
 func NewManager(store *db.Store, cfg *config.Config, kbMgr *kb.Manager, authSvc *auth.Service, publish func(string, any)) *Manager {
@@ -512,11 +678,10 @@ func extFromMime(mime string) string {
 	}
 }
 
-// snapshotArtifacts copies any /artifacts/... images referenced in markdown into the share's own
-// asset directory so guests can render them safely without touching private user storage.
+// snapshotArtifacts maps any /artifacts/... images owned by the publisher into share_asset_refs
+// so shared items act as lightweight references to the author's vault without duplicating blobs.
 func (m *Manager) snapshotArtifacts(shareID, authorID, content string, copied map[string]string, runningBytes *int64) (string, error) {
 	snap := m.cfg.Snapshot()
-	assetsDir := filepath.Join(m.itemDir(shareID), "assets")
 	matches := artifactURLRe.FindAllStringSubmatch(content, -1)
 	rewritten := content
 
@@ -530,7 +695,7 @@ func (m *Manager) snapshotArtifacts(shareID, authorID, content string, copied ma
 			continue
 		}
 		artOwner := sanitizeSingleSegment(match[1])
-		// Only allow snapshotting files belonging to the share author or global root artifacts.
+		// Only allow mapping files belonging to the share author.
 		if authorID != "" && artOwner != authorID {
 			continue
 		}
@@ -542,35 +707,49 @@ func (m *Manager) snapshotArtifacts(shareID, authorID, content string, copied ma
 				return "", locks.ErrShareLockedForbidden
 			}
 		}
-		var srcPath string
-		if artOwner == "" {
-			srcPath = filepath.Join(snap.ArtifactsDir, cleanName)
+
+		var exists bool
+		var objSize int64
+		if m.useOSS() {
+			var srcKey string
+			if artOwner == "" {
+				srcKey = m.objStore.Key("artifacts", cleanName)
+			} else {
+				srcKey = m.objStore.Key("users", artOwner, "artifacts", cleanName)
+			}
+			if info, hErr := m.objStore.Head(context.Background(), srcKey); hErr == nil {
+				exists = true
+				objSize = info.Size
+			}
 		} else {
-			_, _, userArtDir := m.cfg.UserDirs(artOwner)
-			srcPath = filepath.Join(userArtDir, cleanName)
+			var srcPath string
+			if artOwner == "" {
+				srcPath = filepath.Join(snap.ArtifactsDir, cleanName)
+			} else {
+				_, _, userArtDir := m.cfg.UserDirs(artOwner)
+				srcPath = filepath.Join(userArtDir, cleanName)
+			}
+			if info, sErr := os.Stat(srcPath); sErr == nil && !info.IsDir() {
+				exists = true
+				objSize = info.Size()
+			}
 		}
-		info, err := os.Stat(srcPath)
-		if err != nil || info.IsDir() {
+		if !exists {
 			continue
 		}
-		*runningBytes += info.Size()
-		if *runningBytes > MaxShareBytes {
+		if *runningBytes+objSize > MaxShareBytes {
 			return "", ErrTooLarge
 		}
-		if err := os.MkdirAll(assetsDir, 0o755); err != nil {
-			return "", err
-		}
 		dstName := cleanName
-		if _, err := os.Stat(filepath.Join(assetsDir, dstName)); err == nil {
-			dstName = uuid.NewString()[:6] + "_" + cleanName
-		}
-		data, err := os.ReadFile(srcPath)
-		if err != nil {
-			continue
-		}
-		if err := os.WriteFile(filepath.Join(assetsDir, dstName), data, 0o644); err != nil {
-			return "", err
-		}
+		// Record lightweight mapping in share_asset_refs instead of duplicating blobs in OSS/disk!
+		_, _ = m.store.DB.Exec(`
+			INSERT INTO share_asset_refs (share_id, asset_name, owner_id, scope, rel_path)
+			VALUES (?, ?, ?, 'artifacts', ?)
+			ON CONFLICT(share_id, asset_name) DO UPDATE SET
+				owner_id = excluded.owner_id,
+				scope = excluded.scope,
+				rel_path = excluded.rel_path
+		`, shareID, dstName, artOwner, cleanName)
 		targetURL := fmt.Sprintf("/api/share/items/%s/assets/%s", shareID, url.PathEscape(dstName))
 		copied[fullMatch] = targetURL
 		rewritten = strings.ReplaceAll(rewritten, fullMatch, targetURL)
@@ -647,13 +826,8 @@ func (m *Manager) CreateImageWithOptions(authorID, authorName, title, descriptio
 	}
 
 	id := "shr_" + strings.ReplaceAll(uuid.NewString(), "-", "")[:16]
-	dir := m.itemDir(id)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
-	}
-	filePath := filepath.Join(dir, "image"+ext)
-	if err := os.WriteFile(filePath, raw, 0o644); err != nil {
-		_ = os.RemoveAll(dir)
+	if err := m.writeShareFile(id, "image"+ext, raw, detectedMime); err != nil {
+		m.deleteShareStorage(id)
 		return nil, err
 	}
 
@@ -687,7 +861,7 @@ func (m *Manager) CreateImageWithOptions(authorID, authorName, title, descriptio
 		UpdatedAt:   now,
 	}
 	if err := m.insertRow(item); err != nil {
-		_ = os.RemoveAll(dir)
+		m.deleteShareStorage(id)
 		return nil, err
 	}
 	m.recordApprovedContribution(item)
@@ -743,26 +917,21 @@ func (m *Manager) CreateDocWithOptions(authorID, authorName string, in CreateDoc
 	}
 
 	id := "shr_" + strings.ReplaceAll(uuid.NewString(), "-", "")[:16]
-	dir := m.itemDir(id)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
-	}
-
 	totalBytes := int64(len(content))
 	copied := map[string]string{}
 	rewritten, err := m.snapshotArtifacts(id, authorID, content, copied, &totalBytes)
 	if err != nil {
-		_ = os.RemoveAll(dir)
+		m.deleteShareStorage(id)
 		return nil, err
 	}
-	totalBytes = int64(len(rewritten)) + sumDirBytes(filepath.Join(dir, "assets"))
+	totalBytes = int64(len(rewritten)) + m.sumShareAssetsBytes(id)
 	if totalBytes > MaxShareBytes {
-		_ = os.RemoveAll(dir)
+		m.deleteShareStorage(id)
 		return nil, ErrTooLarge
 	}
 
-	if err := os.WriteFile(filepath.Join(dir, "content.md"), []byte(rewritten), 0o644); err != nil {
-		_ = os.RemoveAll(dir)
+	if err := m.writeShareFile(id, "content.md", []byte(rewritten), "text/markdown; charset=utf-8"); err != nil {
+		m.deleteShareStorage(id)
 		return nil, err
 	}
 
@@ -813,7 +982,7 @@ func (m *Manager) CreateDocWithOptions(authorID, authorName string, in CreateDoc
 		Content:     rewritten,
 	}
 	if err := m.insertRow(item); err != nil {
-		_ = os.RemoveAll(dir)
+		m.deleteShareStorage(id)
 		return nil, err
 	}
 	m.recordApprovedContribution(item)
@@ -887,11 +1056,6 @@ func (m *Manager) CreateBookWithOptions(authorID, authorName string, in CreateBo
 	cover = cleanCover
 
 	id := "shr_" + strings.ReplaceAll(uuid.NewString(), "-", "")[:16]
-	dir := m.itemDir(id)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
-	}
-
 	var runningBytes int64
 	copied := map[string]string{}
 	outChapters := make([]ShareChapter, 0, len(chapters))
@@ -902,12 +1066,12 @@ func (m *Manager) CreateBookWithOptions(authorID, authorName string, in CreateBo
 		}
 		runningBytes += int64(len(ch.Content))
 		if runningBytes > MaxShareBytes {
-			_ = os.RemoveAll(dir)
+			m.deleteShareStorage(id)
 			return nil, ErrTooLarge
 		}
 		rewritten, err := m.snapshotArtifacts(id, authorID, ch.Content, copied, &runningBytes)
 		if err != nil {
-			_ = os.RemoveAll(dir)
+			m.deleteShareStorage(id)
 			return nil, err
 		}
 		wc := ch.WordCount
@@ -940,17 +1104,17 @@ func (m *Manager) CreateBookWithOptions(authorID, authorName string, in CreateBo
 	}
 	metaJSON, err := json.Marshal(meta)
 	if err != nil {
-		_ = os.RemoveAll(dir)
+		m.deleteShareStorage(id)
 		return nil, err
 	}
-	totalBytes := int64(len(metaJSON)) + sumDirBytes(filepath.Join(dir, "assets"))
+	totalBytes := int64(len(metaJSON)) + m.sumShareAssetsBytes(id)
 	if totalBytes > MaxShareBytes {
-		_ = os.RemoveAll(dir)
+		m.deleteShareStorage(id)
 		return nil, ErrTooLarge
 	}
 
-	if err := os.WriteFile(filepath.Join(dir, "book.json"), metaJSON, 0o644); err != nil {
-		_ = os.RemoveAll(dir)
+	if err := m.writeShareFile(id, "book.json", metaJSON, "application/json; charset=utf-8"); err != nil {
+		m.deleteShareStorage(id)
 		return nil, err
 	}
 
@@ -989,7 +1153,7 @@ func (m *Manager) CreateBookWithOptions(authorID, authorName string, in CreateBo
 		BookMeta:      &meta,
 	}
 	if err := m.insertRow(item); err != nil {
-		_ = os.RemoveAll(dir)
+		m.deleteShareStorage(id)
 		return nil, err
 	}
 	m.recordApprovedContribution(item)
@@ -1106,12 +1270,12 @@ func (m *Manager) loadItemPayload(item *ShareItem) {
 	}
 	switch item.Kind {
 	case KindDoc:
-		b, err := os.ReadFile(filepath.Join(m.itemDir(item.ID), "content.md"))
+		b, _, err := m.readShareFile(item.ID, "content.md")
 		if err == nil {
 			item.Content = string(b)
 		}
 	case KindBook:
-		b, err := os.ReadFile(filepath.Join(m.itemDir(item.ID), "book.json"))
+		b, _, err := m.readShareFile(item.ID, "book.json")
 		if err == nil {
 			var meta ShareBookMeta
 			if json.Unmarshal(b, &meta) == nil {
@@ -1119,7 +1283,7 @@ func (m *Manager) loadItemPayload(item *ShareItem) {
 			}
 		}
 	case KindCollection:
-		b, err := os.ReadFile(filepath.Join(m.itemDir(item.ID), "collection.json"))
+		b, _, err := m.readShareFile(item.ID, "collection.json")
 		if err == nil {
 			var meta ShareCollectionMeta
 			if json.Unmarshal(b, &meta) == nil {
@@ -1273,8 +1437,7 @@ func (m *Manager) applySharePatchAndSave(item *ShareItem, snapshotOwnerID string
 		item.ReviewNote = strings.TrimSpace(*in.ReviewNote)
 	}
 
-	assetsDir := filepath.Join(m.itemDir(item.ID), "assets")
-	assetsBytes := sumDirBytes(assetsDir)
+	assetsBytes := m.sumShareAssetsBytes(item.ID)
 	if item.Kind == KindDoc && in.Content != nil {
 		nextContent := *in.Content
 		if strings.TrimSpace(nextContent) == "" {
@@ -1291,16 +1454,13 @@ func (m *Manager) applySharePatchAndSave(item *ShareItem, snapshotOwnerID string
 			if err != nil {
 				return err
 			}
-			assetsBytes = sumDirBytes(assetsDir)
+			assetsBytes = m.sumShareAssetsBytes(item.ID)
 		}
 		totalBytes := int64(len(nextContent)) + assetsBytes
 		if totalBytes > MaxShareBytes {
 			return ErrTooLarge
 		}
-		if err := os.MkdirAll(m.itemDir(item.ID), 0o755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(filepath.Join(m.itemDir(item.ID), "content.md"), []byte(nextContent), 0o644); err != nil {
+		if err := m.writeShareFile(item.ID, "content.md", []byte(nextContent), "text/markdown; charset=utf-8"); err != nil {
 			return err
 		}
 		item.Content = nextContent
@@ -1362,14 +1522,11 @@ func (m *Manager) applySharePatchAndSave(item *ShareItem, snapshotOwnerID string
 		if err != nil {
 			return err
 		}
-		totalBytes := int64(len(metaJSON)) + sumDirBytes(assetsDir)
+		totalBytes := int64(len(metaJSON)) + m.sumShareAssetsBytes(item.ID)
 		if totalBytes > MaxShareBytes {
 			return ErrTooLarge
 		}
-		if err := os.MkdirAll(m.itemDir(item.ID), 0o755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(filepath.Join(m.itemDir(item.ID), "book.json"), metaJSON, 0o644); err != nil {
+		if err := m.writeShareFile(item.ID, "book.json", metaJSON, "application/json; charset=utf-8"); err != nil {
 			return err
 		}
 		item.BookMeta = &meta
@@ -1380,7 +1537,7 @@ func (m *Manager) applySharePatchAndSave(item *ShareItem, snapshotOwnerID string
 		item.BookMeta.Author = item.AuthorName
 		item.BookMeta.Tags = item.Tags
 		if metaJSON, err := json.Marshal(item.BookMeta); err == nil {
-			_ = os.WriteFile(filepath.Join(m.itemDir(item.ID), "book.json"), metaJSON, 0o644)
+			_ = m.writeShareFile(item.ID, "book.json", metaJSON, "application/json; charset=utf-8")
 			item.SizeBytes = int64(len(metaJSON)) + assetsBytes
 		}
 	} else if item.Kind == KindCollection && in.CollectionMeta != nil {
@@ -1414,7 +1571,7 @@ func (m *Manager) applySharePatchAndSave(item *ShareItem, snapshotOwnerID string
 		item.CollectionMeta.Author = item.AuthorName
 		item.CollectionMeta.Tags = item.Tags
 		if metaJSON, err := json.Marshal(item.CollectionMeta); err == nil {
-			_ = os.WriteFile(filepath.Join(m.itemDir(item.ID), "collection.json"), metaJSON, 0o644)
+			_ = m.writeShareFile(item.ID, "collection.json", metaJSON, "application/json; charset=utf-8")
 			item.SizeBytes = int64(len(metaJSON)) + assetsBytes
 		}
 	}
@@ -1702,6 +1859,25 @@ func (m *Manager) ResolveAsset(id, viewerID, assetName string) (string, error) {
 		return "", err
 	}
 	clean := sanitizeFilename(assetName)
+	var ownerID, scope, relPath string
+	if err := m.store.DB.QueryRow(`
+		SELECT owner_id, scope, rel_path FROM share_asset_refs WHERE share_id = ? AND asset_name = ?
+	`, id, clean).Scan(&ownerID, &scope, &relPath); err == nil && relPath != "" {
+		var fp string
+		if ownerID == "" {
+			fp = filepath.Join(m.cfg.Snapshot().ArtifactsDir, filepath.FromSlash(relPath))
+		} else {
+			_, upDir, artDir := m.cfg.UserDirs(ownerID)
+			if scope == "uploads" {
+				fp = filepath.Join(upDir, filepath.FromSlash(relPath))
+			} else {
+				fp = filepath.Join(artDir, filepath.FromSlash(relPath))
+			}
+		}
+		if st, sErr := os.Stat(fp); sErr == nil && !st.IsDir() {
+			return fp, nil
+		}
+	}
 	fp := filepath.Join(m.itemDir(id), "assets", clean)
 	st, err := os.Stat(fp)
 	if err != nil || st.IsDir() {
@@ -1800,11 +1976,7 @@ func (m *Manager) BuildDownloadPayload(id, viewerID string) (data []byte, filena
 	safeTitle := sanitizeFilename(item.Title)
 	switch item.Kind {
 	case KindImage:
-		fp, _, err := m.ResolveImageFile(id, viewerID)
-		if err != nil {
-			return nil, "", "", nil, err
-		}
-		raw, err := os.ReadFile(fp)
+		raw, _, _, err := m.ReadImageBytes(id, viewerID)
 		if err != nil {
 			return nil, "", "", nil, err
 		}
@@ -1887,23 +2059,17 @@ func (m *Manager) buildBookZip(item *ShareItem) ([]byte, error) {
 		return nil, err
 	}
 
-	assetsDir := filepath.Join(m.itemDir(item.ID), "assets")
-	if entries, err := os.ReadDir(assetsDir); err == nil {
-		for _, ent := range entries {
-			if ent.IsDir() {
-				continue
-			}
-			b, err := os.ReadFile(filepath.Join(assetsDir, ent.Name()))
-			if err != nil {
-				continue
-			}
-			aw, err := zw.Create("assets/" + ent.Name())
-			if err != nil {
-				return nil, err
-			}
-			if _, err := aw.Write(b); err != nil {
-				return nil, err
-			}
+	for _, assetName := range m.listShareAssetNames(item.ID) {
+		b, _, err := m.readAssetBytesInternal(item.ID, assetName)
+		if err != nil {
+			continue
+		}
+		aw, err := zw.Create("assets/" + assetName)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := aw.Write(b); err != nil {
+			return nil, err
 		}
 	}
 
@@ -1942,7 +2108,7 @@ func (m *Manager) DeleteItem(id, actorID string, isAdmin bool) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	_ = os.RemoveAll(m.itemDir(item.ID))
+	m.deleteShareStorage(item.ID)
 	m.notifyChanged("delete", item.ID, item.AuthorID, item.Status, item.Status == StatusApproved)
 	return nil
 }
@@ -1988,14 +2154,19 @@ func (m *Manager) ImportToCloudKBWithTargetCollection(id, targetUserID, targetCo
 				return full
 			}
 			srcName := sanitizeFilename(sub[2])
-			srcPath := filepath.Join(m.itemDir(sub[1]), "assets", srcName)
-			data, err := os.ReadFile(srcPath)
+			data, ct, err := m.readAssetBytesInternal(sub[1], srcName)
 			if err != nil {
 				return full
 			}
 			dstName := "share_" + uuid.NewString()[:8] + "_" + srcName
-			if err := os.WriteFile(filepath.Join(targetArtDir, dstName), data, 0o644); err != nil {
-				return full
+			if m.useOSS() {
+				if err := m.objStore.Put(context.Background(), m.objStore.Key("users", targetUserID, "artifacts", dstName), data, ct); err != nil {
+					return full
+				}
+			} else {
+				if err := os.WriteFile(filepath.Join(targetArtDir, dstName), data, 0o644); err != nil {
+					return full
+				}
 			}
 			u := fmt.Sprintf("/artifacts/%s/%s", targetUserID, url.PathEscape(dstName))
 			copied[full] = u
@@ -2017,11 +2188,7 @@ func (m *Manager) ImportToCloudKBWithTargetCollection(id, targetUserID, targetCo
 
 	switch item.Kind {
 	case KindImage:
-		fp, _, err := m.ResolveImageFile(item.ID, targetUserID)
-		if err != nil {
-			return nil, err
-		}
-		raw, err := os.ReadFile(fp)
+		raw, ct, _, err := m.ReadImageBytes(item.ID, targetUserID)
 		if err != nil {
 			return nil, err
 		}
@@ -2030,8 +2197,14 @@ func (m *Manager) ImportToCloudKBWithTargetCollection(id, targetUserID, targetCo
 			ext = ".png"
 		}
 		dstName := "share_" + sanitizeFilename(item.Title) + "_" + uuid.NewString()[:6] + ext
-		if err := os.WriteFile(filepath.Join(targetArtDir, dstName), raw, 0o644); err != nil {
-			return nil, err
+		if m.useOSS() {
+			if err := m.objStore.Put(context.Background(), m.objStore.Key("users", targetUserID, "artifacts", dstName), raw, ct); err != nil {
+				return nil, err
+			}
+		} else {
+			if err := os.WriteFile(filepath.Join(targetArtDir, dstName), raw, 0o644); err != nil {
+				return nil, err
+			}
 		}
 		artURL := fmt.Sprintf("/artifacts/%s/%s", targetUserID, url.PathEscape(dstName))
 		md := fmt.Sprintf("# %s\n\n![%s](%s)\n", item.Title, item.Title, artURL)

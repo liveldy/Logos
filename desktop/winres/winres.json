@@ -14,7 +14,7 @@
       "0409": {
         "identity": {
           "name": "Logos.Desktop",
-          "version": "2.1.8.0"
+          "version": "2.2.0.0"
         },
         "description": "Logos — 知识库·工作台·共享区智能桌面客户端",
         "minimum-os": "win7",
@@ -28,8 +28,8 @@
     "#1": {
       "0000": {
         "fixed": {
-          "file_version": "2.1.8.0",
-          "product_version": "2.1.8.0"
+          "file_version": "2.2.0.0",
+          "product_version": "2.2.0.0"
         },
         "info": {
           "0409": {

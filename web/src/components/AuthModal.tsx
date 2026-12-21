@@ -402,7 +402,8 @@ export const AuthModal: React.FC<Props> = ({
   };
 
   const formatMB = (b: number) => (b / (1024 * 1024)).toFixed(2);
-  const quotaBytes = user?.quota_bytes && user.quota_bytes > 0 ? user.quota_bytes : 64 * 1024 * 1024;
+  const quotaUnlimited = Boolean(user?.quota_unlimited || user?.is_admin || user?.is_top_admin);
+  const quotaBytes = user?.quota_bytes && user.quota_bytes > 0 ? user.quota_bytes : 128 * 1024 * 1024;
   const usedBytes = user?.used_bytes || 0;
   const currentTier = user?.membership?.current_tier;
 
@@ -463,7 +464,7 @@ export const AuthModal: React.FC<Props> = ({
 
               <div style={{ fontSize: 12.5, color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between' }}>
                 <span>{tx('云端资源仓已用空间', 'Cloud Vault Storage Used')}</span>
-                <strong className="mono">{formatMB(usedBytes)} MB / {formatMB(quotaBytes)} MB</strong>
+                <strong className="mono">{formatMB(usedBytes)} MB / {quotaUnlimited ? tx('无限制', 'Unlimited') : `${formatMB(quotaBytes)} MB`}</strong>
               </div>
             </div>
 

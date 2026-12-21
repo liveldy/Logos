@@ -106,13 +106,13 @@ func TestHolosSSOExchangeAndSessionValidation(t *testing.T) {
 	// Logout revokes Holos tokens -> ValidateHolosSession returns nil after local clear, and revoked introspect fails
 	svc.LogoutHolosSession(context.Background(), u1.ID)
 
-	// Re-login then test 64MB quota check
+	// Re-login then test 128MB quota check
 	if err := svc.CheckQuota(u1.ID, 1024*1024); err != nil {
-		t.Fatalf("expected 1MB within 64MB quota, got: %v", err)
+		t.Fatalf("expected 1MB within 128MB quota, got: %v", err)
 	}
 	err = svc.CheckQuota(u1.ID, DefaultQuotaBytes+1)
-	if err == nil || (!errors.Is(err, ErrQuotaExceeded) && !strings.Contains(err.Error(), "64 MB")) {
-		t.Fatalf("expected ErrQuotaExceeded over 64MB, got: %v", err)
+	if err == nil || (!errors.Is(err, ErrQuotaExceeded) && !strings.Contains(err.Error(), "128 MB")) {
+		t.Fatalf("expected ErrQuotaExceeded over 128MB, got: %v", err)
 	}
 }
 

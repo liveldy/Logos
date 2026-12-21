@@ -280,6 +280,14 @@ class WorkerHandler(BaseHTTPRequestHandler):
                     engine_out = "local_ocr"
                     diag_code = ""
                     diag_engine = ""
+                    if mode == "mongolian":
+                        # Local ONNX OCR lacks Traditional Mongolian (Hudum U+1800-U+18AF) weights;
+                        # avoid misclassifying vertical strokes as LaTeX formulas or diagrams.
+                        self._send(422, {
+                            "ok": False,
+                            "error": "传统蒙古文（胡都木文）手写识别需在设置中配置支持视觉识图的 AI 模型（本地离线 OCR 暂不含蒙文权重）",
+                        })
+                        return
                     if mode == "formula":
                         p2t = _safe_p2t()
                         if p2t is not None:

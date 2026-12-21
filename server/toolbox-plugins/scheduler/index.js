@@ -5360,17 +5360,18 @@ const jo = x.IS_PORTABLE_EDITION;
 x.PORTABLE_APP_VERSION;
 x.storagePrefix;
 var ao;
-const b = ((ao = globalThis.__LOGOS_HOST__) == null ? void 0 : ao["src/i18n"]) || {};
-b.EN_DICT;
-b.I18nProvider;
-b.ZH_CN_DICT;
-b.getCustomLanguagePack;
-b.getStoredLocale;
-b.saveCustomLanguagePack;
-b.saveStoredLocale;
-b.translateKey;
-b.translateText;
-const ei = b.useI18n;
+const P = ((ao = globalThis.__LOGOS_HOST__) == null ? void 0 : ao["src/i18n"]) || {};
+P.EN_DICT;
+P.I18nProvider;
+P.ZH_CN_DICT;
+P.applyLocaleDocumentAttr;
+P.getCustomLanguagePack;
+P.getStoredLocale;
+P.saveCustomLanguagePack;
+P.saveStoredLocale;
+P.translateKey;
+P.translateText;
+const ei = P.useI18n;
 var ro;
 const ce = ((ro = globalThis.__LOGOS_HOST__) == null ? void 0 : ro["src/utils/ringtone"]) || {}, Je = ce.RINGTONE_META, j = ce.playRingtone, ee = ce.unlockRingtoneAudio;
 var to;
@@ -5417,7 +5418,7 @@ const ne = ((uo = globalThis.__LOGOS_HOST__) == null ? void 0 : uo["src/services
 ne.hasDesktopNativeVault;
 ne.isWebCloudOnlyClient;
 var so;
-const si = ((so = globalThis.__LOGOS_HOST__) == null ? void 0 : so["src/components/CustomSelect"]) || {}, y = si.CustomSelect;
+const si = ((so = globalThis.__LOGOS_HOST__) == null ? void 0 : so["src/components/CustomSelect"]) || {}, b = si.CustomSelect;
 var Lo;
 const Io = ((Lo = globalThis.__LOGOS_HOST__) == null ? void 0 : Lo["src/components/DialogContext"]) || {};
 Io.DialogProvider;
@@ -5482,24 +5483,24 @@ const hi = ({
   onSendToAssistant: H
 }) => {
   var ke, we, Pe, Ae, ye, be, De, Be, Fe, Te, Me, ve, Re, qe;
-  const { lang: de } = ei(), i = V((o, t) => de === "zh-CN" ? o : t, [de]), I = Li(), P = !jo && !!(O != null && O.id), [E, ue] = f("tasks"), [F, Co] = f([]), [$, go] = f([]), [se, Le] = f(!1), [Ie, Ce] = f(""), [T, po] = f(""), [G, K] = f(() => ci()), [n, d] = f(null), [ge, pe] = f(!1), [he, ho] = f([]), [Se, So] = f([]), [fo, mo] = f(""), fe = typeof window < "u" && !!((ke = window.LogosAndroidBridge) != null && ke.syncSchedulerTasks), ko = typeof window < "u" && !!((Ae = (Pe = (we = window.go) == null ? void 0 : we.main) == null ? void 0 : Pe.App) != null && Ae.SyncDesktopSchedulerTasks), N = X(
+  const { lang: de } = ei(), i = V((o, t) => de === "zh-CN" ? o : t, [de]), I = Li(), A = !jo && !!(O != null && O.id), [E, ue] = f("tasks"), [F, Co] = f([]), [$, go] = f([]), [se, Le] = f(!1), [Ie, Ce] = f(""), [T, po] = f(""), [G, K] = f(() => ci()), [n, d] = f(null), [ge, pe] = f(!1), [he, ho] = f([]), [Se, So] = f([]), [fo, mo] = f(""), fe = typeof window < "u" && !!((ke = window.LogosAndroidBridge) != null && ke.syncSchedulerTasks), ko = typeof window < "u" && !!((Ae = (Pe = (we = window.go) == null ? void 0 : we.main) == null ? void 0 : Pe.App) != null && Ae.SyncDesktopSchedulerTasks), N = X(
     () => ae.filter((o) => !(!te && ui(o, re))),
     [te, re, ae]
   ), D = V(async () => {
     var o, t, u, S;
     Le(!0);
     try {
-      let L = [], A = [];
-      if (P) {
+      let L = [], y = [];
+      if (A) {
         const [C, m] = await Promise.all([
           q.listSchedulerTasks(),
           q.listSchedulerLogs(T, 100)
         ]);
-        L = C, A = m;
+        L = C, y = m;
       } else {
         L = ai(g);
         const C = ni(g);
-        A = T ? C.filter((m) => m.task_id === T) : C;
+        y = T ? C.filter((m) => m.task_id === T) : C;
       }
       const M = [];
       try {
@@ -5519,19 +5520,19 @@ const hi = ({
           const m = JSON.parse(C);
           if (Array.isArray(m))
             for (const k of m)
-              k != null && k.id && (T && k.task_id !== T || A.some((_) => _.id === k.id || k.occurrence_key && _.occurrence_key === k.occurrence_key) || v.push(k));
+              k != null && k.id && (T && k.task_id !== T || y.some((_) => _.id === k.id || k.occurrence_key && _.occurrence_key === k.occurrence_key) || v.push(k));
         } catch {
         }
-      const z = [...v, ...A].sort(
+      const z = [...v, ...y].sort(
         (C, m) => String(m.triggered_at || "").localeCompare(String(C.triggered_at || ""))
       );
-      Co(L), go(z.slice(0, 150)), ti(L, P ? Jo() : "", G);
+      Co(L), go(z.slice(0, 150)), ti(L, A ? Jo() : "", G);
     } catch (L) {
       I.toast((L == null ? void 0 : L.message) || i("读取定时任务失败", "Failed to load scheduler"), "error");
     } finally {
       Le(!1);
     }
-  }, [I, T, g, G, i, P]);
+  }, [I, T, g, G, i, A]);
   Xe(() => {
     D();
   }, [D]), Xe(() => {
@@ -5545,13 +5546,13 @@ const hi = ({
       So(Qo());
     } catch {
     }
-    if (P)
+    if (A)
       try {
         const o = await q.listSessions();
         ho(o || []);
       } catch {
       }
-  }, [P]), Z = (o) => {
+  }, [A]), Z = (o) => {
     var t;
     if (ee(), wo(), o)
       d({
@@ -5587,7 +5588,7 @@ const hi = ({
       }
       pe(!0);
       try {
-        Qe(), K(!1), P ? await q.saveSchedulerTask(n) : oe(g, n), I.toast(i("定时任务已保存", "Scheduled task saved"), "success"), d(null), await D();
+        Qe(), K(!1), A ? await q.saveSchedulerTask(n) : oe(g, n), I.toast(i("定时任务已保存", "Scheduled task saved"), "success"), d(null), await D();
       } catch (u) {
         I.toast((u == null ? void 0 : u.message) || i("保存失败", "Failed to save"), "error");
       } finally {
@@ -5596,7 +5597,7 @@ const hi = ({
     }
   }, Ao = async (o) => {
     try {
-      Qe(), K(!1), P ? await q.toggleSchedulerTask(o.id, !o.enabled) : oe(g, { ...o, enabled: !o.enabled }), await D();
+      Qe(), K(!1), A ? await q.toggleSchedulerTask(o.id, !o.enabled) : oe(g, { ...o, enabled: !o.enabled }), await D();
     } catch (t) {
       I.toast((t == null ? void 0 : t.message) || i("切换状态失败", "Failed to toggle task"), "error");
     }
@@ -5607,7 +5608,7 @@ const hi = ({
       danger: !0
     }))
       try {
-        P ? await q.deleteSchedulerTask(o.id) : ri(g, o.id), I.toast(i("已删除任务", "Task deleted"), "success"), await D();
+        A ? await q.deleteSchedulerTask(o.id) : ri(g, o.id), I.toast(i("已删除任务", "Task deleted"), "success"), await D();
       } catch (u) {
         I.toast((u == null ? void 0 : u.message) || i("删除失败", "Failed to delete"), "error");
       }
@@ -5615,7 +5616,7 @@ const hi = ({
     async (o, t) => {
       var C, m, k, _, Oe, _e, Ue, xe, He, Ee, Ge, Ne, ze, We;
       const u = Date.now(), S = (/* @__PURE__ */ new Date()).toISOString();
-      let L = o.notify_title || o.title, A = o.notify_body || o.description || "", M = "", v = "success";
+      let L = o.notify_title || o.title, y = o.notify_body || o.description || "", M = "", v = "success";
       try {
         if (o.action_type === "run_assistant") {
           const h = ((m = (C = o.action_config) == null ? void 0 : C.prompt) == null ? void 0 : m.trim()) || `请执行定时任务「${o.title}」`;
@@ -5646,7 +5647,7 @@ const hi = ({
           if (!J.ok) throw new Error(`LLM HTTP ${J.status}`);
           const Q = await J.json(), W = String(((He = (xe = (Ue = Q == null ? void 0 : Q.choices) == null ? void 0 : Ue[0]) == null ? void 0 : xe.message) == null ? void 0 : He.content) || "").trim();
           if (!W) throw new Error("模型未返回有效内容");
-          if (A = W, ((Ee = o.action_config) == null ? void 0 : Ee.save_back) !== !1) {
+          if (y = W, ((Ee = o.action_config) == null ? void 0 : Ee.save_back) !== !1) {
             const _o = R === "summarize" ? `${w.content.trimEnd()}
 
 ---
@@ -5673,7 +5674,7 @@ ${W}
         trigger_source: t,
         status: v,
         summary: L,
-        output_text: A,
+        output_text: y,
         error_text: M,
         duration_ms: Date.now() - u,
         executed_by: "local_web",
@@ -5689,7 +5690,7 @@ ${W}
         enabled: o.schedule_mode === "once" && t !== "manual" ? !1 : o.enabled
       }), o.notify_enabled) {
         o.sound_enabled && o.ringtone !== "silent" && j(o.ringtone);
-        const h = o.notify_title || o.title, w = M || L || A;
+        const h = o.notify_title || o.title, w = M || L || y;
         I.toast(`${h}: ${w}`, v === "failed" ? "error" : "info");
         try {
           (ze = (Ne = (Ge = window.go) == null ? void 0 : Ge.main) == null ? void 0 : Ne.App) != null && ze.TestDesktopAlert ? window.go.main.App.TestDesktopAlert(h, w, o.sound_enabled ? o.ringtone : "silent") : (We = window.LogosAndroidBridge) != null && We.testAndroidRingtone && window.LogosAndroidBridge.testAndroidRingtone(o.sound_enabled ? o.ringtone : "silent", h, w);
@@ -5702,7 +5703,7 @@ ${W}
   ), Do = async (o) => {
     ee(), Ce(o.id);
     try {
-      if (P) {
+      if (A) {
         const t = await q.runSchedulerTask(o.id);
         o.notify_enabled && o.sound_enabled && o.ringtone !== "silent" && j(o.ringtone), I.toast(
           (t == null ? void 0 : t.status) === "failed" ? i(`任务执行异常：${t.error_text || t.summary}`, `Task failed: ${t.error_text}`) : i(`已立即触发：${o.title}`, `Executed: ${o.title}`),
@@ -5730,7 +5731,7 @@ ${W}
   }, Fo = (o) => {
     var u, S;
     if (o.trigger_type === "event") {
-      const L = je.find((A) => A.id === o.event_type);
+      const L = je.find((y) => y.id === o.event_type);
       return L ? i(L.zh, L.en) : o.event_type;
     }
     return {
@@ -5787,7 +5788,7 @@ ${W}
         children: [
           /* @__PURE__ */ a("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }, children: [
             /* @__PURE__ */ a("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
-              /* @__PURE__ */ c("span", { className: `badge ${G ? "" : "badge-ok"}`, children: G ? i("已完全停止", "Stopped") : P ? i("云端 + 本地双端守护中", "Cloud + Device Guarded") : i("本地定时引擎守护中", "Local Guarded") }),
+              /* @__PURE__ */ c("span", { className: `badge ${G ? "" : "badge-ok"}`, children: G ? i("已完全停止", "Stopped") : A ? i("云端 + 本地双端守护中", "Cloud + Device Guarded") : i("本地定时引擎守护中", "Local Guarded") }),
               /* @__PURE__ */ c("span", { className: "badge", children: i(`${F.filter((o) => o.enabled).length}/${F.length} 启用`, `${F.filter((o) => o.enabled).length}/${F.length} Active`) })
             ] }),
             /* @__PURE__ */ a("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }, children: [
@@ -5995,7 +5996,7 @@ ${W}
     )) }),
     E === "logs" && /* @__PURE__ */ a("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
       /* @__PURE__ */ c("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }, children: /* @__PURE__ */ c("div", { style: { minWidth: 220 }, children: /* @__PURE__ */ c(
-        y,
+        b,
         {
           className: "select",
           value: T,
@@ -6160,7 +6161,7 @@ ${W}
                     /* @__PURE__ */ a("div", { children: [
                       /* @__PURE__ */ c("div", { className: "field-label", children: i("重复频率", "Frequency") }),
                       /* @__PURE__ */ c(
-                        y,
+                        b,
                         {
                           className: "select",
                           value: n.schedule_mode || "daily",
@@ -6226,7 +6227,7 @@ ${W}
                     /* @__PURE__ */ a("div", { children: [
                       /* @__PURE__ */ c("div", { className: "field-label", children: i("时区", "Timezone") }),
                       /* @__PURE__ */ c(
-                        y,
+                        b,
                         {
                           className: "select",
                           value: n.timezone || "Asia/Shanghai",
@@ -6274,7 +6275,7 @@ ${W}
                   /* @__PURE__ */ a("div", { children: [
                     /* @__PURE__ */ c("div", { className: "field-label", children: i("触发事件条件", "Event Trigger") }),
                     /* @__PURE__ */ c(
-                      y,
+                      b,
                       {
                         className: "select",
                         value: n.event_type || "assistant_done",
@@ -6319,7 +6320,7 @@ ${W}
                     /* @__PURE__ */ a("div", { children: [
                       /* @__PURE__ */ c("div", { className: "field-label", children: i("对话目标", "Target Session") }),
                       /* @__PURE__ */ c(
-                        y,
+                        b,
                         {
                           className: "select",
                           value: ((be = n.action_config) == null ? void 0 : be.session_mode) || "new",
@@ -6337,7 +6338,7 @@ ${W}
                     ((De = n.action_config) == null ? void 0 : De.session_mode) === "existing" && /* @__PURE__ */ a("div", { children: [
                       /* @__PURE__ */ c("div", { className: "field-label", children: i("选择对话", "Select Session") }),
                       /* @__PURE__ */ c(
-                        y,
+                        b,
                         {
                           className: "select",
                           value: ((Be = n.action_config) == null ? void 0 : Be.session_id) || "",
@@ -6352,7 +6353,7 @@ ${W}
                     /* @__PURE__ */ a("div", { children: [
                       /* @__PURE__ */ c("div", { className: "field-label", children: i("指定模型（可选）", "Model Profile (Optional)") }),
                       /* @__PURE__ */ c(
-                        y,
+                        b,
                         {
                           className: "select",
                           value: ((Fe = n.action_config) == null ? void 0 : Fe.model_profile_id) || "",
@@ -6387,7 +6388,7 @@ ${W}
                     /* @__PURE__ */ a("div", { children: [
                       /* @__PURE__ */ c("div", { className: "field-label", children: i("目标知识库文档", "Target KB Document") }),
                       /* @__PURE__ */ c(
-                        y,
+                        b,
                         {
                           className: "select",
                           value: ((Me = n.action_config) == null ? void 0 : Me.doc_target) || "",
@@ -6402,7 +6403,7 @@ ${W}
                     /* @__PURE__ */ a("div", { children: [
                       /* @__PURE__ */ c("div", { className: "field-label", children: i("处理操作", "Operation") }),
                       /* @__PURE__ */ c(
-                        y,
+                        b,
                         {
                           className: "select",
                           value: ((ve = n.action_config) == null ? void 0 : ve.doc_operation) || "summarize",
@@ -6507,7 +6508,7 @@ ${W}
                     ] }),
                     n.sound_enabled !== !1 && /* @__PURE__ */ a(Ve, { children: [
                       /* @__PURE__ */ c("div", { style: { minWidth: 190 }, children: /* @__PURE__ */ c(
-                        y,
+                        b,
                         {
                           className: "select",
                           value: n.ringtone && n.ringtone !== "silent" ? n.ringtone : "chime",

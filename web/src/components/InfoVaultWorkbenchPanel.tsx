@@ -240,6 +240,8 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
   const [showPresetModal, setShowPresetModal] = useState<boolean>(false);
   const [editingPresetId, setEditingPresetId] = useState<string | null>(null);
   const [unsyncedWarn, setUnsyncedWarn] = useState<boolean>(false);
+  const unsyncedWarnRef = useRef<boolean>(false);
+  unsyncedWarnRef.current = unsyncedWarn;
 
   const saveTimerRef = useRef<number | null>(null);
   const dataRef = useRef<InfoVaultData>(data);
@@ -256,6 +258,13 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const filePickBusyRef = useRef(false);
 
+  const dialogRef = useRef(dialog);
+  dialogRef.current = dialog;
+  const txRef = useRef(tx);
+  txRef.current = tx;
+  const loadErrAtRef = useRef<number>(0);
+  const loadInFlightRef = useRef<boolean>(false);
+
   const flushPendingSave = useCallback(async (forceOwner?: string, forceServer?: boolean) => {
     if (saveTimerRef.current) {
       window.clearTimeout(saveTimerRef.current);
@@ -268,7 +277,7 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
     const localOk = saveLocalInfoVault(targetOwner, snapshot);
     if (!localOk && !quotaWarnedRef.current) {
       quotaWarnedRef.current = true;
-      dialog.toast(tx('本地缓存已满，请登录云端同步或清理大图附件', 'Local storage full — sync online or remove large images'), 'warn');
+      dialogRef.current.toast(txRef.current('本地缓存已满，请登录云端同步或清理大图附件', 'Local storage full — sync online or remove large images'), 'warn');
     }
     if (!targetServer) {
       dirtyRef.current = false;
@@ -286,21 +295,26 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
       }
     } catch (e: any) {
       setUnsyncedWarn(true);
-      dialog.toast(e?.message || tx('同步信息匣失败，已保留本地改动并将在下次保存重试', 'Failed to sync InfoVault; local edits preserved'), 'error');
+      dialogRef.current.toast(e?.message || txRef.current('同步信息匣失败，已保留本地改动并将在下次保存重试', 'Failed to sync InfoVault; local edits preserved'), 'error');
     } finally {
       inFlightSavesRef.current = Math.max(0, inFlightSavesRef.current - 1);
       if (inFlightSavesRef.current === 0) setSaving(false);
     }
-  }, [dialog, tx]);
+  }, []);
 
-  const loadVault = useCallback(async () => {
-    if (dirtyRef.current || inFlightSavesRef.current > 0) {
-      // Never clobber active unsaved local edits with a stale server push
+  const loadVault = useCallback(async (force = false) => {
+    if (dirtyRef.current || inFlightSavesRef.current > 0 || loadInFlightRef.current) {
+      // Never clobber active unsaved local edits or pile up concurrent fetches
+      return;
+    }
+    if (!force && Date.now() - loadErrAtRef.current < 15000) {
       return;
     }
     if (useServerVault) {
+      loadInFlightRef.current = true;
       try {
         const view = await api.getInfoVault();
+        loadErrAtRef.current = 0;
         setHasPassword(Boolean(view.has_password));
         setLocked(Boolean(view.locked));
         if (view.locked) {
@@ -312,7 +326,7 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
           const srvTime = Date.parse(norm.updated_at || '') || 0;
           const locTime = Date.parse(local.updated_at || '') || 0;
           // If local unsynced copy is newer than server, keep local and retry push
-          if (locTime > srvTime + 1000 && local.sections.length > 0 && unsyncedWarn) {
+          if (locTime > srvTime + 1000 && local.sections.length > 0 && unsyncedWarnRef.current) {
             dataRef.current = local;
             setData(local);
             dirtyRef.current = true;
@@ -328,10 +342,15 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
         }
         return;
       } catch (e: any) {
+        loadErrAtRef.current = Date.now();
         console.warn('loadVault server error:', e);
-        dialog.toast(tx('云端信息匣拉取失败，请检查网络连接', 'Failed to fetch cloud InfoVault'), 'warn');
-        // Keep current in-memory state instead of silently unlocking stale local cache
+        // Only warn when visible and not spamming repeatedly
+        if (document.visibilityState !== 'hidden') {
+          dialogRef.current.toast(txRef.current('云端信息匣拉取失败，请检查网络连接', 'Failed to fetch cloud InfoVault'), 'warn');
+        }
         return;
+      } finally {
+        loadInFlightRef.current = false;
       }
     }
     const localHash = localStorage.getItem(getInfoVaultLocalLockKey(ownerKey)) || '';
@@ -348,7 +367,7 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
         local.sections.some((s) => s.id === prev) ? prev : local.sections[0]?.id || '',
       );
     }
-  }, [ownerKey, useServerVault, dialog, tx, flushPendingSave, unsyncedWarn]);
+  }, [ownerKey, useServerVault, flushPendingSave]);
 
   useEffect(() => {
     void loadVault();
@@ -717,7 +736,8 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
           return;
         }
         if (typeof res?.dataUrl === 'string' && res.dataUrl) {
-          setScanModal({ secId, itemId, initialUrl: res.dataUrl, startCamera: false });
+          // Imported images are attached directly; post-processing (crop/scan) only applies to captured camera photos.
+          appendImageToItem(secId, itemId, res.dataUrl, res.filename || 'photo.jpg');
         }
       } catch (err: any) {
         dialog.toast(err?.message || tx('打开图片选择器失败', 'Failed to pick image'), 'error');
@@ -744,7 +764,8 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
     reader.onload = () => {
       const url = typeof reader.result === 'string' ? reader.result : '';
       if (url) {
-        setScanModal({ secId: target.secId, itemId: target.itemId, initialUrl: url, startCamera: false });
+        // Imported images are attached directly; post-processing (crop/scan) only applies to captured camera photos.
+        appendImageToItem(target.secId, target.itemId, url, file.name || 'photo.jpg');
       }
     };
     reader.readAsDataURL(file);

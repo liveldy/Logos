@@ -5395,23 +5395,24 @@ const $o = ((Ho = globalThis.__LOGOS_HOST__) == null ? void 0 : Ho["src/componen
 $o.DialogProvider;
 const ki = $o.useDialog;
 var zo;
-const oo = ((zo = globalThis.__LOGOS_HOST__) == null ? void 0 : zo["src/components/MarkdownLatexView"]) || {}, De = oo.MarkdownLatexView;
+const oo = ((zo = globalThis.__LOGOS_HOST__) == null ? void 0 : zo["src/components/MarkdownLatexView"]) || {}, Te = oo.MarkdownLatexView;
 oo.formatPlainMathText;
 oo.renderDiagramToSVGString;
 oo.renderInlineMarkdownLatexHtml;
 var No;
 const bi = ((No = globalThis.__LOGOS_HOST__) == null ? void 0 : No["src/components/ModelRoutePicker"]) || {}, wi = bi.ModelRoutePicker;
 var Go;
-const Te = ((Go = globalThis.__LOGOS_HOST__) == null ? void 0 : Go["src/i18n"]) || {};
-Te.EN_DICT;
-Te.I18nProvider;
-Te.ZH_CN_DICT;
-Te.getCustomLanguagePack;
-Te.getStoredLocale;
-Te.saveCustomLanguagePack;
-Te.saveStoredLocale;
-Te.translateKey;
-const ze = Te.translateText, Ke = Te.useI18n, yi = [
+const Me = ((Go = globalThis.__LOGOS_HOST__) == null ? void 0 : Go["src/i18n"]) || {};
+Me.EN_DICT;
+Me.I18nProvider;
+Me.ZH_CN_DICT;
+Me.applyLocaleDocumentAttr;
+Me.getCustomLanguagePack;
+Me.getStoredLocale;
+Me.saveCustomLanguagePack;
+Me.saveStoredLocale;
+Me.translateKey;
+const ze = Me.translateText, Ke = Me.useI18n, yi = [
   { label: "7" },
   { label: "8" },
   { label: "9" },
@@ -6147,9 +6148,9 @@ ${I}` : I);
           const Ne = $.exec(U);
           Ne && (oe = Number(Ne[1]) || 0);
           for (const Qe of U.split(/[·|｜;；]+/)) {
-            const Me = to(Qe);
-            if (Me) {
-              pe = Me[0], Ie = Me[1];
+            const Be = to(Qe);
+            if (Be) {
+              pe = Be[0], Ie = Be[1];
               break;
             }
           }
@@ -6386,7 +6387,7 @@ const _i = ({
                 children: [
                   /* @__PURE__ */ t("div", { style: { display: "flex", alignItems: "center", gap: 6, flex: 1, minWidth: 0 }, children: [
                     /* @__PURE__ */ i("span", { className: "badge", style: { flexShrink: 0 }, children: g.key }),
-                    /* @__PURE__ */ i("div", { style: { flex: 1, fontSize: 13 }, children: /* @__PURE__ */ i(De, { content: g.text, theme: k }) })
+                    /* @__PURE__ */ i("div", { style: { flex: 1, fontSize: 13 }, children: /* @__PURE__ */ i(Te, { content: g.text, theme: k }) })
                   ] }),
                   G > 0 && /* @__PURE__ */ i("span", { className: "badge badge-ok", style: { flexShrink: 0 }, children: G })
                 ]
@@ -6419,7 +6420,7 @@ const _i = ({
                 },
                 children: [
                   /* @__PURE__ */ i("span", { className: "badge", style: { flexShrink: 0 }, children: g.key }),
-                  /* @__PURE__ */ i("div", { style: { flex: 1, fontSize: 13 }, children: /* @__PURE__ */ i(De, { content: g.text, theme: k }) })
+                  /* @__PURE__ */ i("div", { style: { flex: 1, fontSize: 13 }, children: /* @__PURE__ */ i(Te, { content: g.text, theme: k }) })
                 ]
               },
               g.key
@@ -6585,7 +6586,7 @@ const _i = ({
                   s.key,
                   "."
                 ] }),
-                /* @__PURE__ */ i("div", { style: { flex: 1, fontSize: 12.5 }, children: /* @__PURE__ */ i(De, { content: s.text, theme: D }) }),
+                /* @__PURE__ */ i("div", { style: { flex: 1, fontSize: 12.5 }, children: /* @__PURE__ */ i(Te, { content: s.text, theme: D }) }),
                 P >= 0 && /* @__PURE__ */ t("span", { className: "badge", children: [
                   "#",
                   P + 1
@@ -6646,7 +6647,7 @@ const _i = ({
                   u,
                   "."
                 ] }),
-                /* @__PURE__ */ i("div", { style: { flex: 1, fontSize: 13 }, children: /* @__PURE__ */ i(De, { content: y.get(u) || "", theme: l }) }),
+                /* @__PURE__ */ i("div", { style: { flex: 1, fontSize: 13 }, children: /* @__PURE__ */ i(Te, { content: y.get(u) || "", theme: l }) }),
                 /* @__PURE__ */ t("div", { style: { display: "flex", gap: 4 }, children: [
                   /* @__PURE__ */ i("button", { type: "button", className: "btn btn-sm btn-ghost", disabled: B === 0, onClick: () => w(B, -1), children: /* @__PURE__ */ i(ii, { size: 12 }) }),
                   /* @__PURE__ */ i("button", { type: "button", className: "btn btn-sm btn-ghost", disabled: B === m.length - 1, onClick: () => w(B, 1), children: /* @__PURE__ */ i(oi, { size: 12 }) }),
@@ -6683,7 +6684,7 @@ const _i = ({
               u.key,
               "."
             ] }),
-            /* @__PURE__ */ i("div", { style: { flex: 1, fontSize: 13 }, children: /* @__PURE__ */ i(De, { content: u.text, theme: l }) }),
+            /* @__PURE__ */ i("div", { style: { flex: 1, fontSize: 13 }, children: /* @__PURE__ */ i(Te, { content: u.text, theme: l }) }),
             B >= 0 && /* @__PURE__ */ i("span", { className: "badge", children: D("第 {{n}} 位", "#{{n}}", { n: B + 1 }) })
           ]
         },
@@ -6736,7 +6737,7 @@ const Ni = ({
 }) => {
   const ue = ki(), s = ae(() => vo($), [$]), P = Ve(Hi($)), x = !!(L && ((l || 0) > P.current || !(s != null && s.quizMd))), [F, de] = E(() => ({})), [g, A] = E(() => x ? "" : (s == null ? void 0 : s.selectedDocId) || ""), [G, z] = E({}), [xe, me] = E(!1), [O, J] = E(() => x ? null : (s == null ? void 0 : s.importedMeta) || null), [ne, ge] = E(() => x ? L || "" : (s == null ? void 0 : s.quizMd) || L || ""), [Ce, W] = E(!1), [n, S] = E(!1), [C, N] = E(() => x ? "full" : (s == null ? void 0 : s.quizMode) || "full"), [K, Y] = E(() => x ? 0 : Number((s == null ? void 0 : s.currentStepIdx) || 0)), [Se, _e] = E(!1), [ke, se] = E(() => x ? "" : (s == null ? void 0 : s.targetTotalPoints) || ""), [be, fe] = E(() => x ? {} : (s == null ? void 0 : s.pointOverrides) || {}), [we, H] = E(() => x ? "check" : (s == null ? void 0 : s.judgePresetId) || "check"), [I, te] = E(() => x ? "✓" : (s == null ? void 0 : s.customTrueMark) || "✓"), [Le, ye] = E(() => x ? "✗" : (s == null ? void 0 : s.customFalseMark) || "✗"), [le, Q] = E(() => x ? {} : (s == null ? void 0 : s.answers) || {}), [qe, U] = E(() => x ? {} : (s == null ? void 0 : s.stepGrades) || {}), [ce, Z] = E(""), [oe, pe] = E(!1), [Ie, Re] = E(null), [Ne, Qe] = E(
     () => typeof window < "u" && window.innerWidth <= 900
-  ), Me = Ve({}), [Io, ho] = E(!1), [Ze, Ee] = E(() => x ? "" : (s == null ? void 0 : s.savedNotice) || ""), [go, He] = E(""), [_, Ge] = E(() => x ? null : (s == null ? void 0 : s.gradeResult) || null), Co = Ve($);
+  ), Be = Ve({}), [Io, ho] = E(!1), [Ze, Ee] = E(() => x ? "" : (s == null ? void 0 : s.savedNotice) || ""), [go, He] = E(""), [_, Ge] = E(() => x ? null : (s == null ? void 0 : s.gradeResult) || null), Co = Ve($);
   Oe(() => {
     if (Co.current === $) return;
     Co.current = $;
@@ -6805,19 +6806,19 @@ const Ni = ({
     _,
     Ze
   ]);
-  const Be = ae(
+  const Fe = ae(
     () => ne ? lo(ne) : { title: "", total_points: 0, judge_true_label: "√", judge_false_label: "×", questions: [] },
     [ne]
   ), { tx: r } = Ke();
   Oe(() => {
     (u == null ? void 0 : u.mode) === "per_question" ? N("step") : (u == null ? void 0 : u.mode) === "full_page" && N("full");
   }, [u == null ? void 0 : u.courseId, u == null ? void 0 : u.quizDocId, u == null ? void 0 : u.quizTitle, u == null ? void 0 : u.mode]), Oe(() => {
-    const o = (Be.judge_true_label || "").trim(), a = (Be.judge_false_label || "").trim();
+    const o = (Fe.judge_true_label || "").trim(), a = (Fe.judge_false_label || "").trim();
     if (!o || !a) return;
     const h = Ui(o, a);
     H(h), h === "custom" && (te(o), ye(a));
-  }, [Be.judge_true_label, Be.judge_false_label]);
-  const Fe = ae(() => {
+  }, [Fe.judge_true_label, Fe.judge_false_label]);
+  const ve = ae(() => {
     if (we === "custom")
       return {
         trueMark: I.trim() || "√",
@@ -6825,13 +6826,13 @@ const Ni = ({
       };
     const o = eo.find((a) => a.id === we) || eo[0];
     return { trueMark: o.trueMark, falseMark: o.falseMark };
-  }, [we, I, Le]), q = ae(() => Be.questions.map((o) => ({
+  }, [we, I, Le]), q = ae(() => Fe.questions.map((o) => ({
     ...o,
     points: be[o.id] && be[o.id] > 0 ? be[o.id] : o.points
-  })), [Be.questions, be]), ve = ae(() => Math.round(q.reduce((o, a) => o + a.points, 0) * 10) / 10, [q]);
+  })), [Fe.questions, be]), De = ae(() => Math.round(q.reduce((o, a) => o + a.points, 0) * 10) / 10, [q]);
   Oe(() => {
-    ve > 0 && !ke && se(String(ve));
-  }, [ve]);
+    De > 0 && !ke && se(String(De));
+  }, [De]);
   const fo = ae(() => re ? D : D.filter((o) => !o.archived), [D, re]), $e = ae(
     () => re ? k : k.filter((o) => !ro(o, D)),
     [k, D, re]
@@ -6909,7 +6910,7 @@ const Ni = ({
       o[a.id] = a.points;
     }), o;
   }, ko = (o) => {
-    const a = Number(ke) || ve || 100;
+    const a = Number(ke) || De || 100;
     if (a <= 0 || q.length === 0) return;
     const h = {};
     if (o) {
@@ -6934,16 +6935,16 @@ const Ni = ({
         mode: "grade",
         markdown_content: ne,
         answers: le,
-        judge_true_label: Fe.trueMark,
-        judge_false_label: Fe.falseMark,
-        total_points: ve,
+        judge_true_label: ve.trueMark,
+        judge_false_label: ve.falseMark,
+        total_points: De,
         point_overrides: So(),
         ...a ? { llm: F } : {}
       });
       if (h.data) {
         const T = h.data.items || [];
         Ge({
-          title: h.data.title || Be.title || (O == null ? void 0 : O.title) || "测验",
+          title: h.data.title || Fe.title || (O == null ? void 0 : O.title) || "测验",
           total_score: Number(h.data.total_score || 0),
           max_score: Number(h.data.max_score || 0),
           items: T,
@@ -6977,7 +6978,7 @@ const Ni = ({
             {
               lesson_id: u.lessonId || "",
               quiz_doc_id: u.quizDocId || (O == null ? void 0 : O.id) || "",
-              quiz_title: h.data.title || u.quizTitle || Be.title || "随堂测验",
+              quiz_title: h.data.title || u.quizTitle || Fe.title || "随堂测验",
               quiz_mode: C === "step" ? "per_question" : "full_page",
               earned_score: v,
               total_score: M,
@@ -7010,9 +7011,9 @@ const Ni = ({
         markdown_content: ne,
         question_id: o.id,
         answers: { [o.id]: le[o.id] || "" },
-        judge_true_label: Fe.trueMark,
-        judge_false_label: Fe.falseMark,
-        total_points: ve,
+        judge_true_label: ve.trueMark,
+        judge_false_label: ve.falseMark,
+        total_points: De,
         point_overrides: So(),
         ...T ? { llm: F } : {}
       })).data) == null ? void 0 : h.item;
@@ -7031,7 +7032,7 @@ const Ni = ({
       path: m.path,
       storage: m.storage
     } : {
-      title: (_ == null ? void 0 : _.title) || Be.title || "测验试题",
+      title: (_ == null ? void 0 : _.title) || Fe.title || "测验试题",
       book_id: "",
       group_name: "",
       path: "",
@@ -7153,7 +7154,7 @@ const Ni = ({
             {
               className: "btn btn-sm",
               onClick: () => c(
-                `请在知识库中帮我创建一份符合测验格式规范的 Markdown+LaTeX 测验文档（顶部标注 \`> 总分: 100\` 与 \`> 判断标志: ${Fe.trueMark}/${Fe.falseMark}\`，题型可涵盖 \`[单选 · 10分]\`、\`[多选]\`、\`[判断 · 10分]\`（使用 ${Fe.trueMark} 与 ${Fe.falseMark} 作为答案）、\`[填空]\`、\`[连线]\`（多对多 \`L1->R1,R2\`）、\`[M选N]\`、\`[排序]\`、\`[论述]\`，附 \`> 答案:\` 与 \`> 解析:\`）。`
+                `请在知识库中帮我创建一份符合测验格式规范的 Markdown+LaTeX 测验文档（顶部标注 \`> 总分: 100\` 与 \`> 判断标志: ${ve.trueMark}/${ve.falseMark}\`，题型可涵盖 \`[单选 · 10分]\`、\`[多选]\`、\`[判断 · 10分]\`（使用 ${ve.trueMark} 与 ${ve.falseMark} 作为答案）、\`[填空]\`、\`[连线]\`（多对多 \`L1->R1,R2\`）、\`[M选N]\`、\`[排序]\`、\`[论述]\`，附 \`> 答案:\` 与 \`> 解析:\`）。`
               ),
               children: [
                 /* @__PURE__ */ i(Ci, { size: 13 }),
@@ -7251,7 +7252,7 @@ const Ni = ({
               children: [
                 /* @__PURE__ */ i(gi, { size: 13 }),
                 " ",
-                r("分数调配 ({{pts}}分)", "Points ({{pts}})", { pts: ve })
+                r("分数调配 ({{pts}}分)", "Points ({{pts}})", { pts: De })
               ]
             }
           ),
@@ -7335,7 +7336,7 @@ const Ni = ({
               /* @__PURE__ */ i("button", { type: "button", className: "btn btn-sm", onClick: () => ko(!0), children: r("全部题目均分", "Distribute Equally") }),
               /* @__PURE__ */ t("span", { style: { fontSize: 12, color: "var(--text-muted)", marginLeft: "auto" }, children: [
                 r("当前合计：", "Current total: "),
-                /* @__PURE__ */ i("strong", { children: ve }),
+                /* @__PURE__ */ i("strong", { children: De }),
                 " ",
                 r("分", "pts")
               ] })
@@ -7383,9 +7384,9 @@ const Ni = ({
       (O || q.length > 0) && /* @__PURE__ */ t("div", { style: { fontSize: 12, color: "var(--text-muted)", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }, children: [
         /* @__PURE__ */ t("span", { children: [
           O ? `${r("已导入试题：", "Imported: ")}` : `${r("当前试卷：", "Current quiz: ")}`,
-          /* @__PURE__ */ i("strong", { style: { color: "var(--text)" }, children: (O == null ? void 0 : O.title) || Be.title || r("未命名试卷", "Untitled Quiz") }),
+          /* @__PURE__ */ i("strong", { style: { color: "var(--text)" }, children: (O == null ? void 0 : O.title) || Fe.title || r("未命名试卷", "Untitled Quiz") }),
           " · ",
-          r("{{q}} 道题目 · 总分 {{pts}} 分", "{{q}} questions · {{pts}} pts", { q: q.length, pts: ve })
+          r("{{q}} 道题目 · 总分 {{pts}} 分", "{{q}} questions · {{pts}} pts", { q: q.length, pts: De })
         ] }),
         O && /* @__PURE__ */ i("span", { children: r("结果保存目录：{{loc}}", "Save location: {{loc}}", { loc: yo }) })
       ] }),
@@ -7427,7 +7428,7 @@ const Ni = ({
           " ",
           /* @__PURE__ */ i("strong", { style: { color: "var(--ok)" }, children: wo.earned.toFixed(1) }),
           " / ",
-          ve,
+          De,
           " ",
           r("分", "pts")
         ] })
@@ -7531,7 +7532,7 @@ const Ni = ({
               },
               children: [
                 /* @__PURE__ */ i("strong", { style: { color: "var(--accent)" }, children: r("AI 综合评价：", "AI Overall Evaluation:") }),
-                /* @__PURE__ */ i("div", { style: { marginTop: 4 }, children: /* @__PURE__ */ i(De, { content: _.overall_evaluation, theme: f }) })
+                /* @__PURE__ */ i("div", { style: { marginTop: 4 }, children: /* @__PURE__ */ i(Te, { content: _.overall_evaluation, theme: f }) })
               ]
             }
           ),
@@ -7572,7 +7573,7 @@ const Ni = ({
             }
           ) })
         ] }),
-        /* @__PURE__ */ i("div", { style: { marginBottom: 10 }, children: /* @__PURE__ */ i(De, { content: o.prompt, theme: f }) }),
+        /* @__PURE__ */ i("div", { style: { marginBottom: 10 }, children: /* @__PURE__ */ i(Te, { content: o.prompt, theme: f }) }),
         o.type === "single" && o.options && o.options.length > 0 && /* @__PURE__ */ i("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: o.options.map((d) => /* @__PURE__ */ t(
           "label",
           {
@@ -7600,13 +7601,13 @@ const Ni = ({
                 d.key,
                 "."
               ] }),
-              /* @__PURE__ */ i("div", { style: { flex: 1 }, children: /* @__PURE__ */ i(De, { content: d.text, theme: f }) })
+              /* @__PURE__ */ i("div", { style: { flex: 1 }, children: /* @__PURE__ */ i(Te, { content: d.text, theme: f }) })
             ]
           },
           d.key
         )) }),
         o.type === "judge" && (() => {
-          const d = Fe.trueMark, b = Fe.falseMark, Pe = Ue(h, d, b, o.options);
+          const d = ve.trueMark, b = ve.falseMark, Pe = Ue(h, d, b, o.options);
           return /* @__PURE__ */ i("div", { style: { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }, children: [
             { polarity: "true", mark: d, sub: "正确 / True" },
             { polarity: "false", mark: b, sub: "错误 / False" }
@@ -7664,7 +7665,7 @@ const Ni = ({
                   d.key,
                   "."
                 ] }),
-                /* @__PURE__ */ i("div", { style: { flex: 1 }, children: /* @__PURE__ */ i(De, { content: d.text, theme: f }) })
+                /* @__PURE__ */ i("div", { style: { flex: 1 }, children: /* @__PURE__ */ i(Te, { content: d.text, theme: f }) })
               ]
             },
             d.key
@@ -7707,7 +7708,7 @@ const Ni = ({
               "input",
               {
                 ref: (d) => {
-                  Me.current[o.id] = d;
+                  Be.current[o.id] = d;
                 },
                 className: "input mono",
                 style: { flex: 1, minWidth: 0 },
@@ -7732,7 +7733,7 @@ const Ni = ({
                     const b = d === o.id ? null : o.id;
                     return b && window.setTimeout(() => {
                       var Pe;
-                      return (Pe = Me.current[o.id]) == null ? void 0 : Pe.focus({ preventScroll: !0 });
+                      return (Pe = Be.current[o.id]) == null ? void 0 : Pe.focus({ preventScroll: !0 });
                     }, 20), b;
                   });
                 },
@@ -7750,7 +7751,7 @@ const Ni = ({
               compact: !0,
               value: h,
               onChange: (d) => Q((b) => ({ ...b, [o.id]: d })),
-              targetElement: Me.current[o.id] || null,
+              targetElement: Be.current[o.id] || null,
               defaultOutputMode: "latex",
               allowMultiline: !1,
               suppressSystemKeyboard: Ne,
@@ -7772,7 +7773,7 @@ const Ni = ({
                     const b = d === o.id ? null : o.id;
                     return b && window.setTimeout(() => {
                       var Pe;
-                      return (Pe = Me.current[o.id]) == null ? void 0 : Pe.focus({ preventScroll: !0 });
+                      return (Pe = Be.current[o.id]) == null ? void 0 : Pe.focus({ preventScroll: !0 });
                     }, 20), b;
                   });
                 },
@@ -7787,7 +7788,7 @@ const Ni = ({
             "textarea",
             {
               ref: (d) => {
-                Me.current[o.id] = d;
+                Be.current[o.id] = d;
               },
               className: "textarea",
               rows: 4,
@@ -7807,7 +7808,7 @@ const Ni = ({
               compact: !0,
               value: h,
               onChange: (d) => Q((b) => ({ ...b, [o.id]: d })),
-              targetElement: Me.current[o.id] || null,
+              targetElement: Be.current[o.id] || null,
               defaultOutputMode: "latex",
               allowMultiline: !0,
               suppressSystemKeyboard: Ne,
@@ -7838,7 +7839,7 @@ const Ni = ({
               ] }),
               a.explanation && /* @__PURE__ */ t("div", { children: [
                 /* @__PURE__ */ i("strong", { children: r("详细解析：", "Detailed Explanation:") }),
-                /* @__PURE__ */ i(De, { content: a.explanation, theme: f })
+                /* @__PURE__ */ i(Te, { content: a.explanation, theme: f })
               ] })
             ]
           }

@@ -9,6 +9,7 @@ import embed from 'vega-embed';
 import WaveDrom from 'wavedrom';
 import { api, resolveArtifactUrl } from '../api';
 import { translateText, useI18n } from '../i18n';
+import { extractDocLanguage, hasMongolianScript, isDocVerticalMongolian } from '../i18n/mn_mong';
 import { renderInstantVectorSVG } from '../utils/engineeringSvg';
 import { dispatchOpenFilePreview, isPreviewableFileHref } from './FilePreviewModal';
 import { ResumeRenderer } from './ResumeRenderer';
@@ -1063,6 +1064,19 @@ export const MarkdownLatexView: React.FC<Props> = React.memo(({
 }) => {
   const { lang: uiLang, tx } = useI18n();
   const segments = useMemo(() => renderMarkdownWithMath(content || '', isStreaming), [content, isStreaming, uiLang]);
+  const docLang = useMemo(() => extractDocLanguage(content || ''), [content]);
+  const containsMongolian = useMemo(() => hasMongolianScript(content || ''), [content]);
+  const docVerticalDefault = useMemo(() => isDocVerticalMongolian(content || ''), [content]);
+  const [mongolianDirOverride, setMongolianDirOverride] = useState<'vertical' | 'horizontal' | null>(null);
+  useEffect(() => {
+    setMongolianDirOverride(null);
+  }, [docLang, containsMongolian]);
+  const useVerticalMongolian =
+    mongolianDirOverride === 'vertical'
+      ? true
+      : mongolianDirOverride === 'horizontal'
+        ? false
+        : docVerticalDefault;
 
   const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const targetEl = e.target as HTMLElement | null;
@@ -1115,7 +1129,23 @@ export const MarkdownLatexView: React.FC<Props> = React.memo(({
 
   return (
     <MarkdownErrorBoundary raw={content || ''}>
-      <div className="md-body" onClick={handleClick}>
+      <div
+        className={`md-body${useVerticalMongolian ? ' mongolian-vertical' : ''}${mongolianDirOverride === 'horizontal' ? ' is-horizontal-override' : ''}`}
+        onClick={handleClick}
+      >
+        {(containsMongolian || docLang === 'mn-Mong') && (
+          <button
+            type="button"
+            className="mongolian-doc-toggle"
+            onClick={(ev) => {
+              ev.stopPropagation();
+              setMongolianDirOverride(useVerticalMongolian ? 'horizontal' : 'vertical');
+            }}
+            title={tx('切换蒙文竖排 / 横排', 'Toggle vertical/horizontal Mongolian layout')}
+          >
+            {useVerticalMongolian ? '横排' : 'ᠮᠣᠩᠭᠣᠯ 竖排'}
+          </button>
+        )}
         {segments.map((seg, i) =>
           seg.kind === 'diagram' && seg.lang === 'resume' && seg.code ? (
             <ResumeRenderer key={`${i}-resume`} code={seg.code} />

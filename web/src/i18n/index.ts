@@ -1,8 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { EXTRA_EN, EXTRA_ZH_CN } from './extra_dicts';
+import { MN_MONG_DICT, MN_MONG_TX_MAP } from './mn_mong';
 import { storagePrefix } from '../config/edition';
 
-export type BuiltinLocale = 'zh-CN' | 'en';
+export type BuiltinLocale = 'zh-CN' | 'en' | 'mn-Mong';
 export type LocaleChoice = BuiltinLocale | 'custom';
 
 export interface CustomLanguagePack {
@@ -49,6 +50,7 @@ export const ZH_CN_DICT: Record<string, string> = {
   'settings.lang.select': '当前显示语言',
   'settings.lang.zh': '简体中文',
   'settings.lang.en': 'English',
+  'settings.lang.mn': 'ᠮᠣᠩᠭᠣᠯ ᠪᠢᠴᠢᠭ (胡都木蒙古文)',
   'settings.lang.custom': '自定义语言文件',
   'settings.lang.importBtn': '导入语言 JSON',
   'settings.lang.exportBtn': '导出模板 JSON',
@@ -136,6 +138,7 @@ export const EN_DICT: Record<string, string> = {
   'settings.lang.select': 'Display Language',
   'settings.lang.zh': '简体中文 (Chinese)',
   'settings.lang.en': 'English',
+  'settings.lang.mn': 'ᠮᠣᠩᠭᠣᠯ ᠪᠢᠴᠢᠭ (Traditional Mongolian)',
   'settings.lang.custom': 'Custom Language File',
   'settings.lang.importBtn': 'Import Language JSON',
   'settings.lang.exportBtn': 'Export Template JSON',
@@ -189,10 +192,16 @@ export const EN_DICT: Record<string, string> = {
   ...EXTRA_EN,
 };
 
+export function applyLocaleDocumentAttr(lang: LocaleChoice) {
+  if (typeof document === 'undefined' || !document.documentElement) return;
+  document.documentElement.setAttribute('data-locale', lang);
+  document.documentElement.lang = lang === 'custom' ? 'zh-CN' : lang;
+}
+
 export function getStoredLocale(): LocaleChoice {
   try {
     const raw = localStorage.getItem(STORAGE_LANG_KEY());
-    if (raw === 'en' || raw === 'zh-CN' || raw === 'custom') return raw;
+    if (raw === 'en' || raw === 'zh-CN' || raw === 'mn-Mong' || raw === 'custom') return raw;
   } catch {}
   return 'zh-CN';
 }
@@ -201,6 +210,7 @@ export function saveStoredLocale(lang: LocaleChoice): LocaleChoice {
   try {
     localStorage.setItem(STORAGE_LANG_KEY(), lang);
   } catch {}
+  applyLocaleDocumentAttr(lang);
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('logos-language-changed', { detail: lang }));
   }
@@ -240,6 +250,7 @@ export function translateKey(
 ): string {
   let tpl =
     (lang === 'custom' && customPack?.strings?.[key]) ||
+    (lang === 'mn-Mong' ? (MN_MONG_DICT[key] || EN_DICT[key] || ZH_CN_DICT[key]) : undefined) ||
     (lang === 'en' ? EN_DICT[key] : ZH_CN_DICT[key]) ||
     ZH_CN_DICT[key] ||
     key;
@@ -260,6 +271,7 @@ export function translateText(
 ): string {
   let tpl =
     (lang === 'custom' && (customPack?.strings?.[zh] || (en && customPack?.strings?.[en]))) ||
+    (lang === 'mn-Mong' ? (MN_MONG_TX_MAP[zh] || en || zh) : undefined) ||
     (lang === 'en' ? (en || zh) : zh);
   if (params) {
     for (const [pk, pv] of Object.entries(params)) {
@@ -315,9 +327,14 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   useEffect(() => {
+    applyLocaleDocumentAttr(lang);
+  }, [lang]);
+
+  useEffect(() => {
     const onLang = (e: Event) => {
       const next = (e as CustomEvent<LocaleChoice>).detail;
-      if (next === 'zh-CN' || next === 'en' || next === 'custom') {
+      if (next === 'zh-CN' || next === 'en' || next === 'mn-Mong' || next === 'custom') {
+        applyLocaleDocumentAttr(next);
         setLangState(next);
       }
     };
