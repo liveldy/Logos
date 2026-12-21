@@ -81,8 +81,8 @@ func TestV214LHWAndToolboxUninstallClearData(t *testing.T) {
 			if it.Name != "格式化文档" {
 				t.Fatalf("expected resume tool renamed to 格式化文档, got %q", it.Name)
 			}
-			if it.Version != "1.2.0" {
-				t.Fatalf("expected resume version 1.2.0, got %q", it.Version)
+			if it.Version != "1.3.0" {
+				t.Fatalf("expected resume version 1.3.0, got %q", it.Version)
 			}
 			foundFormatted = true
 		}

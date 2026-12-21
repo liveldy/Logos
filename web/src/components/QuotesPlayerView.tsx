@@ -9,7 +9,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
-import { QUOTE_THEMES, QuotesDocSpec, resolveQuoteMediaUrl } from '../utils/quotesDocModel';
+import { QuotesDocSpec, resolveQuoteMediaUrl } from '../utils/quotesDocModel';
 import { playWordPronunciation } from '../utils/wordAudio';
 
 interface Props {
@@ -38,7 +38,6 @@ export const QuotesPlayerView: React.FC<Props> = ({
   const safeIdx = quotes.length > 0 ? Math.max(0, Math.min(rawIdx, quotes.length - 1)) : 0;
   const current = quotes[safeIdx];
 
-  const theme = useMemo(() => QUOTE_THEMES[spec.theme] || QUOTE_THEMES.slate, [spec.theme]);
   const imageUrl = useMemo(() => resolveQuoteMediaUrl(current?.image, 'image'), [current?.image]);
   const audioUrl = useMemo(() => resolveQuoteMediaUrl(current?.audio, 'audio'), [current?.audio]);
 
@@ -130,9 +129,8 @@ export const QuotesPlayerView: React.FC<Props> = ({
     return (
       <div
         className="quotes-stage-root"
+        data-quote-theme={spec.theme || 'slate'}
         style={{
-          background: theme.bg,
-          color: theme.text,
           minHeight: compact ? 280 : 420,
         }}
       >
@@ -148,14 +146,7 @@ export const QuotesPlayerView: React.FC<Props> = ({
   return (
     <div
       className={`quotes-stage-root ${compact ? 'is-compact' : ''}`}
-      style={{
-        background: theme.bg,
-        color: theme.text,
-        ['--q-accent' as any]: theme.accent,
-        ['--q-muted' as any]: theme.muted,
-        ['--q-border' as any]: theme.border,
-        ['--q-card-bg' as any]: theme.cardBg,
-      }}
+      data-quote-theme={spec.theme || 'slate'}
     >
       {imageUrl && (
         <div

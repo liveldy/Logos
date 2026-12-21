@@ -214,7 +214,7 @@ export const HandwritingDocEditor = forwardRef<HandwritingDocEditorHandle, Props
     if (!svg) return [0, 0, 0.5];
     const rect = svg.getBoundingClientRect();
     const scaleX = lhw.page.width / Math.max(1, rect.width);
-    const scaleY = lhw.page.height / Math.max(1, rect.height);
+    const scaleY = displayHeight / Math.max(1, rect.height);
     const x = Math.max(0, Math.min(lhw.page.width, (e.clientX - rect.left) * scaleX));
     const y = Math.max(0, (e.clientY - rect.top) * scaleY);
     const pressure = e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 0.5;
@@ -321,17 +321,16 @@ export const HandwritingDocEditor = forwardRef<HandwritingDocEditorHandle, Props
     };
   }, [finishStroke]);
 
-  // Dynamic immersive vertical expansion when scrolling near the bottom
+  // Visual-only expansion when scrolling near the bottom (never mutates/dirties saved .lhw until a stroke is drawn)
+  const [scrollExtraH, setScrollExtraH] = useState(0);
+  const displayHeight = Math.max(lhw.page.height || LHW_DEFAULT_HEIGHT, scrollExtraH);
   const handleStageScroll = () => {
     const el = stageRef.current;
     if (!el) return;
     if (el.scrollTop + el.clientHeight >= el.scrollHeight - 160) {
-      commitDoc((prev) => {
-        if ((prev.page.height || LHW_DEFAULT_HEIGHT) > 20000) return prev;
-        return {
-          ...prev,
-          page: { ...prev.page, height: (prev.page.height || LHW_DEFAULT_HEIGHT) + 520 },
-        };
+      setScrollExtraH((prev) => {
+        const base = Math.max(lhwRef.current.page.height || LHW_DEFAULT_HEIGHT, prev);
+        return base > 20000 ? base : base + 520;
       });
     }
   };
@@ -607,13 +606,13 @@ export const HandwritingDocEditor = forwardRef<HandwritingDocEditorHandle, Props
           className={`lhw-paper is-${lhw.page.paper}`}
           style={{
             width: Math.round(lhw.page.width * zoom),
-            height: Math.round(lhw.page.height * zoom),
+            height: Math.round(displayHeight * zoom),
           }}
         >
           <svg
             ref={svgRef}
             className={`lhw-svg${tool === 'eraser' ? ' is-eraser' : ''}`}
-            viewBox={`0 0 ${lhw.page.width} ${lhw.page.height}`}
+            viewBox={`0 0 ${lhw.page.width} ${displayHeight}`}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={(e) => finishStroke(e.pointerId)}

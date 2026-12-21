@@ -1484,6 +1484,12 @@ func (s *Service) executeTeachingControlTool(uid, courseID string, activeLesson 
 		if quizMD == "" {
 			return out, fmt.Errorf("quiz_markdown 不能为空")
 		}
+		// Self-correction validation: reject malformed quiz Markdown so the Tutor fixes it inside the loop
+		hasHeading := strings.Contains(quizMD, "###")
+		hasAnswer := strings.Contains(quizMD, "答案：") || strings.Contains(quizMD, "答案:") || strings.Contains(strings.ToLower(quizMD), "answer:")
+		if !hasHeading || !hasAnswer {
+			return out, fmt.Errorf("quiz_markdown 格式不符合测验工坊规范（需包含 ### 题号标题 以及 答案： 标注），请按标准格式重新生成后再调用 teaching_launch_quiz")
+		}
 		lid := firstNonEmpty(p.LessonID, func() string {
 			if activeLesson != nil {
 				return activeLesson.ID
@@ -1713,7 +1719,14 @@ func (s *Service) TriggerCoordinatorSync(uid, courseID, lessonID, summary string
 func (s *Service) coordinatorSyncLoop(uid, courseID, lessonID, summary string, llmCfg auth.ResolvedLLM) {
 	curUID, curLesson, curSummary, curLLM := uid, lessonID, summary, llmCfg
 	for {
-		_ = s.runCoordinatorSyncOnce(curUID, courseID, curLesson, curSummary, curLLM)
+		if runErr := s.runCoordinatorSyncOnce(curUID, courseID, curLesson, curSummary, curLLM); runErr != nil {
+			if freshC, lErr := s.loadAuthorizedCourse(curUID, courseID); lErr == nil && freshC != nil {
+				_, _, _ = s.saveAIMessage(*freshC, nil,
+					fmt.Sprintf("总控自动同步本次分讲汇报时遇到临时异常（%s），下次汇报或手动提问时会自动补齐。", runErr.Error()),
+					map[string]any{"kind": "coordinator_sync_error", "trigger_lesson_id": curLesson},
+				)
+			}
+		}
 
 		s.coordSyncMu.Lock()
 		pend, hasPend := s.coordSyncPend[courseID]

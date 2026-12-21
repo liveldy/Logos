@@ -48,7 +48,7 @@ func (s *Server) handleSaveInfoVault(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Data infovault.Data `json:"data"`
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 4<<20)).Decode(&body); err != nil {
+	if err := json.NewDecoder(io.LimitReader(r.Body, 32<<20)).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "无效的信息匣数据")
 		return
 	}

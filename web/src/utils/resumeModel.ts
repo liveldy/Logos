@@ -1141,9 +1141,7 @@ summary:
 | {bold muted} 所属部门 | {{profile.location}} |
 | {bold muted} 电子邮箱 | {{profile.email}} |
 | {bold muted} 有效期限 | {{profile.website}} |
-@end
-
-@stamp text="在册有效" sub="LOGOS PASS" color="#047857" align="right"`;
+@end`;
   }
 
   if (tpl === 'formal_letter') {
@@ -1173,11 +1171,7 @@ summary:
 - 自 v2.1.4 版本起，原简历文档格式统一升级为 **格式化文档（.fdoc.md）**，完整支持简历、商业发票、荣誉证书、身份卡片及正式函件五类结构化预设。
 - 历史 \`.resume.md\` 文档仍可正常打开与导出，新建与另存文档将默认保存为 \`.fdoc.md\`。
 - 请各协作方及时同步工作台工具与最新模板规范，如有疑问请联系平台办公室。
-@end
-
-@spacer height="28px"
-
-@stamp text="正式签发" sub="2026-12-21" color="#334155" align="right"`;
+@end`;
   }
 
   if (tpl === 'editorial_center') {
@@ -1735,23 +1729,10 @@ export function buildResumeSheetHTML(spec: ResumeSpec): string {
     const dataRows = invTable?.rows?.filter((r) => !r.is_header) || [];
     const notesBlk = spec.blocks.find((b) => b.kind === 'section' && (b.title || '').includes('备注'));
     const notesTxt = (notesBlk?.lines || []).join('<br/>');
-    const qrSvg = `<svg class="rs-cn-qr" viewBox="0 0 21 21" aria-label="QR Code">
-      <rect width="21" height="21" fill="#fff"/>
-      <path d="M1 1h7v7H1zM2 2v5h5V2zM3 3h3v3H3zM13 1h7v7h-7zM14 2v5h5V2zM15 3h3v3h-3zM1 13h7v7H1zM2 14v5h5v-5zM3 15h3v3H3z" fill="#0f172a"/>
-      <path d="M10 1h1v2h-1zM10 5h2v2h-2zM9 9h3v1H9zM1 10h3v1H1zM6 10h2v2H6zM13 10h2v1h-2zM17 10h3v2h-3zM10 13h2v3h-2zM14 13h2v2h-2zM18 14h2v2h-2zM12 17h3v2h-3zM17 17h3v3h-3zM10 18h1v2h-1z" fill="#0f172a"/>
-    </svg>`;
-    const ovalSeal = `<svg class="rs-cn-oval-seal" viewBox="0 0 180 110" aria-hidden="true">
-      <ellipse cx="90" cy="55" rx="82" ry="48" fill="none" stroke="#b91c1c" stroke-width="3.2" opacity="0.76"/>
-      <ellipse cx="90" cy="55" rx="76" ry="42" fill="none" stroke="#b91c1c" stroke-width="1.2" opacity="0.65"/>
-      <text x="90" y="39" text-anchor="middle" fill="#b91c1c" font-size="13" font-weight="700" letter-spacing="1.5" opacity="0.82">电子发票监制</text>
-      <text x="90" y="61" text-anchor="middle" fill="#b91c1c" font-size="12" font-weight="700" letter-spacing="1" opacity="0.82">演示专用章</text>
-      <text x="90" y="81" text-anchor="middle" fill="#b91c1c" font-size="11" font-weight="600" letter-spacing="1.2" opacity="0.78">知明 LOGOS</text>
-    </svg>`;
     return `<div class="logos-resume-sheet page-landscape tpl-cn-invoice">
       <div class="rs-cn-inv-top">
-        <div class="rs-cn-inv-qrbox">${qrSvg}</div>
+        <div class="rs-cn-inv-spacer" aria-hidden="true"></div>
         <div class="rs-cn-inv-center">
-          ${ovalSeal}
           <h1 class="rs-cn-inv-title">${escapeHTMLText(spec.meta.title || '电子发票（普通发票）')}</h1>
           <div class="rs-cn-inv-double-rule"></div>
         </div>
@@ -1814,20 +1795,8 @@ export function buildResumeSheetHTML(spec: ResumeSpec): string {
       <path d="M16 16c10 0 18 8 18 18-10 0-18-8-18-18zM16 16c0 16-6 26-10 34 8-4 16-12 16-24M16 16c16 0 26-6 34-10-4 8-12 16-24 16" fill="none" stroke="#b91c1c" stroke-width="1.6" stroke-linecap="round"/>
       <circle cx="24" cy="24" r="3" fill="#b91c1c" opacity="0.8"/>
     </svg>`;
-    const emblemSvg = `<svg viewBox="0 0 80 80" class="rs-cn-emblem" aria-label="Emblem">
-      <circle cx="40" cy="40" r="34" fill="none" stroke="#1e3a5f" stroke-width="3.2"/>
-      <circle cx="40" cy="40" r="26" fill="none" stroke="#1e3a5f" stroke-width="1.2"/>
-      <path d="M27 52V28h7v18h14v6H27z" fill="#1e3a5f"/>
-      <circle cx="48" cy="32" r="5" fill="#1e3a5f" opacity="0.85"/>
-    </svg>`;
     const closingLine = (spec.blocks.find((b) => b.kind === 'section')?.lines || []).join(' ') || '特发此证，以资鼓励。';
-    const stampSvg = (org: string, sub: string, cls: string) => `<svg class="rs-cn-cert-seal ${cls}" viewBox="0 0 140 140" aria-hidden="true">
-      <circle cx="70" cy="70" r="62" fill="none" stroke="#dc2626" stroke-width="4" opacity="0.72"/>
-      <circle cx="70" cy="70" r="56" fill="none" stroke="#dc2626" stroke-width="1.2" opacity="0.58"/>
-      <polygon points="70,48 75,63 91,63 78,72 83,87 70,78 57,87 62,72 49,63 65,63" fill="#dc2626" opacity="0.76"/>
-      <text x="70" y="34" text-anchor="middle" fill="#dc2626" font-size="11.5" font-weight="700" opacity="0.82">${escapeHTMLText(org.slice(0, 8))}</text>
-      <text x="70" y="114" text-anchor="middle" fill="#dc2626" font-size="11" font-weight="700" opacity="0.82">${escapeHTMLText(sub.slice(0, 8))}</text>
-    </svg>`;
+    const logosIconUrl = escapeHTMLText(resolveResumeImageUrl(spec.profile.avatar || '/logos.png'));
     return `<div class="logos-resume-sheet page-landscape tpl-cn-certificate">
       <div class="rs-cn-cert-outer">
         <span class="rs-c-tl">${cornerSvg}</span>
@@ -1835,7 +1804,7 @@ export function buildResumeSheetHTML(spec: ResumeSpec): string {
         <span class="rs-c-bl">${cornerSvg}</span>
         <span class="rs-c-br">${cornerSvg}</span>
         <div class="rs-cn-cert-inner">
-          <div class="rs-cn-cert-emblem-wrap">${emblemSvg}</div>
+          <div class="rs-cn-cert-emblem-wrap"><img src="${logosIconUrl}" class="rs-cn-emblem" alt="Logos" /></div>
           <h2 class="rs-cn-cert-event">${escapeHTMLText(spec.profile.role || '2026年知明平台创新年会')}</h2>
           <h1 class="rs-cn-cert-main-title">${escapeHTMLText(spec.meta.title || '荣誉证书')}</h1>
           <div class="rs-cn-cert-recipient">
@@ -1850,8 +1819,6 @@ export function buildResumeSheetHTML(spec: ResumeSpec): string {
               <div>${escapeHTMLText(spec.profile.location || '知明平台用户协作中心')}</div>
               <div class="rs-cn-cert-date">${escapeHTMLText(spec.profile.email || '2026年12月')}</div>
             </div>
-            ${stampSvg(spec.profile.phone || '知明创新院', '荣誉专用章', 'seal-left')}
-            ${stampSvg(spec.profile.location || '协作指导中心', '认证专用章', 'seal-right')}
           </div>
         </div>
       </div>

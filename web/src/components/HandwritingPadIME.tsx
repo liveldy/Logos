@@ -115,10 +115,28 @@ function normalizeMarkdownSpacing(md: string): string {
     .trim();
 }
 
+function looksLikeFormula(raw: string): boolean {
+  const s = raw.trim();
+  if (!s || s.includes('```') || /^\$\$[\s\S]*\$\$$/.test(s) || /^\$[^$\n]+\$$/.test(s)) return false;
+  const cjkCount = (s.match(/[\u4e00-\u9fff]/g) || []).length;
+  if (cjkCount >= 4 && !/\\[a-zA-Z]+/.test(s)) return false;
+  const hasLatexCmd = /\\(frac|dfrac|tfrac|int|iint|oint|sum|prod|lim|sqrt|alpha|beta|gamma|delta|epsilon|theta|lambda|mu|pi|rho|sigma|tau|phi|psi|omega|partial|nabla|infty|approx|neq|leq|geq|ll|gg|cdot|times|div|pm|mp|in|notin|subset|cup|cap|forall|exists|rightarrow|leftarrow|Rightarrow|Leftrightarrow|left|right|begin|vec|hat|bar|overline|underline|tilde|sin|cos|tan|cot|sec|csc|log|ln|exp|max|min)\b/.test(s);
+  if (hasLatexCmd) return true;
+  const hasMathShape =
+    cjkCount === 0 &&
+    s.length <= 120 &&
+    !s.includes('\n') &&
+    (/[=<>≤≥≠≈∫∑∏√∞±×÷^_]/.test(s) && /[a-zA-Z0-9]/.test(s)) &&
+    !/^(https?:\/\/|www\.|[\w.+-]+@)/i.test(s) &&
+    !/^\s*(const|let|var|def|func|function|import|for|while|if|return|class|SELECT)\b/i.test(s);
+  return hasMathShape;
+}
+
 export function formatHandwritingForTarget(
   res: { text: string; markdown?: string; kind?: string },
   targetEl?: HTMLElement | null,
   area?: IMEAreaKey,
+  requestedMode?: HandwritingRecognizeMode,
 ): string {
   const rawText = (res.text || '').trim();
   const rawMd = normalizeMarkdownSpacing(res.markdown || rawText);
@@ -166,8 +184,16 @@ export function formatHandwritingForTarget(
     return stripOuterMathOrFence(rawText || rawMd);
   }
 
-  if (kind === 'text' && looksLikeCodeSnippet(rawMd)) {
+  if (requestedMode === 'diagram') {
+    kind = 'diagram';
+  } else if (requestedMode === 'formula') {
+    kind = 'formula';
+  } else if (kind === 'text' && looksLikeCodeSnippet(rawMd)) {
     kind = 'code';
+  } else if (kind === 'text' && looksLikeFormula(rawText)) {
+    kind = 'formula';
+  } else if (kind === 'mixed' && !rawMd.includes('$') && !rawMd.includes('```') && looksLikeFormula(rawText)) {
+    kind = 'formula';
   }
 
   if (kind === 'formula') {
@@ -200,9 +226,11 @@ export function formatHandwritingForTarget(
       ? 'svg'
       : /^(flowchart|graph|sequenceDiagram|classDiagram|stateDiagram|erDiagram)\b/m.test(rawMd)
         ? 'mermaid'
-        : /->|--/.test(rawMd)
+        : /->|--/.test(rawMd) && !/\bx\s*\^|\bsin\(|\bcos\(/.test(rawMd)
           ? 'd2'
-          : 'mermaid';
+          : /\b(plot|curve|axis|function)\b/i.test(rawMd)
+            ? 'mathplot'
+            : 'mermaid';
     return `${blockLead}\`\`\`${langTag}\n${rawMd}\n\`\`\`\n\n`;
   }
 
@@ -389,7 +417,7 @@ export const HandwritingPadIME: React.FC<Props> = ({
         context_hint: contextHint,
       });
 
-      const formatted = formatHandwritingForTarget(res, targetEl, area);
+      const formatted = formatHandwritingForTarget(res, targetEl, area, mode);
       if (!formatted) {
         setErrMsg(tx('未识别到清晰内容，请放大书写后重试', 'No clear content detected. Write larger and retry.'));
         return;

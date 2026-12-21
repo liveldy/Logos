@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   Award,
+  BookmarkPlus,
   Camera,
   Check,
   Copy,
@@ -18,12 +19,15 @@ import {
   IdCard,
   ImagePlus,
   KeyRound,
+  Loader2,
   Lock,
   Plus,
   RefreshCw,
+  RotateCw,
   ScrollText,
   Search,
   Send,
+  Sparkles,
   Tag,
   Trash2,
   Unlock,
@@ -32,7 +36,8 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { api, saveDataUrlToDevice, saveTextToDevice } from '../api';
+import { api, loadFeatureModelRoutesPrefs, loadModelLibraryPrefs, saveDataUrlToDevice, saveTextToDevice } from '../api';
+import { getDefaultProfileFromList } from '../utils/modelLibrary';
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { useI18n } from '../i18n';
 import { CloudUser } from '../types';
@@ -226,22 +231,91 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
   } | null>(null);
   const [imagePreview, setImagePreview] = useState<{ url: string; name: string } | null>(null);
   const [imageZoom, setImageZoom] = useState(1);
+  const [imageLandscapeRot, setImageLandscapeRot] = useState(false);
+  const [aiFillingKey, setAiFillingKey] = useState('');
   const [showPresetModal, setShowPresetModal] = useState<boolean>(false);
   const [editingPresetId, setEditingPresetId] = useState<string | null>(null);
+  const [unsyncedWarn, setUnsyncedWarn] = useState<boolean>(false);
 
   const saveTimerRef = useRef<number | null>(null);
+  const dataRef = useRef<InfoVaultData>(data);
+  dataRef.current = data;
+  const dirtyRef = useRef<boolean>(false);
+  const saveSeqRef = useRef<number>(0);
+  const inFlightSavesRef = useRef<number>(0);
+  const ownerKeyRef = useRef<string>(ownerKey);
+  const useServerVaultRef = useRef<boolean>(useServerVault);
+  ownerKeyRef.current = ownerKey;
+  useServerVaultRef.current = useServerVault;
+  const quotaWarnedRef = useRef<boolean>(false);
   const imgInputTargetRef = useRef<{ secId: string; itemId: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const filePickBusyRef = useRef(false);
 
+  const flushPendingSave = useCallback(async (forceOwner?: string, forceServer?: boolean) => {
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    if (!dirtyRef.current) return;
+    const targetOwner = forceOwner ?? ownerKeyRef.current;
+    const targetServer = forceServer ?? useServerVaultRef.current;
+    const snapshot = dataRef.current;
+    const localOk = saveLocalInfoVault(targetOwner, snapshot);
+    if (!localOk && !quotaWarnedRef.current) {
+      quotaWarnedRef.current = true;
+      dialog.toast(tx('本地缓存已满，请登录云端同步或清理大图附件', 'Local storage full — sync online or remove large images'), 'warn');
+    }
+    if (!targetServer) {
+      dirtyRef.current = false;
+      setUnsyncedWarn(false);
+      return;
+    }
+    const seq = ++saveSeqRef.current;
+    inFlightSavesRef.current += 1;
+    setSaving(true);
+    try {
+      await api.saveInfoVault(snapshot);
+      if (seq === saveSeqRef.current) {
+        dirtyRef.current = false;
+        setUnsyncedWarn(false);
+      }
+    } catch (e: any) {
+      setUnsyncedWarn(true);
+      dialog.toast(e?.message || tx('同步信息匣失败，已保留本地改动并将在下次保存重试', 'Failed to sync InfoVault; local edits preserved'), 'error');
+    } finally {
+      inFlightSavesRef.current = Math.max(0, inFlightSavesRef.current - 1);
+      if (inFlightSavesRef.current === 0) setSaving(false);
+    }
+  }, [dialog, tx]);
+
   const loadVault = useCallback(async () => {
+    if (dirtyRef.current || inFlightSavesRef.current > 0) {
+      // Never clobber active unsaved local edits with a stale server push
+      return;
+    }
     if (useServerVault) {
       try {
         const view = await api.getInfoVault();
         setHasPassword(Boolean(view.has_password));
         setLocked(Boolean(view.locked));
-        if (!view.locked && view.data) {
+        if (view.locked) {
+          return;
+        }
+        if (view.data) {
           const norm = normalizeInfoVaultData(view.data);
+          const local = loadLocalInfoVault(ownerKey);
+          const srvTime = Date.parse(norm.updated_at || '') || 0;
+          const locTime = Date.parse(local.updated_at || '') || 0;
+          // If local unsynced copy is newer than server, keep local and retry push
+          if (locTime > srvTime + 1000 && local.sections.length > 0 && unsyncedWarn) {
+            dataRef.current = local;
+            setData(local);
+            dirtyRef.current = true;
+            void flushPendingSave(ownerKey, true);
+            return;
+          }
+          dataRef.current = norm;
           setData(norm);
           saveLocalInfoVault(ownerKey, norm);
           setActiveSecId((prev) =>
@@ -250,7 +324,10 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
         }
         return;
       } catch (e: any) {
-        console.warn('loadVault server fallback:', e);
+        console.warn('loadVault server error:', e);
+        dialog.toast(tx('云端信息匣拉取失败，请检查网络连接', 'Failed to fetch cloud InfoVault'), 'warn');
+        // Keep current in-memory state instead of silently unlocking stale local cache
+        return;
       }
     }
     const localHash = localStorage.getItem(getInfoVaultLocalLockKey(ownerKey)) || '';
@@ -261,39 +338,69 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
     setLocked(isLocked);
     if (!isLocked) {
       const local = loadLocalInfoVault(ownerKey);
+      dataRef.current = local;
       setData(local);
       setActiveSecId((prev) =>
         local.sections.some((s) => s.id === prev) ? prev : local.sections[0]?.id || '',
       );
     }
-  }, [ownerKey, useServerVault]);
+  }, [ownerKey, useServerVault, dialog, tx, flushPendingSave, unsyncedWarn]);
 
   useEffect(() => {
     void loadVault();
     const onEvt = () => void loadVault();
+    const onBeforeUnload = () => {
+      if (dirtyRef.current) void flushPendingSave();
+    };
+    const onVisChange = () => {
+      if (document.visibilityState === 'hidden' && dirtyRef.current) void flushPendingSave();
+    };
     window.addEventListener('logos:infovault-updated', onEvt);
-    return () => window.removeEventListener('logos:infovault-updated', onEvt);
-  }, [loadVault]);
+    window.addEventListener('beforeunload', onBeforeUnload);
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => {
+      window.removeEventListener('logos:infovault-updated', onEvt);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      document.removeEventListener('visibilitychange', onVisChange);
+      if (dirtyRef.current) void flushPendingSave(ownerKeyRef.current, useServerVaultRef.current);
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    };
+  }, [loadVault, flushPendingSave]);
 
   const persistData = useCallback(
-    (next: InfoVaultData) => {
-      const stamped: InfoVaultData = { ...next, updated_at: new Date().toISOString() };
+    (nextOrUpdater: InfoVaultData | ((prev: InfoVaultData) => InfoVaultData), immediate = false) => {
+      const base = dataRef.current;
+      const resolved = typeof nextOrUpdater === 'function' ? nextOrUpdater(base) : nextOrUpdater;
+      const stamped: InfoVaultData = { ...resolved, updated_at: new Date().toISOString() };
+      dataRef.current = stamped;
+      dirtyRef.current = true;
       setData(stamped);
-      saveLocalInfoVault(ownerKey, stamped);
-      if (!useServerVault) return;
-      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = window.setTimeout(async () => {
-        setSaving(true);
-        try {
-          await api.saveInfoVault(stamped);
-        } catch (e: any) {
-          dialog.toast(e?.message || tx('同步信息匣失败', 'Failed to sync InfoVault'), 'error');
-        } finally {
-          setSaving(false);
-        }
-      }, 420);
+      const localOk = saveLocalInfoVault(ownerKeyRef.current, stamped);
+      if (!localOk && !quotaWarnedRef.current) {
+        quotaWarnedRef.current = true;
+        dialog.toast(tx('本地缓存已满，建议清理过大图片或登录后云端同步', 'Local storage full — remove oversized images or sign in'), 'warn');
+      }
+      if (!useServerVaultRef.current) {
+        dirtyRef.current = false;
+        return;
+      }
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      if (immediate) {
+        void flushPendingSave();
+        return;
+      }
+      saveTimerRef.current = window.setTimeout(() => {
+        saveTimerRef.current = null;
+        void flushPendingSave();
+      }, 260);
     },
-    [ownerKey, useServerVault, dialog, tx],
+    [dialog, tx, flushPendingSave],
   );
 
   const handleCopy = async (key: string, value: string) => {
@@ -327,7 +434,7 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
         }
       } else {
         const stored = localStorage.getItem(getInfoVaultLocalLockKey(ownerKey)) || '';
-        const hashed = await sha256Hex(unlockInput);
+        const hashed = await sha256Hex(unlockInput.trim());
         if (hashed !== stored) throw new Error(tx('密码不正确', 'Wrong password'));
         localStorage.setItem(getInfoVaultCooldownKey(ownerKey), String(Date.now() + 3600 * 1000));
         setLocked(false);
@@ -342,6 +449,7 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
   };
 
   const handleLockNow = async () => {
+    if (dirtyRef.current) await flushPendingSave();
     if (useServerVault) await api.lockInfoVault();
     else localStorage.removeItem(getInfoVaultCooldownKey(ownerKey));
     setLocked(true);
@@ -360,8 +468,8 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
           setHasPassword(Boolean(view.has_password));
           setLocked(Boolean(view.locked));
         } else {
-          if (hasPassword && locked) {
-            const cur = await sha256Hex(oldPwInput);
+          if (hasPassword) {
+            const cur = await sha256Hex(oldPwInput.trim());
             if (cur !== (localStorage.getItem(getInfoVaultLocalLockKey(ownerKey)) || '')) {
               throw new Error(tx('原密码不正确', 'Current password incorrect'));
             }
@@ -379,6 +487,10 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
           setHasPassword(Boolean(view.has_password));
           setLocked(false);
         } else {
+          const cur = await sha256Hex(oldPwInput.trim());
+          if (cur !== (localStorage.getItem(getInfoVaultLocalLockKey(ownerKey)) || '')) {
+            throw new Error(tx('原密码不正确', 'Current password incorrect'));
+          }
           localStorage.removeItem(getInfoVaultLocalLockKey(ownerKey));
           localStorage.removeItem(getInfoVaultCooldownKey(ownerKey));
           setHasPassword(false);
@@ -420,12 +532,12 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
     });
   }, [activeSection, tagFilter, query]);
 
-  const updateSection = (secId: string, fn: (sec: InfoVaultSection) => InfoVaultSection) => {
-    persistData({
-      ...data,
-      sections: data.sections.map((s) => (s.id === secId ? fn(s) : s)),
-    });
-  };
+  const updateSection = useCallback((secId: string, fn: (sec: InfoVaultSection) => InfoVaultSection, immediate = false) => {
+    persistData((prev) => ({
+      ...prev,
+      sections: prev.sections.map((s) => (s.id === secId ? fn(s) : s)),
+    }), immediate);
+  }, [persistData]);
 
   const appendImageToItem = (secId: string, itemId: string, dataUrl: string, name: string) => {
     updateSection(secId, (sec) => ({
@@ -438,7 +550,152 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
             }
           : it,
       ),
-    }));
+    }), true);
+  };
+
+  const handleSaveItemAsPreset = (sec: InfoVaultSection, it: InfoVaultItem) => {
+    const preset: InfoVaultPreset = {
+      id: createInfoVaultId('preset'),
+      name: it.title.trim() || tx('自定义预设', 'Custom Preset'),
+      subtitle: it.subtitle || '',
+      section_kind: sec.kind,
+      tags: [...(it.tags || [])],
+      fields: it.fields.map((f) => ({
+        label: f.label,
+        field_type: f.field_type || 'text',
+        sensitive: Boolean(f.sensitive),
+        resume_key: f.resume_key || '',
+      })),
+    };
+    persistData((prev) => ({
+      ...prev,
+      presets: [...(prev.presets || createDefaultInfoVaultPresets()), preset],
+    }), true);
+    dialog.toast(tx(`已将「${preset.name}」保存为预设条目`, `Saved "${preset.name}" as a preset`), 'success');
+  };
+
+  const handleAIFillItemFromImage = async (secId: string, itemId: string, imageUrl: string) => {
+    if (IS_PORTABLE_EDITION) {
+      dialog.toast(tx('离线版暂不支持云端 AI 识图填表', 'AI image extraction requires online mode'), 'warn');
+      return;
+    }
+    const sec = dataRef.current.sections.find((s) => s.id === secId);
+    const it = sec?.items.find((x) => x.id === itemId);
+    if (!it || !imageUrl) return;
+    const labels = it.fields.map((f) => f.label).filter(Boolean);
+    setAiFillingKey(itemId);
+    try {
+      const uid = ownerKey === 'guest' ? '' : ownerKey;
+      const routes = loadFeatureModelRoutesPrefs(null, uid);
+      const libs = loadModelLibraryPrefs(null, uid);
+      const route = routes.diagram_vision || routes.assistant;
+      const prof =
+        (route?.profile_id ? libs.find((x) => x.id === route.profile_id) : undefined) ||
+        getDefaultProfileFromList(libs);
+      const hint =
+        `请从证件/卡片/证书照片中准确识别关键文字，严格按每行「字段名: 识别值」格式输出，不要额外解释。` +
+        (labels.length ? `优先匹配这些字段名：${labels.join('、')}。` : '');
+      const res = await api.recognizeHandwriting(imageUrl, 'text', {
+        profile_id: route?.profile_id || prof?.id,
+        model: route?.model || prof?.model,
+        provider: prof?.provider,
+        base_url: prof?.base_url,
+        api_key: prof?.api_key && !prof.api_key.includes('****') ? prof.api_key : undefined,
+        context_hint: hint,
+      });
+      const raw = `${res.text || ''}\n${res.markdown || ''}`.trim();
+      if (!raw) {
+        dialog.toast(tx('未从图片中识别到有效文字', 'No text detected in image'), 'warn');
+        return;
+      }
+
+      // Parse key:value pairs + Chinese ID/card/date regex fallbacks
+      const kv = new Map<string, string>();
+      for (const line of raw.split(/\r?\n/)) {
+        const m = /^\s*[-*]?\s*\**([^:：\n]{1,18})\**\s*[:：]\s*(.+?)\s*$/.exec(line);
+        if (m) {
+          const k = m[1].trim().toLowerCase();
+          const v = m[2].replace(/\*\*/g, '').trim();
+          if (k && v && !kv.has(k)) kv.set(k, v);
+        }
+      }
+      const idMatch = /\b(\d{17}[\dXx])\b/.exec(raw);
+      const cardMatch = /\b(\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}(?:[\s-]?\d{1,3})?)\b/.exec(raw);
+      const dateMatches = raw.match(/\d{4}[年./-]\d{1,2}[月./-]\d{1,2}日?/g) || [];
+      const emailMatch = /\b[\w.+-]+@[\w-]+\.[\w.-]+\b/.exec(raw);
+      const phoneMatch = /(?<!\d)(1[3-9]\d{9})(?!\d)/.exec(raw);
+
+      let filled = 0;
+      const matchFieldVal = (label: string): string => {
+        const low = label.trim().toLowerCase();
+        for (const [k, v] of kv.entries()) {
+          if (k === low || k.includes(low) || low.includes(k)) return v;
+        }
+        if ((low.includes('身份证') || low.includes('证件号')) && idMatch) return idMatch[1];
+        if (low.includes('卡号') && cardMatch) return cardMatch[1].replace(/\s+/g, '');
+        if ((low.includes('日期') || low.includes('时间') || low.includes('出生')) && dateMatches.length > 0) return dateMatches[0] || '';
+        if (low.includes('邮箱') && emailMatch) return emailMatch[0];
+        if ((low.includes('手机') || low.includes('电话')) && phoneMatch) return phoneMatch[1];
+        return '';
+      };
+
+      updateSection(secId, (s) => ({
+        ...s,
+        items: s.items.map((x) => {
+          if (x.id !== itemId) return x;
+          const nextFields = x.fields.map((f) => {
+            const val = matchFieldVal(f.label);
+            if (!val) return f;
+            filled += 1;
+            return { ...f, value: val };
+          });
+          // Append extra structured fields returned by AI if none matched existing fields
+          if (filled === 0 && kv.size > 0) {
+            kv.forEach((v, k) => {
+              filled += 1;
+              nextFields.push({ id: createInfoVaultId('fld'), label: k, value: v, field_type: 'text' });
+            });
+          }
+          return { ...x, fields: nextFields };
+        }),
+      }), true);
+
+      if (filled > 0) {
+        dialog.toast(tx(`AI 已自动填入 ${filled} 个字段`, `AI auto-filled ${filled} fields`), 'success');
+      } else {
+        dialog.toast(tx('识别完成，但未匹配到可填入字段，请核对图片清晰度', 'Recognized text, no matching fields found'), 'warn');
+      }
+    } catch (e: any) {
+      dialog.toast(e?.message || tx('AI 识图填表失败', 'AI extraction failed'), 'error');
+    } finally {
+      setAiFillingKey('');
+    }
+  };
+
+  const openImageLightbox = (url: string, name: string) => {
+    setImagePreview({ url, name });
+    setImageZoom(1);
+    const isMobile = typeof window !== 'undefined' && (window.innerWidth <= 900 || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent));
+    setImageLandscapeRot(isMobile && window.innerHeight > window.innerWidth);
+    if (isMobile) {
+      try {
+        const el = document.documentElement as any;
+        const p = el.requestFullscreen?.();
+        Promise.resolve(p)
+          .then(() => (screen.orientation as any)?.lock?.('landscape'))
+          .catch(() => {});
+      } catch {}
+    }
+  };
+
+  const closeImageLightbox = () => {
+    setImagePreview(null);
+    setImageZoom(1);
+    setImageLandscapeRot(false);
+    try {
+      (screen.orientation as any)?.unlock?.();
+      if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
+    } catch {}
   };
 
   // Crash-safe image picker: uses Win32 native dialog via Wails on Windows Desktop to avoid WebView2 file input crashes!
@@ -726,7 +983,7 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
       {/* Toolbar */}
       <div className="infovault-toolbar">
         <div className="infovault-mode-toggle">
-          <button type="button" className={`btn btn-sm ${mode === 'browse' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setMode('browse')}>
+          <button type="button" className={`btn btn-sm ${mode === 'browse' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => { if (dirtyRef.current) void flushPendingSave(); setMode('browse'); }}>
             <Eye size={13} /> {tx('浏览', 'Browse')}
           </button>
           <button type="button" className={`btn btn-sm ${mode === 'edit' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setMode('edit')}>
@@ -741,12 +998,17 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
 
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
           {saving && <span className="badge" style={{ fontSize: 11 }}>{tx('保存中…', 'Saving…')}</span>}
+          {!saving && unsyncedWarn && (
+            <button type="button" className="btn btn-sm badge-warn" style={{ fontSize: 11 }} onClick={() => void flushPendingSave()}>
+              {tx('待同步·点击重试', 'Unsynced · Retry')}
+            </button>
+          )}
           <button type="button" className="btn btn-sm" onClick={() => setShowExportModal(true)}>
             <Download size={13} /> {tx('导出', 'Export')}
           </button>
           {onOpenResume && (
             <button type="button" className="btn btn-sm" onClick={onOpenResume}>
-              <ScrollText size={13} /> {tx('去简历填充', 'Fill Resume')}
+              <ScrollText size={13} /> {tx('去格式化文档填充', 'Fill Document')}
             </button>
           )}
           {onSendToAssistant && (
@@ -884,7 +1146,17 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
                       </div>
                     )}
                     {mode === 'edit' && (
-                      <button type="button" className="btn btn-sm btn-icon btn-danger" onClick={() => updateSection(activeSection.id, (s) => ({ ...s, items: s.items.filter((x) => x.id !== it.id) }))}><Trash2 size={13} /></button>
+                      <div style={{ display: 'inline-flex', gap: 4, flexShrink: 0 }}>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-icon"
+                          title={tx('将此条目保存为预设条目', 'Save entry as preset')}
+                          onClick={() => handleSaveItemAsPreset(activeSection, it)}
+                        >
+                          <BookmarkPlus size={13} />
+                        </button>
+                        <button type="button" className="btn btn-sm btn-icon btn-danger" onClick={() => updateSection(activeSection.id, (s) => ({ ...s, items: s.items.filter((x) => x.id !== it.id) }))}><Trash2 size={13} /></button>
+                      </div>
                     )}
                   </div>
 
@@ -896,9 +1168,23 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
                           <img
                             src={att.url}
                             alt={att.name}
-                            title={tx('点击查看大图', 'Click to view')}
-                            onClick={() => setImagePreview({ url: att.url, name: att.name })}
+                            title={tx('点击查看大图（移动端自动横屏全图）', 'Click to view fullscreen')}
+                            onClick={() => openImageLightbox(att.url, att.name)}
                           />
+                          {mode === 'edit' && !IS_PORTABLE_EDITION && (
+                            <button
+                              type="button"
+                              className="infovault-att-ai"
+                              disabled={aiFillingKey === it.id}
+                              title={tx('AI 识图自动填入条目字段', 'AI extract fields from image')}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleAIFillItemFromImage(activeSection.id, it.id, att.url);
+                              }}
+                            >
+                              {aiFillingKey === it.id ? <Loader2 size={10} className="spin" /> : <Sparkles size={10} />}
+                            </button>
+                          )}
                           {mode === 'edit' && (
                             <button
                               type="button"
@@ -1209,9 +1495,15 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
         <ImageScanCropModal
           initialImageUrl={scanModal.initialUrl}
           startWithCamera={scanModal.startCamera}
-          onConfirm={(url, name) => {
-            appendImageToItem(scanModal.secId, scanModal.itemId, url, name);
+          showAutoFillButton={!IS_PORTABLE_EDITION}
+          onConfirm={(url, name, autoFillAI) => {
+            const targetSec = scanModal.secId;
+            const targetItem = scanModal.itemId;
+            appendImageToItem(targetSec, targetItem, url, name);
             setScanModal(null);
+            if (autoFillAI) {
+              void handleAIFillItemFromImage(targetSec, targetItem, url);
+            }
           }}
           onClose={() => setScanModal(null)}
         />
@@ -1242,13 +1534,47 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Attachment Fullscreen Image Lightbox */}
+      {/* Attachment Fullscreen Image Lightbox (auto-landscape on mobile portrait) */}
       {imagePreview && (
-        <div className="modal-backdrop" style={{ zIndex: 2500 }} onClick={() => { setImagePreview(null); setImageZoom(1); }}>
-          <div className="modal-card" style={{ width: 'min(94vw, 940px)', maxHeight: '92vh', display: 'flex', flexDirection: 'column' }} onClick={(e) => e.stopPropagation()}>
-            <div className="modal-head">
+        <div
+          className="modal-backdrop"
+          style={{ zIndex: 2500, padding: imageLandscapeRot ? 0 : undefined }}
+          onClick={closeImageLightbox}
+        >
+          <div
+            className={imageLandscapeRot ? 'iv-lightbox-landscape' : 'modal-card'}
+            style={
+              imageLandscapeRot
+                ? {
+                    position: 'fixed',
+                    top: '50%',
+                    left: '50%',
+                    width: '100vh',
+                    height: '100vw',
+                    transform: 'translate(-50%, -50%) rotate(90deg)',
+                    background: '#020617',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    zIndex: 2510,
+                  }
+                : { width: 'min(94vw, 940px)', maxHeight: '92vh', display: 'flex', flexDirection: 'column' }
+            }
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              className="modal-head"
+              style={imageLandscapeRot ? { background: 'rgba(15,23,42,0.85)', color: '#f8fafc', borderColor: 'rgba(148,163,184,0.2)', padding: '8px 14px' } : undefined}
+            >
               <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{imagePreview.name || tx('附件预览', 'Image Preview')}</strong>
-              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-icon"
+                  title={tx('旋转横屏/竖屏', 'Toggle Landscape')}
+                  onClick={() => setImageLandscapeRot((r) => !r)}
+                >
+                  <RotateCw size={13} />
+                </button>
                 <button
                   type="button"
                   className="btn btn-sm btn-icon"
@@ -1280,12 +1606,12 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
                 >
                   <Download size={13} /> {tx('保存', 'Save')}
                 </button>
-                <button type="button" className="btn btn-sm btn-icon" onClick={() => { setImagePreview(null); setImageZoom(1); }}><X size={14} /></button>
+                <button type="button" className="btn btn-sm btn-icon" onClick={closeImageLightbox}><X size={14} /></button>
               </div>
             </div>
             <div
               className="modal-body"
-              style={{ flex: 1, minHeight: 280, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0f172a', borderRadius: 10, padding: 14, overflow: 'auto' }}
+              style={{ flex: 1, minHeight: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0f172a', borderRadius: imageLandscapeRot ? 0 : 10, padding: imageLandscapeRot ? 8 : 14, overflow: 'auto' }}
               onWheel={(e) => {
                 if (e.ctrlKey || Math.abs(e.deltaY) > 0) {
                   e.preventDefault();
@@ -1300,7 +1626,7 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
                 alt={imagePreview.name}
                 style={{
                   maxWidth: imageZoom <= 1 ? '100%' : 'none',
-                  maxHeight: imageZoom <= 1 ? '72vh' : 'none',
+                  maxHeight: imageZoom <= 1 ? (imageLandscapeRot ? 'calc(100vw - 64px)' : '72vh') : 'none',
                   transform: imageZoom === 1 ? undefined : `scale(${imageZoom})`,
                   transformOrigin: 'center center',
                   objectFit: 'contain',

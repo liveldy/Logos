@@ -778,11 +778,11 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
                   title: linkedExistingShare.title,
                 })}
               </div>
-              <div style={{ display: 'flex', gap: 6 }}>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   className={`btn btn-sm ${updateExisting ? 'btn-primary' : ''}`}
-                  style={{ flex: 1 }}
+                  style={{ flex: '1 1 180px', whiteSpace: 'normal', textAlign: 'center', lineHeight: 1.35 }}
                   onClick={() => setUpdateExisting(true)}
                 >
                   {tx('更新原共享（保留原链接和二维码）', 'Update Existing Share (Keep Link & QR)')}
@@ -790,7 +790,7 @@ export const SharePublishModal: React.FC<SharePublishModalProps> = ({
                 <button
                   type="button"
                   className={`btn btn-sm ${!updateExisting ? 'btn-primary' : ''}`}
-                  style={{ flex: 1 }}
+                  style={{ flex: '1 1 120px', whiteSpace: 'normal', textAlign: 'center' }}
                   onClick={() => setUpdateExisting(false)}
                 >
                   {tx('发布为新共享', 'Publish as New Share')}

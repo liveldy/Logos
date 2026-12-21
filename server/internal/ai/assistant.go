@@ -1898,6 +1898,7 @@ func (a *Assistant) executeChatSession(
 		loopCtx = WithPromptCacheKey(loopCtx, derivePromptCacheKey(ownerID, sess.ID))
 	}
 	continuations := 0
+	loopBreaker := newAgentLoopBreaker()
 	reachedRoundCap := false
 	for round := 0; round < maxAgentRounds; round++ {
 		if ctx.Err() != nil {
@@ -1978,15 +1979,77 @@ func (a *Assistant) executeChatSession(
 		}
 		oaiMsgs = append(oaiMsgs, asstTurn)
 
-		// Execute each tool call & feed result back
+		// Execute tool calls: run contiguous all-read rounds in bounded parallel (max 4) while keeping deterministic order
+		if len(roundCalls) > 1 {
+			allRead := true
+			for _, tc := range roundCalls {
+				if !isParallelReadOnlyTool(tc.Name) {
+					allRead = false
+					break
+				}
+			}
+			if allRead {
+				type pOut struct {
+					outStr string
+					res    *tools.Result
+					extra  map[string]any
+					err    error
+				}
+				results := make([]pOut, len(roundCalls))
+				for idx := range roundCalls {
+					segEmit(StreamEvent{Type: "tool_start", Data: &roundCalls[idx]})
+				}
+				sem := make(chan struct{}, 4)
+				var wg sync.WaitGroup
+				for idx := range roundCalls {
+					i := idx
+					tc := roundCalls[i]
+					wg.Add(1)
+					go func() {
+						defer wg.Done()
+						sem <- struct{}{}
+						defer func() { <-sem }()
+						repaired := repairToolJSON(tc.Args)
+						o, r, ex, e := a.executeAssistantTool(loopCtx, ownerID, sess, tc.ID, tc.Name, repaired, segEmit, tracker)
+						results[i] = pOut{outStr: o, res: r, extra: ex, err: e}
+					}()
+				}
+				wg.Wait()
+				for idx := range roundCalls {
+					tc := &roundCalls[idx]
+					pr := results[idx]
+					toolOutStr := pr.outStr
+					if pr.err != nil {
+						tc.Error = pr.err.Error()
+						toolOutStr = fmt.Sprintf(`{"ok":false,"error":%q}`, pr.err.Error())
+					} else {
+						tc.Result = pr.res
+						tc.Extra = pr.extra
+					}
+					capped := capFreshToolOutput(tc.Name, toolOutStr)
+					if hint := loopBreaker.record(tc.Name, tc.Args, pr.err != nil); hint != "" {
+						capped += "\n" + hint
+					}
+					segEmit(StreamEvent{Type: "tool_result", Data: tc})
+					allToolCalls = append(allToolCalls, *tc)
+					oaiMsgs = append(oaiMsgs, map[string]any{
+						"role":         "tool",
+						"tool_call_id": tc.ID,
+						"content":      capped,
+					})
+				}
+				roundCalls = nil
+			}
+		}
 		for idx := range roundCalls {
 			if ctx.Err() != nil {
 				loopErr = ctx.Err()
 				break
 			}
 			tc := &roundCalls[idx]
+			repairedArgs := repairToolJSON(tc.Args)
 			segEmit(StreamEvent{Type: "tool_start", Data: tc})
-			toolOutStr, res, extra, execErr := a.executeAssistantTool(loopCtx, ownerID, sess, tc.ID, tc.Name, tc.Args, segEmit, tracker)
+			toolOutStr, res, extra, execErr := a.executeAssistantTool(loopCtx, ownerID, sess, tc.ID, tc.Name, repairedArgs, segEmit, tracker)
 			if execErr != nil {
 				tc.Error = execErr.Error()
 				toolOutStr = fmt.Sprintf(`{"ok":false,"error":%q}`, execErr.Error())
@@ -1994,13 +2057,17 @@ func (a *Assistant) executeChatSession(
 				tc.Result = res
 				tc.Extra = extra
 			}
+			capped := capFreshToolOutput(tc.Name, toolOutStr)
+			if hint := loopBreaker.record(tc.Name, repairedArgs, execErr != nil); hint != "" {
+				capped += "\n" + hint
+			}
 			segEmit(StreamEvent{Type: "tool_result", Data: tc})
 			allToolCalls = append(allToolCalls, *tc)
 
 			oaiMsgs = append(oaiMsgs, map[string]any{
 				"role":         "tool",
 				"tool_call_id": tc.ID,
-				"content":      capFreshToolOutput(tc.Name, toolOutStr),
+				"content":      capped,
 			})
 		}
 		if loopErr != nil {
@@ -2448,7 +2515,14 @@ func estimateOaiMsgsChars(oaiMsgs []map[string]any) int {
 		case string:
 			total += utf8.RuneCountInString(c)
 		default:
-			if raw, err := json.Marshal(c); err == nil {
+			if c != nil {
+				if raw, err := json.Marshal(c); err == nil {
+					total += len(raw)
+				}
+			}
+		}
+		if tcs := m["tool_calls"]; tcs != nil {
+			if raw, err := json.Marshal(tcs); err == nil {
 				total += len(raw)
 			}
 		}
@@ -2490,8 +2564,8 @@ func capFreshToolOutput(toolName, raw string) string {
 
 // compactOaiToolHistory trims oversized tool outputs from earlier rounds so long multi-step tasks stay within context limits while preserving document-reading fidelity.
 func compactOaiToolHistory(oaiMsgs []map[string]any, keepRecentToolMsgs int) []map[string]any {
-	if keepRecentToolMsgs < 10 {
-		keepRecentToolMsgs = 10
+	if keepRecentToolMsgs < 1 {
+		keepRecentToolMsgs = 1
 	}
 	toolCallNameByID := make(map[string]string)
 	var toolIndices []int
@@ -3038,7 +3112,7 @@ func (a *Assistant) buildOpenAIMessagesForSessionWithOptions(ownerID, sessionID 
 }
 
 func (a *Assistant) allAssistantTools() []map[string]any {
-	return a.assistantToolsForWorkbench("", WorkbenchToolsConfig{Quiz: true, Memory: true, Resume: true, Teaching: false, Collab: true})
+	return a.assistantToolsForWorkbench("", WorkbenchToolsConfig{Quiz: true, Memory: true, Resume: true, Calculator: true, Teaching: false, Collab: true})
 }
 
 func (a *Assistant) assistantToolsForWorkbench(ownerID string, wb WorkbenchToolsConfig) []map[string]any {
@@ -3373,6 +3447,7 @@ func (a *Assistant) assistantToolsForWorkbench(ownerID string, wb WorkbenchTools
 	if wb.InfoVault && a.infoVaultSvc != nil {
 		out = append(out, infovaultToolsDef()...)
 	}
+	out = append(out, updatePlanToolDef(), kbProposePatchToolDef())
 	if a.runtimeCfg != nil {
 		disabled := a.runtimeCfg.Assistant().DisabledTools
 		if len(disabled) > 0 {
@@ -3411,6 +3486,9 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 	wb, hasWB := WorkbenchToolsFromContext(ctx)
 	if !hasWB {
 		wb = a.resolveWorkbenchForRequest(ownerID, nil)
+	}
+	if name == "update_plan" {
+		return executeUpdatePlanTool(argsJSON, emit)
 	}
 	if name == "quiz_engine" && !wb.Quiz {
 		return "", nil, nil, fmt.Errorf("当前尚未在「工作台」安装「互动测验」工具，请用户先在工作台安装（或由助手调用 toolbox_install 安装 quiz）后再调用")
@@ -4148,6 +4226,68 @@ func (a *Assistant) executeAssistantTool(ctx context.Context, ownerID string, se
 		})
 		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("等待用户许可：%s《%s》", action, prop.Path)}, map[string]any{"proposal": prop}, nil
 
+	case "kb_propose_patch":
+		var p struct {
+			Target string          `json:"target"`
+			Edits  []textPatchEdit `json:"edits"`
+			Reason string          `json:"reason"`
+		}
+		if err := json.Unmarshal([]byte(repairToolJSON(argsJSON)), &p); err != nil {
+			return "", nil, nil, fmt.Errorf("kb_propose_patch 参数解析失败: %w", err)
+		}
+		if strings.TrimSpace(p.Target) == "" {
+			return "", nil, nil, fmt.Errorf("target 不能为空")
+		}
+		prev, err := a.kbMgr.GetDocForWithPolicy(ownerID, p.Target, archPolicy.AllowReadEdit)
+		if err != nil {
+			return "", nil, nil, fmt.Errorf("读取目标文档失败: %w", err)
+		}
+		patched, applied, pErr := applyExactPatches(prev.Content, p.Edits)
+		if pErr != nil {
+			return "", nil, nil, pErr
+		}
+		if tracker != nil {
+			if _, exists := tracker.restorableDocs[prev.ID]; !exists {
+				tracker.restorableDocs[prev.ID] = *prev
+			}
+		}
+		patchReason := strings.TrimSpace(p.Reason)
+		if patchReason == "" {
+			patchReason = fmt.Sprintf("局部精准修订（%d 处）", applied)
+		}
+		var prop *kb.Proposal
+		if err := a.withLockRetry(ctx, ownerID, sess.ID, tcID, emit, func() error {
+			var cErr error
+			prop, cErr = a.kbMgr.CreateProposalFor(ownerID, sess.ID, "", "update", prev.ID, prev.Title, patchReason, patched)
+			return cErr
+		}); err != nil {
+			return "", nil, nil, err
+		}
+		policy := a.currentSessionPolicy(ownerID, sess.ID, sess.PermissionPolicy)
+		sess.PermissionPolicy = policy
+		if policy == string(config.PolicySessionAuto) {
+			approved, doc, aErr := a.kbMgr.ApproveProposalWithPolicyFor(ownerID, prop.ID, nil, "会话权限策略自动允许", archPolicy.AllowReadEdit)
+			if aErr == nil {
+				prop = approved
+				emit(StreamEvent{Type: "proposal", Data: prop})
+				b, _ := json.Marshal(map[string]any{"ok": true, "status": "approved", "proposal_id": prop.ID, "applied_patches": applied, "doc": doc})
+				return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("已精准修订《%s》（%d 处）", prev.Title, applied)}, map[string]any{"proposal": prop}, nil
+			}
+		}
+		if tracker != nil {
+			tracker.createdProposalIDs = append(tracker.createdProposalIDs, prop.ID)
+		}
+		emit(StreamEvent{Type: "proposal", Data: prop})
+		b, _ := json.Marshal(map[string]any{
+			"ok":              true,
+			"status":          "pending_user_approval",
+			"proposal_id":     prop.ID,
+			"path":            prop.Path,
+			"applied_patches": applied,
+			"message":         "局部补丁已提交至审批队列，等待用户允许后生效。",
+		})
+		return string(b), &tools.Result{OK: true, ToolID: name, Summary: fmt.Sprintf("等待用户许可：局部修订《%s》（%d 处）", prop.Path, applied)}, map[string]any{"proposal": prop}, nil
+
 	default:
 		execArgs := json.RawMessage(argsJSON)
 		if name == "doc_convert" || name == "image_to_diagram" {
@@ -4294,7 +4434,19 @@ func (a *Assistant) streamOneTurn(
 			tools.ApplyThinkingToPayload(reqBody, snap.LLMBaseURL, snap.LLMModel, snap.ThinkingLevel)
 		}
 		if len(toolsDef) > 0 {
-			reqBody["tools"] = toolsDef
+			if includeCacheHints && useCacheControl {
+				tClone := make([]map[string]any, len(toolsDef))
+				copy(tClone, toolsDef)
+				last := make(map[string]any, len(tClone[len(tClone)-1]))
+				for k, v := range tClone[len(tClone)-1] {
+					last[k] = v
+				}
+				last["cache_control"] = map[string]string{"type": "ephemeral"}
+				tClone[len(tClone)-1] = last
+				reqBody["tools"] = tClone
+			} else {
+				reqBody["tools"] = toolsDef
+			}
 		}
 		rawReq, _ := json.Marshal(reqBody)
 		return tools.DoLLMStreamWithRetry(ctx, a.client, snap.LLMBaseURL, snap.LLMAPIKey, func(c context.Context) (*http.Request, error) {

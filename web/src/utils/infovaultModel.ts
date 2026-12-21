@@ -421,11 +421,13 @@ export function loadLocalInfoVault(ownerKey: string): InfoVaultData {
   return createDefaultInfoVaultData();
 }
 
-export function saveLocalInfoVault(ownerKey: string, data: InfoVaultData): void {
+export function saveLocalInfoVault(ownerKey: string, data: InfoVaultData): boolean {
   try {
     localStorage.setItem(getInfoVaultLocalKey(ownerKey), JSON.stringify(data));
-  } catch {
-    // ignore
+    return true;
+  } catch (err) {
+    console.warn('saveLocalInfoVault quota/storage error:', err);
+    return false;
   }
 }
 

@@ -102,6 +102,21 @@ func NonTeachingAssistantToolNames() []string {
 		"vault_protect",
 		"assistant_settings_get",
 		"assistant_settings_update",
+		"memory_list_decks",
+		"memory_create_deck",
+		"memory_update_deck",
+		"memory_delete_deck",
+		"memory_lookup_dict",
+		"memory_open_session",
+		"resume_get_schema",
+		"resume_create_or_update",
+		"resume_export_pdf",
+		"toolbox_install",
+		"toolbox_uninstall",
+		"ask_user",
+		"workspace_move_file",
+		"update_plan",
+		"kb_propose_patch",
 	}
 }
 

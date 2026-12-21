@@ -1115,16 +1115,91 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
       {/* Main Split Area (Form Fill + Fixed A4 Preview) */}
       <div className={`resume-wb-split ${mobilePane === 'preview' ? 'is-mobile-preview' : 'is-mobile-edit'}`}>
         <div className="resume-wb-left">
-          {parsedForm.spec ? (
+          {parsedForm.spec ? (() => {
+            const docType = parsedForm.spec.meta.doc_type || 'resume';
+            const panelCfg =
+              docType === 'invoice'
+                ? {
+                    heading: tx('发票基本信息', 'Invoice Details'),
+                    name: tx('开票方名称', 'Seller Name'),
+                    role: tx('发票号码', 'Invoice No.'),
+                    phone: tx('开票日期', 'Issue Date'),
+                    email: tx('开票人', 'Issuer'),
+                    location: tx('购买方名称 | 税号', 'Buyer Name | Tax ID'),
+                    website: tx('销售方名称 | 税号', 'Seller Name | Tax ID'),
+                    summary: tx('价税合计（大写 | 小写 | 金额合计 | 税额合计）', 'Totals (Words | Numeric | Subtotal | Tax)'),
+                    showAvatar: false,
+                    showWebsite: true,
+                    showSummary: true,
+                  }
+                : docType === 'certificate'
+                  ? {
+                      heading: tx('证书与颁发信息', 'Certificate Details'),
+                      name: tx('获奖者 / 对象', 'Recipient'),
+                      role: tx('活动 / 赛事名称', 'Event / Program'),
+                      phone: tx('颁发机构（一）', 'Issuing Org 1'),
+                      email: tx('颁发日期', 'Issue Date'),
+                      location: tx('颁发机构（二）', 'Issuing Org 2'),
+                      website: tx('称谓（如：同学 / 团队）', 'Salutation'),
+                      summary: tx('颁奖正文', 'Citation Body'),
+                      showAvatar: true,
+                      avatarLabel: tx('顶部徽标 / 图标（留空使用 Logos 图标）', 'Top Emblem / Icon (blank = Logos icon)'),
+                      showWebsite: true,
+                      showSummary: true,
+                    }
+                  : docType === 'id_card'
+                    ? {
+                        heading: tx('凭证持有人信息', 'Credential Holder'),
+                        name: tx('姓名', 'Full Name'),
+                        role: tx('职务 / 身份', 'Title / Role'),
+                        phone: tx('证件编号', 'Credential ID'),
+                        email: tx('电子邮箱', 'Email'),
+                        location: tx('所属部门 / 单位', 'Department / Org'),
+                        website: tx('有效期限', 'Valid Until'),
+                        summary: tx('备注', 'Notes'),
+                        showAvatar: true,
+                        avatarLabel: tx('证件照片（支持外链或资源仓内部链接）', 'ID Photo (External URL or Vault link)'),
+                        showWebsite: true,
+                        showSummary: false,
+                      }
+                    : docType === 'letter'
+                      ? {
+                          heading: tx('函件抬头与落款', 'Letter Header & Sender'),
+                          name: tx('发文单位 / 部门', 'Issuing Organization'),
+                          role: tx('函件编号', 'Reference No.'),
+                          phone: tx('发文日期', 'Date'),
+                          email: tx('联系邮箱', 'Contact Email'),
+                          location: tx('发文地点', 'Location'),
+                          website: '',
+                          summary: '',
+                          showAvatar: false,
+                          showWebsite: false,
+                          showSummary: false,
+                        }
+                      : {
+                          heading: tx('基础个人档案', 'Profile Details'),
+                          name: tx('姓名', 'Name'),
+                          role: tx('求职意向 / 岗位', 'Target Role'),
+                          phone: tx('联系电话', 'Phone'),
+                          email: tx('电子邮箱', 'Email'),
+                          location: tx('所在城市', 'Location'),
+                          website: tx('主页 / GitHub', 'Website'),
+                          summary: tx('个人简介 / 优势综述', 'Summary'),
+                          showAvatar: true,
+                          avatarLabel: tx('人像照片（支持外链或资源仓内部链接）', 'Portrait Photo (External URL or Vault link)'),
+                          showWebsite: true,
+                          showSummary: true,
+                        };
+            return (
             <div className="resume-form-scroll">
-              {/* Profile Card */}
+              {/* Dynamic Document Header Info Card */}
               <div className="resume-form-card">
                 <div className="resume-form-card-head">
-                  <strong>{tx('基础个人档案', 'Profile Details')}</strong>
+                  <strong>{panelCfg.heading}</strong>
                 </div>
                 <div className="resume-profile-grid">
                   <label className="resume-field">
-                    <span>{tx('姓名', 'Name')}</span>
+                    <span>{panelCfg.name}</span>
                     <input
                       className="input"
                       value={parsedForm.spec.profile.name}
@@ -1134,7 +1209,7 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
                     />
                   </label>
                   <label className="resume-field">
-                    <span>{tx('求职意向 / 岗位', 'Target Role')}</span>
+                    <span>{panelCfg.role}</span>
                     <input
                       className="input"
                       value={parsedForm.spec.profile.role}
@@ -1144,7 +1219,7 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
                     />
                   </label>
                   <label className="resume-field">
-                    <span>{tx('联系电话', 'Phone')}</span>
+                    <span>{panelCfg.phone}</span>
                     <input
                       className="input"
                       value={parsedForm.spec.profile.phone}
@@ -1154,7 +1229,7 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
                     />
                   </label>
                   <label className="resume-field">
-                    <span>{tx('电子邮箱', 'Email')}</span>
+                    <span>{panelCfg.email}</span>
                     <input
                       className="input"
                       value={parsedForm.spec.profile.email}
@@ -1164,7 +1239,7 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
                     />
                   </label>
                   <label className="resume-field">
-                    <span>{tx('所在城市', 'Location')}</span>
+                    <span>{panelCfg.location}</span>
                     <input
                       className="input"
                       value={parsedForm.spec.profile.location}
@@ -1173,78 +1248,85 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
                       }
                     />
                   </label>
-                  <label className="resume-field">
-                    <span>{tx('主页 / GitHub', 'Website')}</span>
-                    <input
+                  {panelCfg.showWebsite && (
+                    <label className="resume-field">
+                      <span>{panelCfg.website}</span>
+                      <input
+                        className="input"
+                        value={parsedForm.spec.profile.website}
+                        onChange={(e) =>
+                          applySpecUpdate((sp) => ({ ...sp, profile: { ...sp.profile, website: e.target.value } }))
+                        }
+                      />
+                    </label>
+                  )}
+                </div>
+
+                {/* Portrait / Emblem Image Link */}
+                {panelCfg.showAvatar && (
+                  <div className="resume-field" style={{ marginTop: 4 }}>
+                    <span>{panelCfg.avatarLabel || tx('人像照片', 'Photo')}</span>
+                    <div className="resume-avatar-row">
+                      {avatarResolvedPreview ? (
+                        <img className="resume-avatar-thumb" src={avatarResolvedPreview} alt="avatar" />
+                      ) : (
+                        <div className="resume-avatar-thumb" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <User size={18} color="var(--text-muted)" />
+                        </div>
+                      )}
+                      <input
+                        className="input"
+                        style={{ flex: 1, minWidth: 140 }}
+                        value={parsedForm.spec.profile.avatar || ''}
+                        placeholder={docType === 'certificate' ? '/logos.png' : tx('外链 https://... 或 vault://uploads/photo.jpg', 'https://... or vault://uploads/photo.jpg')}
+                        onChange={(e) =>
+                          applySpecUpdate((sp) => ({ ...sp, profile: { ...sp.profile, avatar: e.target.value } }))
+                        }
+                      />
+                      <div className="resume-avatar-actions">
+                        {!IS_PORTABLE_EDITION && (
+                          <button type="button" className="btn btn-sm" onClick={() => openOrToggleVaultPicker('avatar')}>
+                            <ImageIcon size={13} /> {tx('从资源仓选择', 'Resource Vault')}
+                          </button>
+                        )}
+                        {parsedForm.spec.profile.avatar && (
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() =>
+                              applySpecUpdate((sp) => ({ ...sp, profile: { ...sp.profile, avatar: '' } }))
+                            }
+                            title={tx('移除图片', 'Clear image')}
+                          >
+                            <X size={13} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    {renderVaultPickerBox('avatar')}
+                  </div>
+                )}
+
+                {panelCfg.showSummary && (
+                  <label className="resume-field" style={{ marginTop: 4 }}>
+                    <span>{panelCfg.summary}</span>
+                    <textarea
                       className="input"
-                      value={parsedForm.spec.profile.website}
+                      rows={docType === 'certificate' ? 3 : 2}
+                      value={parsedForm.spec.profile.summary}
                       onChange={(e) =>
-                        applySpecUpdate((sp) => ({ ...sp, profile: { ...sp.profile, website: e.target.value } }))
+                        applySpecUpdate((sp) => ({ ...sp, profile: { ...sp.profile, summary: e.target.value } }))
                       }
                     />
                   </label>
-                </div>
-
-                {/* Portrait Image / Resource Vault Link */}
-                <div className="resume-field" style={{ marginTop: 4 }}>
-                  <span>{tx('人像照片（支持外链或资源仓内部链接）', 'Portrait Photo (External URL or Vault link)')}</span>
-                  <div className="resume-avatar-row">
-                    {avatarResolvedPreview ? (
-                      <img className="resume-avatar-thumb" src={avatarResolvedPreview} alt="avatar" />
-                    ) : (
-                      <div className="resume-avatar-thumb" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <User size={18} color="var(--text-muted)" />
-                      </div>
-                    )}
-                    <input
-                      className="input"
-                      style={{ flex: 1, minWidth: 160 }}
-                      value={parsedForm.spec.profile.avatar || ''}
-                      placeholder={tx('外链 https://... 或 vault://uploads/photo.jpg', 'https://... or vault://uploads/photo.jpg')}
-                      onChange={(e) =>
-                        applySpecUpdate((sp) => ({ ...sp, profile: { ...sp.profile, avatar: e.target.value } }))
-                      }
-                    />
-                    <div className="resume-avatar-actions">
-                      {!IS_PORTABLE_EDITION && (
-                        <button type="button" className="btn btn-sm" onClick={() => openOrToggleVaultPicker('avatar')}>
-                          <ImageIcon size={13} /> {tx('从资源仓选择', 'Resource Vault')}
-                        </button>
-                      )}
-                      {parsedForm.spec.profile.avatar && (
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() =>
-                            applySpecUpdate((sp) => ({ ...sp, profile: { ...sp.profile, avatar: '' } }))
-                          }
-                          title={tx('移除照片', 'Clear photo')}
-                        >
-                          <X size={13} />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  {renderVaultPickerBox('avatar')}
-                </div>
-
-                <label className="resume-field" style={{ marginTop: 4 }}>
-                  <span>{tx('个人简介 / 优势综述', 'Summary')}</span>
-                  <textarea
-                    className="input"
-                    rows={2}
-                    value={parsedForm.spec.profile.summary}
-                    onChange={(e) =>
-                      applySpecUpdate((sp) => ({ ...sp, profile: { ...sp.profile, summary: e.target.value } }))
-                    }
-                  />
-                </label>
+                )}
               </div>
 
               {/* Preset Form Sections */}
               {parsedForm.spec.blocks.map((blk, idx) => renderBlockEditor(blk, [idx]))}
             </div>
-          ) : (
+            );
+          })() : (
             <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div className="resume-error-box">
                 {parsedForm.error || tx('当前简历解析异常，请重置为预设模板或交由助手修正', 'Resume parse issue; reset preset or send to AI Assistant')}

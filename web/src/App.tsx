@@ -93,6 +93,7 @@ import {
   ToolboxCatalogItem,
   ToolResult,
   ToolWorkbenchTab,
+  UpdateManifest,
   UserNotification,
   WorkbenchToolsConfig,
 } from './types';
@@ -127,6 +128,7 @@ import {
 } from './utils/schedulerLocal';
 import { taskStatus } from './utils/taskStatus';
 import { BottomStatusBar } from './components/BottomStatusBar';
+import { StartupUpdateModal } from './components/StartupUpdateModal';
 import {
   rememberPublishedShareLink,
   syncShareToLocalBook,
@@ -291,6 +293,7 @@ export const App: React.FC = () => {
   const [pendingFriendCount, setPendingFriendCount] = useState(0);
   const [friendUnreadCount, setFriendUnreadCount] = useState(0);
   const [showScanner, setShowScanner] = useState(false);
+  const [startupUpdate, setStartupUpdate] = useState<{ manifest: UpdateManifest; targetVersion: string } | null>(null);
   const [showNotifications, setShowNotifications] = useState(false);
   const [topbarMoreOpen, setTopbarMoreOpen] = useState(false);
   const topbarMoreRef = useRef<HTMLDivElement>(null);
@@ -845,27 +848,37 @@ export const App: React.FC = () => {
 
   const checkVersionUpdateNotice = useCallback(
     async (afterMaintRestart = false) => {
+      // Web edition always runs latest from server — no client update prompt needed.
+      if (isWebCloudOnlyClient()) return;
       try {
         const m = await api.checkUpdate();
-        const latest = (m?.latest_version || '').trim();
+        const latest = (
+          IS_PORTABLE_EDITION
+            ? m?.portable?.version || m?.portable_latest_version || ''
+            : m?.latest_version || ''
+        ).trim();
         if (!latest) return;
+        const skippedVer = localStorage.getItem('logos_skipped_update_ver_v1') || '';
         const prevSrv = localStorage.getItem('logos_last_notified_server_ver_v1') || '';
         localStorage.setItem('logos_last_notified_server_ver_v1', latest);
         const srvUpgraded = !!prevSrv && compareSemver(latest, prevSrv) > 0;
         const clientBehind = compareSemver(latest, CLIENT_APP_VERSION) > 0;
-        if (srvUpgraded || (afterMaintRestart && prevSrv !== latest)) {
-          const title = clientBehind
-            ? `知明 Logos 服务端已更新至 v${latest}`
-            : `知明 Logos 已更新至 v${latest}`;
-          const body = clientBehind
-            ? `新版客户端 v${latest} 已就绪，请前往「设置 → 关于与更新」升级。`
-            : `系统更新已完成，当前版本已全部生效。`;
-          void fireVersionUpdateNotice(`ver_srv_${latest}`, title, body);
-        } else if (!prevSrv && clientBehind) {
+        if (clientBehind) {
+          if (skippedVer !== latest || afterMaintRestart) {
+            setStartupUpdate({ manifest: m, targetVersion: latest });
+          }
+          if (srvUpgraded || (afterMaintRestart && prevSrv !== latest)) {
+            void fireVersionUpdateNotice(
+              `ver_srv_${latest}`,
+              `发现知明 Logos 新版本 v${latest}`,
+              `当前客户端为 v${CLIENT_APP_VERSION}，点击即可在程序内下载更新。`,
+            );
+          }
+        } else if (srvUpgraded || (afterMaintRestart && prevSrv !== latest)) {
           void fireVersionUpdateNotice(
-            `ver_avail_${latest}`,
-            `发现知明 Logos 新版本 v${latest}`,
-            `当前客户端为 v${CLIENT_APP_VERSION}，建议前往「设置 → 关于与更新」更新。`,
+            `ver_srv_${latest}`,
+            `知明 Logos 已更新至 v${latest}`,
+            `系统更新已完成，当前版本已全部生效。`,
           );
         }
       } catch {
@@ -876,6 +889,7 @@ export const App: React.FC = () => {
   );
 
   useEffect(() => {
+    if (isWebCloudOnlyClient()) return;
     const prevClientVer = localStorage.getItem('logos_last_notified_client_ver_v1') || '';
     localStorage.setItem('logos_last_notified_client_ver_v1', CLIENT_APP_VERSION);
     if (prevClientVer && compareSemver(CLIENT_APP_VERSION, prevClientVer) > 0) {
@@ -5052,6 +5066,17 @@ export const App: React.FC = () => {
           accountKey={cloudUser?.id || 'guest'}
           theme={theme}
           onClose={() => setReadingInfoTarget(null)}
+        />
+      )}
+      {startupUpdate && !isWebCloudOnlyClient() && (
+        <StartupUpdateModal
+          manifest={startupUpdate.manifest}
+          targetVersion={startupUpdate.targetVersion}
+          onClose={() => setStartupUpdate(null)}
+          onSkipVersion={(ver) => {
+            localStorage.setItem('logos_skipped_update_ver_v1', ver);
+            setStartupUpdate(null);
+          }}
         />
       )}
     </div>

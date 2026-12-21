@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { isWebCloudOnlyClient } from '../services/localStore';
 import { Archive, Bell, Check, Cloud, Copy, Cpu, Download, FileUp, Github, Globe, Info, Languages, Play, Plus, RefreshCw, Search, Sparkles, Square, Star, Trash2, Volume2, Wallet, X } from 'lucide-react';
 import {
   api,
@@ -550,7 +551,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
 
   const triggerDownloadUpdate = async () => {
     if (!updateInfo) return;
-    const isAndroid = /Android/i.test(navigator.userAgent) || !!window.LogosAndroidBridge;
+    const isAndroid = !!window.LogosAndroidBridge;
     const asset = IS_PORTABLE_EDITION
       ? updateInfo.portable || updateInfo.windows
       : isAndroid
@@ -2571,10 +2572,12 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                     >
                       <Github size={13} /> GitHub
                     </a>
-                    <button type="button" className="btn btn-sm" disabled={checkingUpdate} onClick={handleCheckUpdate}>
-                      <RefreshCw size={13} className={checkingUpdate ? 'spin' : ''} />{' '}
-                      {checkingUpdate ? t('settings.about.checking') : t('settings.about.checkUpdate')}
-                    </button>
+                    {!isWebCloudOnlyClient() && (
+                      <button type="button" className="btn btn-sm" disabled={checkingUpdate} onClick={handleCheckUpdate}>
+                        <RefreshCw size={13} className={checkingUpdate ? 'spin' : ''} />{' '}
+                        {checkingUpdate ? t('settings.about.checking') : t('settings.about.checkUpdate')}
+                      </button>
+                    )}
                   </div>
                 </div>
                 <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.55 }}>
@@ -2594,7 +2597,7 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                 </div>
               </div>
 
-              {updateInfo && (
+              {!isWebCloudOnlyClient() && updateInfo && (
                 <div style={{ fontSize: 12.5 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                     <span>

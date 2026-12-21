@@ -3683,14 +3683,45 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     saveDocDraft(pending.docKey, pending.rec);
   }, []);
 
+  const normalizeForDirtyCheck = useCallback((raw: string, docPath?: string): string => {
+    const norm = String(raw || '').replace(/\r\n/g, '\n');
+    if (hasHandwritingDocSuffix(docPath)) {
+      try {
+        const obj = JSON.parse(norm);
+        if (obj && typeof obj === 'object' && obj.meta && typeof obj.meta === 'object') {
+          const { updated_at: _omit, ...restMeta } = obj.meta;
+          return JSON.stringify({ ...obj, meta: restMeta });
+        }
+      } catch {
+        // fall through
+      }
+    }
+    if (hasSheetDocSuffix(docPath)) {
+      // Ignore pure active-tab viewing state when checking substantive changes
+      return norm.replace(/(@sheet\b[^\n]*?)\s+active="[^"]*"/i, '$1');
+    }
+    return norm;
+  }, []);
+
+  const computeIsDirty = useCallback(
+    (nextBook: string, nextGroup: string, nextContent: string): boolean => {
+      if (!doc) return false;
+      const docPath = doc.path || path;
+      return (
+        nextBook !== (doc.book_id || '') ||
+        (nextBook ? nextGroup.trim() : '') !== (doc.group_name || '').trim() ||
+        normalizeForDirtyCheck(nextContent, docPath) !== normalizeForDirtyCheck(doc.content || '', docPath)
+      );
+    },
+    [doc, path, normalizeForDirtyCheck],
+  );
+
   const scheduleDraftPersistence = useCallback(
     (nextBook: string, nextGroup: string, nextContent: string) => {
       if (!doc) return;
       const docKey = makeDocMemoryKey(doc.id, doc.storage || 'local');
-      const isCleanMatch =
-        nextContent === doc.content &&
-        nextBook === (doc.book_id || '') &&
-        nextGroup === (doc.group_name || '');
+      const isCleanMatch = !computeIsDirty(nextBook, nextGroup, nextContent);
+      setDirty(!isCleanMatch);
       if (isCleanMatch) {
         if (draftFlushTimerRef.current) {
           window.clearTimeout(draftFlushTimerRef.current);
@@ -3722,7 +3753,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
         }
       }, 180);
     },
-    [doc],
+    [doc, computeIsDirty],
   );
 
   const captureDocScrollNow = useCallback((docKey: string, allowAll = false) => {
@@ -4082,7 +4113,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       if (nextContent === prevText) return;
       pushUndoSnapshot(prevText);
       setContent(nextContent);
-      setDirty(true);
+      contentRef.current = nextContent;
       scheduleDraftPersistence(bId, gName, nextContent);
     },
     [bookId, groupName, pushUndoSnapshot, scheduleDraftPersistence],
@@ -4099,7 +4130,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     const prev = stack.pop()!;
     redoStackRef.current.push(contentRef.current);
     setContent(prev);
-    setDirty(true);
+    contentRef.current = prev;
     scheduleDraftPersistence(bookId, groupName, prev);
     setHistoryVersion((n) => n + 1);
   }, [bookId, dialog, groupName, scheduleDraftPersistence, tx, viewMode]);
@@ -4114,7 +4145,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     const next = rStack.pop()!;
     undoStackRef.current.push(contentRef.current);
     setContent(next);
-    setDirty(true);
+    contentRef.current = next;
     scheduleDraftPersistence(bookId, groupName, next);
     setHistoryVersion((n) => n + 1);
   }, [bookId, dialog, groupName, scheduleDraftPersistence, viewMode]);
@@ -4789,20 +4820,30 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       dialog.toast(tx('简历文档（.resume.md）必须保留有效的简历指令', 'Resume documents (.resume.md) must keep valid resume directives.'), 'error');
       return;
     }
+    const savedContentSnap = content;
+    const savedBookSnap = bookId;
+    const savedGroupSnap = bookId ? groupName.trim() : '';
     setSaving(true);
     try {
-      const unified = deriveUnifiedDocMeta(content, doc.path || path, undefined, title || doc.title);
+      const unified = deriveUnifiedDocMeta(savedContentSnap, doc.path || path, undefined, title || doc.title);
       setTitle(unified.title);
       setPath(unified.path);
-      const ok = await onSave(doc.id, bookId, bookId ? groupName.trim() : '', unified.title, unified.path, content, docStorage);
+      const ok = await onSave(doc.id, savedBookSnap, savedGroupSnap, unified.title, unified.path, savedContentSnap, docStorage);
       if (ok !== false) {
-        if (draftFlushTimerRef.current) {
-          window.clearTimeout(draftFlushTimerRef.current);
-          draftFlushTimerRef.current = null;
+        const stillSame =
+          normalizeForDirtyCheck(contentRef.current, unified.path) ===
+          normalizeForDirtyCheck(savedContentSnap, unified.path);
+        if (stillSame) {
+          if (draftFlushTimerRef.current) {
+            window.clearTimeout(draftFlushTimerRef.current);
+            draftFlushTimerRef.current = null;
+          }
+          pendingDraftRef.current = null;
+          clearDocDraft(makeDocMemoryKey(doc.id, docStorage));
+          setDirty(false);
+        } else {
+          setDirty(true);
         }
-        pendingDraftRef.current = null;
-        clearDocDraft(makeDocMemoryKey(doc.id, docStorage));
-        setDirty(false);
       }
     } finally {
       setSaving(false);
@@ -5558,7 +5599,6 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 const nextG = nextB ? groupName : '';
                 setBookId(nextB);
                 if (!nextB) setGroupName('');
-                setDirty(true);
                 scheduleDraftPersistence(nextB, nextG, content);
               }}
               title={tx('所属书籍', 'Book')}
@@ -5579,7 +5619,6 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                   onChange={(e) => {
                     const nextG = e.target.value;
                     setGroupName(nextG);
-                    setDirty(true);
                     scheduleDraftPersistence(bookId, nextG, content);
                   }}
                   placeholder={tx('分组', 'Group')}
@@ -5934,8 +5973,8 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
           ownerKey={accountKey}
           onChangeContent={(nextJson) => {
             setContent(nextJson);
-            setDirty(true);
             contentRef.current = nextJson;
+            scheduleDraftPersistence(bookId, groupName, nextJson);
           }}
           onHistoryStateChange={(canUndo, canRedo) => setLhwHist({ canUndo, canRedo })}
           onConvertToMarkdown={onConvertHandwritingToMarkdown}
@@ -6002,7 +6041,6 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                   content={content}
                   onChangeContent={(nextRaw) => {
                     setContent(nextRaw);
-                    setDirty(true);
                     contentRef.current = nextRaw;
                     scheduleDraftPersistence(bookId, groupName, nextRaw);
                   }}
@@ -6052,7 +6090,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                     onContextMenuRequest={(e, sel, range) => openDocContextMenu(e, 'visual', sel, range)}
                     onChange={(nextMd) => {
                       setContent(nextMd);
-                      setDirty(true);
+                      contentRef.current = nextMd;
                       scheduleDraftPersistence(bookId, groupName, nextMd);
                     }}
                     onSaveShortcut={() => {
@@ -6077,7 +6115,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                     lastTypingSnapTimeRef.current = nowMs;
                   }
                   setContent(nextMd);
-                  setDirty(true);
+                  contentRef.current = nextMd;
                   scheduleDraftPersistence(bookId, groupName, nextMd);
                 }}
                 onScroll={() => {

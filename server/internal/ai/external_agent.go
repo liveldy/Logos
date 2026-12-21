@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"sync"
 	"time"
 
 	"logos-server/internal/auth"
@@ -174,6 +175,7 @@ func (a *Assistant) RunExternalAgent(ctx context.Context, req ExternalAgentReque
 	noopEmit := func(StreamEvent) {}
 	thinkFilter := &thinkTagFilter{}
 	continuations := 0
+	loopBreaker := newAgentLoopBreaker()
 
 	emitClean := func(chunk string) {
 		if chunk == "" {
@@ -283,28 +285,89 @@ func (a *Assistant) RunExternalAgent(ctx context.Context, req ExternalAgentReque
 		}
 		oaiMsgs = append(oaiMsgs, asstTurn)
 
+		if len(roundCalls) > 1 {
+			// Check if entire round is side-effect-free read-only tools -> run bounded parallel (max 4)
+			allRead := true
+			for _, tc := range roundCalls {
+				if !isParallelReadOnlyTool(tc.Name) {
+					allRead = false
+					break
+				}
+			}
+			if allRead {
+				results := make([]string, len(roundCalls))
+				failed := make([]bool, len(roundCalls))
+				sem := make(chan struct{}, 4)
+				var wg sync.WaitGroup
+				for idx := range roundCalls {
+					i := idx
+					tc := roundCalls[i]
+					wg.Add(1)
+					go func() {
+						defer wg.Done()
+						sem <- struct{}{}
+						defer func() { <-sem }()
+						repairedArgs := repairToolJSON(tc.Args)
+						var outStr string
+						var execErr error
+						handled := false
+						if req.ExtraToolHandler != nil {
+							outStr, handled, execErr = req.ExtraToolHandler(loopCtx, tc.Name, repairedArgs)
+						}
+						if !handled {
+							outStr, _, _, execErr = a.executeAssistantTool(loopCtx, req.OwnerID, sess, tc.ID, tc.Name, repairedArgs, noopEmit, tracker)
+						}
+						if execErr != nil {
+							failed[i] = true
+							outStr = fmt.Sprintf(`{"ok":false,"error":%q}`, execErr.Error())
+						}
+						results[i] = capFreshToolOutput(tc.Name, outStr)
+					}()
+				}
+				wg.Wait()
+				for idx := range roundCalls {
+					toolCallsCount++
+					content := results[idx]
+					if hint := loopBreaker.record(roundCalls[idx].Name, roundCalls[idx].Args, failed[idx]); hint != "" {
+						content += "\n" + hint
+					}
+					oaiMsgs = append(oaiMsgs, map[string]any{
+						"role":         "tool",
+						"tool_call_id": roundCalls[idx].ID,
+						"content":      content,
+					})
+				}
+				roundCalls = nil
+			}
+		}
+
 		for idx := range roundCalls {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
 			tc := &roundCalls[idx]
 			toolCallsCount++
+			repairedArgs := repairToolJSON(tc.Args)
 			var toolOutStr string
 			var execErr error
 			handled := false
 			if req.ExtraToolHandler != nil {
-				toolOutStr, handled, execErr = req.ExtraToolHandler(loopCtx, tc.Name, tc.Args)
+				toolOutStr, handled, execErr = req.ExtraToolHandler(loopCtx, tc.Name, repairedArgs)
 			}
 			if !handled {
-				toolOutStr, _, _, execErr = a.executeAssistantTool(loopCtx, req.OwnerID, sess, tc.ID, tc.Name, tc.Args, noopEmit, tracker)
+				toolOutStr, _, _, execErr = a.executeAssistantTool(loopCtx, req.OwnerID, sess, tc.ID, tc.Name, repairedArgs, noopEmit, tracker)
 			}
 			if execErr != nil {
 				toolOutStr = fmt.Sprintf(`{"ok":false,"error":%q}`, execErr.Error())
 			}
+			capped := capFreshToolOutput(tc.Name, toolOutStr)
+			if hint := loopBreaker.record(tc.Name, repairedArgs, execErr != nil); hint != "" {
+				capped += "\n" + hint
+			}
 			oaiMsgs = append(oaiMsgs, map[string]any{
 				"role":         "tool",
 				"tool_call_id": tc.ID,
-				"content":      toolOutStr,
+				"content":      capped,
 			})
 		}
 

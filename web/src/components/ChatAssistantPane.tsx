@@ -272,6 +272,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState(false);
   const [streamSegments, setStreamSegments] = useState<ChatSegment[]>([]);
+  const [livePlan, setLivePlan] = useState<Array<{ id?: string; title: string; status: string }>>([]);
   const [attachmentsBySess, setAttachmentsBySess] = useState<Record<string, PendingAttachment[]>>({});
   const [showDocPicker, setShowDocPicker] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -874,6 +875,9 @@ export const ChatAssistantPane: React.FC<Props> = ({
           accSegments = [...accSegments, { type: 'tool', tool: tc, done: true }];
         }
         setStreamSegments(accSegments);
+      } else if (evt.type === 'plan_updated') {
+        const steps = Array.isArray((evt.data as any)?.steps) ? (evt.data as any).steps : [];
+        if (steps.length > 0) setLivePlan(steps);
       } else if (evt.type === 'ask_user') {
         const prompt = evt.data as AskUserPrompt;
         if (prompt && prompt.id) {
@@ -2361,6 +2365,44 @@ export const ChatAssistantPane: React.FC<Props> = ({
           </button>
         )}
       </div>
+
+      {livePlan.length > 0 && (
+        <div
+          className="chat-live-plan"
+          style={{
+            margin: '0 10px 6px',
+            padding: '7px 10px',
+            borderRadius: 10,
+            border: '1px solid var(--border)',
+            background: 'var(--bg-elevated)',
+            fontSize: 12,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 4,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontWeight: 600, fontSize: 11.5, color: 'var(--text-muted)' }}>
+            <span>{tx('执行步骤', 'Execution Plan')} · {livePlan.filter((s) => s.status === 'completed').length}/{livePlan.length}</span>
+            <button type="button" className="btn btn-sm btn-icon" style={{ width: 18, height: 18, padding: 0 }} onClick={() => setLivePlan([])} title={tx('收起', 'Dismiss')}>
+              <X size={11} />
+            </button>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 10px' }}>
+            {livePlan.map((step, i) => (
+              <span
+                key={step.id || i}
+                style={{
+                  fontSize: 11.5,
+                  color: step.status === 'completed' ? 'var(--ok, #16a34a)' : step.status === 'in_progress' ? 'var(--accent)' : 'var(--text-muted)',
+                  fontWeight: step.status === 'in_progress' ? 600 : 400,
+                }}
+              >
+                {step.status === 'completed' ? '✓' : step.status === 'in_progress' ? '●' : step.status === 'skipped' ? '−' : '○'} {step.title}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       <form onSubmit={(e) => void sendMessage(e)} className="chat-composer">
         {(docRefs.length > 0 || shareRefs.length > 0 || attachments.length > 0) && (

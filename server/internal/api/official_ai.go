@@ -249,7 +249,7 @@ func (s *Server) tryVisionHandwritingRecognize(ctx context.Context, r *http.Requ
 	case "code":
 		modeInstruction = "识别为程序代码，保留缩进与换行。markdown 字段用带语言标识的 ```lang ... ``` 代码块包裹。"
 	case "diagram":
-		modeInstruction = "识别手绘简图、流程图、函数图像、电路图或结构图。若能表达为 Mermaid 或 D2，markdown 字段输出对应 ```mermaid / ```d2 代码块；否则输出清晰的 ```svg 矢量代码或图文说明。"
+		modeInstruction = "这是手绘简图/科学绘图。严禁输出文字描述或图文说明！必须严格按 Logos 科学绘图规范直接输出可渲染的代码块：流程图/架构图/时序图用 ```mermaid，框图/关系图用 ```d2，函数坐标图用 ```mathplot，欧氏几何图用 ```geometry，电路/物理图用 ```mechanics，其余任意手绘简图、草图或图形请按图中真实相对位置与形状直接输出忠实还原的 ```svg（内含完整 <svg viewBox=\"...\" xmlns=\"http://www.w3.org/2000/svg\">）。"
 	case "document":
 		modeInstruction = "这是一页完整的手写笔记文档。请忠实完整地识别全部内容并进行智能排版：合理使用 #/## 标题、无序/有序列表、表格、行内公式 $...$、块级公式 $$...$$、代码块 ```lang ... ``` 与手绘图表代码块 ```mermaid / ```d2 / ```svg，保持阅读顺序与段落结构。"
 	}
@@ -265,9 +265,10 @@ func (s *Server) tryVisionHandwritingRecognize(ctx context.Context, r *http.Requ
 		"1. 绝对不要把普通中文或英文手写句子强行识别成 LaTeX 公式。\n" +
 		"2. 数学公式必须为合法 KaTeX 语法（\\frac{a}{b}、\\int_{a}^{b}、\\sum、\\sqrt{}、\\alpha 等），块级公式独占一行并前后空行用 $$ 包裹。\n" +
 		"3. 程序代码必须准确识别语言并保留缩进，用 ```python / ```cpp / ```java / ```go / ```js / ```sql 等代码块包裹且前后空行。\n" +
-		"4. 只要图片中有方框、箭头、圆、折线、坐标系、电路或流程简图，必须识别为 kind=\"diagram\"，输出合法 ```mermaid（flowchart LR/TD）或 ```d2 或 ```svg 代码块，绝不能返回空字符串。\n" +
-		"5. 多行/混合内容时 kind 为 \"mixed\"，合理使用换行、段落空行、列表（- / 1.）与标题排版。\n" +
-		"6. 仅在图片完全空白时，text 与 markdown 才返回空字符串 \"\"。"
+		"4. 只要图片中有方框、箭头、圆、折线、坐标系、电路或流程简图（或 mode=diagram），必须识别为 kind=\"diagram\"，markdown 字段只能输出合法的 ```mermaid / ```d2 / ```mathplot / ```geometry / ```mechanics / ```svg 可渲染绘图代码块，严禁只输出文字说明！\n" +
+		"5. 任意数学表达式、方程式、分式、积分、求和、根式、上下标或希腊字母，在 mode=formula 或独立公式时必须识别为 kind=\"formula\"，markdown 字段使用 $$...$$（独立行）或 $...$（行内）包裹。\n" +
+		"6. 多行/混合内容时 kind 为 \"mixed\"，合理使用换行、段落空行、列表（- / 1.）与标题排版。\n" +
+		"7. 仅在图片完全空白时，text 与 markdown 才返回空字符串 \"\"。"
 
 	userText := modeInstruction
 	if strings.TrimSpace(contextHint) != "" {
@@ -426,17 +427,40 @@ func (s *Server) handleHandwritingRecognize(w http.ResponseWriter, r *http.Reque
 	vCtx, cancel := context.WithTimeout(r.Context(), 48*time.Second)
 	defer cancel()
 	visionNote := ""
+	hasDiagramFence := func(s string) bool {
+		low := strings.ToLower(s)
+		return strings.Contains(low, "```mermaid") ||
+			strings.Contains(low, "```d2") ||
+			strings.Contains(low, "```svg") ||
+			strings.Contains(low, "```mathplot") ||
+			strings.Contains(low, "```geometry") ||
+			strings.Contains(low, "```mechanics") ||
+			strings.Contains(low, "```circuit") ||
+			strings.Contains(low, "```chemistry") ||
+			strings.Contains(low, "```wavedrom") ||
+			strings.Contains(low, "```vega-lite") ||
+			strings.Contains(low, "<svg")
+	}
 	if vRes, _, vErr := s.tryVisionHandwritingRecognize(
 		vCtx, r, body.ImageDataURL, mode,
 		body.ProfileID, body.Model, body.Provider, body.BaseURL, body.APIKey, body.ContextHint,
 	); vErr == nil && vRes != nil {
 		hasContent := strings.TrimSpace(vRes.Text) != "" || strings.TrimSpace(vRes.Markdown) != ""
-		// Never return early with empty content — fall through to local OCR / image_to_diagram!
-		if hasContent {
+		// Never return raw prose text when user explicitly requested a scientific diagram!
+		if mode == "diagram" && hasContent && !hasDiagramFence(vRes.Markdown) && !hasDiagramFence(vRes.Text) {
+			visionNote = "视觉模型仅返回文字说明，已回退本地科学绘图逆向引擎"
+		} else if hasContent {
+			if mode == "diagram" || strings.Contains(strings.ToLower(vRes.Markdown), "<svg") {
+				vRes.Kind = "diagram"
+				if !strings.Contains(vRes.Markdown, "```") && strings.Contains(strings.ToLower(vRes.Markdown), "<svg") {
+					vRes.Markdown = "```svg\n" + strings.TrimSpace(vRes.Markdown) + "\n```"
+				}
+			}
 			writeJSON(w, http.StatusOK, vRes)
 			return
+		} else {
+			visionNote = "视觉模型未返回有效文本，已回退本地识别与绘图逆向"
 		}
-		visionNote = "视觉模型未返回有效文本，已回退本地识别与绘图逆向"
 	} else if vErr != nil {
 		visionNote = vErr.Error()
 	}

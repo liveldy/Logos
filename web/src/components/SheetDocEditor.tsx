@@ -849,7 +849,7 @@ export const SheetDocEditor: React.FC<Props> = ({ title, content, onChangeConten
             <div key={tab.id} className={`sheet-tab-btn ${tab.id === activeTab.id ? 'is-active' : ''}`}>
               <button
                 type="button"
-                onClick={() => commitSpec({ ...spec, activeTabId: tab.id }, false)}
+                onClick={() => setSpec((prev) => ({ ...prev, activeTabId: tab.id }))}
                 onDoubleClick={async () => {
                   const nextName = await dialog.prompt({
                     title: tx('重命名工作表', 'Rename Sheet'),

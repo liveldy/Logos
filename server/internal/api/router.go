@@ -232,7 +232,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.1.5"
+const CurrentAppVersion = "2.1.6"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1776,7 +1776,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.4.5"
+	portableVer := "1.4.6"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1785,7 +1785,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 信息匣（v1.1.0）：图片支持点击全屏查看；新增预设条目（支持快捷套用与增删改）；修复图片裁切二次拖动选框缩小跳转问题\n2. 表格文档（.sheet.md）：升级 Excel 级可视化交互（单元格/行/列右键菜单、双击自定义表头、多选框选与底部统计栏、冻结首行/首列、合并/取消合并、隐藏行列、批注提示、查找替换、数字格式、更多公式与行列插入删除）\n3. 知识库空白处右键菜单将全部新建文档格式收敛至二级菜单「创建文档……」\n4. 手写文档（.lhw）：移除顶部无用的编辑/预览/大纲/锁定按钮并将撤销/前进上移至顶栏；笔宽与纸张改为图标选择；取消分页改为底部无限动态续增画布\n5. 格式化文档（v1.2.0）：按标准版式重构横版「电子发票（普通发票）」与「荣誉证书」预设（使用虚构演示数据，含二维码、椭圆税章水印、竖排栏标、双红框角花、顶徽章与双重叠公章）\n6. 手写输入法：修复图像/流程图模式返回空结果未回退本地 /image_to_diagram 的问题；修复代码块内嵌套围栏并优化代码语言检测与多行空行排版",
+		"changelog":               "1. 信息匣（v1.2.0）：支持导入/扫描图片后 AI 识图自动填入条目字段；支持将已有条目存为预设；彻底修复并发/防抖/4MB 体积限制与 SSE 覆盖导致的数据丢失；移动端图片点击自动横屏全图；全新四角透视拉伸矫正与去阴影/自适应黑白扫描增强（基于四点单应性矩阵矫正）\n2. 格式化文档（v1.3.0）：左侧信息栏标题与字段随文档类型动态切换；发票移除二维码与顶部印章；荣誉证书顶部图标替换为 Logos 官方图标并移除印章；身份卡与通知函预设移除模拟印章\n3. 智者知明（v1.1.0）：全面跟随程序深浅主题动态切换背景、卡片与强调色对比度\n4. 手写输入法：严禁简图模式输出纯文字描述并强制走科学绘图代码或本地逆向引擎；强化独立公式与 LaTeX 自动识别包裹（$...$/$$...$$）\n5. 文档脏状态与保存逻辑：按实质内容归一化比对（忽略 .lhw 时间戳与表格切页状态），增删还原不再误标待保存；修复保存竞态与 .lhw 草稿持久化\n6. 智能体架构升级（教学 v1.0.3）：新增 update_plan 实时任务清单（含前端步骤条）、kb_propose_patch 精准局部补丁、有界并行只读工具执行（max=4）、工具 JSON 修复与防死循环熔断、工具定义 cache_control 断点、教学子智能体隔离收紧并开放科学计算器及测验格式自检\n7. 启动检查更新弹窗：非网页端旧版启动时弹出非强制更新对话框，支持程序内直接下载安装与跳过版本；网页端隐藏更新检测 UI\n8. 共享区与移动端 UI 彻底修复：修复头部搜索/排序栏、发布弹窗 4 栏标签、列表/卡片操作栏、原共享切换按钮与评论区在窄屏手机下的溢出挤压",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,
