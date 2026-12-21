@@ -1413,13 +1413,13 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
                 {IME_AREA_SPECS.map((spec) => (
                   <div key={spec.key} className="ime-settings-row">
                     <div>
-                      <div style={{ fontSize: 12.5, fontWeight: 600 }}>{lang === 'en' ? spec.labelEn : spec.labelZh}</div>
-                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{lang === 'en' ? spec.descEn : spec.descZh}</div>
+                      <div style={{ fontSize: 12.5, fontWeight: 600 }}>{tx(spec.labelZh, spec.labelEn)}</div>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{tx(spec.descZh, spec.descEn)}</div>
                     </div>
                     <CustomSelect
                       className="select"
                       style={{ width: 138, minWidth: 124 }}
-                      sheetTitle={lang === 'en' ? spec.labelEn : spec.labelZh}
+                      sheetTitle={tx(spec.labelZh, spec.labelEn)}
                       value={imePrefs.defaults[spec.key]}
                       onChange={(e) => {
                         const mode = e.target.value as IMEMode;

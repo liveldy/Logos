@@ -232,7 +232,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.2.2"
+const CurrentAppVersion = "2.2.3"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1780,7 +1780,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.5.2"
+	portableVer := "1.5.3"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1789,7 +1789,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 取消接入阿里云 OSS，彻底清理全部 OSS 模块、配置、映射表与回调监控接口，所有云端文件、资源仓与共享区文件完整还原至服务器本地文件系统，会员权益存储空间回退至 64MB / 128MB / 256MB / 512MB / 1GB\n2. 语言选项移除「（胡都木蒙古文）」括号说明，将蒙语选项文本修改为胡都木蒙古文「ᠮᠣᠩᠭᠣᠯ ᠬᠡᠯᠡ」\n3. 竖排模式下全面适配表格、有序/无序列表、任务列表、引用块、分割线与各级标题等格式化 Markdown 元素（支持竖列表格、竖向引用与竖向分割线）",
+		"changelog":               "1. 调整传统蒙古文（mn-Mong）界面布局：统一顶栏按钮与账号信息标签（如 Nars (22%)）的水平方向与等高对齐，消除高度/宽度不一致问题；补全设置页、CustomSelect 选择框、输入法配置、模型库配置与信息匣的胡都木蒙古文翻译\n2. 信息匣升级支持「单字段多值」：编辑模式下每个字段可添加多个值、逐项删除或调整类型/敏感掩码；浏览模式下多值独立分行并各自支持一键复制；同步适配搜索、卡片 PNG 导出、Markdown 导出、简历填充、AI 识图追加与助手 infovault_upsert_item 接口（完全兼容历史单值数据）",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

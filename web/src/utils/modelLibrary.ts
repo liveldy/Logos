@@ -306,7 +306,7 @@ export function makeDefaultProfileFromLegacy(legacy?: {
   }
   return {
     id: 'lib_default',
-    name: translateText(`${preset.name}（默认）`, `${preset.name} (Default)`),
+    name: translateText('{{name}}（默认）', '{{name}} (Default)', undefined, undefined, { name: preset.name }),
     provider: pid,
     base_url: baseUrl,
     ...(legacy?.api_key ? { api_key: legacy.api_key } : {}),

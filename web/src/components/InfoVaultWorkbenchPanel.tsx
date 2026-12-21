@@ -46,6 +46,8 @@ import {
   createDefaultInfoVaultPresets,
   createInfoVaultId,
   extractJsonPath,
+  getFieldNonEmptyValues,
+  getFieldValues,
   getInfoVaultCooldownKey,
   getInfoVaultLocalLockKey,
   INFOVAULT_FIELD_TYPES,
@@ -53,6 +55,7 @@ import {
   InfoVaultField,
   InfoVaultFieldType,
   InfoVaultItem,
+  withFieldValues,
   InfoVaultPreset,
   InfoVaultSection,
   LIVE_API_PRESETS,
@@ -97,7 +100,8 @@ function renderSectionCardPNG(
   const pad = 44;
   let estHeight = 148;
   sec.items.forEach((it) => {
-    estHeight += 64 + Math.max(1, it.fields.length) * 42 + 24;
+    const rowCount = it.fields.reduce((acc, f) => acc + Math.max(1, getFieldNonEmptyValues(f).length), 0);
+    estHeight += 64 + Math.max(1, rowCount) * 40 + 28;
   });
   const height = Math.max(360, estHeight);
   const canvas = document.createElement('canvas');
@@ -126,7 +130,8 @@ function renderSectionCardPNG(
 
   let y = 122;
   sec.items.forEach((it) => {
-    const cardH = 56 + Math.max(1, it.fields.length) * 40 + 18;
+    const rowCount = it.fields.reduce((acc, f) => acc + Math.max(1, getFieldNonEmptyValues(f).length), 0);
+    const cardH = 56 + Math.max(1, rowCount) * 40 + 18;
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#dbe4f0';
     ctx.lineWidth = 1.5;
@@ -146,25 +151,30 @@ function renderSectionCardPNG(
 
     let fy = y + (it.subtitle ? 76 : 62);
     it.fields.forEach((f) => {
-      const val =
+      const vals = getFieldNonEmptyValues(f);
+      const displayRows =
         f.sensitive && !includeSensitive
-          ? '••••••••'
-          : f.field_type === 'live_api'
-            ? f.live_api?.last_result || f.value || '未查询'
-            : f.value || '未填写';
-      ctx.fillStyle = '#f1f5f9';
-      ctx.beginPath();
-      ctx.roundRect(pad + 20, fy - 20, width - pad * 2 - 40, 32, 7);
-      ctx.fill();
+          ? ['••••••••']
+          : vals.length > 0
+            ? vals
+            : [f.field_type === 'live_api' ? '未查询' : '未填写'];
+      displayRows.forEach((val, vIdx) => {
+        ctx.fillStyle = '#f1f5f9';
+        ctx.beginPath();
+        ctx.roundRect(pad + 20, fy - 20, width - pad * 2 - 40, 32, 7);
+        ctx.fill();
 
-      ctx.fillStyle = '#475569';
-      ctx.font = '500 13.5px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillText(f.label.slice(0, 14), pad + 32, fy + 1);
+        if (vIdx === 0) {
+          ctx.fillStyle = '#475569';
+          ctx.font = '500 13.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+          ctx.fillText(f.label.slice(0, 14), pad + 32, fy + 1);
+        }
 
-      ctx.fillStyle = '#0f172a';
-      ctx.font = '400 14px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.fillText(String(val).replace(/\n/g, ' ').slice(0, 56), pad + 200, fy + 1);
-      fy += 40;
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '400 14px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.fillText(String(val).replace(/\n/g, ' ').slice(0, 56), pad + 200, fy + 1);
+        fy += 40;
+      });
     });
     y += cardH + 20;
   });
@@ -547,7 +557,7 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
         it.subtitle || '',
         it.notes || '',
         ...it.tags,
-        ...it.fields.map((f) => `${f.label} ${f.sensitive ? '' : f.value}`),
+        ...it.fields.map((f) => `${f.label} ${f.sensitive ? '' : getFieldValues(f).join(' ')}`),
       ]
         .join(' ')
         .toLowerCase();
@@ -669,14 +679,16 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
           const nextFields = x.fields.map((f) => {
             const val = matchFieldVal(f.label);
             if (!val) return f;
+            const existing = getFieldValues(f).filter((v) => v.trim());
+            if (existing.includes(val)) return f;
             filled += 1;
-            return { ...f, value: val };
+            return withFieldValues(f, [...existing, val]);
           });
           // Append extra structured fields returned by AI if none matched existing fields
           if (filled === 0 && kv.size > 0) {
             kv.forEach((v, k) => {
               filled += 1;
-              nextFields.push({ id: createInfoVaultId('fld'), label: k, value: v, field_type: 'text' });
+              nextFields.push({ id: createInfoVaultId('fld'), label: k, value: v, values: [v], field_type: 'text' });
             });
           }
           return { ...x, fields: nextFields };
@@ -821,7 +833,7 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
                 ...it,
                 fields: it.fields.map((f) =>
                   f.id === fld.id
-                    ? { ...f, value: val, live_api: { ...cfg, last_result: val, last_fetched_at: fetchedAt } }
+                    ? { ...f, value: val, values: [val], live_api: { ...cfg, last_result: val, last_fetched_at: fetchedAt } }
                     : f,
                 ),
               }
@@ -1276,7 +1288,8 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
                     {it.fields.map((fld, fIdx) => {
                       const fKey = `${it.id}:${fld.id}`;
                       const fType: InfoVaultFieldType = fld.field_type || 'text';
-                      const displayVal = fType === 'live_api' ? (fld.live_api?.last_result ?? fld.value) : fld.value;
+                      const rawVals = getFieldValues(fld);
+                      const nonEmptyVals = getFieldNonEmptyValues(fld);
                       const isRevealed = !fld.sensitive || Boolean(revealedFields[fKey]);
                       const patchField = (patch: Partial<InfoVaultField>) =>
                         updateSection(activeSection.id, (s) => ({
@@ -1285,6 +1298,27 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
                             x.id === it.id ? { ...x, fields: x.fields.map((f) => (f.id === fld.id ? { ...f, ...patch } : f)) } : x,
                           ),
                         }));
+                      const setFieldVals = (nextVals: string[]) =>
+                        updateSection(activeSection.id, (s) => ({
+                          ...s,
+                          items: s.items.map((x) =>
+                            x.id === it.id
+                              ? { ...x, fields: x.fields.map((f) => (f.id === fld.id ? withFieldValues(f, nextVals) : f)) }
+                              : x,
+                          ),
+                        }));
+                      const htmlInputType =
+                        fType === 'date'
+                          ? 'date'
+                          : fType === 'number' || fType === 'currency'
+                            ? 'number'
+                            : fType === 'email'
+                              ? 'email'
+                              : fType === 'url'
+                                ? 'url'
+                                : fType === 'phone'
+                                  ? 'tel'
+                                  : 'text';
                       return mode === 'edit' ? (
                         <div
                           key={fld.id}
@@ -1306,7 +1340,7 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
                             <input className="input" style={{ width: 96, height: 28, fontSize: 12 }} value={fld.label} placeholder={tx('字段名', 'Label')} onChange={(e) => patchField({ label: e.target.value })} />
                             <CustomSelect
                               className="select"
-                              style={{ width: 92, height: 28, fontSize: 11.5 }}
+                              style={{ width: 96, height: 28, fontSize: 11.5 }}
                               value={fType}
                               onChange={(e) => {
                                 const nt = e.target.value as InfoVaultFieldType;
@@ -1319,20 +1353,29 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
                               }}
                             >
                               {INFOVAULT_FIELD_TYPES.map((tp) => (
-                                <option key={tp.value} value={tp.value}>{tp.zh}</option>
+                                <option key={tp.value} value={tp.value}>{tx(tp.zh, tp.en)}</option>
                               ))}
                             </CustomSelect>
+                            {fType !== 'live_api' && (
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-icon"
+                                title={tx('添加值', 'Add Value')}
+                                aria-label={tx('添加值', 'Add Value')}
+                                onClick={() => setFieldVals([...rawVals, ''])}
+                              >
+                                <Plus size={12} />
+                              </button>
+                            )}
                             <button type="button" className="btn btn-sm btn-icon" disabled={fIdx === 0} onClick={() => handleReorderField(activeSection.id, it.id, fIdx, fIdx - 1)} title={tx('上移', 'Move Up')}><ArrowUp size={11} /></button>
                             <button type="button" className="btn btn-sm btn-icon" disabled={fIdx === it.fields.length - 1} onClick={() => handleReorderField(activeSection.id, it.id, fIdx, fIdx + 1)} title={tx('下移', 'Move Down')}><ArrowDown size={11} /></button>
                             <button type="button" className={`btn btn-sm btn-icon ${fld.sensitive ? 'btn-primary' : ''}`} title={tx('切换敏感掩码', 'Mask')} onClick={() => patchField({ sensitive: !fld.sensitive })}>
                               {fld.sensitive ? <EyeOff size={12} /> : <Eye size={12} />}
                             </button>
-                            <button type="button" className="btn btn-sm btn-icon" onClick={() => updateSection(activeSection.id, (s) => ({ ...s, items: s.items.map((x) => (x.id === it.id ? { ...x, fields: x.fields.filter((f) => f.id !== fld.id) } : x)) }))}><X size={12} /></button>
+                            <button type="button" className="btn btn-sm btn-icon" title={tx('删除', 'Delete')} onClick={() => updateSection(activeSection.id, (s) => ({ ...s, items: s.items.map((x) => (x.id === it.id ? { ...x, fields: x.fields.filter((f) => f.id !== fld.id) } : x)) }))}><X size={12} /></button>
                           </div>
 
-                          {fType === 'multiline' ? (
-                            <textarea className="textarea" rows={2} style={{ fontSize: 12.5, width: '100%' }} value={fld.value} placeholder={tx('输入多行内容', 'Multiline content')} onChange={(e) => patchField({ value: e.target.value })} />
-                          ) : fType === 'live_api' ? (
+                          {fType === 'live_api' ? (
                             <div className="infovault-live-api-box">
                               <CustomSelect
                                 className="select"
@@ -1352,10 +1395,10 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
                                   });
                                 }}
                               >
-                                <option value="wise">Wise 多币种余额 API</option>
-                                <option value="paypal">PayPal 商户余额 API</option>
-                                <option value="stripe">Stripe 账户余额 API</option>
-                                <option value="custom">自定义 JSON 接口</option>
+                                <option value="wise">Wise API</option>
+                                <option value="paypal">PayPal API</option>
+                                <option value="stripe">Stripe API</option>
+                                <option value="custom">{tx('自定义 JSON 接口', 'Custom JSON API')}</option>
                               </CustomSelect>
                               <input className="input mono" style={{ height: 28, fontSize: 11.5 }} placeholder="https://..." value={fld.live_api?.endpoint || ''} onChange={(e) => patchField({ live_api: { ...(fld.live_api || { preset: 'custom', endpoint: '' }), endpoint: e.target.value } })} />
                               <input className="input mono" style={{ height: 28, fontSize: 11.5 }} placeholder={tx('Bearer Token / API Key（可选，不记录日志）', 'Bearer Token / API Key')} value={fld.live_api?.auth_token || ''} onChange={(e) => patchField({ live_api: { ...(fld.live_api || { preset: 'custom', endpoint: '' }), auth_token: e.target.value } })} />
@@ -1370,46 +1413,114 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
                               </div>
                             </div>
                           ) : (
-                            <input
-                              className="input"
-                              type={fType === 'date' ? 'date' : fType === 'number' || fType === 'currency' ? 'number' : fType === 'email' ? 'email' : fType === 'url' ? 'url' : fType === 'phone' ? 'tel' : 'text'}
-                              step={fType === 'currency' ? '0.01' : undefined}
-                              style={{ height: 28, fontSize: 12.5, width: '100%' }}
-                              value={fld.value}
-                              placeholder={tx('内容', 'Value')}
-                              onChange={(e) => patchField({ value: e.target.value })}
-                            />
+                            <div className="infovault-field-vals-edit">
+                              {rawVals.map((valItem, vIdx) => (
+                                <div key={`${fld.id}_v_${vIdx}`} className="infovault-field-val-edit-row">
+                                  {rawVals.length > 1 && <span className="infovault-val-idx">#{vIdx + 1}</span>}
+                                  {fType === 'multiline' ? (
+                                    <textarea
+                                      className="textarea"
+                                      rows={2}
+                                      style={{ fontSize: 12.5, flex: 1, minWidth: 0 }}
+                                      value={valItem}
+                                      placeholder={tx('输入多行内容', 'Multiline content')}
+                                      onChange={(e) => {
+                                        const next = [...rawVals];
+                                        next[vIdx] = e.target.value;
+                                        setFieldVals(next);
+                                      }}
+                                    />
+                                  ) : (
+                                    <input
+                                      className="input"
+                                      type={htmlInputType}
+                                      step={fType === 'currency' ? '0.01' : undefined}
+                                      style={{ height: 28, fontSize: 12.5, flex: 1, minWidth: 0 }}
+                                      value={valItem}
+                                      placeholder={tx('内容', 'Value')}
+                                      onChange={(e) => {
+                                        const next = [...rawVals];
+                                        next[vIdx] = e.target.value;
+                                        setFieldVals(next);
+                                      }}
+                                    />
+                                  )}
+                                  {rawVals.length > 1 && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-sm btn-icon"
+                                      title={tx('删除值', 'Remove Value')}
+                                      aria-label={tx('删除值', 'Remove Value')}
+                                      onClick={() => setFieldVals(rawVals.filter((_, i) => i !== vIdx))}
+                                    >
+                                      <X size={11} />
+                                    </button>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
                           )}
                         </div>
                       ) : (
-                        <div key={fld.id} className="infovault-field-row">
+                        <div key={fld.id} className={`infovault-field-row${nonEmptyVals.length > 1 ? ' is-multi' : ''}`}>
                           <span className="infovault-field-label">{fld.label}</span>
-                          <span className="infovault-field-val">
-                            {displayVal ? (isRevealed ? displayVal : '••••••••') : <em className="infovault-empty-val">{fType === 'live_api' ? tx('点击右侧刷新查询', 'Click refresh') : tx('未填写', 'Empty')}</em>}
-                            {fType === 'live_api' && fld.live_api?.last_fetched_at && (
-                              <span style={{ fontSize: 10.5, color: 'var(--text-faint)', marginLeft: 6 }}>{fld.live_api.last_fetched_at}</span>
-                            )}
-                          </span>
-                          <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
-                            {fType === 'live_api' && (
-                              <button type="button" className="btn btn-sm btn-icon" disabled={fetchingApiKey === fKey} title={tx('即时查询余额/接口', 'Query Live API')} onClick={() => void handleQueryLiveAPI(activeSection.id, it.id, fld)}>
-                                <RefreshCw size={12} className={fetchingApiKey === fKey ? 'spin' : ''} />
-                              </button>
-                            )}
-                            {fld.sensitive && displayVal && (
-                              <button type="button" className="btn btn-sm btn-icon" onClick={() => setRevealedFields((prev) => ({ ...prev, [fKey]: !prev[fKey] }))}>
-                                {isRevealed ? <EyeOff size={12} /> : <Eye size={12} />}
-                              </button>
-                            )}
-                            <button type="button" className="btn btn-sm btn-icon" disabled={!displayVal} onClick={() => void handleCopy(fKey, displayVal)}>
-                              {copiedKey === fKey ? <Check size={12} color="var(--ok)" /> : <Copy size={12} />}
-                            </button>
-                          </div>
+                          {nonEmptyVals.length <= 1 ? (
+                            <>
+                              <span className="infovault-field-val">
+                                {nonEmptyVals[0]
+                                  ? isRevealed
+                                    ? nonEmptyVals[0]
+                                    : '••••••••'
+                                  : <em className="infovault-empty-val">{fType === 'live_api' ? tx('点击右侧刷新查询', 'Click refresh') : tx('未填写', 'Empty')}</em>}
+                                {fType === 'live_api' && fld.live_api?.last_fetched_at && (
+                                  <span style={{ fontSize: 10.5, color: 'var(--text-faint)', marginLeft: 6 }}>{fld.live_api.last_fetched_at}</span>
+                                )}
+                              </span>
+                              <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                                {fType === 'live_api' && (
+                                  <button type="button" className="btn btn-sm btn-icon" disabled={fetchingApiKey === fKey} title={tx('即时查询余额/接口', 'Query Live API')} onClick={() => void handleQueryLiveAPI(activeSection.id, it.id, fld)}>
+                                    <RefreshCw size={12} className={fetchingApiKey === fKey ? 'spin' : ''} />
+                                  </button>
+                                )}
+                                {fld.sensitive && nonEmptyVals[0] && (
+                                  <button type="button" className="btn btn-sm btn-icon" onClick={() => setRevealedFields((prev) => ({ ...prev, [fKey]: !prev[fKey] }))}>
+                                    {isRevealed ? <EyeOff size={12} /> : <Eye size={12} />}
+                                  </button>
+                                )}
+                                <button type="button" className="btn btn-sm btn-icon" disabled={!nonEmptyVals[0]} onClick={() => void handleCopy(fKey, nonEmptyVals[0] || '')}>
+                                  {copiedKey === fKey ? <Check size={12} color="var(--ok)" /> : <Copy size={12} />}
+                                </button>
+                              </div>
+                            </>
+                          ) : (
+                            <div className="infovault-field-vals-list">
+                              {nonEmptyVals.map((valItem, vIdx) => {
+                                const vKey = `${fKey}:${vIdx}`;
+                                return (
+                                  <div key={vKey} className="infovault-field-val-item">
+                                    <span className="infovault-field-val">
+                                      {isRevealed ? valItem : '••••••••'}
+                                    </span>
+                                    <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                                      {vIdx === 0 && fld.sensitive && (
+                                        <button type="button" className="btn btn-sm btn-icon" onClick={() => setRevealedFields((prev) => ({ ...prev, [fKey]: !prev[fKey] }))}>
+                                          {isRevealed ? <EyeOff size={12} /> : <Eye size={12} />}
+                                        </button>
+                                      )}
+                                      <button type="button" className="btn btn-sm btn-icon" onClick={() => void handleCopy(vKey, valItem)} title={tx('复制', 'Copy')}>
+                                        {copiedKey === vKey ? <Check size={12} color="var(--ok)" /> : <Copy size={12} />}
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
                       );
                     })}
                     {mode === 'edit' && (
-                      <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => updateSection(activeSection.id, (s) => ({ ...s, items: s.items.map((x) => (x.id === it.id ? { ...x, fields: [...x.fields, { id: createInfoVaultId('fld'), label: '', value: '', field_type: 'text' }] } : x)) }))}>
+                      <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => updateSection(activeSection.id, (s) => ({ ...s, items: s.items.map((x) => (x.id === it.id ? { ...x, fields: [...x.fields, { id: createInfoVaultId('fld'), label: '', value: '', values: [''], field_type: 'text' }] } : x)) }))}>
                         <Plus size={12} /> {tx('新增字段', 'Add Field')}
                       </button>
                     )}

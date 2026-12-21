@@ -5403,21 +5403,24 @@ h.sortDocsList;
 h.splitDerivedDocExt;
 h.stripDerivedDocExt;
 var uo;
-const k = ((uo = globalThis.__LOGOS_HOST__) == null ? void 0 : uo["src/utils/infovaultModel"]) || {};
-k.INFOVAULT_FIELD_TYPES;
-k.LIVE_API_PRESETS;
-k.createDefaultInfoVaultData;
-k.createDefaultInfoVaultPresets;
-k.createInfoVaultId;
-k.extractJsonPath;
-const $o = k.extractResumeFillFromVault;
-k.getInfoVaultCooldownKey;
-k.getInfoVaultLocalKey;
-k.getInfoVaultLocalLockKey;
-const Zo = k.loadLocalInfoVault, Jo = k.normalizeInfoVaultData;
-k.saveLocalInfoVault;
-k.sectionToMarkdown;
-k.sha256Hex;
+const w = ((uo = globalThis.__LOGOS_HOST__) == null ? void 0 : uo["src/utils/infovaultModel"]) || {};
+w.INFOVAULT_FIELD_TYPES;
+w.LIVE_API_PRESETS;
+w.createDefaultInfoVaultData;
+w.createDefaultInfoVaultPresets;
+w.createInfoVaultId;
+w.extractJsonPath;
+const $o = w.extractResumeFillFromVault;
+w.getFieldNonEmptyValues;
+w.getFieldValues;
+w.getInfoVaultCooldownKey;
+w.getInfoVaultLocalKey;
+w.getInfoVaultLocalLockKey;
+const Zo = w.loadLocalInfoVault, Jo = w.normalizeInfoVaultData;
+w.saveLocalInfoVault;
+w.sectionToMarkdown;
+w.sha256Hex;
+w.withFieldValues;
 var so;
 const f = ((so = globalThis.__LOGOS_HOST__) == null ? void 0 : so["src/utils/resumeModel"]) || {}, Je = f.RESUME_PRESETS;
 f.RESUME_STANDALONE_CSS;
@@ -5504,7 +5507,7 @@ const oo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ti = ({
     const c = H.cmd;
     c.action === "load" && typeof c.dsl == "string" && c.dsl.trim() ? (E(c.dsl), typeof c.title == "string" && c.title.trim() && y(c.title.trim()), typeof c.doc_id == "string" && V(c.doc_id), we("preview")) : c.action === "saved" && typeof c.doc_id == "string" && (V(c.doc_id), typeof c.title == "string" && c.title.trim() && y(c.title.trim()));
   }, [H == null ? void 0 : H.nonce]);
-  const g = te(() => Qe(F, !1), [F]), R = te(() => Qe(F, !0), [F]), P = (c) => {
+  const g = te(() => Qe(F, !1), [F]), R = te(() => Qe(F, !0), [F]), k = (c) => {
     if (!g.spec) return;
     const o = JSON.parse(JSON.stringify(g.spec)), l = c(o);
     E(oi(l));
@@ -5525,7 +5528,7 @@ const oo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ti = ({
         S.toast(i("当前简历结构异常，无法自动填充", "Resume structure cannot be filled automatically"), "warn");
         return;
       }
-      P((r) => {
+      k((r) => {
         o.name && (r.profile.name = o.name, l.push(i("姓名", "Name"))), o.title && (r.profile.role = o.title, l.push(i("意向/职称", "Role"))), o.phone && (r.profile.phone = o.phone, l.push(i("电话", "Phone"))), o.email && (r.profile.email = o.email, l.push(i("邮箱", "Email"))), o.location && (r.profile.location = o.location, l.push(i("地点", "Location"))), o.summary && (r.profile.summary = o.summary, l.push(i("简介", "Summary"))), o.avatar && !r.profile.avatar && (r.profile.avatar = o.avatar, l.push(i("头像", "Avatar")));
         const p = {
           姓名: o.name,
@@ -5595,10 +5598,10 @@ const oo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ti = ({
   }, Ue = (c, o) => {
     const l = `vault://${o.scope}/${o.rel_path}`;
     if (c === "avatar")
-      P((r) => ({ ...r, profile: { ...r.profile, avatar: l } }));
+      k((r) => ({ ...r, profile: { ...r.profile, avatar: l } }));
     else if (c.startsWith("block:")) {
       const r = c.slice(6).split("|").map((a) => a.trim()), p = r[0].split("-").map((a) => Number(a)), m = r[1] === "left" || r[1] === "right" ? r[1] : void 0;
-      P((a) => {
+      k((a) => {
         if (m && p.length === 2) {
           const s = a.blocks[p[0]], d = m === "left" ? s.left_blocks || [] : s.right_blocks || [];
           d[p[1]] && (d[p[1]] = { ...d[p[1]], src: l });
@@ -5643,41 +5646,41 @@ const oo = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i, ti = ({
       const U = ei(o, R.spec), vo = !!ee || !((m = (p = (r = window.go) == null ? void 0 : r.main) == null ? void 0 : p.App) != null && m.DesktopExportHTMLToPDF) && !window.LogosAndroidBridge;
       if (ee || vo && typeof ((d = (s = (a = window.go) == null ? void 0 : a.main) == null ? void 0 : s.App) == null ? void 0 : d.DesktopExportHTMLToPDF) != "function")
         try {
-          const w = await z.exportPDF({
+          const P = await z.exportPDF({
             title: o,
             author: R.spec.profile.name || "Logos Resume",
             markdown: se(F)
           });
-          if (w != null && w.pdf_url) {
+          if (P != null && P.pdf_url) {
             ni({
-              filename: w.filename || `${o}.pdf`,
-              url: zo(w.pdf_url),
+              filename: P.filename || `${o}.pdf`,
+              url: zo(P.pdf_url),
               mimeType: "application/pdf",
               exportPdfMeta: {
-                pdf_url: w.pdf_url,
-                pdf_path: w.pdf_path,
-                filename: w.filename || `${o}.pdf`
+                pdf_url: P.pdf_url,
+                pdf_path: P.pdf_path,
+                filename: P.filename || `${o}.pdf`
               }
             }), W.finish(l, i("简历 PDF 导出成功", "Resume PDF exported")), S.toast(i("A4 简历 PDF 已生成并在预览窗打开", "A4 Resume PDF ready"), "success");
             return;
           }
-        } catch (w) {
+        } catch (P) {
           if (!((M = (I = (L = window.go) == null ? void 0 : L.main) == null ? void 0 : I.App) != null && M.DesktopExportHTMLToPDF))
-            throw w;
+            throw P;
         }
       const Xe = await Qo(U);
       if ((b = (D = (O = window.go) == null ? void 0 : O.main) == null ? void 0 : D.App) != null && b.DesktopExportHTMLToPDF) {
-        const w = await window.go.main.App.DesktopExportHTMLToPDF(`${o}.pdf`, Xe);
-        W.finish(l, i("本地简历 PDF 导出完成", "Local Resume PDF exported")), S.toast(i(`已导出至本地：${w}`, `Saved locally: ${w}`), "success");
+        const P = await window.go.main.App.DesktopExportHTMLToPDF(`${o}.pdf`, Xe);
+        W.finish(l, i("本地简历 PDF 导出完成", "Local Resume PDF exported")), S.toast(i(`已导出至本地：${P}`, `Saved locally: ${P}`), "success");
         return;
       }
       const v = document.createElement("iframe"), J = R.spec.meta.page;
       v.style.position = "fixed", v.style.right = "-9999px", v.style.width = J === "A4-landscape" ? "1123px" : J === "card" ? "640px" : "794px", v.style.height = J === "A4-landscape" ? "794px" : J === "card" ? "400px" : "1123px", document.body.appendChild(v);
       const j = v.contentDocument;
       j && (j.open(), j.write(Xe), j.close(), setTimeout(() => {
-        var w, Ke;
+        var P, Ke;
         try {
-          (w = v.contentWindow) == null || w.focus(), (Ke = v.contentWindow) == null || Ke.print();
+          (P = v.contentWindow) == null || P.focus(), (Ke = v.contentWindow) == null || Ke.print();
         } finally {
           setTimeout(() => v.remove(), 1200);
         }
@@ -5798,7 +5801,7 @@ ${F}`;
     }) })
   ] }), re = (c, o, l) => {
     const r = (a) => {
-      P((s) => {
+      k((s) => {
         if (l && o.length === 2) {
           const d = s.blocks[o[0]], L = l === "left" ? d.left_blocks || [] : d.right_blocks || [];
           L[o[1]] = a(L[o[1]]), l === "left" ? d.left_blocks = L : d.right_blocks = L;
@@ -5807,7 +5810,7 @@ ${F}`;
         return s;
       });
     }, p = () => {
-      P((a) => {
+      k((a) => {
         if (l && o.length === 2) {
           const s = a.blocks[o[0]];
           l === "left" ? s.left_blocks = (s.left_blocks || []).filter((d, L) => L !== o[1]) : s.right_blocks = (s.right_blocks || []).filter((d, L) => L !== o[1]);
@@ -6208,7 +6211,7 @@ ${F}`;
           Le,
           {
             value: ((We = g.spec) == null ? void 0 : We.meta.theme) || "charcoal",
-            onChange: (c) => P((o) => ({
+            onChange: (c) => k((o) => ({
               ...o,
               meta: { ...o.meta, theme: c.target.value }
             })),
@@ -6374,7 +6377,7 @@ ${F}`;
                   {
                     className: "input",
                     value: g.spec.profile.name,
-                    onChange: (l) => P((r) => ({ ...r, profile: { ...r.profile, name: l.target.value } }))
+                    onChange: (l) => k((r) => ({ ...r, profile: { ...r.profile, name: l.target.value } }))
                   }
                 )
               ] }),
@@ -6385,7 +6388,7 @@ ${F}`;
                   {
                     className: "input",
                     value: g.spec.profile.role,
-                    onChange: (l) => P((r) => ({ ...r, profile: { ...r.profile, role: l.target.value } }))
+                    onChange: (l) => k((r) => ({ ...r, profile: { ...r.profile, role: l.target.value } }))
                   }
                 )
               ] }),
@@ -6396,7 +6399,7 @@ ${F}`;
                   {
                     className: "input",
                     value: g.spec.profile.phone,
-                    onChange: (l) => P((r) => ({ ...r, profile: { ...r.profile, phone: l.target.value } }))
+                    onChange: (l) => k((r) => ({ ...r, profile: { ...r.profile, phone: l.target.value } }))
                   }
                 )
               ] }),
@@ -6407,7 +6410,7 @@ ${F}`;
                   {
                     className: "input",
                     value: g.spec.profile.email,
-                    onChange: (l) => P((r) => ({ ...r, profile: { ...r.profile, email: l.target.value } }))
+                    onChange: (l) => k((r) => ({ ...r, profile: { ...r.profile, email: l.target.value } }))
                   }
                 )
               ] }),
@@ -6418,7 +6421,7 @@ ${F}`;
                   {
                     className: "input",
                     value: g.spec.profile.location,
-                    onChange: (l) => P((r) => ({ ...r, profile: { ...r.profile, location: l.target.value } }))
+                    onChange: (l) => k((r) => ({ ...r, profile: { ...r.profile, location: l.target.value } }))
                   }
                 )
               ] }),
@@ -6429,7 +6432,7 @@ ${F}`;
                   {
                     className: "input",
                     value: g.spec.profile.website,
-                    onChange: (l) => P((r) => ({ ...r, profile: { ...r.profile, website: l.target.value } }))
+                    onChange: (l) => k((r) => ({ ...r, profile: { ...r.profile, website: l.target.value } }))
                   }
                 )
               ] })
@@ -6445,7 +6448,7 @@ ${F}`;
                     style: { flex: 1, minWidth: 140 },
                     value: g.spec.profile.avatar || "",
                     placeholder: c === "certificate" ? "/logos.png" : i("外链 https://... 或 vault://uploads/photo.jpg", "https://... or vault://uploads/photo.jpg"),
-                    onChange: (l) => P((r) => ({ ...r, profile: { ...r.profile, avatar: l.target.value } }))
+                    onChange: (l) => k((r) => ({ ...r, profile: { ...r.profile, avatar: l.target.value } }))
                   }
                 ),
                 /* @__PURE__ */ u("div", { className: "resume-avatar-actions", children: [
@@ -6459,7 +6462,7 @@ ${F}`;
                     {
                       type: "button",
                       className: "btn btn-sm",
-                      onClick: () => P((l) => ({ ...l, profile: { ...l.profile, avatar: "" } })),
+                      onClick: () => k((l) => ({ ...l, profile: { ...l.profile, avatar: "" } })),
                       title: i("移除图片", "Clear image"),
                       children: /* @__PURE__ */ n(de, { size: 13 })
                     }
@@ -6476,7 +6479,7 @@ ${F}`;
                   className: "input",
                   rows: c === "certificate" ? 3 : 2,
                   value: g.spec.profile.summary,
-                  onChange: (l) => P((r) => ({ ...r, profile: { ...r.profile, summary: l.target.value } }))
+                  onChange: (l) => k((r) => ({ ...r, profile: { ...r.profile, summary: l.target.value } }))
                 }
               )
             ] })

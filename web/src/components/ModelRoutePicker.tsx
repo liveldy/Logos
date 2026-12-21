@@ -178,7 +178,7 @@ export const ModelRoutePicker: React.FC<Props> = ({
         >
           {allowInherit && (
             <option value="">
-              {inheritLabel || tx(`跟随默认模型库（${defaultLib?.name || '默认'}）`, `Follow Default Library (${defaultLib?.name || 'Default'})`)}
+              {inheritLabel || tx('跟随默认模型库（{{name}}）', 'Follow Default Library ({{name}})', { name: defaultLib?.name || tx('默认', 'Default') })}
             </option>
           )}
           {libs.map((lib) => (
@@ -206,7 +206,7 @@ export const ModelRoutePicker: React.FC<Props> = ({
         >
           {allowInherit && (
             <option value="">
-              {tx(`跟随库默认（${selectedProfile?.model || '未指定'}）`, `Library Default (${selectedProfile?.model || 'Auto'})`)}
+              {tx('跟随库默认（{{name}}）', 'Library Default ({{name}})', { name: selectedProfile?.model || tx('未指定', 'Auto') })}
             </option>
           )}
           {effectiveModel && !modelsList.some((x) => x.id === effectiveModel) && (

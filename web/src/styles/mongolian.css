@@ -267,43 +267,61 @@ html[data-locale="mn-Mong"] input[type="email"] {
   text-orientation: mixed;
 }
 
-/* Top navigation adapts with vertical Mongolian text columns */
+/* Top navigation & UI chrome keep crisp horizontal-tb alignment and uniform control heights
+ * so Latin usernames/quotas (e.g. "Nars (22%)") and buttons never stretch into mismatched tall boxes.
+ * Vertical-lr reading flow remains strictly dedicated to Mongolian documents (`.md-body.mongolian-vertical`). */
 html[data-locale="mn-Mong"] .topbar {
-  min-height: 76px;
+  min-height: 52px;
   height: auto;
   padding-block: 6px;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 html[data-locale="mn-Mong"] .topbar .nav-tab,
 html[data-locale="mn-Mong"] .topbar .btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  max-height: 70px;
+  height: 34px;
+  min-height: 34px;
+  max-height: 34px;
+  writing-mode: horizontal-tb;
+  text-orientation: mixed;
+  box-sizing: border-box;
 }
 
 html[data-locale="mn-Mong"] .topbar .nav-tab span,
 html[data-locale="mn-Mong"] .topbar .topbar-account-label,
 html[data-locale="mn-Mong"] .settings-tab span,
 html[data-locale="mn-Mong"] .settings-section-heading span {
-  writing-mode: vertical-lr;
-  text-orientation: sideways;
-  line-height: 1.25;
-  max-height: 62px;
+  writing-mode: horizontal-tb;
+  text-orientation: mixed;
+  line-height: 1.3;
+  max-height: none;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Knowledge base sidebar titles in vertical-lr */
+html[data-locale="mn-Mong"] .settings-tab {
+  min-height: 34px;
+  align-items: center;
+}
+
+html[data-locale="mn-Mong"] .topbar .topbar-account-label {
+  max-width: 150px;
+}
+
+/* Knowledge base sidebar titles remain horizontal for consistent row widths/heights */
 html[data-locale="mn-Mong"] .kb-tree-label,
 html[data-locale="mn-Mong"] .kb-book-title,
 html[data-locale="mn-Mong"] .kb-doc-title {
-  writing-mode: vertical-lr;
-  text-orientation: sideways;
-  line-height: 1.5;
-  max-height: 112px;
+  writing-mode: horizontal-tb;
+  text-orientation: mixed;
+  line-height: 1.4;
+  max-height: none;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -322,24 +340,24 @@ html[data-locale="mn-Mong"] .kb-doc-title {
 }
 
 html[data-locale="mn-Mong"] .statusbar {
-  min-height: 36px;
+  min-height: 32px;
 }
 
 html[data-locale="mn-Mong"] .hw-ime-pill {
   font-family: var(--font-mongolian);
 }
 
-/* Mobile containment under vertical Mongolian UI chrome */
+/* Mobile containment under Mongolian UI chrome */
 @media (max-width: 768px) {
   html[data-locale="mn-Mong"] .topbar {
-    min-height: 60px;
+    min-height: 48px;
     max-width: 100vw;
     overflow-x: auto;
   }
 
   html[data-locale="mn-Mong"] .topbar .nav-tab span {
-    max-height: 50px;
-    font-size: 11px;
+    max-height: none;
+    font-size: 12px;
   }
 
   .md-body.mongolian-vertical {

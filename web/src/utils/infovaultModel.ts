@@ -24,12 +24,38 @@ export interface InfoVaultLiveAPIConfig {
 export interface InfoVaultField {
   id: string;
   label: string;
+  /** Primary value (kept synchronized with first non-empty entry of `values`) */
   value: string;
+  /** Optional multi-value storage allowing each field to hold multiple values */
+  values?: string[];
   field_type?: InfoVaultFieldType;
   sensitive?: boolean;
   live_api?: InfoVaultLiveAPIConfig;
   /** Optional hint for Resume auto-fill mapping */
   resume_key?: 'name' | 'gender' | 'birthdate' | 'phone' | 'email' | 'location' | 'school' | 'degree' | 'major' | 'title' | 'summary' | 'skills' | 'website' | '';
+}
+
+export function getFieldValues(f: InfoVaultField): string[] {
+  if (Array.isArray(f.values) && f.values.length > 0) {
+    return f.values.map((v) => String(v ?? ''));
+  }
+  return [String(f.value ?? '')];
+}
+
+export function getFieldNonEmptyValues(f: InfoVaultField): string[] {
+  if (f.field_type === 'live_api') {
+    const live = (f.live_api?.last_result ?? f.value ?? '').trim();
+    return live ? [live] : [];
+  }
+  return getFieldValues(f)
+    .map((v) => v.trim())
+    .filter(Boolean);
+}
+
+export function withFieldValues(f: InfoVaultField, nextValues: string[]): InfoVaultField {
+  const safe = nextValues.length > 0 ? nextValues.map((v) => String(v ?? '')) : [''];
+  const primary = safe.find((v) => v.trim()) ?? safe[0] ?? '';
+  return { ...f, value: primary, values: safe };
 }
 
 export const INFOVAULT_FIELD_TYPES: Array<{ value: InfoVaultFieldType; zh: string; en: string }> = [
@@ -102,7 +128,8 @@ export function sectionToMarkdown(sec: InfoVaultSection, includeSensitive: boole
       lines.push('| 字段 | 内容 |');
       lines.push('| --- | --- |');
       for (const f of it.fields) {
-        const val = f.sensitive && !includeSensitive ? '••••••（已脱敏）' : (f.field_type === 'live_api' ? (f.live_api?.last_result || f.value) : f.value);
+        const vals = getFieldNonEmptyValues(f);
+        const val = f.sensitive && !includeSensitive ? '••••••（已脱敏）' : vals.join(vals.some((x) => x.includes('\n')) ? '\n' : ' / ');
         lines.push(`| ${f.label.replace(/\|/g, '\\|')} | ${(val || '').replace(/\r?\n/g, '<br>').replace(/\|/g, '\\|')} |`);
       }
       lines.push('');
@@ -335,17 +362,24 @@ export function normalizeInfoVaultData(raw: any): InfoVaultData {
                 }))
             : [],
           fields: Array.isArray(it?.fields)
-            ? it.fields.map((f: any) => ({
-                id: String(f?.id || createInfoVaultId('fld')),
-                label: String(f?.label || ''),
-                value: String(f?.value ?? ''),
-                field_type: (['text', 'date', 'number', 'currency', 'phone', 'email', 'url', 'multiline', 'live_api'].includes(f?.field_type)
-                  ? f.field_type
-                  : 'text') as InfoVaultFieldType,
-                sensitive: Boolean(f?.sensitive),
-                live_api: f?.live_api && typeof f.live_api === 'object' ? f.live_api : undefined,
-                resume_key: typeof f?.resume_key === 'string' ? f.resume_key : '',
-              }))
+            ? it.fields.map((f: any) => {
+                const rawVals: string[] = Array.isArray(f?.values) && f.values.length > 0
+                  ? f.values.map((v: any) => String(v ?? ''))
+                  : [String(f?.value ?? '')];
+                const primary = rawVals.find((v) => v.trim()) ?? rawVals[0] ?? '';
+                return {
+                  id: String(f?.id || createInfoVaultId('fld')),
+                  label: String(f?.label || ''),
+                  value: primary,
+                  values: rawVals,
+                  field_type: (['text', 'date', 'number', 'currency', 'phone', 'email', 'url', 'multiline', 'live_api'].includes(f?.field_type)
+                    ? f.field_type
+                    : 'text') as InfoVaultFieldType,
+                  sensitive: Boolean(f?.sensitive),
+                  live_api: f?.live_api && typeof f.live_api === 'object' ? f.live_api : undefined,
+                  resume_key: typeof f?.resume_key === 'string' ? f.resume_key : '',
+                };
+              })
             : [],
         }))
       : [],
@@ -475,7 +509,8 @@ export function extractResumeFillFromVault(data: InfoVaultData): ResumeFillCandi
         if (imgAtt) out.avatar = imgAtt.url;
       }
       for (const f of it.fields) {
-        const val = (f.value || '').trim();
+        const vals = getFieldNonEmptyValues(f);
+        const val = vals.join(' / ');
         if (!val) continue;
         if (f.resume_key && f.resume_key !== 'website' && !(out as any)[f.resume_key]) {
           (out as any)[f.resume_key] = val;

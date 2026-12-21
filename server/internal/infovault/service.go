@@ -33,10 +33,51 @@ type Field struct {
 	ID        string          `json:"id"`
 	Label     string          `json:"label"`
 	Value     string          `json:"value"`
+	Values    []string        `json:"values,omitempty"`
 	FieldType string          `json:"field_type,omitempty"`
 	Sensitive bool            `json:"sensitive,omitempty"`
 	LiveAPI   json.RawMessage `json:"live_api,omitempty"`
 	ResumeKey string          `json:"resume_key,omitempty"`
+}
+
+// NormalizeFieldValues keeps Field.Value (primary/first non-empty value) and Field.Values
+// synchronized for backward compatibility with single-value records and clients.
+func NormalizeFieldValues(f *Field) {
+	if f == nil {
+		return
+	}
+	if len(f.Values) > 0 {
+		primary := ""
+		for _, v := range f.Values {
+			if strings.TrimSpace(v) != "" {
+				primary = v
+				break
+			}
+		}
+		if primary == "" {
+			primary = f.Values[0]
+		}
+		f.Value = primary
+		return
+	}
+	if f.Value != "" {
+		f.Values = []string{f.Value}
+	} else {
+		f.Values = nil
+	}
+}
+
+func normalizeDataFields(d *Data) {
+	if d == nil {
+		return
+	}
+	for si := range d.Sections {
+		for ii := range d.Sections[si].Items {
+			for fi := range d.Sections[si].Items[ii].Fields {
+				NormalizeFieldValues(&d.Sections[si].Items[ii].Fields[fi])
+			}
+		}
+	}
 }
 
 type PresetField struct {
@@ -217,6 +258,7 @@ func (s *Service) loadRow(ownerID string) (Data, string, string, error) {
 	if d.TagsLibrary == nil {
 		d.TagsLibrary = []string{}
 	}
+	normalizeDataFields(&d)
 	return d, pwHash, updatedAt, nil
 }
 
@@ -262,6 +304,7 @@ func (s *Service) Save(ownerID string, d Data) (*StatusView, error) {
 	if d.TagsLibrary == nil {
 		d.TagsLibrary = []string{}
 	}
+	normalizeDataFields(&d)
 	now := time.Now().UTC().Format(time.RFC3339)
 	d.UpdatedAt = now
 	raw, err := json.Marshal(d)

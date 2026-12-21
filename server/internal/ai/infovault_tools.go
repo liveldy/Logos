@@ -80,7 +80,9 @@ func infovaultToolsDef() []map[string]any {
 								"properties": map[string]any{
 									"id":         map[string]any{"type": "string"},
 									"label":      map[string]any{"type": "string"},
-									"value":      map[string]any{"type": "string"},
+									"value":      map[string]any{"type": "string", "description": "单个值（若同时传入 values 则自动以首个非空值为准）"},
+									"values":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "可选：支持同一字段保存多个值（如多个电话、多个邮箱或卡号）"},
+									"field_type": map[string]any{"type": "string", "description": "可选：text/date/number/currency/phone/email/url/multiline/live_api"},
 									"sensitive":  map[string]any{"type": "boolean"},
 									"resume_key": map[string]any{"type": "string", "description": "可选：name/gender/birthdate/phone/email/location/school/degree/major/title/skills/summary"},
 								},
@@ -256,13 +258,17 @@ func (a *Assistant) handleInfoVaultToolCall(ownerID, name, rawArgs string) (stri
 			if fid == "" {
 				fid = "f_" + uuid.NewString()[:6]
 			}
-			cleanFields = append(cleanFields, infovault.Field{
+			cf := infovault.Field{
 				ID:        fid,
 				Label:     strings.TrimSpace(f.Label),
 				Value:     f.Value,
+				Values:    f.Values,
+				FieldType: strings.TrimSpace(f.FieldType),
 				Sensitive: f.Sensitive,
 				ResumeKey: strings.TrimSpace(f.ResumeKey),
-			})
+			}
+			infovault.NormalizeFieldValues(&cf)
+			cleanFields = append(cleanFields, cf)
 		}
 		cleanTags := make([]string, 0, len(args.Tags))
 		tagSet := map[string]bool{}
