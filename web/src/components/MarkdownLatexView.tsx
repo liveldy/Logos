@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Columns3, Rows3 } from 'lucide-react';
 import { marked } from 'marked';
 import katex from 'katex';
 import hljs from 'highlight.js';
@@ -1071,12 +1072,48 @@ export const MarkdownLatexView: React.FC<Props> = React.memo(({
   useEffect(() => {
     setMongolianDirOverride(null);
   }, [docLang, containsMongolian]);
+  const mdBodyRef = useRef<HTMLDivElement>(null);
   const useVerticalMongolian =
     mongolianDirOverride === 'vertical'
       ? true
       : mongolianDirOverride === 'horizontal'
         ? false
         : docVerticalDefault;
+
+  // Map standard vertical mouse-wheel deltas to horizontal scroll in vertical-lr mode
+  useEffect(() => {
+    if (!useVerticalMongolian) return;
+    const el = mdBodyRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth + 1) return;
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      let dy = e.deltaY;
+      if (e.deltaMode === 1) dy *= 32;
+      else if (e.deltaMode === 2) dy *= el.clientWidth * 0.85;
+      const target = e.target as HTMLElement | null;
+      if (target) {
+        let node: HTMLElement | null = target;
+        while (node && node !== el) {
+          const st = window.getComputedStyle(node);
+          const canScrollY = (st.overflowY === 'auto' || st.overflowY === 'scroll') && node.scrollHeight > node.clientHeight + 1;
+          if (canScrollY) {
+            const atTop = node.scrollTop <= 0 && dy < 0;
+            const atBottom = node.scrollTop + node.clientHeight >= node.scrollHeight - 1 && dy > 0;
+            if (!atTop && !atBottom) return;
+          }
+          node = node.parentElement;
+        }
+      }
+      const prev = el.scrollLeft;
+      el.scrollLeft += dy;
+      if (el.scrollLeft !== prev) {
+        e.preventDefault();
+      }
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [useVerticalMongolian]);
 
   const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const targetEl = e.target as HTMLElement | null;
@@ -1130,6 +1167,7 @@ export const MarkdownLatexView: React.FC<Props> = React.memo(({
   return (
     <MarkdownErrorBoundary raw={content || ''}>
       <div
+        ref={mdBodyRef}
         className={`md-body${useVerticalMongolian ? ' mongolian-vertical' : ''}${mongolianDirOverride === 'horizontal' ? ' is-horizontal-override' : ''}`}
         onClick={handleClick}
       >
@@ -1141,9 +1179,10 @@ export const MarkdownLatexView: React.FC<Props> = React.memo(({
               ev.stopPropagation();
               setMongolianDirOverride(useVerticalMongolian ? 'horizontal' : 'vertical');
             }}
-            title={tx('切换蒙文竖排 / 横排', 'Toggle vertical/horizontal Mongolian layout')}
+            title={tx('切换排版', 'Toggle Layout')}
+            aria-label={tx('切换排版', 'Toggle Layout')}
           >
-            {useVerticalMongolian ? '横排' : 'ᠮᠣᠩᠭᠣᠯ 竖排'}
+            {useVerticalMongolian ? <Columns3 size={13} /> : <Rows3 size={13} />}
           </button>
         )}
         {segments.map((seg, i) =>

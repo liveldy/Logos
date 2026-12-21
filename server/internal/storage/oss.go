@@ -37,6 +37,51 @@ type ObjectInfo struct {
 	ContentType  string
 }
 
+// BucketStats holds official Alibaba Cloud OSS bucket telemetry (GetBucketStat + GetBucketInfo)
+// alongside Logos-prefix object accounting.
+type BucketStats struct {
+	Enabled             bool   `json:"enabled"`
+	Bucket              string `json:"bucket"`
+	Prefix              string `json:"prefix"`
+	Region              string `json:"region,omitempty"`
+	StorageClass        string `json:"storage_class,omitempty"`
+	DataRedundancyType  string `json:"data_redundancy_type,omitempty"`
+	ACL                 string `json:"acl,omitempty"`
+	Versioning          string `json:"versioning,omitempty"`
+	ExtranetEndpoint    string `json:"extranet_endpoint,omitempty"`
+	IntranetEndpoint    string `json:"intranet_endpoint,omitempty"`
+	CreationDate        string `json:"creation_date,omitempty"`
+	BucketStatOK        bool   `json:"bucket_stat_ok"`
+	BucketStatError     string `json:"bucket_stat_error,omitempty"`
+	BucketInfoOK        bool   `json:"bucket_info_ok"`
+	BucketInfoError     string `json:"bucket_info_error,omitempty"`
+	TotalStorageBytes   int64  `json:"total_storage_bytes"`
+	TotalObjectCount    int64  `json:"total_object_count"`
+	StandardBytes       int64  `json:"standard_bytes"`
+	StandardObjects     int64  `json:"standard_objects"`
+	IABytes             int64  `json:"ia_bytes"`
+	IAObjects           int64  `json:"ia_objects"`
+	ArchiveBytes        int64  `json:"archive_bytes"`
+	ArchiveObjects      int64  `json:"archive_objects"`
+	ColdArchiveBytes    int64  `json:"cold_archive_bytes"`
+	ColdArchiveObjects  int64  `json:"cold_archive_objects"`
+	DeepColdBytes       int64  `json:"deep_cold_bytes"`
+	DeepColdObjects     int64  `json:"deep_cold_objects"`
+	MultipartUploads    int64  `json:"multipart_uploads"`
+	MultipartParts      int64  `json:"multipart_parts"`
+	DeleteMarkers       int64  `json:"delete_markers"`
+	StatLastModified    string `json:"stat_last_modified,omitempty"`
+	LogosPrefixBytes    int64  `json:"logos_prefix_bytes"`
+	LogosPrefixObjects  int64  `json:"logos_prefix_objects"`
+	LogosUsersBytes     int64  `json:"logos_users_bytes"`
+	LogosUsersObjects   int64  `json:"logos_users_objects"`
+	LogosSharesBytes    int64  `json:"logos_shares_bytes"`
+	LogosSharesObjects  int64  `json:"logos_shares_objects"`
+	LogosArtifactsBytes int64  `json:"logos_artifacts_bytes"`
+	LogosUploadsBytes   int64  `json:"logos_uploads_bytes"`
+	QueriedAt           string `json:"queried_at"`
+}
+
 // Store abstracts cloud object storage (Alibaba Cloud OSS in production, disabled/noop in local mode).
 type Store interface {
 	Enabled() bool
@@ -56,6 +101,7 @@ type Store interface {
 	SumBytesCached(ctx context.Context, prefix string) int64
 	InvalidatePrefix(prefix string)
 	PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error)
+	QueryBucketStats(ctx context.Context, forceRefresh bool) BucketStats
 }
 
 // CleanKey normalizes slashes and rejects traversal segments.
@@ -150,26 +196,29 @@ func IsDirMarker(key string) bool {
 // NoopStore is returned when OSS credentials are not configured (local desktop / offline portable / unit tests).
 type NoopStore struct{}
 
-func (NoopStore) Enabled() bool                                         { return false }
-func (NoopStore) Bucket() string                                        { return "" }
-func (NoopStore) Prefix() string                                        { return "" }
-func (NoopStore) Key(parts ...string) string                            { return strings.Join(parts, "/") }
-func (NoopStore) Put(context.Context, string, []byte, string) error     { return ErrNotFound }
+func (NoopStore) Enabled() bool                                     { return false }
+func (NoopStore) Bucket() string                                    { return "" }
+func (NoopStore) Prefix() string                                    { return "" }
+func (NoopStore) Key(parts ...string) string                        { return strings.Join(parts, "/") }
+func (NoopStore) Put(context.Context, string, []byte, string) error { return ErrNotFound }
 func (NoopStore) PutReader(context.Context, string, io.Reader, int64, string) error {
 	return ErrNotFound
 }
-func (NoopStore) PutFile(context.Context, string, string, string) error      { return ErrNotFound }
-func (NoopStore) Get(context.Context, string) ([]byte, string, error)        { return nil, "", ErrNotFound }
-func (NoopStore) GetToFile(context.Context, string, string) error            { return ErrNotFound }
-func (NoopStore) Head(context.Context, string) (ObjectInfo, error)           { return ObjectInfo{}, ErrNotFound }
-func (NoopStore) Delete(context.Context, string) error                       { return nil }
-func (NoopStore) Copy(context.Context, string, string) error                 { return ErrNotFound }
-func (NoopStore) List(context.Context, string) ([]ObjectInfo, error)         { return nil, nil }
-func (NoopStore) DeletePrefix(context.Context, string) (int, int64, error)   { return 0, 0, nil }
-func (NoopStore) SumBytesCached(context.Context, string) int64               { return 0 }
-func (NoopStore) InvalidatePrefix(string)                                    {}
+func (NoopStore) PutFile(context.Context, string, string, string) error    { return ErrNotFound }
+func (NoopStore) Get(context.Context, string) ([]byte, string, error)      { return nil, "", ErrNotFound }
+func (NoopStore) GetToFile(context.Context, string, string) error          { return ErrNotFound }
+func (NoopStore) Head(context.Context, string) (ObjectInfo, error)         { return ObjectInfo{}, ErrNotFound }
+func (NoopStore) Delete(context.Context, string) error                     { return nil }
+func (NoopStore) Copy(context.Context, string, string) error               { return ErrNotFound }
+func (NoopStore) List(context.Context, string) ([]ObjectInfo, error)       { return nil, nil }
+func (NoopStore) DeletePrefix(context.Context, string) (int, int64, error) { return 0, 0, nil }
+func (NoopStore) SumBytesCached(context.Context, string) int64             { return 0 }
+func (NoopStore) InvalidatePrefix(string)                                  {}
 func (NoopStore) PresignGet(context.Context, string, time.Duration) (string, error) {
 	return "", ErrNotFound
+}
+func (NoopStore) QueryBucketStats(context.Context, bool) BucketStats {
+	return BucketStats{Enabled: false, QueriedAt: time.Now().UTC().Format(time.RFC3339)}
 }
 
 type cachedPrefixSum struct {
@@ -186,6 +235,10 @@ type OSSStore struct {
 	cacheTTL time.Duration
 	cacheMu  sync.RWMutex
 	cache    map[string]cachedPrefixSum
+
+	statsMu      sync.RWMutex
+	cachedStats  *BucketStats
+	statsExpires time.Time
 }
 
 // Options configures OSSStore construction.
@@ -629,4 +682,128 @@ func (s *OSSStore) PresignGet(ctx context.Context, key string, ttl time.Duration
 		return "", err
 	}
 	return res.URL, nil
+}
+
+// QueryBucketStats fetches official Alibaba Cloud OSS bucket telemetry (GetBucketStat + GetBucketInfo)
+// and computes Logos-prefix object breakdown, caching results for 60s unless forceRefresh is true.
+func (s *OSSStore) QueryBucketStats(ctx context.Context, forceRefresh bool) BucketStats {
+	now := time.Now().UTC()
+	if !forceRefresh {
+		s.statsMu.RLock()
+		if s.cachedStats != nil && now.Before(s.statsExpires) {
+			cp := *s.cachedStats
+			s.statsMu.RUnlock()
+			return cp
+		}
+		s.statsMu.RUnlock()
+	}
+
+	out := BucketStats{
+		Enabled:   s.Enabled(),
+		Bucket:    s.bucket,
+		Prefix:    s.prefix,
+		QueriedAt: now.Format(time.RFC3339),
+	}
+	if !out.Enabled {
+		return out
+	}
+
+	// 1. Official Aliyun OSS GetBucketStat API
+	if statRes, err := s.client.GetBucketStat(ctx, &oss.GetBucketStatRequest{
+		Bucket: oss.Ptr(s.bucket),
+	}); err == nil && statRes != nil {
+		out.BucketStatOK = true
+		out.TotalStorageBytes = statRes.Storage
+		out.TotalObjectCount = statRes.ObjectCount
+		out.StandardBytes = statRes.StandardStorage
+		out.StandardObjects = statRes.StandardObjectCount
+		out.IABytes = statRes.InfrequentAccessStorage
+		out.IAObjects = statRes.InfrequentAccessObjectCount
+		out.ArchiveBytes = statRes.ArchiveStorage
+		out.ArchiveObjects = statRes.ArchiveObjectCount
+		out.ColdArchiveBytes = statRes.ColdArchiveStorage
+		out.ColdArchiveObjects = statRes.ColdArchiveObjectCount
+		out.DeepColdBytes = statRes.DeepColdArchiveStorage
+		out.DeepColdObjects = statRes.DeepColdArchiveObjectCount
+		out.MultipartUploads = statRes.MultipartUploadCount
+		out.MultipartParts = statRes.MultipartPartCount
+		out.DeleteMarkers = statRes.DeleteMarkerCount
+		if statRes.LastModifiedTime > 0 {
+			out.StatLastModified = time.Unix(statRes.LastModifiedTime, 0).UTC().Format(time.RFC3339)
+		}
+	} else if err != nil {
+		out.BucketStatError = err.Error()
+	}
+
+	// 2. Official Aliyun OSS GetBucketInfo API
+	if infoRes, err := s.client.GetBucketInfo(ctx, &oss.GetBucketInfoRequest{
+		Bucket: oss.Ptr(s.bucket),
+	}); err == nil && infoRes != nil {
+		out.BucketInfoOK = true
+		bi := infoRes.BucketInfo
+		if bi.Location != nil {
+			out.Region = *bi.Location
+		}
+		if bi.StorageClass != nil {
+			out.StorageClass = *bi.StorageClass
+		}
+		if bi.DataRedundancyType != nil {
+			out.DataRedundancyType = *bi.DataRedundancyType
+		}
+		if bi.ACL != nil {
+			out.ACL = *bi.ACL
+		}
+		if bi.Versioning != nil {
+			out.Versioning = *bi.Versioning
+		}
+		if bi.ExtranetEndpoint != nil {
+			out.ExtranetEndpoint = *bi.ExtranetEndpoint
+		}
+		if bi.IntranetEndpoint != nil {
+			out.IntranetEndpoint = *bi.IntranetEndpoint
+		}
+		if bi.CreationDate != nil && !bi.CreationDate.IsZero() {
+			out.CreationDate = bi.CreationDate.UTC().Format(time.RFC3339)
+		}
+	} else if err != nil {
+		out.BucketInfoError = err.Error()
+	}
+
+	// 3. Exact Logos-prefix breakdown (works even if bucket-level GetBucketStat RAM action is restricted)
+	rootPrefix := ""
+	if s.prefix != "" {
+		rootPrefix = s.prefix + "/"
+	}
+	if objs, lErr := s.List(ctx, rootPrefix); lErr == nil {
+		usersPfx := rootPrefix + "users/"
+		sharesPfx := rootPrefix + "shares/"
+		artsPfx := rootPrefix + "artifacts/"
+		upsPfx := rootPrefix + "uploads/"
+		for _, o := range objs {
+			if IsDirMarker(o.Key) {
+				continue
+			}
+			out.LogosPrefixBytes += o.Size
+			out.LogosPrefixObjects++
+			switch {
+			case strings.HasPrefix(o.Key, usersPfx):
+				out.LogosUsersBytes += o.Size
+				out.LogosUsersObjects++
+			case strings.HasPrefix(o.Key, sharesPfx):
+				out.LogosSharesBytes += o.Size
+				out.LogosSharesObjects++
+			case strings.HasPrefix(o.Key, artsPfx):
+				out.LogosArtifactsBytes += o.Size
+			case strings.HasPrefix(o.Key, upsPfx):
+				out.LogosUploadsBytes += o.Size
+			}
+		}
+	}
+
+	s.statsMu.Lock()
+	cp := out
+	s.cachedStats = &cp
+	s.statsExpires = now.Add(60 * time.Second)
+	s.statsMu.Unlock()
+	return out
 }

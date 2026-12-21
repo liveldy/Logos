@@ -7,12 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"mime"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
-	"log"
 	"runtime"
 	"runtime/debug"
 	"strconv"
@@ -27,8 +27,8 @@ import (
 	"logos-server/internal/auth"
 	"logos-server/internal/collab"
 	"logos-server/internal/config"
-	"logos-server/internal/kb"
 	"logos-server/internal/infovault"
+	"logos-server/internal/kb"
 	"logos-server/internal/locks"
 	"logos-server/internal/monitor"
 	"logos-server/internal/ops"
@@ -80,24 +80,24 @@ func (b *Broadcaster) Publish(evt string, payload any) {
 }
 
 type Server struct {
-	cfg         *config.Config
-	authSvc     *auth.Service
-	kbMgr       *kb.Manager
-	shareMgr    *share.Manager
-	holosCtrl   *monitor.Controller
-	auditLogger *audit.Logger
-	convJobs    *tools.ConvertJobManager
-	opsCtrl     *ops.MaintenanceController
-	bgCtx       context.Context
-	registry    *tools.Registry
-	assistant   *ai.Assistant
-	pyWorker    *tools.PyWorker
-	pdfExporter *tools.PDFExporter
-	schedSvc    *scheduler.Service
+	cfg          *config.Config
+	authSvc      *auth.Service
+	kbMgr        *kb.Manager
+	shareMgr     *share.Manager
+	holosCtrl    *monitor.Controller
+	auditLogger  *audit.Logger
+	convJobs     *tools.ConvertJobManager
+	opsCtrl      *ops.MaintenanceController
+	bgCtx        context.Context
+	registry     *tools.Registry
+	assistant    *ai.Assistant
+	pyWorker     *tools.PyWorker
+	pdfExporter  *tools.PDFExporter
+	schedSvc     *scheduler.Service
 	infoVaultSvc *infovault.Service
-	runtimeCfg  *runtimecfg.Manager
-	bus         *Broadcaster
-	webDir      string
+	runtimeCfg   *runtimecfg.Manager
+	bus          *Broadcaster
+	webDir       string
 
 	socialInitOnce sync.Once
 	socialSvc      *social.Service
@@ -232,7 +232,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.2.0"
+const CurrentAppVersion = "2.2.1"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -404,6 +404,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/holos/actions", s.handleHolosAction)
 	mux.HandleFunc("GET /api/holos/configs/{key}", s.handleHolosGetRuntimeConfig)
 	mux.HandleFunc("PUT /api/holos/configs/{key}", s.handleHolosUpdateRuntimeConfig)
+	mux.HandleFunc("GET /api/holos/oss-stats", s.handleHolosGetOSSStats)
 	mux.HandleFunc("GET /api/holos/shares", s.handleHolosListShares)
 	mux.HandleFunc("GET /api/holos/shares/{id}", s.handleHolosGetShare)
 	mux.HandleFunc("PUT /api/holos/shares/{id}", s.handleHolosUpdateShare)
@@ -1401,14 +1402,14 @@ func (s *Server) handleSystemMaintenance(w http.ResponseWriter, r *http.Request)
 	}
 	st := s.opsCtrl.Snapshot()
 	writeJSON(w, 200, map[string]any{
-		"ok":             true,
-		"state":          st.State,
-		"message":        st.Message,
-		"started_at":     st.StartedAt,
-		"estimated_sec":  st.EstimatedSec,
-		"active_ai_runs": st.ActiveAIRuns,
+		"ok":               true,
+		"state":            st.State,
+		"message":          st.Message,
+		"started_at":       st.StartedAt,
+		"estimated_sec":    st.EstimatedSec,
+		"active_ai_runs":   st.ActiveAIRuns,
 		"active_tool_jobs": st.ActiveToolJobs,
-		"server_version": st.ServerVersion,
+		"server_version":   st.ServerVersion,
 	})
 }
 
@@ -1785,7 +1786,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.5.0"
+	portableVer := "1.5.1"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1794,7 +1795,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 修复窗口长期前台未激活时无限重复提示网络断开与响应卡顿问题（memoize DialogContext + toast 3.5s 去重 + 信息匣冷却防抖 + SSE 指数退避重连）\n2. 接入阿里云 OSS 对象存储架构（支持环境变量安全配置、prefixes 隔离、共享区资源仓映射表 share_asset_refs 与系统官方文档独立计费及幂等迁移工具 migrate-oss）\n3. 会员权益存储空间全面升级为 128MB / 256MB / 512MB / 1GB / 2GB；管理员（admin）与顶级管理员（top_admin）豁免存储空间、每日工具调用与官方 AI 每日额度限制\n4. 新增传统蒙古文（胡都木蒙古文 mn-Mong）全套多语言适配：包含本地离线字体 Noto Sans Mongolian、独立 vertical-lr 竖排布局（严格隔离不影响中文/英文布局）、文档自动识别与横竖排切换、公式/代码块水平嵌入保护，以及手写输入法「蒙文」Unicode 识别模式",
+		"changelog":               "1. Holos 回调新增阿里云 OSS 存储监视接口（官方 GetBucketStat / GetBucketInfo + logos/ 子目录分项用量统计），支持面板刷新与 GET /api/holos/oss-stats 查询\n2. 全面补全传统蒙古文（胡都木蒙古文 mn-Mong）UI 翻译：覆盖工作台全部工具名称与说明、助手头部与写入权限、常用操作与模型选择等高频界面文本\n3. 排版切换按钮改为纯图标标识并将焦点提示统一为「切换排版」；修复竖排模式下鼠标滚轮无法滚动页面的问题，并支持双栏锁定同步水平滚动",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

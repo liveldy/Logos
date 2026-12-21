@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { useI18n } from '../i18n';
+import { MN_TOOL_DESCRIPTIONS } from '../i18n/mn_mong';
 import { getCanonicalToolName } from '../toolbox/toolNames';
 import { CloudUser, LocalToolboxPackageStatus, ToolboxCatalogItem, ToolWorkbenchTab } from '../types';
 import { claimContextMenu, registerContextMenu } from '../utils/contextMenuBus';
@@ -160,7 +161,7 @@ export const ToolboxPanel: React.FC<Props> = ({
     const filtered = merged.filter((it) => {
       if (IS_PORTABLE_EDITION && it.requires_network) return false;
       if (!qNorm) return true;
-      return `${it.id} ${it.name} ${it.name_en} ${it.description} ${it.description_en}`.toLowerCase().includes(qNorm);
+      return `${it.id} ${it.name} ${it.name_en} ${getCanonicalToolName(it.id, 'mn-Mong')} ${it.description} ${it.description_en} ${MN_TOOL_DESCRIPTIONS[it.id] || ''}`.toLowerCase().includes(qNorm);
     });
     const sortFn = (a: ToolboxCatalogItem, b: ToolboxCatalogItem) => {
       if (a.id === 'history') return 1;
@@ -336,17 +337,23 @@ export const ToolboxPanel: React.FC<Props> = ({
                     <span className="badge" style={{ fontSize: 10.5 }}>
                       {(() => {
                         const depLabels = it.dependencies.map((d) => getCanonicalToolName(d, lang));
-                        return tx(`依赖: ${depLabels.join('、')}`, `Requires: ${depLabels.join(', ')}`);
+                        return tx('依赖: {{deps}}', 'Requires: {{deps}}', {
+                          deps: depLabels.join(lang === 'zh-CN' ? '、' : ', '),
+                        });
                       })()}
                     </span>
                   )}
                 </div>
                 <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 4, lineHeight: 1.5 }}>
-                  {lang === 'en' ? it.description_en : it.description}
+                  {lang === 'mn-Mong'
+                    ? (MN_TOOL_DESCRIPTIONS[it.id] || it.description_en || it.description)
+                    : lang === 'en'
+                      ? it.description_en
+                      : it.description}
                 </div>
                 {!IS_PORTABLE_EDITION && !it.preset && it.installed && localPkg?.installed && (
                   <div style={{ fontSize: 11, color: 'var(--text-faint)', marginTop: 3, display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <HardDriveDownload size={11} /> {tx(`本机已缓存包 v${localPkg.version || it.version}`, `Cached v${localPkg.version || it.version}`)}
+                    <HardDriveDownload size={11} /> {tx('本机已缓存包 v{{ver}}', 'Cached v{{ver}}', { ver: localPkg.version || it.version })}
                   </div>
                 )}
               </div>
@@ -537,8 +544,8 @@ export const ToolboxPanel: React.FC<Props> = ({
             <div className="modal-head">
               <strong>
                 {IS_PORTABLE_EDITION
-                  ? tx(`禁用「${getCanonicalToolName(uninstallTarget.id, lang)}」`, `Disable ${getCanonicalToolName(uninstallTarget.id, lang)}`)
-                  : tx(`卸载「${getCanonicalToolName(uninstallTarget.id, lang)}」`, `Uninstall ${getCanonicalToolName(uninstallTarget.id, lang)}`)}
+                  ? tx('禁用「{{name}}」', 'Disable {{name}}', { name: getCanonicalToolName(uninstallTarget.id, lang) })
+                  : tx('卸载「{{name}}」', 'Uninstall {{name}}', { name: getCanonicalToolName(uninstallTarget.id, lang) })}
               </strong>
               <button type="button" className="btn btn-sm btn-icon" onClick={() => setUninstallTarget(null)}>
                 <X size={14} />

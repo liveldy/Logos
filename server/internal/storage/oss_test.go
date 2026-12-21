@@ -238,4 +238,10 @@ func TestOSSStoreCRUDListCacheAndPresign(t *testing.T) {
 	if sum3 := st.SumBytesCached(ctx, st.Key("users", "u1", "uploads")+"/"); sum3 != 0 {
 		t.Fatalf("expected SumBytesCached=0 after DeletePrefix, got %d", sum3)
 	}
+
+	// Verify QueryBucketStats prefix aggregation (gracefully handles unimplemented BucketStat on minimal mock)
+	bs := st.QueryBucketStats(ctx, true)
+	if !bs.Enabled || bs.Bucket != "test-bucket" || bs.LogosPrefixBytes != 1024 || bs.LogosUsersBytes != 1024 || bs.LogosPrefixObjects != 1 {
+		t.Fatalf("QueryBucketStats prefix mismatch: %+v", bs)
+	}
 }

@@ -271,7 +271,7 @@ export function translateText(
 ): string {
   let tpl =
     (lang === 'custom' && (customPack?.strings?.[zh] || (en && customPack?.strings?.[en]))) ||
-    (lang === 'mn-Mong' ? (MN_MONG_TX_MAP[zh] || en || zh) : undefined) ||
+    (lang === 'mn-Mong' ? (MN_MONG_TX_MAP[zh] || MN_MONG_TX_MAP[zh.trim()] || en || zh) : undefined) ||
     (lang === 'en' ? (en || zh) : zh);
   if (params) {
     for (const [pk, pv] of Object.entries(params)) {

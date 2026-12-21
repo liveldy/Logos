@@ -21,6 +21,7 @@ import {
   CloudUpload,
   Code,
   Columns,
+  Columns3,
   Copy,
   Edit,
   Edit3,
@@ -49,6 +50,7 @@ import {
   Quote,
   Redo2,
   RefreshCw,
+  Rows3,
   Save,
   Scissors,
   ScrollText,
@@ -4480,6 +4482,29 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
     [outlineHeadings, viewMode, content],
   );
 
+  const isDocVertical = isDocVerticalMongolian(content);
+
+  // Map vertical mouse-wheel deltas to horizontal scroll inside vertical-lr editor textarea
+  useEffect(() => {
+    if (!isDocVertical || (viewMode !== 'edit' && viewMode !== 'split')) return;
+    const ta = editorRef.current;
+    if (!ta) return;
+    const onWheel = (e: WheelEvent) => {
+      if (ta.scrollWidth <= ta.clientWidth + 1) return;
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      let dy = e.deltaY;
+      if (e.deltaMode === 1) dy *= 32;
+      else if (e.deltaMode === 2) dy *= ta.clientWidth * 0.85;
+      const prev = ta.scrollLeft;
+      ta.scrollLeft += dy;
+      if (ta.scrollLeft !== prev) {
+        e.preventDefault();
+      }
+    };
+    ta.addEventListener('wheel', onWheel, { passive: false });
+    return () => ta.removeEventListener('wheel', onWheel);
+  }, [isDocVertical, viewMode, doc?.path, path]);
+
   const syncScrollTo = useCallback(
     (source: 'editor' | 'preview') => {
       if (restoringScrollRef.current || performance.now() < ignoreScrollUntilRef.current) return;
@@ -4488,6 +4513,31 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
       const ta = editorRef.current;
       const pv = previewScrollRef.current;
       if (!ta || !pv) return;
+
+      const mdVert = pv.querySelector('.md-body.mongolian-vertical') as HTMLElement | null;
+      const isVertEditor = ta.classList.contains('mongolian-vertical');
+      if (isVertEditor && mdVert) {
+        const targetSide = source === 'editor' ? 'preview' : 'editor';
+        syncBlockRef.current = targetSide;
+        if (syncClearTimerRef.current !== null) {
+          window.clearTimeout(syncClearTimerRef.current);
+        }
+        const edMax = Math.max(0, ta.scrollWidth - ta.clientWidth);
+        const pvMax = Math.max(0, mdVert.scrollWidth - mdVert.clientWidth);
+        if (source === 'editor') {
+          const ratio = edMax > 0 ? ta.scrollLeft / edMax : 0;
+          mdVert.scrollLeft = Math.round(ratio * pvMax);
+        } else {
+          const ratio = pvMax > 0 ? mdVert.scrollLeft / pvMax : 0;
+          ta.scrollLeft = Math.round(ratio * edMax);
+        }
+        syncClearTimerRef.current = window.setTimeout(() => {
+          if (syncBlockRef.current === targetSide) {
+            syncBlockRef.current = null;
+          }
+        }, 90);
+        return;
+      }
 
       const meta = anchorMetaRef.current;
       if (
@@ -4529,8 +4579,16 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
         const ta = editorRef.current;
         const pv = previewScrollRef.current;
         if (ta && pv) {
+          const mdVert = pv.querySelector('.md-body.mongolian-vertical') as HTMLElement | null;
           syncBlockRef.current = 'preview';
-          pv.scrollTop = mapScrollWithAnchors(ta.scrollTop, anchorsRef.current, 'editor');
+          if (ta.classList.contains('mongolian-vertical') && mdVert) {
+            const edMax = Math.max(0, ta.scrollWidth - ta.clientWidth);
+            const pvMax = Math.max(0, mdVert.scrollWidth - mdVert.clientWidth);
+            const ratio = edMax > 0 ? ta.scrollLeft / edMax : 0;
+            mdVert.scrollLeft = Math.round(ratio * pvMax);
+          } else {
+            pv.scrollTop = mapScrollWithAnchors(ta.scrollTop, anchorsRef.current, 'editor');
+          }
           window.setTimeout(() => {
             if (syncBlockRef.current === 'preview') syncBlockRef.current = null;
           }, 90);
@@ -5544,13 +5602,9 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                   )}
                   <button
                     type="button"
-                    className={`btn btn-sm btn-icon-only icon-tip-btn ${isDocVerticalMongolian(content) ? 'btn-primary' : ''}`}
-                    data-tip={
-                      isDocVerticalMongolian(content)
-                        ? tx('文档排版：传统蒙文竖排（点击切换横排）', 'Doc Layout: Vertical Mongolian (click for Horizontal)')
-                        : tx('文档排版：横排（点击切换传统蒙文竖排）', 'Doc Layout: Horizontal (click for Vertical Mongolian)')
-                    }
-                    aria-label={tx('切换文档横竖排语言', 'Toggle Document Script Layout')}
+                    className={`btn btn-sm btn-icon-only icon-tip-btn ${isDocVertical ? 'btn-primary' : ''}`}
+                    data-tip={tx('切换排版', 'Toggle Layout')}
+                    aria-label={tx('切换排版', 'Toggle Layout')}
                     onClick={() => {
                       const cur = extractDocLanguage(content);
                       const isVert = isDocVerticalMongolian(content);
@@ -5562,9 +5616,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                       scheduleDraftPersistence(bookId, groupName, updated);
                     }}
                   >
-                    <span style={{ fontSize: 11, fontWeight: 700, lineHeight: 1 }}>
-                      {isDocVerticalMongolian(content) ? 'ᠮᠣ' : '横'}
-                    </span>
+                    {isDocVertical ? <Columns3 size={13} /> : <Rows3 size={13} />}
                   </button>
                   <button
                     className={`btn btn-sm btn-icon-only icon-tip-btn desktop-only-control ${syncScrollLocked ? 'btn-primary' : ''}`}
@@ -6181,7 +6233,10 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
               className="preview-scroll"
               onPointerDown={clearDocTouchState}
               onTouchStart={(e) => recordDocSurfaceTouchStart(e, 'preview')}
-              onScroll={() => {
+              onScrollCapture={(e) => {
+                const target = e.target as HTMLElement | null;
+                const isMainScroll = target === e.currentTarget || !!target?.classList?.contains('mongolian-vertical');
+                if (!isMainScroll) return;
                 if (ctxMenu) setCtxMenu(null);
                 syncScrollTo('preview');
                 scheduleScrollSave('preview');
