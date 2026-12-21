@@ -346,18 +346,26 @@ class WorkerHandler(BaseHTTPRequestHandler):
                                 try:
                                     diag_res = convert_image_to_diagram(tmp_path, target_engine="auto", hints="")
                                     ss = diag_res.get("shape_summary") or {}
+                                    rects_l = ss.get("rects") or []
+                                    circs_l = ss.get("circles") or []
                                     rect_c = int(ss.get("rect_count") or 0)
-                                    circ_c = int(ss.get("circle_count") or 0)
-                                    line_c = int(ss.get("line_count") or 0)
                                     poly_c = int(ss.get("polygon_count") or 0)
+                                    axes_d = ss.get("axes") or {}
+                                    has_axes = bool(axes_d.get("horizontal") and axes_d.get("vertical"))
+                                    # Deduplicate closely stacked circle detections (e.g. top/bottom loops of a single '0' or '8' glyph)
+                                    spread_circs = []
+                                    for c in circs_l:
+                                        cx, cy = float(c.get("cx") or 0), float(c.get("cy") or 0)
+                                        if all(((cx - float(p.get("cx") or 0)) ** 2 + (cy - float(p.get("cy") or 0)) ** 2) ** 0.5 >= 40.0 for p in spread_circs):
+                                            spread_circs.append(c)
+                                    # Never trigger diagram mode on Hough line counts alone (handwriting strokes emit 20+ short segments!)
+                                    big_rect_c = sum(1 for r in rects_l if float(r.get("w") or 0) >= 36 and float(r.get("h") or 0) >= 24)
                                     has_shapes = (
-                                        (rect_c >= 2)
-                                        or (rect_c >= 1 and circ_c >= 1)
-                                        or (rect_c >= 1 and line_c >= 5)
-                                        or (circ_c >= 3 and line_c >= 4)
-                                        or (circ_c >= 2 and line_c >= 6)
-                                        or (poly_c >= 1 and line_c >= 4)
-                                        or (line_c >= 10 and cjk_cnt <= 4)
+                                        (big_rect_c >= 2)
+                                        or (big_rect_c >= 1 and len(spread_circs) >= 1)
+                                        or (big_rect_c >= 1 and poly_c >= 1)
+                                        or (len(spread_circs) >= 3)
+                                        or has_axes
                                     )
                                     if has_shapes and diag_res.get("code"):
                                         diag_engine = str(diag_res.get("engine") or "mermaid")
