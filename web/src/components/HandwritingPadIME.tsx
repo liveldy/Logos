@@ -115,21 +115,114 @@ function normalizeMarkdownSpacing(md: string): string {
     .trim();
 }
 
-function looksLikeFormula(raw: string): boolean {
+const DIAGRAM_FENCE_RE = /```\s*(mermaid|d2|svg|mathplot|plot3d|vectorfield|geometry|mechanics|circuit|chemistry|sfg|block|wavedrom|vega-lite|geology|draw)\b[\s\S]*?```/i;
+
+function detectDiagramLanguage(raw: string): string {
   const s = raw.trim();
-  if (!s || s.includes('```') || /^\$\$[\s\S]*\$\$$/.test(s) || /^\$[^$\n]+\$$/.test(s)) return false;
+  if (/<svg[\s>]/i.test(s)) return 'svg';
+  if (/^\s*(flowchart|graph)\s+(LR|RL|TD|TB|BT)\b|^\s*(sequenceDiagram|classDiagram|stateDiagram|erDiagram)\b/im.test(s)) return 'mermaid';
+  if (/^\s*nodes\s*:/im.test(s) && s.includes('->')) return 'sfg';
+  if (/@\(\s*-?\d+\s*,\s*-?\d+\s*\)/.test(s) && s.includes('->')) return 'block';
+  if (/^\s*grid\s+\d+\s+\d+\b/im.test(s) && /^\s*(point|triangle|circle|segment)\b/im.test(s)) return 'geometry';
+  if (/^\s*canvas\s+\d+\s+\d+\b/im.test(s) && /^\s*(pen|polyline|polygon|line|arrow|rect|circle|ellipse|triangle|diamond|star|text)\b/im.test(s)) return 'draw';
+  if (/^\s*(rbox|resistor|inductor|capacitor|diode|opamp|voltage|ac_source|current|dep_source|terminal|spring|damper|mass|ceiling|ground)\b/im.test(s) && s.includes('(')) return 'mechanics';
+  if (/^\s*(beaker|flask|round_flask|test_tube|burette|burner|water_bath|gas_jar|stand|clamp|condenser|chem_eq)\b/im.test(s) && s.includes('(')) return 'chemistry';
+  if (s.startsWith('{') && s.endsWith('}')) {
+    const low = s.toLowerCase();
+    if (low.includes('"xdomain"') && low.includes('"data"')) return 'mathplot';
+    if (low.includes('"vector_field"')) return 'vectorfield';
+    if (low.includes('"kind"') && low.includes('"3d"')) return 'plot3d';
+    if (low.includes('"signal"') && low.includes('"wave"')) return 'wavedrom';
+    if (low.includes('"encoding"') && low.includes('"mark"')) return 'vega-lite';
+  }
+  if (/->|--/.test(s) && !/\bx\s*\^|\bsin\(|\bcos\(/.test(s)) return 'd2';
+  if (/\b(plot|curve|axis|function)\b/i.test(s)) return 'mathplot';
+  return 'mermaid';
+}
+
+function looksLikeFormulaLine(raw: string): boolean {
+  const s = raw.trim();
+  if (!s || s.includes('```') || s.includes('$')) return false;
+  if (/^(https?:\/\/|www\.|[\w.+-]+@)/i.test(s) || /^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$/.test(s)) return false;
+  if (/^\s*(const|let|var|def|func|function|import|for|while|if|return|class|SELECT)\b/i.test(s)) return false;
   const cjkCount = (s.match(/[\u4e00-\u9fff]/g) || []).length;
-  if (cjkCount >= 4 && !/\\[a-zA-Z]+/.test(s)) return false;
-  const hasLatexCmd = /\\(frac|dfrac|tfrac|int|iint|oint|sum|prod|lim|sqrt|alpha|beta|gamma|delta|epsilon|theta|lambda|mu|pi|rho|sigma|tau|phi|psi|omega|partial|nabla|infty|approx|neq|leq|geq|ll|gg|cdot|times|div|pm|mp|in|notin|subset|cup|cap|forall|exists|rightarrow|leftarrow|Rightarrow|Leftrightarrow|left|right|begin|vec|hat|bar|overline|underline|tilde|sin|cos|tan|cot|sec|csc|log|ln|exp|max|min)\b/.test(s);
-  if (hasLatexCmd) return true;
-  const hasMathShape =
-    cjkCount === 0 &&
-    s.length <= 120 &&
-    !s.includes('\n') &&
-    (/[=<>≤≥≠≈∫∑∏√∞±×÷^_]/.test(s) && /[a-zA-Z0-9]/.test(s)) &&
-    !/^(https?:\/\/|www\.|[\w.+-]+@)/i.test(s) &&
-    !/^\s*(const|let|var|def|func|function|import|for|while|if|return|class|SELECT)\b/i.test(s);
-  return hasMathShape;
+  const hasLatexCmd = /\\(frac|dfrac|tfrac|int|iint|oint|sum|prod|lim|sqrt|alpha|beta|gamma|delta|epsilon|varepsilon|theta|lambda|mu|nu|xi|pi|rho|sigma|tau|phi|varphi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Phi|Psi|Omega|partial|nabla|infty|approx|neq|leq|geq|le|ge|ll|gg|cdot|times|div|pm|mp|in|notin|subset|subseteq|cup|cap|forall|exists|rightarrow|leftarrow|Rightarrow|Leftrightarrow|to|mapsto|left|right|begin|end|vec|hat|bar|overline|underline|tilde|sin|cos|tan|cot|sec|csc|log|ln|exp|max|min|det|rank|tr|dim)\b/.test(s);
+  if (hasLatexCmd) return cjkCount <= 2;
+  if (cjkCount > 0 || s.length > 120) return false;
+  if (/^[#>\-*]|\d+\.\s/.test(s)) return false;
+  if (/[=<>≤≥≠≈∫∑∏√∞±×÷^_∂∇α-ωΑ-Ω]/.test(s) && /[a-zA-Z0-9]/.test(s)) return true;
+  if (
+    /^[A-Za-z0-9()+\-*/.,\s]{2,64}$/.test(s) &&
+    /[+\-*/]/.test(s) &&
+    /[A-Za-z]/.test(s) &&
+    !/^[A-Za-z]+(\s+[A-Za-z]+)+$/.test(s) &&
+    !(/^[A-Za-z]+-[A-Za-z]+$/.test(s))
+  ) {
+    return true;
+  }
+  return /^[fghyFuUvV]\s*\(\s*[A-Za-z0-9,\s]+\s*\)$/.test(s);
+}
+
+function looksLikeFormula(raw: string): boolean {
+  const s = stripOuterMathOrFence(raw);
+  if (!s || raw.includes('```')) return false;
+  const cjkCount = (s.match(/[\u4e00-\u9fff]/g) || []).length;
+  if (cjkCount >= 3) return false;
+  const lines = s.split('\n').map((l) => l.trim()).filter(Boolean);
+  if (lines.length === 0) return false;
+  if (lines.length === 1) return looksLikeFormulaLine(lines[0]);
+  return lines.every((l) => looksLikeFormulaLine(l) || l.includes('\\\\') || l.includes('&'));
+}
+
+function autoTypesetMixedMarkdown(raw: string): string {
+  const lines = normalizeMarkdownSpacing(raw).split('\n');
+  const out: string[] = [];
+  let inFence = false;
+  let inDisplayMath = false;
+  for (const rawLine of lines) {
+    const trim = rawLine.trim();
+    if (/^(`{3,}|~{3,})/.test(trim)) {
+      inFence = !inFence;
+      out.push(rawLine);
+      continue;
+    }
+    if (inFence) {
+      out.push(rawLine);
+      continue;
+    }
+    if (trim === '$$') {
+      inDisplayMath = !inDisplayMath;
+      out.push(trim);
+      continue;
+    }
+    if (inDisplayMath) {
+      out.push(rawLine);
+      continue;
+    }
+    if (!trim) {
+      if (out.length > 0 && out[out.length - 1] !== '') out.push('');
+      continue;
+    }
+    if ((trim.startsWith('$$') && trim.endsWith('$$')) || (trim.startsWith('$') && trim.endsWith('$') && trim.length >= 2)) {
+      out.push(trim);
+      continue;
+    }
+    let line = rawLine
+      .replace(/^(\s*)[•·▪◦●]\s*/, '$1- ')
+      .replace(/^(\s*)(\d+)[、．]\s*/, '$1$2. ')
+      .replace(/^(\s*)[(（](\d+)[)）]\s*/, '$1$2. ');
+    const trimNorm = line.trim();
+    if (looksLikeFormulaLine(trimNorm)) {
+      if (out.length > 0 && out[out.length - 1] !== '') out.push('');
+      out.push('$$', trimNorm, '$$', '');
+      continue;
+    }
+    if (!line.includes('$') && /\\[a-zA-Z]+/.test(line)) {
+      line = line.replace(/\\[a-zA-Z]+(?:\{[^{}]*\}|\^\{[^{}]*\}|_\{[^{}]*\}|[_^][A-Za-z0-9])*/g, (tok) => `$${tok}$`);
+    }
+    out.push(line.replace(/[ \t]+$/, ''));
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 export function formatHandwritingForTarget(
@@ -143,15 +236,15 @@ export function formatHandwritingForTarget(
   let kind = (res.kind || 'text').toLowerCase();
   if (!rawText && !rawMd) return '';
 
+  // Only strip math/code delimiters for genuine single-line <input> fields or Memory/InfoVault slots.
+  // Any <textarea> (including main KB editor, chat, comments, quiz) or contentEditable ALWAYS preserves full Logos Markdown!
   const isSingleLineInput =
     targetEl instanceof HTMLInputElement ||
     area === 'memory' ||
-    area === 'infovault' ||
-    area === 'general';
+    area === 'infovault';
 
-  // In single-line inputs (search, quiz short input, calculator, InfoVault), emit clean un-fenced text/LaTeX
   if (isSingleLineInput && area !== 'assistant' && area !== 'editor' && area !== 'teaching') {
-    return stripOuterMathOrFence(rawText);
+    return stripOuterMathOrFence(rawText || rawMd);
   }
 
   let before = '';
@@ -188,22 +281,26 @@ export function formatHandwritingForTarget(
     kind = 'diagram';
   } else if (requestedMode === 'formula') {
     kind = 'formula';
+  } else if (requestedMode === 'code') {
+    kind = 'code';
+  } else if (DIAGRAM_FENCE_RE.test(rawMd) && !rawMd.replace(DIAGRAM_FENCE_RE, '').trim()) {
+    kind = 'diagram';
   } else if (kind === 'text' && looksLikeCodeSnippet(rawMd)) {
     kind = 'code';
-  } else if (kind === 'text' && looksLikeFormula(rawText)) {
+  } else if ((kind === 'text' || kind === 'mixed') && !rawMd.includes('```') && looksLikeFormula(rawMd)) {
     kind = 'formula';
-  } else if (kind === 'mixed' && !rawMd.includes('$') && !rawMd.includes('```') && looksLikeFormula(rawText)) {
+  } else if ((kind === 'text' || kind === 'mixed') && !rawMd.includes('$') && !rawMd.includes('```') && looksLikeFormula(rawText)) {
     kind = 'formula';
   }
 
   if (kind === 'formula') {
-    const inner = stripOuterMathOrFence(rawText);
+    const inner = stripOuterMathOrFence(rawText || rawMd);
     if (!inner) return '';
     if (insideMath) return inner;
     const isBlock =
       inner.includes('\n') ||
-      /\\begin\{|\\int|\\sum|\\prod|\\lim|\\matrix|\\cases|\\\\/.test(inner) ||
-      (atLineStart && inner.length > 22);
+      /\\begin\{|\\int|\\sum|\\prod|\\lim|\\matrix|\\cases|\\frac|\\\\/.test(inner) ||
+      atLineStart;
     if (isBlock) {
       return `${blockLead}$$\n${inner}\n$$\n\n`;
     }
@@ -214,33 +311,29 @@ export function formatHandwritingForTarget(
     if (rawMd.includes('```')) {
       return `${blockLead}${rawMd}\n\n`;
     }
-    const lang = detectCodeLanguage(rawText);
-    return `${blockLead}\`\`\`${lang}\n${rawText}\n\`\`\`\n\n`;
+    const body = stripOuterMathOrFence(rawText || rawMd);
+    const lang = detectCodeLanguage(body);
+    return `${blockLead}\`\`\`${lang}\n${body}\n\`\`\`\n\n`;
   }
 
   if (kind === 'diagram') {
-    if (rawMd.includes('```')) {
+    if (DIAGRAM_FENCE_RE.test(rawMd)) {
       return `${blockLead}${rawMd}\n\n`;
     }
-    const langTag = /<svg/i.test(rawMd)
-      ? 'svg'
-      : /^(flowchart|graph|sequenceDiagram|classDiagram|stateDiagram|erDiagram)\b/m.test(rawMd)
-        ? 'mermaid'
-        : /->|--/.test(rawMd) && !/\bx\s*\^|\bsin\(|\bcos\(/.test(rawMd)
-          ? 'd2'
-          : /\b(plot|curve|axis|function)\b/i.test(rawMd)
-            ? 'mathplot'
-            : 'mermaid';
-    return `${blockLead}\`\`\`${langTag}\n${rawMd}\n\`\`\`\n\n`;
+    if (DIAGRAM_FENCE_RE.test(rawText)) {
+      return `${blockLead}${rawText}\n\n`;
+    }
+    const body = stripOuterMathOrFence(rawMd || rawText);
+    const langTag = detectDiagramLanguage(body);
+    return `${blockLead}\`\`\`${langTag}\n${body}\n\`\`\`\n\n`;
   }
 
-  if (kind === 'mixed') {
-    const lead = rawMd.includes('\n') || rawMd.includes('```') || rawMd.includes('$$') ? blockLead : '';
-    return `${lead}${rawMd}`;
+  const typeset = autoTypesetMixedMarkdown(rawMd);
+  if (kind === 'mixed' || typeset.includes('\n') || typeset.includes('```') || typeset.includes('$$')) {
+    const lead = typeset.includes('\n') || typeset.includes('```') || typeset.includes('$$') ? blockLead : '';
+    return `${lead}${typeset}${typeset.includes('```') || typeset.endsWith('$$') ? '\n\n' : typeset.includes('\n') ? '\n' : ''}`;
   }
-
-  // Plain multi-line text
-  return rawMd.includes('\n') ? `${blockLead}${rawMd}\n` : rawMd;
+  return typeset;
 }
 
 export const HandwritingPadIME: React.FC<Props> = ({
@@ -528,10 +621,12 @@ export const HandwritingPadIME: React.FC<Props> = ({
               {lastResult.engine === 'vision_llm' && <Sparkles size={11} />}
               <span>
                 {lastResult.engine === 'vision_llm'
-                ? tx('视觉识别', 'Vision')
-                : lastResult.engine === 'image_to_diagram'
-                  ? tx('绘图逆向', 'Diagram')
-                  : tx('本地 OCR', 'Local OCR')}
+                  ? tx('视觉识别', 'Vision')
+                  : lastResult.engine === 'image_to_diagram'
+                    ? tx('绘图逆向', 'Diagram')
+                    : lastResult.engine === 'local_latex_ocr'
+                      ? tx('公式识别', 'LaTeX OCR')
+                      : tx('本地 OCR', 'Local OCR')}
                 {' · '}
               </span>
               <code className="mono">{lastResult.text.replace(/\n/g, ' ↵ ')}</code>

@@ -192,6 +192,7 @@ export const ShareCommentsSection: React.FC<ShareCommentsSectionProps> = ({
           {composerTab === 'write' ? (
             <textarea
               className="share-comment-input"
+              data-ime-area="editor"
               rows={4}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}

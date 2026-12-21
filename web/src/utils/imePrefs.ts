@@ -168,7 +168,7 @@ export function detectIMEArea(el: HTMLElement | null): IMEAreaKey {
   ) {
     return explicit;
   }
-  if (el.closest('.kb-editor, .kb-editor-pane, .visual-md-editor, .ProseMirror, .md-textarea')) return 'editor';
+  if (el.closest('.kb-editor-root, .kb-editor, .kb-editor-pane, .kb-doc-pane, .kb-split, .editor-area, .visual-md-editor, .ProseMirror, .md-textarea, .share-comment-form')) return 'editor';
   if (el.closest('.chat-pane, .chat-composer, .chat-input-wrap')) return 'assistant';
   if (el.closest('.quiz-panel, .quiz-workbench, .quiz-card')) return 'quiz';
   if (el.closest('.teaching-panel, .teaching-workbench, .teaching-chat-composer')) return 'teaching';

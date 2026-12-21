@@ -500,21 +500,11 @@ circle (150,150) 42 : O
 	if err := json.Unmarshal(raw, &oai); err != nil || len(oai.Choices) == 0 {
 		return "", "", fmt.Errorf("empty llm output")
 	}
-	txt := strings.TrimSpace(oai.Choices[0].Message.Content)
-	txt = strings.TrimPrefix(txt, "```json")
-	txt = strings.TrimPrefix(txt, "```")
-	txt = strings.TrimSuffix(txt, "```")
-	txt = strings.TrimSpace(txt)
-	if i := strings.Index(txt, "{"); i >= 0 {
-		if j := strings.LastIndex(txt, "}"); j > i {
-			txt = txt[i : j+1]
-		}
-	}
 	var parsed struct {
 		Engine string `json:"engine"`
 		Code   string `json:"code"`
 	}
-	if err := json.Unmarshal([]byte(txt), &parsed); err != nil {
+	if err := json.Unmarshal([]byte(ExtractJSONObject(oai.Choices[0].Message.Content)), &parsed); err != nil {
 		return "", "", err
 	}
 	eng := strings.ToLower(strings.TrimSpace(parsed.Engine))
@@ -534,6 +524,7 @@ func ModelSupportsVision(model string) bool {
 	if low == "" {
 		return false
 	}
+	// Normalize vision tokens and skip known text-only families
 	visionTokens := []string{
 		"-vl", "_vl", "vl-", "-vision", "_vision", "vision", "multimodal",
 		"pixtral", "llava", "minicpm-v", "internvl",
@@ -544,7 +535,7 @@ func ModelSupportsVision(model string) bool {
 		"gpt-4o", "chatgpt-4o", "gpt-4.1", "gpt-4.5", "gpt-5", "gpt-4-turbo",
 		"o3", "o4",
 		"claude-3", "claude-4", "claude-sonnet-4", "claude-opus-4", "claude-haiku-4",
-		"gemini-1.5", "gemini-2", "gemini-3",
+		"gemini-", "llama-4", "gemma-3", "step-1o", "step-1v",
 	}
 	for _, tok := range visionTokens {
 		if strings.Contains(low, tok) {
@@ -558,6 +549,58 @@ func ModelSupportsVision(model string) bool {
 		return true
 	}
 	return false
+}
+
+// IsKnownTextOnlyModel reports whether a model ID is unmistakably text-only (no vision input).
+func IsKnownTextOnlyModel(model string) bool {
+	low := strings.ToLower(strings.TrimSpace(model))
+	if low == "" || ModelSupportsVision(low) {
+		return false
+	}
+	textOnly := []string{
+		"deepseek-chat", "deepseek-reasoner", "deepseek-coder", "deepseek-v3", "deepseek-r1",
+		"qwen-turbo", "qwen-plus", "qwen-max", "qwen-long",
+		"glm-4-flash", "glm-4-air", "glm-4-plus",
+		"llama-3.1", "llama-3.3", "mistral-small", "mistral-large",
+	}
+	for _, tok := range textOnly {
+		if strings.Contains(low, tok) {
+			return true
+		}
+	}
+	return false
+}
+
+// ExtractJSONObject extracts the outermost JSON object from raw LLM text (ignoring markdown fences or preamble).
+func ExtractJSONObject(raw string) string {
+	txt := strings.TrimSpace(raw)
+	if idx := strings.Index(txt, "```"); idx >= 0 {
+		sub := txt[idx:]
+		if nl := strings.Index(sub, "\n"); nl >= 0 {
+			inner := sub[nl+1:]
+			if end := strings.Index(inner, "```"); end >= 0 {
+				cand := strings.TrimSpace(inner[:end])
+				if strings.HasPrefix(cand, "{") && strings.HasSuffix(cand, "}") {
+					return cand
+				}
+			}
+		}
+	}
+	txt = strings.TrimPrefix(txt, "```json")
+	txt = strings.TrimPrefix(txt, "```")
+	txt = strings.TrimSuffix(txt, "```")
+	txt = strings.TrimSpace(txt)
+	if i := strings.Index(txt, "{"); i >= 0 {
+		if j := strings.LastIndex(txt, "}"); j > i {
+			return strings.TrimSpace(txt[i : j+1])
+		}
+	}
+	return txt
+}
+
+// BuildVisionDiagramSpecPrompt returns Logos's canonical scientific diagram Vision prompt.
+func BuildVisionDiagramSpecPrompt(targetEngine, hints string) string {
+	return buildVisionDiagramSpecPrompt(targetEngine, hints)
 }
 
 // EncodeImageAsDataURI reads an image file (<= 10MB) and returns an RFC 2397 data URI.
@@ -709,22 +752,12 @@ func (t *ImageToDiagramTool) callVisionJSON(
 	if err := json.Unmarshal(raw, &oai); err != nil || len(oai.Choices) == 0 {
 		return "", "", "", fmt.Errorf("视觉模型返回空内容")
 	}
-	txt := strings.TrimSpace(oai.Choices[0].Message.Content)
-	txt = strings.TrimPrefix(txt, "```json")
-	txt = strings.TrimPrefix(txt, "```")
-	txt = strings.TrimSuffix(txt, "```")
-	txt = strings.TrimSpace(txt)
-	if i := strings.Index(txt, "{"); i >= 0 {
-		if j := strings.LastIndex(txt, "}"); j > i {
-			txt = txt[i : j+1]
-		}
-	}
 	var parsed struct {
 		Engine string `json:"engine"`
 		Title  string `json:"title"`
 		Code   string `json:"code"`
 	}
-	if err := json.Unmarshal([]byte(txt), &parsed); err != nil {
+	if err := json.Unmarshal([]byte(ExtractJSONObject(oai.Choices[0].Message.Content)), &parsed); err != nil {
 		return "", "", "", fmt.Errorf("视觉模型输出 JSON 解析失败: %w", err)
 	}
 	eng := strings.ToLower(strings.TrimSpace(parsed.Engine))

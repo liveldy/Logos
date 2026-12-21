@@ -2262,6 +2262,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             pluginProps={{
               ownerKey,
               cloudUser,
+              isMobileDevice,
               onSendToAssistant,
               onCreateDocFromTool,
               onOpenResume: workbenchTools.resume ? () => onTabChange('resume') : undefined,

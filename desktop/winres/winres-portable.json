@@ -14,7 +14,7 @@
       "0409": {
         "identity": {
           "name": "Logos.Portable",
-          "version": "1.4.6.0"
+          "version": "1.4.7.0"
         },
         "description": "Logos Portable — 免安装离线知识库与本地智能助手桌面版",
         "minimum-os": "win7",
@@ -28,8 +28,8 @@
     "#1": {
       "0000": {
         "fixed": {
-          "file_version": "1.4.6.0",
-          "product_version": "1.4.6.0"
+          "file_version": "1.4.7.0",
+          "product_version": "1.4.7.0"
         },
         "info": {
           "0409": {

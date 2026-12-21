@@ -36,7 +36,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { api, loadFeatureModelRoutesPrefs, loadModelLibraryPrefs, saveDataUrlToDevice, saveTextToDevice } from '../api';
+import { api, isMobileViewportOrDevice, loadFeatureModelRoutesPrefs, loadModelLibraryPrefs, saveDataUrlToDevice, saveTextToDevice } from '../api';
 import { getDefaultProfileFromList } from '../utils/modelLibrary';
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { useI18n } from '../i18n';
@@ -69,6 +69,7 @@ import { ImageScanCropModal } from './ImageScanCropModal';
 interface Props {
   ownerKey?: string;
   cloudUser?: CloudUser | null;
+  isMobileDevice?: boolean;
   onSendToAssistant?: (prompt: string) => void;
   onCreateDocFromTool?: (title: string, markdown: string) => Promise<boolean | void> | boolean | void;
   onOpenResume?: () => void;
@@ -178,6 +179,7 @@ function triggerDownload(_url: string, _filename: string) {
 export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
   ownerKey = 'guest',
   cloudUser,
+  isMobileDevice,
   onSendToAssistant,
   onCreateDocFromTool,
   onOpenResume,
@@ -185,6 +187,8 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
   const { tx } = useI18n();
   const dialog = useDialog();
   const useServerVault = !IS_PORTABLE_EDITION && Boolean(cloudUser);
+  const isDesktopAppHost = typeof window !== 'undefined' && Boolean((window as any)?.go?.main?.App);
+  const showCameraScanButton = !isDesktopAppHost && (isMobileDevice ?? isMobileViewportOrDevice());
 
   const [mode, setMode] = useState<'browse' | 'edit'>('browse');
   const [data, setData] = useState<InfoVaultData>(() => loadLocalInfoVault(ownerKey));
@@ -1209,10 +1213,12 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
                             <ImagePlus size={15} />
                             <span>{tx('选择图片', 'Pick Image')}</span>
                           </button>
-                          <button type="button" className="infovault-att-add" onClick={() => setScanModal({ secId: activeSection.id, itemId: it.id, initialUrl: null, startCamera: true })}>
-                            <Camera size={15} />
-                            <span>{tx('拍摄扫描', 'Scan')}</span>
-                          </button>
+                          {showCameraScanButton && (
+                            <button type="button" className="infovault-att-add" onClick={() => setScanModal({ secId: activeSection.id, itemId: it.id, initialUrl: null, startCamera: true })}>
+                              <Camera size={15} />
+                              <span>{tx('拍摄扫描', 'Scan')}</span>
+                            </button>
+                          )}
                         </>
                       )}
                     </div>

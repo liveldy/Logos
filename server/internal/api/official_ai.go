@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
 	"logos-server/internal/ai"
 	"logos-server/internal/auth"
+	"logos-server/internal/tools"
 )
 
 const OfficialProfileID = "official"
@@ -209,72 +211,415 @@ func stripCodeFenceWrapper(s string) string {
 	return strings.TrimSpace(t)
 }
 
-func (s *Server) tryVisionHandwritingRecognize(ctx context.Context, r *http.Request, imageDataURL, mode, profileID, model, provider, baseURL, apiKey, contextHint string) (*handwritingRecognizeResult, bool, error) {
-	uid := auth.UserIDFromContext(r.Context())
-	if s.authSvc == nil {
-		return nil, false, nil
+func stripOuterMathOrFence(s string) string {
+	t := stripCodeFenceWrapper(s)
+	if strings.HasPrefix(t, "$$") && strings.HasSuffix(t, "$$") && len(t) >= 4 {
+		t = strings.TrimSpace(t[2 : len(t)-2])
+	} else if strings.HasPrefix(t, "$") && strings.HasSuffix(t, "$") && len(t) >= 2 && !strings.Contains(t[1:len(t)-1], "$") {
+		t = strings.TrimSpace(t[1 : len(t)-1])
 	}
-	usedOfficial := false
-	var llm auth.ResolvedLLM
+	return strings.TrimSpace(t)
+}
 
+var (
+	reDiagFence = regexp.MustCompile("(?is)```\\s*(mermaid|d2|svg|mathplot|plot3d|vectorfield|geometry|mechanics|circuit|chemistry|sfg|block|wavedrom|vega-lite|geology|draw)\\b[\\s\\S]*?```")
+	reDiagProse = regexp.MustCompile(`(图中(画|绘|包含|显示|展示|有|是|为)|手绘(了|出|的)|草图(显示|中|为|是)|示意图|图示如下|流程图如下|方框.{0,12}箭头|箭头.{0,12}连接|包含.{0,8}(方框|矩形|圆|节点|箭头)|这是一个.{0,16}(图|框|流程|电路|几何|草图)|the image shows|this diagram shows|flowchart containing)`)
+	reCJK       = regexp.MustCompile(`[\p{Han}]`)
+	reLatexCmd  = regexp.MustCompile(`\\(frac|dfrac|tfrac|int|iint|oint|sum|prod|lim|sqrt|alpha|beta|gamma|delta|epsilon|varepsilon|theta|lambda|mu|nu|xi|pi|rho|sigma|tau|phi|varphi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Phi|Psi|Omega|partial|nabla|infty|approx|neq|leq|geq|le|ge|ll|gg|cdot|times|div|pm|mp|in|notin|subset|subseteq|cup|cap|forall|exists|rightarrow|leftarrow|Rightarrow|Leftrightarrow|to|mapsto|left|right|begin|end|vec|hat|bar|overline|underline|tilde|sin|cos|tan|cot|sec|csc|log|ln|exp|max|min|det|rank|tr|dim)\b`)
+	reCodeStart = regexp.MustCompile(`(?m)^\s*(def|class|func|function|const|let|var|import|from\s+\w+\s+import|#include|package|public\s+class|private\s+|SELECT\s+|INSERT\s+INTO|UPDATE\s+|DELETE\s+FROM|CREATE\s+TABLE)\b`)
+	reURLOrMail = regexp.MustCompile(`(?i)^(https?://|www\.|[\w.+-]+@)`)
+	reDateOnly  = regexp.MustCompile(`^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}$`)
+	reBullet    = regexp.MustCompile(`^(\s*)[•·▪◦●]\s*`)
+	reCNNum     = regexp.MustCompile(`^(\s*)(\d+)[、．]\s*`)
+	reCNParen   = regexp.MustCompile(`^(\s*)[(（](\d+)[)）]\s*`)
+	reInlineLtx = regexp.MustCompile(`\\[a-zA-Z]+(?:\{[^{}]*\}|\^\{[^{}]*\}|_\{[^{}]*\}|[_\^][A-Za-z0-9])*`)
+)
+
+func isValidDiagramEngineName(eng string) string {
+	switch strings.ToLower(strings.TrimSpace(eng)) {
+	case "circuit":
+		return "mechanics"
+	case "mermaid", "d2", "svg", "mathplot", "plot3d", "vectorfield", "geometry", "mechanics", "chemistry", "sfg", "block", "wavedrom", "vega-lite", "geology", "draw":
+		return strings.ToLower(strings.TrimSpace(eng))
+	default:
+		return ""
+	}
+}
+
+// detectDiagramFenceOrDSL checks if s contains a real renderable Logos scientific diagram block or raw DSL,
+// rejecting plain prose descriptions.
+func detectDiagramFenceOrDSL(s string) (engine string, fenced string, ok bool) {
+	t := strings.TrimSpace(s)
+	if t == "" {
+		return "", "", false
+	}
+	if m := reDiagFence.FindStringSubmatch(t); len(m) >= 2 {
+		eng := isValidDiagramEngineName(m[1])
+		block := strings.TrimSpace(m[0])
+		// Reject degenerate prose mistakenly wrapped in a mermaid/d2 fence
+		inner := stripCodeFenceWrapper(block)
+		if inner == "" {
+			return "", "", false
+		}
+		if eng == "mermaid" && !regexp.MustCompile(`(?im)\b(flowchart|graph|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|mindmap|gitGraph|journey|timeline)\b`).MatchString(inner) {
+			return "", "", false
+		}
+		if eng == "d2" && !strings.Contains(inner, "->") && !strings.Contains(inner, "<-") && !strings.Contains(inner, "--") && !strings.Contains(inner, ":") {
+			return "", "", false
+		}
+		if eng == "svg" && !strings.Contains(strings.ToLower(inner), "<svg") {
+			return "", "", false
+		}
+		return eng, block, true
+	}
+	low := strings.ToLower(t)
+	if strings.Contains(low, "<svg") && strings.Contains(low, "</svg>") {
+		start := strings.Index(low, "<svg")
+		end := strings.LastIndex(low, "</svg>") + len("</svg>")
+		if end > start {
+			return "svg", "```svg\n" + strings.TrimSpace(t[start:end]) + "\n```", true
+		}
+	}
+	// Detect unfenced Logos DSL
+	if regexp.MustCompile(`(?im)^\s*(flowchart|graph)\s+(LR|RL|TD|TB|BT)\b|^\s*(sequenceDiagram|classDiagram|stateDiagram|erDiagram)\b`).MatchString(t) {
+		return "mermaid", "```mermaid\n" + t + "\n```", true
+	}
+	if regexp.MustCompile(`(?im)^\s*nodes\s*:`).MatchString(t) && strings.Contains(t, "->") {
+		return "sfg", "```sfg\n" + t + "\n```", true
+	}
+	if regexp.MustCompile(`(?im)@\(\s*-?\d+\s*,\s*-?\d+\s*\)`).MatchString(t) && strings.Contains(t, "->") {
+		return "block", "```block\n" + t + "\n```", true
+	}
+	if regexp.MustCompile(`(?im)^\s*grid\s+\d+\s+\d+\b`).MatchString(t) && regexp.MustCompile(`(?im)^\s*(point|triangle|circle|segment)\b`).MatchString(t) {
+		return "geometry", "```geometry\n" + t + "\n```", true
+	}
+	if regexp.MustCompile(`(?im)^\s*canvas\s+\d+\s+\d+\b`).MatchString(t) && regexp.MustCompile(`(?im)^\s*(pen|polyline|polygon|line|arrow|rect|circle|ellipse|triangle|diamond|star|text)\b`).MatchString(t) {
+		return "draw", "```draw\n" + t + "\n```", true
+	}
+	if regexp.MustCompile(`(?im)^\s*(rbox|resistor|inductor|capacitor|diode|opamp|voltage|ac_source|current|dep_source|terminal|spring|damper|mass|ceiling|ground)\b`).MatchString(t) && (strings.Contains(t, "(") && strings.Contains(t, ")")) {
+		return "mechanics", "```mechanics\n" + t + "\n```", true
+	}
+	if regexp.MustCompile(`(?im)^\s*(beaker|flask|round_flask|test_tube|burette|burner|water_bath|gas_jar|stand|clamp|condenser|chem_eq)\b`).MatchString(t) && strings.Contains(t, "(") {
+		return "chemistry", "```chemistry\n" + t + "\n```", true
+	}
+	if strings.HasPrefix(t, "{") && strings.HasSuffix(t, "}") {
+		if strings.Contains(low, `"xdomain"`) && strings.Contains(low, `"data"`) {
+			return "mathplot", "```mathplot\n" + t + "\n```", true
+		}
+		if strings.Contains(low, `"vector_field"`) {
+			return "vectorfield", "```vectorfield\n" + t + "\n```", true
+		}
+		if strings.Contains(low, `"kind"`) && strings.Contains(low, `"3d"`) {
+			return "plot3d", "```plot3d\n" + t + "\n```", true
+		}
+		if strings.Contains(low, `"signal"`) && strings.Contains(low, `"wave"`) {
+			return "wavedrom", "```wavedrom\n" + t + "\n```", true
+		}
+		if strings.Contains(low, `"encoding"`) && strings.Contains(low, `"mark"`) {
+			return "vega-lite", "```vega-lite\n" + t + "\n```", true
+		}
+	}
+	return "", "", false
+}
+
+func looksLikeDiagramProse(s string) bool {
+	t := strings.TrimSpace(s)
+	if t == "" || strings.Contains(t, "```") || strings.Contains(strings.ToLower(t), "<svg") {
+		return false
+	}
+	return reDiagProse.MatchString(t)
+}
+
+func detectServerCodeLang(s string) string {
+	t := strings.TrimSpace(s)
+	switch {
+	case regexp.MustCompile(`(?m)^\s*def\s+\w+\s*\(|^\s*from\s+\w+\s+import\b|\bprint\s*\(`).MatchString(t):
+		return "python"
+	case regexp.MustCompile(`(?m)^\s*#include\s*<|std::`).MatchString(t):
+		return "cpp"
+	case regexp.MustCompile(`(?m)^\s*package\s+\w+|^\s*func\s+\w+\s*\(|fmt\.Print`).MatchString(t):
+		return "go"
+	case regexp.MustCompile(`(?m)^\s*public\s+class\s+|System\.out\.print`).MatchString(t):
+		return "java"
+	case regexp.MustCompile(`(?m)\bconsole\.(log|error|warn)\s*\(|^\s*(export\s+)?(const|let|var|async\s+function|function)\s+|=>`).MatchString(t):
+		return "javascript"
+	case regexp.MustCompile(`(?im)^\s*(SELECT|INSERT|UPDATE|DELETE|CREATE\s+TABLE)\b`).MatchString(t):
+		return "sql"
+	default:
+		return ""
+	}
+}
+
+func looksLikeServerCode(s string) bool {
+	t := strings.TrimSpace(s)
+	if t == "" || strings.Contains(t, "```") {
+		return false
+	}
+	if reCodeStart.MatchString(t) {
+		return true
+	}
+	if strings.Contains(t, "\n") && regexp.MustCompile(`(?m)[{};]\s*$`).MatchString(t) && len(reCJK.FindAllString(t, -1)) < 4 {
+		return true
+	}
+	return false
+}
+
+func looksLikeServerFormulaLine(s string) bool {
+	t := strings.TrimSpace(s)
+	if t == "" || strings.Contains(t, "```") || strings.Contains(t, "$") {
+		return false
+	}
+	if reURLOrMail.MatchString(t) || reDateOnly.MatchString(t) || reCodeStart.MatchString(t) {
+		return false
+	}
+	cjk := len(reCJK.FindAllString(t, -1))
+	if reLatexCmd.MatchString(t) {
+		return cjk <= 2
+	}
+	if cjk > 0 || len(t) > 120 {
+		return false
+	}
+	if regexp.MustCompile(`^[#>\-*]|\d+\.\s`).MatchString(t) {
+		return false
+	}
+	if regexp.MustCompile(`[=<>≤≥≠≈∫∑∏√∞±×÷^_∂∇α-ωΑ-Ω]`).MatchString(t) && regexp.MustCompile(`[A-Za-z0-9]`).MatchString(t) {
+		return true
+	}
+	if regexp.MustCompile(`^[A-Za-z0-9()+\-*/.,\s]{2,64}$`).MatchString(t) &&
+		regexp.MustCompile(`[+\-*/]`).MatchString(t) &&
+		regexp.MustCompile(`[A-Za-z]`).MatchString(t) &&
+		!regexp.MustCompile(`^[A-Za-z]+(\s+[A-Za-z]+)+$`).MatchString(t) {
+		// e.g. "2x + 3y", "a + b", "sin(x) + cos(x)", NOT "hello world"
+		if regexp.MustCompile(`[A-Za-z]+-[A-Za-z]+`).MatchString(t) && !strings.ContainsAny(t, "+*/0123456789") {
+			return false
+		}
+		return true
+	}
+	if regexp.MustCompile(`^[fghyFuUvV]\s*\(\s*[A-Za-z0-9,\s]+\s*\)$`).MatchString(t) {
+		return true
+	}
+	return false
+}
+
+func looksLikeWholeFormula(s string) bool {
+	t := stripOuterMathOrFence(s)
+	if t == "" || strings.Contains(s, "```") {
+		return false
+	}
+	if reCJK.MatchString(t) {
+		cjk := len(reCJK.FindAllString(t, -1))
+		if cjk >= 3 || !reLatexCmd.MatchString(t) {
+			return false
+		}
+	}
+	lines := strings.Split(t, "\n")
+	if len(lines) == 1 {
+		return looksLikeServerFormulaLine(t)
+	}
+	mathLines := 0
+	nonEmpty := 0
+	for _, ln := range lines {
+		ln = strings.TrimSpace(ln)
+		if ln == "" {
+			continue
+		}
+		nonEmpty++
+		if looksLikeServerFormulaLine(ln) || strings.Contains(ln, `\\`) || strings.Contains(ln, `&`) {
+			mathLines++
+		}
+	}
+	return nonEmpty > 0 && mathLines == nonEmpty
+}
+
+func autoTypesetMarkdown(raw string) string {
+	s := strings.ReplaceAll(strings.ReplaceAll(raw, "\r\n", "\n"), "\r", "\n")
+	lines := strings.Split(s, "\n")
+	out := make([]string, 0, len(lines)+4)
+	inFence := false
+	inDisplayMath := false
+	for _, rawLine := range lines {
+		trim := strings.TrimSpace(rawLine)
+		if strings.HasPrefix(trim, "```") || strings.HasPrefix(trim, "~~~") {
+			inFence = !inFence
+			out = append(out, rawLine)
+			continue
+		}
+		if inFence {
+			out = append(out, rawLine)
+			continue
+		}
+		if trim == "$$" {
+			inDisplayMath = !inDisplayMath
+			out = append(out, trim)
+			continue
+		}
+		if inDisplayMath {
+			out = append(out, rawLine)
+			continue
+		}
+		if trim == "" {
+			if len(out) > 0 && out[len(out)-1] != "" {
+				out = append(out, "")
+			}
+			continue
+		}
+		// Already wrapped math line
+		if (strings.HasPrefix(trim, "$$") && strings.HasSuffix(trim, "$$")) ||
+			(strings.HasPrefix(trim, "$") && strings.HasSuffix(trim, "$") && len(trim) >= 2) {
+			out = append(out, trim)
+			continue
+		}
+		// Normalize bullet / numbered list markers
+		line := reBullet.ReplaceAllString(rawLine, "${1}- ")
+		line = reCNNum.ReplaceAllString(line, "${1}${2}. ")
+		line = reCNParen.ReplaceAllString(line, "${1}${2}. ")
+		trimNorm := strings.TrimSpace(line)
+
+		if looksLikeServerFormulaLine(trimNorm) {
+			if len(out) > 0 && out[len(out)-1] != "" {
+				out = append(out, "")
+			}
+			out = append(out, "$$", trimNorm, "$$", "")
+			continue
+		}
+		// Wrap bare inline LaTeX commands in prose lines if the line has no $ delimiters
+		if !strings.Contains(line, "$") && reLatexCmd.MatchString(line) {
+			line = reInlineLtx.ReplaceAllStringFunc(line, func(tok string) string {
+				return "$" + tok + "$"
+			})
+		}
+		out = append(out, strings.TrimRight(line, " \t"))
+	}
+	res := strings.TrimSpace(strings.Join(out, "\n"))
+	res = regexp.MustCompile(`\n{3,}`).ReplaceAllString(res, "\n\n")
+	return res
+}
+
+func normalizeHandwritingResult(res *handwritingRecognizeResult, mode string) *handwritingRecognizeResult {
+	if res == nil {
+		return nil
+	}
+	rawText := strings.TrimSpace(res.Text)
+	rawMd := strings.TrimSpace(res.Markdown)
+	if rawText == "" && rawMd == "" {
+		return res
+	}
+	if rawMd == "" {
+		rawMd = rawText
+	}
+	if rawText == "" {
+		rawText = rawMd
+	}
+	kind := strings.ToLower(strings.TrimSpace(res.Kind))
+	if mode == "formula" {
+		kind = "formula"
+	} else if mode == "code" {
+		kind = "code"
+	} else if mode == "diagram" {
+		kind = "diagram"
+	}
+
+	if kind == "diagram" {
+		if eng, fenced, ok := detectDiagramFenceOrDSL(rawMd); ok {
+			res.Kind = "diagram"
+			res.Markdown = fenced
+			res.Text = fenced
+			if res.Note == "" {
+				res.Note = "已生成 Logos 科学绘图代码（" + eng + "）"
+			}
+			return res
+		}
+		if eng, fenced, ok := detectDiagramFenceOrDSL(rawText); ok {
+			res.Kind = "diagram"
+			res.Markdown = fenced
+			res.Text = fenced
+			if res.Note == "" {
+				res.Note = "已生成 Logos 科学绘图代码（" + eng + "）"
+			}
+			return res
+		}
+		// Leave untouched so caller triggers diagram spec pass / local /image_to_diagram fallback
+		res.Kind = "diagram"
+		return res
+	}
+
+	// Even in auto/text/mixed mode, promote valid diagram blocks/DSL cleanly
+	if eng, fenced, ok := detectDiagramFenceOrDSL(rawMd); ok && (mode == "auto" || strings.HasPrefix(rawMd, "```")) {
+		if !strings.Contains(rawMd, "\n\n") || strings.TrimSpace(reDiagFence.ReplaceAllString(rawMd, "")) == "" {
+			res.Kind = "diagram"
+			res.Markdown = fenced
+			res.Text = fenced
+			if res.Note == "" {
+				res.Note = "已识别为科学绘图代码（" + eng + "）"
+			}
+			return res
+		}
+	}
+
+	if kind == "formula" || ((kind == "text" || kind == "mixed" || kind == "") && looksLikeWholeFormula(rawText)) {
+		inner := stripOuterMathOrFence(rawText)
+		if inner == "" {
+			inner = stripOuterMathOrFence(rawMd)
+		}
+		res.Kind = "formula"
+		res.Text = inner
+		res.Markdown = "$$\n" + inner + "\n$$"
+		return res
+	}
+
+	if kind == "code" || ((kind == "text" || kind == "") && looksLikeServerCode(rawMd)) {
+		res.Kind = "code"
+		if strings.Contains(rawMd, "```") {
+			res.Text = stripCodeFenceWrapper(rawMd)
+			res.Markdown = rawMd
+			return res
+		}
+		codeBody := stripCodeFenceWrapper(rawText)
+		lang := detectServerCodeLang(codeBody)
+		res.Text = codeBody
+		res.Markdown = "```" + lang + "\n" + codeBody + "\n```"
+		return res
+	}
+
+	// Smart text / mixed layout normalization
+	formatted := autoTypesetMarkdown(rawMd)
+	res.Markdown = formatted
+	if kind == "" {
+		kind = "text"
+	}
+	if strings.Contains(formatted, "$$") || strings.Contains(formatted, "$") || strings.Contains(formatted, "```") {
+		kind = "mixed"
+	}
+	res.Kind = kind
+	return res
+}
+
+func (s *Server) resolveVisionLLMForHandwriting(uid, profileID, model, provider, baseURL, apiKey string) (auth.ResolvedLLM, bool, error) {
+	if s.authSvc == nil {
+		return auth.ResolvedLLM{}, false, nil
+	}
 	if strings.EqualFold(strings.TrimSpace(profileID), OfficialProfileID) {
 		off, _, err := s.resolveOfficialLLMForUser(uid, model, "off")
 		if err != nil {
-			return nil, true, err
+			return auth.ResolvedLLM{}, true, err
 		}
-		llm = off
-		usedOfficial = true
-	} else {
-		// 1) Respect explicit caller profile/key, else try user's configured diagram_vision -> default profile
-		llm = s.resolveLLMWithFields(uid, profileID, provider, baseURL, apiKey, model, "off")
-		// 2) If user has no usable key/model configured, fall back to Holos Official AI if enabled & quota > 0
-		if strings.TrimSpace(llm.APIKey) == "" || strings.TrimSpace(llm.BaseURL) == "" || strings.TrimSpace(llm.Model) == "" {
-			if off, isOff, err := s.resolveOfficialLLMForUser(uid, "", "off"); isOff && err == nil {
-				llm = off
-				usedOfficial = true
-			}
+		return off, true, nil
+	}
+	llm := s.resolveLLMWithFields(uid, profileID, provider, baseURL, apiKey, model, "off")
+	usable := strings.TrimSpace(llm.BaseURL) != "" && strings.TrimSpace(llm.Model) != "" &&
+		(strings.TrimSpace(llm.APIKey) != "" || strings.EqualFold(llm.Provider, "ollama"))
+	if !usable || tools.IsKnownTextOnlyModel(llm.Model) {
+		if off, isOff, err := s.resolveOfficialLLMForUser(uid, "", "off"); isOff && err == nil && !tools.IsKnownTextOnlyModel(off.Model) {
+			return off, true, nil
+		}
+		if usable && tools.IsKnownTextOnlyModel(llm.Model) {
+			return auth.ResolvedLLM{}, false, fmt.Errorf("当前模型 %s 为纯文本模型，不支持视觉识图", llm.Model)
 		}
 	}
+	return llm, false, nil
+}
 
-	if strings.TrimSpace(llm.BaseURL) == "" || strings.TrimSpace(llm.Model) == "" || (strings.TrimSpace(llm.APIKey) == "" && !strings.EqualFold(llm.Provider, "ollama")) {
-		return nil, false, nil
-	}
-
-	modeInstruction := "智能识别图片中的全部手写或手绘内容，精准区分中文/英文文字、数学公式、代码、表格与简图/流程图/几何图/电路图。"
-	switch mode {
-	case "text":
-		modeInstruction = "优先将图片识别为自然语言文字（中文/英文/数字），保留段落与列表换行，不要误判成 LaTeX 公式；只有非常明确的数学式子才用 $...$。"
-	case "formula":
-		modeInstruction = "优先识别为标准的 KaTeX/LaTeX 数学公式。text 字段只放纯净内部 LaTeX（不要外包 $$ 或 $，不要编造无意义符号），markdown 字段用 $$...$$ 或多行 align 规范排版。"
-	case "code":
-		modeInstruction = "识别为程序代码，保留缩进与换行。markdown 字段用带语言标识的 ```lang ... ``` 代码块包裹。"
-	case "diagram":
-		modeInstruction = "这是手绘简图/科学绘图。严禁输出文字描述或图文说明！必须严格按 Logos 科学绘图规范直接输出可渲染的代码块：流程图/架构图/时序图用 ```mermaid，框图/关系图用 ```d2，函数坐标图用 ```mathplot，欧氏几何图用 ```geometry，电路/物理图用 ```mechanics，其余任意手绘简图、草图或图形请按图中真实相对位置与形状直接输出忠实还原的 ```svg（内含完整 <svg viewBox=\"...\" xmlns=\"http://www.w3.org/2000/svg\">）。"
-	case "document":
-		modeInstruction = "这是一页完整的手写笔记文档。请忠实完整地识别全部内容并进行智能排版：合理使用 #/## 标题、无序/有序列表、表格、行内公式 $...$、块级公式 $$...$$、代码块 ```lang ... ``` 与手绘图表代码块 ```mermaid / ```d2 / ```svg，保持阅读顺序与段落结构。"
-	}
-
-	sysPrompt := "你是知明 Logos 的高精度手写识别与智能排版引擎。\n" +
-		"严格输出一个 JSON 对象，不要包含多余解释文字，结构如下：\n" +
-		"{\n" +
-		"  \"kind\": \"text | formula | code | diagram | mixed\",\n" +
-		"  \"text\": \"纯文本或不含外层$$/围栏的纯净LaTeX/代码（用于单行输入框或已在公式内时直接插入）\",\n" +
-		"  \"markdown\": \"智能排版后的完整 Logos Markdown（多行、保留段落/列表/标题、独立公式用 $$...$$ 块、行内公式用 $...$、代码用 ```lang ... ```、简图用 ```mermaid / ```d2 / ```svg）\"\n" +
-		"}\n" +
-		"规则：\n" +
-		"1. 绝对不要把普通中文或英文手写句子强行识别成 LaTeX 公式。\n" +
-		"2. 数学公式必须为合法 KaTeX 语法（\\frac{a}{b}、\\int_{a}^{b}、\\sum、\\sqrt{}、\\alpha 等），块级公式独占一行并前后空行用 $$ 包裹。\n" +
-		"3. 程序代码必须准确识别语言并保留缩进，用 ```python / ```cpp / ```java / ```go / ```js / ```sql 等代码块包裹且前后空行。\n" +
-		"4. 只要图片中有方框、箭头、圆、折线、坐标系、电路或流程简图（或 mode=diagram），必须识别为 kind=\"diagram\"，markdown 字段只能输出合法的 ```mermaid / ```d2 / ```mathplot / ```geometry / ```mechanics / ```svg 可渲染绘图代码块，严禁只输出文字说明！\n" +
-		"5. 任意数学表达式、方程式、分式、积分、求和、根式、上下标或希腊字母，在 mode=formula 或独立公式时必须识别为 kind=\"formula\"，markdown 字段使用 $$...$$（独立行）或 $...$（行内）包裹。\n" +
-		"6. 多行/混合内容时 kind 为 \"mixed\"，合理使用换行、段落空行、列表（- / 1.）与标题排版。\n" +
-		"7. 仅在图片完全空白时，text 与 markdown 才返回空字符串 \"\"。"
-
-	userText := modeInstruction
-	if strings.TrimSpace(contextHint) != "" {
-		userText += "\n当前输入位置提示：" + strings.TrimSpace(contextHint)
-	}
-
+func (s *Server) callHandwritingVisionChat(ctx context.Context, uid string, llm auth.ResolvedLLM, usedOfficial bool, sysPrompt, userText, imageDataURL string) (string, error) {
 	reqBody := map[string]any{
 		"model": llm.Model,
 		"messages": []map[string]any{
@@ -294,7 +639,7 @@ func (s *Server) tryVisionHandwritingRecognize(ctx context.Context, r *http.Requ
 	endpoint := strings.TrimRight(llm.BaseURL, "/") + "/chat/completions"
 	hreq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(rawReq))
 	if err != nil {
-		return nil, usedOfficial, err
+		return "", err
 	}
 	hreq.Header.Set("Content-Type", "application/json")
 	if strings.TrimSpace(llm.APIKey) != "" {
@@ -303,12 +648,12 @@ func (s *Server) tryVisionHandwritingRecognize(ctx context.Context, r *http.Requ
 	client := &http.Client{Timeout: 45 * time.Second}
 	resp, err := client.Do(hreq)
 	if err != nil {
-		return nil, usedOfficial, err
+		return "", err
 	}
 	defer resp.Body.Close()
 	rawResp, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, usedOfficial, fmt.Errorf("视觉模型响应 %d", resp.StatusCode)
+		return "", fmt.Errorf("视觉模型响应 %d", resp.StatusCode)
 	}
 	var parsed struct {
 		Choices []struct {
@@ -321,18 +666,16 @@ func (s *Server) tryVisionHandwritingRecognize(ctx context.Context, r *http.Requ
 		} `json:"usage"`
 	}
 	if err := json.Unmarshal(rawResp, &parsed); err != nil || len(parsed.Choices) == 0 {
-		return nil, usedOfficial, fmt.Errorf("视觉模型返回解析失败")
+		return "", fmt.Errorf("视觉模型返回解析失败")
 	}
 	if usedOfficial && parsed.Usage.TotalTokens > 0 {
 		s.recordOfficialAIUsage(uid, parsed.Usage.TotalTokens)
 	}
-
-	contentStr := ""
+	var sb strings.Builder
 	switch v := parsed.Choices[0].Message.Content.(type) {
 	case string:
-		contentStr = v
+		sb.WriteString(v)
 	case []any:
-		var sb strings.Builder
 		for _, part := range v {
 			if m, ok := part.(map[string]any); ok {
 				if t, _ := m["text"].(string); t != "" {
@@ -340,14 +683,138 @@ func (s *Server) tryVisionHandwritingRecognize(ctx context.Context, r *http.Requ
 				}
 			}
 		}
-		contentStr = sb.String()
 	}
-	contentStr = strings.TrimSpace(contentStr)
+	return strings.TrimSpace(sb.String()), nil
+}
+
+func (s *Server) tryVisionDiagramSpecPass(ctx context.Context, uid string, llm auth.ResolvedLLM, usedOfficial bool, imageDataURL, contextHint string) (*handwritingRecognizeResult, error) {
+	sysPrompt := "你是精通科研与工程图像识别的专家。严格只输出单个合法 JSON 对象：{\"engine\":\"...\",\"title\":\"...\",\"code\":\"...\"}。禁止输出任何文字说明、图文描述或多余解释。"
+	userPrompt := tools.BuildVisionDiagramSpecPrompt("auto", contextHint) +
+		"\n重要补充：如果图中是自由草图/示意图且难以用上述专用引擎表达，请优先选用 \"draw\"（画布语法）或 \"mermaid\"，严禁在 code 字段中写自然语言描述！"
+	contentStr, err := s.callHandwritingVisionChat(ctx, uid, llm, usedOfficial, sysPrompt, userPrompt, imageDataURL)
+	if err != nil {
+		return nil, err
+	}
+	cleaned := tools.ExtractJSONObject(contentStr)
+	var parsed struct {
+		Engine   string `json:"engine"`
+		Title    string `json:"title"`
+		Code     string `json:"code"`
+		Markdown string `json:"markdown"`
+	}
+	if err := json.Unmarshal([]byte(cleaned), &parsed); err == nil {
+		eng := isValidDiagramEngineName(parsed.Engine)
+		cd := strings.TrimSpace(parsed.Code)
+		if eng != "" && cd != "" {
+			cd = stripCodeFenceWrapper(cd)
+			fenced := fmt.Sprintf("```%s\n%s\n```", eng, cd)
+			if vEng, vFenced, ok := detectDiagramFenceOrDSL(fenced); ok {
+				return &handwritingRecognizeResult{
+					OK:       true,
+					Text:     vFenced,
+					Markdown: vFenced,
+					Kind:     "diagram",
+					Engine:   "vision_llm",
+					Note:     "已通过视觉模型按 Logos 科学绘图规范生成（" + vEng + "）",
+				}, nil
+			}
+		}
+		if strings.TrimSpace(parsed.Markdown) != "" {
+			if vEng, vFenced, ok := detectDiagramFenceOrDSL(parsed.Markdown); ok {
+				return &handwritingRecognizeResult{
+					OK:       true,
+					Text:     vFenced,
+					Markdown: vFenced,
+					Kind:     "diagram",
+					Engine:   "vision_llm",
+					Note:     "已通过视觉模型按 Logos 科学绘图规范生成（" + vEng + "）",
+				}, nil
+			}
+		}
+	}
+	if vEng, vFenced, ok := detectDiagramFenceOrDSL(contentStr); ok {
+		return &handwritingRecognizeResult{
+			OK:       true,
+			Text:     vFenced,
+			Markdown: vFenced,
+			Kind:     "diagram",
+			Engine:   "vision_llm",
+			Note:     "已通过视觉模型按 Logos 科学绘图规范生成（" + vEng + "）",
+		}, nil
+	}
+	return nil, fmt.Errorf("视觉模型未返回合法的科学绘图代码")
+}
+
+func (s *Server) tryVisionHandwritingRecognize(ctx context.Context, r *http.Request, imageDataURL, mode, profileID, model, provider, baseURL, apiKey, contextHint string) (*handwritingRecognizeResult, bool, error) {
+	uid := auth.UserIDFromContext(r.Context())
+	llm, usedOfficial, resolveErr := s.resolveVisionLLMForHandwriting(uid, profileID, model, provider, baseURL, apiKey)
+	if resolveErr != nil {
+		return nil, usedOfficial, resolveErr
+	}
+	if strings.TrimSpace(llm.BaseURL) == "" || strings.TrimSpace(llm.Model) == "" || (strings.TrimSpace(llm.APIKey) == "" && !strings.EqualFold(llm.Provider, "ollama")) {
+		return nil, false, nil
+	}
+
+	// Diagram mode ALWAYS uses Logos's canonical scientific diagram DSL specification!
+	if mode == "diagram" {
+		res, err := s.tryVisionDiagramSpecPass(ctx, uid, llm, usedOfficial, imageDataURL, contextHint)
+		return res, usedOfficial, err
+	}
+
+	modeInstruction := "【智能识别与排版模式】先判断图片整体内容类型（纯文字/公式/代码/简图/图文混合），严格输出 JSON：\n" +
+		"- 若含手绘图形/方框/箭头/圆/折线/电路/力学/信号流图/控制框图/几何图/坐标曲线/流程图/化学装置，请设 kind=\"diagram\"，markdown 直接输出 Logos 科学绘图代码块（mechanics / sfg / block / geometry / chemistry / mathplot / mermaid / d2 / draw），严禁输出任何文字描述！\n" +
+		"- 若为单独一个或多行数学公式/方程/推导，设 kind=\"formula\"，text 放纯净内部 LaTeX，markdown 必须用 $$\\n...\\n$$ 包裹。\n" +
+		"- 若为程序代码，设 kind=\"code\"，markdown 必须用 ```lang\\n...\\n``` 包裹并保留缩进。\n" +
+		"- 若为多行笔记（标题+正文+列表+公式+表格），设 kind=\"mixed\"，智能使用 #/## 标题、- / 1. 列表、表格、行内公式 $...$、块级公式 $$...$$、段落空行完成精美排版。\n" +
+		"- 若为纯自然语言文字，设 kind=\"text\"，忠实识别并保留段落与列表换行，切勿误判为公式。"
+	switch mode {
+	case "text":
+		modeInstruction = "优先将图片识别为自然语言文字（中文/英文/数字），保留段落与列表换行，不要误判成 LaTeX 公式；只有非常明确的数学式子才用 $...$。"
+	case "formula":
+		modeInstruction = "严格识别为标准 KaTeX/LaTeX 数学公式。kind 必须为 \"formula\"，text 字段只放纯净内部 LaTeX（不含外层 $$ 或 $），markdown 字段必须用 $$\\n...\\n$$ 包裹（多行推导使用 \\begin{aligned}...\\end{aligned}），禁止输出任何解释。"
+	case "code":
+		modeInstruction = "识别为程序代码，保留缩进与换行。kind 必须为 \"code\"，markdown 字段用带语言标识的 ```lang\\n...\\n``` 代码块包裹。"
+	case "document":
+		modeInstruction = "这是一页完整的手写笔记文档。请忠实完整地识别全部内容并进行智能排版：合理使用 #/## 标题、无序/有序列表、表格、行内公式 $...$、块级公式 $$...$$、代码块 ```lang ... ``` 与 Logos 科学绘图代码块（```mechanics / ```sfg / ```block / ```geometry / ```mathplot / ```mermaid / ```d2 / ```draw），严禁把图形写成文字说明。"
+	}
+
+	sysPrompt := "你是知明 Logos 的高精度手写识别与智能排版引擎。\n" +
+		"严格输出单个合法 JSON 对象，不要包含任何多余解释文字：\n" +
+		"{\n" +
+		"  \"kind\": \"text | formula | code | diagram | mixed\",\n" +
+		"  \"text\": \"纯文本或不含外层$$/围栏的纯净LaTeX/代码（diagram 时放完整代码块）\",\n" +
+		"  \"markdown\": \"智能排版后的完整 Logos Markdown（多行保留结构、独立公式用 $$...$$、行内公式用 $...$、代码用 ```lang ... ```、图形用 Logos 科学绘图代码块）\"\n" +
+		"}\n" +
+		"核心规则：\n" +
+		"1. 普通中文或英文句子绝不可强行识别成 LaTeX 公式。\n" +
+		"2. 数学公式必须使用合法 KaTeX 语法（\\frac{a}{b}、\\int_{a}^{b}、\\sum、\\sqrt{}、\\alpha 等），独立公式独占一行并用 $$ 包裹，行内公式用 $...$。\n" +
+		"3. 代码准确识别语言并保留缩进，使用 ```python / ```cpp / ```java / ```go / ```javascript / ```sql 等围栏。\n" +
+		"4. 简图必须输出可渲染科学绘图代码，严禁描述图像！可用语法速查：\n" +
+		"   - mermaid: flowchart LR / TD（含括号节点加双引号 A[\"输入 x(t)\"]）\n" +
+		"   - d2: A -> B: 标签\n" +
+		"   - geometry: grid 380 260; point A (60,220) : A; triangle A B C; circle (160,160) 45 : O\n" +
+		"   - mechanics(电学+力学): rbox/resistor/inductor/capacitor/voltage/spring/damper/mass/wire/node/terminal\n" +
+		"   - sfg: nodes: R(s), x1, Y(s); R(s) -> x1: G_1\n" +
+		"   - block: r: io R(s) @(0,0); sum1: sum @(1,0); g1: box G_1 @(2,0); r -> sum1\n" +
+		"   - mathplot: {\"title\":\"...\",\"xDomain\":[-6,6],\"yDomain\":[-4,4],\"data\":[{\"fn\":\"sin(x)\"}]}\n" +
+		"   - draw(自由草图): canvas 640 400; line/arrow/rect/circle/ellipse/triangle/polyline/text\n" +
+		"5. 仅在图片完全空白时返回空字符串 \"\"。"
+
+	userText := modeInstruction
+	if strings.TrimSpace(contextHint) != "" {
+		userText += "\n当前输入位置提示：" + strings.TrimSpace(contextHint)
+	}
+
+	contentStr, err := s.callHandwritingVisionChat(ctx, uid, llm, usedOfficial, sysPrompt, userText, imageDataURL)
+	if err != nil {
+		return nil, usedOfficial, err
+	}
 	if contentStr == "" {
 		return &handwritingRecognizeResult{OK: true, Text: "", Markdown: "", Kind: "text", Engine: "vision_llm"}, usedOfficial, nil
 	}
 
-	cleaned := stripCodeFenceWrapper(contentStr)
+	cleaned := tools.ExtractJSONObject(contentStr)
+	var res *handwritingRecognizeResult
 	var structured struct {
 		Kind     string `json:"kind"`
 		Text     string `json:"text"`
@@ -368,33 +835,49 @@ func (s *Server) tryVisionHandwritingRecognize(ctx context.Context, r *http.Requ
 		if md == "" {
 			md = txt
 		}
-		return &handwritingRecognizeResult{
+		res = &handwritingRecognizeResult{
 			OK:       true,
 			Text:     txt,
 			Markdown: md,
 			Kind:     k,
 			Engine:   "vision_llm",
-		}, usedOfficial, nil
+		}
+	} else {
+		k := "mixed"
+		switch mode {
+		case "formula":
+			k = "formula"
+		case "code":
+			k = "code"
+		case "diagram":
+			k = "diagram"
+		case "text":
+			k = "text"
+		}
+		res = &handwritingRecognizeResult{
+			OK:       true,
+			Text:     contentStr,
+			Markdown: contentStr,
+			Kind:     k,
+			Engine:   "vision_llm",
+		}
 	}
 
-	// Fallback if model replied directly with markdown instead of strict JSON
-	k := "mixed"
-	if mode == "formula" {
-		k = "formula"
-	} else if mode == "code" {
-		k = "code"
-	} else if mode == "diagram" {
-		k = "diagram"
-	} else if mode == "text" {
-		k = "text"
+	// If smart/auto/document mode spotted a diagram OR returned diagram prose without valid diagram code,
+	// immediately run the dedicated scientific diagram spec pass!
+	if mode != "text" && mode != "formula" && mode != "code" {
+		_, _, hasValidDiag := detectDiagramFenceOrDSL(res.Markdown)
+		if !hasValidDiag {
+			_, _, hasValidDiag = detectDiagramFenceOrDSL(res.Text)
+		}
+		if !hasValidDiag && (res.Kind == "diagram" || looksLikeDiagramProse(res.Markdown) || looksLikeDiagramProse(res.Text)) {
+			if dRes, dErr := s.tryVisionDiagramSpecPass(ctx, uid, llm, usedOfficial, imageDataURL, contextHint); dErr == nil && dRes != nil {
+				return dRes, usedOfficial, nil
+			}
+			res.Kind = "diagram"
+		}
 	}
-	return &handwritingRecognizeResult{
-		OK:       true,
-		Text:     contentStr,
-		Markdown: contentStr,
-		Kind:     k,
-		Engine:   "vision_llm",
-	}, usedOfficial, nil
+	return normalizeHandwritingResult(res, mode), usedOfficial, nil
 }
 
 // handleHandwritingRecognize tries multimodal Vision LLM first for accurate Chinese/English/formula/code/diagram
@@ -427,35 +910,20 @@ func (s *Server) handleHandwritingRecognize(w http.ResponseWriter, r *http.Reque
 	vCtx, cancel := context.WithTimeout(r.Context(), 48*time.Second)
 	defer cancel()
 	visionNote := ""
-	hasDiagramFence := func(s string) bool {
-		low := strings.ToLower(s)
-		return strings.Contains(low, "```mermaid") ||
-			strings.Contains(low, "```d2") ||
-			strings.Contains(low, "```svg") ||
-			strings.Contains(low, "```mathplot") ||
-			strings.Contains(low, "```geometry") ||
-			strings.Contains(low, "```mechanics") ||
-			strings.Contains(low, "```circuit") ||
-			strings.Contains(low, "```chemistry") ||
-			strings.Contains(low, "```wavedrom") ||
-			strings.Contains(low, "```vega-lite") ||
-			strings.Contains(low, "<svg")
-	}
 	if vRes, _, vErr := s.tryVisionHandwritingRecognize(
 		vCtx, r, body.ImageDataURL, mode,
 		body.ProfileID, body.Model, body.Provider, body.BaseURL, body.APIKey, body.ContextHint,
 	); vErr == nil && vRes != nil {
 		hasContent := strings.TrimSpace(vRes.Text) != "" || strings.TrimSpace(vRes.Markdown) != ""
-		// Never return raw prose text when user explicitly requested a scientific diagram!
-		if mode == "diagram" && hasContent && !hasDiagramFence(vRes.Markdown) && !hasDiagramFence(vRes.Text) {
-			visionNote = "视觉模型仅返回文字说明，已回退本地科学绘图逆向引擎"
+		_, _, hasValidDiag := detectDiagramFenceOrDSL(vRes.Markdown)
+		if !hasValidDiag {
+			_, _, hasValidDiag = detectDiagramFenceOrDSL(vRes.Text)
+		}
+		// Never return raw prose text when diagram mode was requested or the model flagged a diagram!
+		if (mode == "diagram" || vRes.Kind == "diagram" || (mode == "auto" && looksLikeDiagramProse(vRes.Markdown))) && hasContent && !hasValidDiag {
+			visionNote = "视觉模型未输出合法科学绘图代码，已回退本地科学绘图逆向引擎"
 		} else if hasContent {
-			if mode == "diagram" || strings.Contains(strings.ToLower(vRes.Markdown), "<svg") {
-				vRes.Kind = "diagram"
-				if !strings.Contains(vRes.Markdown, "```") && strings.Contains(strings.ToLower(vRes.Markdown), "<svg") {
-					vRes.Markdown = "```svg\n" + strings.TrimSpace(vRes.Markdown) + "\n```"
-				}
-			}
+			vRes = normalizeHandwritingResult(vRes, mode)
 			writeJSON(w, http.StatusOK, vRes)
 			return
 		} else {
@@ -522,7 +990,7 @@ func (s *Server) handleHandwritingRecognize(w http.ResponseWriter, r *http.Reque
 		}
 		return &handwritingRecognizeResult{
 			OK:       true,
-			Text:     code,
+			Text:     block,
 			Markdown: block,
 			Kind:     "diagram",
 			Engine:   "image_to_diagram",
@@ -530,12 +998,18 @@ func (s *Server) handleHandwritingRecognize(w http.ResponseWriter, r *http.Reque
 		}, true
 	}
 
-	// Explicit diagram mode tries local diagram vectorizer first before empty OCR
+	// Explicit diagram mode ONLY returns scientific diagram code — never falls back to plain prose OCR!
 	if mode == "diagram" {
 		if dRes, ok := tryLocalDiagramFallback(); ok {
 			writeJSON(w, http.StatusOK, dRes)
 			return
 		}
+		if visionNote != "" {
+			writeErr(w, http.StatusBadGateway, "简图识别失败："+visionNote)
+			return
+		}
+		writeErr(w, http.StatusUnprocessableEntity, "未能从手绘图中提取可渲染的科学绘图代码，请将线条画得更清晰后重试")
+		return
 	}
 
 	payload, _ := json.Marshal(map[string]any{
@@ -567,9 +1041,12 @@ func (s *Server) handleHandwritingRecognize(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	var wOut struct {
-		OK   bool   `json:"ok"`
-		Text string `json:"text"`
-		Kind string `json:"kind"`
+		OK     bool   `json:"ok"`
+		Text   string `json:"text"`
+		Kind   string `json:"kind"`
+		Engine string `json:"engine"`
+		Code   string `json:"code"`
+		Block  string `json:"markdown"`
 	}
 	if err := json.Unmarshal(raw, &wOut); err != nil {
 		w.Header().Set("Content-Type", "application/json")
@@ -582,30 +1059,50 @@ func (s *Server) handleHandwritingRecognize(w http.ResponseWriter, r *http.Reque
 	if kind == "" {
 		kind = "text"
 	}
-	md := txt
-	if kind == "formula" && txt != "" && !strings.Contains(txt, "$$") && !strings.HasPrefix(txt, "$") {
-		md = "$$\n" + txt + "\n$$"
+	// If local worker already classified and converted a diagram in auto mode, return fenced diagram block directly
+	if kind == "diagram" && (strings.TrimSpace(wOut.Block) != "" || strings.TrimSpace(wOut.Code) != "") {
+		block := strings.TrimSpace(wOut.Block)
+		if block == "" {
+			eng := strings.TrimSpace(wOut.Engine)
+			if eng == "" {
+				eng = "mermaid"
+			}
+			block = fmt.Sprintf("```%s\n%s\n```", eng, strings.TrimSpace(wOut.Code))
+		}
+		writeJSON(w, http.StatusOK, handwritingRecognizeResult{
+			OK:       true,
+			Text:     block,
+			Markdown: block,
+			Kind:     "diagram",
+			Engine:   "image_to_diagram",
+			Note:     "已通过本地图像逆向引擎识别为 Logos 科学绘图代码",
+		})
+		return
 	}
 
-	// If diagram mode OR auto mode returned empty/short garbled text, fall back to local /image_to_diagram converter
-	// so hand-drawn sketches convert into real Logos scientific diagram code blocks (d2/mermaid/circuit/etc.)!
-	if mode == "diagram" || (mode == "auto" && txt == "") {
+	// If auto mode returned empty text, fall back to local /image_to_diagram converter
+	if mode == "auto" && txt == "" {
 		if dRes, ok := tryLocalDiagramFallback(); ok {
 			writeJSON(w, http.StatusOK, dRes)
 			return
 		}
 	}
 
-	note := "当前使用本地 OCR 引擎；配置支持视觉能力的 AI 模型后可获得更强手写体、多行排版与简图识别效果"
-	if visionNote != "" {
-		note = "视觉模型未响应（" + visionNote + "），已自动回退到本地 OCR"
+	resEngine := strings.TrimSpace(wOut.Engine)
+	if resEngine == "" {
+		resEngine = "local_ocr"
 	}
-	writeJSON(w, http.StatusOK, handwritingRecognizeResult{
+	note := "当前使用本地识别引擎；配置支持视觉能力的 AI 模型后可获得更强手写体、多行排版与简图识别效果"
+	if visionNote != "" {
+		note = "视觉模型未响应（" + visionNote + "），已自动回退到本地识别"
+	}
+	res := normalizeHandwritingResult(&handwritingRecognizeResult{
 		OK:       wOut.OK,
 		Text:     txt,
-		Markdown: md,
+		Markdown: txt,
 		Kind:     kind,
-		Engine:   "local_ocr",
+		Engine:   resEngine,
 		Note:     note,
-	})
+	}, mode)
+	writeJSON(w, http.StatusOK, res)
 }

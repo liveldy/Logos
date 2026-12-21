@@ -221,8 +221,65 @@ class WorkerHandler(BaseHTTPRequestHandler):
                 tf.write(img_bytes)
                 tf.close()
                 try:
+                    import re
+
+                    def _cluster_ocr_lines(res_ocr):
+                        items = []
+                        heights = []
+                        confs = []
+                        for item in res_ocr or []:
+                            if len(item) >= 2 and str(item[1]).strip():
+                                box = item[0]
+                                txt = str(item[1]).strip()
+                                if isinstance(box, (list, tuple)) and len(box) >= 2:
+                                    ys = [float(pt[1]) for pt in box]
+                                    xs = [float(pt[0]) for pt in box]
+                                    y_mid = sum(ys) / len(ys)
+                                    x_left = min(xs)
+                                    heights.append(max(8.0, max(ys) - min(ys)))
+                                else:
+                                    y_mid, x_left = 0.0, 0.0
+                                if len(item) >= 3 and isinstance(item[2], (int, float)):
+                                    confs.append(float(item[2]))
+                                items.append((y_mid, x_left, txt))
+                        if not items:
+                            return "", [], 0.0
+                        heights_sorted = sorted(heights) if heights else [28.0]
+                        med_h = heights_sorted[len(heights_sorted) // 2]
+                        line_tol = max(14.0, med_h * 0.65)
+                        items.sort(key=lambda t: (round(t[0] / line_tol), t[1]))
+                        lines = []
+                        cur_line = []
+                        cur_y = None
+                        for y_mid, _, txt in items:
+                            if cur_y is None or abs(y_mid - cur_y) <= line_tol:
+                                cur_line.append(txt)
+                                cur_y = y_mid if cur_y is None else (cur_y + y_mid) / 2.0
+                            else:
+                                lines.append(" ".join(cur_line))
+                                cur_line = [txt]
+                                cur_y = y_mid
+                        if cur_line:
+                            lines.append(" ".join(cur_line))
+                        avg_conf = (sum(confs) / len(confs)) if confs else 0.8
+                        return "\n".join(lines).strip(), items, avg_conf
+
+                    def _is_plausible_latex(s: str) -> bool:
+                        t = (s or "").strip()
+                        if not t or len(t) > 300:
+                            return False
+                        return bool(
+                            re.search(
+                                r"(\\(?:frac|int|sum|prod|lim|sqrt|alpha|beta|gamma|delta|theta|lambda|mu|pi|sigma|phi|omega|partial|nabla|infty|leq|geq|neq|approx|cdot|times|pm|vec|hat|bar|left|right|begin|sin|cos|tan|log|ln)|[=<>^_+\-*/])",
+                                t,
+                            )
+                        )
+
                     text_out = ""
                     kind = "text"
+                    engine_out = "local_ocr"
+                    diag_code = ""
+                    diag_engine = ""
                     if mode == "formula":
                         p2t = _safe_p2t()
                         if p2t is not None:
@@ -236,11 +293,15 @@ class WorkerHandler(BaseHTTPRequestHandler):
                             text_out = _run_rapid_latex(tmp_path)
                             if text_out:
                                 kind = "formula"
+                                engine_out = "local_latex_ocr"
                         if not text_out:
                             text_out = _run_rapid_ocr(tmp_path)
-                            kind = "text"
+                            kind = "formula" if _is_plausible_latex(text_out) else "text"
                     elif mode == "text":
-                        text_out = _run_rapid_ocr(tmp_path)
+                        ocr = _safe_rapid_ocr()
+                        if ocr is not None:
+                            res_ocr, _ = ocr(tmp_path)
+                            text_out, _, _ = _cluster_ocr_lines(res_ocr)
                         kind = "text"
                         if not text_out:
                             p2t = _safe_p2t()
@@ -251,9 +312,7 @@ class WorkerHandler(BaseHTTPRequestHandler):
                                 except Exception:
                                     text_out = ""
                     else:
-                        # auto / document / code / diagram local fallback:
-                        # try Pix2Text mixed text+formula if available; otherwise RapidOCR ONLY
-                        # (do NOT run RapidLaTeXOCR blindly on text, which hallucinates formulas over words!).
+                        # auto / document / code local fallback
                         p2t = _safe_p2t()
                         if p2t is not None:
                             try:
@@ -262,36 +321,54 @@ class WorkerHandler(BaseHTTPRequestHandler):
                                 kind = "mixed" if ("\n" in text_out) else ("formula" if ("$" in text_out or "\\" in text_out) else "text")
                             except Exception:
                                 text_out = ""
+                        ocr_items = []
+                        avg_conf = 0.0
                         if not text_out:
                             ocr = _safe_rapid_ocr()
                             if ocr is not None:
                                 res_ocr, _ = ocr(tmp_path)
-                                if res_ocr:
-                                    # Sort detected boxes top-to-bottom into natural lines
-                                    items = []
-                                    for item in res_ocr:
-                                        if len(item) >= 2 and str(item[1]).strip():
-                                            box = item[0]
-                                            y_mid = sum(pt[1] for pt in box) / max(1, len(box)) if isinstance(box, (list, tuple)) else 0
-                                            x_left = min(pt[0] for pt in box) if isinstance(box, (list, tuple)) else 0
-                                            items.append((y_mid, x_left, str(item[1]).strip()))
-                                    items.sort(key=lambda t: (round(t[0] / 24), t[1]))
-                                    lines = []
-                                    cur_line = []
-                                    cur_y = None
-                                    for y_mid, _, txt in items:
-                                        if cur_y is None or abs(y_mid - cur_y) <= 22:
-                                            cur_line.append(txt)
-                                            cur_y = y_mid if cur_y is None else (cur_y + y_mid) / 2
-                                        else:
-                                            lines.append(" ".join(cur_line))
-                                            cur_line = [txt]
-                                            cur_y = y_mid
-                                    if cur_line:
-                                        lines.append(" ".join(cur_line))
-                                    text_out = "\n".join(lines).strip()
+                                text_out, ocr_items, avg_conf = _cluster_ocr_lines(res_ocr)
                             kind = "code" if mode == "code" else "text"
-                    self._send_json(200, {"ok": True, "text": text_out, "kind": kind})
+
+                        # Smart auto detection: check if hand-drawn sketch looks like a scientific diagram
+                        if mode == "auto":
+                            cjk_cnt = len(re.findall(r"[\u4e00-\u9fff]", text_out))
+                            sparse_labels = (not text_out) or (cjk_cnt <= 8 and len(ocr_items) <= 6 and avg_conf < 0.88)
+                            if sparse_labels:
+                                try:
+                                    diag_res = convert_image_to_diagram(tmp_path, target_engine="auto", hints="")
+                                    ss = diag_res.get("shape_summary") or {}
+                                    rect_c = int(ss.get("rect_count") or 0)
+                                    circ_c = int(ss.get("circle_count") or 0)
+                                    line_c = int(ss.get("line_count") or 0)
+                                    poly_c = int(ss.get("polygon_count") or 0)
+                                    has_shapes = (rect_c >= 2) or (circ_c >= 2) or (rect_c >= 1 and circ_c >= 1) or (rect_c >= 1 and line_c >= 5) or (poly_c >= 1 and line_c >= 4) or (line_c >= 10 and cjk_cnt <= 4)
+                                    if has_shapes and diag_res.get("code"):
+                                        diag_engine = str(diag_res.get("engine") or "mermaid")
+                                        diag_code = str(diag_res.get("code") or "").strip()
+                                        text_out = f"```{diag_engine}\n{diag_code}\n```"
+                                        kind = "diagram"
+                                        engine_out = "image_to_diagram"
+                                except Exception:
+                                    pass
+
+                        # Smart auto detection: if not a diagram and not clean CJK prose, try RapidLaTeXOCR for formulas!
+                        if mode == "auto" and kind != "diagram":
+                            cjk_cnt = len(re.findall(r"[\u4e00-\u9fff]", text_out))
+                            clean_prose = cjk_cnt >= 3 and avg_conf >= 0.72
+                            looks_math_hint = (not text_out) or (cjk_cnt == 0 and (len(text_out) <= 40 or avg_conf < 0.85))
+                            if (not clean_prose) and looks_math_hint:
+                                ltx = _run_rapid_latex(tmp_path)
+                                if _is_plausible_latex(ltx) and (not text_out or "\\" in ltx or "=" in ltx or "^" in ltx or "_" in ltx or avg_conf < 0.82):
+                                    text_out = ltx
+                                    kind = "formula"
+                                    engine_out = "local_latex_ocr"
+                    resp_payload = {"ok": True, "text": text_out, "kind": kind, "engine": engine_out}
+                    if kind == "diagram" and diag_code:
+                        resp_payload["code"] = diag_code
+                        resp_payload["markdown"] = text_out
+                        resp_payload["engine"] = diag_engine or "mermaid"
+                    self._send_json(200, resp_payload)
                 finally:
                     try:
                         os.remove(tmp_path)
