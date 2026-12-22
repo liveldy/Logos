@@ -16,6 +16,7 @@ from calculator_engine import eval_calculator
 from diagram_worker import render_mathplot_py, render_schemdraw
 from doc_converter import convert_document, get_pdf_info
 from image_diagram import convert_image_to_diagram
+from stt_engine import get_stt_status, transcribe_audio_request
 
 
 class ReusableThreadingHTTPServer(ThreadingHTTPServer):
@@ -68,6 +69,9 @@ class WorkerHandler(BaseHTTPRequestHandler):
             ):
                 mods[name] = importlib.util.find_spec(pkg) is not None
             self._send_json(200, {"ok": True, "modules": mods})
+            return
+        if self.path == "/stt/status":
+            self._send_json(200, get_stt_status())
             return
         self._send_json(404, {"error": "not found"})
 
@@ -163,6 +167,11 @@ class WorkerHandler(BaseHTTPRequestHandler):
             if self.path == "/calculator/eval":
                 res = eval_calculator(data)
                 self._send_json(200, {"ok": True, **res})
+                return
+
+            if self.path == "/stt/transcribe":
+                code, res = transcribe_audio_request(data)
+                self._send_json(code, res)
                 return
 
             if self.path == "/handwriting_ocr":
@@ -280,14 +289,6 @@ class WorkerHandler(BaseHTTPRequestHandler):
                     engine_out = "local_ocr"
                     diag_code = ""
                     diag_engine = ""
-                    if mode == "mongolian":
-                        # Local ONNX OCR lacks Traditional Mongolian (Hudum U+1800-U+18AF) weights;
-                        # avoid misclassifying vertical strokes as LaTeX formulas or diagrams.
-                        self._send(422, {
-                            "ok": False,
-                            "error": "传统蒙古文（胡都木文）手写识别需在设置中配置支持视觉识图的 AI 模型（本地离线 OCR 暂不含蒙文权重）",
-                        })
-                        return
                     if mode == "formula":
                         p2t = _safe_p2t()
                         if p2t is not None:

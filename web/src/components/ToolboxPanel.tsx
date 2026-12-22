@@ -17,6 +17,7 @@ import {
   IdCard,
   LayoutGrid,
   List as ListIcon,
+  Mic,
   Package,
   PenTool,
   Quote,
@@ -69,6 +70,8 @@ function getToolIcon(id: string, size = 18) {
       return <ScrollText size={size} />;
     case 'sage_quotes':
       return <Quote size={size} />;
+    case 'recorder':
+      return <Mic size={size} />;
     case 'quiz':
       return <ClipboardCheck size={size} />;
     case 'memory':

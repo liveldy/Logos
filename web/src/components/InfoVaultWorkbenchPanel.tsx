@@ -274,6 +274,8 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
   txRef.current = tx;
   const loadErrAtRef = useRef<number>(0);
   const loadInFlightRef = useRef<boolean>(false);
+  const saveErrAtRef = useRef<number>(0);
+  const pendingFollowupSaveRef = useRef<boolean>(false);
 
   const flushPendingSave = useCallback(async (forceOwner?: string, forceServer?: boolean) => {
     if (saveTimerRef.current) {
@@ -281,6 +283,11 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
       saveTimerRef.current = null;
     }
     if (!dirtyRef.current) return;
+    if (inFlightSavesRef.current > 0) {
+      // Serialize saves so multi-MB payloads never pile up and abort/timeout each other
+      pendingFollowupSaveRef.current = true;
+      return;
+    }
     const targetOwner = forceOwner ?? ownerKeyRef.current;
     const targetServer = forceServer ?? useServerVaultRef.current;
     const snapshot = dataRef.current;
@@ -299,15 +306,30 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
     setSaving(true);
     try {
       await api.saveInfoVault(snapshot);
+      saveErrAtRef.current = 0;
       if (seq === saveSeqRef.current) {
         dirtyRef.current = false;
         setUnsyncedWarn(false);
       }
     } catch (e: any) {
+      const isAborted = e?.name === 'AbortError' || /aborted/i.test(String(e?.message || ''));
       setUnsyncedWarn(true);
-      dialogRef.current.toast(e?.message || txRef.current('同步信息匣失败，已保留本地改动并将在下次保存重试', 'Failed to sync InfoVault; local edits preserved'), 'error');
+      if (!isAborted && Date.now() - saveErrAtRef.current > 15000 && document.visibilityState !== 'hidden') {
+        saveErrAtRef.current = Date.now();
+        dialogRef.current.toast(
+          e?.name === 'TimeoutError'
+            ? txRef.current('同步信息匣超时，已保留本地改动并将在稍后重试', 'InfoVault sync timed out; local edits preserved')
+            : (e?.message || txRef.current('同步信息匣失败，已保留本地改动并将在下次保存重试', 'Failed to sync InfoVault; local edits preserved')),
+          'warn',
+        );
+      }
     } finally {
       inFlightSavesRef.current = Math.max(0, inFlightSavesRef.current - 1);
+      if (pendingFollowupSaveRef.current && dirtyRef.current) {
+        pendingFollowupSaveRef.current = false;
+        void flushPendingSave(ownerKeyRef.current, useServerVaultRef.current);
+        return;
+      }
       if (inFlightSavesRef.current === 0) setSaving(false);
     }
   }, []);
@@ -431,7 +453,7 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
       saveTimerRef.current = window.setTimeout(() => {
         saveTimerRef.current = null;
         void flushPendingSave();
-      }, 260);
+      }, 950);
     },
     [dialog, tx, flushPendingSave],
   );

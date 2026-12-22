@@ -806,6 +806,25 @@ func migrate(db *sql.DB) error {
 			updated_at DATETIME NOT NULL
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_collections_owner ON collections(owner_id, archived, updated_at DESC);`,
+		`CREATE TABLE IF NOT EXISTS recorder_items (
+			id TEXT PRIMARY KEY,
+			owner_id TEXT NOT NULL,
+			title TEXT NOT NULL,
+			audio_rel TEXT NOT NULL DEFAULT '',
+			mime_type TEXT NOT NULL DEFAULT 'audio/webm',
+			size_bytes INTEGER NOT NULL DEFAULT 0,
+			duration_sec REAL NOT NULL DEFAULT 0,
+			language TEXT NOT NULL DEFAULT 'auto',
+			transcript TEXT NOT NULL DEFAULT '',
+			segments_json TEXT NOT NULL DEFAULT '[]',
+			notes TEXT NOT NULL DEFAULT '',
+			summary TEXT NOT NULL DEFAULT '',
+			tags_json TEXT NOT NULL DEFAULT '[]',
+			stt_engine TEXT NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_recorder_owner ON recorder_items(owner_id, updated_at DESC);`,
 	} {
 		if _, err := db.Exec(stmt); err != nil {
 			return fmt.Errorf("migration v1.9.0 teaching failed: %w", err)

@@ -347,17 +347,94 @@ html[data-locale="mn-Mong"] .hw-ime-pill {
   font-family: var(--font-mongolian);
 }
 
-/* Mobile containment under Mongolian UI chrome */
-@media (max-width: 768px) {
+/* Mobile containment under Mongolian UI chrome: match exact original mobile topbar structure
+ * with zero horizontal scrolling/paging and guaranteed visible top-right 3-dot menu button. */
+@media (max-width: 900px) {
   html[data-locale="mn-Mong"] .topbar {
-    min-height: 48px;
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
     max-width: 100vw;
-    overflow-x: auto;
+    min-height: 46px;
+    height: auto;
+    padding: 6px 10px;
+    gap: 6px;
+    overflow: hidden;
+    box-sizing: border-box;
   }
 
-  html[data-locale="mn-Mong"] .topbar .nav-tab span {
-    max-height: none;
-    font-size: 12px;
+  html[data-locale="mn-Mong"] .topbar .brand {
+    order: 1;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  html[data-locale="mn-Mong"] .topbar .topbar-actions {
+    order: 2;
+    flex: 0 0 auto;
+    flex-shrink: 0;
+    margin-left: auto;
+    gap: 2px;
+    flex-wrap: nowrap;
+  }
+
+  html[data-locale="mn-Mong"] .topbar .topbar-actions > .btn,
+  html[data-locale="mn-Mong"] .topbar .topbar-actions > .btn-icon,
+  html[data-locale="mn-Mong"] .topbar .topbar-actions > .btn-sm {
+    height: 30px;
+    min-height: 30px;
+    max-height: 30px;
+  }
+
+  html[data-locale="mn-Mong"] .topbar .topbar-actions > .btn-icon {
+    width: 30px;
+    min-width: 30px;
+    padding: 0;
+  }
+
+  html[data-locale="mn-Mong"] .topbar .topbar-account-label {
+    max-width: 82px;
+    font-size: 11.5px;
+  }
+
+  html[data-locale="mn-Mong"] .topbar .topbar-center {
+    order: 3;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 3px;
+    padding: 3px;
+  }
+
+  html[data-locale="mn-Mong"] .topbar .topbar-center.is-portable-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  html[data-locale="mn-Mong"] .topbar .topbar-center .mode-tab {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    justify-content: center;
+    padding: 5px 3px;
+    font-size: 10.5px;
+    gap: 3px;
+    min-height: 32px;
+    height: 32px;
+    writing-mode: horizontal-tb;
+    text-orientation: mixed;
+  }
+
+  html[data-locale="mn-Mong"] .topbar .topbar-center .mode-tab svg {
+    flex-shrink: 0;
+    width: 13px;
+    height: 13px;
   }
 
   .md-body.mongolian-vertical {

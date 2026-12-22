@@ -647,6 +647,7 @@ export type ToolWorkbenchTab =
   | 'infovault'
   | 'resume'
   | 'sage_quotes'
+  | 'recorder'
   | 'quiz'
   | 'memory'
   | 'teaching'
@@ -794,6 +795,7 @@ export interface WorkbenchToolsConfig {
   infovault: boolean;
   resume: boolean;
   sage_quotes: boolean;
+  recorder: boolean;
   quiz: boolean;
   memory: boolean;
   teaching: boolean;

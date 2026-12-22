@@ -232,7 +232,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.2.3"
+const CurrentAppVersion = "2.2.4"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -400,6 +400,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/infovault/password", s.handleRemoveInfoVaultPassword)
 	mux.HandleFunc("POST /api/infovault/lock", s.handleLockInfoVault)
 	mux.HandleFunc("POST /api/infovault/live-api", s.handleInfoVaultLiveAPI)
+	mux.HandleFunc("GET /api/recorder/stt-status", s.handleRecorderSTTStatus)
+	mux.HandleFunc("GET /api/recorder/items", s.handleRecorderListItems)
+	mux.HandleFunc("POST /api/recorder/items", s.handleRecorderCreateItem)
+	mux.HandleFunc("PUT /api/recorder/items/{id}", s.handleRecorderUpdateItem)
+	mux.HandleFunc("DELETE /api/recorder/items/{id}", s.handleRecorderDeleteItem)
+	mux.HandleFunc("GET /api/recorder/audio/{id}", s.handleRecorderServeAudio)
+	mux.HandleFunc("POST /api/recorder/transcribe", s.handleRecorderTranscribe)
 	mux.HandleFunc("GET /api/holos/app-center", s.handleHolosAppCenter)
 	mux.HandleFunc("POST /api/holos/actions", s.handleHolosAction)
 	mux.HandleFunc("GET /api/holos/configs/{key}", s.handleHolosGetRuntimeConfig)
@@ -1780,7 +1787,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.5.3"
+	portableVer := "1.5.4"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1789,7 +1796,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 调整传统蒙古文（mn-Mong）界面布局：统一顶栏按钮与账号信息标签（如 Nars (22%)）的水平方向与等高对齐，消除高度/宽度不一致问题；补全设置页、CustomSelect 选择框、输入法配置、模型库配置与信息匣的胡都木蒙古文翻译\n2. 信息匣升级支持「单字段多值」：编辑模式下每个字段可添加多个值、逐项删除或调整类型/敏感掩码；浏览模式下多值独立分行并各自支持一键复制；同步适配搜索、卡片 PNG 导出、Markdown 导出、简历填充、AI 识图追加与助手 infovault_upsert_item 接口（完全兼容历史单值数据）",
+		"changelog":               "1. 手写输入法移除蒙古文转换模式（界面多语言与文档竖排布局保持不变）\n2. 修复信息匣高频编辑时频繁弹出「The user aborted a request.」的问题：序列化保存请求、放宽上传/读取超时并增加错误提示防抖\n3. 修复传统蒙古文（mn-Mong）移动端顶栏出现横向翻页与右上角三点菜单被遮挡的问题，严格对齐原版移动端顶栏布局\n4. 新增可安装工作台工具「记录器」（离线便携版内置可启停）：支持实时录音与波形显示、本地音频导入、实时字幕、回放倍速、时间戳段落定位，集成开源引擎 SYSTRAN/faster-whisper 与 FunAudioLLM/FunASR（本地）及 OpenAI 兼容云端 Whisper 语音转文字，支持导出 Markdown/SRT/TXT/音频、存入知识库与 AI 纪要整理",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

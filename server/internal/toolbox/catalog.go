@@ -161,6 +161,18 @@ var allSpecs = []ToolSpec{
 		DocTitle:      "智者知明 (.quotes.md) 语录格式规范",
 	},
 	{
+		ID:            "recorder",
+		Name:          "记录器",
+		NameEn:        "Recorder",
+		Category:      "productivity",
+		Description:   "录制、导入、保存与回放会议/课堂语音，支持实时字幕、本地 faster-whisper/FunASR 及云端 Whisper 语音转文字，导出 Markdown/SRT 并衔接知识库与 AI 纪要",
+		DescriptionEn: "Record, import, store & play meetings/lectures with live captions, local faster-whisper/FunASR or cloud Whisper STT, Markdown/SRT export & AI summary",
+		Version:       "1.0.0",
+		Preset:        false,
+		Uninstallable: true,
+		EntryFile:     "index.js",
+	},
+	{
 		ID:            "quiz",
 		Name:          "互动测验",
 		NameEn:        "Interactive Quiz",

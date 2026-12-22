@@ -25,6 +25,7 @@ import * as SchedulerLocalMod from '../utils/schedulerLocal';
 import * as ClipboardMod from '../utils/clipboard';
 import * as ContextMenuBusMod from '../utils/contextMenuBus';
 import * as InfoVaultModelMod from '../utils/infovaultModel';
+import * as RecorderStoreMod from '../utils/recorderStore';
 import * as ImageScanCropMod from '../components/ImageScanCropModal';
 import * as ToolNamesMod from '../toolbox/toolNames';
 import * as LocalStoreMod from '../services/localStore';
@@ -57,6 +58,7 @@ const hostRegistry: Record<string, any> = {
   'src/utils/clipboard': ClipboardMod,
   'src/utils/contextMenuBus': ContextMenuBusMod,
   'src/utils/infovaultModel': InfoVaultModelMod,
+  'src/utils/recorderStore': RecorderStoreMod,
   'src/components/ImageScanCropModal': ImageScanCropMod,
   'src/toolbox/toolNames': ToolNamesMod,
   'src/services/localStore': LocalStoreMod,

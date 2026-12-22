@@ -667,6 +667,7 @@ export const OPTIONAL_TOOL_KEYS: Array<keyof WorkbenchToolsConfig> = [
   'infovault',
   'resume',
   'sage_quotes',
+  'recorder',
   'quiz',
   'memory',
   'teaching',
@@ -681,6 +682,7 @@ export const DEFAULT_WORKBENCH_TOOLS: WorkbenchToolsConfig = IS_PORTABLE_EDITION
       infovault: true,
       resume: true,
       sage_quotes: true,
+      recorder: true,
       quiz: true,
       memory: true,
       teaching: false,
@@ -693,6 +695,7 @@ export const DEFAULT_WORKBENCH_TOOLS: WorkbenchToolsConfig = IS_PORTABLE_EDITION
       infovault: false,
       resume: false,
       sage_quotes: false,
+      recorder: false,
       quiz: false,
       memory: false,
       teaching: false,
@@ -709,6 +712,7 @@ export const PORTABLE_BUILTIN_CATALOG: ToolboxCatalogItem[] = [
   { id: 'infovault', name: '信息匣', name_en: 'InfoVault', category: 'productivity', description: '安全管理个人资料、证件卡片与证书奖项，支持 AI 识图填表、预设条目、透视扫描矫正、移动端横屏全图、浏览快拷与格式化文档填充', description_en: 'Secure personal info, cards/IDs, AI OCR auto-fill, presets, perspective document scanner, mobile landscape viewer & auto-fill', version: '1.2.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
   { id: 'resume', name: '格式化文档', name_en: 'Formatted Docs', category: 'productivity', description: '.fdoc.md 专用独立格式：简历、发票、证书、证件卡片与函件模板，左侧信息栏按文档类型动态切换，支持固定版面 PDF 导出', description_en: '.fdoc.md DSL with resume, invoice, certificate, ID card & letter templates, adaptive sidebar labels & fixed PDF export', version: '1.3.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'fdoc_spec', doc_title: '格式化文档 (.fdoc.md) 协议规范与版式指南' },
   { id: 'sage_quotes', name: '智者知明', name_en: 'Sage Quotes', category: 'learning', description: '.quotes.md 专用语录格式：文本、可选语音与图像、跟随应用深浅主题配色、沉浸播放浏览与卡片编辑', description_en: '.quotes.md quotes gallery with optional audio & imagery, app-theme sync, playback & editor', version: '1.1.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'quotes_spec', doc_title: '智者知明 (.quotes.md) 语录格式规范' },
+  { id: 'recorder', name: '记录器', name_en: 'Recorder', category: 'productivity', description: '本地录制、导入、保存与回放会议/课堂语音，支持实时字幕、云端 Whisper 转写、导出 Markdown/SRT 并衔接知识库与 AI 纪要', description_en: 'Record, import, store & replay meetings/lectures with live captions, Whisper transcription, Markdown/SRT export & AI summary', version: '1.0.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
   { id: 'quiz', name: '互动测验', name_en: 'Interactive Quiz', category: 'learning', description: '多题型互动测验练习、即时批改、AI 解析与页面清空', description_en: 'Multi-type interactive quizzes with instant grading, AI review & quick clear', version: '1.0.3', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'quiz_spec', doc_title: '互动测验 Markdown 出题规范' },
   { id: 'memory', name: '词汇记忆', name_en: 'Vocabulary Memory', category: 'learning', description: '多列词表、艾宾浩斯遗忘曲线、专用键盘、专注模式与词典查询', description_en: 'Spaced-repetition vocabulary decks, focus mode & Oxford/Collins lookup', version: '1.0.2', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'memory_spec', doc_title: '词汇记忆多列词表规范与曲线说明' },
 ];
@@ -726,6 +730,7 @@ export function workbenchFromInstalledIDs(ids: string[]): WorkbenchToolsConfig {
     infovault: set.has('infovault'),
     resume: set.has('resume'),
     sage_quotes: set.has('sage_quotes'),
+    recorder: set.has('recorder'),
     quiz: set.has('quiz'),
     memory: set.has('memory'),
     teaching: IS_PORTABLE_EDITION ? false : set.has('teaching'),
@@ -1354,6 +1359,7 @@ async function reqWithBase<T>(
   const { timeoutMs = 15000, signal: callerSignal, ...fetchInit } = init || {};
   const ctrl = timeoutMs > 0 ? new AbortController() : null;
   let timer: number | undefined;
+  let timedOut = false;
   let onCallerAbort: (() => void) | undefined;
 
   let effectiveSignal: AbortSignal | undefined = callerSignal || undefined;
@@ -1366,7 +1372,10 @@ async function reqWithBase<T>(
         callerSignal.addEventListener('abort', onCallerAbort, { once: true });
       }
     }
-    timer = window.setTimeout(() => ctrl.abort(new DOMException('请求超时，请检查网络连接', 'TimeoutError')), timeoutMs);
+    timer = window.setTimeout(() => {
+      timedOut = true;
+      ctrl.abort(new DOMException('请求超时，请检查网络连接', 'TimeoutError'));
+    }, timeoutMs);
     effectiveSignal = ctrl.signal;
   }
 
@@ -1390,6 +1399,13 @@ async function reqWithBase<T>(
       throw new Error(data.error || `HTTP ${res.status}`);
     }
     return data as T;
+  } catch (err: any) {
+    if (timedOut) {
+      const tErr = new Error('请求超时，请检查网络或稍后重试');
+      tErr.name = 'TimeoutError';
+      throw tErr;
+    }
+    throw err;
   } finally {
     if (timer !== undefined) window.clearTimeout(timer);
     if (callerSignal && onCallerAbort) callerSignal.removeEventListener('abort', onCallerAbort);
@@ -2476,7 +2492,9 @@ export const api = {
   },
 
   async getInfoVault(): Promise<import('./utils/infovaultModel').InfoVaultStatusView> {
-    const res = await req<{ ok: boolean; vault: import('./utils/infovaultModel').InfoVaultStatusView }>('/api/infovault');
+    const res = await req<{ ok: boolean; vault: import('./utils/infovaultModel').InfoVaultStatusView }>('/api/infovault', {
+      timeoutMs: 30000,
+    });
     return res.vault;
   },
 
@@ -2484,6 +2502,7 @@ export const api = {
     const res = await req<{ ok: boolean; vault: import('./utils/infovaultModel').InfoVaultStatusView }>('/api/infovault', {
       method: 'PUT',
       body: JSON.stringify({ data }),
+      timeoutMs: 60000,
     });
     return res.vault;
   },
@@ -2528,6 +2547,111 @@ export const api = {
     });
   },
 
+  async recorderGetSTTStatus(): Promise<import('./utils/recorderStore').RecorderSTTStatus> {
+    return req('/api/recorder/stt-status', { timeoutMs: 10000 });
+  },
+
+  async recorderListItems(): Promise<import('./utils/recorderStore').RecorderItem[]> {
+    const res = await req<{ ok: boolean; items: import('./utils/recorderStore').RecorderItem[] }>('/api/recorder/items', {
+      timeoutMs: 20000,
+    });
+    return res.items || [];
+  },
+
+  async recorderCreateItem(params: {
+    title: string;
+    blob?: Blob | null;
+    filename?: string;
+    mimeType?: string;
+    durationSec?: number;
+    language?: string;
+    transcript?: string;
+    segments?: import('./utils/recorderStore').RecorderSegment[];
+    notes?: string;
+    tags?: string[];
+    sttEngine?: string;
+  }): Promise<import('./utils/recorderStore').RecorderItem> {
+    const base = getDefaultServerUrl().replace(/\/+$/, '');
+    const fd = new FormData();
+    fd.append('title', params.title || '');
+    if (params.durationSec !== undefined) fd.append('duration_sec', String(params.durationSec));
+    if (params.language) fd.append('language', params.language);
+    if (params.transcript) fd.append('transcript', params.transcript);
+    if (params.segments && params.segments.length > 0) fd.append('segments_json', JSON.stringify(params.segments));
+    if (params.notes) fd.append('notes', params.notes);
+    if (params.tags && params.tags.length > 0) fd.append('tags_json', JSON.stringify(params.tags));
+    if (params.sttEngine) fd.append('stt_engine', params.sttEngine);
+    if (params.mimeType) fd.append('mime_type', params.mimeType);
+    if (params.blob) {
+      fd.append('audio', params.blob, params.filename || 'recording.webm');
+    }
+    const resp = await fetch(`${base}/api/recorder/items`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: fd,
+    });
+    const j = await resp.json().catch(() => ({}));
+    if (!resp.ok || !j?.ok) {
+      throw new Error(j?.error || `上传录音失败 (${resp.status})`);
+    }
+    return j.item;
+  },
+
+  async recorderUpdateItem(
+    id: string,
+    patch: Partial<import('./utils/recorderStore').RecorderItem>,
+  ): Promise<import('./utils/recorderStore').RecorderItem> {
+    const res = await req<{ ok: boolean; item: import('./utils/recorderStore').RecorderItem }>(
+      `/api/recorder/items/${encodeURIComponent(id)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(patch),
+        timeoutMs: 25000,
+      },
+    );
+    return res.item;
+  },
+
+  async recorderDeleteItem(id: string): Promise<void> {
+    await req(`/api/recorder/items/${encodeURIComponent(id)}`, { method: 'DELETE', timeoutMs: 15000 });
+  },
+
+  async recorderFetchAudioBlob(id: string): Promise<Blob> {
+    const base = getDefaultServerUrl().replace(/\/+$/, '');
+    const resp = await fetch(`${base}/api/recorder/audio/${encodeURIComponent(id)}`, {
+      headers: getAuthHeaders(),
+    });
+    if (!resp.ok) throw new Error(`音频加载失败 (${resp.status})`);
+    return resp.blob();
+  },
+
+  async recorderTranscribe(payload: {
+    item_id?: string;
+    audio_base64?: string;
+    filename?: string;
+    mime_type?: string;
+    engine?: 'auto' | 'local' | 'cloud';
+    language?: string;
+    model_size?: string;
+    profile_id?: string;
+    base_url?: string;
+    api_key?: string;
+    model?: string;
+  }): Promise<{
+    ok: boolean;
+    engine: string;
+    text: string;
+    language: string;
+    duration: number;
+    segments: import('./utils/recorderStore').RecorderSegment[];
+  }> {
+    return req('/api/recorder/transcribe', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      timeoutMs: 300000,
+    });
+  },
+
   async getOfficialAIStatus(): Promise<{
     enabled: boolean;
     configured: boolean;
@@ -2553,7 +2677,7 @@ export const api = {
 
   async recognizeHandwriting(
     imageDataUrl: string,
-    mode: 'auto' | 'text' | 'mongolian' | 'formula' | 'code' | 'diagram' | 'document' = 'auto',
+    mode: 'auto' | 'text' | 'formula' | 'code' | 'diagram' | 'document' = 'auto',
     opts?: {
       profile_id?: string;
       model?: string;
@@ -3551,6 +3675,7 @@ export function clearLocalToolUserData(toolIds: string[], accountId = activeAcco
       planner: ['logos_planner_', 'portable_logos_planner_'],
       resume: ['logos_resume_', 'logos_fdoc_', 'portable_logos_resume_', 'portable_logos_fdoc_'],
       sage_quotes: ['logos_quotes_', 'portable_logos_quotes_'],
+      recorder: ['logos_recorder_', 'portable_logos_recorder_'],
       quiz: ['logos_quiz_', 'portable_logos_quiz_'],
       teaching: ['logos_teaching_'],
     };

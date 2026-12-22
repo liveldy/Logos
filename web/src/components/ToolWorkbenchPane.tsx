@@ -2421,6 +2421,22 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           />
         )}
 
+        {workbenchTools.recorder && (visitedTools.recorder || activeTab === 'recorder') && (
+          <ToolboxPluginMount
+            toolId="recorder"
+            catalog={toolboxCatalog}
+            keepMounted
+            active={activeTab === 'recorder'}
+            onRefreshCatalog={onRefreshToolbox}
+            pluginProps={{
+              ownerKey,
+              onInsertToDoc,
+              onCreateDocFromTool,
+              onSendToAssistant,
+            }}
+          />
+        )}
+
         {workbenchTools.memory && (visitedTools.memory || activeTab === 'memory') && (
           <ToolboxPluginMount
             toolId="memory"
