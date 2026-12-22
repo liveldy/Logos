@@ -232,7 +232,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.2.4"
+const CurrentAppVersion = "2.2.5"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1787,7 +1787,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.5.4"
+	portableVer := "1.5.5"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1796,7 +1796,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 手写输入法移除蒙古文转换模式（界面多语言与文档竖排布局保持不变）\n2. 修复信息匣高频编辑时频繁弹出「The user aborted a request.」的问题：序列化保存请求、放宽上传/读取超时并增加错误提示防抖\n3. 修复传统蒙古文（mn-Mong）移动端顶栏出现横向翻页与右上角三点菜单被遮挡的问题，严格对齐原版移动端顶栏布局\n4. 新增可安装工作台工具「记录器」（离线便携版内置可启停）：支持实时录音与波形显示、本地音频导入、实时字幕、回放倍速、时间戳段落定位，集成开源引擎 SYSTRAN/faster-whisper 与 FunAudioLLM/FunASR（本地）及 OpenAI 兼容云端 Whisper 语音转文字，支持导出 Markdown/SRT/TXT/音频、存入知识库与 AI 纪要整理",
+		"changelog":               "1. 修复新工具「记录器（recorder）」点击安装后提示安装完成但实际未安装、无法使用的问题：补齐服务端 validOptionalToolSet、WorkbenchToolsConfig 与 AI 助手/卸载清理链路中的 recorder 注册，并新增安装/卸载回归测试",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

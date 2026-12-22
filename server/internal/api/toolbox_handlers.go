@@ -143,6 +143,20 @@ func (s *Server) handleToolboxUninstall(w http.ResponseWriter, r *http.Request) 
 				switch strings.ToLower(strings.TrimSpace(rawID)) {
 				case "infovault":
 					_, _ = db.Exec(`DELETE FROM user_infovaults WHERE owner_id = ?`, uid)
+				case "recorder":
+					rows, qErr := db.Query(`SELECT audio_rel FROM recorder_items WHERE owner_id = ?`, uid)
+					if qErr == nil {
+						for rows.Next() {
+							var rel string
+							if rows.Scan(&rel) == nil {
+								if p := s.recorderResolveAudioPath(uid, rel); p != "" {
+									_ = os.Remove(p)
+								}
+							}
+						}
+						rows.Close()
+					}
+					_, _ = db.Exec(`DELETE FROM recorder_items WHERE owner_id = ?`, uid)
 				case "memory":
 					_, _ = db.Exec(`DELETE FROM memory_decks WHERE user_id = ?`, uid)
 				case "scheduler":

@@ -52,6 +52,8 @@ func (s *Server) ensureSocialStack() {
 					Planner:    w.Planner,
 					Calculator: w.Calculator,
 					InfoVault:  w.InfoVault,
+					SageQuotes: w.SageQuotes,
+					Recorder:   w.Recorder,
 				}
 			})
 			s.assistant.SetMetaSearchResolver(s.authSvc.ResolveUserMetaSearchConfig)

@@ -11,6 +11,72 @@ import (
 	"testing"
 )
 
+func TestRecorderToolboxInstallUninstall(t *testing.T) {
+	srv, store, authSvc, _ := setupTestServerForV180(t)
+	token := seedUserAndTokenForV180(t, authSvc, store, "u_rec_test", "RecTester")
+	handler := srv.Handler()
+
+	// Install recorder
+	req := httptest.NewRequest(http.MethodPost, "/api/toolbox/install", strings.NewReader(`{"tool_ids":["recorder"]}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("install code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		OK             bool   `json:"ok"`
+		InstalledTools []string `json:"installed_tools"`
+		WorkbenchTools struct {
+			Recorder bool `json:"recorder"`
+		} `json:"workbench_tools"`
+		Catalog []struct {
+			ID        string `json:"id"`
+			Installed bool   `json:"installed"`
+		} `json:"catalog"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("unmarshal install: %v", err)
+	}
+	foundInList := false
+	for _, id := range resp.InstalledTools {
+		if id == "recorder" {
+			foundInList = true
+		}
+	}
+	foundInstalledInCat := false
+	for _, c := range resp.Catalog {
+		if c.ID == "recorder" && c.Installed {
+			foundInstalledInCat = true
+		}
+	}
+	if !foundInList || !resp.WorkbenchTools.Recorder || !foundInstalledInCat {
+		t.Fatalf("recorder not persisted as installed! list=%v wb=%v cat=%v", resp.InstalledTools, resp.WorkbenchTools.Recorder, foundInstalledInCat)
+	}
+
+	// Uninstall recorder
+	req = httptest.NewRequest(http.MethodPost, "/api/toolbox/uninstall", strings.NewReader(`{"tool_ids":["recorder"],"clear_data":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("uninstall code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var unResp struct {
+		WorkbenchTools struct {
+			Recorder bool `json:"recorder"`
+		} `json:"workbench_tools"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &unResp); err != nil {
+		t.Fatalf("unmarshal uninstall: %v", err)
+	}
+	if unResp.WorkbenchTools.Recorder {
+		t.Fatalf("expected recorder uninstalled")
+	}
+}
+
 func TestRecorderCRUDAndAudioRange(t *testing.T) {
 	srv, _, _, _ := setupTestServerForV180(t)
 	handler := srv.Handler()

@@ -78,6 +78,7 @@ type WorkbenchToolsConfig struct {
 	Calculator bool `json:"calculator"`
 	InfoVault  bool `json:"infovault"`
 	SageQuotes bool `json:"sage_quotes"`
+	Recorder   bool `json:"recorder"`
 }
 
 func (w WorkbenchToolsConfig) ToInstalledIDs() []string {
@@ -99,6 +100,9 @@ func (w WorkbenchToolsConfig) ToInstalledIDs() []string {
 	}
 	if w.SageQuotes {
 		out = append(out, "sage_quotes")
+	}
+	if w.Recorder {
+		out = append(out, "recorder")
 	}
 	if w.Quiz {
 		out = append(out, "quiz")
@@ -139,6 +143,8 @@ func WorkbenchToolsFromInstalledIDs(ids []string) WorkbenchToolsConfig {
 			cfg.InfoVault = true
 		case "sage_quotes":
 			cfg.SageQuotes = true
+		case "recorder":
+			cfg.Recorder = true
 		}
 	}
 	return cfg
@@ -194,6 +200,9 @@ func ParseWorkbenchToolsMap(prefs map[string]any) WorkbenchToolsConfig {
 		if v, ok := m["sage_quotes"].(bool); ok {
 			cfg.SageQuotes = v
 		}
+		if v, ok := m["recorder"].(bool); ok {
+			cfg.Recorder = v
+		}
 	case WorkbenchToolsConfig:
 		return m
 	}
@@ -211,6 +220,7 @@ var validOptionalToolSet = map[string]bool{
 	"calculator": true,
 	"infovault":   true,
 	"sage_quotes": true,
+	"recorder":    true,
 }
 
 func (s *Service) ListInstalledTools(uid string) ([]string, error) {

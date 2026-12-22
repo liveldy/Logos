@@ -24,6 +24,7 @@ type WorkbenchToolsConfig struct {
 	Calculator bool `json:"calculator"`
 	InfoVault  bool `json:"infovault"`
 	SageQuotes bool `json:"sage_quotes"`
+	Recorder   bool `json:"recorder"`
 }
 
 type wbCtxKey string

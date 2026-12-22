@@ -1605,6 +1605,7 @@ func (a *Assistant) executeToolboxTool(ctx context.Context, ownerID, name, argsJ
 		"infovault":   wb.InfoVault,
 		"resume":      wb.Resume,
 		"sage_quotes": wb.SageQuotes,
+		"recorder":    wb.Recorder,
 		"quiz":        wb.Quiz,
 		"memory":     wb.Memory,
 		"teaching":   wb.Teaching,
@@ -1667,6 +1668,7 @@ func (a *Assistant) executeToolboxTool(ctx context.Context, ownerID, name, argsJ
 			Memory:     authCfg.Memory,
 			Resume:     authCfg.Resume,
 			SageQuotes: authCfg.SageQuotes,
+			Recorder:   authCfg.Recorder,
 			Teaching:   authCfg.Teaching,
 			Collab:     authCfg.Collab,
 			Scheduler:  authCfg.Scheduler,
@@ -1689,6 +1691,8 @@ func (a *Assistant) executeToolboxTool(ctx context.Context, ownerID, name, argsJ
 				wb.Resume = install
 			case "sage_quotes":
 				wb.SageQuotes = install
+			case "recorder":
+				wb.Recorder = install
 			case "quiz":
 				wb.Quiz = install
 			case "memory":
@@ -1729,6 +1733,10 @@ func (a *Assistant) executeToolboxTool(ctx context.Context, ownerID, name, argsJ
 			}
 		case "sage_quotes":
 			if wb.SageQuotes {
+				curIDs = append(curIDs, sp.ID)
+			}
+		case "recorder":
+			if wb.Recorder {
 				curIDs = append(curIDs, sp.ID)
 			}
 		case "quiz":
