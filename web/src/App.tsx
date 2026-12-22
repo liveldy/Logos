@@ -3061,15 +3061,20 @@ export const App: React.FC = () => {
   const handleExportBookPDF = async (book: Book, orderedDocs: DocSummary[]) => {
     const bStorage: 'local' | 'cloud' = book.storage || 'local';
     const totalSteps = Math.max(1, orderedDocs.length + 1);
+    let cancelled = false;
     const taskId = taskStatus.start({
       title: `导出书籍 PDF《${book.title}》`,
       detail: `准备读取 ${orderedDocs.length} 个章节…`,
       current: 0,
       total: totalSteps,
+      onCancel: () => {
+        cancelled = true;
+      },
     });
     try {
       const chapters: { title: string; group_name?: string; markdown: string }[] = [];
       for (let i = 0; i < orderedDocs.length; i++) {
+        if (cancelled) return;
         const item = orderedDocs[i];
         taskStatus.update(taskId, {
           current: i,
@@ -3077,6 +3082,7 @@ export const App: React.FC = () => {
           detail: `读取章节 ${i + 1}/${orderedDocs.length}：${item.title}`,
         });
         const full = await loadDocContent(item, undefined, true);
+        if (cancelled) return;
         if (full) {
           chapters.push({
             title: full.title,
@@ -3103,6 +3109,7 @@ export const App: React.FC = () => {
         description: book.description,
         docs: chapters,
       });
+      if (cancelled) return;
       if (res?.pdf_url) {
         dispatchOpenFilePreview({
           filename: res.filename || `${book.title || 'logos_book'}.pdf`,

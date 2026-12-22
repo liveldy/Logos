@@ -319,6 +319,134 @@ def test_ppt_and_excel_conversion():
         print("[PASS] Legacy HTML .xls -> Logos MD:", res_xls["engine_used"])
 
 
+def test_diagram_suitability_discrimination():
+    """Verify photos, shaded illustrations, dense text screenshots, QR patterns, icons & template-only figures are preserved verbatim."""
+    import numpy as np
+    import pymupdf as fitz
+    from image_diagram import convert_image_to_diagram
+
+    with tempfile.TemporaryDirectory() as td:
+        # 1. Natural colorful gradient / simulated photograph
+        yy, xx = np.mgrid[0:260, 0:380]
+        photo = np.stack(
+            [
+                np.clip((xx / 380.0) * 230 + 20 * np.sin(yy / 14.0), 0, 255),
+                np.clip((yy / 260.0) * 210 + 35 * np.cos(xx / 18.0), 0, 255),
+                np.clip(120 + 90 * np.sin((xx + yy) / 28.0), 0, 255),
+            ],
+            axis=2,
+        ).astype(np.uint8)
+        photo_path = Path(td) / "landscape_photo.png"
+        Image.fromarray(photo).save(str(photo_path))
+        r_photo = convert_image_to_diagram(photo_path, target_engine="auto")
+        assert not r_photo["diagram_suitable"] and not r_photo["is_diagram"], f"photo wrongly converted: {r_photo}"
+        assert r_photo["image_decision"] == "preserve_original", r_photo
+
+        # 2. White-background shaded cutout object (like product photo / organ / 3D render)
+        cutout = np.full((260, 320, 3), 255, dtype=np.uint8)
+        cy, cx = np.mgrid[0:260, 0:320]
+        dist = np.hypot((cx - 160) / 85.0, (cy - 130) / 70.0)
+        mask = dist <= 1.0
+        shade = np.clip(1.0 - dist[mask] * 0.65, 0.2, 1.0)
+        cutout[mask, 0] = np.clip(shade * 225, 0, 255).astype(np.uint8)
+        cutout[mask, 1] = np.clip(shade * 140 + 30 * np.sin(cx[mask] / 9.0), 0, 255).astype(np.uint8)
+        cutout[mask, 2] = np.clip(shade * 120 + 25 * np.cos(cy[mask] / 7.0), 0, 255).astype(np.uint8)
+        cutout_path = Path(td) / "cutout_object.png"
+        Image.fromarray(cutout).save(str(cutout_path))
+        r_cut = convert_image_to_diagram(cutout_path, target_engine="auto")
+        assert not r_cut["diagram_suitable"] and not r_cut["is_diagram"], f"cutout wrongly converted: {r_cut}"
+
+        # 3. Dense text screenshot on white background (must NOT become a Mermaid flowchart!)
+        try:
+            font = ImageFont.truetype("arial.ttf", 20)
+        except Exception:
+            try:
+                font = ImageFont.truetype("DejaVuSans.ttf", 20)
+            except Exception:
+                font = ImageFont.load_default(size=20) if hasattr(ImageFont, "load_default") else ImageFont.load_default()
+        text_img = Image.new("RGB", (680, 340), (255, 255, 255))
+        tdraw = ImageDraw.Draw(text_img)
+        lines = [
+            "Abstract: Modern distributed storage systems rely on consensus.",
+            "Section 1: Background and motivation for fault-tolerant logs.",
+            "We evaluate throughput across clusters with varying replication.",
+            "Experimental results confirm linear scaling under mixed workloads.",
+            "Conclusion: Lightweight verification cuts latency significantly.",
+        ]
+        for i, ln in enumerate(lines):
+            tdraw.text((28, 28 + i * 54), ln, fill=(20, 20, 20), font=font)
+        text_path = Path(td) / "text_screenshot.png"
+        text_img.save(str(text_path))
+        r_txt = convert_image_to_diagram(text_path, target_engine="auto")
+        assert not r_txt["diagram_suitable"] and not r_txt["is_diagram"], f"text screenshot wrongly converted: {r_txt}"
+
+        # 4. QR-like dense checkerboard pattern
+        qr = np.full((240, 240, 3), 255, dtype=np.uint8)
+        rng = np.random.default_rng(42)
+        grid = rng.integers(0, 2, size=(24, 24)) * 255
+        qr_inner = np.repeat(np.repeat(grid, 8, axis=0), 8, axis=1).astype(np.uint8)
+        qr[24:216, 24:216] = np.stack([qr_inner] * 3, axis=2)
+        qr_path = Path(td) / "qr_pattern.png"
+        Image.fromarray(qr).save(str(qr_path))
+        r_qr = convert_image_to_diagram(qr_path, target_engine="auto")
+        assert not r_qr["diagram_suitable"] and not r_qr["is_diagram"], f"QR pattern wrongly converted: {r_qr}"
+
+        # 5. Tiny icon & extreme aspect banner
+        tiny_path = Path(td) / "tiny.png"
+        Image.new("RGB", (60, 60), (255, 255, 255)).save(str(tiny_path))
+        r_tiny = convert_image_to_diagram(tiny_path, target_engine="auto")
+        assert not r_tiny["diagram_suitable"] and r_tiny["diagram_skip_reason"] == "too_small", r_tiny
+
+        banner_path = Path(td) / "banner.png"
+        Image.new("RGB", (620, 75), (255, 255, 255)).save(str(banner_path))
+        r_banner = convert_image_to_diagram(banner_path, target_engine="auto")
+        assert not r_banner["diagram_suitable"] and r_banner["diagram_skip_reason"] == "extreme_aspect_ratio", r_banner
+
+        # 6. Chemistry image in auto mode (template fallback only) MUST be preserved verbatim; explicit target still emits draft DSL
+        chem_path = Path(td) / "chem_note.png"
+        im_c = Image.new("RGB", (400, 200), (255, 255, 255))
+        dc = ImageDraw.Draw(im_c)
+        dc.text((40, 80), "KMnO4 -> O2 + MnO2 + H2O", fill=(15, 15, 15), font=font)
+        im_c.save(str(chem_path))
+        r_chem_auto = convert_image_to_diagram(chem_path, target_engine="auto")
+        assert not r_chem_auto["diagram_suitable"] and not r_chem_auto["is_diagram"], r_chem_auto
+        r_chem_exp = convert_image_to_diagram(chem_path, target_engine="chemistry")
+        assert r_chem_exp["is_diagram"] and r_chem_exp["engine"] == "chemistry", r_chem_exp
+
+        # 7. Mixed PDF containing BOTH a valid control block diagram AND a natural photo
+        pdf_path = Path(td) / "mixed_figs.pdf"
+        assets_dir = Path(td) / "assets"
+        doc = fitz.open()
+        p = doc.new_page()
+        p.insert_text((60, 50), "Mixed figures document for Logos suitability verification.")
+        diag_path = Path(td) / "ctrl_ok.png"
+        imd = Image.new("RGB", (520, 220), (255, 255, 255))
+        dd = ImageDraw.Draw(imd)
+        dd.text((20, 90), "R(s)", fill=(10, 10, 10), font=font)
+        dd.ellipse([85, 82, 118, 115], outline=(10, 10, 10), width=2)
+        dd.rectangle([165, 70, 275, 130], outline=(10, 10, 10), width=2)
+        dd.text((195, 92), "G_1", fill=(10, 10, 10), font=font)
+        dd.rectangle([320, 70, 425, 130], outline=(10, 10, 10), width=2)
+        dd.text((345, 92), "G_2", fill=(10, 10, 10), font=font)
+        dd.text((460, 90), "Y(s)", fill=(10, 10, 10), font=font)
+        dd.line([55, 98, 85, 98], fill=(10, 10, 10), width=2)
+        dd.line([118, 98, 165, 98], fill=(10, 10, 10), width=2)
+        dd.line([275, 98, 320, 98], fill=(10, 10, 10), width=2)
+        dd.line([425, 98, 455, 98], fill=(10, 10, 10), width=2)
+        imd.save(str(diag_path))
+        p.insert_image(fitz.Rect(60, 80, 460, 250), filename=str(diag_path))
+        p.insert_image(fitz.Rect(60, 290, 440, 520), filename=str(photo_path))
+        doc.save(str(pdf_path))
+        doc.close()
+
+        res_pdf = convert_document(pdf_path, mode="auto", assets_dir=assets_dir, assets_url_prefix="/artifacts/")
+        figs = res_pdf.get("extracted_figures") or []
+        assert len(figs) == 2, f"expected 2 figures, got {len(figs)}"
+        suitable_flags = [bool(f.get("diagram_suitable")) for f in figs]
+        assert suitable_flags.count(True) == 1 and suitable_flags.count(False) == 1, f"unexpected figure flags: {figs}"
+        print("[PASS] Diagram suitability discrimination (photo, cutout, dense text, QR, tiny, banner, chemistry, mixed PDF)")
+
+
 def _pil_png_bytes(im: Image.Image) -> bytes:
     import io as _io
     buf = _io.BytesIO()
@@ -335,5 +463,6 @@ if __name__ == "__main__":
     test_pdf_page_range_and_figure_extraction()
     test_image_only_and_twocol_pdf()
     test_image_to_diagram()
+    test_diagram_suitability_discrimination()
     test_ppt_and_excel_conversion()
     print("ALL WORKER TESTS PASSED")

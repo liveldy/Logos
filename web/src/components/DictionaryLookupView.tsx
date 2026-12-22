@@ -55,7 +55,7 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
   const runLookup = async (rawWord: string, opts?: { refresh?: boolean; mode?: 'auto' | 'ai' }) => {
     const clean = rawWord.trim();
     if (!clean) {
-      dialog.toast(tx('请输入需要查询的英文词汇或短语', 'Please enter a word or phrase to look up'), 'warn');
+      dialog.toast(tx('请输入需要查询的英文或中文词汇', 'Please enter an English or Chinese word or phrase'), 'warn');
       return;
     }
     setQueryInput(clean);
@@ -128,7 +128,7 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
             className="input dict-search-input"
             value={queryInput}
             onChange={(e) => setQueryInput(e.target.value)}
-            placeholder={tx('输入英文单词或短语（如 empirical、set、mitigate）…', 'Enter English word or phrase (e.g., empirical, mitigate)...')}
+            placeholder={tx('输入英文或中文词汇（如 empirical、mitigate、缓解）…', 'Enter English or Chinese keyword (e.g., empirical, mitigate, 缓解)...')}
           />
           {queryInput && (
             <button
@@ -180,6 +180,31 @@ export const DictionaryLookupView: React.FC<DictionaryLookupViewProps> = ({
 
       {result && (
         <div className="dict-result-body">
+          {result.matched_candidates && result.matched_candidates.length > 0 && (
+            <div className="dict-candidates-card">
+              <div className="dict-candidates-label">
+                {tx(`「${result.query}」对应英文词条`, `English matches for "${result.query}"`)}
+              </div>
+              <div className="dict-chip-row">
+                {result.matched_candidates.map((cand) => {
+                  const isActive = cand.word.toLowerCase() === (result.word || '').toLowerCase();
+                  return (
+                    <button
+                      key={cand.word}
+                      type="button"
+                      className={`dict-candidate-chip ${isActive ? 'is-active' : ''}`}
+                      onClick={() => void runLookup(cand.word)}
+                      title={[cand.pos, cand.explain, cand.source].filter(Boolean).join(' · ') || cand.word}
+                    >
+                      <span className="mono">{cand.word}</span>
+                      {cand.pos && <span className="dict-candidate-pos">{cand.pos}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Hero Card */}
           <div className="dict-hero-card">
             <div className="dict-hero-top">

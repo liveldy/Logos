@@ -623,13 +623,15 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
     // In-app browser streaming download with progress (never jumps external tab)
     setDownloadingUpdate(true);
     setDownloadProgress({ filename, received: 0, total: asset?.size_bytes || 0, percent: 0 });
+    const ctrl = new AbortController();
     const taskId = taskStatus.start({
       title: tx(`应用内下载安装包 v${targetVer}`, `Downloading v${targetVer}`),
       detail: filename,
+      onCancel: () => ctrl.abort(),
     });
     downloadTaskIdRef.current = taskId;
     try {
-      const resp = await fetch(targetUrl);
+      const resp = await fetch(targetUrl, { signal: ctrl.signal });
       if (!resp.ok) {
         throw new Error(`HTTP ${resp.status}`);
       }
@@ -672,8 +674,12 @@ export const SettingsModal: React.FC<Props> = ({ cloudUser, onClose, onReconnect
         'success',
       );
     } catch (e: any) {
-      taskStatus.fail(taskId, e?.message || tx('更新下载失败', 'Update download failed'));
-      dialog.toast(e?.message || tx('更新下载失败', 'Update download failed'), 'error');
+      if (ctrl.signal.aborted || e?.name === 'AbortError') {
+        taskStatus.cancel(taskId, tx('已取消下载更新包', 'Update download canceled'));
+      } else {
+        taskStatus.fail(taskId, e?.message || tx('更新下载失败', 'Update download failed'));
+        dialog.toast(e?.message || tx('更新下载失败', 'Update download failed'), 'error');
+      }
     } finally {
       downloadTaskIdRef.current = '';
       setDownloadingUpdate(false);

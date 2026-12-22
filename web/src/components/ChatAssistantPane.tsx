@@ -52,8 +52,10 @@ import { copyTextReliable } from '../utils/clipboard';
 import { UIVisibilityConfig } from '../utils/uiVisibility';
 import { browserLocalStore } from '../services/localStore';
 import { taskStatus } from '../utils/taskStatus';
+import { appendTranscriptText } from '../utils/recorderStore';
 import { CustomSelect } from './CustomSelect';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
+import { VoiceInputButton } from './VoiceInputButton';
 import {
   AskUserPrompt,
   AssistantSkill,
@@ -282,8 +284,10 @@ export const ChatAssistantPane: React.FC<Props> = ({
   const [pickerTab, setPickerTab] = useState<'kb' | 'share'>('kb');
 
   const bottomRef = useRef<HTMLDivElement>(null);
+  const composerInputRef = useRef<HTMLTextAreaElement>(null);
   const pendingPolicyRef = useRef<ChatSession['permission_policy'] | null>(null);
   const abortCtrlRef = useRef<AbortController | null>(null);
+  const activeTaskIdRef = useRef<string>('');
   const abortedRef = useRef(false);
   const unmountedRef = useRef(false);
   const streamingRef = useRef(false);
@@ -792,7 +796,13 @@ export const ChatAssistantPane: React.FC<Props> = ({
     const aiTaskId = taskStatus.start({
       title: tx('Logos 助手处理中', 'Logos Assistant working'),
       detail: opts.resumeRun ? tx('恢复后台对话任务…', 'Resuming background chat…') : tx('正在分析上下文与思考…', 'Analyzing context & thinking…'),
+      onCancel: () => {
+        if (activeTaskIdRef.current === aiTaskId) {
+          void handleAbort();
+        }
+      },
     });
+    activeTaskIdRef.current = aiTaskId;
 
     setStreamSegments(accSegments);
 
@@ -1138,8 +1148,9 @@ export const ChatAssistantPane: React.FC<Props> = ({
     if (!isDetached()) {
       abortCtrlRef.current = null;
       activeRunIdRef.current = '';
+      if (activeTaskIdRef.current === aiTaskId) activeTaskIdRef.current = '';
       if (abortedRef.current) {
-        taskStatus.finish(aiTaskId, tx('Logos 助手任务已中断', 'Logos Assistant aborted'));
+        taskStatus.cancel(aiTaskId, tx('Logos 助手任务已中断', 'Logos Assistant aborted'));
       } else if (gotDone) {
         taskStatus.finish(aiTaskId, tx('Logos 助手回复完成', 'Logos Assistant reply complete'));
         await onTurnFinished?.();
@@ -1165,6 +1176,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
       setStreaming(false);
       streamingRef.current = false;
     } else {
+      if (activeTaskIdRef.current === aiTaskId) activeTaskIdRef.current = '';
       taskStatus.finish(aiTaskId);
     }
   };
@@ -2590,6 +2602,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
         })()}
 
         <textarea
+          ref={composerInputRef}
           className="textarea"
           rows={3}
           value={input}
@@ -2723,6 +2736,15 @@ export const ChatAssistantPane: React.FC<Props> = ({
                 }}
               />
             </label>
+            <VoiceInputButton
+              ownerKey={ownerKey}
+              disabled={interjecting}
+              onTranscript={(text) => {
+                setInput((prev) => appendTranscriptText(prev, text));
+                setSlashDismissed(false);
+                window.setTimeout(() => composerInputRef.current?.focus({ preventScroll: false }), 25);
+              }}
+            />
           </div>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             {streaming ? (

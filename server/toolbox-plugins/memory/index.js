@@ -738,7 +738,7 @@ e.ChartScatter;
 e.ChartScatterIcon;
 e.ChartSpline;
 e.ChartSplineIcon;
-const Io = e.Check;
+const ho = e.Check;
 e.CheckCheck;
 e.CheckCheckIcon;
 e.CheckCircle;
@@ -5272,7 +5272,7 @@ e.ZoomOutIcon;
 e.createLucideIcon;
 e.icons;
 var Ko;
-const Wi = ((Ko = globalThis.__LOGOS_HOST__) == null ? void 0 : Ko["src/components/CustomSelect"]) || {}, ho = Wi.CustomSelect;
+const Wi = ((Ko = globalThis.__LOGOS_HOST__) == null ? void 0 : Ko["src/components/CustomSelect"]) || {}, Io = Wi.CustomSelect;
 var $o;
 const s = (($o = globalThis.__LOGOS_HOST__) == null ? void 0 : $o["src/api"]) || {};
 s.ALL_METASEARCH_ENGINES;
@@ -5389,7 +5389,7 @@ const Xi = ({
   const co = ci(), { tx: p } = ri(), [W, A] = S(y), [r, X] = S(!1), [K, ce] = S(""), [u, Ke] = S(null), [B, re] = S("all"), M = async (l, m) => {
     const L = l.trim();
     if (!L) {
-      co.toast(p("请输入需要查询的英文词汇或短语", "Please enter a word or phrase to look up"), "warn");
+      co.toast(p("请输入需要查询的英文或中文词汇", "Please enter an English or Chinese word or phrase"), "warn");
       return;
     }
     A(L), X(!0), ce("");
@@ -5412,7 +5412,7 @@ const Xi = ({
   const ae = () => {
     var L, w, b, R, $, v, Q, we, se, j, E, G, ke, xe, ye;
     if (!u || !_) return;
-    const l = u.summary_cn && u.summary_cn.length > 0 ? u.summary_cn.slice(0, 3).map((h) => `${h.pos ? h.pos + " " : ""}${h.tran}`).join("；") : ((R = (b = (w = (L = u.oxford) == null ? void 0 : L[0]) == null ? void 0 : w.senses) == null ? void 0 : b[0]) == null ? void 0 : R.def_cn) || ((we = (Q = (v = ($ = u.oxford) == null ? void 0 : $[0]) == null ? void 0 : v.senses) == null ? void 0 : Q[0]) == null ? void 0 : we.def_en) || ((ke = (G = (E = (j = (se = u.collins) == null ? void 0 : se.entries) == null ? void 0 : j[0]) == null ? void 0 : E.senses) == null ? void 0 : G[0]) == null ? void 0 : ke.def_text) || "", m = ((xe = u.phonetic) == null ? void 0 : xe.uk_ipa) || ((ye = u.phonetic) == null ? void 0 : ye.us_ipa) || "";
+    const l = u.summary_cn && u.summary_cn.length > 0 ? u.summary_cn.slice(0, 3).map((I) => `${I.pos ? I.pos + " " : ""}${I.tran}`).join("；") : ((R = (b = (w = (L = u.oxford) == null ? void 0 : L[0]) == null ? void 0 : w.senses) == null ? void 0 : b[0]) == null ? void 0 : R.def_cn) || ((we = (Q = (v = ($ = u.oxford) == null ? void 0 : $[0]) == null ? void 0 : v.senses) == null ? void 0 : Q[0]) == null ? void 0 : we.def_en) || ((ke = (G = (E = (j = (se = u.collins) == null ? void 0 : se.entries) == null ? void 0 : j[0]) == null ? void 0 : E.senses) == null ? void 0 : G[0]) == null ? void 0 : ke.def_text) || "", m = ((xe = u.phonetic) == null ? void 0 : xe.uk_ipa) || ((ye = u.phonetic) == null ? void 0 : ye.us_ipa) || "";
     _(u.word || u.query, l, m);
   }, U = Math.min(5, Math.max(0, (($e = u == null ? void 0 : u.collins) == null ? void 0 : $e.star_rating) || 0));
   return /* @__PURE__ */ n("div", { className: "dict-lookup-shell", children: [
@@ -5441,7 +5441,7 @@ const Xi = ({
                 className: "input dict-search-input",
                 value: W,
                 onChange: (l) => A(l.target.value),
-                placeholder: p("输入英文单词或短语（如 empirical、set、mitigate）…", "Enter English word or phrase (e.g., empirical, mitigate)...")
+                placeholder: p("输入英文或中文词汇（如 empirical、mitigate、缓解）…", "Enter English or Chinese keyword (e.g., empirical, mitigate, 缓解)...")
               }
             ),
             W && /* @__PURE__ */ o(
@@ -5496,6 +5496,26 @@ const Xi = ({
       /* @__PURE__ */ o("span", { children: p("正在同步检索牛津高阶、柯林斯 COBUILD 与权威语料…", "Searching Oxford, Collins COBUILD & corpus...") })
     ] }),
     u && /* @__PURE__ */ n("div", { className: "dict-result-body", children: [
+      u.matched_candidates && u.matched_candidates.length > 0 && /* @__PURE__ */ n("div", { className: "dict-candidates-card", children: [
+        /* @__PURE__ */ o("div", { className: "dict-candidates-label", children: p(`「${u.query}」对应英文词条`, `English matches for "${u.query}"`) }),
+        /* @__PURE__ */ o("div", { className: "dict-chip-row", children: u.matched_candidates.map((l) => {
+          const m = l.word.toLowerCase() === (u.word || "").toLowerCase();
+          return /* @__PURE__ */ n(
+            "button",
+            {
+              type: "button",
+              className: `dict-candidate-chip ${m ? "is-active" : ""}`,
+              onClick: () => void M(l.word),
+              title: [l.pos, l.explain, l.source].filter(Boolean).join(" · ") || l.word,
+              children: [
+                /* @__PURE__ */ o("span", { className: "mono", children: l.word }),
+                l.pos && /* @__PURE__ */ o("span", { className: "dict-candidate-pos", children: l.pos })
+              ]
+            },
+            l.word
+          );
+        }) })
+      ] }),
       /* @__PURE__ */ n("div", { className: "dict-hero-card", children: [
         /* @__PURE__ */ n("div", { className: "dict-hero-top", children: [
           /* @__PURE__ */ n("div", { style: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }, children: [
@@ -5936,9 +5956,9 @@ D.detectMeaningColIndex;
 const _e = D.loadDecks;
 D.loadDeletedTombstones;
 D.loadLocalDecksRaw;
-const Ie = D.localDateKey;
+const he = D.localDateKey;
 D.makeDefaultSampleDeck;
-const Qi = D.mergeEditedDeckContent, he = D.parseVocabularyMultiColumn, ji = D.recordDeletedDecks, po = D.resolveTargetDeck, Co = D.saveDecks;
+const Qi = D.mergeEditedDeckContent, Ie = D.parseVocabularyMultiColumn, ji = D.recordDeletedDecks, po = D.resolveTargetDeck, Co = D.saveDecks;
 D.schedulePushMemoryDecks;
 const Eo = D.serializeDeckToMarkdown, zo = D.shuffleArray, Yi = D.syncMemoryDecksWithServer;
 var ei;
@@ -5972,7 +5992,7 @@ const nn = ({
   const A = ci(), { tx: r } = ri(), [X, K] = S(() => _e(y)), [ce, u] = S(() => {
     var i;
     return ((i = _e(y)[0]) == null ? void 0 : i.id) || "";
-  }), [Ke, B] = S(!1), [re, M] = S(""), [ae, U] = S(""), [$e, Fe] = S(""), [Ze, Be] = S(!1), Te = ze(null), [te, ge] = S("plan"), [le, Se] = S(15), [de, ue] = S("dictation"), [fe, Je] = S(!1), [T, Qe] = S(!1), [Re, l] = S(!1), [m, L] = S(!1), [w, b] = S("table"), [R, $] = S(""), [v, Q] = S(() => [r("汉译", "Meaning"), r("词汇", "Word")]), [we, se] = S(0), [j, E] = S([]), [G, ke] = S(""), [xe, ye] = S(""), [h, Y] = S(null), [go, je] = S(""), Pe = ze(""), [So, qe] = S(!1), [Z, Oe] = S(null), x = ze(null), ee = ze(0), [N, ro] = S(null), [ti, li] = S(() => Wo()), di = !!(V ?? ti), [Ye, fo] = S([]), [be, ao] = S(null), [wo, ko] = S([]), [yo, to] = S(!1), [ui, si] = S(""), [Po, Li] = S("");
+  }), [Ke, B] = S(!1), [re, M] = S(""), [ae, U] = S(""), [$e, Fe] = S(""), [Ze, Be] = S(!1), Te = ze(null), [te, ge] = S("plan"), [le, Se] = S(15), [de, ue] = S("dictation"), [fe, Je] = S(!1), [T, Qe] = S(!1), [Re, l] = S(!1), [m, L] = S(!1), [w, b] = S("table"), [R, $] = S(""), [v, Q] = S(() => [r("汉译", "Meaning"), r("词汇", "Word")]), [we, se] = S(0), [j, E] = S([]), [G, ke] = S(""), [xe, ye] = S(""), [I, Y] = S(null), [go, je] = S(""), Pe = ze(""), [So, qe] = S(!1), [Z, Oe] = S(null), x = ze(null), ee = ze(0), [N, ro] = S(null), [ti, li] = S(() => Wo()), di = !!(V ?? ti), [Ye, fo] = S([]), [be, ao] = S(null), [wo, ko] = S([]), [yo, to] = S(!1), [ui, si] = S(""), [Po, Li] = S("");
   ie(() => {
     const i = () => li(Wo());
     return window.addEventListener("resize", i), () => {
@@ -5997,7 +6017,7 @@ const nn = ({
     };
     return window.addEventListener(Ho, i), () => window.removeEventListener(Ho, i);
   }, [y]);
-  const I = Ee(
+  const h = Ee(
     () => X.find((i) => i.id === ce) || X[0] || null,
     [X, ce]
   ), Do = Ee(
@@ -6010,18 +6030,18 @@ const nn = ({
     });
   }, oe = Ee(() => {
     var He;
-    if (!I) return null;
-    const i = Ie(0), c = I.cards.length, t = Math.max(1, ((He = I.plan) == null ? void 0 : He.dailyQuota) || 10);
+    if (!h) return null;
+    const i = he(0), c = h.cards.length, t = Math.max(1, ((He = h.plan) == null ? void 0 : He.dailyQuota) || 10);
     let a = 0, d = 0, C = 0, g = 0;
     const k = {};
     for (let Le = 0; Le < 7; Le++)
-      k[Ie(Le)] = 0;
-    for (const Le of I.cards) {
-      const F = I.progress[Le.id];
+      k[he(Le)] = 0;
+    for (const Le of h.cards) {
+      const F = h.progress[Le.id];
       !F || !F.lastReviewedAt ? d++ : (F.stage >= oo.length ? C++ : g++, F.nextReviewDate <= i ? (a++, k[i] = (k[i] || 0) + 1) : k[F.nextReviewDate] !== void 0 && (k[F.nextReviewDate] += 1));
     }
     const q = Math.max(1, Math.ceil(c / t)), O = Math.min(d, t), Me = Array.from({ length: 7 }, (Le, F) => {
-      const Bo = Ie(F), vi = Math.max(0, Math.min(t, d - F * t));
+      const Bo = he(F), vi = Math.max(0, Math.min(t, d - F * t));
       return {
         dayOffset: F,
         dateKey: Bo,
@@ -6042,17 +6062,17 @@ const nn = ({
       learningCount: g,
       schedule7Days: Me
     };
-  }, [I]), Ae = Ee(() => ae.trim() ? he(ae) : null, [ae]), lo = Ee(() => G.trim() ? he(G) : null, [G]), Ii = (i) => {
+  }, [h]), Ae = Ee(() => ae.trim() ? Ie(ae) : null, [ae]), lo = Ee(() => G.trim() ? Ie(G) : null, [G]), hi = (i) => {
     $(i.title), Q([...i.headers]), se(i.meaningColIdx || 0), E(i.cards.map((c) => ({ ...c, infoCols: [...c.infoCols] }))), ke(Eo(i.headers, i.cards)), ye(""), b("table"), B(!1), l(!1), L(!0);
   }, Ao = (i) => {
     if (i !== w)
       if (i === "text")
         ke(Eo(v, j)), b("text");
       else {
-        const c = he(G);
+        const c = Ie(G);
         (c.cards.length > 0 || !G.trim()) && c.headers.length >= 2 && (Q(c.headers), se(c.meaningColIdx), E(c.cards)), b("table");
       }
-  }, hi = () => {
+  }, Ii = () => {
     const i = Math.max(0, v.length - 1), c = [...v];
     c.splice(i, 0, r("信息 {{n}}", "Info {{n}}", { n: i + 1 })), Q(c), E(
       (t) => t.map((a) => {
@@ -6066,22 +6086,22 @@ const nn = ({
     const i = Math.max(1, v.length - 1), c = `new_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
     ye(""), E((t) => [...t, { id: c, word: "", infoCols: Array(i).fill("") }]);
   }, mi = () => {
-    if (!I) return;
+    if (!h) return;
     let i = v, c = we, t = j;
     if (w === "text") {
-      const d = he(G);
+      const d = Ie(G);
       if (d.cards.length === 0) {
         A.toast(r("批量文本中未识别到有效的双列或多列词汇行（每行至少 2 列，最后一列为词汇）", "No valid multi-column word rows found (at least 2 columns per row, word in last column)"), "warn");
         return;
       }
       i = d.headers, c = d.meaningColIdx, t = d.cards;
     }
-    const a = Qi(I, R, i, c, t);
+    const a = Qi(h, R, i, c, t);
     if (a.cards.length === 0) {
       A.toast(r("至少需要保留一条同时包含信息列和目标词汇的词条", "At least one entry with both info and word is required"), "warn");
       return;
     }
-    De(I.id, () => a), L(!1), A.toast(r("已保存词表《{{title}}》（共 {{count}} 词）", 'Saved deck "{{title}}" ({{count}} words)', { title: a.title, count: a.cards.length }), "success");
+    De(h.id, () => a), L(!1), A.toast(r("已保存词表《{{title}}》（共 {{count}} 词）", 'Saved deck "{{title}}" ({{count}} words)', { title: a.title, count: a.cards.length }), "success");
   }, gi = async (i) => {
     if (Fe(i), !i) return;
     const c = Do.find((a) => a.id === i);
@@ -6092,7 +6112,7 @@ const nn = ({
       const a = await co(c);
       if (a) {
         re.trim() || M(a.title), U(a.content || "");
-        const d = he(a.content || "");
+        const d = Ie(a.content || "");
         pe.finish(t, r("已解析 {{count}} 条词汇", "Parsed {{count}} words", { count: d.cards.length }));
       } else
         pe.fail(t, c.locked ? r("文档已设置密码锁定，请先解锁", "Document is password locked; unlock first") : r("无法加载文档正文", "Failed to load document"));
@@ -6108,13 +6128,13 @@ const nn = ({
     try {
       const a = await c.text();
       re.trim() || M(c.name.replace(/\.(md|markdown|csv|tsv|txt)$/i, "")), U(a);
-      const d = he(a);
+      const d = Ie(a);
       pe.finish(t, r("已解析 {{count}} 条词卡", "Parsed {{count}} cards", { count: d.cards.length }));
     } catch (a) {
       pe.fail(t, (a == null ? void 0 : a.message) || r("读取文件失败", "Failed to read file")), A.toast((a == null ? void 0 : a.message) || r("读取文件失败", "Failed to read file"), "error");
     }
   }, fi = () => {
-    const i = he(ae);
+    const i = Ie(ae);
     if (i.cards.length === 0) {
       A.toast(r("未解析到有效的双列或多列词汇行（每行至少 2 列，最后一列为词汇）", "No valid multi-column word rows found (min 2 columns, word last)"), "warn");
       return;
@@ -6125,7 +6145,7 @@ const nn = ({
       headers: i.headers,
       meaningColIdx: i.meaningColIdx,
       cards: i.cards,
-      plan: { dailyQuota: Math.min(20, Math.max(5, Math.min(15, i.cards.length))), startDate: Ie(0) },
+      plan: { dailyQuota: Math.min(20, Math.max(5, Math.min(15, i.cards.length))), startDate: he(0) },
       progress: {},
       createdAt: t,
       updatedAt: t
@@ -6148,7 +6168,7 @@ const nn = ({
       ji(y, [i.id]);
       const a = t.filter((d) => d.id !== i.id);
       return Co(y, a), ce === i.id && a[0] && u(a[0].id), a;
-    }), (h == null ? void 0 : h.deckId) === i.id && Y(null));
+    }), (I == null ? void 0 : I.deckId) === i.id && Y(null));
   }, ki = (i, c) => {
     const t = Math.min(i.meaningColIdx || 0, Math.max(0, c.infoCols.length - 1)), a = (c.infoCols[t] || c.infoCols.join(" · ")).trim() || r("(无释义)", "(No definition)"), d = Array.from(
       new Set(
@@ -6213,11 +6233,11 @@ const nn = ({
     };
     u(i.id), ge(c), ue(t), Y(O), vo(i, k[0], t), d && ve(!0);
   }, uo = (i) => {
-    if (!I) {
+    if (!h) {
       A.toast(r("当前词表为空，请先导入多列词表", "Deck is empty. Import words first."), "warn");
       return;
     }
-    Mo(I, te, de, le, fe, i);
+    Mo(h, te, de, le, fe, i);
   };
   ie(() => {
     if (!p || !p.nonce || p.nonce === bo.current) return;
@@ -6243,9 +6263,9 @@ const nn = ({
     }
   }, [p, y]);
   const yi = (i, c) => {
-    if (!I) return;
-    const t = Ie(0);
-    De(I.id, (a) => {
+    if (!h) return;
+    const t = he(0);
+    De(h.id, (a) => {
       const d = a.progress[i.id] || { stage: 0, correct: 0, wrong: 0 }, C = c ? Math.min(oo.length, (d.stage || 0) + 1) : 0, g = c ? oo[Math.max(0, C - 1)] : 1;
       return {
         ...a,
@@ -6263,25 +6283,25 @@ const nn = ({
       };
     });
   }, Ue = (i) => {
-    if (!h || !I) return;
-    const c = h.queue[h.index];
+    if (!I || !h) return;
+    const c = I.queue[I.index];
     if (!c) return;
     yi(c, i);
-    const t = [...h.roundResults, { card: c, ok: i }], a = h.index + 1;
-    if (a >= h.queue.length) {
+    const t = [...I.roundResults, { card: c, ok: i }], a = I.index + 1;
+    if (a >= I.queue.length) {
       Y({
-        ...h,
+        ...I,
         roundResults: t,
         finished: !0
       });
       return;
     }
     const d = {
-      ...h,
+      ...I,
       index: a,
       roundResults: t
     };
-    Y(d), vo(I, h.queue[a], h.method);
+    Y(d), vo(h, I.queue[a], I.method);
   }, Pi = (i, c, t) => {
     let a = c.length, d = c;
     for (; a < i.length && We.test(i[a]); )
@@ -6312,8 +6332,8 @@ const nn = ({
       Oe(null), x.current = null;
     }, 700);
   }, so = (i) => {
-    if (!h || h.finished || N || h.method !== "dictation" && h.method !== "copy") return;
-    const c = h.queue[h.index];
+    if (!I || I.finished || N || I.method !== "dictation" && I.method !== "copy") return;
+    const c = I.queue[I.index];
     if (!c) return;
     const t = Pe.current;
     if (i === " " && We.test(c.word[t.length] || "")) return;
@@ -6328,7 +6348,7 @@ const nn = ({
       ee.current += 1, qe(!0), window.setTimeout(() => qe(!1), 320), bi(a.expectedPos, a.expectedChar);
   };
   ie(() => {
-    if (!h || h.finished || yo || h.method !== "dictation" && h.method !== "copy") return;
+    if (!I || I.finished || yo || I.method !== "dictation" && I.method !== "copy") return;
     const i = (c) => {
       if (c.ctrlKey || c.metaKey || c.altKey) return;
       const t = c.target;
@@ -6341,7 +6361,7 @@ const nn = ({
           if (c.key === "Backspace") {
             c.preventDefault();
             let a = Pe.current.slice(0, -1);
-            const d = h.queue[h.index];
+            const d = I.queue[I.index];
             for (; a.length > 0 && d && We.test(d.word[a.length - 1] || ""); )
               a = a.slice(0, -1);
             Pe.current = a, je(a);
@@ -6354,12 +6374,12 @@ const nn = ({
     return window.addEventListener("keydown", i), () => window.removeEventListener("keydown", i);
   });
   const Di = () => {
-    if (!h || h.finished || N) return;
-    const i = h.queue[h.index];
+    if (!I || I.finished || N) return;
+    const i = I.queue[I.index];
     i && (ee.current = Math.max(2, ee.current + 1), Pe.current = i.word, je(i.word), Oe(null), ro("revealed"), Ce(i.word));
   }, Fo = (i) => {
-    if (!h || h.finished || be !== null || wo.includes(i)) return;
-    const c = h.queue[h.index], t = Ye[i];
+    if (!I || I.finished || be !== null || wo.includes(i)) return;
+    const c = I.queue[I.index], t = Ye[i];
     if (!(!c || !t)) {
       if (t.isCorrect) {
         ao(i), Ce(c.word);
@@ -6381,16 +6401,16 @@ const nn = ({
     const c = (i || "").trim();
     si(c), to(!0);
   }, Ai = (i, c, t) => {
-    if (!I) return;
+    if (!h) return;
     const a = i.trim();
     if (!a) return;
-    if (I.cards.some((k) => k.word.toLowerCase() === a.toLowerCase())) {
-      A.toast(r("词汇「{{word}}」已在《{{title}}》词表中", '"{{word}}" is already in "{{title}}"', { word: a, title: I.title }), "info");
+    if (h.cards.some((k) => k.word.toLowerCase() === a.toLowerCase())) {
+      A.toast(r("词汇「{{word}}」已在《{{title}}》词表中", '"{{word}}" is already in "{{title}}"', { word: a, title: h.title }), "info");
       return;
     }
-    const d = Math.max(1, I.headers.length - 1), C = Array.from({ length: d }, (k, q) => {
-      if (q === (I.meaningColIdx || 0)) return c || "—";
-      const O = (I.headers[q] || "").toLowerCase();
+    const d = Math.max(1, h.headers.length - 1), C = Array.from({ length: d }, (k, q) => {
+      if (q === (h.meaningColIdx || 0)) return c || "—";
+      const O = (h.headers[q] || "").toLowerCase();
       return /音标|phon|ipa/.test(O) && t || "";
     });
     !C.some((k) => k.trim()) && d > 0 && (C[0] = c || a);
@@ -6399,33 +6419,33 @@ const nn = ({
       word: a,
       infoCols: C
     };
-    De(I.id, (k) => ({
+    De(h.id, (k) => ({
       ...k,
       updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
       cards: [g, ...k.cards]
-    })), A.toast(r("已将「{{word}}」加入词表《{{title}}》", 'Added "{{word}}" to "{{title}}"', { word: a, title: I.title }), "success");
+    })), A.toast(r("已将「{{word}}」加入词表《{{title}}》", 'Added "{{word}}" to "{{title}}"', { word: a, title: h.title }), "success");
   };
   ie(() => {
-    if (!h || h.finished || h.method !== "choice" || be !== null) return;
+    if (!I || I.finished || I.method !== "choice" || be !== null) return;
     const i = (c) => {
       if (c.target instanceof HTMLInputElement || c.target instanceof HTMLTextAreaElement) return;
       const t = parseInt(c.key, 10);
       t >= 1 && t <= Ye.length && (c.preventDefault(), Fo(t - 1));
     };
     return window.addEventListener("keydown", i), () => window.removeEventListener("keydown", i);
-  }, [h, Ye, be]);
-  const H = h && !h.finished ? h.queue[h.index] : null, Lo = I ? I.headers.slice(0, Math.max(1, I.headers.length - 1)) : [];
+  }, [I, Ye, be]);
+  const H = I && !I.finished ? I.queue[I.index] : null, Lo = h ? h.headers.slice(0, Math.max(1, h.headers.length - 1)) : [];
   return /* @__PURE__ */ n("div", { className: T ? "memory-focus-fullscreen" : "memory-panel-root", children: [
-    h ? (() => {
-      if (!h || !I) return null;
-      if (h.finished) {
-        const c = h.roundResults.filter((d) => d.ok).length, t = h.roundResults.filter((d) => !d.ok).map((d) => d.card), a = h.roundResults.length > 0 ? Math.round(c / h.roundResults.length * 100) : 0;
+    I ? (() => {
+      if (!I || !h) return null;
+      if (I.finished) {
+        const c = I.roundResults.filter((d) => d.ok).length, t = I.roundResults.filter((d) => !d.ok).map((d) => d.card), a = I.roundResults.length > 0 ? Math.round(c / I.roundResults.length * 100) : 0;
         return /* @__PURE__ */ n("div", { className: "memory-stage-card", children: [
           /* @__PURE__ */ o(Bi, { size: 38, color: "var(--ok)" }),
           /* @__PURE__ */ o("h3", { style: { margin: "8px 0 4px" }, children: r("本轮记忆完成", "Session Complete") }),
           /* @__PURE__ */ n("div", { style: { fontSize: 13.5, color: "var(--text-muted)" }, children: [
             r("共练习 ", "Practiced "),
-            /* @__PURE__ */ o("strong", { children: h.roundResults.length }),
+            /* @__PURE__ */ o("strong", { children: I.roundResults.length }),
             r(" 词 · 一次通过 ", " words · First-try "),
             /* @__PURE__ */ o("strong", { children: c }),
             r(" 词 · 准确率 ", " · Accuracy "),
@@ -6454,7 +6474,7 @@ const nn = ({
                   }
                 )
               ] }),
-              /* @__PURE__ */ o("span", { style: { color: "var(--text-muted)", fontSize: 12 }, children: d.infoCols[I.meaningColIdx || 0] || d.infoCols.join(" · ") })
+              /* @__PURE__ */ o("span", { style: { color: "var(--text-muted)", fontSize: 12 }, children: d.infoCols[h.meaningColIdx || 0] || d.infoCols.join(" · ") })
             ] }, d.id)) })
           ] }),
           /* @__PURE__ */ n("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center", marginTop: 10 }, children: [
@@ -6477,10 +6497,10 @@ const nn = ({
                 type: "button",
                 className: "btn",
                 onClick: () => {
-                  const d = t.map((C) => `- ${C.word}（${C.infoCols[I.meaningColIdx || 0] || C.infoCols.join(" · ")}）`).join(`
+                  const d = t.map((C) => `- ${C.word}（${C.infoCols[h.meaningColIdx || 0] || C.infoCols.join(" · ")}）`).join(`
 `);
                   T && ve(!1), W(
-                    `我在记忆词表《${I.title}》本轮练习中错记了以下 ${t.length} 个词汇，请为我梳理词根词缀或高效助记法，并可根据需要帮我安排一轮错词专项练习：
+                    `我在记忆词表《${h.title}》本轮练习中错记了以下 ${t.length} 个词汇，请为我梳理词根词缀或高效助记法，并可根据需要帮我安排一轮错词专项练习：
 ${d}`
                   );
                 },
@@ -6511,13 +6531,13 @@ ${d}`
         ] });
       }
       if (!H) return null;
-      const i = h.method === "dictation" ? r("词汇默写", "Dictation") : h.method === "copy" ? r("词汇复写", "Copy Spelling") : r("汉译选择", "Meaning Choice");
+      const i = I.method === "dictation" ? r("词汇默写", "Dictation") : I.method === "copy" ? r("词汇复写", "Copy Spelling") : r("汉译选择", "Meaning Choice");
       return /* @__PURE__ */ n("div", { className: "memory-practice-wrap", children: [
         /* @__PURE__ */ n("div", { className: "memory-practice-topbar", children: [
           /* @__PURE__ */ n("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
             /* @__PURE__ */ o("span", { className: "badge badge-ok", children: i }),
-            /* @__PURE__ */ o("span", { className: "badge", children: h.selectionMode === "plan" ? r("计划曲线", "Spaced Plan") : r("随机选词", "Random") }),
-            /* @__PURE__ */ o("span", { style: { fontSize: 12.5, color: "var(--text-muted)", fontVariantNumeric: "tabular-nums" }, children: r("第 {{cur}} / {{total}} 词", "Word {{cur}} / {{total}}", { cur: h.index + 1, total: h.queue.length }) })
+            /* @__PURE__ */ o("span", { className: "badge", children: I.selectionMode === "plan" ? r("计划曲线", "Spaced Plan") : r("随机选词", "Random") }),
+            /* @__PURE__ */ o("span", { style: { fontSize: 12.5, color: "var(--text-muted)", fontVariantNumeric: "tabular-nums" }, children: r("第 {{cur}} / {{total}} 词", "Word {{cur}} / {{total}}", { cur: I.index + 1, total: I.queue.length }) })
           ] }),
           /* @__PURE__ */ n("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
             /* @__PURE__ */ n(
@@ -6550,16 +6570,16 @@ ${d}`
           "div",
           {
             className: "memory-progress-fill",
-            style: { width: `${Math.round((h.index + (N ? 1 : 0)) / Math.max(1, h.queue.length) * 100)}%` }
+            style: { width: `${Math.round((I.index + (N ? 1 : 0)) / Math.max(1, I.queue.length) * 100)}%` }
           }
         ) }),
         /* @__PURE__ */ n("div", { className: "memory-stage-card", children: [
-          (h.method === "dictation" || h.method === "copy") && /* @__PURE__ */ n(ne, { children: [
+          (I.method === "dictation" || I.method === "copy") && /* @__PURE__ */ n(ne, { children: [
             /* @__PURE__ */ o("div", { className: "memory-info-grid", children: H.infoCols.map((c, t) => /* @__PURE__ */ n("div", { className: "memory-info-row", children: [
               /* @__PURE__ */ o("span", { className: "memory-info-label", children: Lo[t] || r("信息 {{n}}", "Info {{n}}", { n: t + 1 }) }),
               /* @__PURE__ */ o("span", { className: "memory-info-val", children: c || "—" })
             ] }, t)) }),
-            h.method === "copy" && /* @__PURE__ */ n("div", { className: "memory-copy-prompt", children: [
+            I.method === "copy" && /* @__PURE__ */ n("div", { className: "memory-copy-prompt", children: [
               /* @__PURE__ */ o("span", { style: { fontSize: 12, color: "var(--text-muted)" }, children: r("提示词汇（请照写一遍）", "Reference Word (type below)") }),
               /* @__PURE__ */ o("strong", { className: "mono memory-copy-word", children: H.word }),
               /* @__PURE__ */ o(
@@ -6593,7 +6613,7 @@ ${d}`
             ),
             /* @__PURE__ */ n("div", { className: "memory-practice-controls", children: [
               /* @__PURE__ */ n("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }, children: [
-                h.method === "dictation" && /* @__PURE__ */ n(
+                I.method === "dictation" && /* @__PURE__ */ n(
                   "button",
                   {
                     type: "button",
@@ -6606,7 +6626,7 @@ ${d}`
                     ]
                   }
                 ),
-                (h.method === "copy" || !!N) && /* @__PURE__ */ n(
+                (I.method === "copy" || !!N) && /* @__PURE__ */ n(
                   "button",
                   {
                     type: "button",
@@ -6642,7 +6662,7 @@ ${d}`
               )) }, t)) })
             ] })
           ] }),
-          h.method === "choice" && /* @__PURE__ */ n(ne, { children: [
+          I.method === "choice" && /* @__PURE__ */ n(ne, { children: [
             /* @__PURE__ */ n("div", { style: { textAlign: "center", display: "flex", flexDirection: "column", gap: 6, alignItems: "center" }, children: [
               /* @__PURE__ */ o("div", { style: { fontSize: 12, color: "var(--text-muted)" }, children: r("请选择对应的正确汉译（支持键盘按 1–4 选择）", "Choose the matching meaning (keys 1-4)") }),
               /* @__PURE__ */ n("div", { className: "memory-choice-word-row", children: [
@@ -6672,7 +6692,7 @@ ${d}`
                   }
                 )
               ] }),
-              H.infoCols.length > 1 && /* @__PURE__ */ o("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }, children: H.infoCols.map((c, t) => t === (I.meaningColIdx || 0) || !c.trim() ? null : /* @__PURE__ */ n("span", { className: "badge", children: [
+              H.infoCols.length > 1 && /* @__PURE__ */ o("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }, children: H.infoCols.map((c, t) => t === (h.meaningColIdx || 0) || !c.trim() ? null : /* @__PURE__ */ n("span", { className: "badge", children: [
                 Lo[t],
                 ": ",
                 c
@@ -6690,7 +6710,7 @@ ${d}`
                   children: [
                     /* @__PURE__ */ o("span", { className: "memory-choice-key", children: t + 1 }),
                     /* @__PURE__ */ o("span", { style: { flex: 1, textAlign: "left" }, children: c.label }),
-                    C && c.isCorrect && /* @__PURE__ */ o(Io, { size: 15, color: "var(--ok)" }),
+                    C && c.isCorrect && /* @__PURE__ */ o(ho, { size: 15, color: "var(--ok)" }),
                     (d || C && a && !c.isCorrect) && /* @__PURE__ */ o(_i, { size: 15, color: "var(--danger)" })
                   ]
                 },
@@ -6703,8 +6723,8 @@ ${d}`
     })() : /* @__PURE__ */ n("div", { className: "memory-setup-layout", children: [
       /* @__PURE__ */ n("div", { className: "msg-bubble", style: { alignSelf: "stretch", display: "flex", flexDirection: "column", gap: 10 }, children: [
         /* @__PURE__ */ n("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
-          /* @__PURE__ */ o("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: I && /* @__PURE__ */ n("span", { className: "badge", children: [
-            I.cards.length,
+          /* @__PURE__ */ o("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: h && /* @__PURE__ */ n("span", { className: "badge", children: [
+            h.cards.length,
             " ",
             r("词", "words")
           ] }) }),
@@ -6715,7 +6735,7 @@ ${d}`
                 type: "button",
                 className: "btn btn-sm",
                 onClick: () => W(
-                  I ? `请查看我的记忆词表（当前词表《${I.title}》，共 ${I.cards.length} 词）。帮我分析学习进度、生成新的多列词汇表（如需要可先询问我主题和每日计划量），或帮我启动今日记忆练习。` : "请用记忆工具为我生成一份多列词汇表并制定多天记忆计划（请先询问我目标语言、主题和每日词数）。"
+                  h ? `请查看我的记忆词表（当前词表《${h.title}》，共 ${h.cards.length} 词）。帮我分析学习进度、生成新的多列词汇表（如需要可先询问我主题和每日计划量），或帮我启动今日记忆练习。` : "请用记忆工具为我生成一份多列词汇表并制定多天记忆计划（请先询问我目标语言、主题和每日词数）。"
                 ),
                 title: r("让 Logos AI 助手帮你生成多列词表、调整记忆曲线或分析错词", "Ask AI to generate word lists or adjust study plan"),
                 children: [
@@ -6740,13 +6760,13 @@ ${d}`
                 ]
               }
             ),
-            I && /* @__PURE__ */ n(
+            h && /* @__PURE__ */ n(
               "button",
               {
                 type: "button",
                 className: `btn btn-sm ${m ? "btn-primary" : ""}`,
                 onClick: () => {
-                  m ? L(!1) : Ii(I);
+                  m ? L(!1) : hi(h);
                 },
                 children: [
                   /* @__PURE__ */ o(Ni, { size: 13 }),
@@ -6774,12 +6794,12 @@ ${d}`
         ] }),
         /* @__PURE__ */ n("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }, children: [
           /* @__PURE__ */ o(
-            ho,
+            Io,
             {
               className: "select",
               style: { flex: 1, minWidth: 200 },
               sheetTitle: r("选择记忆词表", "Select Deck"),
-              value: (I == null ? void 0 : I.id) || "",
+              value: (h == null ? void 0 : h.id) || "",
               onChange: (i) => {
                 u(i.target.value), L(!1);
               },
@@ -6793,29 +6813,29 @@ ${d}`
               ] }, i.id))
             }
           ),
-          I && I.headers.length >= 3 && /* @__PURE__ */ n("label", { style: { display: "flex", alignItems: "center", gap: 6, fontSize: 12 }, children: [
+          h && h.headers.length >= 3 && /* @__PURE__ */ n("label", { style: { display: "flex", alignItems: "center", gap: 6, fontSize: 12 }, children: [
             /* @__PURE__ */ o("span", { style: { color: "var(--text-muted)", whiteSpace: "nowrap" }, children: r("汉译列：", "Meaning Col:") }),
             /* @__PURE__ */ o(
-              ho,
+              Io,
               {
                 className: "select",
                 style: { width: "auto", minWidth: 110 },
                 sheetTitle: r("选择汉译列", "Select Meaning Column"),
-                value: String(I.meaningColIdx || 0),
+                value: String(h.meaningColIdx || 0),
                 onChange: (i) => {
                   const c = Number(i.target.value) || 0;
-                  De(I.id, (t) => ({ ...t, meaningColIdx: c }));
+                  De(h.id, (t) => ({ ...t, meaningColIdx: c }));
                 },
                 children: Lo.map((i, c) => /* @__PURE__ */ o("option", { value: c, children: i }, c))
               }
             )
           ] }),
-          I && X.length > 1 && /* @__PURE__ */ o(
+          h && X.length > 1 && /* @__PURE__ */ o(
             "button",
             {
               type: "button",
               className: "btn btn-sm btn-danger",
-              onClick: () => void wi(I),
+              onClick: () => void wi(h),
               title: r("删除当前词表", "Delete Current Deck"),
               children: /* @__PURE__ */ o(Uo, { size: 13 })
             }
@@ -6827,7 +6847,7 @@ ${d}`
             className: "memory-dict-bar",
             onSubmit: (i) => {
               var c;
-              i.preventDefault(), Ne(Po || ((c = I == null ? void 0 : I.cards[0]) == null ? void 0 : c.word) || "");
+              i.preventDefault(), Ne(Po || ((c = h == null ? void 0 : h.cards[0]) == null ? void 0 : c.word) || "");
             },
             children: [
               /* @__PURE__ */ n("div", { style: { display: "flex", alignItems: "center", gap: 6, flex: "1 1 220px", minWidth: 0 }, children: [
@@ -6865,7 +6885,7 @@ ${d}`
               }
             ),
             /* @__PURE__ */ n(
-              ho,
+              Io,
               {
                 className: "select",
                 style: { flex: 1, minWidth: 180 },
@@ -6944,21 +6964,21 @@ ${d}`
               word: Ae.headers[Ae.headers.length - 1]
             }) : r("粘贴或导入文本后将实时预览解析结果", "Paste or import text to preview") }),
             /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm btn-primary", onClick: fi, children: [
-              /* @__PURE__ */ o(Io, { size: 13 }),
+              /* @__PURE__ */ o(ho, { size: 13 }),
               " ",
               r("确认保存词表", "Save Deck")
             ] })
           ] })
         ] }),
-        Re && I && /* @__PURE__ */ n("div", { className: "memory-table-preview", children: [
+        Re && h && /* @__PURE__ */ n("div", { className: "memory-table-preview", children: [
           /* @__PURE__ */ n("table", { children: [
             /* @__PURE__ */ o("thead", { children: /* @__PURE__ */ n("tr", { children: [
-              I.headers.map((i, c) => /* @__PURE__ */ o("th", { children: i }, c)),
+              h.headers.map((i, c) => /* @__PURE__ */ o("th", { children: i }, c)),
               /* @__PURE__ */ o("th", { children: r("记忆阶段", "Stage") }),
               /* @__PURE__ */ o("th", { style: { width: 62 }, children: r("词典", "Dict") })
             ] }) }),
-            /* @__PURE__ */ o("tbody", { children: I.cards.slice(0, 80).map((i) => {
-              const c = I.progress[i.id], t = !c || !c.lastReviewedAt ? r("新词", "New") : c.stage >= oo.length ? r("已掌握", "Mastered") : r("阶段 {{n}}", "Stage {{n}}", { n: c.stage });
+            /* @__PURE__ */ o("tbody", { children: h.cards.slice(0, 80).map((i) => {
+              const c = h.progress[i.id], t = !c || !c.lastReviewedAt ? r("新词", "New") : c.stage >= oo.length ? r("已掌握", "Mastered") : r("阶段 {{n}}", "Stage {{n}}", { n: c.stage });
               return /* @__PURE__ */ n("tr", { children: [
                 i.infoCols.map((a, d) => /* @__PURE__ */ o("td", { children: a }, d)),
                 /* @__PURE__ */ o("td", { className: "mono", style: { fontWeight: 600 }, children: i.word }),
@@ -6976,9 +6996,9 @@ ${d}`
               ] }, i.id);
             }) })
           ] }),
-          I.cards.length > 80 && /* @__PURE__ */ o("div", { style: { fontSize: 11.5, color: "var(--text-muted)", padding: "6px 8px" }, children: r("仅预览前 80 词（共 {{count}} 词）", "Showing first 80 of {{count}} words", { count: I.cards.length }) })
+          h.cards.length > 80 && /* @__PURE__ */ o("div", { style: { fontSize: 11.5, color: "var(--text-muted)", padding: "6px 8px" }, children: r("仅预览前 80 词（共 {{count}} 词）", "Showing first 80 of {{count}} words", { count: h.cards.length }) })
         ] }),
-        m && I && /* @__PURE__ */ n("div", { className: "memory-edit-box", children: [
+        m && h && /* @__PURE__ */ n("div", { className: "memory-edit-box", children: [
           /* @__PURE__ */ n("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
             /* @__PURE__ */ n("div", { style: { display: "flex", gap: 6, flex: "1 1 220px", alignItems: "center" }, children: [
               /* @__PURE__ */ o("span", { style: { fontSize: 12, color: "var(--text-muted)", whiteSpace: "nowrap" }, children: r("词表名称", "Deck Name") }),
@@ -7055,7 +7075,7 @@ ${d}`
                   ] })
                 ] }, c);
               }),
-              /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", onClick: hi, children: [
+              /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", onClick: Ii, children: [
                 /* @__PURE__ */ o(io, { size: 12 }),
                 " ",
                 r("信息列", "Add Col")
@@ -7162,7 +7182,7 @@ ${d}`
             /* @__PURE__ */ n("div", { style: { display: "flex", gap: 6 }, children: [
               /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => L(!1), children: r("取消", "Cancel") }),
               /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm btn-primary", onClick: mi, children: [
-                /* @__PURE__ */ o(Io, { size: 13 }),
+                /* @__PURE__ */ o(ho, { size: 13 }),
                 " ",
                 r("保存词表修改", "Save Changes")
               ] })
@@ -7207,7 +7227,7 @@ ${d}`
             {
               type: "number",
               min: 1,
-              max: Math.max(1, (I == null ? void 0 : I.cards.length) || 200),
+              max: Math.max(1, (h == null ? void 0 : h.cards.length) || 200),
               className: "input",
               style: { width: 92 },
               value: le,
@@ -7228,7 +7248,7 @@ ${d}`
             },
             i
           ))
-        ] }) : I && oe ? /* @__PURE__ */ n("div", { className: "memory-plan-panel", children: [
+        ] }) : h && oe ? /* @__PURE__ */ n("div", { className: "memory-plan-panel", children: [
           /* @__PURE__ */ n("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }, children: [
             /* @__PURE__ */ n("label", { style: { display: "flex", alignItems: "center", gap: 8, fontSize: 12.5 }, children: [
               /* @__PURE__ */ o("span", { style: { color: "var(--text-muted)" }, children: r("每次/每日计划新学数量：", "Daily new words target:") }),
@@ -7237,17 +7257,17 @@ ${d}`
                 {
                   type: "number",
                   min: 1,
-                  max: Math.max(1, I.cards.length),
+                  max: Math.max(1, h.cards.length),
                   className: "input",
                   style: { width: 88 },
                   value: oe.quota,
                   onChange: (i) => {
                     const c = Math.max(1, Math.min(500, Number(i.target.value) || 10));
-                    De(I.id, (t) => {
+                    De(h.id, (t) => {
                       var a;
                       return {
                         ...t,
-                        plan: { ...t.plan, dailyQuota: c, startDate: ((a = t.plan) == null ? void 0 : a.startDate) || Ie(0) }
+                        plan: { ...t.plan, dailyQuota: c, startDate: ((a = t.plan) == null ? void 0 : a.startDate) || he(0) }
                       };
                     });
                   }
@@ -7261,10 +7281,10 @@ ${d}`
                 type: "button",
                 className: "btn btn-xs",
                 onClick: () => {
-                  De(I.id, (i) => ({
+                  De(h.id, (i) => ({
                     ...i,
                     progress: {},
-                    plan: { ...i.plan, startDate: Ie(0) }
+                    plan: { ...i.plan, startDate: he(0) }
                   })), A.toast(r("已重置本词表记忆曲线进度，今天将重新开始第 1 天计划", "Plan progress reset to Day 1"), "info");
                 },
                 children: [
@@ -7379,7 +7399,7 @@ ${d}`
               type: "button",
               className: "btn btn-primary",
               onClick: () => uo(),
-              disabled: !I || I.cards.length === 0,
+              disabled: !h || h.cards.length === 0,
               children: [
                 /* @__PURE__ */ o(Hi, { size: 14 }),
                 " ",
@@ -7405,8 +7425,8 @@ ${d}`
               Xi,
               {
                 initialWord: ui,
-                hasActiveDeck: !!I,
-                deckTitle: I == null ? void 0 : I.title,
+                hasActiveDeck: !!h,
+                deckTitle: h == null ? void 0 : h.title,
                 onAddWordToDeck: Ai,
                 onClose: () => to(!1)
               }

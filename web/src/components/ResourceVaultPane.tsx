@@ -291,14 +291,19 @@ export const ResourceVaultPane: React.FC<Props> = ({
   const handleUploadFiles = async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
     const list = Array.from(files);
+    let cancelled = false;
     const taskId = taskStatus.start({
       title: tx('上传文件至资源仓', 'Upload Files to Vault'),
       detail: `0/${list.length}`,
       current: 0,
       total: list.length,
+      onCancel: () => {
+        cancelled = true;
+      },
     });
     let uploadedOk = 0;
     for (let i = 0; i < list.length; i++) {
+      if (cancelled) break;
       const f = list[i];
       taskStatus.update(taskId, {
         current: i,
@@ -319,7 +324,9 @@ export const ResourceVaultPane: React.FC<Props> = ({
         dialog.toast(tx('上传 {{name}} 失败：{{err}}', 'Failed to upload {{name}}: {{err}}', { name: f.name, err: e?.message || tx('超出配额或网络异常', 'Quota exceeded or network error') }), 'error');
       }
     }
-    if (uploadedOk > 0) {
+    if (cancelled) {
+      taskStatus.cancel(taskId, tx('已停止上传', 'Upload stopped'));
+    } else if (uploadedOk > 0) {
       taskStatus.finish(taskId, tx('资源仓已上传 {{ok}}/{{total}} 个文件', 'Uploaded {{ok}}/{{total}} file(s) to Vault', { ok: uploadedOk, total: list.length }));
     } else {
       taskStatus.fail(taskId, tx('资源仓文件上传失败', 'Vault upload failed'));

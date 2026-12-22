@@ -531,6 +531,25 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   const [toolPwdModal, setToolPwdModal] = useState<{ lock: LockDescriptor; retry?: () => Promise<void> | void } | null>(null);
   const convJobIdRef = useRef<string>('');
   const convTaskIdRef = useRef<string>('');
+  const convUploadAbortRef = useRef<AbortController | null>(null);
+
+  const cancelConvertById = async (jid: string) => {
+    if (!jid) return;
+    try {
+      await api.cancelConvertJob(jid);
+      convJobIdRef.current = '';
+      setConvJob(null);
+      setConvBusy(false);
+      setUploadProgress(null);
+      setConvErr('已取消转换任务');
+      if (convTaskIdRef.current) {
+        taskStatus.cancel(convTaskIdRef.current, '文档转换已取消');
+        convTaskIdRef.current = '';
+      }
+    } catch (e: any) {
+      setConvErr(e.message || '取消转换失败');
+    }
+  };
 
   const applyConvertJob = (job: ToolJob | null | undefined, fromRestore = false) => {
     if (!job) return;
@@ -555,12 +574,18 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
           title: tx('文档转换：{{name}}', 'Convert Doc: {{name}}', { name: job.filename || tx('处理中', 'Processing') }),
           detail: pageDesc,
           progress: job.progress,
+          onCancel: () => {
+            void cancelConvertById(job.id);
+          },
         });
       } else {
         taskStatus.update(convTaskIdRef.current, {
           title: `文档转换：${job.filename || '处理中'}`,
           detail: pageDesc,
           progress: job.progress,
+          onCancel: () => {
+            void cancelConvertById(job.id);
+          },
         });
       }
       return;
@@ -935,7 +960,12 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
       return { filename: uploaded.filename, file_path: uploaded.file_path, previewUrl };
     });
     setDiagImgBusy(true);
-    const taskId = taskStatus.start({ title: '图像识别转绘图', detail: `正在解析 ${uploaded.filename}…` });
+    const ctrl = new AbortController();
+    const taskId = taskStatus.start({
+      title: '图像识别转绘图',
+      detail: `正在解析 ${uploaded.filename}…`,
+      onCancel: () => ctrl.abort(),
+    });
     try {
       const vm = diagImgVisionModel.trim();
       const hasDiagOv = Boolean(diagModelRoute.profile_id || diagModelRoute.model || diagModelRoute.thinking_level || vm);
@@ -947,15 +977,20 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
         theme,
         use_llm: diagImgUseLLM,
         ...(llmOv ? { llm: llmOv } : {}),
-      });
+      }, 'user', ctrl.signal);
+      if (ctrl.signal.aborted) return;
       if (res.data?.code) setDiagCode(res.data.code, res.data?.engine || diagEngine);
       else if (res.data?.engine) setDiagEngine(res.data.engine);
       setDiagTitle(res.data?.engine ? `图像转 ${String(res.data.engine).toUpperCase()}` : uploaded.filename);
       setDiagImgSummary(res.summary || '图像转绘图编码完成');
       taskStatus.finish(taskId, '图像识别转绘图完成');
     } catch (e: any) {
-      taskStatus.fail(taskId, e?.message || '图像识别转换失败');
-      setDiagErr(e.message || '图像识别转换失败');
+      if (ctrl.signal.aborted || e?.name === 'AbortError') {
+        taskStatus.cancel(taskId, '已取消图像识别转绘图');
+      } else {
+        taskStatus.fail(taskId, e?.message || '图像识别转换失败');
+        setDiagErr(e.message || '图像识别转换失败');
+      }
     } finally {
       setDiagImgBusy(false);
     }
@@ -1146,10 +1181,19 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     convJobIdRef.current = '';
     setUploadProgress(0);
     setConvBusy(true);
+    convUploadAbortRef.current?.abort();
+    const uploadCtrl = new AbortController();
+    convUploadAbortRef.current = uploadCtrl;
     convTaskIdRef.current = taskStatus.start({
       title: `上传并转换 ${file.name}`,
       detail: '准备上传文件…',
       progress: 0,
+      onCancel: () => {
+        uploadCtrl.abort();
+        setUploadProgress(null);
+        setConvBusy(false);
+        setConvErr('已取消上传');
+      },
     });
     try {
       const uploaded = await api.uploadFile(file, undefined, (pct) => {
@@ -1157,7 +1201,9 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
         if (convTaskIdRef.current) {
           taskStatus.update(convTaskIdRef.current, { progress: pct, detail: `上传文件中 (${pct}%)` });
         }
-      });
+      }, uploadCtrl.signal);
+      if (uploadCtrl.signal.aborted) return;
+      convUploadAbortRef.current = null;
       setUploadProgress(null);
       if (convTaskIdRef.current) {
         taskStatus.update(convTaskIdRef.current, { progress: undefined, detail: '正在启动文档转换引擎…' });
@@ -1177,6 +1223,17 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
       });
       applyConvertJob(job, false);
     } catch (e: any) {
+      convUploadAbortRef.current = null;
+      if (uploadCtrl.signal.aborted || e?.name === 'AbortError') {
+        if (convTaskIdRef.current) {
+          taskStatus.cancel(convTaskIdRef.current, '已取消上传');
+          convTaskIdRef.current = '';
+        }
+        setConvErr('已取消上传');
+        setUploadProgress(null);
+        setConvBusy(false);
+        return;
+      }
       if (convTaskIdRef.current) {
         taskStatus.fail(convTaskIdRef.current, e?.message || '上传或转换失败');
         convTaskIdRef.current = '';
@@ -1223,17 +1280,11 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
 
   const cancelConvert = async () => {
     const jid = convJob?.id || convJobIdRef.current;
-    if (!jid) return;
-    try {
-      await api.cancelConvertJob(jid);
-      convJobIdRef.current = '';
-      setConvJob(null);
-      setConvBusy(false);
-      setUploadProgress(null);
-      setConvErr('已取消转换任务');
-    } catch (e: any) {
-      setConvErr(e.message || '取消转换失败');
+    if (!jid) {
+      convUploadAbortRef.current?.abort();
+      return;
     }
+    await cancelConvertById(jid);
   };
 
   const runExportPDF = async () => {
@@ -1275,7 +1326,12 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
     if (!searchQ.trim()) return;
     setSearchErr('');
     setSearchBusy(true);
-    const taskId = taskStatus.start({ title: '聚合检索', detail: `正在检索：${searchQ.trim()}` });
+    const ctrl = new AbortController();
+    const taskId = taskStatus.start({
+      title: '聚合检索',
+      detail: `正在检索：${searchQ.trim()}`,
+      onCancel: () => ctrl.abort(),
+    });
     try {
       const msPrefs = loadMetaSearchPrefs();
       const presetsList = getEffectiveMetaSearchPresets(msPrefs);
@@ -1285,12 +1341,17 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
         preset: searchPreset,
         limit: activeCombo?.limit || msPrefs.default_limit,
         metasearch: msPrefs,
-      });
+      }, 'user', ctrl.signal);
+      if (ctrl.signal.aborted) return;
       setSearchRes(res);
       taskStatus.finish(taskId, `聚合检索完成：${searchQ.trim()}`);
     } catch (err: any) {
-      taskStatus.fail(taskId, err?.message || '搜索失败');
-      setSearchErr(err.message || '搜索失败');
+      if (ctrl.signal.aborted || err?.name === 'AbortError') {
+        taskStatus.cancel(taskId, '已取消聚合检索');
+      } else {
+        taskStatus.fail(taskId, err?.message || '搜索失败');
+        setSearchErr(err.message || '搜索失败');
+      }
     } finally {
       setSearchBusy(false);
     }
@@ -1638,7 +1699,15 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                   <span>
                     {convRes.summary} · {convRes.duration_ms}ms
                     {Array.isArray(convRes.data?.extracted_figures) && convRes.data.extracted_figures.length > 0
-                      ? tx(` · 已识别转换 ${convRes.data.extracted_figures.length} 张内嵌插图`, ` · Extracted ${convRes.data.extracted_figures.length} embedded figures`)
+                      ? (() => {
+                          const totalFigs = convRes.data!.extracted_figures.length;
+                          const converted = typeof convRes.data?.diagram_converted_count === 'number' ? convRes.data.diagram_converted_count : 0;
+                          const preserved = typeof convRes.data?.preserved_image_count === 'number' ? convRes.data.preserved_image_count : Math.max(0, totalFigs - converted);
+                          return tx(
+                            ` · 图像 ${totalFigs} 张（转绘图 ${converted} / 原样保留 ${preserved}）`,
+                            ` · ${totalFigs} figures (${converted} converted / ${preserved} kept original)`,
+                          );
+                        })()
                       : ''}
                   </span>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>

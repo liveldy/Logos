@@ -100,6 +100,8 @@ export const ZH_CN_DICT: Record<string, string> = {
   'status.moreTasks': '+{count} 项进行中',
   'status.taskCountTitle': '当前任务队列',
   'status.empty': '暂无运行中的后台任务',
+  'status.stop': '停止任务',
+  'status.delete': '删除任务',
   'status.booksDocs': '{books} 书籍 · {docs} 文档',
   ...EXTRA_ZH_CN,
 };
@@ -188,6 +190,8 @@ export const EN_DICT: Record<string, string> = {
   'status.moreTasks': '+{count} active',
   'status.taskCountTitle': 'Task Queue',
   'status.empty': 'No active background tasks',
+  'status.stop': 'Stop task',
+  'status.delete': 'Remove task',
   'status.booksDocs': '{books} books · {docs} docs',
   ...EXTRA_EN,
 };

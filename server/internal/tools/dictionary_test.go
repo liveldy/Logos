@@ -203,3 +203,123 @@ func TestOxfordCollinsComprehensiveDictionaryLookup(t *testing.T) {
 		t.Fatalf("expected cache hit on second lookup, got cached=%v err=%v", res2 != nil && res2.Cached, err)
 	}
 }
+
+func TestOxfordCollinsChineseKeywordLookup(t *testing.T) {
+	origOxSearch := oxfordSearchEndpoint
+	origOxBase := oxfordBaseOrigin
+	origYoudao := youdaoDictEndpoint
+	defer func() {
+		oxfordSearchEndpoint = origOxSearch
+		oxfordBaseOrigin = origOxBase
+		youdaoDictEndpoint = origYoudao
+		dictCache.Delete("缓解")
+	}()
+
+	oxSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := strings.ToLower(r.URL.Query().Get("q"))
+		if q == "mitigate" {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte(`<!doctype html><html><body>
+<div class="entry">
+  <div class="top-g"><h1 class="headword">mitigate</h1><span class="pos">verb</span></div>
+  <ol class="senses_multiple">
+    <li class="sense" cefr="c1"><span class="def">to make something less harmful, serious, etc.</span></li>
+  </ol>
+</div></body></html>`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer oxSrv.Close()
+
+	ydSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query().Get("q")
+		if q == "缓解" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"ce": map[string]any{
+					"word": []map[string]any{{
+						"trs": []map[string]any{{
+							"tr": []map[string]any{{
+								"l": map[string]any{
+									"pos": "v.",
+									"i": []any{
+										map[string]any{"#text": "mitigate", "#tran": "减轻；缓和"},
+									},
+								},
+							}},
+						}},
+					}},
+				},
+				"web_trans": map[string]any{
+					"web-translation": []map[string]any{{
+						"key": "缓解",
+						"trans": []map[string]any{
+							{"value": "alleviate"},
+							{"value": "relieve"},
+						},
+					}},
+				},
+			})
+			return
+		}
+		if strings.EqualFold(q, "mitigate") {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"ec": map[string]any{
+					"word": []map[string]any{{
+						"ukphone": "ˈmɪtɪɡeɪt",
+						"usphone": "ˈmɪtɪɡeɪt",
+						"trs": []map[string]any{
+							{"tr": []map[string]any{{"l": map[string]any{"i": []string{"vt. 减轻；缓和；缓解"}}}}},
+						},
+					}},
+				},
+				"collins": map[string]any{
+					"collins_entries": []map[string]any{{
+						"headword": "mitigate",
+						"star":     "2",
+						"entries": map[string]any{
+							"entry": []map[string]any{{
+								"tran_entry": []map[string]any{{
+									"pos_entry": map[string]string{"pos": "VERB", "pos_tips": "动词"},
+									"tran":      "To <b>mitigate</b> something means to make it less unpleasant, serious, or painful. 缓解",
+								}},
+							}},
+						},
+					}},
+				},
+			})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{})
+	}))
+	defer ydSrv.Close()
+
+	oxfordSearchEndpoint = oxSrv.URL + "/search/english/?q="
+	oxfordBaseOrigin = oxSrv.URL
+	youdaoDictEndpoint = ydSrv.URL + "/jsonapi?q="
+
+	res, err := LookupOxfordCollinsDictionary(context.Background(), DictionaryLookupInput{
+		Word:    "缓解",
+		Refresh: true,
+	})
+	if err != nil {
+		t.Fatalf("Chinese keyword lookup failed: %v", err)
+	}
+	if res.Query != "缓解" {
+		t.Fatalf("expected original query 缓解, got %q", res.Query)
+	}
+	if res.Word != "mitigate" {
+		t.Fatalf("expected resolved headword mitigate, got %q", res.Word)
+	}
+	if len(res.MatchedCandidates) < 3 {
+		t.Fatalf("expected >=3 matched candidates, got %+v", res.MatchedCandidates)
+	}
+	if len(res.Oxford) == 0 || res.Collins == nil || len(res.Collins.Entries) == 0 {
+		t.Fatalf("expected Oxford & Collins details populated for mitigate, got oxford=%d collins=%v", len(res.Oxford), res.Collins)
+	}
+
+	resCached, err := LookupOxfordCollinsDictionary(context.Background(), DictionaryLookupInput{Word: "缓解"})
+	if err != nil || !resCached.Cached || resCached.Word != "mitigate" {
+		t.Fatalf("expected cached Chinese lookup hit, got err=%v cached=%v word=%q", err, resCached != nil && resCached.Cached, resCached.Word)
+	}
+}

@@ -111,6 +111,24 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
 
+    private val mediaPermLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+            val pendingReq = pendingWebPermissionReq
+            pendingWebPermissionReq = null
+            if (pendingReq != null) {
+                val allGranted = results.values.all { it }
+                if (allGranted) {
+                    try {
+                        pendingReq.grant(pendingReq.resources)
+                    } catch (_: Exception) {}
+                } else {
+                    try {
+                        pendingReq.deny()
+                    } catch (_: Exception) {}
+                }
+            }
+        }
+
     private val cameraPermLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             val pendingReq = pendingWebPermissionReq
@@ -262,13 +280,23 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             override fun onPermissionRequest(request: PermissionRequest?) {
                 if (request == null) return
                 runOnUiThread {
-                    val needsCam = request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
-                    if (!needsCam || ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                    val missing = mutableListOf<String>()
+                    if (request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) &&
+                        ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        missing.add(Manifest.permission.CAMERA)
+                    }
+                    if (request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE) &&
+                        ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        missing.add(Manifest.permission.RECORD_AUDIO)
+                    }
+                    if (missing.isEmpty()) {
                         request.grant(request.resources)
                     } else {
                         pendingWebPermissionReq?.deny()
                         pendingWebPermissionReq = request
-                        cameraPermLauncher.launch(Manifest.permission.CAMERA)
+                        mediaPermLauncher.launch(missing.toTypedArray())
                     }
                 }
             }

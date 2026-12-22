@@ -175,11 +175,17 @@ def get_pdf_info(
 def _analyze_figure_to_diagram(img_path: Path) -> dict[str, Any]:
     """
     Analyze an extracted figure via the shared OpenCV + RapidOCR image-to-diagram engine
-    to decide whether it depicts a scientific/engineering diagram and synthesize draft DSL.
+    to judge whether it is suitable for conversion into Logos scientific diagram DSL.
+    Unsuitable images (photos, dense text screenshots, complex/shaded illustrations,
+    barcodes, or template-only fallbacks) are flagged to be preserved verbatim.
     """
     info: dict[str, Any] = {
         "ocr_text": "",
         "is_diagram": False,
+        "diagram_suitable": False,
+        "diagram_confidence": 0.0,
+        "diagram_skip_reason": "analysis_skipped",
+        "image_decision": "preserve_original",
         "suggested_engine": "",
         "draft_dsl": "",
     }
@@ -190,16 +196,23 @@ def _analyze_figure_to_diagram(img_path: Path) -> dict[str, Any]:
         with Image.open(img_path) as im:
             w, h = im.size
             if w < 70 or h < 70:
+                info["diagram_skip_reason"] = "too_small"
                 return info
 
         conv = convert_image_to_diagram(img_path, target_engine="auto")
         info["ocr_text"] = conv.get("ocr_text", "")
-        info["is_diagram"] = bool(conv.get("is_diagram"))
-        if info["is_diagram"] and conv.get("code"):
+        suitable = bool(conv.get("diagram_suitable", conv.get("is_diagram")))
+        conf = float(conv.get("confidence", 0.0) or 0.0)
+        info["diagram_suitable"] = suitable
+        info["diagram_confidence"] = round(conf, 2)
+        info["diagram_skip_reason"] = "" if suitable else str(conv.get("diagram_skip_reason") or "not_suitable_for_diagram")
+        info["is_diagram"] = suitable and bool(conv.get("is_diagram")) and bool(conv.get("code"))
+        info["image_decision"] = "convert_diagram" if info["is_diagram"] else "preserve_original"
+        if info["is_diagram"]:
             info["suggested_engine"] = str(conv.get("engine", ""))
             info["draft_dsl"] = str(conv.get("code", ""))
     except Exception:
-        pass
+        info["diagram_skip_reason"] = "analysis_error"
     return info
 
 
@@ -611,13 +624,18 @@ def convert_image(
                 engine = engine or "Figure Analyzer"
 
     md = _normalize_latex_markdown(str(md))
-    # Also inspect if the uploaded image itself is primarily a diagram so Go doc_convert can link diagram_render
+    # Also inspect whether the uploaded image is suitable for Logos diagram DSL conversion;
+    # otherwise preserve the original image verbatim when OCR text is sparse or diagram mode is requested.
     if mode in ("auto", "diagram"):
         try:
             fig = _save_and_record_figure(file_path.read_bytes(), file_path.suffix, assets_dir, assets_url_prefix)
-            if fig and fig.get("is_diagram") and fig.get("draft_dsl"):
-                extracted_figures.append(fig)
-                if len(md.strip()) < 160 or mode == "diagram":
+            if fig:
+                if fig.get("is_diagram") and fig.get("diagram_suitable") and fig.get("draft_dsl"):
+                    extracted_figures.append(fig)
+                    if len(md.strip()) < 160 or mode == "diagram":
+                        md = (md + "\n\n" + fig["placeholder"]).strip()
+                elif (not _has_meaningful_ocr_text(md)) or mode == "diagram":
+                    extracted_figures.append(fig)
                     md = (md + "\n\n" + fig["placeholder"]).strip()
         except Exception:
             pass

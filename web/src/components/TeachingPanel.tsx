@@ -49,6 +49,8 @@ import {
   TeachingStudentPerformance,
 } from '../types';
 import { ttsPlayer } from '../utils/ttsPlayer';
+import { appendTranscriptText } from '../utils/recorderStore';
+import { taskStatus } from '../utils/taskStatus';
 import { isDocEffectivelyArchived } from '../utils/bookUtils';
 import { translateText, useI18n } from '../i18n';
 import { CustomSelect } from './CustomSelect';
@@ -57,6 +59,7 @@ import { useFilePreview } from './FilePreviewModal';
 import { MarkdownLatexView } from './MarkdownLatexView';
 import { MathFormulaKeyboard } from './MathFormulaKeyboard';
 import { ModelRoutePicker } from './ModelRoutePicker';
+import { VoiceInputButton } from './VoiceInputButton';
 
 interface Props {
   cloudUser: CloudUser | null;
@@ -491,6 +494,11 @@ export const TeachingPanel: React.FC<Props> = ({
     setSubTab('classroom');
     const ctrl = new AbortController();
     streamAbortRef.current = ctrl;
+    const teachingTaskId = taskStatus.start({
+      title: tx(`教学导师：${targetCourseTitle}`, `Teaching Tutor: ${targetCourseTitle}`),
+      detail: tx('正在生成教学回复…', 'Generating lesson reply…'),
+      onCancel: () => ctrl.abort(),
+    });
     let launchedQuiz: TeachingQuizLaunch | null = null;
     let switchedLesson: TeachingLessonSwitch | null = null;
     try {
@@ -563,8 +571,12 @@ export const TeachingPanel: React.FC<Props> = ({
           });
         }
       }
+      taskStatus.finish(teachingTaskId, tx('教学回复完成', 'Teaching reply complete'));
     } catch (err: any) {
-      if (!isAbortError(err)) {
+      if (isAbortError(err)) {
+        taskStatus.cancel(teachingTaskId, tx('已停止教学回复', 'Teaching reply stopped'));
+      } else {
+        taskStatus.fail(teachingTaskId, err?.message || tx('AI 教学导师响应失败', 'AI Teaching Tutor response failed'));
         dialog.toast(err?.message || tx('AI 教学导师响应失败', 'AI Teaching Tutor response failed'), 'error');
       }
     } finally {
@@ -1065,6 +1077,14 @@ export const TeachingPanel: React.FC<Props> = ({
                     >
                       Σ {tx('公式键盘', 'Math')}
                     </button>
+                    <VoiceInputButton
+                      ownerKey={cloudUser?.id || 'guest'}
+                      disabled={sendingMsg}
+                      onTranscript={(text) => {
+                        setMsgDraft((prev) => appendTranscriptText(prev, text));
+                        openChatDialog();
+                      }}
+                    />
                     {aiBusy && (
                       <button type="button" className="btn btn-sm btn-danger" onClick={handleStopAIStream}>
                         <Square size={11} /> {tx('停止', 'Stop')}
@@ -1177,6 +1197,14 @@ export const TeachingPanel: React.FC<Props> = ({
                               void handleSendChat();
                             }
                           }
+                        }}
+                      />
+                      <VoiceInputButton
+                        ownerKey={cloudUser?.id || 'guest'}
+                        disabled={sendingMsg}
+                        onTranscript={(text) => {
+                          setMsgDraft((prev) => appendTranscriptText(prev, text));
+                          window.setTimeout(() => msgInputRef.current?.focus({ preventScroll: false }), 25);
                         }}
                       />
                       <button

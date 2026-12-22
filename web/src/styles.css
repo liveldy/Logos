@@ -6539,6 +6539,10 @@ button.tool-artifact-link {
   color: var(--danger);
 }
 
+.status-task-icon.muted {
+  color: var(--text-muted);
+}
+
 .logos-status-task-title {
   font-weight: 600;
   white-space: nowrap;
@@ -6656,6 +6660,52 @@ button.tool-artifact-link {
   justify-content: space-between;
   gap: 8px;
   font-size: 12px;
+}
+
+.status-tasks-item-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.status-tasks-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.status-task-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+
+.status-task-action-btn:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+}
+
+.status-task-action-btn.is-stop:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.status-task-action-btn.is-del:hover {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
 
 .status-tasks-item-title {
@@ -13523,3 +13573,136 @@ button.tool-artifact-link {
 }
 
 
+
+/* === Voice Input (Assistant & Teaching, reusing Recorder STT) === */
+.voice-input-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  max-width: 100%;
+  padding: 0 6px 0 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--danger, #dc2626) 45%, var(--border));
+  background: color-mix(in srgb, var(--danger, #dc2626) 8%, var(--bg-elevated));
+  color: var(--text);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.voice-input-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--danger, #dc2626);
+  flex-shrink: 0;
+  animation: recPulse 1.1s ease-in-out infinite;
+}
+
+.voice-input-timer {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.voice-input-preview {
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.voice-input-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 999px;
+  border: none;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: opacity 0.14s ease, transform 0.12s ease;
+}
+
+.voice-input-action:hover {
+  opacity: 0.9;
+  transform: scale(1.04);
+}
+
+.voice-input-action.is-confirm {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.voice-input-action.is-cancel {
+  background: color-mix(in srgb, var(--border-strong) 45%, transparent);
+  color: var(--text);
+}
+
+.voice-input-busy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-color: var(--accent);
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.teaching-chat-composer .voice-input-pill,
+.teaching-chat-composer .voice-input-busy,
+.teaching-chat-composer > div > .btn.btn-sm.icon-tip-btn {
+  min-height: 36px;
+}
+
+/* === Dictionary Chinese Reverse-Lookup Candidates === */
+.dict-candidates-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+}
+
+.dict-candidates-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.dict-candidate-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.dict-candidate-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.dict-candidate-chip.is-active {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.dict-candidate-pos {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}

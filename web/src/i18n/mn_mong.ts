@@ -84,6 +84,8 @@ export const MN_MONG_DICT: Record<string, string> = {
   'status.moreTasks': '+{count} ᠠᠵᠢᠯ',
   'status.taskCountTitle': 'ᠠᠵᠢᠯ ᠤᠨ ᠳᠠᠷᠠᠭᠠᠯᠠᠯ',
   'status.empty': 'ᠠᠵᠢᠯᠯᠠᠵᠤ ᠪᠠᠶᠢᠭ᠎ᠠ ᠠᠵᠢᠯ ᠦᠭᠡᠢ',
+  'status.stop': 'ᠠᠵᠢᠯ ᠵᠣᠭᠰᠣᠭᠠᠬᠤ',
+  'status.delete': 'ᠠᠵᠢᠯ ᠤᠰᠠᠳᠬᠠᠬᠤ',
   'status.booksDocs': '{books} ᠨᠣᠮ · {docs} ᠪᠢᠴᠢᠭ',
 
   // Common actions

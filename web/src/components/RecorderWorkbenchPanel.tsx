@@ -17,23 +17,32 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import { api, loadModelLibraryPrefs, saveBlobToDevice } from '../api';
+import { api, isAbortError, loadModelLibraryPrefs, saveBlobToDevice } from '../api';
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { useI18n } from '../i18n';
 import {
   audioExtFromMime,
   blobToBase64,
+  buildRecorderTranscribePayload,
+  createLiveSpeechSession,
   formatRecorderBytes,
   formatRecorderDuration,
   formatRecorderMarkdown,
   formatRecorderSrt,
+  getSpeechRecognitionCtor,
   idbDeleteRecorderItem,
   idbGetRecorderBlob,
   idbListRecorderItems,
   idbSaveRecorderItem,
+  LiveSpeechSession,
+  loadRecorderSTTPrefs,
+  pickSupportedAudioMime,
+  RECORDER_LANG_OPTIONS,
   RecorderItem,
   RecorderSegment,
+  RecorderSTTEngineMode,
   RecorderSTTStatus,
+  saveRecorderSTTPrefs,
 } from '../utils/recorderStore';
 import { taskStatus } from '../utils/taskStatus';
 import { CustomSelect } from './CustomSelect';
@@ -46,25 +55,10 @@ export interface RecorderWorkbenchProps {
   onSendToAssistant?: (prompt: string) => void;
 }
 
-const LANG_OPTIONS = [
-  { value: 'auto', zh: '自动检测', en: 'Auto detect' },
-  { value: 'zh', zh: '中文', en: 'Chinese' },
-  { value: 'en', zh: 'English', en: 'English' },
-  { value: 'ja', zh: '日本語', en: 'Japanese' },
-  { value: 'ko', zh: '한국어', en: 'Korean' },
-  { value: 'fr', zh: 'Français', en: 'French' },
-  { value: 'de', zh: 'Deutsch', en: 'German' },
-];
-
 const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 2];
 
 function makeLocalId(): string {
   return 'rec_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-}
-
-function getSpeechRecognitionCtor(): any {
-  if (typeof window === 'undefined') return null;
-  return (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition || null;
 }
 
 export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
@@ -108,18 +102,27 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const rafRef = useRef<number | null>(null);
-  const speechRecRef = useRef<any>(null);
-  const liveFinalRef = useRef<string>('');
-  const liveSegmentsRef = useRef<RecorderSegment[]>([]);
+  const liveSessionRef = useRef<LiveSpeechSession | null>(null);
+  const transcribeAbortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // STT config & status
+  // STT config & status (persisted so Assistant & Teaching voice input share the exact same settings)
+  const initialSttPrefs = useMemo(() => loadRecorderSTTPrefs(), []);
   const [sttStatus, setSttStatus] = useState<RecorderSTTStatus | null>(null);
-  const [sttEngine, setSttEngine] = useState<'auto' | 'local' | 'cloud'>(IS_PORTABLE_EDITION ? 'cloud' : 'auto');
-  const [sttLang, setSttLang] = useState<string>('auto');
-  const [sttModelSize, setSttModelSize] = useState<string>('small');
-  const [selectedProfileId, setSelectedProfileId] = useState<string>('');
+  const [sttEngine, setSttEngine] = useState<RecorderSTTEngineMode>(initialSttPrefs.engine);
+  const [sttLang, setSttLang] = useState<string>(initialSttPrefs.language);
+  const [sttModelSize, setSttModelSize] = useState<string>(initialSttPrefs.modelSize);
+  const [selectedProfileId, setSelectedProfileId] = useState<string>(initialSttPrefs.profileId);
   const [transcribing, setTranscribing] = useState(false);
+
+  useEffect(() => {
+    saveRecorderSTTPrefs({
+      engine: sttEngine,
+      language: sttLang,
+      modelSize: sttModelSize,
+      profileId: selectedProfileId,
+    });
+  }, [sttEngine, sttLang, sttModelSize, selectedProfileId]);
 
   // Tag editor
   const [tagInput, setTagInput] = useState('');
@@ -146,7 +149,10 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
       try {
-        speechRecRef.current?.stop();
+        liveSessionRef.current?.stop();
+      } catch {}
+      try {
+        transcribeAbortRef.current?.abort();
       } catch {}
       try {
         streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -314,52 +320,21 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
 
   const stopLiveSpeech = () => {
     try {
-      speechRecRef.current?.stop();
+      liveSessionRef.current?.stop();
     } catch {}
-    speechRecRef.current = null;
   };
 
   const startLiveSpeech = () => {
-    const Ctor = getSpeechRecognitionCtor();
-    if (!Ctor || !liveCaptionsOn) return;
-    try {
-      const sr = new Ctor();
-      sr.continuous = true;
-      sr.interimResults = true;
-      sr.lang = sttLang === 'en' ? 'en-US' : sttLang === 'ja' ? 'ja-JP' : sttLang === 'ko' ? 'ko-KR' : 'zh-CN';
-      sr.onresult = (ev: any) => {
-        let interim = '';
-        for (let i = ev.resultIndex; i < ev.results.length; i++) {
-          const res = ev.results[i];
-          const txt = String(res[0]?.transcript || '').trim();
-          if (!txt) continue;
-          if (res.isFinal) {
-            const elapsedSec = Math.max(0, (Date.now() - recStartTsRef.current - pausedAccumRef.current) / 1000);
-            liveFinalRef.current = liveFinalRef.current ? `${liveFinalRef.current}\n${txt}` : txt;
-            liveSegmentsRef.current.push({
-              start: Math.max(0, elapsedSec - Math.min(elapsedSec, 4)),
-              end: elapsedSec,
-              text: txt,
-            });
-          } else {
-            interim += txt;
-          }
-        }
-        setLiveDraftText((liveFinalRef.current + (interim ? `\n${interim}` : '')).trim());
-      };
-      sr.onerror = () => {};
-      sr.onend = () => {
-        if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
-          try {
-            sr.start();
-          } catch {}
-        }
-      };
-      sr.start();
-      speechRecRef.current = sr;
-    } catch {
-      // ignore unsupported browser speech recognition errors
+    if (!liveCaptionsOn || !getSpeechRecognitionCtor()) return;
+    if (!liveSessionRef.current) {
+      liveSessionRef.current = createLiveSpeechSession({
+        lang: sttLang,
+        getElapsedSec: () => (Date.now() - recStartTsRef.current - pausedAccumRef.current) / 1000,
+        shouldRestart: () => Boolean(mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording'),
+        onText: (txt) => setLiveDraftText(txt),
+      });
     }
+    liveSessionRef.current.start();
   };
 
   const finalizeAndSaveBlob = useCallback(
@@ -427,14 +402,11 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
       chunksRef.current = [];
-      liveFinalRef.current = '';
-      liveSegmentsRef.current = [];
+      liveSessionRef.current = null;
       setLiveDraftText('');
       pausedAccumRef.current = 0;
 
-      const mimePref = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find((m) =>
-        typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m),
-      );
+      const mimePref = pickSupportedAudioMime();
       const mr = mimePref ? new MediaRecorder(stream, { mimeType: mimePref }) : new MediaRecorder(stream);
       mediaRecorderRef.current = mr;
 
@@ -446,8 +418,9 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
         const blob = new Blob(chunksRef.current, { type: mr.mimeType || 'audio/webm' });
         const d = new Date();
         const title = `${tx('录音记录', 'Recording')} ${d.getMonth() + 1}-${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-        const finalText = liveFinalRef.current.trim();
-        const finalSegs = [...liveSegmentsRef.current];
+        const finalText = liveSessionRef.current?.getFinalText() || '';
+        const finalSegs = liveSessionRef.current?.getSegments() || [];
+        liveSessionRef.current = null;
         stream.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
         if (rafRef.current) {
@@ -581,40 +554,40 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
       return;
     }
     setTranscribing(true);
+    const ctrl = new AbortController();
+    transcribeAbortRef.current = ctrl;
     const tid = taskStatus.start({
       title: tx('语音转文字', 'Transcribing audio'),
       detail: selected.title,
+      onCancel: () => ctrl.abort(),
     });
     try {
       const prof = selectedProfileId ? modelProfiles.find((p) => p.id === selectedProfileId) : modelProfiles[0];
-      const payload: Parameters<typeof api.recorderTranscribe>[0] = {
-        engine: IS_PORTABLE_EDITION ? 'cloud' : sttEngine,
-        language: sttLang,
-        model_size: sttModelSize,
-      };
-      if (prof) {
-        if (prof.id === 'official') {
-          payload.profile_id = 'official';
-        } else {
-          payload.base_url = prof.base_url;
-          if (prof.api_key && !prof.api_key.includes('****')) payload.api_key = prof.api_key;
-          if (/whisper|audio|transcrib/i.test(prof.model || '')) payload.model = prof.model;
-        }
-      }
+      let audioBase64: string | undefined;
+      let filename: string | undefined;
+      let mimeType: string | undefined;
       if (IS_PORTABLE_EDITION) {
         const blob = await idbGetRecorderBlob(selected.id);
         if (!blob) throw new Error(tx('未找到本地音频文件', 'Local audio blob missing'));
-        if (!payload.base_url || !payload.api_key) {
+        if (!prof?.base_url || !prof?.api_key) {
           throw new Error(tx('离线版语音转写需在模型库配置支持 Whisper 的接口地址与密钥，或在录音时开启「实时字幕」', 'Configure a Whisper-compatible endpoint in Model Library, or enable Live Captions while recording.'));
         }
-        payload.audio_base64 = await blobToBase64(blob);
-        payload.filename = `${selected.title}${audioExtFromMime(selected.mime_type)}`;
-        payload.mime_type = selected.mime_type;
-      } else {
-        payload.item_id = selected.id;
+        audioBase64 = await blobToBase64(blob);
+        filename = `${selected.title}${audioExtFromMime(selected.mime_type)}`;
+        mimeType = selected.mime_type;
       }
+      const payload = buildRecorderTranscribePayload({
+        engine: IS_PORTABLE_EDITION ? 'cloud' : sttEngine,
+        language: sttLang,
+        modelSize: sttModelSize,
+        profile: prof || null,
+        itemId: IS_PORTABLE_EDITION ? undefined : selected.id,
+        audioBase64,
+        filename,
+        mimeType,
+      });
 
-      const res = await api.recorderTranscribe(payload);
+      const res = await api.recorderTranscribe(payload, ctrl.signal);
       const nextPatch: Partial<RecorderItem> = {
         transcript: res.text,
         segments: res.segments || [],
@@ -630,9 +603,14 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
       taskStatus.finish(tid, tx(`转写完成 · ${res.engine}`, `Transcribed · ${res.engine}`));
       dialog.toast(tx(`转写完成（${res.engine}）`, `Transcribed (${res.engine})`), 'success');
     } catch (e: any) {
-      taskStatus.fail(tid, e?.message || tx('语音转写失败', 'Transcription failed'));
-      dialog.toast(e?.message || tx('语音转写失败', 'Transcription failed'), 'error');
+      if (ctrl.signal.aborted || isAbortError(e)) {
+        taskStatus.cancel(tid, tx('已取消语音转写', 'Transcription canceled'));
+      } else {
+        taskStatus.fail(tid, e?.message || tx('语音转写失败', 'Transcription failed'));
+        dialog.toast(e?.message || tx('语音转写失败', 'Transcription failed'), 'error');
+      }
     } finally {
+      if (transcribeAbortRef.current === ctrl) transcribeAbortRef.current = null;
       setTranscribing(false);
     }
   };
@@ -941,7 +919,7 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
                 <CustomSelect
                   value={sttLang}
                   onValueChange={(v) => setSttLang(v)}
-                  options={LANG_OPTIONS.map((o) => ({ value: o.value, label: tx(o.zh, o.en) }))}
+                  options={RECORDER_LANG_OPTIONS.map((o) => ({ value: o.value, label: tx(o.zh, o.en) }))}
                 />
                 {sttEngine === 'local' && sttStatus?.models?.length ? (
                   <CustomSelect

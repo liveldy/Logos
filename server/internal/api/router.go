@@ -232,7 +232,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.2.5"
+const CurrentAppVersion = "2.3.0"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1787,7 +1787,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.5.5"
+	portableVer := "1.6.0"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1796,7 +1796,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 修复新工具「记录器（recorder）」点击安装后提示安装完成但实际未安装、无法使用的问题：补齐服务端 validOptionalToolSet、WorkbenchToolsConfig 与 AI 助手/卸载清理链路中的 recorder 注册，并新增安装/卸载回归测试",
+		"changelog":               "1. 文档转换器新增图像适绘判别（色彩/连续色调/文本密度/二维码/模板回退检测），不适合转为 Logos 科学绘图的图像自动原样保留；2. 助手与 1 对 1 教学对话支持语音输入，复用记录器 STT 引擎与配置（含 Android 麦克风权限适配）；3. 底部状态栏任务列表支持停止或删除正在进行的工作；4. 词汇记忆内置牛津·柯林斯词典支持中文关键字反查并直达英汉权威词条",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

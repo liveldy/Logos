@@ -1352,6 +1352,12 @@ export interface CollinsSection {
 export interface DictionaryLookupResult {
   word: string;
   query: string;
+  matched_candidates?: Array<{
+    word: string;
+    pos?: string;
+    explain?: string;
+    source?: string;
+  }>;
   phonetic: {
     uk_ipa?: string;
     us_ipa?: string;

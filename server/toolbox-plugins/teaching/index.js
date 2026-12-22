@@ -1,45 +1,45 @@
-var jo;
-const Gi = ((jo = globalThis.__LOGOS_HOST__) == null ? void 0 : jo["react/jsx-runtime"]) || {}, ee = Gi.Fragment, o = Gi.jsx, c = Gi.jsxs;
-var Zo;
-const p = ((Zo = globalThis.__LOGOS_HOST__) == null ? void 0 : Zo.react) || {};
-p.default;
-p.Children;
-p.Component;
-p.Fragment;
-p.Profiler;
-p.PureComponent;
-p.StrictMode;
-p.Suspense;
-p.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED;
-p.act;
-p.cloneElement;
-p.createContext;
-p.createElement;
-p.createFactory;
-p.createRef;
-p.forwardRef;
-p.isValidElement;
-p.lazy;
-p.memo;
-p.startTransition;
-p.unstable_act;
-const ti = p.useCallback;
-p.useContext;
-p.useDebugValue;
-p.useDeferredValue;
-const re = p.useEffect;
-p.useId;
-p.useImperativeHandle;
-p.useInsertionEffect;
-p.useLayoutEffect;
-const Bn = p.useMemo;
-p.useReducer;
-const be = p.useRef, s = p.useState;
-p.useSyncExternalStore;
-p.useTransition;
-p.version;
-var Jo;
-const e = ((Jo = globalThis.__LOGOS_HOST__) == null ? void 0 : Jo["lucide-react"]) || {};
+var en;
+const $i = ((en = globalThis.__LOGOS_HOST__) == null ? void 0 : en["react/jsx-runtime"]) || {}, ie = $i.Fragment, o = $i.jsx, c = $i.jsxs;
+var on;
+const g = ((on = globalThis.__LOGOS_HOST__) == null ? void 0 : on.react) || {};
+g.default;
+g.Children;
+g.Component;
+g.Fragment;
+g.Profiler;
+g.PureComponent;
+g.StrictMode;
+g.Suspense;
+g.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED;
+g.act;
+g.cloneElement;
+g.createContext;
+g.createElement;
+g.createFactory;
+g.createRef;
+g.forwardRef;
+g.isValidElement;
+g.lazy;
+g.memo;
+g.startTransition;
+g.unstable_act;
+const di = g.useCallback;
+g.useContext;
+g.useDebugValue;
+g.useDeferredValue;
+const de = g.useEffect;
+g.useId;
+g.useImperativeHandle;
+g.useInsertionEffect;
+g.useLayoutEffect;
+const On = g.useMemo;
+g.useReducer;
+const ke = g.useRef, s = g.useState;
+g.useSyncExternalStore;
+g.useTransition;
+g.version;
+var nn;
+const e = ((nn = globalThis.__LOGOS_HOST__) == null ? void 0 : nn["lucide-react"]) || {};
 e.AArrowDown;
 e.AArrowDownIcon;
 e.AArrowUp;
@@ -232,7 +232,7 @@ e.ArrowDownZA;
 e.ArrowDownZAIcon;
 e.ArrowDownZa;
 e.ArrowDownZaIcon;
-const Dn = e.ArrowLeft;
+const Nn = e.ArrowLeft;
 e.ArrowLeftCircle;
 e.ArrowLeftCircleIcon;
 e.ArrowLeftFromLine;
@@ -512,7 +512,7 @@ e.BookMarked;
 e.BookMarkedIcon;
 e.BookMinus;
 e.BookMinusIcon;
-const ri = e.BookOpen;
+const si = e.BookOpen;
 e.BookOpenCheck;
 e.BookOpenCheckIcon;
 e.BookOpenIcon;
@@ -546,7 +546,7 @@ e.BookmarkX;
 e.BookmarkXIcon;
 e.BoomBox;
 e.BoomBoxIcon;
-const li = e.Bot;
+const ui = e.Bot;
 e.BotIcon;
 e.BotMessageSquare;
 e.BotMessageSquareIcon;
@@ -738,7 +738,7 @@ e.ChartScatter;
 e.ChartScatterIcon;
 e.ChartSpline;
 e.ChartSplineIcon;
-const si = e.Check;
+const pi = e.Check;
 e.CheckCheck;
 e.CheckCheckIcon;
 e.CheckCircle;
@@ -754,7 +754,7 @@ e.ChefHat;
 e.ChefHatIcon;
 e.Cherry;
 e.CherryIcon;
-const Ni = e.ChevronDown;
+const Ui = e.ChevronDown;
 e.ChevronDownCircle;
 e.ChevronDownCircleIcon;
 e.ChevronDownIcon;
@@ -770,13 +770,13 @@ e.ChevronLeftCircleIcon;
 e.ChevronLeftIcon;
 e.ChevronLeftSquare;
 e.ChevronLeftSquareIcon;
-const Mn = e.ChevronRight;
+const Hn = e.ChevronRight;
 e.ChevronRightCircle;
 e.ChevronRightCircleIcon;
 e.ChevronRightIcon;
 e.ChevronRightSquare;
 e.ChevronRightSquareIcon;
-const Tn = e.ChevronUp;
+const Un = e.ChevronUp;
 e.ChevronUpCircle;
 e.ChevronUpCircleIcon;
 e.ChevronUpIcon;
@@ -901,7 +901,7 @@ e.CitrusIcon;
 e.Clapperboard;
 e.ClapperboardIcon;
 e.Clipboard;
-const Wo = e.ClipboardCheck;
+const Xo = e.ClipboardCheck;
 e.ClipboardCheckIcon;
 e.ClipboardCopy;
 e.ClipboardCopyIcon;
@@ -1070,7 +1070,7 @@ e.Copyleft;
 e.CopyleftIcon;
 e.Copyright;
 e.CopyrightIcon;
-const xn = e.CornerDownLeft;
+const zn = e.CornerDownLeft;
 e.CornerDownLeftIcon;
 e.CornerDownRight;
 e.CornerDownRightIcon;
@@ -1120,7 +1120,7 @@ e.DatabaseBackupIcon;
 e.DatabaseIcon;
 e.DatabaseZap;
 e.DatabaseZapIcon;
-const Fn = e.Delete;
+const En = e.Delete;
 e.DeleteIcon;
 e.Dessert;
 e.DessertIcon;
@@ -1221,7 +1221,7 @@ e.EclipseIcon;
 e.Edit;
 e.Edit2;
 e.Edit2Icon;
-const Rn = e.Edit3;
+const Gn = e.Edit3;
 e.Edit3Icon;
 e.EditIcon;
 e.Egg;
@@ -1252,7 +1252,7 @@ e.Expand;
 e.ExpandIcon;
 e.ExternalLink;
 e.ExternalLinkIcon;
-const Vo = e.Eye;
+const Ko = e.Eye;
 e.EyeClosed;
 e.EyeClosedIcon;
 e.EyeIcon;
@@ -1384,7 +1384,7 @@ e.FileSymlink;
 e.FileSymlinkIcon;
 e.FileTerminal;
 e.FileTerminalIcon;
-const di = e.FileText;
+const Li = e.FileText;
 e.FileTextIcon;
 e.FileType;
 e.FileType2;
@@ -1504,7 +1504,7 @@ e.FolderLock;
 e.FolderLockIcon;
 e.FolderMinus;
 e.FolderMinusIcon;
-const qn = e.FolderOpen;
+const Wn = e.FolderOpen;
 e.FolderOpenDot;
 e.FolderOpenDotIcon;
 e.FolderOpenIcon;
@@ -1636,7 +1636,7 @@ e.Goal;
 e.GoalIcon;
 e.Grab;
 e.GrabIcon;
-const Oi = e.GraduationCap;
+const zi = e.GraduationCap;
 e.GraduationCapIcon;
 e.Grape;
 e.GrapeIcon;
@@ -1732,7 +1732,7 @@ e.HeartPulse;
 e.HeartPulseIcon;
 e.Heater;
 e.HeaterIcon;
-const _n = e.HelpCircle;
+const Vn = e.HelpCircle;
 e.HelpCircleIcon;
 e.HelpingHand;
 e.HelpingHandIcon;
@@ -1833,7 +1833,7 @@ e.KeyRound;
 e.KeyRoundIcon;
 e.KeySquare;
 e.KeySquareIcon;
-const Nn = e.Keyboard;
+const $n = e.Keyboard;
 e.KeyboardIcon;
 e.KeyboardMusic;
 e.KeyboardMusicIcon;
@@ -1871,7 +1871,7 @@ e.LassoSelect;
 e.LassoSelectIcon;
 e.Laugh;
 e.LaughIcon;
-const Ui = e.Layers;
+const Ei = e.Layers;
 e.Layers2;
 e.Layers2Icon;
 e.Layers3;
@@ -1958,7 +1958,7 @@ e.ListVideoIcon;
 e.ListX;
 e.ListXIcon;
 e.Loader;
-const Hi = e.Loader2;
+const Gi = e.Loader2;
 e.Loader2Icon;
 e.LoaderCircle;
 e.LoaderCircleIcon;
@@ -1971,7 +1971,7 @@ e.LocateFixedIcon;
 e.LocateIcon;
 e.LocateOff;
 e.LocateOffIcon;
-const zi = e.Lock;
+const Wi = e.Lock;
 e.LockIcon;
 e.LockKeyhole;
 e.LockKeyholeIcon;
@@ -3828,7 +3828,7 @@ e.MessageCircleWarning;
 e.MessageCircleWarningIcon;
 e.MessageCircleX;
 e.MessageCircleXIcon;
-const On = e.MessageSquare;
+const Xn = e.MessageSquare;
 e.MessageSquareCode;
 e.MessageSquareCodeIcon;
 e.MessageSquareDashed;
@@ -4073,14 +4073,14 @@ e.PanelBottomInactiveIcon;
 e.PanelBottomOpen;
 e.PanelBottomOpenIcon;
 e.PanelLeft;
-const Un = e.PanelLeftClose;
+const Kn = e.PanelLeftClose;
 e.PanelLeftCloseIcon;
 e.PanelLeftDashed;
 e.PanelLeftDashedIcon;
 e.PanelLeftIcon;
 e.PanelLeftInactive;
 e.PanelLeftInactiveIcon;
-const $o = e.PanelLeftOpen;
+const jo = e.PanelLeftOpen;
 e.PanelLeftOpenIcon;
 e.PanelRight;
 e.PanelRightClose;
@@ -4242,7 +4242,7 @@ e.PlugZap;
 e.PlugZap2;
 e.PlugZap2Icon;
 e.PlugZapIcon;
-const Me = e.Plus;
+const xe = e.Plus;
 e.PlusCircle;
 e.PlusCircleIcon;
 e.PlusIcon;
@@ -4350,7 +4350,7 @@ e.RefreshCcw;
 e.RefreshCcwDot;
 e.RefreshCcwDotIcon;
 e.RefreshCcwIcon;
-const Hn = e.RefreshCw;
+const jn = e.RefreshCw;
 e.RefreshCwIcon;
 e.RefreshCwOff;
 e.RefreshCwOffIcon;
@@ -4492,7 +4492,7 @@ e.SearchX;
 e.SearchXIcon;
 e.Section;
 e.SectionIcon;
-const Ei = e.Send;
+const Vi = e.Send;
 e.SendHorizonal;
 e.SendHorizonalIcon;
 e.SendHorizontal;
@@ -4648,7 +4648,7 @@ e.Spade;
 e.SpadeIcon;
 e.Sparkle;
 e.SparkleIcon;
-const Te = e.Sparkles;
+const Fe = e.Sparkles;
 e.SparklesIcon;
 e.Speaker;
 e.SpeakerIcon;
@@ -4670,7 +4670,7 @@ e.SprayCan;
 e.SprayCanIcon;
 e.Sprout;
 e.SproutIcon;
-const Xo = e.Square;
+const Zo = e.Square;
 e.SquareActivity;
 e.SquareActivityIcon;
 e.SquareArrowDown;
@@ -4999,7 +4999,7 @@ e.TrainTrackIcon;
 e.TramFront;
 e.TramFrontIcon;
 e.Trash;
-const We = e.Trash2;
+const Xe = e.Trash2;
 e.Trash2Icon;
 e.TrashIcon;
 e.TreeDeciduous;
@@ -5085,7 +5085,7 @@ e.UsbIcon;
 e.User;
 e.User2;
 e.User2Icon;
-const zn = e.UserCheck;
+const Zn = e.UserCheck;
 e.UserCheck2;
 e.UserCheck2Icon;
 e.UserCheckIcon;
@@ -5175,7 +5175,7 @@ e.VolleyballIcon;
 e.Volume;
 e.Volume1;
 e.Volume1Icon;
-const En = e.Volume2;
+const Jn = e.Volume2;
 e.Volume2Icon;
 e.VolumeIcon;
 e.VolumeOff;
@@ -5252,7 +5252,7 @@ e.WrapText;
 e.WrapTextIcon;
 e.Wrench;
 e.WrenchIcon;
-const ke = e.X;
+const Pe = e.X;
 e.XCircle;
 e.XCircleIcon;
 e.XIcon;
@@ -5272,8 +5272,8 @@ e.ZoomOut;
 e.ZoomOutIcon;
 e.createLucideIcon;
 e.icons;
-var Qo;
-const l = ((Qo = globalThis.__LOGOS_HOST__) == null ? void 0 : Qo["src/api"]) || {};
+var cn;
+const l = ((cn = globalThis.__LOGOS_HOST__) == null ? void 0 : cn["src/api"]) || {};
 l.ALL_METASEARCH_ENGINES;
 l.CLIENT_APP_VERSION;
 l.DEFAULT_ARCHIVE_POLICY;
@@ -5308,7 +5308,7 @@ l.getLocalToolboxStatusMap;
 l.getSavedUserLLM;
 l.handlePDFExportDelivery;
 l.hasNativeToolboxCache;
-const Gn = l.isAbortError;
+const Qn = l.isAbortError;
 l.isMobileViewportOrDevice;
 l.loadArchivePolicyPrefs;
 l.loadAssistantGlobalPrompt;
@@ -5318,7 +5318,7 @@ l.loadMetaSearchPrefs;
 l.loadModelLibraryPrefs;
 l.loadNotificationPrefs;
 l.loadReadingPrefs;
-const Wn = l.loadUserLinguisticsPrefs;
+const Yn = l.loadUserLinguisticsPrefs;
 l.loadWorkbenchToolsPrefs;
 l.localizeMetaSearchLabel;
 l.parseQrActionValue;
@@ -5351,10 +5351,35 @@ l.setActiveAccountId;
 l.setAuthToken;
 l.workbenchFromInstalledIDs;
 l.workbenchToInstalledIDs;
-var Yo;
-const Vn = ((Yo = globalThis.__LOGOS_HOST__) == null ? void 0 : Yo["src/utils/ttsPlayer"]) || {}, $n = Vn.ttsPlayer;
-var en;
-const m = ((en = globalThis.__LOGOS_HOST__) == null ? void 0 : en["src/utils/bookUtils"]) || {};
+var an;
+const ec = ((an = globalThis.__LOGOS_HOST__) == null ? void 0 : an["src/utils/ttsPlayer"]) || {}, ic = ec.ttsPlayer;
+var tn;
+const v = ((tn = globalThis.__LOGOS_HOST__) == null ? void 0 : tn["src/utils/recorderStore"]) || {};
+v.RECORDER_LANG_OPTIONS;
+const Jo = v.appendTranscriptText;
+v.audioExtFromMime;
+v.blobToBase64;
+v.buildRecorderTranscribePayload;
+v.createLiveSpeechSession;
+v.formatRecorderBytes;
+v.formatRecorderDuration;
+v.formatRecorderMarkdown;
+v.formatRecorderSrt;
+v.getSpeechRecognitionCtor;
+v.idbClearAllRecorderData;
+v.idbDeleteRecorderItem;
+v.idbGetRecorderBlob;
+v.idbListRecorderItems;
+v.idbSaveRecorderItem;
+v.loadRecorderSTTPrefs;
+v.pickSupportedAudioMime;
+v.resolveSpeechRecognitionLang;
+v.saveRecorderSTTPrefs;
+var rn;
+const gn = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/utils/taskStatus"]) || {}, hi = gn.taskStatus;
+gn.useTaskStatus;
+var ln;
+const m = ((ln = globalThis.__LOGOS_HOST__) == null ? void 0 : ln["src/utils/bookUtils"]) || {};
 m.BOOK_DOC_PAGE_SIZE;
 m.SHARE_TOC_PAGE_SIZE;
 m.SIDEBAR_PAGE_SIZE;
@@ -5375,44 +5400,44 @@ m.hasQuotesDocSuffix;
 m.hasResumeDocSuffix;
 m.hasSheetDocSuffix;
 m.isCustomImageCover;
-const Xn = m.isDocEffectivelyArchived;
+const oc = m.isDocEffectivelyArchived;
 m.nextUntitledDocTitle;
 m.sanitizeCoverValue;
 m.sanitizeDocFileStem;
 m.sortDocsList;
 m.splitDerivedDocExt;
 m.stripDerivedDocExt;
-var on;
-const $ = ((on = globalThis.__LOGOS_HOST__) == null ? void 0 : on["src/i18n"]) || {};
-$.EN_DICT;
-$.I18nProvider;
-$.ZH_CN_DICT;
-$.applyLocaleDocumentAttr;
-$.getCustomLanguagePack;
-$.getStoredLocale;
-$.saveCustomLanguagePack;
-$.saveStoredLocale;
-$.translateKey;
-const le = $.translateText, ln = $.useI18n;
-var nn;
-const Kn = ((nn = globalThis.__LOGOS_HOST__) == null ? void 0 : nn["src/components/CustomSelect"]) || {}, B = Kn.CustomSelect;
-var cn;
-const dn = ((cn = globalThis.__LOGOS_HOST__) == null ? void 0 : cn["src/components/DialogContext"]) || {};
-dn.DialogProvider;
-const jn = dn.useDialog;
-var an;
-const Ve = ((an = globalThis.__LOGOS_HOST__) == null ? void 0 : an["src/components/FilePreviewModal"]) || {};
-Ve.FilePreviewProvider;
-Ve.OPEN_FILE_PREVIEW_EVENT;
-Ve.dispatchOpenFilePreview;
-Ve.isPreviewableFileHref;
-const Zn = Ve.useFilePreview;
-var tn;
-const ui = ((tn = globalThis.__LOGOS_HOST__) == null ? void 0 : tn["src/components/MarkdownLatexView"]) || {}, we = ui.MarkdownLatexView;
-ui.formatPlainMathText;
-ui.renderDiagramToSVGString;
-ui.renderInlineMarkdownLatexHtml;
-const Jn = [
+var dn;
+const X = ((dn = globalThis.__LOGOS_HOST__) == null ? void 0 : dn["src/i18n"]) || {};
+X.EN_DICT;
+X.I18nProvider;
+X.ZH_CN_DICT;
+X.applyLocaleDocumentAttr;
+X.getCustomLanguagePack;
+X.getStoredLocale;
+X.saveCustomLanguagePack;
+X.saveStoredLocale;
+X.translateKey;
+const se = X.translateText, Cn = X.useI18n;
+var sn;
+const nc = ((sn = globalThis.__LOGOS_HOST__) == null ? void 0 : sn["src/components/CustomSelect"]) || {}, D = nc.CustomSelect;
+var un;
+const mn = ((un = globalThis.__LOGOS_HOST__) == null ? void 0 : un["src/components/DialogContext"]) || {};
+mn.DialogProvider;
+const cc = mn.useDialog;
+var Ln;
+const Ke = ((Ln = globalThis.__LOGOS_HOST__) == null ? void 0 : Ln["src/components/FilePreviewModal"]) || {};
+Ke.FilePreviewProvider;
+Ke.OPEN_FILE_PREVIEW_EVENT;
+Ke.dispatchOpenFilePreview;
+Ke.isPreviewableFileHref;
+const ac = Ke.useFilePreview;
+var hn;
+const Ii = ((hn = globalThis.__LOGOS_HOST__) == null ? void 0 : hn["src/components/MarkdownLatexView"]) || {}, ye = Ii.MarkdownLatexView;
+Ii.formatPlainMathText;
+Ii.renderDiagramToSVGString;
+Ii.renderInlineMarkdownLatexHtml;
+const tc = [
   { label: "7" },
   { label: "8" },
   { label: "9" },
@@ -5448,7 +5473,7 @@ const Jn = [
   { label: "t" },
   { label: "C" },
   { label: "$·$", latex: "$$", unicode: "$$", caretBack: 1, wrapPrefix: "$", wrapSuffix: "$", wrapCaretBackIfEmpty: 1, accent: !0, title: "行内 LaTeX 定界符 $...$" }
-], Qn = [
+], rc = [
   { label: "a/b", hint: "分式", latex: "\\frac{}{}", unicode: "()/( )", caretBack: 3, wrapPrefix: "\\frac{", wrapSuffix: "}{}", wrapCaretBackIfEmpty: 3 },
   { label: "xⁿ", hint: "上标", latex: "^{}", unicode: "^()", caretBack: 1, wrapPrefix: "^{", wrapSuffix: "}", wrapCaretBackIfEmpty: 1 },
   { label: "xₙ", hint: "下标", latex: "_{}", unicode: "_()", caretBack: 1, wrapPrefix: "_{", wrapSuffix: "}", wrapCaretBackIfEmpty: 1 },
@@ -5473,7 +5498,7 @@ const Jn = [
   { label: "dx", hint: "微分元", latex: "\\mathrm{d}x", unicode: "dx" },
   { label: "$·$", hint: "行内公式", latex: "$$", unicode: "$$", caretBack: 1, wrapPrefix: "$", wrapSuffix: "$", wrapCaretBackIfEmpty: 1, accent: !0 },
   { label: "$$·$$", hint: "块级公式", latex: "$$$$", unicode: "$$$$", caretBack: 2, wrapPrefix: "$$", wrapSuffix: "$$", wrapCaretBackIfEmpty: 2, accent: !0 }
-], Yn = [
+], lc = [
   { label: "sin(", wrapPrefix: "sin(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
   { label: "cos(", wrapPrefix: "cos(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
   { label: "tan(", wrapPrefix: "tan(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
@@ -5498,7 +5523,7 @@ const Jn = [
   { label: "tr(", wrapPrefix: "tr(", wrapSuffix: ")", wrapCaretBackIfEmpty: 1 },
   { label: "dt", latex: "dt", unicode: "dt" },
   { label: "du", latex: "du", unicode: "du" }
-], ec = [
+], dc = [
   { label: "α", latex: "\\alpha", unicode: "α" },
   { label: "β", latex: "\\beta", unicode: "β" },
   { label: "γ", latex: "\\gamma", unicode: "γ" },
@@ -5548,122 +5573,122 @@ const Jn = [
   { label: "∥", latex: "\\parallel ", unicode: "∥" },
   { label: "°", latex: "^\\circ", unicode: "°" },
   { label: "∞", latex: "\\infty", unicode: "∞" }
-], ic = [
+], sc = [
   ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
   ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
   ["z", "x", "c", "v", "b", "n", "m", ";", ":"]
-], Ko = ({
-  open: C,
-  value: X,
-  onChange: xe,
-  targetRef: ye,
-  targetElement: Fe,
-  defaultTab: Re = "basic",
-  defaultOutputMode: qe = "latex",
-  allowMultiline: $e = !1,
-  suppressSystemKeyboard: R = !1,
-  onToggleSuppressSystemKeyboard: Pe,
-  onClose: A,
-  onSubmit: ve,
-  submitLabel: _e,
-  compact: g = !1,
+], Qo = ({
+  open: I,
+  value: K,
+  onChange: Re,
+  targetRef: ve,
+  targetElement: qe,
+  defaultTab: _e = "basic",
+  defaultOutputMode: Oe = "latex",
+  allowMultiline: je = !1,
+  suppressSystemKeyboard: q = !1,
+  onToggleSuppressSystemKeyboard: Ae,
+  onClose: B,
+  onSubmit: Be,
+  submitLabel: Ne,
+  compact: C = !1,
   title: n,
-  hideHeader: Li = !1,
+  hideHeader: gi = !1,
   onDirectInsert: U,
-  onDirectBackspace: Ne
+  onDirectBackspace: He
 }) => {
-  const { tx: w } = ln(), [ie, _] = s(Re), [K, r] = s(qe), [E, G] = s(!1);
-  if (re(() => {
-    r(qe);
-  }, [qe]), !C) return null;
-  const D = () => Fe ?? (ye == null ? void 0 : ye.current) ?? null, Oe = (a) => {
-    const u = D(), I = X ?? "", S = u && typeof u.selectionStart == "number" ? u.selectionStart : I.length, M = u && typeof u.selectionEnd == "number" ? u.selectionEnd : I.length, P = Math.max(0, Math.min(I.length, S)), j = Math.max(P, Math.min(I.length, M)), { nextVal: oe, nextCaret: H } = a(I, P, j);
-    xe(oe), window.requestAnimationFrame(() => {
-      const ue = D();
-      if (ue)
+  const { tx: k } = Cn(), [oe, O] = s(_e), [j, r] = s(Oe), [G, W] = s(!1);
+  if (de(() => {
+    r(Oe);
+  }, [Oe]), !I) return null;
+  const M = () => qe ?? (ve == null ? void 0 : ve.current) ?? null, Ue = (t) => {
+    const u = M(), p = K ?? "", S = u && typeof u.selectionStart == "number" ? u.selectionStart : p.length, T = u && typeof u.selectionEnd == "number" ? u.selectionEnd : p.length, P = Math.max(0, Math.min(p.length, S)), Z = Math.max(P, Math.min(p.length, T)), { nextVal: ne, nextCaret: z } = t(p, P, Z);
+    Re(ne), window.requestAnimationFrame(() => {
+      const he = M();
+      if (he)
         try {
-          ue.focus({ preventScroll: !0 }), ue.setSelectionRange(H, H);
+          he.focus({ preventScroll: !0 }), he.setSelectionRange(z, z);
         } catch {
         }
     });
-  }, W = (a) => {
+  }, V = (t) => {
     if (U) {
-      const u = K === "latex", I = u ? a.latex ?? a.label : a.unicode ?? a.label, S = u ? a.caretBack ?? 0 : a.unicode && a.unicode.endsWith("()") ? 1 : 0;
-      U(I, S);
+      const u = j === "latex", p = u ? t.latex ?? t.label : t.unicode ?? t.label, S = u ? t.caretBack ?? 0 : t.unicode && t.unicode.endsWith("()") ? 1 : 0;
+      U(p, S);
       return;
     }
-    Oe((u, I, S) => {
-      const M = u.slice(I, S), P = K === "latex";
-      if (a.wrapPrefix !== void 0 && (M.length > 0 || P && !a.latex)) {
-        const Ie = a.wrapPrefix, Ae = a.wrapSuffix ?? "", Xe = u.slice(0, I) + Ie + M + Ae + u.slice(S), hi = M.length > 0 ? I + Ie.length + M.length + Ae.length : I + Ie.length + Ae.length - (a.wrapCaretBackIfEmpty ?? 0);
-        return { nextVal: Xe, nextCaret: Math.max(0, hi) };
+    Ue((u, p, S) => {
+      const T = u.slice(p, S), P = j === "latex";
+      if (t.wrapPrefix !== void 0 && (T.length > 0 || P && !t.latex)) {
+        const Ce = t.wrapPrefix, De = t.wrapSuffix ?? "", Ze = u.slice(0, p) + Ce + T + De + u.slice(S), Ci = T.length > 0 ? p + Ce.length + T.length + De.length : p + Ce.length + De.length - (t.wrapCaretBackIfEmpty ?? 0);
+        return { nextVal: Ze, nextCaret: Math.max(0, Ci) };
       }
-      const j = P ? a.latex ?? a.label : a.unicode ?? a.label, oe = u.slice(0, I) + j + u.slice(S), H = P ? a.caretBack ?? 0 : a.unicode && a.unicode.endsWith("()") ? 1 : 0, ue = Math.max(0, I + j.length - H);
-      return { nextVal: oe, nextCaret: ue };
+      const Z = P ? t.latex ?? t.label : t.unicode ?? t.label, ne = u.slice(0, p) + Z + u.slice(S), z = P ? t.caretBack ?? 0 : t.unicode && t.unicode.endsWith("()") ? 1 : 0, he = Math.max(0, p + Z.length - z);
+      return { nextVal: ne, nextCaret: he };
     });
-  }, de = (a) => {
+  }, ue = (t) => {
     if (U) {
-      U(a, 0);
+      U(t, 0);
       return;
     }
-    Oe((u, I, S) => ({
-      nextVal: u.slice(0, I) + a + u.slice(S),
-      nextCaret: I + a.length
+    Ue((u, p, S) => ({
+      nextVal: u.slice(0, p) + t + u.slice(S),
+      nextCaret: p + t.length
     }));
-  }, Ue = () => {
-    if (Ne) {
-      Ne();
+  }, ze = () => {
+    if (He) {
+      He();
       return;
     }
-    Oe((a, u, I) => u !== I ? {
-      nextVal: a.slice(0, u) + a.slice(I),
+    Ue((t, u, p) => u !== p ? {
+      nextVal: t.slice(0, u) + t.slice(p),
       nextCaret: u
-    } : u <= 0 ? { nextVal: a, nextCaret: 0 } : { nextVal: a.slice(0, u - 1) + a.slice(I), nextCaret: u - 1 });
-  }, se = (a) => {
-    const u = D(), I = X ?? "", S = u && typeof u.selectionStart == "number" ? u.selectionStart : I.length;
-    let M = a;
-    a === 1 && I.slice(S, S + 2) === "}{" ? M = 2 : a === -1 && S >= 2 && I.slice(S - 2, S) === "}{" && (M = -2);
-    const P = Math.max(0, Math.min(I.length, S + M));
+    } : u <= 0 ? { nextVal: t, nextCaret: 0 } : { nextVal: t.slice(0, u - 1) + t.slice(p), nextCaret: u - 1 });
+  }, Le = (t) => {
+    const u = M(), p = K ?? "", S = u && typeof u.selectionStart == "number" ? u.selectionStart : p.length;
+    let T = t;
+    t === 1 && p.slice(S, S + 2) === "}{" ? T = 2 : t === -1 && S >= 2 && p.slice(S - 2, S) === "}{" && (T = -2);
+    const P = Math.max(0, Math.min(p.length, S + T));
     window.requestAnimationFrame(() => {
-      const j = D();
-      if (j)
+      const Z = M();
+      if (Z)
         try {
-          j.setSelectionRange(P, P);
+          Z.setSelectionRange(P, P);
         } catch {
         }
     });
-  }, f = (a, u) => {
-    a.pointerType === "mouse" && a.button !== 0 || (a.preventDefault(), u());
+  }, f = (t, u) => {
+    t.pointerType === "mouse" && t.button !== 0 || (t.preventDefault(), u());
   };
   return /* @__PURE__ */ c(
     "div",
     {
-      className: `math-ime-dock ${g ? "is-compact" : ""}`,
+      className: `math-ime-dock ${C ? "is-compact" : ""}`,
       role: "group",
-      "aria-label": n || w("数学公式与符号专用输入法", "Dedicated Math Formula & Symbol IME"),
-      onPointerDown: (a) => {
-        a.target.tagName !== "BUTTON" && a.preventDefault();
+      "aria-label": n || k("数学公式与符号专用输入法", "Dedicated Math Formula & Symbol IME"),
+      onPointerDown: (t) => {
+        t.target.tagName !== "BUTTON" && t.preventDefault();
       },
       children: [
-        !Li && /* @__PURE__ */ c("div", { className: "math-ime-head", children: [
+        !gi && /* @__PURE__ */ c("div", { className: "math-ime-head", children: [
           /* @__PURE__ */ o("div", { className: "math-ime-tabs", children: [
             { id: "basic", zh: "常用", en: "Basic" },
             { id: "template", zh: "模板", en: "Tpl" },
             { id: "func", zh: "函数", en: "Fn" },
             { id: "symbol", zh: "符号", en: "Sym" },
             { id: "alpha", zh: "A-Z", en: "A-Z" }
-          ].map((a) => /* @__PURE__ */ o(
+          ].map((t) => /* @__PURE__ */ o(
             "button",
             {
               type: "button",
-              className: `math-ime-tab ${ie === a.id ? "is-active" : ""}`,
-              onPointerDown: (u) => f(u, () => _(a.id)),
+              className: `math-ime-tab ${oe === t.id ? "is-active" : ""}`,
+              onPointerDown: (u) => f(u, () => O(t.id)),
               onClick: (u) => {
-                u.detail === 0 && _(a.id);
+                u.detail === 0 && O(t.id);
               },
-              children: w(a.zh, a.en)
+              children: k(t.zh, t.en)
             },
-            a.id
+            t.id
           )) }),
           /* @__PURE__ */ c("div", { className: "math-ime-head-actions", children: [
             /* @__PURE__ */ o(
@@ -5671,120 +5696,120 @@ const Jn = [
               {
                 type: "button",
                 className: "math-ime-pill-btn",
-                title: w("切换输出格式：LaTeX 公式代码（如 \\frac、\\alpha）或直观符号（如 α、≤）", "Toggle output mode: LaTeX syntax vs Unicode symbols"),
-                onPointerDown: (a) => f(a, () => r((u) => u === "latex" ? "unicode" : "latex")),
-                onClick: (a) => {
-                  a.detail === 0 && r((u) => u === "latex" ? "unicode" : "latex");
+                title: k("切换输出格式：LaTeX 公式代码（如 \\frac、\\alpha）或直观符号（如 α、≤）", "Toggle output mode: LaTeX syntax vs Unicode symbols"),
+                onPointerDown: (t) => f(t, () => r((u) => u === "latex" ? "unicode" : "latex")),
+                onClick: (t) => {
+                  t.detail === 0 && r((u) => u === "latex" ? "unicode" : "latex");
                 },
-                children: K === "latex" ? "LaTeX" : w("符号", "Sym")
+                children: j === "latex" ? "LaTeX" : k("符号", "Sym")
               }
             ),
-            Pe && /* @__PURE__ */ c(
+            Ae && /* @__PURE__ */ c(
               "button",
               {
                 type: "button",
-                className: `math-ime-pill-btn ${R ? "is-active" : ""}`,
-                title: R ? w("当前屏蔽系统键盘（点此恢复呼出系统键盘）", "System keyboard suppressed (click to allow)") : w("点此屏蔽系统键盘，专注用数学面板输入", "Suppress system OS keyboard while using Math IME"),
-                onPointerDown: (a) => f(a, Pe),
-                onClick: (a) => {
-                  a.detail === 0 && Pe();
+                className: `math-ime-pill-btn ${q ? "is-active" : ""}`,
+                title: q ? k("当前屏蔽系统键盘（点此恢复呼出系统键盘）", "System keyboard suppressed (click to allow)") : k("点此屏蔽系统键盘，专注用数学面板输入", "Suppress system OS keyboard while using Math IME"),
+                onPointerDown: (t) => f(t, Ae),
+                onClick: (t) => {
+                  t.detail === 0 && Ae();
                 },
                 children: [
-                  /* @__PURE__ */ o(Nn, { size: 12 }),
-                  /* @__PURE__ */ o("span", { children: R ? w("仅数", "IME") : w("系统", "Sys") })
+                  /* @__PURE__ */ o($n, { size: 12 }),
+                  /* @__PURE__ */ o("span", { children: q ? k("仅数", "IME") : k("系统", "Sys") })
                 ]
               }
             ),
-            A && /* @__PURE__ */ o(
+            B && /* @__PURE__ */ o(
               "button",
               {
                 type: "button",
                 className: "math-ime-pill-btn",
-                "aria-label": w("收起数学输入法", "Hide Math Keyboard"),
-                onPointerDown: (a) => f(a, A),
-                onClick: (a) => {
-                  a.detail === 0 && A();
+                "aria-label": k("收起数学输入法", "Hide Math Keyboard"),
+                onPointerDown: (t) => f(t, B),
+                onClick: (t) => {
+                  t.detail === 0 && B();
                 },
-                children: /* @__PURE__ */ o(ke, { size: 13 })
+                children: /* @__PURE__ */ o(Pe, { size: 13 })
               }
             )
           ] })
         ] }),
         /* @__PURE__ */ c("div", { className: "math-ime-body", children: [
-          ie === "basic" && /* @__PURE__ */ o("div", { className: "math-ime-grid is-cols-7", children: Jn.map((a, u) => /* @__PURE__ */ o(
+          oe === "basic" && /* @__PURE__ */ o("div", { className: "math-ime-grid is-cols-7", children: tc.map((t, u) => /* @__PURE__ */ o(
             "button",
             {
               type: "button",
-              className: `math-ime-key ${a.accent ? "is-accent" : ""}`,
-              title: a.title || a.latex || a.label,
-              onPointerDown: (I) => f(I, () => W(a)),
-              onClick: (I) => {
-                I.detail === 0 && W(a);
+              className: `math-ime-key ${t.accent ? "is-accent" : ""}`,
+              title: t.title || t.latex || t.label,
+              onPointerDown: (p) => f(p, () => V(t)),
+              onClick: (p) => {
+                p.detail === 0 && V(t);
               },
-              children: /* @__PURE__ */ o("span", { children: a.label })
+              children: /* @__PURE__ */ o("span", { children: t.label })
             },
             u
           )) }),
-          ie === "template" && /* @__PURE__ */ o("div", { className: "math-ime-grid is-cols-4", children: Qn.map((a, u) => /* @__PURE__ */ c(
+          oe === "template" && /* @__PURE__ */ o("div", { className: "math-ime-grid is-cols-4", children: rc.map((t, u) => /* @__PURE__ */ c(
             "button",
             {
               type: "button",
-              className: `math-ime-key is-template ${a.accent ? "is-accent" : ""}`,
-              title: a.latex || a.label,
-              onPointerDown: (I) => f(I, () => W(a)),
-              onClick: (I) => {
-                I.detail === 0 && W(a);
+              className: `math-ime-key is-template ${t.accent ? "is-accent" : ""}`,
+              title: t.latex || t.label,
+              onPointerDown: (p) => f(p, () => V(t)),
+              onClick: (p) => {
+                p.detail === 0 && V(t);
               },
               children: [
-                /* @__PURE__ */ o("span", { className: "math-ime-key-main", children: a.label }),
-                a.hint && /* @__PURE__ */ o("span", { className: "math-ime-key-hint", children: a.hint })
+                /* @__PURE__ */ o("span", { className: "math-ime-key-main", children: t.label }),
+                t.hint && /* @__PURE__ */ o("span", { className: "math-ime-key-hint", children: t.hint })
               ]
             },
             u
           )) }),
-          ie === "func" && /* @__PURE__ */ o("div", { className: "math-ime-grid is-cols-4", children: Yn.map((a, u) => /* @__PURE__ */ o(
+          oe === "func" && /* @__PURE__ */ o("div", { className: "math-ime-grid is-cols-4", children: lc.map((t, u) => /* @__PURE__ */ o(
             "button",
             {
               type: "button",
               className: "math-ime-key is-func",
-              title: a.latex || a.label,
-              onPointerDown: (I) => f(I, () => W(a)),
-              onClick: (I) => {
-                I.detail === 0 && W(a);
+              title: t.latex || t.label,
+              onPointerDown: (p) => f(p, () => V(t)),
+              onClick: (p) => {
+                p.detail === 0 && V(t);
               },
-              children: /* @__PURE__ */ o("span", { children: a.label })
+              children: /* @__PURE__ */ o("span", { children: t.label })
             },
             u
           )) }),
-          ie === "symbol" && /* @__PURE__ */ o("div", { className: "math-ime-grid is-cols-7", children: ec.map((a, u) => /* @__PURE__ */ o(
+          oe === "symbol" && /* @__PURE__ */ o("div", { className: "math-ime-grid is-cols-7", children: dc.map((t, u) => /* @__PURE__ */ o(
             "button",
             {
               type: "button",
               className: "math-ime-key",
-              title: K === "latex" ? a.latex || a.label : a.unicode || a.label,
-              onPointerDown: (I) => f(I, () => W(a)),
-              onClick: (I) => {
-                I.detail === 0 && W(a);
+              title: j === "latex" ? t.latex || t.label : t.unicode || t.label,
+              onPointerDown: (p) => f(p, () => V(t)),
+              onClick: (p) => {
+                p.detail === 0 && V(t);
               },
-              children: /* @__PURE__ */ o("span", { children: a.label })
+              children: /* @__PURE__ */ o("span", { children: t.label })
             },
             u
           )) }),
-          ie === "alpha" && /* @__PURE__ */ c("div", { className: "math-ime-alpha-wrap", children: [
-            ic.map((a, u) => /* @__PURE__ */ o("div", { className: "math-ime-alpha-row", children: a.map((I) => {
-              const S = E && /^[a-z]$/.test(I) ? I.toUpperCase() : I;
+          oe === "alpha" && /* @__PURE__ */ c("div", { className: "math-ime-alpha-wrap", children: [
+            sc.map((t, u) => /* @__PURE__ */ o("div", { className: "math-ime-alpha-row", children: t.map((p) => {
+              const S = G && /^[a-z]$/.test(p) ? p.toUpperCase() : p;
               return /* @__PURE__ */ o(
                 "button",
                 {
                   type: "button",
                   className: "math-ime-key",
-                  onPointerDown: (M) => f(M, () => de(S)),
-                  onClick: (M) => {
-                    M.detail === 0 && de(S);
+                  onPointerDown: (T) => f(T, () => ue(S)),
+                  onClick: (T) => {
+                    T.detail === 0 && ue(S);
                   },
                   children: /* @__PURE__ */ o("span", { children: S })
                 },
-                I
+                p
               );
             }) }, u)),
             /* @__PURE__ */ c("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginTop: 4 }, children: [
@@ -5792,15 +5817,15 @@ const Jn = [
                 "button",
                 {
                   type: "button",
-                  className: `math-ime-pill-btn ${E ? "is-active" : ""}`,
-                  onPointerDown: (a) => f(a, () => G((u) => !u)),
-                  onClick: (a) => {
-                    a.detail === 0 && G((u) => !u);
+                  className: `math-ime-pill-btn ${G ? "is-active" : ""}`,
+                  onPointerDown: (t) => f(t, () => W((u) => !u)),
+                  onClick: (t) => {
+                    t.detail === 0 && W((u) => !u);
                   },
-                  children: E ? w("切换小写 a-z", "Lowercase a-z") : w("切换大写 A-Z", "Uppercase A-Z")
+                  children: G ? k("切换小写 a-z", "Lowercase a-z") : k("切换大写 A-Z", "Uppercase A-Z")
                 }
               ),
-              /* @__PURE__ */ o("span", { style: { fontSize: 11, color: "var(--text-muted)" }, children: w("严格英文半角输出，避免全角误判", "Strict half-width ASCII output") })
+              /* @__PURE__ */ o("span", { style: { fontSize: 11, color: "var(--text-muted)" }, children: k("严格英文半角输出，避免全角误判", "Strict half-width ASCII output") })
             ] })
           ] })
         ] }),
@@ -5810,10 +5835,10 @@ const Jn = [
             {
               type: "button",
               className: "math-ime-action-key",
-              title: w("光标左移", "Move caret left"),
-              onPointerDown: (a) => f(a, () => se(-1)),
-              onClick: (a) => {
-                a.detail === 0 && se(-1);
+              title: k("光标左移", "Move caret left"),
+              onPointerDown: (t) => f(t, () => Le(-1)),
+              onClick: (t) => {
+                t.detail === 0 && Le(-1);
               },
               children: "←"
             }
@@ -5823,10 +5848,10 @@ const Jn = [
             {
               type: "button",
               className: "math-ime-action-key",
-              title: w("光标右移", "Move caret right"),
-              onPointerDown: (a) => f(a, () => se(1)),
-              onClick: (a) => {
-                a.detail === 0 && se(1);
+              title: k("光标右移", "Move caret right"),
+              onPointerDown: (t) => f(t, () => Le(1)),
+              onClick: (t) => {
+                t.detail === 0 && Le(1);
               },
               children: "→"
             }
@@ -5836,26 +5861,26 @@ const Jn = [
             {
               type: "button",
               className: "math-ime-action-key is-space",
-              onPointerDown: (a) => f(a, () => de(" ")),
-              onClick: (a) => {
-                a.detail === 0 && de(" ");
+              onPointerDown: (t) => f(t, () => ue(" ")),
+              onClick: (t) => {
+                t.detail === 0 && ue(" ");
               },
-              children: w("空格", "Space")
+              children: k("空格", "Space")
             }
           ),
-          $e && /* @__PURE__ */ o(
+          je && /* @__PURE__ */ o(
             "button",
             {
               type: "button",
               className: "math-ime-action-key",
-              title: w("换行", "New Line"),
-              onPointerDown: (a) => f(a, () => de(`
+              title: k("换行", "New Line"),
+              onPointerDown: (t) => f(t, () => ue(`
 `)),
-              onClick: (a) => {
-                a.detail === 0 && de(`
+              onClick: (t) => {
+                t.detail === 0 && ue(`
 `);
               },
-              children: /* @__PURE__ */ o(xn, { size: 14 })
+              children: /* @__PURE__ */ o(zn, { size: 14 })
             }
           ),
           /* @__PURE__ */ o(
@@ -5863,12 +5888,12 @@ const Jn = [
             {
               type: "button",
               className: "math-ime-action-key",
-              title: w("退格删除", "Backspace"),
-              onPointerDown: (a) => f(a, Ue),
-              onClick: (a) => {
-                a.detail === 0 && Ue();
+              title: k("退格删除", "Backspace"),
+              onPointerDown: (t) => f(t, ze),
+              onClick: (t) => {
+                t.detail === 0 && ze();
               },
-              children: /* @__PURE__ */ o(Fn, { size: 14 })
+              children: /* @__PURE__ */ o(En, { size: 14 })
             }
           ),
           /* @__PURE__ */ o(
@@ -5876,40 +5901,40 @@ const Jn = [
             {
               type: "button",
               className: "math-ime-action-key",
-              title: w("清空当前输入", "Clear input"),
-              onPointerDown: (a) => f(a, () => xe("")),
-              onClick: (a) => {
-                a.detail === 0 && xe("");
+              title: k("清空当前输入", "Clear input"),
+              onPointerDown: (t) => f(t, () => Re("")),
+              onClick: (t) => {
+                t.detail === 0 && Re("");
               },
-              children: w("清空", "Clear")
+              children: k("清空", "Clear")
             }
           ),
-          ve ? /* @__PURE__ */ c(
+          Be ? /* @__PURE__ */ c(
             "button",
             {
               type: "button",
               className: "math-ime-action-key is-submit",
-              onPointerDown: (a) => f(a, ve),
-              onClick: (a) => {
-                a.detail === 0 && ve();
+              onPointerDown: (t) => f(t, Be),
+              onClick: (t) => {
+                t.detail === 0 && Be();
               },
               children: [
-                /* @__PURE__ */ o(Ei, { size: 13 }),
-                /* @__PURE__ */ o("span", { children: _e || w("发送", "Send") })
+                /* @__PURE__ */ o(Vi, { size: 13 }),
+                /* @__PURE__ */ o("span", { children: Ne || k("发送", "Send") })
               ]
             }
-          ) : A ? /* @__PURE__ */ c(
+          ) : B ? /* @__PURE__ */ c(
             "button",
             {
               type: "button",
               className: "math-ime-action-key is-submit",
-              onPointerDown: (a) => f(a, A),
-              onClick: (a) => {
-                a.detail === 0 && A();
+              onPointerDown: (t) => f(t, B),
+              onClick: (t) => {
+                t.detail === 0 && B();
               },
               children: [
-                /* @__PURE__ */ o(si, { size: 13 }),
-                /* @__PURE__ */ o("span", { children: w("完成", "Done") })
+                /* @__PURE__ */ o(pi, { size: 13 }),
+                /* @__PURE__ */ o("span", { children: k("完成", "Done") })
               ]
             }
           ) : null
@@ -5918,322 +5943,329 @@ const Jn = [
     }
   );
 };
-var rn;
-const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/components/ModelRoutePicker"]) || {}, nc = oc.ModelRoutePicker, cc = (C) => {
-  switch (C) {
+var pn;
+const uc = ((pn = globalThis.__LOGOS_HOST__) == null ? void 0 : pn["src/components/ModelRoutePicker"]) || {}, Lc = uc.ModelRoutePicker;
+var In;
+const hc = ((In = globalThis.__LOGOS_HOST__) == null ? void 0 : In["src/components/VoiceInputButton"]) || {}, Yo = hc.VoiceInputButton, pc = (I) => {
+  switch (I) {
     case "beginner":
-      return le("初学起步", "Beginner");
+      return se("初学起步", "Beginner");
     case "developing":
-      return le("稳步提升", "Developing");
+      return se("稳步提升", "Developing");
     case "proficient":
-      return le("熟练掌握", "Proficient");
+      return se("熟练掌握", "Proficient");
     case "mastered":
-      return le("融会贯通", "Mastered");
+      return se("融会贯通", "Mastered");
     default:
-      return le("稳步提升", "Developing");
+      return se("稳步提升", "Developing");
   }
-}, ac = (C) => {
-  switch (C) {
+}, Ic = (I) => {
+  switch (I) {
     case "slow_down":
-      return le("放慢巩固", "Slow & Reinforce");
+      return se("放慢巩固", "Slow & Reinforce");
     case "steady":
-      return le("稳步推进", "Steady Pace");
+      return se("稳步推进", "Steady Pace");
     case "accelerate":
-      return le("加速进阶", "Accelerate");
+      return se("加速进阶", "Accelerate");
     default:
-      return le("稳步推进", "Steady Pace");
+      return se("稳步推进", "Steady Pace");
   }
-}, rc = ({
-  cloudUser: C,
-  theme: X,
-  docs: xe,
-  books: ye,
-  prefillFriendId: Fe,
-  onConsumePrefillFriend: Re,
-  onRequireAuth: qe,
-  onOpenFriends: $e,
-  onOpenQuizDoc: R,
-  onLaunchTeachingQuiz: Pe,
-  autoAnalyzeTrigger: A,
-  onOpenKBDoc: ve,
-  onKBRefresh: _e
+}, Cc = ({
+  cloudUser: I,
+  theme: K,
+  docs: Re,
+  books: ve,
+  prefillFriendId: qe,
+  onConsumePrefillFriend: _e,
+  onRequireAuth: Oe,
+  onOpenFriends: je,
+  onOpenQuizDoc: q,
+  onLaunchTeachingQuiz: Ae,
+  autoAnalyzeTrigger: B,
+  onOpenKBDoc: Be,
+  onKBRefresh: Ne
 }) => {
-  var Mo, To, xo, Fo, Ro, qo, _o, No, Oo;
-  const g = jn(), { tx: n } = ln(), { openFilePreview: Li } = Zn(), [U, Ne] = s([]), [w, ie] = s([]), [_, K] = s(""), [r, E] = s(null), [G, D] = s("classroom"), [Oe, W] = s(!1), [de, Ue] = s(!1), [se, f] = s(!1), [a, u] = s(!1), [I, S] = s(
+  var Fo, Ro, qo, _o, Oo, No, Ho, Uo, zo;
+  const C = cc(), { tx: n } = Cn(), { openFilePreview: gi } = ac(), [U, He] = s([]), [k, oe] = s([]), [O, j] = s(""), [r, G] = s(null), [W, M] = s("classroom"), [Ue, V] = s(!1), [ue, ze] = s(!1), [Le, f] = s(!1), [t, u] = s(!1), [p, S] = s(
     () => typeof window < "u" && window.innerWidth <= 900
-  ), [M, P] = s("list"), [j, oe] = s(!1), [H, ue] = s("ai_to_human"), [Ie, Ae] = s(""), [Xe, hi] = s("student"), [Ke, Wi] = s(""), [Vi, $i] = s(""), [Xi, sn] = s("进阶提升"), [Ki, ji] = s(""), [Ii, je] = s(0), [Zi, Ji] = s(""), [pe, pi] = s([]), [Ce, Ci] = s([]), [gi, un] = s(!0), [mi, Qi] = s(!1), [He, Ln] = s(""), Yi = be(""), [ge, me] = s(""), [Ze, fi] = s(""), [Si, eo] = s(!1), [F, io] = s(!1), [bi, Je] = s(""), [wi, oo] = s(!1), [no, hn] = s(() => ({})), [co, ki] = s(!0), [V, fe] = s(null), [Qe, ao] = s(
+  ), [T, P] = s("list"), [Z, ne] = s(!1), [z, he] = s("ai_to_human"), [Ce, De] = s(""), [Ze, Ci] = s("student"), [Je, Xi] = s(""), [Ki, ji] = s(""), [Zi, fn] = s("进阶提升"), [Ji, Qi] = s(""), [mi, Qe] = s(0), [Yi, eo] = s(""), [me, fi] = s([]), [fe, Si] = s([]), [bi, Sn] = s(!0), [wi, io] = s(!1), [Ee, bn] = s(""), oo = ke(""), [Se, ce] = s(""), [Ye, ki] = s(""), [Ge, no] = s(!1), [R, co] = s(!1), [yi, ei] = s(""), [Pi, ao] = s(!1), [to, wn] = s(() => ({})), [ro, vi] = s(!0), [$, be] = s(null), [ii, lo] = s(
     () => typeof window < "u" && window.innerWidth <= 900
-  ), Ye = be(null), Z = be(null), ze = be(null), yi = be(null), to = be(0), ei = be(null), [ii, Pi] = s(""), [ro, vi] = s(""), [Ai, lo] = s(!1), [J, Le] = s(null), [Q, In] = s("kb_doc"), [Se, oi] = s(""), [ni, so] = s(""), [Bi, uo] = s(""), [Lo, pn] = s([]), [Cn, Di] = s({}), [gn, Mi] = s(!1), [Ti, ho] = s(""), [Io, mn] = s("notes"), [po, Co] = s(""), [v, q] = s(null), [fn, go] = s(!1), [Sn, Ee] = s(!1), [mo, fo] = s("in_progress"), [So, bo] = s(80), [xi, wo] = s(""), [ko, yo] = s(""), [Po, vo] = s(!1), Y = ti(async () => {
-    if (C) {
-      W(!0);
+  ), oi = ke(null), J = ke(null), Me = ke(null), Ai = ke(null), so = ke(0), ni = ke(null), [ci, Bi] = s(""), [uo, Di] = s(""), [Mi, Lo] = s(!1), [Q, pe] = s(null), [Y, kn] = s("kb_doc"), [we, ai] = s(""), [ti, ho] = s(""), [Ti, po] = s(""), [Io, yn] = s([]), [Pn, xi] = s({}), [vn, Fi] = s(!1), [Ri, go] = s(""), [Co, An] = s("notes"), [mo, fo] = s(""), [A, _] = s(null), [Bn, So] = s(!1), [Dn, We] = s(!1), [bo, wo] = s("in_progress"), [ko, yo] = s(80), [qi, Po] = s(""), [vo, Ao] = s(""), [Bo, Do] = s(!1), ee = di(async () => {
+    if (I) {
+      V(!0);
       try {
-        const [i, t, d] = await Promise.all([
+        const [i, a, d] = await Promise.all([
           y.listTeachingCourses(),
           y.getFriendsOverview().catch(() => null),
           y.getCloudStorage().catch(() => null)
         ]);
-        Ne(i), t != null && t.friends && ie(t.friends), d != null && d.files && pn(d.files.filter((h) => !h.is_dir)), !_ && i.length > 0 ? (K(i[0].id), P("detail")) : i.length === 0 && P("list");
+        He(i), a != null && a.friends && oe(a.friends), d != null && d.files && yn(d.files.filter((h) => !h.is_dir)), !O && i.length > 0 ? (j(i[0].id), P("detail")) : i.length === 0 && P("list");
       } catch (i) {
-        g.toast((i == null ? void 0 : i.message) || n("加载教学课程失败", "Failed to load teaching courses"), "error");
+        C.toast((i == null ? void 0 : i.message) || n("加载教学课程失败", "Failed to load teaching courses"), "error");
       } finally {
-        W(!1);
+        V(!1);
       }
     }
-  }, [C == null ? void 0 : C.id]), ne = ti((i) => {
-    Yi.current = i, Ln(i);
-  }, []), ci = ti(
+  }, [I == null ? void 0 : I.id]), ae = di((i) => {
+    oo.current = i, bn(i);
+  }, []), Ve = di(
     (i) => {
-      D("classroom"), P("detail"), ki(!0), typeof window < "u" && window.innerWidth <= 900 && S(!0), (i == null ? void 0 : i.prefill) !== void 0 && me(i.prefill), (i == null ? void 0 : i.openMathIme) !== void 0 && fe(i.openMathIme ? "classroom" : null), window.setTimeout(() => {
-        var t, d;
-        Z.current && (Z.current.scrollTop = Z.current.scrollHeight), (t = ze.current) == null || t.focus({ preventScroll: !1 }), (d = ze.current) == null || d.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      M("classroom"), P("detail"), vi(!0), typeof window < "u" && window.innerWidth <= 900 && S(!0), (i == null ? void 0 : i.prefill) !== void 0 && ce(i.prefill), (i == null ? void 0 : i.openMathIme) !== void 0 && be(i.openMathIme ? "classroom" : null), window.setTimeout(() => {
+        var a, d;
+        J.current && (J.current.scrollTop = J.current.scrollHeight), (a = Me.current) == null || a.focus({ preventScroll: !1 }), (d = Me.current) == null || d.scrollIntoView({ block: "nearest", behavior: "smooth" });
       }, 40);
     },
     []
-  ), T = ti(
+  ), x = di(
     async (i) => {
-      if (!C || !i) {
-        E(null);
+      if (!I || !i) {
+        G(null);
         return;
       }
-      Ue(!0);
+      ze(!0);
       try {
-        const t = await y.getTeachingCourse(i);
-        E(t), Pi(t.course.lesson_plan_md || ""), vi(t.course.syllabus_summary || "");
-        const d = Yi.current;
-        d && !t.lessons.some((h) => h.id === d) && ne(""), Di((h) => {
-          if (Object.keys(h).length > 0 || !(t.books && t.books.length > 0)) return h;
-          const x = {};
-          return t.books.forEach((De) => {
-            x[De.id] = !0;
-          }), x;
+        const a = await y.getTeachingCourse(i);
+        G(a), Bi(a.course.lesson_plan_md || ""), Di(a.course.syllabus_summary || "");
+        const d = oo.current;
+        d && !a.lessons.some((h) => h.id === d) && ae(""), xi((h) => {
+          if (Object.keys(h).length > 0 || !(a.books && a.books.length > 0)) return h;
+          const F = {};
+          return a.books.forEach((ge) => {
+            F[ge.id] = !0;
+          }), F;
         });
-      } catch (t) {
-        g.toast((t == null ? void 0 : t.message) || n("读取课程详情失败", "Failed to load course details"), "error");
+      } catch (a) {
+        C.toast((a == null ? void 0 : a.message) || n("读取课程详情失败", "Failed to load course details"), "error");
       } finally {
-        Ue(!1);
+        ze(!1);
       }
     },
-    [C == null ? void 0 : C.id, ne]
+    [I == null ? void 0 : I.id, ae]
   );
-  if (re(() => {
-    C ? Y() : (Ne([]), E(null));
-  }, [C == null ? void 0 : C.id, Y]), re(() => {
-    _ && T(_);
-  }, [_]), re(() => {
+  if (de(() => {
+    I ? ee() : (He([]), G(null));
+  }, [I == null ? void 0 : I.id, ee]), de(() => {
+    O && x(O);
+  }, [O]), de(() => {
     f(!1);
-  }, [_]), re(() => {
-    if (!se) return;
-    const i = (t) => {
-      t.key === "Escape" && f(!1);
+  }, [O]), de(() => {
+    if (!Le) return;
+    const i = (a) => {
+      a.key === "Escape" && f(!1);
     };
     return window.addEventListener("keydown", i), () => window.removeEventListener("keydown", i);
-  }, [se]), re(() => {
-    Fe && (oe(!0), ue("human_to_human"), Ae(Fe), Re == null || Re());
-  }, [Fe]), re(() => {
-    const i = (t) => {
+  }, [Le]), de(() => {
+    qe && (ne(!0), he("human_to_human"), De(qe), _e == null || _e());
+  }, [qe]), de(() => {
+    const i = (a) => {
       var h;
-      const d = t.detail;
-      (d == null ? void 0 : d.type) === "teaching_updated" ? (Y(), (h = d.data) != null && h.course_id && d.data.course_id === _ && T(_)) : (d == null ? void 0 : d.type) === "friends_updated" && y.getFriendsOverview().then((x) => ie(x.friends || [])).catch(() => {
+      const d = a.detail;
+      (d == null ? void 0 : d.type) === "teaching_updated" ? (ee(), (h = d.data) != null && h.course_id && d.data.course_id === O && x(O)) : (d == null ? void 0 : d.type) === "friends_updated" && y.getFriendsOverview().then((F) => oe(F.friends || [])).catch(() => {
       });
     };
     return window.addEventListener("logos-sse-event", i), () => window.removeEventListener("logos-sse-event", i);
-  }, [_, Y, T]), re(() => {
-    !C || !Z.current || (Z.current.scrollTop = Z.current.scrollHeight);
-  }, [C, (Mo = r == null ? void 0 : r.messages) == null ? void 0 : Mo.length, bi, He, co, V]), re(() => {
+  }, [O, ee, x]), de(() => {
+    !I || !J.current || (J.current.scrollTop = J.current.scrollHeight);
+  }, [I, (Fo = r == null ? void 0 : r.messages) == null ? void 0 : Fo.length, yi, Ee, ro, $]), de(() => {
     var i;
-    !C || !A || !A.seq || A.seq !== to.current && (to.current = A.seq, K(A.courseId), P("detail"), D("classroom"), (i = ei.current) == null || i.call(
-      ei,
+    !I || !B || !B.seq || B.seq !== so.current && (so.current = B.seq, j(B.courseId), P("detail"), M("classroom"), (i = ni.current) == null || i.call(
+      ni,
       "analyze_quiz",
-      A.prompt,
-      A.courseId,
-      A.lessonId || ""
+      B.prompt,
+      B.courseId,
+      B.lessonId || ""
     ));
-  }, [C, A == null ? void 0 : A.seq]), !C)
+  }, [I, B == null ? void 0 : B.seq]), !I)
     return /* @__PURE__ */ c("div", { style: { padding: 30, textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }, children: [
-      /* @__PURE__ */ o(Oi, { size: 34, color: "var(--accent)" }),
+      /* @__PURE__ */ o(zi, { size: 34, color: "var(--accent)" }),
       /* @__PURE__ */ o("strong", { style: { fontSize: 16 }, children: n("1 对 1 教学体系", "1-on-1 Teaching Studio") }),
       /* @__PURE__ */ o("p", { style: { margin: 0, fontSize: 13, color: "var(--text-muted)", maxWidth: 420, lineHeight: 1.6 }, children: n("支持「AI 专属导师 1 对 1」与「好友间 1 对 1 教学 + AI 助教」，串联大纲生成、教案演进、随堂测验与课程书籍沉淀。请先登录账号启用云端课程同步。", "Supports 1-on-1 AI Tutor and Peer Tutoring + AI Assistant, integrating syllabus generation, lessons, quizzes, and course books. Sign in to enable cloud sync.") }),
-      /* @__PURE__ */ o("button", { type: "button", className: "btn btn-primary", onClick: qe, children: n("通过 Holos 登录启用", "Sign in with Holos") })
+      /* @__PURE__ */ o("button", { type: "button", className: "btn btn-primary", onClick: Oe, children: n("通过 Holos 登录启用", "Sign in with Holos") })
     ] });
-  const bn = async (i) => {
-    if (i.preventDefault(), !!Ke.trim()) {
-      if (H === "human_to_human" && !Ie) {
-        g.toast(n("好友 1 对 1 课程需要先选择一名好友", "Select a friend first for 1-on-1 Peer course"), "warn");
+  const Mn = async (i) => {
+    if (i.preventDefault(), !!Je.trim()) {
+      if (z === "human_to_human" && !Ce) {
+        C.toast(n("好友 1 对 1 课程需要先选择一名好友", "Select a friend first for 1-on-1 Peer course"), "warn");
         return;
       }
-      Qi(!0);
+      io(!0);
       try {
-        const t = await y.createTeachingCourse({
-          title: Ke.trim(),
-          subject: Vi.trim(),
-          goal: Ki.trim(),
-          level: Xi,
-          mode: H,
-          role_owner: Xe,
-          peer_user_id: H === "human_to_human" ? Ie : "",
-          ref_doc_ids: pe,
-          ref_book_ids: Ce,
-          lesson_count: Ii,
-          focus_note: Zi.trim(),
-          auto_generate_plan: gi
-        }), d = gi;
-        oe(!1), Wi(""), $i(""), ji(""), Ji(""), pi([]), Ci([]), je(H === "ai_to_human" ? 0 : 5), await Y(), K(t.course.id), ne(""), E(t), P("detail"), g.toast(
+        const a = await y.createTeachingCourse({
+          title: Je.trim(),
+          subject: Ki.trim(),
+          goal: Ji.trim(),
+          level: Zi,
+          mode: z,
+          role_owner: Ze,
+          peer_user_id: z === "human_to_human" ? Ce : "",
+          ref_doc_ids: me,
+          ref_book_ids: fe,
+          lesson_count: mi,
+          focus_note: Yi.trim(),
+          auto_generate_plan: bi
+        }), d = bi;
+        ne(!1), Xi(""), ji(""), Qi(""), eo(""), fi([]), Si([]), Qe(z === "ai_to_human" ? 0 : 5), await ee(), j(a.course.id), ae(""), G(a), P("detail"), C.toast(
           d ? n("课程已创建，总控规划智能体正在生成大纲与课程书籍...", "Course created; Coordinator Agent is generating syllabus & course books...") : n("教学课程已创建", "Teaching course created"),
           "success"
-        ), d && N("generate_plan", "", t.course.id, "");
-      } catch (t) {
-        g.toast((t == null ? void 0 : t.message) || n("创建课程失败", "Failed to create course"), "error");
+        ), d && N("generate_plan", "", a.course.id, "");
+      } catch (a) {
+        C.toast((a == null ? void 0 : a.message) || n("创建课程失败", "Failed to create course"), "error");
       } finally {
-        Qi(!1);
+        io(!1);
       }
     }
-  }, wn = async () => {
-    if (!(!r || wi || F)) {
-      oo(!0);
+  }, Tn = async () => {
+    if (!(!r || Pi || R)) {
+      ao(!0);
       try {
         await N("generate_plan");
       } finally {
-        oo(!1);
+        ao(!1);
       }
     }
-  }, Fi = async (i) => {
-    if (i == null || i.preventDefault(), !r || !ge.trim() || Si) return;
-    const t = ge.trim();
-    me(""), eo(!0);
+  }, _i = async (i) => {
+    if (i == null || i.preventDefault(), !r || !Se.trim() || Ge) return;
+    const a = Se.trim();
+    ce(""), no(!0);
     try {
-      await y.postTeachingMessage(r.course.id, t, He), await T(r.course.id);
+      await y.postTeachingMessage(r.course.id, a, Ee), await x(r.course.id);
     } catch (d) {
-      me(t), g.toast((d == null ? void 0 : d.message) || n("发送失败", "Failed to send"), "error");
+      ce(a), C.toast((d == null ? void 0 : d.message) || n("发送失败", "Failed to send"), "error");
     } finally {
-      eo(!1);
+      no(!1);
     }
-  }, Ao = () => {
+  }, Mo = () => {
     var i;
-    (i = Ye.current) == null || i.abort();
-  }, N = async (i, t, d, h) => {
-    var Eo, Go;
-    const x = d || (r == null ? void 0 : r.course.id) || "";
-    if (!x || F) return;
-    const De = (r == null ? void 0 : r.course.id) === x ? r.course.title : n("1对1课程", "1-on-1 Course"), vn = i === "generate_plan" || i === "adjust_plan" ? "" : h !== void 0 ? h : He, Uo = (t !== void 0 ? t : ge).trim();
-    t === void 0 && Uo && me(""), io(!0), Je(""), D("classroom");
-    const _i = new AbortController();
-    Ye.current = _i;
-    let Ho = null, zo = null;
+    (i = oi.current) == null || i.abort();
+  }, N = async (i, a, d, h) => {
+    var Vo, $o;
+    const F = d || (r == null ? void 0 : r.course.id) || "";
+    if (!F || R) return;
+    const ge = (r == null ? void 0 : r.course.id) === F ? r.course.title : n("1对1课程", "1-on-1 Course"), qn = i === "generate_plan" || i === "adjust_plan" ? "" : h !== void 0 ? h : Ee, Eo = (a !== void 0 ? a : Se).trim();
+    a === void 0 && Eo && ce(""), co(!0), ei(""), M("classroom");
+    const li = new AbortController();
+    oi.current = li;
+    const Hi = hi.start({
+      title: n(`教学导师：${ge}`, `Teaching Tutor: ${ge}`),
+      detail: n("正在生成教学回复…", "Generating lesson reply…"),
+      onCancel: () => li.abort()
+    });
+    let Go = null, Wo = null;
     try {
-      const k = await y.streamTeachingAITurn(
-        x,
+      const b = await y.streamTeachingAITurn(
+        F,
         {
           action: i,
-          lesson_id: vn,
-          prompt: Uo,
-          model_route: no
+          lesson_id: qn,
+          prompt: Eo,
+          model_route: to
         },
-        (O) => {
-          O.type === "user_message" && O.data ? E(
-            (te) => te && te.course.id === x ? {
-              ...te,
-              messages: te.messages.some((An) => An.id === O.data.id) ? te.messages : [...te.messages, O.data]
-            } : te
-          ) : O.type === "delta" && typeof O.data == "string" ? Je((te) => te + O.data) : O.type === "teaching_quiz" && O.data ? Ho = O.data : O.type === "teaching_lesson_switch" && O.data && (zo = O.data);
+        (H) => {
+          H.type === "user_message" && H.data ? G(
+            (le) => le && le.course.id === F ? {
+              ...le,
+              messages: le.messages.some((_n) => _n.id === H.data.id) ? le.messages : [...le.messages, H.data]
+            } : le
+          ) : H.type === "delta" && typeof H.data == "string" ? ei((le) => le + H.data) : H.type === "teaching_quiz" && H.data ? Go = H.data : H.type === "teaching_lesson_switch" && H.data && (Wo = H.data);
         },
-        _i.signal
+        li.signal
       );
-      Je("");
-      const z = (k == null ? void 0 : k.switch_lesson) || zo;
-      z != null && z.to_lesson_id && ne(z.to_lesson_id), k != null && k.detail ? (E(k.detail), Pi(k.detail.course.lesson_plan_md || ""), vi(k.detail.course.syllabus_summary || "")) : await T(x), z != null && z.to_lesson_id && (ne(z.to_lesson_id), D("classroom"), P("detail"), g.toast(
-        n(`已协同切换至第 ${z.to_sort_order} 讲《${z.to_lesson_title}》`, `Switched to Lesson ${z.to_sort_order}: ${z.to_lesson_title}`),
+      ei("");
+      const E = (b == null ? void 0 : b.switch_lesson) || Wo;
+      E != null && E.to_lesson_id && ae(E.to_lesson_id), b != null && b.detail ? (G(b.detail), Bi(b.detail.course.lesson_plan_md || ""), Di(b.detail.course.syllabus_summary || "")) : await x(F), E != null && E.to_lesson_id && (ae(E.to_lesson_id), M("classroom"), P("detail"), C.toast(
+        n(`已协同切换至第 ${E.to_sort_order} 讲《${E.to_lesson_title}》`, `Switched to Lesson ${E.to_sort_order}: ${E.to_lesson_title}`),
         "success"
-      )), await Y(), _e == null || _e();
-      const ae = (k == null ? void 0 : k.quiz_launch) || Ho;
-      ae && (Pe ? (Pe(ae, ((Eo = k == null ? void 0 : k.detail) == null ? void 0 : Eo.course.title) || De), g.toast(n(`AI 导师已生成测验《${ae.title}》并拉起测验工坊`, `AI Tutor generated quiz "${ae.title}" and opened Quiz Workbench`), "success")) : ae.quiz_doc_id && R && R(ae.quiz_doc_id, {
-        courseId: x,
-        courseTitle: ((Go = k == null ? void 0 : k.detail) == null ? void 0 : Go.course.title) || De,
-        lessonId: ae.lesson_id,
-        lessonTitle: ae.lesson_title,
-        quizTitle: ae.title
-      }));
-    } catch (k) {
-      Gn(k) || g.toast((k == null ? void 0 : k.message) || n("AI 教学导师响应失败", "AI Teaching Tutor response failed"), "error");
+      )), await ee(), Ne == null || Ne();
+      const re = (b == null ? void 0 : b.quiz_launch) || Go;
+      re && (Ae ? (Ae(re, ((Vo = b == null ? void 0 : b.detail) == null ? void 0 : Vo.course.title) || ge), C.toast(n(`AI 导师已生成测验《${re.title}》并拉起测验工坊`, `AI Tutor generated quiz "${re.title}" and opened Quiz Workbench`), "success")) : re.quiz_doc_id && q && q(re.quiz_doc_id, {
+        courseId: F,
+        courseTitle: (($o = b == null ? void 0 : b.detail) == null ? void 0 : $o.course.title) || ge,
+        lessonId: re.lesson_id,
+        lessonTitle: re.lesson_title,
+        quizTitle: re.title
+      })), hi.finish(Hi, n("教学回复完成", "Teaching reply complete"));
+    } catch (b) {
+      Qn(b) ? hi.cancel(Hi, n("已停止教学回复", "Teaching reply stopped")) : (hi.fail(Hi, (b == null ? void 0 : b.message) || n("AI 教学导师响应失败", "AI Teaching Tutor response failed")), C.toast((b == null ? void 0 : b.message) || n("AI 教学导师响应失败", "AI Teaching Tutor response failed"), "error"));
     } finally {
-      Ye.current === _i && (Ye.current = null), Je(""), io(!1);
+      oi.current === li && (oi.current = null), ei(""), co(!1);
     }
   };
-  ei.current = N;
-  const kn = async () => {
-    if (!(!r || Ai)) {
-      lo(!0);
+  ni.current = N;
+  const xn = async () => {
+    if (!(!r || Mi)) {
+      Lo(!0);
       try {
         await y.updateTeachingCourse(r.course.id, {
-          syllabus_summary: ro,
-          lesson_plan_md: ii
-        }), g.toast(n("教学方案已保存", "Teaching plan saved"), "success"), await T(r.course.id);
+          syllabus_summary: uo,
+          lesson_plan_md: ci
+        }), C.toast(n("教学方案已保存", "Teaching plan saved"), "success"), await x(r.course.id);
       } catch (i) {
-        g.toast((i == null ? void 0 : i.message) || n("保存失败", "Failed to save"), "error");
+        C.toast((i == null ? void 0 : i.message) || n("保存失败", "Failed to save"), "error");
       } finally {
-        lo(!1);
+        Lo(!1);
       }
     }
-  }, yn = async (i) => {
-    var t;
-    if (i.preventDefault(), !(!r || !((t = J == null ? void 0 : J.title) != null && t.trim())))
+  }, Fn = async (i) => {
+    var a;
+    if (i.preventDefault(), !(!r || !((a = Q == null ? void 0 : Q.title) != null && a.trim())))
       try {
-        await y.upsertTeachingLesson(r.course.id, J), Le(null), g.toast(n("课时教案已保存", "Lesson plan saved"), "success"), await T(r.course.id), await Y();
+        await y.upsertTeachingLesson(r.course.id, Q), pe(null), C.toast(n("课时教案已保存", "Lesson plan saved"), "success"), await x(r.course.id), await ee();
       } catch (d) {
-        g.toast((d == null ? void 0 : d.message) || n("保存课时失败", "Failed to save lesson"), "error");
+        C.toast((d == null ? void 0 : d.message) || n("保存课时失败", "Failed to save lesson"), "error");
       }
-  }, Bo = async (i) => {
+  }, To = async (i) => {
     if (!r) return;
-    const t = i.status === "pending" ? "in_progress" : i.status === "in_progress" ? "mastered" : "pending";
+    const a = i.status === "pending" ? "in_progress" : i.status === "in_progress" ? "mastered" : "pending";
     try {
-      await y.upsertTeachingLesson(r.course.id, { ...i, status: t }), await T(r.course.id), await Y();
+      await y.upsertTeachingLesson(r.course.id, { ...i, status: a }), await x(r.course.id), await ee();
     } catch (d) {
-      g.toast((d == null ? void 0 : d.message) || n("状态更新失败", "Failed to update status"), "error");
+      C.toast((d == null ? void 0 : d.message) || n("状态更新失败", "Failed to update status"), "error");
     }
-  }, Pn = async (i) => {
+  }, Rn = async (i) => {
     if (i.preventDefault(), !r) return;
-    let t = {
-      kind: Q,
-      ref_id: Se,
-      title: ni.trim(),
-      summary: Bi.trim()
+    let a = {
+      kind: Y,
+      ref_id: we,
+      title: ti.trim(),
+      summary: Ti.trim()
     };
-    if (Q === "vault_file") {
-      const d = Lo.find((h) => `${h.scope}:${h.rel_path}` === Se);
+    if (Y === "vault_file") {
+      const d = Io.find((h) => `${h.scope}:${h.rel_path}` === we);
       if (!d) {
-        g.toast(n("请选择一个资源仓文件", "Please select a Vault file"), "warn");
+        C.toast(n("请选择一个资源仓文件", "Please select a Vault file"), "warn");
         return;
       }
-      t.title = ni.trim() || d.name, t.ref_id = `${d.scope}:${d.rel_path}`, t.url = y.getCloudStorageDownloadUrl(d.scope, d.rel_path, !1), t.summary = Bi.trim() || n("资源仓文件 · {{scope}}/{{path}}", "Vault file · {{scope}}/{{path}}", { scope: d.scope, path: d.rel_path });
-    } else if (Q === "kb_doc" && !Se) {
-      g.toast(n("请选择一篇知识库文档", "Please select a Knowledge Base document"), "warn");
+      a.title = ti.trim() || d.name, a.ref_id = `${d.scope}:${d.rel_path}`, a.url = y.getCloudStorageDownloadUrl(d.scope, d.rel_path, !1), a.summary = Ti.trim() || n("资源仓文件 · {{scope}}/{{path}}", "Vault file · {{scope}}/{{path}}", { scope: d.scope, path: d.rel_path });
+    } else if (Y === "kb_doc" && !we) {
+      C.toast(n("请选择一篇知识库文档", "Please select a Knowledge Base document"), "warn");
       return;
-    } else if (Q === "kb_book" && !Se) {
-      g.toast(n("请选择一本知识库书籍", "Please select a Knowledge Base book"), "warn");
+    } else if (Y === "kb_book" && !we) {
+      C.toast(n("请选择一本知识库书籍", "Please select a Knowledge Base book"), "warn");
       return;
-    } else if (Q === "note" && !ni.trim()) {
-      g.toast(n("请输入资源标题", "Please enter a resource title"), "warn");
+    } else if (Y === "note" && !ti.trim()) {
+      C.toast(n("请输入资源标题", "Please enter a resource title"), "warn");
       return;
     }
     try {
-      await y.addTeachingResource(r.course.id, t), so(""), uo(""), g.toast(n("已添加到教学资源库", "Added to teaching resources"), "success"), await T(r.course.id);
+      await y.addTeachingResource(r.course.id, a), ho(""), po(""), C.toast(n("已添加到教学资源库", "Added to teaching resources"), "success"), await x(r.course.id);
     } catch (d) {
-      g.toast((d == null ? void 0 : d.message) || n("添加教学资源失败", "Failed to add teaching resource"), "error");
+      C.toast((d == null ? void 0 : d.message) || n("添加教学资源失败", "Failed to add teaching resource"), "error");
     }
-  }, Ge = ye.filter((i) => i.storage === "cloud" && !i.archived), ai = xe.filter((i) => i.storage === "cloud" && !Xn(i, ye)), L = He && (r == null ? void 0 : r.lessons.find((i) => i.id === He)) || null, ce = !L, Do = Bn(() => r ? r.messages.filter(
-    (i) => ce ? i.thread_type === "coordinator" || !i.lesson_id : i.lesson_id === (L == null ? void 0 : L.id)
-  ) : [], [r, ce, L == null ? void 0 : L.id]), Be = (r == null ? void 0 : r.books) || [], Ri = (r == null ? void 0 : r.docs) || [], qi = !r || r.course.mode === "ai_to_human", he = !!(r && C && r.course.mode === "human_to_human" && (r.course.owner_id === C.id && r.course.role_owner === "teacher" || r.course.peer_user_id === C.id && r.course.role_owner === "student")), b = (To = r == null ? void 0 : r.course.metadata) == null ? void 0 : To.student_performance;
+  }, $e = ve.filter((i) => i.storage === "cloud" && !i.archived), ri = Re.filter((i) => i.storage === "cloud" && !oc(i, ve)), L = Ee && (r == null ? void 0 : r.lessons.find((i) => i.id === Ee)) || null, te = !L, xo = On(() => r ? r.messages.filter(
+    (i) => te ? i.thread_type === "coordinator" || !i.lesson_id : i.lesson_id === (L == null ? void 0 : L.id)
+  ) : [], [r, te, L == null ? void 0 : L.id]), Te = (r == null ? void 0 : r.books) || [], Oi = (r == null ? void 0 : r.docs) || [], Ni = !r || r.course.mode === "ai_to_human", Ie = !!(r && I && r.course.mode === "human_to_human" && (r.course.owner_id === I.id && r.course.role_owner === "teacher" || r.course.peer_user_id === I.id && r.course.role_owner === "student")), w = (Ro = r == null ? void 0 : r.course.metadata) == null ? void 0 : Ro.student_performance;
   return /* @__PURE__ */ c(
     "div",
     {
-      className: `split-studio-grid teaching-studio-grid ${a ? "is-side-collapsed" : ""} ${M === "detail" && (_ || r) ? "is-mobile-detail" : "is-mobile-list"}`,
+      className: `split-studio-grid teaching-studio-grid ${t ? "is-side-collapsed" : ""} ${T === "detail" && (O || r) ? "is-mobile-detail" : "is-mobile-list"}`,
       children: [
         /* @__PURE__ */ c("aside", { className: "split-studio-side", children: [
           /* @__PURE__ */ c("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 8 }, children: [
             /* @__PURE__ */ o("strong", { style: { fontSize: 13 }, children: n(`1 对 1 教学课程 (${U.length})`, `1-on-1 Courses (${U.length})`) }),
             /* @__PURE__ */ c("div", { style: { display: "flex", gap: 4 }, children: [
-              /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => void Y(), title: n("刷新", "Refresh"), children: /* @__PURE__ */ o(Hn, { size: 12, className: Oe ? "spin" : "" }) }),
-              /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => oe(!0), children: [
-                /* @__PURE__ */ o(Me, { size: 13 }),
+              /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => void ee(), title: n("刷新", "Refresh"), children: /* @__PURE__ */ o(jn, { size: 12, className: Ue ? "spin" : "" }) }),
+              /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => ne(!0), children: [
+                /* @__PURE__ */ o(xe, { size: 13 }),
                 " ",
                 n("新建课程", "New Course")
               ] }),
@@ -6244,21 +6276,21 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                   className: "btn btn-sm teaching-desktop-collapse-btn",
                   onClick: () => u(!0),
                   title: n("收起课程列表", "Collapse course list"),
-                  children: /* @__PURE__ */ o(Un, { size: 13 })
+                  children: /* @__PURE__ */ o(Kn, { size: 13 })
                 }
               )
             ] })
           ] }),
           /* @__PURE__ */ c("div", { style: { display: "flex", flexDirection: "column", gap: 6, overflowY: "auto", flex: 1 }, children: [
             U.map((i) => {
-              var t, d;
+              var a, d;
               return /* @__PURE__ */ c(
                 "button",
                 {
                   type: "button",
-                  className: `studio-list-card ${_ === i.id ? "is-active" : ""}`,
+                  className: `studio-list-card ${O === i.id ? "is-active" : ""}`,
                   onClick: () => {
-                    K(i.id), ne(""), P("detail");
+                    j(i.id), ae(""), P("detail");
                   },
                   children: [
                     /* @__PURE__ */ c("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }, children: [
@@ -6272,25 +6304,25 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                     /* @__PURE__ */ c("div", { style: { fontSize: 11.5, color: "var(--text-muted)", marginTop: 2 }, children: [
                       i.subject,
                       " · ",
-                      ((d = (t = i.metadata) == null ? void 0 : t.course_config) == null ? void 0 : d.lesson_count_mode) === "auto" && (!i.lesson_count || i.lesson_count <= 1) ? n("AI 自动规划课时中", "AI planning...") : n(`${i.mastered_count ?? 0}/${i.lesson_count ?? 0} 讲已掌握`, `${i.mastered_count ?? 0}/${i.lesson_count ?? 0} mastered`)
+                      ((d = (a = i.metadata) == null ? void 0 : a.course_config) == null ? void 0 : d.lesson_count_mode) === "auto" && (!i.lesson_count || i.lesson_count <= 1) ? n("AI 自动规划课时中", "AI planning...") : n(`${i.mastered_count ?? 0}/${i.lesson_count ?? 0} 讲已掌握`, `${i.mastered_count ?? 0}/${i.lesson_count ?? 0} mastered`)
                     ] })
                   ]
                 },
                 i.id
               );
             }),
-            U.length === 0 && !j && /* @__PURE__ */ o("div", { className: "storage-empty-row", children: n("点击上方「+ 新建」开设你的第一门 1 对 1 课程", 'Click "+ New Course" above to start a 1-on-1 course') })
+            U.length === 0 && !Z && /* @__PURE__ */ o("div", { className: "storage-empty-row", children: n("点击上方「+ 新建」开设你的第一门 1 对 1 课程", 'Click "+ New Course" above to start a 1-on-1 course') })
           ] })
         ] }),
         /* @__PURE__ */ c("div", { className: "split-studio-main", children: [
-          a && !r && /* @__PURE__ */ o("div", { className: "teaching-course-topbar", children: /* @__PURE__ */ c(
+          t && !r && /* @__PURE__ */ o("div", { className: "teaching-course-topbar", children: /* @__PURE__ */ c(
             "button",
             {
               type: "button",
               className: "btn btn-sm",
               onClick: () => u(!1),
               children: [
-                /* @__PURE__ */ o($o, { size: 13 }),
+                /* @__PURE__ */ o(jo, { size: 13 }),
                 " ",
                 n("展开课程列表", "Show Courses"),
                 " (",
@@ -6299,7 +6331,7 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
               ]
             }
           ) }),
-          r ? /* @__PURE__ */ c(ee, { children: [
+          r ? /* @__PURE__ */ c(ie, { children: [
             /* @__PURE__ */ c("div", { className: "teaching-course-topbar", children: [
               /* @__PURE__ */ c("div", { className: "teaching-course-topbar-left", children: [
                 /* @__PURE__ */ c(
@@ -6310,7 +6342,7 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                     onClick: () => P("list"),
                     title: n("返回课程列表", "Back to courses"),
                     children: [
-                      /* @__PURE__ */ o(Dn, { size: 13 }),
+                      /* @__PURE__ */ o(Nn, { size: 13 }),
                       " ",
                       n("课程", "Courses"),
                       " (",
@@ -6319,7 +6351,7 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                     ]
                   }
                 ),
-                a && /* @__PURE__ */ c(
+                t && /* @__PURE__ */ c(
                   "button",
                   {
                     type: "button",
@@ -6327,7 +6359,7 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                     onClick: () => u(!1),
                     title: n("展开左侧课程列表", "Expand course list"),
                     children: [
-                      /* @__PURE__ */ o($o, { size: 13 }),
+                      /* @__PURE__ */ o(jo, { size: 13 }),
                       " ",
                       n("课程列表", "Courses"),
                       " (",
@@ -6348,87 +6380,87 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                   type: "button",
                   className: "btn btn-sm",
                   onClick: () => S((i) => !i),
-                  title: I ? n("展开课程详情与操作", "Expand course details & actions") : n("收起课程详情以扩大空间", "Collapse course details"),
+                  title: p ? n("展开课程详情与操作", "Expand course details & actions") : n("收起课程详情以扩大空间", "Collapse course details"),
                   children: [
-                    I ? /* @__PURE__ */ o(Ni, { size: 13 }) : /* @__PURE__ */ o(Tn, { size: 13 }),
-                    /* @__PURE__ */ o("span", { children: I ? n("展开详情", "Details") : n("收起", "Collapse") })
+                    p ? /* @__PURE__ */ o(Ui, { size: 13 }) : /* @__PURE__ */ o(Un, { size: 13 }),
+                    /* @__PURE__ */ o("span", { children: p ? n("展开详情", "Details") : n("收起", "Collapse") })
                   ]
                 }
               )
             ] }),
-            /* @__PURE__ */ c("div", { className: `studio-header-bar${I ? " is-collapsed" : ""}`, children: [
+            /* @__PURE__ */ c("div", { className: `studio-header-bar${p ? " is-collapsed" : ""}`, children: [
               /* @__PURE__ */ c("div", { style: { minWidth: 0, flex: 1 }, children: [
                 /* @__PURE__ */ c("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
                   /* @__PURE__ */ o("strong", { style: { fontSize: 15.5 }, children: r.course.title }),
-                  /* @__PURE__ */ o("span", { className: "badge badge-ok", style: { fontSize: 10.5 }, children: r.course.mode === "human_to_human" ? `${n("1对1好友：", "Peer 1-on-1: ")}${r.course.owner_id === C.id ? ((xo = r.course.peer_user) == null ? void 0 : xo.display_name) || n("好友", "Peer") : ((Fo = r.course.owner_user) == null ? void 0 : Fo.display_name) || n("好友", "Peer")}` : n("AI 导师 1 对 1", "AI Tutor 1-on-1") }),
+                  /* @__PURE__ */ o("span", { className: "badge badge-ok", style: { fontSize: 10.5 }, children: r.course.mode === "human_to_human" ? `${n("1对1好友：", "Peer 1-on-1: ")}${r.course.owner_id === I.id ? ((qo = r.course.peer_user) == null ? void 0 : qo.display_name) || n("好友", "Peer") : ((_o = r.course.owner_user) == null ? void 0 : _o.display_name) || n("好友", "Peer")}` : n("AI 导师 1 对 1", "AI Tutor 1-on-1") }),
                   /* @__PURE__ */ o("span", { className: "badge", children: r.course.level }),
                   /* @__PURE__ */ o("span", { className: "badge mono", children: n(`掌握进度 ${Math.round(r.course.progress_pct)}%`, `Mastery ${Math.round(r.course.progress_pct)}%`) })
                 ] }),
                 r.course.syllabus_summary && /* @__PURE__ */ o("div", { style: { fontSize: 12, color: "var(--text-muted)", marginTop: 3 }, children: r.course.syllabus_summary })
               ] }),
               /* @__PURE__ */ c("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" }, children: [
-                b && /* @__PURE__ */ c(
+                w && /* @__PURE__ */ c(
                   "button",
                   {
                     type: "button",
                     className: "btn btn-sm",
                     onClick: () => f(!0),
                     children: [
-                      /* @__PURE__ */ o(li, { size: 13, color: "var(--accent)" }),
-                      qi ? n("AI 导师学情掌控与评价", "AI Mastery & Evaluation") : n("教师/助教评估看板", "Tutor Evaluation"),
+                      /* @__PURE__ */ o(ui, { size: 13, color: "var(--accent)" }),
+                      Ni ? n("AI 导师学情掌控与评价", "AI Mastery & Evaluation") : n("教师/助教评估看板", "Tutor Evaluation"),
                       /* @__PURE__ */ c("span", { className: "badge badge-ok", style: { fontSize: 10.5, padding: "1px 6px" }, children: [
-                        Math.round(b.overall_mastery || 0),
+                        Math.round(w.overall_mastery || 0),
                         "%"
                       ] })
                     ]
                   }
                 ),
-                /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm", disabled: wi, onClick: () => void wn(), children: [
-                  wi ? /* @__PURE__ */ o(Hi, { size: 13, className: "logos-spin" }) : /* @__PURE__ */ o(Te, { size: 13 }),
+                /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm", disabled: Pi, onClick: () => void Tn(), children: [
+                  Pi ? /* @__PURE__ */ o(Gi, { size: 13, className: "logos-spin" }) : /* @__PURE__ */ o(Fe, { size: 13 }),
                   " ",
                   n("AI 生成大纲与方案", "AI Plan Syllabus")
                 ] }),
-                /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm", onClick: () => D("resources"), children: [
-                  /* @__PURE__ */ o(ri, { size: 13 }),
+                /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm", onClick: () => M("resources"), children: [
+                  /* @__PURE__ */ o(si, { size: 13 }),
                   " ",
-                  n(`课程书籍库 (${Be.length})`, `Course Books (${Be.length})`)
+                  n(`课程书籍库 (${Te.length})`, `Course Books (${Te.length})`)
                 ] }),
-                r.course.owner_id === C.id && /* @__PURE__ */ o(
+                r.course.owner_id === I.id && /* @__PURE__ */ o(
                   "button",
                   {
                     type: "button",
                     className: "btn btn-sm btn-danger",
                     onClick: async () => {
-                      await g.confirm({
+                      await C.confirm({
                         title: n("删除课程", "Delete Course"),
                         message: n("确认删除《{{title}}》？", 'Delete "{{title}}"?', { title: r.course.title }),
                         confirmText: n("确认删除", "Delete"),
                         danger: !0
-                      }) && (await y.deleteTeachingCourse(r.course.id), K(""), P("list"), E(null), await Y());
+                      }) && (await y.deleteTeachingCourse(r.course.id), j(""), P("list"), G(null), await ee());
                     },
-                    children: /* @__PURE__ */ o(We, { size: 12 })
+                    children: /* @__PURE__ */ o(Xe, { size: 12 })
                   }
                 )
               ] })
             ] }),
             /* @__PURE__ */ c("div", { className: "settings-tabs-bar", style: { marginBottom: 8 }, children: [
-              /* @__PURE__ */ o("button", { type: "button", className: `settings-tab-btn ${G === "classroom" ? "active" : ""}`, onClick: () => D("classroom"), children: n("1对1 互动课堂", "Classroom") }),
-              /* @__PURE__ */ o("button", { type: "button", className: `settings-tab-btn ${G === "syllabus" ? "active" : ""}`, onClick: () => D("syllabus"), children: n(`大纲与课时 (${r.lessons.length})`, `Syllabus (${r.lessons.length})`) }),
-              /* @__PURE__ */ o("button", { type: "button", className: `settings-tab-btn ${G === "plan" ? "active" : ""}`, onClick: () => D("plan"), children: n("教学方案", "Plan") }),
-              /* @__PURE__ */ o("button", { type: "button", className: `settings-tab-btn ${G === "resources" ? "active" : ""}`, onClick: () => D("resources"), children: n(`课程书籍与资料 (${Ri.length})`, `Books & Docs (${Ri.length})`) })
+              /* @__PURE__ */ o("button", { type: "button", className: `settings-tab-btn ${W === "classroom" ? "active" : ""}`, onClick: () => M("classroom"), children: n("1对1 互动课堂", "Classroom") }),
+              /* @__PURE__ */ o("button", { type: "button", className: `settings-tab-btn ${W === "syllabus" ? "active" : ""}`, onClick: () => M("syllabus"), children: n(`大纲与课时 (${r.lessons.length})`, `Syllabus (${r.lessons.length})`) }),
+              /* @__PURE__ */ o("button", { type: "button", className: `settings-tab-btn ${W === "plan" ? "active" : ""}`, onClick: () => M("plan"), children: n("教学方案", "Plan") }),
+              /* @__PURE__ */ o("button", { type: "button", className: `settings-tab-btn ${W === "resources" ? "active" : ""}`, onClick: () => M("resources"), children: n(`课程书籍与资料 (${Oi.length})`, `Books & Docs (${Oi.length})`) })
             ] }),
-            G === "classroom" && /* @__PURE__ */ c("div", { style: { display: "flex", flexDirection: "column", gap: 8, flex: 1, minHeight: 0 }, children: [
+            W === "classroom" && /* @__PURE__ */ c("div", { style: { display: "flex", flexDirection: "column", gap: 8, flex: 1, minHeight: 0 }, children: [
               /* @__PURE__ */ c("div", { className: "teaching-agent-bar", children: [
                 /* @__PURE__ */ c("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", flex: 1, minWidth: 200 }, children: [
-                  /* @__PURE__ */ o("span", { className: `badge ${ce ? "badge-ok" : ""}`, style: { fontSize: 11 }, children: ce ? n("🎯 总控规划智能体", "🎯 Coordinator Agent") : n(`📖 第 ${(L == null ? void 0 : L.sort_order) || "?"} 讲 · 授课子智能体`, `📖 Lesson ${(L == null ? void 0 : L.sort_order) || "?"} · Sub-Agent`) }),
+                  /* @__PURE__ */ o("span", { className: `badge ${te ? "badge-ok" : ""}`, style: { fontSize: 11 }, children: te ? n("🎯 总控规划智能体", "🎯 Coordinator Agent") : n(`📖 第 ${(L == null ? void 0 : L.sort_order) || "?"} 讲 · 授课子智能体`, `📖 Lesson ${(L == null ? void 0 : L.sort_order) || "?"} · Sub-Agent`) }),
                   /* @__PURE__ */ c(
-                    B,
+                    D,
                     {
                       className: "select",
                       style: { width: "auto", flex: 1, minWidth: 165, maxWidth: 320, padding: "4px 8px", fontSize: 12.5 },
                       sheetTitle: n("切换教学智能体对话（总控 / 各讲子智能体）", "Switch Agent Thread"),
                       value: (L == null ? void 0 : L.id) || "",
-                      onChange: (i) => ne(i.target.value),
+                      onChange: (i) => ae(i.target.value),
                       children: [
                         /* @__PURE__ */ o("option", { value: "", children: n("🎯 总控规划智能体（统筹大纲与方案）", "🎯 Coordinator Agent (Syllabus & Planning)") }),
                         r.lessons.map((i) => /* @__PURE__ */ c("option", { value: i.id, children: [
@@ -6444,18 +6476,18 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                     }
                   )
                 ] }),
-                /* @__PURE__ */ o("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: ce ? /* @__PURE__ */ o("span", { className: "teaching-agent-coord-hint", style: { fontSize: 12, color: "var(--text-muted)" }, children: n("统筹大纲、全局方案与各分讲子智能体情况汇报", "Manages syllabus, plan & receives reports from lesson sub-agents") }) : L && /* @__PURE__ */ c(ee, { children: [
-                  he ? /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => void Bo(L), children: n("切换掌握状态", "Cycle Status") }) : /* @__PURE__ */ c(
+                /* @__PURE__ */ o("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: te ? /* @__PURE__ */ o("span", { className: "teaching-agent-coord-hint", style: { fontSize: 12, color: "var(--text-muted)" }, children: n("统筹大纲、全局方案与各分讲子智能体情况汇报", "Manages syllabus, plan & receives reports from lesson sub-agents") }) : L && /* @__PURE__ */ c(ie, { children: [
+                  Ie ? /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => void To(L), children: n("切换掌握状态", "Cycle Status") }) : /* @__PURE__ */ c(
                     "button",
                     {
                       type: "button",
                       className: "btn btn-sm",
                       title: n("进度由 AI 导师掌控，点击可向总控或本讲提出调整请求", "AI tracks progress; click to request pacing adjustment"),
-                      onClick: () => ci({
+                      onClick: () => Ve({
                         prefill: n(`我希望调整当前课时《${L.title}》的进度/节奏：`, `I would like to adjust the pacing for "${L.title}": `)
                       }),
                       children: [
-                        /* @__PURE__ */ o(zi, { size: 12 }),
+                        /* @__PURE__ */ o(Wi, { size: 12 }),
                         " ",
                         n(`掌握度 ${Math.round(L.grasp_score || 0)}%`, `Mastery ${Math.round(L.grasp_score || 0)}%`)
                       ]
@@ -6467,29 +6499,29 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                       type: "button",
                       className: "btn btn-sm",
                       onClick: () => {
-                        fo(L.status), bo(Math.round(L.grasp_score || 75)), wo(""), yo(""), Ee(!0);
+                        wo(L.status), yo(Math.round(L.grasp_score || 75)), Po(""), Ao(""), We(!0);
                       },
                       children: [
-                        /* @__PURE__ */ o(Ui, { size: 12 }),
+                        /* @__PURE__ */ o(Ei, { size: 12 }),
                         " ",
                         n("汇报情况给总控", "Report to Coordinator")
                       ]
                     }
                   ),
-                  /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => ne(""), children: n("返回总控对话", "Back to Coordinator") }),
-                  L.quiz_doc_id && R && /* @__PURE__ */ c(
+                  /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => ae(""), children: n("返回总控对话", "Back to Coordinator") }),
+                  L.quiz_doc_id && q && /* @__PURE__ */ c(
                     "button",
                     {
                       type: "button",
                       className: "btn btn-sm btn-primary",
-                      onClick: () => R(L.quiz_doc_id, {
+                      onClick: () => q(L.quiz_doc_id, {
                         courseId: r.course.id,
                         courseTitle: r.course.title,
                         lessonId: L.id,
                         lessonTitle: L.title
                       }),
                       children: [
-                        /* @__PURE__ */ o(Wo, { size: 12 }),
+                        /* @__PURE__ */ o(Xo, { size: 12 }),
                         " ",
                         n("前往本讲测验", "Take Quiz")
                       ]
@@ -6497,29 +6529,29 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                   )
                 ] }) })
               ] }),
-              /* @__PURE__ */ c("div", { ref: Z, className: "studio-chat-scroll", children: [
-                Do.length === 0 && !F && /* @__PURE__ */ o("div", { className: "storage-empty-row", children: ce ? n("这里是总控规划智能体对话区，用于制定课程大纲、整体方案与查看各分讲子智能体汇报。", "Coordinator Agent thread: plans syllabus, overall study roadmap, and reviews lesson sub-agent reports.") : n("这里是《{{title}}》专属子智能体对话区，可针对本讲深入讲解、出题或向总控反映学习情况。", 'Dedicated sub-agent thread for "{{title}}": deep explanations, exercises, and progress reporting.', { title: (L == null ? void 0 : L.title) || "" }) }),
-                Do.map((i) => {
-                  var t, d, h;
+              /* @__PURE__ */ c("div", { ref: J, className: "studio-chat-scroll", children: [
+                xo.length === 0 && !R && /* @__PURE__ */ o("div", { className: "storage-empty-row", children: te ? n("这里是总控规划智能体对话区，用于制定课程大纲、整体方案与查看各分讲子智能体汇报。", "Coordinator Agent thread: plans syllabus, overall study roadmap, and reviews lesson sub-agent reports.") : n("这里是《{{title}}》专属子智能体对话区，可针对本讲深入讲解、出题或向总控反映学习情况。", 'Dedicated sub-agent thread for "{{title}}": deep explanations, exercises, and progress reporting.', { title: (L == null ? void 0 : L.title) || "" }) }),
+                xo.map((i) => {
+                  var a, d, h;
                   return /* @__PURE__ */ c(
                     "div",
                     {
-                      className: `msg-bubble ${i.sender_type === "human" && i.sender_id === C.id ? "user" : "assistant"}`,
-                      style: { maxWidth: "94%", borderColor: (t = i.metadata) != null && t.subagent_report ? "var(--accent)" : void 0 },
+                      className: `msg-bubble ${i.sender_type === "human" && i.sender_id === I.id ? "user" : "assistant"}`,
+                      style: { maxWidth: "94%", borderColor: (a = i.metadata) != null && a.subagent_report ? "var(--accent)" : void 0 },
                       children: [
                         /* @__PURE__ */ c("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 4, fontSize: 11.5, color: "var(--text-muted)", flexWrap: "wrap" }, children: [
                           /* @__PURE__ */ c("span", { style: { display: "inline-flex", alignItems: "center", gap: 5, fontWeight: 600 }, children: [
-                            i.sender_type === "ai" ? /* @__PURE__ */ o(li, { size: 12, color: "var(--accent)" }) : /* @__PURE__ */ o(zn, { size: 12 }),
+                            i.sender_type === "ai" ? /* @__PURE__ */ o(ui, { size: 12, color: "var(--accent)" }) : /* @__PURE__ */ o(Zn, { size: 12 }),
                             i.sender_name,
-                            /* @__PURE__ */ o("span", { className: "badge", style: { fontSize: 10 }, children: (d = i.metadata) != null && d.subagent_report ? n("子智能体汇报", "Sub-Agent Report") : i.role === "teacher" ? n("教师", "Teacher") : i.role === "ai_tutor" ? ce ? n("总控智能体", "Coordinator") : n("分讲子智能体", "Lesson Sub-Agent") : i.role === "system" ? n("系统", "System") : n("学生", "Student") })
+                            /* @__PURE__ */ o("span", { className: "badge", style: { fontSize: 10 }, children: (d = i.metadata) != null && d.subagent_report ? n("子智能体汇报", "Sub-Agent Report") : i.role === "teacher" ? n("教师", "Teacher") : i.role === "ai_tutor" ? te ? n("总控智能体", "Coordinator") : n("分讲子智能体", "Lesson Sub-Agent") : i.role === "system" ? n("系统", "System") : n("学生", "Student") })
                           ] }),
                           /* @__PURE__ */ c("div", { style: { display: "flex", gap: 6, alignItems: "center" }, children: [
-                            typeof ((h = i.metadata) == null ? void 0 : h.quiz_doc_id) == "string" && i.metadata.quiz_doc_id && R && /* @__PURE__ */ o(
+                            typeof ((h = i.metadata) == null ? void 0 : h.quiz_doc_id) == "string" && i.metadata.quiz_doc_id && q && /* @__PURE__ */ o(
                               "button",
                               {
                                 type: "button",
                                 className: "btn btn-sm btn-primary",
-                                onClick: () => R(i.metadata.quiz_doc_id, {
+                                onClick: () => q(i.metadata.quiz_doc_id, {
                                   courseId: r.course.id,
                                   courseTitle: r.course.title,
                                   lessonId: i.lesson_id || (L == null ? void 0 : L.id),
@@ -6536,42 +6568,42 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                                 style: { padding: "2px 6px" },
                                 title: n("朗读本段", "Read aloud"),
                                 onClick: () => {
-                                  const x = Wn(null, C.id);
-                                  $n.speak(i.content, x, i.sender_name).catch(() => {
+                                  const F = Yn(null, I.id);
+                                  ic.speak(i.content, F, i.sender_name).catch(() => {
                                   });
                                 },
-                                children: /* @__PURE__ */ o(En, { size: 11 })
+                                children: /* @__PURE__ */ o(Jn, { size: 11 })
                               }
                             )
                           ] })
                         ] }),
-                        /* @__PURE__ */ o(we, { content: i.content, theme: X })
+                        /* @__PURE__ */ o(ye, { content: i.content, theme: K })
                       ]
                     },
                     i.id
                   );
                 }),
-                F && /* @__PURE__ */ c("div", { className: "msg-bubble assistant", style: { maxWidth: "94%", borderColor: "var(--accent)" }, children: [
+                R && /* @__PURE__ */ c("div", { className: "msg-bubble assistant", style: { maxWidth: "94%", borderColor: "var(--accent)" }, children: [
                   /* @__PURE__ */ o("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 4, fontSize: 11.5, color: "var(--accent)" }, children: /* @__PURE__ */ c("span", { style: { display: "inline-flex", alignItems: "center", gap: 5, fontWeight: 600 }, children: [
-                    /* @__PURE__ */ o(li, { size: 12 }),
+                    /* @__PURE__ */ o(ui, { size: 12 }),
                     " ",
-                    ce ? n("总控规划智能体", "Coordinator Agent") : n("分讲授课子智能体", "Lesson Sub-Agent"),
+                    te ? n("总控规划智能体", "Coordinator Agent") : n("分讲授课子智能体", "Lesson Sub-Agent"),
                     " · ",
                     n("实时讲授中…", "Teaching live…")
                   ] }) }),
-                  bi ? /* @__PURE__ */ o(we, { content: bi, theme: X }) : /* @__PURE__ */ o("span", { style: { fontSize: 12.5, color: "var(--text-muted)" }, children: n("正在结合课程大纲与课程内资料组织内容…", "Organizing content from course syllabus & materials…") })
+                  yi ? /* @__PURE__ */ o(ye, { content: yi, theme: K }) : /* @__PURE__ */ o("span", { style: { fontSize: 12.5, color: "var(--text-muted)" }, children: n("正在结合课程大纲与课程内资料组织内容…", "Organizing content from course syllabus & materials…") })
                 ] })
               ] }),
-              co ? /* @__PURE__ */ c("form", { onSubmit: Fi, className: `teaching-chat-composer ${V === "classroom" ? "has-math-ime" : ""}`, children: [
+              ro ? /* @__PURE__ */ c("form", { onSubmit: _i, className: `teaching-chat-composer ${$ === "classroom" ? "has-math-ime" : ""}`, children: [
                 /* @__PURE__ */ c("div", { className: "teaching-composer-head-row", style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
                   /* @__PURE__ */ o("div", { className: "teaching-composer-model-wrap", children: /* @__PURE__ */ o(
-                    nc,
+                    Lc,
                     {
                       compact: !0,
-                      ownerKey: (C == null ? void 0 : C.id) || "guest",
+                      ownerKey: (I == null ? void 0 : I.id) || "guest",
                       featureKey: "teaching",
-                      value: no,
-                      onChange: hn
+                      value: to,
+                      onChange: wn
                     }
                   ) }),
                   /* @__PURE__ */ c("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
@@ -6579,18 +6611,18 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                       "button",
                       {
                         type: "button",
-                        className: `btn btn-xs ${V === "classroom" ? "btn-primary" : ""}`,
+                        className: `btn btn-xs ${$ === "classroom" ? "btn-primary" : ""}`,
                         onClick: () => {
-                          const i = V !== "classroom";
-                          fe(i ? "classroom" : null), i && typeof window < "u" && window.innerWidth <= 900 && S(!0), window.setTimeout(() => {
-                            var t;
-                            return (t = ze.current) == null ? void 0 : t.focus({ preventScroll: !1 });
+                          const i = $ !== "classroom";
+                          be(i ? "classroom" : null), i && typeof window < "u" && window.innerWidth <= 900 && S(!0), window.setTimeout(() => {
+                            var a;
+                            return (a = Me.current) == null ? void 0 : a.focus({ preventScroll: !1 });
                           }, 25);
                         },
                         title: n("打开或收起数学公式与符号专用输入法", "Toggle Math Formula & Symbol IME"),
                         children: [
                           "Σ ",
-                          V === "classroom" ? n("收起公式", "Hide Math") : n("公式键盘", "Math IME")
+                          $ === "classroom" ? n("收起公式", "Hide Math") : n("公式键盘", "Math IME")
                         ]
                       }
                     ),
@@ -6600,11 +6632,11 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                         type: "button",
                         className: "btn btn-xs",
                         onClick: () => {
-                          fe(null), ki(!1);
+                          be(null), vi(!1);
                         },
                         title: n("收起输入栏以扩大消息阅读区", "Collapse dialog bar to expand message reader"),
                         children: [
-                          /* @__PURE__ */ o(Ni, { size: 12 }),
+                          /* @__PURE__ */ o(Ui, { size: 12 }),
                           " ",
                           n("收起", "Hide")
                         ]
@@ -6613,41 +6645,41 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                   ] })
                 ] }),
                 /* @__PURE__ */ c("div", { className: "teaching-ai-action-strip", style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }, children: [
-                  ce ? /* @__PURE__ */ c(ee, { children: [
-                    /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm", disabled: F, onClick: () => void N("teach"), children: [
-                      /* @__PURE__ */ o(Te, { size: 12 }),
+                  te ? /* @__PURE__ */ c(ie, { children: [
+                    /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm", disabled: R, onClick: () => void N("teach"), children: [
+                      /* @__PURE__ */ o(Fe, { size: 12 }),
                       " ",
                       n("AI 总控规划与解答", "Ask Coordinator")
                     ] }),
-                    /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm btn-primary", disabled: F, onClick: () => void N("generate_plan"), children: [
-                      /* @__PURE__ */ o(Ui, { size: 12 }),
+                    /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm btn-primary", disabled: R, onClick: () => void N("generate_plan"), children: [
+                      /* @__PURE__ */ o(Ei, { size: 12 }),
                       " ",
                       n("重新生成/优化总纲与方案", "Regenerate Syllabus & Plan")
                     ] })
-                  ] }) : /* @__PURE__ */ c(ee, { children: [
-                    /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm", disabled: F, onClick: () => void N("teach"), children: [
-                      /* @__PURE__ */ o(Te, { size: 12 }),
+                  ] }) : /* @__PURE__ */ c(ie, { children: [
+                    /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm", disabled: R, onClick: () => void N("teach"), children: [
+                      /* @__PURE__ */ o(Fe, { size: 12 }),
                       " ",
                       r.course.mode === "ai_to_human" ? n("子智能体精讲本讲", "Explain Lesson") : n("请 AI 助教讲解", "Ask AI TA")
                     ] }),
-                    /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm", disabled: F, onClick: () => void N("socratic"), children: [
-                      /* @__PURE__ */ o(_n, { size: 12 }),
+                    /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm", disabled: R, onClick: () => void N("socratic"), children: [
+                      /* @__PURE__ */ o(Vn, { size: 12 }),
                       " ",
                       n("苏格拉底启发追问", "Socratic Prompt")
                     ] }),
-                    /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm", disabled: F, onClick: () => void N("check_answer"), children: [
-                      /* @__PURE__ */ o(si, { size: 12 }),
+                    /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm", disabled: R, onClick: () => void N("check_answer"), children: [
+                      /* @__PURE__ */ o(pi, { size: 12 }),
                       " ",
                       n("AI 批改并点评", "Check Work")
                     ] }),
-                    /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm btn-primary", disabled: F, onClick: () => void N("generate_quiz"), children: [
-                      /* @__PURE__ */ o(Wo, { size: 12 }),
+                    /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm btn-primary", disabled: R, onClick: () => void N("generate_quiz"), children: [
+                      /* @__PURE__ */ o(Xo, { size: 12 }),
                       " ",
                       n("生成随堂测验（存课内卷集）", "Create Lesson Quiz")
                     ] })
                   ] }),
-                  F && /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm btn-danger", onClick: Ao, children: [
-                    /* @__PURE__ */ o(Xo, { size: 11 }),
+                  R && /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm btn-danger", onClick: Mo, children: [
+                    /* @__PURE__ */ o(Zo, { size: 11 }),
                     " ",
                     n("停止输出", "Stop")
                   ] })
@@ -6656,21 +6688,34 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                   /* @__PURE__ */ o(
                     "textarea",
                     {
-                      ref: ze,
+                      ref: Me,
                       className: "input",
                       style: { flex: 1, minWidth: 0 },
                       rows: 2,
-                      inputMode: V === "classroom" && Qe ? "none" : "text",
-                      value: ge,
+                      inputMode: $ === "classroom" && ii ? "none" : "text",
+                      value: Se,
                       onFocus: () => {
                         typeof window < "u" && window.innerWidth <= 900 && S(!0), window.setTimeout(() => {
-                          Z.current && (Z.current.scrollTop = Z.current.scrollHeight);
+                          J.current && (J.current.scrollTop = J.current.scrollHeight);
                         }, 60);
                       },
-                      onChange: (i) => me(i.target.value),
+                      onChange: (i) => ce(i.target.value),
                       placeholder: r.course.mode === "human_to_human" ? n("向好友发送课堂发言或讲解要点（也可配合上方按钮召唤 AI 助教）…", "Send a message to your study partner (or invoke AI Assistant above)…") : n("输入你的疑问、公式解题思路，或向 AI 导师沟通推进/调整节奏…", "Ask a question, enter formulas, or advance/adjust pacing…"),
                       onKeyDown: (i) => {
-                        i.key === "Enter" && !i.shiftKey && (i.preventDefault(), r.course.mode === "ai_to_human" ? N("teach") : Fi());
+                        i.key === "Enter" && !i.shiftKey && (i.preventDefault(), r.course.mode === "ai_to_human" ? N("teach") : _i());
+                      }
+                    }
+                  ),
+                  /* @__PURE__ */ o(
+                    Yo,
+                    {
+                      ownerKey: (I == null ? void 0 : I.id) || "guest",
+                      disabled: Ge,
+                      onTranscript: (i) => {
+                        ce((a) => Jo(a, i)), window.setTimeout(() => {
+                          var a;
+                          return (a = Me.current) == null ? void 0 : a.focus({ preventScroll: !1 });
+                        }, 25);
                       }
                     }
                   ),
@@ -6680,13 +6725,13 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                       type: "submit",
                       className: "btn btn-primary",
                       style: { flexShrink: 0, height: "fit-content", minHeight: 38 },
-                      disabled: Si || F || !ge.trim(),
+                      disabled: Ge || R || !Se.trim(),
                       title: r.course.mode === "ai_to_human" ? n("发送并由 AI 导师实时回复", "Send to AI Tutor") : n("发送纯文本课堂发言", "Send message"),
                       onClick: (i) => {
                         r.course.mode === "ai_to_human" && (i.preventDefault(), N("teach"));
                       },
                       children: [
-                        /* @__PURE__ */ o(Ei, { size: 14 }),
+                        /* @__PURE__ */ o(Vi, { size: 14 }),
                         " ",
                         n("发送", "Send")
                       ]
@@ -6694,20 +6739,20 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                   )
                 ] }),
                 /* @__PURE__ */ o(
-                  Ko,
+                  Qo,
                   {
-                    open: V === "classroom",
+                    open: $ === "classroom",
                     compact: !0,
-                    value: ge,
-                    onChange: me,
-                    targetRef: ze,
+                    value: Se,
+                    onChange: ce,
+                    targetRef: Me,
                     defaultOutputMode: "latex",
                     allowMultiline: !0,
-                    suppressSystemKeyboard: Qe,
-                    onToggleSuppressSystemKeyboard: () => ao((i) => !i),
-                    onClose: () => fe(null),
+                    suppressSystemKeyboard: ii,
+                    onToggleSuppressSystemKeyboard: () => lo((i) => !i),
+                    onClose: () => be(null),
                     onSubmit: () => {
-                      !ge.trim() || Si || F || (r.course.mode === "ai_to_human" ? N("teach") : Fi());
+                      !Se.trim() || Ge || R || (r.course.mode === "ai_to_human" ? N("teach") : _i());
                     }
                   }
                 )
@@ -6718,9 +6763,9 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                     type: "button",
                     className: "btn btn-primary btn-sm",
                     style: { flex: 1, justifyContent: "center" },
-                    onClick: () => ci(),
+                    onClick: () => Ve(),
                     children: [
-                      /* @__PURE__ */ o(On, { size: 14 }),
+                      /* @__PURE__ */ o(Xn, { size: 14 }),
                       " ",
                       n("呼出教学对话框 / 提问与交流", "Open Teaching Dialog / Ask Tutor")
                     ]
@@ -6731,35 +6776,45 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                   {
                     type: "button",
                     className: "btn btn-sm",
-                    onClick: () => ci({ openMathIme: !0 }),
+                    onClick: () => Ve({ openMathIme: !0 }),
                     children: [
                       "Σ ",
                       n("公式键盘", "Math")
                     ]
                   }
                 ),
-                F && /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm btn-danger", onClick: Ao, children: [
-                  /* @__PURE__ */ o(Xo, { size: 11 }),
+                /* @__PURE__ */ o(
+                  Yo,
+                  {
+                    ownerKey: (I == null ? void 0 : I.id) || "guest",
+                    disabled: Ge,
+                    onTranscript: (i) => {
+                      ce((a) => Jo(a, i)), Ve();
+                    }
+                  }
+                ),
+                R && /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm btn-danger", onClick: Mo, children: [
+                  /* @__PURE__ */ o(Zo, { size: 11 }),
                   " ",
                   n("停止", "Stop")
                 ] })
               ] })
             ] }),
-            G === "syllabus" && /* @__PURE__ */ c("div", { style: { overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: 8 }, children: [
+            W === "syllabus" && /* @__PURE__ */ c("div", { style: { overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: 8 }, children: [
               /* @__PURE__ */ c("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }, children: [
-                /* @__PURE__ */ o("span", { style: { fontSize: 12.5, color: "var(--text-muted)", display: "inline-flex", alignItems: "center", gap: 5 }, children: he ? n("点击课时状态徽章可切换「待学习 → 学习中 → 已掌握」", "Click lesson status badge to cycle Pending → In Progress → Mastered") : /* @__PURE__ */ c(ee, { children: [
-                  /* @__PURE__ */ o(zi, { size: 12 }),
+                /* @__PURE__ */ o("span", { style: { fontSize: 12.5, color: "var(--text-muted)", display: "inline-flex", alignItems: "center", gap: 5 }, children: Ie ? n("点击课时状态徽章可切换「待学习 → 学习中 → 已掌握」", "Click lesson status badge to cycle Pending → In Progress → Mastered") : /* @__PURE__ */ c(ie, { children: [
+                  /* @__PURE__ */ o(Wi, { size: 12 }),
                   " ",
                   n("课时状态、大纲节奏与掌握度由 AI 导师统一评测掌控；如需调整，请在课堂中与 AI 沟通。", "Lesson status, pacing, and mastery are managed by AI Tutor; chat in class to adjust.")
                 ] }) }),
-                he ? /* @__PURE__ */ c(
+                Ie ? /* @__PURE__ */ c(
                   "button",
                   {
                     type: "button",
                     className: "btn btn-sm btn-primary",
-                    onClick: () => Le({ title: "", objectives: "", outline_md: "", exercises_md: "", status: "pending" }),
+                    onClick: () => pe({ title: "", objectives: "", outline_md: "", exercises_md: "", status: "pending" }),
                     children: [
-                      /* @__PURE__ */ o(Me, { size: 12 }),
+                      /* @__PURE__ */ o(xe, { size: 12 }),
                       " ",
                       n("新增课时", "Add Lesson")
                     ]
@@ -6770,25 +6825,25 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                     type: "button",
                     className: "btn btn-sm btn-primary",
                     onClick: () => {
-                      D("classroom"), me(n("我想结合当前情况与你商量调整大纲与课时安排：", "I would like to adjust the current syllabus and lesson schedule: "));
+                      M("classroom"), ce(n("我想结合当前情况与你商量调整大纲与课时安排：", "I would like to adjust the current syllabus and lesson schedule: "));
                     },
                     children: [
-                      /* @__PURE__ */ o(Te, { size: 12 }),
+                      /* @__PURE__ */ o(Fe, { size: 12 }),
                       " ",
                       n("与 AI 沟通调整大纲", "Adjust Syllabus with AI")
                     ]
                   }
                 )
               ] }),
-              he && J && /* @__PURE__ */ c("form", { onSubmit: yn, className: "studio-inline-form", children: [
-                /* @__PURE__ */ o("strong", { children: J.id ? n("编辑课时教案", "Edit Lesson Plan") : n("新增课时", "New Lesson") }),
+              Ie && Q && /* @__PURE__ */ c("form", { onSubmit: Fn, className: "studio-inline-form", children: [
+                /* @__PURE__ */ o("strong", { children: Q.id ? n("编辑课时教案", "Edit Lesson Plan") : n("新增课时", "New Lesson") }),
                 /* @__PURE__ */ o(
                   "input",
                   {
                     className: "input",
                     required: !0,
-                    value: J.title || "",
-                    onChange: (i) => Le((t) => ({ ...t, title: i.target.value })),
+                    value: Q.title || "",
+                    onChange: (i) => pe((a) => ({ ...a, title: i.target.value })),
                     placeholder: n("课时标题", "Lesson title")
                   }
                 ),
@@ -6796,8 +6851,8 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                   "input",
                   {
                     className: "input",
-                    value: J.objectives || "",
-                    onChange: (i) => Le((t) => ({ ...t, objectives: i.target.value })),
+                    value: Q.objectives || "",
+                    onChange: (i) => pe((a) => ({ ...a, objectives: i.target.value })),
                     placeholder: n("学习目标", "Learning objectives")
                   }
                 ),
@@ -6806,8 +6861,8 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                   {
                     className: "input mono",
                     rows: 4,
-                    value: J.outline_md || "",
-                    onChange: (i) => Le((t) => ({ ...t, outline_md: i.target.value })),
+                    value: Q.outline_md || "",
+                    onChange: (i) => pe((a) => ({ ...a, outline_md: i.target.value })),
                     placeholder: n("授课提纲 Markdown", "Lesson outline Markdown")
                   }
                 ),
@@ -6816,13 +6871,13 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                   {
                     className: "input mono",
                     rows: 3,
-                    value: J.exercises_md || "",
-                    onChange: (i) => Le((t) => ({ ...t, exercises_md: i.target.value })),
+                    value: Q.exercises_md || "",
+                    onChange: (i) => pe((a) => ({ ...a, exercises_md: i.target.value })),
                     placeholder: n("随堂练习题目", "Practice exercises")
                   }
                 ),
                 /* @__PURE__ */ c("div", { style: { display: "flex", justifyContent: "flex-end", gap: 6 }, children: [
-                  /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => Le(null), children: n("取消", "Cancel") }),
+                  /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => pe(null), children: n("取消", "Cancel") }),
                   /* @__PURE__ */ o("button", { type: "submit", className: "btn btn-sm btn-primary", children: n("保存课时", "Save Lesson") })
                 ] })
               ] }),
@@ -6834,13 +6889,13 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                       ". ",
                       i.title
                     ] }),
-                    he ? /* @__PURE__ */ o(
+                    Ie ? /* @__PURE__ */ o(
                       "button",
                       {
                         type: "button",
                         className: `badge ${i.status === "mastered" ? "badge-ok" : ""}`,
                         style: { cursor: "pointer", border: "1px solid var(--border)" },
-                        onClick: () => void Bo(i),
+                        onClick: () => void To(i),
                         children: i.status === "mastered" ? n("已掌握", "Mastered") : i.status === "in_progress" ? n("学习中", "In Progress") : n("待学习", "Pending")
                       }
                     ) : /* @__PURE__ */ c("span", { className: `badge ${i.status === "mastered" ? "badge-ok" : ""}`, children: [
@@ -6855,22 +6910,22 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                         type: "button",
                         className: "btn btn-sm",
                         onClick: () => {
-                          ne(i.id), D("classroom"), P("detail"), ki(!0);
+                          ae(i.id), M("classroom"), P("detail"), vi(!0);
                         },
                         children: n("进入讲课", "Teach Lesson")
                       }
                     ),
-                    he && /* @__PURE__ */ c(ee, { children: [
-                      /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => Le(i), children: n("编辑", "Edit") }),
+                    Ie && /* @__PURE__ */ c(ie, { children: [
+                      /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => pe(i), children: n("编辑", "Edit") }),
                       /* @__PURE__ */ o(
                         "button",
                         {
                           type: "button",
                           className: "btn btn-sm btn-danger",
                           onClick: async () => {
-                            await y.deleteTeachingLesson(r.course.id, i.id), await T(r.course.id);
+                            await y.deleteTeachingLesson(r.course.id, i.id), await x(r.course.id);
                           },
-                          children: /* @__PURE__ */ o(We, { size: 12 })
+                          children: /* @__PURE__ */ o(Xe, { size: 12 })
                         }
                       )
                     ] })
@@ -6880,16 +6935,16 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                   n("目标：", "Goal: "),
                   i.objectives
                 ] }),
-                i.outline_md && /* @__PURE__ */ o("div", { style: { marginTop: 6, fontSize: 12.5 }, children: /* @__PURE__ */ o(we, { content: i.outline_md, theme: X }) })
+                i.outline_md && /* @__PURE__ */ o("div", { style: { marginTop: 6, fontSize: 12.5 }, children: /* @__PURE__ */ o(ye, { content: i.outline_md, theme: K }) })
               ] }, i.id))
             ] }),
-            G === "plan" && /* @__PURE__ */ o("div", { style: { display: "flex", flexDirection: "column", gap: 8, flex: 1, minHeight: 0 }, children: he ? /* @__PURE__ */ c(ee, { children: [
+            W === "plan" && /* @__PURE__ */ o("div", { style: { display: "flex", flexDirection: "column", gap: 8, flex: 1, minHeight: 0 }, children: Ie ? /* @__PURE__ */ c(ie, { children: [
               /* @__PURE__ */ o(
                 "input",
                 {
                   className: "input",
-                  value: ro,
-                  onChange: (i) => vi(i.target.value),
+                  value: uo,
+                  onChange: (i) => Di(i.target.value),
                   placeholder: n("教学大纲一句话总览", "One-line syllabus overview")
                 }
               ),
@@ -6899,36 +6954,36 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                   {
                     className: "editor-area",
                     style: { border: "1px solid var(--border)", borderRadius: 10 },
-                    value: ii,
-                    onChange: (i) => Pi(i.target.value),
+                    value: ci,
+                    onChange: (i) => Bi(i.target.value),
                     placeholder: n("# 教学方案 Markdown...", "# Study Plan Markdown...")
                   }
                 ),
-                /* @__PURE__ */ o("div", { style: { overflowY: "auto", padding: 12, border: "1px solid var(--border)", borderRadius: 10, background: "var(--bg-elevated)" }, children: /* @__PURE__ */ o(we, { content: ii, theme: X }) })
+                /* @__PURE__ */ o("div", { style: { overflowY: "auto", padding: 12, border: "1px solid var(--border)", borderRadius: 10, background: "var(--bg-elevated)" }, children: /* @__PURE__ */ o(ye, { content: ci, theme: K }) })
               ] }),
-              /* @__PURE__ */ o("div", { style: { display: "flex", justifyContent: "flex-end", gap: 8 }, children: /* @__PURE__ */ c("button", { type: "button", className: "btn btn-primary", disabled: Ai, onClick: () => void kn(), children: [
-                /* @__PURE__ */ o(si, { size: 14 }),
+              /* @__PURE__ */ o("div", { style: { display: "flex", justifyContent: "flex-end", gap: 8 }, children: /* @__PURE__ */ c("button", { type: "button", className: "btn btn-primary", disabled: Mi, onClick: () => void xn(), children: [
+                /* @__PURE__ */ o(pi, { size: 14 }),
                 " ",
-                Ai ? n("保存中...", "Saving...") : n("保存教学方案", "Save Study Plan")
+                Mi ? n("保存中...", "Saving...") : n("保存教学方案", "Save Study Plan")
               ] }) })
-            ] }) : /* @__PURE__ */ c(ee, { children: [
+            ] }) : /* @__PURE__ */ c(ie, { children: [
               /* @__PURE__ */ c("div", { style: { fontSize: 12.5, color: "var(--text-muted)", display: "flex", alignItems: "center", gap: 6, padding: "6px 10px", borderRadius: 8, background: "var(--bg-elevated)", border: "1px solid var(--border)" }, children: [
-                /* @__PURE__ */ o(zi, { size: 12 }),
+                /* @__PURE__ */ o(Wi, { size: 12 }),
                 " ",
                 n("教学方案由 AI 导师根据你的测验表现与课堂沟通统一演进调整，不支持手动覆写。", "Study plan evolves automatically from AI Tutor assessments & class feedback.")
               ] }),
-              /* @__PURE__ */ o("div", { style: { overflowY: "auto", flex: 1, padding: 14, border: "1px solid var(--border)", borderRadius: 10, background: "var(--bg-elevated)" }, children: /* @__PURE__ */ o(we, { content: ii || r.course.lesson_plan_md, theme: X }) }),
+              /* @__PURE__ */ o("div", { style: { overflowY: "auto", flex: 1, padding: 14, border: "1px solid var(--border)", borderRadius: 10, background: "var(--bg-elevated)" }, children: /* @__PURE__ */ o(ye, { content: ci || r.course.lesson_plan_md, theme: K }) }),
               /* @__PURE__ */ c("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
                 /* @__PURE__ */ c("div", { className: "teaching-plan-adjust-row", style: { display: "flex", gap: 6, alignItems: "center" }, children: [
                   /* @__PURE__ */ o(
                     "input",
                     {
-                      ref: yi,
+                      ref: Ai,
                       className: "input",
                       style: { flex: 1, minWidth: 0 },
-                      inputMode: V === "plan" && Qe ? "none" : "text",
-                      value: Ze,
-                      onChange: (i) => fi(i.target.value),
+                      inputMode: $ === "plan" && ii ? "none" : "text",
+                      value: Ye,
+                      onChange: (i) => ki(i.target.value),
                       placeholder: n("向 AI 导师提出方案调整意见（例如：增加几何直观例题、把第3讲拆细）…", "Suggest plan adjustments to AI Tutor (e.g. add more examples, split Lesson 3)...")
                     }
                   ),
@@ -6937,12 +6992,12 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                       "button",
                       {
                         type: "button",
-                        className: `btn btn-sm ${V === "plan" ? "btn-primary" : ""}`,
+                        className: `btn btn-sm ${$ === "plan" ? "btn-primary" : ""}`,
                         onClick: () => {
-                          const i = V !== "plan";
-                          fe(i ? "plan" : null), i && window.setTimeout(() => {
-                            var t;
-                            return (t = yi.current) == null ? void 0 : t.focus({ preventScroll: !1 });
+                          const i = $ !== "plan";
+                          be(i ? "plan" : null), i && window.setTimeout(() => {
+                            var a;
+                            return (a = Ai.current) == null ? void 0 : a.focus({ preventScroll: !1 });
                           }, 25);
                         },
                         children: [
@@ -6956,13 +7011,13 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                       {
                         type: "button",
                         className: "btn btn-primary",
-                        disabled: F || !Ze.trim(),
+                        disabled: R || !Ye.trim(),
                         onClick: () => {
-                          const i = Ze.trim();
-                          fi(""), fe(null), N("adjust_plan", i);
+                          const i = Ye.trim();
+                          ki(""), be(null), N("adjust_plan", i);
                         },
                         children: [
-                          /* @__PURE__ */ o(Te, { size: 13 }),
+                          /* @__PURE__ */ o(Fe, { size: 13 }),
                           " ",
                           n("请 AI 调整方案", "Ask AI to Adjust")
                         ]
@@ -6971,23 +7026,23 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                   ] })
                 ] }),
                 /* @__PURE__ */ o(
-                  Ko,
+                  Qo,
                   {
-                    open: V === "plan",
+                    open: $ === "plan",
                     compact: !0,
-                    value: Ze,
-                    onChange: fi,
-                    targetRef: yi,
+                    value: Ye,
+                    onChange: ki,
+                    targetRef: Ai,
                     defaultOutputMode: "latex",
                     allowMultiline: !1,
-                    suppressSystemKeyboard: Qe,
-                    onToggleSuppressSystemKeyboard: () => ao((i) => !i),
-                    onClose: () => fe(null)
+                    suppressSystemKeyboard: ii,
+                    onToggleSuppressSystemKeyboard: () => lo((i) => !i),
+                    onClose: () => be(null)
                   }
                 )
               ] })
             ] }) }),
-            G === "resources" && /* @__PURE__ */ c("div", { style: { display: "flex", flexDirection: "column", gap: 12, flex: 1, overflowY: "auto" }, children: [
+            W === "resources" && /* @__PURE__ */ c("div", { style: { display: "flex", flexDirection: "column", gap: 12, flex: 1, overflowY: "auto" }, children: [
               /* @__PURE__ */ c("div", { className: "msg-bubble", style: { alignSelf: "stretch", display: "flex", flexDirection: "column", gap: 10 }, children: [
                 /* @__PURE__ */ c("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
                   /* @__PURE__ */ c("div", { children: [
@@ -7000,9 +7055,9 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                       {
                         type: "button",
                         className: "btn btn-sm",
-                        onClick: () => Mi((i) => !i),
+                        onClick: () => Fi((i) => !i),
                         children: [
-                          /* @__PURE__ */ o(ri, { size: 12 }),
+                          /* @__PURE__ */ o(si, { size: 12 }),
                           " ",
                           n("新建课程书籍", "New Course Book")
                         ]
@@ -7015,8 +7070,8 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                         className: "btn btn-sm btn-primary",
                         onClick: () => {
                           var i;
-                          return q({
-                            book_id: ((i = Be[0]) == null ? void 0 : i.id) || "",
+                          return _({
+                            book_id: ((i = Te[0]) == null ? void 0 : i.id) || "",
                             lesson_id: (L == null ? void 0 : L.id) || "",
                             doc_kind: "note",
                             title: "",
@@ -7030,7 +7085,7 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                           });
                         },
                         children: [
-                          /* @__PURE__ */ o(Me, { size: 12 }),
+                          /* @__PURE__ */ o(xe, { size: 12 }),
                           " ",
                           n("新建课程文档", "New Course Doc")
                         ]
@@ -7038,20 +7093,20 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                     )
                   ] })
                 ] }),
-                gn && /* @__PURE__ */ c(
+                vn && /* @__PURE__ */ c(
                   "form",
                   {
                     onSubmit: async (i) => {
-                      if (i.preventDefault(), !!Ti.trim())
+                      if (i.preventDefault(), !!Ri.trim())
                         try {
-                          const t = await y.upsertTeachingBook(r.course.id, {
-                            section: Io,
-                            title: Ti.trim(),
-                            description: po.trim()
+                          const a = await y.upsertTeachingBook(r.course.id, {
+                            section: Co,
+                            title: Ri.trim(),
+                            description: mo.trim()
                           });
-                          ho(""), Co(""), Mi(!1), Di((d) => ({ ...d, [t.id]: !0 })), await T(r.course.id), g.toast(n(`已创建课程书籍《${t.title}》`, `Course book "${t.title}" created`), "success");
-                        } catch (t) {
-                          g.toast((t == null ? void 0 : t.message) || n("创建失败", "Failed to create"), "error");
+                          go(""), fo(""), Fi(!1), xi((d) => ({ ...d, [a.id]: !0 })), await x(r.course.id), C.toast(n(`已创建课程书籍《${a.title}》`, `Course book "${a.title}" created`), "success");
+                        } catch (a) {
+                          C.toast((a == null ? void 0 : a.message) || n("创建失败", "Failed to create"), "error");
                         }
                     },
                     className: "studio-inline-form",
@@ -7062,18 +7117,18 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                           {
                             className: "input",
                             required: !0,
-                            value: Ti,
-                            onChange: (i) => ho(i.target.value),
+                            value: Ri,
+                            onChange: (i) => go(i.target.value),
                             placeholder: n("课程书籍名称（例如：错题专攻手册）", "Course book title (e.g., Mistake Notebook)")
                           }
                         ),
                         /* @__PURE__ */ c(
-                          B,
+                          D,
                           {
                             className: "select",
                             sheetTitle: n("选择书籍分区", "Select Book Section"),
-                            value: Io,
-                            onChange: (i) => mn(i.target.value),
+                            value: Co,
+                            onChange: (i) => An(i.target.value),
                             children: [
                               /* @__PURE__ */ o("option", { value: "syllabus", children: n("大纲与方案 (syllabus)", "Syllabus & Plan (syllabus)") }),
                               /* @__PURE__ */ o("option", { value: "lectures", children: n("分讲讲义与练习 (lectures)", "Lectures & Exercises (lectures)") }),
@@ -7090,34 +7145,34 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                           {
                             className: "input",
                             style: { flex: 1, minWidth: 180 },
-                            value: po,
-                            onChange: (i) => Co(i.target.value),
+                            value: mo,
+                            onChange: (i) => fo(i.target.value),
                             placeholder: n("书籍说明（可选）", "Book description (optional)")
                           }
                         ),
-                        /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => Mi(!1), children: n("取消", "Cancel") }),
+                        /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => Fi(!1), children: n("取消", "Cancel") }),
                         /* @__PURE__ */ o("button", { type: "submit", className: "btn btn-sm btn-primary", children: n("创建书籍", "Create Book") })
                       ] })
                     ]
                   }
                 ),
-                Be.length === 0 ? /* @__PURE__ */ o("div", { className: "storage-empty-row", children: n("正在初始化课程内部书籍结构…", "Initializing internal course book structure…") }) : /* @__PURE__ */ o("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: Be.map((i) => {
-                  const t = Ri.filter((h) => h.book_id === i.id), d = !!Cn[i.id];
+                Te.length === 0 ? /* @__PURE__ */ o("div", { className: "storage-empty-row", children: n("正在初始化课程内部书籍结构…", "Initializing internal course book structure…") }) : /* @__PURE__ */ o("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: Te.map((i) => {
+                  const a = Oi.filter((h) => h.book_id === i.id), d = !!Pn[i.id];
                   return /* @__PURE__ */ c("div", { className: "teaching-book-card", children: [
                     /* @__PURE__ */ c(
                       "div",
                       {
                         className: "teaching-book-head",
-                        onClick: () => Di((h) => ({ ...h, [i.id]: !d })),
+                        onClick: () => xi((h) => ({ ...h, [i.id]: !d })),
                         children: [
                           /* @__PURE__ */ c("div", { style: { display: "flex", alignItems: "center", gap: 8, minWidth: 0, flex: 1 }, children: [
-                            d ? /* @__PURE__ */ o(Ni, { size: 14 }) : /* @__PURE__ */ o(Mn, { size: 14 }),
-                            /* @__PURE__ */ o(ri, { size: 14, color: "var(--accent)" }),
+                            d ? /* @__PURE__ */ o(Ui, { size: 14 }) : /* @__PURE__ */ o(Hn, { size: 14 }),
+                            /* @__PURE__ */ o(si, { size: 14, color: "var(--accent)" }),
                             /* @__PURE__ */ o("strong", { style: { fontSize: 13 }, children: i.title }),
                             /* @__PURE__ */ o("span", { className: "badge", style: { fontSize: 10 }, children: i.section }),
                             /* @__PURE__ */ c("span", { style: { fontSize: 11.5, color: "var(--text-muted)" }, children: [
                               "(",
-                              n(`${t.length} 篇`, `${t.length} docs`),
+                              n(`${a.length} 篇`, `${a.length} docs`),
                               ")"
                             ] })
                           ] }),
@@ -7127,7 +7182,7 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                               {
                                 type: "button",
                                 className: "btn btn-sm",
-                                onClick: () => q({
+                                onClick: () => _({
                                   book_id: i.id,
                                   lesson_id: (L == null ? void 0 : L.id) || "",
                                   doc_kind: i.section === "quizzes" ? "quiz" : i.section === "lectures" ? "lecture" : "note",
@@ -7137,7 +7192,7 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                                   mode: "edit"
                                 }),
                                 children: [
-                                  /* @__PURE__ */ o(Me, { size: 11 }),
+                                  /* @__PURE__ */ o(xe, { size: 11 }),
                                   " ",
                                   n("添加文档", "Add Doc")
                                 ]
@@ -7149,21 +7204,21 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                                 type: "button",
                                 className: "btn btn-sm btn-danger",
                                 onClick: async () => {
-                                  await y.deleteTeachingBook(r.course.id, i.id), await T(r.course.id);
+                                  await y.deleteTeachingBook(r.course.id, i.id), await x(r.course.id);
                                 },
-                                children: /* @__PURE__ */ o(We, { size: 11 })
+                                children: /* @__PURE__ */ o(Xe, { size: 11 })
                               }
                             )
                           ] })
                         ]
                       }
                     ),
-                    d && /* @__PURE__ */ o("div", { className: "teaching-book-docs", children: t.length === 0 ? /* @__PURE__ */ o("div", { style: { fontSize: 12, color: "var(--text-muted)", padding: "6px 8px" }, children: n("该书目下暂无文档，可点击右上角「添加文档」或让 AI 智能体在授课时自动创建。", 'No documents in this book yet. Click "Add Doc" above or let the AI agent create one during teaching.') }) : t.map((h) => /* @__PURE__ */ c("div", { className: "teaching-doc-row", children: [
+                    d && /* @__PURE__ */ o("div", { className: "teaching-book-docs", children: a.length === 0 ? /* @__PURE__ */ o("div", { style: { fontSize: 12, color: "var(--text-muted)", padding: "6px 8px" }, children: n("该书目下暂无文档，可点击右上角「添加文档」或让 AI 智能体在授课时自动创建。", 'No documents in this book yet. Click "Add Doc" above or let the AI agent create one during teaching.') }) : a.map((h) => /* @__PURE__ */ c("div", { className: "teaching-doc-row", children: [
                       /* @__PURE__ */ c(
                         "div",
                         {
                           style: { minWidth: 0, flex: 1, cursor: "pointer" },
-                          onClick: () => q({
+                          onClick: () => _({
                             id: h.id,
                             book_id: h.book_id,
                             lesson_id: h.lesson_id,
@@ -7175,7 +7230,7 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                           }),
                           children: [
                             /* @__PURE__ */ c("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
-                              /* @__PURE__ */ o(di, { size: 13, color: "var(--accent)" }),
+                              /* @__PURE__ */ o(Li, { size: 13, color: "var(--accent)" }),
                               /* @__PURE__ */ o("span", { style: { fontWeight: 500, fontSize: 12.5 }, children: h.title }),
                               /* @__PURE__ */ o("span", { className: "badge", style: { fontSize: 10 }, children: h.doc_kind })
                             ] }),
@@ -7184,18 +7239,18 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                         }
                       ),
                       /* @__PURE__ */ c("div", { style: { display: "flex", gap: 4, flexWrap: "wrap" }, children: [
-                        h.doc_kind === "quiz" && R && /* @__PURE__ */ o(
+                        h.doc_kind === "quiz" && q && /* @__PURE__ */ o(
                           "button",
                           {
                             type: "button",
                             className: "btn btn-sm btn-primary",
                             onClick: () => {
-                              var x;
-                              return R(h.id, {
+                              var F;
+                              return q(h.id, {
                                 courseId: r.course.id,
                                 courseTitle: r.course.title,
                                 lessonId: h.lesson_id || (L == null ? void 0 : L.id),
-                                lessonTitle: (x = r.lessons.find((De) => De.id === h.lesson_id)) == null ? void 0 : x.title,
+                                lessonTitle: (F = r.lessons.find((ge) => ge.id === h.lesson_id)) == null ? void 0 : F.title,
                                 quizTitle: h.title
                               });
                             },
@@ -7207,7 +7262,7 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                           {
                             type: "button",
                             className: "btn btn-sm",
-                            onClick: () => q({
+                            onClick: () => _({
                               id: h.id,
                               book_id: h.book_id,
                               lesson_id: h.lesson_id,
@@ -7218,7 +7273,7 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                               mode: "preview"
                             }),
                             children: [
-                              /* @__PURE__ */ o(Vo, { size: 11 }),
+                              /* @__PURE__ */ o(Ko, { size: 11 }),
                               " ",
                               n("查看", "View")
                             ]
@@ -7230,9 +7285,9 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                             type: "button",
                             className: "btn btn-sm btn-danger",
                             onClick: async () => {
-                              await y.deleteTeachingDoc(r.course.id, h.id), await T(r.course.id);
+                              await y.deleteTeachingDoc(r.course.id, h.id), await x(r.course.id);
                             },
-                            children: /* @__PURE__ */ o(We, { size: 11 })
+                            children: /* @__PURE__ */ o(Xe, { size: 11 })
                           }
                         )
                       ] })
@@ -7240,17 +7295,17 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                   ] }, i.id);
                 }) })
               ] }),
-              /* @__PURE__ */ c("form", { onSubmit: Pn, className: "studio-inline-form", children: [
+              /* @__PURE__ */ c("form", { onSubmit: Rn, className: "studio-inline-form", children: [
                 /* @__PURE__ */ o("strong", { style: { fontSize: 12.5 }, children: n("绑定外部只读参考资料（知识库 / 资源仓 — 仅作参考读取，不写入外部）", "Link External Read-Only References (KB / Vault — read-only, never writes outside)") }),
                 /* @__PURE__ */ c("div", { className: "form-grid-2", children: [
                   /* @__PURE__ */ c(
-                    B,
+                    D,
                     {
                       className: "select",
                       sheetTitle: n("选择教学资源类型", "Select Resource Type"),
-                      value: Q,
+                      value: Y,
                       onChange: (i) => {
-                        In(i.target.value), oi("");
+                        kn(i.target.value), ai("");
                       },
                       children: [
                         /* @__PURE__ */ o("option", { value: "kb_doc", children: n("知识库文档", "Knowledge Base Doc") }),
@@ -7260,37 +7315,37 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                       ]
                     }
                   ),
-                  Q === "kb_doc" && /* @__PURE__ */ c(B, { className: "select", sheetTitle: n("选择云端知识库文档", "Select Cloud KB Document"), value: Se, onChange: (i) => oi(i.target.value), children: [
+                  Y === "kb_doc" && /* @__PURE__ */ c(D, { className: "select", sheetTitle: n("选择云端知识库文档", "Select Cloud KB Document"), value: we, onChange: (i) => ai(i.target.value), children: [
                     /* @__PURE__ */ o("option", { value: "", children: n("选择云端知识库文档…", "Select Cloud KB Document…") }),
-                    ai.map((i) => /* @__PURE__ */ o("option", { value: i.id, children: i.title }, i.id))
+                    ri.map((i) => /* @__PURE__ */ o("option", { value: i.id, children: i.title }, i.id))
                   ] }),
-                  Q === "kb_book" && /* @__PURE__ */ c(B, { className: "select", sheetTitle: n("选择云端知识库书籍", "Select Cloud KB Book"), value: Se, onChange: (i) => oi(i.target.value), children: [
+                  Y === "kb_book" && /* @__PURE__ */ c(D, { className: "select", sheetTitle: n("选择云端知识库书籍", "Select Cloud KB Book"), value: we, onChange: (i) => ai(i.target.value), children: [
                     /* @__PURE__ */ o("option", { value: "", children: n("选择云端知识库书籍…", "Select Cloud KB Book…") }),
-                    Ge.map((i) => /* @__PURE__ */ o("option", { value: i.id, children: i.title }, i.id))
+                    $e.map((i) => /* @__PURE__ */ o("option", { value: i.id, children: i.title }, i.id))
                   ] }),
-                  Q === "vault_file" && /* @__PURE__ */ c(B, { className: "select", sheetTitle: n("选择资源仓云端文件", "Select Vault Cloud File"), value: Se, onChange: (i) => oi(i.target.value), children: [
+                  Y === "vault_file" && /* @__PURE__ */ c(D, { className: "select", sheetTitle: n("选择资源仓云端文件", "Select Vault Cloud File"), value: we, onChange: (i) => ai(i.target.value), children: [
                     /* @__PURE__ */ o("option", { value: "", children: n("选择资源仓云端文件…", "Select Vault Cloud File…") }),
-                    Lo.map((i) => /* @__PURE__ */ c("option", { value: `${i.scope}:${i.rel_path}`, children: [
+                    Io.map((i) => /* @__PURE__ */ c("option", { value: `${i.scope}:${i.rel_path}`, children: [
                       "[",
                       i.scope,
                       "] ",
                       i.rel_path
                     ] }, `${i.scope}:${i.rel_path}`))
                   ] }),
-                  Q === "note" && /* @__PURE__ */ o("input", { className: "input", value: ni, onChange: (i) => so(i.target.value), placeholder: n("笔记/资料标题", "Note/Material title") })
+                  Y === "note" && /* @__PURE__ */ o("input", { className: "input", value: ti, onChange: (i) => ho(i.target.value), placeholder: n("笔记/资料标题", "Note/Material title") })
                 ] }),
                 /* @__PURE__ */ c("div", { style: { display: "flex", gap: 6 }, children: [
                   /* @__PURE__ */ o(
                     "input",
                     {
                       className: "input",
-                      value: Bi,
-                      onChange: (i) => uo(i.target.value),
+                      value: Ti,
+                      onChange: (i) => po(i.target.value),
                       placeholder: n("补充说明（可选）", "Additional notes (optional)")
                     }
                   ),
                   /* @__PURE__ */ c("button", { type: "submit", className: "btn btn-sm btn-primary", children: [
-                    /* @__PURE__ */ o(Me, { size: 12 }),
+                    /* @__PURE__ */ o(xe, { size: 12 }),
                     " ",
                     n("关联到课程", "Link to Course")
                   ] })
@@ -7299,19 +7354,19 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
               r.resources.length === 0 ? /* @__PURE__ */ o("div", { className: "storage-empty-row", children: n("暂未绑定教学资源，可从上方选取知识库文档或资源仓资料", "No external teaching resources linked yet. Pick a KB doc or vault file above.") }) : r.resources.map((i) => /* @__PURE__ */ c("div", { className: "storage-item-row", children: [
                 /* @__PURE__ */ c("div", { style: { minWidth: 0, flex: 1 }, children: [
                   /* @__PURE__ */ c("div", { className: "storage-item-title", children: [
-                    i.kind === "vault_file" ? /* @__PURE__ */ o(qn, { size: 14, color: "var(--accent)" }) : /* @__PURE__ */ o(di, { size: 14, color: "var(--accent)" }),
+                    i.kind === "vault_file" ? /* @__PURE__ */ o(Wn, { size: 14, color: "var(--accent)" }) : /* @__PURE__ */ o(Li, { size: 14, color: "var(--accent)" }),
                     /* @__PURE__ */ o("span", { children: i.title }),
                     /* @__PURE__ */ o("span", { className: "badge", style: { fontSize: 10 }, children: i.kind })
                   ] }),
                   i.summary && /* @__PURE__ */ o("div", { style: { fontSize: 12, color: "var(--text-muted)", marginTop: 2 }, children: i.summary })
                 ] }),
                 /* @__PURE__ */ c("div", { className: "storage-row-actions", children: [
-                  i.kind === "quiz" && i.ref_id && R && /* @__PURE__ */ o(
+                  i.kind === "quiz" && i.ref_id && q && /* @__PURE__ */ o(
                     "button",
                     {
                       type: "button",
                       className: "btn btn-sm btn-primary",
-                      onClick: () => R(i.ref_id, {
+                      onClick: () => q(i.ref_id, {
                         courseId: r.course.id,
                         courseTitle: r.course.title,
                         lessonId: L == null ? void 0 : L.id,
@@ -7321,13 +7376,13 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                       children: n("去测验", "Take Quiz")
                     }
                   ),
-                  i.kind === "kb_doc" && i.ref_id && ve && /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => ve(i.ref_id), children: n("打开文档", "Open Doc") }),
+                  i.kind === "kb_doc" && i.ref_id && Be && /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => Be(i.ref_id), children: n("打开文档", "Open Doc") }),
                   i.kind === "vault_file" && i.url && /* @__PURE__ */ o(
                     "button",
                     {
                       type: "button",
                       className: "btn btn-sm",
-                      onClick: () => Li({ filename: i.title, url: i.url }),
+                      onClick: () => gi({ filename: i.title, url: i.url }),
                       children: n("程序内预览", "Preview in App")
                     }
                   ),
@@ -7337,82 +7392,82 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                       type: "button",
                       className: "btn btn-sm btn-danger",
                       onClick: async () => {
-                        await y.deleteTeachingResource(r.course.id, i.id), await T(r.course.id);
+                        await y.deleteTeachingResource(r.course.id, i.id), await x(r.course.id);
                       },
-                      children: /* @__PURE__ */ o(We, { size: 12 })
+                      children: /* @__PURE__ */ o(Xe, { size: 12 })
                     }
                   )
                 ] })
               ] }, i.id))
             ] })
           ] }) : /* @__PURE__ */ c("div", { style: { margin: "auto", textAlign: "center", color: "var(--text-muted)", padding: 24 }, children: [
-            /* @__PURE__ */ o(Oi, { size: 30, color: "var(--accent)" }),
-            /* @__PURE__ */ o("div", { style: { marginTop: 8, fontWeight: 600 }, children: de ? n("正在加载课程...", "Loading course...") : n("选择或新建一门教学课程", "Select or create a course") })
+            /* @__PURE__ */ o(zi, { size: 30, color: "var(--accent)" }),
+            /* @__PURE__ */ o("div", { style: { marginTop: 8, fontWeight: 600 }, children: ue ? n("正在加载课程...", "Loading course...") : n("选择或新建一门教学课程", "Select or create a course") })
           ] })
         ] }),
-        se && b && r && /* @__PURE__ */ o("div", { className: "modal-backdrop", onClick: () => f(!1), children: /* @__PURE__ */ c(
+        Le && w && r && /* @__PURE__ */ o("div", { className: "modal-backdrop", onClick: () => f(!1), children: /* @__PURE__ */ c(
           "div",
           {
             className: "modal-card teach-perf-modal",
             onClick: (i) => i.stopPropagation(),
             role: "dialog",
             "aria-modal": "true",
-            "aria-label": qi ? n("AI 导师学情掌控与评价", "AI Tutor Mastery & Evaluation") : n("教师/助教评估看板", "Instructor / TA Evaluation Board"),
+            "aria-label": Ni ? n("AI 导师学情掌控与评价", "AI Tutor Mastery & Evaluation") : n("教师/助教评估看板", "Instructor / TA Evaluation Board"),
             children: [
               /* @__PURE__ */ c("div", { className: "modal-head", children: [
                 /* @__PURE__ */ c("div", { style: { display: "flex", alignItems: "center", gap: 8, minWidth: 0, flexWrap: "wrap" }, children: [
-                  /* @__PURE__ */ o(li, { size: 18, color: "var(--accent)" }),
-                  /* @__PURE__ */ o("span", { className: "modal-title", children: qi ? n("AI 导师学情掌控与评价", "AI Tutor Mastery & Evaluation") : n("教师/助教评估看板", "Instructor / TA Evaluation Board") }),
+                  /* @__PURE__ */ o(ui, { size: 18, color: "var(--accent)" }),
+                  /* @__PURE__ */ o("span", { className: "modal-title", children: Ni ? n("AI 导师学情掌控与评价", "AI Tutor Mastery & Evaluation") : n("教师/助教评估看板", "Instructor / TA Evaluation Board") }),
                   /* @__PURE__ */ o("span", { className: "badge mono", style: { fontSize: 11 }, children: r.course.title })
                 ] }),
-                /* @__PURE__ */ o("button", { type: "button", className: "btn btn-icon", onClick: () => f(!1), "aria-label": n("关闭", "Close"), children: /* @__PURE__ */ o(ke, { size: 16 }) })
+                /* @__PURE__ */ o("button", { type: "button", className: "btn btn-icon", onClick: () => f(!1), "aria-label": n("关闭", "Close"), children: /* @__PURE__ */ o(Pe, { size: 16 }) })
               ] }),
               /* @__PURE__ */ c("div", { className: "teach-perf-body", children: [
                 /* @__PURE__ */ c("div", { className: "teach-perf-metrics", children: [
                   /* @__PURE__ */ c("div", { className: "teach-perf-metric-card", children: [
                     /* @__PURE__ */ o("span", { className: "teach-perf-metric-label", children: n("综合掌握度", "Overall Mastery") }),
                     /* @__PURE__ */ o("div", { style: { display: "flex", alignItems: "baseline", gap: 6 }, children: /* @__PURE__ */ c("strong", { className: "teach-perf-metric-val", style: { color: "var(--ok)" }, children: [
-                      Math.round(b.overall_mastery || 0),
+                      Math.round(w.overall_mastery || 0),
                       "%"
                     ] }) }),
                     /* @__PURE__ */ o("div", { className: "teach-perf-bar-track", children: /* @__PURE__ */ o(
                       "div",
                       {
                         className: "teach-perf-bar-fill",
-                        style: { width: `${Math.min(100, Math.max(0, Math.round(b.overall_mastery || 0)))}%` }
+                        style: { width: `${Math.min(100, Math.max(0, Math.round(w.overall_mastery || 0)))}%` }
                       }
                     ) })
                   ] }),
                   /* @__PURE__ */ c("div", { className: "teach-perf-metric-card", children: [
                     /* @__PURE__ */ o("span", { className: "teach-perf-metric-label", children: n("理解层次", "Understanding Level") }),
-                    /* @__PURE__ */ o("strong", { className: "teach-perf-metric-val", children: cc(b.understanding_level || "solid") })
+                    /* @__PURE__ */ o("strong", { className: "teach-perf-metric-val", children: pc(w.understanding_level || "solid") })
                   ] }),
                   /* @__PURE__ */ c("div", { className: "teach-perf-metric-card", children: [
                     /* @__PURE__ */ o("span", { className: "teach-perf-metric-label", children: n("推荐节奏", "Recommended Pacing") }),
-                    /* @__PURE__ */ o("strong", { className: "teach-perf-metric-val", children: ac(b.pacing || "steady") })
+                    /* @__PURE__ */ o("strong", { className: "teach-perf-metric-val", children: Ic(w.pacing || "steady") })
                   ] })
                 ] }),
-                b.next_focus && /* @__PURE__ */ c("div", { className: "teach-perf-focus-box", children: [
+                w.next_focus && /* @__PURE__ */ c("div", { className: "teach-perf-focus-box", children: [
                   /* @__PURE__ */ o("span", { className: "teach-perf-section-title", children: n("下步聚焦", "Next Focus") }),
-                  /* @__PURE__ */ o("div", { style: { fontSize: 13.5, fontWeight: 600, color: "var(--text)", lineHeight: 1.55 }, children: b.next_focus })
+                  /* @__PURE__ */ o("div", { style: { fontSize: 13.5, fontWeight: 600, color: "var(--text)", lineHeight: 1.55 }, children: w.next_focus })
                 ] }),
-                b.teacher_note && /* @__PURE__ */ c("div", { className: "teach-perf-section", children: [
+                w.teacher_note && /* @__PURE__ */ c("div", { className: "teach-perf-section", children: [
                   /* @__PURE__ */ o("span", { className: "teach-perf-section-title", children: n("导师评价与学情诊断", "Tutor Evaluation & Diagnosis") }),
-                  /* @__PURE__ */ o("div", { className: "teach-perf-note-box", children: /* @__PURE__ */ o(we, { content: b.teacher_note, theme: X }) })
+                  /* @__PURE__ */ o("div", { className: "teach-perf-note-box", children: /* @__PURE__ */ o(ye, { content: w.teacher_note, theme: K }) })
                 ] }),
-                ((((Ro = b.strengths) == null ? void 0 : Ro.length) || 0) > 0 || (((qo = b.weaknesses) == null ? void 0 : qo.length) || 0) > 0) && /* @__PURE__ */ c("div", { className: "teach-perf-grid-2", children: [
-                  (((_o = b.strengths) == null ? void 0 : _o.length) || 0) > 0 && /* @__PURE__ */ c("div", { className: "teach-perf-section", children: [
-                    /* @__PURE__ */ o("span", { className: "teach-perf-section-title", children: n(`优势亮点 (${b.strengths.length})`, `Strengths (${b.strengths.length})`) }),
-                    /* @__PURE__ */ o("div", { className: "teach-perf-tags", children: b.strengths.map((i, t) => /* @__PURE__ */ o("span", { className: "badge badge-ok", style: { whiteSpace: "normal", textAlign: "left", lineHeight: 1.45 }, children: i }, `st-${t}`)) })
+                ((((Oo = w.strengths) == null ? void 0 : Oo.length) || 0) > 0 || (((No = w.weaknesses) == null ? void 0 : No.length) || 0) > 0) && /* @__PURE__ */ c("div", { className: "teach-perf-grid-2", children: [
+                  (((Ho = w.strengths) == null ? void 0 : Ho.length) || 0) > 0 && /* @__PURE__ */ c("div", { className: "teach-perf-section", children: [
+                    /* @__PURE__ */ o("span", { className: "teach-perf-section-title", children: n(`优势亮点 (${w.strengths.length})`, `Strengths (${w.strengths.length})`) }),
+                    /* @__PURE__ */ o("div", { className: "teach-perf-tags", children: w.strengths.map((i, a) => /* @__PURE__ */ o("span", { className: "badge badge-ok", style: { whiteSpace: "normal", textAlign: "left", lineHeight: 1.45 }, children: i }, `st-${a}`)) })
                   ] }),
-                  (((No = b.weaknesses) == null ? void 0 : No.length) || 0) > 0 && /* @__PURE__ */ c("div", { className: "teach-perf-section", children: [
-                    /* @__PURE__ */ o("span", { className: "teach-perf-section-title", children: n(`待攻克项 (${b.weaknesses.length})`, `To Improve (${b.weaknesses.length})`) }),
-                    /* @__PURE__ */ o("div", { className: "teach-perf-tags", children: b.weaknesses.map((i, t) => /* @__PURE__ */ o("span", { className: "badge badge-warn", style: { whiteSpace: "normal", textAlign: "left", lineHeight: 1.45 }, children: i }, `wk-${t}`)) })
+                  (((Uo = w.weaknesses) == null ? void 0 : Uo.length) || 0) > 0 && /* @__PURE__ */ c("div", { className: "teach-perf-section", children: [
+                    /* @__PURE__ */ o("span", { className: "teach-perf-section-title", children: n(`待攻克项 (${w.weaknesses.length})`, `To Improve (${w.weaknesses.length})`) }),
+                    /* @__PURE__ */ o("div", { className: "teach-perf-tags", children: w.weaknesses.map((i, a) => /* @__PURE__ */ o("span", { className: "badge badge-warn", style: { whiteSpace: "normal", textAlign: "left", lineHeight: 1.45 }, children: i }, `wk-${a}`)) })
                   ] })
                 ] }),
-                (((Oo = b.quiz_history) == null ? void 0 : Oo.length) || 0) > 0 && /* @__PURE__ */ c("div", { className: "teach-perf-section", children: [
-                  /* @__PURE__ */ o("span", { className: "teach-perf-section-title", children: n(`随堂测验记录 (${b.quiz_history.length})`, `In-Class Quiz History (${b.quiz_history.length})`) }),
-                  /* @__PURE__ */ o("div", { className: "teach-perf-quiz-list", children: [...b.quiz_history].reverse().map((i, t) => /* @__PURE__ */ c("div", { className: "teach-perf-quiz-row", children: [
+                (((zo = w.quiz_history) == null ? void 0 : zo.length) || 0) > 0 && /* @__PURE__ */ c("div", { className: "teach-perf-section", children: [
+                  /* @__PURE__ */ o("span", { className: "teach-perf-section-title", children: n(`随堂测验记录 (${w.quiz_history.length})`, `In-Class Quiz History (${w.quiz_history.length})`) }),
+                  /* @__PURE__ */ o("div", { className: "teach-perf-quiz-list", children: [...w.quiz_history].reverse().map((i, a) => /* @__PURE__ */ c("div", { className: "teach-perf-quiz-row", children: [
                     /* @__PURE__ */ c("div", { style: { minWidth: 0, flex: 1 }, children: [
                       /* @__PURE__ */ o("div", { style: { fontSize: 13, fontWeight: 600, color: "var(--text)" }, children: i.quiz_title || n("随堂测验", "In-Class Quiz") }),
                       /* @__PURE__ */ o("div", { style: { fontSize: 11.5, color: "var(--text-muted)", marginTop: 2 }, children: n(
@@ -7428,22 +7483,22 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                       i.total_score,
                       ")"
                     ] })
-                  ] }, `${i.quiz_doc_id}-${t}`)) })
+                  ] }, `${i.quiz_doc_id}-${a}`)) })
                 ] })
               ] }),
               /* @__PURE__ */ c("div", { className: "modal-actions-end", style: { marginTop: 14, flexShrink: 0 }, children: [
-                !he && /* @__PURE__ */ c(
+                !Ie && /* @__PURE__ */ c(
                   "button",
                   {
                     type: "button",
                     className: "btn btn-primary",
                     onClick: () => {
-                      f(!1), ci({
+                      f(!1), Ve({
                         prefill: n("我想结合当前表现与你沟通调整后续学习节奏和重点：", "Based on my current performance, I would like to adjust our upcoming pacing and focus: ")
                       });
                     },
                     children: [
-                      /* @__PURE__ */ o(Te, { size: 14 }),
+                      /* @__PURE__ */ o(Fe, { size: 14 }),
                       " ",
                       n("与 AI 协商调整", "Negotiate Adjustment with AI")
                     ]
@@ -7454,7 +7509,7 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
             ]
           }
         ) }),
-        Sn && r && L && /* @__PURE__ */ o("div", { className: "modal-backdrop", onClick: () => Ee(!1), children: /* @__PURE__ */ c(
+        Dn && r && L && /* @__PURE__ */ o("div", { className: "modal-backdrop", onClick: () => We(!1), children: /* @__PURE__ */ c(
           "div",
           {
             className: "modal-card",
@@ -7463,10 +7518,10 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
             children: [
               /* @__PURE__ */ c("div", { className: "modal-header", children: [
                 /* @__PURE__ */ c("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
-                  /* @__PURE__ */ o(Ui, { size: 17, color: "var(--accent)" }),
+                  /* @__PURE__ */ o(Ei, { size: 17, color: "var(--accent)" }),
                   /* @__PURE__ */ o("span", { className: "modal-title", children: n("向总控规划智能体汇报本讲情况", "Report Lesson Status to Coordinator Agent") })
                 ] }),
-                /* @__PURE__ */ o("button", { type: "button", className: "btn btn-icon", onClick: () => Ee(!1), "aria-label": n("关闭", "Close"), children: /* @__PURE__ */ o(ke, { size: 16 }) })
+                /* @__PURE__ */ o("button", { type: "button", className: "btn btn-icon", onClick: () => We(!1), "aria-label": n("关闭", "Close"), children: /* @__PURE__ */ o(Pe, { size: 16 }) })
               ] }),
               /* @__PURE__ */ c("div", { style: { fontSize: 12.5, color: "var(--text-muted)" }, children: [
                 n("当前讲次：", "Current Lesson: "),
@@ -7480,12 +7535,12 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                 /* @__PURE__ */ c("div", { children: [
                   /* @__PURE__ */ o("label", { className: "field-label", children: n("掌握状态判断", "Mastery Status") }),
                   /* @__PURE__ */ c(
-                    B,
+                    D,
                     {
                       className: "select",
                       sheetTitle: n("选择当前讲次状态", "Select Lesson Status"),
-                      value: mo,
-                      onChange: (i) => fo(i.target.value),
+                      value: bo,
+                      onChange: (i) => wo(i.target.value),
                       children: [
                         /* @__PURE__ */ o("option", { value: "pending", children: n("待学习 (pending)", "Pending (pending)") }),
                         /* @__PURE__ */ o("option", { value: "in_progress", children: n("学习中 (in_progress)", "In Progress (in_progress)") }),
@@ -7503,8 +7558,8 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                       type: "number",
                       min: 0,
                       max: 100,
-                      value: So,
-                      onChange: (i) => bo(Math.max(0, Math.min(100, Number(i.target.value) || 0)))
+                      value: ko,
+                      onChange: (i) => yo(Math.max(0, Math.min(100, Number(i.target.value) || 0)))
                     }
                   )
                 ] })
@@ -7516,8 +7571,8 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                   {
                     className: "input",
                     rows: 3,
-                    value: xi,
-                    onChange: (i) => wo(i.target.value),
+                    value: qi,
+                    onChange: (i) => Po(i.target.value),
                     placeholder: n("描述已完成内容、遇到的重难点卡点或解题困惑…", "Describe completed topics, key bottlenecks, or problem-solving questions…")
                   }
                 )
@@ -7528,38 +7583,38 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                   "input",
                   {
                     className: "input",
-                    value: ko,
-                    onChange: (i) => yo(i.target.value),
+                    value: vo,
+                    onChange: (i) => Ao(i.target.value),
                     placeholder: n("例如：希望下一讲拆细一点、增加同类证明例题", "e.g., Break down next lecture further, add similar proof examples")
                   }
                 )
               ] }),
               /* @__PURE__ */ c("div", { className: "modal-actions-end", children: [
-                /* @__PURE__ */ o("button", { type: "button", className: "btn", onClick: () => Ee(!1), children: n("取消", "Cancel") }),
+                /* @__PURE__ */ o("button", { type: "button", className: "btn", onClick: () => We(!1), children: n("取消", "Cancel") }),
                 /* @__PURE__ */ c(
                   "button",
                   {
                     type: "button",
                     className: "btn btn-primary",
-                    disabled: Po || !xi.trim(),
+                    disabled: Bo || !qi.trim(),
                     onClick: async () => {
-                      vo(!0);
+                      Do(!0);
                       try {
                         await y.reportTeachingToCoordinator(r.course.id, {
                           lesson_id: L.id,
-                          status: mo,
-                          grasp_score: So,
-                          summary: xi.trim(),
-                          suggested_plan_adjust: ko.trim()
-                        }), Ee(!1), await T(r.course.id), g.toast(n("已向总控规划智能体汇报并存档至课程汇报集", "Reported to Coordinator Agent and archived in course reports"), "success");
+                          status: bo,
+                          grasp_score: ko,
+                          summary: qi.trim(),
+                          suggested_plan_adjust: vo.trim()
+                        }), We(!1), await x(r.course.id), C.toast(n("已向总控规划智能体汇报并存档至课程汇报集", "Reported to Coordinator Agent and archived in course reports"), "success");
                       } catch (i) {
-                        g.toast((i == null ? void 0 : i.message) || n("汇报失败", "Report failed"), "error");
+                        C.toast((i == null ? void 0 : i.message) || n("汇报失败", "Report failed"), "error");
                       } finally {
-                        vo(!1);
+                        Do(!1);
                       }
                     },
                     children: [
-                      Po ? /* @__PURE__ */ o(Hi, { size: 14, className: "logos-spin" }) : /* @__PURE__ */ o(Ei, { size: 14 }),
+                      Bo ? /* @__PURE__ */ o(Gi, { size: 14, className: "logos-spin" }) : /* @__PURE__ */ o(Vi, { size: 14 }),
                       n("发送汇报至总控", "Send Report to Coordinator")
                     ]
                   }
@@ -7568,7 +7623,7 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
             ]
           }
         ) }),
-        v && r && /* @__PURE__ */ o("div", { className: "modal-backdrop", onClick: () => q(null), children: /* @__PURE__ */ c(
+        A && r && /* @__PURE__ */ o("div", { className: "modal-backdrop", onClick: () => _(null), children: /* @__PURE__ */ c(
           "div",
           {
             className: "modal-card",
@@ -7577,8 +7632,8 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
             children: [
               /* @__PURE__ */ c("div", { className: "modal-header", children: [
                 /* @__PURE__ */ c("div", { style: { display: "flex", alignItems: "center", gap: 8, minWidth: 0 }, children: [
-                  /* @__PURE__ */ o(di, { size: 17, color: "var(--accent)" }),
-                  /* @__PURE__ */ o("span", { className: "modal-title", children: v.id ? v.title || n("课程文档", "Course Document") : n("新建课程内部文档", "New Internal Course Document") })
+                  /* @__PURE__ */ o(Li, { size: 17, color: "var(--accent)" }),
+                  /* @__PURE__ */ o("span", { className: "modal-title", children: A.id ? A.title || n("课程文档", "Course Document") : n("新建课程内部文档", "New Internal Course Document") })
                 ] }),
                 /* @__PURE__ */ c("div", { style: { display: "flex", gap: 6 }, children: [
                   /* @__PURE__ */ o(
@@ -7586,51 +7641,51 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                     {
                       type: "button",
                       className: "btn btn-sm",
-                      onClick: () => q((i) => i && { ...i, mode: i.mode === "preview" ? "edit" : "preview" }),
-                      children: v.mode === "preview" ? /* @__PURE__ */ c(ee, { children: [
-                        /* @__PURE__ */ o(Rn, { size: 12 }),
+                      onClick: () => _((i) => i && { ...i, mode: i.mode === "preview" ? "edit" : "preview" }),
+                      children: A.mode === "preview" ? /* @__PURE__ */ c(ie, { children: [
+                        /* @__PURE__ */ o(Gn, { size: 12 }),
                         " ",
                         n("编辑", "Edit")
-                      ] }) : /* @__PURE__ */ c(ee, { children: [
-                        /* @__PURE__ */ o(Vo, { size: 12 }),
+                      ] }) : /* @__PURE__ */ c(ie, { children: [
+                        /* @__PURE__ */ o(Ko, { size: 12 }),
                         " ",
                         n("预览", "Preview")
                       ] })
                     }
                   ),
-                  /* @__PURE__ */ o("button", { type: "button", className: "btn btn-icon", onClick: () => q(null), "aria-label": n("关闭", "Close"), children: /* @__PURE__ */ o(ke, { size: 16 }) })
+                  /* @__PURE__ */ o("button", { type: "button", className: "btn btn-icon", onClick: () => _(null), "aria-label": n("关闭", "Close"), children: /* @__PURE__ */ o(Pe, { size: 16 }) })
                 ] })
               ] }),
-              v.mode === "edit" ? /* @__PURE__ */ c("div", { style: { display: "flex", flexDirection: "column", gap: 8, flex: 1, minHeight: 0, overflowY: "auto" }, children: [
+              A.mode === "edit" ? /* @__PURE__ */ c("div", { style: { display: "flex", flexDirection: "column", gap: 8, flex: 1, minHeight: 0, overflowY: "auto" }, children: [
                 /* @__PURE__ */ c("div", { className: "form-grid-2", children: [
                   /* @__PURE__ */ o(
                     "input",
                     {
                       className: "input",
-                      value: v.title,
-                      onChange: (i) => q((t) => t && { ...t, title: i.target.value }),
+                      value: A.title,
+                      onChange: (i) => _((a) => a && { ...a, title: i.target.value }),
                       placeholder: n("文档标题 *", "Document title *")
                     }
                   ),
                   /* @__PURE__ */ o(
-                    B,
+                    D,
                     {
                       className: "select",
                       sheetTitle: n("所属课程书籍", "Course Book"),
-                      value: v.book_id,
-                      onChange: (i) => q((t) => t && { ...t, book_id: i.target.value }),
-                      children: Be.map((i) => /* @__PURE__ */ o("option", { value: i.id, children: i.title }, i.id))
+                      value: A.book_id,
+                      onChange: (i) => _((a) => a && { ...a, book_id: i.target.value }),
+                      children: Te.map((i) => /* @__PURE__ */ o("option", { value: i.id, children: i.title }, i.id))
                     }
                   )
                 ] }),
                 /* @__PURE__ */ c("div", { className: "form-grid-2", children: [
                   /* @__PURE__ */ c(
-                    B,
+                    D,
                     {
                       className: "select",
                       sheetTitle: n("文档类型", "Document Type"),
-                      value: v.doc_kind,
-                      onChange: (i) => q((t) => t && { ...t, doc_kind: i.target.value }),
+                      value: A.doc_kind,
+                      onChange: (i) => _((a) => a && { ...a, doc_kind: i.target.value }),
                       children: [
                         /* @__PURE__ */ o("option", { value: "lecture", children: n("讲义 (lecture)", "Lecture (lecture)") }),
                         /* @__PURE__ */ o("option", { value: "exercise", children: n("练习 (exercise)", "Exercise (exercise)") }),
@@ -7642,12 +7697,12 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                     }
                   ),
                   /* @__PURE__ */ c(
-                    B,
+                    D,
                     {
                       className: "select",
                       sheetTitle: n("关联讲次", "Linked Lesson"),
-                      value: v.lesson_id,
-                      onChange: (i) => q((t) => t && { ...t, lesson_id: i.target.value }),
+                      value: A.lesson_id,
+                      onChange: (i) => _((a) => a && { ...a, lesson_id: i.target.value }),
                       children: [
                         /* @__PURE__ */ o("option", { value: "", children: n("不限定讲次（全局）", "All Lessons (Global)") }),
                         r.lessons.map((i) => /* @__PURE__ */ c("option", { value: i.id, children: [
@@ -7665,50 +7720,50 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                     className: "input mono",
                     rows: 12,
                     style: { flex: 1, minHeight: 220 },
-                    value: v.content_md,
-                    onChange: (i) => q((t) => t && { ...t, content_md: i.target.value }),
+                    value: A.content_md,
+                    onChange: (i) => _((a) => a && { ...a, content_md: i.target.value }),
                     placeholder: n("支持标准 Logos Markdown + LaTeX 公式...", "Supports standard Logos Markdown + LaTeX math...")
                   }
                 ),
                 /* @__PURE__ */ c("div", { className: "modal-actions-end", children: [
-                  /* @__PURE__ */ o("button", { type: "button", className: "btn", onClick: () => q(null), children: n("关闭", "Close") }),
+                  /* @__PURE__ */ o("button", { type: "button", className: "btn", onClick: () => _(null), children: n("关闭", "Close") }),
                   /* @__PURE__ */ c(
                     "button",
                     {
                       type: "button",
                       className: "btn btn-primary",
-                      disabled: fn || !v.title.trim(),
+                      disabled: Bn || !A.title.trim(),
                       onClick: async () => {
-                        go(!0);
+                        So(!0);
                         try {
                           await y.upsertTeachingDoc(r.course.id, {
-                            id: v.id,
-                            book_id: v.book_id,
-                            lesson_id: v.lesson_id,
-                            doc_kind: v.doc_kind,
-                            title: v.title.trim(),
-                            content_md: v.content_md,
-                            summary: v.summary
-                          }), q(null), await T(r.course.id), g.toast(n("课程文档已保存（仅存课程内部）", "Course document saved (course-internal only)"), "success");
+                            id: A.id,
+                            book_id: A.book_id,
+                            lesson_id: A.lesson_id,
+                            doc_kind: A.doc_kind,
+                            title: A.title.trim(),
+                            content_md: A.content_md,
+                            summary: A.summary
+                          }), _(null), await x(r.course.id), C.toast(n("课程文档已保存（仅存课程内部）", "Course document saved (course-internal only)"), "success");
                         } catch (i) {
-                          g.toast((i == null ? void 0 : i.message) || n("保存失败", "Failed to save"), "error");
+                          C.toast((i == null ? void 0 : i.message) || n("保存失败", "Failed to save"), "error");
                         } finally {
-                          go(!1);
+                          So(!1);
                         }
                       },
                       children: [
-                        /* @__PURE__ */ o(si, { size: 14 }),
+                        /* @__PURE__ */ o(pi, { size: 14 }),
                         " ",
                         n("保存课程文档", "Save Course Document")
                       ]
                     }
                   )
                 ] })
-              ] }) : /* @__PURE__ */ o("div", { style: { flex: 1, minHeight: 0, overflowY: "auto", padding: 12, borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg-elevated)" }, children: /* @__PURE__ */ o(we, { content: v.content_md || "", theme: X }) })
+              ] }) : /* @__PURE__ */ o("div", { style: { flex: 1, minHeight: 0, overflowY: "auto", padding: 12, borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg-elevated)" }, children: /* @__PURE__ */ o(ye, { content: A.content_md || "", theme: K }) })
             ]
           }
         ) }),
-        j && /* @__PURE__ */ o("div", { className: "modal-backdrop", children: /* @__PURE__ */ c(
+        Z && /* @__PURE__ */ o("div", { className: "modal-backdrop", children: /* @__PURE__ */ c(
           "div",
           {
             className: "modal-card",
@@ -7717,24 +7772,24 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
             children: [
               /* @__PURE__ */ c("div", { className: "modal-head", children: [
                 /* @__PURE__ */ c("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
-                  /* @__PURE__ */ o(Oi, { size: 18, color: "var(--accent)" }),
+                  /* @__PURE__ */ o(zi, { size: 18, color: "var(--accent)" }),
                   /* @__PURE__ */ o("span", { className: "modal-title", children: n("新建 1 对 1 教学课程", "New 1-on-1 Teaching Course") })
                 ] }),
-                /* @__PURE__ */ o("button", { type: "button", className: "btn btn-icon", onClick: () => oe(!1), "aria-label": n("关闭", "Close"), children: /* @__PURE__ */ o(ke, { size: 16 }) })
+                /* @__PURE__ */ o("button", { type: "button", className: "btn btn-icon", onClick: () => ne(!1), "aria-label": n("关闭", "Close"), children: /* @__PURE__ */ o(Pe, { size: 16 }) })
               ] }),
-              /* @__PURE__ */ c("form", { onSubmit: bn, style: { display: "flex", flexDirection: "column", gap: 12, overflowY: "auto", paddingRight: 2 }, children: [
+              /* @__PURE__ */ c("form", { onSubmit: Mn, style: { display: "flex", flexDirection: "column", gap: 12, overflowY: "auto", paddingRight: 2 }, children: [
                 /* @__PURE__ */ c("div", { className: "form-grid-2", children: [
                   /* @__PURE__ */ c("div", { children: [
                     /* @__PURE__ */ o("label", { className: "field-label", children: n("教学模式", "Teaching Mode") }),
                     /* @__PURE__ */ c(
-                      B,
+                      D,
                       {
                         className: "select",
                         sheetTitle: n("选择教学模式", "Select Teaching Mode"),
-                        value: H,
+                        value: z,
                         onChange: (i) => {
-                          const t = i.target.value;
-                          ue(t), t === "human_to_human" && Ii <= 0 ? je(5) : t === "ai_to_human" && je(0);
+                          const a = i.target.value;
+                          he(a), a === "human_to_human" && mi <= 0 ? Qe(5) : a === "ai_to_human" && Qe(0);
                         },
                         children: [
                           /* @__PURE__ */ o("option", { value: "ai_to_human", children: n("AI 1 对 1（AI 教师全权授课与考核）", "AI 1-on-1 (AI Tutor teaches & assesses)") }),
@@ -7745,28 +7800,28 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                   ] }),
                   /* @__PURE__ */ c("div", { children: [
                     /* @__PURE__ */ o("label", { className: "field-label", children: n("难度层次", "Difficulty Level") }),
-                    /* @__PURE__ */ c(B, { className: "select", sheetTitle: n("选择难度层次", "Select Difficulty Level"), value: Xi, onChange: (i) => sn(i.target.value), children: [
+                    /* @__PURE__ */ c(D, { className: "select", sheetTitle: n("选择难度层次", "Select Difficulty Level"), value: Zi, onChange: (i) => fn(i.target.value), children: [
                       /* @__PURE__ */ o("option", { value: "零基础", children: n("零基础", "Beginner") }),
                       /* @__PURE__ */ o("option", { value: "进阶提升", children: n("进阶提升", "Intermediate") }),
                       /* @__PURE__ */ o("option", { value: "冲刺研究", children: n("冲刺研究", "Advanced") })
                     ] })
                   ] })
                 ] }),
-                H === "human_to_human" && /* @__PURE__ */ c("div", { className: "form-grid-2", children: [
+                z === "human_to_human" && /* @__PURE__ */ c("div", { className: "form-grid-2", children: [
                   /* @__PURE__ */ c("div", { children: [
                     /* @__PURE__ */ o("label", { className: "field-label", children: n("选择好友", "Select Friend") }),
                     /* @__PURE__ */ c("div", { style: { display: "flex", gap: 6 }, children: [
                       /* @__PURE__ */ c(
-                        B,
+                        D,
                         {
                           className: "select",
                           sheetTitle: n("选择教学好友", "Select Study Partner"),
-                          value: Ie,
-                          onChange: (i) => Ae(i.target.value),
+                          value: Ce,
+                          onChange: (i) => De(i.target.value),
                           style: { flex: 1 },
                           children: [
                             /* @__PURE__ */ o("option", { value: "", children: n("选择教学好友…", "Select study partner…") }),
-                            w.map((i) => /* @__PURE__ */ c("option", { value: i.friend_id, children: [
+                            k.map((i) => /* @__PURE__ */ c("option", { value: i.friend_id, children: [
                               i.remark || i.display_name,
                               " (@",
                               i.username,
@@ -7775,18 +7830,18 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                           ]
                         }
                       ),
-                      $e && /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: $e, children: n("管理", "Manage") })
+                      je && /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: je, children: n("管理", "Manage") })
                     ] })
                   ] }),
                   /* @__PURE__ */ c("div", { children: [
                     /* @__PURE__ */ o("label", { className: "field-label", children: n("我在课程中的身份", "My Role in Course") }),
                     /* @__PURE__ */ c(
-                      B,
+                      D,
                       {
                         className: "select",
                         sheetTitle: n("选择课程身份", "Select Course Role"),
-                        value: Xe,
-                        onChange: (i) => hi(i.target.value),
+                        value: Ze,
+                        onChange: (i) => Ci(i.target.value),
                         children: [
                           /* @__PURE__ */ o("option", { value: "student", children: n("学生（请好友指导）", "Student (learn from friend)") }),
                           /* @__PURE__ */ o("option", { value: "teacher", children: n("教师（辅导好友）", "Instructor (tutor friend)") })
@@ -7803,8 +7858,8 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                       {
                         className: "input",
                         required: !0,
-                        value: Ke,
-                        onChange: (i) => Wi(i.target.value),
+                        value: Je,
+                        onChange: (i) => Xi(i.target.value),
                         placeholder: n("如：矩阵分析专题精讲", "e.g., Matrix Analysis Intensive")
                       }
                     )
@@ -7815,8 +7870,8 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                       "input",
                       {
                         className: "input",
-                        value: Vi,
-                        onChange: (i) => $i(i.target.value),
+                        value: Ki,
+                        onChange: (i) => ji(i.target.value),
                         placeholder: n("如：数学 / 机器学习 / 英语", "e.g., Math / Machine Learning / English")
                       }
                     )
@@ -7826,14 +7881,14 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                   /* @__PURE__ */ c("div", { children: [
                     /* @__PURE__ */ o("label", { className: "field-label", children: n("课时数安排", "Lesson Schedule") }),
                     /* @__PURE__ */ c(
-                      B,
+                      D,
                       {
                         className: "select",
                         sheetTitle: n("选择课时数安排", "Select Lesson Count"),
-                        value: String(Ii),
-                        onChange: (i) => je(Number(i.target.value)),
+                        value: String(mi),
+                        onChange: (i) => Qe(Number(i.target.value)),
                         children: [
-                          H === "ai_to_human" && /* @__PURE__ */ o("option", { value: 0, children: n("自动（由 AI 导师自主规划最佳课时）", "Auto (planned dynamically by AI Tutor)") }),
+                          z === "ai_to_human" && /* @__PURE__ */ o("option", { value: 0, children: n("自动（由 AI 导师自主规划最佳课时）", "Auto (planned dynamically by AI Tutor)") }),
                           [2, 3, 4, 5, 6, 8, 10, 12, 16].map((i) => /* @__PURE__ */ o("option", { value: i, children: n(`${i} 讲课时`, `${i} lessons`) }, i))
                         ]
                       }
@@ -7845,8 +7900,8 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                       "input",
                       {
                         className: "input",
-                        value: Zi,
-                        onChange: (i) => Ji(i.target.value),
+                        value: Yi,
+                        onChange: (i) => eo(i.target.value),
                         placeholder: n("如：侧重推导证明与易错辨析", "e.g., Focus on proofs and common pitfalls")
                       }
                     )
@@ -7859,30 +7914,30 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                     {
                       className: "input",
                       rows: 2,
-                      value: Ki,
-                      onChange: (i) => ji(i.target.value),
+                      value: Ji,
+                      onChange: (i) => Qi(i.target.value),
                       placeholder: n("描述希望掌握的核心能力、前置基础或考核目标...", "Describe core skills, prerequisites, or assessment goals...")
                     }
                   )
                 ] }),
                 /* @__PURE__ */ c("div", { className: "msg-bubble", style: { alignSelf: "stretch", display: "flex", flexDirection: "column", gap: 10 }, children: [
-                  /* @__PURE__ */ o("strong", { style: { fontSize: 12.5 }, children: n(`引用知识库参考资料（已选 ${Ce.length} 本书 · ${pe.length} 篇文档）`, `Referenced KB Materials (${Ce.length} books · ${pe.length} docs selected)`) }),
+                  /* @__PURE__ */ o("strong", { style: { fontSize: 12.5 }, children: n(`引用知识库参考资料（已选 ${fe.length} 本书 · ${me.length} 篇文档）`, `Referenced KB Materials (${fe.length} books · ${me.length} docs selected)`) }),
                   /* @__PURE__ */ c("div", { className: "form-grid-2", children: [
                     /* @__PURE__ */ c("div", { children: [
                       /* @__PURE__ */ o("label", { className: "field-label", children: n("从云端书籍添加", "Add from Cloud Books") }),
                       /* @__PURE__ */ c(
-                        B,
+                        D,
                         {
                           className: "select",
                           sheetTitle: n("添加云端书籍作为参考", "Add Cloud Book as Reference"),
                           value: "",
                           onChange: (i) => {
-                            const t = i.target.value;
-                            t && !Ce.includes(t) && Ci((d) => [...d, t]);
+                            const a = i.target.value;
+                            a && !fe.includes(a) && Si((d) => [...d, a]);
                           },
                           children: [
-                            /* @__PURE__ */ o("option", { value: "", children: Ge.length === 0 ? n("暂无可选云端书籍", "No cloud books available") : n("选择知识库书籍添加到参考...", "Select KB book to reference...") }),
-                            Ge.filter((i) => !Ce.includes(i.id)).map((i) => /* @__PURE__ */ o("option", { value: i.id, children: i.title }, i.id))
+                            /* @__PURE__ */ o("option", { value: "", children: $e.length === 0 ? n("暂无可选云端书籍", "No cloud books available") : n("选择知识库书籍添加到参考...", "Select KB book to reference...") }),
+                            $e.filter((i) => !fe.includes(i.id)).map((i) => /* @__PURE__ */ o("option", { value: i.id, children: i.title }, i.id))
                           ]
                         }
                       )
@@ -7890,21 +7945,21 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                     /* @__PURE__ */ c("div", { children: [
                       /* @__PURE__ */ o("label", { className: "field-label", children: n("从云端文档添加", "Add from Cloud Documents") }),
                       /* @__PURE__ */ c(
-                        B,
+                        D,
                         {
                           className: "select",
                           sheetTitle: n("添加云端文档作为参考", "Add Cloud Document as Reference"),
                           value: "",
                           onChange: (i) => {
-                            const t = i.target.value;
-                            t && !pe.includes(t) && pi((d) => [...d, t]);
+                            const a = i.target.value;
+                            a && !me.includes(a) && fi((d) => [...d, a]);
                           },
                           children: [
-                            /* @__PURE__ */ o("option", { value: "", children: ai.length === 0 ? n("暂无可选云端文档", "No cloud docs available") : n("选择知识库文档添加到参考...", "Select KB doc to reference...") }),
-                            ai.filter((i) => !pe.includes(i.id)).map((i) => {
-                              const t = i.book_id ? Ge.find((d) => d.id === i.book_id) : null;
+                            /* @__PURE__ */ o("option", { value: "", children: ri.length === 0 ? n("暂无可选云端文档", "No cloud docs available") : n("选择知识库文档添加到参考...", "Select KB doc to reference...") }),
+                            ri.filter((i) => !me.includes(i.id)).map((i) => {
+                              const a = i.book_id ? $e.find((d) => d.id === i.book_id) : null;
                               return /* @__PURE__ */ c("option", { value: i.id, children: [
-                                t ? `${t.title} / ` : "",
+                                a ? `${a.title} / ` : "",
                                 i.title
                               ] }, i.id);
                             })
@@ -7913,12 +7968,12 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                       )
                     ] })
                   ] }),
-                  (Ce.length > 0 || pe.length > 0) && /* @__PURE__ */ c("div", { style: { display: "flex", flexWrap: "wrap", gap: 6 }, children: [
-                    Ce.map((i) => {
-                      const t = Ge.find((d) => d.id === i);
-                      return t ? /* @__PURE__ */ c("span", { className: "ref-picker-chip is-selected", children: [
-                        /* @__PURE__ */ o(ri, { size: 12 }),
-                        /* @__PURE__ */ o("span", { children: t.title }),
+                  (fe.length > 0 || me.length > 0) && /* @__PURE__ */ c("div", { style: { display: "flex", flexWrap: "wrap", gap: 6 }, children: [
+                    fe.map((i) => {
+                      const a = $e.find((d) => d.id === i);
+                      return a ? /* @__PURE__ */ c("span", { className: "ref-picker-chip is-selected", children: [
+                        /* @__PURE__ */ o(si, { size: 12 }),
+                        /* @__PURE__ */ o("span", { children: a.title }),
                         /* @__PURE__ */ o(
                           "button",
                           {
@@ -7926,17 +7981,17 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                             className: "btn-icon",
                             style: { padding: 0, width: 16, height: 16 },
                             "aria-label": n("移除参考书籍", "Remove reference book"),
-                            onClick: () => Ci((d) => d.filter((h) => h !== i)),
-                            children: /* @__PURE__ */ o(ke, { size: 11 })
+                            onClick: () => Si((d) => d.filter((h) => h !== i)),
+                            children: /* @__PURE__ */ o(Pe, { size: 11 })
                           }
                         )
                       ] }, `sel_b_${i}`) : null;
                     }),
-                    pe.map((i) => {
-                      const t = ai.find((d) => d.id === i);
-                      return t ? /* @__PURE__ */ c("span", { className: "ref-picker-chip is-selected", children: [
-                        /* @__PURE__ */ o(di, { size: 12 }),
-                        /* @__PURE__ */ o("span", { children: t.title }),
+                    me.map((i) => {
+                      const a = ri.find((d) => d.id === i);
+                      return a ? /* @__PURE__ */ c("span", { className: "ref-picker-chip is-selected", children: [
+                        /* @__PURE__ */ o(Li, { size: 12 }),
+                        /* @__PURE__ */ o("span", { children: a.title }),
                         /* @__PURE__ */ o(
                           "button",
                           {
@@ -7944,8 +7999,8 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                             className: "btn-icon",
                             style: { padding: 0, width: 16, height: 16 },
                             "aria-label": n("移除参考文档", "Remove reference document"),
-                            onClick: () => pi((d) => d.filter((h) => h !== i)),
-                            children: /* @__PURE__ */ o(ke, { size: 11 })
+                            onClick: () => fi((d) => d.filter((h) => h !== i)),
+                            children: /* @__PURE__ */ o(Pe, { size: 11 })
                           }
                         )
                       ] }, `sel_d_${i}`) : null;
@@ -7957,17 +8012,17 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
                     "input",
                     {
                       type: "checkbox",
-                      checked: gi,
-                      onChange: (i) => un(i.target.checked)
+                      checked: bi,
+                      onChange: (i) => Sn(i.target.checked)
                     }
                   ),
                   /* @__PURE__ */ o("span", { children: n("创建后立即自动根据课程信息与参考资料生成大纲、课时编排与教案", "Auto-generate syllabus, schedule & lesson plans right after creation") })
                 ] }),
                 /* @__PURE__ */ c("div", { className: "modal-actions-end", children: [
-                  /* @__PURE__ */ o("button", { type: "button", className: "btn", onClick: () => oe(!1), children: n("取消", "Cancel") }),
-                  /* @__PURE__ */ c("button", { type: "submit", className: "btn btn-primary", disabled: mi || !Ke.trim(), children: [
-                    mi ? /* @__PURE__ */ o(Hi, { size: 14, className: "spin" }) : /* @__PURE__ */ o(Me, { size: 14 }),
-                    mi ? n("创建中...", "Creating...") : n("创建教学课程", "Create Course")
+                  /* @__PURE__ */ o("button", { type: "button", className: "btn", onClick: () => ne(!1), children: n("取消", "Cancel") }),
+                  /* @__PURE__ */ c("button", { type: "submit", className: "btn btn-primary", disabled: wi || !Je.trim(), children: [
+                    wi ? /* @__PURE__ */ o(Gi, { size: 14, className: "spin" }) : /* @__PURE__ */ o(xe, { size: 14 }),
+                    wi ? n("创建中...", "Creating...") : n("创建教学课程", "Create Course")
                   ] })
                 ] })
               ] })
@@ -7979,5 +8034,5 @@ const oc = ((rn = globalThis.__LOGOS_HOST__) == null ? void 0 : rn["src/componen
   );
 };
 export {
-  rc as default
+  Cc as default
 };

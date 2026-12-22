@@ -1158,6 +1158,299 @@ def _synthesize_flowchart(ocr_boxes: list[dict[str, Any]], shapes: dict[str, Any
     return "\n".join(lines)
 
 
+def _has_real_transparency(im) -> bool:
+    if im.mode not in ("RGBA", "LA") and "transparency" not in im.info:
+        return False
+    rgba = im.convert("RGBA")
+    alpha = rgba.getchannel("A")
+    lo, _ = alpha.getextrema()
+    return lo < 245
+
+
+def _load_rgb_on_white(im):
+    from PIL import Image
+
+    if _has_real_transparency(im):
+        rgba = im.convert("RGBA")
+        bg = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+        return Image.alpha_composite(bg, rgba).convert("RGB")
+    return im.convert("RGB")
+
+
+def _compute_image_metrics(rgb_arr, ocr_boxes: list[dict[str, Any]], shapes: dict[str, Any], orig_w: int, orig_h: int) -> dict[str, Any]:
+    """Compute lightweight CV metrics to distinguish crisp vector/technical diagrams from photos, text screenshots, QR codes, etc."""
+    import cv2
+    import numpy as np
+
+    h, w = rgb_arr.shape[:2]
+    # Downsample large images for fast, consistent feature statistics
+    max_side = 512
+    if max(w, h) > max_side:
+        scale_ds = max_side / float(max(w, h))
+        ds = cv2.resize(rgb_arr, (max(1, int(w * scale_ds)), max(1, int(h * scale_ds))), interpolation=cv2.INTER_AREA)
+    else:
+        ds = rgb_arr
+    ds_f = ds.astype(np.float32)
+    dh, dw = ds.shape[:2]
+
+    # Luminance & canvas uniformity (fraction of near-white or near-black background)
+    lum = ds_f.mean(axis=2)
+    white_ratio = float((lum > 225.0).mean())
+    black_ratio = float((lum < 45.0).mean())
+    uniform_bg_ratio = max(white_ratio, black_ratio)
+    is_dark_bg = black_ratio > white_ratio
+    bg_mask = (lum < 45.0) if is_dark_bg else (lum > 225.0)
+    fg_mask = ~bg_mask
+    fg_ratio = float(fg_mask.mean())
+
+    # HSV saturation & Hasler-Susstrunk colorfulness
+    hsv = cv2.cvtColor(ds, cv2.COLOR_RGB2HSV)
+    sat = hsv[:, :, 1].astype(np.float32) / 255.0
+    sat_high_ratio = float((sat > 0.28).mean())
+    sat_fg_ratio = float((sat[fg_mask] > 0.28).mean()) if np.any(fg_mask) else 0.0
+
+    rg = ds_f[:, :, 0] - ds_f[:, :, 1]
+    yb = 0.5 * (ds_f[:, :, 0] + ds_f[:, :, 1]) - ds_f[:, :, 2]
+    colorfulness = float(
+        math.hypot(float(np.std(rg)), float(np.std(yb)))
+        + 0.3 * math.hypot(float(np.mean(rg)), float(np.mean(yb)))
+    )
+
+    # Quantized palette diversity (16x16x16 = 4096 bins) — photos/gradients/heatmaps explode in occupied bins
+    q = (ds // 16).astype(np.int32)
+    codes = (q[:, :, 0] << 8) | (q[:, :, 1] << 4) | q[:, :, 2]
+    unique_bins = int(np.unique(codes).size)
+    fg_codes = codes[fg_mask]
+    fg_unique_bins = int(np.unique(fg_codes).size) if fg_codes.size > 0 else 0
+
+    # Continuous-tone / smooth shading ratio (pixels neither near-bg nor crisp dark/light ink nor flat color)
+    gray_ds = cv2.cvtColor(ds, cv2.COLOR_RGB2GRAY).astype(np.float32)
+    mid_tone_ratio = float(((gray_ds > 55.0) & (gray_ds < 205.0)).mean())
+    gx = cv2.Sobel(gray_ds, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(gray_ds, cv2.CV_32F, 0, 1, ksize=3)
+    grad_mag = np.hypot(gx, gy)
+    # Natural images have broad medium-strength gradients; vector diagrams have mostly 0 or sharp edges
+    soft_grad_ratio = float(((grad_mag > 12.0) & (grad_mag < 95.0)).mean())
+    soft_grad_fg_ratio = float(((grad_mag[fg_mask] > 12.0) & (grad_mag[fg_mask] < 95.0)).mean()) if np.any(fg_mask) else 0.0
+
+    # Color entropy (luminance 32-bin histogram)
+    hist, _ = np.histogram(gray_ds, bins=32, range=(0, 256))
+    probs = hist[hist > 0].astype(np.float64) / max(1.0, float(gray_ds.size))
+    lum_entropy = float(-np.sum(probs * np.log2(probs)))
+
+    # High-frequency alternating B/W transition density (catches QR codes / barcodes at any module width)
+    bw = (gray_ds < 140.0).astype(np.uint8)
+    h_trans = float((bw[:, 1:] != bw[:, :-1]).mean()) if dw > 1 else 0.0
+    v_trans = float((bw[1:, :] != bw[:-1, :]).mean()) if dh > 1 else 0.0
+    bw_trans_avg = 0.5 * (h_trans + v_trans)
+    row_trans_avg = float((bw[:, 1:] != bw[:, :-1]).sum(axis=1).mean()) if dw > 1 else 0.0
+    col_trans_avg = float((bw[1:, :] != bw[:-1, :]).sum(axis=0).mean()) if dh > 1 else 0.0
+    max_axis_trans = max(row_trans_avg, col_trans_avg)
+    is_qr_detected = False
+    try:
+        qr_det = cv2.QRCodeDetector()
+        ok_qr, pts_qr = qr_det.detect(cv2.cvtColor(rgb_arr, cv2.COLOR_RGB2GRAY))
+        is_qr_detected = bool(ok_qr and pts_qr is not None)
+    except Exception:
+        is_qr_detected = False
+
+    # OCR text density metrics (catches dense text screenshots, tables, book pages, slides)
+    total_chars = sum(len(re.sub(r"\s+", "", b["text"])) for b in ocr_boxes)
+    ocr_box_count = len(ocr_boxes)
+    ocr_area_sum = 0.0
+    long_line_boxes = 0
+    for b in ocr_boxes:
+        bw_box = max(0.0, float(b["x2"]) - float(b["x1"]))
+        bh_box = max(0.0, float(b["y2"]) - float(b["y1"]))
+        ocr_area_sum += bw_box * bh_box
+        if len(b["text"].strip()) >= 22:
+            long_line_boxes += 1
+    ocr_area_ratio = ocr_area_sum / max(1.0, float(shapes["width"] * shapes["height"]))
+    avg_ocr_len = (total_chars / float(ocr_box_count)) if ocr_box_count > 0 else 0.0
+
+    # Aspect ratio
+    aspect = float(orig_w) / max(1.0, float(orig_h))
+
+    return {
+        "orig_w": orig_w,
+        "orig_h": orig_h,
+        "aspect": round(aspect, 3),
+        "uniform_bg_ratio": round(uniform_bg_ratio, 3),
+        "fg_ratio": round(fg_ratio, 3),
+        "sat_high_ratio": round(sat_high_ratio, 3),
+        "sat_fg_ratio": round(sat_fg_ratio, 3),
+        "colorfulness": round(colorfulness, 2),
+        "unique_bins": unique_bins,
+        "fg_unique_bins": fg_unique_bins,
+        "mid_tone_ratio": round(mid_tone_ratio, 3),
+        "soft_grad_ratio": round(soft_grad_ratio, 3),
+        "soft_grad_fg_ratio": round(soft_grad_fg_ratio, 3),
+        "lum_entropy": round(lum_entropy, 3),
+        "bw_trans_avg": round(bw_trans_avg, 3),
+        "max_axis_trans": round(max_axis_trans, 2),
+        "is_qr_detected": is_qr_detected,
+        "total_chars": total_chars,
+        "ocr_box_count": ocr_box_count,
+        "long_line_boxes": long_line_boxes,
+        "ocr_area_ratio": round(ocr_area_ratio, 3),
+        "avg_ocr_len": round(avg_ocr_len, 2),
+    }
+
+
+def _evaluate_diagram_suitability(
+    rgb_arr,
+    ocr_boxes: list[dict[str, Any]],
+    shapes: dict[str, Any],
+    engine: str,
+    orig_w: int,
+    orig_h: int,
+    used_template_fallback: bool,
+    domain_evidence: dict[str, Any],
+) -> dict[str, Any]:
+    """
+    Determine whether an image is genuinely suitable to be converted into Logos vector/DSL diagram code.
+    Returns {suitable, confidence, skip_reason, metrics}.
+    When unsuitable, document conversion MUST preserve the original image verbatim.
+    """
+    m = _compute_image_metrics(rgb_arr, ocr_boxes, shapes, orig_w, orig_h)
+    rects = shapes["rects"]
+    circles = shapes["circles"]
+    lines = shapes["lines"]
+    polygons = shapes["polygons"]
+    axes = shapes["axes"]
+    min_dim = float(min(shapes["width"], shapes["height"]))
+    small_circles = [c for c in circles if c["r"] <= max(28.0, min_dim * 0.08)]
+    large_circles = [c for c in circles if c["r"] > max(32.0, min_dim * 0.09)]
+    shape_hits = len(rects) + len(circles) + (len(lines) // 3)
+
+    def _reject(reason: str, conf: float = 0.20) -> dict[str, Any]:
+        return {"suitable": False, "confidence": round(conf, 2), "skip_reason": reason, "metrics": m}
+
+    # 1. Size & aspect ratio guardrails (tiny icons, decorative dividers, wide banners)
+    if orig_w < 90 or orig_h < 70:
+        return _reject("too_small", 0.10)
+    if m["aspect"] > 5.5 or m["aspect"] < 0.18:
+        return _reject("extreme_aspect_ratio", 0.12)
+
+    # 2. Blank or over-inked solid block
+    if m["fg_ratio"] < 0.005:
+        return _reject("blank_or_sparse", 0.08)
+    if m["fg_ratio"] > 0.72 and m["uniform_bg_ratio"] < 0.28:
+        return _reject("non_uniform_background", 0.12)
+
+    # 3. Natural photographs / shaded illustrations / medical scans / microscopy / heatmaps
+    if m["uniform_bg_ratio"] < 0.48:
+        return _reject("photo_or_non_uniform_bg", 0.15)
+    if m["colorfulness"] >= 46.0 and m["fg_unique_bins"] >= 48:
+        return _reject("color_rich_image_or_photo", 0.16)
+    if m["unique_bins"] >= 95 and m["soft_grad_ratio"] >= 0.10:
+        return _reject("continuous_tone_photo_or_render", 0.15)
+    if m["fg_unique_bins"] >= 110:
+        return _reject("complex_color_palette", 0.18)
+    # Grayscale or cutout photo on a pure white/black background (e.g. X-ray, organ photo, product shot, shaded 3D render)
+    if m["fg_ratio"] >= 0.08 and m["soft_grad_fg_ratio"] >= 0.48 and m["unique_bins"] >= 28:
+        return _reject("shaded_illustration_or_cutout_photo", 0.18)
+    if m["mid_tone_ratio"] >= 0.28 and m["lum_entropy"] >= 3.2 and shape_hits < 4:
+        return _reject("high_midtone_photo_or_scan", 0.18)
+    if m["sat_fg_ratio"] >= 0.60 and m["fg_unique_bins"] >= 35 and shape_hits < 3:
+        return _reject("colorful_illustration_or_artwork", 0.20)
+
+    # 4. QR code / barcode / dense texture guard (scale-invariant)
+    if m.get("is_qr_detected"):
+        return _reject("barcode_qr_or_dense_texture", 0.08)
+    if m["bw_trans_avg"] >= 0.085 and m["ocr_box_count"] <= 2:
+        return _reject("barcode_qr_or_dense_texture", 0.12)
+    if m["bw_trans_avg"] >= 0.14:
+        return _reject("barcode_qr_or_dense_texture", 0.10)
+    if m["fg_ratio"] >= 0.18 and m.get("max_axis_trans", 0.0) >= 8.0 and m["ocr_box_count"] <= 2:
+        return _reject("barcode_qr_or_dense_texture", 0.12)
+    if m["fg_ratio"] >= 0.22 and len(rects) >= 10 and m["ocr_box_count"] == 0:
+        return _reject("barcode_qr_or_dense_texture", 0.14)
+
+    # 5. Dense prose / slide / document / table screenshot guard
+    if m["long_line_boxes"] >= 2 and shape_hits < 4:
+        return _reject("dense_text_screenshot", 0.18)
+    if m["total_chars"] >= 110 and len(rects) < 3 and not domain_evidence.get("has_explicit_ctrl_or_circuit"):
+        return _reject("dense_text_screenshot", 0.20)
+    if m["ocr_box_count"] >= 8 and m["avg_ocr_len"] >= 16 and len(rects) < 3:
+        return _reject("text_document_or_table", 0.22)
+    if m["ocr_area_ratio"] >= 0.24 and len(rects) <= 1 and len(small_circles) <= 1 and not axes.get("horizontal"):
+        return _reject("text_heavy_image", 0.22)
+
+    # 6. Never replace a real figure with a hardcoded placeholder/template DSL
+    if used_template_fallback:
+        return _reject("template_fallback_only", 0.25)
+
+    # 7. Per-engine positive structural verification (must genuinely match Logos DSL semantics)
+    score = 0.40
+    if m["uniform_bg_ratio"] >= 0.72:
+        score += 0.14
+    elif m["uniform_bg_ratio"] >= 0.56:
+        score += 0.08
+    if m["unique_bins"] <= 24:
+        score += 0.10
+    elif m["unique_bins"] <= 55:
+        score += 0.04
+
+    if engine == "sfg":
+        has_struct = (domain_evidence.get("ctrl_tokens", 0) >= 2 and (len(small_circles) >= 2 or len(lines) >= 2)) or len(small_circles) >= 4
+        if not has_struct:
+            return _reject("insufficient_sfg_structure", 0.30)
+        score += 0.22 + min(0.10, 0.03 * len(small_circles))
+    elif engine == "block":
+        has_struct = (
+            (len(rects) >= 2 and (len(small_circles) >= 1 or domain_evidence.get("ctrl_tokens", 0) >= 1 or len(lines) >= 2))
+            or (len(rects) >= 1 and len(small_circles) >= 1 and domain_evidence.get("ctrl_tokens", 0) >= 2)
+        )
+        if not has_struct:
+            return _reject("insufficient_block_structure", 0.30)
+        score += 0.22 + min(0.10, 0.03 * len(rects))
+    elif engine == "mechanics":
+        if not domain_evidence.get("is_circuit_real"):
+            return _reject("specialized_mechanics_not_supported", 0.28)
+        has_circuit = (
+            (len(domain_evidence.get("inline_resistors", [])) >= 1 and len(domain_evidence.get("hollow_terminals", [])) >= 1)
+            or (len(domain_evidence.get("hollow_terminals", [])) >= 2 and len(lines) >= 2)
+            or (domain_evidence.get("circuit_tokens", 0) >= 2 and (len(rects) >= 1 or len(circles) >= 1) and len(lines) >= 2)
+            or bool(domain_evidence.get("is_opamp"))
+        )
+        if not has_circuit:
+            return _reject("insufficient_circuit_structure", 0.30)
+        score += 0.24
+    elif engine == "geometry":
+        has_geom = (len(polygons) >= 1 or len(large_circles) >= 1) and domain_evidence.get("single_pts", 0) >= 2
+        if not has_geom:
+            return _reject("insufficient_geometry_structure", 0.28)
+        score += 0.22
+    elif engine == "mathplot":
+        has_plot = bool(axes.get("horizontal") and axes.get("vertical") and domain_evidence.get("has_explicit_math_expr"))
+        if not has_plot:
+            return _reject("mathplot_missing_explicit_equation", 0.30)
+        score += 0.24
+    elif engine in ("mermaid", "d2"):
+        # Require genuinely drawn boxes with text labels inside — never turn bare OCR lines into a flowchart
+        labeled_rects = [r for r in rects if r.get("label")]
+        if len(labeled_rects) < 2 or len(lines) < 1:
+            return _reject("insufficient_flowchart_boxes", 0.26)
+        if len(labeled_rects) < 3 and len(lines) < 2:
+            return _reject("insufficient_flowchart_edges", 0.34)
+        score += 0.20 + min(0.10, 0.03 * len(labeled_rects))
+    elif engine == "chemistry":
+        # Chemistry synthesis currently uses a fixed apparatus template — preserve original textbook figures!
+        return _reject("specialized_chemistry_not_supported", 0.24)
+    else:
+        return _reject("unsupported_auto_engine", 0.25)
+
+    # Penalize images with many loose unmatched OCR words (often complex infographics/annotated photos)
+    if m["ocr_box_count"] >= 14 and len(rects) <= 2 and engine in ("mermaid", "d2", "block"):
+        score -= 0.16
+
+    final_conf = round(max(0.05, min(0.96, score)), 2)
+    if final_conf < 0.62:
+        return _reject("low_diagram_confidence", final_conf)
+    return {"suitable": True, "confidence": final_conf, "skip_reason": "", "metrics": m}
+
+
 def convert_image_to_diagram(
     image_path: str | Path,
     target_engine: str = "auto",
@@ -1165,7 +1458,7 @@ def convert_image_to_diagram(
 ) -> dict[str, Any]:
     """
     Analyze a scientific/engineering figure and return synthesized Logos DSL code
-    alongside detected OCR boxes and geometric primitives.
+    alongside detected OCR boxes, geometric primitives, and suitability judgment.
     """
     from PIL import Image, ImageOps
     import numpy as np
@@ -1176,7 +1469,7 @@ def convert_image_to_diagram(
         raise FileNotFoundError(f"图像文件不存在: {src_path}")
 
     with Image.open(src_path) as im:
-        rgb = im.convert("RGB")
+        rgb = _load_rgb_on_white(im)
         orig_w, orig_h = rgb.size
         scale = 1.0
         pad = 20
@@ -1184,6 +1477,7 @@ def convert_image_to_diagram(
         if max(orig_w, orig_h) < 420 or min(orig_w, orig_h) < 220:
             scale = min(4.0, max(2.0, 440.0 / max(1, max(orig_w, orig_h))))
             work_img = rgb.resize((int(orig_w * scale), int(orig_h * scale)), Image.Resampling.BICUBIC)
+        orig_rgb_arr = np.asarray(rgb)
         work_img = ImageOps.expand(work_img, border=pad, fill=(255, 255, 255))
         tf = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
         tmp_up = Path(tf.name)
@@ -1205,17 +1499,45 @@ def convert_image_to_diagram(
     free_ocr = _match_text_to_shapes(ocr_boxes, shapes)
     engine = _classify_engine(ocr_boxes, shapes, target_engine, hints)
 
+    joined_text = " ".join(b["text"] for b in ocr_boxes)
+    min_dim = float(min(shapes["width"], shapes["height"]))
+    small_circles = [c for c in shapes["circles"] if c["r"] <= max(28.0, min_dim * 0.08)]
+    ctrl_tokens = len(re.findall(r"([RXYCUE]\(s\)|[GH]_?\d|PID|反馈|控制器|执行机构|被控对象)", joined_text))
+    circuit_tokens = len(
+        re.findall(
+            r"(Ω|kΩ|MΩ|μF|uF|pF|mH|μH|mA|kV|V_?(?:in|out|cc|dd|s|o|ab)|[UuIi]_?[RCLE0-9]+|\b[RLCZ]\b|\b[RLCZ]_?\d\b|GND|运放|opamp|电阻|电感|电容|二端网络|端口|电压|电流)",
+            joined_text,
+        )
+    )
+    single_pts = sum(1 for b in ocr_boxes if re.match(r"^[A-Z][0-9']*$", b["text"]))
+    inline_resistors = [r for r in shapes["rects"] if r.get("has_axis_wires")]
+    hollow_terminals = [c for c in small_circles if c.get("inner_ratio", 0.0) < 0.65]
+    has_explicit_math_expr = bool(re.search(r"(?:y|f\(x\))\s*=\s*[^\n,;]+", joined_text, re.I))
+    is_opamp = bool(re.search(r"(运放|opamp|R_?f\b|V_?out)", joined_text, re.I)) and (
+        len(shapes["polygons"]) >= 1 or any(re.search(r"(运放|opamp|R_?f)", b["text"], re.I) for b in ocr_boxes)
+    )
+
+    used_template_fallback = False
+    is_circuit_real = False
+
     if engine == "sfg":
         code = _synthesize_sfg(ocr_boxes, shapes, free_ocr)
     elif engine == "block":
         code = _synthesize_block(ocr_boxes, shapes, free_ocr)
+        if "r: io R(s) @(0,0)\nsum1: sum @(1,0)\ng1: box G(s) @(2,0)" in code:
+            used_template_fallback = True
     elif engine == "mechanics":
         req_low = (target_engine or "").strip().lower()
         if req_low == "circuit" or _is_circuit_domain(ocr_boxes, shapes, hints):
+            is_circuit_real = True
             code = _synthesize_circuit(ocr_boxes, shapes)
+            if "rbox (65,80) -> (275,80) : R\nterminal (280,80)" in code:
+                used_template_fallback = True
         else:
             code = _synthesize_mechanics(ocr_boxes, shapes)
+            used_template_fallback = True
     elif engine == "chemistry":
+        used_template_fallback = True
         eq_hint = " + ".join(b["text"] for b in ocr_boxes[:4] if len(b["text"]) <= 18) or "2KMnO4 ==[Δ]== K2MnO4 + MnO2 + O2↑"
         code = "\n".join([
             "title: 化学实验装置草图",
@@ -1230,12 +1552,19 @@ def convert_image_to_diagram(
         ])
     elif engine == "geometry":
         code = _synthesize_geometry(ocr_boxes, shapes)
+        if "point A (60,200) : A\npoint B (290,200) : B\npoint C (150,60) : C" in code:
+            used_template_fallback = True
     elif engine == "mathplot":
         code = _synthesize_mathplot(ocr_boxes)
+        if not has_explicit_math_expr:
+            used_template_fallback = True
     elif engine == "d2":
         code = _synthesize_flowchart(ocr_boxes, shapes, "d2")
+        if "n1: 输入\nn2: 处理\nn3: 输出" in code:
+            used_template_fallback = True
     elif engine == "wavedrom":
         signals = [b["text"] for b in ocr_boxes[:5]] or ["CLK", "DATA"]
+        used_template_fallback = not bool(ocr_boxes)
         code = json.dumps(
             {
                 "signal": [
@@ -1247,6 +1576,7 @@ def convert_image_to_diagram(
             indent=2,
         )
     elif engine == "vega-lite":
+        used_template_fallback = True
         code = json.dumps(
             {
                 "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
@@ -1264,22 +1594,34 @@ def convert_image_to_diagram(
     else:
         engine = "mermaid"
         code = _synthesize_flowchart(ocr_boxes, shapes, "mermaid")
+        if 'N1["输入"]' in code and 'N3["输出"]' in code:
+            used_template_fallback = True
 
-    # Confidence / diagram likelihood check
-    lum = rgb_arr.mean(axis=2)
-    uniform_canvas = max(float((lum > 225).mean()), float((lum < 45).mean())) >= 0.45
-    shape_hits = len(shapes["rects"]) + len(shapes["circles"]) + (len(shapes["lines"]) // 3)
-    is_diag = bool(
-        (target_engine and target_engine.lower() not in ("", "auto"))
-        or (uniform_canvas and (shape_hits >= 2 or len(ocr_boxes) >= 2))
+    explicit_target = bool(target_engine and target_engine.lower() not in ("", "auto"))
+    domain_evidence = {
+        "ctrl_tokens": ctrl_tokens,
+        "circuit_tokens": circuit_tokens,
+        "single_pts": single_pts,
+        "inline_resistors": inline_resistors,
+        "hollow_terminals": hollow_terminals,
+        "has_explicit_math_expr": has_explicit_math_expr,
+        "has_explicit_ctrl_or_circuit": ctrl_tokens >= 2 or circuit_tokens >= 2 or (len(inline_resistors) >= 1 and len(hollow_terminals) >= 1),
+        "is_circuit_real": is_circuit_real,
+        "is_opamp": is_opamp,
+    }
+    suitability = _evaluate_diagram_suitability(
+        orig_rgb_arr, ocr_boxes, shapes, engine, orig_w, orig_h, used_template_fallback, domain_evidence
     )
-    conf = min(0.95, round(0.42 + 0.08 * min(4, shape_hits) + 0.05 * min(5, len(ocr_boxes)), 2))
+    diag_suitable = bool(suitability["suitable"])
+    is_diag = True if explicit_target else diag_suitable
+    conf = float(suitability["confidence"])
+    skip_reason = "" if diag_suitable else str(suitability["skip_reason"])
 
     return {
         "engine": engine,
         "code": code,
         "title": f"图像转 {engine.upper()} 绘图",
-        "ocr_text": " ".join(b["text"] for b in ocr_boxes),
+        "ocr_text": joined_text,
         "ocr_boxes": ocr_boxes[:40],
         "shape_summary": {
             "width": shapes["width"],
@@ -1294,4 +1636,7 @@ def convert_image_to_diagram(
         },
         "confidence": conf,
         "is_diagram": is_diag,
+        "diagram_suitable": diag_suitable,
+        "diagram_skip_reason": skip_reason,
+        "image_decision": "convert_diagram" if is_diag else "preserve_original",
     }

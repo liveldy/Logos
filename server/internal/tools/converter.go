@@ -421,12 +421,14 @@ func (t *DocConverterTool) ExecuteWithProgress(
 
 	eqCount := len(eqsAccum)
 
-	// Link converted embedded images with diagram_render when vector DSL is extracted
+	// Link converted embedded images with diagram_render ONLY when judged suitable for Logos DSL;
+	// otherwise preserve the original image verbatim.
 	diagCount := 0
+	preservedCount := 0
 	figCount := 0
 	if len(allFigures) > 0 {
 		if onProgress != nil {
-			onProgress(len(selPages), max(1, len(selPages)), fmt.Sprintf("正在联动还原 %d 处文档插图...", len(allFigures)))
+			onProgress(len(selPages), max(1, len(selPages)), fmt.Sprintf("正在判别并处理 %d 处文档插图...", len(allFigures)))
 		}
 		for _, rf := range allFigures {
 			fm, ok := rf.(map[string]any)
@@ -439,9 +441,14 @@ func (t *DocConverterTool) ExecuteWithProgress(
 			sugEngine, _ := fm["suggested_engine"].(string)
 			draftDSL, _ := fm["draft_dsl"].(string)
 			isDiag, _ := fm["is_diagram"].(bool)
+			suitable, hasSuitable := fm["diagram_suitable"].(bool)
+			decision, _ := fm["image_decision"].(string)
+			conf, hasConf := fm["diagram_confidence"].(float64)
+
+			canConvert := convertDiags && isDiag && (!hasSuitable || suitable) && decision != "preserve_original" && (!hasConf || conf >= 0.62) && sugEngine != "" && draftDSL != "" && t.diag != nil
 
 			replacement := ""
-			if convertDiags && isDiag && sugEngine != "" && draftDSL != "" && t.diag != nil {
+			if canConvert {
 				rawDiagParams, _ := json.Marshal(map[string]any{
 					"engine": sugEngine,
 					"code":   draftDSL,
@@ -449,11 +456,14 @@ func (t *DocConverterTool) ExecuteWithProgress(
 				})
 				if dRes, dErr := t.diag.Execute(ctx, caller, rawDiagParams); dErr == nil && dRes != nil && dRes.OK {
 					replacement = fmt.Sprintf("```%s\n%s\n```", sugEngine, draftDSL)
+					fm["image_decision"] = "convert_diagram"
 					diagCount++
 				}
 			}
 			if replacement == "" && imgURL != "" {
 				replacement = fmt.Sprintf("![提取图像](%s)", imgURL)
+				fm["image_decision"] = "preserve_original"
+				preservedCount++
 			}
 			if ph != "" {
 				md = strings.ReplaceAll(md, ph, replacement)
@@ -461,9 +471,10 @@ func (t *DocConverterTool) ExecuteWithProgress(
 		}
 	}
 
-	summary := fmt.Sprintf("转换完成（引擎：%s，提取公式 %d 处，图像 %d 处 / 转绘图 %d 处，输出 %d 字符）", engineUsed, eqCount, figCount, diagCount, len([]rune(md)))
+	summary := fmt.Sprintf("转换完成（引擎：%s，提取公式 %d 处，图像 %d 处：转绘图 %d 处 / 原样保留 %d 处，输出 %d 字符）", engineUsed, eqCount, figCount, diagCount, preservedCount, len([]rune(md)))
 	out["markdown"] = md
 	out["diagram_converted_count"] = diagCount
+	out["preserved_image_count"] = preservedCount
 	out["figure_count"] = figCount
 	out["source_path"] = targetPath
 

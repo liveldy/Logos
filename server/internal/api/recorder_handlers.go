@@ -790,7 +790,7 @@ func (s *Server) handleRecorderTranscribe(w http.ResponseWriter, r *http.Request
 		res, code, errMsg = tryLocal()
 	default:
 		res, code, errMsg = tryLocal()
-		if res == nil && (strings.TrimSpace(body.APIKey) != "" || body.ProfileID == OfficialProfileID) {
+		if res == nil && r.Context().Err() == nil && (strings.TrimSpace(body.APIKey) != "" || body.ProfileID == OfficialProfileID) {
 			res, code, errMsg = tryCloud()
 		}
 	}

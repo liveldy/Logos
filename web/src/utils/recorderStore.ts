@@ -1,7 +1,260 @@
+import { IS_PORTABLE_EDITION, storagePrefix } from '../config/edition';
+
 export interface RecorderSegment {
   start: number;
   end: number;
   text: string;
+}
+
+export type RecorderSTTEngineMode = 'auto' | 'local' | 'cloud';
+
+export interface RecorderSTTPrefs {
+  engine: RecorderSTTEngineMode;
+  language: string;
+  modelSize: string;
+  profileId: string;
+}
+
+export interface RecorderModelProfileLike {
+  id: string;
+  name?: string;
+  base_url?: string;
+  api_key?: string;
+  model?: string;
+}
+
+export interface RecorderTranscribeRequest {
+  item_id?: string;
+  audio_base64?: string;
+  filename?: string;
+  mime_type?: string;
+  engine?: RecorderSTTEngineMode;
+  language?: string;
+  model_size?: string;
+  profile_id?: string;
+  base_url?: string;
+  api_key?: string;
+  model?: string;
+}
+
+export const RECORDER_LANG_OPTIONS = [
+  { value: 'auto', zh: '自动检测', en: 'Auto detect' },
+  { value: 'zh', zh: '中文', en: 'Chinese' },
+  { value: 'en', zh: 'English', en: 'English' },
+  { value: 'ja', zh: '日本語', en: 'Japanese' },
+  { value: 'ko', zh: '한국어', en: 'Korean' },
+  { value: 'fr', zh: 'Français', en: 'French' },
+  { value: 'de', zh: 'Deutsch', en: 'German' },
+];
+
+const STT_PREFS_KEY_BASE = 'logos_recorder_stt_prefs_v1';
+
+export function loadRecorderSTTPrefs(): RecorderSTTPrefs {
+  const defaults: RecorderSTTPrefs = {
+    engine: IS_PORTABLE_EDITION ? 'cloud' : 'auto',
+    language: 'auto',
+    modelSize: 'small',
+    profileId: '',
+  };
+  if (typeof localStorage === 'undefined') return defaults;
+  try {
+    const raw = localStorage.getItem(storagePrefix(STT_PREFS_KEY_BASE));
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<RecorderSTTPrefs>;
+    const engine: RecorderSTTEngineMode =
+      IS_PORTABLE_EDITION
+        ? 'cloud'
+        : parsed.engine === 'local' || parsed.engine === 'cloud' || parsed.engine === 'auto'
+          ? parsed.engine
+          : defaults.engine;
+    return {
+      engine,
+      language: typeof parsed.language === 'string' && parsed.language ? parsed.language : 'auto',
+      modelSize: typeof parsed.modelSize === 'string' && parsed.modelSize ? parsed.modelSize : 'small',
+      profileId: typeof parsed.profileId === 'string' ? parsed.profileId : '',
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export function saveRecorderSTTPrefs(patch: Partial<RecorderSTTPrefs>): RecorderSTTPrefs {
+  const next: RecorderSTTPrefs = { ...loadRecorderSTTPrefs(), ...patch };
+  if (IS_PORTABLE_EDITION) next.engine = 'cloud';
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(storagePrefix(STT_PREFS_KEY_BASE), JSON.stringify(next));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+  return next;
+}
+
+export function getSpeechRecognitionCtor(): any {
+  if (typeof window === 'undefined') return null;
+  return (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition || null;
+}
+
+export function pickSupportedAudioMime(): string | undefined {
+  if (typeof MediaRecorder === 'undefined') return undefined;
+  return ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find((m) =>
+    MediaRecorder.isTypeSupported(m),
+  );
+}
+
+export function resolveSpeechRecognitionLang(sttLang: string): string {
+  switch (sttLang) {
+    case 'en':
+      return 'en-US';
+    case 'ja':
+      return 'ja-JP';
+    case 'ko':
+      return 'ko-KR';
+    case 'fr':
+      return 'fr-FR';
+    case 'de':
+      return 'de-DE';
+    default:
+      return 'zh-CN';
+  }
+}
+
+export interface LiveSpeechSession {
+  start: () => void;
+  stop: () => void;
+  getFinalText: () => string;
+  getDisplayText: () => string;
+  getSegments: () => RecorderSegment[];
+  reset: () => void;
+}
+
+export function createLiveSpeechSession(opts: {
+  lang: string;
+  getElapsedSec: () => number;
+  shouldRestart: () => boolean;
+  onText?: (displayText: string) => void;
+}): LiveSpeechSession {
+  let rec: any = null;
+  let finalText = '';
+  let interimText = '';
+  let segments: RecorderSegment[] = [];
+  let stoppedByUser = false;
+
+  const stop = () => {
+    stoppedByUser = true;
+    try {
+      rec?.stop();
+    } catch {
+      // ignore
+    }
+    rec = null;
+  };
+
+  const start = () => {
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) return;
+    stoppedByUser = false;
+    try {
+      const sr = new Ctor();
+      sr.continuous = true;
+      sr.interimResults = true;
+      sr.lang = resolveSpeechRecognitionLang(opts.lang);
+      sr.onresult = (ev: any) => {
+        let interim = '';
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const res = ev.results[i];
+          const txt = String(res[0]?.transcript || '').trim();
+          if (!txt) continue;
+          if (res.isFinal) {
+            const elapsedSec = Math.max(0, opts.getElapsedSec());
+            finalText = finalText ? `${finalText}\n${txt}` : txt;
+            segments.push({
+              start: Math.max(0, elapsedSec - Math.min(elapsedSec, 4)),
+              end: elapsedSec,
+              text: txt,
+            });
+          } else {
+            interim += txt;
+          }
+        }
+        interimText = interim;
+        opts.onText?.((finalText + (interim ? `\n${interim}` : '')).trim());
+      };
+      sr.onerror = () => {};
+      sr.onend = () => {
+        if (!stoppedByUser && opts.shouldRestart()) {
+          try {
+            sr.start();
+          } catch {
+            // ignore
+          }
+        }
+      };
+      sr.start();
+      rec = sr;
+    } catch {
+      // ignore unsupported browser speech recognition errors
+    }
+  };
+
+  return {
+    start,
+    stop,
+    getFinalText: () => finalText.trim(),
+    getDisplayText: () => (finalText + (interimText ? `\n${interimText}` : '')).trim(),
+    getSegments: () => [...segments],
+    reset: () => {
+      finalText = '';
+      interimText = '';
+      segments = [];
+    },
+  };
+}
+
+export function buildRecorderTranscribePayload(opts: {
+  engine: RecorderSTTEngineMode;
+  language: string;
+  modelSize?: string;
+  profile?: RecorderModelProfileLike | null;
+  itemId?: string;
+  audioBase64?: string;
+  filename?: string;
+  mimeType?: string;
+}): RecorderTranscribeRequest {
+  const payload: RecorderTranscribeRequest = {
+    engine: IS_PORTABLE_EDITION ? 'cloud' : opts.engine,
+    language: opts.language || 'auto',
+    model_size: opts.modelSize || 'small',
+  };
+  if (opts.profile) {
+    if (opts.profile.id === 'official') {
+      payload.profile_id = 'official';
+    } else {
+      if (opts.profile.base_url) payload.base_url = opts.profile.base_url;
+      if (opts.profile.api_key && !opts.profile.api_key.includes('****')) {
+        payload.api_key = opts.profile.api_key;
+      }
+      if (/whisper|audio|transcrib/i.test(opts.profile.model || '')) {
+        payload.model = opts.profile.model;
+      }
+    }
+  }
+  if (opts.itemId) payload.item_id = opts.itemId;
+  if (opts.audioBase64) payload.audio_base64 = opts.audioBase64;
+  if (opts.filename) payload.filename = opts.filename;
+  if (opts.mimeType) payload.mime_type = opts.mimeType;
+  return payload;
+}
+
+export function appendTranscriptText(existing: string, incoming: string): string {
+  const clean = (incoming || '').trim();
+  if (!clean) return existing;
+  if (!existing.trim()) return clean;
+  if (/\s$/.test(existing)) return existing + clean;
+  const endsWithCjk = /[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]$/.test(existing.trimEnd());
+  const startsWithCjk = /^[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/.test(clean);
+  return endsWithCjk && startsWithCjk ? `${existing}${clean}` : `${existing} ${clean}`;
 }
 
 export interface RecorderItem {

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/PuerkitoBio/goquery"
 )
@@ -178,10 +179,18 @@ type DictionaryWordNetGroup struct {
 	Senses []DictionaryWordNetSense `json:"senses"`
 }
 
+type DictionaryChineseCandidate struct {
+	Word    string `json:"word"`
+	POS     string `json:"pos,omitempty"`
+	Explain string `json:"explain,omitempty"`
+	Source  string `json:"source,omitempty"`
+}
+
 type DictionaryLookupResult struct {
-	Word            string                        `json:"word"`
-	Query           string                        `json:"query"`
-	Phonetic        DictionaryPhonetic            `json:"phonetic"`
+	Word              string                        `json:"word"`
+	Query             string                        `json:"query"`
+	MatchedCandidates []DictionaryChineseCandidate  `json:"matched_candidates,omitempty"`
+	Phonetic          DictionaryPhonetic            `json:"phonetic"`
 	SummaryCN       []DictionarySummaryPOS        `json:"summary_cn,omitempty"`
 	ExamTags        []string                      `json:"exam_tags,omitempty"`
 	Inflections     []DictionaryInflection        `json:"inflections,omitempty"`
@@ -200,11 +209,21 @@ type DictionaryLookupResult struct {
 }
 
 var (
-	reSpaces      = regexp.MustCompile(`\s+`)
-	reHTMLTags    = regexp.MustCompile(`<[^>]+>`)
-	reOxSibling   = regexp.MustCompile(`^/definition/english/([a-z0-9-]+?)(?:_(\d+))?$`)
-	reSenseNumPfx = regexp.MustCompile(`^\d+\s+`)
+	reSpaces       = regexp.MustCompile(`\s+`)
+	reHTMLTags     = regexp.MustCompile(`<[^>]+>`)
+	reOxSibling    = regexp.MustCompile(`^/definition/english/([a-z0-9-]+?)(?:_(\d+))?$`)
+	reSenseNumPfx  = regexp.MustCompile(`^\d+\s+`)
+	reEnglishEntry = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9'’\- ]{0,42}$`)
 )
+
+func containsHanRune(s string) bool {
+	for _, r := range s {
+		if unicode.Is(unicode.Han, r) {
+			return true
+		}
+	}
+	return false
+}
 
 func cleanDictText(s string) string {
 	s = html.UnescapeString(s)
@@ -265,31 +284,70 @@ func LookupOxfordCollinsDictionary(ctx context.Context, in DictionaryLookupInput
 		wg          sync.WaitGroup
 		oxfordUnits []OxfordPOSBlock
 		youdaoData  *youdaoParsedBundle
+		lookupWord  = query
+		isChineseQ  = containsHanRune(query)
+		candidates  []DictionaryChineseCandidate
 	)
 
+	// Chinese-to-English reverse lookup: resolve authentic English headword(s) first,
+	// then fetch full Oxford Learner's & Collins COBUILD entries for the top match.
+	if isChineseQ {
+		zhBundle := fetchYoudaoComprehensive(ctx, query)
+		if zhBundle != nil {
+			candidates = append(candidates, zhBundle.ChineseCandidates...)
+		}
+		if len(candidates) == 0 {
+			trCtx, trCancel := context.WithTimeout(ctx, 3500*time.Millisecond)
+			tr, _, _, trErr := callFreeTranslateProviders(trCtx, query, "zh-CN", "en", "google")
+			trCancel()
+			if trErr == nil {
+				for _, part := range strings.FieldsFunc(tr, func(r rune) bool {
+					return r == ';' || r == '；' || r == ',' || r == '，' || r == '/' || r == '\n'
+				}) {
+					cand := strings.TrimSpace(strings.Trim(part, ".,!?;:\"'()[]{}"))
+					if reEnglishEntry.MatchString(cand) {
+						candidates = appendUniqueChineseCandidate(candidates, DictionaryChineseCandidate{
+							Word:    strings.ToLower(cand),
+							Explain: query,
+							Source:  "翻译反查",
+						})
+					}
+				}
+			}
+		}
+		if len(candidates) > 0 {
+			lookupWord = candidates[0].Word
+			out.Word = lookupWord
+			out.MatchedCandidates = candidates
+			out.SourcesUsed = append(out.SourcesUsed, "汉英词典反向检索")
+		}
+	}
+
 	// 1. Fetch Oxford Learner's Dictionaries (direct HTML + sibling POS homographs)
-	if DetectPrimaryLanguage(query) == "en" {
+	if !isChineseQ || lookupWord != query {
+		if DetectPrimaryLanguage(lookupWord) == "en" {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				oxfordUnits = fetchOxfordEntries(ctx, lookupWord)
+			}()
+		}
+
+		// 2. Fetch Collins COBUILD + Youdao bilingual/ec/expand_ec/ee/phrs/syno/rel_word/etym
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			oxfordUnits = fetchOxfordEntries(ctx, query)
+			youdaoData = fetchYoudaoComprehensive(ctx, lookupWord)
 		}()
+
+		wg.Wait()
 	}
-
-	// 2. Fetch Collins COBUILD + Youdao bilingual/ec/expand_ec/ee/phrs/syno/rel_word/etym
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		youdaoData = fetchYoudaoComprehensive(ctx, query)
-	}()
-
-	wg.Wait()
 
 	if len(oxfordUnits) > 0 {
 		out.Oxford = oxfordUnits
 		out.SourcesUsed = append(out.SourcesUsed, "牛津高阶词典 (Oxford Learner's)")
 		for _, blk := range oxfordUnits {
-			if out.Word == query && blk.Headword != "" {
+			if (out.Word == query || out.Word == lookupWord) && blk.Headword != "" {
 				out.Word = blk.Headword
 			}
 			if out.Phonetic.UKIPA == "" && blk.UKIPA != "" {
@@ -347,8 +405,8 @@ func LookupOxfordCollinsDictionary(ctx context.Context, in DictionaryLookupInput
 	}
 
 	// 3. Fallback to Free Dictionary API if Oxford HTML didn't yield senses
-	if len(out.Oxford) == 0 && DetectPrimaryLanguage(query) == "en" {
-		if fb := fetchFreeDictionaryFallback(ctx, query); len(fb) > 0 {
+	if len(out.Oxford) == 0 && DetectPrimaryLanguage(lookupWord) == "en" {
+		if fb := fetchFreeDictionaryFallback(ctx, lookupWord); len(fb) > 0 {
 			out.Oxford = fb
 			enrichOxfordSenseChineseGlosses(ctx, out.Oxford)
 			for _, blk := range fb {
@@ -367,10 +425,10 @@ func LookupOxfordCollinsDictionary(ctx context.Context, in DictionaryLookupInput
 	}
 
 	// Ensure standard playable UK/US audio URLs for English headwords when missing
-	if DetectPrimaryLanguage(query) == "en" {
+	if DetectPrimaryLanguage(lookupWord) == "en" {
 		head := out.Word
-		if head == "" {
-			head = query
+		if head == "" || containsHanRune(head) {
+			head = lookupWord
 		}
 		if out.Phonetic.UKAudio == "" {
 			out.Phonetic.UKAudio = "https://dict.youdao.com/dictvoice?audio=" + url.QueryEscape(head) + "&type=1"
@@ -380,12 +438,26 @@ func LookupOxfordCollinsDictionary(ctx context.Context, in DictionaryLookupInput
 		}
 	}
 
+	// Ensure Chinese candidate list still renders if English detail lookup failed transiently
+	if len(out.SummaryCN) == 0 && len(candidates) > 0 {
+		for _, c := range candidates {
+			if len(out.SummaryCN) >= 4 {
+				break
+			}
+			out.SummaryCN = append(out.SummaryCN, DictionarySummaryPOS{
+				POS:  c.POS,
+				Tran: c.Word + func() string { if c.Explain != "" { return " · " + c.Explain }; return "" }(),
+			})
+		}
+	}
+
 	// 4. AI fallback if online sources failed cleanly and an LLM key is configured
 	hasAnyContent := len(out.Oxford) > 0 ||
 		(out.Collins != nil && len(out.Collins.Entries) > 0) ||
 		len(out.OxfordBilingual) > 0 ||
 		len(out.SummaryCN) > 0 ||
-		len(out.WordNetEN) > 0
+		len(out.WordNetEN) > 0 ||
+		len(out.MatchedCandidates) > 0
 	if !hasAnyContent {
 		if strings.TrimSpace(in.BaseURL) != "" && strings.TrimSpace(in.APIKey) != "" {
 			if err := enrichDictionaryWithAI(ctx, query, out, in); err == nil {
@@ -768,8 +840,9 @@ func enrichOxfordSenseChineseGlosses(ctx context.Context, blocks []OxfordPOSBloc
 }
 
 type youdaoParsedBundle struct {
-	Phonetic        DictionaryPhonetic
-	SummaryCN       []DictionarySummaryPOS
+	ChineseCandidates []DictionaryChineseCandidate
+	Phonetic          DictionaryPhonetic
+	SummaryCN         []DictionarySummaryPOS
 	ExamTags        []string
 	Inflections     []DictionaryInflection
 	OxfordBilingual []OxfordBilingualSense
@@ -809,6 +882,9 @@ func fetchYoudaoComprehensive(ctx context.Context, query string) *youdaoParsedBu
 	}
 
 	b := &youdaoParsedBundle{}
+	parseYoudaoCE(doc["ce"], b)
+	parseYoudaoWebTrans(doc["web_trans"], b)
+	parseYoudaoFanyiFallback(doc["fanyi"], b)
 	parseYoudaoEC(doc["ec"], b)
 	parseYoudaoExpandEC(doc["expand_ec"], b)
 	parseYoudaoCollins(doc["collins"], b)
@@ -820,6 +896,158 @@ func fetchYoudaoComprehensive(ctx context.Context, query string) *youdaoParsedBu
 	parseYoudaoBilingualSents(doc["blng_sents_part"], doc["auth_sents_part"], b)
 	parseYoudaoWordNet(doc["ee"], b)
 	return b
+}
+
+func appendUniqueChineseCandidate(list []DictionaryChineseCandidate, cand DictionaryChineseCandidate) []DictionaryChineseCandidate {
+	w := strings.TrimSpace(cand.Word)
+	if w == "" || !reEnglishEntry.MatchString(w) || len(list) >= 12 {
+		return list
+	}
+	low := strings.ToLower(w)
+	for i := range list {
+		if strings.ToLower(list[i].Word) == low {
+			if list[i].POS == "" && cand.POS != "" {
+				list[i].POS = cand.POS
+			}
+			if list[i].Explain == "" && cand.Explain != "" {
+				list[i].Explain = cand.Explain
+			}
+			return list
+		}
+	}
+	cand.Word = w
+	return append(list, cand)
+}
+
+func parseYoudaoCE(raw json.RawMessage, b *youdaoParsedBundle) {
+	if len(raw) == 0 {
+		return
+	}
+	var ce struct {
+		WordRaw json.RawMessage `json:"word"`
+	}
+	if json.Unmarshal(raw, &ce) != nil {
+		return
+	}
+	type ceWordObj struct {
+		Trs []struct {
+			Tr []struct {
+				L struct {
+					Pos string            `json:"pos"`
+					I   []json.RawMessage `json:"i"`
+				} `json:"l"`
+			} `json:"tr"`
+		} `json:"trs"`
+	}
+	var words []ceWordObj
+	trimW := strings.TrimSpace(string(ce.WordRaw))
+	if strings.HasPrefix(trimW, "[") {
+		_ = json.Unmarshal(ce.WordRaw, &words)
+	} else if strings.HasPrefix(trimW, "{") {
+		var single ceWordObj
+		if json.Unmarshal(ce.WordRaw, &single) == nil {
+			words = []ceWordObj{single}
+		}
+	}
+	for _, w := range words {
+		for _, t := range w.Trs {
+			for _, sub := range t.Tr {
+				pos := strings.TrimSpace(sub.L.Pos)
+				var parts []string
+				for _, itemRaw := range sub.L.I {
+					trimmed := strings.TrimSpace(string(itemRaw))
+					if strings.HasPrefix(trimmed, "\"") {
+						var s string
+						if json.Unmarshal(itemRaw, &s) == nil {
+							s = strings.TrimSpace(s)
+							if s != "" && s != " " {
+								parts = append(parts, s)
+							}
+						}
+					} else if strings.HasPrefix(trimmed, "{") {
+						var obj struct {
+							Text   string `json:"#text"`
+							Tran   string `json:"#tran"`
+							Action string `json:"@action"`
+						}
+						if json.Unmarshal(itemRaw, &obj) == nil {
+							txt := strings.TrimSpace(obj.Text)
+							if txt != "" {
+								parts = append(parts, txt)
+							}
+							if obj.Tran != "" && reEnglishEntry.MatchString(txt) {
+								b.ChineseCandidates = appendUniqueChineseCandidate(b.ChineseCandidates, DictionaryChineseCandidate{
+									Word:    txt,
+									POS:     pos,
+									Explain: strings.TrimSpace(obj.Tran),
+									Source:  "汉英词典",
+								})
+							}
+						}
+					}
+				}
+				joined := strings.TrimSpace(reSpaces.ReplaceAllString(strings.Join(parts, " "), " "))
+				if joined != "" && reEnglishEntry.MatchString(joined) {
+					b.ChineseCandidates = appendUniqueChineseCandidate(b.ChineseCandidates, DictionaryChineseCandidate{
+						Word:   joined,
+						POS:    pos,
+						Source: "汉英词典",
+					})
+				}
+			}
+		}
+	}
+}
+
+func parseYoudaoWebTrans(raw json.RawMessage, b *youdaoParsedBundle) {
+	if len(raw) == 0 || len(b.ChineseCandidates) >= 6 {
+		return
+	}
+	var wt struct {
+		WebTranslation []struct {
+			Key   string `json:"key"`
+			Trans []struct {
+				Value   string `json:"value"`
+				Summary struct {
+					Line []string `json:"line"`
+				} `json:"summary"`
+			} `json:"trans"`
+		} `json:"web-translation"`
+	}
+	if json.Unmarshal(raw, &wt) != nil {
+		return
+	}
+	for _, entry := range wt.WebTranslation {
+		for _, tr := range entry.Trans {
+			val := strings.TrimSpace(tr.Value)
+			if reEnglishEntry.MatchString(val) {
+				b.ChineseCandidates = appendUniqueChineseCandidate(b.ChineseCandidates, DictionaryChineseCandidate{
+					Word:    val,
+					Explain: strings.TrimSpace(entry.Key),
+					Source:  "网络释义",
+				})
+			}
+		}
+	}
+}
+
+func parseYoudaoFanyiFallback(raw json.RawMessage, b *youdaoParsedBundle) {
+	if len(raw) == 0 || len(b.ChineseCandidates) > 0 {
+		return
+	}
+	var fy struct {
+		Tran string `json:"tran"`
+	}
+	if json.Unmarshal(raw, &fy) != nil {
+		return
+	}
+	val := strings.TrimSpace(strings.Trim(fy.Tran, ".,!?;:\"'"))
+	if reEnglishEntry.MatchString(val) {
+		b.ChineseCandidates = appendUniqueChineseCandidate(b.ChineseCandidates, DictionaryChineseCandidate{
+			Word:   val,
+			Source: "翻译反查",
+		})
+	}
 }
 
 func formatIPA(raw string) string {
@@ -1466,7 +1694,13 @@ func fetchFreeDictionaryFallback(ctx context.Context, word string) []OxfordPOSBl
 }
 
 func enrichDictionaryWithAI(ctx context.Context, query string, out *DictionaryLookupResult, in DictionaryLookupInput) error {
-	prompt := fmt.Sprintf(`请作为权威双语词典专家，参照牛津高阶英汉双解词典（Oxford）与柯林斯高阶（Collins COBUILD）体例，全面解析词汇「%s」。
+	extraChinese := ""
+	if containsHanRune(query) {
+		extraChinese = `
+注意：用户当前输入的是中文关键字！请先筛选出 3~6 个最贴切、高频的英文对应词汇（写入 matched_candidates 数组，首个作为 word 主词条），然后按牛津高阶英汉双解与柯林斯 COBUILD 体例完整解析主词条。
+额外字段："matched_candidates": [{"word": "...", "pos": "v.", "explain": "..."}],`
+	}
+	prompt := fmt.Sprintf(`请作为权威双语词典专家，参照牛津高阶英汉双解词典（Oxford）与柯林斯高阶（Collins COBUILD）体例，全面解析词汇「%s」。%s
 请严格输出一个合法 JSON 对象（不要 Markdown 代码块），字段结构如下：
 {
   "word": "%s",
@@ -1494,7 +1728,7 @@ func enrichDictionaryWithAI(ctx context.Context, query string, out *DictionaryLo
   "derivatives": [{"pos": "n.", "words": [{"word": "...", "tran": "..."}]}],
   "etymology": [{"source": "词源解析", "value": "..."}],
   "bilingual_examples": [{"en": "...", "cn": "..."}]
-}`, query, query, query, query)
+}`, query, extraChinese, query, query, query)
 
 	reqBody := map[string]any{
 		"model":       in.Model,
@@ -1528,6 +1762,9 @@ func enrichDictionaryWithAI(ctx context.Context, query string, out *DictionaryLo
 	}
 	if parsed.Word != "" {
 		out.Word = parsed.Word
+	}
+	if len(parsed.MatchedCandidates) > 0 {
+		out.MatchedCandidates = parsed.MatchedCandidates
 	}
 	out.Phonetic = parsed.Phonetic
 	out.ExamTags = parsed.ExamTags

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, ChevronUp, Loader2, Volume2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ChevronUp, Loader2, Square, Trash2, Volume2, XCircle } from 'lucide-react';
 import { EDITION_APP_VERSION, IS_PORTABLE_EDITION } from '../config/edition';
 import { useI18n } from '../i18n';
 import { taskStatus, useTaskStatus } from '../utils/taskStatus';
@@ -63,6 +63,8 @@ export const BottomStatusBar: React.FC<Props> = ({ bookCount, docCount, cloudCon
               <Loader2 size={12} className="spin status-task-icon" />
             ) : primary.state === 'success' ? (
               <CheckCircle2 size={12} className="status-task-icon ok" />
+            ) : primary.state === 'canceled' ? (
+              <XCircle size={12} className="status-task-icon muted" />
             ) : (
               <AlertCircle size={12} className="status-task-icon err" />
             )}
@@ -102,12 +104,44 @@ export const BottomStatusBar: React.FC<Props> = ({ bookCount, docCount, cloudCon
                 active.map((task) => (
                   <div key={task.id} className="status-tasks-popover-item">
                     <div className="status-tasks-popover-row">
-                      <span className="status-tasks-item-title">{task.title}</span>
-                      <span className="logos-status-pct">
-                        {task.progress !== undefined ? `${task.progress}%` : t('status.running')}
-                      </span>
+                      <span className="status-tasks-item-title" title={task.title}>{task.title}</span>
+                      <div className="status-tasks-item-right">
+                        <span className="logos-status-pct">
+                          {task.progress !== undefined ? `${task.progress}%` : t('status.running')}
+                        </span>
+                        <div className="status-tasks-item-actions">
+                          {task.state === 'running' && (
+                            <button
+                              type="button"
+                              className="status-task-action-btn is-stop"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                taskStatus.cancel(task.id, tx(`已停止：${task.title}`, `Stopped: ${task.title}`));
+                                if (active.length <= 1) setPopoverOpen(false);
+                              }}
+                              title={t('status.stop')}
+                              aria-label={t('status.stop')}
+                            >
+                              <Square size={10} fill="currentColor" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="status-task-action-btn is-del"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              taskStatus.remove(task.id);
+                              if (active.length <= 1) setPopoverOpen(false);
+                            }}
+                            title={t('status.delete')}
+                            aria-label={t('status.delete')}
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                    {task.detail && <div className="status-tasks-item-detail">{task.detail}</div>}
+                    {task.detail && <div className="status-tasks-item-detail" title={task.detail}>{task.detail}</div>}
                     <div className="status-progress-track is-wide">
                       <div
                         className={`status-progress-fill ${task.progress === undefined ? 'is-indeterminate' : ''}`}

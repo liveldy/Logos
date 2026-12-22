@@ -2064,7 +2064,12 @@ export const api = {
   async getMaintenanceStatus(): Promise<{ state: 'normal' | 'draining' | 'updating'; message?: string; estimated_sec?: number; active_ai_runs?: number; active_tool_jobs?: number; server_version?: string }> {
     return req('/api/system/maintenance', { timeoutMs: 4000 });
   },
-  async executeTool(toolId: string, params: Record<string, any>, caller: 'user' | 'assistant' = 'user'): Promise<ToolResult> {
+  async executeTool(
+    toolId: string,
+    params: Record<string, any>,
+    caller: 'user' | 'assistant' = 'user',
+    signal?: AbortSignal,
+  ): Promise<ToolResult> {
     const featureKey: FeatureModelKey | undefined =
       toolId === 'quiz_engine'
         ? 'quiz'
@@ -2085,6 +2090,7 @@ export const api = {
     const res = await req<{ result: ToolResult }>(`/api/tools/${encodeURIComponent(toolId)}/execute`, {
       method: 'POST',
       timeoutMs: 0,
+      signal,
       headers: { 'X-Caller': caller },
       body: JSON.stringify(bodyParams),
     });
@@ -2105,6 +2111,7 @@ export const api = {
     file: File,
     sessionId?: string,
     onProgress?: (pct: number) => void,
+    signal?: AbortSignal,
   ): Promise<{ filename: string; file_path: string; rel_path?: string; size: number }> {
     const form = new FormData();
     form.append('file', file);
@@ -2115,7 +2122,18 @@ export const api = {
     const tok = getAuthToken();
 
     return new Promise((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(new DOMException('文件上传已取消', 'AbortError'));
+        return;
+      }
       const xhr = new XMLHttpRequest();
+      const onAbort = () => {
+        xhr.abort();
+      };
+      if (signal) signal.addEventListener('abort', onAbort, { once: true });
+      const cleanup = () => {
+        if (signal) signal.removeEventListener('abort', onAbort);
+      };
       xhr.open('POST', `${base}/api/upload`, true);
       xhr.timeout = 0; // Allow arbitrarily large files over slow uplinks without artificial XHR timeouts
       xhr.setRequestHeader('X-Client-ID', getClientId());
@@ -2127,6 +2145,7 @@ export const api = {
         }
       };
       xhr.onload = () => {
+        cleanup();
         try {
           const data = JSON.parse(xhr.responseText || '{}');
           if (xhr.status < 200 || xhr.status >= 300 || data.ok === false) {
@@ -2148,8 +2167,14 @@ export const api = {
           reject(new Error(`上传响应解析失败 (HTTP ${xhr.status})`));
         }
       };
-      xhr.onerror = () => reject(new Error('文件上传网络连接中断'));
-      xhr.onabort = () => reject(new Error('文件上传已取消'));
+      xhr.onerror = () => {
+        cleanup();
+        reject(new Error('文件上传网络连接中断'));
+      };
+      xhr.onabort = () => {
+        cleanup();
+        reject(new DOMException('文件上传已取消', 'AbortError'));
+      };
       xhr.send(form);
     });
   },
@@ -2625,19 +2650,10 @@ export const api = {
     return resp.blob();
   },
 
-  async recorderTranscribe(payload: {
-    item_id?: string;
-    audio_base64?: string;
-    filename?: string;
-    mime_type?: string;
-    engine?: 'auto' | 'local' | 'cloud';
-    language?: string;
-    model_size?: string;
-    profile_id?: string;
-    base_url?: string;
-    api_key?: string;
-    model?: string;
-  }): Promise<{
+  async recorderTranscribe(
+    payload: import('./utils/recorderStore').RecorderTranscribeRequest,
+    signal?: AbortSignal,
+  ): Promise<{
     ok: boolean;
     engine: string;
     text: string;
@@ -2649,6 +2665,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
       timeoutMs: 300000,
+      signal,
     });
   },
 
