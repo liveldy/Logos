@@ -42,6 +42,7 @@ import { IS_PORTABLE_EDITION } from '../config/edition';
 import { useI18n } from '../i18n';
 import { CloudUser } from '../types';
 import { copyTextReliable } from '../utils/clipboard';
+import { isDesktopCustomPickerAvailable, pickDesktopImageDataURL } from '../utils/desktopFilePicker';
 import {
   createDefaultInfoVaultPresets,
   createInfoVaultId,
@@ -755,15 +756,14 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
     } catch {}
   };
 
-  // Crash-safe image picker: uses Win32 native dialog via Wails on Windows Desktop to avoid WebView2 file input crashes!
+  // Crash-safe image picker: uses custom in-app DesktopFilePickerModal on Windows Desktop (no OS native dialog).
   const handlePickImage = async (secId: string, itemId: string) => {
     imgInputTargetRef.current = { secId, itemId };
-    const nativePick = (window as any)?.go?.main?.App?.PickImageDataURL;
-    if (typeof nativePick === 'function') {
+    if (isDesktopCustomPickerAvailable()) {
       if (filePickBusyRef.current) return;
       filePickBusyRef.current = true;
       try {
-        const res = await nativePick();
+        const res = await pickDesktopImageDataURL(tx('选择图片', 'Select image'));
         if (res?.cancelled) return;
         if (res?.error) {
           dialog.toast(String(res.error), 'warn');

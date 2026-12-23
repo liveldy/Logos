@@ -83,6 +83,7 @@ import {
   recordReadingActivity,
 } from '../utils/readingStore';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
+import { isDesktopCustomPickerAvailable, pickDesktopPreviewFile } from '../utils/desktopFilePicker';
 import { claimContextMenu, registerContextMenu } from '../utils/contextMenuBus';
 import { UIVisibilityConfig } from '../utils/uiVisibility';
 import { useI18n } from '../i18n';
@@ -1187,11 +1188,10 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
 
   const handleTriggerLocalPreview = async () => {
     if (previewBusyRef.current) return;
-    const pickFn = (window as any)?.go?.main?.App?.PickLocalPreviewFile;
-    if (typeof pickFn === 'function') {
+    if (isDesktopCustomPickerAvailable()) {
       previewBusyRef.current = true;
       try {
-        const res = await pickFn();
+        const res = await pickDesktopPreviewFile();
         if (res && !res.cancelled && res.url && res.filename) {
           dispatchOpenFilePreview({
             filename: String(res.filename),

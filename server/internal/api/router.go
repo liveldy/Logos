@@ -232,7 +232,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.3.0"
+const CurrentAppVersion = "2.4.0"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1512,6 +1512,13 @@ func (s *Server) handleUpdateUserSettings(w http.ResponseWriter, r *http.Request
 		writeErr(w, 400, err.Error())
 		return
 	}
+	if in.Prefs != nil {
+		keys := make([]string, 0, len(in.Prefs))
+		for k := range in.Prefs {
+			keys = append(keys, k)
+		}
+		s.publishUsers("user_settings_updated", []string{uid}, map[string]any{"user_id": uid, "keys": keys})
+	}
 	writeJSON(w, 200, map[string]any{"ok": true, "settings": us, "config": s.authSvc.GetEffectivePublicConfig(uid)})
 }
 
@@ -1787,7 +1794,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.6.0"
+	portableVer := "1.7.0"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1796,7 +1803,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 文档转换器新增图像适绘判别（色彩/连续色调/文本密度/二维码/模板回退检测），不适合转为 Logos 科学绘图的图像自动原样保留；2. 助手与 1 对 1 教学对话支持语音输入，复用记录器 STT 引擎与配置（含 Android 麦克风权限适配）；3. 底部状态栏任务列表支持停止或删除正在进行的工作；4. 词汇记忆内置牛津·柯林斯词典支持中文关键字反查并直达英汉权威词条",
+		"changelog":               "1. 三端交互与视觉体系全面重构（参考 Laws of UX、Apple HIG、Material Design 3、NN/g 10 启发式与 VoltAgent awesome-design-md），升级表面层级、排版、间距、焦点态、弹窗及移动端触控体验；2. 修复 PDF 导出科学绘图以原始文本导出问题（新增全引擎离线矢量渲染与安全 SVG 内联），并优化长表格智能跨页切分与重复表头；3. 修复部分文件选择器未选文件关闭闪退问题，Windows 桌面端全面替换为独立自研应用内文件选择器（彻底移除原生 Win32 弹窗），并加固 Android 文件选择回调；4. 修复智者知明（sage_quotes）跨端数据不同步问题，支持账户配置云端同步、知识库 .quotes.md 文档自动绑定及 SSE 实时刷新",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,
@@ -2597,6 +2604,7 @@ func (s *Server) handleKBCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.auditLog(r, audit.LevelInfo, "kb", uid, "doc_create", fmt.Sprintf("创建文档《%s》", doc.Title), fmt.Sprintf("doc_id=%s path=%s words=%d", doc.ID, doc.Path, doc.WordCount))
+	s.publishUsers("kb_updated", []string{uid}, map[string]any{"doc_id": doc.ID, "path": doc.Path, "action": "create"})
 	writeJSON(w, 201, map[string]any{"ok": true, "doc": doc})
 }
 
@@ -2661,6 +2669,7 @@ func (s *Server) handleKBUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.auditLog(r, audit.LevelInfo, "kb", uid, "doc_update", fmt.Sprintf("更新文档《%s》", doc.Title), fmt.Sprintf("doc_id=%s words=%d summary=%s", doc.ID, doc.WordCount, body.Summary))
+	s.publishUsers("kb_updated", []string{uid}, map[string]any{"doc_id": doc.ID, "path": doc.Path, "action": "update", "updated_at": doc.UpdatedAt})
 	writeJSON(w, 200, map[string]any{"ok": true, "doc": doc})
 }
 
@@ -2748,6 +2757,7 @@ func (s *Server) handleBatchDeleteDocs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.auditLog(r, audit.LevelInfo, "kb", uid, "doc_batch_delete", fmt.Sprintf("批量删除 %d 篇文档", count), "")
+	s.publishUsers("kb_updated", []string{uid}, map[string]any{"action": "batch_delete", "deleted": count})
 	writeJSON(w, 200, map[string]any{"ok": true, "deleted": count})
 }
 

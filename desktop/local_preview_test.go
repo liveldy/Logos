@@ -7,16 +7,19 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
-	"unsafe"
 )
 
-func TestOpenFileNameWStructSize(t *testing.T) {
-	if runtime.GOARCH == "amd64" {
-		if got := unsafe.Sizeof(openFileNameW{}); got != 152 {
-			t.Fatalf("expected amd64 OPENFILENAMEW size 152, got %d", got)
-		}
+func TestLegacyNativePickerStubsNeverCrash(t *testing.T) {
+	app := NewApp()
+	if res, err := app.PickLocalPreviewFile(); err != nil || res["cancelled"] != true {
+		t.Fatalf("expected cancelled=true from PickLocalPreviewFile, got %#v err=%v", res, err)
+	}
+	if res, err := app.PickImageDataURL(); err != nil || res["cancelled"] != true {
+		t.Fatalf("expected cancelled=true from PickImageDataURL, got %#v err=%v", res, err)
+	}
+	if path, cancelled, err := pickNativeSaveFilePath("sample.pdf"); err != nil || !cancelled || path != "" {
+		t.Fatalf("expected disabled native save picker, got path=%q cancelled=%v err=%v", path, cancelled, err)
 	}
 }
 

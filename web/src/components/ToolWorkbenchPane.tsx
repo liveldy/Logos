@@ -43,6 +43,7 @@ import { translateText, useI18n } from '../i18n';
 import { getCanonicalToolName } from '../toolbox/toolNames';
 import { parseLockError } from '../services/localLock';
 import { dispatchOpenFilePreview } from './FilePreviewModal';
+import { isDesktopCustomPickerAvailable, pickDesktopPreviewFile } from '../utils/desktopFilePicker';
 import { Book, CloudUser, DiagramReplaceSource, DocSummary, Document, FeatureModelRoute, LocalToolboxPackageStatus, LockDescriptor, MetaSearchPrefs, ToolboxCatalogItem, ToolExecutionRecord, ToolJob, ToolResult, ToolWorkbenchTab, WorkbenchToolsConfig } from '../types';
 import { isDocEffectivelyArchived } from '../utils/bookUtils';
 import { taskStatus } from '../utils/taskStatus';
@@ -1156,10 +1157,9 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
   }, [activeTab, convMode, diagImgTarget, diagImgHints, diagImgUseLLM, diagImgVisionModel, pageRange, theme]);
 
   const pickDesktopFileAsFile = async (): Promise<File | null | 'fallback'> => {
-    const pickFn = (window as any)?.go?.main?.App?.PickLocalPreviewFile;
-    if (typeof pickFn !== 'function') return 'fallback';
+    if (!isDesktopCustomPickerAvailable()) return 'fallback';
     try {
-      const res = await pickFn();
+      const res = await pickDesktopPreviewFile({ title: tx('选择要转换或识别的本地文件', 'Select local file to convert') });
       if (!res || res.cancelled || !res.url) {
         if (res?.error) setConvErr(String(res.error));
         return null;
@@ -2480,6 +2480,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
             onRefreshCatalog={onRefreshToolbox}
             pluginProps={{
               ownerKey,
+              cloudUser,
               docs,
               onLoadDocContent,
               onCreateDocFromTool,

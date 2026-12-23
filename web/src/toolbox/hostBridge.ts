@@ -26,6 +26,7 @@ import * as ClipboardMod from '../utils/clipboard';
 import * as ContextMenuBusMod from '../utils/contextMenuBus';
 import * as InfoVaultModelMod from '../utils/infovaultModel';
 import * as RecorderStoreMod from '../utils/recorderStore';
+import * as DesktopFilePickerMod from '../utils/desktopFilePicker';
 import * as ImageScanCropMod from '../components/ImageScanCropModal';
 import * as VoiceInputMod from '../components/VoiceInputButton';
 import * as ToolNamesMod from '../toolbox/toolNames';
@@ -60,6 +61,7 @@ const hostRegistry: Record<string, any> = {
   'src/utils/contextMenuBus': ContextMenuBusMod,
   'src/utils/infovaultModel': InfoVaultModelMod,
   'src/utils/recorderStore': RecorderStoreMod,
+  'src/utils/desktopFilePicker': DesktopFilePickerMod,
   'src/components/ImageScanCropModal': ImageScanCropMod,
   'src/components/VoiceInputButton': VoiceInputMod,
   'src/toolbox/toolNames': ToolNamesMod,

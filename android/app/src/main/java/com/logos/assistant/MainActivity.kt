@@ -71,43 +71,56 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val cb = fileChooserCallback
             fileChooserCallback = null
             if (cb == null) return@registerForActivityResult
-            val uris: Array<Uri>? = if (result.resultCode == Activity.RESULT_OK) {
-                val data = result.data
-                val clip = data?.clipData
-                when {
-                    clip != null && clip.itemCount > 0 -> Array(clip.itemCount) { i -> clip.getItemAt(i).uri }
-                    data?.data != null -> arrayOf(data.data!!)
-                    else -> try {
-                        WebChromeClient.FileChooserParams.parseResult(result.resultCode, data)
-                    } catch (_: Exception) {
-                        null
+            val uris: Array<Uri>? = try {
+                if (result.resultCode == Activity.RESULT_OK) {
+                    val data = result.data
+                    val clip = data?.clipData
+                    when {
+                        clip != null && clip.itemCount > 0 -> {
+                            val list = mutableListOf<Uri>()
+                            for (i in 0 until clip.itemCount) {
+                                clip.getItemAt(i)?.uri?.let { list.add(it) }
+                            }
+                            if (list.isNotEmpty()) list.toTypedArray() else null
+                        }
+                        data?.data != null -> arrayOf(data.data!!)
+                        else -> WebChromeClient.FileChooserParams.parseResult(result.resultCode, data)
                     }
+                } else {
+                    null
                 }
-            } else {
+            } catch (_: Throwable) {
                 null
             }
             try {
                 cb.onReceiveValue(uris)
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
             }
         }
 
     private val cameraLauncher =
         registerForActivityResult(ActivityResultContracts.TakePicture()) { success ->
             val file = cameraTempFile
-            if (success && file != null && file.exists()) {
+            cameraTempFile = null
+            if (!success || file == null || !file.exists()) return@registerForActivityResult
+            try {
                 val bytes = file.readBytes()
+                if (bytes.isEmpty()) return@registerForActivityResult
                 val b64 = "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
                 val payload = JSONObject().apply {
                     put("filename", "camera_${System.currentTimeMillis()}.jpg")
                     put("base64", b64)
                 }.toString()
                 runOnUiThread {
-                    webView.evaluateJavascript(
-                        "window.dispatchEvent(new CustomEvent('logos-android-file', { detail: $payload }));",
-                        null
-                    )
+                    try {
+                        webView.evaluateJavascript(
+                            "window.dispatchEvent(new CustomEvent('logos-android-file', { detail: $payload }));",
+                            null
+                        )
+                    } catch (_: Throwable) {
+                    }
                 }
+            } catch (_: Throwable) {
             }
         }
 
@@ -308,29 +321,33 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             ): Boolean {
                 try {
                     fileChooserCallback?.onReceiveValue(null)
-                } catch (_: Exception) {
+                } catch (_: Throwable) {
                 }
                 fileChooserCallback = filePathCallback
                 if (filePathCallback == null) return false
 
                 val allowMulti = fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE
-                val baseIntent = try {
-                    fileChooserParams?.createIntent()
-                } catch (_: Exception) {
-                    null
-                }
-                val intent = (baseIntent ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                val validMimes = (fileChooserParams?.acceptTypes ?: emptyArray())
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() && it.contains("/") }
+                    .distinct()
+                val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "*/*"
-                }).apply {
-                    if (type.isNullOrBlank()) type = "*/*"
+                    if (validMimes.size == 1) {
+                        type = validMimes[0]
+                    } else {
+                        type = "*/*"
+                        if (validMimes.size > 1) {
+                            putExtra(Intent.EXTRA_MIME_TYPES, validMimes.toTypedArray())
+                        }
+                    }
                     if (allowMulti) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 }
-
+                val chooser = Intent.createChooser(intent, null)
                 try {
-                    filePickerLauncher.launch(intent)
+                    filePickerLauncher.launch(chooser)
                     return true
-                } catch (_: Exception) {
+                } catch (_: Throwable) {
                     try {
                         val fallback = Intent(Intent.ACTION_GET_CONTENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
@@ -339,12 +356,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         }
                         filePickerLauncher.launch(fallback)
                         return true
-                    } catch (_: Exception) {
+                    } catch (_: Throwable) {
                         val cb = fileChooserCallback
                         fileChooserCallback = null
                         try {
                             cb?.onReceiveValue(null)
-                        } catch (_: Exception) {
+                        } catch (_: Throwable) {
                         }
                         return false
                     }

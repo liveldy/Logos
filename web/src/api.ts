@@ -133,6 +133,13 @@ declare global {
           SaveAndRevealPDF?: (filename: string, b64Data: string) => Promise<string>;
           DesktopExportHTMLToPDF?: (filename: string, htmlDoc: string) => Promise<string>;
           SaveFileAndReveal?: (filename: string, b64Data: string) => Promise<string>;
+          ListLocalRoots?: () => Promise<{ roots: any[]; defaultDir: string }>;
+          ListLocalDir?: (dirPath: string, showHidden: boolean) => Promise<{ currentPath: string; parentPath: string; entries: any[]; error?: string }>;
+          CreateLocalDir?: (parentPath: string, folderName: string) => Promise<{ path?: string; name?: string; error?: string }>;
+          StatLocalPath?: (filePath: string) => Promise<{ exists: boolean; isDir?: boolean; sizeBytes?: number; path?: string }>;
+          OpenLocalFileAsPreview?: (filePath: string) => Promise<{ cancelled: boolean; id?: string; filename?: string; mimeType?: string; sizeBytes?: number; url?: string; error?: string }>;
+          ReadLocalFileBase64?: (filePath: string, maxBytes: number) => Promise<{ filename?: string; mimeType?: string; sizeBytes?: number; base64?: string; dataUrl?: string; error?: string }>;
+          WriteLocalFileBase64?: (filePath: string, b64Data: string) => Promise<{ savedPath?: string; error?: string }>;
           DownloadAndOpenUpdate?: (url: string, filename: string) => Promise<string>;
           GetUpdateDownloadDir?: () => Promise<string>;
           SetBackgroundMode?: (enabled: boolean) => Promise<void>;
@@ -711,7 +718,7 @@ export const PORTABLE_BUILTIN_CATALOG: ToolboxCatalogItem[] = [
   { id: 'scheduler', name: '定时任务', name_en: 'Scheduled Tasks', category: 'automation', description: '时间与事件触发器、后台独立运行提醒、响铃与自动执行工作流', description_en: 'Time & task triggers with persistent alerts, ringtones and workflows', version: '1.0.1', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
   { id: 'infovault', name: '信息匣', name_en: 'InfoVault', category: 'productivity', description: '安全管理个人资料、证件卡片与证书奖项，支持 AI 识图填表、预设条目、透视扫描矫正、移动端横屏全图、浏览快拷与格式化文档填充', description_en: 'Secure personal info, cards/IDs, AI OCR auto-fill, presets, perspective document scanner, mobile landscape viewer & auto-fill', version: '1.2.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
   { id: 'resume', name: '格式化文档', name_en: 'Formatted Docs', category: 'productivity', description: '.fdoc.md 专用独立格式：简历、发票、证书、证件卡片与函件模板，左侧信息栏按文档类型动态切换，支持固定版面 PDF 导出', description_en: '.fdoc.md DSL with resume, invoice, certificate, ID card & letter templates, adaptive sidebar labels & fixed PDF export', version: '1.3.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'fdoc_spec', doc_title: '格式化文档 (.fdoc.md) 协议规范与版式指南' },
-  { id: 'sage_quotes', name: '智者知明', name_en: 'Sage Quotes', category: 'learning', description: '.quotes.md 专用语录格式：文本、可选语音与图像、跟随应用深浅主题配色、沉浸播放浏览与卡片编辑', description_en: '.quotes.md quotes gallery with optional audio & imagery, app-theme sync, playback & editor', version: '1.1.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'quotes_spec', doc_title: '智者知明 (.quotes.md) 语录格式规范' },
+  { id: 'sage_quotes', name: '智者知明', name_en: 'Sage Quotes', category: 'learning', description: '.quotes.md 专用语录格式：文本、可选语音与图像、跟随应用深浅主题配色、沉浸播放浏览与卡片编辑', description_en: '.quotes.md quotes gallery with optional audio & imagery, app-theme sync, playback & editor', version: '1.2.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'quotes_spec', doc_title: '智者知明 (.quotes.md) 语录格式规范' },
   { id: 'recorder', name: '记录器', name_en: 'Recorder', category: 'productivity', description: '本地录制、导入、保存与回放会议/课堂语音，支持实时字幕、云端 Whisper 转写、导出 Markdown/SRT 并衔接知识库与 AI 纪要', description_en: 'Record, import, store & replay meetings/lectures with live captions, Whisper transcription, Markdown/SRT export & AI summary', version: '1.0.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
   { id: 'quiz', name: '互动测验', name_en: 'Interactive Quiz', category: 'learning', description: '多题型互动测验练习、即时批改、AI 解析与页面清空', description_en: 'Multi-type interactive quizzes with instant grading, AI review & quick clear', version: '1.0.3', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'quiz_spec', doc_title: '互动测验 Markdown 出题规范' },
   { id: 'memory', name: '词汇记忆', name_en: 'Vocabulary Memory', category: 'learning', description: '多列词表、艾宾浩斯遗忘曲线、专用键盘、专注模式与词典查询', description_en: 'Spaced-repetition vocabulary decks, focus mode & Oxford/Collins lookup', version: '1.0.2', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'memory_spec', doc_title: '词汇记忆多列词表规范与曲线说明' },
@@ -1493,6 +1500,19 @@ export async function saveBlobToDevice(blob: Blob, filename: string): Promise<{ 
     return btoa(bin);
   };
 
+  if (window.go?.main?.App?.WriteLocalFileBase64 && window.go?.main?.App?.ListLocalRoots) {
+    const { pickDesktopSavePath } = await import('./utils/desktopFilePicker');
+    const chosenPath = await pickDesktopSavePath(cleanName);
+    if (!chosenPath) {
+      return { cancelled: true, filename: cleanName };
+    }
+    const b64 = arrayBufToBase64(await blob.arrayBuffer());
+    const writeRes = await window.go.main.App.WriteLocalFileBase64(chosenPath, b64);
+    if (writeRes?.error) {
+      throw new Error(String(writeRes.error));
+    }
+    return { savedPath: writeRes?.savedPath || chosenPath, filename: cleanName };
+  }
   if (window.go?.main?.App?.SaveFileAndReveal) {
     const b64 = arrayBufToBase64(await blob.arrayBuffer());
     const savedPath = await window.go.main.App.SaveFileAndReveal(cleanName, b64);
@@ -1565,6 +1585,21 @@ export async function downloadUrlAsFile(url: string, fallbackFilename: string): 
 export async function handlePDFExportDelivery(res: { pdf_url: string; pdf_path?: string; filename?: string }): Promise<string> {
   const filename = res.filename || 'logos_export.pdf';
   const fullUrl = resolveArtifactUrl(res.pdf_url);
+
+  if (window.go?.main?.App?.WriteLocalFileBase64 && window.go?.main?.App?.ListLocalRoots) {
+    const { pickDesktopSavePath, arrayBufferToBase64 } = await import('./utils/desktopFilePicker');
+    const chosenPath = await pickDesktopSavePath(filename, '选择 PDF 导出位置');
+    if (!chosenPath) {
+      return '已取消保存 PDF';
+    }
+    const resp = await fetch(fullUrl, { headers: getAuthHeaders() });
+    const buf = await resp.arrayBuffer();
+    const writeRes = await window.go.main.App.WriteLocalFileBase64(chosenPath, arrayBufferToBase64(buf));
+    if (writeRes?.error) {
+      throw new Error(String(writeRes.error));
+    }
+    return `已导出 PDF 至：${writeRes?.savedPath || chosenPath}`;
+  }
 
   if (window.go?.main?.App?.SaveAndRevealPDF) {
     const resp = await fetch(fullUrl, { headers: getAuthHeaders() });

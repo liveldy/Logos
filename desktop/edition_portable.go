@@ -6,5 +6,5 @@ const (
 	isPortableEdition       = true
 	editionAppDataFolder    = "LogosPortable"
 	editionSingleInstanceID = "com.logos.assistant.portable.singleinstance.v1"
-	editionClientVersion    = "1.6.0"
+	editionClientVersion    = "1.7.0"
 )

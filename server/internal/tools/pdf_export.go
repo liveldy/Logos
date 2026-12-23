@@ -49,23 +49,215 @@ func NewPDFExporter(cfg *config.Config, diag *DiagramTool, worker *PyWorker) *PD
 }
 
 func (e *PDFExporter) preprocessMarkdown(ctx context.Context, ownerID, markdown string) string {
-	// Pre-render server diagram code blocks into inline SVGs before HTML generation
-	reFence := regexp.MustCompile("(?s)```([\\w-]+)?\\r?\\n(.*?)```")
-	processed := reFence.ReplaceAllStringFunc(markdown, func(block string) string {
-		m := reFence.FindStringSubmatch(block)
+	processed, diagMap, _ := e.preprocessMarkdownWithDiagrams(ctx, ownerID, markdown)
+	for token, frag := range diagMap {
+		processed = strings.ReplaceAll(processed, token, frag)
+	}
+	return processed
+}
+
+var (
+	rePDFCodeFence = regexp.MustCompile("(?s)```([^\\r\\n]*)\\r?\\n(.*?)```")
+	rePDFFenceAttr = regexp.MustCompile(`(?:^|\s)(title|caption|footer)\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))`)
+	rePDFSVGScript = regexp.MustCompile(`(?is)<script\b[^>]*>.*?</script>`)
+	rePDFSVGEvent  = regexp.MustCompile(`(?i)\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)`)
+	rePDFSVGViewBx = regexp.MustCompile(`viewBox\s*=\s*["']\s*[-0-9.]+\s+[-0-9.]+\s+([0-9.]+)\s+([0-9.]+)\s*["']`)
+	rePDFSVGID     = regexp.MustCompile(`\bid\s*=\s*["']([^"']+)["']`)
+	rePDFSVGURLRef = regexp.MustCompile(`url\(\s*(?:&quot;|["'])?#([^)'"&\s]+)(?:&quot;|["'])?\s*\)`)
+	rePDFSVGHref   = regexp.MustCompile(`((?:xlink:)?href\s*=\s*["'])#([^"']+)(["'])`)
+	rePDFSVGProlog = regexp.MustCompile(`(?is)^<\?xml[^>]*\?>\s*`)
+)
+
+func parsePDFFenceInfo(info string) (lang, title, caption string) {
+	tr := strings.TrimSpace(info)
+	if tr == "" {
+		return "", "", ""
+	}
+	sp := strings.IndexAny(tr, " \t")
+	if sp >= 0 {
+		lang = strings.ToLower(strings.TrimSpace(tr[:sp]))
+		rest := tr[sp:]
+		for _, m := range rePDFFenceAttr.FindAllStringSubmatch(rest, -1) {
+			key := strings.ToLower(m[1])
+			val := strings.TrimSpace(m[2])
+			if val == "" {
+				val = strings.TrimSpace(m[3])
+			}
+			if val == "" {
+				val = strings.TrimSpace(m[4])
+			}
+			if key == "title" && title == "" {
+				title = val
+			} else if (key == "caption" || key == "footer") && caption == "" {
+				caption = val
+			}
+		}
+	} else {
+		lang = strings.ToLower(tr)
+	}
+	return lang, title, caption
+}
+
+func normalizeAndSanitizePDFSVG(raw, scope string) string {
+	out := strings.TrimSpace(rePDFSVGProlog.ReplaceAllString(strings.TrimSpace(raw), ""))
+	if out == "" {
+		return ""
+	}
+	out = rePDFSVGScript.ReplaceAllString(out, "")
+	out = rePDFSVGEvent.ReplaceAllString(out, "")
+	if endTag := strings.Index(out, ">"); endTag > 0 && strings.HasPrefix(strings.ToLower(out), "<svg") {
+		open := out[:endTag]
+		if m := rePDFSVGViewBx.FindStringSubmatch(open); len(m) == 3 {
+			reWH := regexp.MustCompile(`(?i)\s+(?:width|height)\s*=\s*["'][^"']*["']`)
+			open = reWH.ReplaceAllString(open, "")
+			out = open + fmt.Sprintf(` width="%s" height="%s"`, m[1], m[2]) + out[endTag:]
+		}
+	}
+	if scope != "" {
+		ids := map[string]bool{}
+		for _, m := range rePDFSVGID.FindAllStringSubmatch(out, -1) {
+			if len(m) == 2 && m[1] != "" && !strings.HasPrefix(m[1], scope+"_") {
+				ids[m[1]] = true
+			}
+		}
+		if len(ids) > 0 {
+			out = rePDFSVGID.ReplaceAllStringFunc(out, func(s string) string {
+				m := rePDFSVGID.FindStringSubmatch(s)
+				if len(m) == 2 && ids[m[1]] {
+					q := `"`
+					if strings.Contains(s, `'`) {
+						q = `'`
+					}
+					return fmt.Sprintf(`id=%s%s_%s%s`, q, scope, m[1], q)
+				}
+				return s
+			})
+			out = rePDFSVGURLRef.ReplaceAllStringFunc(out, func(s string) string {
+				m := rePDFSVGURLRef.FindStringSubmatch(s)
+				if len(m) == 2 && ids[m[1]] {
+					return fmt.Sprintf("url(#%s_%s)", scope, m[1])
+				}
+				return s
+			})
+			out = rePDFSVGHref.ReplaceAllStringFunc(out, func(s string) string {
+				m := rePDFSVGHref.FindStringSubmatch(s)
+				if len(m) == 4 && ids[m[2]] {
+					return m[1] + "#" + scope + "_" + m[2] + m[3]
+				}
+				return s
+			})
+		}
+	}
+	return out
+}
+
+func wrapPDFDiagramHTML(svg, title, caption string) string {
+	var b strings.Builder
+	b.WriteString(`<div class="pdf-diagram">`)
+	if strings.TrimSpace(title) != "" {
+		b.WriteString(`<div class="pdf-diagram-title">`)
+		b.WriteString(html.EscapeString(strings.TrimSpace(title)))
+		b.WriteString(`</div>`)
+	}
+	b.WriteString(svg)
+	if strings.TrimSpace(caption) != "" {
+		b.WriteString(`<div class="pdf-diagram-caption">`)
+		b.WriteString(html.EscapeString(strings.TrimSpace(caption)))
+		b.WriteString(`</div>`)
+	}
+	b.WriteString(`</div>`)
+	return b.String()
+}
+
+func (e *PDFExporter) renderServerDiagramSVG(ctx context.Context, lang, code, title, caption string) (string, error) {
+	if e.diag != nil {
+		rawParams, _ := json.Marshal(map[string]any{
+			"engine":  lang,
+			"code":    code,
+			"title":   title,
+			"caption": caption,
+			"theme":   "light",
+		})
+		res, err := e.diag.Execute(ctx, "user", rawParams)
+		if err != nil {
+			return "", err
+		}
+		if res != nil {
+			if len(res.Artifacts) > 0 && strings.TrimSpace(res.Artifacts[0].Content) != "" {
+				return res.Artifacts[0].Content, nil
+			}
+			if res.Data != nil {
+				if svgStr, ok := res.Data["svg"].(string); ok && strings.TrimSpace(svgStr) != "" {
+					return svgStr, nil
+				}
+			}
+		}
+		return "", fmt.Errorf("未返回 SVG 图形")
+	}
+	if lang != "d2" {
+		return RenderEngineeringSVG(lang, code, "light")
+	}
+	return "", fmt.Errorf("D2 渲染引擎不可用")
+}
+
+func (e *PDFExporter) preprocessMarkdownWithDiagrams(ctx context.Context, ownerID, markdown string) (string, map[string]string, bool) {
+	diagMap := map[string]string{}
+	diagSeq := 0
+	needsClientDiag := false
+	putDiag := func(htmlFrag string) string {
+		diagSeq++
+		tok := fmt.Sprintf("@@LOGOS_PDF_DIAG_%d@@", diagSeq)
+		diagMap[tok] = htmlFrag
+		return "\n\n" + tok + "\n\n"
+	}
+
+	// Pre-render server diagram code blocks and tokenize client-rendered / inline SVG blocks
+	// so marked.parse() never corrupts multi-line SVGs or falls back to raw code text.
+	processed := rePDFCodeFence.ReplaceAllStringFunc(markdown, func(block string) string {
+		m := rePDFCodeFence.FindStringSubmatch(block)
 		if len(m) != 3 {
 			return block
 		}
-		lang := strings.ToLower(strings.TrimSpace(m[1]))
+		lang, title, caption := parsePDFFenceInfo(m[1])
 		code := strings.TrimSpace(m[2])
+		if code == "" {
+			return block
+		}
 		switch lang {
 		case "sfg", "block", "mechanics", "circuit", "chemistry", "geology", "geometry", "plot3d", "vectorfield", "d2", "mathplot_py", "draw":
-			if e.diag != nil {
-				rawParams, _ := json.Marshal(map[string]any{"engine": lang, "code": code, "theme": "light"})
-				if res, err := e.diag.Execute(ctx, "user", rawParams); err == nil && len(res.Artifacts) > 0 && res.Artifacts[0].Content != "" {
-					return "\n<div class=\"pdf-diagram\">" + res.Artifacts[0].Content + "</div>\n"
-				}
+			svg, err := e.renderServerDiagramSVG(ctx, lang, code, title, caption)
+			if err == nil && strings.Contains(strings.ToLower(svg), "<svg") {
+				diagSeq++
+				scope := fmt.Sprintf("pdiag_%d", diagSeq)
+				cleanSVG := normalizeAndSanitizePDFSVG(svg, scope)
+				tok := fmt.Sprintf("@@LOGOS_PDF_DIAG_%d@@", diagSeq)
+				diagMap[tok] = wrapPDFDiagramHTML(cleanSVG, title, caption)
+				return "\n\n" + tok + "\n\n"
 			}
+			errMsg := "图形渲染失败"
+			if err != nil {
+				errMsg = err.Error()
+			}
+			return putDiag(fmt.Sprintf(`<div class="pdf-diagram pdf-diagram-error"><strong>%s 图形渲染失败：</strong>%s</div>`, html.EscapeString(strings.ToUpper(lang)), html.EscapeString(errMsg)))
+		case "svg":
+			if strings.Contains(strings.ToLower(code), "<svg") {
+				diagSeq++
+				scope := fmt.Sprintf("pdiag_%d", diagSeq)
+				cleanSVG := normalizeAndSanitizePDFSVG(code, scope)
+				tok := fmt.Sprintf("@@LOGOS_PDF_DIAG_%d@@", diagSeq)
+				diagMap[tok] = wrapPDFDiagramHTML(cleanSVG, title, caption)
+				return "\n\n" + tok + "\n\n"
+			}
+		case "mermaid", "mathplot", "wavedrom", "vega-lite":
+			needsClientDiag = true
+			slot := fmt.Sprintf(
+				`<div class="pdf-diag-pending" data-lang="%s" data-title="%s" data-caption="%s" data-code="%s"></div>`,
+				html.EscapeString(lang),
+				html.EscapeString(title),
+				html.EscapeString(caption),
+				html.EscapeString(code),
+			)
+			return putDiag(slot)
 		}
 		return block
 	})
@@ -82,7 +274,12 @@ func (e *PDFExporter) preprocessMarkdown(ctx context.Context, ownerID, markdown 
 		full := filepath.Join(artifactsDir, fname)
 		if strings.HasSuffix(strings.ToLower(fname), ".svg") {
 			if raw, err := os.ReadFile(full); err == nil {
-				return "\n<div class=\"pdf-diagram\">" + string(raw) + "</div>\n"
+				diagSeq++
+				scope := fmt.Sprintf("pdiag_%d", diagSeq)
+				cleanSVG := normalizeAndSanitizePDFSVG(string(raw), scope)
+				tok := fmt.Sprintf("@@LOGOS_PDF_DIAG_%d@@", diagSeq)
+				diagMap[tok] = `<div class="pdf-diagram">` + cleanSVG + `</div>`
+				return "\n\n" + tok + "\n\n"
 			}
 		}
 		return fmt.Sprintf("![%s](file:///%s)", m[1], filepath.ToSlash(full))
@@ -110,7 +307,12 @@ func (e *PDFExporter) preprocessMarkdown(ctx context.Context, ownerID, markdown 
 			}
 			if strings.HasSuffix(strings.ToLower(fname), ".svg") {
 				if raw, err := os.ReadFile(full); err == nil {
-					return "\n<div class=\"pdf-diagram\">" + string(raw) + "</div>\n"
+					diagSeq++
+					scope := fmt.Sprintf("pdiag_%d", diagSeq)
+					cleanSVG := normalizeAndSanitizePDFSVG(string(raw), scope)
+					tok := fmt.Sprintf("@@LOGOS_PDF_DIAG_%d@@", diagSeq)
+					diagMap[tok] = `<div class="pdf-diagram">` + cleanSVG + `</div>`
+					return "\n\n" + tok + "\n\n"
 				}
 			}
 			slashFull := filepath.ToSlash(full)
@@ -118,10 +320,10 @@ func (e *PDFExporter) preprocessMarkdown(ctx context.Context, ownerID, markdown 
 			return fmt.Sprintf("![%s](%s)", m[1], fileURL)
 		})
 	}
-	return processed
+	return processed, diagMap, needsClientDiag
 }
 
-func extractEmbeddedPrintAssets(tmpDir string) {
+func extractEmbeddedPrintAssets(tmpDir string, includeDiagBundle bool) {
 	_ = fs.WalkDir(printAssetsFS, "printassets", func(p string, d fs.DirEntry, wErr error) error {
 		if wErr != nil {
 			return wErr
@@ -129,6 +331,9 @@ func extractEmbeddedPrintAssets(tmpDir string) {
 		rel := strings.TrimPrefix(p, "printassets")
 		rel = strings.TrimPrefix(rel, "/")
 		if rel == "" {
+			return nil
+		}
+		if !includeDiagBundle && rel == "pdf-diagrams.bundle.js" {
 			return nil
 		}
 		target := filepath.Join(tmpDir, filepath.FromSlash(rel))
@@ -144,13 +349,25 @@ func extractEmbeddedPrintAssets(tmpDir string) {
 }
 
 func renderHTMLToPDF(ctx context.Context, browser, htmlPath, outPath string) error {
-	cCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	return renderHTMLToPDFWithBudget(ctx, browser, htmlPath, outPath, 1000)
+}
+
+func renderHTMLToPDFWithBudget(ctx context.Context, browser, htmlPath, outPath string, budgetMs int) error {
+	if budgetMs <= 0 {
+		budgetMs = 1000
+	}
+	timeout := 45 * time.Second
+	if budgetMs >= 8000 {
+		timeout = 90 * time.Second
+	}
+	cCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	slashHTML := filepath.ToSlash(htmlPath)
 	fileURL := "file:///" + strings.TrimPrefix(slashHTML, "/")
 	if strings.HasPrefix(slashHTML, "/") {
 		fileURL = "file://" + slashHTML
 	}
+	budgetArg := fmt.Sprintf("--virtual-time-budget=%d", budgetMs)
 	cmd := exec.CommandContext(
 		cCtx,
 		browser,
@@ -158,7 +375,8 @@ func renderHTMLToPDF(ctx context.Context, browser, htmlPath, outPath string) err
 		"--disable-gpu",
 		"--no-sandbox",
 		"--no-pdf-header-footer",
-		"--virtual-time-budget=500",
+		"--run-all-compositor-stages-before-draw",
+		budgetArg,
 		"--print-to-pdf="+outPath,
 		fileURL,
 	)
@@ -171,6 +389,7 @@ func renderHTMLToPDF(ctx context.Context, browser, htmlPath, outPath string) err
 			"--disable-gpu",
 			"--no-sandbox",
 			"--no-pdf-header-footer",
+			budgetArg,
 			"--print-to-pdf="+outPath,
 			fileURL,
 		)
@@ -189,7 +408,7 @@ const pdfMarkdownHelperJS = `
   function escapeHtmlCode(s) {
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
-  function renderMdMath(raw) {
+  function renderMdMath(raw, diagMap) {
     const mathTokens = [];
     let text = raw.replace(/\x60\x60\x60([^\r\n]*)\r?\n([\s\S]*?)\x60\x60\x60/g, (m, info, body) => {
       const idx = mathTokens.length;
@@ -229,6 +448,10 @@ const pdfMarkdownHelperJS = `
     text = text.replace(/@@LOGOS_CODE_(\d+)@@/g, (_, i) => mathTokens[Number(i)] || '');
     let htmlOut = marked.parse(text, { breaks: true, gfm: true });
     htmlOut = htmlOut.replace(/@@LOGOS_MATH_(\d+)@@/g, (_, i) => mathTokens[Number(i)] || '');
+    if (diagMap) {
+      htmlOut = htmlOut.replace(/<p>\s*(@@LOGOS_PDF_DIAG_\d+@@)\s*<\/p>/g, (_, tok) => diagMap[tok] || '');
+      htmlOut = htmlOut.replace(/@@LOGOS_PDF_DIAG_\d+@@/g, (tok) => diagMap[tok] || '');
+    }
     return htmlOut;
   }
 `
@@ -237,46 +460,51 @@ const pdfCommonCSS = `
   @page { size: A4; margin: 18mm 16mm 18mm 16mm; }
   body {
     font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
-    color: #111827;
+    color: #0f172a;
     background: #ffffff;
-    font-size: 11pt;
+    font-size: 10.5pt;
     line-height: 1.72;
     margin: 0;
   }
   .doc-meta-end {
-    color: #6b7280;
-    font-size: 9.5pt;
+    color: #64748b;
+    font-size: 9pt;
     margin-top: 26pt;
-    border-top: 1px solid #e5e7eb;
+    border-top: 1px solid #e2e8f0;
     padding-top: 8pt;
     text-align: right;
   }
-  h1 { font-size: 19pt; margin: 0 0 10pt; border-bottom: 1.5px solid #1d4ed8; padding-bottom: 4pt; }
-  h2 { font-size: 14.5pt; margin: 16pt 0 6pt; }
-  h3 { font-size: 12pt; margin: 12pt 0 4pt; }
-  p { margin: 6pt 0; }
+  h1, h2, h3, h4 { break-after: avoid; page-break-after: avoid; color: #0f172a; }
+  h1 { font-size: 18.5pt; margin: 0 0 10pt; border-bottom: 1.5px solid #1d4ed8; padding-bottom: 4pt; }
+  h2 { font-size: 14pt; margin: 16pt 0 6pt; }
+  h3 { font-size: 11.8pt; margin: 12pt 0 4pt; }
+  p { margin: 6pt 0; orphans: 3; widows: 3; }
   blockquote {
     margin: 8pt 0;
     padding: 6pt 12pt;
     border-left: 3pt solid #1d4ed8;
     background: #f4f7fb;
     color: #334155;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
   code {
     font-family: "Cascadia Code", Consolas, monospace;
-    background: #f3f4f6;
+    background: #f1f5f9;
     padding: 1pt 4pt;
     border-radius: 3pt;
-    font-size: 9.5pt;
+    font-size: 9.2pt;
   }
   pre {
     background: #f8fafc;
-    border: 1px solid #e5e7eb;
+    border: 1px solid #e2e8f0;
     border-radius: 6pt;
     padding: 8pt 10pt;
     overflow-x: hidden;
     white-space: pre-wrap;
-    page-break-inside: avoid;
+    word-break: break-word;
+    break-inside: auto;
+    page-break-inside: auto;
   }
   pre code { background: none; padding: 0; }
   .pdf-code-block {
@@ -284,7 +512,8 @@ const pdfCommonCSS = `
     border: 1px solid #cbd5e1;
     border-radius: 6pt;
     overflow: hidden;
-    page-break-inside: avoid;
+    break-inside: auto;
+    page-break-inside: auto;
     background: #f8fafc;
   }
   .pdf-code-head {
@@ -295,6 +524,8 @@ const pdfCommonCSS = `
     background: #f1f5f9;
     border-bottom: 1px solid #cbd5e1;
     font-size: 8.5pt;
+    break-after: avoid;
+    page-break-after: avoid;
   }
   .pdf-code-lang {
     font-family: "Cascadia Code", Consolas, monospace;
@@ -311,16 +542,56 @@ const pdfCommonCSS = `
     border-radius: 0;
     background: transparent;
   }
-  table { border-collapse: collapse; width: 100%; margin: 10pt 0; font-size: 10pt; page-break-inside: avoid; }
-  th, td { border: 1px solid #d1d5db; padding: 5pt 8pt; text-align: left; }
-  th { background: #f3f4f6; }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 10pt 0;
+    font-size: 9.6pt;
+    line-height: 1.5;
+    table-layout: auto;
+    break-inside: auto;
+    page-break-inside: auto;
+  }
+  thead { display: table-header-group; }
+  tfoot { display: table-footer-group; }
+  tbody { break-inside: auto; page-break-inside: auto; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
+  th, td {
+    border: 1px solid #cbd5e1;
+    padding: 5pt 8pt;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  th { background: #f1f5f9; font-weight: 600; color: #0f172a; }
+  tbody tr:nth-child(even) td { background: #f8fafc; }
+  img {
+    max-width: 100%;
+    max-height: 235mm;
+    height: auto;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
   .pdf-diagram {
     margin: 12pt 0;
     text-align: center;
+    break-inside: avoid;
     page-break-inside: avoid;
   }
-  .pdf-diagram svg { max-width: 100%; height: auto; }
-  .katex-display { margin: 10pt 0; page-break-inside: avoid; }
+  .pdf-diagram svg { display: inline-block; max-width: 100%; max-height: 235mm; }
+  .pdf-diagram-title { font-weight: 600; font-size: 10pt; color: #0f172a; margin-bottom: 4pt; }
+  .pdf-diagram-caption { font-size: 9pt; color: #475569; margin-top: 4pt; }
+  .pdf-diagram-error {
+    border: 1px dashed #dc2626;
+    background: #fef2f2;
+    color: #b91c1c;
+    padding: 8pt 10pt;
+    border-radius: 6pt;
+    font-size: 9pt;
+    text-align: left;
+  }
+  .katex-display { margin: 10pt 0; break-inside: avoid; page-break-inside: avoid; }
 `
 
 func (e *PDFExporter) Export(ctx context.Context, title, author, markdown string) (string, string, error) {
@@ -336,16 +607,25 @@ func (e *PDFExporter) Export(ctx context.Context, title, author, markdown string
 
 	ownerID := auth.UserIDFromContext(ctx)
 	_, _, artifactsDir := e.cfg.UserDirs(ownerID)
-	processed := e.preprocessMarkdown(ctx, ownerID, markdown)
+	processed, diagMap, needsClientDiag := e.preprocessMarkdownWithDiagrams(ctx, ownerID, markdown)
 
 	tmpDir, err := os.MkdirTemp("", "logos-pdf-*")
 	if err != nil {
 		return "", "", err
 	}
 	defer os.RemoveAll(tmpDir)
-	extractEmbeddedPrintAssets(tmpDir)
+	extractEmbeddedPrintAssets(tmpDir, needsClientDiag)
 
 	mdJSON, _ := json.Marshal(processed)
+	diagJSON, _ := json.Marshal(diagMap)
+	diagBundleTag := ""
+	diagRunJS := ""
+	budgetMs := 1000
+	if needsClientDiag {
+		diagBundleTag = `<script src="pdf-diagrams.bundle.js"></script>`
+		diagRunJS = `if (window.__LOGOS_RENDER_PDF_DIAGRAMS__) { window.__LOGOS_RENDER_PDF_DIAGRAMS__(document.getElementById('content')); }`
+		budgetMs = 12000
+	}
 	authorLabel := strings.TrimSpace(author)
 	if authorLabel == "" {
 		authorLabel = "Logos"
@@ -360,6 +640,7 @@ func (e *PDFExporter) Export(ctx context.Context, title, author, markdown string
 <link rel="stylesheet" href="katex.min.css" />
 <script src="katex.min.js"></script>
 <script src="marked.umd.js"></script>
+%s
 <style>%s</style>
 </head>
 <body>
@@ -367,10 +648,11 @@ func (e *PDFExporter) Export(ctx context.Context, title, author, markdown string
 %s
 <script>
   %s
-  document.getElementById('content').innerHTML = renderMdMath(%s);
+  document.getElementById('content').innerHTML = renderMdMath(%s, %s);
+  %s
 </script>
 </body>
-</html>`, html.EscapeString(title), pdfCommonCSS, metaFooter, pdfMarkdownHelperJS, string(mdJSON))
+</html>`, html.EscapeString(title), diagBundleTag, pdfCommonCSS, metaFooter, pdfMarkdownHelperJS, string(mdJSON), string(diagJSON), diagRunJS)
 
 	htmlPath := filepath.Join(tmpDir, "doc.html")
 	if err := os.WriteFile(htmlPath, []byte(htmlDoc), 0o644); err != nil {
@@ -385,7 +667,7 @@ func (e *PDFExporter) Export(ctx context.Context, title, author, markdown string
 	if browser == "" {
 		return "", "", fmt.Errorf("未找到 Microsoft Edge / Chrome，无法渲染 PDF")
 	}
-	if err := renderHTMLToPDF(ctx, browser, htmlPath, outPath); err != nil {
+	if err := renderHTMLToPDFWithBudget(ctx, browser, htmlPath, outPath, budgetMs); err != nil {
 		return "", "", err
 	}
 	if ownerID != "" {
@@ -424,17 +706,18 @@ func (e *PDFExporter) ExportBook(ctx context.Context, book BookExportInput) (str
 		return "", "", err
 	}
 	defer os.RemoveAll(tmpDir)
-	extractEmbeddedPrintAssets(tmpDir)
 
 	type preparedChapter struct {
 		Title     string
 		GroupName string
 		Processed string
+		DiagMap   map[string]string
 		Marker    string
 		PageNum   int
 	}
 	chapters := make([]preparedChapter, 0, len(book.Docs))
 	markers := make([]string, 0, len(book.Docs))
+	needsClientDiag := false
 	for i, d := range book.Docs {
 		chTitle := strings.TrimSpace(d.Title)
 		if chTitle == "" {
@@ -442,13 +725,27 @@ func (e *PDFExporter) ExportBook(ctx context.Context, book BookExportInput) (str
 		}
 		mk := fmt.Sprintf("[#LCH:%d#]", i)
 		markers = append(markers, mk)
+		proc, dmap, need := e.preprocessMarkdownWithDiagrams(ctx, ownerID, d.Markdown)
+		if need {
+			needsClientDiag = true
+		}
 		chapters = append(chapters, preparedChapter{
 			Title:     chTitle,
 			GroupName: strings.TrimSpace(d.GroupName),
-			Processed: e.preprocessMarkdown(ctx, ownerID, d.Markdown),
+			Processed: proc,
+			DiagMap:   dmap,
 			Marker:    mk,
 			PageNum:   3 + i,
 		})
+	}
+	extractEmbeddedPrintAssets(tmpDir, needsClientDiag)
+	budgetMs := 1000
+	diagBundleTag := ""
+	diagRunJS := ""
+	if needsClientDiag {
+		diagBundleTag = `<script src="pdf-diagrams.bundle.js"></script>`
+		diagRunJS = `if (window.__LOGOS_RENDER_PDF_DIAGRAMS__) { window.__LOGOS_RENDER_PDF_DIAGRAMS__(document.body); }`
+		budgetMs = 15000
 	}
 
 	buildBookHTML := func(includeAnchors bool) string {
@@ -468,7 +765,7 @@ func (e *PDFExporter) ExportBook(ctx context.Context, book BookExportInput) (str
 		}
 
 		var chaptersHTML strings.Builder
-		var chData []map[string]string
+		var chData []map[string]any
 		for i, ch := range chapters {
 			anchorHTML := ""
 			if includeAnchors {
@@ -486,7 +783,7 @@ func (e *PDFExporter) ExportBook(ctx context.Context, book BookExportInput) (str
 				`<section class="%s">%s%s<div class="chapter-body" id="ch_%d"></div></section>`,
 				cls, anchorHTML, groupBadge, i,
 			))
-			chData = append(chData, map[string]string{"id": fmt.Sprintf("ch_%d", i), "md": ch.Processed})
+			chData = append(chData, map[string]any{"id": fmt.Sprintf("ch_%d", i), "md": ch.Processed, "diag": ch.DiagMap})
 		}
 		chDataJSON, _ := json.Marshal(chData)
 
@@ -643,6 +940,7 @@ func (e *PDFExporter) ExportBook(ctx context.Context, book BookExportInput) (str
 <link rel="stylesheet" href="katex.min.css" />
 <script src="katex.min.js"></script>
 <script src="marked.umd.js"></script>
+%s
 <style>%s</style>
 </head>
 <body>
@@ -671,14 +969,15 @@ func (e *PDFExporter) ExportBook(ctx context.Context, book BookExportInput) (str
     const list = %s;
     for (const item of list) {
       const el = document.getElementById(item.id);
-      if (el) el.innerHTML = renderMdMath(item.md);
+      if (el) el.innerHTML = renderMdMath(item.md, item.diag);
     }
+    %s
   </script>
 </body>
 </html>`,
-			html.EscapeString(title), bookCSS,
+			html.EscapeString(title), diagBundleTag, bookCSS,
 			artHTML, html.EscapeString(title), descHTML, html.EscapeString(author),
-			tocRows.String(), chaptersHTML.String(), pdfMarkdownHelperJS, string(chDataJSON),
+			tocRows.String(), chaptersHTML.String(), pdfMarkdownHelperJS, string(chDataJSON), diagRunJS,
 		)
 	}
 
@@ -688,7 +987,7 @@ func (e *PDFExporter) ExportBook(ctx context.Context, book BookExportInput) (str
 	if err := os.WriteFile(pass1HTML, []byte(buildBookHTML(true)), 0o644); err != nil {
 		return "", "", err
 	}
-	if err := renderHTMLToPDF(ctx, browser, pass1HTML, pass1PDF); err != nil {
+	if err := renderHTMLToPDFWithBudget(ctx, browser, pass1HTML, pass1PDF, budgetMs); err != nil {
 		return "", "", err
 	}
 
@@ -715,7 +1014,7 @@ func (e *PDFExporter) ExportBook(ctx context.Context, book BookExportInput) (str
 	if err := os.WriteFile(pass2HTML, []byte(buildBookHTML(false)), 0o644); err != nil {
 		return "", "", err
 	}
-	if err := renderHTMLToPDF(ctx, browser, pass2HTML, outPath); err != nil {
+	if err := renderHTMLToPDFWithBudget(ctx, browser, pass2HTML, outPath, budgetMs); err != nil {
 		return "", "", err
 	}
 	if ownerID != "" {

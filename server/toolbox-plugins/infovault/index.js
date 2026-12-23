@@ -1,7 +1,7 @@
-var ho;
-const bi = ((ho = globalThis.__LOGOS_HOST__) == null ? void 0 : ho["react/jsx-runtime"]) || {}, Je = bi.Fragment, o = bi.jsx, l = bi.jsxs;
 var Co;
-const p = ((Co = globalThis.__LOGOS_HOST__) == null ? void 0 : Co.react) || {};
+const vi = ((Co = globalThis.__LOGOS_HOST__) == null ? void 0 : Co["react/jsx-runtime"]) || {}, Qe = vi.Fragment, o = vi.jsx, t = vi.jsxs;
+var po;
+const p = ((po = globalThis.__LOGOS_HOST__) == null ? void 0 : po.react) || {};
 p.default;
 p.Children;
 p.Component;
@@ -23,23 +23,23 @@ p.lazy;
 p.memo;
 p.startTransition;
 p.unstable_act;
-const Qe = p.useCallback;
+const je = p.useCallback;
 p.useContext;
 p.useDebugValue;
 p.useDeferredValue;
-const Zo = p.useEffect;
+const Qo = p.useEffect;
 p.useId;
 p.useImperativeHandle;
 p.useInsertionEffect;
 p.useLayoutEffect;
-const Qi = p.useMemo;
+const ji = p.useMemo;
 p.useReducer;
-const D = p.useRef, m = p.useState;
+const F = p.useRef, m = p.useState;
 p.useSyncExternalStore;
 p.useTransition;
 p.version;
-var po;
-const e = ((po = globalThis.__LOGOS_HOST__) == null ? void 0 : po["lucide-react"]) || {};
+var go;
+const e = ((go = globalThis.__LOGOS_HOST__) == null ? void 0 : go["lucide-react"]) || {};
 e.AArrowDown;
 e.AArrowDownIcon;
 e.AArrowUp;
@@ -186,7 +186,7 @@ e.ArrowBigUp;
 e.ArrowBigUpDash;
 e.ArrowBigUpDashIcon;
 e.ArrowBigUpIcon;
-const Jo = e.ArrowDown;
+const jo = e.ArrowDown;
 e.ArrowDown01;
 e.ArrowDown01Icon;
 e.ArrowDown10;
@@ -256,7 +256,7 @@ e.ArrowRightSquare;
 e.ArrowRightSquareIcon;
 e.ArrowRightToLine;
 e.ArrowRightToLineIcon;
-const Qo = e.ArrowUp;
+const Yo = e.ArrowUp;
 e.ArrowUp01;
 e.ArrowUp01Icon;
 e.ArrowUp10;
@@ -316,7 +316,7 @@ e.AudioLines;
 e.AudioLinesIcon;
 e.AudioWaveform;
 e.AudioWaveformIcon;
-const jo = e.Award;
+const en = e.Award;
 e.AwardIcon;
 e.Axe;
 e.AxeIcon;
@@ -540,7 +540,7 @@ e.BookmarkCheckIcon;
 e.BookmarkIcon;
 e.BookmarkMinus;
 e.BookmarkMinusIcon;
-const Yo = e.BookmarkPlus;
+const on = e.BookmarkPlus;
 e.BookmarkPlusIcon;
 e.BookmarkX;
 e.BookmarkXIcon;
@@ -648,7 +648,7 @@ e.CalendarX;
 e.CalendarX2;
 e.CalendarX2Icon;
 e.CalendarXIcon;
-const en = e.Camera;
+const nn = e.Camera;
 e.CameraIcon;
 e.CameraOff;
 e.CameraOffIcon;
@@ -738,7 +738,7 @@ e.ChartScatter;
 e.ChartScatterIcon;
 e.ChartSpline;
 e.ChartSplineIcon;
-const ji = e.Check;
+const Yi = e.Check;
 e.CheckCheck;
 e.CheckCheckIcon;
 e.CheckCircle;
@@ -1054,7 +1054,7 @@ e.Cookie;
 e.CookieIcon;
 e.CookingPot;
 e.CookingPotIcon;
-const Yi = e.Copy;
+const eo = e.Copy;
 e.CopyCheck;
 e.CopyCheckIcon;
 e.CopyIcon;
@@ -1090,7 +1090,7 @@ e.Cpu;
 e.CpuIcon;
 e.CreativeCommons;
 e.CreativeCommonsIcon;
-const on = e.CreditCard;
+const cn = e.CreditCard;
 e.CreditCardIcon;
 e.Croissant;
 e.CroissantIcon;
@@ -1184,7 +1184,7 @@ e.Dot;
 e.DotIcon;
 e.DotSquare;
 e.DotSquareIcon;
-const mi = e.Download;
+const wi = e.Download;
 e.DownloadCloud;
 e.DownloadCloudIcon;
 e.DownloadIcon;
@@ -1221,7 +1221,7 @@ e.EclipseIcon;
 e.Edit;
 e.Edit2;
 e.Edit2Icon;
-const eo = e.Edit3;
+const io = e.Edit3;
 e.Edit3Icon;
 e.EditIcon;
 e.Egg;
@@ -1256,7 +1256,7 @@ const Re = e.Eye;
 e.EyeClosed;
 e.EyeClosedIcon;
 e.EyeIcon;
-const je = e.EyeOff;
+const Ye = e.EyeOff;
 e.EyeOffIcon;
 e.Facebook;
 e.FacebookIcon;
@@ -1384,7 +1384,7 @@ e.FileSymlink;
 e.FileSymlinkIcon;
 e.FileTerminal;
 e.FileTerminalIcon;
-const nn = e.FileText;
+const an = e.FileText;
 e.FileTextIcon;
 e.FileType;
 e.FileType2;
@@ -1466,7 +1466,7 @@ e.FoldHorizontal;
 e.FoldHorizontalIcon;
 e.FoldVertical;
 e.FoldVerticalIcon;
-const cn = e.Folder;
+const tn = e.Folder;
 e.FolderArchive;
 e.FolderArchiveIcon;
 e.FolderCheck;
@@ -1512,7 +1512,7 @@ e.FolderOutput;
 e.FolderOutputIcon;
 e.FolderPen;
 e.FolderPenIcon;
-const an = e.FolderPlus;
+const rn = e.FolderPlus;
 e.FolderPlusIcon;
 e.FolderRoot;
 e.FolderRootIcon;
@@ -1662,7 +1662,7 @@ e.Grip;
 e.GripHorizontal;
 e.GripHorizontalIcon;
 e.GripIcon;
-const tn = e.GripVertical;
+const ln = e.GripVertical;
 e.GripVerticalIcon;
 e.Group;
 e.GroupIcon;
@@ -1769,7 +1769,7 @@ e.IceCreamCone;
 e.IceCreamConeIcon;
 e.IceCreamIcon;
 e.Icon;
-const io = e.IdCard;
+const oo = e.IdCard;
 e.IdCardIcon;
 e.Image;
 e.ImageDown;
@@ -1781,7 +1781,7 @@ e.ImageOff;
 e.ImageOffIcon;
 e.ImagePlay;
 e.ImagePlayIcon;
-const rn = e.ImagePlus;
+const dn = e.ImagePlus;
 e.ImagePlusIcon;
 e.ImageUp;
 e.ImageUpIcon;
@@ -1829,7 +1829,7 @@ e.KanbanSquareDashedIcon;
 e.KanbanSquareIcon;
 e.Key;
 e.KeyIcon;
-const oo = e.KeyRound;
+const no = e.KeyRound;
 e.KeyRoundIcon;
 e.KeySquare;
 e.KeySquareIcon;
@@ -1958,7 +1958,7 @@ e.ListVideoIcon;
 e.ListX;
 e.ListXIcon;
 e.Loader;
-const ln = e.Loader2;
+const un = e.Loader2;
 e.Loader2Icon;
 e.LoaderCircle;
 e.LoaderCircleIcon;
@@ -1971,7 +1971,7 @@ e.LocateFixedIcon;
 e.LocateIcon;
 e.LocateOff;
 e.LocateOffIcon;
-const no = e.Lock;
+const co = e.Lock;
 e.LockIcon;
 e.LockKeyhole;
 e.LockKeyholeIcon;
@@ -4242,7 +4242,7 @@ e.PlugZap;
 e.PlugZap2;
 e.PlugZap2Icon;
 e.PlugZapIcon;
-const j = e.Plus;
+const Y = e.Plus;
 e.PlusCircle;
 e.PlusCircleIcon;
 e.PlusIcon;
@@ -4350,7 +4350,7 @@ e.RefreshCcw;
 e.RefreshCcwDot;
 e.RefreshCcwDotIcon;
 e.RefreshCcwIcon;
-const co = e.RefreshCw;
+const ao = e.RefreshCw;
 e.RefreshCwIcon;
 e.RefreshCwOff;
 e.RefreshCwOffIcon;
@@ -4392,7 +4392,7 @@ e.RotateCcw;
 e.RotateCcwIcon;
 e.RotateCcwSquare;
 e.RotateCcwSquareIcon;
-const dn = e.RotateCw;
+const sn = e.RotateCw;
 e.RotateCwIcon;
 e.RotateCwSquare;
 e.RotateCwSquareIcon;
@@ -4478,9 +4478,9 @@ e.ScreenShareOff;
 e.ScreenShareOffIcon;
 e.Scroll;
 e.ScrollIcon;
-const ao = e.ScrollText;
+const to = e.ScrollText;
 e.ScrollTextIcon;
-const un = e.Search;
+const Ln = e.Search;
 e.SearchCheck;
 e.SearchCheckIcon;
 e.SearchCode;
@@ -4492,7 +4492,7 @@ e.SearchX;
 e.SearchXIcon;
 e.Section;
 e.SectionIcon;
-const sn = e.Send;
+const In = e.Send;
 e.SendHorizonal;
 e.SendHorizonalIcon;
 e.SendHorizontal;
@@ -4648,7 +4648,7 @@ e.Spade;
 e.SpadeIcon;
 e.Sparkle;
 e.SparkleIcon;
-const Ln = e.Sparkles;
+const hn = e.Sparkles;
 e.SparklesIcon;
 e.Speaker;
 e.SpeakerIcon;
@@ -4880,7 +4880,7 @@ e.TabletSmartphone;
 e.TabletSmartphoneIcon;
 e.Tablets;
 e.TabletsIcon;
-const In = e.Tag;
+const Cn = e.Tag;
 e.TagIcon;
 e.Tags;
 e.TagsIcon;
@@ -4999,7 +4999,7 @@ e.TrainTrackIcon;
 e.TramFront;
 e.TramFrontIcon;
 e.Trash;
-const wi = e.Trash2;
+const ki = e.Trash2;
 e.Trash2Icon;
 e.TrashIcon;
 e.TreeDeciduous;
@@ -5070,7 +5070,7 @@ e.Unlink;
 e.Unlink2;
 e.Unlink2Icon;
 e.UnlinkIcon;
-const hn = e.Unlock;
+const pn = e.Unlock;
 e.UnlockIcon;
 e.UnlockKeyhole;
 e.UnlockKeyholeIcon;
@@ -5082,7 +5082,7 @@ e.UploadCloudIcon;
 e.UploadIcon;
 e.Usb;
 e.UsbIcon;
-const Cn = e.User;
+const gn = e.User;
 e.User2;
 e.User2Icon;
 e.UserCheck;
@@ -5252,7 +5252,7 @@ e.WrapText;
 e.WrapTextIcon;
 e.Wrench;
 e.WrenchIcon;
-const x = e.X;
+const N = e.X;
 e.XCircle;
 e.XCircleIcon;
 e.XIcon;
@@ -5266,498 +5266,509 @@ e.Zap;
 e.ZapIcon;
 e.ZapOff;
 e.ZapOffIcon;
-const pn = e.ZoomIn;
+const Sn = e.ZoomIn;
 e.ZoomInIcon;
-const gn = e.ZoomOut;
+const fn = e.ZoomOut;
 e.ZoomOutIcon;
 e.createLucideIcon;
 e.icons;
-var go;
-const s = ((go = globalThis.__LOGOS_HOST__) == null ? void 0 : go["src/api"]) || {};
-s.ALL_METASEARCH_ENGINES;
-s.CLIENT_APP_VERSION;
-s.DEFAULT_ARCHIVE_POLICY;
-s.DEFAULT_LINGUISTICS_PREFS;
-s.DEFAULT_METASEARCH_ENGINE_SPECS;
-s.DEFAULT_METASEARCH_PREFS;
-s.DEFAULT_METASEARCH_PRESETS;
-s.DEFAULT_NOTIFICATION_PREFS;
-s.DEFAULT_READING_PREFS;
-s.DEFAULT_WORKBENCH_TOOLS;
-s.MAX_SHARE_BYTES;
-s.OPTIONAL_TOOL_KEYS;
-s.PORTABLE_BUILTIN_CATALOG;
-s.UNIFIED_SERVER_URL;
-const Y = s.api;
-s.clearHolosOAuthTx;
-s.clearLocalToolUserData;
-s.compareSemver;
-s.createHolosPKCE;
-s.downloadSharedItemFile;
-s.downloadUrlAsFile;
-s.ensureNativeToolboxPackages;
-s.getActiveAccountId;
-s.getAuthHeaders;
-s.getAuthToken;
-s.getClientId;
-s.getDefaultServerUrl;
-s.getEffectiveMetaSearchEngines;
-s.getEffectiveMetaSearchPresets;
-s.getLegacyGuestLLM;
-s.getLocalToolboxStatusMap;
-s.getSavedUserLLM;
-s.handlePDFExportDelivery;
-s.hasNativeToolboxCache;
-s.isAbortError;
-const Sn = s.isMobileViewportOrDevice;
-s.loadArchivePolicyPrefs;
-s.loadAssistantGlobalPrompt;
-s.loadAssistantSkills;
-const fn = s.loadFeatureModelRoutesPrefs;
-s.loadMetaSearchPrefs;
-const mn = s.loadModelLibraryPrefs;
-s.loadNotificationPrefs;
-s.loadReadingPrefs;
-s.loadUserLinguisticsPrefs;
-s.loadWorkbenchToolsPrefs;
-s.localizeMetaSearchLabel;
-s.parseQrActionValue;
-s.parseSkillFileToItems;
-s.peekHolosOAuthTx;
-s.removeNativeToolboxPackages;
-s.resolveArtifactUrl;
-s.resolveLLMForFeature;
-s.resolvePublicAddFriendUrl;
-s.resolvePublicOrigin;
-s.resolvePublicShareUrl;
-s.resolveWebOAuthRedirectUri;
-s.sanitizeReadingWPM;
-s.saveBlobToDevice;
-const to = s.saveDataUrlToDevice;
-s.saveHolosOAuthTx;
-s.saveLocalArchivePolicyPrefs;
-s.saveLocalAssistantGlobalPrompt;
-s.saveLocalAssistantSkills;
-s.saveLocalFeatureModelRoutesPrefs;
-s.saveLocalLinguisticsPrefs;
-s.saveLocalMetaSearchPrefs;
-s.saveLocalModelLibraryPrefs;
-s.saveLocalNotificationPrefs;
-s.saveLocalReadingPrefs;
-s.saveLocalWorkbenchToolsPrefs;
-const ro = s.saveTextToDevice;
-s.saveUserLLM;
-s.setActiveAccountId;
-s.setAuthToken;
-s.workbenchFromInstalledIDs;
-s.workbenchToInstalledIDs;
 var So;
-const Ue = ((So = globalThis.__LOGOS_HOST__) == null ? void 0 : So["src/config/edition"]) || {};
-Ue.EDITION_APP_VERSION;
-Ue.FORMAL_APP_VERSION;
-const Te = Ue.IS_PORTABLE_EDITION;
-Ue.PORTABLE_APP_VERSION;
-Ue.storagePrefix;
+const d = ((So = globalThis.__LOGOS_HOST__) == null ? void 0 : So["src/api"]) || {};
+d.ALL_METASEARCH_ENGINES;
+d.CLIENT_APP_VERSION;
+d.DEFAULT_ARCHIVE_POLICY;
+d.DEFAULT_LINGUISTICS_PREFS;
+d.DEFAULT_METASEARCH_ENGINE_SPECS;
+d.DEFAULT_METASEARCH_PREFS;
+d.DEFAULT_METASEARCH_PRESETS;
+d.DEFAULT_NOTIFICATION_PREFS;
+d.DEFAULT_READING_PREFS;
+d.DEFAULT_WORKBENCH_TOOLS;
+d.MAX_SHARE_BYTES;
+d.OPTIONAL_TOOL_KEYS;
+d.PORTABLE_BUILTIN_CATALOG;
+d.UNIFIED_SERVER_URL;
+const ee = d.api;
+d.clearHolosOAuthTx;
+d.clearLocalToolUserData;
+d.compareSemver;
+d.createHolosPKCE;
+d.downloadSharedItemFile;
+d.downloadUrlAsFile;
+d.ensureNativeToolboxPackages;
+d.getActiveAccountId;
+d.getAuthHeaders;
+d.getAuthToken;
+d.getClientId;
+d.getDefaultServerUrl;
+d.getEffectiveMetaSearchEngines;
+d.getEffectiveMetaSearchPresets;
+d.getLegacyGuestLLM;
+d.getLocalToolboxStatusMap;
+d.getSavedUserLLM;
+d.handlePDFExportDelivery;
+d.hasNativeToolboxCache;
+d.isAbortError;
+const mn = d.isMobileViewportOrDevice;
+d.loadArchivePolicyPrefs;
+d.loadAssistantGlobalPrompt;
+d.loadAssistantSkills;
+const wn = d.loadFeatureModelRoutesPrefs;
+d.loadMetaSearchPrefs;
+const kn = d.loadModelLibraryPrefs;
+d.loadNotificationPrefs;
+d.loadReadingPrefs;
+d.loadUserLinguisticsPrefs;
+d.loadWorkbenchToolsPrefs;
+d.localizeMetaSearchLabel;
+d.parseQrActionValue;
+d.parseSkillFileToItems;
+d.peekHolosOAuthTx;
+d.removeNativeToolboxPackages;
+d.resolveArtifactUrl;
+d.resolveLLMForFeature;
+d.resolvePublicAddFriendUrl;
+d.resolvePublicOrigin;
+d.resolvePublicShareUrl;
+d.resolveWebOAuthRedirectUri;
+d.sanitizeReadingWPM;
+d.saveBlobToDevice;
+const ro = d.saveDataUrlToDevice;
+d.saveHolosOAuthTx;
+d.saveLocalArchivePolicyPrefs;
+d.saveLocalAssistantGlobalPrompt;
+d.saveLocalAssistantSkills;
+d.saveLocalFeatureModelRoutesPrefs;
+d.saveLocalLinguisticsPrefs;
+d.saveLocalMetaSearchPrefs;
+d.saveLocalModelLibraryPrefs;
+d.saveLocalNotificationPrefs;
+d.saveLocalReadingPrefs;
+d.saveLocalWorkbenchToolsPrefs;
+const lo = d.saveTextToDevice;
+d.saveUserLLM;
+d.setActiveAccountId;
+d.setAuthToken;
+d.workbenchFromInstalledIDs;
+d.workbenchToInstalledIDs;
 var fo;
-const N = ((fo = globalThis.__LOGOS_HOST__) == null ? void 0 : fo["src/i18n"]) || {};
-N.EN_DICT;
-N.I18nProvider;
-N.ZH_CN_DICT;
-N.applyLocaleDocumentAttr;
-N.getCustomLanguagePack;
-N.getStoredLocale;
-N.saveCustomLanguagePack;
-N.saveStoredLocale;
-N.translateKey;
-N.translateText;
-const wn = N.useI18n;
-function kn(f) {
-  return f.find((Le) => Le.is_default) || f[0];
-}
+const He = ((fo = globalThis.__LOGOS_HOST__) == null ? void 0 : fo["src/config/edition"]) || {};
+He.EDITION_APP_VERSION;
+He.FORMAL_APP_VERSION;
+const qe = He.IS_PORTABLE_EDITION;
+He.PORTABLE_APP_VERSION;
+He.storagePrefix;
 var mo;
-const Pn = ((mo = globalThis.__LOGOS_HOST__) == null ? void 0 : mo["src/utils/clipboard"]) || {}, bn = Pn.copyTextReliable;
+const E = ((mo = globalThis.__LOGOS_HOST__) == null ? void 0 : mo["src/i18n"]) || {};
+E.EN_DICT;
+E.I18nProvider;
+E.ZH_CN_DICT;
+E.applyLocaleDocumentAttr;
+E.getCustomLanguagePack;
+E.getStoredLocale;
+E.saveCustomLanguagePack;
+E.saveStoredLocale;
+E.translateKey;
+E.translateText;
+const Pn = E.useI18n;
+function bn(f) {
+  return f.find((Ie) => Ie.is_default) || f[0];
+}
 var wo;
-const B = ((wo = globalThis.__LOGOS_HOST__) == null ? void 0 : wo["src/utils/infovaultModel"]) || {}, lo = B.INFOVAULT_FIELD_TYPES, Ye = B.LIVE_API_PRESETS;
-B.createDefaultInfoVaultData;
-const uo = B.createDefaultInfoVaultPresets, R = B.createInfoVaultId, vn = B.extractJsonPath;
-B.extractResumeFillFromVault;
-const ni = B.getFieldNonEmptyValues, ki = B.getFieldValues, qe = B.getInfoVaultCooldownKey;
-B.getInfoVaultLocalKey;
-const se = B.getInfoVaultLocalLockKey, ei = B.loadLocalInfoVault, so = B.normalizeInfoVaultData, ii = B.saveLocalInfoVault, Lo = B.sectionToMarkdown, oi = B.sha256Hex, Io = B.withFieldValues;
+const vn = ((wo = globalThis.__LOGOS_HOST__) == null ? void 0 : wo["src/utils/clipboard"]) || {}, An = vn.copyTextReliable;
 var ko;
-const An = ((ko = globalThis.__LOGOS_HOST__) == null ? void 0 : ko["src/components/CustomSelect"]) || {}, Oe = An.CustomSelect;
+const H = ((ko = globalThis.__LOGOS_HOST__) == null ? void 0 : ko["src/utils/desktopFilePicker"]) || {};
+H.arrayBufferToBase64;
+H.getDesktopPickerApp;
+H.installDesktopFileInputInterceptor;
+const yn = H.isDesktopCustomPickerAvailable;
+H.openDesktopFilePicker;
+H.parseAcceptExtensions;
+H.pickDesktopFiles;
+const Dn = H.pickDesktopImageDataURL;
+H.pickDesktopPreviewFile;
+H.pickDesktopSavePath;
+H.resolveActiveDesktopPicker;
+H.subscribeDesktopFilePicker;
 var Po;
-const vo = ((Po = globalThis.__LOGOS_HOST__) == null ? void 0 : Po["src/components/DialogContext"]) || {};
-vo.DialogProvider;
-const yn = vo.useDialog;
+const B = ((Po = globalThis.__LOGOS_HOST__) == null ? void 0 : Po["src/utils/infovaultModel"]) || {}, uo = B.INFOVAULT_FIELD_TYPES, ei = B.LIVE_API_PRESETS;
+B.createDefaultInfoVaultData;
+const so = B.createDefaultInfoVaultPresets, T = B.createInfoVaultId, Fn = B.extractJsonPath;
+B.extractResumeFillFromVault;
+const ci = B.getFieldNonEmptyValues, Pi = B.getFieldValues, Oe = B.getInfoVaultCooldownKey;
+B.getInfoVaultLocalKey;
+const Le = B.getInfoVaultLocalLockKey, ii = B.loadLocalInfoVault, Lo = B.normalizeInfoVaultData, oi = B.saveLocalInfoVault, Io = B.sectionToMarkdown, ni = B.sha256Hex, ho = B.withFieldValues;
 var bo;
-const Fn = ((bo = globalThis.__LOGOS_HOST__) == null ? void 0 : bo["src/components/ImageScanCropModal"]) || {}, Dn = Fn.ImageScanCropModal, Bn = (f) => {
+const Bn = ((bo = globalThis.__LOGOS_HOST__) == null ? void 0 : bo["src/components/CustomSelect"]) || {}, Ue = Bn.CustomSelect;
+var vo;
+const yo = ((vo = globalThis.__LOGOS_HOST__) == null ? void 0 : vo["src/components/DialogContext"]) || {};
+yo.DialogProvider;
+const Mn = yo.useDialog;
+var Ao;
+const Tn = ((Ao = globalThis.__LOGOS_HOST__) == null ? void 0 : Ao["src/components/ImageScanCropModal"]) || {}, Rn = Tn.ImageScanCropModal, qn = (f) => {
   switch (f) {
     case "personal":
-      return /* @__PURE__ */ o(Cn, { size: 15 });
+      return /* @__PURE__ */ o(gn, { size: 15 });
     case "cards":
-      return /* @__PURE__ */ o(on, { size: 15 });
-    case "certs":
-      return /* @__PURE__ */ o(jo, { size: 15 });
-    default:
       return /* @__PURE__ */ o(cn, { size: 15 });
+    case "certs":
+      return /* @__PURE__ */ o(en, { size: 15 });
+    default:
+      return /* @__PURE__ */ o(tn, { size: 15 });
   }
 };
-function Pi(f, Le, ci = "cobalt") {
-  let he = 148;
+function bi(f, Ie, ai = "cobalt") {
+  let Ce = 148;
   f.items.forEach((A) => {
-    const G = A.fields.reduce((w, T) => w + Math.max(1, ni(T).length), 0);
-    he += 64 + Math.max(1, G) * 40 + 28;
+    const W = A.fields.reduce((w, R) => w + Math.max(1, ci(R).length), 0);
+    Ce += 64 + Math.max(1, W) * 40 + 28;
   });
-  const c = Math.max(360, he), g = document.createElement("canvas");
+  const c = Math.max(360, Ce), g = document.createElement("canvas");
   g.width = 960 * 2, g.height = c * 2;
   const h = g.getContext("2d");
   h.scale(2, 2);
-  const He = h.createLinearGradient(0, 0, 960, c);
-  He.addColorStop(0, "#f8fafc"), He.addColorStop(1, "#eef2f6"), h.fillStyle = He, h.fillRect(0, 0, 960, c), h.fillStyle = ci === "slate" ? "#334155" : "#1d4ed8", h.fillRect(0, 0, 960, 8), h.fillStyle = "#0f172a", h.font = '700 30px "PingFang SC", "Microsoft YaHei", sans-serif', h.fillText(f.title, 44, 64), h.fillStyle = "#64748b", h.font = '400 14px "PingFang SC", "Microsoft YaHei", sans-serif', h.fillText(`知明 Logos · 信息匣卡片导出 · ${(/* @__PURE__ */ new Date()).toLocaleDateString()}`, 44, 92);
-  let ee = 122;
+  const xe = h.createLinearGradient(0, 0, 960, c);
+  xe.addColorStop(0, "#f8fafc"), xe.addColorStop(1, "#eef2f6"), h.fillStyle = xe, h.fillRect(0, 0, 960, c), h.fillStyle = ai === "slate" ? "#334155" : "#1d4ed8", h.fillRect(0, 0, 960, 8), h.fillStyle = "#0f172a", h.font = '700 30px "PingFang SC", "Microsoft YaHei", sans-serif', h.fillText(f.title, 44, 64), h.fillStyle = "#64748b", h.font = '400 14px "PingFang SC", "Microsoft YaHei", sans-serif', h.fillText(`知明 Logos · 信息匣卡片导出 · ${(/* @__PURE__ */ new Date()).toLocaleDateString()}`, 44, 92);
+  let ie = 122;
   return f.items.forEach((A) => {
-    const G = A.fields.reduce((W, E) => W + Math.max(1, ni(E).length), 0), w = 56 + Math.max(1, G) * 40 + 18;
-    h.fillStyle = "#ffffff", h.strokeStyle = "#dbe4f0", h.lineWidth = 1.5, h.beginPath(), h.roundRect(44, ee, 872, w, 14), h.fill(), h.stroke(), h.fillStyle = "#0f172a", h.font = '600 19px "PingFang SC", "Microsoft YaHei", sans-serif', h.fillText(A.title, 66, ee + 34), A.subtitle && (h.fillStyle = "#64748b", h.font = '400 13px "PingFang SC", "Microsoft YaHei", sans-serif', h.fillText(A.subtitle, 66, ee + 54));
-    let T = ee + (A.subtitle ? 76 : 62);
-    A.fields.forEach((W) => {
-      const E = ni(W);
-      (W.sensitive && !Le ? ["••••••••"] : E.length > 0 ? E : [W.field_type === "live_api" ? "未查询" : "未填写"]).forEach((xe, Ce) => {
-        h.fillStyle = "#f1f5f9", h.beginPath(), h.roundRect(64, T - 20, 832, 32, 7), h.fill(), Ce === 0 && (h.fillStyle = "#475569", h.font = '500 13.5px "PingFang SC", "Microsoft YaHei", sans-serif', h.fillText(W.label.slice(0, 14), 76, T + 1)), h.fillStyle = "#0f172a", h.font = '400 14px "PingFang SC", "Microsoft YaHei", sans-serif', h.fillText(String(xe).replace(/\n/g, " ").slice(0, 56), 244, T + 1), T += 40;
+    const W = A.fields.reduce((X, _) => X + Math.max(1, ci(_).length), 0), w = 56 + Math.max(1, W) * 40 + 18;
+    h.fillStyle = "#ffffff", h.strokeStyle = "#dbe4f0", h.lineWidth = 1.5, h.beginPath(), h.roundRect(44, ie, 872, w, 14), h.fill(), h.stroke(), h.fillStyle = "#0f172a", h.font = '600 19px "PingFang SC", "Microsoft YaHei", sans-serif', h.fillText(A.title, 66, ie + 34), A.subtitle && (h.fillStyle = "#64748b", h.font = '400 13px "PingFang SC", "Microsoft YaHei", sans-serif', h.fillText(A.subtitle, 66, ie + 54));
+    let R = ie + (A.subtitle ? 76 : 62);
+    A.fields.forEach((X) => {
+      const _ = ci(X);
+      (X.sensitive && !Ie ? ["••••••••"] : _.length > 0 ? _ : [X.field_type === "live_api" ? "未查询" : "未填写"]).forEach((Ne, pe) => {
+        h.fillStyle = "#f1f5f9", h.beginPath(), h.roundRect(64, R - 20, 832, 32, 7), h.fill(), pe === 0 && (h.fillStyle = "#475569", h.font = '500 13.5px "PingFang SC", "Microsoft YaHei", sans-serif', h.fillText(X.label.slice(0, 14), 76, R + 1)), h.fillStyle = "#0f172a", h.font = '400 14px "PingFang SC", "Microsoft YaHei", sans-serif', h.fillText(String(Ne).replace(/\n/g, " ").slice(0, 56), 244, R + 1), R += 40;
       });
-    }), ee += w + 20;
+    }), ie += w + 20;
   }), g.toDataURL("image/png");
 }
-const Mn = ({
+const On = ({
   ownerKey: f = "guest",
-  cloudUser: Le,
-  isMobileDevice: ci,
-  onSendToAssistant: ai,
-  onCreateDocFromTool: Ie,
-  onOpenResume: he
+  cloudUser: Ie,
+  isMobileDevice: ai,
+  onSendToAssistant: ti,
+  onCreateDocFromTool: he,
+  onOpenResume: Ce
 }) => {
-  var $i, Zi;
-  const { tx: c } = wn(), g = yn(), h = !Te && !!Le, ee = !(typeof window < "u" && !!((Zi = ($i = window == null ? void 0 : window.go) == null ? void 0 : $i.main) != null && Zi.App)) && (ci ?? Sn()), [A, G] = m("browse"), [w, T] = m(() => ei(f)), [W, E] = m("sec_personal"), [$, xe] = m(""), [Ce, Ao] = m(""), [yo, vi] = m({}), [Ai, yi] = m(""), [Fi, Di] = m(!1), [Ne, Bi] = m(""), [ti, ie] = m(!1), [Fo, X] = m(!1), [pe, Mi] = m(""), [Ee, ze] = m(!1), [ge, te] = m(null), [Se, _e] = m(""), [Ve, Ge] = m(""), [We, ri] = m(""), [Do, fe] = m(!1), [li, Ri] = m(""), [me, Ti] = m("custom"), [we, di] = m(null), [ke, qi] = m(null), [Bo, re] = m(!1), [Pe, Mo] = m(!1), [z, le] = m(null), [de, Oi] = m(null), [be, oe] = m(1), [ne, ui] = m(!1), [Ui, Hi] = m(""), [Ro, ve] = m(!1), [To, Xe] = m(null), [xi, si] = m(!1), Ni = D(!1);
-  Ni.current = xi;
-  const H = D(null), Z = D(w);
-  Z.current = w;
-  const q = D(!1), Ei = D(0), ue = D(0), Ae = D(f), ye = D(h);
-  Ae.current = f, ye.current = h;
-  const Ke = D(!1), zi = D(null), $e = D(null), Li = D(!1), Ze = D(g);
-  Ze.current = g;
-  const Fe = D(c);
+  var Zi, Ji;
+  const { tx: c } = Pn(), g = Mn(), h = !qe && !!Ie, ie = !(typeof window < "u" && !!((Ji = (Zi = window == null ? void 0 : window.go) == null ? void 0 : Zi.main) != null && Ji.App)) && (ai ?? mn()), [A, W] = m("browse"), [w, R] = m(() => ii(f)), [X, _] = m("sec_personal"), [Z, Ne] = m(""), [pe, Do] = m(""), [Fo, Ai] = m({}), [yi, Di] = m(""), [Fi, Bi] = m(!1), [Ee, Mi] = m(""), [ri, oe] = m(!1), [Bo, K] = m(!1), [ge, Ti] = m(""), [_e, ze] = m(!1), [Se, re] = m(null), [fe, Ve] = m(""), [Ge, We] = m(""), [Xe, li] = m(""), [Mo, me] = m(!1), [di, Ri] = m(""), [we, qi] = m("custom"), [ke, ui] = m(null), [Pe, Oi] = m(null), [To, le] = m(!1), [be, Ro] = m(!1), [z, de] = m(null), [ue, Ui] = m(null), [ve, ne] = m(1), [ce, si] = m(!1), [Hi, xi] = m(""), [qo, Ae] = m(!1), [Oo, Ke] = m(null), [Ni, Li] = m(!1), Ei = F(!1);
+  Ei.current = Ni;
+  const x = F(null), J = F(w);
+  J.current = w;
+  const q = F(!1), _i = F(0), se = F(0), ye = F(f), De = F(h);
+  ye.current = f, De.current = h;
+  const $e = F(!1), zi = F(null), Ze = F(null), Ii = F(!1), Je = F(g);
+  Je.current = g;
+  const Fe = F(c);
   Fe.current = c;
-  const Ii = D(0), hi = D(!1), Ci = D(0), pi = D(!1), O = Qe(async (i, n) => {
-    if (H.current && (window.clearTimeout(H.current), H.current = null), !q.current) return;
-    if (ue.current > 0) {
-      pi.current = !0;
+  const hi = F(0), Ci = F(!1), pi = F(0), gi = F(!1), O = je(async (i, n) => {
+    if (x.current && (window.clearTimeout(x.current), x.current = null), !q.current) return;
+    if (se.current > 0) {
+      gi.current = !0;
       return;
     }
-    const a = i ?? Ae.current, r = n ?? ye.current, t = Z.current;
-    if (!ii(a, t) && !Ke.current && (Ke.current = !0, Ze.current.toast(Fe.current("本地缓存已满，请登录云端同步或清理大图附件", "Local storage full — sync online or remove large images"), "warn")), !r) {
-      q.current = !1, si(!1);
+    const a = i ?? ye.current, l = n ?? De.current, r = J.current;
+    if (!oi(a, r) && !$e.current && ($e.current = !0, Je.current.toast(Fe.current("本地缓存已满，请登录云端同步或清理大图附件", "Local storage full — sync online or remove large images"), "warn")), !l) {
+      q.current = !1, Li(!1);
       return;
     }
-    const d = ++Ei.current;
-    ue.current += 1, Di(!0);
+    const s = ++_i.current;
+    se.current += 1, Bi(!0);
     try {
-      await Y.saveInfoVault(t), Ci.current = 0, d === Ei.current && (q.current = !1, si(!1));
+      await ee.saveInfoVault(r), pi.current = 0, s === _i.current && (q.current = !1, Li(!1));
     } catch (L) {
       const C = (L == null ? void 0 : L.name) === "AbortError" || /aborted/i.test(String((L == null ? void 0 : L.message) || ""));
-      si(!0), !C && Date.now() - Ci.current > 15e3 && document.visibilityState !== "hidden" && (Ci.current = Date.now(), Ze.current.toast(
+      Li(!0), !C && Date.now() - pi.current > 15e3 && document.visibilityState !== "hidden" && (pi.current = Date.now(), Je.current.toast(
         (L == null ? void 0 : L.name) === "TimeoutError" ? Fe.current("同步信息匣超时，已保留本地改动并将在稍后重试", "InfoVault sync timed out; local edits preserved") : (L == null ? void 0 : L.message) || Fe.current("同步信息匣失败，已保留本地改动并将在下次保存重试", "Failed to sync InfoVault; local edits preserved"),
         "warn"
       ));
     } finally {
-      if (ue.current = Math.max(0, ue.current - 1), pi.current && q.current) {
-        pi.current = !1, O(Ae.current, ye.current);
+      if (se.current = Math.max(0, se.current - 1), gi.current && q.current) {
+        gi.current = !1, O(ye.current, De.current);
         return;
       }
-      ue.current === 0 && Di(!1);
+      se.current === 0 && Bi(!1);
     }
-  }, []), gi = Qe(async (i = !1) => {
-    if (q.current || ue.current > 0 || hi.current || !i && Date.now() - Ii.current < 15e3)
+  }, []), Si = je(async (i = !1) => {
+    if (q.current || se.current > 0 || Ci.current || !i && Date.now() - hi.current < 15e3)
       return;
     if (h) {
-      hi.current = !0;
+      Ci.current = !0;
       try {
-        const u = await Y.getInfoVault();
-        if (Ii.current = 0, ie(!!u.has_password), X(!!u.locked), u.locked)
+        const u = await ee.getInfoVault();
+        if (hi.current = 0, oe(!!u.has_password), K(!!u.locked), u.locked)
           return;
         if (u.data) {
-          const d = so(u.data), L = ei(f), C = Date.parse(d.updated_at || "") || 0;
-          if ((Date.parse(L.updated_at || "") || 0) > C + 1e3 && L.sections.length > 0 && Ni.current) {
-            Z.current = L, T(L), q.current = !0, O(f, !0);
+          const s = Lo(u.data), L = ii(f), C = Date.parse(s.updated_at || "") || 0;
+          if ((Date.parse(L.updated_at || "") || 0) > C + 1e3 && L.sections.length > 0 && Ei.current) {
+            J.current = L, R(L), q.current = !0, O(f, !0);
             return;
           }
-          Z.current = d, T(d), ii(f, d), E(
+          J.current = s, R(s), oi(f, s), _(
             (y) => {
-              var ce;
-              return d.sections.some((ae) => ae.id === y) ? y : ((ce = d.sections[0]) == null ? void 0 : ce.id) || "";
+              var ae;
+              return s.sections.some((te) => te.id === y) ? y : ((ae = s.sections[0]) == null ? void 0 : ae.id) || "";
             }
           );
         }
         return;
       } catch (u) {
-        Ii.current = Date.now(), console.warn("loadVault server error:", u), document.visibilityState !== "hidden" && Ze.current.toast(Fe.current("云端信息匣拉取失败，请检查网络连接", "Failed to fetch cloud InfoVault"), "warn");
+        hi.current = Date.now(), console.warn("loadVault server error:", u), document.visibilityState !== "hidden" && Je.current.toast(Fe.current("云端信息匣拉取失败，请检查网络连接", "Failed to fetch cloud InfoVault"), "warn");
         return;
       } finally {
-        hi.current = !1;
+        Ci.current = !1;
       }
     }
-    const n = localStorage.getItem(se(f)) || "", a = Number(localStorage.getItem(qe(f)) || "0"), r = !!n, t = r && Date.now() > a;
-    if (ie(r), X(t), !t) {
-      const u = ei(f);
-      Z.current = u, T(u), E(
-        (d) => {
+    const n = localStorage.getItem(Le(f)) || "", a = Number(localStorage.getItem(Oe(f)) || "0"), l = !!n, r = l && Date.now() > a;
+    if (oe(l), K(r), !r) {
+      const u = ii(f);
+      J.current = u, R(u), _(
+        (s) => {
           var L;
-          return u.sections.some((C) => C.id === d) ? d : ((L = u.sections[0]) == null ? void 0 : L.id) || "";
+          return u.sections.some((C) => C.id === s) ? s : ((L = u.sections[0]) == null ? void 0 : L.id) || "";
         }
       );
     }
   }, [f, h, O]);
-  Zo(() => {
-    gi();
-    const i = () => void gi(), n = () => {
+  Qo(() => {
+    Si();
+    const i = () => void Si(), n = () => {
       q.current && O();
     }, a = () => {
       document.visibilityState === "hidden" && q.current && O();
     };
     return window.addEventListener("logos:infovault-updated", i), window.addEventListener("beforeunload", n), document.addEventListener("visibilitychange", a), () => {
-      window.removeEventListener("logos:infovault-updated", i), window.removeEventListener("beforeunload", n), document.removeEventListener("visibilitychange", a), q.current && O(Ae.current, ye.current), H.current && (window.clearTimeout(H.current), H.current = null);
+      window.removeEventListener("logos:infovault-updated", i), window.removeEventListener("beforeunload", n), document.removeEventListener("visibilitychange", a), q.current && O(ye.current, De.current), x.current && (window.clearTimeout(x.current), x.current = null);
     };
-  }, [gi, O]);
-  const K = Qe(
+  }, [Si, O]);
+  const $ = je(
     (i, n = !1) => {
-      const a = Z.current, t = { ...typeof i == "function" ? i(a) : i, updated_at: (/* @__PURE__ */ new Date()).toISOString() };
-      if (Z.current = t, q.current = !0, T(t), !ii(Ae.current, t) && !Ke.current && (Ke.current = !0, g.toast(c("本地缓存已满，建议清理过大图片或登录后云端同步", "Local storage full — remove oversized images or sign in"), "warn")), !ye.current) {
+      const a = J.current, r = { ...typeof i == "function" ? i(a) : i, updated_at: (/* @__PURE__ */ new Date()).toISOString() };
+      if (J.current = r, q.current = !0, R(r), !oi(ye.current, r) && !$e.current && ($e.current = !0, g.toast(c("本地缓存已满，建议清理过大图片或登录后云端同步", "Local storage full — remove oversized images or sign in"), "warn")), !De.current) {
         q.current = !1;
         return;
       }
-      if (H.current && (window.clearTimeout(H.current), H.current = null), n) {
+      if (x.current && (window.clearTimeout(x.current), x.current = null), n) {
         O();
         return;
       }
-      H.current = window.setTimeout(() => {
-        H.current = null, O();
+      x.current = window.setTimeout(() => {
+        x.current = null, O();
       }, 950);
     },
     [g, c, O]
-  ), _i = async (i, n) => {
+  ), Vi = async (i, n) => {
     if (!n) {
       g.toast(c("内容为空", "Field is empty"), "warn");
       return;
     }
-    await bn(n) ? (yi(i), g.toast(c("已复制", "Copied"), "info"), window.setTimeout(() => yi((r) => r === i ? "" : r), 1400)) : g.toast(c("复制失败，请手动选中复制", "Copy failed"), "error");
-  }, qo = async (i) => {
-    if (i == null || i.preventDefault(), !!pe.trim()) {
+    await An(n) ? (Di(i), g.toast(c("已复制", "Copied"), "info"), window.setTimeout(() => Di((l) => l === i ? "" : l), 1400)) : g.toast(c("复制失败，请手动选中复制", "Copy failed"), "error");
+  }, Uo = async (i) => {
+    if (i == null || i.preventDefault(), !!ge.trim()) {
       ze(!0);
       try {
         if (h) {
-          const n = await Y.unlockInfoVault(pe);
-          if (X(!!n.locked), ie(!!n.has_password), n.data) {
-            const a = so(n.data);
-            T(a), ii(f, a);
+          const n = await ee.unlockInfoVault(ge);
+          if (K(!!n.locked), oe(!!n.has_password), n.data) {
+            const a = Lo(n.data);
+            R(a), oi(f, a);
           }
         } else {
-          const n = localStorage.getItem(se(f)) || "";
-          if (await oi(pe.trim()) !== n) throw new Error(c("密码不正确", "Wrong password"));
-          localStorage.setItem(qe(f), String(Date.now() + 3600 * 1e3)), X(!1), T(ei(f));
+          const n = localStorage.getItem(Le(f)) || "";
+          if (await ni(ge.trim()) !== n) throw new Error(c("密码不正确", "Wrong password"));
+          localStorage.setItem(Oe(f), String(Date.now() + 3600 * 1e3)), K(!1), R(ii(f));
         }
-        Mi("");
+        Ti("");
       } catch (n) {
         g.toast((n == null ? void 0 : n.message) || c("解锁失败", "Unlock failed"), "error");
       } finally {
         ze(!1);
       }
     }
-  }, Oo = async () => {
-    q.current && await O(), h ? await Y.lockInfoVault() : localStorage.removeItem(qe(f)), X(!0);
-  }, Uo = async () => {
+  }, Ho = async () => {
+    q.current && await O(), h ? await ee.lockInfoVault() : localStorage.removeItem(Oe(f)), K(!0);
+  }, xo = async () => {
     ze(!0);
     try {
-      if (ge === "set") {
-        if (Ve.trim().length < 4) {
+      if (Se === "set") {
+        if (Ge.trim().length < 4) {
           g.toast(c("密码长度至少 4 位", "Password must be at least 4 characters"), "warn");
           return;
         }
         if (h) {
-          const i = await Y.setInfoVaultPassword(Se, Ve);
-          ie(!!i.has_password), X(!!i.locked);
+          const i = await ee.setInfoVaultPassword(fe, Ge);
+          oe(!!i.has_password), K(!!i.locked);
         } else {
-          if (ti && await oi(Se.trim()) !== (localStorage.getItem(se(f)) || ""))
+          if (ri && await ni(fe.trim()) !== (localStorage.getItem(Le(f)) || ""))
             throw new Error(c("原密码不正确", "Current password incorrect"));
-          const i = await oi(Ve.trim());
-          localStorage.setItem(se(f), i), localStorage.setItem(qe(f), String(Date.now() + 3600 * 1e3)), ie(!0), X(!1);
+          const i = await ni(Ge.trim());
+          localStorage.setItem(Le(f), i), localStorage.setItem(Oe(f), String(Date.now() + 3600 * 1e3)), oe(!0), K(!1);
         }
         g.toast(c("信息匣密码已设置（解锁后 1 小时免密）", "InfoVault password saved"), "info");
-      } else if (ge === "remove") {
+      } else if (Se === "remove") {
         if (h) {
-          const i = await Y.removeInfoVaultPassword(Se);
-          ie(!!i.has_password), X(!1);
+          const i = await ee.removeInfoVaultPassword(fe);
+          oe(!!i.has_password), K(!1);
         } else {
-          if (await oi(Se.trim()) !== (localStorage.getItem(se(f)) || ""))
+          if (await ni(fe.trim()) !== (localStorage.getItem(Le(f)) || ""))
             throw new Error(c("原密码不正确", "Current password incorrect"));
-          localStorage.removeItem(se(f)), localStorage.removeItem(qe(f)), ie(!1), X(!1);
+          localStorage.removeItem(Le(f)), localStorage.removeItem(Oe(f)), oe(!1), K(!1);
         }
         g.toast(c("已移除信息匣密码", "Password removed"), "info");
       }
-      te(null), _e(""), Ge("");
+      re(null), Ve(""), We("");
     } catch (i) {
       g.toast((i == null ? void 0 : i.message) || c("操作失败", "Operation failed"), "error");
     } finally {
       ze(!1);
     }
-  }, I = Qi(
-    () => w.sections.find((i) => i.id === W) || w.sections[0],
-    [w.sections, W]
-  ), Vi = Qi(() => {
-    const i = Ce.trim().toLowerCase();
-    return ((I == null ? void 0 : I.items) || []).filter((a) => $ && !a.tags.includes($) ? !1 : i ? [
+  }, I = ji(
+    () => w.sections.find((i) => i.id === X) || w.sections[0],
+    [w.sections, X]
+  ), Gi = ji(() => {
+    const i = pe.trim().toLowerCase();
+    return ((I == null ? void 0 : I.items) || []).filter((a) => Z && !a.tags.includes(Z) ? !1 : i ? [
       a.title,
       a.subtitle || "",
       a.notes || "",
       ...a.tags,
-      ...a.fields.map((t) => `${t.label} ${t.sensitive ? "" : ki(t).join(" ")}`)
+      ...a.fields.map((r) => `${r.label} ${r.sensitive ? "" : Pi(r).join(" ")}`)
     ].join(" ").toLowerCase().includes(i) : !0);
-  }, [I, $, Ce]), M = Qe((i, n, a = !1) => {
-    K((r) => ({
-      ...r,
-      sections: r.sections.map((t) => t.id === i ? n(t) : t)
+  }, [I, Z, pe]), M = je((i, n, a = !1) => {
+    $((l) => ({
+      ...l,
+      sections: l.sections.map((r) => r.id === i ? n(r) : r)
     }), a);
-  }, [K]), Si = (i, n, a, r) => {
-    M(i, (t) => ({
-      ...t,
-      items: t.items.map(
+  }, [$]), fi = (i, n, a, l) => {
+    M(i, (r) => ({
+      ...r,
+      items: r.items.map(
         (u) => u.id === n ? {
           ...u,
-          attachments: [...u.attachments, { id: R("att"), name: r, url: a, kind: "image" }]
+          attachments: [...u.attachments, { id: T("att"), name: l, url: a, kind: "image" }]
         } : u
       )
     }), !0);
-  }, Ho = (i, n) => {
+  }, No = (i, n) => {
     const a = {
-      id: R("preset"),
+      id: T("preset"),
       name: n.title.trim() || c("自定义预设", "Custom Preset"),
       subtitle: n.subtitle || "",
       section_kind: i.kind,
       tags: [...n.tags || []],
-      fields: n.fields.map((r) => ({
-        label: r.label,
-        field_type: r.field_type || "text",
-        sensitive: !!r.sensitive,
-        resume_key: r.resume_key || ""
+      fields: n.fields.map((l) => ({
+        label: l.label,
+        field_type: l.field_type || "text",
+        sensitive: !!l.sensitive,
+        resume_key: l.resume_key || ""
       }))
     };
-    K((r) => ({
-      ...r,
-      presets: [...r.presets || uo(), a]
+    $((l) => ({
+      ...l,
+      presets: [...l.presets || so(), a]
     }), !0), g.toast(c(`已将「${a.name}」保存为预设条目`, `Saved "${a.name}" as a preset`), "success");
-  }, Gi = async (i, n, a) => {
-    if (Te) {
+  }, Wi = async (i, n, a) => {
+    if (qe) {
       g.toast(c("离线版暂不支持云端 AI 识图填表", "AI image extraction requires online mode"), "warn");
       return;
     }
-    const r = Z.current.sections.find((d) => d.id === i), t = r == null ? void 0 : r.items.find((d) => d.id === n);
-    if (!t || !a) return;
-    const u = t.fields.map((d) => d.label).filter(Boolean);
-    Hi(n);
+    const l = J.current.sections.find((s) => s.id === i), r = l == null ? void 0 : l.items.find((s) => s.id === n);
+    if (!r || !a) return;
+    const u = r.fields.map((s) => s.label).filter(Boolean);
+    xi(n);
     try {
-      const d = f === "guest" ? "" : f, L = fn(null, d), C = mn(null, d), v = L.diagram_vision || L.assistant, y = (v != null && v.profile_id ? C.find((Q) => Q.id === v.profile_id) : void 0) || kn(C), ce = "请从证件/卡片/证书照片中准确识别关键文字，严格按每行「字段名: 识别值」格式输出，不要额外解释。" + (u.length ? `优先匹配这些字段名：${u.join("、")}。` : ""), ae = await Y.recognizeHandwriting(a, "text", {
+      const s = f === "guest" ? "" : f, L = wn(null, s), C = kn(null, s), v = L.diagram_vision || L.assistant, y = (v != null && v.profile_id ? C.find((j) => j.id === v.profile_id) : void 0) || bn(C), ae = "请从证件/卡片/证书照片中准确识别关键文字，严格按每行「字段名: 识别值」格式输出，不要额外解释。" + (u.length ? `优先匹配这些字段名：${u.join("、")}。` : ""), te = await ee.recognizeHandwriting(a, "text", {
         profile_id: (v == null ? void 0 : v.profile_id) || (y == null ? void 0 : y.id),
         model: (v == null ? void 0 : v.model) || (y == null ? void 0 : y.model),
         provider: y == null ? void 0 : y.provider,
         base_url: y == null ? void 0 : y.base_url,
         api_key: y != null && y.api_key && !y.api_key.includes("****") ? y.api_key : void 0,
-        context_hint: ce
-      }), _ = `${ae.text || ""}
-${ae.markdown || ""}`.trim();
-      if (!_) {
+        context_hint: ae
+      }), V = `${te.text || ""}
+${te.markdown || ""}`.trim();
+      if (!V) {
         g.toast(c("未从图片中识别到有效文字", "No text detected in image"), "warn");
         return;
       }
-      const J = /* @__PURE__ */ new Map();
-      for (const Q of _.split(/\r?\n/)) {
-        const F = /^\s*[-*]?\s*\**([^:：\n]{1,18})\**\s*[:：]\s*(.+?)\s*$/.exec(Q);
-        if (F) {
-          const V = F[1].trim().toLowerCase(), U = F[2].replace(/\*\*/g, "").trim();
-          V && U && !J.has(V) && J.set(V, U);
+      const Q = /* @__PURE__ */ new Map();
+      for (const j of V.split(/\r?\n/)) {
+        const D = /^\s*[-*]?\s*\**([^:：\n]{1,18})\**\s*[:：]\s*(.+?)\s*$/.exec(j);
+        if (D) {
+          const G = D[1].trim().toLowerCase(), U = D[2].replace(/\*\*/g, "").trim();
+          G && U && !Q.has(G) && Q.set(G, U);
         }
       }
-      const De = /\b(\d{17}[\dXx])\b/.exec(_), Be = /\b(\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}(?:[\s-]?\d{1,3})?)\b/.exec(_), S = _.match(/\d{4}[年./-]\d{1,2}[月./-]\d{1,2}日?/g) || [], k = /\b[\w.+-]+@[\w-]+\.[\w.-]+\b/.exec(_), b = new RegExp("(?<!\\d)(1[3-9]\\d{9})(?!\\d)").exec(_);
+      const Be = /\b(\d{17}[\dXx])\b/.exec(V), Me = /\b(\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}(?:[\s-]?\d{1,3})?)\b/.exec(V), S = V.match(/\d{4}[年./-]\d{1,2}[月./-]\d{1,2}日?/g) || [], k = /\b[\w.+-]+@[\w-]+\.[\w.-]+\b/.exec(V), b = new RegExp("(?<!\\d)(1[3-9]\\d{9})(?!\\d)").exec(V);
       let P = 0;
-      const Ko = (Q) => {
-        const F = Q.trim().toLowerCase();
-        for (const [V, U] of J.entries())
-          if (V === F || V.includes(F) || F.includes(V)) return U;
-        return (F.includes("身份证") || F.includes("证件号")) && De ? De[1] : F.includes("卡号") && Be ? Be[1].replace(/\s+/g, "") : (F.includes("日期") || F.includes("时间") || F.includes("出生")) && S.length > 0 ? S[0] || "" : F.includes("邮箱") && k ? k[0] : (F.includes("手机") || F.includes("电话")) && b ? b[1] : "";
+      const Zo = (j) => {
+        const D = j.trim().toLowerCase();
+        for (const [G, U] of Q.entries())
+          if (G === D || G.includes(D) || D.includes(G)) return U;
+        return (D.includes("身份证") || D.includes("证件号")) && Be ? Be[1] : D.includes("卡号") && Me ? Me[1].replace(/\s+/g, "") : (D.includes("日期") || D.includes("时间") || D.includes("出生")) && S.length > 0 ? S[0] || "" : D.includes("邮箱") && k ? k[0] : (D.includes("手机") || D.includes("电话")) && b ? b[1] : "";
       };
-      M(i, (Q) => ({
-        ...Q,
-        items: Q.items.map((F) => {
-          if (F.id !== n) return F;
-          const V = F.fields.map((U) => {
-            const Me = Ko(U.label);
-            if (!Me) return U;
-            const Ji = ki(U).filter(($o) => $o.trim());
-            return Ji.includes(Me) ? U : (P += 1, Io(U, [...Ji, Me]));
+      M(i, (j) => ({
+        ...j,
+        items: j.items.map((D) => {
+          if (D.id !== n) return D;
+          const G = D.fields.map((U) => {
+            const Te = Zo(U.label);
+            if (!Te) return U;
+            const Qi = Pi(U).filter((Jo) => Jo.trim());
+            return Qi.includes(Te) ? U : (P += 1, ho(U, [...Qi, Te]));
           });
-          return P === 0 && J.size > 0 && J.forEach((U, Me) => {
-            P += 1, V.push({ id: R("fld"), label: Me, value: U, values: [U], field_type: "text" });
-          }), { ...F, fields: V };
+          return P === 0 && Q.size > 0 && Q.forEach((U, Te) => {
+            P += 1, G.push({ id: T("fld"), label: Te, value: U, values: [U], field_type: "text" });
+          }), { ...D, fields: G };
         })
       }), !0), P > 0 ? g.toast(c(`AI 已自动填入 ${P} 个字段`, `AI auto-filled ${P} fields`), "success") : g.toast(c("识别完成，但未匹配到可填入字段，请核对图片清晰度", "Recognized text, no matching fields found"), "warn");
-    } catch (d) {
-      g.toast((d == null ? void 0 : d.message) || c("AI 识图填表失败", "AI extraction failed"), "error");
+    } catch (s) {
+      g.toast((s == null ? void 0 : s.message) || c("AI 识图填表失败", "AI extraction failed"), "error");
     } finally {
-      Hi("");
+      xi("");
     }
-  }, xo = (i, n) => {
-    var r;
-    Oi({ url: i, name: n }), oe(1);
+  }, Eo = (i, n) => {
+    var l;
+    Ui({ url: i, name: n }), ne(1);
     const a = typeof window < "u" && (window.innerWidth <= 900 || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent));
-    if (ui(a && window.innerHeight > window.innerWidth), a)
+    if (si(a && window.innerHeight > window.innerWidth), a)
       try {
-        const t = document.documentElement, u = (r = t.requestFullscreen) == null ? void 0 : r.call(t);
+        const r = document.documentElement, u = (l = r.requestFullscreen) == null ? void 0 : l.call(r);
         Promise.resolve(u).then(() => {
-          var d, L;
-          return (L = (d = screen.orientation) == null ? void 0 : d.lock) == null ? void 0 : L.call(d, "landscape");
+          var s, L;
+          return (L = (s = screen.orientation) == null ? void 0 : s.lock) == null ? void 0 : L.call(s, "landscape");
         }).catch(() => {
         });
       } catch {
       }
-  }, Wi = () => {
+  }, Xi = () => {
     var i, n, a;
-    Oi(null), oe(1), ui(!1);
+    Ui(null), ne(1), si(!1);
     try {
       (n = (i = screen.orientation) == null ? void 0 : i.unlock) == null || n.call(i), document.fullscreenElement && ((a = document.exitFullscreen) == null || a.call(document).catch(() => {
       }));
     } catch {
     }
-  }, No = async (i, n) => {
-    var r, t, u;
-    zi.current = { secId: i, itemId: n };
-    const a = (u = (t = (r = window == null ? void 0 : window.go) == null ? void 0 : r.main) == null ? void 0 : t.App) == null ? void 0 : u.PickImageDataURL;
-    if (typeof a == "function") {
-      if (Li.current) return;
-      Li.current = !0;
+  }, _o = async (i, n) => {
+    if (zi.current = { secId: i, itemId: n }, yn()) {
+      if (Ii.current) return;
+      Ii.current = !0;
       try {
-        const d = await a();
-        if (d != null && d.cancelled) return;
-        if (d != null && d.error) {
-          g.toast(String(d.error), "warn");
+        const a = await Dn(c("选择图片", "Select image"));
+        if (a != null && a.cancelled) return;
+        if (a != null && a.error) {
+          g.toast(String(a.error), "warn");
           return;
         }
-        typeof (d == null ? void 0 : d.dataUrl) == "string" && d.dataUrl && Si(i, n, d.dataUrl, d.filename || "photo.jpg");
-      } catch (d) {
-        g.toast((d == null ? void 0 : d.message) || c("打开图片选择器失败", "Failed to pick image"), "error");
+        typeof (a == null ? void 0 : a.dataUrl) == "string" && a.dataUrl && fi(i, n, a.dataUrl, a.filename || "photo.jpg");
+      } catch (a) {
+        g.toast((a == null ? void 0 : a.message) || c("打开图片选择器失败", "Failed to pick image"), "error");
       } finally {
-        Li.current = !1;
+        Ii.current = !1;
       }
       return;
     }
-    $e.current && ($e.current.value = "", $e.current.click());
-  }, Eo = (i) => {
+    Ze.current && (Ze.current.value = "", Ze.current.click());
+  }, zo = (i) => {
     const n = zi.current;
     if (!i || !i.length || !n) return;
     const a = i[0];
@@ -5765,52 +5776,52 @@ ${ae.markdown || ""}`.trim();
       g.toast(c("图片请控制在 5MB 以内", "Image must be <= 5MB"), "warn");
       return;
     }
-    const r = new FileReader();
-    r.onload = () => {
-      const t = typeof r.result == "string" ? r.result : "";
-      t && Si(n.secId, n.itemId, t, a.name || "photo.jpg");
-    }, r.readAsDataURL(a);
-  }, fi = (i, n, a, r) => {
-    a === r || a < 0 || r < 0 || M(i, (t) => ({
-      ...t,
-      items: t.items.map((u) => {
-        if (u.id !== n || r >= u.fields.length) return u;
-        const d = [...u.fields], [L] = d.splice(a, 1);
-        return d.splice(r, 0, L), { ...u, fields: d };
+    const l = new FileReader();
+    l.onload = () => {
+      const r = typeof l.result == "string" ? l.result : "";
+      r && fi(n.secId, n.itemId, r, a.name || "photo.jpg");
+    }, l.readAsDataURL(a);
+  }, mi = (i, n, a, l) => {
+    a === l || a < 0 || l < 0 || M(i, (r) => ({
+      ...r,
+      items: r.items.map((u) => {
+        if (u.id !== n || l >= u.fields.length) return u;
+        const s = [...u.fields], [L] = s.splice(a, 1);
+        return s.splice(l, 0, L), { ...u, fields: s };
       })
     }));
-  }, Xi = async (i, n, a) => {
-    const r = a.live_api;
-    if (!r || !r.endpoint.trim()) {
+  }, Ki = async (i, n, a) => {
+    const l = a.live_api;
+    if (!l || !l.endpoint.trim()) {
       g.toast(c("请先在编辑模式下配置接口地址", "Configure API endpoint in Edit mode first"), "warn");
       return;
     }
-    const t = `${n}:${a.id}`;
-    Bi(t);
+    const r = `${n}:${a.id}`;
+    Mi(r);
     try {
       let u = "";
-      if (!Te)
-        u = (await Y.queryInfoVaultLiveAPI({
-          endpoint: r.endpoint.trim(),
-          method: r.method || "GET",
-          auth_token: r.auth_token || "",
-          json_path: r.json_path || ""
+      if (!qe)
+        u = (await ee.queryInfoVaultLiveAPI({
+          endpoint: l.endpoint.trim(),
+          method: l.method || "GET",
+          auth_token: l.auth_token || "",
+          json_path: l.json_path || ""
         })).value || "";
       else {
-        const C = await (await fetch(r.endpoint.trim(), {
-          method: r.method || "GET",
-          headers: r.auth_token ? { Authorization: r.auth_token.includes(" ") ? r.auth_token : `Bearer ${r.auth_token}` } : void 0
+        const C = await (await fetch(l.endpoint.trim(), {
+          method: l.method || "GET",
+          headers: l.auth_token ? { Authorization: l.auth_token.includes(" ") ? l.auth_token : `Bearer ${l.auth_token}` } : void 0
         })).json();
-        u = vn(C, r.json_path || "");
+        u = Fn(C, l.json_path || "");
       }
-      const d = (/* @__PURE__ */ new Date()).toLocaleString();
+      const s = (/* @__PURE__ */ new Date()).toLocaleString();
       M(i, (L) => ({
         ...L,
         items: L.items.map(
           (C) => C.id === n ? {
             ...C,
             fields: C.fields.map(
-              (v) => v.id === a.id ? { ...v, value: u, values: [u], live_api: { ...r, last_result: u, last_fetched_at: d } } : v
+              (v) => v.id === a.id ? { ...v, value: u, values: [u], live_api: { ...l, last_result: u, last_fetched_at: s } } : v
             )
           } : C
         )
@@ -5818,22 +5829,22 @@ ${ae.markdown || ""}`.trim();
     } catch (u) {
       g.toast((u == null ? void 0 : u.message) || c("即时接口查询失败", "Live API failed"), "error");
     } finally {
-      Bi("");
+      Mi("");
     }
-  }, zo = () => {
+  }, Vo = () => {
     if (!I) return;
-    const i = Pi(I, Pe, "cobalt");
-    le({
+    const i = bi(I, be, "cobalt");
+    de({
       dataUrl: i,
       filename: `${I.title}_信息卡片.png`,
       section: I,
-      includeSensitive: Pe,
+      includeSensitive: be,
       themeStyle: "cobalt"
-    }), re(!1);
-  }, _o = async () => {
+    }), le(!1);
+  }, Go = async () => {
     if (z)
       try {
-        const i = await to(z.dataUrl, z.filename);
+        const i = await ro(z.dataUrl, z.filename);
         if (i.cancelled) return;
         g.toast(
           i.savedPath ? c(`信息卡片已保存至：${i.savedPath}`, `Card saved to: ${i.savedPath}`) : c("已保存信息卡片 PNG", "Saved card PNG"),
@@ -5842,50 +5853,50 @@ ${ae.markdown || ""}`.trim();
       } catch (i) {
         g.toast((i == null ? void 0 : i.message) || c("保存卡片失败", "Failed to save card"), "error");
       }
-  }, Vo = async () => {
+  }, Wo = async () => {
     if (!I) return;
-    const i = Lo(I, Pe);
-    if (Ie)
-      await Ie(`信息匣 · ${I.title}`, i), g.toast(c("已导出单栏为知识库文档", "Exported section to KB doc"), "info");
+    const i = Io(I, be);
+    if (he)
+      await he(`信息匣 · ${I.title}`, i), g.toast(c("已导出单栏为知识库文档", "Exported section to KB doc"), "info");
     else {
-      const n = await ro(i, `${I.title}.md`, "text/markdown;charset=utf-8");
+      const n = await lo(i, `${I.title}.md`, "text/markdown;charset=utf-8");
       n.cancelled || g.toast(
         n.savedPath ? c(`已保存至：${n.savedPath}`, `Saved to: ${n.savedPath}`) : c("已导出 Markdown 文档", "Exported Markdown doc"),
         "success"
       );
     }
-    re(!1);
-  }, Go = async () => {
+    le(!1);
+  }, Xo = async () => {
     const i = [
       "# 知明 Logos · 信息匣档案汇编",
       `> 导出时间：${(/* @__PURE__ */ new Date()).toLocaleString()} · 共 ${w.sections.length} 个分栏`,
       "",
-      ...w.sections.map((a) => Lo(a, Pe))
+      ...w.sections.map((a) => Io(a, be))
     ].join(`
 ---
 
-`), n = await ro(
+`), n = await lo(
       i,
       `信息匣全集_${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}.md`,
       "text/markdown;charset=utf-8"
     );
-    Ie && await Ie("信息匣全集汇编", i), n.cancelled || g.toast(
+    he && await he("信息匣全集汇编", i), n.cancelled || g.toast(
       n.savedPath ? c(`书籍汇编已保存至：${n.savedPath}`, `Book Markdown saved to: ${n.savedPath}`) : c("已导出全部信息汇编书籍 Markdown", "Exported all sections as book Markdown"),
       "success"
-    ), re(!1);
-  }, Wo = () => {
-    const i = li.trim();
+    ), le(!1);
+  }, Ko = () => {
+    const i = di.trim();
     if (!i) return;
-    const n = R("sec"), a = {
+    const n = T("sec"), a = {
       id: n,
       title: i,
-      kind: me,
-      icon: me === "personal" ? "user" : me === "cards" ? "card" : me === "certs" ? "award" : "folder",
+      kind: we,
+      icon: we === "personal" ? "user" : we === "cards" ? "card" : we === "certs" ? "award" : "folder",
       items: []
     };
-    K({ ...w, sections: [...w.sections, a] }), E(n), Ri(""), Ti("custom"), fe(!1), G("edit");
-  }, Xo = async (i) => {
-    var r;
+    $({ ...w, sections: [...w.sections, a] }), _(n), Ri(""), qi("custom"), me(!1), W("edit");
+  }, $o = async (i) => {
+    var l;
     if (w.sections.length <= 1) {
       g.toast(c("至少保留一个分栏", "Keep at least one section"), "warn");
       return;
@@ -5895,168 +5906,168 @@ ${ae.markdown || ""}`.trim();
       message: c(`确定删除分栏「${i.title}」及其全部条目吗？`, `Delete section "${i.title}" and all its items?`),
       danger: !0
     })) return;
-    const a = w.sections.filter((t) => t.id !== i.id);
-    K({ ...w, sections: a }), E(((r = a[0]) == null ? void 0 : r.id) || "");
-  }, Ki = (i) => {
+    const a = w.sections.filter((r) => r.id !== i.id);
+    $({ ...w, sections: a }), _(((l = a[0]) == null ? void 0 : l.id) || "");
+  }, $i = (i) => {
     const n = i.kind === "cards" ? [
-      { id: R("fld"), label: "证件/卡号", value: "", field_type: "phone", sensitive: !0 },
-      { id: R("fld"), label: "持卡人/姓名", value: "", field_type: "text", resume_key: "name" },
-      { id: R("fld"), label: "有效期", value: "", field_type: "date" }
+      { id: T("fld"), label: "证件/卡号", value: "", field_type: "phone", sensitive: !0 },
+      { id: T("fld"), label: "持卡人/姓名", value: "", field_type: "text", resume_key: "name" },
+      { id: T("fld"), label: "有效期", value: "", field_type: "date" }
     ] : i.kind === "certs" ? [
-      { id: R("fld"), label: "证书/奖项名称", value: "", field_type: "text" },
-      { id: R("fld"), label: "颁发机构", value: "", field_type: "text" },
-      { id: R("fld"), label: "获得时间", value: "", field_type: "date" },
-      { id: R("fld"), label: "编号/链接", value: "", field_type: "url" }
-    ] : [{ id: R("fld"), label: "字段名称", value: "", field_type: "text" }], a = {
-      id: R("item"),
+      { id: T("fld"), label: "证书/奖项名称", value: "", field_type: "text" },
+      { id: T("fld"), label: "颁发机构", value: "", field_type: "text" },
+      { id: T("fld"), label: "获得时间", value: "", field_type: "date" },
+      { id: T("fld"), label: "编号/链接", value: "", field_type: "url" }
+    ] : [{ id: T("fld"), label: "字段名称", value: "", field_type: "text" }], a = {
+      id: T("item"),
       title: i.kind === "cards" ? c("新卡片/证件", "New Card / ID") : i.kind === "certs" ? c("新证书/奖项", "New Certificate") : c("新信息条目", "New Entry"),
       subtitle: "",
-      tags: $ ? [$] : [],
+      tags: Z ? [Z] : [],
       fields: n,
       attachments: [],
       notes: "",
       updated_at: (/* @__PURE__ */ new Date()).toISOString()
     };
-    M(i.id, (r) => ({ ...r, items: [...r.items, a] })), G("edit");
+    M(i.id, (l) => ({ ...l, items: [...l.items, a] })), W("edit");
   };
-  return Fo ? /* @__PURE__ */ o("div", { className: "infovault-lock-screen", children: /* @__PURE__ */ l("div", { className: "infovault-lock-card", children: [
-    /* @__PURE__ */ o("div", { className: "infovault-lock-icon", children: /* @__PURE__ */ o(no, { size: 28 }) }),
+  return Bo ? /* @__PURE__ */ o("div", { className: "infovault-lock-screen", children: /* @__PURE__ */ t("div", { className: "infovault-lock-card", children: [
+    /* @__PURE__ */ o("div", { className: "infovault-lock-icon", children: /* @__PURE__ */ o(co, { size: 28 }) }),
     /* @__PURE__ */ o("h3", { children: c("信息匣已锁定", "InfoVault Locked") }),
     /* @__PURE__ */ o("p", { children: c("输入密码以浏览或编辑您的个人信息、证件卡片与证书奖项。解锁后 1 小时内免密。", "Enter your password to access saved records.") }),
-    /* @__PURE__ */ l("form", { onSubmit: (i) => void qo(i), style: { display: "flex", flexDirection: "column", gap: 10, width: "100%" }, children: [
-      /* @__PURE__ */ o("input", { type: "password", className: "input", placeholder: c("请输入信息匣密码", "Password"), value: pe, onChange: (i) => Mi(i.target.value), autoFocus: !0 }),
-      /* @__PURE__ */ l("button", { type: "submit", className: "btn btn-primary", disabled: Ee || !pe.trim(), children: [
-        /* @__PURE__ */ o(hn, { size: 14 }),
+    /* @__PURE__ */ t("form", { onSubmit: (i) => void Uo(i), style: { display: "flex", flexDirection: "column", gap: 10, width: "100%" }, children: [
+      /* @__PURE__ */ o("input", { type: "password", className: "input", placeholder: c("请输入信息匣密码", "Password"), value: ge, onChange: (i) => Ti(i.target.value), autoFocus: !0 }),
+      /* @__PURE__ */ t("button", { type: "submit", className: "btn btn-primary", disabled: _e || !ge.trim(), children: [
+        /* @__PURE__ */ o(pn, { size: 14 }),
         " ",
-        Ee ? c("验证中…", "Unlocking…") : c("解锁信息匣", "Unlock")
+        _e ? c("验证中…", "Unlocking…") : c("解锁信息匣", "Unlock")
       ] })
     ] })
-  ] }) }) : /* @__PURE__ */ l("div", { className: "infovault-root", children: [
+  ] }) }) : /* @__PURE__ */ t("div", { className: "infovault-root", children: [
     /* @__PURE__ */ o(
       "input",
       {
-        ref: $e,
+        ref: Ze,
         type: "file",
         accept: "image/*",
         style: { position: "fixed", left: -9999, top: -9999, width: 1, height: 1, opacity: 0, pointerEvents: "none" },
         onChange: (i) => {
-          Eo(i.target.files), i.target.value = "";
+          zo(i.target.files), i.target.value = "";
         }
       }
     ),
-    /* @__PURE__ */ l("div", { className: "infovault-toolbar", children: [
-      /* @__PURE__ */ l("div", { className: "infovault-mode-toggle", children: [
-        /* @__PURE__ */ l("button", { type: "button", className: `btn btn-sm ${A === "browse" ? "btn-primary" : "btn-ghost"}`, onClick: () => {
-          q.current && O(), G("browse");
+    /* @__PURE__ */ t("div", { className: "infovault-toolbar", children: [
+      /* @__PURE__ */ t("div", { className: "infovault-mode-toggle", children: [
+        /* @__PURE__ */ t("button", { type: "button", className: `btn btn-sm ${A === "browse" ? "btn-primary" : "btn-ghost"}`, onClick: () => {
+          q.current && O(), W("browse");
         }, children: [
           /* @__PURE__ */ o(Re, { size: 13 }),
           " ",
           c("浏览", "Browse")
         ] }),
-        /* @__PURE__ */ l("button", { type: "button", className: `btn btn-sm ${A === "edit" ? "btn-primary" : "btn-ghost"}`, onClick: () => G("edit"), children: [
-          /* @__PURE__ */ o(eo, { size: 13 }),
+        /* @__PURE__ */ t("button", { type: "button", className: `btn btn-sm ${A === "edit" ? "btn-primary" : "btn-ghost"}`, onClick: () => W("edit"), children: [
+          /* @__PURE__ */ o(io, { size: 13 }),
           " ",
           c("编辑", "Edit")
         ] })
       ] }),
-      /* @__PURE__ */ l("div", { style: { position: "relative", flex: "1 1 160px", minWidth: 130 }, children: [
-        /* @__PURE__ */ o(un, { size: 13, style: { position: "absolute", left: 9, top: "50%", transform: "translateY(-50%)", color: "var(--text-faint)" } }),
-        /* @__PURE__ */ o("input", { className: "input", style: { paddingLeft: 28, height: 30, fontSize: 12.5 }, placeholder: c("搜索信息、卡号或标签…", "Search records..."), value: Ce, onChange: (i) => Ao(i.target.value) })
+      /* @__PURE__ */ t("div", { style: { position: "relative", flex: "1 1 160px", minWidth: 130 }, children: [
+        /* @__PURE__ */ o(Ln, { size: 13, style: { position: "absolute", left: 9, top: "50%", transform: "translateY(-50%)", color: "var(--text-faint)" } }),
+        /* @__PURE__ */ o("input", { className: "input", style: { paddingLeft: 28, height: 30, fontSize: 12.5 }, placeholder: c("搜索信息、卡号或标签…", "Search records..."), value: pe, onChange: (i) => Do(i.target.value) })
       ] }),
-      /* @__PURE__ */ l("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }, children: [
+      /* @__PURE__ */ t("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }, children: [
         Fi && /* @__PURE__ */ o("span", { className: "badge", style: { fontSize: 11 }, children: c("保存中…", "Saving…") }),
-        !Fi && xi && /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm badge-warn", style: { fontSize: 11 }, onClick: () => void O(), children: c("待同步·点击重试", "Unsynced · Retry") }),
-        /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm", onClick: () => re(!0), children: [
-          /* @__PURE__ */ o(mi, { size: 13 }),
+        !Fi && Ni && /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm badge-warn", style: { fontSize: 11 }, onClick: () => void O(), children: c("待同步·点击重试", "Unsynced · Retry") }),
+        /* @__PURE__ */ t("button", { type: "button", className: "btn btn-sm", onClick: () => le(!0), children: [
+          /* @__PURE__ */ o(wi, { size: 13 }),
           " ",
           c("导出", "Export")
         ] }),
-        he && /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm", onClick: he, children: [
-          /* @__PURE__ */ o(ao, { size: 13 }),
+        Ce && /* @__PURE__ */ t("button", { type: "button", className: "btn btn-sm", onClick: Ce, children: [
+          /* @__PURE__ */ o(to, { size: 13 }),
           " ",
           c("去格式化文档填充", "Fill Document")
         ] }),
-        ai && /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm", onClick: () => ai(c("请读取我的信息匣内容，并帮我整理一份结构清晰的信息概览。", "Inspect my InfoVault and summarize.")), children: [
-          /* @__PURE__ */ o(sn, { size: 13 }),
+        ti && /* @__PURE__ */ t("button", { type: "button", className: "btn btn-sm", onClick: () => ti(c("请读取我的信息匣内容，并帮我整理一份结构清晰的信息概览。", "Inspect my InfoVault and summarize.")), children: [
+          /* @__PURE__ */ o(In, { size: 13 }),
           " ",
           c("助手协作", "Ask AI")
         ] }),
-        ti ? /* @__PURE__ */ l(Je, { children: [
-          /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm", onClick: () => void Oo(), children: [
-            /* @__PURE__ */ o(no, { size: 13 }),
+        ri ? /* @__PURE__ */ t(Qe, { children: [
+          /* @__PURE__ */ t("button", { type: "button", className: "btn btn-sm", onClick: () => void Ho(), children: [
+            /* @__PURE__ */ o(co, { size: 13 }),
             " ",
             c("锁定", "Lock")
           ] }),
-          /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm", onClick: () => {
-            _e(""), Ge(""), te("remove");
+          /* @__PURE__ */ t("button", { type: "button", className: "btn btn-sm", onClick: () => {
+            Ve(""), We(""), re("remove");
           }, children: [
-            /* @__PURE__ */ o(oo, { size: 13 }),
+            /* @__PURE__ */ o(no, { size: 13 }),
             " ",
             c("移除密码", "Remove PW")
           ] })
-        ] }) : /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm", onClick: () => {
-          _e(""), Ge(""), te("set");
+        ] }) : /* @__PURE__ */ t("button", { type: "button", className: "btn btn-sm", onClick: () => {
+          Ve(""), We(""), re("set");
         }, children: [
-          /* @__PURE__ */ o(oo, { size: 13 }),
+          /* @__PURE__ */ o(no, { size: 13 }),
           " ",
           c("设置密码", "Set PW")
         ] })
       ] })
     ] }),
-    /* @__PURE__ */ l("div", { className: "infovault-sections-bar", children: [
+    /* @__PURE__ */ t("div", { className: "infovault-sections-bar", children: [
       w.sections.map((i) => {
         const n = (I == null ? void 0 : I.id) === i.id;
-        return /* @__PURE__ */ l("button", { type: "button", className: `infovault-sec-tab ${n ? "active" : ""}`, onClick: () => E(i.id), children: [
-          Bn(i.kind),
+        return /* @__PURE__ */ t("button", { type: "button", className: `infovault-sec-tab ${n ? "active" : ""}`, onClick: () => _(i.id), children: [
+          qn(i.kind),
           /* @__PURE__ */ o("span", { children: i.title }),
           /* @__PURE__ */ o("span", { className: "infovault-sec-count", children: i.items.length })
         ] }, i.id);
       }),
-      /* @__PURE__ */ l("button", { type: "button", className: "infovault-sec-tab infovault-sec-add", onClick: () => fe(!0), children: [
-        /* @__PURE__ */ o(an, { size: 14 }),
+      /* @__PURE__ */ t("button", { type: "button", className: "infovault-sec-tab infovault-sec-add", onClick: () => me(!0), children: [
+        /* @__PURE__ */ o(rn, { size: 14 }),
         " ",
         c("新增分栏", "New Section")
       ] })
     ] }),
-    /* @__PURE__ */ l("div", { className: "infovault-tags-bar", children: [
-      /* @__PURE__ */ l("button", { type: "button", className: `infovault-tag-chip ${$ ? "" : "active"}`, onClick: () => xe(""), children: [
-        /* @__PURE__ */ o(In, { size: 11 }),
+    /* @__PURE__ */ t("div", { className: "infovault-tags-bar", children: [
+      /* @__PURE__ */ t("button", { type: "button", className: `infovault-tag-chip ${Z ? "" : "active"}`, onClick: () => Ne(""), children: [
+        /* @__PURE__ */ o(Cn, { size: 11 }),
         " ",
         c("全部", "All")
       ] }),
-      w.tags_library.map((i) => /* @__PURE__ */ l("span", { className: `infovault-tag-chip ${$ === i ? "active" : ""}`, children: [
-        /* @__PURE__ */ o("button", { type: "button", className: "infovault-tag-btn", onClick: () => xe((n) => n === i ? "" : i), children: i }),
+      w.tags_library.map((i) => /* @__PURE__ */ t("span", { className: `infovault-tag-chip ${Z === i ? "active" : ""}`, children: [
+        /* @__PURE__ */ o("button", { type: "button", className: "infovault-tag-btn", onClick: () => Ne((n) => n === i ? "" : i), children: i }),
         A === "edit" && /* @__PURE__ */ o(
           "button",
           {
             type: "button",
             className: "infovault-tag-del",
-            onClick: () => K({
+            onClick: () => $({
               ...w,
               tags_library: w.tags_library.filter((n) => n !== i),
               sections: w.sections.map((n) => ({
                 ...n,
-                items: n.items.map((a) => ({ ...a, tags: a.tags.filter((r) => r !== i) }))
+                items: n.items.map((a) => ({ ...a, tags: a.tags.filter((l) => l !== i) }))
               }))
             }),
-            children: /* @__PURE__ */ o(x, { size: 10 })
+            children: /* @__PURE__ */ o(N, { size: 10 })
           }
         )
       ] }, i)),
-      A === "edit" && /* @__PURE__ */ l("span", { style: { display: "inline-flex", alignItems: "center", gap: 4 }, children: [
+      A === "edit" && /* @__PURE__ */ t("span", { style: { display: "inline-flex", alignItems: "center", gap: 4 }, children: [
         /* @__PURE__ */ o(
           "input",
           {
             className: "input",
             style: { width: 88, height: 24, fontSize: 11.5, padding: "0 7px" },
             placeholder: c("新标签…", "New tag"),
-            value: We,
-            onChange: (i) => ri(i.target.value),
+            value: Xe,
+            onChange: (i) => li(i.target.value),
             onKeyDown: (i) => {
-              if (i.key === "Enter" && We.trim()) {
+              if (i.key === "Enter" && Xe.trim()) {
                 i.preventDefault();
-                const n = We.trim();
-                w.tags_library.includes(n) || K({ ...w, tags_library: [...w.tags_library, n] }), ri("");
+                const n = Xe.trim();
+                w.tags_library.includes(n) || $({ ...w, tags_library: [...w.tags_library, n] }), li("");
               }
             }
           }
@@ -6068,94 +6079,94 @@ ${ae.markdown || ""}`.trim();
             className: "btn btn-sm",
             style: { height: 24, padding: "0 7px" },
             onClick: () => {
-              const i = We.trim();
-              i && (w.tags_library.includes(i) || K({ ...w, tags_library: [...w.tags_library, i] }), ri(""));
+              const i = Xe.trim();
+              i && (w.tags_library.includes(i) || $({ ...w, tags_library: [...w.tags_library, i] }), li(""));
             },
-            children: /* @__PURE__ */ o(j, { size: 12 })
+            children: /* @__PURE__ */ o(Y, { size: 12 })
           }
         )
       ] })
     ] }),
-    I && /* @__PURE__ */ l("div", { className: "infovault-body", children: [
-      A === "edit" && /* @__PURE__ */ l("div", { className: "infovault-sec-edit-row", children: [
+    I && /* @__PURE__ */ t("div", { className: "infovault-body", children: [
+      A === "edit" && /* @__PURE__ */ t("div", { className: "infovault-sec-edit-row", children: [
         /* @__PURE__ */ o("input", { className: "input", style: { maxWidth: 220, height: 30, fontSize: 13 }, value: I.title, onChange: (i) => M(I.id, (n) => ({ ...n, title: i.target.value })) }),
-        /* @__PURE__ */ l(Oe, { className: "select", style: { width: "auto", minWidth: 120, height: 30, fontSize: 12.5 }, value: I.kind, onChange: (i) => M(I.id, (n) => ({ ...n, kind: i.target.value })), children: [
+        /* @__PURE__ */ t(Ue, { className: "select", style: { width: "auto", minWidth: 120, height: 30, fontSize: 12.5 }, value: I.kind, onChange: (i) => M(I.id, (n) => ({ ...n, kind: i.target.value })), children: [
           /* @__PURE__ */ o("option", { value: "personal", children: c("个人信息", "Personal") }),
           /* @__PURE__ */ o("option", { value: "cards", children: c("卡片与证件", "Cards & IDs") }),
           /* @__PURE__ */ o("option", { value: "certs", children: c("证书与奖项", "Certificates") }),
           /* @__PURE__ */ o("option", { value: "custom", children: c("自定义分栏", "Custom") })
         ] }),
-        /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm", onClick: () => {
-          Xe(null), ve(!0);
+        /* @__PURE__ */ t("button", { type: "button", className: "btn btn-sm", onClick: () => {
+          Ke(null), Ae(!0);
         }, children: [
-          /* @__PURE__ */ o(j, { size: 13 }),
+          /* @__PURE__ */ o(Y, { size: 13 }),
           " ",
           c("预设条目", "Presets")
         ] }),
-        /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => Ki(I), children: [
-          /* @__PURE__ */ o(j, { size: 13 }),
+        /* @__PURE__ */ t("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => $i(I), children: [
+          /* @__PURE__ */ o(Y, { size: 13 }),
           " ",
           c("新增条目", "Add Entry")
         ] }),
-        /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm btn-danger", style: { marginLeft: "auto" }, onClick: () => void Xo(I), children: [
-          /* @__PURE__ */ o(wi, { size: 13 }),
+        /* @__PURE__ */ t("button", { type: "button", className: "btn btn-sm btn-danger", style: { marginLeft: "auto" }, onClick: () => void $o(I), children: [
+          /* @__PURE__ */ o(ki, { size: 13 }),
           " ",
           c("删除分栏", "Delete Section")
         ] })
       ] }),
-      Vi.length === 0 ? /* @__PURE__ */ l("div", { className: "infovault-empty", children: [
-        /* @__PURE__ */ o(io, { size: 30, color: "var(--text-faint)" }),
+      Gi.length === 0 ? /* @__PURE__ */ t("div", { className: "infovault-empty", children: [
+        /* @__PURE__ */ o(oo, { size: 30, color: "var(--text-faint)" }),
         /* @__PURE__ */ o("div", { children: c("当前分栏暂无匹配条目", "No entries in this section") }),
-        /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => Ki(I), children: [
-          /* @__PURE__ */ o(j, { size: 13 }),
+        /* @__PURE__ */ t("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => $i(I), children: [
+          /* @__PURE__ */ o(Y, { size: 13 }),
           " ",
           c("新建条目", "Add Entry")
         ] })
-      ] }) : /* @__PURE__ */ o("div", { className: "infovault-grid", children: Vi.map((i) => /* @__PURE__ */ l("div", { className: "infovault-card", children: [
-        /* @__PURE__ */ l("div", { className: "infovault-card-head", children: [
-          A === "edit" ? /* @__PURE__ */ l("div", { style: { display: "flex", flexDirection: "column", gap: 5, flex: 1, minWidth: 0 }, children: [
-            /* @__PURE__ */ o("input", { className: "input", style: { height: 28, fontWeight: 600, fontSize: 13 }, value: i.title, onChange: (n) => M(I.id, (a) => ({ ...a, items: a.items.map((r) => r.id === i.id ? { ...r, title: n.target.value } : r) })) }),
-            /* @__PURE__ */ o("input", { className: "input", style: { height: 26, fontSize: 12 }, value: i.subtitle || "", placeholder: c("副标题/说明", "Subtitle"), onChange: (n) => M(I.id, (a) => ({ ...a, items: a.items.map((r) => r.id === i.id ? { ...r, subtitle: n.target.value } : r) })) })
-          ] }) : /* @__PURE__ */ l("div", { style: { minWidth: 0, flex: 1 }, children: [
+      ] }) : /* @__PURE__ */ o("div", { className: "infovault-grid", children: Gi.map((i) => /* @__PURE__ */ t("div", { className: "infovault-card", children: [
+        /* @__PURE__ */ t("div", { className: "infovault-card-head", children: [
+          A === "edit" ? /* @__PURE__ */ t("div", { style: { display: "flex", flexDirection: "column", gap: 5, flex: 1, minWidth: 0 }, children: [
+            /* @__PURE__ */ o("input", { className: "input", style: { height: 28, fontWeight: 600, fontSize: 13 }, value: i.title, onChange: (n) => M(I.id, (a) => ({ ...a, items: a.items.map((l) => l.id === i.id ? { ...l, title: n.target.value } : l) })) }),
+            /* @__PURE__ */ o("input", { className: "input", style: { height: 26, fontSize: 12 }, value: i.subtitle || "", placeholder: c("副标题/说明", "Subtitle"), onChange: (n) => M(I.id, (a) => ({ ...a, items: a.items.map((l) => l.id === i.id ? { ...l, subtitle: n.target.value } : l) })) })
+          ] }) : /* @__PURE__ */ t("div", { style: { minWidth: 0, flex: 1 }, children: [
             /* @__PURE__ */ o("div", { className: "infovault-card-title", children: i.title }),
             i.subtitle && /* @__PURE__ */ o("div", { className: "infovault-card-sub", children: i.subtitle })
           ] }),
-          A === "edit" && /* @__PURE__ */ l("div", { style: { display: "inline-flex", gap: 4, flexShrink: 0 }, children: [
+          A === "edit" && /* @__PURE__ */ t("div", { style: { display: "inline-flex", gap: 4, flexShrink: 0 }, children: [
             /* @__PURE__ */ o(
               "button",
               {
                 type: "button",
                 className: "btn btn-sm btn-icon",
                 title: c("将此条目保存为预设条目", "Save entry as preset"),
-                onClick: () => Ho(I, i),
-                children: /* @__PURE__ */ o(Yo, { size: 13 })
+                onClick: () => No(I, i),
+                children: /* @__PURE__ */ o(on, { size: 13 })
               }
             ),
-            /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon btn-danger", onClick: () => M(I.id, (n) => ({ ...n, items: n.items.filter((a) => a.id !== i.id) })), children: /* @__PURE__ */ o(wi, { size: 13 }) })
+            /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon btn-danger", onClick: () => M(I.id, (n) => ({ ...n, items: n.items.filter((a) => a.id !== i.id) })), children: /* @__PURE__ */ o(ki, { size: 13 }) })
           ] })
         ] }),
-        (i.attachments.length > 0 || A === "edit") && /* @__PURE__ */ l("div", { className: "infovault-att-row", children: [
-          i.attachments.map((n) => /* @__PURE__ */ l("div", { className: "infovault-att-thumb", style: { cursor: "zoom-in" }, children: [
+        (i.attachments.length > 0 || A === "edit") && /* @__PURE__ */ t("div", { className: "infovault-att-row", children: [
+          i.attachments.map((n) => /* @__PURE__ */ t("div", { className: "infovault-att-thumb", style: { cursor: "zoom-in" }, children: [
             /* @__PURE__ */ o(
               "img",
               {
                 src: n.url,
                 alt: n.name,
                 title: c("点击查看大图（移动端自动横屏全图）", "Click to view fullscreen"),
-                onClick: () => xo(n.url, n.name)
+                onClick: () => Eo(n.url, n.name)
               }
             ),
-            A === "edit" && !Te && /* @__PURE__ */ o(
+            A === "edit" && !qe && /* @__PURE__ */ o(
               "button",
               {
                 type: "button",
                 className: "infovault-att-ai",
-                disabled: Ui === i.id,
+                disabled: Hi === i.id,
                 title: c("AI 识图自动填入条目字段", "AI extract fields from image"),
                 onClick: (a) => {
-                  a.stopPropagation(), Gi(I.id, i.id, n.url);
+                  a.stopPropagation(), Wi(I.id, i.id, n.url);
                 },
-                children: Ui === i.id ? /* @__PURE__ */ o(ln, { size: 10, className: "spin" }) : /* @__PURE__ */ o(Ln, { size: 10 })
+                children: Hi === i.id ? /* @__PURE__ */ o(un, { size: 10, className: "spin" }) : /* @__PURE__ */ o(hn, { size: 10 })
               }
             ),
             A === "edit" && /* @__PURE__ */ o(
@@ -6166,20 +6177,20 @@ ${ae.markdown || ""}`.trim();
                 onClick: () => M(I.id, (a) => ({
                   ...a,
                   items: a.items.map(
-                    (r) => r.id === i.id ? { ...r, attachments: r.attachments.filter((t) => t.id !== n.id) } : r
+                    (l) => l.id === i.id ? { ...l, attachments: l.attachments.filter((r) => r.id !== n.id) } : l
                   )
                 })),
-                children: /* @__PURE__ */ o(x, { size: 11 })
+                children: /* @__PURE__ */ o(N, { size: 11 })
               }
             )
           ] }, n.id)),
-          A === "edit" && /* @__PURE__ */ l(Je, { children: [
-            /* @__PURE__ */ l("button", { type: "button", className: "infovault-att-add", onClick: () => void No(I.id, i.id), children: [
-              /* @__PURE__ */ o(rn, { size: 15 }),
+          A === "edit" && /* @__PURE__ */ t(Qe, { children: [
+            /* @__PURE__ */ t("button", { type: "button", className: "infovault-att-add", onClick: () => void _o(I.id, i.id), children: [
+              /* @__PURE__ */ o(dn, { size: 15 }),
               /* @__PURE__ */ o("span", { children: c("选择图片", "Pick Image") })
             ] }),
-            ee && /* @__PURE__ */ l("button", { type: "button", className: "infovault-att-add", onClick: () => di({ secId: I.id, itemId: i.id, initialUrl: null, startCamera: !0 }), children: [
-              /* @__PURE__ */ o(en, { size: 15 }),
+            ie && /* @__PURE__ */ t("button", { type: "button", className: "infovault-att-add", onClick: () => ui({ secId: I.id, itemId: i.id, initialUrl: null, startCamera: !0 }), children: [
+              /* @__PURE__ */ o(nn, { size: 15 }),
               /* @__PURE__ */ o("span", { children: c("拍摄扫描", "Scan") })
             ] })
           ] })
@@ -6191,10 +6202,10 @@ ${ae.markdown || ""}`.trim();
             {
               type: "button",
               className: `infovault-tag-chip sm ${a ? "active" : ""}`,
-              onClick: () => M(I.id, (r) => ({
-                ...r,
-                items: r.items.map(
-                  (t) => t.id === i.id ? { ...t, tags: a ? t.tags.filter((u) => u !== n) : [...t.tags, n] } : t
+              onClick: () => M(I.id, (l) => ({
+                ...l,
+                items: l.items.map(
+                  (r) => r.id === i.id ? { ...r, tags: a ? r.tags.filter((u) => u !== n) : [...r.tags, n] } : r
                 )
               })),
               children: n
@@ -6202,10 +6213,10 @@ ${ae.markdown || ""}`.trim();
             n
           );
         }) : i.tags.map((n) => /* @__PURE__ */ o("span", { className: "badge", style: { fontSize: 10.5 }, children: n }, n)) }),
-        /* @__PURE__ */ l("div", { className: "infovault-fields", children: [
+        /* @__PURE__ */ t("div", { className: "infovault-fields", children: [
           i.fields.map((n, a) => {
-            var ce, ae, _, J, De, Be;
-            const r = `${i.id}:${n.id}`, t = n.field_type || "text", u = ki(n), d = ni(n), L = !n.sensitive || !!yo[r], C = (S) => M(I.id, (k) => ({
+            var ae, te, V, Q, Be, Me;
+            const l = `${i.id}:${n.id}`, r = n.field_type || "text", u = Pi(n), s = ci(n), L = !n.sensitive || !!Fo[l], C = (S) => M(I.id, (k) => ({
               ...k,
               items: k.items.map(
                 (b) => b.id === i.id ? { ...b, fields: b.fields.map((P) => P.id === n.id ? { ...P, ...S } : P) } : b
@@ -6213,42 +6224,42 @@ ${ae.markdown || ""}`.trim();
             })), v = (S) => M(I.id, (k) => ({
               ...k,
               items: k.items.map(
-                (b) => b.id === i.id ? { ...b, fields: b.fields.map((P) => P.id === n.id ? Io(P, S) : P) } : b
+                (b) => b.id === i.id ? { ...b, fields: b.fields.map((P) => P.id === n.id ? ho(P, S) : P) } : b
               )
-            })), y = t === "date" ? "date" : t === "number" || t === "currency" ? "number" : t === "email" ? "email" : t === "url" ? "url" : t === "phone" ? "tel" : "text";
-            return A === "edit" ? /* @__PURE__ */ l(
+            })), y = r === "date" ? "date" : r === "number" || r === "currency" ? "number" : r === "email" ? "email" : r === "url" ? "url" : r === "phone" ? "tel" : "text";
+            return A === "edit" ? /* @__PURE__ */ t(
               "div",
               {
                 className: "infovault-field-edit-card",
                 draggable: !0,
-                onDragStart: () => qi({ itemId: i.id, index: a }),
+                onDragStart: () => Oi({ itemId: i.id, index: a }),
                 onDragOver: (S) => {
-                  ke && ke.itemId === i.id && S.preventDefault();
+                  Pe && Pe.itemId === i.id && S.preventDefault();
                 },
                 onDrop: () => {
-                  ke && ke.itemId === i.id && fi(I.id, i.id, ke.index, a), qi(null);
+                  Pe && Pe.itemId === i.id && mi(I.id, i.id, Pe.index, a), Oi(null);
                 },
                 children: [
-                  /* @__PURE__ */ l("div", { className: "infovault-field-edit", children: [
-                    /* @__PURE__ */ o("span", { className: "infovault-drag-handle", title: c("拖动排序", "Drag to reorder"), children: /* @__PURE__ */ o(tn, { size: 13 }) }),
+                  /* @__PURE__ */ t("div", { className: "infovault-field-edit", children: [
+                    /* @__PURE__ */ o("span", { className: "infovault-drag-handle", title: c("拖动排序", "Drag to reorder"), children: /* @__PURE__ */ o(ln, { size: 13 }) }),
                     /* @__PURE__ */ o("input", { className: "input", style: { width: 96, height: 28, fontSize: 12 }, value: n.label, placeholder: c("字段名", "Label"), onChange: (S) => C({ label: S.target.value }) }),
                     /* @__PURE__ */ o(
-                      Oe,
+                      Ue,
                       {
                         className: "select",
                         style: { width: 96, height: 28, fontSize: 11.5 },
-                        value: t,
+                        value: r,
                         onChange: (S) => {
                           const k = S.target.value;
                           C({
                             field_type: k,
-                            ...k === "live_api" && !n.live_api ? { live_api: { preset: "wise", endpoint: Ye.wise.endpoint, method: "GET", json_path: Ye.wise.jsonPath } } : {}
+                            ...k === "live_api" && !n.live_api ? { live_api: { preset: "wise", endpoint: ei.wise.endpoint, method: "GET", json_path: ei.wise.jsonPath } } : {}
                           });
                         },
-                        children: lo.map((S) => /* @__PURE__ */ o("option", { value: S.value, children: c(S.zh, S.en) }, S.value))
+                        children: uo.map((S) => /* @__PURE__ */ o("option", { value: S.value, children: c(S.zh, S.en) }, S.value))
                       }
                     ),
-                    t !== "live_api" && /* @__PURE__ */ o(
+                    r !== "live_api" && /* @__PURE__ */ o(
                       "button",
                       {
                         type: "button",
@@ -6256,24 +6267,24 @@ ${ae.markdown || ""}`.trim();
                         title: c("添加值", "Add Value"),
                         "aria-label": c("添加值", "Add Value"),
                         onClick: () => v([...u, ""]),
-                        children: /* @__PURE__ */ o(j, { size: 12 })
+                        children: /* @__PURE__ */ o(Y, { size: 12 })
                       }
                     ),
-                    /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", disabled: a === 0, onClick: () => fi(I.id, i.id, a, a - 1), title: c("上移", "Move Up"), children: /* @__PURE__ */ o(Qo, { size: 11 }) }),
-                    /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", disabled: a === i.fields.length - 1, onClick: () => fi(I.id, i.id, a, a + 1), title: c("下移", "Move Down"), children: /* @__PURE__ */ o(Jo, { size: 11 }) }),
-                    /* @__PURE__ */ o("button", { type: "button", className: `btn btn-sm btn-icon ${n.sensitive ? "btn-primary" : ""}`, title: c("切换敏感掩码", "Mask"), onClick: () => C({ sensitive: !n.sensitive }), children: n.sensitive ? /* @__PURE__ */ o(je, { size: 12 }) : /* @__PURE__ */ o(Re, { size: 12 }) }),
-                    /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", title: c("删除", "Delete"), onClick: () => M(I.id, (S) => ({ ...S, items: S.items.map((k) => k.id === i.id ? { ...k, fields: k.fields.filter((b) => b.id !== n.id) } : k) })), children: /* @__PURE__ */ o(x, { size: 12 }) })
+                    /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", disabled: a === 0, onClick: () => mi(I.id, i.id, a, a - 1), title: c("上移", "Move Up"), children: /* @__PURE__ */ o(Yo, { size: 11 }) }),
+                    /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", disabled: a === i.fields.length - 1, onClick: () => mi(I.id, i.id, a, a + 1), title: c("下移", "Move Down"), children: /* @__PURE__ */ o(jo, { size: 11 }) }),
+                    /* @__PURE__ */ o("button", { type: "button", className: `btn btn-sm btn-icon ${n.sensitive ? "btn-primary" : ""}`, title: c("切换敏感掩码", "Mask"), onClick: () => C({ sensitive: !n.sensitive }), children: n.sensitive ? /* @__PURE__ */ o(Ye, { size: 12 }) : /* @__PURE__ */ o(Re, { size: 12 }) }),
+                    /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", title: c("删除", "Delete"), onClick: () => M(I.id, (S) => ({ ...S, items: S.items.map((k) => k.id === i.id ? { ...k, fields: k.fields.filter((b) => b.id !== n.id) } : k) })), children: /* @__PURE__ */ o(N, { size: 12 }) })
                   ] }),
-                  t === "live_api" ? /* @__PURE__ */ l("div", { className: "infovault-live-api-box", children: [
-                    /* @__PURE__ */ l(
-                      Oe,
+                  r === "live_api" ? /* @__PURE__ */ t("div", { className: "infovault-live-api-box", children: [
+                    /* @__PURE__ */ t(
+                      Ue,
                       {
                         className: "select",
                         style: { height: 28, fontSize: 12 },
-                        value: ((ce = n.live_api) == null ? void 0 : ce.preset) || "custom",
+                        value: ((ae = n.live_api) == null ? void 0 : ae.preset) || "custom",
                         onChange: (S) => {
                           var P;
-                          const k = S.target.value, b = Ye[k];
+                          const k = S.target.value, b = ei[k];
                           C({
                             live_api: {
                               preset: k,
@@ -6292,23 +6303,23 @@ ${ae.markdown || ""}`.trim();
                         ]
                       }
                     ),
-                    /* @__PURE__ */ o("input", { className: "input mono", style: { height: 28, fontSize: 11.5 }, placeholder: "https://...", value: ((ae = n.live_api) == null ? void 0 : ae.endpoint) || "", onChange: (S) => C({ live_api: { ...n.live_api || { preset: "custom", endpoint: "" }, endpoint: S.target.value } }) }),
-                    /* @__PURE__ */ o("input", { className: "input mono", style: { height: 28, fontSize: 11.5 }, placeholder: c("Bearer Token / API Key（可选，不记录日志）", "Bearer Token / API Key"), value: ((_ = n.live_api) == null ? void 0 : _.auth_token) || "", onChange: (S) => C({ live_api: { ...n.live_api || { preset: "custom", endpoint: "" }, auth_token: S.target.value } }) }),
-                    /* @__PURE__ */ l("div", { style: { display: "flex", gap: 6, alignItems: "center" }, children: [
-                      /* @__PURE__ */ o("input", { className: "input mono", style: { height: 28, fontSize: 11.5, flex: 1 }, placeholder: c("JSON 提取路径，如 available.0.amount", "JSON path"), value: ((J = n.live_api) == null ? void 0 : J.json_path) || "", onChange: (S) => C({ live_api: { ...n.live_api || { preset: "custom", endpoint: "" }, json_path: S.target.value } }) }),
-                      /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm btn-primary", disabled: Ne === r, onClick: () => void Xi(I.id, i.id, n), children: [
-                        /* @__PURE__ */ o(co, { size: 12, className: Ne === r ? "spin" : "" }),
+                    /* @__PURE__ */ o("input", { className: "input mono", style: { height: 28, fontSize: 11.5 }, placeholder: "https://...", value: ((te = n.live_api) == null ? void 0 : te.endpoint) || "", onChange: (S) => C({ live_api: { ...n.live_api || { preset: "custom", endpoint: "" }, endpoint: S.target.value } }) }),
+                    /* @__PURE__ */ o("input", { className: "input mono", style: { height: 28, fontSize: 11.5 }, placeholder: c("Bearer Token / API Key（可选，不记录日志）", "Bearer Token / API Key"), value: ((V = n.live_api) == null ? void 0 : V.auth_token) || "", onChange: (S) => C({ live_api: { ...n.live_api || { preset: "custom", endpoint: "" }, auth_token: S.target.value } }) }),
+                    /* @__PURE__ */ t("div", { style: { display: "flex", gap: 6, alignItems: "center" }, children: [
+                      /* @__PURE__ */ o("input", { className: "input mono", style: { height: 28, fontSize: 11.5, flex: 1 }, placeholder: c("JSON 提取路径，如 available.0.amount", "JSON path"), value: ((Q = n.live_api) == null ? void 0 : Q.json_path) || "", onChange: (S) => C({ live_api: { ...n.live_api || { preset: "custom", endpoint: "" }, json_path: S.target.value } }) }),
+                      /* @__PURE__ */ t("button", { type: "button", className: "btn btn-sm btn-primary", disabled: Ee === l, onClick: () => void Ki(I.id, i.id, n), children: [
+                        /* @__PURE__ */ o(ao, { size: 12, className: Ee === l ? "spin" : "" }),
                         " ",
                         c("测试查询", "Test")
                       ] })
                     ] }),
-                    /* @__PURE__ */ o("div", { style: { fontSize: 11, color: "var(--text-faint)", lineHeight: 1.45 }, children: Ye[((De = n.live_api) == null ? void 0 : De.preset) || "custom"].note })
-                  ] }) : /* @__PURE__ */ o("div", { className: "infovault-field-vals-edit", children: u.map((S, k) => /* @__PURE__ */ l("div", { className: "infovault-field-val-edit-row", children: [
-                    u.length > 1 && /* @__PURE__ */ l("span", { className: "infovault-val-idx", children: [
+                    /* @__PURE__ */ o("div", { style: { fontSize: 11, color: "var(--text-faint)", lineHeight: 1.45 }, children: ei[((Be = n.live_api) == null ? void 0 : Be.preset) || "custom"].note })
+                  ] }) : /* @__PURE__ */ o("div", { className: "infovault-field-vals-edit", children: u.map((S, k) => /* @__PURE__ */ t("div", { className: "infovault-field-val-edit-row", children: [
+                    u.length > 1 && /* @__PURE__ */ t("span", { className: "infovault-val-idx", children: [
                       "#",
                       k + 1
                     ] }),
-                    t === "multiline" ? /* @__PURE__ */ o(
+                    r === "multiline" ? /* @__PURE__ */ o(
                       "textarea",
                       {
                         className: "textarea",
@@ -6326,7 +6337,7 @@ ${ae.markdown || ""}`.trim();
                       {
                         className: "input",
                         type: y,
-                        step: t === "currency" ? "0.01" : void 0,
+                        step: r === "currency" ? "0.01" : void 0,
                         style: { height: 28, fontSize: 12.5, flex: 1, minWidth: 0 },
                         value: S,
                         placeholder: c("内容", "Value"),
@@ -6344,79 +6355,79 @@ ${ae.markdown || ""}`.trim();
                         title: c("删除值", "Remove Value"),
                         "aria-label": c("删除值", "Remove Value"),
                         onClick: () => v(u.filter((b, P) => P !== k)),
-                        children: /* @__PURE__ */ o(x, { size: 11 })
+                        children: /* @__PURE__ */ o(N, { size: 11 })
                       }
                     )
                   ] }, `${n.id}_v_${k}`)) })
                 ]
               },
               n.id
-            ) : /* @__PURE__ */ l("div", { className: `infovault-field-row${d.length > 1 ? " is-multi" : ""}`, children: [
+            ) : /* @__PURE__ */ t("div", { className: `infovault-field-row${s.length > 1 ? " is-multi" : ""}`, children: [
               /* @__PURE__ */ o("span", { className: "infovault-field-label", children: n.label }),
-              d.length <= 1 ? /* @__PURE__ */ l(Je, { children: [
-                /* @__PURE__ */ l("span", { className: "infovault-field-val", children: [
-                  d[0] ? L ? d[0] : "••••••••" : /* @__PURE__ */ o("em", { className: "infovault-empty-val", children: t === "live_api" ? c("点击右侧刷新查询", "Click refresh") : c("未填写", "Empty") }),
-                  t === "live_api" && ((Be = n.live_api) == null ? void 0 : Be.last_fetched_at) && /* @__PURE__ */ o("span", { style: { fontSize: 10.5, color: "var(--text-faint)", marginLeft: 6 }, children: n.live_api.last_fetched_at })
+              s.length <= 1 ? /* @__PURE__ */ t(Qe, { children: [
+                /* @__PURE__ */ t("span", { className: "infovault-field-val", children: [
+                  s[0] ? L ? s[0] : "••••••••" : /* @__PURE__ */ o("em", { className: "infovault-empty-val", children: r === "live_api" ? c("点击右侧刷新查询", "Click refresh") : c("未填写", "Empty") }),
+                  r === "live_api" && ((Me = n.live_api) == null ? void 0 : Me.last_fetched_at) && /* @__PURE__ */ o("span", { style: { fontSize: 10.5, color: "var(--text-faint)", marginLeft: 6 }, children: n.live_api.last_fetched_at })
                 ] }),
-                /* @__PURE__ */ l("div", { style: { display: "flex", gap: 4, flexShrink: 0 }, children: [
-                  t === "live_api" && /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", disabled: Ne === r, title: c("即时查询余额/接口", "Query Live API"), onClick: () => void Xi(I.id, i.id, n), children: /* @__PURE__ */ o(co, { size: 12, className: Ne === r ? "spin" : "" }) }),
-                  n.sensitive && d[0] && /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", onClick: () => vi((S) => ({ ...S, [r]: !S[r] })), children: L ? /* @__PURE__ */ o(je, { size: 12 }) : /* @__PURE__ */ o(Re, { size: 12 }) }),
-                  /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", disabled: !d[0], onClick: () => void _i(r, d[0] || ""), children: Ai === r ? /* @__PURE__ */ o(ji, { size: 12, color: "var(--ok)" }) : /* @__PURE__ */ o(Yi, { size: 12 }) })
+                /* @__PURE__ */ t("div", { style: { display: "flex", gap: 4, flexShrink: 0 }, children: [
+                  r === "live_api" && /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", disabled: Ee === l, title: c("即时查询余额/接口", "Query Live API"), onClick: () => void Ki(I.id, i.id, n), children: /* @__PURE__ */ o(ao, { size: 12, className: Ee === l ? "spin" : "" }) }),
+                  n.sensitive && s[0] && /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", onClick: () => Ai((S) => ({ ...S, [l]: !S[l] })), children: L ? /* @__PURE__ */ o(Ye, { size: 12 }) : /* @__PURE__ */ o(Re, { size: 12 }) }),
+                  /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", disabled: !s[0], onClick: () => void Vi(l, s[0] || ""), children: yi === l ? /* @__PURE__ */ o(Yi, { size: 12, color: "var(--ok)" }) : /* @__PURE__ */ o(eo, { size: 12 }) })
                 ] })
-              ] }) : /* @__PURE__ */ o("div", { className: "infovault-field-vals-list", children: d.map((S, k) => {
-                const b = `${r}:${k}`;
-                return /* @__PURE__ */ l("div", { className: "infovault-field-val-item", children: [
+              ] }) : /* @__PURE__ */ o("div", { className: "infovault-field-vals-list", children: s.map((S, k) => {
+                const b = `${l}:${k}`;
+                return /* @__PURE__ */ t("div", { className: "infovault-field-val-item", children: [
                   /* @__PURE__ */ o("span", { className: "infovault-field-val", children: L ? S : "••••••••" }),
-                  /* @__PURE__ */ l("div", { style: { display: "flex", gap: 4, flexShrink: 0 }, children: [
-                    k === 0 && n.sensitive && /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", onClick: () => vi((P) => ({ ...P, [r]: !P[r] })), children: L ? /* @__PURE__ */ o(je, { size: 12 }) : /* @__PURE__ */ o(Re, { size: 12 }) }),
-                    /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", onClick: () => void _i(b, S), title: c("复制", "Copy"), children: Ai === b ? /* @__PURE__ */ o(ji, { size: 12, color: "var(--ok)" }) : /* @__PURE__ */ o(Yi, { size: 12 }) })
+                  /* @__PURE__ */ t("div", { style: { display: "flex", gap: 4, flexShrink: 0 }, children: [
+                    k === 0 && n.sensitive && /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", onClick: () => Ai((P) => ({ ...P, [l]: !P[l] })), children: L ? /* @__PURE__ */ o(Ye, { size: 12 }) : /* @__PURE__ */ o(Re, { size: 12 }) }),
+                    /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", onClick: () => void Vi(b, S), title: c("复制", "Copy"), children: yi === b ? /* @__PURE__ */ o(Yi, { size: 12, color: "var(--ok)" }) : /* @__PURE__ */ o(eo, { size: 12 }) })
                   ] })
                 ] }, b);
               }) })
             ] }, n.id);
           }),
-          A === "edit" && /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm", style: { alignSelf: "flex-start" }, onClick: () => M(I.id, (n) => ({ ...n, items: n.items.map((a) => a.id === i.id ? { ...a, fields: [...a.fields, { id: R("fld"), label: "", value: "", values: [""], field_type: "text" }] } : a) })), children: [
-            /* @__PURE__ */ o(j, { size: 12 }),
+          A === "edit" && /* @__PURE__ */ t("button", { type: "button", className: "btn btn-sm", style: { alignSelf: "flex-start" }, onClick: () => M(I.id, (n) => ({ ...n, items: n.items.map((a) => a.id === i.id ? { ...a, fields: [...a.fields, { id: T("fld"), label: "", value: "", values: [""], field_type: "text" }] } : a) })), children: [
+            /* @__PURE__ */ o(Y, { size: 12 }),
             " ",
             c("新增字段", "Add Field")
           ] })
         ] })
       ] }, i.id)) })
     ] }),
-    Bo && /* @__PURE__ */ o("div", { className: "modal-backdrop", onClick: () => re(!1), children: /* @__PURE__ */ l("div", { className: "modal-card", style: { maxWidth: 410 }, onClick: (i) => i.stopPropagation(), children: [
-      /* @__PURE__ */ l("div", { className: "modal-head", children: [
+    To && /* @__PURE__ */ o("div", { className: "modal-backdrop", onClick: () => le(!1), children: /* @__PURE__ */ t("div", { className: "modal-card", style: { maxWidth: 410 }, onClick: (i) => i.stopPropagation(), children: [
+      /* @__PURE__ */ t("div", { className: "modal-head", children: [
         /* @__PURE__ */ o("strong", { children: c("导出信息匣内容", "Export InfoVault") }),
-        /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", onClick: () => re(!1), children: /* @__PURE__ */ o(x, { size: 14 }) })
+        /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", onClick: () => le(!1), children: /* @__PURE__ */ o(N, { size: 14 }) })
       ] }),
-      /* @__PURE__ */ l("div", { className: "modal-body", style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
-        /* @__PURE__ */ l("label", { style: { display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }, children: [
-          /* @__PURE__ */ o("input", { type: "checkbox", checked: Pe, onChange: (i) => Mo(i.target.checked) }),
+      /* @__PURE__ */ t("div", { className: "modal-body", style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
+        /* @__PURE__ */ t("label", { style: { display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }, children: [
+          /* @__PURE__ */ o("input", { type: "checkbox", checked: be, onChange: (i) => Ro(i.target.checked) }),
           /* @__PURE__ */ o("span", { children: c("包含敏感掩码字段明文（默认脱敏）", "Include plaintext sensitive fields") })
         ] }),
-        /* @__PURE__ */ l("button", { type: "button", className: "btn btn-primary", onClick: zo, children: [
-          /* @__PURE__ */ o(io, { size: 14 }),
+        /* @__PURE__ */ t("button", { type: "button", className: "btn btn-primary", onClick: Vo, children: [
+          /* @__PURE__ */ o(oo, { size: 14 }),
           " ",
           c(`预览并导出当前栏「${(I == null ? void 0 : I.title) || ""}」信息卡片 (PNG)`, "Preview & Export Section Card (PNG)")
         ] }),
-        /* @__PURE__ */ l("button", { type: "button", className: "btn", onClick: () => void Vo(), children: [
-          /* @__PURE__ */ o(nn, { size: 14 }),
+        /* @__PURE__ */ t("button", { type: "button", className: "btn", onClick: () => void Wo(), children: [
+          /* @__PURE__ */ o(an, { size: 14 }),
           " ",
           c(`导出当前栏「${(I == null ? void 0 : I.title) || ""}」为 Markdown 文档`, "Export Section as Doc")
         ] }),
-        /* @__PURE__ */ l("button", { type: "button", className: "btn", onClick: () => void Go(), children: [
-          /* @__PURE__ */ o(ao, { size: 14 }),
+        /* @__PURE__ */ t("button", { type: "button", className: "btn", onClick: () => void Xo(), children: [
+          /* @__PURE__ */ o(to, { size: 14 }),
           " ",
           c("导出全部分栏为书籍汇编 (.md)", "Export All as Book (.md)")
         ] })
       ] })
     ] }) }),
-    z && /* @__PURE__ */ o("div", { className: "modal-backdrop", onClick: () => le(null), children: /* @__PURE__ */ l("div", { className: "modal-card iv-card-preview-modal", onClick: (i) => i.stopPropagation(), children: [
-      /* @__PURE__ */ l("div", { className: "modal-head", children: [
+    z && /* @__PURE__ */ o("div", { className: "modal-backdrop", onClick: () => de(null), children: /* @__PURE__ */ t("div", { className: "modal-card iv-card-preview-modal", onClick: (i) => i.stopPropagation(), children: [
+      /* @__PURE__ */ t("div", { className: "modal-head", children: [
         /* @__PURE__ */ o("strong", { children: c(`信息卡片预览 · ${z.section.title}`, `Card Preview · ${z.section.title}`) }),
-        /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", onClick: () => le(null), children: /* @__PURE__ */ o(x, { size: 14 }) })
+        /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", onClick: () => de(null), children: /* @__PURE__ */ o(N, { size: 14 }) })
       ] }),
-      /* @__PURE__ */ l("div", { className: "modal-body iv-card-preview-body", children: [
-        /* @__PURE__ */ l("div", { className: "iv-card-preview-controls", children: [
+      /* @__PURE__ */ t("div", { className: "modal-body iv-card-preview-body", children: [
+        /* @__PURE__ */ t("div", { className: "iv-card-preview-controls", children: [
           /* @__PURE__ */ o("div", { className: "iv-style-switch", children: [
             ["cobalt", c("钴蓝", "Cobalt")],
             ["slate", c("石板灰", "Slate")]
@@ -6425,18 +6436,18 @@ ${ae.markdown || ""}`.trim();
             {
               type: "button",
               className: `btn btn-sm ${z.themeStyle === i ? "btn-primary" : "btn-ghost"}`,
-              onClick: () => le(
+              onClick: () => de(
                 (a) => a ? {
                   ...a,
                   themeStyle: i,
-                  dataUrl: Pi(a.section, a.includeSensitive, i)
+                  dataUrl: bi(a.section, a.includeSensitive, i)
                 } : null
               ),
               children: n
             },
             i
           )) }),
-          /* @__PURE__ */ l("label", { style: { display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, cursor: "pointer" }, children: [
+          /* @__PURE__ */ t("label", { style: { display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, cursor: "pointer" }, children: [
             /* @__PURE__ */ o(
               "input",
               {
@@ -6444,11 +6455,11 @@ ${ae.markdown || ""}`.trim();
                 checked: z.includeSensitive,
                 onChange: (i) => {
                   const n = i.target.checked;
-                  le(
+                  de(
                     (a) => a ? {
                       ...a,
                       includeSensitive: n,
-                      dataUrl: Pi(a.section, n, a.themeStyle)
+                      dataUrl: bi(a.section, n, a.themeStyle)
                     } : null
                   );
                 }
@@ -6459,58 +6470,58 @@ ${ae.markdown || ""}`.trim();
         ] }),
         /* @__PURE__ */ o("div", { className: "iv-card-preview-stage", children: /* @__PURE__ */ o("img", { src: z.dataUrl, alt: z.section.title, className: "iv-card-preview-img" }) })
       ] }),
-      /* @__PURE__ */ l("div", { className: "modal-foot", children: [
-        /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => le(null), children: c("关闭", "Close") }),
-        /* @__PURE__ */ l("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => void _o(), children: [
-          /* @__PURE__ */ o(mi, { size: 13 }),
+      /* @__PURE__ */ t("div", { className: "modal-foot", children: [
+        /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => de(null), children: c("关闭", "Close") }),
+        /* @__PURE__ */ t("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => void Go(), children: [
+          /* @__PURE__ */ o(wi, { size: 13 }),
           " ",
           c("保存 PNG", "Save PNG")
         ] })
       ] })
     ] }) }),
-    we && /* @__PURE__ */ o(
-      Dn,
+    ke && /* @__PURE__ */ o(
+      Rn,
       {
-        initialImageUrl: we.initialUrl,
-        startWithCamera: we.startCamera,
-        showAutoFillButton: !Te,
+        initialImageUrl: ke.initialUrl,
+        startWithCamera: ke.startCamera,
+        showAutoFillButton: !qe,
         onConfirm: (i, n, a) => {
-          const r = we.secId, t = we.itemId;
-          Si(r, t, i, n), di(null), a && Gi(r, t, i);
+          const l = ke.secId, r = ke.itemId;
+          fi(l, r, i, n), ui(null), a && Wi(l, r, i);
         },
-        onClose: () => di(null)
+        onClose: () => ui(null)
       }
     ),
-    Do && /* @__PURE__ */ o("div", { className: "modal-backdrop", onClick: () => fe(!1), children: /* @__PURE__ */ l("div", { className: "modal-card", style: { maxWidth: 380 }, onClick: (i) => i.stopPropagation(), children: [
-      /* @__PURE__ */ l("div", { className: "modal-head", children: [
+    Mo && /* @__PURE__ */ o("div", { className: "modal-backdrop", onClick: () => me(!1), children: /* @__PURE__ */ t("div", { className: "modal-card", style: { maxWidth: 380 }, onClick: (i) => i.stopPropagation(), children: [
+      /* @__PURE__ */ t("div", { className: "modal-head", children: [
         /* @__PURE__ */ o("strong", { children: c("新增信息匣分栏", "New Section") }),
-        /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", onClick: () => fe(!1), children: /* @__PURE__ */ o(x, { size: 14 }) })
+        /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", onClick: () => me(!1), children: /* @__PURE__ */ o(N, { size: 14 }) })
       ] }),
-      /* @__PURE__ */ l("div", { className: "modal-body", style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
-        /* @__PURE__ */ o("input", { className: "input", placeholder: c("例如：常用地址、银行账户…", "Section title"), value: li, onChange: (i) => Ri(i.target.value), autoFocus: !0 }),
-        /* @__PURE__ */ l(Oe, { className: "select", value: me, onChange: (i) => Ti(i.target.value), children: [
+      /* @__PURE__ */ t("div", { className: "modal-body", style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
+        /* @__PURE__ */ o("input", { className: "input", placeholder: c("例如：常用地址、银行账户…", "Section title"), value: di, onChange: (i) => Ri(i.target.value), autoFocus: !0 }),
+        /* @__PURE__ */ t(Ue, { className: "select", value: we, onChange: (i) => qi(i.target.value), children: [
           /* @__PURE__ */ o("option", { value: "custom", children: c("自定义分栏", "Custom") }),
           /* @__PURE__ */ o("option", { value: "personal", children: c("个人信息", "Personal") }),
           /* @__PURE__ */ o("option", { value: "cards", children: c("卡片与证件", "Cards & IDs") }),
           /* @__PURE__ */ o("option", { value: "certs", children: c("证书与奖项", "Certificates") })
         ] })
       ] }),
-      /* @__PURE__ */ l("div", { className: "modal-foot", children: [
-        /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => fe(!1), children: c("取消", "Cancel") }),
-        /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-primary", disabled: !li.trim(), onClick: Wo, children: c("创建", "Create") })
+      /* @__PURE__ */ t("div", { className: "modal-foot", children: [
+        /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => me(!1), children: c("取消", "Cancel") }),
+        /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-primary", disabled: !di.trim(), onClick: Ko, children: c("创建", "Create") })
       ] })
     ] }) }),
-    de && /* @__PURE__ */ o(
+    ue && /* @__PURE__ */ o(
       "div",
       {
         className: "modal-backdrop",
-        style: { zIndex: 2500, padding: ne ? 0 : void 0 },
-        onClick: Wi,
-        children: /* @__PURE__ */ l(
+        style: { zIndex: 2500, padding: ce ? 0 : void 0 },
+        onClick: Xi,
+        children: /* @__PURE__ */ t(
           "div",
           {
-            className: ne ? "iv-lightbox-landscape" : "modal-card",
-            style: ne ? {
+            className: ce ? "iv-lightbox-landscape" : "modal-card",
+            style: ce ? {
               position: "fixed",
               top: "50%",
               left: "50%",
@@ -6524,22 +6535,22 @@ ${ae.markdown || ""}`.trim();
             } : { width: "min(94vw, 940px)", maxHeight: "92vh", display: "flex", flexDirection: "column" },
             onClick: (i) => i.stopPropagation(),
             children: [
-              /* @__PURE__ */ l(
+              /* @__PURE__ */ t(
                 "div",
                 {
                   className: "modal-head",
-                  style: ne ? { background: "rgba(15,23,42,0.85)", color: "#f8fafc", borderColor: "rgba(148,163,184,0.2)", padding: "8px 14px" } : void 0,
+                  style: ce ? { background: "rgba(15,23,42,0.85)", color: "#f8fafc", borderColor: "rgba(148,163,184,0.2)", padding: "8px 14px" } : void 0,
                   children: [
-                    /* @__PURE__ */ o("strong", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: de.name || c("附件预览", "Image Preview") }),
-                    /* @__PURE__ */ l("div", { style: { display: "flex", gap: 6, alignItems: "center", flexShrink: 0, flexWrap: "wrap" }, children: [
+                    /* @__PURE__ */ o("strong", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: ue.name || c("附件预览", "Image Preview") }),
+                    /* @__PURE__ */ t("div", { style: { display: "flex", gap: 6, alignItems: "center", flexShrink: 0, flexWrap: "wrap" }, children: [
                       /* @__PURE__ */ o(
                         "button",
                         {
                           type: "button",
                           className: "btn btn-sm btn-icon",
                           title: c("旋转横屏/竖屏", "Toggle Landscape"),
-                          onClick: () => ui((i) => !i),
-                          children: /* @__PURE__ */ o(dn, { size: 13 })
+                          onClick: () => si((i) => !i),
+                          children: /* @__PURE__ */ o(sn, { size: 13 })
                         }
                       ),
                       /* @__PURE__ */ o(
@@ -6548,12 +6559,12 @@ ${ae.markdown || ""}`.trim();
                           type: "button",
                           className: "btn btn-sm btn-icon",
                           title: c("缩小", "Zoom Out"),
-                          onClick: () => oe((i) => Math.max(0.4, Math.round((i - 0.2) * 100) / 100)),
-                          children: /* @__PURE__ */ o(gn, { size: 13 })
+                          onClick: () => ne((i) => Math.max(0.4, Math.round((i - 0.2) * 100) / 100)),
+                          children: /* @__PURE__ */ o(fn, { size: 13 })
                         }
                       ),
-                      /* @__PURE__ */ l("span", { className: "mono", style: { fontSize: 11.5, minWidth: 42, textAlign: "center" }, children: [
-                        Math.round(be * 100),
+                      /* @__PURE__ */ t("span", { className: "mono", style: { fontSize: 11.5, minWidth: 42, textAlign: "center" }, children: [
+                        Math.round(ve * 100),
                         "%"
                       ] }),
                       /* @__PURE__ */ o(
@@ -6562,8 +6573,8 @@ ${ae.markdown || ""}`.trim();
                           type: "button",
                           className: "btn btn-sm btn-icon",
                           title: c("放大", "Zoom In"),
-                          onClick: () => oe((i) => Math.min(4, Math.round((i + 0.2) * 100) / 100)),
-                          children: /* @__PURE__ */ o(pn, { size: 13 })
+                          onClick: () => ne((i) => Math.min(4, Math.round((i + 0.2) * 100) / 100)),
+                          children: /* @__PURE__ */ o(Sn, { size: 13 })
                         }
                       ),
                       /* @__PURE__ */ o(
@@ -6571,24 +6582,24 @@ ${ae.markdown || ""}`.trim();
                         {
                           type: "button",
                           className: "btn btn-sm",
-                          onClick: () => oe(1),
+                          onClick: () => ne(1),
                           children: c("适应", "Fit")
                         }
                       ),
-                      /* @__PURE__ */ l(
+                      /* @__PURE__ */ t(
                         "button",
                         {
                           type: "button",
                           className: "btn btn-sm",
-                          onClick: () => void to(de.url, de.name || `infovault_${Date.now()}.jpg`),
+                          onClick: () => void ro(ue.url, ue.name || `infovault_${Date.now()}.jpg`),
                           children: [
-                            /* @__PURE__ */ o(mi, { size: 13 }),
+                            /* @__PURE__ */ o(wi, { size: 13 }),
                             " ",
                             c("保存", "Save")
                           ]
                         }
                       ),
-                      /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", onClick: Wi, children: /* @__PURE__ */ o(x, { size: 14 }) })
+                      /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", onClick: Xi, children: /* @__PURE__ */ o(N, { size: 14 }) })
                     ] })
                   ]
                 }
@@ -6597,24 +6608,24 @@ ${ae.markdown || ""}`.trim();
                 "div",
                 {
                   className: "modal-body",
-                  style: { flex: 1, minHeight: 200, display: "flex", alignItems: "center", justifyContent: "center", background: "#0f172a", borderRadius: ne ? 0 : 10, padding: ne ? 8 : 14, overflow: "auto" },
+                  style: { flex: 1, minHeight: 200, display: "flex", alignItems: "center", justifyContent: "center", background: "#0f172a", borderRadius: ce ? 0 : 10, padding: ce ? 8 : 14, overflow: "auto" },
                   onWheel: (i) => {
                     if (i.ctrlKey || Math.abs(i.deltaY) > 0) {
                       i.preventDefault();
                       const n = i.deltaY < 0 ? 0.15 : -0.15;
-                      oe((a) => Math.min(4, Math.max(0.4, Math.round((a + n) * 100) / 100)));
+                      ne((a) => Math.min(4, Math.max(0.4, Math.round((a + n) * 100) / 100)));
                     }
                   },
-                  onDoubleClick: () => oe((i) => Math.abs(i - 1) < 0.05 ? 1.8 : 1),
+                  onDoubleClick: () => ne((i) => Math.abs(i - 1) < 0.05 ? 1.8 : 1),
                   children: /* @__PURE__ */ o(
                     "img",
                     {
-                      src: de.url,
-                      alt: de.name,
+                      src: ue.url,
+                      alt: ue.name,
                       style: {
-                        maxWidth: be <= 1 ? "100%" : "none",
-                        maxHeight: be <= 1 ? ne ? "calc(100vw - 64px)" : "72vh" : "none",
-                        transform: be === 1 ? void 0 : `scale(${be})`,
+                        maxWidth: ve <= 1 ? "100%" : "none",
+                        maxHeight: ve <= 1 ? ce ? "calc(100vw - 64px)" : "72vh" : "none",
+                        transform: ve === 1 ? void 0 : `scale(${ve})`,
                         transformOrigin: "center center",
                         objectFit: "contain",
                         borderRadius: 6,
@@ -6629,66 +6640,66 @@ ${ae.markdown || ""}`.trim();
         )
       }
     ),
-    Ro && (() => {
-      const i = w.presets || uo(), n = i.find((t) => t.id === To) || null, a = (t) => K({ ...w, presets: t }), r = (t) => {
+    qo && (() => {
+      const i = w.presets || so(), n = i.find((r) => r.id === Oo) || null, a = (r) => $({ ...w, presets: r }), l = (r) => {
         if (!I) return;
         const u = {
-          id: R("it"),
-          title: t.name,
-          subtitle: t.subtitle || "",
-          tags: [...t.tags || []],
+          id: T("it"),
+          title: r.name,
+          subtitle: r.subtitle || "",
+          tags: [...r.tags || []],
           attachments: [],
           updated_at: (/* @__PURE__ */ new Date()).toISOString(),
-          fields: (t.fields || []).map((d) => ({
-            id: R("fld"),
-            label: d.label,
+          fields: (r.fields || []).map((s) => ({
+            id: T("fld"),
+            label: s.label,
             value: "",
-            field_type: d.field_type || "text",
-            sensitive: !!d.sensitive,
-            resume_key: d.resume_key || ""
+            field_type: s.field_type || "text",
+            sensitive: !!s.sensitive,
+            resume_key: s.resume_key || ""
           }))
         };
-        M(I.id, (d) => ({ ...d, items: [...d.items, u] })), ve(!1), G("edit"), g.toast(c(`已根据预设「${t.name}」新增条目`, `Created entry from "${t.name}"`), "success");
+        M(I.id, (s) => ({ ...s, items: [...s.items, u] })), Ae(!1), W("edit"), g.toast(c(`已根据预设「${r.name}」新增条目`, `Created entry from "${r.name}"`), "success");
       };
-      return /* @__PURE__ */ o("div", { className: "modal-backdrop", style: { zIndex: 2300 }, onClick: () => ve(!1), children: /* @__PURE__ */ l("div", { className: "modal-card", style: { width: "min(94vw, 680px)", maxHeight: "86vh", display: "flex", flexDirection: "column" }, onClick: (t) => t.stopPropagation(), children: [
-        /* @__PURE__ */ l("div", { className: "modal-head", children: [
+      return /* @__PURE__ */ o("div", { className: "modal-backdrop", style: { zIndex: 2300 }, onClick: () => Ae(!1), children: /* @__PURE__ */ t("div", { className: "modal-card", style: { width: "min(94vw, 680px)", maxHeight: "86vh", display: "flex", flexDirection: "column" }, onClick: (r) => r.stopPropagation(), children: [
+        /* @__PURE__ */ t("div", { className: "modal-head", children: [
           /* @__PURE__ */ o("strong", { children: n ? c(`编辑预设：${n.name}`, `Edit Preset: ${n.name}`) : c("预设条目管理", "Entry Presets") }),
-          /* @__PURE__ */ l("div", { style: { display: "flex", gap: 6 }, children: [
-            !n && /* @__PURE__ */ l(
+          /* @__PURE__ */ t("div", { style: { display: "flex", gap: 6 }, children: [
+            !n && /* @__PURE__ */ t(
               "button",
               {
                 type: "button",
                 className: "btn btn-sm btn-primary",
                 onClick: () => {
-                  const t = {
-                    id: R("preset"),
+                  const r = {
+                    id: T("preset"),
                     name: c("自定义预设", "Custom Preset"),
                     subtitle: "",
                     section_kind: (I == null ? void 0 : I.kind) || "custom",
                     tags: [],
                     fields: [{ label: c("名称", "Name"), field_type: "text" }, { label: c("编号", "Number"), field_type: "text" }]
                   };
-                  a([...i, t]), Xe(t.id);
+                  a([...i, r]), Ke(r.id);
                 },
                 children: [
-                  /* @__PURE__ */ o(j, { size: 12 }),
+                  /* @__PURE__ */ o(Y, { size: 12 }),
                   " ",
                   c("新建预设", "New Preset")
                 ]
               }
             ),
-            /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", onClick: () => ve(!1), children: /* @__PURE__ */ o(x, { size: 14 }) })
+            /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", onClick: () => Ae(!1), children: /* @__PURE__ */ o(N, { size: 14 }) })
           ] })
         ] }),
-        /* @__PURE__ */ o("div", { className: "modal-body", style: { flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 10 }, children: n ? /* @__PURE__ */ l(Je, { children: [
-          /* @__PURE__ */ l("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }, children: [
+        /* @__PURE__ */ o("div", { className: "modal-body", style: { flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 10 }, children: n ? /* @__PURE__ */ t(Qe, { children: [
+          /* @__PURE__ */ t("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }, children: [
             /* @__PURE__ */ o(
               "input",
               {
                 className: "input",
                 value: n.name,
                 placeholder: c("预设名称", "Preset name"),
-                onChange: (t) => a(i.map((u) => u.id === n.id ? { ...u, name: t.target.value } : u))
+                onChange: (r) => a(i.map((u) => u.id === n.id ? { ...u, name: r.target.value } : u))
               }
             ),
             /* @__PURE__ */ o(
@@ -6697,49 +6708,49 @@ ${ae.markdown || ""}`.trim();
                 className: "input",
                 value: n.subtitle || "",
                 placeholder: c("副标题说明", "Subtitle"),
-                onChange: (t) => a(i.map((u) => u.id === n.id ? { ...u, subtitle: t.target.value } : u))
+                onChange: (r) => a(i.map((u) => u.id === n.id ? { ...u, subtitle: r.target.value } : u))
               }
             )
           ] }),
-          /* @__PURE__ */ l("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
-            n.fields.map((t, u) => /* @__PURE__ */ l("div", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }, children: [
+          /* @__PURE__ */ t("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
+            n.fields.map((r, u) => /* @__PURE__ */ t("div", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }, children: [
               /* @__PURE__ */ o(
                 "input",
                 {
                   className: "input",
                   style: { flex: 1, minWidth: 120, height: 28, fontSize: 12 },
-                  value: t.label,
+                  value: r.label,
                   placeholder: c("字段名", "Field label"),
-                  onChange: (d) => {
-                    const L = n.fields.map((C, v) => v === u ? { ...C, label: d.target.value } : C);
+                  onChange: (s) => {
+                    const L = n.fields.map((C, v) => v === u ? { ...C, label: s.target.value } : C);
                     a(i.map((C) => C.id === n.id ? { ...C, fields: L } : C));
                   }
                 }
               ),
               /* @__PURE__ */ o(
-                Oe,
+                Ue,
                 {
                   className: "select",
                   style: { width: 104, height: 28, fontSize: 11.5 },
-                  value: t.field_type || "text",
-                  onChange: (d) => {
-                    const L = n.fields.map((C, v) => v === u ? { ...C, field_type: d.target.value } : C);
+                  value: r.field_type || "text",
+                  onChange: (s) => {
+                    const L = n.fields.map((C, v) => v === u ? { ...C, field_type: s.target.value } : C);
                     a(i.map((C) => C.id === n.id ? { ...C, fields: L } : C));
                   },
-                  children: lo.map((d) => /* @__PURE__ */ o("option", { value: d.value, children: d.zh }, d.value))
+                  children: uo.map((s) => /* @__PURE__ */ o("option", { value: s.value, children: s.zh }, s.value))
                 }
               ),
               /* @__PURE__ */ o(
                 "button",
                 {
                   type: "button",
-                  className: `btn btn-sm btn-icon ${t.sensitive ? "btn-primary" : ""}`,
+                  className: `btn btn-sm btn-icon ${r.sensitive ? "btn-primary" : ""}`,
                   title: c("敏感掩码", "Mask"),
                   onClick: () => {
-                    const d = n.fields.map((L, C) => C === u ? { ...L, sensitive: !L.sensitive } : L);
-                    a(i.map((L) => L.id === n.id ? { ...L, fields: d } : L));
+                    const s = n.fields.map((L, C) => C === u ? { ...L, sensitive: !L.sensitive } : L);
+                    a(i.map((L) => L.id === n.id ? { ...L, fields: s } : L));
                   },
-                  children: t.sensitive ? /* @__PURE__ */ o(je, { size: 12 }) : /* @__PURE__ */ o(Re, { size: 12 })
+                  children: r.sensitive ? /* @__PURE__ */ o(Ye, { size: 12 }) : /* @__PURE__ */ o(Re, { size: 12 })
                 }
               ),
               /* @__PURE__ */ o(
@@ -6748,61 +6759,61 @@ ${ae.markdown || ""}`.trim();
                   type: "button",
                   className: "btn btn-sm btn-icon",
                   onClick: () => {
-                    const d = n.fields.filter((L, C) => C !== u);
-                    a(i.map((L) => L.id === n.id ? { ...L, fields: d } : L));
+                    const s = n.fields.filter((L, C) => C !== u);
+                    a(i.map((L) => L.id === n.id ? { ...L, fields: s } : L));
                   },
-                  children: /* @__PURE__ */ o(x, { size: 12 })
+                  children: /* @__PURE__ */ o(N, { size: 12 })
                 }
               )
             ] }, u)),
-            /* @__PURE__ */ l(
+            /* @__PURE__ */ t(
               "button",
               {
                 type: "button",
                 className: "btn btn-sm",
                 style: { alignSelf: "flex-start" },
                 onClick: () => {
-                  const t = [...n.fields, { label: c("新字段", "New Field"), field_type: "text" }];
-                  a(i.map((u) => u.id === n.id ? { ...u, fields: t } : u));
+                  const r = [...n.fields, { label: c("新字段", "New Field"), field_type: "text" }];
+                  a(i.map((u) => u.id === n.id ? { ...u, fields: r } : u));
                 },
                 children: [
-                  /* @__PURE__ */ o(j, { size: 12 }),
+                  /* @__PURE__ */ o(Y, { size: 12 }),
                   " ",
                   c("添加字段", "Add Field")
                 ]
               }
             )
           ] })
-        ] }) : i.map((t) => /* @__PURE__ */ l("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg)" }, children: [
-          /* @__PURE__ */ l("div", { style: { minWidth: 0, flex: 1 }, children: [
-            /* @__PURE__ */ o("div", { style: { fontWeight: 600, fontSize: 13 }, children: t.name }),
-            /* @__PURE__ */ o("div", { style: { fontSize: 11.5, color: "var(--text-muted)", marginTop: 2 }, children: t.fields.map((u) => u.label).join(" · ") || c("暂无字段", "No fields") })
+        ] }) : i.map((r) => /* @__PURE__ */ t("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg)" }, children: [
+          /* @__PURE__ */ t("div", { style: { minWidth: 0, flex: 1 }, children: [
+            /* @__PURE__ */ o("div", { style: { fontWeight: 600, fontSize: 13 }, children: r.name }),
+            /* @__PURE__ */ o("div", { style: { fontSize: 11.5, color: "var(--text-muted)", marginTop: 2 }, children: r.fields.map((u) => u.label).join(" · ") || c("暂无字段", "No fields") })
           ] }),
-          /* @__PURE__ */ l("div", { style: { display: "flex", gap: 6, flexShrink: 0 }, children: [
-            /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => r(t), children: c("套用", "Use") }),
-            /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", title: c("编辑预设", "Edit"), onClick: () => Xe(t.id), children: /* @__PURE__ */ o(eo, { size: 12 }) }),
-            /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon btn-danger", title: c("删除预设", "Delete"), onClick: () => a(i.filter((u) => u.id !== t.id)), children: /* @__PURE__ */ o(wi, { size: 12 }) })
+          /* @__PURE__ */ t("div", { style: { display: "flex", gap: 6, flexShrink: 0 }, children: [
+            /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => l(r), children: c("套用", "Use") }),
+            /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", title: c("编辑预设", "Edit"), onClick: () => Ke(r.id), children: /* @__PURE__ */ o(io, { size: 12 }) }),
+            /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon btn-danger", title: c("删除预设", "Delete"), onClick: () => a(i.filter((u) => u.id !== r.id)), children: /* @__PURE__ */ o(ki, { size: 12 }) })
           ] })
-        ] }, t.id)) }),
-        /* @__PURE__ */ o("div", { className: "modal-foot", children: n ? /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => Xe(null), children: c("返回列表", "Back") }) : /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => ve(!1), children: c("关闭", "Close") }) })
+        ] }, r.id)) }),
+        /* @__PURE__ */ o("div", { className: "modal-foot", children: n ? /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => Ke(null), children: c("返回列表", "Back") }) : /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => Ae(!1), children: c("关闭", "Close") }) })
       ] }) });
     })(),
-    ge && /* @__PURE__ */ o("div", { className: "modal-backdrop", onClick: () => te(null), children: /* @__PURE__ */ l("div", { className: "modal-card", style: { maxWidth: 380 }, onClick: (i) => i.stopPropagation(), children: [
-      /* @__PURE__ */ l("div", { className: "modal-head", children: [
-        /* @__PURE__ */ o("strong", { children: ge === "set" ? c("设置信息匣密码", "Set Password") : c("移除信息匣密码", "Remove Password") }),
-        /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", onClick: () => te(null), children: /* @__PURE__ */ o(x, { size: 14 }) })
+    Se && /* @__PURE__ */ o("div", { className: "modal-backdrop", onClick: () => re(null), children: /* @__PURE__ */ t("div", { className: "modal-card", style: { maxWidth: 380 }, onClick: (i) => i.stopPropagation(), children: [
+      /* @__PURE__ */ t("div", { className: "modal-head", children: [
+        /* @__PURE__ */ o("strong", { children: Se === "set" ? c("设置信息匣密码", "Set Password") : c("移除信息匣密码", "Remove Password") }),
+        /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-icon", onClick: () => re(null), children: /* @__PURE__ */ o(N, { size: 14 }) })
       ] }),
-      /* @__PURE__ */ l("div", { className: "modal-body", style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
-        ti && /* @__PURE__ */ o("input", { type: "password", className: "input", placeholder: c("请输入原密码", "Current password"), value: Se, onChange: (i) => _e(i.target.value) }),
-        ge === "set" && /* @__PURE__ */ o("input", { type: "password", className: "input", placeholder: c("请输入新密码（至少 4 位）", "New password (min 4 chars)"), value: Ve, onChange: (i) => Ge(i.target.value), autoFocus: !0 })
+      /* @__PURE__ */ t("div", { className: "modal-body", style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
+        ri && /* @__PURE__ */ o("input", { type: "password", className: "input", placeholder: c("请输入原密码", "Current password"), value: fe, onChange: (i) => Ve(i.target.value) }),
+        Se === "set" && /* @__PURE__ */ o("input", { type: "password", className: "input", placeholder: c("请输入新密码（至少 4 位）", "New password (min 4 chars)"), value: Ge, onChange: (i) => We(i.target.value), autoFocus: !0 })
       ] }),
-      /* @__PURE__ */ l("div", { className: "modal-foot", children: [
-        /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => te(null), children: c("取消", "Cancel") }),
-        /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-primary", disabled: Ee, onClick: () => void Uo(), children: Ee ? c("处理中…", "Working…") : c("确认", "Confirm") })
+      /* @__PURE__ */ t("div", { className: "modal-foot", children: [
+        /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm", onClick: () => re(null), children: c("取消", "Cancel") }),
+        /* @__PURE__ */ o("button", { type: "button", className: "btn btn-sm btn-primary", disabled: _e, onClick: () => void xo(), children: _e ? c("处理中…", "Working…") : c("确认", "Confirm") })
       ] })
     ] }) })
   ] });
-}, Rn = (f) => /* @__PURE__ */ o(Mn, { ...f });
+}, Un = (f) => /* @__PURE__ */ o(On, { ...f });
 export {
-  Rn as default
+  Un as default
 };

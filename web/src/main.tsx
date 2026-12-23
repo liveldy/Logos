@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import 'katex/dist/katex.min.css';
 import 'prosemirror-view/style/prosemirror.css';
 import './styles.css';
+import './styles/design-system-v24.css';
 import './styles/mongolian.css';
 import './toolbox/hostBridge';
 import { App } from './App';

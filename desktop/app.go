@@ -1292,21 +1292,8 @@ func (a *App) saveDownloadFile(filename, defaultName string, requirePDFExt bool,
 	if requirePDFExt && !strings.HasSuffix(strings.ToLower(clean), ".pdf") {
 		clean += ".pdf"
 	}
-	// On desktop GUI, always prompt the user for destination path via native Save As dialog.
-	if a.ctx != nil {
-		chosen, cancelled, dlgErr := pickNativeSaveFilePath(clean)
-		a.restoreMainWindowForeground()
-		if dlgErr != nil {
-			return "", dlgErr
-		}
-		if cancelled || strings.TrimSpace(chosen) == "" {
-			return "", nil
-		}
-		if err := os.WriteFile(chosen, raw, 0o644); err != nil {
-			return "", err
-		}
-		return chosen, nil
-	}
+	// Desktop save destinations are selected via the custom in-app DesktopFilePickerModal
+	// (which calls WriteLocalFileBase64 directly). Direct callers fall back to Downloads/Logos.
 	home, err := os.UserHomeDir()
 	if err != nil {
 		home = os.TempDir()

@@ -34,6 +34,7 @@ const HOST_MODULES = [
   { key: 'src/utils/contextMenuBus', file: path.join(webRoot, 'src/utils/contextMenuBus.ts') },
   { key: 'src/utils/infovaultModel', file: path.join(webRoot, 'src/utils/infovaultModel.ts') },
   { key: 'src/utils/recorderStore', file: path.join(webRoot, 'src/utils/recorderStore.ts') },
+  { key: 'src/utils/desktopFilePicker', file: path.join(webRoot, 'src/utils/desktopFilePicker.ts') },
   { key: 'src/components/ImageScanCropModal', file: path.join(webRoot, 'src/components/ImageScanCropModal.tsx') },
   { key: 'src/components/VoiceInputButton', file: path.join(webRoot, 'src/components/VoiceInputButton.tsx') },
   { key: 'src/toolbox/toolNames', file: path.join(webRoot, 'src/toolbox/toolNames.ts') },

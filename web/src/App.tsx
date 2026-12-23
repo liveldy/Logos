@@ -162,6 +162,8 @@ import { TTSFloatingBar } from './components/LinguisticsOverlay';
 import { GlobalIMEDock } from './components/GlobalIMEDock';
 import { useDialog } from './components/DialogContext';
 import { dispatchOpenFilePreview, FilePreviewProvider } from './components/FilePreviewModal';
+import { DesktopFilePickerModal } from './components/DesktopFilePickerModal';
+import { installDesktopFileInputInterceptor } from './utils/desktopFilePicker';
 import { WebPreviewProvider } from './components/WebPreviewModal';
 import { PasswordModal, PasswordModalMode } from './components/PasswordModal';
 import { ReadingInfoModal, ReadingInfoTarget } from './components/ReadingInfoModal';
@@ -234,6 +236,9 @@ export const App: React.FC = () => {
   useEffect(() => {
     setVisitedPanes((prev) => (prev[centerMode] ? prev : { ...prev, [centerMode]: true }));
   }, [centerMode]);
+  useEffect(() => {
+    return installDesktopFileInputInterceptor();
+  }, []);
   const [toolTab, setToolTab] = useState<ToolWorkbenchTab>('toolbox');
   const [mobilePane, setMobilePane] = useState<'sidebar' | 'center' | 'chat'>(() =>
     parseInitialTab() !== 'kb' ? 'center' : 'sidebar',
@@ -1937,10 +1942,15 @@ export const App: React.FC = () => {
             parsed.type === 'toolbox_changed' ||
             parsed.type === 'scheduler_alert' ||
             parsed.type === 'scheduler_updated' ||
-            parsed.type === 'infovault_updated'
+            parsed.type === 'infovault_updated' ||
+            parsed.type === 'user_settings_updated' ||
+            parsed.type === 'kb_updated'
           ) {
             if (parsed.type === 'infovault_updated') {
               window.dispatchEvent(new CustomEvent('logos:infovault-updated', { detail: parsed.data }));
+            }
+            if (parsed.type === 'kb_updated') {
+              void refreshDocs('');
             }
             if (parsed.type === 'toolbox_changed') {
               void refreshToolboxCatalog(true);
@@ -3308,9 +3318,17 @@ export const App: React.FC = () => {
         input: { action: 'saved_kb', doc_id: created.id, title: created.title },
         nonce: Date.now(),
       });
+    } else if (isQuotes) {
+      setPrefillTool({
+        toolId: 'sage_quotes',
+        input: { action: 'saved_kb', doc_id: created.id, title: created.title, updated_at: created.updated_at },
+        nonce: Date.now(),
+      });
     }
-    setCenterMode('kb');
-    setMobilePane('center');
+    if (!isQuotes) {
+      setCenterMode('kb');
+      setMobilePane('center');
+    }
     return true;
   };
 
@@ -3326,7 +3344,11 @@ export const App: React.FC = () => {
     const payload = {
       title: title || existingSummary?.title || '个人简历',
       content: check.isResume && check.body ? wrapResumeDocument(check.body) : markdown,
-      summary: existingSummary && hasPlanDocSuffix(existingSummary.path) ? '在计划表工坊同步更新' : '在简历工坊同步更新',
+      summary: existingSummary && hasPlanDocSuffix(existingSummary.path)
+        ? '在计划表工坊同步更新'
+        : existingSummary && hasQuotesDocSuffix(existingSummary.path)
+          ? '在智者知明工坊同步更新'
+          : '在简历工坊同步更新',
     };
     const updated = useDocCloud
       ? await api.updateCloudDoc(docId, payload)
@@ -5153,6 +5175,7 @@ export const App: React.FC = () => {
           }}
         />
       )}
+      <DesktopFilePickerModal />
     </div>
     </FilePreviewProvider>
     </WebPreviewProvider>
