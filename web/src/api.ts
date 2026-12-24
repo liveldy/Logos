@@ -723,7 +723,7 @@ export const PORTABLE_BUILTIN_CATALOG: ToolboxCatalogItem[] = [
   { id: 'infovault', name: '信息匣', name_en: 'InfoVault', category: 'productivity', description: '安全管理个人资料、证件卡片与证书奖项，支持 AI 识图填表、预设条目、透视扫描矫正、移动端横屏全图、浏览快拷与格式化文档填充', description_en: 'Secure personal info, cards/IDs, AI OCR auto-fill, presets, perspective document scanner, mobile landscape viewer & auto-fill', version: '1.2.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
   { id: 'resume', name: '格式化文档', name_en: 'Formatted Docs', category: 'productivity', description: '.fdoc.md 专用独立格式：简历、发票、证书、证件卡片与函件模板，左侧信息栏按文档类型动态切换，支持固定版面 PDF 导出', description_en: '.fdoc.md DSL with resume, invoice, certificate, ID card & letter templates, adaptive sidebar labels & fixed PDF export', version: '1.3.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'fdoc_spec', doc_title: '格式化文档 (.fdoc.md) 协议规范与版式指南' },
   { id: 'sage_quotes', name: '智者知明', name_en: 'Sage Quotes', category: 'learning', description: '.quotes.md 专用语录格式：文本、可选语音与图像、跟随应用深浅主题配色、沉浸播放浏览与卡片编辑', description_en: '.quotes.md quotes gallery with optional audio & imagery, app-theme sync, playback & editor', version: '1.2.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'quotes_spec', doc_title: '智者知明 (.quotes.md) 语录格式规范' },
-  { id: 'recorder', name: '旁听者', name_en: 'Bystander', category: 'productivity', description: '实时旁听系统声音或麦克风，支持悬浮字幕、说话中途实时同传译文、遇提问自动生成 AI 回答，以及可选录音保存与回放转写', description_en: 'Live system-audio & mic listener with floating captions, mid-speech simultaneous translation, auto AI Q&A, plus optional recording & transcription', version: '1.2.1', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
+  { id: 'recorder', name: '旁听者', name_en: 'Bystander', category: 'productivity', description: '实时旁听系统声音或麦克风，支持多角色音色识别、智能对话切分、低延迟悬浮字幕、说话中途同传译文与同步流式 AI 回答，以及可选录音存档', description_en: 'Live system-audio & mic listener with voiceprint speaker diarization, smart turn splitting, low-latency floating captions, mid-speech translation, streaming AI Q&A, plus optional recording', version: '1.3.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
   { id: 'quiz', name: '互动测验', name_en: 'Interactive Quiz', category: 'learning', description: '多题型互动测验练习、即时批改、AI 解析与页面清空', description_en: 'Multi-type interactive quizzes with instant grading, AI review & quick clear', version: '1.0.3', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'quiz_spec', doc_title: '互动测验 Markdown 出题规范' },
   { id: 'memory', name: '词汇记忆', name_en: 'Vocabulary Memory', category: 'learning', description: '多列词表、艾宾浩斯遗忘曲线、专用键盘、专注模式与词典查询', description_en: 'Spaced-repetition vocabulary decks, focus mode & Oxford/Collins lookup', version: '1.0.2', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'memory_spec', doc_title: '词汇记忆多列词表规范与曲线说明' },
 ];
@@ -2708,14 +2708,34 @@ export const api = {
     });
   },
 
+  async recorderSpeakerReset(sessionId: string): Promise<void> {
+    if (!sessionId) return;
+    await req('/api/recorder/speaker-reset', {
+      method: 'POST',
+      body: JSON.stringify({ session_id: sessionId }),
+      timeoutMs: 6000,
+    }).catch(() => {});
+  },
+
   async recorderLiveChunk(
     payload: import('./utils/recorderStore').RecorderTranscribeRequest,
     signal?: AbortSignal,
-  ): Promise<{ ok: boolean; engine: string; text: string; language?: string }> {
+  ): Promise<{
+    ok: boolean;
+    engine: string;
+    text: string;
+    language?: string;
+    speaker_id?: string;
+    speaker_label?: string;
+    speaker_color_idx?: number;
+    speaker_changed?: boolean;
+    speaker_similarity?: number;
+    diarization_engine?: string;
+  }> {
     return req('/api/recorder/live-chunk', {
       method: 'POST',
       body: JSON.stringify(payload),
-      timeoutMs: 25000,
+      timeoutMs: 20000,
       signal,
     });
   },
@@ -2736,6 +2756,7 @@ export const api = {
     ok: boolean;
     mode: string;
     translation?: string;
+    skipped_same_lang?: boolean;
     is_question?: boolean;
     answer?: string;
     key_points?: string[];
@@ -2744,9 +2765,90 @@ export const api = {
     return req('/api/recorder/bystander-assist', {
       method: 'POST',
       body: JSON.stringify(payload),
-      timeoutMs: 32000,
+      timeoutMs: 26000,
       signal,
     });
+  },
+
+  async bystanderAssistStream(
+    payload: {
+      text: string;
+      source_lang?: string;
+      target_lang?: string;
+      context_lines?: string[];
+      reply_style?: 'bullets' | 'direct' | 'detailed';
+      force?: boolean;
+      llm?: { base_url?: string; api_key?: string; model?: string; profile_id?: string };
+    },
+    onDelta: (accumText: string) => void,
+    signal?: AbortSignal,
+  ): Promise<{ is_question: boolean; answer: string; model?: string }> {
+    const base = getDefaultServerUrl().replace(/\/+$/, '');
+    const resp = await fetch(`${base}/api/recorder/bystander-assist`, {
+      method: 'POST',
+      headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...payload, mode: 'answer', stream: true }),
+      signal,
+    });
+    if (!resp.ok) {
+      let errText = '';
+      try {
+        const j = await resp.json();
+        errText = j?.error || '';
+      } catch {
+        errText = await resp.text().catch(() => '');
+      }
+      throw new Error(errText || `AI 流式请求失败 (${resp.status})`);
+    }
+    const ctype = (resp.headers.get('content-type') || '').toLowerCase();
+    if (!ctype.includes('text/event-stream') || !resp.body) {
+      const data = (await resp.json()) as { is_question?: boolean; answer?: string; model?: string };
+      const ans = (data?.answer || '').trim();
+      if (ans) onDelta(ans);
+      return { is_question: Boolean(data?.is_question), answer: ans, model: data?.model };
+    }
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+    let accum = '';
+    let doneMeta: { is_question: boolean; answer: string; model?: string } | null = null;
+    const processBlock = (block: string) => {
+      let evt = 'message';
+      const dataLines: string[] = [];
+      for (const rawLn of block.split(/\r?\n/)) {
+        const ln = rawLn.trim();
+        if (ln.startsWith('event:')) evt = ln.slice(6).trim();
+        else if (ln.startsWith('data:')) dataLines.push(ln.slice(5).trim());
+      }
+      const dataRaw = dataLines.join('\n');
+      if (!dataRaw) return;
+      try {
+        const parsed = JSON.parse(dataRaw);
+        if (evt === 'delta' && typeof parsed.text === 'string' && parsed.text) {
+          accum += parsed.text;
+          onDelta(accum);
+        } else if (evt === 'done') {
+          doneMeta = {
+            is_question: Boolean(parsed.is_question),
+            answer: typeof parsed.answer === 'string' ? parsed.answer : accum,
+            model: typeof parsed.model === 'string' ? parsed.model : undefined,
+          };
+        }
+      } catch {}
+    };
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split(/\r?\n\r?\n/);
+      buffer = parts.pop() || '';
+      for (const part of parts) {
+        if (part.trim()) processBlock(part);
+      }
+    }
+    if (buffer.trim()) processBlock(buffer);
+    if (doneMeta) return doneMeta;
+    return { is_question: accum.trim().length > 0, answer: accum.trim() };
   },
 
   async getOfficialAIStatus(): Promise<{

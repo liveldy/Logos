@@ -113,6 +113,92 @@ export function detectLikelyQuestion(rawText: string): boolean {
   return false;
 }
 
+function normLangBase(code?: string): string {
+  const low = (code || '').trim().toLowerCase();
+  if (!low || low === 'auto') return '';
+  const idx = low.search(/[-_]/);
+  return idx > 0 ? low.slice(0, idx) : low;
+}
+
+/**
+ * Inspects Unicode script ratios to identify the dominant language of an utterance.
+ */
+export function detectTextLanguage(text: string): string {
+  let han = 0;
+  let kana = 0;
+  let hangul = 0;
+  let cyr = 0;
+  let latin = 0;
+  for (const ch of text || '') {
+    const code = ch.codePointAt(0) || 0;
+    if ((code >= 0x3040 && code <= 0x309f) || (code >= 0x30a0 && code <= 0x30ff)) kana++;
+    else if (code >= 0xac00 && code <= 0xd7af) hangul++;
+    else if (code >= 0x4e00 && code <= 0x9fff) han++;
+    else if (code >= 0x0400 && code <= 0x04ff) cyr++;
+    else if ((code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a)) latin++;
+  }
+  const total = han + kana + hangul + cyr + latin;
+  if (total === 0) return '';
+  if (kana > 0 && (kana + han) / total >= 0.45) return 'ja';
+  if (hangul > 0 && hangul / total >= 0.4) return 'ko';
+  if (cyr > 0 && cyr / total >= 0.45) return 'ru';
+  if (han > 0 && han / total >= 0.32) return 'zh';
+  if (latin > 0 && latin / total >= 0.65) return 'en';
+  return '';
+}
+
+/**
+ * Returns true when the source utterance is already in the target language,
+ * skipping redundant translation calls and echoing cleanly.
+ */
+export function isSameLanguage(text: string, targetLang: string, detectedAsrLang?: string, configuredSourceLang?: string): boolean {
+  const tgt = normLangBase(targetLang) || 'zh';
+  const dom = detectTextLanguage(text);
+  const asr = normLangBase(detectedAsrLang);
+  const cfg = normLangBase(configuredSourceLang);
+
+  if (dom) {
+    if (dom === 'en') {
+      // Latin script could be French/German/Spanish — trust ASR or explicit source lang first
+      if (asr && ['en', 'fr', 'de', 'es'].includes(asr)) {
+        return asr === tgt;
+      }
+      if (cfg && ['fr', 'de', 'es'].includes(tgt) && cfg !== 'en') {
+        return cfg === tgt;
+      }
+    }
+    return dom === tgt;
+  }
+  if (asr) return asr === tgt;
+  return Boolean(cfg && cfg === tgt);
+}
+
+/**
+ * Smart dialogue turn splitter: when a rolling utterance already contains a completed sentence
+ * followed by new speech (or runs past a readable line budget), split head and tail cleanly.
+ */
+export function splitCompletedTurnText(raw: string): { head: string; tail: string } | null {
+  const s = (raw || '').trim();
+  if (s.length < 18) return null;
+  const re = /[。！？!?]+(?:\s+|$)/g;
+  let lastBreak = -1;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(s)) !== null) {
+    const endIdx = m.index + m[0].length;
+    if (endIdx < s.length - 1 && s.slice(0, endIdx).trim().length >= 6) {
+      lastBreak = endIdx;
+    }
+  }
+  if (lastBreak > 0) {
+    const head = s.slice(0, lastBreak).trim();
+    const tail = s.slice(lastBreak).trim();
+    if (head.length >= 6 && tail.length >= 3) {
+      return { head, tail };
+    }
+  }
+  return null;
+}
+
 export interface AcquiredAudioBundle {
   stream: MediaStream;
   cleanup: () => void;
@@ -236,14 +322,25 @@ export function normalizeSentence(raw: string): string {
 }
 
 export function formatBystanderTranscriptMarkdown(
-  lines: Array<{ sourceText: string; translatedText: string; timestamp: number; aiAnswer?: string; aiPoints?: string[] }>,
+  lines: Array<{
+    sourceText: string;
+    translatedText: string;
+    timestamp: number;
+    speakerId?: string;
+    speakerLabel?: string;
+    aiAnswer?: string;
+    aiPoints?: string[];
+  }>,
   title = '旁听者字幕与译文记录',
+  speakerNames?: Record<string, string>,
 ): string {
   const parts: string[] = [`# ${title}\n`];
   for (const l of lines) {
     const d = new Date(l.timestamp);
     const ts = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
-    parts.push(`**[${ts}]** ${l.sourceText}`);
+    const role = (l.speakerId && speakerNames?.[l.speakerId]?.trim()) || l.speakerLabel || '';
+    const rolePrefix = role ? `**${role}** · ` : '';
+    parts.push(`${rolePrefix}**[${ts}]** ${l.sourceText}`);
     if (l.translatedText && l.translatedText !== l.sourceText) {
       parts.push(`\n> ${l.translatedText}`);
     }

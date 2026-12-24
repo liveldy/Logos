@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Download,
   Ear,
-  ExternalLink,
   FilePlus,
   FileText,
   Languages,
@@ -26,11 +25,15 @@ import { IS_PORTABLE_EDITION } from '../config/edition';
 import { useI18n } from '../i18n';
 import {
   BYSTANDER_REPLY_STYLES,
+  BYSTANDER_SPEED_MODES,
   BYSTANDER_TARGET_LANGS,
   BystanderAudioSource,
   BystanderReplyStyle,
+  BystanderSpeedMode,
   BystanderSubtitleLine,
+  getSpeakerColorStyle,
   loadBystanderSettings,
+  resolveSpeakerDisplayName,
   saveBystanderSettings,
   setBystanderActions,
   updateBystanderState,
@@ -44,7 +47,9 @@ import {
   downsampleTo16k,
   encodePCMToWavBlob,
   formatBystanderTranscriptMarkdown,
+  isSameLanguage,
   normalizeSentence,
+  splitCompletedTurnText,
 } from '../utils/bystanderEngine';
 import {
   audioExtFromMime,
@@ -111,6 +116,11 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
   const [bystTargetLang, setBystTargetLang] = useState<string>(initialBystPrefs.targetLang);
   const [bystTranslateOn, setBystTranslateOn] = useState<boolean>(initialBystPrefs.enableTranslate);
   const [bystAutoAnswerOn, setBystAutoAnswerOn] = useState<boolean>(initialBystPrefs.enableAutoAnswer);
+  const [bystDiarOn, setBystDiarOn] = useState<boolean>(initialBystPrefs.enableDiarization);
+  const [bystSpeedMode, setBystSpeedMode] = useState<BystanderSpeedMode>(initialBystPrefs.speedMode);
+  const [bystSpeakerNames, setBystSpeakerNames] = useState<Record<string, string>>(initialBystPrefs.speakerNames);
+  const [editingSpkId, setEditingSpkId] = useState<string>('');
+  const [editingSpkDraft, setEditingSpkDraft] = useState<string>('');
   const [bystReplyStyle, setBystReplyStyle] = useState<BystanderReplyStyle>(initialBystPrefs.replyStyle);
   const [bystSaveAudio, setBystSaveAudio] = useState<boolean>(initialBystPrefs.saveRecording);
   const [bystLlmProfileId, setBystLlmProfileId] = useState<string>(initialBystPrefs.llmProfileId);
@@ -121,6 +131,7 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
   const [bystErr, setBystErr] = useState('');
   const [bystLevel, setBystLevel] = useState(0);
 
+  const bystSessionIdRef = useRef<string>('byst_' + Math.random().toString(36).slice(2, 10));
   const bystCleanupRef = useRef<(() => void) | null>(null);
   const bystAudioCtxRef = useRef<AudioContext | null>(null);
   const bystProcRef = useRef<ScriptProcessorNode | null>(null);
@@ -144,6 +155,19 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
   const bystFeedEndRef = useRef<HTMLDivElement | null>(null);
   const bystRunningRef = useRef(false);
   const bystAbortRef = useRef<AbortController | null>(null);
+  const bystTranslateOnRef = useRef(bystTranslateOn);
+  const bystDiarOnRef = useRef(bystDiarOn);
+  const bystTargetLangRef = useRef(bystTargetLang);
+  const bystAutoAnswerOnRef = useRef(bystAutoAnswerOn);
+  const bystSpeakerNamesRef = useRef(bystSpeakerNames);
+
+  useEffect(() => {
+    bystTranslateOnRef.current = bystTranslateOn;
+    bystDiarOnRef.current = bystDiarOn;
+    bystTargetLangRef.current = bystTargetLang;
+    bystAutoAnswerOnRef.current = bystAutoAnswerOn;
+    bystSpeakerNamesRef.current = bystSpeakerNames;
+  }, [bystTranslateOn, bystDiarOn, bystTargetLang, bystAutoAnswerOn, bystSpeakerNames]);
 
   useEffect(() => {
     saveBystanderSettings({
@@ -151,11 +175,18 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
       targetLang: bystTargetLang,
       enableTranslate: bystTranslateOn,
       enableAutoAnswer: bystAutoAnswerOn,
+      enableDiarization: bystDiarOn,
+      speedMode: bystSpeedMode,
+      speakerNames: bystSpeakerNames,
       replyStyle: bystReplyStyle,
       saveRecording: bystSaveAudio,
       llmProfileId: bystLlmProfileId,
     });
-  }, [bystSource, bystTargetLang, bystTranslateOn, bystAutoAnswerOn, bystReplyStyle, bystSaveAudio, bystLlmProfileId]);
+    updateBystanderState({
+      targetLang: bystTargetLang,
+      speakerNames: bystSpeakerNames,
+    });
+  }, [bystSource, bystTargetLang, bystTranslateOn, bystAutoAnswerOn, bystDiarOn, bystSpeedMode, bystSpeakerNames, bystReplyStyle, bystSaveAudio, bystLlmProfileId]);
 
   useEffect(() => {
     bystLinesRef.current = bystLines;
@@ -780,10 +811,35 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
     };
   }, [bystLlmProfileId, modelProfiles]);
 
+  const clearLineTranslation = useCallback((lineId: string) => {
+    if (bystCurLineRef.current && bystCurLineRef.current.id === lineId) {
+      if (bystCurLineRef.current.translatedText) {
+        const updated = { ...bystCurLineRef.current, translatedText: '' };
+        bystCurLineRef.current = updated;
+        setBystActiveLine(updated);
+        updateBystanderState({ activeLine: updated });
+      }
+      return;
+    }
+    setBystLines((prev) => {
+      const target = prev.find((l) => l.id === lineId);
+      if (!target || !target.translatedText) return prev;
+      const next = prev.map((l) => (l.id === lineId ? { ...l, translatedText: '' } : l));
+      bystLinesRef.current = next;
+      updateBystanderState({ lines: next });
+      return next;
+    });
+  }, []);
+
   const requestLineTranslate = useCallback(
-    async (lineId: string, sourceText: string, isFinal: boolean) => {
+    async (lineId: string, sourceText: string, isFinal: boolean, detectedAsrLang?: string) => {
       const clean = normalizeSentence(sourceText);
-      if (!bystTranslateOn || clean.length < 2) return;
+      if (!bystTranslateOnRef.current || clean.length < 2) return;
+      // 0ms client-side same-language check: never translate identical languages!
+      if (isSameLanguage(clean, bystTargetLangRef.current, detectedAsrLang, sttLang)) {
+        clearLineTranslation(lineId);
+        return;
+      }
       if (!isFinal && clean === bystTrLastTextRef.current) return;
       bystTrLastTextRef.current = clean;
       try {
@@ -792,15 +848,22 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
           {
             mode: 'translate',
             text: clean,
-            source_lang: sttLang,
-            target_lang: bystTargetLang,
+            source_lang: detectedAsrLang || sttLang,
+            target_lang: bystTargetLangRef.current,
             context_lines: ctxLines,
             llm: getSelectedBystLLM(),
           },
           bystAbortRef.current?.signal,
         );
+        if (res?.skipped_same_lang) {
+          clearLineTranslation(lineId);
+          return;
+        }
         const tr = (res?.translation || '').trim();
-        if (!tr) return;
+        if (!tr || tr === clean) {
+          clearLineTranslation(lineId);
+          return;
+        }
         if (bystCurLineRef.current && bystCurLineRef.current.id === lineId) {
           const updated = { ...bystCurLineRef.current, translatedText: tr };
           bystCurLineRef.current = updated;
@@ -818,7 +881,7 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
         // Silent during rapid mid-speech translation so captions never stall
       }
     },
-    [bystTranslateOn, bystTargetLang, sttLang, getSelectedBystLLM],
+    [sttLang, getSelectedBystLLM, clearLineTranslation],
   );
 
   const requestLineAnswer = useCallback(
@@ -829,7 +892,7 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
       if (!force && bystAnsweredSetRef.current.has(dedupKey)) return;
       if (!force) bystAnsweredSetRef.current.add(dedupKey);
 
-      const markLoading = (val: boolean, patch?: Partial<BystanderSubtitleLine>) => {
+      const patchLine = (val: boolean, patch?: Partial<BystanderSubtitleLine>, clearActiveAns = false) => {
         setBystLines((prev) => {
           const exists = prev.some((l) => l.id === targetLine.id);
           const next = exists
@@ -839,43 +902,71 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
           const ansLine = next.find((l) => l.id === targetLine.id) || null;
           updateBystanderState({
             lines: next,
-            activeAnswerLine: ansLine && (ansLine.aiLoading || ansLine.aiAnswer) ? ansLine : undefined,
+            activeAnswerLine: clearActiveAns
+              ? null
+              : ansLine && (ansLine.aiLoading || ansLine.aiAnswer)
+                ? ansLine
+                : undefined,
           });
           return next;
         });
       };
 
-      markLoading(true, { isQuestion: true, aiError: '' });
+      patchLine(true, { isQuestion: true, aiAnswer: '', aiPoints: [], aiError: '' });
       try {
-        const ctxLines = bystLinesRef.current.slice(-6).map((l) => l.sourceText);
-        const res = await api.bystanderAssist(
+        const ctxLines = bystLinesRef.current.slice(-6).map((l) => {
+          const r = resolveSpeakerDisplayName(l.speakerId, l.speakerLabel, bystSpeakerNamesRef.current);
+          return r ? `${r}: ${l.sourceText}` : l.sourceText;
+        });
+        const res = await api.bystanderAssistStream(
           {
-            mode: 'answer',
             text: q,
-            target_lang: bystTargetLang,
+            target_lang: bystTargetLangRef.current,
             context_lines: ctxLines,
             reply_style: bystReplyStyle,
             force,
             llm: getSelectedBystLLM(),
           },
+          (accumText) => {
+            patchLine(true, { isQuestion: true, aiAnswer: accumText, aiError: '' });
+          },
           bystAbortRef.current?.signal,
         );
         if (res?.is_question && res.answer) {
-          markLoading(false, {
+          patchLine(false, {
             isQuestion: true,
             aiAnswer: res.answer,
-            aiPoints: res.key_points || [],
+            aiPoints: [],
           });
         } else {
-          markLoading(false, { isQuestion: false });
+          patchLine(false, { isQuestion: false, aiAnswer: '' }, true);
         }
       } catch (e: any) {
         if (!isAbortError(e)) {
-          markLoading(false, { aiError: e?.message || tx('AI 回答失败', 'AI answer failed') });
+          patchLine(false, { aiError: e?.message || tx('AI 回答失败', 'AI answer failed') }, true);
         }
       }
     },
-    [bystTargetLang, bystReplyStyle, getSelectedBystLLM, tx],
+    [bystReplyStyle, getSelectedBystLLM, tx],
+  );
+
+  const finalizeLineAndAssist = useCallback(
+    (finalized: BystanderSubtitleLine) => {
+      setBystLines((prev) => {
+        const next = [...prev.slice(-119), finalized];
+        bystLinesRef.current = next;
+        updateBystanderState({ lines: next });
+        return next;
+      });
+      // Fire final translation (if needed) and streaming AI Q&A concurrently!
+      if (bystTranslateOnRef.current) {
+        void requestLineTranslate(finalized.id, finalized.sourceText, true, finalized.detectedLang);
+      }
+      if (bystAutoAnswerOnRef.current && detectLikelyQuestion(finalized.sourceText)) {
+        void requestLineAnswer(finalized, false);
+      }
+    },
+    [requestLineTranslate, requestLineAnswer],
   );
 
   const commitActiveUtterance = useCallback(() => {
@@ -897,19 +988,32 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
     const finalized: BystanderSubtitleLine = { ...cur, isFinal: true };
     bystCurLineRef.current = null;
     setBystActiveLine(null);
-    setBystLines((prev) => {
-      const next = [...prev.slice(-119), finalized];
-      bystLinesRef.current = next;
-      updateBystanderState({ lines: next, activeLine: null, isSpeaking: false });
+    updateBystanderState({ activeLine: null, isSpeaking: false });
+    finalizeLineAndAssist(finalized);
+  }, [finalizeLineAndAssist]);
+
+  const trimActiveChunksToLatest = useCallback((maxSamples: number) => {
+    const list = bystActiveChunksRef.current;
+    let total = 0;
+    for (const c of list) total += c.length;
+    while (total > maxSamples && list.length > 1) {
+      const removed = list.shift();
+      if (removed) total -= removed.length;
+    }
+  }, []);
+
+  const commitSpeakerRename = useCallback((speakerId: string, rawName: string) => {
+    const trimmed = rawName.trim().slice(0, 24);
+    setEditingSpkId('');
+    setEditingSpkDraft('');
+    if (!speakerId) return;
+    setBystSpeakerNames((prev) => {
+      const next = { ...prev };
+      if (trimmed) next[speakerId] = trimmed;
+      else delete next[speakerId];
       return next;
     });
-    if (bystTranslateOn) {
-      void requestLineTranslate(finalized.id, finalized.sourceText, true);
-    }
-    if (bystAutoAnswerOn && detectLikelyQuestion(finalized.sourceText)) {
-      void requestLineAnswer(finalized, false);
-    }
-  }, [bystTranslateOn, bystAutoAnswerOn, requestLineTranslate, requestLineAnswer]);
+  }, []);
 
   const stopBystander = useCallback(() => {
     bystRunningRef.current = false;
@@ -988,6 +1092,10 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
       bystPrevHypRef.current = '';
       bystTrLastTextRef.current = '';
       bystOptChunksRef.current = [];
+      bystAnsweredSetRef.current.clear();
+      const newSessionId = 'byst_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+      bystSessionIdRef.current = newSessionId;
+      void api.recorderSpeakerReset(newSessionId);
 
       // Optional recording ONLY when user explicitly enabled the switch
       if (bystSaveAudio && typeof MediaRecorder !== 'undefined') {
@@ -1037,11 +1145,11 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
             const snap = bystCurLineRef.current;
             setBystActiveLine(snap);
             updateBystanderState({ activeLine: snap, isSpeaking: true });
-            if (bystTranslateOn) {
+            if (bystTranslateOnRef.current && !isSameLanguage(snap.sourceText, bystTargetLangRef.current, sttLang, sttLang)) {
               if (bystTrTimerRef.current) window.clearTimeout(bystTrTimerRef.current);
               bystTrTimerRef.current = window.setTimeout(() => {
-                void requestLineTranslate(snap.id, snap.sourceText, false);
-              }, 700);
+                void requestLineTranslate(snap.id, snap.sourceText, false, sttLang);
+              }, 320);
             }
           },
         });
@@ -1049,13 +1157,13 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
         sr.start();
       }
 
-      // Web Audio PCM rolling-chunk streamer (works for System Audio, Mic, and Mixed)
+      // Low-latency Web Audio PCM rolling-chunk streamer (System Audio, Mic, and Mixed)
       const AudioCtx = (window.AudioContext || (window as any).webkitAudioContext) as typeof AudioContext;
       if (AudioCtx) {
         const actx = new AudioCtx();
         bystAudioCtxRef.current = actx;
         const srcNode = actx.createMediaStreamSource(bundle.stream);
-        const proc = actx.createScriptProcessor(4096, 1, 1);
+        const proc = actx.createScriptProcessor(2048, 1, 1);
         bystProcRef.current = proc;
         const silenceGain = actx.createGain();
         silenceGain.gain.value = 0;
@@ -1064,6 +1172,10 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
         silenceGain.connect(actx.destination);
 
         const prof = selectedProfileId ? modelProfiles.find((p) => p.id === selectedProfileId) : modelProfiles[0];
+        const speedSpec = BYSTANDER_SPEED_MODES.find((m) => m.value === bystSpeedMode) || BYSTANDER_SPEED_MODES[0];
+        const chosenModel = speedSpec.modelSize;
+        const MAX_ROLLING_SAMPLES = 16000 * 6; // Keep latest 6.0s for ultra-fast STT & tight payload
+        const POLL_INTERVAL_MS = bystSpeedMode === 'fast' ? 680 : bystSpeedMode === 'balanced' ? 880 : 1150;
 
         proc.onaudioprocess = (ev) => {
           if (!bystRunningRef.current || bystPausedRef.current) return;
@@ -1071,25 +1183,37 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
           const rms = computeRMS(ch);
           setBystLevel(Math.min(1, rms * 8));
           const now = Date.now();
-          const hasVoice = rms >= 0.011;
+          const hasVoice = rms >= 0.01;
 
           if (hasVoice) {
             if (bystUtterStartTsRef.current === 0) bystUtterStartTsRef.current = now;
             bystLastVoiceTsRef.current = now;
             bystActiveChunksRef.current.push(downsampleTo16k(ch, actx.sampleRate));
+            trimActiveChunksToLatest(MAX_ROLLING_SAMPLES);
             setBystSpeaking(true);
             updateBystanderState({ isSpeaking: true });
           } else if (bystUtterStartTsRef.current > 0) {
-            // Keep trailing context briefly during short breath pauses
             bystActiveChunksRef.current.push(downsampleTo16k(ch, actx.sampleRate));
+            trimActiveChunksToLatest(MAX_ROLLING_SAMPLES);
           }
 
           if (bystUtterStartTsRef.current === 0) return;
 
           const silentMs = now - bystLastVoiceTsRef.current;
           const utterMs = now - bystUtterStartTsRef.current;
-          const shouldSendPartial = !bystInFlightChunkRef.current && now - bystLastChunkSentTsRef.current >= 1650 && bystActiveChunksRef.current.length >= 2;
-          const shouldCommit = utterMs >= 12000 || (silentMs >= 950 && utterMs >= 1000);
+          let sampleCount = 0;
+          for (const c of bystActiveChunksRef.current) sampleCount += c.length;
+
+          const shouldSendPartial =
+            !bystInFlightChunkRef.current &&
+            now - bystLastChunkSentTsRef.current >= POLL_INTERVAL_MS &&
+            sampleCount >= 4800; // ~0.3s+ audio
+          const curTxt = (bystCurLineRef.current?.sourceText || '').trim();
+          const endsWithPunct = /[。！？.!?]$/.test(curTxt);
+          const shouldCommit =
+            utterMs >= 7500 ||
+            (endsWithPunct && silentMs >= 380 && utterMs >= 600) ||
+            (silentMs >= 550 && utterMs >= 700);
 
           if (shouldSendPartial) {
             bystLastChunkSentTsRef.current = now;
@@ -1102,7 +1226,9 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
                 const payload = buildRecorderTranscribePayload({
                   engine: IS_PORTABLE_EDITION ? 'cloud' : sttEngine,
                   language: sttLang,
-                  modelSize: sttModelSize === 'small' ? 'base' : sttModelSize,
+                  modelSize: chosenModel,
+                  sessionId: bystSessionIdRef.current,
+                  enableDiarization: bystDiarOnRef.current && !IS_PORTABLE_EDITION,
                   profile: prof || null,
                   audioBase64: b64,
                   filename: 'live_chunk.wav',
@@ -1111,28 +1237,119 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
                 const res = await api.recorderLiveChunk(payload, bystAbortRef.current?.signal);
                 const rawText = normalizeSentence(res?.text || '');
                 if (!rawText || !bystRunningRef.current || bystPausedRef.current) return;
+
+                if (res.diarization_engine) {
+                  updateBystanderState({ diarizationEngine: res.diarization_engine });
+                }
+
                 const agreed = computeLocalAgreementPrefix(bystPrevHypRef.current, rawText);
                 bystPrevHypRef.current = rawText;
-                const display = rawText.length >= agreed.length ? rawText : agreed;
+                let display = rawText.length >= agreed.length ? rawText : agreed;
+                const spkId = bystDiarOnRef.current ? (res.speaker_id || 'spk_1') : undefined;
+                const spkLabel = bystDiarOnRef.current ? (res.speaker_label || '角色 1') : undefined;
+                const spkColorIdx = bystDiarOnRef.current ? (res.speaker_color_idx ?? 0) : undefined;
+                const asrLang = (res.language || '').trim() || undefined;
+
                 const cur = bystCurLineRef.current;
-                const nextLine: BystanderSubtitleLine = cur
-                  ? { ...cur, sourceText: display, isFinal: false }
-                  : {
-                      id: `bl_${Date.now().toString(36)}`,
+                const speakerSwitched = Boolean(
+                  bystDiarOnRef.current &&
+                    cur &&
+                    cur.sourceText.trim() &&
+                    spkId &&
+                    (res.speaker_changed || (cur.speakerId && cur.speakerId !== spkId)),
+                );
+
+                let nextLine: BystanderSubtitleLine;
+                if (speakerSwitched && cur) {
+                  const split = splitCompletedTurnText(display);
+                  if (split) {
+                    finalizeLineAndAssist({ ...cur, sourceText: split.head, isFinal: true });
+                    display = split.tail;
+                  } else {
+                    finalizeLineAndAssist({ ...cur, isFinal: true });
+                  }
+                  trimActiveChunksToLatest(16000 * 2.0);
+                  bystUtterStartTsRef.current = Date.now();
+                  bystPrevHypRef.current = '';
+                  bystTrLastTextRef.current = '';
+                  nextLine = {
+                    id: `bl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+                    sourceText: display,
+                    translatedText: '',
+                    isFinal: false,
+                    timestamp: Date.now(),
+                    speakerId: spkId,
+                    speakerLabel: spkLabel,
+                    speakerColorIdx: spkColorIdx,
+                    detectedLang: asrLang,
+                  };
+                } else {
+                  const split = splitCompletedTurnText(display);
+                  if (split && cur && !endsWithPunct) {
+                    const doneLine: BystanderSubtitleLine = {
+                      ...cur,
+                      sourceText: split.head,
+                      isFinal: true,
+                      speakerId: cur.speakerId || spkId,
+                      speakerLabel: cur.speakerLabel || spkLabel,
+                      speakerColorIdx: cur.speakerColorIdx ?? spkColorIdx,
+                      detectedLang: asrLang || cur.detectedLang,
+                    };
+                    finalizeLineAndAssist(doneLine);
+                    trimActiveChunksToLatest(16000 * 2.2);
+                    bystUtterStartTsRef.current = Date.now();
+                    bystPrevHypRef.current = split.tail;
+                    bystTrLastTextRef.current = '';
+                    display = split.tail;
+                    nextLine = {
+                      id: `bl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
                       sourceText: display,
                       translatedText: '',
                       isFinal: false,
                       timestamp: Date.now(),
+                      speakerId: spkId,
+                      speakerLabel: spkLabel,
+                      speakerColorIdx: spkColorIdx,
+                      detectedLang: asrLang,
                     };
+                  } else {
+                    nextLine = cur
+                      ? {
+                          ...cur,
+                          sourceText: display,
+                          isFinal: false,
+                          speakerId: spkId || cur.speakerId,
+                          speakerLabel: spkLabel || cur.speakerLabel,
+                          speakerColorIdx: spkColorIdx ?? cur.speakerColorIdx,
+                          detectedLang: asrLang || cur.detectedLang,
+                        }
+                      : {
+                          id: `bl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+                          sourceText: display,
+                          translatedText: '',
+                          isFinal: false,
+                          timestamp: Date.now(),
+                          speakerId: spkId,
+                          speakerLabel: spkLabel,
+                          speakerColorIdx: spkColorIdx,
+                          detectedLang: asrLang,
+                        };
+                  }
+                }
+
                 bystCurLineRef.current = nextLine;
                 setBystActiveLine(nextLine);
                 updateBystanderState({ activeLine: nextLine, errorMsg: '' });
 
-                if (bystTranslateOn && display !== bystTrLastTextRef.current) {
-                  if (bystTrTimerRef.current) window.clearTimeout(bystTrTimerRef.current);
-                  bystTrTimerRef.current = window.setTimeout(() => {
-                    void requestLineTranslate(nextLine.id, display, false);
-                  }, 420);
+                if (bystTranslateOnRef.current && display !== bystTrLastTextRef.current) {
+                  if (isSameLanguage(display, bystTargetLangRef.current, asrLang, sttLang)) {
+                    clearLineTranslation(nextLine.id);
+                  } else {
+                    if (bystTrTimerRef.current) window.clearTimeout(bystTrTimerRef.current);
+                    bystTrTimerRef.current = window.setTimeout(() => {
+                      void requestLineTranslate(nextLine.id, display, false, asrLang);
+                    }, 200);
+                  }
                 }
               } catch (e: any) {
                 if (!isAbortError(e) && !bystLiveSrRef.current) {
@@ -1181,13 +1398,15 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
     bystSource,
     bystSaveAudio,
     bystTargetLang,
-    bystTranslateOn,
+    bystSpeedMode,
     sttEngine,
     sttLang,
-    sttModelSize,
     selectedProfileId,
     modelProfiles,
     finalizeAndSaveBlob,
+    finalizeLineAndAssist,
+    trimActiveChunksToLatest,
+    clearLineTranslation,
     requestLineTranslate,
     commitActiveUtterance,
     stopBystander,
@@ -1225,7 +1444,7 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
       dialog.toast(tx('暂无可导出的旁听字幕', 'No captions to export'), 'warn');
       return;
     }
-    const md = formatBystanderTranscriptMarkdown(all, tx('旁听者实时纪要', 'Bystander Live Notes'));
+    const md = formatBystanderTranscriptMarkdown(all, tx('旁听者实时纪要', 'Bystander Live Notes'), bystSpeakerNames);
     await saveBlobToDevice(new Blob([md], { type: 'text/markdown;charset=utf-8' }), `旁听纪要_${Date.now()}.md`);
     dialog.toast(tx('已导出 Markdown', 'Exported Markdown'), 'success');
   };
@@ -1237,7 +1456,7 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
       dialog.toast(tx('暂无可保存的旁听字幕', 'No captions to save'), 'warn');
       return;
     }
-    const md = formatBystanderTranscriptMarkdown(all, tx('旁听者实时纪要', 'Bystander Live Notes'));
+    const md = formatBystanderTranscriptMarkdown(all, tx('旁听者实时纪要', 'Bystander Live Notes'), bystSpeakerNames);
     const ok = await onCreateDocFromTool(`${tx('旁听纪要', 'Bystander')} ${new Date().toLocaleDateString()}`, md);
     if (ok !== false) dialog.toast(tx('已存入知识库', 'Saved to Knowledge Base'), 'success');
   };
@@ -1274,23 +1493,10 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
               updateBystanderState({ overlayVisible: true });
               window.dispatchEvent(new CustomEvent('logos-bystander-show-native'));
             }}
-            title={tx('打开桌面置顶悬浮字幕窗（可任意拖动）', 'Show always-on-top draggable subtitle overlay')}
+            title={tx('打开置顶可拖动悬浮字幕窗', 'Show draggable subtitle overlay')}
           >
             <Subtitles size={13} /> {tx('悬浮字幕', 'Overlay')}
           </button>
-          {typeof (window as any).documentPictureInPicture?.requestWindow === 'function' && (
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => {
-                updateBystanderState({ overlayVisible: true });
-                window.dispatchEvent(new CustomEvent('logos-bystander-open-pip'));
-              }}
-              title={tx('弹出独立置顶悬浮窗（覆盖其他应用）', 'Pop out OS always-on-top window')}
-            >
-              <ExternalLink size={13} /> {tx('独立浮窗', 'Pop Out')}
-            </button>
-          )}
         </div>
       </div>
 
@@ -1387,6 +1593,15 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
             <div className="byst-card">
               <div className="byst-card-title">{tx('实时功能', 'Live Features')}</div>
               <div className="byst-toggle-row">
+                <span>{tx('音色区分多角色', 'Speaker Diarization')}</span>
+                <button
+                  type="button"
+                  aria-pressed={bystDiarOn}
+                  className={`byst-switch ${bystDiarOn ? 'is-on' : ''}`}
+                  onClick={() => setBystDiarOn((v) => !v)}
+                />
+              </div>
+              <div className="byst-toggle-row">
                 <span>{tx('实时同传译文', 'Mid-speech Translation')}</span>
                 <button
                   type="button"
@@ -1396,7 +1611,7 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
                 />
               </div>
               <div className="byst-toggle-row">
-                <span>{tx('遇提问自动 AI 回答', 'Auto AI Answer')}</span>
+                <span>{tx('遇提问同步 AI 回答', 'Streaming AI Answer')}</span>
                 <button
                   type="button"
                   aria-pressed={bystAutoAnswerOn}
@@ -1437,6 +1652,14 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
             <div className="byst-card">
               <div className="byst-card-title">{tx('识别与模型', 'Engine & Model')}</div>
               <label className="byst-field">
+                <span>{tx('识别延迟 / 模型档位', 'Latency / Model')}</span>
+                <CustomSelect
+                  value={bystSpeedMode}
+                  onValueChange={(v) => setBystSpeedMode(v as BystanderSpeedMode)}
+                  options={BYSTANDER_SPEED_MODES.map((o) => ({ value: o.value, label: tx(o.zh, o.en) }))}
+                />
+              </label>
+              <label className="byst-field">
                 <span>{tx('转写引擎', 'STT Engine')}</span>
                 <CustomSelect
                   value={sttEngine}
@@ -1475,6 +1698,13 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
                   />
                 </label>
               )}
+              {!IS_PORTABLE_EDITION && sttStatus?.diarization && (
+                <div className="byst-engine-pill">
+                  {sttStatus.diarization.available
+                    ? tx(`声纹引擎：${sttStatus.diarization.engine}`, `Voiceprint: ${sttStatus.diarization.engine}`)
+                    : tx('声纹引擎：轻量化声学回退', 'Voiceprint: acoustic fallback')}
+                </div>
+              )}
             </div>
 
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -1493,6 +1723,8 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
                   setBystLines([]);
                   bystLinesRef.current = [];
                   setBystActiveLine(null);
+                  bystAnsweredSetRef.current.clear();
+                  void api.recorderSpeakerReset(bystSessionIdRef.current);
                   updateBystanderState({ lines: [], activeLine: null, activeAnswerLine: null });
                 }}
               >
@@ -1516,12 +1748,54 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
                 </div>
               ) : (
                 <>
-                  {bystLines.map((line) => (
+                  {bystLines.map((line) => {
+                    const roleName = resolveSpeakerDisplayName(line.speakerId, line.speakerLabel, bystSpeakerNames);
+                    const roleColor = getSpeakerColorStyle(line.speakerColorIdx);
+                    return (
                     <article key={line.id} className="byst-line-card">
                       <div className="byst-line-top">
-                        <span className="mono">
-                          {new Date(line.timestamp).toLocaleTimeString([], { hour12: false })}
-                        </span>
+                        <div style={{ display: 'flex', gap: 7, alignItems: 'center', minWidth: 0 }}>
+                          {roleName && line.speakerId && (
+                            editingSpkId === line.speakerId ? (
+                              <input
+                                autoFocus
+                                className="byst-spk-input"
+                                value={editingSpkDraft}
+                                maxLength={24}
+                                onChange={(e) => setEditingSpkDraft(e.target.value)}
+                                onBlur={() => commitSpeakerRename(line.speakerId!, editingSpkDraft)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') commitSpeakerRename(line.speakerId!, editingSpkDraft);
+                                  else if (e.key === 'Escape') {
+                                    setEditingSpkId('');
+                                    setEditingSpkDraft('');
+                                  }
+                                }}
+                              />
+                            ) : (
+                              <button
+                                type="button"
+                                className="byst-spk-badge"
+                                title={tx('点击重命名角色', 'Click to rename speaker')}
+                                style={{
+                                  backgroundColor: roleColor.bg,
+                                  borderColor: roleColor.border,
+                                  color: roleColor.text,
+                                }}
+                                onClick={() => {
+                                  setEditingSpkId(line.speakerId!);
+                                  setEditingSpkDraft(roleName);
+                                }}
+                              >
+                                <span className="byst-spk-dot" style={{ backgroundColor: roleColor.hex }} />
+                                {roleName}
+                              </button>
+                            )
+                          )}
+                          <span className="mono">
+                            {new Date(line.timestamp).toLocaleTimeString([], { hour12: false })}
+                          </span>
+                        </div>
                         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                           {line.isQuestion && <span className="badge badge-ok">{tx('提问', 'Question')}</span>}
                           <button
@@ -1546,17 +1820,18 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
                           <div className="byst-line-ans-head">
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                               {line.aiLoading ? <Loader2 size={12} className="spin" /> : <Sparkles size={12} />}
-                              {tx('AI 回答', 'AI Answer')}
+                              {line.aiLoading ? tx('AI 同步回答中', 'AI Streaming') : tx('AI 回答', 'AI Answer')}
                             </span>
                           </div>
-                          {line.aiLoading ? (
-                            <span style={{ color: 'var(--text-muted)' }}>{tx('正在生成回答…', 'Generating answer...')}</span>
-                          ) : line.aiError ? (
+                          {line.aiError ? (
                             <span style={{ color: 'var(--danger)' }}>{line.aiError}</span>
-                          ) : (
+                          ) : line.aiAnswer ? (
                             <>
-                              <div>{line.aiAnswer}</div>
-                              {line.aiPoints && line.aiPoints.length > 0 && (
+                              <div className="byst-line-ans-stream">
+                                {line.aiAnswer}
+                                {line.aiLoading && <span className="byst-cursor" />}
+                              </div>
+                              {!line.aiLoading && line.aiPoints && line.aiPoints.length > 0 && (
                                 <ul>
                                   {line.aiPoints.map((pt, idx) => (
                                     <li key={idx}>{pt}</li>
@@ -1564,31 +1839,53 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
                                 </ul>
                               )}
                             </>
+                          ) : (
+                            <span style={{ color: 'var(--text-muted)' }}>{tx('正在生成回答…', 'Generating answer...')}</span>
                           )}
                         </div>
                       )}
                     </article>
-                  ))}
+                    );
+                  })}
 
-                  {bystActiveLine && (
+                  {bystActiveLine && (() => {
+                    const activeRole = resolveSpeakerDisplayName(bystActiveLine.speakerId, bystActiveLine.speakerLabel, bystSpeakerNames);
+                    const activeColor = getSpeakerColorStyle(bystActiveLine.speakerColorIdx);
+                    return (
                     <article className="byst-line-card is-partial">
                       <div className="byst-line-top">
-                        <span style={{ color: 'var(--accent)', fontWeight: 600 }}>
-                          {tx('正在说…', 'Speaking…')}
-                        </span>
+                        <div style={{ display: 'flex', gap: 7, alignItems: 'center' }}>
+                          {activeRole && (
+                            <span
+                              className="byst-spk-badge"
+                              style={{
+                                backgroundColor: activeColor.bg,
+                                borderColor: activeColor.border,
+                                color: activeColor.text,
+                              }}
+                            >
+                              <span className="byst-spk-dot" style={{ backgroundColor: activeColor.hex }} />
+                              {activeRole}
+                            </span>
+                          )}
+                          <span style={{ color: 'var(--accent)', fontWeight: 600 }}>
+                            {tx('正在说…', 'Speaking…')}
+                          </span>
+                        </div>
                       </div>
                       <div className="byst-line-src">
                         {bystActiveLine.sourceText}
                         <span className="byst-cursor" />
                       </div>
-                      {bystActiveLine.translatedText && (
+                      {bystActiveLine.translatedText && bystActiveLine.translatedText !== bystActiveLine.sourceText && (
                         <div className="byst-line-tr">
                           <Languages size={12} style={{ verticalAlign: '-2px', marginRight: 5 }} />
                           {bystActiveLine.translatedText}
                         </div>
                       )}
                     </article>
-                  )}
+                    );
+                  })()}
                   <div ref={bystFeedEndRef} />
                 </>
               )}

@@ -17,6 +17,7 @@ from diagram_worker import render_mathplot_py, render_schemdraw
 from doc_converter import convert_document, get_pdf_info
 from image_diagram import convert_image_to_diagram
 from stt_engine import get_stt_status, transcribe_audio_request
+from speaker_diarization import reset_speaker_session
 
 
 class ReusableThreadingHTTPServer(ThreadingHTTPServer):
@@ -177,6 +178,11 @@ class WorkerHandler(BaseHTTPRequestHandler):
             if self.path == "/stt/live_chunk":
                 code, res = transcribe_audio_request(data, fast_live=True)
                 self._send_json(code, res)
+                return
+
+            if self.path == "/stt/speaker_reset":
+                reset_speaker_session(str(data.get("session_id") or ""))
+                self._send_json(200, {"ok": True})
                 return
 
             if self.path == "/handwriting_ocr":

@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Check,
   Copy,
-  ExternalLink,
   GripHorizontal,
   Languages,
   Loader2,
@@ -18,45 +17,28 @@ import { useI18n } from '../i18n';
 import {
   BystanderOverlayState,
   getBystanderActions,
+  getSpeakerColorStyle,
+  resolveSpeakerDisplayName,
   saveBystanderSettings,
   subscribeBystander,
   updateBystanderState,
 } from '../utils/bystanderBus';
 import { formatRecorderDuration } from '../utils/recorderStore';
 
-function buildPipDocumentHtml(st: BystanderOverlayState): { source: string; trans: string; answerTitle: string; answerBody: string; points: string[]; loading: boolean; statusText: string } {
-  const focus = st.activeLine || st.lines[st.lines.length - 1] || null;
-  const ansLine = st.activeAnswerLine || [...st.lines].reverse().find((l) => l.aiAnswer || l.aiLoading) || null;
-  const statusText =
-    st.status === 'listening'
-      ? st.isSpeaking
-        ? '旁听中 · 正在识别'
-        : '旁听中 · 等待人声'
-      : st.status === 'paused'
-        ? '已暂停'
-        : '已就绪';
-  return {
-    source: focus?.sourceText || '等待系统声音或语音输入…',
-    trans: st.showTranslation && focus?.translatedText && focus.translatedText !== focus.sourceText ? focus.translatedText : '',
-    answerTitle: ansLine ? ansLine.sourceText.slice(0, 60) : '',
-    answerBody: ansLine?.aiAnswer || '',
-    points: ansLine?.aiPoints || [],
-    loading: Boolean(ansLine?.aiLoading),
-    statusText,
-  };
-}
-
 export const BystanderFloatingOverlay: React.FC = () => {
   const { tx } = useI18n();
   const [st, setSt] = useState<BystanderOverlayState | null>(null);
-  const [pos, setPos] = useState<{ x: number; y: number }>(() => ({
-    x: Math.max(16, Math.round((typeof window !== 'undefined' ? window.innerWidth : 1200) / 2 - 280)),
-    y: Math.max(68, Math.round((typeof window !== 'undefined' ? window.innerHeight : 800) - 230)),
-  }));
+  const [pos, setPos] = useState<{ x: number; y: number }>(() => {
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const cardW = Math.min(560, Math.max(280, vw - 24));
+    return {
+      x: Math.max(10, Math.round((vw - cardW) / 2)),
+      y: Math.max(64, Math.round(vh - 220)),
+    };
+  });
   const [locked, setLocked] = useState(false);
   const [copiedId, setCopiedId] = useState('');
-  const [pipActive, setPipActive] = useState(false);
-  const pipWinRef = useRef<Window | null>(null);
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const nativeOverlayApp = (window as any)?.go?.main?.App;
@@ -70,16 +52,35 @@ export const BystanderFloatingOverlay: React.FC = () => {
 
   useEffect(() => subscribeBystander((next) => setSt(next)), []);
 
-  // Bridge to independent OS-level Win32 topmost draggable overlay on Windows Desktop
+  // Re-clamp overlay cleanly on mobile rotation or viewport resize
+  useEffect(() => {
+    const onResize = () => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const w = cardRef.current?.offsetWidth || Math.min(560, vw - 20);
+      const h = cardRef.current?.offsetHeight || 160;
+      setPos((prev) => ({
+        x: Math.max(8, Math.min(Math.max(8, vw - w - 8), prev.x)),
+        y: Math.max(48, Math.min(Math.max(48, vh - h - 12), prev.y)),
+      }));
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // Bridge to the single independent OS-level Win32 topmost draggable overlay on Windows Desktop
   const buildNativePayload = useCallback((stateNow: BystanderOverlayState) => {
     const focus = stateNow.activeLine || stateNow.lines[stateNow.lines.length - 1] || null;
     const ans = stateNow.activeAnswerLine || [...stateNow.lines].reverse().find((l) => l.aiAnswer || l.aiLoading) || null;
+    const spkLabel = resolveSpeakerDisplayName(focus?.speakerId, focus?.speakerLabel, stateNow.speakerNames);
     return {
       status: stateNow.status,
       isSpeaking: stateNow.isSpeaking,
       timerText: formatRecorderDuration(stateNow.elapsedSec),
       sourceText: focus?.sourceText || '',
       translatedText: focus?.translatedText || '',
+      speakerLabel: spkLabel,
+      speakerColorIdx: focus?.speakerColorIdx ?? 0,
       showTranslation: stateNow.showTranslation,
       showAnswer: stateNow.showAnswer,
       answerLoading: Boolean(ans?.aiLoading),
@@ -126,143 +127,14 @@ export const BystanderFloatingOverlay: React.FC = () => {
     };
   }, [hasNativeOverlay, nativeOverlayApp]);
 
-  const syncPipWindow = useCallback((stateNow: BystanderOverlayState) => {
-    const pip = pipWinRef.current;
-    if (!pip || pip.closed) {
-      if (pipWinRef.current) {
-        pipWinRef.current = null;
-        setPipActive(false);
-      }
-      return;
-    }
-    const doc = pip.document;
-    const data = buildPipDocumentHtml(stateNow);
-    const elStatus = doc.getElementById('bp-status');
-    const elTime = doc.getElementById('bp-time');
-    const elSrc = doc.getElementById('bp-src');
-    const elTr = doc.getElementById('bp-tr');
-    const elAnsWrap = doc.getElementById('bp-ans-wrap');
-    const elAns = doc.getElementById('bp-ans');
-    const elPts = doc.getElementById('bp-pts');
-    if (elStatus) elStatus.textContent = data.statusText;
-    if (elTime) elTime.textContent = formatRecorderDuration(stateNow.elapsedSec);
-    if (elSrc) elSrc.textContent = data.source;
-    if (elTr) {
-      elTr.textContent = data.trans;
-      elTr.style.display = data.trans ? 'block' : 'none';
-    }
-    if (elAnsWrap && elAns && elPts) {
-      const showAns = stateNow.showAnswer && (data.loading || Boolean(data.answerBody));
-      elAnsWrap.style.display = showAns ? 'block' : 'none';
-      elAns.textContent = data.loading ? 'AI 正在生成回答…' : data.answerBody;
-      elPts.innerHTML = '';
-      if (!data.loading && data.points.length > 0) {
-        for (const p of data.points) {
-          const li = doc.createElement('li');
-          li.textContent = p;
-          elPts.appendChild(li);
-        }
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    if (st && pipActive) {
-      syncPipWindow(st);
-    }
-  }, [st, pipActive, syncPipWindow]);
-
-  useEffect(() => {
-    return () => {
-      try {
-        pipWinRef.current?.close();
-      } catch {}
-    };
-  }, []);
-
-  const openDocumentPip = async () => {
-    const pipApi = (window as any).documentPictureInPicture;
-    if (!pipApi || typeof pipApi.requestWindow !== 'function') {
-      return;
-    }
-    if (pipWinRef.current && !pipWinRef.current.closed) {
-      pipWinRef.current.focus();
-      return;
-    }
-    try {
-      const win: Window = await pipApi.requestWindow({ width: 520, height: 220 });
-      pipWinRef.current = win;
-      const doc = win.document;
-      doc.title = '旁听者 · 实时悬浮字幕';
-      const style = doc.createElement('style');
-      style.textContent = `
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body {
-          font-family: "Inter", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
-          background: #0b111b;
-          color: #f1f5f9;
-          padding: 10px 14px;
-          display: flex;
-          flex-direction: column;
-          gap: 7px;
-          min-height: 100vh;
-        }
-        .head { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: #94a3b8; }
-        .dot { display: inline-block; width: 7px; height: 7px; border-radius: 99px; background: #10b981; margin-right: 6px; }
-        .src { font-size: 15px; line-height: 1.42; font-weight: 600; color: #f8fafc; word-break: break-word; }
-        .tr { font-size: 14px; line-height: 1.45; color: #7dd3fc; word-break: break-word; }
-        .ans {
-          margin-top: 2px;
-          padding: 7px 10px;
-          border-radius: 8px;
-          background: rgba(16, 185, 129, 0.12);
-          border: 1px solid rgba(16, 185, 129, 0.28);
-          font-size: 12.5px;
-          line-height: 1.45;
-          color: #d1fae5;
-        }
-        .ans ul { margin: 4px 0 0 16px; }
-      `;
-      doc.head.appendChild(style);
-      doc.body.innerHTML = `
-        <div class="head">
-          <div><span class="dot"></span><span id="bp-status">旁听中</span></div>
-          <div id="bp-time" style="font-variant-numeric: tabular-nums;">00:00</div>
-        </div>
-        <div class="src" id="bp-src">等待系统声音或语音输入…</div>
-        <div class="tr" id="bp-tr" style="display:none"></div>
-        <div class="ans" id="bp-ans-wrap" style="display:none">
-          <div id="bp-ans"></div>
-          <ul id="bp-pts"></ul>
-        </div>
-      `;
-      win.addEventListener('pagehide', () => {
-        pipWinRef.current = null;
-        setPipActive(false);
-      });
-      setPipActive(true);
-      if (st) syncPipWindow(st);
-    } catch {
-      pipWinRef.current = null;
-      setPipActive(false);
-    }
-  };
-
-  useEffect(() => {
-    const onPopPip = () => {
-      void openDocumentPip();
-    };
-    window.addEventListener('logos-bystander-open-pip', onPopPip);
-    return () => window.removeEventListener('logos-bystander-open-pip', onPopPip);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [st]);
-
   if (!st || !st.overlayVisible || hasNativeOverlay) return null;
 
   const focusLine = st.activeLine || st.lines[st.lines.length - 1] || null;
   const answerLine = st.activeAnswerLine || [...st.lines].reverse().find((l) => l.aiAnswer || l.aiLoading) || null;
   const actions = getBystanderActions();
-  const pipSupported = typeof (window as any).documentPictureInPicture?.requestWindow === 'function';
+  const focusSpeakerName = resolveSpeakerDisplayName(focusLine?.speakerId, focusLine?.speakerLabel, st.speakerNames);
+  const focusSpeakerColor = getSpeakerColorStyle(focusLine?.speakerColorIdx);
+  const ansSpeakerName = resolveSpeakerDisplayName(answerLine?.speakerId, answerLine?.speakerLabel, st.speakerNames);
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (locked) return;
@@ -273,10 +145,12 @@ export const BystanderFloatingOverlay: React.FC = () => {
   const onPointerMove = (e: React.PointerEvent) => {
     const d = dragRef.current;
     if (!d) return;
-    const w = cardRef.current?.offsetWidth || 520;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const w = cardRef.current?.offsetWidth || Math.min(540, vw - 16);
     const h = cardRef.current?.offsetHeight || 160;
-    const nextX = Math.max(8, Math.min(window.innerWidth - Math.min(w, window.innerWidth - 16) - 8, d.origX + (e.clientX - d.startX)));
-    const nextY = Math.max(52, Math.min(window.innerHeight - Math.min(h, window.innerHeight - 60) - 8, d.origY + (e.clientY - d.startY)));
+    const nextX = Math.max(8, Math.min(Math.max(8, vw - w - 8), d.origX + (e.clientX - d.startX)));
+    const nextY = Math.max(48, Math.min(Math.max(48, vh - h - 10), d.origY + (e.clientY - d.startY)));
     setPos({ x: nextX, y: nextY });
   };
   const onPointerUp = () => {
@@ -377,16 +251,6 @@ export const BystanderFloatingOverlay: React.FC = () => {
           >
             {locked ? <Lock size={12} /> : <Unlock size={12} />}
           </button>
-          {pipSupported && (
-            <button
-              type="button"
-              className={`byst-ov-btn ${pipActive ? 'is-on' : ''}`}
-              title={tx('弹出独立置顶浮窗', 'Pop out always-on-top window')}
-              onClick={() => void openDocumentPip()}
-            >
-              <ExternalLink size={12} />
-            </button>
-          )}
           {(st.status === 'listening' || st.status === 'paused') && actions.pauseOrResume && (
             <button
               type="button"
@@ -423,6 +287,21 @@ export const BystanderFloatingOverlay: React.FC = () => {
           <div className="byst-ov-err">{st.errorMsg}</div>
         ) : focusLine ? (
           <>
+            {focusSpeakerName && (
+              <div className="byst-ov-spk-row">
+                <span
+                  className="byst-spk-badge"
+                  style={{
+                    backgroundColor: focusSpeakerColor.bg,
+                    borderColor: focusSpeakerColor.border,
+                    color: focusSpeakerColor.text,
+                  }}
+                >
+                  <span className="byst-spk-dot" style={{ backgroundColor: focusSpeakerColor.hex }} />
+                  {focusSpeakerName}
+                </span>
+              </div>
+            )}
             <div className={`byst-ov-src ${focusLine.isFinal ? '' : 'is-partial'}`}>
               {focusLine.sourceText}
               {!focusLine.isFinal && <span className="byst-cursor" />}
@@ -435,7 +314,7 @@ export const BystanderFloatingOverlay: React.FC = () => {
           <div className="byst-ov-empty">
             {st.status === 'listening'
               ? tx('正在聆听系统声音 / 语音…', 'Listening for audio...')
-              : tx('点击「启动旁听」后，字幕与同传译文会实时显示在这里', 'Start Bystander to view live captions & translation')}
+              : tx('点击「启动旁听」后，多角色字幕与译文会实时显示在这里', 'Start Bystander to view live multi-speaker captions')}
           </div>
         )}
 
@@ -444,7 +323,8 @@ export const BystanderFloatingOverlay: React.FC = () => {
             <div className="byst-ov-ans-head">
               <span className="byst-ov-ans-tag">
                 {answerLine.aiLoading ? <Loader2 size={12} className="spin" /> : <Sparkles size={12} />}
-                {tx('AI 回答', 'AI Answer')}
+                {answerLine.aiLoading ? tx('AI 同步回答中', 'AI Streaming') : tx('AI 回答', 'AI Answer')}
+                {ansSpeakerName ? ` · ${ansSpeakerName}` : ''}
               </span>
               {!answerLine.aiLoading && answerLine.aiAnswer && (
                 <button type="button" className="byst-ov-btn" onClick={handleCopyAnswer} title={tx('复制回答', 'Copy answer')}>
@@ -453,7 +333,14 @@ export const BystanderFloatingOverlay: React.FC = () => {
               )}
             </div>
             <div className="byst-ov-ans-text">
-              {answerLine.aiLoading ? tx('正在结合上下文生成回答…', 'Generating answer...') : answerLine.aiAnswer}
+              {answerLine.aiAnswer ? (
+                <>
+                  {answerLine.aiAnswer}
+                  {answerLine.aiLoading && <span className="byst-cursor" />}
+                </>
+              ) : (
+                tx('正在结合上下文生成回答…', 'Generating answer...')
+              )}
             </div>
             {!answerLine.aiLoading && answerLine.aiPoints && answerLine.aiPoints.length > 0 && (
               <ul className="byst-ov-ans-pts">

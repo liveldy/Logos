@@ -232,7 +232,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.4.2"
+const CurrentAppVersion = "2.4.3"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -408,6 +408,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/recorder/audio/{id}", s.handleRecorderServeAudio)
 	mux.HandleFunc("POST /api/recorder/transcribe", s.handleRecorderTranscribe)
 	mux.HandleFunc("POST /api/recorder/live-chunk", s.handleRecorderLiveChunk)
+	mux.HandleFunc("POST /api/recorder/speaker-reset", s.handleRecorderSpeakerReset)
 	mux.HandleFunc("POST /api/recorder/bystander-assist", s.handleBystanderAssist)
 	mux.HandleFunc("GET /api/holos/app-center", s.handleHolosAppCenter)
 	mux.HandleFunc("POST /api/holos/actions", s.handleHolosAction)
@@ -1796,7 +1797,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.7.2"
+	portableVer := "1.7.3"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1805,7 +1806,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 修复旁听者（原记录器）faster-whisper 模型拉取报 Hub/local cache 错误：定位根因为 HuggingFace Xet 传输桥接在部分网络失败，已默认禁用 Xet、优先离线加载本地缓存并支持 hf-mirror 自动回退及跨模型兜底，同时已在生产服务器预缓存 base 与 small 模型；2. Windows 桌面端新增独立于主程序的原生置顶悬浮字幕窗（WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_NOACTIVATE，支持任意拖动、双缓冲防闪烁、动态高度与高 DPI 适配），即使最小化主程序也能始终浮于桌面与其他应用之上",
+		"changelog":               "1. 旁听者接入开源声纹识别引擎 k2-fsa/sherpa-onnx + Alibaba 3DSpeaker ERes2Net-base ONNX，实现多角色音色独立标注与点击重命名；2. 新增智能对话切分（说话人切换 + 句末标点 + 静音阈值）与 SSE 同步流式 AI 回答；3. 优化系统声音读取与识别链路（预缓存 tiny 模型、cpu_threads=8、2048 缓冲、700ms 轮询、6s 滑动窗口、200ms 翻译防抖与延迟档位切换），大幅降低实时延迟；4. 客户端与服务端双层同语种检测，源语言与目标语言一致时 0ms 跳过重复翻译；5. 移除独立浮窗（Document PiP），仅保留单一置顶可拖动悬浮字幕窗并完成移动端触摸拖拽与安全区适配",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

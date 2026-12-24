@@ -122,6 +122,8 @@ type bystanderOverlayState struct {
 	timerText       string
 	sourceText      string
 	translatedText  string
+	speakerLabel    string
+	speakerColorIdx int
 	showTranslation bool
 	showAnswer      bool
 	answerLoading   bool
@@ -167,6 +169,24 @@ func rgbColor(r, g, b byte) uintptr {
 	return uintptr(uint32(r) | uint32(g)<<8 | uint32(b)<<16)
 }
 
+func speakerBadgeColors(idx int) (bg, border, text uintptr) {
+	palette := [6][3][3]byte{
+		{{16, 48, 66}, {56, 189, 248}, {125, 211, 252}},  // Sky
+		{{12, 46, 36}, {16, 185, 129}, {110, 231, 183}},  // Emerald
+		{{18, 38, 70}, {59, 130, 246}, {147, 197, 253}},  // Cobalt
+		{{60, 26, 26}, {249, 112, 102}, {252, 165, 165}}, // Coral
+		{{14, 46, 44}, {20, 184, 166}, {94, 234, 212}},   // Teal
+		{{30, 41, 59}, {148, 163, 184}, {203, 213, 225}}, // Slate
+	}
+	if idx < 0 {
+		idx = -idx
+	}
+	c := palette[idx%len(palette)]
+	return rgbColor(c[0][0], c[0][1], c[0][2]),
+		rgbColor(c[1][0], c[1][1], c[1][2]),
+		rgbColor(c[2][0], c[2][1], c[2][2])
+}
+
 func parseOverlayPayload(payload map[string]any, cur bystanderOverlayState) bystanderOverlayState {
 	next := cur
 	if v, ok := payload["status"].(string); ok && v != "" {
@@ -183,6 +203,14 @@ func parseOverlayPayload(payload map[string]any, cur bystanderOverlayState) byst
 	}
 	if v, ok := payload["translatedText"].(string); ok {
 		next.translatedText = strings.TrimSpace(v)
+	}
+	if v, ok := payload["speakerLabel"].(string); ok {
+		next.speakerLabel = strings.TrimSpace(v)
+	}
+	if v, ok := payload["speakerColorIdx"].(float64); ok {
+		next.speakerColorIdx = int(v)
+	} else if v, ok := payload["speakerColorIdx"].(int); ok {
+		next.speakerColorIdx = v
 	}
 	if v, ok := payload["showTranslation"].(bool); ok {
 		next.showTranslation = v
@@ -317,7 +345,11 @@ func (m *bystanderWinManager) desiredHeightLocked(hdc uintptr, width int32, st b
 			}
 		}
 		_, _, _ = procSelectObject.Call(hdc, srcFont)
-		bodyH += measureTextHeight(hdc, srcShow, innerW, wrapFlags) + m.scale(8)
+		roleReserve := int32(0)
+		if st.speakerLabel != "" && st.sourceText != "" {
+			roleReserve = m.scale(22)
+		}
+		bodyH += roleReserve + measureTextHeight(hdc, srcShow, innerW, wrapFlags) + m.scale(8)
 		if st.showTranslation && st.translatedText != "" && st.translatedText != st.sourceText {
 			_, _, _ = procSelectObject.Call(hdc, trFont)
 			bodyH += measureTextHeight(hdc, st.translatedText, innerW, wrapFlags) + m.scale(10)
@@ -327,10 +359,13 @@ func (m *bystanderWinManager) desiredHeightLocked(hdc uintptr, width int32, st b
 	if st.showAnswer && (st.answerLoading || st.answerText != "") {
 		_, _, _ = procSelectObject.Call(hdc, ansFont)
 		ansText := st.answerText
-		if st.answerLoading {
+		if ansText == "" && st.answerLoading {
 			ansText = "正在结合上下文生成回答…"
-		} else if len(st.answerPoints) > 0 {
+		} else if !st.answerLoading && len(st.answerPoints) > 0 {
 			ansText = ansText + "\n• " + strings.Join(st.answerPoints, "\n• ")
+		}
+		if st.answerLoading && st.answerText != "" {
+			ansText = ansText + " ▍"
 		}
 		ansBoxH := m.scale(26) + measureTextHeight(hdc, ansText, innerW-m.scale(20), wrapFlags) + m.scale(12)
 		bodyH += ansBoxH + m.scale(10)
@@ -546,6 +581,32 @@ func (m *bystanderWinManager) paint(hwnd uintptr) {
 				srcShow = "点击「启动旁听」后，字幕与译文将实时置顶显示在这里"
 			}
 		}
+		if st.speakerLabel != "" && st.sourceText != "" {
+			roleFont := makeOverlayFont(m.scale(11), fwBold)
+			_, _, _ = procSelectObject.Call(memDC, roleFont)
+			// Estimate compact pill width
+			pillText := st.speakerLabel
+			u16, _ := syscall.UTF16FromString(pillText)
+			var mrc bystRect
+			mrc.Right = innerW
+			mrc.Bottom = m.scale(20)
+			if len(u16) > 1 {
+				_, _, _ = procDrawTextW.Call(memDC, uintptr(unsafe.Pointer(&u16[0])), uintptr(len(u16)-1), uintptr(unsafe.Pointer(&mrc)), uintptr(dtLeft|dtSingleLine|dtCalcRect|dtNoPrefix))
+			}
+			pillW := min(innerW, mrc.Right-mrc.Left+m.scale(16))
+			pillH := m.scale(19)
+			bgC, bdC, txC := speakerBadgeColors(st.speakerColorIdx)
+			pBrush, _, _ := procCreateSolidBrush.Call(bgC)
+			pPen, _, _ := procCreatePen.Call(psSolid, 1, bdC)
+			_, _, _ = procSelectObject.Call(memDC, pBrush)
+			_, _, _ = procSelectObject.Call(memDC, pPen)
+			_, _, _ = procRoundRect.Call(memDC, uintptr(padX), uintptr(curY), uintptr(padX+pillW), uintptr(curY+pillH), uintptr(m.scale(9)), uintptr(m.scale(9)))
+			_, _, _ = procDeleteObject.Call(pBrush)
+			_, _, _ = procDeleteObject.Call(pPen)
+			drawTextRect(memDC, pillText, bystRect{Left: padX, Top: curY, Right: padX + pillW, Bottom: curY + pillH}, txC, dtCenter|dtVCenter|dtSingleLine|dtNoPrefix|dtEndEllipsis)
+			_, _, _ = procDeleteObject.Call(roleFont)
+			curY += pillH + m.scale(4)
+		}
 		_, _, _ = procSelectObject.Call(memDC, srcFont)
 		sh := measureTextHeight(memDC, srcShow, innerW, wrapFlags)
 		drawTextRect(memDC, srcShow, bystRect{Left: padX, Top: curY, Right: w - padX, Bottom: curY + sh + 4}, srcCol, wrapFlags)
@@ -561,8 +622,14 @@ func (m *bystanderWinManager) paint(hwnd uintptr) {
 
 	if st.showAnswer && (st.answerLoading || st.answerText != "") {
 		ansText := st.answerText
+		ansHeader := "AI 回答"
 		if st.answerLoading {
-			ansText = "正在结合上下文生成回答…"
+			ansHeader = "AI 回答 · 同步生成中"
+			if ansText == "" {
+				ansText = "正在结合上下文生成回答…"
+			} else {
+				ansText = ansText + " ▍"
+			}
 		} else if len(st.answerPoints) > 0 {
 			ansText = ansText + "\n• " + strings.Join(st.answerPoints, "\n• ")
 		}
@@ -579,7 +646,7 @@ func (m *bystanderWinManager) paint(hwnd uintptr) {
 			_, _, _ = procDeleteObject.Call(ansPen)
 
 			_, _, _ = procSelectObject.Call(memDC, ansTagFont)
-			drawTextRect(memDC, "AI 回答", bystRect{Left: padX + m.scale(10), Top: curY + m.scale(5), Right: w - padX - m.scale(10), Bottom: curY + m.scale(22)}, rgbColor(110, 231, 183), dtLeft|dtVCenter|dtSingleLine|dtNoPrefix)
+			drawTextRect(memDC, ansHeader, bystRect{Left: padX + m.scale(10), Top: curY + m.scale(5), Right: w - padX - m.scale(10), Bottom: curY + m.scale(22)}, rgbColor(110, 231, 183), dtLeft|dtVCenter|dtSingleLine|dtNoPrefix)
 			_, _, _ = procSelectObject.Call(memDC, ansFont)
 			drawTextRect(memDC, ansText, bystRect{Left: padX + m.scale(10), Top: curY + m.scale(23), Right: w - padX - m.scale(10), Bottom: boxBottom - m.scale(6)}, rgbColor(236, 253, 245), wrapFlags)
 		}

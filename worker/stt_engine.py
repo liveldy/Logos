@@ -30,6 +30,8 @@ _MODEL_LOCK = threading.Lock()
 _FW_CACHE: dict[str, Any] = {}
 _FUNASR_CACHE: dict[str, Any] = {}
 
+from speaker_diarization import get_diarization_status, identify_speaker
+
 SUPPORTED_FW_MODELS = ("tiny", "base", "small", "medium", "large-v3-turbo")
 
 
@@ -86,15 +88,18 @@ def get_stt_status() -> dict[str, Any]:
         "models": list(SUPPORTED_FW_MODELS) if has_fw else (["paraformer-zh", "SenseVoiceSmall"] if has_funasr else []),
         "ffmpeg": has_ffmpeg,
         "cached_models": sorted(set(list(_FW_CACHE.keys()) + list(_FUNASR_CACHE.keys()) + cached_disk)),
+        "diarization": get_diarization_status(),
     }
 
 
 def _try_load_fw(size: str, device: str, compute_type: str, model_dir: str | None, *, local_only: bool):
     from faster_whisper import WhisperModel
+    cpu_threads = max(2, min(8, os.cpu_count() or 4))
     return WhisperModel(
         size,
         device=device,
         compute_type=compute_type,
+        cpu_threads=cpu_threads,
         download_root=model_dir,
         local_files_only=local_only,
     )
@@ -233,10 +238,20 @@ def _transcribe_with_faster_whisper(
     model_size: str,
     *,
     fast_live: bool = False,
+    session_id: str = "",
+    enable_diarization: bool = False,
 ) -> dict[str, Any]:
     model, used_model = _get_faster_whisper_model(model_size)
     lang = None if (not language or language.lower() == "auto") else language.strip().lower()
     audio_input = _decode_audio_to_f32_16k(audio_path)
+
+    spk_info: dict[str, Any] = {}
+    if enable_diarization and session_id and not isinstance(audio_input, str):
+        try:
+            spk_info = identify_speaker(audio_input, session_id)
+        except Exception:
+            spk_info = {}
+
     if fast_live:
         segments_iter, info = model.transcribe(
             audio_input,
@@ -269,7 +284,7 @@ def _transcribe_with_faster_whisper(
         })
         texts.append(t)
     full_text = (" " if (lang == "en" and fast_live) else "\n").join(texts).strip()
-    return {
+    out: dict[str, Any] = {
         "ok": True,
         "engine": f"faster-whisper ({used_model})",
         "text": full_text,
@@ -277,6 +292,9 @@ def _transcribe_with_faster_whisper(
         "duration": round(float(getattr(info, "duration", 0.0) or 0.0), 2),
         "segments": segments,
     }
+    if spk_info:
+        out.update(spk_info)
+    return out
 
 
 def _transcribe_with_funasr(audio_path: str, model_name: str) -> dict[str, Any]:
@@ -328,6 +346,8 @@ def transcribe_audio_request(data: dict[str, Any], *, fast_live: bool = False) -
     language = str(data.get("language") or "auto").strip()
     model_size = str(data.get("model_size") or "").strip()
     req_engine = str(data.get("engine") or "auto").strip().lower()
+    session_id = str(data.get("session_id") or "").strip()
+    enable_diarization = bool(data.get("enable_diarization", fast_live and bool(session_id)))
 
     tmp_path = ""
     try:
@@ -349,10 +369,16 @@ def transcribe_audio_request(data: dict[str, Any], *, fast_live: bool = False) -
         if req_engine == "funasr" and "funasr" in engines:
             return 200, _transcribe_with_funasr(file_path, model_size or "paraformer-zh")
         if req_engine == "faster-whisper" and "faster-whisper" in engines:
-            return 200, _transcribe_with_faster_whisper(file_path, language, model_size, fast_live=fast_live)
+            return 200, _transcribe_with_faster_whisper(
+                file_path, language, model_size,
+                fast_live=fast_live, session_id=session_id, enable_diarization=enable_diarization,
+            )
 
         if "faster-whisper" in engines:
-            return 200, _transcribe_with_faster_whisper(file_path, language, model_size, fast_live=fast_live)
+            return 200, _transcribe_with_faster_whisper(
+                file_path, language, model_size,
+                fast_live=fast_live, session_id=session_id, enable_diarization=enable_diarization,
+            )
         return 200, _transcribe_with_funasr(file_path, model_size or "paraformer-zh")
     except Exception as exc:
         return 500, {"ok": False, "error": f"语音转写失败：{exc}"}

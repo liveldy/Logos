@@ -31,6 +31,8 @@ export interface RecorderTranscribeRequest {
   engine?: RecorderSTTEngineMode;
   language?: string;
   model_size?: string;
+  session_id?: string;
+  enable_diarization?: boolean;
   profile_id?: string;
   base_url?: string;
   api_key?: string;
@@ -216,6 +218,8 @@ export function buildRecorderTranscribePayload(opts: {
   engine: RecorderSTTEngineMode;
   language: string;
   modelSize?: string;
+  sessionId?: string;
+  enableDiarization?: boolean;
   profile?: RecorderModelProfileLike | null;
   itemId?: string;
   audioBase64?: string;
@@ -227,6 +231,8 @@ export function buildRecorderTranscribePayload(opts: {
     language: opts.language || 'auto',
     model_size: opts.modelSize || 'small',
   };
+  if (opts.sessionId) payload.session_id = opts.sessionId;
+  if (typeof opts.enableDiarization === 'boolean') payload.enable_diarization = opts.enableDiarization;
   if (opts.profile) {
     if (opts.profile.id === 'official') {
       payload.profile_id = 'official';
@@ -283,6 +289,12 @@ export interface RecorderSTTStatus {
   available_engines: string[];
   default_model?: string;
   models: string[];
+  cached_models?: string[];
+  diarization?: {
+    available: boolean;
+    engine: string;
+    model_path?: string;
+  };
   ffmpeg: boolean;
   official_audio: boolean;
 }

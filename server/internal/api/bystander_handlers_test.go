@@ -16,3 +16,24 @@ func TestParseBystanderAnswerJSON(t *testing.T) {
 		t.Fatalf("expected forced plain fallback, got isQ=%v ans=%q", isQ3, ans3)
 	}
 }
+
+func TestIsSameLanguageGo(t *testing.T) {
+	if !isSameLanguageGo("今天我们讨论一下系统架构设计和性能优化。", "auto", "zh") {
+		t.Fatalf("expected Chinese text recognized as zh")
+	}
+	if isSameLanguageGo("Let's discuss the system architecture and latency budget.", "auto", "zh") {
+		t.Fatalf("expected English text NOT treated as zh")
+	}
+	if !isSameLanguageGo("Let's discuss the system architecture and latency budget.", "auto", "en") {
+		t.Fatalf("expected English text recognized as en")
+	}
+	if isSameLanguageGo("今日はシステム設計について話します。", "auto", "zh") {
+		t.Fatalf("expected Japanese text NOT treated as zh")
+	}
+	if !isSameLanguageGo("今日はシステム設計について話します。", "auto", "ja") {
+		t.Fatalf("expected Japanese text recognized as ja")
+	}
+	if !isSameLanguageGo("오늘 회의 일정을 공유합니다.", "auto", "ko") {
+		t.Fatalf("expected Korean text recognized as ko")
+	}
+}
