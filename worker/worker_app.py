@@ -174,6 +174,11 @@ class WorkerHandler(BaseHTTPRequestHandler):
                 self._send_json(code, res)
                 return
 
+            if self.path == "/stt/live_chunk":
+                code, res = transcribe_audio_request(data, fast_live=True)
+                self._send_json(code, res)
+                return
+
             if self.path == "/handwriting_ocr":
                 import base64
                 import tempfile

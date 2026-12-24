@@ -202,7 +202,7 @@ func (s *Server) handleRecorderSTTStatus(w http.ResponseWriter, r *http.Request)
 func (s *Server) handleRecorderListItems(w http.ResponseWriter, r *http.Request) {
 	db := s.recorderDB()
 	if db == nil {
-		writeErr(w, http.StatusServiceUnavailable, "记录器服务未就绪")
+		writeErr(w, http.StatusServiceUnavailable, "旁听者服务未就绪")
 		return
 	}
 	ownerID := s.workspaceOwner(r)
@@ -232,7 +232,7 @@ func (s *Server) handleRecorderListItems(w http.ResponseWriter, r *http.Request)
 func (s *Server) handleRecorderCreateItem(w http.ResponseWriter, r *http.Request) {
 	db := s.recorderDB()
 	if db == nil {
-		writeErr(w, http.StatusServiceUnavailable, "记录器服务未就绪")
+		writeErr(w, http.StatusServiceUnavailable, "旁听者服务未就绪")
 		return
 	}
 	ownerID := s.workspaceOwner(r)
@@ -402,7 +402,7 @@ func (s *Server) handleRecorderCreateItem(w http.ResponseWriter, r *http.Request
 func (s *Server) handleRecorderUpdateItem(w http.ResponseWriter, r *http.Request) {
 	db := s.recorderDB()
 	if db == nil {
-		writeErr(w, http.StatusServiceUnavailable, "记录器服务未就绪")
+		writeErr(w, http.StatusServiceUnavailable, "旁听者服务未就绪")
 		return
 	}
 	ownerID := s.workspaceOwner(r)
@@ -488,7 +488,7 @@ func (s *Server) handleRecorderUpdateItem(w http.ResponseWriter, r *http.Request
 func (s *Server) handleRecorderDeleteItem(w http.ResponseWriter, r *http.Request) {
 	db := s.recorderDB()
 	if db == nil {
-		writeErr(w, http.StatusServiceUnavailable, "记录器服务未就绪")
+		writeErr(w, http.StatusServiceUnavailable, "旁听者服务未就绪")
 		return
 	}
 	ownerID := s.workspaceOwner(r)
@@ -517,7 +517,7 @@ func (s *Server) handleRecorderDeleteItem(w http.ResponseWriter, r *http.Request
 func (s *Server) handleRecorderServeAudio(w http.ResponseWriter, r *http.Request) {
 	db := s.recorderDB()
 	if db == nil {
-		writeErr(w, http.StatusServiceUnavailable, "记录器服务未就绪")
+		writeErr(w, http.StatusServiceUnavailable, "旁听者服务未就绪")
 		return
 	}
 	ownerID := s.workspaceOwner(r)

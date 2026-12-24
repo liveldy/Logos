@@ -27,6 +27,8 @@ import * as ContextMenuBusMod from '../utils/contextMenuBus';
 import * as InfoVaultModelMod from '../utils/infovaultModel';
 import * as RecorderStoreMod from '../utils/recorderStore';
 import * as DesktopFilePickerMod from '../utils/desktopFilePicker';
+import * as BystanderBusMod from '../utils/bystanderBus';
+import * as BystanderEngineMod from '../utils/bystanderEngine';
 import * as ImageScanCropMod from '../components/ImageScanCropModal';
 import * as VoiceInputMod from '../components/VoiceInputButton';
 import * as ToolNamesMod from '../toolbox/toolNames';
@@ -62,6 +64,8 @@ const hostRegistry: Record<string, any> = {
   'src/utils/infovaultModel': InfoVaultModelMod,
   'src/utils/recorderStore': RecorderStoreMod,
   'src/utils/desktopFilePicker': DesktopFilePickerMod,
+  'src/utils/bystanderBus': BystanderBusMod,
+  'src/utils/bystanderEngine': BystanderEngineMod,
   'src/components/ImageScanCropModal': ImageScanCropMod,
   'src/components/VoiceInputButton': VoiceInputMod,
   'src/toolbox/toolNames': ToolNamesMod,

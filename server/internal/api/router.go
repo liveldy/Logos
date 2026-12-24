@@ -232,7 +232,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.4.0"
+const CurrentAppVersion = "2.4.1"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -407,6 +407,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/recorder/items/{id}", s.handleRecorderDeleteItem)
 	mux.HandleFunc("GET /api/recorder/audio/{id}", s.handleRecorderServeAudio)
 	mux.HandleFunc("POST /api/recorder/transcribe", s.handleRecorderTranscribe)
+	mux.HandleFunc("POST /api/recorder/live-chunk", s.handleRecorderLiveChunk)
+	mux.HandleFunc("POST /api/recorder/bystander-assist", s.handleBystanderAssist)
 	mux.HandleFunc("GET /api/holos/app-center", s.handleHolosAppCenter)
 	mux.HandleFunc("POST /api/holos/actions", s.handleHolosAction)
 	mux.HandleFunc("GET /api/holos/configs/{key}", s.handleHolosGetRuntimeConfig)
@@ -1794,7 +1796,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.7.0"
+	portableVer := "1.7.1"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1803,7 +1805,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 三端交互与视觉体系全面重构（参考 Laws of UX、Apple HIG、Material Design 3、NN/g 10 启发式与 VoltAgent awesome-design-md），升级表面层级、排版、间距、焦点态、弹窗及移动端触控体验；2. 修复 PDF 导出科学绘图以原始文本导出问题（新增全引擎离线矢量渲染与安全 SVG 内联），并优化长表格智能跨页切分与重复表头；3. 修复部分文件选择器未选文件关闭闪退问题，Windows 桌面端全面替换为独立自研应用内文件选择器（彻底移除原生 Win32 弹窗），并加固 Android 文件选择回调；4. 修复智者知明（sage_quotes）跨端数据不同步问题，支持账户配置云端同步、知识库 .quotes.md 文档自动绑定及 SSE 实时刷新",
+		"changelog":               "1. 「记录器」全面升级并重命名为「旁听者」：默认待机不再主动录音，支持按需启动旁听系统声音 / 麦克风 / 混合音源，提供悬浮字幕与独立置顶浮窗（Document PiP）、说话中途实时同传译文（Local Agreement 稳定前缀 + 低延迟分片转写）、遇提问自动生成 AI 回答，以及可选「同时录音存档」（默认关闭）与完整录音回放转写库；2. 修复程序右上角主题切换及扫码/通知/好友/会员/设置/更多共 7 个图标按钮在 v2.4.0 样式重构后图标被内边距挤压过小的问题",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

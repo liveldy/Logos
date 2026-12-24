@@ -18,7 +18,7 @@ export const CANONICAL_TOOL_NAMES: Record<string, ToolNamePair> = {
   infovault: { zh: '信息匣', en: 'InfoVault', mn: 'ᠮᠡᠳᠡᠭᠡᠯᠡᠯ ᠦᠨ ᠬᠠᠶᠢᠷᠴᠠᠭ' },
   resume: { zh: '格式化文档', en: 'Formatted Docs', mn: 'ᠵᠠᠭᠪᠤᠷ ᠪᠢᠴᠢᠭ' },
   sage_quotes: { zh: '智者知明', en: 'Sage Quotes', mn: 'ᠮᠡᠷᠭᠡᠨ ᠦᠭᠡ' },
-  recorder: { zh: '记录器', en: 'Recorder', mn: 'ᠲᠡᠮᠳᠡᠭᠯᠡᠭᠴᠢ' },
+  recorder: { zh: '旁听者', en: 'Bystander', mn: 'ᠰᠣᠨᠣᠰᠤᠭᠴᠢ' },
   quiz: { zh: '互动测验', en: 'Quiz', mn: 'ᠰᠣᠷᠢᠯᠭ᠎ᠠ' },
   memory: { zh: '词汇记忆', en: 'Memory', mn: 'ᠦᠭᠡ ᠴᠡᠭᠡᠵᠢᠯᠡᠬᠦ' },
   teaching: { zh: '1 对 1 教学', en: 'Teaching', mn: 'ᠰᠤᠷᠭᠠᠯᠲᠠ' },

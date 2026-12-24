@@ -163,6 +163,7 @@ import { GlobalIMEDock } from './components/GlobalIMEDock';
 import { useDialog } from './components/DialogContext';
 import { dispatchOpenFilePreview, FilePreviewProvider } from './components/FilePreviewModal';
 import { DesktopFilePickerModal } from './components/DesktopFilePickerModal';
+import { BystanderFloatingOverlay } from './components/BystanderFloatingOverlay';
 import { installDesktopFileInputInterceptor } from './utils/desktopFilePicker';
 import { WebPreviewProvider } from './components/WebPreviewModal';
 import { PasswordModal, PasswordModalMode } from './components/PasswordModal';
@@ -5176,6 +5177,7 @@ export const App: React.FC = () => {
         />
       )}
       <DesktopFilePickerModal />
+      <BystanderFloatingOverlay />
     </div>
     </FilePreviewProvider>
     </WebPreviewProvider>

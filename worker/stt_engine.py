@@ -85,16 +85,34 @@ def _get_funasr_model(model_name: str):
     return mdl, name
 
 
-def _transcribe_with_faster_whisper(audio_path: str, language: str, model_size: str) -> dict[str, Any]:
+def _transcribe_with_faster_whisper(
+    audio_path: str,
+    language: str,
+    model_size: str,
+    *,
+    fast_live: bool = False,
+) -> dict[str, Any]:
     model, used_model = _get_faster_whisper_model(model_size)
     lang = None if (not language or language.lower() == "auto") else language.strip().lower()
-    segments_iter, info = model.transcribe(
-        audio_path,
-        language=lang,
-        beam_size=5,
-        vad_filter=True,
-        vad_parameters={"min_silence_duration_ms": 450},
-    )
+    if fast_live:
+        segments_iter, info = model.transcribe(
+            audio_path,
+            language=lang,
+            beam_size=1,
+            best_of=1,
+            temperature=0.0,
+            vad_filter=False,
+            condition_on_previous_text=False,
+            without_timestamps=True,
+        )
+    else:
+        segments_iter, info = model.transcribe(
+            audio_path,
+            language=lang,
+            beam_size=5,
+            vad_filter=True,
+            vad_parameters={"min_silence_duration_ms": 450},
+        )
     segments: list[dict[str, Any]] = []
     texts: list[str] = []
     for seg in segments_iter:
@@ -107,7 +125,7 @@ def _transcribe_with_faster_whisper(audio_path: str, language: str, model_size: 
             "text": t,
         })
         texts.append(t)
-    full_text = "\n".join(texts).strip()
+    full_text = (" " if (lang == "en" and fast_live) else "\n").join(texts).strip()
     return {
         "ok": True,
         "engine": f"faster-whisper ({used_model})",
@@ -152,7 +170,7 @@ def _transcribe_with_funasr(audio_path: str, model_name: str) -> dict[str, Any]:
     }
 
 
-def transcribe_audio_request(data: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+def transcribe_audio_request(data: dict[str, Any], *, fast_live: bool = False) -> tuple[int, dict[str, Any]]:
     status = get_stt_status()
     if not status["available"]:
         return 422, {
@@ -188,10 +206,10 @@ def transcribe_audio_request(data: dict[str, Any]) -> tuple[int, dict[str, Any]]
         if req_engine == "funasr" and "funasr" in engines:
             return 200, _transcribe_with_funasr(file_path, model_size or "paraformer-zh")
         if req_engine == "faster-whisper" and "faster-whisper" in engines:
-            return 200, _transcribe_with_faster_whisper(file_path, language, model_size)
+            return 200, _transcribe_with_faster_whisper(file_path, language, model_size, fast_live=fast_live)
 
         if "faster-whisper" in engines:
-            return 200, _transcribe_with_faster_whisper(file_path, language, model_size)
+            return 200, _transcribe_with_faster_whisper(file_path, language, model_size, fast_live=fast_live)
         return 200, _transcribe_with_funasr(file_path, model_size or "paraformer-zh")
     except Exception as exc:
         return 500, {"ok": False, "error": f"语音转写失败：{exc}"}

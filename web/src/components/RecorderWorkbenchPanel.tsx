@@ -1,10 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Download,
+  Ear,
+  ExternalLink,
   FilePlus,
   FileText,
+  Languages,
   Loader2,
   Mic,
+  MonitorSpeaker,
   Pause,
   Play,
   Plus,
@@ -20,6 +24,28 @@ import {
 import { api, isAbortError, loadModelLibraryPrefs, saveBlobToDevice } from '../api';
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { useI18n } from '../i18n';
+import {
+  BYSTANDER_REPLY_STYLES,
+  BYSTANDER_TARGET_LANGS,
+  BystanderAudioSource,
+  BystanderReplyStyle,
+  BystanderSubtitleLine,
+  loadBystanderSettings,
+  saveBystanderSettings,
+  setBystanderActions,
+  updateBystanderState,
+} from '../utils/bystanderBus';
+import {
+  acquireBystanderStream,
+  computeLocalAgreementPrefix,
+  computeRMS,
+  concatFloat32,
+  detectLikelyQuestion,
+  downsampleTo16k,
+  encodePCMToWavBlob,
+  formatBystanderTranscriptMarkdown,
+  normalizeSentence,
+} from '../utils/bystanderEngine';
 import {
   audioExtFromMime,
   blobToBase64,
@@ -70,12 +96,70 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
   const { tx } = useI18n();
   const dialog = useDialog();
 
+  const [panelTab, setPanelTab] = useState<'bystander' | 'archive'>('bystander');
   const [items, setItems] = useState<RecorderItem[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [detailTab, setDetailTab] = useState<'transcript' | 'notes'>('transcript');
   const [saving, setSaving] = useState(false);
+
+  // Bystander live listening state (NEVER auto-records; strictly opt-in)
+  const initialBystPrefs = useMemo(() => loadBystanderSettings(), []);
+  const [bystStatus, setBystStatus] = useState<'idle' | 'listening' | 'paused'>('idle');
+  const [bystSource, setBystSource] = useState<BystanderAudioSource>(initialBystPrefs.audioSource);
+  const [bystTargetLang, setBystTargetLang] = useState<string>(initialBystPrefs.targetLang);
+  const [bystTranslateOn, setBystTranslateOn] = useState<boolean>(initialBystPrefs.enableTranslate);
+  const [bystAutoAnswerOn, setBystAutoAnswerOn] = useState<boolean>(initialBystPrefs.enableAutoAnswer);
+  const [bystReplyStyle, setBystReplyStyle] = useState<BystanderReplyStyle>(initialBystPrefs.replyStyle);
+  const [bystSaveAudio, setBystSaveAudio] = useState<boolean>(initialBystPrefs.saveRecording);
+  const [bystLlmProfileId, setBystLlmProfileId] = useState<string>(initialBystPrefs.llmProfileId);
+  const [bystLines, setBystLines] = useState<BystanderSubtitleLine[]>([]);
+  const [bystActiveLine, setBystActiveLine] = useState<BystanderSubtitleLine | null>(null);
+  const [bystElapsed, setBystElapsed] = useState(0);
+  const [bystSpeaking, setBystSpeaking] = useState(false);
+  const [bystErr, setBystErr] = useState('');
+  const [bystLevel, setBystLevel] = useState(0);
+
+  const bystCleanupRef = useRef<(() => void) | null>(null);
+  const bystAudioCtxRef = useRef<AudioContext | null>(null);
+  const bystProcRef = useRef<ScriptProcessorNode | null>(null);
+  const bystTimerRef = useRef<number | null>(null);
+  const bystStartTsRef = useRef(0);
+  const bystPausedRef = useRef(false);
+  const bystActiveChunksRef = useRef<Float32Array[]>([]);
+  const bystLastVoiceTsRef = useRef(0);
+  const bystUtterStartTsRef = useRef(0);
+  const bystLastChunkSentTsRef = useRef(0);
+  const bystInFlightChunkRef = useRef(false);
+  const bystCurLineRef = useRef<BystanderSubtitleLine | null>(null);
+  const bystPrevHypRef = useRef('');
+  const bystLinesRef = useRef<BystanderSubtitleLine[]>([]);
+  const bystTrTimerRef = useRef<number | null>(null);
+  const bystTrLastTextRef = useRef('');
+  const bystAnsweredSetRef = useRef<Set<string>>(new Set());
+  const bystOptRecorderRef = useRef<MediaRecorder | null>(null);
+  const bystOptChunksRef = useRef<Blob[]>([]);
+  const bystLiveSrRef = useRef<LiveSpeechSession | null>(null);
+  const bystFeedEndRef = useRef<HTMLDivElement | null>(null);
+  const bystRunningRef = useRef(false);
+  const bystAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    saveBystanderSettings({
+      audioSource: bystSource,
+      targetLang: bystTargetLang,
+      enableTranslate: bystTranslateOn,
+      enableAutoAnswer: bystAutoAnswerOn,
+      replyStyle: bystReplyStyle,
+      saveRecording: bystSaveAudio,
+      llmProfileId: bystLlmProfileId,
+    });
+  }, [bystSource, bystTargetLang, bystTranslateOn, bystAutoAnswerOn, bystReplyStyle, bystSaveAudio, bystLlmProfileId]);
+
+  useEffect(() => {
+    bystLinesRef.current = bystLines;
+  }, [bystLines]);
 
   // Audio playback
   const audioElRef = useRef<HTMLAudioElement | null>(null);
@@ -683,7 +767,832 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
     patchSelected({ tags: [...selected.tags, t] }, true);
   };
 
+  const getSelectedBystLLM = useCallback(() => {
+    const prof = bystLlmProfileId
+      ? modelProfiles.find((p) => p.id === bystLlmProfileId)
+      : modelProfiles[0];
+    if (!prof) return undefined;
+    if (prof.id === 'official') return { profile_id: 'official' };
+    return {
+      base_url: prof.base_url,
+      api_key: prof.api_key && !prof.api_key.includes('****') ? prof.api_key : undefined,
+      model: prof.model,
+    };
+  }, [bystLlmProfileId, modelProfiles]);
+
+  const requestLineTranslate = useCallback(
+    async (lineId: string, sourceText: string, isFinal: boolean) => {
+      const clean = normalizeSentence(sourceText);
+      if (!bystTranslateOn || clean.length < 2) return;
+      if (!isFinal && clean === bystTrLastTextRef.current) return;
+      bystTrLastTextRef.current = clean;
+      try {
+        const ctxLines = bystLinesRef.current.slice(-4).map((l) => l.sourceText);
+        const res = await api.bystanderAssist(
+          {
+            mode: 'translate',
+            text: clean,
+            source_lang: sttLang,
+            target_lang: bystTargetLang,
+            context_lines: ctxLines,
+            llm: getSelectedBystLLM(),
+          },
+          bystAbortRef.current?.signal,
+        );
+        const tr = (res?.translation || '').trim();
+        if (!tr) return;
+        if (bystCurLineRef.current && bystCurLineRef.current.id === lineId) {
+          const updated = { ...bystCurLineRef.current, translatedText: tr };
+          bystCurLineRef.current = updated;
+          setBystActiveLine(updated);
+          updateBystanderState({ activeLine: updated });
+        } else {
+          setBystLines((prev) => {
+            const next = prev.map((l) => (l.id === lineId ? { ...l, translatedText: tr } : l));
+            bystLinesRef.current = next;
+            updateBystanderState({ lines: next });
+            return next;
+          });
+        }
+      } catch {
+        // Silent during rapid mid-speech translation so captions never stall
+      }
+    },
+    [bystTranslateOn, bystTargetLang, sttLang, getSelectedBystLLM],
+  );
+
+  const requestLineAnswer = useCallback(
+    async (targetLine: BystanderSubtitleLine, force = false) => {
+      const q = normalizeSentence(targetLine.sourceText);
+      if (q.length < 4) return;
+      const dedupKey = q.toLowerCase().slice(0, 80);
+      if (!force && bystAnsweredSetRef.current.has(dedupKey)) return;
+      if (!force) bystAnsweredSetRef.current.add(dedupKey);
+
+      const markLoading = (val: boolean, patch?: Partial<BystanderSubtitleLine>) => {
+        setBystLines((prev) => {
+          const exists = prev.some((l) => l.id === targetLine.id);
+          const next = exists
+            ? prev.map((l) => (l.id === targetLine.id ? { ...l, aiLoading: val, ...patch } : l))
+            : [...prev, { ...targetLine, aiLoading: val, ...patch }];
+          bystLinesRef.current = next;
+          const ansLine = next.find((l) => l.id === targetLine.id) || null;
+          updateBystanderState({
+            lines: next,
+            activeAnswerLine: ansLine && (ansLine.aiLoading || ansLine.aiAnswer) ? ansLine : undefined,
+          });
+          return next;
+        });
+      };
+
+      markLoading(true, { isQuestion: true, aiError: '' });
+      try {
+        const ctxLines = bystLinesRef.current.slice(-6).map((l) => l.sourceText);
+        const res = await api.bystanderAssist(
+          {
+            mode: 'answer',
+            text: q,
+            target_lang: bystTargetLang,
+            context_lines: ctxLines,
+            reply_style: bystReplyStyle,
+            force,
+            llm: getSelectedBystLLM(),
+          },
+          bystAbortRef.current?.signal,
+        );
+        if (res?.is_question && res.answer) {
+          markLoading(false, {
+            isQuestion: true,
+            aiAnswer: res.answer,
+            aiPoints: res.key_points || [],
+          });
+        } else {
+          markLoading(false, { isQuestion: false });
+        }
+      } catch (e: any) {
+        if (!isAbortError(e)) {
+          markLoading(false, { aiError: e?.message || tx('AI 回答失败', 'AI answer failed') });
+        }
+      }
+    },
+    [bystTargetLang, bystReplyStyle, getSelectedBystLLM, tx],
+  );
+
+  const commitActiveUtterance = useCallback(() => {
+    const cur = bystCurLineRef.current;
+    bystActiveChunksRef.current = [];
+    bystUtterStartTsRef.current = 0;
+    bystPrevHypRef.current = '';
+    bystTrLastTextRef.current = '';
+    if (bystTrTimerRef.current) {
+      window.clearTimeout(bystTrTimerRef.current);
+      bystTrTimerRef.current = null;
+    }
+    if (!cur || !cur.sourceText.trim()) {
+      bystCurLineRef.current = null;
+      setBystActiveLine(null);
+      updateBystanderState({ activeLine: null, isSpeaking: false });
+      return;
+    }
+    const finalized: BystanderSubtitleLine = { ...cur, isFinal: true };
+    bystCurLineRef.current = null;
+    setBystActiveLine(null);
+    setBystLines((prev) => {
+      const next = [...prev.slice(-119), finalized];
+      bystLinesRef.current = next;
+      updateBystanderState({ lines: next, activeLine: null, isSpeaking: false });
+      return next;
+    });
+    if (bystTranslateOn) {
+      void requestLineTranslate(finalized.id, finalized.sourceText, true);
+    }
+    if (bystAutoAnswerOn && detectLikelyQuestion(finalized.sourceText)) {
+      void requestLineAnswer(finalized, false);
+    }
+  }, [bystTranslateOn, bystAutoAnswerOn, requestLineTranslate, requestLineAnswer]);
+
+  const stopBystander = useCallback(() => {
+    bystRunningRef.current = false;
+    bystPausedRef.current = false;
+    if (bystTimerRef.current) {
+      window.clearInterval(bystTimerRef.current);
+      bystTimerRef.current = null;
+    }
+    if (bystTrTimerRef.current) {
+      window.clearTimeout(bystTrTimerRef.current);
+      bystTrTimerRef.current = null;
+    }
+    commitActiveUtterance();
+    try {
+      bystLiveSrRef.current?.stop();
+    } catch {}
+    bystLiveSrRef.current = null;
+    try {
+      bystAbortRef.current?.abort();
+    } catch {}
+    bystAbortRef.current = null;
+    try {
+      if (bystOptRecorderRef.current && bystOptRecorderRef.current.state !== 'inactive') {
+        bystOptRecorderRef.current.stop();
+      }
+    } catch {}
+    bystOptRecorderRef.current = null;
+    try {
+      bystProcRef.current?.disconnect();
+    } catch {}
+    bystProcRef.current = null;
+    try {
+      bystAudioCtxRef.current?.close();
+    } catch {}
+    bystAudioCtxRef.current = null;
+    try {
+      bystCleanupRef.current?.();
+    } catch {}
+    bystCleanupRef.current = null;
+    setBystStatus('idle');
+    setBystSpeaking(false);
+    setBystLevel(0);
+    updateBystanderState({ status: 'idle', isSpeaking: false });
+  }, [commitActiveUtterance]);
+
+  const togglePauseBystander = useCallback(() => {
+    if (!bystRunningRef.current) return;
+    const nextPaused = !bystPausedRef.current;
+    bystPausedRef.current = nextPaused;
+    if (nextPaused) {
+      commitActiveUtterance();
+      setBystStatus('paused');
+      setBystSpeaking(false);
+      updateBystanderState({ status: 'paused', isSpeaking: false });
+    } else {
+      setBystStatus('listening');
+      updateBystanderState({ status: 'listening' });
+    }
+  }, [commitActiveUtterance]);
+
+  const startBystander = useCallback(async () => {
+    if (bystRunningRef.current) return;
+    setBystErr('');
+    bystAbortRef.current = new AbortController();
+    try {
+      const bundle = await acquireBystanderStream(bystSource);
+      bystCleanupRef.current = bundle.cleanup;
+      bystRunningRef.current = true;
+      bystPausedRef.current = false;
+      bystStartTsRef.current = Date.now();
+      bystActiveChunksRef.current = [];
+      bystUtterStartTsRef.current = 0;
+      bystLastVoiceTsRef.current = 0;
+      bystLastChunkSentTsRef.current = 0;
+      bystCurLineRef.current = null;
+      bystPrevHypRef.current = '';
+      bystTrLastTextRef.current = '';
+      bystOptChunksRef.current = [];
+
+      // Optional recording ONLY when user explicitly enabled the switch
+      if (bystSaveAudio && typeof MediaRecorder !== 'undefined') {
+        try {
+          const mimePref = pickSupportedAudioMime();
+          const mr = mimePref ? new MediaRecorder(bundle.stream, { mimeType: mimePref }) : new MediaRecorder(bundle.stream);
+          bystOptRecorderRef.current = mr;
+          mr.ondataavailable = (ev) => {
+            if (ev.data && ev.data.size > 0) bystOptChunksRef.current.push(ev.data);
+          };
+          mr.onstop = () => {
+            const dur = Math.max(0.5, (Date.now() - bystStartTsRef.current) / 1000);
+            const blob = new Blob(bystOptChunksRef.current, { type: mr.mimeType || 'audio/webm' });
+            bystOptChunksRef.current = [];
+            if (blob.size > 0) {
+              const d = new Date();
+              const title = `${tx('旁听存档', 'Bystander')} ${d.getMonth() + 1}-${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+              const textJoin = bystLinesRef.current.map((l) => l.sourceText).join('\n');
+              void finalizeAndSaveBlob(blob, title, dur, textJoin, []);
+            }
+          };
+          mr.start(1000);
+        } catch {}
+      }
+
+      // If user chose microphone and browser SpeechRecognition is available, show zero-latency interim draft too
+      if (bystSource === 'mic' && getSpeechRecognitionCtor()) {
+        const sr = createLiveSpeechSession({
+          lang: sttLang,
+          getElapsedSec: () => (Date.now() - bystStartTsRef.current) / 1000,
+          shouldRestart: () => bystRunningRef.current && !bystPausedRef.current,
+          onText: (displayText) => {
+            if (!bystRunningRef.current || bystPausedRef.current) return;
+            const lastSeg = displayText.split('\n').pop()?.trim() || '';
+            if (!lastSeg || bystInFlightChunkRef.current) return;
+            if (!bystCurLineRef.current) {
+              bystCurLineRef.current = {
+                id: `bl_${Date.now().toString(36)}`,
+                sourceText: lastSeg,
+                translatedText: '',
+                isFinal: false,
+                timestamp: Date.now(),
+              };
+            } else {
+              bystCurLineRef.current = { ...bystCurLineRef.current, sourceText: lastSeg };
+            }
+            const snap = bystCurLineRef.current;
+            setBystActiveLine(snap);
+            updateBystanderState({ activeLine: snap, isSpeaking: true });
+            if (bystTranslateOn) {
+              if (bystTrTimerRef.current) window.clearTimeout(bystTrTimerRef.current);
+              bystTrTimerRef.current = window.setTimeout(() => {
+                void requestLineTranslate(snap.id, snap.sourceText, false);
+              }, 700);
+            }
+          },
+        });
+        bystLiveSrRef.current = sr;
+        sr.start();
+      }
+
+      // Web Audio PCM rolling-chunk streamer (works for System Audio, Mic, and Mixed)
+      const AudioCtx = (window.AudioContext || (window as any).webkitAudioContext) as typeof AudioContext;
+      if (AudioCtx) {
+        const actx = new AudioCtx();
+        bystAudioCtxRef.current = actx;
+        const srcNode = actx.createMediaStreamSource(bundle.stream);
+        const proc = actx.createScriptProcessor(4096, 1, 1);
+        bystProcRef.current = proc;
+        const silenceGain = actx.createGain();
+        silenceGain.gain.value = 0;
+        srcNode.connect(proc);
+        proc.connect(silenceGain);
+        silenceGain.connect(actx.destination);
+
+        const prof = selectedProfileId ? modelProfiles.find((p) => p.id === selectedProfileId) : modelProfiles[0];
+
+        proc.onaudioprocess = (ev) => {
+          if (!bystRunningRef.current || bystPausedRef.current) return;
+          const ch = ev.inputBuffer.getChannelData(0);
+          const rms = computeRMS(ch);
+          setBystLevel(Math.min(1, rms * 8));
+          const now = Date.now();
+          const hasVoice = rms >= 0.011;
+
+          if (hasVoice) {
+            if (bystUtterStartTsRef.current === 0) bystUtterStartTsRef.current = now;
+            bystLastVoiceTsRef.current = now;
+            bystActiveChunksRef.current.push(downsampleTo16k(ch, actx.sampleRate));
+            setBystSpeaking(true);
+            updateBystanderState({ isSpeaking: true });
+          } else if (bystUtterStartTsRef.current > 0) {
+            // Keep trailing context briefly during short breath pauses
+            bystActiveChunksRef.current.push(downsampleTo16k(ch, actx.sampleRate));
+          }
+
+          if (bystUtterStartTsRef.current === 0) return;
+
+          const silentMs = now - bystLastVoiceTsRef.current;
+          const utterMs = now - bystUtterStartTsRef.current;
+          const shouldSendPartial = !bystInFlightChunkRef.current && now - bystLastChunkSentTsRef.current >= 1650 && bystActiveChunksRef.current.length >= 2;
+          const shouldCommit = utterMs >= 12000 || (silentMs >= 950 && utterMs >= 1000);
+
+          if (shouldSendPartial) {
+            bystLastChunkSentTsRef.current = now;
+            bystInFlightChunkRef.current = true;
+            const pcm = concatFloat32(bystActiveChunksRef.current);
+            const wav = encodePCMToWavBlob(pcm, 16000);
+            void (async () => {
+              try {
+                const b64 = await blobToBase64(wav);
+                const payload = buildRecorderTranscribePayload({
+                  engine: IS_PORTABLE_EDITION ? 'cloud' : sttEngine,
+                  language: sttLang,
+                  modelSize: sttModelSize === 'small' ? 'base' : sttModelSize,
+                  profile: prof || null,
+                  audioBase64: b64,
+                  filename: 'live_chunk.wav',
+                  mimeType: 'audio/wav',
+                });
+                const res = await api.recorderLiveChunk(payload, bystAbortRef.current?.signal);
+                const rawText = normalizeSentence(res?.text || '');
+                if (!rawText || !bystRunningRef.current || bystPausedRef.current) return;
+                const agreed = computeLocalAgreementPrefix(bystPrevHypRef.current, rawText);
+                bystPrevHypRef.current = rawText;
+                const display = rawText.length >= agreed.length ? rawText : agreed;
+                const cur = bystCurLineRef.current;
+                const nextLine: BystanderSubtitleLine = cur
+                  ? { ...cur, sourceText: display, isFinal: false }
+                  : {
+                      id: `bl_${Date.now().toString(36)}`,
+                      sourceText: display,
+                      translatedText: '',
+                      isFinal: false,
+                      timestamp: Date.now(),
+                    };
+                bystCurLineRef.current = nextLine;
+                setBystActiveLine(nextLine);
+                updateBystanderState({ activeLine: nextLine, errorMsg: '' });
+
+                if (bystTranslateOn && display !== bystTrLastTextRef.current) {
+                  if (bystTrTimerRef.current) window.clearTimeout(bystTrTimerRef.current);
+                  bystTrTimerRef.current = window.setTimeout(() => {
+                    void requestLineTranslate(nextLine.id, display, false);
+                  }, 420);
+                }
+              } catch (e: any) {
+                if (!isAbortError(e) && !bystLiveSrRef.current) {
+                  const msg = e?.message || '';
+                  if (msg) setBystErr(msg);
+                }
+              } finally {
+                bystInFlightChunkRef.current = false;
+              }
+            })();
+          }
+
+          if (shouldCommit && !bystInFlightChunkRef.current) {
+            commitActiveUtterance();
+          }
+        };
+      }
+
+      setBystStatus('listening');
+      setBystElapsed(0);
+      updateBystanderState({
+        status: 'listening',
+        source: bystSource,
+        errorMsg: '',
+        overlayVisible: true,
+        recordingSaved: bystSaveAudio,
+        targetLang: bystTargetLang,
+        elapsedSec: 0,
+      });
+
+      bystTimerRef.current = window.setInterval(() => {
+        if (!bystPausedRef.current) {
+          const sec = Math.max(0, (Date.now() - bystStartTsRef.current) / 1000);
+          setBystElapsed(sec);
+          updateBystanderState({ elapsedSec: sec });
+        }
+      }, 500);
+    } catch (e: any) {
+      const msg = e?.message || tx('启动旁听失败，请检查音频权限', 'Failed to start Bystander');
+      setBystErr(msg);
+      dialog.toast(msg, 'error');
+      stopBystander();
+      updateBystanderState({ status: 'error', errorMsg: msg });
+    }
+  }, [
+    bystSource,
+    bystSaveAudio,
+    bystTargetLang,
+    bystTranslateOn,
+    sttEngine,
+    sttLang,
+    sttModelSize,
+    selectedProfileId,
+    modelProfiles,
+    finalizeAndSaveBlob,
+    requestLineTranslate,
+    commitActiveUtterance,
+    stopBystander,
+    tx,
+    dialog,
+  ]);
+
+  useEffect(() => {
+    setBystanderActions({
+      pauseOrResume: togglePauseBystander,
+      stop: stopBystander,
+      askLine: (line) => void requestLineAnswer(line, true),
+      clear: () => {
+        setBystLines([]);
+        bystLinesRef.current = [];
+        updateBystanderState({ lines: [], activeLine: null, activeAnswerLine: null });
+      },
+    });
+  }, [togglePauseBystander, stopBystander, requestLineAnswer]);
+
+  useEffect(() => {
+    return () => {
+      if (bystRunningRef.current) stopBystander();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    bystFeedEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [bystLines.length, bystActiveLine?.sourceText, bystActiveLine?.translatedText]);
+
+  const handleExportBystanderMD = async () => {
+    const all = bystActiveLine ? [...bystLines, bystActiveLine] : bystLines;
+    if (!all.length) {
+      dialog.toast(tx('暂无可导出的旁听字幕', 'No captions to export'), 'warn');
+      return;
+    }
+    const md = formatBystanderTranscriptMarkdown(all, tx('旁听者实时纪要', 'Bystander Live Notes'));
+    await saveBlobToDevice(new Blob([md], { type: 'text/markdown;charset=utf-8' }), `旁听纪要_${Date.now()}.md`);
+    dialog.toast(tx('已导出 Markdown', 'Exported Markdown'), 'success');
+  };
+
+  const handleSaveBystanderToKB = async () => {
+    if (!onCreateDocFromTool) return;
+    const all = bystActiveLine ? [...bystLines, bystActiveLine] : bystLines;
+    if (!all.length) {
+      dialog.toast(tx('暂无可保存的旁听字幕', 'No captions to save'), 'warn');
+      return;
+    }
+    const md = formatBystanderTranscriptMarkdown(all, tx('旁听者实时纪要', 'Bystander Live Notes'));
+    const ok = await onCreateDocFromTool(`${tx('旁听纪要', 'Bystander')} ${new Date().toLocaleDateString()}`, md);
+    if (ok !== false) dialog.toast(tx('已存入知识库', 'Saved to Knowledge Base'), 'success');
+  };
+
   return (
+    <div className="byst-root">
+      <div className="byst-mode-bar">
+        <div className="byst-mode-tabs">
+          <button
+            type="button"
+            className={`byst-mode-tab ${panelTab === 'bystander' ? 'is-active' : ''}`}
+            onClick={() => setPanelTab('bystander')}
+          >
+            <Ear size={14} />
+            <span>{tx('旁听模式', 'Live Bystander')}</span>
+            {bystStatus === 'listening' && <span className="byst-dot is-live" />}
+          </button>
+          <button
+            type="button"
+            className={`byst-mode-tab ${panelTab === 'archive' ? 'is-active' : ''}`}
+            onClick={() => setPanelTab('archive')}
+          >
+            <Mic size={14} />
+            <span>{tx('录音存档', 'Recordings')}</span>
+            <span className="badge mono" style={{ fontSize: 10 }}>{items.length}</span>
+          </button>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => updateBystanderState({ overlayVisible: true })}
+            title={tx('打开应用内可拖动悬浮字幕窗', 'Show floating subtitle overlay')}
+          >
+            <Subtitles size={13} /> {tx('悬浮字幕', 'Overlay')}
+          </button>
+          {typeof (window as any).documentPictureInPicture?.requestWindow === 'function' && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                updateBystanderState({ overlayVisible: true });
+                window.dispatchEvent(new CustomEvent('logos-bystander-open-pip'));
+              }}
+              title={tx('弹出独立置顶悬浮窗（覆盖其他应用）', 'Pop out OS always-on-top window')}
+            >
+              <ExternalLink size={13} /> {tx('独立浮窗', 'Pop Out')}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {panelTab === 'bystander' ? (
+        <div className="byst-studio">
+          <aside className="byst-side">
+            <div className="byst-card">
+              <div className="byst-card-title">
+                <span>{tx('音频输入源', 'Audio Source')}</span>
+                <span className="mono">{formatRecorderDuration(bystElapsed)}</span>
+              </div>
+              <div className="byst-source-grid">
+                <button
+                  type="button"
+                  disabled={bystStatus !== 'idle'}
+                  className={`byst-source-btn ${bystSource === 'system' ? 'is-active' : ''}`}
+                  onClick={() => setBystSource('system')}
+                >
+                  <MonitorSpeaker size={15} />
+                  <span>{tx('系统声音', 'System')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={bystStatus !== 'idle'}
+                  className={`byst-source-btn ${bystSource === 'mic' ? 'is-active' : ''}`}
+                  onClick={() => setBystSource('mic')}
+                >
+                  <Mic size={15} />
+                  <span>{tx('麦克风', 'Mic')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={bystStatus !== 'idle'}
+                  className={`byst-source-btn ${bystSource === 'both' ? 'is-active' : ''}`}
+                  onClick={() => setBystSource('both')}
+                >
+                  <Ear size={15} />
+                  <span>{tx('系统+麦', 'Both')}</span>
+                </button>
+              </div>
+
+              <div className="byst-wave-box">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-muted)' }}>
+                  <span className={`byst-dot ${bystStatus === 'listening' ? (bystSpeaking ? 'is-speaking' : 'is-live') : bystStatus === 'paused' ? 'is-paused' : ''}`} />
+                  <span>
+                    {bystStatus === 'listening'
+                      ? bystSpeaking
+                        ? tx('正在识别…', 'Speaking…')
+                        : tx('聆听中', 'Listening')
+                      : bystStatus === 'paused'
+                        ? tx('已暂停', 'Paused')
+                        : tx('待机 · 不主动录音', 'Idle · Opt-in')}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 2, height: 22 }}>
+                  {Array.from({ length: 12 }).map((_, i) => {
+                    const active = bystStatus === 'listening' && bystLevel * 12 > i * 0.7;
+                    return (
+                      <span
+                        key={i}
+                        style={{
+                          width: 3,
+                          height: active ? `${Math.min(20, 6 + Math.round(bystLevel * 18))}px` : '4px',
+                          borderRadius: 2,
+                          background: active ? 'var(--accent)' : 'var(--border)',
+                          transition: 'height 80ms ease',
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: 8 }}>
+                {bystStatus === 'idle' ? (
+                  <button type="button" className="btn btn-primary" style={{ flex: 1 }} onClick={() => void startBystander()}>
+                    <Ear size={15} /> {tx('启动旁听', 'Start Bystander')}
+                  </button>
+                ) : (
+                  <>
+                    <button type="button" className="btn" style={{ flex: 1 }} onClick={togglePauseBystander}>
+                      {bystStatus === 'paused' ? <Play size={14} /> : <Pause size={14} />}
+                      {bystStatus === 'paused' ? tx('继续', 'Resume') : tx('暂停', 'Pause')}
+                    </button>
+                    <button type="button" className="btn btn-danger" style={{ flex: 1 }} onClick={stopBystander}>
+                      <Square size={13} /> {tx('停止', 'Stop')}
+                    </button>
+                  </>
+                )}
+              </div>
+              {bystErr && <div style={{ fontSize: 12, color: 'var(--danger)', lineHeight: 1.5 }}>{bystErr}</div>}
+            </div>
+
+            <div className="byst-card">
+              <div className="byst-card-title">{tx('实时功能', 'Live Features')}</div>
+              <div className="byst-toggle-row">
+                <span>{tx('实时同传译文', 'Mid-speech Translation')}</span>
+                <button
+                  type="button"
+                  aria-pressed={bystTranslateOn}
+                  className={`byst-switch ${bystTranslateOn ? 'is-on' : ''}`}
+                  onClick={() => setBystTranslateOn((v) => !v)}
+                />
+              </div>
+              <div className="byst-toggle-row">
+                <span>{tx('遇提问自动 AI 回答', 'Auto AI Answer')}</span>
+                <button
+                  type="button"
+                  aria-pressed={bystAutoAnswerOn}
+                  className={`byst-switch ${bystAutoAnswerOn ? 'is-on' : ''}`}
+                  onClick={() => setBystAutoAnswerOn((v) => !v)}
+                />
+              </div>
+              <div className="byst-toggle-row">
+                <span>{tx('同时录音存档（默认关）', 'Also Save Audio (off)')}</span>
+                <button
+                  type="button"
+                  disabled={bystStatus !== 'idle'}
+                  aria-pressed={bystSaveAudio}
+                  className={`byst-switch ${bystSaveAudio ? 'is-on' : ''}`}
+                  onClick={() => setBystSaveAudio((v) => !v)}
+                />
+              </div>
+
+              <label className="byst-field">
+                <span>{tx('译文 / 回答语言', 'Target Language')}</span>
+                <CustomSelect
+                  value={bystTargetLang}
+                  onValueChange={(v) => setBystTargetLang(v)}
+                  options={BYSTANDER_TARGET_LANGS.map((o) => ({ value: o.value, label: tx(o.zh, o.en) }))}
+                />
+              </label>
+
+              <label className="byst-field">
+                <span>{tx('AI 回答风格', 'Answer Style')}</span>
+                <CustomSelect
+                  value={bystReplyStyle}
+                  onValueChange={(v) => setBystReplyStyle(v as BystanderReplyStyle)}
+                  options={BYSTANDER_REPLY_STYLES.map((o) => ({ value: o.value, label: tx(o.zh, o.en) }))}
+                />
+              </label>
+            </div>
+
+            <div className="byst-card">
+              <div className="byst-card-title">{tx('识别与模型', 'Engine & Model')}</div>
+              <label className="byst-field">
+                <span>{tx('转写引擎', 'STT Engine')}</span>
+                <CustomSelect
+                  value={sttEngine}
+                  onValueChange={(v) => setSttEngine(v as 'auto' | 'local' | 'cloud')}
+                  options={
+                    IS_PORTABLE_EDITION
+                      ? [{ value: 'cloud', label: tx('云端 Whisper', 'Cloud Whisper') }]
+                      : [
+                          { value: 'auto', label: tx('自动（本地优先）', 'Auto (Local first)') },
+                          {
+                            value: 'local',
+                            label: sttStatus?.local_available
+                              ? tx(`本地 ${sttStatus.local_engine}`, `Local ${sttStatus.local_engine}`)
+                              : tx('本地（未安装）', 'Local (missing)'),
+                          },
+                          { value: 'cloud', label: tx('云端 Whisper', 'Cloud Whisper') },
+                        ]
+                  }
+                />
+              </label>
+              <label className="byst-field">
+                <span>{tx('源语言', 'Source Language')}</span>
+                <CustomSelect
+                  value={sttLang}
+                  onValueChange={(v) => setSttLang(v)}
+                  options={RECORDER_LANG_OPTIONS.map((o) => ({ value: o.value, label: tx(o.zh, o.en) }))}
+                />
+              </label>
+              {modelProfiles.length > 0 && (
+                <label className="byst-field">
+                  <span>{tx('同传 / 回答大模型', 'Translation & QA Model')}</span>
+                  <CustomSelect
+                    value={bystLlmProfileId || modelProfiles[0]?.id || ''}
+                    onValueChange={(v) => setBystLlmProfileId(v)}
+                    options={modelProfiles.map((p) => ({ value: p.id, label: p.name || p.model || p.id }))}
+                  />
+                </label>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {onCreateDocFromTool && (
+                <button type="button" className="btn btn-sm" style={{ flex: 1 }} onClick={() => void handleSaveBystanderToKB()}>
+                  <FilePlus size={13} /> {tx('存入知识库', 'Save to KB')}
+                </button>
+              )}
+              <button type="button" className="btn btn-sm" style={{ flex: 1 }} onClick={() => void handleExportBystanderMD()}>
+                <Download size={13} /> {tx('导出 MD', 'Export MD')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  setBystLines([]);
+                  bystLinesRef.current = [];
+                  setBystActiveLine(null);
+                  updateBystanderState({ lines: [], activeLine: null, activeAnswerLine: null });
+                }}
+              >
+                {tx('清空', 'Clear')}
+              </button>
+            </div>
+          </aside>
+
+          <section className="byst-main">
+            <div className="byst-feed">
+              {bystLines.length === 0 && !bystActiveLine ? (
+                <div className="byst-empty">
+                  <Ear size={38} strokeWidth={1.5} style={{ color: 'var(--accent)' }} />
+                  <h3>{tx('旁听者已就绪', 'Bystander Ready')}</h3>
+                  <p>
+                    {tx(
+                      '不会自动开启麦克风或录音。点击左侧「启动旁听」并选择系统声音（会议/课程/视频），即可在悬浮字幕中实时显示转写、说话中途即出同传译文，并在遇到提问时自动生成 AI 回答。',
+                      'Never records automatically. Click "Start Bystander" and select System Audio or Mic to stream live floating captions, mid-speech simultaneous translation, and automatic AI Q&A answers.',
+                    )}
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {bystLines.map((line) => (
+                    <article key={line.id} className="byst-line-card">
+                      <div className="byst-line-top">
+                        <span className="mono">
+                          {new Date(line.timestamp).toLocaleTimeString([], { hour12: false })}
+                        </span>
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          {line.isQuestion && <span className="badge badge-ok">{tx('提问', 'Question')}</span>}
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            style={{ padding: '2px 7px', fontSize: 11 }}
+                            onClick={() => void requestLineAnswer(line, true)}
+                          >
+                            <Sparkles size={11} /> {tx('问 AI', 'Ask AI')}
+                          </button>
+                        </div>
+                      </div>
+                      <div className="byst-line-src">{line.sourceText}</div>
+                      {line.translatedText && line.translatedText !== line.sourceText && (
+                        <div className="byst-line-tr">
+                          <Languages size={12} style={{ verticalAlign: '-2px', marginRight: 5 }} />
+                          {line.translatedText}
+                        </div>
+                      )}
+                      {(line.aiLoading || line.aiAnswer || line.aiError) && (
+                        <div className="byst-line-ans">
+                          <div className="byst-line-ans-head">
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                              {line.aiLoading ? <Loader2 size={12} className="spin" /> : <Sparkles size={12} />}
+                              {tx('AI 回答', 'AI Answer')}
+                            </span>
+                          </div>
+                          {line.aiLoading ? (
+                            <span style={{ color: 'var(--text-muted)' }}>{tx('正在生成回答…', 'Generating answer...')}</span>
+                          ) : line.aiError ? (
+                            <span style={{ color: 'var(--danger)' }}>{line.aiError}</span>
+                          ) : (
+                            <>
+                              <div>{line.aiAnswer}</div>
+                              {line.aiPoints && line.aiPoints.length > 0 && (
+                                <ul>
+                                  {line.aiPoints.map((pt, idx) => (
+                                    <li key={idx}>{pt}</li>
+                                  ))}
+                                </ul>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  ))}
+
+                  {bystActiveLine && (
+                    <article className="byst-line-card is-partial">
+                      <div className="byst-line-top">
+                        <span style={{ color: 'var(--accent)', fontWeight: 600 }}>
+                          {tx('正在说…', 'Speaking…')}
+                        </span>
+                      </div>
+                      <div className="byst-line-src">
+                        {bystActiveLine.sourceText}
+                        <span className="byst-cursor" />
+                      </div>
+                      {bystActiveLine.translatedText && (
+                        <div className="byst-line-tr">
+                          <Languages size={12} style={{ verticalAlign: '-2px', marginRight: 5 }} />
+                          {bystActiveLine.translatedText}
+                        </div>
+                      )}
+                    </article>
+                  )}
+                  <div ref={bystFeedEndRef} />
+                </>
+              )}
+            </div>
+          </section>
+        </div>
+      ) : (
     <div className="rec-root">
       {/* Left column: recording studio & library list */}
       <aside className="rec-sidebar">
@@ -1065,6 +1974,8 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
           </>
         )}
       </section>
+    </div>
+      )}
     </div>
   );
 };

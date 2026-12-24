@@ -152,7 +152,7 @@ export const VoiceInputButton: React.FC<VoiceInputButtonProps> = ({
 
       const tid = taskStatus.start({
         title: tx('语音转文字', 'Voice to text'),
-        detail: tx('正在调用记录器转写服务…', 'Transcribing via Recorder STT…'),
+        detail: tx('正在调用旁听者转写服务…', 'Transcribing via Bystander STT…'),
         onCancel: () => {
           ctrl.abort();
         },
