@@ -171,12 +171,14 @@ func (s *Server) handleRecorderSTTStatus(w http.ResponseWriter, r *http.Request)
 				defer resp.Body.Close()
 				if resp.StatusCode == http.StatusOK {
 					var st struct {
-						Available        bool     `json:"available"`
-						Engine           string   `json:"engine"`
-						AvailableEngines []string `json:"available_engines"`
-						DefaultModel     string   `json:"default_model"`
-						Models           []string `json:"models"`
-						FFmpeg           bool     `json:"ffmpeg"`
+						Available        bool           `json:"available"`
+						Engine           string         `json:"engine"`
+						AvailableEngines []string       `json:"available_engines"`
+						DefaultModel     string         `json:"default_model"`
+						Models           []string       `json:"models"`
+						CachedModels     []string       `json:"cached_models"`
+						Diarization      map[string]any `json:"diarization"`
+						FFmpeg           bool           `json:"ffmpeg"`
 					}
 					if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&st) == nil {
 						out["local_available"] = st.Available
@@ -184,6 +186,10 @@ func (s *Server) handleRecorderSTTStatus(w http.ResponseWriter, r *http.Request)
 						out["available_engines"] = st.AvailableEngines
 						out["default_model"] = st.DefaultModel
 						out["models"] = st.Models
+						out["cached_models"] = st.CachedModels
+						if st.Diarization != nil {
+							out["diarization"] = st.Diarization
+						}
 						out["ffmpeg"] = st.FFmpeg
 					}
 				}
