@@ -11,8 +11,8 @@ android {
         applicationId = "com.logos.assistant"
         minSdk = 26
         targetSdk = 34
-        versionCode = 77
-        versionName = "2.4.1"
+        versionCode = 78
+        versionName = "2.4.2"
     }
 
     buildTypes {

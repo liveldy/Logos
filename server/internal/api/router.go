@@ -232,7 +232,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.4.1"
+const CurrentAppVersion = "2.4.2"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1796,7 +1796,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.7.1"
+	portableVer := "1.7.2"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1805,7 +1805,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 「记录器」全面升级并重命名为「旁听者」：默认待机不再主动录音，支持按需启动旁听系统声音 / 麦克风 / 混合音源，提供悬浮字幕与独立置顶浮窗（Document PiP）、说话中途实时同传译文（Local Agreement 稳定前缀 + 低延迟分片转写）、遇提问自动生成 AI 回答，以及可选「同时录音存档」（默认关闭）与完整录音回放转写库；2. 修复程序右上角主题切换及扫码/通知/好友/会员/设置/更多共 7 个图标按钮在 v2.4.0 样式重构后图标被内边距挤压过小的问题",
+		"changelog":               "1. 修复旁听者（原记录器）faster-whisper 模型拉取报 Hub/local cache 错误：定位根因为 HuggingFace Xet 传输桥接在部分网络失败，已默认禁用 Xet、优先离线加载本地缓存并支持 hf-mirror 自动回退及跨模型兜底，同时已在生产服务器预缓存 base 与 small 模型；2. Windows 桌面端新增独立于主程序的原生置顶悬浮字幕窗（WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_NOACTIVATE，支持任意拖动、双缓冲防闪烁、动态高度与高 DPI 适配），即使最小化主程序也能始终浮于桌面与其他应用之上",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

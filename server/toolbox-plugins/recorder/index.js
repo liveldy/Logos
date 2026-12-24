@@ -6135,8 +6135,10 @@ ${o}`
           {
             type: "button",
             className: "btn btn-sm",
-            onClick: () => P({ overlayVisible: !0 }),
-            title: c("打开应用内可拖动悬浮字幕窗", "Show floating subtitle overlay"),
+            onClick: () => {
+              P({ overlayVisible: !0 }), window.dispatchEvent(new CustomEvent("logos-bystander-show-native"));
+            },
+            title: c("打开桌面置顶悬浮字幕窗（可任意拖动）", "Show always-on-top draggable subtitle overlay"),
             children: [
               /* @__PURE__ */ i(qi, { size: 13 }),
               " ",

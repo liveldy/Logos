@@ -167,7 +167,7 @@ var allSpecs = []ToolSpec{
 		Category:      "productivity",
 		Description:   "实时旁听系统声音或麦克风，支持悬浮字幕、说话中途实时同传译文、遇提问自动生成 AI 回答，以及可选录音保存与回放转写",
 		DescriptionEn: "Live system-audio & mic listener with floating captions, mid-speech simultaneous translation, auto AI Q&A, plus optional recording & transcription",
-		Version:       "1.2.0",
+		Version:       "1.2.1",
 		Preset:        false,
 		Uninstallable: true,
 		EntryFile:     "index.js",

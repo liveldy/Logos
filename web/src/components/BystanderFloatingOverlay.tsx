@@ -59,8 +59,72 @@ export const BystanderFloatingOverlay: React.FC = () => {
   const pipWinRef = useRef<Window | null>(null);
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
+  const nativeOverlayApp = (window as any)?.go?.main?.App;
+  const hasNativeOverlay = Boolean(
+    nativeOverlayApp &&
+      typeof nativeOverlayApp.ShowBystanderOverlay === 'function' &&
+      typeof nativeOverlayApp.UpdateBystanderOverlay === 'function' &&
+      typeof nativeOverlayApp.HideBystanderOverlay === 'function',
+  );
+  const nativeShownRef = useRef(false);
 
   useEffect(() => subscribeBystander((next) => setSt(next)), []);
+
+  // Bridge to independent OS-level Win32 topmost draggable overlay on Windows Desktop
+  const buildNativePayload = useCallback((stateNow: BystanderOverlayState) => {
+    const focus = stateNow.activeLine || stateNow.lines[stateNow.lines.length - 1] || null;
+    const ans = stateNow.activeAnswerLine || [...stateNow.lines].reverse().find((l) => l.aiAnswer || l.aiLoading) || null;
+    return {
+      status: stateNow.status,
+      isSpeaking: stateNow.isSpeaking,
+      timerText: formatRecorderDuration(stateNow.elapsedSec),
+      sourceText: focus?.sourceText || '',
+      translatedText: focus?.translatedText || '',
+      showTranslation: stateNow.showTranslation,
+      showAnswer: stateNow.showAnswer,
+      answerLoading: Boolean(ans?.aiLoading),
+      answerText: ans?.aiAnswer || '',
+      answerPoints: ans?.aiPoints || [],
+      errorText: stateNow.errorMsg || '',
+      fontSize: stateNow.fontSize,
+      opacity: stateNow.opacity,
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hasNativeOverlay || !st) return;
+    if (st.overlayVisible) {
+      const payload = buildNativePayload(st);
+      if (!nativeShownRef.current) {
+        nativeShownRef.current = true;
+        void nativeOverlayApp.ShowBystanderOverlay(payload);
+      } else {
+        void nativeOverlayApp.UpdateBystanderOverlay(payload);
+      }
+    } else if (nativeShownRef.current) {
+      nativeShownRef.current = false;
+      void nativeOverlayApp.HideBystanderOverlay();
+    }
+  }, [hasNativeOverlay, nativeOverlayApp, st, buildNativePayload]);
+
+  useEffect(() => {
+    if (!hasNativeOverlay) return;
+    const onForceShow = () => {
+      nativeShownRef.current = true;
+      void nativeOverlayApp.ShowBystanderOverlay(st ? buildNativePayload(st) : { status: 'idle' });
+    };
+    window.addEventListener('logos-bystander-show-native', onForceShow);
+    return () => window.removeEventListener('logos-bystander-show-native', onForceShow);
+  }, [hasNativeOverlay, nativeOverlayApp, st, buildNativePayload]);
+
+  useEffect(() => {
+    return () => {
+      if (hasNativeOverlay && nativeShownRef.current) {
+        nativeShownRef.current = false;
+        void nativeOverlayApp.HideBystanderOverlay();
+      }
+    };
+  }, [hasNativeOverlay, nativeOverlayApp]);
 
   const syncPipWindow = useCallback((stateNow: BystanderOverlayState) => {
     const pip = pipWinRef.current;
@@ -193,7 +257,7 @@ export const BystanderFloatingOverlay: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [st]);
 
-  if (!st || !st.overlayVisible) return null;
+  if (!st || !st.overlayVisible || hasNativeOverlay) return null;
 
   const focusLine = st.activeLine || st.lines[st.lines.length - 1] || null;
   const answerLine = st.activeAnswerLine || [...st.lines].reverse().find((l) => l.aiAnswer || l.aiLoading) || null;

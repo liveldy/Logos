@@ -22,11 +22,44 @@ import threading
 from pathlib import Path
 from typing import Any
 
+# Disable HuggingFace Xet CAS bridge which fails on some VPS networks with misleading LocalEntryNotFoundError.
+os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+os.environ.setdefault("HF_HUB_ENABLE_HF_TRANSFER", "0")
+
 _MODEL_LOCK = threading.Lock()
 _FW_CACHE: dict[str, Any] = {}
 _FUNASR_CACHE: dict[str, Any] = {}
 
 SUPPORTED_FW_MODELS = ("tiny", "base", "small", "medium", "large-v3-turbo")
+
+
+def _hf_cache_root() -> Path:
+    custom = (os.environ.get("LOGOS_WHISPER_CACHE_DIR") or "").strip()
+    if custom:
+        return Path(custom)
+    hf_home = (os.environ.get("HF_HOME") or "").strip()
+    if hf_home:
+        return Path(hf_home) / "hub"
+    xdg = (os.environ.get("XDG_CACHE_HOME") or "").strip()
+    if xdg:
+        return Path(xdg) / "huggingface" / "hub"
+    return Path.home() / ".cache" / "huggingface" / "hub"
+
+
+def _list_cached_fw_models() -> list[str]:
+    root = _hf_cache_root()
+    cached: list[str] = []
+    if not root.is_dir():
+        return cached
+    for sz in SUPPORTED_FW_MODELS:
+        repo_dir = root / f"models--Systran--faster-whisper-{sz}" / "snapshots"
+        if not repo_dir.is_dir():
+            continue
+        for snap in repo_dir.iterdir():
+            if (snap / "model.bin").is_file() and (snap / "model.bin").stat().st_size > 1_000_000:
+                cached.append(sz)
+                break
+    return cached
 
 
 def get_stt_status() -> dict[str, Any]:
@@ -39,7 +72,11 @@ def get_stt_status() -> dict[str, Any]:
     if has_funasr:
         engines.append("funasr")
     default_engine = engines[0] if engines else ""
-    default_model = os.environ.get("LOGOS_WHISPER_MODEL", "small") if has_fw else ("paraformer-zh" if has_funasr else "")
+    cached_disk = _list_cached_fw_models() if has_fw else []
+    default_model = (
+        os.environ.get("LOGOS_WHISPER_MODEL", "").strip()
+        or ("small" if "small" in cached_disk else ("base" if "base" in cached_disk else (cached_disk[0] if cached_disk else "small")))
+    ) if has_fw else ("paraformer-zh" if has_funasr else "")
     return {
         "ok": True,
         "available": bool(engines),
@@ -48,26 +85,90 @@ def get_stt_status() -> dict[str, Any]:
         "default_model": default_model,
         "models": list(SUPPORTED_FW_MODELS) if has_fw else (["paraformer-zh", "SenseVoiceSmall"] if has_funasr else []),
         "ffmpeg": has_ffmpeg,
-        "cached_models": sorted(list(_FW_CACHE.keys()) + list(_FUNASR_CACHE.keys())),
+        "cached_models": sorted(set(list(_FW_CACHE.keys()) + list(_FUNASR_CACHE.keys()) + cached_disk)),
     }
 
 
-def _get_faster_whisper_model(model_size: str):
+def _try_load_fw(size: str, device: str, compute_type: str, model_dir: str | None, *, local_only: bool):
     from faster_whisper import WhisperModel
+    return WhisperModel(
+        size,
+        device=device,
+        compute_type=compute_type,
+        download_root=model_dir,
+        local_files_only=local_only,
+    )
 
+
+def _get_faster_whisper_model(model_size: str):
     size = (model_size or os.environ.get("LOGOS_WHISPER_MODEL", "small")).strip()
     if size not in SUPPORTED_FW_MODELS:
         size = "small"
     device = os.environ.get("LOGOS_WHISPER_DEVICE", "cpu").strip() or "cpu"
     compute_type = os.environ.get("LOGOS_WHISPER_COMPUTE_TYPE", "int8").strip() or "int8"
+    model_dir = os.environ.get("LOGOS_WHISPER_CACHE_DIR") or None
     cache_key = f"fw:{size}:{device}:{compute_type}"
+
     with _MODEL_LOCK:
         mdl = _FW_CACHE.get(cache_key)
-        if mdl is None:
-            model_dir = os.environ.get("LOGOS_WHISPER_CACHE_DIR") or None
-            mdl = WhisperModel(size, device=device, compute_type=compute_type, download_root=model_dir)
+        if mdl is not None:
+            return mdl, size
+
+        # 1. Fast path: load directly from local HuggingFace cache (zero network)
+        try:
+            mdl = _try_load_fw(size, device, compute_type, model_dir, local_only=True)
             _FW_CACHE[cache_key] = mdl
-    return mdl, size
+            return mdl, size
+        except Exception:
+            pass
+
+        # 2. Download via standard HTTPS (Xet disabled) — official Hub first, then hf-mirror fallback
+        os.environ["HF_HUB_DISABLE_XET"] = "1"
+        os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
+        orig_ep = os.environ.get("HF_ENDPOINT")
+        last_err: Exception | None = None
+        endpoints = [orig_ep] if orig_ep else [None, "https://hf-mirror.com"]
+        if orig_ep and "hf-mirror.com" not in orig_ep:
+            endpoints.append("https://hf-mirror.com")
+
+        for ep in endpoints:
+            try:
+                if ep:
+                    os.environ["HF_ENDPOINT"] = ep
+                else:
+                    os.environ.pop("HF_ENDPOINT", None)
+                from huggingface_hub import snapshot_download
+                snapshot_download(
+                    repo_id=f"Systran/faster-whisper-{size}",
+                    allow_patterns=["*.json", "*.txt", "*.bin"],
+                    cache_dir=model_dir,
+                    max_workers=2,
+                )
+                mdl = _try_load_fw(size, device, compute_type, model_dir, local_only=True)
+                _FW_CACHE[cache_key] = mdl
+                return mdl, size
+            except Exception as exc:
+                last_err = exc
+            finally:
+                if orig_ep:
+                    os.environ["HF_ENDPOINT"] = orig_ep
+                else:
+                    os.environ.pop("HF_ENDPOINT", None)
+
+        # 3. Graceful fallback to any already-cached local Whisper model instead of failing
+        for fb in ("base", "small", "tiny", "medium", "large-v3-turbo"):
+            if fb == size:
+                continue
+            try:
+                mdl = _try_load_fw(fb, device, compute_type, model_dir, local_only=True)
+                _FW_CACHE[f"fw:{fb}:{device}:{compute_type}"] = mdl
+                return mdl, fb
+            except Exception:
+                continue
+
+        raise RuntimeError(
+            f"本地未缓存 Whisper 模型「{size}」，且自动下载失败（{last_err}）。可切换为「云端 Whisper」或检查服务器网络。"
+        )
 
 
 def _get_funasr_model(model_name: str):
