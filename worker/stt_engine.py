@@ -186,6 +186,47 @@ def _get_funasr_model(model_name: str):
     return mdl, name
 
 
+def _decode_audio_to_f32_16k(audio_path: str):
+    """Decodes WAV via stdlib `wave` or any media format via `ffmpeg` into 16kHz mono float32 ndarray.
+    Bypasses PyAV version mismatches (e.g. PyAV 19 removing `metadata_errors` expected by faster-whisper 1.2.1).
+    """
+    import subprocess
+    import numpy as np
+
+    ext = Path(audio_path).suffix.lower()
+    if ext == ".wav":
+        try:
+            import wave
+            with wave.open(audio_path, "rb") as wf:
+                ch = wf.getnchannels()
+                sw = wf.getsampwidth()
+                sr = wf.getframerate()
+                raw = wf.readframes(wf.getnframes())
+            if sw == 2 and sr == 16000 and ch >= 1 and raw:
+                arr = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+                if ch > 1:
+                    arr = arr.reshape(-1, ch).mean(axis=1)
+                return arr
+        except Exception:
+            pass
+
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if ffmpeg_bin:
+        try:
+            proc = subprocess.run(
+                [ffmpeg_bin, "-nostdin", "-threads", "0", "-i", audio_path, "-f", "f32le", "-ac", "1", "-acodec", "pcm_f32le", "-ar", "16000", "-"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                timeout=90,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout:
+                return np.frombuffer(proc.stdout, dtype=np.float32)
+        except Exception:
+            pass
+    return audio_path
+
+
 def _transcribe_with_faster_whisper(
     audio_path: str,
     language: str,
@@ -195,9 +236,10 @@ def _transcribe_with_faster_whisper(
 ) -> dict[str, Any]:
     model, used_model = _get_faster_whisper_model(model_size)
     lang = None if (not language or language.lower() == "auto") else language.strip().lower()
+    audio_input = _decode_audio_to_f32_16k(audio_path)
     if fast_live:
         segments_iter, info = model.transcribe(
-            audio_path,
+            audio_input,
             language=lang,
             beam_size=1,
             best_of=1,
@@ -208,7 +250,7 @@ def _transcribe_with_faster_whisper(
         )
     else:
         segments_iter, info = model.transcribe(
-            audio_path,
+            audio_input,
             language=lang,
             beam_size=5,
             vad_filter=True,
