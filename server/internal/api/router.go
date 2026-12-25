@@ -232,7 +232,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.4.3"
+const CurrentAppVersion = "2.4.4"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1797,7 +1797,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.7.3"
+	portableVer := "1.7.4"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1806,7 +1806,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 旁听者接入开源声纹识别引擎 k2-fsa/sherpa-onnx + Alibaba 3DSpeaker ERes2Net-base ONNX，实现多角色音色独立标注与点击重命名；2. 新增智能对话切分（说话人切换 + 句末标点 + 静音阈值）与 SSE 同步流式 AI 回答；3. 优化系统声音读取与识别链路（预缓存 tiny 模型、cpu_threads=8、2048 缓冲、700ms 轮询、6s 滑动窗口、200ms 翻译防抖与延迟档位切换），大幅降低实时延迟；4. 客户端与服务端双层同语种检测，源语言与目标语言一致时 0ms 跳过重复翻译；5. 移除独立浮窗（Document PiP），仅保留单一置顶可拖动悬浮字幕窗并完成移动端触摸拖拽与安全区适配",
+		"changelog":               "1. 旁听者升级为双 AI 独立架构：新增「音频处理 AI」（支持 Qwen3-Omni 等多模态音频模型完成语音转文字与音色区分，兼容 Whisper 接口与本地回退）与「翻译 / 回答 AI（语言模型）」独立选择配置；2. 资源仓文件支持复制与引用 vault:// 内部链接，并在智者知明、格式化文档、书籍封面、编辑器链接/图片等所有链接输入处提供即时自动补全提示，同时支持 Markdown 与 PDF 导出解析 vault://；3. 计划表「计划备注说明」更名为「计划说明」并支持多行长文本与折叠展开，新增基于 lunar-javascript 的丰富日历视图（农历、二十四节气、法定节假日/调休休班、宜忌、黄历详情及计划项标识，双端响应式适配）",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

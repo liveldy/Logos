@@ -1,9 +1,9 @@
-var ge;
-const ie = ((ge = globalThis.__LOGOS_HOST__) == null ? void 0 : ge["react/jsx-runtime"]) || {};
-ie.Fragment;
-const n = ie.jsx, d = ie.jsxs;
-var pe;
-const u = ((pe = globalThis.__LOGOS_HOST__) == null ? void 0 : pe.react) || {};
+var fe;
+const ce = ((fe = globalThis.__LOGOS_HOST__) == null ? void 0 : fe["react/jsx-runtime"]) || {};
+ce.Fragment;
+const n = ce.jsx, d = ce.jsxs;
+var me;
+const u = ((me = globalThis.__LOGOS_HOST__) == null ? void 0 : me.react) || {};
 u.default;
 u.Children;
 u.Component;
@@ -34,14 +34,14 @@ u.useId;
 u.useImperativeHandle;
 u.useInsertionEffect;
 u.useLayoutEffect;
-const ve = u.useMemo;
+const He = u.useMemo;
 u.useReducer;
 const K = u.useRef, V = u.useState;
 u.useSyncExternalStore;
 u.useTransition;
 u.version;
-var fe;
-const e = ((fe = globalThis.__LOGOS_HOST__) == null ? void 0 : fe["lucide-react"]) || {};
+var we;
+const e = ((we = globalThis.__LOGOS_HOST__) == null ? void 0 : we["lucide-react"]) || {};
 e.AArrowDown;
 e.AArrowDownIcon;
 e.AArrowUp;
@@ -188,7 +188,7 @@ e.ArrowBigUp;
 e.ArrowBigUpDash;
 e.ArrowBigUpDashIcon;
 e.ArrowBigUpIcon;
-const Ue = e.ArrowDown;
+const Ee = e.ArrowDown;
 e.ArrowDown01;
 e.ArrowDown01Icon;
 e.ArrowDown10;
@@ -258,7 +258,7 @@ e.ArrowRightSquare;
 e.ArrowRightSquareIcon;
 e.ArrowRightToLine;
 e.ArrowRightToLineIcon;
-const Oe = e.ArrowUp;
+const Ge = e.ArrowUp;
 e.ArrowUp01;
 e.ArrowUp01Icon;
 e.ArrowUp10;
@@ -960,7 +960,7 @@ e.ClockArrowDownIcon;
 e.ClockArrowUp;
 e.ClockArrowUpIcon;
 e.ClockIcon;
-const He = e.Cloud;
+const xe = e.Cloud;
 e.CloudAlert;
 e.CloudAlertIcon;
 e.CloudCog;
@@ -980,7 +980,7 @@ e.CloudMoon;
 e.CloudMoonIcon;
 e.CloudMoonRain;
 e.CloudMoonRainIcon;
-const Ee = e.CloudOff;
+const Ve = e.CloudOff;
 e.CloudOffIcon;
 e.CloudRain;
 e.CloudRainIcon;
@@ -1223,7 +1223,7 @@ e.EclipseIcon;
 e.Edit;
 e.Edit2;
 e.Edit2Icon;
-const Ie = e.Edit3;
+const Ce = e.Edit3;
 e.Edit3Icon;
 e.EditIcon;
 e.Egg;
@@ -1362,7 +1362,7 @@ e.FilePenLine;
 e.FilePenLineIcon;
 e.FilePieChart;
 e.FilePieChartIcon;
-const Ge = e.FilePlus;
+const ze = e.FilePlus;
 e.FilePlus2;
 e.FilePlus2Icon;
 e.FilePlusIcon;
@@ -1773,7 +1773,7 @@ e.IceCreamIcon;
 e.Icon;
 e.IdCard;
 e.IdCardIcon;
-const xe = e.Image;
+const Ne = e.Image;
 e.ImageDown;
 e.ImageDownIcon;
 e.ImageIcon;
@@ -1925,7 +1925,7 @@ e.Link2OffIcon;
 e.LinkIcon;
 e.Linkedin;
 e.LinkedinIcon;
-const Ve = e.List;
+const We = e.List;
 e.ListCheck;
 e.ListCheckIcon;
 e.ListChecks;
@@ -1960,7 +1960,7 @@ e.ListVideoIcon;
 e.ListX;
 e.ListXIcon;
 e.Loader;
-const ze = e.Loader2;
+const _e = e.Loader2;
 e.Loader2Icon;
 e.LoaderCircle;
 e.LoaderCircleIcon;
@@ -3864,7 +3864,7 @@ e.MessageSquareX;
 e.MessageSquareXIcon;
 e.MessagesSquare;
 e.MessagesSquareIcon;
-const Ne = e.Mic;
+const Xe = e.Mic;
 e.Mic2;
 e.Mic2Icon;
 e.MicIcon;
@@ -4230,7 +4230,7 @@ e.PlaneLanding;
 e.PlaneLandingIcon;
 e.PlaneTakeoff;
 e.PlaneTakeoffIcon;
-const We = e.Play;
+const Ke = e.Play;
 e.PlayCircle;
 e.PlayCircleIcon;
 e.PlayIcon;
@@ -4244,7 +4244,7 @@ e.PlugZap;
 e.PlugZap2;
 e.PlugZap2Icon;
 e.PlugZapIcon;
-const j = e.Plus;
+const ee = e.Plus;
 e.PlusCircle;
 e.PlusCircleIcon;
 e.PlusIcon;
@@ -4428,7 +4428,7 @@ e.Satellite;
 e.SatelliteDish;
 e.SatelliteDishIcon;
 e.SatelliteIcon;
-const _e = e.Save;
+const Qe = e.Save;
 e.SaveAll;
 e.SaveAllIcon;
 e.SaveIcon;
@@ -5001,7 +5001,7 @@ e.TrainTrackIcon;
 e.TramFront;
 e.TramFrontIcon;
 e.Trash;
-const Ce = e.Trash2;
+const he = e.Trash2;
 e.Trash2Icon;
 e.TrashIcon;
 e.TreeDeciduous;
@@ -5274,8 +5274,8 @@ e.ZoomOut;
 e.ZoomOutIcon;
 e.createLucideIcon;
 e.icons;
-var me;
-const i = ((me = globalThis.__LOGOS_HOST__) == null ? void 0 : me["src/api"]) || {};
+var Pe;
+const i = ((Pe = globalThis.__LOGOS_HOST__) == null ? void 0 : Pe["src/api"]) || {};
 i.ALL_METASEARCH_ENGINES;
 i.CLIENT_APP_VERSION;
 i.DEFAULT_ARCHIVE_POLICY;
@@ -5290,7 +5290,7 @@ i.MAX_SHARE_BYTES;
 i.OPTIONAL_TOOL_KEYS;
 i.PORTABLE_BUILTIN_CATALOG;
 i.UNIFIED_SERVER_URL;
-const he = i.api;
+const Se = i.api;
 i.clearHolosOAuthTx;
 i.clearLocalToolUserData;
 i.compareSemver;
@@ -5353,8 +5353,8 @@ i.setActiveAccountId;
 i.setAuthToken;
 i.workbenchFromInstalledIDs;
 i.workbenchToInstalledIDs;
-var we;
-const D = ((we = globalThis.__LOGOS_HOST__) == null ? void 0 : we["src/i18n"]) || {};
+var Ae;
+const D = ((Ae = globalThis.__LOGOS_HOST__) == null ? void 0 : Ae["src/i18n"]) || {};
 D.EN_DICT;
 D.I18nProvider;
 D.ZH_CN_DICT;
@@ -5365,9 +5365,9 @@ D.saveCustomLanguagePack;
 D.saveStoredLocale;
 D.translateKey;
 D.translateText;
-const Xe = D.useI18n;
-var Pe;
-const l = ((Pe = globalThis.__LOGOS_HOST__) == null ? void 0 : Pe["src/utils/bookUtils"]) || {};
+const Ze = D.useI18n;
+var ke;
+const l = ((ke = globalThis.__LOGOS_HOST__) == null ? void 0 : ke["src/utils/bookUtils"]) || {};
 l.BOOK_DOC_PAGE_SIZE;
 l.SHARE_TOC_PAGE_SIZE;
 l.SIDEBAR_PAGE_SIZE;
@@ -5384,7 +5384,7 @@ l.hasFDocSuffix;
 l.hasHandwritingDocSuffix;
 l.hasLegacyResumeDocSuffix;
 l.hasPlanDocSuffix;
-const Ke = l.hasQuotesDocSuffix;
+const Je = l.hasQuotesDocSuffix;
 l.hasResumeDocSuffix;
 l.hasSheetDocSuffix;
 l.isCustomImageCover;
@@ -5395,22 +5395,28 @@ l.sanitizeDocFileStem;
 l.sortDocsList;
 l.splitDerivedDocExt;
 l.stripDerivedDocExt;
-var Ae;
-const v = ((Ae = globalThis.__LOGOS_HOST__) == null ? void 0 : Ae["src/utils/quotesDocModel"]) || {}, ee = v.QUOTE_THEMES, Fe = v.createEmptyQuotesDoc;
+var De;
+const v = ((De = globalThis.__LOGOS_HOST__) == null ? void 0 : De["src/utils/quotesDocModel"]) || {}, oe = v.QUOTE_THEMES, ye = v.createEmptyQuotesDoc;
 v.hasQuotesDocSuffix;
 v.isQuotesDocument;
 v.isSafeQuoteMediaUrl;
 const q = v.parseQuotesDoc;
 v.resolveQuoteMediaUrl;
-const oe = v.serializeQuotesDoc;
-var ke;
-const Qe = ((ke = globalThis.__LOGOS_HOST__) == null ? void 0 : ke["src/components/CustomSelect"]) || {}, Se = Qe.CustomSelect;
-var De;
-const Me = ((De = globalThis.__LOGOS_HOST__) == null ? void 0 : De["src/components/DialogContext"]) || {};
-Me.DialogProvider;
-const Ze = Me.useDialog;
+const ie = v.serializeQuotesDoc;
 var Be;
-const Je = ((Be = globalThis.__LOGOS_HOST__) == null ? void 0 : Be["src/components/QuotesPlayerView"]) || {}, $e = Je.QuotesPlayerView, Ye = 120 * 1024;
+const $e = ((Be = globalThis.__LOGOS_HOST__) == null ? void 0 : Be["src/components/CustomSelect"]) || {}, ge = $e.CustomSelect;
+var Fe;
+const Te = ((Fe = globalThis.__LOGOS_HOST__) == null ? void 0 : Fe["src/components/DialogContext"]) || {};
+Te.DialogProvider;
+const Ye = Te.useDialog;
+var Me;
+const je = ((Me = globalThis.__LOGOS_HOST__) == null ? void 0 : Me["src/components/QuotesPlayerView"]) || {}, eo = je.QuotesPlayerView;
+var be;
+const J = ((be = globalThis.__LOGOS_HOST__) == null ? void 0 : be["src/components/VaultLinkInput"]) || {};
+J.default;
+const pe = J.VaultLinkInput;
+J.invalidateVaultLinkCache;
+const oo = 120 * 1024;
 function Q(m) {
   try {
     const h = localStorage.getItem(m);
@@ -5440,7 +5446,7 @@ function Q(m) {
   }
   return {
     version: 1,
-    content: oe(Fe("智者知明")),
+    content: ie(ye("智者知明")),
     boundDocId: "",
     docUpdatedAt: "",
     updatedAt: 0,
@@ -5453,7 +5459,7 @@ function Z(m, h) {
   } catch {
   }
 }
-function je(m) {
+function io(m) {
   if (!m || typeof m != "object") return null;
   const h = m, I = typeof h.content == "string" ? h.content : "";
   return !I || q(I).error ? null : {
@@ -5465,23 +5471,23 @@ function je(m) {
     dirty: !!h.dirty
   };
 }
-const oo = ({
+const no = ({
   ownerKey: m = "guest",
   cloudUser: h = null,
   docs: I,
   onLoadDocContent: B,
-  onCreateDocFromTool: ce,
-  onUpdateKBDoc: ne,
-  onOpenKBDoc: re,
+  onCreateDocFromTool: ne,
+  onUpdateKBDoc: re,
+  onOpenKBDoc: ae,
   prefill: s
 }) => {
-  const { tx: a, lang: be } = Xe(), H = Ze(), A = `logos_sage_quotes_draft_${m}`, p = !!(h != null && h.id), b = ve(() => I.filter((o) => Ke(o.path)), [I]), [E, G] = V("stage"), [ye, P] = V(0), [ae, te] = V(!1), [U, f] = V(
+  const { tx: a, lang: Re } = Ze(), H = Ye(), A = `logos_sage_quotes_draft_${m}`, p = !!(h != null && h.id), b = He(() => I.filter((o) => Je(o.path)), [I]), [E, G] = V("stage"), [qe, P] = V(0), [te, ue] = V(!1), [U, f] = V(
     () => p ? "syncing" : "local"
   ), y = K(null);
   y.current || (y.current = Q(A));
-  const [F, J] = V(y.current.boundDocId), [S, ue] = V(() => {
+  const [F, $] = V(y.current.boundDocId), [S, de] = V(() => {
     const o = q(y.current.content);
-    return o.error ? Fe("智者知明") : o.spec;
+    return o.error ? ye("智者知明") : o.spec;
   }), L = K({
     ownerKey: m,
     boundDocId: y.current.boundDocId,
@@ -5489,19 +5495,19 @@ const oo = ({
     updatedAt: y.current.updatedAt,
     dirty: !!y.current.dirty,
     hydrated: !0
-  }), z = K(null), $ = K(!1), x = X(
+  }), z = K(null), Y = K(!1), x = X(
     async (o) => {
       if (!p) {
         f("local");
         return;
       }
-      if (JSON.stringify(o).length > Ye) {
+      if (JSON.stringify(o).length > oo) {
         f(o.boundDocId ? "synced" : "local");
         return;
       }
       f("syncing");
       try {
-        await he.updateUserSettings({
+        await Se.updateUserSettings({
           prefs: {
             sage_quotes_state: o
           }
@@ -5514,8 +5520,8 @@ const oo = ({
   ), M = X(
     (o) => {
       const c = q(o.content);
-      c.error || ($.current = !0, L.current.boundDocId = o.boundDocId, L.current.docUpdatedAt = o.docUpdatedAt || "", L.current.updatedAt = o.updatedAt, L.current.dirty = !!o.dirty, J(o.boundDocId), ue(c.spec), Z(A, o), window.setTimeout(() => {
-        $.current = !1;
+      c.error || (Y.current = !0, L.current.boundDocId = o.boundDocId, L.current.docUpdatedAt = o.docUpdatedAt || "", L.current.updatedAt = o.updatedAt, L.current.dirty = !!o.dirty, $(o.boundDocId), de(c.spec), Z(A, o), window.setTimeout(() => {
+        Y.current = !1;
       }, 0));
     },
     [A]
@@ -5527,7 +5533,7 @@ const oo = ({
     }
     f("syncing");
     try {
-      const c = await he.getUserSettings(), r = je((o = c == null ? void 0 : c.prefs) == null ? void 0 : o.sage_quotes_state), t = Q(A);
+      const c = await Se.getUserSettings(), r = io((o = c == null ? void 0 : c.prefs) == null ? void 0 : o.sage_quotes_state), t = Q(A);
       r && r.updatedAt > t.updatedAt ? (M(r), f(r.dirty ? "dirty" : "synced")) : t.updatedAt > ((r == null ? void 0 : r.updatedAt) || 0) && t.content ? await x(t) : f(t.dirty ? "dirty" : "synced");
     } catch {
       f("dirty");
@@ -5540,12 +5546,12 @@ const oo = ({
     }
     p ? _() : f("local");
   }, [m, p]);
-  const de = X(
+  const le = X(
     (o, c, r, t) => {
-      if ($.current) return;
+      if (Y.current) return;
       const C = Date.now(), w = {
         version: 1,
-        content: oe(o),
+        content: ie(o),
         boundDocId: c,
         docUpdatedAt: t ?? L.current.docUpdatedAt,
         updatedAt: C,
@@ -5592,7 +5598,7 @@ const oo = ({
     const c = b.find((t) => t.id === o);
     if (!c) {
       if (I.length > 0) {
-        J(""), L.current.boundDocId = "", L.current.docUpdatedAt = "";
+        $(""), L.current.boundDocId = "", L.current.docUpdatedAt = "";
         const t = Q(A);
         Z(A, { ...t, boundDocId: "", docUpdatedAt: "" });
       }
@@ -5613,7 +5619,7 @@ const oo = ({
   }, [b, I.length, p]), W(() => {
     if (s) {
       if (s.action === "saved_kb" && s.doc_id) {
-        J(s.doc_id), de(S, s.doc_id, !1, s.updated_at || "");
+        $(s.doc_id), le(S, s.doc_id, !1, s.updated_at || "");
         return;
       }
       if (s.content) {
@@ -5645,11 +5651,11 @@ const oo = ({
     }
   }, [s == null ? void 0 : s.action, s == null ? void 0 : s.doc_id, s == null ? void 0 : s.content, s == null ? void 0 : s.updated_at]);
   const T = (o) => {
-    ue((c) => {
+    de((c) => {
       const r = o(c);
-      return r !== c && de(r, L.current.boundDocId, !0), r;
+      return r !== c && le(r, L.current.boundDocId, !0), r;
     });
-  }, g = S.quotes.length > 0 ? Math.max(0, Math.min(ye, S.quotes.length - 1)) : 0, R = S.quotes[g], Te = async (o) => {
+  }, g = S.quotes.length > 0 ? Math.max(0, Math.min(qe, S.quotes.length - 1)) : 0, R = S.quotes[g], ve = async (o) => {
     if (!o || !B) return;
     const c = b.find((k) => k.id === o);
     if (!c) return;
@@ -5672,12 +5678,12 @@ const oo = ({
       dirty: !1
     };
     M(C), p && x(C), P(0), H.toast(a(`已加载「${c.title}」`, `Loaded ${c.title}`), "success");
-  }, le = async (o = !1) => {
-    te(!0);
+  }, se = async (o = !1) => {
+    ue(!0);
     try {
-      const c = oe(S), r = (S.title || "智者知明").trim();
-      if (!o && F && ne) {
-        await ne(F, r, c);
+      const c = ie(S), r = (S.title || "智者知明").trim();
+      if (!o && F && re) {
+        await re(F, r, c);
         const t = Date.now(), C = b.find((w) => w.id === F), k = {
           version: 1,
           content: c,
@@ -5687,18 +5693,18 @@ const oo = ({
           dirty: !1
         };
         L.current.docUpdatedAt = k.docUpdatedAt || "", L.current.updatedAt = t, L.current.dirty = !1, Z(A, k), p && x(k), H.toast(a("已保存并同步到知识库语录文档", "Saved & synced to Knowledge Base"), "success");
-      } else ce && await ce(`${r}.quotes.md`, c) !== !1 && H.toast(a("已新建 .quotes.md 语录文档", "Created .quotes.md document"), "success");
+      } else ne && await ne(`${r}.quotes.md`, c) !== !1 && H.toast(a("已新建 .quotes.md 语录文档", "Created .quotes.md document"), "success");
     } catch (c) {
       H.toast((c == null ? void 0 : c.message) || a("保存失败", "Save failed"), "error");
     } finally {
-      te(!1);
+      ue(!1);
     }
   }, O = (o, c) => {
     T((r) => ({
       ...r,
       quotes: r.quotes.map((t, C) => C === o ? { ...t, ...c } : t)
     }));
-  }, Y = () => {
+  }, j = () => {
     const o = {
       id: `q_${Date.now().toString(36)}`,
       text: a("在此写下值得铭记的箴言。", "Write a quote worth remembering."),
@@ -5709,22 +5715,22 @@ const oo = ({
       const r = [...c.quotes, o];
       return P(r.length - 1), { ...c, quotes: r };
     }), G("edit");
-  }, se = (o) => {
+  }, Le = (o) => {
     T((c) => {
       const r = c.quotes.filter((t, C) => C !== o);
       return P(Math.max(0, Math.min(o, r.length - 1))), { ...c, quotes: r };
     });
-  }, Le = (o, c) => {
+  }, Ie = (o, c) => {
     const r = o + c;
     T((t) => {
       if (r < 0 || r >= t.quotes.length) return t;
       const C = [...t.quotes], [k] = C.splice(o, 1);
       return C.splice(r, 0, k), P(r), { ...t, quotes: C };
     });
-  }, Re = Object.keys(ee).map((o) => ({
+  }, Ue = Object.keys(oe).map((o) => ({
     value: o,
-    label: be === "en" ? ee[o].labelEn : ee[o].label
-  })), qe = U === "syncing" ? a("同步中", "Syncing") : U === "synced" ? a("已同步", "Synced") : U === "dirty" ? a("待同步", "Pending") : a("仅本地", "Local");
+    label: Re === "en" ? oe[o].labelEn : oe[o].label
+  })), Oe = U === "syncing" ? a("同步中", "Syncing") : U === "synced" ? a("已同步", "Synced") : U === "dirty" ? a("待同步", "Pending") : a("仅本地", "Local");
   return /* @__PURE__ */ d("div", { className: "quotes-wb-root", children: [
     /* @__PURE__ */ d("div", { className: "quotes-wb-toolbar", children: [
       /* @__PURE__ */ d("div", { className: "quotes-wb-modes", children: [
@@ -5735,7 +5741,7 @@ const oo = ({
             className: `btn btn-sm ${E === "stage" ? "btn-primary" : ""}`,
             onClick: () => G("stage"),
             children: [
-              /* @__PURE__ */ n(We, { size: 13 }),
+              /* @__PURE__ */ n(Ke, { size: 13 }),
               " ",
               a("浏览", "Stage")
             ]
@@ -5748,7 +5754,7 @@ const oo = ({
             className: `btn btn-sm ${E === "list" ? "btn-primary" : ""}`,
             onClick: () => G("list"),
             children: [
-              /* @__PURE__ */ n(Ve, { size: 13 }),
+              /* @__PURE__ */ n(We, { size: 13 }),
               " ",
               a("目录", "Index"),
               /* @__PURE__ */ n("span", { className: "badge mono", style: { fontSize: 10 }, children: S.quotes.length })
@@ -5762,7 +5768,7 @@ const oo = ({
             className: `btn btn-sm ${E === "edit" ? "btn-primary" : ""}`,
             onClick: () => G("edit"),
             children: [
-              /* @__PURE__ */ n(Ie, { size: 13 }),
+              /* @__PURE__ */ n(Ce, { size: 13 }),
               " ",
               a("编辑", "Edit")
             ]
@@ -5775,44 +5781,44 @@ const oo = ({
             style: { fontSize: 10.5 },
             title: p ? a("已开启云端与知识库自动同步", "Cloud & KB sync enabled") : a("登录后自动跨设备同步", "Sign in to sync across devices"),
             children: [
-              U === "syncing" ? /* @__PURE__ */ n(ze, { size: 11, className: "spin" }) : U === "local" ? /* @__PURE__ */ n(Ee, { size: 11 }) : /* @__PURE__ */ n(He, { size: 11 }),
-              qe
+              U === "syncing" ? /* @__PURE__ */ n(_e, { size: 11, className: "spin" }) : U === "local" ? /* @__PURE__ */ n(Ve, { size: 11 }) : /* @__PURE__ */ n(xe, { size: 11 }),
+              Oe
             ]
           }
         )
       ] }),
       /* @__PURE__ */ d("div", { className: "quotes-wb-actions", children: [
         b.length > 0 && /* @__PURE__ */ n("div", { style: { minWidth: 165 }, children: /* @__PURE__ */ n(
-          Se,
+          ge,
           {
             value: F,
             placeholder: a("加载语录文档...", "Load .quotes.md..."),
             options: b.map((o) => ({ value: o.id, label: o.title })),
-            onChange: (o) => void Te(o.target.value)
+            onChange: (o) => void ve(o.target.value)
           }
         ) }),
-        /* @__PURE__ */ d("button", { type: "button", className: "btn btn-sm", onClick: Y, children: [
-          /* @__PURE__ */ n(j, { size: 13 }),
+        /* @__PURE__ */ d("button", { type: "button", className: "btn btn-sm", onClick: j, children: [
+          /* @__PURE__ */ n(ee, { size: 13 }),
           " ",
           a("新增", "Add")
         ] }),
-        /* @__PURE__ */ d("button", { type: "button", className: "btn btn-sm btn-primary", disabled: ae, onClick: () => void le(!1), children: [
-          /* @__PURE__ */ n(_e, { size: 13 }),
+        /* @__PURE__ */ d("button", { type: "button", className: "btn btn-sm btn-primary", disabled: te, onClick: () => void se(!1), children: [
+          /* @__PURE__ */ n(Qe, { size: 13 }),
           " ",
           F ? a("保存", "Save") : a("存入知识库", "Save to KB")
         ] }),
-        F && /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", disabled: ae, title: a("另存为新文档", "Save as New"), onClick: () => void le(!0), children: /* @__PURE__ */ n(Ge, { size: 13 }) }),
-        F && re && /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", onClick: () => re(F), children: a("在知识库打开", "Open") })
+        F && /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", disabled: te, title: a("另存为新文档", "Save as New"), onClick: () => void se(!0), children: /* @__PURE__ */ n(ze, { size: 13 }) }),
+        F && ae && /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", onClick: () => ae(F), children: a("在知识库打开", "Open") })
       ] })
     ] }),
     E === "stage" && /* @__PURE__ */ n("div", { className: "quotes-wb-stage-wrap", children: /* @__PURE__ */ n(
-      $e,
+      eo,
       {
         spec: S,
         activeIndex: g,
         onActiveIndexChange: P,
-        emptyAction: /* @__PURE__ */ d("button", { type: "button", className: "btn btn-sm btn-primary", onClick: Y, children: [
-          /* @__PURE__ */ n(j, { size: 14 }),
+        emptyAction: /* @__PURE__ */ d("button", { type: "button", className: "btn btn-sm btn-primary", onClick: j, children: [
+          /* @__PURE__ */ n(ee, { size: 14 }),
           " ",
           a("添加第一条语录", "Add First Quote")
         ] })
@@ -5837,20 +5843,20 @@ const oo = ({
                 "》"
               ] }),
               o.audio && /* @__PURE__ */ d("span", { className: "badge", style: { fontSize: 10 }, children: [
-                /* @__PURE__ */ n(Ne, { size: 10 }),
+                /* @__PURE__ */ n(Xe, { size: 10 }),
                 " ",
                 a("语音", "Audio")
               ] }),
               o.image && /* @__PURE__ */ d("span", { className: "badge", style: { fontSize: 10 }, children: [
-                /* @__PURE__ */ n(xe, { size: 10 }),
+                /* @__PURE__ */ n(Ne, { size: 10 }),
                 " ",
                 a("图像", "Image")
               ] })
             ] })
           ] }),
           /* @__PURE__ */ d("div", { className: "quotes-list-ops", onClick: (r) => r.stopPropagation(), children: [
-            /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm btn-icon-only", disabled: c === 0, onClick: () => Le(c, -1), children: /* @__PURE__ */ n(Oe, { size: 12 }) }),
-            /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm btn-icon-only", disabled: c === S.quotes.length - 1, onClick: () => Le(c, 1), children: /* @__PURE__ */ n(Ue, { size: 12 }) }),
+            /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm btn-icon-only", disabled: c === 0, onClick: () => Ie(c, -1), children: /* @__PURE__ */ n(Ge, { size: 12 }) }),
+            /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm btn-icon-only", disabled: c === S.quotes.length - 1, onClick: () => Ie(c, 1), children: /* @__PURE__ */ n(Ee, { size: 12 }) }),
             /* @__PURE__ */ n(
               "button",
               {
@@ -5859,10 +5865,10 @@ const oo = ({
                 onClick: () => {
                   P(c), G("edit");
                 },
-                children: /* @__PURE__ */ n(Ie, { size: 12 })
+                children: /* @__PURE__ */ n(Ce, { size: 12 })
               }
             ),
-            /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm btn-icon-only", style: { color: "var(--danger)" }, onClick: () => se(c), children: /* @__PURE__ */ n(Ce, { size: 12 }) })
+            /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm btn-icon-only", style: { color: "var(--danger)" }, onClick: () => Le(c), children: /* @__PURE__ */ n(he, { size: 12 }) })
           ] })
         ]
       },
@@ -5895,10 +5901,10 @@ const oo = ({
         /* @__PURE__ */ d("label", { className: "quotes-field", children: [
           /* @__PURE__ */ n("span", { children: a("意境主题", "Theme") }),
           /* @__PURE__ */ n(
-            Se,
+            ge,
             {
               value: S.theme,
-              options: Re,
+              options: Ue,
               onChange: (o) => T((c) => ({ ...c, theme: o.target.value }))
             }
           )
@@ -5924,8 +5930,8 @@ const oo = ({
           /* @__PURE__ */ d("div", { style: { display: "flex", gap: 6 }, children: [
             /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", disabled: g === 0, onClick: () => P(g - 1), children: a("上一条", "Prev") }),
             /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", disabled: g >= S.quotes.length - 1, onClick: () => P(g + 1), children: a("下一条", "Next") }),
-            /* @__PURE__ */ d("button", { type: "button", className: "btn btn-sm btn-danger", onClick: () => se(g), children: [
-              /* @__PURE__ */ n(Ce, { size: 12 }),
+            /* @__PURE__ */ d("button", { type: "button", className: "btn btn-sm btn-danger", onClick: () => Le(g), children: [
+              /* @__PURE__ */ n(he, { size: 12 }),
               " ",
               a("删除", "Delete")
             ] })
@@ -5969,24 +5975,26 @@ const oo = ({
           /* @__PURE__ */ d("label", { className: "quotes-field", children: [
             /* @__PURE__ */ n("span", { children: a("语音链接（可选 · vault:// 或外链）", "Audio URL (optional)") }),
             /* @__PURE__ */ n(
-              "input",
+              pe,
               {
                 className: "input mono",
+                acceptKind: "audio",
                 placeholder: "vault://uploads/quotes/a.mp3",
                 value: R.audio || "",
-                onChange: (o) => O(g, { audio: o.target.value })
+                onValueChange: (o) => O(g, { audio: o })
               }
             )
           ] }),
           /* @__PURE__ */ d("label", { className: "quotes-field", children: [
             /* @__PURE__ */ n("span", { children: a("图像链接（可选 · vault:// 或外链）", "Image URL (optional)") }),
             /* @__PURE__ */ n(
-              "input",
+              pe,
               {
                 className: "input mono",
+                acceptKind: "image",
                 placeholder: "vault://uploads/quotes/bg.jpg",
                 value: R.image || "",
-                onChange: (o) => O(g, { image: o.target.value })
+                onValueChange: (o) => O(g, { image: o })
               }
             )
           ] }),
@@ -6015,8 +6023,8 @@ const oo = ({
             )
           ] })
         ] })
-      ] }) : /* @__PURE__ */ n("div", { style: { textAlign: "center", padding: 24, color: "var(--text-muted)" }, children: /* @__PURE__ */ d("button", { type: "button", className: "btn btn-sm btn-primary", onClick: Y, children: [
-        /* @__PURE__ */ n(j, { size: 13 }),
+      ] }) : /* @__PURE__ */ n("div", { style: { textAlign: "center", padding: 24, color: "var(--text-muted)" }, children: /* @__PURE__ */ d("button", { type: "button", className: "btn btn-sm btn-primary", onClick: j, children: [
+        /* @__PURE__ */ n(ee, { size: 13 }),
         " ",
         a("新增语录", "Add Quote")
       ] }) })
@@ -6024,5 +6032,5 @@ const oo = ({
   ] });
 };
 export {
-  oo as default
+  no as default
 };

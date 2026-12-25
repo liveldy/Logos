@@ -1016,7 +1016,7 @@ function renderMarkdownWithMath(raw: string, isStreaming = false): Segment[] {
 
   let html = marked.parse(text, { breaks: true, gfm: true }) as string;
 
-  html = html.replace(/<img([^>]+)src="(\/artifacts\/[^"]+)"/g, (_m, pre, src) => {
+  html = html.replace(/<img([^>]+)src="((?:\/artifacts\/|\/uploads\/|(?:logos-)?vault:\/\/)[^"]+)"/gi, (_m, pre, src) => {
     return `<img${pre}src="${resolveArtifactUrl(src)}"`;
   });
 
@@ -1154,7 +1154,7 @@ export const MarkdownLatexView: React.FC<Props> = React.memo(({
       onOpenWikiLink(decodeURIComponent(href.slice(6)));
       return;
     }
-    if (isPreviewableFileHref(href)) {
+    if (/^(?:logos-)?vault:\/\//i.test(href) || isPreviewableFileHref(href)) {
       e.preventDefault();
       const rawName = (anchor.textContent || '').trim() || href.split('/').pop()?.split('?')[0] || tx('文件预览', 'File Preview');
       dispatchOpenFilePreview({

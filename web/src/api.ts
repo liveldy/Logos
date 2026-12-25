@@ -718,12 +718,12 @@ export const PORTABLE_BUILTIN_CATALOG: ToolboxCatalogItem[] = [
   { id: 'diagram_render', name: '科学绘图', name_en: 'Scientific Diagrams', category: 'core', description: 'D2、物理电学、几何、函数图像与控制流图即时渲染', description_en: 'Instant D2, physics, circuits, geometry, 2D/3D plots & control diagrams', version: '1.0.0', preset: true, uninstallable: false, installed: true, size_bytes: 0, package_available: true, doc_slug: 'diagram_syntax', doc_title: 'Logos 科学绘图语法指南' },
   { id: 'meta_search', name: '聚合搜索', name_en: 'MetaSearch', category: 'core', description: '多引擎聚合检索（需外部网络环境）', description_en: 'Concurrent multi-engine search when connected', version: '1.0.0', preset: true, uninstallable: false, installed: true, size_bytes: 0, package_available: true },
   { id: 'calculator', name: '科学计算器', name_en: 'Scientific Calculator', category: 'science', description: '统一单页 LaTeX 计算引擎：融合物理单位与常数、微积分与方程 CAS、矩阵分析、统计回归、分步推导与绘图联动', description_en: 'Unified single-page LaTeX calculator: units/constants, CAS, matrices, stats, steps & plot linkage', version: '1.0.3', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'calculator_guide', doc_title: '科学计算器、符号 CAS 与绘图联动指南' },
-  { id: 'planner', name: '计划表', name_en: 'Planner', category: 'productivity', description: '.plan.md 衍生格式日程计划，支持 Markdown 混排与定时联动', description_en: '.plan.md mixed Markdown planner with timeline views & scheduler links', version: '1.0.2', preset: false, uninstallable: true, dependencies: ['scheduler'], installed: true, size_bytes: 0, package_available: true, doc_slug: 'planner_spec', doc_title: '计划表 (.plan.md) 规范与语法指南' },
+  { id: 'planner', name: '计划表', name_en: 'Planner', category: 'productivity', description: '使用 .plan.md 衍生格式混合笔记与日程，支持长文本计划说明、农历/节气/法定节假日日历视图与定时任务联动提醒', description_en: 'Mix Markdown notes with schedules in .plan.md files; long descriptions, rich lunar/solar-term/holiday calendar & Scheduler alerts', version: '1.1.0', preset: false, uninstallable: true, dependencies: ['scheduler'], installed: true, size_bytes: 0, package_available: true, doc_slug: 'planner_spec', doc_title: '计划表 (.plan.md) 规范与语法指南' },
   { id: 'scheduler', name: '定时任务', name_en: 'Scheduled Tasks', category: 'automation', description: '时间与事件触发器、后台独立运行提醒、响铃与自动执行工作流', description_en: 'Time & task triggers with persistent alerts, ringtones and workflows', version: '1.0.1', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
   { id: 'infovault', name: '信息匣', name_en: 'InfoVault', category: 'productivity', description: '安全管理个人资料、证件卡片与证书奖项，支持 AI 识图填表、预设条目、透视扫描矫正、移动端横屏全图、浏览快拷与格式化文档填充', description_en: 'Secure personal info, cards/IDs, AI OCR auto-fill, presets, perspective document scanner, mobile landscape viewer & auto-fill', version: '1.2.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
-  { id: 'resume', name: '格式化文档', name_en: 'Formatted Docs', category: 'productivity', description: '.fdoc.md 专用独立格式：简历、发票、证书、证件卡片与函件模板，左侧信息栏按文档类型动态切换，支持固定版面 PDF 导出', description_en: '.fdoc.md DSL with resume, invoice, certificate, ID card & letter templates, adaptive sidebar labels & fixed PDF export', version: '1.3.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'fdoc_spec', doc_title: '格式化文档 (.fdoc.md) 协议规范与版式指南' },
-  { id: 'sage_quotes', name: '智者知明', name_en: 'Sage Quotes', category: 'learning', description: '.quotes.md 专用语录格式：文本、可选语音与图像、跟随应用深浅主题配色、沉浸播放浏览与卡片编辑', description_en: '.quotes.md quotes gallery with optional audio & imagery, app-theme sync, playback & editor', version: '1.2.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'quotes_spec', doc_title: '智者知明 (.quotes.md) 语录格式规范' },
-  { id: 'recorder', name: '旁听者', name_en: 'Bystander', category: 'productivity', description: '实时旁听系统声音或麦克风，支持多角色音色识别、智能对话切分、低延迟悬浮字幕、说话中途同传译文与同步流式 AI 回答，以及可选录音存档', description_en: 'Live system-audio & mic listener with voiceprint speaker diarization, smart turn splitting, low-latency floating captions, mid-speech translation, streaming AI Q&A, plus optional recording', version: '1.3.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
+  { id: 'resume', name: '格式化文档', name_en: 'Formatted Docs', category: 'productivity', description: '专用 .fdoc.md 独立格式：内置简历、电子发票、荣誉证书、证件卡片与正式函件模板，支持 vault:// 即时提示与固定版面 PDF 导出', description_en: 'Dedicated .fdoc.md DSL with presets, adaptive editor panel, vault:// autocomplete & fixed-layout PDF export', version: '1.3.1', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'fdoc_spec', doc_title: '格式化文档 (.fdoc.md) 协议规范与版式指南' },
+  { id: 'sage_quotes', name: '智者知明', name_en: 'Sage Quotes', category: 'learning', description: '专用 .quotes.md 语录格式：支持文本、可选语音与图像（支持 vault:// 内部链接即时提示）、跟随应用深浅主题配色、沉浸播放浏览与精美卡片编辑', description_en: 'Dedicated .quotes.md format for curated quotes with optional audio/image (vault:// autocomplete), app-theme sync & immersive playback', version: '1.3.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'quotes_spec', doc_title: '智者知明 (.quotes.md) 语录格式规范' },
+  { id: 'recorder', name: '旁听者', name_en: 'Bystander', category: 'productivity', description: '实时旁听系统声音或麦克风，支持双 AI 独立配置（音频处理 AI + 翻译/回答语言 AI）、多角色音色区分、低延迟悬浮字幕、同步流式 AI 回答与可选录音存档', description_en: 'Live listener with dual independent AI config (Audio AI + LLM), speaker diarization, low-latency floating captions, streaming AI Q&A & optional recording', version: '1.4.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
   { id: 'quiz', name: '互动测验', name_en: 'Interactive Quiz', category: 'learning', description: '多题型互动测验练习、即时批改、AI 解析与页面清空', description_en: 'Multi-type interactive quizzes with instant grading, AI review & quick clear', version: '1.0.3', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'quiz_spec', doc_title: '互动测验 Markdown 出题规范' },
   { id: 'memory', name: '词汇记忆', name_en: 'Vocabulary Memory', category: 'learning', description: '多列词表、艾宾浩斯遗忘曲线、专用键盘、专注模式与词典查询', description_en: 'Spaced-repetition vocabulary decks, focus mode & Oxford/Collins lookup', version: '1.0.2', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'memory_spec', doc_title: '词汇记忆多列词表规范与曲线说明' },
 ];
@@ -1344,9 +1344,23 @@ export function saveLocalMetaSearchPrefs(prefs: Partial<MetaSearchPrefs>, uid = 
 }
 
 export function resolveArtifactUrl(relOrAbs: string, base = getDefaultServerUrl()): string {
-  if (!relOrAbs) return '';
-  if (/^https?:\/\//i.test(relOrAbs)) return relOrAbs;
-  return base.replace(/\/+$/, '') + (relOrAbs.startsWith('/') ? '' : '/') + relOrAbs;
+  const raw = (relOrAbs || '').trim();
+  if (!raw) return '';
+  if (/^https?:\/\//i.test(raw) || /^data:/i.test(raw)) return raw;
+  const low = raw.toLowerCase();
+  if (low.startsWith('vault://') || low.startsWith('logos-vault://')) {
+    const prefixLen = low.startsWith('logos-vault://') ? 'logos-vault://'.length : 'vault://'.length;
+    const rest = raw.slice(prefixLen).replace(/^\/+/, '');
+    const slash = rest.indexOf('/');
+    if (slash > 0) {
+      const first = rest.slice(0, slash).toLowerCase();
+      const scope: 'uploads' | 'artifacts' = first === 'artifacts' ? 'artifacts' : 'uploads';
+      const rel = rest.slice(slash + 1);
+      if (rel) return api.getCloudStorageDownloadUrl(scope, rel, false);
+    }
+    return '';
+  }
+  return base.replace(/\/+$/, '') + (raw.startsWith('/') ? '' : '/') + raw;
 }
 
 export function isAbortError(err: unknown): boolean {

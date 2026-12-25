@@ -1,11 +1,13 @@
 import React, { useRef, useState } from 'react';
 import { ClipboardPaste, ImagePlus, Loader2, Trash2 } from 'lucide-react';
+import { resolveArtifactUrl } from '../api';
 import {
   blobToBookCoverDataUrl,
   formatDataUrlSize,
   isCustomImageCover,
 } from '../utils/bookUtils';
 import { useDialog } from './DialogContext';
+import { VaultLinkInput } from './VaultLinkInput';
 import { translateText, useI18n } from '../i18n';
 
 interface BookCoverThumbProps {
@@ -20,7 +22,7 @@ export const BookCoverThumb: React.FC<BookCoverThumbProps> = ({ cover, title, cl
   }
   return (
     <div className={`book-cover has-image ${className}`.trim()}>
-      <img src={cover!.trim()} alt={title || translateText('书籍封面', 'Book Cover')} loading="lazy" />
+      <img src={resolveArtifactUrl(cover!.trim())} alt={title || translateText('书籍封面', 'Book Cover')} loading="lazy" />
     </div>
   );
 };
@@ -158,12 +160,13 @@ export const BookCoverPicker: React.FC<BookCoverPickerProps> = ({ cover, title, 
             <span>{tx('已设置图像封面', 'Cover set')} ({formatDataUrlSize(cover)})</span>
           </div>
         ) : (
-          <input
+          <VaultLinkInput
             className="input mono"
+            acceptKind="image"
             style={{ fontSize: 12 }}
             value={isImg ? cover : ''}
-            onChange={(e) => onChange(e.target.value)}
-            placeholder={tx('可选：粘贴图片链接 (https://...)，留空则无封面', 'Optional: paste image URL (https://...)')}
+            onValueChange={(nextVal) => onChange(nextVal)}
+            placeholder={tx('可选：图片链接 https://... 或资源仓 vault://...', 'Optional: https://... or vault://...')}
           />
         )}
       </div>

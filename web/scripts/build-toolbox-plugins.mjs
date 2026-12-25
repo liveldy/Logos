@@ -39,6 +39,7 @@ const HOST_MODULES = [
   { key: 'src/utils/bystanderEngine', file: path.join(webRoot, 'src/utils/bystanderEngine.ts') },
   { key: 'src/components/ImageScanCropModal', file: path.join(webRoot, 'src/components/ImageScanCropModal.tsx') },
   { key: 'src/components/VoiceInputButton', file: path.join(webRoot, 'src/components/VoiceInputButton.tsx') },
+  { key: 'src/components/VaultLinkInput', file: path.join(webRoot, 'src/components/VaultLinkInput.tsx') },
   { key: 'src/toolbox/toolNames', file: path.join(webRoot, 'src/toolbox/toolNames.ts') },
   { key: 'src/services/localStore', file: path.join(webRoot, 'src/services/localStore.ts') },
 ];

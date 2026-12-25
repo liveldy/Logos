@@ -24,6 +24,7 @@ import { api, isAbortError, loadModelLibraryPrefs, saveBlobToDevice } from '../a
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { useI18n } from '../i18n';
 import {
+  BYSTANDER_AUDIO_MODEL_PRESETS,
   BYSTANDER_REPLY_STYLES,
   BYSTANDER_SPEED_MODES,
   BYSTANDER_TARGET_LANGS,
@@ -123,6 +124,9 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
   const [editingSpkDraft, setEditingSpkDraft] = useState<string>('');
   const [bystReplyStyle, setBystReplyStyle] = useState<BystanderReplyStyle>(initialBystPrefs.replyStyle);
   const [bystSaveAudio, setBystSaveAudio] = useState<boolean>(initialBystPrefs.saveRecording);
+  const [bystAudioEngineMode, setBystAudioEngineMode] = useState<'ai' | 'local'>(initialBystPrefs.audioEngineMode);
+  const [bystAudioProfileId, setBystAudioProfileId] = useState<string>(initialBystPrefs.audioProfileId);
+  const [bystAudioModel, setBystAudioModel] = useState<string>(initialBystPrefs.audioModel);
   const [bystLlmProfileId, setBystLlmProfileId] = useState<string>(initialBystPrefs.llmProfileId);
   const [bystLines, setBystLines] = useState<BystanderSubtitleLine[]>([]);
   const [bystActiveLine, setBystActiveLine] = useState<BystanderSubtitleLine | null>(null);
@@ -180,13 +184,16 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
       speakerNames: bystSpeakerNames,
       replyStyle: bystReplyStyle,
       saveRecording: bystSaveAudio,
+      audioEngineMode: bystAudioEngineMode,
+      audioProfileId: bystAudioProfileId,
+      audioModel: bystAudioModel,
       llmProfileId: bystLlmProfileId,
     });
     updateBystanderState({
       targetLang: bystTargetLang,
       speakerNames: bystSpeakerNames,
     });
-  }, [bystSource, bystTargetLang, bystTranslateOn, bystAutoAnswerOn, bystDiarOn, bystSpeedMode, bystSpeakerNames, bystReplyStyle, bystSaveAudio, bystLlmProfileId]);
+  }, [bystSource, bystTargetLang, bystTranslateOn, bystAutoAnswerOn, bystDiarOn, bystSpeedMode, bystSpeakerNames, bystReplyStyle, bystSaveAudio, bystAudioEngineMode, bystAudioProfileId, bystAudioModel, bystLlmProfileId]);
 
   useEffect(() => {
     bystLinesRef.current = bystLines;
@@ -1171,11 +1178,20 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
         proc.connect(silenceGain);
         silenceGain.connect(actx.destination);
 
-        const prof = selectedProfileId ? modelProfiles.find((p) => p.id === selectedProfileId) : modelProfiles[0];
+        const audioProf = bystAudioProfileId
+          ? modelProfiles.find((p) => p.id === bystAudioProfileId)
+          : modelProfiles[0];
+        const useCloudAI = IS_PORTABLE_EDITION || bystAudioEngineMode === 'ai';
         const speedSpec = BYSTANDER_SPEED_MODES.find((m) => m.value === bystSpeedMode) || BYSTANDER_SPEED_MODES[0];
         const chosenModel = speedSpec.modelSize;
         const MAX_ROLLING_SAMPLES = 16000 * 6; // Keep latest 6.0s for ultra-fast STT & tight payload
-        const POLL_INTERVAL_MS = bystSpeedMode === 'fast' ? 680 : bystSpeedMode === 'balanced' ? 880 : 1150;
+        const POLL_INTERVAL_MS = useCloudAI
+          ? 1050
+          : bystSpeedMode === 'fast'
+            ? 680
+            : bystSpeedMode === 'balanced'
+              ? 880
+              : 1150;
 
         proc.onaudioprocess = (ev) => {
           if (!bystRunningRef.current || bystPausedRef.current) return;
@@ -1223,13 +1239,19 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
             void (async () => {
               try {
                 const b64 = await blobToBase64(wav);
+                const prevSpeakers = bystLinesRef.current
+                  .slice(-6)
+                  .filter((l) => l.speakerLabel && l.sourceText)
+                  .map((l) => `${resolveSpeakerDisplayName(l.speakerId, l.speakerLabel, bystSpeakerNamesRef.current)}: ${l.sourceText.slice(0, 36)}`);
                 const payload = buildRecorderTranscribePayload({
-                  engine: IS_PORTABLE_EDITION ? 'cloud' : sttEngine,
+                  engine: useCloudAI ? 'ai' : 'local',
                   language: sttLang,
                   modelSize: chosenModel,
                   sessionId: bystSessionIdRef.current,
-                  enableDiarization: bystDiarOnRef.current && !IS_PORTABLE_EDITION,
-                  profile: prof || null,
+                  enableDiarization: bystDiarOnRef.current,
+                  prevSpeakers: useCloudAI && bystDiarOnRef.current ? prevSpeakers : undefined,
+                  modelOverride: useCloudAI ? bystAudioModel : undefined,
+                  profile: useCloudAI ? audioProf || null : null,
                   audioBase64: b64,
                   filename: 'live_chunk.wav',
                   mimeType: 'audio/wav',
@@ -1399,9 +1421,10 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
     bystSaveAudio,
     bystTargetLang,
     bystSpeedMode,
-    sttEngine,
+    bystAudioEngineMode,
+    bystAudioProfileId,
+    bystAudioModel,
     sttLang,
-    selectedProfileId,
     modelProfiles,
     finalizeAndSaveBlob,
     finalizeLineAndAssist,
@@ -1650,36 +1673,72 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
             </div>
 
             <div className="byst-card">
-              <div className="byst-card-title">{tx('识别与模型', 'Engine & Model')}</div>
+              <div className="byst-card-title">{tx('识别与双模型配置', 'Dual-AI Engine & Models')}</div>
               <label className="byst-field">
-                <span>{tx('识别延迟 / 模型档位', 'Latency / Model')}</span>
+                <span>{tx('音频处理方式', 'Audio Processing')}</span>
                 <CustomSelect
-                  value={bystSpeedMode}
-                  onValueChange={(v) => setBystSpeedMode(v as BystanderSpeedMode)}
-                  options={BYSTANDER_SPEED_MODES.map((o) => ({ value: o.value, label: tx(o.zh, o.en) }))}
-                />
-              </label>
-              <label className="byst-field">
-                <span>{tx('转写引擎', 'STT Engine')}</span>
-                <CustomSelect
-                  value={sttEngine}
-                  onValueChange={(v) => setSttEngine(v as 'auto' | 'local' | 'cloud')}
+                  value={IS_PORTABLE_EDITION ? 'ai' : bystAudioEngineMode}
+                  onValueChange={(v) => setBystAudioEngineMode(v === 'local' ? 'local' : 'ai')}
                   options={
                     IS_PORTABLE_EDITION
-                      ? [{ value: 'cloud', label: tx('云端 Whisper', 'Cloud Whisper') }]
+                      ? [{ value: 'ai', label: tx('AI 音频处理（转写 + 音色区分）', 'AI Audio (STT + Diarization)') }]
                       : [
-                          { value: 'auto', label: tx('自动（本地优先）', 'Auto (Local first)') },
+                          { value: 'ai', label: tx('AI 音频处理（推荐 · 转写 + 音色区分）', 'AI Audio (STT + Diarization)') },
                           {
                             value: 'local',
                             label: sttStatus?.local_available
-                              ? tx(`本地 ${sttStatus.local_engine}`, `Local ${sttStatus.local_engine}`)
-                              : tx('本地（未安装）', 'Local (missing)'),
+                              ? tx(`本地引擎 (${sttStatus.local_engine} + 声纹)`, `Local (${sttStatus.local_engine})`)
+                              : tx('本地引擎（未安装）', 'Local (missing)'),
                           },
-                          { value: 'cloud', label: tx('云端 Whisper', 'Cloud Whisper') },
                         ]
                   }
                 />
               </label>
+
+              {(IS_PORTABLE_EDITION || bystAudioEngineMode === 'ai') ? (
+                <>
+                  <label className="byst-field">
+                    <span>{tx('音频处理 AI（转写 / 音色区分）', 'Audio AI (STT & Speakers)')}</span>
+                    {modelProfiles.length > 0 ? (
+                      <CustomSelect
+                        value={bystAudioProfileId || modelProfiles[0]?.id || ''}
+                        onValueChange={(v) => setBystAudioProfileId(v)}
+                        options={modelProfiles.map((p) => ({ value: p.id, label: p.name || p.model || p.id }))}
+                      />
+                    ) : (
+                      <div className="byst-engine-pill">
+                        {tx('请先在「设置 → 模型库」添加音频模型接口', 'Add an audio AI profile in Settings → Models')}
+                      </div>
+                    )}
+                  </label>
+                  <label className="byst-field">
+                    <span>{tx('音频模型名（可选覆盖）', 'Audio Model Override (optional)')}</span>
+                    <input
+                      className="input mono"
+                      list="byst-audio-model-presets"
+                      style={{ fontSize: 12 }}
+                      value={bystAudioModel}
+                      onChange={(e) => setBystAudioModel(e.target.value)}
+                      placeholder={tx('如 qwen3-omni-flash / whisper-1', 'e.g. qwen3-omni-flash / whisper-1')}
+                    />
+                    <datalist id="byst-audio-model-presets">
+                      {BYSTANDER_AUDIO_MODEL_PRESETS.map((m) => (
+                        <option key={m} value={m} />
+                      ))}
+                    </datalist>
+                  </label>
+                </>
+              ) : (
+                <label className="byst-field">
+                  <span>{tx('本地识别档位', 'Local Latency / Model')}</span>
+                  <CustomSelect
+                    value={bystSpeedMode}
+                    onValueChange={(v) => setBystSpeedMode(v as BystanderSpeedMode)}
+                    options={BYSTANDER_SPEED_MODES.map((o) => ({ value: o.value, label: tx(o.zh, o.en) }))}
+                  />
+                </label>
+              )}
+
               <label className="byst-field">
                 <span>{tx('源语言', 'Source Language')}</span>
                 <CustomSelect
@@ -1688,23 +1747,29 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
                   options={RECORDER_LANG_OPTIONS.map((o) => ({ value: o.value, label: tx(o.zh, o.en) }))}
                 />
               </label>
-              {modelProfiles.length > 0 && (
-                <label className="byst-field">
-                  <span>{tx('同传 / 回答大模型', 'Translation & QA Model')}</span>
+
+              <label className="byst-field">
+                <span>{tx('翻译 / 回答 AI（语言模型）', 'Translation & QA AI (LLM)')}</span>
+                {modelProfiles.length > 0 ? (
                   <CustomSelect
                     value={bystLlmProfileId || modelProfiles[0]?.id || ''}
                     onValueChange={(v) => setBystLlmProfileId(v)}
                     options={modelProfiles.map((p) => ({ value: p.id, label: p.name || p.model || p.id }))}
                   />
-                </label>
-              )}
-              {!IS_PORTABLE_EDITION && sttStatus?.diarization && (
-                <div className="byst-engine-pill">
-                  {sttStatus.diarization.available
-                    ? tx(`声纹引擎：${sttStatus.diarization.engine}`, `Voiceprint: ${sttStatus.diarization.engine}`)
-                    : tx('声纹引擎：轻量化声学回退', 'Voiceprint: acoustic fallback')}
-                </div>
-              )}
+                ) : (
+                  <div className="byst-engine-pill">
+                    {tx('请先在「设置 → 模型库」添加语言模型', 'Add an LLM profile in Settings → Models')}
+                  </div>
+                )}
+              </label>
+
+              <div className="byst-engine-pill">
+                {(IS_PORTABLE_EDITION || bystAudioEngineMode === 'ai')
+                  ? tx('当前：音频 AI 与翻译/回答 AI 独立调用（Omni 多模态支持直接区分音色）', 'Dual-AI: Audio AI & LLM run independently')
+                  : !IS_PORTABLE_EDITION && sttStatus?.diarization?.available
+                    ? tx(`本地声纹：${sttStatus.diarization.engine}`, `Local Voiceprint: ${sttStatus.diarization.engine}`)
+                    : tx('本地声纹：轻量化声学回退', 'Local Voiceprint: acoustic fallback')}
+              </div>
             </div>
 
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>

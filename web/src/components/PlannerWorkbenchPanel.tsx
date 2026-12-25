@@ -3,8 +3,11 @@ import {
   AlarmClock,
   CalendarClock,
   CalendarDays,
-  Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
   Circle,
   Clock,
   Edit3,
@@ -33,6 +36,14 @@ import {
   togglePlanItemInDoc,
   upsertPlanItemInDoc,
 } from '../utils/plannerModel';
+import {
+  buildMonthCalendarGrid,
+  CalendarDayInfo,
+  extractTimeOnlyPart,
+  getMonthLunarSpanLabel,
+  matchPlanItemsForDate,
+  todayDateKey,
+} from '../utils/plannerCalendar';
 import { CustomSelect } from './CustomSelect';
 import { useDialog } from './DialogContext';
 import { MarkdownLatexView } from './MarkdownLatexView';
@@ -109,8 +120,13 @@ export const PlannerWorkbenchPanel: React.FC<Props> = ({
   const [docContent, setDocContent] = useState<string>(() => defaultPlanDocumentContent('我的计划表'));
   const [loadingDoc, setLoadingDoc] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [viewMode, setViewMode] = useState<'agenda' | 'preview' | 'source'>('agenda');
+  const [viewMode, setViewMode] = useState<'agenda' | 'calendar' | 'preview' | 'source'>('agenda');
   const [statusFilter, setStatusFilter] = useState<'all' | PlanItemStatus>('all');
+  const [expandedNoteIds, setExpandedNoteIds] = useState<Set<string>>(() => new Set());
+  const nowInit = useMemo(() => new Date(), []);
+  const [calYear, setCalYear] = useState<number>(nowInit.getFullYear());
+  const [calMonth, setCalMonth] = useState<number>(nowInit.getMonth() + 1);
+  const [selectedDateKey, setSelectedDateKey] = useState<string>(() => todayDateKey());
 
   // New / Edit item composer
   const [editingId, setEditingId] = useState<string>('');
@@ -191,6 +207,49 @@ export const PlannerWorkbenchPanel: React.FC<Props> = ({
     if (statusFilter === 'all') return parsedItems;
     return parsedItems.filter((it) => it.status === statusFilter);
   }, [parsedItems, statusFilter]);
+
+  const calendarCells = useMemo(() => buildMonthCalendarGrid(calYear, calMonth), [calYear, calMonth]);
+  const monthLunarSpan = useMemo(() => getMonthLunarSpanLabel(calendarCells), [calendarCells]);
+  const plansByDateKey = useMemo(() => {
+    const map: Record<string, PlanItem[]> = {};
+    for (const cell of calendarCells) {
+      map[cell.dateKey] = matchPlanItemsForDate(parsedItems, cell);
+    }
+    return map;
+  }, [calendarCells, parsedItems]);
+  const selectedDayInfo: CalendarDayInfo = useMemo(() => {
+    return calendarCells.find((c) => c.dateKey === selectedDateKey) || calendarCells.find((c) => c.isToday) || calendarCells[15];
+  }, [calendarCells, selectedDateKey]);
+  const selectedDayPlans = plansByDateKey[selectedDayInfo.dateKey] || [];
+  const unscheduledItems = useMemo(() => parsedItems.filter((it) => !it.time && !it.end_time), [parsedItems]);
+
+  const shiftMonth = (delta: number) => {
+    const next = new Date(calYear, calMonth - 1 + delta, 1);
+    setCalYear(next.getFullYear());
+    setCalMonth(next.getMonth() + 1);
+  };
+
+  const jumpToday = () => {
+    const now = new Date();
+    setCalYear(now.getFullYear());
+    setCalMonth(now.getMonth() + 1);
+    setSelectedDateKey(todayDateKey());
+  };
+
+  const toggleNoteExpand = (id: string) => {
+    setExpandedNoteIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const startAddPlanOnDate = (dateKey: string) => {
+    resetComposer();
+    setNewTime(`${dateKey} 09:00`);
+    setViewMode('agenda');
+  };
 
   const counts = useMemo(() => {
     let todo = 0;
@@ -347,6 +406,9 @@ export const PlannerWorkbenchPanel: React.FC<Props> = ({
             <button type="button" className={`btn btn-sm ${viewMode === 'agenda' ? 'btn-primary' : ''}`} onClick={() => setViewMode('agenda')}>
               <CalendarClock size={13} /> {tx('日程视图', 'Agenda')}
             </button>
+            <button type="button" className={`btn btn-sm ${viewMode === 'calendar' ? 'btn-primary' : ''}`} onClick={() => setViewMode('calendar')}>
+              <CalendarDays size={13} /> {tx('日历视图', 'Calendar')}
+            </button>
             <button type="button" className={`btn btn-sm ${viewMode === 'preview' ? 'btn-primary' : ''}`} onClick={() => setViewMode('preview')}>
               <Eye size={13} /> {tx('混合文档预览', 'Mixed Preview')}
             </button>
@@ -460,17 +522,28 @@ export const PlannerWorkbenchPanel: React.FC<Props> = ({
                 placeholder={tx('标签（逗号分隔）', 'Tags (comma separated)')}
               />
             </div>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <input
-                className="input"
-                style={{ flex: 1, minWidth: 200 }}
+            <div className="planner-note-composer">
+              <div className="planner-note-composer-head">
+                <label htmlFor="planner-note-input" style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
+                  {tx('计划说明', 'Plan Description')}
+                </label>
+                <span className="mono" style={{ fontSize: 11, color: 'var(--text-faint)' }}>
+                  {tx(`支持多行长文本 · ${newNote.length} 字`, `Multi-line · ${newNote.length} chars`)}
+                </span>
+              </div>
+              <textarea
+                id="planner-note-input"
+                className="textarea planner-note-textarea"
+                rows={3}
                 value={newNote}
                 onChange={(e) => setNewNote(e.target.value)}
-                placeholder={tx('计划备注说明（支持简明备注或后续步骤）', 'Plan note / remarks')}
+                placeholder={tx('计划说明（支持详细背景、执行步骤、验收标准与多行长文本）', 'Plan description (supports detailed steps and multi-line long text)')}
               />
-              <button type="submit" className="btn btn-sm btn-primary" disabled={saving}>
-                <Plus size={13} /> {editingId ? tx('保存修改', 'Save Item') : tx('添加计划', 'Add Item')}
-              </button>
+              <div className="planner-composer-actions">
+                <button type="submit" className="btn btn-sm btn-primary" disabled={saving}>
+                  <Plus size={13} /> {editingId ? tx('保存修改', 'Save Item') : tx('添加计划', 'Add Item')}
+                </button>
+              </div>
             </div>
           </form>
 
@@ -566,11 +639,27 @@ export const PlannerWorkbenchPanel: React.FC<Props> = ({
                             </span>
                           ))}
                         </div>
-                        {it.note && (
-                          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4, lineHeight: 1.45 }}>
-                            {it.note}
-                          </div>
-                        )}
+                        {it.note && (() => {
+                          const isLong = it.note.length > 120 || it.note.split('\n').length > 3;
+                          const expanded = expandedNoteIds.has(it.id);
+                          return (
+                            <div className="planner-item-note-wrap">
+                              <div className={`planner-item-note ${isLong && !expanded ? 'is-clamped' : ''}`}>
+                                {it.note}
+                              </div>
+                              {isLong && (
+                                <button
+                                  type="button"
+                                  className="planner-note-toggle"
+                                  onClick={() => toggleNoteExpand(it.id)}
+                                >
+                                  {expanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                                  <span>{expanded ? tx('收起说明', 'Collapse') : tx('展开全部说明', 'Expand description')}</span>
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
 
@@ -604,6 +693,248 @@ export const PlannerWorkbenchPanel: React.FC<Props> = ({
         </>
       )}
 
+      {viewMode === 'calendar' && (
+        <div className="planner-cal-layout">
+          <div className="planner-cal-main msg-bubble">
+            <div className="planner-cal-toolbar">
+              <div className="planner-cal-nav">
+                <button type="button" className="btn btn-sm btn-icon" onClick={() => shiftMonth(-1)} title={tx('上个月', 'Previous month')}>
+                  <ChevronLeft size={14} />
+                </button>
+                <div className="planner-cal-title-wrap">
+                  <strong className="planner-cal-title">
+                    {calYear} 年 {calMonth} 月
+                  </strong>
+                  <span className="planner-cal-lunar-span">{monthLunarSpan}</span>
+                </div>
+                <button type="button" className="btn btn-sm btn-icon" onClick={() => shiftMonth(1)} title={tx('下个月', 'Next month')}>
+                  <ChevronRight size={14} />
+                </button>
+                <button type="button" className="btn btn-sm" onClick={jumpToday}>
+                  {tx('今天', 'Today')}
+                </button>
+              </div>
+              <div className="planner-cal-legend">
+                <span className="pcal-leg"><i className="is-rest" />{tx('休', 'Rest')}</span>
+                <span className="pcal-leg"><i className="is-work" />{tx('班', 'Work')}</span>
+                <span className="pcal-leg"><i className="is-term" />{tx('节气', 'Term')}</span>
+                <span className="pcal-leg"><i className="is-high" />{tx('高优', 'High')}</span>
+              </div>
+            </div>
+
+            <div className="planner-cal-weekdays">
+              {['一', '二', '三', '四', '五', '六', '日'].map((wd, idx) => (
+                <div key={wd} className={`planner-cal-wd ${idx >= 5 ? 'is-weekend' : ''}`}>
+                  {lang === 'en' ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][idx] : `周${wd}`}
+                </div>
+              ))}
+            </div>
+
+            <div className="planner-cal-grid">
+              {calendarCells.map((cell) => {
+                const dayPlans = plansByDateKey[cell.dateKey] || [];
+                const isSelected = cell.dateKey === selectedDayInfo.dateKey;
+                return (
+                  <button
+                    key={cell.dateKey}
+                    type="button"
+                    className={[
+                      'planner-cal-cell',
+                      cell.inCurrentMonth ? '' : 'is-out',
+                      cell.isToday ? 'is-today' : '',
+                      cell.isWeekend ? 'is-weekend' : '',
+                      isSelected ? 'is-selected' : '',
+                      cell.holidayBadge === 'rest' ? 'is-holiday-rest' : '',
+                      cell.holidayBadge === 'work' ? 'is-holiday-work' : '',
+                    ].filter(Boolean).join(' ')}
+                    onClick={() => {
+                      setSelectedDateKey(cell.dateKey);
+                      if (!cell.inCurrentMonth) {
+                        setCalYear(cell.year);
+                        setCalMonth(cell.month);
+                      }
+                    }}
+                  >
+                    <div className="pcal-cell-top">
+                      <span className="pcal-day-num">{cell.day}</span>
+                      {cell.holidayBadge === 'rest' && <span className="pcal-badge is-rest">休</span>}
+                      {cell.holidayBadge === 'work' && <span className="pcal-badge is-work">班</span>}
+                    </div>
+                    <div className={`pcal-sub is-${cell.subKind}`} title={cell.festivals.join(' / ') || cell.solarTerm || cell.lunarFull}>
+                      {cell.subLabel}
+                    </div>
+                    {dayPlans.length > 0 && (
+                      <>
+                        <div className="pcal-chips-desktop">
+                          {dayPlans.slice(0, 2).map((pl) => (
+                            <span
+                              key={pl.id}
+                              className={`pcal-chip is-pr-${pl.priority || 'medium'} ${pl.status === 'done' ? 'is-done' : ''}`}
+                              title={pl.title}
+                            >
+                              {extractTimeOnlyPart(pl.time) ? `${extractTimeOnlyPart(pl.time)} ` : ''}{pl.title}
+                            </span>
+                          ))}
+                          {dayPlans.length > 2 && (
+                            <span className="pcal-more">+{dayPlans.length - 2}</span>
+                          )}
+                        </div>
+                        <div className="pcal-dots-mobile">
+                          {dayPlans.slice(0, 4).map((pl) => (
+                            <i
+                              key={pl.id}
+                              className={`pcal-dot is-pr-${pl.priority || 'medium'} ${pl.status === 'done' ? 'is-done' : ''}`}
+                            />
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <aside className="planner-cal-side msg-bubble">
+            <div className="pcal-almanac-head">
+              <div>
+                <div className="pcal-almanac-date mono">
+                  {selectedDayInfo.dateKey} · {lang === 'en' ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][selectedDayInfo.weekday - 1] : `星期${['一', '二', '三', '四', '五', '六', '日'][selectedDayInfo.weekday - 1]}`}
+                </div>
+                <div className="pcal-almanac-lunar">
+                  {selectedDayInfo.lunarFull} · {selectedDayInfo.zodiac}年 · {selectedDayInfo.constellation}
+                </div>
+                <div className="pcal-almanac-meta">
+                  {selectedDayInfo.ganZhi} · {tx(`第 ${selectedDayInfo.weekOfYear} 周`, `W${selectedDayInfo.weekOfYear}`)}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                onClick={() => startAddPlanOnDate(selectedDayInfo.dateKey)}
+              >
+                <Plus size={13} /> {tx('添加计划', 'Add')}
+              </button>
+            </div>
+
+            {(selectedDayInfo.holidayName || selectedDayInfo.solarTerm || selectedDayInfo.festivals.length > 0) && (
+              <div className="pcal-tags-row">
+                {selectedDayInfo.holidayBadge === 'rest' && (
+                  <span className="pcal-info-pill is-rest">
+                    {selectedDayInfo.holidayName || tx('休', 'Rest')} · {tx('放假', 'Holiday')}
+                  </span>
+                )}
+                {selectedDayInfo.holidayBadge === 'work' && (
+                  <span className="pcal-info-pill is-work">
+                    {selectedDayInfo.holidayName} · {tx('调休上班', 'Makeup Workday')}
+                  </span>
+                )}
+                {selectedDayInfo.solarTerm && (
+                  <span className="pcal-info-pill is-term">
+                    {tx('节气', 'Term')} · {selectedDayInfo.solarTerm}
+                  </span>
+                )}
+                {selectedDayInfo.festivals.map((f) => (
+                  <span key={f} className="pcal-info-pill is-festival">
+                    {f}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {(selectedDayInfo.yi.length > 0 || selectedDayInfo.ji.length > 0) && (
+              <div className="pcal-yiji">
+                {selectedDayInfo.yi.length > 0 && (
+                  <div className="pcal-yiji-row">
+                    <span className="pcal-yiji-tag is-yi">宜</span>
+                    <span>{selectedDayInfo.yi.join(' · ')}</span>
+                  </div>
+                )}
+                {selectedDayInfo.ji.length > 0 && (
+                  <div className="pcal-yiji-row">
+                    <span className="pcal-yiji-tag is-ji">忌</span>
+                    <span>{selectedDayInfo.ji.join(' · ')}</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="pcal-day-plans">
+              <div className="pcal-section-title">
+                <span>{tx(`当日计划 (${selectedDayPlans.length})`, `Plans (${selectedDayPlans.length})`)}</span>
+              </div>
+              {selectedDayPlans.length === 0 ? (
+                <div className="pcal-empty">
+                  {tx('这一天暂无日程计划，点击右上「添加计划」快速安排。', 'No plans on this day yet.')}
+                </div>
+              ) : (
+                <div className="pcal-plan-list">
+                  {selectedDayPlans.map((pl) => {
+                    const pr = PRIORITY_LABELS[pl.priority || 'medium'] || PRIORITY_LABELS.medium;
+                    return (
+                      <div key={pl.id} className={`pcal-plan-card ${pl.status === 'done' ? 'is-done' : ''}`}>
+                        <div className="pcal-plan-top">
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-icon"
+                            style={{ width: 24, height: 24, padding: 0 }}
+                            onClick={() => void handleCycleStatus(pl)}
+                          >
+                            {pl.status === 'done' ? (
+                              <CheckCircle2 size={14} color="var(--ok)" />
+                            ) : pl.status === 'doing' ? (
+                              <Clock size={14} color="var(--accent)" />
+                            ) : (
+                              <Circle size={14} />
+                            )}
+                          </button>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div className="pcal-plan-title">{pl.title}</div>
+                            <div className="pcal-plan-meta mono">
+                              {pl.time || tx('未指定时间', 'Unscheduled')}
+                              {pl.repeat && pl.repeat !== 'once' ? ` · ${REPEAT_OPTIONS.find((r) => r.value === pl.repeat)?.[lang === 'en' ? 'en' : 'zh'] || pl.repeat}` : ''}
+                              {' · '}
+                              {lang === 'en' ? pr.en : pr.zh}
+                            </div>
+                          </div>
+                          <button type="button" className="btn btn-sm btn-icon" style={{ width: 24, height: 24, padding: 0 }} onClick={() => handleEditItem(pl)}>
+                            <Edit3 size={12} />
+                          </button>
+                        </div>
+                        {pl.note && (
+                          <div className="pcal-plan-note">{pl.note}</div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {unscheduledItems.length > 0 && (
+                <div className="pcal-unsched">
+                  <div className="pcal-section-title" style={{ marginTop: 10 }}>
+                    <span>{tx(`未设日期的待办 (${unscheduledItems.length})`, `Unscheduled (${unscheduledItems.length})`)}</span>
+                  </div>
+                  <div className="pcal-plan-list">
+                    {unscheduledItems.slice(0, 6).map((pl) => (
+                      <button
+                        key={pl.id}
+                        type="button"
+                        className="pcal-unsched-row"
+                        onClick={() => handleEditItem(pl)}
+                      >
+                        <span className="pcal-unsched-title">{pl.title}</span>
+                        <span className="pcal-unsched-hint">{tx('点击排期', 'Schedule')}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
+
       {viewMode === 'preview' && (
         <div className="msg-bubble" style={{ alignSelf: 'stretch', padding: 16 }}>
           <MarkdownLatexView content={docContent} theme="light" />
@@ -614,7 +945,7 @@ export const PlannerWorkbenchPanel: React.FC<Props> = ({
         <div className="msg-bubble" style={{ alignSelf: 'stretch', display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              {tx('可将常规 Markdown 笔记与 `- [ ] **计划** | @time YYYY-MM-DD HH:mm | @note 备注` 混排编写', 'Mix regular Markdown seamlessly with plan item lines.')}
+              {tx('可将常规 Markdown 笔记与 `- [ ] **计划** | @time YYYY-MM-DD HH:mm | @note 计划说明` 混排编写', 'Mix regular Markdown seamlessly with plan item lines.')}
             </span>
             <button
               type="button"

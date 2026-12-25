@@ -37,3 +37,31 @@ func TestIsSameLanguageGo(t *testing.T) {
 		t.Fatalf("expected Korean text recognized as ko")
 	}
 }
+
+func TestParseAudioAIAndSpeakerAssignment(t *testing.T) {
+	txt, spk, lang := parseAudioAIJSON("```json\n{\"text\":\"大家好，今天讨论进度。\",\"speaker_tag\":\"角色 2\",\"language\":\"zh\"}\n```")
+	if txt != "大家好，今天讨论进度。" || spk != "角色 2" || lang != "zh" {
+		t.Fatalf("unexpected parseAudioAIJSON: %q %q %q", txt, spk, lang)
+	}
+	if !looksLikeChatAudioModel("qwen3-omni-flash", "https://dashscope.aliyuncs.com/compatible-mode/v1", "auto") {
+		t.Fatalf("expected qwen3-omni-flash routed to chat_audio")
+	}
+	if looksLikeChatAudioModel("whisper-large-v3-turbo", "https://api.groq.com/openai/v1", "auto") {
+		t.Fatalf("expected whisper-large-v3-turbo routed to whisper")
+	}
+	sid := "unit_ai_spk_test"
+	resetAISpeakerSession(sid)
+	id1, _, c1, ch1 := assignAISpeakerRole(sid, "角色 1")
+	id2, _, c2, ch2 := assignAISpeakerRole(sid, "角色 2")
+	id3, _, _, ch3 := assignAISpeakerRole(sid, "角色 1")
+	resetAISpeakerSession(sid)
+	if id1 != "spk_1" || c1 != 0 || ch1 {
+		t.Fatalf("unexpected spk1: %s %d %v", id1, c1, ch1)
+	}
+	if id2 != "spk_2" || c2 != 1 || !ch2 {
+		t.Fatalf("unexpected spk2: %s %d %v", id2, c2, ch2)
+	}
+	if id3 != "spk_1" || !ch3 {
+		t.Fatalf("unexpected spk3: %s %v", id3, ch3)
+	}
+}

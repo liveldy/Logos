@@ -101,7 +101,7 @@ export function parsePlanDocument(content: string): PlanItem[] {
           .map((t) => t.trim())
           .filter(Boolean);
       } else if (low.startsWith('@note ')) {
-        item.note = seg.slice(6).trim();
+        item.note = seg.slice(6).trim().replace(/\\n/g, '\n');
       } else if (low.startsWith('@sched ')) {
         item.sched_id = seg.slice(7).trim();
       } else if (low.startsWith('@id ')) {
@@ -125,7 +125,10 @@ export function serializePlanItemLine(it: PlanItem): string {
   if (it.repeat?.trim() && it.repeat !== 'once') segs.push(`@repeat ${it.repeat.trim()}`);
   if (it.priority?.trim()) segs.push(`@priority ${it.priority.trim()}`);
   if (it.tags && it.tags.length > 0) segs.push(`@tags ${it.tags.map((x) => x.trim()).filter(Boolean).join(',')}`);
-  if (it.note?.trim()) segs.push(`@note ${it.note.trim().replace(/\n+/g, ' ').replace(/\|/g, '/')}`);
+  if (it.note?.trim()) {
+    const encodedNote = it.note.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim().replace(/\n/g, '\\n').replace(/\|/g, '/');
+    segs.push(`@note ${encodedNote}`);
+  }
   if (it.sched_id?.trim()) segs.push(`@sched ${it.sched_id.trim()}`);
   if (it.id?.trim()) segs.push(`@id ${it.id.trim()}`);
   return segs.join(' | ');
@@ -133,7 +136,7 @@ export function serializePlanItemLine(it: PlanItem): string {
 
 export function defaultPlanDocumentContent(title = '我的计划表'): string {
   const safe = (title || '我的计划表').trim();
-  return `# ${safe}\n\n> 计划表（.plan.md）支持与常规 Markdown 笔记、公式、绘图自由混用；支持为计划项设定时间、重复周期、备注与绑定定时任务。\n\n## 日程计划\n\n`;
+  return `# ${safe}\n\n> 计划表（.plan.md）支持与常规 Markdown 笔记、公式、绘图自由混用；支持为计划项设定时间、重复周期、长文本计划说明与绑定定时任务，并在日历视图中结合农历、节气与节假日统筹查看。\n\n## 日程计划\n\n`;
 }
 
 export function upsertPlanItemInDoc(docContent: string, draft: Partial<PlanItem> & { title: string }): { content: string; item: PlanItem } {

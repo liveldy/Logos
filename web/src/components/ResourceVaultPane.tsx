@@ -204,6 +204,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
     if (!ov) return;
     setOverview(ov);
     onStorageChanged?.(ov.user);
+    window.dispatchEvent(new CustomEvent('logos-vault-changed'));
   };
 
   const handleVaultLockError = (
@@ -519,13 +520,23 @@ export const ResourceVaultPane: React.FC<Props> = ({
     }
   };
 
+  const copyVaultInternalLink = async (item: CloudStorageFile) => {
+    const uri = `vault://${item.scope}/${item.rel_path}`;
+    try {
+      await navigator.clipboard.writeText(uri);
+      dialog.toast(tx(`已复制内部链接：${uri}`, `Copied internal link: ${uri}`), 'success');
+    } catch {
+      dialog.toast(tx('复制失败', 'Copy failed'), 'error');
+    }
+  };
+
   const copyFileLink = async (item: CloudStorageFile) => {
     const rawUrl = item.download_url
       ? `${getDefaultServerUrl()}${item.download_url}`
       : api.getCloudStorageDownloadUrl(item.scope, item.rel_path, false);
     try {
       await navigator.clipboard.writeText(rawUrl);
-      dialog.toast(tx('已复制云端资源链接', 'Copied Vault link'), 'success');
+      dialog.toast(tx('已复制外部访问链接', 'Copied HTTP link'), 'success');
     } catch {
       dialog.toast(tx('复制失败', 'Copy failed'), 'error');
     }
@@ -959,6 +970,9 @@ export const ResourceVaultPane: React.FC<Props> = ({
                     <div className="storage-row-actions">
                       {!item.is_dir && (
                         <>
+                          <button type="button" className="btn btn-sm" title={tx('复制 vault:// 内部链接', 'Copy vault:// link')} onClick={() => void copyVaultInternalLink(item)}>
+                            <Copy size={12} /> vault://
+                          </button>
                           <button type="button" className="btn btn-sm" title={tx('程序内预览', 'Preview')} onClick={() => openPreviewItem(item)}>
                             <Eye size={13} /> {tx('预览', 'Preview')}
                           </button>
@@ -1170,10 +1184,21 @@ export const ResourceVaultPane: React.FC<Props> = ({
                     onClick={() => {
                       const target = ctxMenu.item!;
                       setCtxMenu(null);
+                      void copyVaultInternalLink(target);
+                    }}
+                  >
+                    <span className="doc-ctx-item-left"><Copy size={13} /> {tx('复制内部链接 (vault://)', 'Copy Internal Link (vault://)')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="doc-ctx-item"
+                    onClick={() => {
+                      const target = ctxMenu.item!;
+                      setCtxMenu(null);
                       void copyFileLink(target);
                     }}
                   >
-                    <span className="doc-ctx-item-left"><Copy size={13} /> {tx('复制访问链接', 'Copy Link')}</span>
+                    <span className="doc-ctx-item-left"><ExternalLink size={13} /> {tx('复制外部下载链接', 'Copy HTTP Link')}</span>
                   </button>
                   {onSendToAssistant && (
                     <button

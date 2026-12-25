@@ -6,7 +6,7 @@ export interface RecorderSegment {
   text: string;
 }
 
-export type RecorderSTTEngineMode = 'auto' | 'local' | 'cloud';
+export type RecorderSTTEngineMode = 'auto' | 'ai' | 'local' | 'cloud';
 
 export interface RecorderSTTPrefs {
   engine: RecorderSTTEngineMode;
@@ -33,6 +33,8 @@ export interface RecorderTranscribeRequest {
   model_size?: string;
   session_id?: string;
   enable_diarization?: boolean;
+  prev_speakers?: string[];
+  audio_mode?: 'auto' | 'chat_audio' | 'whisper';
   profile_id?: string;
   base_url?: string;
   api_key?: string;
@@ -220,6 +222,9 @@ export function buildRecorderTranscribePayload(opts: {
   modelSize?: string;
   sessionId?: string;
   enableDiarization?: boolean;
+  prevSpeakers?: string[];
+  audioMode?: 'auto' | 'chat_audio' | 'whisper';
+  modelOverride?: string;
   profile?: RecorderModelProfileLike | null;
   itemId?: string;
   audioBase64?: string;
@@ -227,24 +232,31 @@ export function buildRecorderTranscribePayload(opts: {
   mimeType?: string;
 }): RecorderTranscribeRequest {
   const payload: RecorderTranscribeRequest = {
-    engine: IS_PORTABLE_EDITION ? 'cloud' : opts.engine,
+    engine: IS_PORTABLE_EDITION ? 'ai' : opts.engine,
     language: opts.language || 'auto',
     model_size: opts.modelSize || 'small',
   };
   if (opts.sessionId) payload.session_id = opts.sessionId;
   if (typeof opts.enableDiarization === 'boolean') payload.enable_diarization = opts.enableDiarization;
+  if (opts.prevSpeakers && opts.prevSpeakers.length > 0) payload.prev_speakers = opts.prevSpeakers;
+  if (opts.audioMode) payload.audio_mode = opts.audioMode;
   if (opts.profile) {
     if (opts.profile.id === 'official') {
       payload.profile_id = 'official';
     } else {
+      payload.profile_id = opts.profile.id;
       if (opts.profile.base_url) payload.base_url = opts.profile.base_url;
       if (opts.profile.api_key && !opts.profile.api_key.includes('****')) {
         payload.api_key = opts.profile.api_key;
       }
-      if (/whisper|audio|transcrib/i.test(opts.profile.model || '')) {
+      if (opts.modelOverride?.trim()) {
+        payload.model = opts.modelOverride.trim();
+      } else if (/whisper|audio|omni|transcrib|gemini/i.test(opts.profile.model || '')) {
         payload.model = opts.profile.model;
       }
     }
+  } else if (opts.modelOverride?.trim()) {
+    payload.model = opts.modelOverride.trim();
   }
   if (opts.itemId) payload.item_id = opts.itemId;
   if (opts.audioBase64) payload.audio_base64 = opts.audioBase64;

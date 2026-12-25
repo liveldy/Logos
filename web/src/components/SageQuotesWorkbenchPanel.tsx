@@ -31,6 +31,7 @@ import {
 import { CustomSelect } from './CustomSelect';
 import { useDialog } from './DialogContext';
 import { QuotesPlayerView } from './QuotesPlayerView';
+import { VaultLinkInput } from './VaultLinkInput';
 
 interface StoredQuotesState {
   version: 1;
@@ -782,20 +783,22 @@ export const SageQuotesWorkbenchPanel: React.FC<SageQuotesProps> = ({
                 </label>
                 <label className="quotes-field">
                   <span>{tx('语音链接（可选 · vault:// 或外链）', 'Audio URL (optional)')}</span>
-                  <input
+                  <VaultLinkInput
                     className="input mono"
+                    acceptKind="audio"
                     placeholder="vault://uploads/quotes/a.mp3"
                     value={currentQuote.audio || ''}
-                    onChange={(e) => updateQuoteAt(safeIdx, { audio: e.target.value })}
+                    onValueChange={(nextVal) => updateQuoteAt(safeIdx, { audio: nextVal })}
                   />
                 </label>
                 <label className="quotes-field">
                   <span>{tx('图像链接（可选 · vault:// 或外链）', 'Image URL (optional)')}</span>
-                  <input
+                  <VaultLinkInput
                     className="input mono"
+                    acceptKind="image"
                     placeholder="vault://uploads/quotes/bg.jpg"
                     value={currentQuote.image || ''}
-                    onChange={(e) => updateQuoteAt(safeIdx, { image: e.target.value })}
+                    onValueChange={(nextVal) => updateQuoteAt(safeIdx, { image: nextVal })}
                   />
                 </label>
                 <label className="quotes-field">

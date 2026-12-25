@@ -17,6 +17,7 @@ import { resolveArtifactUrl } from '../api';
 import { translateText, useI18n } from '../i18n';
 import { CustomSelect } from './CustomSelect';
 import { dispatchOpenFilePreview, isPreviewableFileHref } from './FilePreviewModal';
+import { VaultLinkInput } from './VaultLinkInput';
 import {
   AlignCenter,
   AlignJustify,
@@ -1206,12 +1207,14 @@ export const VisualMarkdownEditor = React.forwardRef<VisualMarkdownEditorHandle,
         <form className="ve-inline-dialog" onSubmit={applyLinkPrompt}>
           <div className="ve-inline-dialog-row">
             <LinkIcon size={14} color="var(--accent)" />
-            <input
+            <VaultLinkInput
               className="input mono"
+              acceptKind="all"
+              wrapperStyle={{ flex: 1, minWidth: 180 }}
               autoFocus
               value={linkPrompt.href}
-              onChange={(e) => setLinkPrompt({ href: e.target.value })}
-              placeholder={tx('输入链接 URL，例如 https://logos.lmliheng.work（留空可移除链接）', 'Enter URL, e.g., https://logos.lmliheng.work (leave blank to remove)')}
+              onValueChange={(nextVal) => setLinkPrompt({ href: nextVal })}
+              placeholder={tx('输入 https://... 或资源仓 vault://...（留空移除链接）', 'Enter https://... or vault://... (blank to remove)')}
             />
             <button type="submit" className="btn btn-sm btn-primary">
               <Check size={13} /> {tx('应用', 'Apply')}
@@ -1238,12 +1241,14 @@ export const VisualMarkdownEditor = React.forwardRef<VisualMarkdownEditorHandle,
         <form className="ve-inline-dialog" onSubmit={applyImagePrompt}>
           <div className="ve-inline-dialog-row">
             <ImageIcon size={14} color="var(--accent)" />
-            <input
+            <VaultLinkInput
               className="input mono"
+              acceptKind="image"
+              wrapperStyle={{ flex: 1, minWidth: 180 }}
               autoFocus
               value={imagePrompt.src}
-              onChange={(e) => setImagePrompt({ ...imagePrompt, src: e.target.value })}
-              placeholder={tx('图片 URL（如 https://... 或 /artifacts/...）', 'Image URL (e.g., https://... or /artifacts/...)')}
+              onValueChange={(nextVal) => setImagePrompt({ ...imagePrompt, src: nextVal })}
+              placeholder={tx('图片 URL（https://...、vault://... 或 /artifacts/...）', 'Image URL (https://..., vault://..., or /artifacts/...)')}
             />
             <input
               className="input"

@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { api, resolveArtifactUrl } from '../api';
+import { VaultLinkInput } from './VaultLinkInput';
 import { IS_PORTABLE_EDITION, storagePrefix } from '../config/edition';
 import { useI18n } from '../i18n';
 import { Book, CloudStorageFile, CloudUser, DocSummary, Document } from '../types';
@@ -649,12 +650,13 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
                 <ImageIcon size={18} color="var(--text-muted)" />
               </div>
             )}
-            <input
+            <VaultLinkInput
               className="input"
-              style={{ flex: 1, minWidth: 160 }}
+              acceptKind="image"
+              wrapperStyle={{ flex: 1, minWidth: 160 }}
               value={blk.src || ''}
               placeholder={tx('外链 https://... 或资源仓链接 vault://uploads/...', 'External URL or vault://uploads/...')}
-              onChange={(e) => mutateTargetBlock((b) => ({ ...b, src: e.target.value }))}
+              onValueChange={(nextVal) => mutateTargetBlock((b) => ({ ...b, src: nextVal }))}
             />
             {!IS_PORTABLE_EDITION && (
               <button type="button" className="btn btn-sm" onClick={() => openOrToggleVaultPicker(targetKey)}>
@@ -1274,13 +1276,14 @@ export const ResumeWorkbenchPanel: React.FC<Props> = ({
                           <User size={18} color="var(--text-muted)" />
                         </div>
                       )}
-                      <input
+                      <VaultLinkInput
                         className="input"
-                        style={{ flex: 1, minWidth: 140 }}
+                        acceptKind="image"
+                        wrapperStyle={{ flex: 1, minWidth: 140 }}
                         value={parsedForm.spec.profile.avatar || ''}
                         placeholder={docType === 'certificate' ? '/logos.png' : tx('外链 https://... 或 vault://uploads/photo.jpg', 'https://... or vault://uploads/photo.jpg')}
-                        onChange={(e) =>
-                          applySpecUpdate((sp) => ({ ...sp, profile: { ...sp.profile, avatar: e.target.value } }))
+                        onValueChange={(nextVal) =>
+                          applySpecUpdate((sp) => ({ ...sp, profile: { ...sp.profile, avatar: nextVal } }))
                         }
                       />
                       <div className="resume-avatar-actions">

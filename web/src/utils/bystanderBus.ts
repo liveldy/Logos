@@ -56,6 +56,9 @@ export interface BystanderSettings {
   speakerNames: Record<string, string>;
   replyStyle: BystanderReplyStyle;
   saveRecording: boolean;
+  audioEngineMode: 'ai' | 'local';
+  audioProfileId: string;
+  audioModel: string;
   llmProfileId: string;
   fontSize: 'sm' | 'md' | 'lg';
   opacity: number;
@@ -115,6 +118,14 @@ export const BYSTANDER_SPEED_MODES: Array<{ value: BystanderSpeedMode; modelSize
   { value: 'accurate', modelSize: 'small', zh: '高精识别 (small)', en: 'Accurate (small)' },
 ];
 
+export const BYSTANDER_AUDIO_MODEL_PRESETS = [
+  'qwen3-omni-flash',
+  'qwen3.5-omni-flash',
+  'qwen3.8-omni-flash',
+  'whisper-large-v3-turbo',
+  'whisper-1',
+];
+
 export function loadBystanderSettings(): BystanderSettings {
   const defaults: BystanderSettings = {
     audioSource: 'system',
@@ -126,6 +137,9 @@ export function loadBystanderSettings(): BystanderSettings {
     speakerNames: {},
     replyStyle: 'bullets',
     saveRecording: false, // NEVER auto-record unless user explicitly opts in
+    audioEngineMode: 'ai',
+    audioProfileId: '',
+    audioModel: '',
     llmProfileId: '',
     fontSize: 'md',
     opacity: 0.9,
@@ -153,6 +167,9 @@ export function loadBystanderSettings(): BystanderSettings {
       speakerNames,
       replyStyle: p.replyStyle === 'direct' || p.replyStyle === 'detailed' || p.replyStyle === 'bullets' ? p.replyStyle : defaults.replyStyle,
       saveRecording: Boolean(p.saveRecording),
+      audioEngineMode: p.audioEngineMode === 'local' ? 'local' : 'ai',
+      audioProfileId: typeof p.audioProfileId === 'string' ? p.audioProfileId : '',
+      audioModel: typeof p.audioModel === 'string' ? p.audioModel : '',
       llmProfileId: typeof p.llmProfileId === 'string' ? p.llmProfileId : '',
       fontSize: p.fontSize === 'sm' || p.fontSize === 'lg' || p.fontSize === 'md' ? p.fontSize : defaults.fontSize,
       opacity: typeof p.opacity === 'number' && Number.isFinite(p.opacity) ? Math.max(0.45, Math.min(1, p.opacity)) : defaults.opacity,

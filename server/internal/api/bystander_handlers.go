@@ -11,6 +11,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -19,18 +20,152 @@ import (
 )
 
 type bystanderLiveChunkReq struct {
-	AudioBase64       string `json:"audio_base64"`
-	Filename          string `json:"filename"`
-	MimeType          string `json:"mime_type"`
-	Engine            string `json:"engine"`
-	Language          string `json:"language"`
-	ModelSize         string `json:"model_size"`
-	SessionID         string `json:"session_id"`
-	EnableDiarization *bool  `json:"enable_diarization"`
-	ProfileID         string `json:"profile_id"`
-	BaseURL           string `json:"base_url"`
-	APIKey            string `json:"api_key"`
-	Model             string `json:"model"`
+	AudioBase64       string   `json:"audio_base64"`
+	Filename          string   `json:"filename"`
+	MimeType          string   `json:"mime_type"`
+	Engine            string   `json:"engine"` // ai | cloud | local | auto
+	Language          string   `json:"language"`
+	ModelSize         string   `json:"model_size"`
+	SessionID         string   `json:"session_id"`
+	EnableDiarization *bool    `json:"enable_diarization"`
+	PrevSpeakers      []string `json:"prev_speakers"`
+	AudioMode         string   `json:"audio_mode"` // auto | chat_audio | whisper
+	ProfileID         string   `json:"profile_id"`
+	BaseURL           string   `json:"base_url"`
+	APIKey            string   `json:"api_key"`
+	Model             string   `json:"model"`
+}
+
+type aiSpeakerEntry struct {
+	ID       string
+	Label    string
+	ColorIdx int
+}
+
+type aiSpeakerSession struct {
+	Updated  time.Time
+	ByLabel  map[string]aiSpeakerEntry
+	LastID   string
+	NextIdx  int
+}
+
+var (
+	bystAISpkMu       sync.Mutex
+	bystAISpkSessions = map[string]*aiSpeakerSession{}
+)
+
+func resetAISpeakerSession(sessionID string) {
+	sid := strings.TrimSpace(sessionID)
+	if sid == "" {
+		return
+	}
+	bystAISpkMu.Lock()
+	delete(bystAISpkSessions, sid)
+	bystAISpkMu.Unlock()
+}
+
+func assignAISpeakerRole(sessionID, rawLabel string) (id, label string, colorIdx int, changed bool) {
+	sid := strings.TrimSpace(sessionID)
+	if sid == "" {
+		sid = "default"
+	}
+	cleanLabel := strings.TrimSpace(rawLabel)
+	if cleanLabel == "" {
+		cleanLabel = "角色 1"
+	}
+	if len([]rune(cleanLabel)) > 18 {
+		cleanLabel = string([]rune(cleanLabel)[:18])
+	}
+	normKey := strings.ToLower(cleanLabel)
+	now := time.Now()
+
+	bystAISpkMu.Lock()
+	defer bystAISpkMu.Unlock()
+
+	for k, v := range bystAISpkSessions {
+		if now.Sub(v.Updated) > 2*time.Hour {
+			delete(bystAISpkSessions, k)
+		}
+	}
+	sess := bystAISpkSessions[sid]
+	if sess == nil {
+		sess = &aiSpeakerSession{
+			Updated: now,
+			ByLabel: map[string]aiSpeakerEntry{},
+		}
+		bystAISpkSessions[sid] = sess
+	}
+	sess.Updated = now
+
+	entry, ok := sess.ByLabel[normKey]
+	if !ok {
+		sess.NextIdx++
+		entry = aiSpeakerEntry{
+			ID:       fmt.Sprintf("spk_%d", sess.NextIdx),
+			Label:    cleanLabel,
+			ColorIdx: (sess.NextIdx - 1) % 6,
+		}
+		sess.ByLabel[normKey] = entry
+	}
+	changed = sess.LastID != "" && sess.LastID != entry.ID
+	sess.LastID = entry.ID
+	return entry.ID, entry.Label, entry.ColorIdx, changed
+}
+
+func looksLikeChatAudioModel(model, baseURL, audioMode string) bool {
+	m := strings.ToLower(strings.TrimSpace(audioMode))
+	if m == "chat_audio" {
+		return true
+	}
+	if m == "whisper" {
+		return false
+	}
+	ml := strings.ToLower(strings.TrimSpace(model))
+	if strings.Contains(ml, "whisper") || strings.Contains(ml, "transcrib") || strings.Contains(ml, "paraformer") || strings.Contains(ml, "sensevoice") {
+		return false
+	}
+	if strings.Contains(ml, "omni") || strings.Contains(ml, "audio-preview") || strings.Contains(ml, "qwen-audio") || strings.Contains(ml, "gemini") {
+		return true
+	}
+	if strings.Contains(strings.ToLower(baseURL), "dashscope") {
+		return true
+	}
+	return false
+}
+
+func parseAudioAIJSON(raw string) (text, speakerTag, lang string) {
+	cleaned := strings.TrimSpace(raw)
+	cleaned = strings.TrimPrefix(cleaned, "```json")
+	cleaned = strings.TrimPrefix(cleaned, "```JSON")
+	cleaned = strings.TrimPrefix(cleaned, "```")
+	cleaned = strings.TrimSuffix(cleaned, "```")
+	cleaned = strings.TrimSpace(cleaned)
+
+	var obj struct {
+		Text       string `json:"text"`
+		SpeakerTag string `json:"speaker_tag"`
+		Speaker    string `json:"speaker"`
+		Language   string `json:"language"`
+	}
+	if err := json.Unmarshal([]byte(cleaned), &obj); err == nil {
+		spk := strings.TrimSpace(obj.SpeakerTag)
+		if spk == "" {
+			spk = strings.TrimSpace(obj.Speaker)
+		}
+		return strings.TrimSpace(obj.Text), spk, strings.TrimSpace(obj.Language)
+	}
+	if start := strings.Index(cleaned, "{"); start >= 0 {
+		if end := strings.LastIndex(cleaned, "}"); end > start {
+			if err := json.Unmarshal([]byte(cleaned[start:end+1]), &obj); err == nil {
+				spk := strings.TrimSpace(obj.SpeakerTag)
+				if spk == "" {
+					spk = strings.TrimSpace(obj.Speaker)
+				}
+				return strings.TrimSpace(obj.Text), spk, strings.TrimSpace(obj.Language)
+			}
+		}
+	}
+	return cleaned, "", ""
 }
 
 func (s *Server) handleRecorderSpeakerReset(w http.ResponseWriter, r *http.Request) {
@@ -38,8 +173,10 @@ func (s *Server) handleRecorderSpeakerReset(w http.ResponseWriter, r *http.Reque
 		SessionID string `json:"session_id"`
 	}
 	_ = json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body)
-	if s.pyWorker != nil && strings.TrimSpace(s.pyWorker.BaseURL()) != "" && strings.TrimSpace(body.SessionID) != "" {
-		b, _ := json.Marshal(map[string]string{"session_id": strings.TrimSpace(body.SessionID)})
+	sid := strings.TrimSpace(body.SessionID)
+	resetAISpeakerSession(sid)
+	if s.pyWorker != nil && strings.TrimSpace(s.pyWorker.BaseURL()) != "" && sid != "" {
+		b, _ := json.Marshal(map[string]string{"session_id": sid})
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
 		if req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(s.pyWorker.BaseURL(), "/")+"/stt/speaker_reset", bytes.NewReader(b)); err == nil {
@@ -123,33 +260,185 @@ func (s *Server) handleRecorderLiveChunk(w http.ResponseWriter, r *http.Request)
 		baseURL := strings.TrimRight(strings.TrimSpace(body.BaseURL), "/")
 		apiKey := strings.TrimSpace(body.APIKey)
 		model := strings.TrimSpace(body.Model)
+		// Resolve saved user profile (masked key or official profile) cleanly
+		uid := auth.UserIDFromContext(r.Context())
 		if body.ProfileID == OfficialProfileID {
 			if mgr := s.ensureRuntimeCfg(); mgr != nil && s.authSvc != nil {
 				cfg := mgr.OfficialAI()
 				if cfg.Enabled && strings.TrimSpace(cfg.BaseURL) != "" {
 					baseURL = strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
 					apiKey = strings.TrimSpace(s.authSvc.DecryptSecret(cfg.APIKeyEnc))
+					if model == "" {
+						model = strings.TrimSpace(cfg.DefaultModel)
+					}
 				}
+			}
+		} else if uid != "" && !strings.HasPrefix(uid, "client_") && s.authSvc != nil && (apiKey == "" || strings.Contains(apiKey, "****") || baseURL == "") {
+			eff := s.resolveLLMWithOverride(uid, &ai.LLMOverride{
+				ProfileID: body.ProfileID,
+				BaseURL:   baseURL,
+				APIKey:    apiKey,
+				Model:     model,
+			})
+			if baseURL == "" {
+				baseURL = strings.TrimRight(strings.TrimSpace(eff.BaseURL), "/")
+			}
+			if apiKey == "" || strings.Contains(apiKey, "****") {
+				apiKey = strings.TrimSpace(eff.APIKey)
+			}
+			if model == "" {
+				model = strings.TrimSpace(eff.Model)
 			}
 		}
 		if baseURL == "" || apiKey == "" {
-			return nil, http.StatusBadRequest, "未配置云端 Whisper 接口地址或 API Key"
-		}
-		if model == "" {
-			if strings.Contains(strings.ToLower(baseURL), "groq") {
-				model = "whisper-large-v3-turbo"
-			} else {
-				model = "whisper-1"
-			}
+			return nil, http.StatusBadRequest, "未配置音频处理 AI 的接口地址或 API Key，请在旁听者设置区域选择模型"
 		}
 		rawB64 := body.AudioBase64
 		if idx := strings.Index(rawB64, ","); idx >= 0 {
 			rawB64 = rawB64[idx+1:]
 		}
+		rawB64 = strings.TrimSpace(rawB64)
 		audioBytes, err := base64.StdEncoding.DecodeString(rawB64)
 		if err != nil || len(audioBytes) == 0 {
 			return nil, http.StatusBadRequest, "音频分片解码失败"
 		}
+
+		if model == "" {
+			lowBase := strings.ToLower(baseURL)
+			switch {
+			case strings.Contains(lowBase, "dashscope"):
+				model = "qwen3-omni-flash"
+			case strings.Contains(lowBase, "groq"):
+				model = "whisper-large-v3-turbo"
+			default:
+				model = "whisper-1"
+			}
+		}
+
+		// Path A: Multimodal Audio AI via OpenAI-compatible chat/completions (STT + language + speaker diarization!)
+		if looksLikeChatAudioModel(model, baseURL, body.AudioMode) {
+			fmtName := "wav"
+			lowFN := strings.ToLower(filename + " " + body.MimeType)
+			switch {
+			case strings.Contains(lowFN, "mp3") || strings.Contains(lowFN, "mpeg"):
+				fmtName = "mp3"
+			case strings.Contains(lowFN, "webm"):
+				fmtName = "webm"
+			case strings.Contains(lowFN, "ogg"):
+				fmtName = "ogg"
+			case strings.Contains(lowFN, "m4a") || strings.Contains(lowFN, "mp4"):
+				fmtName = "mp4"
+			}
+			mime := "audio/" + fmtName
+			if fmtName == "mp3" {
+				mime = "audio/mpeg"
+			}
+			langHint := "自动识别源语言（如 zh/en/ja/ko 等）"
+			if l := strings.TrimSpace(body.Language); l != "" && strings.ToLower(l) != "auto" {
+				langHint = "优先按语言代码 " + l + " 转写"
+			}
+			var promptBuf strings.Builder
+			promptBuf.WriteString("你是高精度语音转写与说话人音色区分引擎。")
+			promptBuf.WriteString(langHint)
+			promptBuf.WriteString("。请仔细辨听音频人声：若无人声、仅有静音或背景噪音，text 返回空字符串。不要编造不存在的内容。")
+			if enableDiar {
+				if len(body.PrevSpeakers) > 0 {
+					ps := body.PrevSpeakers
+					if len(ps) > 6 {
+						ps = ps[len(ps)-6:]
+					}
+					promptBuf.WriteString("已知近期说话人记录（若音色一致请沿用对应角色名，若是新声音则递增命名如 角色 2/角色 3）：")
+					promptBuf.WriteString(strings.Join(ps, "；"))
+					promptBuf.WriteString("。")
+				} else {
+					promptBuf.WriteString("请结合音色为当前主要说话人标注 speaker_tag（首个说话人用“角色 1”，不同音色用“角色 2”、“角色 3”……）。")
+				}
+			}
+			promptBuf.WriteString(`严格只输出合法 JSON：{"text":"转写原文","speaker_tag":"角色 1","language":"zh"}`)
+
+			payload := map[string]any{
+				"model": model,
+				"messages": []map[string]any{
+					{
+						"role": "user",
+						"content": []map[string]any{
+							{
+								"type": "input_audio",
+								"input_audio": map[string]string{
+									"data":   "data:" + mime + ";base64," + rawB64,
+									"format": fmtName,
+								},
+							},
+							{"type": "text", "text": promptBuf.String()},
+						},
+					},
+				},
+				"temperature": 0.0,
+				"max_tokens":  260,
+			}
+			// Disable reasoning latency on Qwen3.5/3.8 Omni Flash
+			if strings.Contains(strings.ToLower(model), "qwen3.5-omni") || strings.Contains(strings.ToLower(model), "qwen3.8-omni") {
+				payload["enable_thinking"] = false
+			}
+			endpoint := baseURL
+			if !strings.HasSuffix(endpoint, "/chat/completions") {
+				if !strings.HasSuffix(endpoint, "/v1") && !strings.Contains(endpoint, "/openai/v1") && !strings.Contains(endpoint, "/compatible-mode") {
+					endpoint += "/v1"
+				}
+				endpoint += "/chat/completions"
+			}
+			rawReq, _ := json.Marshal(payload)
+			ctx, cancel := context.WithTimeout(r.Context(), 18*time.Second)
+			defer cancel()
+			req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(rawReq))
+			if err != nil {
+				return nil, http.StatusInternalServerError, err.Error()
+			}
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", "Bearer "+apiKey)
+			cli := &http.Client{Timeout: 20 * time.Second}
+			resp, err := cli.Do(req)
+			if err != nil {
+				return nil, http.StatusBadGateway, "音频 AI 请求失败：" + err.Error()
+			}
+			defer resp.Body.Close()
+			rawResp, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+			if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+				msg := strings.TrimSpace(string(rawResp))
+				if len(msg) > 220 {
+					msg = msg[:220]
+				}
+				return nil, resp.StatusCode, fmt.Sprintf("音频 AI 接口错误 (%d)：%s", resp.StatusCode, msg)
+			}
+			var parsed struct {
+				Choices []struct {
+					Message struct {
+						Content string `json:"content"`
+					} `json:"message"`
+				} `json:"choices"`
+			}
+			if err := json.Unmarshal(rawResp, &parsed); err != nil || len(parsed.Choices) == 0 {
+				return nil, http.StatusBadGateway, "音频 AI 响应解析失败"
+			}
+			text, spkTag, lang := parseAudioAIJSON(parsed.Choices[0].Message.Content)
+			out := map[string]any{
+				"ok":                 true,
+				"engine":             "ai (" + model + ")",
+				"text":               text,
+				"language":           lang,
+				"diarization_engine": "ai (" + model + ")",
+			}
+			if enableDiar && text != "" {
+				spkID, spkLabel, spkColor, spkChanged := assignAISpeakerRole(body.SessionID, spkTag)
+				out["speaker_id"] = spkID
+				out["speaker_label"] = spkLabel
+				out["speaker_color_idx"] = spkColor
+				out["speaker_changed"] = spkChanged
+			}
+			return out, http.StatusOK, ""
+		}
+
+		// Path B: Standard OpenAI-compatible Whisper /audio/transcriptions
 		var buf bytes.Buffer
 		mw := multipart.NewWriter(&buf)
 		fw, err := mw.CreateFormFile("file", filename)
@@ -197,10 +486,11 @@ func (s *Server) handleRecorderLiveChunk(w http.ResponseWriter, r *http.Request)
 			return nil, http.StatusBadGateway, "云端响应解析失败"
 		}
 		return map[string]any{
-			"ok":       true,
-			"engine":   "cloud (" + model + ")",
-			"text":     strings.TrimSpace(parsed.Text),
-			"language": strings.TrimSpace(parsed.Language),
+			"ok":                 true,
+			"engine":             "cloud (" + model + ")",
+			"text":               strings.TrimSpace(parsed.Text),
+			"language":           strings.TrimSpace(parsed.Language),
+			"diarization_engine": "whisper-only",
 		}, http.StatusOK, ""
 	}
 
@@ -209,15 +499,18 @@ func (s *Server) handleRecorderLiveChunk(w http.ResponseWriter, r *http.Request)
 		code int
 		msg  string
 	)
+	hasCloudCreds := strings.TrimSpace(body.APIKey) != "" || strings.TrimSpace(body.BaseURL) != "" || strings.TrimSpace(body.ProfileID) != ""
 	switch reqEngine {
-	case "cloud":
+	case "ai", "cloud":
 		out, code, msg = callCloud()
 	case "local":
 		out, code, msg = callLocal()
 	default:
-		out, code, msg = callLocal()
-		if out == nil && r.Context().Err() == nil && (strings.TrimSpace(body.APIKey) != "" || body.ProfileID == OfficialProfileID) {
+		if hasCloudCreds {
 			out, code, msg = callCloud()
+		}
+		if out == nil && r.Context().Err() == nil && reqEngine != "ai" {
+			out, code, msg = callLocal()
 		}
 	}
 	if out == nil {

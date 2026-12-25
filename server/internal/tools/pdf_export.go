@@ -262,8 +262,51 @@ func (e *PDFExporter) preprocessMarkdownWithDiagrams(ctx context.Context, ownerI
 		return block
 	})
 
-	// Also inline local /artifacts/.../*.svg or file images if present in Markdown
-	_, _, artifactsDir := e.cfg.UserDirs(ownerID)
+	// Also inline local /artifacts/.../*.svg or vault://uploads/... / vault://artifacts/... images if present in Markdown
+	_, uploadsDir, artifactsDir := e.cfg.UserDirs(ownerID)
+	reVaultImg := regexp.MustCompile(`!\[([^\]]*)\]\(((?:vault|logos-vault)://[^)]+)\)`)
+	processed = reVaultImg.ReplaceAllStringFunc(processed, func(mStr string) string {
+		m := reVaultImg.FindStringSubmatch(mStr)
+		if len(m) != 3 {
+			return mStr
+		}
+		rawURI := strings.TrimSpace(m[2])
+		lowURI := strings.ToLower(rawURI)
+		prefixLen := len("vault://")
+		if strings.HasPrefix(lowURI, "logos-vault://") {
+			prefixLen = len("logos-vault://")
+		}
+		rest := strings.TrimPrefix(rawURI[prefixLen:], "/")
+		slash := strings.Index(rest, "/")
+		if slash <= 0 {
+			return mStr
+		}
+		scope := strings.ToLower(strings.TrimSpace(rest[:slash]))
+		rel := filepath.Clean(filepath.FromSlash(strings.TrimSpace(rest[slash+1:])))
+		if rel == "." || rel == "" || strings.HasPrefix(rel, "..") {
+			return mStr
+		}
+		baseDir := uploadsDir
+		if scope == "artifacts" {
+			baseDir = artifactsDir
+		}
+		full := filepath.Join(baseDir, rel)
+		if _, err := os.Stat(full); err != nil {
+			return mStr
+		}
+		if strings.HasSuffix(strings.ToLower(full), ".svg") {
+			if raw, err := os.ReadFile(full); err == nil {
+				diagSeq++
+				diagScope := fmt.Sprintf("pdiag_%d", diagSeq)
+				cleanSVG := normalizeAndSanitizePDFSVG(string(raw), diagScope)
+				tok := fmt.Sprintf("@@LOGOS_PDF_DIAG_%d@@", diagSeq)
+				diagMap[tok] = `<div class="pdf-diagram">` + cleanSVG + `</div>`
+				return "\n\n" + tok + "\n\n"
+			}
+		}
+		return fmt.Sprintf("![%s](file:///%s)", m[1], filepath.ToSlash(full))
+	})
+
 	reImg := regexp.MustCompile(`!\[([^\]]*)\]\((/artifacts/[^)]+)\)`)
 	processed = reImg.ReplaceAllStringFunc(processed, func(mStr string) string {
 		m := reImg.FindStringSubmatch(mStr)

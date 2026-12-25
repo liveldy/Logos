@@ -39,7 +39,7 @@ func plannerAssistantToolsDef() []map[string]any {
 			"type": "function",
 			"function": map[string]any{
 				"name":        "planner_upsert_item",
-				"description": "在计划表（.plan.md）中添加或更新一条计划项（可指定计划内容、时间、结束时间、重复周期、优先级、标签、备注；若目标计划表不存在则自动创建 .plan.md 文件），可选同时绑定定时任务。",
+				"description": "在计划表（.plan.md）中添加或更新一条计划项（可指定计划内容、时间、结束时间、重复周期、优先级、标签、长文本计划说明；若目标计划表不存在则自动创建 .plan.md 文件），可选同时绑定定时任务。",
 				"parameters": map[string]any{
 					"type":     "object",
 					"required": []string{"target", "title"},
@@ -53,7 +53,7 @@ func plannerAssistantToolsDef() []map[string]any {
 						"repeat":         map[string]any{"type": "string", "enum": []string{"once", "daily", "weekdays", "weekly", "monthly", "hourly"}},
 						"priority":       map[string]any{"type": "string", "enum": []string{"high", "medium", "low"}},
 						"tags":           map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
-						"note":           map[string]any{"type": "string", "description": "计划备注说明"},
+						"note":           map[string]any{"type": "string", "description": "计划说明（支持多行长文本）"},
 						"bind_scheduler": map[string]any{"type": "boolean", "description": "是否同时创建并绑定定时任务（需已安装定时任务工具且包含计划时间）"},
 					},
 				},

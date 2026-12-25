@@ -31,6 +31,7 @@ import * as BystanderBusMod from '../utils/bystanderBus';
 import * as BystanderEngineMod from '../utils/bystanderEngine';
 import * as ImageScanCropMod from '../components/ImageScanCropModal';
 import * as VoiceInputMod from '../components/VoiceInputButton';
+import * as VaultLinkInputMod from '../components/VaultLinkInput';
 import * as ToolNamesMod from '../toolbox/toolNames';
 import * as LocalStoreMod from '../services/localStore';
 
@@ -68,6 +69,7 @@ const hostRegistry: Record<string, any> = {
   'src/utils/bystanderEngine': BystanderEngineMod,
   'src/components/ImageScanCropModal': ImageScanCropMod,
   'src/components/VoiceInputButton': VoiceInputMod,
+  'src/components/VaultLinkInput': VaultLinkInputMod,
   'src/toolbox/toolNames': ToolNamesMod,
   'src/services/localStore': LocalStoreMod,
 };
