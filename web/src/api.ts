@@ -723,7 +723,7 @@ export const PORTABLE_BUILTIN_CATALOG: ToolboxCatalogItem[] = [
   { id: 'infovault', name: '信息匣', name_en: 'InfoVault', category: 'productivity', description: '安全管理个人资料、证件卡片与证书奖项，支持 AI 识图填表、预设条目、透视扫描矫正、移动端横屏全图、浏览快拷与格式化文档填充', description_en: 'Secure personal info, cards/IDs, AI OCR auto-fill, presets, perspective document scanner, mobile landscape viewer & auto-fill', version: '1.2.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
   { id: 'resume', name: '格式化文档', name_en: 'Formatted Docs', category: 'productivity', description: '专用 .fdoc.md 独立格式：内置简历、电子发票、荣誉证书、证件卡片与正式函件模板，支持 vault:// 即时提示与固定版面 PDF 导出', description_en: 'Dedicated .fdoc.md DSL with presets, adaptive editor panel, vault:// autocomplete & fixed-layout PDF export', version: '1.3.1', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'fdoc_spec', doc_title: '格式化文档 (.fdoc.md) 协议规范与版式指南' },
   { id: 'sage_quotes', name: '智者知明', name_en: 'Sage Quotes', category: 'learning', description: '专用 .quotes.md 语录格式：支持文本、可选语音与图像（支持 vault:// 内部链接即时提示）、跟随应用深浅主题配色、沉浸播放浏览与精美卡片编辑', description_en: 'Dedicated .quotes.md format for curated quotes with optional audio/image (vault:// autocomplete), app-theme sync & immersive playback', version: '1.3.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'quotes_spec', doc_title: '智者知明 (.quotes.md) 语录格式规范' },
-  { id: 'recorder', name: '旁听者', name_en: 'Bystander', category: 'productivity', description: '实时旁听系统声音或麦克风，支持双 AI 独立配置（音频处理 AI + 翻译/回答语言 AI）、多角色音色区分、低延迟悬浮字幕、同步流式 AI 回答与可选录音存档', description_en: 'Live listener with dual independent AI config (Audio AI + LLM), speaker diarization, low-latency floating captions, streaming AI Q&A & optional recording', version: '1.4.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
+  { id: 'recorder', name: '旁听者', name_en: 'Bystander', category: 'productivity', description: '实时旁听系统声音或麦克风，支持双 AI 独立配置（音频处理 AI + 翻译/回答语言 AI）、接口动态拉取音频模型列表、多角色音色区分、同步流式 AI 回答与可选录音存档', description_en: 'Live listener with dual AI config, dynamic API model list fetching, speaker diarization, streaming AI Q&A & optional recording', version: '1.5.0', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true },
   { id: 'quiz', name: '互动测验', name_en: 'Interactive Quiz', category: 'learning', description: '多题型互动测验练习、即时批改、AI 解析与页面清空', description_en: 'Multi-type interactive quizzes with instant grading, AI review & quick clear', version: '1.0.3', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'quiz_spec', doc_title: '互动测验 Markdown 出题规范' },
   { id: 'memory', name: '词汇记忆', name_en: 'Vocabulary Memory', category: 'learning', description: '多列词表、艾宾浩斯遗忘曲线、专用键盘、专注模式与词典查询', description_en: 'Spaced-repetition vocabulary decks, focus mode & Oxford/Collins lookup', version: '1.0.2', preset: false, uninstallable: true, installed: true, size_bytes: 0, package_available: true, doc_slug: 'memory_spec', doc_title: '词汇记忆多列词表规范与曲线说明' },
 ];
@@ -2763,7 +2763,7 @@ export const api = {
       context_lines?: string[];
       reply_style?: 'bullets' | 'direct' | 'detailed';
       force?: boolean;
-      llm?: { base_url?: string; api_key?: string; model?: string; profile_id?: string };
+      llm?: { base_url?: string; api_key?: string; model?: string; profile_id?: string; provider?: string };
     },
     signal?: AbortSignal,
   ): Promise<{
@@ -2792,7 +2792,7 @@ export const api = {
       context_lines?: string[];
       reply_style?: 'bullets' | 'direct' | 'detailed';
       force?: boolean;
-      llm?: { base_url?: string; api_key?: string; model?: string; profile_id?: string };
+      llm?: { base_url?: string; api_key?: string; model?: string; profile_id?: string; provider?: string };
     },
     onDelta: (accumText: string) => void,
     signal?: AbortSignal,

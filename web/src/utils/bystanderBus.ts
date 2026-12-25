@@ -118,14 +118,6 @@ export const BYSTANDER_SPEED_MODES: Array<{ value: BystanderSpeedMode; modelSize
   { value: 'accurate', modelSize: 'small', zh: '高精识别 (small)', en: 'Accurate (small)' },
 ];
 
-export const BYSTANDER_AUDIO_MODEL_PRESETS = [
-  'qwen3-omni-flash',
-  'qwen3.5-omni-flash',
-  'qwen3.8-omni-flash',
-  'whisper-large-v3-turbo',
-  'whisper-1',
-];
-
 export function loadBystanderSettings(): BystanderSettings {
   const defaults: BystanderSettings = {
     audioSource: 'system',

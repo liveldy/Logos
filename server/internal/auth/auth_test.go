@@ -386,6 +386,18 @@ func TestModelLibraryProfileEncryptionAndResolution(t *testing.T) {
 	if effTD.ProfileID != "lib_td" || effTD.APIKey != "sk-td-secret-88889999" || effTD.ThinkingLevel != "high" || effTD.Model != "deepseek-reasoner" {
 		t.Fatalf("explicit profile resolution mismatch: %+v", effTD)
 	}
+
+	// Base URL matching when profile_id is omitted must resolve the matching library's own key
+	effByURL := svc.ResolveEffectiveLLMWithProfile(u.ID, "", "", "https://api.tokendance.example/v1", "", "o3-mini", "")
+	if effByURL.ProfileID != "lib_td" || effByURL.APIKey != "sk-td-secret-88889999" {
+		t.Fatalf("base_url match resolution mismatch: %+v", effByURL)
+	}
+
+	// Unmatched overridden base_url without profile_id/api_key MUST NOT leak default profile's key
+	effUnknownURL := svc.ResolveEffectiveLLMWithProfile(u.ID, "", "", "https://api.other-provider.example/v1", "", "other-model", "")
+	if effUnknownURL.APIKey != "" {
+		t.Fatalf("expected empty APIKey for unmatched base_url override, leaked: %+v", effUnknownURL)
+	}
 }
 
 func TestHolosAdminRoleSyncAndResolution(t *testing.T) {

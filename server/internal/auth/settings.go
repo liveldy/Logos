@@ -1169,6 +1169,7 @@ func (s *Service) ResolveEffectiveLLMWithProfile(uid, ovProfileID, ovProvider, o
 			}
 			if libs := cloneAnySliceMaps(us.Prefs["model_library"]); len(libs) > 0 {
 				wantID := strings.TrimSpace(ovProfileID)
+				wantBase := strings.TrimRight(strings.TrimSpace(ovBaseURL), "/")
 				var matched map[string]any
 				if wantID != "" {
 					for _, lib := range libs {
@@ -1177,7 +1178,15 @@ func (s *Service) ResolveEffectiveLLMWithProfile(uid, ovProfileID, ovProvider, o
 							break
 						}
 					}
-				} else {
+				} else if wantBase != "" {
+					for _, lib := range libs {
+						if bu, _ := lib["base_url"].(string); strings.EqualFold(strings.TrimRight(strings.TrimSpace(bu), "/"), wantBase) {
+							matched = lib
+							break
+						}
+					}
+				}
+				if matched == nil && wantID == "" && wantBase == "" {
 					for _, lib := range libs {
 						if isDef, _ := lib["is_default"].(bool); isDef {
 							matched = lib
@@ -1214,6 +1223,7 @@ func (s *Service) ResolveEffectiveLLMWithProfile(uid, ovProfileID, ovProvider, o
 		}
 	}
 
+	prevBase := strings.TrimRight(strings.TrimSpace(res.BaseURL), "/")
 	if pid := strings.TrimSpace(ovProfileID); pid != "" {
 		res.ProfileID = pid
 	}
@@ -1225,6 +1235,9 @@ func (s *Service) ResolveEffectiveLLMWithProfile(uid, ovProfileID, ovProvider, o
 	}
 	if k := strings.TrimSpace(ovAPIKey); k != "" && !strings.Contains(k, "****") {
 		res.APIKey = k
+	} else if u := strings.TrimRight(strings.TrimSpace(ovBaseURL), "/"); u != "" && prevBase != "" && !strings.EqualFold(u, prevBase) {
+		// Prevent sending another provider's saved API key to an overridden base URL!
+		res.APIKey = ""
 	}
 	if m := strings.TrimSpace(ovModel); m != "" {
 		res.Model = m

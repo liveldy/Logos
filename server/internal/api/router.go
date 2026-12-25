@@ -232,7 +232,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.4.4"
+const CurrentAppVersion = "2.4.5"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1797,7 +1797,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.7.4"
+	portableVer := "1.7.5"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1806,7 +1806,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 旁听者升级为双 AI 独立架构：新增「音频处理 AI」（支持 Qwen3-Omni 等多模态音频模型完成语音转文字与音色区分，兼容 Whisper 接口与本地回退）与「翻译 / 回答 AI（语言模型）」独立选择配置；2. 资源仓文件支持复制与引用 vault:// 内部链接，并在智者知明、格式化文档、书籍封面、编辑器链接/图片等所有链接输入处提供即时自动补全提示，同时支持 Markdown 与 PDF 导出解析 vault://；3. 计划表「计划备注说明」更名为「计划说明」并支持多行长文本与折叠展开，新增基于 lunar-javascript 的丰富日历视图（农历、二十四节气、法定节假日/调休休班、宜忌、黄历详情及计划项标识，双端响应式适配）",
+		"changelog":               "1. 修复旁听者调用翻译/回答 AI 时出现 401（api key ****xxxx invalid）的问题：补传 profile_id 并加固服务端 ResolveEffectiveLLMWithProfile，严禁在未匹配 host 时将默认配置密钥错发给其他模型接口；2. 旁听者音频模型名由固定预设改为实时调用接口（/api/llm/models）动态获取可用模型列表，并将音频/多模态模型自动置顶标注，支持一键刷新与失败时手动输入兜底",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,
@@ -1854,6 +1854,11 @@ func classifyModelCapabilities(id string) []string {
 	}
 	if tools.ModelSupportsVision(id) {
 		add("视觉")
+	}
+	if strings.Contains(low, "audio") || strings.Contains(low, "omni") || strings.Contains(low, "whisper") ||
+		strings.Contains(low, "asr") || strings.Contains(low, "paraformer") || strings.Contains(low, "sensevoice") ||
+		strings.Contains(low, "speech") || strings.Contains(low, "transcrib") || strings.Contains(low, "tts") {
+		add("音频")
 	}
 	if len(tags) == 0 {
 		add("文字处理")
@@ -1926,6 +1931,25 @@ func (s *Server) handleFetchModels(w http.ResponseWriter, r *http.Request) {
 		APIKey    string `json:"api_key"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
+	if body.ProfileID == OfficialProfileID {
+		if mgr := s.ensureRuntimeCfg(); mgr != nil {
+			cfg := mgr.OfficialAI()
+			type modelInfo struct {
+				ID           string   `json:"id"`
+				OwnedBy      string   `json:"owned_by,omitempty"`
+				Capabilities []string `json:"capabilities"`
+			}
+			out := make([]modelInfo, 0, len(cfg.Models))
+			for _, m := range cfg.Models {
+				id := strings.TrimSpace(m)
+				if id != "" {
+					out = append(out, modelInfo{ID: id, OwnedBy: "official", Capabilities: classifyModelCapabilities(id)})
+				}
+			}
+			writeJSON(w, 200, map[string]any{"ok": true, "models": out})
+			return
+		}
+	}
 	_, baseURL, apiKey := s.resolveLLMQueryCredential(r, body.ProfileID, "", body.BaseURL, body.APIKey)
 	if baseURL == "" {
 		writeErr(w, 400, "请先填写模型 Base URL")

@@ -11,6 +11,7 @@ import {
   Pause,
   Play,
   Plus,
+  RefreshCw,
   Search,
   Sparkles,
   Square,
@@ -21,10 +22,10 @@ import {
   X,
 } from 'lucide-react';
 import { api, isAbortError, loadModelLibraryPrefs, saveBlobToDevice } from '../api';
+import { LLMModelInfo } from '../types';
 import { IS_PORTABLE_EDITION } from '../config/edition';
 import { useI18n } from '../i18n';
 import {
-  BYSTANDER_AUDIO_MODEL_PRESETS,
   BYSTANDER_REPLY_STYLES,
   BYSTANDER_SPEED_MODES,
   BYSTANDER_TARGET_LANGS,
@@ -128,6 +129,9 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
   const [bystAudioProfileId, setBystAudioProfileId] = useState<string>(initialBystPrefs.audioProfileId);
   const [bystAudioModel, setBystAudioModel] = useState<string>(initialBystPrefs.audioModel);
   const [bystLlmProfileId, setBystLlmProfileId] = useState<string>(initialBystPrefs.llmProfileId);
+  const [bystAudioModels, setBystAudioModels] = useState<LLMModelInfo[]>([]);
+  const [bystAudioModelsLoading, setBystAudioModelsLoading] = useState(false);
+  const [bystAudioModelsErr, setBystAudioModelsErr] = useState('');
   const [bystLines, setBystLines] = useState<BystanderSubtitleLine[]>([]);
   const [bystActiveLine, setBystActiveLine] = useState<BystanderSubtitleLine | null>(null);
   const [bystElapsed, setBystElapsed] = useState(0);
@@ -805,13 +809,73 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
     patchSelected({ tags: [...selected.tags, t] }, true);
   };
 
+  const activeAudioProf = useMemo(() => {
+    if (!modelProfiles.length) return null;
+    return modelProfiles.find((p) => p.id === bystAudioProfileId) || modelProfiles[0];
+  }, [modelProfiles, bystAudioProfileId]);
+
+  const fetchAudioModelsFromApi = useCallback(
+    async (prof: typeof activeAudioProf, resetIfMissing = false) => {
+      if (!prof) {
+        setBystAudioModels([]);
+        setBystAudioModelsErr('');
+        return;
+      }
+      setBystAudioModelsLoading(true);
+      setBystAudioModelsErr('');
+      try {
+        const sendKey = prof.api_key && !prof.api_key.includes('****') ? prof.api_key : '';
+        const list = await api.fetchModels(prof.base_url || '', sendKey, prof.id);
+        // Sort audio/omni/whisper/asr-capable models to the top
+        const isAudioLike = (m: LLMModelInfo) =>
+          (m.capabilities || []).includes('音频') ||
+          /omni|audio|asr|whisper|paraformer|sensevoice|speech|transcrib|tts/i.test(m.id);
+        const sorted = [...list].sort((a, b) => {
+          const am = isAudioLike(a) ? 0 : 1;
+          const bm = isAudioLike(b) ? 0 : 1;
+          if (am !== bm) return am - bm;
+          return a.id.localeCompare(b.id);
+        });
+        setBystAudioModels(sorted);
+        if (resetIfMissing && sorted.length > 0) {
+          setBystAudioModel((prev) => {
+            if (prev && sorted.some((m) => m.id === prev)) return prev;
+            if (prof.model && sorted.some((m) => m.id === prof.model && isAudioLike(m))) return prof.model;
+            const firstAudio = sorted.find(isAudioLike);
+            if (firstAudio) return firstAudio.id;
+            if (prof.model && sorted.some((m) => m.id === prof.model)) return prof.model;
+            return sorted[0].id;
+          });
+        }
+      } catch (e: any) {
+        setBystAudioModels([]);
+        setBystAudioModelsErr(e?.message || tx('无法从该接口获取模型列表', 'Failed to load models from API'));
+      } finally {
+        setBystAudioModelsLoading(false);
+      }
+    },
+    [tx],
+  );
+
+  useEffect(() => {
+    if (panelTab !== 'bystander') return;
+    if (!IS_PORTABLE_EDITION && bystAudioEngineMode !== 'ai') return;
+    if (!activeAudioProf) {
+      setBystAudioModels([]);
+      return;
+    }
+    void fetchAudioModelsFromApi(activeAudioProf, true);
+  }, [panelTab, bystAudioEngineMode, activeAudioProf?.id, activeAudioProf?.base_url, fetchAudioModelsFromApi]);
+
   const getSelectedBystLLM = useCallback(() => {
-    const prof = bystLlmProfileId
-      ? modelProfiles.find((p) => p.id === bystLlmProfileId)
-      : modelProfiles[0];
+    const prof =
+      (bystLlmProfileId ? modelProfiles.find((p) => p.id === bystLlmProfileId) : undefined) ||
+      modelProfiles[0];
     if (!prof) return undefined;
     if (prof.id === 'official') return { profile_id: 'official' };
     return {
+      profile_id: prof.id,
+      provider: prof.provider || undefined,
       base_url: prof.base_url,
       api_key: prof.api_key && !prof.api_key.includes('****') ? prof.api_key : undefined,
       model: prof.model,
@@ -1178,9 +1242,7 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
         proc.connect(silenceGain);
         silenceGain.connect(actx.destination);
 
-        const audioProf = bystAudioProfileId
-          ? modelProfiles.find((p) => p.id === bystAudioProfileId)
-          : modelProfiles[0];
+        const audioProf = activeAudioProf;
         const useCloudAI = IS_PORTABLE_EDITION || bystAudioEngineMode === 'ai';
         const speedSpec = BYSTANDER_SPEED_MODES.find((m) => m.value === bystSpeedMode) || BYSTANDER_SPEED_MODES[0];
         const chosenModel = speedSpec.modelSize;
@@ -1422,7 +1484,7 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
     bystTargetLang,
     bystSpeedMode,
     bystAudioEngineMode,
-    bystAudioProfileId,
+    activeAudioProf,
     bystAudioModel,
     sttLang,
     modelProfiles,
@@ -1712,20 +1774,52 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
                     )}
                   </label>
                   <label className="byst-field">
-                    <span>{tx('音频模型名（可选覆盖）', 'Audio Model Override (optional)')}</span>
-                    <input
-                      className="input mono"
-                      list="byst-audio-model-presets"
-                      style={{ fontSize: 12 }}
-                      value={bystAudioModel}
-                      onChange={(e) => setBystAudioModel(e.target.value)}
-                      placeholder={tx('如 qwen3-omni-flash / whisper-1', 'e.g. qwen3-omni-flash / whisper-1')}
-                    />
-                    <datalist id="byst-audio-model-presets">
-                      {BYSTANDER_AUDIO_MODEL_PRESETS.map((m) => (
-                        <option key={m} value={m} />
-                      ))}
-                    </datalist>
+                    <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                      <span>{tx('音频模型（从接口获取）', 'Audio Model (from API)')}</span>
+                      {activeAudioProf && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          style={{ padding: '1px 6px', fontSize: 10.5, height: 20 }}
+                          disabled={bystAudioModelsLoading}
+                          onClick={() => void fetchAudioModelsFromApi(activeAudioProf, false)}
+                          title={tx('从所选接口刷新可用模型列表', 'Refresh models from API')}
+                        >
+                          <RefreshCw size={10} className={bystAudioModelsLoading ? 'spin' : ''} />
+                          {bystAudioModelsLoading ? tx('获取中', 'Loading') : tx('刷新', 'Refresh')}
+                        </button>
+                      )}
+                    </span>
+                    {bystAudioModels.length > 0 ? (
+                      <CustomSelect
+                        value={bystAudioModel || (bystAudioModels.some((m) => m.id === activeAudioProf?.model) ? activeAudioProf!.model : bystAudioModels[0].id)}
+                        onValueChange={(v) => setBystAudioModel(v)}
+                        options={bystAudioModels.map((m) => {
+                          const isAudio =
+                            (m.capabilities || []).includes('音频') ||
+                            /omni|audio|asr|whisper|paraformer|sensevoice|speech|transcrib|tts/i.test(m.id);
+                          return {
+                            value: m.id,
+                            label: isAudio ? `${m.id}（音频）` : m.id,
+                          };
+                        })}
+                      />
+                    ) : (
+                      <input
+                        className="input mono"
+                        style={{ fontSize: 12 }}
+                        value={bystAudioModel}
+                        onChange={(e) => setBystAudioModel(e.target.value)}
+                        placeholder={
+                          bystAudioModelsLoading
+                            ? tx('正在从接口读取模型列表…', 'Fetching models…')
+                            : tx('手动输入模型名，或点击「刷新」获取', 'Enter model ID or click Refresh')
+                        }
+                      />
+                    )}
+                    {bystAudioModelsErr && (
+                      <span style={{ fontSize: 11, color: 'var(--danger)', lineHeight: 1.4 }}>{bystAudioModelsErr}</span>
+                    )}
                   </label>
                 </>
               ) : (
