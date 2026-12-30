@@ -5476,11 +5476,42 @@ button.tool-artifact-link {
 .resource-vault-pane {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 0;
   padding: 14px 18px;
   height: 100%;
-  overflow-y: auto;
+  overflow: hidden;
   background: var(--bg);
+}
+
+.vault-collapsible-top {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+  transition: grid-template-rows 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease, margin-bottom 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vault-collapsible-top > .vault-collapsible-inner {
+  overflow: hidden;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vault-collapsible-top.is-collapsed {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  margin-bottom: 0;
+  pointer-events: none;
+}
+
+.vault-scope-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .vault-unauth-state {
@@ -5538,11 +5569,176 @@ button.tool-artifact-link {
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
+  flex-shrink: 0;
+  margin-bottom: 10px;
+}
+
+.vault-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 200px;
+  min-width: 180px;
+  max-width: 300px;
+}
+
+.vault-search-input-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.vault-expand-top-btn {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vault-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.vault-selection-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: var(--accent-dim);
+  border: 1px solid var(--accent);
+  flex-shrink: 0;
+}
+
+.vault-selection-left,
+.vault-selection-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.vault-selection-count {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent);
+  padding-right: 4px;
+}
+
+.modal-card.vault-move-modal {
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+}
+
+.vault-move-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.vault-move-scope-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.vault-move-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 290px;
+  min-height: 150px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.vault-move-dir-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  font-size: 13px;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.vault-move-dir-item:hover:not(:disabled) {
+  background: var(--bg-panel);
+  border-color: var(--border);
+}
+
+.vault-move-dir-item.is-selected {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+}
+
+.vault-move-dir-item.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.vault-move-dir-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vault-move-dir-tag {
+  font-size: 11px;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.vault-move-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.vault-move-dest-preview {
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 240px;
 }
 
 .vault-drop-surface {
-  flex: 1;
-  min-height: 260px;
+  flex: 1 1 0%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   padding: 12px;
@@ -5574,16 +5770,22 @@ button.tool-artifact-link {
 }
 
 .vault-list-scroll {
-  flex: 1;
+  flex: 1 1 0%;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
 .vault-grid {
-  flex: 1;
+  flex: 1 1 0%;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
   gap: 10px;
@@ -5777,6 +5979,56 @@ button.tool-artifact-link {
   }
   .resource-vault-pane {
     padding: 10px 12px;
+    gap: 0;
+  }
+  .vault-collapsible-top {
+    margin-bottom: 8px;
+  }
+  .vault-toolbar.vault-search-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+    margin-bottom: 8px;
+  }
+  .vault-search-row {
+    max-width: none;
+    width: 100%;
+    flex: 0 0 auto;
+  }
+  .vault-actions-row {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .vault-actions-row::-webkit-scrollbar {
+    display: none;
+  }
+  .vault-actions-row > * {
+    flex-shrink: 0;
+  }
+  .vault-selection-bar {
+    padding: 7px 10px;
+    margin-bottom: 8px;
+  }
+  .vault-scope-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .vault-scope-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .vault-scope-tabs > * {
+    flex-shrink: 0;
+  }
+  .vault-move-dest-preview {
+    max-width: 100%;
+    width: 100%;
   }
   .tts-floating-bar {
     bottom: 66px;

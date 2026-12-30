@@ -5,6 +5,7 @@ import {
   BookOpen,
   Check,
   CheckSquare,
+  ChevronDown,
   Cloud,
   Copy,
   Download,
@@ -19,6 +20,7 @@ import {
   FileText,
   FileVideo,
   Folder,
+  FolderInput,
   FolderOpen,
   FolderPlus,
   HardDrive,
@@ -37,8 +39,9 @@ import {
   Unlock,
   Upload,
   Wrench,
+  X,
 } from 'lucide-react';
-import { api, downloadUrlAsFile, getDefaultServerUrl } from '../api';
+import { api, downloadUrlAsFile, getDefaultServerUrl, isMobileViewportOrDevice } from '../api';
 import { formatCooldownRemaining, parseLockError } from '../services/localLock';
 import { CloudStorageDoc, CloudStorageFile, CloudStorageOverview, CloudUser } from '../types';
 import { taskStatus } from '../utils/taskStatus';
@@ -132,7 +135,25 @@ export const ResourceVaultPane: React.FC<Props> = ({
   const [viewLayout, setViewLayout] = useState<'list' | 'grid'>('list');
   const [sortBy, setSortBy] = useState<'time' | 'name' | 'size'>('time');
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
+  const [multiSelectMode, setMultiSelectMode] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [isMobile, setIsMobile] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? (window.innerWidth <= 768 || isMobileViewportOrDevice()) : false,
+  );
+  const [topCollapsed, setTopCollapsed] = useState(false);
+
+  // Move folder picker modal state
+  const [moveModal, setMoveModal] = useState<{
+    items: CloudStorageFile[];
+    destScope: 'uploads' | 'artifacts';
+    destDir: string;
+    moving: boolean;
+  } | null>(null);
+
+  const lastSelectedKeyRef = useRef<string | null>(null);
+  const lastScrollTopRef = useRef(0);
+  const touchStartYRef = useRef<number | null>(null);
+  const lastCollapseToggleAtRef = useRef(0);
 
   // KB Directory editor state
   const [collapsedBookIds, setCollapsedBookIds] = useState<Record<string, boolean>>({});
@@ -179,7 +200,83 @@ export const ResourceVaultPane: React.FC<Props> = ({
 
   useEffect(() => {
     setSelectedKeys(new Set());
+    setMultiSelectMode(false);
+    lastSelectedKeyRef.current = null;
+    setTopCollapsed(false);
+    lastScrollTopRef.current = 0;
   }, [fileScope, currentDir, section]);
+
+  useEffect(() => {
+    const syncMobile = () => {
+      const mobile = window.innerWidth <= 768 || isMobileViewportOrDevice();
+      setIsMobile(mobile);
+      if (!mobile) setTopCollapsed(false);
+    };
+    window.addEventListener('resize', syncMobile);
+    window.addEventListener('orientationchange', syncMobile);
+    return () => {
+      window.removeEventListener('resize', syncMobile);
+      window.removeEventListener('orientationchange', syncMobile);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!moveModal) return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape' && !moveModal.moving) setMoveModal(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [moveModal]);
+
+  const setCollapsedSafe = useCallback((next: boolean) => {
+    const now = Date.now();
+    if (now - lastCollapseToggleAtRef.current < 260) return;
+    setTopCollapsed((prev) => {
+      if (prev === next) return prev;
+      lastCollapseToggleAtRef.current = now;
+      return next;
+    });
+  }, []);
+
+  const handleListScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    if (!isMobile) return;
+    const st = e.currentTarget.scrollTop;
+    const delta = st - lastScrollTopRef.current;
+    lastScrollTopRef.current = st;
+    if (Date.now() - lastCollapseToggleAtRef.current < 260) return;
+    if (st <= 4) {
+      setCollapsedSafe(false);
+    } else if (delta > 10 && st > 18) {
+      setCollapsedSafe(true);
+    } else if (delta < -14) {
+      setCollapsedSafe(false);
+    }
+  }, [isMobile, setCollapsedSafe]);
+
+  const handleTouchStart = useCallback((e: React.TouchEvent<HTMLDivElement>) => {
+    if (!isMobile) return;
+    touchStartYRef.current = e.touches[0]?.clientY ?? null;
+  }, [isMobile]);
+
+  const handleTouchMove = useCallback((e: React.TouchEvent<HTMLDivElement>) => {
+    if (!isMobile || touchStartYRef.current === null) return;
+    const currentY = e.touches[0]?.clientY;
+    if (typeof currentY !== 'number') return;
+    const dy = touchStartYRef.current - currentY; // > 0 means finger swiping up (scrolling down)
+    if (Date.now() - lastCollapseToggleAtRef.current < 260) return;
+    if (dy > 26 && !topCollapsed) {
+      setCollapsedSafe(true);
+      touchStartYRef.current = currentY;
+    } else if (dy < -30 && topCollapsed && e.currentTarget.scrollTop <= 12) {
+      setCollapsedSafe(false);
+      touchStartYRef.current = currentY;
+    }
+  }, [isMobile, topCollapsed, setCollapsedSafe]);
+
+  const handleTouchEnd = useCallback(() => {
+    touchStartYRef.current = null;
+  }, []);
 
   useEffect(() => {
     if (!ctxMenu) return;
@@ -358,24 +455,177 @@ export const ResourceVaultPane: React.FC<Props> = ({
     }
   };
 
-  const handleMoveOrRename = async (item: CloudStorageFile) => {
+  const handleRenameOnly = async (item: CloudStorageFile) => {
     const next = await dialog.prompt({
-      title: item.is_dir ? tx('重命名或移动文件夹', 'Rename or Move Folder') : tx('重命名或移动文件', 'Rename or Move File'),
-      message: tx('当前路径：{{path}}\n可输入新文件名或跨目录路径：', 'Current path: {{path}}\nEnter new filename or path:', { path: `${item.scope}/${item.rel_path}` }),
-      defaultValue: item.rel_path,
+      title: item.is_dir ? tx('重命名文件夹', 'Rename Folder') : tx('重命名文件', 'Rename File'),
+      message: tx('当前所在目录：/{{scope}}{{dir}}\n仅修改名称，如需调整位置请使用菜单中的「移动到...」。', 'Location: /{{scope}}{{dir}}\nName only. Use "Move to..." to change folder.', {
+        scope: item.scope,
+        dir: item.dir ? `/${item.dir}` : '',
+      }),
+      defaultValue: item.name,
+      placeholder: item.name,
+      confirmText: tx('重命名', 'Rename'),
     });
-    if (!next || !next.trim() || next.trim() === item.rel_path) return;
-    const runMove = async () => {
-      const ov = await api.moveCloudStorageFile(item.scope, item.rel_path, next.trim(), item.scope);
+    if (next === null) return;
+    const trimmed = next.trim();
+    if (!trimmed || trimmed === item.name) return;
+    if (trimmed.includes('/') || trimmed.includes('\\') || trimmed === '.' || trimmed === '..') {
+      dialog.toast(tx('重命名只能修改名称，不能包含路径分隔符（请使用「移动到...」）', 'Rename cannot contain path separators. Use "Move to..." instead.'), 'error');
+      return;
+    }
+    const targetRel = item.dir ? `${item.dir}/${trimmed}` : trimmed;
+    const oldKey = `${item.scope}:${item.rel_path}`;
+    const newKey = `${item.scope}:${targetRel}`;
+    const runRename = async () => {
+      const ov = await api.moveCloudStorageFile(item.scope, item.rel_path, targetRel, item.scope, true);
       applyOverview(ov);
-      dialog.toast(tx('路径已更新', 'Path updated'), 'success');
+      setSelectedKeys((prev) => {
+        if (!prev.has(oldKey)) return prev;
+        const n = new Set(prev);
+        n.delete(oldKey);
+        n.add(newKey);
+        return n;
+      });
+      dialog.toast(tx('已重命名为「{{name}}」', 'Renamed to "{{name}}"', { name: trimmed }), 'success');
     };
     try {
-      await runMove();
+      await runRename();
     } catch (e: any) {
-      if (!handleVaultLockError(e, item, runMove)) {
-        dialog.toast(e?.message || tx('重命名或移动失败', 'Rename or move failed'), 'error');
+      if (!handleVaultLockError(e, item, runRename)) {
+        dialog.toast(e?.message || tx('重命名失败', 'Rename failed'), 'error');
       }
+    }
+  };
+
+  const openMoveModal = (targets: CloudStorageFile[]) => {
+    if (!targets.length) return;
+    const first = targets[0];
+    setMoveModal({
+      items: targets,
+      destScope: first.scope,
+      destDir: targets.length === 1 ? (first.dir || '') : currentDir,
+      moving: false,
+    });
+  };
+
+  const isInvalidMoveTarget = (
+    items: CloudStorageFile[],
+    destScope: 'uploads' | 'artifacts',
+    destDir: string,
+  ): 'self_or_child' | 'same_dir' | null => {
+    for (const it of items) {
+      if (it.is_dir && it.scope === destScope && (destDir === it.rel_path || destDir.startsWith(`${it.rel_path}/`))) {
+        return 'self_or_child';
+      }
+    }
+    if (items.length === 1 && items[0].scope === destScope && (items[0].dir || '') === destDir) {
+      return 'same_dir';
+    }
+    return null;
+  };
+
+  const handleCreateDirInMoveModal = async () => {
+    if (!moveModal || moveModal.moving) return;
+    if (isInvalidMoveTarget(moveModal.items, moveModal.destScope, moveModal.destDir) === 'self_or_child') {
+      dialog.toast(tx('请先选择一个有效的父目录', 'Select a valid parent folder first'), 'warn');
+      return;
+    }
+    const name = await dialog.prompt({
+      title: tx('在 /{{scope}}{{dir}} 新建文件夹', 'New Folder in /{{scope}}{{dir}}', {
+        scope: moveModal.destScope,
+        dir: moveModal.destDir ? '/' + moveModal.destDir : '',
+      }),
+      message: tx('创建后将自动选中为移动目标：', 'The created folder will be selected automatically:'),
+      placeholder: tx('例如：归档资料', 'e.g., Archive'),
+      confirmText: tx('创建', 'Create'),
+    });
+    const trimmed = (name || '').trim();
+    if (!trimmed) return;
+    if (trimmed.includes('/') || trimmed.includes('\\') || trimmed === '.' || trimmed === '..') {
+      dialog.toast(tx('文件夹名称不能包含路径分隔符', 'Folder name cannot contain path separators'), 'error');
+      return;
+    }
+    const newRel = moveModal.destDir ? `${moveModal.destDir}/${trimmed}` : trimmed;
+    try {
+      const ov = await api.createCloudStorageDir(moveModal.destScope, newRel);
+      applyOverview(ov);
+      setMoveModal((prev) => (prev ? { ...prev, destDir: newRel } : prev));
+      dialog.toast(tx('已创建并选中「{{name}}」', 'Created and selected "{{name}}"', { name: trimmed }), 'success');
+    } catch (e: any) {
+      if (!handleVaultLockError(e, null, async () => {
+        const ov2 = await api.createCloudStorageDir(moveModal.destScope, newRel);
+        applyOverview(ov2);
+        setMoveModal((prev) => (prev ? { ...prev, destDir: newRel } : prev));
+      })) {
+        dialog.toast(e?.message || tx('创建文件夹失败', 'Failed to create folder'), 'error');
+      }
+    }
+  };
+
+  const handleConfirmMove = async () => {
+    if (!moveModal || moveModal.moving) return;
+    const { items, destScope, destDir } = moveModal;
+    const invalid = isInvalidMoveTarget(items, destScope, destDir);
+    if (invalid) {
+      dialog.toast(
+        invalid === 'self_or_child'
+          ? tx('不能将文件夹移动到自身或其子目录下', 'Cannot move a folder into itself or a subfolder')
+          : tx('文件已在当前目录中，请选择其他目标目录', 'Item is already in this folder'),
+        'warn',
+      );
+      return;
+    }
+    setMoveModal((prev) => (prev ? { ...prev, moving: true } : prev));
+    let movedOk = 0;
+    let skipped = 0;
+    let failed = 0;
+    let firstErr = '';
+    let lastOv: CloudStorageOverview | null = null;
+    for (const item of items) {
+      const destRel = destDir ? `${destDir}/${item.name}` : item.name;
+      if (item.scope === destScope && item.rel_path === destRel) {
+        skipped += 1;
+        continue;
+      }
+      try {
+        lastOv = await api.moveCloudStorageFile(item.scope, item.rel_path, destRel, destScope, false);
+        movedOk += 1;
+      } catch (e: any) {
+        if (items.length === 1 && handleVaultLockError(e, item, () => handleConfirmMove())) {
+          setMoveModal(null);
+          return;
+        }
+        failed += 1;
+        if (!firstErr) firstErr = e?.message || tx('移动失败', 'Move failed');
+      }
+    }
+    if (lastOv) applyOverview(lastOv);
+    setMoveModal(null);
+    if (movedOk > 0) {
+      setSelectedKeys(new Set());
+      setMultiSelectMode(false);
+      lastSelectedKeyRef.current = null;
+    }
+    if (failed === 0 && movedOk > 0) {
+      dialog.toast(
+        skipped > 0
+          ? tx('已移动 {{ok}} 项（跳过 {{skip}} 项同位置文件）', 'Moved {{ok}} item(s) ({{skip}} skipped)', { ok: movedOk, skip: skipped })
+          : tx('已移动 {{ok}} 项至 /{{scope}}{{dir}}', 'Moved {{ok}} item(s) to /{{scope}}{{dir}}', {
+              ok: movedOk,
+              scope: destScope,
+              dir: destDir ? `/${destDir}` : '',
+            }),
+        'success',
+      );
+    } else if (movedOk > 0 && failed > 0) {
+      dialog.toast(
+        tx('已移动 {{ok}} 项，{{fail}} 项失败：{{err}}', 'Moved {{ok}}, {{fail}} failed: {{err}}', { ok: movedOk, fail: failed, err: firstErr }),
+        'warn',
+      );
+    } else if (failed > 0) {
+      dialog.toast(firstErr || tx('移动失败', 'Move failed'), 'error');
+    } else {
+      dialog.toast(tx('所选文件均已在目标目录中', 'Selected items are already in target folder'), 'info');
     }
   };
 
@@ -404,9 +654,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
   };
 
   const handleBatchDeleteSelected = async () => {
-    const keys = Array.from(selectedKeys);
-    if (keys.length === 0) return;
-    const targets = scopeFiles.filter((f) => keys.includes(`${f.scope}:${f.rel_path}`));
+    const targets = selectedItems;
     if (targets.length === 0) return;
     const ok = await dialog.confirm({
       title: tx('批量删除 {{count}} 项资源', 'Delete {{count}} Selected Items', { count: targets.length }),
@@ -415,17 +663,30 @@ export const ResourceVaultPane: React.FC<Props> = ({
       danger: true,
     });
     if (!ok) return;
+    let deletedOk = 0;
+    let failed = 0;
+    let firstErr = '';
     let lastOv: CloudStorageOverview | null = null;
     for (const item of targets) {
       try {
         lastOv = await api.deleteCloudStorageFile(item.scope, item.rel_path);
-      } catch {
-        // continue deleting rest
+        deletedOk += 1;
+      } catch (e: any) {
+        failed += 1;
+        if (!firstErr) firstErr = e?.message || tx('删除失败', 'Delete failed');
       }
     }
     if (lastOv) applyOverview(lastOv);
     setSelectedKeys(new Set());
-    dialog.toast(tx('已清理所选资源', 'Deleted selected items'), 'success');
+    setMultiSelectMode(false);
+    lastSelectedKeyRef.current = null;
+    if (failed === 0) {
+      dialog.toast(tx('已删除 {{ok}} 项资源', 'Deleted {{ok}} item(s)', { ok: deletedOk }), 'success');
+    } else if (deletedOk > 0) {
+      dialog.toast(tx('已删除 {{ok}} 项，{{fail}} 项失败：{{err}}', 'Deleted {{ok}}, {{fail}} failed: {{err}}', { ok: deletedOk, fail: failed, err: firstErr }), 'warn');
+    } else {
+      dialog.toast(firstErr || tx('删除失败', 'Delete failed'), 'error');
+    }
   };
 
   const handleClearScope = async (scope: 'uploads' | 'artifacts') => {
@@ -578,6 +839,59 @@ export const ResourceVaultPane: React.FC<Props> = ({
     });
   }, [overview?.files, fileScope, currentDir, searchQuery, typeFilter, sortBy]);
 
+  const allDirsForScope = useMemo(() => {
+    const targetScope = moveModal?.destScope || fileScope;
+    return (overview?.files || [])
+      .filter((f) => f.scope === targetScope && f.is_dir)
+      .sort((a, b) => a.rel_path.localeCompare(b.rel_path, lang === 'en' ? 'en' : 'zh-CN'));
+  }, [overview?.files, moveModal?.destScope, fileScope, lang]);
+
+  const selectedItems = useMemo(() => {
+    if (selectedKeys.size === 0) return [];
+    return scopeFiles.filter((f) => selectedKeys.has(`${f.scope}:${f.rel_path}`));
+  }, [scopeFiles, selectedKeys]);
+
+  const toggleSelectItem = (key: string, shiftKey = false) => {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      if (shiftKey && lastSelectedKeyRef.current) {
+        const keys = scopeFiles.map((f) => `${f.scope}:${f.rel_path}`);
+        const a = keys.indexOf(lastSelectedKeyRef.current);
+        const b = keys.indexOf(key);
+        if (a >= 0 && b >= 0) {
+          const [start, end] = a <= b ? [a, b] : [b, a];
+          for (let i = start; i <= end; i++) {
+            next.add(keys[i]);
+          }
+          return next;
+        }
+      }
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+    lastSelectedKeyRef.current = key;
+  };
+
+  const allVisibleSelected = scopeFiles.length > 0 && scopeFiles.every((f) => selectedKeys.has(`${f.scope}:${f.rel_path}`));
+  const toggleSelectAllVisible = () => {
+    if (allVisibleSelected) {
+      setSelectedKeys(new Set());
+    } else {
+      setSelectedKeys(new Set(scopeFiles.map((f) => `${f.scope}:${f.rel_path}`)));
+    }
+  };
+  const invertSelectionVisible = () => {
+    setSelectedKeys((prev) => {
+      const next = new Set<string>();
+      for (const f of scopeFiles) {
+        const k = `${f.scope}:${f.rel_path}`;
+        if (!prev.has(k)) next.add(k);
+      }
+      return next;
+    });
+  };
+
   const filteredDocs = useMemo(() => {
     const list = overview?.docs || [];
     const q = searchQuery.trim().toLowerCase();
@@ -610,114 +924,133 @@ export const ResourceVaultPane: React.FC<Props> = ({
   const breadcrumbs = currentDir ? currentDir.split('/').filter(Boolean) : [];
   const hasScopeFiles = (overview?.files || []).some((f) => f.scope === fileScope);
 
+  const isMobileCollapsed = isMobile && topCollapsed;
+
   return (
-    <div className="resource-vault-pane">
-      {/* Top Storage & Account Quota Header */}
-      <div className="vault-header-card">
-        <div className="vault-header-top">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            {effectiveUser?.avatar_url ? (
-              <img
-                src={effectiveUser.avatar_url}
-                alt=""
-                style={{ width: 38, height: 38, borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--border)' }}
-              />
-            ) : (
-              <div className="vault-avatar-fallback">
-                {(effectiveUser?.display_name || effectiveUser?.username || 'U').slice(0, 1).toUpperCase()}
+    <div className={`resource-vault-pane ${isMobile ? 'is-mobile-vault' : ''} ${isMobileCollapsed ? 'is-mobile-top-collapsed' : ''}`}>
+      {/* Collapsible top section on mobile (everything above the search bar) */}
+      <div className={`vault-collapsible-top ${isMobileCollapsed ? 'is-collapsed' : ''}`} aria-hidden={isMobileCollapsed}>
+        <div className="vault-collapsible-inner">
+          {/* Top Storage & Account Quota Header */}
+          <div className="vault-header-card">
+            <div className="vault-header-top">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                {effectiveUser?.avatar_url ? (
+                  <img
+                    src={effectiveUser.avatar_url}
+                    alt=""
+                    style={{ width: 38, height: 38, borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--border)' }}
+                  />
+                ) : (
+                  <div className="vault-avatar-fallback">
+                    {(effectiveUser?.display_name || effectiveUser?.username || 'U').slice(0, 1).toUpperCase()}
+                  </div>
+                )}
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <strong style={{ fontSize: 15 }}>{effectiveUser?.display_name || effectiveUser?.username}</strong>
+                    {currentTier && <span className="tier-pill">{currentTier.full_name}</span>}
+                    <span className="badge mono" style={{ fontSize: 10.5 }}>ID: {effectiveUser?.id}</span>
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                    {quotaUnlimited
+                      ? tx('已用 {{used}} MB / 无限制', 'Used {{used}} MB / Unlimited', { used: formatMB(usedBytes) })
+                      : tx('已用 {{used}} MB / {{quota}} MB ({{pct}}%)', 'Used {{used}} MB / {{quota}} MB ({{pct}}%)', { used: formatMB(usedBytes), quota: formatMB(quotaBytes), pct: quotaPct })}
+                  </div>
+                </div>
               </div>
-            )}
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <strong style={{ fontSize: 15 }}>{effectiveUser?.display_name || effectiveUser?.username}</strong>
-                {currentTier && <span className="tier-pill">{currentTier.full_name}</span>}
-                <span className="badge mono" style={{ fontSize: 10.5 }}>ID: {effectiveUser?.id}</span>
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                {quotaUnlimited
-                  ? tx('已用 {{used}} MB / 无限制', 'Used {{used}} MB / Unlimited', { used: formatMB(usedBytes) })
-                  : tx('已用 {{used}} MB / {{quota}} MB ({{pct}}%)', 'Used {{used}} MB / {{quota}} MB ({{pct}}%)', { used: formatMB(usedBytes), quota: formatMB(quotaBytes), pct: quotaPct })}
+
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                {onOpenMembership && (
+                  <button type="button" className="btn btn-sm" onClick={onOpenMembership}>
+                    {tx('会员扩容', 'Upgrade')}
+                  </button>
+                )}
+                {bd && bd.version_count > 0 && (
+                  <button type="button" className="btn btn-sm" onClick={() => void handlePruneVersions()}>
+                    <History size={13} /> {tx('清理快照 ({{size}})', 'Prune Snapshots ({{size}})', { size: formatBytes(bd.versions_bytes) })}
+                  </button>
+                )}
+                <button type="button" className="btn btn-sm" disabled={loading} onClick={() => void loadStorage()}>
+                  <RefreshCw size={13} className={loading ? 'spin' : ''} /> {tx('刷新', 'Refresh')}
+                </button>
               </div>
             </div>
+
+            <div className="quota-bar-track" style={{ marginTop: 10 }}>
+              {bd ? (
+                <>
+                  <div className="quota-seg docs" style={{ width: `${(bd.docs_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={tx('知识库正文: {{size}}', 'Docs: {{size}}', { size: formatBytes(bd.docs_bytes) })} />
+                  <div className="quota-seg versions" style={{ width: `${(bd.versions_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={tx('历史快照: {{size}}', 'Snapshots: {{size}}', { size: formatBytes(bd.versions_bytes) })} />
+                  <div className="quota-seg uploads" style={{ width: `${(bd.uploads_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={tx('上传资源: {{size}}', 'Uploads: {{size}}', { size: formatBytes(bd.uploads_bytes) })} />
+                  <div className="quota-seg artifacts" style={{ width: `${(bd.artifacts_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={tx('导出产物: {{size}}', 'Artifacts: {{size}}', { size: formatBytes(bd.artifacts_bytes) })} />
+                  <div className="quota-seg books" style={{ width: `${(bd.books_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={tx('书籍信息: {{size}}', 'Books: {{size}}', { size: formatBytes(bd.books_bytes) })} />
+                </>
+              ) : (
+                <div style={{ width: `${quotaPct}%`, height: '100%', background: 'var(--accent)' }} />
+              )}
+            </div>
+
+            {bd && (
+              <div className="quota-breakdown-grid" style={{ marginTop: 8 }}>
+                <span className="quota-pill"><i className="dot uploads" />uploads {bd.upload_count} {tx('项', 'items')} ({formatBytes(bd.uploads_bytes)})</span>
+                <span className="quota-pill"><i className="dot artifacts" />artifacts {bd.artifact_count} {tx('项', 'items')} ({formatBytes(bd.artifacts_bytes)})</span>
+                <span className="quota-pill"><i className="dot docs" />{tx('知识库', 'Library')} {bd.doc_count} {tx('篇', 'docs')} ({formatBytes(bd.docs_bytes)})</span>
+                <span className="quota-pill"><i className="dot versions" />{tx('历史快照', 'Snapshots')} {bd.version_count} {tx('份', 'vers')} ({formatBytes(bd.versions_bytes)})</span>
+              </div>
+            )}
           </div>
 
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-            {onOpenMembership && (
-              <button type="button" className="btn btn-sm" onClick={onOpenMembership}>
-                {tx('会员扩容', 'Upgrade')}
-              </button>
-            )}
-            {bd && bd.version_count > 0 && (
-              <button type="button" className="btn btn-sm" onClick={() => void handlePruneVersions()}>
-                <History size={13} /> {tx('清理快照 ({{size}})', 'Prune Snapshots ({{size}})', { size: formatBytes(bd.versions_bytes) })}
-              </button>
-            )}
-            <button type="button" className="btn btn-sm" disabled={loading} onClick={() => void loadStorage()}>
-              <RefreshCw size={13} className={loading ? 'spin' : ''} /> {tx('刷新', 'Refresh')}
+          {/* Scope Tabs */}
+          <div className="vault-scope-tabs">
+            <button
+              type="button"
+              className={`btn btn-sm ${section === 'files' && fileScope === 'uploads' ? 'btn-primary' : ''}`}
+              onClick={() => {
+                setSection('files');
+                setFileScope('uploads');
+                setCurrentDir('');
+              }}
+            >
+              <Folder size={13} /> {tx('上传文件 (uploads)', 'Uploads')}
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${section === 'files' && fileScope === 'artifacts' ? 'btn-primary' : ''}`}
+              onClick={() => {
+                setSection('files');
+                setFileScope('artifacts');
+                setCurrentDir('');
+              }}
+            >
+              <Archive size={13} /> {tx('生成产物 (artifacts)', 'Artifacts')}
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${section === 'kb' ? 'btn-primary' : ''}`}
+              onClick={() => setSection('kb')}
+            >
+              <BookOpen size={13} /> {tx('知识库目录', 'Library Tree')} ({overview?.docs.length ?? 0})
             </button>
           </div>
         </div>
-
-        <div className="quota-bar-track" style={{ marginTop: 10 }}>
-          {bd ? (
-            <>
-              <div className="quota-seg docs" style={{ width: `${(bd.docs_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={tx('知识库正文: {{size}}', 'Docs: {{size}}', { size: formatBytes(bd.docs_bytes) })} />
-              <div className="quota-seg versions" style={{ width: `${(bd.versions_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={tx('历史快照: {{size}}', 'Snapshots: {{size}}', { size: formatBytes(bd.versions_bytes) })} />
-              <div className="quota-seg uploads" style={{ width: `${(bd.uploads_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={tx('上传资源: {{size}}', 'Uploads: {{size}}', { size: formatBytes(bd.uploads_bytes) })} />
-              <div className="quota-seg artifacts" style={{ width: `${(bd.artifacts_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={tx('导出产物: {{size}}', 'Artifacts: {{size}}', { size: formatBytes(bd.artifacts_bytes) })} />
-              <div className="quota-seg books" style={{ width: `${(bd.books_bytes / Math.max(1, quotaBytes)) * 100}%` }} title={tx('书籍信息: {{size}}', 'Books: {{size}}', { size: formatBytes(bd.books_bytes) })} />
-            </>
-          ) : (
-            <div style={{ width: `${quotaPct}%`, height: '100%', background: 'var(--accent)' }} />
-          )}
-        </div>
-
-        {bd && (
-          <div className="quota-breakdown-grid" style={{ marginTop: 8 }}>
-            <span className="quota-pill"><i className="dot uploads" />uploads {bd.upload_count} {tx('项', 'items')} ({formatBytes(bd.uploads_bytes)})</span>
-            <span className="quota-pill"><i className="dot artifacts" />artifacts {bd.artifact_count} {tx('项', 'items')} ({formatBytes(bd.artifacts_bytes)})</span>
-            <span className="quota-pill"><i className="dot docs" />{tx('知识库', 'Library')} {bd.doc_count} {tx('篇', 'docs')} ({formatBytes(bd.docs_bytes)})</span>
-            <span className="quota-pill"><i className="dot versions" />{tx('历史快照', 'Snapshots')} {bd.version_count} {tx('份', 'vers')} ({formatBytes(bd.versions_bytes)})</span>
-          </div>
-        )}
       </div>
 
-      {/* Controls Bar */}
-      <div className="vault-toolbar">
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className={`btn btn-sm ${section === 'files' && fileScope === 'uploads' ? 'btn-primary' : ''}`}
-            onClick={() => {
-              setSection('files');
-              setFileScope('uploads');
-              setCurrentDir('');
-            }}
-          >
-            <Folder size={13} /> {tx('上传文件 (uploads)', 'Uploads')}
-          </button>
-          <button
-            type="button"
-            className={`btn btn-sm ${section === 'files' && fileScope === 'artifacts' ? 'btn-primary' : ''}`}
-            onClick={() => {
-              setSection('files');
-              setFileScope('artifacts');
-              setCurrentDir('');
-            }}
-          >
-            <Archive size={13} /> {tx('生成产物 (artifacts)', 'Artifacts')}
-          </button>
-          <button
-            type="button"
-            className={`btn btn-sm ${section === 'kb' ? 'btn-primary' : ''}`}
-            onClick={() => setSection('kb')}
-          >
-            <BookOpen size={13} /> {tx('知识库目录', 'Library Tree')} ({overview?.docs.length ?? 0})
-          </button>
-        </div>
-
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', flex: 1, justifyContent: 'flex-end' }}>
-          <div style={{ position: 'relative', minWidth: 160, maxWidth: 240, flex: '1 1 160px' }}>
+      {/* Pinned Search & Controls Bar */}
+      <div className="vault-toolbar vault-search-toolbar">
+        <div className="vault-search-row">
+          {isMobileCollapsed && (
+            <button
+              type="button"
+              className="btn btn-sm vault-expand-top-btn"
+              onClick={() => setCollapsedSafe(false)}
+              title={tx('展开存储概览与分类', 'Show storage & tabs')}
+              aria-label={tx('展开存储概览与分类', 'Show storage & tabs')}
+            >
+              <ChevronDown size={14} />
+            </button>
+          )}
+          <div className="vault-search-input-wrap">
             <Search size={13} style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-faint)' }} />
             <input
               className="input"
@@ -727,71 +1060,127 @@ export const ResourceVaultPane: React.FC<Props> = ({
               placeholder={section === 'files' ? tx('搜索文件名或路径...', 'Search filename or path...') : tx('搜索书名、标题或路径...', 'Search book, title, or path...')}
             />
           </div>
-
-          {section === 'files' && (
-            <>
-              <CustomSelect
-                className="select"
-                style={{ width: 'auto', fontSize: 12, padding: '5px 8px' }}
-                sheetTitle={tx('筛选文件类型', 'Filter File Type')}
-                value={typeFilter}
-                onChange={(e) => setTypeFilter(e.target.value as FileTypeFilter)}
-              >
-                <option value="all">{tx('全部类型', 'All Types')}</option>
-                <option value="docs">{tx('PDF / 文档 / 代码', 'PDF / Docs / Code')}</option>
-                <option value="images">{tx('图片图表', 'Images & Charts')}</option>
-                <option value="media">{tx('音频 / 视频', 'Audio / Video')}</option>
-                <option value="other">{tx('其他文件', 'Other')}</option>
-              </CustomSelect>
-              <CustomSelect
-                className="select"
-                style={{ width: 'auto', fontSize: 12, padding: '5px 8px' }}
-                sheetTitle={tx('排序方式', 'Sort By')}
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as 'time' | 'name' | 'size')}
-              >
-                <option value="time">{tx('最新修改', 'Modified')}</option>
-                <option value="name">{tx('名称排序', 'Name')}</option>
-                <option value="size">{tx('文件大小', 'Size')}</option>
-              </CustomSelect>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => setViewLayout((v) => (v === 'list' ? 'grid' : 'list'))}
-                title={viewLayout === 'list' ? tx('切换图标网格', 'Switch to Grid') : tx('切换详细列表', 'Switch to List')}
-              >
-                {viewLayout === 'list' ? <LayoutGrid size={13} /> : <ListIcon size={13} />}
-              </button>
-              <button type="button" className="btn btn-sm" onClick={() => void handleCreateDir()}>
-                <FolderPlus size={13} /> {tx('新建文件夹', 'New Folder')}
-              </button>
-              <button type="button" className="btn btn-sm btn-primary" onClick={() => uploadInputRef.current?.click()}>
-                <Upload size={13} /> {tx('上传文件', 'Upload')}
-              </button>
-              {selectedKeys.size > 0 && (
-                <button type="button" className="btn btn-sm btn-danger" onClick={() => void handleBatchDeleteSelected()}>
-                  <Trash2 size={13} /> {tx('删除已选 ({{count}})', 'Delete ({{count}})', { count: selectedKeys.size })}
-                </button>
-              )}
-              <button
-                type="button"
-                className="btn btn-sm btn-danger"
-                disabled={!hasScopeFiles}
-                onClick={() => void handleClearScope(fileScope)}
-              >
-                <Trash2 size={13} /> {tx('清空目录', 'Clear')}
-              </button>
-              <input
-                ref={uploadInputRef}
-                type="file"
-                multiple
-                style={{ display: 'none' }}
-                onChange={(e) => void handleUploadFiles(e.target.files)}
-              />
-            </>
-          )}
         </div>
+
+        {section === 'files' && (
+          <div className="vault-actions-row">
+            <CustomSelect
+              className="select"
+              style={{ width: 'auto', fontSize: 12, padding: '5px 8px' }}
+              sheetTitle={tx('筛选文件类型', 'Filter File Type')}
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value as FileTypeFilter)}
+            >
+              <option value="all">{tx('全部类型', 'All Types')}</option>
+              <option value="docs">{tx('PDF / 文档 / 代码', 'PDF / Docs / Code')}</option>
+              <option value="images">{tx('图片图表', 'Images & Charts')}</option>
+              <option value="media">{tx('音频 / 视频', 'Audio / Video')}</option>
+              <option value="other">{tx('其他文件', 'Other')}</option>
+            </CustomSelect>
+            <CustomSelect
+              className="select"
+              style={{ width: 'auto', fontSize: 12, padding: '5px 8px' }}
+              sheetTitle={tx('排序方式', 'Sort By')}
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as 'time' | 'name' | 'size')}
+            >
+              <option value="time">{tx('最新修改', 'Modified')}</option>
+              <option value="name">{tx('名称排序', 'Name')}</option>
+              <option value="size">{tx('文件大小', 'Size')}</option>
+            </CustomSelect>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setViewLayout((v) => (v === 'list' ? 'grid' : 'list'))}
+              title={viewLayout === 'list' ? tx('切换图标网格', 'Switch to Grid') : tx('切换详细列表', 'Switch to List')}
+            >
+              {viewLayout === 'list' ? <LayoutGrid size={13} /> : <ListIcon size={13} />}
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${multiSelectMode || selectedKeys.size > 0 ? 'btn-primary' : ''}`}
+              onClick={() => {
+                if (multiSelectMode || selectedKeys.size > 0) {
+                  setMultiSelectMode(false);
+                  setSelectedKeys(new Set());
+                  lastSelectedKeyRef.current = null;
+                } else {
+                  setMultiSelectMode(true);
+                }
+              }}
+            >
+              <CheckSquare size={13} /> {tx('多选', 'Select')}
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => void handleCreateDir()}>
+              <FolderPlus size={13} /> {tx('新建文件夹', 'New Folder')}
+            </button>
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => uploadInputRef.current?.click()}>
+              <Upload size={13} /> {tx('上传文件', 'Upload')}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-danger"
+              disabled={!hasScopeFiles}
+              onClick={() => void handleClearScope(fileScope)}
+            >
+              <Trash2 size={13} /> {tx('清空目录', 'Clear')}
+            </button>
+            <input
+              ref={uploadInputRef}
+              type="file"
+              multiple
+              style={{ display: 'none' }}
+              onChange={(e) => void handleUploadFiles(e.target.files)}
+            />
+          </div>
+        )}
       </div>
+
+      {/* Multi-select Bulk Action Bar */}
+      {section === 'files' && (multiSelectMode || selectedKeys.size > 0) && (
+        <div className="vault-selection-bar">
+          <div className="vault-selection-left">
+            <span className="vault-selection-count">
+              {tx('已选 {{count}} 项', '{{count}} selected', { count: selectedItems.length })}
+            </span>
+            <button type="button" className="btn btn-sm" onClick={toggleSelectAllVisible} disabled={scopeFiles.length === 0}>
+              {allVisibleSelected ? tx('取消全选', 'Deselect All') : tx('全选', 'Select All')}
+            </button>
+            <button type="button" className="btn btn-sm" onClick={invertSelectionVisible} disabled={scopeFiles.length === 0}>
+              {tx('反选', 'Invert')}
+            </button>
+          </div>
+          <div className="vault-selection-right">
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              disabled={selectedItems.length === 0}
+              onClick={() => openMoveModal(selectedItems)}
+            >
+              <FolderInput size={13} /> {tx('移动', 'Move')}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-danger"
+              disabled={selectedItems.length === 0}
+              onClick={() => void handleBatchDeleteSelected()}
+            >
+              <Trash2 size={13} /> {tx('删除', 'Delete')}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                setSelectedKeys(new Set());
+                setMultiSelectMode(false);
+                lastSelectedKeyRef.current = null;
+              }}
+            >
+              <X size={13} /> {tx('完成', 'Done')}
+            </button>
+          </div>
+        </div>
+      )}
 
       {err && <div style={{ color: 'var(--danger)', fontSize: 12.5 }}>{err}</div>}
 
@@ -854,7 +1243,13 @@ export const ResourceVaultPane: React.FC<Props> = ({
               <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{tx('拖拽任意非 Markdown 资料（PDF、Word、Excel、音视频、图片）到此处或点击上传', 'Drop PDF, Office docs, media, or images here, or click to upload')}</div>
             </div>
           ) : viewLayout === 'grid' ? (
-            <div className="vault-grid">
+            <div
+              className="vault-grid"
+              onScroll={handleListScroll}
+              onTouchStart={handleTouchStart}
+              onTouchMove={handleTouchMove}
+              onTouchEnd={handleTouchEnd}
+            >
               {scopeFiles.map((item) => {
                 const key = `${item.scope}:${item.rel_path}`;
                 const checked = selectedKeys.has(key);
@@ -864,22 +1259,23 @@ export const ResourceVaultPane: React.FC<Props> = ({
                   <div
                     key={key}
                     className={`vault-grid-card ${checked ? 'is-selected' : ''}`}
-                    onClick={() => openPreviewItem(item)}
+                    onClick={(e) => {
+                      if (multiSelectMode || e.shiftKey) {
+                        toggleSelectItem(key, e.shiftKey);
+                      } else {
+                        openPreviewItem(item);
+                      }
+                    }}
                     onContextMenu={(e) => openFileMenuAt(e, item)}
                   >
                     <div className="vault-grid-top">
                       <button
                         type="button"
                         className="btn btn-icon"
-                        style={{ width: 24, height: 24 }}
+                        style={{ width: 26, height: 26 }}
                         onClick={(e) => {
                           e.stopPropagation();
-                          setSelectedKeys((prev) => {
-                            const next = new Set(prev);
-                            if (next.has(key)) next.delete(key);
-                            else next.add(key);
-                            return next;
-                          });
+                          toggleSelectItem(key, e.shiftKey);
                         }}
                       >
                         {checked ? <CheckSquare size={14} color="var(--accent)" /> : <Square size={14} />}
@@ -887,7 +1283,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
                       <button
                         type="button"
                         className="btn btn-icon"
-                        style={{ width: 24, height: 24 }}
+                        style={{ width: 26, height: 26 }}
                         onClick={(e) => openFileMenuAt(e, item)}
                         title={tx('更多操作', 'More Actions')}
                       >
@@ -919,7 +1315,13 @@ export const ResourceVaultPane: React.FC<Props> = ({
               })}
             </div>
           ) : (
-            <div className="vault-list-scroll">
+            <div
+              className="vault-list-scroll"
+              onScroll={handleListScroll}
+              onTouchStart={handleTouchStart}
+              onTouchMove={handleTouchMove}
+              onTouchEnd={handleTouchEnd}
+            >
               {scopeFiles.map((item) => {
                 const key = `${item.scope}:${item.rel_path}`;
                 const checked = selectedKeys.has(key);
@@ -932,21 +1334,20 @@ export const ResourceVaultPane: React.FC<Props> = ({
                     <button
                       type="button"
                       className="btn btn-icon"
-                      style={{ width: 26, height: 26, flexShrink: 0 }}
-                      onClick={() =>
-                        setSelectedKeys((prev) => {
-                          const next = new Set(prev);
-                          if (next.has(key)) next.delete(key);
-                          else next.add(key);
-                          return next;
-                        })
-                      }
+                      style={{ width: 28, height: 28, flexShrink: 0 }}
+                      onClick={(e) => toggleSelectItem(key, e.shiftKey)}
                     >
-                      {checked ? <CheckSquare size={14} color="var(--accent)" /> : <Square size={14} />}
+                      {checked ? <CheckSquare size={15} color="var(--accent)" /> : <Square size={15} />}
                     </button>
                     <div
                       style={{ minWidth: 0, flex: 1, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 10 }}
-                      onClick={() => openPreviewItem(item)}
+                      onClick={(e) => {
+                        if (multiSelectMode || e.shiftKey) {
+                          toggleSelectItem(key, e.shiftKey);
+                        } else {
+                          openPreviewItem(item);
+                        }
+                      }}
                     >
                       {renderFileGlyph(item, 18)}
                       <div style={{ minWidth: 0, flex: 1 }}>
@@ -1046,7 +1447,13 @@ export const ResourceVaultPane: React.FC<Props> = ({
             </form>
           )}
 
-          <div className="vault-list-scroll">
+          <div
+            className="vault-list-scroll"
+            onScroll={handleListScroll}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+          >
             {(overview?.books || []).map((b) => {
               const bDocs = filteredDocs.filter((d) => d.book_id === b.id);
               if (searchQuery.trim() && bDocs.length === 0 && !b.title.toLowerCase().includes(searchQuery.trim().toLowerCase())) {
@@ -1287,28 +1694,65 @@ export const ResourceVaultPane: React.FC<Props> = ({
                 </button>
               )}
               <div className="doc-ctx-sep" />
-              <button
-                type="button"
-                className="doc-ctx-item"
-                onClick={() => {
-                  const target = ctxMenu.item!;
-                  setCtxMenu(null);
-                  void handleMoveOrRename(target);
-                }}
-              >
-                <span className="doc-ctx-item-left"><Edit3 size={13} /> {tx('重命名 / 移动', 'Rename / Move')}</span>
-              </button>
-              <button
-                type="button"
-                className="doc-ctx-item danger"
-                onClick={() => {
-                  const target = ctxMenu.item!;
-                  setCtxMenu(null);
-                  void handleDeleteFile(target);
-                }}
-              >
-                <span className="doc-ctx-item-left"><Trash2 size={13} /> {tx('删除', 'Delete')}</span>
-              </button>
+              {(() => {
+                const target = ctxMenu.item!;
+                const targetKey = `${target.scope}:${target.rel_path}`;
+                const isSelected = selectedKeys.has(targetKey);
+                const moveTargets = isSelected && selectedItems.length > 1 ? selectedItems : [target];
+                return (
+                  <>
+                    <button
+                      type="button"
+                      className="doc-ctx-item"
+                      onClick={() => {
+                        setCtxMenu(null);
+                        setMultiSelectMode(true);
+                        toggleSelectItem(targetKey, false);
+                      }}
+                    >
+                      <span className="doc-ctx-item-left">
+                        {isSelected ? <Square size={13} /> : <CheckSquare size={13} />}
+                        {isSelected ? tx('取消选中此项', 'Deselect Item') : tx('多选此项', 'Select Item')}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="doc-ctx-item"
+                      onClick={() => {
+                        setCtxMenu(null);
+                        openMoveModal(moveTargets);
+                      }}
+                    >
+                      <span className="doc-ctx-item-left">
+                        <FolderInput size={13} />
+                        {moveTargets.length > 1
+                          ? tx('移动已选 ({{count}} 项)...', 'Move Selected ({{count}})...', { count: moveTargets.length })
+                          : tx('移动到...', 'Move to...')}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="doc-ctx-item"
+                      onClick={() => {
+                        setCtxMenu(null);
+                        void handleRenameOnly(target);
+                      }}
+                    >
+                      <span className="doc-ctx-item-left"><Edit3 size={13} /> {tx('重命名', 'Rename')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="doc-ctx-item danger"
+                      onClick={() => {
+                        setCtxMenu(null);
+                        void handleDeleteFile(target);
+                      }}
+                    >
+                      <span className="doc-ctx-item-left"><Trash2 size={13} /> {tx('删除', 'Delete')}</span>
+                    </button>
+                  </>
+                );
+              })()}
             </>
           ) : (
             <>
@@ -1357,6 +1801,141 @@ export const ResourceVaultPane: React.FC<Props> = ({
               </button>
             </>
           )}
+        </div>
+      )}
+
+      {/* Move Folder Picker Modal */}
+      {moveModal && (
+        <div
+          className="modal-backdrop"
+          style={{ zIndex: 1350 }}
+          onClick={() => {
+            if (!moveModal.moving) setMoveModal(null);
+          }}
+        >
+          <div className="modal-card vault-move-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="vault-move-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                <FolderInput size={17} color="var(--accent)" />
+                <strong style={{ fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {moveModal.items.length === 1
+                    ? tx('移动「{{name}}」', 'Move "{{name}}"', { name: moveModal.items[0].name })
+                    : tx('移动 {{count}} 项资源', 'Move {{count}} Items', { count: moveModal.items.length })}
+                </strong>
+              </div>
+              <button
+                type="button"
+                className="btn btn-icon"
+                disabled={moveModal.moving}
+                onClick={() => setMoveModal(null)}
+                aria-label={tx('关闭', 'Close')}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="vault-move-scope-row">
+              <button
+                type="button"
+                className={`btn btn-sm ${moveModal.destScope === 'uploads' ? 'btn-primary' : ''}`}
+                disabled={moveModal.moving}
+                onClick={() => setMoveModal((prev) => (prev ? { ...prev, destScope: 'uploads', destDir: '' } : prev))}
+              >
+                <Folder size={13} /> {tx('上传文件 (uploads)', 'Uploads')}
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${moveModal.destScope === 'artifacts' ? 'btn-primary' : ''}`}
+                disabled={moveModal.moving}
+                onClick={() => setMoveModal((prev) => (prev ? { ...prev, destScope: 'artifacts', destDir: '' } : prev))}
+              >
+                <Archive size={13} /> {tx('生成产物 (artifacts)', 'Artifacts')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ marginLeft: 'auto' }}
+                disabled={moveModal.moving}
+                onClick={() => void handleCreateDirInMoveModal()}
+              >
+                <FolderPlus size={13} /> {tx('新建文件夹', 'New Folder')}
+              </button>
+            </div>
+
+            <div className="vault-move-tree">
+              {(() => {
+                const rootReason = isInvalidMoveTarget(moveModal.items, moveModal.destScope, '');
+                const rootSelected = moveModal.destDir === '';
+                return (
+                  <button
+                    type="button"
+                    className={`vault-move-dir-item ${rootSelected ? 'is-selected' : ''} ${rootReason === 'self_or_child' ? 'is-disabled' : ''}`}
+                    disabled={moveModal.moving || rootReason === 'self_or_child'}
+                    onClick={() => setMoveModal((prev) => (prev ? { ...prev, destDir: '' } : prev))}
+                  >
+                    <FolderOpen size={15} color={rootSelected ? 'var(--accent)' : 'var(--text-muted)'} />
+                    <span className="vault-move-dir-name mono">/{moveModal.destScope}</span>
+                    <span className="vault-move-dir-tag">
+                      {rootReason === 'same_dir' ? tx('当前位置', 'Current') : rootSelected ? <Check size={13} color="var(--accent)" /> : tx('根目录', 'Root')}
+                    </span>
+                  </button>
+                );
+              })()}
+              {allDirsForScope.map((dir) => {
+                const depth = dir.rel_path.split('/').length;
+                const invalidReason = isInvalidMoveTarget(moveModal.items, moveModal.destScope, dir.rel_path);
+                const selected = moveModal.destDir === dir.rel_path;
+                const disabled = moveModal.moving || invalidReason === 'self_or_child';
+                return (
+                  <button
+                    key={dir.rel_path}
+                    type="button"
+                    className={`vault-move-dir-item ${selected ? 'is-selected' : ''} ${disabled ? 'is-disabled' : ''}`}
+                    style={{ paddingLeft: 12 + Math.min(depth, 6) * 18 }}
+                    disabled={disabled}
+                    onClick={() => setMoveModal((prev) => (prev ? { ...prev, destDir: dir.rel_path } : prev))}
+                  >
+                    <Folder size={15} color={selected ? 'var(--accent)' : 'var(--accent)'} />
+                    <span className="vault-move-dir-name" title={dir.rel_path}>{dir.name}</span>
+                    {dir.locked && <Lock size={11} color="var(--text-muted)" />}
+                    <span className="vault-move-dir-tag">
+                      {invalidReason === 'self_or_child'
+                        ? tx('不可移入', 'Invalid')
+                        : invalidReason === 'same_dir'
+                        ? tx('当前位置', 'Current')
+                        : selected
+                        ? <Check size={13} color="var(--accent)" />
+                        : null}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="vault-move-footer">
+              <div className="vault-move-dest-preview mono">
+                {tx('目标', 'Target')}: /{moveModal.destScope}{moveModal.destDir ? `/${moveModal.destDir}` : ''}
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={moveModal.moving}
+                  onClick={() => setMoveModal(null)}
+                >
+                  {tx('取消', 'Cancel')}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  disabled={moveModal.moving || isInvalidMoveTarget(moveModal.items, moveModal.destScope, moveModal.destDir) !== null}
+                  onClick={() => void handleConfirmMove()}
+                >
+                  <FolderInput size={13} /> {moveModal.moving ? tx('移动中...', 'Moving...') : tx('移动到此处', 'Move Here')}
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

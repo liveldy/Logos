@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
@@ -232,7 +233,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.4.5"
+const CurrentAppVersion = "2.4.6"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -813,14 +814,52 @@ func (s *Server) handleStorageMove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Scope    string `json:"scope"`
-		Path     string `json:"path"`
-		NewScope string `json:"new_scope"`
-		NewPath  string `json:"new_path"`
+		Scope      string `json:"scope"`
+		Path       string `json:"path"`
+		NewScope   string `json:"new_scope"`
+		NewPath    string `json:"new_path"`
+		RenameOnly bool   `json:"rename_only"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, 400, err.Error())
 		return
+	}
+	if body.RenameOnly {
+		dstScope := strings.TrimSpace(body.NewScope)
+		if dstScope != "" && !strings.EqualFold(dstScope, strings.TrimSpace(body.Scope)) {
+			writeErr(w, 400, "重命名只能修改名称，不能跨目录移动")
+			return
+		}
+		if strings.Contains(body.NewPath, "\\") {
+			writeErr(w, 400, "重命名不能包含路径分隔符")
+			return
+		}
+		srcClean := strings.Trim(strings.ReplaceAll(strings.TrimSpace(body.Path), "\\", "/"), "/")
+		dstClean := strings.Trim(strings.TrimSpace(body.NewPath), "/")
+		srcDir := path.Dir(srcClean)
+		var dstBase string
+		if srcDir == "." {
+			dstBase = dstClean
+			if dstBase == "" || strings.Contains(dstBase, "/") {
+				writeErr(w, 400, "重命名只能修改名称，不能修改路径（请使用移动功能）")
+				return
+			}
+		} else {
+			prefix := srcDir + "/"
+			if !strings.HasPrefix(dstClean, prefix) {
+				writeErr(w, 400, "重命名只能修改名称，不能修改路径（请使用移动功能）")
+				return
+			}
+			dstBase = strings.TrimPrefix(dstClean, prefix)
+			if dstBase == "" || strings.Contains(dstBase, "/") {
+				writeErr(w, 400, "重命名只能修改名称，不能修改路径（请使用移动功能）")
+				return
+			}
+		}
+		if dstBase == "." || dstBase == ".." {
+			writeErr(w, 400, "无效的文件或文件夹名称")
+			return
+		}
 	}
 	if err := s.authSvc.RenameOrMoveUserFile(uid, body.Scope, body.Path, body.NewScope, body.NewPath); err != nil {
 		writeKBError(w, 400, err)
@@ -1797,7 +1836,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.7.5"
+	portableVer := "1.7.6"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1806,7 +1845,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 修复旁听者调用翻译/回答 AI 时出现 401（api key ****xxxx invalid）的问题：补传 profile_id 并加固服务端 ResolveEffectiveLLMWithProfile，严禁在未匹配 host 时将默认配置密钥错发给其他模型接口；2. 旁听者音频模型名由固定预设改为实时调用接口（/api/llm/models）动态获取可用模型列表，并将音频/多模态模型自动置顶标注，支持一键刷新与失败时手动输入兜底",
+		"changelog":               "1. 资源仓文件支持多选（工具栏「多选」模式、Shift 连选、全选/反选、批量操作栏与右键「多选此项」）及独立菜单「移动到...」目录选择弹窗（支持跨目录与跨 uploads/artifacts 移动、目标内新建文件夹、自动禁用非法子目录）；2. 资源仓「重命名」与移动彻底分离，重命名仅允许修改文件或文件夹名称，前后端均禁止修改路径；3. 移动端资源仓上滑浏览时自动平滑收起搜索框上方的存储概览与分类栏，下滑或点击展开按钮可随时恢复",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

@@ -1849,10 +1849,17 @@ export const api = {
     path: string,
     newPath: string,
     newScope?: 'uploads' | 'artifacts',
+    renameOnly = false,
   ): Promise<CloudStorageOverview> {
     const res = await req<{ storage: CloudStorageOverview }>('/api/auth/storage/files', {
       method: 'PATCH',
-      body: JSON.stringify({ scope, path, new_scope: newScope || scope, new_path: newPath }),
+      body: JSON.stringify({
+        scope,
+        path,
+        new_scope: newScope || scope,
+        new_path: newPath,
+        ...(renameOnly ? { rename_only: true } : {}),
+      }),
     });
     return res.storage;
   },
