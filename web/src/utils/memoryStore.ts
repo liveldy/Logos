@@ -1,4 +1,5 @@
 import { api, getAuthToken } from '../api';
+import { formatChinaDate } from './chinaTime';
 import { IS_PORTABLE_EDITION, storagePrefix } from '../config/edition';
 
 export type MemorySelectionMode = 'random' | 'plan';
@@ -689,7 +690,7 @@ export function applyAssistantMemoryCommand(
   const now = new Date().toISOString();
 
   if (action === 'create_deck') {
-    const title = String(cmd.title || '').trim() || `AI 词表_${new Date().toLocaleDateString()}`;
+    const title = String(cmd.title || '').trim() || `AI 词表_${formatChinaDate()}`;
     const rawHeaders = Array.isArray(cmd.headers) ? cmd.headers.map((h: any) => String(h || '').trim()) : null;
     const rawRows: string[][] = Array.isArray(cmd.rows)
       ? cmd.rows.map((r: any) => (Array.isArray(r) ? r.map((v: any) => String(v ?? '')) : []))

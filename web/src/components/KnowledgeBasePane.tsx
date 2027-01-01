@@ -1,4 +1,5 @@
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { formatChinaDateTime } from '../utils/chinaTime';
 import {
   Archive,
   ArchiveRestore,
@@ -1926,7 +1927,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
         return (
           <div
             className="doc-ctx-menu"
-            style={{ position: 'fixed', left: collectionCtxMenu.x, top: collectionCtxMenu.y, zIndex: 1200 }}
+            style={{ position: 'fixed', left: collectionCtxMenu.x, top: collectionCtxMenu.y }}
             onClick={(e) => e.stopPropagation()}
           >
             {!c.archived && (
@@ -2082,7 +2083,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
         return (
           <div
             className="doc-ctx-menu"
-            style={{ position: 'fixed', left: bookCtxMenu.x, top: bookCtxMenu.y, zIndex: 1200 }}
+            style={{ position: 'fixed', left: bookCtxMenu.x, top: bookCtxMenu.y }}
             onClick={(e) => e.stopPropagation()}
           >
             {!b.archived && (
@@ -2296,7 +2297,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
       {groupCtxMenu && (
         <div
           className="doc-ctx-menu"
-          style={{ position: 'fixed', left: groupCtxMenu.x, top: groupCtxMenu.y, zIndex: 1200 }}
+          style={{ position: 'fixed', left: groupCtxMenu.x, top: groupCtxMenu.y }}
           onClick={(e) => e.stopPropagation()}
         >
           <button
@@ -2518,7 +2519,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
         return (
           <div
             className="doc-ctx-menu"
-            style={{ position: 'fixed', left: docCtxMenu.x, top: docCtxMenu.y, zIndex: 1200 }}
+            style={{ position: 'fixed', left: docCtxMenu.x, top: docCtxMenu.y }}
             onClick={(e) => e.stopPropagation()}
           >
             {!dLocked && (
@@ -2749,7 +2750,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
           <>
           <div
             className="doc-ctx-menu"
-            style={{ position: 'fixed', left: kbBlankCtxMenu.x, top: kbBlankCtxMenu.y, zIndex: 1200, minWidth: 204, maxHeight: 'calc(100vh - 28px)', overflowY: 'auto' }}
+            style={{ position: 'fixed', left: kbBlankCtxMenu.x, top: kbBlankCtxMenu.y, minWidth: 204, maxHeight: 'calc(100vh - 28px)', overflowY: 'auto' }}
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -2869,7 +2870,7 @@ export const KnowledgeSidebar: React.FC<SidebarProps> = ({
           {kbBlankSubOpen && (
             <div
               className="doc-ctx-menu"
-              style={{ position: 'fixed', left: subLeft, top: subTop, zIndex: 1210, minWidth: 208 }}
+              style={{ position: 'fixed', left: subLeft, top: subTop, minWidth: 208 }}
               onClick={(e) => e.stopPropagation()}
             >
               <button
@@ -6025,7 +6026,7 @@ export const KnowledgeEditorPane: React.FC<EditorProps> = ({
                 <div key={v.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
                   <span>
                     <span className="badge" style={{ marginRight: 6 }}>{v.author}</span>
-                    {v.summary} · <span style={{ color: 'var(--text-faint)' }}>{new Date(v.created_at).toLocaleString()}</span>
+                    {v.summary} · <span style={{ color: 'var(--text-faint)' }}>{formatChinaDateTime(v.created_at)}</span>
                   </span>
                   <button
                     className="btn btn-sm"

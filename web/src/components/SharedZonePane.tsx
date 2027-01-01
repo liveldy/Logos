@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatChinaDate } from '../utils/chinaTime';
 import {
   BookOpen,
   Check,
@@ -2456,7 +2457,7 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
                     <span>·</span>
                     <span>{tx('{{count}} 条评论', '{{count}} comments', { count: item.comment_count ?? 0 })}</span>
                     <span>·</span>
-                    <span>{new Date(item.updated_at).toLocaleDateString()}</span>
+                    <span>{formatChinaDate(item.updated_at)}</span>
                   </div>
                 </div>
 
@@ -2667,7 +2668,7 @@ export const SharedZonePane: React.FC<SharedZonePaneProps> = ({
         return (
           <div
             className="doc-ctx-menu share-publisher-ctx-menu"
-            style={{ position: 'fixed', left: publisherCtxMenu.x, top: publisherCtxMenu.y, zIndex: 1200 }}
+            style={{ position: 'fixed', left: publisherCtxMenu.x, top: publisherCtxMenu.y }}
             onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
           >

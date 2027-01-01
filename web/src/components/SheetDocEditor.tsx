@@ -918,7 +918,7 @@ export const SheetDocEditor: React.FC<Props> = ({ title, content, onChangeConten
       {ctxMenu && (
         <div
           className="doc-ctx-menu"
-          style={{ position: 'fixed', left: ctxMenu.x, top: ctxMenu.y, zIndex: 1400, minWidth: 212 }}
+          style={{ position: 'fixed', left: ctxMenu.x, top: ctxMenu.y, minWidth: 212 }}
           onClick={(e) => e.stopPropagation()}
         >
           {ctxMenu.kind === 'col' ? (

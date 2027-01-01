@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Edit3, Eye, Loader2, MessageSquare, Send, Trash2 } from 'lucide-react';
 import { api } from '../api';
+import { formatChinaDateTime } from '../utils/chinaTime';
 import { CloudUser, ShareComment, ShareItem } from '../types';
 import { useI18n } from '../i18n';
 import { useDialog } from './DialogContext';
@@ -134,7 +135,7 @@ export const ShareCommentsSection: React.FC<ShareCommentsSectionProps> = ({
   const formatCommentTime = (ts: string) => {
     const d = new Date(ts);
     if (Number.isNaN(d.getTime())) return ts;
-    return d.toLocaleString(undefined, {
+    return formatChinaDateTime(d, {
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',

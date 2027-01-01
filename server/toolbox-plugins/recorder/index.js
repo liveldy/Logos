@@ -1,43 +1,64 @@
 var Fn;
-const vi = ((Fn = globalThis.__LOGOS_HOST__) == null ? void 0 : Fn["react/jsx-runtime"]) || {}, be = vi.Fragment, i = vi.jsx, a = vi.jsxs;
+const Fi = ((Fn = globalThis.__LOGOS_HOST__) == null ? void 0 : Fn["react/jsx-runtime"]) || {}, Te = Fi.Fragment, i = Fi.jsx, a = Fi.jsxs;
 var qn;
-const g = ((qn = globalThis.__LOGOS_HOST__) == null ? void 0 : qn.react) || {};
-g.default;
-g.Children;
-g.Component;
-g.Fragment;
-g.Profiler;
-g.PureComponent;
-g.StrictMode;
-g.Suspense;
-g.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED;
-g.act;
-g.cloneElement;
-g.createContext;
-g.createElement;
-g.createFactory;
-g.createRef;
-g.forwardRef;
-g.isValidElement;
-g.lazy;
-g.memo;
-g.startTransition;
-g.unstable_act;
-const M = g.useCallback;
-g.useContext;
-g.useDebugValue;
-g.useDeferredValue;
-const _ = g.useEffect;
-g.useId;
-g.useImperativeHandle;
-g.useInsertionEffect;
-g.useLayoutEffect;
-const Ne = g.useMemo;
-g.useReducer;
-const p = g.useRef, C = g.useState;
-g.useSyncExternalStore;
-g.useTransition;
-g.version;
+const p = ((qn = globalThis.__LOGOS_HOST__) == null ? void 0 : qn.react) || {};
+p.default;
+p.Children;
+p.Component;
+p.Fragment;
+p.Profiler;
+p.PureComponent;
+p.StrictMode;
+p.Suspense;
+p.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED;
+p.act;
+p.cloneElement;
+p.createContext;
+p.createElement;
+p.createFactory;
+p.createRef;
+p.forwardRef;
+p.isValidElement;
+p.lazy;
+p.memo;
+p.startTransition;
+p.unstable_act;
+const R = p.useCallback;
+p.useContext;
+p.useDebugValue;
+p.useDeferredValue;
+const z = p.useEffect;
+p.useId;
+p.useImperativeHandle;
+p.useInsertionEffect;
+p.useLayoutEffect;
+const Ge = p.useMemo;
+p.useReducer;
+const g = p.useRef, C = p.useState;
+p.useSyncExternalStore;
+p.useTransition;
+p.version;
+const Wn = "Asia/Shanghai";
+function Xn(A) {
+  if (A == null || A === "") return /* @__PURE__ */ new Date();
+  const Q = A instanceof Date ? A : new Date(A);
+  return Number.isNaN(Q.getTime()) ? null : Q;
+}
+function _c(A, Q, te) {
+  const Y = Xn(A);
+  return Y ? Y.toLocaleDateString("zh-CN", {
+    ...Q,
+    timeZone: Wn
+  }) : typeof A == "string" ? A : "";
+}
+function zc(A, Q, te) {
+  const Y = Xn(A);
+  return Y ? Y.toLocaleTimeString("zh-CN", {
+    hour12: !1,
+    ...Q,
+    timeZone: Wn
+  }) : typeof A == "string" ? A : "";
+}
 var On;
 const e = ((On = globalThis.__LOGOS_HOST__) == null ? void 0 : On["lucide-react"]) || {};
 e.AArrowDown;
@@ -1184,7 +1205,7 @@ e.Dot;
 e.DotIcon;
 e.DotSquare;
 e.DotSquareIcon;
-const ao = e.Download;
+const uo = e.Download;
 e.DownloadCloud;
 e.DownloadCloudIcon;
 e.DownloadIcon;
@@ -1208,7 +1229,7 @@ e.Drumstick;
 e.DrumstickIcon;
 e.Dumbbell;
 e.DumbbellIcon;
-const Uo = e.Ear;
+const Ho = e.Ear;
 e.EarIcon;
 e.EarOff;
 e.EarOffIcon;
@@ -1360,7 +1381,7 @@ e.FilePenLine;
 e.FilePenLineIcon;
 e.FilePieChart;
 e.FilePieChartIcon;
-const Si = e.FilePlus;
+const fi = e.FilePlus;
 e.FilePlus2;
 e.FilePlus2Icon;
 e.FilePlusIcon;
@@ -1958,7 +1979,7 @@ e.ListVideoIcon;
 e.ListX;
 e.ListXIcon;
 e.Loader;
-const fi = e.Loader2;
+const mi = e.Loader2;
 e.Loader2Icon;
 e.LoaderCircle;
 e.LoaderCircleIcon;
@@ -3862,7 +3883,7 @@ e.MessageSquareX;
 e.MessageSquareXIcon;
 e.MessagesSquare;
 e.MessagesSquareIcon;
-const xo = e.Mic;
+const Eo = e.Mic;
 e.Mic2;
 e.Mic2Icon;
 e.MicIcon;
@@ -3910,7 +3931,7 @@ e.MonitorPlay;
 e.MonitorPlayIcon;
 e.MonitorSmartphone;
 e.MonitorSmartphoneIcon;
-const Ec = e.MonitorSpeaker;
+const Gc = e.MonitorSpeaker;
 e.MonitorSpeakerIcon;
 e.MonitorStop;
 e.MonitorStopIcon;
@@ -4128,7 +4149,7 @@ e.ParkingSquareOff;
 e.ParkingSquareOffIcon;
 e.PartyPopper;
 e.PartyPopperIcon;
-const mi = e.Pause;
+const wi = e.Pause;
 e.PauseCircle;
 e.PauseCircleIcon;
 e.PauseIcon;
@@ -4228,7 +4249,7 @@ e.PlaneLanding;
 e.PlaneLandingIcon;
 e.PlaneTakeoff;
 e.PlaneTakeoffIcon;
-const wi = e.Play;
+const ki = e.Play;
 e.PlayCircle;
 e.PlayCircleIcon;
 e.PlayIcon;
@@ -4242,7 +4263,7 @@ e.PlugZap;
 e.PlugZap2;
 e.PlugZap2Icon;
 e.PlugZapIcon;
-const Nc = e.Plus;
+const Vc = e.Plus;
 e.PlusCircle;
 e.PlusCircleIcon;
 e.PlusIcon;
@@ -4350,7 +4371,7 @@ e.RefreshCcw;
 e.RefreshCcwDot;
 e.RefreshCcwDotIcon;
 e.RefreshCcwIcon;
-const _c = e.RefreshCw;
+const Wc = e.RefreshCw;
 e.RefreshCwIcon;
 e.RefreshCwOff;
 e.RefreshCwOffIcon;
@@ -4480,7 +4501,7 @@ e.Scroll;
 e.ScrollIcon;
 e.ScrollText;
 e.ScrollTextIcon;
-const zc = e.Search;
+const Xc = e.Search;
 e.SearchCheck;
 e.SearchCheckIcon;
 e.SearchCode;
@@ -4648,7 +4669,7 @@ e.Spade;
 e.SpadeIcon;
 e.Sparkle;
 e.SparkleIcon;
-const ki = e.Sparkles;
+const bi = e.Sparkles;
 e.SparklesIcon;
 e.Speaker;
 e.SpeakerIcon;
@@ -4999,7 +5020,7 @@ e.TrainTrackIcon;
 e.TramFront;
 e.TramFrontIcon;
 e.Trash;
-const Gc = e.Trash2;
+const Kc = e.Trash2;
 e.Trash2Icon;
 e.TrashIcon;
 e.TreeDeciduous;
@@ -5076,7 +5097,7 @@ e.UnlockKeyhole;
 e.UnlockKeyholeIcon;
 e.Unplug;
 e.UnplugIcon;
-const Vc = e.Upload;
+const $c = e.Upload;
 e.UploadCloud;
 e.UploadCloudIcon;
 e.UploadIcon;
@@ -5195,7 +5216,7 @@ e.WalletMinimalIcon;
 e.Wallpaper;
 e.WallpaperIcon;
 e.Wand;
-const Wc = e.Wand2;
+const Zc = e.Wand2;
 e.Wand2Icon;
 e.WandIcon;
 e.WandSparkles;
@@ -5252,7 +5273,7 @@ e.WrapText;
 e.WrapTextIcon;
 e.Wrench;
 e.WrenchIcon;
-const Xc = e.X;
+const Jc = e.X;
 e.XCircle;
 e.XCircleIcon;
 e.XIcon;
@@ -5288,7 +5309,7 @@ l.MAX_SHARE_BYTES;
 l.OPTIONAL_TOOL_KEYS;
 l.PORTABLE_BUILTIN_CATALOG;
 l.UNIFIED_SERVER_URL;
-const O = l.api;
+const U = l.api;
 l.clearHolosOAuthTx;
 l.clearLocalToolUserData;
 l.compareSemver;
@@ -5308,14 +5329,14 @@ l.getLocalToolboxStatusMap;
 l.getSavedUserLLM;
 l.handlePDFExportDelivery;
 l.hasNativeToolboxCache;
-const bi = l.isAbortError;
+const Pi = l.isAbortError;
 l.isMobileViewportOrDevice;
 l.loadArchivePolicyPrefs;
 l.loadAssistantGlobalPrompt;
 l.loadAssistantSkills;
 l.loadFeatureModelRoutesPrefs;
 l.loadMetaSearchPrefs;
-const Kc = l.loadModelLibraryPrefs;
+const Qc = l.loadModelLibraryPrefs;
 l.loadNotificationPrefs;
 l.loadReadingPrefs;
 l.loadUserLinguisticsPrefs;
@@ -5332,7 +5353,7 @@ l.resolvePublicOrigin;
 l.resolvePublicShareUrl;
 l.resolveWebOAuthRedirectUri;
 l.sanitizeReadingWPM;
-const to = l.saveBlobToDevice;
+const so = l.saveBlobToDevice;
 l.saveDataUrlToDevice;
 l.saveHolosOAuthTx;
 l.saveLocalArchivePolicyPrefs;
@@ -5352,136 +5373,136 @@ l.setAuthToken;
 l.workbenchFromInstalledIDs;
 l.workbenchToInstalledIDs;
 var xn;
-const lo = ((xn = globalThis.__LOGOS_HOST__) == null ? void 0 : xn["src/config/edition"]) || {};
-lo.EDITION_APP_VERSION;
-lo.FORMAL_APP_VERSION;
-const D = lo.IS_PORTABLE_EDITION;
-lo.PORTABLE_APP_VERSION;
-lo.storagePrefix;
+const Lo = ((xn = globalThis.__LOGOS_HOST__) == null ? void 0 : xn["src/config/edition"]) || {};
+Lo.EDITION_APP_VERSION;
+Lo.FORMAL_APP_VERSION;
+const M = Lo.IS_PORTABLE_EDITION;
+Lo.PORTABLE_APP_VERSION;
+Lo.storagePrefix;
 var Hn;
-const X = ((Hn = globalThis.__LOGOS_HOST__) == null ? void 0 : Hn["src/i18n"]) || {};
-X.EN_DICT;
-X.I18nProvider;
-X.ZH_CN_DICT;
-X.applyLocaleDocumentAttr;
-X.getCustomLanguagePack;
-X.getStoredLocale;
-X.saveCustomLanguagePack;
-X.saveStoredLocale;
-X.translateKey;
-X.translateText;
-const $c = X.useI18n;
+const K = ((Hn = globalThis.__LOGOS_HOST__) == null ? void 0 : Hn["src/i18n"]) || {};
+K.EN_DICT;
+K.I18nProvider;
+K.ZH_CN_DICT;
+K.applyLocaleDocumentAttr;
+K.getCustomLanguagePack;
+K.getStoredLocale;
+K.saveCustomLanguagePack;
+K.saveStoredLocale;
+K.translateKey;
+K.translateText;
+const Yc = K.useI18n;
 var En;
-const E = ((En = globalThis.__LOGOS_HOST__) == null ? void 0 : En["src/utils/bystanderBus"]) || {}, Zc = E.BYSTANDER_REPLY_STYLES, Pi = E.BYSTANDER_SPEED_MODES, Jc = E.BYSTANDER_TARGET_LANGS;
-E.SPEAKER_ROLE_COLORS;
-E.getBystanderActions;
-E.getBystanderState;
-const Pn = E.getSpeakerColorStyle, Qc = E.loadBystanderSettings, Ho = E.resolveSpeakerDisplayName, Yc = E.saveBystanderSettings, jc = E.setBystanderActions;
-E.subscribeBystander;
-const m = E.updateBystanderState;
+const N = ((En = globalThis.__LOGOS_HOST__) == null ? void 0 : En["src/utils/bystanderBus"]) || {}, jc = N.BYSTANDER_REPLY_STYLES, Ai = N.BYSTANDER_SPEED_MODES, er = N.BYSTANDER_TARGET_LANGS;
+N.SPEAKER_ROLE_COLORS;
+N.getBystanderActions;
+N.getBystanderState;
+const Pn = N.getSpeakerColorStyle, or = N.loadBystanderSettings, No = N.resolveSpeakerDisplayName, ir = N.saveBystanderSettings, nr = N.setBystanderActions;
+N.subscribeBystander;
+const m = N.updateBystanderState;
 var Nn;
-const z = ((Nn = globalThis.__LOGOS_HOST__) == null ? void 0 : Nn["src/utils/bystanderEngine"]) || {}, er = z.acquireBystanderStream, or = z.computeLocalAgreementPrefix, ir = z.computeRMS, nr = z.concatFloat32, cr = z.detectLikelyQuestion;
-z.detectTextLanguage;
-const An = z.downsampleTo16k, rr = z.encodePCMToWavBlob, yn = z.formatBystanderTranscriptMarkdown, Ai = z.isSameLanguage, yi = z.normalizeSentence, Bn = z.splitCompletedTurnText;
+const G = ((Nn = globalThis.__LOGOS_HOST__) == null ? void 0 : Nn["src/utils/bystanderEngine"]) || {}, cr = G.acquireBystanderStream, rr = G.computeLocalAgreementPrefix, ar = G.computeRMS, tr = G.concatFloat32, lr = G.detectLikelyQuestion;
+G.detectTextLanguage;
+const An = G.downsampleTo16k, ur = G.encodePCMToWavBlob, yn = G.formatBystanderTranscriptMarkdown, yi = G.isSameLanguage, Ti = G.normalizeSentence, Tn = G.splitCompletedTurnText;
 var _n;
-const P = ((_n = globalThis.__LOGOS_HOST__) == null ? void 0 : _n["src/utils/recorderStore"]) || {}, Tn = P.RECORDER_LANG_OPTIONS;
+const P = ((_n = globalThis.__LOGOS_HOST__) == null ? void 0 : _n["src/utils/recorderStore"]) || {}, Bn = P.RECORDER_LANG_OPTIONS;
 P.appendTranscriptText;
-const Bi = P.audioExtFromMime, Dn = P.blobToBase64, Mn = P.buildRecorderTranscribePayload, Rn = P.createLiveSpeechSession, ar = P.formatRecorderBytes, _e = P.formatRecorderDuration, Ti = P.formatRecorderMarkdown, tr = P.formatRecorderSrt, Di = P.getSpeechRecognitionCtor;
+const Bi = P.audioExtFromMime, Dn = P.blobToBase64, Mn = P.buildRecorderTranscribePayload, Rn = P.createLiveSpeechSession, dr = P.formatRecorderBytes, Ve = P.formatRecorderDuration, Di = P.formatRecorderMarkdown, sr = P.formatRecorderSrt, Mi = P.getSpeechRecognitionCtor;
 P.idbClearAllRecorderData;
-const lr = P.idbDeleteRecorderItem, Mi = P.idbGetRecorderBlob, ur = P.idbListRecorderItems, Ri = P.idbSaveRecorderItem, dr = P.loadRecorderSTTPrefs, vn = P.pickSupportedAudioMime;
+const Lr = P.idbDeleteRecorderItem, Ri = P.idbGetRecorderBlob, Ir = P.idbListRecorderItems, vi = P.idbSaveRecorderItem, hr = P.loadRecorderSTTPrefs, vn = P.pickSupportedAudioMime;
 P.resolveSpeechRecognitionLang;
-const sr = P.saveRecorderSTTPrefs;
+const Cr = P.saveRecorderSTTPrefs;
 var zn;
-const Wn = ((zn = globalThis.__LOGOS_HOST__) == null ? void 0 : zn["src/utils/taskStatus"]) || {}, Pe = Wn.taskStatus;
-Wn.useTaskStatus;
+const Kn = ((zn = globalThis.__LOGOS_HOST__) == null ? void 0 : zn["src/utils/taskStatus"]) || {}, Be = Kn.taskStatus;
+Kn.useTaskStatus;
 var Gn;
-const Lr = ((Gn = globalThis.__LOGOS_HOST__) == null ? void 0 : Gn["src/components/CustomSelect"]) || {}, H = Lr.CustomSelect;
+const gr = ((Gn = globalThis.__LOGOS_HOST__) == null ? void 0 : Gn["src/components/CustomSelect"]) || {}, E = gr.CustomSelect;
 var Vn;
-const Xn = ((Vn = globalThis.__LOGOS_HOST__) == null ? void 0 : Vn["src/components/DialogContext"]) || {};
-Xn.DialogProvider;
-const Ir = Xn.useDialog, hr = [0.75, 1, 1.25, 1.5, 2];
-function Cr() {
+const $n = ((Vn = globalThis.__LOGOS_HOST__) == null ? void 0 : Vn["src/components/DialogContext"]) || {};
+$n.DialogProvider;
+const pr = $n.useDialog, Sr = [0.75, 1, 1.25, 1.5, 2];
+function fr() {
   return "rec_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 }
-const gr = ({
-  ownerKey: uo = "guest",
-  onInsertToDoc: Fi,
-  onCreateDocFromTool: Ae,
-  onSendToAssistant: Eo
+const wr = ({
+  ownerKey: A = "guest",
+  onInsertToDoc: Q,
+  onCreateDocFromTool: te,
+  onSendToAssistant: Y
 }) => {
   var un, dn, sn, Ln, In;
-  const { tx: n } = $c(), f = Ir(), [ze, qi] = C("bystander"), [ye, ce] = C([]), [so, Be] = C(""), [Kn, Oi] = C(!0), [No, $n] = C(""), [_o, zo] = C("transcript"), [Zn, Ui] = C(!1), U = Ne(() => Qc(), []), [x, Lo] = C("idle"), [J, Go] = C(U.audioSource), [Q, Jn] = C(U.targetLang), [le, Qn] = C(U.enableTranslate), [ue, Yn] = C(U.enableAutoAnswer), [de, jn] = C(U.enableDiarization), [se, ec] = C(U.speedMode), [K, oc] = C(U.speakerNames), [ic, Vo] = C(""), [Wo, Io] = C(""), [Ge, nc] = C(U.replyStyle), [Le, cc] = C(U.saveRecording), [Y, rc] = C(U.audioEngineMode), [Ve, ac] = C(U.audioProfileId), [Te, Xo] = C(U.audioModel), [De, tc] = C(U.llmProfileId), [ho, Co] = C([]), [po, xi] = C(!1), [Hi, Ko] = C(""), [j, Me] = C([]), [b, Ie] = C(null), [lc, Ei] = C(0), [Ni, $o] = C(!1), [_i, Zo] = C(""), [zi, Gi] = C(0), Jo = p("byst_" + Math.random().toString(36).slice(2, 10)), We = p(null), Qo = p(null), Yo = p(null), go = p(null), So = p(0), ee = p(!1), he = p([]), jo = p(0), oe = p(0), ei = p(0), Xe = p(!1), w = p(null), Re = p(""), G = p([]), N = p(null), Ce = p(""), fo = p(/* @__PURE__ */ new Set()), Ke = p(null), mo = p([]), wo = p(null), Vi = p(null), ie = p(!1), ve = p(null), $e = p(le), pe = p(de), Fe = p(Q), Wi = p(ue), oi = p(K);
-  _(() => {
-    $e.current = le, pe.current = de, Fe.current = Q, Wi.current = ue, oi.current = K;
-  }, [le, de, Q, ue, K]), _(() => {
-    Yc({
-      audioSource: J,
-      targetLang: Q,
-      enableTranslate: le,
-      enableAutoAnswer: ue,
-      enableDiarization: de,
-      speedMode: se,
-      speakerNames: K,
-      replyStyle: Ge,
-      saveRecording: Le,
-      audioEngineMode: Y,
-      audioProfileId: Ve,
-      audioModel: Te,
-      llmProfileId: De
+  const { tx: n } = Yc(), f = pr(), [We, qi] = C("bystander"), [De, le] = C([]), [Io, Me] = C(""), [Zn, Oi] = C(!0), [_o, Jn] = C(""), [zo, Go] = C("transcript"), [Qn, Ui] = C(!1), x = Ge(() => or(), []), [H, ho] = C("idle"), [j, Vo] = C(x.audioSource), [ee, Yn] = C(x.targetLang), [Le, jn] = C(x.enableTranslate), [Ie, ec] = C(x.enableAutoAnswer), [he, oc] = C(x.enableDiarization), [Ce, ic] = C(x.speedMode), [$, nc] = C(x.speakerNames), [cc, Wo] = C(""), [Xo, Co] = C(""), [Xe, rc] = C(x.replyStyle), [ge, ac] = C(x.saveRecording), [oe, tc] = C(x.audioEngineMode), [Ke, lc] = C(x.audioProfileId), [Re, Ko] = C(x.audioModel), [ve, uc] = C(x.llmProfileId), [go, po] = C([]), [So, xi] = C(!1), [Hi, $o] = C(""), [ie, Fe] = C([]), [b, pe] = C(null), [dc, Ei] = C(0), [Ni, Zo] = C(!1), [_i, Jo] = C(""), [zi, Gi] = C(0), Qo = g("byst_" + Math.random().toString(36).slice(2, 10)), $e = g(null), Yo = g(null), jo = g(null), fo = g(null), mo = g(0), ne = g(!1), Se = g([]), ei = g(0), ce = g(0), oi = g(0), Ze = g(!1), w = g(null), qe = g(""), V = g([]), _ = g(null), fe = g(""), wo = g(/* @__PURE__ */ new Set()), Je = g(null), ko = g([]), bo = g(null), Vi = g(null), re = g(!1), Oe = g(null), Qe = g(Le), me = g(he), Ue = g(ee), Wi = g(Ie), ii = g($);
+  z(() => {
+    Qe.current = Le, me.current = he, Ue.current = ee, Wi.current = Ie, ii.current = $;
+  }, [Le, he, ee, Ie, $]), z(() => {
+    ir({
+      audioSource: j,
+      targetLang: ee,
+      enableTranslate: Le,
+      enableAutoAnswer: Ie,
+      enableDiarization: he,
+      speedMode: Ce,
+      speakerNames: $,
+      replyStyle: Xe,
+      saveRecording: ge,
+      audioEngineMode: oe,
+      audioProfileId: Ke,
+      audioModel: Re,
+      llmProfileId: ve
     }), m({
-      targetLang: Q,
-      speakerNames: K
+      targetLang: ee,
+      speakerNames: $
     });
-  }, [J, Q, le, ue, de, se, K, Ge, Le, Y, Ve, Te, De]), _(() => {
-    G.current = j;
-  }, [j]);
-  const ge = p(null), [ii, ni] = C(""), Ze = p(""), [uc, ko] = C(!1), [Xi, ci] = C(0), [ri, Ki] = C(0), [ai, dc] = C(1), [$, bo] = C("idle"), [sc, ti] = C(0), [$i, Lc] = C(!0), [Zi, li] = C(""), Se = p(null), ui = p(null), di = p([]), qe = p(null), Po = p(0), Je = p(0), Ji = p(0), Qi = p(null), Ao = p(null), si = p(null), fe = p(null), ne = p(null), yo = p(null), Yi = p(null), Bo = Ne(() => dr(), []), [k, Ic] = C(null), [me, hc] = C(Bo.engine), [A, ji] = C(Bo.language), [To, Cc] = C(Bo.modelSize), [Qe, pc] = C(Bo.profileId), [Do, en] = C(!1);
-  _(() => {
-    sr({
-      engine: me,
-      language: A,
-      modelSize: To,
-      profileId: Qe
+  }, [j, ee, Le, Ie, he, Ce, $, Xe, ge, oe, Ke, Re, ve]), z(() => {
+    V.current = ie;
+  }, [ie]);
+  const we = g(null), [ni, ci] = C(""), Ye = g(""), [sc, Po] = C(!1), [Xi, ri] = C(0), [ai, Ki] = C(0), [ti, Lc] = C(1), [Z, Ao] = C("idle"), [Ic, li] = C(0), [$i, hc] = C(!0), [Zi, ui] = C(""), ke = g(null), di = g(null), si = g([]), xe = g(null), yo = g(0), je = g(0), Ji = g(0), Qi = g(null), To = g(null), Li = g(null), be = g(null), ae = g(null), Bo = g(null), Yi = g(null), Do = Ge(() => hr(), []), [k, Cc] = C(null), [Pe, gc] = C(Do.engine), [y, ji] = C(Do.language), [Mo, pc] = C(Do.modelSize), [eo, Sc] = C(Do.profileId), [Ro, en] = C(!1);
+  z(() => {
+    Cr({
+      engine: Pe,
+      language: y,
+      modelSize: Mo,
+      profileId: eo
     });
-  }, [me, A, To, Qe]);
-  const [Li, on] = C(""), Ye = p(null), y = Ne(() => Kc(null, uo === "guest" ? "" : uo).filter((c) => c && (c.base_url || c.id === "official")), [uo]), gc = !!Di(), Mo = M(() => {
-    Ze.current && (URL.revokeObjectURL(Ze.current), Ze.current = "");
+  }, [Pe, y, Mo, eo]);
+  const [Ii, on] = C(""), oo = g(null), T = Ge(() => Qc(null, A === "guest" ? "" : A).filter((c) => c && (c.base_url || c.id === "official")), [A]), fc = !!Mi(), vo = R(() => {
+    Ye.current && (URL.revokeObjectURL(Ye.current), Ye.current = "");
   }, []);
-  _(() => () => {
+  z(() => () => {
     var o, c, r, t;
-    Mo(), qe.current && window.clearInterval(qe.current), fe.current && cancelAnimationFrame(fe.current), Ye.current && window.clearTimeout(Ye.current);
+    vo(), xe.current && window.clearInterval(xe.current), be.current && cancelAnimationFrame(be.current), oo.current && window.clearTimeout(oo.current);
     try {
-      (o = ne.current) == null || o.stop();
+      (o = ae.current) == null || o.stop();
     } catch {
     }
     try {
-      (c = yo.current) == null || c.abort();
+      (c = Bo.current) == null || c.abort();
     } catch {
     }
     try {
-      (r = ui.current) == null || r.getTracks().forEach((d) => d.stop());
+      (r = di.current) == null || r.getTracks().forEach((d) => d.stop());
     } catch {
     }
     try {
-      (t = Ao.current) == null || t.close();
+      (t = To.current) == null || t.close();
     } catch {
     }
-  }, [Mo]);
-  const nn = M(async () => {
+  }, [vo]);
+  const nn = R(async () => {
     Oi(!0);
     try {
-      if (D) {
-        const o = await ur();
-        ce(o), Be((c) => {
+      if (M) {
+        const o = await Ir();
+        le(o), Me((c) => {
           var r;
           return c && o.some((t) => t.id === c) ? c : ((r = o[0]) == null ? void 0 : r.id) || "";
         });
       } else {
         const [o, c] = await Promise.all([
-          O.recorderListItems(),
-          O.recorderGetSTTStatus().catch(() => null)
+          U.recorderListItems(),
+          U.recorderGetSTTStatus().catch(() => null)
         ]);
-        ce(o), c && Ic(c), Be((r) => {
+        le(o), c && Cc(c), Me((r) => {
           var t;
           return r && o.some((d) => d.id === r) ? r : ((t = o[0]) == null ? void 0 : t.id) || "";
         });
@@ -5492,25 +5513,25 @@ const gr = ({
       Oi(!1);
     }
   }, [f, n]);
-  _(() => {
+  z(() => {
     nn();
-  }, [nn, uo]);
-  const u = Ne(() => ye.find((o) => o.id === so) || null, [ye, so]);
-  _(() => {
+  }, [nn, A]);
+  const u = Ge(() => De.find((o) => o.id === Io) || null, [De, Io]);
+  z(() => {
     let o = !1;
-    return ko(!1), ci(0), Ki((u == null ? void 0 : u.duration_sec) || 0), Mo(), ni(""), !u || !u.has_audio ? void 0 : ((async () => {
+    return Po(!1), ri(0), Ki((u == null ? void 0 : u.duration_sec) || 0), vo(), ci(""), !u || !u.has_audio ? void 0 : ((async () => {
       try {
-        if (D) {
-          const r = await Mi(u.id);
+        if (M) {
+          const r = await Ri(u.id);
           if (!o && r) {
             const t = URL.createObjectURL(r);
-            Ze.current = t, ni(t);
+            Ye.current = t, ci(t);
           }
         } else {
-          const r = await O.recorderFetchAudioBlob(u.id);
+          const r = await U.recorderFetchAudioBlob(u.id);
           if (!o && r) {
             const t = URL.createObjectURL(r);
-            Ze.current = t, ni(t);
+            Ye.current = t, ci(t);
           }
         }
       } catch {
@@ -5518,24 +5539,24 @@ const gr = ({
     })(), () => {
       o = !0;
     });
-  }, [u == null ? void 0 : u.id, u == null ? void 0 : u.has_audio, Mo]), _(() => {
-    ge.current && (ge.current.playbackRate = ai);
-  }, [ai, ii]);
-  const cn = Ne(() => {
-    const o = No.trim().toLowerCase();
-    return o ? ye.filter(
+  }, [u == null ? void 0 : u.id, u == null ? void 0 : u.has_audio, vo]), z(() => {
+    we.current && (we.current.playbackRate = ti);
+  }, [ti, ni]);
+  const cn = Ge(() => {
+    const o = _o.trim().toLowerCase();
+    return o ? De.filter(
       (c) => c.title.toLowerCase().includes(o) || c.transcript.toLowerCase().includes(o) || c.notes.toLowerCase().includes(o) || c.tags.some((r) => r.toLowerCase().includes(o))
-    ) : ye;
-  }, [ye, No]), Ii = M(
+    ) : De;
+  }, [De, _o]), hi = R(
     async (o, c) => {
       const r = { ...o, ...c, updated_at: (/* @__PURE__ */ new Date()).toISOString() };
       Ui(!0);
       try {
-        if (D)
-          await Ri(r, null);
+        if (M)
+          await vi(r, null);
         else {
-          const t = await O.recorderUpdateItem(o.id, c);
-          ce((d) => d.map((L) => L.id === o.id ? t : L));
+          const t = await U.recorderUpdateItem(o.id, c);
+          le((d) => d.map((L) => L.id === o.id ? t : L));
         }
       } catch (t) {
         f.toast((t == null ? void 0 : t.message) || n("保存失败", "Save failed"), "error");
@@ -5544,22 +5565,22 @@ const gr = ({
       }
     },
     [f, n]
-  ), je = M(
+  ), io = R(
     (o, c = !1) => {
       if (!u) return;
       const r = { ...u, ...o, updated_at: (/* @__PURE__ */ new Date()).toISOString() };
-      if (ce((t) => t.map((d) => d.id === u.id ? r : d)), Ye.current && window.clearTimeout(Ye.current), c)
-        Ii(u, o);
+      if (le((t) => t.map((d) => d.id === u.id ? r : d)), oo.current && window.clearTimeout(oo.current), c)
+        hi(u, o);
       else {
         const t = u;
-        Ye.current = window.setTimeout(() => {
-          Ii(t, o);
+        oo.current = window.setTimeout(() => {
+          hi(t, o);
         }, 700);
       }
     },
-    [u, Ii]
-  ), Sc = M(() => {
-    const o = Qi.current, c = si.current;
+    [u, hi]
+  ), mc = R(() => {
+    const o = Qi.current, c = Li.current;
     if (!o || !c) return;
     const r = o.getContext("2d");
     if (!r) return;
@@ -5567,42 +5588,42 @@ const gr = ({
       c.getByteFrequencyData(d);
       const h = o.width, s = o.height;
       r.clearRect(0, 0, h, s);
-      const I = 44, S = 3, R = Math.max(2, (h - S * (I - 1)) / I);
+      const I = 44, S = 3, v = Math.max(2, (h - S * (I - 1)) / I);
       for (let B = 0; B < I; B++) {
-        const V = Math.min(t - 1, Math.floor(B / I * t * 0.65)), v = d[V] / 255, re = Math.max(4, Math.round(v * (s - 8))), qo = B * (R + S), ae = (s - re) / 2;
-        r.fillStyle = $ === "paused" ? "rgba(148, 163, 184, 0.55)" : `rgba(37, 99, 235, ${0.35 + v * 0.6})`, r.beginPath(), r.roundRect(qo, ae, R, re, 2), r.fill();
+        const W = Math.min(t - 1, Math.floor(B / I * t * 0.65)), F = d[W] / 255, ue = Math.max(4, Math.round(F * (s - 8))), Uo = B * (v + S), de = (s - ue) / 2;
+        r.fillStyle = Z === "paused" ? "rgba(148, 163, 184, 0.55)" : `rgba(37, 99, 235, ${0.35 + F * 0.6})`, r.beginPath(), r.roundRect(Uo, de, v, ue, 2), r.fill();
       }
-      fe.current = requestAnimationFrame(L);
+      be.current = requestAnimationFrame(L);
     };
-    fe.current = requestAnimationFrame(L);
-  }, [$]), rn = () => {
+    be.current = requestAnimationFrame(L);
+  }, [Z]), rn = () => {
     var o;
     try {
-      (o = ne.current) == null || o.stop();
+      (o = ae.current) == null || o.stop();
     } catch {
     }
   }, an = () => {
-    !$i || !Di() || (ne.current || (ne.current = Rn({
-      lang: A,
-      getElapsedSec: () => (Date.now() - Po.current - Je.current) / 1e3,
-      shouldRestart: () => !!(Se.current && Se.current.state === "recording"),
-      onText: (o) => li(o)
-    })), ne.current.start());
-  }, Ro = M(
+    !$i || !Mi() || (ae.current || (ae.current = Rn({
+      lang: y,
+      getElapsedSec: () => (Date.now() - yo.current - je.current) / 1e3,
+      shouldRestart: () => !!(ke.current && ke.current.state === "recording"),
+      onText: (o) => ui(o)
+    })), ae.current.start());
+  }, Fo = R(
     async (o, c, r, t = "", d = []) => {
-      const L = o.type || "audio/webm", h = (/* @__PURE__ */ new Date()).toISOString(), s = Pe.start({
+      const L = o.type || "audio/webm", h = (/* @__PURE__ */ new Date()).toISOString(), s = Be.start({
         title: n("保存录音文件", "Saving recording"),
         detail: c
       });
       try {
-        if (D) {
+        if (M) {
           const I = {
-            id: Cr(),
+            id: fr(),
             title: c,
             mime_type: L,
             size_bytes: o.size,
             duration_sec: r,
-            language: A,
+            language: y,
             transcript: t,
             segments: d,
             notes: "",
@@ -5613,71 +5634,71 @@ const gr = ({
             created_at: h,
             updated_at: h
           };
-          await Ri(I, o), ce((S) => [I, ...S]), Be(I.id);
+          await vi(I, o), le((S) => [I, ...S]), Me(I.id);
         } else {
-          const I = await O.recorderCreateItem({
+          const I = await U.recorderCreateItem({
             title: c,
             blob: o,
             filename: `${c}${Bi(L)}`,
             mimeType: L,
             durationSec: r,
-            language: A,
+            language: y,
             transcript: t,
             segments: d,
             sttEngine: t ? "browser-speech" : ""
           });
-          ce((S) => [I, ...S]), Be(I.id);
+          le((S) => [I, ...S]), Me(I.id);
         }
-        Pe.finish(s, n("录音已保存", "Recording saved")), f.toast(n("录音已保存", "Recording saved"), "success");
+        Be.finish(s, n("录音已保存", "Recording saved")), f.toast(n("录音已保存", "Recording saved"), "success");
       } catch (I) {
-        Pe.fail(s, (I == null ? void 0 : I.message) || n("保存录音失败", "Failed to save recording")), f.toast((I == null ? void 0 : I.message) || n("保存录音失败", "Failed to save recording"), "error");
+        Be.fail(s, (I == null ? void 0 : I.message) || n("保存录音失败", "Failed to save recording")), f.toast((I == null ? void 0 : I.message) || n("保存录音失败", "Failed to save recording"), "error");
       }
     },
-    [A, n, f]
-  ), fc = async () => {
+    [y, n, f]
+  ), wc = async () => {
     var o;
-    if ($ === "idle") {
+    if (Z === "idle") {
       if (!((o = navigator.mediaDevices) != null && o.getUserMedia)) {
         f.toast(n("当前环境不支持麦克风录音", "Microphone recording unavailable here"), "error");
         return;
       }
       try {
         const c = await navigator.mediaDevices.getUserMedia({ audio: !0 });
-        ui.current = c, di.current = [], ne.current = null, li(""), Je.current = 0;
+        di.current = c, si.current = [], ae.current = null, ui(""), je.current = 0;
         const r = vn(), t = r ? new MediaRecorder(c, { mimeType: r }) : new MediaRecorder(c);
-        Se.current = t, t.ondataavailable = (L) => {
-          L.data && L.data.size > 0 && di.current.push(L.data);
+        ke.current = t, t.ondataavailable = (L) => {
+          L.data && L.data.size > 0 && si.current.push(L.data);
         }, t.onstop = () => {
-          var B, V, v;
-          const L = Math.max(0.5, (Date.now() - Po.current - Je.current) / 1e3), h = new Blob(di.current, { type: t.mimeType || "audio/webm" }), s = /* @__PURE__ */ new Date(), I = `${n("录音记录", "Recording")} ${s.getMonth() + 1}-${s.getDate()} ${String(s.getHours()).padStart(2, "0")}:${String(s.getMinutes()).padStart(2, "0")}`, S = ((B = ne.current) == null ? void 0 : B.getFinalText()) || "", R = ((V = ne.current) == null ? void 0 : V.getSegments()) || [];
-          ne.current = null, c.getTracks().forEach((re) => re.stop()), ui.current = null, fe.current && (cancelAnimationFrame(fe.current), fe.current = null);
+          var B, W, F;
+          const L = Math.max(0.5, (Date.now() - yo.current - je.current) / 1e3), h = new Blob(si.current, { type: t.mimeType || "audio/webm" }), s = /* @__PURE__ */ new Date(), I = `${n("录音记录", "Recording")} ${s.getMonth() + 1}-${s.getDate()} ${String(s.getHours()).padStart(2, "0")}:${String(s.getMinutes()).padStart(2, "0")}`, S = ((B = ae.current) == null ? void 0 : B.getFinalText()) || "", v = ((W = ae.current) == null ? void 0 : W.getSegments()) || [];
+          ae.current = null, c.getTracks().forEach((ue) => ue.stop()), di.current = null, be.current && (cancelAnimationFrame(be.current), be.current = null);
           try {
-            (v = Ao.current) == null || v.close();
+            (F = To.current) == null || F.close();
           } catch {
           }
-          Ao.current = null, si.current = null, h.size > 0 && Ro(h, I, L, S, R);
+          To.current = null, Li.current = null, h.size > 0 && Fo(h, I, L, S, v);
         };
         const d = window.AudioContext || window.webkitAudioContext;
         if (d) {
           const L = new d(), h = L.createMediaStreamSource(c), s = L.createAnalyser();
-          s.fftSize = 128, h.connect(s), Ao.current = L, si.current = s;
+          s.fftSize = 128, h.connect(s), To.current = L, Li.current = s;
         }
-        t.start(500), Po.current = Date.now(), ti(0), bo("recording"), qe.current = window.setInterval(() => {
+        t.start(500), yo.current = Date.now(), li(0), Ao("recording"), xe.current = window.setInterval(() => {
           var L;
-          ((L = Se.current) == null ? void 0 : L.state) === "recording" && ti(Math.max(0, (Date.now() - Po.current - Je.current) / 1e3));
-        }, 200), an(), requestAnimationFrame(() => Sc());
+          ((L = ke.current) == null ? void 0 : L.state) === "recording" && li(Math.max(0, (Date.now() - yo.current - je.current) / 1e3));
+        }, 200), an(), requestAnimationFrame(() => mc());
       } catch (c) {
         f.toast((c == null ? void 0 : c.message) || n("无法访问麦克风，请检查权限", "Microphone permission denied"), "error");
       }
     }
-  }, mc = () => {
-    const o = Se.current;
-    o && (o.state === "recording" ? (o.pause(), Ji.current = Date.now(), bo("paused"), rn()) : o.state === "paused" && (Je.current += Math.max(0, Date.now() - Ji.current), o.resume(), bo("recording"), an()));
-  }, wc = () => {
-    rn(), qe.current && (window.clearInterval(qe.current), qe.current = null);
-    const o = Se.current;
-    o && o.state !== "inactive" && o.stop(), Se.current = null, bo("idle"), ti(0), li("");
-  }, kc = async (o) => {
+  }, kc = () => {
+    const o = ke.current;
+    o && (o.state === "recording" ? (o.pause(), Ji.current = Date.now(), Ao("paused"), rn()) : o.state === "paused" && (je.current += Math.max(0, Date.now() - Ji.current), o.resume(), Ao("recording"), an()));
+  }, bc = () => {
+    rn(), xe.current && (window.clearInterval(xe.current), xe.current = null);
+    const o = ke.current;
+    o && o.state !== "inactive" && o.stop(), ke.current = null, Ao("idle"), li(0), ui("");
+  }, Pc = async (o) => {
     var d;
     const c = (d = o.target.files) == null ? void 0 : d[0];
     if (o.target.value = "", !c) return;
@@ -5696,102 +5717,102 @@ const gr = ({
       });
     } catch {
     }
-    await Ro(c, r, t);
-  }, bc = async (o) => {
+    await Fo(c, r, t);
+  }, Ac = async (o) => {
     if (await f.confirm({
       title: n("删除录音记录", "Delete Recording"),
       message: n(`确定删除录音「${o.title}」及其转写内容吗？`, `Delete recording "${o.title}" and its transcript?`),
       danger: !0
     }))
       try {
-        D ? await lr(o.id) : await O.recorderDeleteItem(o.id), ce((r) => {
+        M ? await Lr(o.id) : await U.recorderDeleteItem(o.id), le((r) => {
           var d;
           const t = r.filter((L) => L.id !== o.id);
-          return so === o.id && Be(((d = t[0]) == null ? void 0 : d.id) || ""), t;
+          return Io === o.id && Me(((d = t[0]) == null ? void 0 : d.id) || ""), t;
         }), f.toast(n("已删除", "Deleted"), "success");
       } catch (r) {
         f.toast((r == null ? void 0 : r.message) || n("删除失败", "Delete failed"), "error");
       }
-  }, Pc = async () => {
-    if (!u || Do) return;
+  }, yc = async () => {
+    if (!u || Ro) return;
     if (!u.has_audio) {
       f.toast(n("该记录没有关联音频文件", "No audio file attached"), "error");
       return;
     }
     en(!0);
     const o = new AbortController();
-    yo.current = o;
-    const c = Pe.start({
+    Bo.current = o;
+    const c = Be.start({
       title: n("语音转文字", "Transcribing audio"),
       detail: u.title,
       onCancel: () => o.abort()
     });
     try {
-      const r = Qe ? y.find((S) => S.id === Qe) : y[0];
+      const r = eo ? T.find((S) => S.id === eo) : T[0];
       let t, d, L;
-      if (D) {
-        const S = await Mi(u.id);
+      if (M) {
+        const S = await Ri(u.id);
         if (!S) throw new Error(n("未找到本地音频文件", "Local audio blob missing"));
         if (!(r != null && r.base_url) || !(r != null && r.api_key))
           throw new Error(n("离线版语音转写需在模型库配置支持 Whisper 的接口地址与密钥，或在录音时开启「实时字幕」", "Configure a Whisper-compatible endpoint in Model Library, or enable Live Captions while recording."));
         t = await Dn(S), d = `${u.title}${Bi(u.mime_type)}`, L = u.mime_type;
       }
       const h = Mn({
-        engine: D ? "cloud" : me,
-        language: A,
-        modelSize: To,
+        engine: M ? "cloud" : Pe,
+        language: y,
+        modelSize: Mo,
         profile: r || null,
-        itemId: D ? void 0 : u.id,
+        itemId: M ? void 0 : u.id,
         audioBase64: t,
         filename: d,
         mimeType: L
-      }), s = await O.recorderTranscribe(h, o.signal), I = {
+      }), s = await U.recorderTranscribe(h, o.signal), I = {
         transcript: s.text,
         segments: s.segments || [],
         stt_engine: s.engine,
         language: s.language || u.language,
         duration_sec: u.duration_sec > 0 ? u.duration_sec : s.duration || 0
       };
-      ce((S) => S.map((R) => R.id === u.id ? { ...R, ...I } : R)), D && await Ri({ ...u, ...I, updated_at: (/* @__PURE__ */ new Date()).toISOString() }, null), zo("transcript"), Pe.finish(c, n(`转写完成 · ${s.engine}`, `Transcribed · ${s.engine}`)), f.toast(n(`转写完成（${s.engine}）`, `Transcribed (${s.engine})`), "success");
+      le((S) => S.map((v) => v.id === u.id ? { ...v, ...I } : v)), M && await vi({ ...u, ...I, updated_at: (/* @__PURE__ */ new Date()).toISOString() }, null), Go("transcript"), Be.finish(c, n(`转写完成 · ${s.engine}`, `Transcribed · ${s.engine}`)), f.toast(n(`转写完成（${s.engine}）`, `Transcribed (${s.engine})`), "success");
     } catch (r) {
-      o.signal.aborted || bi(r) ? Pe.cancel(c, n("已取消语音转写", "Transcription canceled")) : (Pe.fail(c, (r == null ? void 0 : r.message) || n("语音转写失败", "Transcription failed")), f.toast((r == null ? void 0 : r.message) || n("语音转写失败", "Transcription failed"), "error"));
+      o.signal.aborted || Pi(r) ? Be.cancel(c, n("已取消语音转写", "Transcription canceled")) : (Be.fail(c, (r == null ? void 0 : r.message) || n("语音转写失败", "Transcription failed")), f.toast((r == null ? void 0 : r.message) || n("语音转写失败", "Transcription failed"), "error"));
     } finally {
-      yo.current === o && (yo.current = null), en(!1);
+      Bo.current === o && (Bo.current = null), en(!1);
     }
-  }, Ac = (o) => {
-    const c = ge.current;
+  }, Tc = (o) => {
+    const c = we.current;
     c && (c.currentTime = Math.max(0, o), c.play().catch(() => {
     }));
-  }, yc = () => {
-    const o = ge.current;
+  }, Bc = () => {
+    const o = we.current;
     o && (o.paused ? o.play().catch(() => {
     }) : o.pause());
-  }, vo = async (o) => {
+  }, qo = async (o) => {
     if (!u) return;
     const c = (u.title || "recording").replace(/[\\/:*?"<>|]+/g, "_");
     try {
       if (o === "audio") {
-        const r = D ? await Mi(u.id) : await O.recorderFetchAudioBlob(u.id);
+        const r = M ? await Ri(u.id) : await U.recorderFetchAudioBlob(u.id);
         if (!r) throw new Error(n("无可用音频文件", "No audio file available"));
-        await to(r, `${c}${Bi(u.mime_type)}`);
+        await so(r, `${c}${Bi(u.mime_type)}`);
       } else if (o === "md") {
-        const r = Ti(u);
-        await to(new Blob([r], { type: "text/markdown;charset=utf-8" }), `${c}.md`);
+        const r = Di(u);
+        await so(new Blob([r], { type: "text/markdown;charset=utf-8" }), `${c}.md`);
       } else if (o === "srt") {
-        const r = tr(u);
-        await to(new Blob([r], { type: "text/plain;charset=utf-8" }), `${c}.srt`);
+        const r = sr(u);
+        await so(new Blob([r], { type: "text/plain;charset=utf-8" }), `${c}.srt`);
       } else
-        await to(new Blob([u.transcript || ""], { type: "text/plain;charset=utf-8" }), `${c}.txt`);
+        await so(new Blob([u.transcript || ""], { type: "text/plain;charset=utf-8" }), `${c}.txt`);
       f.toast(n("已导出", "Exported"), "success");
     } catch (r) {
       f.toast((r == null ? void 0 : r.message) || n("导出失败", "Export failed"), "error");
     }
-  }, Bc = async () => {
-    if (!u || !Ae) return;
-    const o = Ti(u);
-    await Ae(u.title || n("录音纪要", "Recording Notes"), o) !== !1 && f.toast(n("已保存到知识库", "Saved to Knowledge Base"), "success");
-  }, Tc = () => {
-    if (!u || !Eo) return;
+  }, Dc = async () => {
+    if (!u || !te) return;
+    const o = Di(u);
+    await te(u.title || n("录音纪要", "Recording Notes"), o) !== !1 && f.toast(n("已保存到知识库", "Saved to Knowledge Base"), "success");
+  }, Mc = () => {
+    if (!u || !Y) return;
     const o = u.transcript || u.notes;
     if (!o.trim()) {
       f.toast(n("请先完成转写或填写笔记", "Transcribe or write notes first"), "error");
@@ -5805,48 +5826,48 @@ ${o}`,
 
 ${o}`
     );
-    Eo(c);
+    Y(c);
   }, tn = () => {
     if (!u) return;
-    const o = Li.trim().replace(/^#+/, "");
-    on(""), !(!o || u.tags.includes(o)) && je({ tags: [...u.tags, o] }, !0);
-  }, F = Ne(() => y.length ? y.find((o) => o.id === Ve) || y[0] : null, [y, Ve]), hi = M(
+    const o = Ii.trim().replace(/^#+/, "");
+    on(""), !(!o || u.tags.includes(o)) && io({ tags: [...u.tags, o] }, !0);
+  }, q = Ge(() => T.length ? T.find((o) => o.id === Ke) || T[0] : null, [T, Ke]), Ci = R(
     async (o, c = !1) => {
       if (!o) {
-        Co([]), Ko("");
+        po([]), $o("");
         return;
       }
-      xi(!0), Ko("");
+      xi(!0), $o("");
       try {
-        const r = o.api_key && !o.api_key.includes("****") ? o.api_key : "", t = await O.fetchModels(o.base_url || "", r, o.id), d = (h) => (h.capabilities || []).includes("音频") || /omni|audio|asr|whisper|paraformer|sensevoice|speech|transcrib|tts/i.test(h.id), L = [...t].sort((h, s) => {
+        const r = o.api_key && !o.api_key.includes("****") ? o.api_key : "", t = await U.fetchModels(o.base_url || "", r, o.id), d = (h) => (h.capabilities || []).includes("音频") || /omni|audio|asr|whisper|paraformer|sensevoice|speech|transcrib|tts/i.test(h.id), L = [...t].sort((h, s) => {
           const I = d(h) ? 0 : 1, S = d(s) ? 0 : 1;
           return I !== S ? I - S : h.id.localeCompare(s.id);
         });
-        Co(L), c && L.length > 0 && Xo((h) => {
+        po(L), c && L.length > 0 && Ko((h) => {
           if (h && L.some((I) => I.id === h)) return h;
           if (o.model && L.some((I) => I.id === o.model && d(I))) return o.model;
           const s = L.find(d);
           return s ? s.id : o.model && L.some((I) => I.id === o.model) ? o.model : L[0].id;
         });
       } catch (r) {
-        Co([]), Ko((r == null ? void 0 : r.message) || n("无法从该接口获取模型列表", "Failed to load models from API"));
+        po([]), $o((r == null ? void 0 : r.message) || n("无法从该接口获取模型列表", "Failed to load models from API"));
       } finally {
         xi(!1);
       }
     },
     [n]
   );
-  _(() => {
-    if (ze === "bystander" && !(!D && Y !== "ai")) {
-      if (!F) {
-        Co([]);
+  z(() => {
+    if (We === "bystander" && !(!M && oe !== "ai")) {
+      if (!q) {
+        po([]);
         return;
       }
-      hi(F, !0);
+      Ci(q, !0);
     }
-  }, [ze, Y, F == null ? void 0 : F.id, F == null ? void 0 : F.base_url, hi]);
-  const Fo = M(() => {
-    const o = (De ? y.find((c) => c.id === De) : void 0) || y[0];
+  }, [We, oe, q == null ? void 0 : q.id, q == null ? void 0 : q.base_url, Ci]);
+  const Oo = R(() => {
+    const o = (ve ? T.find((c) => c.id === ve) : void 0) || T[0];
     if (o)
       return o.id === "official" ? { profile_id: "official" } : {
         profile_id: o.id,
@@ -5855,103 +5876,103 @@ ${o}`
         api_key: o.api_key && !o.api_key.includes("****") ? o.api_key : void 0,
         model: o.model
       };
-  }, [De, y]), Oe = M((o) => {
+  }, [ve, T]), He = R((o) => {
     if (w.current && w.current.id === o) {
       if (w.current.translatedText) {
         const c = { ...w.current, translatedText: "" };
-        w.current = c, Ie(c), m({ activeLine: c });
+        w.current = c, pe(c), m({ activeLine: c });
       }
       return;
     }
-    Me((c) => {
+    Fe((c) => {
       const r = c.find((d) => d.id === o);
       if (!r || !r.translatedText) return c;
       const t = c.map((d) => d.id === o ? { ...d, translatedText: "" } : d);
-      return G.current = t, m({ lines: t }), t;
+      return V.current = t, m({ lines: t }), t;
     });
-  }, []), eo = M(
+  }, []), no = R(
     async (o, c, r, t) => {
       var L;
-      const d = yi(c);
-      if (!(!$e.current || d.length < 2)) {
-        if (Ai(d, Fe.current, t, A)) {
-          Oe(o);
+      const d = Ti(c);
+      if (!(!Qe.current || d.length < 2)) {
+        if (yi(d, Ue.current, t, y)) {
+          He(o);
           return;
         }
-        if (!(!r && d === Ce.current)) {
-          Ce.current = d;
+        if (!(!r && d === fe.current)) {
+          fe.current = d;
           try {
-            const h = G.current.slice(-4).map((S) => S.sourceText), s = await O.bystanderAssist(
+            const h = V.current.slice(-4).map((S) => S.sourceText), s = await U.bystanderAssist(
               {
                 mode: "translate",
                 text: d,
-                source_lang: t || A,
-                target_lang: Fe.current,
+                source_lang: t || y,
+                target_lang: Ue.current,
                 context_lines: h,
-                llm: Fo()
+                llm: Oo()
               },
-              (L = ve.current) == null ? void 0 : L.signal
+              (L = Oe.current) == null ? void 0 : L.signal
             );
             if (s != null && s.skipped_same_lang) {
-              Oe(o);
+              He(o);
               return;
             }
             const I = ((s == null ? void 0 : s.translation) || "").trim();
             if (!I || I === d) {
-              Oe(o);
+              He(o);
               return;
             }
             if (w.current && w.current.id === o) {
               const S = { ...w.current, translatedText: I };
-              w.current = S, Ie(S), m({ activeLine: S });
+              w.current = S, pe(S), m({ activeLine: S });
             } else
-              Me((S) => {
-                const R = S.map((B) => B.id === o ? { ...B, translatedText: I } : B);
-                return G.current = R, m({ lines: R }), R;
+              Fe((S) => {
+                const v = S.map((B) => B.id === o ? { ...B, translatedText: I } : B);
+                return V.current = v, m({ lines: v }), v;
               });
           } catch {
           }
         }
       }
     },
-    [A, Fo, Oe]
-  ), oo = M(
+    [y, Oo, He]
+  ), co = R(
     async (o, c = !1) => {
       var L;
-      const r = yi(o.sourceText);
+      const r = Ti(o.sourceText);
       if (r.length < 4) return;
       const t = r.toLowerCase().slice(0, 80);
-      if (!c && fo.current.has(t)) return;
-      c || fo.current.add(t);
+      if (!c && wo.current.has(t)) return;
+      c || wo.current.add(t);
       const d = (h, s, I = !1) => {
-        Me((S) => {
-          const B = S.some((v) => v.id === o.id) ? S.map((v) => v.id === o.id ? { ...v, aiLoading: h, ...s } : v) : [...S, { ...o, aiLoading: h, ...s }];
-          G.current = B;
-          const V = B.find((v) => v.id === o.id) || null;
+        Fe((S) => {
+          const B = S.some((F) => F.id === o.id) ? S.map((F) => F.id === o.id ? { ...F, aiLoading: h, ...s } : F) : [...S, { ...o, aiLoading: h, ...s }];
+          V.current = B;
+          const W = B.find((F) => F.id === o.id) || null;
           return m({
             lines: B,
-            activeAnswerLine: I ? null : V && (V.aiLoading || V.aiAnswer) ? V : void 0
+            activeAnswerLine: I ? null : W && (W.aiLoading || W.aiAnswer) ? W : void 0
           }), B;
         });
       };
       d(!0, { isQuestion: !0, aiAnswer: "", aiPoints: [], aiError: "" });
       try {
-        const h = G.current.slice(-6).map((I) => {
-          const S = Ho(I.speakerId, I.speakerLabel, oi.current);
+        const h = V.current.slice(-6).map((I) => {
+          const S = No(I.speakerId, I.speakerLabel, ii.current);
           return S ? `${S}: ${I.sourceText}` : I.sourceText;
-        }), s = await O.bystanderAssistStream(
+        }), s = await U.bystanderAssistStream(
           {
             text: r,
-            target_lang: Fe.current,
+            target_lang: Ue.current,
             context_lines: h,
-            reply_style: Ge,
+            reply_style: Xe,
             force: c,
-            llm: Fo()
+            llm: Oo()
           },
           (I) => {
             d(!0, { isQuestion: !0, aiAnswer: I, aiError: "" });
           },
-          (L = ve.current) == null ? void 0 : L.signal
+          (L = Oe.current) == null ? void 0 : L.signal
         );
         s != null && s.is_question && s.answer ? d(!1, {
           isQuestion: !0,
@@ -5959,110 +5980,110 @@ ${o}`
           aiPoints: []
         }) : d(!1, { isQuestion: !1, aiAnswer: "" }, !0);
       } catch (h) {
-        bi(h) || d(!1, { aiError: (h == null ? void 0 : h.message) || n("AI 回答失败", "AI answer failed") }, !0);
+        Pi(h) || d(!1, { aiError: (h == null ? void 0 : h.message) || n("AI 回答失败", "AI answer failed") }, !0);
       }
     },
-    [Ge, Fo, n]
-  ), Ue = M(
+    [Xe, Oo, n]
+  ), Ee = R(
     (o) => {
-      Me((c) => {
+      Fe((c) => {
         const r = [...c.slice(-119), o];
-        return G.current = r, m({ lines: r }), r;
-      }), $e.current && eo(o.id, o.sourceText, !0, o.detectedLang), Wi.current && cr(o.sourceText) && oo(o, !1);
+        return V.current = r, m({ lines: r }), r;
+      }), Qe.current && no(o.id, o.sourceText, !0, o.detectedLang), Wi.current && lr(o.sourceText) && co(o, !1);
     },
-    [eo, oo]
-  ), xe = M(() => {
+    [no, co]
+  ), Ne = R(() => {
     const o = w.current;
-    if (he.current = [], oe.current = 0, Re.current = "", Ce.current = "", N.current && (window.clearTimeout(N.current), N.current = null), !o || !o.sourceText.trim()) {
-      w.current = null, Ie(null), m({ activeLine: null, isSpeaking: !1 });
+    if (Se.current = [], ce.current = 0, qe.current = "", fe.current = "", _.current && (window.clearTimeout(_.current), _.current = null), !o || !o.sourceText.trim()) {
+      w.current = null, pe(null), m({ activeLine: null, isSpeaking: !1 });
       return;
     }
     const c = { ...o, isFinal: !0 };
-    w.current = null, Ie(null), m({ activeLine: null, isSpeaking: !1 }), Ue(c);
-  }, [Ue]), io = M((o) => {
-    const c = he.current;
+    w.current = null, pe(null), m({ activeLine: null, isSpeaking: !1 }), Ee(c);
+  }, [Ee]), ro = R((o) => {
+    const c = Se.current;
     let r = 0;
     for (const t of c) r += t.length;
     for (; r > o && c.length > 1; ) {
       const t = c.shift();
       t && (r -= t.length);
     }
-  }, []), ln = M((o, c) => {
+  }, []), ln = R((o, c) => {
     const r = c.trim().slice(0, 24);
-    Vo(""), Io(""), o && oc((t) => {
+    Wo(""), Co(""), o && nc((t) => {
       const d = { ...t };
       return r ? d[o] = r : delete d[o], d;
     });
-  }, []), He = M(() => {
+  }, []), _e = R(() => {
     var o, c, r, t, d;
-    ie.current = !1, ee.current = !1, go.current && (window.clearInterval(go.current), go.current = null), N.current && (window.clearTimeout(N.current), N.current = null), xe();
+    re.current = !1, ne.current = !1, fo.current && (window.clearInterval(fo.current), fo.current = null), _.current && (window.clearTimeout(_.current), _.current = null), Ne();
     try {
-      (o = wo.current) == null || o.stop();
+      (o = bo.current) == null || o.stop();
     } catch {
     }
-    wo.current = null;
+    bo.current = null;
     try {
-      (c = ve.current) == null || c.abort();
+      (c = Oe.current) == null || c.abort();
     } catch {
     }
-    ve.current = null;
+    Oe.current = null;
     try {
-      Ke.current && Ke.current.state !== "inactive" && Ke.current.stop();
+      Je.current && Je.current.state !== "inactive" && Je.current.stop();
     } catch {
     }
-    Ke.current = null;
+    Je.current = null;
     try {
-      (r = Yo.current) == null || r.disconnect();
+      (r = jo.current) == null || r.disconnect();
+    } catch {
+    }
+    jo.current = null;
+    try {
+      (t = Yo.current) == null || t.close();
     } catch {
     }
     Yo.current = null;
     try {
-      (t = Qo.current) == null || t.close();
+      (d = $e.current) == null || d.call($e);
     } catch {
     }
-    Qo.current = null;
-    try {
-      (d = We.current) == null || d.call(We);
-    } catch {
-    }
-    We.current = null, Lo("idle"), $o(!1), Gi(0), m({ status: "idle", isSpeaking: !1 });
-  }, [xe]), Ci = M(() => {
-    if (!ie.current) return;
-    const o = !ee.current;
-    ee.current = o, o ? (xe(), Lo("paused"), $o(!1), m({ status: "paused", isSpeaking: !1 })) : (Lo("listening"), m({ status: "listening" }));
-  }, [xe]), Dc = M(async () => {
-    if (!ie.current) {
-      Zo(""), ve.current = new AbortController();
+    $e.current = null, ho("idle"), Zo(!1), Gi(0), m({ status: "idle", isSpeaking: !1 });
+  }, [Ne]), gi = R(() => {
+    if (!re.current) return;
+    const o = !ne.current;
+    ne.current = o, o ? (Ne(), ho("paused"), Zo(!1), m({ status: "paused", isSpeaking: !1 })) : (ho("listening"), m({ status: "listening" }));
+  }, [Ne]), Rc = R(async () => {
+    if (!re.current) {
+      Jo(""), Oe.current = new AbortController();
       try {
-        const o = await er(J);
-        We.current = o.cleanup, ie.current = !0, ee.current = !1, So.current = Date.now(), he.current = [], oe.current = 0, jo.current = 0, ei.current = 0, w.current = null, Re.current = "", Ce.current = "", mo.current = [], fo.current.clear();
+        const o = await cr(j);
+        $e.current = o.cleanup, re.current = !0, ne.current = !1, mo.current = Date.now(), Se.current = [], ce.current = 0, ei.current = 0, oi.current = 0, w.current = null, qe.current = "", fe.current = "", ko.current = [], wo.current.clear();
         const c = "byst_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-        if (Jo.current = c, O.recorderSpeakerReset(c), Le && typeof MediaRecorder < "u")
+        if (Qo.current = c, U.recorderSpeakerReset(c), ge && typeof MediaRecorder < "u")
           try {
             const t = vn(), d = t ? new MediaRecorder(o.stream, { mimeType: t }) : new MediaRecorder(o.stream);
-            Ke.current = d, d.ondataavailable = (L) => {
-              L.data && L.data.size > 0 && mo.current.push(L.data);
+            Je.current = d, d.ondataavailable = (L) => {
+              L.data && L.data.size > 0 && ko.current.push(L.data);
             }, d.onstop = () => {
-              const L = Math.max(0.5, (Date.now() - So.current) / 1e3), h = new Blob(mo.current, { type: d.mimeType || "audio/webm" });
-              if (mo.current = [], h.size > 0) {
-                const s = /* @__PURE__ */ new Date(), I = `${n("旁听存档", "Bystander")} ${s.getMonth() + 1}-${s.getDate()} ${String(s.getHours()).padStart(2, "0")}:${String(s.getMinutes()).padStart(2, "0")}`, S = G.current.map((R) => R.sourceText).join(`
+              const L = Math.max(0.5, (Date.now() - mo.current) / 1e3), h = new Blob(ko.current, { type: d.mimeType || "audio/webm" });
+              if (ko.current = [], h.size > 0) {
+                const s = /* @__PURE__ */ new Date(), I = `${n("旁听存档", "Bystander")} ${s.getMonth() + 1}-${s.getDate()} ${String(s.getHours()).padStart(2, "0")}:${String(s.getMinutes()).padStart(2, "0")}`, S = V.current.map((v) => v.sourceText).join(`
 `);
-                Ro(h, I, L, S, []);
+                Fo(h, I, L, S, []);
               }
             }, d.start(1e3);
           } catch {
           }
-        if (J === "mic" && Di()) {
+        if (j === "mic" && Mi()) {
           const t = Rn({
-            lang: A,
-            getElapsedSec: () => (Date.now() - So.current) / 1e3,
-            shouldRestart: () => ie.current && !ee.current,
+            lang: y,
+            getElapsedSec: () => (Date.now() - mo.current) / 1e3,
+            shouldRestart: () => re.current && !ne.current,
             onText: (d) => {
               var s;
-              if (!ie.current || ee.current) return;
+              if (!re.current || ne.current) return;
               const L = ((s = d.split(`
 `).pop()) == null ? void 0 : s.trim()) || "";
-              if (!L || Xe.current) return;
+              if (!L || Ze.current) return;
               w.current ? w.current = { ...w.current, sourceText: L } : w.current = {
                 id: `bl_${Date.now().toString(36)}`,
                 sourceText: L,
@@ -6071,203 +6092,203 @@ ${o}`
                 timestamp: Date.now()
               };
               const h = w.current;
-              Ie(h), m({ activeLine: h, isSpeaking: !0 }), $e.current && !Ai(h.sourceText, Fe.current, A, A) && (N.current && window.clearTimeout(N.current), N.current = window.setTimeout(() => {
-                eo(h.id, h.sourceText, !1, A);
+              pe(h), m({ activeLine: h, isSpeaking: !0 }), Qe.current && !yi(h.sourceText, Ue.current, y, y) && (_.current && window.clearTimeout(_.current), _.current = window.setTimeout(() => {
+                no(h.id, h.sourceText, !1, y);
               }, 320));
             }
           });
-          wo.current = t, t.start();
+          bo.current = t, t.start();
         }
         const r = window.AudioContext || window.webkitAudioContext;
         if (r) {
           const t = new r();
-          Qo.current = t;
+          Yo.current = t;
           const d = t.createMediaStreamSource(o.stream), L = t.createScriptProcessor(2048, 1, 1);
-          Yo.current = L;
+          jo.current = L;
           const h = t.createGain();
           h.gain.value = 0, d.connect(L), L.connect(h), h.connect(t.destination);
-          const s = F, I = D || Y === "ai", R = (Pi.find((v) => v.value === se) || Pi[0]).modelSize, B = 16e3 * 6, V = I ? 1050 : se === "fast" ? 680 : se === "balanced" ? 880 : 1150;
-          L.onaudioprocess = (v) => {
-            var gn;
-            if (!ie.current || ee.current) return;
-            const re = v.inputBuffer.getChannelData(0), qo = ir(re);
-            Gi(Math.min(1, qo * 8));
-            const ae = Date.now();
-            if (qo >= 0.01 ? (oe.current === 0 && (oe.current = ae), jo.current = ae, he.current.push(An(re, t.sampleRate)), io(B), $o(!0), m({ isSpeaking: !0 })) : oe.current > 0 && (he.current.push(An(re, t.sampleRate)), io(B)), oe.current === 0) return;
-            const hn = ae - jo.current, pi = ae - oe.current;
+          const s = q, I = M || oe === "ai", v = (Ai.find((F) => F.value === Ce) || Ai[0]).modelSize, B = 16e3 * 6, W = I ? 1050 : Ce === "fast" ? 680 : Ce === "balanced" ? 880 : 1150;
+          L.onaudioprocess = (F) => {
+            var pn;
+            if (!re.current || ne.current) return;
+            const ue = F.inputBuffer.getChannelData(0), Uo = ar(ue);
+            Gi(Math.min(1, Uo * 8));
+            const de = Date.now();
+            if (Uo >= 0.01 ? (ce.current === 0 && (ce.current = de), ei.current = de, Se.current.push(An(ue, t.sampleRate)), ro(B), Zo(!0), m({ isSpeaking: !0 })) : ce.current > 0 && (Se.current.push(An(ue, t.sampleRate)), ro(B)), ce.current === 0) return;
+            const hn = de - ei.current, pi = de - ce.current;
             let Cn = 0;
-            for (const gi of he.current) Cn += gi.length;
-            const vc = !Xe.current && ae - ei.current >= V && Cn >= 4800, Fc = (((gn = w.current) == null ? void 0 : gn.sourceText) || "").trim(), pn = /[。！？.!?]$/.test(Fc), qc = pi >= 7500 || pn && hn >= 380 && pi >= 600 || hn >= 550 && pi >= 700;
-            if (vc) {
-              ei.current = ae, Xe.current = !0;
-              const gi = nr(he.current), Oc = rr(gi, 16e3);
+            for (const Si of Se.current) Cn += Si.length;
+            const qc = !Ze.current && de - oi.current >= W && Cn >= 4800, Oc = (((pn = w.current) == null ? void 0 : pn.sourceText) || "").trim(), gn = /[。！？.!?]$/.test(Oc), Uc = pi >= 7500 || gn && hn >= 380 && pi >= 600 || hn >= 550 && pi >= 700;
+            if (qc) {
+              oi.current = de, Ze.current = !0;
+              const Si = tr(Se.current), xc = ur(Si, 16e3);
               (async () => {
                 var Sn;
                 try {
-                  const Ee = await Dn(Oc), Oo = G.current.slice(-6).filter((q) => q.speakerLabel && q.sourceText).map((q) => `${Ho(q.speakerId, q.speakerLabel, oi.current)}: ${q.sourceText.slice(0, 36)}`), Uc = Mn({
+                  const ze = await Dn(xc), xo = V.current.slice(-6).filter((O) => O.speakerLabel && O.sourceText).map((O) => `${No(O.speakerId, O.speakerLabel, ii.current)}: ${O.sourceText.slice(0, 36)}`), Hc = Mn({
                     engine: I ? "ai" : "local",
-                    language: A,
-                    modelSize: R,
-                    sessionId: Jo.current,
-                    enableDiarization: pe.current,
-                    prevSpeakers: I && pe.current ? Oo : void 0,
-                    modelOverride: I ? Te : void 0,
+                    language: y,
+                    modelSize: v,
+                    sessionId: Qo.current,
+                    enableDiarization: me.current,
+                    prevSpeakers: I && me.current ? xo : void 0,
+                    modelOverride: I ? Re : void 0,
                     profile: I && s || null,
-                    audioBase64: Ee,
+                    audioBase64: ze,
                     filename: "live_chunk.wav",
                     mimeType: "audio/wav"
-                  }), Z = await O.recorderLiveChunk(Uc, (Sn = ve.current) == null ? void 0 : Sn.signal), no = yi((Z == null ? void 0 : Z.text) || "");
-                  if (!no || !ie.current || ee.current) return;
-                  Z.diarization_engine && m({ diarizationEngine: Z.diarization_engine });
-                  const fn = or(Re.current, no);
-                  Re.current = no;
-                  let W = no.length >= fn.length ? no : fn;
-                  const we = pe.current ? Z.speaker_id || "spk_1" : void 0, co = pe.current ? Z.speaker_label || "角色 1" : void 0, ro = pe.current ? Z.speaker_color_idx ?? 0 : void 0, ke = (Z.language || "").trim() || void 0, T = w.current, xc = !!(pe.current && T && T.sourceText.trim() && we && (Z.speaker_changed || T.speakerId && T.speakerId !== we));
-                  let te;
-                  if (xc && T) {
-                    const q = Bn(W);
-                    q ? (Ue({ ...T, sourceText: q.head, isFinal: !0 }), W = q.tail) : Ue({ ...T, isFinal: !0 }), io(16e3 * 2), oe.current = Date.now(), Re.current = "", Ce.current = "", te = {
+                  }), J = await U.recorderLiveChunk(Hc, (Sn = Oe.current) == null ? void 0 : Sn.signal), ao = Ti((J == null ? void 0 : J.text) || "");
+                  if (!ao || !re.current || ne.current) return;
+                  J.diarization_engine && m({ diarizationEngine: J.diarization_engine });
+                  const fn = rr(qe.current, ao);
+                  qe.current = ao;
+                  let X = ao.length >= fn.length ? ao : fn;
+                  const Ae = me.current ? J.speaker_id || "spk_1" : void 0, to = me.current ? J.speaker_label || "角色 1" : void 0, lo = me.current ? J.speaker_color_idx ?? 0 : void 0, ye = (J.language || "").trim() || void 0, D = w.current, Ec = !!(me.current && D && D.sourceText.trim() && Ae && (J.speaker_changed || D.speakerId && D.speakerId !== Ae));
+                  let se;
+                  if (Ec && D) {
+                    const O = Tn(X);
+                    O ? (Ee({ ...D, sourceText: O.head, isFinal: !0 }), X = O.tail) : Ee({ ...D, isFinal: !0 }), ro(16e3 * 2), ce.current = Date.now(), qe.current = "", fe.current = "", se = {
                       id: `bl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
-                      sourceText: W,
+                      sourceText: X,
                       translatedText: "",
                       isFinal: !1,
                       timestamp: Date.now(),
-                      speakerId: we,
-                      speakerLabel: co,
-                      speakerColorIdx: ro,
-                      detectedLang: ke
+                      speakerId: Ae,
+                      speakerLabel: to,
+                      speakerColorIdx: lo,
+                      detectedLang: ye
                     };
                   } else {
-                    const q = Bn(W);
-                    if (q && T && !pn) {
-                      const Hc = {
-                        ...T,
-                        sourceText: q.head,
+                    const O = Tn(X);
+                    if (O && D && !gn) {
+                      const Nc = {
+                        ...D,
+                        sourceText: O.head,
                         isFinal: !0,
-                        speakerId: T.speakerId || we,
-                        speakerLabel: T.speakerLabel || co,
-                        speakerColorIdx: T.speakerColorIdx ?? ro,
-                        detectedLang: ke || T.detectedLang
+                        speakerId: D.speakerId || Ae,
+                        speakerLabel: D.speakerLabel || to,
+                        speakerColorIdx: D.speakerColorIdx ?? lo,
+                        detectedLang: ye || D.detectedLang
                       };
-                      Ue(Hc), io(16e3 * 2.2), oe.current = Date.now(), Re.current = q.tail, Ce.current = "", W = q.tail, te = {
+                      Ee(Nc), ro(16e3 * 2.2), ce.current = Date.now(), qe.current = O.tail, fe.current = "", X = O.tail, se = {
                         id: `bl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
-                        sourceText: W,
+                        sourceText: X,
                         translatedText: "",
                         isFinal: !1,
                         timestamp: Date.now(),
-                        speakerId: we,
-                        speakerLabel: co,
-                        speakerColorIdx: ro,
-                        detectedLang: ke
+                        speakerId: Ae,
+                        speakerLabel: to,
+                        speakerColorIdx: lo,
+                        detectedLang: ye
                       };
                     } else
-                      te = T ? {
-                        ...T,
-                        sourceText: W,
+                      se = D ? {
+                        ...D,
+                        sourceText: X,
                         isFinal: !1,
-                        speakerId: we || T.speakerId,
-                        speakerLabel: co || T.speakerLabel,
-                        speakerColorIdx: ro ?? T.speakerColorIdx,
-                        detectedLang: ke || T.detectedLang
+                        speakerId: Ae || D.speakerId,
+                        speakerLabel: to || D.speakerLabel,
+                        speakerColorIdx: lo ?? D.speakerColorIdx,
+                        detectedLang: ye || D.detectedLang
                       } : {
                         id: `bl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
-                        sourceText: W,
+                        sourceText: X,
                         translatedText: "",
                         isFinal: !1,
                         timestamp: Date.now(),
-                        speakerId: we,
-                        speakerLabel: co,
-                        speakerColorIdx: ro,
-                        detectedLang: ke
+                        speakerId: Ae,
+                        speakerLabel: to,
+                        speakerColorIdx: lo,
+                        detectedLang: ye
                       };
                   }
-                  w.current = te, Ie(te), m({ activeLine: te, errorMsg: "" }), $e.current && W !== Ce.current && (Ai(W, Fe.current, ke, A) ? Oe(te.id) : (N.current && window.clearTimeout(N.current), N.current = window.setTimeout(() => {
-                    eo(te.id, W, !1, ke);
+                  w.current = se, pe(se), m({ activeLine: se, errorMsg: "" }), Qe.current && X !== fe.current && (yi(X, Ue.current, ye, y) ? He(se.id) : (_.current && window.clearTimeout(_.current), _.current = window.setTimeout(() => {
+                    no(se.id, X, !1, ye);
                   }, 200)));
-                } catch (Ee) {
-                  if (!bi(Ee) && !wo.current) {
-                    const Oo = (Ee == null ? void 0 : Ee.message) || "";
-                    Oo && Zo(Oo);
+                } catch (ze) {
+                  if (!Pi(ze) && !bo.current) {
+                    const xo = (ze == null ? void 0 : ze.message) || "";
+                    xo && Jo(xo);
                   }
                 } finally {
-                  Xe.current = !1;
+                  Ze.current = !1;
                 }
               })();
             }
-            qc && !Xe.current && xe();
+            Uc && !Ze.current && Ne();
           };
         }
-        Lo("listening"), Ei(0), m({
+        ho("listening"), Ei(0), m({
           status: "listening",
-          source: J,
+          source: j,
           errorMsg: "",
           overlayVisible: !0,
-          recordingSaved: Le,
-          targetLang: Q,
+          recordingSaved: ge,
+          targetLang: ee,
           elapsedSec: 0
-        }), go.current = window.setInterval(() => {
-          if (!ee.current) {
-            const t = Math.max(0, (Date.now() - So.current) / 1e3);
+        }), fo.current = window.setInterval(() => {
+          if (!ne.current) {
+            const t = Math.max(0, (Date.now() - mo.current) / 1e3);
             Ei(t), m({ elapsedSec: t });
           }
         }, 500);
       } catch (o) {
         const c = (o == null ? void 0 : o.message) || n("启动旁听失败，请检查音频权限", "Failed to start Bystander");
-        Zo(c), f.toast(c, "error"), He(), m({ status: "error", errorMsg: c });
+        Jo(c), f.toast(c, "error"), _e(), m({ status: "error", errorMsg: c });
       }
     }
   }, [
-    J,
-    Le,
-    Q,
-    se,
-    Y,
-    F,
-    Te,
-    A,
+    j,
+    ge,
+    ee,
+    Ce,
+    oe,
+    q,
+    Re,
     y,
-    Ro,
-    Ue,
-    io,
-    Oe,
-    eo,
-    xe,
+    T,
+    Fo,
+    Ee,
+    ro,
     He,
+    no,
+    Ne,
+    _e,
     n,
     f
   ]);
-  _(() => {
-    jc({
-      pauseOrResume: Ci,
-      stop: He,
-      askLine: (o) => void oo(o, !0),
+  z(() => {
+    nr({
+      pauseOrResume: gi,
+      stop: _e,
+      askLine: (o) => void co(o, !0),
       clear: () => {
-        Me([]), G.current = [], m({ lines: [], activeLine: null, activeAnswerLine: null });
+        Fe([]), V.current = [], m({ lines: [], activeLine: null, activeAnswerLine: null });
       }
     });
-  }, [Ci, He, oo]), _(() => () => {
-    ie.current && He();
-  }, []), _(() => {
+  }, [gi, _e, co]), z(() => () => {
+    re.current && _e();
+  }, []), z(() => {
     var o;
     (o = Vi.current) == null || o.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [j.length, b == null ? void 0 : b.sourceText, b == null ? void 0 : b.translatedText]);
-  const Mc = async () => {
-    const o = b ? [...j, b] : j;
+  }, [ie.length, b == null ? void 0 : b.sourceText, b == null ? void 0 : b.translatedText]);
+  const vc = async () => {
+    const o = b ? [...ie, b] : ie;
     if (!o.length) {
       f.toast(n("暂无可导出的旁听字幕", "No captions to export"), "warn");
       return;
     }
-    const c = yn(o, n("旁听者实时纪要", "Bystander Live Notes"), K);
-    await to(new Blob([c], { type: "text/markdown;charset=utf-8" }), `旁听纪要_${Date.now()}.md`), f.toast(n("已导出 Markdown", "Exported Markdown"), "success");
-  }, Rc = async () => {
-    if (!Ae) return;
-    const o = b ? [...j, b] : j;
+    const c = yn(o, n("旁听者实时纪要", "Bystander Live Notes"), $);
+    await so(new Blob([c], { type: "text/markdown;charset=utf-8" }), `旁听纪要_${Date.now()}.md`), f.toast(n("已导出 Markdown", "Exported Markdown"), "success");
+  }, Fc = async () => {
+    if (!te) return;
+    const o = b ? [...ie, b] : ie;
     if (!o.length) {
       f.toast(n("暂无可保存的旁听字幕", "No captions to save"), "warn");
       return;
     }
-    const c = yn(o, n("旁听者实时纪要", "Bystander Live Notes"), K);
-    await Ae(`${n("旁听纪要", "Bystander")} ${(/* @__PURE__ */ new Date()).toLocaleDateString()}`, c) !== !1 && f.toast(n("已存入知识库", "Saved to Knowledge Base"), "success");
+    const c = yn(o, n("旁听者实时纪要", "Bystander Live Notes"), $);
+    await te(`${n("旁听纪要", "Bystander")} ${_c()}`, c) !== !1 && f.toast(n("已存入知识库", "Saved to Knowledge Base"), "success");
   };
   return /* @__PURE__ */ a("div", { className: "byst-root", children: [
     /* @__PURE__ */ a("div", { className: "byst-mode-bar", children: [
@@ -6276,12 +6297,12 @@ ${o}`
           "button",
           {
             type: "button",
-            className: `byst-mode-tab ${ze === "bystander" ? "is-active" : ""}`,
+            className: `byst-mode-tab ${We === "bystander" ? "is-active" : ""}`,
             onClick: () => qi("bystander"),
             children: [
-              /* @__PURE__ */ i(Uo, { size: 14 }),
+              /* @__PURE__ */ i(Ho, { size: 14 }),
               /* @__PURE__ */ i("span", { children: n("旁听模式", "Live Bystander") }),
-              x === "listening" && /* @__PURE__ */ i("span", { className: "byst-dot is-live" })
+              H === "listening" && /* @__PURE__ */ i("span", { className: "byst-dot is-live" })
             ]
           }
         ),
@@ -6289,12 +6310,12 @@ ${o}`
           "button",
           {
             type: "button",
-            className: `byst-mode-tab ${ze === "archive" ? "is-active" : ""}`,
+            className: `byst-mode-tab ${We === "archive" ? "is-active" : ""}`,
             onClick: () => qi("archive"),
             children: [
-              /* @__PURE__ */ i(xo, { size: 14 }),
+              /* @__PURE__ */ i(Eo, { size: 14 }),
               /* @__PURE__ */ i("span", { children: n("录音存档", "Recordings") }),
-              /* @__PURE__ */ i("span", { className: "badge mono", style: { fontSize: 10 }, children: ye.length })
+              /* @__PURE__ */ i("span", { className: "badge mono", style: { fontSize: 10 }, children: De.length })
             ]
           }
         )
@@ -6316,23 +6337,23 @@ ${o}`
         }
       ) })
     ] }),
-    ze === "bystander" ? /* @__PURE__ */ a("div", { className: "byst-studio", children: [
+    We === "bystander" ? /* @__PURE__ */ a("div", { className: "byst-studio", children: [
       /* @__PURE__ */ a("aside", { className: "byst-side", children: [
         /* @__PURE__ */ a("div", { className: "byst-card", children: [
           /* @__PURE__ */ a("div", { className: "byst-card-title", children: [
             /* @__PURE__ */ i("span", { children: n("音频输入源", "Audio Source") }),
-            /* @__PURE__ */ i("span", { className: "mono", children: _e(lc) })
+            /* @__PURE__ */ i("span", { className: "mono", children: Ve(dc) })
           ] }),
           /* @__PURE__ */ a("div", { className: "byst-source-grid", children: [
             /* @__PURE__ */ a(
               "button",
               {
                 type: "button",
-                disabled: x !== "idle",
-                className: `byst-source-btn ${J === "system" ? "is-active" : ""}`,
-                onClick: () => Go("system"),
+                disabled: H !== "idle",
+                className: `byst-source-btn ${j === "system" ? "is-active" : ""}`,
+                onClick: () => Vo("system"),
                 children: [
-                  /* @__PURE__ */ i(Ec, { size: 15 }),
+                  /* @__PURE__ */ i(Gc, { size: 15 }),
                   /* @__PURE__ */ i("span", { children: n("系统声音", "System") })
                 ]
               }
@@ -6341,11 +6362,11 @@ ${o}`
               "button",
               {
                 type: "button",
-                disabled: x !== "idle",
-                className: `byst-source-btn ${J === "mic" ? "is-active" : ""}`,
-                onClick: () => Go("mic"),
+                disabled: H !== "idle",
+                className: `byst-source-btn ${j === "mic" ? "is-active" : ""}`,
+                onClick: () => Vo("mic"),
                 children: [
-                  /* @__PURE__ */ i(xo, { size: 15 }),
+                  /* @__PURE__ */ i(Eo, { size: 15 }),
                   /* @__PURE__ */ i("span", { children: n("麦克风", "Mic") })
                 ]
               }
@@ -6354,11 +6375,11 @@ ${o}`
               "button",
               {
                 type: "button",
-                disabled: x !== "idle",
-                className: `byst-source-btn ${J === "both" ? "is-active" : ""}`,
-                onClick: () => Go("both"),
+                disabled: H !== "idle",
+                className: `byst-source-btn ${j === "both" ? "is-active" : ""}`,
+                onClick: () => Vo("both"),
                 children: [
-                  /* @__PURE__ */ i(Uo, { size: 15 }),
+                  /* @__PURE__ */ i(Ho, { size: 15 }),
                   /* @__PURE__ */ i("span", { children: n("系统+麦", "Both") })
                 ]
               }
@@ -6366,11 +6387,11 @@ ${o}`
           ] }),
           /* @__PURE__ */ a("div", { className: "byst-wave-box", children: [
             /* @__PURE__ */ a("div", { style: { display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--text-muted)" }, children: [
-              /* @__PURE__ */ i("span", { className: `byst-dot ${x === "listening" ? Ni ? "is-speaking" : "is-live" : x === "paused" ? "is-paused" : ""}` }),
-              /* @__PURE__ */ i("span", { children: x === "listening" ? Ni ? n("正在识别…", "Speaking…") : n("聆听中", "Listening") : x === "paused" ? n("已暂停", "Paused") : n("待机 · 不主动录音", "Idle · Opt-in") })
+              /* @__PURE__ */ i("span", { className: `byst-dot ${H === "listening" ? Ni ? "is-speaking" : "is-live" : H === "paused" ? "is-paused" : ""}` }),
+              /* @__PURE__ */ i("span", { children: H === "listening" ? Ni ? n("正在识别…", "Speaking…") : n("聆听中", "Listening") : H === "paused" ? n("已暂停", "Paused") : n("待机 · 不主动录音", "Idle · Opt-in") })
             ] }),
             /* @__PURE__ */ i("div", { style: { display: "flex", alignItems: "center", gap: 2, height: 22 }, children: Array.from({ length: 12 }).map((o, c) => {
-              const r = x === "listening" && zi * 12 > c * 0.7;
+              const r = H === "listening" && zi * 12 > c * 0.7;
               return /* @__PURE__ */ i(
                 "span",
                 {
@@ -6386,16 +6407,16 @@ ${o}`
               );
             }) })
           ] }),
-          /* @__PURE__ */ i("div", { style: { display: "flex", gap: 8 }, children: x === "idle" ? /* @__PURE__ */ a("button", { type: "button", className: "btn btn-primary", style: { flex: 1 }, onClick: () => void Dc(), children: [
-            /* @__PURE__ */ i(Uo, { size: 15 }),
+          /* @__PURE__ */ i("div", { style: { display: "flex", gap: 8 }, children: H === "idle" ? /* @__PURE__ */ a("button", { type: "button", className: "btn btn-primary", style: { flex: 1 }, onClick: () => void Rc(), children: [
+            /* @__PURE__ */ i(Ho, { size: 15 }),
             " ",
             n("启动旁听", "Start Bystander")
-          ] }) : /* @__PURE__ */ a(be, { children: [
-            /* @__PURE__ */ a("button", { type: "button", className: "btn", style: { flex: 1 }, onClick: Ci, children: [
-              x === "paused" ? /* @__PURE__ */ i(wi, { size: 14 }) : /* @__PURE__ */ i(mi, { size: 14 }),
-              x === "paused" ? n("继续", "Resume") : n("暂停", "Pause")
+          ] }) : /* @__PURE__ */ a(Te, { children: [
+            /* @__PURE__ */ a("button", { type: "button", className: "btn", style: { flex: 1 }, onClick: gi, children: [
+              H === "paused" ? /* @__PURE__ */ i(ki, { size: 14 }) : /* @__PURE__ */ i(wi, { size: 14 }),
+              H === "paused" ? n("继续", "Resume") : n("暂停", "Pause")
             ] }),
-            /* @__PURE__ */ a("button", { type: "button", className: "btn btn-danger", style: { flex: 1 }, onClick: He, children: [
+            /* @__PURE__ */ a("button", { type: "button", className: "btn btn-danger", style: { flex: 1 }, onClick: _e, children: [
               /* @__PURE__ */ i(kn, { size: 13 }),
               " ",
               n("停止", "Stop")
@@ -6411,9 +6432,9 @@ ${o}`
               "button",
               {
                 type: "button",
-                "aria-pressed": de,
-                className: `byst-switch ${de ? "is-on" : ""}`,
-                onClick: () => jn((o) => !o)
+                "aria-pressed": he,
+                className: `byst-switch ${he ? "is-on" : ""}`,
+                onClick: () => oc((o) => !o)
               }
             )
           ] }),
@@ -6423,9 +6444,9 @@ ${o}`
               "button",
               {
                 type: "button",
-                "aria-pressed": le,
-                className: `byst-switch ${le ? "is-on" : ""}`,
-                onClick: () => Qn((o) => !o)
+                "aria-pressed": Le,
+                className: `byst-switch ${Le ? "is-on" : ""}`,
+                onClick: () => jn((o) => !o)
               }
             )
           ] }),
@@ -6435,9 +6456,9 @@ ${o}`
               "button",
               {
                 type: "button",
-                "aria-pressed": ue,
-                className: `byst-switch ${ue ? "is-on" : ""}`,
-                onClick: () => Yn((o) => !o)
+                "aria-pressed": Ie,
+                className: `byst-switch ${Ie ? "is-on" : ""}`,
+                onClick: () => ec((o) => !o)
               }
             )
           ] }),
@@ -6447,32 +6468,32 @@ ${o}`
               "button",
               {
                 type: "button",
-                disabled: x !== "idle",
-                "aria-pressed": Le,
-                className: `byst-switch ${Le ? "is-on" : ""}`,
-                onClick: () => cc((o) => !o)
+                disabled: H !== "idle",
+                "aria-pressed": ge,
+                className: `byst-switch ${ge ? "is-on" : ""}`,
+                onClick: () => ac((o) => !o)
               }
             )
           ] }),
           /* @__PURE__ */ a("label", { className: "byst-field", children: [
             /* @__PURE__ */ i("span", { children: n("译文 / 回答语言", "Target Language") }),
             /* @__PURE__ */ i(
-              H,
+              E,
               {
-                value: Q,
-                onValueChange: (o) => Jn(o),
-                options: Jc.map((o) => ({ value: o.value, label: n(o.zh, o.en) }))
+                value: ee,
+                onValueChange: (o) => Yn(o),
+                options: er.map((o) => ({ value: o.value, label: n(o.zh, o.en) }))
               }
             )
           ] }),
           /* @__PURE__ */ a("label", { className: "byst-field", children: [
             /* @__PURE__ */ i("span", { children: n("AI 回答风格", "Answer Style") }),
             /* @__PURE__ */ i(
-              H,
+              E,
               {
-                value: Ge,
-                onValueChange: (o) => nc(o),
-                options: Zc.map((o) => ({ value: o.value, label: n(o.zh, o.en) }))
+                value: Xe,
+                onValueChange: (o) => rc(o),
+                options: jc.map((o) => ({ value: o.value, label: n(o.zh, o.en) }))
               }
             )
           ] })
@@ -6482,11 +6503,11 @@ ${o}`
           /* @__PURE__ */ a("label", { className: "byst-field", children: [
             /* @__PURE__ */ i("span", { children: n("音频处理方式", "Audio Processing") }),
             /* @__PURE__ */ i(
-              H,
+              E,
               {
-                value: D ? "ai" : Y,
-                onValueChange: (o) => rc(o === "local" ? "local" : "ai"),
-                options: D ? [{ value: "ai", label: n("AI 音频处理（转写 + 音色区分）", "AI Audio (STT + Diarization)") }] : [
+                value: M ? "ai" : oe,
+                onValueChange: (o) => tc(o === "local" ? "local" : "ai"),
+                options: M ? [{ value: "ai", label: n("AI 音频处理（转写 + 音色区分）", "AI Audio (STT + Diarization)") }] : [
                   { value: "ai", label: n("AI 音频处理（推荐 · 转写 + 音色区分）", "AI Audio (STT + Diarization)") },
                   {
                     value: "local",
@@ -6496,43 +6517,43 @@ ${o}`
               }
             )
           ] }),
-          D || Y === "ai" ? /* @__PURE__ */ a(be, { children: [
+          M || oe === "ai" ? /* @__PURE__ */ a(Te, { children: [
             /* @__PURE__ */ a("label", { className: "byst-field", children: [
               /* @__PURE__ */ i("span", { children: n("音频处理 AI（转写 / 音色区分）", "Audio AI (STT & Speakers)") }),
-              y.length > 0 ? /* @__PURE__ */ i(
-                H,
+              T.length > 0 ? /* @__PURE__ */ i(
+                E,
                 {
-                  value: Ve || ((un = y[0]) == null ? void 0 : un.id) || "",
-                  onValueChange: (o) => ac(o),
-                  options: y.map((o) => ({ value: o.id, label: o.name || o.model || o.id }))
+                  value: Ke || ((un = T[0]) == null ? void 0 : un.id) || "",
+                  onValueChange: (o) => lc(o),
+                  options: T.map((o) => ({ value: o.id, label: o.name || o.model || o.id }))
                 }
               ) : /* @__PURE__ */ i("div", { className: "byst-engine-pill", children: n("请先在「设置 → 模型库」添加音频模型接口", "Add an audio AI profile in Settings → Models") })
             ] }),
             /* @__PURE__ */ a("label", { className: "byst-field", children: [
               /* @__PURE__ */ a("span", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }, children: [
                 /* @__PURE__ */ i("span", { children: n("音频模型（从接口获取）", "Audio Model (from API)") }),
-                F && /* @__PURE__ */ a(
+                q && /* @__PURE__ */ a(
                   "button",
                   {
                     type: "button",
                     className: "btn btn-sm",
                     style: { padding: "1px 6px", fontSize: 10.5, height: 20 },
-                    disabled: po,
-                    onClick: () => void hi(F, !1),
+                    disabled: So,
+                    onClick: () => void Ci(q, !1),
                     title: n("从所选接口刷新可用模型列表", "Refresh models from API"),
                     children: [
-                      /* @__PURE__ */ i(_c, { size: 10, className: po ? "spin" : "" }),
-                      po ? n("获取中", "Loading") : n("刷新", "Refresh")
+                      /* @__PURE__ */ i(Wc, { size: 10, className: So ? "spin" : "" }),
+                      So ? n("获取中", "Loading") : n("刷新", "Refresh")
                     ]
                   }
                 )
               ] }),
-              ho.length > 0 ? /* @__PURE__ */ i(
-                H,
+              go.length > 0 ? /* @__PURE__ */ i(
+                E,
                 {
-                  value: Te || (ho.some((o) => o.id === (F == null ? void 0 : F.model)) ? F.model : ho[0].id),
-                  onValueChange: (o) => Xo(o),
-                  options: ho.map((o) => {
+                  value: Re || (go.some((o) => o.id === (q == null ? void 0 : q.model)) ? q.model : go[0].id),
+                  onValueChange: (o) => Ko(o),
+                  options: go.map((o) => {
                     const c = (o.capabilities || []).includes("音频") || /omni|audio|asr|whisper|paraformer|sensevoice|speech|transcrib|tts/i.test(o.id);
                     return {
                       value: o.id,
@@ -6545,9 +6566,9 @@ ${o}`
                 {
                   className: "input mono",
                   style: { fontSize: 12 },
-                  value: Te,
-                  onChange: (o) => Xo(o.target.value),
-                  placeholder: po ? n("正在从接口读取模型列表…", "Fetching models…") : n("手动输入模型名，或点击「刷新」获取", "Enter model ID or click Refresh")
+                  value: Re,
+                  onChange: (o) => Ko(o.target.value),
+                  placeholder: So ? n("正在从接口读取模型列表…", "Fetching models…") : n("手动输入模型名，或点击「刷新」获取", "Enter model ID or click Refresh")
                 }
               ),
               Hi && /* @__PURE__ */ i("span", { style: { fontSize: 11, color: "var(--danger)", lineHeight: 1.4 }, children: Hi })
@@ -6555,46 +6576,46 @@ ${o}`
           ] }) : /* @__PURE__ */ a("label", { className: "byst-field", children: [
             /* @__PURE__ */ i("span", { children: n("本地识别档位", "Local Latency / Model") }),
             /* @__PURE__ */ i(
-              H,
+              E,
               {
-                value: se,
-                onValueChange: (o) => ec(o),
-                options: Pi.map((o) => ({ value: o.value, label: n(o.zh, o.en) }))
+                value: Ce,
+                onValueChange: (o) => ic(o),
+                options: Ai.map((o) => ({ value: o.value, label: n(o.zh, o.en) }))
               }
             )
           ] }),
           /* @__PURE__ */ a("label", { className: "byst-field", children: [
             /* @__PURE__ */ i("span", { children: n("源语言", "Source Language") }),
             /* @__PURE__ */ i(
-              H,
+              E,
               {
-                value: A,
+                value: y,
                 onValueChange: (o) => ji(o),
-                options: Tn.map((o) => ({ value: o.value, label: n(o.zh, o.en) }))
+                options: Bn.map((o) => ({ value: o.value, label: n(o.zh, o.en) }))
               }
             )
           ] }),
           /* @__PURE__ */ a("label", { className: "byst-field", children: [
             /* @__PURE__ */ i("span", { children: n("翻译 / 回答 AI（语言模型）", "Translation & QA AI (LLM)") }),
-            y.length > 0 ? /* @__PURE__ */ i(
-              H,
+            T.length > 0 ? /* @__PURE__ */ i(
+              E,
               {
-                value: De || ((dn = y[0]) == null ? void 0 : dn.id) || "",
-                onValueChange: (o) => tc(o),
-                options: y.map((o) => ({ value: o.id, label: o.name || o.model || o.id }))
+                value: ve || ((dn = T[0]) == null ? void 0 : dn.id) || "",
+                onValueChange: (o) => uc(o),
+                options: T.map((o) => ({ value: o.id, label: o.name || o.model || o.id }))
               }
             ) : /* @__PURE__ */ i("div", { className: "byst-engine-pill", children: n("请先在「设置 → 模型库」添加语言模型", "Add an LLM profile in Settings → Models") })
           ] }),
-          /* @__PURE__ */ i("div", { className: "byst-engine-pill", children: D || Y === "ai" ? n("当前：音频 AI 与翻译/回答 AI 独立调用（Omni 多模态支持直接区分音色）", "Dual-AI: Audio AI & LLM run independently") : !D && ((sn = k == null ? void 0 : k.diarization) != null && sn.available) ? n(`本地声纹：${k.diarization.engine}`, `Local Voiceprint: ${k.diarization.engine}`) : n("本地声纹：轻量化声学回退", "Local Voiceprint: acoustic fallback") })
+          /* @__PURE__ */ i("div", { className: "byst-engine-pill", children: M || oe === "ai" ? n("当前：音频 AI 与翻译/回答 AI 独立调用（Omni 多模态支持直接区分音色）", "Dual-AI: Audio AI & LLM run independently") : !M && ((sn = k == null ? void 0 : k.diarization) != null && sn.available) ? n(`本地声纹：${k.diarization.engine}`, `Local Voiceprint: ${k.diarization.engine}`) : n("本地声纹：轻量化声学回退", "Local Voiceprint: acoustic fallback") })
         ] }),
         /* @__PURE__ */ a("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" }, children: [
-          Ae && /* @__PURE__ */ a("button", { type: "button", className: "btn btn-sm", style: { flex: 1 }, onClick: () => void Rc(), children: [
-            /* @__PURE__ */ i(Si, { size: 13 }),
+          te && /* @__PURE__ */ a("button", { type: "button", className: "btn btn-sm", style: { flex: 1 }, onClick: () => void Fc(), children: [
+            /* @__PURE__ */ i(fi, { size: 13 }),
             " ",
             n("存入知识库", "Save to KB")
           ] }),
-          /* @__PURE__ */ a("button", { type: "button", className: "btn btn-sm", style: { flex: 1 }, onClick: () => void Mc(), children: [
-            /* @__PURE__ */ i(ao, { size: 13 }),
+          /* @__PURE__ */ a("button", { type: "button", className: "btn btn-sm", style: { flex: 1 }, onClick: () => void vc(), children: [
+            /* @__PURE__ */ i(uo, { size: 13 }),
             " ",
             n("导出 MD", "Export MD")
           ] }),
@@ -6604,37 +6625,37 @@ ${o}`
               type: "button",
               className: "btn btn-sm",
               onClick: () => {
-                Me([]), G.current = [], Ie(null), fo.current.clear(), O.recorderSpeakerReset(Jo.current), m({ lines: [], activeLine: null, activeAnswerLine: null });
+                Fe([]), V.current = [], pe(null), wo.current.clear(), U.recorderSpeakerReset(Qo.current), m({ lines: [], activeLine: null, activeAnswerLine: null });
               },
               children: n("清空", "Clear")
             }
           )
         ] })
       ] }),
-      /* @__PURE__ */ i("section", { className: "byst-main", children: /* @__PURE__ */ i("div", { className: "byst-feed", children: j.length === 0 && !b ? /* @__PURE__ */ a("div", { className: "byst-empty", children: [
-        /* @__PURE__ */ i(Uo, { size: 38, strokeWidth: 1.5, style: { color: "var(--accent)" } }),
+      /* @__PURE__ */ i("section", { className: "byst-main", children: /* @__PURE__ */ i("div", { className: "byst-feed", children: ie.length === 0 && !b ? /* @__PURE__ */ a("div", { className: "byst-empty", children: [
+        /* @__PURE__ */ i(Ho, { size: 38, strokeWidth: 1.5, style: { color: "var(--accent)" } }),
         /* @__PURE__ */ i("h3", { children: n("旁听者已就绪", "Bystander Ready") }),
         /* @__PURE__ */ i("p", { children: n(
           "不会自动开启麦克风或录音。点击左侧「启动旁听」并选择系统声音（会议/课程/视频），即可在悬浮字幕中实时显示转写、说话中途即出同传译文，并在遇到提问时自动生成 AI 回答。",
           'Never records automatically. Click "Start Bystander" and select System Audio or Mic to stream live floating captions, mid-speech simultaneous translation, and automatic AI Q&A answers.'
         ) })
-      ] }) : /* @__PURE__ */ a(be, { children: [
-        j.map((o) => {
-          const c = Ho(o.speakerId, o.speakerLabel, K), r = Pn(o.speakerColorIdx);
+      ] }) : /* @__PURE__ */ a(Te, { children: [
+        ie.map((o) => {
+          const c = No(o.speakerId, o.speakerLabel, $), r = Pn(o.speakerColorIdx);
           return /* @__PURE__ */ a("article", { className: "byst-line-card", children: [
             /* @__PURE__ */ a("div", { className: "byst-line-top", children: [
               /* @__PURE__ */ a("div", { style: { display: "flex", gap: 7, alignItems: "center", minWidth: 0 }, children: [
-                c && o.speakerId && (ic === o.speakerId ? /* @__PURE__ */ i(
+                c && o.speakerId && (cc === o.speakerId ? /* @__PURE__ */ i(
                   "input",
                   {
                     autoFocus: !0,
                     className: "byst-spk-input",
-                    value: Wo,
+                    value: Xo,
                     maxLength: 24,
-                    onChange: (t) => Io(t.target.value),
-                    onBlur: () => ln(o.speakerId, Wo),
+                    onChange: (t) => Co(t.target.value),
+                    onBlur: () => ln(o.speakerId, Xo),
                     onKeyDown: (t) => {
-                      t.key === "Enter" ? ln(o.speakerId, Wo) : t.key === "Escape" && (Vo(""), Io(""));
+                      t.key === "Enter" ? ln(o.speakerId, Xo) : t.key === "Escape" && (Wo(""), Co(""));
                     }
                   }
                 ) : /* @__PURE__ */ a(
@@ -6649,7 +6670,7 @@ ${o}`
                       color: r.text
                     },
                     onClick: () => {
-                      Vo(o.speakerId), Io(c);
+                      Wo(o.speakerId), Co(c);
                     },
                     children: [
                       /* @__PURE__ */ i("span", { className: "byst-spk-dot", style: { backgroundColor: r.hex } }),
@@ -6657,7 +6678,7 @@ ${o}`
                     ]
                   }
                 )),
-                /* @__PURE__ */ i("span", { className: "mono", children: new Date(o.timestamp).toLocaleTimeString([], { hour12: !1 }) })
+                /* @__PURE__ */ i("span", { className: "mono", children: zc(o.timestamp, { hour12: !1 }) })
               ] }),
               /* @__PURE__ */ a("div", { style: { display: "flex", gap: 6, alignItems: "center" }, children: [
                 o.isQuestion && /* @__PURE__ */ i("span", { className: "badge badge-ok", children: n("提问", "Question") }),
@@ -6667,9 +6688,9 @@ ${o}`
                     type: "button",
                     className: "btn btn-sm",
                     style: { padding: "2px 7px", fontSize: 11 },
-                    onClick: () => void oo(o, !0),
+                    onClick: () => void co(o, !0),
                     children: [
-                      /* @__PURE__ */ i(ki, { size: 11 }),
+                      /* @__PURE__ */ i(bi, { size: 11 }),
                       " ",
                       n("问 AI", "Ask AI")
                     ]
@@ -6684,10 +6705,10 @@ ${o}`
             ] }),
             (o.aiLoading || o.aiAnswer || o.aiError) && /* @__PURE__ */ a("div", { className: "byst-line-ans", children: [
               /* @__PURE__ */ i("div", { className: "byst-line-ans-head", children: /* @__PURE__ */ a("span", { style: { display: "inline-flex", alignItems: "center", gap: 5 }, children: [
-                o.aiLoading ? /* @__PURE__ */ i(fi, { size: 12, className: "spin" }) : /* @__PURE__ */ i(ki, { size: 12 }),
+                o.aiLoading ? /* @__PURE__ */ i(mi, { size: 12, className: "spin" }) : /* @__PURE__ */ i(bi, { size: 12 }),
                 o.aiLoading ? n("AI 同步回答中", "AI Streaming") : n("AI 回答", "AI Answer")
               ] }) }),
-              o.aiError ? /* @__PURE__ */ i("span", { style: { color: "var(--danger)" }, children: o.aiError }) : o.aiAnswer ? /* @__PURE__ */ a(be, { children: [
+              o.aiError ? /* @__PURE__ */ i("span", { style: { color: "var(--danger)" }, children: o.aiError }) : o.aiAnswer ? /* @__PURE__ */ a(Te, { children: [
                 /* @__PURE__ */ a("div", { className: "byst-line-ans-stream", children: [
                   o.aiAnswer,
                   o.aiLoading && /* @__PURE__ */ i("span", { className: "byst-cursor" })
@@ -6698,7 +6719,7 @@ ${o}`
           ] }, o.id);
         }),
         b && (() => {
-          const o = Ho(b.speakerId, b.speakerLabel, K), c = Pn(b.speakerColorIdx);
+          const o = No(b.speakerId, b.speakerLabel, $), c = Pn(b.speakerColorIdx);
           return /* @__PURE__ */ a("article", { className: "byst-line-card is-partial", children: [
             /* @__PURE__ */ i("div", { className: "byst-line-top", children: /* @__PURE__ */ a("div", { style: { display: "flex", gap: 7, alignItems: "center" }, children: [
               o && /* @__PURE__ */ a(
@@ -6734,15 +6755,15 @@ ${o}`
       /* @__PURE__ */ a("aside", { className: "rec-sidebar", children: [
         /* @__PURE__ */ a("div", { className: "rec-capture-card", children: [
           /* @__PURE__ */ a("div", { className: "rec-capture-head", children: [
-            /* @__PURE__ */ i("span", { className: `rec-status-dot${$ === "recording" ? " is-live" : $ === "paused" ? " is-paused" : ""}` }),
-            /* @__PURE__ */ i("span", { className: "rec-timer", children: _e(sc) }),
-            gc && /* @__PURE__ */ a(
+            /* @__PURE__ */ i("span", { className: `rec-status-dot${Z === "recording" ? " is-live" : Z === "paused" ? " is-paused" : ""}` }),
+            /* @__PURE__ */ i("span", { className: "rec-timer", children: Ve(Ic) }),
+            fc && /* @__PURE__ */ a(
               "button",
               {
                 type: "button",
                 className: `rec-chip-btn${$i ? " is-on" : ""}`,
-                onClick: () => Lc((o) => !o),
-                disabled: $ !== "idle",
+                onClick: () => hc((o) => !o),
+                disabled: Z !== "idle",
                 title: n("录音时使用浏览器实时字幕识别", "Use live SpeechRecognition captions while recording"),
                 children: [
                   /* @__PURE__ */ i(bn, { size: 13 }),
@@ -6752,10 +6773,10 @@ ${o}`
             )
           ] }),
           /* @__PURE__ */ i("canvas", { ref: Qi, className: "rec-wave-canvas", width: 260, height: 46 }),
-          $ !== "idle" && Zi && /* @__PURE__ */ i("div", { className: "rec-live-preview", children: Zi.slice(-180) }),
-          /* @__PURE__ */ i("div", { className: "rec-capture-actions", children: $ === "idle" ? /* @__PURE__ */ a(be, { children: [
-            /* @__PURE__ */ a("button", { type: "button", className: "btn-primary rec-btn-record", onClick: () => void fc(), children: [
-              /* @__PURE__ */ i(xo, { size: 15 }),
+          Z !== "idle" && Zi && /* @__PURE__ */ i("div", { className: "rec-live-preview", children: Zi.slice(-180) }),
+          /* @__PURE__ */ i("div", { className: "rec-capture-actions", children: Z === "idle" ? /* @__PURE__ */ a(Te, { children: [
+            /* @__PURE__ */ a("button", { type: "button", className: "btn-primary rec-btn-record", onClick: () => void wc(), children: [
+              /* @__PURE__ */ i(Eo, { size: 15 }),
               /* @__PURE__ */ i("span", { children: n("开始录音", "Record") })
             ] }),
             /* @__PURE__ */ a(
@@ -6769,17 +6790,17 @@ ${o}`
                 },
                 title: n("导入本地音频文件", "Import audio file"),
                 children: [
-                  /* @__PURE__ */ i(Vc, { size: 14 }),
+                  /* @__PURE__ */ i($c, { size: 14 }),
                   /* @__PURE__ */ i("span", { children: n("导入", "Import") })
                 ]
               }
             )
-          ] }) : /* @__PURE__ */ a(be, { children: [
-            /* @__PURE__ */ a("button", { type: "button", className: "btn-ghost rec-btn-half", onClick: mc, children: [
-              $ === "paused" ? /* @__PURE__ */ i(wi, { size: 14 }) : /* @__PURE__ */ i(mi, { size: 14 }),
-              /* @__PURE__ */ i("span", { children: $ === "paused" ? n("继续", "Resume") : n("暂停", "Pause") })
+          ] }) : /* @__PURE__ */ a(Te, { children: [
+            /* @__PURE__ */ a("button", { type: "button", className: "btn-ghost rec-btn-half", onClick: kc, children: [
+              Z === "paused" ? /* @__PURE__ */ i(ki, { size: 14 }) : /* @__PURE__ */ i(wi, { size: 14 }),
+              /* @__PURE__ */ i("span", { children: Z === "paused" ? n("继续", "Resume") : n("暂停", "Pause") })
             ] }),
-            /* @__PURE__ */ a("button", { type: "button", className: "btn-primary rec-btn-stop", onClick: wc, children: [
+            /* @__PURE__ */ a("button", { type: "button", className: "btn-primary rec-btn-stop", onClick: bc, children: [
               /* @__PURE__ */ i(kn, { size: 13 }),
               /* @__PURE__ */ i("span", { children: n("停止并保存", "Stop & Save") })
             ] })
@@ -6791,36 +6812,36 @@ ${o}`
               type: "file",
               accept: "audio/*,.mp3,.wav,.m4a,.webm,.ogg,.flac,.aac",
               style: { display: "none" },
-              onChange: (o) => void kc(o)
+              onChange: (o) => void Pc(o)
             }
           )
         ] }),
         /* @__PURE__ */ a("div", { className: "rec-search-box", children: [
-          /* @__PURE__ */ i(zc, { size: 13 }),
+          /* @__PURE__ */ i(Xc, { size: 13 }),
           /* @__PURE__ */ i(
             "input",
             {
-              value: No,
-              onChange: (o) => $n(o.target.value),
+              value: _o,
+              onChange: (o) => Jn(o.target.value),
               placeholder: n("搜索录音标题或转写内容", "Search recordings...")
             }
           )
         ] }),
-        /* @__PURE__ */ i("div", { className: "rec-list", children: Kn ? /* @__PURE__ */ a("div", { className: "rec-empty-sm", children: [
-          /* @__PURE__ */ i(fi, { size: 16, className: "spin" }),
+        /* @__PURE__ */ i("div", { className: "rec-list", children: Zn ? /* @__PURE__ */ a("div", { className: "rec-empty-sm", children: [
+          /* @__PURE__ */ i(mi, { size: 16, className: "spin" }),
           " ",
           n("加载中...", "Loading...")
         ] }) : cn.length === 0 ? /* @__PURE__ */ i("div", { className: "rec-empty-sm", children: n("暂无录音记录", "No recordings yet") }) : cn.map((o) => /* @__PURE__ */ a(
           "button",
           {
             type: "button",
-            className: `rec-item-card${o.id === so ? " is-active" : ""}`,
-            onClick: () => Be(o.id),
+            className: `rec-item-card${o.id === Io ? " is-active" : ""}`,
+            onClick: () => Me(o.id),
             children: [
               /* @__PURE__ */ i("div", { className: "rec-item-title", children: o.title }),
               /* @__PURE__ */ a("div", { className: "rec-item-meta", children: [
-                /* @__PURE__ */ i("span", { children: _e(o.duration_sec) }),
-                /* @__PURE__ */ i("span", { children: ar(o.size_bytes) }),
+                /* @__PURE__ */ i("span", { children: Ve(o.duration_sec) }),
+                /* @__PURE__ */ i("span", { children: dr(o.size_bytes) }),
                 o.transcript.trim() && /* @__PURE__ */ i("span", { className: "rec-badge-text", children: n("已转写", "Text") })
               ] })
             ]
@@ -6828,27 +6849,27 @@ ${o}`
           o.id
         )) })
       ] }),
-      /* @__PURE__ */ i("section", { className: "rec-main", children: u ? /* @__PURE__ */ a(be, { children: [
+      /* @__PURE__ */ i("section", { className: "rec-main", children: u ? /* @__PURE__ */ a(Te, { children: [
         /* @__PURE__ */ a("header", { className: "rec-detail-header", children: [
           /* @__PURE__ */ i(
             "input",
             {
               className: "rec-title-input",
               value: u.title,
-              onChange: (o) => je({ title: o.target.value }),
+              onChange: (o) => io({ title: o.target.value }),
               placeholder: n("录音标题", "Recording title")
             }
           ),
           /* @__PURE__ */ a("div", { className: "rec-header-actions", children: [
-            Zn && /* @__PURE__ */ i("span", { className: "rec-saving-pill", children: n("保存中…", "Saving…") }),
+            Qn && /* @__PURE__ */ i("span", { className: "rec-saving-pill", children: n("保存中…", "Saving…") }),
             /* @__PURE__ */ i(
               "button",
               {
                 type: "button",
                 className: "btn-ghost rec-icon-btn is-danger",
-                onClick: () => void bc(u),
+                onClick: () => void Ac(u),
                 title: n("删除记录", "Delete"),
-                children: /* @__PURE__ */ i(Gc, { size: 14 })
+                children: /* @__PURE__ */ i(Kc, { size: 14 })
               }
             )
           ] })
@@ -6861,8 +6882,8 @@ ${o}`
               "button",
               {
                 type: "button",
-                onClick: () => je({ tags: u.tags.filter((c) => c !== o) }, !0),
-                children: /* @__PURE__ */ i(Xc, { size: 11 })
+                onClick: () => io({ tags: u.tags.filter((c) => c !== o) }, !0),
+                children: /* @__PURE__ */ i(Jc, { size: 11 })
               }
             )
           ] }, o)),
@@ -6870,7 +6891,7 @@ ${o}`
             /* @__PURE__ */ i(
               "input",
               {
-                value: Li,
+                value: Ii,
                 onChange: (o) => on(o.target.value),
                 onKeyDown: (o) => {
                   o.key === "Enter" && (o.preventDefault(), tn());
@@ -6878,49 +6899,49 @@ ${o}`
                 placeholder: n("+ 标签", "+ Tag")
               }
             ),
-            Li.trim() && /* @__PURE__ */ i("button", { type: "button", onClick: tn, children: /* @__PURE__ */ i(Nc, { size: 12 }) })
+            Ii.trim() && /* @__PURE__ */ i("button", { type: "button", onClick: tn, children: /* @__PURE__ */ i(Vc, { size: 12 }) })
           ] })
         ] }),
         u.has_audio && /* @__PURE__ */ a("div", { className: "rec-player-bar", children: [
-          /* @__PURE__ */ i("button", { type: "button", className: "rec-play-btn", onClick: yc, disabled: !ii, children: uc ? /* @__PURE__ */ i(mi, { size: 15 }) : /* @__PURE__ */ i(wi, { size: 15 }) }),
+          /* @__PURE__ */ i("button", { type: "button", className: "rec-play-btn", onClick: Bc, disabled: !ni, children: sc ? /* @__PURE__ */ i(wi, { size: 15 }) : /* @__PURE__ */ i(ki, { size: 15 }) }),
           /* @__PURE__ */ a("div", { className: "rec-player-track", children: [
             /* @__PURE__ */ i(
               "input",
               {
                 type: "range",
                 min: 0,
-                max: Math.max(ri, u.duration_sec, 1),
+                max: Math.max(ai, u.duration_sec, 1),
                 step: 0.1,
-                value: Math.min(Xi, Math.max(ri, u.duration_sec, 1)),
+                value: Math.min(Xi, Math.max(ai, u.duration_sec, 1)),
                 onChange: (o) => {
                   const c = Number(o.target.value);
-                  ci(c), ge.current && (ge.current.currentTime = c);
+                  ri(c), we.current && (we.current.currentTime = c);
                 }
               }
             ),
             /* @__PURE__ */ a("div", { className: "rec-player-times", children: [
-              /* @__PURE__ */ i("span", { children: _e(Xi) }),
-              /* @__PURE__ */ i("span", { children: _e(ri || u.duration_sec) })
+              /* @__PURE__ */ i("span", { children: Ve(Xi) }),
+              /* @__PURE__ */ i("span", { children: Ve(ai || u.duration_sec) })
             ] })
           ] }),
           /* @__PURE__ */ i("div", { className: "rec-speed-wrap", children: /* @__PURE__ */ i(
-            H,
+            E,
             {
-              value: String(ai),
-              onValueChange: (o) => dc(Number(o) || 1),
-              options: hr.map((o) => ({ value: String(o), label: `${o}×` }))
+              value: String(ti),
+              onValueChange: (o) => Lc(Number(o) || 1),
+              options: Sr.map((o) => ({ value: String(o), label: `${o}×` }))
             }
           ) }),
           /* @__PURE__ */ i(
             "audio",
             {
-              ref: ge,
-              src: ii || void 0,
+              ref: we,
+              src: ni || void 0,
               preload: "metadata",
-              onPlay: () => ko(!0),
-              onPause: () => ko(!1),
-              onEnded: () => ko(!1),
-              onTimeUpdate: (o) => ci(o.currentTarget.currentTime),
+              onPlay: () => Po(!0),
+              onPause: () => Po(!1),
+              onEnded: () => Po(!1),
+              onTimeUpdate: (o) => ri(o.currentTarget.currentTime),
               onLoadedMetadata: (o) => {
                 const c = o.currentTarget.duration;
                 Number.isFinite(c) && c > 0 && Ki(c);
@@ -6932,11 +6953,11 @@ ${o}`
         /* @__PURE__ */ a("div", { className: "rec-stt-bar", children: [
           /* @__PURE__ */ a("div", { className: "rec-stt-selects", children: [
             /* @__PURE__ */ i(
-              H,
+              E,
               {
-                value: me,
-                onValueChange: (o) => hc(o),
-                options: D ? [{ value: "cloud", label: n("云端 Whisper API", "Cloud Whisper API") }] : [
+                value: Pe,
+                onValueChange: (o) => gc(o),
+                options: M ? [{ value: "cloud", label: n("云端 Whisper API", "Cloud Whisper API") }] : [
                   { value: "auto", label: n("自动引擎", "Auto Engine") },
                   {
                     value: "local",
@@ -6947,27 +6968,27 @@ ${o}`
               }
             ),
             /* @__PURE__ */ i(
-              H,
+              E,
               {
-                value: A,
+                value: y,
                 onValueChange: (o) => ji(o),
-                options: Tn.map((o) => ({ value: o.value, label: n(o.zh, o.en) }))
+                options: Bn.map((o) => ({ value: o.value, label: n(o.zh, o.en) }))
               }
             ),
-            me === "local" && ((Ln = k == null ? void 0 : k.models) != null && Ln.length) ? /* @__PURE__ */ i(
-              H,
+            Pe === "local" && ((Ln = k == null ? void 0 : k.models) != null && Ln.length) ? /* @__PURE__ */ i(
+              E,
               {
-                value: To,
-                onValueChange: (o) => Cc(o),
+                value: Mo,
+                onValueChange: (o) => pc(o),
                 options: k.models.map((o) => ({ value: o, label: o }))
               }
             ) : null,
-            (me === "cloud" || me === "auto") && y.length > 0 && /* @__PURE__ */ i(
-              H,
+            (Pe === "cloud" || Pe === "auto") && T.length > 0 && /* @__PURE__ */ i(
+              E,
               {
-                value: Qe || ((In = y[0]) == null ? void 0 : In.id) || "",
-                onValueChange: (o) => pc(o),
-                options: y.map((o) => ({ value: o.id, label: o.name || o.model || o.id }))
+                value: eo || ((In = T[0]) == null ? void 0 : In.id) || "",
+                onValueChange: (o) => Sc(o),
+                options: T.map((o) => ({ value: o.id, label: o.name || o.model || o.id }))
               }
             )
           ] }),
@@ -6976,16 +6997,16 @@ ${o}`
             {
               type: "button",
               className: "btn-primary rec-btn-transcribe",
-              disabled: Do || !u.has_audio,
-              onClick: () => void Pc(),
+              disabled: Ro || !u.has_audio,
+              onClick: () => void yc(),
               children: [
-                Do ? /* @__PURE__ */ i(fi, { size: 14, className: "spin" }) : /* @__PURE__ */ i(Wc, { size: 14 }),
-                /* @__PURE__ */ i("span", { children: Do ? n("转写中...", "Transcribing...") : n("语音转文字", "Transcribe") })
+                Ro ? /* @__PURE__ */ i(mi, { size: 14, className: "spin" }) : /* @__PURE__ */ i(Zc, { size: 14 }),
+                /* @__PURE__ */ i("span", { children: Ro ? n("转写中...", "Transcribing...") : n("语音转文字", "Transcribe") })
               ]
             }
           )
         ] }),
-        !D && k && !k.local_available && /* @__PURE__ */ i("div", { className: "rec-hint-line", children: n(
+        !M && k && !k.local_available && /* @__PURE__ */ i("div", { className: "rec-hint-line", children: n(
           "本地引擎（faster-whisper / FunASR）暂未部署；可使用「云端 Whisper」或在录音时开启「实时字幕」",
           "Local engine (faster-whisper / FunASR) not installed; use Cloud Whisper or Live Captions."
         ) }),
@@ -6994,8 +7015,8 @@ ${o}`
             "button",
             {
               type: "button",
-              className: `rec-tab-btn${_o === "transcript" ? " is-active" : ""}`,
-              onClick: () => zo("transcript"),
+              className: `rec-tab-btn${zo === "transcript" ? " is-active" : ""}`,
+              onClick: () => Go("transcript"),
               children: [
                 /* @__PURE__ */ i(mn, { size: 13 }),
                 /* @__PURE__ */ i("span", { children: n("转写文本", "Transcript") })
@@ -7006,25 +7027,25 @@ ${o}`
             "button",
             {
               type: "button",
-              className: `rec-tab-btn${_o === "notes" ? " is-active" : ""}`,
-              onClick: () => zo("notes"),
+              className: `rec-tab-btn${zo === "notes" ? " is-active" : ""}`,
+              onClick: () => Go("notes"),
               children: [
-                /* @__PURE__ */ i(Si, { size: 13 }),
+                /* @__PURE__ */ i(fi, { size: 13 }),
                 /* @__PURE__ */ i("span", { children: n("会议笔记", "Notes") })
               ]
             }
           ),
           u.stt_engine && /* @__PURE__ */ i("span", { className: "rec-engine-tag", children: u.stt_engine })
         ] }),
-        /* @__PURE__ */ i("div", { className: "rec-editor-body", children: _o === "transcript" ? /* @__PURE__ */ a("div", { className: "rec-transcript-split", children: [
+        /* @__PURE__ */ i("div", { className: "rec-editor-body", children: zo === "transcript" ? /* @__PURE__ */ a("div", { className: "rec-transcript-split", children: [
           u.segments.length > 0 && /* @__PURE__ */ i("div", { className: "rec-segments-list", children: u.segments.map((o, c) => /* @__PURE__ */ a(
             "button",
             {
               type: "button",
               className: "rec-seg-row",
-              onClick: () => Ac(o.start),
+              onClick: () => Tc(o.start),
               children: [
-                /* @__PURE__ */ i("span", { className: "rec-seg-time", children: _e(o.start) }),
+                /* @__PURE__ */ i("span", { className: "rec-seg-time", children: Ve(o.start) }),
                 /* @__PURE__ */ i("span", { className: "rec-seg-text", children: o.text })
               ]
             },
@@ -7035,7 +7056,7 @@ ${o}`
             {
               className: "rec-textarea",
               value: u.transcript,
-              onChange: (o) => je({ transcript: o.target.value }),
+              onChange: (o) => io({ transcript: o.target.value }),
               placeholder: n("点击上方「语音转文字」自动生成，或在此手动编辑内容…", "Click Transcribe above or type transcript here...")
             }
           )
@@ -7044,25 +7065,25 @@ ${o}`
           {
             className: "rec-textarea",
             value: u.notes,
-            onChange: (o) => je({ notes: o.target.value }),
+            onChange: (o) => io({ notes: o.target.value }),
             placeholder: n("记录会议要点、决议与待办事项…", "Write meeting notes, key decisions & action items...")
           }
         ) }),
         /* @__PURE__ */ a("footer", { className: "rec-footer", children: [
           /* @__PURE__ */ a("div", { className: "rec-footer-group", children: [
-            Ae && /* @__PURE__ */ a("button", { type: "button", className: "btn-ghost", onClick: () => void Bc(), children: [
-              /* @__PURE__ */ i(Si, { size: 13 }),
+            te && /* @__PURE__ */ a("button", { type: "button", className: "btn-ghost", onClick: () => void Dc(), children: [
+              /* @__PURE__ */ i(fi, { size: 13 }),
               /* @__PURE__ */ i("span", { children: n("存入知识库", "Save to KB") })
             ] }),
-            Fi && /* @__PURE__ */ a(
+            Q && /* @__PURE__ */ a(
               "button",
               {
                 type: "button",
                 className: "btn-ghost",
                 onClick: () => {
-                  Fi(`
+                  Q(`
 
-` + Ti(u)), f.toast(n("已插入当前文档", "Inserted into document"), "success");
+` + Di(u)), f.toast(n("已插入当前文档", "Inserted into document"), "success");
                 },
                 children: [
                   /* @__PURE__ */ i(mn, { size: 13 }),
@@ -7070,37 +7091,37 @@ ${o}`
                 ]
               }
             ),
-            Eo && /* @__PURE__ */ a("button", { type: "button", className: "btn-ghost", onClick: Tc, children: [
-              /* @__PURE__ */ i(ki, { size: 13 }),
+            Y && /* @__PURE__ */ a("button", { type: "button", className: "btn-ghost", onClick: Mc, children: [
+              /* @__PURE__ */ i(bi, { size: 13 }),
               /* @__PURE__ */ i("span", { children: n("AI 纪要", "AI Summary") })
             ] })
           ] }),
           /* @__PURE__ */ a("div", { className: "rec-footer-group", children: [
-            /* @__PURE__ */ a("button", { type: "button", className: "btn-ghost", onClick: () => void vo("md"), children: [
-              /* @__PURE__ */ i(ao, { size: 13 }),
+            /* @__PURE__ */ a("button", { type: "button", className: "btn-ghost", onClick: () => void qo("md"), children: [
+              /* @__PURE__ */ i(uo, { size: 13 }),
               /* @__PURE__ */ i("span", { children: "MD" })
             ] }),
-            /* @__PURE__ */ a("button", { type: "button", className: "btn-ghost", onClick: () => void vo("srt"), children: [
-              /* @__PURE__ */ i(ao, { size: 13 }),
+            /* @__PURE__ */ a("button", { type: "button", className: "btn-ghost", onClick: () => void qo("srt"), children: [
+              /* @__PURE__ */ i(uo, { size: 13 }),
               /* @__PURE__ */ i("span", { children: "SRT" })
             ] }),
-            /* @__PURE__ */ a("button", { type: "button", className: "btn-ghost", onClick: () => void vo("txt"), children: [
-              /* @__PURE__ */ i(ao, { size: 13 }),
+            /* @__PURE__ */ a("button", { type: "button", className: "btn-ghost", onClick: () => void qo("txt"), children: [
+              /* @__PURE__ */ i(uo, { size: 13 }),
               /* @__PURE__ */ i("span", { children: "TXT" })
             ] }),
-            u.has_audio && /* @__PURE__ */ a("button", { type: "button", className: "btn-ghost", onClick: () => void vo("audio"), children: [
-              /* @__PURE__ */ i(ao, { size: 13 }),
+            u.has_audio && /* @__PURE__ */ a("button", { type: "button", className: "btn-ghost", onClick: () => void qo("audio"), children: [
+              /* @__PURE__ */ i(uo, { size: 13 }),
               /* @__PURE__ */ i("span", { children: n("音频", "Audio") })
             ] })
           ] })
         ] })
       ] }) : /* @__PURE__ */ a("div", { className: "rec-placeholder", children: [
-        /* @__PURE__ */ i(xo, { size: 36, strokeWidth: 1.4 }),
+        /* @__PURE__ */ i(Eo, { size: 36, strokeWidth: 1.4 }),
         /* @__PURE__ */ i("div", { children: n("开始录制或导入音频，即可保存回放并转为文字纪要", "Record or import audio to store, replay, and transcribe") })
       ] }) })
     ] })
   ] });
 };
 export {
-  gr as default
+  wr as default
 };

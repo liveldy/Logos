@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatChinaDate, formatChinaTime } from '../utils/chinaTime';
 import {
   Download,
   Ear,
@@ -1542,7 +1543,7 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
       return;
     }
     const md = formatBystanderTranscriptMarkdown(all, tx('旁听者实时纪要', 'Bystander Live Notes'), bystSpeakerNames);
-    const ok = await onCreateDocFromTool(`${tx('旁听纪要', 'Bystander')} ${new Date().toLocaleDateString()}`, md);
+    const ok = await onCreateDocFromTool(`${tx('旁听纪要', 'Bystander')} ${formatChinaDate()}`, md);
     if (ok !== false) dialog.toast(tx('已存入知识库', 'Saved to Knowledge Base'), 'success');
   };
 
@@ -1952,7 +1953,7 @@ export const RecorderWorkbenchPanel: React.FC<RecorderWorkbenchProps> = ({
                             )
                           )}
                           <span className="mono">
-                            {new Date(line.timestamp).toLocaleTimeString([], { hour12: false })}
+                            {formatChinaTime(line.timestamp, { hour12: false })}
                           </span>
                         </div>
                         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>

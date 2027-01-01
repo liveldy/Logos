@@ -3176,7 +3176,7 @@ body,
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 300;
+  z-index: 2000;
   padding: 16px;
 }
 .modal-card {
@@ -3203,13 +3203,15 @@ body,
   position: fixed;
   top: 64px;
   right: 16px;
-  z-index: 950;
+  z-index: 20000;
   display: flex;
   flex-direction: column;
   gap: 8px;
   max-width: min(360px, calc(100vw - 32px));
+  pointer-events: none;
 }
 .toast-item {
+  pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -3312,7 +3314,7 @@ body,
 /* Custom Document Context Menu + Cascading Submenu */
 .doc-ctx-menu {
   position: fixed;
-  z-index: 95;
+  z-index: 2100;
   min-width: 224px;
   max-width: min(280px, calc(100vw - 16px));
   max-height: min(640px, calc(100vh - 16px));
@@ -3329,11 +3331,11 @@ body,
   user-select: none;
 }
 .doc-ctx-submenu {
-  z-index: 98;
+  z-index: 2104;
   min-width: 212px;
 }
 .doc-ctx-thirdmenu {
-  z-index: 101;
+  z-index: 2108;
   min-width: 196px;
 }
 .doc-ctx-item {
@@ -5164,7 +5166,7 @@ body,
 
 /* Built-in In-App File Preview Modal */
 .modal-backdrop.file-preview-backdrop {
-  z-index: 650;
+  z-index: 2000;
   padding: 14px;
 }
 
@@ -8953,7 +8955,7 @@ button.tool-artifact-link {
 
 .custom-select-popover {
   position: fixed;
-  z-index: 9999;
+  z-index: 2200;
   border-radius: 12px;
   border: 1px solid var(--border-strong);
   background: var(--bg-panel);
@@ -9075,7 +9077,7 @@ button.tool-artifact-link {
 .custom-select-sheet-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 9999;
+  z-index: 2200;
   background: rgba(15, 23, 42, 0.45);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
@@ -9559,7 +9561,7 @@ button.tool-artifact-link {
 
 /* In-App Webpage Preview Modal (v1.9.1) */
 .modal-backdrop.web-preview-backdrop {
-  z-index: 720;
+  z-index: 2000;
   padding: 14px;
 }
 
@@ -11225,7 +11227,7 @@ button.tool-artifact-link {
 .logos-loading-overlay {
   position: fixed;
   inset: 0;
-  z-index: 9800;
+  z-index: 15000;
   display: flex;
   flex-direction: column;
   align-items: center;

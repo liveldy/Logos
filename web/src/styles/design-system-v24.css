@@ -627,7 +627,7 @@ body,
  * Replaces native Win32 dialogs on Windows Desktop with zero crash-on-cancel.
  * ============================================================================ */
 .dfp-backdrop {
-  z-index: 2600;
+  z-index: 2000;
   padding: 18px;
 }
 
@@ -1488,7 +1488,7 @@ body,
 /* Floating Draggable Subtitle Overlay */
 .byst-overlay {
   position: fixed;
-  z-index: 2200;
+  z-index: 1400;
   width: min(560px, calc(100vw - 24px));
   border-radius: 14px;
   border: 1px solid rgba(148, 163, 184, 0.24);

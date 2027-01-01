@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { formatChinaTime } from '../utils/chinaTime';
 import {
   all as mathAll,
   create as createMath,
@@ -125,7 +126,7 @@ export const CalculatorWorkbenchPanel: React.FC<Props> = ({
     const full: CalcHistoryEntry = {
       ...entry,
       id: `ch_${Date.now().toString(36)}`,
-      ts: new Date().toLocaleTimeString(),
+      ts: formatChinaTime(),
     };
     setHistory((prev) => {
       const next = [full, ...prev].slice(0, 60);

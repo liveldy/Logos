@@ -592,7 +592,7 @@ export const ImageScanCropModal: React.FC<Props> = ({
   const quadPtsStr = quad.map((p) => `${p.x * 100},${p.y * 100}`).join(' ');
 
   return (
-    <div className="modal-backdrop" style={{ zIndex: 2400 }} onClick={onClose}>
+    <div className="modal-backdrop" onClick={onClose}>
       <div
         className="modal-card"
         style={{ width: 'min(96vw, 820px)', maxHeight: '92vh', display: 'flex', flexDirection: 'column' }}

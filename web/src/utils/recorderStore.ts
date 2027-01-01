@@ -1,4 +1,5 @@
 import { IS_PORTABLE_EDITION, storagePrefix } from '../config/edition';
+import { formatChinaDateTime } from './chinaTime';
 
 export interface RecorderSegment {
   start: number;
@@ -359,7 +360,7 @@ export function formatRecorderSrt(item: RecorderItem): string {
 export function formatRecorderMarkdown(item: RecorderItem): string {
   const parts: string[] = [`# ${item.title || '录音记录'}`];
   const meta: string[] = [];
-  if (item.created_at) meta.push(`时间：${new Date(item.created_at).toLocaleString()}`);
+  if (item.created_at) meta.push(`时间：${formatChinaDateTime(item.created_at)}`);
   if (item.duration_sec > 0) meta.push(`时长：${formatRecorderDuration(item.duration_sec)}`);
   if (item.stt_engine) meta.push(`转写引擎：${item.stt_engine}`);
   if (item.tags && item.tags.length > 0) meta.push(`标签：${item.tags.map((t) => `#${t}`).join(' ')}`);

@@ -1,3 +1,4 @@
+import { getChinaDateISO } from './chinaTime';
 export type SheetAlign = 'left' | 'center' | 'right';
 export type SheetNumberFormat = 'general' | 'number' | 'currency' | 'percent';
 
@@ -557,7 +558,7 @@ export function evaluateSheetCell(
         case 'CONCAT':
           return flatArgs.map((v) => String(v ?? '')).join('');
         case 'TODAY':
-          return new Date().toISOString().slice(0, 10);
+          return getChinaDateISO();
         default:
           throw new Error('#NAME?');
       }

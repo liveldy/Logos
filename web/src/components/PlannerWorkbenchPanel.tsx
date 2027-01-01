@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { getChinaDateISO } from '../utils/chinaTime';
 import {
   AlarmClock,
   CalendarClock,
@@ -321,7 +322,7 @@ export const PlannerWorkbenchPanel: React.FC<Props> = ({
   };
 
   const handleCreateNewPlanDoc = async () => {
-    const stem = (newDocTitle.trim() || `计划表 ${new Date().toISOString().slice(0, 10)}`).replace(/\.plan\.md$/i, '');
+    const stem = (newDocTitle.trim() || `计划表 ${getChinaDateISO()}`).replace(/\.plan\.md$/i, '');
     setCreatingDoc(true);
     try {
       const md = defaultPlanDocumentContent(stem);
@@ -371,7 +372,7 @@ export const PlannerWorkbenchPanel: React.FC<Props> = ({
       return;
     }
     const taskId = `sched_pl_${Date.now().toString(36)}`;
-    const triggerAt = it.time?.trim() || `${new Date().toISOString().slice(0, 10)} 09:00`;
+    const triggerAt = it.time?.trim() || `${getChinaDateISO()} 09:00`;
     window.dispatchEvent(
       new CustomEvent('logos-scheduler-bind-plan', {
         detail: {

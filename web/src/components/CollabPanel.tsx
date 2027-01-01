@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { formatChinaDateTime } from '../utils/chinaTime';
 import {
   Bot,
   Check,
@@ -726,7 +727,7 @@ export const CollabPanel: React.FC<Props> = ({
                   <div key={cm.id} className="storage-item-row" style={{ opacity: cm.resolved ? 0.65 : 1 }}>
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div style={{ fontWeight: 600, fontSize: 12.5 }}>
-                        {cm.author_name} · <span style={{ color: 'var(--text-faint)', fontWeight: 400 }}>{new Date(cm.created_at).toLocaleString()}</span>
+                        {cm.author_name} · <span style={{ color: 'var(--text-faint)', fontWeight: 400 }}>{formatChinaDateTime(cm.created_at)}</span>
                       </div>
                       {cm.anchor_text && (
                         <div style={{ fontSize: 11.5, color: 'var(--accent)', marginTop: 2 }}>{tx('引用：“{{text}}”', 'Quote: "{{text}}"', { text: cm.anchor_text })}</div>

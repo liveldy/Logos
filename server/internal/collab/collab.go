@@ -16,6 +16,7 @@ import (
 	"logos-server/internal/kb"
 	"logos-server/internal/social"
 	"logos-server/internal/tools"
+	"logos-server/internal/tz"
 )
 
 type Project struct {
@@ -233,7 +234,7 @@ func (s *Service) CreateProject(uid string, in CreateProjectInput) (*ProjectDeta
 	if targetID == "" {
 		// Create a dedicated collaborative book & starter chapter
 		if title == "" {
-			title = "协作书籍 · " + time.Now().Format("01-02")
+			title = "协作书籍 · " + tz.Now().Format("01-02")
 		}
 		profs := s.social.GetUserProfiles([]string{uid})
 		authorName := profs[uid].DisplayName

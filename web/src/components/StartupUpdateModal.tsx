@@ -156,7 +156,7 @@ export const StartupUpdateModal: React.FC<Props> = ({
   };
 
   return (
-    <div className="modal-backdrop" style={{ zIndex: 2600 }} onClick={() => !downloading && onClose()}>
+    <div className="modal-backdrop" onClick={() => !downloading && onClose()}>
       <div className="modal-card" style={{ maxWidth: 480, width: '92vw' }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { formatChinaDateTime } from '../utils/chinaTime';
 import {
   Archive,
   ArrowLeft,
@@ -1364,7 +1366,7 @@ export const ResourceVaultPane: React.FC<Props> = ({
                           )}
                         </div>
                         <div className="storage-item-meta mono">
-                          {item.is_dir ? tx('文件夹', 'Folder') : formatBytes(item.size_bytes)} · {item.rel_path} · {new Date(item.modified_at).toLocaleString()}
+                          {item.is_dir ? tx('文件夹', 'Folder') : formatBytes(item.size_bytes)} · {item.rel_path} · {formatChinaDateTime(item.modified_at)}
                         </div>
                       </div>
                     </div>
@@ -1549,11 +1551,11 @@ export const ResourceVaultPane: React.FC<Props> = ({
       )}
 
       {/* Right-Click Context Menu */}
-      {ctxMenu && (
+      {ctxMenu && typeof document !== 'undefined' && createPortal(
         <div
           ref={ctxMenuRef}
           className="doc-ctx-menu"
-          style={{ left: ctxMenu.x, top: ctxMenu.y, zIndex: 1300 }}
+          style={{ left: ctxMenu.x, top: ctxMenu.y }}
           onContextMenu={(e) => e.preventDefault()}
         >
           {ctxMenu.item ? (
@@ -1801,14 +1803,14 @@ export const ResourceVaultPane: React.FC<Props> = ({
               </button>
             </>
           )}
-        </div>
+        </div>,
+        document.body,
       )}
 
       {/* Move Folder Picker Modal */}
-      {moveModal && (
+      {moveModal && typeof document !== 'undefined' && createPortal(
         <div
           className="modal-backdrop"
-          style={{ zIndex: 1350 }}
           onClick={() => {
             if (!moveModal.moving) setMoveModal(null);
           }}
@@ -1936,7 +1938,8 @@ export const ResourceVaultPane: React.FC<Props> = ({
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
 
       <PasswordModal

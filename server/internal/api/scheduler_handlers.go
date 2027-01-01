@@ -16,6 +16,7 @@ import (
 	"logos-server/internal/auth"
 	"logos-server/internal/locks"
 	"logos-server/internal/scheduler"
+	"logos-server/internal/tz"
 )
 
 func (s *Server) SetSchedulerService(sc *scheduler.Service) {
@@ -329,7 +330,7 @@ func (r *serverSchedulerRunner) ProcessDoc(ctx context.Context, ownerID string, 
 	if cfg.SaveBack {
 		newContent := out
 		if op == "summarize" {
-			stamp := time.Now().Format("2006-01-02 15:04")
+			stamp := tz.Now().Format("2006-01-02 15:04")
 			newContent = strings.TrimRight(doc.Content, "\r\n") + "\n\n---\n\n> **定时任务 AI 摘要（" + stamp + " · " + taskTitle + "）**\n\n" + out + "\n"
 		}
 		if _, uErr := s.kbMgr.UpdateFor(ownerID, doc.ID, "__KEEP__", "__KEEP__", doc.Title, newContent, nil, "scheduler", "定时任务处理文档("+op+"): "+taskTitle); uErr != nil {

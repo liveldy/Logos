@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { formatChinaTime } from '../utils/chinaTime';
 import {
   Archive,
   ArchiveRestore,
@@ -2166,7 +2167,7 @@ export const ChatAssistantPane: React.FC<Props> = ({
                     {isInterjected && <span className="badge" style={{ padding: '1px 6px', fontSize: 10 }}>{tx('插话', 'Interject')}</span>}
                   </span>
                   <span style={{ display: 'inline-flex', alignItems: 'center' }}>
-                    <span>{new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                    <span>{formatChinaTime(m.created_at, { hour: '2-digit', minute: '2-digit' })}</span>
                     {m.role === 'user' && (
                       <span className="msg-user-actions">
                         <button

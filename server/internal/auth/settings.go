@@ -15,6 +15,7 @@ import (
 
 	"logos-server/internal/config"
 	"logos-server/internal/db"
+	"logos-server/internal/tz"
 )
 
 func (s *Service) Store() *db.Store {
@@ -822,7 +823,7 @@ func (s *Service) sanitizeAndEncryptModelLibrary(incoming any, existingRaw any, 
 		id, _ := item["id"].(string)
 		id = strings.TrimSpace(id)
 		if id == "" {
-			id = "lib_" + strings.ReplaceAll(strings.TrimSpace(time.Now().Format("20060102150405.000")), ".", "")
+			id = "lib_" + strings.ReplaceAll(strings.TrimSpace(tz.Now().Format("20060102150405.000")), ".", "")
 		}
 		item["id"] = id
 		if bu, _ := item["base_url"].(string); bu != "" {

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Eye, EyeOff, KeyRound, Lock, ShieldOff, X } from 'lucide-react';
 import { api } from '../api';
 import { useI18n } from '../i18n';
@@ -201,10 +202,9 @@ export const PasswordModal: React.FC<PasswordModalProps> = ({
 
   const IconComp = mode === 'unlock' ? KeyRound : mode === 'remove' ? ShieldOff : Lock;
 
-  return (
+  return createPortal(
     <div
       className="modal-backdrop"
-      style={{ zIndex: 1120 }}
       onClick={(ev) => {
         if (ev.target === ev.currentTarget && !submitting) onClose();
       }}
@@ -347,6 +347,7 @@ export const PasswordModal: React.FC<PasswordModalProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

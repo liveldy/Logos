@@ -6,9 +6,12 @@ import './styles.css';
 import './styles/design-system-v24.css';
 import './styles/mongolian.css';
 import './toolbox/hostBridge';
+import { installOverlayStackObserver } from './utils/overlayStack';
 import { App } from './App';
 import { DialogProvider } from './components/DialogContext';
 import { I18nProvider, translateText } from './i18n';
+
+installOverlayStackObserver();
 
 class RootErrorBoundary extends React.Component<
   { children: React.ReactNode },

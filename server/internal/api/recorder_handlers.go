@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"logos-server/internal/tz"
 )
 
 type RecorderSegment struct {
@@ -362,7 +364,7 @@ func (s *Server) handleRecorderCreateItem(w http.ResponseWriter, r *http.Request
 	}
 
 	if title == "" {
-		title = "录音记录 " + now.Local().Format("2006-01-02 15:04")
+		title = "录音记录 " + now.In(tz.China).Format("2006-01-02 15:04")
 	}
 	segBytes, _ := json.Marshal(segments)
 	tagsBytes, _ := json.Marshal(tags)

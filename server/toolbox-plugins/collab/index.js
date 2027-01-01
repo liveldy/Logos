@@ -1,46 +1,60 @@
 var Ee;
 const de = ((Ee = globalThis.__LOGOS_HOST__) == null ? void 0 : Ee["react/jsx-runtime"]) || {}, Re = de.Fragment, c = de.jsx, n = de.jsxs;
 var Ge;
-const l = ((Ge = globalThis.__LOGOS_HOST__) == null ? void 0 : Ge.react) || {};
-l.default;
-l.Children;
-l.Component;
-l.Fragment;
-l.Profiler;
-l.PureComponent;
-l.StrictMode;
-l.Suspense;
-l.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED;
-l.act;
-l.cloneElement;
-l.createContext;
-l.createElement;
-l.createFactory;
-l.createRef;
-l.forwardRef;
-l.isValidElement;
-l.lazy;
-l.memo;
-l.startTransition;
-l.unstable_act;
-const qe = l.useCallback;
-l.useContext;
-l.useDebugValue;
-l.useDeferredValue;
-const K = l.useEffect;
-l.useId;
-l.useImperativeHandle;
-l.useInsertionEffect;
-l.useLayoutEffect;
-l.useMemo;
-l.useReducer;
-l.useRef;
-const L = l.useState;
-l.useSyncExternalStore;
-l.useTransition;
-l.version;
-var _e;
-const e = ((_e = globalThis.__LOGOS_HOST__) == null ? void 0 : _e["lucide-react"]) || {};
+const d = ((Ge = globalThis.__LOGOS_HOST__) == null ? void 0 : Ge.react) || {};
+d.default;
+d.Children;
+d.Component;
+d.Fragment;
+d.Profiler;
+d.PureComponent;
+d.StrictMode;
+d.Suspense;
+d.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED;
+d.act;
+d.cloneElement;
+d.createContext;
+d.createElement;
+d.createFactory;
+d.createRef;
+d.forwardRef;
+d.isValidElement;
+d.lazy;
+d.memo;
+d.startTransition;
+d.unstable_act;
+const qe = d.useCallback;
+d.useContext;
+d.useDebugValue;
+d.useDeferredValue;
+const K = d.useEffect;
+d.useId;
+d.useImperativeHandle;
+d.useInsertionEffect;
+d.useLayoutEffect;
+d.useMemo;
+d.useReducer;
+d.useRef;
+const L = d.useState;
+d.useSyncExternalStore;
+d.useTransition;
+d.version;
+const ao = "Asia/Shanghai";
+function to(l) {
+  if (l == null || l === "") return /* @__PURE__ */ new Date();
+  const S = l instanceof Date ? l : new Date(l);
+  return Number.isNaN(S.getTime()) ? null : S;
+}
+function lo(l, S, R) {
+  const w = to(l);
+  return w ? w.toLocaleString("zh-CN", {
+    hour12: !1,
+    ...S,
+    timeZone: ao
+  }) : typeof l == "string" ? l : "";
+}
+var Ne;
+const e = ((Ne = globalThis.__LOGOS_HOST__) == null ? void 0 : Ne["lucide-react"]) || {};
 e.AArrowDown;
 e.AArrowDownIcon;
 e.AArrowUp;
@@ -1322,7 +1336,7 @@ e.FileDiff;
 e.FileDiffIcon;
 e.FileDigit;
 e.FileDigitIcon;
-const ao = e.FileDown;
+const uo = e.FileDown;
 e.FileDownIcon;
 e.FileEdit;
 e.FileEditIcon;
@@ -1361,7 +1375,7 @@ e.FilePenLine;
 e.FilePenLineIcon;
 e.FilePieChart;
 e.FilePieChartIcon;
-const to = e.FilePlus;
+const so = e.FilePlus;
 e.FilePlus2;
 e.FilePlus2Icon;
 e.FilePlusIcon;
@@ -1607,7 +1621,7 @@ e.GitGraph;
 e.GitGraphIcon;
 e.GitMerge;
 e.GitMergeIcon;
-const lo = e.GitPullRequest;
+const Lo = e.GitPullRequest;
 e.GitPullRequestArrow;
 e.GitPullRequestArrowIcon;
 e.GitPullRequestClosed;
@@ -1972,7 +1986,7 @@ e.LocateFixedIcon;
 e.LocateIcon;
 e.LocateOff;
 e.LocateOffIcon;
-const uo = e.Lock;
+const Io = e.Lock;
 e.LockIcon;
 e.LockKeyhole;
 e.LockKeyholeIcon;
@@ -3829,7 +3843,7 @@ e.MessageCircleWarning;
 e.MessageCircleWarningIcon;
 e.MessageCircleX;
 e.MessageCircleXIcon;
-const so = e.MessageSquare;
+const Co = e.MessageSquare;
 e.MessageSquareCode;
 e.MessageSquareCodeIcon;
 e.MessageSquareDashed;
@@ -4351,7 +4365,7 @@ e.RefreshCcw;
 e.RefreshCcwDot;
 e.RefreshCcwDotIcon;
 e.RefreshCcwIcon;
-const Lo = e.RefreshCw;
+const ho = e.RefreshCw;
 e.RefreshCwIcon;
 e.RefreshCwOff;
 e.RefreshCwOffIcon;
@@ -4427,7 +4441,7 @@ e.Satellite;
 e.SatelliteDish;
 e.SatelliteDishIcon;
 e.SatelliteIcon;
-const Io = e.Save;
+const po = e.Save;
 e.SaveAll;
 e.SaveAllIcon;
 e.SaveIcon;
@@ -4493,7 +4507,7 @@ e.SearchX;
 e.SearchXIcon;
 e.Section;
 e.SectionIcon;
-const Co = e.Send;
+const go = e.Send;
 e.SendHorizonal;
 e.SendHorizonalIcon;
 e.SendHorizontal;
@@ -4649,7 +4663,7 @@ e.Spade;
 e.SpadeIcon;
 e.Sparkle;
 e.SparkleIcon;
-const ho = e.Sparkles;
+const So = e.Sparkles;
 e.SparklesIcon;
 e.Speaker;
 e.SpeakerIcon;
@@ -5071,7 +5085,7 @@ e.Unlink;
 e.Unlink2;
 e.Unlink2Icon;
 e.UnlinkIcon;
-const po = e.Unlock;
+const fo = e.Unlock;
 e.UnlockIcon;
 e.UnlockKeyhole;
 e.UnlockKeyholeIcon;
@@ -5105,7 +5119,7 @@ e.UserMinus2Icon;
 e.UserMinusIcon;
 e.UserPen;
 e.UserPenIcon;
-const go = e.UserPlus;
+const mo = e.UserPlus;
 e.UserPlus2;
 e.UserPlus2Icon;
 e.UserPlusIcon;
@@ -5273,8 +5287,8 @@ e.ZoomOut;
 e.ZoomOutIcon;
 e.createLucideIcon;
 e.icons;
-var Ne;
-const r = ((Ne = globalThis.__LOGOS_HOST__) == null ? void 0 : Ne["src/api"]) || {};
+var _e;
+const r = ((_e = globalThis.__LOGOS_HOST__) == null ? void 0 : _e["src/api"]) || {};
 r.ALL_METASEARCH_ENGINES;
 r.CLIENT_APP_VERSION;
 r.DEFAULT_ARCHIVE_POLICY;
@@ -5307,7 +5321,7 @@ r.getEffectiveMetaSearchPresets;
 r.getLegacyGuestLLM;
 r.getLocalToolboxStatusMap;
 r.getSavedUserLLM;
-const So = r.handlePDFExportDelivery;
+const wo = r.handlePDFExportDelivery;
 r.hasNativeToolboxCache;
 r.isAbortError;
 r.isMobileViewportOrDevice;
@@ -5355,9 +5369,9 @@ r.workbenchToInstalledIDs;
 var ze;
 const Ze = ((ze = globalThis.__LOGOS_HOST__) == null ? void 0 : ze["src/components/DialogContext"]) || {};
 Ze.DialogProvider;
-const fo = Ze.useDialog;
+const Po = Ze.useDialog;
 var We;
-const mo = ((We = globalThis.__LOGOS_HOST__) == null ? void 0 : We["src/components/CustomSelect"]) || {}, y = mo.CustomSelect;
+const ko = ((We = globalThis.__LOGOS_HOST__) == null ? void 0 : We["src/components/CustomSelect"]) || {}, B = ko.CustomSelect;
 var Ve;
 const s = ((Ve = globalThis.__LOGOS_HOST__) == null ? void 0 : Ve["src/utils/bookUtils"]) || {};
 s.BOOK_DOC_PAGE_SIZE;
@@ -5380,7 +5394,7 @@ s.hasQuotesDocSuffix;
 s.hasResumeDocSuffix;
 s.hasSheetDocSuffix;
 s.isCustomImageCover;
-const wo = s.isDocEffectivelyArchived;
+const Ao = s.isDocEffectivelyArchived;
 s.nextUntitledDocTitle;
 s.sanitizeCoverValue;
 s.sanitizeDocFileStem;
@@ -5393,7 +5407,7 @@ J.formatPlainMathText;
 J.renderDiagramToSVGString;
 J.renderInlineMarkdownLatexHtml;
 var je;
-const Po = ((je = globalThis.__LOGOS_HOST__) == null ? void 0 : je["src/components/ModelRoutePicker"]) || {}, ko = Po.ModelRoutePicker;
+const bo = ((je = globalThis.__LOGOS_HOST__) == null ? void 0 : je["src/components/ModelRoutePicker"]) || {}, Do = bo.ModelRoutePicker;
 var Ke;
 const g = ((Ke = globalThis.__LOGOS_HOST__) == null ? void 0 : Ke["src/i18n"]) || {};
 g.EN_DICT;
@@ -5406,108 +5420,108 @@ g.saveCustomLanguagePack;
 g.saveStoredLocale;
 g.translateKey;
 g.translateText;
-const Ao = g.useI18n;
-function bo(u, E) {
-  const G = u.replace(/\r\n/g, `
+const yo = g.useI18n;
+function Fo(l, S) {
+  const R = l.replace(/\r\n/g, `
 `).split(`
-`), v = E.replace(/\r\n/g, `
+`), w = S.replace(/\r\n/g, `
 `).split(`
-`), F = new Set(G), T = new Set(v), B = [];
-  for (const S of G)
-    T.has(S) || B.push({ kind: "del", text: S });
-  for (const S of v)
-    F.has(S) ? B.push({ kind: "same", text: S }) : B.push({ kind: "add", text: S });
-  return B;
+`), M = new Set(R), q = new Set(w), v = [];
+  for (const f of R)
+    q.has(f) || v.push({ kind: "del", text: f });
+  for (const f of w)
+    M.has(f) ? v.push({ kind: "same", text: f }) : v.push({ kind: "add", text: f });
+  return v;
 }
-const Do = ({
-  cloudUser: u,
-  theme: E,
-  docs: G,
-  books: v,
-  prefillFriendId: F,
-  onConsumePrefillFriend: T,
-  onRequireAuth: B,
-  onOpenFriends: S,
-  onKBRefresh: f
+const Bo = ({
+  cloudUser: l,
+  theme: S,
+  docs: R,
+  books: w,
+  prefillFriendId: M,
+  onConsumePrefillFriend: q,
+  onRequireAuth: v,
+  onOpenFriends: f,
+  onKBRefresh: m
 }) => {
   var Te;
-  const h = fo(), { tx: i } = Ao(), [Q, ue] = L([]), [$, se] = L([]), [m, _] = L(""), [a, R] = L(null), [w, q] = L("editor"), [Je, Le] = L(!1), [Ie, O] = L(!1), [Ce, he] = L(""), [pe, ge] = L(""), [P, Qe] = L("new_book"), [Y, ee] = L(""), [Se, $e] = L("all_members"), [oe, ie] = L([]), [fe, me] = L(!1), [N, ce] = L(""), [Ye, ne] = L(""), [z, W] = L(""), [V, k] = L(!1), [we, Pe] = L(!1), [re, ke] = L(""), [Ae, eo] = L("editor"), [U, ae] = L(""), [H, be] = L(!1), [De, oo] = L(() => ({})), [te, ye] = L(""), [Fe, Be] = L(""), A = qe(async () => {
-    if (u) {
+  const h = Po(), { tx: i } = yo(), [Q, ue] = L([]), [$, se] = L([]), [P, N] = L(""), [a, O] = L(null), [k, U] = L("editor"), [Je, Le] = L(!1), [Ie, H] = L(!1), [Ce, he] = L(""), [pe, ge] = L(""), [A, Qe] = L("new_book"), [Y, ee] = L(""), [Se, $e] = L("all_members"), [oe, ie] = L([]), [fe, me] = L(!1), [_, ce] = L(""), [Ye, ne] = L(""), [z, W] = L(""), [V, b] = L(!1), [we, Pe] = L(!1), [re, ke] = L(""), [Ae, eo] = L("editor"), [x, ae] = L(""), [E, be] = L(!1), [De, oo] = L(() => ({})), [te, ye] = L(""), [Fe, Be] = L(""), D = qe(async () => {
+    if (l) {
       Le(!0);
       try {
         const [o, t] = await Promise.all([
           I.listCollabProjects(),
           I.getFriendsOverview().catch(() => null)
         ]);
-        ue(o), t != null && t.friends && se(t.friends), !m && o.length > 0 && _(o[0].id);
+        ue(o), t != null && t.friends && se(t.friends), !P && o.length > 0 && N(o[0].id);
       } catch (o) {
         h.toast((o == null ? void 0 : o.message) || i("加载协作项目失败", "Failed to load collaboration projects"), "error");
       } finally {
         Le(!1);
       }
     }
-  }, [u == null ? void 0 : u.id]), p = qe(
+  }, [l == null ? void 0 : l.id]), p = qe(
     async (o) => {
-      if (!u || !o) {
-        R(null);
+      if (!l || !o) {
+        O(null);
         return;
       }
       try {
         const t = await I.getCollabProject(o);
-        R(t);
-        const d = t.docs.find((D) => D.id === N) || t.docs[0];
-        d && (d.id !== N || !V) && (ce(d.id), ne(d.title), W(d.content), k(!1));
+        O(t);
+        const u = t.docs.find((F) => F.id === _) || t.docs[0];
+        u && (u.id !== _ || !V) && (ce(u.id), ne(u.title), W(u.content), b(!1));
       } catch (t) {
         h.toast((t == null ? void 0 : t.message) || i("加载协作详情失败", "Failed to load collaboration details"), "error");
       }
     },
-    [u == null ? void 0 : u.id, N, V]
+    [l == null ? void 0 : l.id, _, V]
   );
   if (K(() => {
-    u ? A() : (ue([]), R(null));
-  }, [u == null ? void 0 : u.id, A]), K(() => {
-    m && (k(!1), p(m));
-  }, [m]), K(() => {
-    F && (O(!0), ie((o) => o.includes(F) ? o : [...o, F]), T == null || T());
-  }, [F]), K(() => {
+    l ? D() : (ue([]), O(null));
+  }, [l == null ? void 0 : l.id, D]), K(() => {
+    P && (b(!1), p(P));
+  }, [P]), K(() => {
+    M && (H(!0), ie((o) => o.includes(M) ? o : [...o, M]), q == null || q());
+  }, [M]), K(() => {
     const o = (t) => {
-      var D;
-      const d = t.detail;
-      (d == null ? void 0 : d.type) === "collab_updated" ? (A(), (D = d.data) != null && D.project_id && d.data.project_id === m && p(m)) : (d == null ? void 0 : d.type) === "friends_updated" && I.getFriendsOverview().then((ro) => se(ro.friends || [])).catch(() => {
+      var F;
+      const u = t.detail;
+      (u == null ? void 0 : u.type) === "collab_updated" ? (D(), (F = u.data) != null && F.project_id && u.data.project_id === P && p(P)) : (u == null ? void 0 : u.type) === "friends_updated" && I.getFriendsOverview().then((ro) => se(ro.friends || [])).catch(() => {
       });
     };
     return window.addEventListener("logos-sse-event", o), () => window.removeEventListener("logos-sse-event", o);
-  }, [m, A, p]), !u)
+  }, [P, D, p]), !l)
     return /* @__PURE__ */ n("div", { style: { padding: 30, textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }, children: [
       /* @__PURE__ */ c(Z, { size: 34, color: "var(--accent)" }),
       /* @__PURE__ */ c("strong", { style: { fontSize: 16 }, children: i("多人与多 AI 协作工坊", "Multi-User & Multi-AI Collaboration") }),
       /* @__PURE__ */ c("p", { style: { margin: 0, fontSize: 13, color: "var(--text-muted)", maxWidth: 440, lineHeight: 1.6 }, children: i("邀请好友共同编写知识库书籍与文档，各位好友配置的大模型 AI 也可作为团队协作者加入讨论、审校一致性、并生成可对比合并的章节提案。", "Collaborate with friends and each member's configured AI to co-author Library books, review consistency, and merge diff proposals.") }),
-      /* @__PURE__ */ c("button", { type: "button", className: "btn btn-primary", onClick: B, children: i("通过 Holos 登录启用", "Sign In with Holos") })
+      /* @__PURE__ */ c("button", { type: "button", className: "btn btn-primary", onClick: v, children: i("通过 Holos 登录启用", "Sign In with Holos") })
     ] });
-  const io = v.filter((o) => o.storage === "cloud" && !o.archived), co = G.filter((o) => o.storage === "cloud" && !wo(o, v)), no = async (o) => {
+  const io = w.filter((o) => o.storage === "cloud" && !o.archived), co = R.filter((o) => o.storage === "cloud" && !Ao(o, w)), no = async (o) => {
     o.preventDefault(), me(!0);
     try {
       const t = await I.createCollabProject({
         title: Ce.trim(),
         description: pe.trim(),
-        target_kind: P === "doc" ? "doc" : "book",
-        target_id: P === "new_book" ? "" : Y,
+        target_kind: A === "doc" ? "doc" : "book",
+        target_id: A === "new_book" ? "" : Y,
         friend_ids: oe,
         ai_policy: Se
       });
-      O(!1), he(""), ge(""), ie([]), f == null || f(), await A(), _(t.project.id), R(t), h.toast(i("协作空间已创建并通知受邀好友", "Workspace created and invitations sent"), "success");
+      H(!1), he(""), ge(""), ie([]), m == null || m(), await D(), N(t.project.id), O(t), h.toast(i("协作空间已创建并通知受邀好友", "Workspace created and invitations sent"), "success");
     } catch (t) {
       h.toast((t == null ? void 0 : t.message) || i("创建协作项目失败", "Failed to create project"), "error");
     } finally {
       me(!1);
     }
-  }, C = (a == null ? void 0 : a.docs.find((o) => o.id === N)) || (a == null ? void 0 : a.docs[0]), b = a == null ? void 0 : a.locks.find((o) => C && o.doc_id === C.id), X = !!(b && b.holder_id !== u.id), x = a == null ? void 0 : a.members.find((o) => o.user_id === u.id), M = ((a == null ? void 0 : a.project.my_role) === "owner" || (a == null ? void 0 : a.project.my_role) === "editor") && (a == null ? void 0 : a.project.my_status) === "active", Me = ((a == null ? void 0 : a.proposals) || []).filter((o) => o.status === "pending").length, ve = async (o = !1) => {
+  }, C = (a == null ? void 0 : a.docs.find((o) => o.id === _)) || (a == null ? void 0 : a.docs[0]), y = a == null ? void 0 : a.locks.find((o) => C && o.doc_id === C.id), X = !!(y && y.holder_id !== l.id), G = a == null ? void 0 : a.members.find((o) => o.user_id === l.id), T = ((a == null ? void 0 : a.project.my_role) === "owner" || (a == null ? void 0 : a.project.my_role) === "editor") && (a == null ? void 0 : a.project.my_status) === "active", Me = ((a == null ? void 0 : a.proposals) || []).filter((o) => o.status === "pending").length, ve = async (o = !1) => {
     if (!(!a || !C)) {
-      if (o || !M || X) {
+      if (o || !T || X) {
         const t = await h.prompt({
           title: i("提交变更提案", "Submit Proposal"),
           message: i("请输入本次协同修订摘要：", "Describe your revision:"),
-          defaultValue: `${u.display_name || u.username} - ${i("协同修订", "Revision")}`
+          defaultValue: `${l.display_name || l.username} - ${i("协同修订", "Revision")}`
         });
         if (t === null) return;
         try {
@@ -5515,9 +5529,9 @@ const Do = ({
             doc_id: C.id,
             proposed_content: z,
             summary: t
-          }), k(!1), h.toast(i("已提交变更提案，等待创建者或编辑审核合并", "Proposal submitted for review"), "success"), await p(a.project.id);
-        } catch (d) {
-          h.toast((d == null ? void 0 : d.message) || i("提交提案失败", "Failed to submit proposal"), "error");
+          }), b(!1), h.toast(i("已提交变更提案，等待创建者或编辑审核合并", "Proposal submitted for review"), "success"), await p(a.project.id);
+        } catch (u) {
+          h.toast((u == null ? void 0 : u.message) || i("提交提案失败", "Failed to submit proposal"), "error");
         }
         return;
       }
@@ -5527,8 +5541,8 @@ const Do = ({
           doc_id: C.id,
           title: Ye,
           content: z,
-          summary: `Collab save (${u.display_name || u.username})`
-        }), k(!1), f == null || f(), h.toast(i("正文已同步保存并记录版本快照", "Saved & synced snapshot"), "success"), await p(a.project.id);
+          summary: `Collab save (${l.display_name || l.username})`
+        }), b(!1), m == null || m(), h.toast(i("正文已同步保存并记录版本快照", "Saved & synced snapshot"), "success"), await p(a.project.id);
       } catch (t) {
         h.toast((t == null ? void 0 : t.message) || i("保存失败", "Save failed"), "error");
       } finally {
@@ -5536,20 +5550,20 @@ const Do = ({
       }
     }
   }, j = async (o) => {
-    if (!a || H) return;
+    if (!a || E) return;
     be(!0);
-    const t = U.trim();
+    const t = x.trim();
     t && o === "discuss" && ae("");
     try {
-      const d = await I.invokeCollabAITurn(a.project.id, {
+      const u = await I.invokeCollabAITurn(a.project.id, {
         action: o,
         doc_id: (C == null ? void 0 : C.id) || "",
         prompt: t,
         model_route: De
       });
-      await p(a.project.id), d.proposal && (q("proposals"), h.toast(i("你的 AI 协作者已提交章节变更提案，可前往对比合并！", "AI submitted a chapter proposal! Check Proposals to merge."), "success"));
-    } catch (d) {
-      h.toast((d == null ? void 0 : d.message) || i("AI 协作者执行失败", "AI collaborator failed"), "error");
+      await p(a.project.id), u.proposal && (U("proposals"), h.toast(i("你的 AI 协作者已提交章节变更提案，可前往对比合并！", "AI submitted a chapter proposal! Check Proposals to merge."), "success"));
+    } catch (u) {
+      h.toast((u == null ? void 0 : u.message) || i("AI 协作者执行失败", "AI collaborator failed"), "error");
     } finally {
       be(!1);
     }
@@ -5559,8 +5573,8 @@ const Do = ({
       /* @__PURE__ */ n("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }, children: [
         /* @__PURE__ */ c("strong", { style: { fontSize: 13 }, children: i("协作项目 ({{count}})", "Projects ({{count}})", { count: Q.length }) }),
         /* @__PURE__ */ n("div", { style: { display: "flex", gap: 4 }, children: [
-          /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm", onClick: () => void A(), title: i("刷新", "Refresh"), children: /* @__PURE__ */ c(Lo, { size: 12, className: Je ? "spin" : "" }) }),
-          /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => O(!0), children: [
+          /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm", onClick: () => void D(), title: i("刷新", "Refresh"), children: /* @__PURE__ */ c(ho, { size: 12, className: Je ? "spin" : "" }) }),
+          /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm btn-primary", onClick: () => H(!0), children: [
             /* @__PURE__ */ c(Ue, { size: 13 }),
             " ",
             i("新建协作", "New")
@@ -5572,8 +5586,8 @@ const Do = ({
           "button",
           {
             type: "button",
-            className: `studio-list-card ${m === o.id ? "is-active" : ""}`,
-            onClick: () => _(o.id),
+            className: `studio-list-card ${P === o.id ? "is-active" : ""}`,
+            onClick: () => N(o.id),
             children: [
               /* @__PURE__ */ n("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }, children: [
                 /* @__PURE__ */ c("span", { className: "badge", style: { fontSize: 10 }, children: o.my_status === "invited" ? i("待接受邀请", "Invited") : o.target_kind === "book" ? i("书籍协作", "Book Collab") : i("文档协作", "Doc Collab") }),
@@ -5619,7 +5633,7 @@ const Do = ({
                   type: "button",
                   className: "btn btn-sm btn-primary",
                   onClick: async () => {
-                    await I.respondCollabInvite(a.project.id, !0), await A(), await p(a.project.id);
+                    await I.respondCollabInvite(a.project.id, !0), await D(), await p(a.project.id);
                   },
                   children: i("接受加入", "Accept")
                 }
@@ -5630,7 +5644,7 @@ const Do = ({
                   type: "button",
                   className: "btn btn-sm",
                   onClick: async () => {
-                    await I.respondCollabInvite(a.project.id, !1), _(""), R(null), await A();
+                    await I.respondCollabInvite(a.project.id, !1), N(""), O(null), await D();
                   },
                   children: i("婉拒", "Decline")
                 }
@@ -5660,9 +5674,9 @@ const Do = ({
           }) })
         ] }) }),
         /* @__PURE__ */ n("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }, children: [
-          M && /* @__PURE__ */ n("div", { style: { display: "flex", gap: 4 }, children: [
+          T && /* @__PURE__ */ n("div", { style: { display: "flex", gap: 4 }, children: [
             /* @__PURE__ */ n(
-              y,
+              B,
               {
                 className: "select",
                 style: { width: "auto", fontSize: 11.5, padding: "4px 6px" },
@@ -5677,7 +5691,7 @@ const Do = ({
             ),
             re && /* @__PURE__ */ n(Re, { children: [
               /* @__PURE__ */ n(
-                y,
+                B,
                 {
                   className: "select",
                   style: { width: "auto", fontSize: 11.5, padding: "4px 6px" },
@@ -5698,7 +5712,7 @@ const Do = ({
                   onClick: async () => {
                     await I.inviteCollabMember(a.project.id, { friend_id: re, role: Ae }), ke(""), h.toast(i("已发送协作邀请", "Invitation sent"), "success"), await p(a.project.id);
                   },
-                  children: /* @__PURE__ */ c(go, { size: 12 })
+                  children: /* @__PURE__ */ c(mo, { size: 12 })
                 }
               )
             ] })
@@ -5708,9 +5722,9 @@ const Do = ({
             {
               type: "button",
               className: "btn btn-sm",
-              onClick: () => void I.exportBookPDF({ book_id: a.book.id, title: a.book.title }).then((o) => So(o)).catch((o) => h.toast((o == null ? void 0 : o.message) || i("导出 PDF 失败", "PDF export failed"), "error")),
+              onClick: () => void I.exportBookPDF({ book_id: a.book.id, title: a.book.title }).then((o) => wo(o)).catch((o) => h.toast((o == null ? void 0 : o.message) || i("导出 PDF 失败", "PDF export failed"), "error")),
               children: [
-                /* @__PURE__ */ c(ao, { size: 13 }),
+                /* @__PURE__ */ c(uo, { size: 13 }),
                 " ",
                 i("导出 PDF", "Export PDF")
               ]
@@ -5719,42 +5733,42 @@ const Do = ({
         ] })
       ] }),
       /* @__PURE__ */ n("div", { className: "settings-tabs-bar", style: { marginBottom: 8 }, children: [
-        /* @__PURE__ */ c("button", { type: "button", className: `settings-tab-btn ${w === "editor" ? "active" : ""}`, onClick: () => q("editor"), children: i("协同正文 ({{count}} 章)", "Editor ({{count}})", { count: a.docs.length }) }),
-        /* @__PURE__ */ n("button", { type: "button", className: `settings-tab-btn ${w === "proposals" ? "active" : ""}`, onClick: () => q("proposals"), children: [
+        /* @__PURE__ */ c("button", { type: "button", className: `settings-tab-btn ${k === "editor" ? "active" : ""}`, onClick: () => U("editor"), children: i("协同正文 ({{count}} 章)", "Editor ({{count}})", { count: a.docs.length }) }),
+        /* @__PURE__ */ n("button", { type: "button", className: `settings-tab-btn ${k === "proposals" ? "active" : ""}`, onClick: () => U("proposals"), children: [
           i("变更提案与 Diff", "Proposals & Diff"),
           " ",
           Me > 0 && /* @__PURE__ */ c("span", { className: "badge badge-danger", style: { marginLeft: 4 }, children: Me })
         ] }),
-        /* @__PURE__ */ n("button", { type: "button", className: `settings-tab-btn ${w === "comments" ? "active" : ""}`, onClick: () => q("comments"), children: [
+        /* @__PURE__ */ n("button", { type: "button", className: `settings-tab-btn ${k === "comments" ? "active" : ""}`, onClick: () => U("comments"), children: [
           i("审阅批注", "Comments"),
           " (",
           a.comments.length,
           ")"
         ] }),
-        /* @__PURE__ */ n("button", { type: "button", className: `settings-tab-btn ${w === "ai_room" ? "active" : ""}`, onClick: () => q("ai_room"), children: [
+        /* @__PURE__ */ n("button", { type: "button", className: `settings-tab-btn ${k === "ai_room" ? "active" : ""}`, onClick: () => U("ai_room"), children: [
           i("好友与多 AI 协同室", "Team & AI Room"),
           " (",
           a.messages.length,
           ")"
         ] })
       ] }),
-      w === "editor" && /* @__PURE__ */ n("div", { style: { display: "flex", flexDirection: "column", gap: 8, flex: 1, minHeight: 0 }, children: [
+      k === "editor" && /* @__PURE__ */ n("div", { style: { display: "flex", flexDirection: "column", gap: 8, flex: 1, minHeight: 0 }, children: [
         /* @__PURE__ */ n("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }, children: [
           /* @__PURE__ */ c(
-            y,
+            B,
             {
               className: "select",
               style: { width: "auto", minWidth: 180, fontSize: 12.5, padding: "5px 8px" },
               sheetTitle: i("切换协同章节", "Switch Chapter"),
               value: (C == null ? void 0 : C.id) || "",
               onChange: (o) => {
-                const t = a.docs.find((d) => d.id === o.target.value);
-                t && (ce(t.id), ne(t.title), W(t.content), k(!1));
+                const t = a.docs.find((u) => u.id === o.target.value);
+                t && (ce(t.id), ne(t.title), W(t.content), b(!1));
               },
               children: a.docs.map((o) => /* @__PURE__ */ c("option", { value: o.id, children: o.title }, o.id))
             }
           ),
-          a.project.target_kind === "book" && M && /* @__PURE__ */ n(
+          a.project.target_kind === "book" && T && /* @__PURE__ */ n(
             "button",
             {
               type: "button",
@@ -5765,16 +5779,16 @@ const Do = ({
                 const t = await I.createCollabChapter(a.project.id, o.trim(), `# ${o.trim()}
 
 `);
-                ce(t.id), ne(t.title), W(t.content), k(!1), await p(a.project.id);
+                ce(t.id), ne(t.title), W(t.content), b(!1), await p(a.project.id);
               },
               children: [
-                /* @__PURE__ */ c(to, { size: 12 }),
+                /* @__PURE__ */ c(so, { size: 12 }),
                 " ",
                 i("新建章节", "New Chapter")
               ]
             }
           ),
-          C && M && ((b == null ? void 0 : b.holder_id) === u.id ? /* @__PURE__ */ n(
+          C && T && ((y == null ? void 0 : y.holder_id) === l.id ? /* @__PURE__ */ n(
             "button",
             {
               type: "button",
@@ -5783,7 +5797,7 @@ const Do = ({
                 await I.toggleCollabDocLock(a.project.id, C.id, "release"), await p(a.project.id);
               },
               children: [
-                /* @__PURE__ */ c(po, { size: 12 }),
+                /* @__PURE__ */ c(fo, { size: 12 }),
                 " ",
                 i("释放编辑锁", "Unlock")
               ]
@@ -5802,9 +5816,9 @@ const Do = ({
                 }
               },
               children: [
-                /* @__PURE__ */ c(uo, { size: 12 }),
+                /* @__PURE__ */ c(Io, { size: 12 }),
                 " ",
-                X ? i("{{name}} 锁定编辑中", "Locked by {{name}}", { name: (b == null ? void 0 : b.holder_name) || "" }) : i("锁定本章", "Lock Chapter")
+                X ? i("{{name}} 锁定编辑中", "Locked by {{name}}", { name: (y == null ? void 0 : y.holder_name) || "" }) : i("锁定本章", "Lock Chapter")
               ]
             }
           )),
@@ -5817,13 +5831,13 @@ const Do = ({
                 disabled: !C,
                 onClick: () => void ve(!0),
                 children: [
-                  /* @__PURE__ */ c(lo, { size: 12 }),
+                  /* @__PURE__ */ c(Lo, { size: 12 }),
                   " ",
                   i("提交为修改提案", "Submit Proposal")
                 ]
               }
             ),
-            M && !X && /* @__PURE__ */ n(
+            T && !X && /* @__PURE__ */ n(
               "button",
               {
                 type: "button",
@@ -5831,7 +5845,7 @@ const Do = ({
                 disabled: we || !V,
                 onClick: () => void ve(!1),
                 children: [
-                  /* @__PURE__ */ c(Io, { size: 12 }),
+                  /* @__PURE__ */ c(po, { size: 12 }),
                   " ",
                   we ? i("保存中...", "Saving...") : V ? i("保存并同步知识库", "Save & Sync") : i("已同步", "Synced")
                 ]
@@ -5847,15 +5861,15 @@ const Do = ({
               style: { border: "1px solid var(--border)", borderRadius: 10 },
               value: z,
               onChange: (o) => {
-                W(o.target.value), k(!0);
+                W(o.target.value), b(!0);
               }
             }
           ),
-          /* @__PURE__ */ c("div", { style: { overflowY: "auto", padding: 12, border: "1px solid var(--border)", borderRadius: 10, background: "var(--bg-elevated)" }, children: /* @__PURE__ */ c(xe, { content: z, theme: E }) })
+          /* @__PURE__ */ c("div", { style: { overflowY: "auto", padding: 12, border: "1px solid var(--border)", borderRadius: 10, background: "var(--bg-elevated)" }, children: /* @__PURE__ */ c(xe, { content: z, theme: S }) })
         ] })
       ] }),
-      w === "proposals" && /* @__PURE__ */ c("div", { style: { overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: 10 }, children: a.proposals.length === 0 ? /* @__PURE__ */ c("div", { className: "storage-empty-row", children: i("暂无协作变更提案，可在正文编辑或「多 AI 协同室」中生成章节修订提案", "No proposals yet. Create one in Editor or Team & AI Room.") }) : a.proposals.map((o) => {
-        const t = bo(o.base_content, o.proposed_content);
+      k === "proposals" && /* @__PURE__ */ c("div", { style: { overflowY: "auto", flex: 1, display: "flex", flexDirection: "column", gap: 10 }, children: a.proposals.length === 0 ? /* @__PURE__ */ c("div", { className: "storage-empty-row", children: i("暂无协作变更提案，可在正文编辑或「多 AI 协同室」中生成章节修订提案", "No proposals yet. Create one in Editor or Team & AI Room.") }) : a.proposals.map((o) => {
+        const t = Fo(o.base_content, o.proposed_content);
         return /* @__PURE__ */ n("div", { className: "msg-bubble", style: { alignSelf: "stretch" }, children: [
           /* @__PURE__ */ n("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
             /* @__PURE__ */ n("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
@@ -5872,14 +5886,14 @@ const Do = ({
               ] }),
               /* @__PURE__ */ c("span", { className: `badge ${o.status === "merged" ? "badge-ok" : o.status === "rejected" ? "badge-danger" : ""}`, children: o.status === "merged" ? i("已合并", "Merged") : o.status === "rejected" ? i("已驳回", "Rejected") : i("待审阅", "Pending") })
             ] }),
-            o.status === "pending" && M && /* @__PURE__ */ n("div", { style: { display: "flex", gap: 6 }, children: [
+            o.status === "pending" && T && /* @__PURE__ */ n("div", { style: { display: "flex", gap: 6 }, children: [
               /* @__PURE__ */ n(
                 "button",
                 {
                   type: "button",
                   className: "btn btn-sm btn-primary",
                   onClick: async () => {
-                    await I.resolveCollabProposal(a.project.id, o.id, "merge"), f == null || f(), h.toast(i("已将提案内容合并到知识库正文", "Merged proposal into document"), "success"), k(!1), await p(a.project.id);
+                    await I.resolveCollabProposal(a.project.id, o.id, "merge"), m == null || m(), h.toast(i("已将提案内容合并到知识库正文", "Merged proposal into document"), "success"), b(!1), await p(a.project.id);
                   },
                   children: [
                     /* @__PURE__ */ c(le, { size: 12 }),
@@ -5905,13 +5919,13 @@ const Do = ({
               )
             ] })
           ] }),
-          /* @__PURE__ */ c("div", { className: "collab-diff-box", children: t.slice(0, 60).map((d, D) => /* @__PURE__ */ n("div", { className: `collab-diff-line is-${d.kind}`, children: [
-            /* @__PURE__ */ c("span", { className: "mono", children: d.kind === "add" ? "+ " : d.kind === "del" ? "- " : "  " }),
-            /* @__PURE__ */ c("span", { children: d.text || " " })
-          ] }, D)) })
+          /* @__PURE__ */ c("div", { className: "collab-diff-box", children: t.slice(0, 60).map((u, F) => /* @__PURE__ */ n("div", { className: `collab-diff-line is-${u.kind}`, children: [
+            /* @__PURE__ */ c("span", { className: "mono", children: u.kind === "add" ? "+ " : u.kind === "del" ? "- " : "  " }),
+            /* @__PURE__ */ c("span", { children: u.text || " " })
+          ] }, F)) })
         ] }, o.id);
       }) }),
-      w === "comments" && /* @__PURE__ */ n("div", { style: { display: "flex", flexDirection: "column", gap: 8, flex: 1, overflowY: "auto" }, children: [
+      k === "comments" && /* @__PURE__ */ n("div", { style: { display: "flex", flexDirection: "column", gap: 8, flex: 1, overflowY: "auto" }, children: [
         /* @__PURE__ */ n(
           "form",
           {
@@ -5953,7 +5967,7 @@ const Do = ({
             /* @__PURE__ */ n("div", { style: { fontWeight: 600, fontSize: 12.5 }, children: [
               o.author_name,
               " · ",
-              /* @__PURE__ */ c("span", { style: { color: "var(--text-faint)", fontWeight: 400 }, children: new Date(o.created_at).toLocaleString() })
+              /* @__PURE__ */ c("span", { style: { color: "var(--text-faint)", fontWeight: 400 }, children: lo(o.created_at) })
             ] }),
             o.anchor_text && /* @__PURE__ */ c("div", { style: { fontSize: 11.5, color: "var(--accent)", marginTop: 2 }, children: i("引用：“{{text}}”", 'Quote: "{{text}}"', { text: o.anchor_text }) }),
             /* @__PURE__ */ c("div", { style: { fontSize: 13, marginTop: 4 }, children: o.content })
@@ -5971,21 +5985,21 @@ const Do = ({
           )
         ] }, o.id))
       ] }),
-      w === "ai_room" && /* @__PURE__ */ n("div", { style: { display: "flex", flexDirection: "column", gap: 8, flex: 1, minHeight: 0 }, children: [
+      k === "ai_room" && /* @__PURE__ */ n("div", { style: { display: "flex", flexDirection: "column", gap: 8, flex: 1, minHeight: 0 }, children: [
         /* @__PURE__ */ n("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", padding: "6px 10px", borderRadius: 8, background: "var(--bg-elevated)", border: "1px solid var(--border)", fontSize: 12 }, children: [
           /* @__PURE__ */ n("span", { children: [
             i("每位协作者调用各自配置的 AI 加入共识协作（我方 AI 别名：", "Each collaborator brings their own AI (My AI: "),
-            /* @__PURE__ */ c("strong", { children: (x == null ? void 0 : x.ai_alias) || i("我的 AI", "My AI") }),
+            /* @__PURE__ */ c("strong", { children: (G == null ? void 0 : G.ai_alias) || i("我的 AI", "My AI") }),
             ")"
           ] }),
-          x && /* @__PURE__ */ n("label", { style: { display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }, children: [
+          G && /* @__PURE__ */ n("label", { style: { display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }, children: [
             /* @__PURE__ */ c(
               "input",
               {
                 type: "checkbox",
-                checked: x.ai_enabled,
+                checked: G.ai_enabled,
                 onChange: async (o) => {
-                  await I.updateCollabMember(a.project.id, u.id, { ai_enabled: o.target.checked }), await p(a.project.id);
+                  await I.updateCollabMember(a.project.id, l.id, { ai_enabled: o.target.checked }), await p(a.project.id);
                 }
               }
             ),
@@ -5995,47 +6009,47 @@ const Do = ({
         /* @__PURE__ */ c("div", { className: "studio-chat-scroll", children: a.messages.map((o) => /* @__PURE__ */ n(
           "div",
           {
-            className: `msg-bubble ${o.sender_type === "human" && o.sender_id === u.id ? "user" : "assistant"}`,
+            className: `msg-bubble ${o.sender_type === "human" && o.sender_id === l.id ? "user" : "assistant"}`,
             style: { maxWidth: "92%" },
             children: [
               /* @__PURE__ */ n("div", { style: { display: "flex", alignItems: "center", gap: 6, marginBottom: 4, fontSize: 11.5, color: "var(--text-muted)" }, children: [
-                o.sender_type === "ai" ? /* @__PURE__ */ c(Oe, { size: 12, color: "var(--accent)" }) : /* @__PURE__ */ c(so, { size: 12 }),
+                o.sender_type === "ai" ? /* @__PURE__ */ c(Oe, { size: 12, color: "var(--accent)" }) : /* @__PURE__ */ c(Co, { size: 12 }),
                 /* @__PURE__ */ c("strong", { children: o.sender_name }),
                 o.ai_model && /* @__PURE__ */ c("span", { className: "badge mono", style: { fontSize: 10 }, children: o.ai_model })
               ] }),
-              /* @__PURE__ */ c(xe, { content: o.content, theme: E })
+              /* @__PURE__ */ c(xe, { content: o.content, theme: S })
             ]
           },
           o.id
         )) }),
         /* @__PURE__ */ n("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
           /* @__PURE__ */ c(
-            ko,
+            Do,
             {
               compact: !0,
-              ownerKey: (u == null ? void 0 : u.id) || "guest",
+              ownerKey: (l == null ? void 0 : l.id) || "guest",
               featureKey: "collab",
               value: De,
               onChange: oo
             }
           ),
           /* @__PURE__ */ n("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" }, children: [
-            /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", disabled: H, onClick: () => void j("discuss"), children: [
+            /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", disabled: E, onClick: () => void j("discuss"), children: [
               /* @__PURE__ */ c(Oe, { size: 12 }),
               " ",
               i("让我的 AI 发言讨论", "My AI Discuss")
             ] }),
-            /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", disabled: H, onClick: () => void j("coordinate"), children: [
+            /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", disabled: E, onClick: () => void j("coordinate"), children: [
               /* @__PURE__ */ c(Z, { size: 12 }),
               " ",
               i("协调多方意见与分工", "Coordinate Team")
             ] }),
-            /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm btn-primary", disabled: H, onClick: () => void j("draft_chapter"), children: [
-              /* @__PURE__ */ c(ho, { size: 12 }),
+            /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm btn-primary", disabled: E, onClick: () => void j("draft_chapter"), children: [
+              /* @__PURE__ */ c(So, { size: 12 }),
               " ",
               i("AI 撰稿并提交变更提案", "AI Draft Proposal")
             ] }),
-            /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", disabled: H, onClick: () => void j("review_consistency"), children: [
+            /* @__PURE__ */ n("button", { type: "button", className: "btn btn-sm", disabled: E, onClick: () => void j("review_consistency"), children: [
               /* @__PURE__ */ c(le, { size: 12 }),
               " ",
               i("全书一致性审校", "Consistency Review")
@@ -6045,7 +6059,7 @@ const Do = ({
             "form",
             {
               onSubmit: async (o) => {
-                o.preventDefault(), U.trim() && (await I.postCollabMessage(a.project.id, U.trim()), ae(""), await p(a.project.id));
+                o.preventDefault(), x.trim() && (await I.postCollabMessage(a.project.id, x.trim()), ae(""), await p(a.project.id));
               },
               style: { display: "flex", gap: 6 },
               children: [
@@ -6053,13 +6067,13 @@ const Do = ({
                   "input",
                   {
                     className: "input",
-                    value: U,
+                    value: x,
                     onChange: (o) => ae(o.target.value),
                     placeholder: i("在多方协同讨论室发言（或输入给我的 AI 的协同指令）...", "Discuss in room or instruct your AI...")
                   }
                 ),
-                /* @__PURE__ */ n("button", { type: "submit", className: "btn btn-primary", disabled: !U.trim(), children: [
-                  /* @__PURE__ */ c(Co, { size: 14 }),
+                /* @__PURE__ */ n("button", { type: "submit", className: "btn btn-primary", disabled: !x.trim(), children: [
+                  /* @__PURE__ */ c(go, { size: 14 }),
                   " ",
                   i("发送", "Send")
                 ] })
@@ -6084,13 +6098,13 @@ const Do = ({
               /* @__PURE__ */ c(Z, { size: 18, color: "var(--accent)" }),
               /* @__PURE__ */ c("span", { className: "modal-title", children: i("新建协同文档 / 书籍项目", "New Collaborative Project") })
             ] }),
-            /* @__PURE__ */ c("button", { type: "button", className: "btn btn-icon", onClick: () => O(!1), "aria-label": i("关闭", "Close"), children: /* @__PURE__ */ c(He, { size: 16 }) })
+            /* @__PURE__ */ c("button", { type: "button", className: "btn btn-icon", onClick: () => H(!1), "aria-label": i("关闭", "Close"), children: /* @__PURE__ */ c(He, { size: 16 }) })
           ] }),
           /* @__PURE__ */ n("form", { onSubmit: no, style: { display: "flex", flexDirection: "column", gap: 12, overflowY: "auto", paddingRight: 2 }, children: [
             /* @__PURE__ */ n("div", { className: "form-grid-2", children: [
               /* @__PURE__ */ n("div", { children: [
                 /* @__PURE__ */ c("label", { className: "field-label", children: i("协作载体类型", "Target Type") }),
-                /* @__PURE__ */ n(y, { className: "select", sheetTitle: i("选择协作载体类型", "Select Target Type"), value: P, onChange: (o) => {
+                /* @__PURE__ */ n(B, { className: "select", sheetTitle: i("选择协作载体类型", "Select Target Type"), value: A, onChange: (o) => {
                   Qe(o.target.value), ee("");
                 }, children: [
                   /* @__PURE__ */ c("option", { value: "new_book", children: i("新建协同书籍（推荐）", "New Collaborative Book (Recommended)") }),
@@ -6100,37 +6114,37 @@ const Do = ({
               ] }),
               /* @__PURE__ */ n("div", { children: [
                 /* @__PURE__ */ c("label", { className: "field-label", children: i("团队 AI 协作权限策略", "Team AI Policy") }),
-                /* @__PURE__ */ n(y, { className: "select", sheetTitle: i("选择 AI 协作权限策略", "Select AI Policy"), value: Se, onChange: (o) => $e(o.target.value), children: [
+                /* @__PURE__ */ n(B, { className: "select", sheetTitle: i("选择 AI 协作权限策略", "Select AI Policy"), value: Se, onChange: (o) => $e(o.target.value), children: [
                   /* @__PURE__ */ c("option", { value: "all_members", children: i("全员 AI 协同（所有成员及其 AI 可参与）", "All Members & Their AIs") }),
                   /* @__PURE__ */ c("option", { value: "editors_only", children: i("仅编辑权限成员 AI 参与", "Editors' AIs Only") }),
                   /* @__PURE__ */ c("option", { value: "owner_only", children: i("仅发起者 AI 协调参与", "Owner's AI Only") })
                 ] })
               ] })
             ] }),
-            P === "book" && /* @__PURE__ */ n("div", { children: [
+            A === "book" && /* @__PURE__ */ n("div", { children: [
               /* @__PURE__ */ c("label", { className: "field-label", children: i("选择云端书籍", "Select Cloud Book") }),
-              /* @__PURE__ */ n(y, { className: "select", sheetTitle: i("选择云端书籍", "Select Cloud Book"), required: !0, value: Y, onChange: (o) => ee(o.target.value), children: [
+              /* @__PURE__ */ n(B, { className: "select", sheetTitle: i("选择云端书籍", "Select Cloud Book"), required: !0, value: Y, onChange: (o) => ee(o.target.value), children: [
                 /* @__PURE__ */ c("option", { value: "", children: i("请选择云端书籍…", "Select a Cloud book...") }),
                 io.map((o) => /* @__PURE__ */ c("option", { value: o.id, children: o.title }, o.id))
               ] })
             ] }),
-            P === "doc" && /* @__PURE__ */ n("div", { children: [
+            A === "doc" && /* @__PURE__ */ n("div", { children: [
               /* @__PURE__ */ c("label", { className: "field-label", children: i("选择云端文档", "Select Cloud Doc") }),
-              /* @__PURE__ */ n(y, { className: "select", sheetTitle: i("选择云端文档", "Select Cloud Doc"), required: !0, value: Y, onChange: (o) => ee(o.target.value), children: [
+              /* @__PURE__ */ n(B, { className: "select", sheetTitle: i("选择云端文档", "Select Cloud Doc"), required: !0, value: Y, onChange: (o) => ee(o.target.value), children: [
                 /* @__PURE__ */ c("option", { value: "", children: i("请选择云端文档…", "Select a Cloud doc...") }),
                 co.map((o) => /* @__PURE__ */ c("option", { value: o.id, children: o.title }, o.id))
               ] })
             ] }),
             /* @__PURE__ */ n("div", { children: [
-              /* @__PURE__ */ c("label", { className: "field-label", children: P === "new_book" ? i("协同书籍标题（必填）", "Book Title (Required)") : i("协作项目名称（可选）", "Project Title (Optional)") }),
+              /* @__PURE__ */ c("label", { className: "field-label", children: A === "new_book" ? i("协同书籍标题（必填）", "Book Title (Required)") : i("协作项目名称（可选）", "Project Title (Optional)") }),
               /* @__PURE__ */ c(
                 "input",
                 {
                   className: "input",
                   value: Ce,
                   onChange: (o) => he(o.target.value),
-                  placeholder: P === "new_book" ? i("如：《非线性动力学研究合集》", "e.g., Nonlinear Dynamics Study") : i("留空将沿用所选书籍/文档原标题", "Leave blank to use selected title"),
-                  required: P === "new_book"
+                  placeholder: A === "new_book" ? i("如：《非线性动力学研究合集》", "e.g., Nonlinear Dynamics Study") : i("留空将沿用所选书籍/文档原标题", "Leave blank to use selected title"),
+                  required: A === "new_book"
                 }
               )
             ] }),
@@ -6150,7 +6164,7 @@ const Do = ({
             /* @__PURE__ */ n("div", { className: "msg-bubble", style: { alignSelf: "stretch", display: "flex", flexDirection: "column", gap: 8 }, children: [
               /* @__PURE__ */ n("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }, children: [
                 /* @__PURE__ */ c("strong", { style: { fontSize: 12.5 }, children: i("邀请好友加入（已选 {{count}} 位）", "Invite Friends ({{count}} selected)", { count: oe.length }) }),
-                S && /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm", onClick: S, children: i("好友列表管理", "Manage Friends") })
+                f && /* @__PURE__ */ c("button", { type: "button", className: "btn btn-sm", onClick: f, children: i("好友列表管理", "Manage Friends") })
               ] }),
               /* @__PURE__ */ c("div", { className: "ref-picker-list", children: $.length === 0 ? /* @__PURE__ */ c("span", { style: { fontSize: 12, color: "var(--text-muted)" }, children: i("暂无好友，可先在「好友」中添加或创建后单独邀请", "No friends yet. Add friends first or invite later.") }) : $.map((o) => {
                 const t = oe.includes(o.friend_id);
@@ -6159,7 +6173,7 @@ const Do = ({
                   {
                     type: "button",
                     className: `ref-picker-chip ${t ? "is-selected" : ""}`,
-                    onClick: () => ie((d) => d.includes(o.friend_id) ? d.filter((D) => D !== o.friend_id) : [...d, o.friend_id]),
+                    onClick: () => ie((u) => u.includes(o.friend_id) ? u.filter((F) => F !== o.friend_id) : [...u, o.friend_id]),
                     children: [
                       t ? /* @__PURE__ */ c(le, { size: 12 }) : /* @__PURE__ */ c(Ue, { size: 12 }),
                       /* @__PURE__ */ n("span", { children: [
@@ -6175,7 +6189,7 @@ const Do = ({
               }) })
             ] }),
             /* @__PURE__ */ n("div", { className: "modal-actions-end", children: [
-              /* @__PURE__ */ c("button", { type: "button", className: "btn", onClick: () => O(!1), children: i("取消", "Cancel") }),
+              /* @__PURE__ */ c("button", { type: "button", className: "btn", onClick: () => H(!1), children: i("取消", "Cancel") }),
               /* @__PURE__ */ c("button", { type: "submit", className: "btn btn-primary", disabled: fe, children: fe ? i("创建中...", "Creating...") : i("创建协作空间", "Create Workspace") })
             ] })
           ] })
@@ -6185,5 +6199,5 @@ const Do = ({
   ] });
 };
 export {
-  Do as default
+  Bo as default
 };

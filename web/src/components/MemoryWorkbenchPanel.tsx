@@ -1,3 +1,4 @@
+import { formatChinaDate } from '../utils/chinaTime';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
@@ -434,7 +435,7 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
       dialog.toast(tx('未解析到有效的双列或多列词汇行（每行至少 2 列，最后一列为词汇）', 'No valid multi-column word rows found (min 2 columns, word last)'), 'warn');
       return;
     }
-    const title = importTitle.trim() || `${tx('词表', 'Deck')}_${new Date().toLocaleDateString()}`;
+    const title = importTitle.trim() || `${tx('词表', 'Deck')}_${formatChinaDate()}`;
     const now = new Date().toISOString();
     const newDeck: MemoryDeck = {
       id: `deck_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -1919,7 +1920,6 @@ export const MemoryWorkbenchPanel: React.FC<Props> = ({
       {dictModalOpen && (
         <div
           className="modal-overlay"
-          style={{ zIndex: 1400 }}
           onClick={() => setDictModalOpen(false)}
         >
           <div

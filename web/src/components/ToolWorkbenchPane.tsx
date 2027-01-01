@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { formatChinaDateTime } from '../utils/chinaTime';
 import {
   ArrowDown,
   ArrowLeft,
@@ -2641,7 +2642,7 @@ export const ToolWorkbenchPane: React.FC<Props> = ({
                       <span style={{ fontSize: 12, color: 'var(--text-faint)' }}>{h.duration_ms}ms</span>
                       {h.created_at && (
                         <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }} title={h.created_at}>
-                          {new Date(h.created_at).toLocaleString()}
+                          {formatChinaDateTime(h.created_at)}
                         </span>
                       )}
                     </div>

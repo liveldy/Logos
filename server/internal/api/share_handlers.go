@@ -19,7 +19,7 @@ import (
 	"logos-server/internal/ops"
 	"logos-server/internal/share"
 	"logos-server/internal/tools"
-	"time"
+	"logos-server/internal/tz"
 )
 
 func writeShareErr(w http.ResponseWriter, err error) {
@@ -1606,9 +1606,9 @@ func (s *Server) handleHolosCloudLogsAction(actionID, itemID, inputValue string,
 		if err != nil {
 			return nil, http.StatusInternalServerError, err
 		}
-		fname := fmt.Sprintf("logos-cloud-logs-%s.csv", time.Now().UTC().Format("20060102-150405"))
+		fname := fmt.Sprintf("logos-cloud-logs-%s.csv", tz.Now().Format("20060102-150405"))
 		if f.UserID != "" {
-			fname = fmt.Sprintf("logos-logs-%s-%s.csv", f.UserID, time.Now().UTC().Format("20060102-150405"))
+			fname = fmt.Sprintf("logos-logs-%s-%s.csv", f.UserID, tz.Now().Format("20060102-150405"))
 		}
 		return map[string]any{
 			"ok":                true,
@@ -1625,9 +1625,9 @@ func (s *Server) handleHolosCloudLogsAction(actionID, itemID, inputValue string,
 		if err != nil {
 			return nil, http.StatusInternalServerError, err
 		}
-		fname := fmt.Sprintf("logos-cloud-logs-%s.json", time.Now().UTC().Format("20060102-150405"))
+		fname := fmt.Sprintf("logos-cloud-logs-%s.json", tz.Now().Format("20060102-150405"))
 		if f.UserID != "" {
-			fname = fmt.Sprintf("logos-logs-%s-%s.json", f.UserID, time.Now().UTC().Format("20060102-150405"))
+			fname = fmt.Sprintf("logos-logs-%s-%s.json", f.UserID, tz.Now().Format("20060102-150405"))
 		}
 		return map[string]any{
 			"ok":                true,
@@ -1691,7 +1691,7 @@ func (s *Server) handleHolosExportLogs(w http.ResponseWriter, r *http.Request) {
 		Limit:    limit,
 	}
 	format := strings.ToLower(strings.TrimSpace(q.Get("format")))
-	ts := time.Now().UTC().Format("20060102-150405")
+	ts := tz.Now().Format("20060102-150405")
 	if format == "json" {
 		raw, _, err := s.auditLogger.ExportJSON(f)
 		if err != nil {

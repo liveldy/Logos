@@ -27,9 +27,11 @@ import (
 	"logos-server/internal/scheduler"
 	"logos-server/internal/share"
 	"logos-server/internal/tools"
+	"logos-server/internal/tz"
 )
 
 func main() {
+	tz.InitGlobal()
 	baseDirFlag := flag.String("base-dir", "", "Base working directory (default auto-detect)")
 	portFlag := flag.Int("port", 0, "HTTP listen port override")
 	webDirFlag := flag.String("web-dir", "", "Optional built web frontend directory")

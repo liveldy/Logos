@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { formatChinaDateTime } from '../utils/chinaTime';
 import {
   AlarmClock,
   Bell,
@@ -96,7 +97,7 @@ const DEFAULT_DRAFT = (): Partial<SchedulerTask> => ({
   time_of_day: '09:00',
   weekdays: [1, 2, 3, 4, 5],
   interval_minutes: 60,
-  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai',
+  timezone: 'Asia/Shanghai',
   event_type: 'assistant_done',
   event_filter: '',
   action_type: 'notify_only',
@@ -120,7 +121,7 @@ function formatLocalTime(iso?: string): string {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString(undefined, {
+  return formatChinaDateTime(d, {
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
@@ -400,7 +401,7 @@ export const SchedulerWorkbenchPanel: React.FC<Props> = ({
           if (t.action_config?.save_back !== false) {
             const updatedContent =
               op === 'summarize'
-                ? `${doc.content.trimEnd()}\n\n---\n\n> **定时任务 AI 摘要（${new Date().toLocaleString()} · ${t.title}）**\n\n${generated}\n`
+                ? `${doc.content.trimEnd()}\n\n---\n\n> **定时任务 AI 摘要（${formatChinaDateTime()} · ${t.title}）**\n\n${generated}\n`
                 : generated;
             await browserLocalStore.updateDoc(doc.id, {
               content: updatedContent,
@@ -823,7 +824,6 @@ export const SchedulerWorkbenchPanel: React.FC<Props> = ({
           style={{
             position: 'fixed',
             inset: 0,
-            zIndex: 1200,
             background: 'rgba(15,23,42,0.45)',
             display: 'flex',
             alignItems: 'center',

@@ -233,7 +233,7 @@ func (s *Server) auditLog(r *http.Request, level, category, uid, action, summary
 	})
 }
 
-const CurrentAppVersion = "2.4.6"
+const CurrentAppVersion = "2.4.7"
 
 func (s *Server) Handler() http.Handler {
 	s.ensureSocialStack()
@@ -1836,7 +1836,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 	if apk != nil && compareSemver(apk.Version, latestVer) > 0 {
 		latestVer = apk.Version
 	}
-	portableVer := "1.7.6"
+	portableVer := "1.7.7"
 	if portable != nil && strings.TrimSpace(portable.Version) != "" {
 		portableVer = portable.Version
 	}
@@ -1845,7 +1845,7 @@ func (s *Server) handleSystemUpdate(w http.ResponseWriter, r *http.Request) {
 		"latest_version":          latestVer,
 		"portable_latest_version": portableVer,
 		"server_version":          CurrentAppVersion,
-		"changelog":               "1. 资源仓文件支持多选（工具栏「多选」模式、Shift 连选、全选/反选、批量操作栏与右键「多选此项」）及独立菜单「移动到...」目录选择弹窗（支持跨目录与跨 uploads/artifacts 移动、目标内新建文件夹、自动禁用非法子目录）；2. 资源仓「重命名」与移动彻底分离，重命名仅允许修改文件或文件夹名称，前后端均禁止修改路径；3. 移动端资源仓上滑浏览时自动平滑收起搜索框上方的存储概览与分类栏，下滑或点击展开按钮可随时恢复",
+		"changelog":               "1. 全面统一应用时间为中国时间（Asia/Shanghai，UTC+8）：后端服务、桌面端与导出文件名内置 tzdata 锁定中国时区，前端所有日期时间显示、计划表当日日期与定时任务默认时区均统一为 Asia/Shanghai（数据库内部保持规范 UTC 排序无兼容风险）；2. 重构全局弹窗/提示框/菜单层级管理（overlayStack）：新打开的弹窗、确认框、密码框、文件选择器、右键菜单与下拉弹层均按打开顺序动态置顶，全局提示框（Toast）常驻最顶层且不遮挡点击，彻底修复新弹出窗口被旧窗口遮挡的问题",
 		"windows":                 win,
 		"android":                 apk,
 		"portable":                portable,

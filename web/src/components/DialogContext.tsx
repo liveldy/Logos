@@ -1,6 +1,8 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { bringOverlayToFront } from '../utils/overlayStack';
 
 export interface ToastItem {
   id: string;
@@ -67,6 +69,13 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [promptVal, setPromptVal] = useState('');
 
   const toastDedupRef = useRef<Map<string, number>>(new Map());
+  const modalBackdropRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    if (modal && modalBackdropRef.current) {
+      bringOverlayToFront(modalBackdropRef.current);
+    }
+  }, [modal]);
 
   const toast = useCallback((message: string, tone: ToastItem['tone'] = 'info') => {
     const cleanMsg = String(message || '').trim();
@@ -145,7 +154,7 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     <DialogContext.Provider value={ctxValue}>
       {children}
 
-      {toasts.length > 0 && (
+      {toasts.length > 0 && typeof document !== 'undefined' && createPortal(
         <div className="toast-stack" role="status" aria-live="polite">
           {toasts.map((t) => (
             <div key={t.id} className={`toast-item toast-${t.tone}`}>
@@ -167,11 +176,12 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               </button>
             </div>
           ))}
-        </div>
+        </div>,
+        document.body,
       )}
 
-      {modal && (
-        <div className="modal-backdrop" style={{ zIndex: 90 }}>
+      {modal && typeof document !== 'undefined' && createPortal(
+        <div ref={modalBackdropRef} className="modal-backdrop dialog-backdrop">
           <div className="modal-card dialog-card" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
               <h3 style={{ margin: 0, fontSize: 15 }}>
@@ -297,7 +307,8 @@ export const DialogProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               </form>
             )}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </DialogContext.Provider>
   );

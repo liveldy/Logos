@@ -11,9 +11,12 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"logos-server/internal/tz"
 )
 
 func main() {
+	tz.InitGlobal()
 	addrFlag := flag.String("addr", "", "HTTP listen address override (default :4005)")
 	appDirFlag := flag.String("app-dir", "", "Built web app dist directory")
 	backendFlag := flag.String("backend", "", "Logos API server URL for reverse proxy fallback")

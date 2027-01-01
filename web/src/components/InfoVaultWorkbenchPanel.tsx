@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatChinaDate, formatChinaDateTime, getChinaDateISO } from '../utils/chinaTime';
 import {
   ArrowDown,
   ArrowUp,
@@ -127,7 +128,7 @@ function renderSectionCardPNG(
 
   ctx.fillStyle = '#64748b';
   ctx.font = '400 14px "PingFang SC", "Microsoft YaHei", sans-serif';
-  ctx.fillText(`知明 Logos · 信息匣卡片导出 · ${new Date().toLocaleDateString()}`, pad, 92);
+  ctx.fillText(`知明 Logos · 信息匣卡片导出 · ${formatChinaDate()}`, pad, 92);
 
   let y = 122;
   sec.items.forEach((it) => {
@@ -846,7 +847,7 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
         const json = await resp.json();
         val = extractJsonPath(json, cfg.json_path || '');
       }
-      const fetchedAt = new Date().toLocaleString();
+      const fetchedAt = formatChinaDateTime();
       updateSection(secId, (sec) => ({
         ...sec,
         items: sec.items.map((it) =>
@@ -920,13 +921,13 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
   const handleExportAllAsBook = async () => {
     const bookMd = [
       '# 知明 Logos · 信息匣档案汇编',
-      `> 导出时间：${new Date().toLocaleString()} · 共 ${data.sections.length} 个分栏`,
+      `> 导出时间：${formatChinaDateTime()} · 共 ${data.sections.length} 个分栏`,
       '',
       ...data.sections.map((s) => sectionToMarkdown(s, exportIncludeSensitive)),
     ].join('\n---\n\n');
     const res = await saveTextToDevice(
       bookMd,
-      `信息匣全集_${new Date().toISOString().slice(0, 10)}.md`,
+      `信息匣全集_${getChinaDateISO()}.md`,
       'text/markdown;charset=utf-8',
     );
     if (onCreateDocFromTool) {
@@ -1698,7 +1699,7 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
       {imagePreview && (
         <div
           className="modal-backdrop"
-          style={{ zIndex: 2500, padding: imageLandscapeRot ? 0 : undefined }}
+          style={{ padding: imageLandscapeRot ? 0 : undefined }}
           onClick={closeImageLightbox}
         >
           <div
@@ -1828,7 +1829,7 @@ export const InfoVaultWorkbenchPanel: React.FC<Props> = ({
           dialog.toast(tx(`已根据预设「${p.name}」新增条目`, `Created entry from "${p.name}"`), 'success');
         };
         return (
-          <div className="modal-backdrop" style={{ zIndex: 2300 }} onClick={() => setShowPresetModal(false)}>
+          <div className="modal-backdrop" onClick={() => setShowPresetModal(false)}>
             <div className="modal-card" style={{ width: 'min(94vw, 680px)', maxHeight: '86vh', display: 'flex', flexDirection: 'column' }} onClick={(e) => e.stopPropagation()}>
               <div className="modal-head">
                 <strong>{editingPreset ? tx(`编辑预设：${editingPreset.name}`, `Edit Preset: ${editingPreset.name}`) : tx('预设条目管理', 'Entry Presets')}</strong>

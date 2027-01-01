@@ -1,4 +1,5 @@
 import { HolidayUtil, Solar } from 'lunar-javascript';
+import { getChinaDateISO } from './chinaTime';
 import { PlanItem } from './plannerModel';
 
 export interface CalendarDayInfo {
@@ -36,8 +37,7 @@ export function formatDateKey(y: number, m: number, d: number): string {
 }
 
 export function todayDateKey(): string {
-  const now = new Date();
-  return formatDateKey(now.getFullYear(), now.getMonth() + 1, now.getDate());
+  return getChinaDateISO();
 }
 
 function parseYMD(raw?: string): { y: number; m: number; d: number; key: string; weekday: number } | null {

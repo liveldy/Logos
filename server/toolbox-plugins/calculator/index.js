@@ -41,6 +41,18 @@ const xy = gr.useRef, Vn = gr.useState;
 gr.useSyncExternalStore;
 gr.useTransition;
 gr.version;
+const DI = "Asia/Shanghai";
+function LI(i) {
+  return /* @__PURE__ */ new Date();
+}
+function FI(i, s, f) {
+  const c = LI();
+  return c ? c.toLocaleTimeString("zh-CN", {
+    hour12: !1,
+    ...s,
+    timeZone: DI
+  }) : "";
+}
 function Fn() {
   return Fn = Object.assign ? Object.assign.bind() : function(i) {
     for (var s = 1; s < arguments.length; s++) {
@@ -90,26 +102,26 @@ function $s(i, s, f) {
   throw new Error('No access to property "'.concat(s, '"'));
 }
 function gf(i, s) {
-  return FI(i) ? !(s in Object.prototype) : !1;
+  return OI(i) ? !(s in Object.prototype) : !1;
 }
 function qS(i, s) {
-  return Array.isArray(i) ? typeof s == "number" || typeof s == "string" && DI(s) || s === "length" : !1;
+  return Array.isArray(i) ? typeof s == "number" || typeof s == "string" && PI(s) || s === "length" : !1;
 }
-function DI(i) {
+function PI(i) {
   return /^\d+$/.test(i);
 }
-function LI(i, s) {
+function TI(i, s) {
   if (!vg(i, s))
     throw new Error('No access to method "' + s + '"');
   return i[s];
 }
 function vg(i, s) {
-  return i == null || typeof i[s] != "function" || Nt(i, s) && Object.getPrototypeOf && s in Object.getPrototypeOf(i) ? !1 : PI.has(s) ? !0 : !(s in Object.prototype || s in Function.prototype);
+  return i == null || typeof i[s] != "function" || Nt(i, s) && Object.getPrototypeOf && s in Object.getPrototypeOf(i) ? !1 : BI.has(s) ? !0 : !(s in Object.prototype || s in Function.prototype);
 }
-function FI(i) {
+function OI(i) {
   return typeof i == "object" && i && i.constructor === Object;
 }
-var PI = /* @__PURE__ */ new Set(["toString", "valueOf", "toLocaleString"]);
+var BI = /* @__PURE__ */ new Set(["toString", "valueOf", "toLocaleString"]);
 class qf {
   constructor(s) {
     this.wrappedObject = s, this[Symbol.iterator] = this.entries;
@@ -205,7 +217,7 @@ function Rs(i) {
     return new qf(i);
   throw new Error("createMap can create maps from objects or Maps");
 }
-function TI(i) {
+function RI(i) {
   if (i instanceof qf)
     return i.wrappedObject;
   var s = {};
@@ -279,10 +291,10 @@ function Qo(i) {
 function Go(i) {
   return i ? i instanceof Map || i instanceof qf || typeof i.set == "function" && typeof i.get == "function" && typeof i.keys == "function" && typeof i.has == "function" : !1;
 }
-function OI(i) {
+function qI(i) {
   return Go(i) && Go(i.a) && Go(i.b);
 }
-function BI(i) {
+function kI(i) {
   return Go(i) && Qo(i.wrappedObject);
 }
 function ZS(i) {
@@ -362,12 +374,12 @@ function Vt(i) {
   if (i instanceof Date) return new Date(i.valueOf());
   if (Gt(i)) return i;
   if (Qo(i))
-    return RI(i, Vt);
+    return UI(i, Vt);
   if (s === "function")
     return i;
   throw new TypeError("Cannot clone: unknown type of value (value: ".concat(i, ")"));
 }
-function RI(i, s) {
+function UI(i, s) {
   var f = {};
   for (var c in i)
     Nt(i, c) && (f[c] = s(i[c]));
@@ -418,7 +430,7 @@ function Ta(i, s) {
       return i === s;
   }
 }
-function qI(i) {
+function $I(i) {
   var s = {};
   return QS(i, s), s;
 }
@@ -445,10 +457,10 @@ function Vo(i, s, f) {
 function Nt(i, s) {
   return i && Object.hasOwnProperty.call(i, s);
 }
-function kI(i) {
+function zI(i) {
   return i && typeof i.factory == "function";
 }
-function UI(i, s) {
+function VI(i, s) {
   for (var f = {}, c = 0; c < s.length; c++) {
     var m = s[c], p = i[m];
     p !== void 0 && (f[m] = p);
@@ -456,7 +468,7 @@ function UI(i, s) {
   return f;
 }
 var Sy = ["Matrix", "Array"], Ay = ["number", "BigNumber", "bigint", "Fraction"];
-function $I(i, s) {
+function _I(i, s) {
   function f(c) {
     if (c) {
       if (c.epsilon !== void 0) {
@@ -1307,22 +1319,22 @@ function eA() {
 const ol = eA();
 function ve(i, s, f, c) {
   function m(p) {
-    var g = UI(p, s.map(tA));
-    return zI(i, s, p), f(g);
+    var g = VI(p, s.map(tA));
+    return ZI(i, s, p), f(g);
   }
   return m.isFactory = !0, m.fn = i, m.dependencies = s.slice().sort(), c && (m.meta = c), m;
 }
 function nl(i) {
   return typeof i == "function" && typeof i.fn == "string" && Array.isArray(i.dependencies);
 }
-function zI(i, s, f) {
-  var c = s.filter((p) => !VI(p)).every((p) => f[p] !== void 0);
+function ZI(i, s, f) {
+  var c = s.filter((p) => !HI(p)).every((p) => f[p] !== void 0);
   if (!c) {
     var m = s.filter((p) => f[p] === void 0);
     throw new Error('Cannot create function "'.concat(i, '", ') + "some dependencies are missing: ".concat(m.map((p) => '"'.concat(p, '"')).join(", "), "."));
   }
 }
-function VI(i) {
+function HI(i) {
   return i && i[0] === "?";
 }
 function tA(i) {
@@ -1342,18 +1354,18 @@ function uo(i, s) {
 }
 var ro = Math.sign || function(i) {
   return i > 0 ? 1 : i < 0 ? -1 : 0;
-}, _I = Math.log2 || function(s) {
+}, WI = Math.log2 || function(s) {
   return Math.log(s) / Math.LN2;
-}, ZI = Math.log10 || function(s) {
+}, GI = Math.log10 || function(s) {
   return Math.log(s) / Math.LN10;
-}, HI = Math.log1p || function(i) {
+}, XI = Math.log1p || function(i) {
   return Math.log(i + 1);
-}, WI = Math.cbrt || function(s) {
+}, KI = Math.cbrt || function(s) {
   if (s === 0)
     return s;
   var f = s < 0, c;
   return f && (s = -s), Number.isFinite(s) ? (c = Math.exp(Math.log(s) / 3), c = (s / (c * c) + 2 * c) / 3) : c = s, f ? -c : c;
-}, GI = Math.expm1 || function(s) {
+}, jI = Math.expm1 || function(s) {
   return s >= 2e-4 || s <= -2e-4 ? Math.exp(s) - 1 : s + s * s / 2 + s * s * s / 6;
 };
 function Pd(i, s, f) {
@@ -1392,7 +1404,7 @@ function Xo(i, s) {
     case "exponential":
       return iA(i, m);
     case "engineering":
-      return XI(i, m);
+      return JI(i, m);
     case "bin":
       return Pd(i, 2, p);
     case "oct":
@@ -1400,7 +1412,7 @@ function Xo(i, s) {
     case "hex":
       return Pd(i, 16, p);
     case "auto":
-      return KI(i, m, s).replace(/((\.\d*?)(0+))($|e)/, function() {
+      return YI(i, m, s).replace(/((\.\d*?)(0+))($|e)/, function() {
         var g = arguments[2], h = arguments[4];
         return g !== "." ? g + h : h;
       });
@@ -1446,7 +1458,7 @@ function pl(i) {
     exponent: m
   };
 }
-function XI(i, s) {
+function JI(i, s) {
   if (isNaN(i) || !Number.isFinite(i))
     return String(i);
   var f = pl(i), c = Uf(f, s), m = c.exponent, p = c.coefficients, g = m % 3 === 0 ? m : m < 0 ? m - 3 - m % 3 : m - m % 3;
@@ -1475,7 +1487,7 @@ function iA(i, s) {
   var g = m.shift();
   return c.sign + g + (m.length > 0 ? "." + m.join("") : "") + "e" + (p >= 0 ? "+" : "") + p;
 }
-function KI(i, s, f) {
+function YI(i, s, f) {
   if (isNaN(i) || !Number.isFinite(i))
     return String(i);
   var c = Iy(f == null ? void 0 : f.lowerExp, -3), m = Iy(f == null ? void 0 : f.upperExp, 5), p = pl(i), g = s ? Uf(p, s) : p;
@@ -1508,7 +1520,7 @@ function ks(i) {
     s.push(0);
   return s;
 }
-function jI(i) {
+function QI(i) {
   return i.toExponential().replace(/e.*$/, "").replace(/^0\.?0*|\./, "").length;
 }
 function Pn(i, s) {
@@ -1519,21 +1531,21 @@ function Pn(i, s) {
     throw new Error("Absolute tolerance must be at least 0");
   return isNaN(i) || isNaN(s) ? !1 : !Number.isFinite(i) || !Number.isFinite(s) ? i === s : i === s ? !0 : Math.abs(i - s) <= Math.max(f * Math.max(Math.abs(i), Math.abs(s)), c);
 }
-var JI = Math.acosh || function(i) {
+var eD = Math.acosh || function(i) {
   return Math.log(Math.sqrt(i * i - 1) + i);
-}, YI = Math.asinh || function(i) {
+}, tD = Math.asinh || function(i) {
   return Math.log(Math.sqrt(i * i + 1) + i);
-}, QI = Math.atanh || function(i) {
+}, rD = Math.atanh || function(i) {
   return Math.log((1 + i) / (1 - i)) / 2;
-}, eD = Math.cosh || function(i) {
+}, nD = Math.cosh || function(i) {
   return (Math.exp(i) + Math.exp(-i)) / 2;
-}, tD = Math.sinh || function(i) {
+}, iD = Math.sinh || function(i) {
   return (Math.exp(i) - Math.exp(-i)) / 2;
-}, rD = Math.tanh || function(i) {
+}, aD = Math.tanh || function(i) {
   var s = Math.exp(2 * i);
   return (s - 1) / (s + 1);
 };
-function nD(i, s) {
+function oD(i, s) {
   var f = !0, c = s > 0 ? !0 : s < 0 ? !1 : 1 / s === 1 / 0;
   return f ^ c ? -i : i;
 }
@@ -1549,7 +1561,7 @@ function Iy(i, s) {
 }
 var aA = function() {
   return aA = ol.create, ol;
-}, iD = ["?BigNumber", "?Complex", "?DenseMatrix", "?Fraction"], aD = /* @__PURE__ */ ve("typed", iD, function(s) {
+}, sD = ["?BigNumber", "?Complex", "?DenseMatrix", "?Fraction"], uD = /* @__PURE__ */ ve("typed", sD, function(s) {
   var f = s.BigNumber, c = s.Complex, m = s.DenseMatrix, p = s.Fraction, g = aA();
   return g.clear(), g.addTypes([
     {
@@ -1726,7 +1738,7 @@ var aA = function() {
     from: "number",
     to: "BigNumber",
     convert: function(b) {
-      if (f || Rc(b), jI(b) > 15)
+      if (f || Rc(b), QI(b) > 15)
         throw new TypeError("Cannot implicitly convert a number with >15 significant digits to BigNumber (value: " + b + "). Use function bignumber(x) to convert to BigNumber.");
       return new f(b);
     }
@@ -1879,7 +1891,7 @@ var aA = function() {
     from: "Array",
     to: "Matrix",
     convert: function(b) {
-      return m || oD(), new m(b);
+      return m || lD(), new m(b);
     }
   }, {
     from: "Matrix",
@@ -1911,13 +1923,13 @@ function Rc(i) {
 function qc(i) {
   throw new Error("Cannot convert value ".concat(i, " into a Complex number: no class 'Complex' provided"));
 }
-function oD() {
+function lD() {
   throw new Error("Cannot convert array into a Matrix: no class 'DenseMatrix' provided");
 }
 function kc(i) {
   throw new Error("Cannot convert value ".concat(i, " into a Fraction, no class 'Fraction' provided."));
 }
-var sD = "ResultSet", uD = [], lD = /* @__PURE__ */ ve(sD, uD, () => {
+var cD = "ResultSet", fD = [], mD = /* @__PURE__ */ ve(cD, fD, () => {
   function i(s) {
     if (!(this instanceof i))
       throw new SyntaxError("Constructor must be called with the new operator");
@@ -2003,7 +2015,7 @@ var Os = 9e15, lo = 1e9, Xd = "0123456789abcdef", hf = "2.3025850929940456840179
   // Whether to use cryptographically-secure random number generation, if available.
   crypto: !1
   // true/false
-}, oA, La, Yt = !0, $f = "[DecimalError] ", ao = $f + "Invalid argument: ", sA = $f + "Precision limit exceeded", uA = $f + "crypto unavailable", lA = "[object Decimal]", Zn = Math.floor, Nn = Math.pow, cD = /^0b([01]+(\.[01]*)?|\.[01]+)(p[+-]?\d+)?$/i, fD = /^0x([0-9a-f]+(\.[0-9a-f]*)?|\.[0-9a-f]+)(p[+-]?\d+)?$/i, mD = /^0o([0-7]+(\.[0-7]*)?|\.[0-7]+)(p[+-]?\d+)?$/i, cA = /^(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/i, zi = 1e7, zt = 7, pD = 9007199254740991, dD = hf.length - 1, jd = vf.length - 1, ut = { toStringTag: lA };
+}, oA, La, Yt = !0, $f = "[DecimalError] ", ao = $f + "Invalid argument: ", sA = $f + "Precision limit exceeded", uA = $f + "crypto unavailable", lA = "[object Decimal]", Zn = Math.floor, Nn = Math.pow, pD = /^0b([01]+(\.[01]*)?|\.[01]+)(p[+-]?\d+)?$/i, dD = /^0x([0-9a-f]+(\.[0-9a-f]*)?|\.[0-9a-f]+)(p[+-]?\d+)?$/i, gD = /^0o([0-7]+(\.[0-7]*)?|\.[0-7]+)(p[+-]?\d+)?$/i, cA = /^(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/i, zi = 1e7, zt = 7, hD = 9007199254740991, vD = hf.length - 1, jd = vf.length - 1, ut = { toStringTag: lA };
 ut.absoluteValue = ut.abs = function() {
   var i = new this.constructor(this);
   return i.s < 0 && (i.s = 1), Rt(i);
@@ -2030,7 +2042,7 @@ ut.comparedTo = ut.cmp = function(i) {
 };
 ut.cosine = ut.cos = function() {
   var i, s, f = this, c = f.constructor;
-  return f.d ? f.d[0] ? (i = c.precision, s = c.rounding, c.precision = i + Math.max(f.e, f.sd()) + zt, c.rounding = 1, f = gD(c, gA(c, f)), c.precision = i, c.rounding = s, Rt(La == 2 || La == 3 ? f.neg() : f, i, s, !0)) : new c(1) : new c(NaN);
+  return f.d ? f.d[0] ? (i = c.precision, s = c.rounding, c.precision = i + Math.max(f.e, f.sd()) + zt, c.rounding = 1, f = yD(c, gA(c, f)), c.precision = i, c.rounding = s, Rt(La == 2 || La == 3 ? f.neg() : f, i, s, !0)) : new c(1) : new c(NaN);
 };
 ut.cubeRoot = ut.cbrt = function() {
   var i, s, f, c, m, p, g, h, b, v, w = this, S = w.constructor;
@@ -2266,7 +2278,7 @@ ut.round = function() {
 };
 ut.sine = ut.sin = function() {
   var i, s, f = this, c = f.constructor;
-  return f.isFinite() ? f.isZero() ? new c(f) : (i = c.precision, s = c.rounding, c.precision = i + Math.max(f.e, f.sd()) + zt, c.rounding = 1, f = vD(c, gA(c, f)), c.precision = i, c.rounding = s, Rt(La > 2 ? f.neg() : f, i, s, !0)) : new c(NaN);
+  return f.isFinite() ? f.isZero() ? new c(f) : (i = c.precision, s = c.rounding, c.precision = i + Math.max(f.e, f.sd()) + zt, c.rounding = 1, f = wD(c, gA(c, f)), c.precision = i, c.rounding = s, Rt(La > 2 ? f.neg() : f, i, s, !0)) : new c(NaN);
 };
 ut.squareRoot = ut.sqrt = function() {
   var i, s, f, c, m, p, g = this, h = g.d, b = g.e, v = g.s, w = g.constructor;
@@ -2357,7 +2369,7 @@ ut.toPower = ut.pow = function(i) {
   if (!h.d || !i.d || !h.d[0] || !i.d[0]) return new b(Nn(+h, v));
   if (h = new b(h), h.eq(1)) return h;
   if (c = b.precision, p = b.rounding, i.eq(1)) return Rt(h, c, p);
-  if (s = Zn(i.e / zt), s >= i.d.length - 1 && (f = v < 0 ? -v : v) <= pD)
+  if (s = Zn(i.e / zt), s >= i.d.length - 1 && (f = v < 0 ? -v : v) <= hD)
     return m = mA(b, h, f, c), i.s < 0 ? new b(1).div(m) : Rt(m, c, p);
   if (g = h.s, g < 0) {
     if (s < i.d.length - 1) return new b(NaN);
@@ -2413,7 +2425,7 @@ function af(i, s, f) {
   }
   return m.reverse();
 }
-function gD(i, s) {
+function yD(i, s) {
   var f, c, m;
   if (s.isZero()) return s;
   c = s.d.length, c < 32 ? (f = Math.ceil(c / 3), m = (1 / Vf(4, f)).toString()) : (f = 16, m = "2.3283064365386962890625e-10"), i.precision += f, s = zs(i, 1, s.times(m), new i(1));
@@ -2530,7 +2542,7 @@ function zf(i, s) {
   return s;
 }
 function yf(i, s, f) {
-  if (s > dD)
+  if (s > vD)
     throw Yt = !0, f && (i.precision = f), Error(sA);
   return Rt(new i(hf), s, 1, !0);
 }
@@ -2635,24 +2647,24 @@ function of(i, s) {
     i.e = 0, i.d = [0];
   return i;
 }
-function hD(i, s) {
+function bD(i, s) {
   var f, c, m, p, g, h, b, v, w;
   if (s.indexOf("_") > -1) {
     if (s = s.replace(/(\d)_(?=\d)/g, "$1"), cA.test(s)) return of(i, s);
   } else if (s === "Infinity" || s === "NaN")
     return +s || (i.s = NaN), i.e = NaN, i.d = null, i;
-  if (fD.test(s))
+  if (dD.test(s))
     f = 16, s = s.toLowerCase();
-  else if (cD.test(s))
+  else if (pD.test(s))
     f = 2;
-  else if (mD.test(s))
+  else if (gD.test(s))
     f = 8;
   else
     throw Error(ao + s);
   for (p = s.search(/p/i), p > 0 ? (b = +s.slice(p + 1), s = s.substring(2, p)) : s = s.slice(2), p = s.indexOf("."), g = p >= 0, c = i.constructor, g && (s = s.replace(".", ""), h = s.length, p = h - p, m = mA(c, new c(f), p, p * 2)), v = af(s, f, zi), w = v.length - 1, p = w; v[p] === 0; --p) v.pop();
   return p < 0 ? new c(i.s * 0) : (i.e = zf(v, w), i.d = v, Yt = !1, g && (i = Vr(i, m, h * 4)), b && (i = i.times(Math.abs(b) < 54 ? Nn(2, b) : oo.pow(2, b))), Yt = !0, i);
 }
-function vD(i, s) {
+function wD(i, s) {
   var f, c = s.d.length;
   if (c < 3)
     return s.isZero() ? s : zs(i, 2, s, s);
@@ -2726,45 +2738,45 @@ function Ly(i, s) {
   if (i.length > s)
     return i.length = s, !0;
 }
-function yD(i) {
+function xD(i) {
   return new this(i).abs();
 }
-function bD(i) {
+function SD(i) {
   return new this(i).acos();
 }
-function wD(i) {
+function AD(i) {
   return new this(i).acosh();
 }
-function xD(i, s) {
+function ND(i, s) {
   return new this(i).plus(s);
 }
-function SD(i) {
+function CD(i) {
   return new this(i).asin();
 }
-function AD(i) {
+function ED(i) {
   return new this(i).asinh();
 }
-function ND(i) {
+function MD(i) {
   return new this(i).atan();
 }
-function CD(i) {
+function ID(i) {
   return new this(i).atanh();
 }
-function ED(i, s) {
+function DD(i, s) {
   i = new this(i), s = new this(s);
   var f, c = this.precision, m = this.rounding, p = c + 4;
   return !i.s || !s.s ? f = new this(NaN) : !i.d && !s.d ? (f = la(this, p, 1).times(s.s > 0 ? 0.25 : 0.75), f.s = i.s) : !s.d || i.isZero() ? (f = s.s < 0 ? la(this, c, m) : new this(0), f.s = i.s) : !i.d || s.isZero() ? (f = la(this, p, 1).times(0.5), f.s = i.s) : s.s < 0 ? (this.precision = p, this.rounding = 1, f = this.atan(Vr(i, s, p, 1)), s = la(this, p, 1), this.precision = c, this.rounding = m, f = i.s < 0 ? f.minus(s) : f.plus(s)) : f = this.atan(Vr(i, s, p, 1)), f;
 }
-function MD(i) {
+function LD(i) {
   return new this(i).cbrt();
 }
-function ID(i) {
+function FD(i) {
   return Rt(i = new this(i), i.e + 1, 2);
 }
-function DD(i, s, f) {
+function PD(i, s, f) {
   return new this(i).clamp(s, f);
 }
-function LD(i) {
+function TD(i) {
   if (!i || typeof i != "object") throw Error($f + "Object expected");
   var s, f, c, m = i.defaults === !0, p = [
     "precision",
@@ -2806,10 +2818,10 @@ function LD(i) {
       throw Error(ao + f + ": " + c);
   return this;
 }
-function FD(i) {
+function OD(i) {
   return new this(i).cos();
 }
-function PD(i) {
+function BD(i) {
   return new this(i).cosh();
 }
 function hA(i) {
@@ -2838,25 +2850,25 @@ function hA(i) {
       return of(v, p.toString());
     }
     if (b === "string")
-      return (h = p.charCodeAt(0)) === 45 ? (p = p.slice(1), v.s = -1) : (h === 43 && (p = p.slice(1)), v.s = 1), cA.test(p) ? of(v, p) : hD(v, p);
+      return (h = p.charCodeAt(0)) === 45 ? (p = p.slice(1), v.s = -1) : (h === 43 && (p = p.slice(1)), v.s = 1), cA.test(p) ? of(v, p) : bD(v, p);
     if (b === "bigint")
       return p < 0 ? (p = -p, v.s = -1) : v.s = 1, of(v, p.toString());
     throw Error(ao + p);
   }
-  if (m.prototype = ut, m.ROUND_UP = 0, m.ROUND_DOWN = 1, m.ROUND_CEIL = 2, m.ROUND_FLOOR = 3, m.ROUND_HALF_UP = 4, m.ROUND_HALF_DOWN = 5, m.ROUND_HALF_EVEN = 6, m.ROUND_HALF_CEIL = 7, m.ROUND_HALF_FLOOR = 8, m.EUCLID = 9, m.config = m.set = LD, m.clone = hA, m.isDecimal = Fy, m.abs = yD, m.acos = bD, m.acosh = wD, m.add = xD, m.asin = SD, m.asinh = AD, m.atan = ND, m.atanh = CD, m.atan2 = ED, m.cbrt = MD, m.ceil = ID, m.clamp = DD, m.cos = FD, m.cosh = PD, m.div = TD, m.exp = OD, m.floor = BD, m.hypot = RD, m.ln = qD, m.log = kD, m.log10 = $D, m.log2 = UD, m.max = zD, m.min = VD, m.mod = _D, m.mul = ZD, m.pow = HD, m.random = WD, m.round = GD, m.sign = XD, m.sin = KD, m.sinh = jD, m.sqrt = JD, m.sub = YD, m.sum = QD, m.tan = eL, m.tanh = tL, m.trunc = rL, i === void 0 && (i = {}), i && i.defaults !== !0)
+  if (m.prototype = ut, m.ROUND_UP = 0, m.ROUND_DOWN = 1, m.ROUND_CEIL = 2, m.ROUND_FLOOR = 3, m.ROUND_HALF_UP = 4, m.ROUND_HALF_DOWN = 5, m.ROUND_HALF_EVEN = 6, m.ROUND_HALF_CEIL = 7, m.ROUND_HALF_FLOOR = 8, m.EUCLID = 9, m.config = m.set = TD, m.clone = hA, m.isDecimal = Fy, m.abs = xD, m.acos = SD, m.acosh = AD, m.add = ND, m.asin = CD, m.asinh = ED, m.atan = MD, m.atanh = ID, m.atan2 = DD, m.cbrt = LD, m.ceil = FD, m.clamp = PD, m.cos = OD, m.cosh = BD, m.div = RD, m.exp = qD, m.floor = kD, m.hypot = UD, m.ln = $D, m.log = zD, m.log10 = _D, m.log2 = VD, m.max = ZD, m.min = HD, m.mod = WD, m.mul = GD, m.pow = XD, m.random = KD, m.round = jD, m.sign = JD, m.sin = YD, m.sinh = QD, m.sqrt = eL, m.sub = tL, m.sum = rL, m.tan = nL, m.tanh = iL, m.trunc = aL, i === void 0 && (i = {}), i && i.defaults !== !0)
     for (c = ["precision", "rounding", "toExpNeg", "toExpPos", "maxE", "minE", "modulo", "crypto"], s = 0; s < c.length; ) i.hasOwnProperty(f = c[s++]) || (i[f] = this[f]);
   return m.config(i), m;
 }
-function TD(i, s) {
+function RD(i, s) {
   return new this(i).div(s);
 }
-function OD(i) {
+function qD(i) {
   return new this(i).exp();
 }
-function BD(i) {
+function kD(i) {
   return Rt(i = new this(i), i.e + 1, 3);
 }
-function RD() {
+function UD() {
   var i, s, f = new this(0);
   for (Yt = !1, i = 0; i < arguments.length; )
     if (s = new this(arguments[i++]), s.d)
@@ -2871,34 +2883,34 @@ function RD() {
 function Fy(i) {
   return i instanceof oo || i && i.toStringTag === lA || !1;
 }
-function qD(i) {
+function $D(i) {
   return new this(i).ln();
 }
-function kD(i, s) {
+function zD(i, s) {
   return new this(i).log(s);
 }
-function UD(i) {
+function VD(i) {
   return new this(i).log(2);
 }
-function $D(i) {
+function _D(i) {
   return new this(i).log(10);
 }
-function zD() {
+function ZD() {
   return pA(this, arguments, -1);
 }
-function VD() {
+function HD() {
   return pA(this, arguments, 1);
 }
-function _D(i, s) {
+function WD(i, s) {
   return new this(i).mod(s);
 }
-function ZD(i, s) {
+function GD(i, s) {
   return new this(i).mul(s);
 }
-function HD(i, s) {
+function XD(i, s) {
   return new this(i).pow(s);
 }
-function WD(i) {
+function KD(i) {
   var s, f, c, m, p = 0, g = new this(1), h = [];
   if (i === void 0 ? i = this.precision : fi(i, 1, lo), c = Math.ceil(i / zt), this.crypto)
     if (crypto.getRandomValues)
@@ -2921,36 +2933,36 @@ function WD(i) {
   }
   return g.e = f, g.d = h, g;
 }
-function GD(i) {
+function jD(i) {
   return Rt(i = new this(i), i.e + 1, this.rounding);
 }
-function XD(i) {
+function JD(i) {
   return i = new this(i), i.d ? i.d[0] ? i.s : 0 * i.s : i.s || NaN;
 }
-function KD(i) {
+function YD(i) {
   return new this(i).sin();
 }
-function jD(i) {
+function QD(i) {
   return new this(i).sinh();
 }
-function JD(i) {
+function eL(i) {
   return new this(i).sqrt();
 }
-function YD(i, s) {
+function tL(i, s) {
   return new this(i).sub(s);
 }
-function QD() {
+function rL() {
   var i = 0, s = arguments, f = new this(s[i]);
   for (Yt = !1; f.s && ++i < s.length; ) f = f.plus(s[i]);
   return Yt = !0, Rt(f, this.precision, this.rounding);
 }
-function eL(i) {
+function nL(i) {
   return new this(i).tan();
 }
-function tL(i) {
+function iL(i) {
   return new this(i).tanh();
 }
-function rL(i) {
+function aL(i) {
   return Rt(i = new this(i), i.e + 1, 1);
 }
 ut[Symbol.for("nodejs.util.inspect.custom")] = ut.toString;
@@ -2958,7 +2970,7 @@ ut[Symbol.toStringTag] = "Decimal";
 var oo = ut.constructor = hA(Kd);
 hf = new oo(hf);
 vf = new oo(vf);
-var nL = "BigNumber", iL = ["?on", "config"], aL = /* @__PURE__ */ ve(nL, iL, (i) => {
+var oL = "BigNumber", sL = ["?on", "config"], uL = /* @__PURE__ */ ve(oL, sL, (i) => {
   var s = i.on, f = i.config, c = oo.clone({
     precision: f.precision,
     modulo: oo.EUCLID
@@ -2982,7 +2994,7 @@ const _n = Math.cosh || function(i) {
   return Math.abs(i) < 1e-9 ? 1 - i : (Math.exp(i) + Math.exp(-i)) * 0.5;
 }, Ai = Math.sinh || function(i) {
   return Math.abs(i) < 1e-9 ? i : (Math.exp(i) - Math.exp(-i)) * 0.5;
-}, oL = function(i) {
+}, lL = function(i) {
   const s = Math.PI / 4;
   if (-s > i || i > s)
     return Math.cos(i) - 1;
@@ -2997,8 +3009,8 @@ function Od(i, s) {
   const f = Math.abs(i), c = Math.abs(s);
   return i === 0 ? Math.log(c) : s === 0 ? Math.log(f) : f < 3e3 && c < 3e3 ? Math.log(i * i + s * s) * 0.5 : (i = i * 0.5, s = s * 0.5, 0.5 * Math.log(i * i + s * s) + Math.LN2);
 }
-const sL = { re: 0, im: 0 }, _o = function(i, s) {
-  const f = sL;
+const cL = { re: 0, im: 0 }, _o = function(i, s) {
+  const f = cL;
   if (i == null)
     f.re = f.im = 0;
   else if (s !== void 0)
@@ -3194,7 +3206,7 @@ tt.prototype = {
   expm1: function() {
     const i = this.re, s = this.im;
     return new tt(
-      Math.expm1(i) * Math.cos(s) + oL(s),
+      Math.expm1(i) * Math.cos(s) + lL(s),
       Math.exp(i) * Math.sin(s)
     );
   },
@@ -3722,7 +3734,7 @@ tt.E = new tt(Math.E, 0);
 tt.INFINITY = new tt(1 / 0, 1 / 0);
 tt.NAN = new tt(NaN, NaN);
 tt.EPSILON = 1e-15;
-var uL = "Complex", lL = [], cL = /* @__PURE__ */ ve(uL, lL, () => (Object.defineProperty(tt, "name", {
+var fL = "Complex", mL = [], pL = /* @__PURE__ */ ve(fL, mL, () => (Object.defineProperty(tt, "name", {
   value: "Complex"
 }), tt.prototype.constructor = tt, tt.prototype.type = "Complex", tt.prototype.isComplex = !0, tt.prototype.toJSON = function() {
   return {
@@ -3776,7 +3788,7 @@ typeof BigInt > "u" && (BigInt = function(i) {
   if (isNaN(i)) throw new Error("");
   return i;
 });
-const Bt = BigInt(0), ur = BigInt(1), ul = BigInt(2), Yd = BigInt(5), li = BigInt(10), fL = 2e3, wt = {
+const Bt = BigInt(0), ur = BigInt(1), ul = BigInt(2), Yd = BigInt(5), li = BigInt(10), dL = 2e3, wt = {
   s: ur,
   n: Bt,
   d: ur
@@ -3876,13 +3888,13 @@ const Ln = function(i, s) {
     throw Sg();
   wt.s = m < Bt ? -ur : ur, wt.n = f < Bt ? -f : f, wt.d = c < Bt ? -c : c;
 };
-function mL(i, s, f) {
+function gL(i, s, f) {
   let c = ur;
   for (; s > Bt; i = i * i % f, s >>= ur)
     s & ur && (c = c * i % f);
   return c;
 }
-function pL(i, s) {
+function hL(i, s) {
   for (; s % ul === Bt; s /= ul)
     ;
   for (; s % Yd === Bt; s /= Yd)
@@ -3891,12 +3903,12 @@ function pL(i, s) {
     return Bt;
   let f = li % s, c = 1;
   for (; f !== ur; c++)
-    if (f = f * li % s, c > fL)
+    if (f = f * li % s, c > dL)
       return Bt;
   return BigInt(c);
 }
-function dL(i, s, f) {
-  let c = ur, m = mL(li, f, s);
+function vL(i, s, f) {
+  let c = ur, m = gL(li, f, s);
   for (let p = 0; p < 300; p++) {
     if (c === m)
       return BigInt(p);
@@ -4225,7 +4237,7 @@ Ni.prototype = {
   toString: function(i) {
     let s = this.n, f = this.d;
     i = i || 15;
-    let c = pL(s, f), m = dL(s, f, c), p = this.s < Bt ? "-" : "";
+    let c = hL(s, f), m = vL(s, f, c), p = this.s < Bt ? "-" : "";
     if (p += ki(s / f), s %= f, s *= li, s && (p += "."), c) {
       for (let g = m; g--; )
         p += ki(s / f), s %= f, s *= li;
@@ -4295,7 +4307,7 @@ Ni.prototype = {
     return this;
   }
 };
-var gL = "Fraction", hL = [], vL = /* @__PURE__ */ ve(gL, hL, () => (Object.defineProperty(Ni, "name", {
+var yL = "Fraction", bL = [], wL = /* @__PURE__ */ ve(yL, bL, () => (Object.defineProperty(Ni, "name", {
   value: "Fraction"
 }), Ni.prototype.constructor = Ni, Ni.prototype.type = "Fraction", Ni.prototype.isFraction = !0, Ni.prototype.toJSON = function() {
   return {
@@ -4307,7 +4319,7 @@ var gL = "Fraction", hL = [], vL = /* @__PURE__ */ ve(gL, hL, () => (Object.defi
   return new Ni(i);
 }, Ni), {
   isClass: !0
-}), yL = "Range", bL = [], wL = /* @__PURE__ */ ve(yL, bL, () => {
+}), xL = "Range", SL = [], AL = /* @__PURE__ */ ve(xL, SL, () => {
   function i(s, f, c) {
     if (!(this instanceof i))
       throw new SyntaxError("Constructor must be called with the new operator");
@@ -4401,7 +4413,7 @@ var gL = "Fraction", hL = [], vL = /* @__PURE__ */ ve(gL, hL, () => (Object.defi
   }, i;
 }, {
   isClass: !0
-}), xL = "Matrix", SL = [], AL = /* @__PURE__ */ ve(xL, SL, () => {
+}), NL = "Matrix", CL = [], EL = /* @__PURE__ */ ve(NL, CL, () => {
   function i() {
     if (!(this instanceof i))
       throw new SyntaxError("Constructor must be called with the new operator");
@@ -4468,7 +4480,7 @@ function Bd(i, s, f) {
       throw new Error("Base ".concat(s, " not supported "));
   }
 }
-function NL(i, s) {
+function ML(i, s) {
   if (typeof s == "function")
     return s(i);
   if (!i.isFinite())
@@ -4476,11 +4488,11 @@ function NL(i, s) {
   var f = rA(s), c = f.notation, m = f.precision, p = f.wordSize;
   switch (c) {
     case "fixed":
-      return EL(i, m);
+      return DL(i, m);
     case "exponential":
       return Ty(i, m);
     case "engineering":
-      return CL(i, m);
+      return IL(i, m);
     case "bin":
       return Bd(i, 2, p);
     case "oct":
@@ -4500,7 +4512,7 @@ function NL(i, s) {
       throw new Error('Unknown notation "' + c + '". Choose "auto", "exponential", "fixed", "bin", "oct", or "hex.');
   }
 }
-function CL(i, s) {
+function IL(i, s) {
   var f = i.e, c = f % 3 === 0 ? f : f < 0 ? f - 3 - f % 3 : f - f % 3, m = i.mul(Math.pow(10, -c)), p = m.toPrecision(s);
   if (p.includes("e")) {
     var g = i.constructor;
@@ -4511,26 +4523,26 @@ function CL(i, s) {
 function Ty(i, s) {
   return s !== void 0 ? i.toExponential(s - 1) : i.toExponential();
 }
-function EL(i, s) {
+function DL(i, s) {
   return i.toFixed(s);
 }
 function Oy(i, s) {
   return Ut(i) ? i : Gt(i) ? i.toNumber() : s;
 }
-function ML(i, s) {
+function LL(i, s) {
   var f = i.length - s.length, c = i.length;
   return i.substring(f, c) === s;
 }
 function lr(i, s) {
-  var f = IL(i, s);
+  var f = FL(i, s);
   return s && typeof s == "object" && "truncate" in s && f.length > s.truncate ? f.substring(0, s.truncate - 3) + "..." : f;
 }
-function IL(i, s) {
+function FL(i, s) {
   if (typeof i == "number")
     return Xo(i, s);
   if (Gt(i))
-    return NL(i, s);
-  if (DL(i))
+    return ML(i, s);
+  if (PL(i))
     return !s || s.fraction !== "decimal" ? "".concat(i.s * i.n, "/").concat(i.d) : i.toString();
   if (Array.isArray(i))
     return vA(i, s);
@@ -4576,7 +4588,7 @@ function vA(i, s) {
   } else
     return lr(i, s);
 }
-function DL(i) {
+function PL(i) {
   return i && typeof i == "object" && typeof i.s == "bigint" && typeof i.n == "bigint" && typeof i.d == "bigint" || !1;
 }
 function Qd(i, s) {
@@ -4702,7 +4714,7 @@ function Ag(i, s) {
   if (c !== m)
     throw new jt(m, c, "!=");
   try {
-    return LL(f, s);
+    return TL(f, s);
   } catch (p) {
     throw p instanceof jt ? new jt(m, c, "!=") : p;
   }
@@ -4722,7 +4734,7 @@ function Ng(i, s) {
 function bA(i) {
   return i.reduce((s, f) => s * f, 1);
 }
-function LL(i, s) {
+function TL(i, s) {
   for (var f = i, c, m = s.length - 1; m > 0; m--) {
     var p = s[m];
     c = [];
@@ -4898,10 +4910,10 @@ function Wo(i, s) {
   var c = Sf(f, s), m = c.length, p = [...Array(m - f.length).fill(1), ...f], g = Cg(i);
   f.length < m && (g = Ag(g, p), f = Jt(g));
   for (var h = 0; h < m; h++)
-    f[h] < c[h] && (g = FL(g, c[h], h), f = Jt(g));
+    f[h] < c[h] && (g = OL(g, c[h], h), f = Jt(g));
   return g;
 }
-function FL(i, s, f) {
+function OL(i, s, f) {
   return CA(...Array(s).fill(i), f);
 }
 function tg(i, s) {
@@ -4969,7 +4981,7 @@ function MA(i, s) {
 function Cg(i) {
   return Fn([], i);
 }
-function PL(i, s) {
+function BL(i, s) {
   var f = i == null ? null : typeof Symbol < "u" && i[Symbol.iterator] || i["@@iterator"];
   if (Array.isArray(i) && (f == null || f === (typeof Symbol < "u" && [][Symbol.iterator]) || f === []["@@iterator"])) return i;
   if (f != null) {
@@ -4996,19 +5008,19 @@ function $y(i, s) {
   for (var f = 0, c = Array(s); f < s; f++) c[f] = i[f];
   return c;
 }
-function TL(i, s) {
+function RL(i, s) {
   if (i) {
     if (typeof i == "string") return $y(i, s);
     var f = {}.toString.call(i).slice(8, -1);
     return f === "Object" && i.constructor && (f = i.constructor.name), f === "Map" || f === "Set" ? Array.from(i) : f === "Arguments" || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(f) ? $y(i, s) : void 0;
   }
 }
-function OL() {
+function qL() {
   throw new TypeError(`Invalid attempt to destructure non-iterable instance.
 In order to be iterable, non-array objects must have a [Symbol.iterator]() method.`);
 }
 function Ko(i, s) {
-  return PL(i, s) || TL(i, s) || OL();
+  return BL(i, s) || RL(i, s) || qL();
 }
 function jo(i, s, f, c) {
   var m = s && s.isMatrix;
@@ -5017,17 +5029,17 @@ function jo(i, s, f, c) {
     if (c)
       p = 1;
     else {
-      var g = m ? s.size().map(() => 0) : [0], h = BL(s), b = m ? s.size().at(-1) === 0 : s.length === 0;
+      var g = m ? s.size().map(() => 0) : [0], h = kL(s), b = m ? s.size().at(-1) === 0 : s.length === 0;
       if (b || h === void 0)
         return {
           isUnary: c,
           fn: i
         };
-      p = kL(i, h, g, s);
+      p = zL(i, h, g, s);
     }
     var v;
     if (m && s.dataType !== "mixed" && s.dataType !== void 0) {
-      var w = RL(i, p);
+      var w = UL(i, p);
       v = w !== void 0 ? w : i;
     } else
       v = i;
@@ -5051,11 +5063,11 @@ function jo(i, s, f, c) {
     isUnary: c,
     fn: i
   } : {
-    isUnary: qL(i),
+    isUnary: $L(i),
     fn: i
   };
 }
-function BL(i) {
+function kL(i) {
   if (i && i.isMatrix) {
     if (i.size().at(-1) === 0)
       return;
@@ -5074,7 +5086,7 @@ function BL(i) {
       return m;
   }
 }
-function RL(i, s) {
+function UL(i, s) {
   var f = [];
   if (Object.entries(i.signatures).forEach((c) => {
     var m = Ko(c, 2), p = m[0], g = m[1];
@@ -5082,14 +5094,14 @@ function RL(i, s) {
   }), f.length === 1)
     return f[0];
 }
-function qL(i) {
+function $L(i) {
   if (i.length !== 1) return !1;
   var s = i.toString();
   if (/arguments/.test(s)) return !1;
   var f = s.match(/\(.*?\)/);
   return !/\.\.\./.test(f);
 }
-function kL(i, s, f, c) {
+function zL(i, s, f, c) {
   for (var m = [s, f, c], p = 3; p > 0; p--) {
     var g = m.slice(0, p);
     if (ol.resolve(i, g) !== null)
@@ -5100,10 +5112,10 @@ function zy(i, s, f, c) {
   try {
     return i(...s);
   } catch (m) {
-    UL(m, s, f, c);
+    VL(m, s, f, c);
   }
 }
-function UL(i, s, f, c) {
+function VL(i, s, f, c) {
   var m;
   if (i instanceof TypeError && ((m = i.data) === null || m === void 0 ? void 0 : m.category) === "wrongType") {
     var p = [];
@@ -5111,7 +5123,7 @@ function UL(i, s, f, c) {
   } else
     throw new TypeError("Function ".concat(f, " cannot apply callback arguments ") + "to function ".concat(c, ": ").concat(i.message));
 }
-var $L = "DenseMatrix", zL = ["Matrix", "config"], VL = /* @__PURE__ */ ve($L, zL, (i) => {
+var _L = "DenseMatrix", ZL = ["Matrix", "config"], HL = /* @__PURE__ */ ve(_L, ZL, (i) => {
   var s = i.Matrix, f = i.config;
   function c(S, C) {
     if (!(this instanceof c))
@@ -5477,7 +5489,7 @@ var $L = "DenseMatrix", zL = ["Matrix", "config"], VL = /* @__PURE__ */ ve($L, z
   return c;
 }, {
   isClass: !0
-}), Vy = "clone", _L = ["typed"], ZL = /* @__PURE__ */ ve(Vy, _L, (i) => {
+}), Vy = "clone", WL = ["typed"], GL = /* @__PURE__ */ ve(Vy, WL, (i) => {
   var s = i.typed;
   return s(Vy, {
     any: Vt
@@ -5545,7 +5557,7 @@ function _y(i, s, f, c, m, p, g, h, b, v, w) {
     for (B = E[s], $ = E[s + 1], I = B; I < $; I++)
       R = C[I], f[R] !== p ? (f[R] = p, g.push(R)) : m[R] = p;
 }
-var Zy = "isInteger", HL = ["typed", "equal"], WL = /* @__PURE__ */ ve(Zy, HL, (i) => {
+var Zy = "isInteger", XL = ["typed", "equal"], KL = /* @__PURE__ */ ve(Zy, XL, (i) => {
   var s = i.typed, f = i.equal;
   return s(Zy, {
     number: (c) => Number.isFinite(c) ? f(c, Math.round(c)) : !1,
@@ -5580,7 +5592,7 @@ function OA(i) {
 }
 OA.signature = Vi;
 function tl(i) {
-  return WI(i);
+  return KI(i);
 }
 tl.signature = Vi;
 function BA(i) {
@@ -5592,7 +5604,7 @@ function RA(i) {
 }
 RA.signature = Vi;
 function qA(i) {
-  return GI(i);
+  return jI(i);
 }
 qA.signature = Vi;
 function kA(i, s) {
@@ -5609,11 +5621,11 @@ function Hy(i, s) {
   return s ? Math.log(i) / Math.log(s) : Math.log(i);
 }
 function Nf(i) {
-  return ZI(i);
+  return GI(i);
 }
 Nf.signature = Vi;
 function rg(i) {
-  return _I(i);
+  return WI(i);
 }
 rg.signature = Vi;
 function Wy(i) {
@@ -5657,7 +5669,7 @@ function Ju(i) {
     throw new Error("Number of decimals in function round must be an integer from 0 to 15 inclusive");
   return parseFloat(nA(i, s));
 }
-var GL = "number", Ks = "number, number";
+var jL = "number", Ks = "number, number";
 function VA(i, s) {
   if (!Mt(i) || !Mt(s))
     throw new Error("Integers expected in function bitAnd");
@@ -5669,7 +5681,7 @@ function _A(i) {
     throw new Error("Integer expected in function bitNot");
   return ~i;
 }
-_A.signature = GL;
+_A.signature = jL;
 function ZA(i, s) {
   if (!Mt(i) || !Mt(s))
     throw new Error("Integers expected in function bitOr");
@@ -5721,11 +5733,11 @@ function KA(i, s) {
   return p <= g && (c /= Fa(p, g)), c;
 }
 KA.signature = "number, number";
-var XL = Math.PI, KL = 2 * Math.PI, jL = Math.E, JL = 1.618033988749895, YL = "number", Eg = "number, number";
+var JL = Math.PI, YL = 2 * Math.PI, QL = Math.E, e3 = 1.618033988749895, t3 = "number", Eg = "number, number";
 function jA(i) {
   return !i;
 }
-jA.signature = YL;
+jA.signature = t3;
 function ig(i, s) {
   return !!(i || s);
 }
@@ -5757,7 +5769,7 @@ function Cf(i) {
   return Math.sqrt(2 * Math.PI) * Math.pow(h, i + 0.5) * Math.exp(-h) * s;
 }
 Cf.signature = "number";
-var JA = 4.7421875, Us = [0.9999999999999971, 57.15623566586292, -59.59796035547549, 14.136097974741746, -0.4919138160976202, 3399464998481189e-20, 4652362892704858e-20, -9837447530487956e-20, 1580887032249125e-19, -21026444172410488e-20, 21743961811521265e-20, -1643181065367639e-19, 8441822398385275e-20, -26190838401581408e-21, 36899182659531625e-22], YA = 0.9189385332046728, QL = 5, e3 = 7, Gy = [1.000000000190015, 76.18009172947146, -86.50532032941678, 24.01409824083091, -1.231739572450155, 0.001208650973866179, -5395239384953e-18];
+var JA = 4.7421875, Us = [0.9999999999999971, 57.15623566586292, -59.59796035547549, 14.136097974741746, -0.4919138160976202, 3399464998481189e-20, 4652362892704858e-20, -9837447530487956e-20, 1580887032249125e-19, -21026444172410488e-20, 21743961811521265e-20, -1643181065367639e-19, 8441822398385275e-20, -26190838401581408e-21, 36899182659531625e-22], YA = 0.9189385332046728, r3 = 5, n3 = 7, Gy = [1.000000000190015, 76.18009172947146, -86.50532032941678, 24.01409824083091, -1.231739572450155, 0.001208650973866179, -5395239384953e-18];
 function Ef(i) {
   if (i < 0) return NaN;
   if (i === 0) return 1 / 0;
@@ -5765,14 +5777,14 @@ function Ef(i) {
   if (i < 0.5)
     return Math.log(Math.PI / Math.sin(Math.PI * i)) - Ef(1 - i);
   i = i - 1;
-  for (var s = i + QL + 0.5, f = Gy[0], c = e3 - 1; c >= 1; c--)
+  for (var s = i + r3 + 0.5, f = Gy[0], c = n3 - 1; c >= 1; c--)
     f += Gy[c] / (i + c);
   return YA + (i + 0.5) * Math.log(s) - s + Math.log(f);
 }
 Ef.signature = "number";
 var Hn = "number";
 function QA(i) {
-  return JI(i);
+  return eD(i);
 }
 QA.signature = Hn;
 function eN(i) {
@@ -5802,11 +5814,11 @@ function aN(i) {
 }
 aN.signature = Hn;
 function oN(i) {
-  return YI(i);
+  return tD(i);
 }
 oN.signature = Hn;
 function sN(i) {
-  return QI(i);
+  return rD(i);
 }
 sN.signature = Hn;
 function uN(i) {
@@ -5835,7 +5847,7 @@ function pN(i) {
 }
 pN.signature = Hn;
 function dN(i) {
-  return tD(i);
+  return iD(i);
 }
 dN.signature = Hn;
 var Mg = "number";
@@ -5859,7 +5871,7 @@ function Ei(i, s) {
     throw new Error("Absolute tolerance must be at least 0");
   return i.isNaN() || s.isNaN() ? !1 : !i.isFinite() || !s.isFinite() ? i.eq(s) : i.eq(s) ? !0 : i.minus(s).abs().lte(i.constructor.max(i.constructor.max(i.abs(), s.abs()).mul(f), c));
 }
-var Xy = "isNegative", t3 = ["typed", "config"], r3 = /* @__PURE__ */ ve(Xy, t3, (i) => {
+var Xy = "isNegative", i3 = ["typed", "config"], a3 = /* @__PURE__ */ ve(Xy, i3, (i) => {
   var s = i.typed, f = i.config;
   return s(Xy, {
     number: (c) => Pn(c, 0, f.relTol, f.absTol) ? !1 : gN(c),
@@ -5870,14 +5882,14 @@ var Xy = "isNegative", t3 = ["typed", "config"], r3 = /* @__PURE__ */ ve(Xy, t3,
     Unit: s.referToSelf((c) => (m) => s.find(c, m.valueType())(m.value)),
     "Array | Matrix": s.referToSelf((c) => (m) => Xt(m, c))
   });
-}), Ky = "isNumeric", n3 = ["typed"], i3 = /* @__PURE__ */ ve(Ky, n3, (i) => {
+}), Ky = "isNumeric", o3 = ["typed"], s3 = /* @__PURE__ */ ve(Ky, o3, (i) => {
   var s = i.typed;
   return s(Ky, {
     "number | BigNumber | bigint | Fraction | boolean": () => !0,
     "Complex | Unit | string | null | undefined | Node": () => !1,
     "Array | Matrix": s.referToSelf((f) => (c) => Xt(c, f))
   });
-}), jy = "hasNumericValue", a3 = ["typed", "isNumeric"], o3 = /* @__PURE__ */ ve(jy, a3, (i) => {
+}), jy = "hasNumericValue", u3 = ["typed", "isNumeric"], l3 = /* @__PURE__ */ ve(jy, u3, (i) => {
   var s = i.typed, f = i.isNumeric;
   return s(jy, {
     boolean: () => !0,
@@ -5888,7 +5900,7 @@ var Xy = "isNegative", t3 = ["typed", "config"], r3 = /* @__PURE__ */ ve(Xy, t3,
       return f(m);
     }
   });
-}), Jy = "isPositive", s3 = ["typed", "config"], u3 = /* @__PURE__ */ ve(Jy, s3, (i) => {
+}), Jy = "isPositive", c3 = ["typed", "config"], f3 = /* @__PURE__ */ ve(Jy, c3, (i) => {
   var s = i.typed, f = i.config;
   return s(Jy, {
     number: (c) => Pn(c, 0, f.relTol, f.absTol) ? !1 : hN(c),
@@ -5898,7 +5910,7 @@ var Xy = "isNegative", t3 = ["typed", "config"], r3 = /* @__PURE__ */ ve(Xy, t3,
     Unit: s.referToSelf((c) => (m) => s.find(c, m.valueType())(m.value)),
     "Array | Matrix": s.referToSelf((c) => (m) => Xt(m, c))
   });
-}), Yy = "isZero", l3 = ["typed", "equalScalar"], c3 = /* @__PURE__ */ ve(Yy, l3, (i) => {
+}), Yy = "isZero", m3 = ["typed", "equalScalar"], p3 = /* @__PURE__ */ ve(Yy, m3, (i) => {
   var s = i.typed, f = i.equalScalar;
   return s(Yy, {
     "number | BigNumber | Complex | Fraction": (c) => f(c, 0),
@@ -5906,7 +5918,7 @@ var Xy = "isNegative", t3 = ["typed", "config"], r3 = /* @__PURE__ */ ve(Xy, t3,
     Unit: s.referToSelf((c) => (m) => s.find(c, m.valueType())(m.value)),
     "Array | Matrix": s.referToSelf((c) => (m) => Xt(m, c))
   });
-}), Qy = "isNaN", f3 = ["typed"], m3 = /* @__PURE__ */ ve(Qy, f3, (i) => {
+}), Qy = "isNaN", d3 = ["typed"], g3 = /* @__PURE__ */ ve(Qy, d3, (i) => {
   var s = i.typed;
   return s(Qy, {
     number: vN,
@@ -5927,7 +5939,7 @@ var Xy = "isNegative", t3 = ["typed", "config"], r3 = /* @__PURE__ */ ve(Xy, t3,
     },
     "Array | Matrix": s.referToSelf((f) => (c) => Xt(c, f))
   });
-}), eb = "isBounded", p3 = ["typed"], d3 = /* @__PURE__ */ ve(eb, p3, (i) => {
+}), eb = "isBounded", h3 = ["typed"], v3 = /* @__PURE__ */ ve(eb, h3, (i) => {
   var s = i.typed;
   return s(eb, {
     number: (f) => Number.isFinite(f),
@@ -5937,19 +5949,19 @@ var Xy = "isNegative", t3 = ["typed", "config"], r3 = /* @__PURE__ */ ve(Xy, t3,
     Unit: s.referToSelf((f) => (c) => f(c.value)),
     "Array | Matrix": s.referToSelf((f) => (c) => (Array.isArray(c) || (c = c.valueOf()), c.every((m) => f(m))))
   });
-}), tb = "isFinite", g3 = ["typed", "isBounded", "map"], h3 = /* @__PURE__ */ ve(tb, g3, (i) => {
+}), tb = "isFinite", y3 = ["typed", "isBounded", "map"], b3 = /* @__PURE__ */ ve(tb, y3, (i) => {
   var s = i.typed, f = i.isBounded, c = i.map;
   return s(tb, {
     "Array | Matrix": (m) => c(m, f),
     any: (m) => f(m)
   });
-}), rb = "typeOf", v3 = ["typed"], y3 = /* @__PURE__ */ ve(rb, v3, (i) => {
+}), rb = "typeOf", w3 = ["typed"], x3 = /* @__PURE__ */ ve(rb, w3, (i) => {
   var s = i.typed;
   return s(rb, {
     any: Br
   });
 });
-function b3(i, s, f, c) {
+function S3(i, s, f, c) {
   return Pn(i.re, s.re, f, c) && Pn(i.im, s.im, f, c);
 }
 var js = /* @__PURE__ */ ve("compareUnits", ["typed"], (i) => {
@@ -5961,7 +5973,7 @@ var js = /* @__PURE__ */ ve("compareUnits", ["typed"], (i) => {
       return s.find(f, [c.valueType(), m.valueType()])(c.value, m.value);
     })
   };
-}), Mf = "equalScalar", w3 = ["typed", "config"], x3 = /* @__PURE__ */ ve(Mf, w3, (i) => {
+}), Mf = "equalScalar", A3 = ["typed", "config"], N3 = /* @__PURE__ */ ve(Mf, A3, (i) => {
   var s = i.typed, f = i.config, c = js({
     typed: s
   });
@@ -5982,7 +5994,7 @@ var js = /* @__PURE__ */ ve("compareUnits", ["typed"], (i) => {
       return p.equals(g);
     },
     "Complex, Complex": function(p, g) {
-      return b3(p, g, f.relTol, f.absTol);
+      return S3(p, g, f.relTol, f.absTol);
     }
   }, c);
 });
@@ -5994,7 +6006,7 @@ ve(Mf, ["typed", "config"], (i) => {
     }
   });
 });
-var S3 = "SparseMatrix", A3 = ["typed", "isZero", "numeric", "Matrix"], N3 = /* @__PURE__ */ ve(S3, A3, (i) => {
+var C3 = "SparseMatrix", E3 = ["typed", "isZero", "numeric", "Matrix"], M3 = /* @__PURE__ */ ve(C3, E3, (i) => {
   var s = i.typed, f = i.isZero, c = i.numeric, m = i.Matrix;
   function p(P, T) {
     var U;
@@ -6495,8 +6507,8 @@ var S3 = "SparseMatrix", A3 = ["typed", "isZero", "numeric", "Matrix"], N3 = /* 
   }, h;
 }, {
   isClass: !0
-}), C3 = "number", E3 = ["typed"];
-function M3(i) {
+}), I3 = "number", D3 = ["typed"];
+function L3(i) {
   var s = i.match(/(0[box])([0-9a-fA-F]*)\.([0-9a-fA-F]*)/);
   if (s) {
     var f = {
@@ -6513,7 +6525,7 @@ function M3(i) {
   } else
     return null;
 }
-function I3(i) {
+function F3(i) {
   for (var s = parseInt(i.integerPart, i.radix), f = 0, c = 0; c < i.fractionalPart.length; c++) {
     var m = parseInt(i.fractionalPart[c], i.radix);
     f += m / Math.pow(i.radix, c + 1);
@@ -6523,7 +6535,7 @@ function I3(i) {
     throw new SyntaxError('String "' + i.input + '" is not a valid number');
   return p;
 }
-var D3 = /* @__PURE__ */ ve(C3, E3, (i) => {
+var P3 = /* @__PURE__ */ ve(I3, D3, (i) => {
   var s = i.typed, f = s("number", {
     "": function() {
       return 0;
@@ -6533,9 +6545,9 @@ var D3 = /* @__PURE__ */ ve(C3, E3, (i) => {
     },
     string: function(m) {
       if (m === "NaN") return NaN;
-      var p = M3(m);
+      var p = L3(m);
       if (p)
-        return I3(p);
+        return F3(p);
       var g = 0, h = m.match(/(0[box][0-9a-fA-F]*)i([0-9]*)/);
       h && (g = Number(h[2]), m = h[1]);
       var b = Number(m);
@@ -6572,7 +6584,7 @@ var D3 = /* @__PURE__ */ ve(C3, E3, (i) => {
   return f.fromJSON = function(c) {
     return parseFloat(c.value);
   }, f;
-}), L3 = "bigint", F3 = ["typed"], P3 = /* @__PURE__ */ ve(L3, F3, (i) => {
+}), T3 = "bigint", O3 = ["typed"], B3 = /* @__PURE__ */ ve(T3, O3, (i) => {
   var s = i.typed, f = s("bigint", {
     "": function() {
       return 0n;
@@ -6600,7 +6612,7 @@ var D3 = /* @__PURE__ */ ve(C3, E3, (i) => {
   return f.fromJSON = function(c) {
     return BigInt(c.value);
   }, f;
-}), nb = "string", T3 = ["typed"], O3 = /* @__PURE__ */ ve(nb, T3, (i) => {
+}), nb = "string", R3 = ["typed"], q3 = /* @__PURE__ */ ve(nb, R3, (i) => {
   var s = i.typed;
   return s(nb, {
     "": function() {
@@ -6621,7 +6633,7 @@ var D3 = /* @__PURE__ */ ve(C3, E3, (i) => {
       return String(c);
     }
   });
-}), ib = "boolean", B3 = ["typed"], R3 = /* @__PURE__ */ ve(ib, B3, (i) => {
+}), ib = "boolean", k3 = ["typed"], U3 = /* @__PURE__ */ ve(ib, k3, (i) => {
   var s = i.typed;
   return s(ib, {
     "": function() {
@@ -6652,7 +6664,7 @@ var D3 = /* @__PURE__ */ ve(C3, E3, (i) => {
     },
     "Array | Matrix": s.referToSelf((f) => (c) => Xt(c, f))
   });
-}), q3 = "bignumber", k3 = ["typed", "BigNumber"], U3 = /* @__PURE__ */ ve(q3, k3, (i) => {
+}), $3 = "bignumber", z3 = ["typed", "BigNumber"], V3 = /* @__PURE__ */ ve($3, z3, (i) => {
   var s = i.typed, f = i.BigNumber;
   return s("bignumber", {
     "": function() {
@@ -6690,7 +6702,7 @@ var D3 = /* @__PURE__ */ ve(C3, E3, (i) => {
     },
     "Array | Matrix": s.referToSelf((c) => (m) => Xt(m, c))
   });
-}), $3 = "complex", z3 = ["typed", "Complex"], V3 = /* @__PURE__ */ ve($3, z3, (i) => {
+}), _3 = "complex", Z3 = ["typed", "Complex"], H3 = /* @__PURE__ */ ve(_3, Z3, (i) => {
   var s = i.typed, f = i.Complex;
   return s("complex", {
     "": function() {
@@ -6727,7 +6739,7 @@ var D3 = /* @__PURE__ */ ve(C3, E3, (i) => {
     },
     "Array | Matrix": s.referToSelf((c) => (m) => Xt(m, c))
   });
-}), _3 = "fraction", Z3 = ["typed", "Fraction"], H3 = /* @__PURE__ */ ve(_3, Z3, (i) => {
+}), W3 = "fraction", G3 = ["typed", "Fraction"], X3 = /* @__PURE__ */ ve(W3, G3, (i) => {
   var s = i.typed, f = i.Fraction;
   return s("fraction", {
     number: function(m) {
@@ -6765,7 +6777,7 @@ var D3 = /* @__PURE__ */ ve(C3, E3, (i) => {
     },
     "Array | Matrix": s.referToSelf((c) => (m) => Xt(m, c))
   });
-}), ab = "matrix", W3 = ["typed", "Matrix", "DenseMatrix", "SparseMatrix"], G3 = /* @__PURE__ */ ve(ab, W3, (i) => {
+}), ab = "matrix", K3 = ["typed", "Matrix", "DenseMatrix", "SparseMatrix"], j3 = /* @__PURE__ */ ve(ab, K3, (i) => {
   var s = i.typed;
   i.Matrix;
   var f = i.DenseMatrix, c = i.SparseMatrix;
@@ -6795,7 +6807,7 @@ var D3 = /* @__PURE__ */ ve(C3, E3, (i) => {
       return new c(p, h);
     throw new TypeError("Unknown matrix type " + JSON.stringify(g) + ".");
   }
-}), ob = "matrixFromFunction", X3 = ["typed", "matrix", "isZero"], K3 = /* @__PURE__ */ ve(ob, X3, (i) => {
+}), ob = "matrixFromFunction", J3 = ["typed", "matrix", "isZero"], Y3 = /* @__PURE__ */ ve(ob, J3, (i) => {
   var s = i.typed, f = i.matrix, c = i.isZero;
   return s(ob, {
     "Array | Matrix, function, string, string": function(g, h, b, v) {
@@ -6824,7 +6836,7 @@ var D3 = /* @__PURE__ */ ve(C3, E3, (i) => {
       c(C) || v.set(S, C);
     }), v;
   }
-}), sb = "matrixFromRows", j3 = ["typed", "matrix", "flatten", "size"], J3 = /* @__PURE__ */ ve(sb, j3, (i) => {
+}), sb = "matrixFromRows", Q3 = ["typed", "matrix", "flatten", "size"], eF = /* @__PURE__ */ ve(sb, Q3, (i) => {
   var s = i.typed, f = i.matrix, c = i.flatten, m = i.size;
   return s(sb, {
     "...Array": function(b) {
@@ -6859,7 +6871,7 @@ var D3 = /* @__PURE__ */ ve(C3, E3, (i) => {
     } else
       throw new TypeError("Only one- or two-dimensional vectors are supported.");
   }
-}), ub = "matrixFromColumns", Y3 = ["typed", "matrix", "flatten", "size"], Q3 = /* @__PURE__ */ ve(ub, Y3, (i) => {
+}), ub = "matrixFromColumns", tF = ["typed", "matrix", "flatten", "size"], rF = /* @__PURE__ */ ve(ub, tF, (i) => {
   var s = i.typed, f = i.matrix, c = i.flatten, m = i.size;
   return s(ub, {
     "...Array": function(b) {
@@ -6896,14 +6908,14 @@ var D3 = /* @__PURE__ */ ve(C3, E3, (i) => {
     } else
       throw new TypeError("Only one- or two-dimensional vectors are supported.");
   }
-}), lb = "splitUnit", eF = ["typed"], tF = /* @__PURE__ */ ve(lb, eF, (i) => {
+}), lb = "splitUnit", nF = ["typed"], iF = /* @__PURE__ */ ve(lb, nF, (i) => {
   var s = i.typed;
   return s(lb, {
     "Unit, Array": function(c, m) {
       return c.splitUnit(m);
     }
   });
-}), cb = "unaryMinus", rF = ["typed"], nF = /* @__PURE__ */ ve(cb, rF, (i) => {
+}), cb = "unaryMinus", aF = ["typed"], oF = /* @__PURE__ */ ve(cb, aF, (i) => {
   var s = i.typed;
   return s(cb, {
     number: TA,
@@ -6917,7 +6929,7 @@ var D3 = /* @__PURE__ */ ve(C3, E3, (i) => {
     "Array | Matrix": s.referToSelf((f) => (c) => Xt(c, f, !0))
     // TODO: add support for string
   });
-}), fb = "unaryPlus", iF = ["typed", "config", "numeric"], aF = /* @__PURE__ */ ve(fb, iF, (i) => {
+}), fb = "unaryPlus", sF = ["typed", "config", "numeric"], uF = /* @__PURE__ */ ve(fb, sF, (i) => {
   var s = i.typed, f = i.config, c = i.numeric;
   return s(fb, {
     number: OA,
@@ -6945,7 +6957,7 @@ var D3 = /* @__PURE__ */ ve(C3, E3, (i) => {
       return c(p, uo(p, f));
     }
   });
-}), mb = "abs", oF = ["typed"], sF = /* @__PURE__ */ ve(mb, oF, (i) => {
+}), mb = "abs", lF = ["typed"], cF = /* @__PURE__ */ ve(mb, lF, (i) => {
   var s = i.typed;
   return s(mb, {
     number: DA,
@@ -6954,7 +6966,7 @@ var D3 = /* @__PURE__ */ ve(C3, E3, (i) => {
     // deep map collection, skip zeros since abs(0) = 0
     "Array | Matrix": s.referToSelf((f) => (c) => Xt(c, f, !0))
   });
-}), pb = "mapSlices", uF = ["typed", "isInteger"], sg = /* @__PURE__ */ ve(pb, uF, (i) => {
+}), pb = "mapSlices", fF = ["typed", "isInteger"], sg = /* @__PURE__ */ ve(pb, fF, (i) => {
   var s = i.typed, f = i.isInteger;
   return s(pb, {
     "Array | Matrix, number | BigNumber, function": function(m, p, g) {
@@ -6977,7 +6989,7 @@ function If(i, s, f) {
   var c, m, p;
   if (s <= 0)
     if (Array.isArray(i[0])) {
-      for (p = lF(i), m = [], c = 0; c < p.length; c++)
+      for (p = mF(i), m = [], c = 0; c < p.length; c++)
         m[c] = If(p[c], s - 1, f);
       return m;
     } else
@@ -6988,7 +7000,7 @@ function If(i, s, f) {
     return m;
   }
 }
-function lF(i) {
+function mF(i) {
   var s = i.length, f = i[0].length, c, m, p = [];
   for (m = 0; m < f; m++) {
     var g = [];
@@ -6998,7 +7010,7 @@ function lF(i) {
   }
   return p;
 }
-var db = "addScalar", cF = ["typed"], fF = /* @__PURE__ */ ve(db, cF, (i) => {
+var db = "addScalar", pF = ["typed"], dF = /* @__PURE__ */ ve(db, pF, (i) => {
   var s = i.typed;
   return s(db, {
     "number, number": LA,
@@ -7024,7 +7036,7 @@ var db = "addScalar", cF = ["typed"], fF = /* @__PURE__ */ ve(db, cF, (i) => {
       return p.value = s.find(f, [p.valueType(), m.valueType()])(p.value, m.value), p.fixPrefix = !1, p;
     })
   });
-}), gb = "subtractScalar", mF = ["typed"], pF = /* @__PURE__ */ ve(gb, mF, (i) => {
+}), gb = "subtractScalar", gF = ["typed"], hF = /* @__PURE__ */ ve(gb, gF, (i) => {
   var s = i.typed;
   return s(gb, {
     "number, number": FA,
@@ -7050,7 +7062,7 @@ var db = "addScalar", cF = ["typed"], fF = /* @__PURE__ */ ve(db, cF, (i) => {
       return p.value = s.find(f, [p.valueType(), m.valueType()])(p.value, m.value), p.fixPrefix = !1, p;
     })
   });
-}), hb = "cbrt", dF = ["config", "typed", "isNegative", "unaryMinus", "matrix", "Complex", "BigNumber", "Fraction"], gF = /* @__PURE__ */ ve(hb, dF, (i) => {
+}), hb = "cbrt", vF = ["config", "typed", "isNegative", "unaryMinus", "matrix", "Complex", "BigNumber", "Fraction"], yF = /* @__PURE__ */ ve(hb, vF, (i) => {
   var s = i.config, f = i.typed, c = i.isNegative, m = i.unaryMinus, p = i.matrix, g = i.Complex, h = i.BigNumber, b = i.Fraction;
   return f(hb, {
     number: tl,
@@ -7084,7 +7096,7 @@ var db = "addScalar", cF = ["typed"], fF = /* @__PURE__ */ ve(db, cF, (i) => {
       return E && (B.value = m(B.value)), B;
     }
   }
-}), hF = "matAlgo11xS0s", vF = ["typed"], mi = /* @__PURE__ */ ve(hF, vF, (i) => {
+}), bF = "matAlgo11xS0s", wF = ["typed"], mi = /* @__PURE__ */ ve(bF, wF, (i) => {
   var s = i.typed;
   return i.equalScalar, function(c, m, p, g) {
     var h = c._values, b = c._index, v = c._ptr, w = c._size, S = c._datatype;
@@ -7107,7 +7119,7 @@ var db = "addScalar", cF = ["typed"], fF = /* @__PURE__ */ ve(db, cF, (i) => {
       datatype: I
     });
   };
-}), yF = "matAlgo12xSfs", bF = ["typed", "DenseMatrix"], pn = /* @__PURE__ */ ve(yF, bF, (i) => {
+}), xF = "matAlgo12xSfs", SF = ["typed", "DenseMatrix"], pn = /* @__PURE__ */ ve(xF, SF, (i) => {
   var s = i.typed, f = i.DenseMatrix, c = mi({
     typed: s
   });
@@ -7134,13 +7146,13 @@ var db = "addScalar", cF = ["typed"], fF = /* @__PURE__ */ ve(db, cF, (i) => {
       datatype: $
     });
   };
-}), wF = "matAlgo14xDs", xF = ["typed"], Ii = /* @__PURE__ */ ve(wF, xF, (i) => {
+}), AF = "matAlgo14xDs", NF = ["typed"], Ii = /* @__PURE__ */ ve(AF, NF, (i) => {
   var s = i.typed;
   return function(c, m, p, g) {
     var h = c._datatype, b = p;
     return typeof h == "string" && (m = s.convert(m, h), b = s.find(p, [h, h])), g ? c.map((v) => b(m, v), !1, !0) : c.map((v) => b(v, m), !1, !0);
   };
-}), ug = "ceil", SF = ["typed", "config", "round", "matrix", "isZero", "zeros", "DenseMatrix"], AF = new oo(10), NF = /* @__PURE__ */ ve(ug, ["typed", "config", "round"], (i) => {
+}), ug = "ceil", CF = ["typed", "config", "round", "matrix", "isZero", "zeros", "DenseMatrix"], EF = new oo(10), MF = /* @__PURE__ */ ve(ug, ["typed", "config", "round"], (i) => {
   var s = i.typed, f = i.config, c = i.round;
   function m(p) {
     var g = Math.ceil(p), h = c(p);
@@ -7157,7 +7169,7 @@ var db = "addScalar", cF = ["typed"], fF = /* @__PURE__ */ ve(db, cF, (i) => {
       return m(g * b) / b;
     }
   });
-}), CF = /* @__PURE__ */ ve(ug, SF, (i) => {
+}), IF = /* @__PURE__ */ ve(ug, CF, (i) => {
   var s = i.typed, f = i.config, c = i.round, m = i.matrix, p = i.isZero, g = i.zeros, h = i.DenseMatrix, b = mi({
     typed: s
   }), v = pn({
@@ -7165,7 +7177,7 @@ var db = "addScalar", cF = ["typed"], fF = /* @__PURE__ */ ve(db, cF, (i) => {
     DenseMatrix: h
   }), w = Ii({
     typed: s
-  }), S = NF({
+  }), S = MF({
     typed: s,
     config: f,
     round: c
@@ -7188,7 +7200,7 @@ var db = "addScalar", cF = ["typed"], fF = /* @__PURE__ */ ve(db, cF, (i) => {
     },
     BigNumber: C,
     "BigNumber, BigNumber": function(I, B) {
-      var $ = AF.pow(B);
+      var $ = EF.pow(B);
       return C(I.mul($)).div($);
     },
     bigint: (E) => E,
@@ -7217,7 +7229,7 @@ var db = "addScalar", cF = ["typed"], fF = /* @__PURE__ */ ve(db, cF, (i) => {
     "number | Complex | Fraction | BigNumber, Array": s.referToSelf((E) => (I, B) => w(m(B), I, E, !0).valueOf()),
     "number | Complex | Fraction | BigNumber, Matrix": s.referToSelf((E) => (I, B) => p(I) ? g(B.size(), B.storage()) : B.storage() === "dense" ? w(B, I, E, !0) : v(B, I, E, !0))
   });
-}), vb = "cube", EF = ["typed"], MF = /* @__PURE__ */ ve(vb, EF, (i) => {
+}), vb = "cube", DF = ["typed"], LF = /* @__PURE__ */ ve(vb, DF, (i) => {
   var s = i.typed;
   return s(vb, {
     number: BA,
@@ -7237,7 +7249,7 @@ var db = "addScalar", cF = ["typed"], fF = /* @__PURE__ */ ve(db, cF, (i) => {
       return c.pow(3);
     }
   });
-}), yb = "exp", IF = ["typed"], DF = /* @__PURE__ */ ve(yb, IF, (i) => {
+}), yb = "exp", FF = ["typed"], PF = /* @__PURE__ */ ve(yb, FF, (i) => {
   var s = i.typed;
   return s(yb, {
     number: RA,
@@ -7248,7 +7260,7 @@ var db = "addScalar", cF = ["typed"], fF = /* @__PURE__ */ ve(db, cF, (i) => {
       return c.exp();
     }
   });
-}), bb = "expm1", LF = ["typed", "Complex"], FF = /* @__PURE__ */ ve(bb, LF, (i) => {
+}), bb = "expm1", TF = ["typed", "Complex"], OF = /* @__PURE__ */ ve(bb, TF, (i) => {
   var s = i.typed, f = i.Complex;
   return s(bb, {
     number: qA,
@@ -7260,7 +7272,7 @@ var db = "addScalar", cF = ["typed"], fF = /* @__PURE__ */ ve(db, cF, (i) => {
       return m.exp().minus(1);
     }
   });
-}), lg = "fix", PF = ["typed", "Complex", "matrix", "ceil", "floor", "isZero", "zeros", "DenseMatrix"], TF = /* @__PURE__ */ ve(lg, ["typed", "ceil", "floor"], (i) => {
+}), lg = "fix", BF = ["typed", "Complex", "matrix", "ceil", "floor", "isZero", "zeros", "DenseMatrix"], RF = /* @__PURE__ */ ve(lg, ["typed", "ceil", "floor"], (i) => {
   var s = i.typed, f = i.ceil, c = i.floor;
   return s(lg, {
     number: function(p) {
@@ -7270,13 +7282,13 @@ var db = "addScalar", cF = ["typed"], fF = /* @__PURE__ */ ve(db, cF, (i) => {
       return p > 0 ? c(p, g) : f(p, g);
     }
   });
-}), OF = /* @__PURE__ */ ve(lg, PF, (i) => {
+}), qF = /* @__PURE__ */ ve(lg, BF, (i) => {
   var s = i.typed, f = i.Complex, c = i.matrix, m = i.ceil, p = i.floor, g = i.isZero, h = i.zeros, b = i.DenseMatrix, v = pn({
     typed: s,
     DenseMatrix: b
   }), w = Ii({
     typed: s
-  }), S = TF({
+  }), S = RF({
     typed: s,
     ceil: m,
     floor: p
@@ -7321,7 +7333,7 @@ var db = "addScalar", cF = ["typed"], fF = /* @__PURE__ */ ve(db, cF, (i) => {
     "number | Complex | Fraction | BigNumber, Array": s.referToSelf((C) => (E, I) => w(c(I), E, C, !0).valueOf()),
     "number | Complex | Fraction | BigNumber, Matrix": s.referToSelf((C) => (E, I) => g(E) ? h(I.size(), I.storage()) : I.storage() === "dense" ? w(I, E, C, !0) : v(I, E, C, !0))
   });
-}), cg = "floor", BF = ["typed", "config", "round", "matrix", "isZero", "zeros", "DenseMatrix"], RF = new oo(10), qF = /* @__PURE__ */ ve(cg, ["typed", "config", "round"], (i) => {
+}), cg = "floor", kF = ["typed", "config", "round", "matrix", "isZero", "zeros", "DenseMatrix"], UF = new oo(10), $F = /* @__PURE__ */ ve(cg, ["typed", "config", "round"], (i) => {
   var s = i.typed, f = i.config, c = i.round;
   function m(p) {
     var g = Math.floor(p), h = c(p);
@@ -7338,7 +7350,7 @@ var db = "addScalar", cF = ["typed"], fF = /* @__PURE__ */ ve(db, cF, (i) => {
       return m(g * b) / b;
     }
   });
-}), yN = /* @__PURE__ */ ve(cg, BF, (i) => {
+}), yN = /* @__PURE__ */ ve(cg, kF, (i) => {
   var s = i.typed, f = i.config, c = i.round, m = i.matrix, p = i.isZero, g = i.zeros, h = i.DenseMatrix, b = mi({
     typed: s
   }), v = pn({
@@ -7346,7 +7358,7 @@ var db = "addScalar", cF = ["typed"], fF = /* @__PURE__ */ ve(db, cF, (i) => {
     DenseMatrix: h
   }), w = Ii({
     typed: s
-  }), S = qF({
+  }), S = $F({
     typed: s,
     config: f,
     round: c
@@ -7369,7 +7381,7 @@ var db = "addScalar", cF = ["typed"], fF = /* @__PURE__ */ ve(db, cF, (i) => {
     },
     BigNumber: C,
     "BigNumber, BigNumber": function(I, B) {
-      var $ = RF.pow(B);
+      var $ = UF.pow(B);
       return C(I.mul($)).div($);
     },
     bigint: (E) => E,
@@ -7398,7 +7410,7 @@ var db = "addScalar", cF = ["typed"], fF = /* @__PURE__ */ ve(db, cF, (i) => {
     "number | Complex | Fraction | BigNumber, Array": s.referToSelf((E) => (I, B) => w(m(B), I, E, !0).valueOf()),
     "number | Complex | Fraction | BigNumber, Matrix": s.referToSelf((E) => (I, B) => p(I) ? g(B.size(), B.storage()) : B.storage() === "dense" ? w(B, I, E, !0) : v(B, I, E, !0))
   });
-}), kF = "matAlgo02xDS0", UF = ["typed"], pa = /* @__PURE__ */ ve(kF, UF, (i) => {
+}), zF = "matAlgo02xDS0", VF = ["typed"], pa = /* @__PURE__ */ ve(zF, VF, (i) => {
   var s = i.typed;
   return function(c, m, p, g) {
     var h = c._data, b = c._size, v = c._datatype || c.getDataType(), w = m._values, S = m._index, C = m._ptr, E = m._size, I = m._datatype || m._data === void 0 ? m._datatype : m.getDataType();
@@ -7425,7 +7437,7 @@ var db = "addScalar", cF = ["typed"], fF = /* @__PURE__ */ ve(db, cF, (i) => {
       datatype: v === c._datatype && I === m._datatype ? R : void 0
     });
   };
-}), $F = "matAlgo03xDSf", zF = ["typed"], Tn = /* @__PURE__ */ ve($F, zF, (i) => {
+}), _F = "matAlgo03xDSf", ZF = ["typed"], Tn = /* @__PURE__ */ ve(_F, ZF, (i) => {
   var s = i.typed;
   return function(c, m, p, g) {
     var h = c._data, b = c._size, v = c._datatype || c.getDataType(), w = m._values, S = m._index, C = m._ptr, E = m._size, I = m._datatype || m._data === void 0 ? m._datatype : m.getDataType();
@@ -7453,7 +7465,7 @@ var db = "addScalar", cF = ["typed"], fF = /* @__PURE__ */ ve(db, cF, (i) => {
       datatype: v === c._datatype && I === m._datatype ? R : void 0
     });
   };
-}), VF = "matAlgo05xSfSf", _F = ["typed"], Js = /* @__PURE__ */ ve(VF, _F, (i) => {
+}), HF = "matAlgo05xSfSf", WF = ["typed"], Js = /* @__PURE__ */ ve(HF, WF, (i) => {
   var s = i.typed;
   return function(c, m, p) {
     var g = c._values, h = c._index, b = c._ptr, v = c._size, w = c._datatype || c._data === void 0 ? c._datatype : c.getDataType(), S = m._values, C = m._index, E = m._ptr, I = m._size, B = m._datatype || m._data === void 0 ? m._datatype : m.getDataType();
@@ -7489,7 +7501,7 @@ var db = "addScalar", cF = ["typed"], fF = /* @__PURE__ */ ve(db, cF, (i) => {
       datatype: w === c._datatype && B === m._datatype ? P : void 0
     });
   };
-}), ZF = "matAlgo13xDD", HF = ["typed"], bN = /* @__PURE__ */ ve(ZF, HF, (i) => {
+}), GF = "matAlgo13xDD", XF = ["typed"], bN = /* @__PURE__ */ ve(GF, XF, (i) => {
   var s = i.typed;
   return function(m, p, g) {
     var h = m._data, b = m._size, v = m._datatype, w = p._data, S = p._size, C = p._datatype, E = [];
@@ -7519,19 +7531,19 @@ var db = "addScalar", cF = ["typed"], fF = /* @__PURE__ */ ve(db, cF, (i) => {
         v[S] = f(c, m + 1, p, p[m + 1], h[S], b[S]);
     return v;
   }
-}), WF = "matAlgo15xAs", GF = [], Hf = /* @__PURE__ */ ve(WF, GF, () => function(s, f, c, m) {
+}), KF = "matAlgo15xAs", jF = [], Hf = /* @__PURE__ */ ve(KF, jF, () => function(s, f, c, m) {
   return m ? so(s, (p) => c(f, p), !0) : so(s, (p) => c(p, f), !0);
 });
 function Dn(i, s) {
   if (Ta(i.size(), s.size()))
     return [i, s];
   var f = Sf(i.size(), s.size());
-  return [i, s].map((c) => XF(c, f));
+  return [i, s].map((c) => JF(c, f));
 }
-function XF(i, s) {
+function JF(i, s) {
   return Ta(i.size(), s) ? i : i.create(Wo(i.valueOf(), s), i.datatype());
 }
-var KF = "matrixAlgorithmSuite", jF = ["typed", "matrix"], $r = /* @__PURE__ */ ve(KF, jF, (i) => {
+var YF = "matrixAlgorithmSuite", QF = ["typed", "matrix"], $r = /* @__PURE__ */ ve(YF, QF, (i) => {
   var s = i.typed, f = i.matrix, c = bN({
     typed: s
   }), m = Ii({
@@ -7555,7 +7567,7 @@ var KF = "matrixAlgorithmSuite", jF = ["typed", "matrix"], $r = /* @__PURE__ */ 
     var E = h.sS !== void 0 ? h.sS : h.Ss;
     return b ? (h.Ss && (w["SparseMatrix," + S] = (I, B) => h.Ss(I, B, b, !1)), E && (w[S + ", SparseMatrix"] = (I, B) => E(B, I, b, !0))) : (h.Ss && (w["SparseMatrix," + S] = s.referToSelf((I) => (B, $) => h.Ss(B, $, I, !1))), E && (w[S + ", SparseMatrix"] = s.referToSelf((I) => (B, $) => E($, B, I, !0)))), b && b.signatures && JS(w, b.signatures), w;
   };
-}), wb = "mod", JF = ["typed", "config", "round", "matrix", "isZero", "zeros", "DenseMatrix"], wN = /* @__PURE__ */ ve(wb, JF, (i) => {
+}), wb = "mod", eP = ["typed", "config", "round", "matrix", "isZero", "zeros", "DenseMatrix"], wN = /* @__PURE__ */ ve(wb, eP, (i) => {
   var s = i.typed, f = i.config, c = i.round, m = i.matrix, p = i.isZero, g = i.zeros, h = i.DenseMatrix, b = yN({
     typed: s,
     config: f,
@@ -7620,11 +7632,11 @@ Oa.prototype = new Error();
 Oa.prototype.constructor = Error;
 Oa.prototype.name = "ArgumentsError";
 Oa.prototype.isArgumentsError = !0;
-var xb = "gcd", YF = ["typed", "config", "round", "matrix", "isZero", "zeros", "BigNumber", "DenseMatrix", "concat"], Rd = "number | BigNumber | Fraction | Matrix | Array", QF = "".concat(Rd, ", ").concat(Rd, ", ...").concat(Rd);
+var xb = "gcd", tP = ["typed", "config", "round", "matrix", "isZero", "zeros", "BigNumber", "DenseMatrix", "concat"], Rd = "number | BigNumber | Fraction | Matrix | Array", rP = "".concat(Rd, ", ").concat(Rd, ", ...").concat(Rd);
 function Sb(i) {
   return !i.some((s) => Array.isArray(s));
 }
-var eP = /* @__PURE__ */ ve(xb, YF, (i) => {
+var nP = /* @__PURE__ */ ve(xb, tP, (i) => {
   var s = i.typed, f = i.matrix, c = i.config, m = i.round, p = i.isZero, g = i.zeros, h = i.BigNumber, b = i.DenseMatrix, v = i.concat, w = wN({
     typed: s,
     config: c,
@@ -7656,7 +7668,7 @@ var eP = /* @__PURE__ */ ve(xb, YF, (i) => {
     DS: S,
     Ss: E
   }), {
-    [QF]: s.referToSelf((R) => (P, T, U) => {
+    [rP]: s.referToSelf((R) => (P, T, U) => {
       for (var F = R(P, T), O = 0; O < U.length; O++)
         F = R(F, U[O]);
       return F;
@@ -7686,7 +7698,7 @@ var eP = /* @__PURE__ */ ve(xb, YF, (i) => {
     }
     return R.lt(T) ? R.neg() : R;
   }
-}), tP = "matAlgo06xS0S0", rP = ["typed"], Wf = /* @__PURE__ */ ve(tP, rP, (i) => {
+}), iP = "matAlgo06xS0S0", aP = ["typed"], Wf = /* @__PURE__ */ ve(iP, aP, (i) => {
   var s = i.typed;
   return function(c, m, p) {
     var g = c._values, h = c._size, b = c._datatype || c._data === void 0 ? c._datatype : c.getDataType(), v = m._values, w = m._size, S = m._datatype || m._data === void 0 ? m._datatype : m.getDataType();
@@ -7722,7 +7734,7 @@ var eP = /* @__PURE__ */ ve(xb, YF, (i) => {
       datatype: b === c._datatype && S === m._datatype ? I : void 0
     });
   };
-}), Ab = "lcm", nP = ["typed", "matrix"], iP = /* @__PURE__ */ ve(Ab, nP, (i) => {
+}), Ab = "lcm", oP = ["typed", "matrix"], sP = /* @__PURE__ */ ve(Ab, oP, (i) => {
   var s = i.typed, f = i.matrix, c = pa({
     typed: s
   }), m = Wf({
@@ -7770,7 +7782,7 @@ function Ig(i, s, f, c) {
     return c(m.toNumber());
   };
 }
-var Nb = "log10", aP = ["typed", "config", "Complex"], oP = Nf(16), sP = /* @__PURE__ */ ve(Nb, aP, (i) => {
+var Nb = "log10", uP = ["typed", "config", "Complex"], lP = Nf(16), cP = /* @__PURE__ */ ve(Nb, uP, (i) => {
   var s = i.typed, f = i.config, c = i.Complex;
   function m(g) {
     return g.log().div(Math.LN10);
@@ -7782,14 +7794,14 @@ var Nb = "log10", aP = ["typed", "config", "Complex"], oP = Nf(16), sP = /* @__P
     number: function(h) {
       return h >= 0 || f.predictable ? Nf(h) : p(h);
     },
-    bigint: Ig(oP, Nf, f, p),
+    bigint: Ig(lP, Nf, f, p),
     Complex: m,
     BigNumber: function(h) {
       return !h.isNegative() || f.predictable ? h.log() : p(h.toNumber());
     },
     "Array | Matrix": s.referToSelf((g) => (h) => Xt(h, g))
   });
-}), Cb = "log2", uP = ["typed", "config", "Complex"], lP = /* @__PURE__ */ ve(Cb, uP, (i) => {
+}), Cb = "log2", fP = ["typed", "config", "Complex"], mP = /* @__PURE__ */ ve(Cb, fP, (i) => {
   var s = i.typed, f = i.config, c = i.Complex;
   function m(g) {
     return p(new c(g, 0));
@@ -7809,7 +7821,7 @@ var Nb = "log10", aP = ["typed", "config", "Complex"], oP = Nf(16), sP = /* @__P
     var h = Math.sqrt(g.re * g.re + g.im * g.im);
     return new c(Math.log2 ? Math.log2(h) : Math.log(h) / Math.LN2, Math.atan2(g.im, g.re) / Math.LN2);
   }
-}), cP = "multiplyScalar", fP = ["typed"], mP = /* @__PURE__ */ ve(cP, fP, (i) => {
+}), pP = "multiplyScalar", dP = ["typed"], gP = /* @__PURE__ */ ve(pP, dP, (i) => {
   var s = i.typed;
   return s("multiplyScalar", {
     "number, number": PA,
@@ -7828,7 +7840,7 @@ var Nb = "log10", aP = ["typed", "config", "Complex"], oP = Nf(16), sP = /* @__P
     "number | Fraction | BigNumber | Complex, Unit": (f, c) => c.multiply(f),
     "Unit, number | Fraction | BigNumber | Complex | Unit": (f, c) => f.multiply(c)
   });
-}), Eb = "multiply", pP = ["typed", "matrix", "addScalar", "multiplyScalar", "isZero", "dot"], dP = /* @__PURE__ */ ve(Eb, pP, (i) => {
+}), Eb = "multiply", hP = ["typed", "matrix", "addScalar", "multiplyScalar", "isZero", "dot"], vP = /* @__PURE__ */ ve(Eb, hP, (i) => {
   var s = i.typed, f = i.matrix, c = i.addScalar, m = i.multiplyScalar, p = i.isZero, g = i.dot, h = mi({
     typed: s
   }), b = Ii({
@@ -8107,7 +8119,7 @@ var Nb = "log10", aP = ["typed", "config", "Complex"], oP = Nf(16), sP = /* @__P
       return V;
     })
   });
-}), gP = "matAlgo01xDSid", hP = ["typed"], Ys = /* @__PURE__ */ ve(gP, hP, (i) => {
+}), yP = "matAlgo01xDSid", bP = ["typed"], Ys = /* @__PURE__ */ ve(yP, bP, (i) => {
   var s = i.typed;
   return function(c, m, p, g) {
     var h = c._data, b = c._size, v = c._datatype || c.getDataType(), w = m._values, S = m._index, C = m._ptr, E = m._size, I = m._datatype || m._data === void 0 ? m._datatype : m.getDataType();
@@ -8133,7 +8145,7 @@ var Nb = "log10", aP = ["typed", "config", "Complex"], oP = Nf(16), sP = /* @__P
       datatype: v === c._datatype && I === m._datatype ? R : void 0
     });
   };
-}), Mb = "nthRoot", vP = ["typed", "matrix", "BigNumber"], yP = /* @__PURE__ */ ve(Mb, vP, (i) => {
+}), Mb = "nthRoot", wP = ["typed", "matrix", "BigNumber"], xP = /* @__PURE__ */ ve(Mb, wP, (i) => {
   var s = i.typed, f = i.matrix, c = i.BigNumber, m = Ys({
     typed: s
   }), p = pa({
@@ -8196,7 +8208,7 @@ var Nb = "log10", aP = ["typed", "config", "Complex"], oP = Nf(16), sP = /* @__P
     var P = S.abs().pow($.div(C));
     return P = S.isNeg() ? P.neg() : P, new c((R ? $.div(P) : P).toPrecision(E));
   }
-}), Ib = "sign", bP = ["typed", "BigNumber", "Fraction", "complex"], wP = /* @__PURE__ */ ve(Ib, bP, (i) => {
+}), Ib = "sign", SP = ["typed", "BigNumber", "Fraction", "complex"], AP = /* @__PURE__ */ ve(Ib, SP, (i) => {
   var s = i.typed, f = i.BigNumber, c = i.complex, m = i.Fraction;
   return s(Ib, {
     number: ng,
@@ -8220,7 +8232,7 @@ var Nb = "log10", aP = ["typed", "config", "Complex"], oP = Nf(16), sP = /* @__P
       return s.find(p, g.valueType())(g.value);
     })
   });
-}), xP = "sqrt", SP = ["config", "typed", "Complex"], AP = /* @__PURE__ */ ve(xP, SP, (i) => {
+}), NP = "sqrt", CP = ["config", "typed", "Complex"], EP = /* @__PURE__ */ ve(NP, CP, (i) => {
   var s = i.config, f = i.typed, c = i.Complex;
   return f("sqrt", {
     number: m,
@@ -8237,7 +8249,7 @@ var Nb = "log10", aP = ["typed", "config", "Complex"], oP = Nf(16), sP = /* @__P
   function m(p) {
     return isNaN(p) ? NaN : p >= 0 || s.predictable ? Math.sqrt(p) : new c(p, 0).sqrt();
   }
-}), Db = "square", NP = ["typed"], CP = /* @__PURE__ */ ve(Db, NP, (i) => {
+}), Db = "square", MP = ["typed"], IP = /* @__PURE__ */ ve(Db, MP, (i) => {
   var s = i.typed;
   return s(Db, {
     number: UA,
@@ -8257,7 +8269,7 @@ var Nb = "log10", aP = ["typed", "config", "Complex"], oP = Nf(16), sP = /* @__P
       return c.pow(2);
     }
   });
-}), EP = "matAlgo10xSids", MP = ["typed", "DenseMatrix"], Qs = /* @__PURE__ */ ve(EP, MP, (i) => {
+}), DP = "matAlgo10xSids", LP = ["typed", "DenseMatrix"], Qs = /* @__PURE__ */ ve(DP, LP, (i) => {
   var s = i.typed, f = i.DenseMatrix;
   return function(m, p, g, h) {
     var b = m._values, v = m._index, w = m._ptr, S = m._size, C = m._datatype;
@@ -8279,7 +8291,7 @@ var Nb = "log10", aP = ["typed", "config", "Complex"], oP = Nf(16), sP = /* @__P
       datatype: B
     });
   };
-}), Lb = "subtract", IP = ["typed", "matrix", "subtractScalar", "DenseMatrix"], DP = /* @__PURE__ */ ve(Lb, IP, (i) => {
+}), Lb = "subtract", FP = ["typed", "matrix", "subtractScalar", "DenseMatrix"], PP = /* @__PURE__ */ ve(Lb, FP, (i) => {
   var s = i.typed, f = i.matrix, c = i.subtractScalar, m = i.DenseMatrix, p = Ys({
     typed: s
   }), g = Tn({
@@ -8306,7 +8318,7 @@ var Nb = "log10", aP = ["typed", "config", "Complex"], oP = Nf(16), sP = /* @__P
     Ss: v,
     sS: b
   }));
-}), Fb = "xgcd", LP = ["typed", "config", "matrix", "BigNumber"], FP = /* @__PURE__ */ ve(Fb, LP, (i) => {
+}), Fb = "xgcd", TP = ["typed", "config", "matrix", "BigNumber"], OP = /* @__PURE__ */ ve(Fb, TP, (i) => {
   var s = i.typed, f = i.config, c = i.matrix, m = i.BigNumber;
   return s(Fb, {
     "number, number": function(b, v) {
@@ -8344,7 +8356,7 @@ var Nb = "log10", aP = ["typed", "config", "Complex"], oP = Nf(16), sP = /* @__P
     var $ = h < 0n ? [-h, -w, -C] : [h, h !== 0n ? w : 0n, C];
     return f.matrix === "Array" ? $ : c($);
   }
-}), Pb = "invmod", PP = ["typed", "config", "BigNumber", "xgcd", "equalScalar", "mod", "isInteger", "isZero"], TP = /* @__PURE__ */ ve(Pb, PP, (i) => {
+}), Pb = "invmod", BP = ["typed", "config", "BigNumber", "xgcd", "equalScalar", "mod", "isInteger", "isZero"], RP = /* @__PURE__ */ ve(Pb, BP, (i) => {
   var s = i.typed;
   i.config, i.BigNumber;
   var f = i.xgcd, c = i.equalScalar, m = i.mod, p = i.isInteger, g = i.isZero;
@@ -8364,7 +8376,7 @@ var Nb = "log10", aP = ["typed", "config", "Complex"], oP = Nf(16), sP = /* @__P
     var S = f(v, w).valueOf(), C = Ko(S, 2), E = C[0], I = C[1];
     return c(E, 1) ? m(I, w) : NaN;
   }
-}), OP = "matAlgo09xS0Sf", BP = ["typed"], xN = /* @__PURE__ */ ve(OP, BP, (i) => {
+}), qP = "matAlgo09xS0Sf", kP = ["typed"], xN = /* @__PURE__ */ ve(qP, kP, (i) => {
   var s = i.typed;
   return function(c, m, p) {
     var g = c._values, h = c._index, b = c._ptr, v = c._size, w = c._datatype || c._data === void 0 ? c._datatype : c.getDataType(), S = m._values, C = m._index, E = m._ptr, I = m._size, B = m._datatype || m._data === void 0 ? m._datatype : m.getDataType();
@@ -8396,7 +8408,7 @@ var Nb = "log10", aP = ["typed", "config", "Complex"], oP = Nf(16), sP = /* @__P
       datatype: w === c._datatype && B === m._datatype ? P : void 0
     });
   };
-}), Tb = "dotMultiply", RP = ["typed", "matrix", "multiplyScalar"], qP = /* @__PURE__ */ ve(Tb, RP, (i) => {
+}), Tb = "dotMultiply", UP = ["typed", "matrix", "multiplyScalar"], $P = /* @__PURE__ */ ve(Tb, UP, (i) => {
   var s = i.typed, f = i.matrix, c = i.multiplyScalar, m = pa({
     typed: s
   }), p = xN({
@@ -8414,7 +8426,7 @@ var Nb = "log10", aP = ["typed", "config", "Complex"], oP = Nf(16), sP = /* @__P
     Ss: g
   }));
 });
-function kP(i, s) {
+function zP(i, s) {
   if (i.isFinite() && !i.isInteger() || s.isFinite() && !s.isInteger())
     throw new Error("Integers expected in function bitAnd");
   var f = i.constructor;
@@ -8448,7 +8460,7 @@ function ll(i) {
     precision: f
   }), c;
 }
-function UP(i, s) {
+function VP(i, s) {
   if (i.isFinite() && !i.isInteger() || s.isFinite() && !s.isInteger())
     throw new Error("Integers expected in function bitOr");
   var f = i.constructor;
@@ -8509,7 +8521,7 @@ function Uc(i) {
   }
   return w.reverse();
 }
-function $P(i, s) {
+function _P(i, s) {
   if (i.isFinite() && !i.isInteger() || s.isFinite() && !s.isInteger())
     throw new Error("Integers expected in function bitXor");
   var f = i.constructor;
@@ -8526,19 +8538,19 @@ function $P(i, s) {
     return m ^ p;
   });
 }
-function zP(i, s) {
+function ZP(i, s) {
   if (i.isFinite() && !i.isInteger() || s.isFinite() && !s.isInteger())
     throw new Error("Integers expected in function leftShift");
   var f = i.constructor;
   return i.isNaN() || s.isNaN() || s.isNegative() && !s.isZero() ? new f(NaN) : i.isZero() || s.isZero() ? i : !i.isFinite() && !s.isFinite() ? new f(NaN) : s.lt(55) ? i.times(Math.pow(2, s.toNumber()) + "") : i.times(new f(2).pow(s));
 }
-function VP(i, s) {
+function HP(i, s) {
   if (i.isFinite() && !i.isInteger() || s.isFinite() && !s.isInteger())
     throw new Error("Integers expected in function rightArithShift");
   var f = i.constructor;
   return i.isNaN() || s.isNaN() || s.isNegative() && !s.isZero() ? new f(NaN) : i.isZero() || s.isZero() ? i : s.isFinite() ? s.lt(55) ? i.div(Math.pow(2, s.toNumber()) + "").floor() : i.div(new f(2).pow(s)).floor() : i.isNegative() ? new f(-1) : i.isFinite() ? new f(0) : new f(NaN);
 }
-var Ob = "bitAnd", _P = ["typed", "matrix"], SN = /* @__PURE__ */ ve(Ob, _P, (i) => {
+var Ob = "bitAnd", WP = ["typed", "matrix"], SN = /* @__PURE__ */ ve(Ob, WP, (i) => {
   var s = i.typed, f = i.matrix, c = pa({
     typed: s
   }), m = Wf({
@@ -8551,14 +8563,14 @@ var Ob = "bitAnd", _P = ["typed", "matrix"], SN = /* @__PURE__ */ ve(Ob, _P, (i)
   });
   return s(Ob, {
     "number, number": VA,
-    "BigNumber, BigNumber": kP,
+    "BigNumber, BigNumber": zP,
     "bigint, bigint": (h, b) => h & b
   }, g({
     SS: m,
     DS: c,
     Ss: p
   }));
-}), Bb = "bitNot", ZP = ["typed"], HP = /* @__PURE__ */ ve(Bb, ZP, (i) => {
+}), Bb = "bitNot", GP = ["typed"], XP = /* @__PURE__ */ ve(Bb, GP, (i) => {
   var s = i.typed;
   return s(Bb, {
     number: _A,
@@ -8566,7 +8578,7 @@ var Ob = "bitAnd", _P = ["typed", "matrix"], SN = /* @__PURE__ */ ve(Ob, _P, (i)
     bigint: (f) => ~f,
     "Array | Matrix": s.referToSelf((f) => (c) => Xt(c, f))
   });
-}), WP = "matAlgo04xSidSid", GP = ["typed"], AN = /* @__PURE__ */ ve(WP, GP, (i) => {
+}), KP = "matAlgo04xSidSid", jP = ["typed"], AN = /* @__PURE__ */ ve(KP, jP, (i) => {
   var s = i.typed;
   return function(c, m, p) {
     var g = c._values, h = c._index, b = c._ptr, v = c._size, w = c._datatype || c._data === void 0 ? c._datatype : c.getDataType(), S = m._values, C = m._index, E = m._ptr, I = m._size, B = m._datatype || m._data === void 0 ? m._datatype : m.getDataType();
@@ -8602,7 +8614,7 @@ var Ob = "bitAnd", _P = ["typed", "matrix"], SN = /* @__PURE__ */ ve(Ob, _P, (i)
       datatype: w === c._datatype && B === m._datatype ? P : void 0
     });
   };
-}), Rb = "bitOr", XP = ["typed", "matrix", "DenseMatrix"], NN = /* @__PURE__ */ ve(Rb, XP, (i) => {
+}), Rb = "bitOr", JP = ["typed", "matrix", "DenseMatrix"], NN = /* @__PURE__ */ ve(Rb, JP, (i) => {
   var s = i.typed, f = i.matrix, c = i.DenseMatrix, m = Ys({
     typed: s
   }), p = AN({
@@ -8616,14 +8628,14 @@ var Ob = "bitAnd", _P = ["typed", "matrix"], SN = /* @__PURE__ */ ve(Ob, _P, (i)
   });
   return s(Rb, {
     "number, number": ZA,
-    "BigNumber, BigNumber": UP,
+    "BigNumber, BigNumber": VP,
     "bigint, bigint": (b, v) => b | v
   }, h({
     SS: p,
     DS: m,
     Ss: g
   }));
-}), KP = "matAlgo07xSSf", jP = ["typed", "SparseMatrix"], da = /* @__PURE__ */ ve(KP, jP, (i) => {
+}), YP = "matAlgo07xSSf", QP = ["typed", "SparseMatrix"], da = /* @__PURE__ */ ve(YP, QP, (i) => {
   var s = i.typed, f = i.SparseMatrix;
   return function(p, g, h) {
     var b = p._size, v = p._datatype || p._data === void 0 ? p._datatype : p.getDataType(), w = g._size, S = g._datatype || g._data === void 0 ? g._datatype : g.getDataType();
@@ -8656,7 +8668,7 @@ var Ob = "bitAnd", _P = ["typed", "matrix"], SN = /* @__PURE__ */ ve(Ob, _P, (i)
       g[I] = b, h[I] = v[C];
     }
   }
-}), qb = "bitXor", JP = ["typed", "matrix", "DenseMatrix", "SparseMatrix"], YP = /* @__PURE__ */ ve(qb, JP, (i) => {
+}), qb = "bitXor", eT = ["typed", "matrix", "DenseMatrix", "SparseMatrix"], tT = /* @__PURE__ */ ve(qb, eT, (i) => {
   var s = i.typed, f = i.matrix, c = i.DenseMatrix, m = i.SparseMatrix, p = Tn({
     typed: s
   }), g = da({
@@ -8671,14 +8683,14 @@ var Ob = "bitAnd", _P = ["typed", "matrix"], SN = /* @__PURE__ */ ve(Ob, _P, (i)
   });
   return s(qb, {
     "number, number": HA,
-    "BigNumber, BigNumber": $P,
+    "BigNumber, BigNumber": _P,
     "bigint, bigint": (v, w) => v ^ w
   }, b({
     SS: g,
     DS: p,
     Ss: h
   }));
-}), kb = "arg", QP = ["typed"], eT = /* @__PURE__ */ ve(kb, QP, (i) => {
+}), kb = "arg", rT = ["typed"], nT = /* @__PURE__ */ ve(kb, rT, (i) => {
   var s = i.typed;
   return s(kb, {
     number: function(c) {
@@ -8693,7 +8705,7 @@ var Ob = "bitAnd", _P = ["typed", "matrix"], SN = /* @__PURE__ */ ve(Ob, _P, (i)
     // TODO: implement BigNumber support for function arg
     "Array | Matrix": s.referToSelf((f) => (c) => Xt(c, f))
   });
-}), Ub = "conj", tT = ["typed"], rT = /* @__PURE__ */ ve(Ub, tT, (i) => {
+}), Ub = "conj", iT = ["typed"], aT = /* @__PURE__ */ ve(Ub, iT, (i) => {
   var s = i.typed;
   return s(Ub, {
     "number | BigNumber | Fraction": (f) => f,
@@ -8701,7 +8713,7 @@ var Ob = "bitAnd", _P = ["typed", "matrix"], SN = /* @__PURE__ */ ve(Ob, _P, (i)
     Unit: s.referToSelf((f) => (c) => new c.constructor(f(c.toNumeric()), c.formatUnits())),
     "Array | Matrix": s.referToSelf((f) => (c) => Xt(c, f))
   });
-}), $b = "im", nT = ["typed"], iT = /* @__PURE__ */ ve($b, nT, (i) => {
+}), $b = "im", oT = ["typed"], sT = /* @__PURE__ */ ve($b, oT, (i) => {
   var s = i.typed;
   return s($b, {
     number: () => 0,
@@ -8709,14 +8721,14 @@ var Ob = "bitAnd", _P = ["typed", "matrix"], SN = /* @__PURE__ */ ve(Ob, _P, (i)
     Complex: (f) => f.im,
     "Array | Matrix": s.referToSelf((f) => (c) => Xt(c, f))
   });
-}), zb = "re", aT = ["typed"], oT = /* @__PURE__ */ ve(zb, aT, (i) => {
+}), zb = "re", uT = ["typed"], lT = /* @__PURE__ */ ve(zb, uT, (i) => {
   var s = i.typed;
   return s(zb, {
     "number | BigNumber | Fraction": (f) => f,
     Complex: (f) => f.re,
     "Array | Matrix": s.referToSelf((f) => (c) => Xt(c, f))
   });
-}), Vb = "not", sT = ["typed"], uT = /* @__PURE__ */ ve(Vb, sT, (i) => {
+}), Vb = "not", cT = ["typed"], fT = /* @__PURE__ */ ve(Vb, cT, (i) => {
   var s = i.typed;
   return s(Vb, {
     "null | undefined": () => !0,
@@ -8731,7 +8743,7 @@ var Ob = "bitAnd", _P = ["typed", "matrix"], SN = /* @__PURE__ */ ve(Ob, _P, (i)
     Unit: s.referToSelf((f) => (c) => s.find(f, c.valueType())(c.value)),
     "Array | Matrix": s.referToSelf((f) => (c) => Xt(c, f))
   });
-}), _b = "nullish", lT = ["typed", "matrix", "size", "flatten", "deepEqual"], CN = /* @__PURE__ */ ve(_b, lT, (i) => {
+}), _b = "nullish", mT = ["typed", "matrix", "size", "flatten", "deepEqual"], CN = /* @__PURE__ */ ve(_b, mT, (i) => {
   var s = i.typed, f = i.matrix, c = i.size;
   i.flatten;
   var m = i.deepEqual, p = Tn({
@@ -8763,7 +8775,7 @@ var Ob = "bitAnd", _P = ["typed", "matrix"], SN = /* @__PURE__ */ ve(Ob, _P, (i)
     "Array, SparseMatrix": s.referToSelf((b) => (v, w) => p(f(v), w, b, !1)),
     "Array, any": s.referToSelf((b) => (v, w) => g(f(v), w, b, !1).valueOf())
   });
-}), Zb = "or", cT = ["typed", "matrix", "DenseMatrix"], EN = /* @__PURE__ */ ve(Zb, cT, (i) => {
+}), Zb = "or", pT = ["typed", "matrix", "DenseMatrix"], EN = /* @__PURE__ */ ve(Zb, pT, (i) => {
   var s = i.typed, f = i.matrix, c = i.DenseMatrix, m = Tn({
     typed: s
   }), p = Js({
@@ -8790,7 +8802,7 @@ var Ob = "bitAnd", _P = ["typed", "matrix"], SN = /* @__PURE__ */ ve(Ob, _P, (i)
     DS: m,
     Ss: g
   }));
-}), Hb = "xor", fT = ["typed", "matrix", "DenseMatrix", "SparseMatrix"], mT = /* @__PURE__ */ ve(Hb, fT, (i) => {
+}), Hb = "xor", dT = ["typed", "matrix", "DenseMatrix", "SparseMatrix"], gT = /* @__PURE__ */ ve(Hb, dT, (i) => {
   var s = i.typed, f = i.matrix, c = i.DenseMatrix, m = i.SparseMatrix, p = Tn({
     typed: s
   }), g = da({
@@ -8818,7 +8830,7 @@ var Ob = "bitAnd", _P = ["typed", "matrix"], SN = /* @__PURE__ */ ve(Ob, _P, (i)
     DS: p,
     Ss: h
   }));
-}), Wb = "concat", pT = ["typed", "matrix", "isInteger"], MN = /* @__PURE__ */ ve(Wb, pT, (i) => {
+}), Wb = "concat", hT = ["typed", "matrix", "isInteger"], MN = /* @__PURE__ */ ve(Wb, hT, (i) => {
   var s = i.typed, f = i.matrix, c = i.isInteger;
   return s(Wb, {
     // TODO: change signature to '...Array | Matrix, dim?' when supported
@@ -8849,7 +8861,7 @@ var Ob = "bitAnd", _P = ["typed", "matrix"], SN = /* @__PURE__ */ ve(Ob, _P, (i)
       return p.join("");
     }
   });
-}), Gb = "column", dT = ["typed", "Index", "matrix", "range"], IN = /* @__PURE__ */ ve(Gb, dT, (i) => {
+}), Gb = "column", vT = ["typed", "Index", "matrix", "range"], IN = /* @__PURE__ */ ve(Gb, vT, (i) => {
   var s = i.typed, f = i.Index, c = i.matrix, m = i.range;
   return s(Gb, {
     "Matrix, number": p,
@@ -8864,7 +8876,7 @@ var Ob = "bitAnd", _P = ["typed", "matrix"], SN = /* @__PURE__ */ ve(Ob, _P, (i)
     var b = m(0, g.size()[0]), v = new f(b, [h]), w = g.subset(v);
     return qt(w) ? w : c([[w]]);
   }
-}), Xb = "count", gT = ["typed", "size", "prod"], hT = /* @__PURE__ */ ve(Xb, gT, (i) => {
+}), Xb = "count", yT = ["typed", "size", "prod"], bT = /* @__PURE__ */ ve(Xb, yT, (i) => {
   var s = i.typed, f = i.size, c = i.prod;
   return s(Xb, {
     string: function(p) {
@@ -8874,7 +8886,7 @@ var Ob = "bitAnd", _P = ["typed", "matrix"], SN = /* @__PURE__ */ ve(Ob, _P, (i)
       return c(f(p));
     }
   });
-}), Kb = "cross", vT = ["typed", "matrix", "subtract", "multiply"], yT = /* @__PURE__ */ ve(Kb, vT, (i) => {
+}), Kb = "cross", wT = ["typed", "matrix", "subtract", "multiply"], xT = /* @__PURE__ */ ve(Kb, wT, (i) => {
   var s = i.typed, f = i.matrix, c = i.subtract, m = i.multiply;
   return s(Kb, {
     "Matrix, Matrix": function(h, b) {
@@ -8897,7 +8909,7 @@ var Ob = "bitAnd", _P = ["typed", "matrix"], SN = /* @__PURE__ */ ve(Ob, _P, (i)
     var S = [c(m(g[1], h[2]), m(g[2], h[1])), c(m(g[2], h[0]), m(g[0], h[2])), c(m(g[0], h[1]), m(g[1], h[0]))];
     return b > 1 ? [S] : S;
   }
-}), jb = "diag", bT = ["typed", "matrix", "DenseMatrix", "SparseMatrix"], wT = /* @__PURE__ */ ve(jb, bT, (i) => {
+}), jb = "diag", ST = ["typed", "matrix", "DenseMatrix", "SparseMatrix"], AT = /* @__PURE__ */ ve(jb, ST, (i) => {
   var s = i.typed, f = i.matrix, c = i.DenseMatrix, m = i.SparseMatrix;
   return s(jb, {
     // FIXME: simplify this huge amount of signatures as soon as typed-function supports optional arguments
@@ -8966,7 +8978,7 @@ var Ob = "bitAnd", _P = ["typed", "matrix"], SN = /* @__PURE__ */ ve(Ob, _P, (i)
       $[R] = b[R + C][R + E];
     return w !== null ? f($) : $;
   }
-}), xT = "filter", ST = ["typed"], DN = /* @__PURE__ */ ve(xT, ST, (i) => {
+}), NT = "filter", CT = ["typed"], DN = /* @__PURE__ */ ve(NT, CT, (i) => {
   var s = i.typed;
   return s("filter", {
     "Array, function": Jb,
@@ -8985,7 +8997,7 @@ function Jb(i, s) {
     return f.fn(c, [m], p);
   });
 }
-var Yb = "flatten", AT = ["typed"], NT = /* @__PURE__ */ ve(Yb, AT, (i) => {
+var Yb = "flatten", ET = ["typed"], MT = /* @__PURE__ */ ve(Yb, ET, (i) => {
   var s = i.typed;
   return s(Yb, {
     Array: function(c) {
@@ -8998,20 +9010,20 @@ var Yb = "flatten", AT = ["typed"], NT = /* @__PURE__ */ ve(Yb, AT, (i) => {
       throw new TypeError("SparseMatrix is not supported by function flatten because it does not support 1D vectors. Convert to a DenseMatrix or Array first. Example: flatten(x.toArray())");
     }
   });
-}), fg = "forEach", CT = ["typed"], LN = /* @__PURE__ */ ve(fg, CT, (i) => {
+}), fg = "forEach", IT = ["typed"], LN = /* @__PURE__ */ ve(fg, IT, (i) => {
   var s = i.typed;
   return s(fg, {
-    "Array, function": ET,
+    "Array, function": DT,
     "Matrix, function": function(c, m) {
       c.forEach(m);
     }
   });
 });
-function ET(i, s) {
+function DT(i, s) {
   var f = jo(s, i, fg);
   MA(i, f.fn, f.isUnary);
 }
-var Qb = "getMatrixDataType", MT = ["typed"], IT = /* @__PURE__ */ ve(Qb, MT, (i) => {
+var Qb = "getMatrixDataType", LT = ["typed"], FT = /* @__PURE__ */ ve(Qb, LT, (i) => {
   var s = i.typed;
   return s(Qb, {
     Array: function(c) {
@@ -9021,7 +9033,7 @@ var Qb = "getMatrixDataType", MT = ["typed"], IT = /* @__PURE__ */ ve(Qb, MT, (i
       return c.getDataType();
     }
   });
-}), ew = "identity", DT = ["typed", "config", "matrix", "BigNumber", "DenseMatrix", "SparseMatrix"], LT = /* @__PURE__ */ ve(ew, DT, (i) => {
+}), ew = "identity", PT = ["typed", "config", "matrix", "BigNumber", "DenseMatrix", "SparseMatrix"], TT = /* @__PURE__ */ ve(ew, PT, (i) => {
   var s = i.typed, f = i.config, c = i.matrix, m = i.BigNumber, p = i.DenseMatrix, g = i.SparseMatrix;
   return s(ew, {
     "": function() {
@@ -9085,7 +9097,7 @@ var Qb = "getMatrixDataType", MT = ["typed"], IT = /* @__PURE__ */ ve(Qb, MT, (i
       $[P][P] = E;
     return $;
   }
-}), tw = "kron", FT = ["typed", "matrix", "multiplyScalar"], PT = /* @__PURE__ */ ve(tw, FT, (i) => {
+}), tw = "kron", OT = ["typed", "matrix", "multiplyScalar"], BT = /* @__PURE__ */ ve(tw, OT, (i) => {
   var s = i.typed, f = i.matrix, c = i.multiplyScalar;
   return s(tw, {
     "Matrix, Matrix": function(h, b) {
@@ -9111,7 +9123,7 @@ var Qb = "getMatrixDataType", MT = ["typed"], IT = /* @__PURE__ */ ve(Qb, MT, (i
     }
     return b === 1 ? m(g, h) : g.flatMap((S) => h.map((C) => p(S, C, b - 1)));
   }
-}), qd = "map", TT = ["typed"], FN = /* @__PURE__ */ ve(qd, TT, (i) => {
+}), qd = "map", RT = ["typed"], FN = /* @__PURE__ */ ve(qd, RT, (i) => {
   var s = i.typed;
   return s(qd, {
     "Array, function": h,
@@ -9179,7 +9191,7 @@ var Qb = "getMatrixDataType", MT = ["typed"], IT = /* @__PURE__ */ ve(Qb, MT, (i
     var w = jo(v, b, qd);
     return so(b, w.fn, w.isUnary);
   }
-}), rw = "diff", OT = ["typed", "matrix", "subtract", "number"], PN = /* @__PURE__ */ ve(rw, OT, (i) => {
+}), rw = "diff", qT = ["typed", "matrix", "subtract", "number"], PN = /* @__PURE__ */ ve(rw, qT, (i) => {
   var s = i.typed, f = i.matrix, c = i.subtract, m = i.number;
   return s(rw, {
     "Array | Matrix": function(w) {
@@ -9227,7 +9239,7 @@ var Qb = "getMatrixDataType", MT = ["typed"], IT = /* @__PURE__ */ ve(Qb, MT, (i
       S.push(h(v[E], w[E]));
     return S;
   }
-}), BT = "ones", RT = ["typed", "config", "matrix", "BigNumber"], qT = /* @__PURE__ */ ve(BT, RT, (i) => {
+}), kT = "ones", UT = ["typed", "config", "matrix", "BigNumber"], $T = /* @__PURE__ */ ve(kT, UT, (i) => {
   var s = i.typed, f = i.config, c = i.matrix, m = i.BigNumber;
   return s("ones", {
     "": function() {
@@ -9280,10 +9292,10 @@ function Lg() {
 function TN() {
   throw new Error('No "fraction" implementation available');
 }
-function kT() {
+function zT() {
   throw new Error('No "matrix" implementation available');
 }
-var nw = "range", UT = ["typed", "config", "?matrix", "?bignumber", "equal", "smaller", "smallerEq", "larger", "largerEq", "add", "isZero", "isPositive"], ON = /* @__PURE__ */ ve(nw, UT, (i) => {
+var nw = "range", VT = ["typed", "config", "?matrix", "?bignumber", "equal", "smaller", "smallerEq", "larger", "largerEq", "add", "isZero", "isPositive"], ON = /* @__PURE__ */ ve(nw, VT, (i) => {
   var s = i.typed, f = i.config, c = i.matrix, m = i.bignumber, p = i.smaller, g = i.smallerEq, h = i.larger, b = i.largerEq, v = i.add, w = i.isZero, S = i.isPositive;
   return s(nw, {
     // TODO: simplify signatures when typed-function supports default values and optional arguments
@@ -9366,7 +9378,7 @@ var nw = "range", UT = ["typed", "config", "?matrix", "?bignumber", "equal", "sm
     }
   });
   function C($) {
-    return f.matrix === "Matrix" ? c ? c($) : kT() : $;
+    return f.matrix === "Matrix" ? c ? c($) : zT() : $;
   }
   function E($, R) {
     var P = B($);
@@ -9406,7 +9418,7 @@ var nw = "range", UT = ["typed", "config", "?matrix", "?bignumber", "equal", "sm
         return null;
     }
   }
-}), iw = "reshape", $T = ["typed", "isInteger", "matrix"], zT = /* @__PURE__ */ ve(iw, $T, (i) => {
+}), iw = "reshape", _T = ["typed", "isInteger", "matrix"], ZT = /* @__PURE__ */ ve(iw, _T, (i) => {
   var s = i.typed, f = i.isInteger;
   return s(iw, {
     "Matrix, Array": function(m, p) {
@@ -9419,7 +9431,7 @@ var nw = "range", UT = ["typed", "config", "?matrix", "?bignumber", "equal", "sm
       }), Ag(m, p);
     }
   });
-}), VT = "resize", _T = ["config", "matrix"], ZT = /* @__PURE__ */ ve(VT, _T, (i) => {
+}), HT = "resize", WT = ["config", "matrix"], GT = /* @__PURE__ */ ve(HT, WT, (i) => {
   var s = i.config, f = i.matrix;
   return function(p, g, h) {
     if (arguments.length !== 2 && arguments.length !== 3)
@@ -9461,7 +9473,7 @@ var nw = "range", UT = ["typed", "config", "?matrix", "?bignumber", "equal", "sm
     } else
       return m;
   }
-}), aw = "rotate", HT = ["typed", "multiply", "rotationMatrix"], WT = /* @__PURE__ */ ve(aw, HT, (i) => {
+}), aw = "rotate", XT = ["typed", "multiply", "rotationMatrix"], KT = /* @__PURE__ */ ve(aw, XT, (i) => {
   var s = i.typed, f = i.multiply, c = i.rotationMatrix;
   return s(aw, {
     "Array , number | BigNumber | Complex | Unit": function(g, h) {
@@ -9490,7 +9502,7 @@ var nw = "range", UT = ["typed", "config", "?matrix", "?bignumber", "equal", "sm
     if (h[0] !== g)
       throw new RangeError("Vector must be of dimensions 1x".concat(g));
   }
-}), ow = "rotationMatrix", GT = ["typed", "config", "multiplyScalar", "addScalar", "unaryMinus", "norm", "matrix", "BigNumber", "DenseMatrix", "SparseMatrix", "cos", "sin"], XT = /* @__PURE__ */ ve(ow, GT, (i) => {
+}), ow = "rotationMatrix", jT = ["typed", "config", "multiplyScalar", "addScalar", "unaryMinus", "norm", "matrix", "BigNumber", "DenseMatrix", "SparseMatrix", "cos", "sin"], JT = /* @__PURE__ */ ve(ow, jT, (i) => {
   var s = i.typed, f = i.config, c = i.multiplyScalar, m = i.addScalar, p = i.unaryMinus, g = i.norm, h = i.BigNumber, b = i.matrix, v = i.DenseMatrix, w = i.SparseMatrix, S = i.cos, C = i.sin;
   return s(ow, {
     "": function() {
@@ -9551,7 +9563,7 @@ var nw = "range", UT = ["typed", "config", "?matrix", "?bignumber", "equal", "sm
     var O = Gt(P) ? h : null, Z = O ? new O(1) : 1, H = O ? new O(-1) : -1, V = O ? new O(T.get([0]) / F) : T.get([0]) / F, _ = O ? new O(T.get([1]) / F) : T.get([1]) / F, X = O ? new O(T.get([2]) / F) : T.get([2]) / F, j = S(P), ae = m(Z, p(j)), le = C(P), he = m(j, B([V, V, ae])), de = m(B([V, _, ae]), B([H, X, le])), ce = m(B([V, X, ae]), B([_, le])), be = m(B([V, _, ae]), B([X, le])), Se = m(j, B([_, _, ae])), Le = m(B([_, X, ae]), B([H, V, le])), ze = m(B([V, X, ae]), B([H, _, le])), qe = m(B([_, X, ae]), B([V, le])), se = m(j, B([X, X, ae])), Pe = [[he, de, ce], [be, Se, Le], [ze, qe, se]];
     return $(Pe, U);
   }
-}), sw = "row", KT = ["typed", "Index", "matrix", "range"], BN = /* @__PURE__ */ ve(sw, KT, (i) => {
+}), sw = "row", YT = ["typed", "Index", "matrix", "range"], BN = /* @__PURE__ */ ve(sw, YT, (i) => {
   var s = i.typed, f = i.Index, c = i.matrix, m = i.range;
   return s(sw, {
     "Matrix, number": p,
@@ -9566,7 +9578,7 @@ var nw = "range", UT = ["typed", "config", "?matrix", "?bignumber", "equal", "sm
     var b = m(0, g.size()[1]), v = new f([h], b), w = g.subset(v);
     return qt(w) ? w : c([[w]]);
   }
-}), uw = "size", jT = ["typed"], JT = /* @__PURE__ */ ve(uw, jT, (i) => {
+}), uw = "size", QT = ["typed"], e4 = /* @__PURE__ */ ve(uw, QT, (i) => {
   var s = i.typed;
   return s(uw, {
     Matrix: (f) => f.size(),
@@ -9575,7 +9587,7 @@ var nw = "range", UT = ["typed", "config", "?matrix", "?bignumber", "equal", "sm
     // scalar
     "number | Complex | BigNumber | Unit | boolean | null": (f) => []
   });
-}), lw = "squeeze", YT = ["typed"], QT = /* @__PURE__ */ ve(lw, YT, (i) => {
+}), lw = "squeeze", t4 = ["typed"], r4 = /* @__PURE__ */ ve(lw, t4, (i) => {
   var s = i.typed;
   return s(lw, {
     Array: function(c) {
@@ -9589,7 +9601,7 @@ var nw = "range", UT = ["typed", "config", "?matrix", "?bignumber", "equal", "sm
       return Vt(c);
     }
   });
-}), cw = "subset", e4 = ["typed", "matrix", "zeros", "add"], RN = /* @__PURE__ */ ve(cw, e4, (i) => {
+}), cw = "subset", n4 = ["typed", "matrix", "zeros", "add"], RN = /* @__PURE__ */ ve(cw, n4, (i) => {
   var s = i.typed, f = i.matrix, c = i.zeros, m = i.add;
   return s(cw, {
     // get subset
@@ -9602,8 +9614,8 @@ var nw = "range", UT = ["typed", "config", "?matrix", "?bignumber", "equal", "sm
         return b.isScalar() ? v : v.valueOf();
       };
     }),
-    "Object, Index": r4,
-    "string, Index": t4,
+    "Object, Index": a4,
+    "string, Index": i4,
     // set subset
     "Matrix, Index, any, any": function(h, b, v, w) {
       return Vs(b) ? h : (bf(h, b), h.clone().subset(b, p(v, b), w));
@@ -9626,7 +9638,7 @@ var nw = "range", UT = ["typed", "config", "?matrix", "?bignumber", "equal", "sm
     }),
     "string, Index, string": fw,
     "string, Index, string, string": fw,
-    "Object, Index, any": n4
+    "Object, Index, any": o4
   });
   function p(g, h) {
     if (typeof g == "string")
@@ -9644,7 +9656,7 @@ var nw = "range", UT = ["typed", "config", "?matrix", "?bignumber", "equal", "sm
       return g;
   }
 });
-function t4(i, s) {
+function i4(i, s) {
   if (!fl(s))
     throw new TypeError("Index expected");
   if (Vs(s))
@@ -9686,7 +9698,7 @@ function fw(i, s, f, c) {
       h[w] || (h[w] = c);
   return h.join("");
 }
-function r4(i, s) {
+function a4(i, s) {
   if (!Vs(s)) {
     if (s.size().length !== 1)
       throw new jt(s.size(), 1);
@@ -9696,7 +9708,7 @@ function r4(i, s) {
     return Jn(i, f);
   }
 }
-function n4(i, s, f) {
+function o4(i, s, f) {
   if (Vs(s))
     return i;
   if (s.size().length !== 1)
@@ -9707,7 +9719,7 @@ function n4(i, s, f) {
   var m = Vt(i);
   return $s(m, c, f), m;
 }
-var mw = "transpose", i4 = ["typed", "matrix"], a4 = /* @__PURE__ */ ve(mw, i4, (i) => {
+var mw = "transpose", s4 = ["typed", "matrix"], u4 = /* @__PURE__ */ ve(mw, s4, (i) => {
   var s = i.typed, f = i.matrix;
   return s(mw, {
     Array: (g) => c(f(g)).valueOf(),
@@ -9774,14 +9786,14 @@ var mw = "transpose", i4 = ["typed", "matrix"], a4 = /* @__PURE__ */ ve(mw, i4, 
       datatype: g._datatype
     });
   }
-}), pw = "ctranspose", o4 = ["typed", "transpose", "conj"], s4 = /* @__PURE__ */ ve(pw, o4, (i) => {
+}), pw = "ctranspose", l4 = ["typed", "transpose", "conj"], c4 = /* @__PURE__ */ ve(pw, l4, (i) => {
   var s = i.typed, f = i.transpose, c = i.conj;
   return s(pw, {
     any: function(p) {
       return c(f(p));
     }
   });
-}), dw = "zeros", u4 = ["typed", "config", "matrix", "BigNumber"], l4 = /* @__PURE__ */ ve(dw, u4, (i) => {
+}), dw = "zeros", f4 = ["typed", "config", "matrix", "BigNumber"], m4 = /* @__PURE__ */ ve(dw, f4, (i) => {
   var s = i.typed, f = i.config, c = i.matrix, m = i.BigNumber;
   return s(dw, {
     "": function() {
@@ -9827,7 +9839,7 @@ var mw = "transpose", i4 = ["typed", "matrix"], a4 = /* @__PURE__ */ ve(mw, i4, 
         throw new Error("Parameters in function zeros must be positive integers");
     });
   }
-}), gw = "fft", c4 = ["typed", "matrix", "addScalar", "multiplyScalar", "divideScalar", "exp", "tau", "i", "dotDivide", "conj", "pow", "ceil", "log2"], f4 = /* @__PURE__ */ ve(gw, c4, (i) => {
+}), gw = "fft", p4 = ["typed", "matrix", "addScalar", "multiplyScalar", "divideScalar", "exp", "tau", "i", "dotDivide", "conj", "pow", "ceil", "log2"], d4 = /* @__PURE__ */ ve(gw, p4, (i) => {
   var s = i.typed;
   i.matrix;
   var f = i.addScalar, c = i.multiplyScalar, m = i.divideScalar, p = i.exp, g = i.tau, h = i.i, b = i.dotDivide, v = i.conj, w = i.pow, S = i.ceil, C = i.log2;
@@ -9870,7 +9882,7 @@ var mw = "transpose", i4 = ["typed", "matrix"], a4 = /* @__PURE__ */ ve(mw, i4, 
     } else
       return B(R);
   }
-}), hw = "ifft", m4 = ["typed", "fft", "dotDivide", "conj"], p4 = /* @__PURE__ */ ve(hw, m4, (i) => {
+}), hw = "ifft", g4 = ["typed", "fft", "dotDivide", "conj"], h4 = /* @__PURE__ */ ve(hw, g4, (i) => {
   var s = i.typed, f = i.fft, c = i.dotDivide, m = i.conj;
   return s(hw, {
     "Array | Matrix": function(g) {
@@ -9892,12 +9904,12 @@ function qN(i, s) {
   for (var f, c, m = qN.call, p = typeof Symbol < "u" && (f = i[Symbol.toPrimitive]) != null, g = p ? 1 : 2; g--; ) if ((p || typeof (f = s === "string" == !g ? i.valueOf : i.toString) == "function") && (cl(c = p ? m.call(f, i, s || "default") : m.call(f, i)) != "object" && typeof c != "function" || !c)) return c;
   throw new TypeError(p ? "@@toPrimitive must return a primitive value." : "Cannot convert object to primitive value");
 }
-function d4(i) {
+function v4(i) {
   var s = qN(i, "string");
   return cl(s) == "symbol" ? s : s + "";
 }
 function vn(i, s, f) {
-  return (s = d4(s)) in i ? Object.defineProperty(i, s, {
+  return (s = v4(s)) in i ? Object.defineProperty(i, s, {
     value: f,
     enumerable: !0,
     configurable: !0,
@@ -9914,7 +9926,7 @@ function vw(i, s) {
   }
   return f;
 }
-function g4(i) {
+function y4(i) {
   for (var s = 1; s < arguments.length; s++) {
     var f = arguments[s] != null ? arguments[s] : {};
     s % 2 ? vw(Object(f), !0).forEach(function(c) {
@@ -9925,7 +9937,7 @@ function g4(i) {
   }
   return i;
 }
-var h4 = "solveODE", v4 = ["typed", "add", "subtract", "multiply", "divide", "max", "map", "abs", "isPositive", "isNegative", "larger", "smaller", "matrix", "bignumber", "unaryMinus"], y4 = /* @__PURE__ */ ve(h4, v4, (i) => {
+var b4 = "solveODE", w4 = ["typed", "add", "subtract", "multiply", "divide", "max", "map", "abs", "isPositive", "isNegative", "larger", "smaller", "matrix", "bignumber", "unaryMinus"], x4 = /* @__PURE__ */ ve(b4, w4, (i) => {
   var s = i.typed, f = i.add, c = i.subtract, m = i.multiply, p = i.divide, g = i.max, h = i.map, b = i.abs, v = i.isPositive, w = i.isNegative, S = i.larger, C = i.smaller, E = i.matrix, I = i.bignumber, B = i.unaryMinus;
   function $(H) {
     return function(V, _, X, j) {
@@ -9985,7 +9997,7 @@ var h4 = "solveODE", v4 = ["typed", "add", "subtract", "multiply", "divide", "ma
       RK45: P
     };
     if (j.toUpperCase() in ae) {
-      var le = g4({}, X);
+      var le = y4({}, X);
       return delete le.method, ae[j.toUpperCase()](H, V, _, le);
     } else {
       var he = Object.keys(ae).map((ce) => '"'.concat(ce, '"')), de = "".concat(he.slice(0, -1).join(", "), " and ").concat(he.slice(-1));
@@ -10046,12 +10058,12 @@ var h4 = "solveODE", v4 = ["typed", "add", "subtract", "multiply", "divide", "ma
       };
     }
   });
-}), b4 = "erf", w4 = ["typed"], x4 = /* @__PURE__ */ ve(b4, w4, (i) => {
+}), S4 = "erf", A4 = ["typed"], N4 = /* @__PURE__ */ ve(S4, A4, (i) => {
   var s = i.typed;
   return s("name", {
     number: function(g) {
       var h = Math.abs(g);
-      return h >= N4 ? ro(g) : h <= S4 ? ro(g) * f(h) : h <= 4 ? ro(g) * (1 - c(h)) : ro(g) * (1 - m(h));
+      return h >= M4 ? ro(g) : h <= C4 ? ro(g) * f(h) : h <= 4 ? ro(g) * (1 - c(h)) : ro(g) * (1 - m(h));
     },
     "Array | Matrix": s.referToSelf((p) => (g) => Xt(g, p))
     // TODO: For complex numbers, use the approximation for the Faddeeva function
@@ -10075,11 +10087,11 @@ var h4 = "solveODE", v4 = ["typed", "add", "subtract", "multiply", "divide", "ma
     for (v = 0; v < 4; v += 1)
       h = (h + Da[2][v]) * g, b = (b + Fs[2][v]) * g;
     var w = g * (h + Da[2][4]) / (b + Fs[2][4]);
-    w = (A4 - w) / p, g = parseInt(p * 16) / 16;
+    w = (E4 - w) / p, g = parseInt(p * 16) / 16;
     var S = (p - g) * (p + g);
     return Math.exp(-g * g) * Math.exp(-S) * w;
   }
-}), S4 = 0.46875, A4 = 0.5641895835477563, Da = [[3.1611237438705655, 113.86415415105016, 377.485237685302, 3209.3775891384694, 0.18577770618460315], [0.5641884969886701, 8.883149794388377, 66.11919063714163, 298.6351381974001, 881.952221241769, 1712.0476126340707, 2051.0783778260716, 1230.3393547979972, 21531153547440383e-24], [0.30532663496123236, 0.36034489994980445, 0.12578172611122926, 0.016083785148742275, 6587491615298378e-19, 0.016315387137302097]], Fs = [[23.601290952344122, 244.02463793444417, 1282.6165260773723, 2844.236833439171], [15.744926110709835, 117.6939508913125, 537.1811018620099, 1621.3895745666903, 3290.7992357334597, 4362.619090143247, 3439.3676741437216, 1230.3393548037495], [2.568520192289822, 1.8729528499234604, 0.5279051029514285, 0.06051834131244132, 0.0023352049762686918]], N4 = Math.pow(2, 53), yw = "zeta", C4 = ["typed", "config", "multiply", "pow", "divide", "factorial", "equal", "smallerEq", "isBounded", "isNegative", "gamma", "sin", "subtract", "add", "?Complex", "?BigNumber", "pi"], E4 = /* @__PURE__ */ ve(yw, C4, (i) => {
+}), C4 = 0.46875, E4 = 0.5641895835477563, Da = [[3.1611237438705655, 113.86415415105016, 377.485237685302, 3209.3775891384694, 0.18577770618460315], [0.5641884969886701, 8.883149794388377, 66.11919063714163, 298.6351381974001, 881.952221241769, 1712.0476126340707, 2051.0783778260716, 1230.3393547979972, 21531153547440383e-24], [0.30532663496123236, 0.36034489994980445, 0.12578172611122926, 0.016083785148742275, 6587491615298378e-19, 0.016315387137302097]], Fs = [[23.601290952344122, 244.02463793444417, 1282.6165260773723, 2844.236833439171], [15.744926110709835, 117.6939508913125, 537.1811018620099, 1621.3895745666903, 3290.7992357334597, 4362.619090143247, 3439.3676741437216, 1230.3393548037495], [2.568520192289822, 1.8729528499234604, 0.5279051029514285, 0.06051834131244132, 0.0023352049762686918]], M4 = Math.pow(2, 53), yw = "zeta", I4 = ["typed", "config", "multiply", "pow", "divide", "factorial", "equal", "smallerEq", "isBounded", "isNegative", "gamma", "sin", "subtract", "add", "?Complex", "?BigNumber", "pi"], D4 = /* @__PURE__ */ ve(yw, I4, (i) => {
   var s = i.typed, f = i.config, c = i.multiply, m = i.pow, p = i.divide, g = i.factorial, h = i.equal, b = i.smallerEq, v = i.isBounded, w = i.isNegative, S = i.gamma, C = i.sin, E = i.subtract, I = i.add, B = i.Complex, $ = i.BigNumber, R = i.pi;
   return s(yw, {
     number: (Z) => P(Z, (H) => H, () => 20),
@@ -10111,7 +10123,7 @@ var h4 = "solveODE", v4 = ["typed", "add", "subtract", "multiply", "divide", "ma
       X = I(X, p(c((-1) ** (j - 1), F(j, H)), m(j, Z)));
     return c(_, X);
   }
-}), bw = "mode", M4 = ["typed", "isNaN", "isNumeric"], I4 = /* @__PURE__ */ ve(bw, M4, (i) => {
+}), bw = "mode", L4 = ["typed", "isNaN", "isNumeric"], F4 = /* @__PURE__ */ ve(bw, L4, (i) => {
   var s = i.typed, f = i.isNaN, c = i.isNumeric;
   return s(bw, {
     "Array | Matrix": m,
@@ -10137,7 +10149,7 @@ function Yn(i, s, f) {
   var c;
   return String(i).includes("Unexpected type") ? (c = arguments.length > 2 ? " (type: " + Br(f) + ", value: " + JSON.stringify(f) + ")" : " (type: " + i.data.actual + ")", new TypeError("Cannot calculate " + s + ", unexpected type of argument" + c)) : String(i).includes("complex numbers") ? (c = arguments.length > 2 ? " (type: " + Br(f) + ", value: " + JSON.stringify(f) + ")" : "", new TypeError("Cannot calculate " + s + ", no ordering relation is defined for complex numbers" + c)) : i;
 }
-var ww = "prod", D4 = ["typed", "config", "multiplyScalar", "numeric"], L4 = /* @__PURE__ */ ve(ww, D4, (i) => {
+var ww = "prod", P4 = ["typed", "config", "multiplyScalar", "numeric"], T4 = /* @__PURE__ */ ve(ww, P4, (i) => {
   var s = i.typed, f = i.config, c = i.multiplyScalar, m = i.numeric;
   return s(ww, {
     // prod([a, b, c, d, ...])
@@ -10163,13 +10175,13 @@ var ww = "prod", D4 = ["typed", "config", "multiplyScalar", "numeric"], L4 = /* 
       throw new Error("Cannot calculate prod of an empty array");
     return h;
   }
-}), xw = "format", F4 = ["typed"], P4 = /* @__PURE__ */ ve(xw, F4, (i) => {
+}), xw = "format", O4 = ["typed"], B4 = /* @__PURE__ */ ve(xw, O4, (i) => {
   var s = i.typed;
   return s(xw, {
     any: lr,
     "any, Object | function | number | BigNumber": lr
   });
-}), Sw = "bin", T4 = ["typed", "format"], O4 = ve(Sw, T4, (i) => {
+}), Sw = "bin", R4 = ["typed", "format"], q4 = ve(Sw, R4, (i) => {
   var s = i.typed, f = i.format;
   return s(Sw, {
     "number | BigNumber": function(m) {
@@ -10184,7 +10196,7 @@ var ww = "prod", D4 = ["typed", "config", "multiplyScalar", "numeric"], L4 = /* 
       });
     }
   });
-}), Aw = "oct", B4 = ["typed", "format"], R4 = ve(Aw, B4, (i) => {
+}), Aw = "oct", k4 = ["typed", "format"], U4 = ve(Aw, k4, (i) => {
   var s = i.typed, f = i.format;
   return s(Aw, {
     "number | BigNumber": function(m) {
@@ -10199,7 +10211,7 @@ var ww = "prod", D4 = ["typed", "config", "multiplyScalar", "numeric"], L4 = /* 
       });
     }
   });
-}), Nw = "hex", q4 = ["typed", "format"], k4 = ve(Nw, q4, (i) => {
+}), Nw = "hex", $4 = ["typed", "format"], z4 = ve(Nw, $4, (i) => {
   var s = i.typed, f = i.format;
   return s(Nw, {
     "number | BigNumber": function(m) {
@@ -10214,7 +10226,7 @@ var ww = "prod", D4 = ["typed", "config", "multiplyScalar", "numeric"], L4 = /* 
       });
     }
   });
-}), kN = /\$([\w.]+)/g, Cw = "print", U4 = ["typed"], UN = /* @__PURE__ */ ve(Cw, U4, (i) => {
+}), kN = /\$([\w.]+)/g, Cw = "print", V4 = ["typed"], UN = /* @__PURE__ */ ve(Cw, V4, (i) => {
   var s = i.typed;
   return s(Cw, {
     // note: Matrix will be converted automatically to an Array
@@ -10232,7 +10244,7 @@ function Ew(i, s, f) {
     return g !== void 0 ? kr(g) ? g : lr(g, f) : c;
   });
 }
-var Mw = "to", $4 = ["typed", "matrix"], z4 = /* @__PURE__ */ ve(Mw, $4, (i) => {
+var Mw = "to", _4 = ["typed", "matrix"], Z4 = /* @__PURE__ */ ve(Mw, _4, (i) => {
   var s = i.typed, f = i.matrix, c = $r({
     typed: s,
     matrix: f
@@ -10242,7 +10254,7 @@ var Mw = "to", $4 = ["typed", "matrix"], z4 = /* @__PURE__ */ ve(Mw, $4, (i) => 
   }, c({
     Ds: !0
   }));
-}), Iw = "toBest", V4 = ["typed"], _4 = /* @__PURE__ */ ve(Iw, V4, (i) => {
+}), Iw = "toBest", H4 = ["typed"], W4 = /* @__PURE__ */ ve(Iw, H4, (i) => {
   var s = i.typed;
   return s(Iw, {
     Unit: (f) => f.toBest(),
@@ -10251,7 +10263,7 @@ var Mw = "to", $4 = ["typed", "matrix"], z4 = /* @__PURE__ */ ve(Mw, $4, (i) => 
     "Unit, Array": (f, c) => f.toBest(c),
     "Unit, Array, Object": (f, c, m) => f.toBest(c, m)
   });
-}), Dw = "isPrime", Z4 = ["typed"], H4 = /* @__PURE__ */ ve(Dw, Z4, (i) => {
+}), Dw = "isPrime", G4 = ["typed"], X4 = /* @__PURE__ */ ve(Dw, G4, (i) => {
   var s = i.typed;
   return s(Dw, {
     number: function(c) {
@@ -10315,7 +10327,7 @@ var Mw = "to", $4 = ["typed", "matrix"], z4 = /* @__PURE__ */ ve(Mw, $4, (i) => 
     },
     "Array | Matrix": s.referToSelf((f) => (c) => Xt(c, f))
   });
-}), W4 = "numeric", G4 = ["number", "?bignumber", "?fraction"], X4 = /* @__PURE__ */ ve(W4, G4, (i) => {
+}), K4 = "numeric", j4 = ["number", "?bignumber", "?fraction"], J4 = /* @__PURE__ */ ve(K4, j4, (i) => {
   var s = i.number, f = i.bignumber, c = i.fraction, m = {
     string: !0,
     number: !0,
@@ -10338,7 +10350,7 @@ var Mw = "to", $4 = ["typed", "matrix"], z4 = /* @__PURE__ */ ve(Mw, $4, (i) => 
       throw new TypeError("Cannot convert " + h + ' to type "' + b + '"; valid output types are ' + Object.keys(p).join(", "));
     return b === w ? h : p[b](h);
   };
-}), Lw = "divideScalar", K4 = ["typed", "numeric"], j4 = /* @__PURE__ */ ve(Lw, K4, (i) => {
+}), Lw = "divideScalar", Y4 = ["typed", "numeric"], Q4 = /* @__PURE__ */ ve(Lw, Y4, (i) => {
   var s = i.typed;
   return i.numeric, s(Lw, {
     "number, number": function(c, m) {
@@ -10359,7 +10371,7 @@ var Mw = "to", $4 = ["typed", "matrix"], z4 = /* @__PURE__ */ ve(Mw, $4, (i) => 
     "Unit, number | Complex | Fraction | BigNumber | Unit": (f, c) => f.divide(c),
     "number | Fraction | Complex | BigNumber, Unit": (f, c) => c.divideInto(f)
   });
-}), Fw = "pow", J4 = ["typed", "config", "identity", "multiply", "matrix", "inv", "fraction", "number", "Complex"], Y4 = /* @__PURE__ */ ve(Fw, J4, (i) => {
+}), Fw = "pow", eO = ["typed", "config", "identity", "multiply", "matrix", "inv", "fraction", "number", "Complex"], tO = /* @__PURE__ */ ve(Fw, eO, (i) => {
   var s = i.typed, f = i.config, c = i.identity, m = i.multiply, p = i.matrix, g = i.inv, h = i.number, b = i.fraction, v = i.Complex;
   return s(Fw, {
     "number, number": w,
@@ -10421,7 +10433,7 @@ var Mw = "to", $4 = ["typed", "matrix"], z4 = /* @__PURE__ */ ve(Mw, $4, (i) => 
   function C(E, I) {
     return p(S(E.valueOf(), I));
   }
-}), Ps = "Number of decimals in function round must be an integer", Pw = "round", Q4 = ["typed", "config", "matrix", "isZero", "zeros", "BigNumber", "DenseMatrix"], eO = /* @__PURE__ */ ve(Pw, Q4, (i) => {
+}), Ps = "Number of decimals in function round must be an integer", Pw = "round", rO = ["typed", "config", "matrix", "isZero", "zeros", "BigNumber", "DenseMatrix"], nO = /* @__PURE__ */ ve(Pw, rO, (i) => {
   var s = i.typed, f = i.config, c = i.matrix, m = i.isZero, p = i.zeros, g = i.BigNumber, h = i.DenseMatrix, b = mi({
     typed: s
   }), v = pn({
@@ -10509,7 +10521,7 @@ var Mw = "to", $4 = ["typed", "matrix"], z4 = /* @__PURE__ */ ve(Mw, $4, (i) => 
     "number | Complex | BigNumber | Fraction, DenseMatrix": s.referToSelf((C) => (E, I) => m(E) ? p(I.size(), I.storage()) : w(I, E, C, !0)),
     "number | Complex | BigNumber | Fraction, Array": s.referToSelf((C) => (E, I) => w(c(I), E, C, !0).valueOf())
   });
-}), Tw = "log", tO = ["config", "typed", "typeOf", "divideScalar", "Complex"], rO = Math.log(16), nO = /* @__PURE__ */ ve(Tw, tO, (i) => {
+}), Tw = "log", iO = ["config", "typed", "typeOf", "divideScalar", "Complex"], aO = Math.log(16), oO = /* @__PURE__ */ ve(Tw, iO, (i) => {
   var s = i.typed, f = i.typeOf, c = i.config, m = i.divideScalar, p = i.Complex;
   function g(b) {
     return b.log();
@@ -10521,7 +10533,7 @@ var Mw = "to", $4 = ["typed", "matrix"], z4 = /* @__PURE__ */ ve(Mw, $4, (i) => 
     number: function(v) {
       return v >= 0 || c.predictable ? Hy(v) : h(v);
     },
-    bigint: Ig(rO, Hy, c, h),
+    bigint: Ig(aO, Hy, c, h),
     Complex: g,
     BigNumber: function(v) {
       return !v.isNegative() || c.predictable ? v.ln() : h(v.toNumber());
@@ -10535,11 +10547,11 @@ var Mw = "to", $4 = ["typed", "matrix"], z4 = /* @__PURE__ */ ve(Mw, $4, (i) => 
       return m(b(v), b(w));
     })
   });
-}), Ow = "log1p", iO = ["typed", "config", "divideScalar", "log", "Complex"], aO = /* @__PURE__ */ ve(Ow, iO, (i) => {
+}), Ow = "log1p", sO = ["typed", "config", "divideScalar", "log", "Complex"], uO = /* @__PURE__ */ ve(Ow, sO, (i) => {
   var s = i.typed, f = i.config, c = i.divideScalar, m = i.log, p = i.Complex;
   return s(Ow, {
     number: function(b) {
-      return b >= -1 || f.predictable ? HI(b) : g(new p(b, 0));
+      return b >= -1 || f.predictable ? XI(b) : g(new p(b, 0));
     },
     Complex: g,
     BigNumber: function(b) {
@@ -10553,7 +10565,7 @@ var Mw = "to", $4 = ["typed", "matrix"], z4 = /* @__PURE__ */ ve(Mw, $4, (i) => 
     var b = h.re + 1;
     return new p(Math.log(Math.sqrt(b * b + h.im * h.im)), Math.atan2(h.im, b));
   }
-}), Bw = "nthRoots", oO = ["config", "typed", "divideScalar", "Complex"], sO = /* @__PURE__ */ ve(Bw, oO, (i) => {
+}), Bw = "nthRoots", lO = ["config", "typed", "divideScalar", "Complex"], cO = /* @__PURE__ */ ve(Bw, lO, (i) => {
   var s = i.typed;
   i.config, i.divideScalar;
   var f = i.Complex, c = [function(g) {
@@ -10591,7 +10603,7 @@ var Mw = "to", $4 = ["typed", "matrix"], z4 = /* @__PURE__ */ ve(Mw, $4, (i) => 
     },
     "Complex, number": m
   });
-}), Rw = "dotPow", uO = ["typed", "matrix", "pow", "DenseMatrix", "SparseMatrix"], lO = /* @__PURE__ */ ve(Rw, uO, (i) => {
+}), Rw = "dotPow", fO = ["typed", "matrix", "pow", "DenseMatrix", "SparseMatrix"], mO = /* @__PURE__ */ ve(Rw, fO, (i) => {
   var s = i.typed, f = i.matrix, c = i.pow, m = i.DenseMatrix, p = i.SparseMatrix, g = Tn({
     typed: s
   }), h = da({
@@ -10614,7 +10626,7 @@ var Mw = "to", $4 = ["typed", "matrix"], z4 = /* @__PURE__ */ ve(Mw, $4, (i) => 
     Ss: b,
     sS: b
   }));
-}), qw = "dotDivide", cO = ["typed", "matrix", "divideScalar", "DenseMatrix", "SparseMatrix"], fO = /* @__PURE__ */ ve(qw, cO, (i) => {
+}), qw = "dotDivide", pO = ["typed", "matrix", "divideScalar", "DenseMatrix", "SparseMatrix"], dO = /* @__PURE__ */ ve(qw, pO, (i) => {
   var s = i.typed, f = i.matrix, c = i.divideScalar, m = i.DenseMatrix, p = i.SparseMatrix, g = pa({
     typed: s
   }), h = Tn({
@@ -10719,7 +10731,7 @@ function dl(i) {
     }
   };
 }
-var kw = "lsolve", mO = ["typed", "matrix", "divideScalar", "multiplyScalar", "subtractScalar", "isZero", "DenseMatrix"], pO = /* @__PURE__ */ ve(kw, mO, (i) => {
+var kw = "lsolve", gO = ["typed", "matrix", "divideScalar", "multiplyScalar", "subtractScalar", "isZero", "DenseMatrix"], hO = /* @__PURE__ */ ve(kw, gO, (i) => {
   var s = i.typed, f = i.matrix, c = i.divideScalar, m = i.multiplyScalar, p = i.subtractScalar, g = i.isZero, h = i.DenseMatrix, b = dl({
     DenseMatrix: h
   });
@@ -10781,7 +10793,7 @@ var kw = "lsolve", mO = ["typed", "matrix", "divideScalar", "multiplyScalar", "s
       size: [I, 1]
     });
   }
-}), Uw = "usolve", dO = ["typed", "matrix", "divideScalar", "multiplyScalar", "subtractScalar", "isZero", "DenseMatrix"], gO = /* @__PURE__ */ ve(Uw, dO, (i) => {
+}), Uw = "usolve", vO = ["typed", "matrix", "divideScalar", "multiplyScalar", "subtractScalar", "isZero", "DenseMatrix"], yO = /* @__PURE__ */ ve(Uw, vO, (i) => {
   var s = i.typed, f = i.matrix, c = i.divideScalar, m = i.multiplyScalar, p = i.subtractScalar, g = i.isZero, h = i.DenseMatrix, b = dl({
     DenseMatrix: h
   });
@@ -10843,7 +10855,7 @@ var kw = "lsolve", mO = ["typed", "matrix", "divideScalar", "multiplyScalar", "s
       size: [I, 1]
     });
   }
-}), $w = "lsolveAll", hO = ["typed", "matrix", "divideScalar", "multiplyScalar", "subtractScalar", "isZero", "DenseMatrix"], vO = /* @__PURE__ */ ve($w, hO, (i) => {
+}), $w = "lsolveAll", bO = ["typed", "matrix", "divideScalar", "multiplyScalar", "subtractScalar", "isZero", "DenseMatrix"], wO = /* @__PURE__ */ ve($w, bO, (i) => {
   var s = i.typed, f = i.matrix, c = i.divideScalar, m = i.multiplyScalar, p = i.subtractScalar, g = i.isZero, h = i.DenseMatrix, b = dl({
     DenseMatrix: h
   });
@@ -10924,7 +10936,7 @@ var kw = "lsolve", mO = ["typed", "matrix", "divideScalar", "multiplyScalar", "s
       size: [I, 1]
     }));
   }
-}), zw = "usolveAll", yO = ["typed", "matrix", "divideScalar", "multiplyScalar", "subtractScalar", "isZero", "DenseMatrix"], bO = /* @__PURE__ */ ve(zw, yO, (i) => {
+}), zw = "usolveAll", xO = ["typed", "matrix", "divideScalar", "multiplyScalar", "subtractScalar", "isZero", "DenseMatrix"], SO = /* @__PURE__ */ ve(zw, xO, (i) => {
   var s = i.typed, f = i.matrix, c = i.divideScalar, m = i.multiplyScalar, p = i.subtractScalar, g = i.isZero, h = i.DenseMatrix, b = dl({
     DenseMatrix: h
   });
@@ -11005,7 +11017,7 @@ var kw = "lsolve", mO = ["typed", "matrix", "divideScalar", "multiplyScalar", "s
       size: [I, 1]
     }));
   }
-}), wO = "matAlgo08xS0Sid", xO = ["typed"], $N = /* @__PURE__ */ ve(wO, xO, (i) => {
+}), AO = "matAlgo08xS0Sid", NO = ["typed"], $N = /* @__PURE__ */ ve(AO, NO, (i) => {
   var s = i.typed;
   return function(c, m, p) {
     var g = c._values, h = c._index, b = c._ptr, v = c._size, w = c._datatype || c._data === void 0 ? c._datatype : c.getDataType(), S = m._values, C = m._index, E = m._ptr, I = m._size, B = m._datatype || m._data === void 0 ? m._datatype : m.getDataType();
@@ -11038,7 +11050,7 @@ var kw = "lsolve", mO = ["typed", "matrix", "divideScalar", "multiplyScalar", "s
       datatype: w === c._datatype && B === m._datatype ? P : void 0
     });
   };
-}), Vw = "leftShift", SO = ["typed", "matrix", "isZero", "zeros", "DenseMatrix"], AO = /* @__PURE__ */ ve(Vw, SO, (i) => {
+}), Vw = "leftShift", CO = ["typed", "matrix", "isZero", "zeros", "DenseMatrix"], EO = /* @__PURE__ */ ve(Vw, CO, (i) => {
   var s = i.typed, f = i.matrix, c = i.isZero, m = i.zeros, p = i.DenseMatrix, g = Ys({
     typed: s
   }), h = pa({
@@ -11058,7 +11070,7 @@ var kw = "lsolve", mO = ["typed", "matrix", "divideScalar", "multiplyScalar", "s
   });
   return s(Vw, {
     "number, number": WA,
-    "BigNumber, BigNumber": zP,
+    "BigNumber, BigNumber": ZP,
     "bigint, bigint": (I, B) => I << B,
     "SparseMatrix, number | BigNumber": s.referToSelf((I) => (B, $) => c($) ? B.clone() : w(B, $, I, !1)),
     "DenseMatrix, number | BigNumber": s.referToSelf((I) => (B, $) => c($) ? B.clone() : S(B, $, I, !1)),
@@ -11071,7 +11083,7 @@ var kw = "lsolve", mO = ["typed", "matrix", "divideScalar", "multiplyScalar", "s
     DS: g,
     SD: h
   }));
-}), _w = "rightArithShift", NO = ["typed", "matrix", "isZero", "zeros", "DenseMatrix"], CO = /* @__PURE__ */ ve(_w, NO, (i) => {
+}), _w = "rightArithShift", MO = ["typed", "matrix", "isZero", "zeros", "DenseMatrix"], IO = /* @__PURE__ */ ve(_w, MO, (i) => {
   var s = i.typed, f = i.matrix, c = i.isZero, m = i.zeros, p = i.DenseMatrix, g = Ys({
     typed: s
   }), h = pa({
@@ -11091,7 +11103,7 @@ var kw = "lsolve", mO = ["typed", "matrix", "divideScalar", "multiplyScalar", "s
   });
   return s(_w, {
     "number, number": GA,
-    "BigNumber, BigNumber": VP,
+    "BigNumber, BigNumber": HP,
     "bigint, bigint": (I, B) => I >> B,
     "SparseMatrix, number | BigNumber": s.referToSelf((I) => (B, $) => c($) ? B.clone() : w(B, $, I, !1)),
     "DenseMatrix, number | BigNumber": s.referToSelf((I) => (B, $) => c($) ? B.clone() : S(B, $, I, !1)),
@@ -11104,7 +11116,7 @@ var kw = "lsolve", mO = ["typed", "matrix", "divideScalar", "multiplyScalar", "s
     DS: g,
     SD: h
   }));
-}), Zw = "rightLogShift", EO = ["typed", "matrix", "isZero", "zeros", "DenseMatrix"], MO = /* @__PURE__ */ ve(Zw, EO, (i) => {
+}), Zw = "rightLogShift", DO = ["typed", "matrix", "isZero", "zeros", "DenseMatrix"], LO = /* @__PURE__ */ ve(Zw, DO, (i) => {
   var s = i.typed, f = i.matrix, c = i.isZero, m = i.zeros, p = i.DenseMatrix, g = pa({
     typed: s
   }), h = Tn({
@@ -11139,7 +11151,7 @@ var kw = "lsolve", mO = ["typed", "matrix", "divideScalar", "multiplyScalar", "s
     DS: h,
     SD: g
   }));
-}), Hw = "and", IO = ["typed", "matrix", "zeros", "not"], zN = /* @__PURE__ */ ve(Hw, IO, (i) => {
+}), Hw = "and", FO = ["typed", "matrix", "zeros", "not"], zN = /* @__PURE__ */ ve(Hw, FO, (i) => {
   var s = i.typed, f = i.matrix;
   i.isZero;
   var c = i.zeros, m = i.not, p = pa({
@@ -11174,7 +11186,7 @@ var kw = "lsolve", mO = ["typed", "matrix", "divideScalar", "multiplyScalar", "s
     SS: g,
     DS: p
   }));
-}), Df = "compare", DO = ["typed", "config", "matrix", "BigNumber", "Fraction", "DenseMatrix"], LO = /* @__PURE__ */ ve(Df, DO, (i) => {
+}), Df = "compare", PO = ["typed", "config", "matrix", "BigNumber", "Fraction", "DenseMatrix"], TO = /* @__PURE__ */ ve(Df, PO, (i) => {
   var s = i.typed, f = i.config, c = i.matrix, m = i.BigNumber, p = i.Fraction, g = i.DenseMatrix, h = Tn({
     typed: s
   }), b = Js({
@@ -11188,7 +11200,7 @@ var kw = "lsolve", mO = ["typed", "matrix", "divideScalar", "multiplyScalar", "s
   }), S = js({
     typed: s
   });
-  return s(Df, FO({
+  return s(Df, OO({
     typed: s,
     config: f
   }), {
@@ -11212,7 +11224,7 @@ var kw = "lsolve", mO = ["typed", "matrix", "divideScalar", "multiplyScalar", "s
     DS: h,
     Ss: v
   }));
-}), FO = /* @__PURE__ */ ve(Df, ["typed", "config"], (i) => {
+}), OO = /* @__PURE__ */ ve(Df, ["typed", "config"], (i) => {
   var s = i.typed, f = i.config;
   return s(Df, {
     "number, number": function(m, p) {
@@ -11223,7 +11235,7 @@ var kw = "lsolve", mO = ["typed", "matrix", "divideScalar", "multiplyScalar", "s
 function gl(i) {
   return i && i.__esModule && Object.prototype.hasOwnProperty.call(i, "default") ? i.default : i;
 }
-function PO(i) {
+function BO(i) {
   if (Object.prototype.hasOwnProperty.call(i, "__esModule")) return i;
   var s = i.default;
   if (typeof s == "function") {
@@ -11243,7 +11255,7 @@ function PO(i) {
   }), f;
 }
 var kd, Ww;
-function TO() {
+function RO() {
   return Ww || (Ww = 1, kd = function i(s, f) {
     var c = /(^([+\-]?(?:0|[1-9]\d*)(?:\.\d*)?(?:[eE][+\-]?\d+)?)?$|^0x[0-9a-f]+$|\d+)/gi, m = /(^[ ]*|[ ]*$)/g, p = /(^([\w ]+,?[\w ]+)?[\w ]+,?[\w ]+\d+:\d+(:\d+)?[\w ]?|^\d{1,4}[\/\-]\d{1,4}[\/\-]\d{1,4}|^\w+, \w+ \d+, \d{4})/, g = /^0x[0-9a-f]+$/i, h = /^0/, b = function(T) {
       return i.insensitive && ("" + T).toLowerCase() || "" + T;
@@ -11265,9 +11277,9 @@ function TO() {
     return 0;
   }), kd;
 }
-var OO = TO();
-const Ts = /* @__PURE__ */ gl(OO);
-var Gw = "compareNatural", BO = ["typed", "compare"], RO = /* @__PURE__ */ ve(Gw, BO, (i) => {
+var qO = RO();
+const Ts = /* @__PURE__ */ gl(qO);
+var Gw = "compareNatural", kO = ["typed", "compare"], UO = /* @__PURE__ */ ve(Gw, kO, (i) => {
   var s = i.typed, f = i.compare, c = f.signatures["boolean,boolean"];
   return s(Gw, {
     "any, any": m
@@ -11282,7 +11294,7 @@ var Gw = "compareNatural", BO = ["typed", "compare"], RO = /* @__PURE__ */ ve(Gw
     if (w !== S)
       return Ts(w, S);
     if (w === "Complex")
-      return qO(b, v);
+      return $O(b, v);
     if (w === "Unit")
       return b.equalBase(v) ? m(b.value, v.value) : g(m, b.formatUnits(), v.formatUnits());
     if (w === "boolean")
@@ -11320,12 +11332,12 @@ var Gw = "compareNatural", BO = ["typed", "compare"], RO = /* @__PURE__ */ ve(Gw
     return 0;
   }
 });
-function qO(i, s) {
+function $O(i, s) {
   return i.re > s.re ? 1 : i.re < s.re ? -1 : i.im > s.im ? 1 : i.im < s.im ? -1 : 0;
 }
-var Xw = "compareText", kO = ["typed", "matrix"];
+var Xw = "compareText", zO = ["typed", "matrix"];
 Qd.signature = "any, any";
-var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
+var VO = /* @__PURE__ */ ve(Xw, zO, (i) => {
   var s = i.typed, f = i.matrix, c = $r({
     typed: s,
     matrix: f
@@ -11334,7 +11346,7 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
     elop: Qd,
     Ds: !0
   }));
-}), Lf = "equal", $O = ["typed", "matrix", "equalScalar", "DenseMatrix", "SparseMatrix"], zO = /* @__PURE__ */ ve(Lf, $O, (i) => {
+}), Lf = "equal", _O = ["typed", "matrix", "equalScalar", "DenseMatrix", "SparseMatrix"], ZO = /* @__PURE__ */ ve(Lf, _O, (i) => {
   var s = i.typed, f = i.matrix, c = i.equalScalar, m = i.DenseMatrix, p = i.SparseMatrix, g = Tn({
     typed: s
   }), h = da({
@@ -11347,7 +11359,7 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
     typed: s,
     matrix: f
   });
-  return s(Lf, VO({
+  return s(Lf, HO({
     typed: s,
     equalScalar: c
   }), v({
@@ -11356,21 +11368,21 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
     DS: g,
     Ss: b
   }));
-}), VO = ve(Lf, ["typed", "equalScalar"], (i) => {
+}), HO = ve(Lf, ["typed", "equalScalar"], (i) => {
   var s = i.typed, f = i.equalScalar;
   return s(Lf, {
     "any, any": function(m, p) {
       return m === null ? p === null : p === null ? m === null : m === void 0 ? p === void 0 : p === void 0 ? m === void 0 : f(m, p);
     }
   });
-}), Kw = "equalText", _O = ["typed", "compareText", "isZero"], ZO = /* @__PURE__ */ ve(Kw, _O, (i) => {
+}), Kw = "equalText", WO = ["typed", "compareText", "isZero"], GO = /* @__PURE__ */ ve(Kw, WO, (i) => {
   var s = i.typed, f = i.compareText, c = i.isZero;
   return s(Kw, {
     "any, any": function(p, g) {
       return c(f(p, g));
     }
   });
-}), Ff = "smaller", HO = ["typed", "config", "bignumber", "matrix", "DenseMatrix", "SparseMatrix"], WO = /* @__PURE__ */ ve(Ff, HO, (i) => {
+}), Ff = "smaller", XO = ["typed", "config", "bignumber", "matrix", "DenseMatrix", "SparseMatrix"], KO = /* @__PURE__ */ ve(Ff, XO, (i) => {
   var s = i.typed, f = i.config, c = i.bignumber, m = i.matrix, p = i.DenseMatrix, g = i.SparseMatrix, h = Tn({
     typed: s
   }), b = da({
@@ -11388,7 +11400,7 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
   function C(E, I) {
     return E.lt(I) && !Ei(E, I, f.relTol, f.absTol);
   }
-  return s(Ff, GO({
+  return s(Ff, jO({
     typed: s,
     config: f
   }), {
@@ -11410,14 +11422,14 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
     DS: h,
     Ss: v
   }));
-}), GO = /* @__PURE__ */ ve(Ff, ["typed", "config"], (i) => {
+}), jO = /* @__PURE__ */ ve(Ff, ["typed", "config"], (i) => {
   var s = i.typed, f = i.config;
   return s(Ff, {
     "number, number": function(m, p) {
       return m < p && !Pn(m, p, f.relTol, f.absTol);
     }
   });
-}), Pf = "smallerEq", XO = ["typed", "config", "matrix", "DenseMatrix", "SparseMatrix"], KO = /* @__PURE__ */ ve(Pf, XO, (i) => {
+}), Pf = "smallerEq", JO = ["typed", "config", "matrix", "DenseMatrix", "SparseMatrix"], YO = /* @__PURE__ */ ve(Pf, JO, (i) => {
   var s = i.typed, f = i.config, c = i.matrix, m = i.DenseMatrix, p = i.SparseMatrix, g = Tn({
     typed: s
   }), h = da({
@@ -11432,7 +11444,7 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
   }), w = js({
     typed: s
   });
-  return s(Pf, jO({
+  return s(Pf, QO({
     typed: s,
     config: f
   }), {
@@ -11450,14 +11462,14 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
     DS: g,
     Ss: b
   }));
-}), jO = /* @__PURE__ */ ve(Pf, ["typed", "config"], (i) => {
+}), QO = /* @__PURE__ */ ve(Pf, ["typed", "config"], (i) => {
   var s = i.typed, f = i.config;
   return s(Pf, {
     "number, number": function(m, p) {
       return m <= p || Pn(m, p, f.relTol, f.absTol);
     }
   });
-}), Tf = "larger", JO = ["typed", "config", "bignumber", "matrix", "DenseMatrix", "SparseMatrix"], YO = /* @__PURE__ */ ve(Tf, JO, (i) => {
+}), Tf = "larger", eB = ["typed", "config", "bignumber", "matrix", "DenseMatrix", "SparseMatrix"], tB = /* @__PURE__ */ ve(Tf, eB, (i) => {
   var s = i.typed, f = i.config, c = i.bignumber, m = i.matrix, p = i.DenseMatrix, g = i.SparseMatrix, h = Tn({
     typed: s
   }), b = da({
@@ -11475,7 +11487,7 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
   function C(E, I) {
     return E.gt(I) && !Ei(E, I, f.relTol, f.absTol);
   }
-  return s(Tf, QO({
+  return s(Tf, rB({
     typed: s,
     config: f
   }), {
@@ -11497,14 +11509,14 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
     DS: h,
     Ss: v
   }));
-}), QO = /* @__PURE__ */ ve(Tf, ["typed", "config"], (i) => {
+}), rB = /* @__PURE__ */ ve(Tf, ["typed", "config"], (i) => {
   var s = i.typed, f = i.config;
   return s(Tf, {
     "number, number": function(m, p) {
       return m > p && !Pn(m, p, f.relTol, f.absTol);
     }
   });
-}), Of = "largerEq", eB = ["typed", "config", "matrix", "DenseMatrix", "SparseMatrix"], tB = /* @__PURE__ */ ve(Of, eB, (i) => {
+}), Of = "largerEq", nB = ["typed", "config", "matrix", "DenseMatrix", "SparseMatrix"], iB = /* @__PURE__ */ ve(Of, nB, (i) => {
   var s = i.typed, f = i.config, c = i.matrix, m = i.DenseMatrix, p = i.SparseMatrix, g = Tn({
     typed: s
   }), h = da({
@@ -11519,7 +11531,7 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
   }), w = js({
     typed: s
   });
-  return s(Of, rB({
+  return s(Of, aB({
     typed: s,
     config: f
   }), {
@@ -11539,14 +11551,14 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
     DS: g,
     Ss: b
   }));
-}), rB = /* @__PURE__ */ ve(Of, ["typed", "config"], (i) => {
+}), aB = /* @__PURE__ */ ve(Of, ["typed", "config"], (i) => {
   var s = i.typed, f = i.config;
   return s(Of, {
     "number, number": function(m, p) {
       return m >= p || Pn(m, p, f.relTol, f.absTol);
     }
   });
-}), jw = "deepEqual", nB = ["typed", "equal"], iB = /* @__PURE__ */ ve(jw, nB, (i) => {
+}), jw = "deepEqual", oB = ["typed", "equal"], sB = /* @__PURE__ */ ve(jw, oB, (i) => {
   var s = i.typed, f = i.equal;
   return s(jw, {
     "any, any": function(p, g) {
@@ -11568,7 +11580,7 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
     else
       return Array.isArray(p) ? !1 : f(m, p);
   }
-}), Bf = "unequal", aB = ["typed", "equalScalar", "matrix", "DenseMatrix", "SparseMatrix"], oB = /* @__PURE__ */ ve(Bf, aB, (i) => {
+}), Bf = "unequal", uB = ["typed", "equalScalar", "matrix", "DenseMatrix", "SparseMatrix"], lB = /* @__PURE__ */ ve(Bf, uB, (i) => {
   var s = i.typed, f = i.equalScalar, c = i.matrix, m = i.DenseMatrix, p = i.SparseMatrix, g = Tn({
     typed: s
   }), h = da({
@@ -11581,7 +11593,7 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
     typed: s,
     matrix: c
   });
-  return s(Bf, sB({
+  return s(Bf, cB({
     typed: s,
     equalScalar: f
   }), v({
@@ -11593,14 +11605,14 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
   function w(S, C) {
     return !f(S, C);
   }
-}), sB = ve(Bf, ["typed", "equalScalar"], (i) => {
+}), cB = ve(Bf, ["typed", "equalScalar"], (i) => {
   var s = i.typed, f = i.equalScalar;
   return s(Bf, {
     "any, any": function(m, p) {
       return m === null ? p !== null : p === null ? m !== null : m === void 0 ? p !== void 0 : p === void 0 ? m !== void 0 : !f(m, p);
     }
   });
-}), Jw = "partitionSelect", uB = ["typed", "isNumeric", "isNaN", "compare"], lB = /* @__PURE__ */ ve(Jw, uB, (i) => {
+}), Jw = "partitionSelect", fB = ["typed", "isNumeric", "isNaN", "compare"], mB = /* @__PURE__ */ ve(Jw, fB, (i) => {
   var s = i.typed, f = i.isNumeric, c = i.isNaN, m = i.compare, p = m, g = (v, w) => -m(v, w);
   return s(Jw, {
     "Array | Matrix, number": function(w, S) {
@@ -11644,7 +11656,7 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
     }
     return v[w];
   }
-}), Yw = "sort", cB = ["typed", "matrix", "compare", "compareNatural"], fB = /* @__PURE__ */ ve(Yw, cB, (i) => {
+}), Yw = "sort", pB = ["typed", "matrix", "compare", "compareNatural"], dB = /* @__PURE__ */ ve(Yw, pB, (i) => {
   var s = i.typed, f = i.matrix, c = i.compare, m = i.compareNatural, p = c, g = (w, S) => -c(w, S);
   return s(Yw, {
     Array: function(S) {
@@ -11683,7 +11695,7 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
     if (w.size().length !== 1)
       throw new Error("One dimensional matrix expected");
   }
-}), Qw = "max", mB = ["typed", "config", "numeric", "larger", "isNaN"], VN = /* @__PURE__ */ ve(Qw, mB, (i) => {
+}), Qw = "max", gB = ["typed", "config", "numeric", "larger", "isNaN"], VN = /* @__PURE__ */ ve(Qw, gB, (i) => {
   var s = i.typed, f = i.config, c = i.numeric, m = i.larger, p = i.isNaN;
   return s(Qw, {
     // max([a, b, c, d, ...])
@@ -11718,7 +11730,7 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
       throw new Error("Cannot calculate max of an empty array");
     return typeof v == "string" && (v = c(v, uo(v, f))), v;
   }
-}), ex = "min", pB = ["typed", "config", "numeric", "smaller", "isNaN"], _N = /* @__PURE__ */ ve(ex, pB, (i) => {
+}), ex = "min", hB = ["typed", "config", "numeric", "smaller", "isNaN"], _N = /* @__PURE__ */ ve(ex, hB, (i) => {
   var s = i.typed, f = i.config, c = i.numeric, m = i.smaller, p = i.isNaN;
   return s(ex, {
     // min([a, b, c, d, ...])
@@ -11753,7 +11765,7 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
       throw new Error("Cannot calculate min of an empty array");
     return typeof v == "string" && (v = c(v, uo(v, f))), v;
   }
-}), dB = "ImmutableDenseMatrix", gB = ["smaller", "DenseMatrix"], hB = /* @__PURE__ */ ve(dB, gB, (i) => {
+}), vB = "ImmutableDenseMatrix", yB = ["smaller", "DenseMatrix"], bB = /* @__PURE__ */ ve(vB, yB, (i) => {
   var s = i.smaller, f = i.DenseMatrix;
   function c(m, p) {
     if (!(this instanceof c))
@@ -11830,7 +11842,7 @@ var UO = /* @__PURE__ */ ve(Xw, kO, (i) => {
   }, c;
 }, {
   isClass: !0
-}), vB = "Index", yB = ["ImmutableDenseMatrix", "getMatrixDataType"], bB = /* @__PURE__ */ ve(vB, yB, (i) => {
+}), wB = "Index", xB = ["ImmutableDenseMatrix", "getMatrixDataType"], SB = /* @__PURE__ */ ve(wB, xB, (i) => {
   var s = i.ImmutableDenseMatrix, f = i.getMatrixDataType;
   function c() {
     if (!(this instanceof c))
@@ -11927,7 +11939,7 @@ function tx(i) {
     f && s.push(c);
   }), s;
 }
-var wB = "FibonacciHeap", xB = ["smaller", "larger"], SB = /* @__PURE__ */ ve(wB, xB, (i) => {
+var AB = "FibonacciHeap", NB = ["smaller", "larger"], CB = /* @__PURE__ */ ve(AB, NB, (i) => {
   var s = i.smaller, f = i.larger, c = 1 / Math.log((1 + Math.sqrt(5)) / 2);
   function m() {
     if (!(this instanceof m))
@@ -12002,7 +12014,7 @@ var wB = "FibonacciHeap", xB = ["smaller", "larger"], SB = /* @__PURE__ */ ve(wB
   return m;
 }, {
   isClass: !0
-}), AB = "Spa", NB = ["addScalar", "isZero", "FibonacciHeap"], CB = /* @__PURE__ */ ve(AB, NB, (i) => {
+}), EB = "Spa", MB = ["addScalar", "isZero", "FibonacciHeap"], IB = /* @__PURE__ */ ve(EB, MB, (i) => {
   var s = i.addScalar, f = i.isZero, c = i.FibonacciHeap;
   function m() {
     if (!(this instanceof m))
@@ -12044,7 +12056,7 @@ var wB = "FibonacciHeap", xB = ["smaller", "larger"], SB = /* @__PURE__ */ ve(wB
 }, {
   isClass: !0
 });
-function EB(i) {
+function DB(i) {
   var s = 0, f = 1, c = /* @__PURE__ */ Object.create(null), m = /* @__PURE__ */ Object.create(null), p = 0, g = function(b) {
     var v = m[b];
     if (v && (delete c[v], delete m[b], --s, f === v)) {
@@ -12076,7 +12088,7 @@ function hl(i) {
   return c = c ?? Number.POSITIVE_INFINITY, f = f ?? JSON.stringify, function m() {
     typeof m.cache != "object" && (m.cache = {
       values: /* @__PURE__ */ new Map(),
-      lru: EB(c || Number.POSITIVE_INFINITY)
+      lru: DB(c || Number.POSITIVE_INFINITY)
     });
     for (var p = [], g = 0; g < arguments.length; g++)
       p[g] = arguments[g];
@@ -12087,11 +12099,11 @@ function hl(i) {
     return m.cache.values.set(h, b), m.cache.values.delete(m.cache.lru.hit(h)), b;
   };
 }
-var MB = hl(function(i) {
+var LB = hl(function(i) {
   return new i(1).exp();
 }, {
   hasher: Gf
-}), IB = hl(function(i) {
+}), FB = hl(function(i) {
   return new i(1).plus(new i(5).sqrt()).div(2);
 }, {
   hasher: Gf
@@ -12099,7 +12111,7 @@ var MB = hl(function(i) {
   return i.acos(-1);
 }, {
   hasher: Gf
-}), DB = hl(function(i) {
+}), PB = hl(function(i) {
   return Fg(i).times(2);
 }, {
   hasher: Gf
@@ -12128,7 +12140,7 @@ function Ud(i) {
   }
   return i;
 }
-var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiplyScalar", "divideScalar", "pow", "abs", "fix", "round", "equal", "isNumeric", "format", "number", "Complex", "BigNumber", "Fraction"], PB = /* @__PURE__ */ ve(LB, FB, (i) => {
+var TB = "Unit", OB = ["?on", "config", "addScalar", "subtractScalar", "multiplyScalar", "divideScalar", "pow", "abs", "fix", "round", "equal", "isNumeric", "format", "number", "Complex", "BigNumber", "Fraction"], BB = /* @__PURE__ */ ve(TB, OB, (i) => {
   var s = i.on, f = i.config, c = i.addScalar, m = i.subtractScalar, p = i.multiplyScalar, g = i.divideScalar, h = i.pow, b = i.abs, v = i.fix, w = i.round, S = i.equal, C = i.isNumeric, E = i.format, I = i.number, B = i.Complex, $ = i.BigNumber, R = i.Fraction, P = I, T = !1, U = !0;
   function F(ie, me) {
     if (!(this instanceof F))
@@ -12308,7 +12320,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       };
     }
     for (var ge in ye)
-      if (Nt(ye, ge) && ML(ie, ge)) {
+      if (Nt(ye, ge) && LL(ie, ge)) {
         var Ce = ye[ge], De = ie.length - ge.length, Oe = ie.substring(0, De), Ie = Nt(Ce.prefixes, Oe) ? Ce.prefixes[Oe] : void 0;
         if (Ie !== void 0)
           return {
@@ -14949,7 +14961,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
   }, F.PREFIXES = se, F.BASE_DIMENSIONS = Pe, F.BASE_UNITS = we, F.UNIT_SYSTEMS = Ue, F.UNITS = ye, F;
 }, {
   isClass: !0
-}), nx = "unit", TB = ["typed", "Unit"], OB = /* @__PURE__ */ ve(nx, TB, (i) => {
+}), nx = "unit", RB = ["typed", "Unit"], qB = /* @__PURE__ */ ve(nx, RB, (i) => {
   var s = i.typed, f = i.Unit;
   return s(nx, {
     Unit: function(m) {
@@ -14968,7 +14980,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
     },
     "Array | Matrix": s.referToSelf((c) => (m) => Xt(m, c))
   });
-}), ix = "sparse", BB = ["typed", "SparseMatrix"], RB = /* @__PURE__ */ ve(ix, BB, (i) => {
+}), ix = "sparse", kB = ["typed", "SparseMatrix"], UB = /* @__PURE__ */ ve(ix, kB, (i) => {
   var s = i.typed, f = i.SparseMatrix;
   return s(ix, {
     "": function() {
@@ -14984,7 +14996,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       return new f(m, p);
     }
   });
-}), ax = "createUnit", qB = ["typed", "Unit"], kB = /* @__PURE__ */ ve(ax, qB, (i) => {
+}), ax = "createUnit", $B = ["typed", "Unit"], zB = /* @__PURE__ */ ve(ax, $B, (i) => {
   var s = i.typed, f = i.Unit;
   return s(ax, {
     // General function signature. First parameter is an object where each property is the definition of a new unit. The object keys are the unit names and the values are the definitions. The values can be objects, strings, or Units. If a property is an empty object or an empty string, a new base unit is created. The second parameter is the options.
@@ -15011,7 +15023,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       return p[m] = {}, f.createUnit(p, {});
     }
   });
-}), ox = "acos", UB = ["typed", "config", "Complex"], $B = /* @__PURE__ */ ve(ox, UB, (i) => {
+}), ox = "acos", VB = ["typed", "config", "Complex"], _B = /* @__PURE__ */ ve(ox, VB, (i) => {
   var s = i.typed, f = i.config, c = i.Complex;
   return s(ox, {
     number: function(p) {
@@ -15024,7 +15036,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       return p.acos();
     }
   });
-}), sx = "acosh", zB = ["typed", "config", "Complex"], VB = /* @__PURE__ */ ve(sx, zB, (i) => {
+}), sx = "acosh", ZB = ["typed", "config", "Complex"], HB = /* @__PURE__ */ ve(sx, ZB, (i) => {
   var s = i.typed, f = i.config, c = i.Complex;
   return s(sx, {
     number: function(p) {
@@ -15037,7 +15049,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       return p.acosh();
     }
   });
-}), ux = "acot", _B = ["typed", "BigNumber"], ZB = /* @__PURE__ */ ve(ux, _B, (i) => {
+}), ux = "acot", WB = ["typed", "BigNumber"], GB = /* @__PURE__ */ ve(ux, WB, (i) => {
   var s = i.typed, f = i.BigNumber;
   return s(ux, {
     number: eN,
@@ -15048,7 +15060,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       return new f(1).div(m).atan();
     }
   });
-}), lx = "acoth", HB = ["typed", "config", "Complex", "BigNumber"], WB = /* @__PURE__ */ ve(lx, HB, (i) => {
+}), lx = "acoth", XB = ["typed", "config", "Complex", "BigNumber"], KB = /* @__PURE__ */ ve(lx, XB, (i) => {
   var s = i.typed, f = i.config, c = i.Complex, m = i.BigNumber;
   return s(lx, {
     number: function(g) {
@@ -15061,7 +15073,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       return new m(1).div(g).atanh();
     }
   });
-}), cx = "acsc", GB = ["typed", "config", "Complex", "BigNumber"], XB = /* @__PURE__ */ ve(cx, GB, (i) => {
+}), cx = "acsc", jB = ["typed", "config", "Complex", "BigNumber"], JB = /* @__PURE__ */ ve(cx, jB, (i) => {
   var s = i.typed, f = i.config, c = i.Complex, m = i.BigNumber;
   return s(cx, {
     number: function(g) {
@@ -15074,7 +15086,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       return new m(1).div(g).asin();
     }
   });
-}), fx = "acsch", KB = ["typed", "BigNumber"], jB = /* @__PURE__ */ ve(fx, KB, (i) => {
+}), fx = "acsch", YB = ["typed", "BigNumber"], QB = /* @__PURE__ */ ve(fx, YB, (i) => {
   var s = i.typed, f = i.BigNumber;
   return s(fx, {
     number: nN,
@@ -15085,7 +15097,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       return new f(1).div(m).asinh();
     }
   });
-}), mx = "asec", JB = ["typed", "config", "Complex", "BigNumber"], YB = /* @__PURE__ */ ve(mx, JB, (i) => {
+}), mx = "asec", eR = ["typed", "config", "Complex", "BigNumber"], tR = /* @__PURE__ */ ve(mx, eR, (i) => {
   var s = i.typed, f = i.config, c = i.Complex, m = i.BigNumber;
   return s(mx, {
     number: function(g) {
@@ -15098,7 +15110,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       return new m(1).div(g).acos();
     }
   });
-}), px = "asech", QB = ["typed", "config", "Complex", "BigNumber"], eR = /* @__PURE__ */ ve(px, QB, (i) => {
+}), px = "asech", rR = ["typed", "config", "Complex", "BigNumber"], nR = /* @__PURE__ */ ve(px, rR, (i) => {
   var s = i.typed, f = i.config, c = i.Complex, m = i.BigNumber;
   return s(px, {
     number: function(g) {
@@ -15118,7 +15130,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       return new m(1).div(g).acosh();
     }
   });
-}), dx = "asin", tR = ["typed", "config", "Complex"], rR = /* @__PURE__ */ ve(dx, tR, (i) => {
+}), dx = "asin", iR = ["typed", "config", "Complex"], aR = /* @__PURE__ */ ve(dx, iR, (i) => {
   var s = i.typed, f = i.config, c = i.Complex;
   return s(dx, {
     number: function(p) {
@@ -15131,7 +15143,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       return p.asin();
     }
   });
-}), nR = "asinh", iR = ["typed"], aR = /* @__PURE__ */ ve(nR, iR, (i) => {
+}), oR = "asinh", sR = ["typed"], uR = /* @__PURE__ */ ve(oR, sR, (i) => {
   var s = i.typed;
   return s("asinh", {
     number: oN,
@@ -15142,7 +15154,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       return c.asinh();
     }
   });
-}), oR = "atan", sR = ["typed"], uR = /* @__PURE__ */ ve(oR, sR, (i) => {
+}), lR = "atan", cR = ["typed"], fR = /* @__PURE__ */ ve(lR, cR, (i) => {
   var s = i.typed;
   return s("atan", {
     number: function(c) {
@@ -15155,7 +15167,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       return c.atan();
     }
   });
-}), gx = "atan2", lR = ["typed", "matrix", "BigNumber", "DenseMatrix"], cR = /* @__PURE__ */ ve(gx, lR, (i) => {
+}), gx = "atan2", mR = ["typed", "matrix", "BigNumber", "DenseMatrix"], pR = /* @__PURE__ */ ve(gx, mR, (i) => {
   var s = i.typed, f = i.matrix, c = i.BigNumber, m = i.DenseMatrix, p = Tn({
     typed: s
   }), g = Js({
@@ -15183,7 +15195,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
     DS: p,
     Ss: h
   }));
-}), hx = "atanh", fR = ["typed", "config", "Complex"], mR = /* @__PURE__ */ ve(hx, fR, (i) => {
+}), hx = "atanh", dR = ["typed", "config", "Complex"], gR = /* @__PURE__ */ ve(hx, dR, (i) => {
   var s = i.typed, f = i.config, c = i.Complex;
   return s(hx, {
     number: function(p) {
@@ -15205,7 +15217,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       return s.find(f, c.valueType())(c.value);
     })
   };
-}), vx = "cos", pR = ["typed"], dR = /* @__PURE__ */ ve(vx, pR, (i) => {
+}), vx = "cos", hR = ["typed"], vR = /* @__PURE__ */ ve(vx, hR, (i) => {
   var s = i.typed, f = eu({
     typed: s
   });
@@ -15213,13 +15225,13 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
     number: Math.cos,
     "Complex | BigNumber": (c) => c.cos()
   }, f);
-}), yx = "cosh", gR = ["typed"], hR = /* @__PURE__ */ ve(yx, gR, (i) => {
+}), yx = "cosh", yR = ["typed"], bR = /* @__PURE__ */ ve(yx, yR, (i) => {
   var s = i.typed;
   return s(yx, {
-    number: eD,
+    number: nD,
     "Complex | BigNumber": (f) => f.cosh()
   });
-}), bx = "cot", vR = ["typed", "BigNumber"], yR = /* @__PURE__ */ ve(bx, vR, (i) => {
+}), bx = "cot", wR = ["typed", "BigNumber"], xR = /* @__PURE__ */ ve(bx, wR, (i) => {
   var s = i.typed, f = i.BigNumber, c = eu({
     typed: s
   });
@@ -15228,14 +15240,14 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
     Complex: (m) => m.cot(),
     BigNumber: (m) => new f(1).div(m.tan())
   }, c);
-}), wx = "coth", bR = ["typed", "BigNumber"], wR = /* @__PURE__ */ ve(wx, bR, (i) => {
+}), wx = "coth", SR = ["typed", "BigNumber"], AR = /* @__PURE__ */ ve(wx, SR, (i) => {
   var s = i.typed, f = i.BigNumber;
   return s(wx, {
     number: lN,
     Complex: (c) => c.coth(),
     BigNumber: (c) => new f(1).div(c.tanh())
   });
-}), xx = "csc", xR = ["typed", "BigNumber"], SR = /* @__PURE__ */ ve(xx, xR, (i) => {
+}), xx = "csc", NR = ["typed", "BigNumber"], CR = /* @__PURE__ */ ve(xx, NR, (i) => {
   var s = i.typed, f = i.BigNumber, c = eu({
     typed: s
   });
@@ -15244,14 +15256,14 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
     Complex: (m) => m.csc(),
     BigNumber: (m) => new f(1).div(m.sin())
   }, c);
-}), Sx = "csch", AR = ["typed", "BigNumber"], NR = /* @__PURE__ */ ve(Sx, AR, (i) => {
+}), Sx = "csch", ER = ["typed", "BigNumber"], MR = /* @__PURE__ */ ve(Sx, ER, (i) => {
   var s = i.typed, f = i.BigNumber;
   return s(Sx, {
     number: fN,
     Complex: (c) => c.csch(),
     BigNumber: (c) => new f(1).div(c.sinh())
   });
-}), Ax = "sec", CR = ["typed", "BigNumber"], ER = /* @__PURE__ */ ve(Ax, CR, (i) => {
+}), Ax = "sec", IR = ["typed", "BigNumber"], DR = /* @__PURE__ */ ve(Ax, IR, (i) => {
   var s = i.typed, f = i.BigNumber, c = eu({
     typed: s
   });
@@ -15260,14 +15272,14 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
     Complex: (m) => m.sec(),
     BigNumber: (m) => new f(1).div(m.cos())
   }, c);
-}), Nx = "sech", MR = ["typed", "BigNumber"], IR = /* @__PURE__ */ ve(Nx, MR, (i) => {
+}), Nx = "sech", LR = ["typed", "BigNumber"], FR = /* @__PURE__ */ ve(Nx, LR, (i) => {
   var s = i.typed, f = i.BigNumber;
   return s(Nx, {
     number: pN,
     Complex: (c) => c.sech(),
     BigNumber: (c) => new f(1).div(c.cosh())
   });
-}), Cx = "sin", DR = ["typed"], LR = /* @__PURE__ */ ve(Cx, DR, (i) => {
+}), Cx = "sin", PR = ["typed"], TR = /* @__PURE__ */ ve(Cx, PR, (i) => {
   var s = i.typed, f = eu({
     typed: s
   });
@@ -15275,13 +15287,13 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
     number: Math.sin,
     "Complex | BigNumber": (c) => c.sin()
   }, f);
-}), Ex = "sinh", FR = ["typed"], PR = /* @__PURE__ */ ve(Ex, FR, (i) => {
+}), Ex = "sinh", OR = ["typed"], BR = /* @__PURE__ */ ve(Ex, OR, (i) => {
   var s = i.typed;
   return s(Ex, {
     number: dN,
     "Complex | BigNumber": (f) => f.sinh()
   });
-}), Mx = "tan", TR = ["typed"], OR = /* @__PURE__ */ ve(Mx, TR, (i) => {
+}), Mx = "tan", RR = ["typed"], qR = /* @__PURE__ */ ve(Mx, RR, (i) => {
   var s = i.typed, f = eu({
     typed: s
   });
@@ -15289,13 +15301,13 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
     number: Math.tan,
     "Complex | BigNumber": (c) => c.tan()
   }, f);
-}), BR = "tanh", RR = ["typed"], qR = /* @__PURE__ */ ve(BR, RR, (i) => {
+}), kR = "tanh", UR = ["typed"], $R = /* @__PURE__ */ ve(kR, UR, (i) => {
   var s = i.typed;
   return s("tanh", {
-    number: rD,
+    number: aD,
     "Complex | BigNumber": (f) => f.tanh()
   });
-}), Ix = "setCartesian", kR = ["typed", "size", "subset", "compareNatural", "Index", "DenseMatrix"], UR = /* @__PURE__ */ ve(Ix, kR, (i) => {
+}), Ix = "setCartesian", zR = ["typed", "size", "subset", "compareNatural", "Index", "DenseMatrix"], VR = /* @__PURE__ */ ve(Ix, zR, (i) => {
   var s = i.typed, f = i.size, c = i.subset, m = i.compareNatural, p = i.Index, g = i.DenseMatrix;
   return s(Ix, {
     "Array | Matrix, Array | Matrix": function(b, v) {
@@ -15310,7 +15322,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       return Array.isArray(b) && Array.isArray(v) ? w : new g(w);
     }
   });
-}), Dx = "setDifference", $R = ["typed", "size", "subset", "compareNatural", "Index", "DenseMatrix"], zR = /* @__PURE__ */ ve(Dx, $R, (i) => {
+}), Dx = "setDifference", _R = ["typed", "size", "subset", "compareNatural", "Index", "DenseMatrix"], ZR = /* @__PURE__ */ ve(Dx, _R, (i) => {
   var s = i.typed, f = i.size, c = i.subset, m = i.compareNatural, p = i.Index, g = i.DenseMatrix;
   return s(Dx, {
     "Array | Matrix, Array | Matrix": function(b, v) {
@@ -15335,7 +15347,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       return Array.isArray(b) && Array.isArray(v) ? xf(w) : new g(xf(w));
     }
   });
-}), Lx = "setDistinct", VR = ["typed", "size", "subset", "compareNatural", "Index", "DenseMatrix"], _R = /* @__PURE__ */ ve(Lx, VR, (i) => {
+}), Lx = "setDistinct", HR = ["typed", "size", "subset", "compareNatural", "Index", "DenseMatrix"], WR = /* @__PURE__ */ ve(Lx, HR, (i) => {
   var s = i.typed, f = i.size, c = i.subset, m = i.compareNatural, p = i.Index, g = i.DenseMatrix;
   return s(Lx, {
     "Array | Matrix": function(b) {
@@ -15351,7 +15363,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       return Array.isArray(b) ? v : new g(v);
     }
   });
-}), Fx = "setIntersect", ZR = ["typed", "size", "subset", "compareNatural", "Index", "DenseMatrix"], HR = /* @__PURE__ */ ve(Fx, ZR, (i) => {
+}), Fx = "setIntersect", GR = ["typed", "size", "subset", "compareNatural", "Index", "DenseMatrix"], XR = /* @__PURE__ */ ve(Fx, GR, (i) => {
   var s = i.typed, f = i.size, c = i.subset, m = i.compareNatural, p = i.Index, g = i.DenseMatrix;
   return s(Fx, {
     "Array | Matrix, Array | Matrix": function(b, v) {
@@ -15371,7 +15383,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       return Array.isArray(b) && Array.isArray(v) ? xf(w) : new g(xf(w));
     }
   });
-}), Px = "setIsSubset", WR = ["typed", "size", "subset", "compareNatural", "Index"], GR = /* @__PURE__ */ ve(Px, WR, (i) => {
+}), Px = "setIsSubset", KR = ["typed", "size", "subset", "compareNatural", "Index"], jR = /* @__PURE__ */ ve(Px, KR, (i) => {
   var s = i.typed, f = i.size, c = i.subset, m = i.compareNatural, p = i.Index;
   return s(Px, {
     "Array | Matrix, Array | Matrix": function(h, b) {
@@ -15392,7 +15404,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       return !0;
     }
   });
-}), Tx = "setMultiplicity", XR = ["typed", "size", "subset", "compareNatural", "Index"], KR = /* @__PURE__ */ ve(Tx, XR, (i) => {
+}), Tx = "setMultiplicity", JR = ["typed", "size", "subset", "compareNatural", "Index"], YR = /* @__PURE__ */ ve(Tx, JR, (i) => {
   var s = i.typed, f = i.size, c = i.subset, m = i.compareNatural, p = i.Index;
   return s(Tx, {
     "number | BigNumber | Fraction | Complex, Array | Matrix": function(h, b) {
@@ -15403,7 +15415,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       return w;
     }
   });
-}), Ox = "setPowerset", jR = ["typed", "size", "subset", "compareNatural", "Index"], JR = /* @__PURE__ */ ve(Ox, jR, (i) => {
+}), Ox = "setPowerset", QR = ["typed", "size", "subset", "compareNatural", "Index"], e5 = /* @__PURE__ */ ve(Ox, QR, (i) => {
   var s = i.typed, f = i.size, c = i.subset, m = i.compareNatural, p = i.Index;
   return s(Ox, {
     "Array | Matrix": function(v) {
@@ -15425,7 +15437,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
         b[S].length > b[S + 1].length && (v = b[S], b[S] = b[S + 1], b[S + 1] = v);
     return b;
   }
-}), Bx = "setSize", YR = ["typed", "compareNatural"], QR = /* @__PURE__ */ ve(Bx, YR, (i) => {
+}), Bx = "setSize", t5 = ["typed", "compareNatural"], r5 = /* @__PURE__ */ ve(Bx, t5, (i) => {
   var s = i.typed, f = i.compareNatural;
   return s(Bx, {
     "Array | Matrix": function(m) {
@@ -15439,7 +15451,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       return h;
     }
   });
-}), Rx = "setSymDifference", e5 = ["typed", "size", "concat", "subset", "setDifference", "Index"], t5 = /* @__PURE__ */ ve(Rx, e5, (i) => {
+}), Rx = "setSymDifference", n5 = ["typed", "size", "concat", "subset", "setDifference", "Index"], i5 = /* @__PURE__ */ ve(Rx, n5, (i) => {
   var s = i.typed, f = i.size, c = i.concat, m = i.subset, p = i.setDifference, g = i.Index;
   return s(Rx, {
     "Array | Matrix, Array | Matrix": function(b, v) {
@@ -15451,7 +15463,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       return c(p(w, S), p(S, w));
     }
   });
-}), qx = "setUnion", r5 = ["typed", "size", "concat", "subset", "setIntersect", "setSymDifference", "Index"], n5 = /* @__PURE__ */ ve(qx, r5, (i) => {
+}), qx = "setUnion", a5 = ["typed", "size", "concat", "subset", "setIntersect", "setSymDifference", "Index"], o5 = /* @__PURE__ */ ve(qx, a5, (i) => {
   var s = i.typed, f = i.size, c = i.concat, m = i.subset, p = i.setIntersect, g = i.setSymDifference, h = i.Index;
   return s(qx, {
     "Array | Matrix, Array | Matrix": function(v, w) {
@@ -15463,7 +15475,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       return c(g(S, C), p(S, C));
     }
   });
-}), kx = "add", i5 = ["typed", "matrix", "addScalar", "DenseMatrix"], a5 = /* @__PURE__ */ ve(kx, i5, (i) => {
+}), kx = "add", s5 = ["typed", "matrix", "addScalar", "DenseMatrix"], u5 = /* @__PURE__ */ ve(kx, s5, (i) => {
   var s = i.typed, f = i.matrix, c = i.addScalar, m = i.DenseMatrix, p = Ys({
     typed: s
   }), g = AN({
@@ -15488,7 +15500,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
     SS: g,
     Ss: h
   }));
-}), Ux = "hypot", o5 = ["typed", "abs", "addScalar", "divideScalar", "multiplyScalar", "sqrt", "smaller", "isPositive"], s5 = /* @__PURE__ */ ve(Ux, o5, (i) => {
+}), Ux = "hypot", l5 = ["typed", "abs", "addScalar", "divideScalar", "multiplyScalar", "sqrt", "smaller", "isPositive"], c5 = /* @__PURE__ */ ve(Ux, l5, (i) => {
   var s = i.typed, f = i.abs, c = i.addScalar, m = i.divideScalar, p = i.multiplyScalar, g = i.sqrt, h = i.smaller, b = i.isPositive;
   return s(Ux, {
     "... number | BigNumber": v,
@@ -15504,7 +15516,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
     }
     return p(C, g(S));
   }
-}), $x = "norm", u5 = ["typed", "abs", "add", "pow", "conj", "sqrt", "multiply", "isZero", "larger", "smaller", "matrix", "ctranspose", "eigs"], l5 = /* @__PURE__ */ ve($x, u5, (i) => {
+}), $x = "norm", f5 = ["typed", "abs", "add", "pow", "conj", "sqrt", "multiply", "isZero", "larger", "smaller", "matrix", "ctranspose", "eigs"], m5 = /* @__PURE__ */ ve($x, f5, (i) => {
   var s = i.typed, f = i.abs, c = i.add, m = i.pow, p = i.conj, g = i.sqrt, h = i.multiply, b = i.isZero, v = i.larger, w = i.smaller, S = i.matrix, C = i.ctranspose, E = i.eigs;
   return s($x, {
     number: Math.abs,
@@ -15610,7 +15622,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       throw new RangeError("Invalid matrix dimensions");
     }
   }
-}), zx = "dot", c5 = ["typed", "addScalar", "multiplyScalar", "conj", "size"], f5 = /* @__PURE__ */ ve(zx, c5, (i) => {
+}), zx = "dot", p5 = ["typed", "addScalar", "multiplyScalar", "conj", "size"], d5 = /* @__PURE__ */ ve(zx, p5, (i) => {
   var s = i.typed, f = i.addScalar, c = i.multiplyScalar, m = i.conj, p = i.size;
   return s(zx, {
     "Array | DenseMatrix, Array | DenseMatrix": h,
@@ -15677,7 +15689,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
     }
     return B;
   }
-}), m5 = "trace", p5 = ["typed", "matrix", "add"], d5 = /* @__PURE__ */ ve(m5, p5, (i) => {
+}), g5 = "trace", h5 = ["typed", "matrix", "add"], v5 = /* @__PURE__ */ ve(g5, h5, (i) => {
   var s = i.typed, f = i.matrix, c = i.add;
   return s("trace", {
     Array: function(h) {
@@ -15726,7 +15738,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
     }
     throw new RangeError("Matrix must be square (size: " + lr(w) + ")");
   }
-}), Vx = "index", g5 = ["typed", "Index"], h5 = /* @__PURE__ */ ve(Vx, g5, (i) => {
+}), Vx = "index", y5 = ["typed", "Index"], b5 = /* @__PURE__ */ ve(Vx, y5, (i) => {
   var s = i.typed, f = i.Index;
   return s(Vx, {
     "...number | string | BigNumber | Range | Array | Matrix": function(m) {
@@ -15738,7 +15750,7 @@ var LB = "Unit", FB = ["?on", "config", "addScalar", "subtractScalar", "multiply
       return f.apply(g, p), g;
     }
   });
-}), ZN = /* @__PURE__ */ new Set(["end"]), v5 = "Node", y5 = ["mathWithTransform"], b5 = /* @__PURE__ */ ve(v5, y5, (i) => {
+}), ZN = /* @__PURE__ */ new Set(["end"]), w5 = "Node", x5 = ["mathWithTransform"], S5 = /* @__PURE__ */ ve(w5, x5, (i) => {
   var s = i.mathWithTransform;
   function f(m) {
     for (var p of [...ZN])
@@ -16064,7 +16076,7 @@ function HN(i) {
     }
   };
 }
-var $c = "AccessorNode", w5 = ["subset", "Node"], x5 = /* @__PURE__ */ ve($c, w5, (i) => {
+var $c = "AccessorNode", A5 = ["subset", "Node"], N5 = /* @__PURE__ */ ve($c, A5, (i) => {
   var s = i.subset, f = i.Node, c = HN({
     subset: s
   });
@@ -16222,7 +16234,7 @@ var $c = "AccessorNode", w5 = ["subset", "Node"], x5 = /* @__PURE__ */ ve($c, w5
 }, {
   isClass: !0,
   isNode: !0
-}), zc = "ArrayNode", S5 = ["Node"], A5 = /* @__PURE__ */ ve(zc, S5, (i) => {
+}), zc = "ArrayNode", C5 = ["Node"], E5 = /* @__PURE__ */ ve(zc, C5, (i) => {
   var s = i.Node;
   class f extends s {
     /**
@@ -16364,7 +16376,7 @@ var $c = "AccessorNode", w5 = ["subset", "Node"], x5 = /* @__PURE__ */ ve($c, w5
   isClass: !0,
   isNode: !0
 });
-function N5(i) {
+function M5(i) {
   var s = i.subset, f = i.matrix;
   return function(m, p, g) {
     try {
@@ -16661,22 +16673,22 @@ function $d(i, s, f) {
   }
   return null;
 }
-function C5(i) {
+function I5(i) {
   var s = "OperatorNode:" + i;
   for (var f of Ui)
     if (s in f)
       return f[s].op;
   return null;
 }
-var _c = "AssignmentNode", E5 = [
+var _c = "AssignmentNode", D5 = [
   "subset",
   "?matrix",
   // FIXME: should not be needed at all, should be handled by subset
   "Node"
-], M5 = /* @__PURE__ */ ve(_c, E5, (i) => {
+], L5 = /* @__PURE__ */ ve(_c, D5, (i) => {
   var s = i.subset, f = i.matrix, c = i.Node, m = HN({
     subset: s
-  }), p = N5({
+  }), p = M5({
     subset: s,
     matrix: f
   });
@@ -16869,7 +16881,7 @@ var _c = "AssignmentNode", E5 = [
 }, {
   isClass: !0,
   isNode: !0
-}), Zc = "BlockNode", I5 = ["ResultSet", "Node"], D5 = /* @__PURE__ */ ve(Zc, I5, (i) => {
+}), Zc = "BlockNode", F5 = ["ResultSet", "Node"], P5 = /* @__PURE__ */ ve(Zc, F5, (i) => {
   var s = i.ResultSet, f = i.Node;
   class c extends f {
     /**
@@ -17026,7 +17038,7 @@ var _c = "AssignmentNode", E5 = [
 }, {
   isClass: !0,
   isNode: !0
-}), Hc = "ConditionalNode", L5 = ["Node"], F5 = /* @__PURE__ */ ve(Hc, L5, (i) => {
+}), Hc = "ConditionalNode", T5 = ["Node"], O5 = /* @__PURE__ */ ve(Hc, T5, (i) => {
   var s = i.Node;
   function f(m) {
     if (typeof m == "number" || typeof m == "boolean" || typeof m == "string")
@@ -17179,7 +17191,7 @@ var _c = "AssignmentNode", E5 = [
   isClass: !0,
   isNode: !0
 }), zd, _x;
-function P5() {
+function B5() {
   if (_x) return zd;
   _x = 1;
   var i = Object.assign || function(m) {
@@ -17221,8 +17233,8 @@ function P5() {
     return S;
   }, zd;
 }
-var T5 = P5();
-const O5 = /* @__PURE__ */ gl(T5);
+var R5 = B5();
+const q5 = /* @__PURE__ */ gl(R5);
 var mg = {
   // GREEK LETTERS
   Alpha: "A",
@@ -17682,18 +17694,18 @@ var mg = {
     1: "\\left(${args[0]}\\right)",
     2: "\\left(\\left(${args[0]}\\right)${args[1]}\\right)"
   }
-}, B5 = "\\mathrm{${name}}\\left(${args}\\right)", Hx = {
+}, k5 = "\\mathrm{${name}}\\left(${args}\\right)", Hx = {
   deg: "^\\circ"
 };
 function pg(i) {
-  return O5(i, {
+  return q5(i, {
     preserveFormatting: !0
   });
 }
 function WN(i, s) {
   return s = typeof s > "u" ? !1 : s, s ? Nt(Hx, i) ? Hx[i] : "\\mathrm{" + pg(i) + "}" : Nt(mg, i) ? mg[i] : pg(i);
 }
-var Wc = "ConstantNode", R5 = ["Node", "isBounded"], q5 = /* @__PURE__ */ ve(Wc, R5, (i) => {
+var Wc = "ConstantNode", U5 = ["Node", "isBounded"], $5 = /* @__PURE__ */ ve(Wc, U5, (i) => {
   var s = i.Node, f = i.isBounded;
   class c extends s {
     /**
@@ -17841,7 +17853,7 @@ var Wc = "ConstantNode", R5 = ["Node", "isBounded"], q5 = /* @__PURE__ */ ve(Wc,
 }, {
   isClass: !0,
   isNode: !0
-}), Gc = "FunctionAssignmentNode", k5 = ["typed", "Node"], U5 = /* @__PURE__ */ ve(Gc, k5, (i) => {
+}), Gc = "FunctionAssignmentNode", z5 = ["typed", "Node"], V5 = /* @__PURE__ */ ve(Gc, z5, (i) => {
   var s = i.typed, f = i.Node;
   function c(p, g, h) {
     var b = Or(p, g, h), v = Or(p.expr, g, h);
@@ -18009,7 +18021,7 @@ var Wc = "ConstantNode", R5 = ["Node", "isBounded"], q5 = /* @__PURE__ */ ve(Wc,
 }, {
   isClass: !0,
   isNode: !0
-}), Xc = "IndexNode", $5 = ["Node", "size"], z5 = /* @__PURE__ */ ve(Xc, $5, (i) => {
+}), Xc = "IndexNode", _5 = ["Node", "size"], Z5 = /* @__PURE__ */ ve(Xc, _5, (i) => {
   var s = i.Node, f = i.size;
   class c extends s {
     /**
@@ -18171,7 +18183,7 @@ var Wc = "ConstantNode", R5 = ["Node", "isBounded"], q5 = /* @__PURE__ */ ve(Wc,
 }, {
   isClass: !0,
   isNode: !0
-}), Kc = "ObjectNode", V5 = ["Node"], _5 = /* @__PURE__ */ ve(Kc, V5, (i) => {
+}), Kc = "ObjectNode", H5 = ["Node"], W5 = /* @__PURE__ */ ve(Kc, H5, (i) => {
   var s = i.Node;
   class f extends s {
     /**
@@ -18315,7 +18327,7 @@ var Wc = "ConstantNode", R5 = ["Node", "isBounded"], q5 = /* @__PURE__ */ ve(Wc,
 function rl(i, s) {
   return new kS(i, new qf(s), new Set(Object.keys(s)));
 }
-var jc = "OperatorNode", Z5 = ["Node"], H5 = /* @__PURE__ */ ve(jc, Z5, (i) => {
+var jc = "OperatorNode", G5 = ["Node"], X5 = /* @__PURE__ */ ve(jc, G5, (i) => {
   var s = i.Node;
   function f(p, g) {
     var h = p;
@@ -18631,7 +18643,7 @@ var jc = "OperatorNode", Z5 = ["Node"], H5 = /* @__PURE__ */ ve(jc, Z5, (i) => {
 }, {
   isClass: !0,
   isNode: !0
-}), Jc = "ParenthesisNode", W5 = ["Node"], G5 = /* @__PURE__ */ ve(Jc, W5, (i) => {
+}), Jc = "ParenthesisNode", K5 = ["Node"], j5 = /* @__PURE__ */ ve(Jc, K5, (i) => {
   var s = i.Node;
   class f extends s {
     /**
@@ -18752,7 +18764,7 @@ var jc = "OperatorNode", Z5 = ["Node"], H5 = /* @__PURE__ */ ve(jc, Z5, (i) => {
 }, {
   isClass: !0,
   isNode: !0
-}), Yc = "RangeNode", X5 = ["Node"], K5 = /* @__PURE__ */ ve(Yc, X5, (i) => {
+}), Yc = "RangeNode", J5 = ["Node"], Y5 = /* @__PURE__ */ ve(Yc, J5, (i) => {
   var s = i.Node;
   function f(m, p, g) {
     var h = Or(m, p, g), b = {}, v = Or(m.start, p, g);
@@ -18914,7 +18926,7 @@ var jc = "OperatorNode", Z5 = ["Node"], H5 = /* @__PURE__ */ ve(jc, Z5, (i) => {
 }, {
   isClass: !0,
   isNode: !0
-}), Qc = "RelationalNode", j5 = ["Node"], J5 = /* @__PURE__ */ ve(Qc, j5, (i) => {
+}), Qc = "RelationalNode", Q5 = ["Node"], e8 = /* @__PURE__ */ ve(Qc, Q5, (i) => {
   var s = i.Node, f = {
     equal: "==",
     unequal: "!=",
@@ -19064,7 +19076,7 @@ var jc = "OperatorNode", Z5 = ["Node"], H5 = /* @__PURE__ */ ve(jc, Z5, (i) => {
 }, {
   isClass: !0,
   isNode: !0
-}), Y5 = "SymbolNode", Q5 = ["math", "?Unit", "Node"], e8 = /* @__PURE__ */ ve(Y5, Q5, (i) => {
+}), t8 = "SymbolNode", r8 = ["math", "?Unit", "Node"], n8 = /* @__PURE__ */ ve(t8, r8, (i) => {
   var s = i.math, f = i.Unit, c = i.Node;
   function m(g) {
     return f ? f.isValuelessUnit(g) : !1;
@@ -19201,7 +19213,7 @@ var jc = "OperatorNode", Z5 = ["Node"], H5 = /* @__PURE__ */ ve(jc, Z5, (i) => {
 }, {
   isClass: !0,
   isNode: !0
-}), ef = "FunctionNode", t8 = ["math", "Node", "SymbolNode"], r8 = /* @__PURE__ */ ve(ef, t8, (i) => {
+}), ef = "FunctionNode", i8 = ["math", "Node", "SymbolNode"], a8 = /* @__PURE__ */ ve(ef, i8, (i) => {
   var s, f = i.math, c = i.Node, m = i.SymbolNode, p = (b) => lr(b, {
     truncate: 78
   });
@@ -19362,7 +19374,7 @@ var jc = "OperatorNode", Z5 = ["Node"], H5 = /* @__PURE__ */ ve(jc, Z5, (i) => {
         return function(_, X, j) {
           var ae = T(_, X, j);
           if (!(C && (ae == null || ae[U] === void 0))) {
-            var le = LI(ae, U);
+            var le = TI(ae, U);
             if (le != null && le.rawArgs)
               return le(F, v, rl(_, X));
             var he = S.map((de) => de(_, X, j));
@@ -19515,7 +19527,7 @@ var jc = "OperatorNode", Z5 = ["Node"], H5 = /* @__PURE__ */ ve(jc, Z5, (i) => {
               break;
           }
       }
-      return typeof C < "u" ? C : g(B5, this, v);
+      return typeof C < "u" ? C : g(k5, this, v);
     }
     /**
      * Get identifier.
@@ -19533,7 +19545,7 @@ var jc = "OperatorNode", Z5 = ["Node"], H5 = /* @__PURE__ */ ve(jc, Z5, (i) => {
 }, {
   isClass: !0,
   isNode: !0
-}), Wx = "parse", n8 = ["typed", "numeric", "config", "AccessorNode", "ArrayNode", "AssignmentNode", "BlockNode", "ConditionalNode", "ConstantNode", "FunctionAssignmentNode", "FunctionNode", "IndexNode", "ObjectNode", "OperatorNode", "ParenthesisNode", "RangeNode", "RelationalNode", "SymbolNode"], i8 = /* @__PURE__ */ ve(Wx, n8, (i) => {
+}), Wx = "parse", o8 = ["typed", "numeric", "config", "AccessorNode", "ArrayNode", "AssignmentNode", "BlockNode", "ConditionalNode", "ConstantNode", "FunctionAssignmentNode", "FunctionNode", "IndexNode", "ObjectNode", "OperatorNode", "ParenthesisNode", "RangeNode", "RelationalNode", "SymbolNode"], s8 = /* @__PURE__ */ ve(Wx, o8, (i) => {
   var s = i.typed, f = i.numeric, c = i.config, m = i.AccessorNode, p = i.ArrayNode, g = i.AssignmentNode, h = i.BlockNode, b = i.ConditionalNode, v = i.ConstantNode, w = i.FunctionAssignmentNode, S = i.FunctionNode, C = i.IndexNode, E = i.ObjectNode, I = i.OperatorNode, B = i.ParenthesisNode, $ = i.RangeNode, R = i.RelationalNode, P = i.SymbolNode, T = s(Wx, {
     string: function(Me) {
       return ze(Me, {});
@@ -20180,7 +20192,7 @@ var jc = "OperatorNode", Z5 = ["Node"], H5 = /* @__PURE__ */ ve(jc, Z5, (i) => {
     to: "Node",
     convert: T
   }), T;
-}), Gx = "compile", a8 = ["typed", "parse"], o8 = /* @__PURE__ */ ve(Gx, a8, (i) => {
+}), Gx = "compile", u8 = ["typed", "parse"], l8 = /* @__PURE__ */ ve(Gx, u8, (i) => {
   var s = i.typed, f = i.parse;
   return s(Gx, {
     string: function(m) {
@@ -20192,7 +20204,7 @@ var jc = "OperatorNode", Z5 = ["Node"], H5 = /* @__PURE__ */ ve(jc, Z5, (i) => {
       });
     }
   });
-}), Xx = "evaluate", s8 = ["typed", "parse"], u8 = /* @__PURE__ */ ve(Xx, s8, (i) => {
+}), Xx = "evaluate", c8 = ["typed", "parse"], f8 = /* @__PURE__ */ ve(Xx, c8, (i) => {
   var s = i.typed, f = i.parse;
   return s(Xx, {
     string: function(m) {
@@ -20214,7 +20226,7 @@ var jc = "OperatorNode", Z5 = ["Node"], H5 = /* @__PURE__ */ ve(jc, Z5, (i) => {
       });
     }
   });
-}), l8 = "Parser", c8 = ["evaluate", "parse"], f8 = /* @__PURE__ */ ve(l8, c8, (i) => {
+}), m8 = "Parser", p8 = ["evaluate", "parse"], d8 = /* @__PURE__ */ ve(m8, p8, (i) => {
   var s = i.evaluate, f = i.parse;
   function c() {
     if (!(this instanceof c))
@@ -20230,7 +20242,7 @@ var jc = "OperatorNode", Z5 = ["Node"], H5 = /* @__PURE__ */ ve(jc, Z5, (i) => {
     if (this.scope.has(p))
       return this.scope.get(p);
   }, c.prototype.getAll = function() {
-    return TI(this.scope);
+    return RI(this.scope);
   }, c.prototype.getAllAsMap = function() {
     return this.scope;
   };
@@ -20261,7 +20273,7 @@ var jc = "OperatorNode", Z5 = ["Node"], H5 = /* @__PURE__ */ ve(jc, Z5, (i) => {
     for (var g of this.scope) {
       var h = Ko(g, 2), b = h[0], v = h[1];
       if (bg(v)) {
-        if (!m8(v))
+        if (!g8(v))
           throw new Error("Cannot serialize external function ".concat(b));
         p.functions[b] = "".concat(v.syntax, " = ").concat(v.expr);
       } else
@@ -20283,17 +20295,17 @@ var jc = "OperatorNode", Z5 = ["Node"], H5 = /* @__PURE__ */ ve(jc, Z5, (i) => {
 }, {
   isClass: !0
 });
-function m8(i) {
+function g8(i) {
   return typeof i == "function" && typeof i.syntax == "string" && typeof i.expr == "string";
 }
-var Kx = "parser", p8 = ["typed", "Parser"], d8 = /* @__PURE__ */ ve(Kx, p8, (i) => {
+var Kx = "parser", h8 = ["typed", "Parser"], v8 = /* @__PURE__ */ ve(Kx, h8, (i) => {
   var s = i.typed, f = i.Parser;
   return s(Kx, {
     "": function() {
       return new f();
     }
   });
-}), jx = "lup", g8 = ["typed", "matrix", "abs", "addScalar", "divideScalar", "multiplyScalar", "subtractScalar", "larger", "isZero", "unaryMinus", "DenseMatrix", "SparseMatrix", "Spa"], h8 = /* @__PURE__ */ ve(jx, g8, (i) => {
+}), jx = "lup", y8 = ["typed", "matrix", "abs", "addScalar", "divideScalar", "multiplyScalar", "subtractScalar", "larger", "isZero", "unaryMinus", "DenseMatrix", "SparseMatrix", "Spa"], b8 = /* @__PURE__ */ ve(jx, y8, (i) => {
   var s = i.typed, f = i.matrix, c = i.abs, m = i.addScalar, p = i.divideScalar, g = i.multiplyScalar, h = i.subtractScalar, b = i.larger, v = i.isZero, w = i.unaryMinus, S = i.DenseMatrix, C = i.SparseMatrix, E = i.Spa;
   return s(jx, {
     DenseMatrix: function(R) {
@@ -20415,7 +20427,7 @@ P: ` + this.p;
       }
     };
   }
-}), Jx = "qr", v8 = ["typed", "matrix", "zeros", "identity", "isZero", "sign", "sqrt", "conj", "unaryMinus", "addScalar", "divideScalar", "multiplyScalar", "subtractScalar", "complex"], y8 = /* @__PURE__ */ ve(Jx, v8, (i) => {
+}), Jx = "qr", w8 = ["typed", "matrix", "zeros", "identity", "isZero", "sign", "sqrt", "conj", "unaryMinus", "addScalar", "divideScalar", "multiplyScalar", "subtractScalar", "complex"], x8 = /* @__PURE__ */ ve(Jx, w8, (i) => {
   var s = i.typed, f = i.matrix, c = i.zeros, m = i.identity, p = i.isZero, g = i.sign, h = i.sqrt, b = i.conj, v = i.unaryMinus, w = i.addScalar, S = i.divideScalar, C = i.multiplyScalar, E = i.subtractScalar, I = i.complex;
   return Fn(s(Jx, {
     DenseMatrix: function(T) {
@@ -20481,7 +20493,7 @@ R: ` + this.R.toString();
     throw new Error("qr not implemented for sparse matrices yet");
   }
 });
-function b8(i, s, f, c) {
+function S8(i, s, f, c) {
   i._values;
   for (var m = i._index, p = i._ptr, g = i._size, h = i._datatype, b = g[0], v = g[1], w = null, S = [], C = [], E = 0, I = 0; I < v; I++) {
     C[I] = E;
@@ -20506,7 +20518,7 @@ function GN(i, s, f, c, m, p, g) {
   }
   return s;
 }
-function w8(i, s) {
+function A8(i, s) {
   if (!i)
     return null;
   var f = 0, c, m = [], p = [], g = 0, h = s, b = 2 * s;
@@ -20518,7 +20530,7 @@ function w8(i, s) {
     i[c] === -1 && (f = GN(c, f, p, g, h, m, b));
   return m;
 }
-function x8(i, s) {
+function N8(i, s) {
   if (!i)
     return null;
   var f = i._index, c = i._ptr, m = i._size, p = m[0], g = m[1], h = [], b = [], v = 0, w = g, S, C;
@@ -20535,7 +20547,7 @@ function x8(i, s) {
   }
   return h;
 }
-function S8(i, s, f) {
+function C8(i, s, f) {
   for (var c = i._values, m = i._index, p = i._ptr, g = i._size, h = g[1], b = 0, v = 0; v < h; v++) {
     var w = p[v];
     for (p[v] = b; w < p[v + 1]; w++)
@@ -20546,7 +20558,7 @@ function S8(i, s, f) {
 function eo(i) {
   return -i - 2;
 }
-var A8 = "csAmd", N8 = ["add", "multiply", "transpose"], C8 = /* @__PURE__ */ ve(A8, N8, (i) => {
+var E8 = "csAmd", M8 = ["add", "multiply", "transpose"], I8 = /* @__PURE__ */ ve(E8, M8, (i) => {
   var s = i.add, f = i.multiply, c = i.transpose;
   return function(w, S) {
     if (!S || w <= 0 || w > 3)
@@ -20554,7 +20566,7 @@ var A8 = "csAmd", N8 = ["add", "multiply", "transpose"], C8 = /* @__PURE__ */ ve
     var C = S._size, E = C[0], I = C[1], B = 0, $ = Math.max(16, 10 * Math.sqrt(I));
     $ = Math.min(I - 2, $);
     var R = m(w, S, E, I, $);
-    S8(R, b, null);
+    C8(R, b, null);
     for (var P = R._index, T = R._ptr, U = T[I], F = [], O = [], Z = 0, H = I + 1, V = 2 * (I + 1), _ = 3 * (I + 1), X = 4 * (I + 1), j = 5 * (I + 1), ae = 6 * (I + 1), le = 7 * (I + 1), he = F, de = p(I, T, O, Z, _, he, V, le, H, ae, X, j), ce = g(I, T, O, j, X, ae, $, H, _, he, V), be = 0, Se, Le, ze, qe, se, Pe, we, Ge, Te, Ke, ye, Ee, $e, Ue, Ve, We; ce < I; ) {
       for (ze = -1; be < I && (ze = O[_ + be]) === -1; be++) ;
       O[V + ze] !== -1 && (he[O[V + ze]] = -1), O[_ + be] = O[V + ze];
@@ -20669,7 +20681,7 @@ var A8 = "csAmd", N8 = ["add", "multiply", "transpose"], C8 = /* @__PURE__ */ ve
     return v !== w;
   }
 });
-function E8(i, s, f, c, m, p, g) {
+function D8(i, s, f, c, m, p, g) {
   var h, b, v = 0, w;
   if (i <= s || f[c + s] <= f[m + i])
     return -1;
@@ -20687,7 +20699,7 @@ function E8(i, s, f, c, m, p, g) {
     q: w
   };
 }
-var M8 = "csCounts", I8 = ["transpose"], D8 = /* @__PURE__ */ ve(M8, I8, (i) => {
+var L8 = "csCounts", F8 = ["transpose"], P8 = /* @__PURE__ */ ve(L8, F8, (i) => {
   var s = i.transpose;
   return function(f, c, m, p) {
     if (!f || !c || !m)
@@ -20714,7 +20726,7 @@ var M8 = "csCounts", I8 = ["transpose"], D8 = /* @__PURE__ */ ve(M8, I8, (i) => 
       for (w = m[S], c[w] !== -1 && H[c[w]]--, C = p ? R[O + S] : w; C !== -1; C = p ? R[Z + C] : -1)
         for (E = X[C]; E < X[C + 1]; E++) {
           v = _[E];
-          var j = E8(v, w, R, F, T, U, P);
+          var j = D8(v, w, R, F, T, U, P);
           j.jleaf >= 1 && H[w]++, j.jleaf === 2 && H[j.q]--;
         }
       c[w] !== -1 && (R[P + w] = c[w]);
@@ -20723,12 +20735,12 @@ var M8 = "csCounts", I8 = ["transpose"], D8 = /* @__PURE__ */ ve(M8, I8, (i) => 
       c[w] !== -1 && (H[c[w]] += H[w]);
     return H;
   };
-}), L8 = "csSqr", F8 = ["add", "multiply", "transpose"], P8 = /* @__PURE__ */ ve(L8, F8, (i) => {
-  var s = i.add, f = i.multiply, c = i.transpose, m = C8({
+}), T8 = "csSqr", O8 = ["add", "multiply", "transpose"], B8 = /* @__PURE__ */ ve(T8, O8, (i) => {
+  var s = i.add, f = i.multiply, c = i.transpose, m = I8({
     add: s,
     multiply: f,
     transpose: c
-  }), p = D8({
+  }), p = P8({
     transpose: c
   });
   return function(b, v, w) {
@@ -20736,9 +20748,9 @@ var M8 = "csCounts", I8 = ["transpose"], D8 = /* @__PURE__ */ ve(M8, I8, (i) => 
     if (B.q = m(b, v), b && !B.q)
       return null;
     if (w) {
-      var $ = b ? b8(v, null, B.q) : v;
-      B.parent = x8($);
-      var R = w8(B.parent, E);
+      var $ = b ? S8(v, null, B.q) : v;
+      B.parent = N8($);
+      var R = A8(B.parent, E);
       if (B.cp = p($, B.parent, R, 1), $ && B.parent && B.cp && g($, B))
         for (B.unz = 0, I = 0; I < E; I++)
           B.unz += B.cp[I];
@@ -20779,7 +20791,7 @@ function XN(i, s) {
 function Yx(i) {
   return i < 0 ? eo(i) : i;
 }
-function T8(i, s, f, c, m) {
+function R8(i, s, f, c, m) {
   var p = s._index, g = s._ptr, h = s._size, b = h[1], v, w, S, C = 0;
   for (c[0] = i; C >= 0; ) {
     i = c[C];
@@ -20795,20 +20807,20 @@ function T8(i, s, f, c, m) {
   }
   return f;
 }
-function O8(i, s, f, c, m) {
+function q8(i, s, f, c, m) {
   var p = i._ptr, g = i._size, h = s._index, b = s._ptr, v = g[1], w, S, C, E = v;
   for (S = b[f], C = b[f + 1], w = S; w < C; w++) {
     var I = h[w];
-    dg(p, I) || (E = T8(I, i, E, c, m));
+    dg(p, I) || (E = R8(I, i, E, c, m));
   }
   for (w = E; w < v; w++)
     XN(p, c[w]);
   return E;
 }
-var B8 = "csSpsolve", R8 = ["divideScalar", "multiply", "subtract"], q8 = /* @__PURE__ */ ve(B8, R8, (i) => {
+var k8 = "csSpsolve", U8 = ["divideScalar", "multiply", "subtract"], $8 = /* @__PURE__ */ ve(k8, U8, (i) => {
   var s = i.divideScalar, f = i.multiply, c = i.subtract;
   return function(p, g, h, b, v, w, S) {
-    var C = p._values, E = p._index, I = p._ptr, B = p._size, $ = B[1], R = g._values, P = g._index, T = g._ptr, U, F, O, Z, H = O8(p, g, h, b, w);
+    var C = p._values, E = p._index, I = p._ptr, B = p._size, $ = B[1], R = g._values, P = g._index, T = g._ptr, U, F, O, Z, H = q8(p, g, h, b, w);
     for (U = H; U < $; U++)
       v[b[U]] = 0;
     for (F = T[h], O = T[h + 1], U = F; U < O; U++)
@@ -20823,8 +20835,8 @@ var B8 = "csSpsolve", R8 = ["divideScalar", "multiply", "subtract"], q8 = /* @__
     }
     return H;
   };
-}), k8 = "csLu", U8 = ["abs", "divideScalar", "multiply", "subtract", "larger", "largerEq", "SparseMatrix"], $8 = /* @__PURE__ */ ve(k8, U8, (i) => {
-  var s = i.abs, f = i.divideScalar, c = i.multiply, m = i.subtract, p = i.larger, g = i.largerEq, h = i.SparseMatrix, b = q8({
+}), z8 = "csLu", V8 = ["abs", "divideScalar", "multiply", "subtract", "larger", "largerEq", "SparseMatrix"], _8 = /* @__PURE__ */ ve(z8, V8, (i) => {
+  var s = i.abs, f = i.divideScalar, c = i.multiply, m = i.subtract, p = i.larger, g = i.largerEq, h = i.SparseMatrix, b = $8({
     divideScalar: f,
     multiply: c,
     subtract: m
@@ -20872,12 +20884,12 @@ var B8 = "csSpsolve", R8 = ["divideScalar", "multiply", "subtract"], q8 = /* @__
       pinv: _
     };
   };
-}), Qx = "slu", z8 = ["typed", "abs", "add", "multiply", "transpose", "divideScalar", "subtract", "larger", "largerEq", "SparseMatrix"], V8 = /* @__PURE__ */ ve(Qx, z8, (i) => {
-  var s = i.typed, f = i.abs, c = i.add, m = i.multiply, p = i.transpose, g = i.divideScalar, h = i.subtract, b = i.larger, v = i.largerEq, w = i.SparseMatrix, S = P8({
+}), Qx = "slu", Z8 = ["typed", "abs", "add", "multiply", "transpose", "divideScalar", "subtract", "larger", "largerEq", "SparseMatrix"], H8 = /* @__PURE__ */ ve(Qx, Z8, (i) => {
+  var s = i.typed, f = i.abs, c = i.add, m = i.multiply, p = i.transpose, g = i.divideScalar, h = i.subtract, b = i.larger, v = i.largerEq, w = i.SparseMatrix, S = B8({
     add: c,
     multiply: m,
     transpose: p
-  }), C = $8({
+  }), C = _8({
     abs: f,
     divideScalar: g,
     multiply: m,
@@ -20919,7 +20931,7 @@ function e2(i, s) {
       m[f] = s[f];
   return m;
 }
-var t2 = "lusolve", _8 = ["typed", "matrix", "lup", "slu", "usolve", "lsolve", "DenseMatrix"], Z8 = /* @__PURE__ */ ve(t2, _8, (i) => {
+var t2 = "lusolve", W8 = ["typed", "matrix", "lup", "slu", "usolve", "lsolve", "DenseMatrix"], G8 = /* @__PURE__ */ ve(t2, W8, (i) => {
   var s = i.typed, f = i.matrix, c = i.lup, m = i.slu, p = i.usolve, g = i.lsolve, h = i.DenseMatrix, b = dl({
     DenseMatrix: h
   });
@@ -20957,7 +20969,7 @@ var t2 = "lusolve", _8 = ["typed", "matrix", "lup", "slu", "usolve", "lsolve", "
     var $ = g(S, B), R = p(C, $);
     return I && (R._data = e2(I, R._data)), R;
   }
-}), r2 = "polynomialRoot", H8 = ["typed", "isZero", "equalScalar", "add", "subtract", "multiply", "divide", "sqrt", "unaryMinus", "cbrt", "typeOf", "im", "re"], W8 = /* @__PURE__ */ ve(r2, H8, (i) => {
+}), r2 = "polynomialRoot", X8 = ["typed", "isZero", "equalScalar", "add", "subtract", "multiply", "divide", "sqrt", "unaryMinus", "cbrt", "typeOf", "im", "re"], K8 = /* @__PURE__ */ ve(r2, X8, (i) => {
   var s = i.typed, f = i.isZero, c = i.equalScalar, m = i.add, p = i.subtract, g = i.multiply, h = i.divide, b = i.sqrt, v = i.unaryMinus, w = i.cbrt, S = i.typeOf, C = i.im, E = i.re;
   return s(r2, {
     "number|Complex, ...number|Complex": (I, B) => {
@@ -20996,7 +21008,7 @@ var t2 = "lusolve", _8 = ["typed", "matrix", "lup", "slu", "usolve", "lsolve", "
       }
     }
   });
-}), G8 = "Help", X8 = ["evaluate"], K8 = /* @__PURE__ */ ve(G8, X8, (i) => {
+}), j8 = "Help", J8 = ["evaluate"], Y8 = /* @__PURE__ */ ve(j8, J8, (i) => {
   var s = i.evaluate;
   function f(c) {
     if (!(this instanceof f))
@@ -21060,7 +21072,7 @@ var t2 = "lusolve", _8 = ["typed", "matrix", "lup", "slu", "usolve", "lsolve", "
   }, f.prototype.valueOf = f.prototype.toString, f;
 }, {
   isClass: !0
-}), j8 = "Chain", J8 = ["?on", "math", "typed"], Y8 = /* @__PURE__ */ ve(j8, J8, (i) => {
+}), Q8 = "Chain", e6 = ["?on", "math", "typed"], t6 = /* @__PURE__ */ ve(Q8, e6, (i) => {
   var s = i.on, f = i.math, c = i.typed;
   function m(v) {
     if (!(this instanceof m))
@@ -21139,70 +21151,70 @@ var t2 = "lusolve", _8 = ["typed", "matrix", "lup", "slu", "usolve", "lsolve", "
   description: "Euler's number, the base of the natural logarithm. Approximately equal to 2.71828",
   examples: ["e", "e ^ 2", "exp(2)", "log(e)"],
   seealso: ["exp"]
-}, Q8 = {
+}, r6 = {
   name: "false",
   category: "Constants",
   syntax: ["false"],
   description: "Boolean value false",
   examples: ["false"],
   seealso: ["true"]
-}, e6 = {
+}, n6 = {
   name: "i",
   category: "Constants",
   syntax: ["i"],
   description: "Imaginary unit, defined as i*i=-1. A complex number is described as a + b*i, where a is the real part, and b is the imaginary part.",
   examples: ["i", "i * i", "sqrt(-1)"],
   seealso: []
-}, t6 = {
+}, i6 = {
   name: "Infinity",
   category: "Constants",
   syntax: ["Infinity"],
   description: "Infinity, a number which is larger than the maximum number that can be handled by a floating point number.",
   examples: ["Infinity", "1 / 0"],
   seealso: []
-}, r6 = {
+}, a6 = {
   name: "LN10",
   category: "Constants",
   syntax: ["LN10"],
   description: "Returns the natural logarithm of 10, approximately equal to 2.302",
   examples: ["LN10", "log(10)"],
   seealso: []
-}, n6 = {
+}, o6 = {
   name: "LN2",
   category: "Constants",
   syntax: ["LN2"],
   description: "Returns the natural logarithm of 2, approximately equal to 0.693",
   examples: ["LN2", "log(2)"],
   seealso: []
-}, i6 = {
+}, s6 = {
   name: "LOG10E",
   category: "Constants",
   syntax: ["LOG10E"],
   description: "Returns the base-10 logarithm of E, approximately equal to 0.434",
   examples: ["LOG10E", "log(e, 10)"],
   seealso: []
-}, a6 = {
+}, u6 = {
   name: "LOG2E",
   category: "Constants",
   syntax: ["LOG2E"],
   description: "Returns the base-2 logarithm of E, approximately equal to 1.442",
   examples: ["LOG2E", "log(e, 2)"],
   seealso: []
-}, o6 = {
+}, l6 = {
   name: "NaN",
   category: "Constants",
   syntax: ["NaN"],
   description: "Not a number",
   examples: ["NaN", "0 / 0"],
   seealso: []
-}, s6 = {
+}, c6 = {
   name: "null",
   category: "Constants",
   syntax: ["null"],
   description: "Value null",
   examples: ["null"],
   seealso: ["true", "false"]
-}, u6 = {
+}, f6 = {
   name: "phi",
   category: "Constants",
   syntax: ["phi"],
@@ -21216,217 +21228,217 @@ var t2 = "lusolve", _8 = ["typed", "matrix", "lup", "slu", "usolve", "lsolve", "
   description: "The number pi is a mathematical constant that is the ratio of a circle's circumference to its diameter, and is approximately equal to 3.14159",
   examples: ["pi", "sin(pi/2)"],
   seealso: ["tau"]
-}, l6 = {
+}, m6 = {
   name: "SQRT1_2",
   category: "Constants",
   syntax: ["SQRT1_2"],
   description: "Returns the square root of 1/2, approximately equal to 0.707",
   examples: ["SQRT1_2", "sqrt(1/2)"],
   seealso: []
-}, c6 = {
+}, p6 = {
   name: "SQRT2",
   category: "Constants",
   syntax: ["SQRT2"],
   description: "Returns the square root of 2, approximately equal to 1.414",
   examples: ["SQRT2", "sqrt(2)"],
   seealso: []
-}, f6 = {
+}, d6 = {
   name: "tau",
   category: "Constants",
   syntax: ["tau"],
   description: "Tau is the ratio constant of a circle's circumference to radius, equal to 2 * pi, approximately 6.2832.",
   examples: ["tau", "2 * pi"],
   seealso: ["pi"]
-}, m6 = {
+}, g6 = {
   name: "true",
   category: "Constants",
   syntax: ["true"],
   description: "Boolean value true",
   examples: ["true"],
   seealso: ["false"]
-}, p6 = {
+}, h6 = {
   name: "version",
   category: "Constants",
   syntax: ["version"],
   description: "A string with the version number of math.js",
   examples: ["version"],
   seealso: []
-}, d6 = {
+}, v6 = {
   name: "bignumber",
   category: "Construction",
   syntax: ["bignumber(x)"],
   description: "Create a big number from a number or string.",
   examples: ["0.1 + 0.2", "bignumber(0.1) + bignumber(0.2)", 'bignumber("7.2")', 'bignumber("7.2e500")', "bignumber([0.1, 0.2, 0.3])"],
   seealso: ["boolean", "bigint", "complex", "fraction", "index", "matrix", "string", "unit"]
-}, g6 = {
+}, y6 = {
   name: "bigint",
   category: "Construction",
   syntax: ["bigint(x)"],
   description: "Create a bigint, an integer with an arbitrary number of digits, from a number or string.",
   examples: ["123123123123123123 # a large number will lose digits", 'bigint("123123123123123123")', 'bignumber(["1", "3", "5"])'],
   seealso: ["boolean", "bignumber", "number", "complex", "fraction", "index", "matrix", "string", "unit"]
-}, h6 = {
+}, b6 = {
   name: "boolean",
   category: "Construction",
   syntax: ["x", "boolean(x)"],
   description: "Convert a string or number into a boolean.",
   examples: ["boolean(0)", "boolean(1)", "boolean(3)", 'boolean("true")', 'boolean("false")', "boolean([1, 0, 1, 1])"],
   seealso: ["bignumber", "complex", "index", "matrix", "number", "string", "unit"]
-}, v6 = {
+}, w6 = {
   name: "complex",
   category: "Construction",
   syntax: ["complex()", "complex(re, im)", "complex(string)"],
   description: "Create a complex number.",
   examples: ["complex()", "complex(2, 3)", 'complex("7 - 2i")'],
   seealso: ["bignumber", "boolean", "index", "matrix", "number", "string", "unit"]
-}, y6 = {
+}, x6 = {
   name: "createUnit",
   category: "Construction",
   syntax: ["createUnit(definitions)", "createUnit(name, definition)"],
   description: "Create a user-defined unit and register it with the Unit type.",
   examples: ['createUnit("foo")', 'createUnit("knot", {definition: "0.514444444 m/s", aliases: ["knots", "kt", "kts"]})', 'createUnit("mph", "1 mile/hour")'],
   seealso: ["unit", "splitUnit"]
-}, b6 = {
+}, S6 = {
   name: "fraction",
   category: "Construction",
   syntax: ["fraction(num)", "fraction(matrix)", "fraction(num,den)", "fraction({n: num, d: den})"],
   description: "Create a fraction from a number or from integer numerator and denominator.",
   examples: ["fraction(0.125)", "fraction(1, 3) + fraction(2, 5)", "fraction({n: 333, d: 53})", "fraction([sqrt(9), sqrt(10), sqrt(11)])"],
   seealso: ["bignumber", "boolean", "complex", "index", "matrix", "string", "unit"]
-}, w6 = {
+}, A6 = {
   name: "index",
   category: "Construction",
   syntax: ["[start]", "[start:end]", "[start:step:end]", "[start1, start 2, ...]", "[start1:end1, start2:end2, ...]", "[start1:step1:end1, start2:step2:end2, ...]"],
   description: "Create an index to get or replace a subset of a matrix",
   examples: ["A = [1, 2, 3; 4, 5, 6]", "A[1, :]", "A[1, 2] = 50", "A[1:2, 1:2] = 1", "B = [1, 2, 3]", "B[B>1 and B<3]"],
   seealso: ["bignumber", "boolean", "complex", "matrix", "number", "range", "string", "unit"]
-}, x6 = {
+}, N6 = {
   name: "matrix",
   category: "Construction",
   syntax: ["[]", "[a1, b1, ...; a2, b2, ...]", "matrix()", 'matrix("dense")', "matrix([...])"],
   description: "Create a matrix.",
   examples: ["[]", "[1, 2, 3]", "[1, 2, 3; 4, 5, 6]", "matrix()", "matrix([3, 4])", 'matrix([3, 4; 5, 6], "sparse")', 'matrix([3, 4; 5, 6], "sparse", "number")'],
   seealso: ["bignumber", "boolean", "complex", "index", "number", "string", "unit", "sparse"]
-}, S6 = {
+}, C6 = {
   name: "number",
   category: "Construction",
   syntax: ["x", "number(x)", "number(unit, valuelessUnit)"],
   description: "Create a number or convert a string or boolean into a number.",
   examples: ["2", "2e3", "4.05", "number(2)", 'number("7.2")', "number(true)", "number([true, false, true, true])", 'number(unit("52cm"), "m")'],
   seealso: ["bignumber", "bigint", "boolean", "complex", "fraction", "index", "matrix", "string", "unit"]
-}, A6 = {
+}, E6 = {
   name: "sparse",
   category: "Construction",
   syntax: ["sparse()", "sparse([a1, b1, ...; a1, b2, ...])", 'sparse([a1, b1, ...; a1, b2, ...], "number")'],
   description: "Create a sparse matrix.",
   examples: ["sparse()", "sparse([3, 4; 5, 6])", 'sparse([3, 0; 5, 0], "number")'],
   seealso: ["bignumber", "boolean", "complex", "index", "number", "string", "unit", "matrix"]
-}, N6 = {
+}, M6 = {
   name: "splitUnit",
   category: "Construction",
   syntax: ["splitUnit(unit: Unit, parts: Unit[])"],
   description: "Split a unit in an array of units whose sum is equal to the original unit.",
   examples: ['splitUnit(1 m, ["feet", "inch"])'],
   seealso: ["unit", "createUnit"]
-}, C6 = {
+}, I6 = {
   name: "string",
   category: "Construction",
   syntax: ['"text"', "string(x)"],
   description: "Create a string or convert a value to a string",
   examples: ['"Hello World!"', "string(4.2)", "string(3 + 2i)"],
   seealso: ["bignumber", "boolean", "complex", "index", "matrix", "number", "unit"]
-}, E6 = {
+}, D6 = {
   name: "unit",
   category: "Construction",
   syntax: ["value unit", "unit(value, unit)", "unit(string)"],
   description: "Create a unit.",
   examples: ["5.5 mm", "3 inch", 'unit(7.1, "kilogram")', 'unit("23 deg")'],
   seealso: ["bignumber", "boolean", "complex", "index", "matrix", "number", "string"]
-}, M6 = {
+}, L6 = {
   name: "config",
   category: "Core",
   syntax: ["config()", "config(options)"],
   description: "Get configuration or change configuration.",
   examples: ["config()", "1/3 + 1/4", 'config({number: "Fraction"})', "1/3 + 1/4"],
   seealso: []
-}, I6 = {
+}, F6 = {
   name: "import",
   category: "Core",
   syntax: ["import(functions)", "import(functions, options)"],
   description: "Import functions or constants from an object.",
   examples: ["import({myFn: f(x)=x^2, myConstant: 32 })", "myFn(2)", "myConstant"],
   seealso: []
-}, D6 = {
+}, P6 = {
   name: "typed",
   category: "Core",
   syntax: ["typed(signatures)", "typed(name, signatures)"],
   description: "Create a typed function.",
   examples: ['double = typed({ "number": f(x)=x+x, "string": f(x)=concat(x,x) })', "double(2)", 'double("hello")'],
   seealso: []
-}, L6 = {
+}, T6 = {
   name: "derivative",
   category: "Algebra",
   syntax: ["derivative(expr, variable)", "derivative(expr, variable, {simplify: boolean})"],
   description: "Takes the derivative of an expression expressed in parser Nodes. The derivative will be taken over the supplied variable in the second parameter. If there are multiple variables in the expression, it will return a partial derivative.",
   examples: ['derivative("2x^3", "x")', 'derivative("2x^3", "x", {simplify: false})', 'derivative("2x^2 + 3x + 4", "x")', 'derivative("sin(2x)", "x")', 'f = parse("x^2 + x")', 'x = parse("x")', "df = derivative(f, x)", "df.evaluate({x: 3})"],
   seealso: ["simplify", "parse", "evaluate"]
-}, F6 = {
+}, O6 = {
   name: "leafCount",
   category: "Algebra",
   syntax: ["leafCount(expr)"],
   description: "Computes the number of leaves in the parse tree of the given expression",
   examples: ['leafCount("e^(i*pi)-1")', 'leafCount(parse("{a: 22/7, b: 10^(1/2)}"))'],
   seealso: ["simplify"]
-}, P6 = {
+}, B6 = {
   name: "lsolve",
   category: "Algebra",
   syntax: ["x=lsolve(L, b)"],
   description: "Finds one solution of the linear system L * x = b where L is an [n x n] lower triangular matrix and b is a [n] column vector.",
   examples: ["a = [-2, 3; 2, 1]", "b = [11, 9]", "x = lsolve(a, b)"],
   seealso: ["lsolveAll", "lup", "lusolve", "usolve", "matrix", "sparse"]
-}, T6 = {
+}, R6 = {
   name: "lsolveAll",
   category: "Algebra",
   syntax: ["x=lsolveAll(L, b)"],
   description: "Finds all solutions of the linear system L * x = b where L is an [n x n] lower triangular matrix and b is a [n] column vector.",
   examples: ["a = [-2, 3; 2, 1]", "b = [11, 9]", "x = lsolve(a, b)"],
   seealso: ["lsolve", "lup", "lusolve", "usolve", "matrix", "sparse"]
-}, O6 = {
+}, q6 = {
   name: "lup",
   category: "Algebra",
   syntax: ["lup(m)"],
   description: "Calculate the Matrix LU decomposition with partial pivoting. Matrix A is decomposed in three matrices (L, U, P) where P * A = L * U",
   examples: ["lup([[2, 1], [1, 4]])", "lup(matrix([[2, 1], [1, 4]]))", "lup(sparse([[2, 1], [1, 4]]))"],
   seealso: ["lusolve", "lsolve", "usolve", "matrix", "sparse", "slu", "qr"]
-}, B6 = {
+}, k6 = {
   name: "lusolve",
   category: "Algebra",
   syntax: ["x=lusolve(A, b)", "x=lusolve(lu, b)"],
   description: "Solves the linear system A * x = b where A is an [n x n] matrix and b is a [n] column vector.",
   examples: ["a = [-2, 3; 2, 1]", "b = [11, 9]", "x = lusolve(a, b)"],
   seealso: ["lup", "slu", "lsolve", "usolve", "matrix", "sparse"]
-}, R6 = {
+}, U6 = {
   name: "polynomialRoot",
   category: "Algebra",
   syntax: ["x=polynomialRoot(-6, 3)", "x=polynomialRoot(4, -4, 1)", "x=polynomialRoot(-8, 12, -6, 1)"],
   description: "Finds the roots of a univariate polynomial given by its coefficients starting from constant, linear, and so on, increasing in degree.",
   examples: ["a = polynomialRoot(-6, 11, -6, 1)"],
   seealso: ["cbrt", "sqrt"]
-}, q6 = {
+}, $6 = {
   name: "qr",
   category: "Algebra",
   syntax: ["qr(A)"],
   description: "Calculates the Matrix QR decomposition. Matrix `A` is decomposed in two matrices (`Q`, `R`) where `Q` is an orthogonal matrix and `R` is an upper triangular matrix.",
   examples: ["qr([[1, -1,  4], [1,  4, -2], [1,  4,  2], [1,  -1, 0]])"],
   seealso: ["lup", "slu", "matrix"]
-}, k6 = {
+}, z6 = {
   name: "rationalize",
   category: "Algebra",
   syntax: ["rationalize(expr)", "rationalize(expr, scope)", "rationalize(expr, scope, detailed)"],
   description: "Transform a rationalizable expression in a rational fraction. If rational fraction is one variable polynomial then converts the numerator and denominator in canonical form, with decreasing exponents, returning the coefficients of numerator.",
   examples: ['rationalize("2x/y - y/(x+1)")', 'rationalize("2x/y - y/(x+1)", true)'],
   seealso: ["simplify"]
-}, U6 = {
+}, V6 = {
   name: "resolve",
   category: "Algebra",
   syntax: ["resolve(node, scope)"],
@@ -21434,538 +21446,538 @@ var t2 = "lusolve", _8 = ["typed", "matrix", "lup", "slu", "usolve", "lsolve", "
   examples: ['resolve(parse("1 + x"), { x: 7 })', 'resolve(parse("size(text)"), { text: "Hello World" })', 'resolve(parse("x + y"), { x: parse("3z") })', 'resolve(parse("3x"), { x: parse("y+z"), z: parse("w^y") })'],
   seealso: ["simplify", "evaluate"],
   mayThrow: ["ReferenceError"]
-}, $6 = {
+}, _6 = {
   name: "simplify",
   category: "Algebra",
   syntax: ["simplify(expr)", "simplify(expr, rules)"],
   description: "Simplify an expression tree.",
   examples: ['simplify("3 + 2 / 4")', 'simplify("2x + x")', 'f = parse("x * (x + 2 + x)")', "simplified = simplify(f)", "simplified.evaluate({x: 2})"],
   seealso: ["simplifyCore", "derivative", "evaluate", "parse", "rationalize", "resolve"]
-}, z6 = {
+}, Z6 = {
   name: "simplifyConstant",
   category: "Algebra",
   syntax: ["simplifyConstant(expr)", "simplifyConstant(expr, options)"],
   description: "Replace constant subexpressions of node with their values.",
   examples: ['simplifyConstant("(3-3)*x")', 'simplifyConstant(parse("z-cos(tau/8)"))'],
   seealso: ["simplify", "simplifyCore", "evaluate"]
-}, V6 = {
+}, H6 = {
   name: "simplifyCore",
   category: "Algebra",
   syntax: ["simplifyCore(node)"],
   description: "Perform simple one-pass simplifications on an expression tree.",
   examples: ['simplifyCore(parse("0*x"))', 'simplifyCore(parse("(x+0)*2"))'],
   seealso: ["simplify", "simplifyConstant", "evaluate"]
-}, _6 = {
+}, W6 = {
   name: "slu",
   category: "Algebra",
   syntax: ["slu(A, order, threshold)"],
   description: "Calculate the Matrix LU decomposition with full pivoting. Matrix A is decomposed in two matrices (L, U) and two permutation vectors (pinv, q) where P * A * Q = L * U",
   examples: ["slu(sparse([4.5, 0, 3.2, 0; 3.1, 2.9, 0, 0.9; 0, 1.7, 3, 0; 3.5, 0.4, 0, 1]), 1, 0.001)"],
   seealso: ["lusolve", "lsolve", "usolve", "matrix", "sparse", "lup", "qr"]
-}, Z6 = {
+}, G6 = {
   name: "symbolicEqual",
   category: "Algebra",
   syntax: ["symbolicEqual(expr1, expr2)", "symbolicEqual(expr1, expr2, options)"],
   description: "Returns true if the difference of the expressions simplifies to 0",
   examples: ['symbolicEqual("x*y","y*x")', 'symbolicEqual("abs(x^2)", "x^2")', 'symbolicEqual("abs(x)", "x", {context: {abs: {trivial: true}}})'],
   seealso: ["simplify", "evaluate"]
-}, H6 = {
+}, X6 = {
   name: "usolve",
   category: "Algebra",
   syntax: ["x=usolve(U, b)"],
   description: "Finds one solution of the linear system U * x = b where U is an [n x n] upper triangular matrix and b is a [n] column vector.",
   examples: ["x=usolve(sparse([1, 1, 1, 1; 0, 1, 1, 1; 0, 0, 1, 1; 0, 0, 0, 1]), [1; 2; 3; 4])"],
   seealso: ["usolveAll", "lup", "lusolve", "lsolve", "matrix", "sparse"]
-}, W6 = {
+}, K6 = {
   name: "usolveAll",
   category: "Algebra",
   syntax: ["x=usolve(U, b)"],
   description: "Finds all solutions of the linear system U * x = b where U is an [n x n] upper triangular matrix and b is a [n] column vector.",
   examples: ["x=usolve(sparse([1, 1, 1, 1; 0, 1, 1, 1; 0, 0, 1, 1; 0, 0, 0, 1]), [1; 2; 3; 4])"],
   seealso: ["usolve", "lup", "lusolve", "lsolve", "matrix", "sparse"]
-}, G6 = {
+}, j6 = {
   name: "abs",
   category: "Arithmetic",
   syntax: ["abs(x)"],
   description: "Compute the absolute value.",
   examples: ["abs(3.5)", "abs(-4.2)"],
   seealso: ["sign"]
-}, X6 = {
+}, J6 = {
   name: "add",
   category: "Operators",
   syntax: ["x + y", "add(x, y)"],
   description: "Add two values.",
   examples: ["a = 2.1 + 3.6", "a - 3.6", "3 + 2i", "3 cm + 2 inch", '"2.3" + "4"'],
   seealso: ["subtract"]
-}, K6 = {
+}, Y6 = {
   name: "cbrt",
   category: "Arithmetic",
   syntax: ["cbrt(x)", "cbrt(x, allRoots)"],
   description: "Compute the cubic root value. If x = y * y * y, then y is the cubic root of x. When `x` is a number or complex number, an optional second argument `allRoots` can be provided to return all three cubic roots. If not provided, the principal root is returned",
   examples: ["cbrt(64)", "cube(4)", "cbrt(-8)", "cbrt(2 + 3i)", "cbrt(8i)", "cbrt(8i, true)", "cbrt(27 m^3)"],
   seealso: ["square", "sqrt", "cube", "multiply"]
-}, j6 = {
+}, Q6 = {
   name: "ceil",
   category: "Arithmetic",
   syntax: ["ceil(x)", "ceil(x, n)", "ceil(unit, valuelessUnit)", "ceil(unit, n, valuelessUnit)"],
   description: "Round a value towards plus infinity. If x is complex, both real and imaginary part are rounded towards plus infinity.",
   examples: ["ceil(3.2)", "ceil(3.8)", "ceil(-4.2)", "ceil(3.241cm, cm)", "ceil(3.241cm, 2, cm)"],
   seealso: ["floor", "fix", "round"]
-}, J6 = {
+}, eq = {
   name: "cube",
   category: "Arithmetic",
   syntax: ["cube(x)"],
   description: "Compute the cube of a value. The cube of x is x * x * x.",
   examples: ["cube(2)", "2^3", "2 * 2 * 2"],
   seealso: ["multiply", "square", "pow"]
-}, Y6 = {
+}, tq = {
   name: "divide",
   category: "Operators",
   syntax: ["x / y", "divide(x, y)"],
   description: "Divide two values.",
   examples: ["a = 2 / 3", "a * 3", "4.5 / 2", "3 + 4 / 2", "(3 + 4) / 2", "18 km / 4.5"],
   seealso: ["multiply"]
-}, Q6 = {
+}, rq = {
   name: "dotDivide",
   category: "Operators",
   syntax: ["x ./ y", "dotDivide(x, y)"],
   description: "Divide two values element wise.",
   examples: ["a = [1, 2, 3; 4, 5, 6]", "b = [2, 1, 1; 3, 2, 5]", "a ./ b"],
   seealso: ["multiply", "dotMultiply", "divide"]
-}, eq = {
+}, nq = {
   name: "dotMultiply",
   category: "Operators",
   syntax: ["x .* y", "dotMultiply(x, y)"],
   description: "Multiply two values element wise.",
   examples: ["a = [1, 2, 3; 4, 5, 6]", "b = [2, 1, 1; 3, 2, 5]", "a .* b"],
   seealso: ["multiply", "divide", "dotDivide"]
-}, tq = {
+}, iq = {
   name: "dotPow",
   category: "Operators",
   syntax: ["x .^ y", "dotPow(x, y)"],
   description: "Calculates the power of x to y element wise.",
   examples: ["a = [1, 2, 3; 4, 5, 6]", "a .^ 2"],
   seealso: ["pow"]
-}, rq = {
+}, aq = {
   name: "exp",
   category: "Arithmetic",
   syntax: ["exp(x)"],
   description: "Calculate the exponent of a value.",
   examples: ["exp(1.3)", "e ^ 1.3", "log(exp(1.3))", "x = 2.4", "(exp(i*x) == cos(x) + i*sin(x))   # Euler's formula"],
   seealso: ["expm", "expm1", "pow", "log"]
-}, nq = {
+}, oq = {
   name: "expm",
   category: "Arithmetic",
   syntax: ["exp(x)"],
   description: "Compute the matrix exponential, expm(A) = e^A. The matrix must be square. Not to be confused with exp(a), which performs element-wise exponentiation.",
   examples: ["expm([[0,2],[0,0]])"],
   seealso: ["exp"]
-}, iq = {
+}, sq = {
   name: "expm1",
   category: "Arithmetic",
   syntax: ["expm1(x)"],
   description: "Calculate the value of subtracting 1 from the exponential value.",
   examples: ["expm1(2)", "pow(e, 2) - 1", "log(expm1(2) + 1)"],
   seealso: ["exp", "pow", "log"]
-}, aq = {
+}, uq = {
   name: "fix",
   category: "Arithmetic",
   syntax: ["fix(x)", "fix(x, n)", "fix(unit, valuelessUnit)", "fix(unit, n, valuelessUnit)"],
   description: "Round a value towards zero. If x is complex, both real and imaginary part are rounded towards zero.",
   examples: ["fix(3.2)", "fix(3.8)", "fix(-4.2)", "fix(-4.8)", "fix(3.241cm, cm)", "fix(3.241cm, 2, cm)"],
   seealso: ["ceil", "floor", "round"]
-}, oq = {
+}, lq = {
   name: "floor",
   category: "Arithmetic",
   syntax: ["floor(x)", "floor(x, n)", "floor(unit, valuelessUnit)", "floor(unit, n, valuelessUnit)"],
   description: "Round a value towards minus infinity.If x is complex, both real and imaginary part are rounded towards minus infinity.",
   examples: ["floor(3.2)", "floor(3.8)", "floor(-4.2)", "floor(3.241cm, cm)", "floor(3.241cm, 2, cm)"],
   seealso: ["ceil", "fix", "round"]
-}, sq = {
+}, cq = {
   name: "gcd",
   category: "Arithmetic",
   syntax: ["gcd(a, b)", "gcd(a, b, c, ...)"],
   description: "Compute the greatest common divisor.",
   examples: ["gcd(8, 12)", "gcd(-4, 6)", "gcd(25, 15, -10)"],
   seealso: ["lcm", "xgcd"]
-}, uq = {
+}, fq = {
   name: "hypot",
   category: "Arithmetic",
   syntax: ["hypot(a, b, c, ...)", "hypot([a, b, c, ...])"],
   description: "Calculate the hypotenuse of a list with values.",
   examples: ["hypot(3, 4)", "sqrt(3^2 + 4^2)", "hypot(-2)", "hypot([3, 4, 5])"],
   seealso: ["abs", "norm"]
-}, lq = {
+}, mq = {
   name: "invmod",
   category: "Arithmetic",
   syntax: ["invmod(a, b)"],
   description: "Calculate the (modular) multiplicative inverse of a modulo b. Solution to the equation ax ≣ 1 (mod b)",
   examples: ["invmod(8, 12)", "invmod(7, 13)", "invmod(15151, 15122)"],
   seealso: ["gcd", "xgcd"]
-}, cq = {
+}, pq = {
   name: "lcm",
   category: "Arithmetic",
   syntax: ["lcm(x, y)"],
   description: "Compute the least common multiple.",
   examples: ["lcm(4, 6)", "lcm(6, 21)", "lcm(6, 21, 5)"],
   seealso: ["gcd"]
-}, fq = {
+}, dq = {
   name: "log",
   category: "Arithmetic",
   syntax: ["log(x)", "log(x, base)"],
   description: "Compute the logarithm of a value. If no base is provided, the natural logarithm of x is calculated. If base if provided, the logarithm is calculated for the specified base. log(x, base) is defined as log(x) / log(base).",
   examples: ["log(3.5)", "a = log(2.4)", "exp(a)", "10 ^ 4", "log(10000, 10)", "log(10000) / log(10)", "b = log(1024, 2)", "2 ^ b"],
   seealso: ["exp", "log1p", "log2", "log10"]
-}, mq = {
+}, gq = {
   name: "log10",
   category: "Arithmetic",
   syntax: ["log10(x)"],
   description: "Compute the 10-base logarithm of a value.",
   examples: ["log10(0.00001)", "log10(10000)", "10 ^ 4", "log(10000) / log(10)", "log(10000, 10)"],
   seealso: ["exp", "log"]
-}, pq = {
+}, hq = {
   name: "log1p",
   category: "Arithmetic",
   syntax: ["log1p(x)", "log1p(x, base)"],
   description: "Calculate the logarithm of a `value+1`",
   examples: ["log1p(2.5)", "exp(log1p(1.4))", "pow(10, 4)", "log1p(9999, 10)", "log1p(9999) / log(10)"],
   seealso: ["exp", "log", "log2", "log10"]
-}, dq = {
+}, vq = {
   name: "log2",
   category: "Arithmetic",
   syntax: ["log2(x)"],
   description: "Calculate the 2-base of a value. This is the same as calculating `log(x, 2)`.",
   examples: ["log2(0.03125)", "log2(16)", "log2(16) / log2(2)", "pow(2, 4)"],
   seealso: ["exp", "log1p", "log", "log10"]
-}, gq = {
+}, yq = {
   name: "mod",
   category: "Operators",
   syntax: ["x % y", "x mod y", "mod(x, y)"],
   description: "Calculates the modulus, the remainder of an integer division.",
   examples: ["7 % 3", "11 % 2", "10 mod 4", "isOdd(x) = x % 2", "isOdd(2)", "isOdd(3)"],
   seealso: ["divide"]
-}, hq = {
+}, bq = {
   name: "multiply",
   category: "Operators",
   syntax: ["x * y", "multiply(x, y)"],
   description: "multiply two values.",
   examples: ["a = 2.1 * 3.4", "a / 3.4", "2 * 3 + 4", "2 * (3 + 4)", "3 * 2.1 km"],
   seealso: ["divide"]
-}, vq = {
+}, wq = {
   name: "norm",
   category: "Arithmetic",
   syntax: ["norm(x)", "norm(x, p)"],
   description: "Calculate the norm of a number, vector or matrix.",
   examples: ["abs(-3.5)", "norm(-3.5)", "norm(3 - 4i)", "norm([1, 2, -3], Infinity)", "norm([1, 2, -3], -Infinity)", "norm([3, 4], 2)", "norm([[1, 2], [3, 4]], 1)", 'norm([[1, 2], [3, 4]], "inf")', 'norm([[1, 2], [3, 4]], "fro")']
-}, yq = {
+}, xq = {
   name: "nthRoot",
   category: "Arithmetic",
   syntax: ["nthRoot(a)", "nthRoot(a, root)"],
   description: 'Calculate the nth root of a value. The principal nth root of a positive real number A, is the positive real solution of the equation "x^root = A".',
   examples: ["4 ^ 3", "nthRoot(64, 3)", "nthRoot(9, 2)", "sqrt(9)"],
   seealso: ["nthRoots", "pow", "sqrt"]
-}, bq = {
+}, Sq = {
   name: "nthRoots",
   category: "Arithmetic",
   syntax: ["nthRoots(A)", "nthRoots(A, root)"],
   description: 'Calculate the nth roots of a value. An nth root of a positive real number A, is a positive real solution of the equation "x^root = A". This function returns an array of complex values.',
   examples: ["nthRoots(1)", "nthRoots(1, 3)"],
   seealso: ["sqrt", "pow", "nthRoot"]
-}, wq = {
+}, Aq = {
   name: "pow",
   category: "Operators",
   syntax: ["x ^ y", "pow(x, y)"],
   description: "Calculates the power of x to y, x^y.",
   examples: ["2^3", "2*2*2", "1 + e ^ (pi * i)", "pow([[1, 2], [4, 3]], 2)", "pow([[1, 2], [4, 3]], -1)"],
   seealso: ["multiply", "nthRoot", "nthRoots", "sqrt"]
-}, xq = {
+}, Nq = {
   name: "round",
   category: "Arithmetic",
   syntax: ["round(x)", "round(x, n)", "round(unit, valuelessUnit)", "round(unit, n, valuelessUnit)"],
   description: "round a value towards the nearest integer.If x is complex, both real and imaginary part are rounded towards the nearest integer. When n is specified, the value is rounded to n decimals.",
   examples: ["round(3.2)", "round(3.8)", "round(-4.2)", "round(-4.8)", "round(pi, 3)", "round(123.45678, 2)", "round(3.241cm, 2, cm)", "round([3.2, 3.8, -4.7])"],
   seealso: ["ceil", "floor", "fix"]
-}, Sq = {
+}, Cq = {
   name: "sign",
   category: "Arithmetic",
   syntax: ["sign(x)"],
   description: "Compute the sign of a value. The sign of a value x is 1 when x>0, -1 when x<0, and 0 when x=0.",
   examples: ["sign(3.5)", "sign(-4.2)", "sign(0)"],
   seealso: ["abs"]
-}, Aq = {
+}, Eq = {
   name: "sqrt",
   category: "Arithmetic",
   syntax: ["sqrt(x)"],
   description: "Compute the square root value. If x = y * y, then y is the square root of x.",
   examples: ["sqrt(25)", "5 * 5", "sqrt(-1)"],
   seealso: ["square", "sqrtm", "multiply", "nthRoot", "nthRoots", "pow"]
-}, Nq = {
+}, Mq = {
   name: "sqrtm",
   category: "Arithmetic",
   syntax: ["sqrtm(x)"],
   description: "Calculate the principal square root of a square matrix. The principal square root matrix `X` of another matrix `A` is such that `X * X = A`.",
   examples: ["sqrtm([[33, 24], [48, 57]])"],
   seealso: ["sqrt", "abs", "square", "multiply"]
-}, Cq = {
+}, Iq = {
   name: "sylvester",
   category: "Algebra",
   syntax: ["sylvester(A,B,C)"],
   description: "Solves the real-valued Sylvester equation AX+XB=C for X",
   examples: ["sylvester([[-1, -2], [1, 1]], [[-2, 1], [-1, 2]], [[-3, 2], [3, 0]])", "A = [[-1, -2], [1, 1]]; B = [[2, -1], [1, -2]]; C = [[-3, 2], [3, 0]]", "sylvester(A, B, C)"],
   seealso: ["schur", "lyap"]
-}, Eq = {
+}, Dq = {
   name: "schur",
   category: "Algebra",
   syntax: ["schur(A)"],
   description: "Performs a real Schur decomposition of the real matrix A = UTU'",
   examples: ["schur([[1, 0], [-4, 3]])", "A = [[1, 0], [-4, 3]]", "schur(A)"],
   seealso: ["lyap", "sylvester"]
-}, Mq = {
+}, Lq = {
   name: "lyap",
   category: "Algebra",
   syntax: ["lyap(A,Q)"],
   description: "Solves the Continuous-time Lyapunov equation AP+PA'+Q=0 for P",
   examples: ["lyap([[-2, 0], [1, -4]], [[3, 1], [1, 3]])", "A = [[-2, 0], [1, -4]]", "Q = [[3, 1], [1, 3]]", "lyap(A,Q)"],
   seealso: ["schur", "sylvester"]
-}, Iq = {
+}, Fq = {
   name: "square",
   category: "Arithmetic",
   syntax: ["square(x)"],
   description: "Compute the square of a value. The square of x is x * x.",
   examples: ["square(3)", "sqrt(9)", "3^2", "3 * 3"],
   seealso: ["multiply", "pow", "sqrt", "cube"]
-}, Dq = {
+}, Pq = {
   name: "subtract",
   category: "Operators",
   syntax: ["x - y", "subtract(x, y)"],
   description: "subtract two values.",
   examples: ["a = 5.3 - 2", "a + 2", "2/3 - 1/6", "2 * 3 - 3", "2.1 km - 500m"],
   seealso: ["add"]
-}, Lq = {
+}, Tq = {
   name: "unaryMinus",
   category: "Operators",
   syntax: ["-x", "unaryMinus(x)"],
   description: "Inverse the sign of a value. Converts booleans and strings to numbers.",
   examples: ["-4.5", "-(-5.6)", '-"22"'],
   seealso: ["add", "subtract", "unaryPlus"]
-}, Fq = {
+}, Oq = {
   name: "unaryPlus",
   category: "Operators",
   syntax: ["+x", "unaryPlus(x)"],
   description: "Converts booleans and strings to numbers.",
   examples: ["+true", '+"2"'],
   seealso: ["add", "subtract", "unaryMinus"]
-}, Pq = {
+}, Bq = {
   name: "xgcd",
   category: "Arithmetic",
   syntax: ["xgcd(a, b)"],
   description: "Calculate the extended greatest common divisor for two values. The result is an array [d, x, y] with 3 entries, where d is the greatest common divisor, and d = x * a + y * b.",
   examples: ["xgcd(8, 12)", "gcd(8, 12)", "xgcd(36163, 21199)"],
   seealso: ["gcd", "lcm"]
-}, Tq = {
+}, Rq = {
   name: "num",
   category: "Fraction",
   syntax: ["num(x)"],
   description: "Get the numerator of a fraction.",
   examples: ["num(fraction(2, 3))", "num(fraction(5, 8))"],
   seealso: ["den", "fraction"]
-}, Oq = {
+}, qq = {
   name: "den",
   category: "Fraction",
   syntax: ["den(x)"],
   description: "Get the denominator of a fraction.",
   examples: ["den(fraction(2, 3))", "den(fraction(5, 8))"],
   seealso: ["num", "fraction"]
-}, Bq = {
+}, kq = {
   name: "bitAnd",
   category: "Bitwise",
   syntax: ["x & y", "bitAnd(x, y)"],
   description: "Bitwise AND operation. Performs the logical AND operation on each pair of the corresponding bits of the two given values by multiplying them. If both bits in the compared position are 1, the bit in the resulting binary representation is 1, otherwise, the result is 0",
   examples: ["5 & 3", "bitAnd(53, 131)", "[1, 12, 31] & 42"],
   seealso: ["bitNot", "bitOr", "bitXor", "leftShift", "rightArithShift", "rightLogShift"]
-}, Rq = {
+}, Uq = {
   name: "bitNot",
   category: "Bitwise",
   syntax: ["~x", "bitNot(x)"],
   description: "Bitwise NOT operation. Performs a logical negation on each bit of the given value. Bits that are 0 become 1, and those that are 1 become 0.",
   examples: ["~1", "~2", "bitNot([2, -3, 4])"],
   seealso: ["bitAnd", "bitOr", "bitXor", "leftShift", "rightArithShift", "rightLogShift"]
-}, qq = {
+}, $q = {
   name: "bitOr",
   category: "Bitwise",
   syntax: ["x | y", "bitOr(x, y)"],
   description: "Bitwise OR operation. Performs the logical inclusive OR operation on each pair of corresponding bits of the two given values. The result in each position is 1 if the first bit is 1 or the second bit is 1 or both bits are 1, otherwise, the result is 0.",
   examples: ["5 | 3", "bitOr([1, 2, 3], 4)"],
   seealso: ["bitAnd", "bitNot", "bitXor", "leftShift", "rightArithShift", "rightLogShift"]
-}, kq = {
+}, zq = {
   name: "bitXor",
   category: "Bitwise",
   syntax: ["bitXor(x, y)"],
   description: "Bitwise XOR operation, exclusive OR. Performs the logical exclusive OR operation on each pair of corresponding bits of the two given values. The result in each position is 1 if only the first bit is 1 or only the second bit is 1, but will be 0 if both are 0 or both are 1.",
   examples: ["bitOr(1, 2)", "bitXor([2, 3, 4], 4)"],
   seealso: ["bitAnd", "bitNot", "bitOr", "leftShift", "rightArithShift", "rightLogShift"]
-}, Uq = {
+}, Vq = {
   name: "leftShift",
   category: "Bitwise",
   syntax: ["x << y", "leftShift(x, y)"],
   description: "Bitwise left logical shift of a value x by y number of bits.",
   examples: ["4 << 1", "8 >> 1"],
   seealso: ["bitAnd", "bitNot", "bitOr", "bitXor", "rightArithShift", "rightLogShift"]
-}, $q = {
+}, _q = {
   name: "rightArithShift",
   category: "Bitwise",
   syntax: ["x >> y", "rightArithShift(x, y)"],
   description: "Bitwise right arithmetic shift of a value x by y number of bits.",
   examples: ["8 >> 1", "4 << 1", "-12 >> 2"],
   seealso: ["bitAnd", "bitNot", "bitOr", "bitXor", "leftShift", "rightLogShift"]
-}, zq = {
+}, Zq = {
   name: "rightLogShift",
   category: "Bitwise",
   syntax: ["x >>> y", "rightLogShift(x, y)"],
   description: "Bitwise right logical shift of a value x by y number of bits.",
   examples: ["8 >>> 1", "4 << 1", "-12 >>> 2"],
   seealso: ["bitAnd", "bitNot", "bitOr", "bitXor", "leftShift", "rightArithShift"]
-}, Vq = {
+}, Hq = {
   name: "bellNumbers",
   category: "Combinatorics",
   syntax: ["bellNumbers(n)"],
   description: "The Bell Numbers count the number of partitions of a set. A partition is a pairwise disjoint subset of S whose union is S. `bellNumbers` only takes integer arguments. The following condition must be enforced: n >= 0.",
   examples: ["bellNumbers(3)", "bellNumbers(8)"],
   seealso: ["stirlingS2"]
-}, _q = {
+}, Wq = {
   name: "catalan",
   category: "Combinatorics",
   syntax: ["catalan(n)"],
   description: "The Catalan Numbers enumerate combinatorial structures of many different types. catalan only takes integer arguments. The following condition must be enforced: n >= 0.",
   examples: ["catalan(3)", "catalan(8)"],
   seealso: ["bellNumbers"]
-}, Zq = {
+}, Gq = {
   name: "composition",
   category: "Combinatorics",
   syntax: ["composition(n, k)"],
   description: "The composition counts of n into k parts. composition only takes integer arguments. The following condition must be enforced: k <= n.",
   examples: ["composition(5, 3)"],
   seealso: ["combinations"]
-}, Hq = {
+}, Xq = {
   name: "stirlingS2",
   category: "Combinatorics",
   syntax: ["stirlingS2(n, k)"],
   description: "The Stirling numbers of the second kind, counts the number of ways to partition a set of n labelled objects into k nonempty unlabelled subsets. `stirlingS2` only takes integer arguments. The following condition must be enforced: k <= n. If n = k or k = 1, then s(n,k) = 1.",
   examples: ["stirlingS2(5, 3)"],
   seealso: ["bellNumbers", "bernoulli"]
-}, Wq = {
+}, Kq = {
   name: "arg",
   category: "Complex",
   syntax: ["arg(x)"],
   description: "Compute the argument of a complex value. If x = a+bi, the argument is computed as atan2(b, a).",
   examples: ["arg(2 + 2i)", "atan2(3, 2)", "arg(2 + 3i)"],
   seealso: ["re", "im", "conj", "abs"]
-}, Gq = {
+}, jq = {
   name: "conj",
   category: "Complex",
   syntax: ["conj(x)"],
   description: "Compute the complex conjugate of a complex value. If x = a+bi, the complex conjugate is a-bi.",
   examples: ["conj(2 + 3i)", "conj(2 - 3i)", "conj(-5.2i)"],
   seealso: ["re", "im", "abs", "arg"]
-}, Xq = {
+}, Jq = {
   name: "im",
   category: "Complex",
   syntax: ["im(x)"],
   description: "Get the imaginary part of a complex number.",
   examples: ["im(2 + 3i)", "re(2 + 3i)", "im(-5.2i)", "im(2.4)"],
   seealso: ["re", "conj", "abs", "arg"]
-}, Kq = {
+}, Yq = {
   name: "re",
   category: "Complex",
   syntax: ["re(x)"],
   description: "Get the real part of a complex number.",
   examples: ["re(2 + 3i)", "im(2 + 3i)", "re(-5.2i)", "re(2.4)"],
   seealso: ["im", "conj", "abs", "arg"]
-}, jq = {
+}, Qq = {
   name: "evaluate",
   category: "Expression",
   syntax: ["evaluate(expression)", "evaluate(expression, scope)", "evaluate([expr1, expr2, expr3, ...])", "evaluate([expr1, expr2, expr3, ...], scope)"],
   description: "Evaluate an expression or an array with expressions.",
   examples: ['evaluate("2 + 3")', 'evaluate("sqrt(16)")', 'evaluate("2 inch to cm")', 'evaluate("sin(x * pi)", { "x": 1/2 })', 'evaluate(["width=2", "height=4","width*height"])'],
   seealso: ["parser", "parse", "compile"]
-}, Jq = {
+}, e7 = {
   name: "parser",
   category: "Expression",
   syntax: ["parser()"],
   description: "Create a parser object that keeps a context of variables and their values, allowing the evaluation of expressions in that context.",
   examples: ["myParser = parser()", 'myParser.evaluate("sqrt(3^2 + 4^2)")', 'myParser.set("x", 3)', 'myParser.evaluate("y = x + 3")', 'myParser.evaluate(["y = x + 3", "y = y + 1"])', 'myParser.get("y")'],
   seealso: ["evaluate", "parse", "compile"]
-}, Yq = {
+}, t7 = {
   name: "parse",
   category: "Expression",
   syntax: ["parse(expr)", "parse(expr, options)", "parse([expr1, expr2, expr3, ...])", "parse([expr1, expr2, expr3, ...], options)"],
   description: "Parse an expression. Returns a node tree, which can be evaluated by invoking node.evaluate() or transformed into a functional object via node.compile().",
   examples: ['node1 = parse("sqrt(3^2 + 4^2)")', "node1.evaluate()", "code1 = node1.compile()", "code1.evaluate()", "scope = {a: 3, b: 4}", 'node2 = parse("a * b")', "node2.evaluate(scope)", "code2 = node2.compile()", "code2.evaluate(scope)"],
   seealso: ["parser", "evaluate", "compile"]
-}, Qq = {
+}, r7 = {
   name: "compile",
   category: "Expression",
   syntax: ["compile(expr) ", "compile([expr1, expr2, expr3, ...])"],
   description: "Parse and compile an expression. Returns a an object with a function evaluate([scope]) to evaluate the compiled expression.",
   examples: ['code1 = compile("sqrt(3^2 + 4^2)")', "code1.evaluate() ", 'code2 = compile("a * b")', "code2.evaluate({a: 3, b: 4})"],
   seealso: ["parser", "parse", "evaluate"]
-}, e7 = {
+}, n7 = {
   name: "help",
   category: "Expression",
   syntax: ["help(object)", "help(string)"],
   description: "Display documentation on a function or data type.",
   examples: ["help(sqrt)", 'help("complex")'],
   seealso: []
-}, t7 = {
+}, i7 = {
   name: "distance",
   category: "Geometry",
   syntax: ["distance([x1, y1], [x2, y2])", "distance([[x1, y1], [x2, y2]])"],
   description: "Calculates the Euclidean distance between two points.",
   examples: ["distance([0,0], [4,4])", "distance([[0,0], [4,4]])"],
   seealso: []
-}, r7 = {
+}, a7 = {
   name: "intersect",
   category: "Geometry",
   syntax: ["intersect(expr1, expr2, expr3, expr4)", "intersect(expr1, expr2, expr3)"],
   description: "Computes the intersection point of lines and/or planes.",
   examples: ["intersect([0, 0], [10, 10], [10, 0], [0, 10])", "intersect([1, 0, 1],  [4, -2, 2], [1, 1, 1, 6])"],
   seealso: []
-}, n7 = {
+}, o7 = {
   name: "and",
   category: "Logical",
   syntax: ["x and y", "and(x, y)"],
   description: "Logical and. Test whether two values are both defined with a nonzero/nonempty value.",
   examples: ["true and false", "true and true", "2 and 4"],
   seealso: ["not", "or", "xor"]
-}, i7 = {
+}, s7 = {
   name: "not",
   category: "Logical",
   syntax: ["not x", "not(x)"],
   description: "Logical not. Flips the boolean value of given argument.",
   examples: ["not true", "not false", "not 2", "not 0"],
   seealso: ["and", "or", "xor"]
-}, a7 = {
+}, u7 = {
   name: "nullish",
   category: "Logical",
   syntax: ["x ?? y", "nullish(x, y)"],
   description: "Nullish coalescing operator. Returns the right-hand operand when the left-hand operand is null or undefined, and otherwise returns the left-hand operand.",
   examples: ["null ?? 42", "undefined ?? 42", "0 ?? 42", "false ?? 42", "null ?? undefined ?? 42"],
   seealso: ["and", "or", "not"]
-}, o7 = {
+}, l7 = {
   name: "or",
   category: "Logical",
   syntax: ["x or y", "or(x, y)"],
   description: "Logical or. Test if at least one value is defined with a nonzero/nonempty value.",
   examples: ["true or false", "false or false", "0 or 4"],
   seealso: ["not", "and", "xor"]
-}, s7 = {
+}, c7 = {
   name: "xor",
   category: "Logical",
   syntax: ["x xor y", "xor(x, y)"],
   description: "Logical exclusive or, xor. Test whether one and only one value is defined with a nonzero/nonempty value.",
   examples: ["true xor false", "false xor false", "true xor true", "0 xor 4"],
   seealso: ["not", "and", "or"]
-}, u7 = {
+}, f7 = {
   name: "mapSlices",
   category: "Matrix",
   syntax: ["mapSlices(A, dim, callback)"],
@@ -21978,588 +21990,588 @@ var t2 = "lusolve", _8 = ["typed", "matrix", "lup", "slu", "usolve", "lsolve", "
     // returns [2, 12]
   ],
   seealso: ["map", "forEach"]
-}, l7 = {
+}, m7 = {
   name: "column",
   category: "Matrix",
   syntax: ["column(x, index)"],
   description: "Return a column from a matrix or array.",
   examples: ["A = [[1, 2], [3, 4]]", "column(A, 1)", "column(A, 2)"],
   seealso: ["row", "matrixFromColumns"]
-}, c7 = {
+}, p7 = {
   name: "concat",
   category: "Matrix",
   syntax: ["concat(A, B, ...)", "concat(A, B, ..., dim)", "concat(str1, str2, ...)"],
   description: "Concatenate two or more arrays/matrices, or two or more strings; one input is also accepted. Only arrays/matrices take an optional final dimension (one-based; default: last).",
   examples: ["A = [1, 2; 5, 6]", "B = [3, 4; 7, 8]", "concat(A, B)", "concat(A, B, 1)", "concat(A, B, 2)", 'concat("hello", " ", "world")'],
   seealso: ["det", "diag", "identity", "inv", "ones", "range", "size", "squeeze", "subset", "trace", "transpose", "zeros"]
-}, f7 = {
+}, d7 = {
   name: "count",
   category: "Matrix",
   syntax: ["count(x)"],
   description: "Count the number of elements of a matrix, array or string.",
   examples: ["a = [1, 2; 3, 4; 5, 6]", "count(a)", "size(a)", 'count("hello world")'],
   seealso: ["size"]
-}, m7 = {
+}, g7 = {
   name: "cross",
   category: "Matrix",
   syntax: ["cross(A, B)"],
   description: "Calculate the cross product for two vectors in three dimensional space.",
   examples: ["cross([1, 1, 0],  [0, 1, 1])", "cross([3, -3, 1], [4, 9, 2])", "cross([2, 3, 4],  [5, 6, 7])"],
   seealso: ["multiply", "dot"]
-}, p7 = {
+}, h7 = {
   name: "ctranspose",
   category: "Matrix",
   syntax: ["x'", "ctranspose(x)"],
   description: "Complex Conjugate and Transpose a matrix",
   examples: ["a = [1, 2, 3; 4, 5, 6]", "a'", "ctranspose(a)"],
   seealso: ["concat", "det", "diag", "identity", "inv", "ones", "range", "size", "squeeze", "subset", "trace", "zeros"]
-}, d7 = {
+}, v7 = {
   name: "det",
   category: "Matrix",
   syntax: ["det(x)"],
   description: "Calculate the determinant of a matrix",
   examples: ["det([1, 2; 3, 4])", "det([-2, 2, 3; -1, 1, 3; 2, 0, -1])"],
   seealso: ["concat", "diag", "identity", "inv", "ones", "range", "size", "squeeze", "subset", "trace", "transpose", "zeros"]
-}, g7 = {
+}, y7 = {
   name: "diag",
   category: "Matrix",
   syntax: ["diag(x)", "diag(x, k)"],
   description: "Create a diagonal matrix or retrieve the diagonal of a matrix. When x is a vector, a matrix with the vector values on the diagonal will be returned. When x is a matrix, a vector with the diagonal values of the matrix is returned. When k is provided, the k-th diagonal will be filled in or retrieved, if k is positive, the values are placed on the super diagonal. When k is negative, the values are placed on the sub diagonal.",
   examples: ["diag(1:3)", "diag(1:3, 1)", "a = [1, 2, 3; 4, 5, 6; 7, 8, 9]", "diag(a)"],
   seealso: ["concat", "det", "identity", "inv", "ones", "range", "size", "squeeze", "subset", "trace", "transpose", "zeros"]
-}, h7 = {
+}, b7 = {
   name: "diff",
   category: "Matrix",
   syntax: ["diff(arr)", "diff(arr, dim)"],
   description: ["Create a new matrix or array with the difference of the passed matrix or array.", "Dim parameter is optional and used to indicate the dimension of the array/matrix to apply the difference", "If no dimension parameter is passed it is assumed as dimension 0", "Dimension is zero-based in javascript and one-based in the parser", "Arrays must be 'rectangular' meaning arrays like [1, 2]", "If something is passed as a matrix it will be returned as a matrix but other than that all matrices are converted to arrays"],
   examples: ["A = [1, 2, 4, 7, 0]", "diff(A)", "diff(A, 1)", "B = [[1, 2], [3, 4]]", "diff(B)", "diff(B, 1)", "diff(B, 2)", "diff(B, bignumber(2))", "diff([[1, 2], matrix([3, 4])], 2)"],
   seealso: ["subtract", "partitionSelect"]
-}, v7 = {
+}, w7 = {
   name: "dot",
   category: "Matrix",
   syntax: ["dot(A, B)", "A * B"],
   description: "Calculate the dot product of two vectors. The dot product of A = [a1, a2, a3, ..., an] and B = [b1, b2, b3, ..., bn] is defined as dot(A, B) = a1 * b1 + a2 * b2 + a3 * b3 + ... + an * bn",
   examples: ["dot([2, 4, 1], [2, 2, 3])", "[2, 4, 1] * [2, 2, 3]"],
   seealso: ["multiply", "cross"]
-}, y7 = {
+}, x7 = {
   name: "eigs",
   category: "Matrix",
   syntax: ["eigs(x)"],
   description: "Calculate the eigenvalues and optionally eigenvectors of a square matrix",
   examples: ["eigs([[5, 2.3], [2.3, 1]])", "eigs([[1, 2, 3], [4, 5, 6], [7, 8, 9]], { precision: 1e-6, eigenvectors: false })"],
   seealso: ["inv"]
-}, b7 = {
+}, S7 = {
   name: "filter",
   category: "Matrix",
   syntax: ["filter(x, test)"],
   description: "Filter items in a matrix.",
   examples: ["isPositive(x) = x > 0", "filter([6, -2, -1, 4, 3], isPositive)", "filter([6, -2, 0, 1, 0], x != 0)"],
   seealso: ["sort", "map", "forEach"]
-}, w7 = {
+}, A7 = {
   name: "flatten",
   category: "Matrix",
   syntax: ["flatten(x)"],
   description: "Flatten a multi dimensional matrix into a single dimensional matrix.",
   examples: ["a = [1, 2, 3; 4, 5, 6]", "size(a)", "b = flatten(a)", "size(b)"],
   seealso: ["concat", "resize", "size", "squeeze"]
-}, x7 = {
+}, N7 = {
   name: "forEach",
   category: "Matrix",
   syntax: ["forEach(x, callback)"],
   description: "Iterates over all elements of a matrix/array, and executes the given callback function.",
   examples: ["numberOfPets = {}", "addPet(n) = numberOfPets[n] = (numberOfPets[n] ? numberOfPets[n]:0 ) + 1;", 'forEach(["Dog","Cat","Cat"], addPet)', "numberOfPets"],
   seealso: ["map", "sort", "filter"]
-}, S7 = {
+}, C7 = {
   name: "getMatrixDataType",
   category: "Matrix",
   syntax: ["getMatrixDataType(x)"],
   description: 'Find the data type of all elements in a matrix or array, for example "number" if all items are a number and "Complex" if all values are complex numbers. If a matrix contains more than one data type, it will return "mixed".',
   examples: ["getMatrixDataType([1, 2, 3])", "getMatrixDataType([[5 cm], [2 inch]])", 'getMatrixDataType([1, "text"])', "getMatrixDataType([1, bignumber(4)])"],
   seealso: ["matrix", "sparse", "typeOf"]
-}, A7 = {
+}, E7 = {
   name: "identity",
   category: "Matrix",
   syntax: ["identity(n)", "identity(m, n)", "identity([m, n])"],
   description: "Returns the identity matrix with size m-by-n. The matrix has ones on the diagonal and zeros elsewhere.",
   examples: ["identity(3)", "identity(3, 5)", "a = [1, 2, 3; 4, 5, 6]", "identity(size(a))"],
   seealso: ["concat", "det", "diag", "inv", "ones", "range", "size", "squeeze", "subset", "trace", "transpose", "zeros"]
-}, N7 = {
+}, M7 = {
   name: "inv",
   category: "Matrix",
   syntax: ["inv(x)"],
   description: "Calculate the inverse of a matrix",
   examples: ["inv([1, 2; 3, 4])", "inv(4)", "1 / 4"],
   seealso: ["concat", "det", "diag", "identity", "ones", "range", "size", "squeeze", "subset", "trace", "transpose", "zeros"]
-}, C7 = {
+}, I7 = {
   name: "pinv",
   category: "Matrix",
   syntax: ["pinv(x)"],
   description: "Calculate the Moore–Penrose inverse of a matrix",
   examples: ["pinv([1, 2; 3, 4])", "pinv([[1, 0], [0, 1], [0, 1]])", "pinv(4)"],
   seealso: ["inv"]
-}, E7 = {
+}, D7 = {
   name: "kron",
   category: "Matrix",
   syntax: ["kron(x, y)"],
   description: "Calculates the Kronecker product of 2 matrices or vectors.",
   examples: ["kron([[1, 0], [0, 1]], [[1, 2], [3, 4]])", "kron([1,1], [2,3,4])"],
   seealso: ["multiply", "dot", "cross"]
-}, M7 = {
+}, L7 = {
   name: "map",
   category: "Matrix",
   syntax: ["map(x, callback)", "map(x, y, ..., callback)"],
   description: "Create a new matrix or array with the results of the callback function executed on each entry of the matrix/array or the matrices/arrays.",
   examples: ["map([1, 2, 3], square)", "map([1, 2], [3, 4], f(a,b) = a + b)"],
   seealso: ["filter", "forEach"]
-}, I7 = {
+}, F7 = {
   name: "matrixFromColumns",
   category: "Matrix",
   syntax: ["matrixFromColumns(...arr)", "matrixFromColumns(row1, row2)", "matrixFromColumns(row1, row2, row3)"],
   description: "Create a dense matrix from vectors as individual columns.",
   examples: ["matrixFromColumns([1, 2, 3], [[4],[5],[6]])"],
   seealso: ["matrix", "matrixFromRows", "matrixFromFunction", "zeros"]
-}, D7 = {
+}, P7 = {
   name: "matrixFromFunction",
   category: "Matrix",
   syntax: ["matrixFromFunction(size, fn)", "matrixFromFunction(size, fn, format)", "matrixFromFunction(size, fn, format, datatype)", "matrixFromFunction(size, format, fn)", "matrixFromFunction(size, format, datatype, fn)"],
   description: "Create a matrix by evaluating a generating function at each index.",
   examples: ["f(I) = I[1] - I[2]", "matrixFromFunction([3,3], f)", "g(I) = I[1] - I[2] == 1 ? 4 : 0", 'matrixFromFunction([100, 100], "sparse", g)', "matrixFromFunction([5], random)"],
   seealso: ["matrix", "matrixFromRows", "matrixFromColumns", "zeros"]
-}, L7 = {
+}, T7 = {
   name: "matrixFromRows",
   category: "Matrix",
   syntax: ["matrixFromRows(...arr)", "matrixFromRows(row1, row2)", "matrixFromRows(row1, row2, row3)"],
   description: "Create a dense matrix from vectors as individual rows.",
   examples: ["matrixFromRows([1, 2, 3], [[4],[5],[6]])"],
   seealso: ["matrix", "matrixFromColumns", "matrixFromFunction", "zeros"]
-}, F7 = {
+}, O7 = {
   name: "ones",
   category: "Matrix",
   syntax: ["ones(m)", "ones(m, n)", "ones(m, n, p, ...)", "ones([m])", "ones([m, n])", "ones([m, n, p, ...])"],
   description: "Create a matrix containing ones.",
   examples: ["ones(3)", "ones(3, 5)", "ones([2,3]) * 4.5", "a = [1, 2, 3; 4, 5, 6]", "ones(size(a))"],
   seealso: ["concat", "det", "diag", "identity", "inv", "range", "size", "squeeze", "subset", "trace", "transpose", "zeros"]
-}, P7 = {
+}, B7 = {
   name: "partitionSelect",
   category: "Matrix",
   syntax: ["partitionSelect(x, k)", "partitionSelect(x, k, compare)"],
   description: "Partition-based selection of an array or 1D matrix. Will find the kth smallest value, and mutates the input array. Uses Quickselect.",
   examples: ["partitionSelect([5, 10, 1], 2)", 'partitionSelect(["C", "B", "A", "D"], 1, compareText)', "arr = [5, 2, 1]", "partitionSelect(arr, 0) # returns 1, arr is now: [1, 2, 5]", "arr", "partitionSelect(arr, 1, 'desc') # returns 2, arr is now: [5, 2, 1]", "arr"],
   seealso: ["sort"]
-}, T7 = {
+}, R7 = {
   name: "range",
   category: "Type",
   syntax: ["start:end", "start:step:end", "range(start, end)", "range(start, end, step)", "range(string)"],
   description: "Create a range. Lower bound of the range is included, upper bound is excluded.",
   examples: ["1:5", "3:-1:-3", "range(3, 7)", "range(0, 12, 2)", 'range("4:10")', "range(1m, 1m, 3m)", "a = [1, 2, 3, 4; 5, 6, 7, 8]", "a[1:2, 1:2]"],
   seealso: ["concat", "det", "diag", "identity", "inv", "ones", "size", "squeeze", "subset", "trace", "transpose", "zeros"]
-}, O7 = {
+}, q7 = {
   name: "reshape",
   category: "Matrix",
   syntax: ["reshape(x, sizes)"],
   description: "Reshape a multi dimensional array to fit the specified dimensions.",
   examples: ["reshape([1, 2, 3, 4, 5, 6], [2, 3])", "reshape([[1, 2], [3, 4]], [1, 4])", "reshape([[1, 2], [3, 4]], [4])", "reshape([1, 2, 3, 4], [-1, 2])"],
   seealso: ["size", "squeeze", "resize"]
-}, B7 = {
+}, k7 = {
   name: "resize",
   category: "Matrix",
   syntax: ["resize(x, size)", "resize(x, size, defaultValue)"],
   description: "Resize a matrix.",
   examples: ["resize([1,2,3,4,5], [3])", "resize([1,2,3], [5])", "resize([1,2,3], [5], -1)", "resize(2, [2, 3])", 'resize("hello", [8], "!")'],
   seealso: ["size", "subset", "squeeze", "reshape"]
-}, R7 = {
+}, U7 = {
   name: "rotate",
   category: "Matrix",
   syntax: ["rotate(w, theta)", "rotate(w, theta, v)"],
   description: "Returns a 2-D rotation matrix (2x2) for a given angle (in radians). Returns a 2-D rotation matrix (3x3) of a given angle (in radians) around given axis.",
   examples: ["rotate([1, 0], pi / 2)", 'rotate(matrix([1, 0]), unit("35deg"))', 'rotate([1, 0, 0], unit("90deg"), [0, 0, 1])', 'rotate(matrix([1, 0, 0]), unit("90deg"), matrix([0, 0, 1]))'],
   seealso: ["matrix", "rotationMatrix"]
-}, q7 = {
+}, $7 = {
   name: "rotationMatrix",
   category: "Matrix",
   syntax: ["rotationMatrix(theta)", "rotationMatrix(theta, v)", "rotationMatrix(theta, v, format)"],
   description: "Returns a 2-D rotation matrix (2x2) for a given angle (in radians). Returns a 2-D rotation matrix (3x3) of a given angle (in radians) around given axis.",
   examples: ["rotationMatrix(pi / 2)", 'rotationMatrix(unit("45deg"), [0, 0, 1])', 'rotationMatrix(1, matrix([0, 0, 1]), "sparse")'],
   seealso: ["cos", "sin"]
-}, k7 = {
+}, z7 = {
   name: "row",
   category: "Matrix",
   syntax: ["row(x, index)"],
   description: "Return a row from a matrix or array.",
   examples: ["A = [[1, 2], [3, 4]]", "row(A, 1)", "row(A, 2)"],
   seealso: ["column", "matrixFromRows"]
-}, U7 = {
+}, V7 = {
   name: "size",
   category: "Matrix",
   syntax: ["size(x)"],
   description: "Calculate the size of a matrix.",
   examples: ["size(2.3)", 'size("hello world")', "a = [1, 2; 3, 4; 5, 6]", "size(a)", "size(1:6)"],
   seealso: ["concat", "count", "det", "diag", "identity", "inv", "ones", "range", "squeeze", "subset", "trace", "transpose", "zeros"]
-}, $7 = {
+}, _7 = {
   name: "sort",
   category: "Matrix",
   syntax: ["sort(x)", "sort(x, compare)"],
   description: 'Sort the items in a matrix. Compare can be a string "asc", "desc", "natural", or a custom sort function.',
   examples: ["sort([5, 10, 1])", 'sort(["C", "B", "A", "D"], "natural")', "sortByLength(a, b) = size(a)[1] - size(b)[1]", 'sort(["Langdon", "Tom", "Sara"], sortByLength)', 'sort(["10", "1", "2"], "natural")'],
   seealso: ["map", "filter", "forEach"]
-}, z7 = {
+}, Z7 = {
   name: "squeeze",
   category: "Matrix",
   syntax: ["squeeze(x)"],
   description: "Remove inner and outer singleton dimensions from a matrix.",
   examples: ["a = zeros(3,2,1)", "size(squeeze(a))", "b = zeros(1,1,3)", "size(squeeze(b))"],
   seealso: ["concat", "det", "diag", "identity", "inv", "ones", "range", "size", "subset", "trace", "transpose", "zeros"]
-}, V7 = {
+}, H7 = {
   name: "subset",
   category: "Matrix",
   syntax: ["value(index)", "value(index) = replacement", "subset(value, [index])", "subset(value, [index], replacement)"],
   description: "Get or set a subset of the entries of a matrix or characters of a string. Indexes are one-based. There should be one index specification for each dimension of the target. Each specification can be a single index, a list of indices, or a range in colon notation `l:u`. In a range, both the lower bound l and upper bound u are included; and if a bound is omitted it defaults to the most extreme valid value. The cartesian product of the indices specified in each dimension determines the target of the operation.",
   examples: ["d = [1, 2; 3, 4]", "e = []", "e[1, 1:2] = [5, 6]", "e[2, :] = [7, 8]", "f = d * e", "f[2, 1]", "f[:, 1]", "f[[1,2], [1,3]] = [9, 10; 11, 12]", "f"],
   seealso: ["concat", "det", "diag", "identity", "inv", "ones", "range", "size", "squeeze", "trace", "transpose", "zeros"]
-}, _7 = {
+}, W7 = {
   name: "trace",
   category: "Matrix",
   syntax: ["trace(A)"],
   description: "Calculate the trace of a matrix: the sum of the elements on the main diagonal of a square matrix.",
   examples: ["A = [1, 2, 3; -1, 2, 3; 2, 0, 3]", "trace(A)"],
   seealso: ["concat", "det", "diag", "identity", "inv", "ones", "range", "size", "squeeze", "subset", "transpose", "zeros"]
-}, Z7 = {
+}, G7 = {
   name: "transpose",
   category: "Matrix",
   syntax: ["x'", "transpose(x)"],
   description: "Transpose a matrix",
   examples: ["a = [1, 2, 3; 4, 5, 6]", "a'", "transpose(a)"],
   seealso: ["concat", "det", "diag", "identity", "inv", "ones", "range", "size", "squeeze", "subset", "trace", "zeros"]
-}, H7 = {
+}, X7 = {
   name: "zeros",
   category: "Matrix",
   syntax: ["zeros(m)", "zeros(m, n)", "zeros(m, n, p, ...)", "zeros([m])", "zeros([m, n])", "zeros([m, n, p, ...])"],
   description: "Create a matrix containing zeros.",
   examples: ["zeros(3)", "zeros(3, 5)", "a = [1, 2, 3; 4, 5, 6]", "zeros(size(a))"],
   seealso: ["concat", "det", "diag", "identity", "inv", "ones", "range", "size", "squeeze", "subset", "trace", "transpose"]
-}, W7 = {
+}, K7 = {
   name: "fft",
   category: "Matrix",
   syntax: ["fft(x)"],
   description: "Calculate N-dimensional Fourier transform",
   examples: ["fft([[1, 0], [1, 0]])"],
   seealso: ["ifft"]
-}, G7 = {
+}, j7 = {
   name: "ifft",
   category: "Matrix",
   syntax: ["ifft(x)"],
   description: "Calculate N-dimensional inverse Fourier transform",
   examples: ["ifft([[2, 2], [0, 0]])"],
   seealso: ["fft"]
-}, X7 = {
+}, J7 = {
   name: "bernoulli",
   category: "Probability",
   syntax: ["bernoulli(n)"],
   description: "The nth Bernoulli number",
   examples: ["bernoulli(4)", "bernoulli(fraction(12))"],
   seealso: ["combinations", "gamma", "stirlingS2"]
-}, K7 = {
+}, Y7 = {
   name: "combinations",
   category: "Probability",
   syntax: ["combinations(n, k)"],
   description: "Compute the number of combinations of n items taken k at a time",
   examples: ["combinations(7, 5)"],
   seealso: ["combinationsWithRep", "permutations", "factorial"]
-}, j7 = {
+}, Q7 = {
   name: "combinationsWithRep",
   category: "Probability",
   syntax: ["combinationsWithRep(n, k)"],
   description: "Compute the number of combinations of n items taken k at a time with replacements.",
   examples: ["combinationsWithRep(7, 5)"],
   seealso: ["combinations", "permutations", "factorial"]
-}, J7 = {
+}, e9 = {
   name: "factorial",
   category: "Probability",
   syntax: ["n!", "factorial(n)"],
   description: "Compute the factorial of a value",
   examples: ["5!", "5 * 4 * 3 * 2 * 1", "3!"],
   seealso: ["combinations", "combinationsWithRep", "permutations", "gamma"]
-}, Y7 = {
+}, t9 = {
   name: "gamma",
   category: "Probability",
   syntax: ["gamma(n)"],
   description: "Compute the gamma function. For small values, the Lanczos approximation is used, and for large values the extended Stirling approximation.",
   examples: ["gamma(4)", "3!", "gamma(1/2)", "sqrt(pi)"],
   seealso: ["factorial"]
-}, Q7 = {
+}, r9 = {
   name: "lgamma",
   category: "Probability",
   syntax: ["lgamma(n)"],
   description: "Logarithm of the gamma function for real, positive numbers and complex numbers, using Lanczos approximation for numbers and Stirling series for complex numbers.",
   examples: ["lgamma(4)", "lgamma(1/2)", "lgamma(i)", "lgamma(complex(1.1, 2))"],
   seealso: ["gamma"]
-}, e9 = {
+}, n9 = {
   name: "kldivergence",
   category: "Probability",
   syntax: ["kldivergence(x, y)"],
   description: "Calculate the Kullback-Leibler (KL) divergence  between two distributions.",
   examples: ["kldivergence([0.7,0.5,0.4], [0.2,0.9,0.5])"],
   seealso: []
-}, t9 = {
+}, i9 = {
   name: "multinomial",
   category: "Probability",
   syntax: ["multinomial(a1, a2, ..., an)", "multinomial(A)"],
   description: "Computes the number of ways of dividing a1 + a2 + ... + an distinct items into n unordered groups of sizes a1, a2, ..., an: the multinomial coefficient (a1 + ... + an)! / (a1! ... an!). Takes the ai as argument list, or one one-dimensional array or Matrix of nonnegative integers.",
   examples: ["multinomial([1, 2, 1])", "multinomial([2, 0, 1])"],
   seealso: ["combinations", "factorial"]
-}, r9 = {
+}, a9 = {
   name: "permutations",
   category: "Probability",
   syntax: ["permutations(n)", "permutations(n, k)"],
   description: "Compute the number of permutations of n items taken k at a time",
   examples: ["permutations(5)", "permutations(5, 3)"],
   seealso: ["combinations", "combinationsWithRep", "factorial"]
-}, n9 = {
+}, o9 = {
   name: "pickRandom",
   category: "Probability",
   syntax: ["pickRandom(array)", "pickRandom(array, number)", "pickRandom(array, weights)", "pickRandom(array, number, weights)", "pickRandom(array, weights, number)"],
   description: "Pick a random entry from a given array.",
   examples: ["pickRandom(0:10)", "pickRandom([1, 3, 1, 6])", "pickRandom([1, 3, 1, 6], 2)", "pickRandom([1, 3, 1, 6], [2, 3, 2, 1])", "pickRandom([1, 3, 1, 6], 2, [2, 3, 2, 1])", "pickRandom([1, 3, 1, 6], [2, 3, 2, 1], 2)"],
   seealso: ["random", "randomInt"]
-}, i9 = {
+}, s9 = {
   name: "random",
   category: "Probability",
   syntax: ["random()", "random(max)", "random(min, max)", "random(size)", "random(size, max)", "random(size, min, max)"],
   description: "Return a random number.",
   examples: ["random()", "random(10, 20)", "random([2, 3])"],
   seealso: ["pickRandom", "randomInt"]
-}, a9 = {
+}, u9 = {
   name: "randomInt",
   category: "Probability",
   syntax: ["randomInt(max)", "randomInt(min, max)", "randomInt(size)", "randomInt(size, max)", "randomInt(size, min, max)"],
   description: "Return a random integer number",
   examples: ["randomInt(10, 20)", "randomInt([2, 3], 10)"],
   seealso: ["pickRandom", "random"]
-}, o9 = {
+}, l9 = {
   name: "compare",
   category: "Relational",
   syntax: ["compare(x, y)"],
   description: "Compare two values. Returns 1 when x > y, -1 when x < y, and 0 when x == y.",
   examples: ["compare(2, 3)", "compare(3, 2)", "compare(2, 2)", "compare(5cm, 40mm)", "compare(2, [1, 2, 3])"],
   seealso: ["equal", "unequal", "smaller", "smallerEq", "largerEq", "compareNatural", "compareText"]
-}, s9 = {
+}, c9 = {
   name: "compareNatural",
   category: "Relational",
   syntax: ["compareNatural(x, y)"],
   description: "Compare two values of any type in a deterministic, natural way. Returns 1 when x > y, -1 when x < y, and 0 when x == y.",
   examples: ["compareNatural(2, 3)", "compareNatural(3, 2)", "compareNatural(2, 2)", "compareNatural(5cm, 40mm)", 'compareNatural("2", "10")', "compareNatural(2 + 3i, 2 + 4i)", "compareNatural([1, 2, 4], [1, 2, 3])", "compareNatural([1, 5], [1, 2, 3])", "compareNatural([1, 2], [1, 2])", "compareNatural({a: 2}, {a: 4})"],
   seealso: ["equal", "unequal", "smaller", "smallerEq", "largerEq", "compare", "compareText"]
-}, u9 = {
+}, f9 = {
   name: "compareText",
   category: "Relational",
   syntax: ["compareText(x, y)"],
   description: "Compare two strings lexically. Comparison is case sensitive. Returns 1 when x > y, -1 when x < y, and 0 when x == y.",
   examples: ['compareText("B", "A")', 'compareText("A", "B")', 'compareText("A", "A")', 'compareText("2", "10")', 'compare("2", "10")', "compare(2, 10)", 'compareNatural("2", "10")', 'compareText("B", ["A", "B", "C"])'],
   seealso: ["compare", "compareNatural"]
-}, l9 = {
+}, m9 = {
   name: "deepEqual",
   category: "Relational",
   syntax: ["deepEqual(x, y)"],
   description: "Check equality of two matrices element wise. Returns true if the size of both matrices is equal and when and each of the elements are equal.",
   examples: ["deepEqual([1,3,4], [1,3,4])", "deepEqual([1,3,4], [1,3])"],
   seealso: ["equal", "unequal", "smaller", "larger", "smallerEq", "largerEq", "compare"]
-}, c9 = {
+}, p9 = {
   name: "equal",
   category: "Relational",
   syntax: ["x == y", "equal(x, y)"],
   description: "Check equality of two values. Returns true if the values are equal, and false if not.",
   examples: ["2+2 == 3", "2+2 == 4", "a = 3.2", "b = 6-2.8", "a == b", "50cm == 0.5m"],
   seealso: ["unequal", "smaller", "larger", "smallerEq", "largerEq", "compare", "deepEqual", "equalText"]
-}, f9 = {
+}, d9 = {
   name: "equalText",
   category: "Relational",
   syntax: ["equalText(x, y)"],
   description: "Check equality of two strings. Comparison is case sensitive. Returns true if the values are equal, and false if not.",
   examples: ['equalText("Hello", "Hello")', 'equalText("a", "A")', 'equal("2e3", "2000")', 'equalText("2e3", "2000")', 'equalText("B", ["A", "B", "C"])'],
   seealso: ["compare", "compareNatural", "compareText", "equal"]
-}, m9 = {
+}, g9 = {
   name: "larger",
   category: "Relational",
   syntax: ["x > y", "larger(x, y)"],
   description: "Check if value x is larger than y. Returns true if x is larger than y, and false if not. Comparing a value with NaN returns false.",
   examples: ["2 > 3", "5 > 2*2", "a = 3.3", "b = 6-2.8", "(a > b)", "(b < a)", "5 cm > 2 inch"],
   seealso: ["equal", "unequal", "smaller", "smallerEq", "largerEq", "compare"]
-}, p9 = {
+}, h9 = {
   name: "largerEq",
   category: "Relational",
   syntax: ["x >= y", "largerEq(x, y)"],
   description: "Check if value x is larger or equal to y. Returns true if x is larger or equal to y, and false if not.",
   examples: ["2 >= 1+1", "2 > 1+1", "a = 3.2", "b = 6-2.8", "(a >= b)"],
   seealso: ["equal", "unequal", "smallerEq", "smaller", "compare"]
-}, d9 = {
+}, v9 = {
   name: "smaller",
   category: "Relational",
   syntax: ["x < y", "smaller(x, y)"],
   description: "Check if value x is smaller than value y. Returns true if x is smaller than y, and false if not. Comparing a value with NaN returns false.",
   examples: ["2 < 3", "5 < 2*2", "a = 3.3", "b = 6-2.8", "(a < b)", "5 cm < 2 inch"],
   seealso: ["equal", "unequal", "larger", "smallerEq", "largerEq", "compare"]
-}, g9 = {
+}, y9 = {
   name: "smallerEq",
   category: "Relational",
   syntax: ["x <= y", "smallerEq(x, y)"],
   description: "Check if value x is smaller or equal to value y. Returns true if x is smaller than y, and false if not.",
   examples: ["2 <= 1+1", "2 < 1+1", "a = 3.2", "b = 6-2.8", "(a <= b)"],
   seealso: ["equal", "unequal", "larger", "smaller", "largerEq", "compare"]
-}, h9 = {
+}, b9 = {
   name: "unequal",
   category: "Relational",
   syntax: ["x != y", "unequal(x, y)"],
   description: "Check unequality of two values. Returns true if the values are unequal, and false if they are equal.",
   examples: ["2+2 != 3", "2+2 != 4", "a = 3.2", "b = 6-2.8", "a != b", "50cm != 0.5m", "5 cm != 2 inch"],
   seealso: ["equal", "smaller", "larger", "smallerEq", "largerEq", "compare", "deepEqual"]
-}, v9 = {
+}, w9 = {
   name: "setCartesian",
   category: "Set",
   syntax: ["setCartesian(set1, set2)"],
   description: "Create the cartesian product of two (multi)sets. Multi-dimension arrays will be converted to single-dimension arrays and the values will be sorted in ascending order before the operation.",
   examples: ["setCartesian([1, 2], [3, 4])"],
   seealso: ["setUnion", "setIntersect", "setDifference", "setPowerset"]
-}, y9 = {
+}, x9 = {
   name: "setDifference",
   category: "Set",
   syntax: ["setDifference(set1, set2)"],
   description: "Create the difference of two (multi)sets: every element of set1, that is not the element of set2. Multi-dimension arrays will be converted to single-dimension arrays before the operation.",
   examples: ["setDifference([1, 2, 3, 4], [3, 4, 5, 6])", "setDifference([[1, 2], [3, 4]], [[3, 4], [5, 6]])"],
   seealso: ["setUnion", "setIntersect", "setSymDifference"]
-}, b9 = {
+}, S9 = {
   name: "setDistinct",
   category: "Set",
   syntax: ["setDistinct(set)"],
   description: "Collect the distinct elements of a multiset. A multi-dimension array will be converted to a single-dimension array before the operation.",
   examples: ["setDistinct([1, 1, 1, 2, 2, 3])"],
   seealso: ["setMultiplicity"]
-}, w9 = {
+}, A9 = {
   name: "setIntersect",
   category: "Set",
   syntax: ["setIntersect(set1, set2)"],
   description: "Create the intersection of two (multi)sets. Multi-dimension arrays will be converted to single-dimension arrays before the operation.",
   examples: ["setIntersect([1, 2, 3, 4], [3, 4, 5, 6])", "setIntersect([[1, 2], [3, 4]], [[3, 4], [5, 6]])"],
   seealso: ["setUnion", "setDifference"]
-}, x9 = {
+}, N9 = {
   name: "setIsSubset",
   category: "Set",
   syntax: ["setIsSubset(set1, set2)"],
   description: "Check whether a (multi)set is a subset of another (multi)set: every element of set1 is the element of set2. Multi-dimension arrays will be converted to single-dimension arrays before the operation.",
   examples: ["setIsSubset([1, 2], [3, 4, 5, 6])", "setIsSubset([3, 4], [3, 4, 5, 6])"],
   seealso: ["setUnion", "setIntersect", "setDifference"]
-}, S9 = {
+}, C9 = {
   name: "setMultiplicity",
   category: "Set",
   syntax: ["setMultiplicity(element, set)"],
   description: "Count the multiplicity of an element in a multiset. A multi-dimension array will be converted to a single-dimension array before the operation.",
   examples: ["setMultiplicity(1, [1, 2, 2, 4])", "setMultiplicity(2, [1, 2, 2, 4])"],
   seealso: ["setDistinct", "setSize"]
-}, A9 = {
+}, E9 = {
   name: "setPowerset",
   category: "Set",
   syntax: ["setPowerset(set)"],
   description: "Create the powerset of a (multi)set: the powerset contains very possible subsets of a (multi)set. A multi-dimension array will be converted to a single-dimension array before the operation.",
   examples: ["setPowerset([1, 2, 3])"],
   seealso: ["setCartesian"]
-}, N9 = {
+}, M9 = {
   name: "setSize",
   category: "Set",
   syntax: ["setSize(set)", "setSize(set, unique)"],
   description: 'Count the number of elements of a (multi)set. When the second parameter "unique" is true, count only the unique values. A multi-dimension array will be converted to a single-dimension array before the operation.',
   examples: ["setSize([1, 2, 2, 4])", "setSize([1, 2, 2, 4], true)"],
   seealso: ["setUnion", "setIntersect", "setDifference"]
-}, C9 = {
+}, I9 = {
   name: "setSymDifference",
   category: "Set",
   syntax: ["setSymDifference(set1, set2)"],
   description: "Create the symmetric difference of two (multi)sets. Multi-dimension arrays will be converted to single-dimension arrays before the operation.",
   examples: ["setSymDifference([1, 2, 3, 4], [3, 4, 5, 6])", "setSymDifference([[1, 2], [3, 4]], [[3, 4], [5, 6]])"],
   seealso: ["setUnion", "setIntersect", "setDifference"]
-}, E9 = {
+}, D9 = {
   name: "setUnion",
   category: "Set",
   syntax: ["setUnion(set1, set2)"],
   description: "Create the union of two (multi)sets. Multi-dimension arrays will be converted to single-dimension arrays before the operation.",
   examples: ["setUnion([1, 2, 3, 4], [3, 4, 5, 6])", "setUnion([[1, 2], [3, 4]], [[3, 4], [5, 6]])"],
   seealso: ["setIntersect", "setDifference"]
-}, M9 = {
+}, L9 = {
   name: "zpk2tf",
   category: "Signal",
   syntax: ["zpk2tf(z, p, k)"],
   description: "Compute the transfer function of a zero-pole-gain model.",
   examples: ["zpk2tf([1, 2], [-1, -2], 1)", "zpk2tf([1, 2], [-1, -2])", "zpk2tf([1 - 3i, 2 + 2i], [-1, -2])"],
   seealso: []
-}, I9 = {
+}, F9 = {
   name: "freqz",
   category: "Signal",
   syntax: ["freqz(b, a)", "freqz(b, a, w)"],
   description: "Calculates the frequency response of a filter given its numerator and denominator coefficients.",
   examples: ["freqz([1, 2], [1, 2, 3])", "freqz([1, 2], [1, 2, 3], [0, 1])", "freqz([1, 2], [1, 2, 3], 512)"],
   seealso: []
-}, D9 = {
+}, P9 = {
   name: "erf",
   category: "Special",
   syntax: ["erf(x)"],
   description: "Compute the erf function of a value using a rational Chebyshev approximations for different intervals of x",
   examples: ["erf(0.2)", "erf(-0.5)", "erf(4)"],
   seealso: []
-}, L9 = {
+}, T9 = {
   name: "zeta",
   category: "Special",
   syntax: ["zeta(s)"],
   description: "Compute the Riemann Zeta Function using an infinite series and Riemann's Functional Equation for the entire complex plane",
   examples: ["zeta(0.2)", "zeta(-0.5)", "zeta(4)"],
   seealso: []
-}, F9 = {
+}, O9 = {
   name: "mad",
   category: "Statistics",
   syntax: ["mad(a, b, c, ...)", "mad(A)"],
   description: "Compute the median absolute deviation of a matrix or a list with values. The median absolute deviation is defined as the median of the absolute deviations from the median.",
   examples: ["mad(10, 20, 30)", "mad([1, 2, 3])"],
   seealso: ["mean", "median", "std", "abs"]
-}, P9 = {
+}, B9 = {
   name: "max",
   category: "Statistics",
   syntax: ["max(a, b, c, ...)", "max(A)", "max(A, dimension)"],
   description: "Compute the maximum value of a list of values. If any NaN values are found, the function yields the last NaN in the input.",
   examples: ["max(2, 3, 4, 1)", "max([2, 3, 4, 1])", "max([2, 5; 4, 3])", "max([2, 5; 4, 3], 1)", "max([2, 5; 4, 3], 2)", "max(2.7, 7.1, -4.5, 2.0, 4.1)", "min(2.7, 7.1, -4.5, 2.0, 4.1)"],
   seealso: ["mean", "median", "min", "prod", "std", "sum", "variance"]
-}, T9 = {
+}, R9 = {
   name: "mean",
   category: "Statistics",
   syntax: ["mean(a, b, c, ...)", "mean(A)", "mean(A, dimension)"],
   description: "Compute the arithmetic mean of a list of values.",
   examples: ["mean(2, 3, 4, 1)", "mean([2, 3, 4, 1])", "mean([2, 5; 4, 3])", "mean([2, 5; 4, 3], 1)", "mean([2, 5; 4, 3], 2)", "mean([1.0, 2.7, 3.2, 4.0])"],
   seealso: ["max", "median", "min", "prod", "std", "sum", "variance"]
-}, O9 = {
+}, q9 = {
   name: "median",
   category: "Statistics",
   syntax: ["median(a, b, c, ...)", "median(A)"],
   description: "Compute the median of all values. The values are sorted and the middle value is returned. In case of an even number of values, the average of the two middle values is returned.",
   examples: ["median(5, 2, 7)", "median([3, -1, 5, 7])"],
   seealso: ["max", "mean", "min", "prod", "std", "sum", "variance", "quantileSeq"]
-}, B9 = {
+}, k9 = {
   name: "min",
   category: "Statistics",
   syntax: ["min(a, b, c, ...)", "min(A)", "min(A, dimension)"],
   description: "Compute the minimum value of a list of values. If any NaN values are found, the function yields the last NaN in the input.",
   examples: ["min(2, 3, 4, 1)", "min([2, 3, 4, 1])", "min([2, 5; 4, 3])", "min([2, 5; 4, 3], 1)", "min([2, 5; 4, 3], 2)", "min(2.7, 7.1, -4.5, 2.0, 4.1)", "max(2.7, 7.1, -4.5, 2.0, 4.1)"],
   seealso: ["max", "mean", "median", "prod", "std", "sum", "variance"]
-}, R9 = {
+}, U9 = {
   name: "mode",
   category: "Statistics",
   syntax: ["mode(a, b, c, ...)", "mode(A)", "mode(A, a, b, B, c, ...)"],
   description: "Computes the mode of all values as an array. In case mode being more than one, multiple values are returned in an array.",
   examples: ["mode(2, 1, 4, 3, 1)", "mode([1, 2.7, 3.2, 4, 2.7])", "mode(1, 4, 6, 1, 6)"],
   seealso: ["max", "mean", "min", "median", "prod", "std", "sum", "variance"]
-}, q9 = {
+}, $9 = {
   name: "prod",
   category: "Statistics",
   syntax: ["prod(a, b, c, ...)", "prod(A)"],
   description: "Compute the product of all values.",
   examples: ["prod(2, 3, 4)", "prod([2, 3, 4])", "prod([2, 5; 4, 3])"],
   seealso: ["max", "mean", "min", "median", "min", "std", "sum", "variance"]
-}, k9 = {
+}, z9 = {
   name: "quantileSeq",
   category: "Statistics",
   syntax: ["quantileSeq(A, prob[, sorted])", "quantileSeq(A, [prob1, prob2, ...][, sorted])", "quantileSeq(A, N[, sorted])"],
@@ -22568,398 +22580,398 @@ var t2 = "lusolve", _8 = ["typed", "matrix", "lup", "slu", "usolve", "lsolve", "
 In case of a (multi dimensional) array or matrix, the prob order quantile of all elements will be calculated.`,
   examples: ["quantileSeq([3, -1, 5, 7], 0.5)", "quantileSeq([3, -1, 5, 7], [1/3, 2/3])", "quantileSeq([3, -1, 5, 7], 2)", "quantileSeq([-1, 3, 5, 7], 0.5, true)"],
   seealso: ["mean", "median", "min", "max", "prod", "std", "sum", "variance"]
-}, U9 = {
+}, V9 = {
   name: "std",
   category: "Statistics",
   syntax: ["std(a, b, c, ...)", "std(A)", "std(A, dimension)", "std(A, normalization)", "std(A, dimension, normalization)"],
   description: 'Compute the standard deviation of all values, defined as std(A) = sqrt(variance(A)). Optional parameter normalization can be "unbiased" (default), "uncorrected", or "biased".',
   examples: ["std(2, 4, 6)", "std([2, 4, 6, 8])", 'std([2, 4, 6, 8], "uncorrected")', 'std([2, 4, 6, 8], "biased")', "std([1, 2, 3; 4, 5, 6])"],
   seealso: ["max", "mean", "min", "median", "prod", "sum", "variance"]
-}, $9 = {
+}, _9 = {
   name: "cumsum",
   category: "Statistics",
   syntax: ["cumsum(a, b, c, ...)", "cumsum(A)"],
   description: "Compute the cumulative sum of all values.",
   examples: ["cumsum(2, 3, 4, 1)", "cumsum([2, 3, 4, 1])", "cumsum([1, 2; 3, 4])", "cumsum([1, 2; 3, 4], 1)", "cumsum([1, 2; 3, 4], 2)"],
   seealso: ["max", "mean", "median", "min", "prod", "std", "sum", "variance"]
-}, z9 = {
+}, Z9 = {
   name: "sum",
   category: "Statistics",
   syntax: ["sum(a, b, c, ...)", "sum(A)", "sum(A, dimension)"],
   description: "Compute the sum of all values.",
   examples: ["sum(2, 3, 4, 1)", "sum([2, 3, 4, 1])", "sum([2, 5; 4, 3])"],
   seealso: ["max", "mean", "median", "min", "prod", "std", "variance"]
-}, V9 = {
+}, H9 = {
   name: "variance",
   category: "Statistics",
   syntax: ["variance(a, b, c, ...)", "variance(A)", "variance(A, dimension)", "variance(A, normalization)", "variance(A, dimension, normalization)"],
   description: 'Compute the variance of all values. Optional parameter normalization can be "unbiased" (default), "uncorrected", or "biased".',
   examples: ["variance(2, 4, 6)", "variance([2, 4, 6, 8])", 'variance([2, 4, 6, 8], "uncorrected")', 'variance([2, 4, 6, 8], "biased")', "variance([1, 2, 3; 4, 5, 6])"],
   seealso: ["max", "mean", "min", "median", "min", "prod", "std", "sum"]
-}, _9 = {
+}, W9 = {
   name: "corr",
   category: "Statistics",
   syntax: ["corr(A,B)"],
   description: "Compute the correlation coefficient of a two list with values, For matrices, the matrix correlation coefficient is calculated.",
   examples: ["corr([2, 4, 6, 8],[1, 2, 3, 6])", "corr(matrix([[1, 2.2, 3, 4.8, 5], [1, 2, 3, 4, 5]]), matrix([[4, 5.3, 6.6, 7, 8], [1, 2, 3, 4, 5]]))"],
   seealso: ["max", "mean", "min", "median", "min", "prod", "std", "sum"]
-}, Z9 = {
+}, G9 = {
   name: "acos",
   category: "Trigonometry",
   syntax: ["acos(x)"],
   description: "Compute the inverse cosine of a value in radians.",
   examples: ["acos(0.5)", "acos(cos(2.3))"],
   seealso: ["cos", "atan", "asin"]
-}, H9 = {
+}, X9 = {
   name: "acosh",
   category: "Trigonometry",
   syntax: ["acosh(x)"],
   description: "Calculate the hyperbolic arccos of a value, defined as `acosh(x) = ln(sqrt(x^2 - 1) + x)`.",
   examples: ["acosh(1.5)"],
   seealso: ["cosh", "asinh", "atanh"]
-}, W9 = {
+}, K9 = {
   name: "acot",
   category: "Trigonometry",
   syntax: ["acot(x)"],
   description: "Calculate the inverse cotangent of a value.",
   examples: ["acot(0.5)", "acot(cot(0.5))", "acot(2)"],
   seealso: ["cot", "atan"]
-}, G9 = {
+}, j9 = {
   name: "acoth",
   category: "Trigonometry",
   syntax: ["acoth(x)"],
   description: "Calculate the inverse hyperbolic tangent of a value, defined as `acoth(x) = (ln((x+1)/x) + ln(x/(x-1))) / 2`.",
   examples: ["acoth(2)", "acoth(0.5)"],
   seealso: ["acsch", "asech"]
-}, X9 = {
+}, J9 = {
   name: "acsc",
   category: "Trigonometry",
   syntax: ["acsc(x)"],
   description: "Calculate the inverse cotangent of a value.",
   examples: ["acsc(2)", "acsc(csc(0.5))", "acsc(0.5)"],
   seealso: ["csc", "asin", "asec"]
-}, K9 = {
+}, Y9 = {
   name: "acsch",
   category: "Trigonometry",
   syntax: ["acsch(x)"],
   description: "Calculate the inverse hyperbolic cosecant of a value, defined as `acsch(x) = ln(1/x + sqrt(1/x^2 + 1))`.",
   examples: ["acsch(0.5)"],
   seealso: ["asech", "acoth"]
-}, j9 = {
+}, Q9 = {
   name: "asec",
   category: "Trigonometry",
   syntax: ["asec(x)"],
   description: "Calculate the inverse secant of a value.",
   examples: ["asec(0.5)", "asec(sec(0.5))", "asec(2)"],
   seealso: ["acos", "acot", "acsc"]
-}, J9 = {
+}, ek = {
   name: "asech",
   category: "Trigonometry",
   syntax: ["asech(x)"],
   description: "Calculate the inverse secant of a value.",
   examples: ["asech(0.5)"],
   seealso: ["acsch", "acoth"]
-}, Y9 = {
+}, tk = {
   name: "asin",
   category: "Trigonometry",
   syntax: ["asin(x)"],
   description: "Compute the inverse sine of a value in radians.",
   examples: ["asin(0.5)", "asin(sin(0.5))"],
   seealso: ["sin", "acos", "atan"]
-}, Q9 = {
+}, rk = {
   name: "asinh",
   category: "Trigonometry",
   syntax: ["asinh(x)"],
   description: "Calculate the hyperbolic arcsine of a value, defined as `asinh(x) = ln(x + sqrt(x^2 + 1))`.",
   examples: ["asinh(0.5)"],
   seealso: ["acosh", "atanh"]
-}, ek = {
+}, nk = {
   name: "atan",
   category: "Trigonometry",
   syntax: ["atan(x)"],
   description: "Compute the inverse tangent of a value in radians.",
   examples: ["atan(0.5)", "atan(tan(0.5))"],
   seealso: ["tan", "acos", "asin"]
-}, tk = {
+}, ik = {
   name: "atan2",
   category: "Trigonometry",
   syntax: ["atan2(y, x)"],
   description: "Computes the principal value of the arc tangent of y/x in radians.",
   examples: ["atan2(2, 2) / pi", "angle = 60 deg in rad", "x = cos(angle)", "y = sin(angle)", "atan2(y, x)"],
   seealso: ["sin", "cos", "tan"]
-}, rk = {
+}, ak = {
   name: "atanh",
   category: "Trigonometry",
   syntax: ["atanh(x)"],
   description: "Calculate the hyperbolic arctangent of a value, defined as `atanh(x) = ln((1 + x)/(1 - x)) / 2`.",
   examples: ["atanh(0.5)"],
   seealso: ["acosh", "asinh"]
-}, nk = {
+}, ok = {
   name: "cos",
   category: "Trigonometry",
   syntax: ["cos(x)"],
   description: "Compute the cosine of x in radians.",
   examples: ["cos(2)", "cos(pi / 4) ^ 2", "cos(180 deg)", "cos(60 deg)", "sin(0.2)^2 + cos(0.2)^2"],
   seealso: ["acos", "sin", "tan"]
-}, ik = {
+}, sk = {
   name: "cosh",
   category: "Trigonometry",
   syntax: ["cosh(x)"],
   description: "Compute the hyperbolic cosine of x in radians.",
   examples: ["cosh(0.5)"],
   seealso: ["sinh", "tanh", "coth"]
-}, ak = {
+}, uk = {
   name: "cot",
   category: "Trigonometry",
   syntax: ["cot(x)"],
   description: "Compute the cotangent of x in radians. Defined as 1/tan(x)",
   examples: ["cot(2)", "1 / tan(2)"],
   seealso: ["sec", "csc", "tan"]
-}, ok = {
+}, lk = {
   name: "coth",
   category: "Trigonometry",
   syntax: ["coth(x)"],
   description: "Compute the hyperbolic cotangent of x in radians.",
   examples: ["coth(2)", "1 / tanh(2)"],
   seealso: ["sech", "csch", "tanh"]
-}, sk = {
+}, ck = {
   name: "csc",
   category: "Trigonometry",
   syntax: ["csc(x)"],
   description: "Compute the cosecant of x in radians. Defined as 1/sin(x)",
   examples: ["csc(2)", "1 / sin(2)"],
   seealso: ["sec", "cot", "sin"]
-}, uk = {
+}, fk = {
   name: "csch",
   category: "Trigonometry",
   syntax: ["csch(x)"],
   description: "Compute the hyperbolic cosecant of x in radians. Defined as 1/sinh(x)",
   examples: ["csch(2)", "1 / sinh(2)"],
   seealso: ["sech", "coth", "sinh"]
-}, lk = {
+}, mk = {
   name: "sec",
   category: "Trigonometry",
   syntax: ["sec(x)"],
   description: "Compute the secant of x in radians. Defined as 1/cos(x)",
   examples: ["sec(2)", "1 / cos(2)"],
   seealso: ["cot", "csc", "cos"]
-}, ck = {
+}, pk = {
   name: "sech",
   category: "Trigonometry",
   syntax: ["sech(x)"],
   description: "Compute the hyperbolic secant of x in radians. Defined as 1/cosh(x)",
   examples: ["sech(2)", "1 / cosh(2)"],
   seealso: ["coth", "csch", "cosh"]
-}, fk = {
+}, dk = {
   name: "sin",
   category: "Trigonometry",
   syntax: ["sin(x)"],
   description: "Compute the sine of x in radians.",
   examples: ["sin(2)", "sin(pi / 4) ^ 2", "sin(90 deg)", "sin(30 deg)", "sin(0.2)^2 + cos(0.2)^2"],
   seealso: ["asin", "cos", "tan"]
-}, mk = {
+}, gk = {
   name: "sinh",
   category: "Trigonometry",
   syntax: ["sinh(x)"],
   description: "Compute the hyperbolic sine of x in radians.",
   examples: ["sinh(0.5)"],
   seealso: ["cosh", "tanh"]
-}, pk = {
+}, hk = {
   name: "tan",
   category: "Trigonometry",
   syntax: ["tan(x)"],
   description: "Compute the tangent of x in radians.",
   examples: ["tan(0.5)", "sin(0.5) / cos(0.5)", "tan(pi / 4)", "tan(45 deg)"],
   seealso: ["atan", "sin", "cos"]
-}, dk = {
+}, vk = {
   name: "tanh",
   category: "Trigonometry",
   syntax: ["tanh(x)"],
   description: "Compute the hyperbolic tangent of x in radians.",
   examples: ["tanh(0.5)", "sinh(0.5) / cosh(0.5)"],
   seealso: ["sinh", "cosh"]
-}, gk = {
+}, yk = {
   name: "to",
   category: "Units",
   syntax: ["x to unit", "to(x, unit)"],
   description: "Change the unit of a value.",
   examples: ["5 inch to cm", "3.2kg to g", "16 bytes in bits"],
   seealso: []
-}, hk = {
+}, bk = {
   name: "toBest",
   category: "Units",
   syntax: ["toBest(x)", "toBest(x, unitList)", "toBest(x, unitList, options)"],
   description: "Converts to the most appropriate display unit.",
   examples: ['toBest(unit(5000, "m"))', 'toBest(unit(3500000, "W"))', 'toBest(unit(0.000000123, "A"))', 'toBest(unit(10, "m"), "cm")', 'toBest(unit(10, "m"), "mm,km", {offset: 1.5})'],
   seealso: []
-}, vk = {
+}, wk = {
   name: "bin",
   category: "Utils",
   syntax: ["bin(value)"],
   description: "Format a number as binary",
   examples: ["bin(2)"],
   seealso: ["oct", "hex"]
-}, yk = {
+}, xk = {
   name: "clone",
   category: "Utils",
   syntax: ["clone(x)"],
   description: "Clone a variable. Creates a copy of primitive variables, and a deep copy of matrices",
   examples: ["clone(3.5)", "clone(2 - 4i)", "clone(45 deg)", "clone([1, 2; 3, 4])", 'clone("hello world")'],
   seealso: []
-}, bk = {
+}, Sk = {
   name: "format",
   category: "Utils",
   syntax: ["format(value)", "format(value, precision)"],
   description: "Format a value of any type as string.",
   examples: ["format(2.3)", "format(3 - 4i)", "format([])", "format(pi, 3)"],
   seealso: ["print"]
-}, wk = {
+}, Ak = {
   name: "hasNumericValue",
   category: "Utils",
   syntax: ["hasNumericValue(x)"],
   description: "Test whether a value is an numeric value. In case of a string, true is returned if the string contains a numeric value.",
   examples: ["hasNumericValue(2)", 'hasNumericValue("2")', 'isNumeric("2")', "hasNumericValue(0)", "hasNumericValue(bignumber(500))", "hasNumericValue(fraction(0.125))", "hasNumericValue(2 + 3i)", 'hasNumericValue([2.3, "foo", false])'],
   seealso: ["isInteger", "isZero", "isNegative", "isPositive", "isNaN", "isNumeric"]
-}, xk = {
+}, Nk = {
   name: "hex",
   category: "Utils",
   syntax: ["hex(value)"],
   description: "Format a number as hexadecimal",
   examples: ["hex(240)"],
   seealso: ["bin", "oct"]
-}, Sk = {
+}, Ck = {
   name: "isInteger",
   category: "Utils",
   syntax: ["isInteger(x)"],
   description: "Test whether a value is an integer number.",
   examples: ["isInteger(2)", "isInteger(3.5)", "isInteger([3, 0.5, -2])"],
   seealso: ["isNegative", "isNumeric", "isPositive", "isZero"]
-}, Ak = {
+}, Ek = {
   name: "isNaN",
   category: "Utils",
   syntax: ["isNaN(x)"],
   description: "Test whether a value is NaN (not a number)",
   examples: ["isNaN(2)", "isNaN(0 / 0)", "isNaN(NaN)", "isNaN(Infinity)"],
   seealso: ["isNegative", "isNumeric", "isPositive", "isZero", "isFinite", "isBounded"]
-}, Nk = {
+}, Mk = {
   name: "isBounded",
   category: "Utils",
   syntax: ["isBounded(x)"],
   description: "Test whether a value or its entries are bounded.",
   examples: ["isBounded(Infinity)", "isBounded(bigint(3))", "isBounded([3, -Infinity, -3])"],
   seealso: ["isFinite", "isNumeric", "isNaN", "isNegative", "isPositive"]
-}, Ck = {
+}, Ik = {
   name: "isFinite",
   category: "Utils",
   syntax: ["isFinite(x)"],
   description: "Test whether a value is finite, elementwise on collections.",
   examples: ["isFinite(Infinity)", "isFinite(bigint(3))", "isFinite([3, -Infinity, -3])"],
   seealso: ["isBounded", "isNumeric", "isNaN", "isNegative", "isPositive"]
-}, Ek = {
+}, Dk = {
   name: "isNegative",
   category: "Utils",
   syntax: ["isNegative(x)"],
   description: "Test whether a value is negative: smaller than zero.",
   examples: ["isNegative(2)", "isNegative(0)", "isNegative(-4)", "isNegative([3, 0.5, -2])"],
   seealso: ["isInteger", "isNumeric", "isPositive", "isZero"]
-}, Mk = {
+}, Lk = {
   name: "isNumeric",
   category: "Utils",
   syntax: ["isNumeric(x)"],
   description: "Test whether a value is a numeric value. Returns true when the input is a number, BigNumber, Fraction, or boolean.",
   examples: ["isNumeric(2)", 'isNumeric("2")', 'hasNumericValue("2")', "isNumeric(0)", "isNumeric(bignumber(500))", "isNumeric(fraction(0.125))", "isNumeric(2 + 3i)", 'isNumeric([2.3, "foo", false])'],
   seealso: ["isInteger", "isZero", "isNegative", "isPositive", "isNaN", "hasNumericValue", "isFinite", "isBounded"]
-}, Ik = {
+}, Fk = {
   name: "isPositive",
   category: "Utils",
   syntax: ["isPositive(x)"],
   description: "Test whether a value is positive: larger than zero.",
   examples: ["isPositive(2)", "isPositive(0)", "isPositive(-4)", "isPositive([3, 0.5, -2])"],
   seealso: ["isInteger", "isNumeric", "isNegative", "isZero"]
-}, Dk = {
+}, Pk = {
   name: "isPrime",
   category: "Utils",
   syntax: ["isPrime(x)"],
   description: "Test whether a value is prime: has no divisors other than itself and one.",
   examples: ["isPrime(3)", "isPrime(-2)", "isPrime([2, 17, 100])"],
   seealso: ["isInteger", "isNumeric", "isNegative", "isZero"]
-}, Lk = {
+}, Tk = {
   name: "isZero",
   category: "Utils",
   syntax: ["isZero(x)"],
   description: "Test whether a value is zero.",
   examples: ["isZero(2)", "isZero(0)", "isZero(-4)", "isZero([3, 0, -2, 0])"],
   seealso: ["isInteger", "isNumeric", "isNegative", "isPositive"]
-}, Fk = {
+}, Ok = {
   name: "numeric",
   category: "Utils",
   syntax: ["numeric(x)"],
   description: "Convert a numeric input to a specific numeric type: number, BigNumber, bigint, or Fraction.",
   examples: ['numeric("4")', 'numeric("4", "number")', 'numeric("4", "bigint")', 'numeric("4", "BigNumber")', 'numeric("4", "Fraction")', 'numeric(4, "Fraction")', 'numeric(fraction(2, 5), "number")'],
   seealso: ["number", "bigint", "fraction", "bignumber", "string", "format"]
-}, Pk = {
+}, Bk = {
   name: "oct",
   category: "Utils",
   syntax: ["oct(value)"],
   description: "Format a number as octal",
   examples: ["oct(56)"],
   seealso: ["bin", "hex"]
-}, Tk = {
+}, Rk = {
   name: "print",
   category: "Utils",
   syntax: ["print(template, values)", "print(template, values, precision)"],
   description: "Interpolate values into a string template.",
   examples: ['print("Lucy is $age years old", {age: 5})', 'print("The value of pi is $pi", {pi: pi}, 3)', 'print("Hello, $user.name!", {user: {name: "John"}})', 'print("Values: $1, $2, $3", [6, 9, 4])'],
   seealso: ["format"]
-}, Ok = {
+}, qk = {
   name: "typeOf",
   category: "Utils",
   syntax: ["typeOf(x)"],
   description: "Get the type of a variable.",
   examples: ["typeOf(3.5)", "typeOf(2 - 4i)", "typeOf(45 deg)", 'typeOf("hello world")'],
   seealso: ["getMatrixDataType"]
-}, Bk = {
+}, kk = {
   name: "solveODE",
   category: "Numeric",
   syntax: ["solveODE(func, tspan, y0)", "solveODE(func, tspan, y0, options)"],
   description: "Numerical Integration of Ordinary Differential Equations.",
   examples: ["f(t,y) = y", "tspan = [0, 4]", "solveODE(f, tspan, 1)", "solveODE(f, tspan, [1, 2])", 'solveODE(f, tspan, 1, { method:"RK23", maxStep:0.1 })'],
   seealso: ["derivative", "simplifyCore"]
-}, Rk = {
+}, Uk = {
   // construction functions
-  bignumber: d6,
-  bigint: g6,
-  boolean: h6,
-  complex: v6,
-  createUnit: y6,
-  fraction: b6,
-  index: w6,
-  matrix: x6,
-  number: S6,
-  sparse: A6,
-  splitUnit: N6,
-  string: C6,
-  unit: E6,
+  bignumber: v6,
+  bigint: y6,
+  boolean: b6,
+  complex: w6,
+  createUnit: x6,
+  fraction: S6,
+  index: A6,
+  matrix: N6,
+  number: C6,
+  sparse: E6,
+  splitUnit: M6,
+  string: I6,
+  unit: D6,
   // constants
   e: n2,
   E: n2,
-  false: Q8,
-  i: e6,
-  Infinity: t6,
-  LN2: n6,
-  LN10: r6,
-  LOG2E: a6,
-  LOG10E: i6,
-  NaN: o6,
-  null: s6,
+  false: r6,
+  i: n6,
+  Infinity: i6,
+  LN2: o6,
+  LN10: a6,
+  LOG2E: u6,
+  LOG10E: s6,
+  NaN: l6,
+  null: c6,
   pi: i2,
   PI: i2,
-  phi: u6,
-  SQRT1_2: l6,
-  SQRT2: c6,
-  tau: f6,
-  true: m6,
-  version: p6,
+  phi: f6,
+  SQRT1_2: m6,
+  SQRT2: p6,
+  tau: d6,
+  true: g6,
+  version: h6,
   // physical constants
   // TODO: more detailed docs for physical constants
   speedOfLight: {
@@ -23169,252 +23181,252 @@ In case of a (multi dimensional) array or matrix, the prob order quantile of all
     examples: ["planckTemperature"]
   },
   // functions - algebra
-  derivative: L6,
-  lsolve: P6,
-  lsolveAll: T6,
-  lup: O6,
-  lusolve: B6,
-  leafCount: F6,
-  polynomialRoot: R6,
-  resolve: U6,
-  simplify: $6,
-  simplifyConstant: z6,
-  simplifyCore: V6,
-  symbolicEqual: Z6,
-  rationalize: k6,
-  slu: _6,
-  usolve: H6,
-  usolveAll: W6,
-  qr: q6,
+  derivative: T6,
+  lsolve: B6,
+  lsolveAll: R6,
+  lup: q6,
+  lusolve: k6,
+  leafCount: O6,
+  polynomialRoot: U6,
+  resolve: V6,
+  simplify: _6,
+  simplifyConstant: Z6,
+  simplifyCore: H6,
+  symbolicEqual: G6,
+  rationalize: z6,
+  slu: W6,
+  usolve: X6,
+  usolveAll: K6,
+  qr: $6,
   // functions - arithmetic
-  abs: G6,
-  add: X6,
-  cbrt: K6,
-  ceil: j6,
-  cube: J6,
-  divide: Y6,
-  dotDivide: Q6,
-  dotMultiply: eq,
-  dotPow: tq,
-  exp: rq,
-  expm: nq,
-  expm1: iq,
-  fix: aq,
-  floor: oq,
-  gcd: sq,
-  hypot: uq,
-  lcm: cq,
-  log: fq,
-  log2: dq,
-  log1p: pq,
-  log10: mq,
-  mod: gq,
-  multiply: hq,
-  norm: vq,
-  nthRoot: yq,
-  nthRoots: bq,
-  pow: wq,
-  round: xq,
-  sign: Sq,
-  sqrt: Aq,
-  sqrtm: Nq,
-  square: Iq,
-  subtract: Dq,
-  unaryMinus: Lq,
-  unaryPlus: Fq,
-  xgcd: Pq,
-  invmod: lq,
-  num: Tq,
-  den: Oq,
+  abs: j6,
+  add: J6,
+  cbrt: Y6,
+  ceil: Q6,
+  cube: eq,
+  divide: tq,
+  dotDivide: rq,
+  dotMultiply: nq,
+  dotPow: iq,
+  exp: aq,
+  expm: oq,
+  expm1: sq,
+  fix: uq,
+  floor: lq,
+  gcd: cq,
+  hypot: fq,
+  lcm: pq,
+  log: dq,
+  log2: vq,
+  log1p: hq,
+  log10: gq,
+  mod: yq,
+  multiply: bq,
+  norm: wq,
+  nthRoot: xq,
+  nthRoots: Sq,
+  pow: Aq,
+  round: Nq,
+  sign: Cq,
+  sqrt: Eq,
+  sqrtm: Mq,
+  square: Fq,
+  subtract: Pq,
+  unaryMinus: Tq,
+  unaryPlus: Oq,
+  xgcd: Bq,
+  invmod: mq,
+  num: Rq,
+  den: qq,
   // functions - bitwise
-  bitAnd: Bq,
-  bitNot: Rq,
-  bitOr: qq,
-  bitXor: kq,
-  leftShift: Uq,
-  rightArithShift: $q,
-  rightLogShift: zq,
+  bitAnd: kq,
+  bitNot: Uq,
+  bitOr: $q,
+  bitXor: zq,
+  leftShift: Vq,
+  rightArithShift: _q,
+  rightLogShift: Zq,
   // functions - combinatorics
-  bellNumbers: Vq,
-  catalan: _q,
-  composition: Zq,
-  stirlingS2: Hq,
+  bellNumbers: Hq,
+  catalan: Wq,
+  composition: Gq,
+  stirlingS2: Xq,
   // functions - core
-  config: M6,
-  import: I6,
-  typed: D6,
+  config: L6,
+  import: F6,
+  typed: P6,
   // functions - complex
-  arg: Wq,
-  conj: Gq,
-  re: Kq,
-  im: Xq,
+  arg: Kq,
+  conj: jq,
+  re: Yq,
+  im: Jq,
   // functions - expression
-  evaluate: jq,
-  help: e7,
-  parse: Yq,
-  parser: Jq,
-  compile: Qq,
+  evaluate: Qq,
+  help: n7,
+  parse: t7,
+  parser: e7,
+  compile: r7,
   // functions - geometry
-  distance: t7,
-  intersect: r7,
+  distance: i7,
+  intersect: a7,
   // functions - logical
-  and: n7,
-  not: i7,
-  nullish: a7,
-  or: o7,
-  xor: s7,
+  and: o7,
+  not: s7,
+  nullish: u7,
+  or: l7,
+  xor: c7,
   // functions - matrix
-  mapSlices: u7,
-  concat: c7,
-  count: f7,
-  cross: m7,
-  column: l7,
-  ctranspose: p7,
-  det: d7,
-  diag: g7,
-  diff: h7,
-  dot: v7,
-  getMatrixDataType: S7,
-  identity: A7,
-  filter: b7,
-  flatten: w7,
-  forEach: x7,
-  inv: N7,
-  pinv: C7,
-  eigs: y7,
-  kron: E7,
-  matrixFromFunction: D7,
-  matrixFromRows: L7,
-  matrixFromColumns: I7,
-  map: M7,
-  ones: F7,
-  partitionSelect: P7,
-  range: T7,
-  resize: B7,
-  reshape: O7,
-  rotate: R7,
-  rotationMatrix: q7,
-  row: k7,
-  size: U7,
-  sort: $7,
-  squeeze: z7,
-  subset: V7,
-  trace: _7,
-  transpose: Z7,
-  zeros: H7,
-  fft: W7,
-  ifft: G7,
-  sylvester: Cq,
-  schur: Eq,
-  lyap: Mq,
+  mapSlices: f7,
+  concat: p7,
+  count: d7,
+  cross: g7,
+  column: m7,
+  ctranspose: h7,
+  det: v7,
+  diag: y7,
+  diff: b7,
+  dot: w7,
+  getMatrixDataType: C7,
+  identity: E7,
+  filter: S7,
+  flatten: A7,
+  forEach: N7,
+  inv: M7,
+  pinv: I7,
+  eigs: x7,
+  kron: D7,
+  matrixFromFunction: P7,
+  matrixFromRows: T7,
+  matrixFromColumns: F7,
+  map: L7,
+  ones: O7,
+  partitionSelect: B7,
+  range: R7,
+  resize: k7,
+  reshape: q7,
+  rotate: U7,
+  rotationMatrix: $7,
+  row: z7,
+  size: V7,
+  sort: _7,
+  squeeze: Z7,
+  subset: H7,
+  trace: W7,
+  transpose: G7,
+  zeros: X7,
+  fft: K7,
+  ifft: j7,
+  sylvester: Iq,
+  schur: Dq,
+  lyap: Lq,
   // functions - numeric
-  solveODE: Bk,
+  solveODE: kk,
   // functions - probability
-  bernoulli: X7,
-  combinations: K7,
-  combinationsWithRep: j7,
+  bernoulli: J7,
+  combinations: Y7,
+  combinationsWithRep: Q7,
   // distribution: distributionDocs,
-  factorial: J7,
-  gamma: Y7,
-  kldivergence: e9,
-  lgamma: Q7,
-  multinomial: t9,
-  permutations: r9,
-  pickRandom: n9,
-  random: i9,
-  randomInt: a9,
+  factorial: e9,
+  gamma: t9,
+  kldivergence: n9,
+  lgamma: r9,
+  multinomial: i9,
+  permutations: a9,
+  pickRandom: o9,
+  random: s9,
+  randomInt: u9,
   // functions - relational
-  compare: o9,
-  compareNatural: s9,
-  compareText: u9,
-  deepEqual: l9,
-  equal: c9,
-  equalText: f9,
-  larger: m9,
-  largerEq: p9,
-  smaller: d9,
-  smallerEq: g9,
-  unequal: h9,
+  compare: l9,
+  compareNatural: c9,
+  compareText: f9,
+  deepEqual: m9,
+  equal: p9,
+  equalText: d9,
+  larger: g9,
+  largerEq: h9,
+  smaller: v9,
+  smallerEq: y9,
+  unequal: b9,
   // functions - set
-  setCartesian: v9,
-  setDifference: y9,
-  setDistinct: b9,
-  setIntersect: w9,
-  setIsSubset: x9,
-  setMultiplicity: S9,
-  setPowerset: A9,
-  setSize: N9,
-  setSymDifference: C9,
-  setUnion: E9,
+  setCartesian: w9,
+  setDifference: x9,
+  setDistinct: S9,
+  setIntersect: A9,
+  setIsSubset: N9,
+  setMultiplicity: C9,
+  setPowerset: E9,
+  setSize: M9,
+  setSymDifference: I9,
+  setUnion: D9,
   // functions - signal
-  zpk2tf: M9,
-  freqz: I9,
+  zpk2tf: L9,
+  freqz: F9,
   // functions - special
-  erf: D9,
-  zeta: L9,
+  erf: P9,
+  zeta: T9,
   // functions - statistics
-  cumsum: $9,
-  mad: F9,
-  max: P9,
-  mean: T9,
-  median: O9,
-  min: B9,
-  mode: R9,
-  prod: q9,
-  quantileSeq: k9,
-  std: U9,
-  sum: z9,
-  variance: V9,
-  corr: _9,
+  cumsum: _9,
+  mad: O9,
+  max: B9,
+  mean: R9,
+  median: q9,
+  min: k9,
+  mode: U9,
+  prod: $9,
+  quantileSeq: z9,
+  std: V9,
+  sum: Z9,
+  variance: H9,
+  corr: W9,
   // functions - trigonometry
-  acos: Z9,
-  acosh: H9,
-  acot: W9,
-  acoth: G9,
-  acsc: X9,
-  acsch: K9,
-  asec: j9,
-  asech: J9,
-  asin: Y9,
-  asinh: Q9,
-  atan: ek,
-  atanh: rk,
-  atan2: tk,
-  cos: nk,
-  cosh: ik,
-  cot: ak,
-  coth: ok,
-  csc: sk,
-  csch: uk,
-  sec: lk,
-  sech: ck,
-  sin: fk,
-  sinh: mk,
-  tan: pk,
-  tanh: dk,
+  acos: G9,
+  acosh: X9,
+  acot: K9,
+  acoth: j9,
+  acsc: J9,
+  acsch: Y9,
+  asec: Q9,
+  asech: ek,
+  asin: tk,
+  asinh: rk,
+  atan: nk,
+  atanh: ak,
+  atan2: ik,
+  cos: ok,
+  cosh: sk,
+  cot: uk,
+  coth: lk,
+  csc: ck,
+  csch: fk,
+  sec: mk,
+  sech: pk,
+  sin: dk,
+  sinh: gk,
+  tan: hk,
+  tanh: vk,
   // functions - units
-  to: gk,
-  toBest: hk,
+  to: yk,
+  toBest: bk,
   // functions - utils
-  clone: yk,
-  format: bk,
-  bin: vk,
-  oct: Pk,
-  hex: xk,
-  isNaN: Ak,
-  isBounded: Nk,
-  isFinite: Ck,
-  isInteger: Sk,
-  isNegative: Ek,
-  isNumeric: Mk,
-  hasNumericValue: wk,
-  isPositive: Ik,
-  isPrime: Dk,
-  isZero: Lk,
-  print: Tk,
-  typeOf: Ok,
-  numeric: Fk
-}, a2 = "help", qk = ["typed", "mathWithTransform", "Help"], kk = /* @__PURE__ */ ve(a2, qk, (i) => {
+  clone: xk,
+  format: Sk,
+  bin: wk,
+  oct: Bk,
+  hex: Nk,
+  isNaN: Ek,
+  isBounded: Mk,
+  isFinite: Ik,
+  isInteger: Ck,
+  isNegative: Dk,
+  isNumeric: Lk,
+  hasNumericValue: Ak,
+  isPositive: Fk,
+  isPrime: Pk,
+  isZero: Tk,
+  print: Rk,
+  typeOf: qk,
+  numeric: Ok
+}, a2 = "help", $k = ["typed", "mathWithTransform", "Help"], zk = /* @__PURE__ */ ve(a2, $k, (i) => {
   var s = i.typed, f = i.mathWithTransform, c = i.Help;
   return s(a2, {
     any: function(p) {
@@ -23426,7 +23438,7 @@ In case of a (multi dimensional) array or matrix, the prob order quantile of all
             break;
           }
       }
-      var b = Jn(Rk, h);
+      var b = Jn(Uk, h);
       if (!b) {
         var v = typeof h == "function" ? h.name : h;
         throw new Error('No documentation found on "' + v + '"');
@@ -23434,7 +23446,7 @@ In case of a (multi dimensional) array or matrix, the prob order quantile of all
       return new c(b);
     }
   });
-}), o2 = "chain", Uk = ["typed", "Chain"], $k = /* @__PURE__ */ ve(o2, Uk, (i) => {
+}), o2 = "chain", Vk = ["typed", "Chain"], _k = /* @__PURE__ */ ve(o2, Vk, (i) => {
   var s = i.typed, f = i.Chain;
   return s(o2, {
     "": function() {
@@ -23444,7 +23456,7 @@ In case of a (multi dimensional) array or matrix, the prob order quantile of all
       return new f(m);
     }
   });
-}), s2 = "det", zk = ["typed", "matrix", "subtractScalar", "multiply", "divideScalar", "isZero", "unaryMinus"], Vk = /* @__PURE__ */ ve(s2, zk, (i) => {
+}), s2 = "det", Zk = ["typed", "matrix", "subtractScalar", "multiply", "divideScalar", "isZero", "unaryMinus"], Hk = /* @__PURE__ */ ve(s2, Zk, (i) => {
   var s = i.typed, f = i.matrix, c = i.subtractScalar, m = i.multiply, p = i.divideScalar, g = i.isZero, h = i.unaryMinus;
   return s(s2, {
     any: function(w) {
@@ -23497,7 +23509,7 @@ In case of a (multi dimensional) array or matrix, the prob order quantile of all
     var O = v[E[w - 1]][w - 1];
     return C ? h(O) : O;
   }
-}), u2 = "inv", _k = ["typed", "matrix", "divideScalar", "addScalar", "multiply", "unaryMinus", "det", "identity", "abs"], Zk = /* @__PURE__ */ ve(u2, _k, (i) => {
+}), u2 = "inv", Wk = ["typed", "matrix", "divideScalar", "addScalar", "multiply", "unaryMinus", "det", "identity", "abs"], Gk = /* @__PURE__ */ ve(u2, Wk, (i) => {
   var s = i.typed, f = i.matrix, c = i.divideScalar, m = i.addScalar, p = i.multiply, g = i.unaryMinus, h = i.det, b = i.identity, v = i.abs;
   return s(u2, {
     "Array | Matrix": function(C) {
@@ -23564,7 +23576,7 @@ In case of a (multi dimensional) array or matrix, the prob order quantile of all
       return F;
     }
   }
-}), l2 = "pinv", Hk = ["typed", "matrix", "inv", "deepEqual", "equal", "dotDivide", "dot", "ctranspose", "divideScalar", "multiply", "add", "Complex"], Wk = /* @__PURE__ */ ve(l2, Hk, (i) => {
+}), l2 = "pinv", Xk = ["typed", "matrix", "inv", "deepEqual", "equal", "dotDivide", "dot", "ctranspose", "divideScalar", "multiply", "add", "Complex"], Kk = /* @__PURE__ */ ve(l2, Xk, (i) => {
   var s = i.typed, f = i.matrix, c = i.inv, m = i.deepEqual, p = i.equal, g = i.dotDivide, h = i.dot, b = i.ctranspose, v = i.divideScalar, w = i.multiply, S = i.add, C = i.Complex;
   return s(l2, {
     "Array | Matrix": function(T) {
@@ -23630,7 +23642,7 @@ In case of a (multi dimensional) array or matrix, the prob order quantile of all
     return m(S(P, C(1, 1)), S(w(P, 0), C(1, 1)));
   }
 });
-function Gk(i) {
+function jk(i) {
   var s = i.addScalar, f = i.subtract, c = i.flatten, m = i.multiply, p = i.multiplyScalar, g = i.divideScalar, h = i.sqrt, b = i.abs, v = i.bignumber, w = i.diag, S = i.size, C = i.reshape, E = i.inv, I = i.qr, B = i.usolve, $ = i.usolveAll, R = i.equalScalar, P = i.isZero, T = i.complex, U = i.larger, F = i.smaller;
   i.matrixFromColumns;
   var O = i.dot;
@@ -23849,7 +23861,7 @@ function Gk(i) {
   }
   return Z;
 }
-function Xk(i) {
+function Jk(i) {
   var s = i.config, f = i.addScalar, c = i.subtract, m = i.abs, p = i.atan, g = i.cos, h = i.sin, b = i.multiplyScalar, v = i.inv, w = i.bignumber, S = i.multiply, C = i.add;
   function E(V, _) {
     var X = arguments.length > 2 && arguments[2] !== void 0 ? arguments[2] : s.relTol, j = arguments.length > 3 ? arguments[3] : void 0, ae = arguments.length > 4 ? arguments[4] : void 0;
@@ -23967,10 +23979,10 @@ function Xk(i) {
   }
   return E;
 }
-var Kk = "eigs", jk = ["config", "typed", "matrix", "addScalar", "equalScalar", "isZero", "subtract", "abs", "atan", "cos", "sin", "multiplyScalar", "divideScalar", "inv", "bignumber", "multiply", "add", "larger", "column", "flatten", "number", "complex", "sqrt", "diag", "size", "reshape", "qr", "usolve", "usolveAll", "im", "re", "smaller", "matrixFromColumns", "dot"], Jk = /* @__PURE__ */ ve(Kk, jk, (i) => {
+var Yk = "eigs", Qk = ["config", "typed", "matrix", "addScalar", "equalScalar", "isZero", "subtract", "abs", "atan", "cos", "sin", "multiplyScalar", "divideScalar", "inv", "bignumber", "multiply", "add", "larger", "column", "flatten", "number", "complex", "sqrt", "diag", "size", "reshape", "qr", "usolve", "usolveAll", "im", "re", "smaller", "matrixFromColumns", "dot"], eU = /* @__PURE__ */ ve(Yk, Qk, (i) => {
   var s = i.config, f = i.typed, c = i.matrix, m = i.addScalar, p = i.subtract, g = i.equalScalar, h = i.isZero, b = i.abs, v = i.atan, w = i.cos, S = i.sin, C = i.multiplyScalar, E = i.divideScalar, I = i.inv, B = i.bignumber, $ = i.multiply, R = i.add, P = i.larger;
   i.column;
-  var T = i.flatten, U = i.number, F = i.complex, O = i.sqrt, Z = i.diag, H = i.size, V = i.reshape, _ = i.qr, X = i.usolve, j = i.usolveAll, ae = i.im, le = i.re, he = i.smaller, de = i.matrixFromColumns, ce = i.dot, be = Xk({
+  var T = i.flatten, U = i.number, F = i.complex, O = i.sqrt, Z = i.diag, H = i.size, V = i.reshape, _ = i.qr, X = i.usolve, j = i.usolveAll, ae = i.im, le = i.re, he = i.smaller, de = i.matrixFromColumns, ce = i.dot, be = Jk({
     config: s,
     addScalar: m,
     subtract: p,
@@ -23983,7 +23995,7 @@ var Kk = "eigs", jk = ["config", "typed", "matrix", "addScalar", "equalScalar", 
     bignumber: B,
     multiply: $,
     add: R
-  }), Se = Gk({
+  }), Se = jk({
     addScalar: m,
     subtract: p,
     multiply: $,
@@ -24128,7 +24140,7 @@ var Kk = "eigs", jk = ["config", "typed", "matrix", "addScalar", "equalScalar", 
     } else
       throw TypeError("Matrix contains unsupported types only.");
   }
-}), c2 = "expm", Yk = ["typed", "abs", "add", "identity", "inv", "multiply"], Qk = /* @__PURE__ */ ve(c2, Yk, (i) => {
+}), c2 = "expm", tU = ["typed", "abs", "add", "identity", "inv", "multiply"], rU = /* @__PURE__ */ ve(c2, tU, (i) => {
   var s = i.typed, f = i.abs, c = i.add, m = i.identity, p = i.inv, g = i.multiply;
   return s(c2, {
     Matrix: function(S) {
@@ -24170,7 +24182,7 @@ var Kk = "eigs", jk = ["config", "typed", "matrix", "addScalar", "equalScalar", 
     var R = B * (2 * S + 1);
     return 8 * Math.pow(w / Math.pow(2, C), 2 * S) * E * E / (B * R);
   }
-}), f2 = "sqrtm", eU = ["typed", "abs", "add", "multiply", "map", "sqrt", "subtract", "inv", "size", "max", "identity"], tU = /* @__PURE__ */ ve(f2, eU, (i) => {
+}), f2 = "sqrtm", nU = ["typed", "abs", "add", "multiply", "map", "sqrt", "subtract", "inv", "size", "max", "identity"], iU = /* @__PURE__ */ ve(f2, nU, (i) => {
   var s = i.typed, f = i.abs, c = i.add, m = i.multiply, p = i.map, g = i.sqrt, h = i.subtract, b = i.inv, v = i.size, w = i.max, S = i.identity, C = 1e3, E = 1e-6;
   function I(B) {
     var $, R = 0, P = B, T = S(v(B));
@@ -24200,7 +24212,7 @@ var Kk = "eigs", jk = ["config", "typed", "matrix", "addScalar", "equalScalar", 
       }
     }
   });
-}), m2 = "sylvester", rU = ["typed", "schur", "matrixFromColumns", "matrix", "multiply", "range", "concat", "transpose", "index", "subset", "add", "subtract", "identity", "lusolve", "abs"], nU = /* @__PURE__ */ ve(m2, rU, (i) => {
+}), m2 = "sylvester", aU = ["typed", "schur", "matrixFromColumns", "matrix", "multiply", "range", "concat", "transpose", "index", "subset", "add", "subtract", "identity", "lusolve", "abs"], oU = /* @__PURE__ */ ve(m2, aU, (i) => {
   var s = i.typed, f = i.schur, c = i.matrixFromColumns, m = i.matrix, p = i.multiply, g = i.range, h = i.concat, b = i.transpose, v = i.index, w = i.subset, S = i.add, C = i.subtract, E = i.identity, I = i.lusolve, B = i.abs;
   return i.config, s(m2, {
     "Matrix, Matrix, Matrix": $,
@@ -24242,7 +24254,7 @@ var Kk = "eigs", jk = ["config", "typed", "matrix", "addScalar", "equalScalar", 
     var Ee = m(c(...le)), $e = p(H, p(Ee, b(X)));
     return $e;
   }
-}), p2 = "schur", iU = ["typed", "matrix", "identity", "multiply", "qr", "norm", "subtract"], aU = /* @__PURE__ */ ve(p2, iU, (i) => {
+}), p2 = "schur", sU = ["typed", "matrix", "identity", "multiply", "qr", "norm", "subtract"], uU = /* @__PURE__ */ ve(p2, sU, (i) => {
   var s = i.typed, f = i.matrix, c = i.identity, m = i.multiply, p = i.qr, g = i.norm, h = i.subtract;
   return s(p2, {
     Array: function(w) {
@@ -24269,7 +24281,7 @@ var Kk = "eigs", jk = ["config", "typed", "matrix", "addScalar", "equalScalar", 
       T: S
     };
   }
-}), d2 = "lyap", oU = ["typed", "matrix", "sylvester", "multiply", "transpose"], sU = /* @__PURE__ */ ve(d2, oU, (i) => {
+}), d2 = "lyap", lU = ["typed", "matrix", "sylvester", "multiply", "transpose"], cU = /* @__PURE__ */ ve(d2, lU, (i) => {
   var s = i.typed, f = i.matrix, c = i.sylvester, m = i.multiply, p = i.transpose;
   return s(d2, {
     "Matrix, Matrix": function(h, b) {
@@ -24285,7 +24297,7 @@ var Kk = "eigs", jk = ["config", "typed", "matrix", "addScalar", "equalScalar", 
       return c(f(h), p(f(h)), f(m(-1, b))).toArray();
     }
   });
-}), uU = "divide", lU = ["typed", "matrix", "multiply", "divideScalar", "inv", "DenseMatrix"], cU = /* @__PURE__ */ ve(uU, lU, (i) => {
+}), fU = "divide", mU = ["typed", "matrix", "multiply", "divideScalar", "inv", "DenseMatrix"], pU = /* @__PURE__ */ ve(fU, mU, (i) => {
   var s = i.typed, f = i.matrix, c = i.multiply, m = i.divideScalar, p = i.inv, g = i.DenseMatrix, h = Ii({
     typed: s
   }), b = pn({
@@ -24310,7 +24322,7 @@ var Kk = "eigs", jk = ["config", "typed", "matrix", "addScalar", "equalScalar", 
       return c(w, p(S));
     }
   }, m.signatures));
-}), g2 = "distance", fU = ["typed", "addScalar", "subtractScalar", "divideScalar", "multiplyScalar", "deepEqual", "sqrt", "abs"], mU = /* @__PURE__ */ ve(g2, fU, (i) => {
+}), g2 = "distance", dU = ["typed", "addScalar", "subtractScalar", "divideScalar", "multiplyScalar", "deepEqual", "sqrt", "abs"], gU = /* @__PURE__ */ ve(g2, dU, (i) => {
   var s = i.typed, f = i.addScalar, c = i.subtractScalar, m = i.multiplyScalar, p = i.divideScalar, g = i.deepEqual, h = i.sqrt, b = i.abs;
   return s(g2, {
     "Array, Array, Array": function(F, O, Z) {
@@ -24462,7 +24474,7 @@ var Kk = "eigs", jk = ["config", "typed", "matrix", "addScalar", "equalScalar", 
         U[0].length === 2 ? (O = [U[H][0], U[H][1]], Z = [U[V][0], U[V][1]]) : U[0].length === 3 && (O = [U[H][0], U[H][1], U[H][2]], Z = [U[V][0], U[V][1], U[V][2]]), F.push(P(O, Z));
     return F;
   }
-}), pU = "intersect", dU = ["typed", "config", "abs", "add", "addScalar", "matrix", "multiply", "multiplyScalar", "divideScalar", "subtract", "smaller", "equalScalar", "flatten", "isZero", "isNumeric"], gU = /* @__PURE__ */ ve(pU, dU, (i) => {
+}), hU = "intersect", vU = ["typed", "config", "abs", "add", "addScalar", "matrix", "multiply", "multiplyScalar", "divideScalar", "subtract", "smaller", "equalScalar", "flatten", "isZero", "isNumeric"], yU = /* @__PURE__ */ ve(hU, vU, (i) => {
   var s = i.typed, f = i.config, c = i.abs, m = i.add, p = i.addScalar, g = i.matrix, h = i.multiply, b = i.multiplyScalar, v = i.divideScalar, w = i.subtract, S = i.smaller, C = i.equalScalar, E = i.flatten, I = i.isZero, B = i.isNumeric;
   return s("intersect", {
     "Array, Array, Array": $,
@@ -24542,7 +24554,7 @@ var Kk = "eigs", jk = ["config", "typed", "matrix", "addScalar", "equalScalar", 
     var Le = b(_, de), ze = b(ae, de), qe = b(X, ce), se = b(le, ce), Pe = b(j, be), we = b(he, be), Ge = w(w(w(Se, Le), qe), Pe), Te = w(w(w(p(p(ze, se), we), Le), qe), Pe), Ke = v(Ge, Te), ye = p(_, b(Ke, w(ae, _))), Ee = p(X, b(Ke, w(le, X))), $e = p(j, b(Ke, w(he, j)));
     return [ye, Ee, $e];
   }
-}), h2 = "sum", hU = ["typed", "config", "add", "numeric"], KN = /* @__PURE__ */ ve(h2, hU, (i) => {
+}), h2 = "sum", bU = ["typed", "config", "add", "numeric"], KN = /* @__PURE__ */ ve(h2, bU, (i) => {
   var s = i.typed, f = i.config, c = i.add, m = i.numeric;
   return s(h2, {
     // sum([a, b, c, d, ...])
@@ -24574,7 +24586,7 @@ var Kk = "eigs", jk = ["config", "typed", "matrix", "addScalar", "equalScalar", 
       throw Yn(w, "sum");
     }
   }
-}), tf = "cumsum", vU = ["typed", "add", "unaryPlus"], jN = /* @__PURE__ */ ve(tf, vU, (i) => {
+}), tf = "cumsum", wU = ["typed", "add", "unaryPlus"], jN = /* @__PURE__ */ ve(tf, wU, (i) => {
   var s = i.typed, f = i.add, c = i.unaryPlus;
   return s(tf, {
     // sum([a, b, c, d, ...])
@@ -24634,7 +24646,7 @@ var Kk = "eigs", jk = ["config", "typed", "matrix", "addScalar", "equalScalar", 
       return S;
     }
   }
-}), v2 = "mean", yU = ["typed", "add", "divide"], JN = /* @__PURE__ */ ve(v2, yU, (i) => {
+}), v2 = "mean", xU = ["typed", "add", "divide"], JN = /* @__PURE__ */ ve(v2, xU, (i) => {
   var s = i.typed, f = i.add, c = i.divide;
   return s(v2, {
     // mean([a, b, c, d, ...])
@@ -24668,7 +24680,7 @@ var Kk = "eigs", jk = ["config", "typed", "matrix", "addScalar", "equalScalar", 
       throw new Error("Cannot calculate the mean of an empty array");
     return c(h, b);
   }
-}), y2 = "median", bU = ["typed", "add", "unaryPlus", "divide", "compare", "partitionSelect"], wU = /* @__PURE__ */ ve(y2, bU, (i) => {
+}), y2 = "median", SU = ["typed", "add", "unaryPlus", "divide", "compare", "partitionSelect"], AU = /* @__PURE__ */ ve(y2, SU, (i) => {
   var s = i.typed, f = i.add, c = i.unaryPlus, m = i.divide, p = i.compare, g = i.partitionSelect;
   function h(b) {
     try {
@@ -24703,7 +24715,7 @@ var Kk = "eigs", jk = ["config", "typed", "matrix", "addScalar", "equalScalar", 
       return h(v);
     }
   });
-}), b2 = "mad", xU = ["typed", "abs", "map", "median", "subtract"], SU = /* @__PURE__ */ ve(b2, xU, (i) => {
+}), b2 = "mad", NU = ["typed", "abs", "map", "median", "subtract"], CU = /* @__PURE__ */ ve(b2, NU, (i) => {
   var s = i.typed, f = i.abs, c = i.map, m = i.median, p = i.subtract;
   return s(b2, {
     // mad([a, b, c, d, ...])
@@ -24725,7 +24737,7 @@ var Kk = "eigs", jk = ["config", "typed", "matrix", "addScalar", "equalScalar", 
       throw v instanceof TypeError && v.message.includes("median") ? new TypeError(v.message.replace("median", "mad")) : Yn(v, "mad");
     }
   }
-}), Vd = "unbiased", w2 = "variance", AU = ["typed", "add", "subtract", "multiply", "divide", "mapSlices", "isNaN"], YN = /* @__PURE__ */ ve(w2, AU, (i) => {
+}), Vd = "unbiased", w2 = "variance", EU = ["typed", "add", "subtract", "multiply", "divide", "mapSlices", "isNaN"], YN = /* @__PURE__ */ ve(w2, EU, (i) => {
   var s = i.typed, f = i.add, c = i.subtract, m = i.multiply, p = i.divide, g = i.mapSlices, h = i.isNaN;
   return s(w2, {
     // variance([a, b, c, d, ...])
@@ -24784,7 +24796,7 @@ var Kk = "eigs", jk = ["config", "typed", "matrix", "addScalar", "equalScalar", 
       throw Yn(E, "variance");
     }
   }
-}), x2 = "quantileSeq", NU = ["typed", "?bignumber", "add", "subtract", "divide", "multiply", "partitionSelect", "compare", "isInteger", "smaller", "smallerEq", "larger", "mapSlices"], QN = /* @__PURE__ */ ve(x2, NU, (i) => {
+}), x2 = "quantileSeq", MU = ["typed", "?bignumber", "add", "subtract", "divide", "multiply", "partitionSelect", "compare", "isInteger", "smaller", "smallerEq", "larger", "mapSlices"], QN = /* @__PURE__ */ ve(x2, MU, (i) => {
   var s = i.typed, f = i.bignumber, c = i.add, m = i.subtract, p = i.divide, g = i.multiply, h = i.partitionSelect, b = i.compare, v = i.isInteger, w = i.smaller, S = i.smallerEq, C = i.larger, E = i.mapSlices;
   return s(x2, {
     "Array | Matrix, number | BigNumber": (P, T) => B(P, T, !1),
@@ -24841,7 +24853,7 @@ var Kk = "eigs", jk = ["config", "typed", "matrix", "addScalar", "equalScalar", 
     }
     return c(g(_, m(1, V)), g(X, V));
   }
-}), S2 = "std", CU = ["typed", "map", "sqrt", "variance"], eC = /* @__PURE__ */ ve(S2, CU, (i) => {
+}), S2 = "std", IU = ["typed", "map", "sqrt", "variance"], eC = /* @__PURE__ */ ve(S2, IU, (i) => {
   var s = i.typed, f = i.map, c = i.sqrt, m = i.variance;
   return s(S2, {
     // std([a, b, c, d, ...])
@@ -24867,7 +24879,7 @@ var Kk = "eigs", jk = ["config", "typed", "matrix", "addScalar", "equalScalar", 
       throw v instanceof TypeError && v.message.includes(" variance") ? new TypeError(v.message.replace(" variance", " std")) : v;
     }
   }
-}), A2 = "corr", EU = ["typed", "matrix", "mean", "sqrt", "sum", "add", "subtract", "multiply", "pow", "divide"], MU = /* @__PURE__ */ ve(A2, EU, (i) => {
+}), A2 = "corr", DU = ["typed", "matrix", "mean", "sqrt", "sum", "add", "subtract", "multiply", "pow", "divide"], LU = /* @__PURE__ */ ve(A2, DU, (i) => {
   var s = i.typed, f = i.matrix, c = i.sqrt, m = i.sum, p = i.add, g = i.subtract, h = i.multiply, b = i.pow, v = i.divide;
   return s(A2, {
     "Array, Array": function(E, I) {
@@ -24899,7 +24911,7 @@ var Kk = "eigs", jk = ["config", "typed", "matrix", "addScalar", "equalScalar", 
     var I = C.length, B = m(C), $ = m(E), R = C.reduce((O, Z, H) => p(O, h(Z, E[H])), 0), P = m(C.map((O) => b(O, 2))), T = m(E.map((O) => b(O, 2))), U = g(h(I, R), h(B, $)), F = c(h(g(h(I, P), b(B, 2)), g(h(I, T), b($, 2))));
     return v(U, F);
   }
-}), N2 = "bernoulli", IU = ["typed", "config", "isInteger", "number", "?BigNumber", "?Fraction"], DU = /* @__PURE__ */ ve(N2, IU, (i) => {
+}), N2 = "bernoulli", FU = ["typed", "config", "isInteger", "number", "?BigNumber", "?Fraction"], PU = /* @__PURE__ */ ve(N2, FU, (i) => {
   var s = i.typed, f = i.config, c = i.number, m = i.BigNumber, p = i.Fraction, g = [void 0], h = [void 0], b = [void 0], v = 50;
   return s(N2, {
     number: (w) => _d(w, (S) => S, g, (S, C) => S + C, (S, C) => S * C, (S, C) => S / C),
@@ -24924,7 +24936,7 @@ function _d(i, s, f, c, m, p) {
   }
   return f[h][2];
 }
-var C2 = "combinations", LU = ["typed"], FU = /* @__PURE__ */ ve(C2, LU, (i) => {
+var C2 = "combinations", TU = ["typed"], OU = /* @__PURE__ */ ve(C2, TU, (i) => {
   var s = i.typed;
   return s(C2, {
     "number, number": KA,
@@ -24948,7 +24960,7 @@ var C2 = "combinations", LU = ["typed"], FU = /* @__PURE__ */ ve(C2, LU, (i) => 
 function E2(i) {
   return i.isInteger() && i.gte(0);
 }
-var M2 = "combinationsWithRep", PU = ["typed"], TU = /* @__PURE__ */ ve(M2, PU, (i) => {
+var M2 = "combinationsWithRep", BU = ["typed"], RU = /* @__PURE__ */ ve(M2, BU, (i) => {
   var s = i.typed;
   return s(M2, {
     "number, number": function(c, m) {
@@ -24984,7 +24996,7 @@ var M2 = "combinationsWithRep", PU = ["typed"], TU = /* @__PURE__ */ ve(M2, PU, 
 function I2(i) {
   return i.isInteger() && i.gte(0);
 }
-var D2 = "gamma", OU = ["typed", "config", "multiplyScalar", "pow", "BigNumber", "Complex"], BU = /* @__PURE__ */ ve(D2, OU, (i) => {
+var D2 = "gamma", qU = ["typed", "config", "multiplyScalar", "pow", "BigNumber", "Complex"], kU = /* @__PURE__ */ ve(D2, qU, (i) => {
   var s = i.typed, f = i.config;
   i.multiplyScalar, i.pow;
   var c = i.BigNumber, m = i.Complex;
@@ -25026,7 +25038,7 @@ var D2 = "gamma", OU = ["typed", "config", "multiplyScalar", "pow", "BigNumber",
       w -= 2, C += w, S = S.times(C);
     return new c(S.toPrecision(c.precision));
   }
-}), L2 = "lgamma", RU = ["Complex", "typed"], qU = /* @__PURE__ */ ve(L2, RU, (i) => {
+}), L2 = "lgamma", UU = ["Complex", "typed"], $U = /* @__PURE__ */ ve(L2, UU, (i) => {
   var s = i.Complex, f = i.typed, c = 7, m = 7, p = [-0.029550653594771242, 0.00641025641025641, -0.0019175269175269176, 8417508417508417e-19, -5952380952380953e-19, 7936507936507937e-19, -0.002777777777777778, 0.08333333333333333];
   return f(L2, {
     number: Ef,
@@ -25044,7 +25056,7 @@ var D2 = "gamma", OU = ["typed", "config", "multiplyScalar", "pow", "BigNumber",
     if (v.re >= c || Math.abs(v.im) >= m)
       return h(v);
     if (v.re <= C) {
-      var E = nD(w, v.im) * Math.floor(0.5 * v.re + 0.25), I = v.mul(Math.PI).sin().log(), B = g(new s(1 - v.re, -v.im));
+      var E = oD(w, v.im) * Math.floor(0.5 * v.re + 0.25), I = v.mul(Math.PI).sin().log(), B = g(new s(1 - v.re, -v.im));
       return new s(S, E).sub(I).sub(B);
     } else return v.im >= 0 ? b(v) : b(v.conjugate()).conjugate();
   }
@@ -25065,7 +25077,7 @@ var D2 = "gamma", OU = ["typed", "config", "multiplyScalar", "pow", "BigNumber",
     }
     return h(v).sub(C.log()).sub(new s(0, w * 2 * Math.PI * 1));
   }
-}), F2 = "factorial", kU = ["typed", "gamma"], UU = /* @__PURE__ */ ve(F2, kU, (i) => {
+}), F2 = "factorial", zU = ["typed", "gamma"], VU = /* @__PURE__ */ ve(F2, zU, (i) => {
   var s = i.typed, f = i.gamma;
   return s(F2, {
     number: function(m) {
@@ -25080,7 +25092,7 @@ var D2 = "gamma", OU = ["typed", "config", "multiplyScalar", "pow", "BigNumber",
     },
     "Array | Matrix": s.referToSelf((c) => (m) => Xt(m, c))
   });
-}), P2 = "kldivergence", $U = ["typed", "matrix", "divide", "sum", "multiply", "map", "dotDivide", "log", "isNumeric"], zU = /* @__PURE__ */ ve(P2, $U, (i) => {
+}), P2 = "kldivergence", _U = ["typed", "matrix", "divide", "sum", "multiply", "map", "dotDivide", "log", "isNumeric"], ZU = /* @__PURE__ */ ve(P2, _U, (i) => {
   var s = i.typed, f = i.matrix, c = i.divide, m = i.sum, p = i.multiply, g = i.map, h = i.dotDivide, b = i.log, v = i.isNumeric;
   return s(P2, {
     "Array, Array": function(C, E) {
@@ -25113,7 +25125,7 @@ var D2 = "gamma", OU = ["typed", "config", "multiplyScalar", "pow", "BigNumber",
     var R = c(S, m(S)), P = c(C, m(C)), T = m(p(R, g(h(R, P), (U) => b(U))));
     return v(T) ? T : Number.NaN;
   }
-}), T2 = "multinomial", VU = ["typed", "add", "multiply", "combinations", "isInteger", "isNegative", "size"], _U = /* @__PURE__ */ ve(T2, VU, (i) => {
+}), T2 = "multinomial", HU = ["typed", "add", "multiply", "combinations", "isInteger", "isNegative", "size"], WU = /* @__PURE__ */ ve(T2, HU, (i) => {
   var s = i.typed, f = i.add, c = i.multiply, m = i.combinations, p = i.isInteger, g = i.isNegative, h = i.size;
   function b(w) {
     if (!p(w) || g(w))
@@ -25138,7 +25150,7 @@ var D2 = "gamma", OU = ["typed", "config", "multiplyScalar", "pow", "BigNumber",
     }
     return I;
   }
-}), O2 = "permutations", ZU = ["typed", "factorial"], HU = /* @__PURE__ */ ve(O2, ZU, (i) => {
+}), O2 = "permutations", GU = ["typed", "factorial"], XU = /* @__PURE__ */ ve(O2, GU, (i) => {
   var s = i.typed, f = i.factorial;
   return s(O2, {
     "number | BigNumber": f,
@@ -25168,8 +25180,8 @@ var D2 = "gamma", OU = ["typed", "config", "multiplyScalar", "pow", "BigNumber",
 function B2(i) {
   return i.isInteger() && i.gte(0);
 }
-var sf = { exports: {} }, WU = sf.exports, R2;
-function GU() {
+var sf = { exports: {} }, KU = sf.exports, R2;
+function jU() {
   return R2 || (R2 = 1, (function(i) {
     (function(s, f, c) {
       function m(b) {
@@ -25206,13 +25218,13 @@ function GU() {
       }
       f && f.exports ? f.exports = g : this.alea = g;
     })(
-      WU,
+      KU,
       i
     );
   })(sf)), sf.exports;
 }
-var uf = { exports: {} }, XU = uf.exports, q2;
-function KU() {
+var uf = { exports: {} }, JU = uf.exports, q2;
+function YU() {
   return q2 || (q2 = 1, (function(i) {
     (function(s, f, c) {
       function m(h) {
@@ -25242,13 +25254,13 @@ function KU() {
       }
       f && f.exports ? f.exports = g : this.xor128 = g;
     })(
-      XU,
+      JU,
       i
     );
   })(uf)), uf.exports;
 }
-var lf = { exports: {} }, jU = lf.exports, k2;
-function JU() {
+var lf = { exports: {} }, QU = lf.exports, k2;
+function e$() {
   return k2 || (k2 = 1, (function(i) {
     (function(s, f, c) {
       function m(h) {
@@ -25278,13 +25290,13 @@ function JU() {
       }
       f && f.exports ? f.exports = g : this.xorwow = g;
     })(
-      jU,
+      QU,
       i
     );
   })(lf)), lf.exports;
 }
-var cf = { exports: {} }, YU = cf.exports, U2;
-function QU() {
+var cf = { exports: {} }, t$ = cf.exports, U2;
+function r$() {
   return U2 || (U2 = 1, (function(i) {
     (function(s, f, c) {
       function m(h) {
@@ -25326,13 +25338,13 @@ function QU() {
       }
       f && f.exports ? f.exports = g : this.xorshift7 = g;
     })(
-      YU,
+      t$,
       i
     );
   })(cf)), cf.exports;
 }
-var ff = { exports: {} }, e$ = ff.exports, $2;
-function t$() {
+var ff = { exports: {} }, n$ = ff.exports, $2;
+function i$() {
   return $2 || ($2 = 1, (function(i) {
     (function(s, f, c) {
       function m(h) {
@@ -25370,14 +25382,14 @@ function t$() {
       }
       f && f.exports ? f.exports = g : this.xor4096 = g;
     })(
-      e$,
+      n$,
       // window object or global
       i
     );
   })(ff)), ff.exports;
 }
-var mf = { exports: {} }, r$ = mf.exports, z2;
-function n$() {
+var mf = { exports: {} }, a$ = mf.exports, z2;
+function o$() {
   return z2 || (z2 = 1, (function(i) {
     (function(s, f, c) {
       function m(h) {
@@ -25407,18 +25419,18 @@ function n$() {
       }
       f && f.exports ? f.exports = g : this.tychei = g;
     })(
-      r$,
+      a$,
       i
     );
   })(mf)), mf.exports;
 }
 var pf = { exports: {} };
-const i$ = {}, a$ = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
+const s$ = {}, u$ = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   __proto__: null,
-  default: i$
-}, Symbol.toStringTag, { value: "Module" })), o$ = /* @__PURE__ */ PO(a$);
-var s$ = pf.exports, V2;
-function u$() {
+  default: s$
+}, Symbol.toStringTag, { value: "Module" })), l$ = /* @__PURE__ */ BO(u$);
+var c$ = pf.exports, V2;
+function f$() {
   return V2 || (V2 = 1, (function(i) {
     (function(s, f, c) {
       var m = 256, p = 6, g = 52, h = "random", b = c.pow(m, p), v = c.pow(2, g), w = v * 2, S = m - 1, C;
@@ -25495,7 +25507,7 @@ function u$() {
       if (R(c.random(), f), i.exports) {
         i.exports = E;
         try {
-          C = o$;
+          C = l$;
         } catch {
         }
       } else
@@ -25503,7 +25515,7 @@ function u$() {
     })(
       // global: `self` in browsers (including strict mode and web workers),
       // otherwise `this` in Node and other environments
-      typeof self < "u" ? self : s$,
+      typeof self < "u" ? self : c$,
       [],
       // pool: entropy pool starts empty
       Math
@@ -25512,19 +25524,19 @@ function u$() {
   })(pf)), pf.exports;
 }
 var Zd, _2;
-function l$() {
+function m$() {
   if (_2) return Zd;
   _2 = 1;
-  var i = GU(), s = KU(), f = JU(), c = QU(), m = t$(), p = n$(), g = u$();
+  var i = jU(), s = YU(), f = e$(), c = r$(), m = i$(), p = o$(), g = f$();
   return g.alea = i, g.xor128 = s, g.xorwow = f, g.xorshift7 = c, g.xor4096 = m, g.tychei = p, Zd = g, Zd;
 }
-var c$ = l$();
-const tC = /* @__PURE__ */ gl(c$);
-var f$ = /* @__PURE__ */ tC(Date.now());
+var p$ = m$();
+const tC = /* @__PURE__ */ gl(p$);
+var d$ = /* @__PURE__ */ tC(Date.now());
 function Hs(i) {
   var s;
   function f(m) {
-    s = m === null ? f$ : tC(String(m));
+    s = m === null ? d$ : tC(String(m));
   }
   f(i);
   function c() {
@@ -25532,7 +25544,7 @@ function Hs(i) {
   }
   return c;
 }
-var Z2 = "pickRandom", m$ = ["typed", "config", "?on"], p$ = /* @__PURE__ */ ve(Z2, m$, (i) => {
+var Z2 = "pickRandom", g$ = ["typed", "config", "?on"], h$ = /* @__PURE__ */ ve(Z2, g$, (i) => {
   var s = i.typed, f = i.config, c = i.on, m = Hs(f.randomSeed);
   return c && c("config", function(g, h) {
     g.randomSeed !== h.randomSeed && (m = Hs(g.randomSeed));
@@ -25605,7 +25617,7 @@ function Pg(i, s) {
       f.push(s());
   return f;
 }
-var H2 = "random", d$ = ["typed", "config", "?on"], g$ = /* @__PURE__ */ ve(H2, d$, (i) => {
+var H2 = "random", v$ = ["typed", "config", "?on"], y$ = /* @__PURE__ */ ve(H2, v$, (i) => {
   var s = i.typed, f = i.config, c = i.on, m = Hs(f.randomSeed);
   return c && c("config", function(h, b) {
     h.randomSeed !== b.randomSeed && (m = Hs(h.randomSeed));
@@ -25624,7 +25636,7 @@ var H2 = "random", d$ = ["typed", "config", "?on"], g$ = /* @__PURE__ */ ve(H2, 
   function g(h, b) {
     return h + m() * (b - h);
   }
-}), W2 = "randomInt", h$ = ["typed", "config", "log2", "?on"], v$ = /* @__PURE__ */ ve(W2, h$, (i) => {
+}), W2 = "randomInt", b$ = ["typed", "config", "log2", "?on"], w$ = /* @__PURE__ */ ve(W2, b$, (i) => {
   var s = i.typed, f = i.config, c = i.log2, m = i.on, p = Hs(f.randomSeed);
   return m && m("config", function(v, w) {
     v.randomSeed !== w.randomSeed && (p = Hs(v.randomSeed));
@@ -25656,7 +25668,7 @@ var H2 = "random", d$ = ["typed", "config", "?on"], g$ = /* @__PURE__ */ ve(H2, 
     }
     return v + I;
   }
-}), G2 = "stirlingS2", y$ = ["typed", "addScalar", "subtractScalar", "multiplyScalar", "divideScalar", "pow", "factorial", "combinations", "isNegative", "isInteger", "number", "?bignumber", "?bigint", "larger", "typeOf"], b$ = /* @__PURE__ */ ve(G2, y$, (i) => {
+}), G2 = "stirlingS2", x$ = ["typed", "addScalar", "subtractScalar", "multiplyScalar", "divideScalar", "pow", "factorial", "combinations", "isNegative", "isInteger", "number", "?bignumber", "?bigint", "larger", "typeOf"], S$ = /* @__PURE__ */ ve(G2, x$, (i) => {
   var s = i.typed, f = i.addScalar;
   i.subtractScalar;
   var c = i.multiplyScalar;
@@ -25684,7 +25696,7 @@ var H2 = "random", d$ = ["typed", "config", "?on"], g$ = /* @__PURE__ */ ve(H2, 
       return B[E][I];
     }
   });
-}), X2 = "bellNumbers", w$ = ["typed", "addScalar", "isNegative", "isInteger", "stirlingS2"], x$ = /* @__PURE__ */ ve(X2, w$, (i) => {
+}), X2 = "bellNumbers", A$ = ["typed", "addScalar", "isNegative", "isInteger", "stirlingS2"], N$ = /* @__PURE__ */ ve(X2, A$, (i) => {
   var s = i.typed, f = i.addScalar, c = i.isNegative, m = i.isInteger, p = i.stirlingS2;
   return s(X2, {
     "number | BigNumber": function(h) {
@@ -25695,7 +25707,7 @@ var H2 = "random", d$ = ["typed", "config", "?on"], g$ = /* @__PURE__ */ ve(H2, 
       return b;
     }
   });
-}), K2 = "catalan", S$ = ["typed", "multiplyScalar", "divideScalar", "isNegative", "isInteger", "number", "typeOf", "?bignumber", "?bigint"], A$ = ["1", "1", "2", "5", "14", "42", "132", "429", "1430", "4862", "16796", "58786", "208012", "742900", "2674440", "9694845", "35357670", "129644790", "477638700", "1767263190", "6564120420", "24466267020", "91482563640", "343059613650", "1289904147324", "4861946401452", "18367353072152", "69533550916004", "263747951750360", "1002242216651368", "3814986502092304"], N$ = /* @__PURE__ */ ve(K2, S$, (i) => {
+}), K2 = "catalan", C$ = ["typed", "multiplyScalar", "divideScalar", "isNegative", "isInteger", "number", "typeOf", "?bignumber", "?bigint"], E$ = ["1", "1", "2", "5", "14", "42", "132", "429", "1430", "4862", "16796", "58786", "208012", "742900", "2674440", "9694845", "35357670", "129644790", "477638700", "1767263190", "6564120420", "24466267020", "91482563640", "343059613650", "1289904147324", "4861946401452", "18367353072152", "69533550916004", "263747951750360", "1002242216651368", "3814986502092304"], M$ = /* @__PURE__ */ ve(K2, C$, (i) => {
   var s = i.typed, f = i.multiplyScalar, c = i.divideScalar, m = i.isNegative, p = i.isInteger, g = i.number, h = i.typeOf, b = i.bignumber, v = i.bigint, w = {
     number: [],
     bignumber: [],
@@ -25709,14 +25721,14 @@ var H2 = "random", d$ = ["typed", "config", "?on"], g$ = /* @__PURE__ */ ve(H2, 
       B === "bigint" ? (E = w.bigint, I = v) : B === "BigNumber" && (E = w.bignumber, I = b);
       var $ = g(C);
       if (E.length === 0)
-        for (var R of A$)
+        for (var R of E$)
           E.push(I(R));
       for (var P = I(2), T = E.length - 1; T < $; T++)
         E.push(c(f(f(E[T], P), I(2 * T + 1)), I(T + 2)));
       return E[$];
     }
   });
-}), j2 = "composition", C$ = ["typed", "addScalar", "combinations", "isNegative", "isPositive", "isInteger", "larger"], E$ = /* @__PURE__ */ ve(j2, C$, (i) => {
+}), j2 = "composition", I$ = ["typed", "addScalar", "combinations", "isNegative", "isPositive", "isInteger", "larger"], D$ = /* @__PURE__ */ ve(j2, I$, (i) => {
   var s = i.typed, f = i.addScalar, c = i.combinations, m = i.isPositive;
   i.isNegative;
   var p = i.isInteger, g = i.larger;
@@ -25729,7 +25741,7 @@ var H2 = "random", d$ = ["typed", "config", "?on"], g$ = /* @__PURE__ */ ve(H2, 
       return c(f(b, -1), f(v, -1));
     }
   });
-}), J2 = "leafCount", M$ = ["parse", "typed"], I$ = /* @__PURE__ */ ve(J2, M$, (i) => {
+}), J2 = "leafCount", L$ = ["parse", "typed"], F$ = /* @__PURE__ */ ve(J2, L$, (i) => {
   i.parse;
   var s = i.typed;
   function f(c) {
@@ -25771,7 +25783,7 @@ function Hd(i) {
   }
   return i;
 }
-var D$ = "simplifyUtil", L$ = ["FunctionNode", "OperatorNode", "SymbolNode"], Tg = /* @__PURE__ */ ve(D$, L$, (i) => {
+var P$ = "simplifyUtil", T$ = ["FunctionNode", "OperatorNode", "SymbolNode"], Tg = /* @__PURE__ */ ve(P$, T$, (i) => {
   var s = i.FunctionNode, f = i.OperatorNode, c = i.SymbolNode, m = !0, p = !1, g = "defaultF", h = {
     /*      */
     add: {
@@ -25937,7 +25949,7 @@ var D$ = "simplifyUtil", L$ = ["FunctionNode", "OperatorNode", "SymbolNode"], Tg
     realContext: b,
     positiveContext: v
   };
-}), F$ = "simplify", P$ = ["typed", "parse", "equal", "resolve", "simplifyConstant", "simplifyCore", "AccessorNode", "ArrayNode", "ConstantNode", "FunctionNode", "IndexNode", "ObjectNode", "OperatorNode", "ParenthesisNode", "SymbolNode", "replacer"], T$ = /* @__PURE__ */ ve(F$, P$, (i) => {
+}), O$ = "simplify", B$ = ["typed", "parse", "equal", "resolve", "simplifyConstant", "simplifyCore", "AccessorNode", "ArrayNode", "ConstantNode", "FunctionNode", "IndexNode", "ObjectNode", "OperatorNode", "ParenthesisNode", "SymbolNode", "replacer"], R$ = /* @__PURE__ */ ve(O$, B$, (i) => {
   var s = i.typed, f = i.parse, c = i.equal, m = i.resolve, p = i.simplifyConstant, g = i.simplifyCore, h = i.AccessorNode, b = i.ArrayNode, v = i.ConstantNode, w = i.FunctionNode, S = i.IndexNode, C = i.ObjectNode, E = i.OperatorNode, I = i.ParenthesisNode, B = i.SymbolNode, $ = i.replacer, R = Tg({
     FunctionNode: w,
     OperatorNode: E,
@@ -26710,7 +26722,7 @@ var D$ = "simplifyUtil", L$ = ["FunctionNode", "OperatorNode", "SymbolNode"], Tg
     return !0;
   }
   return ae;
-}), O$ = "simplifyConstant", B$ = ["typed", "config", "mathWithTransform", "matrix", "isBounded", "?fraction", "?bignumber", "AccessorNode", "ArrayNode", "ConstantNode", "FunctionNode", "IndexNode", "ObjectNode", "OperatorNode", "SymbolNode"], R$ = /* @__PURE__ */ ve(O$, B$, (i) => {
+}), q$ = "simplifyConstant", k$ = ["typed", "config", "mathWithTransform", "matrix", "isBounded", "?fraction", "?bignumber", "AccessorNode", "ArrayNode", "ConstantNode", "FunctionNode", "IndexNode", "ObjectNode", "OperatorNode", "SymbolNode"], U$ = /* @__PURE__ */ ve(q$, k$, (i) => {
   var s = i.typed, f = i.config, c = i.mathWithTransform, m = i.matrix, p = i.isBounded, g = i.fraction, h = i.bignumber, b = i.AccessorNode, v = i.ArrayNode, w = i.ConstantNode, S = i.FunctionNode, C = i.IndexNode, E = i.ObjectNode, I = i.OperatorNode, B = i.SymbolNode, $ = Tg({
     FunctionNode: S,
     OperatorNode: I,
@@ -26939,7 +26951,7 @@ var D$ = "simplifyUtil", L$ = ["FunctionNode", "OperatorNode", "SymbolNode"], Tg
     }
   }
   return F;
-}), eS = "simplifyCore", q$ = ["typed", "parse", "equal", "isZero", "add", "subtract", "multiply", "divide", "pow", "AccessorNode", "ArrayNode", "ConstantNode", "FunctionNode", "IndexNode", "ObjectNode", "OperatorNode", "ParenthesisNode", "SymbolNode"], k$ = /* @__PURE__ */ ve(eS, q$, (i) => {
+}), eS = "simplifyCore", $$ = ["typed", "parse", "equal", "isZero", "add", "subtract", "multiply", "divide", "pow", "AccessorNode", "ArrayNode", "ConstantNode", "FunctionNode", "IndexNode", "ObjectNode", "OperatorNode", "ParenthesisNode", "SymbolNode"], z$ = /* @__PURE__ */ ve(eS, $$, (i) => {
   var s = i.typed;
   i.parse;
   var f = i.equal, c = i.isZero;
@@ -26968,7 +26980,7 @@ var D$ = "simplifyUtil", L$ = ["FunctionNode", "OperatorNode", "SymbolNode"], Tg
     }
     var _ = F;
     if (Pa(_)) {
-      var X = C5(_.name);
+      var X = I5(_.name);
       if (X) {
         if (_.args.length > 2 && P(_, "associative", Z))
           for (; _.args.length > 2; ) {
@@ -27072,7 +27084,7 @@ var D$ = "simplifyUtil", L$ = ["FunctionNode", "OperatorNode", "SymbolNode"], Tg
     Node: U,
     "Node,Object": U
   });
-}), U$ = "resolve", $$ = ["typed", "parse", "ConstantNode", "FunctionNode", "OperatorNode", "ParenthesisNode"], z$ = /* @__PURE__ */ ve(U$, $$, (i) => {
+}), V$ = "resolve", _$ = ["typed", "parse", "ConstantNode", "FunctionNode", "OperatorNode", "ParenthesisNode"], Z$ = /* @__PURE__ */ ve(V$, _$, (i) => {
   var s = i.typed, f = i.parse, c = i.ConstantNode, m = i.FunctionNode, p = i.OperatorNode, g = i.ParenthesisNode;
   function h(b, v) {
     var w = arguments.length > 2 && arguments[2] !== void 0 ? arguments[2] : /* @__PURE__ */ new Set();
@@ -27118,7 +27130,7 @@ var D$ = "simplifyUtil", L$ = ["FunctionNode", "OperatorNode", "SymbolNode"], Tg
     "Matrix, Object": s.referTo("Matrix,Map", (b) => (v, w) => b(v, Rs(w))),
     "Array | Matrix, Map": s.referToSelf((b) => (v, w) => v.map((S) => b(S, w)))
   });
-}), tS = "symbolicEqual", V$ = ["parse", "simplify", "typed", "OperatorNode"], _$ = /* @__PURE__ */ ve(tS, V$, (i) => {
+}), tS = "symbolicEqual", H$ = ["parse", "simplify", "typed", "OperatorNode"], W$ = /* @__PURE__ */ ve(tS, H$, (i) => {
   i.parse;
   var s = i.simplify, f = i.typed, c = i.OperatorNode;
   function m(p, g) {
@@ -27129,7 +27141,7 @@ var D$ = "simplifyUtil", L$ = ["FunctionNode", "OperatorNode", "SymbolNode"], Tg
     "Node, Node": m,
     "Node, Node, Object": m
   });
-}), rS = "derivative", Z$ = ["typed", "config", "parse", "simplify", "equal", "isZero", "numeric", "ConstantNode", "FunctionNode", "OperatorNode", "ParenthesisNode", "SymbolNode"], H$ = /* @__PURE__ */ ve(rS, Z$, (i) => {
+}), rS = "derivative", G$ = ["typed", "config", "parse", "simplify", "equal", "isZero", "numeric", "ConstantNode", "FunctionNode", "OperatorNode", "ParenthesisNode", "SymbolNode"], X$ = /* @__PURE__ */ ve(rS, G$, (i) => {
   var s = i.typed, f = i.config, c = i.parse, m = i.simplify, p = i.equal, g = i.isZero, h = i.numeric, b = i.ConstantNode, v = i.FunctionNode, w = i.OperatorNode, S = i.ParenthesisNode, C = i.SymbolNode;
   function E(U, F) {
     var O = arguments.length > 2 && arguments[2] !== void 0 ? arguments[2] : {
@@ -27389,7 +27401,7 @@ var D$ = "simplifyUtil", L$ = ["FunctionNode", "OperatorNode", "SymbolNode"], Tg
     return new b(h(U, uo(String(U), f)));
   }
   return B;
-}), nS = "rationalize", W$ = ["config", "typed", "equal", "isZero", "add", "subtract", "multiply", "divide", "pow", "parse", "simplifyConstant", "simplifyCore", "simplify", "?bignumber", "?fraction", "mathWithTransform", "matrix", "AccessorNode", "ArrayNode", "ConstantNode", "FunctionNode", "IndexNode", "ObjectNode", "OperatorNode", "SymbolNode", "ParenthesisNode"], G$ = /* @__PURE__ */ ve(nS, W$, (i) => {
+}), nS = "rationalize", K$ = ["config", "typed", "equal", "isZero", "add", "subtract", "multiply", "divide", "pow", "parse", "simplifyConstant", "simplifyCore", "simplify", "?bignumber", "?fraction", "mathWithTransform", "matrix", "AccessorNode", "ArrayNode", "ConstantNode", "FunctionNode", "IndexNode", "ObjectNode", "OperatorNode", "SymbolNode", "ParenthesisNode"], j$ = /* @__PURE__ */ ve(nS, K$, (i) => {
   i.config;
   var s = i.typed;
   i.equal, i.isZero, i.add, i.subtract, i.multiply, i.divide, i.pow, i.parse;
@@ -27823,7 +27835,7 @@ var D$ = "simplifyUtil", L$ = ["FunctionNode", "OperatorNode", "SymbolNode"], Tg
         throw new Error("Type " + ae + " is not allowed");
     }
   }
-}), iS = "zpk2tf", X$ = ["typed", "add", "multiply", "Complex", "number"], K$ = /* @__PURE__ */ ve(iS, X$, (i) => {
+}), iS = "zpk2tf", J$ = ["typed", "add", "multiply", "Complex", "number"], Y$ = /* @__PURE__ */ ve(iS, J$, (i) => {
   var s = i.typed, f = i.add, c = i.multiply, m = i.Complex, p = i.number;
   return s(iS, {
     "Array,Array,number": function(v, w, S) {
@@ -27861,7 +27873,7 @@ var D$ = "simplifyUtil", L$ = ["FunctionNode", "OperatorNode", "SymbolNode"], Tg
     }
     return w;
   }
-}), aS = "freqz", j$ = ["typed", "add", "multiply", "Complex", "divide", "matrix"], J$ = /* @__PURE__ */ ve(aS, j$, (i) => {
+}), aS = "freqz", Q$ = ["typed", "add", "multiply", "Complex", "divide", "matrix"], ez = /* @__PURE__ */ ve(aS, Q$, (i) => {
   var s = i.typed, f = i.add, c = i.multiply, m = i.Complex, p = i.divide, g = i.matrix;
   return s(aS, {
     "Array, Array": function(w, S) {
@@ -27921,13 +27933,13 @@ var D$ = "simplifyUtil", L$ = ["FunctionNode", "OperatorNode", "SymbolNode"], Tg
       w.push(S / v * Math.PI);
     return w;
   }
-}), Y$ = "reviver", Q$ = ["classes"], ez = /* @__PURE__ */ ve(Y$, Q$, (i) => {
+}), tz = "reviver", rz = ["classes"], nz = /* @__PURE__ */ ve(tz, rz, (i) => {
   var s = i.classes;
   return function(c, m) {
     var p = s[m && m.mathjs];
     return p && typeof p.fromJSON == "function" ? p.fromJSON(m) : m;
   };
-}), tz = "replacer", rz = [], nz = /* @__PURE__ */ ve(tz, rz, () => function(s, f) {
+}), iz = "replacer", az = [], oz = /* @__PURE__ */ ve(iz, az, () => function(s, f) {
   return typeof f == "number" && (!Number.isFinite(f) || isNaN(f)) ? {
     mathjs: "number",
     value: String(f)
@@ -27935,37 +27947,37 @@ var D$ = "simplifyUtil", L$ = ["FunctionNode", "OperatorNode", "SymbolNode"], Tg
     mathjs: "bigint",
     value: String(f)
   } : f;
-}), iz = "15.3.0", az = /* @__PURE__ */ ve("true", [], () => !0), oz = /* @__PURE__ */ ve("false", [], () => !1), sz = /* @__PURE__ */ ve("null", [], () => null), uz = /* @__PURE__ */ vi("Infinity", ["config", "?BigNumber"], (i) => {
+}), sz = "15.3.0", uz = /* @__PURE__ */ ve("true", [], () => !0), lz = /* @__PURE__ */ ve("false", [], () => !1), cz = /* @__PURE__ */ ve("null", [], () => null), fz = /* @__PURE__ */ vi("Infinity", ["config", "?BigNumber"], (i) => {
   var s = i.config, f = i.BigNumber;
   return s.number === "BigNumber" ? new f(1 / 0) : 1 / 0;
-}), lz = /* @__PURE__ */ vi("NaN", ["config", "?BigNumber"], (i) => {
+}), mz = /* @__PURE__ */ vi("NaN", ["config", "?BigNumber"], (i) => {
   var s = i.config, f = i.BigNumber;
   return s.number === "BigNumber" ? new f(NaN) : NaN;
-}), cz = /* @__PURE__ */ vi("pi", ["config", "?BigNumber"], (i) => {
+}), pz = /* @__PURE__ */ vi("pi", ["config", "?BigNumber"], (i) => {
   var s = i.config, f = i.BigNumber;
-  return s.number === "BigNumber" ? Fg(f) : XL;
-}), fz = /* @__PURE__ */ vi("tau", ["config", "?BigNumber"], (i) => {
+  return s.number === "BigNumber" ? Fg(f) : JL;
+}), dz = /* @__PURE__ */ vi("tau", ["config", "?BigNumber"], (i) => {
   var s = i.config, f = i.BigNumber;
-  return s.number === "BigNumber" ? DB(f) : KL;
-}), mz = /* @__PURE__ */ vi("e", ["config", "?BigNumber"], (i) => {
+  return s.number === "BigNumber" ? PB(f) : YL;
+}), gz = /* @__PURE__ */ vi("e", ["config", "?BigNumber"], (i) => {
   var s = i.config, f = i.BigNumber;
-  return s.number === "BigNumber" ? MB(f) : jL;
-}), pz = /* @__PURE__ */ vi("phi", ["config", "?BigNumber"], (i) => {
+  return s.number === "BigNumber" ? LB(f) : QL;
+}), hz = /* @__PURE__ */ vi("phi", ["config", "?BigNumber"], (i) => {
   var s = i.config, f = i.BigNumber;
-  return s.number === "BigNumber" ? IB(f) : JL;
-}), dz = /* @__PURE__ */ vi("LN2", ["config", "?BigNumber"], (i) => {
+  return s.number === "BigNumber" ? FB(f) : e3;
+}), vz = /* @__PURE__ */ vi("LN2", ["config", "?BigNumber"], (i) => {
   var s = i.config, f = i.BigNumber;
   return s.number === "BigNumber" ? new f(2).ln() : Math.LN2;
-}), gz = /* @__PURE__ */ vi("LN10", ["config", "?BigNumber"], (i) => {
+}), yz = /* @__PURE__ */ vi("LN10", ["config", "?BigNumber"], (i) => {
   var s = i.config, f = i.BigNumber;
   return s.number === "BigNumber" ? new f(10).ln() : Math.LN10;
-}), hz = /* @__PURE__ */ vi("LOG2E", ["config", "?BigNumber"], (i) => {
+}), bz = /* @__PURE__ */ vi("LOG2E", ["config", "?BigNumber"], (i) => {
   var s = i.config, f = i.BigNumber;
   return s.number === "BigNumber" ? new f(1).div(new f(2).ln()) : Math.LOG2E;
-}), vz = /* @__PURE__ */ vi("LOG10E", ["config", "?BigNumber"], (i) => {
+}), wz = /* @__PURE__ */ vi("LOG10E", ["config", "?BigNumber"], (i) => {
   var s = i.config, f = i.BigNumber;
   return s.number === "BigNumber" ? new f(1).div(new f(10).ln()) : Math.LOG10E;
-}), yz = /* @__PURE__ */ vi(
+}), xz = /* @__PURE__ */ vi(
   // eslint-disable-line camelcase
   "SQRT1_2",
   ["config", "?BigNumber"],
@@ -27973,25 +27985,25 @@ var D$ = "simplifyUtil", L$ = ["FunctionNode", "OperatorNode", "SymbolNode"], Tg
     var s = i.config, f = i.BigNumber;
     return s.number === "BigNumber" ? new f("0.5").sqrt() : Math.SQRT1_2;
   }
-), bz = /* @__PURE__ */ vi("SQRT2", ["config", "?BigNumber"], (i) => {
+), Sz = /* @__PURE__ */ vi("SQRT2", ["config", "?BigNumber"], (i) => {
   var s = i.config, f = i.BigNumber;
   return s.number === "BigNumber" ? new f(2).sqrt() : Math.SQRT2;
-}), wz = /* @__PURE__ */ vi("i", ["Complex"], (i) => {
+}), Az = /* @__PURE__ */ vi("i", ["Complex"], (i) => {
   var s = i.Complex;
   return s.I;
-}), xz = /* @__PURE__ */ ve("PI", ["pi"], (i) => {
+}), Nz = /* @__PURE__ */ ve("PI", ["pi"], (i) => {
   var s = i.pi;
   return s;
-}), Sz = /* @__PURE__ */ ve("E", ["e"], (i) => {
+}), Cz = /* @__PURE__ */ ve("E", ["e"], (i) => {
   var s = i.e;
   return s;
-}), Az = /* @__PURE__ */ ve("version", [], () => iz);
+}), Ez = /* @__PURE__ */ ve("version", [], () => sz);
 function vi(i, s, f) {
   return ve(i, s, f, {
     recreateOnConfigChange: !0
   });
 }
-var Nz = /* @__PURE__ */ Kt("speedOfLight", "299792458", "m s^-1"), Cz = /* @__PURE__ */ Kt("gravitationConstant", "6.67430e-11", "m^3 kg^-1 s^-2"), Ez = /* @__PURE__ */ Kt("planckConstant", "6.62607015e-34", "J s"), Mz = /* @__PURE__ */ Kt("reducedPlanckConstant", "1.0545718176461565e-34", "J s"), Iz = /* @__PURE__ */ Kt("magneticConstant", "1.25663706212e-6", "N A^-2"), Dz = /* @__PURE__ */ Kt("electricConstant", "8.8541878128e-12", "F m^-1"), Lz = /* @__PURE__ */ Kt("vacuumImpedance", "376.730313667", "ohm"), Fz = /* @__PURE__ */ Kt("coulomb", "8.987551792261171e9", "N m^2 C^-2"), Pz = /* @__PURE__ */ Kt("coulombConstant", "8.987551792261171e9", "N m^2 C^-2"), Tz = /* @__PURE__ */ Kt("elementaryCharge", "1.602176634e-19", "C"), Oz = /* @__PURE__ */ Kt("bohrMagneton", "9.2740100783e-24", "J T^-1"), Bz = /* @__PURE__ */ Kt("conductanceQuantum", "7.748091729863649e-5", "S"), Rz = /* @__PURE__ */ Kt("inverseConductanceQuantum", "12906.403729652257", "ohm"), qz = /* @__PURE__ */ Kt("magneticFluxQuantum", "2.0678338484619295e-15", "Wb"), kz = /* @__PURE__ */ Kt("nuclearMagneton", "5.0507837461e-27", "J T^-1"), Uz = /* @__PURE__ */ Kt("klitzing", "25812.807459304513", "ohm"), $z = /* @__PURE__ */ Kt("bohrRadius", "5.29177210903e-11", "m"), zz = /* @__PURE__ */ Kt("classicalElectronRadius", "2.8179403262e-15", "m"), Vz = /* @__PURE__ */ Kt("electronMass", "9.1093837015e-31", "kg"), _z = /* @__PURE__ */ Kt("fermiCoupling", "1.1663787e-5", "GeV^-2"), Zz = Xf("fineStructure", 0.0072973525693), Hz = /* @__PURE__ */ Kt("hartreeEnergy", "4.3597447222071e-18", "J"), Wz = /* @__PURE__ */ Kt("protonMass", "1.67262192369e-27", "kg"), Gz = /* @__PURE__ */ Kt("deuteronMass", "3.3435830926e-27", "kg"), Xz = /* @__PURE__ */ Kt("neutronMass", "1.6749271613e-27", "kg"), Kz = /* @__PURE__ */ Kt("quantumOfCirculation", "3.6369475516e-4", "m^2 s^-1"), jz = /* @__PURE__ */ Kt("rydberg", "10973731.568160", "m^-1"), Jz = /* @__PURE__ */ Kt("thomsonCrossSection", "6.6524587321e-29", "m^2"), Yz = Xf("weakMixingAngle", 0.2229), Qz = Xf("efimovFactor", 22.7), eV = /* @__PURE__ */ Kt("atomicMass", "1.66053906660e-27", "kg"), tV = /* @__PURE__ */ Kt("avogadro", "6.02214076e23", "mol^-1"), rV = /* @__PURE__ */ Kt("boltzmann", "1.380649e-23", "J K^-1"), nV = /* @__PURE__ */ Kt("faraday", "96485.33212331001", "C mol^-1"), iV = /* @__PURE__ */ Kt("firstRadiation", "3.7417718521927573e-16", "W m^2"), aV = /* @__PURE__ */ Kt("loschmidt", "2.686780111798444e25", "m^-3"), oV = /* @__PURE__ */ Kt("gasConstant", "8.31446261815324", "J K^-1 mol^-1"), sV = /* @__PURE__ */ Kt("molarPlanckConstant", "3.990312712893431e-10", "J s mol^-1"), uV = /* @__PURE__ */ Kt("molarVolume", "0.022413969545014137", "m^3 mol^-1"), lV = Xf("sackurTetrode", -1.16487052358), cV = /* @__PURE__ */ Kt("secondRadiation", "0.014387768775039337", "m K"), fV = /* @__PURE__ */ Kt("stefanBoltzmann", "5.67037441918443e-8", "W m^-2 K^-4"), mV = /* @__PURE__ */ Kt("wienDisplacement", "2.897771955e-3", "m K"), pV = /* @__PURE__ */ Kt("molarMass", "0.99999999965e-3", "kg mol^-1"), dV = /* @__PURE__ */ Kt("molarMassC12", "11.9999999958e-3", "kg mol^-1"), gV = /* @__PURE__ */ Kt("gravity", "9.80665", "m s^-2"), hV = /* @__PURE__ */ Kt("planckLength", "1.616255e-35", "m"), vV = /* @__PURE__ */ Kt("planckMass", "2.176435e-8", "kg"), yV = /* @__PURE__ */ Kt("planckTime", "5.391245e-44", "s"), bV = /* @__PURE__ */ Kt("planckCharge", "1.87554603778e-18", "C"), wV = /* @__PURE__ */ Kt("planckTemperature", "1.416785e+32", "K");
+var Mz = /* @__PURE__ */ Kt("speedOfLight", "299792458", "m s^-1"), Iz = /* @__PURE__ */ Kt("gravitationConstant", "6.67430e-11", "m^3 kg^-1 s^-2"), Dz = /* @__PURE__ */ Kt("planckConstant", "6.62607015e-34", "J s"), Lz = /* @__PURE__ */ Kt("reducedPlanckConstant", "1.0545718176461565e-34", "J s"), Fz = /* @__PURE__ */ Kt("magneticConstant", "1.25663706212e-6", "N A^-2"), Pz = /* @__PURE__ */ Kt("electricConstant", "8.8541878128e-12", "F m^-1"), Tz = /* @__PURE__ */ Kt("vacuumImpedance", "376.730313667", "ohm"), Oz = /* @__PURE__ */ Kt("coulomb", "8.987551792261171e9", "N m^2 C^-2"), Bz = /* @__PURE__ */ Kt("coulombConstant", "8.987551792261171e9", "N m^2 C^-2"), Rz = /* @__PURE__ */ Kt("elementaryCharge", "1.602176634e-19", "C"), qz = /* @__PURE__ */ Kt("bohrMagneton", "9.2740100783e-24", "J T^-1"), kz = /* @__PURE__ */ Kt("conductanceQuantum", "7.748091729863649e-5", "S"), Uz = /* @__PURE__ */ Kt("inverseConductanceQuantum", "12906.403729652257", "ohm"), $z = /* @__PURE__ */ Kt("magneticFluxQuantum", "2.0678338484619295e-15", "Wb"), zz = /* @__PURE__ */ Kt("nuclearMagneton", "5.0507837461e-27", "J T^-1"), Vz = /* @__PURE__ */ Kt("klitzing", "25812.807459304513", "ohm"), _z = /* @__PURE__ */ Kt("bohrRadius", "5.29177210903e-11", "m"), Zz = /* @__PURE__ */ Kt("classicalElectronRadius", "2.8179403262e-15", "m"), Hz = /* @__PURE__ */ Kt("electronMass", "9.1093837015e-31", "kg"), Wz = /* @__PURE__ */ Kt("fermiCoupling", "1.1663787e-5", "GeV^-2"), Gz = Xf("fineStructure", 0.0072973525693), Xz = /* @__PURE__ */ Kt("hartreeEnergy", "4.3597447222071e-18", "J"), Kz = /* @__PURE__ */ Kt("protonMass", "1.67262192369e-27", "kg"), jz = /* @__PURE__ */ Kt("deuteronMass", "3.3435830926e-27", "kg"), Jz = /* @__PURE__ */ Kt("neutronMass", "1.6749271613e-27", "kg"), Yz = /* @__PURE__ */ Kt("quantumOfCirculation", "3.6369475516e-4", "m^2 s^-1"), Qz = /* @__PURE__ */ Kt("rydberg", "10973731.568160", "m^-1"), eV = /* @__PURE__ */ Kt("thomsonCrossSection", "6.6524587321e-29", "m^2"), tV = Xf("weakMixingAngle", 0.2229), rV = Xf("efimovFactor", 22.7), nV = /* @__PURE__ */ Kt("atomicMass", "1.66053906660e-27", "kg"), iV = /* @__PURE__ */ Kt("avogadro", "6.02214076e23", "mol^-1"), aV = /* @__PURE__ */ Kt("boltzmann", "1.380649e-23", "J K^-1"), oV = /* @__PURE__ */ Kt("faraday", "96485.33212331001", "C mol^-1"), sV = /* @__PURE__ */ Kt("firstRadiation", "3.7417718521927573e-16", "W m^2"), uV = /* @__PURE__ */ Kt("loschmidt", "2.686780111798444e25", "m^-3"), lV = /* @__PURE__ */ Kt("gasConstant", "8.31446261815324", "J K^-1 mol^-1"), cV = /* @__PURE__ */ Kt("molarPlanckConstant", "3.990312712893431e-10", "J s mol^-1"), fV = /* @__PURE__ */ Kt("molarVolume", "0.022413969545014137", "m^3 mol^-1"), mV = Xf("sackurTetrode", -1.16487052358), pV = /* @__PURE__ */ Kt("secondRadiation", "0.014387768775039337", "m K"), dV = /* @__PURE__ */ Kt("stefanBoltzmann", "5.67037441918443e-8", "W m^-2 K^-4"), gV = /* @__PURE__ */ Kt("wienDisplacement", "2.897771955e-3", "m K"), hV = /* @__PURE__ */ Kt("molarMass", "0.99999999965e-3", "kg mol^-1"), vV = /* @__PURE__ */ Kt("molarMassC12", "11.9999999958e-3", "kg mol^-1"), yV = /* @__PURE__ */ Kt("gravity", "9.80665", "m s^-2"), bV = /* @__PURE__ */ Kt("planckLength", "1.616255e-35", "m"), wV = /* @__PURE__ */ Kt("planckMass", "2.176435e-8", "kg"), xV = /* @__PURE__ */ Kt("planckTime", "5.391245e-44", "s"), SV = /* @__PURE__ */ Kt("planckCharge", "1.87554603778e-18", "C"), AV = /* @__PURE__ */ Kt("planckTemperature", "1.416785e+32", "K");
 function Kt(i, s, f) {
   var c = ["config", "Unit", "BigNumber"];
   return ve(i, c, (m) => {
@@ -28016,7 +28028,7 @@ function oS(i, s) {
   }
   return f;
 }
-function xV(i) {
+function NV(i) {
   for (var s = 1; s < arguments.length; s++) {
     var f = arguments[s] != null ? arguments[s] : {};
     s % 2 ? oS(Object(f), !0).forEach(function(c) {
@@ -28027,7 +28039,7 @@ function xV(i) {
   }
   return i;
 }
-var SV = "mapSlices", AV = ["typed", "isInteger"], NV = /* @__PURE__ */ ve(SV, AV, (i) => {
+var CV = "mapSlices", EV = ["typed", "isInteger"], MV = /* @__PURE__ */ ve(CV, EV, (i) => {
   var s = i.typed, f = i.isInteger, c = sg({
     typed: s,
     isInteger: f
@@ -28043,9 +28055,9 @@ var SV = "mapSlices", AV = ["typed", "isInteger"], NV = /* @__PURE__ */ ve(SV, A
       }
     }
   });
-}, xV({
+}, NV({
   isTransformFunction: !0
-}, sg.meta)), CV = "column", EV = ["typed", "Index", "matrix", "range"], MV = /* @__PURE__ */ ve(CV, EV, (i) => {
+}, sg.meta)), IV = "column", DV = ["typed", "Index", "matrix", "range"], LV = /* @__PURE__ */ ve(IV, DV, (i) => {
   var s = i.typed, f = i.Index, c = i.matrix, m = i.range, p = IN({
     typed: s,
     Index: f,
@@ -28077,7 +28089,7 @@ function Og(i, s, f) {
     return p.set(m, v), h.evaluate(g);
   };
 }
-var IV = "transformCallback", DV = ["typed"], Bg = /* @__PURE__ */ ve(IV, DV, (i) => {
+var FV = "transformCallback", PV = ["typed"], Bg = /* @__PURE__ */ ve(FV, PV, (i) => {
   var s = i.typed;
   return function(c, m) {
     return s.isTypedFunction(c) ? f(c, m) : sS(c, c.length, m);
@@ -28106,7 +28118,7 @@ function sS(i, s, f) {
 function uS(i) {
   return i.map((s) => s + 1);
 }
-var LV = "filter", FV = ["typed"], PV = /* @__PURE__ */ ve(LV, FV, (i) => {
+var TV = "filter", OV = ["typed"], BV = /* @__PURE__ */ ve(TV, OV, (i) => {
   var s = i.typed;
   function f(m, p, g) {
     var h = DN({
@@ -28129,7 +28141,7 @@ var LV = "filter", FV = ["typed"], PV = /* @__PURE__ */ ve(LV, FV, (i) => {
   return f;
 }, {
   isTransformFunction: !0
-}), TV = "forEach", OV = ["typed"], BV = /* @__PURE__ */ ve(TV, OV, (i) => {
+}), RV = "forEach", qV = ["typed"], kV = /* @__PURE__ */ ve(RV, qV, (i) => {
   var s = i.typed, f = LN({
     typed: s
   }), c = Bg({
@@ -28151,7 +28163,7 @@ var LV = "filter", FV = ["typed"], PV = /* @__PURE__ */ ve(LV, FV, (i) => {
   return m;
 }, {
   isTransformFunction: !0
-}), RV = "index", qV = ["Index", "getMatrixDataType"], kV = /* @__PURE__ */ ve(RV, qV, (i) => {
+}), UV = "index", $V = ["Index", "getMatrixDataType"], zV = /* @__PURE__ */ ve(UV, $V, (i) => {
   var s = i.Index, f = i.getMatrixDataType;
   return function() {
     for (var m = [], p = 0, g = arguments.length; p < g; p++) {
@@ -28178,7 +28190,7 @@ var LV = "filter", FV = ["typed"], PV = /* @__PURE__ */ ve(LV, FV, (i) => {
   };
 }, {
   isTransformFunction: !0
-}), UV = "map", $V = ["typed"], zV = /* @__PURE__ */ ve(UV, $V, (i) => {
+}), VV = "map", _V = ["typed"], ZV = /* @__PURE__ */ ve(VV, _V, (i) => {
   var s = i.typed, f = FN({
     typed: s
   }), c = Bg({
@@ -28199,23 +28211,23 @@ var LV = "filter", FV = ["typed"], PV = /* @__PURE__ */ ve(LV, FV, (i) => {
 }, {
   isTransformFunction: !0
 });
-function VV(i) {
+function HV(i) {
   return Ut(i) ? i - 1 : Gt(i) ? i.minus(1) : i;
 }
-function _V(i) {
+function WV(i) {
   return Ut(i) || Gt(i);
 }
 function co(i) {
   if (i.length >= 2 && ci(i[0])) {
     for (var s = i.length - 1; s >= 1; s--)
-      if (_V(i[s])) {
-        i = i.slice(), i[s] = VV(i[s]);
+      if (WV(i[s])) {
+        i = i.slice(), i[s] = HV(i[s]);
         break;
       }
   }
   return i;
 }
-var ZV = "max", HV = ["typed", "config", "numeric", "larger", "isNaN"], WV = /* @__PURE__ */ ve(ZV, HV, (i) => {
+var GV = "max", XV = ["typed", "config", "numeric", "larger", "isNaN"], KV = /* @__PURE__ */ ve(GV, XV, (i) => {
   var s = i.typed, f = i.config, c = i.numeric, m = i.larger, p = i.isNaN, g = VN({
     typed: s,
     config: f,
@@ -28235,7 +28247,7 @@ var ZV = "max", HV = ["typed", "config", "numeric", "larger", "isNaN"], WV = /* 
   });
 }, {
   isTransformFunction: !0
-}), GV = "mean", XV = ["typed", "add", "divide"], KV = /* @__PURE__ */ ve(GV, XV, (i) => {
+}), jV = "mean", JV = ["typed", "add", "divide"], YV = /* @__PURE__ */ ve(jV, JV, (i) => {
   var s = i.typed, f = i.add, c = i.divide, m = JN({
     typed: s,
     add: f,
@@ -28253,7 +28265,7 @@ var ZV = "max", HV = ["typed", "config", "numeric", "larger", "isNaN"], WV = /* 
   });
 }, {
   isTransformFunction: !0
-}), jV = "min", JV = ["typed", "config", "numeric", "smaller", "isNaN"], YV = /* @__PURE__ */ ve(jV, JV, (i) => {
+}), QV = "min", e_ = ["typed", "config", "numeric", "smaller", "isNaN"], t_ = /* @__PURE__ */ ve(QV, e_, (i) => {
   var s = i.typed, f = i.config, c = i.numeric, m = i.smaller, p = i.isNaN, g = _N({
     typed: s,
     config: f,
@@ -28273,7 +28285,7 @@ var ZV = "max", HV = ["typed", "config", "numeric", "larger", "isNaN"], WV = /* 
   });
 }, {
   isTransformFunction: !0
-}), QV = "range", e_ = ["typed", "config", "?matrix", "?bignumber", "equal", "smaller", "smallerEq", "larger", "largerEq", "add", "isZero", "isPositive"], t_ = /* @__PURE__ */ ve(QV, e_, (i) => {
+}), r_ = "range", n_ = ["typed", "config", "?matrix", "?bignumber", "equal", "smaller", "smallerEq", "larger", "largerEq", "add", "isZero", "isPositive"], i_ = /* @__PURE__ */ ve(r_, n_, (i) => {
   var s = i.typed, f = i.config, c = i.matrix, m = i.bignumber, p = i.equal, g = i.smaller, h = i.smallerEq, b = i.larger, v = i.largerEq, w = i.add, S = i.isZero, C = i.isPositive, E = ON({
     typed: s,
     config: f,
@@ -28296,7 +28308,7 @@ var ZV = "max", HV = ["typed", "config", "numeric", "larger", "isNaN"], WV = /* 
   });
 }, {
   isTransformFunction: !0
-}), r_ = "row", n_ = ["typed", "Index", "matrix", "range"], i_ = /* @__PURE__ */ ve(r_, n_, (i) => {
+}), a_ = "row", o_ = ["typed", "Index", "matrix", "range"], s_ = /* @__PURE__ */ ve(a_, o_, (i) => {
   var s = i.typed, f = i.Index, c = i.matrix, m = i.range, p = BN({
     typed: s,
     Index: f,
@@ -28316,7 +28328,7 @@ var ZV = "max", HV = ["typed", "config", "numeric", "larger", "isNaN"], WV = /* 
   });
 }, {
   isTransformFunction: !0
-}), a_ = "subset", o_ = ["typed", "matrix", "zeros", "add"], s_ = /* @__PURE__ */ ve(a_, o_, (i) => {
+}), u_ = "subset", l_ = ["typed", "matrix", "zeros", "add"], c_ = /* @__PURE__ */ ve(u_, l_, (i) => {
   var s = i.typed, f = i.matrix, c = i.zeros, m = i.add, p = RN({
     typed: s,
     matrix: f,
@@ -28334,7 +28346,7 @@ var ZV = "max", HV = ["typed", "config", "numeric", "larger", "isNaN"], WV = /* 
   });
 }, {
   isTransformFunction: !0
-}), u_ = "concat", l_ = ["typed", "matrix", "isInteger"], c_ = /* @__PURE__ */ ve(u_, l_, (i) => {
+}), f_ = "concat", m_ = ["typed", "matrix", "isInteger"], p_ = /* @__PURE__ */ ve(f_, m_, (i) => {
   var s = i.typed, f = i.matrix, c = i.isInteger, m = MN({
     typed: s,
     matrix: f,
@@ -28353,7 +28365,7 @@ var ZV = "max", HV = ["typed", "config", "numeric", "larger", "isNaN"], WV = /* 
   });
 }, {
   isTransformFunction: !0
-}), lS = "diff", f_ = ["typed", "matrix", "subtract", "number", "bignumber"], m_ = /* @__PURE__ */ ve(lS, f_, (i) => {
+}), lS = "diff", d_ = ["typed", "matrix", "subtract", "number", "bignumber"], g_ = /* @__PURE__ */ ve(lS, d_, (i) => {
   var s = i.typed, f = i.matrix, c = i.subtract, m = i.number, p = i.bignumber, g = PN({
     typed: s,
     matrix: f,
@@ -28373,7 +28385,7 @@ var ZV = "max", HV = ["typed", "config", "numeric", "larger", "isNaN"], WV = /* 
   });
 }, {
   isTransformFunction: !0
-}), p_ = "std", d_ = ["typed", "map", "sqrt", "variance"], g_ = /* @__PURE__ */ ve(p_, d_, (i) => {
+}), h_ = "std", v_ = ["typed", "map", "sqrt", "variance"], y_ = /* @__PURE__ */ ve(h_, v_, (i) => {
   var s = i.typed, f = i.map, c = i.sqrt, m = i.variance, p = eC({
     typed: s,
     map: f,
@@ -28392,7 +28404,7 @@ var ZV = "max", HV = ["typed", "config", "numeric", "larger", "isNaN"], WV = /* 
   });
 }, {
   isTransformFunction: !0
-}), cS = "sum", h_ = ["typed", "config", "add", "numeric"], v_ = /* @__PURE__ */ ve(cS, h_, (i) => {
+}), cS = "sum", b_ = ["typed", "config", "add", "numeric"], w_ = /* @__PURE__ */ ve(cS, b_, (i) => {
   var s = i.typed, f = i.config, c = i.add, m = i.numeric, p = KN({
     typed: s,
     config: f,
@@ -28411,7 +28423,7 @@ var ZV = "max", HV = ["typed", "config", "numeric", "larger", "isNaN"], WV = /* 
   });
 }, {
   isTransformFunction: !0
-}), y_ = "quantileSeq", b_ = ["typed", "bignumber", "add", "subtract", "divide", "multiply", "partitionSelect", "compare", "isInteger", "smaller", "smallerEq", "larger", "mapSlices"], w_ = /* @__PURE__ */ ve(y_, b_, (i) => {
+}), x_ = "quantileSeq", S_ = ["typed", "bignumber", "add", "subtract", "divide", "multiply", "partitionSelect", "compare", "isInteger", "smaller", "smallerEq", "larger", "mapSlices"], A_ = /* @__PURE__ */ ve(x_, S_, (i) => {
   var s = i.typed, f = i.bignumber, c = i.add, m = i.subtract, p = i.divide, g = i.multiply, h = i.partitionSelect, b = i.compare, v = i.isInteger, w = i.smaller, S = i.smallerEq, C = i.larger, E = i.mapSlices, I = QN({
     typed: s,
     bignumber: f,
@@ -28442,7 +28454,7 @@ var ZV = "max", HV = ["typed", "config", "numeric", "larger", "isNaN"], WV = /* 
   }
 }, {
   isTransformFunction: !0
-}), fS = "cumsum", x_ = ["typed", "add", "unaryPlus"], S_ = /* @__PURE__ */ ve(fS, x_, (i) => {
+}), fS = "cumsum", N_ = ["typed", "add", "unaryPlus"], C_ = /* @__PURE__ */ ve(fS, N_, (i) => {
   var s = i.typed, f = i.add, c = i.unaryPlus, m = jN({
     typed: s,
     add: f,
@@ -28463,7 +28475,7 @@ var ZV = "max", HV = ["typed", "config", "numeric", "larger", "isNaN"], WV = /* 
   });
 }, {
   isTransformFunction: !0
-}), mS = "variance", A_ = ["typed", "add", "subtract", "multiply", "divide", "mapSlices", "isNaN"], N_ = /* @__PURE__ */ ve(mS, A_, (i) => {
+}), mS = "variance", E_ = ["typed", "add", "subtract", "multiply", "divide", "mapSlices", "isNaN"], M_ = /* @__PURE__ */ ve(mS, E_, (i) => {
   var s = i.typed, f = i.add, c = i.subtract, m = i.multiply, p = i.divide, g = i.mapSlices, h = i.isNaN, b = YN({
     typed: s,
     add: f,
@@ -28485,7 +28497,7 @@ var ZV = "max", HV = ["typed", "config", "numeric", "larger", "isNaN"], WV = /* 
   });
 }, {
   isTransformFunction: !0
-}), pS = "print", C_ = ["typed", "matrix", "zeros", "add"], E_ = /* @__PURE__ */ ve(pS, C_, (i) => {
+}), pS = "print", I_ = ["typed", "matrix", "zeros", "add"], D_ = /* @__PURE__ */ ve(pS, I_, (i) => {
   var s = i.typed, f = i.matrix, c = i.zeros, m = i.add, p = UN({
     typed: s,
     matrix: f,
@@ -28510,7 +28522,7 @@ var ZV = "max", HV = ["typed", "config", "numeric", "larger", "isNaN"], WV = /* 
   }
 }, {
   isTransformFunction: !0
-}), M_ = "and", I_ = ["typed", "matrix", "zeros", "add", "equalScalar", "isZero", "not", "concat"], D_ = /* @__PURE__ */ ve(M_, I_, (i) => {
+}), L_ = "and", F_ = ["typed", "matrix", "zeros", "add", "equalScalar", "isZero", "not", "concat"], P_ = /* @__PURE__ */ ve(L_, F_, (i) => {
   var s = i.typed, f = i.matrix, c = i.equalScalar, m = i.isZero, p = i.zeros, g = i.not, h = i.concat, b = zN({
     typed: s,
     matrix: f,
@@ -28530,7 +28542,7 @@ var ZV = "max", HV = ["typed", "config", "numeric", "larger", "isNaN"], WV = /* 
   return v.rawArgs = !0, v;
 }, {
   isTransformFunction: !0
-}), L_ = "or", F_ = ["typed", "matrix", "equalScalar", "DenseMatrix", "concat"], P_ = /* @__PURE__ */ ve(L_, F_, (i) => {
+}), T_ = "or", O_ = ["typed", "matrix", "equalScalar", "DenseMatrix", "concat"], B_ = /* @__PURE__ */ ve(T_, O_, (i) => {
   var s = i.typed, f = i.matrix, c = i.equalScalar, m = i.DenseMatrix, p = i.concat, g = EN({
     typed: s,
     matrix: f,
@@ -28548,7 +28560,7 @@ var ZV = "max", HV = ["typed", "config", "numeric", "larger", "isNaN"], WV = /* 
   return h.rawArgs = !0, h;
 }, {
   isTransformFunction: !0
-}), T_ = "nullish", O_ = ["typed", "matrix", "size", "flatten", "deepEqual"], B_ = /* @__PURE__ */ ve(T_, O_, (i) => {
+}), R_ = "nullish", q_ = ["typed", "matrix", "size", "flatten", "deepEqual"], k_ = /* @__PURE__ */ ve(R_, q_, (i) => {
   var s = i.typed, f = i.matrix, c = i.size, m = i.flatten, p = i.deepEqual, g = CN({
     typed: s,
     matrix: f,
@@ -28566,7 +28578,7 @@ var ZV = "max", HV = ["typed", "config", "numeric", "larger", "isNaN"], WV = /* 
   return h.rawArgs = !0, h;
 }, {
   isTransformFunction: !0
-}), R_ = "bitAnd", q_ = ["typed", "matrix", "zeros", "add", "equalScalar", "isZero", "not", "concat"], k_ = /* @__PURE__ */ ve(R_, q_, (i) => {
+}), U_ = "bitAnd", $_ = ["typed", "matrix", "zeros", "add", "equalScalar", "isZero", "not", "concat"], z_ = /* @__PURE__ */ ve(U_, $_, (i) => {
   var s = i.typed, f = i.matrix, c = i.equalScalar, m = i.isZero, p = i.zeros, g = i.not, h = i.concat, b = SN({
     typed: s,
     matrix: f,
@@ -28590,7 +28602,7 @@ var ZV = "max", HV = ["typed", "config", "numeric", "larger", "isNaN"], WV = /* 
   return v.rawArgs = !0, v;
 }, {
   isTransformFunction: !0
-}), U_ = "bitOr", $_ = ["typed", "matrix", "equalScalar", "DenseMatrix", "concat"], z_ = /* @__PURE__ */ ve(U_, $_, (i) => {
+}), V_ = "bitOr", __ = ["typed", "matrix", "equalScalar", "DenseMatrix", "concat"], Z_ = /* @__PURE__ */ ve(V_, __, (i) => {
   var s = i.typed, f = i.matrix, c = i.equalScalar, m = i.DenseMatrix, p = i.concat, g = NN({
     typed: s,
     matrix: f,
@@ -28614,7 +28626,7 @@ var ZV = "max", HV = ["typed", "config", "numeric", "larger", "isNaN"], WV = /* 
   return h.rawArgs = !0, h;
 }, {
   isTransformFunction: !0
-}), dS = "num", V_ = ["typed", "fraction"], __ = /* @__PURE__ */ ve(dS, V_, (i) => {
+}), dS = "num", H_ = ["typed", "fraction"], W_ = /* @__PURE__ */ ve(dS, H_, (i) => {
   var s = i.typed, f = i.fraction;
   return s(dS, {
     Fraction: (c) => c.s * c.n,
@@ -28624,7 +28636,7 @@ var ZV = "max", HV = ["typed", "config", "numeric", "larger", "isNaN"], WV = /* 
     },
     "Array | Matrix": s.referToSelf((c) => (m) => Xt(m, c))
   });
-}), gS = "den", Z_ = ["typed", "fraction"], H_ = /* @__PURE__ */ ve(gS, Z_, (i) => {
+}), gS = "den", G_ = ["typed", "fraction"], X_ = /* @__PURE__ */ ve(gS, G_, (i) => {
   var s = i.typed, f = i.fraction;
   return s(gS, {
     Fraction: (c) => c.d,
@@ -28632,382 +28644,382 @@ var ZV = "max", HV = ["typed", "config", "numeric", "larger", "isNaN"], WV = /* 
     "Array | Matrix": s.referToSelf((c) => (m) => Xt(m, c))
   });
 });
-const W_ = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
+const K_ = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   __proto__: null,
-  createAbs: sF,
-  createAccessorNode: x5,
-  createAcos: $B,
-  createAcosh: VB,
-  createAcot: ZB,
-  createAcoth: WB,
-  createAcsc: XB,
-  createAcsch: jB,
-  createAdd: a5,
-  createAddScalar: fF,
+  createAbs: cF,
+  createAccessorNode: N5,
+  createAcos: _B,
+  createAcosh: HB,
+  createAcot: GB,
+  createAcoth: KB,
+  createAcsc: JB,
+  createAcsch: QB,
+  createAdd: u5,
+  createAddScalar: dF,
   createAnd: zN,
-  createAndTransform: D_,
-  createArg: eT,
-  createArrayNode: A5,
-  createAsec: YB,
-  createAsech: eR,
-  createAsin: rR,
-  createAsinh: aR,
-  createAssignmentNode: M5,
-  createAtan: uR,
-  createAtan2: cR,
-  createAtanh: mR,
-  createAtomicMass: eV,
-  createAvogadro: tV,
-  createBellNumbers: x$,
-  createBernoulli: DU,
-  createBigNumberClass: aL,
-  createBigint: P3,
-  createBignumber: U3,
-  createBin: O4,
+  createAndTransform: P_,
+  createArg: nT,
+  createArrayNode: E5,
+  createAsec: tR,
+  createAsech: nR,
+  createAsin: aR,
+  createAsinh: uR,
+  createAssignmentNode: L5,
+  createAtan: fR,
+  createAtan2: pR,
+  createAtanh: gR,
+  createAtomicMass: nV,
+  createAvogadro: iV,
+  createBellNumbers: N$,
+  createBernoulli: PU,
+  createBigNumberClass: uL,
+  createBigint: B3,
+  createBignumber: V3,
+  createBin: q4,
   createBitAnd: SN,
-  createBitAndTransform: k_,
-  createBitNot: HP,
+  createBitAndTransform: z_,
+  createBitNot: XP,
   createBitOr: NN,
-  createBitOrTransform: z_,
-  createBitXor: YP,
-  createBlockNode: D5,
-  createBohrMagneton: Oz,
-  createBohrRadius: $z,
-  createBoltzmann: rV,
-  createBoolean: R3,
-  createCatalan: N$,
-  createCbrt: gF,
-  createCeil: CF,
-  createChain: $k,
-  createChainClass: Y8,
-  createClassicalElectronRadius: zz,
-  createClone: ZL,
+  createBitOrTransform: Z_,
+  createBitXor: tT,
+  createBlockNode: P5,
+  createBohrMagneton: qz,
+  createBohrRadius: _z,
+  createBoltzmann: aV,
+  createBoolean: U3,
+  createCatalan: M$,
+  createCbrt: yF,
+  createCeil: IF,
+  createChain: _k,
+  createChainClass: t6,
+  createClassicalElectronRadius: Zz,
+  createClone: GL,
   createColumn: IN,
-  createColumnTransform: MV,
-  createCombinations: FU,
-  createCombinationsWithRep: TU,
-  createCompare: LO,
-  createCompareNatural: RO,
-  createCompareText: UO,
-  createCompile: o8,
-  createComplex: V3,
-  createComplexClass: cL,
-  createComposition: E$,
+  createColumnTransform: LV,
+  createCombinations: OU,
+  createCombinationsWithRep: RU,
+  createCompare: TO,
+  createCompareNatural: UO,
+  createCompareText: VO,
+  createCompile: l8,
+  createComplex: H3,
+  createComplexClass: pL,
+  createComposition: D$,
   createConcat: MN,
-  createConcatTransform: c_,
-  createConditionalNode: F5,
-  createConductanceQuantum: Bz,
-  createConj: rT,
-  createConstantNode: q5,
-  createCorr: MU,
-  createCos: dR,
-  createCosh: hR,
-  createCot: yR,
-  createCoth: wR,
-  createCoulomb: Fz,
-  createCoulombConstant: Pz,
-  createCount: hT,
-  createCreateUnit: kB,
-  createCross: yT,
-  createCsc: SR,
-  createCsch: NR,
-  createCtranspose: s4,
-  createCube: MF,
+  createConcatTransform: p_,
+  createConditionalNode: O5,
+  createConductanceQuantum: kz,
+  createConj: aT,
+  createConstantNode: $5,
+  createCorr: LU,
+  createCos: vR,
+  createCosh: bR,
+  createCot: xR,
+  createCoth: AR,
+  createCoulomb: Oz,
+  createCoulombConstant: Bz,
+  createCount: bT,
+  createCreateUnit: zB,
+  createCross: xT,
+  createCsc: CR,
+  createCsch: MR,
+  createCtranspose: c4,
+  createCube: LF,
   createCumSum: jN,
-  createCumSumTransform: S_,
-  createDeepEqual: iB,
-  createDen: H_,
-  createDenseMatrixClass: VL,
-  createDerivative: H$,
-  createDet: Vk,
-  createDeuteronMass: Gz,
-  createDiag: wT,
+  createCumSumTransform: C_,
+  createDeepEqual: sB,
+  createDen: X_,
+  createDenseMatrixClass: HL,
+  createDerivative: X$,
+  createDet: Hk,
+  createDeuteronMass: jz,
+  createDiag: AT,
   createDiff: PN,
-  createDiffTransform: m_,
-  createDistance: mU,
-  createDivide: cU,
-  createDivideScalar: j4,
-  createDot: f5,
-  createDotDivide: fO,
-  createDotMultiply: qP,
-  createDotPow: lO,
-  createE: mz,
-  createEfimovFactor: Qz,
-  createEigs: Jk,
-  createElectricConstant: Dz,
-  createElectronMass: Vz,
-  createElementaryCharge: Tz,
-  createEqual: zO,
-  createEqualScalar: x3,
-  createEqualText: ZO,
-  createErf: x4,
-  createEvaluate: u8,
-  createExp: DF,
-  createExpm: Qk,
-  createExpm1: FF,
-  createFactorial: UU,
-  createFalse: oz,
-  createFaraday: nV,
-  createFermiCoupling: _z,
-  createFft: f4,
-  createFibonacciHeapClass: SB,
+  createDiffTransform: g_,
+  createDistance: gU,
+  createDivide: pU,
+  createDivideScalar: Q4,
+  createDot: d5,
+  createDotDivide: dO,
+  createDotMultiply: $P,
+  createDotPow: mO,
+  createE: gz,
+  createEfimovFactor: rV,
+  createEigs: eU,
+  createElectricConstant: Pz,
+  createElectronMass: Hz,
+  createElementaryCharge: Rz,
+  createEqual: ZO,
+  createEqualScalar: N3,
+  createEqualText: GO,
+  createErf: N4,
+  createEvaluate: f8,
+  createExp: PF,
+  createExpm: rU,
+  createExpm1: OF,
+  createFactorial: VU,
+  createFalse: lz,
+  createFaraday: oV,
+  createFermiCoupling: Wz,
+  createFft: d4,
+  createFibonacciHeapClass: CB,
   createFilter: DN,
-  createFilterTransform: PV,
-  createFineStructure: Zz,
-  createFirstRadiation: iV,
-  createFix: OF,
-  createFlatten: NT,
+  createFilterTransform: BV,
+  createFineStructure: Gz,
+  createFirstRadiation: sV,
+  createFix: qF,
+  createFlatten: MT,
   createFloor: yN,
   createForEach: LN,
-  createForEachTransform: BV,
-  createFormat: P4,
-  createFraction: H3,
-  createFractionClass: vL,
-  createFreqz: J$,
-  createFunctionAssignmentNode: U5,
-  createFunctionNode: r8,
-  createGamma: BU,
-  createGasConstant: oV,
-  createGcd: eP,
-  createGetMatrixDataType: IT,
-  createGravitationConstant: Cz,
-  createGravity: gV,
-  createHartreeEnergy: Hz,
-  createHasNumericValue: o3,
-  createHelp: kk,
-  createHelpClass: K8,
-  createHex: k4,
-  createHypot: s5,
-  createI: wz,
-  createIdentity: LT,
-  createIfft: p4,
-  createIm: iT,
-  createImmutableDenseMatrixClass: hB,
-  createIndex: h5,
-  createIndexClass: bB,
-  createIndexNode: z5,
-  createIndexTransform: kV,
-  createInfinity: uz,
-  createIntersect: gU,
-  createInv: Zk,
-  createInverseConductanceQuantum: Rz,
-  createInvmod: TP,
-  createIsBounded: d3,
-  createIsFinite: h3,
-  createIsInteger: WL,
-  createIsNaN: m3,
-  createIsNegative: r3,
-  createIsNumeric: i3,
-  createIsPositive: u3,
-  createIsPrime: H4,
-  createIsZero: c3,
-  createKldivergence: zU,
-  createKlitzing: Uz,
-  createKron: PT,
-  createLN10: gz,
-  createLN2: dz,
-  createLOG10E: vz,
-  createLOG2E: hz,
-  createLarger: YO,
-  createLargerEq: tB,
-  createLcm: iP,
-  createLeafCount: I$,
-  createLeftShift: AO,
-  createLgamma: qU,
-  createLog: nO,
-  createLog10: sP,
-  createLog1p: aO,
-  createLog2: lP,
-  createLoschmidt: aV,
-  createLsolve: pO,
-  createLsolveAll: vO,
-  createLup: h8,
-  createLusolve: Z8,
-  createLyap: sU,
-  createMad: SU,
-  createMagneticConstant: Iz,
-  createMagneticFluxQuantum: qz,
+  createForEachTransform: kV,
+  createFormat: B4,
+  createFraction: X3,
+  createFractionClass: wL,
+  createFreqz: ez,
+  createFunctionAssignmentNode: V5,
+  createFunctionNode: a8,
+  createGamma: kU,
+  createGasConstant: lV,
+  createGcd: nP,
+  createGetMatrixDataType: FT,
+  createGravitationConstant: Iz,
+  createGravity: yV,
+  createHartreeEnergy: Xz,
+  createHasNumericValue: l3,
+  createHelp: zk,
+  createHelpClass: Y8,
+  createHex: z4,
+  createHypot: c5,
+  createI: Az,
+  createIdentity: TT,
+  createIfft: h4,
+  createIm: sT,
+  createImmutableDenseMatrixClass: bB,
+  createIndex: b5,
+  createIndexClass: SB,
+  createIndexNode: Z5,
+  createIndexTransform: zV,
+  createInfinity: fz,
+  createIntersect: yU,
+  createInv: Gk,
+  createInverseConductanceQuantum: Uz,
+  createInvmod: RP,
+  createIsBounded: v3,
+  createIsFinite: b3,
+  createIsInteger: KL,
+  createIsNaN: g3,
+  createIsNegative: a3,
+  createIsNumeric: s3,
+  createIsPositive: f3,
+  createIsPrime: X4,
+  createIsZero: p3,
+  createKldivergence: ZU,
+  createKlitzing: Vz,
+  createKron: BT,
+  createLN10: yz,
+  createLN2: vz,
+  createLOG10E: wz,
+  createLOG2E: bz,
+  createLarger: tB,
+  createLargerEq: iB,
+  createLcm: sP,
+  createLeafCount: F$,
+  createLeftShift: EO,
+  createLgamma: $U,
+  createLog: oO,
+  createLog10: cP,
+  createLog1p: uO,
+  createLog2: mP,
+  createLoschmidt: uV,
+  createLsolve: hO,
+  createLsolveAll: wO,
+  createLup: b8,
+  createLusolve: G8,
+  createLyap: cU,
+  createMad: CU,
+  createMagneticConstant: Fz,
+  createMagneticFluxQuantum: $z,
   createMap: FN,
   createMapSlices: sg,
-  createMapSlicesTransform: NV,
-  createMapTransform: zV,
-  createMatrix: G3,
-  createMatrixClass: AL,
-  createMatrixFromColumns: Q3,
-  createMatrixFromFunction: K3,
-  createMatrixFromRows: J3,
+  createMapSlicesTransform: MV,
+  createMapTransform: ZV,
+  createMatrix: j3,
+  createMatrixClass: EL,
+  createMatrixFromColumns: rF,
+  createMatrixFromFunction: Y3,
+  createMatrixFromRows: eF,
   createMax: VN,
-  createMaxTransform: WV,
+  createMaxTransform: KV,
   createMean: JN,
-  createMeanTransform: KV,
-  createMedian: wU,
+  createMeanTransform: YV,
+  createMedian: AU,
   createMin: _N,
-  createMinTransform: YV,
+  createMinTransform: t_,
   createMod: wN,
-  createMode: I4,
-  createMolarMass: pV,
-  createMolarMassC12: dV,
-  createMolarPlanckConstant: sV,
-  createMolarVolume: uV,
-  createMultinomial: _U,
-  createMultiply: dP,
-  createMultiplyScalar: mP,
-  createNaN: lz,
-  createNeutronMass: Xz,
-  createNode: b5,
-  createNorm: l5,
-  createNot: uT,
-  createNthRoot: yP,
-  createNthRoots: sO,
-  createNuclearMagneton: kz,
-  createNull: sz,
+  createMode: F4,
+  createMolarMass: hV,
+  createMolarMassC12: vV,
+  createMolarPlanckConstant: cV,
+  createMolarVolume: fV,
+  createMultinomial: WU,
+  createMultiply: vP,
+  createMultiplyScalar: gP,
+  createNaN: mz,
+  createNeutronMass: Jz,
+  createNode: S5,
+  createNorm: m5,
+  createNot: fT,
+  createNthRoot: xP,
+  createNthRoots: cO,
+  createNuclearMagneton: zz,
+  createNull: cz,
   createNullish: CN,
-  createNullishTransform: B_,
-  createNum: __,
-  createNumber: D3,
-  createNumeric: X4,
-  createObjectNode: _5,
-  createOct: R4,
-  createOnes: qT,
-  createOperatorNode: H5,
+  createNullishTransform: k_,
+  createNum: W_,
+  createNumber: P3,
+  createNumeric: J4,
+  createObjectNode: W5,
+  createOct: U4,
+  createOnes: $T,
+  createOperatorNode: X5,
   createOr: EN,
-  createOrTransform: P_,
-  createParenthesisNode: G5,
-  createParse: i8,
-  createParser: d8,
-  createParserClass: f8,
-  createPartitionSelect: lB,
-  createPermutations: HU,
-  createPhi: pz,
-  createPi: cz,
-  createPickRandom: p$,
-  createPinv: Wk,
-  createPlanckCharge: bV,
-  createPlanckConstant: Ez,
-  createPlanckLength: hV,
-  createPlanckMass: vV,
-  createPlanckTemperature: wV,
-  createPlanckTime: yV,
-  createPolynomialRoot: W8,
-  createPow: Y4,
+  createOrTransform: B_,
+  createParenthesisNode: j5,
+  createParse: s8,
+  createParser: v8,
+  createParserClass: d8,
+  createPartitionSelect: mB,
+  createPermutations: XU,
+  createPhi: hz,
+  createPi: pz,
+  createPickRandom: h$,
+  createPinv: Kk,
+  createPlanckCharge: SV,
+  createPlanckConstant: Dz,
+  createPlanckLength: bV,
+  createPlanckMass: wV,
+  createPlanckTemperature: AV,
+  createPlanckTime: xV,
+  createPolynomialRoot: K8,
+  createPow: tO,
   createPrint: UN,
-  createPrintTransform: E_,
-  createProd: L4,
-  createProtonMass: Wz,
-  createQr: y8,
+  createPrintTransform: D_,
+  createProd: T4,
+  createProtonMass: Kz,
+  createQr: x8,
   createQuantileSeq: QN,
-  createQuantileSeqTransform: w_,
-  createQuantumOfCirculation: Kz,
-  createRandom: g$,
-  createRandomInt: v$,
+  createQuantileSeqTransform: A_,
+  createQuantumOfCirculation: Yz,
+  createRandom: y$,
+  createRandomInt: w$,
   createRange: ON,
-  createRangeClass: wL,
-  createRangeNode: K5,
-  createRangeTransform: t_,
-  createRationalize: G$,
-  createRe: oT,
-  createReducedPlanckConstant: Mz,
-  createRelationalNode: J5,
-  createReplacer: nz,
-  createReshape: zT,
-  createResize: ZT,
-  createResolve: z$,
-  createResultSet: lD,
-  createReviver: ez,
-  createRightArithShift: CO,
-  createRightLogShift: MO,
-  createRotate: WT,
-  createRotationMatrix: XT,
-  createRound: eO,
+  createRangeClass: AL,
+  createRangeNode: Y5,
+  createRangeTransform: i_,
+  createRationalize: j$,
+  createRe: lT,
+  createReducedPlanckConstant: Lz,
+  createRelationalNode: e8,
+  createReplacer: oz,
+  createReshape: ZT,
+  createResize: GT,
+  createResolve: Z$,
+  createResultSet: mD,
+  createReviver: nz,
+  createRightArithShift: IO,
+  createRightLogShift: LO,
+  createRotate: KT,
+  createRotationMatrix: JT,
+  createRound: nO,
   createRow: BN,
-  createRowTransform: i_,
-  createRydberg: jz,
-  createSQRT1_2: yz,
-  createSQRT2: bz,
-  createSackurTetrode: lV,
-  createSchur: aU,
-  createSec: ER,
-  createSech: IR,
-  createSecondRadiation: cV,
-  createSetCartesian: UR,
-  createSetDifference: zR,
-  createSetDistinct: _R,
-  createSetIntersect: HR,
-  createSetIsSubset: GR,
-  createSetMultiplicity: KR,
-  createSetPowerset: JR,
-  createSetSize: QR,
-  createSetSymDifference: t5,
-  createSetUnion: n5,
-  createSign: wP,
-  createSimplify: T$,
-  createSimplifyConstant: R$,
-  createSimplifyCore: k$,
-  createSin: LR,
-  createSinh: PR,
-  createSize: JT,
-  createSlu: V8,
-  createSmaller: WO,
-  createSmallerEq: KO,
-  createSolveODE: y4,
-  createSort: fB,
-  createSpaClass: CB,
-  createSparse: RB,
-  createSparseMatrixClass: N3,
-  createSpeedOfLight: Nz,
-  createSplitUnit: tF,
-  createSqrt: AP,
-  createSqrtm: tU,
-  createSquare: CP,
-  createSqueeze: QT,
+  createRowTransform: s_,
+  createRydberg: Qz,
+  createSQRT1_2: xz,
+  createSQRT2: Sz,
+  createSackurTetrode: mV,
+  createSchur: uU,
+  createSec: DR,
+  createSech: FR,
+  createSecondRadiation: pV,
+  createSetCartesian: VR,
+  createSetDifference: ZR,
+  createSetDistinct: WR,
+  createSetIntersect: XR,
+  createSetIsSubset: jR,
+  createSetMultiplicity: YR,
+  createSetPowerset: e5,
+  createSetSize: r5,
+  createSetSymDifference: i5,
+  createSetUnion: o5,
+  createSign: AP,
+  createSimplify: R$,
+  createSimplifyConstant: U$,
+  createSimplifyCore: z$,
+  createSin: TR,
+  createSinh: BR,
+  createSize: e4,
+  createSlu: H8,
+  createSmaller: KO,
+  createSmallerEq: YO,
+  createSolveODE: x4,
+  createSort: dB,
+  createSpaClass: IB,
+  createSparse: UB,
+  createSparseMatrixClass: M3,
+  createSpeedOfLight: Mz,
+  createSplitUnit: iF,
+  createSqrt: EP,
+  createSqrtm: iU,
+  createSquare: IP,
+  createSqueeze: r4,
   createStd: eC,
-  createStdTransform: g_,
-  createStefanBoltzmann: fV,
-  createStirlingS2: b$,
-  createString: O3,
+  createStdTransform: y_,
+  createStefanBoltzmann: dV,
+  createStirlingS2: S$,
+  createString: q3,
   createSubset: RN,
-  createSubsetTransform: s_,
-  createSubtract: DP,
-  createSubtractScalar: pF,
+  createSubsetTransform: c_,
+  createSubtract: PP,
+  createSubtractScalar: hF,
   createSum: KN,
-  createSumTransform: v_,
-  createSylvester: nU,
-  createSymbolNode: e8,
-  createSymbolicEqual: _$,
-  createTan: OR,
-  createTanh: qR,
-  createTau: fz,
-  createThomsonCrossSection: Jz,
-  createTo: z4,
-  createToBest: _4,
-  createTrace: d5,
-  createTranspose: a4,
-  createTrue: az,
-  createTypeOf: y3,
-  createTyped: aD,
-  createUnaryMinus: nF,
-  createUnaryPlus: aF,
-  createUnequal: oB,
-  createUnitClass: PB,
-  createUnitFunction: OB,
-  createUppercaseE: Sz,
-  createUppercasePi: xz,
-  createUsolve: gO,
-  createUsolveAll: bO,
-  createVacuumImpedance: Lz,
+  createSumTransform: w_,
+  createSylvester: oU,
+  createSymbolNode: n8,
+  createSymbolicEqual: W$,
+  createTan: qR,
+  createTanh: $R,
+  createTau: dz,
+  createThomsonCrossSection: eV,
+  createTo: Z4,
+  createToBest: W4,
+  createTrace: v5,
+  createTranspose: u4,
+  createTrue: uz,
+  createTypeOf: x3,
+  createTyped: uD,
+  createUnaryMinus: oF,
+  createUnaryPlus: uF,
+  createUnequal: lB,
+  createUnitClass: BB,
+  createUnitFunction: qB,
+  createUppercaseE: Cz,
+  createUppercasePi: Nz,
+  createUsolve: yO,
+  createUsolveAll: SO,
+  createVacuumImpedance: Tz,
   createVariance: YN,
-  createVarianceTransform: N_,
-  createVersion: Az,
-  createWeakMixingAngle: Yz,
-  createWienDisplacement: mV,
-  createXgcd: FP,
-  createXor: mT,
-  createZeros: l4,
-  createZeta: E4,
-  createZpk2tf: K$
+  createVarianceTransform: M_,
+  createVersion: Ez,
+  createWeakMixingAngle: tV,
+  createWienDisplacement: gV,
+  createXgcd: OP,
+  createXor: gT,
+  createZeros: m4,
+  createZeta: D4,
+  createZpk2tf: Y$
 }, Symbol.toStringTag, { value: "Module" }));
-var G_ = W_, rf = { exports: {} }, hS;
-function X_() {
+var j_ = K_, rf = { exports: {} }, hS;
+function J_() {
   if (hS) return rf.exports;
   hS = 1;
   function i() {
@@ -29042,13 +29054,13 @@ function X_() {
     }
   }, rf.exports = i, rf.exports.TinyEmitter = i, rf.exports;
 }
-var K_ = X_();
-const j_ = /* @__PURE__ */ gl(K_);
-function J_(i) {
-  var s = new j_();
+var Y_ = J_();
+const Q_ = /* @__PURE__ */ gl(Y_);
+function eZ(i) {
+  var s = new Q_();
   return i.on = s.on.bind(s), i.off = s.off.bind(s), i.once = s.once.bind(s), i.emit = s.emit.bind(s), i;
 }
-function Y_(i, s, f, c) {
+function tZ(i, s, f, c) {
   function m(R, P) {
     var T = arguments.length;
     if (T !== 1 && T !== 2)
@@ -29175,7 +29187,7 @@ function rC(i, s) {
   var f = Fn({}, RS, s);
   if (typeof Object.create != "function")
     throw new Error("ES5 not supported by this JavaScript engine. Please load the es5-shim and es5-sham library for compatibility.");
-  var c = J_({
+  var c = eZ({
     // only here for backward compatibility for legacy factory functions
     isNumber: Ut,
     isComplex: $i,
@@ -29199,8 +29211,8 @@ function rC(i, s) {
     isRegExp: _S,
     isObject: Qo,
     isMap: Go,
-    isPartitionedMap: OI,
-    isObjectWrappingMap: BI,
+    isPartitionedMap: qI,
+    isObjectWrappingMap: kI,
     isNull: ZS,
     isUndefined: HS,
     isAccessorNode: ca,
@@ -29221,7 +29233,7 @@ function rC(i, s) {
     isSymbolNode: Cn,
     isChain: wg
   });
-  c.config = $I(f, c.emit), c.expression = {
+  c.config = _I(f, c.emit), c.expression = {
     transform: {},
     mathWithTransform: {
       config: c.config
@@ -29234,7 +29246,7 @@ function rC(i, s) {
     var S = w[Object.keys(w)[0]];
     if (nl(S))
       return S(c);
-    if (!kI(w))
+    if (!zI(w))
       throw console.warn("Factory object with properties `type`, `name`, and `factory` expected", w), new Error("Factory object with properties `type`, `name`, and `factory` expected");
     var C = m.indexOf(w), E;
     return C === -1 ? (w.math === !0 ? E = w.factory(c.type, f, g, c.typed, c) : E = w.factory(c.type, f, g, c.typed), m.push(w), p.push(E)) : E = p[C], E;
@@ -29246,14 +29258,14 @@ function rC(i, s) {
     return c.typed.apply(c.typed, S);
   }
   b.isTypedFunction = ol.isTypedFunction;
-  var v = Y_(b, g, c, h);
+  var v = tZ(b, g, c, h);
   return c.import = v, c.on("config", () => {
     Object.values(h).forEach((w) => {
       w && w.meta && w.meta.recreateOnConfigChange && v(w, {
         override: !0
       });
     });
-  }), c.create = rC.bind(null, i), c.factory = ve, c.import(Object.values(qI(i))), c.ArgumentsError = Oa, c.DimensionError = jt, c.IndexError = Mi, c;
+  }), c.create = rC.bind(null, i), c.factory = ve, c.import(Object.values($I(i))), c.ArgumentsError = Oa, c.DimensionError = jt, c.IndexError = Mi, c;
 }
 var DS;
 const t = ((DS = globalThis.__LOGOS_HOST__) == null ? void 0 : DS["lucide-react"]) || {};
@@ -29527,7 +29539,7 @@ t.AsteriskSquare;
 t.AsteriskSquareIcon;
 t.AtSign;
 t.AtSignIcon;
-const Q_ = t.Atom;
+const rZ = t.Atom;
 t.AtomIcon;
 t.AudioLines;
 t.AudioLinesIcon;
@@ -29730,7 +29742,7 @@ t.BookMarkedIcon;
 t.BookMinus;
 t.BookMinusIcon;
 t.BookOpen;
-const eZ = t.BookOpenCheck;
+const nZ = t.BookOpenCheck;
 t.BookOpenCheckIcon;
 t.BookOpenIcon;
 t.BookOpenText;
@@ -30271,7 +30283,7 @@ t.Cookie;
 t.CookieIcon;
 t.CookingPot;
 t.CookingPotIcon;
-const tZ = t.Copy;
+const iZ = t.Copy;
 t.CopyCheck;
 t.CopyCheckIcon;
 t.CopyIcon;
@@ -30337,7 +30349,7 @@ t.DatabaseBackupIcon;
 t.DatabaseIcon;
 t.DatabaseZap;
 t.DatabaseZapIcon;
-const rZ = t.Delete;
+const aZ = t.Delete;
 t.DeleteIcon;
 t.Dessert;
 t.DessertIcon;
@@ -30459,7 +30471,7 @@ t.EqualNot;
 t.EqualNotIcon;
 t.EqualSquare;
 t.EqualSquareIcon;
-const nZ = t.Eraser;
+const oZ = t.Eraser;
 t.EraserIcon;
 t.EthernetPort;
 t.EthernetPortIcon;
@@ -30872,7 +30884,7 @@ t.Grid2x2X;
 t.Grid2x2XIcon;
 t.Grid3X3;
 t.Grid3X3Icon;
-const iZ = t.Grid3x3;
+const sZ = t.Grid3x3;
 t.Grid3x3Icon;
 t.GridIcon;
 t.Grip;
@@ -31143,7 +31155,7 @@ t.LinkedinIcon;
 t.List;
 t.ListCheck;
 t.ListCheckIcon;
-const aZ = t.ListChecks;
+const uZ = t.ListChecks;
 t.ListChecksIcon;
 t.ListCollapse;
 t.ListCollapseIcon;
@@ -33460,7 +33472,7 @@ t.PlugZap2;
 t.PlugZap2Icon;
 t.PlugZapIcon;
 t.Plus;
-const oZ = t.PlusCircle;
+const lZ = t.PlusCircle;
 t.PlusCircleIcon;
 t.PlusIcon;
 t.PlusSquare;
@@ -33567,7 +33579,7 @@ t.RefreshCcw;
 t.RefreshCcwDot;
 t.RefreshCcwDotIcon;
 t.RefreshCcwIcon;
-const sZ = t.RefreshCw;
+const cZ = t.RefreshCw;
 t.RefreshCwIcon;
 t.RefreshCwOff;
 t.RefreshCwOffIcon;
@@ -33795,7 +33807,7 @@ t.SidebarCloseIcon;
 t.SidebarIcon;
 t.SidebarOpen;
 t.SidebarOpenIcon;
-const uZ = t.Sigma;
+const fZ = t.Sigma;
 t.SigmaIcon;
 t.SigmaSquare;
 t.SigmaSquareIcon;
@@ -33865,7 +33877,7 @@ t.Spade;
 t.SpadeIcon;
 t.Sparkle;
 t.SparkleIcon;
-const lZ = t.Sparkles;
+const mZ = t.Sparkles;
 t.SparklesIcon;
 t.Speaker;
 t.SpeakerIcon;
@@ -34505,7 +34517,7 @@ xt.MAX_SHARE_BYTES;
 xt.OPTIONAL_TOOL_KEYS;
 xt.PORTABLE_BUILTIN_CATALOG;
 xt.UNIFIED_SERVER_URL;
-const cZ = xt.api;
+const pZ = xt.api;
 xt.clearHolosOAuthTx;
 xt.clearLocalToolUserData;
 xt.compareSemver;
@@ -34572,7 +34584,7 @@ var FS;
 const vl = ((FS = globalThis.__LOGOS_HOST__) == null ? void 0 : FS["src/config/edition"]) || {};
 vl.EDITION_APP_VERSION;
 vl.FORMAL_APP_VERSION;
-const fZ = vl.IS_PORTABLE_EDITION;
+const dZ = vl.IS_PORTABLE_EDITION;
 vl.PORTABLE_APP_VERSION;
 const bS = vl.storagePrefix;
 var PS;
@@ -34587,15 +34599,15 @@ _i.saveCustomLanguagePack;
 _i.saveStoredLocale;
 _i.translateKey;
 _i.translateText;
-const mZ = _i.useI18n;
+const gZ = _i.useI18n;
 var df = { exports: {} };
 /*! For license information please see bundle.js.LICENSE.txt */
-var pZ = df.exports, wS;
-function dZ() {
+var hZ = df.exports, wS;
+function vZ() {
   return wS || (wS = 1, (function(i, s) {
     (function(c, m) {
       i.exports = m();
-    })(pZ, () => (() => {
+    })(hZ, () => (() => {
       const f = { d: (r, e) => {
         for (var n in e) f.o(e, n) && !f.o(r, n) && Object.defineProperty(r, n, { enumerable: !0, get: e[n] });
       }, o: (r, e) => Object.prototype.hasOwnProperty.call(r, e), r: (r) => {
@@ -36421,7 +36433,7 @@ function dZ() {
         }
         return a.join("");
       }
-      const { NUM: NZ, VAR: CZ, EXP: EZ, FUN: MZ, GRP: Qg, PRD: IZ, SUM: eh, INF: DZ } = de;
+      const { NUM: MZ, VAR: IZ, EXP: DZ, FUN: LZ, GRP: Qg, PRD: FZ, SUM: eh, INF: PZ } = de;
       function Zi(r, e) {
         let n;
         if (at.DEFER_SIMPLIFICATION) n = au(r, e, !1), n.deferred = !0;
@@ -53280,8 +53292,8 @@ function dZ() {
     })());
   })(df)), df.exports;
 }
-var gZ = dZ();
-const ui = /* @__PURE__ */ gl(gZ), xS = {
+var yZ = vZ();
+const ui = /* @__PURE__ */ gl(yZ), xS = {
   angleUnit: "rad",
   showZhLabels: !1,
   showSteps: !1,
@@ -53294,7 +53306,7 @@ const ui = /* @__PURE__ */ gl(gZ), xS = {
   rad: "弧度",
   deg: "角度",
   grad: "百分度"
-}, hZ = {
+}, bZ = {
   "^": "幂次",
   "sqrt(": "开方",
   pi: "圆周率",
@@ -53311,7 +53323,7 @@ const ui = /* @__PURE__ */ gl(gZ), xS = {
   i: "虚数单位",
   "%": "百分比/余",
   "->": "换算单位"
-}, vZ = [
+}, wZ = [
   { id: "diff", sym: "d/dx", zh: "求导", insert: "diff(x^2 * sin(x), x)", hint: "diff(f, x [, order, point])" },
   { id: "int", sym: "∫", zh: "不定积分", insert: "integrate(x^2 * sin(x), x)", hint: "integrate(f, x)" },
   { id: "defint", sym: "∫ₐᵇ", zh: "定积分", insert: "integrate(sin(x), x, 0, pi)", hint: "integrate(f, x, a, b)" },
@@ -53435,7 +53447,7 @@ function Kf(i) {
 function ua(i) {
   return `\\begin{bmatrix} ${i.map((f) => f.map((c) => String(c)).join(" & ")).join(" \\\\ ")} \\end{bmatrix}`;
 }
-function yZ(i) {
+function xZ(i) {
   var h;
   const s = i.length, f = ((h = i[0]) == null ? void 0 : h.length) || 0, c = i.map((b) => b.map((v) => Math.abs(v) < 1e-12 ? 0 : Number(v))), m = [{ title: "初始矩阵 A", latex: `A = ${ua(c)}` }], p = [];
   let g = 0;
@@ -53521,7 +53533,7 @@ function NS(i, s) {
     }
   return m;
 }
-function bZ(i) {
+function SZ(i) {
   const s = i.trim();
   if (!s.startsWith("[[")) return null;
   try {
@@ -53535,7 +53547,7 @@ function bZ(i) {
 function Rn(i, s) {
   const f = i.trim();
   if (!f) return "";
-  const c = bZ(f);
+  const c = SZ(f);
   if (c) return c;
   if (f.includes("->")) {
     const p = f.lastIndexOf("->"), g = Rn(f.slice(0, p), s), h = f.slice(p + 2).trim();
@@ -53612,7 +53624,7 @@ function CS(i, s, f = !1) {
   const g = (c.match(/\b[A-Za-z_][A-Za-z0-9_]*\b/g) || []).some((h) => oC.has(h)) || m.some((h) => !!h.unit);
   return { normalized: c, usedConstants: m, hasUnits: g };
 }
-function wZ(i, s, f) {
+function AZ(i, s, f) {
   if (f === "raw") return null;
   if (f === "si")
     try {
@@ -53669,7 +53681,7 @@ function ES(i, s, f) {
   ] : [];
   return { result: h, latex: b, numeric: i.toString(10), engine: "local-base", steps: f ? v : void 0 };
 }
-function xZ(i, s, f, c, m = {}) {
+function NZ(i, s, f, c, m = {}) {
   let p = (i || "").trim(), g = (c || "").trim();
   if (!g && p.includes("->")) {
     const R = p.lastIndexOf("->"), P = p.slice(R + 2).trim();
@@ -53724,7 +53736,7 @@ function xZ(i, s, f, c, m = {}) {
         return { output: { result: H, latex: `\\operatorname{tr}(A) = ${H}`, engine: "mathjs-matrix", steps: f.showSteps ? O : void 0 }, nextScope: h };
       }
       if (R === "rank" || R === "rref") {
-        const Z = yZ(T);
+        const Z = xZ(T);
         if (R === "rank") {
           const V = [...Z.steps, { title: `非零主元列数为 ${Z.rank}`, latex: `\\operatorname{rank}(A) = ${Z.rank}` }];
           return { output: { result: String(Z.rank), latex: `\\operatorname{rank}(A) = ${Z.rank}`, engine: "local-gaussian", steps: f.showSteps ? V : void 0 }, nextScope: h };
@@ -53889,7 +53901,7 @@ function xZ(i, s, f, c, m = {}) {
     };
   }
   if (C && typeof C == "object" && typeof C.toSI == "function") {
-    const P = wZ(C, s, f.unitMode) || s.format(C, { precision: Math.min(f.precisionDigits, 12) });
+    const P = AZ(C, s, f.unitMode) || s.format(C, { precision: Math.min(f.precisionDigits, 12) });
     return f.showSteps && E.length > 0 && S.unshift({
       title: "代入 CODATA 物理常数",
       latex: E.slice(0, 3).map((T) => `${T.sym} = ${T.value}\\,\\mathrm{${T.unit}}`).join(",\\; ")
@@ -53927,17 +53939,17 @@ function xZ(i, s, f, c, m = {}) {
   };
 }
 var TS;
-const SZ = ((TS = globalThis.__LOGOS_HOST__) == null ? void 0 : TS["src/components/CustomSelect"]) || {}, nf = SZ.CustomSelect;
+const CZ = ((TS = globalThis.__LOGOS_HOST__) == null ? void 0 : TS["src/components/CustomSelect"]) || {}, nf = CZ.CustomSelect;
 var OS;
 const uC = ((OS = globalThis.__LOGOS_HOST__) == null ? void 0 : OS["src/components/DialogContext"]) || {};
 uC.DialogProvider;
-const AZ = uC.useDialog;
+const EZ = uC.useDialog;
 var BS;
 const jf = ((BS = globalThis.__LOGOS_HOST__) == null ? void 0 : BS["src/components/MarkdownLatexView"]) || {}, el = jf.MarkdownLatexView;
 jf.formatPlainMathText;
 jf.renderDiagramToSVGString;
 jf.renderInlineMarkdownLatexHtml;
-const FZ = ({
+const OZ = ({
   ownerKey: i = "guest",
   theme: s,
   hasActiveDoc: f = !1,
@@ -53946,7 +53958,7 @@ const FZ = ({
   onPlotInDiagram: p,
   prefill: g
 }) => {
-  const { tx: h, lang: b } = mZ(), v = AZ(), w = xy(null), S = xy(null), C = bS(`logos_calc_settings_v2_${i}`), [E, I] = Vn(() => {
+  const { tx: h, lang: b } = gZ(), v = EZ(), w = xy(null), S = xy(null), C = bS(`logos_calc_settings_v2_${i}`), [E, I] = Vn(() => {
     try {
       const ie = localStorage.getItem(C);
       if (ie)
@@ -53964,7 +53976,7 @@ const FZ = ({
   const B = (ie, me) => {
     I((ne) => ({ ...ne, [ie]: me }));
   }, $ = wy(
-    () => rC(G_, {
+    () => rC(j_, {
       number: E.bigNumberMode ? "BigNumber" : "number",
       precision: E.precisionDigits
     }),
@@ -53980,7 +53992,7 @@ const FZ = ({
     const me = {
       ...ie,
       id: `ch_${Date.now().toString(36)}`,
-      ts: (/* @__PURE__ */ new Date()).toLocaleTimeString()
+      ts: FI()
     };
     T((ne) => {
       const ge = [me, ...ne].slice(0, 60);
@@ -54029,9 +54041,9 @@ const FZ = ({
       j(""), le(!0);
       try {
         const De = Rg(ne).length > 1 || /^\s*[A-Za-z_][A-Za-z0-9_]*\s*=(?!=)/.test(ne);
-        if (!fZ && !De)
+        if (!dZ && !De)
           try {
-            const et = await cZ.evaluateCalculator({
+            const et = await pZ.evaluateCalculator({
               op: "eval",
               expr: ne,
               variable: "x",
@@ -54062,7 +54074,7 @@ const FZ = ({
             }
           } catch {
           }
-        const Oe = xZ(ne, $, E, ge, ce);
+        const Oe = NZ(ne, $, E, ge, ce);
         be(Oe.nextScope), _(Oe.output);
         const Ie = Oe.output.plotHint || Ho(ne);
         Le(E.autoPlotPreview && Ie ? Ie : null), U({
@@ -54209,7 +54221,7 @@ const FZ = ({
               onClick: () => Pe((ie) => ie === "units" ? null : "units"),
               title: h("插入物理常数或物理单位", "Insert CODATA constants or units"),
               children: [
-                /* @__PURE__ */ st(Q_, { size: 13 }),
+                /* @__PURE__ */ st(rZ, { size: 13 }),
                 " ",
                 h("常数/单位", "Units & Consts")
               ]
@@ -54223,7 +54235,7 @@ const FZ = ({
               onClick: () => Pe((ie) => ie === "matrix" ? null : "matrix"),
               title: h("可视化构建矩阵并插入公式", "Build matrix expression"),
               children: [
-                /* @__PURE__ */ st(iZ, { size: 13 }),
+                /* @__PURE__ */ st(sZ, { size: 13 }),
                 " ",
                 h("矩阵输入", "Matrix")
               ]
@@ -54237,7 +54249,7 @@ const FZ = ({
               onClick: () => Pe((ie) => ie === "templates" ? null : "templates"),
               title: h("统计回归与金融复利快捷模板", "Stats & Finance templates"),
               children: [
-                /* @__PURE__ */ st(uZ, { size: 13 }),
+                /* @__PURE__ */ st(fZ, { size: 13 }),
                 " ",
                 h("统计/金融", "Stats/Fin")
               ]
@@ -54269,7 +54281,7 @@ const FZ = ({
                 )
               ),
               children: [
-                /* @__PURE__ */ st(lZ, { size: 13 }),
+                /* @__PURE__ */ st(mZ, { size: 13 }),
                 " ",
                 h("助手协同", "Ask AI")
               ]
@@ -54529,7 +54541,7 @@ const FZ = ({
         children: [
           /* @__PURE__ */ gt("div", { className: "msg-bubble", style: { alignSelf: "stretch", display: "flex", flexDirection: "column", gap: 10 }, children: [
             /* @__PURE__ */ gt("div", { style: { display: "flex", flexDirection: "column", gap: 5 }, children: [
-              /* @__PURE__ */ st("div", { style: { display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center" }, children: vZ.map((ie) => /* @__PURE__ */ gt(
+              /* @__PURE__ */ st("div", { style: { display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center" }, children: wZ.map((ie) => /* @__PURE__ */ gt(
                 "button",
                 {
                   type: "button",
@@ -54611,7 +54623,7 @@ const FZ = ({
               }
             ),
             /* @__PURE__ */ st("div", { style: { display: "grid", gridTemplateColumns: "repeat(6, minmax(0, 1fr))", gap: 6 }, children: Ct.flat().map((ie) => {
-              const me = yt ? hZ[ie] : "";
+              const me = yt ? bZ[ie] : "";
               return /* @__PURE__ */ gt(
                 "button",
                 {
@@ -54672,7 +54684,7 @@ const FZ = ({
             /* @__PURE__ */ gt("div", { style: { display: "flex", gap: 6, justifyContent: "space-between", flexWrap: "wrap" }, children: [
               /* @__PURE__ */ gt("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" }, children: [
                 /* @__PURE__ */ gt("button", { type: "button", className: "btn btn-sm", onClick: () => O((ie) => ie.slice(0, -1)), children: [
-                  /* @__PURE__ */ st(rZ, { size: 13 }),
+                  /* @__PURE__ */ st(aZ, { size: 13 }),
                   " ",
                   h("退格", "Backspace")
                 ] }),
@@ -54685,7 +54697,7 @@ const FZ = ({
                       O(""), H(""), _(null), j(""), Le(null);
                     },
                     children: [
-                      /* @__PURE__ */ st(nZ, { size: 13 }),
+                      /* @__PURE__ */ st(oZ, { size: 13 }),
                       " ",
                       h("清空", "Clear")
                     ]
@@ -54705,7 +54717,7 @@ const FZ = ({
                 )
               ] }),
               /* @__PURE__ */ gt("button", { type: "button", className: "btn btn-sm btn-primary", disabled: ae, onClick: () => void je(), children: [
-                ae ? /* @__PURE__ */ st(sZ, { size: 13, className: "spin" }) : null,
+                ae ? /* @__PURE__ */ st(cZ, { size: 13, className: "spin" }) : null,
                 ae ? h("计算中…", "Evaluating…") : h("= 计算执行", "= Evaluate")
               ] })
             ] })
@@ -54798,7 +54810,7 @@ ${Se.code}
             /* @__PURE__ */ st("strong", { style: { fontSize: 13 }, children: h("计算结果与过程", "Result & Derivation") }),
             /* @__PURE__ */ st("span", { className: "badge badge-ok", children: V.engine }),
             E.showSteps && /* @__PURE__ */ gt("span", { className: "badge", style: { display: "inline-flex", alignItems: "center", gap: 4 }, children: [
-              /* @__PURE__ */ st(aZ, { size: 11 }),
+              /* @__PURE__ */ st(uZ, { size: 11 }),
               " ",
               h("分步计算已开启", "Steps ON")
             ] })
@@ -54814,7 +54826,7 @@ ${Se.code}
                   (ie = navigator.clipboard) == null || ie.writeText(V.latex ? `$$${V.latex}$$` : V.result), v.toast(h("已复制 LaTeX 结果", "Copied LaTeX result"), "success");
                 },
                 children: [
-                  /* @__PURE__ */ st(tZ, { size: 12 }),
+                  /* @__PURE__ */ st(iZ, { size: 12 }),
                   " ",
                   h("复制 LaTeX", "Copy LaTeX")
                 ]
@@ -54838,7 +54850,7 @@ ${ie}
 `);
                 },
                 children: [
-                  /* @__PURE__ */ st(oZ, { size: 12 }),
+                  /* @__PURE__ */ st(lZ, { size: 12 }),
                   " ",
                   h("插入文档", "Insert")
                 ]
@@ -54864,7 +54876,7 @@ ${ie}
         ] }),
         E.showSteps && V.steps && V.steps.length > 0 && /* @__PURE__ */ gt("div", { style: { display: "flex", flexDirection: "column", gap: 6, padding: "8px 10px", borderRadius: 8, background: "var(--bg)", border: "1px solid var(--border)" }, children: [
           /* @__PURE__ */ gt("div", { style: { fontSize: 12, fontWeight: 600, color: "var(--accent)", display: "flex", alignItems: "center", gap: 5 }, children: [
-            /* @__PURE__ */ st(eZ, { size: 13 }),
+            /* @__PURE__ */ st(nZ, { size: 13 }),
             " ",
             h("分步计算过程", "Step-by-Step Derivation")
           ] }),
@@ -55070,5 +55082,5 @@ ${ie}
   ] });
 };
 export {
-  FZ as default
+  OZ as default
 };

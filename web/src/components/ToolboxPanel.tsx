@@ -487,7 +487,7 @@ export const ToolboxPanel: React.FC<Props> = ({
         return (
           <div
             className="doc-ctx-menu"
-            style={{ position: 'fixed', left: ctxMenu.x, top: ctxMenu.y, zIndex: 1300, minWidth: 186 }}
+            style={{ position: 'fixed', left: ctxMenu.x, top: ctxMenu.y, minWidth: 186 }}
             onClick={(e) => e.stopPropagation()}
           >
             <div style={{ padding: '6px 10px', fontSize: 11.5, fontWeight: 600, color: 'var(--text-muted)' }}>

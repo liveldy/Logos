@@ -188,7 +188,7 @@ export function buildTaskFromPlanBindDetail(detail: any): Partial<SchedulerTask>
     run_at: rawTime,
     time_of_day: timeOfDay,
     interval_minutes: 60,
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Shanghai',
+    timezone: 'Asia/Shanghai',
     action_type: 'notify_only',
     notify_enabled: true,
     notify_title: String(detail?.title || '计划提醒'),

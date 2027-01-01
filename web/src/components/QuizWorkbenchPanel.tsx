@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { formatChinaDateTime } from '../utils/chinaTime';
 import {
   ArrowDown,
   ArrowUp,
@@ -1743,7 +1744,7 @@ export const QuizWorkbenchPanel: React.FC<Props> = ({
       '',
       `- **原测验文档**：${cleanBaseName}`,
       `- **测验模式**：${quizMode === 'step' ? '分题实时测验' : '全页集中测验'}`,
-      `- **测试时间**：${new Date().toLocaleString('zh-CN', { hour12: false })}`,
+      `- **测试时间**：${formatChinaDateTime(undefined, { hour12: false })}`,
       `- **最终得分**：**${gradeResult?.total_score.toFixed(1)} / ${gradeResult?.max_score.toFixed(1)}**（得分率 ${rate}%）`,
       '',
     ];
